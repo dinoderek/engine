@@ -36,7 +36,7 @@ Edits, approvals and workflow changes require the current `--version`. A plan's 
 
 **Pausing a host.** Operator-only `engine host pause|resume <host>` sets or lifts a pause in the host's record: placement and planners skip it, a dispatch to it is a 409, sessions carry on; `engine host move <host> [--harness <h>] [--yes]` pauses it and moves its running tasks (or that harness's), as `task move` does. A task still dispatching is left for a repeat. An unread host is one `move-unconfirmed` 409 for all, until `--yes` or a terminal confirms.
 
-**Completing outside engine.** `engine task complete-external <task-id> --version <n> --pr <url>` records outside work. For an operator, on an inactive todo or failed task with no open question, it records done and a PR URL, unverified.
+**Completing outside engine.** `engine task complete-external <task-id> --version <n> --pr <url>` records outside work. For an operator, on an inactive todo or failed task with no open question, it records done and an unverified PR URL.
 
 ## API and storage
 
