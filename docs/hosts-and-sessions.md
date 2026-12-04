@@ -1,6 +1,6 @@
 # Hosts and sessions
 
-> **Owns:** host config, task placement, the attempt as the session registry, how sessions are started and reached. **Not here:** dispatch and host ops (`coordinator.md`), session signals (`session-signals.md`), what a session does (the skills, `plugins/engine/skills/`), what it records (`telemetry.md`), each harness's adapter (`harnesses.md`) and launch line and tiers (`launch-lines.md`), how engine drives tmux (`tmux.md`).
+> **Owns:** host config, task placement, the attempt as the session registry and how sessions are reached. **Not here:** how a session is started (`session-start.md`), dispatch and host ops (`coordinator.md`), session signals (`session-signals.md`), what a session does (the skills, `plugins/engine/skills/`), what it records (`telemetry.md`), each harness's adapter (`harnesses.md`) and launch line and tiers (`launch-lines.md`), how engine drives tmux (`tmux.md`).
 
 ## Hosts
 
@@ -18,6 +18,7 @@ For dispatch, Git credentials and run credential files, load `coordinator.md`.
 
 ```toml
 default_harness = "claude"
+harness_ratio = { claude = 4, codex = 1 }
 gb_per_session = 8
 reserve_gb = 8
 heavy_capabilities = ["ios", "vm"]
@@ -39,7 +40,7 @@ capabilities = ["linux", "vm", "docker"]
 bin = { claude = "~/.local/bin/claude", codex = "~/.local/bin/codex" }
 ```
 
-**Services.** The optional `services` table names the control server's `systemctl --user` unit on its host. Another manager, one key without the other, or a unit not ending `.service` is refused at load. Only the host `engine server status|restart` and the watcher reach may record it; each refuses a config where several do.
+**Services.** The optional `services` table names the control server's `systemctl --user` unit on its host. Another manager, one key without the other, or a unit not ending `.service` is refused at load. Only one host may record it: that host is where `engine server status|restart` and the watcher reach the server; each of them refuses a config where several do.
 
 Each harness runs through its pinned `bin`, never a `PATH` lookup. For launch lines and tiers, load `launch-lines.md`.
 
@@ -55,26 +56,15 @@ An unplaced task stays ready; the operator is notified once if no host could tak
 
 ## Attempts and naming
 
-An attempt is the session registry: the server's record of a task's or plan's session (host, harness, run ID, tmux window, state; `engine attempt list`). 
+An attempt is the session registry: the server's record of a task's or plan's session (host, harness, run ID, tmux window, state; `engine attempt list`). `engine ps`, `engine attach` and the dashboard resolve through it.
+
+To start a session, load `session-start.md`. 
 
 A session is named `<repo>-<task>` in its tmux window, run ID and branch; the harness apps title it `t<n> · <title>` (`p<n>` for a planner).
-
-## Starting a session
-
-The coordinator picks the host (`coordinator.md`); `control-spawn` then:
-
-1. creates the worktree on `task/<repo>-<task>` (the repo's `worktree create` when it has one, else `git worktree add`) and marks the branch with its run (`branch.<branch>.engineRun`). A re-dispatch adopts a branch a run of the task marked, window or not, as it is (unpushed and uncommitted work included), fast-forwarded to `origin`'s tip when clean and behind it; refused when the two diverged or `origin` is ahead of uncommitted changes; the kickoff names its head. Before adopting, it removes the worktree's `.git/index.lock` when no process holds it open and no git process works there (`lsof` must be installed, else a locked adoption fails); the kickoff notes the removal; a held lock refuses adoption. A resume of an unmarked branch reopens `origin`'s at its tip;
-2. trusts the worktree, and any directory the launch adds, for its harness, and opens the window `<repo>-<task>`;
-3. runs the launch line at the task's tier with the adapter's flags and a kickoff naming the `engine` skill's mode, the task or plan, attempt and reviewer model. `ENGINE_*` variables and `ENGINE_UNATTENDED=1` (hands-off) come from `/bin/sh`, or from the adapter when the session joins a remote-control daemon;
-4. writes `run.json` (`telemetry.md`) before the window opens for a daemon-joined session, whose hooks find their run by it.
-
-Spawn refuses a missing `hosts.toml` or host entry, an unknown or unrunnable harness, or an existing window; slots, capabilities and caps are placement's alone.
-
-**Preflight:** `engine start --check` runs `gh auth status`, then a light-tier session exercising `gh`, `engine` and `/tmp`; it exits 1 on a gh failure or a denied, stalled or skipped step.
 
 ## Seeing and reaching sessions
 
 - **Browser:** the dashboard, `engine ui`, on loopback or through a tunnel.
-- **Terminal:** `engine ps` lists tasks with their attempts; `engine attach <task-id>` runs `tmux attach` on the host, over `ssh -t` if remote.
+- **Terminal:** `engine ps` lists tasks with their attempts; `engine attach <task-id>` runs `tmux attach` on the host, over `ssh -t` if remote; `engine host status --all` shows the fleet.
 - **Phone:** an SSH app over Tailscale: `tmux attach -t engine`, `Ctrl-b w`.
 - **Apps:** Claude apps and claude.ai/code (Remote Control); Codex apps when the session joined the daemon.
