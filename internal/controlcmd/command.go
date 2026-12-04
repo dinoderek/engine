@@ -53,7 +53,7 @@ const Usage = "engine serve\n" +
 	"engine task cleaned <task-id> [--left <text>]\n" +
 	"engine task stop|resume <task-id>\n" +
 	"engine task move <task-id> [--host <host>] [--harness <harness>] [--yes]\n" +
-	"engine ps\nengine run <plan-id>\nengine updates <id> [--after <sequence>]\n" +
+	"engine ps\nengine run <plan-id> [--after <plan-or-task-id>,…]   (waits until they are done)\nengine updates <id> [--after <sequence>]\n" +
 	"engine tell <id> <text> [--operator]\n" +
 	"engine ask <id> <text> [--choice <text>]... [--recommend <index from 0>] [--class <hard-stop class>]\n" +
 	"engine inbox [--operator]\n" +
@@ -179,7 +179,7 @@ func Parse(args []string, e Env) (control.Request, error) {
 	fs.StringVar(&r.Body, "body", "", "")
 	fs.StringVar(&bodyFile, "body-file", "", "")
 	fs.StringVar(&r.Attempt, "attempt", e.Getenv("ENGINE_ATTEMPT_ID"), "")
-	fs.IntVar(&r.After, "after", 0, "")
+	fs.Func("after", "", func(v string) error { return afterFlag(&r, v) })
 	toOperator := fs.Bool("operator", false, "")
 	fs.Bool("json", true, "")
 	fs.Bool("server", true, "")
@@ -310,13 +310,30 @@ func operation(args []string) (control.Request, []string, error) {
 		r.Op = "say"
 	case "ps":
 		r.Op = "list"
-		r.State = "task"
+		r.State = "ps"
 	case "run", "updates", "ask", "inbox", "reply", "ack", "resolve", "merge-queue":
 		r.Op = head
 	default:
 		return r, nil, fmt.Errorf("unknown server command %s", head)
 	}
 	return r, rest, nil
+}
+
+// afterFlag reads --after: for run, the plans and tasks the plan waits on
+// before it starts; for a read, the update sequence it starts after.
+func afterFlag(r *control.Request, v string) error {
+	if r.Op == "run" {
+		if r.Item.After = words(v); len(r.Item.After) == 0 {
+			return fmt.Errorf("--after names no plan or task")
+		}
+		return nil
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil {
+		return fmt.Errorf("--after takes an update sequence")
+	}
+	r.After = n
+	return nil
 }
 
 // questionFlags reads an ask's choices, recommendation and class. Each

@@ -56,7 +56,7 @@ The plan view and the item panel offer the writes an item's state allows. The pr
 | --- | --- |
 | `approve` | the plan is in `prepare` |
 | `run` | the plan is approved, not done and not coordinating |
-| `stop` | the plan is coordinating |
+| `stop` | the plan is coordinating, or waits on others to start |
 | `task-stop` | the task is `running`, `in-review` or `needs-human` with an unended attempt |
 | `resume` | the task is held |
 | `retry` | the task is `failed` |

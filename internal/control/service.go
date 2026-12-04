@@ -232,7 +232,12 @@ func read(tx *Tx, a Actor, r Request) (Response, error) {
 		oldestFirst(out.Attempts)
 		return out, nil
 	}
-	for _, item := range tx.ItemsByKindUnder(r.State, r.ID) {
+	items := tx.ItemsByKindUnder(r.State, r.ID)
+	if r.State == "ps" {
+		// ps lists the tasks, and the plans that wait to start.
+		items = append(tx.ItemsByKindUnder("task", r.ID), tx.WaitingPlans()...)
+	}
+	for _, item := range items {
 		if readable(tx, a, item.ID) {
 			out.Items = append(out.Items, withStatus(tx, item))
 		}
@@ -263,7 +268,7 @@ func (s Service) create(tx *Tx, a Actor, r Request) (Response, error) {
 	if strings.TrimSpace(item.Title) == "" {
 		return Response{}, problem(400, "title is required")
 	}
-	if item.ID != "" || item.Version != 0 || item.Attempt != "" || item.Coordinating || item.ApprovedVersion != 0 || item.State != "" || item.Status != "" || item.Question != nil || item.Held {
+	if item.ID != "" || item.Version != 0 || item.Attempt != "" || item.Coordinating || item.ApprovedVersion != 0 || item.State != "" || item.Status != "" || item.Question != nil || item.Held || len(item.After) > 0 || item.AfterNotice != "" {
 		return Response{}, problem(400, "server-owned fields cannot be set on creation")
 	}
 	if err := validateCreation(tx, a, item); err != nil {
@@ -352,6 +357,7 @@ func (s Service) edit(tx *Tx, a Actor, r Request) (Response, error) {
 		old.ApprovedVersion = 0
 		old.State = "prepare"
 		old.Coordinating = false
+		old.After, old.AfterNotice = nil, ""
 	}
 	tx.PutItem(old)
 	if err := validateGraph(tx, old); err != nil {
