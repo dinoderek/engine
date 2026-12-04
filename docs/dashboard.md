@@ -12,7 +12,7 @@ Reads forward only `list`, `plan-view`, `attempts`, `get`, `updates`, `session-v
 
 A refresh reads `overview` (inbox, sessions and plan list, at `/api/overview`), `plan-detail` and the open thread's `updates` after its cursor, together. A server without them (a 400 or 404, learned once, retried after ten minutes) gets the earlier reads. Descriptions render as CommonMark plus tables: raw HTML stays text, images show alt text, and only absolute http, https and mailto links act. Messages are text.
 
-The plan list shows coordinated plans, newest change first, until the operator picks any status or order (creation, repository). A plan's creation and last change are its first update and the newest on it or its tasks.
+The plan list shows coordinated plans, newest change first, until the operator picks any status or order (creation, repository). A plan's creation and last change are its first update and the newest on it or its tasks, acknowledgements aside.
 
 The per-plan view lists unfinished prerequisites, other plans' included. A todo task waiting to start has the plan's question as feedback. On Plans and Sessions, "Needs feedback" opens the question's thread at its update over it, on the plan's thread when it asked (`internal/ui/static/sessions.js`).
 

@@ -46,6 +46,7 @@ func TestDashboardInBrowser(t *testing.T) {
 	}
 
 	browsePlans(t, b, w, shots)
+	filtersFit(t, b)
 	readPanels(t, b, w, shots)
 	sessionsAndOutage(t, b, s, w, shots)
 	narrowLayout(t, b, w, shots)
@@ -207,6 +208,31 @@ func sessionsAndOutage(t *testing.T, b *browser, s *controlStack, w *world, shot
 	}
 	b.screenshot(shots, "recovered")
 	b.press("Escape")
+}
+
+// filtersFit checks that a long repository name or plan title cuts its
+// filter short instead of widening the column that holds it.
+func filtersFit(t *testing.T, b *browser) {
+	long := strings.Repeat("a-very-long-repository-name/", 8)
+	for _, v := range []struct{ hash, box, ready string }{
+		{"#/plans?state=all", "list", "document.querySelectorAll('#plans a').length === 3"},
+		{"#/inbox?pstate=all", "inbox", "document.querySelectorAll('#cards li').length > 0"},
+	} {
+		b.do("Runtime.evaluate", map[string]any{"expression": fmt.Sprintf("location.hash = %q", v.hash)})
+		b.waitFor("the "+v.box+" filters", v.ready)
+		var fit struct{ Wide []string }
+		b.value(fmt.Sprintf(`(() => {
+			const box = document.getElementById(%q);
+			for (const s of box.querySelectorAll('.filters select')) s.append(new Option(%q, 'long'));
+			const edge = box.getBoundingClientRect().right;
+			const wide = [...box.querySelectorAll('.filters select')].filter((s) => s.getBoundingClientRect().right > edge + 0.5).map((s) => s.id);
+			if (box.scrollWidth > box.clientWidth) wide.push(%q);
+			return { Wide: wide };
+		})()`, v.box, long, v.box), &fit)
+		if len(fit.Wide) > 0 {
+			t.Errorf("filters wider than #%s: %v", v.box, fit.Wide)
+		}
+	}
 }
 
 // narrowLayout checks the stacked layout on a phone-sized screen, with the

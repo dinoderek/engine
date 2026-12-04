@@ -36,8 +36,8 @@ type Env struct {
 	Context  context.Context
 	Connect  func() (Caller, error)
 	Now      func() time.Time
-	// Tailnet finds this machine on its Tailscale network; nil reads the
-	// interfaces and `tailscale status`.
+	// Tailnet finds this machine on its Tailscale network; nil asks
+	// `tailscale status --json`, never the interfaces.
 	Tailnet func() Tailnet
 }
 

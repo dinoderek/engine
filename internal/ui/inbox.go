@@ -45,8 +45,9 @@ type InboxCard struct {
 	PR          string             `json:"pr,omitempty"`
 	Latest      *control.UpdateRef `json:"latest,omitempty"`
 	// Plan is the plan the card is about, itself or its task's, with its
-	// title; PlanState is its status and Running whether it is coordinated. TaskState is the
-	// state of the task the card is about, its item or the asking session.
+	// title; PlanState is its status and Running whether it is coordinated.
+	// TaskState is the state of the task the card is about, its item or the
+	// asking session.
 	Plan      string `json:"plan,omitempty"`
 	PlanTitle string `json:"plan_title,omitempty"`
 	PlanState string `json:"plan_state,omitempty"`
