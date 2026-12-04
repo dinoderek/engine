@@ -109,6 +109,22 @@ func (h HostLoad) SignedOut(harness string) bool {
 	return h.Unreachable == "" && slices.Contains(h.Status.SignedOut, harness)
 }
 
+// Unlaunchable is why harness's pinned binary cannot be launched on the
+// host, as its status reports, or empty when it can. A host that cannot be
+// read reports nothing.
+func (h HostLoad) Unlaunchable(harness string) string {
+	if h.Unreachable != "" {
+		return ""
+	}
+	return h.Status.Unlaunchable[harness]
+}
+
+// unlaunchableText says a harness cannot be launched on a host, and where
+// the fix is.
+func unlaunchableText(host, harness, why string) string {
+	return fmt.Sprintf("%s cannot launch %s: %s (fix it, then `engine setup --host %s` checks it)", host, harness, why, host)
+}
+
 // Unready is why the host takes no new session while its tmux server's
 // working directory is gone, and empty when it does.
 func (h HostLoad) Unready() string {
@@ -270,6 +286,8 @@ func (f Fleet) fits(w Want, harness string, probed map[pair]bool) (fits []HostLo
 			lacks = append(lacks, fmt.Sprintf("%s does not run %s", h.Name, harness))
 		case h.Unready() != "":
 			lacks = append(lacks, h.Name+" is unready: "+h.Unready())
+		case h.Unlaunchable(harness) != "":
+			lacks = append(lacks, unlaunchableText(h.Name, harness, h.Unlaunchable(harness)))
 		case h.SignedOut(harness):
 			lacks = append(lacks, signedOutText(h.Name, harness))
 		case len(missing) > 0:

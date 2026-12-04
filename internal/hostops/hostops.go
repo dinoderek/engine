@@ -6,7 +6,9 @@
 package hostops
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"regexp"
 	"time"
@@ -57,13 +59,35 @@ type Deps struct {
 	Harnesses harness.Adapters
 }
 
-// RefusedError is an op that refused before it changed anything.
-type RefusedError struct{ Reason string }
+// A refusal's causes. CauseConfig is the host's own setup: it does not run
+// the harness, the harness's binary cannot be launched, or the host has no
+// usable entry in hosts.toml. Retrying changes nothing until the host is
+// fixed. CauseTransient is anything else, such as a window already open or a
+// held lock.
+const (
+	CauseConfig    = "config"
+	CauseTransient = "transient"
+)
+
+// RefusedError is an op that refused before it changed anything, and why.
+type RefusedError struct {
+	Reason string
+	// Cause is CauseConfig or CauseTransient; empty reads as transient.
+	Cause string
+}
 
 func (e *RefusedError) Error() string { return e.Reason + "; nothing was changed" }
 
+// Config reports whether the refusal is the host's own setup.
+func (e *RefusedError) Config() bool { return e.Cause == CauseConfig }
+
 func refuse(format string, args ...any) error {
-	return &RefusedError{Reason: fmt.Sprintf(format, args...)}
+	return &RefusedError{Reason: fmt.Sprintf(format, args...), Cause: CauseTransient}
+}
+
+// refuseConfig is a refusal the host's setup causes.
+func refuseConfig(format string, args ...any) error {
+	return &RefusedError{Reason: fmt.Sprintf(format, args...), Cause: CauseConfig}
 }
 
 // nameRe is a session name, as tmux takes it for a window.
@@ -73,7 +97,7 @@ var nameRe = regexp.MustCompile(`^[A-Za-z0-9_.][A-Za-z0-9_.-]*$`)
 func openHost(home string) (*hosts.Config, hosts.Host, error) {
 	cfg, host, err := hosts.Open(hosts.ConfigDir(home))
 	if err != nil {
-		return nil, hosts.Host{}, refuse("%v", err)
+		return nil, hosts.Host{}, refuseConfig("%v", err)
 	}
 	return cfg, host, nil
 }
@@ -82,16 +106,37 @@ func openHost(home string) (*hosts.Config, hosts.Host, error) {
 // harness binary is not an executable file. It returns the binary's path.
 func checkHarness(host hosts.Host, harness, home string) (string, error) {
 	if !host.Runs(harness) {
-		return "", refuse("host %s does not run %s", host.Name, harness)
+		return "", refuseConfig("host %s does not run %s", host.Name, harness)
 	}
-	bin, err := host.BinPath(harness, home)
-	if err != nil {
-		return "", refuse("%v", err)
-	}
-	if info, err := os.Stat(bin); err != nil || info.IsDir() || info.Mode()&0o111 == 0 {
-		return "", refuse("%s is not an executable %s binary (hosts.toml, host %s, bin)", bin, harness, host.Name)
+	bin, why := harnessBin(host, harness, home)
+	if why != "" {
+		return "", refuseConfig("%s", why)
 	}
 	return bin, nil
+}
+
+// harnessBin is the harness's pinned binary on host, and why it cannot be
+// launched, empty when it can: its path does not resolve, or it is not an
+// executable file. It only stats the binary, never runs it.
+func harnessBin(host hosts.Host, harness, home string) (bin, why string) {
+	bin, err := host.BinPath(harness, home)
+	if err != nil {
+		return "", err.Error()
+	}
+	var detail string
+	switch info, err := os.Stat(bin); {
+	case errors.Is(err, fs.ErrNotExist):
+		detail = "it does not exist"
+	case err != nil:
+		detail = err.Error()
+	case info.IsDir():
+		detail = "it is a directory"
+	case info.Mode()&0o111 == 0:
+		detail = "it is not executable"
+	default:
+		return bin, ""
+	}
+	return bin, fmt.Sprintf("%s is not an executable %s binary (hosts.toml, host %s, bin): %s", bin, harness, host.Name, detail)
 }
 
 // Synced is sync-repo's reply.

@@ -77,9 +77,9 @@ func TestSpawnCodexRefusals(t *testing.T) {
 	unknown := request()
 	unknown.Harness = "gemini"
 	cases := []spawnRefusal{
-		{name: "no codex binary", req: codex, want: "is not an executable codex binary"},
-		{name: "host does not run codex", host: "cl", req: codex, want: "host cl does not run codex"},
-		{name: "unknown harness", req: unknown, want: `unknown harness "gemini": want claude or codex`},
+		{name: "no codex binary", req: codex, want: "is not an executable codex binary", cause: CauseConfig},
+		{name: "host does not run codex", host: "cl", req: codex, want: "host cl does not run codex", cause: CauseConfig},
+		{name: "unknown harness", req: unknown, want: `unknown harness "gemini": want claude or codex`, cause: CauseConfig},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) { checkSpawnRefusal(t, c) })
