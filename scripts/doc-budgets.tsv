@@ -29,6 +29,8 @@ budget	docs/coordinator.md	1375
 budget	docs/telemetry.md	240
 budget	docs/execution-protocol.md	675
 budget	docs/hosts-and-sessions.md	1050
+budget	docs/session-start.md	380
+budget	docs/operator-inbox.md	420
 budget	docs/harnesses.md	580
 budget	docs/launch-lines.md	275
 budget	docs/tmux.md	250

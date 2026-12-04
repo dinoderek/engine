@@ -1,6 +1,6 @@
 # Pane input
 
-> **Owns:** how the operator's answers typed into a session's pane reach the server: the typed-text log, the prompt hook, its run files and how a fake shows. **Not here:** the `pane-input` op and what it resolves (`control-server.md`), the adapter contract (`harnesses.md`), the host ops (`coordinator.md`).
+> **Owns:** how the operator's answers typed into a session's pane reach the server: the typed-text log, the prompt hook, its run files and how a fake shows. **Not here:** the `pane-input` op and what it resolves (`operator-inbox.md`), the adapter contract (`harnesses.md`), the host ops (`coordinator.md`).
 
 ## Why
 

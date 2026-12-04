@@ -1,6 +1,6 @@
 # Dashboard and session view
 
-> **Owns:** the dashboard's reads (`engine ui`) and the session view it and the CLI read. **Not here:** the records, API and inbox they read (`control-server.md`), the dashboard's writes (`dashboard-writes.md`), how a pass reads a session (`session-signals.md`).
+> **Owns:** the dashboard's reads (`engine ui`) and the session view it and the CLI read. **Not here:** the records, API and inbox (`control-server.md`, `operator-inbox.md`), the dashboard's writes (`dashboard-writes.md`), how a pass reads a session (`session-signals.md`).
 
 For the records it reads, load `control-server.md`; to change its writes, `dashboard-writes.md`.
 
