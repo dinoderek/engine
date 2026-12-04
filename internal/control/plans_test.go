@@ -68,6 +68,7 @@ func TestEveryScopedAccessorIsAnIndexedQuery(t *testing.T) {
 		"QuestionsAbout": {"updates_item", "updates_task"}, "Resolution": {"updates_reply"}, "LatestUpdate": {"updates_item"},
 		"TaskStatesOfPlans": {"items_plan"}, "OwnQuestions": {"updates_asked_item", "updates_asked_task", "updates_reply"},
 		"LatestMessages": {"updates_item"}, "PlanActivity": {"items_plan", "updates_item"},
+		"WaitingPlans": {"items_waiting"},
 	}
 	for name, read := range map[string]func(){
 		"Item":             func() { tx.Item("t3") },
@@ -108,6 +109,7 @@ func TestEveryScopedAccessorIsAnIndexedQuery(t *testing.T) {
 		"OwnQuestions":            func() { tx.OwnQuestions([]string{"t3", "p2"}) },
 		"LatestMessages":          func() { tx.LatestMessages([]string{"t3"}, humanKinds) },
 		"PlanActivity":            func() { tx.PlanActivity([]string{"p2"}) },
+		"WaitingPlans":            func() { tx.WaitingPlans() },
 	} {
 		e.plans = nil
 		read()
@@ -129,10 +131,10 @@ func TestEveryScopedAccessorIsAnIndexedQuery(t *testing.T) {
 
 // scansOnlyWhatIsBounded reports whether a scan step walks an index that
 // holds only a bounded part of its table: the attempts that hit a usage limit,
-// or the merges in flight; or a list of IDs the caller passed, which a
+// the plans that wait to start, or the merges in flight; or a list of IDs the caller passed, which a
 // batched read unpacks with json_each, and the rows of such a query it reads once.
 func scansOnlyWhatIsBounded(step string) bool {
-	for _, ok := range []string{"SCAN CONSTANT ROW", "USING INDEX attempts_limited", "USING COVERING INDEX queue_repo", " VIRTUAL TABLE INDEX ", "SCAN (subquery-"} {
+	for _, ok := range []string{"SCAN CONSTANT ROW", "USING INDEX attempts_limited", "USING INDEX items_waiting", "USING COVERING INDEX queue_repo", " VIRTUAL TABLE INDEX ", "SCAN (subquery-"} {
 		if strings.Contains(step, ok) {
 			return true
 		}

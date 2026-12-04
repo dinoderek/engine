@@ -8,7 +8,7 @@ const { boot, Event, withOverview } = require("./dom_shim.js");
 
 const STATIC = path.join(__dirname, "..", "static");
 const AT = "2026-11-07T09:00:00Z";
-const STATES = ["prepare", "approved", "planned", "executing", "blocked", "done"];
+const STATES = ["prepare", "approved", "waiting", "planned", "executing", "blocked", "done"];
 const PLANS = {
   repos: [{ id: "r1", slug: "dinoderek/engine" }], states: STATES, total: 2,
   plans: [

@@ -5,14 +5,18 @@ import "slices"
 // PlanStatus is a plan's state as people read it. Only prepare, approved,
 // planned and done are stored. An approved or planned plan is blocked while
 // the operator is needed: asked (an unresolved question on the plan), or a
-// task at a hard stop or failed. A planned plan is executing once any task
-// has left todo.
+// task at a hard stop or failed. Otherwise it is waiting while it waits on
+// other plans or tasks to start (its After). A planned plan is executing once
+// any task has left todo.
 func PlanStatus(plan Item, tasks []Item, asked bool) string {
 	if plan.State != "approved" && plan.State != "planned" {
 		return plan.State
 	}
 	if asked || slices.ContainsFunc(tasks, func(t Item) bool { return t.State == "needs-human" || t.State == "failed" }) {
 		return "blocked"
+	}
+	if len(plan.After) > 0 {
+		return "waiting"
 	}
 	if plan.State == "planned" && slices.ContainsFunc(tasks, func(t Item) bool { return t.State != "todo" }) {
 		return "executing"

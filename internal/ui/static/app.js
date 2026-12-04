@@ -206,7 +206,7 @@
         return el("li", {},
           el("a", { href: link(p.id), "data-key": "plan-" + p.id, "aria-current": p.id === view.plan ? "true" : null },
             el("div", {}, el("span", { class: "id" }, p.id), " ", p.title),
-            el("div", { class: "meta" }, [p.slug || p.repo, label(p.state) + (p.running ? " · running" : ""), when ? "updated " + when : ""].filter(Boolean).join(" · "))));
+            el("div", { class: "meta" }, [p.slug || p.repo, label(p.state) + (p.after ? " on " + p.after.join(", ") : "") + (p.running ? " · running" : ""), when ? "updated " + when : ""].filter(Boolean).join(" · "))));
       });
       if (!rows.length) {
         const what = data.total ? "No plans match these filters." : "No plans yet.";
@@ -284,7 +284,7 @@
         el("div", { class: "plan-head" },
           el("h2", {}, el("span", { class: "id" }, d.plan.id), " ", d.plan.title),
           control.bar(control.fromPlan(d), "pane") || ""),
-        el("div", { class: "muted" }, (d.plan.slug || d.plan.repo) + " · " + label(d.plan.state) + " · ", opener(d.plan.id, "Plan details")),
+        el("div", { class: "muted" }, (d.plan.slug || d.plan.repo) + " · " + label(d.plan.state) + (d.plan.after ? " on " + d.plan.after.join(", ") : "") + " · ", opener(d.plan.id, "Plan details")),
         counts, body);
     });
   }

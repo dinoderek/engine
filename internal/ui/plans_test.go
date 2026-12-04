@@ -66,7 +66,7 @@ func TestPlanListFilters(t *testing.T) {
 
 func TestPlanListFacets(t *testing.T) {
 	got := planList(fixtureRepos(), fixturePlans(), Filter{})
-	if want := []string{"prepare", "approved", "planned", "executing", "blocked", "done"}; !reflect.DeepEqual(got.States, want) {
+	if want := []string{"prepare", "approved", "waiting", "planned", "executing", "blocked", "done"}; !reflect.DeepEqual(got.States, want) {
 		t.Fatalf("states = %v, want %v", got.States, want)
 	}
 	if want := []Repo{{ID: "r1", Slug: "dinoderek/engine", Title: "Engine"}, {ID: "r9", Slug: "acme/web", Title: "Web"}}; !reflect.DeepEqual(got.Repos, want) {
@@ -78,6 +78,10 @@ func TestPlanListFacets(t *testing.T) {
 	odd := planList(nil, []control.Item{{ID: "p1", Kind: "plan", State: "paused"}}, Filter{})
 	if odd.States[len(odd.States)-1] != "paused" {
 		t.Fatalf("states = %v, want a status the server reports offered too", odd.States)
+	}
+	waiting := planList(nil, []control.Item{{ID: "p5", Kind: "plan", State: "approved", Status: "waiting", After: []string{"p3", "t4"}}}, Filter{})
+	if row := waiting.Plans[0]; row.State != "waiting" || !reflect.DeepEqual(row.After, []string{"p3", "t4"}) {
+		t.Fatalf("waiting plan row = %+v, want its status and what it waits on", row)
 	}
 	empty := planList(nil, nil, Filter{})
 	if empty.Plans == nil || empty.Repos == nil || empty.States == nil || empty.Total != 0 {
@@ -172,7 +176,7 @@ func fixtureAttempts() []control.Attempt {
 
 func TestPlanDetail(t *testing.T) {
 	got := planDetail("p24", fixtureView(), fixtureAttempts(), nil)
-	if want := (PlanRow{ID: "p24", Repo: "r1", Slug: "dinoderek/engine", Title: "Control server rollout", State: "executing"}); got.Plan != want {
+	if want := (PlanRow{ID: "p24", Repo: "r1", Slug: "dinoderek/engine", Title: "Control server rollout", State: "executing"}); !reflect.DeepEqual(got.Plan, want) {
 		t.Fatalf("plan = %+v, want %+v", got.Plan, want)
 	}
 	if want := (Counts{Done: 1, InProgress: 2, Ready: 1, Blocked: 3}); got.Counts != want {

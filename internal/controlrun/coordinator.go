@@ -85,6 +85,14 @@ func (c *Coordinator) Pass(ctx context.Context) error {
 }
 
 func (c *Coordinator) reconcilePass(ctx context.Context) error {
+	// A plan whose waits are all done starts here, so this pass runs it.
+	started, err := c.Service.StartWaiting()
+	if err != nil {
+		return err
+	}
+	for _, id := range started {
+		c.log("coordinator: started %s: everything it waited on is done", id)
+	}
 	ids, repos, err := c.coordinated()
 	if err != nil || len(ids) == 0 {
 		return err

@@ -47,6 +47,11 @@ type Item struct {
 	// Held is a todo task the operator stopped: no pass places it until
 	// the operator resumes it.
 	Held bool `json:"held,omitempty"`
+	// After are the plans and tasks an approved plan waits on: a pass
+	// starts it once every one is done (after.go). AfterNotice is what the
+	// operator was last told stops one of them, so each is told once.
+	After       []string `json:"after,omitempty"`
+	AfterNotice string   `json:"after_notice,omitempty"`
 }
 
 // Attempt persists a dispatch before the host is contacted.
@@ -219,7 +224,10 @@ type Request struct {
 	RequiresReply bool   `json:"requires_reply,omitempty"`
 	After         int    `json:"after,omitempty"`
 	// Before bounds ack-all to updates numbered below it; 0 is no bound.
-	Before  int    `json:"before,omitempty"`
+	Before int `json:"before,omitempty"`
+	// Waiting adds the plans that wait to start to a list with no ID: ps.
+	// A server without it refuses the field instead of listing too little.
+	Waiting bool   `json:"waiting,omitempty"`
 	Attempt string `json:"attempt,omitempty"`
 	State   string `json:"state,omitempty"`
 	// Merge is a merge-request's PR, head, method and verdict.

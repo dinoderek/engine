@@ -175,7 +175,7 @@ note: its server will not return after a reboot.
 After `engine run <plan>`, the coordinator runs the plan to `done`; check in
 when you like:
 
-- `engine ps` shows each task's state and attempt; `engine attach` opens its
+- `engine ps` shows tasks and waiting plans; `engine attach` opens a task's
   window.
 - `engine inbox --operator`: hard stops, notices and rulings digests. Answer a
   question with `engine reply <sequence> <text>`, settle it with

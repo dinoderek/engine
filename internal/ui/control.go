@@ -1,6 +1,10 @@
 package ui
 
-import "github.com/dinoderek/engine/internal/control"
+import (
+	"slices"
+
+	"github.com/dinoderek/engine/internal/control"
+)
 
 // Action names, one per control the page can offer. Each is a write route
 // (writeRoutes); the page knows its wording and whether it confirms.
@@ -68,7 +72,12 @@ func taskActions(state string, held, active bool) []string {
 // live execution; a plan ignores it.
 func itemControls(it control.Item, active bool) Controls {
 	if it.Kind == "plan" {
-		return Controls{Version: it.Version, Actions: planActions(it.State, it.ApprovedVersion > 0, it.Coordinating)}
+		actions := planActions(it.State, it.ApprovedVersion > 0, it.Coordinating)
+		// A plan waiting on others is run now, or stopped to drop the wait.
+		if len(it.After) > 0 && slices.Equal(actions, []string{actRun}) {
+			actions = append(actions, actStop)
+		}
+		return Controls{Version: it.Version, Actions: actions}
 	}
 	return Controls{Version: it.Version, Actions: taskActions(it.State, it.Held, active)}
 }

@@ -62,7 +62,13 @@ CREATE TABLE marks (name TEXT PRIMARY KEY, data TEXT NOT NULL);
 // databases of it existed; a current database runs it on open.
 const currentIndexes = "CREATE INDEX IF NOT EXISTS attempts_limited ON attempts(host) WHERE json_extract(data, '$.limited')=1;\n" +
 	"CREATE INDEX IF NOT EXISTS updates_asked_item ON updates(item, id) WHERE requires_reply=1;\n" +
-	"CREATE INDEX IF NOT EXISTS updates_asked_task ON updates(task, id) WHERE requires_reply=1;\n"
+	"CREATE INDEX IF NOT EXISTS updates_asked_task ON updates(task, id) WHERE requires_reply=1;\n" +
+	"CREATE INDEX IF NOT EXISTS items_waiting ON items(id) WHERE " + waiting + ";\n"
+
+// waiting selects the plans that wait to start: only a plan has an after
+// list. It never parses a row that is not JSON, so such a row stays
+// writable and fails only its reads.
+const waiting = "CASE WHEN json_valid(data) THEN json_extract(data, '$.after') END IS NOT NULL"
 
 // snapshotFields are the fields of an item an update's snapshot keeps: what
 // its readers use. A held task's state before needs-human comes from the

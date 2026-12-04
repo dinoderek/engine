@@ -38,6 +38,8 @@ type PlanRow struct {
 	Running bool      `json:"running,omitempty"`
 	Created time.Time `json:"created,omitzero"`
 	Updated time.Time `json:"updated,omitzero"`
+	// After are the plans and tasks a waiting plan waits on.
+	After []string `json:"after,omitempty"`
 }
 
 // Filter narrows and orders the plan list. Every set field must match.
@@ -56,7 +58,7 @@ const (
 
 // planStatuses are every status a plan can have, in the order a plan moves
 // through them (control.PlanStatus).
-var planStatuses = []string{"prepare", "approved", "planned", "executing", "blocked", "done"}
+var planStatuses = []string{"prepare", "approved", "waiting", "planned", "executing", "blocked", "done"}
 
 // sorts orders the plan list: the newest change first, the newest plan
 // first, or by repository with the newest change first within one. A plan
@@ -134,7 +136,7 @@ func planList(repos, plans []control.Item, f Filter) PlanList {
 	query := strings.ToLower(strings.TrimSpace(f.Query))
 	for _, p := range plans {
 		row := PlanRow{ID: p.ID, Repo: p.Repo, Slug: slugs[p.Repo], Title: p.Title, State: cmp.Or(p.Status, p.State),
-			Running: p.Coordinating, Created: p.Created, Updated: p.Updated}
+			Running: p.Coordinating, Created: p.Created, Updated: p.Updated, After: p.After}
 		if !slices.Contains(out.States, row.State) {
 			out.States = append(out.States, row.State)
 		}
@@ -181,7 +183,7 @@ func planDetail(id string, view []control.Item, live []control.Attempt, sessions
 		items[it.ID] = it
 	}
 	plan := items[id]
-	out := PlanDetail{Plan: PlanRow{ID: plan.ID, Repo: plan.Repo, Slug: items[plan.Repo].Slug, Title: plan.Title, State: cmp.Or(plan.Status, plan.State)}, Tasks: []TaskRow{}, Controls: itemControls(plan, false)}
+	out := PlanDetail{Plan: PlanRow{ID: plan.ID, Repo: plan.Repo, Slug: items[plan.Repo].Slug, Title: plan.Title, State: cmp.Or(plan.Status, plan.State), After: plan.After}, Tasks: []TaskRow{}, Controls: itemControls(plan, false)}
 	hosts := activeHosts(live)
 	feedback := feedbackByTask(sessions)
 	asked := plan.Question
