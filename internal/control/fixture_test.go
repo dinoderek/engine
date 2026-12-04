@@ -72,6 +72,7 @@ func TestMigratingTheVersion6FixtureAnswersEveryReadAsBefore(t *testing.T) {
 			checkQuestionStatuses(t, r, got)
 			got.Questions = nil // statuses came after the recording
 		}
+		got = withoutActivity(t, got)
 		if r.Request.Op == "plan-view" {
 			// A version 6 server listed a plan's tasks in map order.
 			byID := func(a, b Item) int { return cmp.Compare(a.ID, b.ID) }
@@ -90,6 +91,30 @@ func TestMigratingTheVersion6FixtureAnswersEveryReadAsBefore(t *testing.T) {
 		}
 	}
 	checkAggregates(t, s, reads)
+}
+
+// withoutActivity checks that every plan a read returns carries its creation
+// and last update, which came after the recording, and drops them.
+func withoutActivity(t *testing.T, got Response) Response {
+	t.Helper()
+	items := append([]Item{}, got.Items...)
+	if got.Item != nil {
+		items = append(items, *got.Item)
+	}
+	for _, it := range items {
+		if it.Kind == "plan" && (it.Created.IsZero() || it.Updated.IsZero()) {
+			t.Errorf("plan %s carries no creation or last update", it.ID)
+		}
+	}
+	for i := range got.Items {
+		got.Items[i].Created, got.Items[i].Updated = time.Time{}, time.Time{}
+	}
+	if got.Item != nil {
+		it := *got.Item
+		it.Created, it.Updated = time.Time{}, time.Time{}
+		got.Item = &it
+	}
+	return got
 }
 
 // checkQuestionStatuses checks the statuses an updates read of one item
@@ -144,6 +169,7 @@ func checkAggregates(t *testing.T, s Service, reads []fixtureRead) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	detail = withoutActivity(t, detail)
 	byID := func(a, b Item) int { return cmp.Compare(a.ID, b.ID) }
 	want := recorded("plan-view", "p2").Items
 	slices.SortFunc(detail.Items, byID)
