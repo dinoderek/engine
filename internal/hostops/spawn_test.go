@@ -241,14 +241,14 @@ func editHosts(old, new string) func(*testing.T, home) {
 	}
 }
 
-// replaceBin puts what make makes at the home's claude binary.
-func replaceBin(make func(t *testing.T, path string)) func(*testing.T, home) {
+// replaceBin puts what put makes at the home's claude binary.
+func replaceBin(put func(t *testing.T, path string)) func(*testing.T, home) {
 	return func(t *testing.T, h home) {
 		t.Helper()
 		if err := os.Remove(h.bin); err != nil {
 			t.Fatal(err)
 		}
-		make(t, h.bin)
+		put(t, h.bin)
 	}
 }
 

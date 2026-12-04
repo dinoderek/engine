@@ -32,8 +32,6 @@ func TestPlacementSkipsAnUnlaunchablePair(t *testing.T) {
 			[]string{"notice t2 placement/3"}},
 		{"another harness unlaunchable changes nothing", withFleet(view(plan("planned"), task(2, "todo")), cannotLaunch(fleet(2), "codex")),
 			[]string{"dispatch t2 devbox claude false"}},
-		{"an unreachable host's old status is not read", withFleet(view(plan("planned"), task(2, "todo")), unreachable(cannotLaunch(otherHost(fleet(2)), "claude"))),
-			[]string{"dispatch t2 laptop claude false"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got, want := shows(Decide(tc.v)), strings.Join(tc.want, "\n"); got != want {
@@ -44,13 +42,17 @@ func TestPlacementSkipsAnUnlaunchablePair(t *testing.T) {
 }
 
 // The wait names the host, the harness, the reason and the setup command;
-// the pair is placed again on the first status that finds the binary.
+// an unreachable host's old status says nothing; the pair is placed again on
+// the first status that finds the binary.
 func TestAnUnlaunchablePairComesBackOnceTheBinaryIsThere(t *testing.T) {
 	f := cannotLaunch(fleet(2), "claude")
 	got := f.Place([]Want{{ID: "t2"}})
 	if len(got) != 1 || got[0].Host != "" || !got[0].Notify ||
 		!strings.Contains(got[0].Wait, "devbox cannot launch claude: "+missingClaude+" (fix it, then `engine setup --host devbox` checks it)") {
 		t.Errorf("placement %+v", got)
+	}
+	if h := unreachable(cannotLaunch(fleet(2), "claude")).Hosts[0]; h.Unlaunchable("claude") != "" {
+		t.Errorf("an unreachable host's old status is read: %q", h.Unlaunchable("claude"))
 	}
 	f.Hosts[0].Status.Unlaunchable = nil
 	if got := f.Place([]Want{{ID: "t2"}}); len(got) != 1 || got[0].Host != "devbox" || got[0].Harness != "claude" {
