@@ -197,3 +197,49 @@ func TestTheSavedTmuxStartTimeSurvivesAStoreReopen(t *testing.T) {
 		t.Fatalf("%+v %v", st.Hosts, err)
 	}
 }
+
+// A planner closes its own window once its plan is planned. When that was
+// the host's last window tmux exits with it, which is no loss.
+func TestAFinishedPlannerClosingTheLastWindowIsNoLoss(t *testing.T) {
+	s := ticking(service(t))
+	_, plan := coordinatedPlan(t, s)
+	_, out := dispatch(t, s, plan)
+	launched(t, s, out.Attempt.ID)
+	seenLive(t, s, out.Attempt.ID)
+	if _, err := s.SawTmux("devbox", TmuxRead{Known: true, Start: 1000}, windows(out.Attempt.ID)); err != nil {
+		t.Fatal(err)
+	}
+	editItem(t, s.Store, plan.ID, func(p *Item) { p.State = "planned" })
+	if n, err := s.SawTmux("devbox", TmuxRead{}, windows()); err != nil || n != 0 {
+		t.Fatalf("marked %d, %v", n, err)
+	}
+	st, _ := s.Store.snapshot()
+	if got := hostNotices(st); len(got) != 0 {
+		t.Fatalf("notices: %q", got)
+	}
+	at, err := s.EndDead(out.Attempt.ID, "gone", "tail")
+	if err != nil || at.HostLost || at.Reason != "" || at.Tail != "" {
+		t.Fatalf("the planner ended %+v, %v", at, err)
+	}
+}
+
+// A loss counts only the attempts with work left: a done task's window is
+// not one that will resume.
+func TestALossCountsOnlyAttemptsWithWorkLeft(t *testing.T) {
+	f := newLossFixture(t)
+	s := f.s
+	if _, err := s.SawTmux("devbox", TmuxRead{Known: true, Start: 1000}, windows(f.a1, f.a2)); err != nil {
+		t.Fatal(err)
+	}
+	editItem(t, s.Store, f.t1.ID, func(i *Item) { i.State = "done" })
+	if n, err := s.SawTmux("devbox", TmuxRead{}, windows()); err != nil || n != 1 {
+		t.Fatalf("marked %d, %v", n, err)
+	}
+	st, _ := s.Store.snapshot()
+	if got := hostNotices(st); len(got) != 1 || got[0] != "devbox's tmux restarted; 1 tasks will resume" {
+		t.Fatalf("notices: %q", got)
+	}
+	if st.Attempts[f.a1].HostLost || !st.Attempts[f.a2].HostLost {
+		t.Fatalf("marks: %v %v", st.Attempts[f.a1].HostLost, st.Attempts[f.a2].HostLost)
+	}
+}
