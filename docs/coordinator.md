@@ -6,7 +6,7 @@
 
 - **No agent.** The coordinator, inside `engine serve`, never edits code.
 - **Stateless.** Each pass derives everything from the server's records, read per plan and repository, and each host's tmux sessions, observations, run directories and readiness.
-- **One pass** runs every 30 seconds and once at start, reading every host's `status` in parallel (`internal/reconcile`). Passes run the queues first; the session view's observer reuses those reads (`dashboard.md`). Stopping coordination leaves sessions running; plans move only to `planned` and `done`.
+- **One pass** runs every 30 seconds and once at start, first starting waiting plans, then reading every host's `status` in parallel (`internal/reconcile`). Passes run the queues first; the session view's observer reuses those reads (`dashboard.md`). Stopping coordination leaves sessions running.
 
 For harness scoring and host eligibility, load `hosts-and-sessions.md`, "Placement". For session liveness, stalls, vanishes, early deaths and limits, load `session-signals.md`.
 
@@ -34,7 +34,7 @@ Every wait is bounded. A head outstaying its bound, failing `gh` repeatedly, or 
 
 ## Reaching hosts
 
-A host does its own work through `engine host <op> --json`: one job, one JSON object on stdout, exit 0, or 1 on failure. The caller passes the model, effort and kickoff; the host reads only its `hosts.toml` launch line, harness binary, `path` and slots. The coordinator runs its own host's ops in-process, another machine's over `ssh` (`internal/remote/ssh.go`), and refuses to run unless `~/.config/engine/host` names a `hosts.toml` machine (`hosts-and-sessions.md`).
+A host does its own work through `engine host <op> --json`: one job, one JSON object on stdout, exit 0, or 1 on failure. The caller passes the model, effort and kickoff; the host reads only its `hosts.toml` launch line, harness binary, `path` and slots. The coordinator runs its own host's ops in-process, another machine's over `ssh`, and refuses to run unless `~/.config/engine/host` names a `hosts.toml` machine (`hosts-and-sessions.md`).
 
 | Op | Does |
 | --- | --- |
@@ -48,7 +48,7 @@ A host does its own work through `engine host <op> --json`: one job, one JSON ob
 | `typed` | Logs a text's hash before the coordinator types it (`pane-input.md`). |
 | `release` | Closes the window and deletes its harness files. For a done task, runs the repo's `dev worktree release <branch>` if provided. Removes the worktree unless the run failed, was stopped or moved, hit a usage limit again, or has changes; a moved run's branch is first pushed, without force, and the reply says what `origin` lacks; deletes the local branch if its tip is the merged head (`--head`) or in `origin`'s default branch after a fetch, else notes the unmerged commits. Other releases keep the branch. |
 
-**The envelope.** Every reply, a failure too, carries `protocol`, `engine` (the build) and `host`. A failure is `{"error": …, "refused": true|false}`; `refused` means the op changed nothing. Over SSH, exit 255 is an unreachable host. A caller refuses a reply on another protocol, or not an engine's, and tells the operator to run `engine setup --host <name>`.
+**The envelope.** Every reply, a failure too, carries `protocol`, `engine` and `host`. A failure is `{"error": …, "refused": true|false}`; `refused` means the op changed nothing. Over SSH, exit 255 is an unreachable host. A caller refuses a reply on another protocol, or not an engine's, and tells the operator to run `engine setup --host <name>`.
 
 **A failed call is unknown, never dead.** No session of a failed call or unreachable host is marked dead, failed, stalled, restarted or reaped; only a successful `status` lacking a window shows it gone.
 

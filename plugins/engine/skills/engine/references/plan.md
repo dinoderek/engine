@@ -12,7 +12,9 @@ an interactive session with the `build` skill.
 
 After Prepare the operator approves (`engine plan approve <plan> --version
 <n>`) and runs `engine run <plan>`. The coordinator then starts a planner on
-the plan, and dispatches each ready task once the plan is `planned`.
+the plan, and dispatches each ready task once the plan is `planned`. A plan
+that must start after others takes `engine run <plan> --after <id>,…`: the
+server starts it once they are done. Never keep a polling loop instead.
 
 ## Prepare: batches
 
