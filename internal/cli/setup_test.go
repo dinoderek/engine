@@ -142,9 +142,9 @@ func TestSetupCommandLineFlagsAGhThatCannotSignIn(t *testing.T) {
 	}
 }
 
-// `engine setup --host` fails for a host whose listed harness's binary is
-// missing, naming the binary: its preflight refuses before any session
-// starts.
+// `engine setup --host` naming this host fails when its listed harness's
+// binary is missing, naming the binary: its preflight refuses before any
+// session starts. internal/start proves the same over ssh for another host.
 func TestSetupHostFailsAMissingHarnessBinary(t *testing.T) {
 	env, out, errOut := setupEnv(t)
 	code := Run([]string{"setup", "--host", "mac"}, env)
