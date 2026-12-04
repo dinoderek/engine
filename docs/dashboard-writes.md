@@ -4,7 +4,7 @@
 
 ## Reaching it
 
-`--listen` stays loopback, port 7332 by default. Unless `--local`, the process also listens on that port of each Tailscale address on the machine's interfaces (`100.64.0.0/10`, `fd7a:115c:a1e0::/48`) and admits a `Host` naming one of them or the machine's MagicDNS name, in full or its first label, from `tailscale status --json` (`internal/ui/tailnet.go`). Off the tailnet, or with no address it can listen on, it serves loopback alone and says so. `--host <name>` also admits requests whose `Host` is that DNS name, on any port, so a proxy can pass the dashboard's traffic on. Any other `Host` is `421`, which defeats DNS rebinding.
+`--listen` stays loopback, port 7332 by default. Unless `--local`, the process also listens on that port of each of the node's own addresses that `tailscale status --json` reports, inside `100.64.0.0/10` or `fd7a:115c:a1e0::/48`, and admits a `Host` naming one of them or the node's full MagicDNS name (`internal/ui/tailnet.go`). It never scans interfaces, where a carrier or VPN may use the same range, and never admits the bare first label, which another resolver could point anywhere. Without the CLI, off the tailnet, or with no address it can listen on, it serves loopback alone and says so. `--host <name>` also admits requests whose `Host` is that DNS name, on any port, so a proxy can pass the dashboard's traffic on. Any other `Host` is `421`, which defeats DNS rebinding.
 
 There is no identity check: reaching the port is operator access, for a local user and for anyone on the tailnet whose access controls let them reach the machine. The operator credential never reaches the browser, and the CSP keeps `default-src 'self'`.
 

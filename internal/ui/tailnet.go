@@ -3,7 +3,6 @@ package ui
 import (
 	"context"
 	"encoding/json"
-	"net"
 	"net/netip"
 	"os/exec"
 	"strings"
@@ -23,61 +22,51 @@ var tailnetPrefixes = []netip.Prefix{netip.MustParsePrefix("100.64.0.0/10"), net
 // tailnetTimeout bounds the `tailscale status` call at start.
 const tailnetTimeout = 5 * time.Second
 
-// findTailnet reads the machine's Tailscale addresses from its interfaces
-// and its MagicDNS name from `tailscale status`. Either may be empty: a
-// machine off the tailnet serves loopback only.
+// findTailnet asks `tailscale status --json` for the machine's Tailscale
+// addresses and MagicDNS name. A machine without the CLI, or not connected,
+// serves loopback only.
 func findTailnet() Tailnet {
-	addrs, _ := net.InterfaceAddrs()
-	t := Tailnet{Addrs: tailnetAddrs(addrs)}
-	if len(t.Addrs) == 0 {
-		return t
-	}
 	ctx, cancel := context.WithTimeout(context.Background(), tailnetTimeout)
 	defer cancel()
-	if out, err := exec.CommandContext(ctx, "tailscale", "status", "--json").Output(); err == nil {
-		t.Names = tailnetNames(out)
+	out, err := exec.CommandContext(ctx, "tailscale", "status", "--json").Output()
+	if err != nil {
+		return Tailnet{}
 	}
-	return t
+	return parseTailnet(out)
 }
 
-// tailnetAddrs are the Tailscale node addresses among an interface list.
-func tailnetAddrs(addrs []net.Addr) []netip.Addr {
-	var out []netip.Addr
-	for _, a := range addrs {
-		n, ok := a.(*net.IPNet)
-		if !ok {
-			continue
+// parseTailnet reads `tailscale status --json`: the node's own addresses,
+// kept only inside the ranges Tailscale assigns, and its MagicDNS name in
+// full. Only a running node counts. The interfaces are never scanned: a
+// carrier or VPN may hand out addresses in 100.64.0.0/10 too.
+func parseTailnet(status []byte) Tailnet {
+	var s struct {
+		BackendState string
+		Self         struct {
+			DNSName      string
+			TailscaleIPs []string
 		}
-		ip, ok := netip.AddrFromSlice(n.IP)
-		if !ok {
+	}
+	if json.Unmarshal(status, &s) != nil || s.BackendState != "Running" {
+		return Tailnet{}
+	}
+	var t Tailnet
+	for _, a := range s.Self.TailscaleIPs {
+		ip, err := netip.ParseAddr(a)
+		if err != nil {
 			continue
 		}
 		ip = ip.Unmap()
 		for _, p := range tailnetPrefixes {
 			if p.Contains(ip) {
-				out = append(out, ip)
+				t.Addrs = append(t.Addrs, ip)
 			}
 		}
 	}
-	return out
-}
-
-// tailnetNames are the machine's MagicDNS name from `tailscale status
-// --json`, in full and as its first label, which MagicDNS also resolves.
-func tailnetNames(status []byte) []string {
-	var s struct {
-		Self struct{ DNSName string }
+	// A bare first label is left out: a resolver other than MagicDNS could
+	// point it anywhere.
+	if name := strings.TrimSuffix(s.Self.DNSName, "."); len(t.Addrs) > 0 && strings.Contains(name, ".") && hostName.MatchString(name) {
+		t.Names = []string{name}
 	}
-	if json.Unmarshal(status, &s) != nil {
-		return nil
-	}
-	full := strings.TrimSuffix(s.Self.DNSName, ".")
-	if !hostName.MatchString(full) {
-		return nil
-	}
-	short, _, _ := strings.Cut(full, ".")
-	if short == full {
-		return []string{full}
-	}
-	return []string{full, short}
+	return t
 }

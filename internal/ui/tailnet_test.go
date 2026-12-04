@@ -13,35 +13,33 @@ import (
 	"time"
 )
 
-func TestTailnetAddrsKeepOnlyTailscaleRanges(t *testing.T) {
-	cidr := func(s string) net.Addr {
-		_, n, err := net.ParseCIDR(s)
-		if err != nil {
-			t.Fatal(err)
+func TestParseTailnetTakesTheNodesOwnAddressesAndFullName(t *testing.T) {
+	addrs := func(s ...string) []netip.Addr {
+		var out []netip.Addr
+		for _, a := range s {
+			out = append(out, netip.MustParseAddr(a))
 		}
-		ip, _, _ := net.ParseCIDR(s)
-		n.IP = ip
-		return n
+		return out
 	}
-	got := tailnetAddrs([]net.Addr{cidr("127.0.0.1/8"), cidr("192.168.1.4/24"), cidr("100.100.44.60/32"), cidr("100.128.0.1/32"),
-		cidr("fd7a:115c:a1e0::303a:2c3c/48"), cidr("fe80::1/64"), &net.TCPAddr{}})
-	want := []netip.Addr{netip.MustParseAddr("100.100.44.60"), netip.MustParseAddr("fd7a:115c:a1e0::303a:2c3c")}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("tailnet addresses = %v, want %v", got, want)
+	for status, want := range map[string]Tailnet{
+		`{"BackendState":"Running","Self":{"DNSName":"devbox.tail1234.ts.net.","TailscaleIPs":["100.100.44.60","fd7a:115c:a1e0::303a:2c3c"]}}`: {
+			Addrs: addrs("100.100.44.60", "fd7a:115c:a1e0::303a:2c3c"), Names: []string{"devbox.tail1234.ts.net"}},
+		`{"BackendState":"Running","Self":{"DNSName":"devbox.","TailscaleIPs":["100.100.44.60"]}}`:                            {Addrs: addrs("100.100.44.60")},
+		`{"BackendState":"Running","Self":{"DNSName":"bad name.ts.net.","TailscaleIPs":["100.100.44.60","192.168.1.4","x"]}}`: {Addrs: addrs("100.100.44.60")},
+		`{"BackendState":"Running","Self":{"DNSName":"devbox.tail1234.ts.net.","TailscaleIPs":["10.0.0.1"]}}`:                 {},
+		`{"BackendState":"Stopped","Self":{"DNSName":"devbox.tail1234.ts.net.","TailscaleIPs":["100.100.44.60"]}}`:            {},
+		`not json`: {},
+	} {
+		if got := parseTailnet([]byte(status)); !reflect.DeepEqual(got, want) {
+			t.Errorf("parseTailnet(%s) = %+v, want %+v", status, got, want)
+		}
 	}
 }
 
-func TestTailnetNamesFromStatus(t *testing.T) {
-	for status, want := range map[string][]string{
-		`{"Self":{"DNSName":"devbox.tail1234.ts.net."}}`: {"devbox.tail1234.ts.net", "devbox"},
-		`{"Self":{"DNSName":"devbox"}}`:                  {"devbox"},
-		`{"Self":{"DNSName":""}}`:                        nil,
-		`{"Self":{"DNSName":"bad name.ts.net."}}`:        nil,
-		`not json`: nil,
-	} {
-		if got := tailnetNames([]byte(status)); !reflect.DeepEqual(got, want) {
-			t.Errorf("tailnetNames(%s) = %v, want %v", status, got, want)
-		}
+func TestFindTailnetWithoutTheCLIServesLoopbackOnly(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	if got := findTailnet(); len(got.Addrs) != 0 || len(got.Names) != 0 {
+		t.Fatalf("findTailnet without tailscale = %+v, want nothing", got)
 	}
 }
 
@@ -99,17 +97,17 @@ func TestMainAlsoServesTheTailnetOnTheSamePort(t *testing.T) {
 		t.Skip("no IPv6 loopback to stand in for a Tailscale address")
 	}
 	_ = probe.Close()
-	tn := Tailnet{Addrs: []netip.Addr{netip.MustParseAddr("::1")}, Names: []string{"devbox.tail1.ts.net", "devbox"}}
-	served, _ := startUI(t, []string{"--listen", "127.0.0.1:0"}, tn, 4)
-	if len(served) != 4 {
-		t.Fatalf("served %v, want loopback, the address and both names", served)
+	tn := Tailnet{Addrs: []netip.Addr{netip.MustParseAddr("::1")}, Names: []string{"devbox.tail1.ts.net"}}
+	served, _ := startUI(t, []string{"--listen", "127.0.0.1:0"}, tn, 3)
+	if len(served) != 3 {
+		t.Fatalf("served %v, want loopback, the address and the name", served)
 	}
 	_, port, _ := net.SplitHostPort(served[0])
-	if want := []string{"[::1]:" + port, "devbox.tail1.ts.net:" + port, "devbox:" + port}; !reflect.DeepEqual(served[1:], want) {
+	if want := []string{"[::1]:" + port, "devbox.tail1.ts.net:" + port}; !reflect.DeepEqual(served[1:], want) {
 		t.Fatalf("served %v, want %v on the loopback port", served[1:], want)
 	}
 	tailnet := served[1]
-	for host, want := range map[string]int{tailnet: 200, "devbox.tail1.ts.net:" + port: 200, "DEVBOX:" + port: 200, "100.64.0.9:" + port: 421, "evil.example:" + port: 421} {
+	for host, want := range map[string]int{tailnet: 200, "devbox.tail1.ts.net:" + port: 200, "DEVBOX.TAIL1.TS.NET:" + port: 200, "devbox:" + port: 421, "100.64.0.9:" + port: 421, "evil.example:" + port: 421} {
 		if got := get(t, tailnet, host, "/api/plans"); got != want {
 			t.Errorf("GET with Host %s = %d, want %d", host, got, want)
 		}
