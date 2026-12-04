@@ -1,4 +1,4 @@
-> **Owns:** Telegram operator alerts, one-tap answers, bot pairing and the server watcher's messages. **Not here:** the operator inbox and question records (`control-server.md`), dashboard access (`dashboard.md`), host setup (`operator-setup.md`).
+> **Owns:** Telegram operator alerts, one-tap answers, bot pairing and the server watcher's messages. **Not here:** the operator inbox and question records (`operator-inbox.md`), dashboard access (`dashboard.md`), host setup (`operator-setup.md`).
 
 # Telegram
 

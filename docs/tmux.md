@@ -1,6 +1,6 @@
 # tmux
 
-> **Owns:** how engine drives tmux on a host: its session and windows, typing into them, the server's working directory and scope, and window creation. **Not here:** what a pass reads from a window (`session-signals.md`), how a session starts (`hosts-and-sessions.md`).
+> **Owns:** how engine drives tmux on a host: its session and windows, typing into them, the server's working directory and scope, and window creation. **Not here:** what a pass reads from a window (`session-signals.md`), how a session starts (`session-start.md`).
 
 Engine owns the tmux session `engine` and sets options only on it and its
 windows, never globally or in `~/.tmux.conf`. It targets windows by id

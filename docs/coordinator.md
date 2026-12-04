@@ -1,6 +1,6 @@
 # Coordinator
 
-> **Owns:** the coordinator's pass: what triggers it, dispatch, recovery, the merge queue and how it reaches hosts. **Not here:** the records, API, credentials and inbox it reads and writes (`control-server.md`), host config and session access (`hosts-and-sessions.md`), session signals, stalls, vanishes and limit recovery (`session-signals.md`), the protocol it drives (`execution-protocol.md`).
+> **Owns:** the coordinator's pass: what triggers it, dispatch, recovery, the merge queue and how it reaches hosts. **Not here:** the records, API, credentials and inbox it reads and writes (`control-server.md`, `operator-inbox.md`), host config and session access (`hosts-and-sessions.md`), session signals, stalls, vanishes and limit recovery (`session-signals.md`), the protocol it drives (`execution-protocol.md`).
 
 ## Shape
 
@@ -12,7 +12,7 @@ Load `hosts-and-sessions.md` ("Placement") for harness scoring and host eligibil
 
 ## Dispatch and recovery
 
-Plans serialize against fresh fleet capacity. A dispatch records its attempt, host and credential before calling the host; a restart adopts matching sessions or retries that dispatch identity on the same host. A dispatch for a task whose earlier attempt opened a window is a resume. A re-dispatch opens on the task's local branch if a run of the task marked it, else on `origin`'s on a resume (`hosts-and-sessions.md`). A new attempt first releases the ended one's session once its window is seen gone. A refused dispatch retries each pass, noticing once per attempt; an unresolved one, once per distinct first error line, tmux ids aside.
+Plans serialize against fresh fleet capacity. A dispatch records its attempt, host and credential before calling the host; a restart adopts matching sessions or retries that dispatch identity on the same host. A dispatch for a task whose earlier attempt opened a window is a resume. A re-dispatch opens on the task's local branch if a run of the task marked it, else on `origin`'s on a resume (`session-start.md`). A new attempt first releases the ended one's session once its window is seen gone. A refused dispatch retries each pass, noticing once per attempt; an unresolved one, once per distinct first error line, tmux ids aside.
 
 The host serializes dispatches by run ID and returns an existing run on replay. A spawn failing before its window opens removes what it made (the run directory; the worktree and branch unless reused), naming any leftover; a run directory with no `run.json` and no window is reused. It uses the host's Git credentials and identity, with isolated clones under `~/.local/share/engine/control-repos`. Credentials travel over SSH stdin into an owner-only run file the window command exports; hooks recover their connection from the worktree's server-session record. Credential files are never collected.
 
@@ -24,7 +24,7 @@ Operator-only `engine attempt reconcile <id> <evidence>` applies the vanish and 
 
 Each repository has one merge queue. `engine task merge-ready` queues the in-review PR at its reviewed, pushed head; a later request keeps its place.
 
-Only the queue's head is called: the first eligible entry in request order (in-review, coordinated, no question of its own). It stays head until it merges or leaves; an entry that stops being eligible keeps its place, uncalled. The head is called through its task host's `merge` op, since the server has no GitHub credential: at once when it becomes head or requests again, then once per `CheckEvery` (`internal/reconcile/queue.go`); a restart adds no call. A merge marks the task done with its PR. A head that is behind, conflicting or moved gets `merge-turn`, waking the executor to refresh and request again. A closed or branch-ruled head ends `merge-refused` and tells the operator; a red one ends it silently. A PR merged elsewhere is done, and the operator told.
+Only the queue's head is called: the first eligible entry in request order (in-review, coordinated, no question of its own). It stays head until it merges or leaves; an entry that stops being eligible keeps its place, uncalled. The head is called through its task host's `merge` op, since the server has no GitHub credential: at once when it becomes head or requests again, then once per `CheckEvery` (`internal/reconcile/queue.go`); a restart adds no call. A merge marks the task done with its PR. A head that is behind, conflicting or moved gets `merge-turn`, waking the executor to refresh and request again. A closed or branch-ruled head ends `merge-refused` and tells the operator; a red one ends `merge-refused` silently. A PR merged elsewhere is done, and the operator told.
 
 **After the merge**, the `merged` update gives the session a cleanup turn, ending in `engine task cleaned`. Idle after it, the session is released (`--left` tells the operator); without a cleanup, once idle `CleanupWait` after the merge (at once if its window is gone), telling the operator where it ran. Busy at `CleanupCap`, it is released if cleaned, else noticed (`internal/reconcile/session.go`). Other done tasks' sessions go once idle 10 minutes. Releasing a running background job notices.
 
@@ -36,7 +36,7 @@ A host does its work through `engine host <op> --json`: one JSON object on stdou
 
 - `control-spawn`: Syncs engine's clone, then runs `spawn` with the run's credentials.
 - `sync-repo`: Creates or fetches engine's clone; returns the default branch.
-- `spawn`: Starts a session; the kickoff arrives on stdin (`hosts-and-sessions.md`).
+- `spawn`: Starts a session; the kickoff arrives on stdin (`session-start.md`).
 - `status`: The host's fleet state (`telemetry.md`, `internal/hostops/status.go`).
 - `collect`: Returns a run directory's index and file list; nothing is uploaded.
 - `merge`: Merges a PR pinned to the reviewed head once open, green (no checks is green), mergeable, unblocked by branch rules and not behind its base; per check name the latest start counts. Pending waits; failure refuses.

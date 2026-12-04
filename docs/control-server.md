@@ -26,11 +26,11 @@ Backup: stop the server, run `engine serve --backup <new-path>`, restart it, and
 
 IDs are global. Every task belongs to one plan; creating one without `--plan` fails.
 
-Edits, approvals and workflow changes require the current `--version`. A plan's edit invalidates its approval; an active execution, children included, prevents an edit. Approve, run and stop take a plan and persist its coordination intent (`coordinator.md`). `get`, `list` and `plan-view` add a plan's `status` (`execution-protocol.md`).
+Edits, approvals and workflow changes require the current `--version`. A plan's edit invalidates its approval; an active execution, children included, prevents an edit. Approve, run and stop take a plan and persist its coordination intent (`coordinator.md`). `get`, `list` and `plan-view` add a plan's derived, unstored `status` (`execution-protocol.md`).
 
 `engine lint <plan-id>` checks a plan's tasks before approval, changing nothing, from one snapshot including outside dependencies.
 
-**Stopping a task.** Operator-only `engine task stop <task>` ends a running execution without failing it: in one transaction it holds the task, ends its attempt `stopped` (leaving the merge queue) and sets the task `todo`. Placement and `claim` skip a held task. `engine task resume <task>` lifts the hold; the next dispatch resumes the kept branch (`hosts-and-sessions.md`). Stopping without a running execution, or resuming a task not held, is a 409.
+**Stopping a task.** Operator-only `engine task stop <task>` ends a running execution without failing it: in one transaction it holds the task, ends its attempt `stopped` (leaving the merge queue) and sets the task `todo`. Placement and `claim` skip a held task. `engine task resume <task>` lifts the hold; the next dispatch resumes the kept branch (`session-start.md`). Stopping without a running execution, or resuming a task not held, is a 409.
 
 **Moving a task.** Operator-only `engine task move <task> [--host <h>] [--harness <h>]` ends a running attempt `moved`, keeping its state and queue place, and resumes it on that host (else off the old one) and harness. Off a host the latest pass did not read, it is a 409 (`move-unconfirmed`: the old session may still push) until `--yes` or a terminal confirms. For its dispatch, load `coordinator.md`.
 
@@ -42,13 +42,13 @@ Edits, approvals and workflow changes require the current `--version`. A plan's 
 
 `POST /v1/command` accepts the Request in `internal/control/types.go`. Unknown fields, missing credentials and unknown operations fail; the credential sets authorship. Storage details stay in logs. A refused `engine attempt reconcile` is a 409, reason `reconcile-refused`.
 
-Every write has a request key; reusing one for another command fails. Receipts expire after 7 days, so a later reuse is a new request; a dispatch receipt stays until its attempt ends. A call retries uncertain delivery once with the same key. A session's command (with `ENGINE_ATTEMPT_ID`) also retries connect errors, timeouts and 5xx for 90 seconds under that key; a 4xx never retries. `ENGINE_RETRY_FOR` (a Go duration, `0` for none) sets the window for every server command but `engine attach`, defaulting to none for the operator; the prompt hook and the dashboard keep their own behaviour. An edit invalidates a placement decision before execution is reserved or launched.
+Every write has a request key; reusing one for another command fails. Receipts expire after 7 days, so a later reuse is a new request; a dispatch receipt stays until its attempt ends. A call retries uncertain delivery once with the same key. A session's command (with `ENGINE_ATTEMPT_ID`) also retries connect errors, timeouts and 5xx for 90 seconds under that key, and its first retry prints one stderr line naming the key; a 4xx never retries. `ENGINE_RETRY_FOR` (a Go duration, `0` for none) sets the window for every server command but `engine attach`, defaulting to none for the operator; the prompt hook and the dashboard keep their own behaviour. An edit invalidates a placement decision before execution is reserved or launched.
 
 The server alone writes its database, a table per record kind; reads are WAL transactions beside one writer. An older schema is first copied to `<db>.pre-v7`, owner-only (an existing copy stops it), then migrated in one transaction; newer is refused.
 
 Operator-only `overview` and `plan-detail` each read in one transaction; an `updates` read also returns its questions' statuses (`internal/control/aggregate.go`).
 
-The operator credential is an owner-only regular file. Each dispatch creates an execution credential scoped to its plan or task; workers cannot approve, start coordination or read the operator inbox. Ending an attempt revokes its credential. Credentials are hashed for lookup; a dispatch receipt keeps its token for recovery.
+The operator credential is an owner-only regular file. Each dispatch creates an execution credential scoped to its plan or task; workers cannot approve, start coordination or read the operator inbox. Ending an attempt revokes its credential. Credentials are hashed for lookup; a dispatch receipt keeps its token privately for recovery.
 
 ## Host status
 
