@@ -38,7 +38,7 @@ func TestDashboardInBrowser(t *testing.T) {
 	}
 	t.Logf("browser %s (%s, sandboxed %t) on %s/%s; screenshots in %s", b.version(), path, sandboxAvailable(), runtime.GOOS, runtime.GOARCH, shots)
 	b.viewport(1280, 900, false)
-	b.navigate(d.base + "/#/plans")
+	b.navigate(d.base + "/#/plans?state=all")
 	var visibility string
 	b.value("document.visibilityState", &visibility)
 	if visibility != "visible" {
@@ -84,8 +84,11 @@ func browsePlans(t *testing.T, b *browser, w *world, shots string) {
 	if strings.Join(counts, ",") != "1 Done,2 In progress,1 Ready to run,2 Blocked" {
 		t.Errorf("task counts %v", counts)
 	}
-	if got := text(b, "#pane h2"); !strings.HasPrefix(got, "Tasks · "+w.rollout.ID+" · Blocked") {
-		t.Errorf("pane heading %q", got)
+	if got := text(b, "#pane h2"); got != w.rollout.ID+" Dashboard rollout" {
+		t.Errorf("pane heading %q, want the plan's ID before its title", got)
+	}
+	if got := text(b, "#pane .plan-head + .muted"); !strings.HasPrefix(got, "owner/alpha · Blocked") {
+		t.Errorf("pane subheading %q", got)
 	}
 	for id, host := range map[string]string{w.plansView.ID: "devbox", w.sessionsUI.ID: "mac", w.docs.ID: "—"} {
 		if got := text(b, "#task-"+id+` td[data-label="Host"]`); got != host {

@@ -178,7 +178,7 @@ tr.needs-feedback td { background: var(--warn-bg); }
   .act { padding: 8px 14px; }
 }
 /* An item's ID leads its name, set apart by colour and space. */
-.id { color: var(--muted); font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; margin-right: 8px; white-space: nowrap; }
+.id { color: var(--muted); font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; margin-right: 4px; white-space: nowrap; }
 a.id { text-decoration: none; }
 a.id:hover { text-decoration: underline; }
 .plan-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }

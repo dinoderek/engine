@@ -301,6 +301,9 @@ func acceptReads(t *testing.T, p *serverProcess) {
 			check(t, u.ID <= last || u.Author == "coordinator", "%+v: update %d by %s is new", r.Request, u.ID, u.Author)
 			return u.ID > last
 		})
+		for _, it := range got.Items {
+			check(t, it.Kind != "plan" || !it.Created.IsZero() && !it.Updated.IsZero(), "%+v: plan %s carries no creation or last update", r.Request, it.ID)
+		}
 		want := normalized(r.Response)
 		got = normalized(got)
 		if g, w := jsonText(got), jsonText(want); g != w {
@@ -317,6 +320,15 @@ func normalized(r control.Response) control.Response {
 		}
 	}
 	slices.SortStableFunc(r.Items, func(a, b control.Item) int { return cmp.Compare(control.Number(a.ID), control.Number(b.ID)) })
+	// A plan's creation and last update came after the recording.
+	for i := range r.Items {
+		r.Items[i].Created, r.Items[i].Updated = time.Time{}, time.Time{}
+	}
+	if r.Item != nil {
+		it := *r.Item
+		it.Created, it.Updated = time.Time{}, time.Time{}
+		r.Item = &it
+	}
 	return r
 }
 

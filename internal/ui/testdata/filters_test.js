@@ -61,7 +61,7 @@ const scenarios = {
       assert.deepEqual(t.$("state").querySelectorAll("option").map((o) => o.getAttribute("value")), ["running", "all", ...STATES]);
       const first = t.$("plans").querySelector("a");
       assert.equal(first.querySelector(".id").textContent, "p24");
-      assert.ok(first.textContent.startsWith("p24Control server rollout"));
+      assert.ok(first.textContent.startsWith("p24 Control server rollout"));
       await t.pick("sort", "created");
       await t.pick("state", "all");
       assert.ok(t.p.win.location.hash.includes("state=all") && t.p.win.location.hash.includes("sort=created"), t.p.win.location.hash);
@@ -76,7 +76,7 @@ const scenarios = {
       const row = t.$("task-t31");
       const cell = row.querySelector('[data-label="Task"]');
       assert.equal(cell.querySelector(".id").textContent, "t31");
-      assert.ok(cell.textContent.startsWith("t31Docs"));
+      assert.ok(cell.textContent.startsWith("t31 Docs"));
       const dep = row.querySelector('[data-key="dep-t31-t30"]');
       assert.equal(dep.textContent, "t30");
       assert.equal(dep.getAttribute("title"), "API (running)");

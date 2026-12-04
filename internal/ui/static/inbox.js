@@ -125,7 +125,7 @@ window.engine.inbox = function (ctx) {
       el("div", { class: "card-head" },
         el("span", { class: "badge " + c.kind }, question ? "Question" : "Message"),
         c.class ? el("span", { class: "badge class" }, c.class) : null),
-      el("div", {}, only, open),
+      el("div", {}, only, only ? " " : null, open),
       el("div", { class: "muted" }, (c.task ? "asked by " + c.task + " · " : "") + meta.join(" · ")),
       el("p", { class: "card-body" }, c.body),
     ];

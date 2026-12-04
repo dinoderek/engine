@@ -88,8 +88,8 @@ func tapTargets(b *browser) phoneReport {
 func phoneViews(t *testing.T, b *browser, w *world, shots string) {
 	b.viewport(390, 844, true)
 	for _, v := range []struct{ name, hash, ready string }{
-		{"inbox", "#/inbox", cardsReady},
-		{"plans", "#/plans", "document.querySelectorAll('#plans a').length === 3 && !document.getElementById('list').hidden"},
+		{"inbox", "#/inbox?pstate=all", cardsReady},
+		{"plans", "#/plans?state=all", "document.querySelectorAll('#plans a').length === 3 && !document.getElementById('list').hidden"},
 		{"plan", "#/plans/" + w.rollout.ID, "document.querySelectorAll('#pane tbody tr').length === 6"},
 		{"item panel", "#/plans/" + w.rollout.ID + "?panel=" + w.rollout.ID, "document.querySelector('#view-description pre code') !== null && !document.getElementById('panel').hidden"},
 		{"thread", "#/plans/" + w.rollout.ID + "?panel=" + w.links.ID + "&tab=communications", "document.querySelectorAll('#messages li').length === 3"},
@@ -147,7 +147,7 @@ func resolution(t *testing.T, s *controlStack, item string, n int) (string, bool
 func answerOnAPhone(b *browser, s *controlStack, w *world, q phoneQuestions, shots string) {
 	t := b.t
 	first, second := q.first, q.second
-	b.do("Runtime.evaluate", map[string]any{"expression": "location.hash = '#/inbox'"})
+	b.do("Runtime.evaluate", map[string]any{"expression": "location.hash = '#/inbox?pstate=all'"})
 	b.waitFor("the inbox", cardsReady)
 	if got := text(b, "#tab-inbox"); got != "Inbox · 5" {
 		t.Errorf("tab %q, want the four questions and the message", got)

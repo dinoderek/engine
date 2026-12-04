@@ -84,8 +84,9 @@ func controlOnAPhone(t *testing.T, b *browser, s *controlStack, w *world, shots 
 	}
 	b.screenshot(shots, "phone-stopped")
 
-	// Resume goes straight through, from the item panel.
-	b.do("Runtime.evaluate", map[string]any{"expression": fmt.Sprintf("location.hash = '#/plans/%s?panel=%s'", w.rollout.ID, task)})
+	// Resume goes straight through, from the item panel, which offers it
+	// where no plan pane lists the task.
+	b.do("Runtime.evaluate", map[string]any{"expression": fmt.Sprintf("location.hash = '#/sessions?panel=%s'", task)})
 	resume := fmt.Sprintf(`[data-key="act-panel-%s-resume"]`, task)
 	b.waitFor("the panel's resume button", "document.querySelector('"+resume+"') !== null")
 	if r := tapTargets(b); r.Wide > r.Inner || len(r.Small) > 0 {

@@ -53,7 +53,7 @@ func acceptPlans(t *testing.T, d *dashboard, w *world) {
 	check(t, status == 200 && all.Total == 3, "plans: %d %+v", status, all)
 	check(t, len(all.Repos) == 2 && all.Repos[0].Slug == "owner/alpha" && all.Repos[1].Slug == "owner/beta", "repos: %+v", all.Repos)
 	// Rollout is blocked by its needs-human task, hardening by its plan question.
-	check(t, slices.Equal(all.States, []string{"blocked", "prepare"}), "states: %v", all.States)
+	check(t, slices.Equal(all.States, []string{"prepare", "approved", "planned", "executing", "blocked", "done"}), "states: every status: %v", all.States)
 	check(t, slices.Equal(planIDs(all), []string{w.rollout.ID, w.hardening.ID, w.backup.ID}), "plan order: %v", planIDs(all))
 	check(t, all.Plans[0].Slug == "owner/alpha" && all.Plans[0].Title == "Dashboard rollout" && all.Plans[0].State == "blocked", "plan row: %+v", all.Plans[0])
 

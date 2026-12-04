@@ -205,7 +205,7 @@
         const when = window.engine.fmt.ago(p.updated, now);
         return el("li", {},
           el("a", { href: link(p.id), "data-key": "plan-" + p.id, "aria-current": p.id === view.plan ? "true" : null },
-            el("div", {}, el("span", { class: "id" }, p.id), p.title),
+            el("div", {}, el("span", { class: "id" }, p.id), " ", p.title),
             el("div", { class: "meta" }, [p.slug || p.repo, label(p.state) + (p.running ? " · running" : ""), when ? "updated " + when : ""].filter(Boolean).join(" · "))));
       });
       if (!rows.length) {
@@ -273,7 +273,7 @@
       const head = el("tr", {}, ...["Task", "State", "Host", "Waiting for", "Actions"].map((h) => el("th", { scope: "col" }, h)));
       const rows = d.tasks.map((t) =>
         el("tr", { id: "task-" + t.id, class: t.id === view.task ? "selected" : null },
-          el("td", { "data-label": "Task" }, el("span", { class: "id" }, t.id), opener(t.id, t.title)),
+          el("td", { "data-label": "Task" }, el("span", { class: "id" }, t.id), " ", opener(t.id, t.title)),
           stateCell(t),
           el("td", { "data-label": "Host" }, t.host || "—"),
           waitingCell(t),
@@ -282,7 +282,7 @@
       // The plan's buttons sit at the end of its line, as each task's do.
       pane.replaceChildren(banner || "",
         el("div", { class: "plan-head" },
-          el("h2", {}, el("span", { class: "id" }, d.plan.id), d.plan.title),
+          el("h2", {}, el("span", { class: "id" }, d.plan.id), " ", d.plan.title),
           control.bar(control.fromPlan(d), "pane") || ""),
         el("div", { class: "muted" }, (d.plan.slug || d.plan.repo) + " · " + label(d.plan.state) + " · ", opener(d.plan.id, "Plan details")),
         counts, body);
