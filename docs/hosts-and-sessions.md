@@ -46,7 +46,7 @@ Each harness runs through its pinned `bin`, never a `PATH` lookup. For launch li
 
 ## Placement
 
-In start order, each ready task goes to a host with a free slot (a heavy slot for a heavy task), the chosen harness signed in and under its cap, every capability the task requires, not paused, a tmux server whose working directory exists (`tmux.md`), a passed readiness probe for its repo (`readiness.md`), and no usage limit on that host × harness (`session-signals.md`, "Death at a limit"). Among those, most free slots wins, then fewest capabilities, then lowest name.
+In start order, each ready task goes to a host with a free slot (a heavy slot for a heavy task), the chosen harness signed in and under its cap, every capability the task requires, not paused (`engine host pause`), a tmux server whose working directory exists (`tmux.md`), a passed readiness probe for its repo (`readiness.md`), and no usage limit on that host × harness (`session-signals.md`, "Death at a limit"). Among those, most free slots wins, then fewest capabilities, then lowest name.
 
 For an unpinned card, `harness_ratio` scores each positive-weight harness by `(live sessions across hosts + 1) / weight`; the lowest wins, ties prefer `default_harness`, then name. If no host fits, the next harness is tried. Without a ratio, `default_harness` is used.
 
@@ -58,7 +58,7 @@ An unplaced task stays ready; the operator is notified once if no host could tak
 
 An attempt is the session registry: the server's record of a task's or plan's session (host, harness, run ID, tmux window, state; `engine attempt list`). `engine ps`, `engine attach` and the dashboard resolve through it.
 
-To start a session, load `session-start.md`.
+To change how a session starts, load `session-start.md`.
 
 A session is named `<repo>-<task>` in its tmux window, run ID and branch; the harness apps title it `t<n> · <title>` (`p<n>` for a planner).
 

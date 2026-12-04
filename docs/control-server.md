@@ -46,7 +46,7 @@ Every write has a request key; reusing one for another command fails. Receipts e
 
 The server alone writes its database, a table per record kind; reads are WAL transactions beside one writer. An older schema is first copied to `<db>.pre-v7`, owner-only (an existing copy stops it), then migrated in one transaction; newer is refused.
 
-Operator-only `overview` and `plan-detail` each read in one transaction; an `updates` read also returns its questions' statuses (`internal/control/aggregate.go`).
+Operator-only `overview` and `plan-detail` each read in one transaction; an `updates` read of one item also returns its questions' statuses (`internal/control/aggregate.go`).
 
 The operator credential is an owner-only regular file. Each dispatch creates an execution credential scoped to its plan or task; workers cannot approve, start coordination or read the operator inbox. Ending an attempt revokes its credential. Credentials are hashed for lookup; a dispatch receipt keeps its token privately for recovery.
 
