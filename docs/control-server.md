@@ -14,7 +14,7 @@ mkdir -p ~/.config/engine
 engine serve
 ```
 
-`engine serve` starts the server on that host. It runs in tmux server `engine-server` (`tmux -L engine-server attach`), logs to `~/.local/share/engine/server/serve.log`, and advertises port 7331 of the host's Tailscale name. To restart, close its window and rerun.
+`engine serve` starts the server on that host (over ssh if remote). It runs in tmux server `engine-server` (`tmux -L engine-server attach`), logs to `~/.local/share/engine/server/serve.log`, and advertises port 7331 of the host's Tailscale name. To restart, close its window and rerun.
 
 A host whose `hosts.toml` entry records `services` starts through its systemd unit, never a second tmux server; a failed start exits 1, naming its `journalctl --user -u`.
 
@@ -26,9 +26,9 @@ For backup, stop the server, run `engine serve --backup <new-path>`, restart it,
 
 IDs are global across repositories, plans, tasks and attempts. Every task belongs to one plan.
 
-Edits, approvals and workflow changes require the current `--version`. A plan's edit invalidates its approval; an active execution, a plan's children included, prevents an edit. Approve, run and stop take a plan and persist its coordination intent (`coordinator.md`). `engine run <plan> --after <ids>` makes it wait on those plans and tasks, refusing unknown IDs and cycles, task dependencies included; a run, stop or edit drops the wait. `get`, `list`, `ps` and `plan-view` add a plan's derived, unstored `status` (`execution-protocol.md`).
+Edits, approvals and workflow changes require the current `--version`. A plan's edit invalidates its approval; an active execution, a plan's children included, prevents an edit. Approve, run and stop take a plan and persist its coordination intent (`coordinator.md`). `engine run <plan> --after <ids>` makes it wait on those plans and tasks, refusing unknown IDs and cycles; a run, stop or edit drops the wait. `get`, `list`, `ps` and `plan-view` add a plan's derived, unstored `status` (`execution-protocol.md`).
 
-`engine lint <plan-id>` checks a plan's tasks before approval, changing nothing, from one snapshot including outside dependencies.
+`engine lint <plan-id>` checks a plan's tasks before approval, from one snapshot including outside dependencies.
 
 **Stopping a task.** Operator-only `engine task stop <task>` ends a running task's execution without failing it: in one transaction it holds the task, ends its attempt `stopped` (leaving the merge queue) and sets the task `todo`. Placement and `claim` skip a held task. `engine task resume <task>` lifts the hold; the next dispatch resumes the kept branch (`hosts-and-sessions.md`). Stopping without a running execution, or resuming a task not held, is a 409.
 
