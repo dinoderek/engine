@@ -117,6 +117,19 @@ func earlyDeaths(tx *Tx, at Attempt) int {
 	return n
 }
 
+// workDone reports whether item's session has nothing left to do: a plan
+// past approved, whose planner closes its own window, or a task done or
+// failed. Any other kind of item has no session work.
+func workDone(item Item) bool {
+	switch item.Kind {
+	case "plan":
+		return item.State != "approved"
+	case "task":
+		return item.State == "done" || item.State == "failed"
+	}
+	return true
+}
+
 // endDead ends at, whose window a host read confirmed gone. An unfinished
 // task's current attempt ends by endTask, a planner's by endPlanner. Only an
 // attempt that died early, died unclaimed in a host-wide loss, died while an
@@ -124,11 +137,12 @@ func earlyDeaths(tx *Tx, at Attempt) int {
 func (s Service) endDead(tx *Tx, a Actor, at Attempt, body string) Attempt {
 	item := tx.item(at.Item)
 	at.State, at.Ended = "ended", s.now()
-	if item.Kind == "plan" && item.Attempt == at.ID && item.State == "approved" {
-		s.endPlanner(tx, item, &at)
-	}
-	if item.Kind == "task" && item.Attempt == at.ID && item.State != "done" && item.State != "failed" {
-		s.endTask(tx, a, item, &at)
+	if item.Attempt == at.ID && !workDone(item) {
+		if item.Kind == "plan" {
+			s.endPlanner(tx, item, &at)
+		} else {
+			s.endTask(tx, a, item, &at)
+		}
 	}
 	keepTail := at.Early || at.Crashed || at.Upgraded || at.HostLost && at.Reason == EndEarlyDeath
 	if !keepTail {

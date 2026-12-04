@@ -73,7 +73,9 @@ func (s Service) SawTmux(host string, read TmuxRead, alive func(*Tx, Attempt) bo
 // hostLoss lists the attempts of host a read shows lost with its tmux
 // server, none when it shows no host-wide loss. An attempt already marked
 // belongs to a loss settled before, and a dispatch still in flight has no
-// window to lose.
+// window to lose. An attempt whose work is done is no part of a loss: a
+// planner closes its own window once its plan is planned, and when that was
+// the last window tmux exits with it.
 func hostLoss(tx *Tx, host string, read TmuxRead, saved int64, alive func(*Tx, Attempt) bool) []Attempt {
 	if read.Known && (saved == 0 || read.Start == saved) {
 		return nil
@@ -81,7 +83,7 @@ func hostLoss(tx *Tx, host string, read TmuxRead, saved int64, alive func(*Tx, A
 	var gone []Attempt
 	seen := false
 	for _, at := range tx.AttemptsOnHost(host) {
-		if at.State == "ended" || at.State == "dispatching" || at.Window == "" || at.HostLost || tx.item(at.Item).Attempt != at.ID {
+		if at.State == "ended" || at.State == "dispatching" || at.Window == "" || at.HostLost || tx.item(at.Item).Attempt != at.ID || workDone(tx.item(at.Item)) {
 			continue
 		}
 		up := alive(tx, at)
