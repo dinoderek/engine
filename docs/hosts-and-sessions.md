@@ -58,13 +58,13 @@ An unplaced task stays ready; the operator is notified once if no host could tak
 
 An attempt is the session registry: the server's record of a task's or plan's session (host, harness, run ID, tmux window, state; `engine attempt list`). `engine ps`, `engine attach` and the dashboard resolve through it.
 
-To start a session, load `session-start.md`. 
+To start a session, load `session-start.md`.
 
 A session is named `<repo>-<task>` in its tmux window, run ID and branch; the harness apps title it `t<n> · <title>` (`p<n>` for a planner).
 
 ## Seeing and reaching sessions
 
 - **Browser:** the dashboard, `engine ui`, on loopback or through a tunnel.
-- **Terminal:** `engine ps` lists tasks with their attempts; `engine attach <task-id>` runs `tmux attach` on the host, over `ssh -t` if remote; `engine host status --all` shows the fleet.
+- **Terminal:** `engine ps` lists tasks and waiting plans; `engine attach <task-id>` runs `tmux attach` on the host, over `ssh -t` if remote; `engine host status --all` shows the fleet.
 - **Phone:** an SSH app over Tailscale: `tmux attach -t engine`, `Ctrl-b w`.
 - **Apps:** Claude apps and claude.ai/code (Remote Control); Codex apps when the session joined the daemon.

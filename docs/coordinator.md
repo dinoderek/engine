@@ -6,7 +6,7 @@
 
 - **No agent.** The coordinator, inside `engine serve`, never edits code.
 - **Stateless.** Each pass derives everything from the server's records and each host's tmux, run directories and readiness.
-- **One pass** runs every 30 seconds and once at start, reading every host's `status` (`internal/reconcile`). Passes run the queues first; the session view reuses those reads (`dashboard.md`). Stopping coordination leaves sessions running; plans move only to `planned` and `done`.
+- **One pass** runs every 30 seconds and once at start, first starting waiting plans, then reading every host's `status` (`internal/reconcile`). Passes run the queues first; the session view reuses those reads (`dashboard.md`). Stopping coordination leaves sessions running; plans move only to `planned` and `done`.
 
 Load `hosts-and-sessions.md` ("Placement") for harness scoring and host eligibility, and `session-signals.md` for liveness, stalls, vanishes, early deaths and limits.
 
@@ -24,20 +24,20 @@ Operator-only `engine attempt reconcile <id> <evidence>` applies the vanish and 
 
 Each repository has one merge queue. `engine task merge-ready` queues the in-review PR at its reviewed, pushed head; a later request keeps its place.
 
-Only the queue's head is called: the first eligible entry in request order (in-review, coordinated, no question of its own). It stays head until it merges or leaves; an entry that stops being eligible keeps its place, uncalled. The head is called through its task host's `merge` op, since the server has no GitHub credential: at once when it becomes head or requests again, then once per `CheckEvery` (`internal/reconcile/queue.go`); a restart adds no call. A merge marks the task done with its PR. A head that is behind, conflicting or moved gets `merge-turn`, waking the executor to refresh and request again. A closed or branch-ruled head ends `merge-refused` and tells the operator; a red one ends `merge-refused` silently. A PR merged elsewhere is done, and the operator told.
+Only the queue's head is called: the first eligible entry in request order (in-review, coordinated, no unresolved question of its own). It stays head until it merges or leaves; an entry that stops being eligible keeps its place, uncalled. The head is called through its task host's `merge` op, since the server has no GitHub credential: at once when it becomes head or requests again, then once per `CheckEvery`; a restart adds no call. A merge marks the task done with its PR. A head that is behind, conflicting or moved gets `merge-turn`, waking the executor to refresh and request again. A closed or branch-ruled head ends `merge-refused` and tells the operator; a red one ends `merge-refused` silently. A PR merged elsewhere is done, and the operator told.
 
-**After the merge**, the `merged` update gives the session a cleanup turn, ending in `engine task cleaned`. Idle after it, the session is released (`--left` tells the operator); without a cleanup, once idle `CleanupWait` after the merge (at once if its window is gone), telling the operator where it ran. Busy at `CleanupCap`, it is released if cleaned, else noticed (`internal/reconcile/session.go`). Other done tasks' sessions go once idle 10 minutes. Releasing a running background job notices.
+**After the merge**, the `merged` update gives the session a cleanup turn, ending in `engine task cleaned`. Idle after it, the session is released (`--left` tells the operator); without a cleanup, once idle `CleanupWait` after the merge (at once if its window is gone), telling the operator where it ran. Busy at `CleanupCap`, it is released if cleaned, else noticed. Other done tasks' sessions go once idle 10 minutes. Releasing a running background job notices.
 
 A head outstaying its bound, failing `gh` repeatedly, or whose host is not in `hosts.toml` ends `merge-refused`, telling the operator why; the executor fixes it and requests again. Leaving in-review except for `needs-human` withdraws the entry (`merge-withdrawn`); a vanished task resumes in-review, keeping its entry. A lost merge result reads as merged.
 
 ## Reaching hosts
 
-A host does its work through `engine host <op> --json`: one JSON object on stdout, exit 0 or 1. The caller passes model, effort and kickoff; the host reads only its `hosts.toml` launch line, harness binary, `path` and slots. The coordinator runs its own host's ops in-process, others over `ssh` (`internal/remote/ssh.go`), and refuses to run unless `~/.config/engine/host` names a `hosts.toml` machine (`hosts-and-sessions.md`).
+A host does its work through `engine host <op> --json`: one JSON object on stdout, exit 0 or 1. The caller passes model, effort and kickoff; the host reads only its `hosts.toml` launch line, harness binary, `path` and slots. The coordinator runs its own host's ops in-process, others over `ssh`, and refuses to run unless `~/.config/engine/host` names a `hosts.toml` machine (`hosts-and-sessions.md`).
 
 - `control-spawn`: Syncs engine's clone, then runs `spawn` with the run's credentials.
 - `sync-repo`: Creates or fetches engine's clone; returns the default branch.
 - `spawn`: Starts a session; the kickoff arrives on stdin (`session-start.md`).
-- `status`: The host's fleet state (`telemetry.md`, `internal/hostops/status.go`).
+- `status`: The host's fleet state (`telemetry.md`).
 - `collect`: Returns a run directory's index and file list; nothing is uploaded.
 - `merge`: Merges a PR pinned to the reviewed head once open, green (no checks is green), mergeable, unblocked by branch rules and not behind its base; per check name the latest start counts. Pending waits; failure refuses.
 - `ready`: Probes a repo's readiness (`readiness.md`).
@@ -48,4 +48,4 @@ A host does its work through `engine host <op> --json`: one JSON object on stdou
 
 **A failed call is unknown, never dead.** No session of a failed call or unreachable host is marked dead, failed, stalled, restarted or reaped; only a successful `status` lacking a window shows it gone.
 
-**An unreachable host is asked about** (`internal/control/unreachable.go`). Its first failed read is saved, and a server outage restarts the count. After 15 minutes unreachable with tasks there, the operator gets one fleet question for the stretch: wait (the recommended default), move its tasks as `engine host move` does, or stop each as `engine task stop` does. The next pass while a plan coordinates runs the answer once; a move or stop tells the operator what it did. A host that answers first resolves it as `returned`, in one note on every task.
+**An unreachable host is asked about**. Its first failed read is saved, and a server outage restarts the count. After 15 minutes unreachable with tasks there, the operator gets one fleet question for the stretch: wait (the recommended default), move its tasks as `engine host move` does, or stop each as `engine task stop` does. The next pass while a plan coordinates runs the answer once; a move or stop tells the operator what it did. A host that answers first resolves it as `returned`, in one note on every task.

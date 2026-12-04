@@ -1,6 +1,6 @@
 # Dashboard writes
 
-> **Owns:** what `engine ui` accepts from a browser: `--host`, the Origin check, the write routes, request keys and the page's write helper; the Inbox tab and plan and task control built on them. **Not here:** the reads, the stale marking and the session view (`dashboard.md`), the operations the writes become (`control-server.md`).
+> **Owns:** what `engine ui` accepts from a browser: `--host`, the Origin check, the write routes, request keys and the page's write helper; the Inbox tab and plan and task control built on them. **Not here:** the reads, the stale marking and the session view (`dashboard.md`), the operations the writes become (`control-server.md`, `operator-inbox.md`).
 
 ## Reaching it
 
