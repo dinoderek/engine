@@ -310,7 +310,8 @@ func operation(args []string) (control.Request, []string, error) {
 		r.Op = "say"
 	case "ps":
 		r.Op = "list"
-		r.State = "ps"
+		r.State = "task"
+		r.Waiting = true
 	case "run", "updates", "ask", "inbox", "reply", "ack", "resolve", "merge-queue":
 		r.Op = head
 	default:

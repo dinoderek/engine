@@ -24,15 +24,15 @@ For backup, stop the server, run `engine serve --backup <new-path>`, restart it,
 
 ## Records and commands
 
-IDs are global across repositories, plans, tasks and attempts. Every task belongs to one plan; creating a task without `--plan` fails.
+IDs are global across repositories, plans, tasks and attempts. Every task belongs to one plan.
 
-Edits, approvals and workflow changes require the current `--version`. A plan's edit invalidates its approval; an active execution, a plan's children included, prevents an edit. Approve, run and stop take a plan and persist its coordination intent (`coordinator.md`). `engine run <plan> --after <ids>` makes it wait on those plans and tasks, refusing unknown IDs and cycles; a run, stop or edit drops the wait. `get`, `list`, `ps` (tasks and waiting plans) and `plan-view` add a plan's derived, unstored `status` (`execution-protocol.md`).
+Edits, approvals and workflow changes require the current `--version`. A plan's edit invalidates its approval; an active execution, a plan's children included, prevents an edit. Approve, run and stop take a plan and persist its coordination intent (`coordinator.md`). `engine run <plan> --after <ids>` makes it wait on those plans and tasks, refusing unknown IDs and cycles, task dependencies included; a run, stop or edit drops the wait. `get`, `list`, `ps` and `plan-view` add a plan's derived, unstored `status` (`execution-protocol.md`).
 
-`engine lint <plan-id>` checks a plan's tasks, changing nothing, from one snapshot including outside dependencies.
+`engine lint <plan-id>` checks a plan's tasks before approval, changing nothing, from one snapshot including outside dependencies.
 
 **Stopping a task.** Operator-only `engine task stop <task>` ends a running task's execution without failing it: in one transaction it holds the task, ends its attempt `stopped` (leaving the merge queue) and sets the task `todo`. Placement and `claim` skip a held task. `engine task resume <task>` lifts the hold; the next dispatch resumes the kept branch (`hosts-and-sessions.md`). Stopping without a running execution, or resuming a task not held, is a 409.
 
-**Moving a task.** Operator-only `engine task move <task> [--host <h>] [--harness <h>]` ends a running task's attempt `moved`, keeping its state and queue place, and sends its resume to that host (else off the old one) and harness. Off a host the latest pass did not read, it is a 409 (`move-unconfirmed`: the old session may still push) until `--yes` or a terminal confirms.
+**Moving a task.** Operator-only `engine task move <task> [--host <h>] [--harness <h>]` ends a running task's attempt `moved`, keeping its state and queue place, and sends its resume to that host (else off the old one) and harness. Off a host the latest pass did not read, it is a 409 (`move-unconfirmed`: the old session may still push) until `--yes` or a terminal confirms. For its dispatch, load `coordinator.md`.
 
 **Pausing a host.** Operator-only `engine host pause|resume <host>` sets or lifts a pause in the host's record: placement skips it, planners too, and a dispatch to it is a 409; sessions carry on; `engine host move <host> [--harness <h>] [--yes]` pauses it and moves each task running there, or only that harness's, as `task move` does. A task still dispatching is left for a repeat. An unread host is one `move-unconfirmed` 409 for all, until `--yes` or a terminal confirms.
 

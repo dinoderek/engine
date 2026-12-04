@@ -220,7 +220,10 @@ type Request struct {
 	RequiresReply bool   `json:"requires_reply,omitempty"`
 	After         int    `json:"after,omitempty"`
 	// Before bounds ack-all to updates numbered below it; 0 is no bound.
-	Before  int    `json:"before,omitempty"`
+	Before int `json:"before,omitempty"`
+	// Waiting adds the plans that wait to start to a list with no ID: ps.
+	// A server without it refuses the field instead of listing too little.
+	Waiting bool   `json:"waiting,omitempty"`
 	Attempt string `json:"attempt,omitempty"`
 	State   string `json:"state,omitempty"`
 	// Merge is a merge-request's PR, head, method and verdict.

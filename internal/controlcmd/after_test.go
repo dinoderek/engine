@@ -34,6 +34,9 @@ func TestCLIAfterIsASequenceForReadsAndIDsForRun(t *testing.T) {
 	if err != nil || r.After != 12 || r.Item.After != nil {
 		t.Fatalf("updates --after: %+v %v", r, err)
 	}
+	if r, err = Parse([]string{"ps"}, e); err != nil || r.State != "task" || !r.Waiting {
+		t.Fatalf("ps: %+v %v", r, err)
+	}
 	r, err = Parse([]string{"run", "p4", "--after", "p2,t3"}, e)
 	if err != nil || r.Op != "run" || !slices.Equal(r.Item.After, []string{"p2", "t3"}) || r.After != 0 {
 		t.Fatalf("run --after: %+v %v", r, err)

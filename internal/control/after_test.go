@@ -208,6 +208,26 @@ func TestAWaitOnAnUnknownIDACycleOrARunningPlanIsRefused(t *testing.T) {
 	reject(t, s, op, Request{Op: "create", Item: Item{Kind: "plan", Repo: repo.ID, Title: "D", Body: "x", After: []string{own.ID}}}, 400)
 }
 
+// A wait on a plan one of whose tasks needs a task of the waiting plan would
+// never start, set either way round; a wait whose path only passes a plan
+// with an unrelated task that needs the waiting plan is fine.
+func TestAWaitClosingACycleThroughATaskDependencyIsRefused(t *testing.T) {
+	s := service(t)
+	repo, _ := repoPlan(t, s)
+	a, b, c := approvedPlan(t, s, repo.ID, "A"), approvedPlan(t, s, repo.ID, "B"), approvedPlan(t, s, repo.ID, "C")
+	ta, tc1 := newTask(t, s, repo.ID, a.ID), newTask(t, s, repo.ID, c.ID)
+	tb := *call(t, s, op, Request{Op: "create", Item: Item{Kind: "task", Repo: repo.ID, Plan: b.ID, Title: "B1", Body: "x", Depends: []string{ta.ID}}}).Item
+	reject(t, s, op, Request{Op: "run", ID: a.ID, Item: Item{After: []string{b.ID}}}, 400)
+	reject(t, s, op, Request{Op: "run", ID: a.ID, Item: Item{After: []string{tb.ID}}}, 400)
+	// C's second task needs A's, but B needs only C's first: no cycle.
+	call(t, s, op, Request{Op: "create", Item: Item{Kind: "task", Repo: repo.ID, Plan: c.ID, Title: "C2", Body: "x", Depends: []string{ta.ID}}})
+	tb = *call(t, s, op, Request{Op: "edit", ID: tb.ID, Version: tb.Version, Item: Item{Title: "B1", Body: "x", Depends: []string{tc1.ID}}}).Item
+	runPlan(t, s, a.ID, b.ID)
+	// With A waiting on B, a task of B may no longer need A's task.
+	reject(t, s, op, Request{Op: "edit", ID: tb.ID, Version: tb.Version, Item: Item{Title: "B1", Body: "x", Depends: []string{ta.ID}}}, 400)
+	reject(t, s, op, Request{Op: "create", Item: Item{Kind: "task", Repo: repo.ID, Plan: b.ID, Title: "B2", Body: "x", Depends: []string{ta.ID}}}, 400)
+}
+
 func TestAStopOrAnEditEndsTheWait(t *testing.T) {
 	s := service(t)
 	repo, _ := repoPlan(t, s)
@@ -246,7 +266,7 @@ func TestPlanListAndPsShowAWaitingPlanAndWhatItWaitsOn(t *testing.T) {
 	if listed.Status != "waiting" || !slices.Equal(listed.After, []string{plan.ID}) {
 		t.Fatalf("plan list: %+v", listed)
 	}
-	ps := call(t, s, op, Request{Op: "list", State: "ps"}).Items
+	ps := call(t, s, op, Request{Op: "list", State: "task", Waiting: true}).Items
 	if got := shown(ps); got.Status != "waiting" || !slices.Equal(got.After, []string{plan.ID}) {
 		t.Fatalf("ps: %+v", ps)
 	}

@@ -233,9 +233,8 @@ func read(tx *Tx, a Actor, r Request) (Response, error) {
 		return out, nil
 	}
 	items := tx.ItemsByKindUnder(r.State, r.ID)
-	if r.State == "ps" {
-		// ps lists the tasks, and the plans that wait to start.
-		items = append(tx.ItemsByKindUnder("task", r.ID), tx.WaitingPlans()...)
+	if r.Waiting && r.ID == "" {
+		items = append(items, tx.WaitingPlans()...)
 	}
 	for _, item := range items {
 		if readable(tx, a, item.ID) {
@@ -440,6 +439,11 @@ func validateGraph(tx *Tx, item Item) error {
 			return problem(400, "dependency must be a task in this repository")
 		}
 		stack = append(stack, dep.Depends...)
+	}
+	// A dependency on a task whose plan waits, in turn, on this task's plan
+	// would never start.
+	if len(item.Depends) > 0 && waitsOn(tx, item, item.Depends) {
+		return problem(400, "dependency cycle through a plan that waits")
 	}
 	if item.Tier != "" && !slices.Contains([]string{"deep", "standard", "light"}, item.Tier) {
 		return problem(400, "invalid tier")

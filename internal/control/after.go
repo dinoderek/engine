@@ -34,30 +34,44 @@ func setAfter(tx *Tx, plan *Item, after []string) error {
 	if len(ids) == 0 {
 		return problem(400, "--after names no plan or task")
 	}
-	if waitsOn(tx, plan.ID, ids) {
+	if waitsOn(tx, *plan, ids) {
 		return problem(400, "dependency cycle: %s would wait on itself", plan.ID)
 	}
 	plan.After, plan.AfterNotice = ids, ""
 	return nil
 }
 
-// waitsOn reports whether waiting on after would make plan wait on itself:
-// through a plan, or a task's plan, that waits in turn.
-func waitsOn(tx *Tx, plan string, after []string) bool {
+// waitsOn reports whether target, a plan or a task, would wait on itself
+// once it waits on start. It walks what each item needs before it can be
+// done: a plan, what it waits on and all its tasks; a task, its
+// dependencies and what its plan waits on, since a waiting plan's tasks do
+// not run. An item already done blocks nothing. Reaching target is a cycle,
+// and so is reaching a plan target's task or a task target's plan.
+func waitsOn(tx *Tx, target Item, start []string) bool {
 	seen := map[string]bool{}
-	stack := slices.Clone(after)
+	stack := slices.Clone(start)
 	for len(stack) > 0 {
 		id := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]
-		root := Root(tx, tx.item(id))
-		if root.ID == plan {
-			return true
-		}
-		if seen[root.ID] {
+		if seen[id] {
 			continue
 		}
-		seen[root.ID] = true
-		stack = append(stack, root.After...)
+		seen[id] = true
+		node := tx.item(id)
+		if id == target.ID || target.Kind == "plan" && node.Plan == target.ID || target.Kind == "task" && id == target.Plan {
+			return true
+		}
+		if node.State == "done" {
+			continue
+		}
+		if node.Kind == "plan" {
+			stack = append(stack, node.After...)
+			for _, task := range tx.ItemsOfPlan(node.ID) {
+				stack = append(stack, task.ID)
+			}
+			continue
+		}
+		stack = append(append(stack, node.Depends...), Root(tx, node).After...)
 	}
 	return false
 }
@@ -103,6 +117,8 @@ func (s Service) startWaiting(tx *Tx, plan Item) bool {
 	if note == plan.AfterNotice {
 		return false
 	}
+	// What the operator was told is bookkeeping, not the card or its intent:
+	// it bumps no version, so an edit in flight is not refused for it.
 	plan.AfterNotice = note
 	tx.PutItem(plan)
 	if note != "" {
