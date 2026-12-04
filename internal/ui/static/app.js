@@ -172,7 +172,7 @@
           el("a", { href: link(p.id), "data-key": "plan-" + p.id, "aria-current": p.id === view.plan ? "true" : null },
             el("div", { class: "meta" }, p.id + " · " + (p.slug || p.repo)),
             el("div", {}, p.title),
-            el("div", { class: "meta" }, label(p.state)))));
+            el("div", { class: "meta" }, label(p.state) + (p.after ? " on " + p.after.join(", ") : "")))));
       if (!rows.length) {
         const what = data.total ? "No plans match these filters." : "No plans yet.";
         rows.push(el("li", { class: "empty" }, what));
@@ -243,7 +243,7 @@
           actionsCell(t)));
       const body = rows.length ? el("table", {}, el("thead", {}, head), el("tbody", {}, ...rows)) : el("p", { class: "empty" }, "This plan has no tasks yet.");
       pane.replaceChildren(banner || "",
-        el("h2", {}, "Tasks · " + d.plan.id + " · " + label(d.plan.state), " ", opener(d.plan.id, "Plan details")),
+        el("h2", {}, "Tasks · " + d.plan.id + " · " + label(d.plan.state) + (d.plan.after ? " on " + d.plan.after.join(", ") : ""), " ", opener(d.plan.id, "Plan details")),
         el("div", { class: "muted" }, d.plan.title + " · " + (d.plan.slug || d.plan.repo)),
         control.bar(control.fromPlan(d), "pane") || "", counts, body);
     });

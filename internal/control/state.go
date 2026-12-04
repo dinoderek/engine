@@ -3,6 +3,7 @@ package control
 import (
 	"fmt"
 	"slices"
+	"strings"
 )
 
 func (s Service) transition(tx *Tx, a Actor, r Request) (Response, error) {
@@ -31,7 +32,7 @@ func (s Service) transition(tx *Tx, a Actor, r Request) (Response, error) {
 		item.State = "approved"
 		item.ApprovedVersion = item.Version
 	case "run", "stop":
-		if err := s.coordinate(tx, a, &item, r.Op); err != nil {
+		if err := s.coordinate(tx, a, &item, r.Op, r.Item.After); err != nil {
 			return Response{}, err
 		}
 	case "state":
@@ -51,23 +52,35 @@ func (s Service) transition(tx *Tx, a Actor, r Request) (Response, error) {
 	}
 	item.Version++
 	tx.PutItem(item)
-	tx.AppendUpdate(a, r, r.Op, fmt.Sprintf("%s (version %d)", item.State, item.Version), s.now())
+	state := item.State
+	if len(item.After) > 0 {
+		state += " (waiting on " + strings.Join(item.After, ", ") + ")"
+	}
+	tx.AppendUpdate(a, r, r.Op, fmt.Sprintf("%s (version %d)", state, item.Version), s.now())
 	return Response{Item: &item}, nil
 }
 
 // coordinate records a plan's run or stop intent; a stop records when
-// coordination stopped.
-func (s Service) coordinate(tx *Tx, a Actor, item *Item, op string) error {
+// coordination stopped. A run with after makes the plan wait on those
+// plans and tasks instead (setAfter); any other run or stop ends a wait.
+func (s Service) coordinate(tx *Tx, a Actor, item *Item, op string, after []string) error {
 	if err := operator(a); err != nil {
 		return err
 	}
 	if op == "run" && (!approved(tx, *item) || item.State == "done") {
 		return problem(409, "plan requires approval before coordination")
 	}
+	if len(after) > 0 {
+		if op != "run" {
+			return problem(400, "only run takes --after")
+		}
+		return setAfter(tx, item, after)
+	}
 	if op == "stop" && item.Coordinating {
 		item.StoppedAt = s.now()
 	}
 	item.Coordinating = op == "run"
+	item.After, item.AfterNotice = nil, ""
 	return nil
 }
 

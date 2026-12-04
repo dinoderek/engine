@@ -33,6 +33,17 @@ func TestPlanActionsFollowTheStoredState(t *testing.T) {
 	}
 }
 
+func TestAWaitingPlanIsRunNowOrStoppedToDropTheWait(t *testing.T) {
+	waiting := control.Item{Kind: "plan", State: "approved", ApprovedVersion: 2, Version: 3, After: []string{"p1"}}
+	if got := itemControls(waiting, false); !reflect.DeepEqual(got.Actions, []string{"run", "stop"}) {
+		t.Fatalf("waiting plan actions = %v, want run and stop", got.Actions)
+	}
+	waiting.Coordinating = true
+	if got := itemControls(waiting, false); !reflect.DeepEqual(got.Actions, []string{"stop"}) {
+		t.Fatalf("coordinating plan actions = %v, want stop", got.Actions)
+	}
+}
+
 func TestTaskActionsFollowTheStateAndTheExecution(t *testing.T) {
 	for _, tc := range []struct {
 		name         string

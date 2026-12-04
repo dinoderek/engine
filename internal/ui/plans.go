@@ -32,6 +32,8 @@ type PlanRow struct {
 	Slug  string `json:"slug"`
 	Title string `json:"title"`
 	State string `json:"state"`
+	// After are the plans and tasks a waiting plan waits on.
+	After []string `json:"after,omitempty"`
 }
 
 // Filter narrows the plan list. Every set field must match.
@@ -103,7 +105,7 @@ func planList(repos, plans []control.Item, f Filter) PlanList {
 	byNumber(out.Repos, func(r Repo) string { return r.ID })
 	query := strings.ToLower(strings.TrimSpace(f.Query))
 	for _, p := range plans {
-		row := PlanRow{ID: p.ID, Repo: p.Repo, Slug: slugs[p.Repo], Title: p.Title, State: cmp.Or(p.Status, p.State)}
+		row := PlanRow{ID: p.ID, Repo: p.Repo, Slug: slugs[p.Repo], Title: p.Title, State: cmp.Or(p.Status, p.State), After: p.After}
 		if !slices.Contains(out.States, row.State) {
 			out.States = append(out.States, row.State)
 		}
@@ -135,7 +137,7 @@ func planDetail(id string, view []control.Item, live []control.Attempt, sessions
 		items[it.ID] = it
 	}
 	plan := items[id]
-	out := PlanDetail{Plan: PlanRow{ID: plan.ID, Repo: plan.Repo, Slug: items[plan.Repo].Slug, Title: plan.Title, State: cmp.Or(plan.Status, plan.State)}, Tasks: []TaskRow{}, Controls: itemControls(plan, false)}
+	out := PlanDetail{Plan: PlanRow{ID: plan.ID, Repo: plan.Repo, Slug: items[plan.Repo].Slug, Title: plan.Title, State: cmp.Or(plan.Status, plan.State), After: plan.After}, Tasks: []TaskRow{}, Controls: itemControls(plan, false)}
 	hosts := activeHosts(live)
 	feedback := feedbackByTask(sessions)
 	asked := plan.Question
