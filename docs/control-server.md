@@ -26,7 +26,7 @@ For backup, stop the server, run `engine serve --backup <new-path>`, restart it,
 
 IDs are global across repositories, plans, tasks and attempts. Every task belongs to one plan; creating a task without `--plan` fails.
 
-Edits, approvals and workflow changes require the current `--version`. A plan's edit invalidates its approval; an active execution, a plan's children included, prevents an edit. Approve, run and stop take a plan and persist its coordination intent (`coordinator.md`). Reads add a plan's unstored `status` (`execution-protocol.md`), `created` and `updated` (first update; newest on it or its tasks).
+Edits, approvals and workflow changes require the current `--version`. A plan's edit invalidates its approval; an active execution, a plan's children included, prevents an edit. Approve, run and stop take a plan and persist its coordination intent (`coordinator.md`). Reads add a plan's unstored `status` (`execution-protocol.md`), `created` and `updated` (first update; newest, tasks' too).
 
 `engine lint <plan-id>` checks a plan's tasks before approval, changing nothing, from one snapshot with outside dependencies.
 
@@ -46,7 +46,7 @@ Every write has a request key; reusing one for another command fails. Writes del
 
 The server alone writes its database, in process (`modernc.org/sqlite`), a table per record kind; reads are WAL transactions beside one writer. An older schema is first copied to `<db>.pre-v7`, owner-only (an existing copy stops it), then migrated in one transaction; newer is refused.
 
-Operator-only `overview` (inbox, repositories, plans, sessions) and `plan-detail` (a plan's view, attempts, sessions) each read once; an `updates` read of one item also returns its questions' statuses (`internal/control/aggregate.go`).
+Operator-only `overview` (inbox, repositories, plans, sessions) and `plan-detail` (a plan's view, attempts, sessions) each read in one transaction; an `updates` read of one item also returns its questions' statuses (`internal/control/aggregate.go`).
 
 The operator credential is an owner-only regular file. Every dispatch creates a separate execution credential, scoped to that plan or task; workers cannot approve, start coordination or read the operator inbox. Ending an attempt revokes its credential. Credentials are hashed for lookup; a dispatch receipt keeps its token privately, for recovery.
 

@@ -4,6 +4,7 @@
 package ui
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"flag"
@@ -96,7 +97,7 @@ func listenTailnet(e Env, loop net.Addr) (lns []net.Listener, names, urls []stri
 	}
 	t := find()
 	if len(t.Addrs) == 0 {
-		fmt.Fprintln(e.Err, "engine ui: no Tailscale address; serving loopback only")
+		fmt.Fprintf(e.Err, "engine ui: %s; serving loopback only\n", cmp.Or(t.Why, "no Tailscale address"))
 		return nil, nil, nil
 	}
 	port := strconv.Itoa(loop.(*net.TCPAddr).Port)

@@ -67,7 +67,7 @@ func TestEveryScopedAccessorIsAnIndexedQuery(t *testing.T) {
 		"NoticesBefore": {"updates_recipient", "updates_reply"}, "UpdatesAboutNewestFirst": {"updates_item", "updates_task"},
 		"QuestionsAbout": {"updates_item", "updates_task"}, "Resolution": {"updates_reply"}, "LatestUpdate": {"updates_item"},
 		"TaskStatesOfPlans": {"items_plan"}, "OwnQuestions": {"updates_asked_item", "updates_asked_task", "updates_reply"},
-		"LatestMessages": {"updates_item"},
+		"LatestMessages": {"updates_item"}, "PlanActivity": {"items_plan", "updates_item"},
 	}
 	for name, read := range map[string]func(){
 		"Item":             func() { tx.Item("t3") },
@@ -107,6 +107,7 @@ func TestEveryScopedAccessorIsAnIndexedQuery(t *testing.T) {
 		"TaskStatesOfPlans":       func() { tx.TaskStatesOfPlans([]string{"p2"}) },
 		"OwnQuestions":            func() { tx.OwnQuestions([]string{"t3", "p2"}) },
 		"LatestMessages":          func() { tx.LatestMessages([]string{"t3"}, humanKinds) },
+		"PlanActivity":            func() { tx.PlanActivity([]string{"p2"}) },
 	} {
 		e.plans = nil
 		read()

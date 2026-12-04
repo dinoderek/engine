@@ -26,9 +26,10 @@ commands:
   updates, inbox            read durable task updates or operator messages
   ask, reply, ack, resolve  exchange and resolve operator questions
   merge-queue, attempt      a repository's merge queue and execution attempts
-  ui [--listen <addr>] [--host <name>]
-                            serve the dashboard on loopback (127.0.0.1:7332),
-                            and to --host for a tailnet proxy
+  ui [--listen <addr>] [--host <name>] [--local]
+                            serve the dashboard on 127.0.0.1:7332 and, unless
+                            --local, the same port of this machine's Tailscale
+                            addresses; --host admits a proxy's name
   version                   print the engine version
   hook <entry> --harness <name> [args]
                             run a harness hook on the event on stdin: pre-tool-use

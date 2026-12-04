@@ -130,7 +130,7 @@ work too, and elsewhere from `origin`'s branch (`coordinator.md`).
 
 | Where | How |
 | --- | --- |
-| Browser | The dashboard, `engine ui`, on loopback or through a tunnel. |
+| Browser | The dashboard, `engine ui`, on loopback or Tailscale, port 7332. |
 | Terminal | `engine ps` lists tasks with their attempts; `engine attach <task-id>` runs `tmux attach` on the host, over `ssh -t` if remote; `engine host status --all` shows the fleet. |
 | Phone | An SSH app over Tailscale: `tmux attach -t engine`, `Ctrl-b w`. |
 | Apps | Claude apps and claude.ai/code through Remote Control; Codex apps when the session joined the daemon. |

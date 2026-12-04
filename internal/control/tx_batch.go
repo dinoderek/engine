@@ -121,7 +121,8 @@ func (t *Tx) LatestMessages(ids []string, kinds []string) map[string]Update {
 }
 
 // PlanActivity is, for each of plans, its first update and the newest update
-// on it or one of its tasks, by ID. A plan with no update is absent.
+// on it or one of its tasks, by ID, not counting the operator's
+// acknowledgements, which change nothing. A plan with no update is absent.
 func (t *Tx) PlanActivity(plans []string) map[string][2]int {
 	out := map[string][2]int{}
 	if len(plans) == 0 {
@@ -136,8 +137,8 @@ func (t *Tx) PlanActivity(plans []string) map[string][2]int {
 		out[plan] = [2]int{first, last}
 		return nil
 	}, "SELECT j.value, (SELECT MIN(u.id) FROM updates u WHERE u.item=j.value),"+
-		" MAX(COALESCE((SELECT MAX(u.id) FROM updates u WHERE u.item=j.value), 0),"+
-		" COALESCE((SELECT MAX((SELECT MAX(u.id) FROM updates u WHERE u.item=i.id)) FROM items i WHERE i.plan=j.value), 0))"+
+		" MAX(COALESCE((SELECT MAX(u.id) FROM updates u WHERE u.item=j.value AND u.kind!='acknowledged'), 0),"+
+		" COALESCE((SELECT MAX((SELECT MAX(u.id) FROM updates u WHERE u.item=i.id AND u.kind!='acknowledged')) FROM items i WHERE i.plan=j.value), 0))"+
 		" FROM json_each(?) j WHERE EXISTS (SELECT 1 FROM updates u WHERE u.item=j.value)", idList(plans))
 	return out
 }

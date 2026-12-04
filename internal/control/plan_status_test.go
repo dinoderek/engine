@@ -197,7 +197,11 @@ func TestPlanReadsCarryCreationAndLastUpdateThatAreNeverStored(t *testing.T) {
 	reject(t, s, op, Request{Op: "create", Item: Item{Kind: "plan", Repo: repo.ID, Title: "Forged", Updated: clock}}, 400)
 	task := newTask(t, s, repo.ID, plan.ID)
 	clock = clock.Add(time.Hour)
-	call(t, s, op, Request{Op: "say", ID: task.ID, Body: "Later", Recipient: "operator"})
+	said := call(t, s, op, Request{Op: "say", ID: task.ID, Body: "Later", Recipient: "operator"}).Updates[0]
+	last := clock
+	clock = clock.Add(time.Hour)
+	call(t, s, op, Request{Op: "ack", ReplyTo: said.ID}) // an acknowledgement changes nothing
+	clock = last
 	for _, got := range []Item{
 		*call(t, s, op, Request{Op: "get", ID: plan.ID}).Item,
 		call(t, s, op, Request{Op: "list", State: "plan"}).Items[0],

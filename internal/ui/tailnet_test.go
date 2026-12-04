@@ -6,6 +6,8 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"os"
+	"path/filepath"
 	"reflect"
 	"regexp"
 	"strings"
@@ -26,9 +28,9 @@ func TestParseTailnetTakesTheNodesOwnAddressesAndFullName(t *testing.T) {
 			Addrs: addrs("100.100.44.60", "fd7a:115c:a1e0::303a:2c3c"), Names: []string{"devbox.tail1234.ts.net"}},
 		`{"BackendState":"Running","Self":{"DNSName":"devbox.","TailscaleIPs":["100.100.44.60"]}}`:                            {Addrs: addrs("100.100.44.60")},
 		`{"BackendState":"Running","Self":{"DNSName":"bad name.ts.net.","TailscaleIPs":["100.100.44.60","192.168.1.4","x"]}}`: {Addrs: addrs("100.100.44.60")},
-		`{"BackendState":"Running","Self":{"DNSName":"devbox.tail1234.ts.net.","TailscaleIPs":["10.0.0.1"]}}`:                 {},
-		`{"BackendState":"Stopped","Self":{"DNSName":"devbox.tail1234.ts.net.","TailscaleIPs":["100.100.44.60"]}}`:            {},
-		`not json`: {},
+		`{"BackendState":"Running","Self":{"DNSName":"devbox.tail1234.ts.net.","TailscaleIPs":["10.0.0.1"]}}`:                 {Why: "Tailscale reports no address"},
+		`{"BackendState":"Stopped","Self":{"DNSName":"devbox.tail1234.ts.net.","TailscaleIPs":["100.100.44.60"]}}`:            {Why: "Tailscale is not connected"},
+		`not json`: {Why: "tailscale status is unreadable"},
 	} {
 		if got := parseTailnet([]byte(status)); !reflect.DeepEqual(got, want) {
 			t.Errorf("parseTailnet(%s) = %+v, want %+v", status, got, want)
@@ -36,10 +38,26 @@ func TestParseTailnetTakesTheNodesOwnAddressesAndFullName(t *testing.T) {
 	}
 }
 
-func TestFindTailnetWithoutTheCLIServesLoopbackOnly(t *testing.T) {
-	t.Setenv("PATH", t.TempDir())
-	if got := findTailnet(); len(got.Addrs) != 0 || len(got.Names) != 0 {
-		t.Fatalf("findTailnet without tailscale = %+v, want nothing", got)
+func TestFindTailnetRunsTheFirstCLIItFinds(t *testing.T) {
+	dir := t.TempDir()
+	script := func(name, body string) string {
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte("#!/bin/sh\n"+body+"\n"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	ok := script("ok", `echo '{"BackendState":"Running","Self":{"DNSName":"devbox.tail1.ts.net.","TailscaleIPs":["100.100.44.60"]}}'`)
+	broken := script("broken", "exit 1")
+	missing := filepath.Join(dir, "missing")
+	if got := findTailnetWith([]string{missing, ok}); len(got.Addrs) != 1 || !reflect.DeepEqual(got.Names, []string{"devbox.tail1.ts.net"}) {
+		t.Errorf("found %+v, want the second CLI's node", got)
+	}
+	if got := findTailnetWith([]string{broken, ok}); len(got.Addrs) != 0 || !strings.HasPrefix(got.Why, "tailscale status failed") {
+		t.Errorf("a failing CLI gave %+v", got)
+	}
+	if got := findTailnetWith([]string{missing}); got.Why != "no tailscale CLI found" {
+		t.Errorf("no CLI gave %+v", got)
 	}
 }
 
@@ -120,8 +138,8 @@ func TestMainServesLoopbackOnlyWhenLocalOrOffTheTailnet(t *testing.T) {
 	if len(served) != 1 || get(t, served[0], "devbox", "/api/plans") != 421 {
 		t.Fatalf("--local served %v, or admitted the Tailscale name", served)
 	}
-	served, stderr := startUI(t, []string{"--listen", "127.0.0.1:0"}, Tailnet{}, 1)
-	if len(served) != 1 || get(t, served[0], "devbox", "/api/plans") != 421 || !strings.Contains(stderr.String(), "no Tailscale address") {
+	served, stderr := startUI(t, []string{"--listen", "127.0.0.1:0"}, Tailnet{Why: "Tailscale is not connected"}, 1)
+	if len(served) != 1 || get(t, served[0], "devbox", "/api/plans") != 421 || !strings.Contains(stderr.String(), "Tailscale is not connected; serving loopback only") {
 		t.Fatalf("off the tailnet served %v, said %q", served, stderr.String())
 	}
 }

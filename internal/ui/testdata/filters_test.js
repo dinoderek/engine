@@ -98,6 +98,16 @@ const scenarios = {
     });
   },
 
+  async "acknowledge all is offered only while no message is hidden"() {
+    await page("#/inbox", async (t) => {
+      assert.equal(t.$("inbox-ack-all").hidden, false, "only a question is hidden");
+      await t.pick("inbox-type", "question");
+      assert.equal(t.$("inbox-ack-all").hidden, true, "a message is hidden");
+      await t.pick("inbox-type", "");
+      assert.equal(t.$("inbox-ack-all").hidden, false);
+    });
+  },
+
   async "the inbox filters by task state, plan, kind and task, and a task's ID shows only its cards"() {
     await page("#/inbox?pstate=all&tstate=failed", async (t) => assert.deepEqual(t.shown(), ["card-6"]));
     await page("#/inbox?pstate=done", async (t) => assert.deepEqual(t.shown(), ["card-6", "card-7"]));

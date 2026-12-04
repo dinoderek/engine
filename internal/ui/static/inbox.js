@@ -280,7 +280,10 @@ window.engine.inbox = function (ctx) {
     $("tab-inbox").textContent = d ? "Inbox" + (d.cards.length ? " · " + d.cards.length : "") : "Inbox";
     $("inbox-head").textContent = d ? "Inbox · " + counts(d) : "Inbox";
     $("inbox-banner").hidden = !(env && env.stale);
-    const hide = !d || !d.messages || !!env.stale;
+    // Acknowledging all would reach messages the filters hide, unseen: it is
+    // offered only while every message shows.
+    const unseen = d && d.cards.some((c) => c.kind === "message" && !filters.passes(c, ctx.filter()));
+    const hide = !d || !d.messages || !!env.stale || unseen;
     // A result belongs to the messages it acted on: new ones clear it.
     if ($("inbox-ack-all").hidden && !hide) $("inbox-ack-result").textContent = "";
     $("inbox-ack-all").hidden = hide;
