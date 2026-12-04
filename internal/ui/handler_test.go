@@ -129,7 +129,7 @@ type dashboard struct {
 func newDashboard(c Caller) *dashboard {
 	d := &dashboard{now: time.Date(2026, 11, 7, 9, 30, 0, 0, time.UTC), log: &strings.Builder{}}
 	logf := func(format string, args ...any) { d.log.WriteString(format) }
-	d.h = handler(newUpstream(c, func() time.Time { return d.now }, logf), "")
+	d.h = handler(newUpstream(c, func() time.Time { return d.now }, logf), nil)
 	return d
 }
 
@@ -187,6 +187,14 @@ func TestRoutesFilterPlans(t *testing.T) {
 		if !strings.Contains(body, tc.want) || !strings.Contains(body, `"total":4`) {
 			t.Fatalf("plans%s = %s, want %s", tc.query, body, tc.want)
 		}
+	}
+}
+
+func TestRoutesSortPlans(t *testing.T) {
+	d := newDashboard(newFakeControl(t).client())
+	_, body := d.get(t, "GET", "127.0.0.1", "/api/plans?sort=repo")
+	if p11, p10 := strings.Index(body, `"id":"p11"`), strings.Index(body, `"id":"p10"`); p11 < 0 || p10 < 0 || p11 > p10 {
+		t.Fatalf("plans by repository = %s, want acme/web's p11 before dinoderek/engine's p10", body)
 	}
 }
 

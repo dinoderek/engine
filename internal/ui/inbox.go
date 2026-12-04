@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"cmp"
 	"context"
 	"net/url"
 	"slices"
@@ -43,6 +44,13 @@ type InboxCard struct {
 	Recommended *int               `json:"recommended,omitempty"`
 	PR          string             `json:"pr,omitempty"`
 	Latest      *control.UpdateRef `json:"latest,omitempty"`
+	// Plan is the plan the card is about, itself or its task's; PlanState is
+	// its status and Running whether it is coordinated. TaskState is the
+	// state of the task the card is about, its item or the asking session.
+	Plan      string `json:"plan,omitempty"`
+	PlanState string `json:"plan_state,omitempty"`
+	Running   bool   `json:"running,omitempty"`
+	TaskState string `json:"task_state,omitempty"`
 }
 
 // InboxList is the Inbox tab: open questions, oldest first, then
@@ -94,6 +102,7 @@ func inboxList(updates []control.Update, items, repos []control.Item, rows []con
 		}
 		c.PR = prLink(byID[session].PR)
 		c.Latest = latest[session]
+		placeCard(&c, it, byID[session], byID)
 		out.Cards = append(out.Cards, c)
 		if c.Kind == cardQuestion {
 			out.Questions++
@@ -112,6 +121,21 @@ func inboxList(updates []control.Update, items, repos []control.Item, rows []con
 		return a.Update - b.Update
 	})
 	return out
+}
+
+// placeCard fills in the plan and task a card is about, from its item and
+// the item whose session it belongs to.
+func placeCard(c *InboxCard, it, session control.Item, byID map[string]control.Item) {
+	if session.Kind == "task" {
+		c.TaskState = session.State
+	}
+	plan := it.ID
+	if it.Kind != "plan" {
+		plan = it.Plan
+	}
+	if p, ok := byID[plan]; ok && p.Kind == "plan" {
+		c.Plan, c.PlanState, c.Running = p.ID, cmp.Or(p.Status, p.State), p.Coordinating
+	}
 }
 
 // prLink is a pull request URL the page may link: absolute http or https.

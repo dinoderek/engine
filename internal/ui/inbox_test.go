@@ -26,7 +26,7 @@ func inboxItems() (items, repos []control.Item) {
 	items = []control.Item{
 		{ID: "t8", Kind: "task", Repo: "r1", Plan: "p3", Title: "API", State: "in-review", PR: "https://example.test/o/r/change/8"},
 		{ID: "t9", Kind: "task", Repo: "r2", Plan: "p4", Title: "Docs", State: "running", PR: "javascript:alert(1)"},
-		{ID: "p3", Kind: "plan", Repo: "r1", Title: "Rollout", State: "executing"},
+		{ID: "p3", Kind: "plan", Repo: "r1", Title: "Rollout", State: "planned", Status: "executing", Coordinating: true},
 	}
 	repos = []control.Item{{ID: "r1", Kind: "repo", Slug: "o/alpha"}, {ID: "r2", Kind: "repo", Slug: "o/beta"}}
 	return items, repos
@@ -69,6 +69,12 @@ func TestInboxListOrdersJoinsAndFilters(t *testing.T) {
 	}
 	if m := got.Cards[2]; m.Kind != "message" || m.PR != "" || m.Class != "" || m.Latest == nil || m.RepoSlug != "o/beta" {
 		t.Errorf("a message card keeps an unsafe PR link out and carries no class: %+v", m)
+	}
+	for i, want := range [][3]string{{"p3", "executing", "in-review"}, {"p3", "executing", "in-review"}, {"", "", "running"}, {"", "", ""}} {
+		c := got.Cards[i]
+		if c.Plan != want[0] || c.PlanState != want[1] || c.TaskState != want[2] || c.Running != (want[0] != "") {
+			t.Errorf("card %d places plan %q (%q, running %v), task state %q; want %v", c.Update, c.Plan, c.PlanState, c.Running, c.TaskState, want)
+		}
 	}
 	if o := got.Cards[3]; o.Title != "" || o.Item != "t404" {
 		t.Errorf("an unknown item still shows: %+v", o)

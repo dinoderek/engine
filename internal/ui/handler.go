@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"net"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 
@@ -34,9 +35,14 @@ var assets = map[string]struct{ file, kind string }{
 
 const policy = "default-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
 
+// filterOf reads the plan list's filter and order from a query string.
+func filterOf(q url.Values) Filter {
+	return Filter{Repo: q.Get("repo"), State: q.Get("state"), Query: q.Get("q"), Sort: q.Get("sort")}
+}
+
 // handler serves the page, its fixed read routes and its write routes,
-// same-origin, to requests that name a loopback host or the host name given.
-func handler(up *upstream, host string) http.Handler {
+// same-origin, to requests that name a loopback host or one of names.
+func handler(up *upstream, names []string) http.Handler {
 	mux := http.NewServeMux()
 	for route := range assets {
 		pattern := "GET " + route
@@ -47,11 +53,11 @@ func handler(up *upstream, host string) http.Handler {
 	}
 	mux.HandleFunc("GET /api/overview", func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
-		reply(w, 200, up.overview(r.Context(), Filter{Repo: q.Get("repo"), State: q.Get("state"), Query: q.Get("q")}))
+		reply(w, 200, up.overview(r.Context(), filterOf(q)))
 	})
 	mux.HandleFunc("GET /api/plans", func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
-		env, status := up.plans(r.Context(), Filter{Repo: q.Get("repo"), State: q.Get("state"), Query: q.Get("q")}, q.Get("cached") == "1")
+		env, status := up.plans(r.Context(), filterOf(q), q.Get("cached") == "1")
 		reply(w, status, env)
 	})
 	mux.HandleFunc("GET /api/plans/{id}", func(w http.ResponseWriter, r *http.Request) {
@@ -103,8 +109,8 @@ func handler(up *upstream, host string) http.Handler {
 		h.Set("Referrer-Policy", "no-referrer")
 		h.Set("X-Frame-Options", "DENY")
 		h.Set("Content-Security-Policy", policy)
-		if !AllowedHost(r.Host, host) {
-			http.Error(w, "the dashboard answers only to a loopback host name or its --host", http.StatusMisdirectedRequest)
+		if !AllowedHost(r.Host, names) {
+			http.Error(w, "the dashboard answers only to a loopback host name, its Tailscale names or its --host", http.StatusMisdirectedRequest)
 			return
 		}
 		switch r.Method {
@@ -157,9 +163,9 @@ func count(s string) (int, bool) {
 	return n, err == nil && n >= 0 && n < 1<<31
 }
 
-// AllowedHost reports whether a Host header names a loopback host or the
-// one host name --host gave, on any port.
-func AllowedHost(hostport, name string) bool {
+// AllowedHost reports whether a Host header names a loopback host or one of
+// names (the --host name, and the Tailscale addresses and names), on any port.
+func AllowedHost(hostport string, names []string) bool {
 	if LoopbackHost(hostport) {
 		return true
 	}
@@ -167,7 +173,13 @@ func AllowedHost(hostport, name string) bool {
 	if h, _, err := net.SplitHostPort(hostport); err == nil {
 		host = h
 	}
-	return name != "" && strings.EqualFold(host, name)
+	host = strings.TrimSuffix(strings.TrimPrefix(host, "["), "]")
+	for _, name := range names {
+		if name != "" && strings.EqualFold(host, name) {
+			return true
+		}
+	}
+	return false
 }
 
 // LoopbackHost reports whether a Host header or listen address names this

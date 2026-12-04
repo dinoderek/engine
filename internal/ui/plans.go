@@ -5,6 +5,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/dinoderek/engine/internal/control"
 )
@@ -32,11 +33,40 @@ type PlanRow struct {
 	Slug  string `json:"slug"`
 	Title string `json:"title"`
 	State string `json:"state"`
+	// Running is a plan being coordinated. Created and Updated are when it
+	// was created and last changed, as the server reports them.
+	Running bool      `json:"running,omitempty"`
+	Created time.Time `json:"created,omitzero"`
+	Updated time.Time `json:"updated,omitzero"`
 }
 
-// Filter narrows the plan list. Every set field must match.
+// Filter narrows and orders the plan list. Every set field must match.
+// State is a plan status, stateRunning, or empty or stateAll for any; Sort
+// is one of sorts, empty for the first.
 type Filter struct {
-	Repo, State, Query string
+	Repo, State, Query, Sort string
+}
+
+// The state filter's choices besides a status: plans being coordinated, and
+// every plan.
+const (
+	stateRunning = "running"
+	stateAll     = "all"
+)
+
+// planStatuses are every status a plan can have, in the order a plan moves
+// through them (control.PlanStatus).
+var planStatuses = []string{"prepare", "approved", "planned", "executing", "blocked", "done"}
+
+// sorts orders the plan list: the newest change first, the newest plan
+// first, or by repository with the newest change first within one. A plan
+// the server gives no time sorts last; ties go by number.
+var sorts = map[string]func(a, b PlanRow) int{
+	"updated": func(a, b PlanRow) int { return b.Updated.Compare(a.Updated) },
+	"created": func(a, b PlanRow) int { return b.Created.Compare(a.Created) },
+	"repo": func(a, b PlanRow) int {
+		return cmp.Or(cmp.Compare(cmp.Or(a.Slug, a.Repo), cmp.Or(b.Slug, b.Repo)), b.Updated.Compare(a.Updated))
+	},
 }
 
 // PlanList is the plan list view with the facets its filters offer.
@@ -94,7 +124,7 @@ func byNumber[T any](items []T, id func(T) string) {
 
 // planList projects repository and plan records and applies the filter.
 func planList(repos, plans []control.Item, f Filter) PlanList {
-	out := PlanList{Repos: []Repo{}, States: []string{}, Plans: []PlanRow{}, Total: len(plans)}
+	out := PlanList{Repos: []Repo{}, States: slices.Clone(planStatuses), Plans: []PlanRow{}, Total: len(plans)}
 	slugs := map[string]string{}
 	for _, r := range repos {
 		slugs[r.ID] = r.Slug
@@ -103,7 +133,8 @@ func planList(repos, plans []control.Item, f Filter) PlanList {
 	byNumber(out.Repos, func(r Repo) string { return r.ID })
 	query := strings.ToLower(strings.TrimSpace(f.Query))
 	for _, p := range plans {
-		row := PlanRow{ID: p.ID, Repo: p.Repo, Slug: slugs[p.Repo], Title: p.Title, State: cmp.Or(p.Status, p.State)}
+		row := PlanRow{ID: p.ID, Repo: p.Repo, Slug: slugs[p.Repo], Title: p.Title, State: cmp.Or(p.Status, p.State),
+			Running: p.Coordinating, Created: p.Created, Updated: p.Updated}
 		if !slices.Contains(out.States, row.State) {
 			out.States = append(out.States, row.State)
 		}
@@ -111,19 +142,34 @@ func planList(repos, plans []control.Item, f Filter) PlanList {
 			out.Plans = append(out.Plans, row)
 		}
 	}
-	sort.Strings(out.States)
 	byNumber(out.Plans, func(p PlanRow) string { return p.ID })
+	order, ok := sorts[f.Sort]
+	if !ok {
+		order = sorts["updated"]
+	}
+	slices.SortStableFunc(out.Plans, order)
 	return out
 }
 
 func matches(p PlanRow, f Filter, query string) bool {
-	if f.Repo != "" && p.Repo != f.Repo || f.State != "" && p.State != f.State {
+	if f.Repo != "" && p.Repo != f.Repo || !stateMatches(p, f.State) {
 		return false
 	}
 	if query == "" {
 		return true
 	}
 	return strings.Contains(strings.ToLower(strings.Join([]string{p.ID, p.Repo, p.Slug, p.Title}, "\n")), query)
+}
+
+// stateMatches reports whether a plan passes the state filter.
+func stateMatches(p PlanRow, state string) bool {
+	switch state {
+	case "", stateAll:
+		return true
+	case stateRunning:
+		return p.Running
+	}
+	return p.State == state
 }
 
 // planDetail projects a plan view, the attempt list and the session rows into
