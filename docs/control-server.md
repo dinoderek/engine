@@ -1,8 +1,8 @@
-> **Owns:** server deployment, records, API, credentials and host status. **Not here:** updates, questions and the inbox (`operator-inbox.md`), dispatch, recovery, the merge queue, host calls (`coordinator.md`), the dashboard (`dashboard.md`), session signals (`session-signals.md`), host configuration (`hosts-and-sessions.md`), executor practices (the `engine` skill).
+> **Owns:** server deployment, records, API, credentials and host status. **Not here:** updates, questions and the inbox (`operator-inbox.md`), dispatch, recovery, the merge queue, host calls (`coordinator.md`), the dashboard and the session view (`dashboard.md`), session signals (`session-signals.md`), host configuration (`hosts-and-sessions.md`), executor practices (the `engine` skill).
 
 # Control server
 
-`engine serve` owns the records and runs the coordinator. For dispatch, recovery and merges, load `coordinator.md`; for updates, questions and the inbox, load `operator-inbox.md`.
+`engine serve` owns plans, tasks, updates, attempts and merge queue entries, and runs the coordinator. For dispatch, recovery and merges, load `coordinator.md`; for updates, questions and the inbox, load `operator-inbox.md`.
 
 ## Start
 

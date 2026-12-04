@@ -11,6 +11,6 @@ The coordinator picks the host (`coordinator.md`); `control-spawn` then:
 
 Spawn refuses a missing host file, `hosts.toml` or host entry, an unknown or unrunnable harness, or an existing window; slots, capabilities and caps are placement's alone.
 
-**Preflight:** `engine start --check` runs `gh auth status`, then a hands-off light-tier session exercising the skill, `gh`, `engine` and `/tmp`; it exits 1 on a gh failure or a denied, stalled or skipped step.
+**Preflight:** `engine start --check` runs `gh auth status`, then a hands-off light-tier session exercising the skill, `gh`, `engine` and `/tmp`; it exits 1 if gh failed or the session was denied, stalled or skipped a step.
 
 A moved task resumes on its old host from the kept worktree, uncommitted work too, and elsewhere from `origin`'s branch (`coordinator.md`).

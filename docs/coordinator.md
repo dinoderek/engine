@@ -37,7 +37,7 @@ A host does its work through `engine host <op> --json`: one JSON object on stdou
 - `control-spawn`: Syncs engine's clone, then runs `spawn` with the run's credentials.
 - `sync-repo`: Creates or fetches engine's clone; returns the default branch.
 - `spawn`: Starts a session; the kickoff arrives on stdin (`session-start.md`).
-- `status`: The host's fleet state (`internal/hostops/status.go`).
+- `status`: The host's fleet state (`telemetry.md`, `internal/hostops/status.go`).
 - `collect`: Returns a run directory's index and file list; nothing is uploaded.
 - `merge`: Merges a PR pinned to the reviewed head once open, green (no checks is green), mergeable, unblocked by branch rules and not behind its base; per check name the latest start counts. Pending waits; failure refuses.
 - `ready`: Probes a repo's readiness (`readiness.md`).
