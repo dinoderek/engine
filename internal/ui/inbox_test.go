@@ -72,7 +72,7 @@ func TestInboxListOrdersJoinsAndFilters(t *testing.T) {
 	}
 	for i, want := range [][3]string{{"p3", "executing", "in-review"}, {"p3", "executing", "in-review"}, {"", "", "running"}, {"", "", ""}} {
 		c := got.Cards[i]
-		if c.Plan != want[0] || c.PlanState != want[1] || c.TaskState != want[2] || c.Running != (want[0] != "") {
+		if c.Plan != want[0] || (c.PlanTitle == "Rollout") != (want[0] != "") || c.PlanState != want[1] || c.TaskState != want[2] || c.Running != (want[0] != "") {
 			t.Errorf("card %d places plan %q (%q, running %v), task state %q; want %v", c.Update, c.Plan, c.PlanState, c.Running, c.TaskState, want)
 		}
 	}

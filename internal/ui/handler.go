@@ -27,6 +27,7 @@ var assets = map[string]struct{ file, kind string }{
 	"/writes.js":   {"static/writes.js", "text/javascript; charset=utf-8"},
 	"/control.js":  {"static/control.js", "text/javascript; charset=utf-8"},
 	"/inbox.js":    {"static/inbox.js", "text/javascript; charset=utf-8"},
+	"/filters.js":  {"static/filters.js", "text/javascript; charset=utf-8"},
 
 	"/manifest.webmanifest": {"static/manifest.webmanifest", "application/manifest+json"},
 	"/icon-192.png":         {"static/icon-192.png", "image/png"},

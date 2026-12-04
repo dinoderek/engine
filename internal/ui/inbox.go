@@ -44,10 +44,11 @@ type InboxCard struct {
 	Recommended *int               `json:"recommended,omitempty"`
 	PR          string             `json:"pr,omitempty"`
 	Latest      *control.UpdateRef `json:"latest,omitempty"`
-	// Plan is the plan the card is about, itself or its task's; PlanState is
-	// its status and Running whether it is coordinated. TaskState is the
+	// Plan is the plan the card is about, itself or its task's, with its
+	// title; PlanState is its status and Running whether it is coordinated. TaskState is the
 	// state of the task the card is about, its item or the asking session.
 	Plan      string `json:"plan,omitempty"`
+	PlanTitle string `json:"plan_title,omitempty"`
 	PlanState string `json:"plan_state,omitempty"`
 	Running   bool   `json:"running,omitempty"`
 	TaskState string `json:"task_state,omitempty"`
@@ -134,7 +135,7 @@ func placeCard(c *InboxCard, it, session control.Item, byID map[string]control.I
 		plan = it.Plan
 	}
 	if p, ok := byID[plan]; ok && p.Kind == "plan" {
-		c.Plan, c.PlanState, c.Running = p.ID, cmp.Or(p.Status, p.State), p.Coordinating
+		c.Plan, c.PlanTitle, c.PlanState, c.Running = p.ID, p.Title, cmp.Or(p.Status, p.State), p.Coordinating
 	}
 }
 

@@ -64,7 +64,7 @@ const texts = (nodes) => nodes.map((n) => n.textContent.trim());
 const names = (t, scope, id) => t.p.doc.documentElement.querySelectorAll("button").filter((b) => (b.dataset.key || "").startsWith("act-" + scope + "-" + id + "-")).map((b) => b.textContent);
 
 const scenarios = {
-  async "the plan pane and the panel offer the actions the server lists, and no others"() {
+  async "the plan pane offers the actions the server lists, and no others, and the panel does not repeat them"() {
     const fx = {
       plan: planOf("prepare", 4, ["approve"], [
         task("t30", "running", ["task-stop"]), task("t31", "todo", ["resume", "complete-external"], { held: true }),
@@ -76,19 +76,23 @@ const scenarios = {
     await page("#/plans/p24", fx, async (t) => {
       assert.deepEqual(names(t, "pane", "p24"), ["Approve"]);
       assert.deepEqual(names(t, "pane", "t30"), ["Stop"]);
-      assert.deepEqual(names(t, "pane", "t31"), ["Resume", "Complete externally"]);
-      assert.deepEqual(names(t, "pane", "t32"), ["Retry", "Complete externally"]);
+      assert.deepEqual(names(t, "pane", "t31"), ["Resume", "Mark done"]);
+      assert.deepEqual(names(t, "pane", "t32"), ["Retry", "Mark done"]);
       assert.deepEqual(names(t, "pane", "t33"), []);
       assert.equal(t.$("task-t33").querySelector('[data-label="Actions"]').textContent, "—");
       assert.equal(t.$("task-t31").querySelector('[data-label="State"]').textContent.includes("held"), true);
+      assert.equal(t.act("pane", "t31", "complete-external").getAttribute("title").startsWith("Complete externally"), true);
       assert.equal(t.fx.posts.length, 0);
       t.p.win.navigate("#/plans/p24?panel=t30");
       await t.flush();
-      assert.deepEqual(names(t, "panel", "t30"), ["Stop"]);
+      assert.deepEqual(names(t, "panel", "t30"), [], "the pane lists t30, so its buttons stay there");
       assert.equal(t.$("panel-state").textContent, "Running");
       t.p.win.navigate("#/plans/p24?panel=p24");
       await t.flush();
-      assert.deepEqual(names(t, "panel", "p24"), ["Approve"]);
+      assert.deepEqual(names(t, "panel", "p24"), []);
+      t.p.win.navigate("#/sessions?panel=t30");
+      await t.flush();
+      assert.deepEqual(names(t, "panel", "t30"), ["Stop"], "off the Plans tab, the panel is the item's one place");
     });
   },
 
@@ -258,7 +262,7 @@ const scenarios = {
       const row = t.$("task-t30").textContent;
       assert.ok(row.includes("Not applied: task t30 has no running execution to stop. t30 is now Failed; the page showed Running."), row);
       assert.ok(row.includes("t30 is now Failed; the page showed Running."), row);
-      assert.deepEqual(names(t, "pane", "t30"), ["Retry", "Complete externally"], "the view shows what is allowed now");
+      assert.deepEqual(names(t, "pane", "t30"), ["Retry", "Mark done"], "the view shows what is allowed now");
     });
     const stale = {
       plan: planOf("prepare", 4, ["approve"], []),
@@ -334,13 +338,13 @@ const scenarios = {
     });
   },
 
-  async "the item panel acts too, and Tab stays inside the sheet"() {
+  async "the item panel acts where no pane lists the item, and Tab stays inside the sheet"() {
     const fx = {
       plan: planOf("executing", 5, ["stop"], [task("t30", "running", ["task-stop"])]),
       items: { t30: itemOf("t30", "task", "running", 3, ["task-stop"]) },
       answer: ok,
     };
-    await page("#/plans/p24?panel=t30", fx, async (t) => {
+    await page("#/inbox?panel=t30", fx, async (t) => {
       const b = t.act("panel", "t30", "task-stop");
       assert.ok(b);
       await t.click(b);

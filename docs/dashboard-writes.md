@@ -4,7 +4,9 @@
 
 ## Reaching it
 
-`--listen` stays loopback. `--host <name>` also admits requests whose `Host` is that DNS name, on any port, so a proxy on the tailnet can pass the dashboard's traffic on; loopback names keep working. There is no identity check: reaching the port is operator access, for a local user and for whoever reaches it over the tailnet. The operator credential never reaches the browser, and the CSP keeps `default-src 'self'`.
+`--listen` stays loopback, port 7332 by default. Unless `--local`, the process also listens on that port of each Tailscale address on the machine's interfaces (`100.64.0.0/10`, `fd7a:115c:a1e0::/48`) and admits a `Host` naming one of them or the machine's MagicDNS name, in full or its first label, from `tailscale status --json` (`internal/ui/tailnet.go`). Off the tailnet, or with no address it can listen on, it serves loopback alone and says so. `--host <name>` also admits requests whose `Host` is that DNS name, on any port, so a proxy can pass the dashboard's traffic on. Any other `Host` is `421`, which defeats DNS rebinding.
+
+There is no identity check: reaching the port is operator access, for a local user and for anyone on the tailnet whose access controls let them reach the machine. The operator credential never reaches the browser, and the CSP keeps `default-src 'self'`.
 
 The process is stateless, so any number may run against one server. The proxy must pass the `Host` header through unchanged: the Origin check compares against it.
 
@@ -39,7 +41,7 @@ The server applies a key once: a resend with the same key and body returns the f
 
 `GET /api/inbox` (`internal/ui/inbox.go`) adds no control operation. It reads `overview`, which holds the titles, repositories, pull requests and each session's latest line its cards need; `GET /api/overview` returns that inbox, the sessions and the plan list as one envelope each, which is what a page refresh asks for. An inbox of 200 entries or more, or a server without `overview`, is read as `inbox` pages after a cursor, 200 updates a page until a short one, then `list` and `session-view`. It goes through the snapshot cache like the read views: a failed read returns the last inbox marked stale. Cards list open questions, oldest first, then unacknowledged messages, oldest first, across repositories. A plan question a task's session asked takes that session's pull request and latest line. A fleet question's card is titled by its host (`host`) and opens no item; its choices resolve it like any other. Only an absolute http or https pull request URL becomes a link; bodies are text.
 
-The Inbox tab is the first and the default page (`internal/ui/static/inbox.js`). A choice button resolves with that choice and the note; Answer sends the note alone; Reply and Say go to their routes; Acknowledge is offered on messages, because an acknowledged question stays open until resolved. Acknowledge all messages, shown while a message card is listed and the view is fresh, acknowledges every informational message up to the newest card's update, never a question; one that arrives meanwhile stays. It resends its key after no answer or a 5xx, like a card. A refresh keeps the cards on screen, so typing and focus stay.
+The Inbox tab is the first and the default page (`internal/ui/static/inbox.js`). It shows the cards of coordinated plans, and those about no plan, until the operator filters by plan state, task state, plan, kind or task (`internal/ui/static/filters.js`); the filters live in the hash. A card's task ID shows only that task's cards. A filtered-out card stays, hidden, so its note survives, and the tab says how many are hidden. A choice button resolves with that choice and the note; Answer sends the note alone; Reply and Say go to their routes; Acknowledge is offered on messages, because an acknowledged question stays open until resolved. Acknowledge all messages, shown while a message card is listed and the view is fresh, acknowledges every informational message up to the newest card's update, hidden ones included, never a question; one that arrives meanwhile stays. It resends its key after no answer or a 5xx, like a card. A refresh keeps the cards on screen, so typing and focus stay.
 
 - A 409 keeps the typed text, shows the server's message and reloads. A card the server no longer lists stays, marked, until dismissed.
 - A note is a draft in `localStorage`, `engine.draft.<update>`, from the first keystroke until it is sent. A fresh read drops the drafts of cards it no longer lists.
@@ -50,7 +52,7 @@ Below 800px every view is one column with no page-level horizontal scroll, and e
 
 ## Control
 
-The plan view and the item panel offer the writes an item's state allows. The process decides which (`internal/ui/control.go`) and sends them as `actions`, with the item's `version`, on the plan view (the plan and each task row) and on an item read; the page offers exactly those and never works out a state rule itself. The server still decides every write, and a refusal shows its message.
+The plan view offers the writes an item's state allows: the plan's at the end of its title line, each task's in its row. The item panel offers them only for an item the plan view is not showing, so no button appears twice. The process decides which (`internal/ui/control.go`) and sends them as `actions`, with the item's `version`, on the plan view (the plan and each task row) and on an item read; the page offers exactly those and never works out a state rule itself. The server still decides every write, and a refusal shows its message.
 
 | Action | Offered when |
 | --- | --- |
@@ -64,7 +66,7 @@ The plan view and the item panel offer the writes an item's state allows. The pr
 
 An item read finds an unfinished task's attempt through `attempts`, because its state does not say whether the attempt has ended.
 
-Approve, plan stop, task stop, retry and complete-external open a confirmation sheet first (`internal/ui/static/control.js`): it names the item, its state and the effect, and sends nothing until confirmed. Complete-external also asks for the pull request URL. Run and resume go straight through. The sheet sends, for approve, retry and complete-external, the version the page read when it opened, so an edit made meanwhile is the server's 409. Cancel and Escape wait while a confirmation is in flight.
+Approve, plan stop, task stop, retry and complete-external open a confirmation sheet first (`internal/ui/static/control.js`): it names the item, its state and the effect, and sends nothing until confirmed. Complete-external, labelled "Mark done", also asks for the pull request URL. Run and resume go straight through. The sheet sends, for approve, retry and complete-external, the version the page read when it opened, so an edit made meanwhile is the server's 409. Cancel and Escape wait while a confirmation is in flight.
 
 - A `409` closes the sheet, refreshes the plan view and item, and says what changed: the item's new state, or that someone else changed it. A `400` keeps the sheet and the typed URL. No answer, or a server error, keeps the sheet and resends the same request key with the text locked; the page keeps a key only for the version of the item it was made on, so a changed item never replays an old result.
 - A result stays beside the item's buttons across refreshes.

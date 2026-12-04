@@ -42,7 +42,9 @@ window.engine.panel = function (ctx) {
     $("panel-ref").textContent = st.shown + (d ? " · " + ctx.repoName(d.repo) : "");
     $("panel-title").textContent = d ? d.title : st.item ? "Unavailable" : "Loading…";
     $("panel-state").textContent = d ? label(d.state) + (d.held ? " (held)" : "") : "";
-    keep(() => $("panel-actions").replaceChildren(d ? ctx.control.bar(ctx.control.fromItem(d), "panel") : ""));
+    // An item the plan pane lists has its buttons there, not here too.
+    const acts = d && !ctx.onPlan(d.id) ? ctx.control.bar(ctx.control.fromItem(d), "panel") : "";
+    keep(() => $("panel-actions").replaceChildren(acts));
     const down = [st.item, st.threadEnv].some((e) => e && e.stale);
     const gone = st.item && !st.item.data ? st.item.error : "";
     $("panel-banner").hidden = !down && !gone;

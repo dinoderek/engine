@@ -86,7 +86,7 @@ async function page(hash, fx, body, opts) {
 
 const scenarios = {
   async "the page loads the scripts index.html names, in order"() {
-    await page("#/plans/p24", {}, async (t) => assert.deepEqual(t.p.scripts, ["/dom.js", "/writes.js", "/control.js", "/panel.js", "/sessions.js", "/inbox.js", "/app.js"]));
+    await page("#/plans/p24", {}, async (t) => assert.deepEqual(t.p.scripts, ["/dom.js", "/writes.js", "/control.js", "/panel.js", "/sessions.js", "/filters.js", "/inbox.js", "/app.js"]));
   },
 
   async "opening from a link focuses the panel and closing returns focus to the link"() {
@@ -247,14 +247,15 @@ const scenarios = {
       fx.requests.length = 0;
       fx.plan = { data: Object.assign({}, PLAN.data, { version: 9, actions: ["stop"], plan: Object.assign({}, PLAN.data.plan, { state: "blocked" }) }), fetched: "2026-11-07T09:05:00Z" };
       await t.refresh();
-      assert.deepEqual(fx.requests.sort(), ["/api/items/p24/thread?after=4", "/api/overview", "/api/plans/p24"]);
+      assert.deepEqual(fx.requests.sort(), ["/api/items/p24/thread?after=4", "/api/overview?state=running&sort=updated", "/api/plans/p24"]);
       assert.equal(t.text("panel-state"), "Blocked");
-      assert.ok(t.$("panel-actions").querySelector('[data-key="act-panel-p24-stop"]'), "the plan's actions come from the plan on show");
+      assert.ok(t.p.doc.querySelector('[data-key="act-pane-p24-stop"]'), "the plan's actions come from the plan on show");
+      assert.equal(t.$("panel-actions").querySelector('[data-key="act-panel-p24-stop"]'), null, "and stay in the pane");
       assert.equal(t.text("view-description").includes("Outcome"), true, "the description is kept");
     });
   },
 
-  async "a task panel over its plan takes its state and actions from the task row"() {
+  async "a task panel over its plan takes its state from the task row, and leaves its actions to the row"() {
     const fx = {};
     await page("#/plans/p24?panel=t30&tab=communications", fx, async (t) => {
       fx.requests.length = 0;
@@ -263,7 +264,8 @@ const scenarios = {
       await t.refresh();
       assert.equal(fx.requests.some((u) => u.startsWith("/api/items/t30") && !u.includes("thread")), false, "no item read");
       assert.equal(t.text("panel-state"), "In review");
-      assert.ok(t.$("panel-actions").querySelector('[data-key="act-panel-t30-task-stop"]'));
+      assert.equal(t.$("panel-actions").querySelector('[data-key="act-panel-t30-task-stop"]'), null);
+      assert.ok(t.p.doc.querySelector('[data-key="act-pane-t30-task-stop"]'));
     });
   },
 
