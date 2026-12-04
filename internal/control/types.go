@@ -37,6 +37,10 @@ type Item struct {
 	// Question is a plan's oldest open question in read responses, however
 	// it was asked. It is never stored.
 	Question *UpdateRef `json:"question,omitempty"`
+	// Created and Updated are, in read responses, when a plan was created
+	// and its newest update on it or one of its tasks. Neither is stored.
+	Created time.Time `json:"created,omitzero"`
+	Updated time.Time `json:"updated,omitzero"`
 	// StoppedAt is when this plan's coordination last stopped: the
 	// operator's stop, or a planner's second death without a task.
 	StoppedAt time.Time `json:"stopped_at,omitzero"`

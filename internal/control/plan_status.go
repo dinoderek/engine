@@ -24,8 +24,14 @@ func PlanStatus(plan Item, tasks []Item, asked bool) string {
 	return plan.State
 }
 
+// readOnly reports whether item carries a field that reads fill in and no
+// write may set.
+func readOnly(item Item) bool {
+	return item.Status != "" || item.Question != nil || !item.Created.IsZero() || !item.Updated.IsZero()
+}
+
 // withStatus returns a read response's copy of item, with a plan's status
-// and open question filled in. Neither is ever stored.
+// open question, creation and last update filled in. None is ever stored.
 func withStatus(tx *Tx, item Item) Item {
 	return withStatuses(tx, []Item{item})[0]
 }
@@ -42,10 +48,13 @@ func withStatuses(tx *Tx, items []Item) []Item {
 	if len(plans) == 0 {
 		return items
 	}
-	tasks, questions := tx.TaskStatesOfPlans(plans), tx.OwnQuestions(plans)
-	ids := make([]int, 0, len(questions))
+	tasks, questions, activity := tx.TaskStatesOfPlans(plans), tx.OwnQuestions(plans), tx.PlanActivity(plans)
+	ids := make([]int, 0, len(questions)+2*len(activity))
 	for _, q := range questions {
 		ids = append(ids, q)
+	}
+	for _, span := range activity {
+		ids = append(ids, span[0], span[1])
 	}
 	asked := tx.UpdatesByID(ids)
 	out := make([]Item, len(items))
@@ -58,6 +67,9 @@ func withStatuses(tx *Tx, items []Item) []Item {
 		out[i].Status = PlanStatus(it, tasks[it.ID], id > 0)
 		if id > 0 {
 			out[i].Question = updateRef(asked[id])
+		}
+		if span, ok := activity[it.ID]; ok {
+			out[i].Created, out[i].Updated = asked[span[0]].At, asked[span[1]].At
 		}
 	}
 	return out

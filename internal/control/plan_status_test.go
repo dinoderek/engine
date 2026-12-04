@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestPlanStatus(t *testing.T) {
@@ -182,5 +183,40 @@ func TestAPlanReadCarriesItsOpenQuestionWithNoSessionAsking(t *testing.T) {
 	call(t, s, op, Request{Op: "resolve", ReplyTo: asked.ID, Body: "Go on"})
 	if q := call(t, s, op, Request{Op: "get", ID: plan.ID}).Item.Question; q != nil {
 		t.Fatalf("question after resolution: %+v", q)
+	}
+}
+
+func TestPlanReadsCarryCreationAndLastUpdateThatAreNeverStored(t *testing.T) {
+	s := service(t)
+	clock := time.Date(2026, 11, 7, 9, 0, 0, 0, time.UTC)
+	s.Now = func() time.Time { return clock }
+	repo, plan := repoPlan(t, s)
+	created := clock
+	clock = clock.Add(time.Hour)
+	reject(t, s, op, Request{Op: "create", Item: Item{Kind: "plan", Repo: repo.ID, Title: "Forged", Created: clock}}, 400)
+	reject(t, s, op, Request{Op: "create", Item: Item{Kind: "plan", Repo: repo.ID, Title: "Forged", Updated: clock}}, 400)
+	task := newTask(t, s, repo.ID, plan.ID)
+	clock = clock.Add(time.Hour)
+	said := call(t, s, op, Request{Op: "say", ID: task.ID, Body: "Later", Recipient: "operator"}).Updates[0]
+	last := clock
+	clock = clock.Add(time.Hour)
+	call(t, s, op, Request{Op: "ack", ReplyTo: said.ID}) // an acknowledgement changes nothing
+	clock = last
+	for _, got := range []Item{
+		*call(t, s, op, Request{Op: "get", ID: plan.ID}).Item,
+		call(t, s, op, Request{Op: "list", State: "plan"}).Items[0],
+		call(t, s, op, Request{Op: "overview"}).Items[1],
+	} {
+		if !got.Created.Equal(created) || !got.Updated.Equal(clock) {
+			t.Fatalf("plan created %v, updated %v; want %v and the task's message at %v", got.Created, got.Updated, created, clock)
+		}
+	}
+	if err := s.Store.Read(t.Context(), func(tx *Tx) error {
+		if stored := tx.item(plan.ID); !stored.Created.IsZero() || !stored.Updated.IsZero() {
+			t.Fatalf("stored plan carries times: %+v", stored)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
 	}
 }

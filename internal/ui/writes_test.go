@@ -54,7 +54,7 @@ func (c *recorder) sent() []control.Request {
 const dashHost = "devbox.tail.ts.net"
 
 func newWriter(c Caller) http.Handler {
-	return handler(newUpstream(c, time.Now, nil), dashHost)
+	return handler(newUpstream(c, time.Now, nil), []string{dashHost})
 }
 
 // send posts a write as the page does: JSON, from the dashboard's own origin.
@@ -330,11 +330,11 @@ func TestHostFlagAdmitsItsNameAndLoopback(t *testing.T) {
 		dashHost: true, "DEVBOX.tail.ts.net:443": true, "127.0.0.1:7332": true, "localhost": true,
 		"evil.example": false, "x." + dashHost: false, dashHost + ".evil.example": false, "": false,
 	} {
-		if got := AllowedHost(host, dashHost); got != want {
+		if got := AllowedHost(host, []string{dashHost}); got != want {
 			t.Errorf("AllowedHost(%q) = %t, want %t", host, got, want)
 		}
 	}
-	if AllowedHost("devbox", "") || !AllowedHost("localhost", "") {
+	if AllowedHost("devbox", nil) || !AllowedHost("localhost", nil) {
 		t.Error("without --host only loopback names are allowed")
 	}
 	h := newWriter(&recorder{})
@@ -397,7 +397,7 @@ func TestAResentResolveReplaysAgainstTheRealServer(t *testing.T) {
 	plan := call(control.Request{Op: "create", Item: control.Item{Kind: "plan", Title: "p", Repo: repo.Item.ID}})
 	asked := call(control.Request{Op: "ask", ID: plan.Item.ID, Body: "Which?", Choices: []string{"keep", "drop"}}).Updates[0].ID
 
-	h := handler(newUpstream(client, time.Now, nil), "")
+	h := handler(newUpstream(client, time.Now, nil), nil)
 	path := "/api/updates/" + strconv.Itoa(asked) + "/resolve"
 	a := attempt{"127.0.0.1:7332", "http://127.0.0.1:7332", "application/json"}
 	first, env := post(t, h, a, path, `{"key":"k1","choice":1,"note":"later"}`)

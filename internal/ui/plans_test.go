@@ -3,6 +3,7 @@ package ui
 import (
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/dinoderek/engine/internal/control"
 )
@@ -16,7 +17,7 @@ func fixtureRepos() []control.Item {
 
 func fixturePlans() []control.Item {
 	return []control.Item{
-		{ID: "p24", Kind: "plan", Repo: "r1", Title: "Control server rollout", State: "planned", Status: "executing"},
+		{ID: "p24", Kind: "plan", Repo: "r1", Title: "Control server rollout", State: "planned", Status: "executing", Coordinating: true},
 		{ID: "p3", Kind: "plan", Repo: "r9", Title: "Checkout redesign", State: "prepare"},
 		{ID: "p10", Kind: "plan", Repo: "r1", Title: "Dashboard", State: "done"},
 		{ID: "p11", Kind: "plan", Repo: "r9", Title: "Engine-powered search", State: "planned", Status: "executing"},
@@ -47,6 +48,8 @@ func TestPlanListFilters(t *testing.T) {
 		{name: "plan ID", filter: Filter{Query: " P10 "}, want: []string{"p10"}},
 		{name: "query matches title and slug", filter: Filter{Query: "engine"}, want: []string{"p10", "p11", "p24"}},
 		{name: "query with filters", filter: Filter{Repo: "r9", State: "executing", Query: "engine"}, want: []string{"p11"}},
+		{name: "all is every plan", filter: Filter{State: "all"}, want: []string{"p3", "p10", "p11", "p24"}},
+		{name: "running is the coordinated plans", filter: Filter{State: "running"}, want: []string{"p24"}},
 		{name: "zero results", filter: Filter{Repo: "r1", Query: "checkout"}, want: []string{}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -63,7 +66,7 @@ func TestPlanListFilters(t *testing.T) {
 
 func TestPlanListFacets(t *testing.T) {
 	got := planList(fixtureRepos(), fixturePlans(), Filter{})
-	if want := []string{"done", "executing", "prepare"}; !reflect.DeepEqual(got.States, want) {
+	if want := []string{"prepare", "approved", "waiting", "planned", "executing", "blocked", "done"}; !reflect.DeepEqual(got.States, want) {
 		t.Fatalf("states = %v, want %v", got.States, want)
 	}
 	if want := []Repo{{ID: "r1", Slug: "dinoderek/engine", Title: "Engine"}, {ID: "r9", Slug: "acme/web", Title: "Web"}}; !reflect.DeepEqual(got.Repos, want) {
@@ -72,6 +75,10 @@ func TestPlanListFacets(t *testing.T) {
 	if got.Plans[0].Slug != "acme/web" {
 		t.Fatalf("plan row = %+v, want its repository slug", got.Plans[0])
 	}
+	odd := planList(nil, []control.Item{{ID: "p1", Kind: "plan", State: "paused"}}, Filter{})
+	if odd.States[len(odd.States)-1] != "paused" {
+		t.Fatalf("states = %v, want a status the server reports offered too", odd.States)
+	}
 	waiting := planList(nil, []control.Item{{ID: "p5", Kind: "plan", State: "approved", Status: "waiting", After: []string{"p3", "t4"}}}, Filter{})
 	if row := waiting.Plans[0]; row.State != "waiting" || !reflect.DeepEqual(row.After, []string{"p3", "t4"}) {
 		t.Fatalf("waiting plan row = %+v, want its status and what it waits on", row)
@@ -79,6 +86,35 @@ func TestPlanListFacets(t *testing.T) {
 	empty := planList(nil, nil, Filter{})
 	if empty.Plans == nil || empty.Repos == nil || empty.States == nil || empty.Total != 0 {
 		t.Fatalf("empty list = %+v, want empty arrays", empty)
+	}
+}
+
+func TestPlanListSorts(t *testing.T) {
+	at := func(h int) time.Time { return time.Date(2026, 12, 1, h, 0, 0, 0, time.UTC) }
+	plans := fixturePlans()
+	// Created in number order; changed most recently p3, then p24, p10, p11.
+	for i, times := range [][2]int{{4, 8}, {1, 9}, {2, 5}, {3, 6}} {
+		plans[i].Created, plans[i].Updated = at(times[0]), at(times[1])
+	}
+	plans = append(plans, control.Item{ID: "p2", Kind: "plan", Repo: "r1", Title: "Untimed", State: "done"})
+	for _, tc := range []struct {
+		sort string
+		want []string
+	}{
+		{"", []string{"p3", "p24", "p11", "p10", "p2"}},
+		{"updated", []string{"p3", "p24", "p11", "p10", "p2"}},
+		{"unknown", []string{"p3", "p24", "p11", "p10", "p2"}},
+		{"created", []string{"p24", "p11", "p10", "p3", "p2"}},
+		{"repo", []string{"p3", "p11", "p24", "p10", "p2"}},
+	} {
+		got := planList(fixtureRepos(), plans, Filter{Sort: tc.sort})
+		if !reflect.DeepEqual(ids(got.Plans), tc.want) {
+			t.Errorf("sort %q = %v, want %v", tc.sort, ids(got.Plans), tc.want)
+		}
+	}
+	row := planList(nil, plans[:1], Filter{}).Plans[0]
+	if !row.Running || !row.Created.Equal(at(4)) || !row.Updated.Equal(at(8)) {
+		t.Fatalf("row = %+v, want the plan's coordination and times", row)
 	}
 }
 

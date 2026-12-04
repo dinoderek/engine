@@ -241,7 +241,7 @@ func startDashboardOn(t *testing.T, url, token string, extra ...string) *dashboa
 	writeFile(t, filepath.Join(dir, "config.toml"), "[server]\nurl = \""+url+"\"\n")
 	writeFile(t, filepath.Join(dir, "server-token"), token+"\n")
 	d := &dashboard{t: t, stderr: &syncBuffer{}}
-	d.cmd = exec.Command(self, append([]string{"ui", "--listen", "127.0.0.1:0"}, extra...)...)
+	d.cmd = exec.Command(self, append([]string{"ui", "--listen", "127.0.0.1:0", "--local"}, extra...)...)
 	d.cmd.Env = append(processEnv(), "HOME="+home, engineProcessVar+"=1")
 	d.cmd.Stderr = d.stderr
 	stdout, err := d.cmd.StdoutPipe()

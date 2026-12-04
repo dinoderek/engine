@@ -26,7 +26,7 @@ For backup, stop the server, run `engine serve --backup <new-path>`, restart it,
 
 IDs are global across repositories, plans, tasks and attempts. Every task belongs to one plan.
 
-Edits, approvals and workflow changes require the current `--version`. A plan's edit invalidates its approval; an active execution, a plan's children included, prevents an edit. Approve, run and stop take a plan and persist its coordination intent (`coordinator.md`). `engine run <plan> --after <ids>` makes it wait on those plans and tasks, refusing unknown IDs and cycles; a run, stop or edit drops the wait. `get`, `list`, `ps` and `plan-view` add a plan's derived, unstored `status` (`execution-protocol.md`).
+Edits, approvals and workflow changes require the current `--version`. A plan's edit invalidates its approval; an active execution, a plan's children included, prevents an edit. Approve, run and stop take a plan and persist its coordination intent (`coordinator.md`). `engine run <plan> --after <ids>` makes it wait on those plans and tasks, refusing unknown IDs and cycles; a run, stop or edit drops the wait. Reads add a plan's unstored `status` (`execution-protocol.md`), `created` and `updated` (first update; newest, tasks' too).
 
 `engine lint <plan-id>` checks a plan's tasks before approval, from one snapshot including outside dependencies.
 
@@ -36,11 +36,11 @@ Edits, approvals and workflow changes require the current `--version`. A plan's 
 
 **Pausing a host.** Operator-only `engine host pause|resume <host>` sets or lifts a pause in the host's record: placement skips it, planners too, and a dispatch to it is a 409; sessions carry on; `engine host move <host> [--harness <h>] [--yes]` pauses it and moves each task running there, or only that harness's, as `task move` does. A task still dispatching is left for a repeat. An unread host is one `move-unconfirmed` 409 for all, until `--yes` or a terminal confirms.
 
-**Completing outside engine.** `engine task complete-external <task-id> --version <n> --pr <url>` records outside work. For an operator, on an inactive todo or failed task with no open question, it records done and a PR URL, unverified.
+**Completing outside engine.** `engine task complete-external <task-id> --version <n> --pr <url>` records outside work. For an operator, on an inactive todo or failed task with no open question, it records done and an unverified PR URL.
 
 ## API and storage
 
-`POST /v1/command` accepts the Request in `internal/control/types.go`. Unknown fields, missing credentials and unknown operations fail; the credential sets authorship. Storage details stay in logs. A refused `engine attempt reconcile` is a 409 with reason `reconcile-refused`.
+`POST /v1/command` accepts the Request in `internal/control/types.go`. Unknown fields, missing credentials and unknown operations fail; the credential sets authorship. A refused `engine attempt reconcile` is a 409 with reason `reconcile-refused`.
 
 Every write has a request key; reusing one for another command fails. Writes delete receipts 7 days old, so a key reused later is a new request; a dispatch receipt stays until its attempt ends. A call retries uncertain delivery once with the same key. A session's command (one with `ENGINE_ATTEMPT_ID`) also retries connect errors, timeouts and 5xx for 90 seconds, under that key, and its first retry prints one stderr line naming the key; a 4xx never retries. `ENGINE_RETRY_FOR` (a Go duration, `0` for none) sets the window for every server command but `engine attach`; the operator's default is none; the prompt hook and the dashboard keep their own behaviour. An edit invalidates a placement decision before any execution is reserved or launched.
 

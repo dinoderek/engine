@@ -78,7 +78,7 @@ func TestMainServesLoopbackUntilCancelled(t *testing.T) {
 	done := make(chan int, 1)
 	go func() {
 		done <- Main([]string{"--listen", "127.0.0.1:0"}, Env{Out: stdout, Err: stderr, Context: ctx,
-			Connect: func() (Caller, error) { return fc.client(), nil }})
+			Connect: func() (Caller, error) { return fc.client(), nil }, Tailnet: func() Tailnet { return Tailnet{} }})
 	}()
 	line, err := bufio.NewReader(read).ReadString('\n')
 	m := regexp.MustCompile(`^engine ui: serving (http://127\.0\.0\.1:\d+/)\n$`).FindStringSubmatch(line)

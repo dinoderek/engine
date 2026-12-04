@@ -23,7 +23,7 @@ window.engine.control = function (ctx) {
     resume: { text: "Resume", path: (id) => "/api/tasks/" + id + "/resume", done: "Resumed; the task is dispatched again." },
     retry: { text: "Retry", path: (id) => "/api/tasks/" + id + "/retry", versioned: true, confirm: true, done: "Moved back to todo.",
       effect: "Moves the failed task back to todo, so the coordinator dispatches it again." },
-    "complete-external": { text: "Complete externally", path: (id) => "/api/tasks/" + id + "/complete-external", versioned: true, confirm: true, pr: true, done: "Marked done.",
+    "complete-external": { text: "Mark done", heading: "Complete externally", hint: "Complete externally: mark done with a pull request merged outside engine", path: (id) => "/api/tasks/" + id + "/complete-external", versioned: true, confirm: true, pr: true, done: "Marked done.",
       effect: "Marks the task done with the pull request below, for work finished outside engine. Nothing checks that it merged, and tasks waiting on it may start." },
   };
 
@@ -82,7 +82,7 @@ window.engine.control = function (ctx) {
       const spec = OPS[op];
       if (!spec) continue;
       const key = "act-" + scope + "-" + f.id + "-" + op;
-      const b = el("button", { type: "button", class: "act" + (spec.danger ? " danger" : ""), "data-key": key }, spec.text);
+      const b = el("button", { type: "button", class: "act" + (spec.danger ? " danger" : ""), "data-key": key, title: spec.hint }, spec.text);
       b.addEventListener("click", () => (spec.confirm ? open(f, op, key, scope) : direct(f, op, b, scope)));
       row.append(b);
     }
@@ -200,7 +200,7 @@ window.engine.control = function (ctx) {
   function open(f, op, opener, scope) {
     if (sheet) return;
     const spec = OPS[op];
-    const what = spec.text + " " + f.id;
+    const what = (spec.heading || spec.text) + " " + f.id;
     const input = spec.pr ? el("input", { type: "url", id: "sheet-pr", class: "sheet-input", placeholder: "https://github.com/owner/repo/pull/…", autocomplete: "off", "aria-label": "Pull request URL" }) : null;
     const cancel = el("button", { type: "button", class: "act", id: "sheet-cancel" }, "Cancel");
     const ok = el("button", { type: "button", class: "act primary" + (spec.danger ? " danger" : ""), id: "sheet-ok" }, spec.text);

@@ -119,3 +119,26 @@ func (t *Tx) LatestMessages(ids []string, kinds []string) map[string]Update {
 		" ORDER BY u.id DESC LIMIT 1) AS data FROM json_each(?1) j) WHERE data IS NOT NULL", idList(ids), idList(kinds))
 	return out
 }
+
+// PlanActivity is, for each of plans, its first update and the newest update
+// on it or one of its tasks, by ID, not counting the operator's
+// acknowledgements, which change nothing. A plan with no update is absent.
+func (t *Tx) PlanActivity(plans []string) map[string][2]int {
+	out := map[string][2]int{}
+	if len(plans) == 0 {
+		return out
+	}
+	t.rows(func(rows *sql.Rows) error {
+		var plan string
+		var first, last int
+		if err := rows.Scan(&plan, &first, &last); err != nil {
+			return err
+		}
+		out[plan] = [2]int{first, last}
+		return nil
+	}, "SELECT j.value, (SELECT MIN(u.id) FROM updates u WHERE u.item=j.value),"+
+		" MAX(COALESCE((SELECT MAX(u.id) FROM updates u WHERE u.item=j.value AND u.kind!='acknowledged'), 0),"+
+		" COALESCE((SELECT MAX((SELECT MAX(u.id) FROM updates u WHERE u.item=i.id AND u.kind!='acknowledged')) FROM items i WHERE i.plan=j.value), 0))"+
+		" FROM json_each(?) j WHERE EXISTS (SELECT 1 FROM updates u WHERE u.item=j.value)", idList(plans))
+	return out
+}

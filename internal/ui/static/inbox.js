@@ -16,6 +16,8 @@ window.engine.inbox = function (ctx) {
   const conflicts = new Map(); // update -> the card a 409 left, kept while the server no longer lists it
   let last = null;
   let bulk = null; // acknowledge all: its route and the form holding its key
+  const filters = window.engine.inboxFilter;
+  const bar = filters.create(ctx);
 
   // newestMessage is the highest update among the message cards, or 0.
   function newestMessage(d) {
@@ -114,15 +116,17 @@ window.engine.inbox = function (ctx) {
       open.addEventListener("click", () => ctx.noteOpener(key));
       meta.push(c.item + " · " + (c.repo_slug || c.repo || ""));
     }
-    if (c.task) meta.push("asked by " + c.task);
     const when = ago(c.at, Date.now());
     meta.push(c.author + (when ? " · " + when : ""));
+    // The task's ID shows only its cards, whatever its plan's state.
+    const task = filters.taskOf(c);
+    const only = task ? el("a", { href: ctx.filterHref({ pstate: "all", task }), class: "id", title: "Show only " + task + "'s cards" }, task) : null;
     const out = [
       el("div", { class: "card-head" },
         el("span", { class: "badge " + c.kind }, question ? "Question" : "Message"),
         c.class ? el("span", { class: "badge class" }, c.class) : null),
-      open,
-      el("div", { class: "muted" }, meta.join(" · ")),
+      el("div", {}, only, only ? " " : null, open),
+      el("div", { class: "muted" }, (c.task ? "asked by " + c.task + " · " : "") + meta.join(" · ")),
       el("p", { class: "card-body" }, c.body),
     ];
     const links = [];
@@ -276,7 +280,10 @@ window.engine.inbox = function (ctx) {
     $("tab-inbox").textContent = d ? "Inbox" + (d.cards.length ? " · " + d.cards.length : "") : "Inbox";
     $("inbox-head").textContent = d ? "Inbox · " + counts(d) : "Inbox";
     $("inbox-banner").hidden = !(env && env.stale);
-    const hide = !d || !d.messages || !!env.stale;
+    // Acknowledging all would reach messages the filters hide, unseen: it is
+    // offered only while every message shows.
+    const unseen = d && d.cards.some((c) => c.kind === "message" && !filters.passes(c, ctx.filter()));
+    const hide = !d || !d.messages || !!env.stale || unseen;
     // A result belongs to the messages it acted on: new ones clear it.
     if ($("inbox-ack-all").hidden && !hide) $("inbox-ack-result").textContent = "";
     $("inbox-ack-all").hidden = hide;
@@ -302,8 +309,20 @@ window.engine.inbox = function (ctx) {
       show(entries.get(c.update), c, gone);
     }
     reorder($("cards"), wanted.map(([c]) => entries.get(c.update).node));
-    empty.hidden = wanted.length > 0;
-    empty.textContent = "Nothing needs you.";
+    // A filtered-out card stays in the list, hidden, so a note being typed in it survives.
+    const f = ctx.filter();
+    let hidden = 0;
+    for (const [c] of wanted) {
+      const out = !filters.passes(c, f);
+      entries.get(c.update).node.hidden = out;
+      if (out) hidden++;
+    }
+    bar.render(wanted.map(([c]) => c));
+    $("inbox-hidden").hidden = !hidden;
+    $("inbox-hidden").replaceChildren(hidden + (hidden === 1 ? " card is" : " cards are") + " hidden by the filters · ",
+      el("a", { href: ctx.filterHref({ pstate: "all" }), "data-key": "inbox-show-all" }, "Show all"));
+    empty.hidden = wanted.length > hidden;
+    empty.textContent = wanted.length ? "Nothing here matches the filters." : "Nothing needs you.";
     if (!env.stale && !env.failed) pruneDrafts(new Set(wanted.map(([c]) => c.update)));
   }
 
