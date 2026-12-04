@@ -157,6 +157,11 @@ func TestAFailedOrStoppedTaskItWaitsOnIsNoticed(t *testing.T) {
 	if got := stoppedReason(t, s, a.ID); got != a.ID+" has a failed task" {
 		t.Fatalf("a plan with a failed task: %q", got)
 	}
+	retried := itemOf(t, s, failed.ID)
+	call(t, s, op, Request{Op: "state", ID: failed.ID, Version: retried.Version, State: "todo"})
+	if got := stoppedReason(t, s, a.ID); got != a.ID+" has a stopped task" {
+		t.Fatalf("a plan with a stopped task: %q", got)
+	}
 }
 
 // stoppedReason is whyStuck's reason for id, read in its own transaction.
@@ -222,6 +227,20 @@ func TestAWaitClosingACycleThroughATaskDependencyIsRefused(t *testing.T) {
 	// C's second task needs A's, but B needs only C's first: no cycle.
 	call(t, s, op, Request{Op: "create", Item: Item{Kind: "task", Repo: repo.ID, Plan: c.ID, Title: "C2", Body: "x", Depends: []string{ta.ID}}})
 	tb = *call(t, s, op, Request{Op: "edit", ID: tb.ID, Version: tb.Version, Item: Item{Title: "B1", Body: "x", Depends: []string{tc1.ID}}}).Item
+	// A done task of A blocks nothing: B's task needing it closes no cycle.
+	d := approvedPlan(t, s, repo.ID, "D")
+	td := newTask(t, s, repo.ID, d.ID)
+	call(t, s, op, Request{Op: "create", Item: Item{Kind: "task", Repo: repo.ID, Plan: c.ID, Title: "C3", Body: "x", Depends: []string{td.ID}}})
+	err := s.write(func(tx *Tx) error {
+		it := tx.item(td.ID)
+		it.State = "done"
+		tx.PutItem(it)
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	runPlan(t, s, d.ID, c.ID)
 	runPlan(t, s, a.ID, b.ID)
 	// With A waiting on B, a task of B may no longer need A's task.
 	reject(t, s, op, Request{Op: "edit", ID: tb.ID, Version: tb.Version, Item: Item{Title: "B1", Body: "x", Depends: []string{ta.ID}}}, 400)

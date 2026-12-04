@@ -6,7 +6,7 @@
 
 - **No agent.** The coordinator, inside `engine serve`, never edits code.
 - **Stateless.** Each pass derives everything from the server's records, read per plan and repository, and each host's tmux sessions, observations, run directories and readiness.
-- **One pass** runs every 30 seconds and once at start, first starting waiting plans, then reading every host's `status` in parallel (`internal/reconcile`). Passes run the queues first; the session view's observer reuses those reads (`dashboard.md`). Stopping coordination leaves sessions running; plans move only to `planned` and `done`.
+- **One pass** runs every 30 seconds and once at start, first starting waiting plans, then reading every host's `status` in parallel (`internal/reconcile`). Passes run the queues first; the session view's observer reuses those reads (`dashboard.md`). Stopping coordination leaves sessions running.
 
 For harness scoring and host eligibility, load `hosts-and-sessions.md`, "Placement". For session liveness, stalls, vanishes, early deaths and limits, load `session-signals.md`.
 
@@ -14,7 +14,7 @@ For harness scoring and host eligibility, load `hosts-and-sessions.md`, "Placeme
 
 Plans serialize against fresh fleet capacity. A dispatch records its attempt, host and credential before calling the host. A restart adopts matching sessions or retries the same dispatch identity on that host. A dispatch for a task whose earlier attempt opened a window is a resume. Any re-dispatch opens on the task's own local branch if a run of the task marked it, else, on a resume, on `origin`'s (`hosts-and-sessions.md`). A new attempt first releases the ended one's session once its window is seen gone. A refused dispatch retries each pass, noticing once per attempt; an unresolved one, once per distinct first line of its error, tmux ids aside.
 
-The host serializes dispatches by run ID and returns an existing run on replay. A spawn failing before its window opens removes what it made (the run directory; the worktree and branch unless reused), naming any leftover; a run directory with no `run.json` and no window is reused. It uses the host's Git credentials and identity, with isolated clones. Credentials travel over SSH stdin into an owner-only run file whose path the window command exports; hooks recover their connection from the worktree's server-session record. Credential files are never collected.
+The host serializes dispatches by run ID and returns an existing run on replay. A spawn failing before its window opens removes what it made (the run directory; the worktree and branch unless reused), naming any leftover; a run directory with no `run.json` and no window is reused. It uses the host's Git credentials and identity, with isolated clones under `~/.local/share/engine/control-repos`. Credentials travel over SSH stdin into an owner-only run file whose path the window command exports; hooks recover their connection from the worktree's server-session record. Credential files are never collected.
 
 A window gone from a host that answered ends its attempt by the vanish and early-death rules (`session-signals.md`).
 

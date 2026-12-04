@@ -58,11 +58,14 @@ func waitsOn(tx *Tx, target Item, start []string) bool {
 		}
 		seen[id] = true
 		node := tx.item(id)
-		if id == target.ID || target.Kind == "plan" && node.Plan == target.ID || target.Kind == "task" && id == target.Plan {
+		if id == target.ID {
 			return true
 		}
 		if node.State == "done" {
 			continue
+		}
+		if target.Kind == "plan" && node.Plan == target.ID || target.Kind == "task" && id == target.Plan {
+			return true
 		}
 		if node.Kind == "plan" {
 			stack = append(stack, node.After...)
@@ -130,8 +133,8 @@ func (s Service) startWaiting(tx *Tx, plan Item) bool {
 }
 
 // whyStuck says why dep, a plan or task not yet done, will not finish
-// without the operator: it failed, was stopped, or its plan does not run
-// and waits on nothing. It is empty while dep can still finish.
+// without the operator: it failed, was stopped, has a failed or stopped
+// task, or its plan does not run and waits on nothing. It is empty while dep can still finish.
 func whyStuck(tx *Tx, dep Item) string {
 	if dep.Kind == "task" && dep.State == "failed" {
 		return dep.ID + " failed"
@@ -139,8 +142,15 @@ func whyStuck(tx *Tx, dep Item) string {
 	if dep.Kind == "task" && dep.Held {
 		return dep.ID + " is stopped"
 	}
-	if dep.Kind == "plan" && slices.ContainsFunc(tx.TaskStatesOfPlan(dep.ID), func(t Item) bool { return t.State == "failed" }) {
-		return dep.ID + " has a failed task"
+	if dep.Kind == "plan" {
+		for _, task := range tx.ItemsOfPlan(dep.ID) {
+			if task.State == "failed" {
+				return dep.ID + " has a failed task"
+			}
+			if task.Held {
+				return dep.ID + " has a stopped task"
+			}
+		}
 	}
 	plan := Root(tx, dep)
 	if plan.Coordinating || len(plan.After) > 0 {
