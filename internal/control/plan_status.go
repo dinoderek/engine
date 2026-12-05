@@ -116,8 +116,8 @@ func DispatchStatus(at Attempt) string {
 }
 
 // RefusedDispatch reports whether at is a dispatching attempt whose latest
-// launch its host refused, with none in flight since: the operator's stop or
-// move of it is recorded as its Ending.
+// launch its host refused, with none in flight since and no earlier one
+// unresolved: the operator's stop or move of it is recorded as its Ending.
 func RefusedDispatch(at Attempt) bool {
-	return at.State == "dispatching" && at.Refusals > 0 && !at.Launching
+	return at.State == "dispatching" && at.Refusals > 0 && !at.Launching && !at.Unresolved
 }

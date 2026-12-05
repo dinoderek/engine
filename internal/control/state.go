@@ -254,7 +254,8 @@ func dispatchIntent(tx *Tx, item Item) bool {
 }
 
 // CheckDispatch rechecks durable intent before a reserved dispatch reaches a
-// host, marks the attempt Launching, and returns the item's version, which a
+// host, marks the attempt Launching (and Unresolved if it already was), and
+// returns the item's version, which a
 // refusal of the launch (Service.Refused) is recorded against. A refused
 // dispatch the operator stopped or moved (Attempt.Ending) is ended instead,
 // and reported as a 409, so it is never launched again.
@@ -276,6 +277,7 @@ func (s Service) CheckDispatch(id, attempt string) (int, error) {
 		if OwnQuestion(tx, item.ID) > 0 {
 			return problem(409, "operator question is unresolved")
 		}
+		at.Unresolved = at.Unresolved || at.Launching
 		at.Launching = true
 		tx.PutAttempt(at)
 		version = item.Version

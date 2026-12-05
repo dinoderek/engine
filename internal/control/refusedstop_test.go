@@ -25,6 +25,39 @@ func refusedDispatch(t *testing.T, s Service, count int) (Item, Attempt) {
 	return *call(t, s, op, Request{Op: "get", ID: task.ID}).Item, at
 }
 
+// A launch whose outcome was never resolved may have opened its window, so
+// a later launch's refusal, perhaps by that very window, does not make the
+// dispatch one the operator may stop or move: both keep the 409 naming the
+// reconcile.
+func TestAnUnresolvedLaunchIsNeverARefusedDispatch(t *testing.T) {
+	s := service(t)
+	task, at := coordinatedDispatch(t, s)
+	if _, err := s.CheckDispatch(task.ID, at.ID); err != nil { // its outcome is lost
+		t.Fatal(err)
+	}
+	version, err := s.CheckDispatch(task.ID, at.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := refuse(t, s, Refusal{Attempt: at.ID, Version: version, Reason: "a window is open", Cause: "transient"})
+	if !got.Unresolved || got.Launching || RefusedDispatch(got) {
+		t.Fatalf("after an unresolved launch and a refused retry: %+v", got)
+	}
+	for _, r := range []Request{{Op: "task-stop", ID: task.ID}, {Op: "task-move", ID: task.ID, Move: &MoveRequest{}}} {
+		r.Key = Secret()
+		_, err := s.Execute(op, r)
+		if msg := problemText(t, err, 409); !strings.Contains(msg, "engine attempt reconcile "+at.ID) {
+			t.Errorf("%s: %q", r.Op, msg)
+		}
+	}
+	if _, err = s.CheckDispatch(task.ID, at.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got = attemptOf(t, s, at.ID); !got.Unresolved {
+		t.Errorf("a later check cleared the unresolved launch: %+v", got)
+	}
+}
+
 // coordinatedDispatch is dispatching, its plan coordinating, so that the
 // coordinator's check of a launch passes.
 func coordinatedDispatch(t *testing.T, s Service) (Item, Attempt) {
@@ -68,6 +101,22 @@ func TestALaunchIsInFlightFromItsCheckUntilItsRefusal(t *testing.T) {
 	}
 	if got = attemptOf(t, s, at.ID); !got.Launching || RefusedDispatch(got) || got.Refusals != 1 {
 		t.Fatalf("a retry's launch is not in flight: %+v", got)
+	}
+}
+
+// A stop the operator resumed before the pass ends its dispatch all the
+// same, saying the task is no longer held.
+func TestAStopResumedBeforeItsEndSaysSo(t *testing.T) {
+	s := service(t)
+	task, at := refusedDispatch(t, s, 1)
+	call(t, s, op, Request{Op: "task-stop", ID: task.ID})
+	call(t, s, op, Request{Op: "task-resume", ID: task.ID})
+	if _, err := s.CheckDispatch(task.ID, at.ID); err == nil {
+		t.Fatal("the resumed stop's dispatch was launched")
+	}
+	st, _ := s.Store.snapshot()
+	if u := st.Updates[len(st.Updates)-1]; u.Body != "refused: ended the refused dispatch without launching it again, as the operator stopped the task, since resumed" {
+		t.Errorf("the end posted %q", u.Body)
 	}
 }
 

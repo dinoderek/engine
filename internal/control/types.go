@@ -142,6 +142,10 @@ type Attempt struct {
 	// flight, or its outcome unresolved: from CheckDispatch until its host
 	// refuses it (Service.Refused).
 	Launching bool `json:"launching,omitempty"`
+	// Unresolved is set, for good, once CheckDispatch finds Launching still
+	// set: an earlier launch's outcome was never resolved, and its window
+	// may be open whatever a later launch's host answers.
+	Unresolved bool `json:"unresolved,omitempty"`
 	// Ending is the operator's stop (EndStopped) or move (EndMoved) of a
 	// refused dispatch (RefusedDispatch): the coordinator ends the attempt
 	// EndRefused before its next launch, instead of launching it.

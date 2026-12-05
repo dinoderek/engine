@@ -58,6 +58,9 @@ func (s Service) endRefusedDispatch(tx *Tx, item Item, at Attempt) {
 	item.Version++
 	tx.PutItem(item)
 	text := "the operator stopped the task; it is held until resumed"
+	if !item.Held {
+		text = "the operator stopped the task, since resumed"
+	}
 	if at.Ending == EndMoved {
 		text = "the operator moved the task; it is dispatched again " + moveWhere(at)
 	}
