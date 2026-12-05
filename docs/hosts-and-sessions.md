@@ -40,7 +40,7 @@ capabilities = ["linux", "vm", "docker"]
 bin = { claude = "~/.local/bin/claude", codex = "~/.local/bin/codex" }
 ```
 
-**Services.** The optional `services` table names the control server's `systemctl --user` unit on its host. Another manager, one key without the other, or a unit not ending `.service` is refused at load. Only one host may record it: that host is where `engine server status|restart` and the watcher reach the server; each of them refuses a config where several do.
+**Services.** The optional `services` table names the control server's `systemctl --user` unit on its host, and optionally, as `ui`, the dashboard's (`engine ui`) unit, which must differ from the server's. Another manager, one key without the other, a `ui` without both, or a unit not ending `.service` is refused at load. Only one host may record it: that host is where `engine server status|restart` and the watcher reach the server; each of them refuses a config where several do.
 
 Each harness runs through its pinned `bin`, never a `PATH` lookup. For launch lines and tiers, load `launch-lines.md`.
 

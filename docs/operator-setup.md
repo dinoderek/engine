@@ -168,10 +168,10 @@ would end (move it out, ending nothing: `recovery.md`, "2. The server is
 upgraded or restarted"). A server host that records no `services` gets a
 note: its server will not return after a reboot.
 
-**The dashboard's unit.** Optionally run `engine ui` as a unit like the
+**The dashboard's unit.** Run `engine ui` as a unit like the
 server's (`ExecStart=%h/.local/bin/engine ui --host <tailscale name>`),
 enabled, and recorded as `ui = "engine-ui.service"` in the `services` table.
-Setup checks it like the server's; `engine upgrade` restarts it.
+Setup checks it is enabled and restarts; `engine upgrade` restarts it.
 
 ## Watching a run
 
