@@ -173,7 +173,7 @@ tr.needs-feedback td { background: var(--attention-ground); }
 .obs-exited { color: var(--muted); text-decoration: line-through; }
 /* The session whose thread the panel shows is the selected row. */
 .sessions tr:has(a[aria-current]):not(.needs-feedback) td { background: var(--wash); }
-.sessions a[aria-current] { color: var(--ink); }
+.sessions a[aria-current] { color: var(--ink); text-decoration-thickness: 2px; }
 .sessions a:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 @media (max-width: 800px) {
   .plans.single, .plans.single.with-panel { grid-template-columns: 1fr; }

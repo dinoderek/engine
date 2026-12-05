@@ -16,6 +16,7 @@ type viewLook struct {
 	Roles                        map[string]string
 	List, Pane, Panel, Sessions  paneLook
 	Selected, SessionSelected    string
+	CurrentLink                  string
 	Head, SessionsHead           string
 	Operator, Other, Anchored    string
 	Rows                         []float64
@@ -61,7 +62,8 @@ func viewsLook(t *testing.T, b *browser, w *world, shots string) {
 			fmt.Sprintf("document.querySelector('#session-%s a[aria-current]') !== null && document.querySelector('.message.anchored') !== null", w.plansView.ID))
 		b.value(fmt.Sprintf(`(() => { %s %s
 			return { Sessions: pane('sessions', ''), SessionsHead: label(document.querySelector('#sessions th')),
-				SessionSelected: getComputedStyle(document.querySelector('#sessions tr:has(a[aria-current]) td')).backgroundColor }; })()`, roleProbe, paneOf), &look)
+				SessionSelected: getComputedStyle(document.querySelector('#sessions tr:has(a[aria-current]) td')).backgroundColor,
+				CurrentLink: getComputedStyle(document.querySelector('#sessions a[aria-current]')).textDecorationThickness }; })()`, roleProbe, paneOf), &look)
 		visit(b, fmt.Sprintf("#/plans/%s?panel=%s", w.rollout.ID, w.rollout.ID), "document.querySelector('#view-description pre code') !== null")
 		b.value(`(() => { const code = getComputedStyle(document.querySelector('#view-description td code')), pre = getComputedStyle(document.querySelector('#view-description pre'));
 			return { Code: code.fontFamily, CodeGround: code.backgroundColor, Pre: pre.backgroundColor, PreBy: pre.borderTopWidth + ' ' + getComputedStyle(document.querySelector('#view-description pre code')).fontFamily }; })()`, &look)
@@ -96,6 +98,11 @@ func checkViews(t *testing.T, theme string, look viewLook) {
 	}
 	if look.Selected != r["wash"] || look.SessionSelected != r["wash"] || look.Anchored != r["wash"] {
 		t.Errorf("%s: the selected task row on %s, the selected session on %s, the anchored message on %s; want wash %s", theme, look.Selected, look.SessionSelected, look.Anchored, r["wash"])
+	}
+	// A selected session that needs feedback keeps its attention ground, so
+	// its current link is marked by a heavier underline, not by colour alone.
+	if look.CurrentLink != "2px" {
+		t.Errorf("%s: the current session link's underline is %s thick, want 2px", theme, look.CurrentLink)
 	}
 	if want := "600 12px 16px " + r["muted"]; look.Head != want || look.SessionsHead != want {
 		t.Errorf("%s: table heads %q and %q, want the label role %q", theme, look.Head, look.SessionsHead, want)
