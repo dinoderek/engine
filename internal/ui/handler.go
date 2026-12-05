@@ -32,6 +32,9 @@ var assets = map[string]struct{ file, kind string }{
 	"/manifest.webmanifest": {"static/manifest.webmanifest", "application/manifest+json"},
 	"/icon-192.png":         {"static/icon-192.png", "image/png"},
 	"/icon-512.png":         {"static/icon-512.png", "image/png"},
+
+	"/fonts/InterVariable.woff2":       {"static/fonts/InterVariable.woff2", "font/woff2"},
+	"/fonts/IBMPlexMono-Regular.woff2": {"static/fonts/IBMPlexMono-Regular.woff2", "font/woff2"},
 }
 
 const policy = "default-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"

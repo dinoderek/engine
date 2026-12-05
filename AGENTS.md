@@ -59,7 +59,7 @@ Read these at each session start:
 | changes how the coordinator reads a session's liveness, stalls, early deaths or limit recovery | `docs/session-signals.md` |
 | changes Telegram alerts, callbacks, bot setup or the server watcher | `docs/telegram.md` |
 | changes server records, API or credentials | `docs/control-server.md` |
-| changes `engine ui` or the session view | `docs/dashboard.md` |
+| changes `engine ui` or the session view | `docs/dashboard.md`; for its look, `docs/dashboard-style.md` |
 | changes what `engine ui` writes, the inbox, plan and task control, its `--host`, Origin check or request keys | `docs/dashboard-writes.md` |
 | changes host config, placement, attempts or session access | `docs/hosts-and-sessions.md` |
 | changes how a session is started: worktree, window, launch, preflight | `docs/session-start.md` |
