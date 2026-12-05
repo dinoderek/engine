@@ -114,8 +114,8 @@ func TestANewWaitGoesBackToItsRefusalButNoFurtherThanTheGap(t *testing.T) {
 }
 
 // One pass that does not read an item, as one that dispatches it again,
-// does not end its wait; a spell of passes longer than refusedGap does,
-// before a question.
+// does not end its wait; refusedMisses passes in a row do, before a
+// question. Slow passes end nothing.
 func TestAWaitOutlastsAPassThatDoesNotReadItButNotASpell(t *testing.T) {
 	s, tasks, now := refusing(t)
 	t1, t2 := tasks[0].ID, tasks[1].ID
@@ -129,7 +129,8 @@ func TestAWaitOutlastsAPassThatDoesNotReadItButNotASpell(t *testing.T) {
 	if len(qs) != 1 || !strings.HasPrefix(qs[0].Body, t2+" cannot start: devbox refuses claude") {
 		t.Fatalf("a wait one pass did not read ended: %+v", qs)
 	}
-	// t1 was not read from its first pass until 4 minutes: its wait starts again then.
+	// t1 was not read by the passes at 1 and 2 minutes: its wait starts
+	// again at 4.
 	readTo(t, s, now, 13*time.Minute, other(refusedOn(t1)), refusedOn(t2))
 	if qs := fleetQuestions(mustSnapshot(t, *s)); len(qs) != 1 {
 		t.Fatalf("a wait outlasted a spell no pass read it: %+v", qs)
@@ -311,5 +312,23 @@ func TestAStopTheServerRefusesIsNamedInTheNote(t *testing.T) {
 	}
 	if len(fleetQuestions(st)) != 1 {
 		t.Errorf("asked again: %+v", fleetQuestions(st))
+	}
+}
+
+// Passes minutes apart, as slow ones are, end no wait they read.
+func TestSlowPassesEndNoWait(t *testing.T) {
+	s, tasks, now := refusing(t)
+	t1 := tasks[0].ID
+	for _, d := range []time.Duration{0, 3 * time.Minute, 6 * time.Minute, 9 * time.Minute} {
+		*now = stretch.Add(d)
+		sawRefusals(t, s, refusedOn(t1))
+	}
+	if qs := fleetQuestions(mustSnapshot(t, *s)); len(qs) != 0 {
+		t.Fatalf("asked before %s: %+v", RefusedAskAfter, qs)
+	}
+	*now = stretch.Add(RefusedAskAfter)
+	sawRefusals(t, s, refusedOn(t1))
+	if qs := fleetQuestions(mustSnapshot(t, *s)); len(qs) != 1 {
+		t.Errorf("questions %+v", qs)
 	}
 }

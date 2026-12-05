@@ -1,6 +1,7 @@
 package control
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"maps"
@@ -14,11 +15,16 @@ import (
 // operator about it: the stall notice's wait.
 const RefusedAskAfter = 10 * time.Minute
 
-// refusedGap is how long a wait not yet asked about outlasts passes that do
-// not read its item: a few passes, as when one dispatches it again only for
-// its host to refuse it again, but not a spell of waiting for something
-// else.
+// refusedGap is how far before its first read a new wait may be dated by
+// the refusal the read names: a pass or so, the lag between a refusal and
+// the next pass's read, but not a stop, an outage or anything else no pass
+// saw.
 const refusedGap = 2 * time.Minute
+
+// refusedMisses is how many passes in a row that do not read an item end
+// its wait, before a question: one, as when it dispatches the item again
+// only for its host to refuse it again, ends nothing.
+const refusedMisses = 2
 
 // The first choice of a refused-launch question, and what the coordinator
 // resolves one as once none of the items it asked about waits to start any
@@ -52,10 +58,10 @@ type RefusedAsk struct {
 
 // RefusedWait is one item a host × harness keeps from starting.
 type RefusedWait struct {
-	// Since is when the item began to wait, and Seen the latest pass that
-	// read it.
-	Since time.Time `json:"since"`
-	Seen  time.Time `json:"seen,omitzero"`
+	// Since is when the item began to wait, and Missed how many passes in a
+	// row have not read it since.
+	Since  time.Time `json:"since"`
+	Missed int       `json:"missed,omitempty"`
 	// Question is the question that asked about the item, once one has, and
 	// Acted is set once the coordinator has run the operator's answer to it.
 	Question int  `json:"question,omitempty"`
@@ -72,10 +78,11 @@ type refusals map[string]map[string]RefusedAsk
 // transaction:
 //
 //   - An item waits from its first read, or from the read's refusal when
-//     that is earlier, though no more than refusedGap earlier, until it starts, ends, is
-//     held or its plan stops coordinating. Until it is asked about, a wait
-//     also ends once no pass has read it for refusedGap: one pass that does
-//     not, such as one that dispatches it again, ends nothing.
+//     that is earlier, though no more than refusedGap earlier, until it
+//     starts, ends, is held or its plan stops coordinating. Until it is
+//     asked about, a wait also ends after refusedMisses passes in a row that
+//     do not read it: one, such as one that dispatches it again, ends
+//     nothing.
 //   - Once an item read this pass has waited RefusedAskAfter, with no
 //     question about it yet, the operator gets one, holding nothing: wait
 //     for the host to be fixed, the recommended answer and what no answer
@@ -105,6 +112,7 @@ func (s Service) SawRefusals(hosts []string, reads []RefusedRead) error {
 			return err
 		}
 		read := all.read(tx, reads, s.now())
+		all.missed(reads)
 		all.each(func(host, harness string) { s.askRefused(tx, all, host, harness, read) })
 		for _, host := range slices.Sorted(maps.Keys(all)) {
 			rec := tx.Host(host)
@@ -196,7 +204,7 @@ func (all refusals) read(tx *Tx, reads []RefusedRead, now time.Time) map[pair][]
 		if w.Since.IsZero() || since.Before(w.Since) {
 			w.Since = since
 		}
-		w.Seen = now
+		w.Missed = 0
 		ask := all[at.host][at.harness]
 		if ask.Items == nil {
 			ask.Items = map[string]RefusedWait{}
@@ -207,20 +215,38 @@ func (all refusals) read(tx *Tx, reads []RefusedRead, now time.Time) map[pair][]
 	return out
 }
 
+// missed counts a pass that did not read them against the waits not yet
+// asked about, ending each once refusedMisses passes in a row have not.
+func (all refusals) missed(reads []RefusedRead) {
+	all.each(func(host, harness string) {
+		ask := all[host][harness]
+		for id, w := range ask.Items {
+			if w.Question > 0 || slices.ContainsFunc(reads, func(r RefusedRead) bool { return r.Item == id }) {
+				continue
+			}
+			w.Missed++
+			ask.Items[id] = w
+			if w.Missed >= refusedMisses {
+				delete(ask.Items, id)
+			}
+		}
+		all.set(host, harness, ask)
+	})
+}
+
 // pair is a host × harness.
 type pair struct{ host, harness string }
 
 // settleRefused runs the operator's answers to host × harness's questions,
-// then drops the items that no longer wait, or whose wait no pass has read
-// for refusedGap before a question, resolving the pair's open question once
-// none it asked about waits.
+// then drops the items that no longer wait, resolving the pair's open
+// question once none it asked about waits.
 func (s Service) settleRefused(tx *Tx, all refusals, host, harness string) error {
 	if err := s.actOnRefused(tx, all, host, harness); err != nil {
 		return err
 	}
 	ask := all[host][harness]
-	for id, w := range ask.Items {
-		if !waitsToStart(tx, id) || w.Question == 0 && s.now().Sub(w.Seen) > refusedGap {
+	for id := range ask.Items {
+		if !waitsToStart(tx, id) {
 			delete(ask.Items, id)
 		}
 	}
@@ -264,9 +290,11 @@ func (s Service) askRefused(tx *Tx, all refusals, host, harness string, read map
 	reads := read[pair{host, harness}]
 	ask := all[host][harness]
 	var due []string
+	reason := ""
 	for _, r := range reads {
 		if w, ok := ask.Items[r.Item]; ok && w.Question == 0 && s.now().Sub(w.Since) >= RefusedAskAfter && !slices.Contains(due, r.Item) {
 			due = append(due, r.Item)
+			reason = cmp.Or(reason, r.Reason)
 		}
 	}
 	if len(due) == 0 {
@@ -281,7 +309,7 @@ func (s Service) askRefused(tx *Tx, all refusals, host, harness string, read map
 		}
 		items := append(covered, due...)
 		slices.SortFunc(items, func(a, b string) int { return Number(a) - Number(b) })
-		q = s.askAboutRefused(tx, host, harness, reads[0].Reason, items)
+		q = s.askAboutRefused(tx, host, harness, reason, items)
 		if open {
 			tx.AppendUpdate(coordinatorActor, Request{ReplyTo: ask.Question}, "resolved",
 				fmt.Sprintf("%s\nby question %d, which covers %s", ResolutionSuperseded, q, strings.Join(items, ", ")), s.now())
@@ -401,8 +429,8 @@ func (s Service) stopRefused(tx *Tx, host string, by int, items []string) error 
 
 // stopWaiting stops one item that waits to start: a plan's coordination, as
 // `engine plan stop` does; a task's dispatch, as `engine task stop` does;
-// or, for a task with none, its next dispatch, holding it until `engine
-// task resume`.
+// or, for a task with none, its next dispatch, holding it in todo, out of
+// the merge queue, until `engine task resume`.
 func (s Service) stopWaiting(tx *Tx, as Actor, id string) error {
 	item := tx.item(id)
 	if item.Kind == "plan" {
@@ -413,7 +441,8 @@ func (s Service) stopWaiting(tx *Tx, as Actor, id string) error {
 		_, err := s.stopTask(tx, as, Request{Op: "task-stop", ID: id})
 		return err
 	}
-	item.Held = true
+	withdraw(tx, as, item, "the operator stopped the task", s.now())
+	item.State, item.Held = "todo", true
 	item.Version++
 	tx.PutItem(item)
 	tx.AppendUpdate(as, Request{ID: id}, "held", "the operator stopped the task before it started; it is held until resumed", s.now())
