@@ -193,11 +193,19 @@ func TestAConfigRefusalWithNoOtherPairIsAskedAboutOnceAcrossItsRetries(t *testin
 	passAt(t, c, now, start, control.RefusedHold, control.RefusedHold+30*time.Second)
 	passTo(t, c, now, start, time.Hour)
 	qs := refusedAsks(c)
-	if len(qs) != 1 || !strings.HasPrefix(qs[0].Body, task.ID+" cannot start: devbox refuses claude: host devbox does not run claude.") {
+	if len(qs) != 1 || !strings.HasPrefix(qs[0].Body, task.ID+" cannot start: devbox refuses claude: host devbox does not run claude.") || qs[0].Class != "environment" {
 		t.Fatalf("questions %+v", qs)
 	}
 	if h.calls < 3 {
 		t.Errorf("the task was not retried after each hold: %d calls", h.calls)
+	}
+	// Once the host runs the harness, the next try after the hold launches
+	// the task and the question resolves itself.
+	h.refuse = ""
+	passTo(t, c, now, start, time.Hour+control.RefusedHold+time.Minute)
+	st, _ := snapshotOf(c.Service.Store)
+	if at := st.Attempts[st.Items[task.ID].Attempt]; at.State != "running" || !resolvedAs(st, qs[0].ID, control.ResolutionStarted) {
+		t.Errorf("after the launch: %+v, question %d unresolved", at, qs[0].ID)
 	}
 }
 
