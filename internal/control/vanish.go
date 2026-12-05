@@ -77,10 +77,10 @@ func claimedDeaths(tx *Tx, at Attempt, since time.Time) int {
 }
 
 // uncounted reports whether ended attempt o neither counts toward DeathCap
-// nor resets the count: it never opened a window (a refused launch too), it died at a usage limit,
-// in a host-wide loss or while an upgrade ran, the operator moved it, or it
-// ended vanished for another reason, such as coordination stopped while it
-// ran.
+// nor resets the count: it never opened a window (a refused launch too), it
+// died at a usage limit, in a host-wide loss or while an upgrade ran, the
+// operator moved it, or it ended vanished for another reason, such as
+// coordination stopped while it ran.
 func uncounted(o Attempt) bool {
 	return o.Window == "" || o.Limited || o.HostLost || o.Upgraded || o.Reason == EndMoved || o.Reason == EndVanished && !o.Crashed
 }

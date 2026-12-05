@@ -32,8 +32,9 @@ func place(v View) []Action {
 }
 
 // want is what placement is asked for t: a task the operator moved goes
-// only where its move sends it, though a dispatch there was refused, and a task avoids the host and harness of
-// each launch refused for the host's own setup.
+// only where its move sends it, though a dispatch there was refused, and a
+// task avoids the host and harness of each launch refused for the host's
+// own setup.
 func want(t Item) Want {
 	w := Want{ID: t.ID, Repo: t.Repo, Requires: control.Requires(control.Item{Requires: t.RepoRequires}, t.Item), Harness: t.Harness, Refused: t.Refused}
 	at := t.Current
