@@ -27,7 +27,11 @@ type opsHost struct {
 	tmux *paneServer
 	// down is ssh failing to connect.
 	down bool
-	mu   sync.Mutex
+	// beforeSpawn, when set, runs once before the host's next spawn, as
+	// whatever changes the host between the pass's status read and its
+	// launch would.
+	beforeSpawn func()
+	mu          sync.Mutex
 	// agents is each Claude session's status by window name, busy when
 	// unset.
 	agents map[string]string
@@ -77,6 +81,11 @@ func (f *opsFleet) ssh(in io.Reader, out, errOut io.Writer, name string, args ..
 	}
 	if in == nil {
 		in = strings.NewReader("")
+	}
+	if words[1] == "host" && len(words) > 2 && words[2] == "control-spawn" && h.beforeSpawn != nil {
+		before := h.beforeSpawn
+		h.beforeSpawn = nil
+		before()
 	}
 	return Run(words[1:], h.env(in, out, errOut)), nil
 }

@@ -156,3 +156,30 @@ func TestARefusalsNoticeKeyIgnoresTmuxIDs(t *testing.T) {
 		t.Error("distinct reasons or attempts share a key")
 	}
 }
+
+// A refusal with no cause, an older host's, reads as transient: the
+// attempt stays dispatching and is retried on the same host and harness,
+// though another host could take the task, with one notice and no end.
+func TestACauselessRefusalRetriesTheSamePair(t *testing.T) {
+	c, devbox, _, _, task := setup(t)
+	mac := twoHosts(c, devbox)
+	devbox.refuse = "the tmux session engine already has a window demo-2"
+	pass(t, c) // the plan is planned
+	for range 3 {
+		pass(t, c)
+	}
+	st, _ := snapshotOf(c.Service.Store)
+	at := st.Attempts[st.Items[task.ID].Attempt]
+	if at.Host != "devbox" || at.State != "dispatching" || at.Refusals != 3 || devbox.calls != 3 || mac.calls != 0 || len(st.Attempts) != 1 {
+		t.Fatalf("after three cause-less refusals: %+v, devbox %d calls, mac %d, %d attempts", at, devbox.calls, mac.calls, len(st.Attempts))
+	}
+	if n := refusedNotices(t, c, task); n != 1 || len(updatesOf(t, c, task.ID, "execution-ended")) != 0 {
+		t.Errorf("%d refusal notices, want 1, and no end", n)
+	}
+	devbox.refuse = ""
+	pass(t, c)
+	st, _ = snapshotOf(c.Service.Store)
+	if got := st.Attempts[at.ID]; got.State != "running" || got.Host != "devbox" || mac.calls != 0 {
+		t.Errorf("once devbox accepts: %+v, mac %d calls", got, mac.calls)
+	}
+}
