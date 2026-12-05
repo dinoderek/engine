@@ -53,7 +53,7 @@ async function page(hash, fx, body) {
     if (fx.down) throw new TypeError("fetch failed");
     if (u.pathname === "/api/sessions") return fx.sessions.error && !fx.sessions.data ? reply(502, fx.sessions) : reply(200, fx.sessions);
     if (u.pathname === "/api/plans") return reply(200, PLANS);
-    if (u.pathname === "/api/plans/p24") return reply(200, PLAN);
+    if (u.pathname === "/api/plans/p24") return reply(200, fx.plan || PLAN);
     let m;
     if ((m = u.pathname.match(/^\/api\/items\/([pt]\d+)\/thread$/))) {
       const messages = [msg(12, "ask", { requires_reply: true, body: "Approve?" }), msg(40, "ask", { requires_reply: true }), msg(41, "reply", { reply_to: 40 })];
@@ -132,6 +132,44 @@ const scenarios = {
       assert.equal(t.cell("t9", 4).textContent, "—");
       assert.equal(t.cell("t11", 5).textContent, "No messages yet.");
       assert.equal(t.$("session-t29").className, "needs-feedback");
+    });
+  },
+
+  async "each session state has its own mark before its label, and IDs and hosts are mono"() {
+    const states = ["working", "waiting", "limited", "live", "exited", "unknown", "garbled"];
+    const rows = states.map((s, i) => row("t" + (i + 1), { plan: "p24", observed: s }));
+    await page("#/sessions", { sessions: DATA(rows) }, async (t) => {
+      const marks = states.map((s, i) => {
+        const label = t.cell("t" + (i + 1), 1).querySelector(".observed");
+        const mark = label.childNodes[0];
+        assert.equal(mark.getAttribute("aria-hidden"), "true");
+        assert.equal(label.textContent, s === "garbled" ? "Unknown" : s[0].toUpperCase() + s.slice(1), "the mark adds no text");
+        return mark.className;
+      });
+      assert.deepEqual(marks, ["mark mark-working", "mark mark-waiting", "mark mark-limited", "mark mark-live", "mark mark-exited", "mark mark-unknown", "mark mark-unknown"]);
+      assert.equal(t.cell("t1", 0).querySelector(".muted").querySelector(".id").textContent, "t1");
+      assert.equal(t.cell("t1", 2).querySelector(".host").textContent, "devbox");
+    });
+    const nohost = [row("t1", { plan: "p24", host: "" })];
+    await page("#/sessions", { sessions: DATA(nohost) }, async (t) => {
+      assert.equal(t.cell("t1", 2).textContent, "—");
+      assert.equal(t.cell("t1", 2).querySelector(".host"), null);
+    });
+  },
+
+  async "each task summary has its own mark before its label, and hosts are mono"() {
+    const groups = ["done", "in-progress", "ready", "blocked"];
+    const tasks = groups.map((g, i) => ({ id: "t" + (40 + i), title: g, state: "todo", group: g, host: i ? "" : "mac", waiting: [] }));
+    const plan = { data: Object.assign({}, PLAN.data, { counts: { done: 1, in_progress: 1, ready: 1, blocked: 1 }, tasks }), fetched: AT };
+    await page("#/plans/p24", { plan }, async (t) => {
+      const counts = t.$("pane").querySelectorAll(".count");
+      assert.deepEqual(counts.map((c) => c.childNodes[0].className), groups.map((g) => "mark mark-" + g));
+      assert.deepEqual(counts.map((c) => c.textContent), ["1 Done", "1 In progress", "1 Ready to run", "1 Blocked"]);
+      const cells = tasks.map((x) => t.$("task-" + x.id).children[1].querySelector(".group-" + x.group));
+      assert.deepEqual(cells.map((c) => c.childNodes[0].className), groups.map((g) => "mark mark-" + g));
+      assert.deepEqual(cells.map((c) => c.childNodes[0].getAttribute("aria-hidden")), ["true", "true", "true", "true"]);
+      assert.equal(t.$("task-t40").children[2].querySelector(".host").textContent, "mac");
+      assert.equal(t.$("task-t41").children[2].textContent, "—");
     });
   },
 

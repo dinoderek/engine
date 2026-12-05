@@ -32,7 +32,7 @@ window.engine.fmt = (function () {
 })();
 
 window.engine.sessions = function (ctx) {
-  const { el, keep } = window.engine.dom;
+  const { el, mark, keep } = window.engine.dom;
   const { observed, ago, feedbackLabel } = window.engine.fmt;
   const $ = ctx.$;
   const view = ctx.view;
@@ -54,16 +54,21 @@ window.engine.sessions = function (ctx) {
     const key = "s-open-" + r.item;
     const open = el("a", { href: ctx.panelHref(r.item, "description"), "data-key": key }, r.title || r.item);
     open.addEventListener("click", () => ctx.noteOpener(key));
-    const parts = [r.item + " · " + (r.repo_slug || r.repo) + " · " + (r.role === "planner" ? "Planner" : "Executor")];
-    const meta = el("div", { class: "muted" }, parts.join(""));
+    const meta = el("div", { class: "muted" }, el("span", { class: "id" }, r.item), " · " + (r.repo_slug || r.repo) + " · " + (r.role === "planner" ? "Planner" : "Executor"));
     if (r.kind === "task") {
       meta.append(" · ", el("a", { href: ctx.planHref(r.plan, r.item), "data-key": "s-plan-" + r.item }, "in " + r.plan));
     }
     return el("td", { "data-label": "Plan or task" }, open, meta);
   }
 
+  // observedLabel is the session state's word with its mark before it.
+  function observedLabel(state) {
+    const name = observed(state).toLowerCase();
+    return el("span", { class: "observed obs-" + name }, mark(name), observed(state));
+  }
+
   function stateCell(r) {
-    const cell = el("td", { "data-label": "Session state" }, el("span", { class: "observed obs-" + (observed(r.observed).toLowerCase()) }, observed(r.observed)),
+    const cell = el("td", { "data-label": "Session state" }, observedLabel(r.observed),
       el("div", { class: "muted" }, "Workflow: " + r.state));
     if (r.feedback) {
       cell.append(el("div", { class: "feedback" }, threadLink(r.feedback, "s-fb-" + r.item, feedbackLabel(r.feedback, r.item))));
@@ -86,7 +91,7 @@ window.engine.sessions = function (ctx) {
   function row(r, now) {
     return el("tr", { id: "session-" + r.item, class: r.feedback ? "needs-feedback" : null },
       itemCell(r), stateCell(r),
-      el("td", { "data-label": "Host" }, r.host || "—"),
+      el("td", { "data-label": "Host" }, r.host ? el("span", { class: "host" }, r.host) : "—"),
       el("td", { "data-label": "Harness" }, r.harness || "—"),
       el("td", { "data-label": "Last seen" }, when(r.last_seen, now)),
       latestCell(r, now));

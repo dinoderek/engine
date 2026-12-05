@@ -225,7 +225,7 @@ window.engine.control = function (ctx) {
     sheet = { f, op, opener, scope, inputs, ok, cancel, result, busy: false };
     $("sheet").replaceChildren(
       el("h2", { id: "sheet-title" }, what + "?"),
-      el("p", { class: "sheet-item" }, el("b", {}, f.id), " · " + f.title),
+      el("p", { class: "sheet-item" }, el("span", { class: "id" }, f.id), " · " + f.title),
       el("p", { class: "sheet-state" }, "State: " + f.state),
       el("p", { id: "sheet-effect", class: "sheet-effect" }, spec.effect),
       ...inputs.map((input) => el("label", { class: "sheet-field", for: input.id }, input.getAttribute("aria-label"), input)),

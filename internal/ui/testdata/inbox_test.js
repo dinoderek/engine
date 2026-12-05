@@ -90,6 +90,9 @@ const scenarios = {
       assert.ok(q.querySelector(".card-latest").textContent.includes("Pushing the fix"));
       assert.ok(q.querySelector("textarea"), "a note box");
       assert.ok(t.card(7).textContent.includes("asked by t8"));
+      const ids = (c) => c.querySelectorAll(".id").map((n) => n.localName + " " + n.textContent);
+      assert.deepEqual(ids(t.card(7)), ["a t8", "span t8", "span p3"], "the asker and the item are mono");
+      assert.deepEqual(ids(q), ["a t8", "span t8"]);
       assert.equal(t.card(7).querySelector(".card-body").textContent, "<b>Open?</b>", "bodies are text");
       assert.equal(t.card(7).querySelectorAll("b").length, 0);
       assert.equal(t.card(7).querySelector(".card-pr"), null);

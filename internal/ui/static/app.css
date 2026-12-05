@@ -31,19 +31,20 @@
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--ground); color: var(--ink); font: 400 14px/22px Inter, system-ui, -apple-system, "Segoe UI", sans-serif; }
 h1, h2, h3, h4, h5, h6, b, strong, th { font-weight: 600; }
-.id, .markdown code { font: 400 12px/18px "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace; }
+.id, .host, .markdown code { font: 400 12px/18px "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace; }
 a { color: var(--accent); }
 a:focus-visible, input:focus-visible, select:focus-visible, section:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
-/* Top bar: brand, underline tabs, and the refresh time at the right. */
+/* Top bar: brand, underline tabs, then the refresh time and the theme control at the right. */
 .bar { display: flex; align-items: stretch; gap: 24px; min-height: 48px; padding: 0 16px; border-bottom: 1px solid var(--line); background: var(--ground); }
 .brand { display: flex; align-items: center; font-weight: 600; }
 .bar nav { display: flex; gap: 16px; }
 .tab { display: flex; align-items: center; padding: 0 2px; border-bottom: 2px solid transparent; text-decoration: none; color: var(--muted); font-weight: 500; }
 .tab:hover { color: var(--ink); }
 .tab[aria-current] { color: var(--ink); border-bottom-color: var(--ink); }
-.status { display: flex; align-items: center; margin-left: auto; color: var(--muted); font-size: 12px; }
+.status { display: flex; align-items: center; color: var(--muted); font-size: 12px; }
+.bar-end { display: flex; align-items: center; gap: 12px; margin-left: auto; }
 .status.stale { align-self: center; color: var(--attention); background: var(--attention-ground); padding: 2px 8px; border-radius: 4px; font-weight: 600; }
 
 /* Buttons. Primary: ink. Default: a line border. Danger: danger text and
@@ -80,7 +81,16 @@ tr.selected td { background: var(--wash); }
 .group-done { color: var(--done); }
 .group-in-progress { color: var(--accent); }
 .group-ready { color: var(--muted); }
-.group-blocked { color: var(--danger); }
+.group-blocked { color: var(--danger); font-weight: 500; }
+/* State marks: a shape beside each task summary and session state label, so
+   state never rests on colour. Dots and rings are progress, a square needs
+   help, a dash has ended. Drawn as borders, which forced colours keep. */
+.mark { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 50%; vertical-align: 0; }
+.mark-done { border: 5px solid var(--done); }
+.mark-in-progress, .mark-working { border: 3px solid var(--accent); }
+.mark-ready, .mark-waiting, .mark-live { border: 1px solid var(--muted); }
+.mark-blocked, .mark-limited, .mark-unknown { border: 5px solid var(--danger); border-radius: 1px; }
+.mark-exited { height: 2px; border-top: 2px solid var(--muted); border-radius: 0; vertical-align: 3px; }
 .waiting { margin: 0; padding: 0; list-style: none; }
 .banner { color: var(--attention); background: var(--attention-ground); padding: 6px 8px; border-radius: 4px; margin-bottom: 8px; }
 @media (max-width: 800px) {
@@ -117,6 +127,9 @@ tr.selected td { background: var(--wash); }
 .message { padding: 8px; border-top: 1px solid var(--line); border-radius: 4px; }
 .message.anchored { background: var(--wash); }
 .message-head { font-size: 12px; }
+/* Only the operator's name is bold; every other author is muted. */
+.author { color: var(--muted); }
+.author.operator { color: var(--ink); font-weight: 600; }
 .message-body { white-space: pre-wrap; margin-top: 4px; }
 .question { padding: 0 6px; border-radius: 4px; font-size: 12px; }
 .question.open { color: var(--attention); background: var(--attention-ground); }
@@ -136,8 +149,9 @@ tr.selected td { background: var(--wash); }
 tr.needs-feedback td { background: var(--attention-ground); }
 .feedback a { font-weight: 600; }
 .obs-working { color: var(--accent); }
-.obs-limited, .obs-unknown, .obs-exited { color: var(--danger); }
+.obs-limited, .obs-unknown { color: var(--danger); }
 .obs-waiting, .obs-live { color: var(--muted); }
+.obs-exited { color: var(--muted); text-decoration: line-through; }
 .sessions a[aria-current] { background: var(--wash); outline: 1px solid var(--accent); }
 .sessions a:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 @media (max-width: 800px) {
@@ -173,7 +187,7 @@ tr.needs-feedback td { background: var(--attention-ground); }
   body { font-size: 16px; }
   .plans { padding: 8px; gap: 8px; }
   .bar { flex-wrap: wrap; gap: 0 16px; padding: 0 8px; }
-  .status { flex: 1 1 100%; margin-left: 0; padding: 4px 0; }
+  .bar-end { flex: 1 1 100%; justify-content: space-between; margin-left: 0; padding: 4px 0; }
   /* Every control is a tap target of at least 44px; the size of a link
      inside a description or message is its text, padded to that height. */
   button, input, select, textarea { min-height: 44px; min-width: 44px; font-size: 16px; }
@@ -207,6 +221,7 @@ tr.needs-feedback td { background: var(--attention-ground); }
 }
 /* An item's ID leads its name, set apart by colour, the mono font and space. */
 .id { color: var(--muted); margin-right: 4px; white-space: nowrap; }
+.meta .id, .muted .id, .sheet-item .id { margin-right: 0; }
 a.id { text-decoration: none; }
 a.id:hover { text-decoration: underline; }
 .plan-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }

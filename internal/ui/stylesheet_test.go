@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"io/fs"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -19,7 +20,7 @@ var shippedStyle = styleRules{
 		".question.open", ".card.question", ".badge.question", // an open question
 		".sessions-head .need", "tr.needs-feedback td", // needs feedback
 	},
-	mono:   []string{".id", ".markdown code"},
+	mono:   []string{".id", ".host", ".markdown code"},
 	status: []string{"--accent", "--attention", "--done", "--danger", "--muted"},
 }
 
@@ -35,6 +36,45 @@ func shippedCSS(t *testing.T) string {
 func TestShippedStylesheetPassesTheCheck(t *testing.T) {
 	if problems := checkStylesheet(shippedCSS(t), shippedStyle); len(problems) > 0 {
 		t.Fatalf("app.css breaks the style rules:\n%s", strings.Join(problems, "\n"))
+	}
+}
+
+// Every selector on the shipped lists is one app.css uses: dropping any of
+// them from its list fails the check on that selector.
+func TestShippedListsAreExact(t *testing.T) {
+	for _, list := range []struct {
+		what string
+		sels []string
+		set  func(*styleRules, []string)
+	}{
+		{"attention role", shippedStyle.attention, func(r *styleRules, s []string) { r.attention = s }},
+		{"mono font", shippedStyle.mono, func(r *styleRules, s []string) { r.mono = s }},
+	} {
+		for _, sel := range list.sels {
+			lists := shippedStyle
+			list.set(&lists, slices.DeleteFunc(slices.Clone(list.sels), func(s string) bool { return s == sel }))
+			want := list.what + " on " + sel + ", which is not in its list"
+			if problems := checkStylesheet(shippedCSS(t), lists); !slices.Contains(problems, want) {
+				t.Errorf("without %s on its list, problems %q, want %q", sel, problems, want)
+			}
+		}
+	}
+}
+
+// The theme script sets the stored choice before the first paint: the page
+// loads it in <head>, ahead of the deferred scripts, neither deferred nor async.
+func TestThemeScriptRunsBeforeTheBody(t *testing.T) {
+	page, _ := fs.ReadFile(static, "static/index.html")
+	head, _, _ := strings.Cut(string(page), "</head>")
+	tag := regexp.MustCompile(`<script[^>]*src="/theme.js"[^>]*>`).FindString(head)
+	if tag != `<script src="/theme.js"></script>` && tag != `<script src="/theme.js">` {
+		t.Fatalf("index.html loads theme.js as %q in <head>, want a plain script tag", tag)
+	}
+	if first := strings.Index(head, "<script"); first != strings.Index(head, tag) {
+		t.Errorf("theme.js must be the first script in <head>")
+	}
+	if !strings.Contains(string(page), `<button type="button" class="theme" id="theme">`) {
+		t.Errorf("index.html has no theme control in the top bar")
 	}
 }
 
