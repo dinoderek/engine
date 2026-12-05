@@ -48,9 +48,11 @@ func (f Fleet) choose(w Want, free map[string]slots, running map[string]int, pro
 		return Placement{Wait: "no host can take it: " + err.Error(), Notify: true}
 	}
 	var reasons []string
+	var refusing []Refusing
 	possible := false
 	for _, name := range names {
-		fits, why, probing := f.fits(w, name, probed)
+		fits, why, probing, refused := f.fits(w, name, probed)
+		refusing = append(refusing, refused...)
 		if why != "" {
 			reasons = append(reasons, "no host can take it: "+why)
 			possible = possible || probing
@@ -66,7 +68,10 @@ func (f Fleet) choose(w Want, free map[string]slots, running map[string]int, pro
 		}
 		reasons = append(reasons, "no free "+slotKind(f.heavy(w))+" on "+slotList(fits, free, f.heavy(w)))
 	}
-	return Placement{Wait: strings.Join(reasons, "; "), Notify: !possible}
+	refusing = slices.DeleteFunc(refusing, func(r Refusing) bool {
+		return free[r.Host].left(f.heavy(w)) < 1 || running[r.Harness] >= f.Caps[r.Harness]
+	})
+	return Placement{Wait: strings.Join(reasons, "; "), Notify: !possible, Refusing: refusing}
 }
 
 func preference(name, fallback string) int {

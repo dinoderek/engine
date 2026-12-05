@@ -1,0 +1,256 @@
+package control
+
+import (
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+const missingBinary = "/h/bin/claude is not an executable claude binary: it does not exist"
+
+// refusing is a service whose coordinated plan has three todo tasks, and a
+// clock the test sets.
+func refusing(t *testing.T) (*Service, []Item, *time.Time) {
+	t.Helper()
+	s := service(t)
+	now := stretch
+	s.Now = func() time.Time { return now }
+	repo, plan := repoPlan(t, s)
+	var tasks []Item
+	for range 3 {
+		tasks = append(tasks, newTask(t, s, repo.ID, plan.ID))
+	}
+	plan = approve(t, s, plan)
+	runPlan(t, s, plan.ID)
+	return &s, tasks, &now
+}
+
+// refusedOn is a read of id kept from starting by devbox's claude.
+func refusedOn(id string) RefusedRead {
+	return RefusedRead{Item: id, Host: "devbox", Harness: "claude", Reason: missingBinary}
+}
+
+func sawRefusals(t *testing.T, s *Service, reads ...RefusedRead) {
+	t.Helper()
+	if err := s.SawRefusals([]string{"devbox", "spare"}, reads); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// One item kept from starting is asked about once it has waited
+// RefusedAskAfter, in one question holding nothing, and never again across
+// passes while it waits.
+func TestAnItemKeptFromStartingIsAskedAboutOnceAfterTenMinutes(t *testing.T) {
+	s, tasks, now := refusing(t)
+	t1 := tasks[0].ID
+	sawRefusals(t, s, refusedOn(t1))
+	*now = stretch.Add(RefusedAskAfter - time.Second)
+	sawRefusals(t, s, refusedOn(t1))
+	if qs := fleetQuestions(mustSnapshot(t, *s)); len(qs) != 0 {
+		t.Fatalf("asked before %s: %+v", RefusedAskAfter, qs)
+	}
+	*now = stretch.Add(RefusedAskAfter)
+	for range 3 {
+		sawRefusals(t, s, refusedOn(t1))
+	}
+	st := mustSnapshot(t, *s)
+	qs := fleetQuestions(st)
+	if len(qs) != 1 {
+		t.Fatalf("questions %+v", qs)
+	}
+	q := qs[0]
+	if !strings.HasPrefix(q.Body, t1+" cannot start: devbox refuses claude: "+missingBinary+".") ||
+		!strings.Contains(q.Body, "`engine task stop "+t1+"`") {
+		t.Errorf("body %q", q.Body)
+	}
+	if !slices.Equal(q.Choices, []string{ChoiceWaitFix, "Stop " + t1}) || *q.Recommended != 0 || q.Item != "" || q.Host != "devbox" || q.Class != "environment" {
+		t.Errorf("question %+v", q)
+	}
+	if st.Items[t1].Held || st.Items[t1].State != "todo" {
+		t.Errorf("the question held %s: %+v", t1, st.Items[t1])
+	}
+	if w := st.Hosts["devbox"].Refusals["claude"].Items[t1]; w.Question != q.ID || !w.Since.Equal(stretch) {
+		t.Errorf("record %+v", st.Hosts["devbox"].Refusals)
+	}
+}
+
+// A wait starts at the item's first refused launch when its attempts show
+// one earlier than the first read, and a pass that does not read it, as
+// one that dispatches it again, does not end it.
+func TestAWaitStartsAtTheFirstRefusalAndOutlastsAPassThatDoesNotReadIt(t *testing.T) {
+	s, tasks, now := refusing(t)
+	t1, t2 := tasks[0].ID, tasks[1].ID
+	early := refusedOn(t1)
+	early.Since = stretch.Add(-RefusedAskAfter)
+	sawRefusals(t, s, early)
+	if qs := fleetQuestions(mustSnapshot(t, *s)); len(qs) != 1 || !strings.HasPrefix(qs[0].Body, t1+" cannot start") {
+		t.Fatalf("questions %+v", qs)
+	}
+	sawRefusals(t, s, refusedOn(t2))
+	*now = stretch.Add(5 * time.Minute)
+	sawRefusals(t, s)
+	*now = stretch.Add(RefusedAskAfter)
+	sawRefusals(t, s, refusedOn(t2))
+	qs := fleetQuestions(mustSnapshot(t, *s))
+	if len(qs) != 2 || !strings.HasPrefix(qs[1].Body, t1+", "+t2+" cannot start") {
+		t.Errorf("questions %+v", qs)
+	}
+}
+
+// Items on one host × harness share a question: a second item replaces a
+// question about one, resolving it as superseded, and a third joins the
+// question covering two. Another pair asks its own.
+func TestItemsKeptFromStartingByOnePairShareOneQuestion(t *testing.T) {
+	s, tasks, now := refusing(t)
+	t1, t2, t3 := tasks[0].ID, tasks[1].ID, tasks[2].ID
+	sawRefusals(t, s, refusedOn(t1))
+	*now = stretch.Add(5 * time.Minute)
+	sawRefusals(t, s, refusedOn(t1), refusedOn(t2))
+	*now = stretch.Add(RefusedAskAfter)
+	sawRefusals(t, s, refusedOn(t1), refusedOn(t2))
+	first := fleetQuestions(mustSnapshot(t, *s))
+	*now = stretch.Add(RefusedAskAfter + 5*time.Minute)
+	sawRefusals(t, s, refusedOn(t1), refusedOn(t2), refusedOn(t3))
+	st := mustSnapshot(t, *s)
+	qs := fleetQuestions(st)
+	if len(first) != 1 || len(qs) != 2 {
+		t.Fatalf("questions %+v", qs)
+	}
+	group := qs[1]
+	if !strings.HasPrefix(group.Body, t1+", "+t2+" cannot start: devbox refuses claude") || group.Choices[1] != "Stop them" {
+		t.Errorf("group %+v", group)
+	}
+	if got := resolutions(st, qs[0].ID); len(got) != 1 || !strings.HasPrefix(got[0], ResolutionSuperseded+"\nby question") {
+		t.Errorf("the first question resolved %q", got)
+	}
+	*now = stretch.Add(3 * RefusedAskAfter)
+	other := refusedOn(t3)
+	other.Host = "spare"
+	sawRefusals(t, s, refusedOn(t1), refusedOn(t2), refusedOn(t3))
+	st = mustSnapshot(t, *s)
+	if qs := fleetQuestions(st); len(qs) != 2 {
+		t.Fatalf("a third item asked again: %+v", qs)
+	}
+	if w := st.Hosts["devbox"].Refusals["claude"].Items[t3]; w.Question != group.ID {
+		t.Errorf("%s did not join the group: %+v", t3, w)
+	}
+	// An item already asked about stays with its question when another pair
+	// keeps it; one not yet asked about moves.
+	sawRefusals(t, s, other)
+	if qs := fleetQuestions(mustSnapshot(t, *s)); len(qs) != 2 {
+		t.Errorf("asked again on another pair: %+v", qs)
+	}
+}
+
+// A stop holds each task the question covers, once, with one note; a task
+// that started meanwhile is left alone.
+func TestAStopAnswerHoldsEachTaskOnce(t *testing.T) {
+	s, tasks, now := refusing(t)
+	t1, t2 := tasks[0].ID, tasks[1].ID
+	sawRefusals(t, s, refusedOn(t1), refusedOn(t2))
+	*now = stretch.Add(RefusedAskAfter)
+	sawRefusals(t, s, refusedOn(t1), refusedOn(t2))
+	q := fleetQuestions(mustSnapshot(t, *s))[0]
+	call(t, *s, op, Request{Op: "resolve", ReplyTo: q.ID, Body: q.Choices[1]})
+	for range 3 {
+		sawRefusals(t, s)
+	}
+	st := mustSnapshot(t, *s)
+	held := 0
+	for _, u := range st.Updates {
+		if u.Kind == "held" {
+			held++
+		}
+	}
+	if !st.Items[t1].Held || !st.Items[t2].Held || held != 2 {
+		t.Fatalf("held %v %v, %d updates", st.Items[t1].Held, st.Items[t2].Held, held)
+	}
+	notes := coordinatorNotes(st)
+	if len(notes) != 1 || !strings.Contains(notes[0], "stopped "+t1+", "+t2) {
+		t.Errorf("notes %q", notes)
+	}
+	if st.Hosts["devbox"].Refusals != nil {
+		t.Errorf("held tasks still wait: %+v", st.Hosts["devbox"].Refusals)
+	}
+	call(t, *s, op, Request{Op: "task-resume", ID: t1})
+	if st := mustSnapshot(t, *s); st.Items[t1].Held {
+		t.Error("task resume did not lift the hold")
+	}
+}
+
+// A wait answer runs nothing, and the items are not asked about again while
+// they wait.
+func TestAWaitAnswerLeavesTheItemsAndAsksNoMore(t *testing.T) {
+	s, tasks, now := refusing(t)
+	t1 := tasks[0].ID
+	sawRefusals(t, s, refusedOn(t1))
+	*now = stretch.Add(RefusedAskAfter)
+	sawRefusals(t, s, refusedOn(t1))
+	q := fleetQuestions(mustSnapshot(t, *s))[0]
+	call(t, *s, op, Request{Op: "resolve", ReplyTo: q.ID, Body: ChoiceWaitFix})
+	*now = stretch.Add(3 * RefusedAskAfter)
+	for range 3 {
+		sawRefusals(t, s, refusedOn(t1))
+	}
+	st := mustSnapshot(t, *s)
+	if st.Items[t1].Held || len(coordinatorNotes(st)) != 0 || len(fleetQuestions(st)) != 1 {
+		t.Errorf("a wait did something: %+v, notes %q", st.Items[t1], coordinatorNotes(st))
+	}
+}
+
+// A question resolves itself once its items have started: a refused
+// dispatch that launches, and the record is dropped.
+func TestARefusedQuestionResolvesItselfOnceItsItemsStart(t *testing.T) {
+	s, tasks, now := refusing(t)
+	t1 := tasks[0].ID
+	out := call(t, *s, op, Request{Op: "claim", ID: t1, Body: "devbox", State: "claude"})
+	r := refusedOn(t1)
+	r.Since = stretch
+	sawRefusals(t, s, r)
+	*now = stretch.Add(RefusedAskAfter)
+	sawRefusals(t, s, r)
+	q := fleetQuestions(mustSnapshot(t, *s))[0]
+	sawRefusals(t, s, r)
+	if got := resolutions(mustSnapshot(t, *s), q.ID); len(got) != 0 {
+		t.Fatalf("resolved while it waits: %q", got)
+	}
+	launched(t, *s, out.Attempt.ID)
+	sawRefusals(t, s)
+	sawRefusals(t, s)
+	st := mustSnapshot(t, *s)
+	if got := resolutions(st, q.ID); !slices.Equal(got, []string{ResolutionStarted}) {
+		t.Errorf("resolutions %q", got)
+	}
+	if st.Hosts["devbox"].Refusals != nil {
+		t.Errorf("record %+v", st.Hosts["devbox"].Refusals)
+	}
+}
+
+// A planner's refused dispatch is asked about too; a stop stops its plan's
+// coordination, as `engine plan stop` does.
+func TestAPlannersRefusedDispatchIsAskedAboutAndAStopStopsThePlan(t *testing.T) {
+	s := service(t)
+	now := stretch
+	s.Now = func() time.Time { return now }
+	_, plan := repoPlan(t, s)
+	plan = approve(t, s, plan)
+	runPlan(t, s, plan.ID)
+	call(t, s, op, Request{Op: "claim", ID: plan.ID, Body: "devbox", State: "claude"})
+	r := refusedOn(plan.ID)
+	r.Since = stretch.Add(-RefusedAskAfter)
+	sawRefusals(t, &s, r)
+	qs := fleetQuestions(mustSnapshot(t, s))
+	if len(qs) != 1 || !strings.Contains(qs[0].Body, "`engine plan stop "+plan.ID+"`") {
+		t.Fatalf("questions %+v", qs)
+	}
+	call(t, s, op, Request{Op: "resolve", ReplyTo: qs[0].ID, Body: qs[0].Choices[1]})
+	sawRefusals(t, &s, r)
+	st := mustSnapshot(t, s)
+	if st.Items[plan.ID].Coordinating {
+		t.Error("the plan still coordinates")
+	}
+	if notes := coordinatorNotes(st); len(notes) != 1 || !strings.Contains(notes[0], "stopped "+plan.ID) {
+		t.Errorf("notes %q", notes)
+	}
+}

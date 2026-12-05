@@ -101,7 +101,7 @@ func (f Fleet) room(t Item, offHost bool, limited map[pair][]Item) (host, harnes
 		if name != t.Current.Harness && running[name] >= f.Caps[name] {
 			continue
 		}
-		fits, _, _ := f.fits(w, name, map[pair]bool{})
+		fits, _, _, _ := f.fits(w, name, map[pair]bool{})
 		fits = slices.DeleteFunc(fits, func(h HostLoad) bool {
 			_, busy := limited[pair{h.Name, name}]
 			return busy || h.limited(name) || h.Name == t.Current.Host && name == t.Current.Harness

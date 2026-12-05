@@ -57,6 +57,10 @@ type Item struct {
 	// Refused are the item's attempts that ended control.EndRefused, whose
 	// host and harness placement avoids for a while (Want.Refused).
 	Refused []control.Attempt
+	// RefusedSince is when the item's latest run of refused launches began:
+	// the first refusal of its earliest attempt since the last that launched
+	// or ended otherwise. It is zero when its latest attempt was not refused.
+	RefusedSince time.Time
 	// Stopped is true when the operator stopped the current attempt: its
 	// window, if any is left, is released keeping the worktree and branch.
 	Stopped bool

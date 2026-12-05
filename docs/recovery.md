@@ -4,7 +4,7 @@
 
 Engine has three layers. The server (`engine serve`) runs the coordinator. Each host runs one tmux server with one session, `engine`. Each task gets one window in it, running its agent session. A lost window and a lost session look the same to engine; only what killed it differs. A failure ends the work of the layer it hits: one window ends one task, a host's tmux server or reboot ends every task on that host, and a server failure ends nothing but cuts sessions off from their records.
 
-Engine never asks before it resumes a dead task. It asks only when a choice belongs to you: a host unreachable for long, or a session at its usage limit. A server down is reported by message, and a hung session by a notice; neither is a question. Several recovery commands are operator-only (`control-server.md`), so an agent session that runs them is refused.
+Engine never asks before it resumes a dead task. It asks only when a choice belongs to you: a host unreachable for long, a session at its usage limit, or a launch a host keeps refusing (`coordinator.md`, "A refused launch is asked about"). A server down is reported by message, and a hung session by a notice; neither is a question. Several recovery commands are operator-only (`control-server.md`), so an agent session that runs them is refused.
 
 ## The failures
 

@@ -26,6 +26,10 @@ type HostRecord struct {
 	// Limits are the fleet questions about the host's task sessions at a
 	// usage limit, by harness (limitask.go).
 	Limits map[string]LimitAsk `json:"limits,omitempty"`
+	// Refusals are the items the host keeps from starting by refusing their
+	// launch, and the fleet questions about them, by harness
+	// (refusedask.go).
+	Refusals map[string]RefusedAsk `json:"refusals,omitempty"`
 }
 
 // TmuxRead is what a successful read of a host showed of its tmux server.

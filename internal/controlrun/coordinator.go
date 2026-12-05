@@ -39,7 +39,7 @@ type Coordinator struct {
 	// repo; placement then skips a host until its probe passes.
 	Ready *Readiness
 	// notesDue is true until this pass has posted its readiness notes, and
-	// limitsDue until it has settled its limit questions.
+	// limitsDue until it has settled its limit and refused-launch questions.
 	notesDue  bool
 	limitsDue bool
 	// outage is a server outage whose wake is not yet done; keepOutage is
@@ -152,6 +152,7 @@ func (c *Coordinator) passItem(ctx context.Context, id string, cfg *hosts.Config
 	}
 	if c.limitsDue {
 		c.sawLimits(fleet)
+		c.sawRefusals(fleet)
 		c.limitsDue = false
 	}
 	// The pass decides and applies on one view of the records, as of after

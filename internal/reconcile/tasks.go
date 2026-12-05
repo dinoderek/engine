@@ -11,16 +11,10 @@ import (
 // place dispatches the ready tasks, in start order, on the hosts placement
 // picks. A task no host could take even with every slot free is a notice.
 func place(v View) []Action {
-	cands := ready(v)
-	wants := make([]Want, len(cands))
-	byID := map[string]Item{}
-	for i, t := range cands {
-		wants[i] = want(t)
-		byID[t.ID] = t
-	}
+	cands, placed := placements(v)
 	var acts []Action
-	for _, p := range v.Fleet.Place(wants) {
-		t := byID[p.ID]
+	for i, p := range placed {
+		t := cands[i]
 		switch {
 		case p.Wait == "":
 			acts = append(acts, Action{Kind: Dispatch, Item: t.ID, Host: p.Host, Harness: p.Harness, Rule: p.Rule, Resume: t.Resume, Text: "ready, on " + p.Host})
@@ -29,6 +23,17 @@ func place(v View) []Action {
 		}
 	}
 	return acts
+}
+
+// placements are the ready tasks, in start order, and where placement
+// starts each, or why it waits, in the same order.
+func placements(v View) ([]Item, []Placement) {
+	cands := ready(v)
+	wants := make([]Want, len(cands))
+	for i, t := range cands {
+		wants[i] = want(t)
+	}
+	return cands, v.Fleet.Place(wants)
 }
 
 // want is what placement is asked for t: a task the operator moved goes
