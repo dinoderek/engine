@@ -39,4 +39,4 @@ The top bar's button cycles system, light and dark, kept in local storage. `inte
 
 ## The check
 
-`internal/ui/stylecheck_test.go` enforces these rules. `internal/ui/stylesheet_test.go` lists the selectors allowed the attention roles or mono font, and pins each font's SHA-256.
+`internal/ui/stylecheck_test.go` enforces these rules. `internal/ui/stylesheet_test.go` lists the selectors allowed the attention roles or mono font, and pins each font's SHA-256. `internal/cli/ledger_acceptance_test.go` proves the rules on the rendered page, in both themes at desktop and phone widths; it pins each role's value and repeats those selector lists, so a change to either updates it too.
