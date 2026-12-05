@@ -229,9 +229,11 @@ func (s Service) Authenticate(token, operatorToken string) (Actor, error) {
 	return actor, err
 }
 
-// Dispatch recovers the same attempt and credential for a retried dispatch request.
-func (s Service) Dispatch(item Item, host, harness, key string) (Response, error) {
-	return s.Execute(Actor{Name: "coordinator", Role: "coordinator"}, Request{Op: "claim", ID: item.ID, Version: item.Version, Body: host, State: harness, Key: key})
+// Dispatch reserves an attempt of item on host with harness, which
+// placement rule picked (DispatchRules), and recovers the same attempt and
+// credential for a retried dispatch request.
+func (s Service) Dispatch(item Item, host, harness, rule, key string) (Response, error) {
+	return s.Execute(Actor{Name: "coordinator", Role: "coordinator"}, Request{Op: "claim", ID: item.ID, Version: item.Version, Body: host, State: harness, Rule: rule, Key: key})
 }
 
 // OwnQuestion is the first open question that holds item id: one asked on

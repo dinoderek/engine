@@ -213,11 +213,18 @@ type Want struct {
 	// Repo is the item's repo ID, which readiness is probed for.
 	Repo     string
 	Requires []string
-	// Harness is the item's pinned harness, or "" to follow the ratio.
+	// Harness is the item's pinned harness, or "" to follow the ratio, and
+	// Pin the rule that pinned it: control.RuleMove for a move's harness,
+	// else the card's (control.RuleCard).
 	Harness string
+	Pin     string
 	// Host, when set, is the only host the item may start on; Avoid is a
 	// host it may not. A move sets them.
 	Host, Avoid string
+	// Refused are the item's attempts that ended control.EndRefused:
+	// placement avoids each one's host and harness for control.RefusedHold
+	// after it ended.
+	Refused []control.Attempt
 	// Invalid, when set, is why the item's harness cannot be read: it waits.
 	Invalid error
 }
@@ -227,6 +234,8 @@ type Placement struct {
 	ID      string
 	Host    string
 	Harness string
+	// Rule is the placement rule that picked the harness (control.DispatchRules).
+	Rule string
 	// Wait says why the item cannot start now; it is empty when it starts.
 	Wait string
 	// Notify is true when no host could take the item even with every slot
@@ -247,17 +256,17 @@ func (f Fleet) Place(wants []Want) []Placement {
 	probed := map[pair]bool{}
 	var out []Placement
 	for _, w := range wants {
-		harness, best, why, notify := f.choose(w, free, running, probed)
-		if why != "" {
-			out = append(out, Placement{ID: w.ID, Wait: why, Notify: notify})
+		p := f.choose(w, free, running, probed)
+		p.ID = w.ID
+		out = append(out, p)
+		if p.Wait != "" {
 			continue
 		}
-		free[best.Name] = free[best.Name].take(f.heavy(w))
-		if _, one, _ := f.gate(best.Name, harness); one {
-			probed[pair{best.Name, harness}] = true
+		free[p.Host] = free[p.Host].take(f.heavy(w))
+		if _, one, _ := f.gate(p.Host, p.Harness); one {
+			probed[pair{p.Host, p.Harness}] = true
 		}
-		running[harness]++
-		out = append(out, Placement{ID: w.ID, Host: best.Name, Harness: harness})
+		running[p.Harness]++
 	}
 	return out
 }
@@ -280,6 +289,8 @@ func (f Fleet) fits(w Want, harness string, probed map[pair]bool) (fits []HostLo
 			continue
 		case h.Name == w.Avoid:
 			lacks = append(lacks, "the task was moved off "+h.Name)
+		case f.refused(w, h.Name, harness) != "":
+			waits = append(waits, f.refused(w, h.Name, harness))
 		case h.Paused:
 			waits = append(waits, h.Name+" is paused")
 		case !slices.Contains(h.Harnesses, harness):
@@ -314,6 +325,20 @@ func (f Fleet) fits(w Want, harness string, probed map[pair]bool) (fits []HostLo
 		}
 	}
 	return nil, strings.Join(append(waits, lacks...), "; "), len(waits) > 0
+}
+
+// refused says why the item avoids host and harness: its launch there was
+// refused for the host's own setup less than control.RefusedHold ago. It is
+// empty when the item may go there, though status may still say the pair
+// cannot launch.
+func (f Fleet) refused(w Want, host, harness string) string {
+	for _, at := range w.Refused {
+		if at.Host == host && at.Harness == harness && f.Now.Before(at.Ended.Add(control.RefusedHold)) {
+			return fmt.Sprintf("%s refused to launch %s (%s); it is tried again after %s", host, harness, at.Refusal,
+				at.Ended.Add(control.RefusedHold).UTC().Format(time.RFC3339))
+		}
+	}
+	return ""
 }
 
 // heavy reports whether the item requires a heavy capability.

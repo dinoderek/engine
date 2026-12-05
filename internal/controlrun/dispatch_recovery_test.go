@@ -157,7 +157,7 @@ func TestReconcileRefusesADispatchTheHostMayHaveLaunched(t *testing.T) {
 func TestReconcileRefusesAPlannersDispatch(t *testing.T) {
 	c, h, _, plan, _ := setup(t)
 	st, _ := snapshotOf(c.Service.Store)
-	out, err := c.Service.Dispatch(st.Items[plan.ID], "devbox", "claude", "planner")
+	out, err := c.Service.Dispatch(st.Items[plan.ID], "devbox", "claude", "", "planner")
 	if err != nil {
 		t.Fatal(err)
 	}

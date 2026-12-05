@@ -119,7 +119,7 @@ func TestCLIMergeReadyRequestsTheCoordinatorsMerge(t *testing.T) {
 	command(t, e, "plan", "approve", plan.ID, "--version", "1")
 	command(t, e, "run", plan.ID)
 	task := command(t, e, "task", "create", "--repo", repo.ID, "--plan", plan.ID, "--title", "Build").Item
-	at, err := svc.Dispatch(*task, "devbox", "claude", "dispatch")
+	at, err := svc.Dispatch(*task, "devbox", "claude", "", "dispatch")
 	if err != nil {
 		t.Fatal(err)
 	}

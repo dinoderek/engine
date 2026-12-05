@@ -31,8 +31,9 @@ type host struct {
 	// note is what each release replies with in its note, and unpushed
 	// what a moved one says origin lacks.
 	note, unpushed string
-	// refuse, when set, is the reason the host refuses a new dispatch.
-	refuse string
+	// refuse, when set, is the reason the host refuses a new dispatch, and
+	// refuseCause its cause, none being an older host's.
+	refuse, refuseCause string
 	// unresolved makes a dispatch fail with no reply and no effect, with
 	// the error unresolvedErr, or "connection closed" when it is empty.
 	unresolved    bool
@@ -89,7 +90,7 @@ func (h *host) ControlSpawn(r hostops.ControlRequest) (hostops.Spawned, error) {
 		return hostops.Spawned{}, errors.New("connection closed")
 	}
 	if h.refuse != "" {
-		return hostops.Spawned{}, &hostops.RefusedError{Reason: h.refuse}
+		return hostops.Spawned{}, &hostops.RefusedError{Reason: h.refuse, Cause: h.refuseCause}
 	}
 	// As the host does, a window name in use, live or dead, is refused.
 	for _, w := range h.status.Windows {
@@ -239,7 +240,7 @@ func TestUncertainDispatchIsAdoptedWithoutDuplicatingIt(t *testing.T) {
 func TestInterruptedBeforeDispatchReusesPersistedIdentity(t *testing.T) {
 	c, h, _, _, task := setup(t)
 	pass(t, c)
-	out, err := c.Service.Dispatch(task, "devbox", "claude", "interrupted")
+	out, err := c.Service.Dispatch(task, "devbox", "claude", "", "interrupted")
 	if err != nil {
 		t.Fatal(err)
 	}

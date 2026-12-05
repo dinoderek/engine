@@ -50,7 +50,9 @@ In start order, each ready task goes to a host with a free slot (a heavy slot fo
 
 **Launchable.** Each `status` reports, per harness the host lists, whether its pinned binary is an executable file, by a stat that never runs it. Placement skips an unlaunchable host × harness, and the wait names it; the pair is back on the first `status` that finds the binary. The operator gets one note per host, harness and reason, naming `engine setup --host <h>`.
 
-For an unpinned card, `harness_ratio` scores each positive-weight harness by `(live sessions across hosts + 1) / weight`; the lowest wins, ties prefer `default_harness`, then name. If no host fits, the next harness is tried. Without a ratio, `default_harness` is used.
+**Refused.** A task whose launch a host refused for its own setup (an attempt ended `refused`) avoids that host × harness for 10 minutes, as the refusal may have a cause `status` cannot see; after that, the pair is back once `status` shows it launchable. An unpinned card may take another harness on the host, a pinned one only another host; with neither, the task waits, unnoticed.
+
+The rule that picks the harness, named in the dispatch update, is `card` for a pinned card, `move` for a move's harness, `ratio` or `default`. For an unpinned card, `harness_ratio` scores each positive-weight harness by `(live sessions across hosts + 1) / weight`; the lowest wins, ties prefer `default_harness`, then name. If no host fits, the next harness is tried. Without a ratio, `default_harness` is used.
 
 **Quota.** An unpinned card tries near-full harnesses last, unless all are: those that used `quota_threshold` percent of any window, by default `{ five_hour = 90, seven_day = 95 }`. The fleet's newest reading counts; a window past its reset, or absent, is empty.
 

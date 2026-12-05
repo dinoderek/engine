@@ -114,7 +114,7 @@ func TestRecoveryStopsAtAnAttemptItFailedToRead(t *testing.T) {
 func TestALaunchNeverSpawnsOnARecordItFailedToRead(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "db")
 	c, h, repo, _, task := setupAt(t, path)
-	out, err := c.Service.Dispatch(task, "devbox", "claude", "reserve")
+	out, err := c.Service.Dispatch(task, "devbox", "claude", "", "reserve")
 	if err != nil {
 		t.Fatal(err)
 	}

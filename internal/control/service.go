@@ -147,6 +147,9 @@ func (s Service) apply(tx *Tx, a Actor, r Request) (Response, error) {
 	if r.Move != nil && r.Op != "task-move" && r.Op != "host-move" {
 		return Response{}, problem(400, "only task-move and host-move take a move")
 	}
+	if err := ruleField(r); err != nil {
+		return Response{}, err
+	}
 	switch r.Op {
 	case "plan-view":
 		return planView(tx, a, r.ID)

@@ -64,6 +64,11 @@ func record(tx *control.Tx, item control.Item) reconcile.Item {
 	t := reconcile.Item{Item: item, Current: current, Name: sessionName(repo.Slug, control.Number(item.ID)), RepoRequires: repo.Requires,
 		Vanished: control.Vanished(tx, item), Question: control.OwnQuestion(tx, item.ID), PlanHold: control.NewStartHold(tx, item.ID),
 		Stopped: current.Reason == control.EndStopped, Claimed: control.Claimed(tx, current), Resume: hadEarlierAttempt(tx, item.ID, ""), MergedAt: control.MergedAt(tx, item.ID), MergedHead: control.MergedHead(tx, item.ID)}
+	for _, at := range tx.AttemptsFor(item.ID) {
+		if at.Reason == control.EndRefused {
+			t.Refused = append(t.Refused, at)
+		}
+	}
 	for _, id := range item.Depends {
 		if dep, _ := tx.Item(id); dep.State != "done" {
 			t.Blocked = append(t.Blocked, id)

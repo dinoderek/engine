@@ -50,6 +50,9 @@ type Item struct {
 	// Resume is true when an earlier attempt opened a window, so the next
 	// dispatch resumes the item's own branch.
 	Resume bool
+	// Refused are the item's attempts that ended control.EndRefused, whose
+	// host and harness placement avoids for a while (Want.Refused).
+	Refused []control.Attempt
 	// Stopped is true when the operator stopped the current attempt: its
 	// window, if any is left, is released keeping the worktree and branch.
 	Stopped bool
@@ -126,9 +129,11 @@ type Action struct {
 	// harness already at a limit, so its end tells no one.
 	AtLimit bool
 	Probe   bool
-	// Host, Harness and Resume are where and how a Dispatch launches.
+	// Host, Harness and Resume are where and how a Dispatch launches, and
+	// Rule the placement rule that picked its harness.
 	Host    string
 	Harness string
+	Rule    string
 	Resume  bool
 	// State is the plan state a SetState sets. Key, when set, is a notice
 	// with Text sent once the state is set.

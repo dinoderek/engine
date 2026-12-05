@@ -18,7 +18,7 @@ func fleetQuestion(t *testing.T, l *Loop, plan string) control.Update {
 	task := command(t, l.Service, control.Request{Op: "create", Item: control.Item{Kind: "task", Repo: p.Repo, Plan: plan, Title: "Task", Body: "## Outcome\nWorks"}}).Item
 	p = command(t, l.Service, control.Request{Op: "approve", ID: plan, Version: p.Version}).Item
 	command(t, l.Service, control.Request{Op: "run", ID: plan, Version: p.Version})
-	if _, err := l.Service.Dispatch(*task, "mac", "claude", "dispatch"); err != nil {
+	if _, err := l.Service.Dispatch(*task, "mac", "claude", "", "dispatch"); err != nil {
 		t.Fatal(err)
 	}
 	gone := func(*control.Tx, control.Attempt) bool { return false }
