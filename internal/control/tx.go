@@ -377,6 +377,13 @@ func (t *Tx) ActiveAttempts() []Attempt {
 		" WHERE a.state<'ended' OR a.state>'ended'"+byNumberOf("a.id"))
 }
 
+// DispatchingAttempts are the attempts that are their item's current one and
+// dispatching, by ID.
+func (t *Tx) DispatchingAttempts() []Attempt {
+	return fetchAll[Attempt](t, "SELECT a.data FROM attempts a JOIN items i ON i.attempt=a.id AND i.id=a.item"+
+		" WHERE a.state='dispatching'"+byNumberOf("a.id"))
+}
+
 // Credential is the actor an execution credential's digest names.
 func (t *Tx) Credential(hash string) (Actor, bool) {
 	return fetch[Actor](t, "SELECT data FROM credentials WHERE hash=?", hash)

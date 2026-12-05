@@ -254,14 +254,21 @@ func dispatchIntent(tx *Tx, item Item) bool {
 }
 
 // CheckDispatch rechecks durable intent before a reserved dispatch reaches a
-// host, and returns the item's version, which a refusal of the launch
-// (Service.Refused) is recorded against.
+// host, marks the attempt Launching, and returns the item's version, which a
+// refusal of the launch (Service.Refused) is recorded against. A refused
+// dispatch the operator stopped or moved (Attempt.Ending) is ended instead,
+// and reported as a 409, so it is never launched again.
 func (s Service) CheckDispatch(id, attempt string) (int, error) {
-	version := 0
+	version, ending := 0, ""
 	err := s.write(func(tx *Tx) error {
 		item, ok := tx.Item(id)
-		if !ok || item.Attempt != attempt || tx.attempt(attempt).State != "dispatching" {
+		at := tx.attempt(attempt)
+		if !ok || item.Attempt != attempt || at.State != "dispatching" {
 			return problem(409, "dispatch is no longer current")
+		}
+		if ending = at.Ending; ending != "" {
+			s.endRefusedDispatch(tx, item, at)
+			return nil
 		}
 		if !dispatchIntent(tx, item) {
 			return problem(409, "coordination was stopped")
@@ -269,9 +276,14 @@ func (s Service) CheckDispatch(id, attempt string) (int, error) {
 		if OwnQuestion(tx, item.ID) > 0 {
 			return problem(409, "operator question is unresolved")
 		}
+		at.Launching = true
+		tx.PutAttempt(at)
 		version = item.Version
 		return nil
 	})
+	if err == nil && ending != "" {
+		return 0, problem(409, "the operator %s the task: its refused dispatch ended", ending)
+	}
 	return version, err
 }
 

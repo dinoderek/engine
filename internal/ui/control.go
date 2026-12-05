@@ -13,6 +13,7 @@ const (
 	actRun              = "run"
 	actStop             = "stop"
 	actTaskStop         = "task-stop"
+	actMove             = "move"
 	actResume           = "resume"
 	actRetry            = "retry"
 	actCompleteExternal = "complete-external"
@@ -43,16 +44,21 @@ func planActions(state string, approved, coordinating bool) []string {
 	}
 }
 
-// taskActions are the writes a task's state allows. active says an attempt of
-// the task has not ended. A running, in-review or needs-human task with an
-// execution can be stopped; a held task, which is todo, can be resumed; a
-// failed one retried; a todo or failed one with no execution can be completed
-// by hand.
-func taskActions(state string, held, active bool) []string {
+// taskActions are the writes a task's state and current attempt allow (at
+// is zero when it has none). A running, in-review or needs-human task whose
+// session has started can be stopped; one whose dispatch its host refused
+// (control.RefusedDispatch) can be stopped or moved; one whose launch is in
+// flight neither. A held task, which is todo, can be resumed; a failed one
+// retried; a todo or failed one with no unended attempt can be completed by
+// hand.
+func taskActions(state string, held bool, at control.Attempt) []string {
 	out := []string{}
 	switch state {
 	case "running", "in-review", "needs-human":
-		if active {
+		switch {
+		case control.RefusedDispatch(at):
+			out = append(out, actTaskStop, actMove)
+		case at.State != "" && at.State != "dispatching" && at.State != "ended":
 			out = append(out, actTaskStop)
 		}
 	case "todo":
@@ -62,15 +68,15 @@ func taskActions(state string, held, active bool) []string {
 	case "failed":
 		out = append(out, actRetry)
 	}
-	if (state == "todo" || state == "failed") && !active {
+	if (state == "todo" || state == "failed") && (at.State == "" || at.State == "ended") {
 		out = append(out, actCompleteExternal)
 	}
 	return out
 }
 
-// itemControls is the Controls of a plan or task record. active is a task's
-// live execution; a plan ignores it.
-func itemControls(it control.Item, active bool) Controls {
+// itemControls is the Controls of a plan or task record. at is a task's
+// current attempt, zero when it has none; a plan ignores it.
+func itemControls(it control.Item, at control.Attempt) Controls {
 	if it.Kind == "plan" {
 		actions := planActions(it.State, it.ApprovedVersion > 0, it.Coordinating)
 		// A plan waiting on others is run now, or stopped to drop the wait.
@@ -79,15 +85,15 @@ func itemControls(it control.Item, active bool) Controls {
 		}
 		return Controls{Version: it.Version, Actions: actions}
 	}
-	return Controls{Version: it.Version, Actions: taskActions(it.State, it.Held, active)}
+	return Controls{Version: it.Version, Actions: taskActions(it.State, it.Held, at)}
 }
 
-// liveAttempt reports whether the attempt id is one that has not ended.
-func liveAttempt(attempts []control.Attempt, id string) bool {
+// currentAttempt is the attempt id among attempts, zero when none is.
+func currentAttempt(attempts []control.Attempt, id string) control.Attempt {
 	for _, at := range attempts {
-		if at.ID == id && at.State != "ended" {
-			return true
+		if at.ID == id {
+			return at
 		}
 	}
-	return false
+	return control.Attempt{}
 }

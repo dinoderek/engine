@@ -20,10 +20,17 @@ window.engine.control = function (ctx) {
       effect: "Stops dispatching this plan's tasks. Sessions already running carry on, and no task fails." },
     "task-stop": { text: "Stop", path: (id) => "/api/tasks/" + id + "/stop", confirm: true, danger: true, done: "Stopped; the task is held.",
       effect: "Ends the running session without failing the task. Its window closes, its branch and worktree stay, and the task is held until you resume it." },
+    move: { text: "Move", path: (id) => "/api/tasks/" + id + "/move", confirm: true, done: "Moved; its refused dispatch ends on the next pass.",
+      fields: [
+        { name: "host", label: "Host", placeholder: "any host but this one" },
+        { name: "harness", label: "Harness", placeholder: "the task's own" },
+      ],
+      effect: "Ends the dispatch its host keeps refusing, without launching it again, and dispatches the task as a resume on the host and harness below." },
     resume: { text: "Resume", path: (id) => "/api/tasks/" + id + "/resume", done: "Resumed; the task is dispatched again." },
     retry: { text: "Retry", path: (id) => "/api/tasks/" + id + "/retry", versioned: true, confirm: true, done: "Moved back to todo.",
       effect: "Moves the failed task back to todo, so the coordinator dispatches it again." },
-    "complete-external": { text: "Mark done", heading: "Complete externally", hint: "Complete externally: mark done with a pull request merged outside engine", path: (id) => "/api/tasks/" + id + "/complete-external", versioned: true, confirm: true, pr: true, done: "Marked done.",
+    "complete-external": { text: "Mark done", heading: "Complete externally", hint: "Complete externally: mark done with a pull request merged outside engine", path: (id) => "/api/tasks/" + id + "/complete-external", versioned: true, confirm: true, done: "Marked done.",
+      fields: [{ name: "pr", label: "Pull request URL", type: "url", placeholder: "https://github.com/owner/repo/pull/…", required: "Enter the pull request URL." }],
       effect: "Marks the task done with the pull request below, for work finished outside engine. Nothing checks that it merged, and tasks waiting on it may start." },
   };
 
@@ -126,10 +133,15 @@ window.engine.control = function (ctx) {
     if (document.activeElement === document.body) refocus([was], scope, f.id);
   }
 
-  function fieldsFor(f, op, input) {
+  // fieldsFor is the body of a write: the version the page read, when the
+  // action sends it, and each of its fields, an empty optional one left out.
+  function fieldsFor(f, op, inputs) {
     const fields = {};
     if (OPS[op].versioned) fields.version = f.version;
-    if (OPS[op].pr) fields.pr = input.value.trim();
+    for (const input of inputs) {
+      const value = input.value.trim();
+      if (value) fields[input.dataset.field] = value;
+    }
     return fields;
   }
 
@@ -141,9 +153,10 @@ window.engine.control = function (ctx) {
   async function confirm() {
     const s = sheet;
     if (!s || s.busy) return;
-    if (OPS[s.op].pr && !s.input.value.trim()) {
-      say(s, "Enter the pull request URL.", true);
-      s.input.focus();
+    const missing = s.inputs.find((input) => input.dataset.required && !input.value.trim());
+    if (missing) {
+      say(s, missing.dataset.required, true);
+      missing.focus();
       return;
     }
     s.busy = true;
@@ -152,8 +165,8 @@ window.engine.control = function (ctx) {
     s.ok.setAttribute("disabled", "");
     s.cancel.setAttribute("disabled", "");
     // The text is fixed while the write is out: a resend must match it.
-    if (s.input) s.input.setAttribute("readonly", "");
-    const r = await formFor(s.f, s.op).send(OPS[s.op].path(s.f.id), fieldsFor(s.f, s.op, s.input));
+    for (const input of s.inputs) input.setAttribute("readonly", "");
+    const r = await formFor(s.f, s.op).send(OPS[s.op].path(s.f.id), fieldsFor(s.f, s.op, s.inputs));
     const out = await settle(s.f, s.op, r);
     s.busy = false;
     s.ok.removeAttribute("disabled");
@@ -163,10 +176,10 @@ window.engine.control = function (ctx) {
       return;
     }
     // A lost reply keeps the text fixed for the resend; a refusal frees it.
-    if (s.input && !out.retry) s.input.removeAttribute("readonly");
+    if (!out.retry) for (const input of s.inputs) input.removeAttribute("readonly");
     say(s, out.text, true);
     // Disabling the button dropped focus; put it back inside the sheet.
-    (s.input && !out.retry ? s.input : s.ok).focus();
+    (s.inputs.length && !out.retry ? s.inputs[0] : s.ok).focus();
   }
 
   // refocus puts focus on the first of the keys that exists, else on the
@@ -201,23 +214,25 @@ window.engine.control = function (ctx) {
     if (sheet) return;
     const spec = OPS[op];
     const what = (spec.heading || spec.text) + " " + f.id;
-    const input = spec.pr ? el("input", { type: "url", id: "sheet-pr", class: "sheet-input", placeholder: "https://github.com/owner/repo/pull/…", autocomplete: "off", "aria-label": "Pull request URL" }) : null;
+    const inputs = (spec.fields || []).map((field) =>
+      el("input", { type: field.type || "text", id: "sheet-" + field.name, class: "sheet-input", placeholder: field.placeholder, autocomplete: "off", "aria-label": field.label,
+        "data-field": field.name, "data-required": field.required || null }));
     const cancel = el("button", { type: "button", class: "act", id: "sheet-cancel" }, "Cancel");
     const ok = el("button", { type: "button", class: "act primary" + (spec.danger ? " danger" : ""), id: "sheet-ok" }, spec.text);
     const result = el("p", { class: "sheet-result", role: "status" });
     cancel.addEventListener("click", () => close(false));
     ok.addEventListener("click", confirm);
-    sheet = { f, op, opener, scope, input, ok, cancel, result, busy: false };
+    sheet = { f, op, opener, scope, inputs, ok, cancel, result, busy: false };
     $("sheet").replaceChildren(
       el("h2", { id: "sheet-title" }, what + "?"),
       el("p", { class: "sheet-item" }, el("b", {}, f.id), " · " + f.title),
       el("p", { class: "sheet-state" }, "State: " + f.state),
       el("p", { id: "sheet-effect", class: "sheet-effect" }, spec.effect),
-      input ? el("label", { class: "sheet-field", for: "sheet-pr" }, "Pull request URL", input) : "",
+      ...inputs.map((input) => el("label", { class: "sheet-field", for: input.id }, input.getAttribute("aria-label"), input)),
       result,
       el("div", { class: "sheet-buttons" }, cancel, ok));
     $("sheet-back").hidden = false;
-    (input || cancel).focus();
+    (inputs[0] || cancel).focus();
   }
 
   // trap keeps Tab inside the sheet and lets Escape or a tap outside cancel.
@@ -229,7 +244,7 @@ window.engine.control = function (ctx) {
       return;
     }
     if (e.key !== "Tab") return;
-    const stops = [sheet.input, $("sheet-cancel"), sheet.ok].filter((n) => n && !n.hasAttribute("disabled"));
+    const stops = [...sheet.inputs, $("sheet-cancel"), sheet.ok].filter((n) => n && !n.hasAttribute("disabled"));
     e.preventDefault();
     if (!stops.length) {
       $("sheet").focus();

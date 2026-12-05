@@ -214,8 +214,9 @@ func movedKickoff(tx *control.Tx, at control.Attempt) string {
 		if control.Number(o.ID) >= control.Number(at.ID) {
 			continue
 		}
-		// A refused dispatch opened nothing: the move before it still holds.
-		if o.Reason != control.EndRefused && control.Number(o.ID) > control.Number(prev.ID) {
+		// A refused dispatch opened nothing: the move before it still holds,
+		// unless the operator moved the refused dispatch itself.
+		if (o.Reason != control.EndRefused || o.Moved()) && control.Number(o.ID) > control.Number(prev.ID) {
 			prev = o
 		}
 		if o.Reason == control.EndMoved && o.MovedBlind && !o.MoveReleased {
@@ -223,7 +224,7 @@ func movedKickoff(tx *control.Tx, at control.Attempt) string {
 		}
 	}
 	text := ""
-	if prev.Reason == control.EndMoved {
+	if prev.Moved() {
 		text = " The operator moved this task here from host " + prev.Host + "."
 	}
 	if blind.ID != "" {
@@ -245,17 +246,34 @@ func (c *Coordinator) reconcileDispatches(root string, fleet reconcile.Fleet, cf
 			if !ok || at.State != "dispatching" {
 				continue
 			}
-			for _, h := range fleet.Hosts {
-				if h.Name != at.Host || h.Unreachable != "" || h.Status.RunsError != "" {
-					continue
-				}
-				if err := c.reconcileDispatch(tx, item, at, h, cfg); err != nil {
-					return err
-				}
+			if err := c.reconcileDispatching(tx, item, at, fleet, cfg); err != nil {
+				return err
 			}
 		}
 		return nil
 	})
+}
+
+// reconcileDispatching settles item's dispatching attempt at on its host,
+// once a read of the host succeeds. A refused dispatch the operator stopped
+// or moved has nothing in flight on its host, read or not: it ends at once,
+// without a launch.
+func (c *Coordinator) reconcileDispatching(tx *control.Tx, item control.Item, at control.Attempt, fleet reconcile.Fleet, cfg *hosts.Config) error {
+	if at.Ending != "" {
+		if _, err := c.Service.CheckDispatch(item.ID, at.ID); err != nil {
+			c.log("end dispatch %s: %v", at.ID, err)
+		}
+		return nil
+	}
+	for _, h := range fleet.Hosts {
+		if h.Name != at.Host || h.Unreachable != "" || h.Status.RunsError != "" {
+			continue
+		}
+		if err := c.reconcileDispatch(tx, item, at, h, cfg); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (c *Coordinator) reconcileDispatch(tx *control.Tx, item control.Item, at control.Attempt, h reconcile.HostLoad, cfg *hosts.Config) error {

@@ -32,7 +32,8 @@ type Item struct {
 	// version the operator approved; a task follows its plan's.
 	Coordinating    bool `json:"coordinating,omitempty"`
 	ApprovedVersion int  `json:"approved_version,omitempty"`
-	// Status is a plan's PlanStatus in read responses. It is never stored.
+	// Status is a plan's PlanStatus in read responses, and a task's
+	// DispatchStatus while its dispatch is refused. It is never stored.
 	Status string `json:"status,omitempty"`
 	// Question is a plan's oldest open question in read responses, however
 	// it was asked. It is never stored.
@@ -137,6 +138,14 @@ type Attempt struct {
 	Refusals     int       `json:"refusals,omitempty"`
 	Refusal      string    `json:"refusal,omitempty"`
 	RefusalCause string    `json:"refusal_cause,omitempty"`
+	// Launching is set while a launch of the dispatching attempt is in
+	// flight, or its outcome unresolved: from CheckDispatch until its host
+	// refuses it (Service.Refused).
+	Launching bool `json:"launching,omitempty"`
+	// Ending is the operator's stop (EndStopped) or move (EndMoved) of a
+	// refused dispatch (RefusedDispatch): the coordinator ends the attempt
+	// EndRefused before its next launch, instead of launching it.
+	Ending string `json:"ending,omitempty"`
 }
 
 // MoveRequest is a task move's destination. Confirm is the operator's

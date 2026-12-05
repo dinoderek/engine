@@ -17,6 +17,10 @@ import (
 // session, which can push though it can no longer write here: the move is
 // refused with ReasonMoveUnconfirmed unless the request confirms it, and is
 // then recorded as blind, so the next dispatch need not wait for that host.
+//
+// A refused dispatch (RefusedDispatch) opened no window: its move is
+// recorded on it (Ending), for the coordinator to end it before its next
+// launch, and needs no confirmation.
 func (s Service) moveTask(tx *Tx, a Actor, r Request) (Response, error) {
 	item, err := heldTarget(tx, a, r)
 	if err != nil {
@@ -29,8 +33,8 @@ func (s Service) moveTask(tx *Tx, a Actor, r Request) (Response, error) {
 	switch {
 	case !ok || item.State == "done" || item.State == "failed" || item.Held || at.State == "ended" && at.Reason != EndMoved:
 		return Response{}, problem(409, "task %s has no running execution to move", item.ID)
-	case at.State == "dispatching":
-		return Response{}, problem(409, "task %s's dispatch is still in flight; move it once its session has started", item.ID)
+	case at.State == "dispatching" && !RefusedDispatch(at):
+		return Response{}, inFlight(item, at, "move")
 	}
 	fleet := s.fleet()
 	if r.Move.Host != "" {
@@ -38,26 +42,30 @@ func (s Service) moveTask(tx *Tx, a Actor, r Request) (Response, error) {
 			return Response{}, err
 		}
 	}
-	// A released window has no session left to warn about.
-	read := fleet.read(at.Host) || at.MoveReleased
+	// A released window, or none, has no session left to warn about.
+	read := fleet.read(at.Host) || at.MoveReleased || at.State == "dispatching"
 	if !read && !r.Move.Confirm {
 		return Response{}, &Problem{Status: 409, Reason: ReasonMoveUnconfirmed, Message: fmt.Sprintf(
 			"the coordinator's latest pass did not read host %s: task %s's session there may still be running and pushing to its branch, "+
 				"though its credential is revoked; confirm to move it anyway", at.Host, item.ID)}
 	}
-	kind := "moved"
-	if at.State != "ended" {
+	at.MoveHost, at.MoveHarness, at.MovedBlind = r.Move.Host, r.Move.Harness, !read
+	kind, text := "moved", moveText(at)
+	switch at.State {
+	case "dispatching":
+		at.Ending = EndMoved
+		text = "its refused dispatch ends on the coordinator's next pass, and it is dispatched again as a resume " + moveWhere(at)
+	case "running":
 		at.State, at.Ended, at.Reason = "ended", s.now(), EndMoved
 		kind = "execution-ended"
 	}
-	at.MoveHost, at.MoveHarness, at.MovedBlind = r.Move.Host, r.Move.Harness, !read
 	tx.PutAttempt(at)
 	// The version moves so that a pass placed on the old record dispatches
 	// nothing.
 	item.Version++
 	tx.PutItem(item)
-	tx.AppendUpdate(a, r, kind, EndMoved+": the operator moved the task; "+moveText(at), s.now())
-	return Response{Item: &item, Attempt: &at}, nil
+	u := tx.AppendUpdate(a, r, kind, EndMoved+": the operator moved the task; "+text, s.now())
+	return Response{Item: &item, Attempt: &at, Updates: []Update{u}}, nil
 }
 
 // MovedReleased records that the coordinator released moved attempt id's
@@ -111,9 +119,8 @@ func (f HostStatus) read(host string) bool {
 	return !f.At.IsZero() && i >= 0 && f.Hosts[i].Unreachable == "" && f.Hosts[i].RunsError == ""
 }
 
-// moveText says where moved attempt at sends its task, and what happens to
-// the old session.
-func moveText(at Attempt) string {
+// moveWhere says where moved attempt at sends its task.
+func moveWhere(at Attempt) string {
 	where := "on any host but " + at.Host
 	if at.MoveHost != "" {
 		where = "on host " + at.MoveHost
@@ -121,6 +128,13 @@ func moveText(at Attempt) string {
 	if at.MoveHarness != "" {
 		where += " with harness " + at.MoveHarness
 	}
+	return where
+}
+
+// moveText says where moved attempt at sends its task, and what happens to
+// the old session.
+func moveText(at Attempt) string {
+	where := moveWhere(at)
 	text := "it is dispatched again as a resume " + where + ", once its session on " + at.Host + " is released, pushing its commits first"
 	if at.MovedBlind {
 		text = "it is dispatched again as a resume " + where + " without waiting for " + at.Host +
@@ -130,10 +144,10 @@ func moveText(at Attempt) string {
 }
 
 // moveDestination refuses a dispatch of a task whose current attempt ended
-// moved anywhere its move does not send it.
+// by the operator's move (Moved) anywhere its move does not send it.
 func moveDestination(tx *Tx, item Item, host, harness string) error {
 	at, ok := tx.Attempt(item.Attempt)
-	if !ok || at.Reason != EndMoved {
+	if !ok || !at.Moved() {
 		return nil
 	}
 	switch {
@@ -145,4 +159,11 @@ func moveDestination(tx *Tx, item Item, host, harness string) error {
 		return problem(409, "task %s was moved to harness %s, not %s", item.ID, at.MoveHarness, harness)
 	}
 	return nil
+}
+
+// Moved reports whether the attempt ended by the operator's move: it ended
+// EndMoved, or it was a refused dispatch the operator moved, which ended
+// EndRefused. Its MoveHost and MoveHarness say where the task goes next.
+func (at Attempt) Moved() bool {
+	return at.Reason == EndMoved || at.Reason == EndRefused && at.Ending == EndMoved
 }
