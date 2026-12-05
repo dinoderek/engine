@@ -13,8 +13,8 @@ import (
 	"github.com/dinoderek/engine/internal/session"
 )
 
-// The mark shape of each task summary and each session state, as the
-// design's component table draws them.
+// The mark shape of each task summary and each session state, as
+// docs/dashboard-style.md assigns them.
 var (
 	taskShapes    = map[string]string{"done": "filled dot", "in-progress": "thick ring", "ready": "thin ring", "blocked": "filled square"}
 	sessionShapes = map[string]string{"working": "thick ring", "waiting": "thin ring", "live": "thin ring",
@@ -29,22 +29,22 @@ type ledgerView struct {
 	marks             map[string]string
 }
 
-// TestLedgerDashboardInBrowser proves the Ledger design end to end on the
-// real dashboard, in light and dark, at a desktop's and a phone's width:
-// every role resolves to the design's value; every text clears 4.5:1 on its
-// computed ground and every status mark 3:1 (O1, O2); only an open
-// question, needs feedback and stale data take the attention colours (O3);
-// each task summary and session state has its own mark beside its label
-// (O4); the panes sit on the ground with no box, and the phone panel fills
-// the screen (O5); only the operator's name is bold in a thread (O6); text
-// is in Inter, titles at 600, and only IDs, hosts and code in IBM Plex Mono
-// (O7); every control is a 44px target on a phone (O8); and both fonts
-// load from the page's origin, with no request leaving it (O9). A page
-// given one violation of each rule fails each check.
+// TestLedgerDashboardInBrowser proves the dashboard's style rules end to
+// end on the real dashboard, in light and dark, at a desktop's and a
+// phone's width: every colour role resolves to its value; every text
+// clears 4.5:1 on its computed ground and every status mark 3:1; only an
+// open question, needs feedback and stale data take the attention colours;
+// each task summary and session state has its own mark beside its label;
+// the panes sit on the ground with no box, and the phone panel fills the
+// screen; only the operator's name is bold in a thread; text is in Inter,
+// titles at 600, and only IDs, hosts and code in IBM Plex Mono; every
+// control is a 44px target on a phone; and both fonts load from the page's
+// origin, with no request leaving it. Each rule in the violations table,
+// broken once, fails its check.
 //
 // TestDashboardInBrowser proves the rest in the browser: the theme control
 // cycles and its choice holds from the first paint after a reload, and
-// system follows the device (O10, ui_style_test.go); the confirm sheet's
+// system follows the device (ui_style_test.go); the confirm sheet's
 // surface and the inbox card's parts (ui_card_style_test.go); table heads,
 // selected rows and row heights (ui_views_style_test.go). The unit checks
 // of the stylesheet live in internal/ui.
@@ -68,6 +68,9 @@ func TestLedgerDashboardInBrowser(t *testing.T) {
 	}
 	b.viewport(1280, 900, false)
 	b.navigate(d.base + "/#/inbox")
+	// Room for every request the suite's visits and refreshes make, so the
+	// origin check sees the late ones too.
+	b.do("Runtime.evaluate", map[string]any{"expression": "performance.setResourceTimingBufferSize(100000)"})
 	views := ledgerViews(w)
 	defer scheme(b, "")
 	for _, size := range []struct {

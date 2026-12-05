@@ -7,8 +7,9 @@ import (
 	"strings"
 )
 
-// ledgerRoles are the colour roles of the Ledger design, by theme, as the
-// plan's design sets them; the scrim is checked only for resolving.
+// ledgerRoles are the colour roles, by theme, as app.css's token blocks
+// set them for the roles docs/dashboard-style.md names; the scrim is
+// checked only for resolving.
 var ledgerRoles = map[string]map[string]string{
 	"light": {"ground": "#ffffff", "wash": "#f3f5f8", "line": "#dfe2e7", "ink": "#14161a", "muted": "#5c6370",
 		"accent": "#1f4fd1", "attention": "#8a5a00", "attention-ground": "#fff3d1", "done": "#1e7a48", "danger": "#b3261e"},
