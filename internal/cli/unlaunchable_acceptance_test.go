@@ -56,11 +56,13 @@ func TestAMissingHarnessBinaryIsRedispatchedSkippedAndPlacedAgain(t *testing.T) 
 	box, mac := f.hosts["box"], f.hosts["mac"]
 	bin := filepath.Join(box.home, "bin", "claude")
 	missing := bin + " is not an executable claude binary (hosts.toml, host box, bin): it does not exist"
+	box.mu.Lock()
 	box.beforeSpawn = func() {
 		if err := os.Remove(bin); err != nil {
 			t.Error(err)
 		}
 	}
+	box.mu.Unlock()
 	first := f.task("Add a flag")
 	f.pass()
 	refused := f.attempts(first.ID)

@@ -159,7 +159,10 @@ func TestARefusalsNoticeKeyIgnoresTmuxIDs(t *testing.T) {
 
 // A refusal with no cause, an older host's, reads as transient: the
 // attempt stays dispatching and is retried on the same host and harness,
-// though another host could take the task, with one notice and no end.
+// though another host could take the task, with one notice and no end. Over
+// ssh, internal/remote already reads a cause-less reply as transient
+// (TestSSHCarriesARefusalsCause); the empty cause here proves the
+// coordinator needs no cause to retry.
 func TestACauselessRefusalRetriesTheSamePair(t *testing.T) {
 	c, devbox, _, _, task := setup(t)
 	mac := twoHosts(c, devbox)
