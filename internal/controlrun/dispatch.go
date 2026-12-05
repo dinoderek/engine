@@ -37,10 +37,6 @@ func (c *Coordinator) dispatch(tx *control.Tx, a reconcile.Action, cfg *hosts.Co
 // attempt ran, so the session resumes the task's own branch.
 func (c *Coordinator) launch(tx *control.Tx, at control.Attempt, credential string, resume bool, cfg *hosts.Config) error {
 	item, _ := tx.Item(at.Item)
-	version, err := c.Service.CheckDispatch(item.ID, at.ID)
-	if err != nil {
-		return err
-	}
 	tier := item.Tier
 	if tier == "" {
 		tier = "standard"
@@ -67,6 +63,12 @@ func (c *Coordinator) launch(tx *control.Tx, at control.Attempt, credential stri
 			Resume: resume, Kickoff: kickoff(item, at, reviewer.Model, resume) + movedKickoff(tx, at)}}
 	// A read that failed above left zero values in req: never spawn on them.
 	if err := tx.Err(); err != nil {
+		return err
+	}
+	// The check marks the launch in flight (control.Attempt.Launching), so
+	// it comes last: nothing between it and the spawn can fail.
+	version, err := c.Service.CheckDispatch(item.ID, at.ID)
+	if err != nil {
 		return err
 	}
 	spawned, err := remote.ControlSpawn(c.Client(cfg.Hosts[at.Host]), req)
@@ -215,8 +217,8 @@ func movedKickoff(tx *control.Tx, at control.Attempt) string {
 			continue
 		}
 		// A refused dispatch opened nothing: the move before it still holds,
-		// unless the operator moved the refused dispatch itself.
-		if (o.Reason != control.EndRefused || o.Moved()) && control.Number(o.ID) > control.Number(prev.ID) {
+		// unless the operator stopped or moved the refused dispatch itself.
+		if (o.Reason != control.EndRefused || o.Ending != "") && control.Number(o.ID) > control.Number(prev.ID) {
 			prev = o
 		}
 		if o.Reason == control.EndMoved && o.MovedBlind && !o.MoveReleased {
@@ -277,7 +279,7 @@ func (c *Coordinator) endRefusedDispatches() error {
 	}
 	for _, at := range ending {
 		if _, err := c.Service.CheckDispatch(at.Item, at.ID); err != nil {
-			c.log("end dispatch %s: %v", at.ID, err)
+			c.log("coordinator: %s: %v", at.ID, err)
 		}
 	}
 	return nil

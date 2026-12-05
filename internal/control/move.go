@@ -31,7 +31,7 @@ func (s Service) moveTask(tx *Tx, a Actor, r Request) (Response, error) {
 	}
 	at, ok := tx.Attempt(item.Attempt)
 	switch {
-	case !ok || item.State == "done" || item.State == "failed" || item.Held || at.State == "ended" && at.Reason != EndMoved:
+	case !ok || item.State == "done" || item.State == "failed" || item.Held || at.State == "ended" && !at.Moved():
 		return Response{}, problem(409, "task %s has no running execution to move", item.ID)
 	case at.State == "dispatching" && !RefusedDispatch(at):
 		return Response{}, inFlight(item, at, "move")
@@ -43,7 +43,7 @@ func (s Service) moveTask(tx *Tx, a Actor, r Request) (Response, error) {
 		}
 	}
 	// A released window, or none, has no session left to warn about.
-	read := fleet.read(at.Host) || at.MoveReleased || at.State == "dispatching"
+	read := fleet.read(at.Host) || at.MoveReleased || at.State == "dispatching" || at.Reason == EndRefused
 	if !read && !r.Move.Confirm {
 		return Response{}, &Problem{Status: 409, Reason: ReasonMoveUnconfirmed, Message: fmt.Sprintf(
 			"the coordinator's latest pass did not read host %s: task %s's session there may still be running and pushing to its branch, "+

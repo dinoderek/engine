@@ -28,9 +28,11 @@ const (
 	// queue place, and its next dispatch is a resume where the move names
 	// (Attempt.MoveHost, MoveHarness).
 	EndMoved = "moved"
-	// EndRefused is a dispatch its host's own setup refused (Service.Refused):
-	// no window opened, so it counts toward nothing, and the task is placed
-	// again, avoiding that host and harness for RefusedHold.
+	// EndRefused is a dispatch that never opened a window, so it counts
+	// toward nothing: one its host's own setup refused (Service.Refused),
+	// after which the task is placed again avoiding that host and harness
+	// for RefusedHold, or, with Attempt.Ending set, a refused dispatch the
+	// operator stopped or moved, which avoids nothing.
 	EndRefused = "refused"
 )
 

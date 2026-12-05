@@ -164,7 +164,14 @@ func TestMoveOnARefusedDispatchRecordsItsTargetAndTheNextCheckEndsIt(t *testing.
 		t.Error("the moved task is not dispatched again")
 	}
 	reject(t, s, coordinator, Request{Op: "claim", ID: task.ID, Version: item.Version, Body: "devbox", State: "claude"}, 409)
-	claimed := call(t, s, coordinator, Request{Op: "claim", ID: task.ID, Version: item.Version, Body: "mac", State: "claude", Rule: RuleMove})
+	// Until its dispatch, the ended refused dispatch can be moved again,
+	// with no confirmation though its host is unread: it opened no window.
+	again = call(t, s, op, Request{Op: "task-move", ID: task.ID, Move: &MoveRequest{Host: "mac", Harness: "codex"}})
+	if got := again.Attempt; got.MoveHarness != "codex" || got.MovedBlind || got.State != "ended" || !got.Moved() {
+		t.Fatalf("a move after the end: %+v", got)
+	}
+	item = *again.Item
+	claimed := call(t, s, coordinator, Request{Op: "claim", ID: task.ID, Version: item.Version, Body: "mac", State: "codex", Rule: RuleMove})
 	if claimed.Attempt.Host != "mac" {
 		t.Errorf("the move's dispatch went to %s", claimed.Attempt.Host)
 	}

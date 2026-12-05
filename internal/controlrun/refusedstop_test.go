@@ -1,6 +1,7 @@
 package controlrun
 
 import (
+	"context"
 	"strings"
 	"testing"
 
@@ -119,4 +120,20 @@ func TestAStoppedRefusedDispatchEndsWhileCoordinationIsStopped(t *testing.T) {
 	if ended := st.Attempts[at.ID]; ended.State != "ended" || ended.Reason != control.EndRefused || ended.Ending != control.EndStopped || h.calls != 2 {
 		t.Fatalf("with coordination stopped: %+v, %d calls", ended, h.calls)
 	}
+}
+
+// A retry that fails before it reaches the host, here on a tier hosts.toml
+// no longer has, leaves the dispatch refused, not in flight: the operator
+// can still stop or move it.
+func TestARetryThatNeverReachesTheHostLeavesTheDispatchRefused(t *testing.T) {
+	c, h, task, at := refusedTwice(t)
+	harness := c.Config.Harnesses["claude"]
+	harness.Tiers = map[hosts.Tier]hosts.TierModel{hosts.Deep: harness.Tiers[hosts.Deep]}
+	c.Config.Harnesses["claude"] = harness
+	_ = c.Pass(context.Background())
+	st, _ := snapshotOf(c.Service.Store)
+	if got := st.Attempts[at.ID]; got.State != "dispatching" || got.Launching || !control.RefusedDispatch(got) || h.calls != 2 {
+		t.Fatalf("after a retry that failed before its spawn: %+v, %d calls", got, h.calls)
+	}
+	execute(t, c.Service, control.Request{Op: "task-stop", ID: task.ID})
 }
