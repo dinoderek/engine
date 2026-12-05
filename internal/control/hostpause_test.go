@@ -199,6 +199,33 @@ func TestHostMoveMovesARefusedDispatch(t *testing.T) {
 	}
 }
 
+// A host move leaves a refused dispatch the operator already moved or
+// stopped, keeping the task move's target.
+func TestHostMoveLeavesARefusedDispatchAlreadyMovedOrStopped(t *testing.T) {
+	s, tasks := onHosts(t)
+	repo, plan := tasks[0].Repo, tasks[0].Plan
+	runPlan(t, s, plan)
+	moved, stopped := newTask(t, s, repo, plan), newTask(t, s, repo, plan)
+	for _, task := range []Item{moved, stopped} {
+		out := call(t, s, op, Request{Op: "claim", ID: task.ID, Body: "devbox", State: "claude"})
+		version, err := s.CheckDispatch(task.ID, out.Attempt.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		refuse(t, s, Refusal{Attempt: out.Attempt.ID, Version: version, Reason: "a window is open", Cause: "transient"})
+	}
+	call(t, s, op, Request{Op: "task-move", ID: moved.ID, Move: &MoveRequest{Host: "spare", Harness: "codex"}})
+	call(t, s, op, Request{Op: "task-stop", ID: stopped.ID})
+	out := call(t, s, op, Request{Op: "host-move", ID: "devbox", Move: &MoveRequest{}})
+	if slices.Contains(out.Host.Moved, moved.ID) || slices.Contains(out.Host.Left, moved.ID) || slices.Contains(out.Host.Left, stopped.ID) {
+		t.Fatalf("moved %v, left %v", out.Host.Moved, out.Host.Left)
+	}
+	st, _ := s.Store.snapshot()
+	if at := st.Attempts[st.Items[moved.ID].Attempt]; at.MoveHost != "spare" || at.MoveHarness != "codex" {
+		t.Errorf("the host move overwrote the task's move: %+v", at)
+	}
+}
+
 // An unreadable host asks once for the whole host, and refuses all of it:
 // nothing is paused or moved until the operator confirms.
 func TestHostMoveOffAnUnreadHostConfirmsOnceForTheWholeHost(t *testing.T) {

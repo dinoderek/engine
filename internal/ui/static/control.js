@@ -25,7 +25,7 @@ window.engine.control = function (ctx) {
         { name: "host", label: "Host", placeholder: "any host but this one" },
         { name: "harness", label: "Harness", placeholder: "the task's own" },
       ],
-      effect: "Ends the dispatch its host keeps refusing, without launching it again, and dispatches the task as a resume on the host and harness below." },
+      effect: "Ends the dispatch its host keeps refusing, without launching it again, and dispatches the task again on the host and harness below." },
     resume: { text: "Resume", path: (id) => "/api/tasks/" + id + "/resume", done: "Resumed; the task is dispatched again." },
     retry: { text: "Retry", path: (id) => "/api/tasks/" + id + "/retry", versioned: true, confirm: true, done: "Moved back to todo.",
       effect: "Moves the failed task back to todo, so the coordinator dispatches it again." },

@@ -106,7 +106,7 @@ func (s Service) Refused(r Refusal) (Attempt, error) {
 // refused on at's host and harness for at's reason: the operator was told.
 func refusedBefore(tx *Tx, at Attempt) bool {
 	return slices.ContainsFunc(tx.AttemptsFor(at.Item), func(o Attempt) bool {
-		return o.ID != at.ID && o.Reason == EndRefused && o.Host == at.Host && o.Harness == at.Harness && o.Refusal == at.Refusal
+		return o.ID != at.ID && o.Reason == EndRefused && o.Ending == "" && o.Host == at.Host && o.Harness == at.Harness && o.Refusal == at.Refusal
 	})
 }
 

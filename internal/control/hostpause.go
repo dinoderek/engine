@@ -111,12 +111,14 @@ func (s Service) moveHost(tx *Tx, a Actor, r Request) (Response, error) {
 }
 
 // hostTasks lists, in task order, the tasks whose current attempt is a live
-// or starting session on host, only those of harness when it is set.
+// or starting session on host, only those of harness when it is set. A
+// refused dispatch the operator already stopped or moved (Attempt.Ending)
+// is left out: it ends on the next pass.
 func hostTasks(tx *Tx, host, harness string) []string {
 	var out []string
 	for _, at := range tx.AttemptsOnHost(host) {
 		item := tx.item(at.Item)
-		if at.State != "ended" && item.Kind == "task" && item.Attempt == at.ID && (harness == "" || at.Harness == harness) {
+		if at.State != "ended" && at.Ending == "" && item.Kind == "task" && item.Attempt == at.ID && (harness == "" || at.Harness == harness) {
 			out = append(out, item.ID)
 		}
 	}

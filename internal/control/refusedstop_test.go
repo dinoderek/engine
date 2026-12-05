@@ -122,7 +122,7 @@ func TestAStopResumedBeforeItsEndSaysSo(t *testing.T) {
 
 // The operator's stop of a refused dispatch holds the task at once, as a
 // stop does, and records the stop on the attempt, which stays dispatching;
-// the coordinator's check before its next launch ends it refused, uncounted,
+// the coordinator's check before its next launch ends it refused, no death,
 // so it is never launched again. A second stop has nothing to stop.
 func TestStopOnARefusedDispatchHoldsTheTaskAndTheNextCheckEndsIt(t *testing.T) {
 	s := service(t)
@@ -160,8 +160,8 @@ func TestStopOnARefusedDispatchHoldsTheTaskAndTheNextCheckEndsIt(t *testing.T) {
 		u.Body != "refused: ended the refused dispatch without launching it again, as the operator stopped the task; it is held until resumed" {
 		t.Errorf("the end posted %s %q by %s", u.Kind, u.Body, u.Author)
 	}
-	if !uncounted(ended) || ended.Moved() {
-		t.Error("the stopped dispatch counts toward the death cap, or reads as a move")
+	if uncounted(ended) || ended.Crashed || ended.Moved() {
+		t.Error("the stopped dispatch counts toward the death cap, does not reset it as a stop, or reads as a move")
 	}
 	if _, err = s.CheckDispatch(task.ID, at.ID); problemText(t, err, 409) != "dispatch is no longer current" {
 		t.Errorf("a second check: %v", err)
@@ -338,4 +338,17 @@ func attemptOf(t *testing.T, s Service, id string) Attempt {
 		t.Fatal(err)
 	}
 	return st.Attempts[id]
+}
+
+// A refused dispatch the operator stopped or moved told the operator of no
+// setup refusal, so a later config refusal of the same pair is still theirs.
+func TestAnOperatorEndedRefusalIsNoEarlierRefusal(t *testing.T) {
+	at := Attempt{ID: "a2", Item: "t2", Host: "devbox", Harness: "claude", Refusal: "claude is not installed"}
+	for ending, want := range map[string]bool{"": true, EndStopped: false, EndMoved: false} {
+		st := newRecords()
+		st.Attempts["a1"] = Attempt{ID: "a1", Item: "t2", State: "ended", Reason: EndRefused, Ending: ending, Host: at.Host, Harness: at.Harness, Refusal: at.Refusal}
+		if got := refusedBefore(st.load(t), at); got != want {
+			t.Errorf("ending %q: refused before %v, want %v", ending, got, want)
+		}
+	}
 }
