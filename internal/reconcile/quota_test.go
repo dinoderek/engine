@@ -72,7 +72,7 @@ func TestHarnessesPreferRoom(t *testing.T) {
 			reading("claude", 0, map[string]float64{"seven_day": 99}), reading("codex", 0, map[string]float64{"five_hour": 95})}, nil), nil, both},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := tc.f.harnesses(Want{}, tc.running)
+			got, _, err := tc.f.harnesses(Want{}, tc.running)
 			if err != nil || !slices.Equal(got, tc.want) {
 				t.Fatalf("harnesses = %v, %v; want %v", got, err, tc.want)
 			}
@@ -82,7 +82,7 @@ func TestHarnessesPreferRoom(t *testing.T) {
 
 func TestHarnessesPinnedIgnoresQuota(t *testing.T) {
 	f := quotaFleet([]session.Quota{reading("claude", 0, map[string]float64{"seven_day": 100})}, nil)
-	got, err := f.harnesses(Want{Harness: "claude"}, nil)
+	got, _, err := f.harnesses(Want{Harness: "claude"}, nil)
 	if err != nil || !slices.Equal(got, []string{"claude"}) {
 		t.Fatalf("harnesses = %v, %v; want [claude]", got, err)
 	}

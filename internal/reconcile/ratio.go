@@ -6,20 +6,23 @@ import (
 	"math/big"
 	"slices"
 	"strings"
+
+	"github.com/dinoderek/engine/internal/control"
 )
 
 // harnesses orders unpinned choices by live load divided by weight, with
-// near-full harnesses last unless every harness is near full. Rational
-// arithmetic keeps ties exact even for large integer weights.
-func (f Fleet) harnesses(w Want, running map[string]int) ([]string, error) {
+// near-full harnesses last unless every harness is near full, and returns
+// the placement rule they come from. Rational arithmetic keeps ties exact
+// even for large integer weights.
+func (f Fleet) harnesses(w Want, running map[string]int) ([]string, string, error) {
 	if w.Invalid != nil {
-		return nil, w.Invalid
+		return nil, "", w.Invalid
 	}
 	if w.Harness != "" {
-		return []string{w.Harness}, nil
+		return []string{w.Harness}, cmp.Or(w.Pin, control.RuleCard), nil
 	}
 	if len(f.HarnessRatio) == 0 {
-		return []string{f.DefaultHarness}, nil
+		return []string{f.DefaultHarness}, control.RuleDefault, nil
 	}
 	var names []string
 	for name, weight := range f.HarnessRatio {
@@ -33,15 +36,16 @@ func (f Fleet) harnesses(w Want, running map[string]int) ([]string, error) {
 	slices.SortFunc(names, func(a, b string) int {
 		return cmp.Or(score(a).Cmp(score(b)), cmp.Compare(preference(a, f.DefaultHarness), preference(b, f.DefaultHarness)), strings.Compare(a, b))
 	})
-	return f.preferRoom(names), nil
+	return f.preferRoom(names), control.RuleRatio, nil
 }
 
-// choose tries every eligible harness before holding an item back. Notify
-// is true only when no choice could fit even with every slot free.
-func (f Fleet) choose(w Want, free map[string]slots, running map[string]int, probed map[pair]bool) (string, HostLoad, string, bool) {
-	names, err := f.harnesses(w, running)
+// choose tries every eligible harness before holding an item back, and
+// returns its placement but for its ID. Notify is true only when no choice
+// could fit even with every slot free.
+func (f Fleet) choose(w Want, free map[string]slots, running map[string]int, probed map[pair]bool) Placement {
+	names, rule, err := f.harnesses(w, running)
 	if err != nil {
-		return "", HostLoad{}, "no host can take it: " + err.Error(), true
+		return Placement{Wait: "no host can take it: " + err.Error(), Notify: true}
 	}
 	var reasons []string
 	possible := false
@@ -58,11 +62,11 @@ func (f Fleet) choose(w Want, free map[string]slots, running map[string]int, pro
 			continue
 		}
 		if best, ok := pick(fits, free, f.heavy(w)); ok {
-			return name, best, "", false
+			return Placement{Host: best.Name, Harness: name, Rule: rule}
 		}
 		reasons = append(reasons, "no free "+slotKind(f.heavy(w))+" on "+slotList(fits, free, f.heavy(w)))
 	}
-	return "", HostLoad{}, strings.Join(reasons, "; "), !possible
+	return Placement{Wait: strings.Join(reasons, "; "), Notify: !possible}
 }
 
 func preference(name, fallback string) int {

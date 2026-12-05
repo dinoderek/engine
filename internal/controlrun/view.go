@@ -64,6 +64,7 @@ func record(tx *control.Tx, item control.Item) reconcile.Item {
 	t := reconcile.Item{Item: item, Current: current, Name: sessionName(repo.Slug, control.Number(item.ID)), RepoRequires: repo.Requires,
 		Vanished: control.Vanished(tx, item), Question: control.OwnQuestion(tx, item.ID), PlanHold: control.NewStartHold(tx, item.ID),
 		Stopped: current.Reason == control.EndStopped, Claimed: control.Claimed(tx, current), Resume: hadEarlierAttempt(tx, item.ID, ""), MergedAt: control.MergedAt(tx, item.ID), MergedHead: control.MergedHead(tx, item.ID)}
+	t.Refused, t.Moved = refusedSince(tx, item, current)
 	for _, id := range item.Depends {
 		if dep, _ := tx.Item(id); dep.State != "done" {
 			t.Blocked = append(t.Blocked, id)
@@ -76,6 +77,29 @@ func record(tx *control.Tx, item control.Item) reconcile.Item {
 		t.Cleaned = &u
 	}
 	return t
+}
+
+// refusedSince is item's attempts that ended refused, and, when current is
+// one, the move its dispatch followed: the newest attempt before the run of
+// refused ends that leads to current, if it ended moved.
+func refusedSince(tx *control.Tx, item control.Item, current control.Attempt) ([]control.Attempt, control.Attempt) {
+	attempts := tx.AttemptsFor(item.ID)
+	slices.SortFunc(attempts, func(a, b control.Attempt) int { return control.Number(b.ID) - control.Number(a.ID) })
+	var refused []control.Attempt
+	var moved control.Attempt
+	following := current.Reason == control.EndRefused
+	for _, at := range attempts {
+		switch {
+		case at.Reason == control.EndRefused:
+			refused = append(refused, at)
+		case following && control.Number(at.ID) < control.Number(current.ID):
+			if at.Reason == control.EndMoved {
+				moved = at
+			}
+			following = false
+		}
+	}
+	return refused, moved
 }
 
 // withSession is item's record with its current attempt's session, as the

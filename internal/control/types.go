@@ -86,8 +86,9 @@ type Attempt struct {
 	LiveAt time.Time `json:"live_at,omitzero"`
 	// Reason is why the attempt ended: EndVanished, EndEarlyDeath or
 	// EndFailed for a dead window, EndStopped for the operator's stop,
-	// EndMoved for the operator's move, and empty for a session released
-	// once its work was done.
+	// EndMoved for the operator's move, EndRefused for a launch its host's
+	// own setup refused, and empty for a session released once its work was
+	// done.
 	Reason string `json:"reason,omitempty"`
 	// Early is set when the session died before claiming its task, or a
 	// planner's before writing any task, whether that ended the attempt
@@ -128,6 +129,14 @@ type Attempt struct {
 	// MoveReleased is set once the coordinator released a moved attempt's
 	// window: nothing of it is left to release.
 	MoveReleased bool `json:"move_released,omitempty"`
+	// RefusedSince, Refusals, Refusal and RefusalCause are the attempt's
+	// refused launches (Service.Refused): when its host first refused it,
+	// how many times, and the latest refusal's reason and cause
+	// (hostops.CauseConfig or CauseTransient).
+	RefusedSince time.Time `json:"refused_since,omitzero"`
+	Refusals     int       `json:"refusals,omitempty"`
+	Refusal      string    `json:"refusal,omitempty"`
+	RefusalCause string    `json:"refusal_cause,omitempty"`
 }
 
 // MoveRequest is a task move's destination. Confirm is the operator's
@@ -242,6 +251,9 @@ type Request struct {
 	Choices     []string `json:"choices,omitempty"`
 	Recommended *int     `json:"recommended,omitempty"`
 	Class       string   `json:"class,omitempty"`
+	// Rule is the placement rule that picked a claim's harness
+	// (DispatchRules); every other operation refuses it.
+	Rule string `json:"rule,omitempty"`
 }
 
 // Response contains one operation's result. Credentials are only returned at dispatch.

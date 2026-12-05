@@ -28,6 +28,10 @@ const (
 	// queue place, and its next dispatch is a resume where the move names
 	// (Attempt.MoveHost, MoveHarness).
 	EndMoved = "moved"
+	// EndRefused is a dispatch its host's own setup refused (Service.Refused):
+	// no window opened, so it counts toward nothing, and the task is placed
+	// again, avoiding that host and harness for RefusedHold.
+	EndRefused = "refused"
 )
 
 // DeathCap is how many claimed deaths in a row fail a task, or stop the
@@ -73,20 +77,20 @@ func claimedDeaths(tx *Tx, at Attempt, since time.Time) int {
 }
 
 // uncounted reports whether ended attempt o neither counts toward DeathCap
-// nor resets the count: it never opened a window, it died at a usage limit,
-// in a host-wide loss or while an upgrade ran, the operator moved it, or it
-// ended vanished for another reason, such as coordination stopped while it
-// ran.
+// nor resets the count: it never opened a window (a refused launch too), it
+// died at a usage limit, in a host-wide loss or while an upgrade ran, the
+// operator moved it, or it ended vanished for another reason, such as
+// coordination stopped while it ran.
 func uncounted(o Attempt) bool {
 	return o.Window == "" || o.Limited || o.HostLost || o.Upgraded || o.Reason == EndMoved || o.Reason == EndVanished && !o.Crashed
 }
 
 // Vanished reports whether item is an unfinished task whose current attempt
-// ended vanished, in an early death or by the operator's move, so
-// coordination dispatches it again as a resume.
+// ended vanished, in an early death, by the operator's move or refused, so
+// coordination dispatches it again.
 func Vanished(tx *Tx, item Item) bool {
 	at, ok := tx.Attempt(item.Attempt)
-	return ok && item.Kind == "task" && at.State == "ended" && (at.Reason == EndVanished || at.Reason == EndEarlyDeath || at.Reason == EndMoved) &&
+	return ok && item.Kind == "task" && at.State == "ended" && slices.Contains([]string{EndVanished, EndEarlyDeath, EndMoved, EndRefused}, at.Reason) &&
 		item.State != "done" && item.State != "failed"
 }
 

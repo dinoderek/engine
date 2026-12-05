@@ -21,7 +21,7 @@ import (
 func (c *Coordinator) dispatch(tx *control.Tx, a reconcile.Action, cfg *hosts.Config) error {
 	item, _ := tx.Item(a.Item)
 	key := fmt.Sprintf("dispatch/%s/%d", item.ID, item.Version)
-	out, err := c.Service.Dispatch(item, a.Host, a.Harness, key)
+	out, err := c.Service.Dispatch(item, a.Host, a.Harness, a.Rule, key)
 	if err != nil {
 		return err
 	}
@@ -37,7 +37,8 @@ func (c *Coordinator) dispatch(tx *control.Tx, a reconcile.Action, cfg *hosts.Co
 // attempt ran, so the session resumes the task's own branch.
 func (c *Coordinator) launch(tx *control.Tx, at control.Attempt, credential string, resume bool, cfg *hosts.Config) error {
 	item, _ := tx.Item(at.Item)
-	if err := c.Service.CheckDispatch(item.ID, at.ID); err != nil {
+	version, err := c.Service.CheckDispatch(item.ID, at.ID)
+	if err != nil {
 		return err
 	}
 	tier := item.Tier
@@ -71,10 +72,7 @@ func (c *Coordinator) launch(tx *control.Tx, at control.Attempt, credential stri
 	spawned, err := remote.ControlSpawn(c.Client(cfg.Hosts[at.Host]), req)
 	var refused *hostops.RefusedError
 	if errors.As(err, &refused) {
-		// One notice per execution: a retry's reason may differ, and the
-		// reused key refuses a second body.
-		_ = c.notice(item.ID, "refused/"+at.ID, fmt.Sprintf("Host %s refused to start this execution: %s. "+
-			"The coordinator tries again each pass until the host accepts it.", at.Host, refused.Reason))
+		c.refused(item, at, version, refused)
 		return err
 	}
 	if err != nil {
@@ -84,15 +82,43 @@ func (c *Coordinator) launch(tx *control.Tx, at control.Attempt, credential stri
 	return c.Service.Started(at.ID, spawned.Window, spawned.PaneKey)
 }
 
+// refused records the host's refusal of at's launch on the attempt. A
+// task's launch refused for the host's own setup ends there, the server
+// posting the one update that says so; any other refusal is retried each
+// pass, with one notice per distinct reason of the attempt.
+func (c *Coordinator) refused(item control.Item, at control.Attempt, version int, refused *hostops.RefusedError) {
+	recorded, err := c.Service.Refused(control.Refusal{Attempt: at.ID, Version: version, Reason: refused.Reason, Cause: refused.Cause, End: refused.Config()})
+	if err != nil {
+		c.log("record the refusal of %s: %v", at.ID, err)
+		return
+	}
+	if recorded.State == "ended" {
+		return
+	}
+	_ = c.notice(item.ID, refusalKey(at.ID, refused.Reason), fmt.Sprintf("Host %s refused to start this execution: %s. "+
+		"The coordinator tries again each pass until the host accepts it.", at.Host, refused.Reason))
+}
+
+// refusalKey is the notice key of a refused launch: one per attempt and
+// distinct reason, told apart as recoveryKey tells errors apart.
+func refusalKey(attempt, reason string) string {
+	return "refused/" + attempt + "/" + distinct(reason)
+}
+
 // recoveryKey is the notice key of a dispatch's unresolved outcome: one per
 // attempt and distinct error, told apart by its first line, so each new
 // error posts once and its repeats on later passes post nothing. tmux's
 // window, pane and session ids are masked, since each try opens a new window
 // and tmux never reuses an id, so the same failure would differ every pass.
 func recoveryKey(attempt string, err error) string {
-	first, _, _ := strings.Cut(err.Error(), "\n")
+	return "dispatch/" + attempt + "/" + distinct(err.Error())
+}
+
+// distinct is a short hash of text's first line, tmux ids masked.
+func distinct(text string) string {
+	first, _, _ := strings.Cut(text, "\n")
 	sum := sha256.Sum256([]byte(tmuxID.ReplaceAllString(first, "$1#")))
-	return "dispatch/" + attempt + "/" + hex.EncodeToString(sum[:6])
+	return hex.EncodeToString(sum[:6])
 }
 
 // tmuxID is a tmux window (@3), pane (%12) or session ($1) id.
@@ -188,7 +214,8 @@ func movedKickoff(tx *control.Tx, at control.Attempt) string {
 		if control.Number(o.ID) >= control.Number(at.ID) {
 			continue
 		}
-		if control.Number(o.ID) > control.Number(prev.ID) {
+		// A refused dispatch opened nothing: the move before it still holds.
+		if o.Reason != control.EndRefused && control.Number(o.ID) > control.Number(prev.ID) {
 			prev = o
 		}
 		if o.Reason == control.EndMoved && o.MovedBlind && !o.MoveReleased {

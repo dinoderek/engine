@@ -126,7 +126,11 @@ func plannerDispatch(v View) Action {
 			return notice(p, fmt.Sprintf("planner-signin/%d/%s", p.Version, harness),
 				"The planner waits: "+signedOutText(host, harness)+". It starts once the harness is signed in.")
 		}
-		return Action{Kind: Dispatch, Item: p.ID, Host: host, Harness: harness, Resume: p.Resume, Text: "no tasks yet"}
+		rule := control.RuleDefault
+		if p.Harness != "" {
+			rule = control.RuleCard
+		}
+		return Action{Kind: Dispatch, Item: p.ID, Host: host, Harness: harness, Rule: rule, Resume: p.Resume, Text: "no tasks yet"}
 	}
 	return notice(p, fmt.Sprintf("planner-harness/%d", p.Version), fmt.Sprintf(
 		"The planner was not started: planner harness %s is not one host %s runs. Edit the plan's harness or the host config.", harness, host))

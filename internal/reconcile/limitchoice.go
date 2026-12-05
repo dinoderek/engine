@@ -92,7 +92,7 @@ func (f Fleet) room(t Item, offHost bool, limited map[pair][]Item) (host, harnes
 		free[h.Name] = h.free()
 	}
 	running := f.Running()
-	names, err := f.harnesses(w, running)
+	names, _, err := f.harnesses(w, running)
 	if err != nil {
 		return "", "", false
 	}

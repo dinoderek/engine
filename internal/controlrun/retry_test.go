@@ -107,25 +107,35 @@ func TestRetryIsNotDispatchedPastALiveWindow(t *testing.T) {
 	}
 }
 
-func TestARefusalWhoseReasonChangesIsNoticedOncePerExecution(t *testing.T) {
+// A transient refusal is retried on the same host and harness each pass,
+// recorded on the attempt, with one notice per distinct reason and none for
+// a repeat, though another reason came in between.
+func TestATransientRefusalIsNoticedOncePerDistinctReason(t *testing.T) {
 	c, h, _, _, task := setup(t)
 	endFirstAttempt(t, c, h, task, false)
-	for i, reason := range []string{"branch task/demo-2 already has a worktree with uncommitted changes", "the worktree is locked", "another reason"} {
+	h.refuseCause = hostops.CauseTransient
+	reasons := []string{"branch task/demo-2 already has a worktree with uncommitted changes", "branch task/demo-2 already has a worktree with uncommitted changes",
+		"the worktree is locked", "branch task/demo-2 already has a worktree with uncommitted changes"}
+	for i, reason := range reasons {
 		h.refuse = reason
 		pass(t, c)
-		if n := refusedNotices(t, c, task); n != 1 {
-			t.Fatalf("pass %d: %d refusal notices, want 1", i, n)
+		if n, want := refusedNotices(t, c, task), []int{1, 1, 2, 2}[i]; n != want {
+			t.Fatalf("pass %d: %d refusal notices, want %d", i, n, want)
 		}
 	}
 	st, _ := snapshotOf(c.Service.Store)
-	if !strings.Contains(lastBody(st, task.ID), "uncommitted changes") {
+	at := st.Attempts[st.Items[task.ID].Attempt]
+	if at.State != "dispatching" || at.Refusals != len(reasons) || at.Refusal != reasons[3] || at.RefusalCause != hostops.CauseTransient || at.RefusedSince.IsZero() {
+		t.Fatalf("the refusals were not recorded on one attempt: %+v", at)
+	}
+	if !strings.Contains(lastBody(st, task.ID), "the worktree is locked") {
 		t.Errorf("the notice does not say why the host refused: %q", lastBody(st, task.ID))
 	}
 	h.refuse = ""
 	pass(t, c)
 	st, _ = snapshotOf(c.Service.Store)
-	if at := st.Attempts[st.Items[task.ID].Attempt]; at.State != "running" {
-		t.Errorf("once the host accepts, the execution is %s, want running", at.State)
+	if got := st.Attempts[st.Items[task.ID].Attempt]; got.ID != at.ID || got.State != "running" {
+		t.Errorf("once the host accepts, the execution is %+v, want %s running", got, at.ID)
 	}
 }
 

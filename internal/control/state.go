@@ -189,7 +189,7 @@ func (s Service) reserve(tx *Tx, a Actor, r Request) (Response, error) {
 		item.State = "running"
 	}
 	tx.PutItem(item)
-	tx.AppendUpdate(a, r, "dispatch", id, s.now())
+	tx.AppendUpdate(a, r, "dispatch", dispatchText(at, r.Rule), s.now())
 	return Response{Item: &item, Attempt: &at, Credential: secret}, nil
 }
 
@@ -253,9 +253,12 @@ func dispatchIntent(tx *Tx, item Item) bool {
 	return Root(tx, item).Coordinating
 }
 
-// CheckDispatch rechecks durable intent before a reserved dispatch reaches a host.
-func (s Service) CheckDispatch(id, attempt string) error {
-	return s.write(func(tx *Tx) error {
+// CheckDispatch rechecks durable intent before a reserved dispatch reaches a
+// host, and returns the item's version, which a refusal of the launch
+// (Service.Refused) is recorded against.
+func (s Service) CheckDispatch(id, attempt string) (int, error) {
+	version := 0
+	err := s.write(func(tx *Tx) error {
 		item, ok := tx.Item(id)
 		if !ok || item.Attempt != attempt || tx.attempt(attempt).State != "dispatching" {
 			return problem(409, "dispatch is no longer current")
@@ -266,8 +269,10 @@ func (s Service) CheckDispatch(id, attempt string) error {
 		if OwnQuestion(tx, item.ID) > 0 {
 			return problem(409, "operator question is unresolved")
 		}
+		version = item.Version
 		return nil
 	})
+	return version, err
 }
 
 // endAttempt is the operator's attempt reconcile, after the host read

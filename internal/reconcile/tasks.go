@@ -23,7 +23,7 @@ func place(v View) []Action {
 		t := byID[p.ID]
 		switch {
 		case p.Wait == "":
-			acts = append(acts, Action{Kind: Dispatch, Item: t.ID, Host: p.Host, Harness: p.Harness, Resume: t.Resume, Text: "ready, on " + p.Host})
+			acts = append(acts, Action{Kind: Dispatch, Item: t.ID, Host: p.Host, Harness: p.Harness, Rule: p.Rule, Resume: t.Resume, Text: "ready, on " + p.Host})
 		case p.Notify:
 			acts = append(acts, notice(t, fmt.Sprintf("placement/%d", t.Version), p.Wait))
 		}
@@ -32,11 +32,19 @@ func place(v View) []Action {
 }
 
 // want is what placement is asked for t: a task the operator moved goes
-// only where its move sends it.
+// only where its move sends it, though a dispatch there was refused, and a
+// task avoids the host and harness of each launch refused for the host's
+// own setup.
 func want(t Item) Want {
-	w := Want{ID: t.ID, Repo: t.Repo, Requires: control.Requires(control.Item{Requires: t.RepoRequires}, t.Item), Harness: t.Harness}
-	if at := t.Current; at.Reason == control.EndMoved {
-		w.Harness = cmp.Or(at.MoveHarness, w.Harness)
+	w := Want{ID: t.ID, Repo: t.Repo, Requires: control.Requires(control.Item{Requires: t.RepoRequires}, t.Item), Harness: t.Harness, Refused: t.Refused}
+	at := t.Current
+	if at.Reason != control.EndMoved {
+		at = t.Moved
+	}
+	if at.Reason == control.EndMoved {
+		if at.MoveHarness != "" {
+			w.Harness, w.Pin = at.MoveHarness, control.RuleMove
+		}
 		w.Host, w.Avoid = at.MoveHost, at.Host
 		if at.MoveHost != "" {
 			w.Avoid = ""

@@ -1,0 +1,127 @@
+package control
+
+import (
+	"fmt"
+	"slices"
+	"time"
+)
+
+// The placement rules that pick a dispatch's harness, which its dispatch
+// update names: the card's pinned harness, the operator's move, the
+// harness ratio, or the default harness.
+const (
+	RuleCard    = "card"
+	RuleMove    = "move"
+	RuleRatio   = "ratio"
+	RuleDefault = "default"
+)
+
+// DispatchRules are the placement rules a claim may name.
+var DispatchRules = []string{RuleCard, RuleMove, RuleRatio, RuleDefault}
+
+// ruleField refuses a placement rule on any operation but a claim, and an
+// unknown one.
+func ruleField(r Request) error {
+	switch {
+	case r.Rule == "":
+		return nil
+	case r.Op != "claim":
+		return problem(400, "only claim takes a placement rule")
+	case !slices.Contains(DispatchRules, r.Rule):
+		return problem(400, "unknown placement rule %q", r.Rule)
+	}
+	return nil
+}
+
+// RefusedHold is how long placement avoids a host and harness after the
+// host's own setup refused to launch it (EndRefused). The refusal may have a
+// cause the host's status cannot see, so the pair is not tried again sooner;
+// after it, the pair is placed again once status shows it launchable.
+const RefusedHold = 10 * time.Minute
+
+// Refusal is a host's refusal of a dispatching attempt's launch, which the
+// host made no change for.
+type Refusal struct {
+	Attempt string
+	// Version is the attempt's item's version when the launch was checked
+	// (CheckDispatch): a refusal recorded against any other changes nothing.
+	Version int
+	// Reason and Cause are the host's: Cause is hostops.CauseConfig or
+	// hostops.CauseTransient.
+	Reason, Cause string
+	// End is set when the host's own setup refused it: a task's attempt
+	// then ends EndRefused. A planner's is retried, as a transient one is.
+	End bool
+}
+
+// Refused records a refused launch on its dispatching attempt, in one
+// transaction: the first refusal's time, the count and the latest reason
+// and cause. A refusal to End ends a task's attempt EndRefused, uncounted,
+// returns a running task to todo, and posts one message on the task, as the
+// coordinator's notices are: to the operator unless an earlier attempt of the task ended refused on the same host and
+// harness for the same reason; the next pass places
+// the task again, avoiding that host and harness for RefusedHold. An attempt
+// that is no longer its item's dispatching one, or an item whose version
+// moved, is a 409 that writes nothing. It returns the attempt as recorded.
+func (s Service) Refused(r Refusal) (Attempt, error) {
+	var out Attempt
+	err := s.write(func(tx *Tx) error {
+		at, ok := tx.Attempt(r.Attempt)
+		if !ok {
+			return problem(404, "unknown execution")
+		}
+		item := tx.item(at.Item)
+		if item.Attempt != at.ID || at.State != "dispatching" {
+			return problem(409, "dispatch is no longer current")
+		}
+		if item.Version != r.Version {
+			return problem(409, "version is %d", item.Version)
+		}
+		if at.Refusals == 0 {
+			at.RefusedSince = s.now()
+		}
+		at.Refusals++
+		at.Refusal, at.RefusalCause = r.Reason, r.Cause
+		if r.End && item.Kind == "task" {
+			at.State, at.Ended, at.Reason = "ended", s.now(), EndRefused
+			item.Version++
+			if item.State == "running" {
+				item.State = "todo"
+			}
+			tx.PutItem(item)
+			told := Request{ID: item.ID}
+			if !refusedBefore(tx, at) {
+				told.Recipient = "operator"
+			}
+			tx.AppendUpdate(Actor{Name: "coordinator", Role: "coordinator"}, told, "say", EndRefused+": "+refusedText(at), s.now())
+		}
+		tx.PutAttempt(at)
+		out = at
+		return nil
+	})
+	return out, err
+}
+
+// refusedBefore reports whether an earlier attempt of at's item ended
+// refused on at's host and harness for at's reason: the operator was told.
+func refusedBefore(tx *Tx, at Attempt) bool {
+	return slices.ContainsFunc(tx.AttemptsFor(at.Item), func(o Attempt) bool {
+		return o.ID != at.ID && o.Reason == EndRefused && o.Host == at.Host && o.Harness == at.Harness && o.Refusal == at.Refusal
+	})
+}
+
+// refusedText says that at's host cannot launch its harness, and that the
+// task goes elsewhere.
+func refusedText(at Attempt) string {
+	return fmt.Sprintf("%s cannot launch %s: %s. Ended the dispatch; the task goes to the next eligible host and harness.", at.Host, at.Harness, at.Refusal)
+}
+
+// dispatchText is a dispatch update's body: the attempt first, then where it
+// launches and, when known, the rule that picked its harness.
+func dispatchText(at Attempt, rule string) string {
+	text := fmt.Sprintf("%s on %s, %s", at.ID, at.Host, at.Harness)
+	if rule != "" {
+		text += " (" + rule + ")"
+	}
+	return text
+}
