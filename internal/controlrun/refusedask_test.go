@@ -20,6 +20,18 @@ func fixedClock(c *Coordinator) (*time.Time, time.Time) {
 	return &now, start
 }
 
+// passTo runs a pass a minute, as the coordinator's are, until start+d.
+func passTo(t *testing.T, c *Coordinator, now *time.Time, start time.Time, d time.Duration) {
+	t.Helper()
+	for now.Before(start.Add(d)) {
+		*now = now.Add(time.Minute)
+		if now.After(start.Add(d)) {
+			*now = start.Add(d)
+		}
+		pass(t, c)
+	}
+}
+
 // refusedAsks are the questions about launches a host refuses.
 func refusedAsks(c *Coordinator) []control.Update {
 	var out []control.Update
@@ -47,11 +59,11 @@ func TestADispatchRefusedForTenMinutesIsAskedAboutOnce(t *testing.T) {
 	h.refuse, h.refuseCause = "window demo-3 is already open", hostops.CauseTransient
 	pass(t, c) // the plan is planned
 	pass(t, c) // the dispatch is refused
-	passAt(t, c, now, start, time.Minute, 5*time.Minute, 9*time.Minute)
+	passTo(t, c, now, start, 9*time.Minute)
 	if qs := refusedAsks(c); len(qs) != 0 {
 		t.Fatalf("asked at 9 minutes: %+v", qs)
 	}
-	passAt(t, c, now, start, 10*time.Minute)
+	passTo(t, c, now, start, 10*time.Minute)
 	qs := refusedAsks(c)
 	if len(qs) != 1 || !strings.HasPrefix(qs[0].Body, task.ID+" cannot start: devbox refuses claude: window demo-3 is already open.") ||
 		qs[0].Class != "environment" || qs[0].Choices[0] != control.ChoiceWaitFix || *qs[0].Recommended != 0 {
@@ -91,14 +103,18 @@ func TestATaskAnUnlaunchablePairHoldsBackIsAskedAboutAfterTenMinutes(t *testing.
 	now, start := fixedClock(c)
 	h.status.Unlaunchable = map[string]string{"claude": noClaude}
 	pass(t, c) // the plan is planned
-	passAt(t, c, now, start, time.Minute, 9*time.Minute)
+	passTo(t, c, now, start, 9*time.Minute)
 	if qs := refusedAsks(c); len(qs) != 0 || h.calls != 0 {
 		t.Fatalf("asked at 9 minutes, or dispatched: %+v, %d calls", qs, h.calls)
 	}
-	passAt(t, c, now, start, 10*time.Minute, 11*time.Minute, time.Hour)
+	passTo(t, c, now, start, 10*time.Minute)
 	qs := refusedAsks(c)
 	if len(qs) != 1 || !strings.HasPrefix(qs[0].Body, task.ID+" cannot start: devbox refuses claude: "+noClaude+".") {
 		t.Fatalf("questions %+v", qs)
+	}
+	passTo(t, c, now, start, time.Hour)
+	if qs := refusedAsks(c); len(qs) != 1 {
+		t.Fatalf("asked again: %+v", qs)
 	}
 	// A stop holds the task, which then waits for no question.
 	execute(t, c.Service, control.Request{Op: "resolve", ReplyTo: qs[0].ID, Body: qs[0].Choices[1]})
@@ -138,11 +154,12 @@ func TestAConfigRefusalWithNoOtherPairIsAskedAboutOnceAcrossItsRetries(t *testin
 	h.refuse, h.refuseCause = "host devbox does not run claude", hostops.CauseConfig
 	pass(t, c)
 	pass(t, c)
-	passAt(t, c, now, start, 9*time.Minute)
+	passTo(t, c, now, start, 9*time.Minute)
 	if qs := refusedAsks(c); len(qs) != 0 {
 		t.Fatalf("asked at 9 minutes: %+v", qs)
 	}
-	passAt(t, c, now, start, control.RefusedHold, control.RefusedHold+30*time.Second, 21*time.Minute, 32*time.Minute, time.Hour)
+	passAt(t, c, now, start, control.RefusedHold, control.RefusedHold+30*time.Second)
+	passTo(t, c, now, start, time.Hour)
 	qs := refusedAsks(c)
 	if len(qs) != 1 || !strings.HasPrefix(qs[0].Body, task.ID+" cannot start: devbox refuses claude: host devbox does not run claude.") {
 		t.Fatalf("questions %+v", qs)
@@ -159,13 +176,41 @@ func TestAPlannersRefusedDispatchIsAskedAbout(t *testing.T) {
 	now, start := fixedClock(c)
 	h.refuse, h.refuseCause = "host devbox does not run claude", hostops.CauseConfig
 	pass(t, c)
-	passAt(t, c, now, start, 9*time.Minute)
+	passTo(t, c, now, start, 9*time.Minute)
 	if qs := refusedAsks(c); len(qs) != 0 {
 		t.Fatalf("asked at 9 minutes: %+v", qs)
 	}
-	passAt(t, c, now, start, 10*time.Minute, time.Hour)
+	passTo(t, c, now, start, 10*time.Minute)
 	qs := refusedAsks(c)
 	if len(qs) != 1 || !strings.HasPrefix(qs[0].Body, plan.ID+" cannot start: devbox refuses claude") || qs[0].Choices[1] != "Stop "+plan.ID {
 		t.Fatalf("questions %+v", qs)
+	}
+}
+
+// A wait for something else between two refusals ends the first one's
+// wait: a transient refusal after a long wait for a slot asks nothing
+// before it has itself lasted ten minutes.
+func TestAFreshRefusalAfterAWaitForSlotsAsksOnlyAfterTenMinutes(t *testing.T) {
+	c, h, _, _, task := setup(t)
+	now, start := fixedClock(c)
+	h.status.Unlaunchable = map[string]string{"claude": noClaude}
+	pass(t, c) // the plan is planned
+	passAt(t, c, now, start, 30*time.Second)
+	h.status.Unlaunchable = nil
+	free, heavy := h.status.FreeSlots, h.status.FreeHeavySlots
+	h.status.FreeSlots, h.status.FreeHeavySlots = 0, 0
+	passTo(t, c, now, start, 14*time.Minute)
+	if h.calls != 0 {
+		t.Fatalf("dispatched without a slot: %d calls", h.calls)
+	}
+	h.status.FreeSlots, h.status.FreeHeavySlots = free, heavy
+	h.refuse, h.refuseCause = "window demo-3 is already open", hostops.CauseTransient
+	passTo(t, c, now, start, 24*time.Minute)
+	if qs := refusedAsks(c); len(qs) != 0 || h.calls == 0 {
+		t.Fatalf("asked within ten minutes of the refusal: %+v, %d calls", qs, h.calls)
+	}
+	passTo(t, c, now, start, 25*time.Minute)
+	if qs := refusedAsks(c); len(qs) != 1 || !strings.HasPrefix(qs[0].Body, task.ID+" cannot start: devbox refuses claude: window demo-3 is already open.") {
+		t.Errorf("questions %+v", qs)
 	}
 }

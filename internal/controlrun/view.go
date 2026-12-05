@@ -79,23 +79,18 @@ func record(tx *control.Tx, item control.Item) reconcile.Item {
 	return t
 }
 
-// refusals sets t's attempts that ended refused, the start of its latest
-// run of refused launches, and, when its current attempt is one, the move
-// its dispatch followed: the newest attempt before the run of refused ends
-// that leads to it, if it ended moved.
+// refusals sets t's attempts that ended refused, when its current attempt,
+// if refused, was first refused, and, when the current attempt ended
+// refused, the move its dispatch followed: the newest attempt before the run
+// of refused ends that leads to it, if it ended moved.
 func refusals(tx *control.Tx, t *reconcile.Item) {
+	if at := t.Current; at.Reason == control.EndRefused || at.State == "dispatching" && at.Refusals > 0 {
+		t.RefusedSince = at.RefusedSince
+	}
 	attempts := tx.AttemptsFor(t.ID)
 	slices.SortFunc(attempts, func(a, b control.Attempt) int { return control.Number(b.ID) - control.Number(a.ID) })
 	following := t.Current.Reason == control.EndRefused
-	run := true
 	for _, at := range attempts {
-		switch {
-		case !run:
-		case at.Reason == control.EndRefused || at.State == "dispatching" && at.Refusals > 0:
-			t.RefusedSince = at.RefusedSince
-		case at.State != "dispatching":
-			run = false
-		}
 		switch {
 		case at.Reason == control.EndRefused:
 			t.Refused = append(t.Refused, at)

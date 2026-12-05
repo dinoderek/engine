@@ -14,6 +14,12 @@ import (
 // operator about it: the stall notice's wait.
 const RefusedAskAfter = 10 * time.Minute
 
+// refusedGap is how long a wait not yet asked about outlasts passes that do
+// not read its item: a few passes, as when one dispatches it again only for
+// its host to refuse it again, but not a spell of waiting for something
+// else.
+const refusedGap = 2 * time.Minute
+
 // The first choice of a refused-launch question, and what the coordinator
 // resolves one as once none of the items it asked about waits to start any
 // more.
@@ -30,8 +36,8 @@ type RefusedRead struct {
 	// Reason is the host's latest refusal, or why its status says the
 	// harness cannot launch.
 	Reason string
-	// Since is when the item's run of refused launches began, as its
-	// attempts show; zero when it has none.
+	// Since is when the item's latest refused attempt was first refused, as
+	// its attempts show; zero when its latest attempt was not refused.
 	Since time.Time
 }
 
@@ -46,8 +52,10 @@ type RefusedAsk struct {
 
 // RefusedWait is one item a host × harness keeps from starting.
 type RefusedWait struct {
-	// Since is when the item began to wait.
+	// Since is when the item began to wait, and Seen the latest pass that
+	// read it.
 	Since time.Time `json:"since"`
+	Seen  time.Time `json:"seen,omitzero"`
 	// Question is the question that asked about the item, once one has, and
 	// Acted is set once the coordinator has run the operator's answer to it.
 	Question int  `json:"question,omitempty"`
@@ -63,10 +71,11 @@ type refusals map[string]map[string]RefusedAsk
 // (every host in hosts.toml) and the reads' hosts have recorded, in one
 // transaction:
 //
-//   - An item waits from its first read, or from the start of its run of
-//     refused launches when that is earlier, until it starts, ends, is held
-//     or its plan stops coordinating: a pass that does not read it, such as
-//     one that dispatches it again, ends no wait.
+//   - An item waits from its first read, or from its latest refused
+//     attempt's first refusal when that is earlier, until it starts, ends, is
+//     held or its plan stops coordinating. Until it is asked about, a wait
+//     also ends once no pass has read it for refusedGap: one pass that does
+//     not, such as one that dispatches it again, ends nothing.
 //   - Once an item read this pass has waited RefusedAskAfter, with no
 //     question about it yet, the operator gets one, holding nothing: wait
 //     for the host to be fixed, the recommended answer and what no answer
@@ -185,6 +194,7 @@ func (all refusals) read(tx *Tx, reads []RefusedRead, now time.Time) map[pair][]
 		if w.Since.IsZero() || since.Before(w.Since) {
 			w.Since = since
 		}
+		w.Seen = now
 		ask := all[at.host][at.harness]
 		if ask.Items == nil {
 			ask.Items = map[string]RefusedWait{}
@@ -199,15 +209,16 @@ func (all refusals) read(tx *Tx, reads []RefusedRead, now time.Time) map[pair][]
 type pair struct{ host, harness string }
 
 // settleRefused runs the operator's answers to host × harness's questions,
-// then drops the items that no longer wait, resolving the pair's open
-// question once none it asked about waits.
+// then drops the items that no longer wait, or whose wait no pass has read
+// for refusedGap before a question, resolving the pair's open question once
+// none it asked about waits.
 func (s Service) settleRefused(tx *Tx, all refusals, host, harness string) error {
 	if err := s.actOnRefused(tx, all, host, harness); err != nil {
 		return err
 	}
 	ask := all[host][harness]
-	for id := range ask.Items {
-		if !waitsToStart(tx, id) {
+	for id, w := range ask.Items {
+		if !waitsToStart(tx, id) || w.Question == 0 && s.now().Sub(w.Seen) > refusedGap {
 			delete(ask.Items, id)
 		}
 	}
@@ -291,14 +302,18 @@ func (s Service) askAboutRefused(tx *Tx, host, harness, reason string, items []s
 	names := strings.Join(items, ", ")
 	stop, body := "Stop them", fmt.Sprintf("%s cannot start: %s refuses %s: %s.\n\n"+
 		"Wait: fix the host; each starts on its own once %s accepts it, as with no answer. "+
-		"Stop: holds each task, as `engine task stop` does, until `engine task resume`, and stops a planner's plan, as `engine plan stop` does, until `engine run`.",
+		"Stop: holds each task until `engine task resume`, ending a dispatch in flight as `engine task stop` does, and stops a planner's plan until `engine run`, as `engine plan stop` does.",
 		names, host, harness, reason, host)
 	if len(items) == 1 {
 		id := items[0]
 		stop = "Stop " + id
-		what := fmt.Sprintf("holds %s, as `engine task stop %s` does, until `engine task resume %s`", id, id, id)
-		if tx.item(id).Kind == "plan" {
+		item := tx.item(id)
+		what := fmt.Sprintf("holds %s, so it is not dispatched, until `engine task resume %s`", id, id)
+		switch {
+		case item.Kind == "plan":
 			what = fmt.Sprintf("stops %s's coordination, as `engine plan stop %s` does, until `engine run %s`", id, id, id)
+		case tx.attempt(item.Attempt).State == "dispatching":
+			what = fmt.Sprintf("holds %s until `engine task resume %s`, ending its dispatch as `engine task stop %s` does", id, id, id)
 		}
 		body = fmt.Sprintf("%s cannot start: %s refuses %s: %s.\n\n"+
 			"Wait: fix the host; %s starts on its own once %s accepts it, as with no answer. Stop: %s.",

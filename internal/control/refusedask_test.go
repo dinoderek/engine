@@ -38,6 +38,18 @@ func sawRefusals(t *testing.T, s *Service, reads ...RefusedRead) {
 	}
 }
 
+// readTo reads reads once a minute, as passes do, until stretch+d.
+func readTo(t *testing.T, s *Service, now *time.Time, d time.Duration, reads ...RefusedRead) {
+	t.Helper()
+	for now.Before(stretch.Add(d)) {
+		*now = now.Add(time.Minute)
+		if now.After(stretch.Add(d)) {
+			*now = stretch.Add(d)
+		}
+		sawRefusals(t, s, reads...)
+	}
+}
+
 // One item kept from starting is asked about once it has waited
 // RefusedAskAfter, in one question holding nothing, and never again across
 // passes while it waits.
@@ -45,12 +57,11 @@ func TestAnItemKeptFromStartingIsAskedAboutOnceAfterTenMinutes(t *testing.T) {
 	s, tasks, now := refusing(t)
 	t1 := tasks[0].ID
 	sawRefusals(t, s, refusedOn(t1))
-	*now = stretch.Add(RefusedAskAfter - time.Second)
-	sawRefusals(t, s, refusedOn(t1))
+	readTo(t, s, now, RefusedAskAfter-time.Second, refusedOn(t1))
 	if qs := fleetQuestions(mustSnapshot(t, *s)); len(qs) != 0 {
 		t.Fatalf("asked before %s: %+v", RefusedAskAfter, qs)
 	}
-	*now = stretch.Add(RefusedAskAfter)
+	readTo(t, s, now, RefusedAskAfter, refusedOn(t1))
 	for range 3 {
 		sawRefusals(t, s, refusedOn(t1))
 	}
@@ -61,7 +72,7 @@ func TestAnItemKeptFromStartingIsAskedAboutOnceAfterTenMinutes(t *testing.T) {
 	}
 	q := qs[0]
 	if !strings.HasPrefix(q.Body, t1+" cannot start: devbox refuses claude: "+missingBinary+".") ||
-		!strings.Contains(q.Body, "`engine task stop "+t1+"`") {
+		!strings.Contains(q.Body, "Stop: holds "+t1+", so it is not dispatched, until `engine task resume "+t1+"`.") {
 		t.Errorf("body %q", q.Body)
 	}
 	if !slices.Equal(q.Choices, []string{ChoiceWaitFix, "Stop " + t1}) || *q.Recommended != 0 || q.Item != "" || q.Host != "devbox" || q.Class != "environment" {
@@ -76,24 +87,35 @@ func TestAnItemKeptFromStartingIsAskedAboutOnceAfterTenMinutes(t *testing.T) {
 }
 
 // A wait starts at the item's first refused launch when its attempts show
-// one earlier than the first read, and a pass that does not read it, as
-// one that dispatches it again, does not end it.
-func TestAWaitStartsAtTheFirstRefusalAndOutlastsAPassThatDoesNotReadIt(t *testing.T) {
+// one earlier than the first read. One pass that does not read the item, as
+// one that dispatches it again, does not end its wait; a spell of passes
+// longer than refusedGap does, before a question.
+func TestAWaitOutlastsAPassThatDoesNotReadItButNotASpell(t *testing.T) {
 	s, tasks, now := refusing(t)
-	t1, t2 := tasks[0].ID, tasks[1].ID
-	early := refusedOn(t1)
+	t1, t2, t3 := tasks[0].ID, tasks[1].ID, tasks[2].ID
+	early := refusedOn(t3)
 	early.Since = stretch.Add(-RefusedAskAfter)
 	sawRefusals(t, s, early)
-	if qs := fleetQuestions(mustSnapshot(t, *s)); len(qs) != 1 || !strings.HasPrefix(qs[0].Body, t1+" cannot start") {
+	if qs := fleetQuestions(mustSnapshot(t, *s)); len(qs) != 1 || !strings.HasPrefix(qs[0].Body, t3+" cannot start") {
 		t.Fatalf("questions %+v", qs)
 	}
+	other := func(r RefusedRead) RefusedRead { r.Host = "spare"; return r }
+	sawRefusals(t, s, other(refusedOn(t1)), refusedOn(t2))
+	*now = stretch.Add(30 * time.Second)
 	sawRefusals(t, s, refusedOn(t2))
-	*now = stretch.Add(5 * time.Minute)
-	sawRefusals(t, s)
-	*now = stretch.Add(RefusedAskAfter)
-	sawRefusals(t, s, refusedOn(t2))
+	readTo(t, s, now, 3*time.Minute, refusedOn(t2))
+	readTo(t, s, now, 10*time.Minute, other(refusedOn(t1)), refusedOn(t2))
 	qs := fleetQuestions(mustSnapshot(t, *s))
-	if len(qs) != 2 || !strings.HasPrefix(qs[1].Body, t1+", "+t2+" cannot start") {
+	if len(qs) != 2 || !strings.HasPrefix(qs[1].Body, t2+", "+t3+" cannot start: devbox refuses claude") {
+		t.Fatalf("a wait one pass did not read ended: %+v", qs)
+	}
+	// t1 was not read from its first pass until 4 minutes: its wait starts again then.
+	readTo(t, s, now, 13*time.Minute, other(refusedOn(t1)), refusedOn(t2))
+	if qs := fleetQuestions(mustSnapshot(t, *s)); len(qs) != 2 {
+		t.Fatalf("a wait outlasted a spell no pass read it: %+v", qs)
+	}
+	readTo(t, s, now, 14*time.Minute, other(refusedOn(t1)), refusedOn(t2))
+	if qs := fleetQuestions(mustSnapshot(t, *s)); len(qs) != 3 || !strings.HasPrefix(qs[2].Body, t1+" cannot start: spare refuses claude") {
 		t.Errorf("questions %+v", qs)
 	}
 }
@@ -105,13 +127,10 @@ func TestItemsKeptFromStartingByOnePairShareOneQuestion(t *testing.T) {
 	s, tasks, now := refusing(t)
 	t1, t2, t3 := tasks[0].ID, tasks[1].ID, tasks[2].ID
 	sawRefusals(t, s, refusedOn(t1))
-	*now = stretch.Add(5 * time.Minute)
-	sawRefusals(t, s, refusedOn(t1), refusedOn(t2))
-	*now = stretch.Add(RefusedAskAfter)
-	sawRefusals(t, s, refusedOn(t1), refusedOn(t2))
+	readTo(t, s, now, 4*time.Minute, refusedOn(t1))
+	readTo(t, s, now, RefusedAskAfter, refusedOn(t1), refusedOn(t2))
 	first := fleetQuestions(mustSnapshot(t, *s))
-	*now = stretch.Add(RefusedAskAfter + 5*time.Minute)
-	sawRefusals(t, s, refusedOn(t1), refusedOn(t2), refusedOn(t3))
+	readTo(t, s, now, RefusedAskAfter+5*time.Minute, refusedOn(t1), refusedOn(t2), refusedOn(t3))
 	st := mustSnapshot(t, *s)
 	qs := fleetQuestions(st)
 	if len(first) != 1 || len(qs) != 2 {
@@ -124,10 +143,9 @@ func TestItemsKeptFromStartingByOnePairShareOneQuestion(t *testing.T) {
 	if got := resolutions(st, qs[0].ID); len(got) != 1 || !strings.HasPrefix(got[0], ResolutionSuperseded+"\nby question") {
 		t.Errorf("the first question resolved %q", got)
 	}
-	*now = stretch.Add(3 * RefusedAskAfter)
+	readTo(t, s, now, 3*RefusedAskAfter, refusedOn(t1), refusedOn(t2), refusedOn(t3))
 	other := refusedOn(t3)
 	other.Host = "spare"
-	sawRefusals(t, s, refusedOn(t1), refusedOn(t2), refusedOn(t3))
 	st = mustSnapshot(t, *s)
 	if qs := fleetQuestions(st); len(qs) != 2 {
 		t.Fatalf("a third item asked again: %+v", qs)
@@ -149,8 +167,7 @@ func TestAStopAnswerHoldsEachTaskOnce(t *testing.T) {
 	s, tasks, now := refusing(t)
 	t1, t2 := tasks[0].ID, tasks[1].ID
 	sawRefusals(t, s, refusedOn(t1), refusedOn(t2))
-	*now = stretch.Add(RefusedAskAfter)
-	sawRefusals(t, s, refusedOn(t1), refusedOn(t2))
+	readTo(t, s, now, RefusedAskAfter, refusedOn(t1), refusedOn(t2))
 	q := fleetQuestions(mustSnapshot(t, *s))[0]
 	call(t, *s, op, Request{Op: "resolve", ReplyTo: q.ID, Body: q.Choices[1]})
 	for range 3 {
@@ -185,14 +202,10 @@ func TestAWaitAnswerLeavesTheItemsAndAsksNoMore(t *testing.T) {
 	s, tasks, now := refusing(t)
 	t1 := tasks[0].ID
 	sawRefusals(t, s, refusedOn(t1))
-	*now = stretch.Add(RefusedAskAfter)
-	sawRefusals(t, s, refusedOn(t1))
+	readTo(t, s, now, RefusedAskAfter, refusedOn(t1))
 	q := fleetQuestions(mustSnapshot(t, *s))[0]
 	call(t, *s, op, Request{Op: "resolve", ReplyTo: q.ID, Body: ChoiceWaitFix})
-	*now = stretch.Add(3 * RefusedAskAfter)
-	for range 3 {
-		sawRefusals(t, s, refusedOn(t1))
-	}
+	readTo(t, s, now, 3*RefusedAskAfter, refusedOn(t1))
 	st := mustSnapshot(t, *s)
 	if st.Items[t1].Held || len(coordinatorNotes(st)) != 0 || len(fleetQuestions(st)) != 1 {
 		t.Errorf("a wait did something: %+v, notes %q", st.Items[t1], coordinatorNotes(st))
@@ -208,8 +221,7 @@ func TestARefusedQuestionResolvesItselfOnceItsItemsStart(t *testing.T) {
 	r := refusedOn(t1)
 	r.Since = stretch
 	sawRefusals(t, s, r)
-	*now = stretch.Add(RefusedAskAfter)
-	sawRefusals(t, s, r)
+	readTo(t, s, now, RefusedAskAfter, r)
 	q := fleetQuestions(mustSnapshot(t, *s))[0]
 	sawRefusals(t, s, r)
 	if got := resolutions(mustSnapshot(t, *s), q.ID); len(got) != 0 {
@@ -252,5 +264,30 @@ func TestAPlannersRefusedDispatchIsAskedAboutAndAStopStopsThePlan(t *testing.T) 
 	}
 	if notes := coordinatorNotes(st); len(notes) != 1 || !strings.Contains(notes[0], "stopped "+plan.ID) {
 		t.Errorf("notes %q", notes)
+	}
+}
+
+// A stop the server refuses, as it refuses a task's dispatch still in
+// flight, is named in the note, and the question is not asked again.
+func TestAStopTheServerRefusesIsNamedInTheNote(t *testing.T) {
+	s, tasks, _ := refusing(t)
+	t1 := tasks[0].ID
+	call(t, *s, op, Request{Op: "claim", ID: t1, Body: "devbox", State: "claude"})
+	r := refusedOn(t1)
+	r.Since = stretch.Add(-RefusedAskAfter)
+	sawRefusals(t, s, r)
+	q := fleetQuestions(mustSnapshot(t, *s))[0]
+	if !strings.Contains(q.Body, "ending its dispatch as `engine task stop "+t1+"` does") {
+		t.Errorf("body %q", q.Body)
+	}
+	call(t, *s, op, Request{Op: "resolve", ReplyTo: q.ID, Body: q.Choices[1]})
+	sawRefusals(t, s, r)
+	sawRefusals(t, s, r)
+	st := mustSnapshot(t, *s)
+	if notes := coordinatorNotes(st); len(notes) != 1 || !strings.Contains(notes[0], "The server refused to stop "+t1+" (") {
+		t.Errorf("notes %q", notes)
+	}
+	if len(fleetQuestions(st)) != 1 {
+		t.Errorf("asked again: %+v", fleetQuestions(st))
 	}
 }
