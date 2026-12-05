@@ -52,7 +52,7 @@ The server alone writes its database, a table per record kind; reads are WAL tra
 
 Operator-only `overview` and `plan-detail` each read in one transaction; an `updates` read of one item also returns its questions' statuses (`internal/control/aggregate.go`).
 
-The operator credential is an owner-only regular file. Each dispatch creates an execution credential scoped to its plan or task; workers cannot approve, start coordination or read the operator inbox. Ending an attempt revokes its credential. Credentials are hashed for lookup; a dispatch receipt keeps its token privately for recovery.
+The operator credential is an owner-only regular file. Each dispatch creates an execution credential scoped to its plan or task; workers cannot approve, start coordination or read the operator inbox. Ending an attempt revokes its credential. Credentials are hashed for lookup; a dispatch receipt keeps its token privately for recovery. A credential reaches its host over SSH stdin, into an owner-only run file the window command exports; hooks recover their connection from the worktree's server-session record. Credential files are never collected.
 
 ## Host status
 

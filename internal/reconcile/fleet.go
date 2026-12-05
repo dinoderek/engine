@@ -242,6 +242,11 @@ type Placement struct {
 	// Notify is true when no host could take the item even with every slot
 	// free.
 	Notify bool
+	// Refusing, on a wait, are the host × harness pairs that keep the item
+	// from starting by refusing its launch: each would otherwise take it now,
+	// with a free slot and the harness under its cap. A wait for slots, a
+	// capability or anything else has none.
+	Refusing []Refusing
 }
 
 // Place walks the wanted items in start order and gives each the eligible
@@ -276,49 +281,30 @@ func (f Fleet) Place(wants []Want) []Placement {
 // had a free slot. When none could, why says what each host lacks, and
 // probing is true when a host only waits: for its readiness probe, or for
 // its usage limit to pass. A host this pass already probes a limit on takes
-// no second task with it.
-func (f Fleet) fits(w Want, harness string, probed map[pair]bool) (fits []HostLoad, why string, probing bool) {
+// no second task with it. refusing are the hosts that would take it but for
+// a refused or unlaunchable launch of the harness there.
+func (f Fleet) fits(w Want, harness string, probed map[pair]bool) (fits []HostLoad, why string, probing bool, refusing []Refusing) {
 	if _, ok := f.Caps[harness]; !ok {
-		return nil, fmt.Sprintf("hosts.toml defines no harness %q (a misspelt tier? tiers are deep, standard and light)", harness), false
+		return nil, fmt.Sprintf("hosts.toml defines no harness %q (a misspelt tier? tiers are deep, standard and light)", harness), false, nil
 	}
 	var lacks, waits []string
 	for _, h := range f.Hosts {
-		missing := slices.DeleteFunc(slices.Clone(w.Requires), h.has)
-		ready := h.readiness(w.Repo)
-		refused := f.refused(w, h.Name, harness)
+		v := f.verdict(w, h, harness, probed)
 		switch {
-		case w.Host != "" && h.Name != w.Host:
-			continue
-		case h.Name == w.Avoid:
-			lacks = append(lacks, "the task was moved off "+h.Name)
-		case h.Paused:
-			waits = append(waits, h.Name+" is paused")
-		case !slices.Contains(h.Harnesses, harness):
-			lacks = append(lacks, fmt.Sprintf("%s does not run %s", h.Name, harness))
-		case refused != "":
-			waits = append(waits, refused)
-		case h.Unready() != "":
-			lacks = append(lacks, h.Name+" is unready: "+h.Unready())
-		case h.Unlaunchable(harness) != "":
-			lacks = append(lacks, unlaunchableText(h.Name, harness, h.Unlaunchable(harness)))
-		case h.SignedOut(harness):
-			lacks = append(lacks, signedOutText(h.Name, harness))
-		case len(missing) > 0:
-			lacks = append(lacks, fmt.Sprintf("%s lacks %s", h.Name, strings.Join(missing, ", ")))
-		case ready.Unready != "":
-			lacks = append(lacks, h.Name+" is unready for this repo: "+ready.Unready)
-		case !ready.Known:
-			waits = append(waits, h.Name+" waits for its readiness probe")
-		case probed[pair{h.Name, harness}]:
-			waits = append(waits, fmt.Sprintf("%s on %s is being probed after a usage limit", harness, h.Name))
-		case f.limitWait(h.Name, harness) != "":
-			waits = append(waits, f.limitWait(h.Name, harness))
+		case v.skip:
+		case v.lack != "":
+			lacks = append(lacks, v.lack)
+		case v.wait != "":
+			waits = append(waits, v.wait)
 		default:
 			fits = append(fits, h)
 		}
+		if v.refusing != nil {
+			refusing = append(refusing, *v.refusing)
+		}
 	}
 	if len(fits) > 0 {
-		return fits, "", false
+		return fits, "", false, refusing
 	}
 	if len(lacks) == 0 && len(waits) == 0 {
 		lacks = []string{"hosts.toml has no host"}
@@ -326,21 +312,82 @@ func (f Fleet) fits(w Want, harness string, probed map[pair]bool) (fits []HostLo
 			lacks = []string{"hosts.toml has no host " + w.Host + ", which the task was moved to"}
 		}
 	}
-	return nil, strings.Join(append(waits, lacks...), "; "), len(waits) > 0
+	return nil, strings.Join(append(waits, lacks...), "; "), len(waits) > 0, refusing
 }
 
-// refused says why the item avoids host and harness: its launch there was
-// refused for the host's own setup less than control.RefusedHold ago. It is
-// empty when the item may go there, though status may still say the pair
-// cannot launch.
-func (f Fleet) refused(w Want, host, harness string) string {
+// Refusing is a host × harness whose launch keeps an item from starting,
+// though the host would otherwise take it: the host refused the launch for
+// its own setup less than control.RefusedHold ago, or its status says the
+// harness's binary cannot launch. Reason is the refusal's or the status's,
+// and Since the refusal's first, zero for the status's.
+type Refusing struct {
+	Host, Harness, Reason string
+	Since                 time.Time
+}
+
+// verdict is what one host says to an item with one harness: skip when the
+// item may not go there at all, else what it lacks or waits for, none when
+// it fits. refusing is set when a refused or unlaunchable launch is all
+// that keeps the host from taking it, its slots aside.
+type verdict struct {
+	skip       bool
+	lack, wait string
+	refusing   *Refusing
+}
+
+// verdict is what host h says to item w with harness.
+func (f Fleet) verdict(w Want, h HostLoad, harness string, probed map[pair]bool) verdict {
+	missing := slices.DeleteFunc(slices.Clone(w.Requires), h.has)
+	ready := h.readiness(w.Repo)
+	otherwise := len(missing) == 0 && ready.Known && ready.Unready == "" && h.Unready() == "" && !h.SignedOut(harness) &&
+		!probed[pair{h.Name, harness}] && f.limitWait(h.Name, harness) == ""
+	refusing := func(reason string, since time.Time) *Refusing {
+		if !otherwise {
+			return nil
+		}
+		return &Refusing{Host: h.Name, Harness: harness, Reason: reason, Since: since}
+	}
+	at, refused := f.refused(w, h.Name, harness)
+	switch {
+	case w.Host != "" && h.Name != w.Host:
+		return verdict{skip: true}
+	case h.Name == w.Avoid:
+		return verdict{lack: "the task was moved off " + h.Name}
+	case h.Paused:
+		return verdict{wait: h.Name + " is paused"}
+	case !slices.Contains(h.Harnesses, harness):
+		return verdict{lack: fmt.Sprintf("%s does not run %s", h.Name, harness)}
+	case refused:
+		return verdict{wait: fmt.Sprintf("%s refused to launch %s (%s); it is tried again after %s", h.Name, harness, at.Refusal,
+			at.Ended.Add(control.RefusedHold).UTC().Format(time.RFC3339)), refusing: refusing(at.Refusal, at.RefusedSince)}
+	case h.Unready() != "":
+		return verdict{lack: h.Name + " is unready: " + h.Unready()}
+	case h.Unlaunchable(harness) != "":
+		return verdict{lack: unlaunchableText(h.Name, harness, h.Unlaunchable(harness)), refusing: refusing(h.Unlaunchable(harness), time.Time{})}
+	case h.SignedOut(harness):
+		return verdict{lack: signedOutText(h.Name, harness)}
+	case len(missing) > 0:
+		return verdict{lack: fmt.Sprintf("%s lacks %s", h.Name, strings.Join(missing, ", "))}
+	case ready.Unready != "":
+		return verdict{lack: h.Name + " is unready for this repo: " + ready.Unready}
+	case !ready.Known:
+		return verdict{wait: h.Name + " waits for its readiness probe"}
+	case probed[pair{h.Name, harness}]:
+		return verdict{wait: fmt.Sprintf("%s on %s is being probed after a usage limit", harness, h.Name)}
+	}
+	return verdict{wait: f.limitWait(h.Name, harness)}
+}
+
+// refused is the item's launch on host and harness that the host refused
+// for its own setup less than control.RefusedHold ago, if any: the item
+// avoids the pair until then, though status may still say it cannot launch.
+func (f Fleet) refused(w Want, host, harness string) (control.Attempt, bool) {
 	for _, at := range w.Refused {
 		if at.Host == host && at.Harness == harness && f.Now.Before(at.Ended.Add(control.RefusedHold)) {
-			return fmt.Sprintf("%s refused to launch %s (%s); it is tried again after %s", host, harness, at.Refusal,
-				at.Ended.Add(control.RefusedHold).UTC().Format(time.RFC3339))
+			return at, true
 		}
 	}
-	return ""
+	return control.Attempt{}, false
 }
 
 // heavy reports whether the item requires a heavy capability.
