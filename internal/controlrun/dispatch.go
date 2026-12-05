@@ -100,10 +100,9 @@ func (c *Coordinator) refused(item control.Item, at control.Attempt, version int
 }
 
 // refusalKey is the notice key of a refused launch: one per attempt and
-// distinct reason, as recoveryKey's for an unresolved outcome.
+// distinct reason, told apart as recoveryKey tells errors apart.
 func refusalKey(attempt, reason string) string {
-	sum := sha256.Sum256([]byte(reason))
-	return "refused/" + attempt + "/" + hex.EncodeToString(sum[:6])
+	return "refused/" + attempt + "/" + distinct(reason)
 }
 
 // recoveryKey is the notice key of a dispatch's unresolved outcome: one per
@@ -112,9 +111,14 @@ func refusalKey(attempt, reason string) string {
 // window, pane and session ids are masked, since each try opens a new window
 // and tmux never reuses an id, so the same failure would differ every pass.
 func recoveryKey(attempt string, err error) string {
-	first, _, _ := strings.Cut(err.Error(), "\n")
+	return "dispatch/" + attempt + "/" + distinct(err.Error())
+}
+
+// distinct is a short hash of text's first line, tmux ids masked.
+func distinct(text string) string {
+	first, _, _ := strings.Cut(text, "\n")
 	sum := sha256.Sum256([]byte(tmuxID.ReplaceAllString(first, "$1#")))
-	return "dispatch/" + attempt + "/" + hex.EncodeToString(sum[:6])
+	return hex.EncodeToString(sum[:6])
 }
 
 // tmuxID is a tmux window (@3), pane (%12) or session ($1) id.
@@ -210,7 +214,8 @@ func movedKickoff(tx *control.Tx, at control.Attempt) string {
 		if control.Number(o.ID) >= control.Number(at.ID) {
 			continue
 		}
-		if control.Number(o.ID) > control.Number(prev.ID) {
+		// A refused dispatch opened nothing: the move before it still holds.
+		if o.Reason != control.EndRefused && control.Number(o.ID) > control.Number(prev.ID) {
 			prev = o
 		}
 		if o.Reason == control.EndMoved && o.MovedBlind && !o.MoveReleased {

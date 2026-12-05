@@ -1,6 +1,7 @@
 package controlrun
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -47,7 +48,7 @@ func TestAConfigRefusalIsRedispatchedToAnotherPairWithOneUpdate(t *testing.T) {
 	}
 	ended := updatesOf(t, c, task.ID, "execution-ended")
 	want := "refused: devbox cannot launch claude: host devbox does not run claude. Ended the dispatch; the task goes to the next eligible host and harness."
-	if len(ended) != 1 || ended[0].Body != want {
+	if len(ended) != 1 || ended[0].Body != want || ended[0].Recipient != "operator" {
 		t.Errorf("refusal updates %+v", ended)
 	}
 	if n := refusedNotices(t, c, task); n != 0 {
@@ -130,6 +131,28 @@ func TestARefusalAtAMovesDestinationKeepsTheMove(t *testing.T) {
 	st, _ := snapshotOf(c.Service.Store)
 	at := st.Attempts[st.Items[task.ID].Attempt]
 	if mac.calls != 1 || devbox.calls != 1 || at.Host != "mac" || at.Reason != control.EndRefused {
-		t.Errorf("after the refusal: mac %d calls, devbox %d, current %+v", mac.calls, devbox.calls, at)
+		t.Fatalf("after the refusal: mac %d calls, devbox %d, current %+v", mac.calls, devbox.calls, at)
+	}
+	// Once the hold has passed and mac accepts, the session that starts
+	// there is still told the operator moved it.
+	mac.refuse = ""
+	now := c.Service.Now().Add(control.RefusedHold)
+	c.Service.Now = func() time.Time { return now }
+	pass(t, c)
+	st, _ = snapshotOf(c.Service.Store)
+	at = st.Attempts[st.Items[task.ID].Attempt]
+	if at.Host != "mac" || at.State != "running" || !strings.Contains(mac.launches[at.RunID].Spawn.Kickoff, "The operator moved this task here from host devbox.") {
+		t.Errorf("the moved task's launch on mac: %+v, kickoff %q", at, mac.launches[at.RunID].Spawn.Kickoff)
+	}
+}
+
+// A refusal's notice key tells reasons apart by their first line, tmux ids
+// masked, as an unresolved outcome's does.
+func TestARefusalsNoticeKeyIgnoresTmuxIDs(t *testing.T) {
+	if refusalKey("a1", "window @3 is open") != refusalKey("a1", "window @4 is open\nmore") {
+		t.Error("tmux ids or later lines tell refusals apart")
+	}
+	if refusalKey("a1", "window @3 is open") == refusalKey("a1", "the branch is taken") || refusalKey("a1", "x") == refusalKey("a2", "x") {
+		t.Error("distinct reasons or attempts share a key")
 	}
 }

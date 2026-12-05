@@ -191,3 +191,67 @@ func TestTheDispatchUpdateNamesHostHarnessAndRule(t *testing.T) {
 		t.Errorf("without a rule: %q", got)
 	}
 }
+
+// inbox is the operator inbox's bodies about item.
+func inbox(t *testing.T, s Service, item string) []string {
+	t.Helper()
+	out := call(t, s, op, Request{Op: "inbox"})
+	var bodies []string
+	for _, u := range out.Updates {
+		if u.Item == item {
+			bodies = append(bodies, u.Body)
+		}
+	}
+	return bodies
+}
+
+// A config refusal's update reaches the operator's inbox the first time a
+// host, harness and reason refuse the task; a repeat of the same refusal on
+// a later attempt is recorded but not sent again, and a new reason is.
+func TestAConfigRefusalTellsTheOperatorOncePerPairAndReason(t *testing.T) {
+	s := service(t)
+	task, at := dispatching(t, s)
+	refuse(t, s, Refusal{Attempt: at.ID, Version: task.Version, Reason: "host devbox does not run claude", Cause: "config", End: true})
+	if got := inbox(t, s, task.ID); len(got) != 1 || !strings.Contains(got[0], "devbox cannot launch claude: host devbox does not run claude") {
+		t.Fatalf("inbox %q", got)
+	}
+	for i, reason := range []string{"host devbox does not run claude", "no adapter for claude"} {
+		st, err := s.Store.snapshot()
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, out := dispatch(t, s, st.Items[task.ID])
+		refuse(t, s, Refusal{Attempt: out.Attempt.ID, Version: out.Item.Version, Reason: reason, Cause: "config", End: true})
+		if got := inbox(t, s, task.ID); len(got) != i+1 {
+			t.Errorf("refusal %q: inbox %q", reason, got)
+		}
+	}
+}
+
+// A refused resume of a task in the merge queue keeps it in review, and its
+// place; it is dispatched again.
+func TestAConfigRefusalOfAQueuedResumeKeepsItInReview(t *testing.T) {
+	s := service(t)
+	task, worker, at := running(t, s)
+	call(t, s, worker, Request{Op: "state", ID: task.ID, Version: 2, State: "in-review", Item: Item{PR: good().PR}})
+	call(t, s, worker, ready(task.ID, good()))
+	if _, err := s.EndDead(at.ID, "gone", ""); err != nil {
+		t.Fatal(err)
+	}
+	st, err := s.Store.snapshot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, out := dispatch(t, s, st.Items[task.ID])
+	refuse(t, s, Refusal{Attempt: out.Attempt.ID, Version: out.Item.Version, Reason: "missing", Cause: "config", End: true})
+	st, err = s.Store.snapshot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if item := st.Items[task.ID]; item.State != "in-review" || !Vanished(st.tx(), item) {
+		t.Errorf("task %+v", item)
+	}
+	if q := call(t, s, op, Request{Op: "merge-queue", ID: task.Repo}).Queue; len(q) != 1 {
+		t.Errorf("queue %+v", q)
+	}
+}

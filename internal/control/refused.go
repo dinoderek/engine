@@ -57,7 +57,9 @@ type Refusal struct {
 // Refused records a refused launch on its dispatching attempt, in one
 // transaction: the first refusal's time, the count and the latest reason
 // and cause. A refusal to End ends a task's attempt EndRefused, uncounted,
-// returns a running task to todo, and posts one update; the next pass places
+// returns a running task to todo, and posts one update, to the operator
+// unless an earlier attempt of the task ended refused on the same host and
+// harness for the same reason; the next pass places
 // the task again, avoiding that host and harness for RefusedHold. An attempt
 // that is no longer its item's dispatching one, or an item whose version
 // moved, is a 409 that writes nothing. It returns the attempt as recorded.
@@ -87,13 +89,25 @@ func (s Service) Refused(r Refusal) (Attempt, error) {
 				item.State = "todo"
 			}
 			tx.PutItem(item)
-			tx.AppendUpdate(Actor{Name: "coordinator", Role: "coordinator"}, Request{ID: item.ID}, "execution-ended", EndRefused+": "+refusedText(at), s.now())
+			told := Request{ID: item.ID}
+			if !refusedBefore(tx, at) {
+				told.Recipient = "operator"
+			}
+			tx.AppendUpdate(Actor{Name: "coordinator", Role: "coordinator"}, told, "execution-ended", EndRefused+": "+refusedText(at), s.now())
 		}
 		tx.PutAttempt(at)
 		out = at
 		return nil
 	})
 	return out, err
+}
+
+// refusedBefore reports whether an earlier attempt of at's item ended
+// refused on at's host and harness for at's reason: the operator was told.
+func refusedBefore(tx *Tx, at Attempt) bool {
+	return slices.ContainsFunc(tx.AttemptsFor(at.Item), func(o Attempt) bool {
+		return o.ID != at.ID && o.Reason == EndRefused && o.Host == at.Host && o.Harness == at.Harness && o.Refusal == at.Refusal
+	})
 }
 
 // refusedText says that at's host cannot launch its harness, and that the
