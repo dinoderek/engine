@@ -81,41 +81,56 @@ type refusals map[string]map[string]RefusedAsk
 //     ResolutionStarted.
 func (s Service) SawRefusals(hosts []string, reads []RefusedRead) error {
 	return s.write(func(tx *Tx) error {
-		all := refusals{}
 		for _, r := range reads {
 			hosts = append(hosts, r.Host)
 		}
-		for _, host := range hosts {
-			if rec := tx.Host(host); len(rec.Refusals) > 0 {
-				all[host] = rec.Refusals
+		all := loadRefusals(tx, hosts)
+		had := slices.Collect(maps.Keys(all))
+		var err error
+		all.each(func(host, harness string) {
+			if err == nil {
+				err = s.settleRefused(tx, all, host, harness)
 			}
-		}
-		before := maps.Clone(all)
-		for _, host := range slices.Sorted(maps.Keys(all)) {
-			for _, harness := range slices.Sorted(maps.Keys(all[host])) {
-				if err := s.settleRefused(tx, all, host, harness); err != nil {
-					return err
-				}
-			}
+		})
+		if err != nil {
+			return err
 		}
 		read := all.read(tx, reads, s.now())
-		for _, host := range slices.Sorted(maps.Keys(all)) {
-			for _, harness := range slices.Sorted(maps.Keys(all[host])) {
-				s.askRefused(tx, all, host, harness, read)
-			}
-		}
+		all.each(func(host, harness string) { s.askRefused(tx, all, host, harness, read) })
 		for _, host := range slices.Sorted(maps.Keys(all)) {
 			rec := tx.Host(host)
 			rec.Refusals = all[host]
 			if len(rec.Refusals) == 0 {
 				rec.Refusals = nil
 			}
-			if _, had := before[host]; had || rec.Refusals != nil {
+			if slices.Contains(had, host) || rec.Refusals != nil {
 				tx.PutHost(host, rec)
 			}
 		}
 		return nil
 	})
+}
+
+// loadRefusals is what hosts' records keep of the items they keep from
+// starting.
+func loadRefusals(tx *Tx, hosts []string) refusals {
+	all := refusals{}
+	for _, host := range hosts {
+		if rec := tx.Host(host); len(rec.Refusals) > 0 {
+			all[host] = rec.Refusals
+		}
+	}
+	return all
+}
+
+// each calls do for every host × harness of all, in host then harness
+// order, as they are when it starts.
+func (all refusals) each(do func(host, harness string)) {
+	for _, host := range slices.Sorted(maps.Keys(all)) {
+		for _, harness := range slices.Sorted(maps.Keys(all[host])) {
+			do(host, harness)
+		}
+	}
 }
 
 // set puts ask as host × harness's, dropping it once no item waits there.
