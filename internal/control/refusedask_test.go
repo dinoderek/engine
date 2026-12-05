@@ -100,7 +100,7 @@ func TestAWaitStartsAtTheFirstRefusalAndOutlastsAPassThatDoesNotReadIt(t *testin
 
 // Items on one host × harness share a question: a second item replaces a
 // question about one, resolving it as superseded, and a third joins the
-// question covering two. Another pair asks its own.
+// question covering two.
 func TestItemsKeptFromStartingByOnePairShareOneQuestion(t *testing.T) {
 	s, tasks, now := refusing(t)
 	t1, t2, t3 := tasks[0].ID, tasks[1].ID, tasks[2].ID

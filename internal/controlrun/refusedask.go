@@ -10,8 +10,8 @@ import (
 // their launch: it records how long each has waited, asks about those that
 // have waited control.RefusedAskAfter, runs the operator's answers and
 // resolves questions whose items started (control.Service.SawRefusals). It
-// reads each plan as its pass will decide it, after the pass's recovery of
-// dispatches recorded their refusals.
+// reads every coordinated plan as placement would place it now; a refusal a
+// plan's own recovery records later this pass is read on the next.
 func (c *Coordinator) sawRefusals(fleet reconcile.Fleet) {
 	var reads []control.RefusedRead
 	var hosts []string
