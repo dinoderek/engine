@@ -284,17 +284,18 @@ func (f Fleet) fits(w Want, harness string, probed map[pair]bool) (fits []HostLo
 	for _, h := range f.Hosts {
 		missing := slices.DeleteFunc(slices.Clone(w.Requires), h.has)
 		ready := h.readiness(w.Repo)
+		refused := f.refused(w, h.Name, harness)
 		switch {
 		case w.Host != "" && h.Name != w.Host:
 			continue
 		case h.Name == w.Avoid:
 			lacks = append(lacks, "the task was moved off "+h.Name)
-		case f.refused(w, h.Name, harness) != "":
-			waits = append(waits, f.refused(w, h.Name, harness))
 		case h.Paused:
 			waits = append(waits, h.Name+" is paused")
 		case !slices.Contains(h.Harnesses, harness):
 			lacks = append(lacks, fmt.Sprintf("%s does not run %s", h.Name, harness))
+		case refused != "":
+			waits = append(waits, refused)
 		case h.Unready() != "":
 			lacks = append(lacks, h.Name+" is unready: "+h.Unready())
 		case h.Unlaunchable(harness) != "":

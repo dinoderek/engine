@@ -110,3 +110,23 @@ func TestPlacementNamesTheRuleThatPickedTheHarness(t *testing.T) {
 		t.Errorf("pinned planner dispatch %+v", got)
 	}
 }
+
+// A move's destination outlives a refused dispatch there: the task still
+// goes only where the move sends it, and still avoids the host it was moved
+// off.
+func TestAMoveOutlivesARefusalAtItsDestination(t *testing.T) {
+	moved := control.Attempt{ID: "a8", Host: "devbox", State: "ended", Reason: control.EndMoved, MoveHarness: "codex"}
+	r := refusedOn(task(2, "todo"), "laptop", "codex", time.Minute)
+	r.Moved = moved
+	if w := want(r); w.Avoid != "devbox" || w.Harness != "codex" || w.Pin != control.RuleMove || len(w.Refused) != 1 {
+		t.Errorf("want %+v", w)
+	}
+	moved.MoveHost = "laptop"
+	r.Moved = moved
+	if w := want(r); w.Host != "laptop" || w.Avoid != "" {
+		t.Errorf("want %+v", w)
+	}
+	if w := want(refusedOn(task(2, "todo"), "laptop", "codex", time.Minute)); w.Host != "" || w.Avoid != "" || w.Harness != "" {
+		t.Errorf("without a move: %+v", w)
+	}
+}

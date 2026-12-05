@@ -111,3 +111,25 @@ func TestAPlannersConfigRefusalKeepsRetrying(t *testing.T) {
 		t.Errorf("%d refusal notices for one reason, want 1", n)
 	}
 }
+
+// A task the operator moved to a host that then refuses it for its own
+// setup waits for that host, rather than going back where it was moved
+// off.
+func TestARefusalAtAMovesDestinationKeepsTheMove(t *testing.T) {
+	c, devbox, _, _, task := setup(t)
+	pass(t, c)
+	pass(t, c)
+	claim(t, c, task)
+	mac := twoHosts(c, devbox)
+	c.Service.Hosts = readHosts(c, "devbox", "mac")
+	mac.refuse, mac.refuseCause = "host mac does not run claude", hostops.CauseConfig
+	execute(t, c.Service, control.Request{Op: "task-move", ID: task.ID, Move: &control.MoveRequest{Host: "mac"}})
+	for range 4 {
+		pass(t, c)
+	}
+	st, _ := snapshotOf(c.Service.Store)
+	at := st.Attempts[st.Items[task.ID].Attempt]
+	if mac.calls != 1 || devbox.calls != 1 || at.Host != "mac" || at.Reason != control.EndRefused {
+		t.Errorf("after the refusal: mac %d calls, devbox %d, current %+v", mac.calls, devbox.calls, at)
+	}
+}

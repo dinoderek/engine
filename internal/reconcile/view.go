@@ -35,8 +35,12 @@ type Item struct {
 	// when the item has no attempt or its attempt vanished.
 	Session *Session
 	// Vanished is true when the current attempt ended vanished, in an early
-	// death or by a move: the task is dispatched again.
+	// death, by a move or refused: the task is dispatched again.
 	Vanished bool
+	// Moved is the operator's move the next dispatch still follows when the
+	// current attempt, its dispatch, ended refused (control.EndRefused); a
+	// current attempt that ended moved is its own move.
+	Moved control.Attempt
 	// Question is the item's own unresolved operator question, or 0.
 	Question int
 	// PlanHold is the open plan question that keeps the task from a new
