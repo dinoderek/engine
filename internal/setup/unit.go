@@ -30,7 +30,8 @@ type unitFault struct{ problem, fix string }
 
 // serverUnit refuses, on a Linux server host, a unit that would not bring the
 // server back after a reboot or a crash (not enabled, no restart, no linger)
-// and a session tmux that stopping the unit would kill. It only reads: it
+// and a session tmux that stopping the unit would kill; and a recorded
+// dashboard unit that is not enabled or does not restart. It only reads: it
 // never starts, stops or restarts the unit. A server host that records no
 // unit gets a note.
 func (r *runner) serverUnit() (harness.Outcome, error) {
@@ -46,9 +47,15 @@ func (r *runner) serverUnit() (harness.Outcome, error) {
 			"so it will not return after a reboot; record its unit (" + unitDoc + ")"), nil
 	}
 	unit := r.host.Services.Server
+	checks := []unitCheck{{unit, r.unitEnabled}, {unit, r.unitRestarts}, {unit, r.unitLingers}, {unit, r.unitTmux}}
+	passed := unit + " enabled, restarts, lingers; the session tmux is outside it"
+	if ui := r.host.Services.UI; ui != "" {
+		checks = append(checks, unitCheck{ui, r.unitEnabled}, unitCheck{ui, r.unitRestarts})
+		passed += "; " + ui + " enabled, restarts"
+	}
 	var faults []unitFault
-	for _, check := range []func(string) (*unitFault, error){r.unitEnabled, r.unitRestarts, r.unitLingers, r.unitTmux} {
-		f, err := check(unit)
+	for _, c := range checks {
+		f, err := c.check(c.unit)
 		if err != nil {
 			return harness.Outcome{}, err
 		}
@@ -57,9 +64,15 @@ func (r *runner) serverUnit() (harness.Outcome, error) {
 		}
 	}
 	if len(faults) == 0 {
-		return harness.Passed(unit + " enabled, restarts, lingers; the session tmux is outside it"), nil
+		return harness.Passed(passed), nil
 	}
 	return r.unitOpen(faults), nil
+}
+
+// unitCheck is one read of the unit step, on one unit.
+type unitCheck struct {
+	unit  string
+	check func(string) (*unitFault, error)
 }
 
 // unitOpen is the open item for faults: every problem, then the commands that
@@ -76,7 +89,7 @@ func (r *runner) unitOpen(faults []unitFault) harness.Outcome {
 	if len(fixes) > 0 {
 		command = r.t.onHost(strings.Join(fixes, "; "), true)
 	}
-	return harness.Open("the server would not come back or would lose its sessions: "+strings.Join(problems, "; ")+" ("+unitDoc+")", command)
+	return harness.Open("the server or its dashboard would not come back, or the server would lose its sessions: "+strings.Join(problems, "; ")+" ("+unitDoc+")", command)
 }
 
 // unitEnabled faults a unit that systemd does not start at login.

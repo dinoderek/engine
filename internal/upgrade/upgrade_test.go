@@ -48,7 +48,7 @@ func TestUpgradeRunsInOrder(t *testing.T) {
 	}
 	wantOutput(t, f, "engine upgrade: 2a08a0c (go1.27.3), the head of main",
 		"box   d8c1744  2a08a0c  0.9.0   set up", "lab   d8c1744  2a08a0c  0.9.0   set up", "mac   d8c1744  2a08a0c  0.9.0   set up",
-		"server: engine-server.service on box was backed up to", "every host is upgraded", "engine ui is not restarted")
+		"server: engine-server.service on box was backed up to", "every host is upgraded", "engine ui is not restarted: record its unit as ui in [host.box.services]")
 }
 
 // The upgrade marks its start on the server before its first change, and

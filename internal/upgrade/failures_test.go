@@ -140,3 +140,39 @@ func TestUpgradePluginUpdateStaysOpen(t *testing.T) {
 		}
 	})
 }
+
+// A server host that records its dashboard's unit gets it restarted after
+// the server starts and before the other hosts' setups.
+func TestUpgradeRestartsTheDashboard(t *testing.T) {
+	f := newFleet(t).withUI()
+	if closed, err := f.run(false); err != nil || !closed {
+		t.Fatalf("Run = %v, %v:\n%s", closed, err, f.out.String())
+	}
+	wantChanges(t, f, "box: stop", "box: backup", "mac: install", "mac: plug refresh", "mac: plug update",
+		"setup box", "box: start", "box: restart", "setup mac", "setup lab")
+	wantOutput(t, f, "8. on box: systemctl --user restart engine-ui.service\n", "engine ui: engine-ui.service on box restarted")
+	if strings.Contains(f.out.String(), "not restarted") {
+		t.Errorf("a restarted dashboard is not reported as not restarted:\n%s", f.out.String())
+	}
+}
+
+// A dashboard restart that fails is open, and the rest of the fleet is
+// still set up.
+func TestUpgradeDashboardRestartStaysOpen(t *testing.T) {
+	f := newFleet(t).withUI()
+	f.nodes["box"].ui = 1
+	wantOpen(t, f)
+	wantChanges(t, f, "box: stop", "box: backup", "mac: install", "mac: plug refresh", "mac: plug update",
+		"setup box", "box: start", "box: restart", "setup mac", "setup lab")
+	wantOutput(t, f, "the dashboard's restart failed: exit status 1",
+		"ssh dev@box 'systemctl --user restart engine-ui.service'", "engine ui: engine-ui.service on box was not restarted")
+}
+
+// A failure before the start skips the dashboard's restart, and says so.
+func TestUpgradeSkipsTheDashboardAfterAFailure(t *testing.T) {
+	f := newFleet(t).withUI()
+	f.nodes["mac"].install = 1
+	wantOpen(t, f)
+	wantChanges(t, f, "box: stop", "box: backup", "mac: install", "box: start")
+	wantOutput(t, f, "engine ui: engine-ui.service on box was not restarted")
+}

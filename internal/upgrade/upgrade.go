@@ -131,8 +131,9 @@ type fleet struct {
 	opens []openItem
 	// stopped is set once the stop has been tried, started once the start
 	// has run; backedUp once the backup is written, answered once the
-	// started server answers.
-	stopped, started, backedUp, answered bool
+	// started server answers; uiRestarted once the dashboard's unit
+	// restarts.
+	stopped, started, backedUp, answered, uiRestarted bool
 }
 
 // hostResult is one host's line in the report.

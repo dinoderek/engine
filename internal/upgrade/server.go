@@ -87,3 +87,24 @@ func (f *fleet) answers() bool {
 	}
 	return false
 }
+
+// restartUI restarts the dashboard's unit, after setup replaced the binary
+// it runs; restart also starts a unit that was stopped. A failure stays
+// open and the other hosts are still set up.
+func (f *fleet) restartUI(out io.Writer) bool {
+	line, _ := f.server.UIShellLine(hosts.ServerRestart)
+	f.uiRestarted = f.runOn(f.server, line, "the dashboard's restart", out)
+	return true
+}
+
+// uiState is how the run left the dashboard.
+func (f *fleet) uiState() string {
+	ui := f.server.Services.UI
+	switch {
+	case ui == "":
+		return "engine ui is not restarted: record its unit as ui in [host." + f.server.Name + ".services], or restart it by hand where it runs"
+	case f.uiRestarted:
+		return "engine ui: " + ui + " on " + f.server.Name + " restarted"
+	}
+	return "engine ui: " + ui + " on " + f.server.Name + " was not restarted"
+}

@@ -67,6 +67,8 @@ type node struct {
 	// The exit codes of what changes it: the server's stop, backup and
 	// start, the install, and its setup.
 	stop, backup, start, install, setup int
+	// ui is the exit code of the dashboard's restart.
+	ui int
 	// installs is what go install leaves at ~/.local/bin/engine; "" is the
 	// commit asked for.
 	installs string
@@ -119,6 +121,16 @@ func newFleet(t *testing.T) *fakeFleet {
 		nodes: map[string]*node{"mac": {name: "mac", rev: oldSHA}, "box": {name: "box", rev: oldSHA}, "lab": {name: "lab", rev: oldSHA}}}
 	f.adapter = &harnesstest.Fake{Called: "claude", PluginVersion: "0.9.0",
 		PluginUpdate: []string{"plug refresh", "plug update"}}
+	return f
+}
+
+// withUI records engine-ui.service as box's dashboard unit.
+func (f *fakeFleet) withUI() *fakeFleet {
+	path := filepath.Join(f.home, ".config", "engine", "hosts.toml")
+	toml := strings.Replace(fleetTOML, `server = "engine-server.service"`, "server = \"engine-server.service\"\nui = \"engine-ui.service\"", 1)
+	if err := os.WriteFile(path, []byte(toml), 0o600); err != nil {
+		f.t.Fatal(err)
+	}
 	return f
 }
 
@@ -264,6 +276,8 @@ func (f *fakeFleet) change(n *node, cmd string) int {
 			f.up = true
 		}
 		return n.start
+	case cmd == "systemctl --user restart engine-ui.service":
+		return n.ui
 	case strings.Contains(cmd, "serve --backup"):
 		return n.backup
 	case strings.HasPrefix(cmd, "GOBIN="):

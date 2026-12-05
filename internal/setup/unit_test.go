@@ -25,6 +25,8 @@ type unitState struct {
 	statusFails  bool   // engine host status answers an error
 	statusGarble bool   // engine host status answers no JSON
 	notFound     bool   // systemctl and loginctl know nothing of the unit
+	uiEnabled    string // the dashboard unit's is-enabled answer; "" is enabled
+	uiRestart    string // its Restart's value; "" is on-failure
 }
 
 // answer is the host's reply to the unit step's reads.
@@ -65,6 +67,12 @@ func (u unitState) answer(cmd string, out, errOut io.Writer) (int, bool) {
 		return 0, true
 	case "engine host status --json":
 		return u.status(out), true
+	case "systemctl --user is-enabled engine-ui.service":
+		fmt.Fprintln(out, orDefault(u.uiEnabled, "enabled"))
+		return map[bool]int{true: 0, false: 1}[orDefault(u.uiEnabled, "enabled") == "enabled"], true
+	case "systemctl --user show -p Restart engine-ui.service":
+		fmt.Fprintf(out, "Restart=%s\n", orDefault(u.uiRestart, "on-failure"))
+		return 0, true
 	}
 	return 0, false
 }
@@ -94,6 +102,52 @@ func unitRig(t *testing.T) *rig {
 	r.home = callerHomeWith(t, hostsTOML+servicesTOML)
 	r.box = settledBox(r.home)
 	return r
+}
+
+func orDefault(s, def string) string {
+	if s == "" {
+		return def
+	}
+	return s
+}
+
+// uiRig is unitRig with box also recording its dashboard's unit.
+func uiRig(t *testing.T) *rig {
+	t.Helper()
+	r := newRig(t)
+	r.home = callerHomeWith(t, hostsTOML+servicesTOML+"ui = \"engine-ui.service\"\n")
+	r.box = settledBox(r.home)
+	return r
+}
+
+func TestAGoodDashboardUnitPasses(t *testing.T) {
+	r := uiRig(t)
+	if !mustRun(t, r, "box") {
+		t.Fatalf("items left open:\n%s", r.out.String())
+	}
+	if want := "the session tmux is outside it; engine-ui.service enabled, restarts)"; !strings.Contains(r.out.String(), want) {
+		t.Errorf("want %q in:\n%s", want, r.out.String())
+	}
+}
+
+func TestABadDashboardUnitRefusesWithItsFix(t *testing.T) {
+	r := uiRig(t)
+	r.box.unit = unitState{uiEnabled: "disabled", uiRestart: "no"}
+	if mustRun(t, r, "box") {
+		t.Fatal("closed")
+	}
+	out := r.out.String()
+	for _, want := range []string{
+		"5. server unit: OPEN", "engine-ui.service is not enabled (disabled)", "engine-ui.service has Restart=no",
+		"'systemctl --user enable engine-ui.service; systemctl --user edit engine-ui.service'",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("want %q in:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "engine-server.service is not enabled") {
+		t.Errorf("the server's good unit was faulted:\n%s", out)
+	}
 }
 
 func TestAGoodUnitPasses(t *testing.T) {
