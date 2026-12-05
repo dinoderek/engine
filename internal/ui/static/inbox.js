@@ -204,10 +204,13 @@ window.engine.inbox = function (ctx) {
     }
   }
 
+  // actions builds a card's controls: a question's choices as one list of
+  // rows, and the buttons that go under the note.
   function actions(e) {
     const c = e.card;
     const note = () => e.note.value.trim();
     const answer = (extra) => send(e, "/api/updates/" + c.update + "/resolve", Object.assign(note() ? { note: note() } : {}, extra), { message: "Answered.", clear: true, done: true });
+    const choices = el("div", { class: "choices" });
     const row = el("div", { class: "card-buttons" });
     if (c.kind === "question") {
       (c.choices || []).forEach((text, i) => {
@@ -215,16 +218,16 @@ window.engine.inbox = function (ctx) {
         const b = button(text, "choice" + (rec ? " recommended" : ""), () => answer({ choice: i }));
         if (rec) b.append(el("span", { class: "rec" }, " ★ recommended"));
         e.choices.push(b);
-        row.append(b);
+        choices.append(b);
       });
-      e.answer = button("Answer", "act", () => answer({}));
+      e.answer = button("Answer", "act primary", () => answer({}));
     }
     e.reply = button("Reply", "act", () => send(e, "/api/updates/" + c.update + "/reply", { body: note() }, { message: "Reply sent.", clear: true }));
     if (c.item) e.say = button("Say", "act", () => send(e, "/api/items/" + c.item + "/say", { body: note() }, { message: "Sent.", clear: true }));
-    if (c.kind === "message") e.ack = button("Acknowledge", "act", () => send(e, "/api/updates/" + c.update + "/ack", {}, { message: "Acknowledged.", clear: false, done: true }));
+    if (c.kind === "message") e.ack = button("Acknowledge", "act primary", () => send(e, "/api/updates/" + c.update + "/ack", {}, { message: "Acknowledged.", clear: false, done: true }));
     e.dismiss = button("Dismiss", "act", () => dismiss(c.update));
     row.append(...[e.answer, e.reply, e.say, e.ack, e.dismiss].filter(Boolean));
-    return row;
+    return { choices: e.choices.length ? choices : null, row };
   }
 
   function dismiss(update) {
@@ -243,7 +246,8 @@ window.engine.inbox = function (ctx) {
       sync(e);
     });
     e.result = el("p", { class: "card-result", role: "status" });
-    e.node = el("li", { class: "card " + c.kind, id: "card-" + c.update }, e.statics, e.note, actions(e), e.result);
+    const controls = actions(e);
+    e.node = el("li", { class: "card " + c.kind, id: "card-" + c.update }, e.statics, controls.choices, e.note, controls.row, e.result);
     return e;
   }
 
@@ -254,7 +258,7 @@ window.engine.inbox = function (ctx) {
     e.gone = gone;
     if (json !== e.json) {
       e.json = json;
-      const banner = gone ? el("p", { class: "banner" }, "This is no longer in the inbox; it may have been settled elsewhere.") : "";
+      const banner = gone ? el("p", { class: "notice" }, "This is no longer in the inbox; it may have been settled elsewhere.") : "";
       keep(() => e.statics.replaceChildren(...statics(c), banner));
     }
     sync(e);

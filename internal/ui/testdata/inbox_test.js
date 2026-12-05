@@ -86,6 +86,13 @@ const scenarios = {
       assert.equal(q.querySelector(".card-title").getAttribute("href"), "#/inbox?panel=t8&tab=communications&update=5");
       assert.deepEqual(q.querySelectorAll(".choice").map((b) => b.textContent), ["Hold", "Merge ★ recommended", "Close"]);
       assert.equal(q.querySelectorAll(".recommended").length, 1);
+      assert.deepEqual(q.children.map((n) => n.className), ["card-static", "choices", "note", "card-buttons", "card-result"],
+        "a question's choices are one list of rows, above the note and the buttons");
+      assert.equal(q.querySelector(".card-buttons").querySelectorAll(".choice").length, 0);
+      assert.equal(t.button(5, "Answer").className, "act primary", "answering is the card's primary action");
+      assert.equal(t.button(3, "Acknowledge").className, "act primary", "acknowledging is a message's primary action");
+      assert.equal(t.button(5, "Reply").className, "act");
+      assert.equal(t.card(3).querySelector(".choices"), null, "a message has no choices list");
       assert.equal(q.querySelector(".card-pr").getAttribute("href"), "https://example.test/o/r/change/8");
       assert.ok(q.querySelector(".card-latest").textContent.includes("Pushing the fix"));
       assert.ok(q.querySelector("textarea"), "a note box");
@@ -257,7 +264,8 @@ const scenarios = {
       assert.equal(t.note(5).value, "my careful reasoning");
       assert.equal(fx.storage.getItem("engine.draft.5"), "my careful reasoning");
       assert.equal(c.querySelector(".card-result").textContent, "question already resolved by update 12");
-      assert.ok(c.textContent.includes("no longer in the inbox"));
+      assert.ok(c.querySelector(".notice").textContent.includes("no longer in the inbox"));
+      assert.equal(c.querySelector(".banner"), null, "a settled card is not stale data, so it takes no attention banner");
       assert.equal(t.button(5, "Hold").hasAttribute("disabled"), true);
       assert.equal(t.button(5, "Dismiss").hidden, false);
       await t.tap(5, "Dismiss");

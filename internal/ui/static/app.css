@@ -131,7 +131,8 @@ tr.selected td { background: var(--wash); }
 .author { color: var(--muted); }
 .author.operator { color: var(--ink); font-weight: 600; }
 .message-body { white-space: pre-wrap; margin-top: 4px; }
-.question { padding: 0 6px; border-radius: 4px; font-size: 12px; }
+/* A thread's question badge; an inbox card of a question shares the class name only. */
+.message-head .question { padding: 0 6px; border-radius: 4px; font-size: 12px; }
 .question.open { color: var(--attention); background: var(--attention-ground); }
 .question.resolved { color: var(--done); border: 1px solid var(--done); }
 #more { margin-top: 8px; }
@@ -157,29 +158,39 @@ tr.needs-feedback td { background: var(--attention-ground); }
 @media (max-width: 800px) {
   .plans.single, .plans.single.with-panel { grid-template-columns: 1fr; }
 }
-.inbox { background: var(--ground); border: 1px solid var(--line); border-radius: 8px; padding: 12px; min-width: 0; }
-.inbox-head { font-size: 15px; margin: 0 0 8px; }
+/* The inbox sits on the page ground. A card is no box: a chip, the IDs and
+   title, the body, a question's choices as hairline rows with the
+   recommended one on wash, an underlined note and the buttons, with a
+   hairline under it as under a table row. */
+.inbox { min-width: 0; }
+.inbox-head { margin: 0 0 12px; padding-bottom: 8px; border-bottom: 2px solid var(--ink); font-size: 12px; line-height: 16px; }
 .inbox-bulk { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 8px; }
 .inbox-bulk:has(> button[hidden]):has(> .bulk-result:empty) { display: none; }
 .bulk-result.bad { color: var(--danger); }
 .inbox:focus-visible, .card a:focus-visible, .note:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.cards { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
-.card { background: var(--ground); border: 1px solid var(--line); border-radius: 8px; padding: 12px; min-width: 0; overflow-wrap: anywhere; }
-.card.question { border-left: 4px solid var(--attention); }
-.card-head { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 4px; }
-.badge { padding: 0 8px; border: 1px solid var(--line); border-radius: 4px; font-size: 12px; }
-.badge.question { color: var(--attention); background: var(--attention-ground); border-color: transparent; }
-.badge.class { color: var(--muted); }
-.card-title { font-weight: 600; }
+.cards { list-style: none; margin: 0; padding: 0; }
+.card { padding: 16px 0; border-bottom: 1px solid var(--line); min-width: 0; overflow-wrap: anywhere; }
+.card-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-bottom: 8px; font-size: 12px; line-height: 16px; }
+.badge { padding: 2px 8px; border-radius: 4px; font-weight: 600; color: var(--muted); background: var(--wash); }
+.badge.question { color: var(--attention); background: var(--attention-ground); }
+.badge.class { padding: 0; font-weight: 400; background: none; }
+.card-title { font-size: 18px; line-height: 24px; font-weight: 600; }
+a.card-title { color: var(--ink); text-decoration: none; }
+a.card-title:hover { text-decoration: underline; }
 .card-body { white-space: pre-wrap; margin: 8px 0; }
 .card-links, .card-latest { margin: 4px 0; }
-.note { display: block; width: 100%; margin: 8px 0; padding: 8px; color: var(--ink); background: var(--wash); border: 1px solid var(--line); border-radius: 4px; resize: vertical; }
+.notice { margin: 8px 0 0; padding: 6px 8px; color: var(--ink); background: var(--wash); border-radius: 4px; }
+.choices { display: flex; flex-direction: column; margin: 12px 0; border-top: 1px solid var(--line); }
+.card button.choice { display: block; width: 100%; padding: 9px 8px; text-align: left; color: var(--ink); background: var(--ground); border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+.card button.choice:hover { background: var(--wash); }
+.card button.recommended { background: var(--wash); font-weight: 500; }
+.card button.choice:disabled { color: var(--muted); cursor: default; }
+.rec { color: var(--accent); font-size: 12px; font-weight: 400; }
+.note { display: block; width: 100%; margin: 12px 0; padding: 10px 8px; color: var(--ink); background: var(--wash); border: 0; border-bottom: 1px solid var(--muted); border-radius: 4px 4px 0 0; resize: vertical; }
+.note::placeholder, .sheet-input::placeholder { color: var(--muted); }
 .card-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
 .card button { padding: 6px 14px; }
 .card button[hidden] { display: none; }
-.card button.choice { flex: 1 1 100%; text-align: left; }
-.card button.recommended:not(:disabled) { border-color: var(--accent); background: var(--wash); }
-.rec { color: var(--accent); font-size: 12px; }
 .card-result { margin: 8px 0 0; }
 .card-result:empty { display: none; }
 .card-result.bad { color: var(--danger); }
@@ -204,18 +215,19 @@ tr.needs-feedback td { background: var(--attention-ground); }
 .action-note.bad, .sheet-result.bad { color: var(--danger); }
 .sheet-back { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; padding: 16px; background: var(--scrim); }
 .sheet-back[hidden] { display: none; }
-.sheet { width: 100%; max-width: 440px; max-height: 100%; overflow: auto; overflow-wrap: anywhere; background: var(--ground); color: var(--ink); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
-.sheet h2 { font-size: 16px; margin: 0 0 8px; }
+/* The confirm sheet keeps a surface of its own: the ground, a line border, over the dimmed page. */
+.sheet { width: 100%; max-width: 440px; max-height: 100%; overflow: auto; overflow-wrap: anywhere; background: var(--ground); color: var(--ink); border: 1px solid var(--line); border-radius: 4px; padding: 16px; }
+.sheet h2 { font-size: 18px; line-height: 24px; margin: 0 0 8px; }
 .sheet p { margin: 6px 0; }
 .sheet-state { color: var(--muted); }
-.sheet-field { display: block; margin: 10px 0; color: var(--muted); }
-.sheet-input { display: block; width: 100%; margin-top: 4px; padding: 8px; color: var(--ink); background: var(--wash); border: 1px solid var(--line); border-radius: 4px; }
+.sheet-field { display: block; margin: 12px 0; color: var(--muted); }
+.sheet-input { display: block; width: 100%; margin-top: 4px; padding: 10px 8px; color: var(--ink); background: var(--wash); border: 0; border-bottom: 1px solid var(--muted); border-radius: 4px 4px 0 0; }
 .sheet-input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .sheet-result:empty { display: none; }
 .sheet-buttons { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; }
 @media (max-width: 800px) {
   .sheet-back { align-items: flex-end; padding: 0; }
-  .sheet { max-width: none; max-height: 90%; border-radius: 12px 12px 0 0; }
+  .sheet { max-width: none; max-height: 90%; border-width: 1px 0 0; border-radius: 4px 4px 0 0; }
   .sheet-buttons .act { flex: 1; }
   .act { padding: 8px 14px; }
 }

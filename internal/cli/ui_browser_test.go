@@ -18,7 +18,8 @@ const screenshotsVar = "ENGINE_TEST_SCREENSHOTS"
 // (ui_style_test.go), drives
 // the page from the keyboard, checks the narrow layout, and takes
 // the control server down and up again while an item panel is open, then
-// shows every view at the size of a phone, answers questions and
+// checks the inbox card and confirm sheet in both themes
+// (ui_card_style_test.go), shows every view at the size of a phone, answers questions and
 // acknowledges every message from the inbox (ui_inbox_test.go) and stops a
 // task, and moves a refused dispatch, from the plan view (ui_control_test.go).
 func TestDashboardInBrowser(t *testing.T) {
@@ -55,6 +56,7 @@ func TestDashboardInBrowser(t *testing.T) {
 	sessionsAndOutage(t, b, s, w, shots)
 	narrowLayout(t, b, w, shots)
 	questions := phoneWorld(t, s, w)
+	inboxAndSheetLook(t, b, w, questions, shots)
 	phoneViews(t, b, w, shots)
 	answerOnAPhone(b, s, w, questions, shots)
 	ackAllOnAPhone(b, s, shots)
