@@ -59,24 +59,34 @@ button:disabled { color: var(--muted); background: var(--wash); border-color: va
 .act.primary.danger { color: var(--ground); background: var(--danger); border-color: var(--danger); }
 .act.primary:disabled, .act.danger:disabled { color: var(--muted); background: var(--wash); border-color: var(--line); }
 
-/* Views. */
-.plans { display: grid; grid-template-columns: minmax(260px, 340px) 1fr; gap: 16px; padding: 16px; align-items: start; }
-.list, .pane { background: var(--ground); border: 1px solid var(--line); border-radius: 8px; padding: 12px; min-width: 0; }
-#search { width: 100%; padding: 6px 8px; border: 1px solid var(--line); border-radius: 4px; background: var(--wash); color: var(--ink); }
+/* Views. Rules, not boxes: every pane sits on the page ground, and a
+   hairline divides the plan list, the task pane and the item panel. */
+.plans { display: grid; grid-template-columns: minmax(260px, 340px) 1fr; gap: 0; padding: 16px 0; align-items: start; }
+.inbox, .list, .pane, .sessions, .panel { min-width: 0; padding: 0 16px; background: var(--ground); }
+.list { align-self: stretch; border-right: 1px solid var(--line); }
+#search { width: 100%; padding: 8px; border: 0; border-bottom: 1px solid var(--muted); border-radius: 4px 4px 0 0; background: var(--wash); color: var(--ink); }
+#search::placeholder { color: var(--muted); }
 .filters { display: flex; flex-wrap: wrap; gap: 8px 12px; margin: 8px 0; color: var(--muted); }
 .filters label { display: flex; align-items: center; gap: 4px; }
 .filters select { background: var(--wash); color: var(--ink); border: 1px solid var(--line); border-radius: 4px; }
 .plan-list { list-style: none; margin: 0; padding: 0; }
-.plan-list a { display: block; padding: 8px; border-radius: 4px; text-decoration: none; color: var(--ink); }
+.plan-list { border-top: 1px solid var(--line); }
+.plan-list li { border-bottom: 1px solid var(--line); }
+.plan-list a { display: block; padding: 8px; text-decoration: none; color: var(--ink); }
 .plan-list a[aria-current] { background: var(--wash); }
 .plan-list .meta, .muted { color: var(--muted); font-size: 12px; }
 .empty { color: var(--muted); }
-.pane h2 { font-size: 15px; margin: 0 0 4px; }
-.counts { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 8px 0 12px; }
+/* A view's heading: the title role over a 2px ink rule. */
+.pane h2 { font-size: 24px; line-height: 30px; margin: 0; }
+.plan-head { padding-bottom: 8px; border-bottom: 2px solid var(--ink); }
+.plan-head + .muted { margin-top: 8px; }
+/* Counts take the label role. */
+.counts { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 12px 0; font-size: 12px; line-height: 16px; font-weight: 600; }
 .count b { font-variant-numeric: tabular-nums; margin-right: 4px; }
+/* Tables: label-role heads, hairline rows of at least 40px, the selected row on wash. */
 table { width: 100%; border-collapse: collapse; }
-th, td { text-align: left; padding: 6px 8px; border-top: 1px solid var(--line); vertical-align: top; }
-th { color: var(--muted); font-size: 12px; border-top: 0; }
+th, td { text-align: left; padding: 9px 8px 8px; border-top: 1px solid var(--line); vertical-align: top; }
+th { color: var(--muted); font-size: 12px; line-height: 16px; padding: 4px 8px; border-top: 0; border-bottom: 1px solid var(--line); }
 tr.selected td { background: var(--wash); }
 .group-done { color: var(--done); }
 .group-in-progress { color: var(--accent); }
@@ -95,6 +105,7 @@ tr.selected td { background: var(--wash); }
 .banner { color: var(--attention); background: var(--attention-ground); padding: 6px 8px; border-radius: 4px; margin-bottom: 8px; }
 @media (max-width: 800px) {
   .plans { grid-template-columns: 1fr; }
+  .list { border-right: 0; border-bottom: 1px solid var(--line); padding-bottom: 8px; margin-bottom: 8px; }
   table, thead, tbody, tr, td { display: block; }
   thead { display: none; }
   tr { border-top: 1px solid var(--line); padding: 6px 0; }
@@ -102,18 +113,24 @@ tr.selected td { background: var(--wash); }
   td[data-label]::before { content: attr(data-label) ": "; color: var(--muted); }
 }
 .plans.with-panel { grid-template-columns: minmax(240px, 300px) minmax(0, 1fr) minmax(300px, 420px); }
-.panel { background: var(--ground); border: 1px solid var(--line); border-radius: 8px; padding: 12px; min-width: 0; overflow-wrap: anywhere; }
+/* The item panel: a column after a hairline, its parts divided by hairlines. */
+.panel { align-self: stretch; border-left: 1px solid var(--line); overflow-wrap: anywhere; }
 .panel[hidden], [role="tabpanel"][hidden] { display: none; }
-.panel-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-.panel h2 { font-size: 15px; margin: 8px 0 2px; }
+.panel-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+.panel h2 { font-size: 18px; line-height: 24px; margin: 12px 0 4px; }
 .panel h2:focus { outline: none; }
 .panel [tabindex]:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-[role="tablist"] { display: flex; gap: 4px; margin: 10px 0; border-bottom: 1px solid var(--line); }
-[role="tab"] { border-bottom: 2px solid transparent !important; border-radius: 4px 4px 0 0 !important; }
-[role="tab"][aria-selected="true"] { border-bottom-color: var(--accent) !important; color: var(--accent) !important; }
-.markdown h3, .markdown h4, .markdown h5, .markdown h6 { margin: 12px 0 4px; font-size: 14px; }
+/* Underline tabs, as in the top bar: a 2px ink rule under the current one. */
+[role="tablist"] { display: flex; gap: 16px; margin: 12px 0; border-bottom: 1px solid var(--line); }
+.panel [role="tab"] { padding: 8px 2px; color: var(--muted); background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; font-weight: 500; }
+.panel [role="tab"]:hover { color: var(--ink); }
+.panel [role="tab"][aria-selected="true"] { color: var(--ink); border-bottom-color: var(--ink); }
+.markdown h3, .markdown h4, .markdown h5, .markdown h6 { margin: 16px 0 4px; font-size: 14px; line-height: 22px; }
 .markdown p { margin: 6px 0; }
-.markdown pre { margin: 8px 0; padding: 8px; overflow: auto; background: var(--wash); border: 1px solid var(--line); border-radius: 4px; }
+/* Code and pre on wash in the mono role; a block of code is no box. */
+.markdown code { padding: 1px 4px; background: var(--wash); border-radius: 4px; }
+.markdown pre { margin: 8px 0; padding: 8px; overflow: auto; background: var(--wash); border-radius: 4px; }
+.markdown pre code { padding: 0; background: none; }
 .markdown blockquote { margin: 6px 0; padding-left: 8px; border-left: 3px solid var(--line); color: var(--muted); }
 /* A description's table stays a table on every screen, scrolling if wide. */
 .markdown table { display: block; width: max-content; max-width: 100%; overflow-x: auto; margin: 8px 0; }
@@ -124,9 +141,10 @@ tr.selected td { background: var(--wash); }
 .markdown [align="center"] { text-align: center; }
 .markdown [align="right"] { text-align: right; }
 .messages { list-style: none; margin: 0; padding: 0; }
-.message { padding: 8px; border-top: 1px solid var(--line); border-radius: 4px; }
+.messages { border-bottom: 1px solid var(--line); }
+.message { padding: 8px; border-top: 1px solid var(--line); }
 .message.anchored { background: var(--wash); }
-.message-head { font-size: 12px; }
+.message-head { font-size: 12px; line-height: 16px; }
 /* Only the operator's name is bold; every other author is muted. */
 .author { color: var(--muted); }
 .author.operator { color: var(--ink); font-weight: 600; }
@@ -138,13 +156,13 @@ tr.selected td { background: var(--wash); }
 #more { margin-top: 8px; }
 @media (max-width: 800px) {
   .plans.with-panel { grid-template-columns: 1fr; }
-  .panel { position: fixed; inset: 0; z-index: 10; border-radius: 0; overflow: auto; }
+  /* On a phone the panel is the screen: a surface of its own on the ground. */
+  .panel { position: fixed; inset: 0; z-index: 10; padding: 8px 16px; border-left: 0; overflow: auto; }
 }
-.sessions { background: var(--ground); border: 1px solid var(--line); border-radius: 8px; padding: 12px; min-width: 0; }
 .sessions[hidden], .inbox[hidden], .list[hidden], .pane[hidden] { display: none; }
 .plans.single { grid-template-columns: minmax(0, 1fr); }
 .plans.single.with-panel { grid-template-columns: minmax(0, 1fr) minmax(300px, 420px); }
-.sessions-head { font-size: 15px; margin: 0 0 8px; }
+.sessions-head { margin: 0 0 8px; padding-bottom: 8px; border-bottom: 2px solid var(--ink); font-size: 12px; line-height: 16px; }
 .sessions-head .need { color: var(--attention); background: var(--attention-ground); padding: 1px 8px; border-radius: 4px; font-size: 12px; font-weight: 500; }
 .sessions-head .muted { font-weight: 400; }
 tr.needs-feedback td { background: var(--attention-ground); }
@@ -153,7 +171,9 @@ tr.needs-feedback td { background: var(--attention-ground); }
 .obs-limited, .obs-unknown { color: var(--danger); }
 .obs-waiting, .obs-live { color: var(--muted); }
 .obs-exited { color: var(--muted); text-decoration: line-through; }
-.sessions a[aria-current] { background: var(--wash); outline: 1px solid var(--accent); }
+/* The session whose thread the panel shows is the selected row. */
+.sessions tr:has(a[aria-current]):not(.needs-feedback) td { background: var(--wash); }
+.sessions a[aria-current] { color: var(--ink); }
 .sessions a:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 @media (max-width: 800px) {
   .plans.single, .plans.single.with-panel { grid-template-columns: 1fr; }
@@ -162,7 +182,6 @@ tr.needs-feedback td { background: var(--attention-ground); }
    title, the body, a question's choices as hairline rows with the
    recommended one on wash, an underlined note and the buttons, with a
    hairline under it as under a table row. */
-.inbox { min-width: 0; }
 .inbox-head { margin: 0 0 12px; padding-bottom: 8px; border-bottom: 2px solid var(--ink); font-size: 12px; line-height: 16px; }
 .inbox-bulk { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 8px; }
 .inbox-bulk:has(> button[hidden]):has(> .bulk-result:empty) { display: none; }
@@ -196,7 +215,8 @@ a.card-title:hover { text-decoration: underline; }
 .card-result.bad { color: var(--danger); }
 @media (max-width: 800px) {
   body { font-size: 16px; }
-  .plans { padding: 8px; gap: 8px; }
+  .plans { padding: 8px 0; }
+  .inbox, .list, .pane, .sessions { padding: 0 8px; }
   .bar { flex-wrap: wrap; gap: 0 16px; padding: 0 8px; }
   .bar-end { flex: 1 1 100%; justify-content: space-between; margin-left: 0; padding: 4px 0; }
   /* Every control is a tap target of at least 44px; the size of a link

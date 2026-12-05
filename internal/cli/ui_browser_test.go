@@ -16,7 +16,9 @@ const screenshotsVar = "ENGINE_TEST_SCREENSHOTS"
 // from the acceptance stack, in a headless Chromium-family browser. It
 // checks its colours and fonts in light and dark and its theme control
 // (ui_style_test.go), drives
-// the page from the keyboard, checks the narrow layout, and takes
+// the page from the keyboard, checks the plans, sessions, item panel,
+// thread and Markdown in both themes and at a phone's width
+// (ui_views_style_test.go), checks the narrow layout, and takes
 // the control server down and up again while an item panel is open, then
 // checks the inbox card and confirm sheet in both themes
 // (ui_card_style_test.go), shows every view at the size of a phone, answers questions and
@@ -53,6 +55,7 @@ func TestDashboardInBrowser(t *testing.T) {
 	browsePlans(t, b, w, shots)
 	filtersFit(t, b)
 	readPanels(t, b, w, shots)
+	viewsLook(t, b, w, shots)
 	sessionsAndOutage(t, b, s, w, shots)
 	narrowLayout(t, b, w, shots)
 	questions := phoneWorld(t, s, w)
