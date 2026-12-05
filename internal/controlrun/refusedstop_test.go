@@ -80,7 +80,7 @@ func TestAMovedRefusedDispatchEndsAndGoesToItsTarget(t *testing.T) {
 	if kickoff := mac.launches[next.RunID].Spawn.Kickoff; !strings.Contains(kickoff, "The operator moved this task here from host devbox.") {
 		t.Errorf("kickoff %q", kickoff)
 	}
-	if ends := updatesOf(t, c, task.ID, "execution-ended"); len(ends) != 1 || !strings.Contains(ends[0].Body, "dispatched again as a resume on host mac") {
+	if ends := updatesOf(t, c, task.ID, "execution-ended"); len(ends) != 1 || !strings.Contains(ends[0].Body, "dispatched again on host mac") {
 		t.Errorf("end updates %+v", ends)
 	}
 }
@@ -104,5 +104,19 @@ func TestAMovedRefusedDispatchKeepsItsHostForAnotherHarness(t *testing.T) {
 	}
 	if got := updatesOf(t, c, task.ID, "dispatch"); !strings.HasSuffix(got[len(got)-1].Body, "on devbox, codex (move)") {
 		t.Errorf("dispatch updates %+v", got)
+	}
+}
+
+// A refused dispatch stopped while its plan's coordination is stopped still
+// ends on the next pass, with no launch: the stop's promise holds.
+func TestAStoppedRefusedDispatchEndsWhileCoordinationIsStopped(t *testing.T) {
+	c, h, task, at := refusedTwice(t)
+	plan, _ := snapshotOf(c.Service.Store)
+	execute(t, c.Service, control.Request{Op: "stop", ID: task.Plan, Version: plan.Items[task.Plan].Version})
+	execute(t, c.Service, control.Request{Op: "task-stop", ID: task.ID})
+	pass(t, c)
+	st, _ := snapshotOf(c.Service.Store)
+	if ended := st.Attempts[at.ID]; ended.State != "ended" || ended.Reason != control.EndRefused || ended.Ending != control.EndStopped || h.calls != 2 {
+		t.Fatalf("with coordination stopped: %+v, %d calls", ended, h.calls)
 	}
 }

@@ -138,7 +138,7 @@ func TestMoveOnARefusedDispatchRecordsItsTargetAndTheNextCheckEndsIt(t *testing.
 	if got := out.Attempt; got.State != "dispatching" || got.Ending != EndMoved || got.MoveHost != "mac" || got.MoveHarness != "codex" || got.MovedBlind {
 		t.Fatalf("move: attempt %+v", got)
 	}
-	if want := "moved: the operator moved the task; its refused dispatch ends on the coordinator's next pass, and it is dispatched again as a resume on host mac with harness codex"; len(out.Updates) != 1 || out.Updates[0].Kind != "moved" || out.Updates[0].Body != want {
+	if want := "moved: the operator moved the task; its refused dispatch ends on the coordinator's next pass, and it is dispatched again on host mac with harness codex"; len(out.Updates) != 1 || out.Updates[0].Kind != "moved" || out.Updates[0].Body != want {
 		t.Errorf("move: updates %+v", out.Updates)
 	}
 	// A second move, before the pass, changes where it goes.

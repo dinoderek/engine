@@ -246,31 +246,38 @@ func (c *Coordinator) reconcileDispatches(root string, fleet reconcile.Fleet, cf
 			if !ok || at.State != "dispatching" {
 				continue
 			}
-			if err := c.reconcileDispatching(tx, item, at, fleet, cfg); err != nil {
-				return err
+			for _, h := range fleet.Hosts {
+				if h.Name != at.Host || h.Unreachable != "" || h.Status.RunsError != "" {
+					continue
+				}
+				if err := c.reconcileDispatch(tx, item, at, h, cfg); err != nil {
+					return err
+				}
 			}
 		}
 		return nil
 	})
 }
 
-// reconcileDispatching settles item's dispatching attempt at on its host,
-// once a read of the host succeeds. A refused dispatch the operator stopped
-// or moved has nothing in flight on its host, read or not: it ends at once,
-// without a launch.
-func (c *Coordinator) reconcileDispatching(tx *control.Tx, item control.Item, at control.Attempt, fleet reconcile.Fleet, cfg *hosts.Config) error {
-	if at.Ending != "" {
-		if _, err := c.Service.CheckDispatch(item.ID, at.ID); err != nil {
-			c.log("end dispatch %s: %v", at.ID, err)
+// endRefusedDispatches ends each refused dispatch the operator stopped or
+// moved (control.Attempt.Ending), before anything else in a pass, whether
+// or not its plan's coordination runs and its host answers: no launch of it
+// is in flight. CheckDispatch ends it, as it would before a launch.
+func (c *Coordinator) endRefusedDispatches() error {
+	var ending []control.Attempt
+	if err := read(c.Service.Store, func(tx *control.Tx) error {
+		for _, at := range tx.DispatchingAttempts() {
+			if at.Ending != "" {
+				ending = append(ending, at)
+			}
 		}
 		return nil
+	}); err != nil {
+		return err
 	}
-	for _, h := range fleet.Hosts {
-		if h.Name != at.Host || h.Unreachable != "" || h.Status.RunsError != "" {
-			continue
-		}
-		if err := c.reconcileDispatch(tx, item, at, h, cfg); err != nil {
-			return err
+	for _, at := range ending {
+		if _, err := c.Service.CheckDispatch(at.Item, at.ID); err != nil {
+			c.log("end dispatch %s: %v", at.ID, err)
 		}
 	}
 	return nil

@@ -54,7 +54,7 @@ func (s Service) moveTask(tx *Tx, a Actor, r Request) (Response, error) {
 	switch at.State {
 	case "dispatching":
 		at.Ending = EndMoved
-		text = "its refused dispatch ends on the coordinator's next pass, and it is dispatched again as a resume " + moveWhere(at)
+		text = "its refused dispatch ends on the coordinator's next pass, and it is dispatched again " + moveWhere(at)
 	case "running":
 		at.State, at.Ended, at.Reason = "ended", s.now(), EndMoved
 		kind = "execution-ended"

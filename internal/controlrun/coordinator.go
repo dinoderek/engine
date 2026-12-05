@@ -93,6 +93,9 @@ func (c *Coordinator) reconcilePass(ctx context.Context) error {
 	for _, id := range started {
 		c.log("coordinator: started %s: everything it waited on is done", id)
 	}
+	if err = c.endRefusedDispatches(); err != nil {
+		return err
+	}
 	ids, repos, err := c.coordinated()
 	if err != nil || len(ids) == 0 {
 		return err

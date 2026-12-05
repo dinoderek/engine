@@ -59,7 +59,7 @@ func (s Service) endRefusedDispatch(tx *Tx, item Item, at Attempt) {
 	tx.PutItem(item)
 	text := "the operator stopped the task; it is held until resumed"
 	if at.Ending == EndMoved {
-		text = "the operator moved the task; it is dispatched again as a resume " + moveWhere(at)
+		text = "the operator moved the task; it is dispatched again " + moveWhere(at)
 	}
 	tx.AppendUpdate(Actor{Name: "coordinator", Role: "coordinator"}, Request{ID: item.ID}, "execution-ended",
 		EndRefused+": ended the refused dispatch without launching it again, as "+text, s.now())
