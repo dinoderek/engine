@@ -92,6 +92,8 @@ func TestAMissingHarnessBinaryIsRedispatchedSkippedAndPlacedAgain(t *testing.T) 
 		t.Fatalf("the second task's attempts %+v; box opened %q\n%s", got, box.tmux.live(), f.logs)
 	}
 
+	// With the binary back, box, first by name and with free slots, takes
+	// the next task; its card pins the harness, so its update names `card`.
 	writeExec(t, bin, "#!/bin/sh\nexit 0\n")
 	third := f.create(control.Item{Kind: "task", Repo: f.repo.ID, Plan: f.plan.ID, Title: "Add a mode", Harness: "claude",
 		Body: "## Outcome\n\nAdd a mode.\n\n## Tests\n\n- Unit.\n"})

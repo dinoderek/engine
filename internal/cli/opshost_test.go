@@ -30,7 +30,7 @@ type opsHost struct {
 	mu   sync.Mutex
 	// beforeSpawn, when set, runs once before the host's next spawn, as
 	// whatever changes the host between the pass's status read and its
-	// launch would. mu guards it.
+	// launch would. It is guarded by mu.
 	beforeSpawn func()
 	// agents is each Claude session's status by window name, busy when
 	// unset.
