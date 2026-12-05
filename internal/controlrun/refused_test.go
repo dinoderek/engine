@@ -46,7 +46,7 @@ func TestAConfigRefusalIsRedispatchedToAnotherPairWithOneUpdate(t *testing.T) {
 	if at.Host != "mac" || at.State != "running" || len(mac.launches) != 1 || devbox.calls != 1 {
 		t.Fatalf("not redispatched to mac: %+v, mac launches %d, devbox calls %d", at, len(mac.launches), devbox.calls)
 	}
-	ended := updatesOf(t, c, task.ID, "execution-ended")
+	ended := updatesOf(t, c, task.ID, "say")
 	want := "refused: devbox cannot launch claude: host devbox does not run claude. Ended the dispatch; the task goes to the next eligible host and harness."
 	if len(ended) != 1 || ended[0].Body != want || ended[0].Recipient != "operator" {
 		t.Errorf("refusal updates %+v", ended)
@@ -61,7 +61,7 @@ func TestAConfigRefusalIsRedispatchedToAnotherPairWithOneUpdate(t *testing.T) {
 	for range 3 {
 		pass(t, c)
 	}
-	if len(updatesOf(t, c, task.ID, "execution-ended")) != 1 || devbox.calls != 1 {
+	if len(updatesOf(t, c, task.ID, "say")) != 1 || devbox.calls != 1 {
 		t.Error("later passes refused or told again")
 	}
 }

@@ -84,7 +84,7 @@ func TestAConfigRefusalEndsTheAttemptAndReturnsTheTaskToTodo(t *testing.T) {
 	}
 	added := st.Updates[len(before.Updates):]
 	want := "refused: devbox cannot launch claude: host devbox does not run claude. Ended the dispatch; the task goes to the next eligible host and harness."
-	if len(added) != 1 || added[0].Kind != "execution-ended" || added[0].Body != want || added[0].Item != task.ID {
+	if len(added) != 1 || added[0].Kind != "say" || added[0].Recipient != "operator" || added[0].Body != want || added[0].Item != task.ID {
 		t.Errorf("updates %+v", added)
 	}
 	if !Vanished(st.tx(), st.Items[task.ID]) {

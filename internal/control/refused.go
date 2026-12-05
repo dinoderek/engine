@@ -57,8 +57,8 @@ type Refusal struct {
 // Refused records a refused launch on its dispatching attempt, in one
 // transaction: the first refusal's time, the count and the latest reason
 // and cause. A refusal to End ends a task's attempt EndRefused, uncounted,
-// returns a running task to todo, and posts one update, to the operator
-// unless an earlier attempt of the task ended refused on the same host and
+// returns a running task to todo, and posts one message on the task, as the
+// coordinator's notices are: to the operator unless an earlier attempt of the task ended refused on the same host and
 // harness for the same reason; the next pass places
 // the task again, avoiding that host and harness for RefusedHold. An attempt
 // that is no longer its item's dispatching one, or an item whose version
@@ -93,7 +93,7 @@ func (s Service) Refused(r Refusal) (Attempt, error) {
 			if !refusedBefore(tx, at) {
 				told.Recipient = "operator"
 			}
-			tx.AppendUpdate(Actor{Name: "coordinator", Role: "coordinator"}, told, "execution-ended", EndRefused+": "+refusedText(at), s.now())
+			tx.AppendUpdate(Actor{Name: "coordinator", Role: "coordinator"}, told, "say", EndRefused+": "+refusedText(at), s.now())
 		}
 		tx.PutAttempt(at)
 		out = at
