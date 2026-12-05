@@ -35,6 +35,9 @@ func (f *fleet) plan() []action {
 	acts = append(acts, f.pluginActions()...)
 	acts = append(acts, f.setupAction(f.server),
 		action{where: on, show: start + ", then wait until the server answers", always: true, do: f.start})
+	if ui, err := f.server.UIShellLine(hosts.ServerRestart); err == nil {
+		acts = append(acts, action{where: on, show: ui, do: f.restartUI})
+	}
 	for _, h := range f.rest() {
 		acts = append(acts, f.setupAction(h))
 	}

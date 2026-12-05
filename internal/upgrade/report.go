@@ -34,7 +34,7 @@ func (f *fleet) report(out io.Writer) bool {
 			fmt.Fprintf(out, "  %s: %s\n", o.detail, o.command)
 		}
 	}
-	fmt.Fprintln(out, "engine ui is not restarted: restart it by hand where it runs")
+	fmt.Fprintln(out, f.uiState())
 	return len(opens) == 0
 }
 

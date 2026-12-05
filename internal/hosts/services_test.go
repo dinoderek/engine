@@ -23,6 +23,31 @@ func TestServicesLoad(t *testing.T) {
 	}
 }
 
+func TestServicesLoadTheUIUnit(t *testing.T) {
+	c, err := Parse(withServices("manager = \"systemd\"\nserver = \"engine-server.service\"\nui = \"engine-ui.service\"\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := c.Hosts["mac"]
+	if h.Services.UI != "engine-ui.service" {
+		t.Errorf("ui: %+v", h.Services)
+	}
+	if line, err := h.UIShellLine(ServerRestart); err != nil || line != "systemctl --user restart engine-ui.service" {
+		t.Errorf("ui line: %q, %v", line, err)
+	}
+}
+
+func TestUIShellLineRefusesWithoutAUIUnit(t *testing.T) {
+	h := Host{Name: "devbox", Services: Services{Manager: ManagerSystemd, Server: "engine-server.service"}}
+	if _, err := h.UIShellLine(ServerRestart); err == nil || !strings.Contains(err.Error(), "host devbox records no ui unit") {
+		t.Errorf("no ui: %v", err)
+	}
+	h.Services.UI = "engine-ui.service"
+	if _, err := h.UIShellLine("reload"); err == nil || !strings.Contains(err.Error(), `unknown server operation "reload"`) {
+		t.Errorf("unknown op: %v", err)
+	}
+}
+
 func TestNoServicesTableLoadsAsNone(t *testing.T) {
 	c, err := Parse(base)
 	if err != nil {
@@ -60,6 +85,10 @@ func TestServicesRefusals(t *testing.T) {
 		{"manager of the wrong type", "manager = 1\nserver = \"engine-server.service\"\n", "host.mac.services: manager must be a string"},
 		{"server of the wrong type", "manager = \"systemd\"\nserver = [\"engine-server.service\"]\n", "host.mac.services: server must be a string"},
 		{"empty manager", "manager = \"\"\nserver = \"engine-server.service\"\n", "host.mac.services: manager must not be empty"},
+		{"ui without manager", "ui = \"engine-ui.service\"\n", "host.mac.services: ui needs manager"},
+		{"ui not a unit", "manager = \"systemd\"\nserver = \"engine-server.service\"\nui = \"engine ui\"\n", `host.mac.services: ui "engine ui" is not a systemd user unit name`},
+		{"ui is the server", "manager = \"systemd\"\nserver = \"engine-server.service\"\nui = \"engine-server.service\"\n", `ui "engine-server.service" is the server's unit`},
+		{"ui of the wrong type", "manager = \"systemd\"\nserver = \"engine-server.service\"\nui = 1\n", "host.mac.services: ui must be a string"},
 		{"empty server", "manager = \"systemd\"\nserver = \"\"\n", "host.mac.services: server must not be empty"},
 	}
 	for _, c := range cases {

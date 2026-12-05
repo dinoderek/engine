@@ -5,8 +5,7 @@
 ## GitHub access
 
 Each host needs `gh` access to engine and its target repositories, Git
-authentication and commit identity, which engine uses for GitHub calls,
-clones, pushes and PRs. Check with `gh api user` and `gh repo view <owner/repo>`.
+authentication and commit identity. Check with `gh api user` and `gh repo view <owner/repo>`.
 
 On a Mac, keep gh's token out of the login keychain: the `engine` tmux server
 starts over ssh after a reboot and cannot read it, so every gh call in its
@@ -52,22 +51,21 @@ config, and ends with `engine start --check --host <name>`, a suggested
 fresh readiness probe of every repo engine has cloned there
 (`readiness.md`). It builds engine with that commit's go.mod
 `toolchain`, read from GitHub. Setup changes only engine's own files
-(`~/.config/engine/`, `~/.local/bin/engine`, `~/.local/share/engine/`, and on the Mac the watcher's agent in `~/Library/LaunchAgents/`), Claude's plugin, Codex's plugin in your Codex home (through `codex plugin` only,
-never another file in `~/.codex`), and Codex's plugin and daemon in engine's own
-Codex home. For anything else (`~/.bashrc`, `sudo`, `/login`) it prints one
+(`~/.config/engine/`, `~/.local/bin/engine`, `~/.local/share/engine/`, the Mac
+watcher's agent in `~/Library/LaunchAgents/`), the harness plugins (in
+`~/.codex` only through `codex plugin`), and engine's Codex daemon. For anything else (`~/.bashrc`, `sudo`, `/login`) it prints one
 exact command, and it exits 1 while any item is open. With
 no `--host` it checks this host. A host gets only the steps of the harnesses it
 lists.
 
-**Codex, on a host that lists it.** The Mac too. Setup checks that the pinned Codex runs and is signed in, then builds engine's own
-Codex home. Starting engine's
-daemon turns on remote control, which opens a connection to OpenAI's service for
-the ChatGPT and Codex apps. Signing in is yours: setup prints `codex login`, or,
-on another host, `ssh -t <address> codex login --device-auth`. After a reboot rerun
-setup to start engine's daemon. Setup records the daemon it starts; one it did
-not start leaves setup open, since it may hold a session's
-environment: finish its sessions, run the stop command setup prints, and rerun
-setup.
+**Codex, on a host that lists it** (the Mac too). Setup checks the pinned
+Codex runs and is signed in, then builds engine's own Codex home. Engine's
+daemon turns on remote control, a connection to OpenAI's service for the
+ChatGPT and Codex apps. Sign in yourself: setup prints `codex login`, or on
+another host `ssh -t <address> codex login --device-auth`. After a reboot
+rerun setup to start the daemon. A daemon setup did not start leaves it open,
+as it may hold a session's environment: finish its sessions, run the stop
+command setup prints, and rerun setup.
 
 **Claude's one-time prompts.** Nobody is there to answer them in an engine
 window. When the preflight finds one, run `claude --permission-mode auto
@@ -134,8 +132,8 @@ Busy tasks carry on; a session that dies meanwhile is an engine bug
 It refuses, changing nothing, when this host's `config.toml` sets no
 `[server] host`, or the server's host records no `services` table, does
 not answer, or its unit is not active. An unreachable or open host stops
-no others: run the commands the report lists, then rerun it. Restart
-`engine ui` yourself. A Mac server host has no unit: upgrade it by hand,
+no others: run the commands the report lists, then rerun it. It restarts
+a recorded dashboard unit (below), else restart `engine ui` yourself. A Mac server host has no unit: upgrade it by hand,
 in the order above (to back up, `control-server.md`, "Start"),
 with `engine setup` and `engine setup --host <name>` for the setups.
 
@@ -153,7 +151,7 @@ Restart=on-failure
 WantedBy=default.target
 ```
 
-A user unit reads no shell rc file, so its `PATH` must find `tmux`, `ssh`,
+A user unit reads no shell rc, so its `PATH` must find `tmux`, `ssh`,
 `gh`, `git` and the harness CLIs, and ssh to other hosts must work without an
 interactive agent (a usable key, or `SSH_AUTH_SOCK` in the unit). Then run `systemctl --user daemon-reload`,
 `systemctl --user enable --now engine-server.service` and
@@ -169,6 +167,11 @@ host status reports `tmux_unit`, a session tmux inside the unit that a stop
 would end (move it out, ending nothing: `recovery.md`, "2. The server is
 upgraded or restarted"). A server host that records no `services` gets a
 note: its server will not return after a reboot.
+
+**The dashboard's unit.** Run `engine ui` as a unit like the
+server's (`ExecStart=%h/.local/bin/engine ui --host <tailscale name>`),
+enabled, and recorded as `ui = "engine-ui.service"` in the `services` table.
+Setup checks it is enabled and restarts; `engine upgrade` restarts it.
 
 ## Watching a run
 
@@ -196,8 +199,8 @@ when you like:
 A task with many `review` rulings had a weak card (`execution-protocol.md`,
 "Rulings and hard stops"): raise it at the next Prepare.
 
-**Engine bugs.** When the coordinator misses something (a stall it never
-raised, a merge it never made, a state that is wrong), file an issue on
+**Engine bugs.** When the coordinator misses something (a stall, a merge, a
+wrong state), file an issue on
 `dinoderek/engine` with the evidence: the task's `engine updates`, the state
 `engine ps` showed and when, and what you did instead. Work around it only
 through `engine` commands; never restart a server that answers to clear it.
