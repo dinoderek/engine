@@ -19,7 +19,7 @@ type viewLook struct {
 	CurrentLink                  string
 	Head, SessionsHead           string
 	Operator, Other, Anchored    string
-	Rows                         []float64
+	Rows, SessionRows            []float64
 	Code, CodeGround, Pre, PreBy string
 }
 
@@ -36,14 +36,15 @@ const paneOf = `const pane = (id, side) => { const c = getComputedStyle(document
 // table head is in the label role; rows are at least 40px; in a thread the
 // operator's name is bold in ink, another author's muted, and the anchored
 // message on wash; code in a description is mono on wash. At a phone's
-// width the tables stack and the panel fills the screen on the ground.
+// width, checked in dark, the tables stack and the panel fills the
+// screen on the ground.
 func viewsLook(t *testing.T, b *browser, w *world, shots string) {
 	b.viewport(1280, 900, false)
 	defer scheme(b, "")
-	thread := fmt.Sprintf("#/plans/%s/%s?panel=%s&tab=communications&update=%d", w.rollout.ID, w.plansView.ID, w.links.ID, w.linksQuestion)
+	thread := fmt.Sprintf("#/plans/%s/%s?state=all&panel=%s&tab=communications&update=%d", w.rollout.ID, w.plansView.ID, w.links.ID, w.linksQuestion)
 	for _, theme := range []string{"light", "dark"} {
 		scheme(b, theme)
-		visit(b, thread, fmt.Sprintf("document.querySelectorAll('#messages li').length === 3 && document.querySelector('#task-%s.selected') !== null && document.querySelector('.message.anchored') !== null && getComputedStyle(document.body).backgroundColor === %q",
+		visit(b, thread, fmt.Sprintf("document.querySelector('#plans li a') !== null && document.querySelectorAll('#messages li').length === 3 && document.querySelector('#task-%s.selected') !== null && document.querySelector('.message.anchored') !== null && getComputedStyle(document.body).backgroundColor === %q",
 			w.plansView.ID, roleColours[theme].ground))
 		var look viewLook
 		b.value(fmt.Sprintf(`(() => { %s %s
@@ -63,7 +64,8 @@ func viewsLook(t *testing.T, b *browser, w *world, shots string) {
 		b.value(fmt.Sprintf(`(() => { %s %s
 			return { Sessions: pane('sessions', ''), SessionsHead: label(document.querySelector('#sessions th')),
 				SessionSelected: getComputedStyle(document.querySelector('#sessions tr:has(a[aria-current]) td')).backgroundColor,
-				CurrentLink: getComputedStyle(document.querySelector('#sessions a[aria-current]')).textDecorationThickness }; })()`, roleProbe, paneOf), &look)
+				CurrentLink: getComputedStyle(document.querySelector('#sessions a[aria-current]')).textDecorationThickness,
+				SessionRows: [...document.querySelectorAll('#sessions tbody tr')].map((r) => r.getBoundingClientRect().height) }; })()`, roleProbe, paneOf), &look)
 		visit(b, fmt.Sprintf("#/plans/%s?panel=%s", w.rollout.ID, w.rollout.ID), "document.querySelector('#view-description pre code') !== null")
 		b.value(`(() => { const code = getComputedStyle(document.querySelector('#view-description td code')), pre = getComputedStyle(document.querySelector('#view-description pre'));
 			return { Code: code.fontFamily, CodeGround: code.backgroundColor, Pre: pre.backgroundColor, PreBy: pre.borderTopWidth + ' ' + getComputedStyle(document.querySelector('#view-description pre code')).fontFamily }; })()`, &look)
@@ -110,9 +112,12 @@ func checkViews(t *testing.T, theme string, look viewLook) {
 	if look.Operator != "600 12px 16px "+r["ink"] || look.Other != "400 12px 16px "+r["muted"] {
 		t.Errorf("%s: the operator's name %q, another author %q; want bold in ink, the other muted", theme, look.Operator, look.Other)
 	}
-	for _, h := range look.Rows {
+	if len(look.Rows) < 7 || len(look.SessionRows) == 0 {
+		t.Errorf("%s: measured %d plan and task rows and %d session rows; want the plan list, six tasks and the sessions", theme, len(look.Rows), len(look.SessionRows))
+	}
+	for _, h := range append(look.Rows, look.SessionRows...) {
 		if h < 40 {
-			t.Errorf("%s: rows %v; want each at least 40px", theme, look.Rows)
+			t.Errorf("%s: plan and task rows %v, session rows %v; want each at least 40px", theme, look.Rows, look.SessionRows)
 			break
 		}
 	}
