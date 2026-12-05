@@ -181,7 +181,7 @@ a.card-title:hover { text-decoration: underline; }
 .card-links, .card-latest { margin: 4px 0; }
 .notice { margin: 8px 0 0; padding: 6px 8px; color: var(--ink); background: var(--wash); border-radius: 4px; }
 .choices { display: flex; flex-direction: column; margin: 12px 0; border-top: 1px solid var(--line); }
-.card button.choice { display: block; width: 100%; padding: 9px 8px; text-align: left; color: var(--ink); background: var(--ground); border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+.card button.choice { display: block; width: 100%; padding: 8.5px 8px; text-align: left; color: var(--ink); background: var(--ground); border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
 .card button.choice:hover { background: var(--wash); }
 .card button.recommended { background: var(--wash); font-weight: 500; }
 .card button.choice:disabled { color: var(--muted); cursor: default; }
