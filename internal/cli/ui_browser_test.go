@@ -14,7 +14,8 @@ const screenshotsVar = "ENGINE_TEST_SCREENSHOTS"
 
 // TestDashboardInBrowser loads the real dashboard, served by `engine ui`
 // from the acceptance stack, in a headless Chromium-family browser. It
-// drives the page from the keyboard, checks the narrow layout, and takes
+// checks its colours and fonts in light and dark (ui_style_test.go), drives
+// the page from the keyboard, checks the narrow layout, and takes
 // the control server down and up again while an item panel is open, then
 // shows every view at the size of a phone, answers questions and
 // acknowledges every message from the inbox (ui_inbox_test.go) and stops a
@@ -45,6 +46,7 @@ func TestDashboardInBrowser(t *testing.T) {
 		t.Fatalf("the page is %s; refreshes run only while it is visible", visibility)
 	}
 
+	ledgerLook(t, b, shots)
 	browsePlans(t, b, w, shots)
 	filtersFit(t, b)
 	readPanels(t, b, w, shots)
