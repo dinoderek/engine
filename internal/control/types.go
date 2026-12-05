@@ -32,7 +32,8 @@ type Item struct {
 	// version the operator approved; a task follows its plan's.
 	Coordinating    bool `json:"coordinating,omitempty"`
 	ApprovedVersion int  `json:"approved_version,omitempty"`
-	// Status is a plan's PlanStatus in read responses. It is never stored.
+	// Status is a plan's PlanStatus in read responses, and a task's
+	// DispatchStatus while its dispatch is refused. It is never stored.
 	Status string `json:"status,omitempty"`
 	// Question is a plan's oldest open question in read responses, however
 	// it was asked. It is never stored.
@@ -87,8 +88,8 @@ type Attempt struct {
 	// Reason is why the attempt ended: EndVanished, EndEarlyDeath or
 	// EndFailed for a dead window, EndStopped for the operator's stop,
 	// EndMoved for the operator's move, EndRefused for a launch its host's
-	// own setup refused, and empty for a session released once its work was
-	// done.
+	// own setup refused or a refused dispatch the operator stopped or moved
+	// (Ending), and empty for a session released once its work was done.
 	Reason string `json:"reason,omitempty"`
 	// Early is set when the session died before claiming its task, or a
 	// planner's before writing any task, whether that ended the attempt
@@ -137,6 +138,18 @@ type Attempt struct {
 	Refusals     int       `json:"refusals,omitempty"`
 	Refusal      string    `json:"refusal,omitempty"`
 	RefusalCause string    `json:"refusal_cause,omitempty"`
+	// Launching is set while a launch of the dispatching attempt is in
+	// flight, or its outcome unresolved: from CheckDispatch until its host
+	// refuses it (Service.Refused).
+	Launching bool `json:"launching,omitempty"`
+	// Unresolved is set, for good, once CheckDispatch finds Launching still
+	// set: an earlier launch's outcome was never resolved, and its window
+	// may be open whatever a later launch's host answers.
+	Unresolved bool `json:"unresolved,omitempty"`
+	// Ending is the operator's stop (EndStopped) or move (EndMoved) of a
+	// refused dispatch (RefusedDispatch): the coordinator ends the attempt
+	// EndRefused before its next launch, instead of launching it.
+	Ending string `json:"ending,omitempty"`
 }
 
 // MoveRequest is a task move's destination. Confirm is the operator's

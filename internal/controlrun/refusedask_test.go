@@ -86,6 +86,38 @@ func TestADispatchRefusedForTenMinutesIsAskedAboutOnce(t *testing.T) {
 	}
 }
 
+// A stop answer to a transient refusal stops the dispatch as `engine task
+// stop` does: the task is held, the note names no refused stop, and the
+// dispatch ends with no further launch.
+func TestAStopAnswerEndsARefusedDispatch(t *testing.T) {
+	c, h, _, _, task := setup(t)
+	now, start := fixedClock(c)
+	h.refuse, h.refuseCause = "window demo-3 is already open", hostops.CauseTransient
+	pass(t, c) // the plan is planned
+	pass(t, c) // the dispatch is refused
+	passTo(t, c, now, start, 10*time.Minute)
+	qs := refusedAsks(c)
+	if len(qs) != 1 {
+		t.Fatalf("questions %+v", qs)
+	}
+	execute(t, c.Service, control.Request{Op: "resolve", ReplyTo: qs[0].ID, Body: qs[0].Choices[1]})
+	pass(t, c) // refused again, then the answer is run
+	h.refuse = ""
+	for range 3 {
+		pass(t, c)
+	}
+	st, _ := snapshotOf(c.Service.Store)
+	at := st.Attempts[st.Items[task.ID].Attempt]
+	if item := st.Items[task.ID]; !item.Held || item.State != "todo" || at.State != "ended" || at.Ending != control.EndStopped || len(h.launches) != 0 {
+		t.Fatalf("after the stop: %+v, %+v, launches %v", item, at, h.launches)
+	}
+	for _, u := range st.Updates {
+		if u.Author == "coordinator" && u.Kind == "say" && strings.Contains(u.Body, "As answered") && strings.Contains(u.Body, "refused to stop") {
+			t.Errorf("note %q", u.Body)
+		}
+	}
+}
+
 // resolvedAs reports whether question q was resolved as body.
 func resolvedAs(st snapshot, q int, body string) bool {
 	for _, u := range st.Updates {

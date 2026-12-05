@@ -43,10 +43,10 @@ func placements(v View) ([]Item, []Placement) {
 func want(t Item) Want {
 	w := Want{ID: t.ID, Repo: t.Repo, Requires: control.Requires(control.Item{Requires: t.RepoRequires}, t.Item), Harness: t.Harness, Refused: t.Refused}
 	at := t.Current
-	if at.Reason != control.EndMoved {
+	if !at.Moved() {
 		at = t.Moved
 	}
-	if at.Reason == control.EndMoved {
+	if at.Moved() {
 		if at.MoveHarness != "" {
 			w.Harness, w.Pin = at.MoveHarness, control.RuleMove
 		}

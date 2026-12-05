@@ -101,12 +101,16 @@ func TestRefusedWaitsReadsRefusedDispatchesAndRefusedPlacements(t *testing.T) {
 	held.Held = true
 	fresh := task(6, "running")
 	fresh.Current = control.Attempt{ID: "a6", State: "dispatching", Host: "devbox", Harness: "claude"}
+	// A launch in flight or unresolved since its refusal, as on a host
+	// that stopped answering, and one the operator moved, are not read.
+	launching, unresolved, moved := refusing(task(8, "running"), "devbox"), refusing(task(9, "running"), "devbox"), refusing(task(10, "running"), "devbox")
+	launching.Current.Launching, unresolved.Current.Unresolved, moved.Current.Ending = true, true, control.EndMoved
 	avoided := refusedOn(task(4, "todo"), "devbox", "claude", time.Minute)
 	avoided.Refused[0].RefusedSince = t0.Add(-2 * time.Minute)
 	// A refusal that ended long ago, its hold over, dates nothing.
 	old := refusedOn(task(7, "todo"), "devbox", "claude", time.Hour)
 	old.Refused[0].RefusedSince = t0.Add(-time.Hour)
-	v := withFleet(view(planner, refusing(task(2, "running"), "laptop"), task(3, "todo"), avoided, held, fresh, old), atT0(cannotLaunch(fleet(4), "claude")))
+	v := withFleet(view(planner, refusing(task(2, "running"), "laptop"), task(3, "todo"), avoided, held, fresh, old, launching, unresolved, moved), atT0(cannotLaunch(fleet(4), "claude")))
 	got := fmt.Sprint(RefusedWaits(v))
 	want := fmt.Sprint([]control.RefusedRead{
 		{Item: "p1", Host: "devbox", Harness: "claude", Reason: "window open", Since: since},

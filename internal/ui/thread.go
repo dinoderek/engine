@@ -63,11 +63,12 @@ type Thread struct {
 // messageKinds includes ruling, a plan update kind stored records may hold.
 var messageKinds = []string{"say", "ask", "reply", "acknowledged", "resolved", "ruling", control.KindPaneAnswer, control.KindPaneMessage}
 
-// itemDetail shows a plan's status, as the plan list does, and a task's state.
-// active is a task's live execution, which only its controls use.
-func itemDetail(it control.Item, active bool) ItemDetail {
+// itemDetail shows a plan's status, as the plan list does, and a task's
+// state, or its status while its dispatch is refused. at is a task's current
+// attempt, which only its controls use.
+func itemDetail(it control.Item, at control.Attempt) ItemDetail {
 	return ItemDetail{ID: it.ID, Kind: it.Kind, Repo: it.Repo, Plan: it.Plan, Title: it.Title, State: cmp.Or(it.Status, it.State),
-		DescriptionHTML: RenderMarkdown(it.Body), Held: it.Held, Controls: itemControls(it, active)}
+		DescriptionHTML: RenderMarkdown(it.Body), Held: it.Held, Controls: itemControls(it, at)}
 }
 
 // threadWindow projects one item's updates, oldest first. It returns the

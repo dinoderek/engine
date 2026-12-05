@@ -332,7 +332,7 @@ func (s Service) askAboutRefused(tx *Tx, host, harness, reason string, items []s
 	names := strings.Join(items, ", ")
 	stop, body := "Stop them", fmt.Sprintf("%s cannot start: %s refuses %s: %s.\n\n"+
 		"Wait: fix the host; each starts on its own once %s accepts it, as with no answer. "+
-		"Stop: holds each task until `engine task resume`, ending a dispatch in flight as `engine task stop` does, and stops a planner's plan until `engine run`, as `engine plan stop` does.",
+		"Stop: holds each task until `engine task resume`, ending a refused dispatch as `engine task stop` does, and stops a planner's plan until `engine run`, as `engine plan stop` does.",
 		names, host, harness, reason, host)
 	if len(items) == 1 {
 		id := items[0]

@@ -214,17 +214,17 @@ func (u *upstream) item(ctx context.Context, id string) (Envelope, int) {
 		if got.Item == nil {
 			return nil, errors.New("the control server sent no item")
 		}
-		active := false
-		// A task's controls depend on whether its attempt has ended, which
-		// its state does not say.
+		var at control.Attempt
+		// A task's controls depend on its current attempt: whether it has
+		// ended, or its dispatch was refused, which its state does not say.
 		if got.Item.Kind == "task" && got.Item.State != "done" && got.Item.Attempt != "" {
 			attempts, err := u.call(ctx, control.Request{Op: "attempts", ID: got.Item.ID})
 			if err != nil {
 				return nil, err
 			}
-			active = liveAttempt(attempts.Attempts, got.Item.Attempt)
+			at = currentAttempt(attempts.Attempts, got.Item.Attempt)
 		}
-		return itemDetail(*got.Item, active), nil
+		return itemDetail(*got.Item, at), nil
 	})
 }
 

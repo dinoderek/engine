@@ -28,9 +28,11 @@ const (
 	// queue place, and its next dispatch is a resume where the move names
 	// (Attempt.MoveHost, MoveHarness).
 	EndMoved = "moved"
-	// EndRefused is a dispatch its host's own setup refused (Service.Refused):
-	// no window opened, so it counts toward nothing, and the task is placed
-	// again, avoiding that host and harness for RefusedHold.
+	// EndRefused is a dispatch that never opened a window, so it counts
+	// toward nothing: one its host's own setup refused (Service.Refused),
+	// after which the task is placed again avoiding that host and harness
+	// for RefusedHold, or, with Attempt.Ending set, a refused dispatch the
+	// operator stopped or moved, which avoids nothing.
 	EndRefused = "refused"
 )
 
@@ -77,12 +79,13 @@ func claimedDeaths(tx *Tx, at Attempt, since time.Time) int {
 }
 
 // uncounted reports whether ended attempt o neither counts toward DeathCap
-// nor resets the count: it never opened a window (a refused launch too), it
-// died at a usage limit, in a host-wide loss or while an upgrade ran, the
+// nor resets the count: it never opened a window (a refused launch too,
+// unless the operator stopped it, which resets the count as any stop does),
+// it died at a usage limit, in a host-wide loss or while an upgrade ran, the
 // operator moved it, or it ended vanished for another reason, such as
 // coordination stopped while it ran.
 func uncounted(o Attempt) bool {
-	return o.Window == "" || o.Limited || o.HostLost || o.Upgraded || o.Reason == EndMoved || o.Reason == EndVanished && !o.Crashed
+	return o.Window == "" && o.Ending != EndStopped || o.Limited || o.HostLost || o.Upgraded || o.Reason == EndMoved || o.Reason == EndVanished && !o.Crashed
 }
 
 // Vanished reports whether item is an unfinished task whose current attempt

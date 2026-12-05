@@ -98,3 +98,59 @@ func controlOnAPhone(t *testing.T, b *browser, s *controlStack, w *world, shots 
 		t.Errorf("the resume left the task %+v, want todo and not held", got)
 	}
 }
+
+// moveARefusedDispatch moves, from the plan view at the size of a phone, a
+// task whose host refused its launch: its row shows the refused line and
+// offers stop and move; the move's sheet takes a host and leaves the harness
+// to the task, and the confirmed move is recorded on the dispatch for the
+// coordinator to end.
+func moveARefusedDispatch(t *testing.T, b *browser, s *controlStack, w *world, shots string) {
+	op := s.operator()
+	created, err := op.Call(context.Background(), control.Request{Op: "create", Key: control.Secret(),
+		Item: control.Item{Kind: "task", Repo: w.alpha.ID, Plan: w.rollout.ID, Title: "Refused launch", Body: "## Outcome\n\nWorks.\n"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	task := created.Item.ID
+	claimed, err := op.Call(context.Background(), control.Request{Op: "claim", ID: task, Body: "devbox", State: "claude", Key: control.Secret()})
+	if err != nil {
+		t.Fatalf("claim %s: %v", task, err)
+	}
+	// The plan is not coordinated, so no coordinator checks the launch: the
+	// refusal is recorded as its host would answer it.
+	at := *claimed.Attempt
+	if _, err = s.service.Refused(control.Refusal{Attempt: at.ID, Version: claimed.Item.Version, Reason: "the worktree is locked", Cause: "transient"}); err != nil {
+		t.Fatal(err)
+	}
+	b.do("Runtime.evaluate", map[string]any{"expression": fmt.Sprintf("location.hash = '#/plans/%s'", w.rollout.ID)})
+	move := fmt.Sprintf(`[data-key="act-pane-%s-move"]`, task)
+	b.waitFor("the refused task's move button", "document.querySelector('"+move+"') !== null")
+	if got := text(b, "#task-"+task); !strings.Contains(got, "dispatching (refused 1 time since ") || !strings.Contains(got, ": the worktree is locked)") {
+		t.Errorf("the refused task's row: %q", got)
+	}
+	if got := text(b, fmt.Sprintf(`[data-key="act-pane-%s-task-stop"]`, task)); got != "Stop" {
+		t.Errorf("the refused task offers %q, want Stop beside Move", got)
+	}
+	tap(b, move)
+	b.waitFor("the move sheet", "!document.getElementById('sheet-back').hidden && document.activeElement.id === 'sheet-host'")
+	if sheet := text(b, "#sheet"); !strings.Contains(sheet, "Move "+task+"?") || !strings.Contains(sheet, "Harness") || !strings.Contains(sheet, "without launching it again") {
+		t.Errorf("the move sheet: %q", sheet)
+	}
+	if r := tapTargets(b); len(r.Small) > 0 {
+		t.Errorf("the move sheet's controls under 44px: %s", strings.Join(r.Small, "; "))
+	}
+	typeInto(b, "#sheet-host", "mac")
+	b.screenshot(shots, "phone-move")
+	tap(b, "#sheet-ok")
+	b.waitFor("the move to land", "document.getElementById('sheet-back').hidden")
+	got, err := op.Call(context.Background(), control.Request{Op: "attempts", ID: task})
+	if err != nil || len(got.Attempts) != 1 {
+		t.Fatalf("attempts of %s: %+v %v", task, got.Attempts, err)
+	}
+	if moved := got.Attempts[0]; moved.Ending != control.EndMoved || moved.MoveHost != "mac" || moved.MoveHarness != "" || moved.State != "dispatching" {
+		t.Errorf("the move recorded %+v, want its dispatch ending moved to mac, harness the task's", moved)
+	}
+	if got := text(b, "#task-"+task); !strings.Contains(got, "Moved; its refused dispatch ends on the next pass.") {
+		t.Errorf("the row after the move: %q", got)
+	}
+}

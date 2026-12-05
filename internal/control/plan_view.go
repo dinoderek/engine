@@ -1,6 +1,7 @@
 package control
 
-// planView returns a consistent plan snapshot using the existing read scope.
+// planView returns a consistent plan snapshot using the existing read scope,
+// with each item's status (withStatus).
 // A task credential cannot lint a partial view of its parent's task graph.
 func planView(tx *Tx, a Actor, id string) (Response, error) {
 	item, ok := tx.Item(id)
@@ -36,5 +37,6 @@ func planView(tx *Tx, a Actor, id string) (Response, error) {
 		out.Items = append(out.Items, task)
 		pending = append(pending, task.Depends...)
 	}
+	out.Items = append(out.Items[:2], taskStatuses(tx, out.Items[2:])...)
 	return out, nil
 }

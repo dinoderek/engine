@@ -1,6 +1,6 @@
 # Recovery
 
-> **Owns:** what engine does when each of its eight failures hits, how each is detected, and the commands an operator or an agent runs to recover, including a planned reboot. **Not here:** the rules behind each response (`session-signals.md`, `coordinator.md`), host config and the server unit (`hosts-and-sessions.md`, `operator-setup.md`), the watcher's messages (`telegram.md`), the command reference (`control-server.md`).
+> **Owns:** what engine does when each of its nine failures hits, how each is detected, and the commands an operator or an agent runs to recover, including a planned reboot. **Not here:** the rules behind each response (`session-signals.md`, `coordinator.md`), host config and the server unit (`hosts-and-sessions.md`, `operator-setup.md`), the watcher's messages (`telegram.md`), the command reference (`control-server.md`).
 
 Engine has three layers. The server (`engine serve`) runs the coordinator. Each host runs one tmux server with one session, `engine`. Each task gets one window in it, running its agent session. A lost window and a lost session look the same to engine; only what killed it differs. A failure ends the work of the layer it hits: one window ends one task, a host's tmux server or reboot ends every task on that host, and a server failure ends nothing but cuts sessions off from their records.
 
@@ -78,6 +78,15 @@ Engine never asks before it resumes a dead task. It asks only when a choice belo
   - `engine server status`: the unit, API, database, disk, and the last 50 log lines. It reaches the server through the host that `hosts.toml`'s `services` table names.
   - `engine server restart`, to restart its unit.
   - If the server's host was off, the enabled unit starts the server at boot once the host is up (`operator-setup.md`, "The server's unit").
+
+### 9. A host refuses to launch a task
+
+- **Detected:** the host's reply to the launch refuses it, saying why. `engine ps` and the dashboard show the task as `dispatching (refused N times since <time>: <reason>)`.
+- **Engine does:** a refusal of the host's own setup (`config`: it does not run the harness, or the harness's binary is missing) ends the dispatch and places the task on another host or harness at once, telling you once; the refused pair is avoided for a while (`hosts-and-sessions.md`, "Placement"). Any other refusal (`transient`: a window of the task's name already open, a branch taken) is retried each pass on the same host and harness, with one notice per distinct reason (`coordinator.md`, "Dispatch and recovery"). A harness whose binary a host's `status` finds missing takes no task there, and you get one note.
+- **Run:**
+  - `engine setup --host <h>`, to fix the host: the next pass launches the task, or places it there again.
+  - `engine task stop <task>`, or `engine task move <task> [--host <h>] [--harness <h>]`, or the dashboard's Stop and Move. On a refused dispatch they succeed at once: the stop holds the task, the move records where it goes, and the coordinator's next pass ends the dispatch without launching it again (`control-server.md`, "Stopping or moving a refused dispatch").
+  - While a launch is in flight, or its outcome is unresolved, both are a 409. `engine attempt reconcile <attempt> <evidence>` ends an unresolved one once its host shows no window of the task's name and no run record of it (`coordinator.md`, "Dispatch and recovery").
 
 ## Planned reboot
 

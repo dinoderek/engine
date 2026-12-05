@@ -7,8 +7,10 @@ import "github.com/dinoderek/engine/internal/control"
 // control.Service.SawRefusals:
 //
 //   - the planner, or a task, whose current dispatch its host has refused,
-//     whatever the cause: the pair it was dispatched to, with the latest
-//     refusal, since the dispatch's first;
+//     whatever the cause, with no launch in flight or unresolved since
+//     (control.RefusedDispatch) and no stop or move of the operator's to
+//     end it: the pair it was dispatched to, with the latest refusal, since
+//     the dispatch's first;
 //   - a ready task that placement holds back for such a pair
 //     (Placement.Refusing): the first, since its refusal, if any.
 //
@@ -19,7 +21,7 @@ import "github.com/dinoderek/engine/internal/control"
 func RefusedWaits(v View) []control.RefusedRead {
 	var out []control.RefusedRead
 	for _, t := range append([]Item{v.Root}, v.Tasks...) {
-		if at := t.Current; t.open() && !t.Held && !t.Stopped && at.State == "dispatching" && at.Refusals > 0 {
+		if at := t.Current; t.open() && !t.Held && !t.Stopped && control.RefusedDispatch(at) && at.Ending == "" {
 			out = append(out, control.RefusedRead{Item: t.ID, Host: at.Host, Harness: at.Harness, Reason: at.Refusal, Since: at.RefusedSince})
 		}
 	}

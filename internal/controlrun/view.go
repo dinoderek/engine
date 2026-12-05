@@ -64,7 +64,7 @@ func record(tx *control.Tx, item control.Item) reconcile.Item {
 	t := reconcile.Item{Item: item, Current: current, Name: sessionName(repo.Slug, control.Number(item.ID)), RepoRequires: repo.Requires,
 		Vanished: control.Vanished(tx, item), Question: control.OwnQuestion(tx, item.ID), PlanHold: control.NewStartHold(tx, item.ID),
 		Stopped: current.Reason == control.EndStopped, Claimed: control.Claimed(tx, current), Resume: hadEarlierAttempt(tx, item.ID, ""), MergedAt: control.MergedAt(tx, item.ID), MergedHead: control.MergedHead(tx, item.ID)}
-	refusals(tx, &t)
+	t.Refused, t.Moved = refusedSince(tx, item, current)
 	for _, id := range item.Depends {
 		if dep, _ := tx.Item(id); dep.State != "done" {
 			t.Blocked = append(t.Blocked, id)
@@ -79,24 +79,31 @@ func record(tx *control.Tx, item control.Item) reconcile.Item {
 	return t
 }
 
-// refusals sets t's attempts that ended refused, and, when its current
-// attempt is one, the move its dispatch followed: the newest attempt before
-// the run of refused ends that leads to it, if it ended moved.
-func refusals(tx *control.Tx, t *reconcile.Item) {
-	attempts := tx.AttemptsFor(t.ID)
+// refusedSince is item's attempts that ended refused for their host's own
+// setup, and, when current ended refused, the move its dispatch followed:
+// the newest attempt, from current back through that run of refused ends,
+// that the operator moved (control.Attempt.Moved). A refused dispatch the
+// operator stopped or moved ends that run, and is no refusal of its host's
+// setup: its refusals were transient.
+func refusedSince(tx *control.Tx, item control.Item, current control.Attempt) ([]control.Attempt, control.Attempt) {
+	attempts := tx.AttemptsFor(item.ID)
 	slices.SortFunc(attempts, func(a, b control.Attempt) int { return control.Number(b.ID) - control.Number(a.ID) })
-	following := t.Current.Reason == control.EndRefused
+	var refused []control.Attempt
+	var moved control.Attempt
+	following := current.Reason == control.EndRefused
 	for _, at := range attempts {
+		earlier := control.Number(at.ID) <= control.Number(current.ID)
 		switch {
-		case at.Reason == control.EndRefused:
-			t.Refused = append(t.Refused, at)
-		case following && control.Number(at.ID) < control.Number(t.Current.ID):
-			if at.Reason == control.EndMoved {
-				t.Moved = at
+		case at.Reason == control.EndRefused && at.Ending == "":
+			refused = append(refused, at)
+		case following && earlier:
+			if at.Moved() {
+				moved = at
 			}
 			following = false
 		}
 	}
+	return refused, moved
 }
 
 // withSession is item's record with its current attempt's session, as the
