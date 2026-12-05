@@ -41,6 +41,9 @@ func TestMain(m *testing.M) {
 // runAsRemoteEngine is the `engine` of the remote host.
 func runAsRemoteEngine(args []string) int {
 	if len(args) >= 2 && args[0] == "start" && args[1] == "--check" && (len(args) == 2 || len(args) == 4 && args[2] == "--harness") {
+		if os.Getenv(checkExitVar) == "real" {
+			return realCheck(args[2:])
+		}
 		fmt.Println("the remote check report")
 		if os.Getenv(checkExitVar) == "1" {
 			return 1
@@ -54,6 +57,21 @@ func runAsRemoteEngine(args []string) int {
 	d := hostops.Deps{Run: session.RunCommand, Exec: session.Exec, Home: os.Getenv("HOME"), Getenv: os.Getenv, Now: time.Now,
 		Harnesses: registry.New(harness.Env{Exec: session.Exec, Home: os.Getenv("HOME"), Getenv: os.Getenv, Now: time.Now})}
 	return hostops.Main(args[1:], d, os.Stdin, os.Stdout, os.Stderr)
+}
+
+// realCheck is the remote host's own `engine start --check`, on its home.
+func realCheck(args []string) int {
+	harnessName := ""
+	if len(args) == 2 {
+		harnessName = args[1]
+	}
+	home := os.Getenv("HOME")
+	d := Deps{Run: session.RunCommand, Exec: session.Exec, Home: home, Getenv: os.Getenv, Now: time.Now}
+	if ok, err := Check(d, "", harnessName, os.Stdout); err != nil || !ok {
+		fmt.Fprintln(os.Stderr, "engine start --check:", err)
+		return 1
+	}
+	return 0
 }
 
 // fakeSSH puts an ssh and an engine on PATH, and returns the remote host's
@@ -122,6 +140,21 @@ func TestCheckOverSSHNamesTheHarness(t *testing.T) {
 	}
 	if calls := r.sshCalls(t); len(calls) != 2 || calls[1] != "me@dev 'engine' 'start' '--check' '--harness' 'codex'" {
 		t.Errorf("ssh calls = %q", calls)
+	}
+}
+
+// The preflight `engine setup --host` runs fails, naming the binary, on a
+// host whose harness's binary is missing: the host's own check refuses.
+func TestCheckOverSSHFailsAMissingHarnessBinary(t *testing.T) {
+	r := newSSHRig(t)
+	t.Setenv(checkExitVar, "real")
+	if err := os.Remove(r.remote.bin); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if ok, err := Check(r.deps, "dev", "", &out); ok || err != nil ||
+		!strings.Contains(out.String(), r.remote.bin+" is not an executable claude binary (hosts.toml, host dev, bin): it does not exist") {
+		t.Errorf("ok=%v err=%v out=%q", ok, err, out.String())
 	}
 }
 

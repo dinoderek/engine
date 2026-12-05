@@ -1,6 +1,7 @@
 package hostops
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -24,7 +25,8 @@ ops, each printing one JSON object:
         [--feature <owner/repo#n>] [--heavy]
                                      launch a session; the kickoff is on stdin
   status                             windows and their sessions' states, newest
-                                     runs, quota, free slots and free heavy slots
+                                     runs, quota, free slots and free heavy
+                                     slots, and harnesses that cannot launch
   collect --run-id <id>              a run directory and its run.json
   release --name <repo>-<task> [--failed | --stopped | --done [--head <sha>]]
                                      close a session's window, remove its
@@ -59,10 +61,13 @@ type Envelope struct {
 }
 
 // Failure is the reply of an op that failed. Refused means it changed
-// nothing, so the caller can read it as a refusal of its own.
+// nothing, so the caller can read it as a refusal of its own, and Cause is
+// the refusal's cause (CauseConfig or CauseTransient). An older host sends no
+// cause: its refusals read as transient.
 type Failure struct {
 	Error   string `json:"error"`
 	Refused bool   `json:"refused"`
+	Cause   string `json:"cause,omitempty"`
 }
 
 // Main runs `engine host <op> --json`, with args after "host", and returns
@@ -77,7 +82,7 @@ func Main(args []string, d Deps, in io.Reader, out, errOut io.Writer) int {
 	env := Envelope{Protocol: Protocol, Engine: strings.TrimPrefix(version.Current().String(), "engine "), Host: hostName(d.Home)}
 	code := 0
 	if err != nil {
-		reply, code = Failure{Error: err.Error(), Refused: isRefusal(err)}, 1
+		reply, code = failure(err), 1
 	}
 	if err := writeReply(out, env, reply); err != nil {
 		fmt.Fprintln(errOut, "engine host:", err)
@@ -217,6 +222,15 @@ func writeReply(out io.Writer, env Envelope, reply any) error {
 	}
 	_, err = out.Write(append(data, '\n'))
 	return err
+}
+
+// failure is err's reply: a refusal carries its cause.
+func failure(err error) Failure {
+	var r *RefusedError
+	if !errors.As(err, &r) {
+		return Failure{Error: err.Error()}
+	}
+	return Failure{Error: err.Error(), Refused: true, Cause: cmp.Or(r.Cause, CauseTransient)}
 }
 
 // isRefusal reports whether err is a refusal.

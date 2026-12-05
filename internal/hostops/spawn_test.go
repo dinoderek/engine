@@ -1,6 +1,7 @@
 package hostops
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"os"
@@ -150,9 +151,15 @@ func TestSpawnRefusalsChangeNothing(t *testing.T) {
 		{name: "a leftover run directory beside a window of its name", windows: []string{"@1 %1 1 r-7"}, setup: func(t *testing.T, h home) {
 			write(t, filepath.Join(h.dir, session.RunsDir, "r-7-20260102T030405Z", session.PaneLog), "x\n", 0o644)
 		}, want: "already has a window r-7"},
-		{name: "no hosts.toml", setup: remove(".config/engine/hosts.toml"), want: "read host config"},
-		{name: "host does not run claude", host: "box", want: "host box does not run claude"},
-		{name: "no harness binary", setup: remove("bin/claude"), want: "is not an executable claude binary"},
+		// The host's own setup refuses with cause config; the rest are transient.
+		{name: "no hosts.toml", setup: remove(".config/engine/hosts.toml"), want: "read host config", cause: CauseConfig},
+		{name: "no host entry", host: "ghost", want: "ghost", cause: CauseConfig},
+		{name: "a harness with no adapter", req: with(func(r *SpawnRequest) { r.Harness = "nope" }), want: `unknown harness "nope"`, cause: CauseConfig},
+		{name: "host does not run claude", host: "box", want: "host box does not run claude", cause: CauseConfig},
+		{name: "a bin path that cannot resolve", setup: editHosts(`claude = "~/bin/claude"`, `claude = "bin/claude"`), want: `want an absolute path`, cause: CauseConfig},
+		{name: "no harness binary", setup: remove("bin/claude"), want: "is not an executable claude binary (hosts.toml, host mac, bin): it does not exist", cause: CauseConfig},
+		{name: "a directory for the harness binary", setup: replaceBin(dirBin), want: "claude binary (hosts.toml, host mac, bin): it is a directory", cause: CauseConfig},
+		{name: "a harness binary that is not executable", setup: replaceBin(plainBin), want: "claude binary (hosts.toml, host mac, bin): it is not executable", cause: CauseConfig},
 		{name: "window exists", windows: []string{"@1 %1 0 r-7"}, want: "already has a window r-7"},
 		{name: "branch exists", git: &gitFake{branch: true}, want: "branch task/r-7 already exists"},
 		{name: "no clone", setup: func(t *testing.T, h home) {
@@ -176,6 +183,8 @@ type spawnRefusal struct {
 	git     *gitFake
 	setup   func(t *testing.T, h home)
 	want    string
+	// cause is the refusal's cause; empty is CauseTransient.
+	cause string
 }
 
 // checkSpawnRefusal wants a refusal that wrote no file, made only git's and
@@ -204,6 +213,9 @@ func checkSpawnRefusal(t *testing.T, c spawnRefusal) {
 	if !errors.As(err, &refused) || !strings.Contains(err.Error(), c.want) || !strings.HasSuffix(err.Error(), "nothing was changed") {
 		t.Fatalf("err = %v, want a refusal containing %q", err, c.want)
 	}
+	if want := cmp.Or(c.cause, CauseTransient); refused.Cause != want {
+		t.Errorf("cause %q, want %q", refused.Cause, want)
+	}
 	if after := files(t, h.dir); !slices.Equal(before, after) {
 		t.Errorf("files changed:\nbefore %v\nafter  %v", before, after)
 	}
@@ -215,6 +227,39 @@ func checkSpawnRefusal(t *testing.T, c spawnRefusal) {
 	}
 	tm.readOnly(t)
 }
+
+// editHosts replaces old with new in the home's hosts.toml.
+func editHosts(old, new string) func(*testing.T, home) {
+	return func(t *testing.T, h home) {
+		t.Helper()
+		path := filepath.Join(h.dir, ".config", "engine", "hosts.toml")
+		data, err := os.ReadFile(path)
+		if err != nil || !strings.Contains(string(data), old) {
+			t.Fatalf("hosts.toml lacks %q: %v", old, err)
+		}
+		write(t, path, strings.Replace(string(data), old, new, 1), 0o600)
+	}
+}
+
+// replaceBin puts what put makes at the home's claude binary.
+func replaceBin(put func(t *testing.T, path string)) func(*testing.T, home) {
+	return func(t *testing.T, h home) {
+		t.Helper()
+		if err := os.Remove(h.bin); err != nil {
+			t.Fatal(err)
+		}
+		put(t, h.bin)
+	}
+}
+
+func dirBin(t *testing.T, path string) {
+	t.Helper()
+	if err := os.Mkdir(path, 0o755); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func plainBin(t *testing.T, path string) { t.Helper(); write(t, path, "not a program\n", 0o644) }
 
 func remove(rel string) func(*testing.T, home) {
 	return func(t *testing.T, h home) {

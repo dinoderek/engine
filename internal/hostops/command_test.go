@@ -90,6 +90,28 @@ func TestFailuresAreReplies(t *testing.T) {
 	}
 }
 
+// A refusal's reply carries its cause, and a failure that is no refusal
+// carries none.
+func TestRefusalRepliesCarryTheirCause(t *testing.T) {
+	h := newHome(t, "mac")
+	d := Deps{Tmux: (&tmuxFake{}).tmux(), Home: h.dir, Run: noGit(t)}
+	if _, reply, _ := call(t, d, "", "sync-repo", "--json", "--repo", "o"); reply["cause"] != CauseTransient {
+		t.Errorf("a transient refusal: %v", reply)
+	}
+	d.Home = t.TempDir() // no hosts.toml
+	if _, reply, _ := call(t, d, "", "status", "--json"); reply["refused"] != true || reply["cause"] != CauseConfig {
+		t.Errorf("a host with no hosts.toml: %v", reply)
+	}
+	d = Deps{Tmux: (&tmuxFake{fail: errFake, windows: []string{}}).tmux(), Home: h.dir, Run: noGit(t)}
+	if _, reply, _ := call(t, d, "", "release", "--json", "--name", "r-7"); reply["refused"] != false || reply["cause"] != nil {
+		t.Errorf("a failure: %v", reply)
+	}
+	// A refusal built without a cause, as a test's fake does, reads transient.
+	if f := failure(&RefusedError{Reason: "x"}); f.Cause != CauseTransient || !f.Refused {
+		t.Errorf("a refusal without a cause: %+v", f)
+	}
+}
+
 // The envelope's keys are added to every reply, so no reply may use them.
 func TestNoReplyUsesTheEnvelopesKeys(t *testing.T) {
 	envelope := map[string]bool{}

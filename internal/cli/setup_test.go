@@ -141,3 +141,16 @@ func TestSetupCommandLineFlagsAGhThatCannotSignIn(t *testing.T) {
 		t.Errorf("exit %d\n%s", code, out.String())
 	}
 }
+
+// `engine setup --host` naming this host fails when its listed harness's
+// binary is missing, naming the binary: its preflight refuses before any
+// session starts. internal/start proves the same over ssh for another host.
+func TestSetupHostFailsAMissingHarnessBinary(t *testing.T) {
+	env, out, errOut := setupEnv(t)
+	code := Run([]string{"setup", "--host", "mac"}, env)
+	bin := filepath.Join(env.Home, "bin", "claude")
+	if code != 1 || !strings.Contains(out.String(), "7. preflight: OPEN (") ||
+		!strings.Contains(out.String(), bin+" is not an executable claude binary (hosts.toml, host mac, bin): it does not exist") {
+		t.Errorf("exit %d, stdout:\n%s\nstderr %q", code, out.String(), errOut.String())
+	}
+}

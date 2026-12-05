@@ -67,6 +67,8 @@ func TestStatus(t *testing.T) {
 			{Name: "r-1", Dir: newest, Record: session.Record{RunID: "r-1-b", Name: "r-1", Harness: Claude, Spawned: at.Add(time.Hour)}},
 			{Name: "r-2", Dir: other, Record: session.Record{RunID: "r-2-a", Name: "r-2", Harness: Claude, Spawned: at}},
 		},
+		// The fixture's host lists codex, whose binary it lacks.
+		Unlaunchable: map[string]string{Codex: filepath.Join(h.dir, "bin", "codex") + " is not an executable codex binary (hosts.toml, host mac, bin): it does not exist"},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("status\n got %+v\nwant %+v", got, want)
@@ -272,5 +274,39 @@ func TestStatusWithABadRunRecord(t *testing.T) {
 	got, err := ReadStatus(Deps{Tmux: (&tmuxFake{}).tmux(), Home: h.dir, Exec: agentsFake("[]", nil)})
 	if err != nil || len(got.Runs) != 1 || got.Runs[0].Name != "r-1" || !strings.Contains(got.RunsError, "r-9-x/run.json") {
 		t.Errorf("status %+v, %v", got, err)
+	}
+}
+
+// Status reports a listed harness whose pinned binary is missing, a
+// directory or not executable, with the reason, and never one that can be
+// launched.
+func TestStatusReportsUnlaunchableHarnesses(t *testing.T) {
+	codexBin := func(h home) string { return filepath.Join(h.dir, "bin", "codex") }
+	cases := []struct {
+		name  string
+		setup func(t *testing.T, path string)
+		want  string
+	}{
+		{"missing", func(*testing.T, string) {}, "it does not exist"},
+		{"a directory", dirBin, "it is a directory"},
+		{"not executable", plainBin, "it is not executable"},
+		{"launchable", func(t *testing.T, path string) { write(t, path, "#!/bin/sh\nexit 1\n", 0o755) }, ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			h := newHome(t, "mac")
+			c.setup(t, codexBin(h))
+			got, err := ReadStatus(Deps{Tmux: (&tmuxFake{}).tmux(), Home: h.dir, Exec: agentsFake("[]", nil)})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, ok := got.Unlaunchable[Claude]; ok {
+				t.Errorf("claude, whose binary is there, reads unlaunchable: %q", got.Unlaunchable)
+			}
+			want := codexBin(h) + " is not an executable codex binary (hosts.toml, host mac, bin): " + c.want
+			if c.want == "" && got.Unlaunchable != nil || c.want != "" && got.Unlaunchable[Codex] != want {
+				t.Errorf("unlaunchable %q, want codex %q", got.Unlaunchable, c.want)
+			}
+		})
 	}
 }

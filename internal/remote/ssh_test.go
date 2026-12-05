@@ -182,6 +182,23 @@ func TestSSHMapsRemoteFailures(t *testing.T) {
 	}
 }
 
+// A refusal's cause comes back with it; a host too old to send one refuses
+// transiently.
+func TestSSHCarriesARefusalsCause(t *testing.T) {
+	for _, tc := range []struct{ name, cause, want string }{
+		{"config", `"cause":"config",`, hostops.CauseConfig},
+		{"transient", `"cause":"transient",`, hostops.CauseTransient},
+		{"an older host", "", hostops.CauseTransient},
+	} {
+		f := &sshFake{replies: []reply{{stdout: `{"error":"x; nothing was changed","refused":true,` + tc.cause + envelope + "}", code: 1}}}
+		_, err := f.ssh("me@box").SyncRepo("o/r")
+		var refused *hostops.RefusedError
+		if !errors.As(err, &refused) || refused.Cause != tc.want || refused.Config() != (tc.want == hostops.CauseConfig) {
+			t.Errorf("%s: got %#v, want cause %q", tc.name, err, tc.want)
+		}
+	}
+}
+
 func TestSSHUnreachable(t *testing.T) {
 	cases := map[string]reply{
 		"ssh: connect to host box port 22: No route to host": {stderr: "ssh: connect to host box port 22: No route to host\n", code: 255},

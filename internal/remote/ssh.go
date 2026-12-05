@@ -2,6 +2,7 @@ package remote
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -129,7 +130,7 @@ func (s SSH) call(op string, args []string, stdin string, reply any) error {
 			return fmt.Errorf("host %s: engine host %s exited %d with no error: %s", s.Name, op, code, bytes.TrimSpace(body))
 		}
 		if f.Refused {
-			return &hostops.RefusedError{Reason: strings.TrimSuffix(f.Error, "; nothing was changed")}
+			return &hostops.RefusedError{Reason: strings.TrimSuffix(f.Error, "; nothing was changed"), Cause: cmp.Or(f.Cause, hostops.CauseTransient)}
 		}
 		return fmt.Errorf("host %s: %s", s.Name, f.Error)
 	}

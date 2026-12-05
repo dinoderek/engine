@@ -5,6 +5,8 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -145,8 +147,8 @@ type readyNote struct{ item, key, body string }
 // notes are the notes for every failure seen and not yet noted: one per host,
 // repo, check and output, or per probe error, so a repeat posts nothing. A
 // check whose failing output changes from run to run posts on each new
-// output. A
-// host whose tmux server's directory is gone gets one per server.
+// output. A host whose tmux server's directory is gone gets one per server,
+// and a harness a host cannot launch one per host, harness and reason.
 func (r *Readiness) notes(fleet reconcile.Fleet) []readyNote {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -171,8 +173,20 @@ func (r *Readiness) notes(fleet reconcile.Fleet) []readyNote {
 		if gone := h.Status.TmuxCwdGone; gone != nil && h.Unreachable == "" {
 			add(readyNote{"", fmt.Sprintf("readiness/%s/tmux-cwd/%d", h.Name, gone.Pid), "Host " + h.Name + " is unready: " + gone.Reason})
 		}
+		for _, harness := range slices.Sorted(maps.Keys(h.Status.Unlaunchable)) {
+			if why := h.Unlaunchable(harness); why != "" {
+				add(readyNote{"", "readiness/" + h.Name + "/unlaunchable/" + harness + "/" + digest(why), unlaunchableText(h.Name, harness, why)})
+			}
+		}
 	}
 	return out
+}
+
+// unlaunchableText is the note for a harness whose binary a host cannot
+// launch: the pair, the reason, and how to check it again.
+func unlaunchableText(host, harness, why string) string {
+	return fmt.Sprintf("Host %s cannot launch %s: %s\nNo %s session is placed on %s until it can. "+
+		"Fix the binary, then run `engine setup --host %s` to check it; the next status read finds it.", host, harness, why, harness, host, host)
 }
 
 // failedText is a failed check's note: the host, the repo, the check, its

@@ -34,7 +34,7 @@ func adapterFor(d Deps, name string) (harness.Adapter, error) {
 	}
 	a, err := harness.Lookup(all, name)
 	if err != nil {
-		return nil, refuse("%v", err)
+		return nil, refuseConfig("%v", err)
 	}
 	return a, nil
 }

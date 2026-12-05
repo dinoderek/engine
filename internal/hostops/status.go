@@ -47,6 +47,11 @@ type Status struct {
 	// SignedOut names the harnesses this host runs whose own CLI says they
 	// are signed out. A harness whose check cannot run is not listed.
 	SignedOut []string `json:"signed_out,omitempty"`
+	// Unlaunchable says, by harness, why the pinned binary of a harness this
+	// host lists cannot be launched: the same check a spawn refuses on, a
+	// stat that never runs the binary. A harness that can be launched is not
+	// listed, nor is any on a host too old to report it.
+	Unlaunchable map[string]string `json:"unlaunchable,omitempty"`
 	// TmuxCwdGone is set when the tmux server's working directory no longer
 	// exists: the host is unready, and placement skips it. TmuxCwdError says
 	// why the directory could not be read, when it could not.
@@ -159,6 +164,7 @@ func ReadStatus(d Deps) (Status, error) {
 		s.RunsError = err.Error()
 	}
 	states := s.observe(adapters, host, windows, runs)
+	s.Unlaunchable = unlaunchable(host, d.Home)
 	s.readServer(d)
 	for _, w := range windows {
 		out := d.window(w, runs, states, codes)
@@ -169,6 +175,21 @@ func ReadStatus(d Deps) (Status, error) {
 	s.FreeHeavySlots = min(max(s.HeavySlots-heavy, 0), s.FreeSlots)
 	s.Runs = d.listRuns(adapters, runs, s.Windows)
 	return s, nil
+}
+
+// unlaunchable is why each harness host lists cannot be launched there, by
+// harness, or nil when every one can.
+func unlaunchable(host hosts.Host, home string) map[string]string {
+	var out map[string]string
+	for _, name := range host.Harnesses {
+		if _, why := harnessBin(host, name, home); why != "" {
+			if out == nil {
+				out = map[string]string{}
+			}
+			out[name] = why
+		}
+	}
+	return out
 }
 
 // window is tmux's window w as status reports it: its exit code if dead, the
