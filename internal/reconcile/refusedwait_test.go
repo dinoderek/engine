@@ -2,6 +2,7 @@ package reconcile
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -38,7 +39,7 @@ func TestPlacementMarksAWaitCausedByARefusingPair(t *testing.T) {
 			if len(got) != 1 || got[0].Wait == "" {
 				t.Fatalf("placement %+v", got)
 			}
-			if s := fmt.Sprint(got[0].Refusing); s != tc.want {
+			if s := pairsOf(got[0].Refusing); s != tc.want {
 				t.Errorf("refusing %s, want %s", s, tc.want)
 			}
 		})
@@ -47,6 +48,15 @@ func TestPlacementMarksAWaitCausedByARefusingPair(t *testing.T) {
 	if got := atT0(otherHost(cannotLaunch(fleet(2), "claude"))).Place([]Want{{ID: "t2"}}); got[0].Wait != "" || got[0].Refusing != nil {
 		t.Errorf("placement %+v", got)
 	}
+}
+
+// pairsOf is each refusing pair's host, harness and reason.
+func pairsOf(rs []Refusing) string {
+	var out []string
+	for _, r := range rs {
+		out = append(out, fmt.Sprintf("{%s %s %s}", r.Host, r.Harness, r.Reason))
+	}
+	return "[" + strings.Join(out, " ") + "]"
 }
 
 // otherHostFull is f with a second host, laptop, running claude with no
@@ -75,8 +85,8 @@ func claudeSignedOut(f Fleet) Fleet {
 func TestRefusedWaitsReadsRefusedDispatchesAndRefusedPlacements(t *testing.T) {
 	since := t0.Add(-time.Minute)
 	refusing := func(t Item, host string) Item {
-		t.Current = control.Attempt{ID: "a" + t.ID[1:], Item: t.ID, Host: host, Harness: "claude", State: "dispatching", Refusals: 2, Refusal: "window open"}
-		t.Attempt, t.RefusedSince = t.Current.ID, since
+		t.Current = control.Attempt{ID: "a" + t.ID[1:], Item: t.ID, Host: host, Harness: "claude", State: "dispatching", Refusals: 2, Refusal: "window open", RefusedSince: since}
+		t.Attempt = t.Current.ID
 		return t
 	}
 	planner := refusing(plan("approved"), "devbox")
@@ -84,12 +94,19 @@ func TestRefusedWaitsReadsRefusedDispatchesAndRefusedPlacements(t *testing.T) {
 	held.Held = true
 	fresh := task(6, "running")
 	fresh.Current = control.Attempt{ID: "a6", State: "dispatching", Host: "devbox", Harness: "claude"}
-	v := withFleet(view(planner, refusing(task(2, "running"), "laptop"), task(3, "todo"), held, fresh), atT0(cannotLaunch(fleet(2), "claude")))
+	avoided := refusedOn(task(4, "todo"), "devbox", "claude", time.Minute)
+	avoided.Refused[0].RefusedSince = t0.Add(-2 * time.Minute)
+	// A refusal that ended long ago, its hold over, dates nothing.
+	old := refusedOn(task(7, "todo"), "devbox", "claude", time.Hour)
+	old.Refused[0].RefusedSince = t0.Add(-time.Hour)
+	v := withFleet(view(planner, refusing(task(2, "running"), "laptop"), task(3, "todo"), avoided, held, fresh, old), atT0(cannotLaunch(fleet(4), "claude")))
 	got := fmt.Sprint(RefusedWaits(v))
 	want := fmt.Sprint([]control.RefusedRead{
 		{Item: "p1", Host: "devbox", Harness: "claude", Reason: "window open", Since: since},
 		{Item: "t2", Host: "laptop", Harness: "claude", Reason: "window open", Since: since},
 		{Item: "t3", Host: "devbox", Harness: "claude", Reason: missingClaude},
+		{Item: "t4", Host: "devbox", Harness: "claude", Reason: "host devbox does not run claude", Since: t0.Add(-2 * time.Minute)},
+		{Item: "t7", Host: "devbox", Harness: "claude", Reason: missingClaude},
 	})
 	if got != want {
 		t.Errorf("reads\n%s\nwant\n%s", got, want)

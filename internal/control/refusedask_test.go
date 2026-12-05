@@ -284,7 +284,7 @@ func TestAStopTheServerRefusesIsNamedInTheNote(t *testing.T) {
 	sawRefusals(t, s, r)
 	sawRefusals(t, s, r)
 	st := mustSnapshot(t, *s)
-	if notes := coordinatorNotes(st); len(notes) != 1 || !strings.Contains(notes[0], "The server refused to stop "+t1+" (") {
+	if notes := coordinatorNotes(st); len(notes) != 1 || !strings.Contains(notes[0], "stopped nothing. The server refused to stop "+t1+" (") {
 		t.Errorf("notes %q", notes)
 	}
 	if len(fleetQuestions(st)) != 1 {

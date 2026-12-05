@@ -317,8 +317,12 @@ func (f Fleet) fits(w Want, harness string, probed map[pair]bool) (fits []HostLo
 // Refusing is a host × harness whose launch keeps an item from starting,
 // though the host would otherwise take it: the host refused the launch for
 // its own setup less than control.RefusedHold ago, or its status says the
-// harness's binary cannot launch. Reason is the refusal's or the status's.
-type Refusing struct{ Host, Harness, Reason string }
+// harness's binary cannot launch. Reason is the refusal's or the status's,
+// and Since the refusal's first, zero for the status's.
+type Refusing struct {
+	Host, Harness, Reason string
+	Since                 time.Time
+}
 
 // verdict is what one host says to an item with one harness: skip when the
 // item may not go there at all, else what it lacks or waits for, none when
@@ -335,11 +339,11 @@ func (f Fleet) verdict(w Want, h HostLoad, harness string, probed map[pair]bool)
 	missing := slices.DeleteFunc(slices.Clone(w.Requires), h.has)
 	ready := h.readiness(w.Repo)
 	otherwise := len(missing) == 0 && ready.Unready == "" && h.Unready() == "" && !h.SignedOut(harness)
-	refusing := func(reason string) *Refusing {
+	refusing := func(reason string, since time.Time) *Refusing {
 		if !otherwise {
 			return nil
 		}
-		return &Refusing{Host: h.Name, Harness: harness, Reason: reason}
+		return &Refusing{Host: h.Name, Harness: harness, Reason: reason, Since: since}
 	}
 	at, refused := f.refused(w, h.Name, harness)
 	switch {
@@ -353,11 +357,11 @@ func (f Fleet) verdict(w Want, h HostLoad, harness string, probed map[pair]bool)
 		return verdict{lack: fmt.Sprintf("%s does not run %s", h.Name, harness)}
 	case refused:
 		return verdict{wait: fmt.Sprintf("%s refused to launch %s (%s); it is tried again after %s", h.Name, harness, at.Refusal,
-			at.Ended.Add(control.RefusedHold).UTC().Format(time.RFC3339)), refusing: refusing(at.Refusal)}
+			at.Ended.Add(control.RefusedHold).UTC().Format(time.RFC3339)), refusing: refusing(at.Refusal, at.RefusedSince)}
 	case h.Unready() != "":
 		return verdict{lack: h.Name + " is unready: " + h.Unready()}
 	case h.Unlaunchable(harness) != "":
-		return verdict{lack: unlaunchableText(h.Name, harness, h.Unlaunchable(harness)), refusing: refusing(h.Unlaunchable(harness))}
+		return verdict{lack: unlaunchableText(h.Name, harness, h.Unlaunchable(harness)), refusing: refusing(h.Unlaunchable(harness), time.Time{})}
 	case h.SignedOut(harness):
 		return verdict{lack: signedOutText(h.Name, harness)}
 	case len(missing) > 0:

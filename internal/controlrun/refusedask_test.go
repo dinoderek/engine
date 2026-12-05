@@ -214,3 +214,31 @@ func TestAFreshRefusalAfterAWaitForSlotsAsksOnlyAfterTenMinutes(t *testing.T) {
 		t.Errorf("questions %+v", qs)
 	}
 }
+
+// A launch refused long ago dates no later wait: once a task that waited
+// for slots since is held back by a pair status says cannot launch, it is
+// asked about only after ten minutes of that.
+func TestAnOldRefusalDatesNoLaterWait(t *testing.T) {
+	c, h, _, _, task := setup(t)
+	now, start := fixedClock(c)
+	h.refuse, h.refuseCause = "host devbox does not run claude", hostops.CauseConfig
+	pass(t, c) // the plan is planned
+	pass(t, c) // the dispatch is refused and ends
+	free, heavy := h.status.FreeSlots, h.status.FreeHeavySlots
+	h.status.FreeSlots, h.status.FreeHeavySlots = 0, 0
+	passTo(t, c, now, start, time.Hour)
+	if qs := refusedAsks(c); len(qs) != 0 {
+		t.Fatalf("asked while it waited for slots: %+v", qs)
+	}
+	h.refuse = ""
+	h.status.FreeSlots, h.status.FreeHeavySlots = free, heavy
+	h.status.Unlaunchable = map[string]string{"claude": noClaude}
+	passTo(t, c, now, start, time.Hour+9*time.Minute)
+	if qs := refusedAsks(c); len(qs) != 0 {
+		t.Fatalf("asked within ten minutes of the unlaunchable pair: %+v", qs)
+	}
+	passTo(t, c, now, start, time.Hour+11*time.Minute)
+	if qs := refusedAsks(c); len(qs) != 1 || !strings.HasPrefix(qs[0].Body, task.ID+" cannot start: devbox refuses claude: "+noClaude+".") {
+		t.Errorf("questions %+v", qs)
+	}
+}

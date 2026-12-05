@@ -36,8 +36,8 @@ type RefusedRead struct {
 	// Reason is the host's latest refusal, or why its status says the
 	// harness cannot launch.
 	Reason string
-	// Since is when the item's latest refused attempt was first refused, as
-	// its attempts show; zero when its latest attempt was not refused.
+	// Since is when the refusal the read names was first made, as the
+	// refused attempt shows; zero when no attempt shows it.
 	Since time.Time
 }
 
@@ -71,8 +71,8 @@ type refusals map[string]map[string]RefusedAsk
 // (every host in hosts.toml) and the reads' hosts have recorded, in one
 // transaction:
 //
-//   - An item waits from its first read, or from its latest refused
-//     attempt's first refusal when that is earlier, until it starts, ends, is
+//   - An item waits from its first read, or from the read's refusal when
+//     that is earlier, until it starts, ends, is
 //     held or its plan stops coordinating. Until it is asked about, a wait
 //     also ends once no pass has read it for refusedGap: one pass that does
 //     not, such as one that dispatches it again, ends nothing.
@@ -384,6 +384,9 @@ func (s Service) stopRefused(tx *Tx, host string, by int, items []string) error 
 		}
 	}
 	text := fmt.Sprintf("As answered in update %d, the coordinator stopped nothing: none of its items waits to start any more.", by)
+	if len(left) > 0 {
+		text = fmt.Sprintf("As answered in update %d, the coordinator stopped nothing.", by)
+	}
 	if len(stopped) > 0 {
 		text = fmt.Sprintf("As answered in update %d, the coordinator stopped %s: a task is held until `engine task resume`, a plan until `engine run`.", by, strings.Join(stopped, ", "))
 	}
