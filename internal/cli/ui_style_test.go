@@ -11,8 +11,8 @@ import (
 // theme, as rgb() strings: the page ground, its text, and the primary
 // button's ground and text.
 var roleColours = map[string]struct{ ground, ink string }{
-	"light": {"rgb(255, 255, 255)", "rgb(20, 22, 26)"},
-	"dark":  {"rgb(17, 19, 24)", "rgb(232, 234, 238)"},
+	"light": {rgbOf(ledgerRoles["light"]["ground"]), rgbOf(ledgerRoles["light"]["ink"])},
+	"dark":  {rgbOf(ledgerRoles["dark"]["ground"]), rgbOf(ledgerRoles["dark"]["ink"])},
 }
 
 type pageLook struct {
