@@ -22,6 +22,12 @@ window.engine.dom = (function () {
     return state.charAt(0).toUpperCase() + rest;
   }
 
+  // mark is the shape that shows a state beside its label: the stylesheet
+  // draws one per name (mark-done, mark-working, ...). It is never read out.
+  function mark(name) {
+    return el("span", { class: "mark mark-" + name, "aria-hidden": "true" });
+  }
+
   async function load(url) {
     const res = await fetch(url, { headers: { Accept: "application/json" }, cache: "no-store" });
     let body = {};
@@ -51,5 +57,5 @@ window.engine.dom = (function () {
     return Object.assign({}, env, { error: err.message, failed: true, stale: !!(env && env.data) });
   }
 
-  return { el, label, load, keep, failed };
+  return { el, label, mark, load, keep, failed };
 })();

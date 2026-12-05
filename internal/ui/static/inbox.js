@@ -110,14 +110,16 @@ window.engine.inbox = function (ctx) {
     const key = "i-open-" + c.update;
     // A card with no item, such as a question about a host, has no panel to open.
     let open = el("span", { class: "card-title" }, c.title || "Engine");
-    const meta = [];
+    // The meta line: who asked, the item and its repo, the author and when.
+    const meta = el("div", { class: "muted" });
+    if (c.task) meta.append("asked by ", el("span", { class: "id" }, c.task), " · ");
     if (c.item) {
       open = el("a", { href: ctx.panelHref(c.item, "communications", c.update), "data-key": key, class: "card-title" }, c.title || c.item);
       open.addEventListener("click", () => ctx.noteOpener(key));
-      meta.push(c.item + " · " + (c.repo_slug || c.repo || ""));
+      meta.append(el("span", { class: "id" }, c.item), " · " + (c.repo_slug || c.repo || "") + " · ");
     }
     const when = ago(c.at, Date.now());
-    meta.push(c.author + (when ? " · " + when : ""));
+    meta.append(c.author + (when ? " · " + when : ""));
     // The task's ID shows only its cards, whatever its plan's state.
     const task = filters.taskOf(c);
     const only = task ? el("a", { href: ctx.filterHref({ pstate: "all", task }), class: "id", title: "Show only " + task + "'s cards" }, task) : null;
@@ -126,7 +128,7 @@ window.engine.inbox = function (ctx) {
         el("span", { class: "badge " + c.kind }, question ? "Question" : "Message"),
         c.class ? el("span", { class: "badge class" }, c.class) : null),
       el("div", {}, only, only ? " " : null, open),
-      el("div", { class: "muted" }, (c.task ? "asked by " + c.task + " · " : "") + meta.join(" · ")),
+      meta,
       el("p", { class: "card-body" }, c.body),
     ];
     const links = [];

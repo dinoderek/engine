@@ -154,6 +154,7 @@ func TestRoutesServePageAndReads(t *testing.T) {
 		{"/writes.js", "text/javascript", "crypto.randomUUID"},
 		{"/panel.js", "text/javascript", "description_html"},
 		{"/control.js", "text/javascript", "window.engine.control"},
+		{"/theme.js", "text/javascript", "window.engine.theme"},
 		{"/api/plans?repo=r1&state=executing&q=rollout", "application/json", `"id":"p24"`},
 		{"/api/plans/p24", "application/json", `"in_progress":2`},
 	} {

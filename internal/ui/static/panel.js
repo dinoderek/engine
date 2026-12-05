@@ -8,6 +8,8 @@ window.engine.panel = function (ctx) {
   const $ = ctx.$;
   const view = ctx.view;
   const TABS = ["description", "communications"];
+  // The operator's messages stand out by weight; the thread read names them so.
+  const OPERATOR = "operator";
   const KINDS = { say: "Message", ask: "Question", reply: "Reply", acknowledged: "Acknowledged", resolved: "Decision", ruling: "Plan ruling", "pane-answer": "Pane answer", "pane-message": "Pane message" };
 
   // shown is the open item's ID. item and threadEnv are envelopes in the page's
@@ -39,7 +41,7 @@ window.engine.panel = function (ctx) {
 
   function renderHead() {
     const d = st.item && st.item.data;
-    $("panel-ref").textContent = st.shown + (d ? " · " + ctx.repoName(d.repo) : "");
+    $("panel-ref").replaceChildren(el("span", { class: "id" }, st.shown), d ? " · " + ctx.repoName(d.repo) : "");
     $("panel-title").textContent = d ? d.title : st.item ? "Unavailable" : "Loading…";
     $("panel-state").textContent = d ? label(d.state) + (d.held ? " (held)" : "") : "";
     // An item the plan pane lists has its buttons there, not here too.
@@ -61,7 +63,7 @@ window.engine.panel = function (ctx) {
 
   function messageNode(m) {
     const head = el("div", { class: "message-head" },
-      el("b", {}, m.author), " ",
+      el("span", { class: m.author === OPERATOR ? "author operator" : "author" }, m.author), " ",
       el("span", { class: "muted" }, (KINDS[m.kind] || m.kind) + (m.recipient ? " to " + m.recipient : "")), " ",
       el("time", { datetime: m.at }, new Date(m.at).toLocaleString()));
     if (m.requires_reply) {

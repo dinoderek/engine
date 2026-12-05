@@ -77,3 +77,95 @@ func ledgerLook(t *testing.T, b *browser, shots string) {
 		b.do("Runtime.evaluate", map[string]any{"expression": "delete document.documentElement.dataset.theme"})
 	}
 }
+
+// atBody records the theme on the root and the page ground when the body
+// is first inserted. Nothing paints before the body exists, so a theme set
+// by then is in place for the first paint; a deferred script runs later.
+const atBody = `new MutationObserver((_, seen) => {
+	if (!document.body || window.atBody) return;
+	seen.disconnect();
+	window.atBody = { Theme: document.documentElement.getAttribute('data-theme') || '',
+		Ground: getComputedStyle(document.body).backgroundColor };
+}).observe(document, { childList: true, subtree: true });`
+
+// scheme emulates the device's colour scheme; "" restores the real one.
+func scheme(b *browser, value string) {
+	b.do("Emulation.setEmulatedMedia", map[string]any{"features": []map[string]string{{"name": "prefers-color-scheme", "value": value}}})
+}
+
+// reload loads the page again and waits for its scripts to run.
+func reload(b *browser) {
+	b.do("Runtime.evaluate", map[string]any{"expression": "window.beforeReload = true"})
+	b.do("Page.reload", nil)
+	b.waitFor("the page to load again", "!window.beforeReload && document.readyState === 'complete' && window.engine && window.engine.panel")
+}
+
+type themeLook struct {
+	Label, Theme, Stored, Ground string
+	Colours                      []string
+	AtBody                       struct{ Theme, Ground string }
+}
+
+func lookOfTheme(b *browser) themeLook {
+	b.t.Helper()
+	var look themeLook
+	b.value(`({ Label: document.getElementById('theme').innerText.trim(),
+		Theme: document.documentElement.getAttribute('data-theme') || '',
+		Stored: localStorage.getItem('engine.theme') || '',
+		Ground: getComputedStyle(document.body).backgroundColor,
+		Colours: [...document.querySelectorAll('meta[name="theme-color"]')].map((m) => m.content),
+		AtBody: window.atBody || {} })`, &look)
+	return look
+}
+
+// themeControl cycles the top bar's theme control from the keyboard on a
+// light device. A stored dark choice paints the dark ground from the first
+// paint after a reload; system then follows the device both ways; and the
+// control stays a 44px target at the width of a phone.
+func themeControl(t *testing.T, b *browser, shots string) {
+	var script struct {
+		Identifier string `json:"identifier"`
+	}
+	if err := b.call(false, "Page.addScriptToEvaluateOnNewDocument", map[string]any{"source": atBody}, &script); err != nil {
+		t.Fatal(err)
+	}
+	defer b.do("Page.removeScriptToEvaluateOnNewDocument", map[string]any{"identifier": script.Identifier})
+	scheme(b, "light")
+	defer scheme(b, "")
+	light, dark := roleColours["light"].ground, roleColours["dark"].ground
+	if look := lookOfTheme(b); look.Label != "System" || look.Theme != "" || look.Ground != light {
+		t.Errorf("before a choice: %+v, want System on the light device", look)
+	}
+	b.tabTo("#theme", 10)
+	b.press("Enter")
+	if look := lookOfTheme(b); look.Label != "Light" || look.Theme != "light" || look.Stored != "light" || look.Ground != light {
+		t.Errorf("after one press: %+v, want Light, stored", look)
+	}
+	b.press("Enter")
+	reload(b)
+	look := lookOfTheme(b)
+	if look.AtBody.Theme != "dark" || look.AtBody.Ground != dark || look.Label != "Dark" || look.Stored != "dark" || look.Ground != dark {
+		t.Errorf("a stored dark choice after a reload: %+v, want dark before the body, so at the first paint", look)
+	}
+	if strings.Join(look.Colours, " ") != "#111318ff #111318ff" {
+		t.Errorf("the browser's theme colours %v, want the dark ground under both schemes", look.Colours)
+	}
+	b.screenshot(shots, "theme-dark-choice")
+	b.tabTo("#theme", 10)
+	b.press("Enter")
+	for _, device := range []string{"dark", "light"} {
+		scheme(b, device)
+		b.waitFor("system on a "+device+" device", fmt.Sprintf("getComputedStyle(document.body).backgroundColor === %q", roleColours[device].ground))
+	}
+	if look := lookOfTheme(b); look.Label != "System" || look.Theme != "" || look.Stored != "" {
+		t.Errorf("back to system: %+v, want no stored choice", look)
+	}
+	b.viewport(390, 844, true)
+	defer b.viewport(1280, 900, false)
+	var box struct{ Height, Right, Width float64 }
+	b.value(`(() => { const r = document.getElementById('theme').getBoundingClientRect(); return { Height: r.height, Right: r.right, Width: window.innerWidth }; })()`, &box)
+	if box.Height < 44 || box.Right > box.Width {
+		t.Errorf("the theme control on a phone: %+v, want at least 44px tall and on screen", box)
+	}
+	b.screenshot(shots, "theme-narrow")
+}

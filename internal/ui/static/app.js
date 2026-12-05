@@ -22,7 +22,7 @@
   let sessionsPending = 0;
   let inboxPending = 0;
 
-  const { el, label, load, keep, failed } = window.engine.dom;
+  const { el, label, mark, load, keep, failed } = window.engine.dom;
   const $ = (id) => document.getElementById(id);
   const control = window.engine.control({ $, refresh: () => afterWrite(), render: () => { renderPane(); panel.head(); } });
   const panel = window.engine.panel({
@@ -229,7 +229,7 @@
   function stateCell(t) {
     const text = GROUPS.find(([g]) => g === t.group)[1];
     const extra = (IMPLIED[t.group] === t.state ? "" : " · " + t.state) + (t.held ? " (held)" : "");
-    return el("td", { "data-label": "State" }, el("span", { class: "group-" + t.group }, text), extra, t.feedback ? feedbackLink(t) : null);
+    return el("td", { "data-label": "State" }, el("span", { class: "group-" + t.group }, mark(t.group), text), extra, t.feedback ? feedbackLink(t) : null);
   }
 
   // waitingCell names each prerequisite by its ID; its title and state are
@@ -269,13 +269,13 @@
     keep(() => {
       const banner = env.stale ? el("p", { class: "banner" }, "Control server unavailable; showing the last successful view.") : null;
       const counts = el("div", { class: "counts", "aria-label": "Task summary" },
-        ...GROUPS.map(([g, text]) => el("span", { class: "count group-" + g }, el("b", {}, String(d.counts[g.replace("-", "_")])), " " + text)));
+        ...GROUPS.map(([g, text]) => el("span", { class: "count group-" + g }, mark(g), el("b", {}, String(d.counts[g.replace("-", "_")])), " " + text)));
       const head = el("tr", {}, ...["Task", "State", "Host", "Waiting for", "Actions"].map((h) => el("th", { scope: "col" }, h)));
       const rows = d.tasks.map((t) =>
         el("tr", { id: "task-" + t.id, class: t.id === view.task ? "selected" : null },
           el("td", { "data-label": "Task" }, el("span", { class: "id" }, t.id), " ", opener(t.id, t.title)),
           stateCell(t),
-          el("td", { "data-label": "Host" }, t.host || "—"),
+          el("td", { "data-label": "Host" }, t.host ? el("span", { class: "host" }, t.host) : "—"),
           waitingCell(t),
           actionsCell(t)));
       const body = rows.length ? el("table", {}, el("thead", {}, head), el("tbody", {}, ...rows)) : el("p", { class: "empty" }, "This plan has no tasks yet.");

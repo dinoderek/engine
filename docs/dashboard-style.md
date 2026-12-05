@@ -1,10 +1,10 @@
 # Dashboard style
 
-> **Owns:** the dashboard's look: colour roles, themes, type, fonts and the stylesheet check. **Not here:** what the dashboard shows (`dashboard.md`), its writes (`dashboard-writes.md`).
+> **Owns:** the dashboard's look: colour roles, themes and the theme control, type, state marks, fonts and the stylesheet check. **Not here:** what the dashboard shows (`dashboard.md`), its writes (`dashboard-writes.md`).
 
 ## Colour roles
 
-Every colour in `internal/ui/static/app.css` is a role token. Raw values live only in its token blocks: light; dark on a dark device unless the root carries `data-theme="light"`; dark whenever it carries `data-theme="dark"`. Both define the same roles.
+Every colour in `internal/ui/static/app.css` is a role token. Raw values live only in its token blocks, which define the same roles: light; dark on a dark device unless the root carries `data-theme="light"`; dark whenever it carries `data-theme="dark"`.
 
 | Role | For |
 | --- | --- |
@@ -23,7 +23,15 @@ Text reaches 4.5:1 on its ground in both themes; status roles, 3:1. A failing da
 
 ## Type
 
-Title (Inter 600), label (Inter 600, 12px), body (Inter 400, 14/22; 16px under 800px) and mono (IBM Plex Mono, 12/18). Mono is only for item IDs, hosts, code and paths.
+Title (Inter 600), label (Inter 600, 12px), body (Inter 400, 14/22; 16px under 800px) and mono (IBM Plex Mono, 12/18). Mono is only for item IDs, hosts, code and paths. In a thread only the operator's name is bold; other authors are muted.
+
+## Marks
+
+State never rests on colour: a mark precedes each task summary and session state, drawn in borders, which forced colours keep. Filled dot: done. Thick ring: in progress, working. Thin muted ring: ready, waiting, live. Filled danger square: blocked (its label at medium weight), limited, unknown. Muted dash: exited, its label struck through.
+
+## Theme control
+
+The top bar's button cycles system, light and dark, kept in local storage. `internal/ui/static/theme.js` sets `data-theme` and the `theme-color` metas; it loads in `<head>`, not deferred, so the choice holds from the first paint. Without storage the page follows the device.
 
 ## Fonts
 
