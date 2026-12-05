@@ -31,6 +31,7 @@ func TestPlacementMarksAWaitCausedByARefusingPair(t *testing.T) {
 		{"the harness at its cap", atCap(cannotLaunch(fleet(2), "claude")), Want{ID: "t2"}, "[]"},
 		{"a missing capability", fleet(2), heavy, "[]"},
 		{"an unlaunchable host that lacks a capability", cannotLaunch(fleet(2), "claude"), heavy, "[]"},
+		{"an unlaunchable host awaiting its readiness probe", unprobed(cannotLaunch(fleet(2), "claude")), Want{ID: "t2", Repo: "r1"}, "[]"},
 		{"an unlaunchable host where the harness is signed out", claudeSignedOut(cannotLaunch(fleet(2), "claude")), Want{ID: "t2"}, "[]"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -57,6 +58,12 @@ func pairsOf(rs []Refusing) string {
 		out = append(out, fmt.Sprintf("{%s %s %s}", r.Host, r.Harness, r.Reason))
 	}
 	return "[" + strings.Join(out, " ") + "]"
+}
+
+// unprobed is f with no readiness probe answered on its first host.
+func unprobed(f Fleet) Fleet {
+	f.Hosts[0].Ready = map[string]Readiness{}
+	return f
 }
 
 // otherHostFull is f with a second host, laptop, running claude with no

@@ -327,7 +327,7 @@ type Refusing struct {
 // verdict is what one host says to an item with one harness: skip when the
 // item may not go there at all, else what it lacks or waits for, none when
 // it fits. refusing is set when a refused or unlaunchable launch is all
-// that keeps the host from taking it, slots and usage limits aside.
+// that keeps the host from taking it, its slots aside.
 type verdict struct {
 	skip       bool
 	lack, wait string
@@ -338,7 +338,8 @@ type verdict struct {
 func (f Fleet) verdict(w Want, h HostLoad, harness string, probed map[pair]bool) verdict {
 	missing := slices.DeleteFunc(slices.Clone(w.Requires), h.has)
 	ready := h.readiness(w.Repo)
-	otherwise := len(missing) == 0 && ready.Unready == "" && h.Unready() == "" && !h.SignedOut(harness)
+	otherwise := len(missing) == 0 && ready.Known && ready.Unready == "" && h.Unready() == "" && !h.SignedOut(harness) &&
+		!probed[pair{h.Name, harness}] && f.limitWait(h.Name, harness) == ""
 	refusing := func(reason string, since time.Time) *Refusing {
 		if !otherwise {
 			return nil

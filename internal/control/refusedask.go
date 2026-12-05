@@ -72,7 +72,7 @@ type refusals map[string]map[string]RefusedAsk
 // transaction:
 //
 //   - An item waits from its first read, or from the read's refusal when
-//     that is earlier, until it starts, ends, is
+//     that is earlier, though no more than refusedGap earlier, until it starts, ends, is
 //     held or its plan stops coordinating. Until it is asked about, a wait
 //     also ends once no pass has read it for refusedGap: one pass that does
 //     not, such as one that dispatches it again, ends nothing.
@@ -176,9 +176,11 @@ func (all refusals) read(tx *Tx, reads []RefusedRead, now time.Time) map[pair][]
 		}
 		at := pair{r.Host, r.Harness}
 		out[at] = append(out[at], r)
+		// A new wait goes back to the read's refusal, but never past
+		// refusedGap: an older one was not refused continuously since.
 		since := now
 		if !r.Since.IsZero() && r.Since.Before(since) {
-			since = r.Since
+			since = later(r.Since, now.Add(-refusedGap))
 		}
 		w := RefusedWait{}
 		if host, harness, old, ok := all.find(r.Item); ok {

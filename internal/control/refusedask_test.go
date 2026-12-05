@@ -86,19 +86,39 @@ func TestAnItemKeptFromStartingIsAskedAboutOnceAfterTenMinutes(t *testing.T) {
 	}
 }
 
-// A wait starts at the item's first refused launch when its attempts show
-// one earlier than the first read. One pass that does not read the item, as
-// one that dispatches it again, does not end its wait; a spell of passes
-// longer than refusedGap does, before a question.
+// A new wait starts at the read's refusal when that is earlier than the
+// read, but never more than refusedGap earlier: an older refusal was not
+// refused continuously since, as after a long outage or stop.
+func TestANewWaitGoesBackToItsRefusalButNoFurtherThanTheGap(t *testing.T) {
+	s, tasks, now := refusing(t)
+	t1, t2 := tasks[0].ID, tasks[1].ID
+	recent, old := refusedOn(t1), refusedOn(t2)
+	recent.Since, old.Since = stretch.Add(-time.Minute), stretch.Add(-3*time.Hour)
+	sawRefusals(t, s, recent, old)
+	st := mustSnapshot(t, *s)
+	items := st.Hosts["devbox"].Refusals["claude"].Items
+	if !items[t1].Since.Equal(stretch.Add(-time.Minute)) || !items[t2].Since.Equal(stretch.Add(-refusedGap)) {
+		t.Errorf("waits %+v", items)
+	}
+	if qs := fleetQuestions(st); len(qs) != 0 {
+		t.Errorf("an old refusal asked at once: %+v", qs)
+	}
+	readTo(t, s, now, RefusedAskAfter-refusedGap, recent, old)
+	if qs := fleetQuestions(mustSnapshot(t, *s)); len(qs) != 1 || !strings.HasPrefix(qs[0].Body, t2+" cannot start") {
+		t.Errorf("questions at %s: %+v", RefusedAskAfter-refusedGap, qs)
+	}
+	readTo(t, s, now, RefusedAskAfter-time.Minute, recent, old)
+	if qs := fleetQuestions(mustSnapshot(t, *s)); len(qs) != 2 || !strings.HasPrefix(qs[1].Body, t1+", "+t2+" cannot start") {
+		t.Errorf("questions %+v", qs)
+	}
+}
+
+// One pass that does not read an item, as one that dispatches it again,
+// does not end its wait; a spell of passes longer than refusedGap does,
+// before a question.
 func TestAWaitOutlastsAPassThatDoesNotReadItButNotASpell(t *testing.T) {
 	s, tasks, now := refusing(t)
-	t1, t2, t3 := tasks[0].ID, tasks[1].ID, tasks[2].ID
-	early := refusedOn(t3)
-	early.Since = stretch.Add(-RefusedAskAfter)
-	sawRefusals(t, s, early)
-	if qs := fleetQuestions(mustSnapshot(t, *s)); len(qs) != 1 || !strings.HasPrefix(qs[0].Body, t3+" cannot start") {
-		t.Fatalf("questions %+v", qs)
-	}
+	t1, t2 := tasks[0].ID, tasks[1].ID
 	other := func(r RefusedRead) RefusedRead { r.Host = "spare"; return r }
 	sawRefusals(t, s, other(refusedOn(t1)), refusedOn(t2))
 	*now = stretch.Add(30 * time.Second)
@@ -106,16 +126,16 @@ func TestAWaitOutlastsAPassThatDoesNotReadItButNotASpell(t *testing.T) {
 	readTo(t, s, now, 3*time.Minute, refusedOn(t2))
 	readTo(t, s, now, 10*time.Minute, other(refusedOn(t1)), refusedOn(t2))
 	qs := fleetQuestions(mustSnapshot(t, *s))
-	if len(qs) != 2 || !strings.HasPrefix(qs[1].Body, t2+", "+t3+" cannot start: devbox refuses claude") {
+	if len(qs) != 1 || !strings.HasPrefix(qs[0].Body, t2+" cannot start: devbox refuses claude") {
 		t.Fatalf("a wait one pass did not read ended: %+v", qs)
 	}
 	// t1 was not read from its first pass until 4 minutes: its wait starts again then.
 	readTo(t, s, now, 13*time.Minute, other(refusedOn(t1)), refusedOn(t2))
-	if qs := fleetQuestions(mustSnapshot(t, *s)); len(qs) != 2 {
+	if qs := fleetQuestions(mustSnapshot(t, *s)); len(qs) != 1 {
 		t.Fatalf("a wait outlasted a spell no pass read it: %+v", qs)
 	}
 	readTo(t, s, now, 14*time.Minute, other(refusedOn(t1)), refusedOn(t2))
-	if qs := fleetQuestions(mustSnapshot(t, *s)); len(qs) != 3 || !strings.HasPrefix(qs[2].Body, t1+" cannot start: spare refuses claude") {
+	if qs := fleetQuestions(mustSnapshot(t, *s)); len(qs) != 2 || !strings.HasPrefix(qs[1].Body, t1+" cannot start: spare refuses claude") {
 		t.Errorf("questions %+v", qs)
 	}
 }
@@ -250,8 +270,9 @@ func TestAPlannersRefusedDispatchIsAskedAboutAndAStopStopsThePlan(t *testing.T) 
 	runPlan(t, s, plan.ID)
 	call(t, s, op, Request{Op: "claim", ID: plan.ID, Body: "devbox", State: "claude"})
 	r := refusedOn(plan.ID)
-	r.Since = stretch.Add(-RefusedAskAfter)
+	r.Since = stretch
 	sawRefusals(t, &s, r)
+	readTo(t, &s, &now, RefusedAskAfter, r)
 	qs := fleetQuestions(mustSnapshot(t, s))
 	if len(qs) != 1 || !strings.Contains(qs[0].Body, "`engine plan stop "+plan.ID+"`") {
 		t.Fatalf("questions %+v", qs)
@@ -270,12 +291,13 @@ func TestAPlannersRefusedDispatchIsAskedAboutAndAStopStopsThePlan(t *testing.T) 
 // A stop the server refuses, as it refuses a task's dispatch still in
 // flight, is named in the note, and the question is not asked again.
 func TestAStopTheServerRefusesIsNamedInTheNote(t *testing.T) {
-	s, tasks, _ := refusing(t)
+	s, tasks, now := refusing(t)
 	t1 := tasks[0].ID
 	call(t, *s, op, Request{Op: "claim", ID: t1, Body: "devbox", State: "claude"})
 	r := refusedOn(t1)
-	r.Since = stretch.Add(-RefusedAskAfter)
+	r.Since = stretch
 	sawRefusals(t, s, r)
+	readTo(t, s, now, RefusedAskAfter, r)
 	q := fleetQuestions(mustSnapshot(t, *s))[0]
 	if !strings.Contains(q.Body, "ending its dispatch as `engine task stop "+t1+"` does") {
 		t.Errorf("body %q", q.Body)

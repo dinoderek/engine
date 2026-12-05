@@ -242,3 +242,31 @@ func TestAnOldRefusalDatesNoLaterWait(t *testing.T) {
 		t.Errorf("questions %+v", qs)
 	}
 }
+
+// A planner stopped by the answer and run again much later, its dispatch
+// still refused, is not asked about again at once: its new wait goes back
+// no further than the passes that saw it.
+func TestAPlannerRunAgainAfterAStopIsNotAskedAtOnce(t *testing.T) {
+	c, h, _, plan, task := setup(t)
+	mutate(t, c.Service.Store, func(tx *control.Tx) error { tx.DeleteItem(task.ID); return nil })
+	now, start := fixedClock(c)
+	h.refuse, h.refuseCause = "host devbox does not run claude", hostops.CauseConfig
+	pass(t, c)
+	passTo(t, c, now, start, 10*time.Minute)
+	qs := refusedAsks(c)
+	if len(qs) != 1 {
+		t.Fatalf("questions %+v", qs)
+	}
+	execute(t, c.Service, control.Request{Op: "resolve", ReplyTo: qs[0].ID, Body: qs[0].Choices[1]})
+	pass(t, c)
+	*now = start.Add(3 * time.Hour)
+	execute(t, c.Service, control.Request{Op: "run", ID: plan.ID})
+	passTo(t, c, now, start, 3*time.Hour+7*time.Minute)
+	if qs := refusedAsks(c); len(qs) != 1 {
+		t.Fatalf("asked again within minutes of the run: %+v", qs)
+	}
+	passTo(t, c, now, start, 3*time.Hour+10*time.Minute)
+	if qs := refusedAsks(c); len(qs) != 2 {
+		t.Errorf("not asked once refused for ten minutes since the run: %+v", qs)
+	}
+}
