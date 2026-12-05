@@ -17,7 +17,7 @@ import (
 var shippedStyle = styleRules{
 	attention: []string{
 		".status.stale", ".banner", // stale data
-		".question.open", ".card.question", ".badge.question", // an open question
+		".question.open", ".badge.question", // an open question
 		".sessions-head .need", "tr.needs-feedback td", // needs feedback
 	},
 	mono:   []string{".id", ".host", ".markdown code"},

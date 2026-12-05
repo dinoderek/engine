@@ -9,7 +9,7 @@ Every colour in `internal/ui/static/app.css` is a role token. Raw values live on
 | Role | For |
 | --- | --- |
 | ground | the page and every pane |
-| wash | selected rows, inputs, code, the recommended choice, disabled buttons |
+| wash | selected rows, inputs, code, the recommended choice, chips and notices, disabled buttons |
 | line | hairlines |
 | ink | text, rules, the primary button |
 | muted | labels, IDs, timestamps |
