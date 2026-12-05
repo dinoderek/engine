@@ -19,7 +19,7 @@ Every colour in `internal/ui/static/app.css` is a role token. Raw values live on
 | danger | blocked, limited, destructive actions, refusals |
 | scrim | the dimmed page behind a sheet |
 
-Text reaches 4.5:1 on its ground in both themes, and every status role 3:1. A failing dark value moves in lightness, never in hue. The `theme-color` metas carry each theme's ground; the manifest, the light ground and accent.
+Text reaches 4.5:1 on its ground in both themes; status roles, 3:1. A failing dark value moves in lightness, never hue. The `theme-color` metas carry each theme's ground; the manifest, the light ground and accent.
 
 ## Type
 
@@ -31,4 +31,4 @@ Title (Inter 600), label (Inter 600, 12px), body (Inter 400, 14/22; 16px under 8
 
 ## The check
 
-`internal/ui/stylecheck_test.go` holds `app.css` to these rules. The selectors allowed the attention roles or the mono font are listed in `internal/ui/stylesheet_test.go`; a new use adds its selector there. That file also pins each font's SHA-256.
+`internal/ui/stylecheck_test.go` enforces these rules. `internal/ui/stylesheet_test.go` lists the selectors allowed the attention roles or mono font, and pins each font's SHA-256.

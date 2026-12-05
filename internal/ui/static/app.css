@@ -164,7 +164,7 @@ tr.needs-feedback td { background: var(--attention-ground); }
 .card button { padding: 6px 14px; }
 .card button[hidden] { display: none; }
 .card button.choice { flex: 1 1 100%; text-align: left; }
-.card button.recommended { border-color: var(--accent); background: var(--wash); }
+.card button.recommended:not(:disabled) { border-color: var(--accent); background: var(--wash); }
 .rec { color: var(--accent); font-size: 12px; }
 .card-result { margin: 8px 0 0; }
 .card-result:empty { display: none; }

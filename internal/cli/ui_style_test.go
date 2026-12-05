@@ -25,7 +25,8 @@ type pageLook struct {
 // ledgerLook checks the page in light and in dark, set by the device's
 // colour scheme: the ground, body text and primary button take their role
 // colours, body text is set in Inter and an item ID in IBM Plex Mono, both
-// served by the dashboard, and no request leaves the page's origin.
+// served by the dashboard, and no request leaves the page's origin. The
+// root's data-theme choice overrides the device's scheme.
 func ledgerLook(t *testing.T, b *browser, shots string) {
 	b.waitFor("the plan list's IDs", "document.querySelector('#plans .id') !== null")
 	defer b.do("Emulation.setEmulatedMedia", map[string]any{"features": []map[string]string{{"name": "prefers-color-scheme", "value": ""}}})
@@ -68,5 +69,11 @@ func ledgerLook(t *testing.T, b *browser, shots string) {
 			t.Errorf("%s: requests left the page's origin: %v", theme, look.Elsewhere)
 		}
 		b.screenshot(shots, "plans-"+theme)
+		// The root's choice outranks the device: light on a dark device,
+		// dark on a light one.
+		other := map[string]string{"light": "dark", "dark": "light"}[theme]
+		b.do("Runtime.evaluate", map[string]any{"expression": fmt.Sprintf("document.documentElement.dataset.theme = %q", other)})
+		b.waitFor(fmt.Sprintf("the %s choice on a %s device", other, theme), fmt.Sprintf("getComputedStyle(document.body).backgroundColor === %q && getComputedStyle(document.body).color === %q", roleColours[other].ground, roleColours[other].ink))
+		b.do("Runtime.evaluate", map[string]any{"expression": "delete document.documentElement.dataset.theme"})
 	}
 }
