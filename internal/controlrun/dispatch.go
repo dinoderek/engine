@@ -37,10 +37,6 @@ func (c *Coordinator) dispatch(tx *control.Tx, a reconcile.Action, cfg *hosts.Co
 // attempt ran, so the session resumes the task's own branch.
 func (c *Coordinator) launch(tx *control.Tx, at control.Attempt, credential string, resume bool, cfg *hosts.Config) error {
 	item, _ := tx.Item(at.Item)
-	version, err := c.Service.CheckDispatch(item.ID, at.ID)
-	if err != nil {
-		return err
-	}
 	tier := item.Tier
 	if tier == "" {
 		tier = "standard"
@@ -67,6 +63,12 @@ func (c *Coordinator) launch(tx *control.Tx, at control.Attempt, credential stri
 			Resume: resume, Kickoff: kickoff(item, at, reviewer.Model, resume) + movedKickoff(tx, at)}}
 	// A read that failed above left zero values in req: never spawn on them.
 	if err := tx.Err(); err != nil {
+		return err
+	}
+	// The check marks the launch in flight (control.Attempt.Launching), so
+	// it comes last: nothing between it and the spawn can fail.
+	version, err := c.Service.CheckDispatch(item.ID, at.ID)
+	if err != nil {
 		return err
 	}
 	spawned, err := remote.ControlSpawn(c.Client(cfg.Hosts[at.Host]), req)
@@ -214,8 +216,9 @@ func movedKickoff(tx *control.Tx, at control.Attempt) string {
 		if control.Number(o.ID) >= control.Number(at.ID) {
 			continue
 		}
-		// A refused dispatch opened nothing: the move before it still holds.
-		if o.Reason != control.EndRefused && control.Number(o.ID) > control.Number(prev.ID) {
+		// A refused dispatch opened nothing: the move before it still holds,
+		// unless the operator stopped or moved the refused dispatch itself.
+		if (o.Reason != control.EndRefused || o.Ending != "") && control.Number(o.ID) > control.Number(prev.ID) {
 			prev = o
 		}
 		if o.Reason == control.EndMoved && o.MovedBlind && !o.MoveReleased {
@@ -223,7 +226,7 @@ func movedKickoff(tx *control.Tx, at control.Attempt) string {
 		}
 	}
 	text := ""
-	if prev.Reason == control.EndMoved {
+	if prev.Moved() {
 		text = " The operator moved this task here from host " + prev.Host + "."
 	}
 	if blind.ID != "" {
@@ -256,6 +259,30 @@ func (c *Coordinator) reconcileDispatches(root string, fleet reconcile.Fleet, cf
 		}
 		return nil
 	})
+}
+
+// endRefusedDispatches ends each refused dispatch the operator stopped or
+// moved (control.Attempt.Ending), before anything else in a pass, whether
+// or not its plan's coordination runs and its host answers: no launch of it
+// is in flight. CheckDispatch ends it, as it would before a launch.
+func (c *Coordinator) endRefusedDispatches() error {
+	var ending []control.Attempt
+	if err := read(c.Service.Store, func(tx *control.Tx) error {
+		for _, at := range tx.DispatchingAttempts() {
+			if at.Ending != "" {
+				ending = append(ending, at)
+			}
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
+	for _, at := range ending {
+		if _, err := c.Service.CheckDispatch(at.Item, at.ID); err != nil {
+			c.log("coordinator: %s: %v", at.ID, err)
+		}
+	}
+	return nil
 }
 
 func (c *Coordinator) reconcileDispatch(tx *control.Tx, item control.Item, at control.Attempt, h reconcile.HostLoad, cfg *hosts.Config) error {

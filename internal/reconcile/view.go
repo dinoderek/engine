@@ -39,7 +39,8 @@ type Item struct {
 	Vanished bool
 	// Moved is the operator's move the next dispatch still follows when the
 	// current attempt, its dispatch, ended refused (control.EndRefused); a
-	// current attempt that ended moved is its own move.
+	// current attempt the operator moved (control.Attempt.Moved) is its own
+	// move.
 	Moved control.Attempt
 	// Question is the item's own unresolved operator question, or 0.
 	Question int
@@ -54,8 +55,9 @@ type Item struct {
 	// Resume is true when an earlier attempt opened a window, so the next
 	// dispatch resumes the item's own branch.
 	Resume bool
-	// Refused are the item's attempts that ended control.EndRefused, whose
-	// host and harness placement avoids for a while (Want.Refused).
+	// Refused are the item's attempts that ended control.EndRefused for
+	// their host's own setup, not by the operator's stop or move, whose host
+	// and harness placement avoids for a while (Want.Refused).
 	Refused []control.Attempt
 	// Stopped is true when the operator stopped the current attempt: its
 	// window, if any is left, is released keeping the worktree and branch.

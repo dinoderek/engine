@@ -214,3 +214,26 @@ func TestABlindMovesWarningOutlivesALaterDeath(t *testing.T) {
 		}
 	})
 }
+
+// A refused dispatch keeps the move before it in the kickoff, but one the
+// operator stopped or moved itself ends that move's chain.
+func TestAKickoffFollowsAMoveOnlyThroughARefusalTheHostMade(t *testing.T) {
+	moved := control.Attempt{ID: "a2", Item: "t3", Host: "devbox", State: "ended", Reason: control.EndMoved}
+	next := control.Attempt{ID: "a6", Item: "t3"}
+	for _, c := range []struct {
+		ending string
+		want   string
+	}{
+		{"", " The operator moved this task here from host devbox."},
+		{control.EndStopped, ""},
+		{control.EndMoved, " The operator moved this task here from host mac."},
+	} {
+		refused := control.Attempt{ID: "a4", Item: "t3", Host: "mac", State: "ended", Reason: control.EndRefused, Ending: c.ending}
+		store := seeded(t, nil, []control.Attempt{moved, refused})
+		inTx(t, store, func(tx *control.Tx) {
+			if text := movedKickoff(tx, next); text != c.want {
+				t.Errorf("after a refusal ending %q: %q", c.ending, text)
+			}
+		})
+	}
+}

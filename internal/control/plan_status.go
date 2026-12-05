@@ -1,6 +1,10 @@
 package control
 
-import "slices"
+import (
+	"fmt"
+	"slices"
+	"time"
+)
 
 // PlanStatus is a plan's state as people read it. Only prepare, approved,
 // planned and done are stored. An approved or planned plan is blocked while
@@ -31,19 +35,25 @@ func readOnly(item Item) bool {
 }
 
 // withStatus returns a read response's copy of item, with a plan's status
-// open question, creation and last update filled in. None is ever stored.
+// open question, creation and last update filled in, and a task's status
+// while its dispatch is refused (DispatchStatus). None is ever stored.
 func withStatus(tx *Tx, item Item) Item {
 	return withStatuses(tx, []Item{item})[0]
 }
 
 // withStatuses is withStatus of each of items, reading every plan's tasks and
-// open question once for all of them.
+// open question, and the dispatching attempts, once for all of them.
 func withStatuses(tx *Tx, items []Item) []Item {
 	var plans []string
+	anyTask := false
 	for _, it := range items {
 		if it.Kind == "plan" {
 			plans = append(plans, it.ID)
 		}
+		anyTask = anyTask || it.Kind == "task"
+	}
+	if anyTask {
+		items = taskStatuses(tx, items)
 	}
 	if len(plans) == 0 {
 		return items
@@ -73,4 +83,41 @@ func withStatuses(tx *Tx, items []Item) []Item {
 		}
 	}
 	return out
+}
+
+// taskStatuses is items with each task's status set while its current
+// attempt's dispatch is refused.
+func taskStatuses(tx *Tx, items []Item) []Item {
+	dispatching := map[string]Attempt{}
+	for _, at := range tx.DispatchingAttempts() {
+		dispatching[at.ID] = at
+	}
+	out := slices.Clone(items)
+	for i, it := range out {
+		if at, ok := dispatching[it.Attempt]; ok && it.Kind == "task" && at.Item == it.ID {
+			out[i].Status = DispatchStatus(at)
+		}
+	}
+	return out
+}
+
+// DispatchStatus is a dispatching attempt's status as people read it once
+// its host has refused it: dispatching (refused N times since <time>:
+// <reason>), the time in UTC. It is empty for any other attempt.
+func DispatchStatus(at Attempt) string {
+	if at.State != "dispatching" || at.Refusals == 0 {
+		return ""
+	}
+	times := "times"
+	if at.Refusals == 1 {
+		times = "time"
+	}
+	return fmt.Sprintf("dispatching (refused %d %s since %s: %s)", at.Refusals, times, at.RefusedSince.UTC().Format(time.RFC3339), at.Refusal)
+}
+
+// RefusedDispatch reports whether at is a dispatching attempt whose latest
+// launch its host refused, with none in flight since and no earlier one
+// unresolved: the operator's stop or move of it is recorded as its Ending.
+func RefusedDispatch(at Attempt) bool {
+	return at.State == "dispatching" && at.Refusals > 0 && !at.Launching && !at.Unresolved
 }

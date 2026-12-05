@@ -4,31 +4,68 @@ package control
 // transaction: the task is held, its attempt ends EndStopped, and the task
 // returns to todo, leaving the merge queue. The hold is set before the
 // attempt ends, so no pass can place the task in between. The coordinator
-// then closes the window, keeping the worktree and branch. A task with no
-// execution to end, such as a todo or finished one, or whose dispatch is
-// still in flight, is refused.
+// then closes the window, keeping the worktree and branch. A refused
+// dispatch (RefusedDispatch) is stopped alike, except that its attempt is
+// left for the coordinator to end before its next launch (Ending). A task
+// with no execution to end, such as a todo or finished one, or whose
+// dispatch is in flight or unresolved, is refused.
 func (s Service) stopTask(tx *Tx, a Actor, r Request) (Response, error) {
 	item, err := heldTarget(tx, a, r)
 	if err != nil {
 		return Response{}, err
 	}
 	at, ok := tx.Attempt(item.Attempt)
-	if !ok || at.State == "ended" || item.State == "done" || item.State == "failed" {
+	if !ok || at.State == "ended" || item.State == "done" || item.State == "failed" || at.Ending == EndStopped {
 		return Response{}, problem(409, "task %s has no running execution to stop", item.ID)
 	}
-	if at.State == "dispatching" {
+	if at.State == "dispatching" && !RefusedDispatch(at) {
 		// The host may still open its window, which an ended attempt's
 		// record would never name: no pass could release it.
-		return Response{}, problem(409, "task %s's dispatch is still in flight; stop it once its session has started", item.ID)
+		return Response{}, inFlight(item, at, "stop")
 	}
 	withdraw(tx, a, item, "the operator stopped the task", s.now())
-	at.State, at.Ended, at.Reason = "ended", s.now(), EndStopped
+	text := EndStopped + ": the operator stopped the task; it is held until resumed"
+	kind := "execution-ended"
+	if at.State == "dispatching" {
+		at.Ending = EndStopped
+		kind, text = "stopped", EndStopped+": the operator stopped the task; it is held until resumed, and its refused dispatch ends on the coordinator's next pass"
+	} else {
+		at.State, at.Ended, at.Reason = "ended", s.now(), EndStopped
+	}
 	tx.PutAttempt(at)
 	item.State, item.Held = "todo", true
 	item.Version++
 	tx.PutItem(item)
-	tx.AppendUpdate(a, r, "execution-ended", EndStopped+": the operator stopped the task; it is held until resumed", s.now())
-	return Response{Item: &item, Attempt: &at}, nil
+	u := tx.AppendUpdate(a, r, kind, text, s.now())
+	return Response{Item: &item, Attempt: &at, Updates: []Update{u}}, nil
+}
+
+// inFlight is the refusal of the operator's stop or move (verb) of a task
+// whose attempt is dispatching with no refusal its host has answered since
+// its latest launch: that launch is in flight, or its outcome unresolved.
+func inFlight(item Item, at Attempt, verb string) error {
+	return problem(409, "task %s's dispatch is still in flight, or its outcome is unresolved; %s it once its session has started or its host has refused it. "+
+		"If its outcome stays unresolved and its host shows nothing of it, end it with engine attempt reconcile %s <evidence>", item.ID, verb, at.ID)
+}
+
+// endRefusedDispatch ends at, a refused dispatch the operator stopped or
+// moved (Ending), EndRefused, instead of launching it again: the
+// coordinator's own step before each launch (CheckDispatch). A stop has
+// already held the task; a move's next dispatch goes where it says.
+func (s Service) endRefusedDispatch(tx *Tx, item Item, at Attempt) {
+	at.State, at.Ended, at.Reason, at.Launching = "ended", s.now(), EndRefused, false
+	tx.PutAttempt(at)
+	item.Version++
+	tx.PutItem(item)
+	text := "the operator stopped the task; it is held until resumed"
+	if !item.Held {
+		text = "the operator stopped the task, since resumed"
+	}
+	if at.Ending == EndMoved {
+		text = "the operator moved the task; it is dispatched again " + moveWhere(at)
+	}
+	tx.AppendUpdate(Actor{Name: "coordinator", Role: "coordinator"}, Request{ID: item.ID}, "execution-ended",
+		EndRefused+": ended the refused dispatch without launching it again, as "+text, s.now())
 }
 
 // resumeTask lifts a task's hold. Its next dispatch resumes the branch its

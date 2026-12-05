@@ -14,8 +14,12 @@ window.engine.dom = (function () {
     return node;
   }
 
+  // label is a state word as people read it; a longer status, such as a
+  // refused dispatch's line, keeps its text after its first letter.
   function label(state) {
-    return state ? state.charAt(0).toUpperCase() + state.slice(1).replace(/-/g, " ") : "";
+    if (!state) return "";
+    const rest = /^[a-z-]+$/.test(state) ? state.slice(1).replace(/-/g, " ") : state.slice(1);
+    return state.charAt(0).toUpperCase() + rest;
   }
 
   async function load(url) {

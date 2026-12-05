@@ -15,6 +15,7 @@ type prior struct {
 	early, unopened  bool
 	hostLost         bool
 	upgraded         bool
+	ending           string
 }
 
 func TestTheVanishRule(t *testing.T) {
@@ -42,6 +43,10 @@ func TestTheVanishRule(t *testing.T) {
 		{name: "an early death ends the run", at: claimedAt, before: []prior{crash, {reason: EndEarlyDeath, early: true}, crash}, reason: EndVanished, state: "running", crashed: true},
 		{name: "limit, stopped and unopened attempts neither count nor reset", at: claimedAt,
 			before: []prior{crash, {reason: EndVanished, limited: true}, {reason: EndVanished}, {reason: EndVanished, unopened: true}, crash}, reason: EndFailed, state: "failed", crashed: true},
+		{name: "the operator's stop of a refused dispatch resets the count", at: claimedAt,
+			before: []prior{crash, {reason: EndRefused, unopened: true, ending: EndStopped}, crash}, reason: EndVanished, state: "running", crashed: true},
+		{name: "the operator's move of a refused dispatch neither counts nor resets", at: claimedAt,
+			before: []prior{crash, {reason: EndRefused, unopened: true, ending: EndMoved}, crash}, reason: EndFailed, state: "failed", crashed: true},
 		{name: "the operator's move neither counts nor resets", at: claimedAt, before: []prior{crash, {reason: EndMoved}, crash}, reason: EndFailed, state: "failed", crashed: true},
 		{name: "a death at a limit is uncounted", at: Attempt{Started: start, LiveAt: live, Limited: true}, before: []prior{crash, crash}, reason: EndVanished, state: "running"},
 		{name: "coordination stopped after it was last seen live", plan: Item{StoppedAt: live}, at: claimedAt, before: []prior{crash, crash}, reason: EndVanished, state: "running"},
@@ -88,7 +93,7 @@ func vanishState(task, plan Item, before []prior) records {
 			window = ""
 		}
 		st.Attempts[id] = Attempt{ID: id, Item: "t2", State: "ended", Window: window, Reason: p.reason,
-			Crashed: p.crashed, Limited: p.limited, Early: p.early, HostLost: p.hostLost, Upgraded: p.upgraded}
+			Crashed: p.crashed, Limited: p.limited, Early: p.early, HostLost: p.hostLost, Upgraded: p.upgraded, Ending: p.ending}
 	}
 	st.Attempts["a50"] = Attempt{ID: "a50", Item: "t8", State: "ended", Window: "@1", Reason: EndFailed}
 	return st

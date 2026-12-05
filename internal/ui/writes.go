@@ -21,7 +21,7 @@ const writeLimit = 64 << 10
 
 // writeOps is every control operation a dashboard write may forward. The
 // reads in readOps are separate: a write never widens them.
-var writeOps = []string{"resolve", "reply", "ack", "ack-all", "say", "approve", "run", "stop", "task-stop", "task-resume", "state", "complete-external"}
+var writeOps = []string{"resolve", "reply", "ack", "ack-all", "say", "approve", "run", "stop", "task-stop", "task-resume", "task-move", "state", "complete-external"}
 
 // questionRead is the one read a write makes: the updates from a question
 // on, to turn a resolve's choice index into the choice's text. Unlike the
@@ -38,6 +38,9 @@ type writeBody struct {
 	Body    string `json:"body"`
 	Version int    `json:"version"`
 	PR      string `json:"pr"`
+	// Host and Harness are a move's destination; either may be empty.
+	Host    string `json:"host"`
+	Harness string `json:"harness"`
 }
 
 // writeRoute is one write: its route, what its path names, the fields its
@@ -121,6 +124,10 @@ var writeRoutes = []writeRoute{
 	{"/api/plans/{id}/stop", "id", "plan", isPlan, keyOnly(), simple("stop")},
 	{"/api/tasks/{id}/stop", "id", "task", isTask, keyOnly(), simple("task-stop")},
 	{"/api/tasks/{id}/resume", "id", "task", isTask, keyOnly(), simple("task-resume")},
+	{"/api/tasks/{id}/move", "id", "task", isTask, map[string]bool{"key": true, "host": false, "harness": false},
+		func(id string, b writeBody, _ string) control.Request {
+			return control.Request{Op: "task-move", ID: id, Key: b.Key, Move: &control.MoveRequest{Host: b.Host, Harness: b.Harness}}
+		}},
 	{"/api/tasks/{id}/retry", "id", "task", isTask, versioned(),
 		func(id string, b writeBody, _ string) control.Request {
 			return control.Request{Op: "state", State: "todo", ID: id, Version: b.Version, Key: b.Key}

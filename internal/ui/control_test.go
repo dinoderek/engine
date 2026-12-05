@@ -35,35 +35,47 @@ func TestPlanActionsFollowTheStoredState(t *testing.T) {
 
 func TestAWaitingPlanIsRunNowOrStoppedToDropTheWait(t *testing.T) {
 	waiting := control.Item{Kind: "plan", State: "approved", ApprovedVersion: 2, Version: 3, After: []string{"p1"}}
-	if got := itemControls(waiting, false); !reflect.DeepEqual(got.Actions, []string{"run", "stop"}) {
+	if got := itemControls(waiting, control.Attempt{}); !reflect.DeepEqual(got.Actions, []string{"run", "stop"}) {
 		t.Fatalf("waiting plan actions = %v, want run and stop", got.Actions)
 	}
 	waiting.Coordinating = true
-	if got := itemControls(waiting, false); !reflect.DeepEqual(got.Actions, []string{"stop"}) {
+	if got := itemControls(waiting, control.Attempt{}); !reflect.DeepEqual(got.Actions, []string{"stop"}) {
 		t.Fatalf("coordinating plan actions = %v, want stop", got.Actions)
 	}
 }
 
 func TestTaskActionsFollowTheStateAndTheExecution(t *testing.T) {
+	started := control.Attempt{ID: "a1", State: "running"}
+	ended := control.Attempt{ID: "a1", State: "ended"}
+	dispatching := control.Attempt{ID: "a1", State: "dispatching"}
+	refused := control.Attempt{ID: "a1", State: "dispatching", Refusals: 2, Refusal: "the worktree is locked"}
+	retrying := refused
+	retrying.Launching = true
 	for _, tc := range []struct {
-		name         string
-		state        string
-		held, active bool
-		want         []string
+		name  string
+		state string
+		held  bool
+		at    control.Attempt
+		want  []string
 	}{
-		{"a running task with a session is stopped", "running", false, true, []string{"task-stop"}},
-		{"an in-review task with a session is stopped", "in-review", false, true, []string{"task-stop"}},
-		{"a task at a hard stop is stopped", "needs-human", false, true, []string{"task-stop"}},
-		{"a running task whose attempt ended has nothing to stop", "running", false, false, []string{}},
-		{"a todo task is completed by hand", "todo", false, false, []string{"complete-external"}},
-		{"a todo task being dispatched is left alone", "todo", false, true, []string{}},
-		{"a held task is resumed or completed by hand", "todo", true, false, []string{"resume", "complete-external"}},
-		{"a failed task is retried or completed by hand", "failed", false, false, []string{"retry", "complete-external"}},
-		{"a done task has none", "done", false, false, []string{}},
+		{"a running task with a session is stopped", "running", false, started, []string{"task-stop"}},
+		{"an in-review task with a session is stopped", "in-review", false, started, []string{"task-stop"}},
+		{"a task at a hard stop is stopped", "needs-human", false, started, []string{"task-stop"}},
+		{"a running task whose attempt ended has nothing to stop", "running", false, ended, []string{}},
+		{"a running task whose dispatch is in flight is left alone", "running", false, dispatching, []string{}},
+		{"a running task whose dispatch was refused is stopped or moved", "running", false, refused, []string{"task-stop", "move"}},
+		{"a queued resume whose dispatch was refused is stopped or moved", "in-review", false, refused, []string{"task-stop", "move"}},
+		{"a refused dispatch being launched again is left alone", "running", false, retrying, []string{}},
+		{"a todo task is completed by hand", "todo", false, control.Attempt{}, []string{"complete-external"}},
+		{"a todo task being dispatched is left alone", "todo", false, dispatching, []string{}},
+		{"a held task is resumed or completed by hand", "todo", true, ended, []string{"resume", "complete-external"}},
+		{"a held task whose refused dispatch has yet to end is resumed", "todo", true, refused, []string{"resume"}},
+		{"a failed task is retried or completed by hand", "failed", false, ended, []string{"retry", "complete-external"}},
+		{"a done task has none", "done", false, ended, []string{}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := taskActions(tc.state, tc.held, tc.active); !reflect.DeepEqual(got, tc.want) {
-				t.Fatalf("taskActions(%q, held %t, active %t) = %v, want %v", tc.state, tc.held, tc.active, got, tc.want)
+			if got := taskActions(tc.state, tc.held, tc.at); !reflect.DeepEqual(got, tc.want) {
+				t.Fatalf("taskActions(%q, held %t, %+v) = %v, want %v", tc.state, tc.held, tc.at, got, tc.want)
 			}
 		})
 	}
@@ -71,19 +83,19 @@ func TestTaskActionsFollowTheStateAndTheExecution(t *testing.T) {
 
 func TestItemControlsCarryTheVersionTheWritesSend(t *testing.T) {
 	plan := control.Item{ID: "p1", Kind: "plan", State: "prepare", Version: 4}
-	if got := itemControls(plan, true); got.Version != 4 || !reflect.DeepEqual(got.Actions, []string{"approve"}) {
+	if got := itemControls(plan, control.Attempt{State: "running"}); got.Version != 4 || !reflect.DeepEqual(got.Actions, []string{"approve"}) {
 		t.Fatalf("plan controls = %+v", got)
 	}
 	task := control.Item{ID: "t1", Kind: "task", State: "failed", Version: 7}
-	if got := itemControls(task, false); got.Version != 7 || !reflect.DeepEqual(got.Actions, []string{"retry", "complete-external"}) {
+	if got := itemControls(task, control.Attempt{}); got.Version != 7 || !reflect.DeepEqual(got.Actions, []string{"retry", "complete-external"}) {
 		t.Fatalf("task controls = %+v", got)
 	}
 }
 
-func TestLiveAttempt(t *testing.T) {
+func TestCurrentAttempt(t *testing.T) {
 	attempts := []control.Attempt{{ID: "a1", State: "ended"}, {ID: "a2", State: "dispatching"}}
-	if liveAttempt(attempts, "a1") || !liveAttempt(attempts, "a2") || liveAttempt(attempts, "a3") || liveAttempt(nil, "") {
-		t.Fatal("only an attempt that exists and has not ended is live")
+	if currentAttempt(attempts, "a2") != attempts[1] || currentAttempt(attempts, "a3") != (control.Attempt{}) || currentAttempt(nil, "") != (control.Attempt{}) {
+		t.Fatal("the current attempt is the one of that ID, else none")
 	}
 }
 

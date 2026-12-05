@@ -172,6 +172,60 @@ func TestHostMoveSendsTasksElsewhereAndLeavesADispatchInFlight(t *testing.T) {
 	}
 }
 
+// A host move moves a refused dispatch, recording the move for the
+// coordinator to end it, and leaves one whose launch is in flight.
+func TestHostMoveMovesARefusedDispatch(t *testing.T) {
+	s, tasks := onHosts(t)
+	repo, plan := tasks[0].Repo, tasks[0].Plan
+	runPlan(t, s, plan)
+	refused, inFlight := newTask(t, s, repo, plan), newTask(t, s, repo, plan)
+	for _, task := range []Item{refused, inFlight} {
+		out := call(t, s, op, Request{Op: "claim", ID: task.ID, Body: "devbox", State: "claude"})
+		version, err := s.CheckDispatch(task.ID, out.Attempt.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if task.ID == refused.ID {
+			refuse(t, s, Refusal{Attempt: out.Attempt.ID, Version: version, Reason: "a window is open", Cause: "transient"})
+		}
+	}
+	out := call(t, s, op, Request{Op: "host-move", ID: "devbox", Move: &MoveRequest{}})
+	if !slices.Contains(out.Host.Moved, refused.ID) || !slices.Equal(out.Host.Left, []string{inFlight.ID}) {
+		t.Fatalf("moved %v, left %v", out.Host.Moved, out.Host.Left)
+	}
+	st, _ := s.Store.snapshot()
+	if at := st.Attempts[st.Items[refused.ID].Attempt]; at.State != "dispatching" || at.Ending != EndMoved || at.MoveHost != "" {
+		t.Errorf("the refused dispatch's move: %+v", at)
+	}
+}
+
+// A host move leaves a refused dispatch the operator already moved or
+// stopped, keeping the task move's target.
+func TestHostMoveLeavesARefusedDispatchAlreadyMovedOrStopped(t *testing.T) {
+	s, tasks := onHosts(t)
+	repo, plan := tasks[0].Repo, tasks[0].Plan
+	runPlan(t, s, plan)
+	moved, stopped := newTask(t, s, repo, plan), newTask(t, s, repo, plan)
+	for _, task := range []Item{moved, stopped} {
+		out := call(t, s, op, Request{Op: "claim", ID: task.ID, Body: "devbox", State: "claude"})
+		version, err := s.CheckDispatch(task.ID, out.Attempt.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		refuse(t, s, Refusal{Attempt: out.Attempt.ID, Version: version, Reason: "a window is open", Cause: "transient"})
+	}
+	call(t, s, op, Request{Op: "task-move", ID: moved.ID, Move: &MoveRequest{Host: "spare", Harness: "codex"}})
+	call(t, s, op, Request{Op: "task-stop", ID: stopped.ID})
+	out := call(t, s, op, Request{Op: "host-move", ID: "devbox", Move: &MoveRequest{}})
+	if slices.Contains(out.Host.Moved, moved.ID) || slices.Contains(out.Host.Left, moved.ID) || slices.Contains(out.Host.Left, stopped.ID) {
+		t.Fatalf("moved %v, left %v", out.Host.Moved, out.Host.Left)
+	}
+	st, _ := s.Store.snapshot()
+	if at := st.Attempts[st.Items[moved.ID].Attempt]; at.MoveHost != "spare" || at.MoveHarness != "codex" {
+		t.Errorf("the host move overwrote the task's move: %+v", at)
+	}
+}
+
 // An unreadable host asks once for the whole host, and refuses all of it:
 // nothing is paused or moved until the operator confirms.
 func TestHostMoveOffAnUnreadHostConfirmsOnceForTheWholeHost(t *testing.T) {

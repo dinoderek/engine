@@ -235,3 +235,37 @@ func TestPlanDetailEdges(t *testing.T) {
 		t.Fatalf("unreadable prerequisite = %+v, want a blocker in unknown state", missing.Tasks[0])
 	}
 }
+
+// A task whose dispatch its host refused shows the server's status line, at
+// the fixed time it names, and offers stop and move; one whose launch is in
+// flight again offers neither.
+func TestPlanDetailShowsARefusedDispatchWithStopAndMove(t *testing.T) {
+	since := time.Date(2026, 12, 5, 0, 45, 20, 0, time.UTC)
+	refused := control.Attempt{ID: "a43", Item: "t31", Host: "devbox", State: "dispatching", RefusedSince: since, Refusals: 3, Refusal: "the worktree is locked"}
+	view := fixtureView()
+	for i := range view {
+		if view[i].ID == "t31" {
+			view[i].State, view[i].Attempt, view[i].Status = "running", refused.ID, control.DispatchStatus(refused)
+		}
+	}
+	row := func(attempts []control.Attempt) TaskRow {
+		for _, r := range planDetail("p24", view, attempts, nil).Tasks {
+			if r.ID == "t31" {
+				return r
+			}
+		}
+		t.Fatal("no row for t31")
+		return TaskRow{}
+	}
+	got := row(append(fixtureAttempts(), refused))
+	if want := "dispatching (refused 3 times since 2026-12-05T00:45:20Z: the worktree is locked)"; got.State != want || got.Group != groupInProgress || got.Host != "devbox" {
+		t.Errorf("row %+v, want state %q in progress on devbox", got, want)
+	}
+	if !reflect.DeepEqual(got.Actions, []string{"task-stop", "move"}) {
+		t.Errorf("actions %v, want stop and move", got.Actions)
+	}
+	refused.Launching = true
+	if got = row(append(fixtureAttempts(), refused)); !reflect.DeepEqual(got.Actions, []string{}) {
+		t.Errorf("a launch in flight offers %v, want nothing", got.Actions)
+	}
+}

@@ -56,7 +56,7 @@ type Refusal struct {
 
 // Refused records a refused launch on its dispatching attempt, in one
 // transaction: the first refusal's time, the count and the latest reason
-// and cause. A refusal to End ends a task's attempt EndRefused, uncounted,
+// and cause, the launch no longer in flight (Launching). A refusal to End ends a task's attempt EndRefused, uncounted,
 // returns a running task to todo, and posts one message on the task, as the
 // coordinator's notices are: to the operator unless an earlier attempt of the task ended refused on the same host and
 // harness for the same reason; the next pass places
@@ -81,7 +81,7 @@ func (s Service) Refused(r Refusal) (Attempt, error) {
 			at.RefusedSince = s.now()
 		}
 		at.Refusals++
-		at.Refusal, at.RefusalCause = r.Reason, r.Cause
+		at.Refusal, at.RefusalCause, at.Launching = r.Reason, r.Cause, false
 		if r.End && item.Kind == "task" {
 			at.State, at.Ended, at.Reason = "ended", s.now(), EndRefused
 			item.Version++
@@ -106,7 +106,7 @@ func (s Service) Refused(r Refusal) (Attempt, error) {
 // refused on at's host and harness for at's reason: the operator was told.
 func refusedBefore(tx *Tx, at Attempt) bool {
 	return slices.ContainsFunc(tx.AttemptsFor(at.Item), func(o Attempt) bool {
-		return o.ID != at.ID && o.Reason == EndRefused && o.Host == at.Host && o.Harness == at.Harness && o.Refusal == at.Refusal
+		return o.ID != at.ID && o.Reason == EndRefused && o.Ending == "" && o.Host == at.Host && o.Harness == at.Harness && o.Refusal == at.Refusal
 	})
 }
 

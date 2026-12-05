@@ -183,7 +183,7 @@ func planDetail(id string, view []control.Item, live []control.Attempt, sessions
 		items[it.ID] = it
 	}
 	plan := items[id]
-	out := PlanDetail{Plan: PlanRow{ID: plan.ID, Repo: plan.Repo, Slug: items[plan.Repo].Slug, Title: plan.Title, State: cmp.Or(plan.Status, plan.State), After: plan.After}, Tasks: []TaskRow{}, Controls: itemControls(plan, false)}
+	out := PlanDetail{Plan: PlanRow{ID: plan.ID, Repo: plan.Repo, Slug: items[plan.Repo].Slug, Title: plan.Title, State: cmp.Or(plan.Status, plan.State), After: plan.After}, Tasks: []TaskRow{}, Controls: itemControls(plan, control.Attempt{})}
 	hosts := activeHosts(live)
 	feedback := feedbackByTask(sessions)
 	asked := plan.Question
@@ -192,9 +192,8 @@ func planDetail(id string, view []control.Item, live []control.Attempt, sessions
 		if t.Kind != "task" || t.Plan != id {
 			continue
 		}
-		_, running := hosts[t.Attempt]
-		row := TaskRow{ID: t.ID, Title: t.Title, State: t.State, Host: hosts[t.Attempt], Waiting: []Prerequisite{}, Feedback: feedback[t.ID],
-			Held: t.Held, Controls: itemControls(t, running)}
+		row := TaskRow{ID: t.ID, Title: t.Title, State: cmp.Or(t.Status, t.State), Host: hosts[t.Attempt], Waiting: []Prerequisite{}, Feedback: feedback[t.ID],
+			Held: t.Held, Controls: itemControls(t, currentAttempt(live, t.Attempt))}
 		// The plan's open question holds up every task waiting to start.
 		held := asked != nil && row.Host == "" && t.State == "todo"
 		if held && row.Feedback == nil {

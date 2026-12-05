@@ -24,6 +24,7 @@ A write is a `POST` of one JSON object, at most 64 KiB, with only the fields its
 | `/api/plans/{id}/approve` | `version` | `approve` |
 | `/api/plans/{id}/run`, `/stop` | none | `run`, `stop` |
 | `/api/tasks/{id}/stop`, `/resume` | none | `task-stop`, `task-resume` |
+| `/api/tasks/{id}/move` | `host?`, `harness?` | `task-move`, never confirmed |
 | `/api/tasks/{id}/retry` | `version` | `state` to `todo` |
 | `/api/tasks/{id}/complete-external` | `version`, `pr` | `complete-external` |
 
@@ -59,15 +60,16 @@ The plan view offers the writes an item's state allows: the plan's at the end of
 | `approve` | the plan is in `prepare` |
 | `run` | the plan is approved, not done and not coordinating |
 | `stop` | the plan is coordinating, or waits on others to start |
-| `task-stop` | the task is `running`, `in-review` or `needs-human` with an unended attempt |
+| `task-stop` | the task is `running`, `in-review` or `needs-human`, and its attempt has started or is a refused dispatch (`control-server.md`) |
+| `move` | as `task-stop`, for a refused dispatch only |
 | `resume` | the task is held |
 | `retry` | the task is `failed` |
 | `complete-external` | the task is `todo` or `failed` with no unended attempt |
 
-An item read finds an unfinished task's attempt through `attempts`, because its state does not say whether the attempt has ended.
+An item read finds an unfinished task's attempt through `attempts`, because its state does not say whether the attempt has ended or its dispatch was refused. A task row and an item show a refused dispatch's `status` line in place of its state.
 
-Approve, plan stop, task stop, retry and complete-external open a confirmation sheet first (`internal/ui/static/control.js`): it names the item, its state and the effect, and sends nothing until confirmed. Complete-external, labelled "Mark done", also asks for the pull request URL. Run and resume go straight through. The sheet sends, for approve, retry and complete-external, the version the page read when it opened, so an edit made meanwhile is the server's 409. Cancel and Escape wait while a confirmation is in flight.
+Approve, plan stop, task stop, move, retry and complete-external open a confirmation sheet first (`internal/ui/static/control.js`): it names the item, its state and the effect, and sends nothing until confirmed. Complete-external, labelled "Mark done", also asks for the pull request URL; move takes an optional host and harness, an empty one left out. Run and resume go straight through. The sheet sends, for approve, retry and complete-external, the version the page read when it opened, so an edit made meanwhile is the server's 409. Cancel and Escape wait while a confirmation is in flight.
 
-- A `409` closes the sheet, refreshes the plan view and item, and says what changed: the item's new state, or that someone else changed it. A `400` keeps the sheet and the typed URL. No answer, or a server error, keeps the sheet and resends the same request key with the text locked; the page keeps a key only for the version of the item it was made on, so a changed item never replays an old result.
+- A `409` closes the sheet, refreshes the plan view and item, and says what changed: the item's new state, or that someone else changed it. A `400` keeps the sheet and the typed text. No answer, or a server error, keeps the sheet and resends the same request key with the text locked; the page keeps a key only for the version of the item it was made on, so a changed item never replays an old result.
 - A result stays beside the item's buttons across refreshes.
 - On a phone the sheet rises from the bottom edge, within the viewport, with 44px targets; the plan table shows each task's actions on its own line.
