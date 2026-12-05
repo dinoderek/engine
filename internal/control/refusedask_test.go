@@ -332,3 +332,41 @@ func TestSlowPassesEndNoWait(t *testing.T) {
 		t.Errorf("questions %+v", qs)
 	}
 }
+
+// A stop on an in-review task whose session vanished, held back from its
+// resume, takes it out of the merge queue and back to todo, held, as
+// `engine task stop` does.
+func TestAStopOnAVanishedInReviewTaskLeavesTheQueue(t *testing.T) {
+	s := service(t)
+	now := stretch
+	s.Now = func() time.Time { return now }
+	task, a, claimed := reviewed(t, s)
+	call(t, s, a, ready(task.ID, good()))
+	runPlan(t, s, task.Plan)
+	editAttempt(t, s.Store, claimed.Attempt.ID, func(at *Attempt) { at.LiveAt = stretch.Add(-time.Hour) })
+	if at, err := s.EndDead(claimed.Attempt.ID, "window gone", ""); err != nil || at.Reason != EndVanished {
+		t.Fatal(at, err)
+	}
+	if _, ok := mustSnapshot(t, s).Queue[task.ID]; !ok {
+		t.Fatal("the vanished task left the queue")
+	}
+	sawRefusals(t, &s, refusedOn(task.ID))
+	readTo(t, &s, &now, RefusedAskAfter, refusedOn(task.ID))
+	q := fleetQuestions(mustSnapshot(t, s))[0]
+	call(t, s, op, Request{Op: "resolve", ReplyTo: q.ID, Body: q.Choices[1]})
+	sawRefusals(t, &s)
+	st := mustSnapshot(t, s)
+	got := st.Items[task.ID]
+	if _, ok := st.Queue[task.ID]; ok || got.State != "todo" || !got.Held {
+		t.Fatalf("task %s held %v, queued %v", got.State, got.Held, ok)
+	}
+	kinds := map[string]int{}
+	for _, u := range st.Updates {
+		if u.Item == task.ID {
+			kinds[u.Kind]++
+		}
+	}
+	if kinds[MergeWithdrawn] != 1 || kinds["held"] != 1 {
+		t.Errorf("updates %v", kinds)
+	}
+}
