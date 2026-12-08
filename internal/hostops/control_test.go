@@ -63,6 +63,11 @@ func TestControlSpawnUsesOrdinaryCredentialsAndReplays(t *testing.T) {
 	if slices.Contains(collected.Files, "server-token") {
 		t.Fatal("credential included in artifacts")
 	}
+	r.Spawn.APIKeyName = "project"
+	if _, err = ControlSpawn(d, r); err == nil || !strings.Contains(err.Error(), "run api key differs") {
+		t.Fatalf("a different authentication route replayed the run: %v", err)
+	}
+	r.Spawn.APIKeyName = ""
 	r.Credential = "other"
 	if _, err = ControlSpawn(d, r); err == nil {
 		t.Fatal("another credential replayed the run")

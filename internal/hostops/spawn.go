@@ -360,6 +360,9 @@ func (s spawn) checkKey(d Deps) (harness.Launcher, error) {
 	}
 	kd := keys.Deps{Home: d.Home, Harnesses: adapters, UID: os.Getuid()}
 	if err := keys.Ready(context.Background(), kd, s.APIKeyName, s.h.Name()); err != nil {
+		if s.control != nil {
+			return nil, s.keyRefusal(errors.New(keys.FleetReason(err)))
+		}
 		return nil, s.keyRefusal(err)
 	}
 	k, ok := harness.Keyed(adapters, s.h.Name())

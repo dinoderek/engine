@@ -47,6 +47,9 @@ func ControlSpawn(d Deps, r ControlRequest) (Spawned, error) {
 		if err != nil || strings.TrimSpace(string(token)) != r.Credential || record.RunID != r.Spawn.RunID || record.Repo != r.Spawn.Repo || record.Task != fmt.Sprintf("%s#%d", r.Spawn.Repo, r.Spawn.Task) {
 			return Spawned{}, refuse("run identity differs")
 		}
+		if record.APIKeyName != r.Spawn.APIKeyName {
+			return Spawned{}, refuse("run api key differs from the dispatch selector")
+		}
 		if windowID(record.Tmux) == "" {
 			return Spawned{}, refuse("dispatch record is incomplete; retain the reserved execution for reconciliation")
 		}
