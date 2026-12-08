@@ -17,6 +17,8 @@ import (
 	"github.com/dinoderek/engine/internal/control"
 	"github.com/dinoderek/engine/internal/controlcmd"
 	"github.com/dinoderek/engine/internal/controlrun"
+	"github.com/dinoderek/engine/internal/harness"
+	"github.com/dinoderek/engine/internal/harness/registry"
 	"github.com/dinoderek/engine/internal/hosts"
 	"github.com/dinoderek/engine/internal/reconcile"
 	"github.com/dinoderek/engine/internal/remote"
@@ -41,7 +43,9 @@ type opsFleet struct {
 	hosts  map[string]*opsHost
 	github *fakeGitHub
 	// Each host's extra hosts.toml lines.
-	extra map[string]string
+	extra     map[string]string
+	config    string
+	hostReply func(host string, args []string, env Env) int
 
 	token, url string
 	store      *control.Store
@@ -92,12 +96,16 @@ func (f *opsFleet) writeConfig() {
 		fmt.Fprintf(&b, "\n[host.%s]\naddress = \"dev@%s\"\nharnesses = [\"claude\"]\nram_gb = 24\nbin = { claude = \"~/bin/claude\" }\npath = [\"~/fakebin\"]\n%s",
 			name, name, f.extra[name])
 	}
+	cfg := b.String()
+	if f.config != "" {
+		cfg = f.config
+	}
 	for _, h := range f.hosts {
 		dir := hosts.ConfigDir(h.home)
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			f.t.Fatal(err)
 		}
-		writeFile(f.t, filepath.Join(dir, "hosts.toml"), b.String())
+		writeFile(f.t, filepath.Join(dir, "hosts.toml"), cfg)
 		writeFile(f.t, filepath.Join(dir, "host"), h.name+"\n")
 	}
 }
@@ -122,6 +130,23 @@ func (f *opsFleet) start() {
 	client := func(h hosts.Host) remote.Client { return remote.SSH{Name: h.Name, Address: h.Address, Exec: f.ssh} }
 	logf := func(format string, args ...any) { fmt.Fprintf(f.logs, format+"\n", args...) }
 	service := control.Service{Store: store, Now: f.clock.now}
+	openConfig := func() (*hosts.Config, error) {
+		return hosts.Load(filepath.Join(hosts.ConfigDir(home), "hosts.toml"))
+	}
+	service.CheckAPIKey = func(name, harnessName string) error {
+		cfg, err := openConfig()
+		if err != nil {
+			return err
+		}
+		return harness.CheckAPIKey(cfg, registry.New(harness.Env{Home: home}), name, harnessName)
+	}
+	service.CheckAPIKeyHost = func(name, harnessName, host string) error {
+		cfg, err := openConfig()
+		if err != nil {
+			return err
+		}
+		return cfg.CheckAPIKeyHost(name, harnessName, host)
+	}
 	c := &controlrun.Coordinator{Service: service, URL: f.url, Home: home, Client: client, Logf: logf}
 	c.Ready = &controlrun.Readiness{Client: client, Now: f.clock.now, Logf: logf}
 	c.Wake = func(s reconcile.Session, text string) error {
@@ -134,6 +159,7 @@ func (f *opsFleet) start() {
 		Config: func() (*hosts.Config, error) { cfg, _, err := hosts.Open(hosts.ConfigDir(home)); return cfg, err }}
 	board := &controlrun.HostBoard{Now: f.clock.now}
 	service.Reconcile, service.Observe, service.Hosts = c.ConfirmEnded, f.obs.Observation, board.Status
+	service.PlacementWait = board.PlacementWait
 	c.Service, c.Observer, c.Board = service, f.obs, board
 	f.coord = c
 	f.server = &http.Server{Handler: control.Handler(service, f.token, logf), ReadHeaderTimeout: 5 * time.Second}
@@ -158,7 +184,7 @@ func (f *opsFleet) stop() {
 // keys types into a session's window on its host, as engine serve's wake
 // and resume do, once its window is still the session's and live.
 func (f *opsFleet) keys(s reconcile.Session, keys func(*session.Tmux, string) error) error {
-	tm := f.hosts[s.Host].tmux.tmux()
+	tm := f.hosts[s.Host].sessionTmux()
 	wins, err := tm.Windows()
 	if err != nil {
 		return err
