@@ -137,3 +137,27 @@ func TestStatusDoesNotForwardKeyedScreensBeforeTurnClassification(t *testing.T) 
 		t.Fatalf("keyed status before a turn completed: %+v, %v", got.Windows, err)
 	}
 }
+
+func TestGoneKeyedRunAdvertisesItsStoredQuotaFailure(t *testing.T) {
+	h := newHome(t, "mac")
+	keyedHome(t, h)
+	at := fixedNow()
+	dir := writeRun(t, h, session.Record{RunID: "r-1-a", Name: "r-1", Harness: Codex, Spawned: at, APIKeyName: "k"})
+	st := session.HarnessState{State: session.StateEnded, SessionID: "thread-a", TurnID: "turn-a", At: at}
+	if err := session.WriteHarnessState(dir, st); err != nil {
+		t.Fatal(err)
+	}
+	turn := fmt.Sprintf(`{"data":[{"id":"turn-a","status":"failed","startedAt":%d,"completedAt":%d,
+		"error":{"codexErrorInfo":"usageLimitExceeded"}}]}`, at.Unix(), at.Unix()+1)
+	opts := codex.Options{
+		Quota: func(context.Context, string, string) (json.RawMessage, error) { return nil, nil },
+		Turns: func(context.Context, string, string, []string) (map[string]json.RawMessage, error) {
+			return map[string]json.RawMessage{"thread-a": json.RawMessage(turn)}, nil
+		},
+	}
+	d := withCodex(Deps{Tmux: (&tmuxFake{}).tmux(), Home: h.dir, Now: fixedNow}, opts)
+	got, err := ReadStatus(d)
+	if err != nil || len(got.Runs) != 1 || got.Runs[0].Limit == nil || got.Runs[0].KeyAuth != "" {
+		t.Fatalf("gone keyed run status %+v: %v", got.Runs, err)
+	}
+}

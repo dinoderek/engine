@@ -142,7 +142,10 @@ func (s spawn) open(d Deps, clone session.Clone, wt session.Worktree, u *undo) (
 		return Spawned{}, err
 	}
 	u.trusted = true
-	log := filepath.Join(s.runDir, session.PaneLog)
+	var log string
+	if s.APIKeyName == "" {
+		log = filepath.Join(s.runDir, session.PaneLog)
+	}
 	// A joined session's hooks find their run by its worktree in run.json, so
 	// it is there before the session starts; the window is added once open.
 	if joined {

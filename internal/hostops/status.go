@@ -238,7 +238,8 @@ func (d Deps) listRuns(a harness.Adapters, runs map[string]session.Run, windows 
 	}
 	out := []Run{}
 	for name, r := range runs {
-		run := Run{Name: name, Dir: r.Dir, Record: r.Record, KeyAuth: states[name].KeyAuth}
+		st := states[name]
+		run := Run{Name: name, Dir: r.Dir, Record: r.Record, KeyAuth: st.KeyAuth}
 		if r.Record.Control {
 			run.PaneKey, _ = session.PanePublicKey(r.Dir) // a run spawned before pane keys has none
 		}
@@ -246,7 +247,7 @@ func (d Deps) listRuns(a harness.Adapters, runs map[string]session.Run, windows 
 			if r.Record.APIKeyName == "" {
 				run.PaneTail = d.paneTail(r.Dir)
 			}
-			run.Limit = runLimit(a, r)
+			run.Limit = runLimit(a, r, st)
 		}
 		out = append(out, run)
 	}
@@ -254,8 +255,11 @@ func (d Deps) listRuns(a harness.Adapters, runs map[string]session.Run, windows 
 	return out
 }
 
-// runLimit is the usage limit r's harness marker records, or nil.
-func runLimit(a harness.Adapters, r session.Run) *RunLimit {
+// runLimit uses the keyed turn observation or the harness's run marker.
+func runLimit(a harness.Adapters, r session.Run, st harness.State) *RunLimit {
+	if r.Record.APIKeyName != "" && st.State == session.StateLimited {
+		return &RunLimit{ResetsAt: st.ResetsAt}
+	}
 	h, ok := a.Get(r.Record.Harness)
 	if !ok {
 		return nil

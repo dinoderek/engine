@@ -16,8 +16,8 @@ the field names. Run IDs are `<repo>-<task>-<UTC launch yyyymmddThhmmssZ>`. A pr
 A hook without `ENGINE_RUN_DIR` scans these directories for the
 `run.json` whose worktree holds the event's `cwd`.
 
-The directory also holds `pane.log` (the window's raw output) and
-`permissions.jsonl`: one line per permission request the hook denied or, in
+Ordinary runs also record raw window output in `pane.log`.
+`permissions.jsonl` holds one line per request the hook denied or, in
 Codex, left to auto-review, and per action auto mode refused (`Entry` in
 `internal/hook/permission.go`).
 

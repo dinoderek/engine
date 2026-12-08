@@ -41,6 +41,7 @@ esac
 for a in "$@"; do printf '%s\n' "$a"; done > "$dir/session.argv"
 env > "$dir/session.env"
 [ -f "$CODEX_HOME/auth.json" ] && echo found > "$dir/session.login"
+printf '%s\n' 'provider-fixture: ` + fixtureKey + `'
 exec sleep 60
 `
 
@@ -136,8 +137,15 @@ func TestRealKeyedSpawn(t *testing.T) {
 		argv := filepath.Join(h.dir, "bin", "session.argv")
 		eventually(t, "the session to start", func() bool { _, err := os.Stat(filepath.Join(h.dir, "bin", "session.login")); return err == nil })
 		checkKeyedWindow(t, h, keyHome, argv)
-		if rec, err := session.ReadRecord(got.RunDir); err != nil || rec.APIKeyName != "k" {
+		if rec, err := session.ReadRecord(got.RunDir); err != nil || rec.APIKeyName != "k" || rec.PaneLog != "" {
 			t.Errorf("run.json %+v, %v", rec, err)
+		}
+		eventually(t, "the fixture provider output in tmux", func() bool {
+			screen, err := tm.Capture(got.Window, ScreenLines)
+			return err == nil && strings.Contains(screen, "provider-fixture: "+fixtureKey)
+		})
+		if _, err := os.Stat(filepath.Join(got.RunDir, session.PaneLog)); !os.IsNotExist(err) {
+			t.Fatalf("a keyed launch has a pane log: %v", err)
 		}
 		noKeyIn(t, got.RunDir, got.Worktree)
 		rel, err := Release(d, "r-7", RunEnded, "")

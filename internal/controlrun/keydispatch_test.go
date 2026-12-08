@@ -8,7 +8,6 @@ import (
 	"github.com/dinoderek/engine/internal/control"
 	"github.com/dinoderek/engine/internal/hostops"
 	"github.com/dinoderek/engine/internal/hosts"
-	"github.com/dinoderek/engine/internal/reconcile"
 	"github.com/dinoderek/engine/internal/session"
 )
 
@@ -110,13 +109,20 @@ func TestKeyedLimitDeathStaysOnTheAttempt(t *testing.T) {
 	h.status.APIKeys = []hostops.KeyStatus{{Name: "project", Harness: "claude", Ready: true}}
 	pass(t, c)
 	pass(t, c)
-	at := currentKeyedAttempt(t, c, task)
-	if err := c.endAtLimit(reconcile.Action{Item: task.ID, Attempt: at.ID, AtLimit: true, Text: "the session died at an API limit"}); err != nil {
-		t.Fatal(err)
-	}
+	h.status.Windows = nil
+	h.status.Runs[0].Limit = &hostops.RunLimit{ResetsAt: c.now().Add(time.Hour).Unix()}
+	pass(t, c)
 	got := currentKeyedAttempt(t, c, task)
-	if !got.Limited || got.APIKeyName != "project" {
+	if !got.Limited || got.APIKeyName != "project" || got.ResetsAt != h.status.Runs[0].Limit.ResetsAt {
 		t.Fatalf("limit was not kept on the keyed attempt: %+v", got)
+	}
+	if err := read(c.Service.Store, func(tx *control.Tx) error {
+		if limits := control.HarnessLimits(tx); len(limits) != 0 {
+			t.Errorf("keyed death changed subscription limits: %+v", limits)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
 	}
 	updates := updatesOf(t, c, task.ID, "say")
 	if len(updates) != 1 || !strings.Contains(updates[0].Body, `devbox using api key "project"`) || strings.Contains(updates[0].Body, "no task starts") {

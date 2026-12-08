@@ -122,17 +122,13 @@ func probe(r session.Run, turns map[string]json.RawMessage, q *session.Quota) (h
 	if !ok {
 		return harness.State{}, false
 	}
-	out := harness.State{State: st.State}
 	if r.Record.APIKeyName != "" {
-		out.KeyAuth = keyedTurnAuth(turns[st.SessionID], st, r.Record.Spawned)
+		return keyedProbe(turns[st.SessionID], st, r.Record.Spawned)
 	}
 	if st.State == session.StateEnded {
-		return harness.State{KeyAuth: out.KeyAuth}, out.KeyAuth != ""
+		return harness.State{}, false
 	}
-	if out.KeyAuth == session.KeyAuthRejected {
-		out.State = session.StateWaiting
-		return out, true
-	}
+	out := harness.State{State: st.State}
 	if st.State == session.StateLimited {
 		out.ResetsAt = st.ResetsAt
 		return out, true
