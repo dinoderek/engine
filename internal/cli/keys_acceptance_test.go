@@ -21,7 +21,9 @@ func TestNamedKeyEnrollmentAndRotationAcrossFleet(t *testing.T) {
 	f.checkKeyDeclaration()
 	for _, host := range []string{"devbox", "mac"} {
 		f.provision(host, firstFleetKey, "enrolled", 0)
+		wantIn(t, f.keyStatusText(host), fleetKeyName+" (codex): ready")
 		f.provision(host, rotatedFleetKey, "rotated", 0)
+		wantIn(t, f.keyStatusText(host), fleetKeyName+" (codex): ready")
 		h := f.hosts[host]
 		login := keyLoginPath(h)
 		before := readFixtureFile(t, login)
@@ -63,6 +65,7 @@ func TestNamedKeySmokeReportsRevocationWithoutAWindow(t *testing.T) {
 	if len(h.tmux.calls) != 0 {
 		t.Fatal("a key smoke used tmux")
 	}
+	f.checkHostFiles(h)
 }
 
 func TestNamedKeyAndNormalLoginLaunchInTheSamePass(t *testing.T) {
@@ -102,8 +105,7 @@ func TestNamedKeyAndNormalLoginLaunchInTheSamePass(t *testing.T) {
 		f.checkHostFiles(h)
 	}
 	noFleetKey(t, "tmux arguments", tmuxArgs.String())
-	noFleetKey(t, "SSH requests and replies", f.wire.String())
-	noFleetKey(t, "coordinator logs", f.logs.String())
+	f.checkTraffic()
 }
 
 func checkFixtureLaunch(t *testing.T, s *opsSession, home, route string) {

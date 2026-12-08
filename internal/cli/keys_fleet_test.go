@@ -35,9 +35,9 @@ case "$1 ${2:-}" in
     printf '%s\n' "$@" >> "$dir/enrollment.argv"
     env >> "$dir/enrollment.env"
     key=$(cat)
-    if [ -f "$dir/fail-login" ]; then printf 'login failed for %s\n' "$key" >&2; exit 1; fi
     umask 077
     printf '{"auth_mode":"apikey","OPENAI_API_KEY":"%s"}' "$key" > "$CODEX_HOME/auth.json"
+    if [ -f "$dir/fail-login" ]; then printf 'login failed for %s\n' "$key" >&2; exit 1; fi
     echo "API key saved."
     exit ;;
 "login status")
@@ -56,6 +56,9 @@ case "$1 ${2:-}" in
     exit ;;
 "app-server daemon") exit 1 ;;
 "exec --skip-git-repo-check")
+    [ "$CODEX_HOME" = "${dir%/bin}/.local/share/engine/codex-keys/codex-openai" ]
+    grep -q '"auth_mode":"apikey"' "$CODEX_HOME/auth.json"
+    printf '%s\n' "$@" | grep -Fxq 'forced_login_method="api"'
     printf '401 Unauthorized: '
     cat "$CODEX_HOME/auth.json"
     exit 1 ;;
@@ -82,12 +85,14 @@ exec sleep 300
 type keyedFleet struct {
 	*opsFleet
 	wire      syncBuffer
+	http      syncBuffer
 	olderHost string
 }
 
 func newKeyedFleet(t *testing.T) *keyedFleet {
 	t.Helper()
-	f := &keyedFleet{opsFleet: newOpsFleet(t, "devbox", "mac", "aaa")}
+	f := &keyedFleet{}
+	f.opsFleet = newOpsFleetWithReplies(t, &f.http, "devbox", "mac", "aaa")
 	f.config = keyedFleetConfig(f.names)
 	f.writeConfig()
 	f.hostReply = f.captureReply
@@ -100,6 +105,13 @@ func newKeyedFleet(t *testing.T) *keyedFleet {
 		writeFile(t, filepath.Join(dir, "auth.json"), `{"auth_mode":"chatgpt"}`)
 	}
 	return f
+}
+
+func (f *keyedFleet) checkTraffic() {
+	f.t.Helper()
+	noFleetKey(f.t, "SSH requests and replies", f.wire.String())
+	noFleetKey(f.t, "control HTTP replies", f.http.String())
+	noFleetKey(f.t, "coordinator logs", f.logs.String())
 }
 
 func keyedFleetConfig(names []string) string {

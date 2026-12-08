@@ -24,8 +24,9 @@ func TestNamedKeyUnavailableHostsLeaveTaskWaitingWithoutAWindow(t *testing.T) {
 				f.t.Fatal(err)
 			}
 		}},
-		{"offline login rejected", "the local key login is unusable", func(f *keyedFleet) {
+		{"local login revoked", "the local key login is unusable", func(f *keyedFleet) {
 			f.provision("devbox", firstFleetKey, "enrolled", 0)
+			wantIn(f.t, f.keyStatusText("devbox"), fleetKeyName+" (codex): ready")
 			writeFile(f.t, filepath.Join(f.hosts["devbox"].home, "bin", "fail-status"), "")
 		}},
 		{"older status", "does not advertise readiness", func(f *keyedFleet) {
@@ -45,8 +46,7 @@ func TestNamedKeyUnavailableHostsLeaveTaskWaitingWithoutAWindow(t *testing.T) {
 			out := f.mustOperator("task", "show", task.ID)
 			noFleetKey(t, "task wait reply", out)
 			wantIn(t, out, "devbox", fleetKeyName, tc.reason)
-			noFleetKey(t, "SSH requests and replies", f.wire.String())
-			noFleetKey(t, "coordinator logs", f.logs.String())
+			f.checkTraffic()
 		})
 	}
 }
@@ -87,8 +87,7 @@ func TestNamedKeyRefusalRetryReplayStopAndMove(t *testing.T) {
 	f.provision("mac", rotatedFleetKey, "enrolled", 0)
 	f.pass()
 	f.moveKeyed(task, devbox, mac)
-	noFleetKey(t, "SSH requests and replies", f.wire.String())
-	noFleetKey(t, "coordinator logs", f.logs.String())
+	f.checkTraffic()
 }
 
 func (f *keyedFleet) noTaskWindow(task control.Item) {

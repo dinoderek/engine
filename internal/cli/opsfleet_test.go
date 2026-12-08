@@ -1,10 +1,12 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"os"
@@ -47,12 +49,13 @@ type opsFleet struct {
 	config    string
 	hostReply func(host string, args []string, env Env) int
 
-	token, url string
-	store      *control.Store
-	coord      *controlrun.Coordinator
-	obs        *controlrun.Observer
-	server     *http.Server
-	served     chan struct{}
+	token, url  string
+	store       *control.Store
+	coord       *controlrun.Coordinator
+	obs         *controlrun.Observer
+	server      *http.Server
+	served      chan struct{}
+	httpReplies io.Writer
 	// opFile holds the operator credential; logs is the coordinator's log.
 	opFile string
 	logs   *syncBuffer
@@ -65,13 +68,18 @@ type opsFleet struct {
 // repo with a planned, coordinated plan and no tasks yet.
 func newOpsFleet(t *testing.T, names ...string) *opsFleet {
 	t.Helper()
+	return newOpsFleetWithReplies(t, nil, names...)
+}
+
+func newOpsFleetWithReplies(t *testing.T, replies io.Writer, names ...string) *opsFleet {
+	t.Helper()
 	for _, tool := range []string{"git"} {
 		if _, err := exec.LookPath(tool); err != nil {
 			t.Skip(tool + " is absent")
 		}
 	}
 	f := &opsFleet{t: t, names: names, hosts: map[string]*opsHost{}, extra: map[string]string{}, logs: &syncBuffer{},
-		clock: &stackClock{at: time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)}}
+		httpReplies: replies, clock: &stackClock{at: time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)}}
 	for i, name := range names {
 		f.hosts[name] = newOpsHost(f, name, 4100+i)
 	}
@@ -162,7 +170,7 @@ func (f *opsFleet) start() {
 	service.PlacementWait = board.PlacementWait
 	c.Service, c.Observer, c.Board = service, f.obs, board
 	f.coord = c
-	f.server = &http.Server{Handler: control.Handler(service, f.token, logf), ReadHeaderTimeout: 5 * time.Second}
+	f.server = &http.Server{Handler: captureOpsReplies(control.Handler(service, f.token, logf), f.httpReplies), ReadHeaderTimeout: 5 * time.Second}
 	f.served = make(chan struct{})
 	go func() {
 		defer close(f.served)
@@ -171,6 +179,26 @@ func (f *opsFleet) start() {
 		}
 	}()
 	f.t.Cleanup(f.stop)
+}
+
+type opsReplyWriter struct {
+	http.ResponseWriter
+	body io.Writer
+}
+
+func (w opsReplyWriter) Write(data []byte) (int, error) {
+	return w.body.Write(data)
+}
+
+func captureOpsReplies(handler http.Handler, replies io.Writer) http.Handler {
+	if replies == nil {
+		return handler
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		var body bytes.Buffer
+		handler.ServeHTTP(opsReplyWriter{w, io.MultiWriter(w, &body)}, req)
+		_, _ = replies.Write(body.Bytes())
+	})
 }
 
 func (f *opsFleet) stop() {
