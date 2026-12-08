@@ -45,7 +45,7 @@ func (Adapter) KeyFile() string { return "auth.json" }
 
 // EnrollKey runs `codex login --with-api-key` in dir, with the key on stdin.
 func (Adapter) EnrollKey(ctx context.Context, bin, dir string, key io.Reader) error {
-	out, err := runInKeyHome(ctx, bin, dir, dir, key, "login", "--with-api-key", "-c", fileStore)
+	out, err := keyRun{bin, dir, dir, key}.run(ctx, "login", "--with-api-key", "-c", fileStore)
 	if err != nil {
 		return fmt.Errorf("codex login --with-api-key: %w", ranErr(ctx, err))
 	}
@@ -61,7 +61,7 @@ func (Adapter) KeyReady(ctx context.Context, bin, dir string) error {
 	if err := readKeyLogin(filepath.Join(dir, "auth.json")); err != nil {
 		return err
 	}
-	out, err := runInKeyHome(ctx, bin, dir, dir, nil, "login", "status", "-c", fileStore)
+	out, err := keyRun{bin, dir, dir, nil}.run(ctx, "login", "status", "-c", fileStore)
 	if err != nil {
 		return fmt.Errorf("codex login status: %w", ranErr(ctx, err))
 	}
@@ -106,7 +106,7 @@ func (Adapter) SmokeKey(ctx context.Context, bin, dir string) error {
 		return err
 	}
 	defer func() { _ = os.RemoveAll(work) }()
-	out, err := runInKeyHome(ctx, bin, dir, work, nil, "exec", "--skip-git-repo-check", "--ephemeral",
+	out, err := keyRun{bin, dir, work, nil}.run(ctx, "exec", "--skip-git-repo-check", "--ephemeral",
 		"--sandbox", "read-only", "-c", `approval_policy="never"`, "-c", fileStore, "-c", `forced_login_method="api"`, smokePrompt)
 	return smokeReason(ctx, out, err)
 }
@@ -137,7 +137,7 @@ func smokeReason(ctx context.Context, out string, err error) error {
 	case has("error sending request", "dns error", "connection refused", "failed to lookup address", "network is unreachable", "timed out"):
 		return errors.New("could not reach the API: a network failure")
 	}
-	return fmt.Errorf("codex exec failed (%s) for a reason the smoke does not recognise", ranErr(ctx, err))
+	return fmt.Errorf("codex exec failed (%w) for a reason the smoke does not recognise", ranErr(ctx, err))
 }
 
 // ranErr is a failed run's error without the output it carried: an exit
@@ -153,13 +153,19 @@ func ranErr(ctx context.Context, err error) error {
 	return err
 }
 
-// runInKeyHome runs bin with args in folder, with home as CODEX_HOME and
-// stdin as its input, and returns its combined output.
-func runInKeyHome(ctx context.Context, bin, home, folder string, stdin io.Reader, args ...string) (string, error) {
-	cmd := exec.CommandContext(ctx, bin, args...)
-	cmd.Dir = folder
-	cmd.Env = append(keyEnv(os.Environ()), "CODEX_HOME="+home)
-	cmd.Stdin = stdin
+// keyRun is a codex command in a key home: bin runs in folder, with home as
+// CODEX_HOME and stdin, which may be nil, as its input.
+type keyRun struct {
+	bin, home, folder string
+	stdin             io.Reader
+}
+
+// run runs the command with args and returns its combined output.
+func (r keyRun) run(ctx context.Context, args ...string) (string, error) {
+	cmd := exec.CommandContext(ctx, r.bin, args...)
+	cmd.Dir = r.folder
+	cmd.Env = append(keyEnv(os.Environ()), "CODEX_HOME="+r.home)
+	cmd.Stdin = r.stdin
 	var out bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &out
 	cmd.WaitDelay = 5 * time.Second
