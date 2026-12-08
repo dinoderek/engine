@@ -51,6 +51,28 @@ func Contract(t *testing.T, build New, fx Fixtures) {
 	t.Run("hook replies", func(t *testing.T) { checkReplies(t, build) })
 	t.Run("hook entries", func(t *testing.T) { checkEntries(t, build) })
 	t.Run("setup", func(t *testing.T) { checkSetup(t, build) })
+	t.Run("api key home", func(t *testing.T) { checkKeyHome(t, build) })
+}
+
+// checkKeyHome: an adapter that runs on a named API key keeps each key in
+// its own home, named after the key, under the user's home, beside the other
+// keys' homes; its login is a file name, not a path.
+func checkKeyHome(t *testing.T, build New) {
+	e := env(t, failing)
+	k, ok := build(e).(harness.APIKeyed)
+	if !ok || !k.RunsOnAPIKey() {
+		return
+	}
+	a, b := k.KeyHome("key-a"), k.KeyHome("key-b")
+	if !filepath.IsAbs(a) || !strings.HasPrefix(a, e.Home+string(filepath.Separator)) {
+		t.Errorf("key home %q: want an absolute path under %s", a, e.Home)
+	}
+	if filepath.Base(a) != "key-a" || filepath.Dir(a) != filepath.Dir(b) || filepath.Dir(a) == e.Home {
+		t.Errorf("key homes %q and %q: want one directory per key, side by side, below the home", a, b)
+	}
+	if f := k.KeyFile(); f == "" || f != filepath.Base(f) || strings.HasPrefix(f, ".") {
+		t.Errorf("key file %q: want a plain file name", f)
+	}
 }
 
 func env(t *testing.T, exec session.Runner) harness.Env {

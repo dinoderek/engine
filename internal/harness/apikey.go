@@ -1,7 +1,9 @@
 package harness
 
 import (
+	"context"
 	"fmt"
+	"io"
 	"maps"
 	"slices"
 
@@ -11,24 +13,56 @@ import (
 // APIKeyed is an adapter that can run a session on a named API key, declared
 // under hosts.toml's [api_keys], instead of the harness's usual sign-in. An
 // adapter without it runs no keyed session.
+//
+// Each key lives on each host in its own key home: a directory the harness
+// reads as its config location, holding the harness's own file-backed login.
+// The core (engine key) checks the files' modes and swaps a rotated login
+// in; the adapter writes, reads and tries the login. No method puts the key
+// in a process argument or environment, and no error holds its bytes.
 type APIKeyed interface {
 	// RunsOnAPIKey reports whether the adapter can run a session on a named
-	// API key.
+	// API key. The other methods are used only when it does.
 	RunsOnAPIKey() bool
+	// KeyHome is the absolute key home of the key called name on this host.
+	// Its parent holds every key home of the harness, and nothing else.
+	KeyHome(name string) string
+	// KeyFile is the login file's name in a key home.
+	KeyFile() string
+	// EnrollKey runs the harness binary bin's own login in the directory
+	// dir, as its config location, reading the key from key, and leaves the
+	// login in dir's KeyFile.
+	EnrollKey(ctx context.Context, bin, dir string, key io.Reader) error
+	// KeyReady reads the login in dir without the network: nil when a
+	// session could start on it, else why not.
+	KeyReady(ctx context.Context, bin, dir string) error
+	// SmokeKey makes one minimal real request on the login in dir: nil when
+	// the API accepted it, else a reason that holds none of the harness's
+	// own output.
+	SmokeKey(ctx context.Context, bin, dir string) error
+}
+
+// Keyed returns the adapter called name, in set, when it can run a session
+// on a named API key.
+func Keyed(set Adapters, name string) (APIKeyed, bool) {
+	if set == nil || name == "" {
+		return nil, false
+	}
+	a, ok := set.Get(name)
+	if !ok {
+		return nil, false
+	}
+	k, ok := a.(APIKeyed)
+	if !ok || !k.RunsOnAPIKey() {
+		return nil, false
+	}
+	return k, true
 }
 
 // RunsOnAPIKey reports whether the adapter called name, in set, can run a
 // session on a named API key.
 func RunsOnAPIKey(set Adapters, name string) bool {
-	if set == nil {
-		return false
-	}
-	a, ok := set.Get(name)
-	if !ok || name == "" {
-		return false
-	}
-	k, ok := a.(APIKeyed)
-	return ok && k.RunsOnAPIKey()
+	_, ok := Keyed(set, name)
+	return ok
 }
 
 // CheckAPIKeys refuses a config whose [api_keys] declaration lists a harness

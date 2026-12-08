@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 
@@ -29,8 +30,13 @@ type Fake struct {
 	TrustErr, ReleaseErr error
 	// Hooked is HookedState's answer.
 	Hooked bool
-	// Keyed is RunsOnAPIKey's answer.
-	Keyed bool
+	// Keyed is RunsOnAPIKey's answer. Its key homes are under KeyRoot.
+	// EnrollKey writes the key it reads to the key home's "login" file
+	// (0600), unless EnrollErr fails it first; KeyReadyErr and SmokeErr are
+	// KeyReady's and SmokeKey's answers.
+	Keyed                            bool
+	KeyRoot                          string
+	EnrollErr, KeyReadyErr, SmokeErr error
 	// Policy, Finds and Own are its hooks' Unattended, FindsRun and Entries.
 	Policy harness.PermissionPolicy
 	Finds  bool
@@ -92,6 +98,32 @@ func (f *Fake) CheckKickoff(marker string) string { return "fake check " + marke
 func (f *Fake) HookedState() bool { return f.Hooked }
 
 func (f *Fake) RunsOnAPIKey() bool { return f.Keyed }
+
+func (f *Fake) KeyHome(name string) string { return filepath.Join(f.KeyRoot, name) }
+
+func (f *Fake) KeyFile() string { return "login" }
+
+func (f *Fake) EnrollKey(_ context.Context, bin, dir string, key io.Reader) error {
+	f.record("enroll-key", bin, dir)
+	if f.EnrollErr != nil {
+		return f.EnrollErr
+	}
+	data, err := io.ReadAll(key)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(dir, "login"), data, 0o600)
+}
+
+func (f *Fake) KeyReady(_ context.Context, bin, dir string) error {
+	f.record("key-ready", bin, dir)
+	return f.KeyReadyErr
+}
+
+func (f *Fake) SmokeKey(_ context.Context, bin, dir string) error {
+	f.record("smoke-key", bin, dir)
+	return f.SmokeErr
+}
 
 type fakeLauncher struct {
 	f    *Fake

@@ -9,18 +9,19 @@ doc comments are the contract. What each answer drives:
 
 | An adapter provides | The core |
 | --- | --- |
-| a session's launch: config, trust, flags, kickoff | runs the host's line with them; `release` asks every adapter to delete its per-session files |
+| a session's launch: config, trust, flags, kickoff | runs the host's line with them; `release` has every adapter delete its per-session files |
 | whether a session joins the remote-control daemon | joins only when allowed; a down daemon never refuses a spawn |
-| one observation per `status`: quota, signed out, window state | unknown is never dead; a window's own exit decides that; a wait at a dialog is never typed into |
+| one observation per `status`: quota, signed out, window state | unknown is never dead (only a window's exit is); a wait at a dialog is never typed into |
 | optionally, a usage limit marker | a window that died with it set ends resumable (`session-signals.md`) |
-| hook events in engine's terms, its denial, its unattended policy | runs the core hooks: `pre-tool-use` is the merge guard, `permission` applies the policy, `state` writes the run's state file, `prompt` records the operator's pane input |
-| the prompts in a session's transcript, marking each turn the harness injected, as the text its prompt hook received | lets the prompt hook check a pane input was submitted there, and drop one only the harness injected |
-| its own hook entries | resolves `engine hook <entry> --harness <name>`; an unknown name or entry exits 1 and blocks nothing |
-| `engine setup` steps, preflight failure advice, the user's plugin update | runs the steps after the host's, on hosts that list the harness; `engine upgrade` runs the update on the caller first |
+| hook events in engine's terms, its denial, its unattended policy | runs the core hooks: `pre-tool-use` is the merge guard, `permission` applies the policy, `state` writes the state file, `prompt` records pane input |
+| a transcript's prompts, as its prompt hook received them, marking those the harness injected | lets the prompt hook check a pane input was submitted, and drop one only the harness injected |
+| its own hook entries | resolves `engine hook <entry> --harness <name>`; unknown ones exit 1, blocking nothing |
+| `engine setup` steps, preflight failure advice, the user's plugin update | runs them after the host's, on hosts listing the harness; `engine upgrade` updates the caller first |
 | the preflight kickoff, and whether state comes from hooks alone | fails a check whose window stayed open, skipped a step, or wrote no state file |
+| optionally, per named API key: a home, its own login from stdin, an offline check, a smoke | `engine key` checks each path's mode and owner, swaps a staged login in, never smokes unasked |
 
-A session never removes its own worktree: its hooks run in that folder, so
-with it gone none runs and their last state stays. Release removes it.
+A session never removes its own worktree, where its hooks run: without it none
+runs, and their last state stays. Release removes it.
 
 Each harness today:
 
@@ -37,5 +38,4 @@ Each harness today:
 `harnesstest`'s contract suite, a registry line, its `scripts/import-rules.tsv`
 row, and its name in the `harness-names` lane. No other package names it.
 
-For the launch lines and tiers an operator writes in `hosts.toml`, load
-`launch-lines.md`; for the prompt hook and the typed-text log, `pane-input.md`.
+For the prompt hook and the typed-text log, load `pane-input.md`.
