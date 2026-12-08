@@ -12,6 +12,7 @@ import (
 	"github.com/dinoderek/engine/internal/controlcmd"
 	"github.com/dinoderek/engine/internal/harness"
 	"github.com/dinoderek/engine/internal/hostops"
+	"github.com/dinoderek/engine/internal/keys"
 	"github.com/dinoderek/engine/internal/remote"
 	"github.com/dinoderek/engine/internal/session"
 	"github.com/dinoderek/engine/internal/ui"
@@ -63,6 +64,10 @@ commands:
   host status --all [--json]
                             every host's reachability, windows, quota and
                             readiness, from the coordinator's latest pass
+  key provision|status|smoke
+                            enroll or rotate a named API key on this host from
+                            stdin, check each declared key's readiness, or try
+                            one with a real request (engine key --help)
 `
 
 // Env is what a command reads and runs: the standard streams, the runners for
@@ -134,6 +139,8 @@ func Run(args []string, env Env) int {
 		return 2
 	case "host":
 		return runHost(args[1:], env)
+	case "key":
+		return keys.Main(args[1:], keys.Deps{Home: env.Home, Harnesses: adapters(env), UID: os.Getuid(), In: env.In, Out: env.Out, Err: env.Err})
 	case "setup":
 		return runSetup(args[1:], env)
 	case "upgrade":
