@@ -107,6 +107,10 @@ func Spawn(d Deps, r SpawnRequest) (Spawned, error) {
 	if err != nil {
 		return Spawned{}, refuse("%v", err)
 	}
+	if s.kl != nil {
+		// An earlier attempt's worktree it adopts may hold what a keyed session wrote.
+		repos.Run = containGit(d.Run, s.kl, s.bin, clone.Path)
+	}
 	// The line is known before anything changes, so its refusal changes nothing.
 	line, err := s.launchLine(d, clone)
 	if err != nil {
@@ -374,11 +378,7 @@ func (s spawn) checkKey(d Deps) (harness.KeyLauncher, error) {
 	if !ok {
 		return nil, s.keyRefusal(fmt.Errorf("harness %q cannot run on a named API key", s.h.Name()))
 	}
-	path, err := s.host.PathPrefix(d.Home)
-	if err != nil {
-		return nil, err
-	}
-	return k.KeySession(s.name, s.APIKeyName, path), nil
+	return k.KeySession(s.name, s.APIKeyName), nil
 }
 
 // launchLine is the host's launch line for the session, as a keyed session

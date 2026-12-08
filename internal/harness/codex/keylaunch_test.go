@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/dinoderek/engine/internal/harness"
+	"github.com/dinoderek/engine/internal/harness/harnesstest"
 	"github.com/dinoderek/engine/internal/hosts"
 	"github.com/dinoderek/engine/internal/session"
 )
@@ -41,13 +42,15 @@ func keyHome(t *testing.T) (Adapter, string) {
 // Codex in the key home.
 func TestKeyedEnvDropsInheritedLogins(t *testing.T) {
 	a, home := keyHome(t)
-	l := a.KeySession("r-7", "k", nil)
+	l := a.KeySession("r-7", "k")
 	envs := l.Env(false)
-	if !strings.HasSuffix(envs, "export CODEX_HOME="+hosts.ShellWord(home)+" && ") || strings.Contains(envs, fixtureKey) {
+	caches := filepath.Join(a.env.Home, KeyCachesDir, "k")
+	if !strings.HasSuffix(envs, "export CODEX_HOME="+hosts.ShellWord(home)+" GOCACHE="+hosts.ShellWord(caches+"/go-build")+
+		" GOMODCACHE="+hosts.ShellWord(caches+"/go-mod")+" && ") || strings.Contains(envs, fixtureKey) {
 		t.Fatalf("env %q", envs)
 	}
 	cmd := exec.Command("/bin/sh", "-c", envs+"env")
-	cmd.Env = []string{"PATH=/usr/bin:/bin", "OPENAI_API_KEY=sk-inherited", "CODEX_API_KEY=sk-codex", "OPENAI_BASE_URL=http://elsewhere",
+	cmd.Env = []string{"PATH=/usr/bin:/bin", "GOCACHE=/shared", "OPENAI_API_KEY=sk-inherited", "CODEX_API_KEY=sk-codex", "OPENAI_BASE_URL=http://elsewhere",
 		"OPENAI_ORG_ID=org", "CODEX_HOME=/operator/codex", "CODEX_SANDBOX_NETWORK_DISABLED=1", "KEEP=me"}
 	out, err := cmd.CombinedOutput()
 	if err != nil {
@@ -55,11 +58,11 @@ func TestKeyedEnvDropsInheritedLogins(t *testing.T) {
 	}
 	var got []string
 	for _, kv := range strings.Split(strings.TrimSpace(string(out)), "\n") {
-		if strings.HasPrefix(kv, "OPENAI_") || strings.HasPrefix(kv, "CODEX_") || kv == "KEEP=me" {
+		if strings.HasPrefix(kv, "OPENAI_") || strings.HasPrefix(kv, "CODEX_") || strings.HasPrefix(kv, "GOCACHE=") || kv == "KEEP=me" {
 			got = append(got, kv)
 		}
 	}
-	if want := []string{"CODEX_HOME=" + home, "KEEP=me"}; !slices.Equal(sortStrings(got), want) {
+	if want := []string{"CODEX_HOME=" + home, "GOCACHE=" + caches + "/go-build", "KEEP=me"}; !slices.Equal(sortStrings(got), want) {
 		t.Errorf("the window kept %v, want %v", got, want)
 	}
 }
@@ -71,7 +74,7 @@ func sortStrings(s []string) []string { slices.Sort(s); return s }
 // launch is as before.
 func TestKeyedArgsAndJoin(t *testing.T) {
 	a, _ := keyHome(t)
-	l := a.KeySession("r-7", "k", nil)
+	l := a.KeySession("r-7", "k")
 	if joined, warning := l.Join("codex", "codex"); joined || warning != "" {
 		t.Errorf("join %v %q", joined, warning)
 	}
@@ -89,23 +92,27 @@ func TestKeyedArgsAndJoin(t *testing.T) {
 	}
 }
 
-// fakeGo is a folder holding a go whose env prints lines.
-func fakeGo(t *testing.T, lines ...string) string {
+// keyTree is a worktree layout of engine's clone (harnesstest.Worktree),
+// with no symbolic link in its paths.
+func keyTree(t *testing.T) (clone, dir string) {
 	t.Helper()
-	dir := t.TempDir()
-	write(t, filepath.Join(dir, "go"), "#!/bin/sh\n[ \"$1 $2 $3 $GOTOOLCHAIN\" = \"env GOCACHE GOMODCACHE local\" ] || exit 1\nprintf '%s\\n' "+
-		strings.Join(lines, " ")+"\n", 0o755)
-	return dir
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return harnesstest.Worktree(t, root)
 }
 
-// Trust writes the session's profile in the key home: the folder trusted,
-// the login fixed, no command allowed out of the sandbox, the clone and the
-// host's Go caches writable and every login under the keys' folder hidden.
-// Either launcher's release deletes it and keeps the login.
+// Trust writes the session's profile in the key home: the worktree trusted,
+// the login fixed, no command allowed out of the sandbox, the worktree's
+// files, the git data of a commit and the key's Go caches writable, what
+// engine's git reads outside the sandbox read-only, and every login under
+// the keys' folder hidden. Either launcher's release deletes it and keeps
+// the login.
 func TestKeyedTrustAndRelease(t *testing.T) {
 	a, home := keyHome(t)
-	dir, clone := t.TempDir(), t.TempDir()
-	l := a.KeySession("r-7", "k", []string{fakeGo(t, "/cache/go-build", "/go/pkg/mod")})
+	clone, dir := keyTree(t)
+	l := a.KeySession("r-7", "k")
 	if err := l.Trust(dir, clone, false); err != nil {
 		t.Fatal(err)
 	}
@@ -115,8 +122,14 @@ func TestKeyedTrustAndRelease(t *testing.T) {
 	}
 	for _, want := range []string{fileStore, `forced_login_method = "api"`, `model_provider = "openai"`, `default_permissions = "engine"`,
 		`[projects."` + dir + `"]`, "[permissions.engine]\nextends = \":workspace\"", "[permissions.engine.network]\nenabled = true",
-		keyApproval, `"/cache/go-build" = "write"`, `"/go/pkg/mod" = "write"`,
-		`"` + clone + `" = "write"`, `"` + filepath.Join(filepath.Dir(home), "**", "auth.json") + `" = "none"`} {
+		keyApproval, tomlEntry(filepath.Join(a.env.Home, KeyCachesDir, "k", "go-build"), "write"),
+		tomlEntry(filepath.Join(a.env.Home, KeyCachesDir, "k", "go-mod"), "write"),
+		tomlEntry(clone, "read"), tomlEntry(filepath.Dir(dir), "read"), tomlEntry(dir, "write"), tomlEntry(dir+"/.git", "read"),
+		tomlEntry(clone+"/.git/objects", "write"), tomlEntry(clone+"/.git/refs", "write"), tomlEntry(clone+"/.git/logs", "write"),
+		tomlEntry(clone+"/.git/worktrees/task-r-7", "write"), tomlEntry(clone+"/.git/worktrees/task-r-7/commondir", "read"),
+		tomlEntry(clone+"/.git/worktrees/task-r-7/gitdir", "read"), tomlEntry(clone+"/.git/worktrees/task-r-8", "read"),
+		tomlEntry(filepath.Dir(dir)+"/task-r-8", "read"),
+		tomlEntry(filepath.Join(filepath.Dir(home), "**", "auth.json"), "none")} {
 		if !strings.Contains(string(data), want) {
 			t.Errorf("profile lacks %q:\n%s", want, data)
 		}
@@ -225,9 +238,9 @@ func TestKeyedIsolated(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			a, home := keyHome(t)
-			l := a.KeySession("r-7", "k", nil)
-			dir := t.TempDir()
-			if err := l.Trust(dir, t.TempDir(), false); err != nil {
+			l := a.KeySession("r-7", "k")
+			clone, dir := keyTree(t)
+			if err := l.Trust(dir, clone, false); err != nil {
 				t.Fatal(err)
 			}
 			cc := ok
@@ -275,9 +288,9 @@ func TestKeyedSandboxHidesTheLogin(t *testing.T) {
 	write(t, filepath.Join(stage, keyFile), fixtureKey, 0o600)
 	skill := filepath.Join(home, "plugins", "cache", "engine", "SKILL.md")
 	write(t, skill, "the skill\n", 0o600)
-	dir, clone, cache := t.TempDir(), t.TempDir(), t.TempDir()
-	l := a.KeySession("r-7", "k", []string{fakeGo(t, cache)}).(keyLauncher)
-	if err := l.Trust(dir, clone, false); err != nil {
+	clone, dir := keyTree(t)
+	cache := filepath.Join(a.env.Home, KeyCachesDir, "k", "go-build")
+	if err := a.KeySession("r-7", "k").Trust(dir, clone, false); err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
@@ -333,3 +346,6 @@ func TestKeyedRunObservation(t *testing.T) {
 		t.Errorf("snapshot %+v", snap)
 	}
 }
+
+// tomlEntry is a profile's filesystem entry giving path access.
+func tomlEntry(path, access string) string { return TOMLString(path) + " = " + TOMLString(access) }

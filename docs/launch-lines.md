@@ -27,9 +27,10 @@ Rules for the lines:
 - **Claude:** keep `--permission-mode auto`, whose classifier decides most
   actions, and `-n {title} --remote-control {title}`.
 - **Codex:** keep the `workspace-write` sandbox with auto-review deciding
-  what crosses it (never `approval_policy = "never"`, which leaves it nothing
+  what crosses it (never `approval_policy = "never"`, which leaves nothing
   to review), and network access, for `gh` and `git push`. Set no
-  writable root and no `--add-dir`: a joined session refuses both, so such a
+  writable root nor `--add-dir`: a joined session refuses both, so such a
   line keeps sessions embedded, and `spawn` warns. Keyed, spawn drops the
-  sandbox and approval flags (no command may escalate; Go's caches are
-  writable) and refuses what `internal/harness/codex/keyline.go` disallows.
+  sandbox and approval flags (nothing may escalate, or write more than
+  commits and Go builds need) and refuses what
+  `internal/harness/codex/keyline.go` disallows.

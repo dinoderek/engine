@@ -73,20 +73,22 @@ func checkKeyLaunch(t *testing.T, build New) {
 		t.Fatal(err)
 	}
 	name := "contract-r-7"
-	l := k.KeySession(name, "key-a", nil)
+	l := k.KeySession(name, "key-a")
 	if joined, _ := l.Join("harness", "harness"); joined {
 		t.Error("a keyed session joins the daemon")
 	}
 	if env := l.Env(false); !strings.HasSuffix(env, " && ") {
 		t.Errorf("env %q does not end in \" && \"", env)
 	}
-	dir := filepath.Join(e.Home, "clone", "wt")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := l.Trust(dir, filepath.Dir(dir), false); err != nil {
+	clone, dir := Worktree(t, e.Home)
+	if err := l.Trust(dir, clone, false); err != nil {
 		t.Fatalf("trust: %v", err)
 	}
+	argv, done, err := l.Contain("harness", dir, clone, []string{"git", "status"})
+	if err != nil || len(argv) < 2 || !slices.Equal(argv[len(argv)-2:], []string{"git", "status"}) {
+		t.Fatalf("contain: %v, %v", argv, err)
+	}
+	done()
 	if err := build(e).Session(name).Release(dir); err != nil {
 		t.Fatalf("release: %v", err)
 	}

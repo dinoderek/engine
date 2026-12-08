@@ -37,7 +37,9 @@ harnesses = ["claude"]
 // lists engine's hook in a home with a login and, in the folder's empty
 // home, a hook or a config layer of the repo's when the file sandbox beside
 // it says "hook" or "config",
-// its sandbox answers as that file says (hide or leak), and a session
+// its sandbox answers the probe as that file says (hide or leak) and runs
+// engine's own command, after recording it with its Codex home, as it is
+// (but with no inherited key), and a session
 // records its arguments, its environment and whether its home holds the
 // login, then waits.
 const keyedCodex = `#!/bin/sh
@@ -57,7 +59,10 @@ app-server) while read -r l; do id=$(printf '%s' "$l" | sed -n 's/.*"id":\([0-9]
     elif [ "$mode" = hook ]; then hooks=$(echo "$hook" | sed 's/"S"/"project"/'); fi
     echo '{"id":'"$id"',"result":{"data":[{"cwd":"/w","hooks":['"$hooks"'],"errors":[]}]}}' ;;
   esac; done; exit 0 ;;
-sandbox) if [ "$mode" = leak ]; then exit 9; fi; echo engine-key-hidden; exit 0 ;;
+sandbox) case "$3" in engine-ops-*)
+    printf '%s %s\n' "$CODEX_HOME" "$*" >> "$dir/contained"; [ -z "$OPENAI_API_KEY" ] || exit 7
+    while [ "$1" != -- ]; do shift; done; shift; exec "$@" ;; esac
+  if [ "$mode" = leak ]; then exit 9; fi; echo engine-key-hidden; exit 0 ;;
 esac
 for a in "$@"; do printf '%s\n' "$a"; done > "$dir/session.argv"
 env > "$dir/session.env"
@@ -204,8 +209,14 @@ func TestRealKeyedSpawn(t *testing.T) {
 			t.Errorf("run.json %+v, %v", rec, err)
 		}
 		noKeyIn(t, got.RunDir, got.Worktree)
-		if _, err := Release(d, "r-7", RunEnded, ""); err != nil {
-			t.Fatal(err)
+		rel, err := Release(d, "r-7", RunEnded, "")
+		if err != nil || rel.WorktreeKept || rel.Note != "" {
+			t.Fatalf("attempt %d: release %+v, %v", i+1, rel, err)
+		}
+		contained := strings.Join(lines(t, filepath.Join(h.dir, "bin", "contained")), "\n")
+		if want := keyHome + " sandbox -p engine-ops-r-7 -- git status --porcelain --ignore-submodules=none"; !strings.Contains(contained, want) ||
+			i > 0 && !strings.Contains(contained, " -- git rev-parse HEAD") {
+			t.Errorf("attempt %d: engine's git in the sandbox:\n%s", i+1, contained)
 		}
 		if data, err := os.ReadFile(filepath.Join(keyHome, "auth.json")); err != nil || !strings.Contains(string(data), fixtureKey) {
 			t.Fatalf("attempt %d: the login after release: %v", i+1, err)
@@ -213,7 +224,7 @@ func TestRealKeyedSpawn(t *testing.T) {
 		if _, err := os.Stat(codex.ProfilePath(keyHome, "engine-r-7")); !os.IsNotExist(err) {
 			t.Errorf("attempt %d: the profile stayed: %v", i+1, err)
 		}
-		for _, f := range []string{"session.argv", "session.env", "session.login"} {
+		for _, f := range []string{"session.argv", "session.env", "session.login", "contained"} {
 			_ = os.Remove(filepath.Join(h.dir, "bin", f))
 		}
 	}

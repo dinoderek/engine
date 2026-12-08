@@ -11,6 +11,7 @@ import (
 
 	"github.com/dinoderek/engine/internal/harness"
 	"github.com/dinoderek/engine/internal/hosts"
+	"github.com/dinoderek/engine/internal/session"
 )
 
 // A keyed session runs embedded in its key's home: CODEX_HOME is the key
@@ -48,14 +49,13 @@ const keyEnvScrub = `unset $(env | sed -n -e 's/^\(OPENAI_[A-Za-z0-9_]*\)=.*/\1/
 
 // KeySession is the launch of the session called name on the key called
 // key. Its profile is named as an unkeyed session's, in the key home.
-func (a Adapter) KeySession(name, key string, path []string) harness.KeyLauncher {
-	return keyLauncher{launcher: launcher{Adapter: a, profile: Profile(name)}, key: key, path: path}
+func (a Adapter) KeySession(name, key string) harness.KeyLauncher {
+	return keyLauncher{launcher: launcher{Adapter: a, profile: Profile(name)}, key: key}
 }
 
 type keyLauncher struct {
 	launcher
-	key  string
-	path []string // what the window puts first on PATH
+	key string
 }
 
 func (l keyLauncher) keyHome() string { return l.KeyHome(l.key) }
@@ -63,21 +63,28 @@ func (l keyLauncher) keyHome() string { return l.KeyHome(l.key) }
 // Join answers no: a keyed session runs embedded.
 func (keyLauncher) Join(string, string) (bool, string) { return false, "" }
 
-// Trust writes the session's profile in the key home.
+// Trust writes the session's profile in the key home, for the worktree dir
+// of clone (keytree.go).
 func (l keyLauncher) Trust(dir, clone string, _ bool) error {
-	ctx, cancel := context.WithTimeout(context.Background(), keyLimit)
-	defer cancel()
-	writable := append([]string{clone}, goCaches(ctx, l.path, l.env.Var("PATH"), l.keysDir())...)
-	if err := writeKeyProfile(l.keyHome(), l.profile, dir, l.keysDir(), writable); err != nil {
+	t, err := session.ReadTree(dir, clone)
+	if err == nil {
+		var caches []string
+		if caches, err = l.keyCaches(); err == nil {
+			err = writeKeyProfile(l.keyHome(), l.profile, t, l.keysDir(), caches)
+		}
+	}
+	if err != nil {
 		return fmt.Errorf("trust %s for Codex on api key %q: %w", dir, l.key, err)
 	}
 	return nil
 }
 
 // Env drops what the window inherits for OpenAI and Codex, then points
-// Codex at the key home.
+// Codex at the key home and Go at the key's own caches.
 func (l keyLauncher) Env(bool) string {
-	return keyEnvScrub + "export CODEX_HOME=" + hosts.ShellWord(l.keyHome()) + " && "
+	base := filepath.Join(l.env.Home, filepath.FromSlash(KeyCachesDir), l.key)
+	return keyEnvScrub + "export CODEX_HOME=" + hosts.ShellWord(l.keyHome()) + " GOCACHE=" + hosts.ShellWord(filepath.Join(base, "go-build")) +
+		" GOMODCACHE=" + hosts.ShellWord(filepath.Join(base, "go-mod")) + " && "
 }
 
 // Args select the session's profile in the key home, as an embedded
@@ -153,25 +160,20 @@ const keyApproval = "approval_policy = { granular = { sandbox_approval = false, 
 	"request_permissions = false, mcp_elicitations = true } }"
 
 // writeKeyProfile writes a keyed session's profile in codexHome: it trusts
-// dir as WriteProfile does, fixes the login, and runs the session's
-// commands, which may never leave it, in a workspace-write sandbox with
-// network access, the writable folders, and every login file under keys
-// hidden.
-func writeKeyProfile(codexHome, profile, dir, keys string, writable []string) error {
+// the worktree as WriteProfile does, fixes the login, and runs the
+// session's commands, which may never leave it, in a sandbox with network
+// access under t's rules, with the key's caches writable.
+func writeKeyProfile(codexHome, profile string, t session.TreeLayout, keys string, caches []string) error {
 	var b strings.Builder
 	b.WriteString("# engine's profile for one session on an API key: it trusts the session's\n")
 	b.WriteString("# folder, keeps the login in this home and hides it from the session's commands.\n")
 	b.WriteString("# engine host release deletes it.\n\n")
 	b.WriteString(fileStore + "\nforced_login_method = \"api\"\nmodel_provider = \"openai\"\n")
 	fmt.Fprintf(&b, "default_permissions = %s\n%s\n", TOMLString(keyPermissions), keyApproval)
-	writeTrust(&b, dir)
+	writeTrust(&b, t.Dir)
 	fmt.Fprintf(&b, "\n[permissions.%s]\nextends = \":workspace\"\n", keyPermissions)
 	fmt.Fprintf(&b, "\n[permissions.%s.network]\nenabled = true\n", keyPermissions)
-	fmt.Fprintf(&b, "\n[permissions.%s.filesystem]\n", keyPermissions)
-	for _, w := range writable {
-		fmt.Fprintf(&b, "%s = \"write\"\n", TOMLString(w))
-	}
-	fmt.Fprintf(&b, "%s = \"none\"\n", TOMLString(filepath.Join(keys, "**", keyFile)))
+	fmt.Fprintf(&b, "\n[permissions.%s.filesystem]\n%s", keyPermissions, treeRules(t, keys, caches))
 	return writeProfileFile(codexHome, profile, b.String())
 }
 

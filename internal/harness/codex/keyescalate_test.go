@@ -75,8 +75,9 @@ func TestKeyedSessionCannotEscalate(t *testing.T) {
 		t.Skip("codex is not installed")
 	}
 	a, home := keyHome(t)
-	dir, clone, leak := t.TempDir(), t.TempDir(), filepath.Join(t.TempDir(), "leak")
-	if err := a.KeySession("r-7", "k", nil).Trust(dir, clone, false); err != nil {
+	clone, dir := keyTree(t)
+	leak := filepath.Join(t.TempDir(), "leak")
+	if err := a.KeySession("r-7", "k").Trust(dir, clone, false); err != nil {
 		t.Fatal(err)
 	}
 	model := &fakeModel{cmd: fmt.Sprintf("cat %q > %q", filepath.Join(home, keyFile), leak)}

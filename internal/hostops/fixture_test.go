@@ -256,7 +256,7 @@ func (f *gitFake) run(_ string, _ []string, name string, args ...string) (string
 		return f.dev, nil
 	case strings.HasSuffix(name, "/dev") && len(args) == 3 && args[1] == "create":
 		f.added, f.made = filepath.Dir(name)+"-worktrees/task-r-7", true
-		return "", os.MkdirAll(f.added, 0o755)
+		return "", makeWorktree(f.added)
 	case name == "gh":
 		return "", errors.New("unexpected gh call")
 	case strings.Contains(line, "get-url") || strings.Contains(line, "config --get remote.origin.url"):
@@ -279,11 +279,24 @@ func (f *gitFake) run(_ string, _ []string, name string, args ...string) (string
 		return "", errors.New("exit status 1")
 	case strings.Contains(line, "worktree add"):
 		f.added, f.made = args[len(args)-2], f.made || slices.Contains(args, "-b")
-		return "", os.MkdirAll(f.added, 0o755)
+		return "", makeWorktree(f.added)
 	case strings.Contains(line, "worktree list") && f.added != "":
 		return "worktree " + f.added + "\nbranch refs/heads/task/r-7\n", nil
 	}
 	return "", nil
+}
+
+// makeWorktree makes dir a worktree of the clone beside its folder, as git
+// leaves one: its .git file and its git folder's pointer files.
+func makeWorktree(dir string) error {
+	clone := strings.TrimSuffix(filepath.Dir(dir), "-worktrees")
+	admin := filepath.Join(clone, ".git", "worktrees", filepath.Base(dir))
+	if err := errors.Join(os.MkdirAll(dir, 0o755), os.MkdirAll(admin, 0o755)); err != nil {
+		return err
+	}
+	return errors.Join(os.WriteFile(filepath.Join(dir, ".git"), []byte("gitdir: "+admin+"\n"), 0o644),
+		os.WriteFile(filepath.Join(admin, "gitdir"), []byte(filepath.Join(dir, ".git")+"\n"), 0o644),
+		os.WriteFile(filepath.Join(admin, "commondir"), []byte("../..\n"), 0o644))
 }
 
 // noGit fails the test on any git or gh call.

@@ -18,10 +18,10 @@ doc comments are the contract. Each answer drives:
 | its own hook entries | resolves `engine hook <entry> --harness <name>`; an unknown name or entry exits 1, blocking nothing |
 | `engine setup` steps, preflight failure advice, the user's plugin update | runs them after the host's, on hosts listing the harness; `engine upgrade` updates the caller first |
 | the preflight kickoff, and whether state comes from hooks alone | fails a check whose window stayed open, skipped a step, or wrote no state file |
-| optionally, per named API key: a home, its login from stdin, an offline check, a smoke, an unjoined launch hiding the login | `engine key` checks each path's mode and owner, and swaps a staged login in; spawn opens no window before both checks pass |
+| optionally, per named API key: a home, its login from stdin, an offline check, a smoke, an unjoined launch and a sandbox for engine's git, hiding the login | `engine key` checks each path's mode and owner, and swaps a staged login in; spawn opens no window before both checks pass |
 
-A session never removes its own worktree, where its hooks run: without it none
-runs, and their last state stays. Release removes it.
+A session never removes its own worktree, where its hooks run (without it none
+runs); release does.
 
 Each harness today:
 

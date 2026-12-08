@@ -41,9 +41,8 @@ type APIKeyed interface {
 	// own output.
 	SmokeKey(ctx context.Context, bin, dir string) error
 	// KeySession is the launch of the session called name on the key called
-	// key, whose login is ready; path is what the window puts first on PATH,
-	// where the session finds the host's tools.
-	KeySession(name, key string, path []string) KeyLauncher
+	// key, whose login is ready.
+	KeySession(name, key string) KeyLauncher
 }
 
 // KeyLauncher is the launch of one session on a named API key. It runs the
@@ -64,6 +63,11 @@ type KeyLauncher interface {
 	// the login and that the key home holds what the session needs, else
 	// why not. It neither prints nor keeps the key.
 	Isolated(ctx context.Context, bin, dir, line string) error
+	// Contain is cmd as engine runs it for its own work in the session's
+	// worktree dir of clone, through the harness binary bin: where it can
+	// read no login and write no more than the session can. done deletes
+	// what Contain wrote for it.
+	Contain(bin, dir, clone string, cmd []string) (argv []string, done func(), err error)
 }
 
 // Keyed returns the adapter called name, in set, when it can run a session
