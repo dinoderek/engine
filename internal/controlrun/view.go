@@ -181,16 +181,16 @@ func observe(at control.Attempt, fleet reconcile.Fleet, slug string, number int)
 		}
 		for _, r := range h.Status.Runs {
 			if r.Name == s.Name && r.Record.RunID == at.RunID {
-				s.Worktree, s.Branch, s.PaneTail = r.Record.Worktree, r.Record.Branch, r.PaneTail
-				if r.Limit != nil {
-					s.DiedAtLimit, s.ResetsAt = true, r.Limit.ResetsAt
-				}
+				withRunObservation(&s, r, at.APIKeyName != "")
 			}
 		}
 		if w, ok := matchWindow(at, h.Status, s.Name); ok {
 			withWindow(&s, w)
 			s.Harness = at.Harness
 			s.SignedOut = at.APIKeyName == "" && h.SignedOut(at.Harness)
+			if at.APIKeyName != "" {
+				s.Screen = ""
+			}
 			return s
 		}
 		s.Unknown = at.State == "dispatching"
@@ -200,9 +200,21 @@ func observe(at control.Attempt, fleet reconcile.Fleet, slug string, number int)
 	return s
 }
 
+// withRunObservation copies an exact run match. A worker predating keyed
+// pane redaction may still return a tail that must stay out of attempt reads.
+func withRunObservation(s *reconcile.Session, r hostops.Run, keyed bool) {
+	s.Worktree, s.Branch, s.KeyAuth = r.Record.Worktree, r.Record.Branch, r.KeyAuth
+	if !keyed {
+		s.PaneTail = r.PaneTail
+	}
+	if r.Limit != nil {
+		s.DiedAtLimit, s.ResetsAt = true, r.Limit.ResetsAt
+	}
+}
+
 // withWindow sets what the session's window says of it.
 func withWindow(s *reconcile.Session, w hostops.Window) {
-	s.Live, s.KeyAuth = w.Alive, w.KeyAuth
+	s.Live = w.Alive
 	s.DeadWindow = !w.Alive
 	s.Dialog = w.Alive && w.State == session.StateWaiting && w.Dialog
 	s.Waiting = w.Alive && w.State == session.StateWaiting && !w.Dialog

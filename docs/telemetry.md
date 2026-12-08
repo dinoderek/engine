@@ -5,8 +5,8 @@
 ## Run record
 
 Each run has a directory on its host, `~/.local/share/engine/runs/<run-id>/`.
-The host reads it, and the coordinator through the `collect` and
-`status` host ops; nothing is uploaded but the tail of a just-ended run's `pane.log`, which `status` returns.
+The host reads it. Coordinator `status` receives recent pane tails for ordinary
+runs. Keyed status carries typed authentication results.
 
 `run.json` is the run's index, written once by `spawn`
 with the caller's identity, the session name, tmux target, branch, worktree,

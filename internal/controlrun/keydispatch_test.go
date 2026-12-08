@@ -203,7 +203,8 @@ func TestKeyedAPIRejectionIsVisibleAndClearsAfterSuccessfulTurn(t *testing.T) {
 	pass(t, c)
 	pass(t, c)
 	w := &h.status.Windows[0]
-	w.State, w.KeyAuth = session.StateWaiting, session.KeyAuthRejected
+	run := &h.status.Runs[0]
+	w.State, w.KeyAuth, run.KeyAuth = session.StateWaiting, session.KeyAuthRejected, session.KeyAuthRejected
 	pass(t, c)
 	if at := currentKeyedAttempt(t, c, task); !at.APIKeyRejected || at.State != "running" || at.Host != "devbox" || at.APIKeyName != "project" {
 		t.Fatalf("attempt did not retain the keyed API rejection: %+v", at)
@@ -213,14 +214,33 @@ func TestKeyedAPIRejectionIsVisibleAndClearsAfterSuccessfulTurn(t *testing.T) {
 	if err != nil || shown.Item.Status != want || !c.Board.Status().Hosts[0].Windows[0].APIKeyRejected {
 		t.Fatalf("task and fleet status: %+v, %v", shown.Item, err)
 	}
-	w.KeyAuth = ""
+	w.KeyAuth, run.KeyAuth = "", ""
 	pass(t, c)
 	if !currentKeyedAttempt(t, c, task).APIKeyRejected {
 		t.Fatal("a missing turn observation cleared the API rejection")
 	}
-	w.KeyAuth = session.KeyAuthAccepted
+	w.KeyAuth, run.KeyAuth = session.KeyAuthAccepted, session.KeyAuthAccepted
 	pass(t, c)
 	if currentKeyedAttempt(t, c, task).APIKeyRejected || c.Board.Status().Hosts[0].Windows[0].APIKeyRejected || h.calls != 1 {
 		t.Fatal("a successful turn did not clear the rejection on the same attempt")
+	}
+}
+
+func TestKeyedAuthFailureFromGoneWindowSurvivesOnItsExactAttempt(t *testing.T) {
+	c, h, task := keyedCoordinator(t)
+	h.status.APIKeys = []hostops.KeyStatus{{Name: "project", Harness: "claude", Ready: true}}
+	pass(t, c)
+	pass(t, c)
+	at := currentKeyedAttempt(t, c, task)
+	h.status.Windows = nil
+	h.status.Runs[0].KeyAuth = session.KeyAuthRejected
+	h.status.Runs[0].PaneTail = "untrusted provider text sent by an older host"
+	pass(t, c)
+	st, err := snapshotOf(c.Service.Store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ended := st.Attempts[at.ID]; !ended.APIKeyRejected || ended.Tail != "" || ended.State != "ended" {
+		t.Fatalf("ended attempt %+v", ended)
 	}
 }

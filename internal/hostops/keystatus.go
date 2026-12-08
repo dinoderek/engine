@@ -3,10 +3,12 @@ package hostops
 import (
 	"context"
 	"os"
+	"time"
 
 	"github.com/dinoderek/engine/internal/harness"
 	"github.com/dinoderek/engine/internal/hosts"
 	"github.com/dinoderek/engine/internal/keys"
+	"github.com/dinoderek/engine/internal/session"
 )
 
 // KeyStatus is a host's offline readiness for one declared key and harness.
@@ -38,4 +40,25 @@ func keyStatus(home string, cfg *hosts.Config, host hosts.Host, adapters harness
 		out = append(out, entry)
 	}
 	return out
+}
+
+// observableRuns includes recent keyed runs even when their window closed
+// before the host observed the authentication result. Historical runs
+// outside the pane-tail interval need no new observation.
+func observableRuns(harness string, windows []session.WindowInfo, runs map[string]session.Run, now time.Time) map[string]session.Run {
+	mine := map[string]session.Run{}
+	for _, w := range windows {
+		if r, ok := runs[w.Name]; ok && r.Record.Harness == harness && (!w.Dead || r.Record.APIKeyName != "") {
+			mine[w.Name] = r
+		}
+	}
+	for name, r := range runs {
+		if _, seen := mine[name]; seen || r.Record.Harness != harness || r.Record.APIKeyName == "" {
+			continue
+		}
+		if st, ok := session.ReadHarnessState(r.Dir); ok && !st.At.IsZero() && now.Sub(st.At) <= PaneTailAge {
+			mine[name] = r
+		}
+	}
+	return mine
 }

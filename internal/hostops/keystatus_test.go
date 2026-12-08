@@ -96,6 +96,11 @@ func TestHostStatusShowsKeyedTurnRejectionWithoutProviderText(t *testing.T) {
 		t.Fatal(err)
 	}
 	const private = "private provider response with fixture secret"
+	pane := filepath.Join(dir, "pane.log")
+	write(t, pane, private+"\n", 0o600)
+	if err := os.Chtimes(pane, at, at); err != nil {
+		t.Fatal(err)
+	}
 	turn := fmt.Sprintf(`{"data":[{"id":"turn-a","status":"failed","startedAt":%d,"completedAt":%d,
 		"error":{"codexErrorInfo":{"httpConnectionFailed":{"httpStatusCode":401}},"message":%q}}]}`, at.Unix(), at.Unix()+1, private)
 	opts := codex.Options{
@@ -104,16 +109,31 @@ func TestHostStatusShowsKeyedTurnRejectionWithoutProviderText(t *testing.T) {
 			return map[string]json.RawMessage{"thread-a": json.RawMessage(turn)}, nil
 		},
 	}
-	for _, win := range []string{"@1 %1 0 r-1", "@1 %1 1 r-1"} {
-		tm := &tmuxFake{windows: []string{win}, screens: map[string]string{"@1": private}}
+	for _, windows := range [][]string{{"@1 %1 0 r-1"}, {"@1 %1 1 r-1"}, nil} {
+		tm := &tmuxFake{windows: windows, screens: map[string]string{"@1": private}}
 		d := withCodex(Deps{Tmux: tm.tmux(), Home: h.dir, Now: fixedNow}, opts)
 		got, err := ReadStatus(d)
-		if err != nil || len(got.Windows) != 1 {
-			t.Fatalf("host status %+v: %v", got.Windows, err)
+		if err != nil || len(got.Windows) != len(windows) || len(got.Runs) != 1 {
+			t.Fatalf("host status has %d windows and %d runs: %v", len(got.Windows), len(got.Runs), err)
 		}
-		w := got.Windows[0]
-		if w.APIKeyName != "k" || w.KeyAuth != session.KeyAuthRejected || w.Screen != "" {
-			t.Fatalf("keyed window %+v", w)
+		if run := got.Runs[0]; run.KeyAuth != session.KeyAuthRejected || run.PaneTail != "" {
+			t.Fatalf("keyed run %+v", run)
 		}
+		for _, w := range got.Windows {
+			if w.APIKeyName != "k" || w.KeyAuth != session.KeyAuthRejected || w.Screen != "" {
+				t.Fatalf("keyed window %+v", w)
+			}
+		}
+	}
+}
+
+func TestStatusDoesNotForwardKeyedScreensBeforeTurnClassification(t *testing.T) {
+	h := newHome(t, "mac")
+	at := fixedNow()
+	writeRun(t, h, session.Record{RunID: "r-1-a", Name: "r-1", Harness: Codex, Spawned: at, APIKeyName: "k"})
+	tm := &tmuxFake{windows: []string{"@1 %1 0 r-1"}, screens: map[string]string{"@1": "provider message while retrying"}}
+	got, err := ReadStatus(Deps{Tmux: tm.tmux(), Home: h.dir, Now: fixedNow})
+	if err != nil || len(got.Windows) != 1 || got.Windows[0].Screen != "" || got.Windows[0].KeyAuth != "" {
+		t.Fatalf("keyed status before a turn completed: %+v, %v", got.Windows, err)
 	}
 }

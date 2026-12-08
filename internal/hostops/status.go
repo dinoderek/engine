@@ -116,9 +116,12 @@ func (w Window) AtLimit() bool {
 
 // Run is a run directory and its run.json.
 type Run struct {
-	Name   string         `json:"name"`
-	Dir    string         `json:"dir"`
-	Record session.Record `json:"run"`
+	// KeyAuth is a conclusive keyed authentication result, even for a
+	// recently ended run whose window disappeared before the poll.
+	KeyAuth string         `json:"key_auth,omitempty"`
+	Name    string         `json:"name"`
+	Dir     string         `json:"dir"`
+	Record  session.Record `json:"run"`
 	// PaneTail is the last PaneTailLines lines of the run's pane log, for a
 	// run with no live window whose log was written within PaneTailAge.
 	PaneTail string `json:"pane_tail,omitempty"`
@@ -166,7 +169,7 @@ func ReadStatus(d Deps) (Status, error) {
 	if err != nil {
 		s.RunsError = err.Error()
 	}
-	states := s.observe(adapters, host, windows, runs)
+	states := s.observe(adapters, host, windows, runs, d.clock())
 	s.Unlaunchable = unlaunchable(host, d.Home)
 	s.APIKeys = keyStatus(d.Home, cfg, host, adapters)
 	s.readServer(d)
@@ -177,7 +180,7 @@ func ReadStatus(d Deps) (Status, error) {
 	live, heavy := session.SlotsHeld(windows, runs)
 	s.FreeSlots = max(s.Slots-live, 0)
 	s.FreeHeavySlots = min(max(s.HeavySlots-heavy, 0), s.FreeSlots)
-	s.Runs = d.listRuns(adapters, runs, s.Windows)
+	s.Runs = d.listRuns(adapters, runs, s.Windows, states)
 	return s, nil
 }
 
@@ -219,30 +222,28 @@ func (d Deps) window(w session.WindowInfo, runs map[string]session.Run, states m
 			out.LastActivity = lastActivity(r)
 		}
 	}
-	if out.KeyAuth != session.KeyAuthRejected && (out.State != session.StateWorking || quiet(out.LastActivity, d.clock())) {
+	if out.APIKeyName == "" && (out.State != session.StateWorking || quiet(out.LastActivity, d.clock())) {
 		// A window can close between the list and the capture.
 		out.Screen, _ = d.Tmux.Capture(w.ID, ScreenLines)
 	}
 	return out
 }
 
-// listRuns is the newest run of each session name, sorted by name. A run
-// with no live window carries the tail of its pane log, and the usage limit
-// its harness's marker says it stopped at.
-func (d Deps) listRuns(a harness.Adapters, runs map[string]session.Run, windows []Window) []Run {
-	alive, rejected := map[string]bool{}, map[string]bool{}
+// listRuns is the newest run of each session name, sorted by name. An
+// ended run carries its limit marker and, for unkeyed runs, its pane tail.
+func (d Deps) listRuns(a harness.Adapters, runs map[string]session.Run, windows []Window, states map[string]harness.State) []Run {
+	alive := map[string]bool{}
 	for _, w := range windows {
 		alive[w.Name] = alive[w.Name] || w.Alive
-		rejected[w.Name] = rejected[w.Name] || w.KeyAuth == session.KeyAuthRejected
 	}
 	out := []Run{}
 	for name, r := range runs {
-		run := Run{Name: name, Dir: r.Dir, Record: r.Record}
+		run := Run{Name: name, Dir: r.Dir, Record: r.Record, KeyAuth: states[name].KeyAuth}
 		if r.Record.Control {
 			run.PaneKey, _ = session.PanePublicKey(r.Dir) // a run spawned before pane keys has none
 		}
 		if !alive[name] {
-			if !rejected[name] {
+			if r.Record.APIKeyName == "" {
 				run.PaneTail = d.paneTail(r.Dir)
 			}
 			run.Limit = runLimit(a, r)
@@ -272,17 +273,11 @@ func runLimit(a harness.Adapters, r session.Run) *RunLimit {
 // observe has each adapter read its harness on this host, given the newest
 // run of every live window that names it, and records each one's quota,
 // sign-in and errors. It returns the windows' states by name.
-func (s *Status) observe(a harness.Adapters, host hosts.Host, windows []session.WindowInfo, runs map[string]session.Run) map[string]harness.State {
+func (s *Status) observe(a harness.Adapters, host hosts.Host, windows []session.WindowInfo, runs map[string]session.Run, now time.Time) map[string]harness.State {
 	states := map[string]harness.State{}
 	for _, name := range a.Names() {
 		h, _ := a.Get(name)
-		mine := map[string]session.Run{}
-		for _, w := range windows {
-			if r, ok := runs[w.Name]; ok && r.Record.Harness == name && (!w.Dead || r.Record.APIKeyName != "") {
-				mine[w.Name] = r
-			}
-		}
-		snap := h.Observe(context.Background(), host, mine)
+		snap := h.Observe(context.Background(), host, observableRuns(name, windows, runs, now))
 		if snap.Quota != nil {
 			if s.Quota == nil {
 				s.Quota = map[string]session.Quota{}
