@@ -29,7 +29,7 @@ Follow `plan.md`, "Breakdown". On a resumed attempt, reuse the cards
   [--harness <name>] [--tier <tier>]`. Then, with every ID known, set
   dependencies and owner card IDs in **Decided** with `engine task edit <task>
   --version <n> --depends <id>,<id>`, which replaces every field: resend the
-  title, body file, requires, harness and tier.
+  title, body file, requires, harness, tier and API key name.
 - **Ask** a blocking question with `engine ask <plan> <text>` and wait.
 - **Finish.** When `engine lint <plan>` passes, run `engine plan state
   <plan> --version <n> --state planned`. Then end the session: inside tmux
