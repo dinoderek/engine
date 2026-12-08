@@ -154,3 +154,44 @@ func TestUncertainKeyedReplayShowsTheWaitWithoutReleasingTheReservation(t *testi
 		t.Fatalf("recovered reservation: %+v, %d launch calls", at, h.calls)
 	}
 }
+
+func TestKeyedReplayReportsWhenItsReservedHostCannotBeChecked(t *testing.T) {
+	c, h, task := keyedCoordinator(t)
+	pass(t, c)
+	out, err := c.Service.Dispatch(task, "devbox", "claude", control.RuleCard, "reserved-while-host-unreadable")
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := out.Attempt.ID
+	if _, err := c.Service.CheckDispatch(task.ID, id); err != nil {
+		t.Fatal(err)
+	}
+	configured := c.Config.Hosts["devbox"]
+	for _, step := range []struct {
+		setup func()
+		want  string
+	}{
+		{func() { h.outage = true }, "could not read the host status"},
+		{func() { h.outage, h.status.RunsError = false, "/private/fixture/run.json" }, "could not read the host run records"},
+		{func() { delete(c.Config.Hosts, "devbox") }, "no longer configured"},
+	} {
+		step.setup()
+		pass(t, c)
+		at := currentKeyedAttempt(t, c, task)
+		if at.ID != id || at.State != "dispatching" || !at.Launching || h.calls != 0 {
+			t.Fatalf("reservation changed: %+v, %d launch calls", at, h.calls)
+		}
+		for _, want := range []string{"devbox", "project", step.want} {
+			if !strings.Contains(at.ReplayWait, want) || strings.Contains(at.ReplayWait, "/private") {
+				t.Fatalf("replay wait %q, want %q without file paths", at.ReplayWait, want)
+			}
+		}
+	}
+	c.Config.Hosts["devbox"] = configured
+	h.status.RunsError = ""
+	h.status.APIKeys = []hostops.KeyStatus{{Name: "project", Harness: "claude", Ready: true}}
+	pass(t, c)
+	if at := currentKeyedAttempt(t, c, task); at.ID != id || at.State != "running" || at.ReplayWait != "" || h.calls != 1 {
+		t.Fatalf("restored host did not recover the attempt: %+v, %d launch calls", at, h.calls)
+	}
+}

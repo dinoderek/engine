@@ -257,17 +257,36 @@ func (c *Coordinator) reconcileDispatches(root string, fleet reconcile.Fleet, cf
 			if !ok || at.State != "dispatching" {
 				continue
 			}
-			for _, h := range fleet.Hosts {
-				if h.Name != at.Host || h.Unreachable != "" || h.Status.RunsError != "" {
-					continue
+			h, known := fleet.Host(at.Host)
+			if why := replayHostWait(h, known); why != "" {
+				if at.APIKeyName != "" {
+					reason := fmt.Sprintf("host %s: %s for api key %q", at.Host, why, at.APIKeyName)
+					if err := c.waitForReplay(item, at, reason); err != nil {
+						return err
+					}
 				}
-				if err := c.reconcileDispatch(tx, item, at, h, cfg); err != nil {
-					return err
-				}
+				continue
+			}
+			if err := c.reconcileDispatch(tx, item, at, h, cfg); err != nil {
+				return err
 			}
 		}
 		return nil
 	})
+}
+
+// replayHostWait reports why a host read cannot prove whether a reserved
+// launch has already opened a window. It omits raw host and run-file errors.
+func replayHostWait(h reconcile.HostLoad, known bool) string {
+	switch {
+	case !known:
+		return "host is no longer configured to replay the dispatch"
+	case h.Unreachable != "":
+		return "could not read the host status to replay the dispatch"
+	case h.Status.RunsError != "":
+		return "could not read the host run records to replay the dispatch"
+	}
+	return ""
 }
 
 // endRefusedDispatches ends each refused dispatch the operator stopped or
