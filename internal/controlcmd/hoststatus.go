@@ -107,6 +107,8 @@ func windowHarness(w control.HostWindow) string {
 
 func windowState(w control.HostWindow) string {
 	switch {
+	case w.APIKeyRejected:
+		return "API rejected the key"
 	case !w.Alive:
 		return "exited"
 	case w.State == "":

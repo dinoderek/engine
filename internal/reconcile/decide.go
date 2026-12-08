@@ -257,7 +257,7 @@ func stalls(v View) []Action {
 			acts = append(acts, limit(v, t)...)
 		}
 		s := t.Session
-		if s == nil || !t.open() || t.Stopped || s.Unknown || s.Limited || s.Waiting && s.ResetsAt > 0 {
+		if s == nil || !t.open() || t.Stopped || s.Unknown || s.Limited || s.APIKeyRejected || s.Waiting && s.ResetsAt > 0 {
 			continue
 		}
 		if !s.Live {

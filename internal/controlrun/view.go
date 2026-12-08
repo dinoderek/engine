@@ -119,6 +119,7 @@ func withSession(tx *control.Tx, item control.Item, fleet reconcile.Fleet) recon
 	}
 	repo, _ := tx.Item(item.Repo)
 	sess := observe(at, fleet, repo.Slug, control.Number(item.ID))
+	sess.APIKeyRejected = at.APIKeyName != "" && keyRejected(at.APIKeyRejected, sess.KeyAuth)
 	sess.WaitingSince, sess.IdleSince, sess.LimitedSince = at.WaitingSince, at.IdleSince, at.LimitedSince
 	sess.StallNoted = at.Notice
 	if sess.ResetsAt == 0 && sess.Waiting {
@@ -201,7 +202,7 @@ func observe(at control.Attempt, fleet reconcile.Fleet, slug string, number int)
 
 // withWindow sets what the session's window says of it.
 func withWindow(s *reconcile.Session, w hostops.Window) {
-	s.Live = w.Alive
+	s.Live, s.KeyAuth = w.Alive, w.KeyAuth
 	s.DeadWindow = !w.Alive
 	s.Dialog = w.Alive && w.State == session.StateWaiting && w.Dialog
 	s.Waiting = w.Alive && w.State == session.StateWaiting && !w.Dialog
@@ -256,11 +257,18 @@ func since(start time.Time, holds bool, now time.Time) time.Time {
 	return start
 }
 
+func keyRejected(previous bool, observed string) bool {
+	return observed == session.KeyAuthRejected || previous && observed != session.KeyAuthAccepted
+}
+
 // kept is at with one pass's observation of its session applied: the starts
 // of a wait and of an idle spell, a limit reset, and when it was seen live. A window
 // is recorded as seen live only while coordination runs, so a pass that
 // overlaps a stop never dates the sighting after it.
 func kept(at control.Attempt, sess reconcile.Session, now time.Time, coordinating bool) control.Attempt {
+	if at.APIKeyName != "" {
+		at.APIKeyRejected = keyRejected(at.APIKeyRejected, sess.KeyAuth)
+	}
 	at.WaitingSince = since(at.WaitingSince, (sess.Waiting && sess.Idle() || sess.AtDialog()) && sess.ResetsAt == 0, now)
 	at.IdleSince = since(at.IdleSince, sess.Idle() && sess.ResetsAt == 0, now)
 	at.LimitedSince = since(at.LimitedSince, sess.Live && sess.Limited, now)

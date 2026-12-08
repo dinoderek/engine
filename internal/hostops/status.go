@@ -84,6 +84,7 @@ type Window struct {
 	// limited, or unknown (left out). A dead window, or one with no run, is unknown.
 	Harness    string `json:"harness,omitempty"`
 	APIKeyName string `json:"api_key_name,omitempty"`
+	KeyAuth    string `json:"key_auth,omitempty"`
 	State      string `json:"state,omitempty"`
 	// WaitingFor says what a waiting session needs, when its harness says.
 	WaitingFor string `json:"waiting_for,omitempty"`
@@ -205,8 +206,11 @@ func (d Deps) window(w session.WindowInfo, runs map[string]session.Run, states m
 	}
 	if r, ok := runs[w.Name]; ok {
 		out.Harness, out.APIKeyName = r.Record.Harness, r.Record.APIKeyName
-		if st, ok := states[w.Name]; ok && out.Alive {
-			out.State, out.WaitingFor, out.Dialog, out.Background, out.ResetsAt = st.State, st.WaitingFor, st.Dialog, st.Background, st.ResetsAt
+		if st, ok := states[w.Name]; ok {
+			out.KeyAuth = st.KeyAuth
+			if out.Alive {
+				out.State, out.WaitingFor, out.Dialog, out.Background, out.ResetsAt = st.State, st.WaitingFor, st.Dialog, st.Background, st.ResetsAt
+			}
 		}
 		if out.State == session.StateWaiting {
 			out.Denial = LastDenial(filepath.Join(r.Dir, session.PermissionLog))
@@ -215,7 +219,7 @@ func (d Deps) window(w session.WindowInfo, runs map[string]session.Run, states m
 			out.LastActivity = lastActivity(r)
 		}
 	}
-	if out.State != session.StateWorking || quiet(out.LastActivity, d.clock()) {
+	if out.KeyAuth != session.KeyAuthRejected && (out.State != session.StateWorking || quiet(out.LastActivity, d.clock())) {
 		// A window can close between the list and the capture.
 		out.Screen, _ = d.Tmux.Capture(w.ID, ScreenLines)
 	}
@@ -226,9 +230,10 @@ func (d Deps) window(w session.WindowInfo, runs map[string]session.Run, states m
 // with no live window carries the tail of its pane log, and the usage limit
 // its harness's marker says it stopped at.
 func (d Deps) listRuns(a harness.Adapters, runs map[string]session.Run, windows []Window) []Run {
-	alive := map[string]bool{}
+	alive, rejected := map[string]bool{}, map[string]bool{}
 	for _, w := range windows {
 		alive[w.Name] = alive[w.Name] || w.Alive
+		rejected[w.Name] = rejected[w.Name] || w.KeyAuth == session.KeyAuthRejected
 	}
 	out := []Run{}
 	for name, r := range runs {
@@ -237,7 +242,9 @@ func (d Deps) listRuns(a harness.Adapters, runs map[string]session.Run, windows 
 			run.PaneKey, _ = session.PanePublicKey(r.Dir) // a run spawned before pane keys has none
 		}
 		if !alive[name] {
-			run.PaneTail = d.paneTail(r.Dir)
+			if !rejected[name] {
+				run.PaneTail = d.paneTail(r.Dir)
+			}
 			run.Limit = runLimit(a, r)
 		}
 		out = append(out, run)
@@ -271,7 +278,7 @@ func (s *Status) observe(a harness.Adapters, host hosts.Host, windows []session.
 		h, _ := a.Get(name)
 		mine := map[string]session.Run{}
 		for _, w := range windows {
-			if r, ok := runs[w.Name]; ok && !w.Dead && r.Record.Harness == name {
+			if r, ok := runs[w.Name]; ok && r.Record.Harness == name && (!w.Dead || r.Record.APIKeyName != "") {
 				mine[w.Name] = r
 			}
 		}

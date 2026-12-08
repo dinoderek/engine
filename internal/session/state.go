@@ -19,6 +19,10 @@ const (
 	StateWorking = "working"
 	StateWaiting = "waiting"
 	StateEnded   = "ended"
+	// API key authentication comes from a real turn, independently of the
+	// offline credential check. Empty means no conclusive observation.
+	KeyAuthRejected = "rejected"
+	KeyAuthAccepted = "accepted"
 )
 
 // StateFile is the harness's state file in a run directory.

@@ -50,6 +50,11 @@ type Session struct {
 	// its command exited. Only then is the window its own to close: tmux
 	// reuses ids after a restart.
 	DeadWindow bool
+	// KeyAuth is the latest conclusive result from this host's read.
+	KeyAuth string
+	// APIKeyRejected remains set until a successful turn, including when
+	// a host read could not observe the turn this pass.
+	APIKeyRejected bool
 	// Limited is true while a live window is stopped on a usage limit;
 	// ResetsAt is its reset in epoch seconds, or zero if unknown.
 	Limited  bool
@@ -136,9 +141,9 @@ func (s Session) Quiet(now time.Time, d time.Duration) bool {
 
 // Idle reports whether the session takes typed input without cutting into
 // a turn: it waits for input, or only a background job keeps it busy. A
-// limited session waits on its reset instead.
+// limited session waits on its reset. A rejected key needs operator action.
 func (s Session) Idle() bool {
-	return s.Live && !s.Unknown && !s.Limited && (s.Waiting || s.Background)
+	return s.Live && !s.Unknown && !s.Limited && !s.APIKeyRejected && (s.Waiting || s.Background)
 }
 
 // IdleFor reports whether the session has been idle, with no limit reset

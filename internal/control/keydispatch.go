@@ -86,6 +86,8 @@ func (s Service) describeKeyedTask(tx *Tx, item *Item) {
 	switch {
 	case item.Status != "":
 		item.Status += " (" + location + ")"
+	case at.APIKeyRejected:
+		item.Status = fmt.Sprintf("API rejected the credential (%s)", location)
 	case at.Reason == EndRefused && at.Refusal != "":
 		item.Status = fmt.Sprintf("refused (%s): %s", location, at.Refusal)
 	case at.State != "ended":

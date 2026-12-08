@@ -50,10 +50,11 @@ type APIKeyStatus struct {
 // HostWindow is a window of the host's tmux session, and the attempt it
 // runs, when one matches it.
 type HostWindow struct {
-	APIKeyName string `json:"api_key_name,omitempty"`
-	Name       string `json:"name"`
-	Alive      bool   `json:"alive"`
-	Harness    string `json:"harness,omitempty"`
+	APIKeyRejected bool   `json:"api_key_rejected,omitempty"`
+	APIKeyName     string `json:"api_key_name,omitempty"`
+	Name           string `json:"name"`
+	Alive          bool   `json:"alive"`
+	Harness        string `json:"harness,omitempty"`
 	// State is working, waiting or limited, from the harness; empty is unknown.
 	State   string `json:"state,omitempty"`
 	Item    string `json:"item,omitempty"`

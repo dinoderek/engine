@@ -9,6 +9,7 @@ import (
 	"github.com/dinoderek/engine/internal/hostops"
 	"github.com/dinoderek/engine/internal/hosts"
 	"github.com/dinoderek/engine/internal/reconcile"
+	"github.com/dinoderek/engine/internal/session"
 )
 
 func keyedCoordinator(t *testing.T) (*Coordinator, *host, control.Item) {
@@ -193,5 +194,33 @@ func TestKeyedReplayReportsWhenItsReservedHostCannotBeChecked(t *testing.T) {
 	pass(t, c)
 	if at := currentKeyedAttempt(t, c, task); at.ID != id || at.State != "running" || at.ReplayWait != "" || h.calls != 1 {
 		t.Fatalf("restored host did not recover the attempt: %+v, %d launch calls", at, h.calls)
+	}
+}
+
+func TestKeyedAPIRejectionIsVisibleAndClearsAfterSuccessfulTurn(t *testing.T) {
+	c, h, task := keyedCoordinator(t)
+	h.status.APIKeys = []hostops.KeyStatus{{Name: "project", Harness: "claude", Ready: true}}
+	pass(t, c)
+	pass(t, c)
+	w := &h.status.Windows[0]
+	w.State, w.KeyAuth = session.StateWaiting, session.KeyAuthRejected
+	pass(t, c)
+	if at := currentKeyedAttempt(t, c, task); !at.APIKeyRejected || at.State != "running" || at.Host != "devbox" || at.APIKeyName != "project" {
+		t.Fatalf("attempt did not retain the keyed API rejection: %+v", at)
+	}
+	shown, err := c.Service.Execute(control.Actor{Role: "operator"}, control.Request{Op: "get", ID: task.ID})
+	const want = `API rejected the credential (api key "project" on devbox)`
+	if err != nil || shown.Item.Status != want || !c.Board.Status().Hosts[0].Windows[0].APIKeyRejected {
+		t.Fatalf("task and fleet status: %+v, %v", shown.Item, err)
+	}
+	w.KeyAuth = ""
+	pass(t, c)
+	if !currentKeyedAttempt(t, c, task).APIKeyRejected {
+		t.Fatal("a missing turn observation cleared the API rejection")
+	}
+	w.KeyAuth = session.KeyAuthAccepted
+	pass(t, c)
+	if currentKeyedAttempt(t, c, task).APIKeyRejected || c.Board.Status().Hosts[0].Windows[0].APIKeyRejected || h.calls != 1 {
+		t.Fatal("a successful turn did not clear the rejection on the same attempt")
 	}
 }

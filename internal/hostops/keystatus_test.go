@@ -1,13 +1,16 @@
 package hostops
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/dinoderek/engine/internal/harness/codex"
 	"github.com/dinoderek/engine/internal/session"
 )
 
@@ -80,5 +83,37 @@ func TestControlSpawnSanitizesReadinessLostAfterStatus(t *testing.T) {
 	}
 	if tmux.command != "" {
 		t.Fatal("control spawn opened a window after readiness was lost")
+	}
+}
+
+func TestHostStatusShowsKeyedTurnRejectionWithoutProviderText(t *testing.T) {
+	h := newHome(t, "mac")
+	keyedHome(t, h)
+	at := fixedNow()
+	dir := writeRun(t, h, session.Record{RunID: "r-1-a", Name: "r-1", Harness: Codex, Spawned: at, APIKeyName: "k"})
+	st := session.HarnessState{State: session.StateWaiting, SessionID: "thread-a", TurnID: "turn-a", At: at}
+	if err := session.WriteHarnessState(dir, st); err != nil {
+		t.Fatal(err)
+	}
+	const private = "private provider response with fixture secret"
+	turn := fmt.Sprintf(`{"data":[{"id":"turn-a","status":"failed","startedAt":%d,"completedAt":%d,
+		"error":{"codexErrorInfo":{"httpConnectionFailed":{"httpStatusCode":401}},"message":%q}}]}`, at.Unix(), at.Unix()+1, private)
+	opts := codex.Options{
+		Quota: func(context.Context, string, string) (json.RawMessage, error) { return nil, nil },
+		Turns: func(context.Context, string, string, []string) (map[string]json.RawMessage, error) {
+			return map[string]json.RawMessage{"thread-a": json.RawMessage(turn)}, nil
+		},
+	}
+	for _, win := range []string{"@1 %1 0 r-1", "@1 %1 1 r-1"} {
+		tm := &tmuxFake{windows: []string{win}, screens: map[string]string{"@1": private}}
+		d := withCodex(Deps{Tmux: tm.tmux(), Home: h.dir, Now: fixedNow}, opts)
+		got, err := ReadStatus(d)
+		if err != nil || len(got.Windows) != 1 {
+			t.Fatalf("host status %+v: %v", got.Windows, err)
+		}
+		w := got.Windows[0]
+		if w.APIKeyName != "k" || w.KeyAuth != session.KeyAuthRejected || w.Screen != "" {
+			t.Fatalf("keyed window %+v", w)
+		}
 	}
 }

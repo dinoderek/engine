@@ -9,6 +9,7 @@ import (
 	"github.com/dinoderek/engine/internal/control"
 	"github.com/dinoderek/engine/internal/hostops"
 	"github.com/dinoderek/engine/internal/reconcile"
+	"github.com/dinoderek/engine/internal/session"
 )
 
 // HostBoard keeps the fleet as the coordinator's latest pass read it, for the
@@ -141,7 +142,7 @@ func cmpHarness(key, own string) string {
 // this host with the window's id and its session's name, since tmux reuses
 // window ids after a restart.
 func hostWindow(tx *control.Tx, attempts []control.Attempt, host string, w hostops.Window, runHarness string) control.HostWindow {
-	out := control.HostWindow{Name: w.Name, Alive: w.Alive, Harness: w.Harness, State: w.State, APIKeyName: w.APIKeyName}
+	out := control.HostWindow{Name: w.Name, APIKeyRejected: w.KeyAuth == session.KeyAuthRejected, Alive: w.Alive, Harness: w.Harness, State: w.State, APIKeyName: w.APIKeyName}
 	if out.Harness == "" {
 		out.Harness = runHarness
 	}
@@ -150,6 +151,7 @@ func hostWindow(tx *control.Tx, attempts []control.Attempt, host string, w hosto
 		repo, _ := tx.Item(item.Repo)
 		if at.Host == host && at.Window == w.ID && w.Name == sessionName(repo.Slug, control.Number(item.ID)) {
 			out.Item, out.Attempt, out.APIKeyName = item.ID, at.ID, at.APIKeyName
+			out.APIKeyRejected = at.APIKeyName != "" && keyRejected(at.APIKeyRejected, w.KeyAuth)
 			break
 		}
 	}

@@ -28,7 +28,7 @@ Each harness today:
 | | Claude Code | Codex |
 | --- | --- | --- |
 | unattended permission request | denied, naming the Permission hard stop | Codex's auto-review, which never prompts |
-| session state | its own session list; a run missing from it a minute after launch is at a startup dialog | the hooks' state file, else unknown |
+| session state | session list; a run missing a minute after launch is at a startup dialog | hooks and stored turns, including keyed API authentication |
 | a limit's reset | the hook's, the quota reading's, else the stop message's `resets <time>`, the next such time in the host's zone | the state file's, else the quota reading's |
 | a limit marker | the run's `limit.json` | none |
 | folder trust | worktree, clone, plugin directory in `.claude.json`, under its lock | its profile; joined, engine's `config.toml` |
