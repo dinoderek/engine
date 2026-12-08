@@ -35,7 +35,8 @@ harnesses = ["claude"]
 // keyedCodex is the host's pinned Codex for keyed spawns: its login status
 // reports an API key, its plugin list holds engine's plugin, its app-server
 // lists engine's hook in a home with a login and, in the folder's empty
-// home, a hook of the repo's when the file sandbox beside it says "hook",
+// home, a hook or a config layer of the repo's when the file sandbox beside
+// it says "hook" or "config",
 // its sandbox answers as that file says (hide or leak), and a session
 // records its arguments, its environment and whether its home holds the
 // login, then waits.
@@ -46,12 +47,15 @@ hook='{"key":"K","source":"S","pluginId":"engine@engine","sourcePath":"/x/hooks.
 case "$1" in
 login) echo "Logged in using an API key - sk-proj-***"; exit 0 ;;
 plugin) echo '{"installed":[{"pluginId":"engine@engine","version":"1.0.0","enabled":true}]}'; exit 0 ;;
-app-server) while read -r l; do case "$l" in
-  *'"id":1'*) echo '{"id":1,"result":{}}' ;;
+app-server) while read -r l; do id=$(printf '%s' "$l" | sed -n 's/.*"id":\([0-9][0-9]*\).*/\1/p'); case "$l" in
+  *'"id":1,'*) echo '{"id":1,"result":{}}' ;;
+  *config/read*) layer='{"name":{"type":"user"}}'
+    [ "$mode" = config ] && layer='{"name":{"type":"project","dotCodexFolder":"/x/.codex"}}'
+    echo '{"id":'"$id"',"result":{"config":{},"layers":['"$layer"']}}' ;;
   *hooks/list*) hooks=""
     if [ -f "$CODEX_HOME/auth.json" ]; then hooks=$(echo "$hook" | sed 's/"K"/"engine@engine:plugin.json#hooks[0]:stop:0:0"/; s/"S"/"plugin"/')
     elif [ "$mode" = hook ]; then hooks=$(echo "$hook" | sed 's/"S"/"project"/'); fi
-    echo '{"id":2,"result":{"data":[{"cwd":"/w","hooks":['"$hooks"'],"errors":[]}]}}' ;;
+    echo '{"id":'"$id"',"result":{"data":[{"cwd":"/w","hooks":['"$hooks"'],"errors":[]}]}}' ;;
   esac; done; exit 0 ;;
 sandbox) if [ "$mode" = leak ]; then exit 9; fi; echo engine-key-hidden; exit 0 ;;
 esac
@@ -116,9 +120,10 @@ func TestSpawnKeyedRefusals(t *testing.T) {
 	}
 }
 
-// When the isolation cannot hold, by the launch line or by the sandbox, the
-// spawn is a config refusal naming host and key; no window opens, and what
-// it made is gone, the login left as it was.
+// When the isolation cannot hold, by the launch line, the repo or the
+// sandbox, the spawn is a config refusal naming host and key; no window
+// opens, a line it refuses makes no worktree, and what it made is gone, the
+// login left as it was.
 func TestSpawnKeyedRefusesWithoutIsolation(t *testing.T) {
 	for _, c := range []struct{ name, sandbox, line, want string }{
 		{"the sandbox reads the key", "leak", "", "the sandbox let a session command read"},
@@ -126,6 +131,7 @@ func TestSpawnKeyedRefusesWithoutIsolation(t *testing.T) {
 		{"an attached sandbox override", "hide", "-c=sandbox_mode=danger-full-access ", `sandbox mode is "danger-full-access"`},
 		{"a flag it does not know", "hide", "--enable x ", "--enable is not an option a keyed session keeps"},
 		{"a repo hook", "hook", "", "the repo has Codex hooks (/x/hooks.json)"},
+		{"a repo config", "config", "", "the repo has Codex config (/x/.codex)"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			h := newHome(t, "mac")
@@ -143,6 +149,9 @@ func TestSpawnKeyedRefusesWithoutIsolation(t *testing.T) {
 			}
 			if slices.ContainsFunc(tm.calls, func(c string) bool { return strings.HasPrefix(c, "new-") }) || git.added != "" {
 				t.Errorf("a window opened or the worktree stayed: tmux %v, worktree %q", tm.calls, git.added)
+			}
+			if c.line != "" && slices.ContainsFunc(git.calls, func(c string) bool { return strings.Contains(c, "worktree add") }) {
+				t.Errorf("a line it refuses made a worktree first: %v", git.calls)
 			}
 			if after, _ := os.ReadFile(filepath.Join(keyHome, "auth.json")); string(after) != string(login) {
 				t.Errorf("the login changed: %s", after)

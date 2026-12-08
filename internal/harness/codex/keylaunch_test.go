@@ -136,22 +136,27 @@ func TestKeyedTrustAndRelease(t *testing.T) {
 }
 
 // engineHooksJSON is a hooks/list reply holding engine's plugin hook.
-const engineHooksJSON = `{"id":2,"result":{"data":[{"cwd":"/w","hooks":[{"key":"engine@engine:plugin.json#hooks[0]:stop:0:0",` +
+const engineHooksJSON = `{"id":ID,"result":{"data":[{"cwd":"/w","hooks":[{"key":"engine@engine:plugin.json#hooks[0]:stop:0:0",` +
 	`"source":"plugin","pluginId":"engine@engine","sourcePath":"/p/plugin.json","currentHash":"sha256:aa/sha256:bb","enabled":true}],"errors":[]}]}}`
 
+// noLayersJSON is a config/read reply with no project layer; a reply's ID
+// is the request's.
+const noLayersJSON = `{"id":ID,"result":{"config":{},"layers":[{"name":{"type":"user","file":"/h/config.toml"}}]}}`
+
 // emptyHooksJSON is a hooks/list reply with no hook.
-const emptyHooksJSON = `{"id":2,"result":{"data":[{"cwd":"/w","hooks":[],"errors":[]}]}}`
+const emptyHooksJSON = `{"id":ID,"result":{"data":[{"cwd":"/w","hooks":[],"errors":[]}]}}`
 
 // launchCodex is how the fake codex of fakeLaunchCodex answers.
 type launchCodex struct {
 	plugged        bool
 	keyHooks, repo string // hooks/list replies in the key home and the folder's empty home
+	repoConfig     string // the config/read reply there
 	sandbox        string // hide, leak or fail
 }
 
 // fakeLaunchCodex is a codex whose plugin list holds engine's plugin when
-// plugged, whose app-server lists hooks as c says (the key home is the one
-// with a login), and whose sandbox answers as c.sandbox says and records
+// plugged, whose app-server reads config and lists hooks as c says (the
+// key home is the one with a login), and whose sandbox answers as c.sandbox says and records
 // its arguments beside it.
 func fakeLaunchCodex(t *testing.T, c launchCodex) string {
 	t.Helper()
@@ -162,14 +167,16 @@ func fakeLaunchCodex(t *testing.T, c launchCodex) string {
 	dir := t.TempDir()
 	write(t, filepath.Join(dir, "key-hooks"), c.keyHooks+"\n", 0o600)
 	write(t, filepath.Join(dir, "repo-hooks"), c.repo+"\n", 0o600)
+	write(t, filepath.Join(dir, "repo-config"), c.repoConfig+"\n", 0o600)
 	bin := filepath.Join(dir, "codex")
 	write(t, bin, `#!/bin/sh
 dir=$(dirname "$0")
 case "$1" in
 plugin) echo '`+list+`' ;;
-app-server) while read -r l; do case "$l" in
-  *'"id":1'*) echo '{"id":1,"result":{}}' ;;
-  *hooks/list*) if [ -f "$CODEX_HOME/auth.json" ]; then cat "$dir/key-hooks"; else cat "$dir/repo-hooks"; fi ;;
+app-server) while read -r l; do id=$(printf '%s' "$l" | sed -n 's/.*"id":\([0-9][0-9]*\).*/\1/p'); case "$l" in
+  *'"id":1,'*) echo '{"id":1,"result":{}}' ;;
+  *config/read*) sed "s/\"id\":ID/\"id\":$id/" "$dir/repo-config" ;;
+  *hooks/list*) if [ -f "$CODEX_HOME/auth.json" ]; then f=key-hooks; else f=repo-hooks; fi; sed "s/\"id\":ID/\"id\":$id/" "$dir/$f" ;;
   esac; done ;;
 sandbox) printf '%s\n' "$@" > "$dir/sandbox.args"; case `+c.sandbox+` in
   hide) echo `+hiddenMarker+` ;;
@@ -182,7 +189,7 @@ esac
 }
 
 func TestKeyedIsolated(t *testing.T) {
-	ok := launchCodex{plugged: true, keyHooks: engineHooksJSON, repo: emptyHooksJSON, sandbox: "hide"}
+	ok := launchCodex{plugged: true, keyHooks: engineHooksJSON, repo: emptyHooksJSON, repoConfig: noLayersJSON, sandbox: "hide"}
 	for _, c := range []struct {
 		name string
 		edit func(*launchCodex)
@@ -207,7 +214,12 @@ func TestKeyedIsolated(t *testing.T) {
 			c.repo = strings.Replace(emptyHooksJSON, `"errors":[]`, `"errors":[{"path":"/w/.codex/hooks.json"}]`, 1)
 		},
 			"codex could not read a hook"},
-		{"no hook list", func(c *launchCodex) { c.repo = `{"id":2,"error":{"message":"no"}}` }, "codex hooks/list in"},
+		{"no hook list", func(c *launchCodex) { c.repo = `{"id":ID,"error":{"message":"no"}}` }, "codex config/read and hooks/list for"},
+		{"no key home hook list", func(c *launchCodex) { c.keyHooks = `{"id":ID,"error":{"message":"no"}}` }, "codex hooks/list in"},
+		{"a repo config", func(c *launchCodex) {
+			c.repoConfig = strings.Replace(noLayersJSON, `"layers":[`, `"layers":[{"name":{"type":"project","dotCodexFolder":"/w/.codex"}},`, 1)
+		}, "the repo has Codex config (/w/.codex): a session on an API key runs none of a repo's"},
+		{"no layers", func(c *launchCodex) { c.repoConfig = `{"id":ID,"result":{"config":{}}}` }, "codex config/read gave no layers"},
 		{"readable", func(c *launchCodex) { c.sandbox = "leak" }, "the sandbox let a session command read"},
 		{"sandbox fails", func(c *launchCodex) { c.sandbox = "fail" }, "could not show that Codex's sandbox hides"},
 	} {

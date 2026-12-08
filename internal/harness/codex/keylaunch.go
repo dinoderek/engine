@@ -104,7 +104,7 @@ func (l keyLauncher) Isolated(ctx context.Context, bin, dir, line string) error 
 	if _, ok := installedCodexPlugin(out); !ok {
 		return fmt.Errorf("engine's Codex plugin is not installed in %s: rerun engine setup on this host", home)
 	}
-	if err := folderHooks(ctx, bin, dir); err != nil {
+	if err := folderCodex(ctx, bin, dir); err != nil {
 		return err
 	}
 	if err := l.trustEngineHooks(ctx, bin, dir); err != nil {

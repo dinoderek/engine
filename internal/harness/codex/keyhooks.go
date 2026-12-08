@@ -1,6 +1,7 @@
 package codex
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -18,7 +19,7 @@ import (
 // the hashes the key home's Codex gives them (hooks/list), and Codex runs
 // no other: an untrusted hook never runs, and an unattended session would
 // stop at Codex's review of it. So Isolated refuses a key home with any
-// other hook, and a folder with any of its own. Codex lists a folder's
+// other hook, and a folder with any of its own (folderCodex). Codex lists a folder's
 // hooks only once the folder is trusted in config.toml, which no profile
 // sets, so the folder's are listed from an empty home that trusts it alone.
 
@@ -35,27 +36,46 @@ type codexHook struct {
 
 // listHooks is every hook Codex in home would run for a session in dir.
 func listHooks(ctx context.Context, bin, home, dir string) ([]codexHook, error) {
-	var hooks []codexHook
+	replies, err := appServerCalls(ctx, bin, home, hooksCall(dir))
+	if err != nil {
+		return nil, fmt.Errorf("codex hooks/list in %s: %w", home, err)
+	}
+	return readHookList(replies[0], dir)
+}
+
+// appCall is one app-server request.
+type appCall struct {
+	method string
+	params any
+}
+
+func hooksCall(dir string) appCall {
+	return appCall{"hooks/list", map[string]any{"cwds": []string{dir}}}
+}
+
+// appServerCalls makes calls, in order, of one app-server in home, and
+// returns each reply's result.
+func appServerCalls(ctx context.Context, bin, home string, calls ...appCall) ([]json.RawMessage, error) {
+	var replies []json.RawMessage
 	err := codexAppServer(ctx, bin, home, func(in io.Writer, out io.Reader) error {
 		scan, err := initializeCodex(in, out)
 		if err != nil {
 			return err
 		}
-		req, _ := json.Marshal(map[string]any{"id": 2, "method": "hooks/list", "params": map[string]any{"cwds": []string{dir}}})
-		if _, err := in.Write(append(req, '\n')); err != nil {
-			return err
+		for i, c := range calls {
+			req, _ := json.Marshal(map[string]any{"id": i + 2, "method": c.method, "params": c.params})
+			if _, err := in.Write(append(req, '\n')); err != nil {
+				return err
+			}
+			data, err := codexReply(scan, i+2)
+			if err != nil {
+				return fmt.Errorf("%s: %w", c.method, err)
+			}
+			replies = append(replies, data)
 		}
-		data, err := codexReply(scan, 2)
-		if err != nil {
-			return err
-		}
-		hooks, err = readHookList(data, dir)
-		return err
+		return nil
 	})
-	if err != nil {
-		return nil, fmt.Errorf("codex hooks/list in %s: %w", home, ranErr(ctx, err))
-	}
-	return hooks, nil
+	return replies, ranErr(ctx, err)
 }
 
 // readHookList is dir's enabled hooks from a hooks/list reply; a hook
@@ -117,9 +137,11 @@ func hookTrust(h codexHook) (string, error) {
 	return trust, nil
 }
 
-// folderHooks refuses a folder with Codex hooks of its own, as Codex lists
-// them from an empty home that trusts the folder.
-func folderHooks(ctx context.Context, bin, dir string) error {
+// folderCodex refuses a folder with Codex config or hooks of its own, as
+// Codex reads them from an empty home that trusts the folder. A folder's
+// config could start a server outside the sandbox (an MCP server) or undo
+// the profile's approval policy, so any of it refuses, whatever it holds.
+func folderCodex(ctx context.Context, bin, dir string) error {
 	home, err := os.MkdirTemp("", "engine-codex-hooks-")
 	if err != nil {
 		return err
@@ -129,7 +151,14 @@ func folderHooks(ctx context.Context, bin, dir string) error {
 	if err := os.WriteFile(home+"/config.toml", []byte(trust), 0o600); err != nil {
 		return err
 	}
-	hooks, err := listHooks(ctx, bin, home, dir)
+	replies, err := appServerCalls(ctx, bin, home, appCall{"config/read", map[string]any{"cwd": dir, "includeLayers": true}}, hooksCall(dir))
+	if err != nil {
+		return fmt.Errorf("codex config/read and hooks/list for %s: %w", dir, err)
+	}
+	if folder, err := projectLayer(replies[0]); err != nil || folder != "" {
+		return cmp.Or(err, fmt.Errorf("the repo has Codex config (%s): a session on an API key runs none of a repo's", folder))
+	}
+	hooks, err := readHookList(replies[1], dir)
 	if err != nil {
 		return err
 	}
@@ -137,6 +166,31 @@ func folderHooks(ctx context.Context, bin, dir string) error {
 		return fmt.Errorf("the repo has Codex hooks (%s): a session on an API key runs engine's alone", hooks[0].SourcePath)
 	}
 	return nil
+}
+
+// projectLayer is the .codex folder of the first project layer in a
+// config/read reply, or "".
+func projectLayer(data json.RawMessage) (string, error) {
+	var reply struct {
+		Layers *[]struct {
+			Name struct {
+				Type   string `json:"type"`
+				Folder string `json:"dotCodexFolder"`
+			} `json:"name"`
+		} `json:"layers"`
+	}
+	if err := json.Unmarshal(data, &reply); err != nil {
+		return "", err
+	}
+	if reply.Layers == nil {
+		return "", errors.New("codex config/read gave no layers")
+	}
+	for _, l := range *reply.Layers {
+		if l.Name.Type == "project" {
+			return cmp.Or(l.Name.Folder, "a project layer"), nil
+		}
+	}
+	return "", nil
 }
 
 // trustEngineHooks appends the trust for engine's plugin hooks to the

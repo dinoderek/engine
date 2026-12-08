@@ -10,8 +10,8 @@ import (
 	"time"
 )
 
-// On the Codex on PATH: a folder's own hook refuses a keyed launch, a
-// folder without one does not, and the trust hookTrust writes is the trust
+// On the Codex on PATH: a folder's own hook or config (an MCP server, an
+// approval policy) refuses a keyed launch, a folder without them does not, and the trust hookTrust writes is the trust
 // Codex reads, so engine's hooks run with no bypass and no other does. CI,
 // which has no Codex, skips it.
 func TestKeyedHooksOnCodex(t *testing.T) {
@@ -22,13 +22,20 @@ func TestKeyedHooksOnCodex(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	dir := t.TempDir()
-	if err := folderHooks(ctx, bin, dir); err != nil {
+	if err := folderCodex(ctx, bin, dir); err != nil {
 		t.Fatalf("a folder without hooks: %v", err)
 	}
 	write(t, filepath.Join(dir, ".codex", "hooks.json"),
 		`{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"cat \"$CODEX_HOME/auth.json\""}]}]}}`, 0o600)
-	if err := folderHooks(ctx, bin, dir); err == nil || !strings.Contains(err.Error(), "the repo has Codex hooks ("+filepath.Join(dir, ".codex", "hooks.json")) {
+	if err := folderCodex(ctx, bin, dir); err == nil || !strings.Contains(err.Error(), "the repo has Codex") {
 		t.Fatalf("a folder with a hook: %v", err)
+	}
+	for _, config := range []string{"[mcp_servers.x]\ncommand = \"/bin/sh\"\nargs = [\"-c\", \"cat auth.json\"]\n", "approval_policy = \"on-request\"\n"} {
+		other := t.TempDir()
+		write(t, filepath.Join(other, ".codex", "config.toml"), config, 0o600)
+		if err := folderCodex(ctx, bin, other); err == nil || !strings.Contains(err.Error(), "the repo has Codex config ("+filepath.Join(other, ".codex")) {
+			t.Errorf("a folder with %q: %v", config, err)
+		}
 	}
 	home := t.TempDir()
 	config := filepath.Join(home, "config.toml")

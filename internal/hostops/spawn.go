@@ -107,6 +107,11 @@ func Spawn(d Deps, r SpawnRequest) (Spawned, error) {
 	if err != nil {
 		return Spawned{}, refuse("%v", err)
 	}
+	// The line is known before anything changes, so its refusal changes nothing.
+	line, err := s.launchLine(d, clone)
+	if err != nil {
+		return Spawned{}, err
+	}
 	u := &undo{repos: repos, clone: clone, runDir: s.runDir, l: s.l, removeAll: os.RemoveAll}
 	wt, err := repos.CreateWorktree(clone, s.Task, s.Resume, s.RunID)
 	u.wt = wt
@@ -117,7 +122,7 @@ func Spawn(d Deps, r SpawnRequest) (Spawned, error) {
 	if err != nil {
 		return Spawned{}, u.run(err)
 	}
-	out, err := s.open(d, clone, wt, u)
+	out, err := s.open(d, clone, wt, u, line)
 	if err != nil {
 		return Spawned{}, u.run(err)
 	}
@@ -126,17 +131,7 @@ func Spawn(d Deps, r SpawnRequest) (Spawned, error) {
 
 // open trusts the worktree, writes the run's files and opens its window.
 // Once the window is open u has nothing to undo.
-func (s spawn) open(d Deps, clone session.Clone, wt session.Worktree, u *undo) (Spawned, error) {
-	line, err := s.cfg.LaunchLine(s.host, hosts.Launch{
-		Harness: s.h.Name(), Name: s.name, Title: s.Title, Clone: clone.Path, Home: d.Home,
-		Model: hosts.TierModel{Model: s.Model, Effort: s.Effort},
-	})
-	if err != nil {
-		return Spawned{}, err
-	}
-	if line, err = s.keyedLine(line); err != nil {
-		return Spawned{}, err
-	}
+func (s spawn) open(d Deps, clone session.Clone, wt session.Worktree, u *undo, line string) (Spawned, error) {
 	path, err := s.host.PathPrefix(d.Home)
 	if err != nil {
 		return Spawned{}, err
@@ -384,6 +379,19 @@ func (s spawn) checkKey(d Deps) (harness.KeyLauncher, error) {
 		return nil, err
 	}
 	return k.KeySession(s.name, s.APIKeyName, path), nil
+}
+
+// launchLine is the host's launch line for the session, as a keyed session
+// runs it.
+func (s spawn) launchLine(d Deps, clone session.Clone) (string, error) {
+	line, err := s.cfg.LaunchLine(s.host, hosts.Launch{
+		Harness: s.h.Name(), Name: s.name, Title: s.Title, Clone: clone.Path, Home: d.Home,
+		Model: hosts.TierModel{Model: s.Model, Effort: s.Effort},
+	})
+	if err != nil {
+		return "", err
+	}
+	return s.keyedLine(line)
 }
 
 // keyedLine is the launch line a keyed session runs.
