@@ -101,10 +101,12 @@ func taskStatuses(tx *Tx, items []Item) []Item {
 	return out
 }
 
-// DispatchStatus is a dispatching attempt's status as people read it once
-// its host has refused it: dispatching (refused N times since <time>:
-// <reason>), the time in UTC. It is empty for any other attempt.
+// DispatchStatus describes a dispatch's replay wait or the host's latest
+// refusal. A dispatch without either needs no derived status.
 func DispatchStatus(at Attempt) string {
+	if at.State == "dispatching" && at.ReplayWait != "" {
+		return "dispatching (waiting: " + at.ReplayWait + ")"
+	}
 	if at.State != "dispatching" || at.Refusals == 0 {
 		return ""
 	}

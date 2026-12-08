@@ -254,7 +254,7 @@ func TestEachAnswerToALimitQuestionRunsOnce(t *testing.T) {
 			note:  "As answered in update %d, the coordinator moved %s to claude on spare."},
 		"move several": {read: func(ts []Item) LimitRead { return several(ts[0].ID, ts[3].ID) }, answer: "Move them to other hosts",
 			check: movedSeveral,
-			note:  "As answered in update %d, the coordinator moved %s on devbox. devbox is paused until `engine host resume devbox`."},
+			note:  "As answered in update %d, the coordinator moved %s on devbox. devbox is paused for subscription launches until `engine host resume devbox`."},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s, tasks := onClaude(t)

@@ -219,7 +219,11 @@ func (s Service) actOnLimit(tx *Tx, host, harness string) error {
 			return err
 		}
 		if note == "" {
-			note = answerNote(host, ChoiceMove, by, out.Host.Moved, out.Host.Left)
+			move := ChoiceMove
+			if tx.Host(host).PauseSubscriptionsOnly {
+				move = moveSubscriptions
+			}
+			note = answerNote(host, move, by, out.Host.Moved, out.Host.Left)
 		}
 	} else {
 		id := ask.Tasks[0]

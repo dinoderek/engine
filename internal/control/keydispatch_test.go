@@ -86,7 +86,7 @@ func TestKeyedLimitNeitherSetsNorLiftsASubscriptionLimit(t *testing.T) {
 	}
 }
 
-func TestAGroupedSubscriptionMoveLeavesTheKeyedAttemptRunning(t *testing.T) {
+func TestAGroupedSubscriptionMoveLeavesKeyedLaunchesEligible(t *testing.T) {
 	s, tasks := onClaude(t)
 	st := mustSnapshot(t, s)
 	keyed := st.Items[tasks[4].ID].Attempt
@@ -105,4 +105,15 @@ func TestAGroupedSubscriptionMoveLeavesTheKeyedAttemptRunning(t *testing.T) {
 			t.Fatalf("the subscription move did not move %s: %+v", id, at)
 		}
 	}
+	s.CheckAPIKey = keyCheck
+	item := keyedTask(tasks[0].Repo, tasks[0].Plan, "k")
+	pending := call(t, s, op, Request{Op: "create", Item: item}).Item
+	claim := Request{Op: "claim", ID: pending.ID, Body: "devbox", State: "codex"}
+	if at := call(t, s, op, claim).Attempt; at.APIKeyName != "k" {
+		t.Fatalf("reserved %+v", at)
+	}
+	call(t, s, op, Request{Op: "host-pause", ID: "devbox"})
+	pending = call(t, s, op, Request{Op: "create", Item: item}).Item
+	claim.ID = pending.ID
+	reject(t, s, op, claim, 409)
 }

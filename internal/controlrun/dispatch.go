@@ -298,7 +298,8 @@ func (c *Coordinator) reconcileDispatch(tx *control.Tx, item control.Item, at co
 	for _, r := range h.Status.Runs {
 		if r.Record.RunID == at.RunID {
 			if r.Record.APIKeyName != at.APIKeyName {
-				return c.notice(item.ID, "run-key/"+at.ID, fmt.Sprintf("Dispatch %s remains reserved: the run on %s does not match its recorded api key %q.", at.ID, at.Host, at.APIKeyName))
+				why := fmt.Sprintf("the run on %s does not match its recorded api key %q", at.Host, at.APIKeyName)
+				return c.waitForReplay(item, at, why)
 			}
 			_, window, _ := strings.Cut(r.Record.Tmux, ":")
 			if window == "" {
@@ -324,7 +325,7 @@ func (c *Coordinator) reconcileDispatch(tx *control.Tx, item control.Item, at co
 // usable key. If a launch could still be in flight, it stays reserved.
 func (c *Coordinator) keyedReplayWait(item control.Item, at control.Attempt, why string) error {
 	if at.Launching || at.Unresolved {
-		return c.notice(item.ID, refusalKey(at.ID, why), "Dispatch stays reserved: "+why)
+		return c.waitForReplay(item, at, why)
 	}
 	version, err := c.Service.CheckDispatch(item.ID, at.ID)
 	if err != nil {
@@ -332,6 +333,13 @@ func (c *Coordinator) keyedReplayWait(item control.Item, at control.Attempt, why
 	}
 	c.refused(item, at, version, &hostops.RefusedError{Reason: why, Cause: hostops.CauseConfig})
 	return nil
+}
+
+func (c *Coordinator) waitForReplay(item control.Item, at control.Attempt, why string) error {
+	if err := c.Service.WaitForReplay(at.ID, why); err != nil {
+		return err
+	}
+	return c.notice(item.ID, refusalKey(at.ID, why), "Dispatch stays reserved: "+why)
 }
 
 // ConfirmEnded checks, for the operator's attempt reconcile, that a host it

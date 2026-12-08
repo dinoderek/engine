@@ -52,7 +52,8 @@ func (c *Coordinator) view(tx *control.Tx, id string, fleet reconcile.Fleet) rec
 func pausedHosts(tx *control.Tx, hosts []reconcile.HostLoad) []reconcile.HostLoad {
 	out := slices.Clone(hosts)
 	for i := range out {
-		out[i].Paused = tx.Host(out[i].Name).Paused
+		host := tx.Host(out[i].Name)
+		out[i].Paused, out[i].PauseSubscriptionsOnly = host.Paused, host.PauseSubscriptionsOnly
 	}
 	return out
 }

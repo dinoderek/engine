@@ -11,6 +11,9 @@ type HostRecord struct {
 	// host while it is set (hostpause.go). PausedAt is when it was set.
 	Paused   bool      `json:"paused,omitempty"`
 	PausedAt time.Time `json:"paused_at,omitzero"`
+	// PauseSubscriptionsOnly allows keyed placement during a group move
+	// triggered by a subscription limit. A manual pause blocks both.
+	PauseSubscriptionsOnly bool `json:"pause_subscriptions_only,omitempty"`
 	// TmuxStart is when the host's session tmux server started, in epoch
 	// seconds, as the last successful read that found a server saw it.
 	TmuxStart int64 `json:"tmux_start,omitempty"`
@@ -30,6 +33,11 @@ type HostRecord struct {
 	// launch, and the fleet questions about them, by harness
 	// (refusedask.go).
 	Refusals map[string]RefusedAsk `json:"refusals,omitempty"`
+}
+
+// LaunchPaused reports whether this pause applies to a launch on key.
+func (h HostRecord) LaunchPaused(key string) bool {
+	return h.Paused && (key == "" || !h.PauseSubscriptionsOnly)
 }
 
 // TmuxRead is what a successful read of a host showed of its tmux server.

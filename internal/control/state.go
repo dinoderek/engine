@@ -171,14 +171,14 @@ func (s Service) reserve(tx *Tx, a Actor, r Request) (Response, error) {
 	if r.Body == "" || r.State == "" {
 		return Response{}, problem(400, "dispatch requires host and harness")
 	}
-	if err := dispatchTarget(tx, item, r.Body, r.State); err != nil {
-		return Response{}, err
-	}
 	return s.reserveAttempt(tx, a, r, item)
 }
 
 func (s Service) reserveAttempt(tx *Tx, a Actor, r Request, item Item) (Response, error) {
 	key, pinned := DispatchAuthentication(item, tx.attempt(item.Attempt))
+	if err := dispatchTarget(tx, item, r.Body, r.State, key); err != nil {
+		return Response{}, err
+	}
 	if key != "" && pinned != r.State {
 		return Response{}, problem(409, "api key %q is pinned to harness %q, not %q", key, pinned, r.State)
 	}
@@ -251,7 +251,7 @@ func (s Service) setAttempt(id, state, window, paneKey string) error {
 		if !slices.Contains([]string{"dispatching", "running", "ended"}, state) {
 			return problem(400, "invalid execution state")
 		}
-		at.State = state
+		at.State, at.ReplayWait = state, ""
 		if window != "" {
 			at.Window = window
 		}
@@ -296,7 +296,7 @@ func (s Service) CheckDispatch(id, attempt string) (int, error) {
 			return problem(409, "operator question is unresolved")
 		}
 		at.Unresolved = at.Unresolved || at.Launching
-		at.Launching = true
+		at.Launching, at.ReplayWait = true, ""
 		tx.PutAttempt(at)
 		version = item.Version
 		return nil

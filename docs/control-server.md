@@ -40,7 +40,7 @@ Edits, approvals and workflow changes require the current `--version`. A plan's 
 
 **A refused launch.** The coordinator's `Refused` op records, on the dispatching attempt, `refused_since` (the first refusal), `refusals` (the count), and the latest `refusal` and `refusal_cause`; against a changed item version, or an attempt no longer dispatching, it is a 409 that writes nothing. For a task's `config` refusal it also ends the attempt `refused` (uncounted: no death, no strike, its window never opened) and returns a running task to `todo`, in the same transaction, with one message on the task, addressed to the operator unless an earlier refusal of the task named the same host, harness and reason. Placement then avoids the attempt's host and harness (`hosts-and-sessions.md`, "Placement").
 
-**A task's API key.** `engine task create|edit --api-key-name <name>` sets `api_key_name`, a task's only key selector, checked against `hosts.toml` (`hosts-and-sessions.md`, "API keys") for its own `--harness`; a refusal is a 400 naming key and reason. An edit without it clears it; each dispatch snapshots it onto its attempt.
+**A task's API key.** `engine task create|edit --api-key-name <name>` selects a key declared for its `--harness` (`hosts-and-sessions.md`, "API keys"). Invalid selections return 400. Editing an inactive task changes or clears its field. Recovery keeps the attempt’s snapshot.
 
 **Completing outside engine.** `engine task complete-external <task-id> --version <n> --pr <url>` records outside work. For an operator, on an inactive todo or failed task with no open question, it records done and an unverified PR URL.
 

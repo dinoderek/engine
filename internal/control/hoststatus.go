@@ -14,8 +14,10 @@ type HostStatus struct {
 type HostRow struct {
 	Name string `json:"name"`
 	// Paused is the operator's pause: the host takes no new session.
-	Paused      bool   `json:"paused,omitempty"`
-	Unreachable string `json:"unreachable,omitempty"`
+	Paused bool `json:"paused,omitempty"`
+	// PauseSubscriptionsOnly marks a pause that leaves named keys eligible.
+	PauseSubscriptionsOnly bool   `json:"pause_subscriptions_only,omitempty"`
+	Unreachable            string `json:"unreachable,omitempty"`
 	// RunsError says why the host's run records could not be read: its
 	// sessions are unknown.
 	RunsError string `json:"runs_error,omitempty"`

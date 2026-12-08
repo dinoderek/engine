@@ -186,10 +186,16 @@ func (s Service) stopHost(tx *Tx, a Actor, host string) (stopped, left []string,
 	return stopped, left, nil
 }
 
+// moveSubscriptions labels a grouped subscription limit answer after it runs.
+const moveSubscriptions = "move subscriptions"
+
 // answerNote tells the operator what their answer to host's question did.
 func answerNote(host, answer string, by int, done, left []string) string {
 	verb, after := "moved", fmt.Sprintf(" %s is paused until `engine host resume %s`.", host, host)
-	if answer == ChoiceStop {
+	switch answer {
+	case moveSubscriptions:
+		after = fmt.Sprintf(" %s is paused for subscription launches until `engine host resume %s`.", host, host)
+	case ChoiceStop:
 		verb, after = "stopped", " Each is held until `engine task resume`."
 	}
 	text := fmt.Sprintf("As answered in update %d, the coordinator %s no task on %s.", by, verb, host)

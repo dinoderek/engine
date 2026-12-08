@@ -122,3 +122,35 @@ func TestKeyedLimitDeathStaysOnTheAttempt(t *testing.T) {
 		t.Fatalf("keyed limit updates: %+v", updates)
 	}
 }
+
+func TestUncertainKeyedReplayShowsTheWaitWithoutReleasingTheReservation(t *testing.T) {
+	c, h, task := keyedCoordinator(t)
+	pass(t, c)
+	out, err := c.Service.Dispatch(task, "devbox", "claude", control.RuleCard, "reserved-with-launch-in-flight")
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := out.Attempt.ID
+	if _, err := c.Service.CheckDispatch(task.ID, id); err != nil {
+		t.Fatal(err)
+	}
+	pass(t, c)
+	operator := control.Actor{Role: "operator"}
+	const reason = `devbox does not advertise readiness for api key "project"`
+	if at := currentKeyedAttempt(t, c, task); at.ID != id || at.State != "dispatching" || !at.Launching || h.calls != 0 {
+		t.Fatalf("reservation after losing key readiness: %+v, %d launch calls", at, h.calls)
+	}
+	shown, err := c.Service.Execute(operator, control.Request{Op: "get", ID: task.ID})
+	if err != nil || !strings.Contains(shown.Item.Status, reason) {
+		t.Fatalf("task read: %+v, %v", shown.Item, err)
+	}
+	attempts, err := c.Service.Execute(operator, control.Request{Op: "attempts", ID: task.ID})
+	if err != nil || len(attempts.Attempts) != 1 || !strings.Contains(attempts.Attempts[0].ReplayWait, reason) {
+		t.Fatalf("attempt read: %+v, %v", attempts.Attempts, err)
+	}
+	h.status.APIKeys = []hostops.KeyStatus{{Name: "project", Harness: "claude", Ready: true}}
+	pass(t, c)
+	if at := currentKeyedAttempt(t, c, task); at.ID != id || at.State != "running" || at.ReplayWait != "" || h.calls != 1 {
+		t.Fatalf("recovered reservation: %+v, %d launch calls", at, h.calls)
+	}
+}

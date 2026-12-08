@@ -44,6 +44,9 @@ type HostLoad struct {
 	// Paused is the operator's pause: the host starts nothing new, though
 	// its running sessions carry on.
 	Paused bool
+	// PauseSubscriptionsOnly restricts an automatic subscription evacuation
+	// to unkeyed launches, including the planner.
+	PauseSubscriptionsOnly bool
 	// FreeHeavySlots is how many heavy sessions the host can start now.
 	FreeHeavySlots int
 	// Sessions counts the live sessions of each harness on the host.
@@ -141,10 +144,14 @@ func signedOutText(host, harness string) string {
 	return fmt.Sprintf("%s is signed out on %s (`engine setup --host %s` names the sign-in)", harness, host, host)
 }
 
+func (h HostLoad) launchPaused(key string) bool {
+	return h.Paused && (key == "" || !h.PauseSubscriptionsOnly)
+}
+
 // free is how many slots the host has free now, and how many of them a heavy
-// task may take: none when it cannot be read or is paused.
+// task may take. An unreadable host has no known slots.
 func (h HostLoad) free() slots {
-	if h.Unreachable != "" || h.Paused {
+	if h.Unreachable != "" {
 		return slots{}
 	}
 	all := max(0, h.FreeSlots)
@@ -184,7 +191,7 @@ func (f Fleet) Host(name string) (HostLoad, bool) {
 // LocalFree is how many slots this host has free.
 func (f Fleet) LocalFree() int {
 	for _, h := range f.Hosts {
-		if h.Name == f.Local {
+		if h.Name == f.Local && !h.launchPaused("") {
 			return h.free().all
 		}
 	}
@@ -360,7 +367,7 @@ func (f Fleet) verdict(w Want, h HostLoad, harness string, probed map[pair]bool)
 		return verdict{skip: true}
 	case h.Name == w.Avoid:
 		return verdict{lack: "the task was moved off " + h.Name}
-	case h.Paused:
+	case h.launchPaused(w.APIKeyName):
 		return verdict{wait: h.Name + " is paused"}
 	case !slices.Contains(h.Harnesses, harness):
 		return verdict{lack: fmt.Sprintf("%s does not run %s", h.Name, harness)}

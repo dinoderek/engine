@@ -81,3 +81,12 @@ func TestKeyedLimitDoesNotRecoverThroughSubscription(t *testing.T) {
 		t.Fatalf("keyed death leaked into subscription limits: %+v", f.Limits)
 	}
 }
+
+func TestSubscriptionPauseLeavesTheOnlyKeyedHostAvailable(t *testing.T) {
+	f := keyedFleet()
+	f.Hosts[0].Paused, f.Hosts[0].PauseSubscriptionsOnly = true, true
+	placed := f.Place([]Want{{ID: "keyed", Harness: "codex", APIKeyName: "project"}, {ID: "ordinary", Harness: "codex"}})
+	if placed[0].Host != "devbox" || placed[1].Host != "" || !strings.Contains(placed[1].Wait, "paused") {
+		t.Fatalf("placements on a subscription-paused host: %+v", placed)
+	}
+}

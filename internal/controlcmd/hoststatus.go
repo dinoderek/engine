@@ -73,7 +73,10 @@ func renderHostStatus(w io.Writer, s control.HostStatus, now time.Time) error {
 	fmt.Fprintln(tw, "HOST\tREACHABLE\tFREE SLOTS\tQUOTA\tREADINESS")
 	for _, h := range s.Hosts {
 		name := h.Name
-		if h.Paused {
+		switch {
+		case h.PauseSubscriptionsOnly:
+			name += " (subscription launches paused)"
+		case h.Paused:
 			name += " (paused)"
 		}
 		if h.Unreachable != "" {

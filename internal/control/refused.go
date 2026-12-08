@@ -102,6 +102,19 @@ func (s Service) Refused(r Refusal) (Attempt, error) {
 	return out, err
 }
 
+// WaitForReplay records a keyed dispatch's wait without changing its
+// launch markers. A possible launch must stay reserved until resolved.
+func (s Service) WaitForReplay(id, reason string) error {
+	return s.write(func(tx *Tx) error {
+		at, ok := tx.Attempt(id)
+		if ok && at.State == "dispatching" && at.APIKeyName != "" && at.ReplayWait != reason {
+			at.ReplayWait = reason
+			tx.PutAttempt(at)
+		}
+		return nil
+	})
+}
+
 // refusedBefore reports whether an earlier attempt of at's item ended
 // refused on at's host and harness for at's reason: the operator was told.
 func refusedBefore(tx *Tx, at Attempt) bool {

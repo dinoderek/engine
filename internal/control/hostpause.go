@@ -32,7 +32,7 @@ func (s Service) pauseHost(tx *Tx, a Actor, r Request) (Response, error) {
 	if err := s.hostTarget(tx, a, r, resume); err != nil {
 		return Response{}, err
 	}
-	change := s.setPaused(tx, r.ID, !resume)
+	change := s.setPaused(tx, r.ID, !resume, false)
 	return Response{Host: &change}, nil
 }
 
@@ -52,13 +52,17 @@ func (s Service) hostTarget(tx *Tx, a Actor, r Request, resume bool) error {
 }
 
 // setPaused sets host's pause, keeping the time of one already set.
-func (s Service) setPaused(tx *Tx, host string, paused bool) HostChange {
+func (s Service) setPaused(tx *Tx, host string, paused, subscriptionOnly bool) HostChange {
 	rec := tx.Host(host)
+	scoped := paused && subscriptionOnly && (!rec.Paused || rec.PauseSubscriptionsOnly)
 	if rec.Paused != paused {
-		rec.Paused, rec.PausedAt = paused, time.Time{}
+		rec.PausedAt = time.Time{}
 		if paused {
 			rec.PausedAt = s.now()
 		}
+	}
+	if rec.Paused != paused || rec.PauseSubscriptionsOnly != scoped {
+		rec.Paused, rec.PauseSubscriptionsOnly = paused, scoped
 		tx.PutHost(host, rec)
 	}
 	return HostChange{Name: host, Paused: rec.Paused, PausedAt: rec.PausedAt}
@@ -66,8 +70,8 @@ func (s Service) setPaused(tx *Tx, host string, paused bool) HostChange {
 
 // dispatchTarget refuses a dispatch of item to a paused host, or anywhere its
 // move does not send it.
-func dispatchTarget(tx *Tx, item Item, host, harness string) error {
-	if tx.Host(host).Paused {
+func dispatchTarget(tx *Tx, item Item, host, harness, key string) error {
+	if tx.Host(host).LaunchPaused(key) {
 		return problem(409, "host %s is paused", host)
 	}
 	return moveDestination(tx, item, host, harness)
@@ -102,7 +106,7 @@ func (s Service) moveHostTasks(tx *Tx, a Actor, r Request, subscriptionOnly bool
 			"the coordinator's latest pass did not read host %s: the sessions of its %d tasks (%s) may still be running and pushing to their branches, "+
 				"though their credentials are revoked; confirm to move them anyway", r.ID, len(tasks), strings.Join(tasks, ", "))}
 	}
-	change := s.setPaused(tx, r.ID, true)
+	change := s.setPaused(tx, r.ID, true, subscriptionOnly)
 	for _, id := range tasks {
 		_, err := s.moveTaskOn(tx, a, Request{Op: "task-move", ID: id, Move: &MoveRequest{Confirm: true}}, fleet, true)
 		var p *Problem
