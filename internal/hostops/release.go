@@ -211,7 +211,7 @@ func (r *Released) left(d Deps, m moving) {
 		out = append(out, fmt.Sprintf("%s made on %s after the push", commits(n), m.rec.Branch))
 	}
 	if _, err := os.Stat(m.rec.Worktree); m.rec.Worktree != "" && err == nil {
-		status, err := worktreeStatus(d, m.rec)
+		status, err := d.Run(m.rec.Worktree, nil, "git", "status", "--porcelain")
 		if err != nil || strings.TrimSpace(status) != "" {
 			out = append(out, "uncommitted changes in "+m.rec.Worktree)
 		}
@@ -235,22 +235,8 @@ func cloneOf(d Deps, rec session.Record) (string, error) {
 	return session.Repos{Home: d.Home, Control: rec.Control}.Path(repo)
 }
 
-// worktreeStatus is `git status --porcelain` in rec's worktree.
-func worktreeStatus(d Deps, rec session.Record) (string, error) {
-	clone, err := cloneOf(d, rec)
-	if err != nil {
-		return "", err
-	}
-	run, err := keyedRun(d, rec, clone)
-	if err != nil {
-		return "", err
-	}
-	return run(rec.Worktree, nil, "git", "status", "--porcelain")
-}
-
 // repoRelease runs the repo's own `worktree release` for rec's branch from
-// engine's clone, and reports whether the repo provides it. A keyed run's
-// worktree must be intact first.
+// engine's clone, and reports whether the repo provides it.
 func repoRelease(d Deps, rec session.Record) (bool, error) {
 	if rec.Branch == "" {
 		return false, nil
@@ -258,9 +244,6 @@ func repoRelease(d Deps, rec session.Record) (bool, error) {
 	clone, err := cloneOf(d, rec)
 	if err != nil {
 		return false, err
-	}
-	if err := keyedIntact(rec, clone); err != nil {
-		return false, fmt.Errorf("the repo's worktree release did not run: %w", err)
 	}
 	repos := session.Repos{Run: d.Run, Probe: d.Probe, Teardown: d.Teardown}
 	return repos.ReleaseWorktree(clone, rec.Branch)
@@ -271,9 +254,6 @@ func removeWorktree(d Deps, rec session.Record) error {
 	clone, err := cloneOf(d, rec)
 	if err != nil {
 		return err
-	}
-	if rec.APIKeyName != "" {
-		return removeKeyedWorktree(d, rec, clone)
 	}
 	_, err = d.Run(clone, nil, "git", "worktree", "remove", rec.Worktree)
 	return err

@@ -72,9 +72,8 @@ type spawn struct {
 	cfg    *hosts.Config
 	host   hosts.Host
 	h      harness.Adapter
-	l      harness.Launcher    // the session's launch
-	kl     harness.KeyLauncher // the same launch on a named key, or nil
-	bin    string              // the harness binary
+	l      harness.Launcher // the session's launch
+	bin    string           // the harness binary
 	// stale is a leftover run directory with no run.json and no window of
 	// the run's name, which Spawn clears before it starts.
 	stale bool
@@ -107,15 +106,6 @@ func Spawn(d Deps, r SpawnRequest) (Spawned, error) {
 	if err != nil {
 		return Spawned{}, refuse("%v", err)
 	}
-	if s.kl != nil {
-		// An earlier attempt's worktree it adopts may hold what a keyed session wrote.
-		repos.Run = containGit(d.Run, s.kl, s.bin, clone.Path)
-	}
-	// The line is known before anything changes, so its refusal changes nothing.
-	line, err := s.launchLine(d, clone)
-	if err != nil {
-		return Spawned{}, err
-	}
 	u := &undo{repos: repos, clone: clone, runDir: s.runDir, l: s.l, removeAll: os.RemoveAll}
 	wt, err := repos.CreateWorktree(clone, s.Task, s.Resume, s.RunID)
 	u.wt = wt
@@ -126,7 +116,7 @@ func Spawn(d Deps, r SpawnRequest) (Spawned, error) {
 	if err != nil {
 		return Spawned{}, u.run(err)
 	}
-	out, err := s.open(d, clone, wt, u, line)
+	out, err := s.open(d, clone, wt, u)
 	if err != nil {
 		return Spawned{}, u.run(err)
 	}
@@ -135,7 +125,14 @@ func Spawn(d Deps, r SpawnRequest) (Spawned, error) {
 
 // open trusts the worktree, writes the run's files and opens its window.
 // Once the window is open u has nothing to undo.
-func (s spawn) open(d Deps, clone session.Clone, wt session.Worktree, u *undo, line string) (Spawned, error) {
+func (s spawn) open(d Deps, clone session.Clone, wt session.Worktree, u *undo) (Spawned, error) {
+	line, err := s.cfg.LaunchLine(s.host, hosts.Launch{
+		Harness: s.h.Name(), Name: s.name, Title: s.Title, Clone: clone.Path, Home: d.Home,
+		Model: hosts.TierModel{Model: s.Model, Effort: s.Effort},
+	})
+	if err != nil {
+		return Spawned{}, err
+	}
 	path, err := s.host.PathPrefix(d.Home)
 	if err != nil {
 		return Spawned{}, err
@@ -145,9 +142,6 @@ func (s spawn) open(d Deps, clone session.Clone, wt session.Worktree, u *undo, l
 		return Spawned{}, err
 	}
 	u.trusted = true
-	if err := s.isolated(wt, line); err != nil {
-		return Spawned{}, err
-	}
 	log := filepath.Join(s.runDir, session.PaneLog)
 	// A joined session's hooks find their run by its worktree in run.json, so
 	// it is there before the session starts; the window is added once open.
@@ -249,11 +243,6 @@ func (u *undo) run(cause error) error {
 	if len(left) == 0 {
 		return cause
 	}
-	// A refusal that left something behind is no longer one.
-	var refused *RefusedError
-	if errors.As(cause, &refused) {
-		cause = errors.New(refused.Reason)
-	}
 	// On its own line, after the cause, which may end in tmux's pane list.
 	return fmt.Errorf("%w\nleft in place, to remove before starting again: %s", cause, strings.Join(left, "; "))
 }
@@ -286,10 +275,9 @@ func checkSpawn(d Deps, r SpawnRequest) (spawn, error) {
 		return spawn{}, err
 	}
 	if s.APIKeyName != "" {
-		if s.kl, err = s.checkKey(d); err != nil {
+		if s.l, err = s.checkKey(d); err != nil {
 			return spawn{}, err
 		}
-		s.l = s.kl
 	}
 	taken, err := d.Tmux.HasWindow(s.name)
 	if err != nil {
@@ -365,7 +353,7 @@ func (s spawn) record(wt session.Worktree, window, log string, d Deps) session.R
 // harness's adapter cannot run on one, or its login here is not ready. It
 // reads only local files and the harness's offline login status, and
 // returns the keyed launch.
-func (s spawn) checkKey(d Deps) (harness.KeyLauncher, error) {
+func (s spawn) checkKey(d Deps) (harness.Launcher, error) {
 	adapters, err := d.adapters()
 	if err != nil {
 		return nil, err
@@ -379,43 +367,6 @@ func (s spawn) checkKey(d Deps) (harness.KeyLauncher, error) {
 		return nil, s.keyRefusal(fmt.Errorf("harness %q cannot run on a named API key", s.h.Name()))
 	}
 	return k.KeySession(s.name, s.APIKeyName), nil
-}
-
-// launchLine is the host's launch line for the session, as a keyed session
-// runs it.
-func (s spawn) launchLine(d Deps, clone session.Clone) (string, error) {
-	line, err := s.cfg.LaunchLine(s.host, hosts.Launch{
-		Harness: s.h.Name(), Name: s.name, Title: s.Title, Clone: clone.Path, Home: d.Home,
-		Model: hosts.TierModel{Model: s.Model, Effort: s.Effort},
-	})
-	if err != nil {
-		return "", err
-	}
-	return s.keyedLine(line)
-}
-
-// keyedLine is the launch line a keyed session runs.
-func (s spawn) keyedLine(line string) (string, error) {
-	if s.kl == nil {
-		return line, nil
-	}
-	out, err := s.kl.Line(line)
-	if err != nil {
-		return "", s.keyRefusal(err)
-	}
-	return out, nil
-}
-
-// isolated has a keyed session's harness show, once its folder is trusted,
-// that the session's commands cannot read the key.
-func (s spawn) isolated(wt session.Worktree, line string) error {
-	if s.kl == nil {
-		return nil
-	}
-	if err := s.kl.Isolated(context.Background(), s.bin, wt.Path, line); err != nil {
-		return s.keyRefusal(err)
-	}
-	return nil
 }
 
 // keyRefusal is the refusal of a keyed session for why, naming the host and

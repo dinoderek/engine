@@ -37,7 +37,6 @@ type Fake struct {
 	Keyed                            bool
 	KeyRoot                          string
 	EnrollErr, KeyReadyErr, SmokeErr error
-	LineErr, IsolatedErr, ContainErr error
 	// Policy, Finds and Own are its hooks' Unattended, FindsRun and Entries.
 	Policy harness.PermissionPolicy
 	Finds  bool
@@ -126,10 +125,9 @@ func (f *Fake) SmokeKey(_ context.Context, bin, dir string) error {
 	return f.SmokeErr
 }
 
-// KeySession's launcher records "line", "isolated" and the launcher calls
-// with its key after the session's name; LineErr and IsolatedErr fail Line
-// and Isolated. Its Env exports FAKE_HOME as the key home.
-func (f *Fake) KeySession(name, key string) harness.KeyLauncher {
+// KeySession's launcher records the launcher calls with its key after the
+// session's name. Its Env exports FAKE_HOME as the key home.
+func (f *Fake) KeySession(name, key string) harness.Launcher {
 	return fakeKeyLauncher{fakeLauncher{f, name + " " + key}, f.KeyHome(key)}
 }
 
@@ -145,22 +143,6 @@ func (l fakeKeyLauncher) Join(string, string) (bool, string) {
 
 func (l fakeKeyLauncher) Env(bool) string {
 	return "export FAKE_HOME=" + hosts.ShellWord(l.home) + " && "
-}
-
-func (l fakeKeyLauncher) Line(line string) (string, error) {
-	l.f.record("line", l.name)
-	return line, l.f.LineErr
-}
-
-func (l fakeKeyLauncher) Isolated(_ context.Context, bin, dir, line string) error {
-	l.f.record("isolated", l.name, bin, dir, line)
-	return l.f.IsolatedErr
-}
-
-// Contain records the command and runs it as it is: the fake has no sandbox.
-func (l fakeKeyLauncher) Contain(_, dir, _ string, cmd []string) ([]string, func(), error) {
-	l.f.record(append([]string{"contain", l.name, dir}, cmd...)...)
-	return cmd, func() {}, l.f.ContainErr
 }
 
 type fakeLauncher struct {

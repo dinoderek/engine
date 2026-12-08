@@ -9,8 +9,7 @@
 // hooks of engine's Codex plugin without Codex's per-hash hook trust, whose
 // review prompt would stop an unattended launch. The bypass is per invocation
 // and covers every enabled hook, the operator's and the repo's too, as a
-// Claude Code session runs a repo's hooks once its folder is trusted. A
-// session on an API key has no bypass (keyhooks.go).
+// Claude Code session runs a repo's hooks once its folder is trusted.
 //
 // A joined session differs from an embedded one (as of Codex 0.164.0), which
 // is why the two launch differently. The agent and its hooks run inside the

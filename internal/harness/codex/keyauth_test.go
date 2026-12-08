@@ -1,0 +1,85 @@
+package codex
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/dinoderek/engine/internal/hosts"
+)
+
+// authModel is a Responses endpoint that keeps the Authorization of each
+// turn and ends it with a message.
+type authModel struct {
+	mu   sync.Mutex
+	auth []string
+}
+
+func (m *authModel) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		_, _ = io.WriteString(w, `{"models":[],"data":[]}`)
+		return
+	}
+	m.mu.Lock()
+	m.auth = append(m.auth, r.Header.Get("Authorization"))
+	m.mu.Unlock()
+	w.Header().Set("content-type", "text/event-stream")
+	for _, e := range []map[string]any{
+		{"type": "response.created", "response": map[string]any{"id": "r"}},
+		{"type": "response.output_item.done", "item": map[string]any{"type": "message", "role": "assistant", "id": "m1",
+			"content": []map[string]any{{"type": "output_text", "text": "done"}}}},
+		{"type": "response.completed", "response": map[string]any{"id": "r",
+			"usage": map[string]any{"input_tokens": 1, "output_tokens": 1, "total_tokens": 2}}},
+	} {
+		data, _ := json.Marshal(e)
+		fmt.Fprintf(w, "event: %s\ndata: %s\n\n", e["type"], data)
+	}
+}
+
+// On the Codex on PATH, a turn run as a keyed window runs it, with its Env
+// and profile, against a local endpoint and a fixture key: it authenticates
+// with the key home's login, though the window inherited another key, an
+// endpoint and a home. CI, which has no Codex, skips it.
+func TestKeyedSessionAuthenticatesWithItsKey(t *testing.T) {
+	bin, err := exec.LookPath("codex")
+	if err != nil {
+		t.Skip("codex is not installed")
+	}
+	a, _ := keyHome(t)
+	dir := t.TempDir()
+	l := a.KeySession("r-7", "k")
+	if err := l.Trust(dir, t.TempDir(), false); err != nil {
+		t.Fatal(err)
+	}
+	model := &authModel{}
+	srv := httptest.NewServer(model)
+	defer srv.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "/bin/sh", "-c", l.Env(false)+hosts.ShellWord(bin)+" exec --skip-git-repo-check -p engine-r-7 -c "+
+		hosts.ShellWord(fmt.Sprintf("openai_base_url=%q", srv.URL+"/v1"))+" go")
+	cmd.Dir = dir
+	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + a.env.Home, "OPENAI_API_KEY=sk-inherited", "CODEX_API_KEY=sk-inherited-codex",
+		"CODEX_HOME=" + t.TempDir()}
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("codex exec: %v\n%s", err, out)
+	}
+	model.mu.Lock()
+	defer model.mu.Unlock()
+	if len(model.auth) == 0 {
+		t.Fatal("codex made no request")
+	}
+	for _, auth := range model.auth {
+		if auth != "Bearer "+fixtureKey {
+			t.Errorf("a request authenticated with %q", auth)
+		}
+	}
+}

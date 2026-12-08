@@ -11,7 +11,7 @@ The coordinator picks the host (`coordinator.md`); `control-spawn` then:
 
 Spawn refuses a missing host file, `hosts.toml` or host entry, an unknown or unrunnable harness, or an existing window; slots, capabilities and caps are placement's.
 
-**On a named API key** (`--api-key-name`), spawn refuses, naming host and key, a key undeclared here for the harness, failing `engine key status`, or a line the adapter rejects. The session never joins; no window opens until, after trust, the adapter shows its commands and hooks cannot read the login.
+**On a named API key** (`--api-key-name`), spawn refuses, naming host and key, a key undeclared here for the harness or failing `engine key status`. The session runs the usual line on that key's login alone, never joined.
 
 **Preflight:** `engine start --check` runs `gh auth status`, then a hands-off light-tier session exercising the skill, `gh`, `engine` and `/tmp`; exits 1 if gh failed or the session was denied, stalled or skipped a step.
 

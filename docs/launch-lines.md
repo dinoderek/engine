@@ -2,7 +2,7 @@
 
 > **Owns:** the `[harness.<name>]` launch lines and tiers an operator writes in `hosts.toml`, and the rules for them. **Not here:** the adapter contract (`harnesses.md`), the hosts and placement (`hosts-and-sessions.md`).
 
-They live only in `hosts.toml`. `{model}` and `{effort}` come
+They live only in the operator's `hosts.toml`. `{model}` and `{effort}` come
 from the task's tier; `{name}` is `<repo>-<task>`; `{title}` is the app title.
 
 ```toml
@@ -23,14 +23,12 @@ tiers.light    = { model = "gpt-6-luna",  effort = "medium" }
 
 Rules for the lines:
 
-- **Effort:** `minimal`, `low`, `medium` or `high`, nothing above.
+- **Effort:** `minimal`, `low`, `medium` or `high`; the config refuses
+  anything above `high`.
 - **Claude:** keep `--permission-mode auto`, whose classifier decides most
-  actions, and `-n {title} --remote-control {title}`.
+  actions without a prompt, and `-n {title} --remote-control {title}`.
 - **Codex:** keep the `workspace-write` sandbox with auto-review deciding
-  what crosses it (never `approval_policy = "never"`, which leaves nothing
-  to review), and network access, for `gh` and `git push`. Set no
-  writable root nor `--add-dir`: a joined session refuses both, so such a
-  line keeps sessions embedded, and `spawn` warns. Keyed, spawn drops the
-  sandbox and approval flags (nothing may escalate, or write more than
-  commits and Go builds need) and refuses what
-  `internal/harness/codex/keyline.go` disallows.
+  what crosses it (never `approval_policy = "never"`, which leaves it nothing
+  to review), and keep network access, for `gh` and `git push`. Set no
+  writable root and no `--add-dir`: a joined session refuses both, so such a
+  line keeps sessions embedded, and `spawn` warns.
