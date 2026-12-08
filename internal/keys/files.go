@@ -108,7 +108,9 @@ func (p place) prepare(uid int) error {
 // beside the key homes.
 func stagePrefix(name string) string { return "." + name + ".stage-" }
 
-// clearStages removes stage directories a crashed rotation left.
+// clearStages removes stage directories a crashed rotation left. A second
+// provision of the same key at the same moment removes the first's live
+// stage too: the first then fails, and the home keeps whichever login it had.
 func (p place) clearStages() error {
 	stale, err := filepath.Glob(filepath.Join(p.parent(), stagePrefix(filepath.Base(p.home))+"*"))
 	if err != nil {

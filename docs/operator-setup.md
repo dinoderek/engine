@@ -9,13 +9,13 @@ authentication and commit identity. Check with `gh api user` and `gh repo view <
 
 On a Mac, keep gh's token out of the login keychain, which the `engine` tmux
 server, started over ssh after a reboot, cannot read: its sessions' gh calls
-would fail with a 401 (`engine start --check` passes until then). After `gh auth login -h github.com`, run
+would fail with a 401 (`engine start --check` from a Terminal passes until then). In a Terminal, after `gh auth login -h github.com`, run
 
 ```
 gh auth token | gh auth login -h github.com --with-token --insecure-storage
 ```
 
-which stores it in plaintext in `~/.config/gh/hosts.yml`.
+storing it in plaintext in `~/.config/gh/hosts.yml`.
 
 ## Notifications
 
@@ -24,7 +24,7 @@ For Telegram alerts and pairing, load `telegram.md`.
 1. **Hard stops and notices** reach the operator inbox (`engine inbox
    --operator`, or the dashboard: `dashboard.md`).
 2. **Pull requests and CI:** GitHub Mobile, signed in as you, watching each
-   target repo with Custom → Pull requests.
+   target repo (Custom → Pull requests).
 
 ## Each host
 
@@ -32,21 +32,21 @@ For Telegram alerts and pairing, load `telegram.md`.
 `sqlite3` only for Codex hosts), and put
 `~/.local/bin` on `PATH`. Write `~/.config/engine/host` (the host's logical
 name: `hosts-and-sessions.md`, "Hosts") and `~/.config/engine/hosts.toml` (the same on every host). Install engine
-with `GOBIN=~/.local/bin go install ./cmd/engine` from a checkout, and the
-Claude plugin for yourself with `claude plugin marketplace add dinoderek/engine` and
+with `GOBIN=~/.local/bin go install ./cmd/engine` from a checkout, and your
+Claude plugin with `claude plugin marketplace add dinoderek/engine` and
 `claude plugin install engine@engine --scope user`. Sign in to Claude Code
 with your claude.ai account (`/login`): Remote Control rejects API keys and
 `setup-token`. Sign in to Codex (`codex login`). Setup copies the Mac's
 engine commit and Claude plugin version to the other hosts: update both here
 first. It installs and updates the Codex plugin, through `codex plugin`, in
-engine's Codex home and yours (embedded sessions use yours). Codex runs its
+engine's Codex home and yours (embedded sessions that cannot join engine's daemon use yours). Codex runs its
 hooks in a session engine did not launch only once reviewed: review them in
 one after each install or update.
 
 **Every other host: `engine setup --host <name>`**, run from the Mac and safe
 to rerun. It brings the host to the Mac's pushed engine commit, plugin and
 config, and ends with `engine start --check --host <name>`, a suggested
-`path` for any mise, asdf or nvm shims the host's `path` leaves out, and a
+`path` for any mise, asdf or nvm shims missing from the host's `path`, and a
 fresh readiness probe of every repo engine has cloned there
 (`readiness.md`). It builds engine with that commit's go.mod
 `toolchain`, read from GitHub. Setup changes only engine's own files
@@ -61,13 +61,13 @@ Codex runs and is signed in, then builds engine's own Codex home. Engine's
 daemon turns on remote control, which connects to OpenAI for the ChatGPT and
 Codex apps. Sign in yourself: setup prints `codex login`, or on
 another host `ssh -t <address> codex login --device-auth`. After a reboot
-rerun setup to start the daemon. A daemon setup did not start stays open, as it
+rerun setup to start the daemon. A daemon setup did not start leaves the step open, as it
 may hold a session's environment: finish its sessions, run the printed stop
 command, and rerun setup.
 
 **Claude's one-time prompts.** No one answers them in an engine window: when
 the preflight finds one, run `claude --permission-mode auto --remote-control`
-once by hand on that host, in a trusted folder, answering every prompt.
+once on that host, in a trusted folder, answering every prompt.
 Rerun `engine setup` after updating Claude Code, the plugin or `engine`.
 
 **The plugin in a target repo.** A repo enables the `engine` plugin in its
@@ -93,8 +93,8 @@ A Linux machine on the tailnet. Do these by hand once, then run
    Mac's `~/.ssh/id_ed25519.pub` and the phone SSH app's key.
 2. **Switch to OpenSSH.** First make sure you can reach the devbox's
    console, the only way back if key auth fails. On the devbox,
-   install `openssh-server` (`sudo apt install openssh-server`), then run this;
-   Tailscale SSH goes off only once sshd is listening:
+   run `sudo apt install openssh-server`, then this, which turns Tailscale SSH
+   off only once sshd listens:
 
    ```bash
    sudo systemctl enable --now ssh && ss -ltn | grep -q ":22 " && { ! sudo ufw status | grep -q "Status: active" || sudo ufw allow in on tailscale0 to any port 22 proto tcp; } && sudo tailscale set --ssh=false
@@ -102,13 +102,13 @@ A Linux machine on the tailnet. Do these by hand once, then run
 
    To undo it from that console: `sudo tailscale set --ssh`.
 3. **Check from the Mac.** On first contact, accept the devbox's host key
-   (`-o StrictHostKeyChecking=accept-new`); if it changed when sshd took over
-   from Tailscale, check the fingerprint on the devbox, then
+   (`-o StrictHostKeyChecking=accept-new`); if sshd's takeover from Tailscale
+   changed it, check the fingerprint on the devbox, then
    `ssh-keygen -R <tailscale name>`. Then
    `ssh -o BatchMode=yes <user>@<tailscale name> true` must pass with no
    prompt: that string is the devbox's `address` (`hosts-and-sessions.md`,
    "Names and addresses"), which goes in `hosts.toml` on the Mac.
-4. **Install the tools** `go`, `tmux`, `gh`, `git` and `lsof` on the devbox, plus
+4. **Install the tools** `go`, `tmux`, `gh`, `git` and `lsof`, plus
    `claude` if it runs Claude and `sqlite3` if it runs Codex. Setup checks
    neither `lsof` nor `sqlite3`, and prints the `PATH` line and the `sudo systemctl
    mask` line that stops suspending. Sign in once over SSH:
@@ -121,20 +121,22 @@ stores it by hand, under engine's account:
 
 - **Enroll or rotate:** pipe it from a secret manager or `read -s` to
   `engine key provision <name> --stdin` (`--harness` picks among several). It
-  stages and checks the harness's login, then swaps it into the key's private
+  stages and checks the login, swapping it into the key's private
   home (Codex: `~/.local/share/engine/codex-keys/<name>/auth.json`); a failed
   rotation keeps the old one.
 - **Check:** `engine key status`, local only, exits 1 until all are ready.
 - **Smoke:** `engine key smoke <name>`: one minimal paid request.
 
-Rollout: upgrade every host, add the declaration, enroll and smoke on each.
+Rollout: upgrade every host, add the declaration on the Mac,
+`engine setup --host <name>` each other host it lists, then enroll and smoke
+on each.
 
 ## Upgrading
 
 `engine upgrade`, from any host in `hosts.toml`, brings every host to the
 head of `main`, mid-plan too. It stops the server's unit, backs up the
 database with the old binary, installs engine and your plugins here, sets
-up and starts the server's host, then sets up every other host.
+up the server's host and starts the server, then sets up every other host.
 The server starts again even if a step fails. `--dry-run` only prints them.
 
 Busy tasks carry on; a session that dies meanwhile is an engine bug
@@ -186,7 +188,7 @@ Setup checks it is enabled and restarts; `engine upgrade` restarts it.
 
 ## Watching a run
 
-After `engine run <plan>`, check in when you like:
+After `engine run <plan>`, check in:
 
 - `engine ps` lists tasks and waiting plans; `engine attach` opens a window.
 - `engine inbox --operator`: hard stops, notices and rulings digests. Answer
@@ -197,7 +199,6 @@ After `engine run <plan>`, check in when you like:
   (`--after <sequence>`).
 - `engine task stop <task>` ends a session, holding the task in `todo`
   with its worktree and branch (`control-server.md`).
-- `engine ui`: the same reads in a browser (`dashboard.md`).
 - **A server that does not answer:** the Mac's watcher, from
   `engine setup`, says so on Telegram (load `telegram.md`). From any
   host, `engine server status` shows its unit, API, database, disk and last 50
