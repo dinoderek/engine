@@ -29,6 +29,8 @@ type Fake struct {
 	TrustErr, ReleaseErr error
 	// Hooked is HookedState's answer.
 	Hooked bool
+	// Keyed is RunsOnAPIKey's answer.
+	Keyed bool
 	// Policy, Finds and Own are its hooks' Unattended, FindsRun and Entries.
 	Policy harness.PermissionPolicy
 	Finds  bool
@@ -88,6 +90,8 @@ func (f *Fake) Setup() harness.Setup { return fakeSetup{f} }
 func (f *Fake) CheckKickoff(marker string) string { return "fake check " + marker }
 
 func (f *Fake) HookedState() bool { return f.Hooked }
+
+func (f *Fake) RunsOnAPIKey() bool { return f.Keyed }
 
 type fakeLauncher struct {
 	f    *Fake

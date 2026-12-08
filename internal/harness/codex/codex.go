@@ -118,3 +118,6 @@ func (a Adapter) engineHome() string   { return EngineHome(a.env.Home) }
 func (a Adapter) engineConfig() string { return filepath.Join(a.engineHome(), "config.toml") }
 
 var _ harness.Adapter = Adapter{}
+
+// RunsOnAPIKey is true: a Codex session can run on a named API key.
+func (Adapter) RunsOnAPIKey() bool { return true }

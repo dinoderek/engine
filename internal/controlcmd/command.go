@@ -44,9 +44,9 @@ const Usage = "engine serve\n" +
 	"engine repo add --title <name> --slug <owner/name> --remote <git-url> [--requires <cap>,…]\n" +
 	"engine repo edit <id> --version <n> --requires <cap>,…   (replaces them)\n" +
 	"engine plan create --repo <id> --title <text> --body-file <path|->\n" +
-	"engine task create --repo <id> --plan <id> --title <text> --body-file <path|->\n" +
+	"engine task create --repo <id> --plan <id> --title <text> --body-file <path|-> [--harness <harness> [--api-key-name <name>]]\n" +
 	"engine plan show|list|edit|approve|state|stop <id> [--version <n>] [--state <state>]\n" +
-	"engine task show|list|edit|state <id> [--version <n>] [--state <state>]\n" +
+	"engine task show|list|edit|state <id> [--version <n>] [--state <state>] [--harness <harness> [--api-key-name <name>]]\n" +
 	"engine lint <plan-id>\n" +
 	"engine task complete-external <task-id> --version <n> --pr <url>\n" +
 	"engine task merge-ready <task-id> --pr <url> --head <sha> --method squash|merge|rebase --verdict APPROVED\n" +
@@ -174,6 +174,7 @@ func Parse(args []string, e Env) (control.Request, error) {
 	fs.StringVar(&r.Item.Remote, "remote", "", "")
 	fs.StringVar(&r.Item.Harness, "harness", "", "")
 	fs.StringVar(&r.Item.Tier, "tier", "", "")
+	fs.StringVar(&r.Item.APIKeyName, "api-key-name", "", "")
 	fs.StringVar(&r.Item.PR, "pr", "", "")
 	fs.StringVar(&r.State, "state", r.State, "")
 	fs.StringVar(&r.Body, "body", "", "")

@@ -65,6 +65,12 @@ func serveMain(args []string, e Env) int {
 		fmt.Fprintf(e.Err, "engine serve: operator credential %s: %v\n", *tokenPath, err)
 		return 1
 	}
+	if *backup == "" {
+		if err = checkAPIKeyDeclarations(e); err != nil {
+			fmt.Fprintln(e.Err, "engine serve:", err)
+			return 1
+		}
+	}
 	store, err := control.Open(*db)
 	if err != nil {
 		fmt.Fprintln(e.Err, "engine serve:", err)
@@ -115,7 +121,7 @@ func serveMain(args []string, e Env) int {
 // wire connects the command service, the coordinator, the session view's
 // observer and the host-status board.
 func wire(store *control.Store, url string, e Env) (control.Service, *controlrun.Coordinator, *controlrun.Observer) {
-	service := control.Service{Store: store}
+	service := control.Service{Store: store, CheckAPIKey: apiKeyCheck(e)}
 	c := newCoordinator(service, url, e)
 	obs := newObserver(store, e)
 	service.Reconcile = c.ConfirmEnded

@@ -49,3 +49,10 @@ func TestContract(t *testing.T) {
 		})
 	}, fx)
 }
+
+func TestRunsOnANamedAPIKey(t *testing.T) {
+	var a harness.Adapter = New(harness.Env{}, Options{})
+	if k, ok := a.(harness.APIKeyed); !ok || !k.RunsOnAPIKey() {
+		t.Error("the Codex adapter does not run on a named API key")
+	}
+}

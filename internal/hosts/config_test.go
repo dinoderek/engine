@@ -62,6 +62,9 @@ func TestDocExample(t *testing.T) {
 	if devbox.ReserveGB != 8 || devbox.RAMGB != 32 || len(devbox.Capabilities) != 3 {
 		t.Errorf("devbox: %+v", devbox)
 	}
+	if key := c.APIKeys["codex-openai"]; !slices.Equal(key.Hosts, []string{"mac", "devbox"}) || !slices.Equal(key.Harnesses, []string{"codex"}) {
+		t.Errorf("api keys: %+v", c.APIKeys)
+	}
 	if mac.Slots() != 4 || devbox.Slots() != 3 {
 		t.Errorf("slots: mac %d, devbox %d; want 4 and 3", mac.Slots(), devbox.Slots())
 	}

@@ -26,8 +26,11 @@ type Item struct {
 	Requires []string `json:"requires,omitempty"`
 	Harness  string   `json:"harness,omitempty"`
 	Tier     string   `json:"tier,omitempty"`
-	PR       string   `json:"pr,omitempty"`
-	Attempt  string   `json:"attempt,omitempty"`
+	// APIKeyName is the named API key a task runs on (hosts.toml's
+	// [api_keys]), or empty for its harness's usual sign-in.
+	APIKeyName string `json:"api_key_name,omitempty"`
+	PR         string `json:"pr,omitempty"`
+	Attempt    string `json:"attempt,omitempty"`
 	// Coordinating and ApprovedVersion are a plan's run intent and the
 	// version the operator approved; a task follows its plan's.
 	Coordinating    bool `json:"coordinating,omitempty"`
@@ -57,10 +60,13 @@ type Item struct {
 
 // Attempt persists a dispatch before the host is contacted.
 type Attempt struct {
-	ID           string    `json:"id"`
-	Item         string    `json:"item"`
-	Host         string    `json:"host"`
-	Harness      string    `json:"harness"`
+	ID      string `json:"id"`
+	Item    string `json:"item"`
+	Host    string `json:"host"`
+	Harness string `json:"harness"`
+	// APIKeyName is the task's APIKeyName when the attempt was dispatched:
+	// a later edit of the task never changes it.
+	APIKeyName   string    `json:"api_key_name,omitempty"`
 	RunID        string    `json:"run_id"`
 	State        string    `json:"state"`
 	Window       string    `json:"window,omitempty"`

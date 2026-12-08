@@ -2,7 +2,7 @@
 
 # Control server
 
-`engine serve` owns plans, tasks, updates, attempts and merge queue entries, and runs the coordinator. For dispatch, recovery and merges, load `coordinator.md`; for updates, questions and the inbox, load `operator-inbox.md`.
+`engine serve` owns plans, tasks, updates, attempts and merge queue entries, and runs the coordinator.
 
 ## Start
 
@@ -18,7 +18,7 @@ engine serve
 
 A `services` host starts through its systemd unit, never a second tmux server; a failed start exits 1, naming its `journalctl --user -u`.
 
-`--foreground` runs it in place, for other networks: behind an SSH tunnel or TLS proxy, with `[server] url` instead of `host`. Without config.toml, the CLI uses `http://devbox:7331`; `ENGINE_SERVER_URL` overrides both. The CLI reads its credential from `~/.config/engine/server-token` or `ENGINE_SERVER_TOKEN_FILE`; workers get the advertised URL.
+`--foreground` runs it in place, behind an SSH tunnel or TLS proxy, with `[server] url` instead of `host`. Without config.toml, the CLI uses `http://devbox:7331`; `ENGINE_SERVER_URL` overrides both. The CLI reads its credential from `~/.config/engine/server-token` or `ENGINE_SERVER_TOKEN_FILE`; workers get the advertised URL.
 
 Backup: stop the server, run `engine serve --backup <new-path>`, restart it, and copy the backup off-machine. Restore with the server stopped, keeping the operator credential. Backups hold credentials: keep them private.
 
@@ -32,13 +32,15 @@ Edits, approvals and workflow changes require the current `--version`. A plan's 
 
 **Stopping a task.** Operator-only `engine task stop <task>` ends a running execution without failing it: in one transaction it holds the task, ends its attempt `stopped` (leaving the merge queue) and sets the task `todo`. Placement and `claim` skip a held task. `engine task resume <task>` lifts the hold; the next dispatch resumes the kept branch (`session-start.md`). Stopping without a running execution, or resuming a task not held, is a 409.
 
-**Moving a task.** Operator-only `engine task move <task> [--host <h>] [--harness <h>]` ends a running attempt `moved`, keeping its state and queue place, and resumes it on that host (else off the old one) and harness. Off a host the latest pass did not read, it is a 409 (`move-unconfirmed`: the old session may still push) until `--yes` or a terminal confirms. For its dispatch, load `coordinator.md`.
+**Moving a task.** Operator-only `engine task move <task> [--host <h>] [--harness <h>]` ends a running attempt `moved`, keeping its state and queue place, and resumes it on that host (else off the old one) and harness. Off a host the latest pass did not read, it is a 409 (`move-unconfirmed`: the old session may still push) until `--yes` or a terminal confirms.
 
-**Stopping or moving a refused dispatch.** A dispatching attempt is a refused dispatch while its host has refused its latest launch: the coordinator's check before each launch sets the attempt's `launching`, and a refusal clears it. A check that finds `launching` still set, an earlier launch unresolved, sets `unresolved` for good: whatever later launches' hosts answer, that window may be open. Stop and move succeed on one at once, recording `ending` (`stopped` or `moved`) on the attempt, which stays dispatching; the stop otherwise does all a stop does, and the move records its destination, needing no confirmation, as no window opened. The coordinator's next pass, before any launch and whether or not its host answers or its plan coordinates, ends it `refused` instead, uncounted, keeping `ending`: a stopped task stays held, and a moved one is dispatched where the move sends it. Only the coordinator launches an attempt, one call at a time, so no launch can follow the stop or move. On any other dispatching attempt (a launch in flight, or an unresolved outcome) both are a 409 that names `engine attempt reconcile`.
+**Stopping or moving a refused dispatch.** A dispatching attempt is a refused dispatch while its host has refused its latest launch: the coordinator's check before each launch sets the attempt's `launching`, and a refusal clears it. A check finding `launching` still set sets `unresolved` for good: that earlier launch's window may be open, whatever later hosts answer. Stop and move succeed on one at once, recording `ending` (`stopped` or `moved`) on the attempt, which stays dispatching; the stop otherwise acts as one, and the move records its destination without confirmation, as no window opened. The coordinator's next pass, before any launch and whether or not its host answers or its plan coordinates, ends it `refused` instead, uncounted, keeping `ending`: a stopped task stays held, and a moved one is dispatched where the move sends it. Only the coordinator launches, one call at a time, so no launch follows either. On any other dispatching attempt (a launch in flight, or an unresolved outcome) both are a 409 that names `engine attempt reconcile`.
 
 **Pausing a host.** Operator-only `engine host pause|resume <host>` sets or lifts a pause in the host's record: placement and planners skip it, a dispatch to it is a 409, sessions carry on; `engine host move <host> [--harness <h>] [--yes]` pauses it and moves its running tasks (or that harness's), as `task move` does. A task whose launch is in flight is left for a repeat. An unread host is one `move-unconfirmed` 409 for all, until `--yes` or a terminal confirms.
 
 **A refused launch.** The coordinator's `Refused` op records, on the dispatching attempt, `refused_since` (the first refusal), `refusals` (the count), and the latest `refusal` and `refusal_cause`; against a changed item version, or an attempt no longer dispatching, it is a 409 that writes nothing. For a task's `config` refusal it also ends the attempt `refused` (uncounted: no death, no strike, its window never opened) and returns a running task to `todo`, in the same transaction, with one message on the task, addressed to the operator unless an earlier refusal of the task named the same host, harness and reason. Placement then avoids the attempt's host and harness (`hosts-and-sessions.md`, "Placement").
+
+**A task's API key.** `engine task create|edit --api-key-name <name>` sets `api_key_name`, a task's only key selector, checked against `hosts.toml` (`hosts-and-sessions.md`, "API keys") for its own `--harness`; a refusal is a 400 naming key and reason. An edit without it clears it; each dispatch snapshots it onto its attempt.
 
 **Completing outside engine.** `engine task complete-external <task-id> --version <n> --pr <url>` records outside work. For an operator, on an inactive todo or failed task with no open question, it records done and an unverified PR URL.
 
