@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"crypto/rand"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -204,25 +205,20 @@ func realFleetTmux(t *testing.T, h *opsHost, trace io.Writer) {
 	if err != nil {
 		t.Skip("tmux is not installed")
 	}
-	// Use a short path: a test name in the directory can exceed the Unix
-	// socket path limit. Each host owns a separate socket directory.
-	socketDir, err := os.MkdirTemp("/tmp", "engine-keys-")
-	if err != nil {
-		t.Fatal(err)
-	}
-	const socket = "fleet"
+	socket := "engine-key-" + rand.Text()
 	run := func(name string, args ...string) (string, error) {
 		fmt.Fprintf(trace, "%q\n", args)
 		args = slices.Insert(args, 2, "-f", "/dev/null")
-		env := []string{"HOME=" + h.home, "TMUX=", "TMUX_TMPDIR=" + socketDir, "CODEX_HOME=", "OPENAI_API_KEY=fixture-inherited-host-key",
+		env := []string{"HOME=" + h.home, "TMUX=", "CODEX_HOME=", "OPENAI_API_KEY=fixture-inherited-host-key",
 			"OPENAI_BASE_URL=http://elsewhere.invalid", name}
 		return session.ExecIn(h.home)("env", append(env, args...)...)
 	}
 	h.realTmux = &session.Tmux{Run: run, Bin: bin, Socket: socket, Home: h.home}
 	t.Cleanup(func() {
+		path, _ := run(bin, "-L", socket, "display-message", "-p", "#{socket_path}")
 		_, _ = run(bin, "-L", socket, "kill-server")
-		if err := os.RemoveAll(socketDir); err != nil {
-			t.Error(err)
+		if path = strings.TrimSpace(path); filepath.Base(path) == socket {
+			_ = os.Remove(path)
 		}
 	})
 }

@@ -81,13 +81,33 @@ func TestNamedKeyRefusalRetryReplayStopAndMove(t *testing.T) {
 	if retry.ID == first.ID || retry.APIKeyName != fleetKeyName || retry.State != "dispatching" {
 		t.Fatalf("retry reservation: %+v", retry)
 	}
-	f.pass()
-	f.checkKeyedAttempt(task, devbox, retry.ID)
+	f.replayOnReservedHost(task, retry, devbox, mac)
 	f.stopAndResumeKeyed(task, devbox, retry.ID)
-	f.provision("mac", rotatedFleetKey, "enrolled", 0)
 	f.pass()
 	f.moveKeyed(task, devbox, mac)
 	f.checkTraffic()
+}
+
+func (f *keyedFleet) replayOnReservedHost(task control.Item, retry control.Attempt, reserved, spare *opsHost) {
+	f.t.Helper()
+	f.provision(spare.name, rotatedFleetKey, "enrolled", 0)
+	if err := os.Remove(keyLoginPath(reserved)); err != nil {
+		f.t.Fatal(err)
+	}
+	f.pass()
+	wait := f.current(task)
+	if wait.ID != retry.ID || wait.State != "dispatching" || wait.Host != reserved.name || wait.APIKeyName != fleetKeyName {
+		f.t.Fatalf("replay did not keep the reservation: %+v", wait)
+	}
+	wantIn(f.t, wait.ReplayWait, reserved.name, fleetKeyName, "missing")
+	if spare.tmux.window(opsWindow(task)) != nil {
+		f.t.Fatal("replay opened a window on the other ready host")
+	}
+	f.provision(reserved.name, rotatedFleetKey, "enrolled", 0)
+	f.pass()
+	if at := f.checkKeyedAttempt(task, reserved, retry.ID); at.ReplayWait != "" {
+		f.t.Fatalf("replay wait remained after launch: %q", at.ReplayWait)
+	}
 }
 
 func (f *keyedFleet) noTaskWindow(task control.Item) {
