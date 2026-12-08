@@ -19,10 +19,10 @@ import (
 // logs), and its key's own Go caches. Engine's own git commands in the
 // worktree run under the same rules (Contain). The rules are explicit
 // read-only entries, which hold under a folder the workspace otherwise makes
-// writable, such as the temporary folder. On macOS the session can still
-// delete a read-only file in a folder it writes, such as its .git file, so
-// engine checks the layout (session.ReadTree) before it runs git there
-// outside the sandbox.
+// writable, such as the temporary folder. Some Codex versions on macOS let
+// the session delete a read-only file in a folder it writes, such as its
+// .git file, so engine checks the layout (session.ReadTree) before it runs
+// git there outside the sandbox.
 
 // KeyCachesDir holds, per key, the Go caches of sessions on it, relative to
 // the home directory: theirs alone, so nothing they write reaches a build

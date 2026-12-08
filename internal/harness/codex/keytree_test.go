@@ -164,3 +164,43 @@ func TestKeyedTrustRefusesAFolder(t *testing.T) {
 		t.Errorf("err %v", err)
 	}
 }
+
+// On the Codex on PATH, a keyed session's commands reach no local socket:
+// a tmux server outside the sandbox, which would run a command for them
+// there, refuses them. CI, which has no Codex or tmux, skips it.
+func TestKeyedSandboxReachesNoSocket(t *testing.T) {
+	bin, err := exec.LookPath("codex")
+	if err != nil {
+		t.Skip("codex is not installed")
+	}
+	if _, err := exec.LookPath("tmux"); err != nil {
+		t.Skip("tmux is not installed")
+	}
+	a, home := keyHome(t)
+	clone, dir := keyTree(t)
+	if err := a.KeySession("r-7", "k").Trust(dir, clone, false); err != nil {
+		t.Fatal(err)
+	}
+	short, err := os.MkdirTemp("/tmp", "engine-sock-") // a socket's path is short
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = os.RemoveAll(short) }()
+	sock, ran := filepath.Join(short, "s"), filepath.Join(dir, "ran")
+	if out, err := exec.Command("tmux", "-S", sock, "new-session", "-d", "sleep 60").CombinedOutput(); err != nil {
+		t.Fatalf("tmux: %v\n%s", err, out)
+	}
+	defer func() { _ = exec.Command("tmux", "-S", sock, "kill-server").Run() }()
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	out, _ := keyRun{bin, home, dir, nil}.run(ctx, "sandbox", "-p", "engine-r-7", "--", "tmux", "-S", sock, "new-window", "touch "+ran)
+	time.Sleep(time.Second)
+	if _, err := os.Stat(ran); !os.IsNotExist(err) {
+		t.Errorf("the tmux server ran a sandboxed command's window: %v\n%s", err, out)
+	}
+	login := filepath.Join(home, keyFile)
+	out, err = keyRun{bin, home, dir, nil}.run(ctx, probeArgs("engine-r-7", nil, login)...)
+	if err := isolation(ctx, login, out, err); err != nil {
+		t.Errorf("the probe: %v", err)
+	}
+}

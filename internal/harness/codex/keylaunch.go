@@ -28,9 +28,12 @@ import (
 // as the line's flags give an unkeyed session. No command may leave the
 // sandbox, even with auto-review's approval, so the profile sets a granular
 // approval policy that refuses every escalation, Line lifts the line's
-// approval policy, and the host's Go caches are writable (keycaches.go).
-// Isolated proves, before the window opens, that a command in the session's
-// sandbox cannot read the login.
+// approval policy, and what the session writes is narrow (keytree.go). Its
+// network goes through Codex's proxy, which reaches any host but no local
+// socket or loopback port: the tmux server, outside the sandbox, could
+// otherwise read the login for it. Isolated proves, before the window
+// opens, that a command in the session's sandbox cannot read the login and
+// that the proxy is on.
 
 // keyPermissions names the profile's permissions profile.
 const keyPermissions = "engine"
@@ -127,13 +130,15 @@ func (l keyLauncher) Isolated(ctx context.Context, bin, dir, line string) error 
 }
 
 // probeArgs run, in the sandbox of profile under the line's config, a
-// command that exits 9 if it can read login and prints hiddenMarker if not.
+// command that exits 9 if it can read login, 8 if Codex's network proxy is
+// off, and otherwise prints hiddenMarker.
 func probeArgs(profile string, config []string, login string) []string {
 	args := []string{"sandbox", "-p", profile}
 	for _, c := range config {
 		args = append(args, "-c", c)
 	}
-	return append(args, "--", "/bin/sh", "-c", `cat "$1" >/dev/null 2>&1 && exit 9; echo `+hiddenMarker, "sh", login)
+	return append(args, "--", "/bin/sh", "-c",
+		`cat "$1" >/dev/null 2>&1 && exit 9; [ "$CODEX_NETWORK_PROXY_ACTIVE" = 1 ] || exit 8; echo `+hiddenMarker, "sh", login)
 }
 
 // isolation reads the probe's end: the marker alone shows the sandbox ran
@@ -145,6 +150,8 @@ func isolation(ctx context.Context, login, out string, err error) error {
 		return nil
 	case err != nil && ctx.Err() == nil && errors.As(err, &exit) && exit.ExitCode() == 9:
 		return fmt.Errorf("the sandbox let a session command read %s: this Codex cannot hide the key on this host", login)
+	case err != nil && ctx.Err() == nil && errors.As(err, &exit) && exit.ExitCode() == 8:
+		return errors.New("this Codex runs the session's commands without its network proxy, which keeps them off the host's local sockets")
 	case err != nil:
 		return fmt.Errorf("could not show that Codex's sandbox hides %s: codex sandbox: %w", login, ranErr(ctx, err))
 	}
@@ -173,7 +180,9 @@ func writeKeyProfile(codexHome, profile string, t session.TreeLayout, keys strin
 	writeTrust(&b, t.Dir)
 	fmt.Fprintf(&b, "\n[permissions.%s]\nextends = \":workspace\"\n", keyPermissions)
 	fmt.Fprintf(&b, "\n[permissions.%s.network]\nenabled = true\n", keyPermissions)
+	fmt.Fprintf(&b, "\n[permissions.%s.network.domains]\n\"*\" = \"allow\"\n", keyPermissions)
 	fmt.Fprintf(&b, "\n[permissions.%s.filesystem]\n%s", keyPermissions, treeRules(t, keys, caches))
+	b.WriteString("\n[features]\nnetwork_proxy = true\n")
 	return writeProfileFile(codexHome, profile, b.String())
 }
 

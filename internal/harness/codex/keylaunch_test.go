@@ -122,7 +122,8 @@ func TestKeyedTrustAndRelease(t *testing.T) {
 	}
 	for _, want := range []string{fileStore, `forced_login_method = "api"`, `model_provider = "openai"`, `default_permissions = "engine"`,
 		`[projects."` + dir + `"]`, "[permissions.engine]\nextends = \":workspace\"", "[permissions.engine.network]\nenabled = true",
-		keyApproval, tomlEntry(filepath.Join(a.env.Home, KeyCachesDir, "k", "go-build"), "write"),
+		keyApproval, "[permissions.engine.network.domains]\n\"*\" = \"allow\"", "[features]\nnetwork_proxy = true",
+		tomlEntry(filepath.Join(a.env.Home, KeyCachesDir, "k", "go-build"), "write"),
 		tomlEntry(filepath.Join(a.env.Home, KeyCachesDir, "k", "go-mod"), "write"),
 		tomlEntry(clone, "read"), tomlEntry(filepath.Dir(dir), "read"), tomlEntry(dir, "write"), tomlEntry(dir+"/.git", "read"),
 		tomlEntry(clone+"/.git/objects", "write"), tomlEntry(clone+"/.git/refs", "write"), tomlEntry(clone+"/.git/logs", "write"),
@@ -194,6 +195,7 @@ app-server) while read -r l; do id=$(printf '%s' "$l" | sed -n 's/.*"id":\([0-9]
 sandbox) printf '%s\n' "$@" > "$dir/sandbox.args"; case `+c.sandbox+` in
   hide) echo `+hiddenMarker+` ;;
   leak) exit 9 ;;
+  noproxy) exit 8 ;;
   *) echo boom >&2; exit 1 ;;
   esac ;;
 esac
@@ -235,6 +237,7 @@ func TestKeyedIsolated(t *testing.T) {
 		{"no layers", func(c *launchCodex) { c.repoConfig = `{"id":ID,"result":{"config":{}}}` }, "codex config/read gave no layers"},
 		{"readable", func(c *launchCodex) { c.sandbox = "leak" }, "the sandbox let a session command read"},
 		{"sandbox fails", func(c *launchCodex) { c.sandbox = "fail" }, "could not show that Codex's sandbox hides"},
+		{"no network proxy", func(c *launchCodex) { c.sandbox = "noproxy" }, "without its network proxy"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			a, home := keyHome(t)
