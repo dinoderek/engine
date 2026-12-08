@@ -47,8 +47,9 @@ type keyOpt struct {
 }
 
 // keyLine is line without its workspace-write sandbox mode (--sandbox, -s
-// or -c sandbox_mode), which would override the key's permissions profile,
-// or an error naming the first word a keyed session cannot keep.
+// or -c sandbox_mode) and its approval policy (-a or -c approval_policy),
+// which would override the key's profile, or an error naming the first word
+// a keyed session cannot keep.
 func keyLine(line string) (string, error) {
 	kept, _, err := keyOptions(line)
 	return strings.Join(kept, " "), err
@@ -124,8 +125,6 @@ func keyOption(words []word, i int) (keyOpt, error) {
 // check refuses an option value a keyed session cannot keep.
 func (o keyOpt) check() error {
 	switch o.kind {
-	case "approval":
-		return checkApproval(o.value)
 	case "sandbox":
 		return checkSandbox(o.value)
 	case "config":
@@ -137,31 +136,26 @@ func (o keyOpt) check() error {
 		if !slices.ContainsFunc(keyConfig, func(k string) bool { return key == k || strings.HasSuffix(k, ".") && strings.HasPrefix(key, k) }) {
 			return fmt.Errorf("it sets %s, which a keyed session does not", key)
 		}
-		switch key {
-		case "sandbox_mode":
+		if key == "sandbox_mode" {
 			return checkSandbox(tomlWord(value))
-		case "approval_policy":
-			return checkApproval(tomlWord(value))
 		}
 	}
 	return nil
 }
 
-// dropped is a workspace-write sandbox mode, which the profile keeps.
+// dropped is a workspace-write sandbox mode or an approval policy: the
+// profile sets both, and the line's would override them.
 func (o keyOpt) dropped() bool {
-	return o.kind == "sandbox" || o.kind == "config" && strings.TrimSpace(strings.SplitN(o.value, "=", 2)[0]) == "sandbox_mode"
+	if o.kind == "sandbox" || o.kind == "approval" {
+		return true
+	}
+	key := strings.TrimSpace(strings.SplitN(o.value, "=", 2)[0])
+	return o.kind == "config" && (key == "sandbox_mode" || key == "approval_policy")
 }
 
 func checkSandbox(mode string) error {
 	if mode != workspaceWrite {
 		return fmt.Errorf("its sandbox mode is %q, and only %s hides the key", mode, workspaceWrite)
-	}
-	return nil
-}
-
-func checkApproval(policy string) error {
-	if policy != "on-request" && policy != "never" {
-		return fmt.Errorf("its approval policy is %q, not on-request or never", policy)
 	}
 	return nil
 }

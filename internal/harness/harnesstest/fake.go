@@ -129,7 +129,7 @@ func (f *Fake) SmokeKey(_ context.Context, bin, dir string) error {
 // KeySession's launcher records "line", "isolated" and the launcher calls
 // with its key after the session's name; LineErr and IsolatedErr fail Line
 // and Isolated. Its Env exports FAKE_HOME as the key home.
-func (f *Fake) KeySession(name, key string) harness.KeyLauncher {
+func (f *Fake) KeySession(name, key string, _ []string) harness.KeyLauncher {
 	return fakeKeyLauncher{fakeLauncher{f, name + " " + key}, f.KeyHome(key)}
 }
 

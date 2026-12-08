@@ -379,7 +379,11 @@ func (s spawn) checkKey(d Deps) (harness.KeyLauncher, error) {
 	if !ok {
 		return nil, s.keyRefusal(fmt.Errorf("harness %q cannot run on a named API key", s.h.Name()))
 	}
-	return k.KeySession(s.name, s.APIKeyName), nil
+	path, err := s.host.PathPrefix(d.Home)
+	if err != nil {
+		return nil, err
+	}
+	return k.KeySession(s.name, s.APIKeyName, path), nil
 }
 
 // keyedLine is the launch line a keyed session runs.

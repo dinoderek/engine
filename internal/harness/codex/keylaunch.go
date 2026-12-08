@@ -24,9 +24,12 @@ import (
 // A --sandbox mode on the command line overrides a permissions profile (as
 // of Codex 0.169.0), so Line lifts a workspace-write one off the launch line:
 // the profile keeps that mode, with network access and the clone writable,
-// as the line's flags give an unkeyed session. Isolated proves, before the
-// window opens, that a command in the session's sandbox cannot read the
-// login.
+// as the line's flags give an unkeyed session. No command may leave the
+// sandbox, even with auto-review's approval, so the profile sets a granular
+// approval policy that refuses every escalation, Line lifts the line's
+// approval policy, and the host's Go caches are writable (keycaches.go).
+// Isolated proves, before the window opens, that a command in the session's
+// sandbox cannot read the login.
 
 // keyPermissions names the profile's permissions profile.
 const keyPermissions = "engine"
@@ -45,13 +48,14 @@ const keyEnvScrub = `unset $(env | sed -n -e 's/^\(OPENAI_[A-Za-z0-9_]*\)=.*/\1/
 
 // KeySession is the launch of the session called name on the key called
 // key. Its profile is named as an unkeyed session's, in the key home.
-func (a Adapter) KeySession(name, key string) harness.KeyLauncher {
-	return keyLauncher{launcher: launcher{Adapter: a, profile: Profile(name)}, key: key}
+func (a Adapter) KeySession(name, key string, path []string) harness.KeyLauncher {
+	return keyLauncher{launcher: launcher{Adapter: a, profile: Profile(name)}, key: key, path: path}
 }
 
 type keyLauncher struct {
 	launcher
-	key string
+	key  string
+	path []string // what the window puts first on PATH
 }
 
 func (l keyLauncher) keyHome() string { return l.KeyHome(l.key) }
@@ -61,7 +65,10 @@ func (keyLauncher) Join(string, string) (bool, string) { return false, "" }
 
 // Trust writes the session's profile in the key home.
 func (l keyLauncher) Trust(dir, clone string, _ bool) error {
-	if err := writeKeyProfile(l.keyHome(), l.profile, dir, clone, l.keysDir()); err != nil {
+	ctx, cancel := context.WithTimeout(context.Background(), keyLimit)
+	defer cancel()
+	writable := append([]string{clone}, goCaches(ctx, l.path, l.env.Var("PATH"), l.keysDir())...)
+	if err := writeKeyProfile(l.keyHome(), l.profile, dir, l.keysDir(), writable); err != nil {
 		return fmt.Errorf("trust %s for Codex on api key %q: %w", dir, l.key, err)
 	}
 	return nil
@@ -140,22 +147,31 @@ func isolation(ctx context.Context, login, out string, err error) error {
 // keysDir holds every key home.
 func (l keyLauncher) keysDir() string { return filepath.Dir(l.keyHome()) }
 
+// keyApproval lets no command of a keyed session leave its sandbox or widen
+// it: Codex rejects the request, and auto-review still decides the rest.
+const keyApproval = "approval_policy = { granular = { sandbox_approval = false, rules = false, skill_approval = false, " +
+	"request_permissions = false, mcp_elicitations = true } }"
+
 // writeKeyProfile writes a keyed session's profile in codexHome: it trusts
 // dir as WriteProfile does, fixes the login, and runs the session's
-// commands in a workspace-write sandbox with network access, clone
-// writable, and every login file under keys hidden.
-func writeKeyProfile(codexHome, profile, dir, clone, keys string) error {
+// commands, which may never leave it, in a workspace-write sandbox with
+// network access, the writable folders, and every login file under keys
+// hidden.
+func writeKeyProfile(codexHome, profile, dir, keys string, writable []string) error {
 	var b strings.Builder
 	b.WriteString("# engine's profile for one session on an API key: it trusts the session's\n")
 	b.WriteString("# folder, keeps the login in this home and hides it from the session's commands.\n")
 	b.WriteString("# engine host release deletes it.\n\n")
 	b.WriteString(fileStore + "\nforced_login_method = \"api\"\nmodel_provider = \"openai\"\n")
-	fmt.Fprintf(&b, "default_permissions = %s\n", TOMLString(keyPermissions))
+	fmt.Fprintf(&b, "default_permissions = %s\n%s\n", TOMLString(keyPermissions), keyApproval)
 	writeTrust(&b, dir)
 	fmt.Fprintf(&b, "\n[permissions.%s]\nextends = \":workspace\"\n", keyPermissions)
 	fmt.Fprintf(&b, "\n[permissions.%s.network]\nenabled = true\n", keyPermissions)
-	fmt.Fprintf(&b, "\n[permissions.%s.filesystem]\n%s = \"write\"\n%s = \"none\"\n", keyPermissions,
-		TOMLString(clone), TOMLString(filepath.Join(keys, "**", keyFile)))
+	fmt.Fprintf(&b, "\n[permissions.%s.filesystem]\n", keyPermissions)
+	for _, w := range writable {
+		fmt.Fprintf(&b, "%s = \"write\"\n", TOMLString(w))
+	}
+	fmt.Fprintf(&b, "%s = \"none\"\n", TOMLString(filepath.Join(keys, "**", keyFile)))
 	return writeProfileFile(codexHome, profile, b.String())
 }
 

@@ -7,9 +7,10 @@ import (
 )
 
 // The operator's own line, and lines that spell the workspace-write mode
-// every way Codex reads it, lose the mode and keep the rest as written.
+// every way Codex reads it, lose the mode and keep the rest as written; any
+// approval policy goes too, since the key's profile sets it.
 func TestKeyLineLiftsAWorkspaceWriteSandbox(t *testing.T) {
-	const tail = "-a on-request -c approvals_reviewer=auto_review -c sandbox_workspace_write.network_access=true -m 'gpt x' " +
+	const tail = "-c approvals_reviewer=auto_review -c sandbox_workspace_write.network_access=true -m 'gpt x' " +
 		"-c model_reasoning_effort=high --search --no-alt-screen -c=notice.x=true --model=y"
 	for _, sandbox := range []string{"--sandbox workspace-write", "-s workspace-write", "--sandbox=workspace-write",
 		"-sworkspace-write", "-s=workspace-write", "--sandbox 'workspace-write'", `-c sandbox_mode="workspace-write"`,
@@ -24,6 +25,12 @@ func TestKeyLineLiftsAWorkspaceWriteSandbox(t *testing.T) {
 	plain := "codex -c sandbox_workspace_write.network_access=true -m sol"
 	if got, err := keyLine(plain); err != nil || got != plain {
 		t.Errorf("a line with no sandbox mode: %q, %v", got, err)
+	}
+	for _, approval := range []string{"-a on-request", "-a never", "--ask-for-approval=on-request", "-anever",
+		`-c approval_policy="on-request"`, `-c 'approval_policy={granular={sandbox_approval=true}}'`} {
+		if got, err := keyLine("codex " + approval + " -m sol"); err != nil || got != "codex -m sol" {
+			t.Errorf("%s: %q, %v", approval, got, err)
+		}
 	}
 	line := "codex --sandbox workspace-write -a on-request -c approvals_reviewer=auto_review -c sandbox_workspace_write.network_access=true -m gpt -c model_reasoning_effort=high"
 	config, err := keyLineConfig(line)
@@ -58,8 +65,6 @@ func TestKeyLineRefusals(t *testing.T) {
 		{"codex prompt", "has prompt, which a session on an API key cannot run with: it is not an option"},
 		{"codex -m", "-m has no value"},
 		{"codex --search=yes", "--search takes no value"},
-		{"codex -a untrusted", `approval policy is "untrusted"`},
-		{`codex -c 'approval_policy={granular={}}'`, "approval policy is"},
 		{"codex -c model_provider=azure", "it sets model_provider, which a keyed session does not"},
 		{"codex --config model_providers.x.base_url=http://h", "it sets model_providers.x.base_url"},
 		{"codex -c openai_base_url=http://h", "it sets openai_base_url"},

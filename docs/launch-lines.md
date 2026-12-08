@@ -23,13 +23,13 @@ tiers.light    = { model = "gpt-6-luna",  effort = "medium" }
 
 Rules for the lines:
 
-- **Effort:** `minimal`, `low`, `medium` or `high`; the config refuses
-  anything above `high`.
+- **Effort:** `minimal`, `low`, `medium` or `high`, nothing above.
 - **Claude:** keep `--permission-mode auto`, whose classifier decides most
-  actions without a prompt, and `-n {title} --remote-control {title}`.
+  actions, and `-n {title} --remote-control {title}`.
 - **Codex:** keep the `workspace-write` sandbox with auto-review deciding
   what crosses it (never `approval_policy = "never"`, which leaves it nothing
-  to review), and keep network access, for `gh` and `git push`. Set no
+  to review), and network access, for `gh` and `git push`. Set no
   writable root and no `--add-dir`: a joined session refuses both, so such a
   line keeps sessions embedded, and `spawn` warns. Keyed, spawn drops the
-  sandbox flag and refuses what `internal/harness/codex/keyline.go` disallows.
+  sandbox and approval flags (no command may escalate; Go's caches are
+  writable) and refuses what `internal/harness/codex/keyline.go` disallows.

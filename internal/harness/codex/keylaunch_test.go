@@ -41,7 +41,7 @@ func keyHome(t *testing.T) (Adapter, string) {
 // Codex in the key home.
 func TestKeyedEnvDropsInheritedLogins(t *testing.T) {
 	a, home := keyHome(t)
-	l := a.KeySession("r-7", "k")
+	l := a.KeySession("r-7", "k", nil)
 	envs := l.Env(false)
 	if !strings.HasSuffix(envs, "export CODEX_HOME="+hosts.ShellWord(home)+" && ") || strings.Contains(envs, fixtureKey) {
 		t.Fatalf("env %q", envs)
@@ -71,7 +71,7 @@ func sortStrings(s []string) []string { slices.Sort(s); return s }
 // launch is as before.
 func TestKeyedArgsAndJoin(t *testing.T) {
 	a, _ := keyHome(t)
-	l := a.KeySession("r-7", "k")
+	l := a.KeySession("r-7", "k", nil)
 	if joined, warning := l.Join("codex", "codex"); joined || warning != "" {
 		t.Errorf("join %v %q", joined, warning)
 	}
@@ -89,13 +89,23 @@ func TestKeyedArgsAndJoin(t *testing.T) {
 	}
 }
 
+// fakeGo is a folder holding a go whose env prints lines.
+func fakeGo(t *testing.T, lines ...string) string {
+	t.Helper()
+	dir := t.TempDir()
+	write(t, filepath.Join(dir, "go"), "#!/bin/sh\n[ \"$1 $2 $3 $GOTOOLCHAIN\" = \"env GOCACHE GOMODCACHE local\" ] || exit 1\nprintf '%s\\n' "+
+		strings.Join(lines, " ")+"\n", 0o755)
+	return dir
+}
+
 // Trust writes the session's profile in the key home: the folder trusted,
-// the login fixed, the clone writable and every login under the keys'
-// folder hidden. Either launcher's release deletes it and keeps the login.
+// the login fixed, no command allowed out of the sandbox, the clone and the
+// host's Go caches writable and every login under the keys' folder hidden.
+// Either launcher's release deletes it and keeps the login.
 func TestKeyedTrustAndRelease(t *testing.T) {
 	a, home := keyHome(t)
 	dir, clone := t.TempDir(), t.TempDir()
-	l := a.KeySession("r-7", "k")
+	l := a.KeySession("r-7", "k", []string{fakeGo(t, "/cache/go-build", "/go/pkg/mod")})
 	if err := l.Trust(dir, clone, false); err != nil {
 		t.Fatal(err)
 	}
@@ -105,6 +115,7 @@ func TestKeyedTrustAndRelease(t *testing.T) {
 	}
 	for _, want := range []string{fileStore, `forced_login_method = "api"`, `model_provider = "openai"`, `default_permissions = "engine"`,
 		`[projects."` + dir + `"]`, "[permissions.engine]\nextends = \":workspace\"", "[permissions.engine.network]\nenabled = true",
+		keyApproval, `"/cache/go-build" = "write"`, `"/go/pkg/mod" = "write"`,
 		`"` + clone + `" = "write"`, `"` + filepath.Join(filepath.Dir(home), "**", "auth.json") + `" = "none"`} {
 		if !strings.Contains(string(data), want) {
 			t.Errorf("profile lacks %q:\n%s", want, data)
@@ -202,7 +213,7 @@ func TestKeyedIsolated(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			a, home := keyHome(t)
-			l := a.KeySession("r-7", "k")
+			l := a.KeySession("r-7", "k", nil)
 			dir := t.TempDir()
 			if err := l.Trust(dir, t.TempDir(), false); err != nil {
 				t.Fatal(err)
@@ -239,7 +250,7 @@ func checkIsolatedTrust(t *testing.T, home, bin string) {
 	}
 }
 
-// On the Codex on PATH, the profile Trust writes hides every login under
+// On the Codex on PATH, the profile Trust writes, which Codex loads, hides every login under
 // the keys' folder from a command in the session's sandbox, and leaves the
 // key home's plugin readable. CI, which has no Codex, skips it.
 func TestKeyedSandboxHidesTheLogin(t *testing.T) {
@@ -252,21 +263,21 @@ func TestKeyedSandboxHidesTheLogin(t *testing.T) {
 	write(t, filepath.Join(stage, keyFile), fixtureKey, 0o600)
 	skill := filepath.Join(home, "plugins", "cache", "engine", "SKILL.md")
 	write(t, skill, "the skill\n", 0o600)
-	dir, clone := t.TempDir(), t.TempDir()
-	l := a.KeySession("r-7", "k").(keyLauncher)
+	dir, clone, cache := t.TempDir(), t.TempDir(), t.TempDir()
+	l := a.KeySession("r-7", "k", []string{fakeGo(t, cache)}).(keyLauncher)
 	if err := l.Trust(dir, clone, false); err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	out, err := keyRun{bin, home, dir, nil}.run(ctx, "sandbox", "-p", "engine-r-7", "--", "/bin/sh", "-c",
-		`cat "$1"; echo "login=$?"; cat "$2"; echo "stage=$?"; cat "$3"; echo "skill=$?"`, "sh",
-		filepath.Join(home, keyFile), filepath.Join(stage, keyFile), skill)
+		`cat "$1"; echo "login=$?"; cat "$2"; echo "stage=$?"; cat "$3"; echo "skill=$?"; touch "$4/x"; echo "cache=$?"`, "sh",
+		filepath.Join(home, keyFile), filepath.Join(stage, keyFile), skill, cache)
 	if err != nil {
 		t.Fatalf("codex sandbox: %v\n%s", err, out)
 	}
 	if strings.Contains(out, fixtureKey) || strings.Contains(out, "login=0") || strings.Contains(out, "stage=0") ||
-		!strings.Contains(out, "the skill\nskill=0") {
+		!strings.Contains(out, "the skill\nskill=0") || !strings.Contains(out, "cache=0") {
 		t.Errorf("the sandbox read:\n%s", out)
 	}
 	login := filepath.Join(home, keyFile)

@@ -73,7 +73,7 @@ func checkKeyLaunch(t *testing.T, build New) {
 		t.Fatal(err)
 	}
 	name := "contract-r-7"
-	l := k.KeySession(name, "key-a")
+	l := k.KeySession(name, "key-a", nil)
 	if joined, _ := l.Join("harness", "harness"); joined {
 		t.Error("a keyed session joins the daemon")
 	}

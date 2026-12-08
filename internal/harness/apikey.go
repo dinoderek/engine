@@ -41,8 +41,9 @@ type APIKeyed interface {
 	// own output.
 	SmokeKey(ctx context.Context, bin, dir string) error
 	// KeySession is the launch of the session called name on the key called
-	// key, whose login is ready.
-	KeySession(name, key string) KeyLauncher
+	// key, whose login is ready; path is what the window puts first on PATH,
+	// where the session finds the host's tools.
+	KeySession(name, key string, path []string) KeyLauncher
 }
 
 // KeyLauncher is the launch of one session on a named API key. It runs the

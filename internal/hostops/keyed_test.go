@@ -167,7 +167,7 @@ func TestRealKeyedSpawn(t *testing.T) {
 	tm := privateTmux(t)
 	h := newHome(t, "mac")
 	keyHome := keyedHome(t, h, "hide")
-	editHosts(`launch = "{bin} -c sandbox_workspace_write`, `launch = "{bin} --sandbox workspace-write -c sandbox_workspace_write`)(t, h)
+	editHosts(`launch = "{bin} -c sandbox_workspace_write`, `launch = "{bin} --sandbox workspace-write -a on-request -c sandbox_workspace_write`)(t, h)
 	// The tmux server's environment, which the window inherits.
 	t.Setenv("OPENAI_API_KEY", "sk-inherited-host-key")
 	t.Setenv("OPENAI_BASE_URL", "http://elsewhere.invalid")
@@ -211,12 +211,12 @@ func TestRealKeyedSpawn(t *testing.T) {
 }
 
 // checkKeyedWindow reads what the fake session recorded: it ran in the key
-// home, on its profile, without the line's sandbox mode or a hook trust
-// bypass, and with no inherited key, endpoint or home.
+// home, on its profile, without the line's sandbox mode, approval policy or
+// a hook trust bypass, and with no inherited key, endpoint or home.
 func checkKeyedWindow(t *testing.T, h home, keyHome, argv string) {
 	t.Helper()
 	args := strings.Join(lines(t, argv), " ")
-	if !strings.Contains(args, "-p engine-r-7 --") || strings.Contains(args, "--sandbox") || strings.Contains(args, "hook-trust") ||
+	if !strings.Contains(args, "-p engine-r-7 --") || strings.Contains(args, "--sandbox") || strings.Contains(args, "hook-trust") || strings.Contains(args, "on-request") ||
 		strings.Contains(args, "--remote") || strings.Contains(args, fixtureKey) || strings.Contains(args, "sk-inherited") {
 		t.Errorf("argv %s", args)
 	}
