@@ -48,7 +48,7 @@ func CheckAPIKeys(cfg *hosts.Config, set Adapters) error {
 // CheckAPIKey checks a task's selection of the key called name for its
 // harness against the config and the adapters: the declaration's checks
 // (hosts.Config.CheckAPIKey), then the harness's support for named keys.
-// Creation, edits, dispatch and launch all run it.
+// Task creation and edits run it.
 func CheckAPIKey(cfg *hosts.Config, set Adapters, name, harness string) error {
 	if err := cfg.CheckAPIKey(name, harness); err != nil {
 		return err
