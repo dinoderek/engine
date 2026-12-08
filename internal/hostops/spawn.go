@@ -168,7 +168,7 @@ func (s spawn) open(d Deps, clone session.Clone, wt session.Worktree, u *undo) (
 		return Spawned{}, err
 	}
 	command := launchCommand(s.h.Name(), s.l, launch{line: line, dir: wt.Path, runDir: s.runDir, mode: s.Mode, kickoff: kickoff, joined: joined, control: s.control, path: path})
-	opened, err := d.Tmux.Open(session.Window{Name: s.name, Dir: wt.Path, Command: command, Log: log})
+	opened, err := d.Tmux.Open(session.Window{Name: s.name, Dir: wt.Path, Command: command, Log: log, RunID: s.RunID})
 	if err != nil {
 		return Spawned{}, fmt.Errorf("open the tmux window: %w", err)
 	}

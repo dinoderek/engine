@@ -156,6 +156,9 @@ func (f *tmuxFake) run(name string, args ...string) (string, error) {
 		}
 		return "@9 %9\n", nil
 	case "display-message":
+		if strings.Contains(line, "@engine-run-id") {
+			return "\n", nil
+		}
 		if f.serverPid == "" {
 			return "", &session.ExitError{Command: "tmux display-message", Code: 1, Stderr: "no server running on /tmp/tmux-1/default"}
 		}

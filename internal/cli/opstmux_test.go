@@ -16,9 +16,9 @@ import (
 
 // paneWindow is one window of a host's fake tmux server.
 type paneWindow struct {
-	id, pane, name, dir, command, log string
-	dead                              bool
-	code                              int
+	id, pane, name, dir, command, log, runID string
+	dead                                     bool
+	code                                     int
 	// screen is what capture-pane shows; input is text typed and not yet
 	// sent, and sent is every line Enter sent, in order.
 	screen, input string
@@ -82,6 +82,10 @@ func (p *paneServer) run(_ string, args ...string) (string, error) {
 		p.next++
 		w.pane = fmt.Sprintf("%%%d", p.next)
 		return w.pane + "\n", nil
+	case "set-option":
+		if args[len(args)-2] == "@engine-run-id" {
+			p.byTarget(args[slices.Index(args, "-t")+1]).runID = args[len(args)-1]
+		}
 	case "pipe-pane":
 		w := p.byTarget(args[2])
 		w.log = strings.Trim(strings.TrimPrefix(strings.ReplaceAll(args[3], "##", "#"), "cat >> "), "'")
@@ -104,6 +108,8 @@ func (p *paneServer) read(args []string) (string, error) {
 		return fmt.Sprintf("%d\n", p.pid), nil
 	case args[0] == "display-message" && args[len(args)-1] == "#{start_time}":
 		return "1000\n", nil
+	case args[0] == "display-message" && args[len(args)-1] == "#{@engine-run-id}":
+		return p.byTarget(args[slices.Index(args, "-t")+1]).runID + "\n", nil
 	case args[0] == "display-message":
 		return "0\n", nil
 	case args[0] == "capture-pane":

@@ -2,6 +2,7 @@ package hostops
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -167,7 +168,11 @@ func ReadStatus(d Deps) (Status, error) {
 	}
 	s := Status{Slots: host.Slots(), HeavySlots: host.HeavySlots(), Windows: []Window{}, Runs: []Run{}, TmuxStart: start, TmuxKnown: known}
 	runs, err := session.LatestRuns(d.Home)
-	if err != nil {
+	if runs == nil {
+		runs = map[string]session.Run{}
+	}
+	marked, markErr := d.markedRuns(windows, runs)
+	if err := errors.Join(err, markErr); err != nil {
 		s.RunsError = err.Error()
 	}
 	states := s.observe(adapters, host, windows, runs, d.clock())
@@ -176,7 +181,8 @@ func ReadStatus(d Deps) (Status, error) {
 	s.readServer(d)
 	for _, w := range windows {
 		out := window(w, runs, states, codes)
-		if serverPID > 0 && s.RunsError == "" && screenAllowed(out, runs[w.Name], len(cfg.APIKeys) > 0) &&
+		id, read := marked[w.ID]
+		if serverPID > 0 && s.RunsError == "" && read && screenAllowed(out, runs[w.Name], id, len(cfg.APIKeys) > 0) &&
 			(out.State != session.StateWorking || quiet(out.LastActivity, d.clock())) {
 			out.Screen, _ = d.Tmux.CapturePane(w.PaneID, ScreenLines)
 		}
@@ -242,12 +248,6 @@ func window(w session.WindowInfo, runs map[string]session.Run, states map[string
 		}
 	}
 	return out
-}
-
-// On a keyed fleet an unverified window may be starting a keyed session.
-// A previous run can share its name, so capture requires a matching target.
-func screenAllowed(w Window, run session.Run, keyedFleet bool) bool {
-	return w.APIKeyName == "" && (!keyedFleet || run.Record.Tmux == session.Name+":"+w.ID)
 }
 
 // listRuns is the newest run of each session name, sorted by name. An

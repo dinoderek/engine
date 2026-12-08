@@ -103,6 +103,12 @@ func InputLine(screen string) (string, bool) {
 	return "", false
 }
 
+// PaneRunID reads the Engine run identity written on the pane's window.
+func (t *Tmux) PaneRunID(pane string) (string, error) {
+	out, err := t.tmux("display-message", "-p", "-t", pane, "#{@engine-run-id}")
+	return strings.TrimSpace(out), err
+}
+
 // Capture returns the last n lines of the screen of the window with id,
 // trailing blank lines dropped.
 func (t *Tmux) Capture(id string, n int) (string, error) {
