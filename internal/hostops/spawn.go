@@ -1,6 +1,7 @@
 package hostops
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/dinoderek/engine/internal/harness"
 	"github.com/dinoderek/engine/internal/hosts"
+	"github.com/dinoderek/engine/internal/keys"
 	"github.com/dinoderek/engine/internal/session"
 )
 
@@ -34,6 +36,10 @@ type SpawnRequest struct {
 	// Heavy is true when the task, by its card or its repository, requires a
 	// heavy capability.
 	Heavy bool
+	// APIKeyName names the key, declared under hosts.toml's [api_keys], the
+	// session runs on instead of its harness's usual sign-in; empty runs
+	// without one. It is omitted when empty, like Resume.
+	APIKeyName string `json:",omitempty"`
 	// Resume is true when the task had an earlier attempt, so a branch
 	// origin already has is the task's own work and the worktree opens on
 	// it. It is omitted when false, so a host that predates it still takes
@@ -268,6 +274,11 @@ func checkSpawn(d Deps, r SpawnRequest) (spawn, error) {
 	if s.bin, err = checkHarness(s.host, s.h.Name(), d.Home); err != nil {
 		return spawn{}, err
 	}
+	if s.APIKeyName != "" {
+		if s.l, err = s.checkKey(d); err != nil {
+			return spawn{}, err
+		}
+	}
 	taken, err := d.Tmux.HasWindow(s.name)
 	if err != nil {
 		return spawn{}, refuse("cannot list the tmux windows: %v", err)
@@ -332,7 +343,38 @@ func (s spawn) record(wt session.Worktree, window, log string, d Deps) session.R
 		Schema:  session.RecordSchema, RunID: s.RunID, Repo: s.repo.String(),
 		Task: session.Ref{Repo: s.repo.String(), Number: s.Task}.String(), Feature: s.Feature,
 		Host: s.host.Name, Harness: s.h.Name(), Tier: s.Tier, Model: s.Model, Effort: s.Effort,
-		Mode: s.Mode, Heavy: s.Heavy, Name: s.name, Title: s.Title, Tmux: session.Name + ":" + window,
+		Mode: s.Mode, Heavy: s.Heavy, Name: s.name, Title: s.Title, APIKeyName: s.APIKeyName, Tmux: session.Name + ":" + window,
 		Branch: wt.Branch, Worktree: wt.Path, PaneLog: log, Spawned: d.Now().UTC(),
 	}
+}
+
+// checkKey refuses a session on a named key that this host cannot run: the
+// key is not declared for this host and the request's harness, the
+// harness's adapter cannot run on one, or its login here is not ready. It
+// reads only local files and the harness's offline login status, and
+// returns the keyed launch.
+func (s spawn) checkKey(d Deps) (harness.Launcher, error) {
+	adapters, err := d.adapters()
+	if err != nil {
+		return nil, err
+	}
+	kd := keys.Deps{Home: d.Home, Harnesses: adapters, UID: os.Getuid()}
+	if err := keys.Ready(context.Background(), kd, s.APIKeyName, s.h.Name()); err != nil {
+		return nil, s.keyRefusal(err)
+	}
+	k, ok := harness.Keyed(adapters, s.h.Name())
+	if !ok {
+		return nil, s.keyRefusal(fmt.Errorf("harness %q cannot run on a named API key", s.h.Name()))
+	}
+	if err := k.CheckKeyLaunch(s.cfg.Harnesses[s.h.Name()].Launch); err != nil {
+		return nil, s.keyRefusal(err)
+	}
+	return k.KeySession(s.name, s.APIKeyName), nil
+}
+
+// keyRefusal is the refusal of a keyed session for why, naming the host and
+// the key: the host's own setup, so a retry changes nothing until it is
+// fixed.
+func (s spawn) keyRefusal(why error) error {
+	return refuseConfig("host %s cannot run a session on api key %q: %v", s.host.Name, s.APIKeyName, why)
 }

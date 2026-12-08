@@ -40,8 +40,11 @@ func (a Adapter) KeyHome(name string) string {
 	return filepath.Join(a.env.Home, filepath.FromSlash(KeysDir), name)
 }
 
+// keyFile is Codex's file-backed login, in its home.
+const keyFile = "auth.json"
+
 // KeyFile is Codex's file-backed login.
-func (Adapter) KeyFile() string { return "auth.json" }
+func (Adapter) KeyFile() string { return keyFile }
 
 // EnrollKey runs `codex login --with-api-key` in dir, with the key on stdin.
 func (Adapter) EnrollKey(ctx context.Context, bin, dir string, key io.Reader) error {
@@ -58,7 +61,7 @@ func (Adapter) EnrollKey(ctx context.Context, bin, dir string, key io.Reader) er
 // KeyReady reads dir's auth.json, then asks `codex login status`, which
 // checks nothing over the network.
 func (Adapter) KeyReady(ctx context.Context, bin, dir string) error {
-	if err := readKeyLogin(filepath.Join(dir, "auth.json")); err != nil {
+	if err := readKeyLogin(filepath.Join(dir, keyFile)); err != nil {
 		return err
 	}
 	out, err := keyRun{bin, dir, dir, nil}.run(ctx, "login", "status", "-c", fileStore)
@@ -90,7 +93,7 @@ func readKeyLogin(path string) error {
 	}
 	switch {
 	case l.Mode != "" && l.Mode != "apikey":
-		return fmt.Errorf("%s is a %s login, not an API key", path, l.Mode)
+		return fmt.Errorf("%s is not an API key login", path)
 	case l.Key == "":
 		return fmt.Errorf("%s holds no API key", path)
 	}

@@ -25,6 +25,8 @@ type Target struct {
 	// Before are the names of the steps the report numbers ahead of the
 	// adapter's own: the core's.
 	Before []string
+	// Keys are APIKeys' answer, for every harness.
+	Keys []string
 
 	steps []string
 }
@@ -60,6 +62,7 @@ func (t *Target) Rerun() string {
 func (t *Target) Missing(tool string) bool { return slices.Contains(t.Absent, tool) }
 func (t *Target) Plugin() string           { return t.Version }
 func (t *Target) Host() hosts.Host         { return t.Entry }
+func (t *Target) APIKeys(string) []string  { return t.Keys }
 
 // Ref numbers the steps as the report does: Before first, then the
 // adapter's.

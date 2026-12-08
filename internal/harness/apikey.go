@@ -40,6 +40,17 @@ type APIKeyed interface {
 	// the API accepted it, else a reason that holds none of the harness's
 	// own output.
 	SmokeKey(ctx context.Context, bin, dir string) error
+	// CheckKeyLaunch rejects host launch options that select a different
+	// authentication route or start a session outside the key's home.
+	CheckKeyLaunch(line string) error
+	// KeySession is the launch of the session called name on the key called
+	// key, whose login is ready. It runs the harness in the key's home, on
+	// its stored login alone: its Env drops every inherited key, endpoint
+	// and login setting, and no key reaches the window's environment or
+	// arguments. Its Join answers no: a keyed session never joins the
+	// remote-control daemon. Its Release, like any launcher's, deletes only
+	// the session's own files, never a login.
+	KeySession(name, key string) Launcher
 }
 
 // Keyed returns the adapter called name, in set, when it can run a session

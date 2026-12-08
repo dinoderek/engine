@@ -20,7 +20,7 @@ internal/harness/claude	only	internal/harness,internal/hosts,internal/session
 internal/harness/codex	only	internal/harness,internal/hosts,internal/session
 internal/harness/harnesstest	only	internal/harness,internal/hosts,internal/session
 internal/harness/registry	only	internal/harness,internal/harness/claude,internal/harness/codex
-internal/hostops	only	internal/harness,internal/hosts,internal/session,internal/version
+internal/hostops	only	internal/harness,internal/hosts,internal/keys,internal/session,internal/version
 internal/keys	only	internal/harness,internal/hosts
 internal/remote	only	internal/hostops,internal/session
 internal/start	only	internal/harness,internal/harness/registry,internal/hostops,internal/hosts,internal/remote,internal/session

@@ -22,8 +22,9 @@ ops, each printing one JSON object:
   sync-repo --repo <owner/repo>      sync engine's clone of a repo
   spawn --repo <owner/repo> --task <n> --mode hands-off|gated --model <m>
         --effort <e> --run-id <id> [--harness <name>] [--tier <t>]
-        [--feature <owner/repo#n>] [--heavy]
-                                     launch a session; the kickoff is on stdin
+        [--feature <owner/repo#n>] [--heavy] [--api-key-name <name>]
+                                     launch a session, on the named API key
+                                     when given; the kickoff is on stdin
   status                             windows and their sessions' states, newest
                                      runs, quota, free slots and free heavy
                                      slots, and harnesses that cannot launch
@@ -152,6 +153,7 @@ func dispatch(op string, args []string, d Deps, in io.Reader) (any, error) {
 		fs.StringVar(&req.Effort, "effort", "", "")
 		fs.StringVar(&req.RunID, "run-id", "", "")
 		fs.BoolVar(&req.Heavy, "heavy", false, "")
+		fs.StringVar(&req.APIKeyName, "api-key-name", "", "")
 	case "collect":
 		fs.StringVar(&req.RunID, "run-id", "", "")
 	case "typed":

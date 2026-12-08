@@ -83,9 +83,14 @@ func (w *failQuotaWriter) Write(p []byte) (int, error) {
 func TestCodexQuotaProcess(t *testing.T) {
 	h := t.TempDir()
 	bin := filepath.Join(h, "codex")
+	t.Setenv("CODEX_HOME", filepath.Join(h, "operator"))
+	t.Setenv("OPENAI_BASE_URL", "http://127.0.0.1:1/v1")
+	t.Setenv("CODEX_API_KEY", "fixture-key")
 	write(t, bin, `#!/bin/sh
 [ "$1 $2 $3" = 'app-server --listen stdio://' ] || exit 2
 [ "$CODEX_HOME" = "$0.home" ] || exit 3
+[ "$OPENAI_BASE_URL" = 'http://127.0.0.1:1/v1' ] || exit 4
+[ "$CODEX_API_KEY" = 'fixture-key' ] || exit 5
 read -r init
 printf '%s\n' '{"id":1,"result":{}}'
 read -r initialized

@@ -58,6 +58,9 @@ func (s SSH) Spawn(r hostops.SpawnRequest) (hostops.Spawned, error) {
 	if r.Heavy {
 		args = append(args, "--heavy")
 	}
+	if r.APIKeyName != "" {
+		args = append(args, "--api-key-name", r.APIKeyName)
+	}
 	var reply hostops.Spawned
 	return reply, s.call("spawn", args, r.Kickoff, &reply)
 }

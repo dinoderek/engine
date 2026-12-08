@@ -71,6 +71,11 @@ func (c *codexState) retain(b *box, cmd string, out, errOut io.Writer) (int, boo
 		}
 		return 0, true
 	}
+	for key := range c.keyPlugins {
+		if code, ok := c.retainIn(b, c.home+"/"+KeysDir+"/"+key, cmd, out, errOut); ok {
+			return code, true
+		}
+	}
 	return c.retainIn(b, c.engineHome(), cmd, out, errOut)
 }
 

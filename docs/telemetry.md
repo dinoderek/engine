@@ -5,16 +5,15 @@
 ## Run record
 
 Each run has a directory on its host, `~/.local/share/engine/runs/<run-id>/`.
-The host reads it, and the coordinator reads it through the `collect` and
+The host reads it, and the coordinator through the `collect` and
 `status` host ops; nothing is uploaded but the tail of a just-ended run's `pane.log`, which `status` returns.
 
-`run.json` is the run's index, written once by the host's `spawn` op
+`run.json` is the run's index, written once by `spawn`
 with the caller's identity, the session name, tmux target, branch, worktree,
-pane log path and spawn time; `Record` in `internal/session/record.go` holds
-the field names. Run IDs are `<repo>-<task>-<UTC yyyymmddThhmmssZ>`, using
-launch time. A preflight check's directory, `check-<time>`, stays, with no
+pane log path, spawn time and any API key's name (never the key nor its path); `Record` in `internal/session/record.go` holds
+the field names. Run IDs are `<repo>-<task>-<UTC launch yyyymmddThhmmssZ>`. A preflight check's directory, `check-<time>`, stays, with no
 `run.json`.
-A hook that finds no `ENGINE_RUN_DIR` scans these directories for the
+A hook without `ENGINE_RUN_DIR` scans these directories for the
 `run.json` whose worktree holds the event's `cwd`.
 
 The directory also holds `pane.log` (the window's raw output) and
@@ -27,7 +26,7 @@ newest quota reading a harness's hooks record. Each adapter may keep its own
 files there, named in its package under `internal/harness/`; the prompt
 hook's in `pane-input.md`.
 
-The coordinator logs each resume attempt with the task, timestamp and
+The coordinator logs each resume with the task, timestamp and
 `resumed-for=<resets_at>`, and its notes retain the attempt and limit-alert
-times per reset and session. For recovery semantics, load `session-signals.md`,
+times per reset and session. For recovery, load `session-signals.md`,
 "Limit recovery".
