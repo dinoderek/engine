@@ -174,10 +174,18 @@ func (s Service) reserve(tx *Tx, a Actor, r Request) (Response, error) {
 	if err := dispatchTarget(tx, item, r.Body, r.State); err != nil {
 		return Response{}, err
 	}
+	return s.reserveAttempt(tx, a, r, item)
+}
+
+func (s Service) reserveAttempt(tx *Tx, a Actor, r Request, item Item) (Response, error) {
+	key, pinned := DispatchAuthentication(item, tx.attempt(item.Attempt))
+	if key != "" && pinned != r.State {
+		return Response{}, problem(409, "api key %q is pinned to harness %q, not %q", key, pinned, r.State)
+	}
 	id := tx.NextID("a")
 	repo := tx.item(item.Repo)
 	_, name, _ := cutSlug(repo.Slug)
-	at := Attempt{ID: id, Item: item.ID, Host: r.Body, Harness: r.State, APIKeyName: item.APIKeyName, RunID: fmt.Sprintf("%s-%d-%s", name, Number(item.ID), id), State: "dispatching", Started: s.now()}
+	at := Attempt{ID: id, Item: item.ID, Host: r.Body, Harness: r.State, APIKeyName: key, RunID: fmt.Sprintf("%s-%d-%s", name, Number(item.ID), id), State: "dispatching", Started: s.now()}
 	secret := Secret()
 	tx.PutCredential(digest([]byte(secret)), Actor{Name: id, Role: "worker", Attempt: id})
 	tx.PutAttempt(at)
@@ -191,6 +199,16 @@ func (s Service) reserve(tx *Tx, a Actor, r Request) (Response, error) {
 	tx.PutItem(item)
 	tx.AppendUpdate(a, r, "dispatch", dispatchText(at, r.Rule), s.now())
 	return Response{Item: &item, Attempt: &at, Credential: secret}, nil
+}
+
+// DispatchAuthentication returns the selector and harness for a new dispatch.
+// After a keyed attempt has been recorded, recovery keeps its billing route
+// and harness even when an inactive task's card was edited.
+func DispatchAuthentication(item Item, at Attempt) (key, harness string) {
+	if at.APIKeyName != "" && (at.Window != "" || at.Reason != "") {
+		return at.APIKeyName, at.Harness
+	}
+	return item.APIKeyName, item.Harness
 }
 
 // NewStartHold is the open plan question that holds task id from starting,

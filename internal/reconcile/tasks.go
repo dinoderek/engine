@@ -41,13 +41,14 @@ func placements(v View) ([]Item, []Placement) {
 // task avoids the host and harness of each launch refused for the host's
 // own setup.
 func want(t Item) Want {
-	w := Want{ID: t.ID, Repo: t.Repo, Requires: control.Requires(control.Item{Requires: t.RepoRequires}, t.Item), Harness: t.Harness, Refused: t.Refused}
+	key, harness := control.DispatchAuthentication(t.Item, t.Current)
+	w := Want{ID: t.ID, Repo: t.Repo, Requires: control.Requires(control.Item{Requires: t.RepoRequires}, t.Item), Harness: harness, APIKeyName: key, Refused: t.Refused}
 	at := t.Current
 	if !at.Moved() {
 		at = t.Moved
 	}
 	if at.Moved() {
-		if at.MoveHarness != "" {
+		if at.MoveHarness != "" && (key == "" || at.MoveHarness == harness) {
 			w.Harness, w.Pin = at.MoveHarness, control.RuleMove
 		}
 		w.Host, w.Avoid = at.MoveHost, at.Host

@@ -24,6 +24,10 @@ type Service struct {
 	// harness against the fleet config; nil refuses every selection. A
 	// *Problem it returns keeps its status; any other error is a 400.
 	CheckAPIKey func(name, harness string) error
+	// CheckAPIKeyHost validates the current declaration before a keyed move.
+	CheckAPIKeyHost func(name, harness, host string) error
+	// PlacementWait is the latest placement reason for a keyed task.
+	PlacementWait func(Item) string
 }
 
 // write runs fn in the store's one writing transaction.
@@ -167,7 +171,7 @@ func (s Service) apply(tx *Tx, a Actor, r Request) (Response, error) {
 	case "host-status":
 		return s.hostStatus(a)
 	case "get", "list", "attempts":
-		return read(tx, a, r)
+		return s.readItems(tx, a, r)
 	case "updates", "inbox", "say", "ask", "reply", "ack", "resolve":
 		return s.messages(tx, a, r)
 	case "ack-all":
@@ -223,12 +227,16 @@ func get(tx *Tx, id string) (Response, error) {
 	return out, nil
 }
 
-func read(tx *Tx, a Actor, r Request) (Response, error) {
+func (s Service) readItems(tx *Tx, a Actor, r Request) (Response, error) {
 	if r.ID != "" && !readable(tx, a, r.ID) {
 		return Response{}, problem(403, "item is outside this execution's read scope")
 	}
 	if r.Op == "get" {
-		return get(tx, r.ID)
+		out, err := get(tx, r.ID)
+		if err == nil {
+			s.describeKeyedTask(tx, out.Item)
+		}
+		return out, err
 	}
 	out := Response{}
 	if r.Op == "attempts" {
@@ -246,7 +254,9 @@ func read(tx *Tx, a Actor, r Request) (Response, error) {
 	}
 	for _, item := range items {
 		if readable(tx, a, item.ID) {
-			out.Items = append(out.Items, withStatus(tx, item))
+			item = withStatus(tx, item)
+			s.describeKeyedTask(tx, &item)
+			out.Items = append(out.Items, item)
 		}
 	}
 	sort.Slice(out.Items, func(i, j int) bool { return Number(out.Items[i].ID) < Number(out.Items[j].ID) })

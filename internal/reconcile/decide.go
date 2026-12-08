@@ -151,7 +151,7 @@ func stall(t Item, at time.Time, text string) []Action {
 // limit is a limited session's resume or alert, unless it is at a hard
 // stop.
 func limit(v View, t Item) []Action {
-	if t.state() == "needs-human" || t.Session == nil {
+	if t.Current.APIKeyName != "" || t.state() == "needs-human" || t.Session == nil {
 		return nil
 	}
 	s := *t.Session

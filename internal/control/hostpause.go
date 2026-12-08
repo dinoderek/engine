@@ -82,21 +82,29 @@ func dispatchTarget(tx *Tx, item Item, host, harness string) error {
 // moved blind. Tasks already moved are not moved again, so a repeat moves only
 // what started since.
 func (s Service) moveHost(tx *Tx, a Actor, r Request) (Response, error) {
+	return s.moveHostTasks(tx, a, r, false)
+}
+
+func (s Service) moveHostTasks(tx *Tx, a Actor, r Request, subscriptionOnly bool) (Response, error) {
 	if err := s.hostTarget(tx, a, r, false); err != nil {
 		return Response{}, err
 	}
 	if r.Move == nil || r.Move.Host != "" {
 		return Response{}, problem(400, "a host move names its harness filter, even if empty, and no destination")
 	}
-	tasks := hostTasks(tx, r.ID, r.Move.Harness)
-	if len(tasks) > 0 && !r.Move.Confirm && !s.fleet().read(r.ID) {
+	tasks := hostTasks(tx, r.ID, r.Move.Harness, subscriptionOnly)
+	fleet := s.fleet()
+	if err := s.checkHostMove(tx, fleet, tasks); err != nil {
+		return Response{}, err
+	}
+	if len(tasks) > 0 && !r.Move.Confirm && !fleet.read(r.ID) {
 		return Response{}, &Problem{Status: 409, Reason: ReasonMoveUnconfirmed, Message: fmt.Sprintf(
 			"the coordinator's latest pass did not read host %s: the sessions of its %d tasks (%s) may still be running and pushing to their branches, "+
 				"though their credentials are revoked; confirm to move them anyway", r.ID, len(tasks), strings.Join(tasks, ", "))}
 	}
 	change := s.setPaused(tx, r.ID, true)
 	for _, id := range tasks {
-		_, err := s.moveTask(tx, a, Request{Op: "task-move", ID: id, Move: &MoveRequest{Confirm: true}})
+		_, err := s.moveTaskOn(tx, a, Request{Op: "task-move", ID: id, Move: &MoveRequest{Confirm: true}}, fleet, true)
 		var p *Problem
 		switch {
 		case err == nil:
@@ -110,13 +118,31 @@ func (s Service) moveHost(tx *Tx, a Actor, r Request) (Response, error) {
 	return Response{Host: &change}, nil
 }
 
+// checkHostMove preflights every keyed destination before any task is ended
+// or the source host is paused, including moves from an answered question.
+func (s Service) checkHostMove(tx *Tx, fleet HostStatus, tasks []string) error {
+	for _, id := range tasks {
+		at := tx.attempt(tx.item(id).Attempt)
+		if at.State == "dispatching" && !RefusedDispatch(at) {
+			continue // still in flight, so the host move leaves it where it is
+		}
+		if err := s.checkMoveTarget(fleet, at, MoveRequest{}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // hostTasks lists, in task order, the tasks whose current attempt is a live
 // or starting session on host, only those of harness when it is set. A
 // refused dispatch the operator already stopped or moved (Attempt.Ending)
 // is left out: it ends on the next pass.
-func hostTasks(tx *Tx, host, harness string) []string {
+func hostTasks(tx *Tx, host, harness string, subscriptionOnly bool) []string {
 	var out []string
 	for _, at := range tx.AttemptsOnHost(host) {
+		if subscriptionOnly && at.APIKeyName != "" {
+			continue
+		}
 		item := tx.item(at.Item)
 		if at.State != "ended" && at.Ending == "" && item.Kind == "task" && item.Attempt == at.ID && (harness == "" || at.Harness == harness) {
 			out = append(out, item.ID)

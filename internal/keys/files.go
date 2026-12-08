@@ -38,6 +38,20 @@ func missing(err error) bool {
 	return errors.As(err, &f) && f.why == "missing"
 }
 
+// FleetReason describes a failed local readiness check for remote readers.
+// The local key command can give filesystem details. Fleet output carries
+// no path or subprocess output.
+func FleetReason(err error) string {
+	if missing(err) || errors.Is(err, fs.ErrNotExist) {
+		return "the local key login is missing"
+	}
+	var f *fault
+	if errors.As(err, &f) {
+		return "the local key login or its directories failed file, ownership or permission checks"
+	}
+	return "the local key login is unusable; run engine key status on the host for details"
+}
+
 // checkPath checks, without following a symlink, that path is a directory
 // (dir) or a regular file with the mode want, owned by uid.
 func checkPath(path string, dir bool, want fs.FileMode, uid int) error {

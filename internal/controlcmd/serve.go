@@ -121,13 +121,13 @@ func serveMain(args []string, e Env) int {
 // wire connects the command service, the coordinator, the session view's
 // observer and the host-status board.
 func wire(store *control.Store, url string, e Env) (control.Service, *controlrun.Coordinator, *controlrun.Observer) {
-	service := control.Service{Store: store, CheckAPIKey: apiKeyCheck(e)}
+	service := control.Service{Store: store, CheckAPIKey: apiKeyCheck(e), CheckAPIKeyHost: apiKeyHostCheck(e)}
 	c := newCoordinator(service, url, e)
 	obs := newObserver(store, e)
 	service.Reconcile = c.ConfirmEnded
 	service.Observe = obs.Observation
 	board := &controlrun.HostBoard{}
-	service.Hosts = board.Status
+	service.Hosts, service.PlacementWait = board.Status, board.PlacementWait
 	c.Service = service
 	c.Observer, c.Board = obs, board
 	return service, c, obs

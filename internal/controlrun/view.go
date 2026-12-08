@@ -188,7 +188,7 @@ func observe(at control.Attempt, fleet reconcile.Fleet, slug string, number int)
 		if w, ok := matchWindow(at, h.Status, s.Name); ok {
 			withWindow(&s, w)
 			s.Harness = at.Harness
-			s.SignedOut = h.SignedOut(at.Harness)
+			s.SignedOut = at.APIKeyName == "" && h.SignedOut(at.Harness)
 			return s
 		}
 		s.Unknown = at.State == "dispatching"

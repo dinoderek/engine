@@ -214,7 +214,7 @@ func (s Service) actOnLimit(tx *Tx, host, harness string) error {
 	as := Actor{Name: coordinatorActor.Name, Role: "operator"}
 	var note string
 	if ask.Group {
-		out, err := s.moveHost(tx, as, Request{Op: "host-move", ID: host, Move: &MoveRequest{Harness: harness, Confirm: true}})
+		out, err := s.moveHostTasks(tx, as, Request{Op: "host-move", ID: host, Move: &MoveRequest{Harness: harness, Confirm: true}}, true)
 		if note, err = refusedNote(err, by, "move the "+harness+" tasks of "+host); err != nil {
 			return err
 		}
@@ -223,7 +223,7 @@ func (s Service) actOnLimit(tx *Tx, host, harness string) error {
 		}
 	} else {
 		id := ask.Tasks[0]
-		if at := tx.attempt(tx.item(id).Attempt); at.State == "ended" || at.Host != host || at.Harness != harness {
+		if at := tx.attempt(tx.item(id).Attempt); at.State == "ended" || at.Host != host || at.Harness != harness || at.APIKeyName != "" {
 			s.hostNote(tx, host, fmt.Sprintf("As answered in update %d, the coordinator would move %s, but it no longer runs %s on %s: nothing was moved.", by, id, harness, host))
 			return nil
 		}

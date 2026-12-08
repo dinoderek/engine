@@ -26,6 +26,8 @@ type Fleet struct {
 	Heavy []string
 	// Hosts are sorted by name.
 	Hosts []HostLoad
+	// CheckKeyHost validates a keyed selection against the fleet declaration.
+	CheckKeyHost func(name, harness, host string) error
 	// Now is the pass's time, and Limits the host × harness pairs at a
 	// usage limit then: placement starts no task on one until its reset, or
 	// its next probe (gate).
@@ -216,8 +218,9 @@ type Want struct {
 	// Harness is the item's pinned harness, or "" to follow the ratio, and
 	// Pin the rule that pinned it: control.RuleMove for a move's harness,
 	// else the card's (control.RuleCard).
-	Harness string
-	Pin     string
+	Harness    string
+	APIKeyName string
+	Pin        string
 	// Host, when set, is the only host the item may start on; Avoid is a
 	// host it may not. A move sets them.
 	Host, Avoid string
@@ -264,12 +267,15 @@ func (f Fleet) Place(wants []Want) []Placement {
 	for _, w := range wants {
 		p := f.choose(w, free, running, probed)
 		p.ID = w.ID
+		if p.Wait != "" && w.APIKeyName != "" {
+			p.Wait = fmt.Sprintf("waiting for api key %q: %s", w.APIKeyName, p.Wait)
+		}
 		out = append(out, p)
 		if p.Wait != "" {
 			continue
 		}
 		free[p.Host] = free[p.Host].take(f.heavy(w))
-		if _, one, _ := f.gate(p.Host, p.Harness); one {
+		if _, one, _ := f.gate(p.Host, p.Harness); one && w.APIKeyName == "" {
 			probed[pair{p.Host, p.Harness}] = true
 		}
 		running[p.Harness]++
@@ -289,7 +295,7 @@ func (f Fleet) fits(w Want, harness string, probed map[pair]bool) (fits []HostLo
 	}
 	var lacks, waits []string
 	for _, h := range f.Hosts {
-		v := f.verdict(w, h, harness, probed)
+		v := f.hostVerdict(w, h, harness, probed)
 		switch {
 		case v.skip:
 		case v.lack != "":
@@ -339,8 +345,9 @@ type verdict struct {
 func (f Fleet) verdict(w Want, h HostLoad, harness string, probed map[pair]bool) verdict {
 	missing := slices.DeleteFunc(slices.Clone(w.Requires), h.has)
 	ready := h.readiness(w.Repo)
-	otherwise := len(missing) == 0 && ready.Known && ready.Unready == "" && h.Unready() == "" && !h.SignedOut(harness) &&
-		!probed[pair{h.Name, harness}] && f.limitWait(h.Name, harness) == ""
+	signedOut := w.APIKeyName == "" && h.SignedOut(harness)
+	limit := f.placementLimit(w, h, harness, probed)
+	otherwise := len(missing) == 0 && ready.Known && ready.Unready == "" && h.Unready() == "" && !signedOut && limit == ""
 	refusing := func(reason string, since time.Time) *Refusing {
 		if !otherwise {
 			return nil
@@ -364,7 +371,7 @@ func (f Fleet) verdict(w Want, h HostLoad, harness string, probed map[pair]bool)
 		return verdict{lack: h.Name + " is unready: " + h.Unready()}
 	case h.Unlaunchable(harness) != "":
 		return verdict{lack: unlaunchableText(h.Name, harness, h.Unlaunchable(harness)), refusing: refusing(h.Unlaunchable(harness), time.Time{})}
-	case h.SignedOut(harness):
+	case signedOut:
 		return verdict{lack: signedOutText(h.Name, harness)}
 	case len(missing) > 0:
 		return verdict{lack: fmt.Sprintf("%s lacks %s", h.Name, strings.Join(missing, ", "))}
@@ -372,10 +379,8 @@ func (f Fleet) verdict(w Want, h HostLoad, harness string, probed map[pair]bool)
 		return verdict{lack: h.Name + " is unready for this repo: " + ready.Unready}
 	case !ready.Known:
 		return verdict{wait: h.Name + " waits for its readiness probe"}
-	case probed[pair{h.Name, harness}]:
-		return verdict{wait: fmt.Sprintf("%s on %s is being probed after a usage limit", harness, h.Name)}
 	}
-	return verdict{wait: f.limitWait(h.Name, harness)}
+	return verdict{wait: limit}
 }
 
 // refused is the item's launch on host and harness that the host refused
@@ -383,7 +388,7 @@ func (f Fleet) verdict(w Want, h HostLoad, harness string, probed map[pair]bool)
 // avoids the pair until then, though status may still say it cannot launch.
 func (f Fleet) refused(w Want, host, harness string) (control.Attempt, bool) {
 	for _, at := range w.Refused {
-		if at.Host == host && at.Harness == harness && f.Now.Before(at.Ended.Add(control.RefusedHold)) {
+		if at.Host == host && at.Harness == harness && at.APIKeyName == w.APIKeyName && f.Now.Before(at.Ended.Add(control.RefusedHold)) {
 			return at, true
 		}
 	}

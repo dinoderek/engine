@@ -120,6 +120,9 @@ func refusedText(at Attempt) string {
 // launches and, when known, the rule that picked its harness.
 func dispatchText(at Attempt, rule string) string {
 	text := fmt.Sprintf("%s on %s, %s", at.ID, at.Host, at.Harness)
+	if at.APIKeyName != "" {
+		text += fmt.Sprintf(" with api key %q", at.APIKeyName)
+	}
 	if rule != "" {
 		text += " (" + rule + ")"
 	}

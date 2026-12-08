@@ -29,19 +29,29 @@ type HostRow struct {
 	// working directory is gone.
 	Unready string `json:"unready,omitempty"`
 	// SignedOut names the harnesses the host says are signed out.
-	SignedOut []string     `json:"signed_out,omitempty"`
-	Windows   []HostWindow `json:"windows"`
-	Quota     []HostQuota  `json:"quota,omitempty"`
+	SignedOut []string       `json:"signed_out,omitempty"`
+	Windows   []HostWindow   `json:"windows"`
+	Quota     []HostQuota    `json:"quota,omitempty"`
+	APIKeys   []APIKeyStatus `json:"api_keys,omitempty"`
 	// Readiness is the probe's answer for each repo asked about.
 	Readiness []HostReadiness `json:"readiness,omitempty"`
+}
+
+// APIKeyStatus is the fleet's read of a host's named API key for one harness.
+type APIKeyStatus struct {
+	Name    string `json:"name"`
+	Harness string `json:"harness"`
+	Ready   bool   `json:"ready"`
+	Reason  string `json:"reason,omitempty"`
 }
 
 // HostWindow is a window of the host's tmux session, and the attempt it
 // runs, when one matches it.
 type HostWindow struct {
-	Name    string `json:"name"`
-	Alive   bool   `json:"alive"`
-	Harness string `json:"harness,omitempty"`
+	APIKeyName string `json:"api_key_name,omitempty"`
+	Name       string `json:"name"`
+	Alive      bool   `json:"alive"`
+	Harness    string `json:"harness,omitempty"`
 	// State is working, waiting or limited, from the harness; empty is unknown.
 	State   string `json:"state,omitempty"`
 	Item    string `json:"item,omitempty"`

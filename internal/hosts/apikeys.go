@@ -38,6 +38,18 @@ func (c *Config) CheckAPIKey(name, harness string) error {
 	return nil
 }
 
+// CheckAPIKeyHost checks the selection and whether the declaration scopes it
+// to host. The host's own readiness is checked separately.
+func (c *Config) CheckAPIKeyHost(name, harness, host string) error {
+	if err := c.CheckAPIKey(name, harness); err != nil {
+		return err
+	}
+	if !slices.Contains(c.APIKeys[name].Hosts, host) {
+		return fmt.Errorf("api key %q is not declared for host %s", name, host)
+	}
+	return nil
+}
+
 // apiKeys reads the optional [api_keys] table once the harnesses and hosts
 // are known.
 func (v *validator) apiKeys(c *Config, r *reader) {

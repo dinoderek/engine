@@ -2,6 +2,7 @@ package controlcmd
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"net/http/httptest"
 	"os"
@@ -184,5 +185,26 @@ func TestServeRefusesAKeyForAHarnessThatCannotRunOnOne(t *testing.T) {
 	code := serveMain([]string{"--foreground", "--token-file", token, "--db", filepath.Join(t.TempDir(), "db"), "--listen", "127.0.0.1:0"}, e)
 	if msg := e.Err.(*bytes.Buffer).String(); code != 1 || !strings.Contains(msg, `harness "claude" cannot run on a named API key`) {
 		t.Errorf("exit %d: %s", code, msg)
+	}
+}
+
+func TestCLITaskAndAttemptReadsShowTheRecordedKeyAndHost(t *testing.T) {
+	e := keyedEnvironment(t, keyedHostsTOML)
+	repo, plan := keyedPlan(t, e)
+	task := command(t, e, "task", "create", "--repo", repo, "--plan", plan, "--title", "Keyed", "--harness", "codex", "--api-key-name", "codex-openai").Item
+	command(t, e, "plan", "approve", plan, "--version", "1")
+	out, err := e.Client.Call(context.Background(), control.Request{
+		Op: "claim", ID: task.ID, Key: "claim", Body: "devbox", State: "codex",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	shown := command(t, e, "task", "show", task.ID).Item
+	if shown.APIKeyName != "codex-openai" || !strings.Contains(shown.Status, `api key "codex-openai" on devbox`) {
+		t.Fatalf("task show: %+v", shown)
+	}
+	got := command(t, e, "attempt", "list", task.ID).Attempts
+	if len(got) != 1 || got[0].ID != out.Attempt.ID || got[0].APIKeyName != "codex-openai" || got[0].Host != "devbox" {
+		t.Fatalf("attempt list: %+v", got)
 	}
 }

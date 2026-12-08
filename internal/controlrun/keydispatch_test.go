@@ -1,0 +1,124 @@
+package controlrun
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/dinoderek/engine/internal/control"
+	"github.com/dinoderek/engine/internal/hostops"
+	"github.com/dinoderek/engine/internal/hosts"
+	"github.com/dinoderek/engine/internal/reconcile"
+)
+
+func keyedCoordinator(t *testing.T) (*Coordinator, *host, control.Item) {
+	t.Helper()
+	c, h, _, _, task := setup(t)
+	c.Config.APIKeys = map[string]hosts.APIKey{"project": {Hosts: []string{"devbox"}, Harnesses: []string{"claude"}}}
+	c.Board = &HostBoard{}
+	c.Service.Hosts, c.Service.PlacementWait = c.Board.Status, c.Board.PlacementWait
+	c.Service.CheckAPIKey = c.Config.CheckAPIKey
+	task.Harness, task.APIKeyName = "claude", "project"
+	mutate(t, c.Service.Store, func(tx *control.Tx) error { tx.PutItem(task); return nil })
+	return c, h, task
+}
+
+func TestKeyedTaskWaitsForAHostThatAdvertisesReadiness(t *testing.T) {
+	c, h, task := keyedCoordinator(t)
+	pass(t, c) // plan becomes planned
+	pass(t, c)
+	if h.calls != 0 {
+		t.Fatal("an older host took a keyed task")
+	}
+	shown, err := c.Service.Execute(control.Actor{Role: "operator"}, control.Request{Op: "get", ID: task.ID})
+	if err != nil || shown.Item.APIKeyName != "project" || !strings.Contains(shown.Item.Status, `devbox does not advertise readiness for api key "project"`) {
+		t.Fatalf("task status: %+v, %v", shown.Item, err)
+	}
+	h.status.APIKeys = []hostops.KeyStatus{{Name: "project", Harness: "claude", Ready: true}}
+	pass(t, c)
+	at := currentKeyedAttempt(t, c, task)
+	if at.APIKeyName != "project" || h.launches[at.RunID].Spawn.APIKeyName != "project" || at.Host != "devbox" || at.State != "running" {
+		t.Fatalf("task attempt %+v, %d launches", at, len(h.launches))
+	}
+	fleet := c.Board.Status()
+	if len(fleet.Hosts) != 1 || len(fleet.Hosts[0].APIKeys) != 1 || !fleet.Hosts[0].APIKeys[0].Ready {
+		t.Fatalf("fleet readiness: %+v", fleet)
+	}
+}
+
+func currentKeyedAttempt(t *testing.T, c *Coordinator, task control.Item) control.Attempt {
+	t.Helper()
+	st, err := snapshotOf(c.Service.Store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return st.Attempts[st.Items[task.ID].Attempt]
+}
+
+func TestKeyedReplayAndRetryKeepTheRecordedKey(t *testing.T) {
+	c, h, task := keyedCoordinator(t)
+	h.status.APIKeys = []hostops.KeyStatus{{Name: "project", Harness: "claude", Ready: true}}
+	pass(t, c)
+	out, err := c.Service.Dispatch(task, "devbox", "claude", control.RuleCard, "reserved-before-crash")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Model a task field differing from the execution snapshot persisted
+	// before the coordinator restarted. Replay must consult the snapshot.
+	mutate(t, c.Service.Store, func(tx *control.Tx) error {
+		item, _ := tx.Item(task.ID)
+		item.APIKeyName = "other"
+		tx.PutItem(item)
+		return nil
+	})
+	h.refuse, h.refuseCause = `host devbox cannot run a session on api key "project": key was revoked`, hostops.CauseConfig
+	pass(t, c)
+	at := currentKeyedAttempt(t, c, task)
+	if at.ID != out.Attempt.ID || at.APIKeyName != "project" || at.Reason != control.EndRefused || !strings.Contains(at.Refusal, "revoked") {
+		t.Fatalf("replayed refusal: %+v", at)
+	}
+	updates := updatesOf(t, c, task.ID, "say")
+	if len(updates) != 1 || !strings.Contains(updates[0].Body, `host devbox cannot run a session on api key "project"`) {
+		t.Fatalf("refusal updates %+v", updates)
+	}
+	now := c.Service.Now().Add(control.RefusedHold)
+	c.Service.Now = func() time.Time { return now }
+	h.refuse = ""
+	pass(t, c)
+	retried := currentKeyedAttempt(t, c, task)
+	if retried.ID == at.ID || retried.APIKeyName != "project" || h.launches[retried.RunID].Spawn.APIKeyName != "project" {
+		t.Fatalf("retried %+v, %d launches", retried, len(h.launches))
+	}
+}
+
+func TestReservedKeyedDispatchDoesNotReplayOnAnOlderHost(t *testing.T) {
+	c, h, task := keyedCoordinator(t)
+	pass(t, c)
+	if _, err := c.Service.Dispatch(task, "devbox", "claude", control.RuleCard, "reserved-before-upgrade"); err != nil {
+		t.Fatal(err)
+	}
+	pass(t, c)
+	at := currentKeyedAttempt(t, c, task)
+	if h.calls != 0 || at.Reason != control.EndRefused || !strings.Contains(at.Refusal, "devbox does not advertise") {
+		t.Fatalf("replayed on an older host: %d calls, %+v", h.calls, at)
+	}
+}
+
+func TestKeyedLimitDeathStaysOnTheAttempt(t *testing.T) {
+	c, h, task := keyedCoordinator(t)
+	h.status.APIKeys = []hostops.KeyStatus{{Name: "project", Harness: "claude", Ready: true}}
+	pass(t, c)
+	pass(t, c)
+	at := currentKeyedAttempt(t, c, task)
+	if err := c.endAtLimit(reconcile.Action{Item: task.ID, Attempt: at.ID, AtLimit: true, Text: "the session died at an API limit"}); err != nil {
+		t.Fatal(err)
+	}
+	got := currentKeyedAttempt(t, c, task)
+	if !got.Limited || got.APIKeyName != "project" {
+		t.Fatalf("limit was not kept on the keyed attempt: %+v", got)
+	}
+	updates := updatesOf(t, c, task.ID, "say")
+	if len(updates) != 1 || !strings.Contains(updates[0].Body, `devbox using api key "project"`) || strings.Contains(updates[0].Body, "no task starts") {
+		t.Fatalf("keyed limit updates: %+v", updates)
+	}
+}

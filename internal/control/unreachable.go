@@ -60,7 +60,7 @@ func (s Service) unreachable(tx *Tx, host string) {
 		tx.PutHost(host, rec)
 		return
 	}
-	tasks := hostTasks(tx, host, "")
+	tasks := hostTasks(tx, host, "", false)
 	if rec.Question > 0 || now.Sub(rec.UnreachableSince) < UnreachableAsk || len(tasks) == 0 {
 		return
 	}
@@ -140,8 +140,13 @@ func (s Service) actOnAnswer(tx *Tx, host string) error {
 	switch answer {
 	case ChoiceMove:
 		out, err := s.moveHost(tx, as, Request{Op: "host-move", ID: host, Move: &MoveRequest{Confirm: true}})
+		note, err := refusedNote(err, by, "move the tasks of "+host)
 		if err != nil {
 			return err
+		}
+		if note != "" {
+			s.hostNote(tx, host, note)
+			return nil
 		}
 		moved, left = out.Host.Moved, out.Host.Left
 	case ChoiceStop:
@@ -166,7 +171,7 @@ func (s Service) hostNote(tx *Tx, host, body string) {
 // stopHost stops every task running on host, as the operator's task stop
 // does, returning those stopped and those whose dispatch was still in flight.
 func (s Service) stopHost(tx *Tx, a Actor, host string) (stopped, left []string, err error) {
-	for _, id := range hostTasks(tx, host, "") {
+	for _, id := range hostTasks(tx, host, "", false) {
 		_, err := s.stopTask(tx, a, Request{Op: "task-stop", ID: id})
 		var p *Problem
 		switch {

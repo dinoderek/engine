@@ -179,6 +179,7 @@ func (c *Coordinator) decideAndApply(ctx context.Context, tx *control.Tx, id str
 	if err := tx.Err(); err != nil {
 		return err
 	}
+	c.Board.RecordWaits(v)
 	acts := reconcile.Decide(v)
 	if err := c.keepObservations(v); err != nil {
 		return err
@@ -209,7 +210,7 @@ func (c *Coordinator) decideAndApply(ctx context.Context, tx *control.Tx, id str
 
 // fleet reads every host's status, one call per host, all at once.
 func (c *Coordinator) fleet(cfg *hosts.Config, local hosts.Host) reconcile.Fleet {
-	f := reconcile.Fleet{Local: local.Name, DefaultHarness: cfg.DefaultHarness, HarnessRatio: cfg.HarnessRatio, QuotaThresholds: cfg.QuotaThresholds, Caps: map[string]int{}, Heavy: cfg.HeavyCapabilities}
+	f := reconcile.Fleet{Local: local.Name, DefaultHarness: cfg.DefaultHarness, HarnessRatio: cfg.HarnessRatio, QuotaThresholds: cfg.QuotaThresholds, Caps: map[string]int{}, Heavy: cfg.HeavyCapabilities, CheckKeyHost: cfg.CheckAPIKeyHost}
 	for name, h := range cfg.Harnesses {
 		f.Caps[name] = h.MaxSessions
 	}

@@ -86,6 +86,9 @@ func (c *Coordinator) endAtLimit(a reconcile.Action) error {
 	if err != nil || a.Probe {
 		return err
 	}
+	if at.APIKeyName != "" {
+		return c.notice(a.Item, "limit-death/"+at.ID, fmt.Sprintf("%s on %s using api key %q. The failure is recorded on the attempt and recovery keeps the same key.", a.Text, at.Host, at.APIKeyName))
+	}
 	plan, history, err := c.history(a.Item)
 	if err != nil {
 		return err

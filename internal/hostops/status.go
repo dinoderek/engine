@@ -26,7 +26,8 @@ const (
 
 // Status is status's reply: what this host's sessions are doing now.
 type Status struct {
-	Quota map[string]session.Quota `json:"quota,omitempty"`
+	Quota   map[string]session.Quota `json:"quota,omitempty"`
+	APIKeys []KeyStatus              `json:"api_keys,omitempty"`
 	// Slots is how many sessions the host runs at once, and FreeSlots how
 	// many more it can start: only a live window with a run recorded under
 	// its name holds one. HeavySlots is how many of them may be heavy, and
@@ -81,8 +82,9 @@ type Window struct {
 	// Harness is the harness the window's newest run launched, and State
 	// what its session is doing, from that harness's probe: working, waiting,
 	// limited, or unknown (left out). A dead window, or one with no run, is unknown.
-	Harness string `json:"harness,omitempty"`
-	State   string `json:"state,omitempty"`
+	Harness    string `json:"harness,omitempty"`
+	APIKeyName string `json:"api_key_name,omitempty"`
+	State      string `json:"state,omitempty"`
 	// WaitingFor says what a waiting session needs, when its harness says.
 	WaitingFor string `json:"waiting_for,omitempty"`
 	// Dialog is true for a waiting session held at a dialog that typed
@@ -138,7 +140,7 @@ type RunLimit struct {
 // server started. A tmux that cannot list its windows, or say when it
 // started, fails the op: nothing it would say is known.
 func ReadStatus(d Deps) (Status, error) {
-	_, host, err := openHost(d.Home)
+	cfg, host, err := openHost(d.Home)
 	if err != nil {
 		return Status{}, err
 	}
@@ -165,6 +167,7 @@ func ReadStatus(d Deps) (Status, error) {
 	}
 	states := s.observe(adapters, host, windows, runs)
 	s.Unlaunchable = unlaunchable(host, d.Home)
+	s.APIKeys = keyStatus(d.Home, cfg, host, adapters)
 	s.readServer(d)
 	for _, w := range windows {
 		out := d.window(w, runs, states, codes)
@@ -201,7 +204,7 @@ func (d Deps) window(w session.WindowInfo, runs map[string]session.Run, states m
 		out.ExitCode = &code
 	}
 	if r, ok := runs[w.Name]; ok {
-		out.Harness = r.Record.Harness
+		out.Harness, out.APIKeyName = r.Record.Harness, r.Record.APIKeyName
 		if st, ok := states[w.Name]; ok && out.Alive {
 			out.State, out.WaitingFor, out.Dialog, out.Background, out.ResetsAt = st.State, st.WaitingFor, st.Dialog, st.Background, st.ResetsAt
 		}

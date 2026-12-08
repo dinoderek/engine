@@ -32,6 +32,16 @@ func apiKeyCheck(e Env) func(name, harnessName string) error {
 	}
 }
 
+func apiKeyHostCheck(e Env) func(name, harness, host string) error {
+	return func(name, harness, host string) error {
+		cfg, err := hosts.Load(filepath.Join(hosts.ConfigDir(e.Home), "hosts.toml"))
+		if err != nil {
+			return fmt.Errorf("could not read the fleet key declarations")
+		}
+		return cfg.CheckAPIKeyHost(name, harness, host)
+	}
+}
+
 // checkAPIKeyDeclarations refuses to start a server whose hosts.toml declares
 // a named API key for a harness that cannot run on one. A file that does not
 // load is left to the coordinator, which reports it on every pass.
