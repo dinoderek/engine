@@ -45,7 +45,7 @@ func TestDocExample(t *testing.T) {
 	if got := claude.Tiers[Light]; got != (TierModel{Model: "claude-haiku-5-5", Effort: "medium"}) {
 		t.Errorf("claude light tier: %+v", got)
 	}
-	if codex := c.Harnesses["codex"]; codex.MaxSessions != 2 || codex.Tiers[Deep].Model != "gpt-6.1-sol" || codex.Tiers[Standard].Effort != "medium" {
+	if codex := c.Harnesses["codex"]; codex.MaxSessions != 2 || codex.Tiers[Deep].Model != "gpt-6.2-sol" || codex.Tiers[Standard].Effort != "medium" {
 		t.Errorf("codex: %+v", codex)
 	}
 	if got := c.HostNames(); len(got) != 2 || got[0] != "devbox" || got[1] != "mac" {
@@ -138,6 +138,8 @@ gb`, "top level: default_harness must not be empty"},
 		{"tier missing effort", `{ model = "haiku", effort = "medium" }`, `{ model = "haiku" }`, "missing effort"},
 		{"tier missing model", `{ model = "sonnet", effort = "high" }`, `{ effort = "high" }`, "missing model"},
 		{"tier empty model", `{ model = "opus",`, `{ model = "",`, "must not be empty"},
+		{"tier effort above high", `{ model = "opus", effort = "high" }`, `{ model = "opus", effort = "xhigh" }`, `harness.claude.tiers.deep: effort "xhigh" must be one of minimal, low, medium, high`},
+		{"tier effort max", `{ model = "opus", effort = "high" }`, `{ model = "opus", effort = "max" }`, "nothing above high"},
 		{"tier not a table", `tiers.deep     = { model = "opus", effort = "high" }`, `tiers.deep = "opus"`, "must be a table"},
 		{"tier unknown key", `{ model = "haiku", effort = "medium" }`, `{ model = "haiku", effort = "medium", cost = "low" }`, "unknown key cost"},
 		{"no host", "[host.mac]", "[hosting.mac]", "missing host"},
