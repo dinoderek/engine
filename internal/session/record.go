@@ -75,12 +75,16 @@ type Record struct {
 	Name string `json:"name"`
 	// Title is how the harness apps show the session (Title); a run spawned
 	// without one shows its Name.
-	Title    string    `json:"title,omitempty"`
-	Tmux     string    `json:"tmux"` // the window's target, such as engine:@3
-	Branch   string    `json:"branch"`
-	Worktree string    `json:"worktree"`
-	PaneLog  string    `json:"pane_log"`
-	Spawned  time.Time `json:"spawned"`
+	Title string `json:"title,omitempty"`
+	// APIKeyName is the named API key the session runs on, from hosts.toml's
+	// [api_keys], or empty for the harness's usual sign-in. It is only the
+	// name: run.json never holds a key or the path to one.
+	APIKeyName string    `json:"api_key_name,omitempty"`
+	Tmux       string    `json:"tmux"` // the window's target, such as engine:@3
+	Branch     string    `json:"branch"`
+	Worktree   string    `json:"worktree"`
+	PaneLog    string    `json:"pane_log"`
+	Spawned    time.Time `json:"spawned"`
 }
 
 // WriteRecord writes rec as run.json in dir, creating dir.

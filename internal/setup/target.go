@@ -3,6 +3,7 @@ package setup
 import (
 	"bytes"
 	"io"
+	"maps"
 	"slices"
 	"strings"
 
@@ -115,6 +116,18 @@ func (s stepTarget) Rerun() string                          { return s.r.rerun()
 func (s stepTarget) Missing(tool string) bool               { return s.r.missing[tool] }
 func (s stepTarget) Plugin() string                         { return s.r.want.plugin }
 func (s stepTarget) Host() hosts.Host                       { return s.r.host }
+
+// APIKeys are the keys declared for this host and the harness called h.
+func (s stepTarget) APIKeys(h string) []string {
+	var names []string
+	for _, name := range slices.Sorted(maps.Keys(s.r.cfg.APIKeys)) {
+		key := s.r.cfg.APIKeys[name]
+		if slices.Contains(key.Hosts, s.r.host.Name) && slices.Contains(key.Harnesses, h) {
+			names = append(names, name)
+		}
+	}
+	return names
+}
 
 // Ref numbers the named steps as this run's report does.
 func (s stepTarget) Ref(names ...string) string {

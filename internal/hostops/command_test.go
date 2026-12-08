@@ -162,6 +162,10 @@ func TestSpawnReadsTheKickoffFromStdin(t *testing.T) {
 		!strings.Contains(reply["error"].(string), `unknown harness "gemini"`) {
 		t.Errorf("--harness: exit %d, reply %v", code, reply)
 	}
+	if code, reply, _ := call(t, d, "k\n", append(slices.Clone(args), "--run-id", "r-7-other", "--api-key-name", "nope")...); code != 1 || reply["refused"] != true ||
+		reply["cause"] != CauseConfig || !strings.Contains(reply["error"].(string), `host mac cannot run a session on api key "nope"`) {
+		t.Errorf("--api-key-name: exit %d, reply %v", code, reply)
+	}
 	code, reply, _ = call(t, d, "", args...)
 	if msg, _ := reply["error"].(string); code != 1 || !strings.Contains(msg, "the kickoff is empty") {
 		t.Errorf("no kickoff: exit %d, reply %v", code, reply)

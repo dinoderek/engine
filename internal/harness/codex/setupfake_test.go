@@ -98,6 +98,11 @@ type codexState struct {
 	// leavesNothing makes it leave none. They apply to both homes.
 	pluginLeaves  string
 	leavesNothing bool
+	// keyPlugins is the version of engine's plugin in each API key's home,
+	// by key name; "" is none. keyMarketFail makes their plugin commands
+	// fail.
+	keyPlugins    map[string]string
+	keyMarketFail bool
 	// userMarketFail makes the operator's home's plugin commands fail.
 	userMarketFail bool
 	writeFail      bool
@@ -214,6 +219,9 @@ func (c *codexState) answer(b *box, cmd, stdin string, out, errOut io.Writer) (i
 	case strings.HasPrefix(cmd, "unset "+daemonDrops+" && "):
 		return c.start(b, cmd, errOut)
 	}
+	if code, ok := c.inAnyKey(b, cmd, out, errOut); ok {
+		return code, true
+	}
 	if args, found := strings.CutPrefix(cmd, "CODEX_HOME="+eh+" "+c.bin+" "); found {
 		return c.inEngine(b, args, out, errOut)
 	}
@@ -312,6 +320,37 @@ func (c *codexState) inEngine(b *box, args string, out, errOut io.Writer) (int, 
 			return 1, true
 		}
 		fmt.Fprintln(out, `{"status":"running","backend":"pid"}`)
+		return 0, true
+	}
+	return 0, false
+}
+
+// inAnyKey answers a command in the home of one of the API keys.
+func (c *codexState) inAnyKey(b *box, cmd string, out, errOut io.Writer) (int, bool) {
+	for key := range c.keyPlugins {
+		kh := c.home + "/" + KeysDir + "/" + key
+		if args, found := strings.CutPrefix(cmd, "umask 077 && mkdir -p "+kh+" && CODEX_HOME="+kh+" "+c.bin+" "); found {
+			return c.inKey(b, key, args, out, errOut)
+		}
+	}
+	return 0, false
+}
+
+// inKey answers the plugin commands in the home of the API key called key.
+func (c *codexState) inKey(b *box, key, args string, out, errOut io.Writer) (int, bool) {
+	switch args {
+	case "plugin list --json":
+		fmt.Fprint(out, codexPluginList(c.keyPlugins[key]))
+		return 0, true
+	case "plugin marketplace add dinoderek/engine", "plugin marketplace upgrade engine", "plugin add engine@engine":
+		b.mutate(key + ": " + args)
+		if c.keyMarketFail {
+			fmt.Fprint(errOut, "marketplace unreachable")
+			return 1, true
+		}
+		if strings.HasPrefix(args, "plugin add") {
+			c.keyPlugins[key] = c.installed()
+		}
 		return 0, true
 	}
 	return 0, false

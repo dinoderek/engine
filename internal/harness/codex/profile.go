@@ -36,20 +36,31 @@ func ProfilePath(codexHome, profile string) string {
 // a worktree's git metadata lives in its clone. The user's config.toml is
 // never touched. The file is replaced in one rename.
 func WriteProfile(codexHome, profile, dir, clone string) error {
-	if !session.ValidName(profile) {
-		return fmt.Errorf("codex profile %q: use letters, digits, _, . and -", profile)
-	}
 	var b strings.Builder
 	b.WriteString("# engine's profile for one session: it trusts the session's folder.\n")
 	b.WriteString("# engine host release deletes it.\n")
-	for _, k := range session.TrustKeys(dir) {
-		fmt.Fprintf(&b, "\n[projects.%s]\ntrust_level = \"trusted\"\n", TOMLString(k))
-	}
+	writeTrust(&b, dir)
 	fmt.Fprintf(&b, "\n[sandbox_workspace_write]\nwritable_roots = [%s]\n", TOMLString(clone))
+	return writeProfileFile(codexHome, profile, b.String())
+}
+
+// writeTrust adds a trusted project table for dir, and for its resolved path
+// when that differs.
+func writeTrust(b *strings.Builder, dir string) {
+	for _, k := range session.TrustKeys(dir) {
+		fmt.Fprintf(b, "\n[projects.%s]\ntrust_level = \"trusted\"\n", TOMLString(k))
+	}
+}
+
+// writeProfileFile writes the profile's file in codexHome in one rename.
+func writeProfileFile(codexHome, profile, content string) error {
+	if !session.ValidName(profile) {
+		return fmt.Errorf("codex profile %q: use letters, digits, _, . and -", profile)
+	}
 	if err := os.MkdirAll(codexHome, 0o700); err != nil {
 		return err
 	}
-	return session.WriteFile(ProfilePath(codexHome, profile), []byte(b.String()), 0o600)
+	return session.WriteFile(ProfilePath(codexHome, profile), []byte(content), 0o600)
 }
 
 // RemoveProfile deletes engine's profile from codexHome, and reports whether

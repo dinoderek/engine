@@ -63,6 +63,9 @@ type Target interface {
 	Plugin() string
 	// Host is the target's entry in hosts.toml.
 	Host() hosts.Host
+	// APIKeys are the names of the keys hosts.toml's [api_keys] declares for
+	// this host and the harness called h, in name order.
+	APIKeys(h string) []string
 	// Ref names the steps of this run called names, as the report numbers
 	// them: "step 7", or "steps 8 and 9".
 	Ref(names ...string) string

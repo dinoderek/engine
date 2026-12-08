@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"slices"
 	"strings"
 
@@ -34,7 +35,13 @@ func (a Adapter) Observe(ctx context.Context, host hosts.Host, runs map[string]s
 	}
 	snap.Sessions = map[string]harness.State{}
 	for name, r := range runs {
-		if st, ok := probe(r, turns, snap.Quota); ok {
+		// The account's quota is the subscription's: a run on an API key has
+		// its own limits, which its stored turns tell.
+		q := snap.Quota
+		if r.Record.APIKeyName != "" {
+			q = nil
+		}
+		if st, ok := probe(r, turns, q); ok {
 			snap.Sessions[name] = st
 		}
 	}
@@ -59,24 +66,41 @@ func (a Adapter) quota(ctx context.Context, bin string) *session.Quota {
 	return &q
 }
 
-// turns reads the newest stored turn of each live run's thread, trying
-// engine's Codex home first, then the host's own for the threads it lacks:
-// embedded sessions use the host's. All the reads share one deadline.
+// turns reads the newest stored turn of each live run's thread: a keyed
+// run's from its key home alone; any other's from engine's Codex home first,
+// then the host's own for the threads it lacks, since embedded sessions use
+// the host's. All the reads share one deadline.
 func (a Adapter) turns(ctx context.Context, bin string, runs map[string]session.Run) map[string]json.RawMessage {
-	ids := []string{}
+	byKey := map[string][]string{}
 	for _, r := range runs {
 		if st, ok := session.ReadHarnessState(r.Dir); ok && st.State != session.StateEnded && st.SessionID != "" && !st.At.IsZero() {
-			ids = append(ids, st.SessionID)
+			byKey[r.Record.APIKeyName] = append(byKey[r.Record.APIKeyName], st.SessionID)
 		}
 	}
-	if len(ids) == 0 {
+	if len(byKey) == 0 {
 		return nil
 	}
-	slices.Sort(ids)
 	ctx, cancel := context.WithTimeout(ctx, appServerTimeout)
 	defer cancel()
 	out := map[string]json.RawMessage{}
-	for _, home := range slices.Compact([]string{a.engineHome(), a.home()}) {
+	for _, key := range slices.Sorted(maps.Keys(byKey)) {
+		homes := slices.Compact([]string{a.engineHome(), a.home()})
+		if key != "" {
+			homes = []string{a.KeyHome(key)}
+		}
+		a.readTurns(ctx, bin, homes, byKey[key], out)
+	}
+	return out
+}
+
+// readTurns reads the threads ids from each home in turn, until every one
+// is found, into out.
+func (a Adapter) readTurns(ctx context.Context, bin string, homes, ids []string, out map[string]json.RawMessage) {
+	slices.Sort(ids)
+	for _, home := range homes {
+		if len(ids) == 0 || ctx.Err() != nil {
+			return
+		}
 		data, _ := a.opts.Turns(ctx, bin, home, ids)
 		for id, turn := range data {
 			if slices.Contains(ids, id) {
@@ -84,11 +108,7 @@ func (a Adapter) turns(ctx context.Context, bin string, runs map[string]session.
 			}
 		}
 		ids = slices.DeleteFunc(ids, func(id string) bool { return len(out[id]) != 0 })
-		if len(ids) == 0 || ctx.Err() != nil {
-			break
-		}
 	}
-	return out
 }
 
 // probe is a run's state: its hooks' state, made limited by a newer stored

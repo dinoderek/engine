@@ -121,15 +121,15 @@ stores it by hand, under engine's account:
 
 - **Enroll or rotate:** pipe it from a secret manager or `read -s` to
   `engine key provision <name> --stdin` (`--harness` picks among several). It
-  stages and checks the login, swapping it into the key's private
+  stages, checks and swaps the login into the key's private
   home (Codex: `~/.local/share/engine/codex-keys/<name>/auth.json`); a failed
-  rotation keeps the old one.
-- **Check:** `engine key status`, local only, exits 1 until all are ready.
+  rotation keeps the old.
+- **Check:** `engine key status`, local only, exits 1 until all ready.
 - **Smoke:** `engine key smoke <name>`: one minimal paid request.
 
 Rollout: upgrade every host, add the declaration on the Mac, rerun
-`engine setup --host <name>` for every other host (the server's too), then
-enroll and smoke on each listed host.
+`engine setup` on every host, the server's too (it installs engine's plugin
+in each key home), then enroll and smoke each listed host.
 
 ## Upgrading
 

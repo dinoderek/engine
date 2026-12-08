@@ -52,6 +52,50 @@ func Contract(t *testing.T, build New, fx Fixtures) {
 	t.Run("hook entries", func(t *testing.T) { checkEntries(t, build) })
 	t.Run("setup", func(t *testing.T) { checkSetup(t, build) })
 	t.Run("api key home", func(t *testing.T) { checkKeyHome(t, build) })
+	t.Run("api key launch", func(t *testing.T) { checkKeyLaunch(t, build) })
+}
+
+// checkKeyLaunch: a session on a named key never joins the daemon, its
+// environment ends ready for the next command, and what its Trust writes
+// for the session the plain launcher's Release deletes, keeping the key's
+// login.
+func checkKeyLaunch(t *testing.T, build New) {
+	e := env(t, failing)
+	k, ok := build(e).(harness.APIKeyed)
+	if !ok || !k.RunsOnAPIKey() {
+		return
+	}
+	login := filepath.Join(k.KeyHome("key-a"), k.KeyFile())
+	if err := os.MkdirAll(filepath.Dir(login), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(login, []byte("the login"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	name := "contract-r-7"
+	l := k.KeySession(name, "key-a")
+	if joined, _ := l.Join("harness", "harness"); joined {
+		t.Error("a keyed session joins the daemon")
+	}
+	if env := l.Env(false); !strings.HasSuffix(env, " && ") {
+		t.Errorf("env %q does not end in \" && \"", env)
+	}
+	dir := filepath.Join(e.Home, "clone", "wt")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.Trust(dir, filepath.Dir(dir), false); err != nil {
+		t.Fatalf("trust: %v", err)
+	}
+	if err := build(e).Session(name).Release(dir); err != nil {
+		t.Fatalf("release: %v", err)
+	}
+	if left := named(t, e.Home, name); len(left) > 0 {
+		t.Errorf("release left %v", left)
+	}
+	if data, err := os.ReadFile(login); err != nil || string(data) != "the login" {
+		t.Errorf("the login after release: %q, %v", data, err)
+	}
 }
 
 // checkKeyHome: an adapter that runs on a named API key keeps each key in

@@ -1,6 +1,7 @@
 package hostops
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/dinoderek/engine/internal/harness"
 	"github.com/dinoderek/engine/internal/hosts"
+	"github.com/dinoderek/engine/internal/keys"
 	"github.com/dinoderek/engine/internal/session"
 )
 
@@ -34,6 +36,10 @@ type SpawnRequest struct {
 	// Heavy is true when the task, by its card or its repository, requires a
 	// heavy capability.
 	Heavy bool
+	// APIKeyName names the key, declared under hosts.toml's [api_keys], the
+	// session runs on instead of its harness's usual sign-in; empty runs
+	// without one. It is omitted when empty, like Resume.
+	APIKeyName string `json:",omitempty"`
 	// Resume is true when the task had an earlier attempt, so a branch
 	// origin already has is the task's own work and the worktree opens on
 	// it. It is omitted when false, so a host that predates it still takes
@@ -66,8 +72,9 @@ type spawn struct {
 	cfg    *hosts.Config
 	host   hosts.Host
 	h      harness.Adapter
-	l      harness.Launcher // the session's launch
-	bin    string           // the harness binary
+	l      harness.Launcher    // the session's launch
+	kl     harness.KeyLauncher // the same launch on a named key, or nil
+	bin    string              // the harness binary
 	// stale is a leftover run directory with no run.json and no window of
 	// the run's name, which Spawn clears before it starts.
 	stale bool
@@ -127,6 +134,9 @@ func (s spawn) open(d Deps, clone session.Clone, wt session.Worktree, u *undo) (
 	if err != nil {
 		return Spawned{}, err
 	}
+	if line, err = s.keyedLine(line); err != nil {
+		return Spawned{}, err
+	}
 	path, err := s.host.PathPrefix(d.Home)
 	if err != nil {
 		return Spawned{}, err
@@ -136,6 +146,9 @@ func (s spawn) open(d Deps, clone session.Clone, wt session.Worktree, u *undo) (
 		return Spawned{}, err
 	}
 	u.trusted = true
+	if err := s.isolated(wt); err != nil {
+		return Spawned{}, err
+	}
 	log := filepath.Join(s.runDir, session.PaneLog)
 	// A joined session's hooks find their run by its worktree in run.json, so
 	// it is there before the session starts; the window is added once open.
@@ -237,6 +250,11 @@ func (u *undo) run(cause error) error {
 	if len(left) == 0 {
 		return cause
 	}
+	// A refusal that left something behind is no longer one.
+	var refused *RefusedError
+	if errors.As(cause, &refused) {
+		cause = errors.New(refused.Reason)
+	}
 	// On its own line, after the cause, which may end in tmux's pane list.
 	return fmt.Errorf("%w\nleft in place, to remove before starting again: %s", cause, strings.Join(left, "; "))
 }
@@ -267,6 +285,12 @@ func checkSpawn(d Deps, r SpawnRequest) (spawn, error) {
 	}
 	if s.bin, err = checkHarness(s.host, s.h.Name(), d.Home); err != nil {
 		return spawn{}, err
+	}
+	if s.APIKeyName != "" {
+		if s.kl, err = s.checkKey(d); err != nil {
+			return spawn{}, err
+		}
+		s.l = s.kl
 	}
 	taken, err := d.Tmux.HasWindow(s.name)
 	if err != nil {
@@ -332,7 +356,59 @@ func (s spawn) record(wt session.Worktree, window, log string, d Deps) session.R
 		Schema:  session.RecordSchema, RunID: s.RunID, Repo: s.repo.String(),
 		Task: session.Ref{Repo: s.repo.String(), Number: s.Task}.String(), Feature: s.Feature,
 		Host: s.host.Name, Harness: s.h.Name(), Tier: s.Tier, Model: s.Model, Effort: s.Effort,
-		Mode: s.Mode, Heavy: s.Heavy, Name: s.name, Title: s.Title, Tmux: session.Name + ":" + window,
+		Mode: s.Mode, Heavy: s.Heavy, Name: s.name, Title: s.Title, APIKeyName: s.APIKeyName, Tmux: session.Name + ":" + window,
 		Branch: wt.Branch, Worktree: wt.Path, PaneLog: log, Spawned: d.Now().UTC(),
 	}
+}
+
+// checkKey refuses a session on a named key that this host cannot run: the
+// key is not declared for this host and the request's harness, the
+// harness's adapter cannot run on one, or its login here is not ready. It
+// reads only local files and the harness's offline login status, and
+// returns the keyed launch.
+func (s spawn) checkKey(d Deps) (harness.KeyLauncher, error) {
+	adapters, err := d.adapters()
+	if err != nil {
+		return nil, err
+	}
+	kd := keys.Deps{Home: d.Home, Harnesses: adapters, UID: os.Getuid()}
+	if err := keys.Ready(context.Background(), kd, s.APIKeyName, s.h.Name()); err != nil {
+		return nil, s.keyRefusal(err)
+	}
+	k, ok := harness.Keyed(adapters, s.h.Name())
+	if !ok {
+		return nil, s.keyRefusal(fmt.Errorf("harness %q cannot run on a named API key", s.h.Name()))
+	}
+	return k.KeySession(s.name, s.APIKeyName), nil
+}
+
+// keyedLine is the launch line a keyed session runs.
+func (s spawn) keyedLine(line string) (string, error) {
+	if s.kl == nil {
+		return line, nil
+	}
+	out, err := s.kl.Line(line)
+	if err != nil {
+		return "", s.keyRefusal(err)
+	}
+	return out, nil
+}
+
+// isolated has a keyed session's harness show, once its folder is trusted,
+// that the session's commands cannot read the key.
+func (s spawn) isolated(wt session.Worktree) error {
+	if s.kl == nil {
+		return nil
+	}
+	if err := s.kl.Isolated(context.Background(), s.bin, wt.Path); err != nil {
+		return s.keyRefusal(err)
+	}
+	return nil
+}
+
+// keyRefusal is the refusal of a keyed session for why, naming the host and
+// the key: the host's own setup, so a retry changes nothing until it is
+// fixed.
+func (s spawn) keyRefusal(why error) error {
+	return refuseConfig("host %s cannot run a session on api key %q: %v", s.host.Name, s.APIKeyName, why)
 }

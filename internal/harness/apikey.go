@@ -40,6 +40,29 @@ type APIKeyed interface {
 	// the API accepted it, else a reason that holds none of the harness's
 	// own output.
 	SmokeKey(ctx context.Context, bin, dir string) error
+	// KeySession is the launch of the session called name on the key called
+	// key, whose login is ready.
+	KeySession(name, key string) KeyLauncher
+}
+
+// KeyLauncher is the launch of one session on a named API key. It runs the
+// harness in the key's home, on its stored login alone: its Env drops every
+// inherited key, endpoint and login setting, and no key reaches the window's
+// environment or arguments. Its Join answers no: a keyed session never joins
+// the remote-control daemon. Its Release, like any launcher's, deletes only
+// the session's own files, never a login.
+type KeyLauncher interface {
+	Launcher
+	// Line is the expanded launch line the session runs: line, less what
+	// the key home's own settings replace, or an error when line asks for
+	// what a keyed session cannot have.
+	Line(line string) (string, error)
+	// Isolated runs after Trust, through the harness binary bin, in the
+	// session's folder dir: nil once the harness has shown that the
+	// session's commands cannot read the login and that the key home holds
+	// what the session needs, else why not. It neither prints nor keeps
+	// the key.
+	Isolated(ctx context.Context, bin, dir string) error
 }
 
 // Keyed returns the adapter called name, in set, when it can run a session

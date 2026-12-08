@@ -29,10 +29,12 @@ func (l launcher) Trust(dir, clone string, joined bool) error {
 	return nil
 }
 
-// Release deletes the session's profile and removes dir's trust from
-// engine's config.toml, whichever Trust wrote.
+// Release deletes the session's profile, from the host's Codex home and
+// every key home, and removes dir's trust from engine's config.toml,
+// whichever Trust wrote. It never touches a key home's login.
 func (l launcher) Release(dir string) error {
 	_, err := RemoveProfile(l.home(), l.profile)
+	err = errors.Join(err, l.releaseKeyProfiles())
 	if dir != "" {
 		err = errors.Join(err, UntrustFolder(l.engineConfig(), dir))
 	}

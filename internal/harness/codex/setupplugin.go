@@ -2,6 +2,7 @@ package codex
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/dinoderek/engine/internal/harness"
 	"github.com/dinoderek/engine/internal/hosts"
@@ -39,28 +40,47 @@ func (r *setupRun) plugin(h pluginHome) (string, bool, error) {
 	return version, found, nil
 }
 
-// codexPluginStep brings engine's plugin in engine's Codex home and in the
-// operator's to the caller's version. The operator's copy matters for embedded
-// sessions, whose hooks report their state.
+// keyHomeForPlugin is the home of the API key called name, which a session
+// on it runs in, made private to the account first when it is missing.
+func (r *setupRun) keyHomeForPlugin(name string) pluginHome {
+	home := hosts.ShellWord(r.home + "/" + KeysDir + "/" + name)
+	return pluginHome{name: "api key " + name + "'s Codex home", cmd: func(args string) string {
+		return "umask 077 && mkdir -p " + home + " && CODEX_HOME=" + home + " " + r.word + " " + args
+	}}
+}
+
+// codexPluginStep brings engine's plugin in engine's Codex home, in the
+// operator's and in the home of every API key declared here for Codex to
+// the caller's version. The operator's copy matters for embedded sessions,
+// and a key home's for sessions on that key: their hooks report their state.
 func (r *setupRun) codexPluginStep() (harness.Outcome, error) {
 	if r.missing {
 		return r.codexBlocked(), nil
 	}
-	res, err := r.installPlugin(r.engineHomeForPlugin())
-	if err != nil || res.State == harness.StepOpen {
-		return res, err
+	homes := []pluginHome{r.engineHomeForPlugin(), r.operatorHomeForPlugin()}
+	labels := []string{"", "the operator's home "}
+	for _, key := range r.t.APIKeys(Name) {
+		homes = append(homes, r.keyHomeForPlugin(key))
+		labels = append(labels, "api key "+key+"'s home ")
 	}
-	operator, err := r.installPlugin(r.operatorHomeForPlugin())
-	if err != nil || operator.State == harness.StepOpen {
-		return operator, err
+	var first harness.Outcome
+	var changed []string
+	for i, h := range homes {
+		res, err := r.installPlugin(h)
+		if err != nil || res.State == harness.StepOpen {
+			return res, err
+		}
+		if i == 0 {
+			first = res
+		}
+		if res.State == harness.StepChanged {
+			changed = append(changed, labels[i]+res.Detail)
+		}
 	}
-	switch {
-	case operator.State != harness.StepChanged:
-		return res, nil
-	case res.State == harness.StepChanged:
-		return harness.Changed(fmt.Sprintf("%s; the operator's home %s", res.Detail, operator.Detail)), nil
+	if len(changed) == 0 {
+		return first, nil
 	}
-	return harness.Changed("the operator's home " + operator.Detail), nil
+	return harness.Changed(strings.Join(changed, "; ")), nil
 }
 
 // installPlugin installs engine's plugin from this repo's marketplace into the

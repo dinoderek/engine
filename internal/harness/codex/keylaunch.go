@@ -1,0 +1,162 @@
+package codex
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/dinoderek/engine/internal/harness"
+	"github.com/dinoderek/engine/internal/hosts"
+)
+
+// A keyed session runs embedded in its key's home: CODEX_HOME is the key
+// home, whose auth.json is the only login it reads. Its profile there fixes
+// the file login, the API key login method and the built-in provider, and
+// runs the session's commands under a permissions profile that denies every
+// login file under KeysDir, rotation stages included. Codex's sandbox can
+// hide no narrower: on Linux a folder it denies stays denied below, so the
+// whole key home would hide engine's plugin, whose skills the session reads.
+//
+// A --sandbox mode on the command line overrides a permissions profile (as
+// of Codex 0.169.0), so Line lifts a workspace-write one off the launch line:
+// the profile keeps that mode, with network access and the clone writable,
+// as the line's flags give an unkeyed session. Isolated proves, before the
+// window opens, that a command in the session's sandbox cannot read the
+// login.
+
+// keyPermissions names the profile's permissions profile.
+const keyPermissions = "engine"
+
+// keyLimit bounds Isolated's commands, which only read.
+const keyLimit = time.Minute
+
+// hiddenMarker is what the isolation probe prints when the login stayed
+// unreadable.
+const hiddenMarker = "engine-key-hidden"
+
+// keyEnvScrub unsets every OPENAI_ and CODEX_ variable the window inherits,
+// whatever its name: a key, an endpoint, a login or a home other than the
+// key's.
+const keyEnvScrub = `unset $(env | sed -n -e 's/^\(OPENAI_[A-Za-z0-9_]*\)=.*/\1/p' -e 's/^\(CODEX_[A-Za-z0-9_]*\)=.*/\1/p') && `
+
+// KeySession is the launch of the session called name on the key called
+// key. Its profile is named as an unkeyed session's, in the key home.
+func (a Adapter) KeySession(name, key string) harness.KeyLauncher {
+	return keyLauncher{launcher: launcher{Adapter: a, profile: Profile(name)}, key: key}
+}
+
+type keyLauncher struct {
+	launcher
+	key string
+}
+
+func (l keyLauncher) keyHome() string { return l.KeyHome(l.key) }
+
+// Join answers no: a keyed session runs embedded.
+func (keyLauncher) Join(string, string) (bool, string) { return false, "" }
+
+// Trust writes the session's profile in the key home.
+func (l keyLauncher) Trust(dir, clone string, _ bool) error {
+	if err := writeKeyProfile(l.keyHome(), l.profile, dir, clone, l.keysDir()); err != nil {
+		return fmt.Errorf("trust %s for Codex on api key %q: %w", dir, l.key, err)
+	}
+	return nil
+}
+
+// Env drops what the window inherits for OpenAI and Codex, then points
+// Codex at the key home.
+func (l keyLauncher) Env(bool) string {
+	return keyEnvScrub + "export CODEX_HOME=" + hosts.ShellWord(l.keyHome()) + " && "
+}
+
+// Args are an embedded session's, with the profile in the key home.
+func (l keyLauncher) Args(s harness.Launch) string {
+	s.Joined = false
+	return l.launcher.Args(s)
+}
+
+// Line lifts a workspace-write sandbox mode off line, and refuses what would
+// undo the key home's settings.
+func (keyLauncher) Line(line string) (string, error) { return keyLine(line) }
+
+// Isolated checks that engine's plugin is in the key home, then runs the
+// probe in the session's sandbox.
+func (l keyLauncher) Isolated(ctx context.Context, bin, dir string) error {
+	ctx, cancel := context.WithTimeout(ctx, keyLimit)
+	defer cancel()
+	home := l.keyHome()
+	out, err := keyRun{bin, home, dir, nil}.run(ctx, "plugin", "list", "--json")
+	if err != nil {
+		return fmt.Errorf("codex plugin list in %s: %w", home, ranErr(ctx, err))
+	}
+	if _, ok := installedCodexPlugin(out); !ok {
+		return fmt.Errorf("engine's Codex plugin is not installed in %s: rerun engine setup on this host", home)
+	}
+	login := filepath.Join(home, l.KeyFile())
+	probe := `cat "$1" >/dev/null 2>&1 && exit 9; echo ` + hiddenMarker
+	out, err = keyRun{bin, home, dir, nil}.run(ctx, "sandbox", "-p", l.profile, "--", "/bin/sh", "-c", probe, "sh", login)
+	return isolation(ctx, login, out, err)
+}
+
+// isolation reads the probe's end: the marker alone shows the sandbox ran
+// the command and the read failed.
+func isolation(ctx context.Context, login, out string, err error) error {
+	var exit interface{ ExitCode() int }
+	switch {
+	case err == nil && strings.Contains(out, hiddenMarker):
+		return nil
+	case err != nil && ctx.Err() == nil && errors.As(err, &exit) && exit.ExitCode() == 9:
+		return fmt.Errorf("the sandbox let a session command read %s: this Codex cannot hide the key on this host", login)
+	case err != nil:
+		return fmt.Errorf("could not show that Codex's sandbox hides %s: codex sandbox: %w", login, ranErr(ctx, err))
+	}
+	return fmt.Errorf("could not show that Codex's sandbox hides %s: codex sandbox did not run the probe", login)
+}
+
+// keysDir holds every key home.
+func (l keyLauncher) keysDir() string { return filepath.Dir(l.keyHome()) }
+
+// writeKeyProfile writes a keyed session's profile in codexHome: it trusts
+// dir as WriteProfile does, fixes the login, and runs the session's
+// commands in a workspace-write sandbox with network access, clone
+// writable, and every login file under keys hidden.
+func writeKeyProfile(codexHome, profile, dir, clone, keys string) error {
+	var b strings.Builder
+	b.WriteString("# engine's profile for one session on an API key: it trusts the session's\n")
+	b.WriteString("# folder, keeps the login in this home and hides it from the session's commands.\n")
+	b.WriteString("# engine host release deletes it.\n\n")
+	b.WriteString(fileStore + "\nforced_login_method = \"api\"\nmodel_provider = \"openai\"\n")
+	fmt.Fprintf(&b, "default_permissions = %s\n", TOMLString(keyPermissions))
+	writeTrust(&b, dir)
+	fmt.Fprintf(&b, "\n[permissions.%s]\nextends = \":workspace\"\n", keyPermissions)
+	fmt.Fprintf(&b, "\n[permissions.%s.network]\nenabled = true\n", keyPermissions)
+	fmt.Fprintf(&b, "\n[permissions.%s.filesystem]\n%s = \"write\"\n%s = \"none\"\n", keyPermissions,
+		TOMLString(clone), TOMLString(filepath.Join(keys, "**", keyFile)))
+	return writeProfileFile(codexHome, profile, b.String())
+}
+
+// releaseKeyProfiles deletes the session's profile from every key home,
+// never anything else there.
+func (l launcher) releaseKeyProfiles() error {
+	if l.env.Home == "" {
+		return nil
+	}
+	dirs, err := os.ReadDir(filepath.Join(l.env.Home, filepath.FromSlash(KeysDir)))
+	if err != nil {
+		return nil // no key homes
+	}
+	var errs []error
+	for _, d := range dirs {
+		if d.IsDir() && !strings.HasPrefix(d.Name(), ".") {
+			_, err := RemoveProfile(filepath.Join(l.env.Home, filepath.FromSlash(KeysDir), d.Name()), l.profile)
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
+}
+
+var _ harness.KeyLauncher = keyLauncher{}

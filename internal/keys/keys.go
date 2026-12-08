@@ -156,6 +156,22 @@ func Status(ctx context.Context, d Deps) ([]Readiness, error) {
 	return out, nil
 }
 
+// Ready reads, without the network, whether the key called name can run a
+// session of the harness called h on this host: the key is declared for
+// this host and h, h's adapter runs on named keys, and the key home's paths
+// and login pass. A host spawn checks it before opening a window.
+func Ready(ctx context.Context, d Deps, name, h string) error {
+	l, err := open(d)
+	if err != nil {
+		return err
+	}
+	t, err := l.resolve(d, name, h)
+	if err != nil {
+		return err
+	}
+	return t.ready(ctx, d.UID)
+}
+
 // ready checks the key home's paths, then the adapter's local read of its
 // login.
 func (t target) ready(ctx context.Context, uid int) error {
