@@ -174,6 +174,10 @@ func (v *validator) harness(name string, n *node) Harness {
 	return h
 }
 
+// efforts are the levels a tier may run at. High is the ceiling: the levels
+// above it cost far more for little gain.
+var efforts = []string{"minimal", "low", "medium", "high"}
+
 func (v *validator) tier(tiers *reader, where string, tier Tier) TierModel {
 	n := tiers.table(string(tier), true)
 	if n == nil {
@@ -182,7 +186,11 @@ func (v *validator) tier(tiers *reader, where string, tier Tier) TierModel {
 	r := v.reader(n, where)
 	var m TierModel
 	m.Model, _ = r.text("model", true)
-	m.Effort, _ = r.text("effort", true)
+	effort, at := r.text("effort", true)
+	if at != nil && effort != "" && !slices.Contains(efforts, effort) {
+		v.fail(at.pos, "%s: effort %q must be one of %s; nothing above high", where, effort, strings.Join(efforts, ", "))
+	}
+	m.Effort = effort
 	r.finish()
 	return m
 }

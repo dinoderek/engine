@@ -16,13 +16,15 @@ tiers.light    = { model = "claude-haiku-5-5",  effort = "medium" }
 [harness.codex]
 max_sessions = 2
 launch = "{bin} --sandbox workspace-write -a on-request -c approvals_reviewer=auto_review -c sandbox_workspace_write.network_access=true -m {model} -c model_reasoning_effort={effort}"
-tiers.deep     = { model = "gpt-6.1-sol", effort = "high" }   # not Astra: Sol at high is close on coding, far cheaper
-tiers.standard = { model = "gpt-6.1-sol", effort = "medium" }
+tiers.deep     = { model = "gpt-6.2-sol", effort = "high" }   # not Astra: Sol at high is close on coding, far cheaper
+tiers.standard = { model = "gpt-6.2-sol", effort = "medium" }
 tiers.light    = { model = "gpt-6-luna",  effort = "medium" }
 ```
 
 Rules for the lines:
 
+- **Effort:** `minimal`, `low`, `medium` or `high`; the config refuses
+  anything above `high`.
 - **Claude:** keep `--permission-mode auto`, whose classifier decides most
   actions without a prompt, and `-n {title} --remote-control {title}`.
 - **Codex:** keep the `workspace-write` sandbox with auto-review deciding
