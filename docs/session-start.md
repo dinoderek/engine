@@ -4,15 +4,15 @@
 
 The coordinator picks the host (`coordinator.md`); `control-spawn` then:
 
-1. creates the worktree on `task/<repo>-<task>` (the repo's `worktree create`, else `git worktree add`) and marks the branch with its run (`branch.<branch>.engineRun`). A re-dispatch adopts a branch a run of the task marked, window or not, uncommitted work included, fast-forwarded to `origin` when clean and behind; refused when they diverged or `origin` is ahead of uncommitted changes; the kickoff names its head. Before adopting, it removes a `.git/index.lock` no process holds and no git process uses (needs `lsof`), noted in the kickoff; a held lock refuses adoption. A resume of an unmarked branch reopens `origin`'s at its tip;
+1. creates the worktree on `task/<repo>-<task>` (the repo's `worktree create`, else `git worktree add`) and marks the branch with its run (`branch.<branch>.engineRun`). A re-dispatch adopts a branch a run of the task marked, window or not, uncommitted work included, fast-forwarded to `origin` when clean and behind; refused when they diverged or `origin` is ahead of uncommitted changes; the kickoff names its head. Before adopting, it removes a `.git/index.lock` no process holds and no git process uses (needs `lsof`), noted in the kickoff; a held lock refuses adoption. An unmarked branch's resume reopens `origin`'s tip;
 2. trusts the worktree, and any directory the launch adds, for its harness, and opens the window `<repo>-<task>` in the session `engine`;
 3. runs the launch line at the task's tier with the adapter's flags and a kickoff naming the skill's mode, task or plan, attempt and reviewer model. `ENGINE_*` variables and `ENGINE_UNATTENDED=1` (hands-off) come from `/bin/sh`, or the adapter for a daemon-joined session;
 4. writes `run.json` (`telemetry.md`) before the window opens for a daemon-joined session, whose hooks find their run by it.
 
 Spawn refuses a missing host file, `hosts.toml` or host entry, an unknown or unrunnable harness, or an existing window; slots, capabilities and caps are placement's.
 
-**On a named API key** (`--api-key-name`), spawn refuses, naming host and key, a key not declared here for the harness or failing `engine key status`. The session never joins; no window opens unless, after trust, the adapter shows its commands cannot read the login.
+**On a named API key** (`--api-key-name`), spawn refuses, naming host and key, a key undeclared here for the harness, failing `engine key status`, or a line the adapter rejects. The session never joins; no window opens until, after trust, the adapter shows its commands and hooks cannot read the login.
 
-**Preflight:** `engine start --check` runs `gh auth status`, then a hands-off light-tier session exercising the skill, `gh`, `engine` and `/tmp`; it exits 1 if gh failed or the session was denied, stalled or skipped a step.
+**Preflight:** `engine start --check` runs `gh auth status`, then a hands-off light-tier session exercising the skill, `gh`, `engine` and `/tmp`; exits 1 if gh failed or the session was denied, stalled or skipped a step.
 
 A moved task resumes on its old host from the kept worktree, uncommitted work too, and elsewhere from `origin`'s branch (`coordinator.md`).

@@ -2,6 +2,7 @@ package codex
 
 import (
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -10,17 +11,27 @@ import (
 // keeps.
 const workspaceWrite = "workspace-write"
 
-// keyBlocked are the launch line's flags a keyed session refuses: each
-// turns the sandbox off, or brings another login, provider or profile.
-var keyBlocked = []string{"--dangerously-bypass-approvals-and-sandbox", "--yolo", "--full-auto", "--oss",
-	"--local-provider", "-p", "--profile"}
+// keyFlags are the options a keyed launch line may have, by every name, as
+// what each is; anything else on the line refuses the launch. Every one but
+// the last two takes a value.
+var keyFlags = map[string]string{
+	"-m": "model", "--model": "model",
+	"-a": "approval", "--ask-for-approval": "approval",
+	"-c": "config", "--config": "config",
+	"-s": "sandbox", "--sandbox": "sandbox",
+	"--search": "search", "--no-alt-screen": "no-alt-screen",
+}
 
-// keyBlockedConfig are the -c keys a keyed session refuses, by name or as a
-// table's prefix (ending in a dot): each replaces the login, the provider,
-// its endpoint or the permissions profile that hides the key.
-var keyBlockedConfig = []string{"default_permissions", "permissions.", "model_provider", "model_providers.",
-	"openai_base_url", "chatgpt_base_url", "forced_login_method", "forced_chatgpt_workspace_id",
-	"cli_auth_credentials_store", "profile", "profiles."}
+// keyConfig are the -c keys a keyed line may set, whole or as a table
+// whose name ends in a dot. None reaches the login, the provider or the
+// permissions profile; sandbox_mode may only be workspace-write, which the
+// line loses.
+var keyConfig = []string{"model", "model_reasoning_effort", "model_reasoning_summary", "model_verbosity",
+	"approvals_reviewer", "approval_policy", "sandbox_mode", "sandbox_workspace_write.network_access", "notice."}
+
+// keyConfigName is a -c key spelled plainly: no quoted part, which could
+// name any key.
+var keyConfigName = regexp.MustCompile(`^[a-z0-9_]+(\.[a-z0-9_]+)*$`)
 
 // word is one shell word of a line: its unquoted text, and where it sits.
 type word struct {
@@ -28,82 +39,135 @@ type word struct {
 	start, end int
 }
 
+// keyOpt is one option of a keyed line: what it is, its value, and the
+// words it takes.
+type keyOpt struct {
+	kind, value string
+	n           int
+}
+
 // keyLine is line without its workspace-write sandbox mode (--sandbox, -s
 // or -c sandbox_mode), which would override the key's permissions profile,
-// or an error naming the first thing a keyed session cannot keep.
+// or an error naming the first word a keyed session cannot keep.
 func keyLine(line string) (string, error) {
+	kept, _, err := keyOptions(line)
+	return strings.Join(kept, " "), err
+}
+
+// keyLineConfig is the -c values line keeps for a keyed session, for the
+// isolation probe to run under.
+func keyLineConfig(line string) ([]string, error) {
+	_, config, err := keyOptions(line)
+	return config, err
+}
+
+// keyOptions reads line: the words it keeps as written, and the values of
+// its kept -c options.
+func keyOptions(line string) (kept, config []string, err error) {
 	words, err := shellWords(line)
 	if err != nil {
-		return "", fmt.Errorf("hosts.toml's codex launch line: %w", err)
+		return nil, nil, fmt.Errorf("hosts.toml's codex launch line: %w", err)
 	}
-	var kept []string
-	for i := 0; i < len(words); i++ {
-		flag, value, n := option(words, i)
-		drop, err := keyOption(flag, value)
+	if len(words) > 0 {
+		kept = append(kept, line[words[0].start:words[0].end])
+	}
+	for i := 1; i < len(words); {
+		o, err := keyOption(words, i)
+		if err == nil {
+			err = o.check()
+		}
 		if err != nil {
-			return "", fmt.Errorf("hosts.toml's codex launch line has %s, which a session on an API key cannot run with: %w",
-				line[words[i].start:words[i+n-1].end], err)
+			last := min(i+max(o.n, 1), len(words)) - 1
+			return nil, nil, fmt.Errorf("hosts.toml's codex launch line has %s, which a session on an API key cannot run with: %w",
+				line[words[i].start:words[last].end], err)
 		}
-		if !drop {
-			kept = append(kept, line[words[i].start:words[i].end])
-			continue
-		}
-		i += n - 1
-	}
-	return strings.Join(kept, " "), nil
-}
-
-// option reads the option at words[i]: its flag, its value (for --sandbox,
-// -s, -c and --config, attached or the next word) and how many words it
-// takes. Any other word is its own flag, with no value.
-func option(words []word, i int) (flag, value string, n int) {
-	w := words[i].text
-	for _, f := range []string{"--sandbox", "--config"} {
-		if v, ok := strings.CutPrefix(w, f+"="); ok {
-			return f, v, 1
-		}
-	}
-	for _, f := range []string{"-s", "-c"} {
-		if v, ok := strings.CutPrefix(w, f); ok && v != "" && !strings.HasPrefix(w, "--") {
-			return f, v, 1
-		}
-	}
-	if slices.Contains([]string{"--sandbox", "-s", "--config", "-c"}, w) && i+1 < len(words) {
-		return w, words[i+1].text, 2
-	}
-	return w, "", 1
-}
-
-// keyOption decides one option: drop is a workspace-write sandbox mode,
-// which the permissions profile keeps; an error is one a keyed session
-// cannot keep.
-func keyOption(flag, value string) (drop bool, err error) {
-	if slices.Contains(keyBlocked, flag) {
-		return false, fmt.Errorf("it turns the sandbox off or brings its own login, provider or profile")
-	}
-	mode := value
-	switch flag {
-	case "--sandbox", "-s":
-	case "--config", "-c":
-		key, v, _ := strings.Cut(value, "=")
-		key = strings.TrimSpace(key)
-		for _, b := range keyBlockedConfig {
-			if key == b || strings.HasSuffix(b, ".") && strings.HasPrefix(key, b) {
-				return false, fmt.Errorf("it overrides %s, which the key's home sets", key)
+		if !o.dropped() {
+			kept = append(kept, line[words[i].start:words[i+o.n-1].end])
+			if o.kind == "config" {
+				config = append(config, o.value)
 			}
 		}
-		if key != "sandbox_mode" {
-			return false, nil
-		}
-		mode = strings.Trim(strings.TrimSpace(v), `"'`)
-	default:
-		return false, nil
+		i += o.n
 	}
-	if mode != workspaceWrite {
-		return false, fmt.Errorf("its sandbox mode is %q, and only %s hides the key", mode, workspaceWrite)
-	}
-	return true, nil
+	return kept, config, nil
 }
+
+// keyOption reads the option at words[i], in any form Codex reads:
+// --name=value, --name value, -xvalue, -x=value or -x value.
+func keyOption(words []word, i int) (keyOpt, error) {
+	w := words[i].text
+	name, value, attached := w, "", false
+	switch {
+	case strings.HasPrefix(w, "--"):
+		name, value, attached = strings.Cut(w, "=")
+	case strings.HasPrefix(w, "-") && len(w) > 2:
+		name, value, attached = w[:2], strings.TrimPrefix(w[2:], "="), true
+	case !strings.HasPrefix(w, "-"):
+		return keyOpt{n: 1}, fmt.Errorf("it is not an option")
+	}
+	kind, ok := keyFlags[name]
+	if !ok {
+		return keyOpt{n: 1}, fmt.Errorf("%s is not an option a keyed session keeps", name)
+	}
+	valued := kind != "search" && kind != "no-alt-screen"
+	switch {
+	case !valued && attached:
+		return keyOpt{n: 1}, fmt.Errorf("%s takes no value", name)
+	case !valued || attached:
+		return keyOpt{kind: kind, value: value, n: 1}, nil
+	case i+1 >= len(words):
+		return keyOpt{n: 1}, fmt.Errorf("%s has no value", name)
+	}
+	return keyOpt{kind: kind, value: words[i+1].text, n: 2}, nil
+}
+
+// check refuses an option value a keyed session cannot keep.
+func (o keyOpt) check() error {
+	switch o.kind {
+	case "approval":
+		return checkApproval(o.value)
+	case "sandbox":
+		return checkSandbox(o.value)
+	case "config":
+		key, value, _ := strings.Cut(o.value, "=")
+		key = strings.TrimSpace(key)
+		if !keyConfigName.MatchString(key) {
+			return fmt.Errorf("-c key %q is not spelled plainly", key)
+		}
+		if !slices.ContainsFunc(keyConfig, func(k string) bool { return key == k || strings.HasSuffix(k, ".") && strings.HasPrefix(key, k) }) {
+			return fmt.Errorf("it sets %s, which a keyed session does not", key)
+		}
+		switch key {
+		case "sandbox_mode":
+			return checkSandbox(tomlWord(value))
+		case "approval_policy":
+			return checkApproval(tomlWord(value))
+		}
+	}
+	return nil
+}
+
+// dropped is a workspace-write sandbox mode, which the profile keeps.
+func (o keyOpt) dropped() bool {
+	return o.kind == "sandbox" || o.kind == "config" && strings.TrimSpace(strings.SplitN(o.value, "=", 2)[0]) == "sandbox_mode"
+}
+
+func checkSandbox(mode string) error {
+	if mode != workspaceWrite {
+		return fmt.Errorf("its sandbox mode is %q, and only %s hides the key", mode, workspaceWrite)
+	}
+	return nil
+}
+
+func checkApproval(policy string) error {
+	if policy != "on-request" && policy != "never" {
+		return fmt.Errorf("its approval policy is %q, not on-request or never", policy)
+	}
+	return nil
+}
+
+// tomlWord is a -c value as a bare or quoted TOML string.
+func tomlWord(v string) string { return strings.Trim(strings.TrimSpace(v), `"'`) }
 
 // shellWords splits line as sh would into words, keeping each one's span:
 // single quotes, double quotes with backslash escapes, and backslash

@@ -16,8 +16,8 @@ type pluginHome struct {
 	name string                   // how the home reads in a report
 	cmd  func(args string) string // a codex command in this home
 	// home is the home as a shell word, where setup keeps the versions an
-	// add removes (retain.go): engine's own only, since setup changes the
-	// operator's only through Codex's commands.
+	// add removes (retain.go): engine's own and the key homes, never the
+	// operator's, which setup changes only through Codex's commands.
 	home string
 }
 
@@ -44,7 +44,7 @@ func (r *setupRun) plugin(h pluginHome) (string, bool, error) {
 // on it runs in, made private to the account first when it is missing.
 func (r *setupRun) keyHomeForPlugin(name string) pluginHome {
 	home := hosts.ShellWord(r.home + "/" + KeysDir + "/" + name)
-	return pluginHome{name: "api key " + name + "'s Codex home", cmd: func(args string) string {
+	return pluginHome{name: "api key " + name + "'s Codex home", home: home, cmd: func(args string) string {
 		return "umask 077 && mkdir -p " + home + " && CODEX_HOME=" + home + " " + r.word + " " + args
 	}}
 }

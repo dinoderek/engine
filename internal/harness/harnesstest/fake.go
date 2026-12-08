@@ -152,8 +152,8 @@ func (l fakeKeyLauncher) Line(line string) (string, error) {
 	return line, l.f.LineErr
 }
 
-func (l fakeKeyLauncher) Isolated(_ context.Context, bin, dir string) error {
-	l.f.record("isolated", l.name, bin, dir)
+func (l fakeKeyLauncher) Isolated(_ context.Context, bin, dir, line string) error {
+	l.f.record("isolated", l.name, bin, dir, line)
 	return l.f.IsolatedErr
 }
 

@@ -66,8 +66,9 @@ func TestKeyedEnvDropsInheritedLogins(t *testing.T) {
 
 func sortStrings(s []string) []string { slices.Sort(s); return s }
 
-// A keyed session never joins, runs embedded on its profile, and its
-// arguments hold no key; an unkeyed session's launch is as before.
+// A keyed session never joins, runs embedded on its profile without
+// bypassing hook trust, and its arguments hold no key; an unkeyed session's
+// launch is as before.
 func TestKeyedArgsAndJoin(t *testing.T) {
 	a, _ := keyHome(t)
 	l := a.KeySession("r-7", "k")
@@ -75,7 +76,7 @@ func TestKeyedArgsAndJoin(t *testing.T) {
 		t.Errorf("join %v %q", joined, warning)
 	}
 	s := harness.Launch{Line: "codex", Dir: "/w", RunDir: "/r", Kickoff: "go", Unattended: true, Joined: true}
-	if got, want := l.Args(s), " -c notice.hide_rate_limit_model_nudge=true -p engine-r-7 --dangerously-bypass-hook-trust -- go"; got != want {
+	if got, want := l.Args(s), " -c notice.hide_rate_limit_model_nudge=true -p engine-r-7 -- go"; got != want {
 		t.Errorf("args %q, want %q", got, want)
 	}
 	plain := a.Session("r-7")
@@ -83,7 +84,7 @@ func TestKeyedArgsAndJoin(t *testing.T) {
 		t.Errorf("unkeyed env %q", e)
 	}
 	s.Joined = false
-	if got := plain.Args(s); got != l.Args(s) {
+	if got := plain.Args(s); got != " -c notice.hide_rate_limit_model_nudge=true -p engine-r-7 --dangerously-bypass-hook-trust -- go" {
 		t.Errorf("unkeyed args %q", got)
 	}
 }
@@ -123,42 +124,118 @@ func TestKeyedTrustAndRelease(t *testing.T) {
 	}
 }
 
+// engineHooksJSON is a hooks/list reply holding engine's plugin hook.
+const engineHooksJSON = `{"id":2,"result":{"data":[{"cwd":"/w","hooks":[{"key":"engine@engine:plugin.json#hooks[0]:stop:0:0",` +
+	`"source":"plugin","pluginId":"engine@engine","sourcePath":"/p/plugin.json","currentHash":"sha256:aa/sha256:bb","enabled":true}],"errors":[]}]}}`
+
+// emptyHooksJSON is a hooks/list reply with no hook.
+const emptyHooksJSON = `{"id":2,"result":{"data":[{"cwd":"/w","hooks":[],"errors":[]}]}}`
+
+// launchCodex is how the fake codex of fakeLaunchCodex answers.
+type launchCodex struct {
+	plugged        bool
+	keyHooks, repo string // hooks/list replies in the key home and the folder's empty home
+	sandbox        string // hide, leak or fail
+}
+
 // fakeLaunchCodex is a codex whose plugin list holds engine's plugin when
-// plugged, and whose sandbox answers as sandbox says: hide, leak or fail.
-func fakeLaunchCodex(t *testing.T, plugged bool, sandbox string) string {
+// plugged, whose app-server lists hooks as c says (the key home is the one
+// with a login), and whose sandbox answers as c.sandbox says and records
+// its arguments beside it.
+func fakeLaunchCodex(t *testing.T, c launchCodex) string {
 	t.Helper()
 	list := `{"installed":[]}`
-	if plugged {
+	if c.plugged {
 		list = `{"installed":[{"pluginId":"engine@engine","version":"1.0.0","enabled":true}]}`
 	}
-	bin := filepath.Join(t.TempDir(), "codex")
-	write(t, bin, "#!/bin/sh\ncase \"$1\" in\nplugin) echo '"+list+"' ;;\nsandbox) case "+sandbox+" in\n"+
-		"hide) echo "+hiddenMarker+" ;;\nleak) exit 9 ;;\n*) echo boom >&2; exit 1 ;;\nesac ;;\nesac\n", 0o755)
+	dir := t.TempDir()
+	write(t, filepath.Join(dir, "key-hooks"), c.keyHooks+"\n", 0o600)
+	write(t, filepath.Join(dir, "repo-hooks"), c.repo+"\n", 0o600)
+	bin := filepath.Join(dir, "codex")
+	write(t, bin, `#!/bin/sh
+dir=$(dirname "$0")
+case "$1" in
+plugin) echo '`+list+`' ;;
+app-server) while read -r l; do case "$l" in
+  *'"id":1'*) echo '{"id":1,"result":{}}' ;;
+  *hooks/list*) if [ -f "$CODEX_HOME/auth.json" ]; then cat "$dir/key-hooks"; else cat "$dir/repo-hooks"; fi ;;
+  esac; done ;;
+sandbox) printf '%s\n' "$@" > "$dir/sandbox.args"; case `+c.sandbox+` in
+  hide) echo `+hiddenMarker+` ;;
+  leak) exit 9 ;;
+  *) echo boom >&2; exit 1 ;;
+  esac ;;
+esac
+`, 0o755)
 	return bin
 }
 
 func TestKeyedIsolated(t *testing.T) {
+	ok := launchCodex{plugged: true, keyHooks: engineHooksJSON, repo: emptyHooksJSON, sandbox: "hide"}
 	for _, c := range []struct {
-		name    string
-		plugged bool
-		sandbox string
-		want    string
+		name string
+		edit func(*launchCodex)
+		want string
 	}{
-		{"hidden", true, "hide", ""},
-		{"no plugin", false, "hide", "engine's Codex plugin is not installed in"},
-		{"readable", true, "leak", "the sandbox let a session command read"},
-		{"sandbox fails", true, "fail", "could not show that Codex's sandbox hides"},
+		{"hidden", func(*launchCodex) {}, ""},
+		{"no plugin", func(c *launchCodex) { c.plugged = false }, "engine's Codex plugin is not installed in"},
+		{"a repo hook", func(c *launchCodex) {
+			c.repo = strings.Replace(engineHooksJSON, `"source":"plugin"`, `"source":"project"`, 1)
+		},
+			"the repo has Codex hooks (/p/plugin.json)"},
+		{"another plugin's hook", func(c *launchCodex) {
+			c.keyHooks = strings.Replace(engineHooksJSON, `"pluginId":"engine@engine"`, `"pluginId":"x@y"`, 1)
+		},
+			"the key home has a Codex hook that is not engine's"},
+		{"a user hook", func(c *launchCodex) {
+			c.keyHooks = strings.Replace(engineHooksJSON, `"source":"plugin"`, `"source":"user"`, 1)
+		},
+			"the key home has a Codex hook that is not engine's"},
+		{"no engine hooks", func(c *launchCodex) { c.keyHooks = emptyHooksJSON }, "codex lists none of engine's hooks"},
+		{"an unreadable hook", func(c *launchCodex) {
+			c.repo = strings.Replace(emptyHooksJSON, `"errors":[]`, `"errors":[{"path":"/w/.codex/hooks.json"}]`, 1)
+		},
+			"codex could not read a hook"},
+		{"no hook list", func(c *launchCodex) { c.repo = `{"id":2,"error":{"message":"no"}}` }, "codex hooks/list in"},
+		{"readable", func(c *launchCodex) { c.sandbox = "leak" }, "the sandbox let a session command read"},
+		{"sandbox fails", func(c *launchCodex) { c.sandbox = "fail" }, "could not show that Codex's sandbox hides"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			a, home := keyHome(t)
-			err := a.KeySession("r-7", "k").Isolated(context.Background(), fakeLaunchCodex(t, c.plugged, c.sandbox), t.TempDir())
+			l := a.KeySession("r-7", "k")
+			dir := t.TempDir()
+			if err := l.Trust(dir, t.TempDir(), false); err != nil {
+				t.Fatal(err)
+			}
+			cc := ok
+			c.edit(&cc)
+			bin := fakeLaunchCodex(t, cc)
+			err := l.Isolated(context.Background(), bin, dir, "codex -c model_reasoning_effort=high --sandbox workspace-write")
 			if c.want == "" && err != nil || c.want != "" && (err == nil || !strings.Contains(err.Error(), c.want)) {
 				t.Fatalf("err %v, want %q", err, c.want)
 			}
-			if err != nil && (strings.Contains(err.Error(), fixtureKey) || c.sandbox == "leak" && !strings.Contains(err.Error(), filepath.Join(home, keyFile))) {
+			if err != nil && (strings.Contains(err.Error(), fixtureKey) || c.name == "readable" && !strings.Contains(err.Error(), filepath.Join(home, keyFile))) {
 				t.Errorf("err %v", err)
 			}
+			if c.want == "" {
+				checkIsolatedTrust(t, home, bin)
+			}
 		})
+	}
+}
+
+// checkIsolatedTrust checks what a passing Isolated left: the profile
+// trusts engine's hook, and the probe ran on the profile with the line's
+// kept -c values and not its sandbox mode.
+func checkIsolatedTrust(t *testing.T, home, bin string) {
+	t.Helper()
+	profile, _ := os.ReadFile(ProfilePath(home, "engine-r-7"))
+	if !strings.Contains(string(profile), "[hooks.state.\"engine@engine:plugin.json#hooks[0]:stop:0:0\"]\ntrusted_hash = \"sha256:aa\"\ntrusted_content_hash = \"sha256:bb\"\n") {
+		t.Errorf("the profile trusts no engine hook:\n%s", profile)
+	}
+	args, _ := os.ReadFile(filepath.Join(filepath.Dir(bin), "sandbox.args"))
+	if !strings.Contains(string(args), "-p\nengine-r-7\n-c\nmodel_reasoning_effort=high\n--\n") || strings.Contains(string(args), "workspace-write") {
+		t.Errorf("the probe ran with:\n%s", args)
 	}
 }
 
@@ -192,9 +269,9 @@ func TestKeyedSandboxHidesTheLogin(t *testing.T) {
 		!strings.Contains(out, "the skill\nskill=0") {
 		t.Errorf("the sandbox read:\n%s", out)
 	}
-	probe := `cat "$1" >/dev/null 2>&1 && exit 9; echo ` + hiddenMarker
-	out, err = keyRun{bin, home, dir, nil}.run(ctx, "sandbox", "-p", "engine-r-7", "--", "/bin/sh", "-c", probe, "sh", filepath.Join(home, keyFile))
-	if err := isolation(ctx, filepath.Join(home, keyFile), out, err); err != nil {
+	login := filepath.Join(home, keyFile)
+	out, err = keyRun{bin, home, dir, nil}.run(ctx, probeArgs("engine-r-7", []string{"sandbox_workspace_write.network_access=true"}, login)...)
+	if err := isolation(ctx, login, out, err); err != nil {
 		t.Errorf("the probe: %v", err)
 	}
 }

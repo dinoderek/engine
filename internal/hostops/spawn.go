@@ -146,7 +146,7 @@ func (s spawn) open(d Deps, clone session.Clone, wt session.Worktree, u *undo) (
 		return Spawned{}, err
 	}
 	u.trusted = true
-	if err := s.isolated(wt); err != nil {
+	if err := s.isolated(wt, line); err != nil {
 		return Spawned{}, err
 	}
 	log := filepath.Join(s.runDir, session.PaneLog)
@@ -396,11 +396,11 @@ func (s spawn) keyedLine(line string) (string, error) {
 
 // isolated has a keyed session's harness show, once its folder is trusted,
 // that the session's commands cannot read the key.
-func (s spawn) isolated(wt session.Worktree) error {
+func (s spawn) isolated(wt session.Worktree, line string) error {
 	if s.kl == nil {
 		return nil
 	}
-	if err := s.kl.Isolated(context.Background(), s.bin, wt.Path); err != nil {
+	if err := s.kl.Isolated(context.Background(), s.bin, wt.Path, line); err != nil {
 		return s.keyRefusal(err)
 	}
 	return nil

@@ -56,15 +56,20 @@ func (l launcher) Env(joined bool) string {
 // without it, the daemon starts the thread in its own working directory.
 // Hands-off launches hide the rate-limit model nudge, keeping the model.
 func (l launcher) Args(s harness.Launch) string {
-	reminder := ""
-	if s.Unattended {
-		reminder = " -c notice.hide_rate_limit_model_nudge=true"
-	}
+	reminder := nudge(s)
 	if s.Joined {
 		return reminder + " -C " + hosts.ShellWord(s.Dir) + " --dangerously-bypass-hook-trust -c " + sessionVars(s) +
 			" --remote unix:// -- " + hosts.ShellWord(s.Kickoff)
 	}
 	return reminder + " -p " + hosts.ShellWord(l.profile) + " --dangerously-bypass-hook-trust -- " + hosts.ShellWord(s.Kickoff)
+}
+
+// nudge hides the rate-limit model nudge from a hands-off launch.
+func nudge(s harness.Launch) string {
+	if s.Unattended {
+		return " -c notice.hide_rate_limit_model_nudge=true"
+	}
+	return ""
 }
 
 // sessionVars is the shell for the -c value that gives a joined session's

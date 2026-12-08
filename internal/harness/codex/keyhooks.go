@@ -1,0 +1,162 @@
+package codex
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"strings"
+
+	"github.com/dinoderek/engine/internal/harness"
+)
+
+// A keyed session runs its hooks outside the sandbox, in the key home, so
+// it gets no --dangerously-bypass-hook-trust, which would run every hook,
+// the repo's too. Its profile instead trusts engine's own plugin hooks, by
+// the hashes the key home's Codex gives them (hooks/list), and Codex runs
+// no other: an untrusted hook never runs, and an unattended session would
+// stop at Codex's review of it. So Isolated refuses a key home with any
+// other hook, and a folder with any of its own. Codex lists a folder's
+// hooks only once the folder is trusted in config.toml, which no profile
+// sets, so the folder's are listed from an empty home that trusts it alone.
+
+// codexHook is one hook as hooks/list reports it.
+type codexHook struct {
+	Key         string `json:"key"`
+	Source      string `json:"source"`
+	PluginID    string `json:"pluginId"`
+	SourcePath  string `json:"sourcePath"`
+	CurrentHash string `json:"currentHash"`
+	TrustStatus string `json:"trustStatus"`
+	Enabled     bool   `json:"enabled"`
+}
+
+// listHooks is every hook Codex in home would run for a session in dir.
+func listHooks(ctx context.Context, bin, home, dir string) ([]codexHook, error) {
+	var hooks []codexHook
+	err := codexAppServer(ctx, bin, home, func(in io.Writer, out io.Reader) error {
+		scan, err := initializeCodex(in, out)
+		if err != nil {
+			return err
+		}
+		req, _ := json.Marshal(map[string]any{"id": 2, "method": "hooks/list", "params": map[string]any{"cwds": []string{dir}}})
+		if _, err := in.Write(append(req, '\n')); err != nil {
+			return err
+		}
+		data, err := codexReply(scan, 2)
+		if err != nil {
+			return err
+		}
+		hooks, err = readHookList(data, dir)
+		return err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("codex hooks/list in %s: %w", home, ranErr(ctx, err))
+	}
+	return hooks, nil
+}
+
+// readHookList is dir's enabled hooks from a hooks/list reply; a hook
+// Codex could not read is an error, since it might run.
+func readHookList(data json.RawMessage, dir string) ([]codexHook, error) {
+	var reply struct {
+		Data []struct {
+			Cwd    string            `json:"cwd"`
+			Hooks  []codexHook       `json:"hooks"`
+			Errors []json.RawMessage `json:"errors"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(data, &reply); err != nil {
+		return nil, err
+	}
+	if len(reply.Data) != 1 {
+		return nil, fmt.Errorf("%d hook lists for one folder", len(reply.Data))
+	}
+	if errs := reply.Data[0].Errors; len(errs) > 0 {
+		return nil, fmt.Errorf("codex could not read a hook: %s", errs[0])
+	}
+	var hooks []codexHook
+	for _, h := range reply.Data[0].Hooks {
+		if h.Enabled {
+			hooks = append(hooks, h)
+		}
+	}
+	return hooks, nil
+}
+
+// engineHookTrust is the profile's trust for engine's plugin hooks in the
+// key home, or an error naming a hook that is not engine's.
+func engineHookTrust(hooks []codexHook) (string, error) {
+	var b strings.Builder
+	for _, h := range hooks {
+		if h.Source != "plugin" || h.PluginID != harness.PluginID {
+			return "", fmt.Errorf("the key home has a Codex hook that is not engine's, %s from %s: a session on an API key runs engine's alone", h.Key, h.SourcePath)
+		}
+		trust, err := hookTrust(h)
+		if err != nil {
+			return "", err
+		}
+		b.WriteString(trust)
+	}
+	return b.String(), nil
+}
+
+// hookTrust is the config that trusts h as it is now: its currentHash is
+// the hook's hash, then, after a slash, its file's.
+func hookTrust(h codexHook) (string, error) {
+	hash, content, _ := strings.Cut(h.CurrentHash, "/")
+	if !strings.HasPrefix(hash, "sha256:") {
+		return "", fmt.Errorf("codex gave hook %s no hash", h.Key)
+	}
+	trust := fmt.Sprintf("\n[hooks.state.%s]\ntrusted_hash = %s\n", TOMLString(h.Key), TOMLString(hash))
+	if content != "" {
+		trust += fmt.Sprintf("trusted_content_hash = %s\n", TOMLString(content))
+	}
+	return trust, nil
+}
+
+// folderHooks refuses a folder with Codex hooks of its own, as Codex lists
+// them from an empty home that trusts the folder.
+func folderHooks(ctx context.Context, bin, dir string) error {
+	home, err := os.MkdirTemp("", "engine-codex-hooks-")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.RemoveAll(home) }()
+	trust := fmt.Sprintf("[projects.%s]\ntrust_level = \"trusted\"\n", TOMLString(dir))
+	if err := os.WriteFile(home+"/config.toml", []byte(trust), 0o600); err != nil {
+		return err
+	}
+	hooks, err := listHooks(ctx, bin, home, dir)
+	if err != nil {
+		return err
+	}
+	if len(hooks) > 0 {
+		return fmt.Errorf("the repo has Codex hooks (%s): a session on an API key runs engine's alone", hooks[0].SourcePath)
+	}
+	return nil
+}
+
+// trustEngineHooks appends the trust for engine's plugin hooks to the
+// session's profile in the key home.
+func (l keyLauncher) trustEngineHooks(ctx context.Context, bin, dir string) error {
+	hooks, err := listHooks(ctx, bin, l.keyHome(), dir)
+	if err != nil {
+		return err
+	}
+	if len(hooks) == 0 {
+		return errors.New("codex lists none of engine's hooks in the key home: rerun engine setup on this host")
+	}
+	trust, err := engineHookTrust(hooks)
+	if err != nil {
+		return err
+	}
+	f, err := os.OpenFile(ProfilePath(l.keyHome(), l.profile), os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		return err
+	}
+	_, err = io.WriteString(f, trust)
+	return errors.Join(err, f.Close())
+}

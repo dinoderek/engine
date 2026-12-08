@@ -33,16 +33,27 @@ harnesses = ["claude"]
 `
 
 // keyedCodex is the host's pinned Codex for keyed spawns: its login status
-// reports an API key, its plugin list holds engine's plugin, its sandbox
-// answers as the file sandbox beside it says (hide or leak), and a session
+// reports an API key, its plugin list holds engine's plugin, its app-server
+// lists engine's hook in a home with a login and, in the folder's empty
+// home, a hook of the repo's when the file sandbox beside it says "hook",
+// its sandbox answers as that file says (hide or leak), and a session
 // records its arguments, its environment and whether its home holds the
 // login, then waits.
 const keyedCodex = `#!/bin/sh
 dir=$(dirname "$0")
+mode=$(cat "$dir/sandbox")
+hook='{"key":"K","source":"S","pluginId":"engine@engine","sourcePath":"/x/hooks.json","currentHash":"sha256:aa/sha256:bb","enabled":true}'
 case "$1" in
 login) echo "Logged in using an API key - sk-proj-***"; exit 0 ;;
 plugin) echo '{"installed":[{"pluginId":"engine@engine","version":"1.0.0","enabled":true}]}'; exit 0 ;;
-sandbox) if [ "$(cat "$dir/sandbox")" = leak ]; then exit 9; fi; echo engine-key-hidden; exit 0 ;;
+app-server) while read -r l; do case "$l" in
+  *'"id":1'*) echo '{"id":1,"result":{}}' ;;
+  *hooks/list*) hooks=""
+    if [ -f "$CODEX_HOME/auth.json" ]; then hooks=$(echo "$hook" | sed 's/"K"/"engine@engine:plugin.json#hooks[0]:stop:0:0"/; s/"S"/"plugin"/')
+    elif [ "$mode" = hook ]; then hooks=$(echo "$hook" | sed 's/"S"/"project"/'); fi
+    echo '{"id":2,"result":{"data":[{"cwd":"/w","hooks":['"$hooks"'],"errors":[]}]}}' ;;
+  esac; done; exit 0 ;;
+sandbox) if [ "$mode" = leak ]; then exit 9; fi; echo engine-key-hidden; exit 0 ;;
 esac
 for a in "$@"; do printf '%s\n' "$a"; done > "$dir/session.argv"
 env > "$dir/session.env"
@@ -112,6 +123,9 @@ func TestSpawnKeyedRefusesWithoutIsolation(t *testing.T) {
 	for _, c := range []struct{ name, sandbox, line, want string }{
 		{"the sandbox reads the key", "leak", "", "the sandbox let a session command read"},
 		{"a read-only line", "hide", "--sandbox read-only ", `sandbox mode is "read-only"`},
+		{"an attached sandbox override", "hide", "-c=sandbox_mode=danger-full-access ", `sandbox mode is "danger-full-access"`},
+		{"a flag it does not know", "hide", "--enable x ", "--enable is not an option a keyed session keeps"},
+		{"a repo hook", "hook", "", "the repo has Codex hooks (/x/hooks.json)"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			h := newHome(t, "mac")
@@ -173,6 +187,10 @@ func TestRealKeyedSpawn(t *testing.T) {
 		argv := filepath.Join(h.dir, "bin", "session.argv")
 		eventually(t, "the session to start", func() bool { _, err := os.Stat(filepath.Join(h.dir, "bin", "session.login")); return err == nil })
 		checkKeyedWindow(t, h, keyHome, argv)
+		if profile, err := os.ReadFile(codex.ProfilePath(keyHome, "engine-r-7")); err != nil ||
+			!strings.Contains(string(profile), "[hooks.state.\"engine@engine:plugin.json#hooks[0]:stop:0:0\"]\ntrusted_hash = \"sha256:aa\"") {
+			t.Errorf("the profile trusts no engine hook: %s, %v", profile, err)
+		}
 		if rec, err := session.ReadRecord(got.RunDir); err != nil || rec.APIKeyName != "k" {
 			t.Errorf("run.json %+v, %v", rec, err)
 		}
@@ -193,12 +211,12 @@ func TestRealKeyedSpawn(t *testing.T) {
 }
 
 // checkKeyedWindow reads what the fake session recorded: it ran in the key
-// home, on its profile, without the line's sandbox mode, and with no
-// inherited key, endpoint or home.
+// home, on its profile, without the line's sandbox mode or a hook trust
+// bypass, and with no inherited key, endpoint or home.
 func checkKeyedWindow(t *testing.T, h home, keyHome, argv string) {
 	t.Helper()
 	args := strings.Join(lines(t, argv), " ")
-	if !strings.Contains(args, "-p engine-r-7 --dangerously-bypass-hook-trust --") || strings.Contains(args, "--sandbox") ||
+	if !strings.Contains(args, "-p engine-r-7 --") || strings.Contains(args, "--sandbox") || strings.Contains(args, "hook-trust") ||
 		strings.Contains(args, "--remote") || strings.Contains(args, fixtureKey) || strings.Contains(args, "sk-inherited") {
 		t.Errorf("argv %s", args)
 	}

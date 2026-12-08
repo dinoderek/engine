@@ -58,11 +58,11 @@ type KeyLauncher interface {
 	// what a keyed session cannot have.
 	Line(line string) (string, error)
 	// Isolated runs after Trust, through the harness binary bin, in the
-	// session's folder dir: nil once the harness has shown that the
-	// session's commands cannot read the login and that the key home holds
-	// what the session needs, else why not. It neither prints nor keeps
-	// the key.
-	Isolated(ctx context.Context, bin, dir string) error
+	// session's folder dir, for the line Line returned: nil once the
+	// harness has shown that the session's commands and hooks cannot read
+	// the login and that the key home holds what the session needs, else
+	// why not. It neither prints nor keeps the key.
+	Isolated(ctx context.Context, bin, dir, line string) error
 }
 
 // Keyed returns the adapter called name, in set, when it can run a session

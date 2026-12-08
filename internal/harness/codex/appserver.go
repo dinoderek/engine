@@ -32,7 +32,8 @@ func readRateLimits(ctx context.Context, bin, home string) (json.RawMessage, err
 
 func codexAppServer(ctx context.Context, bin, home string, exchange func(io.Writer, io.Reader) error) error {
 	cmd := exec.CommandContext(ctx, bin, "app-server", "--listen", "stdio://")
-	cmd.Env = append(os.Environ(), "CODEX_HOME="+home)
+	// No inherited key, endpoint, login or home: each read is of home alone.
+	cmd.Env = append(keyEnv(os.Environ()), "CODEX_HOME="+home)
 	in, err := cmd.StdinPipe()
 	if err != nil {
 		return err

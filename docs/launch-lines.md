@@ -2,7 +2,7 @@
 
 > **Owns:** the `[harness.<name>]` launch lines and tiers an operator writes in `hosts.toml`, and the rules for them. **Not here:** the adapter contract (`harnesses.md`), the hosts and placement (`hosts-and-sessions.md`).
 
-They live only in the operator's `hosts.toml`. `{model}` and `{effort}` come
+They live only in `hosts.toml`. `{model}` and `{effort}` come
 from the task's tier; `{name}` is `<repo>-<task>`; `{title}` is the app title.
 
 ```toml
@@ -31,4 +31,5 @@ Rules for the lines:
   what crosses it (never `approval_policy = "never"`, which leaves it nothing
   to review), and keep network access, for `gh` and `git push`. Set no
   writable root and no `--add-dir`: a joined session refuses both, so such a
-  line keeps sessions embedded, and `spawn` warns.
+  line keeps sessions embedded, and `spawn` warns. Keyed, spawn drops the
+  sandbox flag and refuses what `internal/harness/codex/keyline.go` disallows.

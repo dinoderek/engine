@@ -350,6 +350,7 @@ func (c *codexState) inKey(b *box, key, args string, out, errOut io.Writer) (int
 		}
 		if strings.HasPrefix(args, "plugin add") {
 			c.keyPlugins[key] = c.installed()
+			c.added(c.home+"/"+KeysDir+"/"+key, c.keyPlugins[key])
 		}
 		return 0, true
 	}

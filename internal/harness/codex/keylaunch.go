@@ -73,19 +73,20 @@ func (l keyLauncher) Env(bool) string {
 	return keyEnvScrub + "export CODEX_HOME=" + hosts.ShellWord(l.keyHome()) + " && "
 }
 
-// Args are an embedded session's, with the profile in the key home.
+// Args select the session's profile in the key home, as an embedded
+// session's do, without bypassing hook trust (keyhooks.go).
 func (l keyLauncher) Args(s harness.Launch) string {
-	s.Joined = false
-	return l.launcher.Args(s)
+	return nudge(s) + " -p " + hosts.ShellWord(l.profile) + " -- " + hosts.ShellWord(s.Kickoff)
 }
 
 // Line lifts a workspace-write sandbox mode off line, and refuses what would
 // undo the key home's settings.
 func (keyLauncher) Line(line string) (string, error) { return keyLine(line) }
 
-// Isolated checks that engine's plugin is in the key home, then runs the
-// probe in the session's sandbox.
-func (l keyLauncher) Isolated(ctx context.Context, bin, dir string) error {
+// Isolated checks that engine's plugin is in the key home, that engine's
+// hooks are the only ones the session would run, and trusts them; then it
+// runs the probe in the session's sandbox, under the line's -c settings.
+func (l keyLauncher) Isolated(ctx context.Context, bin, dir, line string) error {
 	ctx, cancel := context.WithTimeout(ctx, keyLimit)
 	defer cancel()
 	home := l.keyHome()
@@ -96,10 +97,29 @@ func (l keyLauncher) Isolated(ctx context.Context, bin, dir string) error {
 	if _, ok := installedCodexPlugin(out); !ok {
 		return fmt.Errorf("engine's Codex plugin is not installed in %s: rerun engine setup on this host", home)
 	}
+	if err := folderHooks(ctx, bin, dir); err != nil {
+		return err
+	}
+	if err := l.trustEngineHooks(ctx, bin, dir); err != nil {
+		return err
+	}
+	config, err := keyLineConfig(line)
+	if err != nil {
+		return err
+	}
 	login := filepath.Join(home, l.KeyFile())
-	probe := `cat "$1" >/dev/null 2>&1 && exit 9; echo ` + hiddenMarker
-	out, err = keyRun{bin, home, dir, nil}.run(ctx, "sandbox", "-p", l.profile, "--", "/bin/sh", "-c", probe, "sh", login)
+	out, err = keyRun{bin, home, dir, nil}.run(ctx, probeArgs(l.profile, config, login)...)
 	return isolation(ctx, login, out, err)
+}
+
+// probeArgs run, in the sandbox of profile under the line's config, a
+// command that exits 9 if it can read login and prints hiddenMarker if not.
+func probeArgs(profile string, config []string, login string) []string {
+	args := []string{"sandbox", "-p", profile}
+	for _, c := range config {
+		args = append(args, "-c", c)
+	}
+	return append(args, "--", "/bin/sh", "-c", `cat "$1" >/dev/null 2>&1 && exit 9; echo `+hiddenMarker, "sh", login)
 }
 
 // isolation reads the probe's end: the marker alone shows the sandbox ran
