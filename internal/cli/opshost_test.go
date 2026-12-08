@@ -21,10 +21,11 @@ import (
 // engine's config and data, its tmux server, its Claude Code CLI and its
 // PATH prefix, ~/fakebin, which holds the gh a readiness probe runs.
 type opsHost struct {
-	f    *opsFleet
-	name string
-	home string
-	tmux *paneServer
+	f        *opsFleet
+	name     string
+	home     string
+	tmux     *paneServer
+	realTmux *session.Tmux
 	// down is ssh failing to connect.
 	down bool
 	mu   sync.Mutex
@@ -59,7 +60,14 @@ func writeExec(t *testing.T, path, content string) {
 // env is the Env of an engine command run on this host.
 func (h *opsHost) env(in io.Reader, out, errOut io.Writer) Env {
 	return Env{In: in, Out: out, Err: errOut, Home: h.home, Getenv: func(string) string { return "" },
-		Now: h.f.clock.now, Local: h.exec, Run: h.run, Tmux: h.tmux.tmux(), Sleep: func(time.Duration) {}}
+		Now: h.f.clock.now, Local: h.exec, Run: h.run, Tmux: h.sessionTmux(), Sleep: func(time.Duration) {}}
+}
+
+func (h *opsHost) sessionTmux() *session.Tmux {
+	if h.realTmux != nil {
+		return h.realTmux
+	}
+	return h.tmux.tmux()
 }
 
 // ssh is Env.SSH and the coordinator's ssh: `engine host <op>` on the host
@@ -91,7 +99,11 @@ func (f *opsFleet) ssh(in io.Reader, out, errOut io.Writer, name string, args ..
 			before()
 		}
 	}
-	return Run(words[1:], h.env(in, out, errOut)), nil
+	env := h.env(in, out, errOut)
+	if f.hostReply != nil {
+		return f.hostReply(h.name, words[1:], env), nil
+	}
+	return Run(words[1:], env), nil
 }
 
 // shellWords splits a command line that remote.ShellJoin wrote.
@@ -129,6 +141,10 @@ func shellWords(line string) []string {
 func (h *opsHost) exec(name string, args ...string) (string, error) {
 	line := strings.Join(args, " ")
 	switch {
+	case name == "env" && len(args) >= 4 && args[1] == filepath.Join(h.home, "bin", "codex"):
+		return session.ExecIn(h.home)("env", append([]string{"HOME=" + h.home}, args...)...)
+	case h.realTmux != nil && (name == "lsof" || name == "readlink" || name == "cat"):
+		return session.Exec(name, args...)
 	case name == filepath.Join(h.home, "bin", "claude") && line == "auth status":
 		return `{"loggedIn":true}`, nil
 	case name == filepath.Join(h.home, "bin", "claude") && line == "agents --json":

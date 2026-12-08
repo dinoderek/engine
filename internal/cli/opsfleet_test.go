@@ -1,10 +1,12 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"os"
@@ -17,6 +19,8 @@ import (
 	"github.com/dinoderek/engine/internal/control"
 	"github.com/dinoderek/engine/internal/controlcmd"
 	"github.com/dinoderek/engine/internal/controlrun"
+	"github.com/dinoderek/engine/internal/harness"
+	"github.com/dinoderek/engine/internal/harness/registry"
 	"github.com/dinoderek/engine/internal/hosts"
 	"github.com/dinoderek/engine/internal/reconcile"
 	"github.com/dinoderek/engine/internal/remote"
@@ -41,14 +45,17 @@ type opsFleet struct {
 	hosts  map[string]*opsHost
 	github *fakeGitHub
 	// Each host's extra hosts.toml lines.
-	extra map[string]string
+	extra     map[string]string
+	config    string
+	hostReply func(host string, args []string, env Env) int
 
-	token, url string
-	store      *control.Store
-	coord      *controlrun.Coordinator
-	obs        *controlrun.Observer
-	server     *http.Server
-	served     chan struct{}
+	token, url  string
+	store       *control.Store
+	coord       *controlrun.Coordinator
+	obs         *controlrun.Observer
+	server      *http.Server
+	served      chan struct{}
+	httpReplies io.Writer
 	// opFile holds the operator credential; logs is the coordinator's log.
 	opFile string
 	logs   *syncBuffer
@@ -61,13 +68,18 @@ type opsFleet struct {
 // repo with a planned, coordinated plan and no tasks yet.
 func newOpsFleet(t *testing.T, names ...string) *opsFleet {
 	t.Helper()
+	return newOpsFleetWithReplies(t, nil, names...)
+}
+
+func newOpsFleetWithReplies(t *testing.T, replies io.Writer, names ...string) *opsFleet {
+	t.Helper()
 	for _, tool := range []string{"git"} {
 		if _, err := exec.LookPath(tool); err != nil {
 			t.Skip(tool + " is absent")
 		}
 	}
 	f := &opsFleet{t: t, names: names, hosts: map[string]*opsHost{}, extra: map[string]string{}, logs: &syncBuffer{},
-		clock: &stackClock{at: time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)}}
+		httpReplies: replies, clock: &stackClock{at: time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)}}
 	for i, name := range names {
 		f.hosts[name] = newOpsHost(f, name, 4100+i)
 	}
@@ -92,12 +104,16 @@ func (f *opsFleet) writeConfig() {
 		fmt.Fprintf(&b, "\n[host.%s]\naddress = \"dev@%s\"\nharnesses = [\"claude\"]\nram_gb = 24\nbin = { claude = \"~/bin/claude\" }\npath = [\"~/fakebin\"]\n%s",
 			name, name, f.extra[name])
 	}
+	cfg := b.String()
+	if f.config != "" {
+		cfg = f.config
+	}
 	for _, h := range f.hosts {
 		dir := hosts.ConfigDir(h.home)
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			f.t.Fatal(err)
 		}
-		writeFile(f.t, filepath.Join(dir, "hosts.toml"), b.String())
+		writeFile(f.t, filepath.Join(dir, "hosts.toml"), cfg)
 		writeFile(f.t, filepath.Join(dir, "host"), h.name+"\n")
 	}
 }
@@ -122,6 +138,23 @@ func (f *opsFleet) start() {
 	client := func(h hosts.Host) remote.Client { return remote.SSH{Name: h.Name, Address: h.Address, Exec: f.ssh} }
 	logf := func(format string, args ...any) { fmt.Fprintf(f.logs, format+"\n", args...) }
 	service := control.Service{Store: store, Now: f.clock.now}
+	openConfig := func() (*hosts.Config, error) {
+		return hosts.Load(filepath.Join(hosts.ConfigDir(home), "hosts.toml"))
+	}
+	service.CheckAPIKey = func(name, harnessName string) error {
+		cfg, err := openConfig()
+		if err != nil {
+			return err
+		}
+		return harness.CheckAPIKey(cfg, registry.New(harness.Env{Home: home}), name, harnessName)
+	}
+	service.CheckAPIKeyHost = func(name, harnessName, host string) error {
+		cfg, err := openConfig()
+		if err != nil {
+			return err
+		}
+		return cfg.CheckAPIKeyHost(name, harnessName, host)
+	}
 	c := &controlrun.Coordinator{Service: service, URL: f.url, Home: home, Client: client, Logf: logf}
 	c.Ready = &controlrun.Readiness{Client: client, Now: f.clock.now, Logf: logf}
 	c.Wake = func(s reconcile.Session, text string) error {
@@ -134,9 +167,10 @@ func (f *opsFleet) start() {
 		Config: func() (*hosts.Config, error) { cfg, _, err := hosts.Open(hosts.ConfigDir(home)); return cfg, err }}
 	board := &controlrun.HostBoard{Now: f.clock.now}
 	service.Reconcile, service.Observe, service.Hosts = c.ConfirmEnded, f.obs.Observation, board.Status
+	service.PlacementWait = board.PlacementWait
 	c.Service, c.Observer, c.Board = service, f.obs, board
 	f.coord = c
-	f.server = &http.Server{Handler: control.Handler(service, f.token, logf), ReadHeaderTimeout: 5 * time.Second}
+	f.server = &http.Server{Handler: captureOpsReplies(control.Handler(service, f.token, logf), f.httpReplies), ReadHeaderTimeout: 5 * time.Second}
 	f.served = make(chan struct{})
 	go func() {
 		defer close(f.served)
@@ -145,6 +179,26 @@ func (f *opsFleet) start() {
 		}
 	}()
 	f.t.Cleanup(f.stop)
+}
+
+type opsReplyWriter struct {
+	http.ResponseWriter
+	body io.Writer
+}
+
+func (w opsReplyWriter) Write(data []byte) (int, error) {
+	return w.body.Write(data)
+}
+
+func captureOpsReplies(handler http.Handler, replies io.Writer) http.Handler {
+	if replies == nil {
+		return handler
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		var body bytes.Buffer
+		handler.ServeHTTP(opsReplyWriter{w, io.MultiWriter(w, &body)}, req)
+		_, _ = replies.Write(body.Bytes())
+	})
 }
 
 func (f *opsFleet) stop() {
@@ -158,7 +212,7 @@ func (f *opsFleet) stop() {
 // keys types into a session's window on its host, as engine serve's wake
 // and resume do, once its window is still the session's and live.
 func (f *opsFleet) keys(s reconcile.Session, keys func(*session.Tmux, string) error) error {
-	tm := f.hosts[s.Host].tmux.tmux()
+	tm := f.hosts[s.Host].sessionTmux()
 	wins, err := tm.Windows()
 	if err != nil {
 		return err
