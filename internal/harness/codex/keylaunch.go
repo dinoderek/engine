@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/dinoderek/engine/internal/harness"
@@ -15,7 +16,7 @@ import (
 // home, whose auth.json is the only login it reads, and its window drops
 // every inherited OpenAI and Codex variable, so no other key, endpoint or
 // home can route it. Its profile there trusts the session's folder as an
-// unkeyed session's does, and fixes the file login, the API key login
+// unkeyed session's does. The arguments fix the file login, the API key login
 // method and the built-in provider. Everything else is an unkeyed embedded
 // session's: the launch line, its sandbox and approvals, and the hooks of
 // engine's plugin, which setup installs in every key home.
@@ -24,6 +25,19 @@ import (
 // whatever its name: a key, an endpoint, a login or a home other than the
 // key's.
 const keyEnvScrub = `unset $(env | sed -n -e 's/^\(OPENAI_[A-Za-z0-9_]*\)=.*/\1/p' -e 's/^\(CODEX_[A-Za-z0-9_]*\)=.*/\1/p') && `
+
+const openAIEndpoint = "https://api.openai.com/v1"
+
+var otherRoute = regexp.MustCompile(`(?:^|[[:space:]'"])(--oss|--local-provider|--remote|--cloud)(?:$|[[:space:]'"=])`)
+
+// CheckKeyLaunch rejects a local model provider, a remote daemon or a Cloud
+// session. Other launch settings are the host's ordinary embedded settings.
+func (Adapter) CheckKeyLaunch(line string) error {
+	if match := otherRoute.FindStringSubmatch(line); match != nil {
+		return fmt.Errorf("hosts.toml launch option %s cannot be used with a named API key", match[1])
+	}
+	return nil
+}
 
 // KeySession is the launch of the session called name on the key called
 // key. Its profile is named as an unkeyed session's, in the key home.
@@ -43,7 +57,7 @@ func (keyLauncher) Join(string, string) (bool, string) { return false, "" }
 
 // Trust writes the session's profile in the key home.
 func (l keyLauncher) Trust(dir, clone string, _ bool) error {
-	if err := writeKeyProfile(l.keyHome(), l.profile, dir, clone); err != nil {
+	if err := WriteProfile(l.keyHome(), l.profile, dir, clone); err != nil {
 		return fmt.Errorf("trust %s for Codex on api key %q: %w", dir, l.key, err)
 	}
 	return nil
@@ -55,23 +69,14 @@ func (l keyLauncher) Env(bool) string {
 	return keyEnvScrub + "export CODEX_HOME=" + hosts.ShellWord(l.keyHome()) + " && "
 }
 
-// Args are an embedded session's: a keyed session never joins.
+// Args are an embedded session's with auth overrides after the host's options.
 func (l keyLauncher) Args(s harness.Launch) string {
 	s.Joined = false
-	return l.launcher.Args(s)
-}
-
-// writeKeyProfile writes a keyed session's profile in codexHome: an
-// unkeyed session's (WriteProfile), with the login fixed to the home's own
-// file and the built-in provider.
-func writeKeyProfile(codexHome, profile, dir, clone string) error {
-	var b strings.Builder
-	b.WriteString("# engine's profile for one session on an API key: it trusts the session's\n")
-	b.WriteString("# folder and keeps the login in this home. engine host release deletes it.\n\n")
-	b.WriteString(fileStore + "\nforced_login_method = \"api\"\nmodel_provider = \"openai\"\n")
-	writeTrust(&b, dir)
-	fmt.Fprintf(&b, "\n[sandbox_workspace_write]\nwritable_roots = [%s]\n", TOMLString(clone))
-	return writeProfileFile(codexHome, profile, b.String())
+	return " -c " + hosts.ShellWord(fileStore) +
+		" -c " + hosts.ShellWord(`forced_login_method="api"`) +
+		" -c " + hosts.ShellWord(`model_provider="openai"`) +
+		" -c " + hosts.ShellWord("openai_base_url="+TOMLString(openAIEndpoint)) +
+		l.launcher.Args(s)
 }
 
 // releaseKeyProfiles deletes the session's profile from every key home,

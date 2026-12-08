@@ -183,6 +183,7 @@ type spawnRefusal struct {
 	git     *gitFake
 	setup   func(t *testing.T, h home)
 	want    string
+	avoid   string
 	// cause is the refusal's cause; empty is CauseTransient.
 	cause string
 }
@@ -215,6 +216,9 @@ func checkSpawnRefusal(t *testing.T, c spawnRefusal) {
 	}
 	if want := cmp.Or(c.cause, CauseTransient); refused.Cause != want {
 		t.Errorf("cause %q, want %q", refused.Cause, want)
+	}
+	if c.avoid != "" && strings.Contains(err.Error(), c.avoid) {
+		t.Error("the refusal exposed credential content")
 	}
 	if after := files(t, h.dir); !slices.Equal(before, after) {
 		t.Errorf("files changed:\nbefore %v\nafter  %v", before, after)

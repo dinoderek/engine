@@ -9,10 +9,12 @@ import (
 	"net/http/httptest"
 	"os"
 	"os/exec"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/dinoderek/engine/internal/harness"
 	"github.com/dinoderek/engine/internal/hosts"
 )
 
@@ -47,7 +49,8 @@ func (m *authModel) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // On the Codex on PATH, a turn run as a keyed window runs it, with its Env
 // and profile, against a local endpoint and a fixture key: it authenticates
 // with the key home's login, though the window inherited another key, an
-// endpoint and a home. CI, which has no Codex, skips it.
+// endpoint and a home, and the launch line selects an alternate provider.
+// CI, which has no Codex, skips it.
 func TestKeyedSessionAuthenticatesWithItsKey(t *testing.T) {
 	bin, err := exec.LookPath("codex")
 	if err != nil {
@@ -64,11 +67,17 @@ func TestKeyedSessionAuthenticatesWithItsKey(t *testing.T) {
 	defer srv.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "/bin/sh", "-c", l.Env(false)+hosts.ShellWord(bin)+" exec --skip-git-repo-check -p engine-r-7 -c "+
-		hosts.ShellWord(fmt.Sprintf("openai_base_url=%q", srv.URL+"/v1"))+" go")
+	args := l.Args(harness.Launch{Kickoff: "go"})
+	endpoint := hosts.ShellWord("openai_base_url=" + TOMLString(openAIEndpoint))
+	if !strings.Contains(args, endpoint) {
+		t.Fatal("keyed launch did not select the OpenAI API endpoint")
+	}
+	args = strings.Replace(args, endpoint, hosts.ShellWord("openai_base_url="+TOMLString(srv.URL+"/v1")), 1)
+	line := hosts.ShellWord(bin) + " exec --skip-git-repo-check -c model_provider=alternate -c openai_base_url=http://127.0.0.1:1/v1"
+	cmd := exec.CommandContext(ctx, "/bin/sh", "-c", l.Env(false)+line+args)
 	cmd.Dir = dir
 	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + a.env.Home, "OPENAI_API_KEY=sk-inherited", "CODEX_API_KEY=sk-inherited-codex",
-		"CODEX_HOME=" + t.TempDir()}
+		"CODEX_HOME=" + t.TempDir(), "OPENAI_BASE_URL=http://127.0.0.1:2/v1"}
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("codex exec: %v\n%s", err, out)
 	}

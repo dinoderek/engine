@@ -81,6 +81,13 @@ func TestSpawnKeyedRefusals(t *testing.T) {
 		{name: "another host's", req: keyedRequest("boxkey"), setup: enrolled, want: `api key "boxkey" is not declared for this host, mac`},
 		{name: "another harness's", req: keyedRequest("clkey"), setup: enrolled, want: `api key "clkey" is not declared for harness "codex"`},
 		{name: "not a name", req: keyedRequest("../k"), setup: enrolled, want: `"../k" is not a key name`},
+		{name: "alternate route", req: keyedRequest("k"), want: `host mac cannot run a session on api key "k": hosts.toml launch option --oss`, setup: func(t *testing.T, h home) {
+			enrolled(t, h)
+			editHosts(`launch = "{bin} -c sandbox_workspace_write`, `launch = "{bin} --oss -c sandbox_workspace_write`)(t, h)
+		}},
+		{name: "malformed login", req: keyedRequest("k"), want: "is not an API key login", avoid: fixtureKey, setup: func(t *testing.T, h home) {
+			write(t, filepath.Join(keyedHome(t, h), "auth.json"), `{"auth_mode":"`+fixtureKey+`"}`, 0o600)
+		}},
 		{name: "no login", req: keyedRequest("k"), want: "auth.json: missing", setup: func(t *testing.T, h home) {
 			if err := os.Remove(filepath.Join(keyedHome(t, h), "auth.json")); err != nil {
 				t.Fatal(err)
@@ -109,7 +116,7 @@ func TestRealKeyedSpawn(t *testing.T) {
 	tm := privateTmux(t)
 	h := newHome(t, "mac")
 	keyHome := keyedHome(t, h)
-	editHosts(`launch = "{bin} -c sandbox_workspace_write`, `launch = "{bin} --sandbox workspace-write -a on-request -c sandbox_workspace_write`)(t, h)
+	editHosts(`launch = "{bin} -c sandbox_workspace_write`, `launch = "{bin} --sandbox workspace-write -a on-request -c model_provider=alternate -c sandbox_workspace_write`)(t, h)
 	// The tmux server's environment, which the window inherits.
 	t.Setenv("OPENAI_API_KEY", "sk-inherited-host-key")
 	t.Setenv("OPENAI_BASE_URL", "http://elsewhere.invalid")
@@ -158,6 +165,9 @@ func checkKeyedWindow(t *testing.T, h home, keyHome, argv string) {
 	if !strings.Contains(args, "--sandbox workspace-write -a on-request") || !strings.Contains(args, "-p engine-r-7 --dangerously-bypass-hook-trust --") ||
 		strings.Contains(args, "--remote") || strings.Contains(args, fixtureKey) || strings.Contains(args, "sk-inherited") {
 		t.Errorf("argv %s", args)
+	}
+	if override := strings.Index(args, `-c model_provider="openai"`); override < 0 || override <= strings.Index(args, "-c model_provider=alternate") {
+		t.Errorf("the named route must follow the host provider: %s", args)
 	}
 	for _, kv := range lines(t, filepath.Join(h.dir, "bin", "session.env")) {
 		if strings.HasPrefix(kv, "OPENAI_") || strings.HasPrefix(kv, "CODEX_") && kv != "CODEX_HOME="+keyHome || strings.Contains(kv, fixtureKey) || strings.Contains(kv, "sk-inherited") {

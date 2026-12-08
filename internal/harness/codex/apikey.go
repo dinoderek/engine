@@ -93,7 +93,7 @@ func readKeyLogin(path string) error {
 	}
 	switch {
 	case l.Mode != "" && l.Mode != "apikey":
-		return fmt.Errorf("%s is a %s login, not an API key", path, l.Mode)
+		return fmt.Errorf("%s is not an API key login", path)
 	case l.Key == "":
 		return fmt.Errorf("%s holds no API key", path)
 	}

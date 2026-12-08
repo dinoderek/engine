@@ -32,3 +32,4 @@ Rules for the lines:
   to review), and keep network access, for `gh` and `git push`. Set no
   writable root and no `--add-dir`: a joined session refuses both, so such a
   line keeps sessions embedded, and `spawn` warns.
+- **Named API keys:** use embedded Codex and the built-in OpenAI provider.

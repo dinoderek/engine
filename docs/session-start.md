@@ -11,7 +11,7 @@ The coordinator picks the host (`coordinator.md`); `control-spawn` then:
 
 Spawn refuses a missing host file, `hosts.toml` or host entry, an unknown or unrunnable harness, or an existing window; slots, capabilities and caps are placement's.
 
-**On a named API key** (`--api-key-name`), spawn refuses, naming host and key, a key undeclared here for the harness or failing `engine key status`. The session runs the usual line on that key's login alone, never joined.
+**On a named API key** (`--api-key-name`), spawn refuses, naming host and key, an undeclared or unready key or incompatible launch options. Embedded sessions use the named login on the OpenAI API. The host account and its tasks can read the credential.
 
 **Preflight:** `engine start --check` runs `gh auth status`, then a hands-off light-tier session exercising the skill, `gh`, `engine` and `/tmp`; exits 1 if gh failed or the session was denied, stalled or skipped a step.
 

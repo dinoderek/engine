@@ -40,6 +40,9 @@ type APIKeyed interface {
 	// the API accepted it, else a reason that holds none of the harness's
 	// own output.
 	SmokeKey(ctx context.Context, bin, dir string) error
+	// CheckKeyLaunch rejects host launch options that select a different
+	// authentication route or start a session outside the key's home.
+	CheckKeyLaunch(line string) error
 	// KeySession is the launch of the session called name on the key called
 	// key, whose login is ready. It runs the harness in the key's home, on
 	// its stored login alone: its Env drops every inherited key, endpoint

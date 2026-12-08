@@ -66,6 +66,24 @@ func TestKeyedEnvDropsInheritedLogins(t *testing.T) {
 
 func sortStrings(s []string) []string { slices.Sort(s); return s }
 
+func TestKeyLaunchChecksExplicitRouteOptions(t *testing.T) {
+	a, _ := keyHome(t)
+	cases := map[string]string{
+		`codex --oss`:                         "--oss",
+		`codex --local-provider=ollama`:       "--local-provider",
+		`codex "--remote" unix://`:            "--remote",
+		`codex '--cloud'`:                     "--cloud",
+		`codex --sandbox workspace-write`:     "",
+		`codex -c model_provider="alternate"`: "",
+	}
+	for line, want := range cases {
+		err := a.CheckKeyLaunch(line)
+		if want == "" && err != nil || want != "" && (err == nil || !strings.Contains(err.Error(), want)) {
+			t.Errorf("checking %q: got %v, want %q", line, err, want)
+		}
+	}
+}
+
 // A keyed session never joins, runs embedded on its profile as an unkeyed
 // one does, and its arguments hold no key; an unkeyed session's launch is
 // as before.
@@ -76,7 +94,8 @@ func TestKeyedArgsAndJoin(t *testing.T) {
 		t.Errorf("join %v %q", joined, warning)
 	}
 	s := harness.Launch{Line: "codex", Dir: "/w", RunDir: "/r", Kickoff: "go", Unattended: true, Joined: true}
-	if got, want := l.Args(s), " -c notice.hide_rate_limit_model_nudge=true -p engine-r-7 --dangerously-bypass-hook-trust -- go"; got != want {
+	auth := ` -c 'cli_auth_credentials_store="file"' -c 'forced_login_method="api"' -c 'model_provider="openai"' -c 'openai_base_url="https://api.openai.com/v1"'`
+	if got, want := l.Args(s), auth+" -c notice.hide_rate_limit_model_nudge=true -p engine-r-7 --dangerously-bypass-hook-trust -- go"; got != want {
 		t.Errorf("args %q, want %q", got, want)
 	}
 	plain := a.Session("r-7")
@@ -90,9 +109,8 @@ func TestKeyedArgsAndJoin(t *testing.T) {
 }
 
 // Trust writes the session's profile in the key home: the folder trusted
-// and the clone writable, as for an unkeyed session, and the login fixed to
-// the home's file and the built-in provider. Either launcher's release
-// deletes it and keeps the login.
+// and the clone writable, as for an unkeyed session. Either launcher's
+// release deletes it and keeps the login.
 func TestKeyedTrustAndRelease(t *testing.T) {
 	a, home := keyHome(t)
 	clone, dir := t.TempDir(), t.TempDir()
@@ -104,8 +122,7 @@ func TestKeyedTrustAndRelease(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{fileStore, `forced_login_method = "api"`, `model_provider = "openai"`,
-		`[projects."` + dir + `"]`, "[sandbox_workspace_write]\nwritable_roots = [" + TOMLString(clone) + "]"} {
+	for _, want := range []string{`[projects."` + dir + `"]`, "[sandbox_workspace_write]\nwritable_roots = [" + TOMLString(clone) + "]"} {
 		if !strings.Contains(string(data), want) {
 			t.Errorf("profile lacks %q:\n%s", want, data)
 		}

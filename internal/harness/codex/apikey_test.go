@@ -138,7 +138,7 @@ func TestKeyReadyReadsTheLoginLocally(t *testing.T) {
 	cases := map[string]struct{ auth, want string }{
 		"missing":   {"", "no such file or directory"},
 		"not json":  {"{", "is not a Codex login"},
-		"chatgpt":   {`{"auth_mode":"chatgpt","tokens":{}}`, "is a chatgpt login, not an API key"},
+		"chatgpt":   {`{"auth_mode":"chatgpt","tokens":{}}`, "is not an API key login"},
 		"no key":    {`{"auth_mode":"apikey"}`, "holds no API key"},
 		"status no": {`{"OPENAI_API_KEY":"sk-x"}`, "codex login status does not report an API key login"},
 		"good":      {`{"auth_mode":"apikey","OPENAI_API_KEY":"sk-x"}`, ""},

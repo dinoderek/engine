@@ -366,6 +366,9 @@ func (s spawn) checkKey(d Deps) (harness.Launcher, error) {
 	if !ok {
 		return nil, s.keyRefusal(fmt.Errorf("harness %q cannot run on a named API key", s.h.Name()))
 	}
+	if err := k.CheckKeyLaunch(s.cfg.Harnesses[s.h.Name()].Launch); err != nil {
+		return nil, s.keyRefusal(err)
+	}
 	return k.KeySession(s.name, s.APIKeyName), nil
 }
 

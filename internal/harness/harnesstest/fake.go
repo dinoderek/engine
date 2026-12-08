@@ -125,6 +125,8 @@ func (f *Fake) SmokeKey(_ context.Context, bin, dir string) error {
 	return f.SmokeErr
 }
 
+func (*Fake) CheckKeyLaunch(string) error { return nil }
+
 // KeySession's launcher records the launcher calls with its key after the
 // session's name. Its Env exports FAKE_HOME as the key home.
 func (f *Fake) KeySession(name, key string) harness.Launcher {
