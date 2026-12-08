@@ -152,6 +152,7 @@ func ReadStatus(d Deps) (Status, error) {
 	if err != nil {
 		return Status{}, err
 	}
+	serverPID, _, _ := d.Tmux.ServerPid()
 	windows, err := d.Tmux.Windows()
 	if err != nil {
 		return Status{}, err
@@ -175,18 +176,32 @@ func ReadStatus(d Deps) (Status, error) {
 	s.readServer(d)
 	for _, w := range windows {
 		out := window(w, runs, states, codes)
-		if s.RunsError == "" && screenAllowed(out, runs[w.Name], len(cfg.APIKeys) > 0) &&
+		if serverPID > 0 && s.RunsError == "" && screenAllowed(out, runs[w.Name], len(cfg.APIKeys) > 0) &&
 			(out.State != session.StateWorking || quiet(out.LastActivity, d.clock())) {
-			// A window can close between the list and the capture.
-			out.Screen, _ = d.Tmux.Capture(w.ID, ScreenLines)
+			out.Screen, _ = d.Tmux.CapturePane(w.PaneID, ScreenLines)
 		}
 		s.Windows = append(s.Windows, out)
 	}
+	s.discardStaleScreens(d.Tmux, serverPID)
 	live, heavy := session.SlotsHeld(windows, runs)
 	s.FreeSlots = max(s.Slots-live, 0)
 	s.FreeHeavySlots = min(max(s.HeavySlots-heavy, 0), s.FreeSlots)
 	s.Runs = d.listRuns(adapters, runs, s.Windows, states)
 	return s, nil
+}
+
+// Pane IDs may be reused by a replacement server. A capture is safe to
+// return only if the server still matches the one read before listing panes.
+func (s *Status) discardStaleScreens(tm *session.Tmux, serverPID int) {
+	if !slices.ContainsFunc(s.Windows, func(w Window) bool { return w.Screen != "" }) {
+		return
+	}
+	if pid, running, err := tm.ServerPid(); err == nil && running && pid == serverPID {
+		return
+	}
+	for i := range s.Windows {
+		s.Windows[i].Screen = ""
+	}
 }
 
 // unlaunchable is why each harness host lists cannot be launched there, by

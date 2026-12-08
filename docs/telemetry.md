@@ -8,7 +8,7 @@ Each run has a directory on its host, `~/.local/share/engine/runs/<run-id>/`.
 The host reads it. Coordinator `status` receives recent pane tails for ordinary
 runs. Keyed status carries typed authentication results.
 
-`run.json` is the run's index, written once by `spawn`
+`run.json` is the run's index, written by `spawn`
 with the caller's identity, the session name, tmux target, branch, worktree,
 pane log path, spawn time and any API key's name (never the key nor its path); `Record` in `internal/session/record.go` holds
 the field names. Run IDs are `<repo>-<task>-<UTC launch yyyymmddThhmmssZ>`. A preflight check's directory, `check-<time>`, stays, with no

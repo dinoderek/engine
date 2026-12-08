@@ -23,6 +23,18 @@ func agentsFake(out string, err error) session.Runner {
 	}
 }
 
+func statusFixtureExec(dir string, run session.Runner) session.Runner {
+	return func(name string, args ...string) (string, error) {
+		switch name {
+		case "lsof", "readlink":
+			return cwdRunner(dir, nil)(name, args...)
+		case "cat":
+			return "0::/fixture.scope\n", nil
+		}
+		return run(name, args...)
+	}
+}
+
 func writeRun(t *testing.T, h home, rec session.Record) string {
 	t.Helper()
 	dir, err := session.RunDir(h.dir, rec.RunID)
@@ -38,23 +50,24 @@ func writeRun(t *testing.T, h home, rec session.Record) string {
 func TestStatus(t *testing.T) {
 	h := newHome(t, "mac")
 	tm := &tmuxFake{
-		windows: []string{"@1 %1 0 r-1", "@2 %2 0 r-2", "@3 %3 1 r-3", "@4 %4 1 r-4"},
-		codes:   map[string]string{"@3": "2"},
-		screens: map[string]string{"@1": "busy screen", "@2": "Allow this read?", "@3": "Error: not logged in"},
+		serverPid: "42",
+		windows:   []string{"@1 %1 0 r-1", "@2 %2 0 r-2", "@3 %3 1 r-3", "@4 %4 1 r-4"},
+		codes:     map[string]string{"@3": "2"},
+		screens:   map[string]string{"@1": "busy screen", "@2": "Allow this read?", "@3": "Error: not logged in"},
 	}
 	at := fixedNow()
 	writeRun(t, h, session.Record{RunID: "r-1-a", Name: "r-1", Harness: Codex, Spawned: at})
 	newest := writeRun(t, h, session.Record{RunID: "r-1-b", Name: "r-1", Harness: Claude, Spawned: at.Add(time.Hour)})
 	other := writeRun(t, h, session.Record{RunID: "r-2-a", Name: "r-2", Harness: Claude, Spawned: at})
 	d := Deps{Tmux: tm.tmux(), Home: h.dir,
-		Exec: agentsFake(`[{"pid":1,"name":"r-1","status":"busy"},{"pid":2,"name":"r-2","status":"waiting","waitingFor":"a permission"}]`, nil)}
+		Exec: statusFixtureExec(h.dir, agentsFake(`[{"pid":1,"name":"r-1","status":"busy"},{"pid":2,"name":"r-2","status":"waiting","waitingFor":"a permission"}]`, nil))}
 	got, err := ReadStatus(d)
 	if err != nil {
 		t.Fatal(err)
 	}
 	two := 2
 	want := Status{
-		Slots: 2, FreeSlots: 0, HeavySlots: 2, FreeHeavySlots: 0,
+		Slots: 2, FreeSlots: 0, HeavySlots: 2, FreeHeavySlots: 0, TmuxStart: 1000, TmuxKnown: true,
 		// Only a session that is not working shows its screen; a signal
 		// leaves no exit code. The newest run picks the probe.
 		Windows: []Window{
@@ -115,7 +128,7 @@ func TestStatusFailsWhenTmuxCannotSayWhenItStarted(t *testing.T) {
 
 func TestStatusWithoutClaudeAgents(t *testing.T) {
 	h := newHome(t, "mac")
-	tm := &tmuxFake{windows: []string{"@1 %1 0 r-1"}, screens: map[string]string{"@1": "a screen"}}
+	tm := &tmuxFake{serverPid: "42", windows: []string{"@1 %1 0 r-1"}, screens: map[string]string{"@1": "a screen"}}
 	writeRun(t, h, session.Record{RunID: "r-1-a", Name: "r-1", Harness: Claude, Spawned: fixedNow()})
 	got, err := ReadStatus(Deps{Tmux: tm.tmux(), Home: h.dir, Exec: agentsFake("", errors.New("not signed in"))})
 	if err != nil {

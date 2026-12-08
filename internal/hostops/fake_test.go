@@ -56,13 +56,13 @@ func TestStatusReportsEachAdaptersSnapshot(t *testing.T) {
 	writeRun(t, h, session.Record{RunID: "c", Name: "w-c", Harness: "alpha", Spawned: at})
 	writeRun(t, h, session.Record{RunID: "d", Name: "w-d", Harness: "alpha", Spawned: at})
 	tm := &tmuxFake{windows: []string{"@1 %1 0 w-a", "@2 %2 0 w-b", "@3 %3 1 w-c", "@4 %4 0 w-d"},
-		screens: map[string]string{"@2": "waiting", "@4": "Adding a new directory"}}
+		serverPid: "42", screens: map[string]string{"@2": "waiting", "@4": "Adding a new directory"}}
 	q := session.Quota{Harness: "alpha", ObservedAt: at.Unix(), Windows: map[string]session.QuotaWindow{"five_hour": {Used: 10, ResetsAt: at.Unix() + 60}}}
 	alpha := &harnesstest.Fake{Called: "alpha", Snapshot: harness.Snapshot{Quota: &q, SignedOut: true,
 		Sessions: map[string]harness.State{"w-a": {State: session.StateWorking, Background: true}, "w-c": {State: session.StateWorking},
 			"w-d": {State: session.StateWaiting, Dialog: true, WaitingFor: "a dialog"}}}}
 	beta := &harnesstest.Fake{Called: "beta", Snapshot: harness.Snapshot{Error: "beta cannot list its sessions"}}
-	got, err := ReadStatus(Deps{Home: h.dir, Tmux: tm.tmux(), Harnesses: harness.NewAdapters(alpha, beta)})
+	got, err := ReadStatus(Deps{Home: h.dir, Tmux: tm.tmux(), Exec: statusFixtureExec(h.dir, agentsFake("[]", nil)), Harnesses: harness.NewAdapters(alpha, beta)})
 	if err != nil {
 		t.Fatal(err)
 	}

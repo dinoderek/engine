@@ -170,7 +170,14 @@ func (f *tmuxFake) run(name string, args ...string) (string, error) {
 	case "respawn-pane":
 		f.command = args[len(args)-1]
 	case "capture-pane":
-		return f.screens[strings.TrimPrefix(args[3], "="+session.Name+":")], nil
+		id := strings.TrimPrefix(args[3], "="+session.Name+":")
+		for _, row := range f.windows {
+			if fields := strings.Fields(row); len(fields) >= 2 && fields[1] == id {
+				id = fields[0]
+				break
+			}
+		}
+		return f.screens[id], nil
 	}
 	return "", nil
 }

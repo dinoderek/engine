@@ -146,10 +146,11 @@ func (s spawn) open(d Deps, clone session.Clone, wt session.Worktree, u *undo) (
 	if s.APIKeyName == "" {
 		log = filepath.Join(s.runDir, session.PaneLog)
 	}
+	record := s.record(wt, log, d)
 	// Joined hooks locate the run by worktree. Keyed windows must be
 	// identifiable before any host status poll can capture their output.
 	if joined || s.APIKeyName != "" {
-		if err := session.WriteRecord(s.runDir, s.record(wt, "", log, d)); err != nil {
+		if err := session.WriteRecord(s.runDir, record); err != nil {
 			return Spawned{}, fmt.Errorf("write run.json: %w", err)
 		}
 	}
@@ -172,7 +173,8 @@ func (s spawn) open(d Deps, clone session.Clone, wt session.Worktree, u *undo) (
 		return Spawned{}, fmt.Errorf("open the tmux window: %w", err)
 	}
 	u.opened = true
-	if err := session.WriteRecord(s.runDir, s.record(wt, opened.ID, log, d)); err != nil {
+	record.Tmux = session.Name + ":" + opened.ID
+	if err := session.WriteRecord(s.runDir, record); err != nil {
 		return Spawned{}, fmt.Errorf("the session is running in %s:%s, but run.json was not written: %w", session.Name, opened.ID, err)
 	}
 	out := Spawned{Name: s.name, Window: opened.ID, RunDir: s.runDir, Worktree: wt.Path, Branch: wt.Branch, PaneKey: paneKey,
@@ -340,13 +342,13 @@ func (s *spawn) checkRequest(home string) error {
 	return nil
 }
 
-func (s spawn) record(wt session.Worktree, window, log string, d Deps) session.Record {
+func (s spawn) record(wt session.Worktree, log string, d Deps) session.Record {
 	return session.Record{
 		Control: s.control != nil,
 		Schema:  session.RecordSchema, RunID: s.RunID, Repo: s.repo.String(),
 		Task: session.Ref{Repo: s.repo.String(), Number: s.Task}.String(), Feature: s.Feature,
 		Host: s.host.Name, Harness: s.h.Name(), Tier: s.Tier, Model: s.Model, Effort: s.Effort,
-		Mode: s.Mode, Heavy: s.Heavy, Name: s.name, Title: s.Title, APIKeyName: s.APIKeyName, Tmux: session.Name + ":" + window,
+		Mode: s.Mode, Heavy: s.Heavy, Name: s.name, Title: s.Title, APIKeyName: s.APIKeyName, Tmux: session.Name + ":",
 		Branch: wt.Branch, Worktree: wt.Path, PaneLog: log, Spawned: d.Now().UTC(),
 	}
 }
