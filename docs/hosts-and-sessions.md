@@ -8,13 +8,13 @@ For dispatch, Git credentials and run credential files, load `coordinator.md`.
 
 **One file, every host.** `~/.config/engine/hosts.toml` is the same on every host (`engine setup --host <name>` copies it); each host's own name is in `~/.config/engine/host`.
 
-**Names and addresses.** A host's name is its `[host.<name>]` key, never a hostname or IP; its `address` goes to `ssh` as is, unposted.
+**Names and addresses.** The `[host.<name>]` key names the host. Its `address` goes directly to `ssh`.
 
 **Slots.** `(ram_gb - reserve_gb) / gb_per_session`, rounded down, is a host's sessions; `max_sessions` replaces it. Only a live window with a same-named run takes a slot.
 
 **Heavy sessions.** A task is heavy when it requires a top-level `heavy_capabilities` entry; a host's `max_heavy_sessions` caps heavy sessions below its slots.
 
-**Capabilities** are declared per host (`internal/hosts/hosts.go`). A task requires its card's plus its repository's, which `engine repo edit` replaces.
+**Capabilities** are declared per host (`internal/hosts/hosts.go`). A task requires its card’s and repo’s capabilities.
 
 ```toml
 default_harness = "claude"
@@ -55,6 +55,8 @@ harnesses = ["codex"]
 ## Placement
 
 In start order, each ready task goes to a host with a free slot (a heavy slot for a heavy task), the chosen harness signed in, launchable and under its cap, every capability the task requires, not paused (`engine host pause`), a tmux server whose working directory exists (`tmux.md`), a passed readiness probe for its repo (`readiness.md`), and no usage limit on that host × harness (`session-signals.md`, "Death at a limit"). Among those, most free slots wins, then fewest capabilities, then lowest name.
+
+**Named API keys.** Keyed tasks keep their harness and require in-scope hosts advertising the key ready. Host status reports local readiness without paths or key bytes. Keyed placement skips subscription sign-in and usage gates.
 
 **Launchable.** Each `status` reports, per harness the host lists, whether its pinned binary is an executable file, by a stat that never runs it. Placement skips an unlaunchable host × harness, and the wait names it; the pair is back on the first `status` that finds the binary. The operator gets one note per host, harness and reason, naming `engine setup --host <h>`.
 

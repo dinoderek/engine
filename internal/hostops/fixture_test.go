@@ -156,6 +156,9 @@ func (f *tmuxFake) run(name string, args ...string) (string, error) {
 		}
 		return "@9 %9\n", nil
 	case "display-message":
+		if strings.Contains(line, "@engine-run-id") {
+			return "\n", nil
+		}
 		if f.serverPid == "" {
 			return "", &session.ExitError{Command: "tmux display-message", Code: 1, Stderr: "no server running on /tmp/tmux-1/default"}
 		}
@@ -170,7 +173,14 @@ func (f *tmuxFake) run(name string, args ...string) (string, error) {
 	case "respawn-pane":
 		f.command = args[len(args)-1]
 	case "capture-pane":
-		return f.screens[strings.TrimPrefix(args[3], "="+session.Name+":")], nil
+		id := strings.TrimPrefix(args[3], "="+session.Name+":")
+		for _, row := range f.windows {
+			if fields := strings.Fields(row); len(fields) >= 2 && fields[1] == id {
+				id = fields[0]
+				break
+			}
+		}
+		return f.screens[id], nil
 	}
 	return "", nil
 }

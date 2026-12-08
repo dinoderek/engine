@@ -1,11 +1,15 @@
 package hostops
 
 import (
+	"context"
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/dinoderek/engine/internal/harness/codex"
 	"github.com/dinoderek/engine/internal/session"
@@ -41,6 +45,7 @@ esac
 for a in "$@"; do printf '%s\n' "$a"; done > "$dir/session.argv"
 env > "$dir/session.env"
 [ -f "$CODEX_HOME/auth.json" ] && echo found > "$dir/session.login"
+printf '%s\n' 'provider-fixture: ` + fixtureKey + `'
 exec sleep 60
 `
 
@@ -121,12 +126,16 @@ func TestRealKeyedSpawn(t *testing.T) {
 	t.Setenv("OPENAI_API_KEY", "sk-inherited-host-key")
 	t.Setenv("OPENAI_BASE_URL", "http://elsewhere.invalid")
 	t.Setenv("CODEX_HOME", "/operator/codex")
-	d := Deps{Run: realGit, Exec: session.Exec, Tmux: tm, Home: h.dir, Getenv: os.Getenv, Now: fixedNow,
+	now := fixedNow()
+	d := Deps{Run: realGit, Exec: session.Exec, Tmux: tm, Home: h.dir, Getenv: os.Getenv, Now: func() time.Time { return now },
 		BaseURL: "file://" + bareRemote(t), JoinRemote: true}
 	if _, err := SyncRepo(d, "o/r"); err != nil {
 		t.Fatal(err)
 	}
+	writeRun(t, h, session.Record{RunID: "r-7-old", Name: "r-7", Harness: Codex, Tmux: "engine:@99", Spawned: fixedNow().Add(-time.Hour)})
+	runTmux := tm.Run
 	for i, runID := range []string{"r-7-20260102T030405Z", "r-7-20260102T040405Z"} {
+		tm.Run = pollWhileKeyedWindowStarts(t, d, runTmux, runID, &now)
 		req := keyedRequest("k")
 		req.RunID, req.Resume = runID, i > 0
 		got, err := Spawn(d, req)
@@ -136,8 +145,13 @@ func TestRealKeyedSpawn(t *testing.T) {
 		argv := filepath.Join(h.dir, "bin", "session.argv")
 		eventually(t, "the session to start", func() bool { _, err := os.Stat(filepath.Join(h.dir, "bin", "session.login")); return err == nil })
 		checkKeyedWindow(t, h, keyHome, argv)
-		if rec, err := session.ReadRecord(got.RunDir); err != nil || rec.APIKeyName != "k" {
-			t.Errorf("run.json %+v, %v", rec, err)
+		checkKeyedRecord(t, got.RunDir)
+		eventually(t, "the fixture provider output in tmux", func() bool {
+			screen, err := tm.Capture(got.Window, ScreenLines)
+			return err == nil && strings.Contains(screen, "provider-fixture: "+fixtureKey)
+		})
+		if _, err := os.Stat(filepath.Join(got.RunDir, session.PaneLog)); !os.IsNotExist(err) {
+			t.Fatalf("a keyed launch has a pane log: %v", err)
 		}
 		noKeyIn(t, got.RunDir, got.Worktree)
 		rel, err := Release(d, "r-7", RunEnded, "")
@@ -153,6 +167,56 @@ func TestRealKeyedSpawn(t *testing.T) {
 		for _, f := range []string{"session.argv", "session.env", "session.login"} {
 			_ = os.Remove(filepath.Join(h.dir, "bin", f))
 		}
+	}
+}
+
+// pollWhileKeyedWindowStarts runs status after the pane command begins,
+// while Spawn is still awaiting tmux and cannot have recorded its target.
+func pollWhileKeyedWindowStarts(t *testing.T, d Deps, run session.Runner, runID string, now *time.Time) session.Runner {
+	t.Helper()
+	return func(name string, args ...string) (string, error) {
+		out, err := run(name, args...)
+		if err != nil || !slices.Contains(args, "respawn-pane") {
+			return out, err
+		}
+		dir, err := session.RunDir(d.Home, runID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rec, err := session.ReadRecord(dir)
+		if err != nil || rec.APIKeyName != "k" || rec.Tmux != "engine:" {
+			t.Fatalf("pre-launch record: %+v, %v", rec, err)
+		}
+		early := session.HarnessState{State: session.StateWaiting, SessionID: "early-auth", TurnID: "early-turn", At: rec.Spawned.Add(time.Second)}
+		if err := session.WriteHarnessState(dir, early); err != nil {
+			t.Fatal(err)
+		}
+		*now = early.At.Add(time.Second)
+		eventually(t, "raw fixture text during startup", func() bool {
+			screen, err := d.Tmux.Capture("r-7", ScreenLines)
+			return err == nil && strings.Contains(screen, fixtureKey)
+		})
+		statusDeps := withCodex(d, codex.Options{
+			Quota: func(context.Context, string, string) (json.RawMessage, error) { return nil, nil },
+			Turns: func(context.Context, string, string, []string) (map[string]json.RawMessage, error) { return nil, nil },
+		})
+		st, err := ReadStatus(statusDeps)
+		if err != nil || len(st.Windows) != 1 || st.Windows[0].APIKeyName != "k" || st.Windows[0].Screen != "" {
+			t.Fatalf("status during keyed startup: %+v, %v", st.Windows, err)
+		}
+		return out, nil
+	}
+}
+
+func checkKeyedRecord(t *testing.T, dir string) {
+	t.Helper()
+	rec, err := session.ReadRecord(dir)
+	if err != nil || rec.APIKeyName != "k" || rec.PaneLog != "" || rec.Tmux == "engine:" {
+		t.Fatalf("run.json %+v, %v", rec, err)
+	}
+	early, ok := session.ReadHarnessState(dir)
+	if !ok || !early.At.After(rec.Spawned) {
+		t.Fatalf("final record advanced spawn time %s past the early hook at %s", rec.Spawned, early.At)
 	}
 }
 

@@ -52,6 +52,7 @@ func HarnessLimits(tx *Tx) []HarnessLimit {
 
 // harnessLimit is one pair's limit, from its attempts, if it has one.
 func harnessLimit(wrote func(string) bool, host, harness string, attempts []Attempt) (HarnessLimit, bool) {
+	attempts = slices.DeleteFunc(slices.Clone(attempts), func(at Attempt) bool { return at.APIKeyName != "" })
 	var limits []Attempt
 	var claim time.Time // the newest start of an attempt that claimed its task
 	for _, at := range attempts {

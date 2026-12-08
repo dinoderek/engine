@@ -73,7 +73,7 @@ func (a Adapter) quota(ctx context.Context, bin string) *session.Quota {
 func (a Adapter) turns(ctx context.Context, bin string, runs map[string]session.Run) map[string]json.RawMessage {
 	byKey := map[string][]string{}
 	for _, r := range runs {
-		if st, ok := session.ReadHarnessState(r.Dir); ok && st.State != session.StateEnded && st.SessionID != "" && !st.At.IsZero() {
+		if st, ok := session.ReadHarnessState(r.Dir); ok && (st.State != session.StateEnded || r.Record.APIKeyName != "") && st.SessionID != "" && !st.At.IsZero() {
 			byKey[r.Record.APIKeyName] = append(byKey[r.Record.APIKeyName], st.SessionID)
 		}
 	}
@@ -119,7 +119,13 @@ func (a Adapter) readTurns(ctx context.Context, bin string, homes, ids []string,
 // tells a limited session from a waiting one.
 func probe(r session.Run, turns map[string]json.RawMessage, q *session.Quota) (harness.State, bool) {
 	st, ok := session.ReadHarnessState(r.Dir)
-	if !ok || st.State == session.StateEnded {
+	if !ok {
+		return harness.State{}, false
+	}
+	if r.Record.APIKeyName != "" {
+		return keyedProbe(turns[st.SessionID], st, r.Record.Spawned)
+	}
+	if st.State == session.StateEnded {
 		return harness.State{}, false
 	}
 	out := harness.State{State: st.State}

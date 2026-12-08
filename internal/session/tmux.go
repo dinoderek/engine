@@ -116,6 +116,8 @@ func New() *Tmux {
 
 // Window is a window to open.
 type Window struct {
+	// RunID tags Engine runs before their command can emit output.
+	RunID string
 	// Name is the window's name, `<repo>-<task>`.
 	Name string
 	// Dir is the absolute directory the command runs in.
@@ -405,6 +407,11 @@ func parseIDs(out, name string) (WindowInfo, error) {
 func (t *Tmux) configure(info WindowInfo, w Window) error {
 	for _, o := range windowOptions {
 		if _, err := t.tmux("set-option", "-w", "-t", info.ID, o[0], o[1]); err != nil {
+			return err
+		}
+	}
+	if w.RunID != "" {
+		if _, err := t.tmux("set-option", "-w", "-t", info.ID, "@engine-run-id", w.RunID); err != nil {
 			return err
 		}
 	}

@@ -22,6 +22,10 @@ import (
 // recorded on it (Ending), for the coordinator to end it before its next
 // launch, and needs no confirmation.
 func (s Service) moveTask(tx *Tx, a Actor, r Request) (Response, error) {
+	return s.moveTaskOn(tx, a, r, s.fleet(), false)
+}
+
+func (s Service) moveTaskOn(tx *Tx, a Actor, r Request, fleet HostStatus, checked bool) (Response, error) {
 	item, err := heldTarget(tx, a, r)
 	if err != nil {
 		return Response{}, err
@@ -36,9 +40,8 @@ func (s Service) moveTask(tx *Tx, a Actor, r Request) (Response, error) {
 	case at.State == "dispatching" && !RefusedDispatch(at):
 		return Response{}, inFlight(item, at, "move")
 	}
-	fleet := s.fleet()
-	if r.Move.Host != "" {
-		if err = knownHost(fleet, r.Move.Host); err != nil {
+	if !checked {
+		if err := s.checkMoveTarget(fleet, at, *r.Move); err != nil {
 			return Response{}, err
 		}
 	}

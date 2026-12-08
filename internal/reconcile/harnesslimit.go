@@ -82,6 +82,9 @@ func (f Fleet) dyingAtLimit(v View, dead []Action) Fleet {
 			continue
 		}
 		at := v.Tasks[i].Current
+		if at.APIKeyName != "" {
+			continue
+		}
 		limits := slices.DeleteFunc(slices.Clone(f.Limits), func(l control.HarnessLimit) bool { return l.Host == at.Host && l.Harness == at.Harness })
 		f.Limits = append(limits, control.HarnessLimit{Host: at.Host, Harness: at.Harness, ResetsAt: a.ResetsAt, Ended: v.Now, Since: v.Now, Attempt: at.ID, Task: a.Item})
 	}
@@ -98,6 +101,9 @@ func (f Fleet) limitWait(host, harness string) string {
 // probe reports whether t's current attempt started on a host × harness
 // already at a usage limit: a dispatch after the limit, which tries it.
 func (f Fleet) probe(t Item) bool {
+	if t.Current.APIKeyName != "" {
+		return false
+	}
 	l, ok := f.limitFor(t.Current.Host, t.Current.Harness)
 	return ok && t.Current.Started.After(l.Ended)
 }

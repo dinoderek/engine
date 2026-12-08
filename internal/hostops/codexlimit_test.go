@@ -49,7 +49,7 @@ func TestCodexLimitStatus(t *testing.T) {
 			if tc.dead {
 				line = "@1 %1 1 r-1"
 			}
-			tm := &tmuxFake{windows: []string{line}, screens: map[string]string{"@1": "usage limit"}}
+			tm := &tmuxFake{serverPid: "42", windows: []string{line}, screens: map[string]string{"@1": "usage limit"}}
 			d := Deps{Home: h.dir, Tmux: tm.tmux(), Exec: agentsFake("[]", nil), Now: func() time.Time { return at }}
 			d = withCodex(d, codex.Options{Quota: func(context.Context, string, string) (json.RawMessage, error) {
 				return codexLimitQuota(tc.quota)

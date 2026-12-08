@@ -136,3 +136,23 @@ func TestHostStatusAllUsageAndFailures(t *testing.T) {
 		t.Fatalf("an unreachable server: %d", code)
 	}
 }
+
+func TestHostStatusShowsNamedKeyReadinessAndTheRunningKey(t *testing.T) {
+	f := twoHosts()
+	f.Hosts[1].APIKeys = []control.APIKeyStatus{
+		{Name: "billing", Harness: "claude", Ready: true},
+		{Name: "project", Harness: "codex", Reason: "local key login is missing"},
+	}
+	f.Hosts[1].Windows[0].APIKeyName = "billing"
+	f.Hosts[1].Paused, f.Hosts[1].PauseSubscriptionsOnly = true, true
+	e := fleetEnv(t, f)
+	if code := Main([]string{"host", "status", "--all"}, e); code != 0 {
+		t.Fatalf("status returned %d: %s", code, e.Err)
+	}
+	got := e.Out.(*bytes.Buffer).String()
+	for _, want := range []string{"devbox (subscription launches paused)", "claude (api key billing)", "billing (claude) ready", "project (codex) unready: local key login is missing"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("status missing %q: %s", want, got)
+		}
+	}
+}

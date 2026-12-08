@@ -7,7 +7,7 @@ The coordinator picks the host (`coordinator.md`); `control-spawn` then:
 1. creates the worktree on `task/<repo>-<task>` (the repo's `worktree create`, else `git worktree add`) and marks the branch with its run (`branch.<branch>.engineRun`). A re-dispatch adopts a branch a run of the task marked, window or not, uncommitted work included, fast-forwarded to `origin` when clean and behind; refused when they diverged or `origin` is ahead of uncommitted changes; the kickoff names its head. Before adopting, it removes a `.git/index.lock` no process holds and no git process uses (needs `lsof`), noted in the kickoff; a held lock refuses adoption. An unmarked branch's resume reopens `origin`'s tip;
 2. trusts the worktree, and any directory the launch adds, for its harness, and opens the window `<repo>-<task>` in the session `engine`;
 3. runs the launch line at the task's tier with the adapter's flags and a kickoff naming the skill's mode, task or plan, attempt and reviewer model. `ENGINE_*` variables and `ENGINE_UNATTENDED=1` (hands-off) come from `/bin/sh`, or the adapter for a daemon-joined session;
-4. writes `run.json` (`telemetry.md`) before the window opens for a daemon-joined session, whose hooks find their run by it.
+4. writes `run.json` (`telemetry.md`) before a keyed or daemon-joined window opens, then adds the window target.
 
 Spawn refuses a missing host file, `hosts.toml` or host entry, an unknown or unrunnable harness, or an existing window; slots, capabilities and caps are placement's.
 

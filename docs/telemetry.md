@@ -5,10 +5,10 @@
 ## Run record
 
 Each run has a directory on its host, `~/.local/share/engine/runs/<run-id>/`.
-The host reads it, and the coordinator through the `collect` and
-`status` host ops; nothing is uploaded but the tail of a just-ended run's `pane.log`, which `status` returns.
+The host reads it. Coordinator `status` receives recent pane tails for ordinary
+runs. Keyed status carries typed authentication results.
 
-`run.json` is the run's index, written once by `spawn`
+`run.json` is the run's index, written by `spawn`
 with the caller's identity, the session name, tmux target, branch, worktree,
 pane log path, spawn time and any API key's name (never the key nor its path); `Record` in `internal/session/record.go` holds
 the field names. Run IDs are `<repo>-<task>-<UTC launch yyyymmddThhmmssZ>`. A preflight check's directory, `check-<time>`, stays, with no
@@ -16,8 +16,8 @@ the field names. Run IDs are `<repo>-<task>-<UTC launch yyyymmddThhmmssZ>`. A pr
 A hook without `ENGINE_RUN_DIR` scans these directories for the
 `run.json` whose worktree holds the event's `cwd`.
 
-The directory also holds `pane.log` (the window's raw output) and
-`permissions.jsonl`: one line per permission request the hook denied or, in
+Ordinary runs also record raw window output in `pane.log`.
+`permissions.jsonl` holds one line per request the hook denied or, in
 Codex, left to auto-review, and per action auto mode refused (`Entry` in
 `internal/hook/permission.go`).
 

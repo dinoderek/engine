@@ -103,10 +103,21 @@ func InputLine(screen string) (string, bool) {
 	return "", false
 }
 
+// PaneRunID reads the Engine run identity written on the pane's window.
+func (t *Tmux) PaneRunID(pane string) (string, error) {
+	out, err := t.tmux("display-message", "-p", "-t", pane, "#{@engine-run-id}")
+	return strings.TrimSpace(out), err
+}
+
 // Capture returns the last n lines of the screen of the window with id,
 // trailing blank lines dropped.
 func (t *Tmux) Capture(id string, n int) (string, error) {
-	out, err := t.tmux("capture-pane", "-p", "-t", sessionTarget+id, "-S", "-"+strconv.Itoa(n))
+	return t.CapturePane(sessionTarget+id, n)
+}
+
+// CapturePane captures the named pane target, including a literal pane ID.
+func (t *Tmux) CapturePane(target string, n int) (string, error) {
+	out, err := t.tmux("capture-pane", "-p", "-t", target, "-S", "-"+strconv.Itoa(n))
 	return strings.TrimRight(out, "\n "), err
 }
 

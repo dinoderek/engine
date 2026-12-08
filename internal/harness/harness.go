@@ -136,6 +136,9 @@ type Snapshot struct {
 
 // State is a live window's state.
 type State struct {
+	// KeyAuth is the latest conclusive authentication result for a keyed
+	// run, in session's terms. It carries no provider response text.
+	KeyAuth string
 	// State is session.StateWorking, StateWaiting or StateLimited.
 	State string
 	// WaitingFor says what a waiting session needs, when the harness says.

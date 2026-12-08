@@ -52,7 +52,8 @@ func (c *Coordinator) view(tx *control.Tx, id string, fleet reconcile.Fleet) rec
 func pausedHosts(tx *control.Tx, hosts []reconcile.HostLoad) []reconcile.HostLoad {
 	out := slices.Clone(hosts)
 	for i := range out {
-		out[i].Paused = tx.Host(out[i].Name).Paused
+		host := tx.Host(out[i].Name)
+		out[i].Paused, out[i].PauseSubscriptionsOnly = host.Paused, host.PauseSubscriptionsOnly
 	}
 	return out
 }
@@ -118,6 +119,7 @@ func withSession(tx *control.Tx, item control.Item, fleet reconcile.Fleet) recon
 	}
 	repo, _ := tx.Item(item.Repo)
 	sess := observe(at, fleet, repo.Slug, control.Number(item.ID))
+	sess.APIKeyRejected = at.APIKeyName != "" && keyRejected(at.APIKeyRejected, sess.KeyAuth)
 	sess.WaitingSince, sess.IdleSince, sess.LimitedSince = at.WaitingSince, at.IdleSince, at.LimitedSince
 	sess.StallNoted = at.Notice
 	if sess.ResetsAt == 0 && sess.Waiting {
@@ -179,16 +181,16 @@ func observe(at control.Attempt, fleet reconcile.Fleet, slug string, number int)
 		}
 		for _, r := range h.Status.Runs {
 			if r.Name == s.Name && r.Record.RunID == at.RunID {
-				s.Worktree, s.Branch, s.PaneTail = r.Record.Worktree, r.Record.Branch, r.PaneTail
-				if r.Limit != nil {
-					s.DiedAtLimit, s.ResetsAt = true, r.Limit.ResetsAt
-				}
+				withRunObservation(&s, r, at.APIKeyName != "")
 			}
 		}
 		if w, ok := matchWindow(at, h.Status, s.Name); ok {
 			withWindow(&s, w)
 			s.Harness = at.Harness
-			s.SignedOut = h.SignedOut(at.Harness)
+			s.SignedOut = at.APIKeyName == "" && h.SignedOut(at.Harness)
+			if at.APIKeyName != "" {
+				s.Screen = ""
+			}
 			return s
 		}
 		s.Unknown = at.State == "dispatching"
@@ -196,6 +198,18 @@ func observe(at control.Attempt, fleet reconcile.Fleet, slug string, number int)
 	}
 	s.Unknown = true
 	return s
+}
+
+// withRunObservation copies an exact run match. A worker predating keyed
+// pane redaction may still return a tail that must stay out of attempt reads.
+func withRunObservation(s *reconcile.Session, r hostops.Run, keyed bool) {
+	s.Worktree, s.Branch, s.KeyAuth = r.Record.Worktree, r.Record.Branch, r.KeyAuth
+	if !keyed {
+		s.PaneTail = r.PaneTail
+	}
+	if r.Limit != nil {
+		s.DiedAtLimit, s.ResetsAt = true, r.Limit.ResetsAt
+	}
 }
 
 // withWindow sets what the session's window says of it.
@@ -255,11 +269,18 @@ func since(start time.Time, holds bool, now time.Time) time.Time {
 	return start
 }
 
+func keyRejected(previous bool, observed string) bool {
+	return observed == session.KeyAuthRejected || previous && observed != session.KeyAuthAccepted
+}
+
 // kept is at with one pass's observation of its session applied: the starts
 // of a wait and of an idle spell, a limit reset, and when it was seen live. A window
 // is recorded as seen live only while coordination runs, so a pass that
 // overlaps a stop never dates the sighting after it.
 func kept(at control.Attempt, sess reconcile.Session, now time.Time, coordinating bool) control.Attempt {
+	if at.APIKeyName != "" {
+		at.APIKeyRejected = keyRejected(at.APIKeyRejected, sess.KeyAuth)
+	}
 	at.WaitingSince = since(at.WaitingSince, (sess.Waiting && sess.Idle() || sess.AtDialog()) && sess.ResetsAt == 0, now)
 	at.IdleSince = since(at.IdleSince, sess.Idle() && sess.ResetsAt == 0, now)
 	at.LimitedSince = since(at.LimitedSince, sess.Live && sess.Limited, now)

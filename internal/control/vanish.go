@@ -236,7 +236,7 @@ func (s Service) failTask(tx *Tx, a Actor, item Item) {
 // returns to todo, for the next pass to dispatch a new attempt.
 func (s Service) endUnlaunched(tx *Tx, a Actor, at Attempt, body string) Attempt {
 	item := tx.item(at.Item)
-	at.State, at.Ended, at.Reason = "ended", s.now(), EndVanished
+	at.State, at.Ended, at.Reason, at.ReplayWait = "ended", s.now(), EndVanished, ""
 	tx.PutAttempt(at)
 	if item.Kind == "task" && item.Attempt == at.ID && item.State == "running" {
 		item.State = "todo"

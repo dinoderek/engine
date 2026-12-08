@@ -21,6 +21,9 @@ func (f Fleet) harnesses(w Want, running map[string]int) ([]string, string, erro
 	if w.Harness != "" {
 		return []string{w.Harness}, cmp.Or(w.Pin, control.RuleCard), nil
 	}
+	if w.APIKeyName != "" {
+		return nil, "", fmt.Errorf("api key %q needs an explicit harness", w.APIKeyName)
+	}
 	if len(f.HarnessRatio) == 0 {
 		return []string{f.DefaultHarness}, control.RuleDefault, nil
 	}

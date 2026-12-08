@@ -134,6 +134,16 @@ func Status(ctx context.Context, d Deps) ([]Readiness, error) {
 	if err != nil {
 		return nil, err
 	}
+	return l.status(ctx, d, false), nil
+}
+
+// HostStatus reads each declared key on the configured host. It includes
+// unready entries for declared harnesses that the host does not run.
+func HostStatus(ctx context.Context, d Deps, cfg *hosts.Config, host hosts.Host) []Readiness {
+	return (local{cfg: cfg, host: host}).status(ctx, d, true)
+}
+
+func (l local) status(ctx context.Context, d Deps, fleet bool) []Readiness {
 	var out []Readiness
 	for _, name := range slices.Sorted(maps.Keys(l.cfg.APIKeys)) {
 		key := l.cfg.APIKeys[name]
@@ -141,7 +151,7 @@ func Status(ctx context.Context, d Deps) ([]Readiness, error) {
 			continue
 		}
 		for _, h := range key.Harnesses {
-			if !l.host.Runs(h) {
+			if !fleet && !l.host.Runs(h) {
 				continue
 			}
 			r := Readiness{Name: name, Harness: h}
@@ -153,7 +163,7 @@ func Status(ctx context.Context, d Deps) ([]Readiness, error) {
 			out = append(out, r)
 		}
 	}
-	return out, nil
+	return out
 }
 
 // Ready reads, without the network, whether the key called name can run a

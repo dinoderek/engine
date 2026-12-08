@@ -61,7 +61,7 @@ func LimitChoices(f Fleet, tasks []Item) []control.LimitRead {
 // stop.
 func movableAtLimit(t Item) bool {
 	s := t.Session
-	return t.Kind == "task" && t.open() && !t.Stopped && !t.Held && t.state() != "needs-human" && t.Question == 0 &&
+	return t.Kind == "task" && t.Current.APIKeyName == "" && t.open() && !t.Stopped && !t.Held && t.state() != "needs-human" && t.Question == 0 &&
 		t.Current.State != "ended" && t.Current.State != "dispatching" &&
 		s != nil && s.Live && !s.Unknown && (s.Limited || s.Waiting && s.ResetsAt > 0)
 }
@@ -117,5 +117,7 @@ func (f Fleet) room(t Item, offHost bool, limited map[pair][]Item) (host, harnes
 // usage limit, whoever its session is: a planner's, a held task's or one of
 // a plan not coordinated.
 func (h HostLoad) limited(harness string) bool {
-	return slices.ContainsFunc(h.Status.Windows, func(w hostops.Window) bool { return w.Harness == harness && w.AtLimit() })
+	return slices.ContainsFunc(h.Status.Windows, func(w hostops.Window) bool {
+		return w.APIKeyName == "" && w.Harness == harness && w.AtLimit()
+	})
 }

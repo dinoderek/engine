@@ -9,6 +9,7 @@ import (
 	"github.com/dinoderek/engine/internal/control"
 	"github.com/dinoderek/engine/internal/hostops"
 	"github.com/dinoderek/engine/internal/reconcile"
+	"github.com/dinoderek/engine/internal/session"
 )
 
 // HostBoard keeps the fleet as the coordinator's latest pass read it, for the
@@ -17,8 +18,14 @@ import (
 type HostBoard struct {
 	Now func() time.Time
 
-	mu   sync.Mutex
-	last control.HostStatus
+	mu    sync.Mutex
+	last  control.HostStatus
+	waits map[string]map[string]keyWait
+}
+
+type keyWait struct {
+	version int
+	reason  string
 }
 
 // Record replaces the board with a pass's fleet reads: each host's status,
@@ -46,6 +53,40 @@ func (b *HostBoard) Record(tx *control.Tx, fleet reconcile.Fleet, ready *Readine
 	b.last = snap
 }
 
+// RecordWaits replaces one plan's placement reasons.
+func (b *HostBoard) RecordWaits(v reconcile.View) {
+	if b == nil {
+		return
+	}
+	reasons := reconcile.KeyWaits(v)
+	waits := make(map[string]keyWait, len(reasons))
+	for _, t := range v.Tasks {
+		if reason := reasons[t.ID]; reason != "" {
+			waits[t.ID] = keyWait{version: t.Version, reason: reason}
+		}
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if len(waits) == 0 {
+		delete(b.waits, v.Root.ID)
+		return
+	}
+	if b.waits == nil {
+		b.waits = map[string]map[string]keyWait{}
+	}
+	b.waits[v.Root.ID] = waits
+}
+
+func (b *HostBoard) PlacementWait(item control.Item) string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	wait := b.waits[item.Plan][item.ID]
+	if wait.version != item.Version {
+		return ""
+	}
+	return wait.reason
+}
+
 // Status is the latest pass's fleet; before any pass it has no hosts.
 func (b *HostBoard) Status() control.HostStatus {
 	b.mu.Lock()
@@ -58,13 +99,17 @@ func (b *HostBoard) Status() control.HostStatus {
 }
 
 func hostRow(tx *control.Tx, attempts []control.Attempt, h reconcile.HostLoad) control.HostRow {
-	row := control.HostRow{Name: h.Name, Paused: tx.Host(h.Name).Paused, Windows: []control.HostWindow{}}
+	host := tx.Host(h.Name)
+	row := control.HostRow{Name: h.Name, Paused: host.Paused, PauseSubscriptionsOnly: host.PauseSubscriptionsOnly, Windows: []control.HostWindow{}}
 	if h.Unreachable != "" {
 		row.Unreachable = h.Unreachable
 		return row
 	}
 	s := h.Status
 	row.RunsError = s.RunsError
+	for _, k := range s.APIKeys {
+		row.APIKeys = append(row.APIKeys, control.APIKeyStatus(k))
+	}
 	row.Slots, row.FreeSlots, row.HeavySlots, row.FreeHeavySlots = s.Slots, s.FreeSlots, s.HeavySlots, s.FreeHeavySlots
 	row.Unready, row.SignedOut = h.Unready(), s.SignedOut
 	harness := map[string]string{}
@@ -97,7 +142,7 @@ func cmpHarness(key, own string) string {
 // this host with the window's id and its session's name, since tmux reuses
 // window ids after a restart.
 func hostWindow(tx *control.Tx, attempts []control.Attempt, host string, w hostops.Window, runHarness string) control.HostWindow {
-	out := control.HostWindow{Name: w.Name, Alive: w.Alive, Harness: w.Harness, State: w.State}
+	out := control.HostWindow{Name: w.Name, APIKeyRejected: w.KeyAuth == session.KeyAuthRejected, Alive: w.Alive, Harness: w.Harness, State: w.State, APIKeyName: w.APIKeyName}
 	if out.Harness == "" {
 		out.Harness = runHarness
 	}
@@ -105,7 +150,8 @@ func hostWindow(tx *control.Tx, attempts []control.Attempt, host string, w hosto
 		item, _ := tx.Item(at.Item)
 		repo, _ := tx.Item(item.Repo)
 		if at.Host == host && at.Window == w.ID && w.Name == sessionName(repo.Slug, control.Number(item.ID)) {
-			out.Item, out.Attempt = item.ID, at.ID
+			out.Item, out.Attempt, out.APIKeyName = item.ID, at.ID, at.APIKeyName
+			out.APIKeyRejected = at.APIKeyName != "" && keyRejected(at.APIKeyRejected, w.KeyAuth)
 			break
 		}
 	}

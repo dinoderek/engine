@@ -2,13 +2,11 @@
 
 > **Owns:** how engine drives tmux on a host: its session and windows, typing into them, the server's working directory and scope, and window creation. **Not here:** what a pass reads from a window (`session-signals.md`), how a session starts (`session-start.md`).
 
-Engine owns the tmux session `engine` and sets options only on it and its
-windows, never globally or in `~/.tmux.conf`. It targets windows by id
-(`@3`): tmux reads `.` as a separator. Windows stay after their command
-exits (`remain-on-exit`). Engine types with `send-keys -l`, then `Enter` after
-a short delay: input boxes can swallow a newline sent with the text. A usage
-limit resume first reads the pane's input line; text already there, such as
-the harness's own unsent continue, is sent with `Enter` alone.
+Engine applies options only to session `engine` and its windows. It
+targets windows by ID (`@3`) because tmux uses `.` as a separator.
+Windows stay after commands exit (`remain-on-exit`). Typing sends
+`send-keys -l` and then Enter after a short delay. Usage-limit recovery
+checks the input line first and sends only Enter when text is already there.
 
 **Working directory.** Every tmux command runs from `$HOME`, so no server
 engine starts lives in a worktree later removed, failing every later
@@ -16,7 +14,8 @@ window. Host status reports one as `tmux_cwd_gone`, with its restart
 command; placement skips the host. Engine never kills a server with sessions.
 
 **Creation.** A per-server lock, `tmux-<socket>.lock` in
-`~/.local/share/engine`, serialises window creation.
+`~/.local/share/engine`, serialises window creation. Engine marks each run’s window with its ID
+before launch so status can match panes to their records after restarts.
 
 **Scope.** A starter inside a systemd service, such as the engine server,
 starts a session in `systemd-run --user --scope`, so its server outlives the

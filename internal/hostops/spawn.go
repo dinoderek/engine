@@ -142,11 +142,15 @@ func (s spawn) open(d Deps, clone session.Clone, wt session.Worktree, u *undo) (
 		return Spawned{}, err
 	}
 	u.trusted = true
-	log := filepath.Join(s.runDir, session.PaneLog)
-	// A joined session's hooks find their run by its worktree in run.json, so
-	// it is there before the session starts; the window is added once open.
-	if joined {
-		if err := session.WriteRecord(s.runDir, s.record(wt, "", log, d)); err != nil {
+	var log string
+	if s.APIKeyName == "" {
+		log = filepath.Join(s.runDir, session.PaneLog)
+	}
+	record := s.record(wt, log, d)
+	// Joined hooks locate the run by worktree. Keyed windows must be
+	// identifiable before any host status poll can capture their output.
+	if joined || s.APIKeyName != "" {
+		if err := session.WriteRecord(s.runDir, record); err != nil {
 			return Spawned{}, fmt.Errorf("write run.json: %w", err)
 		}
 	}
@@ -164,12 +168,13 @@ func (s spawn) open(d Deps, clone session.Clone, wt session.Worktree, u *undo) (
 		return Spawned{}, err
 	}
 	command := launchCommand(s.h.Name(), s.l, launch{line: line, dir: wt.Path, runDir: s.runDir, mode: s.Mode, kickoff: kickoff, joined: joined, control: s.control, path: path})
-	opened, err := d.Tmux.Open(session.Window{Name: s.name, Dir: wt.Path, Command: command, Log: log})
+	opened, err := d.Tmux.Open(session.Window{Name: s.name, Dir: wt.Path, Command: command, Log: log, RunID: s.RunID})
 	if err != nil {
 		return Spawned{}, fmt.Errorf("open the tmux window: %w", err)
 	}
 	u.opened = true
-	if err := session.WriteRecord(s.runDir, s.record(wt, opened.ID, log, d)); err != nil {
+	record.Tmux = session.Name + ":" + opened.ID
+	if err := session.WriteRecord(s.runDir, record); err != nil {
 		return Spawned{}, fmt.Errorf("the session is running in %s:%s, but run.json was not written: %w", session.Name, opened.ID, err)
 	}
 	out := Spawned{Name: s.name, Window: opened.ID, RunDir: s.runDir, Worktree: wt.Path, Branch: wt.Branch, PaneKey: paneKey,
@@ -337,13 +342,13 @@ func (s *spawn) checkRequest(home string) error {
 	return nil
 }
 
-func (s spawn) record(wt session.Worktree, window, log string, d Deps) session.Record {
+func (s spawn) record(wt session.Worktree, log string, d Deps) session.Record {
 	return session.Record{
 		Control: s.control != nil,
 		Schema:  session.RecordSchema, RunID: s.RunID, Repo: s.repo.String(),
 		Task: session.Ref{Repo: s.repo.String(), Number: s.Task}.String(), Feature: s.Feature,
 		Host: s.host.Name, Harness: s.h.Name(), Tier: s.Tier, Model: s.Model, Effort: s.Effort,
-		Mode: s.Mode, Heavy: s.Heavy, Name: s.name, Title: s.Title, APIKeyName: s.APIKeyName, Tmux: session.Name + ":" + window,
+		Mode: s.Mode, Heavy: s.Heavy, Name: s.name, Title: s.Title, APIKeyName: s.APIKeyName, Tmux: session.Name + ":",
 		Branch: wt.Branch, Worktree: wt.Path, PaneLog: log, Spawned: d.Now().UTC(),
 	}
 }
@@ -360,6 +365,9 @@ func (s spawn) checkKey(d Deps) (harness.Launcher, error) {
 	}
 	kd := keys.Deps{Home: d.Home, Harnesses: adapters, UID: os.Getuid()}
 	if err := keys.Ready(context.Background(), kd, s.APIKeyName, s.h.Name()); err != nil {
+		if s.control != nil {
+			return nil, s.keyRefusal(errors.New(keys.FleetReason(err)))
+		}
 		return nil, s.keyRefusal(err)
 	}
 	k, ok := harness.Keyed(adapters, s.h.Name())

@@ -153,30 +153,35 @@ func readTurns(ctx context.Context, bin, home string, ids []string) (map[string]
 	return data, err
 }
 
-// codexTurnFailed compares the newest turn's completion with the latest hook.
-// Epoch-second completion times share a second with the final tool hook.
-// A newer submitted turn is returned first and so suppresses an old failure.
-func codexTurnFailed(data json.RawMessage, st session.HarnessState) bool {
+type observedTurn struct {
+	ID          string `json:"id"`
+	Status      string `json:"status"`
+	StartedAt   int64  `json:"startedAt"`
+	CompletedAt *int64 `json:"completedAt"`
+	Error       struct {
+		Info json.RawMessage `json:"codexErrorInfo"`
+	} `json:"error"`
+}
+
+// latestFinishedTurn matches the newest turn to the hook's timestamp. A newer
+// submitted turn is returned first and suppresses an older failure.
+func latestFinishedTurn(data json.RawMessage, st session.HarnessState) (observedTurn, bool) {
 	var reply struct {
-		Data []struct {
-			ID          string `json:"id"`
-			Status      string `json:"status"`
-			StartedAt   int64  `json:"startedAt"`
-			CompletedAt *int64 `json:"completedAt"`
-			Error       struct {
-				Info string `json:"codexErrorInfo"`
-			} `json:"error"`
-		} `json:"data"`
+		Data []observedTurn `json:"data"`
 	}
 	if json.Unmarshal(data, &reply) != nil || len(reply.Data) == 0 || st.At.IsZero() {
-		return false
+		return observedTurn{}, false
 	}
 	t := reply.Data[0]
 	if st.TurnID != "" && st.TurnID != t.ID && t.StartedAt <= st.At.Unix() {
-		return false
+		return observedTurn{}, false
 	}
-	return t.Status == "failed" && t.Error.Info == "usageLimitExceeded" && t.StartedAt > 0 &&
-		t.CompletedAt != nil && *t.CompletedAt >= t.StartedAt && *t.CompletedAt >= st.At.Unix()
+	return t, t.StartedAt > 0 && t.CompletedAt != nil && *t.CompletedAt >= t.StartedAt
+}
+
+func codexTurnFailed(data json.RawMessage, st session.HarnessState) bool {
+	t, ok := latestFinishedTurn(data, st)
+	return ok && *t.CompletedAt >= st.At.Unix() && t.Status == "failed" && string(t.Error.Info) == `"usageLimitExceeded"`
 }
 
 // codexStateLimited ignores a failure observed before this run's spawn.

@@ -68,8 +68,9 @@ func TestStatusReportsActivityAndTheScreenOfAQuietWorkingWindow(t *testing.T) {
 	h := newHome(t, "mac")
 	now := fixedNow()
 	tm := &tmuxFake{
-		windows: []string{"@1 %1 0 r-1", "@2 %2 0 r-2", "@3 %3 0 r-3", "@4 %4 1 r-4"},
-		screens: map[string]string{"@1": "quiet screen", "@2": "recent screen", "@3": "unknown screen", "@4": "dead screen"},
+		serverPid: "42",
+		windows:   []string{"@1 %1 0 r-1", "@2 %2 0 r-2", "@3 %3 0 r-3", "@4 %4 1 r-4"},
+		screens:   map[string]string{"@1": "quiet screen", "@2": "recent screen", "@3": "unknown screen", "@4": "dead screen"},
 	}
 	at := fixedNow()
 	quiet := writeRun(t, h, session.Record{RunID: "r-1-a", Name: "r-1", Harness: Claude, Spawned: at})

@@ -2,6 +2,7 @@ package hostops
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -26,7 +27,8 @@ const (
 
 // Status is status's reply: what this host's sessions are doing now.
 type Status struct {
-	Quota map[string]session.Quota `json:"quota,omitempty"`
+	Quota   map[string]session.Quota `json:"quota,omitempty"`
+	APIKeys []KeyStatus              `json:"api_keys,omitempty"`
 	// Slots is how many sessions the host runs at once, and FreeSlots how
 	// many more it can start: only a live window with a run recorded under
 	// its name holds one. HeavySlots is how many of them may be heavy, and
@@ -81,8 +83,10 @@ type Window struct {
 	// Harness is the harness the window's newest run launched, and State
 	// what its session is doing, from that harness's probe: working, waiting,
 	// limited, or unknown (left out). A dead window, or one with no run, is unknown.
-	Harness string `json:"harness,omitempty"`
-	State   string `json:"state,omitempty"`
+	Harness    string `json:"harness,omitempty"`
+	APIKeyName string `json:"api_key_name,omitempty"`
+	KeyAuth    string `json:"key_auth,omitempty"`
+	State      string `json:"state,omitempty"`
 	// WaitingFor says what a waiting session needs, when its harness says.
 	WaitingFor string `json:"waiting_for,omitempty"`
 	// Dialog is true for a waiting session held at a dialog that typed
@@ -113,9 +117,12 @@ func (w Window) AtLimit() bool {
 
 // Run is a run directory and its run.json.
 type Run struct {
-	Name   string         `json:"name"`
-	Dir    string         `json:"dir"`
-	Record session.Record `json:"run"`
+	// KeyAuth is a conclusive keyed authentication result, even for a
+	// recently ended run whose window disappeared before the poll.
+	KeyAuth string         `json:"key_auth,omitempty"`
+	Name    string         `json:"name"`
+	Dir     string         `json:"dir"`
+	Record  session.Record `json:"run"`
 	// PaneTail is the last PaneTailLines lines of the run's pane log, for a
 	// run with no live window whose log was written within PaneTailAge.
 	PaneTail string `json:"pane_tail,omitempty"`
@@ -138,7 +145,7 @@ type RunLimit struct {
 // server started. A tmux that cannot list its windows, or say when it
 // started, fails the op: nothing it would say is known.
 func ReadStatus(d Deps) (Status, error) {
-	_, host, err := openHost(d.Home)
+	cfg, host, err := openHost(d.Home)
 	if err != nil {
 		return Status{}, err
 	}
@@ -146,6 +153,7 @@ func ReadStatus(d Deps) (Status, error) {
 	if err != nil {
 		return Status{}, err
 	}
+	serverPID, _, _ := d.Tmux.ServerPid()
 	windows, err := d.Tmux.Windows()
 	if err != nil {
 		return Status{}, err
@@ -160,21 +168,46 @@ func ReadStatus(d Deps) (Status, error) {
 	}
 	s := Status{Slots: host.Slots(), HeavySlots: host.HeavySlots(), Windows: []Window{}, Runs: []Run{}, TmuxStart: start, TmuxKnown: known}
 	runs, err := session.LatestRuns(d.Home)
-	if err != nil {
+	if runs == nil {
+		runs = map[string]session.Run{}
+	}
+	marked, markErr := d.markedRuns(windows, runs)
+	if err := errors.Join(err, markErr); err != nil {
 		s.RunsError = err.Error()
 	}
-	states := s.observe(adapters, host, windows, runs)
+	states := s.observe(adapters, host, windows, runs, d.clock())
 	s.Unlaunchable = unlaunchable(host, d.Home)
+	s.APIKeys = keyStatus(d.Home, cfg, host, adapters)
 	s.readServer(d)
 	for _, w := range windows {
-		out := d.window(w, runs, states, codes)
+		out := window(w, runs, states, codes)
+		id, read := marked[w.ID]
+		if serverPID > 0 && s.RunsError == "" && read && screenAllowed(out, runs[w.Name], id, len(cfg.APIKeys) > 0) &&
+			(out.State != session.StateWorking || quiet(out.LastActivity, d.clock())) {
+			out.Screen, _ = d.Tmux.CapturePane(w.PaneID, ScreenLines)
+		}
 		s.Windows = append(s.Windows, out)
 	}
+	s.discardStaleScreens(d.Tmux, serverPID)
 	live, heavy := session.SlotsHeld(windows, runs)
 	s.FreeSlots = max(s.Slots-live, 0)
 	s.FreeHeavySlots = min(max(s.HeavySlots-heavy, 0), s.FreeSlots)
-	s.Runs = d.listRuns(adapters, runs, s.Windows)
+	s.Runs = d.listRuns(adapters, runs, s.Windows, states)
 	return s, nil
+}
+
+// Pane IDs may be reused by a replacement server. A capture is safe to
+// return only if the server still matches the one read before listing panes.
+func (s *Status) discardStaleScreens(tm *session.Tmux, serverPID int) {
+	if !slices.ContainsFunc(s.Windows, func(w Window) bool { return w.Screen != "" }) {
+		return
+	}
+	if pid, running, err := tm.ServerPid(); err == nil && running && pid == serverPID {
+		return
+	}
+	for i := range s.Windows {
+		s.Windows[i].Screen = ""
+	}
 }
 
 // unlaunchable is why each harness host lists cannot be launched there, by
@@ -193,17 +226,19 @@ func unlaunchable(host hosts.Host, home string) map[string]string {
 }
 
 // window is tmux's window w as status reports it: its exit code if dead, the
-// state and last activity of its newest run's session, and its screen unless
-// the session is working and has shown activity within QuietWait.
-func (d Deps) window(w session.WindowInfo, runs map[string]session.Run, states map[string]harness.State, codes map[string]int) Window {
+// state and last activity of its newest run's session.
+func window(w session.WindowInfo, runs map[string]session.Run, states map[string]harness.State, codes map[string]int) Window {
 	out := Window{Name: w.Name, ID: w.ID, Alive: !w.Dead}
 	if code, ok := codes[w.ID]; ok && w.Dead {
 		out.ExitCode = &code
 	}
 	if r, ok := runs[w.Name]; ok {
-		out.Harness = r.Record.Harness
-		if st, ok := states[w.Name]; ok && out.Alive {
-			out.State, out.WaitingFor, out.Dialog, out.Background, out.ResetsAt = st.State, st.WaitingFor, st.Dialog, st.Background, st.ResetsAt
+		out.Harness, out.APIKeyName = r.Record.Harness, r.Record.APIKeyName
+		if st, ok := states[w.Name]; ok {
+			out.KeyAuth = st.KeyAuth
+			if out.Alive {
+				out.State, out.WaitingFor, out.Dialog, out.Background, out.ResetsAt = st.State, st.WaitingFor, st.Dialog, st.Background, st.ResetsAt
+			}
 		}
 		if out.State == session.StateWaiting {
 			out.Denial = LastDenial(filepath.Join(r.Dir, session.PermissionLog))
@@ -212,30 +247,28 @@ func (d Deps) window(w session.WindowInfo, runs map[string]session.Run, states m
 			out.LastActivity = lastActivity(r)
 		}
 	}
-	if out.State != session.StateWorking || quiet(out.LastActivity, d.clock()) {
-		// A window can close between the list and the capture.
-		out.Screen, _ = d.Tmux.Capture(w.ID, ScreenLines)
-	}
 	return out
 }
 
-// listRuns is the newest run of each session name, sorted by name. A run
-// with no live window carries the tail of its pane log, and the usage limit
-// its harness's marker says it stopped at.
-func (d Deps) listRuns(a harness.Adapters, runs map[string]session.Run, windows []Window) []Run {
+// listRuns is the newest run of each session name, sorted by name. An
+// ended run carries its limit marker and, for unkeyed runs, its pane tail.
+func (d Deps) listRuns(a harness.Adapters, runs map[string]session.Run, windows []Window, states map[string]harness.State) []Run {
 	alive := map[string]bool{}
 	for _, w := range windows {
 		alive[w.Name] = alive[w.Name] || w.Alive
 	}
 	out := []Run{}
 	for name, r := range runs {
-		run := Run{Name: name, Dir: r.Dir, Record: r.Record}
+		st := states[name]
+		run := Run{Name: name, Dir: r.Dir, Record: r.Record, KeyAuth: st.KeyAuth}
 		if r.Record.Control {
 			run.PaneKey, _ = session.PanePublicKey(r.Dir) // a run spawned before pane keys has none
 		}
 		if !alive[name] {
-			run.PaneTail = d.paneTail(r.Dir)
-			run.Limit = runLimit(a, r)
+			if r.Record.APIKeyName == "" {
+				run.PaneTail = d.paneTail(r.Dir)
+			}
+			run.Limit = runLimit(a, r, st)
 		}
 		out = append(out, run)
 	}
@@ -243,8 +276,11 @@ func (d Deps) listRuns(a harness.Adapters, runs map[string]session.Run, windows 
 	return out
 }
 
-// runLimit is the usage limit r's harness marker records, or nil.
-func runLimit(a harness.Adapters, r session.Run) *RunLimit {
+// runLimit uses the keyed turn observation or the harness's run marker.
+func runLimit(a harness.Adapters, r session.Run, st harness.State) *RunLimit {
+	if r.Record.APIKeyName != "" && st.State == session.StateLimited {
+		return &RunLimit{ResetsAt: st.ResetsAt}
+	}
 	h, ok := a.Get(r.Record.Harness)
 	if !ok {
 		return nil
@@ -262,17 +298,11 @@ func runLimit(a harness.Adapters, r session.Run) *RunLimit {
 // observe has each adapter read its harness on this host, given the newest
 // run of every live window that names it, and records each one's quota,
 // sign-in and errors. It returns the windows' states by name.
-func (s *Status) observe(a harness.Adapters, host hosts.Host, windows []session.WindowInfo, runs map[string]session.Run) map[string]harness.State {
+func (s *Status) observe(a harness.Adapters, host hosts.Host, windows []session.WindowInfo, runs map[string]session.Run, now time.Time) map[string]harness.State {
 	states := map[string]harness.State{}
 	for _, name := range a.Names() {
 		h, _ := a.Get(name)
-		mine := map[string]session.Run{}
-		for _, w := range windows {
-			if r, ok := runs[w.Name]; ok && !w.Dead && r.Record.Harness == name {
-				mine[w.Name] = r
-			}
-		}
-		snap := h.Observe(context.Background(), host, mine)
+		snap := h.Observe(context.Background(), host, observableRuns(name, windows, runs, now))
 		if snap.Quota != nil {
 			if s.Quota == nil {
 				s.Quota = map[string]session.Quota{}

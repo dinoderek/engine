@@ -53,7 +53,7 @@ func inFlight(item Item, at Attempt, verb string) error {
 // coordinator's own step before each launch (CheckDispatch). A stop has
 // already held the task; a move's next dispatch goes where it says.
 func (s Service) endRefusedDispatch(tx *Tx, item Item, at Attempt) {
-	at.State, at.Ended, at.Reason, at.Launching = "ended", s.now(), EndRefused, false
+	at.State, at.Ended, at.Reason, at.Launching, at.ReplayWait = "ended", s.now(), EndRefused, false, ""
 	tx.PutAttempt(at)
 	item.Version++
 	tx.PutItem(item)

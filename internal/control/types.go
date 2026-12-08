@@ -144,6 +144,10 @@ type Attempt struct {
 	Refusals     int       `json:"refusals,omitempty"`
 	Refusal      string    `json:"refusal,omitempty"`
 	RefusalCause string    `json:"refusal_cause,omitempty"`
+	// APIKeyRejected records an actual API rejection on the named key.
+	APIKeyRejected bool `json:"api_key_rejected,omitempty"`
+	// ReplayWait is why a reserved keyed dispatch cannot be replayed now.
+	ReplayWait string `json:"replay_wait,omitempty"`
 	// Launching is set while a launch of the dispatching attempt is in
 	// flight, or its outcome unresolved: from CheckDispatch until its host
 	// refuses it (Service.Refused).

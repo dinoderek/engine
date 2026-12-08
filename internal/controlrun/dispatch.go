@@ -59,7 +59,7 @@ func (c *Coordinator) launch(tx *control.Tx, at control.Attempt, credential stri
 	}
 	req := hostops.ControlRequest{URL: c.URL, Credential: credential, Attempt: at.ID, Remote: repo.Remote,
 		Spawn: hostops.SpawnRequest{Repo: repo.Slug, Task: control.Number(item.ID), Feature: item.Plan, Title: session.Title(item.ID, item.Title), Mode: hostops.HandsOff,
-			Harness: at.Harness, Tier: tier, Model: model.Model, Effort: model.Effort, RunID: at.RunID, Heavy: cfg.Heavy(requires),
+			Harness: at.Harness, APIKeyName: at.APIKeyName, Tier: tier, Model: model.Model, Effort: model.Effort, RunID: at.RunID, Heavy: cfg.Heavy(requires),
 			Resume: resume, Kickoff: kickoff(item, at, reviewer.Model, resume) + movedKickoff(tx, at)}}
 	// A read that failed above left zero values in req: never spawn on them.
 	if err := tx.Err(); err != nil {
@@ -89,7 +89,16 @@ func (c *Coordinator) launch(tx *control.Tx, at control.Attempt, credential stri
 // posting the one update that says so; any other refusal is retried each
 // pass, with one notice per distinct reason of the attempt.
 func (c *Coordinator) refused(item control.Item, at control.Attempt, version int, refused *hostops.RefusedError) {
-	recorded, err := c.Service.Refused(control.Refusal{Attempt: at.ID, Version: version, Reason: refused.Reason, Cause: refused.Cause, End: refused.Config()})
+	reason := refused.Reason
+	end := refused.Config()
+	if at.APIKeyName != "" {
+		label := fmt.Sprintf("api key %q", at.APIKeyName)
+		if !strings.Contains(reason, label) || !strings.Contains(reason, at.Host) {
+			reason = fmt.Sprintf("%s on %s: %s", label, at.Host, reason)
+		}
+		end = end && !at.Launching && !at.Unresolved
+	}
+	recorded, err := c.Service.Refused(control.Refusal{Attempt: at.ID, Version: version, Reason: reason, Cause: refused.Cause, End: end})
 	if err != nil {
 		c.log("record the refusal of %s: %v", at.ID, err)
 		return
@@ -97,8 +106,8 @@ func (c *Coordinator) refused(item control.Item, at control.Attempt, version int
 	if recorded.State == "ended" {
 		return
 	}
-	_ = c.notice(item.ID, refusalKey(at.ID, refused.Reason), fmt.Sprintf("Host %s refused to start this execution: %s. "+
-		"The coordinator tries again each pass until the host accepts it.", at.Host, refused.Reason))
+	_ = c.notice(item.ID, refusalKey(at.ID, reason), fmt.Sprintf("Host %s refused to start this execution: %s. "+
+		"The coordinator tries again each pass until the host accepts it.", at.Host, reason))
 }
 
 // refusalKey is the notice key of a refused launch: one per attempt and
@@ -248,17 +257,36 @@ func (c *Coordinator) reconcileDispatches(root string, fleet reconcile.Fleet, cf
 			if !ok || at.State != "dispatching" {
 				continue
 			}
-			for _, h := range fleet.Hosts {
-				if h.Name != at.Host || h.Unreachable != "" || h.Status.RunsError != "" {
-					continue
+			h, known := fleet.Host(at.Host)
+			if why := replayHostWait(h, known); why != "" {
+				if at.APIKeyName != "" {
+					reason := fmt.Sprintf("host %s: %s for api key %q", at.Host, why, at.APIKeyName)
+					if err := c.waitForReplay(item, at, reason); err != nil {
+						return err
+					}
 				}
-				if err := c.reconcileDispatch(tx, item, at, h, cfg); err != nil {
-					return err
-				}
+				continue
+			}
+			if err := c.reconcileDispatch(tx, item, at, h, cfg); err != nil {
+				return err
 			}
 		}
 		return nil
 	})
+}
+
+// replayHostWait reports why a host read cannot prove whether a reserved
+// launch has already opened a window. It omits raw host and run-file errors.
+func replayHostWait(h reconcile.HostLoad, known bool) string {
+	switch {
+	case !known:
+		return "host is no longer configured to replay the dispatch"
+	case h.Unreachable != "":
+		return "could not read the host status to replay the dispatch"
+	case h.Status.RunsError != "":
+		return "could not read the host run records to replay the dispatch"
+	}
+	return ""
 }
 
 // endRefusedDispatches ends each refused dispatch the operator stopped or
@@ -288,12 +316,19 @@ func (c *Coordinator) endRefusedDispatches() error {
 func (c *Coordinator) reconcileDispatch(tx *control.Tx, item control.Item, at control.Attempt, h reconcile.HostLoad, cfg *hosts.Config) error {
 	for _, r := range h.Status.Runs {
 		if r.Record.RunID == at.RunID {
+			if r.Record.APIKeyName != at.APIKeyName {
+				why := fmt.Sprintf("the run on %s does not match its recorded api key %q", at.Host, at.APIKeyName)
+				return c.waitForReplay(item, at, why)
+			}
 			_, window, _ := strings.Cut(r.Record.Tmux, ":")
 			if window == "" {
 				continue
 			}
 			return c.Service.Started(at.ID, window, r.PaneKey)
 		}
+	}
+	if why := h.KeyProblem(at.APIKeyName, at.Harness, cfg.CheckAPIKeyHost); why != "" {
+		return c.keyedReplayWait(item, at, why)
 	}
 	credentials := tx.DispatchTokens(at.ID)
 	if len(credentials) != 1 {
@@ -303,6 +338,27 @@ func (c *Coordinator) reconcileDispatch(tx *control.Tx, item control.Item, at co
 		c.log("recover dispatch %s: %v", at.ID, err)
 	}
 	return nil
+}
+
+// keyedReplayWait refuses a reserved dispatch when the host advertises no
+// usable key. If a launch could still be in flight, it stays reserved.
+func (c *Coordinator) keyedReplayWait(item control.Item, at control.Attempt, why string) error {
+	if at.Launching || at.Unresolved {
+		return c.waitForReplay(item, at, why)
+	}
+	version, err := c.Service.CheckDispatch(item.ID, at.ID)
+	if err != nil {
+		return err
+	}
+	c.refused(item, at, version, &hostops.RefusedError{Reason: why, Cause: hostops.CauseConfig})
+	return nil
+}
+
+func (c *Coordinator) waitForReplay(item control.Item, at control.Attempt, why string) error {
+	if err := c.Service.WaitForReplay(at.ID, why); err != nil {
+		return err
+	}
+	return c.notice(item.ID, refusalKey(at.ID, why), "Dispatch stays reserved: "+why)
 }
 
 // ConfirmEnded checks, for the operator's attempt reconcile, that a host it

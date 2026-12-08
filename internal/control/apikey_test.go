@@ -145,7 +145,7 @@ func TestAnAttemptKeepsItsAPIKeySnapshot(t *testing.T) {
 	repo, plan := repoPlan(t, s)
 	task := *call(t, s, op, Request{Op: "create", Item: keyedTask(repo.ID, plan.ID, "k")}).Item
 	approve(t, s, plan)
-	_, out := dispatch(t, s, task)
+	out := call(t, s, op, Request{Op: "claim", ID: task.ID, Body: "devbox", State: "codex"})
 	first := *out.Attempt
 	if first.APIKeyName != "k" {
 		t.Fatalf("dispatched %+v", first)
@@ -158,7 +158,7 @@ func TestAnAttemptKeepsItsAPIKeySnapshot(t *testing.T) {
 		t.Fatal(err)
 	}
 	task = *call(t, s, op, Request{Op: "edit", ID: task.ID, Version: task.Version, Item: keyedTask("", "", "k2")}).Item
-	_, out = dispatch(t, s, task)
+	out = call(t, s, op, Request{Op: "claim", ID: task.ID, Body: "devbox", State: "codex"})
 	attempts := call(t, s, op, Request{Op: "attempts", ID: task.ID}).Attempts
 	if len(attempts) != 2 || attempts[0].APIKeyName != "k" || attempts[1].APIKeyName != "k2" || out.Attempt.APIKeyName != "k2" {
 		t.Fatalf("attempts %+v", attempts)

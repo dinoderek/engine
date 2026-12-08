@@ -73,7 +73,10 @@ func renderHostStatus(w io.Writer, s control.HostStatus, now time.Time) error {
 	fmt.Fprintln(tw, "HOST\tREACHABLE\tFREE SLOTS\tQUOTA\tREADINESS")
 	for _, h := range s.Hosts {
 		name := h.Name
-		if h.Paused {
+		switch {
+		case h.PauseSubscriptionsOnly:
+			name += " (subscription launches paused)"
+		case h.Paused:
 			name += " (paused)"
 		}
 		if h.Unreachable != "" {
@@ -89,14 +92,23 @@ func renderHostStatus(w io.Writer, s control.HostStatus, now time.Time) error {
 	fmt.Fprintln(tw, "\nHOST\tWINDOW\tSTATE\tHARNESS\tTASK (ATTEMPT)")
 	for _, h := range s.Hosts {
 		for _, win := range h.Windows {
-			fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", h.Name, win.Name, windowState(win), dash(win.Harness), attemptText(win))
+			fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", h.Name, win.Name, windowState(win), windowHarness(win), attemptText(win))
 		}
 	}
 	return tw.Flush()
 }
 
+func windowHarness(w control.HostWindow) string {
+	if w.APIKeyName != "" {
+		return fmt.Sprintf("%s (api key %s)", w.Harness, w.APIKeyName)
+	}
+	return dash(w.Harness)
+}
+
 func windowState(w control.HostWindow) string {
 	switch {
+	case w.APIKeyRejected:
+		return "API rejected the key"
 	case !w.Alive:
 		return "exited"
 	case w.State == "":
@@ -143,10 +155,26 @@ func readinessText(h control.HostRow) string {
 	if unknown > 0 {
 		bad = append(bad, fmt.Sprintf("%d repo(s) not probed yet", unknown))
 	}
-	if len(bad) == 0 {
-		return "ready"
+	readiness := "ready"
+	if len(bad) > 0 {
+		readiness = "unready: " + strings.Join(bad, "; ")
 	}
-	return "unready: " + strings.Join(bad, "; ")
+	return readiness + keyReadinessText(h.APIKeys)
+}
+
+func keyReadinessText(rows []control.APIKeyStatus) string {
+	var parts []string
+	for _, k := range rows {
+		state := "ready"
+		if !k.Ready {
+			state = "unready: " + oneLine(k.Reason)
+		}
+		parts = append(parts, fmt.Sprintf("%s (%s) %s", k.Name, k.Harness, state))
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return "; api keys: " + strings.Join(parts, ", ")
 }
 
 func dash(s string) string {
