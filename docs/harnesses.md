@@ -15,10 +15,10 @@ doc comments are the contract. What each answer drives:
 | optionally, a usage limit marker | a window that died with it set ends resumable (`session-signals.md`) |
 | hook events in engine's terms, its denial, its unattended policy | runs the core hooks: `pre-tool-use` is the merge guard, `permission` applies the policy, `state` writes the state file, `prompt` records pane input |
 | a transcript's prompts, as its prompt hook received them, marking those the harness injected | lets the prompt hook check a pane input was submitted, and drop one only the harness injected |
-| its own hook entries | resolves `engine hook <entry> --harness <name>`; unknown ones exit 1, blocking nothing |
+| its own hook entries | resolves `engine hook <entry> --harness <name>`; an unknown name or entry exits 1, blocking nothing |
 | `engine setup` steps, preflight failure advice, the user's plugin update | runs them after the host's, on hosts listing the harness; `engine upgrade` updates the caller first |
 | the preflight kickoff, and whether state comes from hooks alone | fails a check whose window stayed open, skipped a step, or wrote no state file |
-| optionally, per named API key: a home, its own login from stdin, an offline check, a smoke | `engine key` checks each path's mode and owner, swaps a staged login in, never smokes unasked |
+| optionally, per named API key: a home, its login from stdin, an offline check, a smoke | `engine key` checks each path's mode and owner, and swaps a staged login in |
 
 A session never removes its own worktree, where its hooks run: without it none
 runs, and their last state stays. Release removes it.

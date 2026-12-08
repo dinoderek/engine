@@ -24,7 +24,8 @@ type APIKeyed interface {
 	// API key. The other methods are used only when it does.
 	RunsOnAPIKey() bool
 	// KeyHome is the absolute key home of the key called name on this host.
-	// Its parent holds every key home of the harness, and nothing else.
+	// Its parent holds every key home of the harness, and their rotation
+	// stages, and nothing else.
 	KeyHome(name string) string
 	// KeyFile is the login file's name in a key home.
 	KeyFile() string

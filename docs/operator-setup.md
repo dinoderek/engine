@@ -39,8 +39,8 @@ with your claude.ai account (`/login`): Remote Control rejects API keys and
 `setup-token`. Sign in to Codex (`codex login`). Setup copies the Mac's
 engine commit and Claude plugin version to the other hosts: update both here
 first. It installs and updates the Codex plugin, through `codex plugin`, in
-engine's Codex home and yours (embedded sessions that cannot join engine's daemon use yours). Codex runs its
-hooks in a session engine did not launch only once reviewed: review them in
+engine's Codex home and yours (embedded sessions that cannot join engine's daemon use yours). Codex runs the
+plugin's hooks in a session engine did not launch only once reviewed: review them in
 one after each install or update.
 
 **Every other host: `engine setup --host <name>`**, run from the Mac and safe
@@ -48,8 +48,8 @@ to rerun. It brings the host to the Mac's pushed engine commit, plugin and
 config, and ends with `engine start --check --host <name>`, a suggested
 `path` for any mise, asdf or nvm shims missing from the host's `path`, and a
 fresh readiness probe of every repo engine has cloned there
-(`readiness.md`). It builds engine with that commit's go.mod
-`toolchain`, read from GitHub. Setup changes only engine's own files
+(`readiness.md`). It builds with that commit's go.mod
+`toolchain`. Setup changes only engine's own files
 (`~/.config/engine/`, `~/.local/bin/engine`, `~/.local/share/engine/`, the Mac
 watcher's agent in `~/Library/LaunchAgents/`), the harness plugins (in
 `~/.codex` only through `codex plugin`), and engine's Codex daemon. For anything else (`~/.bashrc`, `sudo`, `/login`) it prints one
@@ -75,14 +75,14 @@ Rerun `engine setup` after updating Claude Code, the plugin or `engine`.
 `claude plugin update engine@engine --scope user`; without `--scope`, a
 checkout that enables it updates the project's copy instead.
 
-**SSH, the route to any session:**
+**SSH, every session's route:**
 
 - every host on the phone's Tailscale tailnet;
 - plain OpenSSH, never Tailscale SSH: its check mode asks for a browser
   approval no unattended coordinator can give. The keys of the
   coordinator's host and the phone's SSH app go in every other machine's
   `authorized_keys`;
-- on macOS, Remote Login turned on.
+- on macOS, Remote Login on.
 
 ## A remote devbox
 
@@ -127,9 +127,9 @@ stores it by hand, under engine's account:
 - **Check:** `engine key status`, local only, exits 1 until all are ready.
 - **Smoke:** `engine key smoke <name>`: one minimal paid request.
 
-Rollout: upgrade every host, add the declaration on the Mac,
-`engine setup --host <name>` each other host it lists, then enroll and smoke
-on each.
+Rollout: upgrade every host, add the declaration on the Mac, rerun
+`engine setup --host <name>` for every other host (the server's too), then
+enroll and smoke on each listed host.
 
 ## Upgrading
 
@@ -137,7 +137,7 @@ on each.
 head of `main`, mid-plan too. It stops the server's unit, backs up the
 database with the old binary, installs engine and your plugins here, sets
 up the server's host and starts the server, then sets up every other host.
-The server starts again even if a step fails. `--dry-run` only prints them.
+The server restarts even if a step fails. `--dry-run` only prints them.
 
 Busy tasks carry on; a session that dies meanwhile is an engine bug
 (`session-signals.md`, "Upgrade"; old plugin versions: `harnesses.md`).
@@ -148,7 +148,7 @@ answer, or has an inactive unit. An unreachable or open host stops
 no others: run the report's commands, then rerun it. It restarts
 a recorded dashboard unit (below), else restart `engine ui` yourself. A Mac server host has no unit: upgrade it by hand,
 in the order above (to back up, `control-server.md`, "Start"),
-with `engine setup` and `engine setup --host <name>` for the setups.
+with `engine setup [--host <name>]` for the setups.
 
 **The server's unit.** Write it once, by hand, on the server's host, as
 `~/.config/systemd/user/engine-server.service`. It runs `~/.local/bin/engine`,
@@ -166,7 +166,7 @@ WantedBy=default.target
 
 A user unit reads no shell rc, so its `PATH` must find `tmux`, `ssh`,
 `gh`, `git` and the harness CLIs, and ssh to other hosts must work without an
-interactive agent (a usable key, or `SSH_AUTH_SOCK` in the unit). Then run `systemctl --user daemon-reload`,
+interactive agent (a usable key, or `SSH_AUTH_SOCK` in the unit). Run `systemctl --user daemon-reload`,
 `systemctl --user enable --now engine-server.service` and
 `loginctl enable-linger <user>` (so it outlives your login), and record it in
 `hosts.toml` as `[host.<name>.services]` with
@@ -179,7 +179,7 @@ stays open for each fault or unreadable state: the unit is not `enabled`
 host status reports `tmux_unit`, a session tmux inside the unit that a stop
 would end (move it out, ending nothing: `recovery.md`, "2. The server is
 upgraded or restarted"). A server host recording no `services` gets a
-note: its server will not return after a reboot.
+note: its server won't return after a reboot.
 
 **The dashboard's unit.** Run `engine ui` as a unit like the
 server's (`ExecStart=%h/.local/bin/engine ui --host <tailscale name>`),
@@ -188,7 +188,7 @@ Setup checks it is enabled and restarts; `engine upgrade` restarts it.
 
 ## Watching a run
 
-After `engine run <plan>`, check in:
+After `engine run <plan>`, check in, here or in a browser (`dashboard.md`):
 
 - `engine ps` lists tasks and waiting plans; `engine attach` opens a window.
 - `engine inbox --operator`: hard stops, notices and rulings digests. Answer
@@ -202,13 +202,13 @@ After `engine run <plan>`, check in:
 - **A server that does not answer:** the Mac's watcher, from
   `engine setup`, says so on Telegram (load `telegram.md`). From any
   host, `engine server status` shows its unit, API, database, disk and last 50
-  log lines, and `engine server restart` restarts its unit; both take
+  log lines, and `engine server restart` restarts it; both take
   `--json`. The database check is unknown without `sqlite3` on the server.
 
 A task with many `review` rulings had a weak card (`execution-protocol.md`,
 "Rulings and hard stops"): raise it at the next Prepare.
 
-**Engine bugs.** When the coordinator misses a stall, a merge or a state,
+**Engine bugs.** When the coordinator misses a stall, a merge or a wrong state,
 file an issue on `dinoderek/engine` with the task's `engine updates`, what
 `engine ps` showed and when, and what you did instead. Work around it only
 through `engine` commands; never restart a server that answers to clear it.
