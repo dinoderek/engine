@@ -174,7 +174,12 @@ func ReadStatus(d Deps) (Status, error) {
 	s.APIKeys = keyStatus(d.Home, cfg, host, adapters)
 	s.readServer(d)
 	for _, w := range windows {
-		out := d.window(w, runs, states, codes)
+		out := window(w, runs, states, codes)
+		if s.RunsError == "" && screenAllowed(out, runs[w.Name], len(cfg.APIKeys) > 0) &&
+			(out.State != session.StateWorking || quiet(out.LastActivity, d.clock())) {
+			// A window can close between the list and the capture.
+			out.Screen, _ = d.Tmux.Capture(w.ID, ScreenLines)
+		}
 		s.Windows = append(s.Windows, out)
 	}
 	live, heavy := session.SlotsHeld(windows, runs)
@@ -200,9 +205,8 @@ func unlaunchable(host hosts.Host, home string) map[string]string {
 }
 
 // window is tmux's window w as status reports it: its exit code if dead, the
-// state and last activity of its newest run's session, and its screen unless
-// the session is working and has shown activity within QuietWait.
-func (d Deps) window(w session.WindowInfo, runs map[string]session.Run, states map[string]harness.State, codes map[string]int) Window {
+// state and last activity of its newest run's session.
+func window(w session.WindowInfo, runs map[string]session.Run, states map[string]harness.State, codes map[string]int) Window {
 	out := Window{Name: w.Name, ID: w.ID, Alive: !w.Dead}
 	if code, ok := codes[w.ID]; ok && w.Dead {
 		out.ExitCode = &code
@@ -222,11 +226,13 @@ func (d Deps) window(w session.WindowInfo, runs map[string]session.Run, states m
 			out.LastActivity = lastActivity(r)
 		}
 	}
-	if out.APIKeyName == "" && (out.State != session.StateWorking || quiet(out.LastActivity, d.clock())) {
-		// A window can close between the list and the capture.
-		out.Screen, _ = d.Tmux.Capture(w.ID, ScreenLines)
-	}
 	return out
+}
+
+// On a keyed fleet an unverified window may be starting a keyed session.
+// A previous run can share its name, so capture requires a matching target.
+func screenAllowed(w Window, run session.Run, keyedFleet bool) bool {
+	return w.APIKeyName == "" && (!keyedFleet || run.Record.Tmux == session.Name+":"+w.ID)
 }
 
 // listRuns is the newest run of each session name, sorted by name. An

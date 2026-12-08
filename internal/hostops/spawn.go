@@ -146,9 +146,9 @@ func (s spawn) open(d Deps, clone session.Clone, wt session.Worktree, u *undo) (
 	if s.APIKeyName == "" {
 		log = filepath.Join(s.runDir, session.PaneLog)
 	}
-	// A joined session's hooks find their run by its worktree in run.json, so
-	// it is there before the session starts; the window is added once open.
-	if joined {
+	// Joined hooks locate the run by worktree. Keyed windows must be
+	// identifiable before any host status poll can capture their output.
+	if joined || s.APIKeyName != "" {
 		if err := session.WriteRecord(s.runDir, s.record(wt, "", log, d)); err != nil {
 			return Spawned{}, fmt.Errorf("write run.json: %w", err)
 		}

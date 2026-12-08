@@ -1,11 +1,15 @@
 package hostops
 
 import (
+	"context"
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/dinoderek/engine/internal/harness/codex"
 	"github.com/dinoderek/engine/internal/session"
@@ -127,7 +131,10 @@ func TestRealKeyedSpawn(t *testing.T) {
 	if _, err := SyncRepo(d, "o/r"); err != nil {
 		t.Fatal(err)
 	}
+	writeRun(t, h, session.Record{RunID: "r-7-old", Name: "r-7", Harness: Codex, Tmux: "engine:@99", Spawned: fixedNow().Add(-time.Hour)})
+	runTmux := tm.Run
 	for i, runID := range []string{"r-7-20260102T030405Z", "r-7-20260102T040405Z"} {
+		tm.Run = pollWhileKeyedWindowStarts(t, d, runTmux, runID)
 		req := keyedRequest("k")
 		req.RunID, req.Resume = runID, i > 0
 		got, err := Spawn(d, req)
@@ -161,6 +168,38 @@ func TestRealKeyedSpawn(t *testing.T) {
 		for _, f := range []string{"session.argv", "session.env", "session.login"} {
 			_ = os.Remove(filepath.Join(h.dir, "bin", f))
 		}
+	}
+}
+
+// pollWhileKeyedWindowStarts runs status after the pane command begins,
+// while Spawn is still awaiting tmux and cannot have recorded its target.
+func pollWhileKeyedWindowStarts(t *testing.T, d Deps, run session.Runner, runID string) session.Runner {
+	t.Helper()
+	return func(name string, args ...string) (string, error) {
+		out, err := run(name, args...)
+		if err != nil || !slices.Contains(args, "respawn-pane") {
+			return out, err
+		}
+		dir, err := session.RunDir(d.Home, runID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rec, err := session.ReadRecord(dir)
+		if err != nil || rec.APIKeyName != "k" || rec.Tmux != "engine:" {
+			t.Fatalf("pre-launch record: %+v, %v", rec, err)
+		}
+		eventually(t, "raw fixture text during startup", func() bool {
+			screen, err := d.Tmux.Capture("r-7", ScreenLines)
+			return err == nil && strings.Contains(screen, fixtureKey)
+		})
+		statusDeps := withCodex(d, codex.Options{
+			Quota: func(context.Context, string, string) (json.RawMessage, error) { return nil, nil },
+		})
+		st, err := ReadStatus(statusDeps)
+		if err != nil || len(st.Windows) != 1 || st.Windows[0].APIKeyName != "k" || st.Windows[0].Screen != "" {
+			t.Fatalf("status during keyed startup: %+v, %v", st.Windows, err)
+		}
+		return out, nil
 	}
 }
 
