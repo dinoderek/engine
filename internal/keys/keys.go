@@ -23,11 +23,13 @@ import (
 	"github.com/dinoderek/engine/internal/hosts"
 )
 
-// Limits on the harness's commands: a local login or status read, and the
-// smoke's one real request.
+// Limits on the harness's commands: a local status read; an enrollment,
+// which may wait on a secret manager piping the key in; and the smoke's one
+// real request.
 const (
-	localLimit = time.Minute
-	smokeLimit = 3 * time.Minute
+	localLimit  = time.Minute
+	enrollLimit = 5 * time.Minute
+	smokeLimit  = 3 * time.Minute
 )
 
 // Deps is what engine key reads and runs.
@@ -183,7 +185,7 @@ func (t target) enroll(ctx context.Context, uid int, key io.Reader) (rotated boo
 		return rotated, err
 	}
 	defer func() { _ = os.RemoveAll(stage) }()
-	ctx, cancel := context.WithTimeout(ctx, localLimit)
+	ctx, cancel := context.WithTimeout(ctx, enrollLimit)
 	defer cancel()
 	staged := place{home: stage, file: t.at.file}
 	if err := t.adapter.EnrollKey(ctx, t.bin, stage, key); err != nil {

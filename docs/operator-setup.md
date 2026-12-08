@@ -38,9 +38,10 @@ Claude plugin for yourself with `claude plugin marketplace add dinoderek/engine`
 with your claude.ai account (`/login`): Remote Control rejects API keys and
 `setup-token`. Sign in to Codex (`codex login`). Setup copies the Mac's
 engine commit and Claude plugin version to the other hosts: update both here
-first. It installs the Codex plugin, through `codex plugin`, in engine's Codex
-home and yours (embedded sessions use yours). Codex runs its hooks in a session
-engine did not launch only once reviewed: review them in one after each update.
+first. It installs and updates the Codex plugin, through `codex plugin`, in
+engine's Codex home and yours (embedded sessions use yours). Codex runs its
+hooks in a session engine did not launch only once reviewed: review them in
+one after each install or update.
 
 **Every other host: `engine setup --host <name>`**, run from the Mac and safe
 to rerun. It brings the host to the Mac's pushed engine commit, plugin and
@@ -90,7 +91,7 @@ A Linux machine on the tailnet. Do these by hand once, then run
 
 1. **Authorize keys.** On the devbox, append to `~/.ssh/authorized_keys` the
    Mac's `~/.ssh/id_ed25519.pub` and the phone SSH app's key.
-2. **Switch to OpenSSH.** First make sure you can reach the devbox's own
+2. **Switch to OpenSSH.** First make sure you can reach the devbox's
    console, the only way back if key auth fails. On the devbox,
    install `openssh-server` (`sudo apt install openssh-server`), then run this;
    Tailscale SSH goes off only once sshd is listening:
@@ -123,11 +124,10 @@ stores it by hand, under engine's account:
   stages and checks the harness's login, then swaps it into the key's private
   home (Codex: `~/.local/share/engine/codex-keys/<name>/auth.json`); a failed
   rotation keeps the old one.
-- **Check:** `engine key status`, local only; exit 1 while a key is not ready.
+- **Check:** `engine key status`, local only, exits 1 until all are ready.
 - **Smoke:** `engine key smoke <name>`: one minimal paid request.
 
-Rollout: upgrade every host, add the declaration, then enroll and smoke on
-each.
+Rollout: upgrade every host, add the declaration, enroll and smoke on each.
 
 ## Upgrading
 

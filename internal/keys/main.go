@@ -3,6 +3,8 @@ package keys
 import (
 	"context"
 	"fmt"
+	"io"
+	"os"
 	"strings"
 )
 
@@ -108,6 +110,10 @@ func provision(d Deps, a args) int {
 	if !ok {
 		return 1
 	}
+	if device(d.In) {
+		fmt.Fprintln(d.Err, "engine key provision: stdin is a terminal or device: pipe the key in, from a secret manager or a variable read with read -s")
+		return 1
+	}
 	rotated, err := t.enroll(context.Background(), d.UID, d.In)
 	switch {
 	case err != nil && rotated:
@@ -122,6 +128,17 @@ func provision(d Deps, a args) int {
 		fmt.Fprintf(d.Out, "%s (%s): enrolled the login in %s\n", t.name, t.harness, t.at.home)
 	}
 	return 0
+}
+
+// device reports whether in is a terminal or another device, which the
+// harness's login would refuse or read nothing from.
+func device(in io.Reader) bool {
+	f, ok := in.(*os.File)
+	if !ok {
+		return false
+	}
+	info, err := f.Stat()
+	return err == nil && info.Mode()&os.ModeCharDevice != 0
 }
 
 // status is engine key status: one line per declared key and harness.

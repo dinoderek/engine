@@ -183,6 +183,21 @@ func TestProvisionRefusesBeforeReadingStdin(t *testing.T) {
 	}
 }
 
+func TestProvisionRefusesATerminal(t *testing.T) {
+	f := newFixture(t, keysTOML)
+	dev, err := os.Open(os.DevNull)
+	must(t, err)
+	defer func() { _ = dev.Close() }()
+	d := f.deps()
+	d.In = dev
+	if code := Main([]string{"provision", "k", "--stdin"}, d); code != 1 || !strings.HasPrefix(f.err.String(), "engine key provision: stdin is a terminal or device: pipe the key in") {
+		t.Errorf("exit %d: %q", code, f.err.String())
+	}
+	if len(f.keyed.Calls()) != 0 {
+		t.Errorf("ran the adapter: %v", f.keyed.Calls())
+	}
+}
+
 func TestProvisionRefusesWithoutHostConfig(t *testing.T) {
 	f := newFixture(t, keysTOML)
 	if err := os.Remove(filepath.Join(hosts.ConfigDir(f.home), "host")); err != nil {

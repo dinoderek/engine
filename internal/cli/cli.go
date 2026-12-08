@@ -61,13 +61,13 @@ commands:
                             it stops answering and when it answers again
   host <op> --json          run one of this host's ops for a caller on any host:
                             sync-repo, spawn, status, collect or release
+  host status --all [--json]
+                            every host's reachability, windows, quota and
+                            readiness, from the coordinator's latest pass
   key provision|status|smoke
                             enroll or rotate a named API key on this host from
                             stdin, check each declared key's readiness, or try
                             one with a real request (engine key --help)
-  host status --all [--json]
-                            every host's reachability, windows, quota and
-                            readiness, from the coordinator's latest pass
 `
 
 // Env is what a command reads and runs: the standard streams, the runners for
