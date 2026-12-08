@@ -3,6 +3,7 @@ package control
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"slices"
 	"sort"
 	"strings"
@@ -19,6 +20,10 @@ type Service struct {
 	Observe func(attempt string) Observation
 	// Hosts reads the coordinator's latest pass over the hosts; nil reports none.
 	Hosts func() HostStatus
+	// CheckAPIKey checks a task's selection of a named API key for its
+	// harness against the fleet config; nil refuses every selection. A
+	// *Problem it returns keeps its status; any other error is a 400.
+	CheckAPIKey func(name, harness string) error
 }
 
 // write runs fn in the store's one writing transaction.
@@ -276,6 +281,9 @@ func (s Service) create(tx *Tx, a Actor, r Request) (Response, error) {
 	if err := validateCreation(tx, a, item); err != nil {
 		return Response{}, err
 	}
+	if err := s.checkAPIKey(item); err != nil {
+		return Response{}, err
+	}
 	item.ID = tx.NextID(map[string]string{"repo": "r", "plan": "p", "task": "t"}[item.Kind])
 	item.Version = 1
 	item.State = map[string]string{"repo": "active", "plan": "prepare", "task": "todo"}[item.Kind]
@@ -353,7 +361,10 @@ func (s Service) edit(tx *Tx, a Actor, r Request) (Response, error) {
 	}
 	// Identity, approval and execution state cannot be replaced by a card edit.
 	old.Title, old.Body, old.Depends, old.Requires = item.Title, item.Body, item.Depends, item.Requires
-	old.Harness, old.Tier = item.Harness, item.Tier
+	old.Harness, old.Tier, old.APIKeyName = item.Harness, item.Tier, item.APIKeyName
+	if err := s.checkAPIKey(old); err != nil {
+		return Response{}, err
+	}
 	old.Version++
 	if old.Kind == "plan" {
 		old.ApprovedVersion = 0
@@ -367,6 +378,26 @@ func (s Service) edit(tx *Tx, a Actor, r Request) (Response, error) {
 	}
 	tx.AppendUpdate(a, r, "edited", old.Body, s.now())
 	return Response{Item: &old}, nil
+}
+
+// checkAPIKey checks a task's named API key, when it has one: only a task
+// selects one, and the fleet config must allow it for the task's harness.
+func (s Service) checkAPIKey(item Item) error {
+	if item.APIKeyName == "" {
+		return nil
+	}
+	if item.Kind != "task" {
+		return problem(400, "only a task selects an api key")
+	}
+	if s.CheckAPIKey == nil {
+		return problem(400, "api key %q: this server reads no api key declarations", item.APIKeyName)
+	}
+	err := s.CheckAPIKey(item.APIKeyName, item.Harness)
+	var p *Problem
+	if err == nil || errors.As(err, &p) {
+		return err
+	}
+	return problem(400, "%v", err)
 }
 
 func active(tx *Tx, item Item) bool {

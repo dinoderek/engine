@@ -86,6 +86,9 @@ func Run(host string, d Deps, out io.Writer) (bool, error) {
 	if err != nil {
 		return false, refuse("%v", err)
 	}
+	if err = harness.CheckAPIKeys(cfg, d.Harnesses); err != nil {
+		return false, refuse("%v", err)
+	}
 	t, h := target{name: local.Name, exec: d.Exec}, local
 	if host != "" && host != local.Name {
 		other, found := cfg.Hosts[host]

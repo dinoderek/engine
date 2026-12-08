@@ -225,6 +225,11 @@ func TestRefusalsChangeNothing(t *testing.T) {
 		{"no host config", "box", func(r *rig) {
 			_ = os.Remove(filepath.Join(r.home, ".config", "engine", "hosts.toml"))
 		}, "read host config"},
+		{"a key for a harness that cannot run on one", "box", func(r *rig) {
+			path := filepath.Join(r.home, ".config", "engine", "hosts.toml")
+			data, _ := os.ReadFile(path)
+			_ = os.WriteFile(path, append(data, "\n[api_keys.k]\nhosts = [\"box\"]\nharnesses = [\"claude\"]\n"...), 0o600)
+		}, `hosts.toml: api_keys.k: harness "claude" cannot run on a named API key`},
 	}
 	for _, c := range cases {
 		r := newRig(t)

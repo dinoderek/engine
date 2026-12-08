@@ -44,6 +44,14 @@ bin = { claude = "~/.local/bin/claude", codex = "~/.local/bin/codex" }
 
 Each harness runs through its pinned `bin`, never a `PATH` lookup. For launch lines and tiers, load `launch-lines.md`.
 
+**API keys.** An `[api_keys.<name>]` table declares a named API key a task may select instead of its harness's usual sign-in. It holds metadata only: non-empty `hosts` and `harnesses`, each defined in the file; any other key, a secret or a path included, is refused at load. A name is letters, digits, `-` and `_`, starting with a letter or digit. Setup and `engine serve` refuse a declaration whose harness's adapter cannot run on a named key.
+
+```toml
+[api_keys.codex-openai]
+hosts = ["mac", "devbox"]
+harnesses = ["codex"]
+```
+
 ## Placement
 
 In start order, each ready task goes to a host with a free slot (a heavy slot for a heavy task), the chosen harness signed in, launchable and under its cap, every capability the task requires, not paused (`engine host pause`), a tmux server whose working directory exists (`tmux.md`), a passed readiness probe for its repo (`readiness.md`), and no usage limit on that host × harness (`session-signals.md`, "Death at a limit"). Among those, most free slots wins, then fewest capabilities, then lowest name.

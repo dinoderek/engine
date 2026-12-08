@@ -177,7 +177,7 @@ func (s Service) reserve(tx *Tx, a Actor, r Request) (Response, error) {
 	id := tx.NextID("a")
 	repo := tx.item(item.Repo)
 	_, name, _ := cutSlug(repo.Slug)
-	at := Attempt{ID: id, Item: item.ID, Host: r.Body, Harness: r.State, RunID: fmt.Sprintf("%s-%d-%s", name, Number(item.ID), id), State: "dispatching", Started: s.now()}
+	at := Attempt{ID: id, Item: item.ID, Host: r.Body, Harness: r.State, APIKeyName: item.APIKeyName, RunID: fmt.Sprintf("%s-%d-%s", name, Number(item.ID), id), State: "dispatching", Started: s.now()}
 	secret := Secret()
 	tx.PutCredential(digest([]byte(secret)), Actor{Name: id, Role: "worker", Attempt: id})
 	tx.PutAttempt(at)

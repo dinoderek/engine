@@ -118,6 +118,9 @@ type Config struct {
 	HeavyCapabilities []string
 	Harnesses         map[string]Harness
 	Hosts             map[string]Host
+	// APIKeys are the named API keys a task may select, by name; nil when
+	// none is declared.
+	APIKeys map[string]APIKey
 }
 
 // HostNames lists the configured hosts, sorted.
