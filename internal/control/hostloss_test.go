@@ -47,8 +47,8 @@ func hostNotices(st records) []string {
 	for _, u := range st.Updates {
 		if u.Item == "" && u.Recipient == "operator" {
 			out = append(out, u.Body)
-			if u.Notice != NoticeHost || u.Lead != u.Body || u.Body != JoinParts(u.Parts) {
-				out = append(out, fmt.Sprintf("a notice without a host kind, or a lead that is not its body: %+v", u.Parts))
+			if u.Notice != NoticeHost || u.Lead != u.Body || u.Body != JoinParts(u.Parts) || u.Host != "devbox" {
+				out = append(out, fmt.Sprintf("a notice without a host kind or its host, or a lead that is not its body: %q %+v", u.Host, u.Parts))
 			}
 		}
 	}
