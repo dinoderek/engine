@@ -310,6 +310,14 @@ func TestStoredTextIsEscapedUnlessRenderedAsHTML(t *testing.T) {
 		t.Error(got)
 	}
 	balanced(t, answered("t1 a < b", "Already answered"))
+	long := "Answered: " + strings.Repeat("typed ", 150)
+	if got := answered("t1 short", long); !strings.HasSuffix(got, html.EscapeString(long)) {
+		t.Errorf("a short question cut its answer: %q", got)
+	}
+	full := info(control.Update{Item: "t9", Author: "coordinator", Body: strings.Repeat("x ", 3000)}, "")
+	if got := answered(full, long); units(plain(got)) > telegramLimit || !strings.HasSuffix(got, "…") {
+		t.Errorf("a full question's answer is not cut to fit: %d", units(plain(got)))
+	}
 }
 
 func TestCallbacksRoundTrip(t *testing.T) {

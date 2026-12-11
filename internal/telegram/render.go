@@ -281,7 +281,16 @@ func digestFits(rows []control.TelegramDelivery) bool {
 	return units(plain(digest(settled))) <= MessageLimit
 }
 
-// answered is a delivered question with its answer's status, buttons gone.
+// telegramLimit is the most characters Telegram accepts in a message.
+const telegramLimit = 4096
+
+// answered is a delivered question with its answer's status, buttons gone:
+// the status cut to the room Telegram leaves after the question.
 func answered(text, status string) string {
-	return stored(text) + "\n\n" + iconDone + " " + html.EscapeString(status)
+	text = stored(text)
+	room := telegramLimit - units(plain(text)) - units("\n\n"+iconDone+" ")
+	if units(status) > room {
+		status = cutUnits(status, room)
+	}
+	return text + "\n\n" + iconDone + " " + html.EscapeString(status)
 }

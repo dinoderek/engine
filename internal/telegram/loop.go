@@ -14,9 +14,9 @@ import (
 
 var operator = control.Actor{Name: "operator", Role: "operator"}
 
-// answerRunes is how much of an answer a question's message shows, so the
-// question and its answer stay within Telegram's limit.
-const answerRunes = 40
+// answerRunes is the most of an answer a question's edit shows; answered
+// cuts it further to fit Telegram's limit.
+const answerRunes = 1000
 
 // Loop runs beside the coordinator, sharing its command service and store.
 // mu serializes delivery edits with callback edits, never with coordinator work.
