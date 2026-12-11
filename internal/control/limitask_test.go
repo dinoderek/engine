@@ -79,7 +79,7 @@ func TestALimitedSessionWithRoomGetsOneQuestionHoldingNoTask(t *testing.T) {
 	if !strings.HasPrefix(q.Body, want) || !strings.Contains(q.Body, "`engine task move "+t1+" --harness claude --host spare`") {
 		t.Errorf("body %q", q.Body)
 	}
-	if !slices.Equal(q.Choices, []string{ChoiceWaitReset, "Move to claude on spare"}) || *q.Recommended != 0 || q.Item != "" || q.Host != "devbox" || q.Class != "environment" {
+	if !slices.Equal(q.Choices, []string{ChoiceWaitReset, ChoiceMoveOne}) || *q.Recommended != 0 || q.Item != "" || q.Host != "devbox" || q.Class != "environment" {
 		t.Errorf("question %+v", q)
 	}
 	if st.Items[t1].State != "running" {
@@ -130,7 +130,7 @@ func TestSeveralLimitedSessionsOnOneHarnessGetOneGroupedQuestion(t *testing.T) {
 		!strings.Contains(q.Body, "`engine host move devbox --harness claude`") {
 		t.Errorf("body %q", q.Body)
 	}
-	if !slices.Equal(q.Choices, []string{ChoiceWaitReset, "Move them to other hosts"}) || *q.Recommended != 1 {
+	if !slices.Equal(q.Choices, []string{ChoiceWaitReset, ChoiceMoveThem}) || *q.Recommended != 1 {
 		t.Errorf("question %+v", q)
 	}
 	if ask := st.Hosts["devbox"].Limits["claude"]; !ask.Group || !slices.Equal(ask.Tasks, ids) {
@@ -148,7 +148,7 @@ func TestALateLimitedSessionJoinsTheOpenQuestion(t *testing.T) {
 	sawLimits(t, s, several(t1, t3))
 	st := mustSnapshot(t, s)
 	qs := fleetQuestions(st)
-	if len(qs) != 2 || qs[1].Choices[1] != "Move them to other hosts" {
+	if len(qs) != 2 || qs[1].Choices[1] != ChoiceMoveThem {
 		t.Fatalf("questions %+v", qs)
 	}
 	want := fmt.Sprintf("%s\nby question %d, which covers %s, %s", ResolutionSuperseded, qs[1].ID, t1, t3)
@@ -249,10 +249,10 @@ func TestEachAnswerToALimitQuestionRunsOnce(t *testing.T) {
 			check: waited},
 		"free text": {read: func(ts []Item) LimitRead { return one(ts[0].ID, true) }, answer: "let me look first",
 			check: waited},
-		"move one": {read: func(ts []Item) LimitRead { return one(ts[0].ID, true) }, answer: "Move to claude on spare\nnow please",
+		"move one": {read: func(ts []Item) LimitRead { return one(ts[0].ID, true) }, answer: ChoiceMoveOne + "\nnow please",
 			check: movedOne,
 			note:  "As answered in update %d, the coordinator moved %s to claude on spare."},
-		"move several": {read: func(ts []Item) LimitRead { return several(ts[0].ID, ts[3].ID) }, answer: "Move them to other hosts",
+		"move several": {read: func(ts []Item) LimitRead { return several(ts[0].ID, ts[3].ID) }, answer: ChoiceMoveThem,
 			check: movedSeveral,
 			note:  "As answered in update %d, the coordinator moved %s on devbox. devbox is paused for subscription launches until `engine host resume devbox`."},
 	} {
@@ -295,7 +295,7 @@ func TestARefusedMoveTellsTheOperator(t *testing.T) {
 	read.MoveHost = "gone"
 	sawLimits(t, s, read)
 	q := fleetQuestions(mustSnapshot(t, s))[0]
-	by := call(t, s, op, Request{Op: "resolve", ReplyTo: q.ID, Body: "Move to claude on gone"}).Updates[0].ID
+	by := call(t, s, op, Request{Op: "resolve", ReplyTo: q.ID, Body: ChoiceMoveOne}).Updates[0].ID
 	sawLimits(t, s, read)
 	sawLimits(t, s, read)
 	st := mustSnapshot(t, s)
@@ -315,7 +315,7 @@ func TestAReadThatAMoveOvertookAsksNothingStale(t *testing.T) {
 	t1, t4 := tasks[0].ID, tasks[3].ID
 	sawLimits(t, s, one(t1, true))
 	q := fleetQuestions(mustSnapshot(t, s))[0]
-	call(t, s, op, Request{Op: "resolve", ReplyTo: q.ID, Body: "Move to claude on spare"})
+	call(t, s, op, Request{Op: "resolve", ReplyTo: q.ID, Body: ChoiceMoveOne})
 	sawLimits(t, s, several(t1, t4))
 	st := mustSnapshot(t, s)
 	if qs := fleetQuestions(st); len(qs) != 1 {
@@ -340,7 +340,7 @@ func TestAnAnswerAfterTheTaskMovedMovesNothing(t *testing.T) {
 	sawLimits(t, s, one(t1, true))
 	q := fleetQuestions(mustSnapshot(t, s))[0]
 	call(t, s, op, Request{Op: "task-move", ID: t1, Move: &MoveRequest{Host: "devbox", Harness: "codex"}})
-	by := call(t, s, op, Request{Op: "resolve", ReplyTo: q.ID, Body: "Move to claude on spare"}).Updates[0].ID
+	by := call(t, s, op, Request{Op: "resolve", ReplyTo: q.ID, Body: ChoiceMoveOne}).Updates[0].ID
 	sawLimits(t, s)
 	st := mustSnapshot(t, s)
 	if at := st.Attempts[st.Items[t1].Attempt]; at.MoveHost != "devbox" || at.MoveHarness != "codex" {

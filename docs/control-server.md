@@ -14,7 +14,7 @@ mkdir -p ~/.config/engine
 engine serve
 ```
 
-`engine serve` starts the server on that host (over ssh if remote), in tmux server `engine-server` (`tmux -L engine-server attach`). It logs to `~/.local/share/engine/server/serve.log` and advertises port 7331 of the host's Tailscale name. To restart, close its window and rerun.
+`engine serve` starts the server on that host (over ssh if remote), in tmux server `engine-server` (`tmux -L engine-server attach`). It logs to `~/.local/share/engine/server/serve.log` and advertises port 7331 of the host's Tailscale name. Restart: close its window and rerun.
 
 A `services` host starts through its systemd unit, never a second tmux server; a failed start exits 1, naming its `journalctl --user -u`.
 
@@ -26,7 +26,7 @@ Backup: stop the server, run `engine serve --backup <new-path>`, restart it, and
 
 IDs are global. Every task belongs to one plan; creating one without `--plan` fails.
 
-Edits, approvals and workflow changes require the current `--version`. A plan's edit invalidates its approval; an active execution, children included, prevents an edit. Approve, run and stop take a plan and persist its coordination intent (`coordinator.md`). `engine run <plan> --after <ids>` makes it wait on those plans and tasks, refusing unknown IDs and cycles; a run, stop or edit drops the wait. `get`, `list`, `ps` and `plan-view` add a plan's derived, unstored `status` (`execution-protocol.md`), and a task’s refused dispatch status. Keyed task reads show placement waits, hosts and refusals. A provider rejection is recorded on the attempt without provider error text.
+Edits, approvals and workflow changes require the current `--version`. A plan's edit invalidates its approval; an active execution, children included, prevents an edit. Approve, run and stop take a plan and persist its coordination intent (`coordinator.md`). `engine run <plan> --after <ids>` makes it wait on those plans and tasks, refusing unknown IDs and cycles; a run, stop or edit drops the wait. `get`, `list`, `ps` and `plan-view` add a plan's derived, unstored `status` (`execution-protocol.md`), and a task’s refused dispatch status. Keyed task reads show placement waits, hosts and refusals. A provider rejection is recorded on the attempt without its error text.
 
 `engine lint <plan-id>` checks a plan's tasks before approval, changing nothing, from one snapshot including outside dependencies.
 
@@ -46,7 +46,7 @@ Edits, approvals and workflow changes require the current `--version`. A plan's 
 
 ## API and storage
 
-`POST /v1/command` accepts the Request in `internal/control/types.go`. Unknown fields, missing credentials and unknown operations fail; the credential sets authorship. Storage details stay in logs. A refused `engine attempt reconcile` is a 409, reason `reconcile-refused`.
+`POST /v1/command` accepts the Request in `internal/control/types.go`. Unknown fields, missing credentials and unknown operations fail; the credential sets authorship. Storage details stay in logs. For message parts, load `operator-messages.md`. A refused `engine attempt reconcile` is a 409, reason `reconcile-refused`.
 
 Every write has a request key; reusing one for another command fails. Receipts expire after 7 days, so a later reuse is a new request; a dispatch receipt stays until its attempt ends. A call retries uncertain delivery once with the same key. A session's command (with `ENGINE_ATTEMPT_ID`) also retries connect errors, timeouts and 5xx for 90 seconds under that key, and its first retry prints one stderr line naming the key; a 4xx never retries. `ENGINE_RETRY_FOR` (a Go duration, `0` for none) sets the window for every server command but `engine attach`, defaulting to none for the operator; the prompt hook and the dashboard keep their own behaviour. An edit invalidates a placement decision before execution is reserved or launched.
 

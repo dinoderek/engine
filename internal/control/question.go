@@ -16,10 +16,10 @@ var HardStopClasses = []string{
 }
 
 // MaxChoices and ChoiceRunes bound a question's choices: how many, and how
-// long each may be.
+// long each may be: a button a phone shows whole, about four words.
 const (
 	MaxChoices  = 6
-	ChoiceRunes = 80
+	ChoiceRunes = 28
 )
 
 // ReasonAlreadyResolved is resolve's refusal of a question an update has

@@ -28,9 +28,10 @@ const refusedMisses = 2
 
 // The first choice of a refused-launch question, and what the coordinator
 // resolves one as once none of the items it asked about waits to start any
-// more.
+// more. An answer is matched to the stop the question itself stored, so one
+// asked with an older text still stops.
 const (
-	ChoiceWaitFix     = "Wait for the host to be fixed"
+	ChoiceWaitFix     = "Wait for the fix"
 	ResolutionStarted = "no longer waiting to start"
 )
 

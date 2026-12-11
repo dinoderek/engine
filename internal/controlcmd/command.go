@@ -54,8 +54,8 @@ const Usage = "engine serve\n" +
 	"engine task stop|resume <task-id>\n" +
 	"engine task move <task-id> [--host <host>] [--harness <harness>] [--yes]\n" +
 	"engine ps\nengine run <plan-id> [--after <plan-or-task-id>,…]   (waits until they are done)\nengine updates <id> [--after <sequence>]\n" +
-	"engine tell <id> <text> [--operator]\n" +
-	"engine ask <id> <text> [--choice <text>]... [--recommend <index from 0>] [--class <hard-stop class>]\n" +
+	"engine tell <id> <text> [--operator]   (to the operator: at most 4000 characters)\n" +
+	"engine ask <id> <lead> [--why <text>|--why-file <path|->] [--choice <text>]... [--recommend <index from 0>] [--class <hard-stop class>]\n" +
 	"engine inbox [--operator]\n" +
 	"engine reply|ack|resolve <sequence> [<text>]\n" +
 	"engine ack --all [--repo <id>] [--before <sequence>]\n" +
@@ -194,6 +194,9 @@ func Parse(args []string, e Env) (control.Request, error) {
 	fs.StringVar(&depends, "depends", "", "")
 	fs.StringVar(&requires, "requires", "", "")
 	questionFlags(fs, &r)
+	var why whyFlags
+	fs.Func("why", "", why.text)
+	fs.Func("why-file", "", why.file)
 	all := fs.Bool("all", false, "")
 	fs.IntVar(&r.Before, "before", 0, "")
 	var move control.MoveRequest
@@ -247,6 +250,9 @@ func Parse(args []string, e Env) (control.Request, error) {
 		if err != nil {
 			return r, err
 		}
+	}
+	if err = askParts(&r, why, e.In); err != nil {
+		return r, err
 	}
 	if r.Key == "" {
 		r.Key = control.Secret()

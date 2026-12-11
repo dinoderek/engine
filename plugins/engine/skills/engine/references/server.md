@@ -15,7 +15,7 @@ credential file and attempt ID (`ENGINE_SERVER_URL`,
 - `engine task state <id> --version <n> --state <state> [--pr <url>]` changes
   state; plans use `engine plan state`.
 - `engine tell <id> <text>` posts a message on your task or its plan, and
-  wakes the sessions waiting on it. `engine ask <id> <text>` asks the operator,
+  wakes the sessions waiting on it. `engine ask <id> <lead> --why <text>` asks the operator,
   on your task or its plan, and holds your task in `needs-human`.
   `tell --operator` sends the operator's inbox a message that needs no answer.
 
@@ -96,8 +96,10 @@ still failed names its request key, so rerun it with `--request-key <key>`.
    people use, or a shape another task builds on, within what the design
    covers; a contract change it does not cover is a hard stop. Anything else
    is not a ruling (`build`, "Decisions").
-3. **One digest per task.** Send every `review` ruling at once, just before the merge request, without waiting for a read: `engine tell <task>
-   --operator <digest>`. Repeat it in the PR body. Each ruling:
+3. **One digest per task.** Send every `review` ruling at once, just before
+   the merge request, without waiting for a read: one `engine tell <task>
+   --operator <digest>` of at most 4000 characters, its first paragraph the
+   lead. Repeat it in the PR body. Each ruling:
 
    ```text
    Ruling (risk: review): <decision>
