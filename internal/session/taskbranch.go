@@ -124,22 +124,52 @@ func (r Repos) resumeTaskWorktree(clone Clone, branch string) (Worktree, error) 
 	if path != "" {
 		return r.resumeCheckedOut(clone, branch, path)
 	}
-	if r.exists(clone.Path, "refs/remotes/origin/"+branch) {
-		if err := r.followOrigin(clone, branch); err != nil {
-			return Worktree{}, err
-		}
-	}
 	if !r.exists(clone.Path, local) {
-		return r.openWorktree(clone, branch, false, "")
+		return r.reopenMissingBranch(clone, branch)
 	}
-	if !r.pushed(clone, branch, local) {
-		return Worktree{}, taken("branch %s in %s has commits that origin lacks; push them first", branch, clone.Path)
+	return r.openRecordedWorktree(clone, branch)
+}
+
+func (r Repos) reopenMissingBranch(clone Clone, branch string) (Worktree, error) {
+	start := "refs/remotes/origin/" + branch
+	onOrigin := r.exists(clone.Path, start)
+	if !onOrigin {
+		start = "refs/remotes/origin/" + clone.Default
 	}
-	tip, err := r.git(clone.Path, "rev-parse", local)
+	tip, err := r.git(clone.Path, "rev-parse", "--verify", start)
+	if err != nil {
+		return Worktree{}, fmt.Errorf("read the tip of %s: %w", start, err)
+	}
+	if _, err := r.git(clone.Path, "branch", "--no-track", branch, tip); err != nil {
+		if r.exists(clone.Path, "refs/heads/"+branch) {
+			return Worktree{}, taken("recorded branch %s appeared while reopening it; retry against the local branch", branch)
+		}
+		return Worktree{}, fmt.Errorf("reopen branch %s: %w", branch, err)
+	}
+	if !onOrigin {
+		return r.openClaimedWorktree(clone, branch, tip)
+	}
+	return r.openRecordedWorktree(clone, branch)
+}
+
+// openRecordedWorktree checks out the local ref without resetting it. A
+// necessary fast-forward runs in the worktree using Git's normal merge
+// checks, which preserve concurrent local commits and working changes.
+func (r Repos) openRecordedWorktree(clone Clone, branch string) (Worktree, error) {
+	tip, err := r.git(clone.Path, "rev-parse", "--verify", "refs/heads/"+branch)
 	if err != nil {
 		return Worktree{}, fmt.Errorf("read the tip of %s: %w", branch, err)
 	}
-	return r.openWorktree(clone, branch, true, tip)
+	if !r.pushed(clone, branch, tip) {
+		return Worktree{}, taken("branch %s in %s has commits that origin lacks; push them first", branch, clone.Path)
+	}
+	wt, err := r.openWorktree(clone, branch, true, tip)
+	if err != nil {
+		return wt, err
+	}
+	ready, err := r.resumeCheckedOut(clone, branch, wt.Path)
+	wt.Head, wt.StaleLock = ready.Head, ready.StaleLock
+	return wt, err
 }
 
 func (r Repos) resumeCheckedOut(clone Clone, branch, path string) (Worktree, error) {

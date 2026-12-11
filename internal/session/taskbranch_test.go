@@ -196,6 +196,75 @@ func TestTaskRefusesRecordedBranchWithUnpushedCommits(t *testing.T) {
 	}
 }
 
+func TestTaskFastForwardsARecordedLocalBranch(t *testing.T) {
+	remote := newRemote(t, "main")
+	base := remote.commit(t, "main", "base", "base", 0o644)
+	branch := Branch(12, 34)
+	mustGit(t, remote.work, "checkout", "-b", branch)
+	tip := remote.commit(t, branch, "work", "work", 0o644)
+	r := remote.repos(t)
+	clone := syncTaskRepo(t, r)
+	mustGit(t, clone.Path, "branch", branch, base)
+	wt, err := r.CreateTaskWorktree(clone, 12, 34, branch)
+	if err != nil || wt.Head != tip || !wt.Adopted || wt.NewBranch {
+		t.Fatalf("fast-forwarding resume: %+v, %v", wt, err)
+	}
+}
+
+func TestTaskResumeKeepsCommitsWrittenConcurrentlyToTheRecordedRef(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		local bool
+	}{
+		{"local branch appears", false},
+		{"local branch advances", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) { raceRecordedRef(t, tc.local) })
+	}
+}
+
+func raceRecordedRef(t *testing.T, local bool) {
+	t.Helper()
+	remote := newRemote(t, "main")
+	base := remote.commit(t, "main", "base", "base", 0o644)
+	branch := Branch(12, 34)
+	mustGit(t, remote.work, "checkout", "-b", branch)
+	tip := remote.commit(t, branch, "work", "work", 0o644)
+	r := remote.repos(t)
+	clone := syncTaskRepo(t, r)
+	ref := "refs/heads/" + branch
+	tree := mustGit(t, clone.Path, "rev-parse", tip+"^{tree}")
+	unpushed := mustGit(t, clone.Path, "commit-tree", tree, "-p", tip, "-m", "external work")
+	if local {
+		mustGit(t, clone.Path, "branch", branch, base)
+	}
+	raced := false
+	r.Run = func(dir string, env []string, name string, args ...string) (string, error) {
+		if !local && args[0] == "branch" {
+			mustGit(t, dir, "update-ref", ref, unpushed)
+			raced = true
+		}
+		out, err := realGit(dir, env, name, args...)
+		if local && !raced && args[0] == "merge-base" {
+			mustGit(t, dir, "update-ref", ref, unpushed)
+			raced = true
+		}
+		return out, err
+	}
+	wt, err := r.CreateTaskWorktree(clone, 12, 34, branch)
+	if err == nil || !raced {
+		t.Fatalf("concurrent update should refuse the resume: %+v, %v", wt, err)
+	}
+	// Release using real Git after the external writer has finished.
+	r.Run = realGit
+	if err := r.RemoveWorktree(clone, wt); err != nil {
+		t.Fatal(err)
+	}
+	if got := mustGit(t, clone.Path, "rev-parse", ref); got != unpushed {
+		t.Errorf("recorded branch moved to %s, want unpushed commit %s", got, unpushed)
+	}
+}
+
 func TestTaskRecreatesOnlyItsRecordedNameWhenBranchIsMissing(t *testing.T) {
 	remote := newRemote(t, "main")
 	remote.commit(t, "main", "base", "base", 0o644)

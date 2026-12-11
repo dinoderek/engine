@@ -111,7 +111,7 @@ func Spawn(d Deps, r SpawnRequest) (Spawned, error) {
 	u.wt = wt
 	var taken *session.BranchTakenError
 	var blocked *session.BranchNamespaceError
-	if errors.As(err, &taken) || errors.As(err, &blocked) {
+	if !wt.Created && (errors.As(err, &taken) || errors.As(err, &blocked)) {
 		return Spawned{}, refuse("%v", err)
 	}
 	if err != nil {
