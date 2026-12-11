@@ -126,8 +126,8 @@ func (s Service) startWaiting(tx *Tx, plan Item) bool {
 	tx.PutItem(plan)
 	if note != "" {
 		tx.AppendMessage(coordinatorActor, Request{ID: plan.ID, Recipient: "operator"}, "say", NoticeOf(NoticeGeneric,
-			fmt.Sprintf("%s will not start while it waits on %s: %s.", plan.ID, strings.Join(plan.After, ", "), note),
-			fmt.Sprintf("engine run %s --after <ids> changes what it waits on, and engine plan stop %s drops the wait.", plan.ID, plan.ID),
+			fmt.Sprintf("%s will not start: %d of the %d items it waits on cannot finish without you.", plan.ID, len(stuck), len(plan.After)),
+			fmt.Sprintf("Waiting on %s: %s.\n\nengine run %s --after <ids> changes what it waits on, and engine plan stop %s drops the wait.", strings.Join(plan.After, ", "), note, plan.ID, plan.ID),
 			"engine run "+plan.ID), s.now())
 	}
 	return false

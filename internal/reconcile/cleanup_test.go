@@ -43,7 +43,7 @@ func TestAfterMerge(t *testing.T) {
 		want []string
 	}{
 		{"cleaned and idle: released at once", view(plan("planned"), cleaned(merged(waiting(0), time.Minute), "")), []string{"release t2 a2"}},
-		{"cleaned with leftovers: released, telling the operator", view(plan("planned"), cleaned(merged(waiting(0), time.Minute), "a volume")), []string{"notice t2 cleaned/a2", "release t2 a2"}},
+		{"cleaned with leftovers: released, the leftover noted on the thread", view(plan("planned"), cleaned(merged(waiting(0), time.Minute), "a volume")), []string{"notice t2 cleaned/a2", "release t2 a2"}},
 		{"cleaned, still in its turn: waits", view(plan("planned"), cleaned(merged(working(), CleanupCap-time.Second), "")), nil},
 		{"cleaned, still in its turn at the cap: released, telling the operator", view(plan("planned"), cleaned(merged(working(), CleanupCap), "")), []string{"release t2 a2 cleaned-busy/a2"}},
 		{"cleaned, limited at the cap: released, telling the operator", view(plan("planned"), cleaned(merged(limited, CleanupCap), "")), []string{"release t2 a2 cleaned-busy/a2"}},

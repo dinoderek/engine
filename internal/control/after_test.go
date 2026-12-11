@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 // approvedPlan is a new approved plan of repo.
@@ -111,7 +112,8 @@ func TestAStoppedPlanItWaitsOnLeavesTheWaiterWaitingWithOneNotice(t *testing.T) 
 		}
 	}
 	notes := afterNotes(t, s, w.ID)
-	if len(notes) != 1 || notes[0].Notice != NoticeGeneric || !strings.Contains(notes[0].Lead, a.ID+" is not running") ||
+	if len(notes) != 1 || notes[0].Notice != NoticeGeneric || !strings.Contains(notes[0].Detail, a.ID+" is not running") || utf8.RuneCountInString(notes[0].Lead) > LeadRunes ||
+		!strings.HasPrefix(notes[0].Lead, w.ID+" will not start: 1 of the 1 items it waits on") ||
 		!strings.Contains(notes[0].Detail, "engine plan stop "+w.ID+" drops the wait") || notes[0].Next != "engine run "+w.ID || notes[0].Body != JoinParts(notes[0].Parts) {
 		t.Fatalf("notices: %+v", notes)
 	}

@@ -196,9 +196,9 @@ func TestEachAnswerToAFleetQuestionRunsOnce(t *testing.T) {
 	}{
 		"wait": {answer: ChoiceWait, check: waited},
 		"move": {answer: ChoiceMove + "\nthey are urgent", check: moved,
-			note: "As answered in update %d, the coordinator moved %s on devbox.\n\ndevbox is paused until `engine host resume devbox`."},
+			note: "As answered in update %d, the coordinator moved 2 tasks on devbox.\n\nTasks: %s.\n\ndevbox is paused until `engine host resume devbox`."},
 		"stop": {answer: ChoiceStop, check: stopped,
-			note: "As answered in update %d, the coordinator stopped %s on devbox.\n\nEach is held until `engine task resume`."},
+			note: "As answered in update %d, the coordinator stopped 2 tasks on devbox.\n\nTasks: %s.\n\nEach is held until `engine task resume`."},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s, tasks := onHosts(t)
@@ -310,5 +310,20 @@ func TestTheReturnedNoteSaysADispatchInFlightIsSettledNext(t *testing.T) {
 	notes := coordinatorNotes(mustSnapshot(t, s))
 	if len(notes) != 1 || !strings.HasSuffix(notes[0], extra.ID+": its dispatch there is settled by the next pass.") {
 		t.Fatalf("notes %q", notes)
+	}
+}
+
+// An answer's note names how many tasks it moved or stopped in its lead, and
+// lists them in the detail, however many there are.
+func TestAnAnswerNoteKeepsItsLeadShortForManyTasks(t *testing.T) {
+	var ids []string
+	for i := range 40 {
+		ids = append(ids, "t"+strconv.Itoa(100+i))
+	}
+	for _, answer := range []string{ChoiceMove, ChoiceStop, moveSubscriptions} {
+		p := NoticeText(NoticeHost, answerNote("devbox", answer, 7, ids, ids[:3]))
+		if utf8.RuneCountInString(p.Lead) > LeadRunes || !strings.Contains(p.Lead, "40 tasks on devbox") || !strings.HasPrefix(p.Detail, "Tasks: t100, t101") {
+			t.Errorf("%s: parts %+v", answer, p)
+		}
 	}
 }

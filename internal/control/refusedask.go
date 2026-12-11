@@ -421,8 +421,12 @@ func (s Service) stopRefused(tx *Tx, host string, by int, items []string) error 
 	if len(left) > 0 {
 		text = fmt.Sprintf("As answered in update %d, the coordinator stopped nothing.", by)
 	}
-	if len(stopped) > 0 {
-		text = fmt.Sprintf("As answered in update %d, the coordinator stopped %s: a task is held until `engine task resume`, a plan until `engine run`.", by, strings.Join(stopped, ", "))
+	const held = "A task is held until `engine task resume`, a plan until `engine run`."
+	switch {
+	case len(stopped) == 1:
+		text = fmt.Sprintf("As answered in update %d, the coordinator stopped %s.\n\n%s", by, stopped[0], held)
+	case len(stopped) > 1:
+		text = fmt.Sprintf("As answered in update %d, the coordinator stopped %d items.\n\nStopped: %s. %s", by, len(stopped), strings.Join(stopped, ", "), held)
 	}
 	if len(left) > 0 {
 		text += "\n\nThe server refused to stop " + strings.Join(left, "; ") + "."

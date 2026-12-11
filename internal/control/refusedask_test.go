@@ -206,7 +206,7 @@ func TestAStopAnswerHoldsEachTaskOnce(t *testing.T) {
 		t.Fatalf("held %v %v, %d updates", st.Items[t1].Held, st.Items[t2].Held, held)
 	}
 	notes := coordinatorNotes(st)
-	if len(notes) != 1 || !strings.Contains(notes[0], "stopped "+t1+", "+t2) {
+	if len(notes) != 1 || !strings.Contains(notes[0], "stopped 2 items.\n\nStopped: "+t1+", "+t2+".") {
 		t.Errorf("notes %q", notes)
 	}
 	if st.Hosts["devbox"].Refusals != nil {

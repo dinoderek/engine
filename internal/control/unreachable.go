@@ -205,8 +205,11 @@ func answerNote(host, answer string, by int, done, left []string) string {
 		verb, after = "stopped", " Each is held until `engine task resume`."
 	}
 	text := fmt.Sprintf("As answered in update %d, the coordinator %s no task on %s.", by, verb, host)
-	if len(done) > 0 {
-		text = fmt.Sprintf("As answered in update %d, the coordinator %s %s on %s.", by, verb, strings.Join(done, ", "), host)
+	switch {
+	case len(done) == 1:
+		text = fmt.Sprintf("As answered in update %d, the coordinator %s %s on %s.", by, verb, done[0], host)
+	case len(done) > 1:
+		text = fmt.Sprintf("As answered in update %d, the coordinator %s %d tasks on %s.\n\nTasks: %s.", by, verb, len(done), host, strings.Join(done, ", "))
 	}
 	text += "\n\n" + strings.TrimSpace(after)
 	if len(left) > 0 {
