@@ -67,8 +67,17 @@ func TestAMessageShowsItsLeadAndFoldsItsDetailAndOnlyAnOverlongOneIsCut(t *testi
 		"the cut digest opens %q", header(cut))
 	pointer := " characters; the whole message is on the dashboard: " + dashboardURL
 	check(t, strings.Contains(cut, "…</blockquote>\n\nCut at ") && strings.HasSuffix(cut, pointer), "the cut digest ends %q", cut[max(0, len(cut)-200):])
-	check(t, visibleText(cut) <= 4000, "the cut digest shows %d characters", visibleText(cut))
+	check(t, visibleText(cut) <= 4000 && visibleText(cut) > 3900, "the cut digest shows %d characters; want just under 4000", visibleText(cut))
 	check(t, strings.Count(cut, "<blockquote expandable>") == 1 && strings.Count(cut, "</blockquote>") == 1, "the cut leaves a tag open: %q", cut)
+
+	// A notice just under the limit is sent whole.
+	whole := evidence(3800)
+	m.notice(m.task.ID, control.NoticeOf(control.NoticeSession, "alpha-2 died with a shorter tail.", whole, ""))
+	m.pass()
+	sends = m.sends()
+	last := textOf(sends[len(sends)-1])
+	check(t, len(sends) == 4 && strings.HasSuffix(last, "\n\n<blockquote expandable>"+html.EscapeString(whole)+"</blockquote>") &&
+		!strings.Contains(last, "Cut at") && visibleText(last) > 3800, "a digest of %d characters was cut: %q", visibleText(last), last[max(0, len(last)-200):])
 }
 
 // engine ask refuses a lead over its limit, naming the fix, and stores a

@@ -140,7 +140,7 @@ func entries(digest string) []string {
 	parts := strings.Split(digest, "\n\n")
 	var out []string
 	for _, p := range parts[1:] {
-		if strings.HasPrefix(p, "✓ ") || startsWithIcon(p) {
+		if startsWithIcon(strings.TrimPrefix(p, "✓ ")) {
 			out = append(out, p)
 			continue
 		}
