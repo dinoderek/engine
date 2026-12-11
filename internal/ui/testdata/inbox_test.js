@@ -135,6 +135,32 @@ const scenarios = {
     });
   },
 
+  async "a refresh keeps an opened disclosure and its focus"() {
+    const parts = { lead: "Lead", detail: "More", next: "./dev test" };
+    const fx = { inbox: inboxOf([card(3, "message", parts)]), answer: ok };
+    await page("#/inbox", fx, async (t) => {
+      const summary = t.card(3).querySelector("summary");
+      t.card(3).querySelector("details").setAttribute("open", "");
+      summary.focus();
+      assert.equal(t.p.doc.activeElement, summary);
+      fx.inbox = inboxOf([card(3, "message", Object.assign({ latest: { item: "t8", update: 11, author: "t8", summary: "Newer line", at: AT } }, parts))]);
+      await t.refresh();
+      assert.ok(t.card(3).querySelector(".card-latest"), "the card is brought up to date");
+      assert.notEqual(t.card(3).querySelector("details").getAttribute("open"), null, "still open");
+      assert.equal(t.p.doc.activeElement, t.card(3).querySelector("summary"), "focus stays on the summary");
+    });
+  },
+
+  async "a refresh leaves a closed disclosure closed"() {
+    const parts = { lead: "Lead", detail: "More" };
+    const fx = { inbox: inboxOf([card(3, "message", parts)]), answer: ok };
+    await page("#/inbox", fx, async (t) => {
+      fx.inbox = inboxOf([card(3, "message", Object.assign({ author: "t9" }, parts))]);
+      await t.refresh();
+      assert.equal(t.card(3).querySelector("details").getAttribute("open"), null);
+    });
+  },
+
   async "an empty inbox says so and clears the badge"() {
     await page("#/inbox", { inbox: inboxOf([]), answer: ok }, async (t) => {
       assert.equal(t.$("inbox-empty").hidden, false);

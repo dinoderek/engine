@@ -129,7 +129,7 @@ window.engine.inbox = function (ctx) {
         c.class ? el("span", { class: "badge class" }, c.class) : null),
       el("div", {}, only, only ? " " : null, open),
       meta,
-      messageParts(c, "card-body") || el("p", { class: "card-body" }, c.body),
+      messageParts(c, "card-body", "i-details-" + c.update) || el("p", { class: "card-body" }, c.body),
     ];
     const links = [];
     if (c.pr) links.push(el("a", { href: c.pr, target: "_blank", rel: "noopener noreferrer", class: "card-pr" }, "Pull request"));
@@ -259,7 +259,14 @@ window.engine.inbox = function (ctx) {
     if (json !== e.json) {
       e.json = json;
       const banner = gone ? el("p", { class: "notice" }, "This is no longer in the inbox; it may have been settled elsewhere.") : "";
-      keep(() => e.statics.replaceChildren(...statics(c), banner));
+      // A rebuilt card keeps its Details open when the operator opened them.
+      const before = e.statics.querySelector("details");
+      const opened = !!before && before.hasAttribute("open");
+      keep(() => {
+        e.statics.replaceChildren(...statics(c), banner);
+        const folded = e.statics.querySelector("details");
+        if (opened && folded) folded.setAttribute("open", "");
+      });
     }
     sync(e);
   }

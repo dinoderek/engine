@@ -61,6 +61,17 @@ func TestShippedListsAreExact(t *testing.T) {
 	}
 }
 
+// The Details disclosure of a message's parts is a 44px tap target on a
+// phone, inside the same query that sizes every other control.
+func TestDetailsSummaryIsAPhoneTapTarget(t *testing.T) {
+	css := shippedCSS(t)
+	phone := css[strings.Index(css, "@media (max-width: 800px)"):]
+	rule := regexp.MustCompile(`\.message-parts summary \{[^}]*\}`).FindAllString(phone, -1)
+	if joined := strings.Join(rule, " "); !strings.Contains(joined, "min-height: 44px") || !strings.Contains(joined, "min-width: 44px") {
+		t.Fatalf("the phone rules give the Details summary %q, want a 44px minimum height and width", rule)
+	}
+}
+
 // The theme script sets the stored choice before the first paint: the page
 // loads it in <head>, ahead of the deferred scripts, neither deferred nor async.
 func TestThemeScriptRunsBeforeTheBody(t *testing.T) {

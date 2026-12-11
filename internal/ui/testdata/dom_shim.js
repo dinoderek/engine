@@ -18,7 +18,7 @@ class TextNode {
   }
 }
 
-const NATIVE = new Set(["button", "input", "select", "textarea"]);
+const NATIVE = new Set(["button", "input", "select", "textarea", "summary"]);
 
 class Element {
   constructor(doc, tag) {

@@ -76,7 +76,7 @@ window.engine.panel = function (ctx) {
       head.append(" ", el("a", { class: "muted", href: ctx.href(view.panel, "communications", m.reply_to) }, "in reply to update " + m.reply_to));
     }
     return el("li", { id: "update-" + m.id, class: "message kind-" + m.kind, tabindex: "-1", "data-key": "update-" + m.id },
-      head, messageParts(m, "message-body") || (m.body ? el("div", { class: "message-body" }, m.body) : null));
+      head, messageParts(m, "message-body", "details-" + m.id) || (m.body ? el("div", { class: "message-body" }, m.body) : null));
   }
 
   // renderThread adds the messages that have no node yet and refreshes the
