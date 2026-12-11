@@ -1,6 +1,7 @@
 package session
 
 import (
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -22,11 +23,35 @@ func (r Repos) CreateTaskWorktree(clone Clone, plan, task int, recorded string) 
 	if recorded != "" {
 		return r.resumeTaskWorktree(clone, recorded)
 	}
-	branch, err := r.freeTaskBranch(clone, Branch(plan, task))
+	branch, tip, err := r.claimTaskBranch(clone, Branch(plan, task))
 	if err != nil {
 		return Worktree{}, err
 	}
-	return r.openWorktree(clone, branch, false, "")
+	return r.openClaimedWorktree(clone, branch, tip)
+}
+
+// claimTaskBranch creates the ref before a worktree command can attach to
+// it. Git's non-force create catches branches added outside the clone lock.
+func (r Repos) claimTaskBranch(clone Clone, base string) (string, string, error) {
+	tip, err := r.git(clone.Path, "rev-parse", "--verify", "refs/remotes/origin/"+clone.Default)
+	if err != nil {
+		return "", "", fmt.Errorf("read the tip of origin/%s: %w", clone.Default, err)
+	}
+	branch, err := r.freeTaskBranch(clone, base)
+	if err != nil {
+		return "", "", err
+	}
+	for {
+		_, claimErr := r.git(clone.Path, "branch", "--no-track", branch, tip)
+		if claimErr == nil {
+			return branch, tip, nil
+		}
+		next, listErr := r.freeTaskBranch(clone, base)
+		if listErr != nil || next == branch {
+			return "", "", errors.Join(fmt.Errorf("claim task branch %s: %w", branch, claimErr), listErr)
+		}
+		branch = next
+	}
 }
 
 func (r Repos) freeTaskBranch(clone Clone, base string) (string, error) {
@@ -38,11 +63,36 @@ func (r Repos) freeTaskBranch(clone Clone, base string) (string, error) {
 	taken := make(map[string]bool)
 	for _, ref := range strings.Fields(out) {
 		name := strings.TrimPrefix(strings.TrimPrefix(ref, local), remote)
+		if name == "engine" {
+			return "", fmt.Errorf("%s blocks the engine/ branch namespace", ref)
+		}
 		// A nested ref occupies its parent name too.
 		prefix, _, _ := strings.Cut(strings.TrimPrefix(name, "engine/"), "/")
 		taken["engine/"+prefix] = true
 	}
 	return firstFreeBranch(base, taken), nil
+}
+
+func (r Repos) openClaimedWorktree(clone Clone, branch, tip string) (Worktree, error) {
+	wt, err := r.openWorktree(clone, branch, true, tip)
+	wt.Adopted, wt.Head, wt.NewBranch = false, "", true
+	if err == nil || wt.Created {
+		return wt, err
+	}
+	// The repo command may report an error after adding the worktree. If
+	// so, let spawn undo both the worktree and the branch. Otherwise just
+	// remove the ref, provided it still points at the commit we claimed.
+	path, pathErr := r.worktreeOf(clone, branch)
+	if pathErr != nil {
+		return Worktree{}, errors.Join(err, fmt.Errorf("check claimed branch %s before cleanup: %w", branch, pathErr))
+	}
+	if path != "" {
+		return Worktree{Path: path, Branch: branch, Created: true, NewBranch: true}, err
+	}
+	if _, cleanupErr := r.git(clone.Path, "update-ref", "-d", "refs/heads/"+branch, tip); cleanupErr != nil {
+		err = errors.Join(err, fmt.Errorf("release claimed branch %s: %w", branch, cleanupErr))
+	}
+	return Worktree{}, err
 }
 
 func firstFreeBranch(base string, taken map[string]bool) string {

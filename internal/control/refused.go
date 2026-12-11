@@ -87,7 +87,7 @@ func (s Service) Refused(r Refusal) (Attempt, error) {
 			endRefused(tx, item, &at, now)
 		} else if !at.RefusalNoticed && now.Sub(at.RefusedSince) >= repeatedRefusalNoticeAfter {
 			at.RefusalNoticed = true
-			note := NoticeOf(NoticeHost, fmt.Sprintf("Host %s has refused to start this execution for at least 30 minutes. The coordinator keeps retrying.", at.Host), at.Refusal, "")
+			note := NoticeOf(NoticeHost, fmt.Sprintf("Host %s has refused to start this execution for 30 minutes and the coordinator will keep retrying.", at.Host), at.Refusal, "")
 			tx.AppendMessage(Actor{Name: "coordinator", Role: "coordinator"}, Request{ID: item.ID, Recipient: "operator"}, "say", note, now)
 		}
 		tx.PutAttempt(at)

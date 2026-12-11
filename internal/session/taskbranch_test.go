@@ -88,6 +88,64 @@ func TestTaskResumesOnlyOnTheRecordedBranch(t *testing.T) {
 	}
 }
 
+func TestFirstTaskWorktreeRetriesWhenALocalBranchAppearsAfterListing(t *testing.T) {
+	remote := newRemote(t, "main")
+	remote.commit(t, "main", "base", "base", 0o644)
+	r := remote.repos(t)
+	clone := syncTaskRepo(t, r)
+	base := Branch(12, 34)
+	created := false
+	r.Run = func(dir string, env []string, name string, args ...string) (string, error) {
+		out, err := realGit(dir, env, name, args...)
+		if !created && args[0] == "for-each-ref" {
+			mustGit(t, dir, "branch", base, "origin/main")
+			created = true
+		}
+		return out, err
+	}
+	wt, err := r.CreateTaskWorktree(clone, 12, 34, "")
+	if err != nil || !created || wt.Branch != base+"-2" || !wt.NewBranch || wt.Adopted {
+		t.Fatalf("worktree after a concurrent branch creation: %+v, %v", wt, err)
+	}
+	if err := r.RemoveWorktree(clone, wt); err != nil {
+		t.Fatal(err)
+	}
+	if !r.exists(clone.Path, "refs/heads/"+base) || r.exists(clone.Path, "refs/heads/"+wt.Branch) {
+		t.Fatal("failed-launch cleanup must remove only the branch Engine claimed")
+	}
+}
+
+func TestFirstTaskWorktreeReportsABlockedBranchNamespace(t *testing.T) {
+	remote := newRemote(t, "main")
+	tip := remote.commit(t, "main", "base", "base", 0o644)
+	mustGit(t, remote.work, "branch", "engine", tip)
+	mustGit(t, remote.work, "push", "origin", "engine")
+	r := remote.repos(t)
+	clone := syncTaskRepo(t, r)
+	if _, err := r.CreateTaskWorktree(clone, 12, 34, ""); err == nil || !strings.Contains(err.Error(), "refs/remotes/origin/engine blocks the engine/ branch namespace") {
+		t.Errorf("blocked branch namespace: %v", err)
+	}
+}
+
+func TestFailedTaskWorktreeAddReleasesTheClaim(t *testing.T) {
+	remote := newRemote(t, "main")
+	remote.commit(t, "main", "base", "base", 0o644)
+	r := remote.repos(t)
+	clone := syncTaskRepo(t, r)
+	r.Run = func(dir string, env []string, name string, args ...string) (string, error) {
+		if args[0] == "worktree" && args[1] == "add" {
+			return "", errors.New("worktree could not be added")
+		}
+		return realGit(dir, env, name, args...)
+	}
+	if _, err := r.CreateTaskWorktree(clone, 12, 34, ""); err == nil || !strings.Contains(err.Error(), "worktree could not be added") {
+		t.Errorf("failed add returned %v", err)
+	}
+	if r.exists(clone.Path, "refs/heads/"+Branch(12, 34)) {
+		t.Fatal("failed worktree add left the claimed branch behind")
+	}
+}
+
 func TestTaskRefusesRecordedBranchWithUnpushedCommits(t *testing.T) {
 	remote := newRemote(t, "main")
 	remote.commit(t, "main", "base", "base", 0o644)

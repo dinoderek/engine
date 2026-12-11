@@ -227,15 +227,14 @@ func (r Repos) checkAtOrigin(clone Clone, path, branch string) (string, error) {
 	return strings.TrimSpace(head), nil
 }
 
-// checkAt fails when a worktree opened on a branch an earlier attempt left
-// is not at that branch's tip, tip. It returns the head.
+// checkAt verifies the opened worktree is at the prepared branch tip.
 func (r Repos) checkAt(path, branch, tip string) (string, error) {
 	head, err := r.git(path, "rev-parse", "HEAD")
 	if err != nil {
 		return "", fmt.Errorf("read the head of %s: %w", path, err)
 	}
 	if strings.TrimSpace(head) != tip {
-		return "", fmt.Errorf("the worktree at %s is not at %s's tip %s, which an earlier attempt left; the repo's worktree command must check out an existing branch as it is", path, branch, tip)
+		return "", fmt.Errorf("the worktree at %s is not at %s's prepared tip %s; the repo's worktree command must check out an existing branch as it is", path, branch, tip)
 	}
 	return tip, nil
 }

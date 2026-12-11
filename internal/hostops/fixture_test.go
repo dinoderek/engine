@@ -276,6 +276,10 @@ func (f *gitFake) run(_ string, _ []string, name string, args ...string) (string
 		return "https://github.com/o/r.git\n", nil
 	case strings.Contains(line, "symbolic-ref"):
 		return "origin/main\n", nil
+	case strings.Contains(line, "rev-parse --verify refs/remotes/origin/main"), f.made && strings.HasSuffix(line, "rev-parse HEAD"):
+		return "abc\n", nil
+	case strings.Contains(line, "branch --no-track"):
+		f.made = true
 	case f.made && strings.Contains(line, "rev-parse --verify --quiet refs/heads/"):
 		return "abc\n", nil
 	case strings.Contains(line, "branch -D"):
