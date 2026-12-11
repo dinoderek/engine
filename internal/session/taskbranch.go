@@ -12,6 +12,13 @@ func Branch(plan, task int) string {
 	return fmt.Sprintf("engine/p%d-t%d", plan, task)
 }
 
+// BranchNamespaceError reports a ref that blocks every new task branch.
+type BranchNamespaceError struct{ Ref string }
+
+func (e *BranchNamespaceError) Error() string {
+	return e.Ref + " blocks the engine/ branch namespace"
+}
+
 // CreateTaskWorktree opens a server task on its recorded branch or chooses
 // a free name for its first branch. Only the caller's record authorizes reuse.
 func (r Repos) CreateTaskWorktree(clone Clone, plan, task int, recorded string) (Worktree, error) {
@@ -64,7 +71,7 @@ func (r Repos) freeTaskBranch(clone Clone, base string) (string, error) {
 	for _, ref := range strings.Fields(out) {
 		name := strings.TrimPrefix(strings.TrimPrefix(ref, local), remote)
 		if name == "engine" {
-			return "", fmt.Errorf("%s blocks the engine/ branch namespace", ref)
+			return "", &BranchNamespaceError{Ref: ref}
 		}
 		// A nested ref occupies its parent name too.
 		prefix, _, _ := strings.Cut(strings.TrimPrefix(name, "engine/"), "/")
@@ -79,17 +86,16 @@ func (r Repos) openClaimedWorktree(clone Clone, branch, tip string) (Worktree, e
 	if err == nil || wt.Created {
 		return wt, err
 	}
-	// The repo command may report an error after adding the worktree. If
-	// so, let spawn undo both the worktree and the branch. Otherwise just
-	// remove the ref, provided it still points at the commit we claimed.
+	// A checkout found after the command fails could belong to another Git
+	// process. Keep it and let Git guard deletion when no checkout was found.
 	path, pathErr := r.worktreeOf(clone, branch)
 	if pathErr != nil {
 		return Worktree{}, errors.Join(err, fmt.Errorf("check claimed branch %s before cleanup: %w", branch, pathErr))
 	}
 	if path != "" {
-		return Worktree{Path: path, Branch: branch, Created: true, NewBranch: true}, err
+		return Worktree{}, errors.Join(err, fmt.Errorf("kept branch %s and its checkout at %s after worktree creation failed", branch, path))
 	}
-	if _, cleanupErr := r.git(clone.Path, "update-ref", "-d", "refs/heads/"+branch, tip); cleanupErr != nil {
+	if _, cleanupErr := r.git(clone.Path, "branch", "-d", "--", branch); cleanupErr != nil {
 		err = errors.Join(err, fmt.Errorf("release claimed branch %s: %w", branch, cleanupErr))
 	}
 	return Worktree{}, err

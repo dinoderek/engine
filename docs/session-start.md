@@ -4,8 +4,8 @@
 
 The coordinator picks the host (`coordinator.md`); `control-spawn` then:
 
-1. claims a free branch before opening the worktree with the repo's `worktree create` or `git worktree add`. A task starts on `engine/p<plan>-t<task>`, adding the first free suffix from `-2` if taken locally or on `origin`. Its attempt records the branch when the window opens. A resume uses the newest earlier branch record, including from `origin` on a fresh clone. An earlier window without a branch record gives the legacy `task/<repo>-<task>` name, also used by planners. Adoption refuses commits `origin` lacks or a fast-forward blocked by uncommitted changes. It removes a stale `.git/index.lock` only when `lsof` finds no holder or git process there. The kickoff names the resumed head and any lock removed;
-2. trusts the worktree, and any directory the launch adds, for its harness, and opens the window `<repo>-<task>` in the session `engine`;
+1. claims `engine/p<plan>-t<task>` before `worktree create` or `git worktree add`, using the first free suffix from `-2` if taken locally or on `origin`. A branch named `engine` blocks the namespace and spawn refuses. The attempt records its branch when the window opens. Resume uses the newest earlier branch record, from `origin` on a fresh clone. A started attempt without a branch record uses legacy `task/<repo>-<task>`, as planners do. Adoption refuses commits `origin` lacks or a fast-forward blocked by local changes. It removes a stale `.git/index.lock` only when `lsof` finds no holder or git process there. The kickoff names the resumed head and any lock removed;
+2. trusts the worktree and any added directories for the harness, and opens the window `<repo>-<task>` in the session `engine`;
 3. runs the launch line at the task's tier with the adapter's flags and a kickoff naming the skill's mode, task or plan, attempt and reviewer model. `ENGINE_*` variables and `ENGINE_UNATTENDED=1` (hands-off) come from `/bin/sh`, or the adapter for a daemon-joined session;
 4. writes `run.json` (`telemetry.md`) before a keyed or daemon-joined window opens, then adds the window target.
 

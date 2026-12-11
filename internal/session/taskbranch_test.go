@@ -146,6 +146,35 @@ func TestFailedTaskWorktreeAddReleasesTheClaim(t *testing.T) {
 	}
 }
 
+func TestFailedTaskWorktreeAddKeepsAnotherCheckoutsDraft(t *testing.T) {
+	remote := newRemote(t, "main")
+	remote.commit(t, "main", "base", "base", 0o644)
+	r := remote.repos(t)
+	clone := syncTaskRepo(t, r)
+	branch := Branch(12, 34)
+	external := filepath.Join(t.TempDir(), "hand-made-worktree")
+	draft := filepath.Join(external, "draft")
+	r.Run = func(dir string, env []string, name string, args ...string) (string, error) {
+		if args[0] == "worktree" && args[1] == "add" {
+			mustGit(t, dir, "worktree", "add", "--quiet", external, branch)
+			if err := os.WriteFile(draft, []byte("keep my draft"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return realGit(dir, env, name, args...)
+	}
+	wt, err := r.CreateTaskWorktree(clone, 12, 34, "")
+	if err == nil || wt.Created || !strings.Contains(err.Error(), external) {
+		t.Fatalf("failed worktree creation: %+v, %v", wt, err)
+	}
+	if err := r.RemoveWorktree(clone, wt); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(draft); err != nil || string(got) != "keep my draft" {
+		t.Fatalf("external draft after cleanup: %q, %v", got, err)
+	}
+}
+
 func TestTaskRefusesRecordedBranchWithUnpushedCommits(t *testing.T) {
 	remote := newRemote(t, "main")
 	remote.commit(t, "main", "base", "base", 0o644)

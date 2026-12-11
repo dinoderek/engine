@@ -110,7 +110,8 @@ func Spawn(d Deps, r SpawnRequest) (Spawned, error) {
 	wt, err := s.worktree(repos, clone)
 	u.wt = wt
 	var taken *session.BranchTakenError
-	if errors.As(err, &taken) {
+	var blocked *session.BranchNamespaceError
+	if errors.As(err, &taken) || errors.As(err, &blocked) {
 		return Spawned{}, refuse("%v", err)
 	}
 	if err != nil {

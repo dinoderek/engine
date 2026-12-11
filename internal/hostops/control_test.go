@@ -2,6 +2,7 @@ package hostops
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -137,5 +138,23 @@ func TestControlSpawnResumesOnlyWhenTheRequestSaysSo(t *testing.T) {
 		if !resume && (err == nil || !strings.Contains(err.Error(), "origin already has branch") || set) {
 			t.Errorf("a first attempt adopted origin's branch: %v", err)
 		}
+	}
+}
+
+func TestControlSpawnRefusesABlockedTaskBranchNamespace(t *testing.T) {
+	h := newHome(t, "mac")
+	clone := filepath.Join(h.dir, session.ControlReposDir, "o", "r")
+	if err := os.MkdirAll(filepath.Join(clone, ".git"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	git := &gitFake{refs: "refs/heads/engine"}
+	d := spawnDeps(t, h, git.run, &tmuxFake{}, nil)
+	r := ControlRequest{Spawn: request(), URL: "http://127.0.0.1:7331", Credential: strings.Repeat("a", 64), Attempt: "a9", Remote: "https://github.com/o/r.git", TaskPlan: 3}
+	var refused *RefusedError
+	if _, err := ControlSpawn(d, r); !errors.As(err, &refused) || refused.Cause != CauseTransient || !strings.Contains(refused.Reason, "refs/heads/engine blocks the engine/ branch namespace") {
+		t.Errorf("blocked namespace should be a transient refusal: %v", err)
+	}
+	if ran(git, "worktree add") || ran(git, "branch --no-track") {
+		t.Errorf("refusal tried to open a worktree: %v", git.calls)
 	}
 }
