@@ -5,6 +5,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
+
+	"github.com/dinoderek/engine/internal/control"
 )
 
 // quietWorking is a session working in a turn whose last activity was d
@@ -80,10 +83,34 @@ func TestQuietNoticeText(t *testing.T) {
 	if a.Kind != Notice || a.Attempt != "a2" || a.Item != "t2" || !a.Stalled.Equal(t0.Add(-90*time.Minute)) {
 		t.Errorf("action %+v", a)
 	}
-	for _, want := range []string{"demo-2", "t2", "devbox", "1h30m0s", "line one\nline two", "engine attach t2", "engine tell t2", "engine task stop t2", "engine task move t2", "Nothing was stopped"} {
-		if !strings.Contains(a.Text, want) {
-			t.Errorf("text lacks %q:\n%s", want, a.Text)
+	p := parts(t, a, control.NoticeSession)
+	for _, want := range []string{"demo-2", "t2", "devbox", "1h30m0s"} {
+		if !strings.Contains(p.Lead, want) {
+			t.Errorf("lead lacks %q: %s", want, p.Lead)
 		}
+	}
+	for _, want := range []string{"line one\nline two", "engine tell t2", "engine task stop t2", "engine task move t2", "Nothing was stopped"} {
+		if !strings.Contains(p.Detail, want) {
+			t.Errorf("detail lacks %q:\n%s", want, p.Detail)
+		}
+	}
+	if p.Next != "engine attach t2" {
+		t.Errorf("next %q", p.Next)
+	}
+}
+
+// A notice's raw text, here a long screen, is kept whole in the detail: the
+// lead stays one sentence, and nothing is refused or cut for length.
+func TestALongScreenIsKeptWholeInTheDetail(t *testing.T) {
+	s := quietWorking(90 * time.Minute)
+	s.Screen = strings.Repeat("a line of the session's screen\n", 300)
+	acts := quiets(view(plan("planned"), with(task(2, "running"), s)))
+	if len(acts) != 1 {
+		t.Fatalf("actions %v", acts)
+	}
+	p := parts(t, acts[0], control.NoticeSession)
+	if !strings.Contains(p.Detail, strings.TrimRight(s.Screen, "\n")) || utf8.RuneCountInString(p.Detail) <= control.DetailRunes {
+		t.Errorf("the detail is cut: %d characters", utf8.RuneCountInString(p.Detail))
 	}
 }
 

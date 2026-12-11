@@ -40,7 +40,7 @@ func TestATapAnswersAFleetQuestion(t *testing.T) {
 	q := fleetQuestion(t, l, plan)
 	pass(t, l, instant)
 	sent := f.calls["sendMessage"]
-	if len(sent) != 1 || !strings.HasPrefix(sent[0]["text"].(string), "Host mac\nClass: environment") {
+	if len(sent) != 1 || !strings.HasPrefix(sent[0]["text"].(string), "🔌 <b>mac unreachable</b>\nmac has been unreachable") {
 		t.Fatalf("sent %+v", sent)
 	}
 	if rows := sent[0]["reply_markup"].(map[string]any)["inline_keyboard"].([]any); len(rows) != 3 {

@@ -76,11 +76,11 @@ func (p *phone) telegramFollows() {
 	t := p.t
 	eventually(t, "the answered question's message edited", func() bool {
 		e := p.tg.edits(p.secondQ)
-		return len(e) > 0 && strings.HasSuffix(e[len(e)-1], "\n\nAnswered: Shorten it\nUse the short form")
+		return len(e) > 0 && strings.HasSuffix(e[len(e)-1], "\n\n✅ Answered: Shorten it Use the short form")
 	})
-	eventually(t, "the digest marked acknowledged", func() bool {
+	eventually(t, "the session's message marked acknowledged", func() bool {
 		e := p.tg.edits(p.digest)
-		return len(e) > 0 && strings.Contains(e[len(e)-1], "Docs are green and waiting.\nAcknowledged")
+		return len(e) > 0 && strings.HasPrefix(e[len(e)-1], "✓ ") && strings.Contains(e[len(e)-1], "Docs are green and waiting.")
 	})
 	// A tap on a question answered elsewhere says so and answers nothing.
 	p.tg.tap("tap-late", operatorChat, p.secondQ, fmt.Sprintf("q:%d:0", p.second))
@@ -88,7 +88,7 @@ func (p *phone) telegramFollows() {
 	late := p.tg.sent("answerCallbackQuery")[2]
 	check(t, late.Body["callback_query_id"] == "tap-late" && late.Body["text"] == "Already answered", "the late tap: %v", late.Body)
 	e := p.tg.edits(p.secondQ)
-	check(t, strings.HasSuffix(e[len(e)-1], "\n\nAlready answered"), "the late tap's edit: %q", e)
+	check(t, strings.HasSuffix(e[len(e)-1], "\n\n✅ Already answered"), "the late tap's edit: %q", e)
 	got := p.answers("resolved", p.second)
 	check(t, len(got) == 1 && got[0] == "Shorten it\nUse the short form", "the late tap resolved again: %q", got)
 }

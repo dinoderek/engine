@@ -37,7 +37,7 @@ func TestASessionBusyOnlyInABackgroundJobIsWokenAndReleased(t *testing.T) {
 	if len(m.status.Windows) != 0 || st.Attempts[at.ID].State != "ended" {
 		t.Fatalf("windows %v, attempt %s after the report window", m.status.Windows, st.Attempts[at.ID].State)
 	}
-	if n := releaseNotices(st, task.ID); len(n) != 1 || !strings.Contains(n[0].Body, "with a background job still running") {
+	if n := releaseNotices(st, task.ID); len(n) != 1 || !strings.Contains(n[0].Detail, "A background job was still running") || n[0].Notice != control.NoticeSession {
 		t.Fatalf("release notices %+v, want one naming the background job", n)
 	}
 }

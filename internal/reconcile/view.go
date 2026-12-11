@@ -128,6 +128,12 @@ type Action struct {
 	// Text says why: the notice's body, the ended attempt's reason, or the
 	// log line.
 	Text string
+	// Parts are a notice's parts (a Notice's, a SetState's or a Release's,
+	// when Key is set): its kind, lead, detail and next step. Text is
+	// their join. Thread keeps the notice on the task's thread, addressed
+	// to no one.
+	Parts  control.Parts
+	Thread bool
 	// Tail is the pane log's end an EndAttempt records.
 	Tail string
 	// AtLimit is an EndAttempt of a window that died at a usage limit,

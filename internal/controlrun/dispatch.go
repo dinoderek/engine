@@ -78,7 +78,8 @@ func (c *Coordinator) launch(tx *control.Tx, at control.Attempt, credential stri
 		return err
 	}
 	if err != nil {
-		_ = c.notice(item.ID, recoveryKey(at.ID, err), "Dispatch has an unresolved outcome; its execution stays reserved. "+err.Error())
+		_ = c.notice(item.ID, recoveryKey(at.ID, err), control.NoticeOf(control.NoticeHost,
+			"Dispatch has an unresolved outcome; its execution stays reserved.", err.Error(), ""))
 		return err
 	}
 	return c.Service.Started(at.ID, spawned.Window, spawned.PaneKey)
@@ -106,8 +107,8 @@ func (c *Coordinator) refused(item control.Item, at control.Attempt, version int
 	if recorded.State == "ended" {
 		return
 	}
-	_ = c.notice(item.ID, refusalKey(at.ID, reason), fmt.Sprintf("Host %s refused to start this execution: %s. "+
-		"The coordinator tries again each pass until the host accepts it.", at.Host, reason))
+	_ = c.notice(item.ID, refusalKey(at.ID, reason), control.NoticeOf(control.NoticeHost,
+		fmt.Sprintf("Host %s refused to start this execution; the coordinator tries again each pass until the host accepts it.", at.Host), reason, ""))
 }
 
 // refusalKey is the notice key of a refused launch: one per attempt and
@@ -358,7 +359,7 @@ func (c *Coordinator) waitForReplay(item control.Item, at control.Attempt, why s
 	if err := c.Service.WaitForReplay(at.ID, why); err != nil {
 		return err
 	}
-	return c.notice(item.ID, refusalKey(at.ID, why), "Dispatch stays reserved: "+why)
+	return c.notice(item.ID, refusalKey(at.ID, why), control.NoticeOf(control.NoticeHost, "Dispatch stays reserved.", why, ""))
 }
 
 // ConfirmEnded checks, for the operator's attempt reconcile, that a host it

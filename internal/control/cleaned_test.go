@@ -1,6 +1,10 @@
 package control
 
-import "testing"
+import (
+	"slices"
+	"strings"
+	"testing"
+)
 
 func TestCleanedNeedsTheTasksOwnExecutionAndADoneTask(t *testing.T) {
 	s := service(t)
@@ -34,5 +38,28 @@ func TestCleanedNeedsTheTasksOwnExecutionAndADoneTask(t *testing.T) {
 	}
 	if got := call(t, s, op, Request{Op: "get", ID: task.ID}).Item.State; got != "done" {
 		t.Fatalf("the task is %s after its report, want done", got)
+	}
+}
+
+// What a session left on its host is on the task's thread and addressed to no
+// one: the operator's inbox, and so Telegram, never carries it.
+func TestWhatCleanupLeftIsOnTheThreadNotInTheInbox(t *testing.T) {
+	s := service(t)
+	task, a, _ := reviewed(t, s)
+	if err := s.RecordMerged(task.ID, good().PR, "merged", 0); err != nil {
+		t.Fatal(err)
+	}
+	left := call(t, s, a, Request{Op: "cleaned", ID: task.ID, Body: "the db volume"}).Updates[0]
+	if left.Recipient != "" || left.Notice != NoticeCleanup {
+		t.Fatalf("the report %+v, want no recipient and the cleanup kind", left)
+	}
+	thread := call(t, s, op, Request{Op: "updates", ID: task.ID}).Updates
+	if !slices.ContainsFunc(thread, func(u Update) bool { return u.ID == left.ID && u.Left == "the db volume" }) {
+		t.Errorf("the thread %+v lacks the report", thread)
+	}
+	for _, u := range call(t, s, op, Request{Op: "inbox"}).Updates {
+		if u.ID == left.ID || u.Notice == NoticeCleanup || strings.Contains(u.Body, "the db volume") {
+			t.Errorf("the inbox carries the leftover: %+v", u)
+		}
 	}
 }

@@ -47,6 +47,10 @@ const (
 	NoticeCleanup       = "cleanup"
 )
 
+// PlanCompleteLead opens the coordinator's notice on a plan whose every task
+// is done; each line after it is a task and its PR.
+const PlanCompleteLead = "Every task is complete."
+
 // NoticeKinds are the notice kinds a message may carry, a closed set.
 var NoticeKinds = []string{NoticeQuestion, NoticeFleetQuestion, NoticeRulings, NoticeWarning,
 	NoticeSession, NoticePlanComplete, NoticeHost, NoticeGeneric, NoticeCleanup}
@@ -70,17 +74,19 @@ func (p Parts) partLimits() []struct {
 
 // messageFields checks the fields only a message takes: a question's
 // (questionFields) and its parts (partFields).
-func messageFields(r Request) error {
+func messageFields(a Actor, r Request) error {
 	if err := questionFields(r); err != nil {
 		return err
 	}
-	return partFields(r)
+	return partFields(a, r)
 }
 
 // partFields checks a request's message parts: only ask and say carry them,
 // a message with parts has a lead and no body of its own, each part fits its
-// limit, and the notice kind is one of NoticeKinds.
-func partFields(r Request) error {
+// limit, and the notice kind is one of NoticeKinds. The coordinator's own
+// notices carry raw errors and output, so no limit refuses them: a renderer
+// folds what is long.
+func partFields(a Actor, r Request) error {
 	if r.Op != "ask" && r.Op != "say" {
 		if r.Parts != (Parts{}) {
 			return problem(400, "only ask and say take message parts or a notice kind")
@@ -101,7 +107,7 @@ func partFields(r Request) error {
 	}
 	for _, part := range r.partLimits() {
 		n := utf8.RuneCountInString(part.text)
-		if n <= part.limit {
+		if n <= part.limit || a.Role == "coordinator" {
 			continue
 		}
 		if part.name == "lead" {

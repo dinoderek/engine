@@ -19,7 +19,8 @@ func place(v View) []Action {
 		case p.Wait == "":
 			acts = append(acts, Action{Kind: Dispatch, Item: t.ID, Host: p.Host, Harness: p.Harness, Rule: p.Rule, Resume: t.Resume, Text: "ready, on " + p.Host})
 		case p.Notify:
-			acts = append(acts, notice(t, fmt.Sprintf("placement/%d", t.Version), p.Wait))
+			acts = append(acts, notice(t, fmt.Sprintf("placement/%d", t.Version), control.NoticeOf(control.NoticeHost,
+				t.ID+" cannot start on any host, even with every slot free.", p.Wait, "")))
 		}
 	}
 	return acts

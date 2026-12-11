@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html"
 	"os"
 	"path/filepath"
 	"time"
@@ -46,7 +47,7 @@ type Watcher struct {
 	// Probe makes one authenticated call to the server; an error is a
 	// failure.
 	Probe func(context.Context) error
-	// Send sends one Telegram message to the operator's chat.
+	// Send sends one Telegram message, in HTML, to the operator's chat.
 	Send func(context.Context, string) error
 	Now  func() time.Time
 	// StatePath is the state file.
@@ -55,15 +56,17 @@ type Watcher struct {
 	Logf func(string, ...any)
 }
 
-// DownMessage is the alert after Strikes failures in a row.
+// DownMessage is the alert after Strikes failures in a row, in Telegram
+// HTML.
 func DownMessage(host string, since time.Time) string {
-	return fmt.Sprintf("Engine server on %s is not answering since %s.\n"+
-		"Diagnose it: engine server status\nRestart it: engine server restart", host, stamp(since))
+	return fmt.Sprintf("🚨 <b>Engine server down</b> · %s since %s\n"+
+		"Diagnose it: <code>engine server status</code>\nRestart it: <code>engine server restart</code>", html.EscapeString(host), stamp(since))
 }
 
-// UpMessage is the one message when the server answers again.
+// UpMessage is the one message when the server answers again, in Telegram
+// HTML.
 func UpMessage(host string, since time.Time) string {
-	return fmt.Sprintf("Engine server on %s answers again; it was not answering since %s.", host, stamp(since))
+	return fmt.Sprintf("✅ <b>Engine server answers again</b> · %s, down since %s", html.EscapeString(host), stamp(since))
 }
 
 func stamp(t time.Time) string { return t.Format("2006-01-02 15:04 MST") }

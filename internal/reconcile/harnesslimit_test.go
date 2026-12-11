@@ -131,7 +131,7 @@ func TestOneNoteAfter12HoursOfFailedProbes(t *testing.T) {
 		t.Errorf("noted too soon:\n%s", got)
 	}
 	acts := Decide(when(v, ProbeNote))
-	if len(acts) != 1 || acts[0].Key != "limit-probes/devbox/claude/"+strconv.FormatInt(t0.Unix(), 10) || acts[0].Item != "" || !strings.Contains(acts[0].Text, "every probe since has hit it;") {
+	if len(acts) != 1 || acts[0].Key != "limit-probes/devbox/claude/"+strconv.FormatInt(t0.Unix(), 10) || acts[0].Item != "" || !strings.Contains(acts[0].Parts.Detail, "Every probe since has hit it;") || acts[0].Parts.Notice != control.NoticeHost || !strings.HasPrefix(acts[0].Parts.Lead, "claude on devbox has been at a usage limit with no known reset since ") {
 		t.Fatalf("got %+v", acts)
 	}
 	// Another failed probe sends the same note, so its key dedupes it.

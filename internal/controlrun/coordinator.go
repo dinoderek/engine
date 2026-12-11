@@ -102,7 +102,8 @@ func (c *Coordinator) reconcilePass(ctx context.Context) error {
 	}
 	cfg, local, err := c.configuration()
 	if err != nil {
-		return c.notice("", "configuration", err.Error())
+		return c.notice("", "configuration", control.NoticeOf(control.NoticeHost,
+			"The host configuration could not be read, so nothing is coordinated.", err.Error(), ""))
 	}
 	if c.Ready != nil {
 		c.Ready.Ask(cfg, repos)
@@ -240,9 +241,21 @@ func (c *Coordinator) configuration() (*hosts.Config, hosts.Host, error) {
 	return hosts.Open(hosts.ConfigDir(c.Home))
 }
 
-func (c *Coordinator) notice(id, key, body string) error {
+// notice tells the operator p, once per item and key: its parts, whose join
+// is the update's body.
+func (c *Coordinator) notice(id, key string, p control.Parts) error {
+	return c.say(id, key, p, "operator")
+}
+
+// thread records p on the item's thread under key, addressed to no one: the
+// operator's inbox and Telegram never carry it.
+func (c *Coordinator) thread(id, key string, p control.Parts) error {
+	return c.say(id, key, p, "")
+}
+
+func (c *Coordinator) say(id, key string, p control.Parts, recipient string) error {
 	_, err := c.Service.Execute(control.Actor{Name: "coordinator", Role: "coordinator"}, control.Request{
-		Op: "say", ID: id, Key: "notice/" + id + "/" + key, Body: body, Recipient: "operator"})
+		Op: "say", ID: id, Key: "notice/" + id + "/" + key, Parts: p, Recipient: recipient})
 	return err
 }
 

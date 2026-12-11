@@ -199,10 +199,10 @@ func TestTmuxRunsFromHomeAndADeadServerDirectoryIsSkipped(t *testing.T) {
 		t.Errorf("box opened %q", live)
 	}
 	_, inbox, _ := f.engine("inbox", "--operator")
-	if n := strings.Count(inbox, "Host box is unready: tmux server 4101 runs in "+gone); n != 1 {
+	if n := strings.Count(inbox, `"lead": "Host box is unready: its tmux server's directory is gone."`); n != 1 {
 		t.Errorf("the operator's inbox names the dead server %d time(s):\n%s", n, inbox)
 	}
-	wantIn(t, inbox, "tmux kill-server")
+	wantIn(t, inbox, `"notice": "host"`, "tmux server 4101 runs in "+gone, "tmux kill-server")
 }
 
 // endEarly ends the task's window on h before its session wrote anything,
@@ -307,7 +307,7 @@ func TestAFailingReadinessProbeSkipsTheHostUntilANewHead(t *testing.T) {
 	if len(notes) != 1 {
 		t.Fatalf("readiness notes %q; want one", notes)
 	}
-	wantIn(t, notes[0], "Host box is unready for fleet/app: `./dev doctor` failed", "go: go1.27.2 is not installed")
+	wantIn(t, notes[0], "Host box is unready for fleet/app, so none of its tasks is placed there.", "`./dev doctor` failed on the default branch's head", "go: go1.27.2 is not installed")
 	if len(containing(f.noticesOn(f.repo.ID), "Host mac")) != 0 {
 		t.Errorf("mac, which is ready, has a note")
 	}
