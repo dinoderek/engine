@@ -245,11 +245,8 @@ func Parse(args []string, e Env) (control.Request, error) {
 	if err = positionals(&r, position); err != nil {
 		return r, err
 	}
-	if r.Body == "-" {
-		r.Body, err = readText("-", e.In)
-		if err != nil {
-			return r, err
-		}
+	if r.Body, err = stdinBody(r.Body, why, e.In); err != nil {
+		return r, err
 	}
 	if err = askParts(&r, why, e.In); err != nil {
 		return r, err

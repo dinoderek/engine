@@ -48,3 +48,15 @@ func askParts(r *control.Request, why whyFlags, in io.Reader) error {
 	r.Lead, r.Detail, r.Body = strings.TrimSpace(r.Body), strings.TrimSpace(detail), ""
 	return nil
 }
+
+// stdinBody is body, read from standard input when it is "-". Standard input
+// holds one text, so it cannot give both an ask's lead and its why.
+func stdinBody(body string, why whyFlags, in io.Reader) (string, error) {
+	if body != "-" {
+		return body, nil
+	}
+	if why.path == "-" {
+		return "", fmt.Errorf("standard input gives the lead or the why, not both")
+	}
+	return readText("-", in)
+}
