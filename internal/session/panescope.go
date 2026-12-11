@@ -30,12 +30,13 @@ const childOOMRaise = 300
 const paneScopeProperty = "OOMPolicy=continue"
 
 // shellHook raises the shell's OOM score to ENGINE_CHILD_OOM_SCORE_ADJ, never
-// lowering it, then reads the BASH_ENV the session's environment had, once,
+// lowering it, unless the shell is the pane's own process, such as a bash
+// wrapper the harness's launch execs through (ENGINE_PANE_PID). It then reads the BASH_ENV the session's environment had, once,
 // and only when it exists, as bash itself would. It must neither print nor
 // fail, nor stop a shell started with -e or -u.
 const shellHook = `# Written by engine: a shell a session's harness starts runs at a higher OOM
 # score than the harness, so the kernel's OOM killer picks it first.
-if [ -n "${ENGINE_CHILD_OOM_SCORE_ADJ-}" ] && read -r engine_oom_adj 2>/dev/null </proc/self/oom_score_adj &&
+if [ -n "${ENGINE_CHILD_OOM_SCORE_ADJ-}" ] && [ "$$" != "${ENGINE_PANE_PID-}" ] && read -r engine_oom_adj 2>/dev/null </proc/self/oom_score_adj &&
 	[ "$engine_oom_adj" -lt "$ENGINE_CHILD_OOM_SCORE_ADJ" ] 2>/dev/null; then
 	{ echo "$ENGINE_CHILD_OOM_SCORE_ADJ" 2>/dev/null >/proc/self/oom_score_adj; } 2>/dev/null || :
 fi
@@ -139,6 +140,7 @@ func oomSteps(hook string) []string {
 		// A session started from inside another keeps the outer one's
 		// original BASH_ENV, never the outer session's hook.
 		`[ -n "${ENGINE_CHILD_OOM_SCORE_ADJ+x}" ] || export ENGINE_BASH_ENV="${BASH_ENV-}"`,
-		"export ENGINE_CHILD_OOM_SCORE_ADJ=$engine_adj BASH_ENV=" + shellQuote(hook),
+		// The pane's pid stays its harness's through every exec on the way.
+		"export ENGINE_PANE_PID=$$ ENGINE_CHILD_OOM_SCORE_ADJ=$engine_adj BASH_ENV=" + shellQuote(hook),
 	}
 }

@@ -28,7 +28,7 @@ func TestPaneScriptRunsTheCommandInItsScope(t *testing.T) {
 		"; exec " + runner,
 		`read -r engine_adj </proc/self/oom_score_adj || engine_adj=0; engine_adj=$((engine_adj + 300)); [ "$engine_adj" -le 1000 ] || engine_adj=1000`,
 		`[ -n "${ENGINE_CHILD_OOM_SCORE_ADJ+x}" ] || export ENGINE_BASH_ENV="${BASH_ENV-}"`,
-		"export ENGINE_CHILD_OOM_SCORE_ADJ=$engine_adj BASH_ENV='" + testHook + "'",
+		"export ENGINE_PANE_PID=$$ ENGINE_CHILD_OOM_SCORE_ADJ=$engine_adj BASH_ENV='" + testHook + "'",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("the script lacks\n%s\nin\n%s", want, got)
@@ -154,7 +154,7 @@ func shellAdj(t *testing.T, script string, env ...string) string {
 	}
 	cmd := exec.Command(bash, "-euc", script)
 	// A later entry wins: the session this test runs in may set these.
-	cmd.Env = append(os.Environ(), append([]string{"BASH_ENV=" + hook, "ENGINE_BASH_ENV=", "ENGINE_CHILD_OOM_SCORE_ADJ="}, env...)...)
+	cmd.Env = append(os.Environ(), append([]string{"BASH_ENV=" + hook, "ENGINE_BASH_ENV=", "ENGINE_CHILD_OOM_SCORE_ADJ=", "ENGINE_PANE_PID="}, env...)...)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("%s: %v\n%s", script, err, out)
@@ -230,7 +230,8 @@ func TestNestedSessionsReadTheOriginalBashEnvOnce(t *testing.T) {
 		}
 	}
 	// The environment is the outer session's, as its own steps exported it.
-	script := strings.Join(oomSteps(inner), "; ") + `; exec bash -euc 'echo "$OWN $(cat /proc/self/oom_score_adj)"'`
+	// The harness stand-in, /bin/sh, starts the bash.
+	script := strings.Join(oomSteps(inner), "; ") + `; bash -euc 'echo "$OWN $(cat /proc/self/oom_score_adj)"'`
 	cmd := exec.Command("/bin/sh", "-c", script)
 	cmd.Env = append(os.Environ(), "BASH_ENV="+outer, "ENGINE_BASH_ENV="+own, "ENGINE_CHILD_OOM_SCORE_ADJ="+strconv.Itoa(base))
 	out, err := cmd.CombinedOutput()
@@ -248,5 +249,29 @@ func TestShellHookNeverRecurses(t *testing.T) {
 	}
 	if got := shellAdj(t, "echo ran", "ENGINE_BASH_ENV="+other); got != "ran\n" {
 		t.Errorf("got %q", got)
+	}
+}
+
+// A bash wrapper the harness's launch execs through is the pane's process,
+// so it keeps the harness's score; the shells it starts are raised.
+func TestShellHookLeavesThePanesOwnProcess(t *testing.T) {
+	base := ownAdj(t)
+	if base > 1000-childOOMRaise {
+		t.Skip("no room to raise this process's OOM score")
+	}
+	if _, err := exec.LookPath("bash"); err != nil {
+		t.Skip("bash is not installed")
+	}
+	hook := filepath.Join(t.TempDir(), ShellHookFile)
+	if err := os.WriteFile(hook, []byte(shellHook), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	script := strings.Join(oomSteps(hook), "; ") +
+		`; exec bash -c 'read -r a </proc/self/oom_score_adj; echo "$a $(bash -c "cat /proc/self/oom_score_adj")"'`
+	cmd := exec.Command("/bin/sh", "-c", script)
+	cmd.Env = append(os.Environ(), "BASH_ENV=", "ENGINE_BASH_ENV=", "ENGINE_CHILD_OOM_SCORE_ADJ=", "ENGINE_PANE_PID=")
+	out, err := cmd.CombinedOutput()
+	if want := fmt.Sprintf("%d %d\n", base, base+childOOMRaise); err != nil || string(out) != want {
+		t.Errorf("got %q, %v; want %q", out, err, want)
 	}
 }

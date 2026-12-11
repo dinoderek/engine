@@ -22,8 +22,8 @@ server inside a service as `tmux_unit`.
 **Window scope.** On Linux with systemd, a pane under the user's manager
 runs its command in `engine-<run id>.scope` with `OOMPolicy=continue`, so an
 OOM kill of a gate leaves the harness to read the failure. Every bash the
-harness starts raises its OOM score above the harness's, through `BASH_ENV`.
-Elsewhere the command runs plainly.
+harness starts in the pane raises its OOM score above the harness's, through
+`BASH_ENV`. Elsewhere it runs plainly.
 
 tmux survives a closed terminal, not a sleeping host: macOS holds off sleep
 per window on power; a Linux host must not suspend.

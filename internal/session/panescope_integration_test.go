@@ -66,6 +66,9 @@ func readInt(t *testing.T, path string) int {
 // non-zero exit and runs on, with a lower OOM score than the shell had.
 func TestRealPaneScopeOutlivesAnOOMKill(t *testing.T) {
 	userManager(t)
+	if base := ownAdj(t); base > 1000-childOOMRaise {
+		t.Skipf("no room to raise this process's OOM score %d above itself", base)
+	}
 	tm := scopedPrivateTmux(t)
 	tm.Home = t.TempDir()
 	tm.PaneScope = true
