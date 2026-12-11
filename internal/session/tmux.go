@@ -99,15 +99,20 @@ type Tmux struct {
 	// systemd scope (ScopeCommand), so the tmux server it starts outlives
 	// the unit of the process that started it. Empty starts tmux directly.
 	Scope []string
+	// PaneScope runs each window's command in a systemd scope of its own
+	// that outlives an OOM kill of one of its processes (panescope.go).
+	PaneScope bool
+	// paneProps are more scope properties for a window's command, for tests.
+	paneProps []string
 }
 
 // New returns the Tmux for this host: the default server, run from the home
 // directory so that a server it starts never lives in a worktree, started in
-// its own scope when this process runs inside a systemd service, and
-// caffeinate on macOS.
+// its own scope when this process runs inside a systemd service, each window
+// in a scope of its own on a Linux host with systemd, and caffeinate on macOS.
 func New() *Tmux {
 	home, _ := os.UserHomeDir()
-	t := &Tmux{Run: ExecIn(home), Bin: "tmux", Home: home, Scope: defaultScope()}
+	t := &Tmux{Run: ExecIn(home), Bin: "tmux", Home: home, Scope: defaultScope(), PaneScope: systemdHost(runtime.GOOS, os.Stat)}
 	if runtime.GOOS == "darwin" {
 		t.Awake = "/usr/bin/caffeinate"
 	}
@@ -310,6 +315,13 @@ func (t *Tmux) open(w Window) (Opened, error) {
 		if err := os.MkdirAll(filepath.Dir(w.Log), 0o755); err != nil {
 			return Opened{}, err
 		}
+	}
+	if t.PaneScope {
+		hook, err := t.writeShellHook()
+		if err != nil {
+			return Opened{}, err
+		}
+		w.Command = t.paneCommand(w, hook)
 	}
 	opened, err := t.create(w, len(windows) > 0)
 	if err != nil {

@@ -1,0 +1,200 @@
+package session
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strconv"
+	"strings"
+	"testing"
+)
+
+const testHook = "/home/u/.local/share/engine/session-shell.bash"
+
+func scopedWindow() Window {
+	return Window{Name: "boga3-412", RunID: "boga3-412-a7", Dir: "/w", Command: "exec claude --name 'boga3 412'"}
+}
+
+func TestPaneScriptRunsTheCommandInItsScope(t *testing.T) {
+	got := (&Tmux{PaneScope: true}).paneScript(scopedWindow(), testHook)
+	plain := `/bin/sh -c 'exec claude --name '\''boga3 412'\'''`
+	for _, want := range []string{
+		"systemd-run --help 2>/dev/null | grep -q -e --expand-environment && engine_expand=--expand-environment=no",
+		`grep -qs '/user@[0-9]*\.service/' /proc/self/cgroup && systemd-run --user --scope --quiet --collect $engine_expand -p OOMPolicy=continue true >/dev/null 2>&1`,
+		"then exec systemd-run --user --scope --quiet $engine_expand --unit=engine-boga3-412-a7.scope '--description=engine session boga3-412' -p OOMPolicy=continue " + plain + "; fi",
+		"; exec " + plain,
+		`read -r engine_adj </proc/self/oom_score_adj || engine_adj=0; engine_adj=$((engine_adj + 300)); [ "$engine_adj" -le 1000 ] || engine_adj=1000`,
+		`[ "${BASH_ENV-}" = '` + testHook + `' ] || export ENGINE_BASH_ENV="${BASH_ENV-}"`,
+		"export ENGINE_CHILD_OOM_SCORE_ADJ=$engine_adj BASH_ENV='" + testHook + "'",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("the script lacks\n%s\nin\n%s", want, got)
+		}
+	}
+	if strings.Index(got, "BASH_ENV=") > strings.Index(got, "systemd-run") {
+		t.Errorf("the shells' OOM score is set before the command starts:\n%s", got)
+	}
+}
+
+func TestPaneScriptWithoutAHookOrAUnitName(t *testing.T) {
+	w := scopedWindow()
+	w.RunID = ""
+	got := (&Tmux{PaneScope: true}).paneScript(w, "")
+	if strings.Contains(got, "BASH_ENV") || strings.Contains(got, "oom_score_adj") || strings.Contains(got, "--unit") {
+		t.Errorf("no hook and no unit name:\n%s", got)
+	}
+	if !strings.Contains(got, "-p OOMPolicy=continue /bin/sh -c") {
+		t.Errorf("the scope still keeps the pane on an OOM kill:\n%s", got)
+	}
+}
+
+func TestPaneCommandIsUnchangedWithoutAPaneScope(t *testing.T) {
+	w := scopedWindow()
+	if got := (&Tmux{}).paneCommand(w, testHook); got != w.Command {
+		t.Errorf("got %q", got)
+	}
+	if got := (&Tmux{PaneScope: true}).paneCommand(w, testHook); !strings.HasPrefix(got, "exec /bin/sh -c '") {
+		t.Errorf("the scoped command runs under /bin/sh: %q", got)
+	}
+}
+
+func TestPaneUnit(t *testing.T) {
+	for id, want := range map[string]string{
+		"boga3-412-a7": "engine-boga3-412-a7.scope",
+		"":             "",
+		"has space":    "",
+		"-leading":     "",
+		"a/b":          "",
+	} {
+		if got := PaneUnit(id); got != want {
+			t.Errorf("PaneUnit(%q) = %q, want %q", id, got, want)
+		}
+	}
+}
+
+// Only a Linux host booted with systemd scopes its panes: macOS launches are
+// unchanged.
+func TestSystemdHost(t *testing.T) {
+	isDir := func(string) (os.FileInfo, error) { return dirInfo{}, nil }
+	missing := func(string) (os.FileInfo, error) { return nil, os.ErrNotExist }
+	for _, tc := range []struct {
+		name string
+		goos string
+		stat func(string) (os.FileInfo, error)
+		want bool
+	}{
+		{"linux with systemd", "linux", isDir, true},
+		{"linux without systemd", "linux", missing, false},
+		{"macOS", "darwin", isDir, false},
+	} {
+		if got := systemdHost(tc.goos, tc.stat); got != tc.want {
+			t.Errorf("%s: %v", tc.name, got)
+		}
+	}
+	if New().PaneScope != systemdHost(runtime.GOOS, os.Stat) {
+		t.Error("New decides the pane scope for this host")
+	}
+}
+
+func TestOpenScopesTheWindowsCommand(t *testing.T) {
+	tm, f := newFake(t)
+	tm.PaneScope = true
+	tm.Home = t.TempDir()
+	w := window(t)
+	if _, err := tm.Open(w); err != nil {
+		t.Fatal(err)
+	}
+	hook := filepath.Join(tm.Home, TmuxLockDir, ShellHookFile)
+	if data, err := os.ReadFile(hook); err != nil || string(data) != shellHook {
+		t.Errorf("the hook file holds %q, %v", data, err)
+	}
+	want := "tmux respawn-pane -k -t %1 -c " + w.Dir + " " + tm.paneCommand(w, hook)
+	if !strings.Contains(f.dump(), want) {
+		t.Errorf("respawn-pane runs the scoped command:\n%s", f.dump())
+	}
+}
+
+func TestOpenFailsWhenTheHookCannotBeWritten(t *testing.T) {
+	tm, f := newFake(t)
+	tm.PaneScope = true
+	tm.Home = t.TempDir()
+	if err := os.WriteFile(filepath.Join(tm.Home, ".local"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tm.Open(window(t)); err == nil {
+		t.Fatal("Open succeeded")
+	}
+	if strings.Contains(f.dump(), "new-session") {
+		t.Errorf("no window opens:\n%s", f.dump())
+	}
+}
+
+// shellAdj runs script in a bash that reads the hook, with env, and returns
+// what it prints.
+func shellAdj(t *testing.T, script string, env ...string) string {
+	t.Helper()
+	if runtime.GOOS != "linux" {
+		t.Skip("oom_score_adj is Linux's")
+	}
+	bash, err := exec.LookPath("bash")
+	if err != nil {
+		t.Skip("bash is not installed")
+	}
+	hook := filepath.Join(t.TempDir(), ShellHookFile)
+	if err := os.WriteFile(hook, []byte(shellHook), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(bash, "-euc", script)
+	// A later entry wins: the session this test runs in may set these.
+	cmd.Env = append(os.Environ(), append([]string{"BASH_ENV=" + hook, "ENGINE_BASH_ENV=", "ENGINE_CHILD_OOM_SCORE_ADJ="}, env...)...)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("%s: %v\n%s", script, err, out)
+	}
+	return string(out)
+}
+
+func ownAdj(t *testing.T) int {
+	t.Helper()
+	data, err := os.ReadFile("/proc/self/oom_score_adj")
+	if err != nil {
+		t.Skip("no /proc/self/oom_score_adj")
+	}
+	n, err := strconv.Atoi(strings.TrimSpace(string(data)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+func TestShellHookRaisesTheShellsOOMScore(t *testing.T) {
+	base := ownAdj(t)
+	if base >= 1000 {
+		t.Skip("this process already has the highest OOM score")
+	}
+	target := strconv.Itoa(base + 1)
+	if got := shellAdj(t, "cat /proc/self/oom_score_adj", "ENGINE_CHILD_OOM_SCORE_ADJ="+target); strings.TrimSpace(got) != target {
+		t.Errorf("a shell runs at %q, want %s with nothing printed", got, target)
+	}
+}
+
+func TestShellHookNeverLowersTheScore(t *testing.T) {
+	base := ownAdj(t)
+	want := strconv.Itoa(base)
+	for _, target := range []string{strconv.Itoa(base - 1), "not-a-number", ""} {
+		if got := shellAdj(t, "cat /proc/self/oom_score_adj", "ENGINE_CHILD_OOM_SCORE_ADJ="+target); strings.TrimSpace(got) != want {
+			t.Errorf("target %q: a shell runs at %q, want %s with nothing printed", target, got, want)
+		}
+	}
+}
+
+func TestShellHookReadsTheSessionsOwnBashEnv(t *testing.T) {
+	own := filepath.Join(t.TempDir(), "own.bash")
+	if err := os.WriteFile(own, []byte("OWN=read\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := shellAdj(t, `echo "$OWN"`, "ENGINE_BASH_ENV="+own); got != "read\n" {
+		t.Errorf("got %q", got)
+	}
+}
