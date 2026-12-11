@@ -65,14 +65,11 @@ func TestShippedListsAreExact(t *testing.T) {
 // phone, inside the same query that sizes every other control.
 func TestDetailsSummaryIsAPhoneTapTarget(t *testing.T) {
 	css := shippedCSS(t)
-	at := strings.Index(css, "@media (max-width: 800px)")
-	if at < 0 {
+	blocks := regexp.MustCompile(`(?s)@media \(max-width: 800px\) \{.*?\n\}\n`).FindAllString(css, -1)
+	if len(blocks) == 0 {
 		t.Fatal("app.css has no phone media query")
 	}
-	phone := css[at:]
-	if end := strings.Index(phone, "\n}\n"); end >= 0 {
-		phone = phone[:end]
-	}
+	phone := strings.Join(blocks, "\n")
 	rule := regexp.MustCompile(`\.message-parts summary \{[^}]*\}`).FindAllString(phone, -1)
 	if joined := strings.Join(rule, " "); !strings.Contains(joined, "min-height: 44px") || !strings.Contains(joined, "min-width: 44px") {
 		t.Fatalf("the phone rules give the Details summary %q, want a 44px minimum height and width", rule)
