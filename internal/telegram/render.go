@@ -68,8 +68,8 @@ var templates = map[string]template{
 // host, with no item, is a fleet question. Otherwise the notice kind u was
 // written with decides; without one, its author and fields do: an agent's
 // message holding rulings is a ruling digest, the coordinator's note on a
-// host is a host notice, and its note on a plan it just finished is the
-// plan's completion.
+// host is a host notice, and its note on a plan that opens with
+// control.PlanCompleteLead is the plan's completion.
 func kindOf(u control.Update) string {
 	switch {
 	case u.RequiresReply && u.Item == "" && u.Host != "":
@@ -85,7 +85,7 @@ func kindOf(u control.Update) string {
 		return control.NoticeGeneric
 	case u.Item == "" && u.Host != "":
 		return control.NoticeHost
-	case u.Snapshot != nil && u.Snapshot.Kind == "plan" && u.Snapshot.State == "done":
+	case u.Snapshot != nil && u.Snapshot.Kind == "plan" && strings.HasPrefix(u.Body, control.PlanCompleteLead):
 		return control.NoticePlanComplete
 	}
 	return control.NoticeGeneric
@@ -111,7 +111,7 @@ func about(label string, u control.Update) head {
 		h.who = u.Host
 	}
 	if u.Snapshot != nil {
-		h.title = u.Snapshot.Title
+		h.title = strings.Join(strings.Fields(u.Snapshot.Title), " ")
 	}
 	return h
 }
@@ -119,7 +119,7 @@ func about(label string, u control.Update) head {
 func (h head) section(icon string) section {
 	text := func(title string) string {
 		var pieces []string
-		if s := strings.TrimSpace(h.who + " " + strings.Join(strings.Fields(title), " ")); s != "" {
+		if s := strings.TrimSpace(h.who + " " + title); s != "" {
 			pieces = append(pieces, s)
 		}
 		pieces = append(pieces, h.tail...)
@@ -154,7 +154,7 @@ func render(u control.Update, dashboard string, limit int, alone bool) string {
 	for _, s := range link {
 		reserve += visible(s)
 	}
-	sections, cut := fit(sections, limit-reserve, pointer(u, dashboard))
+	sections, cut := fit(sections, limit-reserve, pointer(u, dashboard, limit))
 	if !cut {
 		sections = append(sections, link...)
 	}
@@ -162,7 +162,7 @@ func render(u control.Update, dashboard string, limit int, alone bool) string {
 }
 
 // pointer ends a cut message: where the whole text is.
-func pointer(u control.Update, dashboard string) section {
+func pointer(u control.Update, dashboard string, limit int) section {
 	where := "read it whole with `engine inbox`"
 	if u.Item != "" {
 		where = "read it whole with `engine updates " + u.Item + "`"
@@ -170,7 +170,7 @@ func pointer(u control.Update, dashboard string) section {
 	if dashboard != "" {
 		where = "the whole message is on the dashboard: " + dashboard
 	}
-	return section{sep: "\n\n", open: "<i>", text: "Cut at " + strconv.Itoa(MessageLimit) + " characters; " + where, close: "</i>"}
+	return section{sep: "\n\n", open: "<i>", text: "Cut at " + strconv.Itoa(limit) + " characters; " + where, close: "</i>"}
 }
 
 // labelled is a template that shows a message's parts under a fixed label.

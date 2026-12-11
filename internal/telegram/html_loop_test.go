@@ -1,6 +1,7 @@
 package telegram
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -118,7 +119,7 @@ func TestAMessageOverTheLimitEndsWithTheDashboardPointer(t *testing.T) {
 	}
 	text := sent[1]["text"].(string)
 	balanced(t, text)
-	if !strings.HasSuffix(text, "…</blockquote>\n\n<i>Cut at 4000 characters; the whole message is on the dashboard: https://dashboard.test</i>") ||
+	if !strings.HasSuffix(text, "…</blockquote>\n\n<i>Cut at "+strconv.Itoa(entryLimit)+" characters; the whole message is on the dashboard: https://dashboard.test</i>") ||
 		units(plain(text)) > MessageLimit {
 		t.Errorf("cut digest ends %q", text[len(text)-200:])
 	}

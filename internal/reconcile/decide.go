@@ -282,7 +282,7 @@ func stalls(v View) []Action {
 
 // summary is the done plan's notice: each task and its PR.
 func summary(v View) string {
-	text := "Every task is complete."
+	text := control.PlanCompleteLead
 	for _, t := range v.Tasks {
 		text += fmt.Sprintf("\n%s: %s %s", t.ID, t.Title, t.PR)
 	}

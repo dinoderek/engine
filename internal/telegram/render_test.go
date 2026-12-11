@@ -4,6 +4,7 @@ import (
 	"html"
 	"math"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -218,8 +219,9 @@ func TestKindOfPicksATemplateFromTheKindTheAuthorAndTheFields(t *testing.T) {
 		{control.Update{Author: "operator", Body: "Ruling (risk: review): x"}, control.NoticeGeneric},
 		{control.Update{Author: "a3", Host: "mac", Body: "note"}, control.NoticeGeneric},
 		{control.Update{Author: "coordinator", Host: "mac"}, control.NoticeHost},
-		{control.Update{Author: "coordinator", Item: "p1", Snapshot: plan}, control.NoticePlanComplete},
-		{control.Update{Author: "coordinator", Item: "p1", Snapshot: &control.Item{Kind: "plan", State: "running"}}, control.NoticeGeneric},
+		{control.Update{Author: "coordinator", Item: "p1", Snapshot: plan, Body: control.PlanCompleteLead + "\nt1: x"}, control.NoticePlanComplete},
+		{control.Update{Author: "coordinator", Item: "p1", Snapshot: plan, Body: "Released, with a background job still running."}, control.NoticeGeneric},
+		{control.Update{Author: "coordinator", Item: "t1", Snapshot: &control.Item{Kind: "task"}, Body: control.PlanCompleteLead}, control.NoticeGeneric},
 	} {
 		if got := kindOf(c.u); got != c.want {
 			t.Errorf("%+v: %q, want %q", c.u, got, c.want)
@@ -235,7 +237,9 @@ func TestHeadersFallBackAndCutTheTitle(t *testing.T) {
 		{control.Update{Item: "t9", Author: "coordinator", Body: "x"}, "ℹ️ <b>Notice</b> · t9"},
 		{control.Update{Author: "coordinator", Body: "x"}, "ℹ️ <b>Notice</b>"},
 		{control.Update{Item: "t9", Author: "coordinator", Snapshot: &control.Item{Title: strings.Repeat("long ", 30)}, Body: "x"},
-			"ℹ️ <b>Notice</b> · t9 long long long long long long long long long long long long long…"},
+			"ℹ️ <b>Notice</b> · t9 long long long long long long long long long long long long…"},
+		{control.Update{Item: "t9", Author: "coordinator", Snapshot: &control.Item{Title: strings.Repeat("spaced \n\t ", 30)}, Body: "x"},
+			"ℹ️ <b>Notice</b> · t9 spaced spaced spaced spaced spaced spaced spaced spaced spaced…"},
 		{control.Update{Item: "t9", Author: "coordinator", RequiresReply: true, Body: "x"}, "❓ <b>Question</b> · t9"},
 		{control.Update{Host: "mac", Author: "coordinator", RequiresReply: true, Body: "x", Choices: []string{"Other"}}, "🔌 <b>Host mac</b>"},
 	} {
@@ -251,7 +255,7 @@ func TestACutLandsOutsideTagsWithAPointer(t *testing.T) {
 	u := control.Update{ID: 4, Item: "t9", Author: "coordinator", Snapshot: taskT9,
 		Parts: control.Parts{Lead: "Lead.", Detail: strings.Repeat("ab ", 1500)}}
 	text := info(u, "")
-	if !strings.HasSuffix(text, "…</blockquote>\n\n<i>Cut at 4000 characters; read it whole with <code>engine updates t9</code></i>") {
+	if !strings.HasSuffix(text, "…</blockquote>\n\n<i>Cut at "+strconv.Itoa(entryLimit)+" characters; read it whole with <code>engine updates t9</code></i>") {
 		t.Errorf("cut %q", text[len(text)-150:])
 	}
 	fleet := control.Update{ID: 6, Author: "coordinator", Host: "mac", RequiresReply: true, Body: strings.Repeat("x", 5000)}
