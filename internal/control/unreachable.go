@@ -73,14 +73,14 @@ func (s Service) unreachable(tx *Tx, host string) {
 	if len(tasks) == 1 {
 		run = "1 task runs"
 	}
-	body := fmt.Sprintf("%s has been unreachable since %s. %s there: %s.\n\n"+
-		"Wait: each resumes, or ends by the vanish rules, when the host returns. "+
-		"Move: `engine host move %s` pauses the host and resumes each task elsewhere from origin; its old session may still push. "+
-		"Stop: `engine task stop` for each; each is held until `engine task resume`.",
-		host, rec.UnreachableSince.Format("2006-01-02 15:04 MST"), run, strings.Join(tasks, ", "), host)
+	parts := NoticeOf(NoticeFleetQuestion, fmt.Sprintf("%s has been unreachable since %s. %s there.",
+		host, rec.UnreachableSince.Format("2006-01-02 15:04 MST"), run),
+		"Tasks: "+strings.Join(tasks, ", ")+".\n\n"+"Wait: each resumes, or ends by the vanish rules, when the host returns. "+
+			fmt.Sprintf("Move: `engine host move %s` pauses the host and resumes each task elsewhere from origin; its old session may still push. ", host)+
+			"Stop: `engine task stop` for each; each is held until `engine task resume`.", "")
 	recommended := 0
-	u := tx.AppendUpdate(coordinatorActor, Request{Recipient: "operator", RequiresReply: true,
-		Choices: []string{ChoiceWait, ChoiceMove, ChoiceStop}, Recommended: &recommended, Class: "environment"}, "ask", body, now)
+	u := tx.AppendMessage(coordinatorActor, Request{Recipient: "operator", RequiresReply: true,
+		Choices: []string{ChoiceWait, ChoiceMove, ChoiceStop}, Recommended: &recommended, Class: "environment"}, "ask", parts, now)
 	u.Host = host
 	tx.PutUpdate(u)
 	rec.Question, rec.Tasks, rec.Acted = u.ID, tasks, false
@@ -105,7 +105,7 @@ func (s Service) reachedAgain(tx *Tx, host string, alive func(*Tx, Attempt) bool
 // returnedNote says what became of each task host's question named, now
 // that the host answers.
 func returnedNote(tx *Tx, host string, rec HostRecord, alive func(*Tx, Attempt) bool) string {
-	lines := []string{fmt.Sprintf("%s answers again, before question %d was answered.", host, rec.Question)}
+	lines := []string{fmt.Sprintf("%s answers again, before question %d was answered.\n", host, rec.Question)}
 	for _, id := range rec.Tasks {
 		item := tx.item(id)
 		at, ok := tx.Attempt(item.Attempt)
@@ -166,9 +166,10 @@ func (s Service) actOnAnswer(tx *Tx, host string) error {
 	return nil
 }
 
-// hostNote tells the operator body about host, with no item.
+// hostNote tells the operator body about host, with no item: its first
+// paragraph is the lead, the rest the detail.
 func (s Service) hostNote(tx *Tx, host, body string) {
-	u := tx.AppendUpdate(coordinatorActor, Request{Recipient: "operator"}, "say", body, s.now())
+	u := tx.AppendMessage(coordinatorActor, Request{Recipient: "operator"}, "say", NoticeText(NoticeHost, body), s.now())
 	u.Host = host
 	tx.PutUpdate(u)
 }
@@ -204,10 +205,13 @@ func answerNote(host, answer string, by int, done, left []string) string {
 		verb, after = "stopped", " Each is held until `engine task resume`."
 	}
 	text := fmt.Sprintf("As answered in update %d, the coordinator %s no task on %s.", by, verb, host)
-	if len(done) > 0 {
-		text = fmt.Sprintf("As answered in update %d, the coordinator %s %s on %s.", by, verb, strings.Join(done, ", "), host)
+	switch {
+	case len(done) == 1:
+		text = fmt.Sprintf("As answered in update %d, the coordinator %s %s on %s.", by, verb, done[0], host)
+	case len(done) > 1:
+		text = fmt.Sprintf("As answered in update %d, the coordinator %s %d tasks on %s.\n\nTasks: %s.", by, verb, len(done), host, strings.Join(done, ", "))
 	}
-	text += after
+	text += "\n\n" + strings.TrimSpace(after)
 	if len(left) > 0 {
 		text += fmt.Sprintf(" Left, their dispatch still in flight: %s; repeat once they start.", strings.Join(left, ", "))
 	}

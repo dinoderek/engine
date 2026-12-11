@@ -21,8 +21,8 @@ var fleetSituations = map[string]string{
 }
 
 // fleetMessage is a question about a host: the host and its situation in
-// bold, the lead, then one line per choice, saying what it does, as its
-// button reads.
+// bold, the lead and a short line on its tasks, then one line per choice,
+// saying what it does, as its button reads.
 func fleetMessage(u control.Update) (head, []section) {
 	h := head{label: "Host " + u.Host}
 	if len(u.Choices) > 0 && fleetSituations[u.Choices[0]] != "" {
@@ -35,6 +35,10 @@ func fleetMessage(u control.Update) (head, []section) {
 		return h, body
 	}
 	body := []section{{sep: "\n", text: p.Lead}}
+	// A short line before the choices, such as the tasks there, shows.
+	if rest != "" && units(rest) <= control.LeadRunes {
+		body, rest = append(body, section{sep: "\n", text: rest}), ""
+	}
 	for i, s := range said {
 		s.sep = "\n"
 		if i == 0 {

@@ -4,8 +4,9 @@ import (
 	"cmp"
 	"fmt"
 	"slices"
-	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/dinoderek/engine/internal/control"
 	"github.com/dinoderek/engine/internal/hostops"
@@ -23,7 +24,7 @@ func (c *Coordinator) apply(tx *control.Tx, a reconcile.Action, cfg *hosts.Confi
 		if err := c.change(a.Item, a.State); err != nil || a.Key == "" {
 			return err
 		}
-		return c.notice(a.Item, a.Key, a.Text)
+		return c.notice(a.Item, a.Key, a.Parts)
 	case reconcile.EndAttempt:
 		return c.endAttempt(a)
 	case reconcile.Notice:
@@ -50,8 +51,9 @@ func (c *Coordinator) endAttempt(a reconcile.Action) error {
 	}
 	at, err := c.Service.EndDead(a.Attempt, a.Text, a.Tail)
 	if err == nil && at.Upgraded {
-		return c.notice(a.Item, "upgrade-death/"+at.ID, a.Text+" while engine upgrade ran. No session should die from an upgrade, so this is an engine bug: "+
-			"report it, with the tail below. The death counts toward no limit, and the work resumes"+tails([]control.Attempt{at}))
+		return c.notice(a.Item, "upgrade-death/"+at.ID, control.NoticeOf(control.NoticeSession, capital(a.Text)+" while engine upgrade ran.",
+			control.Paragraphs("No session should die from an upgrade, so this is an engine bug: report it, with the tail below. The death counts toward no limit, and the work resumes.",
+				tails([]control.Attempt{at})), ""))
 	}
 	if err != nil || at.HostLost {
 		// A host-wide loss told the operator once for the host.
@@ -66,16 +68,16 @@ func (c *Coordinator) endAttempt(a reconcile.Action) error {
 	}
 	switch {
 	case at.Reason == control.EndVanished:
-		return c.notice(a.Item, "vanished/"+at.ID, a.Text+"; the task stays resumable and is dispatched again as a resume")
+		return c.session(a.Item, "vanished/"+at.ID, capital(a.Text)+"; the task stays resumable and is dispatched again as a resume.", "")
 	case at.Reason == control.EndEarlyDeath:
-		return c.notice(a.Item, "early/"+at.ID, a.Text+" before it claimed the task; the task is dispatched again once"+tails([]control.Attempt{at}))
+		return c.session(a.Item, "early/"+at.ID, capital(a.Text)+" before it claimed the task; the task is dispatched again once.", tails([]control.Attempt{at}))
 	case at.Early:
-		return c.notice(a.Item, "failed/"+at.ID, a.Text+" before it claimed the task, for the second time; the task failed"+tails(earlyAttempts(history)))
+		return c.session(a.Item, "failed/"+at.ID, capital(a.Text)+" before it claimed the task, for the second time; the task failed.", tails(earlyAttempts(history)))
 	case at.Crashed:
-		return c.notice(a.Item, "failed/"+at.ID, fmt.Sprintf("%s after claiming the task, %d such deaths in a row; the task failed%s",
-			a.Text, control.DeathCap, tails(lastCrashes(history))))
+		return c.session(a.Item, "failed/"+at.ID, fmt.Sprintf("%s after claiming the task, %d such deaths in a row; the task failed.",
+			capital(a.Text), control.DeathCap), tails(lastCrashes(history)))
 	}
-	return c.notice(a.Item, "failed/"+at.ID, a.Text)
+	return c.session(a.Item, "failed/"+at.ID, capital(a.Text)+".", "")
 }
 
 // endAtLimit ends the attempt of a session that died at a usage limit,
@@ -87,7 +89,8 @@ func (c *Coordinator) endAtLimit(a reconcile.Action) error {
 		return err
 	}
 	if at.APIKeyName != "" {
-		return c.notice(a.Item, "limit-death/"+at.ID, fmt.Sprintf("%s on %s using api key %q. The failure is recorded on the attempt and recovery keeps the same key.", a.Text, at.Host, at.APIKeyName))
+		return c.session(a.Item, "limit-death/"+at.ID, fmt.Sprintf("%s on %s using api key %q.", capital(a.Text), at.Host, at.APIKeyName),
+			"The failure is recorded on the attempt and recovery keeps the same key.")
 	}
 	plan, history, err := c.history(a.Item)
 	if err != nil {
@@ -96,8 +99,8 @@ func (c *Coordinator) endAtLimit(a reconcile.Action) error {
 	if plan {
 		return c.plannerAtLimit(history, a, at)
 	}
-	return c.notice(a.Item, "limit-death/"+at.ID, fmt.Sprintf("%s; the task stays resumable and is dispatched again %s, from its own branch. "+
-		"Until then no task starts on %s on %s; another host or harness with quota may take it.", a.Text, limitWhen(at), at.Harness, at.Host))
+	return c.session(a.Item, "limit-death/"+at.ID, fmt.Sprintf("%s; the task stays resumable and is dispatched again %s, from its own branch.", capital(a.Text), limitWhen(at)),
+		fmt.Sprintf("Until then no task starts on %s on %s; another host or harness with quota may take it.", at.Harness, at.Host))
 }
 
 // limitWhen says when the item of at, ended at a usage limit, is dispatched
@@ -146,20 +149,36 @@ func attemptsOf(history []control.Attempt, keep func(control.Attempt) bool) []co
 	return out
 }
 
-// tails is each attempt's pane log tail, for a notice.
+// tails is each attempt's pane log tail, for a notice's detail.
 func tails(attempts []control.Attempt) string {
-	var b strings.Builder
+	var texts []string
 	for _, at := range attempts {
-		fmt.Fprintf(&b, "\n\nPane log tail of %s:\n%s", at.ID, cmp.Or(at.Tail, "(the host showed no pane log)"))
+		texts = append(texts, fmt.Sprintf("Pane log tail of %s:\n%s", at.ID, cmp.Or(at.Tail, "(the host showed no pane log)")))
 	}
-	return b.String()
+	return control.Paragraphs(texts...)
+}
+
+// session tells the operator, once per key, a session notice: lead, then
+// the detail a renderer folds.
+func (c *Coordinator) session(item, key, lead, detail string) error {
+	return c.notice(item, key, control.NoticeOf(control.NoticeSession, lead, detail, ""))
+}
+
+// capital is text with its first letter upper case, as a lead starts.
+func capital(text string) string {
+	r, n := utf8.DecodeRuneInString(text)
+	return string(unicode.ToUpper(r)) + text[n:]
 }
 
 // mark sends a notice, then records on its attempt what it flagged: the
 // stall's start or wait, the last activity of a quiet session, or the limit
 // reset it alerted.
 func (c *Coordinator) mark(a reconcile.Action) error {
-	if err := c.notice(a.Item, a.Key, a.Text); err != nil || a.Attempt == "" {
+	send := c.notice
+	if a.Thread {
+		send = c.thread
+	}
+	if err := send(a.Item, a.Key, a.Parts); err != nil || a.Attempt == "" {
 		return err
 	}
 	if a.Stalled.IsZero() && a.Limit == 0 {
@@ -256,12 +275,13 @@ func (c *Coordinator) release(a reconcile.Action, cfg *hosts.Config) error {
 		return c.Service.MovedReleased(a.Attempt)
 	}
 	if a.Key != "" {
-		if err := c.notice(a.Item, a.Key, a.Text); err != nil {
+		if err := c.notice(a.Item, a.Key, a.Parts); err != nil {
 			return err
 		}
 	}
 	if a.Done && reply.Note != "" && a.Attempt != "" {
-		if err := c.notice(a.Item, "release-note/"+a.Attempt, fmt.Sprintf("Releasing %s on host %s left a note: %s", a.Session.Name, a.Session.Host, reply.Note)); err != nil {
+		if err := c.notice(a.Item, "release-note/"+a.Attempt, control.NoticeOf(control.NoticeGeneric,
+			fmt.Sprintf("Releasing %s on host %s left a note.", a.Session.Name, a.Session.Host), reply.Note, "")); err != nil {
 			return err
 		}
 	}
@@ -289,9 +309,9 @@ func (c *Coordinator) movedLeft(a reconcile.Action, reply hostops.Released) erro
 	if moveHost == a.Session.Host {
 		return nil
 	}
-	return c.notice(a.Item, "moved-left/"+a.Attempt, fmt.Sprintf(
-		"The moved task's old session %s on host %s was released, keeping its worktree there. What origin lacks: %s. A resume on another host starts without it.",
-		a.Session.Name, a.Session.Host, reply.Unpushed))
+	return c.notice(a.Item, "moved-left/"+a.Attempt, control.NoticeOf(control.NoticeGeneric,
+		fmt.Sprintf("The moved task's old session %s on host %s was released, keeping its worktree there.", a.Session.Name, a.Session.Host),
+		fmt.Sprintf("What origin lacks: %s. A resume on another host starts without it.", reply.Unpushed), ""))
 }
 
 // stop clears root's coordination intent. Completed and failed intent stays

@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strconv"
 	"time"
+
+	"github.com/dinoderek/engine/internal/control"
 )
 
 // The limit timings.
@@ -38,14 +40,14 @@ func ResetNote(prefix string, s Session) string {
 	return prefix + "=" + strconv.FormatInt(s.ResetsAt, 10)
 }
 
-// Limit is the step, and its text, that a live session at a usage limit
+// Limit is the step, and its notice parts, that a live session at a usage limit
 // calls for at now. The caller has checked the session is not at a hard
 // stop. With the reset unknown, a session still limited is told to continue
 // every ProbeEvery, from when it was first seen limited or its last
 // continue.
-func Limit(s Session, now time.Time) (LimitStep, string) {
+func Limit(s Session, now time.Time) (LimitStep, control.Parts) {
 	if !s.Live || s.Unknown || s.WindowID == "" || !s.Limited && !s.Waiting {
-		return NoLimitStep, ""
+		return NoLimitStep, control.Parts{}
 	}
 	if s.ResetsAt <= 0 {
 		from := s.LimitedSince
@@ -53,21 +55,27 @@ func Limit(s Session, now time.Time) (LimitStep, string) {
 			from = s.ResumeAt
 		}
 		if s.Limited && !from.IsZero() && now.Sub(from) >= ProbeEvery {
-			return LimitResume, "continue; the reset is unknown"
+			return LimitResume, resumeNote("continue; the reset is unknown")
 		}
-		return NoLimitStep, ""
+		return NoLimitStep, control.Parts{}
 	}
 	reset := time.Unix(s.ResetsAt, 0)
 	switch {
 	case reset.Sub(now) > farReset:
 		if s.FarNoted || s.LimitAsked {
-			return NoLimitStep, ""
+			return NoLimitStep, control.Parts{}
 		}
-		return LimitFar, fmt.Sprintf("%s has a usage limit resetting more than 24 hours away (%s); waiting without typing", s.Name, reset.UTC().Format(time.RFC3339))
+		return LimitFar, control.NoticeOf(control.NoticeSession,
+			fmt.Sprintf("%s has a usage limit resetting more than 24 hours away (%s).", s.Name, reset.UTC().Format(time.RFC3339)),
+			"It waits without typing.", "")
 	case s.ResumeAt.IsZero() && !now.Before(reset.Add(ResumeDelay)):
-		return LimitResume, "continue; " + ResetNote("resumed-for", s)
+		return LimitResume, resumeNote("continue; " + ResetNote("resumed-for", s))
 	case s.Limited && !s.ResumeAt.IsZero() && now.Sub(s.ResumeAt) >= resumeWait && !s.StuckNoted:
-		return LimitStuck, s.Name + " is still limited 10 minutes after continue; " + ResetNote("resumed-for", s)
+		return LimitStuck, control.NoticeOf(control.NoticeSession,
+			s.Name+" is still limited 10 minutes after continue.", ResetNote("resumed-for", s), "")
 	}
-	return NoLimitStep, ""
+	return NoLimitStep, control.Parts{}
 }
+
+// resumeNote is a resume's log line, in the lead of parts no one is sent.
+func resumeNote(line string) control.Parts { return control.Parts{Lead: line} }

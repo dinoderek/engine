@@ -62,20 +62,41 @@ func TestACleanedSessionIsReleasedAtOnce(t *testing.T) {
 	}
 }
 
-// What the session left, and the host's note on the release, such as the
-// repo's own worktree release failing, each reach the operator once.
-func TestLeftoversAndReleaseNotesAreToldOnce(t *testing.T) {
+// What the session left is recorded once on the task's thread, addressed to
+// no one: not in the operator's inbox. The host's note on the release, such
+// as the repo's own worktree release failing, reaches the operator once.
+func TestLeftoversStayOnTheThreadAndReleaseNotesReachTheOperatorOnce(t *testing.T) {
 	c, m, task, worker := merged(t)
 	m.note = "the repo's worktree release for task/demo-3: no answer within 2m0s"
 	reportCleaned(t, c, worker, task.ID, "a docker volume")
 	pass(t, c)
 	pass(t, c)
-	want := []string{
-		"demo-3 cleaned up after " + task.ID + " merged, but left on host devbox: a docker volume",
-		"Releasing demo-3 on host devbox left a note: the repo's worktree release for task/demo-3: no answer within 2m0s",
-	}
+	want := []string{"Releasing demo-3 on host devbox left a note.\n\nthe repo's worktree release for task/demo-3: no answer within 2m0s"}
 	if got := releaseTexts(t, c, task.ID); !slices.Equal(got, want) {
-		t.Fatalf("notices %q, want %q", got, want)
+		t.Fatalf("operator notices %q, want %q", got, want)
+	}
+	thread, err := c.Service.Execute(control.Actor{Name: "operator", Role: "operator"}, control.Request{Op: "updates", ID: task.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var left []control.Update
+	for _, u := range thread.Updates {
+		if u.Author == "coordinator" && u.Notice == control.NoticeCleanup {
+			left = append(left, u)
+		}
+	}
+	if len(left) != 1 || left[0].Recipient != "" || left[0].Kind != "say" || left[0].Lead != "demo-3 cleaned up after "+task.ID+" merged, but left something on host devbox." ||
+		left[0].Detail != "a docker volume" || left[0].Body != control.JoinParts(left[0].Parts) {
+		t.Fatalf("thread notes %+v, want one with no recipient naming what was left", left)
+	}
+	inbox, err := c.Service.Execute(control.Actor{Name: "operator", Role: "operator"}, control.Request{Op: "inbox"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, u := range inbox.Updates {
+		if u.Notice == control.NoticeCleanup || strings.Contains(u.Body, "docker volume") {
+			t.Errorf("the inbox carries the leftover: %+v", u)
+		}
 	}
 }
 
@@ -86,7 +107,7 @@ func TestAGoneSessionWithoutAReportIsReleasedAndTold(t *testing.T) {
 	m.status.Windows = nil
 	pass(t, c)
 	pass(t, c)
-	want := []string{"demo-3 was released without confirming cleanup after " + task.ID + " merged: host devbox, worktree /w/demo-3, branch task/demo-3"}
+	want := []string{"demo-3 was released without confirming cleanup after " + task.ID + " merged.\n\nhost devbox, worktree /w/demo-3, branch task/demo-3"}
 	if got := releaseTexts(t, c, task.ID); !slices.Equal(got, want) || !slices.Equal(m.released, []string{"demo-3"}) {
 		t.Fatalf("notices %q, released %v; want %q", got, m.released, want)
 	}

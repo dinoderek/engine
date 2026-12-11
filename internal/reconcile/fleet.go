@@ -139,10 +139,18 @@ func (h HostLoad) Unready() string {
 	return h.Status.TmuxCwdGone.Reason
 }
 
+// signedOutIs says a harness is signed out on a host.
+func signedOutIs(host, harness string) string {
+	return fmt.Sprintf("%s is signed out on %s", harness, host)
+}
+
 // signedOutText says a harness is signed out on a host, and where the fix is.
 func signedOutText(host, harness string) string {
-	return fmt.Sprintf("%s is signed out on %s (`engine setup --host %s` names the sign-in)", harness, host, host)
+	return signedOutIs(host, harness) + fmt.Sprintf(" (`%s` names the sign-in)", setupCommand(host))
 }
+
+// setupCommand is the command that names a host's sign-in fixes.
+func setupCommand(host string) string { return "engine setup --host " + host }
 
 func (h HostLoad) launchPaused(key string) bool {
 	return h.Paused && (key == "" || !h.PauseSubscriptionsOnly)

@@ -276,6 +276,19 @@ func TestACutLandsOutsideTagsWithAPointer(t *testing.T) {
 	}
 }
 
+func TestAFleetQuestionWithPartsShowsItsTasksLine(t *testing.T) {
+	u := control.Update{ID: 6, Author: "coordinator", Host: "mac", RequiresReply: true, Class: "environment",
+		Choices: []string{control.ChoiceWait, control.ChoiceMove}, Recommended: &zero,
+		Parts: control.Parts{Notice: control.NoticeFleetQuestion, Lead: "mac has been unreachable. 2 tasks run there.",
+			Detail: "Tasks: t1, t2.\n\nWait: each resumes. Move: `engine host move mac` moves them."}}
+	text, _ := question(u, "")
+	want := "🔌 <b>mac unreachable</b>\nmac has been unreachable. 2 tasks run there.\nTasks: t1, t2.\n\n" +
+		"<b>Wait for it:</b> each resumes.\n<b>Move its tasks:</b> <code>engine host move mac</code> moves them."
+	if text != want {
+		t.Errorf("rendered\n%s\nwant\n%s", text, want)
+	}
+}
+
 func TestFleetLinesFallBackWhenAChoiceHasNoLabel(t *testing.T) {
 	u := control.Update{ID: 6, Author: "coordinator", Host: "mac", RequiresReply: true, Class: "environment",
 		Choices: []string{control.ChoiceWait, "Reboot it"}, Recommended: &zero, Body: fleetBody}

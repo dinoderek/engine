@@ -41,7 +41,7 @@ func TestALimitedSessionWithRoomIsAskedOnceAndAMoveRunsOnce(t *testing.T) {
 	pass(t, c)
 	qs := hostQuestions(c)
 	if len(qs) != 1 || qs[0].Item != "" || qs[0].Choices[1] != control.ChoiceMoveOne || *qs[0].Recommended != 0 ||
-		!strings.HasPrefix(qs[0].Body, task.ID+" is at claude's limit on devbox until 2026-11-07 10:00 UTC.") {
+		qs[0].Lead != task.ID+" is at claude's limit on devbox until 2026-11-07 10:00 UTC." || qs[0].Notice != control.NoticeFleetQuestion {
 		t.Fatalf("questions %+v", qs)
 	}
 	st, _ := snapshotOf(c.Service.Store)

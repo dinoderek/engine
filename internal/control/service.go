@@ -150,7 +150,7 @@ func authorizeExecution(tx *Tx, a Actor) error {
 }
 
 func (s Service) apply(tx *Tx, a Actor, r Request) (Response, error) {
-	if err := messageFields(r); err != nil {
+	if err := messageFields(a, r); err != nil {
 		return Response{}, err
 	}
 	if r.Move != nil && r.Op != "task-move" && r.Op != "host-move" {

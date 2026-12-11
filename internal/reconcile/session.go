@@ -159,16 +159,16 @@ func (s Session) Denied() bool {
 	return s.Denial != nil && !s.WaitingSince.IsZero() && !s.Denial.At.Before(s.WaitingSince.Add(-DenialLead))
 }
 
-// WaitText is a waiting session's stall text, naming who waits and for how
+// WaitText is a waiting session's stall notice, naming who waits and for how
 // long by now: plain, unless its host says its harness is signed out, which
 // names the sign-in, or the wait follows a permission denial. Then it is the
 // Permission hard stop the session did not raise, naming the tool, its exact
 // input and why. A signed-out wait leads with the sign-in and names the
 // denial too. A session held at a dialog says so instead.
-func WaitText(s Session, who string, now time.Time) string {
+func WaitText(s Session, who string, now time.Time) control.Parts {
 	waited := fmt.Sprintf("%s has waited for input for %s", who, waitedFor(now.Sub(s.WaitingSince)))
 	if s.AtDialog() {
-		return DialogText(waited)
+		return DialogText(control.NoticeOf(control.NoticeSession, waited+".", "", ""))
 	}
 	denial := ""
 	if s.Denied() {
@@ -180,18 +180,17 @@ func WaitText(s Session, who string, now time.Time) string {
 		denial = fmt.Sprintf("%s %s was %s", d.Tool, deniedInput(d.Input), why)
 	}
 	if s.SignedOut {
-		text := fmt.Sprintf("%s, while %s. Sign it in there, then type continue in the window", waited, signedOutText(s.Host, s.Harness))
+		detail := "Sign it in there, then type continue in the window."
 		if denial != "" {
-			text += ". It also follows a denied permission request, the Permission hard stop (hard-stops.md): " + denial
+			detail += " It also follows a denied permission request, the Permission hard stop (hard-stops.md): " + denial + "."
 		}
-		return text
+		return control.NoticeOf(control.NoticeSession, fmt.Sprintf("%s, while %s.", waited, signedOutIs(s.Host, s.Harness)), detail, setupCommand(s.Host))
 	}
 	if denial == "" {
-		return waited + " without asking through the server: it may be waiting on you in its window"
+		return control.NoticeOf(control.NoticeSession, waited+" without asking through the server.", "It may be waiting on you in its window.", "")
 	}
-	return fmt.Sprintf("%s after a denied permission request, the Permission hard stop (hard-stops.md): "+
-		"%s. Allow it with a permission rule in the session, or do it by hand, then tell the session to carry on",
-		waited, denial)
+	return control.NoticeOf(control.NoticeSession, waited+" after a denied permission request, the Permission hard stop (hard-stops.md).",
+		denial+". Allow it with a permission rule in the session, or do it by hand, then tell the session to carry on.", "")
 }
 
 // waitedFor is a wait's length to the minute, as 10m or 6h16m.
@@ -199,11 +198,13 @@ func waitedFor(d time.Duration) string {
 	return strings.TrimSuffix(d.Round(time.Minute).String(), "0s")
 }
 
-// DialogText is a stall text for a session held at a dialog: the operator
+// DialogText is a stall notice for a session held at a dialog: the operator
 // answers it in the window, since typing there would take its default. A
-// harness may infer the dialog, so the text says likely.
-func DialogText(plain string) string {
-	return plain + ": its harness says it is likely held at a dialog in its window. Answer it there; engine types nothing into it"
+// harness may infer the dialog, so the notice says likely. It adds that to
+// plain's detail.
+func DialogText(plain control.Parts) control.Parts {
+	plain.Detail = control.Paragraphs(plain.Detail, "Its harness says it is likely held at a dialog in its window. Answer it there; engine types nothing into it.")
+	return plain
 }
 
 // deniedInput is a denied tool's input quoted for a comment: a shell

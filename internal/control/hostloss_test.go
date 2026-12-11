@@ -1,6 +1,7 @@
 package control
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -46,6 +47,9 @@ func hostNotices(st records) []string {
 	for _, u := range st.Updates {
 		if u.Item == "" && u.Recipient == "operator" {
 			out = append(out, u.Body)
+			if u.Notice != NoticeHost || u.Lead != u.Body || u.Body != JoinParts(u.Parts) {
+				out = append(out, fmt.Sprintf("a notice without a host kind, or a lead that is not its body: %+v", u.Parts))
+			}
 		}
 	}
 	return out
@@ -67,7 +71,7 @@ func TestSawTmuxMarksAHostWideLossOnceAndItsDeathsSkipTheCap(t *testing.T) {
 		t.Fatalf("a second pass marked %d", again)
 	}
 	st, _ := s.Store.snapshot()
-	if got := hostNotices(st); len(got) != 1 || got[0] != "devbox's tmux restarted; 2 tasks will resume" {
+	if got := hostNotices(st); len(got) != 1 || got[0] != "devbox's tmux restarted; 2 tasks will resume." {
 		t.Fatalf("notices: %q", got)
 	}
 	if st.Hosts["devbox"].TmuxStart != 2000 {
@@ -236,7 +240,7 @@ func TestALossCountsOnlyAttemptsWithWorkLeft(t *testing.T) {
 		t.Fatalf("marked %d, %v", n, err)
 	}
 	st, _ := s.Store.snapshot()
-	if got := hostNotices(st); len(got) != 1 || got[0] != "devbox's tmux restarted; 1 tasks will resume" {
+	if got := hostNotices(st); len(got) != 1 || got[0] != "devbox's tmux restarted; 1 tasks will resume." {
 		t.Fatalf("notices: %q", got)
 	}
 	if st.Attempts[f.a1].HostLost || !st.Attempts[f.a2].HostLost {
