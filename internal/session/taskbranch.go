@@ -96,6 +96,7 @@ func (r Repos) openClaimedWorktree(clone Clone, branch, tip string) (Worktree, e
 	wt, err := r.openWorktree(clone, branch, true, tip)
 	if err == nil {
 		wt.Adopted, wt.Head, wt.NewBranch, wt.ClaimedTip = false, "", true, tip
+		wt.TaskBranch = true
 		return wt, nil
 	}
 	if wt.Created {
@@ -108,31 +109,37 @@ func keepFailedCheckout(err error, branch, path string) error {
 	return errors.Join(err, fmt.Errorf("kept branch %s and its checkout at %s after worktree creation failed", branch, path))
 }
 
-// removeClaimedWorktree cleans a provisional claim using local Git. The
+// removeTaskWorktree cleans a failed task launch using local Git. The
 // repo's branch-scoped release cannot verify the original checkout or tip.
-func (r Repos) removeClaimedWorktree(clone Clone, wt Worktree) error {
+func (r Repos) removeTaskWorktree(clone Clone, wt Worktree) error {
 	unlock, err := lock(clone.Path + ".lock")
 	if err != nil {
 		return err
 	}
 	defer unlock()
-	if err := r.checkClaim(clone, wt); err != nil {
+	if err := r.checkTaskCheckout(clone, wt); err != nil {
 		return err
 	}
 	if _, err := r.git(clone.Path, "worktree", "remove", wt.Path); err != nil {
 		return fmt.Errorf("remove the worktree %s: %w", wt.Path, err)
 	}
+	if wt.ClaimedTip == "" {
+		return nil
+	}
 	return r.deleteClaim(clone, wt.Branch, wt.ClaimedTip)
 }
 
-// checkClaim protects failed-spawn cleanup from ref changes after checkout.
-func (r Repos) checkClaim(clone Clone, wt Worktree) error {
-	tip, err := r.git(clone.Path, "rev-parse", "--verify", "refs/heads/"+wt.Branch)
-	if err != nil {
-		return fmt.Errorf("check the claimed tip of %s before cleanup: %w", wt.Branch, err)
-	}
-	if tip != wt.ClaimedTip {
-		return fmt.Errorf("branch %s moved after engine claimed it; kept the checkout at %s", wt.Branch, wt.Path)
+// checkTaskCheckout protects failed-spawn cleanup from replacement
+// checkouts, and from moved branch tips when the launch claimed the branch.
+func (r Repos) checkTaskCheckout(clone Clone, wt Worktree) error {
+	if wt.ClaimedTip != "" {
+		tip, err := r.git(clone.Path, "rev-parse", "--verify", "refs/heads/"+wt.Branch)
+		if err != nil {
+			return fmt.Errorf("check the claimed tip of %s before cleanup: %w", wt.Branch, err)
+		}
+		if tip != wt.ClaimedTip {
+			return fmt.Errorf("branch %s moved after engine claimed it; kept the checkout at %s", wt.Branch, wt.Path)
+		}
 	}
 	path, err := r.worktreeOf(clone, wt.Branch)
 	if err != nil {
@@ -153,7 +160,7 @@ func (r Repos) deleteClaim(clone Clone, branch, tip string) error {
 	if path != "" {
 		return fmt.Errorf("kept branch %s because it is checked out at %s", branch, path)
 	}
-	if _, err := r.git(clone.Path, "update-ref", "-d", "refs/heads/"+branch, tip); err != nil {
+	if _, err := r.git(clone.Path, "update-ref", "-d", "--no-deref", "refs/heads/"+branch, tip); err != nil {
 		return fmt.Errorf("delete claimed branch %s at %s: %w", branch, tip, err)
 	}
 	return nil
@@ -231,6 +238,7 @@ func (r Repos) openRecordedWorktree(clone Clone, branch string) (Worktree, error
 		return Worktree{}, taken("branch %s in %s has commits that origin lacks; push them first", branch, clone.Path)
 	}
 	wt, err := r.openWorktree(clone, branch, true, tip)
+	wt.TaskBranch = true
 	if err != nil {
 		return wt, err
 	}

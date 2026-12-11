@@ -27,6 +27,7 @@ type Worktree struct {
 	Head       string
 	StaleLock  bool   // StaleLock says an index.lock no running process held was removed before adoption.
 	ClaimedTip string // a new task branch's original tip, used to guard failed-spawn cleanup
+	TaskBranch bool   // server tasks use exact-checkout cleanup if launch fails
 }
 
 // runMark is the git config entry, branch.<branch>.engineRun, that names the
@@ -163,13 +164,13 @@ func (r Repos) ownBranch(clone Clone, branch, run string) bool {
 // worktree still on the branch, and deletes the branch when CreateWorktree
 // made that too. A worktree it adopted and a branch it found stay, since they
 // hold an earlier attempt's work: a found branch the repo's release deleted
-// is put back at its tip. Provisional task claims use guarded local cleanup.
+// is put back at its tip. Server tasks use guarded local cleanup.
 func (r Repos) RemoveWorktree(clone Clone, wt Worktree) error {
 	if !wt.Created {
 		return nil
 	}
-	if wt.ClaimedTip != "" {
-		return r.removeClaimedWorktree(clone, wt)
+	if wt.TaskBranch {
+		return r.removeTaskWorktree(clone, wt)
 	}
 	var kept keptBranch
 	if !wt.NewBranch {

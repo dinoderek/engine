@@ -241,7 +241,7 @@ func (u *undo) run(cause error) error {
 			left = append(left, "the harness's trust for "+u.wt.Path+": "+err.Error())
 		}
 	}
-	if err := u.repos.RemoveWorktree(u.clone, u.wt); err != nil && u.wt.ClaimedTip != "" {
+	if err := u.repos.RemoveWorktree(u.clone, u.wt); err != nil && u.wt.TaskBranch {
 		left = append(left, err.Error())
 	} else if err != nil {
 		advice := "git -C " + hosts.ShellWord(u.clone.Path) + " worktree remove --force " + hosts.ShellWord(u.wt.Path)
@@ -260,7 +260,7 @@ func (u *undo) run(cause error) error {
 	}
 	// On its own line, after the cause, which may end in tmux's pane list.
 	heading := "left in place, to remove before starting again"
-	if u.wt.ClaimedTip != "" {
+	if u.wt.TaskBranch {
 		heading = "left in place"
 	}
 	return fmt.Errorf("%w\n%s: %s", cause, heading, strings.Join(left, "; "))

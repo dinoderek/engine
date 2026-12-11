@@ -270,6 +270,65 @@ func TestTaskCleanupKeepsARefMovedImmediatelyBeforeDeletion(t *testing.T) {
 	}
 }
 
+func TestTaskCleanupDoesNotDeleteASymbolicRefsTarget(t *testing.T) {
+	remote := newRemote(t, "main")
+	tip := remote.commit(t, "main", "base", "base", 0o644)
+	r := remote.repos(t)
+	clone := syncTaskRepo(t, r)
+	mustGit(t, clone.Path, "branch", "precious", tip)
+	wt, err := r.CreateTaskWorktree(clone, 12, 34, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	redirected := false
+	r.Run = func(dir string, env []string, name string, args ...string) (string, error) {
+		if name == "git" && len(args) >= 2 && args[0] == "update-ref" && args[1] == "-d" {
+			mustGit(t, dir, "symbolic-ref", "refs/heads/"+wt.Branch, "refs/heads/precious")
+			redirected = true
+		}
+		return realGit(dir, env, name, args...)
+	}
+	if err := r.RemoveWorktree(clone, wt); !redirected {
+		t.Fatalf("did not reach ref deletion: %v", err)
+	}
+	if got := mustGit(t, clone.Path, "rev-parse", "refs/heads/precious"); got != tip {
+		t.Errorf("symbolic ref target at %s, want %s", got, tip)
+	}
+}
+
+func TestFailedTaskResumeKeepsNewEditsAndTheRecordedRef(t *testing.T) {
+	remote := newRemote(t, "main")
+	tip := remote.commit(t, "main", "base", "base", 0o644)
+	branch := Branch(12, 34)
+	mustGit(t, remote.work, "branch", branch, tip)
+	mustGit(t, remote.work, "push", "origin", branch)
+	r := remote.repos(t)
+	clone := syncTaskRepo(t, r)
+	wt, err := r.CreateTaskWorktree(clone, 12, 34, branch)
+	if err != nil || !wt.Created || !wt.Adopted {
+		t.Fatalf("resume worktree: %+v, %v", wt, err)
+	}
+	draft := filepath.Join(wt.Path, "draft")
+	if err := os.WriteFile(draft, []byte("keep my draft"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.RemoveWorktree(clone, wt); err == nil {
+		t.Fatal("cleanup should keep the dirty checkout")
+	}
+	if got, err := os.ReadFile(draft); err != nil || string(got) != "keep my draft" {
+		t.Fatalf("draft after cleanup: %q, %v", got, err)
+	}
+	if err := os.Remove(draft); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.RemoveWorktree(clone, wt); err != nil {
+		t.Fatal(err)
+	}
+	if got := mustGit(t, clone.Path, "rev-parse", "refs/heads/"+branch); got != tip {
+		t.Errorf("recorded branch after cleanup at %s, want %s", got, tip)
+	}
+}
+
 func TestTaskRefusesRecordedBranchWithUnpushedCommits(t *testing.T) {
 	remote := newRemote(t, "main")
 	remote.commit(t, "main", "base", "base", 0o644)
