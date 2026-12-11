@@ -98,8 +98,8 @@ func TestAFleetQuestionCarriesItsKindAndPartsThroughTheInbox(t *testing.T) {
 		t.Fatalf("inbox questions %+v", asked)
 	}
 	q := asked[0]
-	if q.Notice != NoticeFleetQuestion || q.Lead != "devbox has been unreachable since 2026-11-22 09:00 UTC. 2 tasks run there: "+tasks[0].ID+", "+tasks[1].ID+"." ||
-		!strings.HasPrefix(q.Detail, "Wait: each resumes") || q.Body != JoinParts(q.Parts) || utf8.RuneCountInString(q.Lead) > LeadRunes {
+	if q.Notice != NoticeFleetQuestion || q.Lead != "devbox has been unreachable since 2026-11-22 09:00 UTC. 2 tasks run there." ||
+		!strings.HasPrefix(q.Detail, "Tasks: "+tasks[0].ID+", "+tasks[1].ID+".\n\nWait: each resumes") || q.Body != JoinParts(q.Parts) || utf8.RuneCountInString(q.Lead) > LeadRunes {
 		t.Errorf("question %+v", q.Parts)
 	}
 }
@@ -117,8 +117,8 @@ func TestAnUnreachableHostIsAskedAboutOnceItsTasksWaitedFifteenMinutes(t *testin
 		t.Fatalf("questions %+v", got)
 	}
 	q := got[0]
-	want := "devbox has been unreachable since 2026-11-22 09:00 UTC. 2 tasks run there: " + tasks[0].ID + ", " + tasks[1].ID + "."
-	if q.Item != "" || q.Host != "devbox" || q.Kind != "ask" || q.Recipient != "operator" || q.Class != "environment" || q.Lead != want || q.Notice != NoticeFleetQuestion ||
+	want := "devbox has been unreachable since 2026-11-22 09:00 UTC. 2 tasks run there."
+	if q.Item != "" || q.Host != "devbox" || q.Kind != "ask" || q.Recipient != "operator" || q.Class != "environment" || q.Lead != want || q.Notice != NoticeFleetQuestion || !strings.HasPrefix(q.Detail, "Tasks: "+tasks[0].ID+", "+tasks[1].ID+".") ||
 		!strings.Contains(q.Detail, "`engine host move devbox`") || !slices.Equal(q.Choices, []string{ChoiceWait, ChoiceMove, ChoiceStop}) || q.Recommended == nil || *q.Recommended != 0 {
 		t.Fatalf("question %+v", q)
 	}
@@ -282,7 +282,7 @@ func TestAnAnswerLeavesATaskWhoseDispatchIsInFlight(t *testing.T) {
 	call(t, s, op, Request{Op: "claim", ID: extra.ID, Body: "devbox", State: "claude"})
 	unreachableFor(t, &s, stretch, UnreachableAsk)
 	q := fleetQuestions(mustSnapshot(t, s))[0]
-	if !strings.Contains(q.Body, "3 tasks run there: "+tasks[0].ID+", "+tasks[1].ID+", "+extra.ID+".") {
+	if !strings.Contains(q.Body, "3 tasks run there.\n\nTasks: "+tasks[0].ID+", "+tasks[1].ID+", "+extra.ID+".") {
 		t.Fatalf("question %q", q.Body)
 	}
 	call(t, s, op, Request{Op: "resolve", ReplyTo: q.ID, Body: ChoiceStop})

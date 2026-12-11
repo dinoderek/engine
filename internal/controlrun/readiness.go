@@ -198,8 +198,8 @@ func unlaunchableNote(host, harness, why string) control.Parts {
 // output, and how to probe again.
 func failedNote(host string, res hostops.Readiness, c hostops.ReadyCheck) control.Parts {
 	return control.NoticeOf(control.NoticeHost,
-		fmt.Sprintf("Host %s is unready for %s: `%s` failed on the default branch's head %s, so no task of it is placed there.", host, res.Repo, c.Name, shortSHA(res.Head)),
-		control.Paragraphs(c.Output, fmt.Sprintf("Once it is fixed, probe again; otherwise the next probe runs on a new head, a hosts.toml change, or after %s.", hostops.ReadyTTL)),
+		fmt.Sprintf("Host %s is unready for %s, so no task of it is placed there.", host, res.Repo),
+		control.Paragraphs(fmt.Sprintf("`%s` failed on the default branch's head %s:", c.Name, shortSHA(res.Head)), c.Output, fmt.Sprintf("Once it is fixed, probe again; otherwise the next probe runs on a new head, a hosts.toml change, or after %s.", hostops.ReadyTTL)),
 		"engine setup --host "+host)
 }
 

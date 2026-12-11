@@ -331,11 +331,11 @@ func (s Service) askRefused(tx *Tx, all refusals, host, harness string, read map
 // question.
 func (s Service) askAboutRefused(tx *Tx, host, harness, reason string, items []string) int {
 	names := strings.Join(items, ", ")
-	stop, lead := "Stop them", fmt.Sprintf("%s cannot start: %s refuses to launch %s.", names, host, harness)
-	detail := fmt.Sprintf("%s refused: %s\n\n"+
+	stop, lead := "Stop them", fmt.Sprintf("%d items cannot start: %s refuses to launch %s.", len(items), host, harness)
+	detail := fmt.Sprintf("Items: %s.\n\n%s refused: %s\n\n"+
 		"Wait: fix the host; each starts on its own once %s accepts it, as with no answer. "+
 		"Stop: holds each task until `engine task resume`, ending a refused dispatch as `engine task stop` does, and stops a planner's plan until `engine run`, as `engine plan stop` does.",
-		host, reason, host)
+		names, host, reason, host)
 	if len(items) == 1 {
 		id := items[0]
 		stop = "Stop " + id

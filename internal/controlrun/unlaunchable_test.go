@@ -36,3 +36,24 @@ func TestCoordinatorNotesAnUnlaunchableHarnessOncePerReason(t *testing.T) {
 		t.Errorf("once launchable, launches %v", h.launches)
 	}
 }
+
+// A notice's raw text is never refused for length: a host's long reason
+// reaches the operator whole, in the detail, and so does a notice sent
+// straight through the coordinator with every part over its author limit.
+func TestALongNoticeReachesTheServerWhole(t *testing.T) {
+	c, h, _, _, _ := readySetup(t)
+	reason := "/h/bin/claude is not an executable claude binary: " + strings.Repeat("it does not exist; ", 199) + "it does not exist"
+	h.status.Unlaunchable = map[string]string{"claude": reason}
+	settled(t, c)
+	got := notes(t, c, "Host devbox cannot launch claude")
+	if len(got) != 1 || !strings.Contains(got[0].Detail, reason) || got[0].Notice != control.NoticeHost {
+		t.Fatalf("the long reason was not recorded whole: %+v", got)
+	}
+	p := control.NoticeOf(control.NoticeSession, strings.Repeat("l", 400), strings.Repeat("d", 5000), strings.Repeat("n", 300))
+	if err := c.notice("", "long", p); err != nil {
+		t.Fatalf("a long notice was refused: %v", err)
+	}
+	if got := notes(t, c, strings.Repeat("d", 5000)); len(got) != 1 || got[0].Parts != p {
+		t.Errorf("the long notice was not recorded whole: %+v", got)
+	}
+}

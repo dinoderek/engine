@@ -109,7 +109,7 @@ func TestANewWaitGoesBackToItsRefusalButNoFurtherThanTheGap(t *testing.T) {
 		t.Errorf("questions at %s: %+v", RefusedAskAfter-refusedGap, qs)
 	}
 	readTo(t, s, now, RefusedAskAfter-time.Minute, recent, old)
-	if qs := fleetQuestions(mustSnapshot(t, *s)); len(qs) != 2 || !strings.HasPrefix(qs[1].Body, t1+", "+t2+" cannot start") {
+	if qs := fleetQuestions(mustSnapshot(t, *s)); len(qs) != 2 || !strings.HasPrefix(qs[1].Lead, "2 items cannot start") {
 		t.Errorf("questions %+v", qs)
 	}
 }
@@ -159,7 +159,7 @@ func TestItemsKeptFromStartingByOnePairShareOneQuestion(t *testing.T) {
 		t.Fatalf("questions %+v", qs)
 	}
 	group := qs[1]
-	if group.Notice != NoticeFleetQuestion || group.Lead != t1+", "+t2+" cannot start: devbox refuses to launch claude." || group.Choices[1] != "Stop them" {
+	if group.Notice != NoticeFleetQuestion || group.Lead != "2 items cannot start: devbox refuses to launch claude." || !strings.HasPrefix(group.Detail, "Items: "+t1+", "+t2+".") || group.Choices[1] != "Stop them" {
 		t.Errorf("group %+v", group)
 	}
 	if got := resolutions(st, qs[0].ID); len(got) != 1 || !strings.HasPrefix(got[0], ResolutionSuperseded+"\nby question") {

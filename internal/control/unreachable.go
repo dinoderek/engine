@@ -73,9 +73,9 @@ func (s Service) unreachable(tx *Tx, host string) {
 	if len(tasks) == 1 {
 		run = "1 task runs"
 	}
-	parts := NoticeOf(NoticeFleetQuestion, fmt.Sprintf("%s has been unreachable since %s. %s there: %s.",
-		host, rec.UnreachableSince.Format("2006-01-02 15:04 MST"), run, strings.Join(tasks, ", ")),
-		"Wait: each resumes, or ends by the vanish rules, when the host returns. "+
+	parts := NoticeOf(NoticeFleetQuestion, fmt.Sprintf("%s has been unreachable since %s. %s there.",
+		host, rec.UnreachableSince.Format("2006-01-02 15:04 MST"), run),
+		"Tasks: "+strings.Join(tasks, ", ")+".\n\n"+"Wait: each resumes, or ends by the vanish rules, when the host returns. "+
 			fmt.Sprintf("Move: `engine host move %s` pauses the host and resumes each task elsewhere from origin; its old session may still push. ", host)+
 			"Stop: `engine task stop` for each; each is held until `engine task resume`.", "")
 	recommended := 0

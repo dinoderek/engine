@@ -75,10 +75,13 @@ func TestLeftoversStayOnTheThreadAndReleaseNotesReachTheOperatorOnce(t *testing.
 	if got := releaseTexts(t, c, task.ID); !slices.Equal(got, want) {
 		t.Fatalf("operator notices %q, want %q", got, want)
 	}
-	st, _ := snapshotOf(c.Service.Store)
+	thread, err := c.Service.Execute(control.Actor{Name: "operator", Role: "operator"}, control.Request{Op: "updates", ID: task.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
 	var left []control.Update
-	for _, u := range st.Updates {
-		if u.Item == task.ID && u.Author == "coordinator" && u.Notice == control.NoticeCleanup {
+	for _, u := range thread.Updates {
+		if u.Author == "coordinator" && u.Notice == control.NoticeCleanup {
 			left = append(left, u)
 		}
 	}

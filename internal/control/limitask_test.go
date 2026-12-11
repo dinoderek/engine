@@ -3,6 +3,7 @@ package control
 import (
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -126,7 +127,7 @@ func TestSeveralLimitedSessionsOnOneHarnessGetOneGroupedQuestion(t *testing.T) {
 		t.Fatalf("questions %+v", qs)
 	}
 	q := qs[0]
-	if !strings.HasPrefix(q.Body, strings.Join(ids, ", ")+" are at claude's limit on devbox until") ||
+	if !strings.HasPrefix(q.Lead, strconv.Itoa(len(ids))+" tasks are at claude's limit on devbox until") || !strings.HasPrefix(q.Detail, "Tasks: "+strings.Join(ids, ", ")+".") ||
 		!strings.Contains(q.Body, "`engine host move devbox --harness claude`") {
 		t.Errorf("body %q", q.Body)
 	}
@@ -207,7 +208,7 @@ func TestAnAnsweredQuestionCoversItsSessionsUntilTheirLimitEnds(t *testing.T) {
 	}
 	sawLimits(t, s, several(t1, t3))
 	qs := fleetQuestions(mustSnapshot(t, s))
-	if len(qs) != 2 || !strings.HasPrefix(qs[1].Body, t1+", "+t3+" are at") {
+	if len(qs) != 2 || !strings.HasPrefix(qs[1].Lead, "2 tasks are at") || !strings.HasPrefix(qs[1].Detail, "Tasks: "+t1+", "+t3+".") {
 		t.Errorf("questions %+v", qs)
 	}
 }

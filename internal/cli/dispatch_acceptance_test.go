@@ -307,7 +307,7 @@ func TestAFailingReadinessProbeSkipsTheHostUntilANewHead(t *testing.T) {
 	if len(notes) != 1 {
 		t.Fatalf("readiness notes %q; want one", notes)
 	}
-	wantIn(t, notes[0], "Host box is unready for fleet/app: `./dev doctor` failed", "go: go1.27.2 is not installed")
+	wantIn(t, notes[0], "Host box is unready for fleet/app, so no task of it is placed there.", "`./dev doctor` failed on the default branch's head", "go: go1.27.2 is not installed")
 	if len(containing(f.noticesOn(f.repo.ID), "Host mac")) != 0 {
 		t.Errorf("mac, which is ready, has a note")
 	}

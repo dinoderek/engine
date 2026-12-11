@@ -166,11 +166,11 @@ func (s Service) askLimit(tx *Tx, read LimitRead) LimitAsk {
 	var lead, detail, move string
 	if ask.Group {
 		move = ChoiceMoveThem
-		lead = fmt.Sprintf("%s are at %s's limit on %s until %s.", strings.Join(read.Tasks, ", "), read.Harness, read.Host, until)
-		detail = fmt.Sprintf("Wait: each resumes on its own after the reset, as with no answer. "+
+		lead = fmt.Sprintf("%d tasks are at %s's limit on %s until %s.", len(read.Tasks), read.Harness, read.Host, until)
+		detail = fmt.Sprintf("Tasks: %s.\n\nWait: each resumes on its own after the reset, as with no answer. "+
 			"Move: `engine host move %s --harness %s` pauses %s, every harness, until `engine host resume %s`, "+
 			"and resumes every %s task running there, limited or not, on another host now, from what its branch has on origin.",
-			read.Host, read.Harness, read.Host, read.Host, read.Harness)
+			strings.Join(read.Tasks, ", "), read.Host, read.Harness, read.Host, read.Host, read.Harness)
 	} else {
 		ask.MoveHost, ask.MoveHarness = read.MoveHost, read.MoveHarness
 		move = ChoiceMoveOne
