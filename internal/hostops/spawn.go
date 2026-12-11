@@ -241,7 +241,9 @@ func (u *undo) run(cause error) error {
 			left = append(left, "the harness's trust for "+u.wt.Path+": "+err.Error())
 		}
 	}
-	if err := u.repos.RemoveWorktree(u.clone, u.wt); err != nil {
+	if err := u.repos.RemoveWorktree(u.clone, u.wt); err != nil && u.wt.ClaimedTip != "" {
+		left = append(left, fmt.Sprintf("the worktree %s and branch %s (%v)", u.wt.Path, u.wt.Branch, err))
+	} else if err != nil {
 		advice := "git -C " + hosts.ShellWord(u.clone.Path) + " worktree remove --force " + hosts.ShellWord(u.wt.Path)
 		what := "the worktree " + u.wt.Path
 		if u.wt.NewBranch {
@@ -257,7 +259,11 @@ func (u *undo) run(cause error) error {
 		return cause
 	}
 	// On its own line, after the cause, which may end in tmux's pane list.
-	return fmt.Errorf("%w\nleft in place, to remove before starting again: %s", cause, strings.Join(left, "; "))
+	heading := "left in place, to remove before starting again"
+	if u.wt.ClaimedTip != "" {
+		heading = "left in place"
+	}
+	return fmt.Errorf("%w\n%s: %s", cause, heading, strings.Join(left, "; "))
 }
 
 // join asks the harness whether the session joins the host's remote

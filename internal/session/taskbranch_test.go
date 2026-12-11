@@ -175,6 +175,67 @@ func TestFailedTaskWorktreeAddKeepsAnotherCheckoutsDraft(t *testing.T) {
 	}
 }
 
+func TestTaskCheckoutAndCleanupKeepAChangedClaim(t *testing.T) {
+	t.Run("during checkout", func(t *testing.T) { raceClaimedRef(t, true) })
+	t.Run("after checkout", func(t *testing.T) { raceClaimedRef(t, false) })
+}
+
+func raceClaimedRef(t *testing.T, duringCheckout bool) {
+	t.Helper()
+	remote := newRemote(t, "main")
+	base := remote.commit(t, "main", "base", "base", 0o644)
+	r := remote.repos(t)
+	clone := syncTaskRepo(t, r)
+	branch := Branch(12, 34)
+	ref := "refs/heads/" + branch
+	tree := mustGit(t, clone.Path, "rev-parse", base+"^{tree}")
+	updated := mustGit(t, clone.Path, "commit-tree", tree, "-p", base, "-m", "concurrent work")
+	r.Run = func(dir string, env []string, name string, args ...string) (string, error) {
+		if duringCheckout && args[0] == "worktree" && args[1] == "add" {
+			mustGit(t, dir, "update-ref", ref, updated)
+		}
+		return realGit(dir, env, name, args...)
+	}
+	wt, err := r.CreateTaskWorktree(clone, 12, 34, "")
+	if duringCheckout && (err == nil || wt.Created || !strings.Contains(err.Error(), "kept branch")) {
+		t.Fatalf("changed ref during checkout: %+v, %v", wt, err)
+	}
+	if !duringCheckout {
+		if err != nil || !wt.Created {
+			t.Fatalf("worktree over the original ref: %+v, %v", wt, err)
+		}
+		mustGit(t, clone.Path, "update-ref", ref, updated)
+	}
+	if err := r.RemoveWorktree(clone, wt); !duringCheckout && (err == nil || !strings.Contains(err.Error(), "moved after engine claimed it")) {
+		t.Fatalf("cleanup of changed branch: %v", err)
+	}
+	if got := mustGit(t, clone.Path, "rev-parse", ref); got != updated {
+		t.Errorf("changed branch at %s, want %s", got, updated)
+	}
+	if path, err := r.worktreeOf(clone, branch); err != nil || path == "" {
+		t.Errorf("checkout of changed branch: %q, %v", path, err)
+	}
+}
+
+func TestRecordedBranchBlockedByLocalRefIsRefused(t *testing.T) {
+	remote := newRemote(t, "main")
+	base := remote.commit(t, "main", "base", "base", 0o644)
+	branch := Branch(12, 34)
+	mustGit(t, remote.work, "branch", branch, base)
+	mustGit(t, remote.work, "push", "origin", branch)
+	for _, blocker := range []string{"engine", branch + "/child"} {
+		t.Run(blocker, func(t *testing.T) {
+			r := remote.repos(t)
+			clone := syncTaskRepo(t, r)
+			mustGit(t, clone.Path, "branch", blocker, base)
+			var refusal *BranchTakenError
+			if _, err := r.CreateTaskWorktree(clone, 12, 34, branch); !errors.As(err, &refusal) || !strings.Contains(refusal.Reason, "blocked by local ref refs/heads/"+blocker) {
+				t.Errorf("recorded branch blocked by %s: %v", blocker, err)
+			}
+		})
+	}
+}
+
 func TestTaskRefusesRecordedBranchWithUnpushedCommits(t *testing.T) {
 	remote := newRemote(t, "main")
 	remote.commit(t, "main", "base", "base", 0o644)

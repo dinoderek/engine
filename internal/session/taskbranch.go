@@ -7,6 +7,18 @@ import (
 	"strings"
 )
 
+// TaskName is the session name of a task, <repo>-<task>: the tmux window and
+// remote-control name.
+func TaskName(repo Repo, task int) string {
+	return fmt.Sprintf("%s-%d", repo.Name, task)
+}
+
+// LegacyBranch is the branch used by standalone runs, planners and task
+// attempts recorded without a branch.
+func LegacyBranch(repo Repo, task int) string {
+	return "task/" + TaskName(repo, task)
+}
+
 // Branch is the base name for a task's first branch in a server plan.
 func Branch(plan, task int) string {
 	return fmt.Sprintf("engine/p%d-t%d", plan, task)
@@ -82,9 +94,12 @@ func (r Repos) freeTaskBranch(clone Clone, base string) (string, error) {
 
 func (r Repos) openClaimedWorktree(clone Clone, branch, tip string) (Worktree, error) {
 	wt, err := r.openWorktree(clone, branch, true, tip)
-	wt.Adopted, wt.Head, wt.NewBranch = false, "", true
-	if err == nil || wt.Created {
-		return wt, err
+	if err == nil {
+		wt.Adopted, wt.Head, wt.NewBranch, wt.ClaimedTip = false, "", true, tip
+		return wt, nil
+	}
+	if wt.Created {
+		return Worktree{}, keepFailedCheckout(err, branch, wt.Path)
 	}
 	// A checkout found after the command fails could belong to another Git
 	// process. Keep it and let Git guard deletion when no checkout was found.
@@ -93,12 +108,38 @@ func (r Repos) openClaimedWorktree(clone Clone, branch, tip string) (Worktree, e
 		return Worktree{}, errors.Join(err, fmt.Errorf("check claimed branch %s before cleanup: %w", branch, pathErr))
 	}
 	if path != "" {
-		return Worktree{}, errors.Join(err, fmt.Errorf("kept branch %s and its checkout at %s after worktree creation failed", branch, path))
+		return Worktree{}, keepFailedCheckout(err, branch, path)
 	}
 	if _, cleanupErr := r.git(clone.Path, "branch", "-d", "--", branch); cleanupErr != nil {
 		err = errors.Join(err, fmt.Errorf("release claimed branch %s: %w", branch, cleanupErr))
 	}
 	return Worktree{}, err
+}
+
+func keepFailedCheckout(err error, branch, path string) error {
+	return errors.Join(err, fmt.Errorf("kept branch %s and its checkout at %s after worktree creation failed", branch, path))
+}
+
+// checkClaim protects failed-spawn cleanup from ref changes after checkout.
+func (r Repos) checkClaim(clone Clone, wt Worktree) error {
+	if wt.ClaimedTip == "" {
+		return nil
+	}
+	tip, err := r.git(clone.Path, "rev-parse", "--verify", "refs/heads/"+wt.Branch)
+	if err != nil {
+		return fmt.Errorf("check the claimed tip of %s before cleanup: %w", wt.Branch, err)
+	}
+	if tip != wt.ClaimedTip {
+		return fmt.Errorf("branch %s moved after engine claimed it; kept the checkout at %s", wt.Branch, wt.Path)
+	}
+	path, err := r.worktreeOf(clone, wt.Branch)
+	if err != nil {
+		return err
+	}
+	if path != wt.Path {
+		return fmt.Errorf("branch %s no longer has its original worktree at %s; kept the branch", wt.Branch, wt.Path)
+	}
+	return nil
 }
 
 func firstFreeBranch(base string, taken map[string]bool) string {
@@ -141,15 +182,24 @@ func (r Repos) reopenMissingBranch(clone Clone, branch string) (Worktree, error)
 		return Worktree{}, fmt.Errorf("read the tip of %s: %w", start, err)
 	}
 	if _, err := r.git(clone.Path, "branch", "--no-track", branch, tip); err != nil {
-		if r.exists(clone.Path, "refs/heads/"+branch) {
-			return Worktree{}, taken("recorded branch %s appeared while reopening it; retry against the local branch", branch)
-		}
-		return Worktree{}, fmt.Errorf("reopen branch %s: %w", branch, err)
+		return Worktree{}, r.reopenBranchError(clone, branch, err)
 	}
 	if !onOrigin {
 		return r.openClaimedWorktree(clone, branch, tip)
 	}
 	return r.openRecordedWorktree(clone, branch)
+}
+
+func (r Repos) reopenBranchError(clone Clone, branch string, cause error) error {
+	namespace, _, _ := strings.Cut(branch, "/")
+	ref := "refs/heads/" + branch
+	out, err := r.git(clone.Path, "for-each-ref", "--format=%(refname)", "refs/heads/"+namespace)
+	for _, other := range strings.Fields(out) {
+		if other == ref || strings.HasPrefix(other, ref+"/") || strings.HasPrefix(ref, other+"/") {
+			return taken("recorded branch %s is blocked by local ref %s", branch, other)
+		}
+	}
+	return errors.Join(fmt.Errorf("reopen branch %s: %w", branch, cause), err)
 }
 
 // openRecordedWorktree checks out the local ref without resetting it. A

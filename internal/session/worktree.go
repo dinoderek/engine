@@ -19,31 +19,20 @@ const worktreeCommand = "dev"
 // own to remove. Adopted says it opened on a branch, or in a worktree, an
 // earlier attempt left, and Head is then the commit it is at.
 type Worktree struct {
-	Path      string
-	Branch    string
-	Created   bool
-	NewBranch bool
-	Adopted   bool
-	Head      string
-	StaleLock bool // StaleLock says an index.lock no running process held was removed before adoption.
+	Path       string
+	Branch     string
+	Created    bool
+	NewBranch  bool
+	Adopted    bool
+	Head       string
+	StaleLock  bool   // StaleLock says an index.lock no running process held was removed before adoption.
+	ClaimedTip string // a new task branch's original tip, used to guard failed-spawn cleanup
 }
 
 // runMark is the git config entry, branch.<branch>.engineRun, that names the
 // run which created a task's branch, so a later attempt of the task knows the
 // branch as its own.
 const runMark = "engineRun"
-
-// TaskName is the session name of a task, <repo>-<task>: the tmux window and
-// remote-control name.
-func TaskName(repo Repo, task int) string {
-	return fmt.Sprintf("%s-%d", repo.Name, task)
-}
-
-// LegacyBranch is the branch used by standalone runs, planners and task
-// attempts recorded without a branch.
-func LegacyBranch(repo Repo, task int) string {
-	return "task/" + TaskName(repo, task)
-}
 
 // CreateWorktree creates the worktree for a task in clone, branched from the
 // remote's default branch. It uses the repo's own command, `./dev worktree
@@ -179,6 +168,9 @@ func (r Repos) RemoveWorktree(clone Clone, wt Worktree) error {
 	if !wt.Created {
 		return nil
 	}
+	if err := r.checkClaim(clone, wt); err != nil {
+		return err
+	}
 	var kept keptBranch
 	if !wt.NewBranch {
 		kept = r.keep(clone, wt.Branch)
@@ -196,7 +188,14 @@ func (r Repos) RemoveWorktree(clone Clone, wt Worktree) error {
 		return err
 	}
 	if left != "" {
-		if _, err := r.git(clone.Path, "worktree", "remove", "--force", left); err != nil {
+		if err := r.checkClaim(clone, wt); err != nil {
+			return err
+		}
+		args := []string{"worktree", "remove", "--force", left}
+		if wt.ClaimedTip != "" {
+			args = []string{"worktree", "remove", left}
+		}
+		if _, err := r.git(clone.Path, args...); err != nil {
 			return fmt.Errorf("remove the worktree %s: %w", left, err)
 		}
 	}
@@ -206,7 +205,11 @@ func (r Repos) RemoveWorktree(clone Clone, wt Worktree) error {
 	if _, err := r.git(clone.Path, "rev-parse", "--verify", "--quiet", "refs/heads/"+wt.Branch); err != nil {
 		return nil // the repo's release deleted it
 	}
-	if _, err := r.git(clone.Path, "branch", "-D", wt.Branch); err != nil {
+	deleteFlag := "-D"
+	if wt.ClaimedTip != "" {
+		deleteFlag = "-d"
+	}
+	if _, err := r.git(clone.Path, "branch", deleteFlag, wt.Branch); err != nil {
 		return fmt.Errorf("delete the branch %s: %w", wt.Branch, err)
 	}
 	return nil
