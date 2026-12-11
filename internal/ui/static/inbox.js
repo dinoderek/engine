@@ -6,7 +6,7 @@
 // is also a draft in localStorage, one per update, until it is sent.
 window.engine = window.engine || {};
 window.engine.inbox = function (ctx) {
-  const { el, keep } = window.engine.dom;
+  const { el, keep, messageParts } = window.engine.dom;
   const { ago } = window.engine.fmt;
   const $ = ctx.$;
   const DRAFT = "engine.draft.";
@@ -129,7 +129,7 @@ window.engine.inbox = function (ctx) {
         c.class ? el("span", { class: "badge class" }, c.class) : null),
       el("div", {}, only, only ? " " : null, open),
       meta,
-      el("p", { class: "card-body" }, c.body),
+      messageParts(c, "card-body") || el("p", { class: "card-body" }, c.body),
     ];
     const links = [];
     if (c.pr) links.push(el("a", { href: c.pr, target: "_blank", rel: "noopener noreferrer", class: "card-pr" }, "Pull request"));

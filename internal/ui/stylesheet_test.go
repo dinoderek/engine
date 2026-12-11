@@ -20,7 +20,7 @@ var shippedStyle = styleRules{
 		".question.open", ".badge.question", // an open question
 		".sessions-head .need", "tr.needs-feedback td", // needs feedback
 	},
-	mono:   []string{".id", ".host", ".markdown code"},
+	mono:   []string{".id", ".host", ".markdown code", ".message-parts code"},
 	status: []string{"--accent", "--attention", "--done", "--danger", "--muted"},
 }
 

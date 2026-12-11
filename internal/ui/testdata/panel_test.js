@@ -222,8 +222,33 @@ const scenarios = {
     const fx = { thread: (id) => ({ item: id, messages: [msg(2, "say", { body: "<img src=x onerror=alert(1)>\nline two" })], questions: [], next: 2, more: false }) };
     await page("#/plans/p24?panel=p24&tab=communications", fx, async (t) => {
       const body = t.$("update-2").querySelector(".message-body");
+      assert.equal(body.localName, "div");
       assert.equal(body.textContent, "<img src=x onerror=alert(1)>\nline two");
       assert.equal(body.children.length, 0);
+    });
+  },
+
+  async "a thread message shows parts as text and folds the detail"() {
+    const lead = "<b>Lead</b>";
+    const recommend = "<img src=x onerror=alert(1)>";
+    const detail = "</details><script>alert(1)</script>\nMore";
+    const next = "<code>./dev test</code>";
+    const structured = msg(2, "say", { lead, recommend, detail, next, body: "Joined fallback body" });
+    const fx = { thread: (id) => ({ item: id, messages: [structured], questions: [], next: 2, more: false }) };
+    await page("#/plans/p24?panel=p24&tab=communications", fx, async (t) => {
+      const body = t.$("update-2").querySelector(".message-body");
+      assert.deepEqual(body.children.map((n) => n.localName), ["div", "div", "details", "div"]);
+      assert.equal(body.children[0].textContent, lead);
+      assert.equal(body.querySelector(".recommended").textContent, "Recommend: " + recommend);
+      const folded = body.querySelector("details");
+      assert.equal(folded.getAttribute("open"), null);
+      assert.equal(folded.children[0].localName, "summary");
+      assert.equal(folded.children[0].textContent, "Details");
+      assert.equal(folded.children[1].textContent, detail);
+      assert.equal(body.children[3].querySelector("code").textContent, next);
+      for (const tag of ["b", "img", "script"]) assert.equal(body.querySelector(tag), null);
+      assert.equal(body.querySelectorAll("code").length, 1);
+      assert.equal(body.textContent.includes(structured.body), false);
     });
   },
 

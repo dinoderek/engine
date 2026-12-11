@@ -53,6 +53,7 @@ type InboxCard struct {
 	PlanState string `json:"plan_state,omitempty"`
 	Running   bool   `json:"running,omitempty"`
 	TaskState string `json:"task_state,omitempty"`
+	control.Parts
 }
 
 // InboxList is the Inbox tab: open questions, oldest first, then
@@ -90,7 +91,7 @@ func inboxList(updates []control.Update, items, repos []control.Item, rows []con
 		}
 		it := byID[u.Item]
 		c := InboxCard{Update: u.ID, Kind: cardMessage, Item: u.Item, Title: it.Title, Repo: it.Repo, RepoSlug: slugs[it.Repo],
-			State: it.State, Task: u.Task, Author: u.Author, At: u.At, Body: u.Body}
+			State: it.State, Task: u.Task, Author: u.Author, At: u.At, Body: u.Body, Parts: u.Parts}
 		if u.RequiresReply {
 			c.Kind, c.Class, c.Choices, c.Recommended = cardQuestion, u.Class, u.Choices, u.Recommended
 		}

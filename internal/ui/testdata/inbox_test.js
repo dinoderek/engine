@@ -100,12 +100,38 @@ const scenarios = {
       const ids = (c) => c.querySelectorAll(".id").map((n) => n.localName + " " + n.textContent);
       assert.deepEqual(ids(t.card(7)), ["a t8", "span t8", "span p3"], "the asker and the item are mono");
       assert.deepEqual(ids(q), ["a t8", "span t8"]);
-      assert.equal(t.card(7).querySelector(".card-body").textContent, "<b>Open?</b>", "bodies are text");
+      const body = t.card(7).querySelector(".card-body");
+      assert.equal(body.localName, "p");
+      assert.equal(body.textContent, "<b>Open?</b>", "bodies are text");
+      assert.equal(body.children.length, 0);
       assert.equal(t.card(7).querySelectorAll("b").length, 0);
       assert.equal(t.card(7).querySelector(".card-pr"), null);
       assert.equal(t.button(3, "Acknowledge") !== undefined, true);
       assert.equal(t.button(5, "Acknowledge"), undefined, "a question is answered, not acknowledged");
       assert.deepEqual(t.fx.badge.slice(-1), [2], "the badge counts questions only");
+    });
+  },
+
+  async "a card shows message parts as text and folds the detail"() {
+    const lead = "<b>Lead</b>";
+    const recommend = "<img src=x onerror=alert(1)>";
+    const detail = "</details><script>alert(1)</script>\nMore";
+    const next = "<code>./dev test</code>";
+    const structured = card(3, "message", { lead, recommend, detail, next, body: "Joined fallback body" });
+    await page("#/inbox", { inbox: inboxOf([structured]), answer: ok }, async (t) => {
+      const body = t.card(3).querySelector(".card-body");
+      assert.deepEqual(body.children.map((n) => n.localName), ["div", "div", "details", "div"]);
+      assert.equal(body.children[0].textContent, lead);
+      assert.equal(body.querySelector(".recommended").textContent, "Recommend: " + recommend);
+      const folded = body.querySelector("details");
+      assert.equal(folded.getAttribute("open"), null);
+      assert.equal(folded.children[0].localName, "summary");
+      assert.equal(folded.children[0].textContent, "Details");
+      assert.equal(folded.children[1].textContent, detail);
+      assert.equal(body.children[3].querySelector("code").textContent, next);
+      for (const tag of ["b", "img", "script"]) assert.equal(body.querySelector(tag), null);
+      assert.equal(body.querySelectorAll("code").length, 1);
+      assert.equal(body.textContent.includes(structured.body), false);
     });
   },
 

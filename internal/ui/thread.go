@@ -36,6 +36,7 @@ type Message struct {
 	Recipient     string    `json:"recipient,omitempty"`
 	ReplyTo       int       `json:"reply_to,omitempty"`
 	RequiresReply bool      `json:"requires_reply,omitempty"`
+	control.Parts
 }
 
 // Question is the current status of one question in the thread. It is open
@@ -99,7 +100,7 @@ func messagesOf(item string, updates []control.Update) []Message {
 	var out []Message
 	for _, u := range updates {
 		if u.Item == item && slices.Contains(messageKinds, u.Kind) {
-			out = append(out, Message{ID: u.ID, Author: u.Author, At: u.At, Kind: u.Kind, Body: u.Body,
+			out = append(out, Message{ID: u.ID, Author: u.Author, At: u.At, Kind: u.Kind, Body: u.Body, Parts: u.Parts,
 				Recipient: u.Recipient, ReplyTo: u.ReplyTo, RequiresReply: u.RequiresReply})
 		}
 	}
