@@ -99,10 +99,14 @@ func TestARefusedPairWaitsForItsHoldAndALaunchableStatus(t *testing.T) {
 // the cause: its attempt never ends refused.
 func TestAPlannersConfigRefusalKeepsRetrying(t *testing.T) {
 	c, h, plan := plannerSetup(t)
+	now, start := fixedClock(c)
 	h.refuse, h.refuseCause = "host devbox does not run claude", hostops.CauseConfig
-	for range 3 {
-		pass(t, c)
+	pass(t, c)
+	passAt(t, c, now, start, 29*time.Minute)
+	if n := refusedNotices(t, c, plan); n != 0 {
+		t.Errorf("%d refusal notices before 30 minutes, want none", n)
 	}
+	passAt(t, c, now, start, 30*time.Minute)
 	st, _ := snapshotOf(c.Service.Store)
 	at := st.Attempts[st.Items[plan.ID].Attempt]
 	if at.State != "dispatching" || at.Refusals != 3 || h.calls != 3 || len(st.Attempts) != 1 {

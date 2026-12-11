@@ -74,7 +74,7 @@ func TestSpawnThatFailsKeepsWhatItReused(t *testing.T) {
 	if err := os.MkdirAll(left, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	adopted := &gitFake{origin: true, ancestor: true, added: left}
+	adopted := &gitFake{origin: true, ancestor: true, added: left, addedBranch: "task/r-7"}
 	if _, err := Spawn(spawnDeps(t, h, adopted.run, &tmuxFake{openErr: errors.New("tmux died")}, nil), req); err == nil {
 		t.Fatal("the window opened")
 	}
