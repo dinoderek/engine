@@ -236,6 +236,40 @@ func TestRecordedBranchBlockedByLocalRefIsRefused(t *testing.T) {
 	}
 }
 
+func TestTaskCleanupKeepsARefMovedImmediatelyBeforeDeletion(t *testing.T) {
+	remote := newRemote(t, "main")
+	previous := remote.commit(t, "main", "base", "base", 0o644)
+	remote.commit(t, "main", "change", "change", 0o644)
+	r := remote.repos(t)
+	clone := syncTaskRepo(t, r)
+	if err := os.WriteFile(filepath.Join(clone.Path, "dev"), []byte("#!/bin/sh\necho 'worktree release'\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	r.Teardown = func(string, []string, string, ...string) (string, error) {
+		t.Fatal("provisional cleanup ran the repo's branch-scoped release")
+		return "", nil
+	}
+	wt, err := r.CreateTaskWorktree(clone, 12, 34, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref := "refs/heads/" + wt.Branch
+	moved := false
+	r.Run = func(dir string, env []string, name string, args ...string) (string, error) {
+		if name == "git" && len(args) >= 2 && args[0] == "update-ref" && args[1] == "-d" {
+			mustGit(t, dir, "update-ref", ref, previous)
+			moved = true
+		}
+		return realGit(dir, env, name, args...)
+	}
+	if err := r.RemoveWorktree(clone, wt); err == nil || !moved {
+		t.Fatalf("cleanup should retain the moved ref: %v", err)
+	}
+	if got := mustGit(t, clone.Path, "rev-parse", ref); got != previous {
+		t.Errorf("moved branch at %s, want %s", got, previous)
+	}
+}
+
 func TestTaskRefusesRecordedBranchWithUnpushedCommits(t *testing.T) {
 	remote := newRemote(t, "main")
 	remote.commit(t, "main", "base", "base", 0o644)

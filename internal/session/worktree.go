@@ -163,13 +163,13 @@ func (r Repos) ownBranch(clone Clone, branch, run string) bool {
 // worktree still on the branch, and deletes the branch when CreateWorktree
 // made that too. A worktree it adopted and a branch it found stay, since they
 // hold an earlier attempt's work: a found branch the repo's release deleted
-// is put back at its tip.
+// is put back at its tip. Provisional task claims use guarded local cleanup.
 func (r Repos) RemoveWorktree(clone Clone, wt Worktree) error {
 	if !wt.Created {
 		return nil
 	}
-	if err := r.checkClaim(clone, wt); err != nil {
-		return err
+	if wt.ClaimedTip != "" {
+		return r.removeClaimedWorktree(clone, wt)
 	}
 	var kept keptBranch
 	if !wt.NewBranch {
@@ -188,14 +188,7 @@ func (r Repos) RemoveWorktree(clone Clone, wt Worktree) error {
 		return err
 	}
 	if left != "" {
-		if err := r.checkClaim(clone, wt); err != nil {
-			return err
-		}
-		args := []string{"worktree", "remove", "--force", left}
-		if wt.ClaimedTip != "" {
-			args = []string{"worktree", "remove", left}
-		}
-		if _, err := r.git(clone.Path, args...); err != nil {
+		if _, err := r.git(clone.Path, "worktree", "remove", "--force", left); err != nil {
 			return fmt.Errorf("remove the worktree %s: %w", left, err)
 		}
 	}
@@ -205,11 +198,7 @@ func (r Repos) RemoveWorktree(clone Clone, wt Worktree) error {
 	if _, err := r.git(clone.Path, "rev-parse", "--verify", "--quiet", "refs/heads/"+wt.Branch); err != nil {
 		return nil // the repo's release deleted it
 	}
-	deleteFlag := "-D"
-	if wt.ClaimedTip != "" {
-		deleteFlag = "-d"
-	}
-	if _, err := r.git(clone.Path, "branch", deleteFlag, wt.Branch); err != nil {
+	if _, err := r.git(clone.Path, "branch", "-D", wt.Branch); err != nil {
 		return fmt.Errorf("delete the branch %s: %w", wt.Branch, err)
 	}
 	return nil

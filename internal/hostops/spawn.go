@@ -242,7 +242,7 @@ func (u *undo) run(cause error) error {
 		}
 	}
 	if err := u.repos.RemoveWorktree(u.clone, u.wt); err != nil && u.wt.ClaimedTip != "" {
-		left = append(left, fmt.Sprintf("the worktree %s and branch %s (%v)", u.wt.Path, u.wt.Branch, err))
+		left = append(left, err.Error())
 	} else if err != nil {
 		advice := "git -C " + hosts.ShellWord(u.clone.Path) + " worktree remove --force " + hosts.ShellWord(u.wt.Path)
 		what := "the worktree " + u.wt.Path
