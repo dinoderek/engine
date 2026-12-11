@@ -35,9 +35,8 @@ func fleetMessage(u control.Update) (head, []section) {
 		return h, body
 	}
 	body := []section{{sep: "\n", text: p.Lead}}
-	// A short line before the choices, such as the tasks there, shows.
-	if rest != "" && units(rest) <= control.LeadRunes {
-		body, rest = append(body, section{sep: "\n", text: rest}), ""
+	if list, more := listLine(rest); list != "" {
+		body, rest = append(body, section{sep: "\n", text: list}), more
 	}
 	for i, s := range said {
 		s.sep = "\n"
@@ -47,6 +46,18 @@ func fleetMessage(u control.Update) (head, []section) {
 		body = append(body, s)
 	}
 	return h, append(body, folded(rest)...)
+}
+
+// listLine splits off the short list that may open a fleet question's
+// detail, "Tasks: …" or "Items: …", to show; the rest, such as the host's
+// raw refusal, folds.
+func listLine(detail string) (string, string) {
+	first, rest, _ := strings.Cut(detail, "\n\n")
+	first = strings.TrimSpace(first)
+	if (!strings.HasPrefix(first, "Tasks: ") && !strings.HasPrefix(first, "Items: ")) || units(first) > control.LeadRunes {
+		return "", detail
+	}
+	return first, strings.TrimSpace(rest)
 }
 
 // choiceLines finds, in a fleet question's detail, what each choice does:

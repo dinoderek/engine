@@ -289,6 +289,25 @@ func TestAFleetQuestionWithPartsShowsItsTasksLine(t *testing.T) {
 	}
 }
 
+func TestARefusedLaunchFoldsItsReasonAndShowsItsItems(t *testing.T) {
+	stop := "Stop: holds each task."
+	for _, c := range []struct{ detail, want string }{
+		{"Items: t1, t2.\n\nmac refused: exec: <claude> not found\n\nWait: fix the host. " + stop,
+			"🔌 <b>mac refuses to launch</b>\n2 items cannot start.\nItems: t1, t2.\n\n<b>Wait for the fix:</b> fix the host.\n" +
+				"<b>Stop them:</b> holds each task.\n\n<blockquote expandable>mac refused: exec: &lt;claude&gt; not found</blockquote>"},
+		{"mac refused: boom\n\nWait: fix the host. " + stop,
+			"🔌 <b>mac refuses to launch</b>\n2 items cannot start.\n\n<b>Wait for the fix:</b> fix the host.\n" +
+				"<b>Stop them:</b> holds each task.\n\n<blockquote expandable>mac refused: boom</blockquote>"},
+	} {
+		u := control.Update{ID: 6, Author: "coordinator", Host: "mac", RequiresReply: true, Class: "environment",
+			Choices: []string{control.ChoiceWaitFix, "Stop them"}, Recommended: &zero,
+			Parts: control.Parts{Notice: control.NoticeFleetQuestion, Lead: "2 items cannot start.", Detail: c.detail}}
+		if text, _ := question(u, ""); text != c.want {
+			t.Errorf("rendered\n%s\nwant\n%s", text, c.want)
+		}
+	}
+}
+
 func TestFleetLinesFallBackWhenAChoiceHasNoLabel(t *testing.T) {
 	u := control.Update{ID: 6, Author: "coordinator", Host: "mac", RequiresReply: true, Class: "environment",
 		Choices: []string{control.ChoiceWait, "Reboot it"}, Recommended: &zero, Body: fleetBody}
