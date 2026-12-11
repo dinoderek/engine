@@ -100,12 +100,64 @@ const scenarios = {
       const ids = (c) => c.querySelectorAll(".id").map((n) => n.localName + " " + n.textContent);
       assert.deepEqual(ids(t.card(7)), ["a t8", "span t8", "span p3"], "the asker and the item are mono");
       assert.deepEqual(ids(q), ["a t8", "span t8"]);
-      assert.equal(t.card(7).querySelector(".card-body").textContent, "<b>Open?</b>", "bodies are text");
+      const body = t.card(7).querySelector(".card-body");
+      assert.equal(body.localName, "p");
+      assert.equal(body.textContent, "<b>Open?</b>", "bodies are text");
+      assert.equal(body.children.length, 0);
       assert.equal(t.card(7).querySelectorAll("b").length, 0);
       assert.equal(t.card(7).querySelector(".card-pr"), null);
       assert.equal(t.button(3, "Acknowledge") !== undefined, true);
       assert.equal(t.button(5, "Acknowledge"), undefined, "a question is answered, not acknowledged");
       assert.deepEqual(t.fx.badge.slice(-1), [2], "the badge counts questions only");
+    });
+  },
+
+  async "a card shows message parts as text and folds the detail"() {
+    const lead = "<b>Lead</b>";
+    const recommend = "<img src=x onerror=alert(1)>";
+    const detail = "</details><script>alert(1)</script>\nMore";
+    const next = "<code>./dev test</code>";
+    const structured = card(3, "message", { lead, recommend, detail, next, body: "Joined fallback body" });
+    await page("#/inbox", { inbox: inboxOf([structured]), answer: ok }, async (t) => {
+      const body = t.card(3).querySelector(".card-body");
+      assert.deepEqual(body.children.map((n) => n.localName), ["div", "div", "details", "div"]);
+      assert.equal(body.children[0].textContent, lead);
+      assert.equal(body.querySelector(".recommended").textContent, "Recommend: " + recommend);
+      const folded = body.querySelector("details");
+      assert.equal(folded.getAttribute("open"), null);
+      assert.equal(folded.children[0].localName, "summary");
+      assert.equal(folded.children[0].textContent, "Details");
+      assert.equal(folded.children[1].textContent, detail);
+      assert.equal(body.children[3].querySelector("code").textContent, next);
+      for (const tag of ["b", "img", "script"]) assert.equal(body.querySelector(tag), null);
+      assert.equal(body.querySelectorAll("code").length, 1);
+      assert.equal(body.textContent.includes(structured.body), false);
+    });
+  },
+
+  async "a refresh keeps an opened disclosure and its focus"() {
+    const parts = { lead: "Lead", detail: "More", next: "./dev test" };
+    const fx = { inbox: inboxOf([card(3, "message", parts)]), answer: ok };
+    await page("#/inbox", fx, async (t) => {
+      const summary = t.card(3).querySelector("summary");
+      t.card(3).querySelector("details").setAttribute("open", "");
+      summary.focus();
+      assert.equal(t.p.doc.activeElement, summary);
+      fx.inbox = inboxOf([card(3, "message", Object.assign({ latest: { item: "t8", update: 11, author: "t8", summary: "Newer line", at: AT } }, parts))]);
+      await t.refresh();
+      assert.ok(t.card(3).querySelector(".card-latest"), "the card is brought up to date");
+      assert.notEqual(t.card(3).querySelector("details").getAttribute("open"), null, "still open");
+      assert.equal(t.p.doc.activeElement, t.card(3).querySelector("summary"), "focus stays on the summary");
+    });
+  },
+
+  async "a refresh leaves a closed disclosure closed"() {
+    const parts = { lead: "Lead", detail: "More" };
+    const fx = { inbox: inboxOf([card(3, "message", parts)]), answer: ok };
+    await page("#/inbox", fx, async (t) => {
+      fx.inbox = inboxOf([card(3, "message", Object.assign({ author: "t9" }, parts))]);
+      await t.refresh();
+      assert.equal(t.card(3).querySelector("details").getAttribute("open"), null);
     });
   },
 

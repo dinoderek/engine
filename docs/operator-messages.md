@@ -7,9 +7,9 @@
   that picks its template. Only the lead is required.
 - **The body is the join of the parts.** A reader that predates the parts
   still sees the whole text, so stored updates are never rewritten.
-- **A message without parts renders from its body:** its first paragraph,
-  cut at a word, is the lead and the rest the detail, through `PartsOf`
-  alone, so every surface derives the same parts.
+- **A message without parts renders from its body.** Renderers that derive
+  parts use `PartsOf`: its first paragraph, cut at a word, is the lead and
+  the rest is the detail.
 - **Nothing is cut mid-text, only folded.** A renderer shows the lead,
   recommendation and next step, and folds the detail. Only a message past
   the whole-message limit is cut, with a pointer to the full text.

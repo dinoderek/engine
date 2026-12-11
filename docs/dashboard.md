@@ -10,7 +10,7 @@ For the records it reads, load `control-server.md`; to change its writes, `dashb
 
 Reads forward only `list`, `plan-view`, `attempts`, `get`, `updates`, `session-view`, `inbox`, `overview` and `plan-detail`, for GET and HEAD. It sends `Cache-Control: no-store`. When the control server fails, the page keeps its last data, marked stale.
 
-A refresh reads `overview` (inbox, sessions and plan list, at `/api/overview`), `plan-detail` and the open thread's `updates` after its cursor, together. A server without them (a 400 or 404, learned once, retried after ten minutes) gets the earlier reads. Descriptions render as CommonMark plus tables: raw HTML stays text, images show alt text, and only absolute http, https and mailto links act. Messages are text.
+A refresh reads `overview`, `plan-detail` and thread `updates` after its cursor. A 400 or 404 on an aggregate read triggers fallback for ten minutes. Descriptions render as CommonMark plus tables: raw HTML stays text, images show alt text, and only absolute http, https and mailto links act. For message parts, load `operator-messages.md`. The inbox and thread render parts or the full body as text.
 
 The plan list shows coordinated plans, newest change first, until the operator picks any status or order (creation, repository). A plan's creation and last change are its first update and the newest on it or its tasks, acknowledgements aside.
 

@@ -31,9 +31,9 @@
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--ground); color: var(--ink); font: 400 14px/22px Inter, system-ui, -apple-system, "Segoe UI", sans-serif; }
 h1, h2, h3, h4, h5, h6, b, strong, th { font-weight: 600; }
-.id, .host, .markdown code { font: 400 12px/18px "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace; }
+.id, .host, .markdown code, .message-parts code { font: 400 12px/18px "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace; }
 a { color: var(--accent); }
-a:focus-visible, input:focus-visible, select:focus-visible, section:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+a:focus-visible, input:focus-visible, select:focus-visible, section:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 /* Top bar: brand, underline tabs, then the refresh time and the theme control at the right. */
@@ -128,7 +128,7 @@ tr.selected td { background: var(--wash); }
 .markdown h3, .markdown h4, .markdown h5, .markdown h6 { margin: 16px 0 4px; font-size: 14px; line-height: 22px; }
 .markdown p { margin: 6px 0; }
 /* Code and pre on wash in the mono role; a block of code is no box. */
-.markdown code { padding: 1px 4px; background: var(--wash); border-radius: 4px; }
+.markdown code, .message-parts code { padding: 1px 4px; background: var(--wash); border-radius: 4px; }
 .markdown pre { margin: 8px 0; padding: 8px; overflow: auto; background: var(--wash); border-radius: 4px; }
 .markdown pre code { padding: 0; background: none; }
 .markdown blockquote { margin: 6px 0; padding-left: 8px; border-left: 3px solid var(--line); color: var(--muted); }
@@ -149,6 +149,9 @@ tr.selected td { background: var(--wash); }
 .author { color: var(--muted); }
 .author.operator { color: var(--ink); font-weight: 600; }
 .message-body { white-space: pre-wrap; margin-top: 4px; }
+.message-parts { display: grid; gap: 4px; }
+.message-parts .recommended { padding: 0 8px; border-radius: 4px; }
+.message-parts summary { cursor: pointer; }
 /* A thread's question badge; an inbox card of a question shares the class name only. */
 .message-head .question { padding: 0 6px; border-radius: 4px; font-size: 12px; }
 .question.open { color: var(--attention); background: var(--attention-ground); }
@@ -202,7 +205,7 @@ a.card-title:hover { text-decoration: underline; }
 .choices { display: flex; flex-direction: column; margin: 12px 0; border-top: 1px solid var(--line); }
 .card button.choice { display: block; width: 100%; padding: 8.5px 8px; text-align: left; color: var(--ink); background: var(--ground); border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
 .card button.choice:hover { background: var(--wash); }
-.card button.recommended { background: var(--wash); font-weight: 500; }
+.card button.recommended, .message-parts .recommended { background: var(--wash); font-weight: 500; }
 .card button.choice:disabled { color: var(--muted); cursor: default; }
 .rec { color: var(--accent); font-size: 12px; font-weight: 400; }
 .note { display: block; width: 100%; margin: 12px 0; padding: 10px 8px; color: var(--ink); background: var(--wash); border: 0; border-bottom: 1px solid var(--muted); border-radius: 4px 4px 0 0; resize: vertical; }
@@ -229,6 +232,7 @@ a.card-title:hover { text-decoration: underline; }
   .filters label { flex: 1 1 140px; }
   .filters select { flex: 1; min-width: 0; }
   .panel button { padding: 8px 14px; }
+  .message-parts summary { padding: 11px 0; min-height: 44px; min-width: 44px; }
 }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 6px 0; }
 .action-note { flex: 1 1 100%; margin: 0; overflow-wrap: anywhere; }

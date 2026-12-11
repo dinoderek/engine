@@ -36,7 +36,7 @@ func rgbOf(hex string) string {
 // whose elements are set in mono (item IDs, hosts, code and paths).
 var (
 	attentionAllowed = []string{".status.stale", ".banner", ".question.open", ".badge.question", ".sessions-head .need", "tr.needs-feedback td"}
-	monoAllowed      = []string{".id", ".host", ".markdown code"}
+	monoAllowed      = []string{".id", ".host", ".markdown code", ".message-parts code"}
 )
 
 // ledgerPane is one pane's ground, how many of its sides are ruled, its
