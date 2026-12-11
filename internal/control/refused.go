@@ -39,6 +39,8 @@ func ruleField(r Request) error {
 // after it, the pair is placed again once status shows it launchable.
 const RefusedHold = 10 * time.Minute
 
+const repeatedRefusalNoticeAfter = 30 * time.Minute
+
 // Refusal is a host's refusal of a dispatching attempt's launch, which the
 // host made no change for.
 type Refusal struct {
@@ -54,15 +56,13 @@ type Refusal struct {
 	End bool
 }
 
-// Refused records a refused launch on its dispatching attempt, in one
-// transaction: the first refusal's time, the count and the latest reason
-// and cause, the launch no longer in flight (Launching). A refusal to End ends a task's attempt EndRefused, uncounted,
-// returns a running task to todo, and posts one message on the task, as the
-// coordinator's notices are: to the operator unless an earlier attempt of the task ended refused on the same host and
-// harness for the same reason; the next pass places
-// the task again, avoiding that host and harness for RefusedHold. An attempt
-// that is no longer its item's dispatching one, or an item whose version
-// moved, is a 409 that writes nothing. It returns the attempt as recorded.
+// Refused records the first refusal's time, the count, and the latest reason
+// and cause. In the same transaction it clears Launching and, after 30
+// minutes of repeated refusals on the attempt, posts one notice. A task
+// whose refusal ends its dispatch goes back to placement, avoiding the pair
+// for RefusedHold. That refusal tells the operator unless an earlier attempt
+// ended refused on the same pair for the same reason. A stale attempt or
+// item version is a 409 that writes nothing.
 func (s Service) Refused(r Refusal) (Attempt, error) {
 	var out Attempt
 	err := s.write(func(tx *Tx) error {
@@ -77,29 +77,38 @@ func (s Service) Refused(r Refusal) (Attempt, error) {
 		if item.Version != r.Version {
 			return problem(409, "version is %d", item.Version)
 		}
+		now := s.now()
 		if at.Refusals == 0 {
-			at.RefusedSince = s.now()
+			at.RefusedSince = now
 		}
 		at.Refusals++
 		at.Refusal, at.RefusalCause, at.Launching = r.Reason, r.Cause, false
 		if r.End && item.Kind == "task" {
-			at.State, at.Ended, at.Reason = "ended", s.now(), EndRefused
-			item.Version++
-			if item.State == "running" {
-				item.State = "todo"
-			}
-			tx.PutItem(item)
-			told := Request{ID: item.ID}
-			if !refusedBefore(tx, at) {
-				told.Recipient = "operator"
-			}
-			tx.AppendUpdate(Actor{Name: "coordinator", Role: "coordinator"}, told, "say", EndRefused+": "+refusedText(at), s.now())
+			endRefused(tx, item, &at, now)
+		} else if !at.RefusalNoticed && now.Sub(at.RefusedSince) >= repeatedRefusalNoticeAfter {
+			at.RefusalNoticed = true
+			note := NoticeOf(NoticeHost, fmt.Sprintf("Host %s has refused to start this execution for at least 30 minutes. The coordinator keeps retrying.", at.Host), at.Refusal, "")
+			tx.AppendMessage(Actor{Name: "coordinator", Role: "coordinator"}, Request{ID: item.ID, Recipient: "operator"}, "say", note, now)
 		}
 		tx.PutAttempt(at)
 		out = at
 		return nil
 	})
 	return out, err
+}
+
+func endRefused(tx *Tx, item Item, at *Attempt, now time.Time) {
+	at.State, at.Ended, at.Reason = "ended", now, EndRefused
+	item.Version++
+	if item.State == "running" {
+		item.State = "todo"
+	}
+	tx.PutItem(item)
+	told := Request{ID: item.ID}
+	if !refusedBefore(tx, *at) {
+		told.Recipient = "operator"
+	}
+	tx.AppendUpdate(Actor{Name: "coordinator", Role: "coordinator"}, told, "say", EndRefused+": "+refusedText(*at), now)
 }
 
 // WaitForReplay records a keyed dispatch's wait without changing its

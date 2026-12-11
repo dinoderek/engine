@@ -107,7 +107,7 @@ func Spawn(d Deps, r SpawnRequest) (Spawned, error) {
 		return Spawned{}, refuse("%v", err)
 	}
 	u := &undo{repos: repos, clone: clone, runDir: s.runDir, l: s.l, removeAll: os.RemoveAll}
-	wt, err := repos.CreateWorktree(clone, s.Task, s.Resume, s.RunID)
+	wt, err := s.worktree(repos, clone)
 	u.wt = wt
 	var taken *session.BranchTakenError
 	if errors.As(err, &taken) {
@@ -121,6 +121,13 @@ func Spawn(d Deps, r SpawnRequest) (Spawned, error) {
 		return Spawned{}, u.run(err)
 	}
 	return out, nil
+}
+
+func (s spawn) worktree(repos session.Repos, clone session.Clone) (session.Worktree, error) {
+	if s.control != nil && s.control.TaskPlan > 0 {
+		return repos.CreateTaskWorktree(clone, s.control.TaskPlan, s.Task, s.control.Branch)
+	}
+	return repos.CreateWorktree(clone, s.Task, s.Resume, s.RunID)
 }
 
 // open trusts the worktree, writes the run's files and opens its window.

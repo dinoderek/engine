@@ -11,9 +11,9 @@ Load `hosts-and-sessions.md` ("Placement") for harness scoring and host eligibil
 
 ## Dispatch and recovery
 
-Plans share fresh fleet capacity. Before launch, dispatch records the host, harness, key name and worker credential. Restart adopts or replays that identity on the same host. Retry, resume and move keep a keyed attempt’s key and harness. Dispatch resumes the branch if an earlier attempt opened a window. Before launch, the coordinator releases an ended session there once its window is gone. Updates give the placement rule.
+Plans share fleet capacity. Dispatch records the host, harness, key name and worker credential before launch. A restart adopts or replays that identity. Retry, resume and move keep a keyed attempt’s key and harness. For branch selection, load `session-start.md`. Before launch, the coordinator releases an ended session there once its window is gone. Updates give the placement rule.
 
-**A refused dispatch** is recorded, and a stop or move ends it unlaunched (`control-server.md`). A `transient` refusal or a planner’s retries there each pass. A task’s `config` refusal ends the attempt `refused`, returning a running task to `todo`. The update names the host, harness and reason. Replay requires keyed readiness. An uncertain launch keeps its reservation and shows its wait in task and attempt reads. Transient refusals and unresolved dispatches notify once per distinct reason.
+**A refused dispatch** is recorded, and a stop or move ends it unlaunched (`control-server.md`). A `transient` refusal or a planner's retries each pass. At 30 minutes of refusals the operator gets one notice per attempt with the latest reason, and retries continue. A task’s `config` refusal ends it `refused` and returns it to `todo`. Replay requires keyed readiness. An uncertain launch stays reserved, with its wait shown in reads and one notice per distinct error.
 
 The host serializes dispatches by run ID, returning an existing run on replay. A spawn failing before its window opens removes what it made (the run directory; the worktree and branch unless reused), naming any leftover; a run directory with no `run.json` and no window is reused. It uses the host's Git credentials and identity, with isolated clones under `~/.local/share/engine/control-repos`.
 

@@ -74,7 +74,7 @@ An attempt is the session registry: the server's record of a task's or plan's se
 
 To change how a session starts, load `session-start.md`.
 
-A session is named `<repo>-<task>` in its tmux window, run ID and branch; the harness apps title it `t<n> · <title>` (`p<n>` for a planner).
+A session is named `<repo>-<task>` in its tmux window and run ID. The harness apps title it `t<n> · <title>` (`p<n>` for a planner).
 
 ## Seeing and reaching sessions
 

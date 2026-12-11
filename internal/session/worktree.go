@@ -33,15 +33,15 @@ type Worktree struct {
 // branch as its own.
 const runMark = "engineRun"
 
-// TaskName is the session name of a task, <repo>-<task>: the tmux window, the
-// remote-control name, and part of the branch.
+// TaskName is the session name of a task, <repo>-<task>: the tmux window and
+// remote-control name.
 func TaskName(repo Repo, task int) string {
 	return fmt.Sprintf("%s-%d", repo.Name, task)
 }
 
-// Branch is the branch a task's worktree opens on. It carries the session
-// name, so a session can be found from its branch.
-func Branch(repo Repo, task int) string {
+// LegacyBranch is the branch used by standalone runs, planners and task
+// attempts recorded without a branch.
+func LegacyBranch(repo Repo, task int) string {
 	return "task/" + TaskName(repo, task)
 }
 
@@ -75,7 +75,7 @@ func (r Repos) CreateWorktree(clone Clone, task int, resume bool, run string) (W
 	if task < 1 {
 		return Worktree{}, fmt.Errorf("task number must be positive, got %d", task)
 	}
-	branch := Branch(clone.Repo, task)
+	branch := LegacyBranch(clone.Repo, task)
 	unlock, err := lock(clone.Path + ".lock")
 	if err != nil {
 		return Worktree{}, err
@@ -105,6 +105,15 @@ func (r Repos) CreateWorktree(clone Clone, task int, resume bool, run string) (W
 		}
 		tip = strings.TrimSpace(out)
 	}
+	wt, err := r.openWorktree(clone, branch, adopt, tip)
+	if err != nil {
+		return wt, err
+	}
+	return wt, r.mark(clone, branch, run)
+}
+
+func (r Repos) openWorktree(clone Clone, branch string, adopt bool, tip string) (Worktree, error) {
+	var err error
 	if script := filepath.Join(clone.Path, worktreeCommand); r.provides(clone.Path, script, "worktree create") {
 		// The repo's command checks out a local branch that exists as it is.
 		_, err = r.Run(clone.Path, []string{"GIT_TERMINAL_PROMPT=0"}, script, "worktree", "create", branch)
@@ -133,10 +142,7 @@ func (r Repos) CreateWorktree(clone Clone, task int, resume bool, run string) (W
 	case adopt:
 		wt.Head, err = r.checkAtOrigin(clone, path, branch)
 	}
-	if err != nil {
-		return wt, err
-	}
-	return wt, r.mark(clone, branch, run)
+	return wt, err
 }
 
 // mark records run as the branch's (runMark), so a later attempt of the
@@ -258,7 +264,7 @@ func (r Repos) prepareBranch(clone Clone, branch string, resume, own bool) (adop
 	}
 	if path != "" {
 		if own {
-			return false, path, r.adoptOwnWorktree(clone, branch, path)
+			return false, path, r.adoptOwnWorktree(clone, branch, path, false)
 		}
 		if !resume {
 			return false, "", taken("branch %s already has a worktree at %s; release it first", branch, path)
@@ -298,11 +304,8 @@ func (r Repos) prepareBranch(clone Clone, branch string, resume, own bool) (adop
 // files do not block adoption, and a fast-forward may replace one, as any
 // checkout does.
 func (r Repos) adoptWorktree(clone Clone, branch, path string) error {
-	if filepath.Clean(path) == filepath.Clean(clone.Path) {
-		return taken("branch %s is checked out in engine's clone %s; check out its default branch there first", branch, path)
-	}
-	if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
-		return taken("branch %s has a worktree at %s whose folder is gone; run git -C %s worktree prune first", branch, path, clone.Path)
+	if err := checkWorktreePath(clone, branch, path); err != nil {
+		return err
 	}
 	status, err := r.git(path, "status", "--porcelain")
 	if err != nil {
@@ -331,18 +334,18 @@ func (r Repos) adoptWorktree(clone Clone, branch, path string) error {
 // from, whether it diverged or has changes a fast-forward would need to
 // move, since its commits or origin's would be lost; and, like
 // adoptWorktree, engine's clone itself and a worktree whose folder is gone.
-func (r Repos) adoptOwnWorktree(clone Clone, branch, path string) error {
-	if filepath.Clean(path) == filepath.Clean(clone.Path) {
-		return taken("branch %s is checked out in engine's clone %s; check out its default branch there first", branch, path)
-	}
-	if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
-		return taken("branch %s has a worktree at %s whose folder is gone; run git -C %s worktree prune first", branch, path, clone.Path)
+func (r Repos) adoptOwnWorktree(clone Clone, branch, path string, requirePushed bool) error {
+	if err := checkWorktreePath(clone, branch, path); err != nil {
+		return err
 	}
 	status, err := r.git(path, "status", "--porcelain")
 	if err != nil {
 		return fmt.Errorf("read the status of the worktree at %s: %w", path, err)
 	}
 	tip := "refs/remotes/origin/" + branch
+	if requirePushed && !r.pushed(clone, branch, "refs/heads/"+branch) {
+		return taken("branch %s already has a worktree at %s with commits that origin lacks; push them first", branch, path)
+	}
 	switch {
 	case !r.exists(path, tip) || r.ancestor(path, tip, "HEAD"):
 		return nil
@@ -353,6 +356,16 @@ func (r Repos) adoptOwnWorktree(clone Clone, branch, path string) error {
 	}
 	if _, err := r.git(path, "merge", "--ff-only", "--quiet", tip); err != nil {
 		return fmt.Errorf("fast-forward the worktree at %s to %s: %w", path, tip, err)
+	}
+	return nil
+}
+
+func checkWorktreePath(clone Clone, branch, path string) error {
+	if filepath.Clean(path) == filepath.Clean(clone.Path) {
+		return taken("branch %s is checked out in engine's clone %s; check out its default branch there first", branch, path)
+	}
+	if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
+		return taken("branch %s has a worktree at %s whose folder is gone; run git -C %s worktree prune first", branch, path, clone.Path)
 	}
 	return nil
 }

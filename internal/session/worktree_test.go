@@ -14,7 +14,7 @@ func TestTaskNameAndBranch(t *testing.T) {
 	if got := TaskName(repo, 412); got != "engine-412" {
 		t.Errorf("TaskName = %q", got)
 	}
-	if got := Branch(repo, 412); got != "task/engine-412" {
+	if got := LegacyBranch(repo, 412); got != "task/engine-412" {
 		t.Errorf("Branch = %q", got)
 	}
 	if strings.Contains(TaskName(repo, 412), "#") {

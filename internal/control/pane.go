@@ -35,10 +35,10 @@ func PaneMessage(attempt, key string, vouch PaneInput, text string) []byte {
 	return fmt.Appendf(nil, "engine pane input\n%s\n%s\n%s\n%t\n%s", attempt, key, vouch.At.UTC().Format(time.RFC3339Nano), vouch.Transcript, text)
 }
 
-// Started records that the attempt's window opened as window, and the
-// public key, in hex, of its run's pane key, "" for a run that has none.
-func (s Service) Started(id, window, paneKey string) error {
-	return s.setAttempt(id, "running", window, paneKey)
+// Started records the opened window and branch, along with the hex-encoded
+// public pane key, if the run has one.
+func (s Service) Started(id, window, paneKey, branch string) error {
+	return s.setAttempt(id, "running", window, paneKey, branch)
 }
 
 // paneInput records the text the operator typed into the pane of the

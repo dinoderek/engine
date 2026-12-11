@@ -23,6 +23,7 @@ type host struct {
 	status    hostops.Status
 	outage    bool
 	loseReply bool
+	branch    string // the host chose this branch for a first launch, if set
 	calls     int
 	launches  map[string]hostops.ControlRequest
 	released  []string
@@ -80,7 +81,7 @@ func (h *host) ControlSpawn(r hostops.ControlRequest) (hostops.Spawned, error) {
 		if prev.Credential != r.Credential {
 			panic("retry changed credential")
 		}
-		return hostops.Spawned{Window: "@1"}, nil
+		return hostops.Spawned{Window: "@1", Branch: h.branchFor(prev)}, nil
 	}
 	name := fmt.Sprintf("demo-%d", r.Spawn.Task)
 	if h.unresolved {
@@ -102,13 +103,27 @@ func (h *host) ControlSpawn(r hostops.ControlRequest) (hostops.Spawned, error) {
 	// As status does, only the newest run of each name is shown.
 	h.status.Runs = slices.DeleteFunc(h.status.Runs, func(run hostops.Run) bool { return run.Name == name })
 	h.status.Windows = append(h.status.Windows, hostops.Window{Name: name, ID: "@1", Alive: true, State: session.StateWorking, APIKeyName: r.Spawn.APIKeyName})
-	h.status.Runs = append(h.status.Runs, hostops.Run{Name: name, Record: session.Record{RunID: r.Spawn.RunID, Name: name, Tmux: "engine:@1", Harness: r.Spawn.Harness, APIKeyName: r.Spawn.APIKeyName, Spawned: time.Date(2026, 11, 7, 9, 0, 0, 0, time.UTC)}})
+	branch := h.branchFor(r)
+	h.status.Runs = append(h.status.Runs, hostops.Run{Name: name, Record: session.Record{RunID: r.Spawn.RunID, Name: name, Tmux: "engine:@1", Branch: branch, Harness: r.Spawn.Harness, APIKeyName: r.Spawn.APIKeyName, Spawned: time.Date(2026, 11, 7, 9, 0, 0, 0, time.UTC)}})
 	h.status.FreeSlots--
 	if h.loseReply {
 		h.loseReply = false
 		return hostops.Spawned{}, errors.New("response lost")
 	}
-	return hostops.Spawned{Window: "@1"}, nil
+	return hostops.Spawned{Window: "@1", Branch: branch}, nil
+}
+
+func (h *host) branchFor(r hostops.ControlRequest) string {
+	if r.Branch != "" {
+		return r.Branch
+	}
+	if h.branch != "" {
+		return h.branch
+	}
+	if r.TaskPlan > 0 {
+		return session.Branch(r.TaskPlan, r.Spawn.Task)
+	}
+	return ""
 }
 
 func setup(t *testing.T) (*Coordinator, *host, control.Item, control.Item, control.Item) {
@@ -223,6 +238,7 @@ func TestCoordinatorDispatchesWithoutGitHubAndResumesAfterRestart(t *testing.T) 
 func TestUncertainDispatchIsAdoptedWithoutDuplicatingIt(t *testing.T) {
 	c, h, _, _, task := setup(t)
 	h.loseReply = true
+	h.branch = "engine/p2-t3-2"
 	pass(t, c)
 	pass(t, c)
 	st, _ := snapshotOf(c.Service.Store)
@@ -232,8 +248,8 @@ func TestUncertainDispatchIsAdoptedWithoutDuplicatingIt(t *testing.T) {
 	}
 	pass(t, c)
 	st, _ = snapshotOf(c.Service.Store)
-	if h.calls != 1 || len(h.launches) != 1 || st.Attempts[id].State != "running" {
-		t.Fatal("dispatch not adopted")
+	if got := st.Attempts[id]; h.calls != 1 || len(h.launches) != 1 || got.State != "running" || got.Branch != h.branch {
+		t.Fatalf("dispatch or its recorded branch not adopted: %+v", got)
 	}
 }
 

@@ -52,7 +52,7 @@ func TestTheRefusedLaunchQuestionWaitsAsLongAsAStallNotice(t *testing.T) {
 
 // A dispatch its host keeps refusing, for a transient reason, is asked
 // about once it has been refused for ten minutes, not at nine, and never
-// again, with no further notice.
+// again. The separate notice goes out after 30 minutes.
 func TestADispatchRefusedForTenMinutesIsAskedAboutOnce(t *testing.T) {
 	c, h, _, _, task := setup(t)
 	now, start := fixedClock(c)

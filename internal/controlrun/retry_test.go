@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/dinoderek/engine/internal/control"
 	"github.com/dinoderek/engine/internal/hostops"
@@ -71,6 +72,7 @@ func refusedNotices(t *testing.T, c *Coordinator, task control.Item) int {
 
 func TestRetryReleasesTheDeadWindowOfTheEndedAttemptFirst(t *testing.T) {
 	c, h, _, _, task := setup(t)
+	h.branch = "engine/p2-t3-2"
 	first := endFirstAttempt(t, c, h, task, false)
 	pass(t, c)
 	pass(t, c)
@@ -82,8 +84,8 @@ func TestRetryReleasesTheDeadWindowOfTheEndedAttemptFirst(t *testing.T) {
 	if want := []string{h.status.Windows[0].Name}; !slices.Equal(h.released, want) {
 		t.Errorf("released %v, want the task's window once", h.released)
 	}
-	if !h.launches[retry.RunID].Spawn.Resume {
-		t.Error("the retry did not dispatch as a resume")
+	if request := h.launches[retry.RunID]; !request.Spawn.Resume || request.Branch != h.branch || retry.Branch != h.branch {
+		t.Errorf("the retry did not resume the recorded branch: %q requested, %q stored", request.Branch, retry.Branch)
 	}
 	if refusedNotices(t, c, task) != 0 {
 		t.Error("a dispatch the host accepted posted a refusal")
@@ -108,28 +110,38 @@ func TestRetryIsNotDispatchedPastALiveWindow(t *testing.T) {
 }
 
 // A transient refusal is retried on the same host and harness each pass,
-// recorded on the attempt, with one notice per distinct reason and none for
-// a repeat, though another reason came in between.
-func TestATransientRefusalIsNoticedOncePerDistinctReason(t *testing.T) {
+// recorded on the attempt. The latest reason is included in the single
+// notice once the refusals have lasted 30 minutes.
+func TestATransientRefusalNoticesOnceAfterThirtyMinutes(t *testing.T) {
 	c, h, _, _, task := setup(t)
-	endFirstAttempt(t, c, h, task, false)
+	now, start := fixedClock(c)
 	h.refuseCause = hostops.CauseTransient
-	reasons := []string{"branch task/demo-2 already has a worktree with uncommitted changes", "branch task/demo-2 already has a worktree with uncommitted changes",
-		"the worktree is locked", "branch task/demo-2 already has a worktree with uncommitted changes"}
-	for i, reason := range reasons {
-		h.refuse = reason
-		pass(t, c)
-		if n, want := refusedNotices(t, c, task), []int{1, 1, 2, 2}[i]; n != want {
-			t.Fatalf("pass %d: %d refusal notices, want %d", i, n, want)
-		}
+	h.refuse = "a window is open"
+	pass(t, c) // the plan is planned
+	pass(t, c) // first refusal
+	passAt(t, c, now, start, 29*time.Minute, 30*time.Minute-time.Nanosecond)
+	if n := refusedNotices(t, c, task); n != 0 {
+		t.Fatalf("%d refusal notices before 30 minutes", n)
 	}
+	h.refuse = "the worktree is locked"
+	passAt(t, c, now, start, 30*time.Minute)
+	if n := refusedNotices(t, c, task); n != 1 {
+		t.Fatalf("%d refusal notices at 30 minutes, want 1", n)
+	}
+	h.refuse = "the index is locked"
+	passAt(t, c, now, start, 31*time.Minute, time.Hour)
 	st, _ := snapshotOf(c.Service.Store)
 	at := st.Attempts[st.Items[task.ID].Attempt]
-	if at.State != "dispatching" || at.Refusals != len(reasons) || at.Refusal != reasons[3] || at.RefusalCause != hostops.CauseTransient || at.RefusedSince.IsZero() {
+	if at.State != "dispatching" || at.Refusals != 6 || h.calls != 6 || at.Refusal != h.refuse || at.RefusalCause != hostops.CauseTransient || !at.RefusedSince.Equal(start) {
 		t.Fatalf("the refusals were not recorded on one attempt: %+v", at)
 	}
-	if !strings.Contains(lastBody(st, task.ID), "the worktree is locked") {
-		t.Errorf("the notice does not say why the host refused: %q", lastBody(st, task.ID))
+	if n := refusedNotices(t, c, task); n != 1 {
+		t.Errorf("%d refusal notices after another reason, want 1", n)
+	}
+	for _, u := range operatorNotices(t, c, task.ID) {
+		if strings.Contains(u.Lead, "refused to start this execution") && (u.Notice != control.NoticeHost || u.Detail != "the worktree is locked") {
+			t.Errorf("refusal notice has incorrect parts: %+v", u)
+		}
 	}
 	h.refuse = ""
 	pass(t, c)
@@ -156,16 +168,6 @@ func TestAReplayedDispatchNeverReleases(t *testing.T) {
 	if len(h.released) != 1 || h.calls < 3 {
 		t.Errorf("replays released %v over %d dispatch calls, want no release", h.released[1:], h.calls)
 	}
-}
-
-func lastBody(st snapshot, item string) string {
-	body := ""
-	for _, u := range st.Updates {
-		if u.Item == item && strings.Contains(u.Body, "refused to start") {
-			body = u.Body
-		}
-	}
-	return body
 }
 
 func TestReleaseEndedActsOnlyOnAReadThatShowsTheWindowGone(t *testing.T) {

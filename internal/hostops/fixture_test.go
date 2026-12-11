@@ -227,9 +227,11 @@ func (f *tmuxFake) readOnly(t *testing.T) {
 // the worktree's directory, and worktree list shows it afterwards. Every call
 // is recorded, and fail fails the calls whose line contains its key.
 type gitFake struct {
-	calls []string
-	fail  map[string]error
-	added string
+	calls       []string
+	fail        map[string]error
+	added       string
+	addedBranch string
+	refs        string
 	// branch is true when the task's branch already exists in the clone,
 	// with commits of its own.
 	branch bool
@@ -266,6 +268,7 @@ func (f *gitFake) run(_ string, _ []string, name string, args ...string) (string
 		return f.dev, nil
 	case strings.HasSuffix(name, "/dev") && len(args) == 3 && args[1] == "create":
 		f.added, f.made = filepath.Dir(name)+"-worktrees/task-r-7", true
+		f.addedBranch = args[2]
 		return "", os.MkdirAll(f.added, 0o755)
 	case name == "gh":
 		return "", errors.New("unexpected gh call")
@@ -289,9 +292,15 @@ func (f *gitFake) run(_ string, _ []string, name string, args ...string) (string
 		return "", errors.New("exit status 1")
 	case strings.Contains(line, "worktree add"):
 		f.added, f.made = args[len(args)-2], f.made || slices.Contains(args, "-b")
+		f.addedBranch = args[len(args)-1]
+		if branchArg := slices.Index(args, "-b"); branchArg >= 0 {
+			f.addedBranch = args[branchArg+1]
+		}
 		return "", os.MkdirAll(f.added, 0o755)
 	case strings.Contains(line, "worktree list") && f.added != "":
-		return "worktree " + f.added + "\nbranch refs/heads/task/r-7\n", nil
+		return "worktree " + f.added + "\nbranch refs/heads/" + f.addedBranch + "\n", nil
+	case strings.Contains(line, "for-each-ref"):
+		return f.refs, nil
 	}
 	return "", nil
 }

@@ -19,6 +19,10 @@ type ControlRequest struct {
 	Credential string       `json:"credential"`
 	Attempt    string       `json:"attempt"`
 	Remote     string       `json:"remote"`
+	// TaskPlan enables server-owned branch selection for a plan's task.
+	// Branch is the server's recorded branch, empty only for a first launch.
+	TaskPlan int    `json:"task_plan,omitempty"`
+	Branch   string `json:"branch,omitempty"`
 }
 
 // ControlSpawn syncs with ordinary Git credentials and launches a server-owned run.

@@ -4,7 +4,7 @@
 
 The coordinator picks the host (`coordinator.md`); `control-spawn` then:
 
-1. creates the worktree on `task/<repo>-<task>` (the repo's `worktree create`, else `git worktree add`) and marks the branch with its run (`branch.<branch>.engineRun`). A re-dispatch adopts a branch a run of the task marked, window or not, uncommitted work included, fast-forwarded to `origin` when clean and behind; refused when they diverged or `origin` is ahead of uncommitted changes; the kickoff names its head. Before adopting, it removes a `.git/index.lock` no process holds and no git process uses (needs `lsof`), noted in the kickoff; a held lock refuses adoption. An unmarked branch's resume reopens `origin`'s tip;
+1. opens the worktree with the repo's `worktree create` or `git worktree add`. A task's first branch is `engine/p<plan>-t<task>` with the first free `-2`, `-3`, and so on if taken locally or on `origin`. Once its window opens, the attempt records the branch. A resume uses the newest earlier branch record, including from `origin` on a fresh clone. An earlier window without a branch record gives the legacy `task/<repo>-<task>` name, also used by planners. Adoption refuses commits `origin` lacks, or a fast-forward blocked by uncommitted changes. It removes a stale `.git/index.lock` only when `lsof` finds no holder or git process there. The kickoff names the resumed head and any lock removed;
 2. trusts the worktree, and any directory the launch adds, for its harness, and opens the window `<repo>-<task>` in the session `engine`;
 3. runs the launch line at the task's tier with the adapter's flags and a kickoff naming the skill's mode, task or plan, attempt and reviewer model. `ENGINE_*` variables and `ENGINE_UNATTENDED=1` (hands-off) come from `/bin/sh`, or the adapter for a daemon-joined session;
 4. writes `run.json` (`telemetry.md`) before a keyed or daemon-joined window opens, then adds the window target.
@@ -15,4 +15,4 @@ Spawn refuses a missing host file, `hosts.toml` or host entry, an unknown or unr
 
 **Preflight:** `engine start --check` runs `gh auth status`, then a hands-off light-tier session exercising the skill, `gh`, `engine` and `/tmp`; exits 1 if gh failed or the session was denied, stalled or skipped a step.
 
-A moved task resumes on its old host from the kept worktree, uncommitted work too, and elsewhere from `origin`'s branch (`coordinator.md`).
+A move can reuse the kept worktree on the same host, uncommitted work included (`coordinator.md`).

@@ -1,0 +1,131 @@
+package session
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestTaskBranchNames(t *testing.T) {
+	base := Branch(12, 34)
+	if want := "engine/p12-t34"; base != want {
+		t.Fatalf("branch %q, want %q", base, want)
+	}
+	for _, tt := range []struct {
+		taken map[string]bool
+		want  string
+	}{
+		{nil, base},
+		{map[string]bool{base: true}, base + "-2"},
+		{map[string]bool{base: true, base + "-2": true, base + "-4": true}, base + "-3"},
+	} {
+		if got := firstFreeBranch(base, tt.taken); got != tt.want {
+			t.Errorf("with %v taken, chose %s, want %s", tt.taken, got, tt.want)
+		}
+	}
+}
+
+func TestFirstTaskWorktreeSkipsBranchesMadeByHand(t *testing.T) {
+	remote := newRemote(t, "main")
+	tip := remote.commit(t, "main", "base", "base", 0o644)
+	base := Branch(12, 34)
+	mustGit(t, remote.work, "branch", base, tip)
+	mustGit(t, remote.work, "push", "origin", base)
+	r := remote.repos(t)
+	clone := syncTaskRepo(t, r)
+	mustGit(t, clone.Path, "branch", base, tip)
+	mustGit(t, clone.Path, "config", "branch."+base+".engineRun", "r-34-a1")
+	for _, suffix := range []string{"-2", "-3"} {
+		wt, err := r.CreateTaskWorktree(clone, 12, 34, "")
+		if err != nil || wt.Branch != base+suffix || !wt.NewBranch || wt.Adopted {
+			t.Fatalf("first launch with collision: %+v, %v", wt, err)
+		}
+		if got := mustGit(t, wt.Path, "rev-parse", "HEAD"); got != tip {
+			t.Errorf("worktree head %s, want default tip %s", got, tip)
+		}
+		if suffix == "-2" {
+			mustGit(t, clone.Path, "worktree", "remove", wt.Path)
+			mustGit(t, clone.Path, "branch", "-D", wt.Branch)
+			mustGit(t, remote.work, "branch", base+"-2", tip)
+			mustGit(t, remote.work, "push", "origin", base+"-2")
+			clone = syncTaskRepo(t, r)
+		}
+	}
+	if got := mustGit(t, clone.Path, "rev-parse", "refs/heads/"+base); got != tip {
+		t.Errorf("hand-made branch now at %s, want %s", got, tip)
+	}
+}
+
+func TestTaskResumesOnlyOnTheRecordedBranch(t *testing.T) {
+	remote := newRemote(t, "main")
+	tip := remote.commit(t, "main", "base", "base", 0o644)
+	base := Branch(12, 34)
+	recorded := base + "-2"
+	mustGit(t, remote.work, "branch", base, tip)
+	mustGit(t, remote.work, "checkout", "-b", recorded)
+	pushed := remote.commit(t, recorded, "work", "work", 0o644)
+	mustGit(t, remote.work, "push", "origin", base)
+	r := remote.repos(t)
+	clone := syncTaskRepo(t, r)
+	if r.exists(clone.Path, "refs/heads/"+recorded) {
+		t.Fatal("the fresh clone already has a local task branch")
+	}
+	wt, err := r.CreateTaskWorktree(clone, 12, 34, recorded)
+	if err != nil || wt.Branch != recorded || wt.Head != pushed || !wt.Adopted {
+		t.Fatalf("resume from origin: %+v, %v", wt, err)
+	}
+	if err := os.WriteFile(filepath.Join(wt.Path, "draft"), []byte("local draft"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	again, err := r.CreateTaskWorktree(clone, 12, 34, recorded)
+	if err != nil || again.Path != wt.Path || !again.Adopted {
+		t.Fatalf("resume existing worktree: %+v, %v", again, err)
+	}
+	if got := mustGit(t, wt.Path, "status", "--porcelain"); got != "?? draft" {
+		t.Errorf("resume changed local work: %q", got)
+	}
+}
+
+func TestTaskRefusesRecordedBranchWithUnpushedCommits(t *testing.T) {
+	remote := newRemote(t, "main")
+	remote.commit(t, "main", "base", "base", 0o644)
+	r := remote.repos(t)
+	clone := syncTaskRepo(t, r)
+	wt, err := r.CreateTaskWorktree(clone, 12, 34, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustGit(t, wt.Path, "commit", "--allow-empty", "-m", "local work")
+	for _, checkedOut := range []bool{true, false} {
+		if !checkedOut {
+			mustGit(t, clone.Path, "worktree", "remove", wt.Path)
+		}
+		var refusal *BranchTakenError
+		if _, err := r.CreateTaskWorktree(clone, 12, 34, wt.Branch); !errors.As(err, &refusal) || !strings.Contains(err.Error(), "commits that origin lacks") {
+			t.Errorf("checked out %t, error %v", checkedOut, err)
+		}
+	}
+}
+
+func TestTaskRecreatesOnlyItsRecordedNameWhenBranchIsMissing(t *testing.T) {
+	remote := newRemote(t, "main")
+	remote.commit(t, "main", "base", "base", 0o644)
+	r := remote.repos(t)
+	clone := syncTaskRepo(t, r)
+	legacy := LegacyBranch(clone.Repo, 34)
+	wt, err := r.CreateTaskWorktree(clone, 12, 34, legacy)
+	if err != nil || wt.Branch != "task/r-34" || !wt.NewBranch {
+		t.Fatalf("legacy resume: %+v, %v", wt, err)
+	}
+}
+
+func syncTaskRepo(t *testing.T, r Repos) Clone {
+	t.Helper()
+	clone, err := r.Sync(mustRepo(t, "o/r"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return clone
+}
