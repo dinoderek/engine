@@ -35,7 +35,7 @@ func TestPartFields(t *testing.T) {
 		{"a detail on a read", Request{Op: "updates", Parts: Parts{Detail: "x"}}, "only ask and say take"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			err := partFields(tc.r)
+			err := partFields(Actor{Name: "operator", Role: "operator"}, tc.r)
 			if tc.want == "" {
 				if err != nil {
 					t.Fatalf("refused: %v", err)
@@ -205,5 +205,22 @@ func TestAMessageRefusedForItsPartsWritesNothing(t *testing.T) {
 	after := mustSnapshot(t, s)
 	if len(after.Updates) != len(before.Updates) || after.Items[task.ID].State != "running" {
 		t.Fatalf("a refused message wrote: %d updates, task %s", len(after.Updates)-len(before.Updates), after.Items[task.ID].State)
+	}
+}
+
+// The coordinator's notices are never refused for the length of a part: a
+// worker's long detail, lead or next step still is.
+func TestACoordinatorNoticeIsNotRefusedForLength(t *testing.T) {
+	over := func(n int) string { return strings.Repeat("é", n+1) }
+	long := Request{Op: "say", Recipient: "operator", Parts: Parts{Lead: over(LeadRunes), Detail: over(DetailRunes * 4), Next: over(NextRunes)}}
+	if err := partFields(Actor{Name: "coordinator", Role: "coordinator"}, long); err != nil {
+		t.Errorf("the coordinator's notice was refused: %v", err)
+	}
+	if err := partFields(Actor{Name: "a1", Role: "worker"}, long); err == nil {
+		t.Error("a worker's over-long parts were accepted")
+	}
+	noLead := Request{Op: "say", Parts: Parts{Detail: "x"}}
+	if err := partFields(Actor{Name: "coordinator", Role: "coordinator"}, noLead); err == nil {
+		t.Error("a coordinator notice with no lead was accepted")
 	}
 }

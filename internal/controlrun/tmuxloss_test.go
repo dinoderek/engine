@@ -14,6 +14,9 @@ func hostNotices(c *Coordinator) []string {
 	for _, u := range st.Updates {
 		if u.Item == "" && u.Recipient == "operator" {
 			out = append(out, u.Body)
+			if u.Notice != control.NoticeHost || u.Lead != u.Body {
+				out = append(out, "a notice without a host kind, or a lead that is not its body: "+u.Notice)
+			}
 		}
 	}
 	return out
@@ -55,7 +58,7 @@ func TestALostTmuxServerEndsEveryAttemptAsOneEventWithOneNotice(t *testing.T) {
 	if e2.Reason != control.EndEarlyDeath || e2.Early || !e2.HostLost || st.Items[unclaimed.ID].State != "todo" {
 		t.Errorf("the unclaimed attempt: %+v, task %s", e2, st.Items[unclaimed.ID].State)
 	}
-	if got := hostNotices(c); len(got) != 1 || got[0] != "devbox's tmux restarted; 2 tasks will resume" {
+	if got := hostNotices(c); len(got) != 1 || got[0] != "devbox's tmux restarted; 2 tasks will resume." {
 		t.Fatalf("host notices: %q", got)
 	}
 	if got := taskNotices(c, claimed); len(got) != 0 {

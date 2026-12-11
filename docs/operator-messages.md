@@ -17,4 +17,6 @@
   short enough to read on a button.
 - **Authors get words, the server enforces characters.** The skills give
   word limits; the server refuses a part over its character limit, naming
-  the fix. The coordinator's own notices are not refused; they fold.
+  the fix. The coordinator's own notices are not refused; they fold. Their lead
+  is the one sentence the operator acts on; raw errors, output and lists go
+  in the detail, a command to run in the next step.

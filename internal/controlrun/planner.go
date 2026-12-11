@@ -12,9 +12,9 @@ import (
 func (c *Coordinator) plannerEnded(history []control.Attempt, a reconcile.Action, at control.Attempt) error {
 	switch at.Reason {
 	case control.EndVanished:
-		return c.notice(a.Item, "vanished/"+at.ID, a.Text+" after writing tasks; the plan goes on with them")
+		return c.session(a.Item, "vanished/"+at.ID, capital(a.Text)+" after writing tasks; the plan goes on with them.", "")
 	case control.EndEarlyDeath:
-		return c.notice(a.Item, "early/"+at.ID, a.Text+" without writing any task; a new planner is started"+tails([]control.Attempt{at}))
+		return c.session(a.Item, "early/"+at.ID, capital(a.Text)+" without writing any task; a new planner is started.", tails([]control.Attempt{at}))
 	case control.EndFailed:
 		return c.plannerStopped(history, a, at)
 	}
@@ -28,8 +28,9 @@ func (c *Coordinator) plannerStopped(history []control.Attempt, a reconcile.Acti
 	if len(deaths) > 2 {
 		deaths = deaths[len(deaths)-2:]
 	}
-	return c.notice(a.Item, "failed/"+at.ID, a.Text+" without writing any task, for the second time; coordination of the plan stopped. "+
-		"Run the plan again to start a new planner"+tails(deaths))
+	return c.notice(a.Item, "failed/"+at.ID, control.NoticeOf(control.NoticeSession,
+		capital(a.Text)+" without writing any task, for the second time; coordination of the plan stopped.",
+		control.Paragraphs("Run the plan again to start a new planner.", tails(deaths)), "engine run "+a.Item))
 }
 
 // plannerAtLimit tells the operator when a new planner starts after one died
@@ -46,5 +47,5 @@ func (c *Coordinator) plannerAtLimit(history []control.Attempt, a reconcile.Acti
 	if prev.Limited {
 		return nil
 	}
-	return c.notice(a.Item, "limit-death/"+at.ID, a.Text+"; a new planner is started "+limitWhen(at))
+	return c.session(a.Item, "limit-death/"+at.ID, capital(a.Text)+"; a new planner is started "+limitWhen(at)+".", "")
 }

@@ -241,7 +241,7 @@ func TestAPaneAnswerThroughTheHookResolvesTheQuestionAndAnUnsignedOneIsFlagged(t
 	if got := f.get(task.ID); got.State != "running" {
 		t.Errorf("the unsigned answer left the task %s", got.State)
 	}
-	wantIn(t, strings.Join(f.said(task.ID, "say"), "\n"), "may not be the operator's: it is unsigned", "engine task stop "+task.ID)
+	wantIn(t, strings.Join(f.said(task.ID, "say"), "\n"), "may not be the operator's.", "it is unsigned", "engine task stop "+task.ID)
 }
 
 // engine host status --all shows every host from the coordinator's latest

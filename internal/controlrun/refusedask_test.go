@@ -65,8 +65,8 @@ func TestADispatchRefusedForTenMinutesIsAskedAboutOnce(t *testing.T) {
 	}
 	passTo(t, c, now, start, 10*time.Minute)
 	qs := refusedAsks(c)
-	if len(qs) != 1 || !strings.HasPrefix(qs[0].Body, task.ID+" cannot start: devbox refuses claude: window demo-3 is already open.") ||
-		qs[0].Class != "environment" || qs[0].Choices[0] != control.ChoiceWaitFix || *qs[0].Recommended != 0 {
+	if len(qs) != 1 || qs[0].Lead != task.ID+" cannot start: devbox refuses to launch claude." || !strings.HasPrefix(qs[0].Detail, "devbox refused: window demo-3 is already open") ||
+		qs[0].Notice != control.NoticeFleetQuestion || qs[0].Class != "environment" || qs[0].Choices[0] != control.ChoiceWaitFix || *qs[0].Recommended != 0 {
 		t.Fatalf("questions %+v", qs)
 	}
 	passAt(t, c, now, start, 20*time.Minute, time.Hour, 3*time.Hour)
@@ -141,7 +141,7 @@ func TestATaskAnUnlaunchablePairHoldsBackIsAskedAboutAfterTenMinutes(t *testing.
 	}
 	passTo(t, c, now, start, 10*time.Minute)
 	qs := refusedAsks(c)
-	if len(qs) != 1 || !strings.HasPrefix(qs[0].Body, task.ID+" cannot start: devbox refuses claude: "+noClaude+".") {
+	if len(qs) != 1 || qs[0].Lead != task.ID+" cannot start: devbox refuses to launch claude." || !strings.HasPrefix(qs[0].Detail, "devbox refused: "+noClaude) {
 		t.Fatalf("questions %+v", qs)
 	}
 	passTo(t, c, now, start, time.Hour)
@@ -193,7 +193,7 @@ func TestAConfigRefusalWithNoOtherPairIsAskedAboutOnceAcrossItsRetries(t *testin
 	passAt(t, c, now, start, control.RefusedHold, control.RefusedHold+30*time.Second)
 	passTo(t, c, now, start, time.Hour)
 	qs := refusedAsks(c)
-	if len(qs) != 1 || !strings.HasPrefix(qs[0].Body, task.ID+" cannot start: devbox refuses claude: host devbox does not run claude.") || qs[0].Class != "environment" {
+	if len(qs) != 1 || qs[0].Lead != task.ID+" cannot start: devbox refuses to launch claude." || !strings.HasPrefix(qs[0].Detail, "devbox refused: host devbox does not run claude") || qs[0].Class != "environment" {
 		t.Fatalf("questions %+v", qs)
 	}
 	if h.calls < 3 {
@@ -222,7 +222,7 @@ func TestAPlannersRefusedDispatchIsAskedAbout(t *testing.T) {
 	}
 	passTo(t, c, now, start, 10*time.Minute)
 	qs := refusedAsks(c)
-	if len(qs) != 1 || !strings.HasPrefix(qs[0].Body, plan.ID+" cannot start: devbox refuses claude") || qs[0].Choices[1] != "Stop "+plan.ID {
+	if len(qs) != 1 || qs[0].Lead != plan.ID+" cannot start: devbox refuses to launch claude." || qs[0].Choices[1] != "Stop "+plan.ID {
 		t.Fatalf("questions %+v", qs)
 	}
 }
@@ -250,7 +250,7 @@ func TestAFreshRefusalAfterAWaitForSlotsAsksOnlyAfterTenMinutes(t *testing.T) {
 		t.Fatalf("asked within ten minutes of the refusal: %+v, %d calls", qs, h.calls)
 	}
 	passTo(t, c, now, start, 25*time.Minute)
-	if qs := refusedAsks(c); len(qs) != 1 || !strings.HasPrefix(qs[0].Body, task.ID+" cannot start: devbox refuses claude: window demo-3 is already open.") {
+	if qs := refusedAsks(c); len(qs) != 1 || qs[0].Lead != task.ID+" cannot start: devbox refuses to launch claude." || !strings.HasPrefix(qs[0].Detail, "devbox refused: window demo-3 is already open") {
 		t.Errorf("questions %+v", qs)
 	}
 }
@@ -278,7 +278,7 @@ func TestAnOldRefusalDatesNoLaterWait(t *testing.T) {
 		t.Fatalf("asked within ten minutes of the unlaunchable pair: %+v", qs)
 	}
 	passTo(t, c, now, start, time.Hour+11*time.Minute)
-	if qs := refusedAsks(c); len(qs) != 1 || !strings.HasPrefix(qs[0].Body, task.ID+" cannot start: devbox refuses claude: "+noClaude+".") {
+	if qs := refusedAsks(c); len(qs) != 1 || qs[0].Lead != task.ID+" cannot start: devbox refuses to launch claude." || !strings.HasPrefix(qs[0].Detail, "devbox refused: "+noClaude) {
 		t.Errorf("questions %+v", qs)
 	}
 }

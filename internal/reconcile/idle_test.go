@@ -1,9 +1,10 @@
 package reconcile
 
 import (
-	"strings"
 	"testing"
 	"time"
+
+	"github.com/dinoderek/engine/internal/control"
 )
 
 // Only an idle session takes a pointer: one waiting for input, or one that
@@ -75,7 +76,7 @@ func TestReleaseNoticesARunningBackgroundJob(t *testing.T) {
 		t.Fatalf("actions:\n%s", shows(acts))
 	}
 	bg, plain := acts[0], acts[1]
-	if bg.Key != "released/a2" || !strings.Contains(bg.Text, "demo-2 was released, with a background job still running, because its task is done") {
+	if bg.Key != "released/a2" || bg.Parts.Lead != "demo-2 was released, with a background job still running." || bg.Parts.Detail != "It was released because its task is done." || bg.Parts.Notice != control.NoticeSession {
 		t.Errorf("background release %+v", bg)
 	}
 	if plain.Key != "" || plain.Text != "its task is done" {

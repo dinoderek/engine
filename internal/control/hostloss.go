@@ -74,8 +74,8 @@ func (s Service) SawTmux(host string, read TmuxRead, alive func(*Tx, Attempt) bo
 			tx.PutHost(host, rec)
 		}
 		if marked > 0 {
-			tx.AppendUpdate(Actor{Name: "coordinator", Role: "coordinator"}, Request{Recipient: "operator"}, "say",
-				fmt.Sprintf("%s's tmux restarted; %d tasks will resume", host, marked), s.now())
+			tx.AppendMessage(Actor{Name: "coordinator", Role: "coordinator"}, Request{Recipient: "operator"}, "say",
+				NoticeOf(NoticeHost, fmt.Sprintf("%s's tmux restarted; %d tasks will resume.", host, marked), "", ""), s.now())
 		}
 		return nil
 	})

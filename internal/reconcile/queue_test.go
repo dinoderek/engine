@@ -20,7 +20,7 @@ func showStep(s control.QueueStep) []string {
 	for _, f := range []struct {
 		on   bool
 		text string
-	}{{s.Kind != "", s.Kind}, {s.Notice != "", "notice"}, {s.Done, "done"}} {
+	}{{s.Kind != "", s.Kind}, {s.Notice.Lead != "", "notice"}, {s.Done, "done"}} {
 		if f.on {
 			out = append(out, f.text)
 		}
@@ -193,7 +193,7 @@ func TestQueueRefusalsTellBoth(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			s := c.acts[0].Step
 			if s.Kind != control.MergeRefused || s.To != nil || !strings.Contains(s.Text, "request the merge again") ||
-				!strings.Contains(s.Notice, head.PR) {
+				!strings.Contains(control.JoinParts(s.Notice), head.PR) {
 				t.Fatalf("step %+v", s)
 			}
 			for _, w := range c.want {

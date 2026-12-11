@@ -69,7 +69,7 @@ func TestAHostWideLossDuringAnUpgradeAlsoReportsEachDeathAsABug(t *testing.T) {
 	h.status.Windows, h.status.TmuxStart = nil, 2000
 	pass(t, c)
 	st, _ := snapshotOf(c.Service.Store)
-	if got := hostNotices(c); len(got) != 1 || got[0] != "devbox's tmux restarted; 2 tasks will resume" {
+	if got := hostNotices(c); len(got) != 1 || got[0] != "devbox's tmux restarted; 2 tasks will resume." {
 		t.Fatalf("host notices: %q", got)
 	}
 	for _, task := range []control.Item{claimed, unclaimed} {

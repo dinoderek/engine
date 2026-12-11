@@ -133,7 +133,7 @@ func TestQueueStepAppliesOnlyToTheEntryItRead(t *testing.T) {
 	}
 	checked := from
 	checked.CheckedAt = time.Unix(1700000000, 0).UTC()
-	if ok, err := s.QueueStep(QueueStep{From: from, To: &checked, Kind: "say", Text: "told", Notice: "noted"}); err != nil || !ok {
+	if ok, err := s.QueueStep(QueueStep{From: from, To: &checked, Kind: "say", Text: "told", Notice: NoticeOf(NoticeGeneric, "noted", "", "")}); err != nil || !ok {
 		t.Fatal(ok, err)
 	}
 	st := mustSnapshot(t, s)

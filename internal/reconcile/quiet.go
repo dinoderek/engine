@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/dinoderek/engine/internal/control"
 )
 
 // quiets flags each claimed task session (planners are flagged in planStep)
@@ -32,25 +34,25 @@ func quiet(v View, t Item) []Action {
 	if s == nil || !s.Quiet(v.Now, QuietWait) || s.Flagged(s.LastActivity) {
 		return nil
 	}
-	a := notice(t, fmt.Sprintf("quiet/%s/%d", t.Current.ID, s.LastActivity.Unix()), quietText(t, *s, v.Now))
+	a := notice(t, fmt.Sprintf("quiet/%s/%d", t.Current.ID, s.LastActivity.Unix()), quietNotice(t, *s, v.Now))
 	a.Attempt, a.Stalled = t.Current.ID, s.LastActivity
 	return []Action{a}
 }
 
-// quietText is the notice of a hung session: who, where, for how long, its
-// screen, and the ways out. Nothing is stopped. A planner's ways out are the
-// plan's.
-func quietText(t Item, s Session, now time.Time) string {
-	var b strings.Builder
-	fmt.Fprintf(&b, "%s (%s) on %s is working but has shown no activity for %s, since %s: it may be hung.",
+// quietNotice is the notice of a hung session: who, where, for how long
+// (the lead), its screen and the ways out (the detail), and how to look.
+// Nothing is stopped. A planner's ways out are the plan's.
+func quietNotice(t Item, s Session, now time.Time) control.Parts {
+	lead := fmt.Sprintf("%s (%s) on %s is working but has shown no activity for %s, since %s: it may be hung.",
 		s.Name, t.ID, s.Host, now.Sub(s.LastActivity).Truncate(time.Minute), s.LastActivity.UTC().Format(time.RFC3339))
-	if screen := strings.TrimRight(s.Screen, "\n"); screen != "" {
-		fmt.Fprintf(&b, "\n\nIts last screen lines:\n%s", screen)
+	screen := ""
+	if lines := strings.TrimRight(s.Screen, "\n"); lines != "" {
+		screen = "Its last screen lines:\n" + lines
 	}
 	ways := "engine task stop %[1]s, or engine task move %[1]s"
 	if t.Kind == "plan" {
 		ways = "engine plan stop %[1]s"
 	}
-	fmt.Fprintf(&b, "\n\nLook: engine attach %[1]s. Nudge it: engine tell %[1]s <text>. Or "+ways+". Nothing was stopped.", t.ID)
-	return b.String()
+	return control.NoticeOf(control.NoticeSession, lead, control.Paragraphs(screen,
+		fmt.Sprintf("Nudge it: engine tell %[1]s <text>. Or "+ways+". Nothing was stopped.", t.ID)), "engine attach "+t.ID)
 }
