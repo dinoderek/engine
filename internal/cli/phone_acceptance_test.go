@@ -49,7 +49,7 @@ type phone struct {
 	message          int // the session's message to the operator
 	stopFirstLoop    func()
 	firstQ, secondQ  int64 // their Telegram messages
-	digest           int64 // the operator messages' digest
+	digest           int64 // the session's message to the operator, sent alone
 	recommendedFirst int
 }
 
@@ -237,6 +237,20 @@ func eventually(t *testing.T, what string, cond func() bool) {
 	}
 }
 
+// styles are a sent message's buttons' styles, empty for none.
+func styles(c botCall) []string {
+	var out []string
+	markup, _ := c.Body["reply_markup"].(map[string]any)
+	rows, _ := markup["inline_keyboard"].([]any)
+	for _, row := range rows {
+		for _, b := range row.([]any) {
+			style, _ := b.(map[string]any)["style"].(string)
+			out = append(out, style)
+		}
+	}
+	return out
+}
+
 // buttons are a sent message's buttons: each one's text and callback data.
 func buttons(c botCall) []string {
 	var out []string
@@ -262,20 +276,21 @@ func (p *phone) telegramAlerts() {
 		t.Fatal(err)
 	}
 	p.message = say.Updates[0].ID
-	eventually(t, "the digest", func() bool { return len(p.tg.sent("sendMessage")) >= 2 })
+	eventually(t, "the session's message", func() bool { return len(p.tg.sent("sendMessage")) >= 2 })
 	sends := p.tg.sent("sendMessage")
 	alert, digest := sends[0], sends[1]
 	p.firstQ, p.digest = p.tg.message(0), p.tg.message(1)
 	text, _ := alert.Body["text"].(string)
-	for _, want := range []string{p.task.ID + " Docs pass", "Class: review", "Merge the docs pass?", dashboardURL} {
+	for _, want := range []string{"❓ <b>Review</b> · " + p.task.ID + " Docs pass", "Merge the docs pass?", dashboardURL} {
 		check(t, strings.Contains(text, want), "the alert lacks %q: %q", want, text)
 	}
 	q := fmt.Sprintf("q:%d:", p.first)
-	check(t, strings.Join(buttons(alert), " ") == "Hold="+q+"0 ★ Merge now="+q+"1 Close the task="+q+"2", "the alert's buttons: %v", buttons(alert))
+	check(t, strings.Join(buttons(alert), " ") == "Hold="+q+"0 Merge now="+q+"1 Close the task="+q+"2", "the alert's buttons: %v", buttons(alert))
+	check(t, strings.Join(styles(alert), ",") == ",success,", "the alert's button styles: %v", styles(alert))
 	check(t, alert.Body["disable_notification"] == false && alert.Body["chat_id"] == float64(operatorChat), "the alert is audible, to the chat: %v", alert.Body)
 	dtext, _ := digest.Body["text"].(string)
 	check(t, strings.Contains(dtext, "Docs are green and waiting.") && len(buttons(digest)) == 0 && digest.Body["disable_notification"] == true,
-		"the message goes as a silent digest: %v", digest.Body)
+		"the session's message goes alone and silent: %v", digest.Body)
 
 	// A restart neither resends nor skips: the server reopens its store, and
 	// the question asked before the new loop starts is the only send after it.
@@ -288,7 +303,7 @@ func (p *phone) telegramAlerts() {
 	sends = p.tg.sent("sendMessage")
 	p.secondQ = p.tg.message(2)
 	text, _ = sends[2].Body["text"].(string)
-	check(t, len(sends) == 3 && strings.Contains(text, "Is the wording right?") && strings.Contains(text, "Class: product"),
+	check(t, len(sends) == 3 && strings.Contains(text, "Is the wording right?") && strings.Contains(text, "❓ <b>Product</b>"),
 		"after the restart: %d sends, the last %q", len(sends), text)
 
 	// With no chat or token configured, the server starts no Telegram work.
@@ -317,7 +332,7 @@ func (p *phone) tapAnswers() {
 	got := p.answers("resolved", p.first)
 	check(t, len(got) == 1 && got[0] == "Merge now", "a redelivered tap resolved %q, want Merge now once", got)
 	edits := p.tg.edits(p.firstQ)
-	check(t, len(edits) > 0 && strings.HasSuffix(edits[len(edits)-1], "\n\nAnswered: Merge now"), "the tapped message's edits: %q", edits)
+	check(t, len(edits) > 0 && strings.HasSuffix(edits[len(edits)-1], "\n\n✅ Answered: Merge now"), "the tapped message's edits: %q", edits)
 	check(t, len(p.answers("resolved", p.second)) == 0 && len(p.tg.edits(p.secondQ)) == 0, "a tap from another chat changed the second question")
 }
 
