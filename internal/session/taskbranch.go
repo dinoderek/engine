@@ -93,7 +93,7 @@ func (r Repos) freeTaskBranch(clone Clone, base string) (string, error) {
 }
 
 func (r Repos) openClaimedWorktree(clone Clone, branch, tip string) (Worktree, error) {
-	wt, err := r.openWorktree(clone, branch, true, tip)
+	wt, err := r.openWorktree(clone, branch, true, tip, true)
 	if err == nil {
 		wt.Adopted, wt.Head, wt.NewBranch, wt.ClaimedTip = false, "", true, tip
 		wt.TaskBranch = true
@@ -101,6 +101,10 @@ func (r Repos) openClaimedWorktree(clone Clone, branch, tip string) (Worktree, e
 	}
 	if wt.Created {
 		return Worktree{}, keepFailedCheckout(err, branch, wt.Path)
+	}
+	var alias *BranchTakenError
+	if errors.As(err, &alias) {
+		return Worktree{}, err
 	}
 	return Worktree{}, errors.Join(err, r.deleteClaim(clone, branch, tip))
 }
@@ -182,6 +186,9 @@ func (r Repos) resumeTaskWorktree(clone Clone, branch string) (Worktree, error) 
 	if _, err := r.git(clone.Path, "check-ref-format", local); err != nil {
 		return Worktree{}, taken("recorded branch %q is invalid", branch)
 	}
+	if err := r.checkDirectTaskRef(clone, branch); err != nil {
+		return Worktree{}, err
+	}
 	path, err := r.worktreeOf(clone, branch)
 	if err != nil {
 		return Worktree{}, err
@@ -193,6 +200,13 @@ func (r Repos) resumeTaskWorktree(clone Clone, branch string) (Worktree, error) 
 		return r.reopenMissingBranch(clone, branch)
 	}
 	return r.openRecordedWorktree(clone, branch)
+}
+
+func (r Repos) checkDirectTaskRef(clone Clone, branch string) error {
+	if target, err := r.git(clone.Path, "symbolic-ref", "--quiet", "refs/heads/"+branch); err == nil && target != "" {
+		return taken("task branch %s is a symbolic ref to %s; keep that branch and restore a direct ref before retrying", branch, target)
+	}
+	return nil
 }
 
 func (r Repos) reopenMissingBranch(clone Clone, branch string) (Worktree, error) {
@@ -237,7 +251,7 @@ func (r Repos) openRecordedWorktree(clone Clone, branch string) (Worktree, error
 	if !r.pushed(clone, branch, tip) {
 		return Worktree{}, taken("branch %s in %s has commits that origin lacks; push them first", branch, clone.Path)
 	}
-	wt, err := r.openWorktree(clone, branch, true, tip)
+	wt, err := r.openWorktree(clone, branch, true, tip, true)
 	wt.TaskBranch = true
 	if err != nil {
 		return wt, err
@@ -249,6 +263,9 @@ func (r Repos) openRecordedWorktree(clone Clone, branch string) (Worktree, error
 
 func (r Repos) resumeCheckedOut(clone Clone, branch, path string) (Worktree, error) {
 	if err := checkWorktreePath(clone, branch, path); err != nil {
+		return Worktree{}, err
+	}
+	if err := r.checkDirectTaskRef(clone, branch); err != nil {
 		return Worktree{}, err
 	}
 	stale, err := r.clearStaleLock(clone, branch, true)

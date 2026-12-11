@@ -419,6 +419,42 @@ func raceRecordedRef(t *testing.T, local bool) {
 	}
 }
 
+func TestTaskWorktreesRefuseSymbolicBranchRefs(t *testing.T) {
+	t.Run("recorded branch", func(t *testing.T) { refuseTaskAlias(t, true) })
+	t.Run("new claim", func(t *testing.T) { refuseTaskAlias(t, false) })
+}
+
+func refuseTaskAlias(t *testing.T, resume bool) {
+	t.Helper()
+	remote := newRemote(t, "main")
+	tip := remote.commit(t, "main", "base", "base", 0o644)
+	r := remote.repos(t)
+	clone := syncTaskRepo(t, r)
+	branch := Branch(12, 34)
+	ref, target := "refs/heads/"+branch, "refs/heads/foreign"
+	mustGit(t, clone.Path, "branch", "foreign", tip)
+	recorded := ""
+	if resume {
+		mustGit(t, clone.Path, "symbolic-ref", ref, target)
+		recorded = branch
+	} else {
+		if err := os.WriteFile(filepath.Join(clone.Path, "dev"), []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		r.Probe = func(dir string, _ []string, _ string, _ ...string) (string, error) {
+			mustGit(t, dir, "symbolic-ref", ref, target)
+			return "worktree create", nil
+		}
+	}
+	var refusal *BranchTakenError
+	if _, err := r.CreateTaskWorktree(clone, 12, 34, recorded); !errors.As(err, &refusal) || !strings.Contains(refusal.Reason, target) {
+		t.Fatalf("symbolic task branch: %v", err)
+	}
+	if path, err := r.worktreeOf(clone, "foreign"); err != nil || path != "" {
+		t.Errorf("unrecorded branch got a worktree at %q: %v", path, err)
+	}
+}
+
 func TestTaskRecreatesOnlyItsRecordedNameWhenBranchIsMissing(t *testing.T) {
 	remote := newRemote(t, "main")
 	remote.commit(t, "main", "base", "base", 0o644)

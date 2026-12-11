@@ -95,16 +95,23 @@ func (r Repos) CreateWorktree(clone Clone, task int, resume bool, run string) (W
 		}
 		tip = strings.TrimSpace(out)
 	}
-	wt, err := r.openWorktree(clone, branch, adopt, tip)
+	wt, err := r.openWorktree(clone, branch, adopt, tip, false)
 	if err != nil {
 		return wt, err
 	}
 	return wt, r.mark(clone, branch, run)
 }
 
-func (r Repos) openWorktree(clone Clone, branch string, adopt bool, tip string) (Worktree, error) {
+func (r Repos) openWorktree(clone Clone, branch string, adopt bool, tip string, taskBranch bool) (Worktree, error) {
 	var err error
-	if script := filepath.Join(clone.Path, worktreeCommand); r.provides(clone.Path, script, "worktree create") {
+	script := filepath.Join(clone.Path, worktreeCommand)
+	provided := r.provides(clone.Path, script, "worktree create")
+	if taskBranch {
+		if err := r.checkDirectTaskRef(clone, branch); err != nil {
+			return Worktree{}, err
+		}
+	}
+	if provided {
 		// The repo's command checks out a local branch that exists as it is.
 		_, err = r.Run(clone.Path, []string{"GIT_TERMINAL_PROMPT=0"}, script, "worktree", "create", branch)
 	} else {
