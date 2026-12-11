@@ -23,6 +23,8 @@ type apiError struct {
 	Code      int
 	Retry     time.Duration
 	Unchanged bool
+	// Unparsed is Telegram refusing a message's HTML.
+	Unparsed bool
 }
 
 func (e *apiError) Error() string { return fmt.Sprintf("Telegram API error %d", e.Code) }
@@ -68,7 +70,8 @@ func (b Bot) call(ctx context.Context, method string, payload, result any) error
 		return errors.New("invalid Telegram response")
 	}
 	if resp.StatusCode != 200 || !envelope.OK {
-		return &apiError{Code: max(resp.StatusCode, envelope.Code), Retry: time.Duration(envelope.Parameters.Retry) * time.Second, Unchanged: strings.HasPrefix(envelope.Description, "Bad Request: message is not modified")}
+		return &apiError{Code: max(resp.StatusCode, envelope.Code), Retry: time.Duration(envelope.Parameters.Retry) * time.Second, Unchanged: strings.HasPrefix(envelope.Description, "Bad Request: message is not modified"),
+			Unparsed: strings.Contains(envelope.Description, "can't parse entities")}
 	}
 	if result != nil {
 		if err = json.Unmarshal(envelope.Result, result); err != nil {
@@ -115,11 +118,27 @@ func (b Bot) Updates(ctx context.Context, offset int64, timeout int) ([]Incoming
 	return updates, err
 }
 
-// Send sends text to chat as an audible message with no buttons, for a caller
-// that never polls the bot.
+// message sends or edits a message whose text is HTML, with link previews
+// off. When Telegram cannot parse the HTML, it sends the same message again
+// as plain text, so the message is never lost.
+func (b Bot) message(ctx context.Context, method string, payload map[string]any, result any) error {
+	payload["parse_mode"] = "HTML"
+	payload["link_preview_options"] = map[string]bool{"is_disabled": true}
+	err := b.call(ctx, method, payload, result)
+	var api *apiError
+	if errors.As(err, &api) && api.Unparsed {
+		delete(payload, "parse_mode")
+		payload["text"] = plain(payload["text"].(string))
+		err = b.call(ctx, method, payload, result)
+	}
+	return err
+}
+
+// Send sends HTML text to chat as an audible message with no buttons, for a
+// caller that never polls the bot.
 func (b Bot) Send(ctx context.Context, chat int64, text string) error {
 	var msg Message
-	err := b.call(ctx, "sendMessage", map[string]any{"chat_id": chat, "text": text}, &msg)
+	err := b.message(ctx, "sendMessage", map[string]any{"chat_id": chat, "text": text}, &msg)
 	if err == nil && msg.ID == 0 {
 		err = errors.New("telegram send returned no message ID")
 	}

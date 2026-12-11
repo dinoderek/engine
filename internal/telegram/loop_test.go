@@ -22,6 +22,9 @@ type botServer struct {
 	updates  []Incoming
 	next     int
 	onCall   func(string, map[string]any)
+	// unparsed is how many HTML messages to refuse as unparsable; plain
+	// counts the plain-text messages sent after a refusal.
+	unparsed, plain int
 }
 
 func (f *botServer) setFailures(method string, count int) {
@@ -46,6 +49,26 @@ func fakeBot(t *testing.T) (Bot, *botServer) {
 			f.onCall(method, body)
 		}
 		w.Header().Set("Content-Type", "application/json")
+		if method == "sendMessage" || method == "editMessageText" {
+			// Every send and edit turns previews off, and is HTML unless it
+			// follows a refusal of its HTML.
+			previews, _ := body["link_preview_options"].(map[string]any)
+			if previews["is_disabled"] != true {
+				t.Errorf("%s with previews on: %v", method, body)
+			}
+			switch {
+			case body["parse_mode"] == "HTML" && f.unparsed > 0:
+				f.unparsed--
+				f.plain++
+				_, _ = fmt.Fprint(w, `{"ok":false,"error_code":400,"description":"Bad Request: can't parse entities: unexpected end tag"}`)
+				return
+			case body["parse_mode"] == "HTML":
+			case f.plain > 0:
+				f.plain--
+			default:
+				t.Errorf("%s is not HTML: %v", method, body)
+			}
+		}
 		if f.failures[method] > 0 {
 			f.failures[method]--
 			_, _ = fmt.Fprint(w, `{"ok":false,"error_code":500}`)
@@ -165,7 +188,7 @@ func TestQuestionSendsOnceRetriesAndRestarts(t *testing.T) {
 		t.Fatalf("sends %+v", f.calls)
 	}
 	body := f.calls["sendMessage"][1]
-	if body["disable_notification"] != false || strings.Contains(body["text"].(string), "<b>") || body["parse_mode"] != nil {
+	if body["disable_notification"] != false || !strings.HasPrefix(body["text"].(string), "❓ <b>Product</b> · p2 Plan\nQuestion &lt;plain&gt;") || body["parse_mode"] != "HTML" {
 		t.Fatal(body)
 	}
 	rows, _, _, _ = deliveries(store)
@@ -194,7 +217,7 @@ func TestDigestBatchesRateLimitsAndEditsAcknowledgements(t *testing.T) {
 		t.Fatalf("calls %+v", f.calls)
 	}
 	text := f.calls["editMessageText"][0]["text"].(string)
-	if !strings.Contains(text, "one\nAcknowledged") || !strings.Contains(text, "two") {
+	if !strings.Contains(text, "✓ ℹ️ <b>Notice</b> · p2 Plan\none") || !strings.Contains(text, "\n\nℹ️ <b>Notice</b> · p2 Plan\ntwo") {
 		t.Fatal(text)
 	}
 	pass(t, l, instant.Add(time.Minute))

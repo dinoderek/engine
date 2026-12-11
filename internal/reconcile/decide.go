@@ -294,5 +294,5 @@ func summary(v View) control.Parts {
 	for _, t := range v.Tasks {
 		lines = append(lines, fmt.Sprintf("%s: %s %s", t.ID, t.Title, t.PR))
 	}
-	return control.NoticeOf(control.NoticePlanComplete, "Every task is complete.", strings.Join(lines, "\n"), "")
+	return control.NoticeOf(control.NoticePlanComplete, control.PlanCompleteLead, strings.Join(lines, "\n"), "")
 }

@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
@@ -12,6 +13,10 @@ import (
 )
 
 var operator = control.Actor{Name: "operator", Role: "operator"}
+
+// answerRunes is the most of an answer a question's edit shows; answered
+// cuts it further to fit Telegram's limit.
+const answerRunes = 1000
 
 // Loop runs beside the coordinator, sharing its command service and store.
 // mu serializes delivery edits with callback edits, never with coordinator work.
@@ -114,14 +119,14 @@ func (l *Loop) Pass(ctx context.Context, now time.Time) error {
 		if !ok {
 			continue
 		}
-		if !u.RequiresReply {
-			d.Text = info(u)
+		if !u.RequiresReply && !fromAgent(u) {
+			d.Text = info(u, l.Dashboard)
 			if digestFits(append(infos, d)) {
 				infos = append(infos, d)
 			}
 			continue
 		}
-		if err = l.sendQuestion(ctx, u, d); err != nil {
+		if err = l.sendAlone(ctx, u, d); err != nil {
 			return errors.Join(settleErr, err)
 		}
 	}
@@ -140,14 +145,14 @@ func (l *Loop) Pass(ctx context.Context, now time.Time) error {
 
 func (l *Loop) send(ctx context.Context, text string, keys keyboard, silent bool) (int64, error) {
 	var msg Message
-	err := l.Bot.call(ctx, "sendMessage", map[string]any{"chat_id": l.Chat, "text": text, "reply_markup": keys, "disable_notification": silent}, &msg)
+	err := l.Bot.message(ctx, "sendMessage", map[string]any{"chat_id": l.Chat, "text": text, "reply_markup": keys, "disable_notification": silent}, &msg)
 	if err == nil && msg.ID == 0 {
 		err = errors.New("telegram send returned no message ID")
 	}
 	return msg.ID, err
 }
 func (l *Loop) edit(ctx context.Context, message int64, text string) error {
-	err := l.Bot.call(ctx, "editMessageText", map[string]any{"chat_id": l.Chat, "message_id": message, "text": text, "reply_markup": keyboard{Rows: [][]button{}}}, nil)
+	err := l.Bot.message(ctx, "editMessageText", map[string]any{"chat_id": l.Chat, "message_id": message, "text": text, "reply_markup": keyboard{Rows: [][]button{}}}, nil)
 	var api *apiError
 	if errors.As(err, &api) && api.Unchanged {
 		return nil
@@ -201,7 +206,7 @@ func (l *Loop) answer(question control.Update) (string, error) {
 		for _, u := range out.Updates {
 			after = u.ID
 			if u.ReplyTo == question.ID && (u.Kind == "resolved" || u.Kind == "pane-answer") {
-				return "Answered: " + clip(u.Body, 1000), nil
+				return "Answered: " + clip(strings.Join(strings.Fields(u.Body), " "), answerRunes), nil
 			}
 		}
 		if len(out.Updates) < 200 {
@@ -293,7 +298,7 @@ func (l *Loop) tap(ctx context.Context, c Callback) error {
 	if err = l.Service.Store.SaveTelegram([]control.TelegramDelivery{*delivery}, 0, time.Time{}); err != nil {
 		return err
 	}
-	if err = l.edit(ctx, delivery.Message, delivery.Text+"\n\n"+status); err == nil {
+	if err = l.edit(ctx, delivery.Message, answered(delivery.Text, status)); err == nil {
 		delivery.Settled = true
 		err = l.Service.Store.SaveTelegram([]control.TelegramDelivery{*delivery}, 0, time.Time{})
 	}
@@ -330,9 +335,11 @@ func (l *Loop) stage(rows []control.TelegramDelivery, all []control.Update) ([]c
 	return append(rows, staged...), nil
 }
 
-func (l *Loop) sendQuestion(ctx context.Context, u control.Update, d control.TelegramDelivery) error {
+// sendAlone sends u as its own message: a question audible with its
+// buttons, an agent's message to the operator silent.
+func (l *Loop) sendAlone(ctx context.Context, u control.Update, d control.TelegramDelivery) error {
 	text, keys := question(u, l.Dashboard)
-	message, err := l.send(ctx, text, keys, false)
+	message, err := l.send(ctx, text, keys, !u.RequiresReply)
 	if err != nil {
 		return err
 	}
@@ -342,16 +349,25 @@ func (l *Loop) sendQuestion(ctx context.Context, u control.Update, d control.Tel
 
 func (l *Loop) settlementText(group []control.TelegramDelivery) (string, error) {
 	if group[0].Status != "" {
-		return group[0].Text + "\n\n" + group[0].Status, nil
+		return answered(group[0].Text, group[0].Status), nil
 	}
 	// The immutable question remains readable after leaving the inbox.
 	out, err := l.Service.Execute(operator, control.Request{Op: "updates", After: group[0].Update - 1})
 	if err != nil {
 		return "", err
 	}
-	if len(out.Updates) == 0 || out.Updates[0].ID != group[0].Update || !out.Updates[0].RequiresReply {
+	if len(out.Updates) == 0 || out.Updates[0].ID != group[0].Update {
 		return digest(group), nil
 	}
-	answer, err := l.answer(out.Updates[0])
-	return group[0].Text + "\n\n" + answer, err
+	u := out.Updates[0]
+	if !u.RequiresReply {
+		// An agent's message went alone once messages were HTML; before,
+		// it shared a digest.
+		if len(group) == 1 && fromAgent(u) && rendered(group[0].Text) {
+			return "✓ " + stored(group[0].Text), nil
+		}
+		return digest(group), nil
+	}
+	answer, err := l.answer(u)
+	return answered(group[0].Text, answer), err
 }

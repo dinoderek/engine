@@ -129,8 +129,12 @@ func TestWatchAlertsTheChatWhenTheServerStopsAnswering(t *testing.T) {
 	if len(c.reqs) != 3 || c.reqs[0].Op != "list" || c.reqs[0].State != "repo" {
 		t.Errorf("calls %+v", c.reqs)
 	}
-	if len(*sent) != 1 || (*sent)[0]["chat_id"] != float64(42) || !strings.HasPrefix((*sent)[0]["text"].(string), "Engine server on devbox is not answering") {
+	if len(*sent) != 1 || (*sent)[0]["chat_id"] != float64(42) || !strings.HasPrefix((*sent)[0]["text"].(string), "🚨 <b>Engine server down</b> · devbox") {
 		t.Errorf("sent %v", *sent)
+	}
+	previews, _ := (*sent)[0]["link_preview_options"].(map[string]any)
+	if (*sent)[0]["parse_mode"] != "HTML" || previews["is_disabled"] != true {
+		t.Errorf("the down message is not HTML with previews off: %v", (*sent)[0])
 	}
 	if !strings.Contains(errOut.String(), "calling the server on devbox every 1m0s") || strings.Contains(errOut.String(), botToken) {
 		t.Errorf("stderr %q", errOut.String())
@@ -171,5 +175,37 @@ func TestWatchCannotStart(t *testing.T) {
 				t.Errorf("exit %d, %q; want %q", code, errOut.String(), tc.want)
 			}
 		})
+	}
+}
+
+// The down and back messages both go out as HTML with link previews off.
+func TestWatchSendsDownAndBackAsHTMLWithoutPreviews(t *testing.T) {
+	h := home(t, 0o600)
+	s, sent := bot(t)
+	c := &caller{err: errors.New("context deadline exceeded")}
+	var errOut strings.Builder
+	e := env(h, c, s.URL, 3, &errOut)
+	n := 0
+	e.Wait = func(context.Context, time.Duration) bool {
+		n++
+		if n == 2 {
+			c.mu.Lock()
+			c.err = nil
+			c.mu.Unlock()
+		}
+		return n < 3
+	}
+	if code := Main([]string{"--chat", "42"}, e); code != 0 {
+		t.Fatalf("exit %d: %s", code, errOut.String())
+	}
+	if len(*sent) != 2 {
+		t.Fatalf("sent %v", *sent)
+	}
+	for i, prefix := range []string{"🚨 <b>Engine server down</b>", "✅ <b>Engine server answers again</b>"} {
+		msg := (*sent)[i]
+		previews, _ := msg["link_preview_options"].(map[string]any)
+		if !strings.HasPrefix(msg["text"].(string), prefix) || msg["parse_mode"] != "HTML" || previews["is_disabled"] != true {
+			t.Errorf("message %d: %v", i, msg)
+		}
 	}
 }

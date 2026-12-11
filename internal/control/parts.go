@@ -47,6 +47,10 @@ const (
 	NoticeCleanup       = "cleanup"
 )
 
+// PlanCompleteLead opens the coordinator's notice on a plan whose every task
+// is done; each line after it is a task and its PR.
+const PlanCompleteLead = "Every task is complete."
+
 // NoticeKinds are the notice kinds a message may carry, a closed set.
 var NoticeKinds = []string{NoticeQuestion, NoticeFleetQuestion, NoticeRulings, NoticeWarning,
 	NoticeSession, NoticePlanComplete, NoticeHost, NoticeGeneric, NoticeCleanup}
