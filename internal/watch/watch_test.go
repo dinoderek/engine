@@ -66,8 +66,8 @@ func (r *rig) passes(t *testing.T, n int) {
 	}
 }
 
-const wantDown = "Engine server on devbox is not answering since 2026-11-22 17:03 UTC.\n" +
-	"Diagnose it: engine server status\nRestart it: engine server restart"
+const wantDown = "🚨 <b>Engine server down</b> · devbox since 2026-11-22 17:03 UTC\n" +
+	"Diagnose it: <code>engine server status</code>\nRestart it: <code>engine server restart</code>"
 
 func TestOneFailureSendsNothing(t *testing.T) {
 	r := newRig(t)
@@ -95,7 +95,7 @@ func TestTwoFailuresInARowSendOneMessageWithTheCommands(t *testing.T) {
 	}
 	r.up = true
 	r.passes(t, 3)
-	want := "Engine server on devbox answers again; it was not answering since 2026-11-22 17:03 UTC."
+	want := "✅ <b>Engine server answers again</b> · devbox, down since 2026-11-22 17:03 UTC"
 	if len(r.sent) != 2 || r.sent[1] != want {
 		t.Errorf("recovery sent %q, want one more: %q", r.sent, want)
 	}
@@ -250,7 +250,7 @@ func TestAnOutageAfterAnUnsentRecoveryKeepsItsSince(t *testing.T) {
 	_ = r.pass(t)
 	r.up, r.sendErr = true, nil
 	r.passes(t, 1)
-	want := "Engine server on devbox answers again; it was not answering since 2026-11-22 17:02 UTC."
+	want := "✅ <b>Engine server answers again</b> · devbox, down since 2026-11-22 17:02 UTC"
 	if len(r.sent) != 2 || r.sent[1] != want {
 		t.Errorf("sent %q, want the recovery %q", r.sent, want)
 	}
@@ -270,5 +270,15 @@ func TestAStaleFailureStartsAFreshStreak(t *testing.T) {
 	r.passes(t, 1)
 	if len(r.sent) != 1 || !strings.Contains(r.sent[0], "since 2026-11-23 01:03 UTC") {
 		t.Errorf("sent %q", r.sent)
+	}
+}
+
+// A host name is escaped, so the message stays valid HTML.
+func TestMessagesEscapeTheHost(t *testing.T) {
+	at := time.Date(2026, 11, 22, 17, 3, 0, 0, time.UTC)
+	for _, msg := range []string{DownMessage("a<b&c", at), UpMessage("a<b&c", at)} {
+		if !strings.Contains(msg, "a&lt;b&amp;c") || strings.Contains(msg, "a<b") {
+			t.Errorf("host not escaped: %q", msg)
+		}
 	}
 }

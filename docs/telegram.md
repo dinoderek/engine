@@ -37,13 +37,18 @@ messages go to Telegram, so choose a bot and private chat you control.
 
 ## Alerts and answers
 
-Each open question gets its own audible message: item ID and title, or for a
-fleet question `Host <name>`, hard-stop class,
-plain question text truncated to 1000 Unicode characters, and the configured
-dashboard link when present.
-Each choice gets a button; a star marks the recommendation. An unreachable
-host's question has three: wait (starred), move its tasks, stop them. A usage
-limit's has two: wait for the reset, and the move. Questions without
+Messages are HTML, one template per notice kind, each opening with a one-line
+header: icon, kind, item or host, title. When changing what a message shows,
+folds or cuts, load `operator-messages.md`. Every value is escaped; when
+Telegram refuses a message's HTML, the same message is sent again as plain
+text. Every send and edit turns link previews off.
+Each open question gets its own audible message, and an agent's message to
+the operator its own silent one, both with the configured dashboard link when
+present. Each choice gets a button with the choice's text: the recommendation
+is styled `success`, and a coordinator choice that stops or moves work
+`danger`. An unreachable host's question has three: wait (recommended), move
+its tasks, stop them. A usage limit's has two: wait for the reset, and the
+move. Questions without
 choices can be answered through the CLI or session. Links use `dashboard_url`
 exactly; it accepts an HTTP(S) origin without credentials, a path other than
 `/`, a query or a fragment. The API address never determines the dashboard link.
@@ -53,8 +58,8 @@ message. It resolves with the choice's exact text. A callback's request key is
 stable, so redelivery records the answer once. The message loses its buttons and
 shows the answer; a question settled elsewhere shows “Already answered” when
 tapped. A question answered through another surface is also edited to show its
-answer. Informational messages are batched into one silent digest at most once
-per minute; acknowledged entries are marked in that digest.
+answer. The coordinator's notices are batched into one silent digest at most
+once per minute. An acknowledged entry, or agent message, gains a leading ✓.
 
 Delivery scans run every five seconds. Callback polling waits up to twenty
 seconds, independently of scans and coordinator passes. Failed requests retry
@@ -94,9 +99,9 @@ Rerun setup after re-pairing or updating engine, which reloads the agent.
 
 Every minute the watcher makes one authenticated call through the operator's
 client, bounded at 30 seconds, so a listener whose commands hang counts as
-down. Two failures in a row send one audible message, "Engine server on
-`<host>` is not answering since `<time>`", followed by `engine server status`
-and `engine server restart`. More failures send nothing more; the first
+down. Two failures in a row send one audible message, "Engine server
+down", with `<host>`, since when, and the commands `engine server status` and
+`engine server restart`, in the alerts' HTML header style. More failures send nothing more; the first
 answer after that sends one "answers again" message. A message that fails to
 send is retried on the next call. A failure more than two minutes after the
 last one starts a new streak, as after the Mac sleeps. An `engine upgrade`

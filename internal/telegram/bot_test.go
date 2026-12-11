@@ -62,7 +62,7 @@ func TestEditAlreadyAppliedIsSuccessful(t *testing.T) {
 	}
 }
 
-func TestSendPostsPlainTextToTheChat(t *testing.T) {
+func TestSendPostsHTMLWithoutPreviewsToTheChat(t *testing.T) {
 	var got map[string]any
 	var path string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -72,11 +72,50 @@ func TestSendPostsPlainTextToTheChat(t *testing.T) {
 	}))
 	defer server.Close()
 	bot := Bot{Token: "123:secret", BaseURL: server.URL}
-	if err := bot.Send(context.Background(), 42, "down"); err != nil {
+	if err := bot.Send(context.Background(), 42, "<b>down</b>"); err != nil {
 		t.Fatal(err)
 	}
-	if path != "/bot123:secret/sendMessage" || got["chat_id"] != float64(42) || got["text"] != "down" || len(got) != 2 {
+	previews, _ := got["link_preview_options"].(map[string]any)
+	if path != "/bot123:secret/sendMessage" || got["chat_id"] != float64(42) || got["text"] != "<b>down</b>" ||
+		got["parse_mode"] != "HTML" || previews["is_disabled"] != true || len(got) != 4 {
 		t.Errorf("sent %s %v", path, got)
+	}
+}
+
+// A message whose HTML Telegram refuses is sent again as the same text,
+// plain.
+func TestSendResendsRefusedHTMLAsPlainText(t *testing.T) {
+	var sent []map[string]any
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		sent = append(sent, body)
+		if body["parse_mode"] == "HTML" {
+			_, _ = fmt.Fprint(w, `{"ok":false,"error_code":400,"description":"Bad Request: can't parse entities: Unsupported start tag"}`)
+			return
+		}
+		_, _ = fmt.Fprint(w, `{"ok":true,"result":{"message_id":7}}`)
+	}))
+	defer server.Close()
+	if err := (Bot{Token: "t", BaseURL: server.URL}).Send(context.Background(), 1, "🚨 <b>down</b> &lt;x&gt; &amp; y"); err != nil {
+		t.Fatal(err)
+	}
+	previews, _ := sent[len(sent)-1]["link_preview_options"].(map[string]any)
+	if len(sent) != 2 || sent[1]["text"] != "🚨 down <x> & y" || sent[1]["parse_mode"] != nil || previews["is_disabled"] != true {
+		t.Errorf("sent %v", sent)
+	}
+}
+
+// Any other refusal is not retried as plain text.
+func TestSendDoesNotResendOtherRefusals(t *testing.T) {
+	calls := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls++
+		_, _ = fmt.Fprint(w, `{"ok":false,"error_code":400,"description":"Bad Request: chat not found"}`)
+	}))
+	defer server.Close()
+	if err := (Bot{Token: "t", BaseURL: server.URL}).Send(context.Background(), 1, "x"); err == nil || calls != 1 {
+		t.Errorf("err %v after %d calls", err, calls)
 	}
 }
 
