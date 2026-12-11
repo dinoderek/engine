@@ -63,7 +63,7 @@ func (t *Tx) AppendUpdate(a Actor, r Request, kind, body string, now time.Time) 
 	}
 	u := Update{ID: last + 1, Item: r.ID, Author: a.Name, At: now.UTC(), Kind: kind, Body: body,
 		Recipient: r.Recipient, ReplyTo: r.ReplyTo, RequiresReply: r.RequiresReply,
-		Choices: r.Choices, Recommended: r.Recommended, Class: r.Class}
+		Choices: r.Choices, Recommended: r.Recommended, Class: r.Class, Parts: r.Parts}
 	if item, ok := t.Item(r.ID); ok {
 		u.Snapshot = slim(item)
 	}

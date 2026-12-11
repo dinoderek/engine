@@ -40,7 +40,7 @@
 
 ## Always load
 
-Read these at each session start:
+Read at session start:
 
 - `docs/project-brief.md`: what engine is, its state, scope and stack.
 - `docs/architecture.md`: components, layers and binding decisions.
@@ -64,6 +64,7 @@ Read these at each session start:
 | changes host config, placement, attempts or session access | `docs/hosts-and-sessions.md` |
 | changes how a session is started: worktree, window, launch, preflight | `docs/session-start.md` |
 | changes updates, questions, pane answers or the inbox | `docs/operator-inbox.md` |
+| changes an operator message's parts, limits or rendering | `docs/operator-messages.md` |
 | changes a harness adapter or what the core asks of one | `docs/harnesses.md` |
 | changes the prompt hook, the typed-text log or how pane answers reach the server | `docs/pane-input.md` |
 | changes a harness launch line or tier, or the rules for them | `docs/launch-lines.md` |
@@ -73,7 +74,7 @@ Read these at each session start:
 | sets up GitHub access, notifications, harness sign-in or a host | `docs/operator-setup.md` |
 | changes what a target repo must provide, or the shape of this file or the doc rules | `docs/project-context.md` |
 | changes a Go, tool or Action version, or handles a Dependabot PR | `docs/versions.md` |
-| decides something not yet settled | the drafts in `design/`; never cite them |
+| decides something not yet settled | the drafts in `design/` |
 
 ## Docs
 
@@ -99,8 +100,8 @@ place per fact and keeping docs true: those are yours and the reviewer's.
 ## Workflow: worktree to merge
 
 Build a task with the `build` skill (`plugins/engine/skills/build/SKILL.md`).
-This repo sets the default mode: **hands-off**. A build that names no mode
-merges on green without asking. Its repo specifics:
+Default mode: **hands-off**: a build naming no mode merges on green
+without asking. Its repo specifics:
 
 - **Worktree:** `./dev worktree create <type>/<topic>` from the main checkout;
   `./dev worktree release <branch>` at cleanup.

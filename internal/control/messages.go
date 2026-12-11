@@ -36,6 +36,12 @@ func (s Service) messages(tx *Tx, a Actor, r Request) (Response, error) {
 			return Response{}, problem(400, "use ask for a response requirement")
 		}
 	}
+	if r.Op == "ask" || r.Op == "say" {
+		var err error
+		if r.Body, err = messageBody(a, r); err != nil {
+			return Response{}, err
+		}
+	}
 	if kind != "acknowledged" && r.Body == "" {
 		return Response{}, problem(400, "message body is required")
 	}

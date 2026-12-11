@@ -15,7 +15,7 @@ credential file and attempt ID (`ENGINE_SERVER_URL`,
 - `engine task state <id> --version <n> --state <state> [--pr <url>]` changes
   state; plans use `engine plan state`.
 - `engine tell <id> <text>` posts a message on your task or its plan, and
-  wakes the sessions waiting on it. `engine ask <id> <text>` asks the operator,
+  wakes the sessions waiting on it. `engine ask <id> <lead> --why <text>` asks the operator,
   on your task or its plan, and holds your task in `needs-human`.
   `tell --operator` sends the operator's inbox a message that needs no answer.
 
@@ -30,7 +30,7 @@ Follow `plan.md`, "Breakdown". On a resumed attempt, reuse the cards
   dependencies and owner card IDs in **Decided** with `engine task edit <task>
   --version <n> --depends <id>,<id>`, which replaces every field: resend the
   title, body file, requires, harness, tier and API key name.
-- **Ask** a blocking question with `engine ask <plan> <text>` and wait.
+- **Ask** a blocking question with `engine ask <plan> <lead> --why <text>` and wait.
 - **Finish.** When `engine lint <plan>` passes, run `engine plan state
   <plan> --version <n> --state planned`. Then end the session: inside tmux
   (`$TMUX_PANE`), close your window with `cd "$HOME" && tmux
@@ -96,8 +96,10 @@ still failed names its request key, so rerun it with `--request-key <key>`.
    people use, or a shape another task builds on, within what the design
    covers; a contract change it does not cover is a hard stop. Anything else
    is not a ruling (`build`, "Decisions").
-3. **One digest per task.** Send every `review` ruling at once, just before the merge request, without waiting for a read: `engine tell <task>
-   --operator <digest>`. Repeat it in the PR body. Each ruling:
+3. **One digest per task.** Send every `review` ruling at once, just before
+   the merge request, without waiting for a read: one `engine tell <task>
+   --operator <digest>` of at most 4000 characters, its first paragraph the
+   lead. Repeat it in the PR body. Each ruling:
 
    ```text
    Ruling (risk: review): <decision>
@@ -116,7 +118,7 @@ The classes and "Ask once" are `build`'s (`hard-stops.md`). Here:
 - **Look in the server first:** `engine updates` on the task and its plan. A `resolved` update deciding the same root cause covers
   you: cite its sequence in the PR body and carry on. An open plan question
   holds only new dispatches and its asker, not you; if it is your root cause, `engine ask <task>`, citing its sequence in the question and PR body.
-- **Ask on your own task by default:** `engine ask <task> <question>`, then end
+- **Ask on your own task by default:** `engine ask <task> <lead> --why <text>`, then end
   your turn.
 - **A plan question needs a proved-red default branch:** ask it once with
   `engine ask <plan> <question>`. It holds your task and the plan's new

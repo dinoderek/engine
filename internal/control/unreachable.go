@@ -14,11 +14,16 @@ const UnreachableAsk = 15 * time.Minute
 // The choices of an unreachable host's fleet question, the recommended one
 // first, and what the question resolves as when its host answers first.
 const (
-	ChoiceWait         = "Wait, and resume when it returns"
-	ChoiceMove         = "Move its tasks to other hosts"
+	ChoiceWait         = "Wait for it"
+	ChoiceMove         = "Move its tasks"
 	ChoiceStop         = "Stop its tasks"
 	ResolutionReturned = "returned"
 )
+
+// oldChoiceMove is the move's text in a question asked before choices fit
+// ChoiceRunes: an answer to one still moves. The old wait ran nothing, as
+// any answer that is no choice does, and the stop kept its text.
+const oldChoiceMove = "Move its tasks to other hosts"
 
 // coordinatorActor is the author of what the coordinator writes. Acting on
 // the operator's answer, it carries the operator's role (actOnAnswer).
@@ -138,7 +143,7 @@ func (s Service) actOnAnswer(tx *Tx, host string) error {
 	as := Actor{Name: coordinatorActor.Name, Role: "operator"}
 	var moved, left []string
 	switch answer {
-	case ChoiceMove:
+	case ChoiceMove, oldChoiceMove:
 		out, err := s.moveHost(tx, as, Request{Op: "host-move", ID: host, Move: &MoveRequest{Confirm: true}})
 		note, err := refusedNote(err, by, "move the tasks of "+host)
 		if err != nil {

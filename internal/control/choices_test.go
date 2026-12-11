@@ -29,7 +29,7 @@ func TestQuestionFields(t *testing.T) {
 		{"the most choices", Request{Op: "ask", Choices: []string{"1", "2", "3", "4", "5", "6"}}, ""},
 		{"the longest choice", Request{Op: "ask", Choices: []string{long}}, ""},
 		{"too many choices", Request{Op: "ask", Choices: []string{"1", "2", "3", "4", "5", "6", "7"}}, "at most 6 choices, not 7"},
-		{"a choice too long", Request{Op: "ask", Choices: []string{"ok", long + "x"}}, "choice 1 has 81 characters"},
+		{"a choice too long", Request{Op: "ask", Choices: []string{"ok", long + "x"}}, "choice 1 has 29 characters"},
 		{"a blank choice", Request{Op: "ask", Choices: []string{" "}}, "choice 0 is blank"},
 		{"a choice of two lines", Request{Op: "ask", Choices: []string{"one\ntwo"}}, "must be one line"},
 		{"a repeated choice", Request{Op: "ask", Choices: []string{"a", "b", "a"}}, "choice 2 repeats"},
@@ -100,7 +100,7 @@ func TestAQuestionsChoicesRecommendationAndClassReachEveryRead(t *testing.T) {
 	task := newTask(t, s, repo.ID, plan.ID)
 	approve(t, s, plan)
 	worker, _ := dispatch(t, s, task)
-	choices := []string{"Drop the column, then backfill", "Keep it"}
+	choices := []string{"Drop it, then backfill", "Keep it"}
 	ask := Request{Op: "ask", Choices: choices, Recommended: index(0), Class: "data"}
 	want := func(where string, got []string, rec *int, class string) {
 		t.Helper()

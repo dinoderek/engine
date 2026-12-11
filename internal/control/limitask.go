@@ -9,11 +9,15 @@ import (
 	"time"
 )
 
-// The first choice of a limit question, and what the coordinator resolves
-// one as when no session it covers is limited any more, or when a question
-// covering more sessions replaces it.
+// The choices of a limit question: the wait, then the move of one session
+// or of several. An answer is matched to the move the question itself
+// stored, so one asked with an older text still moves. Then what the
+// coordinator resolves one as when no session it covers is limited any
+// more, or when a question covering more sessions replaces it.
 const (
 	ChoiceWaitReset      = "Wait for the reset"
+	ChoiceMoveOne        = "Move it now"
+	ChoiceMoveThem       = "Move them to other hosts"
 	ResolutionNoLimit    = "no longer limited or movable"
 	ResolutionSuperseded = "superseded"
 )
@@ -161,7 +165,7 @@ func (s Service) askLimit(tx *Tx, read LimitRead) LimitAsk {
 	}
 	var body, move string
 	if ask.Group {
-		move = "Move them to other hosts"
+		move = ChoiceMoveThem
 		body = fmt.Sprintf("%s are at %s's limit on %s until %s.\n\n"+
 			"Wait: each resumes on its own after the reset, as with no answer. "+
 			"Move: `engine host move %s --harness %s` pauses %s, every harness, until `engine host resume %s`, "+
@@ -169,7 +173,7 @@ func (s Service) askLimit(tx *Tx, read LimitRead) LimitAsk {
 			strings.Join(read.Tasks, ", "), read.Harness, read.Host, until, read.Host, read.Harness, read.Host, read.Host, read.Harness)
 	} else {
 		ask.MoveHost, ask.MoveHarness = read.MoveHost, read.MoveHarness
-		move = fmt.Sprintf("Move to %s on %s", read.MoveHarness, read.MoveHost)
+		move = ChoiceMoveOne
 		from := "keeping its worktree"
 		if read.MoveHost != read.Host {
 			from = "from what its branch has on origin, once its window here pushes it"

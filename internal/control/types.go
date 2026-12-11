@@ -198,6 +198,9 @@ type Update struct {
 	// is about. A fleet question has no item, so it holds no task or plan
 	// (unreachable.go).
 	Host string `json:"host,omitempty"`
+	// Parts are an ask's or a say's message parts, when it was written with
+	// them; PartsOf gives a renderer the parts of any message.
+	Parts
 }
 
 // QueueEntry is a task's place in its repository's merge queue, from its
@@ -274,6 +277,9 @@ type Request struct {
 	Choices     []string `json:"choices,omitempty"`
 	Recommended *int     `json:"recommended,omitempty"`
 	Class       string   `json:"class,omitempty"`
+	// Parts are an ask's or a say's message parts, which take the place of
+	// its body; every other operation refuses them (partFields).
+	Parts
 	// Rule is the placement rule that picked a claim's harness
 	// (DispatchRules); every other operation refuses it.
 	Rule string `json:"rule,omitempty"`
