@@ -80,16 +80,19 @@ func TestAnEditOfAStoredPlainDeliveryStaysValidHTML(t *testing.T) {
 	l, f, plan := testLoop(t)
 	q := ask(t, l, plan)
 	note := sayAs(t, l, coordinatorActor, plan, "note")
+	agent := sayAs(t, l, agentActor, plan, "agent")
 	pass(t, l, instant)
 	old := []control.TelegramDelivery{
 		{Update: q.ID, Message: 11, Text: "p2 Plan\nClass: product\n\nQuestion <plain> & </blockquote>"},
 		{Update: note.ID, Message: 12, Text: "p2 Plan\nnote <b>"},
+		{Update: agent.ID, Message: 13, Text: "p2 Plan\nagent"},
 	}
 	if err := l.Service.Store.SaveTelegram(old, 0, time.Time{}); err != nil {
 		t.Fatal(err)
 	}
 	command(t, l.Service, control.Request{Op: "resolve", ReplyTo: q.ID, Body: "a < b"})
 	command(t, l.Service, control.Request{Op: "ack", ReplyTo: note.ID})
+	command(t, l.Service, control.Request{Op: "ack", ReplyTo: agent.ID})
 	pass(t, l, instant)
 	edits := map[float64]string{}
 	for _, e := range f.calls["editMessageText"] {
@@ -101,6 +104,10 @@ func TestAnEditOfAStoredPlainDeliveryStaysValidHTML(t *testing.T) {
 	}
 	if edits[12] != "ℹ️ <b>Engine notices</b>\n\n✓ p2 Plan\nnote &lt;b&gt;" {
 		t.Errorf("digest edit %q", edits[12])
+	}
+	// An agent's message shared a digest before; it keeps the digest's title.
+	if edits[13] != "ℹ️ <b>Engine notices</b>\n\n✓ p2 Plan\nagent" {
+		t.Errorf("old agent digest edit %q", edits[13])
 	}
 }
 
@@ -119,7 +126,7 @@ func TestAMessageOverTheLimitEndsWithTheDashboardPointer(t *testing.T) {
 	}
 	text := sent[1]["text"].(string)
 	balanced(t, text)
-	if !strings.HasSuffix(text, "…</blockquote>\n\n<i>Cut at "+strconv.Itoa(entryLimit)+" characters; the whole message is on the dashboard: https://dashboard.test</i>") ||
+	if !strings.HasSuffix(text, "…</blockquote>\n\nCut at "+strconv.Itoa(entryLimit)+" characters; the whole message is on the dashboard: https://dashboard.test") ||
 		units(plain(text)) > MessageLimit {
 		t.Errorf("cut digest ends %q", text[len(text)-200:])
 	}

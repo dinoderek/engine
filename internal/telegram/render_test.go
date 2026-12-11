@@ -146,7 +146,7 @@ func checkHostile(t *testing.T, u control.Update, dashboard string) {
 	if n := units(plain(text)); n > MessageLimit {
 		t.Errorf("update %d shows %d characters", u.ID, n)
 	}
-	if !strings.Contains(text, "Cut at 4000 characters") || !strings.HasSuffix(text, "</i>") {
+	if !strings.Contains(text, "Cut at 4000 characters") || !strings.HasPrefix(text[strings.LastIndex(text, "\n\n"):], "\n\nCut at ") {
 		t.Errorf("update %d is cut without its pointer: %q", u.ID, text[len(text)-200:])
 	}
 	if dashboard != "" && !strings.Contains(text, "on the dashboard: "+dashboard) {
@@ -237,7 +237,7 @@ func TestHeadersFallBackAndCutTheTitle(t *testing.T) {
 		{control.Update{Item: "t9", Author: "coordinator", Body: "x"}, "ℹ️ <b>Notice</b> · t9"},
 		{control.Update{Author: "coordinator", Body: "x"}, "ℹ️ <b>Notice</b>"},
 		{control.Update{Item: "t9", Author: "coordinator", Snapshot: &control.Item{Title: strings.Repeat("long ", 30)}, Body: "x"},
-			"ℹ️ <b>Notice</b> · t9 long long long long long long long long long long long long…"},
+			"ℹ️ <b>Notice</b> · t9 long long long long long long long long long long long long long…"},
 		{control.Update{Item: "t9", Author: "coordinator", Snapshot: &control.Item{Title: strings.Repeat("spaced \n\t ", 30)}, Body: "x"},
 			"ℹ️ <b>Notice</b> · t9 spaced spaced spaced spaced spaced spaced spaced spaced spaced…"},
 		{control.Update{Item: "t9", Author: "coordinator", RequiresReply: true, Body: "x"}, "❓ <b>Question</b> · t9"},
@@ -255,15 +255,18 @@ func TestACutLandsOutsideTagsWithAPointer(t *testing.T) {
 	u := control.Update{ID: 4, Item: "t9", Author: "coordinator", Snapshot: taskT9,
 		Parts: control.Parts{Lead: "Lead.", Detail: strings.Repeat("ab ", 1500)}}
 	text := info(u, "")
-	if !strings.HasSuffix(text, "…</blockquote>\n\n<i>Cut at "+strconv.Itoa(entryLimit)+" characters; read it whole with <code>engine updates t9</code></i>") {
+	if !strings.HasSuffix(text, "…</blockquote>\n\nCut at "+strconv.Itoa(entryLimit)+" characters; read it whole with <code>engine updates t9</code>") {
 		t.Errorf("cut %q", text[len(text)-150:])
 	}
 	fleet := control.Update{ID: 6, Author: "coordinator", Host: "mac", RequiresReply: true, Body: strings.Repeat("x", 5000)}
-	if text, _ := question(fleet, ""); !strings.HasSuffix(text, "<code>engine inbox</code></i>") {
+	if text, _ := question(fleet, ""); !strings.HasSuffix(text, "<code>engine inbox</code>") {
 		t.Errorf("fleet cut %q", text[len(text)-150:])
 	}
 	if got := cutUnits("one two three", 9); got != "one two…" {
 		t.Errorf("cut at a word: %q", got)
+	}
+	if got := cutUnits("one two three", 8); got != "one two…" {
+		t.Errorf("cut at a word's end: %q", got)
 	}
 	if got := cutUnits("abcdefgh", 4); got != "abc…" {
 		t.Errorf("cut mid-word: %q", got)

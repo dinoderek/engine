@@ -123,7 +123,8 @@ func cutUnits(s string, room int) string {
 		end++
 	}
 	head := string(runes[:end])
-	if i := strings.LastIndexFunc(head, unicode.IsSpace); i > 0 {
+	atWord := end < len(runes) && unicode.IsSpace(runes[end])
+	if i := strings.LastIndexFunc(head, unicode.IsSpace); i > 0 && !atWord {
 		head = head[:i]
 	}
 	return strings.TrimRightFunc(head, unicode.IsSpace) + "…"
@@ -144,10 +145,18 @@ const (
 // stored is a stored delivery's text as HTML: as it is when it was rendered
 // as HTML, escaped when it was stored as plain text.
 func stored(text string) string {
-	for _, icon := range icons {
-		if strings.HasPrefix(text, icon+" <b>") {
-			return text
-		}
+	if rendered(text) {
+		return text
 	}
 	return html.EscapeString(text)
+}
+
+// rendered reports whether a stored delivery's text was rendered as HTML.
+func rendered(text string) bool {
+	for _, icon := range icons {
+		if strings.HasPrefix(text, icon+" <b>") {
+			return true
+		}
+	}
+	return false
 }

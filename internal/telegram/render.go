@@ -170,7 +170,7 @@ func pointer(u control.Update, dashboard string, limit int) section {
 	if dashboard != "" {
 		where = "the whole message is on the dashboard: " + dashboard
 	}
-	return section{sep: "\n\n", open: "<i>", text: "Cut at " + strconv.Itoa(limit) + " characters; " + where, close: "</i>"}
+	return section{sep: "\n\n", text: "Cut at " + strconv.Itoa(limit) + " characters; " + where}
 }
 
 // labelled is a template that shows a message's parts under a fixed label.

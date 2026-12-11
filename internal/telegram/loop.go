@@ -361,7 +361,9 @@ func (l *Loop) settlementText(group []control.TelegramDelivery) (string, error) 
 	}
 	u := out.Updates[0]
 	if !u.RequiresReply {
-		if len(group) == 1 && fromAgent(u) {
+		// An agent's message went alone once messages were HTML; before,
+		// it shared a digest.
+		if len(group) == 1 && fromAgent(u) && rendered(group[0].Text) {
 			return "✓ " + stored(group[0].Text), nil
 		}
 		return digest(group), nil
