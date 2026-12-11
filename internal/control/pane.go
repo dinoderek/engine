@@ -85,9 +85,10 @@ func (s Service) paneInput(tx *Tx, a Actor, r Request) (Response, error) {
 		if tx.item(item).Kind == "plan" {
 			stop = "engine plan stop " + item + " --version <n>"
 		}
-		note := fmt.Sprintf("Pane input %d on %s may not be the operator's: %s. It is recorded and %s. If you did not type it, stop it (%s) or tell its session your answer (engine tell %s).",
-			u.ID, item, strings.Join(doubts, ", and "), outcome, stop, item)
-		out.Updates = append(out.Updates, tx.AppendUpdate(Actor{Name: "coordinator", Role: "coordinator"}, Request{ID: item, Recipient: "operator"}, "say", note, s.now()))
+		note := NoticeOf(NoticeWarning,
+			fmt.Sprintf("Pane input %d on %s may not be the operator's. It is recorded and %s.", u.ID, item, outcome),
+			fmt.Sprintf("%s. If you did not type it, stop it or tell its session your answer (engine tell %s).", strings.Join(doubts, ", and "), item), stop)
+		out.Updates = append(out.Updates, tx.AppendMessage(Actor{Name: "coordinator", Role: "coordinator"}, Request{ID: item, Recipient: "operator"}, "say", note, s.now()))
 	}
 	return out, nil
 }

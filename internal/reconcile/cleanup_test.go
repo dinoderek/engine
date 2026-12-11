@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/dinoderek/engine/internal/control"
 )
@@ -42,7 +43,7 @@ func TestAfterMerge(t *testing.T) {
 		want []string
 	}{
 		{"cleaned and idle: released at once", view(plan("planned"), cleaned(merged(waiting(0), time.Minute), "")), []string{"release t2 a2"}},
-		{"cleaned with leftovers: released, telling the operator", view(plan("planned"), cleaned(merged(waiting(0), time.Minute), "a volume")), []string{"release t2 a2 cleaned/a2"}},
+		{"cleaned with leftovers: released, telling the operator", view(plan("planned"), cleaned(merged(waiting(0), time.Minute), "a volume")), []string{"notice t2 cleaned/a2", "release t2 a2"}},
 		{"cleaned, still in its turn: waits", view(plan("planned"), cleaned(merged(working(), CleanupCap-time.Second), "")), nil},
 		{"cleaned, still in its turn at the cap: released, telling the operator", view(plan("planned"), cleaned(merged(working(), CleanupCap), "")), []string{"release t2 a2 cleaned-busy/a2"}},
 		{"cleaned, limited at the cap: released, telling the operator", view(plan("planned"), cleaned(merged(limited, CleanupCap), "")), []string{"release t2 a2 cleaned-busy/a2"}},
@@ -82,32 +83,50 @@ func TestAfterMerge(t *testing.T) {
 	}
 }
 
+// parts is a's notice parts, failing the test when they are not a notice's:
+// no kind, no lead, a lead over the limit, or a text that is not their join.
+func parts(t *testing.T, a Action, kind string) control.Parts {
+	t.Helper()
+	p := a.Parts
+	if p.Notice != kind || p.Lead == "" || utf8.RuneCountInString(p.Lead) > control.LeadRunes || a.Text != control.JoinParts(p) {
+		t.Fatalf("action %+v: parts %+v, want kind %s, a lead within %d, and the text their join", a, p, kind, control.LeadRunes)
+	}
+	return p
+}
+
 // The operator's notices name what to look at, and a done task's release
 // runs the repo's own teardown.
 func TestAfterMergeTexts(t *testing.T) {
 	first := func(v View) []Action { return Decide(v)[:1] }
 	uncleaned := first(view(plan("planned"), mergedAt(with(task(2, "done"), at(background(0))), CleanupWait)))
-	if !uncleaned[0].Done || uncleaned[0].Text !=
-		"demo-2 was released without confirming cleanup after t2 merged: host devbox, worktree /w/demo-2, branch task/demo-2, with a background job still running" {
+	p := parts(t, uncleaned[0], control.NoticeSession)
+	if !uncleaned[0].Done || p.Lead != "demo-2 was released without confirming cleanup after t2 merged." ||
+		p.Detail != "host devbox, worktree /w/demo-2, branch task/demo-2\n\nA background job was still running." {
 		t.Errorf("uncleaned release %+v", uncleaned)
 	}
 	left := first(view(plan("planned"), cleaned(mergedAt(with(task(2, "done"), waiting(0)), time.Minute), "a volume")))
-	if len(left) != 1 || left[0].Text != "demo-2 cleaned up after t2 merged, but left on host devbox: a volume" {
-		t.Errorf("left release %+v", left)
+	p = parts(t, left[0], control.NoticeCleanup)
+	if left[0].Kind != Notice || !left[0].Thread || left[0].Key != "cleaned/a2" ||
+		p.Lead != "demo-2 cleaned up after t2 merged, but left something on host devbox." || p.Detail != "a volume" {
+		t.Errorf("left notice %+v", left)
 	}
 	busy := first(view(plan("planned"), mergedAt(with(task(2, "done"), working()), CleanupCap)))
-	if len(busy) != 1 || !strings.Contains(busy[0].Text, "demo-2 on host devbox is still in a turn 30m0s after t2 merged") {
+	p = parts(t, busy[0], control.NoticeSession)
+	if len(busy) != 1 || busy[0].Thread || p.Lead != "demo-2 on host devbox is still in a turn 30m0s after t2 merged, without confirming cleanup." ||
+		p.Detail != "It is released once it goes idle." {
 		t.Errorf("cap notice %+v", busy)
 	}
 	cleanedBusy := first(view(plan("planned"), cleaned(mergedAt(with(task(2, "done"), working()), CleanupCap), "")))
-	if cleanedBusy[0].Kind != Release || !cleanedBusy[0].Done || cleanedBusy[0].Text !=
-		"demo-2 was released still in a turn 30m0s after t2 merged, after reporting its cleanup" {
+	p = parts(t, cleanedBusy[0], control.NoticeSession)
+	if cleanedBusy[0].Kind != Release || !cleanedBusy[0].Done || p.Lead != "demo-2 was released still in a turn 30m0s after t2 merged, after reporting its cleanup." {
 		t.Errorf("cap release after a report %+v", cleanedBusy)
 	}
-	busyLeft := first(view(plan("planned"), cleaned(mergedAt(with(task(2, "done"), working()), CleanupCap), "a volume")))
-	if busyLeft[0].Key != "cleaned-busy/a2" || busyLeft[0].Text !=
-		"demo-2 was released still in a turn 30m0s after t2 merged, after reporting its cleanup; demo-2 cleaned up after t2 merged, but left on host devbox: a volume" {
-		t.Errorf("cap release with leftovers %+v", busyLeft)
+	busyLeft := Decide(view(plan("planned"), cleaned(mergedAt(with(task(2, "done"), working()), CleanupCap), "a volume")))[:2]
+	if len(busyLeft) != 2 || busyLeft[0].Kind != Notice || !busyLeft[0].Thread || busyLeft[1].Key != "cleaned-busy/a2" || busyLeft[1].Thread {
+		t.Fatalf("cap release with leftovers %+v", busyLeft)
+	}
+	if left, busy := parts(t, busyLeft[0], control.NoticeCleanup), parts(t, busyLeft[1], control.NoticeSession); left.Detail != "a volume" || strings.Contains(busy.Lead, "a volume") {
+		t.Errorf("the leftover is the thread note's, not the release's: %+v, %+v", left, busy)
 	}
 	unknown := first(view(plan("planned"), mergedAt(with(task(2, "done"), gone()), 0)))
 	if len(unknown) != 1 || !strings.Contains(unknown[0].Text, "worktree unknown, branch unknown") {

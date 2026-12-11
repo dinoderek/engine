@@ -6,8 +6,9 @@ package control
 const Cleaned = "cleaned"
 
 // cleaned records the cleanup report of a worker's own done task. Left, the
-// request's body, names anything it could not remove. A repeated report is
-// recorded too; the newest one counts.
+// request's body, names anything it could not remove. The report is on the
+// task's thread and addressed to no one: what it left is not the operator's
+// to read. A repeated report is recorded too; the newest one counts.
 func (s Service) cleaned(tx *Tx, a Actor, r Request) (Response, error) {
 	if a.Role != "worker" {
 		return Response{}, problem(403, "only the task's execution can report its cleanup")
@@ -23,7 +24,7 @@ func (s Service) cleaned(tx *Tx, a Actor, r Request) (Response, error) {
 	if r.Body != "" {
 		body = "Cleaned up after the merge, but left: " + r.Body
 	}
-	u := tx.AppendUpdate(a, Request{ID: item.ID}, Cleaned, body, s.now())
+	u := tx.AppendUpdate(a, Request{ID: item.ID, Parts: Parts{Notice: NoticeCleanup}}, Cleaned, body, s.now())
 	u.Left = r.Body
 	tx.PutUpdate(u)
 	return Response{Updates: []Update{u}}, nil

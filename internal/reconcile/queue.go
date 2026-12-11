@@ -123,7 +123,12 @@ func unheaded(e control.QueueEntry) control.QueueEntry {
 func giveUp(q QueueItem, why, fix string) Action {
 	return step(q, control.QueueStep{Kind: control.MergeRefused,
 		Text:   "Not merged: " + why + ". " + fix + ", then request the merge again.",
-		Notice: fmt.Sprintf("%s left the merge queue: %s.", q.PR, why)})
+		Notice: leftQueue(q, why)})
+}
+
+// leftQueue is the operator's notice that q's PR left the merge queue.
+func leftQueue(q QueueItem, why string) control.Parts {
+	return control.NoticeOf(control.NoticeGeneric, q.PR+" left the merge queue.", why, "")
 }
 
 // Answer is the step that what the head's host call said of its PR calls
@@ -200,7 +205,7 @@ func merged(q QueueItem, r hostops.Merged) Action {
 	}
 	s := control.QueueStep{Done: true, Kind: control.MergeMerged, Text: fmt.Sprintf("Merged %s%s: %s.", q.PR, method, r.Reason)}
 	if r.Code == hostops.CodeMergedElsewhere {
-		s.Notice = fmt.Sprintf("%s merged outside engine: %s. The task is done; check the merged commit.", q.PR, r.Reason)
+		s.Notice = control.NoticeOf(control.NoticeGeneric, q.PR+" merged outside engine. The task is done; check the merged commit.", r.Reason, "")
 	}
 	return step(q, s)
 }
@@ -212,9 +217,9 @@ func refused(q QueueItem, r hostops.Merged) Action {
 	switch r.Code {
 	case hostops.CodeBlocked:
 		s.Text = "Not merged: " + r.Reason + ". Ask the operator with engine ask, then request the merge again."
-		s.Notice = fmt.Sprintf("%s left the merge queue: %s.", q.PR, r.Reason)
+		s.Notice = leftQueue(q, r.Reason)
 	case hostops.CodeClosed:
-		s.Notice = fmt.Sprintf("%s left the merge queue: %s.", q.PR, r.Reason)
+		s.Notice = leftQueue(q, r.Reason)
 	}
 	return step(q, s)
 }

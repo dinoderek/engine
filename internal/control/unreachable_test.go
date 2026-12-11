@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 )
 
 var everyWindowAlive = func(*Tx, Attempt) bool { return true }
@@ -46,6 +47,9 @@ func coordinatorNotes(st records) []string {
 			if u.Host != "devbox" || u.Item != "" {
 				out = append(out, "a note not about devbox alone: "+u.Host+u.Item)
 			}
+			if u.Notice != NoticeHost || u.Lead == "" || u.Body != JoinParts(u.Parts) {
+				out = append(out, fmt.Sprintf("a note without a host kind, a lead or a body that is their join: %+v", u.Parts))
+			}
 		}
 	}
 	return out
@@ -78,6 +82,28 @@ func TestAServerOutageKeepsOnlyAStretchAskedAbout(t *testing.T) {
 
 var stretch = time.Date(2026, 11, 22, 9, 0, 0, 0, time.UTC)
 
+// A fleet question reaches the operator's inbox with its kind and parts, and
+// its body is their join.
+func TestAFleetQuestionCarriesItsKindAndPartsThroughTheInbox(t *testing.T) {
+	s, tasks := onHosts(t)
+	unreachableFor(t, &s, stretch, UnreachableAsk-time.Second)
+	unreachableFor(t, &s, stretch.Add(UnreachableAsk), 0, time.Minute, time.Hour)
+	var asked []Update
+	for _, u := range call(t, s, op, Request{Op: "inbox"}).Updates {
+		if u.Host == "devbox" && u.RequiresReply {
+			asked = append(asked, u)
+		}
+	}
+	if len(asked) != 1 {
+		t.Fatalf("inbox questions %+v", asked)
+	}
+	q := asked[0]
+	if q.Notice != NoticeFleetQuestion || q.Lead != "devbox has been unreachable since 2026-11-22 09:00 UTC. 2 tasks run there: "+tasks[0].ID+", "+tasks[1].ID+"." ||
+		!strings.HasPrefix(q.Detail, "Wait: each resumes") || q.Body != JoinParts(q.Parts) || utf8.RuneCountInString(q.Lead) > LeadRunes {
+		t.Errorf("question %+v", q.Parts)
+	}
+}
+
 func TestAnUnreachableHostIsAskedAboutOnceItsTasksWaitedFifteenMinutes(t *testing.T) {
 	s, tasks := onHosts(t)
 	unreachableFor(t, &s, stretch, UnreachableAsk-time.Second)
@@ -92,8 +118,8 @@ func TestAnUnreachableHostIsAskedAboutOnceItsTasksWaitedFifteenMinutes(t *testin
 	}
 	q := got[0]
 	want := "devbox has been unreachable since 2026-11-22 09:00 UTC. 2 tasks run there: " + tasks[0].ID + ", " + tasks[1].ID + "."
-	if q.Item != "" || q.Host != "devbox" || q.Kind != "ask" || q.Recipient != "operator" || q.Class != "environment" || !strings.HasPrefix(q.Body, want) ||
-		!strings.Contains(q.Body, "`engine host move devbox`") || !slices.Equal(q.Choices, []string{ChoiceWait, ChoiceMove, ChoiceStop}) || q.Recommended == nil || *q.Recommended != 0 {
+	if q.Item != "" || q.Host != "devbox" || q.Kind != "ask" || q.Recipient != "operator" || q.Class != "environment" || q.Lead != want || q.Notice != NoticeFleetQuestion ||
+		!strings.Contains(q.Detail, "`engine host move devbox`") || !slices.Equal(q.Choices, []string{ChoiceWait, ChoiceMove, ChoiceStop}) || q.Recommended == nil || *q.Recommended != 0 {
 		t.Fatalf("question %+v", q)
 	}
 	if rec := st.Hosts["devbox"]; rec.Question != q.ID || !rec.UnreachableSince.Equal(stretch) || !slices.Equal(rec.Tasks, []string{tasks[0].ID, tasks[1].ID}) {
@@ -170,9 +196,9 @@ func TestEachAnswerToAFleetQuestionRunsOnce(t *testing.T) {
 	}{
 		"wait": {answer: ChoiceWait, check: waited},
 		"move": {answer: ChoiceMove + "\nthey are urgent", check: moved,
-			note: "As answered in update %d, the coordinator moved %s on devbox. devbox is paused until `engine host resume devbox`."},
+			note: "As answered in update %d, the coordinator moved %s on devbox.\n\ndevbox is paused until `engine host resume devbox`."},
 		"stop": {answer: ChoiceStop, check: stopped,
-			note: "As answered in update %d, the coordinator stopped %s on devbox. Each is held until `engine task resume`."},
+			note: "As answered in update %d, the coordinator stopped %s on devbox.\n\nEach is held until `engine task resume`."},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s, tasks := onHosts(t)
@@ -219,7 +245,7 @@ func TestAHostThatAnswersFirstResolvesItsQuestionAsReturned(t *testing.T) {
 	if by == 0 || st.Updates[by-1].Body != ResolutionReturned || st.Updates[by-1].Author != "coordinator" {
 		t.Fatalf("question %d is not resolved as returned", q.ID)
 	}
-	want := "devbox answers again, before question " + strconv.Itoa(q.ID) + " was answered.\n" +
+	want := "devbox answers again, before question " + strconv.Itoa(q.ID) + " was answered.\n\n" +
 		first + ": still runs there.\n" + tasks[1].ID + ": its session there is gone; it resumes, or ends, by the vanish rules."
 	if notes := coordinatorNotes(st); !slices.Equal(notes, []string{want}) {
 		t.Fatalf("notes %q", notes)

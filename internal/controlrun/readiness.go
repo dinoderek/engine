@@ -141,8 +141,11 @@ func unready(res hostops.Readiness) string {
 }
 
 // readyNote is one note for the operator: the item it is on, its key and its
-// text.
-type readyNote struct{ item, key, body string }
+// parts.
+type readyNote struct {
+	item, key string
+	parts     control.Parts
+}
 
 // notes are the notes for every failure seen and not yet noted: one per host,
 // repo, check and output, or per probe error, so a repeat posts nothing. A
@@ -161,41 +164,43 @@ func (r *Readiness) notes(fleet reconcile.Fleet) []readyNote {
 	for key, e := range r.entries {
 		switch {
 		case e.err != "":
-			add(readyNote{key.repo, "readiness/" + key.host + "/" + key.repo + "/error/" + digest(e.err), fmt.Sprintf(
-				"The readiness probe of %s could not run on %s: %s\nNo task of %s is placed on %s until it does.", e.slug, key.host, e.err, e.slug, key.host)})
+			add(readyNote{key.repo, "readiness/" + key.host + "/" + key.repo + "/error/" + digest(e.err), control.NoticeOf(control.NoticeHost,
+				fmt.Sprintf("The readiness probe of %s could not run on %s, so no task of %s is placed there.", e.slug, key.host, e.slug), e.err, "")})
 		case e.result != nil:
 			for _, c := range e.result.Failed() {
-				add(readyNote{key.repo, "readiness/" + key.host + "/" + key.repo + "/" + digest(c.Name+"\n"+c.Output), failedText(key.host, *e.result, c)})
+				add(readyNote{key.repo, "readiness/" + key.host + "/" + key.repo + "/" + digest(c.Name+"\n"+c.Output), failedNote(key.host, *e.result, c)})
 			}
 		}
 	}
 	for _, h := range fleet.Hosts {
 		if gone := h.Status.TmuxCwdGone; gone != nil && h.Unreachable == "" {
-			add(readyNote{"", fmt.Sprintf("readiness/%s/tmux-cwd/%d", h.Name, gone.Pid), "Host " + h.Name + " is unready: " + gone.Reason})
+			add(readyNote{"", fmt.Sprintf("readiness/%s/tmux-cwd/%d", h.Name, gone.Pid), control.NoticeOf(control.NoticeHost,
+				"Host "+h.Name+" is unready: its tmux server's directory is gone.", gone.Reason, "")})
 		}
 		for _, harness := range slices.Sorted(maps.Keys(h.Status.Unlaunchable)) {
 			if why := h.Unlaunchable(harness); why != "" {
-				add(readyNote{"", "readiness/" + h.Name + "/unlaunchable/" + harness + "/" + digest(why), unlaunchableText(h.Name, harness, why)})
+				add(readyNote{"", "readiness/" + h.Name + "/unlaunchable/" + harness + "/" + digest(why), unlaunchableNote(h.Name, harness, why)})
 			}
 		}
 	}
 	return out
 }
 
-// unlaunchableText is the note for a harness whose binary a host cannot
+// unlaunchableNote is the note for a harness whose binary a host cannot
 // launch: the pair, the reason, and how to check it again.
-func unlaunchableText(host, harness, why string) string {
-	return fmt.Sprintf("Host %s cannot launch %s: %s\nNo %s session is placed on %s until it can. "+
-		"Fix the binary, then run `engine setup --host %s` to check it; the next status read finds it.", host, harness, why, harness, host, host)
+func unlaunchableNote(host, harness, why string) control.Parts {
+	return control.NoticeOf(control.NoticeHost,
+		fmt.Sprintf("Host %s cannot launch %s, so no %s session is placed there.", host, harness, harness),
+		control.Paragraphs(why, "Fix the binary, then check it; the next status read finds it."), "engine setup --host "+host)
 }
 
-// failedText is a failed check's note: the host, the repo, the check, its
+// failedNote is a failed check's note: the host, the repo, the check, its
 // output, and how to probe again.
-func failedText(host string, res hostops.Readiness, c hostops.ReadyCheck) string {
-	return fmt.Sprintf("Host %s is unready for %s: `%s` failed on the default branch's head %s:\n%s\n"+
-		"No task of %s is placed on %s until it passes. Once it is fixed, run `engine setup --host %s` to probe again; "+
-		"otherwise the next probe runs on a new head, a hosts.toml change, or after %s.",
-		host, res.Repo, c.Name, shortSHA(res.Head), c.Output, res.Repo, host, host, hostops.ReadyTTL)
+func failedNote(host string, res hostops.Readiness, c hostops.ReadyCheck) control.Parts {
+	return control.NoticeOf(control.NoticeHost,
+		fmt.Sprintf("Host %s is unready for %s: `%s` failed on the default branch's head %s, so no task of it is placed there.", host, res.Repo, c.Name, shortSHA(res.Head)),
+		control.Paragraphs(c.Output, fmt.Sprintf("Once it is fixed, probe again; otherwise the next probe runs on a new head, a hosts.toml change, or after %s.", hostops.ReadyTTL)),
+		"engine setup --host "+host)
 }
 
 // postNotes sends every new note. One that fails is retried next pass. A
@@ -203,7 +208,7 @@ func failedText(host string, res hostops.Readiness, c hostops.ReadyCheck) string
 // differ only in the head, which the key leaves out.
 func (c *Coordinator) postNotes(fleet reconcile.Fleet) {
 	for _, n := range c.Ready.notes(fleet) {
-		if err := c.notice(n.item, n.key, n.body); err != nil && !keyUsed(err) {
+		if err := c.notice(n.item, n.key, n.parts); err != nil && !keyUsed(err) {
 			c.log("readiness note %s: %v", n.key, err)
 			continue
 		}

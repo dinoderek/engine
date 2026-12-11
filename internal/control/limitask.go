@@ -163,14 +163,14 @@ func (s Service) askLimit(tx *Tx, read LimitRead) LimitAsk {
 	if read.ResetsAt > 0 {
 		until = time.Unix(read.ResetsAt, 0).UTC().Format("2006-01-02 15:04 MST")
 	}
-	var body, move string
+	var lead, detail, move string
 	if ask.Group {
 		move = ChoiceMoveThem
-		body = fmt.Sprintf("%s are at %s's limit on %s until %s.\n\n"+
-			"Wait: each resumes on its own after the reset, as with no answer. "+
+		lead = fmt.Sprintf("%s are at %s's limit on %s until %s.", strings.Join(read.Tasks, ", "), read.Harness, read.Host, until)
+		detail = fmt.Sprintf("Wait: each resumes on its own after the reset, as with no answer. "+
 			"Move: `engine host move %s --harness %s` pauses %s, every harness, until `engine host resume %s`, "+
 			"and resumes every %s task running there, limited or not, on another host now, from what its branch has on origin.",
-			strings.Join(read.Tasks, ", "), read.Harness, read.Host, until, read.Host, read.Harness, read.Host, read.Host, read.Harness)
+			read.Host, read.Harness, read.Host, read.Host, read.Harness)
 	} else {
 		ask.MoveHost, ask.MoveHarness = read.MoveHost, read.MoveHarness
 		move = ChoiceMoveOne
@@ -178,17 +178,18 @@ func (s Service) askLimit(tx *Tx, read LimitRead) LimitAsk {
 		if read.MoveHost != read.Host {
 			from = "from what its branch has on origin, once its window here pushes it"
 		}
-		body = fmt.Sprintf("%s is at %s's limit on %s until %s.\n\n"+
-			"Wait: it resumes on its own after the reset, as with no answer. "+
+		lead = fmt.Sprintf("%s is at %s's limit on %s until %s.", read.Tasks[0], read.Harness, read.Host, until)
+		detail = fmt.Sprintf("Wait: it resumes on its own after the reset, as with no answer. "+
 			"Move: `engine task move %s --harness %s --host %s` resumes it there now, %s.",
-			read.Tasks[0], read.Harness, read.Host, until, read.Tasks[0], read.MoveHarness, read.MoveHost, from)
+			read.Tasks[0], read.MoveHarness, read.MoveHost, from)
 	}
 	recommended := 1
 	if read.Wait {
 		recommended = 0
 	}
-	u := tx.AppendUpdate(coordinatorActor, Request{Recipient: "operator", RequiresReply: true,
-		Choices: []string{ChoiceWaitReset, move}, Recommended: &recommended, Class: "environment"}, "ask", body, s.now())
+	u := tx.AppendMessage(coordinatorActor, Request{Recipient: "operator", RequiresReply: true,
+		Choices: []string{ChoiceWaitReset, move}, Recommended: &recommended, Class: "environment"}, "ask",
+		NoticeOf(NoticeFleetQuestion, lead, detail, ""), s.now())
 	u.Host = read.Host
 	tx.PutUpdate(u)
 	ask.Question = u.ID

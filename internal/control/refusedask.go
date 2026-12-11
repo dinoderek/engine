@@ -331,10 +331,11 @@ func (s Service) askRefused(tx *Tx, all refusals, host, harness string, read map
 // question.
 func (s Service) askAboutRefused(tx *Tx, host, harness, reason string, items []string) int {
 	names := strings.Join(items, ", ")
-	stop, body := "Stop them", fmt.Sprintf("%s cannot start: %s refuses %s: %s.\n\n"+
+	stop, lead := "Stop them", fmt.Sprintf("%s cannot start: %s refuses to launch %s.", names, host, harness)
+	detail := fmt.Sprintf("%s refused: %s\n\n"+
 		"Wait: fix the host; each starts on its own once %s accepts it, as with no answer. "+
 		"Stop: holds each task until `engine task resume`, ending a refused dispatch as `engine task stop` does, and stops a planner's plan until `engine run`, as `engine plan stop` does.",
-		names, host, harness, reason, host)
+		host, reason, host)
 	if len(items) == 1 {
 		id := items[0]
 		stop = "Stop " + id
@@ -346,13 +347,15 @@ func (s Service) askAboutRefused(tx *Tx, host, harness, reason string, items []s
 		case tx.attempt(item.Attempt).State == "dispatching":
 			what = fmt.Sprintf("holds %s until `engine task resume %s`, ending its dispatch as `engine task stop %s` does", id, id, id)
 		}
-		body = fmt.Sprintf("%s cannot start: %s refuses %s: %s.\n\n"+
+		lead = fmt.Sprintf("%s cannot start: %s refuses to launch %s.", id, host, harness)
+		detail = fmt.Sprintf("%s refused: %s\n\n"+
 			"Wait: fix the host; %s starts on its own once %s accepts it, as with no answer. Stop: %s.",
-			id, host, harness, reason, id, host, what)
+			host, reason, id, host, what)
 	}
 	recommended := 0
-	u := tx.AppendUpdate(coordinatorActor, Request{Recipient: "operator", RequiresReply: true,
-		Choices: []string{ChoiceWaitFix, stop}, Recommended: &recommended, Class: "environment"}, "ask", body, s.now())
+	u := tx.AppendMessage(coordinatorActor, Request{Recipient: "operator", RequiresReply: true,
+		Choices: []string{ChoiceWaitFix, stop}, Recommended: &recommended, Class: "environment"}, "ask",
+		NoticeOf(NoticeFleetQuestion, lead, detail, ""), s.now())
 	u.Host = host
 	tx.PutUpdate(u)
 	return u.ID
@@ -422,7 +425,7 @@ func (s Service) stopRefused(tx *Tx, host string, by int, items []string) error 
 		text = fmt.Sprintf("As answered in update %d, the coordinator stopped %s: a task is held until `engine task resume`, a plan until `engine run`.", by, strings.Join(stopped, ", "))
 	}
 	if len(left) > 0 {
-		text += " The server refused to stop " + strings.Join(left, "; ") + "."
+		text += "\n\nThe server refused to stop " + strings.Join(left, "; ") + "."
 	}
 	s.hostNote(tx, host, text)
 	return nil

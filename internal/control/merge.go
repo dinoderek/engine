@@ -130,8 +130,8 @@ type QueueStep struct {
 	// Kind and Text, when Kind is set, are the update on the task that
 	// wakes its executor, as a reply to the request.
 	Kind, Text string
-	// Notice, when set, tells the operator.
-	Notice string
+	// Notice, when it has a lead, tells the operator.
+	Notice Parts
 	// Done records the task done with the entry's PR.
 	Done bool
 }
@@ -161,8 +161,8 @@ func (s Service) QueueStep(q QueueStep) (bool, error) {
 		if q.Kind != "" {
 			tx.AppendUpdate(a, Request{ID: cur.Task, ReplyTo: cur.Request}, q.Kind, q.Text, now)
 		}
-		if q.Notice != "" {
-			tx.AppendUpdate(a, Request{ID: cur.Task, ReplyTo: cur.Request, Recipient: "operator"}, "say", q.Notice, now)
+		if q.Notice.Lead != "" {
+			tx.AppendMessage(a, Request{ID: cur.Task, ReplyTo: cur.Request, Recipient: "operator"}, "say", q.Notice, now)
 		}
 		if next == nil {
 			tx.DeleteQueueEntry(cur.Task)
@@ -191,8 +191,8 @@ func (s Service) RecordMerged(id, pr, body string, request int) error {
 		tx.PutItem(item)
 		tx.DeleteQueueEntry(id)
 		tx.AppendUpdate(a, Request{ID: id, ReplyTo: request}, MergeMerged, body, now)
-		tx.AppendUpdate(a, Request{ID: id, ReplyTo: request, Recipient: "operator"}, "say",
-			fmt.Sprintf("%s merged while its merge queue entry was changing (%s); the task is done. Check that the merged commit is the one you expect.", pr, body), now)
+		tx.AppendMessage(a, Request{ID: id, ReplyTo: request, Recipient: "operator"}, "say", NoticeOf(NoticeGeneric,
+			fmt.Sprintf("%s merged while its merge queue entry was changing; the task is done. Check that the merged commit is the one you expect.", pr), body, ""), now)
 		return nil
 	})
 }

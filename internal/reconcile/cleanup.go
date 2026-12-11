@@ -3,7 +3,8 @@ package reconcile
 import (
 	"cmp"
 	"fmt"
-	"strings"
+
+	"github.com/dinoderek/engine/internal/control"
 )
 
 // reaps releases each done task's session: a merged task's by the cleanup
@@ -54,15 +55,15 @@ func releaseAfterMerge(v View, t Item) ([]Action, bool) {
 	busy := s.Live && !s.Idle()
 	switch {
 	case t.Cleaned != nil && (!busy || since >= CleanupCap):
-		return []Action{releaseCleaned(t, busy)}, true
+		return releaseCleaned(t, busy), true
 	case t.Cleaned == nil && (!s.Live || s.Idle() && s.ResetsAt <= 0 && since >= CleanupWait):
 		a := release(t, "its task is merged")
-		return []Action{told(a, "uncleaned/"+t.Current.ID, fmt.Sprintf("%s was released without confirming cleanup after %s merged: %s",
-			s.Name, t.ID, where(s)))}, true
+		return []Action{told(a, "uncleaned/"+t.Current.ID, control.NoticeOf(control.NoticeSession,
+			fmt.Sprintf("%s was released without confirming cleanup after %s merged.", s.Name, t.ID), where(s), ""))}, true
 	case busy && since >= CleanupCap:
-		return []Action{notice(t, "cleanup-busy/"+t.Current.ID, fmt.Sprintf(
-			"%s on host %s is still in a turn %s after %s merged, without confirming cleanup. It is released once it goes idle",
-			s.Name, s.Host, CleanupCap, t.ID))}, false
+		return []Action{notice(t, "cleanup-busy/"+t.Current.ID, control.NoticeOf(control.NoticeSession,
+			fmt.Sprintf("%s on host %s is still in a turn %s after %s merged, without confirming cleanup.", s.Name, s.Host, CleanupCap, t.ID),
+			"It is released once it goes idle.", ""))}, false
 	}
 	return nil, false
 }
@@ -70,27 +71,24 @@ func releaseAfterMerge(v View, t Item) ([]Action, bool) {
 // releaseCleaned releases a merged task's session that reported its cleanup.
 // One still in a turn is released too, at CleanupCap, telling the operator:
 // its report says the protocol is done, and a session whose hooks can no
-// longer run, as when its folder is gone, never reads idle.
-func releaseCleaned(t Item, busy bool) Action {
+// longer run, as when its folder is gone, never reads idle. What the report
+// says it left on the host is a note on the task's thread, before the
+// release and addressed to no one.
+func releaseCleaned(t Item, busy bool) []Action {
 	s := *t.Session
 	a := release(t, "its task is merged and cleaned up")
-	var text []string
-	if busy {
-		text = append(text, fmt.Sprintf("%s was released still in a turn %s after %s merged, after reporting its cleanup",
-			s.Name, CleanupCap, t.ID))
-	}
+	var acts []Action
 	if t.Cleaned.Left != "" {
-		text = append(text, fmt.Sprintf("%s cleaned up after %s merged, but left on host %s: %s",
-			s.Name, t.ID, s.Host, t.Cleaned.Left))
+		left := notice(t, "cleaned/"+t.Current.ID, control.NoticeOf(control.NoticeCleanup,
+			fmt.Sprintf("%s cleaned up after %s merged, but left something on host %s.", s.Name, t.ID, s.Host), t.Cleaned.Left, ""))
+		left.Thread = true
+		acts = append(acts, left)
 	}
-	if len(text) == 0 {
-		return a
-	}
-	key := "cleaned/" + t.Current.ID
 	if busy {
-		key = "cleaned-busy/" + t.Current.ID
+		a = told(a, "cleaned-busy/"+t.Current.ID, control.NoticeOf(control.NoticeSession,
+			fmt.Sprintf("%s was released still in a turn %s after %s merged, after reporting its cleanup.", s.Name, CleanupCap, t.ID), "", ""))
 	}
-	return told(a, key, strings.Join(text, "; "))
+	return append(acts, a)
 }
 
 // where names a session's host, worktree and branch for the operator.
@@ -106,18 +104,20 @@ func release(t Item, why string) Action {
 	a := Action{Kind: Release, Item: t.ID, Attempt: t.Current.ID, Session: s, Text: why, Done: t.Kind == "task" && t.State == "done", Head: t.MergedHead}
 	if s.Background {
 		a.Key = "released/" + t.Current.ID
-		a.Text = fmt.Sprintf("%s was released, with a background job still running, because %s", s.Name, why)
+		a.Parts = control.NoticeOf(control.NoticeSession, fmt.Sprintf("%s was released, with a background job still running.", s.Name),
+			"It was released because "+why+".", "")
+		a.Text = control.JoinParts(a.Parts)
 	}
 	return a
 }
 
-// told is release a telling the operator text under key, once, and that a
+// told is release a telling the operator p under key, once, and that a
 // background job still ran, if one did.
-func told(a Action, key, text string) Action {
+func told(a Action, key string, p control.Parts) Action {
 	if a.Key != "" {
-		text += ", with a background job still running"
+		p.Detail = control.Paragraphs(p.Detail, "A background job was still running.")
 	}
-	a.Key, a.Text = key, text
+	a.Key, a.Parts, a.Text = key, p, control.JoinParts(p)
 	return a
 }
 

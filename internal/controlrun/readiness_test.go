@@ -147,7 +147,7 @@ func TestCoordinatorNotesAProbeThatCannotRun(t *testing.T) {
 	*now = now.Add(ReadyEvery)
 	settled(t, c)
 	settled(t, c)
-	if got := notes(t, c, "The readiness probe of owner/demo could not run on devbox"); len(got) != 1 || !strings.Contains(got[0].Body, "unknown op") {
+	if got := notes(t, c, "The readiness probe of owner/demo could not run on devbox"); len(got) != 1 || !strings.Contains(got[0].Detail, "unknown op") || got[0].Notice != control.NoticeHost {
 		t.Fatalf("notes %+v", got)
 	}
 	if len(h.launches) != 0 {
@@ -162,7 +162,7 @@ func TestCoordinatorNotesADeadTmuxDirectoryOnce(t *testing.T) {
 	h.status.TmuxCwdGone = &hostops.TmuxCwdGone{Pid: 7, Dir: "/gone", Reason: "tmux server 7 runs in /gone; restart it with `tmux kill-server`"}
 	settled(t, c)
 	settled(t, c)
-	if got := notes(t, c, "Host devbox is unready: tmux server 7"); len(got) != 1 || !strings.Contains(got[0].Body, "tmux kill-server") {
+	if got := notes(t, c, "Host devbox is unready: its tmux server's directory is gone."); len(got) != 1 || !strings.Contains(got[0].Detail, "tmux kill-server") || got[0].Notice != control.NoticeHost {
 		t.Errorf("notes %+v", got)
 	}
 }

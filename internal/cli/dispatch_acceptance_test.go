@@ -199,10 +199,10 @@ func TestTmuxRunsFromHomeAndADeadServerDirectoryIsSkipped(t *testing.T) {
 		t.Errorf("box opened %q", live)
 	}
 	_, inbox, _ := f.engine("inbox", "--operator")
-	if n := strings.Count(inbox, "Host box is unready: tmux server 4101 runs in "+gone); n != 1 {
+	if n := strings.Count(inbox, `"lead": "Host box is unready: its tmux server's directory is gone."`); n != 1 {
 		t.Errorf("the operator's inbox names the dead server %d time(s):\n%s", n, inbox)
 	}
-	wantIn(t, inbox, "tmux kill-server")
+	wantIn(t, inbox, `"notice": "host"`, "tmux server 4101 runs in "+gone, "tmux kill-server")
 }
 
 // endEarly ends the task's window on h before its session wrote anything,

@@ -71,9 +71,10 @@ func TestAnItemKeptFromStartingIsAskedAboutOnceAfterTenMinutes(t *testing.T) {
 		t.Fatalf("questions %+v", qs)
 	}
 	q := qs[0]
-	if !strings.HasPrefix(q.Body, t1+" cannot start: devbox refuses claude: "+missingBinary+".") ||
-		!strings.Contains(q.Body, "Stop: holds "+t1+", so it is not dispatched, until `engine task resume "+t1+"`.") {
-		t.Errorf("body %q", q.Body)
+	if q.Notice != NoticeFleetQuestion || q.Lead != t1+" cannot start: devbox refuses to launch claude." ||
+		!strings.HasPrefix(q.Detail, "devbox refused: "+missingBinary) ||
+		!strings.Contains(q.Detail, "Stop: holds "+t1+", so it is not dispatched, until `engine task resume "+t1+"`.") || q.Body != JoinParts(q.Parts) {
+		t.Errorf("question %+v", q.Parts)
 	}
 	if !slices.Equal(q.Choices, []string{ChoiceWaitFix, "Stop " + t1}) || *q.Recommended != 0 || q.Item != "" || q.Host != "devbox" || q.Class != "environment" {
 		t.Errorf("question %+v", q)
@@ -126,7 +127,7 @@ func TestAWaitOutlastsAPassThatDoesNotReadItButNotASpell(t *testing.T) {
 	readTo(t, s, now, 3*time.Minute, refusedOn(t2))
 	readTo(t, s, now, 10*time.Minute, other(refusedOn(t1)), refusedOn(t2))
 	qs := fleetQuestions(mustSnapshot(t, *s))
-	if len(qs) != 1 || !strings.HasPrefix(qs[0].Body, t2+" cannot start: devbox refuses claude") {
+	if len(qs) != 1 || qs[0].Lead != t2+" cannot start: devbox refuses to launch claude." {
 		t.Fatalf("a wait one pass did not read ended: %+v", qs)
 	}
 	// t1 was not read by the passes at 1 and 2 minutes: its wait starts
@@ -136,7 +137,7 @@ func TestAWaitOutlastsAPassThatDoesNotReadItButNotASpell(t *testing.T) {
 		t.Fatalf("a wait outlasted a spell no pass read it: %+v", qs)
 	}
 	readTo(t, s, now, 14*time.Minute, other(refusedOn(t1)), refusedOn(t2))
-	if qs := fleetQuestions(mustSnapshot(t, *s)); len(qs) != 2 || !strings.HasPrefix(qs[1].Body, t1+" cannot start: spare refuses claude") {
+	if qs := fleetQuestions(mustSnapshot(t, *s)); len(qs) != 2 || qs[1].Lead != t1+" cannot start: spare refuses to launch claude." {
 		t.Errorf("questions %+v", qs)
 	}
 }
@@ -158,7 +159,7 @@ func TestItemsKeptFromStartingByOnePairShareOneQuestion(t *testing.T) {
 		t.Fatalf("questions %+v", qs)
 	}
 	group := qs[1]
-	if !strings.HasPrefix(group.Body, t1+", "+t2+" cannot start: devbox refuses claude") || group.Choices[1] != "Stop them" {
+	if group.Notice != NoticeFleetQuestion || group.Lead != t1+", "+t2+" cannot start: devbox refuses to launch claude." || group.Choices[1] != "Stop them" {
 		t.Errorf("group %+v", group)
 	}
 	if got := resolutions(st, qs[0].ID); len(got) != 1 || !strings.HasPrefix(got[0], ResolutionSuperseded+"\nby question") {
@@ -300,14 +301,14 @@ func TestAStopTheServerRefusesIsNamedInTheNote(t *testing.T) {
 	sawRefusals(t, s, r)
 	readTo(t, s, now, RefusedAskAfter, r)
 	q := fleetQuestions(mustSnapshot(t, *s))[0]
-	if !strings.Contains(q.Body, "ending its dispatch as `engine task stop "+t1+"` does") {
-		t.Errorf("body %q", q.Body)
+	if !strings.Contains(q.Detail, "ending its dispatch as `engine task stop "+t1+"` does") {
+		t.Errorf("detail %q", q.Detail)
 	}
 	call(t, *s, op, Request{Op: "resolve", ReplyTo: q.ID, Body: q.Choices[1]})
 	sawRefusals(t, s, r)
 	sawRefusals(t, s, r)
 	st := mustSnapshot(t, *s)
-	if notes := coordinatorNotes(st); len(notes) != 1 || !strings.Contains(notes[0], "stopped nothing. The server refused to stop "+t1+" (") {
+	if notes := coordinatorNotes(st); len(notes) != 1 || !strings.Contains(notes[0], "stopped nothing.\n\nThe server refused to stop "+t1+" (") {
 		t.Errorf("notes %q", notes)
 	}
 	if len(fleetQuestions(st)) != 1 {

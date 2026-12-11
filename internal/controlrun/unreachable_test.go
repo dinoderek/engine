@@ -62,7 +62,7 @@ func TestAnUnreachableHostIsAskedAboutOnceAfterFifteenMinutes(t *testing.T) {
 	passAt(t, c, now, start, 15*time.Minute, 19*time.Minute, 23*time.Minute)
 	got := hostQuestions(c)
 	if len(got) != 1 || got[0].Host != "devbox" || got[0].Item != "" || len(got[0].Choices) != 3 ||
-		!strings.HasPrefix(got[0].Body, "devbox has been unreachable since 2026-11-07 09:00 UTC. 1 task runs there: "+task.ID+".") {
+		got[0].Lead != "devbox has been unreachable since 2026-11-07 09:00 UTC. 1 task runs there: "+task.ID+"." || got[0].Notice != control.NoticeFleetQuestion {
 		t.Fatalf("questions %+v", got)
 	}
 	st, _ := snapshotOf(c.Service.Store)
@@ -104,7 +104,7 @@ func TestAHostReturningFirstResolvesItsQuestionWithOneNote(t *testing.T) {
 			returned = append(returned, n)
 		}
 	}
-	want := "devbox answers again, before question " + strconv.Itoa(q.ID) + " was answered.\n" + task.ID + ": still runs there."
+	want := "devbox answers again, before question " + strconv.Itoa(q.ID) + " was answered.\n\n" + task.ID + ": still runs there."
 	if len(returned) != 1 || returned[0] != want {
 		t.Fatalf("notes %q", returned)
 	}

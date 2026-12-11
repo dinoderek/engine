@@ -111,7 +111,8 @@ func TestAStoppedPlanItWaitsOnLeavesTheWaiterWaitingWithOneNotice(t *testing.T) 
 		}
 	}
 	notes := afterNotes(t, s, w.ID)
-	if len(notes) != 1 || !strings.Contains(notes[0].Body, a.ID+" is not running") || !strings.Contains(notes[0].Body, "engine run "+w.ID+" starts it now") {
+	if len(notes) != 1 || notes[0].Notice != NoticeGeneric || !strings.Contains(notes[0].Lead, a.ID+" is not running") ||
+		!strings.Contains(notes[0].Detail, "engine plan stop "+w.ID+" drops the wait") || notes[0].Next != "engine run "+w.ID || notes[0].Body != JoinParts(notes[0].Parts) {
 		t.Fatalf("notices: %+v", notes)
 	}
 	if it := itemOf(t, s, w.ID); it.Status != "waiting" || it.Coordinating {
