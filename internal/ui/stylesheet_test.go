@@ -20,7 +20,7 @@ var shippedStyle = styleRules{
 		".question.open", ".badge.question", // an open question
 		".sessions-head .need", "tr.needs-feedback td", // needs feedback
 	},
-	mono:   []string{".id", ".host", ".markdown code"},
+	mono:   []string{".id", ".host", ".markdown code", ".message-parts code"},
 	status: []string{"--accent", "--attention", "--done", "--danger", "--muted"},
 }
 
@@ -58,6 +58,21 @@ func TestShippedListsAreExact(t *testing.T) {
 				t.Errorf("without %s on its list, problems %q, want %q", sel, problems, want)
 			}
 		}
+	}
+}
+
+// The Details disclosure of a message's parts is a 44px tap target on a
+// phone, inside the same query that sizes every other control.
+func TestDetailsSummaryIsAPhoneTapTarget(t *testing.T) {
+	css := shippedCSS(t)
+	blocks := regexp.MustCompile(`(?s)@media \(max-width: 800px\) \{.*?\n\}\n`).FindAllString(css, -1)
+	if len(blocks) == 0 {
+		t.Fatal("app.css has no phone media query")
+	}
+	phone := strings.Join(blocks, "\n")
+	rule := regexp.MustCompile(`\.message-parts summary \{[^}]*\}`).FindAllString(phone, -1)
+	if joined := strings.Join(rule, " "); !strings.Contains(joined, "min-height: 44px") || !strings.Contains(joined, "min-width: 44px") {
+		t.Fatalf("the phone rules give the Details summary %q, want a 44px minimum height and width", rule)
 	}
 }
 

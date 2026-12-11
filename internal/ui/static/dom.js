@@ -14,6 +14,16 @@ window.engine.dom = (function () {
     return node;
   }
 
+  // key names the Details summary, so a re-render can give it its focus back.
+  function messageParts({ lead, recommend, detail, next }, cls, key) {
+    if (!lead && !recommend && !detail && !next) return null;
+    return el("div", { class: cls + " message-parts" },
+      lead ? el("div", {}, lead) : null,
+      recommend ? el("div", { class: "recommended" }, "Recommend: ", recommend) : null,
+      detail ? el("details", {}, el("summary", { "data-key": key }, "Details"), el("div", {}, detail)) : null,
+      next ? el("div", {}, el("code", {}, next)) : null);
+  }
+
   // label is a state word as people read it; a longer status, such as a
   // refused dispatch's line, keeps its text after its first letter.
   function label(state) {
@@ -57,5 +67,5 @@ window.engine.dom = (function () {
     return Object.assign({}, env, { error: err.message, failed: true, stale: !!(env && env.data) });
   }
 
-  return { el, label, mark, load, keep, failed };
+  return { el, messageParts, label, mark, load, keep, failed };
 })();

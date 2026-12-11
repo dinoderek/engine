@@ -22,6 +22,47 @@ func inboxUpdate(id int, kind, item, body string, extra func(*control.Update)) c
 
 func questioning(u *control.Update) { u.RequiresReply = true }
 
+func TestInboxAndThreadEncodeMessageParts(t *testing.T) {
+	parts := control.Parts{Lead: "Build is green", Recommend: "Merge", Detail: "All checks passed", Next: "Review the diff", Notice: control.NoticeGeneric}
+	updates := []control.Update{
+		{ID: 1, Kind: "say", Item: "t8", Body: control.JoinParts(parts), Parts: parts},
+		{ID: 2, Kind: "say", Item: "t8", Body: "Legacy\n\nStill one body"},
+	}
+	cards := inboxList(updates, nil, nil, nil).Cards
+	messages := threadWindow("t8", updates, 0, 0).Messages
+	for _, v := range []struct {
+		name   string
+		values any
+	}{{"inbox", cards}, {"thread", messages}} {
+		t.Run(v.name, func(t *testing.T) {
+			b, err := json.Marshal(v.values)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got []map[string]json.RawMessage
+			if err := json.Unmarshal(b, &got); err != nil {
+				t.Fatal(err)
+			}
+			want := map[string]string{
+				"lead": parts.Lead, "recommend": parts.Recommend, "detail": parts.Detail, "next": parts.Next, "notice": parts.Notice,
+			}
+			for key, value := range want {
+				if string(got[0][key]) != fmt.Sprintf("%q", value) {
+					t.Errorf("structured %s = %s, want %q", key, got[0][key], value)
+				}
+				if _, ok := got[1][key]; ok {
+					t.Errorf("body-only message included %s: %s", key, got[1][key])
+				}
+			}
+			for i, u := range updates {
+				if string(got[i]["body"]) != fmt.Sprintf("%q", u.Body) {
+					t.Errorf("message %d body = %s, want %q", i, got[i]["body"], u.Body)
+				}
+			}
+		})
+	}
+}
+
 func inboxItems() (items, repos []control.Item) {
 	items = []control.Item{
 		{ID: "t8", Kind: "task", Repo: "r1", Plan: "p3", Title: "API", State: "in-review", PR: "https://example.test/o/r/change/8"},
