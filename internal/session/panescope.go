@@ -30,8 +30,9 @@ const childOOMRaise = 300
 const paneScopeProperty = "OOMPolicy=continue"
 
 // shellHook raises the shell's OOM score to ENGINE_CHILD_OOM_SCORE_ADJ, never
-// lowering it, then reads the BASH_ENV the session's environment had.
-// It must neither print nor fail, nor stop a shell started with -e or -u.
+// lowering it, then reads the BASH_ENV the session's environment had, once,
+// and only when it exists, as bash itself would. It must neither print nor
+// fail, nor stop a shell started with -e or -u.
 const shellHook = `# Written by engine: a shell a session's harness starts runs at a higher OOM
 # score than the harness, so the kernel's OOM killer picks it first.
 if [ -n "${ENGINE_CHILD_OOM_SCORE_ADJ-}" ] && read -r engine_oom_adj 2>/dev/null </proc/self/oom_score_adj &&
@@ -39,7 +40,11 @@ if [ -n "${ENGINE_CHILD_OOM_SCORE_ADJ-}" ] && read -r engine_oom_adj 2>/dev/null
 	{ echo "$ENGINE_CHILD_OOM_SCORE_ADJ" 2>/dev/null >/proc/self/oom_score_adj; } 2>/dev/null || :
 fi
 unset engine_oom_adj
-if [ -n "${ENGINE_BASH_ENV-}" ]; then . "$ENGINE_BASH_ENV"; fi
+if [ -n "${ENGINE_BASH_ENV-}" ] && [ -z "${engine_hook_reading-}" ] && [ -r "$ENGINE_BASH_ENV" ]; then
+	engine_hook_reading=1
+	. "$ENGINE_BASH_ENV"
+	unset engine_hook_reading
+fi
 `
 
 // PaneUnit is the scope unit a run's window command runs in, by its run ID:
@@ -87,6 +92,9 @@ func (t *Tmux) paneCommand(w Window, hook string) string {
 	return "exec /bin/sh -c " + shellQuote(t.paneScript(w, hook))
 }
 
+// paneRunner runs the window's command from ENGINE_PANE_COMMAND.
+const paneRunner = `c=$ENGINE_PANE_COMMAND; unset ENGINE_PANE_COMMAND; eval "$c"`
+
 // paneScript runs w's command in its scope, with its shells' OOM score raised
 // when hook names the shell hook.
 func (t *Tmux) paneScript(w Window, hook string) string {
@@ -107,10 +115,13 @@ func (t *Tmux) paneScript(w Window, hook string) string {
 	for _, p := range t.paneProps {
 		run = append(run, "-p", shellQuote(p))
 	}
-	plain := "/bin/sh -c " + shellQuote(w.Command)
+	// The command travels in the environment, so the window's line carries
+	// it once, quoted once more; the shell that runs it unsets it first.
+	run = append(run, "/bin/sh", "-c", shellQuote(paneRunner))
 	steps = append(steps,
-		"if "+probe+"; then exec "+strings.Join(run, " ")+" "+plain+"; fi",
-		"exec "+plain)
+		"ENGINE_PANE_COMMAND="+shellQuote(w.Command)+"; export ENGINE_PANE_COMMAND",
+		"if "+probe+"; then exec "+strings.Join(run, " ")+"; fi",
+		"exec /bin/sh -c "+shellQuote(paneRunner))
 	return strings.Join(steps, "; ")
 }
 
@@ -125,9 +136,9 @@ func oomSteps(hook string) []string {
 		"read -r engine_adj </proc/self/oom_score_adj || engine_adj=0",
 		fmt.Sprintf("engine_adj=$((engine_adj + %d))", childOOMRaise),
 		`[ "$engine_adj" -le 1000 ] || engine_adj=1000`,
-		// A session started from inside another keeps the outer one's own
-		// BASH_ENV, and never reads the hook from itself.
-		`[ "${BASH_ENV-}" = ` + shellQuote(hook) + ` ] || export ENGINE_BASH_ENV="${BASH_ENV-}"`,
+		// A session started from inside another keeps the outer one's
+		// original BASH_ENV, never the outer session's hook.
+		`[ -n "${ENGINE_CHILD_OOM_SCORE_ADJ+x}" ] || export ENGINE_BASH_ENV="${BASH_ENV-}"`,
 		"export ENGINE_CHILD_OOM_SCORE_ADJ=$engine_adj BASH_ENV=" + shellQuote(hook),
 	}
 }

@@ -12,14 +12,24 @@ import (
 	"time"
 )
 
-// userManager skips a test when no systemd user manager can start a scope.
+// userManager skips a test when no systemd user manager can start a scope
+// whose memory it caps: without the memory controller, the test's runaway
+// shell would take the host's memory.
 func userManager(t *testing.T) {
 	t.Helper()
 	if runtime.GOOS != "linux" {
 		t.Skip("systemd scopes are Linux's: macOS launches are unscoped")
 	}
-	if out, err := exec.Command("systemd-run", "--user", "--scope", "--quiet", "--collect", "true").CombinedOutput(); err != nil {
+	script := filepath.Join(t.TempDir(), "max.sh")
+	if err := os.WriteFile(script, []byte(`read -r c </proc/self/cgroup; cat "/sys/fs/cgroup${c#0::}/memory.max"`+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, err := exec.Command("systemd-run", "--user", "--scope", "--quiet", "--collect", "-p", "MemoryMax=64M", "/bin/sh", script).CombinedOutput()
+	if err != nil {
 		t.Skipf("no systemd user manager is reachable: %v: %s", err, strings.TrimSpace(string(out)))
+	}
+	if got := strings.TrimSpace(string(out)); got != strconv.Itoa(64<<20) {
+		t.Skipf("the user manager does not cap a scope's memory: memory.max is %q", got)
 	}
 }
 
@@ -64,7 +74,8 @@ func TestRealPaneScopeOutlivesAnOOMKill(t *testing.T) {
 	tm.paneProps = []string{"MemoryMax=64M", "MemorySwapMax=0"}
 	dir := t.TempDir()
 	standIn := `bash -c 'cat /proc/self/oom_score_adj > child.adj; x=a; while :; do x=$x$x; done'; ` +
-		`echo $? > child.exit; cat /proc/$$/cgroup > standin.cgroup; cat /proc/${$}/oom_score_adj > standin.adj; sleep 300`
+		`echo $? > child.exit; cat /proc/$$/cgroup > standin.cgroup; ` +
+		`echo "${ENGINE_PANE_COMMAND-unset}" > standin.env; cat /proc/${$}/oom_score_adj > standin.adj; sleep 300`
 	runID := fmt.Sprintf("oomtest-%d-%d", os.Getpid(), time.Now().UnixNano())
 	w := Window{Name: "oom-1", RunID: runID, Dir: dir, Command: standIn, Log: filepath.Join(dir, "pane.log")}
 	opened, err := tm.Open(w)
@@ -80,6 +91,9 @@ func TestRealPaneScopeOutlivesAnOOMKill(t *testing.T) {
 	}
 	if harness, child := readInt(t, filepath.Join(dir, "standin.adj")), readInt(t, filepath.Join(dir, "child.adj")); harness >= child {
 		t.Errorf("the stand-in's oom_score_adj %d is not below its shell's %d", harness, child)
+	}
+	if env := strings.TrimSpace(readFile(filepath.Join(dir, "standin.env"))); env != "unset" {
+		t.Errorf("the stand-in inherits ENGINE_PANE_COMMAND=%q", env)
 	}
 	windows, err := tm.Windows()
 	if err != nil || len(windows) != 1 || windows[0].Dead {

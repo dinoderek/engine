@@ -1,6 +1,7 @@
 package session
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -18,19 +19,25 @@ func scopedWindow() Window {
 
 func TestPaneScriptRunsTheCommandInItsScope(t *testing.T) {
 	got := (&Tmux{PaneScope: true}).paneScript(scopedWindow(), testHook)
-	plain := `/bin/sh -c 'exec claude --name '\''boga3 412'\'''`
+	runner := `/bin/sh -c 'c=$ENGINE_PANE_COMMAND; unset ENGINE_PANE_COMMAND; eval "$c"'`
 	for _, want := range []string{
 		"systemd-run --help 2>/dev/null | grep -q -e --expand-environment && engine_expand=--expand-environment=no",
+		`ENGINE_PANE_COMMAND='exec claude --name '\''boga3 412'\'''; export ENGINE_PANE_COMMAND`,
 		`grep -qs '/user@[0-9]*\.service/' /proc/self/cgroup && systemd-run --user --scope --quiet --collect $engine_expand -p OOMPolicy=continue true >/dev/null 2>&1`,
-		"then exec systemd-run --user --scope --quiet $engine_expand --unit=engine-boga3-412-a7.scope '--description=engine session boga3-412' -p OOMPolicy=continue " + plain + "; fi",
-		"; exec " + plain,
+		"then exec systemd-run --user --scope --quiet $engine_expand --unit=engine-boga3-412-a7.scope '--description=engine session boga3-412' -p OOMPolicy=continue " + runner + "; fi",
+		"; exec " + runner,
 		`read -r engine_adj </proc/self/oom_score_adj || engine_adj=0; engine_adj=$((engine_adj + 300)); [ "$engine_adj" -le 1000 ] || engine_adj=1000`,
-		`[ "${BASH_ENV-}" = '` + testHook + `' ] || export ENGINE_BASH_ENV="${BASH_ENV-}"`,
+		`[ -n "${ENGINE_CHILD_OOM_SCORE_ADJ+x}" ] || export ENGINE_BASH_ENV="${BASH_ENV-}"`,
 		"export ENGINE_CHILD_OOM_SCORE_ADJ=$engine_adj BASH_ENV='" + testHook + "'",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("the script lacks\n%s\nin\n%s", want, got)
 		}
+	}
+	// The command is quoted once in the script, which tmux gets quoted once
+	// more: a long kickoff stays well inside tmux's command limit.
+	if n := strings.Count(got, "claude --name"); n != 1 {
+		t.Errorf("the command appears %d times, want once:\n%s", n, got)
 	}
 	if strings.Index(got, "BASH_ENV=") > strings.Index(got, "systemd-run") {
 		t.Errorf("the shells' OOM score is set before the command starts:\n%s", got)
@@ -44,7 +51,7 @@ func TestPaneScriptWithoutAHookOrAUnitName(t *testing.T) {
 	if strings.Contains(got, "BASH_ENV") || strings.Contains(got, "oom_score_adj") || strings.Contains(got, "--unit") {
 		t.Errorf("no hook and no unit name:\n%s", got)
 	}
-	if !strings.Contains(got, "-p OOMPolicy=continue /bin/sh -c") {
+	if !strings.Contains(got, "-p OOMPolicy=continue /bin/sh -c 'c=$ENGINE_PANE_COMMAND") {
 		t.Errorf("the scope still keeps the pane on an OOM kill:\n%s", got)
 	}
 }
@@ -195,6 +202,51 @@ func TestShellHookReadsTheSessionsOwnBashEnv(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got := shellAdj(t, `echo "$OWN"`, "ENGINE_BASH_ENV="+own); got != "read\n" {
+		t.Errorf("got %q", got)
+	}
+}
+
+func TestShellHookIgnoresAMissingBashEnv(t *testing.T) {
+	if got := shellAdj(t, "echo ran", "ENGINE_BASH_ENV="+filepath.Join(t.TempDir(), "gone.bash")); got != "ran\n" {
+		t.Errorf("got %q", got)
+	}
+}
+
+// A session opened inside another, with its hook at another path, reads the
+// original BASH_ENV once and raises its shells' score.
+func TestNestedSessionsReadTheOriginalBashEnvOnce(t *testing.T) {
+	base := ownAdj(t)
+	if base > 1000-childOOMRaise {
+		t.Skip("no room to raise this process's OOM score")
+	}
+	if _, err := exec.LookPath("bash"); err != nil {
+		t.Skip("bash is not installed")
+	}
+	dir := t.TempDir()
+	outer, inner, own := filepath.Join(dir, "outer.bash"), filepath.Join(dir, "inner.bash"), filepath.Join(dir, "own.bash")
+	for path, data := range map[string]string{outer: shellHook, inner: shellHook, own: "OWN=$((${OWN:-0} + 1))\n"} {
+		if err := os.WriteFile(path, []byte(data), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The environment is the outer session's, as its own steps exported it.
+	script := strings.Join(oomSteps(inner), "; ") + `; exec bash -euc 'echo "$OWN $(cat /proc/self/oom_score_adj)"'`
+	cmd := exec.Command("/bin/sh", "-c", script)
+	cmd.Env = append(os.Environ(), "BASH_ENV="+outer, "ENGINE_BASH_ENV="+own, "ENGINE_CHILD_OOM_SCORE_ADJ="+strconv.Itoa(base))
+	out, err := cmd.CombinedOutput()
+	if want := fmt.Sprintf("1 %d\n", base+childOOMRaise); err != nil || string(out) != want {
+		t.Errorf("got %q, %v; want %q", out, err, want)
+	}
+}
+
+// A hook that names another engine hook as the original BASH_ENV reads it
+// once, never itself again.
+func TestShellHookNeverRecurses(t *testing.T) {
+	other := filepath.Join(t.TempDir(), ShellHookFile)
+	if err := os.WriteFile(other, []byte(shellHook), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := shellAdj(t, "echo ran", "ENGINE_BASH_ENV="+other); got != "ran\n" {
 		t.Errorf("got %q", got)
 	}
 }
