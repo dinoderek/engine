@@ -67,10 +67,14 @@ func wantNothingLeft(t *testing.T, h *opsHost, task control.Item, at control.Att
 	if _, err := os.Stat(dir); !os.IsNotExist(err) {
 		t.Errorf("%s keeps the run directory %s: %v", h.name, dir, err)
 	}
-	if _, err := os.Stat(h.clone() + "-worktrees/task-" + name); !os.IsNotExist(err) {
+	branch := h.f.taskBranch(task)
+	if _, err := os.Stat(h.clone() + "-worktrees/" + strings.ReplaceAll(branch, "/", "-")); !os.IsNotExist(err) {
 		t.Errorf("%s keeps the worktree of %s: %v", h.name, name, err)
 	}
-	if got := h.git(h.clone(), "branch", "--list", "engine/"+name); got != "" {
+	if checkedOut(h, branch) {
+		t.Errorf("%s keeps a checkout of %s", h.name, branch)
+	}
+	if got := h.git(h.clone(), "branch", "--list", branch, branch+"-*"); got != "" {
 		t.Errorf("%s keeps the branch %q", h.name, got)
 	}
 }

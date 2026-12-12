@@ -2,8 +2,13 @@ package ui
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"os"
 	"os/exec"
+	"runtime"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -24,11 +29,9 @@ func TestDashboardScripts(t *testing.T) {
 	}
 	for _, file := range []string{"panel_test.js", "sessions_test.js", "writes_test.js", "inbox_test.js", "control_test.js", "filters_test.js", "theme_test.js"} {
 		t.Run(file, func(t *testing.T) {
-			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-			defer cancel()
-			out, err := scriptCommand(ctx, node, "testdata/"+file).CombinedOutput()
+			_, out, err := runScript(node, "testdata/"+file)
 			if err != nil {
-				t.Fatalf("%s failed: %v\n%s", file, err, out)
+				t.Fatal(err)
 			}
 			t.Logf("%s", out)
 		})
@@ -51,20 +54,56 @@ func TestScriptsRunWithACappedHeap(t *testing.T) {
 	}
 }
 
-// A script that allocates without bound fails within the capped heap: node
-// exits with V8's heap error well before the test's timeout.
+// errScriptTimeout is a script that ran past scriptTimeout.
+var errScriptTimeout = errors.New("ran past the timeout")
+
+const scriptTimeout = 2 * time.Minute
+
+// runScript runs one script of the dashboard's JS lane as the lane does:
+// its process, its output, and an error naming the file and its output when
+// it exits non-zero or runs past scriptTimeout.
+func runScript(node, file string) (*os.ProcessState, string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), scriptTimeout)
+	defer cancel()
+	cmd := scriptCommand(ctx, node, file)
+	out, err := cmd.CombinedOutput()
+	switch {
+	case ctx.Err() != nil:
+		return cmd.ProcessState, string(out), fmt.Errorf("%s %w (%s)\n%s", file, errScriptTimeout, scriptTimeout, out)
+	case err != nil:
+		return cmd.ProcessState, string(out), fmt.Errorf("%s failed: %w\n%s", file, err, out)
+	}
+	return cmd.ProcessState, string(out), nil
+}
+
+// peakMemory is the most memory an ended process held, in bytes.
+func peakMemory(s *os.ProcessState) int64 {
+	usage, ok := s.SysUsage().(*syscall.Rusage)
+	if !ok {
+		return 0
+	}
+	if runtime.GOOS == "darwin" {
+		return usage.Maxrss // bytes on macOS, KiB on Linux
+	}
+	return usage.Maxrss << 10
+}
+
+// A script that allocates without bound fails the lane as a test failure,
+// with V8's heap error, well before the timeout, and holds about the 1024 MB
+// heap: node's own default would let it grow to several GB first.
 func TestARunawayScriptFailsWithinTheHeap(t *testing.T) {
 	node, err := exec.LookPath("node")
 	if err != nil {
 		t.Skip("node is not installed")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-	defer cancel()
-	out, err := scriptCommand(ctx, node, "testdata/runaway.js").CombinedOutput()
-	if err == nil || ctx.Err() != nil {
-		t.Fatalf("the runaway script ended with %v (context: %v)", err, ctx.Err())
+	state, out, err := runScript(node, "testdata/runaway.js")
+	if err == nil || errors.Is(err, errScriptTimeout) {
+		t.Fatalf("the runaway script ended with %v", err)
 	}
-	if !strings.Contains(string(out), "heap out of memory") {
-		t.Errorf("node failed without its heap error:\n%s", out)
+	if !strings.Contains(out, "heap out of memory") || !strings.Contains(err.Error(), "runaway.js failed") {
+		t.Errorf("the lane failed without node's heap error: %v", err)
+	}
+	if peak := peakMemory(state); peak <= 0 || peak > 3<<29 {
+		t.Errorf("the runaway script held %d bytes; want at most 1.5 GiB under the 1024 MB heap", peak)
 	}
 }

@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -36,6 +37,10 @@ type opsHost struct {
 	// agents is each Claude session's status by window name, busy when
 	// unset.
 	agents map[string]string
+	// units, when set, sends systemctl and journalctl to the user's real
+	// systemd manager, naming each engine unit by the real unit it maps to:
+	// run IDs repeat across test runs, so a real scope takes a unique name.
+	units map[string]string
 }
 
 func newOpsHost(f *opsFleet, name string, pid int) *opsHost {
@@ -149,6 +154,12 @@ func (h *opsHost) exec(name string, args ...string) (string, error) {
 		return `{"loggedIn":true}`, nil
 	case name == filepath.Join(h.home, "bin", "claude") && line == "agents --json":
 		return h.agentList(), nil
+	case (name == "systemctl" || name == "journalctl") && h.units != nil:
+		mapped := make([]string, len(args))
+		for i, a := range args {
+			mapped[i] = cmp.Or(h.units[a], a)
+		}
+		return session.Exec(name, mapped...)
 	case name == "systemctl" || name == "journalctl":
 		return "", errors.New("no systemd in this fleet") // an ended run's scope has no result to read
 	case name == "lsof":
