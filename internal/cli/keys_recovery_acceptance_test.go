@@ -56,13 +56,13 @@ func TestNamedKeyRefusalRetryReplayStopAndMove(t *testing.T) {
 	devbox, mac := f.hosts["devbox"], f.hosts["mac"]
 	f.provision("devbox", firstFleetKey, "enrolled", 0)
 	task := f.createTask("Keep the selected login across attempts", fleetKeyName)
-	f.pass() // readiness
+	// The asynchronous readiness probe may finish in its first pass.
 	devbox.beforeSpawn = func() {
 		if err := os.Remove(keyLoginPath(devbox)); err != nil {
 			t.Errorf("remove the login before spawn: %v", err)
 		}
 	}
-	f.pass()
+	f.passes(2)
 	first := f.current(task)
 	if first.Reason != control.EndRefused || first.State != "ended" || first.Host != "devbox" || first.APIKeyName != fleetKeyName {
 		t.Fatalf("spawn-time refusal: %+v", first)
