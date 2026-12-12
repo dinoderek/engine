@@ -21,17 +21,18 @@ import (
 const journalOOMKill = "fe6faa94e7774663a0da52717891d8ef"
 
 // oomKilledScope runs a shell that allocates without bound in a new scope
-// under the user's systemd manager, capped at 64M, and returns the scope's
-// unit once the journal holds the kernel's OOM kill in it. It skips when no
-// user manager is reachable or it does not cap the scope's memory.
+// under the user's systemd manager, made as engine makes a session window's
+// scope and capped at 64M, and returns the scope's unit once the journal
+// holds the kernel's OOM kill in it. The shell stands in for the window's
+// harness. It skips when no user manager is reachable or it does not cap the
+// scope's memory.
 func oomKilledScope(t *testing.T) string {
 	t.Helper()
 	if runtime.GOOS != "linux" {
 		t.Skip("systemd scopes are Linux's")
 	}
 	unit := fmt.Sprintf("engine-oomaccept-%d-%d.scope", os.Getpid(), time.Now().UnixNano())
-	// OOMPolicy=stop leaves the failed unit, with its peak, until the reset.
-	cmd := exec.Command("systemd-run", "--user", "--scope", "--quiet", "--unit="+unit, "-p", "OOMPolicy=stop",
+	cmd := exec.Command("systemd-run", "--user", "--scope", "--quiet", "--unit="+unit, "-p", session.PaneScopeProperty,
 		"-p", "MemoryMax=64M", "-p", "MemorySwapMax=0", "/bin/sh", "-c", `ulimit -v 2097152; x=a; while :; do x=$x$x; done`)
 	out, err := cmd.CombinedOutput()
 	t.Cleanup(func() { _ = exec.Command("systemctl", "--user", "reset-failed", unit).Run() })
@@ -52,12 +53,12 @@ func oomKilledScope(t *testing.T) string {
 }
 
 // A task's session window whose scope the kernel OOM-killed, under the
-// user's real systemd manager, dies early. The host's status reads the
-// kill and its memory peak from systemd, and the operator's notice of the
-// death names an out-of-memory kill with that peak, ahead of the pane log's
-// tail, rather than a plain early death; engine host status lists the
-// ended window. The death counts as a plain early death: the task is
-// dispatched again.
+// user's real systemd manager and engine's own OOM policy, dies early. The
+// host's status reads the kill from systemd, with the memory peak when
+// systemd logged one, and the operator's notice of the death names an
+// out-of-memory kill, with that peak, ahead of the pane log's tail, rather
+// than a plain early death; engine host status lists the ended window. The
+// death counts as a plain early death: the task is dispatched again.
 func TestAnOOMKilledSessionScopeIsReportedAsAnOutOfMemoryDeath(t *testing.T) {
 	f := newOpsFleet(t, "box")
 	box := f.hosts["box"]
@@ -79,20 +80,26 @@ func TestAnOOMKilledSessionScopeIsReportedAsAnOutOfMemoryDeath(t *testing.T) {
 	if ended.Reason != control.EndEarlyDeath || !ended.Early || f.get(task.ID).State != "todo" {
 		t.Fatalf("the OOM death left %+v, task %s; want a plain early death", ended, f.get(task.ID).State)
 	}
-	notices := containing(f.noticesOn(task.ID), "was killed for running out of memory (memory peak ")
-	if len(notices) != 1 {
-		t.Fatalf("the operator was told %q; want one notice naming the OOM kill and its peak\n%s", f.noticesOn(task.ID), f.logs)
-	}
-	if kill, tail := strings.Index(notices[0], "out of memory"), strings.Index(notices[0], "Pane log tail of"); tail < 0 || kill > tail || !strings.Contains(notices[0], "Killed") {
-		t.Errorf("the notice names the kill ahead of the pane tail: %s", notices[0])
-	}
 	code, status, errOut := f.engine("host", "status", "--all")
 	if code != 0 {
 		t.Fatalf("engine host status: exit %d: %s", code, errOut)
 	}
-	row := fmt.Sprintf(`(?m)^box\s+%s\s+oom-kill\s+\d+\.\d MiB\s+%s \(%s\)$`, opsWindow(task), task.ID, at.ID)
-	if !regexp.MustCompile(row).MatchString(status) {
-		t.Errorf("engine host status lacks the ended window's OOM kill and peak:\n%s", status)
+	row := regexp.MustCompile(fmt.Sprintf(`(?m)^box\s+%s\s+oom-kill\s+(\d+\.\d [KMG]iB|-)\s+%s \(%s\)$`, opsWindow(task), task.ID, at.ID)).FindStringSubmatch(status)
+	if row == nil {
+		t.Fatalf("engine host status lacks the ended window's OOM kill:\n%s", status)
+	}
+	// Under OOMPolicy=continue systemd logs the scope's peak as it stops on
+	// some hosts and not on others; the notice names it when it is known.
+	kill := "was killed for running out of memory"
+	if row[1] != "-" {
+		kill += " (memory peak " + row[1] + ")"
+	}
+	notices := containing(f.noticesOn(task.ID), kill)
+	if len(notices) != 1 {
+		t.Fatalf("the operator was told %q; want one notice with %q\n%s", f.noticesOn(task.ID), kill, f.logs)
+	}
+	if pos, tail := strings.Index(notices[0], kill), strings.Index(notices[0], "Pane log tail of"); tail < 0 || pos > tail || !strings.Contains(notices[0], "Killed") {
+		t.Errorf("the notice names the kill ahead of the pane tail: %s", notices[0])
 	}
 	f.clock.add(time.Minute)
 	f.pass()

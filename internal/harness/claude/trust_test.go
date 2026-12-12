@@ -84,7 +84,11 @@ func TestTrustFolderKeepsEverythingElse(t *testing.T) {
 	orig := `{"numStartups": 12345678901234567890, "tip": "a <b> & c",
  "projects": {"/other": {"allowedTools": ["Bash"], "hasTrustDialogAccepted": true},
   "` + dir + `": {"allowedTools": [], "hasTrustDialogAccepted": false, "lastCost": 1.50}}}`
+	// The file's mode is set apart from the write, which the umask masks.
 	if err := os.WriteFile(config, []byte(orig), 0o640); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(config, 0o640); err != nil {
 		t.Fatal(err)
 	}
 	if err := TrustFolder(config, dir); err != nil {
