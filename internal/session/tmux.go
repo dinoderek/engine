@@ -99,8 +99,9 @@ type Tmux struct {
 	// systemd scope (ScopeCommand), so the tmux server it starts outlives
 	// the unit of the process that started it. Empty starts tmux directly.
 	Scope []string
-	// PaneScope runs each window's command in a systemd scope of its own
-	// that outlives an OOM kill of one of its processes (panescope.go).
+	// PaneScope runs each session window's command, one with a RunID, in a
+	// systemd scope of its own that outlives an OOM kill of one of its
+	// processes (panescope.go).
 	PaneScope bool
 	// paneProps are more scope properties for a window's command, for tests.
 	paneProps []string
@@ -316,7 +317,7 @@ func (t *Tmux) open(w Window) (Opened, error) {
 			return Opened{}, err
 		}
 	}
-	if t.PaneScope {
+	if t.scopesPane(w) {
 		hook, err := t.writeShellHook()
 		if err != nil {
 			return Opened{}, err

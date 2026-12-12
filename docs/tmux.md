@@ -19,11 +19,11 @@ carries its run's ID before launch, so status matches panes to records.
 Elsewhere, and if that fails, tmux starts plainly; host status reports a
 server inside a service as `tmux_unit`.
 
-**Window scope.** On Linux with systemd, a pane under the user's manager
-runs its command in `engine-<run id>.scope` with `OOMPolicy=continue`, so an
-OOM kill of a gate leaves the harness to read the failure. Every bash the
-harness starts in the pane raises its OOM score above the harness's, through
-`BASH_ENV`. Elsewhere it runs plainly.
+**Window scope.** On Linux with systemd, every bash a session's harness
+starts in its window raises its OOM score above the harness's, through
+`BASH_ENV`. A session window under the user's manager runs in
+`engine-<run id>.scope` with `OOMPolicy=continue`, so an OOM kill of a gate
+leaves the harness to read the failure. Other windows run unchanged.
 
 tmux survives a closed terminal, not a sleeping host: macOS holds off sleep
 per window on power; a Linux host must not suspend.

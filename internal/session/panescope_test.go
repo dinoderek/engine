@@ -61,6 +61,11 @@ func TestPaneCommandIsUnchangedWithoutAPaneScope(t *testing.T) {
 	if got := (&Tmux{}).paneCommand(w, testHook); got != w.Command {
 		t.Errorf("got %q", got)
 	}
+	w.RunID = ""
+	if got := (&Tmux{PaneScope: true}).paneCommand(w, testHook); got != w.Command {
+		t.Errorf("a window with no run ID, not a session's, runs as it is: %q", got)
+	}
+	w = scopedWindow()
 	if got := (&Tmux{PaneScope: true}).paneCommand(w, testHook); !strings.HasPrefix(got, "exec /bin/sh -c '") {
 		t.Errorf("the scoped command runs under /bin/sh: %q", got)
 	}
@@ -109,6 +114,7 @@ func TestOpenScopesTheWindowsCommand(t *testing.T) {
 	tm.PaneScope = true
 	tm.Home = t.TempDir()
 	w := window(t)
+	w.RunID = "boga3-412-a7"
 	if _, err := tm.Open(w); err != nil {
 		t.Fatal(err)
 	}
@@ -129,7 +135,9 @@ func TestOpenFailsWhenTheHookCannotBeWritten(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(tm.Home, ".local"), nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := tm.Open(window(t)); err == nil {
+	w := window(t)
+	w.RunID = "boga3-412-a7"
+	if _, err := tm.Open(w); err == nil {
 		t.Fatal("Open succeeded")
 	}
 	if strings.Contains(f.dump(), "new-session") {
@@ -273,5 +281,60 @@ func TestShellHookLeavesThePanesOwnProcess(t *testing.T) {
 	out, err := cmd.CombinedOutput()
 	if want := fmt.Sprintf("%d %d\n", base, base+childOOMRaise); err != nil || string(out) != want {
 		t.Errorf("got %q, %v; want %q", out, err, want)
+	}
+}
+
+// The control server's window and the probes carry no run ID: their command,
+// and the environment of what they start, stay as they are.
+func TestOpenLeavesAWindowWithoutARunIDAsItIs(t *testing.T) {
+	tm, f := newFake(t)
+	tm.PaneScope = true
+	tm.Home = t.TempDir()
+	w := window(t)
+	if _, err := tm.Open(w); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(f.dump(), "tmux respawn-pane -k -t %1 -c "+w.Dir+" "+w.Command) {
+		t.Errorf("respawn-pane runs the command as it is:\n%s", f.dump())
+	}
+	if _, err := os.Stat(filepath.Join(tm.Home, TmuxLockDir, ShellHookFile)); !os.IsNotExist(err) {
+		t.Errorf("no hook is written: %v", err)
+	}
+}
+
+// Without a reachable user manager, the script runs the command once,
+// unscoped, with the hook in place and the command out of its environment.
+func TestPaneScriptRunsTheCommandWithoutSystemd(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("the script reads Linux's /proc")
+	}
+	dir := t.TempDir()
+	w := Window{Name: "boga3-412", RunID: "boga3-412-a7", Dir: dir,
+		Command: `echo "${ENGINE_PANE_COMMAND-unset} $BASH_ENV $$" >> out; echo 'quoted $x' >> out`}
+	cmd := exec.Command("/bin/sh", "-c", (&Tmux{PaneScope: true}).paneScript(w, testHook))
+	// No directory on PATH: neither systemd-run nor grep can run.
+	cmd.Dir, cmd.Env = dir, []string{"PATH=" + filepath.Join(dir, "none")}
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	got := readFile(filepath.Join(dir, "out"))
+	if want := fmt.Sprintf("unset %s %d\nquoted $x\n", testHook, cmd.Process.Pid); got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+// Under -x a shell traces its own commands only, never the hook's.
+func TestShellHookIsSilentUnderXtrace(t *testing.T) {
+	own := filepath.Join(t.TempDir(), "own.bash")
+	if err := os.WriteFile(own, []byte("OWN=read\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := shellAdj(t, "set -x; bash -xc 'echo ran'", "ENGINE_CHILD_OOM_SCORE_ADJ=1000"); got != "+ bash -xc 'echo ran'\n+ echo ran\nran\n" {
+		t.Errorf("got %q", got)
+	}
+	// The session's own BASH_ENV is traced, as bash itself would trace it.
+	got := shellAdj(t, "bash -xc 'echo $OWN'", "ENGINE_BASH_ENV="+own)
+	if strings.Contains(got, "engine_") || strings.Contains(got, "oom_score_adj") || !strings.Contains(got, "OWN=read") || !strings.HasSuffix(got, "+ echo read\nread\n") {
+		t.Errorf("got %q", got)
 	}
 }

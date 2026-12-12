@@ -7,7 +7,8 @@ import (
 	"strings"
 )
 
-// A window's command on a Linux host with systemd runs in a transient scope
+// A session window's command, one with a run ID, on a Linux host with systemd
+// runs in a transient scope
 // of its own under the user's manager, with OOMPolicy=continue: when the
 // kernel's OOM killer kills one of its processes, such as a runaway gate,
 // systemd leaves the rest of the scope, the harness included, running, where
@@ -15,7 +16,9 @@ import (
 // the OOM score it inherits, and every bash it starts raises its own above it
 // (ShellHookFile), so the killer picks a gate before the harness that started
 // it. A pane outside the user's manager, or a manager that cannot be reached,
-// runs the command plainly.
+// runs the command unscoped. Other windows, such as the control server's or a
+// probe's, run as they are: their environment must not reach the processes
+// they start, such as a tmux server.
 
 // ShellHookFile is the file, in engine's data directory, that every bash a
 // session starts reads through BASH_ENV. It runs before the shell's command.
@@ -31,21 +34,29 @@ const paneScopeProperty = "OOMPolicy=continue"
 
 // shellHook raises the shell's OOM score to ENGINE_CHILD_OOM_SCORE_ADJ, never
 // lowering it, unless the shell is the pane's own process, such as a bash
-// wrapper the harness's launch execs through (ENGINE_PANE_PID). It then reads the BASH_ENV the session's environment had, once,
-// and only when it exists, as bash itself would. It must neither print nor
-// fail, nor stop a shell started with -e or -u.
+// wrapper the harness's launch execs through (ENGINE_PANE_PID). It then reads
+// the BASH_ENV the session's environment had, once, and only when it exists,
+// as bash itself would. It must neither print, even
+// under -x, nor fail, nor stop a shell started with -e or -u.
 const shellHook = `# Written by engine: a shell a session's harness starts runs at a higher OOM
 # score than the harness, so the kernel's OOM killer picks it first.
+{ [ -z "${engine_hook_reading-}" ] || return 0; engine_hook_flags=$-; set +x; } 2>/dev/null
 if [ -n "${ENGINE_CHILD_OOM_SCORE_ADJ-}" ] && [ "$$" != "${ENGINE_PANE_PID-}" ] && read -r engine_oom_adj 2>/dev/null </proc/self/oom_score_adj &&
 	[ "$engine_oom_adj" -lt "$ENGINE_CHILD_OOM_SCORE_ADJ" ] 2>/dev/null; then
 	{ echo "$ENGINE_CHILD_OOM_SCORE_ADJ" 2>/dev/null >/proc/self/oom_score_adj; } 2>/dev/null || :
 fi
 unset engine_oom_adj
-if [ -n "${ENGINE_BASH_ENV-}" ] && [ -z "${engine_hook_reading-}" ] && [ -r "$ENGINE_BASH_ENV" ]; then
+if [ -n "${ENGINE_BASH_ENV-}" ] && [ -r "$ENGINE_BASH_ENV" ]; then
 	engine_hook_reading=1
+	case $engine_hook_flags in *x*) set -x ;; esac
 	. "$ENGINE_BASH_ENV"
+	{ set +x; } 2>/dev/null
 	unset engine_hook_reading
 fi
+case $engine_hook_flags in
+*x*) unset engine_hook_flags; set -x ;;
+*) unset engine_hook_flags ;;
+esac
 `
 
 // PaneUnit is the scope unit a run's window command runs in, by its run ID:
@@ -83,11 +94,15 @@ func (t *Tmux) writeShellHook() (string, error) {
 	return path, nil
 }
 
-// paneCommand is w's command as the window runs it: unchanged without
-// t.PaneScope, else paneScript under /bin/sh, whatever the tmux server's
+// scopesPane reports whether w's command runs in its scope: a session
+// window, which carries its run's ID, on a host with t.PaneScope.
+func (t *Tmux) scopesPane(w Window) bool { return t.PaneScope && w.RunID != "" }
+
+// paneCommand is w's command as the window runs it: unchanged unless
+// t.scopesPane(w), else paneScript under /bin/sh, whatever the tmux server's
 // default shell is.
 func (t *Tmux) paneCommand(w Window, hook string) string {
-	if !t.PaneScope {
+	if !t.scopesPane(w) {
 		return w.Command
 	}
 	return "exec /bin/sh -c " + shellQuote(t.paneScript(w, hook))
