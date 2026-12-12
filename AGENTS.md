@@ -68,7 +68,7 @@ Read at session start:
 | changes a harness adapter or what the core asks of one | `docs/harnesses.md` |
 | changes the prompt hook, the typed-text log or how pane answers reach the server | `docs/pane-input.md` |
 | changes a harness launch line or tier, or the rules for them | `docs/launch-lines.md` |
-| changes how engine drives tmux: windows, typing, its working directory | `docs/tmux.md` |
+| changes how engine drives tmux: windows, scopes, typing, working directory | `docs/tmux.md` |
 | changes a host's PATH prefix, the readiness probe or its notes | `docs/readiness.md` |
 | changes what is recorded about runs or where it is stored | `docs/telemetry.md` |
 | sets up GitHub access, notifications, harness sign-in or a host | `docs/operator-setup.md` |
