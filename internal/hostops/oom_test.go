@@ -146,8 +146,10 @@ func TestRealScopeOOMKillReadsBack(t *testing.T) {
 			id := fmt.Sprintf("oomstatus-%s-%d-%d", policy, os.Getpid(), time.Now().UnixNano())
 			unit := session.PaneUnit(id)
 			cmd := exec.Command("systemd-run", "--user", "--scope", "--quiet", "--unit="+unit, "-p", "OOMPolicy="+policy,
-				"-p", "MemoryMax=64M", "-p", "MemorySwapMax=0", "/bin/sh", "-c", `x=a; while :; do x=$x$x; done`)
+				"-p", "MemoryMax=64M", "-p", "MemorySwapMax=0", "/bin/sh", "-c", `ulimit -v 2097152; x=a; while :; do x=$x$x; done`)
 			out, err := cmd.CombinedOutput()
+			// The ulimit is a backstop: a manager that does not cap the scope's
+			// memory ends the shell without the kernel's kill, and the test skips.
 			// systemd-run runs the shell as the scope's own process, so the
 			// kernel's kill is the shell's signal.
 			var exit *exec.ExitError
