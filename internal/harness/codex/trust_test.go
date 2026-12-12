@@ -38,10 +38,10 @@ func trustTable(dir string) string {
 // takes it out again, leaving the file as it was.
 func TestTrustFolder(t *testing.T) {
 	config := writeConfig(t, codexConfig)
-	if err := TrustFolder(config, "/w/task-r-7"); err != nil {
+	if err := TrustFolder(config, "/w/engine-r-7"); err != nil {
 		t.Fatal(err)
 	}
-	want := codexConfig + "\n" + trustTable("/w/task-r-7")
+	want := codexConfig + "\n" + trustTable("/w/engine-r-7")
 	if got := readFile(config); got != want {
 		t.Errorf("trusted:\n%s\nwant:\n%s", got, want)
 	}
@@ -49,10 +49,10 @@ func TestTrustFolder(t *testing.T) {
 		t.Errorf("mode %v, %v", info.Mode(), err)
 	}
 	// Trusting again changes nothing.
-	if err := TrustFolder(config, "/w/task-r-7"); err != nil || readFile(config) != want {
+	if err := TrustFolder(config, "/w/engine-r-7"); err != nil || readFile(config) != want {
 		t.Errorf("trusted twice: %v\n%s", err, readFile(config))
 	}
-	if err := UntrustFolder(config, "/w/task-r-7"); err != nil {
+	if err := UntrustFolder(config, "/w/engine-r-7"); err != nil {
 		t.Fatal(err)
 	}
 	if got := readFile(config); got != codexConfig {

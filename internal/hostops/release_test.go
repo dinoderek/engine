@@ -26,7 +26,7 @@ func released(t *testing.T, open, failed bool, git *gitFake) (Released, string, 
 func releasedAs(t *testing.T, open bool, outcome Outcome, git *gitFake) (Released, string, *tmuxFake, error) {
 	t.Helper()
 	h := newHome(t, "mac")
-	worktree := filepath.Join(h.clone(t)+"-worktrees", "task-r-7")
+	worktree := filepath.Join(h.clone(t)+"-worktrees", "engine-r-7")
 	if err := os.MkdirAll(worktree, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -92,7 +92,7 @@ func TestReleaseKeepsAWorktreeGitWillNotRemove(t *testing.T) {
 // Another session's unreadable run.json does not stop this one's release.
 func TestReleaseReadsPastAnotherBadRun(t *testing.T) {
 	h := newHome(t, "mac")
-	worktree := filepath.Join(h.clone(t)+"-worktrees", "task-r-7")
+	worktree := filepath.Join(h.clone(t)+"-worktrees", "engine-r-7")
 	if err := os.MkdirAll(worktree, 0o755); err != nil {
 		t.Fatal(err)
 	}

@@ -126,7 +126,11 @@ func Spawn(d Deps, r SpawnRequest) (Spawned, error) {
 
 func (s spawn) worktree(repos session.Repos, clone session.Clone) (session.Worktree, error) {
 	if s.control != nil && s.control.TaskPlan > 0 {
-		return repos.CreateTaskWorktree(clone, s.control.TaskPlan, s.Task, s.control.Branch)
+		legacyRun := ""
+		if s.Resume {
+			legacyRun = s.RunID
+		}
+		return repos.CreateTaskWorktree(clone, s.control.TaskPlan, s.Task, s.control.Branch, legacyRun)
 	}
 	return repos.CreateWorktree(clone, s.Task, s.Resume, s.RunID)
 }

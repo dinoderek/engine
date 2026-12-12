@@ -18,16 +18,17 @@ func TestPriorTaskBranchUsesNewestRecordOrStartedLegacyAttempt(t *testing.T) {
 		name     string
 		attempts []control.Attempt
 		want     string
+		resume   bool
 	}{
-		{"newest recorded branch", []control.Attempt{older, newer, legacy, refused, current, later}, newer.Branch},
-		{"legacy attempt opened a window", []control.Attempt{legacy, refused, current, later}, "task/demo-3"},
-		{"no earlier branch or window", []control.Attempt{refused, current, later}, ""},
+		{"newest recorded branch", []control.Attempt{older, newer, legacy, refused, current, later}, newer.Branch, true},
+		{"legacy attempt opened a window", []control.Attempt{legacy, refused, current, later}, "", true},
+		{"no earlier branch or window", []control.Attempt{refused, current, later}, "", false},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			store := seeded(t, []control.Item{item}, tt.attempts)
 			inTx(t, store, func(tx *control.Tx) {
-				if got := priorTaskBranch(tx, current, "task/demo-3"); got != tt.want {
-					t.Errorf("prior branch %q, want %q", got, tt.want)
+				if got, resume := priorTaskBranch(tx, current); got != tt.want || resume != tt.resume {
+					t.Errorf("prior branch %q, resume %v, want %q, %v", got, resume, tt.want, tt.resume)
 				}
 			})
 		})

@@ -37,14 +37,14 @@ func (f *teardown) run(dir string, _ []string, name string, args ...string) (str
 	return "", nil
 }
 
-// doneRelease releases a done run of r-7 on task/r-7 whose worktree is on
+// doneRelease releases a done run of r-7 on engine/r-7 whose worktree is on
 // disk unless gone, from a clone whose `dev` is f.
 func doneRelease(t *testing.T, f *teardown, outcome Outcome, gone bool) (Released, string, string, *gitFake) {
 	t.Helper()
 	h := newHome(t, "mac")
 	clone := h.clone(t)
 	write(t, filepath.Join(clone, "dev"), "#!/bin/sh\n", 0o755)
-	worktree := filepath.Join(clone+"-worktrees", "task-r-7")
+	worktree := filepath.Join(clone+"-worktrees", "engine-r-7")
 	if !gone {
 		if err := os.MkdirAll(worktree, 0o755); err != nil {
 			t.Fatal(err)
@@ -53,7 +53,7 @@ func doneRelease(t *testing.T, f *teardown, outcome Outcome, gone bool) (Release
 	if f.removes == "-" {
 		f.removes = worktree
 	}
-	writeRun(t, h, session.Record{RunID: "r-7-a", Repo: "o/r", Name: "r-7", Branch: "task/r-7", Worktree: worktree, Spawned: fixedNow()})
+	writeRun(t, h, session.Record{RunID: "r-7-a", Repo: "o/r", Name: "r-7", Branch: "engine/r-7", Worktree: worktree, Spawned: fixedNow()})
 	git := &gitFake{}
 	r, err := Release(Deps{Run: git.run, Probe: f.probe, Teardown: f.run, Tmux: (&tmuxFake{}).tmux(), Home: h.dir}, "r-7", outcome, "")
 	if err != nil {
@@ -64,14 +64,14 @@ func doneRelease(t *testing.T, f *teardown, outcome Outcome, gone bool) (Release
 
 // branchLookup is the git call that finds a done run's branch, which these
 // runs no longer have.
-const branchLookup = "git rev-parse --verify --quiet refs/heads/task/r-7"
+const branchLookup = "git rev-parse --verify --quiet refs/heads/engine/r-7"
 
 const releaseUsage = "usage: ./dev <verb>\n  worktree create <branch>\n  worktree release <branch>\n"
 
 func TestReleaseOfADoneRunRunsTheReposWorktreeRelease(t *testing.T) {
 	f := &teardown{usage: releaseUsage, removes: "-"}
 	r, clone, _, git := doneRelease(t, f, RunDone, false)
-	if want := []string{clone + " dev worktree release task/r-7"}; !slices.Equal(f.released, want) {
+	if want := []string{clone + " dev worktree release engine/r-7"}; !slices.Equal(f.released, want) {
 		t.Errorf("teardown %v, want %v", f.released, want)
 	}
 	// The repo's command removed the worktree, so engine's own removal has

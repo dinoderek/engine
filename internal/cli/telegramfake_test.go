@@ -66,8 +66,7 @@ func (f *fakeTelegram) serve(w http.ResponseWriter, r *http.Request) {
 // loop runs the Telegram loop engine serve runs, on the server's own
 // service, against this fake, until the returned stop is called.
 func (f *fakeTelegram) loop(service control.Service, chat int64, dashboard string) (stop func()) {
-	l := &telegram.Loop{Service: service, Chat: chat, Dashboard: dashboard, Logf: f.t.Logf,
-		Bot: telegram.Bot{Token: strings.Repeat("a", 40), BaseURL: f.server.URL, HTTP: f.server.Client()}}
+	l := &telegram.Loop{Service: service, Chat: chat, Dashboard: dashboard, Logf: f.t.Logf, Bot: f.bot()}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() { defer close(done); l.Run(ctx) }()
@@ -75,6 +74,11 @@ func (f *fakeTelegram) loop(service control.Service, chat int64, dashboard strin
 	stop = func() { once.Do(func() { cancel(); <-done }) }
 	f.t.Cleanup(stop)
 	return stop
+}
+
+// bot is a Bot API client of this fake, as engine serve builds one.
+func (f *fakeTelegram) bot() telegram.Bot {
+	return telegram.Bot{Token: strings.Repeat("a", 40), BaseURL: f.server.URL, HTTP: f.server.Client()}
 }
 
 // tap queues a button tap on a bot message, from chat, as Telegram delivers

@@ -13,14 +13,19 @@ func TaskName(repo Repo, task int) string {
 	return fmt.Sprintf("%s-%d", repo.Name, task)
 }
 
-// LegacyBranch is the branch used by standalone runs, planners and task
-// attempts recorded without a branch.
-func LegacyBranch(repo Repo, task int) string {
+// Branch is the branch for standalone runs and planners, and the default
+// fallback for an older task attempt without a recorded branch.
+func Branch(repo Repo, task int) string {
+	return "engine/" + TaskName(repo, task)
+}
+
+// legacyBranch is selected only when a run of the same task marked it.
+func legacyBranch(repo Repo, task int) string {
 	return "task/" + TaskName(repo, task)
 }
 
-// Branch is the base name for a task's first branch in a server plan.
-func Branch(plan, task int) string {
+// TaskBranchName is the base name for a task's first branch in a server plan.
+func TaskBranchName(plan, task int) string {
 	return fmt.Sprintf("engine/p%d-t%d", plan, task)
 }
 
@@ -33,20 +38,30 @@ func (e *BranchNamespaceError) Error() string {
 
 // CreateTaskWorktree opens a server task on its recorded branch or chooses
 // a free name for its first branch. Only the caller's record authorizes reuse.
-func (r Repos) CreateTaskWorktree(clone Clone, plan, task int, recorded string) (Worktree, error) {
+func (r Repos) CreateTaskWorktree(clone Clone, plan, task int, recorded, legacyRun string) (Worktree, error) {
 	unlock, err := lock(clone.Path + ".lock")
 	if err != nil {
 		return Worktree{}, err
 	}
 	defer unlock()
+	if recorded == "" && legacyRun != "" {
+		recorded = r.compatibilityBranch(clone, task, legacyRun)
+	}
 	if recorded != "" {
 		return r.resumeTaskWorktree(clone, recorded)
 	}
-	branch, tip, err := r.claimTaskBranch(clone, Branch(plan, task))
+	branch, tip, err := r.claimTaskBranch(clone, TaskBranchName(plan, task))
 	if err != nil {
 		return Worktree{}, err
 	}
 	return r.openClaimedWorktree(clone, branch, tip)
+}
+
+func (r Repos) compatibilityBranch(clone Clone, task int, run string) string {
+	if legacy := legacyBranch(clone.Repo, task); r.ownBranch(clone, legacy, TaskName(clone.Repo, task), run) {
+		return legacy
+	}
+	return Branch(clone.Repo, task)
 }
 
 // claimTaskBranch creates the ref before a worktree command can attach to
@@ -111,48 +126,6 @@ func (r Repos) openClaimedWorktree(clone Clone, branch, tip string) (Worktree, e
 
 func keepFailedCheckout(err error, branch, path string) error {
 	return errors.Join(err, fmt.Errorf("kept branch %s and its checkout at %s after worktree creation failed", branch, path))
-}
-
-// removeTaskWorktree cleans a failed task launch using local Git. The
-// repo's branch-scoped release cannot verify the original checkout or tip.
-func (r Repos) removeTaskWorktree(clone Clone, wt Worktree) error {
-	unlock, err := lock(clone.Path + ".lock")
-	if err != nil {
-		return err
-	}
-	defer unlock()
-	if err := r.checkTaskCheckout(clone, wt); err != nil {
-		return err
-	}
-	if _, err := r.git(clone.Path, "worktree", "remove", wt.Path); err != nil {
-		return fmt.Errorf("remove the worktree %s: %w", wt.Path, err)
-	}
-	if wt.ClaimedTip == "" {
-		return nil
-	}
-	return r.deleteClaim(clone, wt.Branch, wt.ClaimedTip)
-}
-
-// checkTaskCheckout protects failed-spawn cleanup from replacement
-// checkouts, and from moved branch tips when the launch claimed the branch.
-func (r Repos) checkTaskCheckout(clone Clone, wt Worktree) error {
-	if wt.ClaimedTip != "" {
-		tip, err := r.git(clone.Path, "rev-parse", "--verify", "refs/heads/"+wt.Branch)
-		if err != nil {
-			return fmt.Errorf("check the claimed tip of %s before cleanup: %w", wt.Branch, err)
-		}
-		if tip != wt.ClaimedTip {
-			return fmt.Errorf("branch %s moved after engine claimed it; kept the checkout at %s", wt.Branch, wt.Path)
-		}
-	}
-	path, err := r.worktreeOf(clone, wt.Branch)
-	if err != nil {
-		return err
-	}
-	if path != wt.Path {
-		return fmt.Errorf("branch %s no longer has its original worktree at %s; kept the branch", wt.Branch, wt.Path)
-	}
-	return nil
 }
 
 // deleteClaim keeps a checkout it did not remove and a ref whose tip moved.

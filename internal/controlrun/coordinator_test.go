@@ -121,7 +121,7 @@ func (h *host) branchFor(r hostops.ControlRequest) string {
 		return h.branch
 	}
 	if r.TaskPlan > 0 {
-		return session.Branch(r.TaskPlan, r.Spawn.Task)
+		return session.TaskBranchName(r.TaskPlan, r.Spawn.Task)
 	}
 	return ""
 }

@@ -207,6 +207,7 @@ func withRunObservation(s *reconcile.Session, r hostops.Run, keyed bool) {
 	if !keyed {
 		s.PaneTail = r.PaneTail
 	}
+	s.OOM = r.OOM
 	if r.Limit != nil {
 		s.DiedAtLimit, s.ResetsAt = true, r.Limit.ResetsAt
 	}

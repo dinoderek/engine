@@ -25,10 +25,7 @@ const systemdDir = "/run/systemd/system"
 // die with that manager when the last login ends on a host without linger,
 // which a plain start survives. A cgroup that cannot be read is none.
 func hostScope(goos string, stat func(string) (os.FileInfo, error), cgroup func() (string, error)) []string {
-	if goos != "linux" {
-		return nil
-	}
-	if info, err := stat(systemdDir); err != nil || !info.IsDir() {
+	if !systemdHost(goos, stat) {
 		return nil
 	}
 	if self, err := cgroup(); err != nil || ServiceUnit(self) == "" {

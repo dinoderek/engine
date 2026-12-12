@@ -63,9 +63,7 @@ func (c *Coordinator) launch(tx *control.Tx, at control.Attempt, credential stri
 			Harness: at.Harness, APIKeyName: at.APIKeyName, Tier: tier, Model: model.Model, Effort: model.Effort, RunID: at.RunID, Heavy: cfg.Heavy(requires)}}
 	if item.Kind == "task" {
 		req.TaskPlan = control.Number(item.Plan)
-		_, name, _ := strings.Cut(repo.Slug, "/")
-		req.Branch = priorTaskBranch(tx, at, session.LegacyBranch(session.Repo{Name: name}, req.Spawn.Task))
-		resume = req.Branch != ""
+		req.Branch, resume = priorTaskBranch(tx, at)
 	}
 	req.Spawn.Resume = resume
 	req.Spawn.Kickoff = kickoff(item, at, reviewer.Model, resume) + movedKickoff(tx, at)
@@ -137,22 +135,22 @@ func distinct(text string) string {
 // tmuxID is a tmux window (@3), pane (%12) or session ($1) id.
 var tmuxID = regexp.MustCompile(`([@%$])\d+`)
 
-// priorTaskBranch prefers the newest earlier branch record. An attempt
-// without one proves legacy ownership only if its window opened.
-func priorTaskBranch(tx *control.Tx, current control.Attempt, legacy string) string {
-	fallback := ""
+// priorTaskBranch returns the recorded branch and whether this is a resume.
+// A started attempt without a branch leaves compatibility selection to the host.
+func priorTaskBranch(tx *control.Tx, current control.Attempt) (string, bool) {
+	resume := false
 	for _, at := range slices.Backward(tx.AttemptsFor(current.Item)) {
 		if control.Number(at.ID) >= control.Number(current.ID) {
 			continue
 		}
 		if at.Branch != "" {
-			return at.Branch
+			return at.Branch, true
 		}
 		if at.Window != "" {
-			fallback = legacy
+			resume = true
 		}
 	}
-	return fallback
+	return "", resume
 }
 
 // hadEarlierAttempt reports whether an attempt for item other than current

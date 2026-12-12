@@ -149,6 +149,8 @@ func (h *opsHost) exec(name string, args ...string) (string, error) {
 		return `{"loggedIn":true}`, nil
 	case name == filepath.Join(h.home, "bin", "claude") && line == "agents --json":
 		return h.agentList(), nil
+	case name == "systemctl" || name == "journalctl":
+		return "", errors.New("no systemd in this fleet") // an ended run's scope has no result to read
 	case name == "lsof":
 		return fmt.Sprintf("p%d\nfcwd\nn%s\n", h.tmux.pid, h.tmux.cwd), nil
 	case name == "readlink":

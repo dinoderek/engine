@@ -9,7 +9,7 @@ import (
 )
 
 func TestTaskBranchNames(t *testing.T) {
-	base := Branch(12, 34)
+	base := TaskBranchName(12, 34)
 	if want := "engine/p12-t34"; base != want {
 		t.Fatalf("branch %q, want %q", base, want)
 	}
@@ -30,7 +30,7 @@ func TestTaskBranchNames(t *testing.T) {
 func TestFirstTaskWorktreeSkipsBranchesMadeByHand(t *testing.T) {
 	remote := newRemote(t, "main")
 	tip := remote.commit(t, "main", "base", "base", 0o644)
-	base := Branch(12, 34)
+	base := TaskBranchName(12, 34)
 	mustGit(t, remote.work, "branch", base, tip)
 	mustGit(t, remote.work, "push", "origin", base)
 	r := remote.repos(t)
@@ -38,7 +38,7 @@ func TestFirstTaskWorktreeSkipsBranchesMadeByHand(t *testing.T) {
 	mustGit(t, clone.Path, "branch", base, tip)
 	mustGit(t, clone.Path, "config", "branch."+base+".engineRun", "r-34-a1")
 	for _, suffix := range []string{"-2", "-3"} {
-		wt, err := r.CreateTaskWorktree(clone, 12, 34, "")
+		wt, err := r.CreateTaskWorktree(clone, 12, 34, "", "")
 		if err != nil || wt.Branch != base+suffix || !wt.NewBranch || wt.Adopted {
 			t.Fatalf("first launch with collision: %+v, %v", wt, err)
 		}
@@ -61,7 +61,7 @@ func TestFirstTaskWorktreeSkipsBranchesMadeByHand(t *testing.T) {
 func TestTaskResumesOnlyOnTheRecordedBranch(t *testing.T) {
 	remote := newRemote(t, "main")
 	tip := remote.commit(t, "main", "base", "base", 0o644)
-	base := Branch(12, 34)
+	base := TaskBranchName(12, 34)
 	recorded := base + "-2"
 	mustGit(t, remote.work, "branch", base, tip)
 	mustGit(t, remote.work, "checkout", "-b", recorded)
@@ -72,14 +72,14 @@ func TestTaskResumesOnlyOnTheRecordedBranch(t *testing.T) {
 	if r.exists(clone.Path, "refs/heads/"+recorded) {
 		t.Fatal("the fresh clone already has a local task branch")
 	}
-	wt, err := r.CreateTaskWorktree(clone, 12, 34, recorded)
+	wt, err := r.CreateTaskWorktree(clone, 12, 34, recorded, "")
 	if err != nil || wt.Branch != recorded || wt.Head != pushed || !wt.Adopted {
 		t.Fatalf("resume from origin: %+v, %v", wt, err)
 	}
 	if err := os.WriteFile(filepath.Join(wt.Path, "draft"), []byte("local draft"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	again, err := r.CreateTaskWorktree(clone, 12, 34, recorded)
+	again, err := r.CreateTaskWorktree(clone, 12, 34, recorded, "")
 	if err != nil || again.Path != wt.Path || !again.Adopted {
 		t.Fatalf("resume existing worktree: %+v, %v", again, err)
 	}
@@ -93,7 +93,7 @@ func TestFirstTaskWorktreeRetriesWhenALocalBranchAppearsAfterListing(t *testing.
 	remote.commit(t, "main", "base", "base", 0o644)
 	r := remote.repos(t)
 	clone := syncTaskRepo(t, r)
-	base := Branch(12, 34)
+	base := TaskBranchName(12, 34)
 	created := false
 	r.Run = func(dir string, env []string, name string, args ...string) (string, error) {
 		out, err := realGit(dir, env, name, args...)
@@ -103,7 +103,7 @@ func TestFirstTaskWorktreeRetriesWhenALocalBranchAppearsAfterListing(t *testing.
 		}
 		return out, err
 	}
-	wt, err := r.CreateTaskWorktree(clone, 12, 34, "")
+	wt, err := r.CreateTaskWorktree(clone, 12, 34, "", "")
 	if err != nil || !created || wt.Branch != base+"-2" || !wt.NewBranch || wt.Adopted {
 		t.Fatalf("worktree after a concurrent branch creation: %+v, %v", wt, err)
 	}
@@ -122,7 +122,7 @@ func TestFirstTaskWorktreeReportsABlockedBranchNamespace(t *testing.T) {
 	mustGit(t, remote.work, "push", "origin", "engine")
 	r := remote.repos(t)
 	clone := syncTaskRepo(t, r)
-	if _, err := r.CreateTaskWorktree(clone, 12, 34, ""); err == nil || !strings.Contains(err.Error(), "refs/remotes/origin/engine blocks the engine/ branch namespace") {
+	if _, err := r.CreateTaskWorktree(clone, 12, 34, "", ""); err == nil || !strings.Contains(err.Error(), "refs/remotes/origin/engine blocks the engine/ branch namespace") {
 		t.Errorf("blocked branch namespace: %v", err)
 	}
 }
@@ -138,10 +138,10 @@ func TestFailedTaskWorktreeAddReleasesTheClaim(t *testing.T) {
 		}
 		return realGit(dir, env, name, args...)
 	}
-	if _, err := r.CreateTaskWorktree(clone, 12, 34, ""); err == nil || !strings.Contains(err.Error(), "worktree could not be added") {
+	if _, err := r.CreateTaskWorktree(clone, 12, 34, "", ""); err == nil || !strings.Contains(err.Error(), "worktree could not be added") {
 		t.Errorf("failed add returned %v", err)
 	}
-	if r.exists(clone.Path, "refs/heads/"+Branch(12, 34)) {
+	if r.exists(clone.Path, "refs/heads/"+TaskBranchName(12, 34)) {
 		t.Fatal("failed worktree add left the claimed branch behind")
 	}
 }
@@ -151,7 +151,7 @@ func TestFailedTaskWorktreeAddKeepsAnotherCheckoutsDraft(t *testing.T) {
 	remote.commit(t, "main", "base", "base", 0o644)
 	r := remote.repos(t)
 	clone := syncTaskRepo(t, r)
-	branch := Branch(12, 34)
+	branch := TaskBranchName(12, 34)
 	external := filepath.Join(t.TempDir(), "hand-made-worktree")
 	draft := filepath.Join(external, "draft")
 	r.Run = func(dir string, env []string, name string, args ...string) (string, error) {
@@ -163,7 +163,7 @@ func TestFailedTaskWorktreeAddKeepsAnotherCheckoutsDraft(t *testing.T) {
 		}
 		return realGit(dir, env, name, args...)
 	}
-	wt, err := r.CreateTaskWorktree(clone, 12, 34, "")
+	wt, err := r.CreateTaskWorktree(clone, 12, 34, "", "")
 	if err == nil || wt.Created || !strings.Contains(err.Error(), external) {
 		t.Fatalf("failed worktree creation: %+v, %v", wt, err)
 	}
@@ -186,7 +186,7 @@ func raceClaimedRef(t *testing.T, duringCheckout bool) {
 	base := remote.commit(t, "main", "base", "base", 0o644)
 	r := remote.repos(t)
 	clone := syncTaskRepo(t, r)
-	branch := Branch(12, 34)
+	branch := TaskBranchName(12, 34)
 	ref := "refs/heads/" + branch
 	tree := mustGit(t, clone.Path, "rev-parse", base+"^{tree}")
 	updated := mustGit(t, clone.Path, "commit-tree", tree, "-p", base, "-m", "concurrent work")
@@ -196,7 +196,7 @@ func raceClaimedRef(t *testing.T, duringCheckout bool) {
 		}
 		return realGit(dir, env, name, args...)
 	}
-	wt, err := r.CreateTaskWorktree(clone, 12, 34, "")
+	wt, err := r.CreateTaskWorktree(clone, 12, 34, "", "")
 	if duringCheckout && (err == nil || wt.Created || !strings.Contains(err.Error(), "kept branch")) {
 		t.Fatalf("changed ref during checkout: %+v, %v", wt, err)
 	}
@@ -206,7 +206,7 @@ func raceClaimedRef(t *testing.T, duringCheckout bool) {
 		}
 		mustGit(t, clone.Path, "update-ref", ref, updated)
 	}
-	if err := r.RemoveWorktree(clone, wt); !duringCheckout && (err == nil || !strings.Contains(err.Error(), "moved after engine claimed it")) {
+	if err := r.RemoveWorktree(clone, wt); !duringCheckout && (err == nil || !strings.Contains(err.Error(), "moved after engine opened it")) {
 		t.Fatalf("cleanup of changed branch: %v", err)
 	}
 	if got := mustGit(t, clone.Path, "rev-parse", ref); got != updated {
@@ -220,7 +220,7 @@ func raceClaimedRef(t *testing.T, duringCheckout bool) {
 func TestRecordedBranchBlockedByLocalRefIsRefused(t *testing.T) {
 	remote := newRemote(t, "main")
 	base := remote.commit(t, "main", "base", "base", 0o644)
-	branch := Branch(12, 34)
+	branch := TaskBranchName(12, 34)
 	mustGit(t, remote.work, "branch", branch, base)
 	mustGit(t, remote.work, "push", "origin", branch)
 	for _, blocker := range []string{"engine", branch + "/child"} {
@@ -229,7 +229,7 @@ func TestRecordedBranchBlockedByLocalRefIsRefused(t *testing.T) {
 			clone := syncTaskRepo(t, r)
 			mustGit(t, clone.Path, "branch", blocker, base)
 			var refusal *BranchTakenError
-			if _, err := r.CreateTaskWorktree(clone, 12, 34, branch); !errors.As(err, &refusal) || !strings.Contains(refusal.Reason, "blocked by local ref refs/heads/"+blocker) {
+			if _, err := r.CreateTaskWorktree(clone, 12, 34, branch, ""); !errors.As(err, &refusal) || !strings.Contains(refusal.Reason, "blocked by local ref refs/heads/"+blocker) {
 				t.Errorf("recorded branch blocked by %s: %v", blocker, err)
 			}
 		})
@@ -242,14 +242,7 @@ func TestTaskCleanupKeepsARefMovedImmediatelyBeforeDeletion(t *testing.T) {
 	remote.commit(t, "main", "change", "change", 0o644)
 	r := remote.repos(t)
 	clone := syncTaskRepo(t, r)
-	if err := os.WriteFile(filepath.Join(clone.Path, "dev"), []byte("#!/bin/sh\necho 'worktree release'\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	r.Teardown = func(string, []string, string, ...string) (string, error) {
-		t.Fatal("provisional cleanup ran the repo's branch-scoped release")
-		return "", nil
-	}
-	wt, err := r.CreateTaskWorktree(clone, 12, 34, "")
+	wt, err := r.CreateTaskWorktree(clone, 12, 34, "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -276,7 +269,7 @@ func TestTaskCleanupDoesNotDeleteASymbolicRefsTarget(t *testing.T) {
 	r := remote.repos(t)
 	clone := syncTaskRepo(t, r)
 	mustGit(t, clone.Path, "branch", "precious", tip)
-	wt, err := r.CreateTaskWorktree(clone, 12, 34, "")
+	wt, err := r.CreateTaskWorktree(clone, 12, 34, "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -299,12 +292,12 @@ func TestTaskCleanupDoesNotDeleteASymbolicRefsTarget(t *testing.T) {
 func TestFailedTaskResumeKeepsNewEditsAndTheRecordedRef(t *testing.T) {
 	remote := newRemote(t, "main")
 	tip := remote.commit(t, "main", "base", "base", 0o644)
-	branch := Branch(12, 34)
+	branch := TaskBranchName(12, 34)
 	mustGit(t, remote.work, "branch", branch, tip)
 	mustGit(t, remote.work, "push", "origin", branch)
 	r := remote.repos(t)
 	clone := syncTaskRepo(t, r)
-	wt, err := r.CreateTaskWorktree(clone, 12, 34, branch)
+	wt, err := r.CreateTaskWorktree(clone, 12, 34, branch, "")
 	if err != nil || !wt.Created || !wt.Adopted {
 		t.Fatalf("resume worktree: %+v, %v", wt, err)
 	}
@@ -334,7 +327,7 @@ func TestTaskRefusesRecordedBranchWithUnpushedCommits(t *testing.T) {
 	remote.commit(t, "main", "base", "base", 0o644)
 	r := remote.repos(t)
 	clone := syncTaskRepo(t, r)
-	wt, err := r.CreateTaskWorktree(clone, 12, 34, "")
+	wt, err := r.CreateTaskWorktree(clone, 12, 34, "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -344,7 +337,7 @@ func TestTaskRefusesRecordedBranchWithUnpushedCommits(t *testing.T) {
 			mustGit(t, clone.Path, "worktree", "remove", wt.Path)
 		}
 		var refusal *BranchTakenError
-		if _, err := r.CreateTaskWorktree(clone, 12, 34, wt.Branch); !errors.As(err, &refusal) || !strings.Contains(err.Error(), "commits that origin lacks") {
+		if _, err := r.CreateTaskWorktree(clone, 12, 34, wt.Branch, ""); !errors.As(err, &refusal) || !strings.Contains(err.Error(), "commits that origin lacks") {
 			t.Errorf("checked out %t, error %v", checkedOut, err)
 		}
 	}
@@ -353,13 +346,13 @@ func TestTaskRefusesRecordedBranchWithUnpushedCommits(t *testing.T) {
 func TestTaskFastForwardsARecordedLocalBranch(t *testing.T) {
 	remote := newRemote(t, "main")
 	base := remote.commit(t, "main", "base", "base", 0o644)
-	branch := Branch(12, 34)
+	branch := TaskBranchName(12, 34)
 	mustGit(t, remote.work, "checkout", "-b", branch)
 	tip := remote.commit(t, branch, "work", "work", 0o644)
 	r := remote.repos(t)
 	clone := syncTaskRepo(t, r)
 	mustGit(t, clone.Path, "branch", branch, base)
-	wt, err := r.CreateTaskWorktree(clone, 12, 34, branch)
+	wt, err := r.CreateTaskWorktree(clone, 12, 34, branch, "")
 	if err != nil || wt.Head != tip || !wt.Adopted || wt.NewBranch {
 		t.Fatalf("fast-forwarding resume: %+v, %v", wt, err)
 	}
@@ -381,7 +374,7 @@ func raceRecordedRef(t *testing.T, local bool) {
 	t.Helper()
 	remote := newRemote(t, "main")
 	base := remote.commit(t, "main", "base", "base", 0o644)
-	branch := Branch(12, 34)
+	branch := TaskBranchName(12, 34)
 	mustGit(t, remote.work, "checkout", "-b", branch)
 	tip := remote.commit(t, branch, "work", "work", 0o644)
 	r := remote.repos(t)
@@ -405,7 +398,7 @@ func raceRecordedRef(t *testing.T, local bool) {
 		}
 		return out, err
 	}
-	wt, err := r.CreateTaskWorktree(clone, 12, 34, branch)
+	wt, err := r.CreateTaskWorktree(clone, 12, 34, branch, "")
 	if err == nil || !raced {
 		t.Fatalf("concurrent update should refuse the resume: %+v, %v", wt, err)
 	}
@@ -430,7 +423,7 @@ func refuseTaskAlias(t *testing.T, resume bool) {
 	tip := remote.commit(t, "main", "base", "base", 0o644)
 	r := remote.repos(t)
 	clone := syncTaskRepo(t, r)
-	branch := Branch(12, 34)
+	branch := TaskBranchName(12, 34)
 	ref, target := "refs/heads/"+branch, "refs/heads/foreign"
 	mustGit(t, clone.Path, "branch", "foreign", tip)
 	recorded := ""
@@ -447,7 +440,7 @@ func refuseTaskAlias(t *testing.T, resume bool) {
 		}
 	}
 	var refusal *BranchTakenError
-	if _, err := r.CreateTaskWorktree(clone, 12, 34, recorded); !errors.As(err, &refusal) || !strings.Contains(refusal.Reason, target) {
+	if _, err := r.CreateTaskWorktree(clone, 12, 34, recorded, ""); !errors.As(err, &refusal) || !strings.Contains(refusal.Reason, target) {
 		t.Fatalf("symbolic task branch: %v", err)
 	}
 	if path, err := r.worktreeOf(clone, "foreign"); err != nil || path != "" {
@@ -460,8 +453,8 @@ func TestTaskRecreatesOnlyItsRecordedNameWhenBranchIsMissing(t *testing.T) {
 	remote.commit(t, "main", "base", "base", 0o644)
 	r := remote.repos(t)
 	clone := syncTaskRepo(t, r)
-	legacy := LegacyBranch(clone.Repo, 34)
-	wt, err := r.CreateTaskWorktree(clone, 12, 34, legacy)
+	legacy := legacyBranch(clone.Repo, 34)
+	wt, err := r.CreateTaskWorktree(clone, 12, 34, legacy, "")
 	if err != nil || wt.Branch != "task/r-34" || !wt.NewBranch {
 		t.Fatalf("legacy resume: %+v, %v", wt, err)
 	}

@@ -11,7 +11,7 @@ import (
 func TestRemoveWorktreeRemovesOnlyWhatCreateMade(t *testing.T) {
 	remote := newRemote(t, "main")
 	remote.commit(t, "main", "a.txt", "a", 0o644)
-	remote.commit(t, "task/r-5", "work.txt", "work", 0o644)
+	remote.commit(t, "engine/r-5", "work.txt", "work", 0o644)
 	r := remote.repos(t)
 	clone, err := r.Sync(mustRepo(t, "o/r"))
 	if err != nil {
@@ -27,7 +27,7 @@ func TestRemoveWorktreeRemovesOnlyWhatCreateMade(t *testing.T) {
 	if _, err := os.Stat(fresh.Path); !os.IsNotExist(err) {
 		t.Errorf("the new worktree is still at %s", fresh.Path)
 	}
-	if _, err := realGit(clone.Path, nil, "git", "rev-parse", "--verify", "--quiet", "refs/heads/task/r-4"); err == nil {
+	if _, err := realGit(clone.Path, nil, "git", "rev-parse", "--verify", "--quiet", "refs/heads/engine/r-4"); err == nil {
 		t.Error("the new branch was kept")
 	}
 
@@ -41,7 +41,7 @@ func TestRemoveWorktreeRemovesOnlyWhatCreateMade(t *testing.T) {
 	if _, err := os.Stat(resumed.Path); !os.IsNotExist(err) {
 		t.Errorf("the resumed worktree is still at %s", resumed.Path)
 	}
-	mustGit(t, clone.Path, "rev-parse", "--verify", "--quiet", "refs/heads/task/r-5")
+	mustGit(t, clone.Path, "rev-parse", "--verify", "--quiet", "refs/heads/engine/r-5")
 
 	left, err := r.CreateWorktree(clone, 5, true, "")
 	if err != nil {

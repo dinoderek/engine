@@ -31,10 +31,13 @@ type HostRow struct {
 	// working directory is gone.
 	Unready string `json:"unready,omitempty"`
 	// SignedOut names the harnesses the host says are signed out.
-	SignedOut []string       `json:"signed_out,omitempty"`
-	Windows   []HostWindow   `json:"windows"`
-	Quota     []HostQuota    `json:"quota,omitempty"`
-	APIKeys   []APIKeyStatus `json:"api_keys,omitempty"`
+	SignedOut []string     `json:"signed_out,omitempty"`
+	Windows   []HostWindow `json:"windows"`
+	// Ended are the session windows that ended in an out-of-memory kill, as
+	// the host's systemd recorded it.
+	Ended   []HostEnded    `json:"ended,omitempty"`
+	Quota   []HostQuota    `json:"quota,omitempty"`
+	APIKeys []APIKeyStatus `json:"api_keys,omitempty"`
 	// Readiness is the probe's answer for each repo asked about.
 	Readiness []HostReadiness `json:"readiness,omitempty"`
 }
@@ -59,6 +62,18 @@ type HostWindow struct {
 	State   string `json:"state,omitempty"`
 	Item    string `json:"item,omitempty"`
 	Attempt string `json:"attempt,omitempty"`
+}
+
+// HostEnded is a session window that ended after systemd recorded the
+// kernel's OOM kill in its scope, and the attempt it ran, when one matches.
+type HostEnded struct {
+	Name string `json:"name"`
+	// Result is the scope's systemd result, oom-kill.
+	Result string `json:"result"`
+	// MemoryPeak is the most memory the scope held, in bytes; zero is unknown.
+	MemoryPeak int64  `json:"memory_peak,omitempty"`
+	Item       string `json:"item,omitempty"`
+	Attempt    string `json:"attempt,omitempty"`
 }
 
 // HostQuota is one usage window of one harness: the share used and when it

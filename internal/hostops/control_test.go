@@ -131,7 +131,7 @@ func TestControlSpawnResumesOnlyWhenTheRequestSaysSo(t *testing.T) {
 			t.Fatalf("resume %v: parsed %+v, %v", resume, parsed.Spawn, err)
 		}
 		_, err = ControlSpawn(d, parsed)
-		set := slices.ContainsFunc(git.calls, func(l string) bool { return strings.Contains(l, "branch --force --no-track task/r-7") })
+		set := slices.ContainsFunc(git.calls, func(l string) bool { return strings.Contains(l, "branch --force --no-track engine/r-7") })
 		if resume && (err != nil || !set) {
 			t.Errorf("a resume did not open on origin's branch: %v, %v", err, git.calls)
 		}

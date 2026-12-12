@@ -260,14 +260,14 @@ func (f *gitFake) run(_ string, _ []string, name string, args ...string) (string
 		}
 	}
 	switch {
-	case f.mark != "" && strings.Contains(line, "config --get branch."):
+	case f.mark != "" && strings.Contains(line, "config --get branch.engine/"):
 		return f.mark + "\n", nil
 	case f.mark != "" && (strings.HasSuffix(line, "rev-parse HEAD") || strings.Contains(line, "rev-parse refs/heads/")):
 		return "def\n", nil
 	case strings.HasSuffix(name, "/dev") && len(args) == 0:
 		return f.dev, nil
 	case strings.HasSuffix(name, "/dev") && len(args) == 3 && args[1] == "create":
-		f.added, f.made = filepath.Dir(name)+"-worktrees/task-r-7", true
+		f.added, f.made = filepath.Dir(name)+"-worktrees/"+strings.ReplaceAll(args[2], "/", "-"), true
 		f.addedBranch = args[2]
 		return "", os.MkdirAll(f.added, 0o755)
 	case name == "gh":

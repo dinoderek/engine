@@ -183,10 +183,10 @@ func TestCreateWorktreeFallbackForReal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if wt.Branch != "task/r-412" || !samePath(t, wt.Path, clone.Path+"-worktrees/task-r-412") {
+	if wt.Branch != "engine/r-412" || !samePath(t, wt.Path, clone.Path+"-worktrees/engine-r-412") {
 		t.Errorf("worktree = %+v", wt)
 	}
-	if got := mustGit(t, wt.Path, "rev-parse", "--abbrev-ref", "HEAD"); got != "task/r-412" {
+	if got := mustGit(t, wt.Path, "rev-parse", "--abbrev-ref", "HEAD"); got != "engine/r-412" {
 		t.Errorf("worktree is on %q", got)
 	}
 	if got := mustGit(t, wt.Path, "rev-parse", "HEAD"); got != tip {
@@ -208,9 +208,9 @@ func TestCreateWorktreeRemakesOnlyALeftoverBranchWithNoWork(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	mustGit(t, clone.Path, "branch", "task/r-3", "origin/main")
-	mustGit(t, clone.Path, "branch", "task/r-4", "origin/main")
-	mustGit(t, clone.Path, "worktree", "add", "--quiet", clone.Path+"-wt4", "task/r-4")
+	mustGit(t, clone.Path, "branch", "engine/r-3", "origin/main")
+	mustGit(t, clone.Path, "branch", "engine/r-4", "origin/main")
+	mustGit(t, clone.Path, "worktree", "add", "--quiet", clone.Path+"-wt4", "engine/r-4")
 	mustGit(t, clone.Path+"-wt4", "commit", "--quiet", "--allow-empty", "-m", "work")
 	mustGit(t, clone.Path, "worktree", "remove", clone.Path+"-wt4")
 	if _, err := r.CreateWorktree(clone, 4, false, ""); err == nil || !strings.Contains(err.Error(), "with commits of its own") {
@@ -249,10 +249,10 @@ func TestCreateWorktreeRunsTheReposOwnCommandForReal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !samePath(t, wt.Path, clone.Path+"-custom") || wt.Branch != "task/r-9" {
+	if !samePath(t, wt.Path, clone.Path+"-custom") || wt.Branch != "engine/r-9" {
 		t.Errorf("worktree = %+v: the path must come from git, not a guess", wt)
 	}
-	if got := mustGit(t, wt.Path, "rev-parse", "--abbrev-ref", "HEAD"); got != "task/r-9" {
+	if got := mustGit(t, wt.Path, "rev-parse", "--abbrev-ref", "HEAD"); got != "engine/r-9" {
 		t.Errorf("worktree is on %q", got)
 	}
 }
@@ -275,7 +275,7 @@ func TestCreateWorktreeFallsBackWhenTheReposDevNeverAnswers(t *testing.T) {
 	if took := time.Since(began); took > 15*time.Second {
 		t.Errorf("took %s: the probe must give up at its deadline", took)
 	}
-	if !samePath(t, wt.Path, clone.Path+"-worktrees/task-r-4") {
+	if !samePath(t, wt.Path, clone.Path+"-worktrees/engine-r-4") {
 		t.Errorf("worktree = %+v, want git's fallback path", wt)
 	}
 }

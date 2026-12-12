@@ -70,7 +70,7 @@ func wantNothingLeft(t *testing.T, h *opsHost, task control.Item, at control.Att
 	if _, err := os.Stat(h.clone() + "-worktrees/task-" + name); !os.IsNotExist(err) {
 		t.Errorf("%s keeps the worktree of %s: %v", h.name, name, err)
 	}
-	if got := h.git(h.clone(), "branch", "--list", "task/"+name); got != "" {
+	if got := h.git(h.clone(), "branch", "--list", "engine/"+name); got != "" {
 		t.Errorf("%s keeps the branch %q", h.name, got)
 	}
 }
