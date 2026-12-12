@@ -46,9 +46,9 @@ func Branch(repo Repo, task int) string {
 	return "engine/" + TaskName(repo, task)
 }
 
-// legacyBranch is the name task branches had before Branch's prefix. A task
-// keeps one only when a run of its own marked it (ownBranch); any other
-// branch of that name belongs to the target repo and is never adopted.
+// legacyBranch is the other name a task's own branch may have. A task keeps
+// it only when a run of its own marked it (ownBranch); otherwise a branch of
+// that name is the target repo's and is never adopted.
 func legacyBranch(repo Repo, task int) string {
 	return "task/" + TaskName(repo, task)
 }

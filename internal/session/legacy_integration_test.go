@@ -42,7 +42,7 @@ func TestCreateWorktreeKeepsTheTasksOwnLegacyBranch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// An attempt from before the engine/ prefix left task/r-5, marked as its run's.
+	// An earlier attempt of the task left task/r-5, marked as its run's.
 	dir := filepath.Join(t.TempDir(), "legacy")
 	mustGit(t, clone.Path, "worktree", "add", "--quiet", "-b", "task/r-5", dir, "origin/main")
 	mustGit(t, clone.Path, "config", "branch.task/r-5.engineRun", "r-5-a1")
