@@ -10,7 +10,7 @@ import (
 	"github.com/dinoderek/engine/internal/session"
 )
 
-// mergedRun is a done run of o/r's task r-7 on task/r-7, in real git: its
+// mergedRun is a done run of o/r's task r-7 on engine/r-7, in real git: its
 // worktree has one commit of its own on top of main, pushed to origin.
 type mergedRun struct {
 	d        Deps
@@ -30,11 +30,11 @@ func newMergedRun(t *testing.T) mergedRun {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m := mergedRun{d: d, clone: synced.Clone, home: h, worktree: filepath.Join(synced.Clone+"-worktrees", "task-r-7")}
-	mustGit(t, synced.Clone, "worktree", "add", "--quiet", "-b", "task/r-7", m.worktree, "origin/main")
+	m := mergedRun{d: d, clone: synced.Clone, home: h, worktree: filepath.Join(synced.Clone+"-worktrees", "engine-r-7")}
+	mustGit(t, synced.Clone, "worktree", "add", "--quiet", "-b", "engine/r-7", m.worktree, "origin/main")
 	m.commit(t, "work")
-	mustGit(t, m.worktree, "push", "--quiet", "origin", "task/r-7")
-	writeRun(t, h, session.Record{RunID: "r-7-a", Repo: "o/r", Name: "r-7", Branch: "task/r-7", Worktree: m.worktree, Spawned: fixedNow()})
+	mustGit(t, m.worktree, "push", "--quiet", "origin", "engine/r-7")
+	writeRun(t, h, session.Record{RunID: "r-7-a", Repo: "o/r", Name: "r-7", Branch: "engine/r-7", Worktree: m.worktree, Spawned: fixedNow()})
 	return m
 }
 
@@ -58,7 +58,7 @@ func (m mergedRun) tip(t *testing.T) string {
 
 // branchExists reports whether engine's clone still has the task branch.
 func (m mergedRun) branchExists() bool {
-	_, err := realGit(m.clone, nil, "git", "rev-parse", "--verify", "--quiet", "refs/heads/task/r-7")
+	_, err := realGit(m.clone, nil, "git", "rev-parse", "--verify", "--quiet", "refs/heads/engine/r-7")
 	return err == nil
 }
 
@@ -88,7 +88,7 @@ func TestReleaseKeepsABranchWithCommitsThatNeverReachedThePR(t *testing.T) {
 	m.commit(t, "after")
 	r, err := Release(m.d, "r-7", RunDone, merged)
 	if err != nil || r.BranchDeleted || r.WorktreeKept || !m.branchExists() ||
-		!strings.Contains(r.Note, "kept the branch task/r-7") || !strings.Contains(r.Note, "never reached main") {
+		!strings.Contains(r.Note, "kept the branch engine/r-7") || !strings.Contains(r.Note, "never reached main") {
 		t.Errorf("released %+v, %v; branch exists %v", r, err, m.branchExists())
 	}
 }
@@ -118,14 +118,14 @@ func branchGone(t *testing.T, git *gitFake, head string) (Released, error) {
 	t.Helper()
 	h := newHome(t, "mac")
 	h.clone(t)
-	writeRun(t, h, session.Record{RunID: "r-7-a", Repo: "o/r", Name: "r-7", Branch: "task/r-7", Worktree: filepath.Join(h.dir, "gone"), Spawned: fixedNow()})
+	writeRun(t, h, session.Record{RunID: "r-7-a", Repo: "o/r", Name: "r-7", Branch: "engine/r-7", Worktree: filepath.Join(h.dir, "gone"), Spawned: fixedNow()})
 	return Release(Deps{Run: git.run, Tmux: (&tmuxFake{}).tmux(), Home: h.dir}, "r-7", RunDone, head)
 }
 
 func TestAFailedBranchDeleteIsANoteNotAFailure(t *testing.T) {
 	git := &gitFake{made: true, fail: map[string]error{"branch -D": errors.New("cannot lock ref")}}
 	r, err := branchGone(t, git, "abc")
-	if err != nil || r.BranchDeleted || !strings.Contains(r.Note, "delete the branch task/r-7") || !strings.Contains(r.Note, "cannot lock ref") {
+	if err != nil || r.BranchDeleted || !strings.Contains(r.Note, "delete the branch engine/r-7") || !strings.Contains(r.Note, "cannot lock ref") {
 		t.Errorf("released %+v, %v", r, err)
 	}
 }

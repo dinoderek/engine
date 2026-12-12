@@ -145,7 +145,7 @@ func TestRealSpawnStatusRelease(t *testing.T) {
 	if _, err := os.Stat(spawned[7].Worktree); !os.IsNotExist(err) {
 		t.Errorf("r-7's worktree is still there: %v", err)
 	}
-	mustGit(t, synced.Clone, "rev-parse", "--verify", "--quiet", "refs/heads/task/r-7") // the branch stays
+	mustGit(t, synced.Clone, "rev-parse", "--verify", "--quiet", "refs/heads/engine/r-7") // the branch stays
 	failed, err := Release(d, "r-8", RunFailed, "")
 	if err != nil || !failed.WindowClosed || !failed.WorktreeKept {
 		t.Errorf("released r-8: %+v, %v", failed, err)

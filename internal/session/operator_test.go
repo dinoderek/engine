@@ -35,7 +35,7 @@ func TestOperatorCloneUsesNormalGitIdentityAndSeparateStorage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if wt.Branch != "task/r-7" {
+	if wt.Branch != "engine/r-7" {
 		t.Fatal(wt)
 	}
 	for _, line := range calls {

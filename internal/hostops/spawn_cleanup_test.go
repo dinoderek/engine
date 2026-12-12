@@ -41,8 +41,8 @@ func TestSpawnThatFailsRemovesWhatItCreated(t *testing.T) {
 	if _, err := os.Stat(runDir); !os.IsNotExist(err) {
 		t.Errorf("the run directory is still there: %v", err)
 	}
-	worktree := clone + "-worktrees/task-r-7"
-	if _, err := os.Stat(worktree); !os.IsNotExist(err) || !ran(git, "worktree remove --force "+worktree) || !ran(git, "branch -D task/r-7") {
+	worktree := clone + "-worktrees/engine-r-7"
+	if _, err := os.Stat(worktree); !os.IsNotExist(err) || !ran(git, "worktree remove --force "+worktree) || !ran(git, "branch -D engine/r-7") {
 		t.Errorf("the new worktree and branch were not removed: %v", git.calls)
 	}
 	if calls := fake.Calls(); !slices.Contains(calls, "release r-7 "+worktree) {
@@ -70,7 +70,7 @@ func TestSpawnThatFailsKeepsWhatItReused(t *testing.T) {
 		t.Errorf("a resume from origin's branch: removed %v, want its worktree only", fromOrigin.calls)
 	}
 
-	left := clone + "-worktrees/task-r-7"
+	left := clone + "-worktrees/engine-r-7"
 	if err := os.MkdirAll(left, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -93,9 +93,9 @@ func TestSpawnCleanupNamesWhatItCouldNotRemove(t *testing.T) {
 	clone := h.clone(t)
 	git := &gitFake{fail: map[string]error{"worktree remove": errors.New("worktree locked")}}
 	_, err := Spawn(spawnDeps(t, h, git.run, &tmuxFake{openErr: errors.New("tmux died")}, nil), request())
-	worktree := clone + "-worktrees/task-r-7"
-	for _, want := range []string{"tmux died", "left in place", "the worktree " + worktree + " and branch task/r-7 (remove the worktree",
-		"worktree locked", "worktree remove --force " + worktree + " && git -C " + clone + " branch -D task/r-7"} {
+	worktree := clone + "-worktrees/engine-r-7"
+	for _, want := range []string{"tmux died", "left in place", "the worktree " + worktree + " and branch engine/r-7 (remove the worktree",
+		"worktree locked", "worktree remove --force " + worktree + " && git -C " + clone + " branch -D engine/r-7"} {
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("err = %v, want %q", err, want)
 		}
@@ -148,13 +148,13 @@ func TestSpawnCleanupRunsTheReposReleaseUnderItsDeadline(t *testing.T) {
 	if _, err := Spawn(d, request()); err == nil || strings.Contains(err.Error(), "left in place") {
 		t.Fatalf("err = %v, want the tmux failure with nothing left", err)
 	}
-	if want := filepath.Join(clone, "dev") + " worktree release task/r-7"; !slices.Equal(torn, []string{want}) {
+	if want := filepath.Join(clone, "dev") + " worktree release engine/r-7"; !slices.Equal(torn, []string{want}) {
 		t.Errorf("teardown ran %v, want %s", torn, want)
 	}
 	if ran(git, "worktree release") {
 		t.Errorf("the release ran without its deadline: %v", git.calls)
 	}
-	if !ran(git, "worktree remove --force") || !ran(git, "branch -D task/r-7") {
+	if !ran(git, "worktree remove --force") || !ran(git, "branch -D engine/r-7") {
 		t.Errorf("what the release left was not removed: %v", git.calls)
 	}
 }

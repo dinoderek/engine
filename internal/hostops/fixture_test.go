@@ -258,14 +258,14 @@ func (f *gitFake) run(_ string, _ []string, name string, args ...string) (string
 		}
 	}
 	switch {
-	case f.mark != "" && strings.Contains(line, "config --get branch."):
+	case f.mark != "" && strings.Contains(line, "config --get branch.engine/"):
 		return f.mark + "\n", nil
 	case f.mark != "" && (strings.HasSuffix(line, "rev-parse HEAD") || strings.Contains(line, "rev-parse refs/heads/")):
 		return "def\n", nil
 	case strings.HasSuffix(name, "/dev") && len(args) == 0:
 		return f.dev, nil
 	case strings.HasSuffix(name, "/dev") && len(args) == 3 && args[1] == "create":
-		f.added, f.made = filepath.Dir(name)+"-worktrees/task-r-7", true
+		f.added, f.made = filepath.Dir(name)+"-worktrees/engine-r-7", true
 		return "", os.MkdirAll(f.added, 0o755)
 	case name == "gh":
 		return "", errors.New("unexpected gh call")
@@ -291,7 +291,7 @@ func (f *gitFake) run(_ string, _ []string, name string, args ...string) (string
 		f.added, f.made = args[len(args)-2], f.made || slices.Contains(args, "-b")
 		return "", os.MkdirAll(f.added, 0o755)
 	case strings.Contains(line, "worktree list") && f.added != "":
-		return "worktree " + f.added + "\nbranch refs/heads/task/r-7\n", nil
+		return "worktree " + f.added + "\nbranch refs/heads/engine/r-7\n", nil
 	}
 	return "", nil
 }
