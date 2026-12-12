@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
+	"strings"
 )
 
 // removeTaskWorktree runs the repo's release only while the checkout and tip
@@ -36,7 +38,7 @@ func (r Repos) removeTaskWorktree(clone Clone, wt Worktree) error {
 }
 
 func (r Repos) checkTaskRelease(clone Clone, wt Worktree) error {
-	path, err := r.worktreeOf(clone, wt.Branch)
+	path, err := r.taskWorktreeOf(clone, wt.Branch)
 	if err != nil {
 		return err
 	}
@@ -61,21 +63,21 @@ func (r Repos) checkTaskTip(clone Clone, wt Worktree, want string) error {
 }
 
 func (r Repos) removeTaskCheckout(clone Clone, wt Worktree) error {
-	path, err := r.worktreeOf(clone, wt.Branch)
+	paths, err := r.worktreesOf(clone, wt.Branch)
 	if err != nil {
 		return err
 	}
-	if path != "" {
-		if path != wt.Path {
-			return fmt.Errorf("branch %s is checked out at %s; kept that checkout", wt.Branch, path)
-		}
+	if len(paths) > 0 && !slices.Contains(paths, wt.Path) {
+		return fmt.Errorf("branch %s is checked out at %s; kept those checkouts", wt.Branch, strings.Join(paths, ", "))
+	}
+	if len(paths) > 0 {
 		if wt.ClaimedTip != "" {
 			if err := r.checkTaskTip(clone, wt, wt.ClaimedTip); err != nil {
 				return err
 			}
 		}
-		if _, err := r.git(clone.Path, "worktree", "remove", path); err != nil {
-			return fmt.Errorf("remove the worktree %s: %w", path, err)
+		if _, err := r.git(clone.Path, "worktree", "remove", wt.Path); err != nil {
+			return fmt.Errorf("remove the worktree %s: %w", wt.Path, err)
 		}
 	}
 	if wt.ClaimedTip == "" || !r.exists(clone.Path, "refs/heads/"+wt.Branch) {

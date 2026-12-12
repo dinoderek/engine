@@ -76,3 +76,41 @@ func taskRollback(t *testing.T, remote remoteFixture, previous, tc string) {
 		t.Fatalf("changed checkout triggered repo release %v or omitted leftovers: %v", called, err)
 	}
 }
+
+func TestTaskRollbackKeepsASecondCheckoutOnTheSameBranch(t *testing.T) {
+	remote := newRemote(t, "main")
+	remote.commit(t, "main", "base", "base", 0o644)
+	r := remote.repos(t)
+	clone := syncTaskRepo(t, r)
+	dev := filepath.Join(clone.Path, "dev")
+	if err := os.WriteFile(dev, []byte("#!/bin/sh\necho 'worktree release'\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	wt, err := r.CreateTaskWorktree(clone, 12, 34, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := filepath.Join(t.TempDir(), "z-second-checkout")
+	mustGit(t, clone.Path, "worktree", "add", "--force", other, wt.Branch)
+	paths, err := r.worktreesOf(clone, wt.Branch)
+	if err != nil || len(paths) != 2 || paths[0] != wt.Path || !samePath(t, paths[1], other) {
+		t.Fatalf("want original checkout first and second checkout last: %v, %v", paths, err)
+	}
+	var refusal *BranchTakenError
+	if _, err := r.CreateTaskWorktree(clone, 12, 34, wt.Branch, ""); !errors.As(err, &refusal) {
+		t.Fatalf("ambiguous resume: %v", err)
+	}
+	r.Teardown = func(string, []string, string, ...string) (string, error) {
+		t.Fatal("called the repo hook with an ambiguous checkout")
+		return "", nil
+	}
+	if err := r.RemoveWorktree(clone, wt); err == nil || !strings.Contains(err.Error(), "resources it provisioned may remain") {
+		t.Fatalf("cleanup should report the retained checkout and skipped teardown: %v", err)
+	}
+	if _, err := os.Stat(wt.Path); !os.IsNotExist(err) {
+		t.Fatalf("original checkout should be gone: %v", err)
+	}
+	if tip := mustGit(t, other, "rev-parse", "refs/heads/"+wt.Branch); tip != wt.ClaimedTip {
+		t.Errorf("second checkout's branch is at %s, want %s", tip, wt.ClaimedTip)
+	}
+}

@@ -125,7 +125,11 @@ func (r Repos) openWorktree(clone Clone, branch string, adopt bool, tip string, 
 	if err != nil {
 		return Worktree{}, fmt.Errorf("create the worktree for %s: %w", branch, err)
 	}
-	path, err := r.worktreeOf(clone, branch)
+	checkout := r.worktreeOf
+	if taskBranch {
+		checkout = r.taskWorktreeOf
+	}
+	path, err := checkout(clone, branch)
 	if err != nil {
 		return Worktree{}, err
 	}
@@ -413,25 +417,6 @@ func (r Repos) followOrigin(clone Clone, branch string) error {
 		return fmt.Errorf("set branch %s to origin's tip: %w", branch, err)
 	}
 	return nil
-}
-
-// worktreeOf returns the path of the worktree that has branch checked out,
-// or "" when none has.
-func (r Repos) worktreeOf(clone Clone, branch string) (string, error) {
-	out, err := r.git(clone.Path, "worktree", "list", "--porcelain")
-	if err != nil {
-		return "", fmt.Errorf("list worktrees: %w", err)
-	}
-	path := ""
-	for _, line := range strings.Split(out, "\n") {
-		if p, ok := strings.CutPrefix(line, "worktree "); ok {
-			path = p
-		}
-		if line == "branch refs/heads/"+branch {
-			return path, nil
-		}
-	}
-	return "", nil
 }
 
 // ProbeLimit bounds the run of a repo's `dev` that reads its usage. It is

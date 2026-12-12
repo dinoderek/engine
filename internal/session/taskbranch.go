@@ -162,7 +162,7 @@ func (r Repos) resumeTaskWorktree(clone Clone, branch string) (Worktree, error) 
 	if err := r.checkDirectTaskRef(clone, branch); err != nil {
 		return Worktree{}, err
 	}
-	path, err := r.worktreeOf(clone, branch)
+	path, err := r.taskWorktreeOf(clone, branch)
 	if err != nil {
 		return Worktree{}, err
 	}
