@@ -23,7 +23,11 @@ func writerFor(n int) func(string) (Stamp, error) {
 
 func TestEditFileRetriesThenGivesUpOnABusyFile(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "f")
+	// The file's mode is set apart from the write, which the umask masks.
 	if err := os.WriteFile(path, []byte("a\n"), 0o640); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path, 0o640); err != nil {
 		t.Fatal(err)
 	}
 	add := func(data []byte) ([]byte, error) { return append(data, "b\n"...), nil }

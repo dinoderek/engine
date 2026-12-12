@@ -28,9 +28,9 @@ const ShellHookFile = "session-shell.bash"
 // harness's, within the kernel's maximum of 1000.
 const childOOMRaise = 300
 
-// paneScopeProperty keeps the scope, and the harness in it, running after the
+// PaneScopeProperty keeps the scope, and the harness in it, running after the
 // kernel kills one of its processes for memory.
-const paneScopeProperty = "OOMPolicy=continue"
+const PaneScopeProperty = "OOMPolicy=continue"
 
 // shellHook raises the shell's OOM score to ENGINE_CHILD_OOM_SCORE_ADJ, never
 // lowering it, unless the shell is the pane's own process, such as a bash
@@ -122,12 +122,12 @@ func (t *Tmux) paneScript(w Window, hook string) string {
 	// own: one in a login's session scope would otherwise die with the
 	// manager when the last login ends on a host without linger.
 	probe := `grep -qs '/user@[0-9]*\.service/' /proc/self/cgroup && ` +
-		"systemd-run --user --scope --quiet --collect $engine_expand -p " + paneScopeProperty + " true >/dev/null 2>&1"
+		"systemd-run --user --scope --quiet --collect $engine_expand -p " + PaneScopeProperty + " true >/dev/null 2>&1"
 	run := []string{"systemd-run", "--user", "--scope", "--quiet", "$engine_expand"}
 	if unit := PaneUnit(w.RunID); unit != "" {
 		run = append(run, "--unit="+unit)
 	}
-	run = append(run, shellQuote("--description=engine session "+w.Name), "-p", paneScopeProperty)
+	run = append(run, shellQuote("--description=engine session "+w.Name), "-p", PaneScopeProperty)
 	for _, p := range t.paneProps {
 		run = append(run, "-p", shellQuote(p))
 	}

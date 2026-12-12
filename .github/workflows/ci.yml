@@ -34,15 +34,16 @@ jobs:
             if command -v "$b" >/dev/null; then command -v "$b"; "$b" --version; exit 0; fi
           done
           exit 1
-      # The session-scope OOM test skips without a systemd user manager; one
-      # runs for the runner's user once it lingers.
+      # The session-scope OOM tests, and the OOM-death acceptance test, skip
+      # without a systemd user manager; one runs for the runner's user once it
+      # lingers.
       - name: Start a systemd user manager
         run: |
           sudo loginctl enable-linger "$(id -un)"
           dir="/run/user/$(id -u)"
           for _ in $(seq 100); do [ -S "$dir/bus" ] && break; sleep 0.1; done
           echo "XDG_RUNTIME_DIR=$dir" >> "$GITHUB_ENV"
-          # The test needs the scope's memory capped, or it would skip.
+          # The tests need the scope's memory capped, or they would skip.
           max=$(XDG_RUNTIME_DIR="$dir" systemd-run --user --scope --quiet --collect -p MemoryMax=64M \
             /bin/sh -c 'read -r c </proc/self/cgroup; cat "/sys/fs/cgroup${c#0::}/memory.max"')
           test "$max" = 67108864
