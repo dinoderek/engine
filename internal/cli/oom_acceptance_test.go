@@ -34,13 +34,13 @@ func oomKilledScope(t *testing.T) string {
 	cmd := exec.Command("systemd-run", "--user", "--scope", "--quiet", "--unit="+unit, "-p", "OOMPolicy=stop",
 		"-p", "MemoryMax=64M", "-p", "MemorySwapMax=0", "/bin/sh", "-c", `ulimit -v 2097152; x=a; while :; do x=$x$x; done`)
 	out, err := cmd.CombinedOutput()
+	t.Cleanup(func() { _ = exec.Command("systemctl", "--user", "reset-failed", unit).Run() })
 	// The ulimit is a backstop: a manager that does not cap the scope ends
 	// the shell without the kernel's kill.
 	var exit *exec.ExitError
 	if !errors.As(err, &exit) || exit.Sys().(syscall.WaitStatus).Signal() != syscall.SIGKILL {
 		t.Skipf("no systemd user manager is reachable, or it did not cap the scope's memory: %v: %s", err, strings.TrimSpace(string(out)))
 	}
-	t.Cleanup(func() { _ = exec.Command("systemctl", "--user", "reset-failed", unit).Run() })
 	for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline); time.Sleep(200 * time.Millisecond) {
 		journal, _ := session.Exec("journalctl", "--user", "-u", unit, "--no-pager", "-o", "json")
 		if strings.Contains(journal, journalOOMKill) {
