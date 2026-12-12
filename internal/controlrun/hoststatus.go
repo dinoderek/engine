@@ -119,6 +119,7 @@ func hostRow(tx *control.Tx, attempts []control.Attempt, h reconcile.HostLoad) c
 	for _, w := range s.Windows {
 		row.Windows = append(row.Windows, hostWindow(tx, attempts, h.Name, w, harness[w.Name]))
 	}
+	row.Ended = hostEnded(tx, h.Name, s.Runs)
 	for name, q := range s.Quota {
 		for window, u := range q.Windows {
 			row.Quota = append(row.Quota, control.HostQuota{Harness: cmpHarness(name, q.Harness), Window: window, Used: u.Used, ResetsAt: u.ResetsAt})
@@ -128,6 +129,30 @@ func hostRow(tx *control.Tx, attempts []control.Attempt, h reconcile.HostLoad) c
 		return strings.Compare(x.Harness+"/"+x.Window, y.Harness+"/"+y.Window)
 	})
 	return row
+}
+
+// hostEnded are the runs that ended in an OOM kill, in name order, each with
+// the attempt on host that ran it while its task is unfinished.
+func hostEnded(tx *control.Tx, host string, runs []hostops.Run) []control.HostEnded {
+	var out []control.HostEnded
+	var attempts []control.Attempt
+	for _, r := range runs {
+		if r.OOM == nil {
+			continue
+		}
+		if attempts == nil {
+			attempts = tx.SessionAttempts()
+		}
+		e := control.HostEnded{Name: r.Name, Result: r.OOM.Result, MemoryPeak: r.OOM.MemoryPeak}
+		for _, at := range attempts {
+			if at.Host == host && at.RunID == r.Record.RunID {
+				e.Item, e.Attempt = at.Item, at.ID
+				break
+			}
+		}
+		out = append(out, e)
+	}
+	return out
 }
 
 // cmpHarness names a quota's harness: the reading's own, else its key.

@@ -26,6 +26,11 @@ func twoHosts() control.HostStatus {
 				{Name: "demo-3", Alive: false, Harness: "claude"},
 				{Name: "demo-8", Alive: true},
 			},
+			Ended: []control.HostEnded{
+				{Name: "demo-5", Result: "oom-kill", MemoryPeak: 3 << 30, Item: "t5", Attempt: "a6"},
+				{Name: "demo-6", Result: "oom-kill", MemoryPeak: 512 << 20},
+				{Name: "demo-9", Result: "oom-kill"},
+			},
 			Quota: []control.HostQuota{{Harness: "claude", Window: "5h", Used: 40, ResetsAt: 1700000000}},
 			Readiness: []control.HostReadiness{
 				{Repo: "o/a", State: "ready"},
@@ -49,6 +54,10 @@ func TestRenderHostStatusTable(t *testing.T) {
 		"devbox  demo-7  working  claude   t7 (a9)",
 		"devbox  demo-3  exited   claude   -",
 		"devbox  demo-8  live     -        -",
+		"HOST    ENDED WINDOW  SYSTEMD RESULT  MEMORY PEAK  TASK (ATTEMPT)",
+		"devbox  demo-5        oom-kill        3.0 GiB      t5 (a6)",
+		"devbox  demo-6        oom-kill        512 MiB      -",
+		"devbox  demo-9        oom-kill        -            -",
 	} {
 		if !strings.Contains(got, text) {
 			t.Fatalf("missing %q in:\n%s", text, got)

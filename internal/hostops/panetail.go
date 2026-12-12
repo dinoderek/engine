@@ -24,6 +24,13 @@ func (d Deps) paneTail(dir string) string {
 	return paneTailOf(filepath.Join(dir, session.PaneLog), now(), PaneTailAge)
 }
 
+// recentLog reports whether the pane log in run directory dir was written
+// within PaneTailAge of now: the run ended recently, or still runs.
+func recentLog(now time.Time, dir string) bool {
+	info, err := os.Stat(filepath.Join(dir, session.PaneLog))
+	return err == nil && now.Sub(info.ModTime()) <= PaneTailAge
+}
+
 // paneTailOf is the last PaneTailLines lines of the pane log at path, or empty
 // when it is missing, unreadable or was last written before now less age. The
 // log holds the window's raw output, so a partial first line is dropped.

@@ -129,6 +129,9 @@ type Run struct {
 	// Limit is set for a run with no live window whose harness marker says
 	// it stopped at a usage limit: it died there.
 	Limit *RunLimit `json:"limit,omitempty"`
+	// OOM is set for a run with no live window whose session scope systemd
+	// recorded an OOM kill in, as its window ended.
+	OOM *RunOOM `json:"oom,omitempty"`
 	// PaneKey is the public key, in hex, of a server run's pane key.
 	PaneKey string `json:"pane_key,omitempty"`
 }
@@ -269,6 +272,7 @@ func (d Deps) listRuns(a harness.Adapters, runs map[string]session.Run, windows 
 				run.PaneTail = d.paneTail(r.Dir)
 			}
 			run.Limit = runLimit(a, r, st)
+			run.OOM = d.readOOM(r)
 		}
 		out = append(out, run)
 	}
