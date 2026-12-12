@@ -95,7 +95,42 @@ func renderHostStatus(w io.Writer, s control.HostStatus, now time.Time) error {
 			fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", h.Name, win.Name, windowState(win), windowHarness(win), attemptText(win))
 		}
 	}
+	if err := tw.Flush(); err != nil {
+		return err
+	}
+	return renderEnded(w, s)
+}
+
+// renderEnded prints one row per session window that ended in an OOM kill,
+// when any did.
+func renderEnded(w io.Writer, s control.HostStatus) error {
+	tw := tabwriter.NewWriter(w, 0, 4, 2, ' ', 0)
+	header := false
+	for _, h := range s.Hosts {
+		for _, e := range h.Ended {
+			if !header {
+				fmt.Fprintln(tw, "\nHOST\tENDED WINDOW\tSYSTEMD RESULT\tMEMORY PEAK\tTASK (ATTEMPT)")
+				header = true
+			}
+			fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", h.Name, e.Name, e.Result, peakText(e.MemoryPeak), endedAttempt(e))
+		}
+	}
 	return tw.Flush()
+}
+
+// peakText is a memory peak, or a dash when unknown.
+func peakText(n int64) string {
+	if n <= 0 {
+		return "-"
+	}
+	return control.MemorySize(n)
+}
+
+func endedAttempt(e control.HostEnded) string {
+	if e.Item == "" {
+		return "-"
+	}
+	return fmt.Sprintf("%s (%s)", e.Item, e.Attempt)
 }
 
 func windowHarness(w control.HostWindow) string {

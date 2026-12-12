@@ -99,6 +99,10 @@ type Session struct {
 	// PaneTail is the end of the session's pane log, which its host shows
 	// for a run whose window is gone or dead.
 	PaneTail string
+	// OOM is set when its window is gone or dead and systemd recorded the
+	// kernel's OOM kill in the session's scope as the window ended: the
+	// session ran out of memory.
+	OOM *hostops.RunOOM
 	// DiedAtLimit is true when its window is gone or dead and its run's
 	// limit marker is set: it died at a usage limit, whose reset is then
 	// ResetsAt.
