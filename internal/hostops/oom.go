@@ -26,7 +26,7 @@ type RunOOM struct {
 	MemoryPeak int64 `json:"memory_peak,omitempty"`
 }
 
-// oomDeathWithin is how long before its scope ended an OOM kill still counts
+// oomDeathWithin is how far from its scope's end an OOM kill still counts
 // as the window's death. The scope keeps running after an OOM kill that
 // spared its harness, so an earlier one says nothing of how the window died.
 const oomDeathWithin = 30 * time.Second
@@ -39,25 +39,39 @@ const (
 )
 
 // oomOf reads, as the user's systemd manager says it, whether the OOM
-// killer ended run r's scope: the unit's own result while a failed unit
-// lingers, else the journal, where an ended scope's kill and memory peak
-// stay. Not on Linux, without systemd, or with no journal to read, it
-// returns nil: the death stays a plain one.
-func (d Deps) oomOf(goos string, r session.Run) *RunOOM {
+// killer ended run r's scope, whose window's pane log was last written at
+// logged: the user journal's kill line, within oomDeathWithin of the scope's
+// stop line or, when it has none, of that last write. The unit's own peak
+// fills in a journal without one while a failed unit lingers. Without a
+// journal, a lingering failed unit's own result answers. Not on Linux,
+// without systemd or with neither to read, it returns nil: the death stays a
+// plain one.
+func (d Deps) oomOf(goos string, r session.Run, logged time.Time) *RunOOM {
 	unit := session.PaneUnit(r.Record.RunID)
 	if goos != "linux" || unit == "" || d.Exec == nil {
 		return nil
 	}
-	if out, err := d.Exec("systemctl", "--user", "show", unit, "-p", "Result", "-p", "MemoryPeak"); err == nil {
-		if oom := parseUnitShow(out); oom != nil {
-			return oom
-		}
+	journal, err := d.Exec("journalctl", "--user", "-u", unit, "--no-pager", "-o", "json", "-n", "200")
+	var oom *RunOOM
+	if err == nil {
+		oom = parseJournal(journal, logged)
 	}
-	out, err := d.Exec("journalctl", "--user", "-u", unit, "--no-pager", "-o", "json", "-n", "200")
-	if err != nil {
+	if err == nil && oom == nil {
 		return nil
 	}
-	return parseJournal(out)
+	if err == nil && oom.MemoryPeak > 0 {
+		return oom
+	}
+	shown, showErr := d.Exec("systemctl", "--user", "show", unit, "-p", "Result", "-p", "MemoryPeak")
+	lingering := parseUnitShow(shown)
+	switch {
+	case showErr != nil || lingering == nil:
+		return oom
+	case oom == nil:
+		return lingering
+	}
+	oom.MemoryPeak = lingering.MemoryPeak
+	return oom
 }
 
 // parseUnitShow reads `systemctl show -p Result -p MemoryPeak`: the OOM
@@ -93,12 +107,12 @@ type journalEntry struct {
 }
 
 // parseJournal reads a unit's journal, one JSON entry a line. It is the OOM
-// result when the unit logged a kill within oomDeathWithin of its stop; with
-// no stop line to compare to, any kill counts, and the peak is unknown.
-func parseJournal(out string) *RunOOM {
+// result when the unit logged a kill within oomDeathWithin of its stop line,
+// or of logged, the last write of its window's pane log, when it has no stop
+// line: the harness redraws every second, so that tracks the window's death.
+func parseJournal(out string, logged time.Time) *RunOOM {
 	var killed, stopped time.Time
 	var peak int64
-	var seen bool
 	sc := bufio.NewScanner(strings.NewReader(out))
 	sc.Buffer(nil, 1<<20)
 	for sc.Scan() {
@@ -109,7 +123,6 @@ func parseJournal(out string) *RunOOM {
 		at := journalTime(e.Realtime)
 		switch e.ID {
 		case journalOOMKill:
-			seen = true
 			if at.After(killed) {
 				killed = at
 			}
@@ -117,7 +130,11 @@ func parseJournal(out string) *RunOOM {
 			stopped, peak = at, byteCount(e.MemoryPeak)
 		}
 	}
-	if !seen || !stopped.IsZero() && !killed.IsZero() && stopped.Sub(killed) > oomDeathWithin {
+	anchor := stopped
+	if anchor.IsZero() {
+		anchor = logged
+	}
+	if killed.IsZero() || anchor.Sub(killed).Abs() > oomDeathWithin {
 		return nil
 	}
 	return &RunOOM{Result: ResultOOMKill, MemoryPeak: peak}
@@ -137,8 +154,9 @@ func journalTime(micros string) time.Time {
 // result, for a run whose pane log was written within PaneTailAge, so a
 // host's older runs cost no read.
 func (d Deps) readOOM(r session.Run) *RunOOM {
-	if !recentLog(d.clock(), r.Dir) {
+	logged, ok := logWrite(d.clock(), r.Dir)
+	if !ok {
 		return nil
 	}
-	return d.oomOf(runtime.GOOS, r)
+	return d.oomOf(runtime.GOOS, r, logged)
 }

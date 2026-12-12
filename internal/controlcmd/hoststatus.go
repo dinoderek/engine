@@ -118,16 +118,12 @@ func renderEnded(w io.Writer, s control.HostStatus) error {
 	return tw.Flush()
 }
 
-// peakText is a memory peak in bytes as MiB, or GiB from 1 GiB, or a dash
-// when unknown.
+// peakText is a memory peak, or a dash when unknown.
 func peakText(n int64) string {
-	switch {
-	case n <= 0:
+	if n <= 0 {
 		return "-"
-	case n < 1<<30:
-		return fmt.Sprintf("%d MiB", n>>20)
 	}
-	return fmt.Sprintf("%.1f GiB", float64(n)/(1<<30))
+	return control.MemorySize(n)
 }
 
 func endedAttempt(e control.HostEnded) string {

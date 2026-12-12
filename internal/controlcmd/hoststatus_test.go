@@ -56,7 +56,7 @@ func TestRenderHostStatusTable(t *testing.T) {
 		"devbox  demo-8  live     -        -",
 		"HOST    ENDED WINDOW  SYSTEMD RESULT  MEMORY PEAK  TASK (ATTEMPT)",
 		"devbox  demo-5        oom-kill        3.0 GiB      t5 (a6)",
-		"devbox  demo-6        oom-kill        512 MiB      -",
+		"devbox  demo-6        oom-kill        512.0 MiB    -",
 		"devbox  demo-9        oom-kill        -            -",
 	} {
 		if !strings.Contains(got, text) {

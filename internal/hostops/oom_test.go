@@ -48,6 +48,7 @@ func TestOOMOfReadsAnEndedScopesResultAndPeak(t *testing.T) {
 	run := session.Run{Record: session.Record{RunID: "r-1-a"}}
 	unit := session.PaneUnit("r-1-a")
 	oom := func(peak int64) *RunOOM { return &RunOOM{Result: ResultOOMKill, MemoryPeak: peak} }
+	kill := func(at time.Time) string { return journalLine(journalOOMKill, at, "") + "\n" }
 	for _, tc := range []struct {
 		name       string
 		show       string
@@ -57,23 +58,24 @@ func TestOOMOfReadsAnEndedScopesResultAndPeak(t *testing.T) {
 		want       *RunOOM
 		calls      []string
 	}{
-		{"a failed unit that lingers", "Result=oom-kill\nMemoryPeak=67108864\n", "", nil, errors.New("unused"), oom(64 << 20), []string{"systemctl"}},
-		{"an infinite peak is unknown", "Result=oom-kill\nMemoryPeak=18446744073709551615\n", "", nil, nil, oom(0), []string{"systemctl"}},
-		{"an unset peak is unknown", "Result=oom-kill\nMemoryPeak=[not set]\n", "", nil, nil, oom(0), []string{"systemctl"}},
-		{"a unit that is gone, the journal's kill and peak", "Result=success\nMemoryPeak=[not set]\n",
-			journalLine(journalOOMKill, stop.Add(-time.Second), "") + "\n" + stopLine(stop, 3<<30) + "\n", nil, nil, oom(3 << 30), []string{"systemctl", "journalctl"}},
-		{"systemctl absent, the journal still answers", "", journalLine(journalOOMKill, stop, "") + "\n" + stopLine(stop, 1<<20) + "\n",
-			errors.New("not found"), nil, oom(1 << 20), []string{"systemctl", "journalctl"}},
-		{"a kill with no stop line has no peak", "", journalLine(journalOOMKill, stop, "") + "\n", nil, nil, oom(0), []string{"systemctl", "journalctl"}},
-		{"a kill long before the stop spared the window", "", journalLine(journalOOMKill, stop.Add(-time.Hour), "") + "\n" + stopLine(stop, 1<<20) + "\n", nil, nil, nil, []string{"systemctl", "journalctl"}},
-		{"the newest of several kills decides", "", journalLine(journalOOMKill, stop.Add(-time.Hour), "") + "\n" + journalLine(journalOOMKill, stop.Add(-time.Second), "") + "\n" + stopLine(stop, 5) + "\n", nil, nil, oom(5), []string{"systemctl", "journalctl"}},
-		{"a plain exit", "Result=success\n", journalLine("39f53479d3a045ac8e11786248231fbf", stop, "") + "\n" + stopLine(stop, 1<<20) + "\n", nil, nil, nil, []string{"systemctl", "journalctl"}},
-		{"another failure result", "Result=timeout\n", "not json\n\n" + stopLine(stop, 1), nil, nil, nil, []string{"systemctl", "journalctl"}},
-		{"no journal to read", "Result=success\n", "", nil, errors.New("no journal"), nil, []string{"systemctl", "journalctl"}},
+		{"a kill and the stop line's peak", "", kill(stop.Add(-time.Second)) + stopLine(stop, 3<<30) + "\n", nil, nil, oom(3 << 30), []string{"journalctl"}},
+		{"the newest of several kills decides", "", kill(stop.Add(-time.Hour)) + kill(stop.Add(-time.Second)) + stopLine(stop, 5) + "\n", nil, nil, oom(5), []string{"journalctl"}},
+		{"a kill long before the stop spared the window", "", kill(stop.Add(-time.Hour)) + stopLine(stop, 1<<20) + "\n", nil, nil, nil, []string{"journalctl"}},
+		{"a kill just after the log's last write, no stop line", "Result=success\n", kill(stop.Add(time.Second)), nil, nil, oom(0), []string{"journalctl", "systemctl"}},
+		{"a kill a few seconds before the log's last write", "", kill(stop.Add(-5 * time.Second)), errors.New("no unit"), nil, oom(0), []string{"journalctl", "systemctl"}},
+		{"a kill an hour before the log's last write spared the window", "", kill(stop.Add(-time.Hour)), nil, nil, nil, []string{"journalctl"}},
+		{"a failed unit that lingers gives the peak", "Result=oom-kill\nMemoryPeak=67108864\n", kill(stop), nil, nil, oom(64 << 20), []string{"journalctl", "systemctl"}},
+		{"an infinite peak is unknown", "Result=oom-kill\nMemoryPeak=18446744073709551615\n", kill(stop), nil, nil, oom(0), []string{"journalctl", "systemctl"}},
+		{"an unset peak is unknown", "Result=oom-kill\nMemoryPeak=[not set]\n", kill(stop), nil, nil, oom(0), []string{"journalctl", "systemctl"}},
+		{"no journal, a failed unit still answers", "Result=oom-kill\nMemoryPeak=1048576\n", "", nil, errors.New("no journal"), oom(1 << 20), []string{"journalctl", "systemctl"}},
+		{"no journal, another result", "Result=success\n", "", nil, errors.New("no journal"), nil, []string{"journalctl", "systemctl"}},
+		{"no journal and no systemctl", "", "", errors.New("not found"), errors.New("no journal"), nil, []string{"journalctl", "systemctl"}},
+		{"a plain exit", "", journalLine("39f53479d3a045ac8e11786248231fbf", stop, "") + "\n" + stopLine(stop, 1<<20) + "\n", nil, nil, nil, []string{"journalctl"}},
+		{"entries that are not json", "", "not json\n\n" + stopLine(stop, 1), nil, nil, nil, []string{"journalctl"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			exec, calls := unitFake(unit, tc.show, tc.journal, tc.showErr, tc.journalErr)
-			if got := (Deps{Exec: exec}).oomOf("linux", run); !reflect.DeepEqual(got, tc.want) || !reflect.DeepEqual(*calls, tc.calls) {
+			if got := (Deps{Exec: exec}).oomOf("linux", run, stop); !reflect.DeepEqual(got, tc.want) || !reflect.DeepEqual(*calls, tc.calls) {
 				t.Errorf("got %+v after %v, want %+v after %v", got, *calls, tc.want, tc.calls)
 			}
 		})
@@ -85,7 +87,7 @@ func TestOOMOfReadsAnEndedScopesResultAndPeak(t *testing.T) {
 func TestOOMOfReadsNothingOffLinuxOrWithoutAUnit(t *testing.T) {
 	exec, calls := unitFake("", "Result=oom-kill\n", "", nil, nil)
 	for _, tc := range []struct{ goos, id string }{{"darwin", "r-1-a"}, {"linux", ""}, {"linux", "bad/id"}} {
-		if got := (Deps{Exec: exec}).oomOf(tc.goos, session.Run{Record: session.Record{RunID: tc.id}}); got != nil || len(*calls) != 0 {
+		if got := (Deps{Exec: exec}).oomOf(tc.goos, session.Run{Record: session.Record{RunID: tc.id}}, fixedNow()); got != nil || len(*calls) != 0 {
 			t.Errorf("%+v: got %+v after %v", tc, got, *calls)
 		}
 	}
@@ -105,7 +107,11 @@ func TestStatusReportsAnEndedRunsOOM(t *testing.T) {
 	writeLog(t, live, "tail\n", now)
 	var asked []string
 	exec := func(name string, args ...string) (string, error) {
-		if name == "systemctl" || name == "journalctl" {
+		switch name {
+		case "journalctl":
+			asked = append(asked, strings.Join(args, " "))
+			return journalLine(journalOOMKill, now.Add(-time.Minute), "") + "\n", nil
+		case "systemctl":
 			asked = append(asked, strings.Join(args, " "))
 			return "Result=oom-kill\nMemoryPeak=2147483648\n", nil
 		}
@@ -153,7 +159,7 @@ func TestRealScopeOOMKillReadsBack(t *testing.T) {
 			var got *RunOOM
 			deadline := time.Now().Add(20 * time.Second)
 			for time.Now().Before(deadline) {
-				if got = d.oomOf("linux", session.Run{Record: session.Record{RunID: id}}); got != nil {
+				if got = d.oomOf("linux", session.Run{Record: session.Record{RunID: id}}, time.Now()); got != nil {
 					break
 				}
 				time.Sleep(200 * time.Millisecond)
