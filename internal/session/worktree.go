@@ -39,9 +39,17 @@ func TaskName(repo Repo, task int) string {
 	return fmt.Sprintf("%s-%d", repo.Name, task)
 }
 
-// Branch is the branch a task's worktree opens on. It carries the session
-// name, so a session can be found from its branch.
+// Branch is the branch a new task's worktree opens on. It carries the
+// session name, so a session can be found from its branch. The engine/
+// prefix keeps it apart from a target repo's own task/ branches.
 func Branch(repo Repo, task int) string {
+	return "engine/" + TaskName(repo, task)
+}
+
+// legacyBranch is the other name a task's own branch may have. A task keeps
+// it only when a run of its own marked it (ownBranch); otherwise a branch of
+// that name is the target repo's and is never adopted.
+func legacyBranch(repo Repo, task int) string {
 	return "task/" + TaskName(repo, task)
 }
 
@@ -75,13 +83,16 @@ func (r Repos) CreateWorktree(clone Clone, task int, resume bool, run string) (W
 	if task < 1 {
 		return Worktree{}, fmt.Errorf("task number must be positive, got %d", task)
 	}
-	branch := Branch(clone.Repo, task)
+	branch, name := Branch(clone.Repo, task), TaskName(clone.Repo, task)
 	unlock, err := lock(clone.Path + ".lock")
 	if err != nil {
 		return Worktree{}, err
 	}
 	defer unlock()
-	own := r.ownBranch(clone, branch, run)
+	if legacy := legacyBranch(clone.Repo, task); r.ownBranch(clone, legacy, name, run) {
+		branch = legacy
+	}
+	own := r.ownBranch(clone, branch, name, run)
 	stale, err := r.clearStaleLock(clone, branch, resume || own)
 	if err != nil {
 		return Worktree{}, err
@@ -151,15 +162,15 @@ func (r Repos) mark(clone Clone, branch, run string) error {
 	return nil
 }
 
-// ownBranch reports whether branch is marked as made by a run of its own
-// task, whose runs are named <task name>-<attempt>. Without a run nothing
+// ownBranch reports whether branch is marked as made by a run of the task
+// named name, whose runs are named <name>-<attempt>. Without a run nothing
 // is read.
-func (r Repos) ownBranch(clone Clone, branch, run string) bool {
+func (r Repos) ownBranch(clone Clone, branch, name, run string) bool {
 	if run == "" {
 		return false
 	}
 	mark, err := r.git(clone.Path, "config", "--get", "branch."+branch+"."+runMark)
-	return err == nil && strings.HasPrefix(strings.TrimSpace(mark), strings.TrimPrefix(branch, "task/")+"-")
+	return err == nil && strings.HasPrefix(strings.TrimSpace(mark), name+"-")
 }
 
 // RemoveWorktree undoes CreateWorktree: when that call made the worktree,

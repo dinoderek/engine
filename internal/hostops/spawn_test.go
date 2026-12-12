@@ -41,8 +41,8 @@ func TestSpawn(t *testing.T) {
 		t.Fatal(err)
 	}
 	runDir := filepath.Join(h.dir, ".local/share/engine/runs/r-7-20260102T030405Z")
-	worktree := clone + "-worktrees/task-r-7"
-	want := Spawned{Name: "r-7", Window: "@9", RunDir: runDir, Worktree: worktree, Branch: "task/r-7", Attach: "tmux attach -t '=engine:@9'"}
+	worktree := clone + "-worktrees/engine-r-7"
+	want := Spawned{Name: "r-7", Window: "@9", RunDir: runDir, Worktree: worktree, Branch: "engine/r-7", Attach: "tmux attach -t '=engine:@9'"}
 	if got != want {
 		t.Errorf("reply\n got %+v\nwant %+v", got, want)
 	}
@@ -57,7 +57,7 @@ func TestSpawn(t *testing.T) {
 	}
 	wantRec := session.Record{Schema: 1, RunID: "r-7-20260102T030405Z", Repo: "o/r", Task: ref(7), Feature: ref(3), Host: "mac",
 		Harness: "claude", Tier: "deep", Model: "opus-x", Effort: "high", Mode: HandsOff, Heavy: true, Name: "r-7", Title: "t7 · Fix the tab", Tmux: "engine:@9",
-		Branch: "task/r-7", Worktree: worktree, PaneLog: filepath.Join(runDir, session.PaneLog), Spawned: fixedNow()}
+		Branch: "engine/r-7", Worktree: worktree, PaneLog: filepath.Join(runDir, session.PaneLog), Spawned: fixedNow()}
 	if rec != wantRec {
 		t.Errorf("run.json\n got %+v\nwant %+v", rec, wantRec)
 	}
@@ -161,7 +161,7 @@ func TestSpawnRefusalsChangeNothing(t *testing.T) {
 		{name: "a directory for the harness binary", setup: replaceBin(dirBin), want: "claude binary (hosts.toml, host mac, bin): it is a directory", cause: CauseConfig},
 		{name: "a harness binary that is not executable", setup: replaceBin(plainBin), want: "claude binary (hosts.toml, host mac, bin): it is not executable", cause: CauseConfig},
 		{name: "window exists", windows: []string{"@1 %1 0 r-7"}, want: "already has a window r-7"},
-		{name: "branch exists", git: &gitFake{branch: true}, want: "branch task/r-7 already exists"},
+		{name: "branch exists", git: &gitFake{branch: true}, want: "branch engine/r-7 already exists"},
 		{name: "no clone", setup: func(t *testing.T, h home) {
 			if err := os.RemoveAll(filepath.Join(h.dir, ".local")); err != nil {
 				t.Fatal(err)
@@ -310,21 +310,21 @@ func TestSpawnNamesTheHeadOfABranchAnEarlierAttemptLeft(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(tm.command, "task/r-7 is at def, where an earlier attempt left it") || got.Branch != "task/r-7" {
+	if !strings.Contains(tm.command, "engine/r-7 is at def, where an earlier attempt left it") || got.Branch != "engine/r-7" {
 		t.Errorf("the kickoff does not name the branch head: %s", tm.command)
 	}
-	if !slices.Contains(git.calls, "git config branch.task/r-7.engineRun r-7-20260102T030405Z") {
+	if !slices.Contains(git.calls, "git config branch.engine/r-7.engineRun r-7-20260102T030405Z") {
 		t.Errorf("the branch is not marked as this run's: %v", git.calls)
 	}
 }
 
 func TestAdoptedKickoff(t *testing.T) {
-	fresh := session.Worktree{Branch: "task/r-7", Created: true, NewBranch: true}
+	fresh := session.Worktree{Branch: "engine/r-7", Created: true, NewBranch: true}
 	if got := adoptedKickoff("go", fresh); got != "go" {
 		t.Errorf("a new branch changed the kickoff: %q", got)
 	}
-	adopted := session.Worktree{Branch: "task/r-7", Adopted: true, Head: "abc123"}
-	if got := adoptedKickoff("go", adopted); !strings.HasPrefix(got, "go The task's branch task/r-7 is at abc123") {
+	adopted := session.Worktree{Branch: "engine/r-7", Adopted: true, Head: "abc123"}
+	if got := adoptedKickoff("go", adopted); !strings.HasPrefix(got, "go The task's branch engine/r-7 is at abc123") {
 		t.Errorf("kickoff %q", got)
 	}
 	if got := adoptedKickoff("go", adopted); strings.Contains(got, "index.lock") {

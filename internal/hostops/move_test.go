@@ -11,17 +11,17 @@ import (
 	"github.com/dinoderek/engine/internal/session"
 )
 
-// movedRelease releases r-7, whose run is on branch task/r-7 with its
+// movedRelease releases r-7, whose run is on branch engine/r-7 with its
 // worktree on disk and its window open, as moved. run answers git; tm
 // records tmux.
 func movedRelease(t *testing.T, run session.RunFunc, tm *tmuxFake) (Released, string, error) {
 	t.Helper()
 	h := newHome(t, "mac")
-	worktree := filepath.Join(h.clone(t)+"-worktrees", "task-r-7")
+	worktree := filepath.Join(h.clone(t)+"-worktrees", "engine-r-7")
 	if err := os.MkdirAll(worktree, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	writeRun(t, h, session.Record{RunID: "r-7-a", Repo: "o/r", Name: "r-7", Branch: "task/r-7", Worktree: worktree, Spawned: fixedNow()})
+	writeRun(t, h, session.Record{RunID: "r-7-a", Repo: "o/r", Name: "r-7", Branch: "engine/r-7", Worktree: worktree, Spawned: fixedNow()})
 	r, err := Release(Deps{Run: run, Tmux: tm.tmux(), Home: h.dir}, "r-7", RunMoved, "")
 	return r, worktree, err
 }
@@ -53,8 +53,8 @@ func TestReleaseMovedPushesBeforeClosingAndKeepsTheWorktree(t *testing.T) {
 	if closedAtPush {
 		t.Error("the window closed before the push")
 	}
-	want := []string{"git push --quiet origin refs/heads/task/r-7:refs/heads/task/r-7", "git fetch --quiet origin",
-		"git rev-list --count refs/heads/task/r-7 --not --remotes=origin", "git status --porcelain"}
+	want := []string{"git push --quiet origin refs/heads/engine/r-7:refs/heads/engine/r-7", "git fetch --quiet origin",
+		"git rev-list --count refs/heads/engine/r-7 --not --remotes=origin", "git status --porcelain"}
 	if !slices.Equal(calls, want) {
 		t.Errorf("git calls %v, want %v", calls, want)
 	}
@@ -89,8 +89,8 @@ func TestReleaseMovedSaysWhatOriginLacks(t *testing.T) {
 		want []string
 	}{
 		"a failed push": {moveGit(errors.New("could not read from remote"), "2", " M main.go\n"),
-			[]string{"2 commits on task/r-7, as the push failed: could not read from remote", "uncommitted changes in "}},
-		"commits after the push": {moveGit(nil, "1", ""), []string{"1 commit made on task/r-7 after the push"}},
+			[]string{"2 commits on engine/r-7, as the push failed: could not read from remote", "uncommitted changes in "}},
+		"commits after the push": {moveGit(nil, "1", ""), []string{"1 commit made on engine/r-7 after the push"}},
 	}
 	for name, c := range cases {
 		r, worktree, err := movedRelease(t, c.run, &tmuxFake{windows: []string{"@5 %5 1 r-7"}})
@@ -126,7 +126,7 @@ func TestReleaseMovedWithNoBranchPushesNothing(t *testing.T) {
 // The release op takes --moved, which excludes the other outcomes.
 func TestReleaseMovedIsAFlagOfItsOwn(t *testing.T) {
 	h := newHome(t, "mac")
-	writeRun(t, h, session.Record{RunID: "r-7-a", Repo: "o/r", Name: "r-7", Branch: "task/r-7", Worktree: filepath.Join(h.dir, "gone"), Spawned: fixedNow()})
+	writeRun(t, h, session.Record{RunID: "r-7-a", Repo: "o/r", Name: "r-7", Branch: "engine/r-7", Worktree: filepath.Join(h.dir, "gone"), Spawned: fixedNow()})
 	git := &gitFake{}
 	d := Deps{Tmux: (&tmuxFake{}).tmux(), Home: h.dir, Exec: agentsFake("[]", nil), Run: git.run}
 	code, reply, _ := call(t, d, "", "release", "--json", "--name", "r-7", "--moved")

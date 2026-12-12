@@ -13,7 +13,7 @@ import (
 // branch only in engine's clone: a branch engine marked as the task's own.
 
 // ownFixture is a synced clone whose origin has only main, and the task
-// branch task/r-5 an earlier attempt, run r-5-a1, created there with a
+// branch engine/r-5 an earlier attempt, run r-5-a1, created there with a
 // commit it never pushed. It returns that commit, and the worktree the
 // attempt left.
 func ownFixture(t *testing.T) (Repos, Clone, Worktree, string) {
@@ -49,14 +49,14 @@ func TestCreateWorktreeAdoptsTheTasksOwnLocalBranch(t *testing.T) {
 	if !wt.Adopted || wt.NewBranch || wt.Head != commit {
 		t.Errorf("worktree = %+v, want the branch adopted at %s", wt, commit)
 	}
-	if branch, head := headOf(t, wt); branch != "task/r-5" || head != commit {
-		t.Errorf("worktree on %s at %s, want task/r-5 at %s", branch, head, commit)
+	if branch, head := headOf(t, wt); branch != "engine/r-5" || head != commit {
+		t.Errorf("worktree on %s at %s, want engine/r-5 at %s", branch, head, commit)
 	}
 	// Undoing the second attempt's spawn keeps the branch: it holds work.
 	if err := r.RemoveWorktree(clone, wt); err != nil {
 		t.Fatal(err)
 	}
-	if got := mustGit(t, clone.Path, "rev-parse", "refs/heads/task/r-5"); got != commit {
+	if got := mustGit(t, clone.Path, "rev-parse", "refs/heads/engine/r-5"); got != commit {
 		t.Errorf("branch at %s after undo, want %s", got, commit)
 	}
 }
@@ -81,14 +81,14 @@ func TestCreateWorktreeAdoptsTheTasksOwnWorktreeWithChanges(t *testing.T) {
 func TestCreateWorktreeRefusesAnUnmarkedBranch(t *testing.T) {
 	r, clone, first, _ := ownFixture(t)
 	mustGit(t, clone.Path, "worktree", "remove", first.Path)
-	mustGit(t, clone.Path, "config", "--unset", "branch.task/r-5.engineRun")
+	mustGit(t, clone.Path, "config", "--unset", "branch.engine/r-5.engineRun")
 	_, err := r.CreateWorktree(clone, 5, false, "r-5-a2")
 	var takenErr *BranchTakenError
 	if !errors.As(err, &takenErr) || !strings.Contains(err.Error(), "with commits of its own") {
 		t.Fatalf("a branch no run of the task marked is never adopted: err = %v", err)
 	}
 	// Another task's mark does not make it this task's either.
-	mustGit(t, clone.Path, "config", "branch.task/r-5.engineRun", "r-50-a9")
+	mustGit(t, clone.Path, "config", "branch.engine/r-5.engineRun", "r-50-a9")
 	if _, err := r.CreateWorktree(clone, 5, false, "r-5-a2"); !errors.As(err, &takenErr) {
 		t.Fatalf("another task's mark: err = %v", err)
 	}
@@ -102,7 +102,7 @@ func TestCreateWorktreeFollowsOriginOnlyWhenTheOwnBranchIsBehind(t *testing.T) {
 	}
 	mustGit(t, clone.Path, "worktree", "remove", first.Path)
 	// Behind origin, which moved on: fast-forwarded to origin's tip.
-	newer := remote.commit(t, "task/r-5", "more.txt", "more", 0o644)
+	newer := remote.commit(t, "engine/r-5", "more.txt", "more", 0o644)
 	if _, err := r.Sync(mustRepo(t, "o/r")); err != nil {
 		t.Fatal(err)
 	}
@@ -139,7 +139,7 @@ func ownOnOrigin(t *testing.T) (Repos, Clone, Worktree) {
 	}
 	mustGit(t, first.Path, "add", "own.txt")
 	mustGit(t, first.Path, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "--quiet", "-m", "own")
-	remote.commit(t, "task/r-5", "theirs.txt", "theirs", 0o644)
+	remote.commit(t, "engine/r-5", "theirs.txt", "theirs", 0o644)
 	if _, err := r.Sync(mustRepo(t, "o/r")); err != nil {
 		t.Fatal(err)
 	}
@@ -168,7 +168,7 @@ func TestCreateWorktreeRefusesAChangedOwnWorktreeBehindOrigin(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(first.Path, "draft.txt"), []byte("half done"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	remote.commit(t, "task/r-5", "theirs.txt", "theirs", 0o644)
+	remote.commit(t, "engine/r-5", "theirs.txt", "theirs", 0o644)
 	if _, err := r.Sync(mustRepo(t, "o/r")); err != nil {
 		t.Fatal(err)
 	}
@@ -195,7 +195,7 @@ func TestRemoveWorktreeKeepsAnAdoptedBranchTheReposReleaseDeleted(t *testing.T) 
 	if err := r.RemoveWorktree(clone, wt); err != nil {
 		t.Fatal(err)
 	}
-	if got := mustGit(t, clone.Path, "rev-parse", "refs/heads/task/r-5"); got != commit {
+	if got := mustGit(t, clone.Path, "rev-parse", "refs/heads/engine/r-5"); got != commit {
 		t.Errorf("branch at %q after the repo's release, want it restored at %s", got, commit)
 	}
 	// Restored with its mark, so the next attempt still adopts it.
