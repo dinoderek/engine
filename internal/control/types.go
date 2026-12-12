@@ -70,6 +70,7 @@ type Attempt struct {
 	RunID        string    `json:"run_id"`
 	State        string    `json:"state"`
 	Window       string    `json:"window,omitempty"`
+	Branch       string    `json:"branch,omitempty"` // the worktree's branch, recorded when its window opens
 	Started      time.Time `json:"started"`
 	Ended        time.Time `json:"ended,omitempty"`
 	WaitingSince time.Time `json:"waiting_since,omitempty"`
@@ -140,10 +141,11 @@ type Attempt struct {
 	// refused launches (Service.Refused): when its host first refused it,
 	// how many times, and the latest refusal's reason and cause
 	// (hostops.CauseConfig or CauseTransient).
-	RefusedSince time.Time `json:"refused_since,omitzero"`
-	Refusals     int       `json:"refusals,omitempty"`
-	Refusal      string    `json:"refusal,omitempty"`
-	RefusalCause string    `json:"refusal_cause,omitempty"`
+	RefusedSince   time.Time `json:"refused_since,omitzero"`
+	RefusalNoticed bool      `json:"refusal_noticed,omitempty"` // the repeated-refusal notice went out for this attempt
+	Refusals       int       `json:"refusals,omitempty"`
+	Refusal        string    `json:"refusal,omitempty"`
+	RefusalCause   string    `json:"refusal_cause,omitempty"`
 	// APIKeyRejected records an actual API rejection on the named key.
 	APIKeyRejected bool `json:"api_key_rejected,omitempty"`
 	// ReplayWait is why a reserved keyed dispatch cannot be replayed now.

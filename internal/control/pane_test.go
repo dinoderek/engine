@@ -22,7 +22,7 @@ func paneSession(t *testing.T, s Service) (Item, Actor, Update, ed25519.PrivateK
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Started(claimed.Attempt.ID, "@4", hex.EncodeToString(pub)); err != nil {
+	if err := s.Started(claimed.Attempt.ID, "@4", hex.EncodeToString(pub), ""); err != nil {
 		t.Fatal(err)
 	}
 	question := call(t, s, worker, Request{Op: "ask", ID: task.ID, Body: "Approve the schema change?"}).Updates[0]
@@ -188,24 +188,25 @@ func repoPlan2(t *testing.T, s Service) (string, string) {
 	return repo.ID, plan.ID
 }
 
-func TestStartedRecordsTheRunsPaneKey(t *testing.T) {
+func TestStartedRecordsTheRunsPaneKeyAndBranch(t *testing.T) {
 	s := service(t)
 	repo, plan := repoPlan(t, s)
 	task := newTask(t, s, repo.ID, plan.ID)
 	approve(t, s, plan)
 	_, claimed := dispatch(t, s, task)
-	if err := s.Started(claimed.Attempt.ID, "@9", "abcd"); err != nil {
+	const branch = "engine/p17-t21-2"
+	if err := s.Started(claimed.Attempt.ID, "@9", "abcd", branch); err != nil {
 		t.Fatal(err)
 	}
 	at := mustSnapshot(t, s).Attempts[claimed.Attempt.ID]
-	if at.State != "running" || at.Window != "@9" || at.PaneKey != "abcd" {
+	if at.State != "running" || at.Window != "@9" || at.PaneKey != "abcd" || at.Branch != branch {
 		t.Errorf("attempt = %+v", at)
 	}
 	if err := s.SetAttempt(at.ID, "running", ""); err != nil {
 		t.Fatal(err)
 	}
-	if got := mustSnapshot(t, s).Attempts[at.ID].PaneKey; got != "abcd" {
-		t.Errorf("a later observation dropped the pane key: %q", got)
+	if got := mustSnapshot(t, s).Attempts[at.ID]; got.PaneKey != "abcd" || got.Branch != branch {
+		t.Errorf("a later observation dropped the pane key or branch: %+v", got)
 	}
 }
 

@@ -232,11 +232,11 @@ func cutSlug(s string) (string, string, bool) {
 
 // SetAttempt records a host observation. Unknown dispatch outcomes stay reserved.
 func (s Service) SetAttempt(id, state, window string) error {
-	return s.setAttempt(id, state, window, "")
+	return s.setAttempt(id, state, window, "", "")
 }
 
-// setAttempt is SetAttempt, also recording the run's pane key when given.
-func (s Service) setAttempt(id, state, window, paneKey string) error {
+// setAttempt is SetAttempt, also recording the run's pane key and branch when given.
+func (s Service) setAttempt(id, state, window, paneKey, branch string) error {
 	return s.write(func(tx *Tx) error {
 		at, ok := tx.Attempt(id)
 		if !ok {
@@ -257,6 +257,9 @@ func (s Service) setAttempt(id, state, window, paneKey string) error {
 		}
 		if paneKey != "" {
 			at.PaneKey = paneKey
+		}
+		if branch != "" {
+			at.Branch = branch
 		}
 		if state == "ended" {
 			at.Ended = s.now()

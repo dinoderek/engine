@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/dinoderek/engine/internal/control"
@@ -59,8 +60,13 @@ func (c *Coordinator) launch(tx *control.Tx, at control.Attempt, credential stri
 	}
 	req := hostops.ControlRequest{URL: c.URL, Credential: credential, Attempt: at.ID, Remote: repo.Remote,
 		Spawn: hostops.SpawnRequest{Repo: repo.Slug, Task: control.Number(item.ID), Feature: item.Plan, Title: session.Title(item.ID, item.Title), Mode: hostops.HandsOff,
-			Harness: at.Harness, APIKeyName: at.APIKeyName, Tier: tier, Model: model.Model, Effort: model.Effort, RunID: at.RunID, Heavy: cfg.Heavy(requires),
-			Resume: resume, Kickoff: kickoff(item, at, reviewer.Model, resume) + movedKickoff(tx, at)}}
+			Harness: at.Harness, APIKeyName: at.APIKeyName, Tier: tier, Model: model.Model, Effort: model.Effort, RunID: at.RunID, Heavy: cfg.Heavy(requires)}}
+	if item.Kind == "task" {
+		req.TaskPlan = control.Number(item.Plan)
+		req.Branch, resume = priorTaskBranch(tx, at)
+	}
+	req.Spawn.Resume = resume
+	req.Spawn.Kickoff = kickoff(item, at, reviewer.Model, resume) + movedKickoff(tx, at)
 	// A read that failed above left zero values in req: never spawn on them.
 	if err := tx.Err(); err != nil {
 		return err
@@ -82,13 +88,12 @@ func (c *Coordinator) launch(tx *control.Tx, at control.Attempt, credential stri
 			"Dispatch has an unresolved outcome; its execution stays reserved.", err.Error(), ""))
 		return err
 	}
-	return c.Service.Started(at.ID, spawned.Window, spawned.PaneKey)
+	return c.Service.Started(at.ID, spawned.Window, spawned.PaneKey, spawned.Branch)
 }
 
 // refused records the host's refusal of at's launch on the attempt. A
-// task's launch refused for the host's own setup ends there, the server
-// posting the one update that says so; any other refusal is retried each
-// pass, with one notice per distinct reason of the attempt.
+// task's launch refused for the host's own setup ends there. Other refusals
+// are retried each pass, and the server records any notice with the refusal.
 func (c *Coordinator) refused(item control.Item, at control.Attempt, version int, refused *hostops.RefusedError) {
 	reason := refused.Reason
 	end := refused.Config()
@@ -99,20 +104,14 @@ func (c *Coordinator) refused(item control.Item, at control.Attempt, version int
 		}
 		end = end && !at.Launching && !at.Unresolved
 	}
-	recorded, err := c.Service.Refused(control.Refusal{Attempt: at.ID, Version: version, Reason: reason, Cause: refused.Cause, End: end})
+	_, err := c.Service.Refused(control.Refusal{Attempt: at.ID, Version: version, Reason: reason, Cause: refused.Cause, End: end})
 	if err != nil {
 		c.log("record the refusal of %s: %v", at.ID, err)
-		return
 	}
-	if recorded.State == "ended" {
-		return
-	}
-	_ = c.notice(item.ID, refusalKey(at.ID, reason), control.NoticeOf(control.NoticeHost,
-		fmt.Sprintf("Host %s refused to start this execution; the coordinator tries again each pass until the host accepts it.", at.Host), reason, ""))
 }
 
-// refusalKey is the notice key of a refused launch: one per attempt and
-// distinct reason, told apart as recoveryKey tells errors apart.
+// refusalKey is the notice key for a keyed dispatch's replay wait: one per
+// attempt and distinct reason, like recoveryKey.
 func refusalKey(attempt, reason string) string {
 	return "refused/" + attempt + "/" + distinct(reason)
 }
@@ -135,6 +134,24 @@ func distinct(text string) string {
 
 // tmuxID is a tmux window (@3), pane (%12) or session ($1) id.
 var tmuxID = regexp.MustCompile(`([@%$])\d+`)
+
+// priorTaskBranch returns the recorded branch and whether this is a resume.
+// A started attempt without a branch leaves compatibility selection to the host.
+func priorTaskBranch(tx *control.Tx, current control.Attempt) (string, bool) {
+	resume := false
+	for _, at := range slices.Backward(tx.AttemptsFor(current.Item)) {
+		if control.Number(at.ID) >= control.Number(current.ID) {
+			continue
+		}
+		if at.Branch != "" {
+			return at.Branch, true
+		}
+		if at.Window != "" {
+			resume = true
+		}
+	}
+	return "", resume
+}
 
 // hadEarlierAttempt reports whether an attempt for item other than current
 // ran on a host: a retry or a resume, whose branch is the task's own. An
@@ -325,7 +342,7 @@ func (c *Coordinator) reconcileDispatch(tx *control.Tx, item control.Item, at co
 			if window == "" {
 				continue
 			}
-			return c.Service.Started(at.ID, window, r.PaneKey)
+			return c.Service.Started(at.ID, window, r.PaneKey, r.Record.Branch)
 		}
 	}
 	if why := h.KeyProblem(at.APIKeyName, at.Harness, cfg.CheckAPIKeyHost); why != "" {

@@ -107,10 +107,11 @@ func Spawn(d Deps, r SpawnRequest) (Spawned, error) {
 		return Spawned{}, refuse("%v", err)
 	}
 	u := &undo{repos: repos, clone: clone, runDir: s.runDir, l: s.l, removeAll: os.RemoveAll}
-	wt, err := repos.CreateWorktree(clone, s.Task, s.Resume, s.RunID)
+	wt, err := s.worktree(repos, clone)
 	u.wt = wt
 	var taken *session.BranchTakenError
-	if errors.As(err, &taken) {
+	var blocked *session.BranchNamespaceError
+	if !wt.Created && (errors.As(err, &taken) || errors.As(err, &blocked)) {
 		return Spawned{}, refuse("%v", err)
 	}
 	if err != nil {
@@ -121,6 +122,17 @@ func Spawn(d Deps, r SpawnRequest) (Spawned, error) {
 		return Spawned{}, u.run(err)
 	}
 	return out, nil
+}
+
+func (s spawn) worktree(repos session.Repos, clone session.Clone) (session.Worktree, error) {
+	if s.control != nil && s.control.TaskPlan > 0 {
+		legacyRun := ""
+		if s.Resume {
+			legacyRun = s.RunID
+		}
+		return repos.CreateTaskWorktree(clone, s.control.TaskPlan, s.Task, s.control.Branch, legacyRun)
+	}
+	return repos.CreateWorktree(clone, s.Task, s.Resume, s.RunID)
 }
 
 // open trusts the worktree, writes the run's files and opens its window.
@@ -233,7 +245,9 @@ func (u *undo) run(cause error) error {
 			left = append(left, "the harness's trust for "+u.wt.Path+": "+err.Error())
 		}
 	}
-	if err := u.repos.RemoveWorktree(u.clone, u.wt); err != nil {
+	if err := u.repos.RemoveWorktree(u.clone, u.wt); err != nil && u.wt.TaskBranch {
+		left = append(left, err.Error())
+	} else if err != nil {
 		advice := "git -C " + hosts.ShellWord(u.clone.Path) + " worktree remove --force " + hosts.ShellWord(u.wt.Path)
 		what := "the worktree " + u.wt.Path
 		if u.wt.NewBranch {
@@ -249,7 +263,11 @@ func (u *undo) run(cause error) error {
 		return cause
 	}
 	// On its own line, after the cause, which may end in tmux's pane list.
-	return fmt.Errorf("%w\nleft in place, to remove before starting again: %s", cause, strings.Join(left, "; "))
+	heading := "left in place, to remove before starting again"
+	if u.wt.TaskBranch {
+		heading = "left in place"
+	}
+	return fmt.Errorf("%w\n%s: %s", cause, heading, strings.Join(left, "; "))
 }
 
 // join asks the harness whether the session joins the host's remote

@@ -99,10 +99,14 @@ func TestARefusedPairWaitsForItsHoldAndALaunchableStatus(t *testing.T) {
 // the cause: its attempt never ends refused.
 func TestAPlannersConfigRefusalKeepsRetrying(t *testing.T) {
 	c, h, plan := plannerSetup(t)
+	now, start := fixedClock(c)
 	h.refuse, h.refuseCause = "host devbox does not run claude", hostops.CauseConfig
-	for range 3 {
-		pass(t, c)
+	pass(t, c)
+	passAt(t, c, now, start, 29*time.Minute)
+	if n := refusedNotices(t, c, plan); n != 0 {
+		t.Errorf("%d refusal notices before 30 minutes, want none", n)
 	}
+	passAt(t, c, now, start, 30*time.Minute)
 	st, _ := snapshotOf(c.Service.Store)
 	at := st.Attempts[st.Items[plan.ID].Attempt]
 	if at.State != "dispatching" || at.Refusals != 3 || h.calls != 3 || len(st.Attempts) != 1 {
@@ -159,7 +163,7 @@ func TestARefusalsNoticeKeyIgnoresTmuxIDs(t *testing.T) {
 
 // A refusal with no cause, an older host's, reads as transient: the
 // attempt stays dispatching and is retried on the same host and harness,
-// though another host could take the task, with one notice and no end. Over
+// though another host could take the task, with no immediate notice or end. Over
 // ssh, internal/remote already reads a cause-less reply as transient
 // (TestSSHCarriesARefusalsCause); the empty cause here proves the
 // coordinator needs no cause to retry.
@@ -176,8 +180,8 @@ func TestACauselessRefusalRetriesTheSamePair(t *testing.T) {
 	if at.Host != "devbox" || at.State != "dispatching" || at.Refusals != 3 || devbox.calls != 3 || mac.calls != 0 || len(st.Attempts) != 1 {
 		t.Fatalf("after three cause-less refusals: %+v, devbox %d calls, mac %d, %d attempts", at, devbox.calls, mac.calls, len(st.Attempts))
 	}
-	if n := refusedNotices(t, c, task); n != 1 || len(updatesOf(t, c, task.ID, "execution-ended")) != 0 {
-		t.Errorf("%d refusal notices, want 1, and no end", n)
+	if n := refusedNotices(t, c, task); n != 0 || len(updatesOf(t, c, task.ID, "execution-ended")) != 0 {
+		t.Errorf("%d refusal notices, want none, and no end", n)
 	}
 	devbox.refuse = ""
 	pass(t, c)

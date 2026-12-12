@@ -72,6 +72,20 @@ func TestMigrationTellsTheLockHolderEvenWhenIdle(t *testing.T) {
 	}
 }
 
+func TestMigrationKeepsStartedAttemptsWithoutABranch(t *testing.T) {
+	s := service(t)
+	_, at := dispatching(t, s)
+	launched(t, s, at.ID)
+	store := openAt(t, toRecords(t, s, 6))
+	st, err := store.snapshot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := st.Attempts[at.ID]; got.State != "running" || got.Window == "" || got.Branch != "" {
+		t.Errorf("after migration: %+v", got)
+	}
+}
+
 func TestMigrationQueuesOnlyUnfinishedTasks(t *testing.T) {
 	st := newRecords()
 	st.Items["t1"] = Item{ID: "t1", Kind: "task", State: "failed", Attempt: "a2"}

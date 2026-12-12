@@ -12,7 +12,7 @@ import (
 )
 
 func TestControlDispatchCarriesCredentialsOnlyOnStdin(t *testing.T) {
-	r := hostops.ControlRequest{URL: "http://server", Credential: "private-token", Attempt: "a1"}
+	r := hostops.ControlRequest{URL: "http://server", Credential: "private-token", Attempt: "a1", TaskPlan: 8, Branch: "engine/p8-t7-2"}
 	ssh := SSH{Name: "devbox", Address: "devbox", Exec: func(in io.Reader, out, errOut io.Writer, name string, args ...string) (int, error) {
 		command := strings.Join(args, " ")
 		if strings.Contains(command, r.Credential) || !strings.Contains(command, "control-spawn") {
@@ -25,11 +25,14 @@ func TestControlDispatchCarriesCredentialsOnlyOnStdin(t *testing.T) {
 		if !strings.Contains(string(b), r.Credential) {
 			t.Fatal("missing stdin credential")
 		}
-		_, err = io.WriteString(out, `{"protocol":12,"engine":"test","host":"devbox","name":"demo-1","window":"@1"}`)
+		if !strings.Contains(string(b), `"task_plan":8`) || !strings.Contains(string(b), `"branch":"engine/p8-t7-2"`) {
+			t.Fatal("missing stdin branch selection")
+		}
+		_, err = io.WriteString(out, `{`+envelope+`,"name":"demo-1","window":"@1","branch":"engine/p8-t7-2"}`)
 		return 0, err
 	}}
 	got, err := ControlSpawn(ssh, r)
-	if err != nil || got.Window != "@1" {
+	if err != nil || got.Window != "@1" || got.Branch != r.Branch {
 		t.Fatal(got, err)
 	}
 }
@@ -39,7 +42,7 @@ func TestControlMergeRunsTheHostsMergeOp(t *testing.T) {
 	var command string
 	ssh := SSH{Name: "devbox", Address: "devbox", Exec: func(_ io.Reader, out, _ io.Writer, _ string, args ...string) (int, error) {
 		command = strings.Join(args, " ")
-		_, err := io.WriteString(out, `{"protocol":12,"engine":"test","host":"devbox","outcome":"merged","reason":"merged at `+head+`"}`)
+		_, err := io.WriteString(out, `{`+envelope+`,"outcome":"merged","reason":"merged at `+head+`"}`)
 		return 0, err
 	}}
 	got, err := ControlMerge(ssh, hostops.MergeRequest{Repo: "o/r", PR: 42, Head: head, Method: "squash"})

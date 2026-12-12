@@ -2,6 +2,7 @@ package hostops
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -19,10 +20,10 @@ func TestControlSpawnUsesOrdinaryCredentialsAndReplays(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(clone, ".git"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	git := &gitFake{}
+	git := &gitFake{refs: "refs/remotes/origin/engine/p3-t7"}
 	tm := &tmuxFake{}
 	d := spawnDeps(t, h, git.run, tm, nil)
-	r := ControlRequest{Spawn: request(), URL: "http://127.0.0.1:7331", Credential: strings.Repeat("a", 64), Attempt: "a9", Remote: "https://github.com/o/r.git"}
+	r := ControlRequest{Spawn: request(), URL: "http://127.0.0.1:7331", Credential: strings.Repeat("a", 64), Attempt: "a9", Remote: "https://github.com/o/r.git", TaskPlan: 3}
 	r.Spawn.Feature = "p3"
 	first, err := ControlSpawn(d, r)
 	if err != nil {
@@ -35,6 +36,9 @@ func TestControlSpawnUsesOrdinaryCredentialsAndReplays(t *testing.T) {
 	if first.Window != second.Window || first.Worktree != second.Worktree {
 		t.Fatal("replay lost result")
 	}
+	if first.Name != "r-7" || first.Branch != "engine/p3-t7-2" || second.Branch != first.Branch {
+		t.Fatalf("wrong name or branch on launch and replay: %+v, %+v", first, second)
+	}
 	if strings.Contains(tm.command, r.Credential) || strings.Contains(tm.command, "GH_TOKEN") {
 		t.Fatal("launch exposed or overrode credentials")
 	}
@@ -44,7 +48,7 @@ func TestControlSpawnUsesOrdinaryCredentialsAndReplays(t *testing.T) {
 		}
 	}
 	for _, line := range git.calls {
-		if strings.HasPrefix(line, "gh ") || strings.Contains(line, "credential.helper") || strings.Contains(line, "user.name") {
+		if strings.HasPrefix(line, "gh ") || strings.Contains(line, "credential.helper") || strings.Contains(line, "user.name") || strings.Contains(line, "engineRun") {
 			t.Fatal("configured Git identity:", line)
 		}
 	}
@@ -53,7 +57,7 @@ func TestControlSpawnUsesOrdinaryCredentialsAndReplays(t *testing.T) {
 		t.Fatal("execution token not private")
 	}
 	rec, err := session.ReadRecord(first.RunDir)
-	if err != nil || !rec.Control {
+	if err != nil || !rec.Control || rec.Branch != first.Branch {
 		t.Fatal(rec, err)
 	}
 	collected, err := Collect(d, r.Spawn.RunID)
@@ -134,5 +138,23 @@ func TestControlSpawnResumesOnlyWhenTheRequestSaysSo(t *testing.T) {
 		if !resume && (err == nil || !strings.Contains(err.Error(), "origin already has branch") || set) {
 			t.Errorf("a first attempt adopted origin's branch: %v", err)
 		}
+	}
+}
+
+func TestControlSpawnRefusesABlockedTaskBranchNamespace(t *testing.T) {
+	h := newHome(t, "mac")
+	clone := filepath.Join(h.dir, session.ControlReposDir, "o", "r")
+	if err := os.MkdirAll(filepath.Join(clone, ".git"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	git := &gitFake{refs: "refs/heads/engine"}
+	d := spawnDeps(t, h, git.run, &tmuxFake{}, nil)
+	r := ControlRequest{Spawn: request(), URL: "http://127.0.0.1:7331", Credential: strings.Repeat("a", 64), Attempt: "a9", Remote: "https://github.com/o/r.git", TaskPlan: 3}
+	var refused *RefusedError
+	if _, err := ControlSpawn(d, r); !errors.As(err, &refused) || refused.Cause != CauseTransient || !strings.Contains(refused.Reason, "refs/heads/engine blocks the engine/ branch namespace") {
+		t.Errorf("blocked namespace should be a transient refusal: %v", err)
+	}
+	if ran(git, "worktree add") || ran(git, "branch --no-track") {
+		t.Errorf("refusal tried to open a worktree: %v", git.calls)
 	}
 }
