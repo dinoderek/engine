@@ -36,40 +36,43 @@ func TestTaskRollbackRunsReleaseOnlyForTheOriginalCheckoutAndTip(t *testing.T) {
 	previous := remote.commit(t, "main", "base", "base", 0o644)
 	remote.commit(t, "main", "change", "change", 0o644)
 	for _, tc := range []string{"unchanged", "moved tip", "replacement checkout"} {
-		t.Run(tc, func(t *testing.T) {
-			r := remote.repos(t)
-			clone := syncTaskRepo(t, r)
-			dev := filepath.Join(clone.Path, "dev")
-			if err := os.WriteFile(dev, []byte("#!/bin/sh\necho 'worktree release'\n"), 0o755); err != nil {
-				t.Fatal(err)
-			}
-			wt, err := r.CreateTaskWorktree(clone, 12, 34, "", "")
-			if err != nil {
-				t.Fatal(err)
-			}
-			if tc == "moved tip" {
-				mustGit(t, clone.Path, "update-ref", "refs/heads/"+wt.Branch, previous)
-			}
-			if tc == "replacement checkout" {
-				mustGit(t, clone.Path, "worktree", "move", wt.Path, filepath.Join(t.TempDir(), "replacement"))
-			}
-			called := false
-			r.Teardown = func(dir string, _ []string, name string, args ...string) (string, error) {
-				called = true
-				if dir != clone.Path || name != dev || strings.Join(args, " ") != "worktree release "+wt.Branch {
-					return "", errors.New("unexpected teardown invocation")
-				}
-				mustGit(t, clone.Path, "worktree", "remove", wt.Path)
-				return "", nil
-			}
-			err = r.RemoveWorktree(clone, wt)
-			if tc == "unchanged" {
-				if err != nil || !called || r.exists(clone.Path, "refs/heads/"+wt.Branch) {
-					t.Fatalf("release called %v, cleanup %v", called, err)
-				}
-			} else if called || err == nil || !strings.Contains(err.Error(), "resources it provisioned may remain") {
-				t.Fatalf("changed checkout triggered repo release %v or omitted leftovers: %v", called, err)
-			}
-		})
+		t.Run(tc, func(t *testing.T) { taskRollback(t, remote, previous, tc) })
+	}
+}
+
+func taskRollback(t *testing.T, remote remoteFixture, previous, tc string) {
+	t.Helper()
+	r := remote.repos(t)
+	clone := syncTaskRepo(t, r)
+	dev := filepath.Join(clone.Path, "dev")
+	if err := os.WriteFile(dev, []byte("#!/bin/sh\necho 'worktree release'\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	wt, err := r.CreateTaskWorktree(clone, 12, 34, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tc == "moved tip" {
+		mustGit(t, clone.Path, "update-ref", "refs/heads/"+wt.Branch, previous)
+	}
+	if tc == "replacement checkout" {
+		mustGit(t, clone.Path, "worktree", "move", wt.Path, filepath.Join(t.TempDir(), "replacement"))
+	}
+	called := false
+	r.Teardown = func(dir string, _ []string, name string, args ...string) (string, error) {
+		called = true
+		if dir != clone.Path || name != dev || strings.Join(args, " ") != "worktree release "+wt.Branch {
+			return "", errors.New("unexpected teardown invocation")
+		}
+		mustGit(t, clone.Path, "worktree", "remove", wt.Path)
+		return "", nil
+	}
+	err = r.RemoveWorktree(clone, wt)
+	if tc == "unchanged" {
+		if err != nil || !called || r.exists(clone.Path, "refs/heads/"+wt.Branch) {
+			t.Fatalf("release called %v, cleanup %v", called, err)
+		}
+	} else if called || err == nil || !strings.Contains(err.Error(), "resources it provisioned may remain") {
+		t.Fatalf("changed checkout triggered repo release %v or omitted leftovers: %v", called, err)
 	}
 }
