@@ -58,31 +58,50 @@ follow only it.
 4. **Build.** Implement the outcome with the tests the card lists, in the
    layers the repo's testing strategy assigns. Update the docs the card
    lists, and every other owning doc the change touches.
-5. **Gates.** Run the repo's full gate command, plus the card's **Gates**, to
-   green, including lanes that run only locally. A lane that fails on the
-   default branch itself, regardless of your diff, is a hard stop asked
-   about the default branch (`references/hard-stops.md`), not something to
-   work around.
+5. **Gates, cheapest first.** Each stage runs only on a diff that passed
+   the stages before it, so a cheap failure never voids expensive work. Use
+   the repo's stage commands; a repo with one gate command runs it here.
+   - **Static** (seconds): format, lint, types, complexity, imports and the
+     doc checks. Run them after every batch of edits and before every
+     commit, and fix a failure before going on.
+   - **Fast tests,** with coverage, on every code change (a docs-only
+     diff skips them).
+   - **Slow lanes** (infrastructure, simulator, browser) wait for review:
+     run the ones the change and the card's **Gates** need once, on the
+     approved diff, including lanes that run only locally.
+
+   **Reruns are scoped** to what a change can break: a docs-only fix reruns
+   static; a code fix reruns static, fast tests and the slow lanes whose
+   paths it touched. Never rerun a lane only to read its failure: read its
+   result file or log. A lane that fails on the default branch itself,
+   regardless of your diff, is a hard stop asked about the default branch
+   (`references/hard-stops.md`), not something to work around.
 6. **Review.** Spawn a fresh reviewer that has not seen your work, in `review`
    mode, on the model the kickoff names (`Reviewer model: <id>`) if the
    harness lets you choose; otherwise it inherits yours. Give it the card and
    the branch diff against the remote default branch, with the repo's
-   entrypoint as its checklist.
+   entrypoint as its checklist. Review only a diff green through fast tests.
    - Fix every real finding, rerun the gates the fixes touch, and review again
      with a new reviewer.
    - Decline a finding only with a reason; it goes in the PR body.
    - Repeat until `Verdict: APPROVED`. Stop only for a **Review** hard stop.
    - Record every round's verdict, and your answer to each finding, in the
      PR body.
-7. **Refresh.** Fetch. If the default branch moved, merge it in and go back
-   to step 5. Rerun the gates if anything changed since they last passed.
+   - Then run the slow lanes. A slow-lane fix gets a review of that fix
+     alone.
+7. **Refresh.** Fetch. If the default branch moved, merge it in and rerun
+   static and fast tests, and the slow lanes whose paths the merge touched.
+   A merge that resolved conflicts gets a review of the resolution alone; a
+   clean merge needs none.
 8. **PR.** Push and open the PR with the repo's template. Add the gate
    evidence (commands and results), any `low` notes, deviations from the
    card, declined findings, and truthful harness and model attribution.
 9. **CI.** Watch with `gh pr checks --watch`. On a failure, read the logs and
-   the repo's result artifacts, fix, and go back to step 5. A repo with no
+   the repo's result artifacts, fix, rerun what the fix can break (step 5),
+   get a review of the fix alone, and push. A repo with no
    CI merges on the local gates alone.
-10. **Merge.** The head must be the commit that was reviewed and gated.
+10. **Merge.** Every change since the approved diff was reviewed (a clean
+    merge of the default branch excepted), and the head passed its gates.
     - Gated: say the PR is ready, with its URL and head SHA, and wait for the
       operator's explicit approval. If the head changes after that, ask again.
     - Hands-off: merge on green.

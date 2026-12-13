@@ -105,7 +105,9 @@ without asking. Its repo specifics:
 
 - **Worktree:** `./dev worktree create <type>/<topic>` from the main checkout;
   `./dev worktree release <branch>` at cleanup.
-- **Gate:** `./dev test`.
+- **Gate:** `./dev test`. Stages: static `./dev test format vet lint imports
+  file-length versions docs-check harness-names`; fast `./dev test unit
+  coverage`.
 - **Reviewer checklist:** this file.
 - **PR body:** `.github/pull_request_template.md`.
 - **Merge:** squash, pinned to the reviewed head.

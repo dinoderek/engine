@@ -69,9 +69,8 @@ Follow the `build` skill, hands-off, with these changes replacing its merge step
        by its post-merge cleanup rules, **except your worktree and branch,
        which the release removes**, and do nothing else; run `engine task
        cleaned <task> [--left <what remains>]`; end your turn.
-     - `merge-turn`: your turn. Redo step 7 (fetch, merge the default branch
-       in, rerun the gates and the review, push), then request again for the
-       new head within the time it names.
+     - `merge-turn`: your turn. Redo step 7, push, then request again for
+       the new head within the time it names.
      - `merge-refused`: the entry has ended. Act on its reason (a red check, a
        closed PR, a timeout, a branch rule to ask the operator about), then
        request again. For a host or `gh` failure the operator is told: end your
