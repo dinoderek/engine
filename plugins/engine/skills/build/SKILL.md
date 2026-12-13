@@ -58,8 +58,18 @@ follow only it.
 4. **Build.** Implement the outcome with the tests the card lists, in the
    layers the repo's testing strategy assigns. Update the docs the card
    lists, and every other owning doc the change touches.
-5. **Gates.** Run the repo's full gate command, plus the card's **Gates**, to
-   green, including lanes that run only locally. A lane that fails on the
+5. **Gates, cheapest first.** Each stage runs only on a diff that passed
+   the stages before it, so a cheap failure never voids expensive work. Use
+   the repo's stage commands; a repo with one gate command runs it here.
+   - **Static** (seconds): format, lint, types, complexity, imports and the
+     doc checks. Run them after every batch of edits and before every
+     commit, and fix a failure before going on.
+   - **Fast tests,** with coverage, on every code change.
+   - **Slow lanes** (infrastructure, simulator, browser) wait for review:
+     run the ones the change and the card's **Gates** need once, on the
+     approved diff, including lanes that run only locally.
+
+   A lane that fails on the
    default branch itself, regardless of your diff, is a hard stop asked
    about the default branch (`references/hard-stops.md`), not something to
    work around.
@@ -67,15 +77,23 @@ follow only it.
    mode, on the model the kickoff names (`Reviewer model: <id>`) if the
    harness lets you choose; otherwise it inherits yours. Give it the card and
    the branch diff against the remote default branch, with the repo's
-   entrypoint as its checklist.
+   entrypoint as its checklist. Review only a diff green through fast tests.
    - Fix every real finding, rerun the gates the fixes touch, and review again
      with a new reviewer.
    - Decline a finding only with a reason; it goes in the PR body.
    - Repeat until `Verdict: APPROVED`. Stop only for a **Review** hard stop.
    - Record every round's verdict, and your answer to each finding, in the
      PR body.
-7. **Refresh.** Fetch. If the default branch moved, merge it in and go back
-   to step 5. Rerun the gates if anything changed since they last passed.
+   - Then run the slow lanes. A slow-lane fix gets a review of that fix
+     alone.
+7. **Refresh.** Fetch. If the default branch moved, merge it in and rerun
+   static and fast tests, and the slow lanes whose paths the merge touched.
+
+**Reruns are scoped.** Rerun only what a change can break: a docs-only fix
+reruns static; a code fix reruns static, fast tests and the slow lanes whose
+paths it touched. Never rerun a lane only to read its failure: read the
+lane's result file or log.
+
 8. **PR.** Push and open the PR with the repo's template. Add the gate
    evidence (commands and results), any `low` notes, deviations from the
    card, declined findings, and truthful harness and model attribution.

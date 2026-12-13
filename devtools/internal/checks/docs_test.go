@@ -69,6 +69,22 @@ func TestDocsPass(t *testing.T) {
 	}
 }
 
+func TestDocsWarnsNearBudget(t *testing.T) {
+	files := goodDocs()
+	words := len(strings.Fields(files["docs/b.md"]))
+	files["docs/b.md"] += strings.Repeat("word ", 95-words)
+	e, out := docsTree(t, files)
+	if code := Docs(e); code != 0 {
+		t.Fatalf("exit %d\n%s", code, out())
+	}
+	if want := "docs-check: warning: docs/b.md at 95% of its 100-word budget"; !strings.Contains(out(), want) {
+		t.Errorf("output lacks %q:\n%s", want, out())
+	}
+	if strings.Contains(out(), "warning: docs/a.md") {
+		t.Errorf("warned on a doc under 90%%:\n%s", out())
+	}
+}
+
 func TestDocsFailures(t *testing.T) {
 	tests := map[string]struct {
 		edit func(files map[string]string)

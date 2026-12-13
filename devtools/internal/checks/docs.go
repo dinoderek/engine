@@ -221,6 +221,8 @@ func (d docsEnv) budgetProblems() []string {
 		fmt.Fprintf(d.Out, "docs-check: %5d / %5d words  %s\n", words, limit, doc)
 		if words > limit {
 			problems = append(problems, fmt.Sprintf("%s: %d words, over its %d-word budget; split or trim it", doc, words, limit))
+		} else {
+			d.warnNearBudget(doc, words, limit)
 		}
 	}
 	for _, doc := range sortedDocs(budgetDocs(d.rules.budgets)) {
@@ -239,6 +241,8 @@ func (d docsEnv) budgetProblems() []string {
 		fmt.Fprintf(d.Out, "docs-check: %5d / %5d words  set %s\n", total, set.limit, name)
 		if total > set.limit {
 			problems = append(problems, fmt.Sprintf("set %s: %d words, over its %d-word budget", name, total, set.limit))
+		} else {
+			d.warnNearBudget("set "+name, total, set.limit)
 		}
 		for _, m := range set.members {
 			if !anyDoc(d.docs, m) {
@@ -247,6 +251,18 @@ func (d docsEnv) budgetProblems() []string {
 		}
 	}
 	return problems
+}
+
+// warnShare is the share of a budget, in percent, at which docs-check warns
+// without failing, so a split is planned before an edit is blocked.
+const warnShare = 90
+
+// warnNearBudget prints a warning for a doc or set at or above warnShare of
+// its budget. It never fails the check.
+func (d docsEnv) warnNearBudget(name string, words, limit int) {
+	if words*100 >= limit*warnShare {
+		fmt.Fprintf(d.Out, "docs-check: warning: %s at %d%% of its %d-word budget; plan a split or a cut\n", name, words*100/limit, limit)
+	}
 }
 
 func budgetDocs(budgets map[string]int) map[string]string {

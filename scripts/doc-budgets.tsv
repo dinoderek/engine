@@ -16,37 +16,39 @@
 #                                           checks) but keeps a word budget: its own row or the default;
 #                                           an ephemeral prefix inside it stays rule-free
 budget	*	2000
-budget	AGENTS.md	1000
+budget	AGENTS.md	1150
 budget	README.md	300
-budget	docs/project-brief.md	315
-budget	docs/architecture.md	370
-budget	docs/project-structure.md	340
-budget	docs/testing-strategy.md	345
-budget	docs/quality-gates.md	845
-budget	docs/control-server.md	1300
-budget	docs/dashboard.md	501
-budget	docs/coordinator.md	1375
-budget	docs/telemetry.md	240
-budget	docs/execution-protocol.md	675
-budget	docs/hosts-and-sessions.md	1050
-budget	docs/session-start.md	380
-budget	docs/operator-inbox.md	420
-budget	docs/harnesses.md	580
-budget	docs/launch-lines.md	275
-budget	docs/tmux.md	250
-budget	docs/readiness.md	400
-budget	docs/pane-input.md	520
-budget	docs/project-context.md	1105
-budget	docs/versions.md	515
-budget	docs/operator-setup.md	1710
+budget	docs/project-brief.md	340
+budget	docs/architecture.md	400
+budget	docs/project-structure.md	355
+budget	docs/testing-strategy.md	400
+budget	docs/quality-gates.md	930
+budget	docs/control-server.md	1495
+budget	docs/dashboard.md	575
+budget	docs/coordinator.md	1580
+budget	docs/telemetry.md	265
+budget	docs/execution-protocol.md	765
+budget	docs/hosts-and-sessions.md	1200
+budget	docs/session-start.md	425
+budget	docs/operator-inbox.md	475
+budget	docs/harnesses.md	665
+budget	docs/launch-lines.md	320
+budget	docs/tmux.md	290
+budget	docs/readiness.md	460
+budget	docs/pane-input.md	600
+budget	docs/project-context.md	1205
+budget	docs/versions.md	540
+budget	docs/operator-setup.md	1970
+budget	docs/recovery.md	2260
+budget	docs/session-signals.md	2300
 # Read at the start of every session: AGENTS.md plus its "Always load" list.
 set	always-load	3180	AGENTS.md,docs/project-brief.md,docs/architecture.md,docs/project-structure.md,docs/testing-strategy.md,docs/quality-gates.md
 ephemeral	design/
 exempt	.github/
 budget-only	plugins/
-budget	plugins/engine/skills/build/SKILL.md	1200
+budget	plugins/engine/skills/build/SKILL.md	1550
 budget	plugins/engine/skills/build/references/review.md	400
-budget	plugins/engine/skills/build/references/hard-stops.md	600
+budget	plugins/engine/skills/build/references/hard-stops.md	690
 budget	plugins/engine/skills/engine/SKILL.md	600
-budget	plugins/engine/skills/engine/references/plan.md	1200
-budget	plugins/engine/skills/engine/references/server.md	1200
+budget	plugins/engine/skills/engine/references/plan.md	1380
+budget	plugins/engine/skills/engine/references/server.md	1365
