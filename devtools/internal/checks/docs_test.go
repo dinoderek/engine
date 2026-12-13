@@ -70,19 +70,41 @@ func TestDocsPass(t *testing.T) {
 }
 
 func TestDocsWarnsNearBudget(t *testing.T) {
-	files := goodDocs()
-	words := len(strings.Fields(files["docs/b.md"]))
-	files["docs/b.md"] += strings.Repeat("word ", 95-words)
-	e, out := docsTree(t, files)
-	if code := Docs(e); code != 0 {
-		t.Fatalf("exit %d\n%s", code, out())
+	tests := map[string]struct {
+		edit      func(files map[string]string)
+		want, not string
+	}{
+		"doc at exactly 90%": {func(f map[string]string) { padTo(f, "docs/b.md", 90) },
+			"docs-check: warning: docs/b.md at 90% of its 100-word budget", ""},
+		"doc at 89%": {func(f map[string]string) { padTo(f, "docs/b.md", 89) },
+			"", "warning: docs/b.md"},
+		"set at 90%": {func(f map[string]string) {
+			f["scripts/doc-budgets.tsv"] = strings.Replace(f["scripts/doc-budgets.tsv"], "AGENTS.md\t200", "AGENTS.md\t400", 1)
+			padTo(f, "AGENTS.md", 360-len(strings.Fields(f["docs/a.md"])))
+		},
+			"docs-check: warning: set always-load at 90% of its 400-word budget", ""},
 	}
-	if want := "docs-check: warning: docs/b.md at 95% of its 100-word budget"; !strings.Contains(out(), want) {
-		t.Errorf("output lacks %q:\n%s", want, out())
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			files := goodDocs()
+			tc.edit(files)
+			e, out := docsTree(t, files)
+			if code := Docs(e); code != 0 {
+				t.Fatalf("exit %d\n%s", code, out())
+			}
+			if tc.want != "" && !strings.Contains(out(), tc.want) {
+				t.Errorf("output lacks %q:\n%s", tc.want, out())
+			}
+			if tc.not != "" && strings.Contains(out(), tc.not) {
+				t.Errorf("output has %q:\n%s", tc.not, out())
+			}
+		})
 	}
-	if strings.Contains(out(), "warning: docs/a.md") {
-		t.Errorf("warned on a doc under 90%%:\n%s", out())
-	}
+}
+
+// padTo appends words to a fixture doc until it holds exactly n words.
+func padTo(files map[string]string, doc string, n int) {
+	files[doc] += strings.Repeat("word ", n-len(strings.Fields(files[doc])))
 }
 
 func TestDocsFailures(t *testing.T) {

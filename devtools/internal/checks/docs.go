@@ -260,7 +260,7 @@ const warnShare = 90
 // warnNearBudget prints a warning for a doc or set at or above warnShare of
 // its budget. It never fails the check.
 func (d docsEnv) warnNearBudget(name string, words, limit int) {
-	if words*100 >= limit*warnShare {
+	if limit > 0 && words*100 >= limit*warnShare {
 		fmt.Fprintf(d.Out, "docs-check: warning: %s at %d%% of its %d-word budget; plan a split or a cut\n", name, words*100/limit, limit)
 	}
 }
