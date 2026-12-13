@@ -65,7 +65,8 @@ skill is not a doc and cites paths in the repos that use it, so it keeps rules
    hold exactly `AGENTS.md` and the docs under its "Always load" heading.
    A doc or set at 90% of its budget or more gets a warning, never a
    failure: plan its split or cut in a docs-only change. A new or split
-   doc's budget is about 115% of its words.
+   doc's budget is about 115% of its words; a budget above the default or
+   an existing row is still a hard stop.
 2. **Links resolve and cited paths exist.** Every relative link, and every
    code-span word naming a repository path, must exist relative to the doc or
    the root, outside fenced blocks. Gitignored outputs count. Cite a file,
