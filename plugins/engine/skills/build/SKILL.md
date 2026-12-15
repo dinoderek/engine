@@ -85,6 +85,9 @@ follow only it.
      with a new reviewer.
    - Decline a finding only with a reason; it goes in the PR body.
    - Repeat until `Verdict: APPROVED`. Stop only for a **Review** hard stop.
+   - Apply none of an approved round's `optional` findings: any commit
+     needs the gates and a review again (step 10). List each in the PR body,
+     declined or deferred with a reason, or as a `low` note.
    - Record every round's verdict, and your answer to each finding, in the
      PR body.
    - Then run the slow lanes. A slow-lane fix gets a review of that fix
