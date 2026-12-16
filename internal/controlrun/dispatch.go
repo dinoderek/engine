@@ -1,6 +1,7 @@
 package controlrun
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -34,22 +35,27 @@ func (c *Coordinator) dispatch(tx *control.Tx, a reconcile.Action, cfg *hosts.Co
 	return c.launch(tx, *out.Attempt, out.Credential, a.Resume, cfg)
 }
 
+// sessionModels returns the tier label a session records, the model and
+// effort it runs at, and its reviewer's. A planner records deep, the tier a
+// host accepts, but runs on the harness's planner role.
+func sessionModels(cfg *hosts.Config, item control.Item, harness string) (string, hosts.TierModel, hosts.TierModel, error) {
+	tier, run := cmp.Or(hosts.Tier(item.Tier), hosts.Standard), hosts.Tier("")
+	if item.Kind == "plan" {
+		tier, run = hosts.Deep, hosts.Planner
+	}
+	model, err := cfg.Model(harness, cmp.Or(run, tier))
+	if err != nil {
+		return "", hosts.TierModel{}, hosts.TierModel{}, err
+	}
+	reviewer, err := cfg.Model(harness, hosts.Reviewer)
+	return string(tier), model, reviewer, err
+}
+
 // launch has the attempt's host start its session; resume says an earlier
 // attempt ran, so the session resumes the task's own branch.
 func (c *Coordinator) launch(tx *control.Tx, at control.Attempt, credential string, resume bool, cfg *hosts.Config) error {
 	item, _ := tx.Item(at.Item)
-	tier := item.Tier
-	if tier == "" {
-		tier = "standard"
-	}
-	if item.Kind == "plan" {
-		tier = "deep"
-	}
-	model, err := cfg.Model(at.Harness, hosts.Tier(tier))
-	if err != nil {
-		return err
-	}
-	reviewer, err := cfg.Model(at.Harness, hosts.Deep)
+	tier, model, reviewer, err := sessionModels(cfg, item, at.Harness)
 	if err != nil {
 		return err
 	}
@@ -66,7 +72,7 @@ func (c *Coordinator) launch(tx *control.Tx, at control.Attempt, credential stri
 		req.Branch, resume = priorTaskBranch(tx, at)
 	}
 	req.Spawn.Resume = resume
-	req.Spawn.Kickoff = kickoff(item, at, reviewer.Model, resume) + movedKickoff(tx, at)
+	req.Spawn.Kickoff = kickoff(item, at, reviewer, resume) + movedKickoff(tx, at)
 	// A read that failed above left zero values in req: never spawn on them.
 	if err := tx.Err(); err != nil {
 		return err
@@ -215,15 +221,15 @@ func windowName(tx *control.Tx, item control.Item) string {
 	return fmt.Sprintf("%s-%d", name, control.Number(item.ID))
 }
 
-func kickoff(item control.Item, at control.Attempt, reviewer string, resume bool) string {
+func kickoff(item control.Item, at control.Attempt, reviewer hosts.TierModel, resume bool) string {
 	role := "executor"
 	if item.Kind == "plan" {
 		role = "planner"
 	}
 	text := fmt.Sprintf("Use the engine skill's server %s mode for %s. Read engine %s show %s and its updates. "+
 		"All plan/task state, messages, approvals and merge requests use the engine server CLI, never GitHub issues. "+
-		"Execution: %s. Reviewer model: %s. The repository's tests, review and pinned-head merge rules apply. "+
-		"Read the server plan-source reference before working.", role, item.ID, item.Kind, item.ID, at.ID, reviewer)
+		"Execution: %s. Reviewer model: %s, effort %s. The repository's tests, review and pinned-head merge rules apply. "+
+		"Read the server plan-source reference before working.", role, item.ID, item.Kind, item.ID, at.ID, reviewer.Model, reviewer.Effort)
 	if resume {
 		text += " This is a resume: an earlier attempt already worked on this " + item.Kind + ". Its branch holds the work it pushed; " +
 			"read the updates since it started, check what the branch already has, and continue from there."

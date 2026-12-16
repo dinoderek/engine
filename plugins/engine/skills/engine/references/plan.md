@@ -107,10 +107,17 @@ finds fields by them.
   the answer lists it under **Decided** as `<question>: per <owner card>`,
   and depends on the owner.
 - **Size:** one PR each. About 2000 added lines is a guide, not a limit.
-- **Tier:** `deep` for the acceptance task and for cards whose Open
-  questions may lead to `review` rulings, that sit next to a hard-stop class,
-  or that span several modules; `light` for docs-only or mechanical cards;
-  otherwise leave it empty (`standard`).
+- **Tier,** by the judgement the card needs, not by what it changes:
+  - `deep`: the acceptance task, and cards whose Open questions may lead to
+    `review` rulings, that sit next to a hard-stop class, or that span
+    several modules.
+  - `standard`, the default (leave it empty): any card that needs judgement:
+    verifying claims against code, Open questions even with a default,
+    restructuring, or text a guard or the operator treats as binding.
+  - `light`: only a card that spells out every edit and leaves nothing to
+    decide: no Open questions, no facts to verify against code, no binding
+    or locked text. Landing an already-reviewed PR, a listed rename or a
+    version bump. A docs-only card is not light for being docs-only.
 
 ## Breakdown
 

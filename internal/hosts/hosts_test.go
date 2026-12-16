@@ -104,10 +104,40 @@ func TestModel(t *testing.T) {
 	}
 }
 
+// A role the harness leaves out runs at deep; one it sets runs at its own.
+func TestModelRoles(t *testing.T) {
+	c, err := Parse(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, role := range Roles {
+		if got, err := c.Model("claude", role); err != nil || got != (TierModel{Model: "opus", Effort: "high"}) {
+			t.Errorf("Model(claude, %s) without the role = %+v, %v; want deep's", role, got, err)
+		}
+	}
+	set := strings.Replace(base, "tiers.light ", "tiers.planner = { model = \"fable\", effort = \"medium\" }\ntiers.reviewer = { model = \"opus\", effort = \"medium\" }\ntiers.light ", 1)
+	if c, err = Parse(set); err != nil {
+		t.Fatal(err)
+	}
+	for role, want := range map[Tier]TierModel{Planner: {Model: "fable", Effort: "medium"}, Reviewer: {Model: "opus", Effort: "medium"}} {
+		if got, err := c.Model("claude", role); err != nil || got != want {
+			t.Errorf("Model(claude, %s) = %+v, %v; want %+v", role, got, err, want)
+		}
+	}
+	if got, _ := c.Model("claude", Deep); got != (TierModel{Model: "opus", Effort: "high"}) {
+		t.Errorf("a role changed deep: %+v", got)
+	}
+}
+
 func TestParseTier(t *testing.T) {
 	for _, tier := range Tiers {
 		if got, err := ParseTier(string(tier)); err != nil || got != tier {
 			t.Errorf("ParseTier(%s) = %q, %v", tier, got, err)
+		}
+	}
+	for _, role := range Roles {
+		if _, err := ParseTier(string(role)); err == nil {
+			t.Errorf("ParseTier(%s): a card named a role", role)
 		}
 	}
 	if _, err := ParseTier("gpt-6"); err == nil || !strings.Contains(err.Error(), "want deep, standard or light") {

@@ -77,8 +77,9 @@ follow only it.
    regardless of your diff, is a hard stop asked about the default branch
    (`references/hard-stops.md`), not something to work around.
 6. **Review.** Spawn a fresh reviewer that has not seen your work, in `review`
-   mode, on the model the kickoff names (`Reviewer model: <id>`) if the
-   harness lets you choose; otherwise it inherits yours. Give it the card and
+   mode, on the model and effort the kickoff names (`Reviewer model: <id>,
+   effort <level>`) where the harness lets you choose them; otherwise it
+   inherits yours. Give it the card and
    the branch diff against the remote default branch, with the repo's
    entrypoint as its checklist. Review only a diff green through fast tests.
    - Fix every real finding, rerun the gates the fixes touch, and review again
