@@ -42,10 +42,13 @@ func TestDocExample(t *testing.T) {
 	if claude.MaxSessions != 8 || !strings.HasPrefix(claude.Launch, "{bin} --permission-mode auto") {
 		t.Errorf("claude: %+v", claude)
 	}
-	if got := claude.Tiers[Light]; got != (TierModel{Model: "claude-haiku-5-5", Effort: "medium"}) {
+	if got := claude.Tiers[Light]; got != (TierModel{Model: "sonnet", Effort: "medium"}) {
 		t.Errorf("claude light tier: %+v", got)
 	}
-	if codex := c.Harnesses["codex"]; codex.MaxSessions != 2 || codex.Tiers[Deep].Model != "gpt-6.2-sol" || codex.Tiers[Standard].Effort != "medium" {
+	if got := claude.Tiers[Planner]; got != (TierModel{Model: "fable", Effort: "medium"}) {
+		t.Errorf("claude planner role: %+v", got)
+	}
+	if codex := c.Harnesses["codex"]; codex.MaxSessions != 2 || codex.Tiers[Deep].Model != "gpt-6.3-astra" || codex.Tiers[Reviewer] != (TierModel{Model: "gpt-6.2-sol", Effort: "high"}) {
 		t.Errorf("codex: %+v", codex)
 	}
 	if got := c.HostNames(); len(got) != 2 || got[0] != "devbox" || got[1] != "mac" {
@@ -145,6 +148,10 @@ gb`, "top level: default_harness must not be empty"},
 		{"tier effort max", `{ model = "opus", effort = "high" }`, `{ model = "opus", effort = "max" }`, "nothing above high"},
 		{"tier not a table", `tiers.deep     = { model = "opus", effort = "high" }`, `tiers.deep = "opus"`, "must be a table"},
 		{"tier unknown key", `{ model = "haiku", effort = "medium" }`, `{ model = "haiku", effort = "medium", cost = "low" }`, "unknown key cost"},
+		{"role effort above high", "tiers.light ", "tiers.reviewer = { model = \"opus\", effort = \"xhigh\" }\ntiers.light ", `harness.claude.tiers.reviewer: effort "xhigh" must be one of`},
+		{"role missing model", "tiers.light ", "tiers.planner = { effort = \"high\" }\ntiers.light ", "harness.claude.tiers.planner: missing model"},
+		{"role not a table", "tiers.light ", "tiers.planner = \"opus\"\ntiers.light ", "planner must be a table"},
+		{"role unknown key", "tiers.light ", "tiers.reviewer = { model = \"opus\", effort = \"high\", cost = \"low\" }\ntiers.light ", "unknown key cost"},
 		{"no host", "[host.mac]", "[hosting.mac]", "missing host"},
 		{"host not a table", "[host.mac]", "[host]\nx = 1\n[host.mac]", "host.x must be a table"},
 		{"missing address", "address = \"me@mac\"\n", "", "missing address"},

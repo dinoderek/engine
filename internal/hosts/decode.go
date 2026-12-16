@@ -167,7 +167,12 @@ func (v *validator) harness(name string, n *node) Harness {
 	if tiers := r.table("tiers", true); tiers != nil {
 		tr := v.reader(tiers, where+".tiers")
 		for _, tier := range Tiers {
-			h.Tiers[tier] = v.tier(tr, where+".tiers."+string(tier), tier)
+			h.Tiers[tier], _ = v.tier(tr, where+".tiers."+string(tier), tier, true)
+		}
+		for _, role := range Roles {
+			if m, ok := v.tier(tr, where+".tiers."+string(role), role, false); ok {
+				h.Tiers[role] = m
+			}
 		}
 		tr.finish()
 	}
@@ -179,10 +184,12 @@ func (v *validator) harness(name string, n *node) Harness {
 // above it cost far more for little gain.
 var efforts = []string{"minimal", "low", "medium", "high"}
 
-func (v *validator) tier(tiers *reader, where string, tier Tier) TierModel {
-	n := tiers.table(string(tier), true)
+// tier reads a tier's or a role's model and effort, and says whether it was
+// set; a tier is required, a role optional.
+func (v *validator) tier(tiers *reader, where string, tier Tier, required bool) (TierModel, bool) {
+	n := tiers.table(string(tier), required)
 	if n == nil {
-		return TierModel{}
+		return TierModel{}, false
 	}
 	r := v.reader(n, where)
 	var m TierModel
@@ -193,7 +200,7 @@ func (v *validator) tier(tiers *reader, where string, tier Tier) TierModel {
 	}
 	m.Effort = effort
 	r.finish()
-	return m
+	return m, true
 }
 
 func (v *validator) checkLaunch(where, launch string, pos int) {

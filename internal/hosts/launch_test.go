@@ -17,7 +17,7 @@ func TestLaunchLineExpandsEveryPlaceholder(t *testing.T) {
 		t.Fatal(err)
 	}
 	title := `'t412 · Fix Bob'\''s tab'`
-	want := "/home/me/.local/bin/claude --permission-mode auto --model claude-opus-5-5 --effort high -n " + title + " --remote-control " + title
+	want := "/home/me/.local/bin/claude --permission-mode auto --model opus --effort high -n " + title + " --remote-control " + title
 	if got != want {
 		t.Errorf("claude:\n got %s\nwant %s", got, want)
 	}
@@ -31,7 +31,7 @@ func TestLaunchLineExpandsEveryPlaceholder(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !strings.HasPrefix(got, "/home/me/.local/bin/codex ") ||
-		!strings.Contains(got, "-m gpt-6-luna -c model_reasoning_effort=medium") || strings.Contains(got, "{") {
+		!strings.Contains(got, "-m gpt-6.2-sol -c model_reasoning_effort=medium") || strings.Contains(got, "{") {
 		t.Errorf("codex: %s", got)
 	}
 }

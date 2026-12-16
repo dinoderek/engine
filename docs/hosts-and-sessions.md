@@ -66,7 +66,7 @@ The rule that picks the harness, named in the dispatch update, is `card` for a p
 
 **Quota.** An unpinned card tries near-full harnesses last, unless all are: those that used `quota_threshold` percent of any window, by default `{ five_hour = 90, seven_day = 95 }`. The fleet's newest reading counts; a window past its reset, or absent, is empty.
 
-An unplaced task stays ready; the operator is notified once if no host could take it with every slot free. The planner starts at `deep` on the plan's harness, else `default_harness`.
+An unplaced task stays ready; the operator is notified once if no host could take it with every slot free. The planner starts on its harness's `planner` role (`launch-lines.md`), on the plan's harness, else `default_harness`.
 
 ## Attempts and naming
 

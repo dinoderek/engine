@@ -45,4 +45,5 @@ skill's `review` mode.
 
 Cards name a tier, never a model: `deep`, `standard` or `light`. Host config
 turns a tier into a model and effort level, and the coordinator starts each
-session on it. Planners run `deep`. Never write a model name into a card.
+session on it. Planners and reviewers run on their own roles, which host
+config sets too. Never write a model name into a card.
