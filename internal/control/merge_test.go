@@ -244,3 +244,48 @@ func TestRecordMergedAnswersTheRequestTheMergeActedOn(t *testing.T) {
 		t.Fatalf("merged head %q, want %q; queue %+v", got, head, st.Queue)
 	}
 }
+
+func TestExtendMergeTurn(t *testing.T) {
+	s := service(t)
+	task, a, _ := reviewed(t, s)
+	call(t, s, op, Request{Op: "run", ID: task.Plan})
+	r := Request{Op: "merge-extend", ID: task.ID, Body: "gate still running", Key: Secret()}
+	reject(t, s, a, r, 409)
+	from := call(t, s, a, ready(task.ID, good())).Queue[0]
+	reject(t, s, a, r, 409)
+	turn := from
+	turn.Phase, turn.TurnAt = QueueRefresh, s.now()
+	if ok, err := s.QueueStep(QueueStep{From: from, To: &turn}); err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	reject(t, s, op, r, 403)
+	other, _ := dispatch(t, s, newTask(t, s, task.Repo, task.Plan))
+	reject(t, s, other, r, 403)
+	reject(t, s, a, Request{Op: r.Op, ID: task.ID, Body: "  "}, 400)
+	s.Now = func() time.Time { return turn.TurnAt.Add(45 * time.Minute) }
+	reject(t, s, a, r, 409)
+	s.Now = func() time.Time { return turn.TurnAt.Add(44 * time.Minute) }
+	out := call(t, s, a, r)
+	want := turn
+	want.Extensions = 1
+	if out.Queue[0] != want || call(t, s, a, r).Updates[0].ID != out.Updates[0].ID {
+		t.Fatalf("extension or replay changed the turn: %+v", out)
+	}
+	if u := out.Updates[0]; u.Kind != "merge-extended" || u.ReplyTo != turn.Request || !strings.Contains(u.Body, r.Body) ||
+		!strings.Contains(u.Body, turn.TurnAt.Add(90*time.Minute).Format(time.RFC3339)) {
+		t.Fatalf("update %+v", u)
+	}
+	if ok, err := s.QueueStep(QueueStep{From: turn, Kind: MergeRefused}); err != nil || ok {
+		t.Fatal("stale timeout", ok, err)
+	}
+	r.Key = ""
+	s.Now = func() time.Time { return turn.TurnAt.Add(89 * time.Minute) }
+	if e := call(t, s, a, r).Queue[0]; e.Extensions != 2 || e.TurnWindow() != 135*time.Minute {
+		t.Fatalf("second extension %+v", e)
+	}
+	reject(t, s, a, r, 409)
+	if e := call(t, s, a, ready(task.ID, good())).Queue[0]; e.Extensions != 0 || e.Phase != QueueCheck {
+		t.Fatalf("new request inherited extensions: %+v", e)
+	}
+	reject(t, s, a, r, 409)
+}

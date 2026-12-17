@@ -216,3 +216,14 @@ func TestServeCancellationAndCredentialValidation(t *testing.T) {
 		t.Fatal(code)
 	}
 }
+
+func TestParseMergeExtend(t *testing.T) {
+	e := Env{Getenv: func(string) string { return "" }}
+	r, err := Parse([]string{"task", "merge-extend", "t7", "--body", "waiting for gates"}, e)
+	if err != nil || r.Op != "merge-extend" || r.ID != "t7" || r.Body != "waiting for gates" || r.Key == "" {
+		t.Fatal(r, err)
+	}
+	if _, err := Parse([]string{"plan", "merge-extend", "p1"}, e); err == nil {
+		t.Fatal("accepted a plan")
+	}
+}

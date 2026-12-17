@@ -246,3 +246,28 @@ func TestAResumedHeadKeepsItsTurnsBound(t *testing.T) {
 		t.Fatal("not refused")
 	}
 }
+
+func TestExtendedTurnExpiresAtItsNewDeadline(t *testing.T) {
+	c, m, task, worker := requested(t, reply(hostops.CodeBehind, "main moved"))
+	pass(t, c)
+	turn, _ := lastUpdate(t, c, task.ID, control.MergeTurn)
+	if !strings.Contains(turn.Body, "merge-extend "+task.ID+" --body") {
+		t.Fatalf("missing instructions: %s", turn.Body)
+	}
+	for range 2 {
+		later(c, 40*time.Minute)
+		_, err := c.Service.Execute(worker, control.Request{Op: "merge-extend", ID: task.ID, Body: "running gates", Key: control.Secret()})
+		if err != nil {
+			t.Fatal(err)
+		}
+		pass(t, c)
+	}
+	later(c, 55*time.Minute-time.Second)
+	pass(t, c)
+	if e, ok := entry(t, c, task.ID); !ok || e.Phase != control.QueueRefresh || len(m.merges()) != 1 {
+		t.Fatalf("lost or probed the refreshing head: %+v", e)
+	}
+	later(c, time.Second)
+	pass(t, c)
+	refusedOnce(t, c, task.ID, "2h15m0s")
+}

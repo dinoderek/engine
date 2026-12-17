@@ -70,7 +70,11 @@ Follow the `build` skill, hands-off, with these changes replacing its merge step
        which the release removes**, and do nothing else; run `engine task
        cleaned <task> [--left <what remains>]`; end your turn.
      - `merge-turn`: your turn. Redo step 7, push, then request again for
-       the new head within the time it names.
+       the new head by the deadline. If gates or review may overrun, run
+       `engine task merge-extend <task> --body "<reason>"` before expiry,
+       including before a long blocking command. Each call adds 45 minutes,
+       twice at most per turn. Check the returned deadline. An extension
+       keeps your place and still requires the full refresh and `merge-ready`.
      - `merge-refused`: the entry has ended. Act on its reason (a red check, a
        closed PR, a timeout, a branch rule to ask the operator about), then
        request again. For a host or `gh` failure the operator is told: end your

@@ -68,8 +68,7 @@ func (s Service) Execute(a Actor, r Request) (Response, error) {
 	return out, err
 }
 
-// executeIn runs r in tx: a write first sweeps the expired receipts, then
-// replays its request key's receipt or applies the command and stores one.
+// Writes sweep expired receipts, then replay or store a receipt.
 func (s Service) executeIn(tx *Tx, a Actor, r Request, checked string) (Response, error) {
 	write := !slices.Contains(readOps, r.Op)
 	if err := authorizeExecution(tx, a); err != nil {
@@ -198,6 +197,8 @@ func (s Service) apply(tx *Tx, a Actor, r Request) (Response, error) {
 		return s.pauseHost(tx, a, r)
 	case "host-move":
 		return s.moveHost(tx, a, r)
+	case "merge-extend":
+		return s.extendMerge(tx, a, r)
 	case "merge-request":
 		return s.mergeRequest(tx, a, r)
 	case "merge-queue":
