@@ -49,6 +49,7 @@ const Usage = "engine serve\n" +
 	"engine task show|list|edit|state <id> [--version <n>] [--state <state>] [--harness <harness> [--api-key-name <name>]]\n" +
 	"engine lint <plan-id>\n" +
 	"engine task complete-external <task-id> --version <n> --pr <url>\n" +
+	"engine task merge-extend <task-id> --body <reason>\n" +
 	"engine task merge-ready <task-id> --pr <url> --head <sha> --method squash|merge|rebase --verdict APPROVED\n" +
 	"engine task cleaned <task-id> [--left <text>]\n" +
 	"engine task stop|resume <task-id>\n" +
@@ -259,7 +260,7 @@ func Parse(args []string, e Env) (control.Request, error) {
 
 // taskOps are the operations only a task has: the CLI's name for each, and
 // the request's.
-var taskOps = map[string]string{"complete-external": "complete-external", "merge-ready": "merge-request", "cleaned": "cleaned"}
+var taskOps = map[string]string{"complete-external": "complete-external", "merge-ready": "merge-request", "merge-extend": "merge-extend", "cleaned": "cleaned"}
 
 // lifecycleOps are the request ops of the operator's approve, stop and
 // resume, by what they act on.
@@ -294,7 +295,7 @@ func operation(args []string) (control.Request, []string, error) {
 		case "list":
 			r.Op = "list"
 			r.State = head
-		case "complete-external", "merge-ready", "cleaned":
+		case "complete-external", "merge-ready", "merge-extend", "cleaned":
 			if head != "task" {
 				return r, nil, fmt.Errorf("%s requires a task", op)
 			}

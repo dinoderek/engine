@@ -77,9 +77,45 @@ func (s Service) mergeRequest(tx *Tx, a Actor, r Request) (Response, error) {
 	}
 	e.Request, e.PR, e.Head, e.CheckedAt, e.WaitSince, e.Reason = u.ID, m.PR, m.Head, time.Time{}, time.Time{}, ""
 	if e.Phase == QueueRefresh {
-		e.Phase, e.TurnAt = QueueCheck, time.Time{}
+		e.Phase, e.TurnAt, e.Extensions = QueueCheck, time.Time{}, 0
 	}
 	tx.PutQueueEntry(e)
+	return Response{Updates: []Update{u}, Queue: []QueueEntry{e}}, nil
+}
+
+// TurnWait is the initial refresh window and the length of each extension.
+const TurnWait = 45 * time.Minute
+const MaxTurnExtensions = 2
+
+// TurnWindow counts from the original turn, even when extended early.
+func (e QueueEntry) TurnWindow() time.Duration {
+	return TurnWait * time.Duration(1+e.Extensions)
+}
+
+func (s Service) extendMerge(tx *Tx, a Actor, r Request) (Response, error) {
+	item, ok := tx.Item(r.ID)
+	if a.Role != "worker" || !ok || item.Kind != "task" || item.Attempt != a.Attempt {
+		return Response{}, problem(403, "only the task's execution can extend its merge turn")
+	}
+	why := strings.TrimSpace(r.Body)
+	if why == "" {
+		return Response{}, problem(400, "give the reason for extending the merge turn with --body")
+	}
+	e, ok := tx.QueueEntry(r.ID)
+	now := s.now()
+	switch {
+	case !ok || e.Phase != QueueRefresh || item.State != "in-review" || !Root(tx, item).Coordinating || OwnQuestion(tx, item.ID) > 0:
+		return Response{}, problem(409, "no active merge refresh turn")
+	case now.Sub(e.TurnAt) >= e.TurnWindow():
+		return Response{}, problem(409, "the merge turn has expired")
+	case e.Extensions >= MaxTurnExtensions:
+		return Response{}, problem(409, "merge turn extension limit reached")
+	}
+	e.Extensions++
+	tx.PutQueueEntry(e)
+	deadline := e.TurnAt.Add(e.TurnWindow()).UTC().Format(time.RFC3339)
+	u := tx.AppendUpdate(a, Request{ID: item.ID, ReplyTo: e.Request}, "merge-extended",
+		fmt.Sprintf("Merge turn extended until %s (%d/%d). %s", deadline, e.Extensions, MaxTurnExtensions, why), now)
 	return Response{Updates: []Update{u}, Queue: []QueueEntry{e}}, nil
 }
 

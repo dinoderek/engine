@@ -8,12 +8,10 @@ import (
 	"github.com/dinoderek/engine/internal/hostops"
 )
 
-// The merge queue's bounds. Each wait is fixed here, so no request waits
-// silently and none holds its repository's queue for longer. A head that
-// outstays one is refused, and its executor requests the merge again.
+// A head that outstays a bound is refused and its executor requests again.
 const (
 	// TurnWait is how long a head told to refresh has to request again.
-	TurnWait = 45 * time.Minute
+	TurnWait = control.TurnWait
 	// ChecksWait is how long a head's checks may stay pending, from when it
 	// became head or requested its head commit, whichever is later.
 	ChecksWait = 60 * time.Minute
@@ -96,8 +94,8 @@ func DecideQueue(v QueueView) []Action {
 	}
 	q := v.Entries[head]
 	switch {
-	case q.Phase == control.QueueRefresh && v.Now.Sub(q.TurnAt) >= TurnWait:
-		return []Action{giveUp(q, "it was not refreshed within "+TurnWait.String()+" of its turn",
+	case q.Phase == control.QueueRefresh && v.Now.Sub(q.TurnAt) >= q.TurnWindow():
+		return []Action{giveUp(q, "it was not refreshed within "+q.TurnWindow().String()+" of its turn",
 			"Merge the default branch in, rerun the gates and the fresh review and push")}
 	case q.Phase == control.QueueCheck && (q.CheckedAt.IsZero() || v.Now.Sub(q.CheckedAt) >= CheckEvery):
 		return []Action{{Kind: Merge, Item: q.Task, Host: q.Host, Entry: q.QueueEntry, Request: q.Request}}
@@ -112,7 +110,7 @@ func step(q QueueItem, s control.QueueStep) Action {
 
 // unheaded is e back in the queue, no longer the head.
 func unheaded(e control.QueueEntry) control.QueueEntry {
-	e.Phase = control.QueueWaiting
+	e.Phase, e.Extensions = control.QueueWaiting, 0
 	e.HeadAt, e.TurnAt, e.CheckedAt, e.WaitSince, e.FailSince, e.Failures = time.Time{}, time.Time{}, time.Time{}, time.Time{}, time.Time{}, 0
 	return e
 }
@@ -190,8 +188,8 @@ func answerHead(now time.Time, q QueueItem, to control.QueueEntry, r hostops.Mer
 	case hostops.CodeBehind, hostops.CodeConflict, hostops.CodeHeadMoved:
 		to.Phase, to.TurnAt, to.WaitSince, to.Reason = control.QueueRefresh, now, time.Time{}, r.Reason
 		return []Action{step(q, control.QueueStep{To: &to, Kind: control.MergeTurn, Text: fmt.Sprintf(
-			"Your turn in the merge queue: %s. Merge the default branch in, rerun the gates and the fresh review, push, then run engine task merge-ready for the new head within %s.",
-			r.Reason, TurnWait)})}
+			"Your turn in the merge queue: %s. Merge the default branch in, rerun the gates and the fresh review, push, then run engine task merge-ready for the new head within %s (by %s). If needed before expiry, run engine task merge-extend %s --body <reason> up to %d times for %s each.",
+			r.Reason, TurnWait, now.Add(TurnWait).UTC().Format(time.RFC3339), q.Task, control.MaxTurnExtensions, TurnWait)})}
 	}
 	return []Action{refused(q, r)}
 }
