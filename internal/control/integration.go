@@ -109,8 +109,12 @@ func (s Service) integrateRequest(tx *Tx, a Actor, r Request) (Response, error) 
 	if prior := tx.update(e.Request); queued && e.Phase != QueueRefresh && prior.Evidence != nil && fingerprint(*prior.Evidence) == fingerprint(ev) {
 		return Response{Updates: []Update{prior}, Queue: []QueueEntry{e}}, nil
 	}
-	u := tx.AppendUpdate(a, Request{ID: item.ID}, KindIntegrateRequest,
-		fmt.Sprintf("Ready to integrate %s on %s (%s gate); review %s.", ev.Head, ev.Base, ev.Scope, ev.Verdict), s.now())
+	text := fmt.Sprintf("Ready to integrate %s on %s (%s gate); review %s.", ev.Head, ev.Base, ev.Scope, ev.Verdict)
+	if voidFinal(tx, item) {
+		// The integration moves the tip the final request names.
+		text += " The final request on the old tip is void."
+	}
+	u := tx.AppendUpdate(a, Request{ID: item.ID}, KindIntegrateRequest, text, s.now())
 	u.Evidence = &ev
 	tx.PutUpdate(u)
 	if !queued || e.Phase == QueueRefresh {

@@ -45,6 +45,7 @@ func (s Service) transition(tx *Tx, a Actor, r Request) (Response, error) {
 		if r.State != "in-review" && r.State != "needs-human" {
 			withdraw(tx, a, item, "the task moved to "+r.State, s.now())
 		}
+		finalState(tx, a, item, r.State, s.now())
 		item.State = r.State
 		if r.Item.PR != "" {
 			item.PR = r.Item.PR

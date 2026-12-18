@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"time"
 )
 
 func (s Service) messages(tx *Tx, a Actor, r Request) (Response, error) {
@@ -28,7 +29,7 @@ func (s Service) messages(tx *Tx, a Actor, r Request) (Response, error) {
 		r.Recipient = "operator"
 		r.RequiresReply = true
 		var err error
-		if asker, err = pauseForQuestion(tx, a, r.ID); err != nil {
+		if asker, err = pauseForQuestion(tx, a, r.ID, s.now()); err != nil {
 			return Response{}, err
 		}
 	case "say":
@@ -135,7 +136,7 @@ func replyCommand(tx *Tx, a Actor, r Request) (Request, string, error) {
 // pauseForQuestion holds the task a question stops in needs-human: the task
 // asked on, or the asking task when a task's session asks on its own plan.
 // It returns that asking task, which the plan question records.
-func pauseForQuestion(tx *Tx, a Actor, id string) (string, error) {
+func pauseForQuestion(tx *Tx, a Actor, id string, now time.Time) (string, error) {
 	if id == "" {
 		return "", nil
 	}
@@ -156,6 +157,7 @@ func pauseForQuestion(tx *Tx, a Actor, id string) (string, error) {
 	item.State = "needs-human"
 	item.Version++
 	tx.PutItem(item)
+	leaveFinal(tx, a, item, "its task hit a hard stop", now)
 	return asker, nil
 }
 

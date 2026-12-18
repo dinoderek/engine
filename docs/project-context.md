@@ -60,7 +60,7 @@ and refresh evidence, load `coordinator.md`.
 
 The exact line `Engine refresh: retain review` in the plan tip's AGENTS.md
 lets a plan task's refreshed candidate keep its review when it is Git's
-automatic merge of the reviewed one (`plan-delivery.md`).
+automatic merge of the reviewed one (`plan-integration.md`).
 
 - The lanes are listed in a registry (`lanes.tsv`). `./dev test` runs them in
   parallel, with no fail-fast, and writes `.test-ai-results/summary.md`. **CI

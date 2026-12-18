@@ -86,6 +86,29 @@ func TestDecideQueue(t *testing.T) {
 	}
 }
 
+// A held finalisation turn holds the whole queue: its head returns to the
+// queue, nothing becomes head and nothing merges, while an overdue refresh
+// still ends.
+func TestAHeldFinalisationTurnHoldsTheQueue(t *testing.T) {
+	waitingQ, check := control.QueueWaiting, control.QueueCheck
+	for _, c := range []struct {
+		name    string
+		entries []QueueItem
+		want    []string
+	}{
+		{"no entry becomes head", []QueueItem{queued(2, 2, waitingQ), queued(3, 3, waitingQ)}, nil},
+		{"the head returns to the queue", []QueueItem{queued(2, 2, check), queued(3, 3, waitingQ)}, []string{"queue t2 queued"}},
+		{"an overdue refresh still ends", []QueueItem{turned(queued(2, 2, check), TurnWait)}, []string{"queue t2 end merge-refused notice"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			got := shows(DecideQueue(QueueView{Now: t0, Entries: c.entries, Final: "t9"}))
+			if want := strings.Join(c.want, "\n"); got != want {
+				t.Errorf("got\n%s\nwant\n%s", got, want)
+			}
+		})
+	}
+}
+
 func said(code, reason string) Probe { return Probe{Reply: hostops.Merged{Code: code, Reason: reason}} }
 
 func TestAnswerRoutesEveryMergeOutcome(t *testing.T) {

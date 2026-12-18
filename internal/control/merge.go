@@ -70,6 +70,12 @@ func (s Service) mergeRequest(tx *Tx, a Actor, r Request) (Response, error) {
 	if queued && e.Plan != "" {
 		return Response{}, problem(409, "%s is in its plan's integration queue", item.ID)
 	}
+	if plan := Root(tx, item); EffectiveDelivery(plan) == DeliveryPlan {
+		return s.finalRequest(tx, a, r, item, plan)
+	}
+	if r.Evidence != nil {
+		return Response{}, problem(400, "only a plan's final request takes evidence")
+	}
 	m := *r.Merge
 	u := tx.AppendUpdate(a, Request{ID: item.ID}, "merge-request",
 		fmt.Sprintf("Ready to merge %s at %s (%s); review %s.", m.PR, m.Head, m.Method, m.Verdict), s.now())

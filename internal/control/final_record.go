@@ -1,0 +1,301 @@
+package control
+
+import (
+	"fmt"
+	"time"
+)
+
+// A plan's final request and its delivery. The acceptance task, holding its
+// repository's finalisation turn, requests the merge of the plan's one PR
+// at the plan's recorded tip; the coordinator records how the merge ended,
+// in process: no API operation reaches those records.
+
+// KindDelivered is the plan's update recording its verified delivery.
+const KindDelivered = "delivered"
+
+// PlanDelivery is a delivered plan's record: the final request, the PR and
+// the head it merged at, the commit the merge made on the default branch,
+// the method, the base the request expected, and how to undo it. Only the
+// server writes it.
+type PlanDelivery struct {
+	Task     string    `json:"task"`
+	Request  int       `json:"request"`
+	PR       string    `json:"pr"`
+	Head     string    `json:"head"`
+	Base     string    `json:"base"`
+	Commit   string    `json:"commit"`
+	Method   string    `json:"method"`
+	Rollback string    `json:"rollback"`
+	At       time.Time `json:"at"`
+	// FullGates counts the full gates its tasks attested (FullGates).
+	FullGates int `json:"full_gates"`
+}
+
+// finalRequest records a plan's final request: the merge-ready of its
+// acceptance task, which holds its repository's turn, for the plan's PR at
+// the plan's recorded tip, with the full gate's evidence on that head and
+// the expected base as the evidence's base. An unchanged repeat returns the
+// request it repeats.
+func (s Service) finalRequest(tx *Tx, a Actor, r Request, item, plan Item) (Response, error) {
+	m := *r.Merge
+	if err := finalReady(tx, a, item, plan, m); err != nil {
+		return Response{}, err
+	}
+	ev, err := finalEvidence(r.Evidence, m)
+	if err != nil {
+		return Response{}, err
+	}
+	repo := tx.item(item.Repo)
+	f := Final(repo)
+	h := *f.Holder
+	if prior := tx.update(h.Request); h.Request != 0 && prior.Merge != nil && prior.Evidence != nil &&
+		*prior.Merge == m && fingerprint(*prior.Evidence) == fingerprint(ev) {
+		return Response{Updates: []Update{prior}, Item: &repo}, nil
+	}
+	u := tx.AppendUpdate(a, Request{ID: item.ID, ReplyTo: h.Asked}, "merge-request", fmt.Sprintf(
+		"Ready to deliver %s at %s onto %s (%s, full gate); review %s.", m.PR, m.Head, ev.Base, m.Method, m.Verdict), s.now())
+	u.Merge, u.Evidence = &m, &ev
+	tx.PutUpdate(u)
+	h.Request = u.ID
+	f.Holder = &h
+	repo = putFinal(tx, repo, f)
+	return Response{Updates: []Update{u}, Item: &repo}, nil
+}
+
+// finalReady refuses a final request for m unless item is its plan's
+// acceptance task, every other task is integrated, item's execution holds
+// its repository's turn, and m's head is the plan's recorded tip, reached
+// through every integrated commit.
+func finalReady(tx *Tx, a Actor, item, plan Item, m MergeRequest) error {
+	acceptance, err := AcceptanceTask(tx.ItemsOfPlan(plan.ID))
+	if err != nil || acceptance != item.ID {
+		return problem(409, "%s is in plan delivery: request integration with engine task integrate; only its acceptance task requests the plan's merge", plan.ID)
+	}
+	if err := unfinished(tx, item, plan); err != nil {
+		return err
+	}
+	repo := tx.item(item.Repo)
+	if h := Final(repo).Holder; h == nil || h.Task != item.ID || h.Attempt != a.Attempt {
+		return problem(409, "%s does not hold %s's finalisation turn: request it with engine task final-turn", item.ID, repo.ID)
+	}
+	in := plan.Integration
+	switch {
+	case in == nil || in.Tip == "" || in.Missing:
+		return problem(409, "%s's integration branch has no recorded tip, or is missing", plan.ID)
+	case m.Head != in.Tip:
+		return problem(409, "the head %s is not %s's recorded tip %s: integrate it first", m.Head, plan.ID, in.Tip)
+	}
+	if gap := missingAncestry(tx, plan); gap != "" {
+		return problem(409, "%s's recorded tip %s lacks %s", plan.ID, in.Tip, gap)
+	}
+	return nil
+}
+
+// finalEvidence is a final request's evidence, as the server stores it: a
+// passing full gate and the APPROVED review of the request's own head, on
+// the expected base.
+func finalEvidence(in *Evidence, m MergeRequest) (Evidence, error) {
+	if in == nil {
+		return Evidence{}, problem(400, "a plan's final request needs the full gate's evidence: --base, --tree, --scope full, --ran, --started, --ended and --evidence")
+	}
+	if in.Head != m.Head {
+		return Evidence{}, problem(409, "the gate and review are of %s, not the head %s: an outdated review is never admitted", in.Head, m.Head)
+	}
+	if in.Scope != ScopeFull {
+		return Evidence{}, problem(409, "a plan's final request needs the full gate, not %q", in.Scope)
+	}
+	ev, err := validEvidence(in)
+	ev.Form = ""
+	return ev, err
+}
+
+// missingAncestry is what plan's recorded tip lacks: an integrated task
+// whose commit is not on the history recorded from its base to its tip,
+// or that history itself. It is empty when nothing is missing.
+func missingAncestry(tx *Tx, plan Item) string {
+	next := map[string]string{}
+	tasks := tx.ItemsOfPlan(plan.ID)
+	for _, t := range tasks {
+		for u := range tx.UpdatesAfter(0, t.ID) {
+			if u.Kind == KindIntegrated && u.Evidence != nil && u.Evidence.Source == EvidenceMachine {
+				next[u.Evidence.Base] = u.Evidence.Head
+			}
+		}
+	}
+	in := plan.Integration
+	on := map[string]bool{}
+	for c := in.Base; c != in.Tip; {
+		n, ok := next[c]
+		if !ok || on[n] {
+			return "a recorded history from its base " + in.Base
+		}
+		on[n], c = true, n
+	}
+	for _, t := range tasks {
+		if t.Integrated != nil && !on[t.Integrated.Commit] {
+			return t.ID + "'s integrated commit " + t.Integrated.Commit
+		}
+	}
+	return ""
+}
+
+// finalHeld is task's repository, and whether task holds its turn with the
+// final request request, or, for request 0, with any or none.
+func finalHeld(tx *Tx, task string, request int) (Item, bool) {
+	repo := tx.item(tx.item(task).Repo)
+	h := Final(repo).Holder
+	return repo, h != nil && h.Task == task && (request == 0 || h.Request == request)
+}
+
+// finalRequestOf is task's final request request.
+func finalRequestOf(tx *Tx, task string, request int) (Item, Update, error) {
+	item, ok := tx.Item(task)
+	if !ok || item.Kind != "task" {
+		return Item{}, Update{}, problem(404, "unknown task %s", task)
+	}
+	req, ok := tx.Update(request)
+	if !ok || req.Item != task || req.Kind != "merge-request" || req.Merge == nil || req.Evidence == nil {
+		return Item{}, Update{}, problem(404, "%s has no final request %d", task, request)
+	}
+	return item, req, nil
+}
+
+// RecordDelivered records that task's final request merged: its PR merged
+// at head, making commit on the default branch. Only then is the plan done,
+// delivering its integrated tasks, and the task done; its turn is released.
+// The same record again is a no-op. A merge at a head other than the
+// request's, or than the plan's recorded tip, as of a request an
+// integration voided, is recorded for the operator and never as a delivery.
+func (s Service) RecordDelivered(task string, request int, head, commit string) error {
+	return s.write(func(tx *Tx) error {
+		item, req, err := finalRequestOf(tx, task, request)
+		if err != nil {
+			return err
+		}
+		if !headRe.MatchString(head) || !headRe.MatchString(commit) {
+			return problem(400, "head and commit must be full 40-character commits")
+		}
+		plan := Root(tx, item)
+		if d := plan.Delivered; d != nil {
+			if d.Request == request && d.Commit == commit && d.Head == head {
+				return nil
+			}
+			return problem(409, "%s was already delivered by request %d as %s", plan.ID, d.Request, d.Commit)
+		}
+		now := s.now()
+		switch tip := plan.Integration.Tip; {
+		case head != req.Merge.Head:
+			mergedOutside(tx, item, req, fmt.Sprintf("%s merged at %s, not the requested %s", req.Merge.PR, head, req.Merge.Head), now)
+			return nil
+		case head != tip:
+			mergedOutside(tx, item, req, fmt.Sprintf("%s merged at %s, but %s's recorded tip is now %s", req.Merge.PR, head, plan.ID, tip), now)
+			return nil
+		}
+		m := *req.Merge
+		d := PlanDelivery{Task: task, Request: request, PR: m.PR, Head: head, Base: req.Evidence.Base, Commit: commit, Method: m.Method,
+			Rollback: Rollback(m.Method, req.Evidence.Base, commit), At: now, FullGates: FullGates(PlanEvidence(tx, plan.ID))}
+		plan.Delivered, plan.State, plan.Version = &d, "done", plan.Version+1
+		tx.PutItem(plan)
+		item.State, item.PR, item.Version = "done", m.PR, item.Version+1
+		tx.PutItem(item)
+		tx.DeleteQueueEntry(task)
+		tx.AppendUpdate(coordinatorActor, Request{ID: task, ReplyTo: request}, MergeMerged,
+			fmt.Sprintf("Merged %s (%s) at %s as %s: %s is delivered.", m.PR, m.Method, head, commit, plan.ID), now)
+		tx.AppendUpdate(coordinatorActor, Request{ID: plan.ID}, KindDelivered, fmt.Sprintf(
+			"Delivered by %s, merged as %s on %s after %d full gates. To roll back: %s", m.PR, commit, d.Base, d.FullGates, d.Rollback), now)
+		_, standing := finalHeld(tx, task, request)
+		if repo, held := finalHeld(tx, task, 0); held {
+			releaseTurn(tx, coordinatorActor, repo, "its plan "+plan.ID+" is delivered", now)
+		}
+		if !standing {
+			tx.AppendMessage(coordinatorActor, Request{ID: task, ReplyTo: request, Recipient: "operator"}, "say", NoticeOf(NoticeGeneric,
+				fmt.Sprintf("%s merged when its final request no longer stood on a finalisation turn; %s is delivered.", m.PR, plan.ID),
+				"Check that the merged commit "+commit+" is the one you expect.", ""), now)
+		}
+		return nil
+	})
+}
+
+// mergedOutside records that req's PR merged where no delivery may (why):
+// never a delivery. The operator is told once, and the task's turn is
+// released.
+func mergedOutside(tx *Tx, item Item, req Update, why string, now time.Time) {
+	for u := range tx.UpdatesAfter(req.ID, item.ID) {
+		if u.ReplyTo == req.ID && u.Recipient == "operator" {
+			return
+		}
+	}
+	tx.AppendUpdate(coordinatorActor, Request{ID: item.ID, ReplyTo: req.ID}, MergeRefused,
+		"Not delivered: "+why+". The operator decides what follows.", now)
+	tx.AppendMessage(coordinatorActor, Request{ID: item.ID, ReplyTo: req.ID, Recipient: "operator"}, "say", NoticeOf(NoticeGeneric,
+		fmt.Sprintf("%s merged outside engine's final request; %s is not delivered.", req.Merge.PR, item.Plan), why, ""), now)
+	if repo, held := finalHeld(tx, item.ID, 0); held {
+		releaseTurn(tx, coordinatorActor, repo, why, now)
+	}
+}
+
+// RecordFinalRefused ends task's final request with the reason its merge
+// was refused: a red check, a moved base or head, a closed PR. The evidence
+// stays on the request. While the request stands on the task's turn, the
+// turn is released and the task returns to running, to repair and validate
+// afresh. The same refusal again is a no-op.
+func (s Service) RecordFinalRefused(task string, request int, reason string) error {
+	return s.write(func(tx *Tx) error {
+		item, _, err := finalRequestOf(tx, task, request)
+		if err != nil {
+			return err
+		}
+		for u := range tx.UpdatesAfter(request, task) {
+			if u.ReplyTo == request && u.Kind == MergeRefused {
+				return nil
+			}
+		}
+		now := s.now()
+		tx.AppendUpdate(coordinatorActor, Request{ID: task, ReplyTo: request}, MergeRefused,
+			"Not delivered: "+reason+". Repair it, run the full gate and a fresh review, then request the finalisation turn again.", now)
+		if repo, held := finalHeld(tx, task, request); held {
+			releaseTurn(tx, coordinatorActor, repo, "the final merge was refused: "+reason, now)
+			repair(tx, coordinatorActor, &item, now)
+		}
+		return nil
+	})
+}
+
+// Rollback is how to undo a delivery merged by method as commit, on base.
+func Rollback(method, base, commit string) string {
+	switch method {
+	case "merge":
+		return "git revert -m 1 " + commit
+	case "rebase":
+		return fmt.Sprintf("git revert --no-edit %s..%s", base, commit)
+	}
+	return "git revert " + commit
+}
+
+// PlanEvidence is every evidence record on plan's tasks, oldest first per
+// task.
+func PlanEvidence(tx *Tx, plan string) []Evidence {
+	var out []Evidence
+	for _, t := range tx.ItemsOfPlan(plan) {
+		for u := range tx.UpdatesAfter(0, t.ID) {
+			if u.Evidence != nil {
+				out = append(out, *u.Evidence)
+			}
+		}
+	}
+	return out
+}
+
+// FullGates counts the full gates among evs that a worker attested, passed
+// or failed. A gate attested again, such as the acceptance task's last
+// integration's in its final request, counts once; what the coordinator
+// verified never counts.
+func FullGates(evs []Evidence) int {
+	seen := map[string]bool{}
+	for _, ev := range evs {
+		if ev.Source == EvidenceWorker && ev.Scope == ScopeFull && len(ev.Runs) > 0 {
+			seen[fingerprint([]any{ev.Head, ev.Tree, ev.Runs, ev.Started, ev.Ended})] = true
+		}
+	}
+	return len(seen)
+}

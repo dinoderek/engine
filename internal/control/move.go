@@ -63,6 +63,7 @@ func (s Service) moveTaskOn(tx *Tx, a Actor, r Request, fleet HostStatus, checke
 		kind = "execution-ended"
 	}
 	tx.PutAttempt(at)
+	leaveFinal(tx, a, item, "the operator moved its task", s.now())
 	// The version moves so that a pass placed on the old record dispatches
 	// nothing.
 	item.Version++

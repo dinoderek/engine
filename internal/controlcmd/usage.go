@@ -1,0 +1,38 @@
+package controlcmd
+
+// Usage is the server commands' usage text.
+const Usage = "engine serve\n" +
+	"engine serve --foreground [--db <path>] [--token-file <path>] [--listen 127.0.0.1:7331] [--advertise <origin>]\n" +
+	"engine serve --backup <path> [--db <path>] [--token-file <path>]\n" +
+	"engine repo add --title <name> --slug <owner/name> --remote <git-url> [--requires <cap>,…]\n" +
+	"engine repo edit <id> --version <n> --requires <cap>,…   (replaces them)\n" +
+	"engine plan|task edit <id> --version <n> --priority P0|P1|P2 (tasks also accept inherit)\n" +
+	"engine plan create --repo <id> --title <text> --body-file <path|-> [--priority P0|P1|P2] [--delivery task|plan]\n" +
+	"engine repo|plan delivery <id> --version <n> --delivery task|plan\n" +
+	"engine repo gates <id> --version <n> --focused <command> --full <command> [--check <name>]...   (replaces them)\n" +
+	"engine task create --repo <id> --plan <id> --title <text> --body-file <path|-> [--priority P0|P1|P2] [--harness <harness> [--api-key-name <name>]]\n" +
+	"engine plan show|list|edit|approve|state|stop <id> [--version <n>] [--state <state>]\n" +
+	"engine task show|list|edit|state <id> [--version <n>] [--state <state>] [--harness <harness> [--api-key-name <name>]]\n" +
+	"engine lint <plan-id>\n" +
+	"engine task complete-external <task-id> --version <n> --pr <url>\n" +
+	"engine task merge-extend <task-id> --body <reason>\n" +
+	"engine task merge-ready <task-id> --pr <url> --head <sha> --method squash|merge|rebase --verdict APPROVED   (a plan's final request adds integrate's evidence flags but --form, --base the expected base)\n" +
+	"engine task integrate <task-id> --base <sha> --head <sha> --tree <sha> --scope focused|full [--form task|sync] --ran '<passed|failed> <command>'... --started <time> --ended <time> --verdict APPROVED --evidence <text>\n" +
+	"engine task final-turn <task-id>\n" +
+	"engine task final-extend|final-release <task-id> --body <text>   (final-release also takes integrate's evidence flags but --form)\n" +
+	"engine task cleaned <task-id> [--left <text>]\n" +
+	"engine task stop|resume <task-id>\n" +
+	"engine task move <task-id> [--host <host>] [--harness <harness>] [--yes]\n" +
+	"engine ps\nengine run <plan-id> [--after <plan-or-task-id>,…]   (waits until they are done)\nengine updates <id> [--after <sequence>]\n" +
+	"engine tell <id> <text> [--operator]   (to the operator: at most 4000 characters)\n" +
+	"engine ask <id> <lead> [--why <text>|--why-file <path|->] [--choice <text>]... [--recommend <index from 0>] [--class <hard-stop class>]\n" +
+	"engine inbox [--operator]\n" +
+	"engine reply|ack|resolve <sequence> [<text>]\n" +
+	"engine ack --all [--repo <id>] [--before <sequence>]\n" +
+	"engine merge-queue <repo-or-plan-id>\n" +
+	"engine host status --all [--json]\n" +
+	"engine host pause|resume <host> [--json]\n" +
+	"engine host move <host> [--harness <harness>] [--yes] [--json]\n" +
+	"engine attempt list [<task-id>]\n" +
+	"engine attempt reconcile <attempt-id> <evidence> | --body <evidence>\n" +
+	"All writes accept --request-key <key>; edits require --version. Output is JSON.\n"
