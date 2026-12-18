@@ -68,14 +68,15 @@ func EffectiveDelivery(i Item) string { return cmp.Or(i.Delivery, DeliveryTask) 
 // set a mode or a command, and nobody sets an integration branch.
 func deliveryFields(a Actor, r Request) error {
 	i := r.Item
-	if i.Delivery == "" && i.Gates == nil && i.Integration == nil && i.Integrated == nil && r.Op != "delivery" && r.Op != "gates" {
+	recorded := i.Integration != nil || i.Integrated != nil || i.Final != nil || i.Delivered != nil
+	if i.Delivery == "" && i.Gates == nil && !recorded && r.Op != "delivery" && r.Op != "gates" {
 		return nil
 	}
 	if a.Role != "operator" {
 		return problem(403, "only the operator sets a delivery mode or a gate contract")
 	}
-	if i.Integration != nil || i.Integrated != nil {
-		return problem(400, "the server allocates a plan's integration branch and records its base, its tip and each task's integration")
+	if recorded {
+		return problem(400, "the server allocates a plan's integration branch and records its base, its tip, each task's integration, the finalisation turn and the delivery")
 	}
 	switch {
 	case r.Op == "delivery" && i.Gates == nil,

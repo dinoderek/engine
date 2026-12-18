@@ -146,6 +146,9 @@ func (c *Coordinator) probe(slug string, a reconcile.Action, cfg *hosts.Config) 
 func (c *Coordinator) queueView(repo string) (reconcile.QueueView, error) {
 	v := reconcile.QueueView{Now: c.now()}
 	err := read(c.Service.Store, func(tx *control.Tx) error {
+		if r, _ := tx.Item(repo); control.Final(r).Holder != nil {
+			v.Final = r.Final.Holder.Task
+		}
 		for _, e := range tx.QueueOf(repo) {
 			item, _ := tx.Item(e.Task)
 			at, _ := tx.Attempt(item.Attempt)

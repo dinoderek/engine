@@ -24,6 +24,7 @@ func (s Service) stopTask(tx *Tx, a Actor, r Request) (Response, error) {
 		return Response{}, inFlight(item, at, "stop")
 	}
 	withdraw(tx, a, item, "the operator stopped the task", s.now())
+	leaveFinal(tx, a, item, "the operator stopped its task", s.now())
 	text := EndStopped + ": the operator stopped the task; it is held until resumed"
 	kind := "execution-ended"
 	if at.State == "dispatching" {

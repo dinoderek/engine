@@ -79,7 +79,8 @@ func (c *Coordinator) launch(tx *control.Tx, at control.Attempt, credential stri
 			return fmt.Errorf("%s's integration branch is not ready to start %s from", plan.ID, item.ID)
 		}
 		req.BaseBranch, req.BaseTip = in.Branch, in.Tip
-		req.Spawn.Kickoff += deliveryKickoff(in)
+		acceptance, _ := control.AcceptanceTask(tx.ItemsOfPlan(plan.ID))
+		req.Spawn.Kickoff += deliveryKickoff(in, acceptance == item.ID)
 	}
 	// A read that failed above left zero values in req: never spawn on them.
 	if err := tx.Err(); err != nil {
@@ -248,14 +249,6 @@ func kickoff(item control.Item, at control.Attempt, reviewer hosts.TierModel, re
 			"read the updates since it started, check what the branch already has, and continue from there."
 	}
 	return text
-}
-
-// deliveryKickoff is what the kickoff adds for a task of a plan delivered
-// through its integration branch in.
-func deliveryKickoff(in *control.Integration) string {
-	return " Its plan is delivered through the integration branch " + in.Branch + ", and a new task branch starts from its tip " + in.Tip +
-		": deliver the reviewed commit with engine task integrate, never with a PR or merge-ready. " +
-		"Once integrated, tear down what you provisioned, keeping the worktree and branch, and run engine task cleaned."
 }
 
 // movedKickoff is what the kickoff adds when at follows the operator's move:

@@ -258,19 +258,13 @@ func (s Service) RecordBranchMoved(plan, tip, reason string) error {
 // queue, now built on an old tip, gets an integrate turn. note is what the
 // host verified. The same request again is a no-op. A request that left the
 // queue meanwhile is still recorded, and the operator told: the commit is on
-// the branch.
+// the branch. The plan's acceptance task is not done by its integration: it
+// goes on to deliver the plan.
 func (s Service) RecordIntegrated(task string, request int, expectedTip, note string) error {
 	return s.write(func(tx *Tx) error {
-		item, ok := tx.Item(task)
-		if !ok || item.Kind != "task" {
-			return problem(404, "unknown task %s", task)
-		}
-		if item.Integrated != nil && item.Integrated.Request == request {
-			return nil
-		}
-		req, ok := tx.Update(request)
-		if !ok || req.Item != task || req.Kind != KindIntegrateRequest || req.Evidence == nil {
-			return problem(404, "%s has no integration request %d", task, request)
+		item, req, recorded, err := integrationOf(tx, task, request)
+		if err != nil || recorded {
+			return err
 		}
 		plan := Root(tx, item)
 		if err := advanceable(plan, *req.Evidence, expectedTip, request); err != nil {
@@ -289,12 +283,10 @@ func (s Service) RecordIntegrated(task string, request int, expectedTip, note st
 		if queued && e.Plan == plan.ID {
 			tx.DeleteQueueEntry(task)
 		}
-		item.State, item.Version = "done", item.Version+1
-		item.Integrated = &TaskIntegration{Commit: req.Evidence.Head, Base: expectedTip, Request: request}
-		tx.PutItem(item)
+		text := fmt.Sprintf("Integrated %s into %s; its tip is now %s.", req.Evidence.Head, in.Branch, in.Tip)
+		settleIntegrated(tx, item, plan, TaskIntegration{Commit: req.Evidence.Head, Base: expectedTip, Request: request})
 		now := s.now()
-		u := tx.AppendUpdate(coordinatorActor, Request{ID: task, ReplyTo: request}, KindIntegrated,
-			fmt.Sprintf("Integrated %s into %s; its tip is now %s.", req.Evidence.Head, in.Branch, in.Tip), now)
+		u := tx.AppendUpdate(coordinatorActor, Request{ID: task, ReplyTo: request}, KindIntegrated, text, now)
 		u.Evidence = &Evidence{Source: EvidenceMachine, Base: expectedTip, Head: req.Evidence.Head, Form: req.Evidence.Form, Text: note}
 		tx.PutUpdate(u)
 		if !current {
@@ -309,6 +301,37 @@ func (s Service) RecordIntegrated(task string, request int, expectedTip, note st
 		}
 		return nil
 	})
+}
+
+// integrationOf is task and its integration request request, and whether
+// that request is already recorded.
+func integrationOf(tx *Tx, task string, request int) (Item, Update, bool, error) {
+	item, ok := tx.Item(task)
+	if !ok || item.Kind != "task" {
+		return item, Update{}, false, problem(404, "unknown task %s", task)
+	}
+	if item.Integrated != nil && item.Integrated.Request == request {
+		return item, Update{}, true, nil
+	}
+	req, ok := tx.Update(request)
+	if !ok || req.Item != task || req.Kind != KindIntegrateRequest || req.Evidence == nil {
+		return item, req, false, problem(404, "%s has no integration request %d", task, request)
+	}
+	for u := range tx.UpdatesAfter(request, task) {
+		if u.Kind == KindIntegrated && u.ReplyTo == request {
+			return item, req, true, nil
+		}
+	}
+	return item, req, false, nil
+}
+
+// settleIntegrated records in on item, now on plan's branch: any task but
+// the acceptance task, which goes on to deliver the plan, is done.
+func settleIntegrated(tx *Tx, item, plan Item, in TaskIntegration) {
+	if acceptance, _ := AcceptanceTask(tx.ItemsOfPlan(plan.ID)); acceptance != item.ID {
+		item.State, item.Version, item.Integrated = "done", item.Version+1, &in
+		tx.PutItem(item)
+	}
 }
 
 // advanceable refuses to advance plan's tip from expectedTip with ev's head,

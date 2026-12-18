@@ -1,6 +1,6 @@
 # Plan delivery
 
-> **Owns:** the delivery modes and how one is selected, the gate contract, the acceptance rule, a plan's integration branch, its creation and the host ops that create and advance it, where its tasks start, how a refreshed candidate is revalidated, and how its final PR is bound. **Not here:** server records, API and credentials in general (`control-server.md`), dispatch, the merge queue, how the coordinator reaches a host and the envelope every op replies in (`coordinator.md`).
+> **Owns:** the delivery modes and how one is selected, the gate contract, the acceptance rule, a plan's integration branch, its creation and the host ops that create and advance it, how its final PR is bound, the finalisation turn, the final request and delivery. **Not here:** server records, API and credentials in general (`control-server.md`), dispatch, the merge queue, how the coordinator reaches a host and the envelope every op replies in (`coordinator.md`).
 
 ## Modes
 
@@ -8,10 +8,10 @@
 - **Plan delivery:** a plan with a frozen gate contract, an integration
   branch name and the acceptance rule below. Its tasks start from the
   branch's tip and request integration into it, which the coordinator's
-  pass makes; `merge-ready` still merges a task's own PR, except while the
-  task is in its plan's integration queue. If you are changing integration
-  requests, the coordinator's integration pass or what an integrated task
-  satisfies, load `plan-integration.md`.
+  pass makes; only the acceptance task's `merge-ready`, the final request,
+  merges. If you are changing integration requests, the coordinator's
+  integration pass or what an integrated task satisfies, load
+  `plan-integration.md`.
 
 A repository's `delivery` is the default for its new plans. A plan stores its
 own, frozen at creation: `plan create --delivery`, else its repository's. A
@@ -156,35 +156,6 @@ Otherwise it pushes, and replies `integrated`. A failed push is settled by
 reading the branch again: at the head it is `integrated`, elsewhere `stale`
 or `missing-branch`, and still at the expected tip the outcome is unknown.
 
-## A task's start
-
-The coordinator's dispatch of a plan's task passes `control-spawn` the plan
-branch and its recorded tip (`base_branch`, `base_tip`), and starts none
-while the branch is uncreated, missing or moved. A new task branch
-starts at that tip, which must be on `origin`'s plan branch after the
-clone's fetch: a missing branch or tip, or a tip off the branch, refuses the
-spawn with its cause and claims nothing. A resumed or moved task keeps its
-recorded branch, as in task delivery; one never pushed resumes while
-`origin` has all its commits, the plan tip's included. A host whose engine predates task bases refuses
-them for its own setup: the dispatch ends refused, naming `engine setup
---host <name>`.
-
-## Refreshing a candidate
-
-When a sibling lands first, the executor makes its candidate again as one
-commit on the new tip, then runs `engine revalidate <reviewed-sha>
-<plan-tip>` at a clean root. The candidate keeps its review only when the
-reviewed commit sits on a base the new tip holds, Git's automatic merge of
-its change onto the tip (`git merge-tree --merge-base`) has no conflict,
-the candidate's tree is that merge byte for byte, and the tip's `AGENTS.md`
-holds `Engine refresh: retain review`. Otherwise it exits 3, runs no gate
-and names why: the candidate needs a fresh review, then the gate. A
-failing gate never exits 3.
-
-A kept review runs the repository's focused gate where its scoped-refresh
-line allows both sides' paths, else the full gate, and says which it
-passed: a focused pass is never reported as full.
-
 ## The final PR
 
 `merge` takes a plan's final-PR binding (`--plan-branch`, `--plan-tip`, one
@@ -205,3 +176,51 @@ The request's head must be the recorded tip. No checks at all, or a skipped
 or neutral named check, is not green. A missing named check waits only
 while other checks run or none has reported. Then, as for a task, the PR
 must be green, mergeable, unblocked and not behind its base.
+
+## Finalisation
+
+A repository's finalisation turn (`internal/control/final.go`) lets one
+acceptance task validate and merge its plan's PR with nothing else merging.
+
+- **Request.** `engine task final-turn <task>`, from the acceptance task's
+  execution, running or in-review, every other task done, no open question
+  on it or its plan, and its plan running with a recorded tip. A free turn
+  is granted at once, else in request order; the `final-turn` update names
+  its deadline, `control.FinalTurnWait` after the grant. `final-extend
+  --body <reason>` adds 45 minutes, twice per turn.
+- **Hold.** While a turn is held, the repository's merge queue starts no
+  merge: a head being checked returns to the queue. Integrations go on. A
+  merge already in flight or an external push can still land: the final PR
+  is then behind, and refused.
+- **Release,** with one `final-released` update: on delivery; the task's
+  stop, move, hard stop or failure; a refused final merge; `final-release
+  --body <outcome>` from the task, optionally with a red gate's evidence;
+  and, each coordinator pass, an ended execution, a stopped plan or a passed
+  deadline. A waiter that is no longer ready is told, never granted. The
+  task's own release and a refused final merge return an in-review task to
+  running, to repair.
+
+### The final request
+
+In plan delivery `merge-ready` comes only from the acceptance task holding
+the turn: its PR, the plan's recorded tip as `--head`, and the full gate's
+evidence on it (integrate's flags but `--form`; `--base` is the
+default-branch commit it expects to merge onto). It is a 409 from any other
+task, without the turn, with a task not done, a head other than the tip, a
+tip whose recorded integrations skip an integrated commit, a focused scope,
+or evidence of another head. An integration request or rework (`running`) voids it;
+a moved base refuses the merge. Neither keeps review: gate fully and request
+again.
+
+### Delivery
+
+Only the coordinator, in process, records a final merge
+(`internal/control/final_record.go`); no coordinator pass makes that call:
+
+| Record | Effect |
+| --- | --- |
+| `RecordDelivered` | at the requested head, still the recorded tip, the plan's `delivered` record (PR, head, base, merged commit, method, rollback, full gates attested), then the plan and acceptance task `done`, delivering every integrated task; the same again is a no-op. Elsewhere: `merge-refused`, the operator told once, never delivered |
+| `RecordFinalRefused` | `merge-refused`, once, the evidence kept on the request |
+
+The rollback reverts the merged commit: `-m 1` for a merge commit, the
+base-to-commit range for a rebase.

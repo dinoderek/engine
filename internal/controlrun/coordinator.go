@@ -97,6 +97,11 @@ func (c *Coordinator) reconcilePass(ctx context.Context) error {
 	if err = c.endRefusedDispatches(); err != nil {
 		return err
 	}
+	// Finalisation turns hold their repositories' merge queues: a lapsed
+	// one is released even while no plan is coordinated.
+	if err = c.Service.SweepFinalTurns(); err != nil {
+		c.log("finalisation turns: %v", err)
+	}
 	ids, repos, err := c.coordinated()
 	if err != nil || len(ids) == 0 {
 		return err

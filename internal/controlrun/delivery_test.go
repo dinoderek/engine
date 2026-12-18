@@ -2,11 +2,13 @@ package controlrun
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/dinoderek/engine/internal/control"
+	"github.com/dinoderek/engine/internal/hostops"
 )
 
 // The plan's branch is created from main before its first task starts, and
@@ -41,7 +43,7 @@ func integrateThree(t *testing.T, viaSSH bool) string {
 		t.Fatalf("branch %+v on origin at %q, want created at main %s", in, d.o.tip(in.Branch), d.o.main)
 	}
 	for _, r := range d.h.launches {
-		if r.BaseBranch != in.Branch || r.BaseTip != d.o.main || !strings.Contains(r.Spawn.Kickoff, "engine task integrate") {
+		if !startedAt(r, in.Branch, d.o.main, "engine task integrate", "engine task cleaned") {
 			t.Fatalf("a task started from %q at %q: %s", r.BaseBranch, r.BaseTip, r.Spawn.Kickoff)
 		}
 	}
@@ -77,8 +79,9 @@ func integrateThree(t *testing.T, viaSSH bool) string {
 		t.Fatalf("tip %s on origin %s after %d calls, want %s after 3", d.integration().Tip, d.o.tip(in.Branch), len(d.g.integrates), head3)
 	}
 	pass(t, d.c)
-	if !slices.ContainsFunc(d.launchesOf(d.acc), func(base string) bool { return base == head3 }) {
-		t.Fatalf("the acceptance task started from %v, want %s", d.launchesOf(d.acc), head3)
+	told := func(r hostops.ControlRequest) bool { return startedAt(r, in.Branch, head3, "engine task final-turn") }
+	if !slices.ContainsFunc(d.launchesOf(d.acc), func(base string) bool { return base == head3 }) || !slices.ContainsFunc(slices.Collect(maps.Values(d.h.launches)), told) {
+		t.Fatalf("the acceptance task started from %v, want %s, told to deliver the plan", d.launchesOf(d.acc), head3)
 	}
 	if d.item(d.plan.ID).State != "planned" {
 		t.Errorf("the plan is %s: only its delivery completes it", d.item(d.plan.ID).State)
@@ -104,4 +107,18 @@ func (d *delivery) launchesOf(task control.Item) []string {
 		}
 	}
 	return out
+}
+
+// startedAt reports whether r starts from branch at tip, its kickoff
+// saying every one of words.
+func startedAt(r hostops.ControlRequest, branch, tip string, words ...string) bool {
+	if r.BaseBranch != branch || r.BaseTip != tip {
+		return false
+	}
+	for _, w := range words {
+		if !strings.Contains(r.Spawn.Kickoff, w) {
+			return false
+		}
+	}
+	return true
 }
