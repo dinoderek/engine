@@ -89,7 +89,8 @@ follow only it.
    - `Verdict: APPROVED` ends the review. Apply, defer or decline any of
      that round's `optional` findings, rerun the gates the edits touch, and
      go on: those edits keep the approval, so never review again for them or
-     for the head they move. Nothing else inherits it, and an optional
+     for the head they move. If those gates fail, revert the edit or get
+     the fix reviewed alone. Nothing else inherits it, and an optional
      finding never justifies other work or sets a hard stop aside.
    - Record every round's verdict, and your answer to each finding, in the
      PR body. For the approved round add its reviewed head, each optional
