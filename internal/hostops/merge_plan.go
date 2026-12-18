@@ -104,14 +104,19 @@ func headOffTip(d Deps, r MergeRequest, head string) (Merged, bool, error) {
 }
 
 // namedChecks requires every named check's newest run to be present and
-// successful: no checks at all, or a skipped or neutral one, is not green. A missing check waits while other
-// checks run, since it may not have registered yet.
+// successful: no checks at all, or a skipped or neutral one, is not green.
+// A missing check waits while other checks run, or while none has reported,
+// since it may not have registered yet.
 func namedChecks(p prState, names []string) (Merged, bool) {
 	newest := make(map[string]prCheck)
 	for _, c := range p.Checks {
 		if old, ok := newest[c.name()]; !ok || !c.start().Before(old.start()) {
 			newest[c.name()] = c
 		}
+	}
+	if len(p.Checks) == 0 {
+		// Nothing has reported yet: never green, but not yet refused either.
+		return Merged{MergePending, CodePendingChecks, "no check has reported on " + p.Head + " yet"}, true
 	}
 	_, running := checks(p)
 	for _, name := range names {

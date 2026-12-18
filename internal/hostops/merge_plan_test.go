@@ -84,7 +84,7 @@ func TestPlanMergeBindsTheFinalPR(t *testing.T) {
 		"omitted commits":         {"OPEN", offTip, green, nil, "2", "0", MergeRefused, CodeOmitted, "omits integrated commits"},
 		"behind base":             {"OPEN", reviewed, green, nil, "", "3", MergeRefused, CodeBehind, "main moved"},
 		"missing named check":     {"OPEN", reviewed, onlyTest, nil, "", "0", MergeRefused, CodeMissingCheck, "ci/legacy has not run"},
-		"no checks is not green":  {"OPEN", reviewed, "", nil, "", "0", MergeRefused, CodeMissingCheck, "test has not run"},
+		"no checks is not green":  {"OPEN", reviewed, "", nil, "", "0", MergePending, CodePendingChecks, "no check has reported"},
 		"missing while running":   {"OPEN", reviewed, lint, nil, "", "0", MergePending, CodePendingChecks, "has not reported while lint runs"},
 		"red named check":         {"OPEN", reviewed, redLegacy, nil, "", "0", MergeRefused, CodeRed, "required check ci/legacy did not succeed"},
 		"skipped named check":     {"OPEN", reviewed, skipped, nil, "", "0", MergeRefused, CodeRed, "required check test did not succeed"},

@@ -146,10 +146,11 @@ or `missing-branch`, and still at the expected tip the outcome is unknown.
 
 `control-spawn` takes a plan branch and its integrated tip (`base_branch`,
 `base_tip`) for the coordinator's dispatch to supply. A new task branch
-starts at that tip, which must be on `origin`'s plan branch after the clone's fetch: a
-missing branch or tip, or a tip off the branch, refuses the spawn with its
-cause and claims nothing. A resumed or moved task keeps its recorded branch,
-as in task delivery. A host whose engine predates task bases refuses them,
+starts at that tip, which must be on `origin`'s plan branch after the
+clone's fetch: a missing branch or tip, or a tip off the branch, refuses the
+spawn with its cause and claims nothing. A resumed or moved task keeps its
+recorded branch, as in task delivery; one never pushed resumes while
+`origin` has all its commits, the plan tip's included. A host whose engine predates task bases refuses them,
 and is told to run `engine setup --host <name>`.
 
 ## Refreshing a candidate
@@ -171,7 +172,7 @@ passed: a focused pass is never reported as full.
 ## The final PR
 
 `merge` takes a plan's final-PR binding (`--plan-branch`, `--plan-tip`, one
-`--check` per name in the plan's gate contract's `checks`) for the coordinator to
+`--check` per name in its gate contract's `checks`) for the coordinator to
 supply; a task's PR has none and merges as before. Before the task-mode
 verdicts, the host refuses:
 
@@ -185,5 +186,6 @@ verdicts, the host refuses:
 | `missing-check`, `red` | a named check has no run on the head, or its newest did not succeed |
 
 The request's head must be the recorded tip. No checks at all, or a skipped
-or neutral named check, is not green, and a missing named check waits only while other checks run. Then, as for a
-task, the PR must be green, mergeable, unblocked and not behind its base.
+or neutral named check, is not green. A missing named check waits only
+while other checks run or none has reported. Then, as for a task, the PR
+must be green, mergeable, unblocked and not behind its base.

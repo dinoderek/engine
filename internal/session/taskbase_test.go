@@ -2,6 +2,8 @@ package session
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -102,5 +104,40 @@ func TestResumedAndMovedTasksKeepTheirRecordedBranch(t *testing.T) {
 				t.Fatalf("resume on the same host: %+v, %v", again, err)
 			}
 		})
+	}
+}
+
+// A plan task's branch that was never pushed resumes on the same host, with
+// its worktree kept or removed: origin has the plan tip it started from. Its
+// own unpushed commits are still refused, as in task delivery.
+func TestAnUnpushedPlanTaskResumesOnTheSameHost(t *testing.T) {
+	f := newPlanRemote(t)
+	for _, removed := range []bool{false, true} {
+		r := f.repos(t)
+		r.TaskBase = TaskBase{Branch: "plan/demo", Tip: f.tip}
+		clone := syncTaskRepo(t, r)
+		wt, err := r.CreateTaskWorktree(clone, 12, 34, "", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if removed {
+			mustGit(t, clone.Path, "worktree", "remove", wt.Path)
+		}
+		again, err := r.CreateTaskWorktree(clone, 12, 34, wt.Branch, "")
+		if err != nil || again.Branch != wt.Branch {
+			t.Fatalf("resume with the worktree removed %v: %+v, %v", removed, again, err)
+		}
+		if got := mustGit(t, again.Path, "rev-parse", "HEAD"); got != f.tip {
+			t.Errorf("resumed head %s, want the plan tip %s", got, f.tip)
+		}
+		if err := os.WriteFile(filepath.Join(again.Path, "own"), []byte("own"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		mustGit(t, again.Path, "add", "own")
+		mustGit(t, again.Path, "commit", "--quiet", "-m", "own")
+		var refusal *BranchTakenError
+		if _, err := r.CreateTaskWorktree(clone, 12, 34, wt.Branch, ""); !errors.As(err, &refusal) || !strings.Contains(err.Error(), "commits that origin lacks") {
+			t.Errorf("unpushed own commits resumed (worktree removed %v): %v", removed, err)
+		}
 	}
 }
