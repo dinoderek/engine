@@ -139,12 +139,12 @@ func missingAncestry(tx *Tx, plan Item) string {
 	return ""
 }
 
-// finalHeld is the turn of task's repository when it holds it with the
-// final request request.
+// finalHeld is task's repository, and whether task holds its turn with the
+// final request request, or, for request 0, with any or none.
 func finalHeld(tx *Tx, task string, request int) (Item, bool) {
 	repo := tx.item(tx.item(task).Repo)
 	h := Final(repo).Holder
-	return repo, h != nil && h.Task == task && h.Request == request
+	return repo, h != nil && h.Task == task && (request == 0 || h.Request == request)
 }
 
 // finalRequestOf is task's final request request.
@@ -163,8 +163,9 @@ func finalRequestOf(tx *Tx, task string, request int) (Item, Update, error) {
 // RecordDelivered records that task's final request merged: its PR merged
 // at head, making commit on the default branch. Only then is the plan done,
 // delivering its integrated tasks, and the task done; its turn is released.
-// The same record again is a no-op. A merge at another head is recorded for
-// the operator and never as a delivery.
+// The same record again is a no-op. A merge at a head other than the
+// request's, or than the plan's recorded tip, as of a request an
+// integration voided, is recorded for the operator and never as a delivery.
 func (s Service) RecordDelivered(task string, request int, head, commit string) error {
 	return s.write(func(tx *Tx) error {
 		item, req, err := finalRequestOf(tx, task, request)
@@ -182,8 +183,12 @@ func (s Service) RecordDelivered(task string, request int, head, commit string) 
 			return problem(409, "%s was already delivered by request %d as %s", plan.ID, d.Request, d.Commit)
 		}
 		now := s.now()
-		if head != req.Merge.Head {
-			mergedOutside(tx, item, req, head, now)
+		switch tip := plan.Integration.Tip; {
+		case head != req.Merge.Head:
+			mergedOutside(tx, item, req, fmt.Sprintf("%s merged at %s, not the requested %s", req.Merge.PR, head, req.Merge.Head), now)
+			return nil
+		case head != tip:
+			mergedOutside(tx, item, req, fmt.Sprintf("%s merged at %s, but %s's recorded tip is now %s", req.Merge.PR, head, plan.ID, tip), now)
 			return nil
 		}
 		m := *req.Merge
@@ -198,55 +203,60 @@ func (s Service) RecordDelivered(task string, request int, head, commit string) 
 			fmt.Sprintf("Merged %s (%s) at %s as %s: %s is delivered.", m.PR, m.Method, head, commit, plan.ID), now)
 		tx.AppendUpdate(coordinatorActor, Request{ID: plan.ID}, KindDelivered, fmt.Sprintf(
 			"Delivered by %s, merged as %s on %s after %d full gates. To roll back: %s", m.PR, commit, d.Base, d.FullGates, d.Rollback), now)
-		if repo, held := finalHeld(tx, task, request); held {
+		_, standing := finalHeld(tx, task, request)
+		if repo, held := finalHeld(tx, task, 0); held {
 			releaseTurn(tx, coordinatorActor, repo, "its plan "+plan.ID+" is delivered", now)
-		} else {
+		}
+		if !standing {
 			tx.AppendMessage(coordinatorActor, Request{ID: task, ReplyTo: request, Recipient: "operator"}, "say", NoticeOf(NoticeGeneric,
-				fmt.Sprintf("%s merged after its finalisation turn had ended; %s is delivered.", m.PR, plan.ID),
+				fmt.Sprintf("%s merged when its final request no longer stood on a finalisation turn; %s is delivered.", m.PR, plan.ID),
 				"Check that the merged commit "+commit+" is the one you expect.", ""), now)
 		}
 		return nil
 	})
 }
 
-// mergedOutside records that req's PR merged at head, not the head it
-// requested: never a delivery. The operator is told once, and the turn the
-// request stands on is released.
-func mergedOutside(tx *Tx, item Item, req Update, head string, now time.Time) {
+// mergedOutside records that req's PR merged where no delivery may (why):
+// never a delivery. The operator is told once, and the task's turn is
+// released.
+func mergedOutside(tx *Tx, item Item, req Update, why string, now time.Time) {
 	for u := range tx.UpdatesAfter(req.ID, item.ID) {
-		if u.ReplyTo == req.ID && u.Kind == MergeRefused {
+		if u.ReplyTo == req.ID && u.Recipient == "operator" {
 			return
 		}
 	}
-	why := fmt.Sprintf("%s merged at %s, not the requested %s", req.Merge.PR, head, req.Merge.Head)
 	tx.AppendUpdate(coordinatorActor, Request{ID: item.ID, ReplyTo: req.ID}, MergeRefused,
 		"Not delivered: "+why+". The operator decides what follows.", now)
 	tx.AppendMessage(coordinatorActor, Request{ID: item.ID, ReplyTo: req.ID, Recipient: "operator"}, "say", NoticeOf(NoticeGeneric,
-		fmt.Sprintf("%s merged outside engine at another head; %s is not delivered.", req.Merge.PR, item.Plan), why, ""), now)
-	if repo, held := finalHeld(tx, item.ID, req.ID); held {
+		fmt.Sprintf("%s merged outside engine's final request; %s is not delivered.", req.Merge.PR, item.Plan), why, ""), now)
+	if repo, held := finalHeld(tx, item.ID, 0); held {
 		releaseTurn(tx, coordinatorActor, repo, why, now)
 	}
 }
 
 // RecordFinalRefused ends task's final request with the reason its merge
 // was refused: a red check, a moved base or head, a closed PR. The evidence
-// stays on the request; the turn is released and the task returns to
-// running, to repair and validate afresh.
+// stays on the request. While the request stands on the task's turn, the
+// turn is released and the task returns to running, to repair and validate
+// afresh. The same refusal again is a no-op.
 func (s Service) RecordFinalRefused(task string, request int, reason string) error {
 	return s.write(func(tx *Tx) error {
 		item, _, err := finalRequestOf(tx, task, request)
 		if err != nil {
 			return err
 		}
-		repo, held := finalHeld(tx, task, request)
-		if !held {
-			return problem(409, "%s's final request %d no longer stands on its finalisation turn", task, request)
+		for u := range tx.UpdatesAfter(request, task) {
+			if u.ReplyTo == request && u.Kind == MergeRefused {
+				return nil
+			}
 		}
 		now := s.now()
 		tx.AppendUpdate(coordinatorActor, Request{ID: task, ReplyTo: request}, MergeRefused,
 			"Not delivered: "+reason+". Repair it, run the full gate and a fresh review, then request the finalisation turn again.", now)
-		releaseTurn(tx, coordinatorActor, repo, "the final merge was refused: "+reason, now)
-		repair(tx, &item)
+		if repo, held := finalHeld(tx, task, request); held {
+			releaseTurn(tx, coordinatorActor, repo, "the final merge was refused: "+reason, now)
+			repair(tx, &item)
+		}
 		return nil
 	})
 }

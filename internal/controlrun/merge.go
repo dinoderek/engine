@@ -12,15 +12,11 @@ import (
 )
 
 // queues runs every repository's merge queue, before any plan's pass, so a
-// merged task is done for the rest of the pass. It first sweeps the
-// finalisation turns, which hold their repositories' queues. Each repository's steps are
+// merged task is done for the rest of the pass. Each repository's steps are
 // applied until none is left, then its host calls are made. A merge runs on
 // the task's host with that host's gh, as code: no agent's permission
 // classifier judges it.
 func (c *Coordinator) queues(cfg *hosts.Config) error {
-	if err := c.Service.SweepFinalTurns(); err != nil {
-		c.log("finalisation turns: %v", err)
-	}
 	var repos []string
 	err := read(c.Service.Store, func(tx *control.Tx) error { repos = tx.QueuedRepos(); return nil })
 	if err != nil {

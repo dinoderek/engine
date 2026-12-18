@@ -184,8 +184,9 @@ acceptance task validate and merge its plan's PR with nothing else merging.
   stop, move, hard stop or failure; a refused final merge; `final-release
   --body <outcome>` from the task, optionally with a red gate's evidence;
   and, each coordinator pass, an ended execution, a stopped plan or a passed
-  deadline. A waiter that is no longer ready is told, never granted. Every
-  release but delivery returns an in-review task to running, to repair.
+  deadline. A waiter that is no longer ready is told, never granted. The
+  task's own release and a refused final merge return an in-review task to
+  running, to repair.
 
 ### The final request
 
@@ -206,8 +207,8 @@ Only the coordinator, in process, records a final merge
 
 | Record | Effect |
 | --- | --- |
-| `RecordDelivered` | at the requested head, the plan's `delivered` record (PR, head, base, merged commit, method, rollback, full gates attested), then the plan and acceptance task `done`, delivering every integrated task; the same again is a no-op. At another head: `merge-refused`, the operator told once, never delivered |
-| `RecordFinalRefused` | `merge-refused`, the evidence kept on the request |
+| `RecordDelivered` | at the requested head, still the recorded tip, the plan's `delivered` record (PR, head, base, merged commit, method, rollback, full gates attested), then the plan and acceptance task `done`, delivering every integrated task; the same again is a no-op. Elsewhere: `merge-refused`, the operator told once, never delivered |
+| `RecordFinalRefused` | `merge-refused`, once, the evidence kept on the request |
 
 The rollback reverts the merged commit: `-m 1` for a merge commit, the
 base-to-commit range for a rebase.

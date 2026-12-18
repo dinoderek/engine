@@ -138,8 +138,12 @@ func integrationOf(tx *Tx, task string, request int) (Item, Update, bool, error)
 	if !ok || req.Item != task || req.Kind != KindIntegrateRequest || req.Evidence == nil {
 		return item, req, false, problem(404, "%s has no integration request %d", task, request)
 	}
-	u, ok := tx.LatestUpdate(task, KindIntegrated)
-	return item, req, ok && u.ReplyTo == request, nil
+	for u := range tx.UpdatesAfter(request, task) {
+		if u.Kind == KindIntegrated && u.ReplyTo == request {
+			return item, req, true, nil
+		}
+	}
+	return item, req, false, nil
 }
 
 // settleIntegrated records in on item, now on plan's branch: any task but

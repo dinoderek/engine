@@ -159,6 +159,9 @@ func (s Service) finalTurn(tx *Tx, a Actor, r Request) (Response, error) {
 // for it. A waiter that is not is dropped, and told why.
 func grantNext(tx *Tx, repo Item, now time.Time) Item {
 	f := Final(repo)
+	if f.Holder != nil || len(f.Waiting) == 0 {
+		return repo
+	}
 	for f.Holder == nil && len(f.Waiting) > 0 {
 		next := f.Waiting[0]
 		f.Waiting = f.Waiting[1:]

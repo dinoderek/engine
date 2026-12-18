@@ -57,3 +57,23 @@ func TestFinalisationTurnUpdatesWakeTheExecutor(t *testing.T) {
 		})
 	}
 }
+
+// A pass with no plan coordinated still releases a lapsed turn.
+func TestAPassWithNothingCoordinatedSweepsTheTurns(t *testing.T) {
+	c, _, _, plan, task := setup(t)
+	mutate(t, c.Service.Store, func(tx *control.Tx) error {
+		repo, _ := tx.Item(task.Repo)
+		repo.Final = &control.Finalisation{Holder: &control.FinalTurn{Task: task.ID, Plan: plan.ID, Attempt: "a404",
+			Granted: c.now(), Deadline: c.now().Add(control.FinalTurnWait)}}
+		tx.PutItem(repo)
+		p, _ := tx.Item(plan.ID)
+		p.Coordinating = false
+		tx.PutItem(p)
+		return nil
+	})
+	pass(t, c)
+	st, _ := snapshotOf(c.Service.Store)
+	if f := st.Items[task.Repo].Final; f != nil {
+		t.Fatalf("the lapsed turn stayed: %+v", f)
+	}
+}
