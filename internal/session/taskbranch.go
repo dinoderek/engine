@@ -67,9 +67,9 @@ func (r Repos) compatibilityBranch(clone Clone, task int, run string) string {
 // claimTaskBranch creates the ref before a worktree command can attach to
 // it. Git's non-force create catches branches added outside the clone lock.
 func (r Repos) claimTaskBranch(clone Clone, base string) (string, string, error) {
-	tip, err := r.git(clone.Path, "rev-parse", "--verify", "refs/remotes/origin/"+clone.Default)
+	tip, err := r.startTip(clone)
 	if err != nil {
-		return "", "", fmt.Errorf("read the tip of origin/%s: %w", clone.Default, err)
+		return "", "", err
 	}
 	branch, err := r.freeTaskBranch(clone, base)
 	if err != nil {
@@ -256,11 +256,13 @@ func (r Repos) resumeCheckedOut(clone Clone, branch, path string) (Worktree, err
 }
 
 // pushed reports whether origin holds all the local branch's commits. If
-// the task branch has never been pushed, compare against the default branch.
+// the task branch has never been pushed, origin must have every commit on
+// some branch: the default branch, or the plan branch the task started on.
 func (r Repos) pushed(clone Clone, branch, local string) bool {
 	remote := "refs/remotes/origin/" + branch
-	if !r.exists(clone.Path, remote) {
-		remote = "refs/remotes/origin/" + clone.Default
+	if r.exists(clone.Path, remote) {
+		return r.ancestor(clone.Path, local, remote)
 	}
-	return r.ancestor(clone.Path, local, remote)
+	out, err := r.git(clone.Path, "rev-list", "--count", local, "--not", "--remotes=origin")
+	return err == nil && strings.TrimSpace(out) == "0"
 }

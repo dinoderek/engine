@@ -7,12 +7,17 @@ import (
 	"github.com/dinoderek/engine/internal/hostops"
 )
 
-// OutdatedError is a host whose engine predates an op. As with a host on
-// another protocol, the caller tells the operator to run engine setup there.
-type OutdatedError struct{ Host, Op string }
+// OutdatedError is a host whose engine predates an op, or the Feature of
+// one that a request uses. As with a host on another protocol, the caller
+// tells the operator to run engine setup there.
+type OutdatedError struct{ Host, Op, Feature string }
 
 func (e *OutdatedError) Error() string {
-	return fmt.Sprintf("host %s's engine predates the %s op; run: engine setup --host %s", e.Host, e.Op, e.Host)
+	what := "the " + e.Op + " op"
+	if e.Feature != "" {
+		what += "'s " + e.Feature
+	}
+	return fmt.Sprintf("host %s's engine predates %s; run: engine setup --host %s", e.Host, what, e.Host)
 }
 
 // PlanBranch has the host create a plan's integration branch on origin, or
@@ -67,10 +72,23 @@ func withFlag(args []string, flag, value string) []string {
 // callOp is call for an op an older engine may not define: its refusal of
 // an unknown op is an *OutdatedError.
 func (s SSH) callOp(op string, args []string, reply any) error {
-	err := s.call(op, args, "", reply)
+	return s.callNewer(op, args, "", reply, newer{older: func(reason string) bool { return reason == hostops.UnknownOp(op) }})
+}
+
+// newer is a feature of an op an older engine lacks, and how to recognize
+// that engine's refusal of it.
+type newer struct {
+	feature string
+	older   func(reason string) bool
+}
+
+// callNewer is call for a request an older engine may refuse: a refusal
+// n recognizes as that engine's is an *OutdatedError naming the feature.
+func (s SSH) callNewer(op string, args []string, stdin string, reply any, n newer) error {
+	err := s.call(op, args, stdin, reply)
 	var refused *hostops.RefusedError
-	if errors.As(err, &refused) && refused.Reason == hostops.UnknownOp(op) {
-		return &OutdatedError{Host: s.Name, Op: op}
+	if errors.As(err, &refused) && n.older(refused.Reason) {
+		return &OutdatedError{Host: s.Name, Op: op, Feature: n.feature}
 	}
 	return err
 }
