@@ -100,17 +100,18 @@ Read at session start:
 `./dev test docs-check` enforces these, except the bar, link wording, one
 place per fact and keeping docs true: those are yours and the reviewer's.
 
-## Workflow: worktree to merge
+## Workflow
 
 Build a task with the `build` skill (`plugins/engine/skills/build/SKILL.md`).
-Default mode: **hands-off**: a build naming no mode merges on green
-without asking. Its repo specifics:
+Default mode: **hands-off**. A build naming no mode merges on green.
 
 - **Worktree:** `./dev worktree create <type>/<topic>` from the main checkout;
   `./dev worktree release <branch>` at cleanup.
 - **Gate:** `./dev test`. Stages: static `./dev test format vet lint imports
   file-length versions docs-check harness-names`; fast `./dev test unit
   coverage`.
+- **Plan delivery:** focused `./dev test for <paths>` plus changed tests.
+  Full `./dev test`; GitHub Actions publishes the required `gates` check.
 - **Reviewer checklist:** this file.
 - **PR body:** `.github/pull_request_template.md`.
 - **Merge:** squash, pinned to the reviewed head.

@@ -11,6 +11,24 @@ import (
 	"github.com/dinoderek/engine/internal/hostops"
 )
 
+func TestDeliveryKickoffNamesRoleAndRecordedBase(t *testing.T) {
+	in := &control.Integration{Branch: "engine-delivery/example", Tip: "recorded-tip"}
+	for _, tt := range []struct {
+		role       string
+		acceptance bool
+	}{
+		{"task", false},
+		{"final acceptance task", true},
+	} {
+		t.Run(tt.role, func(t *testing.T) {
+			want := " For plan delivery as the " + tt.role + " (integration branch engine-delivery/example, recorded tip recorded-tip), read the engine skill's references/delivery.md before working."
+			if got := deliveryKickoff(in, tt.acceptance); got != want {
+				t.Errorf("kickoff addition = %q, want %q", got, want)
+			}
+		})
+	}
+}
+
 // The plan's branch is created from main before its first task starts, and
 // each task starts from the recorded tip. Three independent tasks request
 // integration on that tip at once: one integrates per pass, and each other
@@ -43,7 +61,7 @@ func integrateThree(t *testing.T, viaSSH bool) string {
 		t.Fatalf("branch %+v on origin at %q, want created at main %s", in, d.o.tip(in.Branch), d.o.main)
 	}
 	for _, r := range d.h.launches {
-		if !startedAt(r, in.Branch, d.o.main, "engine task integrate", "engine task cleaned") {
+		if !startedAt(r, in.Branch, d.o.main, "as the task", in.Branch, d.o.main, "references/delivery.md before working.") {
 			t.Fatalf("a task started from %q at %q: %s", r.BaseBranch, r.BaseTip, r.Spawn.Kickoff)
 		}
 	}
@@ -79,7 +97,9 @@ func integrateThree(t *testing.T, viaSSH bool) string {
 		t.Fatalf("tip %s on origin %s after %d calls, want %s after 3", d.integration().Tip, d.o.tip(in.Branch), len(d.g.integrates), head3)
 	}
 	pass(t, d.c)
-	told := func(r hostops.ControlRequest) bool { return startedAt(r, in.Branch, head3, "engine task final-turn") }
+	told := func(r hostops.ControlRequest) bool {
+		return startedAt(r, in.Branch, head3, "as the final acceptance task", in.Branch, head3, "references/delivery.md before working.")
+	}
 	if !slices.ContainsFunc(d.launchesOf(d.acc), func(base string) bool { return base == head3 }) || !slices.ContainsFunc(slices.Collect(maps.Values(d.h.launches)), told) {
 		t.Fatalf("the acceptance task started from %v, want %s, told to deliver the plan", d.launchesOf(d.acc), head3)
 	}
@@ -143,7 +163,7 @@ func TestConvertedPlanDispatchesTheRemainingAcceptanceTask(t *testing.T) {
 		pass(t, d.c)
 	}
 	for _, r := range d.h.launches {
-		if strings.Contains(r.Spawn.Kickoff, "engine task final-turn") && r.Spawn.Task == control.Number(d.acc.ID) {
+		if strings.Contains(r.Spawn.Kickoff, "as the final acceptance task") && r.Spawn.Task == control.Number(d.acc.ID) {
 			return
 		}
 	}

@@ -49,6 +49,12 @@ reads it). Docs cite verbs, not commands.
 
 ### 4. Quality gates
 
+For plan delivery, declare the focused command and its coverage, the
+unnarrowed full command, and required PR checks and publishers in
+`AGENTS.md`. The operator records the commands and check names before approval
+(`plan-delivery.md`). Restrict push-triggered workflows to branch patterns
+that exclude plan and task branches, so intermediate pushes incur no CI.
+
 A repository can opt into scoped refresh by putting the exact line
 `Engine refresh: ./dev test for` in its base branch's AGENTS.md (a plan
 task's: at the plan tip).
@@ -62,10 +68,10 @@ The exact line `Engine refresh: retain review` in the plan tip's AGENTS.md
 lets a plan task's refreshed candidate keep its review when it is Git's
 automatic merge of the reviewed one (`plan-integration.md`).
 
-- The lanes are listed in a registry (`lanes.tsv`). `./dev test` runs them in
-  parallel, with no fail-fast, and writes `.test-ai-results/summary.md`. **CI
-  runs the same command.** A lane CI cannot run runs locally, with its
-  evidence in the PR. Merge on green means local gates plus every CI check.
+- List lanes in `lanes.tsv`. `./dev test` runs them in parallel without
+  fail-fast and writes `.test-ai-results/summary.md`. **CI runs the same
+  command.** Record local-only lanes in the PR. Merge requires local
+  gates and all CI checks.
 - A rule that makes an agent involve the operator mid-task (agreeing lanes,
   approving a merge) blocks a hands-off run: Prepare finds it, and the
   operator changes or overrides it.

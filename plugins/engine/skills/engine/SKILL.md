@@ -35,7 +35,9 @@ skill's `review` mode.
    except where an override the operator agreed says otherwise.
 2. **Plans are never cited.** Plan and task IDs never appear in code, tests,
    docs, commit messages, PR titles or bodies.
-3. **One task = one session = one worktree = one PR.**
+3. **One task = one session = one worktree.** Task delivery opens one PR
+   per task. For plan delivery, load [the delivery workflow](references/delivery.md)
+   before planning or executing.
 4. **Server writes are versioned.** Read an item's current `version` before
    an edit or state change. Every write takes `--request-key <key>`; reuse
    the key when retrying an uncertain delivery.

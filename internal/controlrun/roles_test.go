@@ -54,6 +54,9 @@ func TestTaskRunsAtItsTierNotARole(t *testing.T) {
 		if req.Spawn.Model != "executor" || req.Spawn.Tier != "standard" || !strings.Contains(req.Spawn.Kickoff, "Reviewer model: reviewer, effort high.") {
 			t.Errorf("task spawn: tier %q model %q kickoff %s", req.Spawn.Tier, req.Spawn.Model, req.Spawn.Kickoff)
 		}
+		if req.BaseBranch != "" || req.BaseTip != "" || !strings.HasSuffix(req.Spawn.Kickoff, "Read the server plan-source reference before working.") {
+			t.Errorf("task delivery received a plan-delivery kickoff: %+v", req)
+		}
 	}
 	if len(h.launches) == 0 {
 		t.Fatal("no task launch")

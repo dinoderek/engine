@@ -106,7 +106,8 @@ finds fields by them.
   here. Each open question has one owner card. Another card that depends on
   the answer lists it under **Decided** as `<question>: per <owner card>`,
   and depends on the owner.
-- **Size:** one PR each. About 2000 added lines is a guide, not a limit.
+- **Size:** about 2000 added lines per task is a guide. Each task in
+  task delivery has its own PR.
 - **Tier,** by the judgement the card needs, not by what it changes:
   - `deep`: the acceptance task, and cards whose Open questions may lead to
     `review` rulings, that sit next to a hard-stop class, or that span
@@ -124,7 +125,10 @@ finds fields by them.
 1. Read the plan, its updates, the repo's `AGENTS.md`, and the code it
    touches. Reuse any card `engine task list <plan>` already shows.
 2. Draft every card. Add a final acceptance task that proves each objective
-   end to end and depends on every other task.
+   end to end. In task delivery it depends on every other task. In plan
+   delivery it is the sole terminal task and every other task of the
+   plan is its direct or transitive dependency. Omit task PR and merge
+   instructions from intermediate cards.
 3. **Write in two passes** (`server.md`, "Planner"): create every card,
    then add dependencies and owner card IDs.
 4. **Lint** with `engine lint <plan>` (cycles, outcome and tests, shared
