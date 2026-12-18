@@ -25,6 +25,10 @@ The kickoff names the mode. If it names none, run the default the repo's
 `review`: you are a reviewer, not a builder. Load `references/review.md` and
 follow only it.
 
+For plan delivery, the engine skill's
+[delivery workflow](../engine/references/delivery.md) replaces the
+task-PR, gate and refresh steps.
+
 ## Rules
 
 1. **Work from the target repo.** Read its `AGENTS.md` (or `CLAUDE.md`) and

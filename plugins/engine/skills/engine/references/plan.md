@@ -124,7 +124,10 @@ finds fields by them.
 1. Read the plan, its updates, the repo's `AGENTS.md`, and the code it
    touches. Reuse any card `engine task list <plan>` already shows.
 2. Draft every card. Add a final acceptance task that proves each objective
-   end to end and depends on every other task.
+   end to end. In task delivery it depends on every other task. In plan
+   delivery it is the sole terminal task and every other task of the
+   plan is its direct or transitive dependency. Omit task PR and merge
+   instructions from intermediate cards.
 3. **Write in two passes** (`server.md`, "Planner"): create every card,
    then add dependencies and owner card IDs.
 4. **Lint** with `engine lint <plan>` (cycles, outcome and tests, shared

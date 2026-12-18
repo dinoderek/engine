@@ -79,6 +79,30 @@ through mode changes and later repository changes. A plan without one takes
 its repository's on changing to plan delivery. Selecting plan delivery,
 for a repository or a plan, without a contract is a 409.
 
+### Sophia rollout
+
+The operator performs these steps on Sophia. Engine makes no automatic
+machine edits or live plan conversions. Keep the OS delivery default and
+founder fleet unchanged.
+
+1. Confirm push-triggered workflows exclude both the
+   `engine-delivery/` and task branch namespaces.
+2. On a plan branch, verify
+   `SOPHIA_GATE_BASE=<recorded-task-base> make test-impacted` before enabling
+   it. Check how it handles whole-tree guards alongside package selection.
+3. Use `engine repo gates` to record the selector plus changed tests and
+   required integration, security, contract, UI and migration checks as
+   focused. Use complete `make test` as full. Require `ci/tier1`,
+   `policy/guards` and `local-gate/make-test`, with the named contributor
+   publishing the required statuses on the actual reviewed final head.
+4. Record any repository override the intermediate workflow requires in
+   the plan before switching it. Obtain renewed approval after plan edits.
+5. Preview and convert one eligible pilot using “Changing a plan's mode”
+   above. Pick a plan with meaningful unstarted work, prefer one with no
+   open PRs, and exclude performance experiments that require independent
+   full controls.
+6. Repeat the preview for each further plan before converting it.
+
 ## Acceptance rule
 
 A plan in plan delivery has one acceptance task: its sole terminal task (no

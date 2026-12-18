@@ -336,15 +336,12 @@ func (c *Coordinator) hostFailed(plan, host, op string, err error) error {
 		fmt.Sprintf("Host %s refused the %s of %s's integration branch, so its integrations wait.", host, op, plan), err.Error(), ""))
 }
 
-// deliveryKickoff is what the kickoff adds for a task of a plan delivered
-// through its integration branch in; acceptance says it is the plan's
-// acceptance task, which goes on to deliver the plan.
+// deliveryKickoff names the task's role and recorded integration base.
 func deliveryKickoff(in *control.Integration, acceptance bool) string {
-	text := " Its plan is delivered through the integration branch " + in.Branch + ", and a new task branch starts from its tip " + in.Tip +
-		": deliver the reviewed commit with engine task integrate, never with a PR of its own. "
+	role := "task"
 	if acceptance {
-		return text + "As the plan's acceptance task, once integrated, take the finalisation turn with engine task final-turn " +
-			"and request the plan's final merge with merge-ready."
+		role = "final acceptance task"
 	}
-	return text + "Once integrated, tear down what you provisioned, keeping the worktree and branch, and run engine task cleaned."
+	return fmt.Sprintf(" For plan delivery as the %s (integration branch %s, recorded tip %s), read the engine skill's references/delivery.md before working.",
+		role, in.Branch, in.Tip)
 }

@@ -40,6 +40,9 @@ Follow `plan.md`, "Breakdown". On a resumed attempt, reuse the cards
 
 Follow the `build` skill, hands-off, with these changes replacing its merge step.
 
+- **Plan delivery.** If the kickoff names an integration branch, or the
+  parent plan's `delivery` is `plan`, read [the delivery workflow](delivery.md)
+  before working. It supersedes the task PR, refresh and merge steps below.
 - **Step 1.** The server opened the task's worktree: work there, create none.
 - **Step 2.** Also read the parent plan, `engine updates` for the task and the
   plan, and the card's and plan's `## Overrides`. A dependency not `done` is a
