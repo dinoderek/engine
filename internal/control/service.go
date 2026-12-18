@@ -13,6 +13,7 @@ import (
 // Service applies commands within one database transaction.
 type Service struct {
 	CheckWork func(Attempt) BranchStatus
+	BranchTip func(Item, string) string
 	Store     *Store
 	Now       func() time.Time
 	// Reconcile verifies the host before an operator ends an execution.
@@ -49,7 +50,7 @@ var readOps = []string{"conversion-preview", "get", "list", "plan-view", "update
 // Execute deduplicates successful writes by actor and caller-supplied request key.
 func (s Service) Execute(a Actor, r Request) (Response, error) {
 	if a.Role == "operator" && (r.Op == "conversion-preview" || r.Op == "delivery") {
-		s.CheckWork = s.checkedWork(r.ID)
+		s.checkConversion(r.ID)
 	}
 	checked := "" // the attempt's state the host check confirmed
 	if r.Op == "attempt-reconcile" {

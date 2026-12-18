@@ -176,3 +176,50 @@ func TestConversionRechecksPublishedHeadAndWaitVersion(t *testing.T) {
 	reject(t, s, op, r, 409)
 	call(t, s, op, applyMode(p, previewMode(t, s, p)))
 }
+
+func TestRevertChecksForLostIntegrationAcknowledgement(t *testing.T) {
+	s := service(t)
+	repo := gatedRepo(t, s, DeliveryPlan)
+	p := newPlan(t, s, repo.ID, "")
+	taskAfter(t, s, repo.ID, p.ID)
+	if err := s.RecordBranch(p.ID, head, head); err != nil {
+		t.Fatal(err)
+	}
+	remote := head
+	s.BranchTip = func(r Item, branch string) string {
+		if r.ID != repo.ID || branch != p.Integration.Branch {
+			t.Fatal(r, branch)
+		}
+		return remote
+	}
+	r := applyMode(p, previewMode(t, s, p))
+	for _, remote = range []string{"", strings.Repeat("a", 40)} {
+		if c := previewMode(t, s, p); len(c.Blockers) == 0 {
+			t.Fatal(c)
+		}
+		reject(t, s, op, r, 409)
+	}
+	remote = head
+	call(t, s, op, r)
+}
+
+func TestStoppedBeforeReportingPR(t *testing.T) {
+	s := service(t)
+	repo := gatedRepo(t, s, "")
+	p, a := repoPlanIn(t, s, repo.ID)
+	p = approve(t, s, p)
+	_, out := dispatch(t, s, a)
+	if err := s.SetAttempt(out.Attempt.ID, "running", "@1"); err != nil {
+		t.Fatal(err)
+	}
+	stopped := call(t, s, op, Request{Op: "task-stop", ID: a.ID})
+	if stopped.Item.PR != "" {
+		t.Fatal(stopped)
+	}
+	s.CheckWork = func(Attempt) BranchStatus { return BranchStatus{Head: head, Problem: "open PR " + good().PR} }
+	c := previewMode(t, s, p)
+	if !strings.Contains(strings.Join(c.Blockers, " "), good().PR) {
+		t.Fatal(c)
+	}
+	reject(t, s, op, applyMode(p, c), 409)
+}

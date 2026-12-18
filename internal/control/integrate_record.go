@@ -148,7 +148,7 @@ func integrationOf(tx *Tx, task string, request int) (Item, Update, bool, error)
 // settleIntegrated records in on item, now on plan's branch: any task but
 // the acceptance task, which goes on to deliver the plan, is done.
 func settleIntegrated(tx *Tx, item, plan Item, in TaskIntegration) {
-	if acceptance, _ := AcceptanceTask(tx.ItemsOfPlan(plan.ID)); acceptance != item.ID {
+	if acceptance, _ := planAcceptance(tx, plan); acceptance != item.ID {
 		item.State, item.Version, item.Integrated = "done", item.Version+1, &in
 		tx.PutItem(item)
 	}
@@ -189,7 +189,7 @@ func (s Service) RecordIntegrateTurn(task string, request int) error {
 func turn(tx *Tx, e QueueEntry, plan Item, now time.Time) {
 	e.Phase, e.TurnAt, e.Reason = QueueRefresh, now, "built on an old tip"
 	tx.PutQueueEntry(e)
-	acceptance, _ := AcceptanceTask(tx.ItemsOfPlan(plan.ID))
+	acceptance, _ := planAcceptance(tx, plan)
 	in := plan.Integration
 	rebuild := fmt.Sprintf("Rebuild your change as one commit whose sole parent is %s and check it with engine revalidate <reviewed-sha> %s", in.Tip, in.Tip)
 	if req := tx.update(e.Request); req.Evidence != nil && req.Evidence.Form == FormSync {

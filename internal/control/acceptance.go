@@ -6,13 +6,23 @@ import (
 	"strings"
 )
 
+// DeliveryTasks excludes work already delivered separately. The final
+// task is delivered with the plan and has no individual integration record.
+func DeliveryTasks(plan Item, tasks []Item) []Item {
+	return slices.DeleteFunc(slices.Clone(tasks), func(t Item) bool {
+		return t.State == "done" && t.Integrated == nil && (plan.Delivered == nil || plan.Delivered.Task != t.ID)
+	})
+}
+
+func planAcceptance(tx *Tx, plan Item) (string, error) {
+	return AcceptanceTask(DeliveryTasks(plan, tx.ItemsOfPlan(plan.ID)))
+}
+
 // AcceptanceTask returns the acceptance task of a plan's tasks: its sole
 // terminal task, one no other task of the plan depends on, which every other
 // task blocks, directly or through others. Dependencies on tasks outside
 // tasks are ignored. The error says why there is none.
 func AcceptanceTask(tasks []Item) (string, error) {
-	// Already delivered tasks are outside the remaining graph. Integrated tasks still participate.
-	tasks = slices.DeleteFunc(slices.Clone(tasks), func(t Item) bool { return t.State == "done" && t.Integrated == nil })
 	if len(tasks) == 0 {
 		return "", fmt.Errorf("the plan has no tasks")
 	}

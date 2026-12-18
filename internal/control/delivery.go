@@ -250,7 +250,7 @@ func requireAcceptance(tx *Tx, plan Item) error {
 	if EffectiveDelivery(plan) != DeliveryPlan {
 		return nil
 	}
-	if _, err := AcceptanceTask(tx.ItemsOfPlan(plan.ID)); err != nil {
+	if _, err := planAcceptance(tx, plan); err != nil {
 		return problem(409, "plan delivery needs one acceptance task: %v", err)
 	}
 	return nil

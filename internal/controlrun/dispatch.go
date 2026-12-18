@@ -473,20 +473,3 @@ func dispatchGone(status hostops.Status, name string, at control.Attempt) error 
 func refuseReconcile(format string, args ...any) error {
 	return &control.Problem{Status: 409, Reason: control.ReasonReconcileRefused, Message: fmt.Sprintf(format, args...)}
 }
-
-// CheckWork probes the original host. Unknown results block conversion.
-func (c *Coordinator) CheckWork(at control.Attempt) control.BranchStatus {
-	cfg, _, err := c.configuration()
-	if err != nil {
-		return control.BranchStatus{}
-	}
-	h, ok := cfg.Hosts[at.Host]
-	if !ok || at.Branch == "" {
-		return control.BranchStatus{}
-	}
-	work, err := remote.CheckWork(c.Client(h), at.RunID, at.Branch)
-	if err != nil {
-		return control.BranchStatus{}
-	}
-	return control.BranchStatus{Head: work.Head, Problem: work.Problem}
-}

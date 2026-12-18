@@ -1,6 +1,7 @@
 package hostops
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -60,5 +61,27 @@ func CheckWork(d Deps, runID, branch string) (Work, error) {
 	case remote != head+"\t"+ref:
 		issues = append(issues, "unpublished or divergent branch")
 	}
+	if issue := openPR(d, rec); issue != "" {
+		issues = append(issues, issue)
+	}
 	return Work{Head: head, Problem: strings.Join(issues, ", ")}, nil
+}
+
+// The session may have stopped after opening a PR but before reporting it.
+func openPR(d Deps, rec session.Record) string {
+	const unknown = "open PRs unread"
+	if _, err := session.ParseRepo(rec.Repo); err != nil {
+		return unknown
+	}
+	raw, err := d.Run(d.Home, nil, "gh", "pr", "list", "-R", rec.Repo, "--state", "open", "--head", rec.Branch, "--json", "url")
+	var prs []struct {
+		URL string `json:"url"`
+	}
+	if err != nil || json.Unmarshal([]byte(raw), &prs) != nil || prs == nil {
+		return unknown
+	}
+	if len(prs) > 0 {
+		return "open PR " + prs[0].URL
+	}
+	return ""
 }

@@ -197,12 +197,22 @@ func TestConversionWorkOverSSHAndLocally(t *testing.T) {
 	gitOut(t, work, "init", "--quiet", "--initial-branch=task")
 	gitOut(t, work, "remote", "add", "origin", bare)
 	gitOut(t, work, "commit", "--quiet", "--allow-empty", "-m", "init")
-	d := hostops.Deps{Home: t.TempDir(), Run: realGit, Tmux: &session.Tmux{Run: func(string, ...string) (string, error) { return "@1 %1 0 other", nil }}}
+	prs := "[]"
+	run := func(dir string, env []string, name string, args ...string) (string, error) {
+		if name == "gh" {
+			if strings.Join(args, " ") != "pr list -R o/r --state open --head task --json url" {
+				return "", errors.New("wrong PR query")
+			}
+			return prs, nil
+		}
+		return realGit(dir, env, name, args...)
+	}
+	d := hostops.Deps{Home: t.TempDir(), Run: run, Tmux: &session.Tmux{Run: func(string, ...string) (string, error) { return "@1 %1 0 other", nil }}}
 	dir, err := session.RunDir(d.Home, "demo-run")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := session.WriteRecord(dir, session.Record{RunID: "demo-run", Name: "demo", Control: true, Branch: "task", Worktree: work}); err != nil {
+	if err := session.WriteRecord(dir, session.Record{RunID: "demo-run", Repo: "o/r", Name: "demo", Control: true, Branch: "task", Worktree: work}); err != nil {
 		t.Fatal(err)
 	}
 	check := func(want string) {
@@ -217,6 +227,11 @@ func TestConversionWorkOverSSHAndLocally(t *testing.T) {
 	check("unpublished or divergent branch")
 	gitOut(t, work, "push", "--quiet", "origin", "task")
 	check("")
+	prs = `[{"url":"open"}]`
+	check("open PR open")
+	prs = "null"
+	check("open PRs unread")
+	prs = "[]"
 	if err := os.WriteFile(filepath.Join(work, "new"), []byte("change"), 0600); err != nil {
 		t.Fatal(err)
 	}

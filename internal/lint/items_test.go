@@ -86,3 +86,19 @@ func TestPlanFindsTheCyclesPlanDeliveryMakes(t *testing.T) {
 		t.Errorf("task delivery: %q", got)
 	}
 }
+
+func TestDeliveredAcceptanceRemainsInConvertedGraph(t *testing.T) {
+	plan := control.Item{Delivery: control.DeliveryPlan, State: "done", Delivered: &control.PlanDelivery{Task: "t4"}}
+	prior, final := item(1, ""), item(4, "")
+	prior.State, final.State = "done", "done"
+	if got := Plan(plan, []control.Item{prior, final}, nil); len(got) != 0 {
+		t.Fatal(got)
+	}
+	a, b := item(2, ""), item(3, "")
+	a.State, b.State = "done", "done"
+	a.Integrated, b.Integrated = &control.TaskIntegration{}, &control.TaskIntegration{}
+	final.Depends = []string{a.ID, b.ID}
+	if got := Plan(plan, []control.Item{prior, a, b, final}, nil); len(got) != 0 {
+		t.Fatal(got)
+	}
+}

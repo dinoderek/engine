@@ -32,14 +32,20 @@ type BranchStatus struct {
 	Problem string `json:"problem,omitempty"`
 }
 
-// checkedWork runs host reads outside the writer. Only an identical attempt
+// checkConversion runs host reads outside the writer. Only an identical attempt
 // can reuse its result inside the transaction. Missing results fail closed.
-func (s Service) checkedWork(id string) func(Attempt) BranchStatus {
+func (s *Service) checkConversion(id string) {
+	var repo Item
+	var branch, tip string
 	results := map[Attempt]BranchStatus{}
 	var attempts []Attempt
 	err := s.Store.Read(context.Background(), func(tx *Tx) error {
-		if p, ok := tx.Item(id); !ok || p.Kind != "plan" {
+		p, ok := tx.Item(id)
+		if !ok || p.Kind != "plan" {
 			return nil
+		}
+		if in := p.Integration; in != nil && in.Base != "" && !in.Integrated() {
+			repo, branch = tx.item(p.Repo), in.Branch
 		}
 		for _, t := range tx.ItemsOfPlan(id) {
 			if t.State != "done" {
@@ -55,7 +61,16 @@ func (s Service) checkedWork(id string) func(Attempt) BranchStatus {
 			}
 		}
 	}
-	return func(at Attempt) BranchStatus { return results[at] }
+	s.CheckWork = func(at Attempt) BranchStatus { return results[at] }
+	if err == nil && branch != "" && s.BranchTip != nil {
+		tip = s.BranchTip(repo, branch)
+	}
+	s.BranchTip = func(r Item, b string) string {
+		if r.ID == repo.ID && r.Version == repo.Version && branch == b {
+			return tip
+		}
+		return ""
+	}
 }
 
 func (s Service) preview(tx *Tx, a Actor, id string) (Response, error) {
@@ -82,6 +97,11 @@ func (s Service) conversion(tx *Tx, p Item) Conversion {
 	}
 	if p.State == "done" || p.Integration.Integrated() {
 		c.block("delivery is fixed after integration or completion")
+	}
+	if in := p.Integration; in != nil && in.Base != "" && !in.Integrated() {
+		if in.Missing || in.Tip != in.Base || s.BranchTip == nil || s.BranchTip(repo, in.Branch) != in.Base {
+			c.block("integration branch unread or no longer at its base")
+		}
 	}
 	if c.ApprovalRequired {
 		if _, ok := tx.LatestUpdate(p.ID, "approve"); ok {
@@ -112,7 +132,7 @@ func (c *Conversion) target(tx *Tx, p Item, tasks []Item) {
 		c.Gates, c.Branch = p.Gates, p.Integration.Branch
 	}
 	if len(tasks) > 0 || p.State == "planned" {
-		id, err := AcceptanceTask(tasks)
+		id, err := AcceptanceTask(DeliveryTasks(p, tasks))
 		if err != nil {
 			c.block("plan delivery needs one acceptance task: " + err.Error())
 		}

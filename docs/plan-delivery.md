@@ -51,7 +51,7 @@ tasks, active attempts and any recorded PR on unfinished work prevent
 conversion. Check cards for task PR and merge directions. Common phrases
 block conversion until edited. For each remaining attempt that could have
 launched, the host's `check-work` requires a closed session, clean checkout
-and identical branch tip on origin. Missing evidence blocks the switch.
+and identical branch tip on origin. It queries GitHub for open PRs by branch even without a recorded PR. Missing evidence blocks the switch.
 
 Preview again. Apply with `engine plan delivery <plan> --delivery plan
 --version <version> --snapshot <snapshot> --request-key <key>`. The server
@@ -59,7 +59,7 @@ rechecks hosts and validates the preview against current records in one
 write. A stale snapshot returns 409. Use the same procedure with
 `--delivery task` to revert before integration. The snapshot is optional
 for revert and empty unplanned plans. Completion or integration fixes the
-mode.
+mode. A provisioned branch must still be at its recorded base on origin, even if no integration was acknowledged.
 
 The delivery update keeps tasks, priority, waits and approval intact.
 An edited plan needs renewed approval before dispatch. Delivered tasks
