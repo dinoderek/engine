@@ -50,7 +50,7 @@ var readOps = []string{"conversion-preview", "get", "list", "plan-view", "update
 // Execute deduplicates successful writes by actor and caller-supplied request key.
 func (s Service) Execute(a Actor, r Request) (Response, error) {
 	if a.Role == "operator" && (r.Op == "conversion-preview" || r.Op == "delivery") {
-		s.checkConversion(r.ID)
+		s.checkConversion(r)
 	}
 	checked := "" // the attempt's state the host check confirmed
 	if r.Op == "attempt-reconcile" {

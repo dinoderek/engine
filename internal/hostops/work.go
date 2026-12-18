@@ -31,7 +31,7 @@ func CheckWork(d Deps, runID, branch string) (Work, error) {
 	}
 	var issues []string
 	for _, w := range windows {
-		if w.Name == rec.Name && !w.Dead {
+		if (w.Name == rec.Name || w.ID == windowID(rec.Tmux)) && !w.Dead {
 			issues = append(issues, "window still live")
 		}
 	}

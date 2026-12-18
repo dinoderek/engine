@@ -174,7 +174,12 @@ func TestConversionRechecksPublishedHeadAndWaitVersion(t *testing.T) {
 	r = applyMode(p, previewMode(t, s, p))
 	approve(t, s, wait)
 	reject(t, s, op, r, 409)
-	call(t, s, op, applyMode(p, previewMode(t, s, p)))
+	fresh := applyMode(p, previewMode(t, s, p))
+	first := call(t, s, op, fresh)
+	s.CheckWork = func(Attempt) BranchStatus { t.Fatal("replay contacted host"); return BranchStatus{} }
+	if !reflect.DeepEqual(first, call(t, s, op, fresh)) {
+		t.Fatal("receipt changed")
+	}
 }
 
 func TestRevertChecksForLostIntegrationAcknowledgement(t *testing.T) {

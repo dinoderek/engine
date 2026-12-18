@@ -34,7 +34,8 @@ type BranchStatus struct {
 
 // checkConversion runs host reads outside the writer. Only an identical attempt
 // can reuse its result inside the transaction. Missing results fail closed.
-func (s *Service) checkConversion(id string) {
+func (s *Service) checkConversion(request Request) {
+	id := request.ID
 	var repo Item
 	var branch, tip string
 	results := map[Attempt]BranchStatus{}
@@ -44,14 +45,15 @@ func (s *Service) checkConversion(id string) {
 		if !ok || p.Kind != "plan" {
 			return nil
 		}
+		// A successful delivery increments the plan version. Its retry goes
+		// straight to normal receipt replay without contacting hosts.
+		if request.Op == "delivery" && request.Version != p.Version {
+			return nil
+		}
 		if in := p.Integration; in != nil && in.Base != "" && !in.Integrated() {
 			repo, branch = tx.item(p.Repo), in.Branch
 		}
-		for _, t := range tx.ItemsOfPlan(id) {
-			if t.State != "done" {
-				attempts = append(attempts, tx.AttemptsFor(t.ID)...)
-			}
-		}
+		attempts = remainingAttempts(tx, id)
 		return nil
 	})
 	if err == nil && s.CheckWork != nil {
@@ -235,4 +237,14 @@ func (g conversionGraph) item(id string) Item {
 	it := g.overlay.item(id)
 	g.versions[id] = it.Version
 	return it
+}
+
+func remainingAttempts(tx *Tx, id string) []Attempt {
+	var attempts []Attempt
+	for _, t := range tx.ItemsOfPlan(id) {
+		if t.State != "done" {
+			attempts = append(attempts, tx.AttemptsFor(t.ID)...)
+		}
+	}
+	return attempts
 }

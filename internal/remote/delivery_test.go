@@ -207,12 +207,13 @@ func TestConversionWorkOverSSHAndLocally(t *testing.T) {
 		}
 		return realGit(dir, env, name, args...)
 	}
-	d := hostops.Deps{Home: t.TempDir(), Run: run, Tmux: &session.Tmux{Run: func(string, ...string) (string, error) { return "@1 %1 0 other", nil }}}
+	windows := "@1 %1 0 other"
+	d := hostops.Deps{Home: t.TempDir(), Run: run, Tmux: &session.Tmux{Run: func(string, ...string) (string, error) { return windows, nil }}}
 	dir, err := session.RunDir(d.Home, "demo-run")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := session.WriteRecord(dir, session.Record{RunID: "demo-run", Repo: "o/r", Name: "demo", Control: true, Branch: "task", Worktree: work}); err != nil {
+	if err := session.WriteRecord(dir, session.Record{RunID: "demo-run", Tmux: "engine:@2", Repo: "o/r", Name: "demo", Control: true, Branch: "task", Worktree: work}); err != nil {
 		t.Fatal(err)
 	}
 	check := func(want string) {
@@ -226,6 +227,10 @@ func TestConversionWorkOverSSHAndLocally(t *testing.T) {
 	}
 	check("unpublished or divergent branch")
 	gitOut(t, work, "push", "--quiet", "origin", "task")
+	check("")
+	windows = "@2 %2 0 renamed"
+	check("window still live")
+	windows = "@2 %2 1 renamed"
 	check("")
 	prs = `[{"url":"open","state":"OPEN"}]`
 	check("open PR open")
