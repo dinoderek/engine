@@ -6,7 +6,6 @@ package controlrun
 import (
 	"context"
 	"fmt"
-
 	"sync"
 	"time"
 
@@ -38,12 +37,12 @@ type Coordinator struct {
 	// Ready, when set, probes each host's readiness for each coordinated
 	// repo; placement then skips a host until its probe passes.
 	Ready *Readiness
+	// allowed selects the tasks in the current priority turn.
+	allowed map[string]bool
 	// notesDue is true until this pass has posted its readiness notes, and
 	// limitsDue until it has settled its limit and refused-launch questions.
-	waited, nextWait map[string]time.Time
-	allowed          map[string]bool
-	notesDue         bool
-	limitsDue        bool
+	notesDue  bool
+	limitsDue bool
 	// outage is a server outage whose wake is not yet done; keepOutage is
 	// set by a pass that could not wake every session it should.
 	outage     *outage
@@ -99,9 +98,6 @@ func (c *Coordinator) reconcilePass(ctx context.Context) error {
 		return err
 	}
 	ids, repos, err := c.coordinated()
-	if err == nil && len(ids) == 0 {
-		c.waited = nil
-	}
 	if err != nil || len(ids) == 0 {
 		return err
 	}
@@ -118,7 +114,6 @@ func (c *Coordinator) reconcilePass(ctx context.Context) error {
 		return err
 	}
 	c.limitsDue = true
-	c.nextWait = map[string]time.Time{}
 	for _, t := range ids {
 		c.allowed = t.allowed
 		if t.later {
@@ -130,7 +125,6 @@ func (c *Coordinator) reconcilePass(ctx context.Context) error {
 			return err
 		}
 	}
-	c.waited = c.nextWait
 	return nil
 }
 
@@ -139,7 +133,7 @@ func (c *Coordinator) reconcilePass(ctx context.Context) error {
 func (c *Coordinator) coordinated() (ids []turn, repos []control.Item, err error) {
 	err = read(c.Service.Store, func(tx *control.Tx) error {
 		roots := tx.CoordinatedItems()
-		ids = schedule(tx, roots, c.waited, c.now())
+		ids = schedule(tx, roots)
 		seen := map[string]bool{}
 		for _, root := range roots {
 			if repo, _ := tx.Item(root.Repo); repo.ID != "" && !seen[repo.ID] {
@@ -196,11 +190,8 @@ func (c *Coordinator) decideAndApply(ctx context.Context, tx *control.Tx, id str
 	if err := tx.Err(); err != nil {
 		return err
 	}
-	c.Board.RecordWaits(v)
-	if c.nextWait != nil {
-		c.observeWait(v)
-	}
 	v.Allowed = c.allowed
+	c.Board.RecordWaits(v, false)
 	acts := reconcile.Decide(v)
 	if err := c.keepObservations(v); err != nil {
 		return err

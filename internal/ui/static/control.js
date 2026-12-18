@@ -14,7 +14,7 @@ window.engine.control = function (ctx) {
   // page read, whether it asks first, and what it does, in a sentence.
   const OPS = {
     priority: { text: "Set priority", path: (id) => "/api/items/" + id + "/priority", versioned: true, confirm: true, done: "Priority saved.",
-      effect: "P0 starts first, then P1 and P2. Waiting work gains one level per hour. Running sessions keep their slots." },
+      effect: "P0 starts first, then P1 and P2. Prerequisites temporarily share the priority they unblock. Waiting does not raise priority. Running sessions keep their slots." },
     approve: { text: "Approve", path: (id) => "/api/plans/" + id + "/approve", versioned: true, confirm: true, done: "Approved.",
       effect: "Marks this version of the plan approved. Nothing starts until you run it, and an edit to the plan withdraws the approval." },
     run: { text: "Run", path: (id) => "/api/plans/" + id + "/run", done: "Coordination started." },

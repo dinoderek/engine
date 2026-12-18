@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/dinoderek/engine/internal/control"
+	"github.com/dinoderek/engine/internal/reconcile"
 )
 
 func priorityPlan(t *testing.T, c *Coordinator, repo, priority string) control.Item {
@@ -33,26 +34,75 @@ func TestDispatchPriorityAcrossPlans(t *testing.T) {
 	}
 }
 
-func TestPriorityDependencyAndAge(t *testing.T) {
+func TestWaitingNeverChangesPriority(t *testing.T) {
+	c, h, repo, _, base := setup(t)
+	h.status.FreeSlots = 0
+	pass(t, c)
+	pass(t, c)
+	now := c.now()
+	c.Service.Now = func() time.Time { return now.Add(24 * time.Hour) }
+	other := priorityPlan(t, c, repo.ID, "P1")
+	mid := priorityTask(t, c, other, "")
+	execute(t, c.Service, control.Request{Op: "run", ID: other.ID})
+	pass(t, c)
+	h.status.FreeSlots = 1
+	pass(t, c)
+	st, _ := snapshotOf(c.Service.Store)
+	if st.Items[mid.ID].Attempt == "" || st.Items[base.ID].Attempt != "" {
+		t.Fatal("only the ready P1 task should start before the older P2 task")
+	}
+}
+
+func TestWaitReasonsAcrossTurns(t *testing.T) {
+	board := &HostBoard{}
+	board.waits = map[string]map[string]keyWait{"plan": {"first": {version: 1, reason: "busy"}}}
+	v := reconcile.View{Root: reconcile.Item{Item: control.Item{ID: "plan"}}}
+	first := control.Item{ID: "first", Plan: "plan", Version: 1}
+	board.RecordWaits(v, true)
+	if board.PlacementWait(first) != "busy" {
+		t.Fatal("lost earlier wait")
+	}
+	board.RecordWaits(v, false)
+	if board.PlacementWait(first) != "" {
+		t.Fatal("kept stale wait")
+	}
+}
+
+// Create the younger plan's task first. Ties use plan creation order even
+// when task numbers, last edits and the order of run requests disagree.
+func TestEqualPriorityStartsOldestPlan(t *testing.T) {
+	c, h, repo, _, _ := setup(t)
+	older := priorityPlan(t, c, repo.ID, "P2")
+	newer := priorityPlan(t, c, repo.ID, "P1")
+	firstTask := priorityTask(t, c, newer, "")
+	secondTask := priorityTask(t, c, older, "")
+	execute(t, c.Service, control.Request{Op: "run", ID: newer.ID})
+	older = execute(t, c.Service, control.Request{Op: "run", ID: older.ID})
+	execute(t, c.Service, control.Request{Op: "priority", ID: older.ID, Version: older.Version, Item: control.Item{Priority: "P1"}})
+	h.status.FreeSlots = 1
+	pass(t, c)
+	pass(t, c)
+	st, _ := snapshotOf(c.Service.Store)
+	if st.Items[secondTask.ID].Attempt == "" || st.Items[firstTask.ID].Attempt != "" {
+		t.Fatal("the older P1 plan should win the only slot")
+	}
+}
+
+func TestBlockingWorkInheritsDispatchRankOnly(t *testing.T) {
 	c, _, repo, p, base := setup(t)
 	middle := priorityTask(t, c, p, "", base.ID)
 	top := priorityTask(t, c, p, "", middle.ID)
 	waiting := priorityPlan(t, c, repo.ID, "P0")
 	execute(t, c.Service, control.Request{Op: "run", ID: waiting.ID, Item: control.Item{After: []string{top.ID}}})
-	if err := read(c.Service.Store, func(tx *control.Tx) error {
-		root, _ := tx.Item(p.ID)
-		root.State = "planned"
-		now := c.now()
-		turns := schedule(tx, []control.Item{root}, nil, now)
-		if len(turns) != 1 || turns[0].rank != 0 || !turns[0].allowed[base.ID] {
-			t.Fatal(turns)
+	pass(t, c)
+	check := func(want int) {
+		t.Helper()
+		turns, _, err := c.coordinated()
+		if err != nil || len(turns) != 1 || turns[0].rank != want || !turns[0].allowed[base.ID] {
+			t.Fatalf("got %+v, %v", turns, err)
 		}
-		aged := schedule(tx, []control.Item{root}, map[string]time.Time{base.ID: now.Add(-3 * time.Hour)}, now)
-		if len(aged) != 2 || aged[0].rank != -1 || !aged[0].allowed[base.ID] || !aged[1].later {
-			t.Fatal(aged)
-		}
-		return nil
-	}); err != nil {
-		t.Fatal(err)
 	}
+	check(0)
+	execute(t, c.Service, control.Request{Op: "stop", ID: waiting.ID})
+	check(2)
 }

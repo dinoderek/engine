@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"slices"
-	"time"
 
 	"github.com/dinoderek/engine/internal/control"
 	"github.com/dinoderek/engine/internal/hosts"
@@ -33,7 +32,7 @@ func rank(value string) int {
 
 // schedule propagates urgency towards unfinished prerequisites, including
 // plans waiting via --after. A dependency never starts a stopped plan.
-func schedule(tx *control.Tx, roots []control.Item, waited map[string]time.Time, now time.Time) []turn {
+func schedule(tx *control.Tx, roots []control.Item) []turn {
 	items := map[string]control.Item{}
 	children := map[string][]string{}
 	for _, p := range append(slices.Clone(roots), tx.WaitingPlans()...) {
@@ -47,11 +46,7 @@ func schedule(tx *control.Tx, roots []control.Item, waited map[string]time.Time,
 	}
 	ranks := map[string]int{}
 	for id, it := range items {
-		r := rank(cmp.Or(it.Priority, items[it.Plan].Priority))
-		if since, ok := waited[id]; ok {
-			r -= int(now.Sub(since) / time.Hour)
-		}
-		ranks[id] = r
+		ranks[id] = rank(cmp.Or(it.Priority, items[it.Plan].Priority))
 	}
 	// A wait on a plan needs its tasks, even ones with lower overrides.
 	// A wait on a task only needs that task and its prerequisites.
@@ -97,6 +92,7 @@ func turns(roots []control.Item, children map[string][]string, ranks map[string]
 			out = append(out, turn{plan: p.ID, rank: r, allowed: allowed})
 		}
 	}
+	// Plan IDs are assigned on creation and survive edits and restarts.
 	slices.SortFunc(out, func(a, b turn) int {
 		return cmp.Or(cmp.Compare(a.rank, b.rank), cmp.Compare(control.Number(a.plan), control.Number(b.plan)))
 	})
@@ -108,16 +104,6 @@ func turns(roots []control.Item, children map[string][]string, ranks map[string]
 	return out
 }
 
-func (c *Coordinator) observeWait(v reconcile.View) {
-	for _, id := range reconcile.WaitingStarts(v) {
-		since, ok := c.waited[id]
-		if !ok {
-			since = v.Now
-		}
-		c.nextWait[id] = since
-	}
-}
-
 func (c *Coordinator) laterTurn(ctx context.Context, t turn, cfg *hosts.Config, local hosts.Host) error {
 	fleet := c.fleet(cfg, local)
 	return read(c.Service.Store, func(tx *control.Tx) error {
@@ -127,6 +113,7 @@ func (c *Coordinator) laterTurn(ctx context.Context, t turn, cfg *hosts.Config, 
 			return tx.Err()
 		}
 		v.Allowed = t.allowed
+		c.Board.RecordWaits(v, true)
 		for _, a := range reconcile.Starts(v) {
 			if ctx.Err() != nil {
 				return ctx.Err()

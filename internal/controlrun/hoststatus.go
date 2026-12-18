@@ -1,6 +1,7 @@
 package controlrun
 
 import (
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -53,8 +54,8 @@ func (b *HostBoard) Record(tx *control.Tx, fleet reconcile.Fleet, ready *Readine
 	b.last = snap
 }
 
-// RecordWaits replaces one plan's placement reasons.
-func (b *HostBoard) RecordWaits(v reconcile.View) {
+// RecordWaits collects a plan's placement reasons across dispatch turns.
+func (b *HostBoard) RecordWaits(v reconcile.View, later bool) {
 	if b == nil {
 		return
 	}
@@ -67,6 +68,9 @@ func (b *HostBoard) RecordWaits(v reconcile.View) {
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	if later {
+		maps.Copy(waits, b.waits[v.Root.ID])
+	}
 	if len(waits) == 0 {
 		delete(b.waits, v.Root.ID)
 		return

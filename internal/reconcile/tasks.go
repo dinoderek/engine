@@ -132,18 +132,3 @@ func upstream(edges map[string][]string, from string) []string {
 
 // Starts returns only placement actions for a later dispatch turn.
 func Starts(v View) []Action { return place(v) }
-
-// WaitingStarts counts time ready for dispatch, excluding holds and live work.
-func WaitingStarts(v View) []string {
-	if v.Root.State == "approved" && len(v.Tasks) == 0 && v.Root.Question == 0 && v.Root.Session == nil {
-		return []string{v.Root.ID}
-	}
-	if v.Root.State != "planned" || len(v.Lint) > 0 {
-		return nil
-	}
-	var out []string
-	for _, t := range ready(v) {
-		out = append(out, t.ID)
-	}
-	return out
-}

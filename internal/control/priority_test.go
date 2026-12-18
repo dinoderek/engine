@@ -20,3 +20,21 @@ func TestPriorityGuards(t *testing.T) {
 	r.ID, r.Version, r.Item.Priority = repo.ID, repo.Version, "P1"
 	reject(t, s, op, r, 400)
 }
+
+func TestPriorityCannotInvalidateALaunchRefusal(t *testing.T) {
+	s := service(t)
+	task, at := coordinatedDispatch(t, s)
+	version, err := s.CheckDispatch(task.ID, at.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := Request{Op: "priority", ID: task.ID, Version: version, Item: Item{Priority: "P0"}}
+	reject(t, s, op, r, 409)
+	got := refuse(t, s, Refusal{Attempt: at.ID, Version: version, Cause: "transient", Reason: "busy"})
+	if got.Launching || got.Unresolved {
+		t.Fatal(got)
+	}
+	if updated := call(t, s, op, r).Item; updated.Priority != "P0" || updated.Attempt != at.ID {
+		t.Fatal(updated)
+	}
+}
