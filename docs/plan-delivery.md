@@ -40,17 +40,32 @@ commands is a 400, and so is any integration branch.
 
 ## Changing a plan's mode
 
-A change is its own `delivery` update. It keeps the approval, the state,
-`--after` waits, the priority and every other field. A change to the mode a
-repository or plan already has is a 409, and so is a plan's change when it:
+Run `engine plan preview <plan>` as operator. This read previews the
+opposite mode. Inspect delivered and remaining tasks, stale instructions,
+approval, acceptance, gates, branch and blockers. Stop active dispatch with
+`engine plan stop <plan>` and let sessions finish. A waiting plan already
+has dispatch off. Stopping it clears its waits.
 
-- is done;
-- has an integrated commit: its integration tip is past its base;
-- has work in flight: an active execution, or a task running, in review, at
-  a hard stop or in the merge queue.
+Resolve questions and queued work first. Running, in-review or blocked
+tasks, active attempts and any recorded PR on unfinished work prevent
+conversion. Check cards for task PR and merge directions. Common phrases
+block conversion until edited. For each remaining attempt that could have
+launched, the host's `check-work` requires a closed session, clean checkout
+and identical branch tip on origin. Missing evidence blocks the switch.
 
-A change to plan delivery also needs a gate contract (below), and, once the
-plan is `planned`, its acceptance task.
+Preview again. Apply with `engine plan delivery <plan> --delivery plan
+--version <version> --snapshot <snapshot> --request-key <key>`. The server
+rechecks hosts and validates the preview against current records in one
+write. A stale snapshot returns 409. Use the same procedure with
+`--delivery task` to revert before integration. The snapshot is optional
+for revert and empty unplanned plans. Completion or integration fixes the
+mode.
+
+The delivery update keeps tasks, priority, waits and approval intact.
+An edited plan needs renewed approval before dispatch. Delivered tasks
+remain done and satisfy external consumers. Only remaining tasks, including
+integrated ones, participate in acceptance. Conversion creates no remote
+ref.
 
 ## Gate contract
 

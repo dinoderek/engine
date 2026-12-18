@@ -284,6 +284,7 @@ type Actor struct {
 
 // Request is the versioned command envelope shared by HTTP and the CLI.
 type Request struct {
+	Snapshot      string `json:"snapshot,omitempty"`
 	Op            string `json:"op"`
 	Key           string `json:"key,omitempty"`
 	ID            string `json:"id,omitempty"`
@@ -326,13 +327,14 @@ type Request struct {
 
 // Response contains one operation's result. Credentials are only returned at dispatch.
 type Response struct {
-	Item     *Item        `json:"item,omitempty"`
-	Items    []Item       `json:"items,omitempty"`
-	Updates  []Update     `json:"updates,omitempty"`
-	Attempt  *Attempt     `json:"attempt,omitempty"`
-	Attempts []Attempt    `json:"attempts,omitempty"`
-	Queue    []QueueEntry `json:"queue,omitempty"`
-	Sessions []SessionRow `json:"sessions,omitempty"`
+	Conversion *Conversion  `json:"conversion,omitempty"`
+	Item       *Item        `json:"item,omitempty"`
+	Items      []Item       `json:"items,omitempty"`
+	Updates    []Update     `json:"updates,omitempty"`
+	Attempt    *Attempt     `json:"attempt,omitempty"`
+	Attempts   []Attempt    `json:"attempts,omitempty"`
+	Queue      []QueueEntry `json:"queue,omitempty"`
+	Sessions   []SessionRow `json:"sessions,omitempty"`
 	// Questions are the statuses of an item's questions, as an updates read
 	// of one item returns them. It is present, even empty, in every such
 	// read, which tells a client the server sends statuses.

@@ -85,3 +85,25 @@ func TestLintNamesPlanDeliverysAcceptanceRule(t *testing.T) {
 		}
 	}
 }
+
+func TestConversionCLI(t *testing.T) {
+	e, _ := environment(t)
+	repo := command(t, e, "repo", "add", "--title", "Demo", "--slug", "owner/demo", "--remote", "remote").Item
+	command(t, e, "repo", "gates", repo.ID, "--version", "1", "--focused", "fast", "--full", "all")
+	p := command(t, e, "plan", "create", "--repo", repo.ID, "--title", "Demo").Item
+	task := command(t, e, "task", "create", "--repo", repo.ID, "--plan", p.ID, "--title", "Build").Item
+	c := command(t, e, "plan", "preview", p.ID).Conversion
+	if c.Acceptance != task.ID || c.Snapshot == "" || c.Branch == "" {
+		t.Fatal(c)
+	}
+	args := []string{"plan", "delivery", p.ID, "--delivery", "plan", "--version", itoa(c.Version), "--snapshot"}
+	if code := Main(append(args, "old"), e); code != 1 {
+		t.Fatal(code)
+	}
+	if command(t, e, append(args, c.Snapshot)...).Item.Integration.Branch != c.Branch {
+		t.Fatal("branch changed")
+	}
+	if code := Main([]string{"plan", "preview"}, e); code != 2 {
+		t.Fatal(code)
+	}
+}

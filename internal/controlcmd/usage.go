@@ -8,7 +8,8 @@ const Usage = "engine serve\n" +
 	"engine repo edit <id> --version <n> --requires <cap>,…   (replaces them)\n" +
 	"engine plan|task edit <id> --version <n> --priority P0|P1|P2 (tasks also accept inherit)\n" +
 	"engine plan create --repo <id> --title <text> --body-file <path|-> [--priority P0|P1|P2] [--delivery task|plan]\n" +
-	"engine repo|plan delivery <id> --version <n> --delivery task|plan\n" +
+	"engine plan preview <id>\n" +
+	"engine repo|plan delivery <id> --version <n> --delivery task|plan [--snapshot <hash>]\n" +
 	"engine repo gates <id> --version <n> --focused <command> --full <command> [--check <name>]...   (replaces them)\n" +
 	"engine task create --repo <id> --plan <id> --title <text> --body-file <path|-> [--priority P0|P1|P2] [--harness <harness> [--api-key-name <name>]]\n" +
 	"engine plan show|list|edit|approve|state|stop <id> [--version <n>] [--state <state>]\n" +

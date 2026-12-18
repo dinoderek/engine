@@ -125,6 +125,7 @@ func wire(store *control.Store, url string, e Env) (control.Service, *controlrun
 	c := newCoordinator(service, url, e)
 	obs := newObserver(store, e)
 	service.Reconcile = c.ConfirmEnded
+	service.CheckWork = c.CheckWork
 	service.Observe = obs.Observation
 	board := &controlrun.HostBoard{}
 	service.Hosts, service.PlacementWait = board.Status, board.PlacementWait

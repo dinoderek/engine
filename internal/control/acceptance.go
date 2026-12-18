@@ -11,6 +11,8 @@ import (
 // task blocks, directly or through others. Dependencies on tasks outside
 // tasks are ignored. The error says why there is none.
 func AcceptanceTask(tasks []Item) (string, error) {
+	// Already delivered tasks are outside the remaining graph. Integrated tasks still participate.
+	tasks = slices.DeleteFunc(slices.Clone(tasks), func(t Item) bool { return t.State == "done" && t.Integrated == nil })
 	if len(tasks) == 0 {
 		return "", fmt.Errorf("the plan has no tasks")
 	}

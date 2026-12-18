@@ -185,7 +185,8 @@ func TestAModeChangeKeepsEveryOtherFieldAndTheApproval(t *testing.T) {
 	plan = *call(t, s, op, Request{Op: "state", ID: plan.ID, Version: plan.Version, State: "planned"}).Item
 	plan = *call(t, s, op, Request{Op: "run", ID: plan.ID, Version: plan.Version, Item: Item{After: []string{other.ID}}}).Item
 	before := call(t, s, op, Request{Op: "get", ID: plan.ID}).Item
-	changed := *call(t, s, op, Request{Op: "delivery", ID: plan.ID, Version: plan.Version, Item: Item{Delivery: DeliveryPlan}}).Item
+	snapshot := call(t, s, op, Request{Op: "conversion-preview", ID: plan.ID}).Conversion.Snapshot
+	changed := *call(t, s, op, Request{Op: "delivery", Snapshot: snapshot, ID: plan.ID, Version: plan.Version, Item: Item{Delivery: DeliveryPlan}}).Item
 	if changed.Integration == nil || changed.Version != before.Version+1 {
 		t.Fatalf("the changed plan: %+v", changed)
 	}

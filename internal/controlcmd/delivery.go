@@ -12,6 +12,7 @@ import (
 // name verbatim: commas never split it. The function it returns, run after
 // parsing, refuses each on any other command.
 func deliveryFlags(fs *flag.FlagSet, r *control.Request) func() error {
+	fs.StringVar(&r.Snapshot, "snapshot", "", "")
 	var gates control.GateContract
 	contract := false
 	fs.StringVar(&r.Item.Delivery, "delivery", "", "")
@@ -21,6 +22,8 @@ func deliveryFlags(fs *flag.FlagSet, r *control.Request) func() error {
 	return func() error {
 		takesMode := r.Op == "delivery" || r.Op == "create" && r.Item.Kind == "plan"
 		switch {
+		case r.Snapshot != "" && (r.Op != "delivery" || r.Item.Kind != "plan"):
+			return fmt.Errorf("--snapshot requires plan delivery")
 		case r.Item.Delivery != "" && !takesMode:
 			return fmt.Errorf("--delivery is only for plan create and repo or plan delivery")
 		case r.Op == "delivery" && r.Item.Delivery == "":
