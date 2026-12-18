@@ -102,6 +102,11 @@ func (p planClone) candidate(r IntegrateRequest) (Integrated, bool, error) {
 		}
 		return invalid("neither origin nor the clone has the head %s: push the task's branch", r.Head), false, nil
 	}
+	if ok, err := p.isCommit(r.Head); err != nil {
+		return Integrated{}, false, err
+	} else if !ok {
+		return invalid("%s is not a commit", r.Head), false, nil
+	}
 	out, err := p.git("show", "--no-patch", "--format=%P", r.Head)
 	if err != nil {
 		return Integrated{}, false, fmt.Errorf("read the parents of %s: %w", r.Head, err)
@@ -112,10 +117,20 @@ func (p planClone) candidate(r IntegrateRequest) (Integrated, bool, error) {
 		return invalid("a task candidate is one commit whose sole parent is %s; %s has parents %v", r.ExpectedTip, r.Head, parents), false, nil
 	case r.Form == FormSync && (len(parents) != 2 || parents[0] != r.ExpectedTip):
 		return invalid("a sync candidate is a merge whose first parent is %s; %s has parents %v", r.ExpectedTip, r.Head, parents), false, nil
-	case r.Form == FormSync && !p.onDefault(parents[1]):
-		return invalid("a sync candidate's second parent is on origin's %s; %s is not", p.clone.Default, parents[1]), false, nil
+	case r.Form == FormSync:
+		return p.syncFromDefault(parents[1])
 	}
 	return Integrated{}, true, nil
+}
+
+// syncFromDefault accepts a sync candidate whose second parent is on
+// origin's default branch.
+func (p planClone) syncFromDefault(parent string) (Integrated, bool, error) {
+	onDefault, err := p.onDefault(parent)
+	if err != nil || onDefault {
+		return Integrated{}, onDefault, err
+	}
+	return invalid("a sync candidate's second parent is on origin's %s; %s is not", p.clone.Default, parent), false, nil
 }
 
 func invalid(format string, args ...any) Integrated {

@@ -10,14 +10,17 @@ import (
 	"testing"
 )
 
-// planRemote is a bare origin, o/r.git with main, that refuses any
-// non-fast-forward update and logs every ref update, plus a work clone that
+// planRemote is a bare origin, o/r.git with main, that takes any update,
+// forced or not, and logs every one, plus a work clone that
 // makes and publishes commits, and the Deps an op runs with on its own home.
 type planRemote struct {
 	t          *testing.T
 	bare, work string
 	main       string
 	d          Deps
+	// racers are the rewrites a test made itself, as another writer, by
+	// "<old> <new>": the rewrites check excuses them.
+	racers map[string]bool
 }
 
 const planBranch = "plan/demo"
@@ -29,10 +32,9 @@ func newPlanRemote(t *testing.T) *planRemote {
 	}
 	bare := filepath.Join(bareRemote(t), "o", "r.git")
 	mustGit(t, bare, "config", "core.logAllRefUpdates", "always")
-	mustGit(t, bare, "config", "receive.denyNonFastForwards", "true")
 	work := filepath.Join(t.TempDir(), "work")
 	mustGit(t, "", "clone", "--quiet", bare, work)
-	p := &planRemote{t: t, bare: bare, work: work, d: Deps{Home: t.TempDir(), Run: realGit}}
+	p := &planRemote{t: t, bare: bare, work: work, d: Deps{Home: t.TempDir(), Run: realGit}, racers: map[string]bool{}}
 	p.main = p.rev(bare, "refs/heads/main")
 	t.Cleanup(func() {
 		if found := p.rewrites(); len(found) > 0 {
@@ -78,6 +80,14 @@ func (p *planRemote) publish(commit, branch string) string {
 	return commit
 }
 
+// rewind moves the plan branch on origin back from its tip to an ancestor,
+// as another writer would, excused from the rewrites check.
+func (p *planRemote) rewind(to string) {
+	p.t.Helper()
+	p.racers[p.tip()+" "+to] = true
+	p.git(p.bare, "update-ref", "refs/heads/"+planBranch, to)
+}
+
 // tip is the plan branch's commit on origin, "" when absent.
 func (p *planRemote) tip() string { return p.rev(p.bare, "refs/heads/"+planBranch) }
 
@@ -104,7 +114,7 @@ func (p *planRemote) rewrites() []string {
 		data, err := os.ReadFile(path)
 		for line := range strings.Lines(string(data)) {
 			f := strings.Fields(line)
-			if strings.Trim(f[0], "0") == "" {
+			if strings.Trim(f[0], "0") == "" || p.racers[f[0]+" "+f[1]] {
 				continue
 			}
 			if _, err := realGit(p.bare, nil, "git", "merge-base", "--is-ancestor", f[0], f[1]); err != nil {
@@ -209,6 +219,45 @@ func failPush(landed bool) func(string, []string, string, ...string) (string, er
 	}
 }
 
+// raceThenPush runs git for real, but before the op's push it runs race,
+// as another writer would between the op's read and its push.
+func raceThenPush(race func()) func(string, []string, string, ...string) (string, error) {
+	return func(dir string, env []string, name string, args ...string) (string, error) {
+		if name == "git" && len(args) > 0 && args[0] == "push" {
+			race()
+		}
+		return realGit(dir, env, name, args...)
+	}
+}
+
+// The lease, not origin, keeps a creation off a branch made meanwhile, even
+// one at an ancestor of the base, which a plain push would fast-forward.
+func TestPlanBranchLeasesItsCreationFromNoBranch(t *testing.T) {
+	p := newPlanRemote(t)
+	older := p.main
+	newer := p.publish(p.commit("newer", p.main), "main")
+	p.d.Run = raceThenPush(func() { p.git(p.bare, "update-ref", "refs/heads/"+planBranch, older) })
+	got, err := p.branch(newer)
+	wantBranched(t, got, err, BranchCollision, older)
+	if p.tip() != older {
+		t.Fatalf("the branch made meanwhile moved to %s", p.tip())
+	}
+}
+
+// A git failure while judging the base is unknown, never a verdict.
+func TestPlanBranchReportsAFailedAncestryCheckAsUnknown(t *testing.T) {
+	p := newPlanRemote(t)
+	p.d.Run = func(dir string, env []string, name string, args ...string) (string, error) {
+		if len(args) > 0 && args[0] == "merge-base" {
+			return "", errors.New("fatal: unable to read the commit graph")
+		}
+		return realGit(dir, env, name, args...)
+	}
+	if got, err := p.branch(p.main); err == nil || isRefusal(err) || p.tip() != "" {
+		t.Fatalf("a failed ancestry check: %+v, %v, tip %q", got, err, p.tip())
+	}
+}
+
 func TestPlanBranchSettlesAFailedPushByReadingTheBranchAgain(t *testing.T) {
 	p := newPlanRemote(t)
 	p.d.Run = failPush(false)
@@ -223,7 +272,6 @@ func TestPlanBranchSettlesAFailedPushByReadingTheBranchAgain(t *testing.T) {
 // The check every test above ends with finds a rewritten ref.
 func TestRewritesFindsANonFastForwardUpdate(t *testing.T) {
 	p := newPlanRemote(t)
-	mustGit(t, p.bare, "config", "receive.denyNonFastForwards", "false")
 	ahead := p.publish(p.commit("ahead", p.main), "side")
 	if found := p.rewrites(); len(found) > 0 {
 		t.Fatalf("fast-forwards read as rewrites: %v", found)

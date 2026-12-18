@@ -56,8 +56,12 @@ func TestIntegrateRefusesACandidateOfTheWrongShape(t *testing.T) {
 	wrongParent := p.publish(p.commit("task c", p.publish(p.commit("elsewhere", p.main), "other")), "task-c")
 	merge := p.publish(p.commit("a merge", p.main, a), "task-m")
 	unpublished := p.commit("never pushed", p.main)
+	tagged := p.commit("tagged", p.main)
+	p.git(p.work, "tag", "--annotate", "-m", "a tag", "v1", tagged)
+	p.git(p.work, "push", "--quiet", "origin", "refs/tags/v1")
+	tag := p.rev(p.work, "refs/tags/v1")
 	for name, head := range map[string]string{
-		"two commits": twoCommits, "the wrong parent": wrongParent, "a merge": merge, "unpublished": unpublished,
+		"two commits": twoCommits, "the wrong parent": wrongParent, "a merge": merge, "unpublished": unpublished, "a tag": tag,
 	} {
 		got, err := p.integrate(p.main, head, FormTask)
 		wantIntegrated(t, got, err, IntegrateInvalid, "")
@@ -120,18 +124,28 @@ func TestIntegrateReportsAFailedPushAsUnknownUnlessTheBranchSaysOtherwise(t *tes
 	p.d.Run = failPush(true)
 	got, err = p.integrate(p.main, a, FormTask)
 	wantIntegrated(t, got, err, IntegrateDone, a)
-	// A push that fails because another candidate landed in between is stale.
+}
+
+// The lease, not origin, keeps the push off a tip that moved between the
+// op's read and its push: forward, which a forced push would overwrite, or
+// back to an ancestor, which a plain push would fast-forward.
+func TestIntegrateLeasesItsPushFromTheExpectedTip(t *testing.T) {
+	p := created(t)
+	a := p.publish(p.commit("task a", p.main), "task-a")
+	got, err := p.integrate(p.main, a, FormTask)
+	wantIntegrated(t, got, err, IntegrateDone, a)
 	b := p.publish(p.commit("task b", a), "task-b")
 	c := p.publish(p.commit("task c", a), "task-c")
-	p.d.Run = func(dir string, env []string, name string, args ...string) (string, error) {
-		if len(args) > 0 && args[0] == "push" {
-			p.git(p.work, "push", "--quiet", "origin", b+":refs/heads/"+planBranch)
-			return "", errors.New("git push: stale info")
-		}
-		return realGit(dir, env, name, args...)
-	}
+	p.d.Run = raceThenPush(func() { p.git(p.work, "push", "--quiet", "origin", b+":refs/heads/"+planBranch) })
 	got, err = p.integrate(a, c, FormTask)
 	wantIntegrated(t, got, err, IntegrateStale, b)
+	d := p.publish(p.commit("task d", b), "task-d")
+	p.d.Run = raceThenPush(func() { p.rewind(a) })
+	got, err = p.integrate(b, d, FormTask)
+	wantIntegrated(t, got, err, IntegrateStale, a)
+	if p.tip() != a {
+		t.Fatalf("the branch moved back to %s was pushed to %s", a, p.tip())
+	}
 }
 
 func TestIntegrateTellsAnUnreachableOriginFromAMissingCommit(t *testing.T) {

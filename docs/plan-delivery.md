@@ -16,8 +16,7 @@ tip the op expects, or from no branch at all.
   a refusal. A git failure the op cannot read back is an error: the outcome
   is unknown, never a verdict.
 - **Fields.** Requests name `branch`, `expected_tip`, `head`, `form` and
-  `base`, as the server's records do. `--remote` is where a first clone comes
-  from, as for `ready`.
+  `base`. `--remote` is where a first clone comes from, as for `ready`.
 - **Older hosts.** A host whose engine predates an op is told, as one on
   another protocol is, to run `engine setup --host <name>`.
 - **The default branch** is never a plan's branch: both ops refuse it.
@@ -47,8 +46,9 @@ checks the candidate's shape:
 - **sync:** a merge whose first parent is the expected tip and whose second
   is on the default branch.
 
-Any other shape, or a head neither `origin` nor the clone has, is
-`invalid-candidate`. Otherwise it pushes, and replies `integrated`. A failed
-push is settled by reading the branch again: at the head it is
-`integrated`, elsewhere `stale` or `missing-branch`, and still at the
-expected tip the outcome is unknown.
+Any other shape, a head that is not a commit, or one neither `origin` nor
+the clone has, is `invalid-candidate`; a head only the clone has, such as an
+unpushed commit of a worktree on that host, is pushed with the branch.
+Otherwise it pushes, and replies `integrated`. A failed push is settled by
+reading the branch again: at the head it is `integrated`, elsewhere `stale`
+or `missing-branch`, and still at the expected tip the outcome is unknown.

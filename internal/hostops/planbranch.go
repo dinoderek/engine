@@ -1,7 +1,9 @@
 package hostops
 
 import (
+	"errors"
 	"fmt"
+	"os/exec"
 	"regexp"
 	"strings"
 
@@ -136,15 +138,52 @@ func (p planClone) tip() (string, error) {
 	return "", nil
 }
 
-// onDefault reports whether commit is on origin's default branch, as the
-// last fetch left it. A commit the clone lacks is not: the fetch brought
-// every commit of the default branch.
-func (p planClone) onDefault(commit string) bool {
-	if _, err := p.git("cat-file", "-e", commit+"^{commit}"); err != nil {
-		return false
+// onDefault reports whether commit is a commit on origin's default branch,
+// as the last fetch left it. A commit the clone lacks is not: the fetch
+// brought every commit of the default branch. A git failure is an error.
+func (p planClone) onDefault(commit string) (bool, error) {
+	if ok, err := p.isCommit(commit); !ok || err != nil {
+		return false, err
 	}
 	_, err := p.git("merge-base", "--is-ancestor", commit, "refs/remotes/origin/"+p.clone.Default)
-	return err == nil
+	if exitStatus(err) == 1 {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("check %s is on %s: %w", commit, p.clone.Default, err)
+	}
+	return true, nil
+}
+
+// isCommit reports whether the clone has object as a commit, and not some
+// other object or none. A git failure is an error.
+func (p planClone) isCommit(object string) (bool, error) {
+	if _, err := p.git("cat-file", "-e", object); exitStatus(err) == 1 {
+		return false, nil
+	} else if err != nil {
+		return false, fmt.Errorf("look up %s: %w", object, err)
+	}
+	kind, err := p.git("cat-file", "-t", object)
+	if err != nil {
+		return false, fmt.Errorf("look up %s: %w", object, err)
+	}
+	return kind == "commit", nil
+}
+
+// exitStatus is the exit status of the command that failed with err, 0
+// without an error, or -1 when it did not exit.
+func exitStatus(err error) int {
+	var proc *exec.ExitError
+	var tool *session.ExitError
+	switch {
+	case err == nil:
+		return 0
+	case errors.As(err, &proc):
+		return proc.ExitCode()
+	case errors.As(err, &tool):
+		return tool.Code
+	}
+	return -1
 }
 
 // push sets the branch on origin to commit, with a lease: only if origin's
@@ -169,7 +208,9 @@ func (p planClone) read() (Branched, error) {
 }
 
 func (p planClone) create(base string) (Branched, error) {
-	if !p.onDefault(base) {
+	if onDefault, err := p.onDefault(base); err != nil {
+		return Branched{}, err
+	} else if !onDefault {
 		return Branched{Code: BranchBaseOutside, Reason: fmt.Sprintf("%s is not on origin's %s", base, p.clone.Default)}, nil
 	}
 	tip, err := p.tip()
