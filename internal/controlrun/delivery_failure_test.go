@@ -120,8 +120,8 @@ func TestAnUnreadableIntegrateReplyIsCounted(t *testing.T) {
 	}
 }
 
-// A request replacing one whose calls failed counts afresh, as does one
-// whose call the host answered.
+// A request replacing one whose calls failed counts afresh. (A call the
+// host answers resetting the count is proved in package control.)
 func TestANewRequestCountsFailuresAfresh(t *testing.T) {
 	d := newDelivery(t, false)
 	d.started()

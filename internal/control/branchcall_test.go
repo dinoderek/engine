@@ -154,6 +154,20 @@ func TestFailedBranchOpsAreCountedFromTheirStart(t *testing.T) {
 	if err := d.s.RecordBranchCall(d.plan.ID, call); err != nil {
 		t.Fatal(err)
 	}
+	// A call cleared without an answer keeps the count: its outcome was
+	// unknown.
+	if err := d.s.ClearBranchCall(d.plan.ID, call); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.s.Store.Read(t.Context(), func(tx *Tx) error { e, _ = tx.QueueEntry(d.one.ID); return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if e.Failures != 2 || d.item(t, d.plan.ID).Integration.Call != nil {
+		t.Fatalf("a settled call left %+v", e)
+	}
+	if err := d.s.RecordBranchCall(d.plan.ID, call); err != nil {
+		t.Fatal(err)
+	}
 	if err := d.s.AnswerBranchCall(d.plan.ID, call); err != nil {
 		t.Fatal(err)
 	}
