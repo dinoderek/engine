@@ -49,7 +49,10 @@ Follow the `build` skill, hands-off, with these changes replacing its merge step
   "Decisions") and the digest in the template's rulings section if it has one.
   Then set the task `in-review` with its PR URL.
 - **Reviewer verdicts.** Post every reviewer verdict, APPROVED or not, with
-  `engine tell <task>`, and list each round in the PR body.
+  `engine tell <task>`, and list each round in the PR body. With an
+  APPROVED verdict, also post what `build` step 6 records for its optional
+  findings, then the final validated head: the head every later request
+  names.
 - **Step 10: the merge request.** The coordinator's merge queue orders merges;
   you never merge or wait for a lock. Once the PR is `in-review`, reviewed and
   pushed:
