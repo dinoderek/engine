@@ -218,7 +218,7 @@ type QueueEntry struct {
 	// Seq orders the queue: the request that created the entry.
 	Seq int `json:"seq"`
 	// Phase is QueueWaiting, QueueCheck (the head, merged once current and
-	// green) or QueueRefresh (the head, told to refresh).
+	// green) or QueueRefresh (refreshing outside the merge order).
 	Phase  string    `json:"phase"`
 	HeadAt time.Time `json:"head_at,omitzero"`
 	TurnAt time.Time `json:"turn_at,omitzero"`

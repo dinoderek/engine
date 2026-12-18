@@ -105,7 +105,7 @@ func queuedTask(t *testing.T, c *Coordinator, repo, plan, id string) {
 	t.Helper()
 	mutate(t, c.Service.Store, func(tx *control.Tx) error {
 		at := "a" + id[1:]
-		u := tx.AppendUpdate(control.Actor{Name: at}, control.Request{ID: id}, "merge-request", "", time.Time{})
+		u := tx.AppendUpdate(control.Actor{Name: at}, control.Request{ID: id}, "merge-request", "", c.now())
 		u.Merge = &control.MergeRequest{PR: reviewedPR, Head: reviewedHead, Method: "squash", Verdict: "APPROVED"}
 		tx.PutUpdate(u)
 		tx.PutItem(control.Item{ID: id, Kind: "task", Repo: repo, Plan: plan, Title: id, State: "in-review", PR: reviewedPR, Attempt: at, Version: 1})
@@ -124,34 +124,37 @@ func TestOneMergeInFlightPerRepositoryInRequestOrder(t *testing.T) {
 	if len(m.requests) != 1 || m.requests[0].Head != reviewedHead {
 		t.Fatalf("calls %+v: want the head alone called", m.requests)
 	}
-	// The head's host keeps failing: it is refused, and on the next pass the
-	// next entry becomes head and is called at once.
-	m.reply = func(r hostops.MergeRequest) (hostops.Merged, error) {
-		if len(m.requests) <= 1+reconcile.GhFailures {
-			return hostops.Merged{}, errors.New("gh: authentication required")
-		}
-		return hostops.Merged{Outcome: hostops.MergeDone, Code: hostops.CodeMerged, Reason: "merged"}, nil
-	}
-	for range reconcile.GhFailures {
-		later(c, reconcile.CheckEvery)
-		if err := c.queues(c.Config); err != nil {
-			t.Fatal(err)
-		}
-	}
+	m.reply = reply(hostops.CodeMerged, "merged")
 	if err := c.queues(c.Config); err != nil {
 		t.Fatal(err)
 	}
 	st, _ := snapshotOf(c.Service.Store)
-	if _, queued := st.Queue[task.ID]; queued || st.Items["t90"].State != "done" || len(m.requests) != 2+reconcile.GhFailures {
-		t.Fatalf("t90 %s, head queued %v, %d calls", st.Items["t90"].State, queued, len(m.requests))
+	if st.Queue[task.ID].CheckedAt.IsZero() || st.Items["t90"].State != "done" || len(m.requests) != 2 {
+		t.Fatalf("queue %+v, calls %+v", st.Queue, m.requests)
 	}
 }
 
-// A head waiting on checks is called once per interval, and at once when
-// its executor requests again; the waiting entry behind it is never called.
+func TestRefreshExtensionDoesNotReserveTheQueue(t *testing.T) {
+	c, m, task, worker := requested(t, reply(hostops.CodeBehind, "behind"))
+	queuedTask(t, c, task.Repo, task.Plan, "t90")
+	pass(t, c)
+	_, err := c.Service.Execute(worker, control.Request{Op: "merge-extend", ID: task.ID, Body: "running gates", Key: control.Secret()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.reply = reply(hostops.CodeMerged, "merged")
+	pass(t, c)
+	st, _ := snapshotOf(c.Service.Store)
+	if e := st.Queue[task.ID]; e.Phase != control.QueueRefresh || e.Extensions != 1 || st.Items["t90"].State != "done" {
+		t.Fatalf("refresh %+v, next task %+v", e, st.Items["t90"])
+	}
+	later(c, 2*reconcile.TurnWait)
+	pass(t, c)
+	refusedOnce(t, c, task.ID, "not refreshed")
+}
+
 func TestTheHeadIsCalledOncePerIntervalAndAtOnceOnANewRequest(t *testing.T) {
 	c, m, task, worker := requested(t, reply(hostops.CodePendingChecks, "running"))
-	queuedTask(t, c, task.Repo, task.Plan, "t90")
 	pass(t, c)
 	pass(t, c)
 	later(c, reconcile.CheckEvery-time.Second)

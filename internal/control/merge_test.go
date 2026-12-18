@@ -84,7 +84,7 @@ func TestMergeRequestNeedsInReviewAndNoQuestion(t *testing.T) {
 	}
 }
 
-func TestMergeRequestsQueueInOrderAndKeepTheirPlace(t *testing.T) {
+func TestRefreshedRequestRejoinsAtTheBack(t *testing.T) {
 	s := service(t)
 	repo, plan := repoPlan(t, s)
 	one, a, _ := inReview(t, s, repo, plan)
@@ -92,7 +92,7 @@ func TestMergeRequestsQueueInOrderAndKeepTheirPlace(t *testing.T) {
 	two, b, _ := inReview(t, s, repo, plan)
 	first := call(t, s, a, ready(one.ID, good())).Updates[0]
 	call(t, s, b, ready(two.ID, good()))
-	// The head is told to refresh; its new request keeps its place and is checked again at once.
+	// The head is told to refresh; its new request follows the ready task.
 	st := mustSnapshot(t, s)
 	from := st.Queue[one.ID]
 	to := from
@@ -104,10 +104,10 @@ func TestMergeRequestsQueueInOrderAndKeepTheirPlace(t *testing.T) {
 	m.Head = strings.Repeat("b", 40)
 	again := call(t, s, a, ready(one.ID, m)).Updates[0]
 	queue := call(t, s, op, Request{Op: "merge-queue", ID: repo.ID}).Queue
-	if len(queue) != 2 || queue[0].Task != one.ID || queue[1].Task != two.ID {
+	if len(queue) != 2 || queue[0].Task != two.ID || queue[1].Task != one.ID {
 		t.Fatalf("queue %+v", queue)
 	}
-	if e := queue[0]; e.Seq != first.ID || e.Request != again.ID || e.Head != m.Head || e.Phase != QueueCheck || !e.TurnAt.IsZero() || !e.WaitSince.IsZero() || !e.CheckedAt.IsZero() {
+	if e := queue[1]; e.Seq != again.ID || e.Seq == first.ID || e.Request != again.ID || e.Head != m.Head || e.Phase != QueueWaiting || !e.TurnAt.IsZero() || !e.WaitSince.IsZero() || !e.CheckedAt.IsZero() {
 		t.Fatalf("re-requested entry %+v", e)
 	}
 	if got := call(t, s, b, Request{Op: "get", ID: two.ID}).Queue; len(got) != 1 || got[0].Task != two.ID {
@@ -284,7 +284,7 @@ func TestExtendMergeTurn(t *testing.T) {
 		t.Fatalf("second extension %+v", e)
 	}
 	reject(t, s, a, r, 409)
-	if e := call(t, s, a, ready(task.ID, good())).Queue[0]; e.Extensions != 0 || e.Phase != QueueCheck {
+	if e := call(t, s, a, ready(task.ID, good())).Queue[0]; e.Extensions != 0 || e.Phase != QueueWaiting {
 		t.Fatalf("new request inherited extensions: %+v", e)
 	}
 	reject(t, s, a, r, 409)
