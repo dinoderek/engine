@@ -23,7 +23,7 @@ Operator-only `engine attempt reconcile <id> <evidence>` applies the vanish and 
 
 ## Merge queue
 
-Each repository makes one merge call per pass, on the task host with its GitHub credential. Only coordinated, in-review tasks without an open question qualify. Fresh `merge-ready` requests go in request order. Pending checks, unknown mergeability and host failures yield immediately. Retries become eligible `CheckEvery` after the last call, even across restarts. The earliest eligible time wins, with request order breaking ties. A held finalisation turn pauses the queue but for its final request; to change either, load `plan-finalisation.md`.
+Each repository makes one merge call per pass, on the task host with its GitHub credential. Only coordinated, in-review tasks without an open question qualify. Fresh `merge-ready` requests for reviewed, gated commits go in request order. Pending checks, unknown mergeability and host failures yield immediately. Retries become eligible `CheckEvery` after the last call, even across restarts. The earliest eligible time wins, with request order breaking ties. A held finalisation turn pauses the queue but for its final request; to change either, load `plan-finalisation.md`.
 
 A behind, conflicting or moved head gets `merge-turn`. Others can merge throughout refresh. A capacity-delayed executor's refresh clock starts on wake. Before expiry, `engine task merge-extend <task> --body <reason>` adds 45 minutes, twice at most, recording `merge-extended`. After refresh, `merge-ready` rejoins at the back. A closed or branch-blocked PR ends `merge-refused` and tells the operator. Red checks refuse silently. An external merge completes the task and tells the operator.
 
@@ -46,7 +46,7 @@ A host does its work through `engine host <op> --json`: one JSON object on stdou
 - `collect`: Returns a run directory's index and file list; nothing is uploaded.
 - `merge`: Merges a PR pinned to the reviewed head once open, green (no checks is green), mergeable, unblocked by branch rules and not behind its base; per check name the latest start counts. Pending waits; failure refuses.
 - `ready`: Probes a repo's readiness (`readiness.md`).
-- `plan-branch`, `integrate`: Create, read, delete or fast-forward a plan's integration branch, with a lease (`plan-delivery.md`).
+- `check-work`, `plan-branch`, `integrate`: For conversion checks and integration branch operations, load `plan-delivery.md`.
 - `typed`: Logs a text's hash before the coordinator types it (`pane-input.md`).
 - `release`: Closes the window and deletes its harness files. For a done task, runs the repo's `dev worktree release <branch>` if provided. Removes the worktree unless the run failed, was stopped or moved, hit a usage limit again, or has changes; a moved run's branch is first pushed, without force, and the reply says what `origin` lacks; deletes the local branch if its tip is the merged head (`--head`) or in `origin`'s default branch after a fetch, else notes the unmerged commits. Other releases keep the branch.
 

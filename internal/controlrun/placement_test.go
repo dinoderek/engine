@@ -126,3 +126,32 @@ func TestARepositoryRequirementPlacesEveryTaskAndMakesItHeavy(t *testing.T) {
 		t.Fatalf("task with the repository's heavy capability: attempt %+v, launch %+v", at, h.launches[at.RunID].Spawn)
 	}
 }
+
+func TestConversionInvalidatesPlacementAcrossRestart(t *testing.T) {
+	c, h, repo, plan, task := setup(t)
+	s := c.Service
+	execute(t, s, control.Request{Op: "gates", ID: repo.ID, Version: repo.Version, Item: control.Item{Gates: &control.GateContract{Focused: "fast", Full: "all"}}})
+	pass(t, c)
+	for _, mode := range []string{control.DeliveryPlan, control.DeliveryTask} {
+		inTx(t, s.Store, func(tx *control.Tx) {
+			prior, _ := tx.Item(plan.ID)
+			if control.EffectiveDelivery(prior) == mode || !prior.Coordinating {
+				t.Fatal(prior)
+			}
+			stopped := execute(t, s, control.Request{Op: "stop", ID: plan.ID})
+			preview, err := s.Execute(control.Actor{Name: "operator", Role: "operator"}, control.Request{Op: "conversion-preview", ID: plan.ID})
+			if err != nil {
+				t.Fatal(err)
+			}
+			changed := execute(t, s, control.Request{Op: "delivery", ID: plan.ID, Version: stopped.Version, Snapshot: preview.Conversion.Snapshot, Item: control.Item{Delivery: mode}})
+			execute(t, s, control.Request{Op: "run", ID: plan.ID, Version: changed.Version})
+			if err := c.dispatch(tx, reconcile.Action{Item: task.ID, Host: "devbox", Harness: "claude"}, c.Config); err == nil {
+				t.Fatal("stale placement reserved an execution")
+			}
+		})
+		after, err := snapshotOf(s.Store)
+		if err != nil || len(after.Attempts) != 0 || h.calls != 0 {
+			t.Fatal("stale placement launched", err)
+		}
+	}
+}

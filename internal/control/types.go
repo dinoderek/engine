@@ -284,6 +284,8 @@ type Actor struct {
 
 // Request is the versioned command envelope shared by HTTP and the CLI.
 type Request struct {
+	PlanVersion   int    `json:"plan_version,omitempty"`
+	Snapshot      string `json:"snapshot,omitempty"`
 	Op            string `json:"op"`
 	Key           string `json:"key,omitempty"`
 	ID            string `json:"id,omitempty"`
@@ -326,12 +328,13 @@ type Request struct {
 
 // Response contains one operation's result. Credentials are only returned at dispatch.
 type Response struct {
-	Item     *Item        `json:"item,omitempty"`
-	Items    []Item       `json:"items,omitempty"`
-	Updates  []Update     `json:"updates,omitempty"`
-	Attempt  *Attempt     `json:"attempt,omitempty"`
-	Attempts []Attempt    `json:"attempts,omitempty"`
-	Queue    []QueueEntry `json:"queue,omitempty"`
+	Conversion *Conversion  `json:"conversion,omitempty"`
+	Item       *Item        `json:"item,omitempty"`
+	Items      []Item       `json:"items,omitempty"`
+	Updates    []Update     `json:"updates,omitempty"`
+	Attempt    *Attempt     `json:"attempt,omitempty"`
+	Attempts   []Attempt    `json:"attempts,omitempty"`
+	Queue      []QueueEntry `json:"queue,omitempty"`
 	// Final is a repository merge queue read's finalisation turn: its
 	// holder and waiters, while it has any.
 	Final    *Finalisation `json:"final,omitempty"`

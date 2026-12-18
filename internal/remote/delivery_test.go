@@ -210,3 +210,60 @@ func TestPlanBranchOpsOnOtherClients(t *testing.T) {
 		t.Error("a client without integration answered")
 	}
 }
+
+func TestConversionWorkOverSSHAndLocally(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git is not installed")
+	}
+	bare, work := filepath.Join(t.TempDir(), "r.git"), t.TempDir()
+	gitOut(t, "", "init", "--bare", "--quiet", bare)
+	gitOut(t, work, "init", "--quiet", "--initial-branch=task")
+	gitOut(t, work, "remote", "add", "origin", bare)
+	gitOut(t, work, "commit", "--quiet", "--allow-empty", "-m", "init")
+	prs := "[]"
+	run := func(dir string, env []string, name string, args ...string) (string, error) {
+		if name == "gh" {
+			if strings.Join(args, " ") != "pr list -R o/r --state all --head task --limit 100 --json url,state,headRefOid" {
+				return "", errors.New("wrong PR query")
+			}
+			return prs, nil
+		}
+		return realGit(dir, env, name, args...)
+	}
+	windows := "@1 %1 0 other"
+	d := hostops.Deps{Home: t.TempDir(), Run: run, Tmux: &session.Tmux{Run: func(string, ...string) (string, error) { return windows, nil }}}
+	dir, err := session.RunDir(d.Home, "demo-run")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := session.WriteRecord(dir, session.Record{RunID: "demo-run", Tmux: "engine:@2", Repo: "o/r", Name: "demo", Control: true, Branch: "task", Worktree: work}); err != nil {
+		t.Fatal(err)
+	}
+	check := func(want string) {
+		t.Helper()
+		for _, client := range []Client{Local{Deps: d}, SSH{Name: "devbox", Address: "devbox", Exec: inProcess(d)}} {
+			got, err := CheckWork(client, "demo-run", "task")
+			if err != nil || got.Head != gitOut(t, work, "rev-parse", "HEAD") || got.Problem != want {
+				t.Fatalf("%T: %+v %v", client, got, err)
+			}
+		}
+	}
+	check("unpublished or divergent branch")
+	gitOut(t, work, "push", "--quiet", "origin", "task")
+	check("")
+	windows = "@2 %2 0 renamed"
+	check("window still live")
+	windows = "@2 %2 1 renamed"
+	check("")
+	prs = `[{"url":"open","state":"OPEN"}]`
+	check("open PR open")
+	prs = fmt.Sprintf(`[{"url":"closed","state":"CLOSED"},{"url":"merged","state":"MERGED","headRefOid":%q}]`, gitOut(t, work, "rev-parse", "HEAD"))
+	check("merged PR merged at branch head; verify with engine task complete-external")
+	prs = "null"
+	check("branch PRs unread")
+	prs = "[]"
+	if err := os.WriteFile(filepath.Join(work, "new"), []byte("change"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	check("dirty worktree")
+}

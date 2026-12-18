@@ -1,30 +1,21 @@
 # Plan delivery
 
-> **Owns:** the delivery modes and how one is selected, the gate contract, the acceptance rule, a plan's integration branch, its creation and the host ops that create, advance and delete it. **Not here:** server records, API and credentials in general (`control-server.md`), dispatch, the merge queue, how the coordinator reaches a host and the envelope every op replies in (`coordinator.md`), the final PR, the finalisation turn, delivery and the cleanup after it (`plan-finalisation.md`).
+> **Owns:** delivery modes, gates, acceptance, integration branch operations. **Not here:** the final PR, finalisation, delivery and cleanup (`plan-finalisation.md`), API and credentials (`control-server.md`), dispatch, queues and host transport (`coordinator.md`).
 
 ## Modes
 
-- **Task delivery**, the default: each task merges its own PR.
-- **Plan delivery:** a plan with a frozen gate contract, an integration
-  branch name and the acceptance rule below. Its tasks start from the
-  branch's tip and request integration into it, which the coordinator's
-  pass makes; only the acceptance task's `merge-ready`, the final request,
-  merges. If you are changing integration requests, the coordinator's
-  integration pass or what an integrated task satisfies, load
-  `plan-integration.md`; the final PR, its merge or the cleanup after it,
-  `plan-finalisation.md`.
+Task delivery merges one PR per task. Plan delivery integrates tasks on a
+shared branch. Only the acceptance task requests the final merge. For
+integration requests, coordinator processing or dependency semantics, load
+`plan-integration.md`; for the final merge, `plan-finalisation.md`.
 
-A repository's `delivery` is the default for its new plans. A plan stores its
-own, frozen at creation: `plan create --delivery`, else its repository's. A
-repository or plan stored without the field is task delivery. Changing a
-repository's default never changes an existing plan.
-
-The fields are JSON on the item, with no schema change: an older server reads
-such a plan as task delivery, and drops the fields when it next writes it.
+Creation freezes the repository default unless overridden. Missing fields
+mean task delivery. Older servers treat plans as task delivery and drop
+delivery fields on write.
 
 ## Commands
 
-All are operator-only and take `--version`; a stale one is a 409.
+Operator only. Changes require `--version` (409 if stale).
 
 | Command | Does |
 | --- | --- |
@@ -42,18 +33,35 @@ commands is a 400, and so is any integration branch.
 
 ## Changing a plan's mode
 
-A change is its own `delivery` update. It keeps the approval, the state,
-`--after` waits, the priority and every other field. A change to the mode a
-repository or plan already has is a 409, and so is a plan's change when it:
+Run `engine plan preview <plan>` as operator. This read previews the
+opposite mode. Inspect delivered and remaining tasks, stale instructions,
+approval, acceptance, gates, branch and blockers. Stop active dispatch with
+`engine plan stop <plan>` and let sessions finish. A waiting plan already
+has dispatch off. Stopping it clears its waits.
 
-- is done;
-- has an integrated commit: its integration tip is past its base;
-- has work in flight: an active execution, a branch call whose outcome is
-  unrecorded, or a task running, in review, at a hard stop or in the merge
-  queue.
+Resolve questions, queued work and unrecorded branch call outcomes first. Running, in-review or blocked
+tasks, active attempts and any recorded PR on unfinished work prevent
+conversion. Check cards for task PR and merge directions. Common phrases
+block conversion until edited. For each remaining attempt that could have
+launched, the host's `check-work` requires a closed session, clean checkout
+and identical branch tip on origin. Open or merged branch PRs and missing evidence block conversion. Verify external merges before using `engine task complete-external`.
 
-A change to plan delivery also needs a gate contract (below), and, once the
-plan is `planned`, its acceptance task.
+Preview again. Apply with `engine plan delivery <plan> --delivery plan
+--version <version> --snapshot <snapshot> --request-key <key>`. The server
+rechecks hosts and validates the preview against current records in one
+write. A stale snapshot returns 409. Use the same procedure with
+`--delivery task` to revert before integration. The snapshot is optional
+for revert and empty unplanned plans. Completion or integration fixes the
+mode. A provisioned branch must still be at its recorded base on origin, even if no integration was acknowledged.
+
+Reservation rechecks the plan version used for placement, so a stale pass
+cannot launch under the old mode after restart.
+
+The delivery update keeps tasks, priority, waits and approval intact.
+An edited plan needs renewed approval before dispatch. Delivered tasks
+remain done and satisfy external consumers. Only remaining tasks, including
+integrated ones, participate in acceptance. Conversion creates no remote
+ref.
 
 ## Gate contract
 
@@ -107,12 +115,9 @@ free.
 
 ### Host ops
 
-Only the coordinator advances or deletes a plan's integration branch, through two host
-ops (`internal/hostops`), run in process or over SSH (`internal/remote`)
-with the same replies. Each op works in engine's control clone of the repo,
-under the clone's lock, and reads the branch on `origin` afresh before
-acting. No push ever forces past another tip: each carries a lease from the
-tip the op expects, or from no branch at all.
+The coordinator uses `internal/hostops` locally or over SSH
+(`internal/remote`). Both operations lock the control clone and reread
+origin. Pushes require a lease on the expected tip or absence.
 
 - **Outcomes.** Every decided outcome is a reply `code`, with the branch's
   `tip` when it has one and a `reason`, and exits 0. A malformed request is
@@ -138,7 +143,7 @@ the default branch's commit as `default`.
 | `collision` | the branch is at another commit; it is never adopted |
 | `base-outside-default` | the base is not on the default branch |
 | `present`, `missing` | read: the branch's tip, or no branch |
-| `deleted`, `missing`, `kept` | delete: gone from the tip, already gone, or at another tip, so kept |
+| `deleted`, `missing`, `kept` | delete: gone, already gone, or at another tip, so kept |
 
 #### `integrate --branch <b> --expected-tip <sha> --head <sha> --form task|sync`
 

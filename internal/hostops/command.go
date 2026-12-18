@@ -29,6 +29,7 @@ ops, each printing one JSON object:
                                      runs, quota, free slots and free heavy
                                      slots, and harnesses that cannot launch
   collect --run-id <id>              a run directory and its run.json
+  check-work --run-id <id> --branch <name>  check retained work before conversion
   release --name <repo>-<task> [--failed | --stopped | --done [--head <sha>]]
                                      close a session's window, remove its
                                      worktree, kept when --failed or --stopped,
@@ -148,6 +149,7 @@ func dispatch(op string, args []string, d Deps, in io.Reader) (any, error) {
 		},
 		"status":      func() (any, error) { return ReadStatus(d) },
 		"collect":     func() (any, error) { return Collect(d, req.RunID) },
+		"check-work":  func() (any, error) { return CheckWork(d, name, branch.Branch) },
 		"release":     func() (any, error) { return release(d, name, rel) },
 		"merge":       func() (any, error) { return Merge(d, merge) },
 		"ready":       func() (any, error) { return Ready(d, ready) },
@@ -178,6 +180,9 @@ func dispatch(op string, args []string, d Deps, in io.Reader) (any, error) {
 	case "typed":
 		fs.StringVar(&req.RunID, "run-id", "", "")
 		fs.StringVar(&hash, "sha256", "", "")
+	case "check-work":
+		fs.StringVar(&name, "run-id", "", "")
+		fs.StringVar(&branch.Branch, "branch", "", "")
 	case "release":
 		fs.StringVar(&name, "name", "", "")
 		fs.BoolVar(&rel.failed, "failed", false, "")

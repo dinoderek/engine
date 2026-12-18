@@ -82,7 +82,7 @@ func acceptanceOf(tx *Tx, a Actor, id, what string) (Item, Item, error) {
 	if EffectiveDelivery(plan) != DeliveryPlan {
 		return Item{}, Item{}, problem(409, "%s is in task delivery: it has no finalisation turn", plan.ID)
 	}
-	acceptance, err := AcceptanceTask(tx.ItemsOfPlan(plan.ID))
+	acceptance, err := planAcceptance(tx, plan)
 	if err != nil || acceptance != item.ID {
 		return Item{}, Item{}, problem(409, "only %s's acceptance task can %s", plan.ID, what)
 	}

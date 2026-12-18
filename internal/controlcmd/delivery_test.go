@@ -85,3 +85,31 @@ func TestLintNamesPlanDeliverysAcceptanceRule(t *testing.T) {
 		}
 	}
 }
+
+func TestConversionCLI(t *testing.T) {
+	e, _ := environment(t)
+	repo := command(t, e, "repo", "add", "--title", "Demo", "--slug", "owner/demo", "--remote", "remote").Item
+	command(t, e, "repo", "gates", repo.ID, "--version", "1", "--focused", "fast", "--full", "all")
+	p := command(t, e, "plan", "create", "--repo", repo.ID, "--title", "Demo").Item
+	task := command(t, e, "task", "create", "--repo", repo.ID, "--plan", p.ID, "--title", "Build").Item
+	approved := command(t, e, "plan", "approve", p.ID, "--version", itoa(p.Version)).Item
+	command(t, e, "plan", "edit", p.ID, "--version", itoa(approved.Version), "--title", "Edited", "--body", "Changed")
+	c := command(t, e, "plan", "preview", p.ID).Conversion
+	if c.Acceptance != task.ID || c.Snapshot == "" || c.Branch == "" {
+		t.Fatal(c)
+	}
+	args := []string{"plan", "delivery", p.ID, "--delivery", "plan", "--version", itoa(c.Version), "--snapshot"}
+	if code := Main(append(args, "old"), e); code != 1 {
+		t.Fatal(code)
+	}
+	applied := command(t, e, append(args, c.Snapshot)...)
+	if len(applied.Updates) != 1 || !strings.Contains(applied.Updates[0].Body, "approval required") {
+		t.Fatal(applied)
+	}
+	if applied.Item.Integration.Branch != c.Branch {
+		t.Fatal("branch changed")
+	}
+	if code := Main([]string{"plan", "preview"}, e); code != 2 {
+		t.Fatal(code)
+	}
+}

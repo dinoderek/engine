@@ -82,7 +82,7 @@ func (s Service) finalRequest(tx *Tx, a Actor, r Request, item, plan Item) (Resp
 // its repository's turn, and m's head is the plan's recorded tip, reached
 // through every integrated commit.
 func finalReady(tx *Tx, a Actor, item, plan Item, m MergeRequest) error {
-	acceptance, err := AcceptanceTask(tx.ItemsOfPlan(plan.ID))
+	acceptance, err := planAcceptance(tx, plan)
 	if err != nil || acceptance != item.ID {
 		return problem(409, "%s is in plan delivery: request integration with engine task integrate; only its acceptance task requests the plan's merge", plan.ID)
 	}

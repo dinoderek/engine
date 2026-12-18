@@ -189,7 +189,7 @@ func integrable(tx *Tx, item, plan Item, ev Evidence) error {
 	case ev.Base != plan.Integration.Tip:
 		return problem(409, "the base is not %s's integration tip %s: rebuild on it", plan.ID, plan.Integration.Tip)
 	}
-	acceptance, err := AcceptanceTask(tx.ItemsOfPlan(plan.ID))
+	acceptance, err := planAcceptance(tx, plan)
 	if err != nil {
 		return problem(409, "plan delivery needs one acceptance task: %v", err)
 	}
