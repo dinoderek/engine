@@ -36,10 +36,12 @@ type Env struct {
 	Out, Err io.Writer
 }
 
-// Main runs the local gate and returns its exit code.
+// Main runs the local gate and returns its exit code. With a plan tip in
+// place of the PR, it revalidates a plan task's refreshed candidate
+// (planMain).
 func Main(args []string, e Env) int {
-	if len(args) != 2 || !refreshSHA.MatchString(args[0]) || !refreshURL.MatchString(args[1]) {
-		fmt.Fprintln(e.Err, "usage: engine revalidate <reviewed-sha> <pr-url>")
+	if len(args) != 2 || !refreshSHA.MatchString(args[0]) || !refreshURL.MatchString(args[1]) && !refreshSHA.MatchString(args[1]) {
+		fmt.Fprintln(e.Err, "usage: engine revalidate <reviewed-sha> <pr-url>|<plan-tip>")
 		return 2
 	}
 	head, ok := cleanHead(e.Local)
@@ -47,7 +49,20 @@ func Main(args []string, e Env) int {
 		fmt.Fprintln(e.Err, "engine: run at a clean repository root")
 		return 1
 	}
+	if refreshSHA.MatchString(args[1]) {
+		return planMain(e, head, args[0], args[1])
+	}
 	gate := refreshPlan(e.Local, head, args[0], args[1])
+	if code := runGate(e, head, gate); code != 0 {
+		return code
+	}
+	fmt.Fprintf(e.Out, "Gate passed at %s. Push only this commit and verify CI.\n", head)
+	return 0
+}
+
+// runGate runs the gate at head and checks the worktree is still clean at
+// head afterwards.
+func runGate(e Env, head string, gate refreshGate) int {
 	if len(gate.command) == 0 {
 		fmt.Fprintln(e.Err, "engine: no recognized gate; run the repository's full gate")
 		return 1
@@ -65,7 +80,6 @@ func Main(args []string, e Env) int {
 		fmt.Fprintln(e.Err, "engine: worktree changed during validation")
 		return 1
 	}
-	fmt.Fprintf(e.Out, "Gate passed at %s. Push only this commit and verify CI.\n", head)
 	return 0
 }
 
@@ -84,12 +98,7 @@ func cleanHead(run session.Runner) (string, bool) {
 }
 
 func refreshPlan(run session.Runner, head, old, url string) refreshGate {
-	full := refreshGate{why: "full gate: no applicable policy or unverified refresh"}
-	if _, err := run("git", "cat-file", "-e", "HEAD:dev"); err == nil {
-		full.command = []string{"./dev", "test"}
-	} else if _, err := run("git", "cat-file", "-e", "HEAD:Makefile"); err == nil {
-		full.command = []string{"make", "test"}
-	}
+	full := fullGate(run)
 	d, ok := verifiedDiff(run, head, old, url)
 	if !ok {
 		return full
@@ -97,17 +106,41 @@ func refreshPlan(run session.Runner, head, old, url string) refreshGate {
 	if strings.HasPrefix(url, "https://github.com/sophiakyc/OS/pull/") {
 		return osRefresh(run, d, full)
 	}
-	policy, err := run("git", "show", d.base+":AGENTS.md")
-	if err != nil || !slices.Contains(strings.Split(policy, "\n"), "Engine refresh: ./dev test for") || len(full.command) == 0 || full.command[0] != "./dev" {
-		return full
+	if gate, ok := devScoped(run, d.base, full, append(slices.Clone(d.pr), d.incoming...)); ok {
+		return gate
 	}
-	paths := append(slices.Clone(d.pr), d.incoming...)
+	return full
+}
+
+// fullGate is the repository's full gate, by its dev or Make entrypoint.
+func fullGate(run session.Runner) refreshGate {
+	full := refreshGate{why: "full gate: no applicable policy or unverified refresh"}
+	if _, err := run("git", "cat-file", "-e", "HEAD:dev"); err == nil {
+		full.command = []string{"./dev", "test"}
+	} else if _, err := run("git", "cat-file", "-e", "HEAD:Makefile"); err == nil {
+		full.command = []string{"make", "test"}
+	}
+	return full
+}
+
+// devScoped is the dev gate scoped to paths, when base's AGENTS.md opts in
+// and no path is one that forces the full gate.
+func devScoped(run session.Runner, base string, full refreshGate, paths []string) (refreshGate, bool) {
+	if !policyLine(run, base, "Engine refresh: ./dev test for") || len(full.command) == 0 || full.command[0] != "./dev" || len(paths) == 0 {
+		return refreshGate{}, false
+	}
 	for _, p := range paths {
 		if strings.HasPrefix(p, "-") || !strings.Contains(p, "/") || strings.HasPrefix(p, "shared/") || strings.HasPrefix(p, "scripts/") || strings.HasPrefix(p, ".github/") {
-			return full
+			return refreshGate{}, false
 		}
 	}
-	return refreshGate{command: append([]string{"./dev", "test", "for"}, paths...), why: "repository lanes for both sides of the merge"}
+	return refreshGate{command: append([]string{"./dev", "test", "for"}, paths...), why: "repository lanes for both sides of the merge"}, true
+}
+
+// policyLine reports whether AGENTS.md at commit holds line exactly.
+func policyLine(run session.Runner, commit, line string) bool {
+	policy, err := run("git", "show", commit+":AGENTS.md")
+	return err == nil && slices.Contains(strings.Split(policy, "\n"), line)
 }
 
 func verifiedDiff(run session.Runner, head, old, url string) (refreshDiff, bool) {

@@ -117,6 +117,7 @@ func TestAnswerRoutesEveryMergeOutcome(t *testing.T) {
 		{"a moved head gives the head its turn", head, said(hostops.CodeHeadMoved, "head is b"), "queue t2 refresh merge-turn"},
 		{"red refuses it for the executor", head, said(hostops.CodeRed, "check test"), "queue t2 end merge-refused"},
 		{"closed refuses it and tells the operator", head, said(hostops.CodeClosed, "closed"), "queue t2 end merge-refused notice"},
+		{"a plan merged at another head is not done and tells the operator", head, said(hostops.CodeMergedOutside, "merged at y"), "queue t2 end merge-refused notice"},
 		{"a branch rule refuses it and tells the operator", head, said(hostops.CodeBlocked, "review"), "queue t2 end merge-refused notice"},
 		{"checks pending in time wait", head, said(hostops.CodePendingChecks, "running"), "queue t2 queued"},
 		{"checks pending too long refuse it", headFor(head, ChecksWait), said(hostops.CodePendingChecks, "running"), "queue t2 end merge-refused notice"},

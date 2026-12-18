@@ -71,6 +71,9 @@ type Repos struct {
 	// Teardown runs a repo's own `dev worktree release`. It should carry a
 	// deadline (TeardownLimit). Nil uses Run.
 	Teardown RunFunc
+	// TaskBase, when set, is where a server task's new branch starts in
+	// place of the default branch: a plan's integrated tip.
+	TaskBase TaskBase
 }
 
 // Path is where the clone of repo lives.

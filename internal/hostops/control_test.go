@@ -158,3 +158,35 @@ func TestControlSpawnRefusesABlockedTaskBranchNamespace(t *testing.T) {
 		t.Errorf("refusal tried to open a worktree: %v", git.calls)
 	}
 }
+
+func TestControlSpawnRefusesATaskBaseOriginLacks(t *testing.T) {
+	h := newHome(t, "mac")
+	if err := os.MkdirAll(filepath.Join(h.dir, session.ControlReposDir, "o", "r", ".git"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	git := &gitFake{}
+	d := spawnDeps(t, h, git.run, &tmuxFake{}, nil)
+	tip := strings.Repeat("c", 40)
+	r := ControlRequest{Spawn: request(), URL: "http://127.0.0.1:7331", Credential: strings.Repeat("a", 64), Attempt: "a9",
+		Remote: "https://github.com/o/r.git", TaskPlan: 3, BaseBranch: "plan/demo", BaseTip: tip}
+	var refused *RefusedError
+	if _, err := ControlSpawn(d, r); !errors.As(err, &refused) || refused.Cause != CauseTransient || !strings.Contains(refused.Reason, "origin has no plan branch plan/demo") {
+		t.Errorf("a missing plan branch should be a transient refusal naming it: %v", err)
+	}
+	if ran(git, "worktree add") || ran(git, "branch --no-track") {
+		t.Errorf("refusal claimed a branch or opened a worktree: %v", git.calls)
+	}
+	for _, bad := range []ControlRequest{
+		{BaseBranch: "plan/demo"},
+		{BaseTip: tip, TaskPlan: 3},
+		{BaseBranch: "plan/demo", BaseTip: tip},
+	} {
+		bad.Spawn, bad.URL, bad.Credential, bad.Attempt, bad.Remote = r.Spawn, r.URL, r.Credential, r.Attempt, r.Remote
+		if bad.BaseBranch != "" && bad.BaseTip == "" {
+			bad.TaskPlan = 3
+		}
+		if _, err := ControlSpawn(d, bad); !errors.As(err, &refused) || !strings.Contains(refused.Reason, "a task base needs") {
+			t.Errorf("incomplete base %+v accepted: %v", bad, err)
+		}
+	}
+}

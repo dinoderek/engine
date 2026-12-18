@@ -240,6 +240,10 @@ func refused(q QueueItem, r hostops.Merged) Action {
 		s.Notice = leftQueue(q, r.Reason)
 	case hostops.CodeClosed:
 		s.Notice = leftQueue(q, r.Reason)
+	case hostops.CodeMergedOutside:
+		// A plan's final PR merged at another head is never delivered.
+		s.Text = "Not delivered: " + r.Reason + ". The operator decides what follows."
+		s.Notice = control.NoticeOf(control.NoticeGeneric, q.PR+" merged outside engine at another head; the plan is not delivered.", r.Reason, "")
 	}
 	return step(q, s)
 }

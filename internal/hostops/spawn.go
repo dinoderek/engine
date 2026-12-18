@@ -101,6 +101,7 @@ func Spawn(d Deps, r SpawnRequest) (Spawned, error) {
 	if s.control != nil {
 		repos.Control = true
 		repos.RemoteURL = s.control.Remote
+		repos.TaskBase = session.TaskBase{Branch: s.control.BaseBranch, Tip: s.control.BaseTip}
 	}
 	clone, err := repos.Open(s.repo)
 	if err != nil {
@@ -111,7 +112,8 @@ func Spawn(d Deps, r SpawnRequest) (Spawned, error) {
 	u.wt = wt
 	var taken *session.BranchTakenError
 	var blocked *session.BranchNamespaceError
-	if !wt.Created && (errors.As(err, &taken) || errors.As(err, &blocked)) {
+	var base *session.TaskBaseError
+	if !wt.Created && (errors.As(err, &taken) || errors.As(err, &blocked) || errors.As(err, &base)) {
 		return Spawned{}, refuse("%v", err)
 	}
 	if err != nil {

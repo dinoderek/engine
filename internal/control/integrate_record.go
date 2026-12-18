@@ -169,8 +169,8 @@ func turn(tx *Tx, e QueueEntry, plan Item, now time.Time) {
 	acceptance, _ := AcceptanceTask(tx.ItemsOfPlan(plan.ID))
 	in := plan.Integration
 	tx.AppendUpdate(coordinatorActor, Request{ID: e.Task, ReplyTo: e.Request}, KindIntegrateTurn, fmt.Sprintf(
-		"%s moved to %s. Rebuild your change as one commit whose sole parent is %s, rerun the %s gate and review what changed, "+
-			"then request integration again with --base %s.", in.Branch, in.Tip, in.Tip, RequiredScope(plan, e.Task == acceptance), in.Tip), now)
+		"%s moved to %s. Rebuild your change as one commit whose sole parent is %s and check it with engine revalidate <reviewed-sha> %s, "+
+			"then request integration again with --base %s, on at least the %s gate.", in.Branch, in.Tip, in.Tip, in.Tip, in.Tip, RequiredScope(plan, e.Task == acceptance)), now)
 }
 
 // RecordIntegrateRefused ends task's request with the host's reason, which

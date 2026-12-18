@@ -126,7 +126,7 @@ func TestTheAcceptanceTaskIntegratesOnlyOnTheFullGate(t *testing.T) {
 	if err := d.s.RecordIntegrateTurn(d.acc.ID, u.ID); err != nil {
 		t.Fatal(err)
 	}
-	if turn := lastUpdate(t, d.s, d.acc.ID); !strings.Contains(turn.Body, "rerun the full gate") {
+	if turn := lastUpdate(t, d.s, d.acc.ID); !strings.Contains(turn.Body, "the full gate") {
 		t.Fatalf("the acceptance task's turn names the wrong gate: %s", turn.Body)
 	}
 }
@@ -244,7 +244,7 @@ func TestTwoRequestsOnOneTipIntegrateOneAndTurnTheOther(t *testing.T) {
 		t.Fatalf("the integrated update: %+v", u)
 	}
 	turn := lastUpdate(t, d.s, d.two.ID)
-	if turn.Kind != KindIntegrateTurn || turn.ReplyTo != twoReq.ID || !strings.Contains(turn.Body, "--base "+sha('b')) || !strings.Contains(turn.Body, "the focused gate") {
+	if turn.Kind != KindIntegrateTurn || turn.ReplyTo != twoReq.ID || !strings.Contains(turn.Body, "--base "+sha('b')) || !strings.Contains(turn.Body, "the focused gate") || !strings.Contains(turn.Body, "engine revalidate <reviewed-sha> "+sha('b')) {
 		t.Fatalf("the stale sibling's turn: %+v", turn)
 	}
 	// The stale request cannot advance the tip, and its rebuilt one rejoins
