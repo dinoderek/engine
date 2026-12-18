@@ -46,8 +46,8 @@ A host does its work through `engine host <op> --json`: one JSON object on stdou
 - `collect`: Returns a run directory's index and file list; nothing is uploaded.
 - `merge`: Merges a PR pinned to the reviewed head once open, green (no checks is green), mergeable, unblocked by branch rules and not behind its base; per check name the latest start counts. Pending waits; failure refuses.
 - `ready`: Probes a repo's readiness (`readiness.md`).
-- `plan-branch`: Creates a plan's integration branch on `origin` at a default-branch commit, never adopting another, or reads its tip (`plan-delivery.md`).
-- `integrate`: Fast-forwards a plan's integration branch to a checked candidate, leased from the expected tip (`plan-delivery.md`).
+- `plan-branch`: Creates or reads a plan's integration branch (`plan-delivery.md`).
+- `integrate`: Fast-forwards that branch to a candidate, with a lease (`plan-delivery.md`).
 - `typed`: Logs a text's hash before the coordinator types it (`pane-input.md`).
 - `release`: Closes the window and deletes its harness files. For a done task, runs the repo's `dev worktree release <branch>` if provided. Removes the worktree unless the run failed, was stopped or moved, hit a usage limit again, or has changes; a moved run's branch is first pushed, without force, and the reply says what `origin` lacks; deletes the local branch if its tip is the merged head (`--head`) or in `origin`'s default branch after a fetch, else notes the unmerged commits. Other releases keep the branch.
 
