@@ -156,6 +156,9 @@ func (c *Conversion) inspect(tx *Tx, it Item, check func(Attempt) BranchStatus) 
 		c.block(it.ID + " queued")
 	}
 	for _, at := range tx.AttemptsFor(it.ID) {
+		if at.Reason == EndRefused && at.Unresolved {
+			c.block(it.ID + " unresolved launch " + at.ID)
+		}
 		if at.State != "ended" {
 			c.block(it.ID + " active attempt " + at.ID)
 		}

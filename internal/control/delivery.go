@@ -152,8 +152,8 @@ func (s Service) setDelivery(tx *Tx, a Actor, r Request) (Response, error) {
 	if item.Kind == "plan" && item.ApprovedVersion == 0 {
 		text += ", approval required before dispatch"
 	}
-	tx.AppendUpdate(a, r, "delivery", text, s.now())
-	return Response{Item: &item}, nil
+	u := tx.AppendUpdate(a, r, "delivery", text, s.now())
+	return Response{Item: &item, Updates: []Update{u}}, nil
 }
 
 // deliveryCycle refuses plan, as it would be stored, when one of its tasks

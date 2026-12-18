@@ -223,3 +223,26 @@ func TestStoppedBeforeReportingPR(t *testing.T) {
 	}
 	reject(t, s, op, applyMode(p, c), 409)
 }
+
+func TestRefusedRetryCannotClearUncertainLaunchForConversion(t *testing.T) {
+	s := service(t)
+	repo := gatedRepo(t, s, "")
+	p, a := repoPlanIn(t, s, repo.ID)
+	runPlan(t, s, approve(t, s, p).ID)
+	_, out := dispatch(t, s, a)
+	for range 2 {
+		if _, err := s.CheckDispatch(a.ID, out.Attempt.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	at := refuse(t, s, Refusal{Attempt: out.Attempt.ID, Version: out.Item.Version, Cause: "config", Reason: "missing binary", End: true})
+	if !at.Unresolved || at.Reason != EndRefused {
+		t.Fatal(at)
+	}
+	p = *call(t, s, op, Request{Op: "stop", ID: p.ID}).Item
+	c := previewMode(t, s, p)
+	if !strings.Contains(strings.Join(c.Blockers, " "), "unresolved launch") {
+		t.Fatal(c)
+	}
+	reject(t, s, op, applyMode(p, c), 409)
+}
