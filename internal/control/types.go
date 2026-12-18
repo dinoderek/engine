@@ -335,7 +335,10 @@ type Response struct {
 	Attempt    *Attempt     `json:"attempt,omitempty"`
 	Attempts   []Attempt    `json:"attempts,omitempty"`
 	Queue      []QueueEntry `json:"queue,omitempty"`
-	Sessions   []SessionRow `json:"sessions,omitempty"`
+	// Final is a repository merge queue read's finalisation turn: its
+	// holder and waiters, while it has any.
+	Final    *Finalisation `json:"final,omitempty"`
+	Sessions []SessionRow  `json:"sessions,omitempty"`
 	// Questions are the statuses of an item's questions, as an updates read
 	// of one item returns them. It is present, even empty, in every such
 	// read, which tells a client the server sends statuses.

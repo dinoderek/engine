@@ -1,6 +1,6 @@
 # Recovery
 
-> **Owns:** what engine does when each of its nine failures hits, how each is detected, and the commands an operator or an agent runs to recover, including a planned reboot. **Not here:** the rules behind each response (`session-signals.md`, `coordinator.md`), host config and the server unit (`hosts-and-sessions.md`, `operator-setup.md`), the watcher's messages (`telegram.md`), the command reference (`control-server.md`).
+> **Owns:** what engine does when each of its ten failures hits, how each is detected, and the commands an operator or an agent runs to recover, including a planned reboot. **Not here:** the rules behind each response (`session-signals.md`, `coordinator.md`), host config and the server unit (`hosts-and-sessions.md`, `operator-setup.md`), the watcher's messages (`telegram.md`), the command reference (`control-server.md`).
 
 Engine has three layers. The server (`engine serve`) runs the coordinator. Each host runs one tmux server with one session, `engine`. Each task gets one window in it, running its agent session. A lost window and a lost session look the same to engine; only what killed it differs. A failure ends the work of the layer it hits: one window ends one task, a host's tmux server or reboot ends every task on that host, and a server failure ends nothing but cuts sessions off from their records.
 
@@ -87,6 +87,16 @@ Engine never asks before it resumes a dead task. It asks only when a choice belo
   - `engine setup --host <h>`, to fix the host: the next pass launches the task, or places it there again.
   - `engine task stop <task>`, or `engine task move <task> [--host <h>] [--harness <h>]`, or the dashboard's Stop and Move. On a refused dispatch they succeed at once: the stop holds the task, the move records where it goes, and the coordinator's next pass ends the dispatch without launching it again (`control-server.md`, "Stopping or moving a refused dispatch").
   - While a launch is in flight, or its outcome is unresolved, both are a 409. `engine attempt reconcile <attempt> <evidence>` ends an unresolved one once its host shows no window of the task's name and no run record of it (`coordinator.md`, "Dispatch and recovery").
+
+### 10. A finalisation turn is stuck, or a delivery fails
+
+- **Detected:** `engine merge-queue <repo>` shows the turn as `final`, and the repository's other merges wait. The acceptance task's `final-turn`, `final-released` and `merge-refused` updates, and your notices, say why.
+- **Engine does:** it releases a turn whose execution ended, whose plan stopped or whose deadline passed, and one whose final merge was refused; a refusal returns the task to running, to repair and gate fully again. A merge it cannot verify on the default branch is read back, never made twice. A PR merged at another head is never delivered. Cleanup waits for a verified delivery (`plan-finalisation.md`).
+- **Run:**
+  - `engine task stop <task>`, to release a stuck turn now; `engine task resume <task>` lets it ask again.
+  - After a merge at another head, check what landed and revert it if wrong. The plan stays undelivered: `engine plan stop <plan>` if no verified merge will follow.
+  - To undo a delivery, run the rollback its `delivered` update names.
+  - Remove what a cleanup notice says it kept.
 
 ## Planned reboot
 

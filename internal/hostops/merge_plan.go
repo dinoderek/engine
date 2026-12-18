@@ -67,18 +67,19 @@ func judgePlan(d Deps, r MergeRequest, raw string, p prState) (Merged, bool, err
 	}
 	source := b.HeadOwner.Login + "/" + b.HeadRepo.Name
 	if b.CrossRepo || !strings.EqualFold(source, r.Repo) || b.HeadRef != r.Plan.Branch {
-		return Merged{MergeRefused, CodeWrongSource, fmt.Sprintf("the PR's head is %s:%s, not the plan's branch %s in %s", source, b.HeadRef, r.Plan.Branch, r.Repo)}, true, nil
+		return Merged{Outcome: MergeRefused, Code: CodeWrongSource, Reason: fmt.Sprintf("the PR's head is %s:%s, not the plan's branch %s in %s", source, b.HeadRef, r.Plan.Branch, r.Repo)}, true, nil
 	}
 	def, err := d.Run(d.Home, nil, "gh", "repo", "view", r.Repo, "--json", "defaultBranchRef", "--jq", ".defaultBranchRef.name")
 	if err != nil {
 		return Merged{}, false, fmt.Errorf("read the default branch of %s: %w", r.Repo, err)
 	}
 	if def = strings.TrimSpace(def); def == "" || p.Base != def {
-		return Merged{MergeRefused, CodeWrongBase, fmt.Sprintf("the PR targets %s, not the default branch %s", p.Base, def)}, true, nil
+		return Merged{Outcome: MergeRefused, Code: CodeWrongBase, Reason: fmt.Sprintf("the PR targets %s, not the default branch %s", p.Base, def)}, true, nil
 	}
 	switch {
 	case p.State == "MERGED" && p.Head != r.Head:
-		return Merged{MergeRefused, CodeMergedOutside, "the plan's PR merged at " + p.Head + ", not its tested tip " + r.Head + "; the plan is not delivered: tell the operator"}, true, nil
+		return Merged{Outcome: MergeRefused, Code: CodeMergedOutside, Head: p.Head,
+			Reason: "the plan's PR merged at " + p.Head + ", not its tested tip " + r.Head + "; the plan is not delivered: tell the operator"}, true, nil
 	case p.State == "OPEN" && p.Head != r.Head:
 		return headOffTip(d, r, p.Head)
 	case p.State != "OPEN":
@@ -98,9 +99,9 @@ func headOffTip(d Deps, r MergeRequest, head string) (Merged, bool, error) {
 		return Merged{}, false, fmt.Errorf("compare %s with the plan's tip %s: %w", head, r.Plan.Tip, err)
 	}
 	if n, err := strconv.Atoi(strings.TrimSpace(behind)); err != nil || n != 0 {
-		return Merged{MergeRefused, CodeOmitted, fmt.Sprintf("the PR's head %s lacks the plan's tip %s: it omits integrated commits", head, r.Plan.Tip)}, true, nil
+		return Merged{Outcome: MergeRefused, Code: CodeOmitted, Reason: fmt.Sprintf("the PR's head %s lacks the plan's tip %s: it omits integrated commits", head, r.Plan.Tip)}, true, nil
 	}
-	return Merged{MergeRefused, CodeHeadMoved, "the PR's head is " + head + ", not the plan's tested tip " + r.Head + "; gate and review it again"}, true, nil
+	return Merged{Outcome: MergeRefused, Code: CodeHeadMoved, Reason: "the PR's head is " + head + ", not the plan's tested tip " + r.Head + "; gate and review it again"}, true, nil
 }
 
 // namedChecks requires every named check's newest run to be present and
@@ -116,23 +117,23 @@ func namedChecks(p prState, names []string) (Merged, bool) {
 	}
 	if len(p.Checks) == 0 {
 		// Nothing has reported yet: never green, but not yet refused either.
-		return Merged{MergePending, CodePendingChecks, "no check has reported on " + p.Head + " yet"}, true
+		return Merged{Outcome: MergePending, Code: CodePendingChecks, Reason: "no check has reported on " + p.Head + " yet"}, true
 	}
 	_, running := checks(p)
 	for _, name := range names {
 		c, ok := newest[name]
 		switch {
 		case !ok && running != "":
-			return Merged{MergePending, CodePendingChecks, "required check " + name + " has not reported while " + running + " runs"}, true
+			return Merged{Outcome: MergePending, Code: CodePendingChecks, Reason: "required check " + name + " has not reported while " + running + " runs"}, true
 		case !ok:
-			return Merged{MergeRefused, CodeMissingCheck, "required check " + name + " has not run on " + p.Head}, true
+			return Merged{Outcome: MergeRefused, Code: CodeMissingCheck, Reason: "required check " + name + " has not run on " + p.Head}, true
 		}
 		switch _, pending := checks(prState{Checks: []prCheck{c}}); {
 		case pending != "":
-			return Merged{MergePending, CodePendingChecks, "required check " + name + " is still running"}, true
+			return Merged{Outcome: MergePending, Code: CodePendingChecks, Reason: "required check " + name + " is still running"}, true
 		case !succeeded(c):
 			// Skipped or neutral is green for a task, never for the plan's gate.
-			return Merged{MergeRefused, CodeRed, "required check " + name + " did not succeed"}, true
+			return Merged{Outcome: MergeRefused, Code: CodeRed, Reason: "required check " + name + " did not succeed"}, true
 		}
 	}
 	return Merged{}, false
@@ -144,4 +145,44 @@ func succeeded(c prCheck) bool {
 		return c.State == "SUCCESS"
 	}
 	return c.Conclusion == "SUCCESS"
+}
+
+// landedPR is the part of gh pr view that landed reads back.
+type landedPR struct {
+	State       string `json:"state"`
+	Head        string `json:"headRefOid"`
+	MergeCommit struct {
+		Oid string `json:"oid"`
+	} `json:"mergeCommit"`
+}
+
+// landed reads back a plan's final PR that merged, or reads as merged, at
+// its tip: GitHub must show it merged at that head, with a merge commit that
+// base, the default branch, holds, whatever the merge method. Only then is it
+// merged, with the head and the commit for the coordinator to record. A read
+// that does not show all of that is an error: an unknown outcome, read back
+// again by the next call, never a verdict.
+func landed(d Deps, r MergeRequest, base string) (Merged, error) {
+	out, err := d.Run(d.Home, nil, "gh", "pr", "view", strconv.Itoa(r.PR), "-R", r.Repo, "--json", "state,headRefOid,mergeCommit")
+	if err != nil {
+		return Merged{}, fmt.Errorf("read back merged PR %s#%d: %w", r.Repo, r.PR, err)
+	}
+	var p landedPR
+	if err := json.Unmarshal([]byte(out), &p); err != nil {
+		return Merged{}, fmt.Errorf("read back merged PR %s#%d: %w", r.Repo, r.PR, err)
+	}
+	commit := p.MergeCommit.Oid
+	if p.State != "MERGED" || p.Head != r.Head || !fullSHA.MatchString(commit) {
+		return Merged{}, fmt.Errorf("read back merged PR %s#%d: GitHub shows it %s at %s with merge commit %q, not merged at %s",
+			r.Repo, r.PR, strings.ToLower(p.State), p.Head, commit, r.Head)
+	}
+	ahead, err := d.Run(d.Home, nil, "gh", "api", fmt.Sprintf("repos/%s/compare/%s...%s", r.Repo, base, commit), "--jq", ".ahead_by")
+	if err != nil {
+		return Merged{}, fmt.Errorf("check %s holds the merge commit %s: %w", base, commit, err)
+	}
+	if n := strings.TrimSpace(ahead); n != "0" {
+		return Merged{}, fmt.Errorf("the merge commit %s is not on %s yet: %s commits of it are not", commit, base, n)
+	}
+	return Merged{Outcome: MergeDone, Code: CodeMerged, Head: r.Head, Commit: commit,
+		Reason: fmt.Sprintf("merged at %s as %s, which %s holds", r.Head, commit, base)}, nil
 }

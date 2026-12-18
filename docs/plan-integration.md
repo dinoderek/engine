@@ -1,6 +1,6 @@
 # Plan integration
 
-> **Owns:** a plan-delivery task's integration request, its evidence, the plan's integration queue, the coordinator's pass over it and its records, where the plan's tasks start, how a refreshed candidate is revalidated, and what an integrated task satisfies. **Not here:** delivery modes, the gate contract, the acceptance rule, the integration branch and its host ops (`plan-delivery.md`), the merge queue (`coordinator.md`).
+> **Owns:** a plan-delivery task's integration request, its evidence, the plan's integration queue, the coordinator's pass over it and its records, where the plan's tasks start, how a refreshed candidate is revalidated, and what an integrated task satisfies. **Not here:** delivery modes, the gate contract, the acceptance rule, the integration branch and its host ops (`plan-delivery.md`), the merge queue (`coordinator.md`), the final merge and delivery (`plan-finalisation.md`).
 
 ## Requests
 
@@ -95,8 +95,8 @@ operator once, until one answers.
 An executor waiting idle on its integration is parked as one waiting on a
 merge is: an `integrate-turn` wakes it only into a free slot. An integrated
 task gets a merged task's cleanup turn and release, except that its session
-is released as a stopped one is, keeping its worktree and branch for the
-plan's delivery.
+is released as a stopped one is, keeping its worktree and branch until the
+plan's delivery releases them.
 
 ## A task's start
 
@@ -131,7 +131,7 @@ passed: a focused pass is never reported as full.
 
 An integrated task is `done` with its integration record: commit, base and
 request. Its plan is delivered only when its verified delivery
-(`plan-delivery.md`) sets it `done`, never the all-tasks-done path. Setting
+(`plan-finalisation.md`) sets it `done`, never the all-tasks-done path. Setting
 such a task or plan `done` otherwise, and `complete-external`, are 409s.
 
 Every reader of a dependency or wait uses `control.Satisfies`: an integrated

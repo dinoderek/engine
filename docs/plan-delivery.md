@@ -1,13 +1,13 @@
 # Plan delivery
 
-> **Owns:** delivery modes, gates, acceptance, integration branch operations, finalisation and delivery. **Not here:** API and credentials (`control-server.md`), dispatch, queues and host transport (`coordinator.md`).
+> **Owns:** delivery modes, gates, acceptance, integration branch operations. **Not here:** the final PR, finalisation, delivery and cleanup (`plan-finalisation.md`), API and credentials (`control-server.md`), dispatch, queues and host transport (`coordinator.md`).
 
 ## Modes
 
 Task delivery merges one PR per task. Plan delivery integrates tasks on a
 shared branch. Only the acceptance task requests the final merge. For
 integration requests, coordinator processing or dependency semantics, load
-`plan-integration.md`.
+`plan-integration.md`; for the final merge, `plan-finalisation.md`.
 
 Creation freezes the repository default unless overridden. Missing fields
 mean task delivery. Older servers treat plans as task delivery and drop
@@ -129,11 +129,12 @@ origin. Pushes require a lease on the expected tip or absence.
   another protocol is, to run `engine setup --host <name>`.
 - **The default branch** is never a plan's branch: both ops refuse it.
 
-#### `plan-branch --repo <r> --branch <b> [--base <sha>]`
+#### `plan-branch --repo <r> --branch <b> [--base <sha> | --delete --expected-tip <sha>]`
 
 With a base, it creates the branch at that commit, which must be on
-`origin`'s default branch after a fetch. Without one, it reads the tip,
-and replies the default branch's commit as `default`.
+`origin`'s default branch after a fetch. With `--delete`, it deletes the
+branch from the expected tip. With neither, it reads the tip, and replies
+the default branch's commit as `default`.
 
 | Code | When |
 | --- | --- |
@@ -142,6 +143,7 @@ and replies the default branch's commit as `default`.
 | `collision` | the branch is at another commit; it is never adopted |
 | `base-outside-default` | the base is not on the default branch |
 | `present`, `missing` | read: the branch's tip, or no branch |
+| `deleted`, `missing`, `kept` | delete: gone, already gone, or at another tip, so kept |
 
 #### `integrate --branch <b> --expected-tip <sha> --head <sha> --form task|sync`
 
@@ -161,72 +163,3 @@ unpushed commit of a worktree on that host, is pushed with the branch.
 Otherwise it pushes, and replies `integrated`. A failed push is settled by
 reading the branch again: at the head it is `integrated`, elsewhere `stale`
 or `missing-branch`, and still at the expected tip the outcome is unknown.
-
-## The final PR
-
-`merge` takes a plan's final-PR binding (`--plan-branch`, `--plan-tip`, one
-`--check` per name in its gate contract's `checks`) for the coordinator to
-supply; a task's PR has none and merges as before. Before the task-mode
-verdicts, the host refuses:
-
-| Code | When |
-| --- | --- |
-| `wrong-source` | the PR's head is not the plan branch in the same repository |
-| `wrong-base` | it targets anything but the default branch |
-| `merged-outside` | it merged at a head other than the tip: never delivered; the operator is told |
-| `omitted-commits` | its head lacks the recorded tip |
-| `head-moved` | its head holds the tip and more |
-| `missing-check`, `red` | a named check has no run on the head, or its newest did not succeed |
-
-The request's head must be the recorded tip. No checks at all, or a skipped
-or neutral named check, is not green. A missing named check waits only
-while other checks run or none has reported. Then, as for a task, the PR
-must be green, mergeable, unblocked and not behind its base.
-
-## Finalisation
-
-A repository's finalisation turn (`internal/control/final.go`) lets one
-acceptance task validate and merge its plan's PR with nothing else merging.
-
-- **Request.** `engine task final-turn <task>`, from the acceptance task's
-  execution, running or in-review, every other task done, no open question
-  on it or its plan, and its plan running with a recorded tip. A free turn
-  is granted at once, else in request order; the `final-turn` update names
-  its deadline, `control.FinalTurnWait` after the grant. `final-extend
-  --body <reason>` adds 45 minutes, twice per turn.
-- **Hold.** While a turn is held, the repository's merge queue starts no
-  merge: a head being checked returns to the queue. Integrations go on. A
-  merge already in flight or an external push can still land: the final PR
-  is then behind, and refused.
-- **Release,** with one `final-released` update: on delivery; the task's
-  stop, move, hard stop or failure; a refused final merge; `final-release
-  --body <outcome>` from the task, optionally with a red gate's evidence;
-  and, each coordinator pass, an ended execution, a stopped plan or a passed
-  deadline. A waiter that is no longer ready is told, never granted. The
-  task's own release and a refused final merge return an in-review task to
-  running, to repair.
-
-### The final request
-
-In plan delivery `merge-ready` comes only from the acceptance task holding
-the turn: its PR, the plan's recorded tip as `--head`, and the full gate's
-evidence on it (integrate's flags but `--form`; `--base` is the
-default-branch commit it expects to merge onto). It is a 409 from any other
-task, without the turn, with a task not done, a head other than the tip, a
-tip whose recorded integrations skip an integrated commit, a focused scope,
-or evidence of another head. An integration request or rework (`running`) voids it;
-a moved base refuses the merge. Neither keeps review: gate fully and request
-again.
-
-### Delivery
-
-Only the coordinator, in process, records a final merge
-(`internal/control/final_record.go`); no coordinator pass makes that call:
-
-| Record | Effect |
-| --- | --- |
-| `RecordDelivered` | at the requested head, still the recorded tip, the plan's `delivered` record (PR, head, base, merged commit, method, rollback, full gates attested), then the plan and acceptance task `done`, delivering every integrated task; the same again is a no-op. Elsewhere: `merge-refused`, the operator told once, never delivered |
-| `RecordFinalRefused` | `merge-refused`, once, the evidence kept on the request |
-
-The rollback reverts the merged commit: `-m 1` for a merge commit, the
-base-to-commit range for a rebase.

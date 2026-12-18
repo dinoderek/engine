@@ -82,9 +82,6 @@ skill is not a doc and cites paths in the repos that use it, so it keeps rules
    path, and no path to a file in an ephemeral directory. The bare directory
    name is fine, and so are placeholders such as `#<task>`.
 
-The check does not judge link wording, one place per fact, or whether a doc
-is still true; the reviewer does.
-
 ## Setup and debugging
 
 `./dev doctor` installs what Homebrew can and reports any other gap with its

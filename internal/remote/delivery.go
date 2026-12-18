@@ -3,6 +3,7 @@ package remote
 import (
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/dinoderek/engine/internal/hostops"
 )
@@ -20,8 +21,8 @@ func (e *OutdatedError) Error() string {
 	return fmt.Sprintf("host %s's engine predates %s; run: engine setup --host %s", e.Host, what, e.Host)
 }
 
-// PlanBranch has the host create a plan's integration branch on origin, or
-// read its tip without a base (the plan-branch op).
+// PlanBranch has the host create a plan's integration branch on origin,
+// delete it, or read its tip without a base (the plan-branch op).
 func PlanBranch(client Client, r hostops.PlanBranchRequest) (hostops.Branched, error) {
 	switch c := client.(type) {
 	case Local:
@@ -29,7 +30,14 @@ func PlanBranch(client Client, r hostops.PlanBranchRequest) (hostops.Branched, e
 	case SSH:
 		args := withFlag(withFlag([]string{"--repo", r.Repo, "--branch", r.Branch}, "--base", r.Base), "--remote", r.Remote)
 		var reply hostops.Branched
-		return reply, c.callOp("plan-branch", args, &reply)
+		if !r.Delete {
+			return reply, c.callOp("plan-branch", args, &reply)
+		}
+		// An engine that predates deletion refuses its flag.
+		args = append(args, "--delete", "--expected-tip", r.ExpectedTip)
+		return reply, c.callNewer("plan-branch", args, "", &reply, newer{"branch deletion", func(reason string) bool {
+			return reason == hostops.UnknownOp("plan-branch") || strings.Contains(reason, "flag provided but not defined: -delete")
+		}})
 	default:
 		if c, ok := client.(interface {
 			PlanBranch(hostops.PlanBranchRequest) (hostops.Branched, error)

@@ -11,14 +11,17 @@ import (
 )
 
 // PlanBranchRequest asks for a plan's integration branch on origin: with
-// Base, to create it there at that commit of the default branch; without, to
-// read its tip. Remote is where a first clone comes from; without it the
-// repo must be cloned here already.
+// Base, to create it there at that commit of the default branch; with
+// Delete, to delete it from ExpectedTip; with neither, to read its tip.
+// Remote is where a first clone comes from; without it the repo must be
+// cloned here already.
 type PlanBranchRequest struct {
-	Repo   string `json:"repo"`
-	Remote string `json:"remote,omitempty"`
-	Branch string `json:"branch"`
-	Base   string `json:"base,omitempty"`
+	Repo        string `json:"repo"`
+	Remote      string `json:"remote,omitempty"`
+	Branch      string `json:"branch"`
+	Base        string `json:"base,omitempty"`
+	Delete      bool   `json:"delete,omitempty"`
+	ExpectedTip string `json:"expected_tip,omitempty"`
 }
 
 // Branched is plan-branch's reply: its code, the branch's tip on origin when
@@ -34,7 +37,9 @@ type Branched struct {
 // plan-branch's codes. Creating gives created, already-created (the branch
 // was already at the base: an interrupted creation, so it is ours), collision
 // (it is somewhere else, and is never adopted) or base-outside-default.
-// Reading gives present or missing.
+// Reading gives present or missing. Deleting gives deleted, missing (a
+// deletion whose reply was lost, or another's) or kept (the branch is at
+// another tip, and is never deleted).
 const (
 	BranchCreated        = "created"
 	BranchAlreadyCreated = "already-created"
@@ -42,6 +47,8 @@ const (
 	BranchBaseOutside    = "base-outside-default"
 	BranchPresent        = "present"
 	BranchMissing        = "missing"
+	BranchDeleted        = "deleted"
+	BranchKept           = "kept"
 )
 
 // branchName is a branch name git takes, in plain words: components of
@@ -54,21 +61,27 @@ func validBranch(b string) bool {
 		!strings.HasSuffix(b, ".") && !strings.Contains(b+"/", ".lock/")
 }
 
-// PlanBranch creates the plan's integration branch on origin at r.Base, or,
-// without a base, reads its tip. Creation verifies the base is on origin's
+// PlanBranch creates the plan's integration branch on origin at r.Base,
+// deletes it with r.Delete, or otherwise reads its tip. Creation verifies the base is on origin's
 // default branch after a fetch, and pushes only when origin has no such
 // branch: a branch already at the base is an interrupted creation, one
 // anywhere else a collision.
 func PlanBranch(d Deps, r PlanBranchRequest) (Branched, error) {
-	if r.Base != "" && !fullSHA.MatchString(r.Base) {
+	switch {
+	case r.Base != "" && !fullSHA.MatchString(r.Base):
 		return Branched{}, refuse("plan-branch needs the base's full commit")
+	case r.Delete != (r.ExpectedTip != "") || r.Delete && (r.Base != "" || !fullSHA.MatchString(r.ExpectedTip)):
+		return Branched{}, refuse("plan-branch --delete needs the expected tip's full commit, and no base")
 	}
 	p, unlock, err := openPlanClone(d, r.Repo, r.Remote, r.Branch)
 	if err != nil {
 		return Branched{}, err
 	}
 	defer unlock()
-	if r.Base == "" {
+	switch {
+	case r.Delete:
+		return p.remove(r.ExpectedTip)
+	case r.Base == "":
 		return p.read()
 	}
 	return p.create(r.Base)

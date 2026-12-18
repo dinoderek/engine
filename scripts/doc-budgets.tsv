@@ -41,6 +41,7 @@ budget	docs/versions.md	540
 budget	docs/operator-setup.md	1970
 budget	docs/recovery.md	2260
 budget	docs/session-signals.md	2300
+budget	docs/plan-finalisation.md	1305
 # Read at the start of every session: AGENTS.md plus its "Always load" list.
 set	always-load	3180	AGENTS.md,docs/project-brief.md,docs/architecture.md,docs/project-structure.md,docs/testing-strategy.md,docs/quality-gates.md
 ephemeral	design/

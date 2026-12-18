@@ -23,7 +23,7 @@ Operator-only `engine attempt reconcile <id> <evidence>` applies the vanish and 
 
 ## Merge queue
 
-Each repository makes one merge call per pass across plans, on the task host with its GitHub credential. Only coordinated, in-review tasks without an open question qualify. Fresh `merge-ready` requests for reviewed, gated commits go in request order. Pending checks, unknown mergeability and host failures yield immediately. Retries become eligible `CheckEvery` after the last call, even across restarts. The earliest eligible time wins, with request order breaking ties. A held finalisation turn pauses the queue; to change the turn, load `plan-delivery.md`.
+Each repository makes one merge call per pass, on the task host with its GitHub credential. Only coordinated, in-review tasks without an open question qualify. Fresh `merge-ready` requests for reviewed, gated commits go in request order. Pending checks, unknown mergeability and host failures yield immediately. Retries become eligible `CheckEvery` after the last call, even across restarts. The earliest eligible time wins, with request order breaking ties. A held finalisation turn pauses the queue but for its final request; to change either, load `plan-finalisation.md`.
 
 A behind, conflicting or moved head gets `merge-turn`. Others can merge throughout refresh. A capacity-delayed executor's refresh clock starts on wake. Before expiry, `engine task merge-extend <task> --body <reason>` adds 45 minutes, twice at most, recording `merge-extended`. After refresh, `merge-ready` rejoins at the back. A closed or branch-blocked PR ends `merge-refused` and tells the operator. Red checks refuse silently. An external merge completes the task and tells the operator.
 

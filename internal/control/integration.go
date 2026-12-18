@@ -103,16 +103,18 @@ func (s Service) integrateRequest(tx *Tx, a Actor, r Request) (Response, error) 
 		return Response{}, err
 	}
 	e, queued := tx.QueueEntry(item.ID)
-	if queued && e.Plan == "" {
+	if queued && e.Plan == "" && !finalEntry(tx, item, e) {
 		return Response{}, problem(409, "%s is in its repository's merge queue", item.ID)
 	}
-	if prior := tx.update(e.Request); queued && e.Phase != QueueRefresh && prior.Evidence != nil && fingerprint(*prior.Evidence) == fingerprint(ev) {
+	if prior := tx.update(e.Request); queued && e.Plan != "" && e.Phase != QueueRefresh && prior.Evidence != nil && fingerprint(*prior.Evidence) == fingerprint(ev) {
 		return Response{Updates: []Update{prior}, Queue: []QueueEntry{e}}, nil
 	}
 	text := fmt.Sprintf("Ready to integrate %s on %s (%s gate); review %s.", ev.Head, ev.Base, ev.Scope, ev.Verdict)
 	if voidFinal(tx, item) {
-		// The integration moves the tip the final request names.
+		// The integration moves the tip the final request names, which
+		// leaves the merge queue.
 		text += " The final request on the old tip is void."
+		e, queued = tx.QueueEntry(item.ID)
 	}
 	u := tx.AppendUpdate(a, Request{ID: item.ID}, KindIntegrateRequest, text, s.now())
 	u.Evidence = &ev

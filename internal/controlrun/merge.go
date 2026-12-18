@@ -2,6 +2,7 @@ package controlrun
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 
 	"github.com/dinoderek/engine/internal/control"
@@ -100,23 +101,40 @@ func (c *Coordinator) call(repo string, a reconcile.Action, cfg *hosts.Config) e
 	}) {
 		return nil
 	}
+	if refused, err := c.unchecked(a); refused || err != nil {
+		return err
+	}
 	p := c.probe(c.slug(a.Entry.Repo), a, cfg)
 	if v, err = c.queueView(repo); err != nil {
 		return err
 	}
 	i := slices.IndexFunc(v.Entries, func(q reconcile.QueueItem) bool { return q.Task == a.Item })
 	if i < 0 || v.Entries[i].QueueEntry != a.Entry {
-		// A merge that landed while the entry changed is still recorded.
-		if p.Reply.Code == hostops.CodeMerged {
-			return c.Service.RecordMerged(a.Item, a.Entry.PR, "Merged "+a.Entry.PR+": "+p.Reply.Reason, a.Entry.Request)
-		}
-		return nil
+		return c.raced(a, p)
 	}
 	if p.Reply.Code == hostops.CodeMerged {
 		c.log("merged %s for %s: %s", a.Entry.PR, a.Item, p.Reply.Reason)
 	}
-	_, err = c.steps(reconcile.Answer(c.now(), v.Entries[i], p))
-	return err
+	acts := reconcile.Answer(c.now(), v.Entries[i], p)
+	if _, err = c.steps(acts); err != nil {
+		return err
+	}
+	return c.finals(acts)
+}
+
+// raced records a merge that landed while its entry changed during the
+// call: a request, rework or withdrawal raced it. A plan's final PR is
+// recorded as its delivery, verified as any other.
+func (c *Coordinator) raced(a reconcile.Action, p reconcile.Probe) error {
+	switch {
+	case a.Bind != nil && p.Reply.Code == hostops.CodeMerged:
+		return c.Service.RecordDelivered(a.Item, a.Entry.Request, p.Reply.Head, p.Reply.Commit)
+	case a.Bind != nil && p.Reply.Code == hostops.CodeMergedOutside:
+		return c.Service.RecordMergedOutside(a.Item, a.Entry.Request, p.Reply.Reason)
+	case p.Reply.Code == hostops.CodeMerged:
+		return c.Service.RecordMerged(a.Item, a.Entry.PR, "Merged "+a.Entry.PR+": "+p.Reply.Reason, a.Entry.Request)
+	}
+	return nil
 }
 
 // probe makes the host call: a failure or an unreachable host is what the
@@ -131,13 +149,17 @@ func (c *Coordinator) probe(slug string, a reconcile.Action, cfg *hosts.Config) 
 		method = a.Request.Merge.Method
 	}
 	got, err := remote.ControlMerge(c.Client(host), hostops.MergeRequest{Repo: slug,
-		PR: control.PRNumber(a.Entry.PR), Head: a.Entry.Head, Method: method})
+		PR: control.PRNumber(a.Entry.PR), Head: a.Entry.Head, Method: method, Plan: a.Bind})
 	var unreachable *remote.UnreachableError
 	switch {
 	case errors.As(err, &unreachable):
 		return reconcile.Probe{Unreachable: true}
 	case err != nil:
 		return reconcile.Probe{Err: err.Error()}
+	case a.Bind != nil && got.Code == hostops.CodeMerged && (got.Head != a.Entry.Head || got.Commit == ""):
+		// Only a landed merge commit delivers a plan: a host that does not
+		// verify one is an unknown outcome, read back on the next call.
+		return reconcile.Probe{Err: fmt.Sprintf("host %s reported the plan's PR merged without verifying its landed merge commit; run: engine setup --host %s", host.Name, host.Name)}
 	}
 	return reconcile.Probe{Reply: got}
 }
@@ -146,8 +168,10 @@ func (c *Coordinator) probe(slug string, a reconcile.Action, cfg *hosts.Config) 
 func (c *Coordinator) queueView(repo string) (reconcile.QueueView, error) {
 	v := reconcile.QueueView{Now: c.now()}
 	err := read(c.Service.Store, func(tx *control.Tx) error {
-		if r, _ := tx.Item(repo); control.Final(r).Holder != nil {
-			v.Final = r.Final.Holder.Task
+		r, _ := tx.Item(repo)
+		holder := control.Final(r).Holder
+		if holder != nil {
+			v.Final = holder.Task
 		}
 		for _, e := range tx.QueueOf(repo) {
 			item, _ := tx.Item(e.Task)
@@ -157,9 +181,29 @@ func (c *Coordinator) queueView(repo string) (reconcile.QueueView, error) {
 			if u, ok := control.PendingMerge(tx, item.ID); ok {
 				q.Request = u
 			}
+			if plan := control.Root(tx, item); control.EffectiveDelivery(plan) == control.DeliveryPlan {
+				// Only the request standing on the turn its task holds is
+				// a final request the queue merges, and only bound.
+				q.Bind = bindFinal(plan, holder, e)
+				q.Unbound = q.Bind == nil
+			}
 			v.Entries = append(v.Entries, q)
 		}
 		return nil
 	})
 	return v, err
+}
+
+// bindFinal is the host's binding of plan's final PR for e, while e is the
+// final request standing on holder's turn: the plan's branch, its recorded
+// tip and its gate contract's checks.
+func bindFinal(plan control.Item, holder *control.FinalTurn, e control.QueueEntry) *hostops.PlanMerge {
+	if holder == nil || holder.Task != e.Task || holder.Request != e.Request || plan.Integration == nil {
+		return nil
+	}
+	b := &hostops.PlanMerge{Branch: plan.Integration.Branch, Tip: plan.Integration.Tip}
+	if plan.Gates != nil {
+		b.Checks = slices.Clone(plan.Gates.Checks)
+	}
+	return b
 }

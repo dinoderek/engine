@@ -47,11 +47,14 @@ const (
 	CodeInvalid          = "invalid"
 )
 
-// Merged is merge's reply.
+// Merged is merge's reply. A plan's final PR's merge also gives the head
+// it merged at and, once landed, the merge commit its default branch holds.
 type Merged struct {
 	Outcome string `json:"outcome"`
 	Code    string `json:"code"`
 	Reason  string `json:"reason"`
+	Head    string `json:"head,omitempty"`
+	Commit  string `json:"commit,omitempty"`
 }
 
 var fullSHA = regexp.MustCompile(`^[0-9a-f]{40}$`)
@@ -98,7 +101,8 @@ func (c prCheck) start() time.Time {
 // the PR is open at that head, every check is green, it is mergeable, no
 // branch rule blocks it and the base branch is in the head's history. A PR
 // already merged at that head is reported merged, so a merge whose result
-// was lost is never retried. A plan's final PR must first pass judgePlan.
+// was lost is never retried. A plan's final PR must first pass judgePlan,
+// and is reported merged only once landed verifies it.
 func Merge(d Deps, r MergeRequest) (Merged, error) {
 	if _, err := session.ParseRepo(r.Repo); err != nil {
 		return Merged{}, refuse("%v", err)
@@ -128,6 +132,9 @@ func Merge(d Deps, r MergeRequest) (Merged, error) {
 		}
 	}
 	if verdict, done := judge(p, r.Head); done {
+		if r.Plan != nil && verdict.Code == CodeMerged {
+			return landed(d, r, p.Base)
+		}
 		return verdict, nil
 	}
 	behind, err := d.Run(d.Home, nil, "gh", "api", fmt.Sprintf("repos/%s/compare/%s...%s", r.Repo, p.Base, r.Head), "--jq", ".behind_by")
@@ -135,16 +142,19 @@ func Merge(d Deps, r MergeRequest) (Merged, error) {
 		return Merged{}, fmt.Errorf("compare %s with %s: %w", r.Head, p.Base, err)
 	}
 	if n := strings.TrimSpace(behind); n != "0" {
-		return Merged{MergeRefused, CodeBehind, fmt.Sprintf("%s moved: the head is %s commits behind it; merge it in and gate again", p.Base, n)}, nil
+		return Merged{Outcome: MergeRefused, Code: CodeBehind, Reason: fmt.Sprintf("%s moved: the head is %s commits behind it; merge it in and gate again", p.Base, n)}, nil
 	}
 	if _, err := d.Run(d.Home, nil, "gh", "pr", "merge", pr, "-R", r.Repo, "--"+r.Method, "--match-head-commit", r.Head,
 		"--subject", fmt.Sprintf("%s (#%d)", p.Title, r.PR), "--body", p.Body); err != nil {
 		if policy(err) {
-			return Merged{MergeRefused, CodeBlocked, "a branch rule blocks the merge: " + err.Error()}, nil
+			return Merged{Outcome: MergeRefused, Code: CodeBlocked, Reason: "a branch rule blocks the merge: " + err.Error()}, nil
 		}
 		return Merged{}, fmt.Errorf("merge PR %s#%d: %w", r.Repo, r.PR, err)
 	}
-	return Merged{MergeDone, CodeMerged, "merged at " + r.Head}, nil
+	if r.Plan != nil {
+		return landed(d, r, p.Base)
+	}
+	return Merged{Outcome: MergeDone, Code: CodeMerged, Reason: "merged at " + r.Head}, nil
 }
 
 // policy reports whether a failed gh pr merge was refused by a branch rule,
@@ -161,35 +171,35 @@ func policy(err error) bool {
 func judge(p prState, head string) (Merged, bool) {
 	switch {
 	case p.State == "MERGED" && p.Head == head:
-		return Merged{MergeDone, CodeMerged, "already merged at " + head}, true
+		return Merged{Outcome: MergeDone, Code: CodeMerged, Reason: "already merged at " + head}, true
 	case p.State == "MERGED":
-		return Merged{MergeRefused, CodeMergedElsewhere, "the PR merged at " + p.Head + ", not the reviewed " + head}, true
+		return Merged{Outcome: MergeRefused, Code: CodeMergedElsewhere, Reason: "the PR merged at " + p.Head + ", not the reviewed " + head}, true
 	case p.State != "OPEN":
-		return Merged{MergeRefused, CodeClosed, "the PR is " + strings.ToLower(p.State)}, true
+		return Merged{Outcome: MergeRefused, Code: CodeClosed, Reason: "the PR is " + strings.ToLower(p.State)}, true
 	case p.Head != head:
-		return Merged{MergeRefused, CodeHeadMoved, "the PR's head is " + p.Head + ", not the reviewed " + head + "; gate and review it again"}, true
+		return Merged{Outcome: MergeRefused, Code: CodeHeadMoved, Reason: "the PR's head is " + p.Head + ", not the reviewed " + head + "; gate and review it again"}, true
 	}
 	if failed, pending := checks(p); failed != "" {
-		return Merged{MergeRefused, CodeRed, "check " + failed + " is not green"}, true
+		return Merged{Outcome: MergeRefused, Code: CodeRed, Reason: "check " + failed + " is not green"}, true
 	} else if pending != "" {
-		return Merged{MergePending, CodePendingChecks, "check " + pending + " is still running"}, true
+		return Merged{Outcome: MergePending, Code: CodePendingChecks, Reason: "check " + pending + " is still running"}, true
 	}
 	switch p.Mergeable {
 	case "MERGEABLE":
 	case "CONFLICTING":
-		return Merged{MergeRefused, CodeConflict, "the PR conflicts with " + p.Base + "; merge it in and gate again"}, true
+		return Merged{Outcome: MergeRefused, Code: CodeConflict, Reason: "the PR conflicts with " + p.Base + "; merge it in and gate again"}, true
 	default:
-		return Merged{MergePending, CodePendingMergeable, "GitHub has not worked out whether the PR is mergeable"}, true
+		return Merged{Outcome: MergePending, Code: CodePendingMergeable, Reason: "GitHub has not worked out whether the PR is mergeable"}, true
 	}
 	if slices.Contains([]string{"REVIEW_REQUIRED", "CHANGES_REQUESTED"}, p.ReviewDecision) {
-		return Merged{MergeRefused, CodeBlocked, "a branch rule blocks the merge: review decision " + p.ReviewDecision}, true
+		return Merged{Outcome: MergeRefused, Code: CodeBlocked, Reason: "a branch rule blocks the merge: review decision " + p.ReviewDecision}, true
 	}
 	switch {
 	case p.MergeState == "BLOCKED" && len(p.Checks) == 0:
 		// Required checks that have not registered yet block it too.
-		return Merged{MergePending, CodePendingChecks, "the PR is blocked and no check has reported yet"}, true
+		return Merged{Outcome: MergePending, Code: CodePendingChecks, Reason: "the PR is blocked and no check has reported yet"}, true
 	case p.MergeState == "BLOCKED":
-		return Merged{MergeRefused, CodeBlocked, "a branch rule blocks the merge (merge state BLOCKED)"}, true
+		return Merged{Outcome: MergeRefused, Code: CodeBlocked, Reason: "a branch rule blocks the merge (merge state BLOCKED)"}, true
 	}
 	return Merged{}, false
 }

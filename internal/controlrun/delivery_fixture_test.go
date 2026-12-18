@@ -115,6 +115,19 @@ type gitHost struct {
 	// answers every integrate with that code and nothing done.
 	failing, unread, unreachable bool
 	refusing, reply              string
+	// gh is the fake GitHub its merges run against; mergeUnreachable
+	// fails every merge as an unreachable host.
+	t                *testing.T
+	gh               *github
+	mergeRequests    []hostops.MergeRequest
+	mergeUnreachable bool
+	// duringMerge runs while a merge call is out; mergeReply, when set,
+	// answers it instead. deleting runs before a branch deletion, and
+	// deleteErr fails it before it runs.
+	duringMerge func()
+	mergeReply  *hostops.Merged
+	deleting    func()
+	deleteErr   error
 }
 
 func newGitHost(t *testing.T, h *host, viaSSH bool) *gitHost {
@@ -123,7 +136,7 @@ func newGitHost(t *testing.T, h *host, viaSSH bool) *gitHost {
 	if err := os.MkdirAll(filepath.Join(d.Home, ".config", "engine"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	g := &gitHost{host: h, inner: remote.Local{Deps: d}}
+	g := &gitHost{host: h, inner: remote.Local{Deps: d}, t: t}
 	if viaSSH {
 		g.inner = remote.SSH{Name: "devbox", Address: "devbox", Exec: inProcess(d)}
 	}
@@ -131,6 +144,12 @@ func newGitHost(t *testing.T, h *host, viaSSH bool) *gitHost {
 }
 
 func (g *gitHost) PlanBranch(r hostops.PlanBranchRequest) (hostops.Branched, error) {
+	if r.Delete && g.deleting != nil {
+		g.deleting()
+	}
+	if r.Delete && g.deleteErr != nil {
+		return hostops.Branched{}, g.deleteErr
+	}
 	if r.Base == "" {
 		g.reads++
 	} else {
@@ -209,11 +228,12 @@ func newDelivery(t *testing.T, viaSSH bool) *delivery {
 	d.c.Config.Harnesses["claude"] = hosts.Harness{MaxSessions: 4, Tiers: d.c.Config.Harnesses["claude"].Tiers}
 	d.c.Config.Hosts["devbox"] = hosts.Host{Name: "devbox", Harnesses: []string{"claude"}, MaxSessions: 4}
 	d.g = newGitHost(t, d.h, viaSSH)
+	d.g.gh = newGitHub(t, d.o.bare)
 	d.c.Client = func(hosts.Host) remote.Client { return d.g }
 	s := d.c.Service
 	repo := execute(t, s, control.Request{Op: "create", Item: control.Item{Kind: "repo", Title: "Demo", Slug: "owner/demo", Remote: d.o.bare}})
 	execute(t, s, control.Request{Op: "gates", ID: repo.ID, Version: repo.Version,
-		Item: control.Item{Gates: &control.GateContract{Focused: "make focused", Full: "make test"}}})
+		Item: control.Item{Gates: &control.GateContract{Focused: "make focused", Full: "make test", Checks: []string{"test"}}}})
 	d.plan = execute(t, s, control.Request{Op: "create", Item: control.Item{Kind: "plan", Title: "Feature", Repo: repo.ID, Body: "Requirements", Delivery: control.DeliveryPlan}})
 	task := func(depends ...string) control.Item {
 		return execute(t, s, control.Request{Op: "create", Item: control.Item{Kind: "task", Title: "Task", Repo: repo.ID, Plan: d.plan.ID,

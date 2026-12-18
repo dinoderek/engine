@@ -170,10 +170,10 @@ func TestAFailedFinalGateKeepsItsEvidenceAndAllowsAFreshRequest(t *testing.T) {
 	d.inReview(t, a, d.acc.ID)
 	req := call(t, d.s, a, finalRequest(d.acc.ID, 'c', fullGate('c'))).Updates[0]
 	// A refused merge also keeps the request's evidence.
-	if err := d.s.RecordFinalRefused(d.acc.ID, req.ID, "check ci/tier1 is not green"); err != nil {
+	if err := d.s.RecordFinalRefused(d.acc.ID, req.ID, "check ci/tier1 is not green", "", Parts{}); err != nil {
 		t.Fatal(err)
 	}
-	if err := d.s.RecordFinalRefused(d.acc.ID, req.ID, "again"); err != nil || len(kinds(t, d.s, d.acc.ID, MergeRefused)) != 1 {
+	if err := d.s.RecordFinalRefused(d.acc.ID, req.ID, "again", "", Parts{}); err != nil || len(kinds(t, d.s, d.acc.ID, MergeRefused)) != 1 {
 		t.Fatalf("a repeated refusal: %v", err)
 	}
 	if acc := d.item(t, d.acc.ID); acc.State != "running" || d.holder(t) != "" {
@@ -261,7 +261,7 @@ func TestARefusalAfterTheTurnLapsedIsStillRecorded(t *testing.T) {
 	at := d.s.now().Add(FinalTurnWait)
 	d.s.Now = func() time.Time { return at }
 	sweep(t, d.s)
-	if err := d.s.RecordFinalRefused(d.acc.ID, req.ID, "check ci/tier1 is not green"); err != nil {
+	if err := d.s.RecordFinalRefused(d.acc.ID, req.ID, "check ci/tier1 is not green", "", Parts{}); err != nil {
 		t.Fatal(err)
 	}
 	if refused := kinds(t, d.s, d.acc.ID, MergeRefused); len(refused) != 1 || d.item(t, d.acc.ID).State != "in-review" {
