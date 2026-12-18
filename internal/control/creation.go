@@ -1,0 +1,45 @@
+package control
+
+import "strings"
+
+func validateCreation(tx *Tx, a Actor, item Item) error {
+	switch item.Kind {
+	case "repo":
+		if err := operator(a); err != nil {
+			return err
+		}
+		if !validSlug(item.Slug) || item.Remote == "" || strings.HasPrefix(item.Remote, "-") {
+			return problem(400, "repository requires an owner/name slug and a remote")
+		}
+		if _, taken := tx.RepoBySlug(item.Slug); taken {
+			return problem(409, "repository slug already exists")
+		}
+	case "plan", "task":
+		return validateWork(tx, a, item)
+	default:
+		return problem(400, "kind must be repo, plan or task")
+	}
+	return nil
+}
+
+// validateWork checks a new plan or task: a task belongs to an unfinished
+// plan in its repository, and a worker creates only its own plan's tasks.
+func validateWork(tx *Tx, a Actor, item Item) error {
+	repo, ok := tx.Item(item.Repo)
+	if !ok || repo.Kind != "repo" {
+		return problem(400, "unknown repository")
+	}
+	if item.Kind == "task" && item.Plan == "" {
+		return problem(400, "a task requires its plan; build one task outside a plan with the build skill")
+	}
+	if item.Plan != "" {
+		parent, ok := tx.Item(item.Plan)
+		if !ok || parent.Kind != "plan" || parent.Repo != item.Repo || item.Kind != "task" || parent.State == "done" {
+			return problem(400, "invalid parent plan")
+		}
+	}
+	if a.Role == "worker" && (item.Kind != "task" || !workerItem(tx, a, item.Plan)) {
+		return problem(403, "worker can only create tasks in its own plan")
+	}
+	return nil
+}

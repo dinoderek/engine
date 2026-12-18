@@ -13,6 +13,8 @@ window.engine.control = function (ctx) {
   // Every action: its button text, its route, whether it sends the version the
   // page read, whether it asks first, and what it does, in a sentence.
   const OPS = {
+    priority: { text: "Set priority", path: (id) => "/api/items/" + id + "/priority", versioned: true, confirm: true, done: "Priority saved.",
+      effect: "P0 starts first, then P1 and P2. Prerequisites temporarily share the priority they unblock. Waiting does not raise priority. Running sessions keep their slots." },
     approve: { text: "Approve", path: (id) => "/api/plans/" + id + "/approve", versioned: true, confirm: true, done: "Approved.",
       effect: "Marks this version of the plan approved. Nothing starts until you run it, and an edit to the plan withdraws the approval." },
     run: { text: "Run", path: (id) => "/api/plans/" + id + "/run", done: "Coordination started." },
@@ -50,15 +52,15 @@ window.engine.control = function (ctx) {
 
   // The facts every offer is made from, as each view holds them.
   function fromPlan(d) {
-    return { id: d.plan.id, kind: "plan", title: d.plan.title, state: label(d.plan.state), version: d.version, actions: d.actions || [] };
+    return { id: d.plan.id, kind: "plan", title: d.plan.title, state: label(d.plan.state), priority: d.priority, version: d.version, actions: d.actions || [] };
   }
 
   function fromTask(row) {
-    return { id: row.id, kind: "task", title: row.title, state: label(row.state) + (row.held ? " (held)" : ""), version: row.version, actions: row.actions || [] };
+    return { id: row.id, kind: "task", title: row.title, state: label(row.state) + (row.held ? " (held)" : ""), priority: row.priority, version: row.version, actions: row.actions || [] };
   }
 
   function fromItem(d) {
-    return { id: d.id, kind: d.kind, title: d.title, state: label(d.state) + (d.held ? " (held)" : ""), version: d.version, actions: d.actions || [] };
+    return { id: d.id, kind: d.kind, title: d.title, state: label(d.state) + (d.held ? " (held)" : ""), priority: d.priority, version: d.version, actions: d.actions || [] };
   }
 
   // changed says what moved under a refused write, from the facts the page
@@ -89,7 +91,7 @@ window.engine.control = function (ctx) {
       const spec = OPS[op];
       if (!spec) continue;
       const key = "act-" + scope + "-" + f.id + "-" + op;
-      const b = el("button", { type: "button", class: "act" + (spec.danger ? " danger" : ""), "data-key": key, title: spec.hint }, spec.text);
+      const b = el("button", { type: "button", class: "act" + (spec.danger ? " danger" : ""), "data-key": key, title: spec.hint }, op === "priority" ? "Priority · " + (f.priority || (f.kind === "plan" ? "P2" : "Inherit")) : spec.text);
       b.addEventListener("click", () => (spec.confirm ? open(f, op, key, scope) : direct(f, op, b, scope)));
       row.append(b);
     }
@@ -165,7 +167,7 @@ window.engine.control = function (ctx) {
     s.ok.setAttribute("disabled", "");
     s.cancel.setAttribute("disabled", "");
     // The text is fixed while the write is out: a resend must match it.
-    for (const input of s.inputs) input.setAttribute("readonly", "");
+    for (const input of s.inputs) input.setAttribute(s.op === "priority" ? "disabled" : "readonly", "");
     const r = await formFor(s.f, s.op).send(OPS[s.op].path(s.f.id), fieldsFor(s.f, s.op, s.inputs));
     const out = await settle(s.f, s.op, r);
     s.busy = false;
@@ -176,7 +178,7 @@ window.engine.control = function (ctx) {
       return;
     }
     // A lost reply keeps the text fixed for the resend; a refusal frees it.
-    if (!out.retry) for (const input of s.inputs) input.removeAttribute("readonly");
+    if (!out.retry) for (const input of s.inputs) input.removeAttribute(s.op === "priority" ? "disabled" : "readonly");
     say(s, out.text, true);
     // Disabling the button dropped focus; put it back inside the sheet.
     (s.inputs.length && !out.retry ? s.inputs[0] : s.ok).focus();
@@ -217,6 +219,14 @@ window.engine.control = function (ctx) {
     const inputs = (spec.fields || []).map((field) =>
       el("input", { type: field.type || "text", id: "sheet-" + field.name, class: "sheet-input", placeholder: field.placeholder, autocomplete: "off", "aria-label": field.label,
         "data-field": field.name, "data-required": field.required || null }));
+    if (op === "priority") {
+      const levels = ["P0", "P1", "P2"];
+      if (f.kind === "task") levels.unshift("inherit");
+      const select = el("select", { class: "sheet-input", id: "sheet-priority", "aria-label": "Dispatch priority", "data-field": "priority" });
+      for (const level of levels) select.append(el("option", { value: level }, level === "inherit" ? "Inherit from plan" : level));
+      select.value = f.priority || (f.kind === "plan" ? "P2" : "inherit");
+      inputs.push(select);
+    }
     const cancel = el("button", { type: "button", class: "act", id: "sheet-cancel" }, "Cancel");
     const ok = el("button", { type: "button", class: "act primary" + (spec.danger ? " danger" : ""), id: "sheet-ok" }, spec.text);
     const result = el("p", { class: "sheet-result", role: "status" });

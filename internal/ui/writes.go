@@ -21,7 +21,7 @@ const writeLimit = 64 << 10
 
 // writeOps is every control operation a dashboard write may forward. The
 // reads in readOps are separate: a write never widens them.
-var writeOps = []string{"resolve", "reply", "ack", "ack-all", "say", "approve", "run", "stop", "task-stop", "task-resume", "task-move", "state", "complete-external"}
+var writeOps = []string{"priority", "resolve", "reply", "ack", "ack-all", "say", "approve", "run", "stop", "task-stop", "task-resume", "task-move", "state", "complete-external"}
 
 // questionRead is the one read a write makes: the updates from a question
 // on, to turn a resolve's choice index into the choice's text. Unlike the
@@ -32,12 +32,13 @@ const questionRead = "updates"
 // writeBody is every field a write may carry; each route accepts its own
 // subset (writeRoute.fields).
 type writeBody struct {
-	Key     string `json:"key"`
-	Choice  *int   `json:"choice"`
-	Note    string `json:"note"`
-	Body    string `json:"body"`
-	Version int    `json:"version"`
-	PR      string `json:"pr"`
+	Priority string `json:"priority"`
+	Key      string `json:"key"`
+	Choice   *int   `json:"choice"`
+	Note     string `json:"note"`
+	Body     string `json:"body"`
+	Version  int    `json:"version"`
+	PR       string `json:"pr"`
 	// Host and Harness are a move's destination; either may be empty.
 	Host    string `json:"host"`
 	Harness string `json:"harness"`
@@ -97,6 +98,9 @@ func reaction(op string) func(string, writeBody, string) control.Request {
 
 // writeRoutes is the whole set of writes the dashboard forwards.
 var writeRoutes = []writeRoute{
+	{"/api/items/{id}/priority", "id", "item", panelItem, versioned("priority"), func(id string, b writeBody, _ string) control.Request {
+		return control.Request{Op: "priority", ID: id, Version: b.Version, Key: b.Key, Item: control.Item{Priority: b.Priority}}
+	}},
 	{"/api/updates/{n}/resolve", "n", "update", updateNumber,
 		map[string]bool{"key": true, "choice": false, "note": false},
 		func(n string, b writeBody, choice string) control.Request {

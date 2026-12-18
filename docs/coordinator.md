@@ -11,7 +11,7 @@ Load `hosts-and-sessions.md` ("Placement") for harness scoring and host eligibil
 
 ## Dispatch and recovery
 
-Plans share fleet capacity. Dispatch records the host, harness, key name and worker credential before launch. A restart adopts or replays that identity. Retry, resume and move keep a keyed attempt’s key and harness. For branch selection, load `session-start.md`. Before launch, the coordinator releases an ended session there once its window is gone. Updates give the placement rule.
+Dispatch ranks ready work P0 first through P2 across plans. Tasks inherit their plan's priority unless overridden. Waiting never raises priority. Unfinished prerequisites temporarily share the highest priority they unblock, including through `--after`. Stored priorities stay fixed. Ties go to the oldest plan by creation ID, then most downstream tasks, deeper tier and task number. Priority leaves merge order unchanged. Dispatch records the host, harness, key name and worker credential before launch. A restart adopts or replays that identity. Retry, resume and move keep a keyed attempt’s key and harness. For branch selection, load `session-start.md`. Before launch, the coordinator releases an ended session there once its window is gone. Updates give the placement rule.
 
 **A refused dispatch** is recorded, and a stop or move ends it unlaunched (`control-server.md`). A `transient` refusal or a planner's retries each pass. At 30 minutes of refusals the operator gets one notice per attempt with the latest reason, and retries continue. A task’s `config` refusal ends it `refused` and returns it to `todo`. Replay requires keyed readiness. An uncertain launch stays reserved, with its wait shown in reads and one notice per distinct error.
 

@@ -13,7 +13,9 @@ import (
 
 // View is everything one pass decides on.
 type View struct {
-	Now time.Time
+	// Allowed limits new task starts to this scheduling turn. Nil admits all.
+	Allowed map[string]bool
+	Now     time.Time
 	// Root is the coordinated plan.
 	Root Item
 	// Tasks are the plan's tasks by number.

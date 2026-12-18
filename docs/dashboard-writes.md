@@ -20,6 +20,7 @@ A write is a `POST` of one JSON object, at most 64 KiB, with only the fields its
 | `/api/updates/{n}/reply` | `body` | `reply` |
 | `/api/updates/{n}/ack` | none | `ack` |
 | `/api/updates/{n}/ack-all` | none | `ack-all` before `n + 1` |
+| `/api/items/{id}/priority` | `version`, `priority` | `priority` |
 | `/api/items/{id}/say` | `body` | `say`, as `engine tell` |
 | `/api/plans/{id}/approve` | `version` | `approve` |
 | `/api/plans/{id}/run`, `/stop` | none | `run`, `stop` |
