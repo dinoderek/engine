@@ -19,6 +19,9 @@ type MergeRequest struct {
 	PR     int    `json:"pr"`
 	Head   string `json:"head"`
 	Method string `json:"method"`
+	// Plan, for a plan's final PR, binds the merge to the plan's branch,
+	// tip and required checks (PlanMerge); nil is a task's PR.
+	Plan *PlanMerge `json:"plan,omitempty"`
 }
 
 // Merge's outcomes. A refusal hands the PR back to its executor; pending
@@ -95,7 +98,7 @@ func (c prCheck) start() time.Time {
 // the PR is open at that head, every check is green, it is mergeable, no
 // branch rule blocks it and the base branch is in the head's history. A PR
 // already merged at that head is reported merged, so a merge whose result
-// was lost is never retried.
+// was lost is never retried. A plan's final PR must first pass judgePlan.
 func Merge(d Deps, r MergeRequest) (Merged, error) {
 	if _, err := session.ParseRepo(r.Repo); err != nil {
 		return Merged{}, refuse("%v", err)
@@ -103,14 +106,26 @@ func Merge(d Deps, r MergeRequest) (Merged, error) {
 	if r.PR < 1 || !fullSHA.MatchString(r.Head) || !slices.Contains([]string{"squash", "merge", "rebase"}, r.Method) {
 		return Merged{}, refuse("merge needs a PR number, the full head commit and squash, merge or rebase")
 	}
+	fields := "state,headRefOid,baseRefName,mergeable,mergeStateStatus,reviewDecision,statusCheckRollup,title,body"
+	if r.Plan != nil {
+		if err := checkPlanMerge(r); err != nil {
+			return Merged{}, err
+		}
+		fields += planFields
+	}
 	pr := strconv.Itoa(r.PR)
-	out, err := d.Run(d.Home, nil, "gh", "pr", "view", pr, "-R", r.Repo, "--json", "state,headRefOid,baseRefName,mergeable,mergeStateStatus,reviewDecision,statusCheckRollup,title,body")
+	out, err := d.Run(d.Home, nil, "gh", "pr", "view", pr, "-R", r.Repo, "--json", fields)
 	if err != nil {
 		return Merged{}, fmt.Errorf("read PR %s#%d: %w", r.Repo, r.PR, err)
 	}
 	var p prState
 	if err := json.Unmarshal([]byte(out), &p); err != nil {
 		return Merged{}, fmt.Errorf("read PR %s#%d: %w", r.Repo, r.PR, err)
+	}
+	if r.Plan != nil {
+		if verdict, done, err := judgePlan(d, r, out, p); err != nil || done {
+			return verdict, err
+		}
 	}
 	if verdict, done := judge(p, r.Head); done {
 		return verdict, nil

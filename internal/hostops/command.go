@@ -37,8 +37,11 @@ ops, each printing one JSON object:
                                      release first and deletes the branch once
                                      it is merged
   merge --repo <owner/repo> --pr <n> --head <sha> --method squash|merge|rebase
+        [--plan-branch <name> --plan-tip <sha> --check <name>...]
                                      merge a green PR pinned to its reviewed
-                                     head, with this host's gh
+                                     head, with this host's gh; a plan's final
+                                     PR only from its branch at its tip, with
+                                     every named check present and green
   ready --repo <owner/repo> [--remote <url>] [--fresh]
                                      whether the repo's sessions can work here:
                                      gh's sign-in and the repo's doctor on its
@@ -185,6 +188,7 @@ func dispatch(op string, args []string, d Deps, in io.Reader) (any, error) {
 		fs.IntVar(&merge.PR, "pr", 0, "")
 		fs.StringVar(&merge.Head, "head", "", "")
 		fs.StringVar(&merge.Method, "method", "", "")
+		bindPlanFlags(fs, &merge)
 	case "ready":
 		fs.StringVar(&ready.Repo, "repo", "", "")
 		fs.StringVar(&ready.Remote, "remote", "", "")
@@ -208,7 +212,22 @@ func dispatch(op string, args []string, d Deps, in io.Reader) (any, error) {
 	if fs.NArg() > 0 {
 		return nil, refuse("engine host %s: unexpected %s", op, strings.Join(fs.Args(), " "))
 	}
+	if p := merge.Plan; p != nil && p.Branch == "" && p.Tip == "" && p.Checks == nil {
+		merge.Plan = nil
+	}
 	return run()
+}
+
+// bindPlanFlags parses a plan's final-PR binding into m.Plan, which is left
+// empty when no flag names it.
+func bindPlanFlags(fs *flag.FlagSet, m *MergeRequest) {
+	m.Plan = &PlanMerge{}
+	fs.StringVar(&m.Plan.Branch, "plan-branch", "", "")
+	fs.StringVar(&m.Plan.Tip, "plan-tip", "", "")
+	fs.Func("check", "", func(name string) error {
+		m.Plan.Checks = append(m.Plan.Checks, name)
+		return nil
+	})
 }
 
 // releaseFlags are the release op's outcome flags and the head --done merged.

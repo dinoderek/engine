@@ -1,0 +1,76 @@
+package remote
+
+import (
+	"errors"
+	"io"
+	"strings"
+	"testing"
+
+	"github.com/dinoderek/engine/internal/hostops"
+)
+
+// A plan's final-PR binding reaches a host over SSH as it does in process.
+func TestPlanMergeRepliesAlikeOverSSHAndLocally(t *testing.T) {
+	head := strings.Repeat("a", 40)
+	var calls []string
+	gh := func(_ string, _ []string, name string, args ...string) (string, error) {
+		line := name + " " + strings.Join(args, " ")
+		calls = append(calls, line)
+		switch {
+		case strings.Contains(line, "pr view"):
+			return `{"state":"OPEN","headRefOid":"` + head + `","baseRefName":"main","mergeable":"MERGEABLE","headRefName":"plan/demo",` +
+				`"headRepository":{"name":"r"},"headRepositoryOwner":{"login":"o"},"statusCheckRollup":[` +
+				`{"__typename":"CheckRun","name":"gates","status":"COMPLETED","conclusion":"SUCCESS"},` +
+				`{"__typename":"StatusContext","context":"local/gate","state":"SUCCESS"}]}`, nil
+		case strings.Contains(line, "repo view"):
+			return "main\n", nil
+		case strings.Contains(line, "compare"):
+			return "0\n", nil
+		}
+		return "", nil
+	}
+	d := hostops.Deps{Run: gh, Home: t.TempDir()}
+	r := hostops.MergeRequest{Repo: "o/r", PR: 7, Head: head, Method: "merge",
+		Plan: &hostops.PlanMerge{Branch: "plan/demo", Tip: head, Checks: []string{"gates", "local/gate"}}}
+	local, err := ControlMerge(Local{Deps: d}, r)
+	if err != nil || local.Code != hostops.CodeMerged {
+		t.Fatalf("local: %+v, %v", local, err)
+	}
+	localCalls := calls
+	calls = nil
+	remote, err := ControlMerge(SSH{Name: "devbox", Address: "devbox", Exec: inProcess(d)}, r)
+	if err != nil || remote != local || strings.Join(calls, "\n") != strings.Join(localCalls, "\n") {
+		t.Fatalf("ssh %+v, %v; local %+v\nssh calls %v\nlocal calls %v", remote, err, local, calls, localCalls)
+	}
+}
+
+// A host whose engine predates a plan's merge binding or task base is told
+// to run engine setup; the same refusal of a task's request stays one.
+func TestAnOlderHostRefusingPlanFieldsIsToldToRunSetup(t *testing.T) {
+	older := func(reason string) SSH {
+		return SSH{Name: "mac", Address: "mac", Exec: func(_ io.Reader, out, _ io.Writer, _ string, _ ...string) (int, error) {
+			_, err := io.WriteString(out, `{`+envelope+`,"error":"`+reason+`; nothing was changed","refused":true}`)
+			return 1, err
+		}}
+	}
+	head := strings.Repeat("a", 40)
+	flagged := older("engine host merge: flag provided but not defined: -plan-branch")
+	var outdated *OutdatedError
+	_, err := ControlMerge(flagged, hostops.MergeRequest{Repo: "o/r", PR: 7, Head: head, Method: "merge",
+		Plan: &hostops.PlanMerge{Branch: "plan/demo", Tip: head, Checks: []string{"gates"}}})
+	if !errors.As(err, &outdated) || outdated.Op != "merge" || !strings.Contains(err.Error(), "predates the merge op's plan binding; run: engine setup --host mac") {
+		t.Errorf("an older host's plan merge: %v", err)
+	}
+	var refused *hostops.RefusedError
+	if _, err := ControlMerge(flagged, hostops.MergeRequest{Repo: "o/r", PR: 7, Head: head, Method: "merge"}); !errors.As(err, &refused) || errors.As(err, &outdated) {
+		t.Errorf("a task merge's refusal: %v", err)
+	}
+	unknown := older(`control dispatch JSON: json: unknown field \"base_branch\"`)
+	base := hostops.ControlRequest{TaskPlan: 3, BaseBranch: "plan/demo", BaseTip: head}
+	if _, err := ControlSpawn(unknown, base); !errors.As(err, &outdated) || outdated.Feature != "plan task base" {
+		t.Errorf("an older host's plan spawn: %v", err)
+	}
+	if _, err := ControlSpawn(older("bad"), base); !errors.As(err, &refused) || errors.As(err, &outdated) {
+		t.Errorf("another refusal of a plan spawn: %v", err)
+	}
+}

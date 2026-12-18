@@ -67,9 +67,9 @@ func (r Repos) compatibilityBranch(clone Clone, task int, run string) string {
 // claimTaskBranch creates the ref before a worktree command can attach to
 // it. Git's non-force create catches branches added outside the clone lock.
 func (r Repos) claimTaskBranch(clone Clone, base string) (string, string, error) {
-	tip, err := r.git(clone.Path, "rev-parse", "--verify", "refs/remotes/origin/"+clone.Default)
+	tip, err := r.startTip(clone)
 	if err != nil {
-		return "", "", fmt.Errorf("read the tip of origin/%s: %w", clone.Default, err)
+		return "", "", err
 	}
 	branch, err := r.freeTaskBranch(clone, base)
 	if err != nil {

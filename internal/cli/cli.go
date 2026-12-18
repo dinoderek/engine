@@ -32,7 +32,9 @@ commands:
                             serve the dashboard on 127.0.0.1:7332 and, unless
                             --local, the same port of this machine's Tailscale
                             addresses; --host admits a proxy's name
-  revalidate <reviewed-sha> <pr-url>   run the local gate after refreshing a PR
+  revalidate <reviewed-sha> <pr-url>|<plan-tip>
+                            run the local gate after refreshing a PR, or a plan
+                            task's candidate onto its plan's new tip
   version                   print the engine version
   hook <entry> --harness <name> [args]
                             run a harness hook on the event on stdin: pre-tool-use

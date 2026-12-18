@@ -23,6 +23,12 @@ type ControlRequest struct {
 	// Branch is the server's recorded branch, empty for first or legacy launches.
 	TaskPlan int    `json:"task_plan,omitempty"`
 	Branch   string `json:"branch,omitempty"`
+	// BaseBranch and BaseTip, for a plan delivered through its integration
+	// branch, are where a new task branch starts: that branch on origin and
+	// its integrated tip, which must be on it. Both empty start from the
+	// default branch. A resumed or moved task keeps its recorded branch.
+	BaseBranch string `json:"base_branch,omitempty"`
+	BaseTip    string `json:"base_tip,omitempty"`
 }
 
 // ControlSpawn syncs with ordinary Git credentials and launches a server-owned run.
@@ -30,6 +36,9 @@ type ControlRequest struct {
 func ControlSpawn(d Deps, r ControlRequest) (Spawned, error) {
 	if r.URL == "" || r.Credential == "" || r.Attempt == "" || r.Remote == "" {
 		return Spawned{}, refuse("control dispatch requires endpoint, credential, execution and remote")
+	}
+	if (r.BaseBranch == "") != (r.BaseTip == "") || r.BaseBranch != "" && r.TaskPlan < 1 {
+		return Spawned{}, refuse("a task base needs a plan's task, its branch and its tip together")
 	}
 	runDir, err := session.RunDir(d.Home, r.Spawn.RunID)
 	if err != nil {

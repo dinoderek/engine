@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"strconv"
+	"strings"
 
 	"github.com/dinoderek/engine/internal/hostops"
 	"github.com/dinoderek/engine/internal/session"
@@ -22,8 +23,13 @@ func ControlSpawn(client Client, r hostops.ControlRequest) (hostops.Spawned, err
 			return hostops.Spawned{}, err
 		}
 		var reply hostops.Spawned
-		err = c.call("control-spawn", nil, string(b), &reply)
-		return reply, err
+		if r.BaseBranch == "" {
+			return reply, c.call("control-spawn", nil, string(b), &reply)
+		}
+		// An engine that predates task bases refuses their fields.
+		return reply, c.callNewer("control-spawn", nil, string(b), &reply, newer{"plan task base", func(reason string) bool {
+			return strings.Contains(reason, `unknown field "base_`)
+		}})
 	default:
 		if c, ok := client.(interface {
 			ControlSpawn(hostops.ControlRequest) (hostops.Spawned, error)
@@ -43,7 +49,17 @@ func ControlMerge(client Client, r hostops.MergeRequest) (hostops.Merged, error)
 	case SSH:
 		var reply hostops.Merged
 		args := []string{"--repo", r.Repo, "--pr", strconv.Itoa(r.PR), "--head", r.Head, "--method", r.Method}
-		return reply, c.call("merge", args, "", &reply)
+		if r.Plan == nil {
+			return reply, c.call("merge", args, "", &reply)
+		}
+		args = append(args, "--plan-branch", r.Plan.Branch, "--plan-tip", r.Plan.Tip)
+		for _, name := range r.Plan.Checks {
+			args = append(args, "--check", name)
+		}
+		// An engine that predates plan merges refuses their flags.
+		return reply, c.callNewer("merge", args, "", &reply, newer{"plan binding", func(reason string) bool {
+			return strings.Contains(reason, "flag provided but not defined: -plan-")
+		}})
 	default:
 		if c, ok := client.(interface {
 			ControlMerge(hostops.MergeRequest) (hostops.Merged, error)

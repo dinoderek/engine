@@ -1,6 +1,6 @@
 # Plan delivery
 
-> **Owns:** delivering a plan through one integration branch: the host ops that create and advance it, and their contract. **Not here:** how the coordinator reaches a host and the envelope every op replies in (`coordinator.md`).
+> **Owns:** delivering a plan through one integration branch: the host ops that create and advance it, their contract, where its tasks start, how a refreshed candidate is revalidated, and how its final PR is bound. **Not here:** how the coordinator reaches a host and the envelope every op replies in (`coordinator.md`).
 
 ## Integration branch ops
 
@@ -52,3 +52,48 @@ unpushed commit of a worktree on that host, is pushed with the branch.
 Otherwise it pushes, and replies `integrated`. A failed push is settled by
 reading the branch again: at the head it is `integrated`, elsewhere `stale`
 or `missing-branch`, and still at the expected tip the outcome is unknown.
+
+## A task's start
+
+A plan task's dispatch names the plan branch and its integrated tip
+(`base_branch`, `base_tip` on `control-spawn`). A new task branch starts at
+that tip, which must be on `origin`'s plan branch after the clone's fetch: a
+missing branch or tip, or a tip off the branch, refuses the spawn with its
+cause and claims nothing. A resumed or moved task keeps its recorded branch,
+as in task delivery. A host whose engine predates task bases refuses them,
+and is told to run `engine setup --host <name>`.
+
+## Refreshing a candidate
+
+When a sibling lands first, the executor makes its candidate again as one
+commit on the new tip, then runs `engine revalidate <reviewed-sha>
+<plan-tip>` at a clean root. The candidate keeps its review only when the
+reviewed commit sits on a base the new tip holds, Git's automatic merge of
+its change onto the tip (`git merge-tree --merge-base`) has no conflict,
+the candidate's tree is that merge byte for byte, and the tip's `AGENTS.md`
+holds `Engine refresh: retain review`. Otherwise it exits 3, runs no gate
+and names why: the candidate needs a fresh review, then the gate.
+
+A kept review runs the repository's focused gate where its scoped-refresh
+line allows both sides' paths, else the full gate, and says which it
+passed: a focused pass is never reported as full.
+
+## The final PR
+
+The coordinator's `merge` of a plan's final PR carries the plan's binding
+(`--plan-branch`, `--plan-tip`, one `--check` per name in the plan's gate
+contract); a task's PR carries none and merges as before. Before the
+task-mode verdicts, the host refuses:
+
+| Code | When |
+| --- | --- |
+| `wrong-source` | the PR's head is not the plan branch in the same repository |
+| `wrong-base` | it targets anything but the default branch |
+| `merged-outside` | it merged at a head other than the tip: never delivered; the operator is told |
+| `omitted-commits` | its head lacks the recorded tip |
+| `head-moved` | its head holds the tip and more |
+| `missing-check`, `red` | a named check has no run on the head, or its newest is not green |
+
+The request's head must be the recorded tip. No checks at all is not green,
+and a missing named check waits only while other checks run. Then, as for a
+task, the PR must be green, mergeable, unblocked and not behind its base.
