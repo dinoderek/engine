@@ -130,6 +130,9 @@ func (s Service) setDelivery(tx *Tx, a Actor, r Request) (Response, error) {
 	if err := validMode(mode); err != nil {
 		return Response{}, err
 	}
+	if EffectiveDelivery(item) == mode {
+		return Response{}, problem(409, "%s is already in %s delivery", item.ID, mode)
+	}
 	if item.Kind == "plan" {
 		if err := changePlanMode(tx, &item, mode); err != nil {
 			return Response{}, err
@@ -149,8 +152,6 @@ func (s Service) setDelivery(tx *Tx, a Actor, r Request) (Response, error) {
 // snapshot, or takes its repository's if it has none.
 func changePlanMode(tx *Tx, plan *Item, mode string) error {
 	switch {
-	case EffectiveDelivery(*plan) == mode:
-		return problem(409, "%s is already in %s delivery", plan.ID, mode)
 	case plan.State == "done":
 		return problem(409, "%s is done", plan.ID)
 	case plan.Integration.Integrated():

@@ -22,6 +22,9 @@ func TestDeliveryCommandsSetTheModeAndTheGateContract(t *testing.T) {
 	if repo.Delivery != control.DeliveryPlan {
 		t.Fatalf("repo delivery: %+v", repo)
 	}
+	if both := command(t, e, "plan", "create", "--repo", repo.ID, "--title", "Urgent", "--priority", "P0", "--delivery", "plan").Item; both.Priority != "P0" || both.Delivery != control.DeliveryPlan {
+		t.Fatalf("plan create --priority --delivery: %+v", both)
+	}
 	plan := command(t, e, "plan", "create", "--repo", repo.ID, "--title", "Feature", "--delivery", "task").Item
 	if plan.Delivery != control.DeliveryTask || !reflect.DeepEqual(plan.Gates, want) {
 		t.Fatalf("plan create --delivery: %+v", plan)

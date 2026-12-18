@@ -184,6 +184,8 @@ func (s Service) apply(tx *Tx, a Actor, r Request) (Response, error) {
 		return s.ackAll(tx, a, r)
 	case "create":
 		return s.create(tx, a, r)
+	case "priority":
+		return s.prioritize(tx, a, r)
 	case "edit":
 		return s.edit(tx, a, r)
 	case "complete-external":
@@ -281,15 +283,15 @@ func workerItem(tx *Tx, a Actor, id string) bool {
 	return id == owner.ID || owner.Kind == "plan" && item.Plan == owner.ID
 }
 
-func operator(a Actor) error {
-	if a.Role != "operator" {
-		return problem(403, "this operation requires the operator")
-	}
-	return nil
-}
-
 func (s Service) create(tx *Tx, a Actor, r Request) (Response, error) {
 	item := r.Item
+	if item.Priority != "" {
+		p, err := priorityChange(a, item.Kind, item.Priority)
+		if err != nil {
+			return Response{}, err
+		}
+		item.Priority = p
+	}
 	if strings.TrimSpace(item.Title) == "" {
 		return Response{}, problem(400, "title is required")
 	}
@@ -322,48 +324,6 @@ func (s Service) create(tx *Tx, a Actor, r Request) (Response, error) {
 	return Response{Item: &item}, nil
 }
 
-func validateCreation(tx *Tx, a Actor, item Item) error {
-	switch item.Kind {
-	case "repo":
-		if err := operator(a); err != nil {
-			return err
-		}
-		if !validSlug(item.Slug) || item.Remote == "" || strings.HasPrefix(item.Remote, "-") {
-			return problem(400, "repository requires an owner/name slug and a remote")
-		}
-		if _, taken := tx.RepoBySlug(item.Slug); taken {
-			return problem(409, "repository slug already exists")
-		}
-	case "plan", "task":
-		return validateWork(tx, a, item)
-	default:
-		return problem(400, "kind must be repo, plan or task")
-	}
-	return nil
-}
-
-// validateWork checks a new plan or task: a task belongs to an unfinished
-// plan in its repository, and a worker creates only its own plan's tasks.
-func validateWork(tx *Tx, a Actor, item Item) error {
-	repo, ok := tx.Item(item.Repo)
-	if !ok || repo.Kind != "repo" {
-		return problem(400, "unknown repository")
-	}
-	if item.Kind == "task" && item.Plan == "" {
-		return problem(400, "a task requires its plan; build one task outside a plan with the build skill")
-	}
-	if item.Plan != "" {
-		parent, ok := tx.Item(item.Plan)
-		if !ok || parent.Kind != "plan" || parent.Repo != item.Repo || item.Kind != "task" || parent.State == "done" {
-			return problem(400, "invalid parent plan")
-		}
-	}
-	if a.Role == "worker" && (item.Kind != "task" || !workerItem(tx, a, item.Plan)) {
-		return problem(403, "worker can only create tasks in its own plan")
-	}
-	return nil
-}
-
 func (s Service) edit(tx *Tx, a Actor, r Request) (Response, error) {
 	old, ok := tx.Item(r.ID)
 	if !ok {
@@ -386,6 +346,13 @@ func (s Service) edit(tx *Tx, a Actor, r Request) (Response, error) {
 		return Response{}, problem(400, "title is required")
 	}
 	// Identity, approval and execution state cannot be replaced by a card edit.
+	if item.Priority != "" {
+		p, err := priorityChange(a, old.Kind, item.Priority)
+		if err != nil {
+			return Response{}, err
+		}
+		old.Priority = p
+	}
 	old.Title, old.Body, old.Depends, old.Requires = item.Title, item.Body, item.Depends, item.Requires
 	old.Harness, old.Tier, old.APIKeyName = item.Harness, item.Tier, item.APIKeyName
 	if err := s.checkAPIKey(old); err != nil {

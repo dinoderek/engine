@@ -12,6 +12,7 @@ import (
 
 // Item is a repository, a feature-level plan, or a task. Version protects edits.
 type Item struct {
+	Priority string   `json:"priority,omitempty"`
 	ID       string   `json:"id"`
 	Kind     string   `json:"kind"`
 	Version  int      `json:"version"`

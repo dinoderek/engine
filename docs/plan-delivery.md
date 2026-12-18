@@ -38,9 +38,10 @@ commands is a 400, and so is any integration branch.
 ## Changing a plan's mode
 
 A change is its own `delivery` update. It keeps the approval, the state,
-`--after` waits and every other field. It is a 409 when the plan:
+`--after` waits, the priority and every other field. A change to the mode a
+repository or plan already has is a 409, and so is a plan's change when it:
 
-- is already in that mode, or done;
+- is done;
 - has an integrated commit: its integration tip is past its base;
 - has work in flight: an active execution, or a task running, in review, at
   a hard stop or in the merge queue.
@@ -78,13 +79,13 @@ the move to `planned`:
 - the move to `planned` is a 409 without the acceptance task;
 - once planned, a task create or edit that would lose it is a 409.
 
-To add a task to a planned plan, make it depend on the acceptance task: it
-becomes the new one.
+A task added to a planned plan must depend on the acceptance task, and
+becomes the new one. To add any other task, edit the plan: it returns to
+`prepare`, for a new approval and a new move to `planned`.
 
 ## Integration branch
 
 The server allocates a plan's integration branch name when plan delivery is
 first selected, as `engine-delivery/<plan>-<8 hex digits>`, a namespace no
 task branch uses, and the plan keeps it through mode changes. The record also
-holds the branch's base and tip, which no operation sets yet and no client
-may set. Nothing creates the branch on a host.
+has fields for the branch's base and tip, which no operation sets. Nothing creates the branch on a host.

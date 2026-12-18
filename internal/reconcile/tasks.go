@@ -68,6 +68,9 @@ func ready(v View) []Item {
 	var cands []Item
 	for _, t := range v.Tasks {
 		s := t.observed()
+		if v.Allowed != nil && !v.Allowed[t.ID] {
+			continue
+		}
 		if t.open() && !t.Held && len(t.Blocked) == 0 && t.PlanHold == 0 && !t.taken() && !s.Live && !s.Unknown && !v.Fleet.LiveAnywhere(t.Name) && !v.moveHeld(t) {
 			cands = append(cands, t)
 		}
@@ -126,3 +129,6 @@ func upstream(edges map[string][]string, from string) []string {
 	}
 	return out
 }
+
+// Starts returns only placement actions for a later dispatch turn.
+func Starts(v View) []Action { return place(v) }

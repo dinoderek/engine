@@ -46,6 +46,7 @@ func TestAPlanInheritsItsRepositorysDeliveryAndFreezesItsGates(t *testing.T) {
 		t.Fatalf("an explicit task delivery override: %+v", task)
 	}
 	repo = *call(t, s, op, Request{Op: "delivery", ID: repo.ID, Version: repo.Version, Item: Item{Delivery: DeliveryTask}}).Item
+	reject(t, s, op, Request{Op: "delivery", ID: repo.ID, Version: repo.Version, Item: Item{Delivery: DeliveryTask}}, 409)
 	changed := Request{Op: "gates", ID: repo.ID, Version: repo.Version, Item: Item{Gates: &GateContract{Focused: "go test ./x", Full: "go test ./..."}}}
 	repo = *call(t, s, op, changed).Item
 	if repo.Gates.Full != "go test ./..." || repo.Gates.Checks != nil {
@@ -176,10 +177,10 @@ func TestAModeChangeKeepsEveryOtherFieldAndTheApproval(t *testing.T) {
 	s := service(t)
 	repo := gatedRepo(t, s, "")
 	other, _ := repoPlanIn(t, s, repo.ID)
-	plan := newPlan(t, s, repo.ID, "")
+	plan := *call(t, s, op, Request{Op: "create", Item: Item{Kind: "plan", Repo: repo.ID, Title: "Feature", Body: "Agreed", Priority: "P0"}}).Item
 	t1 := taskAfter(t, s, repo.ID, plan.ID)
 	t2 := *call(t, s, op, Request{Op: "create", Item: Item{Kind: "task", Repo: repo.ID, Plan: plan.ID, Title: "Accept", Body: "## Outcome\nx",
-		Depends: []string{t1.ID}, Requires: []string{"docker"}, Harness: "codex", Tier: "deep"}}).Item
+		Depends: []string{t1.ID}, Requires: []string{"docker"}, Harness: "codex", Tier: "deep", Priority: "P1"}}).Item
 	plan = approve(t, s, plan)
 	plan = *call(t, s, op, Request{Op: "state", ID: plan.ID, Version: plan.Version, State: "planned"}).Item
 	plan = *call(t, s, op, Request{Op: "run", ID: plan.ID, Version: plan.Version, Item: Item{After: []string{other.ID}}}).Item
@@ -195,10 +196,10 @@ func TestAModeChangeKeepsEveryOtherFieldAndTheApproval(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("a mode change changed more than the mode:\n got %+v\nwant %+v", got, want)
 	}
-	if got.ApprovedVersion == 0 || got.State != "planned" || len(got.After) != 1 {
+	if got.ApprovedVersion == 0 || got.State != "planned" || len(got.After) != 1 || got.Priority != "P0" {
 		t.Fatalf("a mode change dropped the approval or the wait: %+v", got)
 	}
-	if again := call(t, s, op, Request{Op: "get", ID: t2.ID}).Item; !reflect.DeepEqual(again.Requires, t2.Requires) || again.Version != t2.Version {
+	if again := call(t, s, op, Request{Op: "get", ID: t2.ID}).Item; !reflect.DeepEqual(again.Requires, t2.Requires) || again.Version != t2.Version || again.Priority != "P1" {
 		t.Fatalf("a mode change touched a task: %+v", again)
 	}
 	if u := lastUpdate(t, s, plan.ID); u.Kind != "delivery" || u.Body != "delivery: plan, branch "+changed.Integration.Branch {

@@ -43,10 +43,11 @@ const Usage = "engine serve\n" +
 	"engine serve --backup <path> [--db <path>] [--token-file <path>]\n" +
 	"engine repo add --title <name> --slug <owner/name> --remote <git-url> [--requires <cap>,…]\n" +
 	"engine repo edit <id> --version <n> --requires <cap>,…   (replaces them)\n" +
-	"engine plan create --repo <id> --title <text> --body-file <path|-> [--delivery task|plan]\n" +
+	"engine plan|task edit <id> --version <n> --priority P0|P1|P2 (tasks also accept inherit)\n" +
+	"engine plan create --repo <id> --title <text> --body-file <path|-> [--priority P0|P1|P2] [--delivery task|plan]\n" +
 	"engine repo|plan delivery <id> --version <n> --delivery task|plan\n" +
 	"engine repo gates <id> --version <n> --focused <command> --full <command> [--check <name>]...   (replaces them)\n" +
-	"engine task create --repo <id> --plan <id> --title <text> --body-file <path|-> [--harness <harness> [--api-key-name <name>]]\n" +
+	"engine task create --repo <id> --plan <id> --title <text> --body-file <path|-> [--priority P0|P1|P2] [--harness <harness> [--api-key-name <name>]]\n" +
 	"engine plan show|list|edit|approve|state|stop <id> [--version <n>] [--state <state>]\n" +
 	"engine task show|list|edit|state <id> [--version <n>] [--state <state>] [--harness <harness> [--api-key-name <name>]]\n" +
 	"engine lint <plan-id>\n" +
@@ -176,6 +177,7 @@ func Parse(args []string, e Env) (control.Request, error) {
 	fs.StringVar(&r.Item.Slug, "slug", "", "")
 	fs.StringVar(&r.Item.Remote, "remote", "", "")
 	fs.StringVar(&r.Item.Harness, "harness", "", "")
+	priorityFlag(fs, &r)
 	fs.StringVar(&r.Item.Tier, "tier", "", "")
 	fs.StringVar(&r.Item.APIKeyName, "api-key-name", "", "")
 	fs.StringVar(&r.Item.PR, "pr", "", "")
@@ -248,6 +250,9 @@ func Parse(args []string, e Env) (control.Request, error) {
 			r.Item.Body = r.Body
 		}
 		r.Body = ""
+	}
+	if err = priorityOnly(fs, &r); err != nil {
+		return r, err
 	}
 	if err = positionals(&r, position); err != nil {
 		return r, err
@@ -462,4 +467,26 @@ func words(s string) []string {
 		out = append(out, strings.TrimSpace(v))
 	}
 	return out
+}
+
+func priorityOnly(fs *flag.FlagSet, r *control.Request) error {
+	if r.Op != "edit" || r.Item.Priority == "" || r.Item.Title != "" {
+		return nil
+	}
+	r.Op = "priority"
+	var err error
+	fs.Visit(func(f *flag.Flag) {
+		switch f.Name {
+		case "version", "request-key", "priority", "server", "json":
+		default:
+			err = fmt.Errorf("priority-only edit cannot include --%s", f.Name)
+		}
+	})
+	return err
+}
+
+func priorityFlag(fs *flag.FlagSet, r *control.Request) {
+	if (r.Op == "create" || r.Op == "edit") && r.Item.Kind != "repo" {
+		fs.StringVar(&r.Item.Priority, "priority", "", "")
+	}
 }
