@@ -10,7 +10,7 @@ For dispatch, Git credentials and run credential files, load `coordinator.md`.
 
 **Names and addresses.** The `[host.<name>]` key names the host. Its `address` goes directly to `ssh`.
 
-**Slots.** `(ram_gb - reserve_gb) / gb_per_session`, rounded down, is a host's sessions; `max_sessions` replaces it. Only a live window with a same-named run takes a slot.
+**Slots.** `(ram_gb - reserve_gb) / gb_per_session`, rounded down, is a host's sessions; `max_sessions` replaces it. The host counts live windows with same-named runs. The coordinator discounts an executor waiting at the prompt on its own merge request from ordinary, heavy and harness counts. Its window stays live for observation and duplicate prevention. Dialogs, background jobs, limits and uncertain identities keep their slots. Pending wakes reserve capacity on the original host before new placements, oldest message first across plans. The server's host status reports this adjusted capacity.
 
 **Heavy sessions.** A task is heavy when it requires a top-level `heavy_capabilities` entry; a host's `max_heavy_sessions` caps heavy sessions below its slots.
 

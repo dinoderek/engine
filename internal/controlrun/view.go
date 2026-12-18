@@ -242,6 +242,13 @@ func (c *Coordinator) keepObservations(v reconcile.View) error {
 			}
 			item, _ := tx.Item(t.ID)
 			at = kept(at, *t.Session, v.Now, coordinating(tx, item))
+			if _, waiting := v.Fleet.Parked[at.ID]; waiting && t.Merge != nil {
+				if e, ok := tx.QueueEntry(t.ID); ok && e.Phase == control.QueueRefresh && e.Request == t.Merge.ID {
+					at.DeferredRefresh = e.Request
+				}
+			} else {
+				at.DeferredRefresh = 0
+			}
 			if t.AtHardStop() {
 				// The wait is the protocol's: its stall clock starts once
 				// the operator answers.

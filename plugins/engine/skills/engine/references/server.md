@@ -69,7 +69,13 @@ Follow the `build` skill, hands-off, with these changes replacing its merge step
        by its post-merge cleanup rules, **except your worktree and branch,
        which the release removes**, and do nothing else; run `engine task
        cleaned <task> [--left <what remains>]`; end your turn.
-     - `merge-turn`: others can merge. Redo step 7, push, then request again for
+     - `merge-turn`: others can merge. Fetch and merge the default branch.
+       Before pushing, run `engine revalidate <reviewed-sha> <pr-url>` from the
+       update for a clean automatic merge. Use the full repository gate for
+       conflicts, extra edits, unsupported gates or a stricter card. Fix failures.
+       Record the command, scope, SHA and result with `engine tell`. Review
+       changes per step 7, push and satisfy every required status on the new
+       commit, including the repo's gate reporting rules. Request again for
        the new head by the deadline. If gates or review may overrun, run
        `engine task merge-extend <task> --body "<reason>"` before expiry,
        including before a long blocking command. Each call adds 45 minutes,

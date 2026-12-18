@@ -150,7 +150,7 @@ func (c *Coordinator) queueView(repo string) (reconcile.QueueView, error) {
 			item, _ := tx.Item(e.Task)
 			at, _ := tx.Attempt(item.Attempt)
 			q := reconcile.QueueItem{QueueEntry: e, State: item.State, Question: control.OwnQuestion(tx, item.ID),
-				Stopped: !coordinating(tx, item), Host: at.Host}
+				Deferred: at.State == "running" && at.DeferredRefresh == e.Request, Stopped: !coordinating(tx, item), Host: at.Host}
 			if u, ok := control.PendingMerge(tx, item.ID); ok {
 				q.Request = u
 			}

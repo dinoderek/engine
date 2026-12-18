@@ -43,6 +43,8 @@ type QueueItem struct {
 	Question int
 	// Stopped is true when the task's coordination, or its plan's, is stopped.
 	Stopped bool
+	// Deferred is true while an idle executor awaits capacity for its refresh.
+	Deferred bool
 	// Host is where the task's latest attempt ran: its PR merges there.
 	Host string
 }
@@ -80,7 +82,7 @@ func DecideQueue(v QueueView) []Action {
 		}
 		switch q.Phase {
 		case control.QueueRefresh:
-			if v.Now.Sub(q.TurnAt) >= q.TurnWindow() {
+			if !q.Deferred && v.Now.Sub(q.TurnAt) >= q.TurnWindow() {
 				return []Action{giveUp(*q, "it was not refreshed within "+q.TurnWindow().String()+" of its turn",
 					"Merge the default branch in, rerun the gates and the fresh review and push")}
 			}
@@ -208,8 +210,8 @@ func answerHead(now time.Time, q QueueItem, to control.QueueEntry, r hostops.Mer
 	case hostops.CodeBehind, hostops.CodeConflict, hostops.CodeHeadMoved:
 		to.Phase, to.TurnAt, to.WaitSince, to.Reason = control.QueueRefresh, now, time.Time{}, r.Reason
 		return []Action{step(q, control.QueueStep{To: &to, Kind: control.MergeTurn, Text: fmt.Sprintf(
-			"Other PRs may merge while you refresh: %s. Merge the default branch in, rerun the gates and the fresh review, push, then run engine task merge-ready for the new head within %s (by %s). If needed before expiry, run engine task merge-extend %s --body <reason> up to %d times for %s each.",
-			r.Reason, TurnWait, now.Add(TurnWait).UTC().Format(time.RFC3339), q.Task, control.MaxTurnExtensions, TurnWait)})}
+			"Other PRs may merge while you refresh: %s. Merge the default branch in. Before pushing, run engine revalidate %s %s or the full repository gate, then complete review and CI. Run engine task merge-ready for the new head within %s (by %s unless delayed for capacity; check the queue for the current deadline). If needed before expiry, run engine task merge-extend %s --body <reason> up to %d times for %s each.",
+			r.Reason, q.Head, q.PR, TurnWait, now.Add(TurnWait).UTC().Format(time.RFC3339), q.Task, control.MaxTurnExtensions, TurnWait)})}
 	}
 	return []Action{refused(q, r)}
 }

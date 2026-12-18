@@ -14,6 +14,7 @@ import (
 	"github.com/dinoderek/engine/internal/hostops"
 	"github.com/dinoderek/engine/internal/keys"
 	"github.com/dinoderek/engine/internal/remote"
+	"github.com/dinoderek/engine/internal/revalidate"
 	"github.com/dinoderek/engine/internal/session"
 	"github.com/dinoderek/engine/internal/ui"
 	"github.com/dinoderek/engine/internal/version"
@@ -31,6 +32,7 @@ commands:
                             serve the dashboard on 127.0.0.1:7332 and, unless
                             --local, the same port of this machine's Tailscale
                             addresses; --host admits a proxy's name
+  revalidate <reviewed-sha> <pr-url>   run the local gate after refreshing a PR
   version                   print the engine version
   hook <entry> --harness <name> [args]
                             run a harness hook on the event on stdin: pre-tool-use
@@ -127,6 +129,11 @@ func Run(args []string, env Env) int {
 		return controlcmd.Main(args, controlEnv(env))
 	}
 	switch args[0] {
+	case "revalidate":
+		return revalidate.Main(args[1:], revalidate.Env{Local: env.Local, Out: env.Out, Err: env.Err,
+			Stream: func(name string, args ...string) (int, error) {
+				return env.Stream(nil, Streams{In: env.In, Out: env.Out, Err: env.Err}, name, args...)
+			}})
 	case "version":
 		fmt.Fprintln(env.Out, version.Current())
 		return 0

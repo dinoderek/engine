@@ -171,6 +171,10 @@ func (c *Coordinator) decideAndApply(ctx context.Context, tx *control.Tx, id str
 	if err := tx.Err(); err != nil {
 		return err
 	}
+	mergeCapacity(tx, &fleet)
+	if err := tx.Err(); err != nil {
+		return err
+	}
 	c.Observer.Record(tx, fleet)
 	c.Board.Record(tx, fleet, c.Ready)
 	if !root.Coordinating {

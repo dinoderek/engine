@@ -19,7 +19,7 @@ func (c *Coordinator) wakeMessages(tx *control.Tx, v reconcile.View, cfg *hosts.
 	}
 	for _, t := range v.Sessions() {
 		sess := *t.Session
-		if !t.Wakeable() {
+		if !t.Wakeable() || v.Fleet.Parked[t.Current.ID] {
 			continue
 		}
 		at := t.Current
@@ -38,14 +38,7 @@ func (c *Coordinator) wakeMessages(tx *control.Tx, v reconcile.View, cfg *hosts.
 		if err := c.Wake(sess, text); err != nil {
 			return err
 		}
-		if err := write(c.Service.Store, func(tx *control.Tx) error {
-			current, _ := tx.Attempt(at.ID)
-			if current.Seen < last {
-				current.Seen = last
-				tx.PutAttempt(current)
-			}
-			return nil
-		}); err != nil {
+		if err := c.recordWake(v, t, last); err != nil {
 			return err
 		}
 	}
@@ -57,21 +50,33 @@ func (c *Coordinator) wakeMessages(tx *control.Tx, v reconcile.View, cfg *hosts.
 // that is addressed to the plan's sessions rather than the operator. A session's
 // own updates and the coordinator's notices never wake it.
 func pendingMessage(tx *control.Tx, item control.Item, at control.Attempt) int {
-	last := 0
+	_, last := pendingRange(tx, item, at)
+	return last
+}
+
+// pendingRange prioritizes the first outstanding message while a single
+// successful wake acknowledges everything through the most recent one.
+func pendingRange(tx *control.Tx, item control.Item, at control.Attempt) (first, last int) {
+	include := func(id int) {
+		if first == 0 || id < first {
+			first = id
+		}
+		last = max(last, id)
+	}
 	for u := range tx.UpdatesAfter(at.Seen, item.ID) {
 		if u.Author != at.ID && slices.Contains(itemWakeKinds, u.Kind) {
-			last = max(last, u.ID)
+			include(u.ID)
 		}
 	}
 	if item.Kind != "task" || item.Plan == "" {
-		return last
+		return first, last
 	}
 	for u := range tx.UpdatesAfter(at.Seen, item.Plan) {
 		if u.Author != at.ID && planWake(item, u) {
-			last = max(last, u.ID)
+			include(u.ID)
 		}
 	}
-	return last
+	return first, last
 }
 
 var itemWakeKinds = []string{"say", "reply", "resolved", control.KindPaneAnswer, control.MergeMerged, control.MergeRefused,
@@ -91,4 +96,26 @@ func (c *Coordinator) typed(cfg *hosts.Config, at control.Attempt, text string) 
 		return fmt.Errorf("log the text typed into %s's session on %s: %w", at.Item, at.Host, err)
 	}
 	return nil
+}
+
+// recordWake starts deferred clocks in the same transaction that marks delivery.
+func (c *Coordinator) recordWake(v reconcile.View, t reconcile.Item, last int) error {
+	return write(c.Service.Store, func(tx *control.Tx) error {
+		current, _ := tx.Attempt(t.Current.ID)
+		if current.Seen < last {
+			if _, reserved := v.Fleet.Parked[t.Current.ID]; reserved && t.State == "done" && current.CleanupWake.IsZero() {
+				current.CleanupWake = v.Now
+			}
+			if current.DeferredRefresh != 0 {
+				if e, ok := tx.QueueEntry(t.ID); ok && e.Phase == control.QueueRefresh && e.Request == current.DeferredRefresh {
+					e.TurnAt = c.now()
+					tx.PutQueueEntry(e)
+				}
+				current.DeferredRefresh = 0
+			}
+			current.Seen = last
+			tx.PutAttempt(current)
+		}
+		return nil
+	})
 }

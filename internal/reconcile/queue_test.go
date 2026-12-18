@@ -152,7 +152,7 @@ func headFor(q QueueItem, d time.Duration) QueueItem {
 func TestQueueStepsCarryTheirTimes(t *testing.T) {
 	head := queued(2, 2, control.QueueCheck)
 	turn := Answer(t0, head, said(hostops.CodeBehind, "main moved"))[0].Step
-	if turn.To.TurnAt != t0 || turn.To.CheckedAt != t0 || !strings.Contains(turn.Text, "main moved") || !strings.Contains(turn.Text, "merge-ready") {
+	if turn.To.TurnAt != t0 || turn.To.CheckedAt != t0 || !strings.Contains(turn.Text, "main moved") || !strings.Contains(turn.Text, "merge-ready") || !strings.Contains(turn.Text, "engine revalidate "+head.Head+" "+head.PR) {
 		t.Errorf("turn %+v", turn)
 	}
 	fresh := queued(3, 3, control.QueueWaiting)

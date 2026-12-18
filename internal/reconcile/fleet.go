@@ -13,6 +13,9 @@ import (
 
 // Fleet is every host in hosts.toml as placement sees it this pass.
 type Fleet struct {
+	// Parked records idle merge waiters. True defers a wake, false reserves
+	// a slot for delivery. Neither may be reaped during this pass.
+	Parked map[string]bool
 	// Local is this host's name: the planner starts here.
 	Local          string
 	DefaultHarness string
