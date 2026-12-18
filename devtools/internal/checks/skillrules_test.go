@@ -25,6 +25,8 @@ var skillRules = []skillRule{
 	{engineSkill, "Plan and task IDs never appear in code, tests, docs, commit messages, PR titles or bodies."},
 	{buildSkill, "Commit messages and PR bodies may, except in an engine server task"},
 	{buildSkill, "Record every round's verdict, and your answer to each finding, in the PR body."},
+	{buildSkill, "those edits keep the approval, so never review again for them or for the head they move."},
+	{buildSkill, "Nothing else inherits it, and an optional finding never justifies other work or sets a hard stop aside."},
 	{hardStops, "A question with a safe, reversible default is not a stop: take it and record it in the PR body; an engine server task also uses `engine tell`."},
 	{hardStops, "Always pass `--class`, the class in lower case; for a pick, pass each option as a `--choice`, yours marked with `--recommend <index from 0>`."},
 	{hardStops, "One decision per question. Give the class, the question (the lead, at most 30 words), your recommended answer, the evidence (at most 150 words), and choices of at most 4 words."},
