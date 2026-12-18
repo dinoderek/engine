@@ -49,6 +49,14 @@ reads it). Docs cite verbs, not commands.
 
 ### 4. Quality gates
 
+A repository can opt into scoped refresh by putting the exact line
+`Engine refresh: ./dev test for` in its base branch's AGENTS.md.
+Its path registry must cover every input and select the full suite for
+unknown or shared inputs. Engine passes both sides' paths, including
+deletions and both names of moves. Changes to root files, shared inputs,
+scripts or GitHub configuration force the full gate. For merge eligibility
+and refresh evidence, load `coordinator.md`.
+
 - The lanes are listed in a registry (`lanes.tsv`). `./dev test` runs them in
   parallel, with no fail-fast, and writes `.test-ai-results/summary.md`. **CI
   runs the same command.** A lane CI cannot run runs locally, with its

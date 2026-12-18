@@ -73,3 +73,10 @@ func TestSystem(t *testing.T) {
 		t.Errorf("System left a field unset: %+v", env)
 	}
 }
+
+func TestRevalidateUsage(t *testing.T) {
+	var err bytes.Buffer
+	if Run([]string{"revalidate"}, Env{Err: &err}) != 2 || !strings.Contains(err.String(), "engine revalidate") {
+		t.Fatalf("missing revalidation usage: %s", err.String())
+	}
+}

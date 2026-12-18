@@ -40,6 +40,9 @@ func reaps(v View) []Action {
 // A turn stopped on a usage limit is resumed, or alerted, as an open task's
 // is, and waits for its reset meanwhile.
 func afterMerge(v View, t Item) ([]Action, bool) {
+	if _, pending := v.Fleet.Parked[t.Current.ID]; pending {
+		return nil, false
+	}
 	lim := limit(v, t)
 	if len(lim) > 0 && lim[0].Kind == Resume {
 		return lim, false
@@ -52,6 +55,9 @@ func afterMerge(v View, t Item) ([]Action, bool) {
 func releaseAfterMerge(v View, t Item) ([]Action, bool) {
 	s := *t.Session
 	since := v.Now.Sub(t.MergedAt)
+	if t.Current.CleanupWake.After(t.MergedAt) {
+		since = v.Now.Sub(t.Current.CleanupWake)
+	}
 	busy := s.Live && !s.Idle()
 	switch {
 	case t.Cleaned != nil && (!busy || since >= CleanupCap):
