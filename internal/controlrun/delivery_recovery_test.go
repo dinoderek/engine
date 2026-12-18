@@ -172,12 +172,13 @@ func TestACollisionIsNeverAdoptedButAnInterruptedCreationIs(t *testing.T) {
 }
 
 // A recorded creation whose branch is now elsewhere is a collision: the
-// call is cleared, nothing adopted.
+// call is cleared, whichever host recorded it, and nothing adopted.
 func TestARecordedCreationFoundElsewhereIsACollision(t *testing.T) {
 	d := newDelivery(t, false)
 	pass(t, d.c)
 	branch := d.integration().Branch
-	if err := d.c.Service.RecordBranchCall(d.plan.ID, control.BranchCall{Base: d.o.main, Host: "devbox"}); err != nil {
+	// Recorded by a coordinator on another host.
+	if err := d.c.Service.RecordBranchCall(d.plan.ID, control.BranchCall{Base: d.o.main, Host: "old-coordinator"}); err != nil {
 		t.Fatal(err)
 	}
 	d.o.change(d.o.main, "foreign.txt", "x\n", branch)

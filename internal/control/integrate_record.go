@@ -71,17 +71,32 @@ func (s Service) RecordBranchCall(plan string, call BranchCall) error {
 // ClearBranchCall clears plan's recorded call when it is call: its outcome
 // left nothing to record, or was recorded already.
 func (s Service) ClearBranchCall(plan string, call BranchCall) error {
-	return s.write(func(tx *Tx) error {
-		p, err := integrationPlan(tx, plan)
-		if err != nil || p.Integration.Call == nil || !p.Integration.Call.same(call) {
-			return err
-		}
-		in := *p.Integration
-		in.Call = nil
-		p.Integration = &in
-		tx.PutItem(p)
+	return s.write(func(tx *Tx) error { return clearCall(tx, plan, call, false) })
+}
+
+// AnswerBranchCall clears call, which the host answered: an integrate
+// call's entry starts counting failures afresh.
+func (s Service) AnswerBranchCall(plan string, call BranchCall) error {
+	return s.write(func(tx *Tx) error { return clearCall(tx, plan, call, true) })
+}
+
+func clearCall(tx *Tx, plan string, call BranchCall, answered bool) error {
+	p, err := integrationPlan(tx, plan)
+	if err != nil {
+		return err
+	}
+	if e, ok := tx.QueueEntry(call.Task); answered && !call.Creation() && ok && e.Request == call.Request {
+		e.Failures, e.FailSince = 0, time.Time{}
+		tx.PutQueueEntry(e)
+	}
+	if p.Integration.Call == nil || !p.Integration.Call.same(call) {
 		return nil
-	})
+	}
+	in := *p.Integration
+	in.Call = nil
+	p.Integration = &in
+	tx.PutItem(p)
+	return nil
 }
 
 // RecordBranchFailure records that a host op on plan's branch failed with

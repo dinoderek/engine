@@ -150,6 +150,19 @@ func TestFailedBranchOpsAreCountedFromTheirStart(t *testing.T) {
 	if e.Failures != 2 || e.Reason != "connection reset" || e.FailSince.IsZero() {
 		t.Fatalf("entry %+v", e)
 	}
+	call := BranchCall{Task: d.one.ID, Request: req.ID, ExpectedTip: d.item(t, d.plan.ID).Integration.Tip, Head: strings.Repeat("b", 40), Host: "devbox"}
+	if err := d.s.RecordBranchCall(d.plan.ID, call); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.s.AnswerBranchCall(d.plan.ID, call); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.s.Store.Read(t.Context(), func(tx *Tx) error { e, _ = tx.QueueEntry(d.one.ID); return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if e.Failures != 0 || !e.FailSince.IsZero() || d.item(t, d.plan.ID).Integration.Call != nil {
+		t.Fatalf("an answered call left %+v", e)
+	}
 	_, err = d.s.RecordIntegrateFailure(d.one.ID, req.ID+1, "x")
 	wantStatus(t, err, 409)
 	task := newPlan(t, d.s, d.repo.ID, DeliveryTask)

@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/dinoderek/engine/internal/control"
+	"github.com/dinoderek/engine/internal/hosts"
 	"github.com/dinoderek/engine/internal/reconcile"
 )
 
@@ -100,5 +101,89 @@ func TestALandedCreationSurvivesARewrittenDefaultBranch(t *testing.T) {
 	}
 	if n := operatorNotices(t, d.c, d.plan.ID); len(n) != 0 {
 		t.Fatalf("told %+v", n)
+	}
+}
+
+// A reply the coordinator cannot read is an unknown outcome: settled by a
+// read and counted, so the request is refused past the bound.
+func TestAnUnreadableIntegrateReplyIsCounted(t *testing.T) {
+	d := newDelivery(t, false)
+	d.started()
+	d.request(d.worker(d.one), d.one, "one.txt", "one\n")
+	d.g.reply = "queued-elsewhere"
+	for range reconcile.GhFailures + 1 {
+		pass(t, d.c)
+	}
+	u, ok := lastUpdate(t, d.c, d.one.ID, control.KindIntegrateRefused)
+	if !ok || !strings.Contains(u.Body, "queued-elsewhere") || len(d.g.integrates) != reconcile.GhFailures {
+		t.Fatalf("refusal %q after %d calls", u.Body, len(d.g.integrates))
+	}
+}
+
+// A request replacing one whose calls failed counts afresh, as does one
+// whose call the host answered.
+func TestANewRequestCountsFailuresAfresh(t *testing.T) {
+	d := newDelivery(t, false)
+	d.started()
+	worker := d.worker(d.one)
+	d.request(worker, d.one, "one.txt", "one\n")
+	d.g.failing = true
+	for range reconcile.GhFailures - 1 {
+		pass(t, d.c)
+	}
+	if e, _ := entry(t, d.c, d.one.ID); e.Failures != reconcile.GhFailures-1 {
+		t.Fatalf("entry %+v", e)
+	}
+	pass(t, d.c) // settles the last call
+	d.g.failing = false
+	d.request(worker, d.one, "one.txt", "one, again\n")
+	if e, _ := entry(t, d.c, d.one.ID); e.Failures != 0 || !e.FailSince.IsZero() {
+		t.Fatalf("the new request inherited %+v", e)
+	}
+	d.g.refusing = "a setup refusal"
+	pass(t, d.c)
+	d.g.refusing = ""
+	pass(t, d.c)
+	if d.item(d.one.ID).Integrated == nil {
+		t.Fatal("the new request was not integrated")
+	}
+}
+
+// An unreachable task host keeps the call, counts nothing on the entry,
+// and leaves the operator to the fleet's unreachable-host question; once
+// it is back, the call is settled and the request integrated.
+func TestAnUnreachableTaskHostKeepsTheCall(t *testing.T) {
+	d := newDelivery(t, false)
+	d.started()
+	d.request(d.worker(d.one), d.one, "one.txt", "one\n")
+	d.g.unreachable = true
+	for range reconcile.GhFailures + 1 {
+		pass(t, d.c)
+	}
+	if e, queued := entry(t, d.c, d.one.ID); !queued || e.Failures != 0 {
+		t.Fatalf("entry %+v queued %v", e, queued)
+	}
+	d.g.unreachable = false
+	pass(t, d.c)
+	pass(t, d.c)
+	if d.item(d.one.ID).Integrated == nil || d.integration().Call != nil {
+		t.Fatalf("not integrated once reachable: %+v", d.integration())
+	}
+}
+
+// A task whose host left hosts.toml leaves the queue, telling the
+// operator.
+func TestATaskWhoseHostLeftIsRefused(t *testing.T) {
+	d := newDelivery(t, false)
+	d.started()
+	d.request(d.worker(d.one), d.one, "one.txt", "one\n")
+	cfg := *d.c.Config
+	cfg.Hosts = map[string]hosts.Host{}
+	if err := d.c.integration(d.plan.ID, &cfg, d.c.Host); err != nil {
+		t.Fatal(err)
+	}
+	u, ok := lastUpdate(t, d.c, d.one.ID, control.KindIntegrateRefused)
+	if !ok || !strings.Contains(u.Body, "not in hosts.toml") || len(d.g.integrates) != 0 {
+		t.Fatalf("refusal %q after %d calls", u.Body, len(d.g.integrates))
 	}
 }

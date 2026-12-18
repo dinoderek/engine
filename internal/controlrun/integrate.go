@@ -162,7 +162,7 @@ func (c *Coordinator) startCreation(b planBranch, got hostops.Branched, local ho
 // after an unknown outcome, as the op takes a branch already at its base
 // for created. A branch elsewhere is never adopted.
 func (c *Coordinator) createBranch(b planBranch, base string, local hosts.Host) (bool, error) {
-	call := control.BranchCall{Base: base, Host: local.Name}
+	call := *b.v.Integration.Call
 	req := hostops.PlanBranchRequest{Repo: b.repo, Remote: b.remote, Branch: b.v.Integration.Branch, Base: base}
 	got, err := remote.PlanBranch(c.Client(local), req)
 	if err != nil {
@@ -193,7 +193,7 @@ func (c *Coordinator) createBranch(b planBranch, base string, local hosts.Host) 
 		// The next pass reads a new base.
 		c.log("integration %s: %s is no longer on the default branch", b.v.Plan, base)
 	}
-	return false, c.Service.ClearBranchCall(b.v.Plan, call)
+	return false, c.Service.AnswerBranchCall(b.v.Plan, call)
 }
 
 // collision tells the operator, once per tip, that the plan's branch name
@@ -249,7 +249,7 @@ func (c *Coordinator) integrateHead(b planBranch, q reconcile.QueueItem, cfg *ho
 		if err := c.hostFailed(b.v.Plan, host.Name, "integrate", err); err != nil {
 			return err
 		}
-		return c.Service.ClearBranchCall(b.v.Plan, call)
+		return c.Service.AnswerBranchCall(b.v.Plan, call)
 	case errors.As(err, &unreachable):
 		return c.hostFailed(b.v.Plan, host.Name, "integrate", err)
 	case err != nil:
@@ -301,13 +301,17 @@ func (c *Coordinator) answerIntegrate(plan string, call control.BranchCall, got 
 	case hostops.IntegrateMissing:
 		err = c.Service.RecordBranchMissing(plan, got.Reason+".")
 	default:
-		c.log("integrate %s for %s: unreadable reply %+v", call.Head, call.Task, got)
-		return nil
+		// An unknown reply is an unknown outcome, counted as a failure.
+		why := fmt.Errorf("unreadable reply %q: %s", got.Code, got.Reason)
+		if _, err := c.Service.RecordIntegrateFailure(call.Task, call.Request, why.Error()); err != nil {
+			return err
+		}
+		return c.hostFailed(plan, call.Host, "integrate", why)
 	}
 	if err != nil {
 		return err
 	}
-	return c.Service.ClearBranchCall(plan, call)
+	return c.Service.AnswerBranchCall(plan, call)
 }
 
 // hostFailed handles a failed host op on plan's branch. A refusal, an older

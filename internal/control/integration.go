@@ -117,6 +117,7 @@ func (s Service) integrateRequest(tx *Tx, a Actor, r Request) (Response, error) 
 		e = QueueEntry{Task: item.ID, Repo: item.Repo, Plan: plan.ID, Seq: u.ID, Phase: QueueWaiting}
 	}
 	e.Request, e.Head, e.CheckedAt, e.WaitSince, e.Reason = u.ID, ev.Head, time.Time{}, time.Time{}, ""
+	e.Failures, e.FailSince = 0, time.Time{}
 	tx.PutQueueEntry(e)
 	return Response{Updates: []Update{u}, Queue: []QueueEntry{e}}, nil
 }

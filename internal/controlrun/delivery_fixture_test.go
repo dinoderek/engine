@@ -111,8 +111,10 @@ type gitHost struct {
 	loseNext, failNext bool
 	// failing fails every integrate before it runs, and unread every
 	// plan-branch op; refusing refuses every integrate.
-	failing, unread bool
-	refusing        string
+	// unreachable fails every integrate as an unreachable host; reply
+	// answers every integrate with that code and nothing done.
+	failing, unread, unreachable bool
+	refusing, reply              string
 }
 
 func newGitHost(t *testing.T, h *host, viaSSH bool) *gitHost {
@@ -144,6 +146,12 @@ func (g *gitHost) Integrate(r hostops.IntegrateRequest) (hostops.Integrated, err
 	g.integrates = append(g.integrates, r)
 	if g.refusing != "" {
 		return hostops.Integrated{}, &hostops.RefusedError{Reason: g.refusing, Cause: hostops.CauseTransient}
+	}
+	if g.unreachable {
+		return hostops.Integrated{}, &remote.UnreachableError{Host: "devbox", Address: "devbox", Detail: "no route to host"}
+	}
+	if g.reply != "" {
+		return hostops.Integrated{Code: g.reply, Reason: "a newer engine's reply"}, nil
 	}
 	if g.failNext || g.failing {
 		g.failNext = false
