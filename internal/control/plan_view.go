@@ -40,7 +40,9 @@ func planView(tx *Tx, a Actor, id string) (Response, error) {
 		pending = append(pending, task.Depends...)
 	}
 	out.Items = append(out.Items[:2], taskStatuses(tx, out.Items[2:])...)
-	return withDeliveringPlans(tx, a, out), nil
+	out = withDeliveringPlans(tx, a, out)
+	out.Items = withDelivery(tx, out.Items)
+	return out, nil
 }
 
 // withDeliveringPlans adds to a plan view the readable plans, other than

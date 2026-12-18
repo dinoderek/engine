@@ -30,6 +30,14 @@ func (t *Tx) ItemsByID(ids []string) map[string]Item {
 	return out
 }
 
+// DependantsOf are the items depending on any of ids, by number.
+func (t *Tx) DependantsOf(ids []string) []Item {
+	if len(ids) == 0 {
+		return nil
+	}
+	return fetchAll[Item](t, "SELECT data FROM items WHERE id IN (SELECT item FROM item_deps WHERE depends IN (SELECT value FROM json_each(?)))"+byNumber, idList(ids))
+}
+
 // UpdatesByID are the updates with these sequences, keyed by sequence.
 func (t *Tx) UpdatesByID(ids []int) map[int]Update {
 	out := map[int]Update{}

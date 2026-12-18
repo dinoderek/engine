@@ -63,6 +63,27 @@ remain done and satisfy external consumers. Only remaining tasks, including
 integrated ones, participate in acceptance. Conversion creates no remote
 ref.
 
+## What an operator sees
+
+Reads derive these facts (`internal/control/progress.go`); nothing stores
+them. `plan show`, `plan-view` and the dashboard's plan pane give a plan in
+plan delivery its `progress`:
+
+- `branch`, `base`, `tip`: its integration branch;
+- `tasks`, `integrated` (on the branch only) and `delivered` (on the
+  default branch: every task once the plan is delivered, and any merged
+  before conversion);
+- `waiting`: each `reason`, with the plan's own `task` and the outside
+  `item` it concerns: `uncreated-branch`, `missing-branch`,
+  `moved-branch`, `integration-queue`, `refresh`, `final-turn` (another
+  plan holds it), `full-gate`, `merge`, or `consumers` (waiting for
+  delivery);
+- `validation`: the `focused` and `full` gates attested, passed or failed,
+  each a `count` and `seconds`, a gate attested again counted once.
+
+Its tasks, in `task show`, `ps` and the pane, add `landed` and
+`delivery_wait`. Task delivery has none of these.
+
 ## Gate contract
 
 The operator's text, which the server stores and shows but never runs:

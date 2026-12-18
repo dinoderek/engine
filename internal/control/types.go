@@ -75,6 +75,12 @@ type Item struct {
 	// Delivered is a plan-delivery plan's verified delivery
 	// (RecordDelivered). Only the server writes it.
 	Delivered *PlanDelivery `json:"delivered,omitempty"`
+	// Progress is a plan in plan delivery's derived facts, and Landed and
+	// DeliveryWait a task's of such a plan, in read responses (withDelivery).
+	// None is ever stored.
+	Progress     *DeliveryProgress `json:"progress,omitempty"`
+	Landed       string            `json:"landed,omitempty"`
+	DeliveryWait string            `json:"delivery_wait,omitempty"`
 }
 
 // Attempt persists a dispatch before the host is contacted.

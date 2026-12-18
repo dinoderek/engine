@@ -228,7 +228,8 @@
 
   function stateCell(t) {
     const text = GROUPS.find(([g]) => g === t.group)[1];
-    const extra = (IMPLIED[t.group] === t.state ? "" : " · " + t.state) + (t.held ? " (held)" : "");
+    const note = window.engine.delivery.taskNote(t);
+    const extra = (IMPLIED[t.group] === t.state ? "" : " · " + t.state) + (t.held ? " (held)" : "") + (note ? " · " + note : "");
     return el("td", { "data-label": "State" }, el("span", { class: "group-" + t.group }, mark(t.group), text), extra, t.feedback ? feedbackLink(t) : null);
   }
 
@@ -285,7 +286,7 @@
           el("h2", {}, el("span", { class: "id" }, d.plan.id), " ", d.plan.title),
           control.bar(control.fromPlan(d), "pane") || ""),
         el("div", { class: "muted" }, (d.plan.slug || d.plan.repo) + " · " + label(d.plan.state) + (d.plan.after ? " on " + d.plan.after.join(", ") : "") + " · ", opener(d.plan.id, "Plan details")),
-        counts, body);
+        window.engine.delivery.block(d.delivery) || "", counts, body);
     });
   }
 
