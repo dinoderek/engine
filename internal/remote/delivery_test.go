@@ -200,7 +200,7 @@ func TestConversionWorkOverSSHAndLocally(t *testing.T) {
 	prs := "[]"
 	run := func(dir string, env []string, name string, args ...string) (string, error) {
 		if name == "gh" {
-			if strings.Join(args, " ") != "pr list -R o/r --state open --head task --json url" {
+			if strings.Join(args, " ") != "pr list -R o/r --state all --head task --limit 100 --json url,state,headRefOid" {
 				return "", errors.New("wrong PR query")
 			}
 			return prs, nil
@@ -227,10 +227,12 @@ func TestConversionWorkOverSSHAndLocally(t *testing.T) {
 	check("unpublished or divergent branch")
 	gitOut(t, work, "push", "--quiet", "origin", "task")
 	check("")
-	prs = `[{"url":"open"}]`
+	prs = `[{"url":"open","state":"OPEN"}]`
 	check("open PR open")
+	prs = fmt.Sprintf(`[{"url":"closed","state":"CLOSED"},{"url":"merged","state":"MERGED","headRefOid":%q}]`, gitOut(t, work, "rev-parse", "HEAD"))
+	check("merged PR merged at branch head; verify with engine task complete-external")
 	prs = "null"
-	check("open PRs unread")
+	check("branch PRs unread")
 	prs = "[]"
 	if err := os.WriteFile(filepath.Join(work, "new"), []byte("change"), 0600); err != nil {
 		t.Fatal(err)

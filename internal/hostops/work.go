@@ -61,27 +61,36 @@ func CheckWork(d Deps, runID, branch string) (Work, error) {
 	case remote != head+"\t"+ref:
 		issues = append(issues, "unpublished or divergent branch")
 	}
-	if issue := openPR(d, rec); issue != "" {
+	if issue := branchPR(d, rec, head); issue != "" {
 		issues = append(issues, issue)
 	}
 	return Work{Head: head, Problem: strings.Join(issues, ", ")}, nil
 }
 
 // The session may have stopped after opening a PR but before reporting it.
-func openPR(d Deps, rec session.Record) string {
-	const unknown = "open PRs unread"
+func branchPR(d Deps, rec session.Record, head string) string {
+	const unknown = "branch PRs unread"
 	if _, err := session.ParseRepo(rec.Repo); err != nil {
 		return unknown
 	}
-	raw, err := d.Run(d.Home, nil, "gh", "pr", "list", "-R", rec.Repo, "--state", "open", "--head", rec.Branch, "--json", "url")
-	var prs []struct {
-		URL string `json:"url"`
-	}
-	if err != nil || json.Unmarshal([]byte(raw), &prs) != nil || prs == nil {
+	raw, err := d.Run(d.Home, nil, "gh", "pr", "list", "-R", rec.Repo, "--state", "all", "--head", rec.Branch, "--limit", "100", "--json", "url,state,headRefOid")
+	var prs []struct{ URL, State, HeadRefOID string }
+	if err != nil || json.Unmarshal([]byte(raw), &prs) != nil || prs == nil || len(prs) >= 100 {
 		return unknown
 	}
-	if len(prs) > 0 {
-		return "open PR " + prs[0].URL
+	for _, pr := range prs {
+		switch pr.State {
+		case "OPEN":
+			return "open PR " + pr.URL
+		case "MERGED":
+			if pr.HeadRefOID == head {
+				return "merged PR " + pr.URL + " at branch head; verify with engine task complete-external"
+			}
+			return "merged PR " + pr.URL + " on this branch at another head; reconcile before conversion"
+		case "CLOSED":
+		default:
+			return unknown
+		}
 	}
 	return ""
 }

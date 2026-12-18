@@ -51,7 +51,7 @@ tasks, active attempts and any recorded PR on unfinished work prevent
 conversion. Check cards for task PR and merge directions. Common phrases
 block conversion until edited. For each remaining attempt that could have
 launched, the host's `check-work` requires a closed session, clean checkout
-and identical branch tip on origin. It queries GitHub for open PRs by branch even without a recorded PR. Missing evidence blocks the switch.
+and identical branch tip on origin. Open or merged branch PRs and missing evidence block conversion. Verify external merges before using `engine task complete-external`.
 
 Preview again. Apply with `engine plan delivery <plan> --delivery plan
 --version <version> --snapshot <snapshot> --request-key <key>`. The server
