@@ -253,10 +253,11 @@ func mergedOutside(tx *Tx, item Item, req Update, why string, now time.Time) {
 // RecordFinalRefused ends task's final request with the reason its merge
 // was refused: a red check, a moved base or head, a closed PR. The evidence
 // stays on the request, and notice, when it has a lead, tells the operator.
-// While the request stands on the task's turn, the turn is released and the
+// fix is the executor's advice, when there is nothing to repair; else it is
+// told to repair and validate afresh. While the request stands on the task's turn, the turn is released and the
 // task returns to running, to repair and validate afresh. The same refusal
 // again is a no-op.
-func (s Service) RecordFinalRefused(task string, request int, reason string, notice Parts) error {
+func (s Service) RecordFinalRefused(task string, request int, reason, fix string, notice Parts) error {
 	return s.write(func(tx *Tx) error {
 		item, _, err := finalRequestOf(tx, task, request)
 		if err != nil {
@@ -269,8 +270,10 @@ func (s Service) RecordFinalRefused(task string, request int, reason string, not
 		}
 		now := s.now()
 		dropFinalEntry(tx, task, request)
-		tx.AppendUpdate(coordinatorActor, Request{ID: task, ReplyTo: request}, MergeRefused,
-			"Not delivered: "+reason+". Repair it, run the full gate and a fresh review, then request the finalisation turn again.", now)
+		if fix == "" {
+			fix = "Repair it, run the full gate and a fresh review, then request the finalisation turn again."
+		}
+		tx.AppendUpdate(coordinatorActor, Request{ID: task, ReplyTo: request}, MergeRefused, "Not delivered: "+reason+". "+fix, now)
 		if notice.Lead != "" {
 			tx.AppendMessage(coordinatorActor, Request{ID: task, ReplyTo: request, Recipient: "operator"}, "say", notice, now)
 		}

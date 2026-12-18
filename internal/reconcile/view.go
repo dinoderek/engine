@@ -193,6 +193,9 @@ type Action struct {
 	Commit string
 	// Bind is a Merge's binding of a plan's final PR.
 	Bind *hostops.PlanMerge
+	// Fix is a FinalRefuse's advice to the executor, when the refusal is
+	// not the plan's to repair.
+	Fix string
 	// Entry is the merge queue entry a Merge acts on, Request its newest
 	// request.
 	Entry   control.QueueEntry

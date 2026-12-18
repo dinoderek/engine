@@ -112,6 +112,8 @@ func (s Service) extendMerge(tx *Tx, a Actor, r Request) (Response, error) {
 	switch {
 	case !ok || e.Plan != "" || e.Phase != QueueRefresh || item.State != "in-review" || !Root(tx, item).Coordinating || OwnQuestion(tx, item.ID) > 0:
 		return Response{}, problem(409, "no active merge refresh turn")
+	case EffectiveDelivery(Root(tx, item)) == DeliveryPlan:
+		return Response{}, problem(409, "a plan's final request is bounded by its finalisation turn: extend that with final-extend")
 	case now.Sub(e.TurnAt) >= e.TurnWindow():
 		return Response{}, problem(409, "the merge turn has expired")
 	case e.Extensions >= MaxTurnExtensions:

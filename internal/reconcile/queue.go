@@ -165,7 +165,9 @@ func unheaded(e control.QueueEntry) control.QueueEntry {
 // why.
 func giveUp(q QueueItem, why, fix string) Action {
 	if q.Bind != nil {
-		return finalRefused(q, why, leftQueue(q, why))
+		a := finalRefused(q, why, leftQueue(q, why))
+		a.Fix = fix + ", then request the finalisation turn and delivery again. Nothing needs repair, and a merge that landed meanwhile is read back, never made again."
+		return a
 	}
 	return step(q, control.QueueStep{Kind: control.MergeRefused,
 		Text:   "Not merged: " + why + ". " + fix + ", then request the merge again.",

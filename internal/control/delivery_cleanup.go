@@ -38,9 +38,10 @@ func CleanupPending(plan Item, tasks []Item) bool {
 	return !d.BranchSettled() || slices.ContainsFunc(tasks, func(t Item) bool { return t.Integrated != nil && !d.TaskReleased(t.ID) })
 }
 
-// RecordTaskReleased records that the cleanup released task's kept worktree
-// and branch: its plan is delivered and it is integrated. The same again is
-// a no-op.
+// RecordTaskReleased records that the cleanup is done with task's kept
+// worktree and branch: released, or what it could not release told to the
+// operator. Its plan is delivered and it is integrated. The same again is a
+// no-op.
 func (s Service) RecordTaskReleased(task string) error {
 	return s.write(func(tx *Tx) error {
 		item, ok := tx.Item(task)
@@ -106,7 +107,7 @@ func (s Service) putCleanup(tx *Tx, plan Item, d PlanDelivery) {
 	}
 	what := "no integrated task's worktree to release"
 	if len(released) > 0 {
-		what = "released the kept worktrees and branches of " + strings.Join(released, ", ")
+		what = "settled the kept worktrees and branches of " + strings.Join(released, ", ") + ": released, or told to you where not"
 	}
 	tx.AppendUpdate(coordinatorActor, Request{ID: plan.ID}, KindDeliveryCleaned, fmt.Sprintf(
 		"Cleaned up after the delivery: %s; %s, last at %s. Kept: the delivery record, each task's integration and evidence, %s, and the rollback: %s",

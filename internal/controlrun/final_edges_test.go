@@ -137,3 +137,19 @@ func TestTheIntegrationBranchIsDeletedOnlyFromItsDeliveredTip(t *testing.T) {
 		t.Fatal("a cleaned-up plan is still coordinated")
 	}
 }
+
+// A final request the coordinator cannot bind, its plan holding no
+// integration record, is never merged as a task's PR would be.
+func TestAnUnboundFinalRequestNeverMerges(t *testing.T) {
+	d, _ := requestedFinal(t)
+	mutate(t, d.c.Service.Store, func(tx *control.Tx) error {
+		p, _ := tx.Item(d.plan.ID)
+		p.Integration = nil
+		tx.PutItem(p)
+		return nil
+	})
+	pass(t, d.c)
+	if len(d.g.mergeRequests) != 0 || d.item(d.acc.ID).State == "done" {
+		t.Fatalf("merge calls %+v, acceptance %s", d.g.mergeRequests, d.item(d.acc.ID).State)
+	}
+}

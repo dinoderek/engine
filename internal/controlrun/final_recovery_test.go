@@ -183,3 +183,38 @@ func TestAStaleOwnerReleasesTheTurn(t *testing.T) {
 	}
 	d.wantUndelivered("a stale owner")
 }
+
+// A final PR behind a moved default branch is not merged: the holder is
+// told to integrate a fully gated sync of it, which voids the request; the
+// request for the new tip then merges once, onto the moved base.
+func TestAFinalPRBehindAMovedBaseIsSyncedThenDeliveredOnce(t *testing.T) {
+	d, w := requestedFinal(t)
+	moved := d.o.change(d.o.tip("main"), "elsewhere.txt", "elsewhere\n", "main")
+	pass(t, d.c)
+	turns := d.updatesOf(d.acc.ID, "merge-turn")
+	if len(turns) != 1 || !strings.Contains(turns[0].Body, "sync candidate") || d.holder() != d.acc.ID || len(d.g.gh.merges) != 0 {
+		t.Fatalf("merge turns %+v, holder %q, merges %v", turns, d.holder(), d.g.gh.merges)
+	}
+	in := d.integration()
+	tree := d.o.git(d.o.work, "merge-tree", "--write-tree", in.Tip, moved)
+	sync := d.o.git(d.o.work, "commit-tree", tree, "-p", in.Tip, "-p", moved, "-m", "sync")
+	d.o.git(d.o.work, "push", "--quiet", d.o.bare, "+"+sync+":refs/heads/acceptance-sync")
+	start := gate.Add(2 * time.Hour)
+	ev := control.Evidence{Base: in.Tip, Head: sync, Tree: tree, Scope: control.ScopeFull, Form: control.FormSync,
+		Runs: []control.GateRun{{Command: "make test", Result: control.RunPassed}}, Verdict: "APPROVED", Text: "full gate green",
+		Started: start, Ended: start.Add(time.Hour)}
+	d.execute(w, control.Request{Op: control.KindIntegrateRequest, ID: d.acc.ID, Evidence: &ev})
+	pass(t, d.c)
+	if got := d.integration().Tip; got != sync {
+		t.Fatalf("the sync was not integrated: tip %s", got)
+	}
+	if e, ok := entry(t, d.c, d.acc.ID); ok && e.Plan == "" {
+		t.Fatalf("the voided request is still in the merge queue: %+v", e)
+	}
+	d.deliver(w, start.Add(2*time.Hour))
+	pass(t, d.c)
+	dl := d.item(d.plan.ID).Delivered
+	if dl == nil || dl.Head != sync || dl.Base != moved || len(d.g.gh.merges) != 1 {
+		t.Fatalf("delivery %+v, merges %v", dl, d.g.gh.merges)
+	}
+}

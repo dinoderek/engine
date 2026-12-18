@@ -27,6 +27,9 @@ func showFinal(a Action) string {
 		if a.Parts.Lead != "" {
 			line += " notice"
 		}
+		if a.Fix != "" {
+			line += " fix: " + a.Fix
+		}
 	case MergedOutside:
 		line += " " + a.Text
 	case Merge:
@@ -99,13 +102,15 @@ func TestAnswerRoutesAFinalRequestsOutcomes(t *testing.T) {
 		{"a merge elsewhere is reported too", head, said(hostops.CodeMergedElsewhere, "merged at f00"), "merged-outside t9 merged at f00"},
 		{"pending checks wait", head, said(hostops.CodePendingChecks, "running"), "queue t9 queued"},
 		{"a behind PR gets a turn", head, said(hostops.CodeBehind, "main moved"), "queue t9 refresh merge-turn"},
-		{"repeated host failures refuse, telling the operator", failing, Probe{Err: "gh: bad credentials"}, "notice"},
+		{"repeated host failures refuse, telling the operator", failing, Probe{Err: "gh: bad credentials"}, "notice fix: The operator is told"},
 		{"a long unreachable host refuses, telling the operator", away, Probe{Unreachable: true}, "unreachable for"},
 		{"a host gone from the config refuses", head, Probe{Missing: true}, "not in hosts.toml"},
+		{"a host's failure needs no repair", failing, Probe{Err: "unverified"}, "Nothing needs repair, and a merge that landed meanwhile is read back"},
+		{"a refusal of the plan's PR leaves the advice to repair", head, said(hostops.CodeClosed, "closed"), "closed notice"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			got := showFinals(Answer(t0, c.q, c.p))
-			if !strings.Contains(got, c.want) || strings.Contains(got, "done") {
+			if !strings.Contains(got, c.want) || strings.Contains(got, "done") || (strings.Contains(c.name, "PR") && strings.Contains(got, "fix:")) {
 				t.Errorf("got %q, want %q", got, c.want)
 			}
 		})

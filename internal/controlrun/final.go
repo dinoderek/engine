@@ -17,7 +17,7 @@ func (c *Coordinator) finals(acts []reconcile.Action) error {
 			c.log("delivered %s for %s: %s", a.Entry.PR, a.Item, a.Text)
 			err = c.Service.RecordDelivered(a.Item, a.Entry.Request, a.Head, a.Commit)
 		case reconcile.FinalRefuse:
-			err = c.Service.RecordFinalRefused(a.Item, a.Entry.Request, a.Text, a.Parts)
+			err = c.Service.RecordFinalRefused(a.Item, a.Entry.Request, a.Text, a.Fix, a.Parts)
 		case reconcile.MergedOutside:
 			err = c.Service.RecordMergedOutside(a.Item, a.Entry.Request, a.Text)
 		}
@@ -36,6 +36,7 @@ func (c *Coordinator) unchecked(a reconcile.Action) (bool, error) {
 		return false, nil
 	}
 	why := "its plan's gate contract names no PR check, and a plan's final merge requires at least one green"
-	return true, c.Service.RecordFinalRefused(a.Item, a.Entry.Request, why, control.NoticeOf(control.NoticeGeneric,
+	fix := "The operator is told; wait for their decision."
+	return true, c.Service.RecordFinalRefused(a.Item, a.Entry.Request, why, fix, control.NoticeOf(control.NoticeGeneric,
 		a.Entry.PR+" cannot deliver its plan.", why+".", "Decide how the plan is delivered: a gate contract's checks are set with engine repo gates, which a new plan snapshots."))
 }

@@ -58,7 +58,7 @@ func TestAnEndedFinalRequestLeavesTheMergeQueue(t *testing.T) {
 			sweep(t, d.s)
 		},
 		"a refusal": func(t *testing.T, d *delivering, _ Actor, req Update) {
-			if err := d.s.RecordFinalRefused(d.acc.ID, req.ID, "check test is not green", Parts{}); err != nil {
+			if err := d.s.RecordFinalRefused(d.acc.ID, req.ID, "check test is not green", "", Parts{}); err != nil {
 				t.Fatal(err)
 			}
 		},
@@ -84,14 +84,17 @@ func TestAFinalRefusalTellsTheOperatorWhenItSaysTo(t *testing.T) {
 	_, req := d.requested(t)
 	notice := NoticeOf(NoticeGeneric, finalPR+" left the merge queue.", "the PR is closed", "")
 	for range 2 {
-		if err := d.s.RecordFinalRefused(d.acc.ID, req.ID, "the PR is closed", notice); err != nil {
+		if err := d.s.RecordFinalRefused(d.acc.ID, req.ID, "the PR is closed", "", notice); err != nil {
 			t.Fatal(err)
 		}
 	}
 	if got := operatorUpdates(t, d); len(got) != 1 || !strings.Contains(got[0].Body, "left the merge queue") {
 		t.Fatalf("operator notices %+v", got)
 	}
-	wantStatus(t, d.s.RecordFinalRefused(d.acc.ID, req.ID+100, "x", Parts{}), 404)
+	if got := kinds(t, d.s, d.acc.ID, MergeRefused); len(got) != 1 || !strings.Contains(got[0].Body, "Repair it, run the full gate") {
+		t.Fatalf("the refusal %+v", got)
+	}
+	wantStatus(t, d.s.RecordFinalRefused(d.acc.ID, req.ID+100, "x", "", Parts{}), 404)
 }
 
 func operatorUpdates(t *testing.T, d *delivering) []Update {
@@ -171,5 +174,37 @@ func TestTheCleanupAfterADeliveryIsRecordedOnce(t *testing.T) {
 	if len(dl.ReleasedTasks) != 2 || dl.BranchKept != sha('e') || dl.BranchDeleted || len(cleaned) != 1 ||
 		!strings.Contains(cleaned[0].Body, "git revert "+sha('7')) || !strings.Contains(cleaned[0].Body, "kept origin's") {
 		t.Fatalf("delivery %+v, cleaned %+v", dl, cleaned)
+	}
+}
+
+// A refusal that is not the plan's to repair carries its own advice.
+func TestAFinalRefusalCarriesItsAdvice(t *testing.T) {
+	d := newDelivering(t)
+	_, req := d.requested(t)
+	if err := d.s.RecordFinalRefused(d.acc.ID, req.ID, "host devbox is unreachable", "Wait for the host, then request again.", Parts{}); err != nil {
+		t.Fatal(err)
+	}
+	if got := kinds(t, d.s, d.acc.ID, MergeRefused); len(got) != 1 || got[0].Body != "Not delivered: host devbox is unreachable. Wait for the host, then request again." {
+		t.Fatalf("the refusal %+v", got)
+	}
+}
+
+// A final request in refresh is bounded by its finalisation turn, which
+// final-extend extends; merge-extend refuses it.
+func TestMergeExtendRefusesAFinalRequest(t *testing.T) {
+	d := newDelivering(t)
+	a, _ := d.requested(t)
+	if err := d.s.Store.Write(t.Context(), func(tx *Tx) error {
+		e, _ := tx.QueueEntry(d.acc.ID)
+		e.Phase, e.TurnAt = QueueRefresh, d.s.now()
+		tx.PutQueueEntry(e)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	_, err := d.s.Execute(a, Request{Op: "merge-extend", ID: d.acc.ID, Body: "syncing", Key: Secret()})
+	wantStatus(t, err, 409)
+	if !strings.Contains(err.Error(), "final-extend") {
+		t.Fatalf("the refusal %v", err)
 	}
 }

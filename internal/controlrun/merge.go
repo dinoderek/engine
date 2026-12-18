@@ -183,8 +183,9 @@ func (c *Coordinator) queueView(repo string) (reconcile.QueueView, error) {
 			}
 			if plan := control.Root(tx, item); control.EffectiveDelivery(plan) == control.DeliveryPlan {
 				// Only the request standing on the turn its task holds is
-				// a final request the queue merges.
-				q.Bind, q.Unbound = bindFinal(plan, holder, e), holder == nil || holder.Task != e.Task || holder.Request != e.Request
+				// a final request the queue merges, and only bound.
+				q.Bind = bindFinal(plan, holder, e)
+				q.Unbound = q.Bind == nil
 			}
 			v.Entries = append(v.Entries, q)
 		}

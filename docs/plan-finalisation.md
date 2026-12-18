@@ -87,9 +87,10 @@ operator.
 | --- | --- |
 | `merged`, landed | `RecordDelivered` |
 | pending, a failed or unreachable call | waits, as a task's merge does |
-| `behind`, `conflict`, `head-moved` | a `merge-turn`: merge the default branch into the plan's branch as a sync candidate, gate it fully, integrate it and request again; the turn's deadline bounds it |
+| `behind`, `conflict`, `head-moved` | a `merge-turn`: merge the default branch into the plan's branch as a sync candidate, gate it fully, integrate it and request again; the turn's deadline bounds it, extended by `final-extend`, never `merge-extend` |
 | `red` | `RecordFinalRefused`: the turn is released and the task returns to running |
-| any other refusal, or the queue's bounds on failures and hosts | the same, telling the operator |
+| any other refusal | the same, telling the operator |
+| the queue's bounds on failures and hosts | the same, telling the operator, but advising no repair: a merge that landed is read back |
 | `merged-outside` | `RecordMergedOutside` |
 
 **Landed.** For a plan's PR, `merge` replies `merged`, with its `head` and
