@@ -1,6 +1,6 @@
 # Plan integration
 
-> **Owns:** a plan-delivery task's integration request, its evidence, the plan's integration queue and the coordinator's records of it, and what an integrated task satisfies. **Not here:** delivery modes, the gate contract, the acceptance rule, the integration branch and its host ops (`plan-delivery.md`), the merge queue (`coordinator.md`).
+> **Owns:** a plan-delivery task's integration request, its evidence, the plan's integration queue, the coordinator's pass over it and its records, and what an integrated task satisfies. **Not here:** delivery modes, the gate contract, the acceptance rule, the integration branch and its host ops (`plan-delivery.md`), the merge queue (`coordinator.md`).
 
 ## Requests
 
@@ -35,23 +35,63 @@ lists a head's entries.
 
 A request joins its plan's integration queue: the merge queue's records and
 phases, keyed by plan, so a plan's integrations go one at a time while other
-queues carry on. `engine merge-queue <plan>` shows it. Leaving `in-review`
-for anything but a hard stop withdraws it (`integrate-withdrawn`).
+queues carry on. `engine merge-queue <plan>` shows it; an entry naming a
+`plan` is an integration. Leaving `in-review` for anything but a hard stop
+withdraws it (`integrate-withdrawn`).
 
 The coordinator records each host outcome in process
 (`internal/control/integrate_record.go`); no API operation reaches these:
 
 | Record | Effect |
 | --- | --- |
-| `RecordBranch` | a new branch's base and tip; the same again ends a missing branch's hold |
+| `RecordBranchCall`, `ClearBranchCall` | the call the coordinator is about to make on the branch, cleared with its outcome |
+| `RecordBranch` | a new branch's base and tip; the same again ends a missing or moved branch's hold |
 | `RecordIntegrated` | only from the expected tip, which must be the recorded tip and the request's base: the tip moves to the head, the task is `done` with its integration record, and the queue's other entries get an `integrate-turn` naming the new tip |
-| `RecordIntegrateTurn` | a `stale` reply: an `integrate-turn` |
+| `RecordIntegrateTurn` | an entry built on an older tip: an `integrate-turn` |
 | `RecordIntegrateRefused` | ends the entry with `integrate-refused` and the reason |
-| `RecordBranchMissing` | holds the plan's integrations and tells the operator once |
+| `RecordBranchMissing`, `RecordBranchMoved` | holds the plan's integrations: the branch is gone, or at a tip engine did not put it at; tells the operator once per tip |
 
 The same integration again is a no-op; one whose request left the queue
 meanwhile is still recorded, telling the operator. Each update on the task
 wakes its executor.
+
+## The coordinator's pass
+
+After the merge queues, each pass runs the integration of every coordinated
+plan in plan delivery once it is `planned` (`internal/controlrun/integrate.go`).
+Each step is decided on a fresh read (`reconcile.DecideIntegration`):
+
+1. **A recorded call first.** The coordinator records each creation and
+   integrate call before making it, so a reply lost to a failure or a
+   restart is settled before anything else is admitted. A creation is made
+   again. An integration is settled by reading the branch: at the call's
+   head it was integrated, at its expected tip the call is cleared, and
+   anywhere else, or gone, holds the plan. A failed call is unknown, never
+   retried blindly.
+2. **A branch not yet created, or held,** is read each pass. Found at its
+   recorded tip, a hold ends; creation is in `plan-delivery.md`.
+3. **One integrate call** per plan and pass, from the recorded tip, for the
+   first waiting entry whose task is `in-review` with no open question. It
+   runs on the task's current host, a moved task's new one, which fetches
+   the candidate from `origin`.
+
+| Reply | Recorded |
+| --- | --- |
+| `integrated`, `already-integrated` | `RecordIntegrated` |
+| `invalid-candidate`, a refusal | `RecordIntegrateRefused` |
+| `missing-branch` | `RecordBranchMissing` |
+| `stale`: the branch moved without engine | `RecordBranchMoved` |
+| a failure | nothing: the call stays recorded |
+
+To end a hold, put the branch back at its recorded tip. A host refusing an
+op, an older one included, tells the operator once per reason; a task whose
+host left `hosts.toml` leaves the queue.
+
+An executor waiting idle on its integration is parked as one waiting on a
+merge is: an `integrate-turn` wakes it only into a free slot. An integrated
+task gets a merged task's cleanup turn and release, except that its session
+is released as a stopped one is, keeping its worktree and branch for the
+plan's delivery.
 
 ## Integrated and delivered
 

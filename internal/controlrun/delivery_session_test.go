@@ -107,3 +107,33 @@ func TestAnIntegrateTurnWakeWaitsForCapacity(t *testing.T) {
 		t.Fatalf("two woken %d times, turn at %v; want once, its clock started at %v", wakes[windowOf(d.two)], e.TurnAt, d.c.now())
 	}
 }
+
+// outdated is a host whose engine predates task bases: it refuses a spawn
+// that names one, as remote.ControlSpawn reports an older host's refusal.
+type outdated struct{ *gitHost }
+
+func (o outdated) ControlSpawn(r hostops.ControlRequest) (hostops.Spawned, error) {
+	if r.BaseBranch != "" {
+		o.calls++
+		return hostops.Spawned{}, &remote.OutdatedError{Host: "devbox", Op: "control-spawn", Feature: "plan task base"}
+	}
+	return o.gitHost.ControlSpawn(r)
+}
+
+// A host too old for a plan task's base refuses it for its own setup: the
+// dispatch ends refused and its task waits for another host, never an
+// unknown launch held reserved.
+func TestAnOlderHostsRefusalOfATaskBaseIsItsSetups(t *testing.T) {
+	d := newDelivery(t, false)
+	d.c.Client = func(hosts.Host) remote.Client { return outdated{d.g} }
+	pass(t, d.c)
+	pass(t, d.c)
+	st, _ := snapshotOf(d.c.Service.Store)
+	at := st.Attempts[st.Items[d.one.ID].Attempt]
+	if at.State != "ended" || at.Reason != control.EndRefused || st.Items[d.one.ID].State != "todo" || len(d.h.launches) != 0 {
+		t.Fatalf("the refused dispatch left %+v, task %s", at, st.Items[d.one.ID].State)
+	}
+	if !strings.Contains(at.Refusal, "engine setup --host devbox") {
+		t.Errorf("the refusal %q does not say how to fix it", at.Refusal)
+	}
+}

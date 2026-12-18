@@ -1,15 +1,16 @@
 # Plan delivery
 
-> **Owns:** the delivery modes and how one is selected, the gate contract, the acceptance rule, a plan's integration branch with the host ops that create and advance it, where its tasks start, how a refreshed candidate is revalidated, and how its final PR is bound. **Not here:** server records, API and credentials in general (`control-server.md`), dispatch, the merge queue, how the coordinator reaches a host and the envelope every op replies in (`coordinator.md`).
+> **Owns:** the delivery modes and how one is selected, the gate contract, the acceptance rule, a plan's integration branch, its creation and the host ops that create and advance it, where its tasks start, how a refreshed candidate is revalidated, and how its final PR is bound. **Not here:** server records, API and credentials in general (`control-server.md`), dispatch, the merge queue, how the coordinator reaches a host and the envelope every op replies in (`coordinator.md`).
 
 ## Modes
 
 - **Task delivery**, the default: each task merges its own PR.
 - **Plan delivery:** a plan with a frozen gate contract, an integration
-  branch name and the acceptance rule below. Its tasks request integration
-  into the branch; no coordinator pass runs that queue, and `merge-ready`
-  merges a task's own PR, except while the task is in its plan's integration
-  queue. If you are changing integration requests or what an integrated task
+  branch name and the acceptance rule below. Its tasks start from the
+  branch's tip and request integration into it, which the coordinator's
+  pass makes; `merge-ready` still merges a task's own PR, except while the
+  task is in its plan's integration queue. If you are changing integration
+  requests, the coordinator's integration pass or what an integrated task
   satisfies, load `plan-integration.md`.
 
 A repository's `delivery` is the default for its new plans. A plan stores its
@@ -91,8 +92,16 @@ becomes the new one. To add any other task, edit the plan: it returns to
 The server allocates a plan's integration branch name when plan delivery is
 first selected, as `engine-delivery/<plan>-<8 hex digits>`, a namespace no
 task branch uses, and the plan keeps it through mode changes. Only the
-coordinator records its base and tip (`plan-integration.md`). No
-coordinator pass calls the host ops below.
+coordinator records its base and tip (`plan-integration.md`).
+
+Once the plan is `planned`, the coordinator's pass creates the branch
+from its own host before any of the plan's tasks starts; the planner
+needs none. It reads the branch, records a creation at the default
+branch's commit the read reports, then creates it. A creation whose reply
+was lost is made again: the op takes a branch at its base as created. A
+branch at any other commit is never adopted: the plan's tasks wait, the
+operator is told once, and the creation starts again once the name is
+free.
 
 ### Host ops
 
@@ -116,7 +125,8 @@ tip the op expects, or from no branch at all.
 #### `plan-branch --repo <r> --branch <b> [--base <sha>]`
 
 With a base, it creates the branch at that commit, which must be on
-`origin`'s default branch after a fetch. Without one, it reads the tip.
+`origin`'s default branch after a fetch. Without one, it reads the tip,
+and replies the default branch's commit as `default`.
 
 | Code | When |
 | --- | --- |
@@ -147,14 +157,16 @@ or `missing-branch`, and still at the expected tip the outcome is unknown.
 
 ## A task's start
 
-`control-spawn` takes a plan branch and its integrated tip (`base_branch`,
-`base_tip`) for the coordinator's dispatch to supply. A new task branch
+The coordinator's dispatch of a plan's task passes `control-spawn` the plan
+branch and its recorded tip (`base_branch`, `base_tip`), and starts none
+while the branch is uncreated, missing or moved. A new task branch
 starts at that tip, which must be on `origin`'s plan branch after the
 clone's fetch: a missing branch or tip, or a tip off the branch, refuses the
 spawn with its cause and claims nothing. A resumed or moved task keeps its
 recorded branch, as in task delivery; one never pushed resumes while
-`origin` has all its commits, the plan tip's included. A host whose engine predates task bases refuses them,
-and is told to run `engine setup --host <name>`.
+`origin` has all its commits, the plan tip's included. A host whose engine predates task bases refuses
+them for its own setup: the dispatch ends refused, naming `engine setup
+--host <name>`.
 
 ## Refreshing a candidate
 

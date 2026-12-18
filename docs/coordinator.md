@@ -5,7 +5,7 @@
 ## Shape
 
 - **Stateless.** Each pass derives everything from the server's records and each host's tmux sessions, observations, run directories and readiness.
-- **One pass** runs every 30 seconds and once at start, first starting waiting plans, then reading every host's `status` (`internal/reconcile`). Passes run the queues first; the session view reuses those reads (`dashboard.md`). Stopping coordination leaves sessions running.
+- **One pass** runs every 30 seconds and once at start, first starting waiting plans, then reading every host's `status` (`internal/reconcile`). Passes run the queues first; the session view reuses those reads (`dashboard.md`). To change a plan's integration pass, load `plan-integration.md`. Stopping coordination leaves sessions running.
 
 Load `hosts-and-sessions.md` ("Placement") for harness scoring and host eligibility; `session-signals.md` for liveness, stalls and limits.
 
@@ -46,8 +46,7 @@ A host does its work through `engine host <op> --json`: one JSON object on stdou
 - `collect`: Returns a run directory's index and file list; nothing is uploaded.
 - `merge`: Merges a PR pinned to the reviewed head once open, green (no checks is green), mergeable, unblocked by branch rules and not behind its base; per check name the latest start counts. Pending waits; failure refuses.
 - `ready`: Probes a repo's readiness (`readiness.md`).
-- `plan-branch`: Creates or reads a plan's integration branch (`plan-delivery.md`).
-- `integrate`: Fast-forwards that branch to a candidate, with a lease (`plan-delivery.md`).
+- `plan-branch`, `integrate`: Create, read or fast-forward a plan's integration branch, with a lease (`plan-delivery.md`).
 - `typed`: Logs a text's hash before the coordinator types it (`pane-input.md`).
 - `release`: Closes the window and deletes its harness files. For a done task, runs the repo's `dev worktree release <branch>` if provided. Removes the worktree unless the run failed, was stopped or moved, hit a usage limit again, or has changes; a moved run's branch is first pushed, without force, and the reply says what `origin` lacks; deletes the local branch if its tip is the merged head (`--head`) or in `origin`'s default branch after a fetch, else notes the unmerged commits. Other releases keep the branch.
 

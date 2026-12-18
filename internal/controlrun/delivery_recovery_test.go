@@ -7,6 +7,7 @@ import (
 
 	"github.com/dinoderek/engine/internal/control"
 	"github.com/dinoderek/engine/internal/hostops"
+	"github.com/dinoderek/engine/internal/hosts"
 	"github.com/dinoderek/engine/internal/remote"
 )
 
@@ -208,5 +209,31 @@ func TestAnInvalidCandidateIsRefused(t *testing.T) {
 	}
 	if !slices.Equal(d.kinds(d.one.ID)[2:], []string{control.KindIntegrateRefused}) {
 		t.Errorf("updates %v", d.kinds(d.one.ID))
+	}
+}
+
+// olderRead is a host whose plan-branch read predates the default branch's
+// commit in its reply.
+type olderRead struct{ *gitHost }
+
+func (o olderRead) PlanBranch(r hostops.PlanBranchRequest) (hostops.Branched, error) {
+	got, err := o.gitHost.PlanBranch(r)
+	got.Default = ""
+	return got, err
+}
+
+// A host whose read gives no default branch commit cannot verify a base:
+// nothing is created, and the operator is told once to update it.
+func TestAnOlderHostCreatesNoBranch(t *testing.T) {
+	d := newDelivery(t, false)
+	d.c.Client = func(hosts.Host) remote.Client { return olderRead{d.g} }
+	for range 3 {
+		pass(t, d.c)
+	}
+	if in := d.integration(); in.Base != "" || in.Call != nil || d.g.creates != 0 || len(d.h.launches) != 0 {
+		t.Fatalf("integration %+v after %d creations, %d launches", in, d.g.creates, len(d.h.launches))
+	}
+	if n := operatorNotices(t, d.c, d.plan.ID); len(n) != 1 || !strings.Contains(n[0].Body, "engine setup --host devbox") {
+		t.Fatalf("the operator was told %+v, want once", n)
 	}
 }
