@@ -155,6 +155,9 @@ func (s Service) apply(tx *Tx, a Actor, r Request) (Response, error) {
 	if r.Move != nil && r.Op != "task-move" && r.Op != "host-move" {
 		return Response{}, problem(400, "only task-move and host-move take a move")
 	}
+	if r.Evidence != nil && r.Op != "integrate-request" {
+		return Response{}, problem(400, "only integrate-request takes evidence")
+	}
 	if err := ruleField(r); err != nil {
 		return Response{}, err
 	}
@@ -212,6 +215,8 @@ func (s Service) apply(tx *Tx, a Actor, r Request) (Response, error) {
 		return s.mergeRequest(tx, a, r)
 	case "merge-queue":
 		return mergeQueue(tx, a, r.ID)
+	case "integrate-request":
+		return s.integrateRequest(tx, a, r)
 	case "cleaned":
 		return s.cleaned(tx, a, r)
 	case "pane-input":

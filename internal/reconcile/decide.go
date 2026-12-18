@@ -37,7 +37,9 @@ func Decide(v View) []Action {
 	acts = append(acts, limitNotes(v)...)
 	placed := place(v)
 	acts = append(acts, placed...)
-	if len(v.Tasks) > 0 && !slices.ContainsFunc(v.Tasks, Item.open) {
+	// A plan in plan delivery is done only once its delivery is verified,
+	// never because its tasks are.
+	if len(v.Tasks) > 0 && !slices.ContainsFunc(v.Tasks, Item.open) && control.EffectiveDelivery(v.Root.Item) != control.DeliveryPlan {
 		done := summary(v)
 		acts = append(acts, Action{Kind: SetState, Item: v.Root.ID, State: "done", Key: "finished", Text: control.JoinParts(done), Parts: done})
 	}

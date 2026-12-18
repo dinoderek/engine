@@ -24,11 +24,15 @@ type GateContract struct {
 }
 
 // Integration is a plan's integration branch: its name, allocated when plan
-// delivery is first selected, and its base and tip, which no client sets.
+// delivery is first selected, and its base and tip, which only the
+// coordinator records (RecordBranch, RecordIntegrated).
 type Integration struct {
 	Branch string `json:"branch"`
 	Base   string `json:"base,omitempty"`
 	Tip    string `json:"tip,omitempty"`
+	// Missing holds the plan's integrations: the branch was gone from
+	// origin, and has not been found again.
+	Missing bool `json:"missing,omitempty"`
 }
 
 // Integrated reports whether the branch holds an integrated commit: a tip
@@ -50,14 +54,14 @@ func EffectiveDelivery(i Item) string { return cmp.Or(i.Delivery, DeliveryTask) 
 // set a mode or a command, and nobody sets an integration branch.
 func deliveryFields(a Actor, r Request) error {
 	i := r.Item
-	if i.Delivery == "" && i.Gates == nil && i.Integration == nil && r.Op != "delivery" && r.Op != "gates" {
+	if i.Delivery == "" && i.Gates == nil && i.Integration == nil && i.Integrated == nil && r.Op != "delivery" && r.Op != "gates" {
 		return nil
 	}
 	if a.Role != "operator" {
 		return problem(403, "only the operator sets a delivery mode or a gate contract")
 	}
-	if i.Integration != nil {
-		return problem(400, "the server allocates a plan's integration branch and records its base and tip")
+	if i.Integration != nil || i.Integrated != nil {
+		return problem(400, "the server allocates a plan's integration branch and records its base, its tip and each task's integration")
 	}
 	switch {
 	case r.Op == "delivery" && i.Gates == nil,
@@ -166,7 +170,28 @@ func changePlanMode(tx *Tx, plan *Item, mode string) error {
 	}
 	planned := *plan
 	planned.Delivery = mode
-	return acceptanceGuard(tx, planned)
+	if err := acceptanceGuard(tx, planned); err != nil {
+		return err
+	}
+	return deliveryCycle(tx, planned)
+}
+
+// deliveryCycle refuses plan, as it would be stored, when one of its tasks
+// would wait on itself: in plan delivery, a consumer outside the plan waits
+// for the whole plan.
+func deliveryCycle(tx *Tx, plan Item) error {
+	tasks := tx.ItemsOfPlan(plan.ID)
+	set := itemSet{plan.ID: plan}
+	for _, t := range tasks {
+		set[t.ID] = t
+	}
+	g := overlay{tx, set}
+	for _, t := range tasks {
+		if len(t.Depends) > 0 && waitsOn(g, t, t.Depends) {
+			return problem(409, "%s would wait on itself in plan delivery: a task outside the plan that waits on one of its tasks waits for the whole plan", t.ID)
+		}
+	}
+	return nil
 }
 
 // unsettled reports whether plan has an active execution, or a task running,

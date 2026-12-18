@@ -6,8 +6,11 @@
 
 - **Task delivery**, the default: each task merges its own PR.
 - **Plan delivery:** a plan with a frozen gate contract, an integration
-  branch name and the acceptance rule below. Dispatch, review and merges do
-  not read the mode: its tasks merge their own PRs as in task delivery.
+  branch name and the acceptance rule below. Its tasks request integration
+  into the branch; no coordinator pass runs that queue, and `merge-ready`
+  merges a task's own PR, except while the task is in its plan's integration
+  queue. If you are changing integration requests or what an integrated task
+  satisfies, load `plan-integration.md`.
 
 A repository's `delivery` is the default for its new plans. A plan stores its
 own, frozen at creation: `plan create --delivery`, else its repository's. A
@@ -87,8 +90,8 @@ becomes the new one. To add any other task, edit the plan: it returns to
 
 The server allocates a plan's integration branch name when plan delivery is
 first selected, as `engine-delivery/<plan>-<8 hex digits>`, a namespace no
-task branch uses, and the plan keeps it through mode changes. The record also
-has fields for the branch's base and tip, which no operation sets. No
+task branch uses, and the plan keeps it through mode changes. Only the
+coordinator records its base and tip (`plan-integration.md`). No
 coordinator pass calls the host ops below.
 
 ### Host ops

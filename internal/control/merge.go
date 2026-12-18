@@ -66,12 +66,15 @@ func (s Service) mergeRequest(tx *Tx, a Actor, r Request) (Response, error) {
 	if OwnQuestion(tx, item.ID) > 0 {
 		return Response{}, problem(409, "operator question is unresolved")
 	}
+	e, queued := tx.QueueEntry(item.ID)
+	if queued && e.Plan != "" {
+		return Response{}, problem(409, "%s is in its plan's integration queue", item.ID)
+	}
 	m := *r.Merge
 	u := tx.AppendUpdate(a, Request{ID: item.ID}, "merge-request",
 		fmt.Sprintf("Ready to merge %s at %s (%s); review %s.", m.PR, m.Head, m.Method, m.Verdict), s.now())
 	u.Merge = &m
 	tx.PutUpdate(u)
-	e, queued := tx.QueueEntry(item.ID)
 	if !queued || e.Phase == QueueRefresh {
 		e = QueueEntry{Task: item.ID, Repo: item.Repo, Seq: u.ID, Phase: QueueWaiting}
 	}
@@ -101,7 +104,7 @@ func (s Service) extendMerge(tx *Tx, a Actor, r Request) (Response, error) {
 	e, ok := tx.QueueEntry(r.ID)
 	now := s.now()
 	switch {
-	case !ok || e.Phase != QueueRefresh || item.State != "in-review" || !Root(tx, item).Coordinating || OwnQuestion(tx, item.ID) > 0:
+	case !ok || e.Plan != "" || e.Phase != QueueRefresh || item.State != "in-review" || !Root(tx, item).Coordinating || OwnQuestion(tx, item.ID) > 0:
 		return Response{}, problem(409, "no active merge refresh turn")
 	case now.Sub(e.TurnAt) >= e.TurnWindow():
 		return Response{}, problem(409, "the merge turn has expired")
@@ -141,16 +144,19 @@ func PendingMerge(tx *Tx, id string) (Update, bool) {
 	return tx.Update(e.Request)
 }
 
-// withdraw takes item out of the merge queue, answering its request, when
-// its task leaves in-review for anything but a hard stop.
+// withdraw takes item out of its merge or integration queue, answering its
+// request, when its task leaves in-review for anything but a hard stop.
 func withdraw(tx *Tx, a Actor, item Item, why string, now time.Time) {
 	e, ok := tx.QueueEntry(item.ID)
 	if !ok {
 		return
 	}
 	tx.DeleteQueueEntry(item.ID)
-	tx.AppendUpdate(a, Request{ID: item.ID, ReplyTo: e.Request}, MergeWithdrawn,
-		"Left the merge queue: "+why+". Request the merge again once the PR is in-review, reviewed and pushed.", now)
+	kind, text := MergeWithdrawn, "Left the merge queue: "+why+". Request the merge again once the PR is in-review, reviewed and pushed."
+	if e.Plan != "" {
+		kind, text = KindIntegrateWithdrawn, "Left the integration queue: "+why+". Request integration again once the task is in-review, reviewed and pushed."
+	}
+	tx.AppendUpdate(a, Request{ID: item.ID, ReplyTo: e.Request}, kind, text, now)
 }
 
 // QueueStep is one change the coordinator makes to a merge queue entry. It
@@ -230,9 +236,10 @@ func (s Service) RecordMerged(id, pr, body string, request int) error {
 	})
 }
 
+// mergeQueue is a repository's merge queue, or a plan's integration queue.
 func mergeQueue(tx *Tx, a Actor, repo string) (Response, error) {
-	if tx.item(repo).Kind != "repo" {
-		return Response{}, problem(404, "unknown repository %s", repo)
+	if kind := tx.item(repo).Kind; kind != "repo" && kind != "plan" {
+		return Response{}, problem(404, "unknown repository or plan %s", repo)
 	}
 	if !readable(tx, a, repo) {
 		return Response{}, problem(403, "repository is outside this execution's read scope")

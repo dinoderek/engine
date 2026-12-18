@@ -62,9 +62,27 @@ func TestPlanAddsTheAcceptanceRuleInPlanDeliveryOnly(t *testing.T) {
 		{"plan delivery passes", control.Item{Delivery: control.DeliveryPlan}, []control.Item{item(2, ""), item(3, "", 2)}, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := texts(Plan(tc.plan, tc.items)); got != tc.want {
+			if got := texts(Plan(tc.plan, tc.items, nil)); got != tc.want {
 				t.Errorf("problems:\n%s\nwant:\n%s", got, tc.want)
 			}
 		})
+	}
+}
+
+// Plan delivery makes a cycle of a dependency through a task outside the
+// plan that waits on one of its tasks: that task waits for the whole plan.
+func TestPlanFindsTheCyclesPlanDeliveryMakes(t *testing.T) {
+	a, b, c := item(2, "", 9), item(3, ""), item(4, "", 2, 3)
+	a.Plan, b.Plan, c.Plan = "p1", "p1", "p1"
+	outside := []control.Item{{ID: "p8", Kind: "plan", State: "planned"}, {ID: "t9", Kind: "task", Plan: "p8", State: "todo", Depends: []string{"t3"}}}
+	plan := control.Item{ID: "p1", Kind: "plan", Delivery: control.DeliveryPlan}
+	cycle := ": plan delivery: is in a dependency cycle through a task outside the plan, which waits for the whole plan"
+	want := "t2" + cycle + "\nt4" + cycle // t4 waits on t2
+	if got := texts(Plan(plan, []control.Item{a, b, c}, outside)); got != want {
+		t.Errorf("plan delivery: %q, want %q", got, want)
+	}
+	plan.Delivery = control.DeliveryTask
+	if got := texts(Plan(plan, []control.Item{a, b, c}, outside)); got != "" {
+		t.Errorf("task delivery: %q", got)
 	}
 }

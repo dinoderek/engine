@@ -80,7 +80,8 @@ func pendingRange(tx *control.Tx, item control.Item, at control.Attempt) (first,
 }
 
 var itemWakeKinds = []string{"say", "reply", "resolved", control.KindPaneAnswer, control.MergeMerged, control.MergeRefused,
-	control.MergeTurn, control.MergeWithdrawn, control.LockRetired}
+	control.MergeTurn, control.MergeWithdrawn, control.LockRetired,
+	control.KindIntegrated, control.KindIntegrateTurn, control.KindIntegrateRefused, control.KindIntegrateWithdrawn}
 var planWakeKinds = []string{"say", "resolved", control.KindPaneAnswer}
 
 func planWake(item control.Item, u control.Update) bool {

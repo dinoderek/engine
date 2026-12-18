@@ -205,7 +205,7 @@ func planDetail(id string, view []control.Item, live []control.Attempt, sessions
 			if !ok {
 				d = control.Item{ID: dep, State: "unknown"}
 			}
-			if d.State != "done" {
+			if !control.Satisfies(d, items[d.Plan], t.Plan) {
 				row.Waiting = append(row.Waiting, Prerequisite{ID: d.ID, Title: d.Title, State: d.State, Plan: d.Plan})
 			}
 		}

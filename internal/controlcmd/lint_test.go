@@ -106,3 +106,35 @@ func records(t *testing.T, s *control.Store) (out struct {
 	}
 	return out
 }
+
+// engine lint reads the plan view's tasks outside the plan, so it finds a
+// cycle that only plan delivery makes: a task outside waiting on one of the
+// plan's tasks waits for the whole plan.
+func TestLintFindsACycleThroughATaskOutsideThePlan(t *testing.T) {
+	e, svc := environment(t)
+	body := "## Outcome\nWorks\n## Tests\nProve it"
+	repo := command(t, e, "repo", "add", "--title", "Demo", "--slug", "owner/demo", "--remote", "remote").Item
+	command(t, e, "repo", "gates", repo.ID, "--version", "1", "--focused", "a", "--full", "b")
+	plan := command(t, e, "plan", "create", "--repo", repo.ID, "--title", "Feature", "--delivery", "task").Item
+	other := command(t, e, "plan", "create", "--repo", repo.ID, "--title", "Other", "--delivery", "task").Item
+	b := command(t, e, "task", "create", "--repo", repo.ID, "--plan", plan.ID, "--title", "B", "--body", body).Item
+	x := command(t, e, "task", "create", "--repo", repo.ID, "--plan", other.ID, "--title", "X", "--body", body, "--depends", b.ID).Item
+	a := command(t, e, "task", "create", "--repo", repo.ID, "--plan", plan.ID, "--title", "A", "--body", body, "--depends", x.ID).Item
+	command(t, e, "task", "create", "--repo", repo.ID, "--plan", plan.ID, "--title", "Acceptance", "--body", body, "--depends", a.ID+","+b.ID)
+	// A record from before the server refused such a change.
+	if err := svc.Store.Write(context.Background(), func(tx *control.Tx) error {
+		p, _ := tx.Item(plan.ID)
+		p.Delivery = control.DeliveryPlan
+		tx.PutItem(p)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	e.Out.(*bytes.Buffer).Reset()
+	code := Main([]string{"lint", plan.ID}, e)
+	out := e.Out.(*bytes.Buffer).String()
+	want := a.ID + ": plan delivery: is in a dependency cycle through a task outside the plan"
+	if code != 1 || !strings.Contains(out, want) || strings.Contains(out, b.ID+": plan delivery") || slices.Contains(strings.Fields(out), x.ID+":") {
+		t.Fatalf("lint: %d %s", code, out)
+	}
+}

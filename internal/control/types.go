@@ -66,6 +66,10 @@ type Item struct {
 	Gates *GateContract `json:"gates,omitempty"`
 	// Integration is a plan's integration branch. Only the server writes it.
 	Integration *Integration `json:"integration,omitempty"`
+	// Integrated is a plan-delivery task's record of its integration, set
+	// when the coordinator records it (RecordIntegrated). Only the server
+	// writes it.
+	Integrated *TaskIntegration `json:"integrated,omitempty"`
 }
 
 // Attempt persists a dispatch before the host is contacted.
@@ -202,6 +206,9 @@ type Update struct {
 	Snapshot *Item  `json:"snapshot,omitempty"`
 	// Merge is a merge request's details; only merge-request updates carry it.
 	Merge *MergeRequest `json:"merge,omitempty"`
+	// Evidence is what an integration request attests, or what the
+	// coordinator verified when it integrated the request.
+	Evidence *Evidence `json:"evidence,omitempty"`
 	// Left is what a cleaned update says the session could not remove.
 	Left string `json:"left,omitempty"`
 	// Choices are a question's answers to pick from; Recommended, when set,
@@ -220,12 +227,18 @@ type Update struct {
 }
 
 // QueueEntry is a task's place in its repository's merge queue, from its
-// merge request until the merge, or until it leaves the queue. It belongs to
-// the task, not the attempt, so it outlives a vanished session.
+// merge request until the merge, or in its plan's integration queue, from
+// its integration request until the integration; or until it leaves the
+// queue. It belongs to the task, not the attempt, so it outlives a vanished
+// session.
 type QueueEntry struct {
 	Task string `json:"task"`
 	Repo string `json:"repo"`
-	// Request is the task's newest merge-request update; PR and Head are its.
+	// Plan is the plan whose integration queue holds the entry; empty in a
+	// repository's merge queue. The queue is keyed by Plan, else Repo.
+	Plan string `json:"plan,omitempty"`
+	// Request is the task's newest merge or integration request; PR and
+	// Head are its.
 	Request int    `json:"request"`
 	PR      string `json:"pr"`
 	Head    string `json:"head"`
@@ -285,6 +298,8 @@ type Request struct {
 	State   string `json:"state,omitempty"`
 	// Merge is a merge-request's PR, head, method and verdict.
 	Merge *MergeRequest `json:"merge,omitempty"`
+	// Evidence is an integrate-request's; every other operation refuses it.
+	Evidence *Evidence `json:"evidence,omitempty"`
 	// Pane is how a pane-input post's prompt hook vouches for it.
 	Pane *PaneInput `json:"pane,omitempty"`
 	// Move is a task-move's destination, or a host-move's harness filter and
