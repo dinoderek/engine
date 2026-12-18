@@ -73,6 +73,14 @@ func (c *Coordinator) launch(tx *control.Tx, at control.Attempt, credential stri
 	}
 	req.Spawn.Resume = resume
 	req.Spawn.Kickoff = kickoff(item, at, reviewer, resume) + movedKickoff(tx, at)
+	if plan := control.Root(tx, item); item.Kind == "task" && control.EffectiveDelivery(plan) == control.DeliveryPlan {
+		in := plan.Integration
+		if !in.Usable() {
+			return fmt.Errorf("%s's integration branch is not ready to start %s from", plan.ID, item.ID)
+		}
+		req.BaseBranch, req.BaseTip = in.Branch, in.Tip
+		req.Spawn.Kickoff += deliveryKickoff(in)
+	}
 	// A read that failed above left zero values in req: never spawn on them.
 	if err := tx.Err(); err != nil {
 		return err
@@ -85,6 +93,11 @@ func (c *Coordinator) launch(tx *control.Tx, at control.Attempt, credential stri
 	}
 	spawned, err := remote.ControlSpawn(c.Client(cfg.Hosts[at.Host]), req)
 	var refused *hostops.RefusedError
+	var outdated *remote.OutdatedError
+	if errors.As(err, &outdated) {
+		// The host refused a field its engine predates: its setup's.
+		err = &hostops.RefusedError{Reason: outdated.Error(), Cause: hostops.CauseConfig}
+	}
 	if errors.As(err, &refused) {
 		c.refused(item, at, version, refused)
 		return err
@@ -235,6 +248,13 @@ func kickoff(item control.Item, at control.Attempt, reviewer hosts.TierModel, re
 			"read the updates since it started, check what the branch already has, and continue from there."
 	}
 	return text
+}
+
+// deliveryKickoff is what the kickoff adds for a task of a plan delivered
+// through its integration branch in.
+func deliveryKickoff(in *control.Integration) string {
+	return " Its plan is delivered through the integration branch " + in.Branch + ", and a new task branch starts from its tip " + in.Tip +
+		": deliver the reviewed commit with engine task integrate, never with a PR or merge-ready."
 }
 
 // movedKickoff is what the kickoff adds when at follows the operator's move:

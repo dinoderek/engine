@@ -259,7 +259,7 @@ func (c *Coordinator) release(a reconcile.Action, cfg *hosts.Config) error {
 	switch {
 	case a.Done:
 		outcome = hostops.RunDone
-	case a.Stopped:
+	case a.Stopped, a.Keep:
 		outcome = hostops.RunStopped
 	case a.Moved:
 		outcome = hostops.RunMoved

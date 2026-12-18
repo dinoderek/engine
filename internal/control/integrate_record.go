@@ -15,15 +15,95 @@ const (
 	KindIntegrationMissing = "integration-missing"
 )
 
+// BranchCall is the coordinator's host call on a plan's integration branch:
+// a creation at Base, or Task's integration Request of Head from
+// ExpectedTip on Host. It is recorded before the call and cleared with its
+// outcome, so a reply lost to a failure or a restart is reconciled, by
+// reading the branch, before anything else is admitted.
+type BranchCall struct {
+	Base        string    `json:"base,omitempty"`
+	Task        string    `json:"task,omitempty"`
+	Request     int       `json:"request,omitempty"`
+	ExpectedTip string    `json:"expected_tip,omitempty"`
+	Head        string    `json:"head,omitempty"`
+	Form        string    `json:"form,omitempty"`
+	Host        string    `json:"host,omitempty"`
+	At          time.Time `json:"at"`
+}
+
+// Creation reports whether the call creates the branch.
+func (c BranchCall) Creation() bool { return c.Request == 0 }
+
+// same reports whether c and o are one call, whenever each was recorded.
+func (c BranchCall) same(o BranchCall) bool {
+	c.At, o.At = time.Time{}, time.Time{}
+	return c == o
+}
+
+// RecordBranchCall records the coordinator's call on plan's integration
+// branch before it is made. The same call again is a no-op; another while
+// one is recorded is a 409.
+func (s Service) RecordBranchCall(plan string, call BranchCall) error {
+	return s.write(func(tx *Tx) error {
+		p, err := integrationPlan(tx, plan)
+		if err != nil {
+			return err
+		}
+		in := *p.Integration
+		switch {
+		case in.Call != nil && in.Call.same(call):
+			return nil
+		case in.Call != nil:
+			return problem(409, "%s's integration branch already has a call outstanding", plan)
+		case call.Creation() && (in.Base != "" || !headRe.MatchString(call.Base)):
+			return problem(409, "%s's integration branch is created once, from a full commit", plan)
+		case !call.Creation() && (call.Task == "" || !headRe.MatchString(call.ExpectedTip) || !headRe.MatchString(call.Head)):
+			return problem(400, "an integration call names its task, request, expected tip and head")
+		}
+		call.At = s.now()
+		in.Call = &call
+		p.Integration = &in
+		tx.PutItem(p)
+		return nil
+	})
+}
+
+// ClearBranchCall clears plan's recorded call when it is call: its outcome
+// left nothing to record, or was recorded already.
+func (s Service) ClearBranchCall(plan string, call BranchCall) error {
+	return s.write(func(tx *Tx) error {
+		p, err := integrationPlan(tx, plan)
+		if err != nil || p.Integration.Call == nil || !p.Integration.Call.same(call) {
+			return err
+		}
+		in := *p.Integration
+		in.Call = nil
+		p.Integration = &in
+		tx.PutItem(p)
+		return nil
+	})
+}
+
+// integrationPlan is plan, when it is a plan in plan delivery with its
+// integration branch; else a 404.
+func integrationPlan(tx *Tx, plan string) (Item, error) {
+	p, ok := tx.Item(plan)
+	if !ok || p.Kind != "plan" || EffectiveDelivery(p) != DeliveryPlan || p.Integration == nil {
+		return Item{}, problem(404, "%s is not a plan in plan delivery", plan)
+	}
+	return p, nil
+}
+
 // RecordBranch records plan's integration branch on origin at tip, created
-// from base. A first record needs tip to be base. A record of the base and
-// tip already recorded is the branch found again: it ends the hold of a
-// missing branch, and is otherwise a no-op. Anything else is a 409.
+// from base, and clears a recorded creation call. A first record needs tip
+// to be base. A record of the base and tip already recorded is the branch
+// found again: it ends the hold of a missing or moved branch, and is
+// otherwise a no-op. Anything else is a 409.
 func (s Service) RecordBranch(plan, base, tip string) error {
 	return s.write(func(tx *Tx) error {
-		p, ok := tx.Item(plan)
-		if !ok || p.Kind != "plan" || EffectiveDelivery(p) != DeliveryPlan || p.Integration == nil {
-			return problem(404, "%s is not a plan in plan delivery", plan)
+		p, err := integrationPlan(tx, plan)
+		if err != nil {
+			return err
 		}
 		if !headRe.MatchString(base) || !headRe.MatchString(tip) {
 			return problem(400, "base and tip must be full 40-character commits")
@@ -34,14 +114,14 @@ func (s Service) RecordBranch(plan, base, tip string) error {
 		case in.Base == "" && tip != base:
 			return problem(409, "a new integration branch starts at its base")
 		case in.Base == "":
-			in.Base, in.Tip = base, tip
+			in.Base, in.Tip, in.Call = base, tip, nil
 			text = fmt.Sprintf("Integration branch %s created at %s.", in.Branch, base)
 		case in.Base != base || in.Tip != tip:
 			return problem(409, "%s's integration branch is recorded from %s at %s", plan, in.Base, in.Tip)
-		case !in.Missing:
+		case !in.Missing && in.Moved == "":
 			return nil
 		default:
-			in.Missing = false
+			in.Missing, in.Moved = false, ""
 			text = fmt.Sprintf("Integration branch %s found again at %s: its integrations resume.", in.Branch, tip)
 		}
 		p.Integration = &in
@@ -75,6 +155,30 @@ func (s Service) RecordBranchMissing(plan, reason string) error {
 	})
 }
 
+// RecordBranchMoved holds plan's integrations: its branch is at tip, which
+// engine did not put there. The operator is told once per such tip, until
+// the branch is found at its recorded tip again (RecordBranch).
+func (s Service) RecordBranchMoved(plan, tip, reason string) error {
+	return s.write(func(tx *Tx) error {
+		p, ok := tx.Item(plan)
+		if !ok || p.Integration == nil || p.Integration.Base == "" {
+			return problem(404, "%s has no recorded integration branch", plan)
+		}
+		if p.Integration.Moved == tip {
+			return nil
+		}
+		in := *p.Integration
+		in.Moved = tip
+		p.Integration = &in
+		tx.PutItem(p)
+		lead := fmt.Sprintf("%s's integration branch %s is at %s, which engine did not put there: its integrations are held.", plan, in.Branch, tip)
+		detail := fmt.Sprintf("%s\n\nIts recorded tip is %s. Put the branch back at that commit; nothing integrates until it is.", reason, in.Tip)
+		tx.AppendUpdate(coordinatorActor, Request{ID: plan}, KindIntegrationMissing, lead, s.now())
+		tx.AppendMessage(coordinatorActor, Request{ID: plan, Recipient: "operator"}, "say", NoticeOf(NoticeGeneric, lead, detail, ""), s.now())
+		return nil
+	})
+}
+
 // RecordIntegrated records that task's request is on its plan's integration
 // branch, pushed from expectedTip, which must still be the plan's recorded
 // tip and the request's base. The tip moves to the request's head, the task
@@ -97,11 +201,15 @@ func (s Service) RecordIntegrated(task string, request int, expectedTip, note st
 			return problem(404, "%s has no integration request %d", task, request)
 		}
 		plan := Root(tx, item)
-		if err := advanceable(plan, *req.Evidence, expectedTip); err != nil {
+		if err := advanceable(plan, *req.Evidence, expectedTip, request); err != nil {
 			return err
 		}
 		in := *plan.Integration
 		in.Tip = req.Evidence.Head
+		if in.Call != nil && in.Call.Request == request {
+			// The branch was found at the call's head: any hold is over.
+			in.Call, in.Missing, in.Moved = nil, false, ""
+		}
 		plan.Integration = &in
 		tx.PutItem(plan)
 		e, queued := tx.QueueEntry(task)
@@ -131,14 +239,16 @@ func (s Service) RecordIntegrated(task string, request int, expectedTip, note st
 	})
 }
 
-// advanceable refuses to advance plan's tip from expectedTip with ev's head.
-func advanceable(plan Item, ev Evidence, expectedTip string) error {
+// advanceable refuses to advance plan's tip from expectedTip with ev's head,
+// the head of request. A hold refuses it, unless the recorded call is
+// request's: its head is where the branch was found.
+func advanceable(plan Item, ev Evidence, expectedTip string, request int) error {
 	in := plan.Integration
 	switch {
 	case in == nil || in.Tip == "":
 		return problem(409, "%s's integration branch has no recorded tip", plan.ID)
-	case in.Missing:
-		return problem(409, "%s's integration branch is missing: its integrations are held", plan.ID)
+	case (in.Missing || in.Moved != "") && (in.Call == nil || in.Call.Request != request):
+		return problem(409, "%s's integration branch is missing or moved: its integrations are held", plan.ID)
 	case in.Tip != expectedTip:
 		return problem(409, "%s's integration tip is %s, not the expected %s", plan.ID, in.Tip, expectedTip)
 	case ev.Base != expectedTip:
@@ -156,7 +266,7 @@ func (s Service) RecordIntegrateTurn(task string, request int) error {
 		if err != nil || e.Phase == QueueRefresh {
 			return err
 		}
-		turn(tx, e, tx.item(e.Plan), s.now())
+		turn(tx, e, endCall(tx, e.Plan, request), s.now())
 		return nil
 	})
 }
@@ -186,10 +296,25 @@ func (s Service) RecordIntegrateRefused(task string, request int, reason string)
 			return err
 		}
 		tx.DeleteQueueEntry(task)
+		endCall(tx, e.Plan, request)
 		tx.AppendUpdate(coordinatorActor, Request{ID: task, ReplyTo: e.Request}, KindIntegrateRefused,
 			"Not integrated: "+reason+". Fix it and request integration again.", s.now())
 		return nil
 	})
+}
+
+// endCall clears plan's recorded call when it is request's, and returns the
+// plan as stored.
+func endCall(tx *Tx, plan string, request int) Item {
+	p := tx.item(plan)
+	if p.Integration == nil || p.Integration.Call == nil || p.Integration.Call.Request != request {
+		return p
+	}
+	in := *p.Integration
+	in.Call = nil
+	p.Integration = &in
+	tx.PutItem(p)
+	return p
 }
 
 // integrationEntry is task's entry in its plan's integration queue, when it

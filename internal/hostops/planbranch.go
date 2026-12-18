@@ -22,11 +22,13 @@ type PlanBranchRequest struct {
 }
 
 // Branched is plan-branch's reply: its code, the branch's tip on origin when
-// it has one, and why.
+// it has one, and why. A read also gives Default, origin's default branch's
+// commit after the fetch: the base a creation can verify.
 type Branched struct {
-	Code   string `json:"code"`
-	Tip    string `json:"tip,omitempty"`
-	Reason string `json:"reason"`
+	Code    string `json:"code"`
+	Tip     string `json:"tip,omitempty"`
+	Default string `json:"default,omitempty"`
+	Reason  string `json:"reason"`
 }
 
 // plan-branch's codes. Creating gives created, already-created (the branch
@@ -201,10 +203,14 @@ func (p planClone) read() (Branched, error) {
 	if err != nil {
 		return Branched{}, err
 	}
-	if tip == "" {
-		return Branched{Code: BranchMissing, Reason: "origin has no branch " + p.branch}, nil
+	def, err := p.git("rev-parse", "--verify", "refs/remotes/origin/"+p.clone.Default+"^{commit}")
+	if err != nil {
+		return Branched{}, fmt.Errorf("read origin's %s: %w", p.clone.Default, err)
 	}
-	return Branched{Code: BranchPresent, Tip: tip, Reason: p.branch + " is at " + tip}, nil
+	if tip == "" {
+		return Branched{Code: BranchMissing, Default: def, Reason: "origin has no branch " + p.branch}, nil
+	}
+	return Branched{Code: BranchPresent, Tip: tip, Default: def, Reason: p.branch + " is at " + tip}, nil
 }
 
 func (p planClone) create(base string) (Branched, error) {

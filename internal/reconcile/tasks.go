@@ -63,9 +63,13 @@ func want(t Item) Want {
 // ready are the tasks to dispatch, in start order. A held task is not ready.
 // A task whose session is live, or unknown, is not ready; nor is one whose
 // window is live on any host that answered, as an earlier attempt's may be,
-// nor a moved one that waits for its old host (moveHeld).
+// nor a moved one that waits for its old host (moveHeld). No task of a plan
+// in plan delivery starts while its integration branch is not usable.
 func ready(v View) []Item {
 	var cands []Item
+	if v.branchHeld() {
+		return nil
+	}
 	for _, t := range v.Tasks {
 		s := t.observed()
 		if v.Allowed != nil && !v.Allowed[t.ID] {

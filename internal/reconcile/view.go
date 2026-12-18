@@ -70,7 +70,8 @@ type Item struct {
 	// Merge is the request of the task's merge queue entry, nil when it has
 	// none.
 	Merge *control.Update
-	// MergedAt is when the coordinator recorded the item's merge, or zero.
+	// MergedAt is when the coordinator recorded the item's merge, or its
+	// integration into its plan's branch, or zero.
 	MergedAt time.Time
 	// MergedHead is the head commit the PR merged at, or "" when unknown.
 	MergedHead string
@@ -175,6 +176,10 @@ type Action struct {
 	// too.
 	Stopped bool
 	Moved   bool
+	// Keep is a Release of an integrated task's session: as for a stopped
+	// one, the host keeps its worktree and branch, which its plan's
+	// delivery still needs.
+	Keep bool
 	// Head is the head commit a done task's PR merged at.
 	Head string
 	// Entry is the merge queue entry a Merge acts on, Request its newest
