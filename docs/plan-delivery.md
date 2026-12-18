@@ -7,8 +7,9 @@
 - **Task delivery**, the default: each task merges its own PR.
 - **Plan delivery:** a plan with a frozen gate contract, an integration
   branch name and the acceptance rule below. Its tasks request integration
-  into the branch (Integration, below); no coordinator pass runs that queue
-  yet, and `merge-ready` still merges a task's own PR.
+  into the branch (Integration, below). No coordinator pass runs that queue,
+  and `merge-ready` merges a task's own PR, except while the task is in its
+  plan's integration queue.
 
 A repository's `delivery` is the default for its new plans. A plan stores its
 own, frozen at creation: `plan create --delivery`, else its repository's. A
@@ -90,7 +91,7 @@ The server allocates a plan's integration branch name when plan delivery is
 first selected, as `engine-delivery/<plan>-<8 hex digits>`, a namespace no
 task branch uses, and the plan keeps it through mode changes. Only the
 coordinator records its base and tip (Integration, below). No coordinator
-pass calls the host ops below yet.
+pass calls the host ops below.
 
 ### Host ops
 
@@ -169,10 +170,9 @@ An unchanged repeat returns the request it repeats.
 
 A request's evidence is stored on its update, never rewritten, with source
 `worker`: what the executor attests, including when its gate started and
-ended. Other evidence for a head already recorded is a 409: a changed
-candidate is a new commit. Recording an integration adds a `machine` entry,
-the base and head the host verified. `control.EvidenceOf` lists a head's
-entries.
+ended. A head gated again gets another entry. Recording an integration adds
+a `machine` entry, the base and head the host verified. `control.EvidenceOf`
+lists a head's entries.
 
 ### The queue
 
@@ -199,15 +199,15 @@ wakes its executor.
 ## Integrated and delivered
 
 An integrated task is `done` with its integration record: commit, base and
-request. Its plan is delivered only when its verified delivery sets it
-`done`, never the all-tasks-done path. Setting such a task or plan `done`
-otherwise, and `complete-external`, are 409s. Release keeps an integrated
-task's local branch: its commit is not on the default branch.
+request. Its plan is delivered only when a verified delivery sets it `done`,
+never the all-tasks-done path, and no operation records one: such a plan,
+and what waits on it, stays open. Setting such a task or plan `done`
+otherwise, and `complete-external`, are 409s.
 
 Every reader of a dependency or wait uses `control.Satisfies`: an integrated
 task unblocks its own plan's tasks, while another plan's task depending on
 it, and an `--after` wait on it or its plan, wait for delivery. A consumer
 outside the plan of any of its tasks thus waits on the whole plan, and the
 cycle checks of task create and edit, `run --after`, a change to plan
-delivery and `engine lint` count that wait. `plan-view` adds the plan of an
-integrated dependency the caller can read.
+delivery count that wait, as does `engine lint` among the plan view's items.
+`plan-view` adds the plan of an integrated dependency the caller can read.

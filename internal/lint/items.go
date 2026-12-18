@@ -26,7 +26,9 @@ func Items(items []control.Item) []Problem {
 // acceptance rule (control.AcceptanceTask), which it enforces once the plan
 // is planned, and the cycles that only plan delivery makes
 // (control.DependencyCycles) among plan, its tasks and the items outside
-// it that its tasks wait on (outside).
+// it that its tasks wait on (outside). It sees only those items: an outside
+// plan it lacks reads as task delivery. The server's writes refuse every
+// such cycle.
 func Plan(plan control.Item, items, outside []control.Item) []Problem {
 	problems := Items(items)
 	if control.EffectiveDelivery(plan) != control.DeliveryPlan || len(items) == 0 {

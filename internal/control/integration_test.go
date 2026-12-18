@@ -119,8 +119,15 @@ func TestTheAcceptanceTaskIntegratesOnlyOnTheFullGate(t *testing.T) {
 	reject(t, d.s, a, integrate(d.acc.ID, focused), 409)
 	full := focused
 	full.Scope, full.Form = ScopeFull, FormSync
-	if u := call(t, d.s, a, integrate(d.acc.ID, full)).Updates[0]; u.Evidence.Form != FormSync || u.Evidence.Source != EvidenceWorker {
+	u := call(t, d.s, a, integrate(d.acc.ID, full)).Updates[0]
+	if u.Evidence.Form != FormSync || u.Evidence.Source != EvidenceWorker {
 		t.Fatalf("the acceptance task's sync request: %+v", u.Evidence)
+	}
+	if err := d.s.RecordIntegrateTurn(d.acc.ID, u.ID); err != nil {
+		t.Fatal(err)
+	}
+	if turn := lastUpdate(t, d.s, d.acc.ID); !strings.Contains(turn.Body, "rerun the full gate") {
+		t.Fatalf("the acceptance task's turn names the wrong gate: %s", turn.Body)
 	}
 }
 
@@ -154,12 +161,6 @@ func TestAnUnchangedIntegrationRequestIsIdempotent(t *testing.T) {
 	if again.Updates[0].ID != first.Updates[0].ID || again.Queue[0] != first.Queue[0] {
 		t.Fatalf("a repeat made a new request: %+v then %+v", first, again)
 	}
-	changed := evidence('a', 'b')
-	changed.Text = "rewritten"
-	reject(t, d.s, a, integrate(d.one.ID, changed), 409)
-	if got := EvidenceOfTask(t, d.s, d.one.ID, sha('b')); len(got) != 1 || got[0].Text != "focused gate green" || got[0].Source != EvidenceWorker {
-		t.Fatalf("the head's evidence: %+v", got)
-	}
 	e := first.Queue[0]
 	if e.Plan != d.plan.ID || e.Repo != d.repo.ID || e.PR != "" || e.Head != sha('b') || e.Phase != QueueWaiting {
 		t.Fatalf("the integration queue entry: %+v", e)
@@ -169,6 +170,24 @@ func TestAnUnchangedIntegrationRequestIsIdempotent(t *testing.T) {
 	}
 	if got := call(t, d.s, op, Request{Op: "merge-queue", ID: d.repo.ID}).Queue; len(got) != 0 {
 		t.Fatalf("an integration joined the repository's merge queue: %+v", got)
+	}
+	// A gate run again on the same head is another record, beside the first.
+	rerun := evidence('a', 'b')
+	rerun.Text, rerun.Ended = "gated again", rerun.Ended.Add(time.Minute)
+	second := call(t, d.s, a, integrate(d.one.ID, rerun))
+	if second.Updates[0].ID == first.Updates[0].ID || second.Queue[0].Seq != e.Seq || second.Queue[0].Request != second.Updates[0].ID {
+		t.Fatalf("a rerun request: %+v", second)
+	}
+	if got := EvidenceOfTask(t, d.s, d.one.ID, sha('b')); len(got) != 2 || got[0].Text != "focused gate green" || got[1].Text != "gated again" || got[1].Source != EvidenceWorker {
+		t.Fatalf("the head's evidence: %+v", got)
+	}
+	// A task in its plan's integration queue cannot also join the
+	// repository's merge queue, nor extend a merge turn.
+	editItem(t, d.s.Store, d.one.ID, func(i *Item) { i.PR = good().PR })
+	reject(t, d.s, a, ready(d.one.ID, good()), 409)
+	reject(t, d.s, a, Request{Op: "merge-extend", ID: d.one.ID, Body: "slow"}, 409)
+	if got := call(t, d.s, op, Request{Op: "merge-queue", ID: d.plan.ID}).Queue; len(got) != 1 || got[0] != second.Queue[0] {
+		t.Fatalf("a merge request changed the integration entry: %+v", got)
 	}
 	_ = d.s.Store.Read(t.Context(), func(tx *Tx) error {
 		if got := tx.QueuedRepos(); len(got) != 0 {
@@ -225,7 +244,7 @@ func TestTwoRequestsOnOneTipIntegrateOneAndTurnTheOther(t *testing.T) {
 		t.Fatalf("the integrated update: %+v", u)
 	}
 	turn := lastUpdate(t, d.s, d.two.ID)
-	if turn.Kind != KindIntegrateTurn || turn.ReplyTo != twoReq.ID || !strings.Contains(turn.Body, "--base "+sha('b')) {
+	if turn.Kind != KindIntegrateTurn || turn.ReplyTo != twoReq.ID || !strings.Contains(turn.Body, "--base "+sha('b')) || !strings.Contains(turn.Body, "the focused gate") {
 		t.Fatalf("the stale sibling's turn: %+v", turn)
 	}
 	// The stale request cannot advance the tip, and its rebuilt one rejoins
@@ -336,7 +355,7 @@ func TestLeavingInReviewWithdrawsAnIntegrationAndALostReplyIsStillRecorded(t *te
 	a := d.review(t, d.one)
 	req := call(t, d.s, a, integrate(d.one.ID, evidence('a', 'b'))).Updates[0]
 	call(t, d.s, a, Request{Op: "state", ID: d.one.ID, Version: d.item(t, d.one.ID).Version, State: "running"})
-	if u := latestOf(t, d.s, d.one.ID, KindIntegrateLeft); u.ReplyTo != req.ID || !strings.Contains(u.Body, "Left the integration queue") {
+	if u := latestOf(t, d.s, d.one.ID, KindIntegrateWithdrawn); u.ReplyTo != req.ID || !strings.Contains(u.Body, "Left the integration queue") {
 		t.Fatalf("the withdrawal: %+v", u)
 	}
 	// The push landed before the rework: the commit is on the branch.

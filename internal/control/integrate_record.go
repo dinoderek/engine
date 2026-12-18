@@ -124,7 +124,7 @@ func (s Service) RecordIntegrated(task string, request int, expectedTip, note st
 		}
 		for _, other := range tx.QueueOf(plan.ID) {
 			if other.Phase != QueueRefresh {
-				turn(tx, other, in, now)
+				turn(tx, other, plan, now)
 			}
 		}
 		return nil
@@ -156,18 +156,21 @@ func (s Service) RecordIntegrateTurn(task string, request int) error {
 		if err != nil || e.Phase == QueueRefresh {
 			return err
 		}
-		turn(tx, e, *tx.item(e.Plan).Integration, s.now())
+		turn(tx, e, tx.item(e.Plan), s.now())
 		return nil
 	})
 }
 
-// turn moves e to a refresh and tells its executor to rebuild on in's tip.
-func turn(tx *Tx, e QueueEntry, in Integration, now time.Time) {
+// turn moves e to a refresh and tells its executor to rebuild on plan's
+// tip, and the gate its task needs.
+func turn(tx *Tx, e QueueEntry, plan Item, now time.Time) {
 	e.Phase, e.TurnAt, e.Reason = QueueRefresh, now, "built on an old tip"
 	tx.PutQueueEntry(e)
+	acceptance, _ := AcceptanceTask(tx.ItemsOfPlan(plan.ID))
+	in := plan.Integration
 	tx.AppendUpdate(coordinatorActor, Request{ID: e.Task, ReplyTo: e.Request}, KindIntegrateTurn, fmt.Sprintf(
-		"%s moved to %s. Rebuild your change as one commit whose sole parent is %s, rerun the focused gate and review what changed, "+
-			"then request integration again with --base %s.", in.Branch, in.Tip, in.Tip, in.Tip), now)
+		"%s moved to %s. Rebuild your change as one commit whose sole parent is %s, rerun the %s gate and review what changed, "+
+			"then request integration again with --base %s.", in.Branch, in.Tip, in.Tip, RequiredScope(plan, e.Task == acceptance), in.Tip), now)
 }
 
 // RecordIntegrateRefused ends task's request with the host's reason, which

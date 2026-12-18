@@ -66,12 +66,15 @@ func (s Service) mergeRequest(tx *Tx, a Actor, r Request) (Response, error) {
 	if OwnQuestion(tx, item.ID) > 0 {
 		return Response{}, problem(409, "operator question is unresolved")
 	}
+	e, queued := tx.QueueEntry(item.ID)
+	if queued && e.Plan != "" {
+		return Response{}, problem(409, "%s is in its plan's integration queue", item.ID)
+	}
 	m := *r.Merge
 	u := tx.AppendUpdate(a, Request{ID: item.ID}, "merge-request",
 		fmt.Sprintf("Ready to merge %s at %s (%s); review %s.", m.PR, m.Head, m.Method, m.Verdict), s.now())
 	u.Merge = &m
 	tx.PutUpdate(u)
-	e, queued := tx.QueueEntry(item.ID)
 	if !queued || e.Phase == QueueRefresh {
 		e = QueueEntry{Task: item.ID, Repo: item.Repo, Seq: u.ID, Phase: QueueWaiting}
 	}
@@ -101,7 +104,7 @@ func (s Service) extendMerge(tx *Tx, a Actor, r Request) (Response, error) {
 	e, ok := tx.QueueEntry(r.ID)
 	now := s.now()
 	switch {
-	case !ok || e.Phase != QueueRefresh || item.State != "in-review" || !Root(tx, item).Coordinating || OwnQuestion(tx, item.ID) > 0:
+	case !ok || e.Plan != "" || e.Phase != QueueRefresh || item.State != "in-review" || !Root(tx, item).Coordinating || OwnQuestion(tx, item.ID) > 0:
 		return Response{}, problem(409, "no active merge refresh turn")
 	case now.Sub(e.TurnAt) >= e.TurnWindow():
 		return Response{}, problem(409, "the merge turn has expired")
@@ -151,7 +154,7 @@ func withdraw(tx *Tx, a Actor, item Item, why string, now time.Time) {
 	tx.DeleteQueueEntry(item.ID)
 	kind, text := MergeWithdrawn, "Left the merge queue: "+why+". Request the merge again once the PR is in-review, reviewed and pushed."
 	if e.Plan != "" {
-		kind, text = KindIntegrateLeft, "Left the integration queue: "+why+". Request integration again once the task is in-review, reviewed and pushed."
+		kind, text = KindIntegrateWithdrawn, "Left the integration queue: "+why+". Request integration again once the task is in-review, reviewed and pushed."
 	}
 	tx.AppendUpdate(a, Request{ID: item.ID, ReplyTo: e.Request}, kind, text, now)
 }

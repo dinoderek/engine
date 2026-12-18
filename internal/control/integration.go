@@ -10,11 +10,11 @@ import (
 // the coordinator writes the others, each of which wakes the task's
 // executor.
 const (
-	KindIntegrateRequest = "integrate-request"
-	KindIntegrated       = "integrated"
-	KindIntegrateTurn    = "integrate-turn"
-	KindIntegrateRefused = "integrate-refused"
-	KindIntegrateLeft    = "integrate-withdrawn"
+	KindIntegrateRequest   = "integrate-request"
+	KindIntegrated         = "integrated"
+	KindIntegrateTurn      = "integrate-turn"
+	KindIntegrateRefused   = "integrate-refused"
+	KindIntegrateWithdrawn = "integrate-withdrawn"
 )
 
 // Integration candidate forms: one task commit, or the acceptance task's
@@ -38,7 +38,8 @@ const (
 
 // Evidence is one record of what admitted a candidate: a worker's
 // attestation of its gate and review, or what engine verified on a host.
-// It is stored on its update and never rewritten.
+// It is stored on its update and never rewritten: a head gated again gets
+// another record.
 type Evidence struct {
 	// Source is EvidenceWorker or EvidenceMachine; the server sets it.
 	Source string `json:"source"`
@@ -99,9 +100,6 @@ func (s Service) integrateRequest(tx *Tx, a Actor, r Request) (Response, error) 
 		return Response{}, err
 	}
 	if err := integrable(tx, item, plan, ev); err != nil {
-		return Response{}, err
-	}
-	if err := sameEvidence(tx, item.ID, ev); err != nil {
 		return Response{}, err
 	}
 	e, queued := tx.QueueEntry(item.ID)
@@ -205,17 +203,6 @@ func RequiredScope(plan Item, acceptance bool) string {
 		return ScopeFull
 	}
 	return ScopeFocused
-}
-
-// sameEvidence refuses ev when task already recorded other evidence for
-// its head: a head's evidence is never rewritten.
-func sameEvidence(tx *Tx, task string, ev Evidence) error {
-	for u := range tx.UpdatesAfter(0, task) {
-		if u.Kind == KindIntegrateRequest && u.Evidence != nil && u.Evidence.Head == ev.Head && fingerprint(*u.Evidence) != fingerprint(ev) {
-			return problem(409, "%s's evidence is recorded in update %d and never rewritten: a changed candidate is a new commit", ev.Head, u.ID)
-		}
-	}
-	return nil
 }
 
 // EvidenceOf is every evidence record of task's head, oldest first.
