@@ -27,15 +27,17 @@ approval. Record any repository override needed for intermediate tasks.
    or publish focused results as full-gate statuses.
 3. Read the updates. If the task is `running`, set it `in-review` with
    `engine task state <task> --version <version> --state in-review`.
-   Submit the passing evidence:
+   Intermediate tasks send any `review` ruling digest once, before the
+   first integration request. Submit the passing evidence:
 
    ```text
    engine task integrate <task> --base <plan-tip> --head <head> --tree <tree> --scope <focused|full> --ran 'passed <command>' --started <RFC3339> --ended <RFC3339> --verdict APPROVED --evidence <review-and-gate-evidence> --request-key <key>
    ```
 
    Repeat `--ran` for each command. Reuse the key for an uncertain reply.
-   On a stale-base rejection, refresh from the current plan tip and
-   submit with a fresh key. Once accepted, end the turn and await a wake.
+   On a stale-base rejection, follow the `integrate-turn` procedure below
+   using the current plan tip and a fresh request key. Once accepted, end
+   the turn and await a wake.
 
 ## Integration updates
 
@@ -81,7 +83,8 @@ approval. Record any repository override needed for intermediate tasks.
    `running`, keeping the turn. Set it `in-review` with `--pr <url>`.
    Read the current version before each state change.
    Check every named status is green on that head, including any status
-   the repository requires a named contributor to publish. Submit
+   the repository requires a named contributor to publish. Send any
+   acceptance ruling digest, then submit
    `engine task merge-ready <task> --pr <url> --method <method>` with
    the evidence flags above, using `--scope full`, `--head <plan-tip>`
    and `--base <expected-default-branch-sha>`, with no `--form`.
