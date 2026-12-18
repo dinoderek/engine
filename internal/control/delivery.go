@@ -24,7 +24,7 @@ type GateContract struct {
 }
 
 // Integration is a plan's integration branch: its name, allocated when plan
-// delivery is first selected, and the base and tip the coordinator records.
+// delivery is first selected, and its base and tip, which no client sets.
 type Integration struct {
 	Branch string `json:"branch"`
 	Base   string `json:"base,omitempty"`
@@ -38,7 +38,7 @@ func (i *Integration) Integrated() bool {
 }
 
 // integrationPrefix is the namespace of integration branches. No task
-// branch uses it (session.TaskBranch).
+// branch uses it (session.TaskBranchName).
 const integrationPrefix = "engine-delivery/"
 
 // EffectiveDelivery is a repository's or plan's delivery mode; a record

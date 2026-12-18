@@ -5,8 +5,9 @@
 ## Modes
 
 - **Task delivery**, the default: each task merges its own PR.
-- **Plan delivery:** a plan's tasks integrate on one shared integration
-  branch, and the plan reaches the default branch through one PR.
+- **Plan delivery:** a plan with a frozen gate contract, an integration
+  branch name and the acceptance rule below. Dispatch, review and merges do
+  not read the mode: its tasks merge their own PRs as in task delivery.
 
 A repository's `delivery` is the default for its new plans. A plan stores its
 own, frozen at creation: `plan create --delivery`, else its repository's. A
@@ -82,8 +83,8 @@ becomes the new one.
 
 ## Integration branch
 
-The server allocates a plan's integration branch when plan delivery is first
-selected, as `engine-delivery/<plan>-<8 hex digits>`, a namespace no task
-branch uses. The plan keeps it through mode changes. The coordinator records
-its base and tip; no client sets them. An existing unrelated ref of that name
-is never adopted.
+The server allocates a plan's integration branch name when plan delivery is
+first selected, as `engine-delivery/<plan>-<8 hex digits>`, a namespace no
+task branch uses, and the plan keeps it through mode changes. The record also
+holds the branch's base and tip, which no operation sets yet and no client
+may set. Nothing creates the branch on a host.

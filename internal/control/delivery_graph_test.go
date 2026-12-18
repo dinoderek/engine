@@ -1,6 +1,7 @@
 package control
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -61,5 +62,39 @@ func TestRecordsFromBeforeTheFieldReadAsTaskDelivery(t *testing.T) {
 	plan := newPlan(t, s, repos[0].ID, "")
 	if plan.Delivery != DeliveryTask || plan.Gates != nil || plan.Integration != nil {
 		t.Fatalf("a plan in a repository from before the field: %+v", plan)
+	}
+}
+
+func TestDeliveryAndOtherCommandsKeepEachOthersFields(t *testing.T) {
+	s := service(t)
+	s.CheckAPIKey = keyCheck
+	repo := *call(t, s, op, Request{Op: "create", Item: Item{Kind: "repo", Title: "Demo", Slug: "owner/demo", Remote: "git@example.test:owner/demo.git", Requires: []string{"docker"}}}).Item
+	g := testGates
+	repo = *call(t, s, op, Request{Op: "gates", ID: repo.ID, Version: repo.Version, Item: Item{Gates: &g}}).Item
+	repo = *call(t, s, op, Request{Op: "delivery", ID: repo.ID, Version: repo.Version, Item: Item{Delivery: DeliveryPlan}}).Item
+	if repo.Title != "Demo" || repo.Slug != "owner/demo" || repo.Remote != "git@example.test:owner/demo.git" || !reflect.DeepEqual(repo.Requires, []string{"docker"}) {
+		t.Fatalf("repo gates and delivery changed the repository: %+v", repo)
+	}
+	repo = *call(t, s, op, Request{Op: "edit", ID: repo.ID, Version: repo.Version, Item: Item{Requires: []string{"ios"}}}).Item
+	if repo.Delivery != DeliveryPlan || !reflect.DeepEqual(repo.Gates, &testGates) {
+		t.Fatalf("a repository edit dropped its delivery: %+v", repo)
+	}
+	plan := newPlan(t, s, repo.ID, "")
+	frozen := func(p Item) {
+		t.Helper()
+		if p.Delivery != DeliveryPlan || !reflect.DeepEqual(p.Gates, &testGates) || !reflect.DeepEqual(p.Integration, plan.Integration) {
+			t.Fatalf("%s lost its delivery: %+v", p.ID, p)
+		}
+	}
+	keyed := *call(t, s, op, Request{Op: "create", Item: keyedTask(repo.ID, plan.ID, "k")}).Item
+	plan = *call(t, s, op, Request{Op: "edit", ID: plan.ID, Version: plan.Version, Item: Item{Title: "Renamed", Body: "Revised"}}).Item
+	frozen(plan)
+	plan = approve(t, s, plan)
+	frozen(plan)
+	plan = *call(t, s, op, Request{Op: "state", ID: plan.ID, Version: plan.Version, State: "planned"}).Item
+	frozen(plan)
+	plan = *call(t, s, op, Request{Op: "delivery", ID: plan.ID, Version: plan.Version, Item: Item{Delivery: DeliveryTask}}).Item
+	if got := call(t, s, op, Request{Op: "get", ID: keyed.ID}).Item; got.APIKeyName != "k" || got.Harness != "codex" || got.Version != keyed.Version {
+		t.Fatalf("a mode change touched a keyed task: %+v", got)
 	}
 }
