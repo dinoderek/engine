@@ -106,7 +106,8 @@ finds fields by them.
   here. Each open question has one owner card. Another card that depends on
   the answer lists it under **Decided** as `<question>: per <owner card>`,
   and depends on the owner.
-- **Size:** one PR each. About 2000 added lines is a guide, not a limit.
+- **Size:** about 2000 added lines per task is a guide. Each task in
+  task delivery has its own PR.
 - **Tier,** by the judgement the card needs, not by what it changes:
   - `deep`: the acceptance task, and cards whose Open questions may lead to
     `review` rulings, that sit next to a hard-stop class, or that span

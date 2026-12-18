@@ -29,16 +29,19 @@ approval. Record any repository override needed for intermediate tasks.
    commands, results and start and end times. Push only your private
    branch. Intermediate tasks never open a PR, merge the default branch,
    or publish focused results as full-gate statuses.
-3. Read the updates and set the task `in-review` with
+3. Read the updates. If the task is `running`, set it `in-review` with
    `engine task state <task> --version <version> --state in-review`.
-   Submit the passing evidence and end the turn:
+   Submit the passing evidence:
 
    ```text
    engine task integrate <task> --base <plan-tip> --head <head> --tree <tree> --scope <focused|full> --ran 'passed <command>' --started <RFC3339> --ended <RFC3339> --verdict APPROVED --evidence <review-and-gate-evidence> --request-key <key>
    ```
 
    Repeat `--ran` for each command. Reuse the key for an uncertain reply.
-   The coordinator wakes the session with the next update.
+   On a stale-base rejection, read the current plan tip, follow the
+   refresh procedure below, and submit with a fresh key. Once the server
+   accepts the request, end the turn. The coordinator wakes the session
+   with the next update.
 
 ## Integration updates
 
@@ -51,7 +54,8 @@ approval. Record any repository override needed for intermediate tasks.
   Run any additional checks the contract and combined impact require.
   Record the actual scope, command, head and result with `engine tell`;
   push the refreshed candidate to your private branch and submit new
-  evidence against the new tip.
+   evidence against the new tip. For an acceptance sync, use the sync
+   procedure below to rebuild, review and fully gate it.
 - **`integrate-refused` or `integrate-withdrawn`.** Read the reason and
   current state before repairing and requesting again.
 - **`integrated`.** Report the commit with `engine tell`. For an
@@ -82,7 +86,11 @@ approval. Record any repository override needed for intermediate tasks.
    evidence if delivery must wait.
 4. Open or update the single PR from the shared plan branch to the
    default branch. Verify the recorded tip is the PR head and includes
-   each integrated commit. Set the task `in-review` with `--pr <url>`.
+   each integrated commit. If the task is already `in-review` with this
+   PR URL, continue. To attach the URL after integrating in `in-review`,
+   first set the task `running`; this keeps the finalisation turn.
+   Set the running task `in-review` with `--pr <url>`, reading the task's
+   current version before each state change.
    Check every named status is green on that head, including any status
    the repository requires a named contributor to publish. Submit
    `engine task merge-ready <task> --pr <url> --method <method>` with
