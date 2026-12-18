@@ -64,6 +64,22 @@ const texts = (nodes) => nodes.map((n) => n.textContent.trim());
 const names = (t, scope, id) => t.p.doc.documentElement.querySelectorAll("button").filter((b) => (b.dataset.key || "").startsWith("act-" + scope + "-" + id + "-")).map((b) => b.textContent);
 
 const scenarios = {
+  async "priority is versioned and a task can return to inheritance"() {
+    const fx = { plan: planOf("executing", 5, ["priority"], [task("t30", "running", ["priority"], { priority: "P0" })]), answer: ok };
+    await page("#/plans/p24", fx, async (t) => {
+      await t.click(t.act("pane", "p24", "priority"));
+      assert.equal(t.$("sheet-priority").value, "P2");
+      t.$("sheet-priority").value = "P1";
+      assert.equal(fx.posts.length, 0);
+      await t.click(t.$("sheet-ok"));
+      await t.click(t.act("pane", "t30", "priority"));
+      assert.equal(t.$("sheet-priority").value, "P0");
+      t.$("sheet-priority").value = "inherit";
+      await t.click(t.$("sheet-ok"));
+      assert.deepEqual(fx.posts.map(({path, body}) => [path, body.version, body.priority]),
+        [["/api/items/p24/priority", 5, "P1"], ["/api/items/t30/priority", 3, "inherit"]]);
+    });
+  },
   async "the plan pane offers the actions the server lists, and no others, and the panel does not repeat them"() {
     const fx = {
       plan: planOf("prepare", 4, ["approve"], [

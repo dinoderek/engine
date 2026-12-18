@@ -119,6 +119,7 @@ func TestEveryWriteBecomesOneControlRequest(t *testing.T) {
 		{"/api/tasks/t5/move", `{"key":"k"}`, control.Request{Op: "task-move", ID: "t5", Key: "k", Move: &control.MoveRequest{}}, 0},
 		{"/api/tasks/t5/move", `{"key":"k","host":"mac","harness":"codex"}`,
 			control.Request{Op: "task-move", ID: "t5", Key: "k", Move: &control.MoveRequest{Host: "mac", Harness: "codex"}}, 0},
+		{"/api/items/t5/priority", `{"key":"k","version":4,"priority":"inherit"}`, control.Request{Op: "priority", ID: "t5", Version: 4, Key: "k", Item: control.Item{Priority: "inherit"}}, 0},
 		{"/api/tasks/t5/retry", `{"key":"k","version":4}`, control.Request{Op: "state", State: "todo", ID: "t5", Version: 4, Key: "k"}, 0},
 		{"/api/tasks/t5/complete-external", `{"key":"k","version":4,"pr":"https://example.test/change"}`,
 			control.Request{Op: "complete-external", ID: "t5", Version: 4, Key: "k", Item: control.Item{Kind: "task", PR: "https://example.test/change"}}, 0},

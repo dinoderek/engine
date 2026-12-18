@@ -6,7 +6,6 @@ package controlrun
 import (
 	"context"
 	"fmt"
-	"sort"
 	"sync"
 	"time"
 
@@ -38,6 +37,8 @@ type Coordinator struct {
 	// Ready, when set, probes each host's readiness for each coordinated
 	// repo; placement then skips a host until its probe passes.
 	Ready *Readiness
+	// allowed selects the tasks in the current priority turn.
+	allowed map[string]bool
 	// notesDue is true until this pass has posted its readiness notes, and
 	// limitsDue until it has settled its limit and refused-launch questions.
 	notesDue  bool
@@ -113,23 +114,28 @@ func (c *Coordinator) reconcilePass(ctx context.Context) error {
 		return err
 	}
 	c.limitsDue = true
-	for _, id := range ids {
-		if err = c.passItem(ctx, id, cfg, local); err != nil {
+	for _, t := range ids {
+		c.allowed = t.allowed
+		if t.later {
+			err = c.laterTurn(ctx, t, cfg, local)
+		} else {
+			err = c.passItem(ctx, t.plan, cfg, local)
+		}
+		if err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// coordinated are the IDs of the items whose coordination runs, by number,
-// and the repository of each, once, in that order.
-func (c *Coordinator) coordinated() (ids []string, repos []control.Item, err error) {
+// coordinated are dispatch turns in priority order,
+// and their repositories in root number order.
+func (c *Coordinator) coordinated() (ids []turn, repos []control.Item, err error) {
 	err = read(c.Service.Store, func(tx *control.Tx) error {
 		roots := tx.CoordinatedItems()
-		sort.Slice(roots, func(i, j int) bool { return control.Number(roots[i].ID) < control.Number(roots[j].ID) })
+		ids = schedule(tx, roots)
 		seen := map[string]bool{}
 		for _, root := range roots {
-			ids = append(ids, root.ID)
 			if repo, _ := tx.Item(root.Repo); repo.ID != "" && !seen[repo.ID] {
 				seen[repo.ID] = true
 				repos = append(repos, repo)
@@ -184,7 +190,8 @@ func (c *Coordinator) decideAndApply(ctx context.Context, tx *control.Tx, id str
 	if err := tx.Err(); err != nil {
 		return err
 	}
-	c.Board.RecordWaits(v)
+	v.Allowed = c.allowed
+	c.Board.RecordWaits(v, false)
 	acts := reconcile.Decide(v)
 	if err := c.keepObservations(v); err != nil {
 		return err

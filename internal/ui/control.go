@@ -23,8 +23,9 @@ const (
 // version it read, which the versioned writes send back, and the actions the
 // item's state allows. The control server still decides every write.
 type Controls struct {
-	Version int      `json:"version"`
-	Actions []string `json:"actions"`
+	Priority string   `json:"priority,omitempty"`
+	Version  int      `json:"version"`
+	Actions  []string `json:"actions"`
 }
 
 // planActions are the writes a plan's stored state allows (control.Item.State,
@@ -77,15 +78,20 @@ func taskActions(state string, held bool, at control.Attempt) []string {
 // itemControls is the Controls of a plan or task record. at is a task's
 // current attempt, zero when it has none; a plan ignores it.
 func itemControls(it control.Item, at control.Attempt) Controls {
+	var actions []string
 	if it.Kind == "plan" {
-		actions := planActions(it.State, it.ApprovedVersion > 0, it.Coordinating)
+		actions = planActions(it.State, it.ApprovedVersion > 0, it.Coordinating)
 		// A plan waiting on others is run now, or stopped to drop the wait.
 		if len(it.After) > 0 && slices.Equal(actions, []string{actRun}) {
 			actions = append(actions, actStop)
 		}
-		return Controls{Version: it.Version, Actions: actions}
+	} else {
+		actions = taskActions(it.State, it.Held, at)
 	}
-	return Controls{Version: it.Version, Actions: taskActions(it.State, it.Held, at)}
+	if it.State != "done" && it.Version > 0 {
+		actions = append(actions, "priority")
+	}
+	return Controls{Priority: it.Priority, Version: it.Version, Actions: actions}
 }
 
 // currentAttempt is the attempt id among attempts, zero when none is.
