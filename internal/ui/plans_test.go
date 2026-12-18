@@ -292,3 +292,33 @@ func TestPlanDetailWaitsOnAnIntegratedTaskUntilItsPlanIsDelivered(t *testing.T) 
 		t.Fatalf("waiting on a delivered plan's task = %+v", w)
 	}
 }
+
+func TestPlanDetailCarriesTheServersDeliveryFacts(t *testing.T) {
+	view := fixtureView()
+	if d := planDetail("p24", view, fixtureAttempts(), nil); d.Delivery != nil {
+		t.Fatalf("a task-delivery plan shows delivery progress: %+v", d.Delivery)
+	}
+	progress := &control.DeliveryProgress{Branch: "engine-delivery/p24-0a1b2c3d", Tasks: 4, Integrated: 1,
+		Waiting: []control.DeliveryWait{{Reason: control.WaitIntegration, Task: "t32"}}}
+	for i, it := range view {
+		switch it.ID {
+		case "p24":
+			view[i].Delivery, view[i].Progress = control.DeliveryPlan, progress
+		case "t32":
+			view[i].DeliveryWait = control.WaitIntegration
+		case "t31":
+			view[i].Landed = control.LandedIntegrated
+		}
+	}
+	d := planDetail("p24", view, fixtureAttempts(), nil)
+	if d.Delivery != progress {
+		t.Fatalf("the plan's delivery %+v, want the server's", d.Delivery)
+	}
+	rows := map[string]TaskRow{}
+	for _, r := range d.Tasks {
+		rows[r.ID] = r
+	}
+	if rows["t31"].Landed != control.LandedIntegrated || rows["t32"].DeliveryWait != control.WaitIntegration || rows["t33"].Landed != "" {
+		t.Fatalf("task rows %+v", d.Tasks)
+	}
+}

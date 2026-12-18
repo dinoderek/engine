@@ -330,12 +330,4 @@ func PlanEvidence(tx *Tx, plan string) []Evidence {
 // or failed. A gate attested again, such as the acceptance task's last
 // integration's in its final request, counts once; what the coordinator
 // verified never counts.
-func FullGates(evs []Evidence) int {
-	seen := map[string]bool{}
-	for _, ev := range evs {
-		if ev.Source == EvidenceWorker && ev.Scope == ScopeFull && len(ev.Runs) > 0 {
-			seen[fingerprint([]any{ev.Head, ev.Tree, ev.Runs, ev.Started, ev.Ended})] = true
-		}
-	}
-	return len(seen)
-}
+func FullGates(evs []Evidence) int { return Tally(evs).Full.Count }
