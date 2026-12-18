@@ -58,6 +58,12 @@ func (p planRepo) commit(files map[string]string) string {
 // changes src/task.go and a sibling, landing first, sibling's files.
 func newPlanRepo(t *testing.T, agents string, sibling map[string]string) planRepo {
 	t.Helper()
+	return newPlanRepoWith(t, agents, map[string]string{"src/task.go": "one\nTWO\nthree\n"}, sibling)
+}
+
+// newPlanRepoWith is newPlanRepo with the task's own change.
+func newPlanRepoWith(t *testing.T, agents string, task, sibling map[string]string) planRepo {
+	t.Helper()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git is not installed")
 	}
@@ -65,7 +71,7 @@ func newPlanRepo(t *testing.T, agents string, sibling map[string]string) planRep
 	p.git("init", "--quiet", "-b", "main")
 	p.old = p.commit(map[string]string{"AGENTS.md": agents, "dev": "#!/bin/sh\n", "src/task.go": "one\ntwo\nthree\n", "src/other.go": "x\n"})
 	p.git("checkout", "--quiet", "-b", "task")
-	p.reviewed = p.commit(map[string]string{"src/task.go": "one\nTWO\nthree\n"})
+	p.reviewed = p.commit(task)
 	p.git("checkout", "--quiet", "main")
 	p.tip = p.commit(sibling)
 	p.git("checkout", "--quiet", "--detach", p.tip)
@@ -90,11 +96,16 @@ func (p planRepo) refresh(edits map[string]string) string {
 }
 
 func (p planRepo) revalidate(args ...string) (int, string, []string) {
+	return p.revalidateGate(0, args...)
+}
+
+// revalidateGate runs revalidate with a gate that exits gate.
+func (p planRepo) revalidateGate(gate int, args ...string) (int, string, []string) {
 	var out bytes.Buffer
 	var ran []string
 	e := Env{Local: p.run, Out: &out, Err: &out, Stream: func(name string, args ...string) (int, error) {
 		ran = append([]string{name}, args...)
-		return 0, nil
+		return gate, nil
 	}}
 	return Main(args, e), out.String(), ran
 }
@@ -128,6 +139,35 @@ func TestPlanRefreshKeepsReviewOnlyForGitsAutomaticMerge(t *testing.T) {
 				t.Errorf("a focused run must never read as full:\n%s", out)
 			}
 		})
+	}
+}
+
+// A side whose paths cannot be listed is never left out of a focused gate.
+func TestPlanRefreshRunsTheFullGateWhenASideIsUnreadable(t *testing.T) {
+	scoped := retain + "Engine refresh: ./dev test for\n"
+	sibling := map[string]string{"src/other.go": "y\n"}
+	for name, task := range map[string]map[string]string{
+		"task path with a tab":  {"src/task.go": "one\nTWO\nthree\n", "src/odd\tname.go": "x\n"},
+		"task path with a line": {"src/odd\nname.go": "x\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := newPlanRepoWith(t, scoped, task, sibling)
+			p.refresh(nil)
+			code, out, ran := p.revalidate(p.reviewed, p.tip)
+			if code != 0 || strings.Join(ran, " ") != "./dev test" || !strings.Contains(out, "Full gate passed") {
+				t.Fatalf("exit %d, ran %q:\n%s", code, ran, out)
+			}
+		})
+	}
+}
+
+func TestPlanRefreshGateFailuresNeverReadAsAReviewRequest(t *testing.T) {
+	p := newPlanRepo(t, retain, map[string]string{"src/other.go": "y\n"})
+	p.refresh(nil)
+	for gate, want := range map[int]int{ExitReview: 1, 7: 7} {
+		if code, out, ran := p.revalidateGate(gate, p.reviewed, p.tip); code != want || ran == nil || strings.Contains(out, "passed") {
+			t.Errorf("a gate exiting %d: exit %d, ran %v:\n%s", gate, code, ran, out)
+		}
 	}
 }
 

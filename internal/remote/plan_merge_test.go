@@ -42,6 +42,14 @@ func TestPlanMergeRepliesAlikeOverSSHAndLocally(t *testing.T) {
 	if err != nil || remote != local || strings.Join(calls, "\n") != strings.Join(localCalls, "\n") {
 		t.Fatalf("ssh %+v, %v; local %+v\nssh calls %v\nlocal calls %v", remote, err, local, calls, localCalls)
 	}
+	// An empty binding is refused on both paths, never merged as a task's PR.
+	r.Plan = &hostops.PlanMerge{}
+	var refused *hostops.RefusedError
+	for name, client := range map[string]Client{"local": Local{Deps: d}, "ssh": SSH{Name: "devbox", Address: "devbox", Exec: inProcess(d)}} {
+		if m, err := ControlMerge(client, r); !errors.As(err, &refused) {
+			t.Errorf("%s: an empty plan binding gave %+v, %v", name, m, err)
+		}
+	}
 }
 
 // A host whose engine predates a plan's merge binding or task base is told

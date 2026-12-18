@@ -212,7 +212,7 @@ func dispatch(op string, args []string, d Deps, in io.Reader) (any, error) {
 	if fs.NArg() > 0 {
 		return nil, refuse("engine host %s: unexpected %s", op, strings.Join(fs.Args(), " "))
 	}
-	if p := merge.Plan; p != nil && p.Branch == "" && p.Tip == "" && p.Checks == nil {
+	if op == "merge" && !planFlagged(fs) {
 		merge.Plan = nil
 	}
 	return run()
@@ -228,6 +228,16 @@ func bindPlanFlags(fs *flag.FlagSet, m *MergeRequest) {
 		m.Plan.Checks = append(m.Plan.Checks, name)
 		return nil
 	})
+}
+
+// planFlagged reports whether any plan binding flag was given, even empty:
+// a binding with empty fields is refused, never merged as a task's PR.
+func planFlagged(fs *flag.FlagSet) bool {
+	set := false
+	fs.Visit(func(f *flag.Flag) {
+		set = set || slices.Contains([]string{"plan-branch", "plan-tip", "check"}, f.Name)
+	})
+	return set
 }
 
 // releaseFlags are the release op's outcome flags and the head --done merged.

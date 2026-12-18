@@ -50,15 +50,17 @@ reads it). Docs cite verbs, not commands.
 ### 4. Quality gates
 
 A repository can opt into scoped refresh by putting the exact line
-`Engine refresh: ./dev test for` in its base branch's AGENTS.md.
+`Engine refresh: ./dev test for` in its base branch's AGENTS.md (a plan
+task's: at the plan tip).
 Its path registry must cover every input and select the full suite for
 unknown or shared inputs. Engine passes both sides' paths, including
-deletions and both names of moves.
-The exact line `Engine refresh: retain review` lets a plan task's refreshed
-candidate keep its review when it is Git's automatic merge of the reviewed
-one (`plan-delivery.md`). Changes to root files, shared inputs,
+deletions and both names of moves. Changes to root files, shared inputs,
 scripts or GitHub configuration force the full gate. For merge eligibility
 and refresh evidence, load `coordinator.md`.
+
+The exact line `Engine refresh: retain review` in the plan tip's AGENTS.md
+lets a plan task's refreshed candidate keep its review when it is Git's
+automatic merge of the reviewed one (`plan-delivery.md`).
 
 - The lanes are listed in a registry (`lanes.tsv`). `./dev test` runs them in
   parallel, with no fail-fast, and writes `.test-ai-results/summary.md`. **CI

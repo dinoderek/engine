@@ -55,9 +55,9 @@ or `missing-branch`, and still at the expected tip the outcome is unknown.
 
 ## A task's start
 
-A plan task's dispatch names the plan branch and its integrated tip
-(`base_branch`, `base_tip` on `control-spawn`). A new task branch starts at
-that tip, which must be on `origin`'s plan branch after the clone's fetch: a
+`control-spawn` takes a plan branch and its integrated tip (`base_branch`,
+`base_tip`) for the coordinator's dispatch to supply. A new task branch
+starts at that tip, which must be on `origin`'s plan branch after the clone's fetch: a
 missing branch or tip, or a tip off the branch, refuses the spawn with its
 cause and claims nothing. A resumed or moved task keeps its recorded branch,
 as in task delivery. A host whose engine predates task bases refuses them,
@@ -72,7 +72,8 @@ reviewed commit sits on a base the new tip holds, Git's automatic merge of
 its change onto the tip (`git merge-tree --merge-base`) has no conflict,
 the candidate's tree is that merge byte for byte, and the tip's `AGENTS.md`
 holds `Engine refresh: retain review`. Otherwise it exits 3, runs no gate
-and names why: the candidate needs a fresh review, then the gate.
+and names why: the candidate needs a fresh review, then the gate. A
+failing gate never exits 3.
 
 A kept review runs the repository's focused gate where its scoped-refresh
 line allows both sides' paths, else the full gate, and says which it
@@ -80,10 +81,10 @@ passed: a focused pass is never reported as full.
 
 ## The final PR
 
-The coordinator's `merge` of a plan's final PR carries the plan's binding
-(`--plan-branch`, `--plan-tip`, one `--check` per name in the plan's gate
-contract); a task's PR carries none and merges as before. Before the
-task-mode verdicts, the host refuses:
+`merge` takes a plan's final-PR binding (`--plan-branch`, `--plan-tip`, one
+`--check` per name in the plan's gate contract) for the coordinator to
+supply; a task's PR has none and merges as before. Before the task-mode
+verdicts, the host refuses:
 
 | Code | When |
 | --- | --- |
@@ -92,8 +93,8 @@ task-mode verdicts, the host refuses:
 | `merged-outside` | it merged at a head other than the tip: never delivered; the operator is told |
 | `omitted-commits` | its head lacks the recorded tip |
 | `head-moved` | its head holds the tip and more |
-| `missing-check`, `red` | a named check has no run on the head, or its newest is not green |
+| `missing-check`, `red` | a named check has no run on the head, or its newest did not succeed |
 
-The request's head must be the recorded tip. No checks at all is not green,
-and a missing named check waits only while other checks run. Then, as for a
+The request's head must be the recorded tip. No checks at all, or a skipped
+or neutral named check, is not green, and a missing named check waits only while other checks run. Then, as for a
 task, the PR must be green, mergeable, unblocked and not behind its base.

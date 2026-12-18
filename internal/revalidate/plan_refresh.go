@@ -14,7 +14,7 @@ import (
 const RetainReview = "Engine refresh: retain review"
 
 // ExitReview is revalidate's exit code when the refreshed candidate needs
-// a fresh review: no gate ran.
+// a fresh review: no gate ran. A gate that exits 3 itself exits 1.
 const ExitReview = 3
 
 // planReview is what a plan task's refreshed candidate keeps: its review,
@@ -44,11 +44,19 @@ func planMain(e Env, head, reviewed, tip string) int {
 	fmt.Fprintf(e.Out, "Review of %s retained for %s: Git's automatic merge onto %s.\n", reviewed, head, tip)
 	full := fullGate(e.Local)
 	full.why = "full gate"
-	gate, focused := devScoped(e.Local, tip, full, append(slices.Clone(v.pr), v.incoming...))
+	// A side whose paths cannot be read leaves the focus without it: full.
+	gate, focused := refreshGate{}, false
+	if len(v.pr) > 0 && len(v.incoming) > 0 {
+		gate, focused = devScoped(e.Local, tip, full, append(slices.Clone(v.pr), v.incoming...))
+	}
 	if !focused {
 		gate = full
 	}
-	if code := runGate(e, head, gate); code != 0 {
+	if code := runGate(e, head, gate); code == ExitReview {
+		// Exit 3 is reserved for a fresh review, which a failed gate is not.
+		fmt.Fprintf(e.Err, "engine: the gate failed with exit %d\n", code)
+		return 1
+	} else if code != 0 {
 		return code
 	}
 	if focused {

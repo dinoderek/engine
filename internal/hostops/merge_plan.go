@@ -104,7 +104,7 @@ func headOffTip(d Deps, r MergeRequest, head string) (Merged, bool, error) {
 }
 
 // namedChecks requires every named check's newest run to be present and
-// green: no checks at all is not green. A missing check waits while other
+// successful: no checks at all, or a skipped or neutral one, is not green. A missing check waits while other
 // checks run, since it may not have registered yet.
 func namedChecks(p prState, names []string) (Merged, bool) {
 	newest := make(map[string]prCheck)
@@ -122,11 +122,21 @@ func namedChecks(p prState, names []string) (Merged, bool) {
 		case !ok:
 			return Merged{MergeRefused, CodeMissingCheck, "required check " + name + " has not run on " + p.Head}, true
 		}
-		if failed, pending := checks(prState{Checks: []prCheck{c}}); failed != "" {
-			return Merged{MergeRefused, CodeRed, "required check " + name + " is not green"}, true
-		} else if pending != "" {
+		switch _, pending := checks(prState{Checks: []prCheck{c}}); {
+		case pending != "":
 			return Merged{MergePending, CodePendingChecks, "required check " + name + " is still running"}, true
+		case !succeeded(c):
+			// Skipped or neutral is green for a task, never for the plan's gate.
+			return Merged{MergeRefused, CodeRed, "required check " + name + " did not succeed"}, true
 		}
 	}
 	return Merged{}, false
+}
+
+// succeeded reports whether a check's run succeeded outright.
+func succeeded(c prCheck) bool {
+	if c.Type == "StatusContext" {
+		return c.State == "SUCCESS"
+	}
+	return c.Conclusion == "SUCCESS"
 }

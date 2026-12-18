@@ -63,6 +63,9 @@ func planRequest() MergeRequest {
 func TestPlanMergeBindsTheFinalPR(t *testing.T) {
 	onlyTest := `{"__typename":"CheckRun","name":"test","status":"COMPLETED","conclusion":"SUCCESS"}`
 	lint := `{"__typename":"CheckRun","name":"lint","status":"IN_PROGRESS","conclusion":""}`
+	legacy := `{"__typename":"StatusContext","context":"ci/legacy","state":"SUCCESS"}`
+	skipped := `{"__typename":"CheckRun","name":"test","status":"COMPLETED","conclusion":"SKIPPED"},` + legacy
+	neutral := `{"__typename":"CheckRun","name":"test","status":"COMPLETED","conclusion":"NEUTRAL"},` + legacy
 	redLegacy := onlyTest + `,{"__typename":"StatusContext","context":"ci/legacy","state":"FAILURE"}`
 	set := func(k string, v any) func(map[string]any) { return func(p map[string]any) { p[k] = v } }
 	for name, c := range map[string]struct {
@@ -83,7 +86,9 @@ func TestPlanMergeBindsTheFinalPR(t *testing.T) {
 		"missing named check":     {"OPEN", reviewed, onlyTest, nil, "", "0", MergeRefused, CodeMissingCheck, "ci/legacy has not run"},
 		"no checks is not green":  {"OPEN", reviewed, "", nil, "", "0", MergeRefused, CodeMissingCheck, "test has not run"},
 		"missing while running":   {"OPEN", reviewed, lint, nil, "", "0", MergePending, CodePendingChecks, "has not reported while lint runs"},
-		"red named check":         {"OPEN", reviewed, redLegacy, nil, "", "0", MergeRefused, CodeRed, "required check ci/legacy is not green"},
+		"red named check":         {"OPEN", reviewed, redLegacy, nil, "", "0", MergeRefused, CodeRed, "required check ci/legacy did not succeed"},
+		"skipped named check":     {"OPEN", reviewed, skipped, nil, "", "0", MergeRefused, CodeRed, "required check test did not succeed"},
+		"neutral named check":     {"OPEN", reviewed, neutral, nil, "", "0", MergeRefused, CodeRed, "required check test did not succeed"},
 		"named check running":     {"OPEN", reviewed, onlyTest + "," + waiting, nil, "", "0", MergePending, CodePendingChecks, "ci/legacy is still running"},
 		"merged elsewhere":        {"MERGED", offTip, green, nil, "", "", MergeRefused, CodeMergedOutside, "the plan is not delivered"},
 		"merged from wrong place": {"MERGED", reviewed, green, set("headRefName", "plan/other"), "", "", MergeRefused, CodeWrongSource, "plan/other"},
@@ -148,5 +153,12 @@ func TestMergeOpParsesAPlanBinding(t *testing.T) {
 	code, reply, _ = call(t, Deps{Run: g.run, Home: h.dir}, "", append(base, "--plan-branch", "plan/demo", "--plan-tip", reviewed)...)
 	if code != 1 || reply["refused"] != true || !strings.Contains(reply["error"].(string), "names of the checks") {
 		t.Errorf("a binding without checks: exit %d, reply %v", code, reply)
+	}
+	for _, flags := range [][]string{{"--plan-branch", "", "--plan-tip", ""}, {"--check", "test"}} {
+		g = &planGH{ghFake: ghFake{view: planPRView(t, "OPEN", reviewed, green, nil), behind: "0"}}
+		code, reply, _ = call(t, Deps{Run: g.run, Home: h.dir}, "", append(base, flags...)...)
+		if code != 1 || reply["refused"] != true || strings.Contains(strings.Join(g.calls, "\n"), "pr merge") {
+			t.Errorf("an incomplete binding %q merged as a task's PR: exit %d, reply %v", flags, code, reply)
+		}
 	}
 }
