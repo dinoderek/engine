@@ -48,6 +48,16 @@ ops, each printing one JSON object:
                                      log the hash of a text about to be typed
                                      into the run's session, so its prompt
                                      hook knows engine typed it
+  plan-branch --repo <owner/repo> --branch <name> [--base <sha>]
+        [--remote <url>]             create a plan's integration branch on
+                                     origin at a commit of its default branch,
+                                     never adopting another; without --base,
+                                     read its tip
+  integrate --repo <owner/repo> --branch <name> --expected-tip <sha>
+        --head <sha> --form task|sync [--remote <url>]
+                                     fast-forward a plan's integration branch
+                                     to a candidate, with a lease from the
+                                     expected tip
 `
 
 // UnknownOp is the refusal of an op this engine does not define, which a
@@ -112,6 +122,8 @@ func dispatch(op string, args []string, d Deps, in io.Reader) (any, error) {
 	var merge MergeRequest
 	var ready ReadyRequest
 	var hash string
+	var branch PlanBranchRequest
+	var integrate IntegrateRequest
 	run := map[string]func() (any, error){
 		"control-spawn": func() (any, error) {
 			r, err := readControl(in)
@@ -129,12 +141,14 @@ func dispatch(op string, args []string, d Deps, in io.Reader) (any, error) {
 			req.Kickoff = strings.TrimSuffix(string(kickoff), "\n")
 			return Spawn(d, req)
 		},
-		"status":  func() (any, error) { return ReadStatus(d) },
-		"collect": func() (any, error) { return Collect(d, req.RunID) },
-		"release": func() (any, error) { return release(d, name, rel) },
-		"merge":   func() (any, error) { return Merge(d, merge) },
-		"ready":   func() (any, error) { return Ready(d, ready) },
-		"typed":   func() (any, error) { return LogTyped(d, req.RunID, hash) },
+		"status":      func() (any, error) { return ReadStatus(d) },
+		"collect":     func() (any, error) { return Collect(d, req.RunID) },
+		"release":     func() (any, error) { return release(d, name, rel) },
+		"merge":       func() (any, error) { return Merge(d, merge) },
+		"ready":       func() (any, error) { return Ready(d, ready) },
+		"typed":       func() (any, error) { return LogTyped(d, req.RunID, hash) },
+		"plan-branch": func() (any, error) { return PlanBranch(d, branch) },
+		"integrate":   func() (any, error) { return Integrate(d, integrate) },
 	}[op]
 	if run == nil {
 		return nil, refuse("%s", UnknownOp(op))
@@ -175,6 +189,18 @@ func dispatch(op string, args []string, d Deps, in io.Reader) (any, error) {
 		fs.StringVar(&ready.Repo, "repo", "", "")
 		fs.StringVar(&ready.Remote, "remote", "", "")
 		fs.BoolVar(&ready.Fresh, "fresh", false, "")
+	case "plan-branch":
+		fs.StringVar(&branch.Repo, "repo", "", "")
+		fs.StringVar(&branch.Remote, "remote", "", "")
+		fs.StringVar(&branch.Branch, "branch", "", "")
+		fs.StringVar(&branch.Base, "base", "", "")
+	case "integrate":
+		fs.StringVar(&integrate.Repo, "repo", "", "")
+		fs.StringVar(&integrate.Remote, "remote", "", "")
+		fs.StringVar(&integrate.Branch, "branch", "", "")
+		fs.StringVar(&integrate.ExpectedTip, "expected-tip", "", "")
+		fs.StringVar(&integrate.Head, "head", "", "")
+		fs.StringVar(&integrate.Form, "form", "", "")
 	}
 	if err := fs.Parse(args); err != nil {
 		return nil, refuse("engine host %s: %v", op, err)
