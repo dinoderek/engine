@@ -122,3 +122,30 @@ func startedAt(r hostops.ControlRequest, branch, tip string, words ...string) bo
 	}
 	return true
 }
+
+// An independent task delivered before conversion is not another terminal.
+func TestConvertedPlanDispatchesTheRemainingAcceptanceTask(t *testing.T) {
+	d := newDelivery(t, false)
+	if err := d.c.Service.Store.Write(t.Context(), func(tx *control.Tx) error {
+		for _, task := range []control.Item{d.one, d.two, d.three} {
+			task.State = "done"
+			tx.PutItem(task)
+		}
+		prior := d.one
+		prior.ID = tx.NextID("t")
+		prior.State = "done"
+		tx.PutItem(prior)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for range 3 {
+		pass(t, d.c)
+	}
+	for _, r := range d.h.launches {
+		if strings.Contains(r.Spawn.Kickoff, "engine task final-turn") && r.Spawn.Task == control.Number(d.acc.ID) {
+			return
+		}
+	}
+	t.Fatal("remaining acceptance task did not receive finalisation instructions")
+}

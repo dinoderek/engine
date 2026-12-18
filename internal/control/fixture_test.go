@@ -85,6 +85,12 @@ func TestMigratingTheVersion6FixtureAnswersEveryReadAsBefore(t *testing.T) {
 			t.Errorf("%+v after the migration:\n got %s\nwant %s", r.Request, a, b)
 		}
 	}
+	preview := Request{Op: "conversion-preview", ID: "p2"}
+	out := call(t, s, op, preview)
+	if out.Conversion.Delivery != DeliveryPlan || len(out.Conversion.Blockers) == 0 {
+		t.Fatal("legacy plan without gates cannot convert", out.Conversion)
+	}
+	ops[preview.Op] = true
 	for _, name := range readOps {
 		if !ops[name] && name != "overview" && name != "plan-detail" {
 			t.Errorf("the fixture has no %s read", name)

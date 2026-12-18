@@ -203,5 +203,9 @@ func TestAPlanWithAnUnsettledCallKeepsItsMode(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	s.BranchTip = func(Item, string) string { return sha('a') }
+	if blockers := previewMode(t, s, plan).Blockers; len(blockers) != 1 || blockers[0] != "unrecorded branch call outcome" {
+		t.Fatal(blockers)
+	}
 	reject(t, s, op, Request{Op: "delivery", ID: plan.ID, Version: plan.Version, Item: Item{Delivery: DeliveryTask}}, 409)
 }
