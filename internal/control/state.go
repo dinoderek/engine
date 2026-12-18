@@ -124,6 +124,11 @@ func stateChange(tx *Tx, a Actor, item Item, want string) error {
 	if want != "failed" && OwnQuestion(tx, item.ID) > 0 {
 		return problem(409, "operator question is unresolved")
 	}
+	if want == "planned" {
+		if err := requireAcceptance(tx, item); err != nil {
+			return err
+		}
+	}
 	if want == "done" && item.Kind == "plan" {
 		for _, t := range tx.ItemsOfPlan(item.ID) {
 			if t.State != "done" {

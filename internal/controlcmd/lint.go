@@ -36,12 +36,13 @@ func lintMain(args []string, e Env) int {
 		fmt.Fprintln(e.Err, "engine lint:", err)
 		return 1
 	}
-	if !slices.ContainsFunc(out.Items, func(item control.Item) bool { return item.ID == args[0] && item.Kind == "plan" }) {
+	at := slices.IndexFunc(out.Items, func(item control.Item) bool { return item.ID == args[0] && item.Kind == "plan" })
+	if at < 0 {
 		fmt.Fprintln(e.Err, "engine lint: unknown or inaccessible plan", args[0])
 		return 1
 	}
 	tasks := controlrun.TasksOf(out.Items, args[0])
-	problems := lint.Items(tasks)
+	problems := lint.Plan(out.Items[at], tasks)
 	for _, p := range problems {
 		fmt.Fprintln(e.Out, p)
 	}

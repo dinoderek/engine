@@ -37,3 +37,25 @@ func Requires(repo, task Item) []string {
 	}
 	return out
 }
+
+func validSlug(s string) bool {
+	parts := strings.Split(s, "/")
+	if len(parts) != 2 {
+		return false
+	}
+	for _, p := range parts {
+		if p == "" || p == "." || p == ".." {
+			return false
+		}
+		for _, c := range p {
+			if !slugCharacter(c) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func slugCharacter(c rune) bool {
+	return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_' || c == '-' || c == '.'
+}
