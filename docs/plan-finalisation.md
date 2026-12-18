@@ -1,0 +1,122 @@
+# Plan finalisation
+
+> **Owns:** how a plan's final PR is bound, the finalisation turn, the final request, the coordinator's final merge and how it verifies the landed result, the delivery record and the cleanup after it. **Not here:** delivery modes, the gate contract, the acceptance rule, the integration branch and its host ops (`plan-delivery.md`), integration (`plan-integration.md`), the merge queue's general rules (`coordinator.md`), the operator's recovery steps (`recovery.md`).
+
+## The final PR
+
+`merge` takes a plan's final-PR binding (`--plan-branch`, `--plan-tip`, one
+`--check` per name in its gate contract's `checks`) for the coordinator to
+supply; a task's PR has none and merges as before. Before the task-mode
+verdicts, the host refuses:
+
+| Code | When |
+| --- | --- |
+| `wrong-source` | the PR's head is not the plan branch in the same repository |
+| `wrong-base` | it targets anything but the default branch |
+| `merged-outside` | it merged at a head other than the tip: never delivered; the operator is told |
+| `omitted-commits` | its head lacks the recorded tip |
+| `head-moved` | its head holds the tip and more |
+| `missing-check`, `red` | a named check has no run on the head, or its newest did not succeed |
+
+The request's head must be the recorded tip. No checks at all, or a skipped
+or neutral named check, is not green. A missing named check waits only
+while other checks run or none has reported. Then, as for a task, the PR
+must be green, mergeable, unblocked and not behind its base.
+
+## Finalisation
+
+A repository's finalisation turn (`internal/control/final.go`) lets one
+acceptance task validate and merge its plan's PR with nothing else merging.
+
+- **Request.** `engine task final-turn <task>`, from the acceptance task's
+  execution, running or in-review, every other task done, no open question
+  on it or its plan, and its plan running with a recorded tip. A free turn
+  is granted at once, else in request order; the `final-turn` update names
+  its deadline, `control.FinalTurnWait` after the grant. `final-extend
+  --body <reason>` adds 45 minutes, twice per turn.
+- **Hold.** While a turn is held, the repository's merge queue starts no
+  merge but the holder's final request: any other head being checked
+  returns to the queue. Integrations go on. A merge already in flight or an
+  external push can still land: the final PR is then behind.
+- **View.** `engine merge-queue <repo>` adds the turn as `final`, its
+  holder and waiters, while it has any.
+- **Release,** with one `final-released` update: on delivery; the task's
+  stop, move, hard stop or failure; a refused final merge; `final-release
+  --body <outcome>` from the task, optionally with a red gate's evidence;
+  and, each coordinator pass, an ended execution, a stopped plan or a passed
+  deadline. A waiter that is no longer ready is told, never granted. The
+  task's own release and a refused final merge return an in-review task to
+  running, to repair.
+
+### The final request
+
+In plan delivery `merge-ready` comes only from the acceptance task holding
+the turn: its PR, the plan's recorded tip as `--head`, and the full gate's
+evidence on it (integrate's flags but `--form`; `--base` is the
+default-branch commit it expects to merge onto). It is a 409 from any other
+task, without the turn, with a task not done, a head other than the tip, a
+tip whose recorded integrations skip an integrated commit, a focused scope,
+or evidence of another head. An integration request or rework (`running`)
+voids it, and a moved base gives a merge turn (below): neither keeps review,
+so gate fully and request again.
+
+### Delivery
+
+Only the coordinator, in process, records how a final merge ended
+(`internal/control/final_record.go`):
+
+| Record | Effect |
+| --- | --- |
+| `RecordDelivered` | at the requested head, still the recorded tip, the plan's `delivered` record (PR, head, base, merged commit, method, rollback, full gates attested), then the plan and acceptance task `done`, delivering every integrated task; the same again is a no-op. Elsewhere: as `RecordMergedOutside` |
+| `RecordMergedOutside` | `merge-refused`, the operator told once, the turn released: never delivered |
+| `RecordFinalRefused` | `merge-refused` and any notice, once, the evidence kept on the request |
+
+The rollback reverts the merged commit: `-m 1` for a merge commit, the
+base-to-commit range for a rebase.
+
+## The final merge
+
+The final request joins its repository's merge queue. Every way it or its
+turn ends takes it out: an integration, rework, the turn's release or lapse,
+a refusal. While its task holds the turn it alone may become the head, and
+its call carries the binding: the plan's branch, recorded tip and contract
+checks. A contract with no check is refused without a call, telling the
+operator.
+
+| Reply | Then |
+| --- | --- |
+| `merged`, landed | `RecordDelivered` |
+| pending, a failed or unreachable call | waits, as a task's merge does |
+| `behind`, `conflict`, `head-moved` | a `merge-turn`: merge the default branch into the plan's branch as a sync candidate, gate it fully, integrate it and request again; the turn's deadline bounds it |
+| `red` | `RecordFinalRefused`: the turn is released and the task returns to running |
+| any other refusal, or the queue's bounds on failures and hosts | the same, telling the operator |
+| `merged-outside` | `RecordMergedOutside` |
+
+**Landed.** For a plan's PR, `merge` replies `merged`, with its `head` and
+merge `commit`, only once a read shows the PR merged at the tip and the
+default branch holding that commit, whatever the method. Anything less is
+an error: the next call reads it back, so a merge whose reply was lost is
+recorded once and never made twice. A reply without the commit, from an
+older host, counts as such an error. A merge landing while its request
+changed is still recorded.
+
+## After delivery
+
+Each pass, the coordinator cleans up after every delivered plan
+(`internal/controlrun/delivered.go`), and only then:
+
+- **Tasks.** Once an integrated task's session is released, its kept
+  worktree is released on its host as a done task's, and its local branch
+  deleted if at its integrated commit or on the default branch. Its branch
+  on `origin` stays.
+- **The plan's branch** is deleted from `origin`, from its recorded tip, on
+  the coordinator's host. At another tip, it is kept.
+- **Records.** Each is recorded once (`internal/control/delivery_cleanup.go`).
+  The plan stays coordinated until both are done; one `delivery-cleaned`
+  update then names what was released, and what stays: the delivery, each
+  task's integration and evidence, the PR and the rollback.
+- **The operator is told** what a release left, a task host gone from
+  `hosts.toml` (not retried), a failed release or refused deletion (retried
+  each pass), and a kept branch. An unreachable host is retried silently.
+
+The acceptance session gets a merged task's cleanup turn.
