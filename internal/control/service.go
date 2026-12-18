@@ -12,8 +12,10 @@ import (
 
 // Service applies commands within one database transaction.
 type Service struct {
-	Store *Store
-	Now   func() time.Time
+	CheckWork func(Attempt) BranchStatus
+	BranchTip func(Item, string) string
+	Store     *Store
+	Now       func() time.Time
 	// Reconcile verifies the host before an operator ends an execution.
 	Reconcile func(string) error
 	// Observe reads an attempt's cached host observation; nil reports unknown.
@@ -43,10 +45,13 @@ func (s Service) now() time.Time {
 }
 
 // readOps change no record: each runs on a view, beside the others.
-var readOps = []string{"get", "list", "plan-view", "updates", "inbox", "attempts", "merge-queue", "session-view", "host-status", "overview", "plan-detail"}
+var readOps = []string{"conversion-preview", "get", "list", "plan-view", "updates", "inbox", "attempts", "merge-queue", "session-view", "host-status", "overview", "plan-detail"}
 
 // Execute deduplicates successful writes by actor and caller-supplied request key.
 func (s Service) Execute(a Actor, r Request) (Response, error) {
+	if a.Role == "operator" && (r.Op == "conversion-preview" || r.Op == "delivery") {
+		s.checkConversion(r)
+	}
 	checked := "" // the attempt's state the host check confirmed
 	if r.Op == "attempt-reconcile" {
 		var err error
@@ -165,6 +170,8 @@ func (s Service) apply(tx *Tx, a Actor, r Request) (Response, error) {
 		return Response{}, err
 	}
 	switch r.Op {
+	case "conversion-preview":
+		return s.preview(tx, a, r.ID)
 	case "delivery":
 		return s.setDelivery(tx, a, r)
 	case "gates":

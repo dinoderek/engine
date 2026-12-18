@@ -153,7 +153,7 @@ func (s Service) setDelivery(tx *Tx, a Actor, r Request) (Response, error) {
 		return Response{}, problem(409, "%s is already in %s delivery", item.ID, mode)
 	}
 	if item.Kind == "plan" {
-		if err := changePlanMode(tx, &item, mode); err != nil {
+		if err := s.changePlanMode(tx, &item, r); err != nil {
 			return Response{}, err
 		}
 	} else if mode == DeliveryPlan && item.Gates == nil {
@@ -162,66 +162,33 @@ func (s Service) setDelivery(tx *Tx, a Actor, r Request) (Response, error) {
 	item.Delivery = mode
 	item.Version++
 	tx.PutItem(item)
-	tx.AppendUpdate(a, r, "delivery", deliveryText(item), s.now())
-	return Response{Item: &item}, nil
-}
-
-// changePlanMode checks plan can change to mode, and makes the change's
-// other effects: a plan entering plan delivery keeps its gate contract
-// snapshot, or takes its repository's if it has none.
-func changePlanMode(tx *Tx, plan *Item, mode string) error {
-	switch {
-	case plan.State == "done":
-		return problem(409, "%s is done", plan.ID)
-	case plan.Integration.Integrated():
-		return problem(409, "%s has an integrated commit: its delivery mode is fixed", plan.ID)
-	case unsettled(tx, *plan):
-		return problem(409, "%s has work in flight: stop it and let its executions end first", plan.ID)
-	case mode == DeliveryTask:
-		return nil
+	text := deliveryText(item)
+	if item.Kind == "plan" && item.ApprovedVersion == 0 {
+		text += ", approval required before dispatch"
 	}
-	if err := selectPlanDelivery(tx, plan); err != nil {
-		return err
-	}
-	planned := *plan
-	planned.Delivery = mode
-	if err := acceptanceGuard(tx, planned); err != nil {
-		return err
-	}
-	return deliveryCycle(tx, planned)
+	u := tx.AppendUpdate(a, r, "delivery", text, s.now())
+	return Response{Item: &item, Updates: []Update{u}}, nil
 }
 
 // deliveryCycle refuses plan, as it would be stored, when one of its tasks
 // would wait on itself: in plan delivery, a consumer outside the plan waits
 // for the whole plan.
-func deliveryCycle(tx *Tx, plan Item) error {
+func deliveryCycle(tx *Tx, plan Item, versions map[string]int) error {
 	tasks := tx.ItemsOfPlan(plan.ID)
 	set := itemSet{plan.ID: plan}
 	for _, t := range tasks {
 		set[t.ID] = t
 	}
-	g := overlay{tx, set}
+	g := conversionGraph{overlay{tx, set}, versions}
+	if waitsOn(g, plan, plan.After) {
+		return problem(409, "%s would wait on itself in plan delivery", plan.ID)
+	}
 	for _, t := range tasks {
-		if len(t.Depends) > 0 && waitsOn(g, t, t.Depends) {
+		if t.State != "done" && len(t.Depends) > 0 && waitsOn(g, t, t.Depends) {
 			return problem(409, "%s would wait on itself in plan delivery: a task outside the plan that waits on one of its tasks waits for the whole plan", t.ID)
 		}
 	}
 	return nil
-}
-
-// unsettled reports whether plan has an active execution, a call on its
-// integration branch whose outcome is unrecorded, or a task running, in
-// review, at a hard stop or in the merge queue.
-func unsettled(tx *Tx, plan Item) bool {
-	if active(tx, plan) || plan.Integration != nil && plan.Integration.Call != nil {
-		return true
-	}
-	for _, t := range tx.ItemsOfPlan(plan.ID) {
-		if _, queued := tx.QueueEntry(t.ID); queued || slices.Contains([]string{"running", "in-review", "needs-human"}, t.State) {
-			return true
-		}
-	}
-	return false
 }
 
 // setGates is the operator's replacement of a repository's gate contract.
@@ -297,7 +264,7 @@ func requireAcceptance(tx *Tx, plan Item) error {
 	if EffectiveDelivery(plan) != DeliveryPlan {
 		return nil
 	}
-	if _, err := AcceptanceTask(tx.ItemsOfPlan(plan.ID)); err != nil {
+	if _, err := planAcceptance(tx, plan); err != nil {
 		return problem(409, "plan delivery needs one acceptance task: %v", err)
 	}
 	return nil

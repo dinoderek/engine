@@ -22,8 +22,7 @@ import (
 // launches it where a places it.
 func (c *Coordinator) dispatch(tx *control.Tx, a reconcile.Action, cfg *hosts.Config) error {
 	item, _ := tx.Item(a.Item)
-	key := fmt.Sprintf("dispatch/%s/%d", item.ID, item.Version)
-	out, err := c.Service.Dispatch(item, a.Host, a.Harness, a.Rule, key)
+	out, err := c.Service.DispatchAt(tx, item, a.Host, a.Harness, a.Rule)
 	if err != nil {
 		return err
 	}
@@ -79,7 +78,7 @@ func (c *Coordinator) launch(tx *control.Tx, at control.Attempt, credential stri
 			return fmt.Errorf("%s's integration branch is not ready to start %s from", plan.ID, item.ID)
 		}
 		req.BaseBranch, req.BaseTip = in.Branch, in.Tip
-		acceptance, _ := control.AcceptanceTask(tx.ItemsOfPlan(plan.ID))
+		acceptance, _ := control.AcceptanceTask(control.DeliveryTasks(plan, tx.ItemsOfPlan(plan.ID)))
 		req.Spawn.Kickoff += deliveryKickoff(in, acceptance == item.ID)
 	}
 	// A read that failed above left zero values in req: never spawn on them.

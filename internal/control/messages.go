@@ -237,6 +237,21 @@ func (s Service) Authenticate(token, operatorToken string) (Actor, error) {
 	return actor, err
 }
 
+// DispatchAt binds the reservation to the plan read for placement. A stop,
+// conversion and restart can change the launch instructions without editing
+// the task. A successful reservation itself prevents conversion.
+func (s Service) DispatchAt(tx *Tx, item Item, host, harness, rule string) (Response, error) {
+	plan := Root(tx, item)
+	if err := tx.Err(); err != nil {
+		return Response{}, err
+	}
+	if plan.Version == 0 {
+		return Response{}, problem(409, "missing plan at placement")
+	}
+	key := fmt.Sprintf("dispatch/%s/%d/%d", item.ID, item.Version, plan.Version)
+	return s.Execute(Actor{Name: "coordinator", Role: "coordinator"}, Request{Op: "claim", ID: item.ID, Version: item.Version, PlanVersion: plan.Version, Body: host, State: harness, Rule: rule, Key: key})
+}
+
 // Dispatch reserves an attempt of item on host with harness, which
 // placement rule picked (DispatchRules), and recovers the same attempt and
 // credential for a retried dispatch request.

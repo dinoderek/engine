@@ -92,3 +92,16 @@ func (s SSH) callNewer(op string, args []string, stdin string, reply any, n newe
 	}
 	return err
 }
+
+// CheckWork asks the run's own host for its checkout and publication state.
+func CheckWork(client Client, runID, branch string) (hostops.Work, error) {
+	switch c := client.(type) {
+	case Local:
+		return hostops.CheckWork(c.Deps, runID, branch)
+	case SSH:
+		var reply hostops.Work
+		return reply, c.callOp("check-work", []string{"--run-id", runID, "--branch", branch}, &reply)
+	default:
+		return hostops.Work{}, fmt.Errorf("host cannot check work")
+	}
+}

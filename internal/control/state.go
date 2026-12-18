@@ -154,6 +154,9 @@ func (s Service) reserve(tx *Tx, a Actor, r Request) (Response, error) {
 	if a.Role == "coordinator" && r.Version != item.Version {
 		return Response{}, problem(409, "card changed since placement; version is %d", item.Version)
 	}
+	if a.Role == "coordinator" && r.PlanVersion != 0 && Root(tx, item).Version != r.PlanVersion {
+		return Response{}, problem(409, "plan changed since placement")
+	}
 	if OwnQuestion(tx, item.ID) > 0 || NewStartHold(tx, item.ID) > 0 {
 		return Response{}, problem(409, "operator question is unresolved")
 	}

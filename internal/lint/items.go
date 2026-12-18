@@ -30,6 +30,9 @@ func Items(items []control.Item) []Problem {
 // plan it lacks reads as task delivery. The server's writes refuse every
 // such cycle.
 func Plan(plan control.Item, items, outside []control.Item) []Problem {
+	if control.EffectiveDelivery(plan) == control.DeliveryPlan {
+		items = control.DeliveryTasks(plan, items)
+	}
 	problems := Items(items)
 	if control.EffectiveDelivery(plan) != control.DeliveryPlan || len(items) == 0 {
 		return problems
