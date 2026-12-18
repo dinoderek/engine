@@ -45,3 +45,26 @@ func TestItemsAppliesThePlanRulesToServerTasks(t *testing.T) {
 		})
 	}
 }
+
+func TestPlanAddsTheAcceptanceRuleInPlanDeliveryOnly(t *testing.T) {
+	twoTerminal := []control.Item{item(2, ""), item(3, "")}
+	for _, tc := range []struct {
+		name  string
+		plan  control.Item
+		items []control.Item
+		want  string
+	}{
+		{"task delivery", control.Item{Delivery: control.DeliveryTask}, twoTerminal, "no acceptance task: no task is blocked by every other task"},
+		{"a plan from before delivery", control.Item{}, twoTerminal, "no acceptance task: no task is blocked by every other task"},
+		{"plan delivery", control.Item{Delivery: control.DeliveryPlan}, twoTerminal,
+			"no acceptance task: no task is blocked by every other task\nplan delivery: 2 tasks are terminal (t2, t3): one acceptance task must depend, directly or not, on every other"},
+		{"plan delivery, no tasks", control.Item{Delivery: control.DeliveryPlan}, nil, "the feature has no tasks"},
+		{"plan delivery passes", control.Item{Delivery: control.DeliveryPlan}, []control.Item{item(2, ""), item(3, "", 2)}, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := texts(Plan(tc.plan, tc.items)); got != tc.want {
+				t.Errorf("problems:\n%s\nwant:\n%s", got, tc.want)
+			}
+		})
+	}
+}

@@ -22,3 +22,17 @@ func Items(items []control.Item) []Problem {
 	}
 	return append(problems, planProblems(tasks)...)
 }
+
+// Plan is Items for plan's tasks, plus, in plan delivery, the server's
+// acceptance rule (control.AcceptanceTask), which it enforces once the plan
+// is planned.
+func Plan(plan control.Item, items []control.Item) []Problem {
+	problems := Items(items)
+	if control.EffectiveDelivery(plan) != control.DeliveryPlan || len(items) == 0 {
+		return problems
+	}
+	if _, err := control.AcceptanceTask(items); err != nil {
+		problems = append(problems, Problem{Text: "plan delivery: " + err.Error()})
+	}
+	return problems
+}

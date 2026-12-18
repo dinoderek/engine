@@ -57,6 +57,15 @@ type Item struct {
 	// operator was last told stops one of them, so each is told once.
 	After       []string `json:"after,omitempty"`
 	AfterNotice string   `json:"after_notice,omitempty"`
+	// Delivery is a repository's default delivery mode, or the mode a plan
+	// froze at creation: DeliveryTask or DeliveryPlan. A record without
+	// one is task delivery (EffectiveDelivery).
+	Delivery string `json:"delivery,omitempty"`
+	// Gates is a repository's gate contract, or the snapshot of it a plan
+	// froze at creation.
+	Gates *GateContract `json:"gates,omitempty"`
+	// Integration is a plan's integration branch. Only the server writes it.
+	Integration *Integration `json:"integration,omitempty"`
 }
 
 // Attempt persists a dispatch before the host is contacted.

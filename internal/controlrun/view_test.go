@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/dinoderek/engine/internal/control"
@@ -54,4 +55,21 @@ func TestObserveCarriesTheHostsSignIn(t *testing.T) {
 			t.Errorf("%s session %+v", harness, s)
 		}
 	}
+}
+
+// A plan in plan delivery's View carries the acceptance rule's lint too.
+func TestViewLintsAPlanInPlanDeliveryByItsAcceptanceRule(t *testing.T) {
+	c, _, repo, _, task := setup(t)
+	gates := &control.GateContract{Focused: "make x", Full: "make test"}
+	execute(t, c.Service, control.Request{Op: "gates", ID: repo.ID, Version: repo.Version, Item: control.Item{Gates: gates}})
+	plan := execute(t, c.Service, control.Request{Op: "create", Item: control.Item{Kind: "plan", Repo: repo.ID, Title: "Delivered", Delivery: control.DeliveryPlan}})
+	for range 2 {
+		execute(t, c.Service, control.Request{Op: "create", Item: control.Item{Kind: "task", Repo: repo.ID, Plan: plan.ID, Title: "Build", Body: task.Body}})
+	}
+	inTx(t, c.Service.Store, func(tx *control.Tx) {
+		v := c.view(tx, plan.ID, reconcile.Fleet{})
+		if !slices.ContainsFunc(v.Lint, func(p string) bool { return strings.HasPrefix(p, "plan delivery: 2 tasks are terminal") }) {
+			t.Fatal("the view's lint lacks the acceptance rule", v.Lint)
+		}
+	})
 }
