@@ -126,7 +126,7 @@ func TestTheAcceptanceTaskIntegratesOnlyOnTheFullGate(t *testing.T) {
 	if err := d.s.RecordIntegrateTurn(d.acc.ID, u.ID); err != nil {
 		t.Fatal(err)
 	}
-	if turn := lastUpdate(t, d.s, d.acc.ID); !strings.Contains(turn.Body, "the full gate") {
+	if turn := lastUpdate(t, d.s, d.acc.ID); !strings.Contains(turn.Body, "the full gate") || !strings.Contains(turn.Body, "merge whose first parent is") || strings.Contains(turn.Body, "revalidate") {
 		t.Fatalf("the acceptance task's turn names the wrong gate: %s", turn.Body)
 	}
 }
@@ -185,9 +185,15 @@ func TestAnUnchangedIntegrationRequestIsIdempotent(t *testing.T) {
 	// repository's merge queue, nor extend a merge turn.
 	editItem(t, d.s.Store, d.one.ID, func(i *Item) { i.PR = good().PR })
 	reject(t, d.s, a, ready(d.one.ID, good()), 409)
-	reject(t, d.s, a, Request{Op: "merge-extend", ID: d.one.ID, Body: "slow"}, 409)
 	if got := call(t, d.s, op, Request{Op: "merge-queue", ID: d.plan.ID}).Queue; len(got) != 1 || got[0] != second.Queue[0] {
 		t.Fatalf("a merge request changed the integration entry: %+v", got)
+	}
+	if err := d.s.RecordIntegrateTurn(d.one.ID, second.Updates[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	reject(t, d.s, a, Request{Op: "merge-extend", ID: d.one.ID, Body: "slow"}, 409)
+	if got := call(t, d.s, op, Request{Op: "merge-queue", ID: d.plan.ID}).Queue; len(got) != 1 || got[0].Extensions != 0 || latestOf(t, d.s, d.one.ID, "merge-extended").ID != 0 {
+		t.Fatalf("an integrate turn was extended: %+v", got)
 	}
 	_ = d.s.Store.Read(t.Context(), func(tx *Tx) error {
 		if got := tx.QueuedRepos(); len(got) != 0 {

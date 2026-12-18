@@ -168,9 +168,13 @@ func turn(tx *Tx, e QueueEntry, plan Item, now time.Time) {
 	tx.PutQueueEntry(e)
 	acceptance, _ := AcceptanceTask(tx.ItemsOfPlan(plan.ID))
 	in := plan.Integration
+	rebuild := fmt.Sprintf("Rebuild your change as one commit whose sole parent is %s and check it with engine revalidate <reviewed-sha> %s", in.Tip, in.Tip)
+	if req := tx.update(e.Request); req.Evidence != nil && req.Evidence.Form == FormSync {
+		rebuild = fmt.Sprintf("Make your sync again as a merge whose first parent is %s and whose second is on the default branch, and review it afresh", in.Tip)
+	}
 	tx.AppendUpdate(coordinatorActor, Request{ID: e.Task, ReplyTo: e.Request}, KindIntegrateTurn, fmt.Sprintf(
-		"%s moved to %s. Rebuild your change as one commit whose sole parent is %s and check it with engine revalidate <reviewed-sha> %s, "+
-			"then request integration again with --base %s, on at least the %s gate.", in.Branch, in.Tip, in.Tip, in.Tip, in.Tip, RequiredScope(plan, e.Task == acceptance)), now)
+		"%s moved to %s. %s, then request integration again with --base %s, on at least the %s gate.",
+		in.Branch, in.Tip, rebuild, in.Tip, RequiredScope(plan, e.Task == acceptance)), now)
 }
 
 // RecordIntegrateRefused ends task's request with the host's reason, which

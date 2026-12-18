@@ -5,7 +5,8 @@
 ## Requests
 
 A task of a plan in plan delivery puts its reviewed commit on the plan's
-branch through the plan's integration queue, never through a PR.
+branch through the plan's integration queue; an integration request carries
+no PR.
 
 `engine task integrate <task> --base <sha> --head <sha> --tree <sha> --scope
 focused|full [--form task|sync] --ran '<passed|failed> <command>'...
