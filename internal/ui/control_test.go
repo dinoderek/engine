@@ -35,11 +35,11 @@ func TestPlanActionsFollowTheStoredState(t *testing.T) {
 
 func TestAWaitingPlanIsRunNowOrStoppedToDropTheWait(t *testing.T) {
 	waiting := control.Item{Kind: "plan", State: "approved", ApprovedVersion: 2, Version: 3, After: []string{"p1"}}
-	if got := itemControls(waiting, control.Attempt{}); !reflect.DeepEqual(got.Actions, []string{"run", "stop"}) {
+	if got := itemControls(waiting, control.Attempt{}); !reflect.DeepEqual(got.Actions, []string{"run", "stop", "priority"}) {
 		t.Fatalf("waiting plan actions = %v, want run and stop", got.Actions)
 	}
 	waiting.Coordinating = true
-	if got := itemControls(waiting, control.Attempt{}); !reflect.DeepEqual(got.Actions, []string{"stop"}) {
+	if got := itemControls(waiting, control.Attempt{}); !reflect.DeepEqual(got.Actions, []string{"stop", "priority"}) {
 		t.Fatalf("coordinating plan actions = %v, want stop", got.Actions)
 	}
 }
@@ -83,11 +83,11 @@ func TestTaskActionsFollowTheStateAndTheExecution(t *testing.T) {
 
 func TestItemControlsCarryTheVersionTheWritesSend(t *testing.T) {
 	plan := control.Item{ID: "p1", Kind: "plan", State: "prepare", Version: 4}
-	if got := itemControls(plan, control.Attempt{State: "running"}); got.Version != 4 || !reflect.DeepEqual(got.Actions, []string{"approve"}) {
+	if got := itemControls(plan, control.Attempt{State: "running"}); got.Version != 4 || !reflect.DeepEqual(got.Actions, []string{"approve", "priority"}) {
 		t.Fatalf("plan controls = %+v", got)
 	}
 	task := control.Item{ID: "t1", Kind: "task", State: "failed", Version: 7}
-	if got := itemControls(task, control.Attempt{}); got.Version != 7 || !reflect.DeepEqual(got.Actions, []string{"retry", "complete-external"}) {
+	if got := itemControls(task, control.Attempt{}); got.Version != 7 || !reflect.DeepEqual(got.Actions, []string{"retry", "complete-external", "priority"}) {
 		t.Fatalf("task controls = %+v", got)
 	}
 }
@@ -127,13 +127,13 @@ func TestItemRouteOffersControls(t *testing.T) {
 		id   string
 		want offer
 	}{
-		{"t1", offer{3, []string{"retry", "complete-external"}, false}},
-		{"t2", offer{5, []string{"resume", "complete-external"}, true}},
-		{"t3", offer{2, []string{}, false}},
-		{"p5", offer{9, []string{"approve"}, false}},
-		{"t4", offer{6, []string{"task-stop"}, false}},
-		{"t7", offer{6, []string{}, false}},
-		{"t8", offer{8, []string{"retry"}, false}},
+		{"t1", offer{3, []string{"retry", "complete-external", "priority"}, false}},
+		{"t2", offer{5, []string{"resume", "complete-external", "priority"}, true}},
+		{"t3", offer{2, []string{"priority"}, false}},
+		{"p5", offer{9, []string{"approve", "priority"}, false}},
+		{"t4", offer{6, []string{"task-stop", "priority"}, false}},
+		{"t7", offer{6, []string{"priority"}, false}},
+		{"t8", offer{8, []string{"retry", "priority"}, false}},
 		{"t9", offer{8, []string{}, false}},
 	} {
 		id, want := c.id, c.want

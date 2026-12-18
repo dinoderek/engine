@@ -287,10 +287,10 @@ window.engine.panel = function (ctx) {
     if (!d || !cur || cur.id !== st.shown) return;
     let now = null;
     if (d.plan.id === st.shown) {
-      now = { state: d.plan.state, version: d.version, actions: d.actions };
+      now = { priority: d.priority, state: d.plan.state, version: d.version, actions: d.actions };
     } else {
       const t = d.tasks.find((x) => x.id === st.shown);
-      if (t) now = { state: t.state, held: !!t.held, version: t.version, actions: t.actions };
+      if (t) now = { priority: t.priority, state: t.state, held: !!t.held, version: t.version, actions: t.actions };
     }
     if (!now) return;
     const { fetched, stale, error, failed: down } = planEnv;

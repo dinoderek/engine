@@ -68,6 +68,9 @@ func ready(v View) []Item {
 	var cands []Item
 	for _, t := range v.Tasks {
 		s := t.observed()
+		if v.Allowed != nil && !v.Allowed[t.ID] {
+			continue
+		}
 		if t.open() && !t.Held && len(t.Blocked) == 0 && t.PlanHold == 0 && !t.taken() && !s.Live && !s.Unknown && !v.Fleet.LiveAnywhere(t.Name) && !v.moveHeld(t) {
 			cands = append(cands, t)
 		}
@@ -123,6 +126,24 @@ func upstream(edges map[string][]string, from string) []string {
 		seen[id] = true
 		out = append(out, id)
 		stack = append(stack, edges[id]...)
+	}
+	return out
+}
+
+// Starts returns only placement actions for a later dispatch turn.
+func Starts(v View) []Action { return place(v) }
+
+// WaitingStarts counts time ready for dispatch, excluding holds and live work.
+func WaitingStarts(v View) []string {
+	if v.Root.State == "approved" && len(v.Tasks) == 0 && v.Root.Question == 0 && v.Root.Session == nil {
+		return []string{v.Root.ID}
+	}
+	if v.Root.State != "planned" || len(v.Lint) > 0 {
+		return nil
+	}
+	var out []string
+	for _, t := range ready(v) {
+		out = append(out, t.ID)
 	}
 	return out
 }
