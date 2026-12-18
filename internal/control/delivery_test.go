@@ -194,6 +194,11 @@ func TestAModeChangeKeepsEveryOtherFieldAndTheApproval(t *testing.T) {
 	want.Delivery, want.Integration, want.Version = DeliveryPlan, changed.Integration, changed.Version
 	got := *call(t, s, op, Request{Op: "get", ID: plan.ID}).Item
 	got.Updated = want.Updated
+	// The read derives plan delivery's progress; nothing stores it.
+	if got.Progress == nil {
+		t.Fatalf("a plan in plan delivery reads no progress: %+v", got)
+	}
+	got.Progress = nil
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("a mode change changed more than the mode:\n got %+v\nwant %+v", got, want)
 	}

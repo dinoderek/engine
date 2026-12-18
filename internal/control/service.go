@@ -247,7 +247,7 @@ func get(tx *Tx, id string) (Response, error) {
 	if !ok {
 		return Response{}, problem(404, "unknown item %s", id)
 	}
-	item = withStatus(tx, item)
+	item = withDelivery(tx, []Item{withStatus(tx, item)})[0]
 	out := Response{Item: &item}
 	if e, queued := tx.QueueEntry(item.ID); queued {
 		out.Queue = []QueueEntry{e}
@@ -288,6 +288,7 @@ func (s Service) readItems(tx *Tx, a Actor, r Request) (Response, error) {
 		}
 	}
 	sort.Slice(out.Items, func(i, j int) bool { return Number(out.Items[i].ID) < Number(out.Items[j].ID) })
+	out.Items = withDelivery(tx, out.Items)
 	return out, nil
 }
 
