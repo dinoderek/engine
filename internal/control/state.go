@@ -129,6 +129,9 @@ func stateChange(tx *Tx, a Actor, item Item, want string) error {
 			return err
 		}
 	}
+	if want == "done" && EffectiveDelivery(Root(tx, item)) == DeliveryPlan {
+		return problem(409, "%s is in plan delivery: only its integration completes a task, and only its verified delivery the plan", Root(tx, item).ID)
+	}
 	if want == "done" && item.Kind == "plan" {
 		for _, t := range tx.ItemsOfPlan(item.ID) {
 			if t.State != "done" {
@@ -169,7 +172,7 @@ func (s Service) reserve(tx *Tx, a Actor, r Request) (Response, error) {
 		return Response{}, problem(409, "item is not dispatchable")
 	}
 	for _, id := range item.Depends {
-		if tx.item(id).State != "done" {
+		if !satisfied(tx, item.Plan, tx.item(id)) {
 			return Response{}, problem(409, "blocked by %s", id)
 		}
 	}

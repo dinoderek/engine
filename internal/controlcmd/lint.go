@@ -42,7 +42,13 @@ func lintMain(args []string, e Env) int {
 		return 1
 	}
 	tasks := controlrun.TasksOf(out.Items, args[0])
-	problems := lint.Plan(out.Items[at], tasks)
+	var outside []control.Item
+	for _, it := range out.Items {
+		if it.Kind != "repo" && it.ID != args[0] && it.Plan != args[0] {
+			outside = append(outside, it)
+		}
+	}
+	problems := lint.Plan(out.Items[at], tasks, outside)
 	for _, p := range problems {
 		fmt.Fprintln(e.Out, p)
 	}

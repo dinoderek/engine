@@ -14,19 +14,20 @@ func Items(items []control.Item) []Problem {
 	}
 	items = slices.Clone(items)
 	slices.SortStableFunc(items, func(a, b control.Item) int { return control.Number(a.ID) - control.Number(b.ID) })
-	tasks := make([]task, len(items))
+	tasks := tasksOf(items)
 	var problems []Problem
-	for i, it := range items {
-		tasks[i] = task{name: it.ID, body: it.Body, deps: it.Depends}
-		problems = append(problems, sectionProblems(tasks[i], serverSections)...)
+	for _, t := range tasks {
+		problems = append(problems, sectionProblems(t, serverSections)...)
 	}
 	return append(problems, planProblems(tasks)...)
 }
 
 // Plan is Items for plan's tasks, plus, in plan delivery, the server's
 // acceptance rule (control.AcceptanceTask), which it enforces once the plan
-// is planned.
-func Plan(plan control.Item, items []control.Item) []Problem {
+// is planned, and the cycles that only plan delivery makes
+// (control.DependencyCycles) among plan, its tasks and the items outside
+// it that its tasks wait on (outside).
+func Plan(plan control.Item, items, outside []control.Item) []Problem {
 	problems := Items(items)
 	if control.EffectiveDelivery(plan) != control.DeliveryPlan || len(items) == 0 {
 		return problems
@@ -34,5 +35,24 @@ func Plan(plan control.Item, items []control.Item) []Problem {
 	if _, err := control.AcceptanceTask(items); err != nil {
 		problems = append(problems, Problem{Text: "plan delivery: " + err.Error()})
 	}
+	local := map[string]bool{}
+	for _, p := range cycleProblems(tasksOf(items)) {
+		local[p.Task] = true
+	}
+	graph := append(append([]control.Item{plan}, items...), outside...)
+	for _, id := range control.DependencyCycles(graph) {
+		if !local[id] && slices.ContainsFunc(items, func(t control.Item) bool { return t.ID == id }) {
+			problems = append(problems, Problem{id, "plan delivery: is in a dependency cycle through a task outside the plan, which waits for the whole plan"})
+		}
+	}
 	return problems
+}
+
+// tasksOf is what the plan rules read of items.
+func tasksOf(items []control.Item) []task {
+	out := make([]task, len(items))
+	for i, it := range items {
+		out[i] = task{name: it.ID, body: it.Body, deps: it.Depends}
+	}
+	return out
 }

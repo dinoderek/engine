@@ -40,7 +40,7 @@ func (c *Coordinator) view(tx *control.Tx, id string, fleet reconcile.Fleet) rec
 		v.Tasks = append(v.Tasks, withSession(tx, t, fleet))
 	}
 	if len(tasks) > 0 {
-		for _, p := range lint.Plan(root, tasks) {
+		for _, p := range lint.Plan(root, tasks, nil) {
 			v.Lint = append(v.Lint, p.String())
 		}
 	}
@@ -67,7 +67,7 @@ func record(tx *control.Tx, item control.Item) reconcile.Item {
 		Stopped: current.Reason == control.EndStopped, Claimed: control.Claimed(tx, current), Resume: hadEarlierAttempt(tx, item.ID, ""), MergedAt: control.MergedAt(tx, item.ID), MergedHead: control.MergedHead(tx, item.ID)}
 	t.Refused, t.Moved = refusedSince(tx, item, current)
 	for _, id := range item.Depends {
-		if dep, _ := tx.Item(id); dep.State != "done" {
+		if dep, _ := tx.Item(id); !control.Satisfied(tx, item.Plan, dep) {
 			t.Blocked = append(t.Blocked, id)
 		}
 	}

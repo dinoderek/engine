@@ -269,3 +269,26 @@ func TestPlanDetailShowsARefusedDispatchWithStopAndMove(t *testing.T) {
 		t.Errorf("a launch in flight offers %v, want nothing", got.Actions)
 	}
 }
+
+// A task of another plan in plan delivery that is integrated, but not yet
+// delivered, still holds a task waiting on it; its plan's delivery frees it.
+func TestPlanDetailWaitsOnAnIntegratedTaskUntilItsPlanIsDelivered(t *testing.T) {
+	view := fixtureView()
+	integrated := control.Item{ID: "t7", Kind: "task", Plan: "p2", Title: "Schema in another plan", State: "done", Integrated: &control.TaskIntegration{Commit: "c"}}
+	view[9] = integrated
+	waiting := func(view []control.Item) []Prerequisite {
+		for _, r := range planDetail("p24", view, fixtureAttempts(), nil).Tasks {
+			if r.ID == "t32" {
+				return r.Waiting
+			}
+		}
+		return nil
+	}
+	if w := waiting(view); len(w) != 1 || w[0].ID != "t7" || w[0].State != "done" {
+		t.Fatalf("waiting on an integrated task = %+v", w)
+	}
+	view = append(view, control.Item{ID: "p2", Kind: "plan", State: "done"})
+	if w := waiting(view); len(w) != 0 {
+		t.Fatalf("waiting on a delivered plan's task = %+v", w)
+	}
+}

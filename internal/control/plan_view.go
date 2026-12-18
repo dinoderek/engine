@@ -1,7 +1,9 @@
 package control
 
 // planView returns a consistent plan snapshot using the existing read scope,
-// with each item's status (withStatus).
+// with each item's status (withStatus). The plan of a dependency outside
+// it that an integration completed comes too, when readable, so a reader can
+// tell whether that plan is delivered (Satisfies).
 // A task credential cannot lint a partial view of its parent's task graph.
 func planView(tx *Tx, a Actor, id string) (Response, error) {
 	item, ok := tx.Item(id)
@@ -38,5 +40,18 @@ func planView(tx *Tx, a Actor, id string) (Response, error) {
 		pending = append(pending, task.Depends...)
 	}
 	out.Items = append(out.Items[:2], taskStatuses(tx, out.Items[2:])...)
-	return out, nil
+	return withDeliveringPlans(tx, a, out), nil
+}
+
+// withDeliveringPlans adds to a plan view the readable plans, other than
+// its own, of the integrated tasks it holds.
+func withDeliveringPlans(tx *Tx, a Actor, out Response) Response {
+	added := map[string]bool{out.Items[0].ID: true}
+	for _, it := range out.Items[2:] {
+		if it.Integrated != nil && !added[it.Plan] && readable(tx, a, it.Plan) {
+			added[it.Plan] = true
+			out.Items = append(out.Items, withStatus(tx, tx.item(it.Plan)))
+		}
+	}
+	return out
 }

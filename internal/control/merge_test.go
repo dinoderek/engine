@@ -118,7 +118,10 @@ func TestRefreshedRequestRejoinsAtTheBack(t *testing.T) {
 	}
 	other := *call(t, s, op, Request{Op: "create", Item: Item{Kind: "repo", Title: "Other", Slug: "owner/other", Remote: "git@example.test:owner/other.git"}}).Item
 	reject(t, s, b, Request{Op: "merge-queue", ID: other.ID}, 403)
-	reject(t, s, op, Request{Op: "merge-queue", ID: plan.ID}, 404)
+	reject(t, s, op, Request{Op: "merge-queue", ID: two.ID}, 404)
+	if got := call(t, s, op, Request{Op: "merge-queue", ID: plan.ID}).Queue; len(got) != 0 {
+		t.Fatalf("a plan's integration queue holds no merge: %+v", got)
+	}
 }
 
 func TestQueueStepAppliesOnlyToTheEntryItRead(t *testing.T) {

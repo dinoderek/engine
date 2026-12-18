@@ -41,45 +41,8 @@ func setAfter(tx *Tx, plan *Item, after []string) error {
 	return nil
 }
 
-// waitsOn reports whether target, a plan or a task, would wait on itself
-// once it waits on start. It walks what each item needs before it can be
-// done: a plan, what it waits on and all its tasks; a task, its
-// dependencies and what its plan waits on, since a waiting plan's tasks do
-// not run. An item already done blocks nothing. Reaching target is a cycle,
-// and so is reaching a plan target's task or a task target's plan.
-func waitsOn(tx *Tx, target Item, start []string) bool {
-	seen := map[string]bool{}
-	stack := slices.Clone(start)
-	for len(stack) > 0 {
-		id := stack[len(stack)-1]
-		stack = stack[:len(stack)-1]
-		if seen[id] {
-			continue
-		}
-		seen[id] = true
-		node := tx.item(id)
-		if id == target.ID {
-			return true
-		}
-		if node.State == "done" {
-			continue
-		}
-		if target.Kind == "plan" && node.Plan == target.ID || target.Kind == "task" && id == target.Plan {
-			return true
-		}
-		if node.Kind == "plan" {
-			stack = append(stack, node.After...)
-			for _, task := range tx.ItemsOfPlan(node.ID) {
-				stack = append(stack, task.ID)
-			}
-			continue
-		}
-		stack = append(append(stack, node.Depends...), Root(tx, node).After...)
-	}
-	return false
-}
-
-// StartWaiting starts each waiting plan whose plans and tasks are all done,
+// StartWaiting starts each waiting plan whose plans and tasks are all done
+// (Satisfies: a task integrated into a plan's branch waits for its plan),
 // as engine run would, in one update. A plan still waiting on one that
 // stopped or failed stays waiting, and the operator is told once for each
 // change in what stops it. It returns the plans it started.
@@ -100,7 +63,7 @@ func (s Service) startWaiting(tx *Tx, plan Item) bool {
 	pending := false
 	for _, id := range plan.After {
 		dep := tx.item(id)
-		if dep.State == "done" {
+		if satisfied(tx, plan.ID, dep) {
 			continue
 		}
 		pending = true

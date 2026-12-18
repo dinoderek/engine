@@ -432,19 +432,21 @@ func (t *Tx) QueueEntry(task string) (QueueEntry, bool) {
 	return fetch[QueueEntry](t, "SELECT data FROM queue WHERE task=?", task)
 }
 
-// QueueOf is repo's merge queue in order.
+// QueueOf is repo's merge queue, or plan's integration queue, in order.
 func (t *Tx) QueueOf(repo string) []QueueEntry {
 	return fetchAll[QueueEntry](t, "SELECT data FROM queue WHERE repo=? ORDER BY seq, task", repo)
 }
 
-// QueueEntries are the entries of every repository's merge queue, by
-// repository, each in its order.
+// QueueEntries are the entries of every repository's merge queue and every
+// plan's integration queue, by queue, each in its order.
 func (t *Tx) QueueEntries() []QueueEntry {
 	return fetchAll[QueueEntry](t, "SELECT data FROM queue ORDER BY repo, seq, task")
 }
 
 // QueuedRepos are the repositories whose merge queue is not empty, by ID
-// number. The queue holds only merges in flight, and its index answers it.
+// number. The queue holds only merges and integrations in flight, and its
+// index answers it: a repository's ID starts with r, and a plan's, keying
+// its integration queue, with p.
 func (t *Tx) QueuedRepos() []string {
 	var out []string
 	t.rows(func(rows *sql.Rows) error {
@@ -452,17 +454,18 @@ func (t *Tx) QueuedRepos() []string {
 		err := rows.Scan(&repo)
 		out = append(out, repo)
 		return err
-	}, "SELECT DISTINCT repo FROM queue"+byNumberOf("repo"))
+	}, "SELECT DISTINCT repo FROM queue WHERE repo >= 'r' AND repo < 's'"+byNumberOf("repo"))
 	return out
 }
 
-// PutQueueEntry stores e under its task, in its repository's merge queue.
+// PutQueueEntry stores e under its task, in its plan's integration queue
+// when it names one, else its repository's merge queue.
 func (t *Tx) PutQueueEntry(e QueueEntry) {
 	t.mustWrite()
-	t.exec("INSERT OR REPLACE INTO queue(task,repo,seq,data) VALUES(?,?,?,?)", e.Task, e.Repo, e.Seq, t.encode(e))
+	t.exec("INSERT OR REPLACE INTO queue(task,repo,seq,data) VALUES(?,?,?,?)", e.Task, cmp.Or(e.Plan, e.Repo), e.Seq, t.encode(e))
 }
 
-// DeleteQueueEntry takes task out of its repository's merge queue.
+// DeleteQueueEntry takes task out of its queue.
 func (t *Tx) DeleteQueueEntry(task string) {
 	t.mustWrite()
 	t.exec("DELETE FROM queue WHERE task=?", task)

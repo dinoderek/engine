@@ -1,13 +1,14 @@
 # Plan delivery
 
-> **Owns:** the delivery modes and how one is selected, the gate contract, the acceptance rule, and a plan's integration branch with the host ops that create and advance it. **Not here:** server records, API and credentials in general (`control-server.md`), dispatch, the merge queue, how the coordinator reaches a host and the envelope every op replies in (`coordinator.md`).
+> **Owns:** the delivery modes and how one is selected, the gate contract, the acceptance rule, a plan's integration branch with the host ops that create and advance it, integration requests, their evidence and queue, and what an integrated task satisfies. **Not here:** server records, API and credentials in general (`control-server.md`), dispatch, the merge queue, how the coordinator reaches a host and the envelope every op replies in (`coordinator.md`).
 
 ## Modes
 
 - **Task delivery**, the default: each task merges its own PR.
 - **Plan delivery:** a plan with a frozen gate contract, an integration
-  branch name and the acceptance rule below. Dispatch, review and merges do
-  not read the mode: its tasks merge their own PRs as in task delivery.
+  branch name and the acceptance rule below. Its tasks request integration
+  into the branch (Integration, below); no coordinator pass runs that queue
+  yet, and `merge-ready` still merges a task's own PR.
 
 A repository's `delivery` is the default for its new plans. A plan stores its
 own, frozen at creation: `plan create --delivery`, else its repository's. A
@@ -87,9 +88,9 @@ becomes the new one. To add any other task, edit the plan: it returns to
 
 The server allocates a plan's integration branch name when plan delivery is
 first selected, as `engine-delivery/<plan>-<8 hex digits>`, a namespace no
-task branch uses, and the plan keeps it through mode changes. The record also
-has fields for the branch's base and tip, which no operation sets. No
-coordinator pass calls the host ops below.
+task branch uses, and the plan keeps it through mode changes. Only the
+coordinator records its base and tip (Integration, below). No coordinator
+pass calls the host ops below yet.
 
 ### Host ops
 
@@ -141,3 +142,72 @@ unpushed commit of a worktree on that host, is pushed with the branch.
 Otherwise it pushes, and replies `integrated`. A failed push is settled by
 reading the branch again: at the head it is `integrated`, elsewhere `stale`
 or `missing-branch`, and still at the expected tip the outcome is unknown.
+
+## Integration
+
+A task of a plan in plan delivery puts its reviewed commit on the plan's
+branch through the plan's integration queue, never through a PR.
+
+### The request
+
+`engine task integrate <task> --base <sha> --head <sha> --tree <sha> --scope
+focused|full [--form task|sync] --ran '<passed|failed> <command>'...
+--started <time> --ended <time> --verdict APPROVED --evidence <text>` comes
+from the task's own execution, with the task `in-review` and no open
+question, and its plan `planned` and running. It is refused when:
+
+- the base is not the plan's recorded tip, or the head is the base;
+- a run failed or has no result, no command ran, the times are missing or
+  reversed, or the verdict is not `APPROVED`;
+- the scope is narrower than `control.RequiredScope`: `full` for the
+  acceptance task and for a contract with no focused command;
+- the form is `sync` from any task but the acceptance task.
+
+An unchanged repeat returns the request it repeats.
+
+### Evidence
+
+A request's evidence is stored on its update, never rewritten, with source
+`worker`: what the executor attests, including when its gate started and
+ended. Other evidence for a head already recorded is a 409: a changed
+candidate is a new commit. Recording an integration adds a `machine` entry,
+the base and head the host verified. `control.EvidenceOf` lists a head's
+entries.
+
+### The queue
+
+A request joins its plan's integration queue: the merge queue's records and
+phases, keyed by plan, so a plan's integrations go one at a time while other
+queues carry on. `engine merge-queue <plan>` shows it. Leaving `in-review`
+for anything but a hard stop withdraws it (`integrate-withdrawn`).
+
+The coordinator records each host outcome in process
+(`internal/control/integrate_record.go`); no API operation reaches these:
+
+| Record | Effect |
+| --- | --- |
+| `RecordBranch` | a new branch's base and tip; the same again ends a missing branch's hold |
+| `RecordIntegrated` | only from the expected tip, which must be the recorded tip and the request's base: the tip moves to the head, the task is `done` with its integration record, and the queue's other entries get an `integrate-turn` naming the new tip |
+| `RecordIntegrateTurn` | a `stale` reply: an `integrate-turn` |
+| `RecordIntegrateRefused` | ends the entry with `integrate-refused` and the reason |
+| `RecordBranchMissing` | holds the plan's integrations and tells the operator once |
+
+The same integration again is a no-op; one whose request left the queue
+meanwhile is still recorded, telling the operator. Each update on the task
+wakes its executor.
+
+## Integrated and delivered
+
+An integrated task is `done` with its integration record: commit, base and
+request. Its plan is delivered only when its verified delivery sets it
+`done`, never the all-tasks-done path. Setting such a task or plan `done`
+otherwise, and `complete-external`, are 409s. Release keeps an integrated
+task's local branch: its commit is not on the default branch.
+
+Every reader of a dependency or wait uses `control.Satisfies`: an integrated
+task unblocks its own plan's tasks, while another plan's task depending on
+it, and an `--after` wait on it or its plan, wait for delivery. A consumer
+outside the plan of any of its tasks thus waits on the whole plan, and the
+cycle checks of task create and edit, `run --after`, a change to plan
+delivery and `engine lint` count that wait. `plan-view` adds the plan of an
+integrated dependency the caller can read.

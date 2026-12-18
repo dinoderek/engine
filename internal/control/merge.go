@@ -141,16 +141,19 @@ func PendingMerge(tx *Tx, id string) (Update, bool) {
 	return tx.Update(e.Request)
 }
 
-// withdraw takes item out of the merge queue, answering its request, when
-// its task leaves in-review for anything but a hard stop.
+// withdraw takes item out of its merge or integration queue, answering its
+// request, when its task leaves in-review for anything but a hard stop.
 func withdraw(tx *Tx, a Actor, item Item, why string, now time.Time) {
 	e, ok := tx.QueueEntry(item.ID)
 	if !ok {
 		return
 	}
 	tx.DeleteQueueEntry(item.ID)
-	tx.AppendUpdate(a, Request{ID: item.ID, ReplyTo: e.Request}, MergeWithdrawn,
-		"Left the merge queue: "+why+". Request the merge again once the PR is in-review, reviewed and pushed.", now)
+	kind, text := MergeWithdrawn, "Left the merge queue: "+why+". Request the merge again once the PR is in-review, reviewed and pushed."
+	if e.Plan != "" {
+		kind, text = KindIntegrateLeft, "Left the integration queue: "+why+". Request integration again once the task is in-review, reviewed and pushed."
+	}
+	tx.AppendUpdate(a, Request{ID: item.ID, ReplyTo: e.Request}, kind, text, now)
 }
 
 // QueueStep is one change the coordinator makes to a merge queue entry. It
@@ -230,9 +233,10 @@ func (s Service) RecordMerged(id, pr, body string, request int) error {
 	})
 }
 
+// mergeQueue is a repository's merge queue, or a plan's integration queue.
 func mergeQueue(tx *Tx, a Actor, repo string) (Response, error) {
-	if tx.item(repo).Kind != "repo" {
-		return Response{}, problem(404, "unknown repository %s", repo)
+	if kind := tx.item(repo).Kind; kind != "repo" && kind != "plan" {
+		return Response{}, problem(404, "unknown repository or plan %s", repo)
 	}
 	if !readable(tx, a, repo) {
 		return Response{}, problem(403, "repository is outside this execution's read scope")

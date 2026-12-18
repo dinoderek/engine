@@ -1,0 +1,63 @@
+package controlcmd
+
+import (
+	"flag"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/dinoderek/engine/internal/control"
+)
+
+// integrateFlags reads task integrate's evidence: --base, --tree, --scope,
+// --form, --evidence, --started, --ended and each --ran "<result>
+// <command>", with --head and --verdict, which merge-ready shares, from
+// merge. The function it returns, run after parsing, builds the request's
+// evidence, and refuses each flag on any other command.
+func integrateFlags(fs *flag.FlagSet, r *control.Request, merge *control.MergeRequest) func() error {
+	var ev control.Evidence
+	var started, ended string
+	set := false
+	text := func(dst *string) func(string) error {
+		return func(v string) error { *dst, set = v, true; return nil }
+	}
+	fs.Func("base", "", text(&ev.Base))
+	fs.Func("tree", "", text(&ev.Tree))
+	fs.Func("scope", "", text(&ev.Scope))
+	fs.Func("form", "", text(&ev.Form))
+	fs.Func("evidence", "", text(&ev.Text))
+	fs.Func("started", "", text(&started))
+	fs.Func("ended", "", text(&ended))
+	fs.Func("ran", "", func(v string) error {
+		result, command, _ := strings.Cut(strings.TrimSpace(v), " ")
+		ev.Runs, set = append(ev.Runs, control.GateRun{Command: strings.TrimSpace(command), Result: result}), true
+		return nil
+	})
+	return func() error {
+		if r.Op != "integrate-request" {
+			if set {
+				return fmt.Errorf("--base, --tree, --scope, --form, --evidence, --started, --ended and --ran are only for task integrate")
+			}
+			return nil
+		}
+		var err error
+		if ev.Started, err = gateTime("--started", started); err != nil {
+			return err
+		}
+		if ev.Ended, err = gateTime("--ended", ended); err != nil {
+			return err
+		}
+		ev.Head, ev.Verdict = merge.Head, merge.Verdict
+		r.Evidence = &ev
+		return nil
+	}
+}
+
+// gateTime is an RFC 3339 time a gate started or ended.
+func gateTime(flag, v string) (time.Time, error) {
+	t, err := time.Parse(time.RFC3339, v)
+	if err != nil {
+		return t, fmt.Errorf("%s takes an RFC 3339 time, such as 2026-01-02T15:04:05Z", flag)
+	}
+	return t, nil
+}

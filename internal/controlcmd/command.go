@@ -54,6 +54,7 @@ const Usage = "engine serve\n" +
 	"engine task complete-external <task-id> --version <n> --pr <url>\n" +
 	"engine task merge-extend <task-id> --body <reason>\n" +
 	"engine task merge-ready <task-id> --pr <url> --head <sha> --method squash|merge|rebase --verdict APPROVED\n" +
+	"engine task integrate <task-id> --base <sha> --head <sha> --tree <sha> --scope focused|full [--form task|sync] --ran '<passed|failed> <command>'... --started <time> --ended <time> --verdict APPROVED --evidence <text>\n" +
 	"engine task cleaned <task-id> [--left <text>]\n" +
 	"engine task stop|resume <task-id>\n" +
 	"engine task move <task-id> [--host <host>] [--harness <harness>] [--yes]\n" +
@@ -63,7 +64,7 @@ const Usage = "engine serve\n" +
 	"engine inbox [--operator]\n" +
 	"engine reply|ack|resolve <sequence> [<text>]\n" +
 	"engine ack --all [--repo <id>] [--before <sequence>]\n" +
-	"engine merge-queue <repo-id>\n" +
+	"engine merge-queue <repo-or-plan-id>\n" +
 	"engine host status --all [--json]\n" +
 	"engine host pause|resume <host> [--json]\n" +
 	"engine host move <host> [--harness <harness>] [--yes] [--json]\n" +
@@ -199,7 +200,7 @@ func Parse(args []string, e Env) (control.Request, error) {
 	fs.StringVar(&depends, "depends", "", "")
 	fs.StringVar(&requires, "requires", "", "")
 	questionFlags(fs, &r)
-	deliveryDone := deliveryFlags(fs, &r)
+	deliveryDone, integrateDone := deliveryFlags(fs, &r), integrateFlags(fs, &r, &merge)
 	var why whyFlags
 	fs.Func("why", "", why.text)
 	fs.Func("why-file", "", why.file)
@@ -216,7 +217,7 @@ func Parse(args []string, e Env) (control.Request, error) {
 	if r.Op != "ask" && (r.Choices != nil || r.Recommended != nil || r.Class != "") {
 		return r, fmt.Errorf("--choice, --recommend and --class are only for ask")
 	}
-	if err = deliveryDone(); err != nil {
+	if err = cmp.Or(deliveryDone(), integrateDone()); err != nil {
 		return r, err
 	}
 	if err = ackAll(&r, *all); err != nil {
@@ -271,7 +272,8 @@ func Parse(args []string, e Env) (control.Request, error) {
 
 // taskOps are the operations only a task has: the CLI's name for each, and
 // the request's.
-var taskOps = map[string]string{"complete-external": "complete-external", "merge-ready": "merge-request", "merge-extend": "merge-extend", "cleaned": "cleaned"}
+var taskOps = map[string]string{"complete-external": "complete-external", "merge-ready": "merge-request", "merge-extend": "merge-extend", "cleaned": "cleaned",
+	"integrate": "integrate-request"}
 
 // lifecycleOps are the request ops of the operator's approve, stop, resume,
 // move, delivery and gates, by what they act on.
@@ -307,7 +309,7 @@ func operation(args []string) (control.Request, []string, error) {
 		case "list":
 			r.Op = "list"
 			r.State = head
-		case "complete-external", "merge-ready", "merge-extend", "cleaned":
+		case "complete-external", "merge-ready", "merge-extend", "cleaned", "integrate":
 			if head != "task" {
 				return r, nil, fmt.Errorf("%s requires a task", op)
 			}
