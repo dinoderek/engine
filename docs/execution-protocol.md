@@ -13,6 +13,9 @@ their rules.
   coordinator merges the reviewed and gated commit once its checks are green.
   The merge guard blocks merges in an engine session and unpinned, auto or
   admin merges elsewhere, catching mistakes, not deliberate evasion.
+- **An approval ends review.** Optional findings applied after an APPROVED
+  verdict keep it, so they cost gates, not another round; every other later
+  change keeps its scoped review, and the final head passes the full gate.
 
 ## Phases
 

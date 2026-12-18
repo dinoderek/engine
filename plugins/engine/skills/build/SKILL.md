@@ -86,11 +86,16 @@ follow only it.
      with a new reviewer.
    - Decline a finding only with a reason; it goes in the PR body.
    - Repeat until `Verdict: APPROVED`. Stop only for a **Review** hard stop.
-   - Apply none of an approved round's `optional` findings: any commit
-     needs the gates and a review again (step 10). List each in the PR body,
-     declined or deferred with a reason, or as a `low` note.
+   - `Verdict: APPROVED` ends the review. Apply, defer or decline any of
+     that round's `optional` findings, rerun the gates the edits touch, and
+     go on: those edits keep the approval, so never review again for them or
+     for the head they move. Nothing else inherits it, and an optional
+     finding never justifies other work or sets a hard stop aside.
    - Record every round's verdict, and your answer to each finding, in the
-     PR body.
+     PR body. For the approved round add its reviewed head, each optional
+     finding as implemented, deferred or declined (with a reason), that the
+     later commits touch only those findings, and the final validated head.
+     That head is the reviewed head from then on (steps 7 and 10).
    - Then run the slow lanes. A slow-lane fix gets a review of that fix
      alone.
 7. **Refresh.** Fetch. If the default branch moved, merge it in and rerun
@@ -105,7 +110,8 @@ follow only it.
    get a review of the fix alone, and push. A repo with no
    CI merges on the local gates alone.
 10. **Merge.** Every change since the approved diff was reviewed (a clean
-    merge of the default branch excepted), and the head passed its gates.
+    merge of the default branch and the approved round's optional findings
+    excepted), and the final head passed its gates.
     - Gated: say the PR is ready, with its URL and head SHA, and wait for the
       operator's explicit approval. If the head changes after that, ask again.
     - Hands-off: merge on green.
