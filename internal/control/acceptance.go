@@ -1,0 +1,61 @@
+package control
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+)
+
+// AcceptanceTask returns the acceptance task of a plan's tasks: its sole
+// terminal task, one no other task of the plan depends on, which every other
+// task blocks, directly or through others. Dependencies on tasks outside
+// tasks are ignored. The error says why there is none.
+func AcceptanceTask(tasks []Item) (string, error) {
+	if len(tasks) == 0 {
+		return "", fmt.Errorf("the plan has no tasks")
+	}
+	in := map[string]bool{}
+	for _, t := range tasks {
+		in[t.ID] = true
+	}
+	edges := map[string][]string{}
+	depended := map[string]bool{}
+	for _, t := range tasks {
+		for _, d := range t.Depends {
+			if in[d] {
+				edges[t.ID] = append(edges[t.ID], d)
+				depended[d] = true
+			}
+		}
+	}
+	var sinks []string
+	for _, t := range tasks {
+		if !depended[t.ID] {
+			sinks = append(sinks, t.ID)
+		}
+	}
+	slices.SortFunc(sinks, func(a, b string) int { return Number(a) - Number(b) })
+	switch len(sinks) {
+	case 0:
+		return "", fmt.Errorf("no task is terminal: the dependencies form a cycle")
+	case 1:
+	default:
+		return "", fmt.Errorf("%d tasks are terminal (%s): one acceptance task must depend, directly or not, on every other", len(sinks), strings.Join(sinks, ", "))
+	}
+	up := map[string]bool{}
+	stack := slices.Clone(edges[sinks[0]])
+	for len(stack) > 0 {
+		id := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		if !up[id] {
+			up[id] = true
+			stack = append(stack, edges[id]...)
+		}
+	}
+	for _, t := range tasks {
+		if t.ID != sinks[0] && !up[t.ID] {
+			return "", fmt.Errorf("%s is the only terminal task, but %s does not block it", sinks[0], t.ID)
+		}
+	}
+	return sinks[0], nil
+}

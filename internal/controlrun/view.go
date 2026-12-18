@@ -40,7 +40,7 @@ func (c *Coordinator) view(tx *control.Tx, id string, fleet reconcile.Fleet) rec
 		v.Tasks = append(v.Tasks, withSession(tx, t, fleet))
 	}
 	if len(tasks) > 0 {
-		for _, p := range lint.Items(tasks) {
+		for _, p := range lint.Plan(root, tasks) {
 			v.Lint = append(v.Lint, p.String())
 		}
 	}

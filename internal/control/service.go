@@ -158,7 +158,14 @@ func (s Service) apply(tx *Tx, a Actor, r Request) (Response, error) {
 	if err := ruleField(r); err != nil {
 		return Response{}, err
 	}
+	if err := deliveryFields(a, r); err != nil {
+		return Response{}, err
+	}
 	switch r.Op {
+	case "delivery":
+		return s.setDelivery(tx, a, r)
+	case "gates":
+		return s.setGates(tx, a, r)
 	case "plan-view":
 		return planView(tx, a, r.ID)
 	case "session-view":
@@ -300,8 +307,16 @@ func (s Service) create(tx *Tx, a Actor, r Request) (Response, error) {
 	item.ID = tx.NextID(map[string]string{"repo": "r", "plan": "p", "task": "t"}[item.Kind])
 	item.Version = 1
 	item.State = map[string]string{"repo": "active", "plan": "prepare", "task": "todo"}[item.Kind]
+	if item.Kind == "plan" {
+		if err := freezeDelivery(tx, &item); err != nil {
+			return Response{}, err
+		}
+	}
 	tx.PutItem(item)
 	if err := validateGraph(tx, item); err != nil {
+		return Response{}, err
+	}
+	if err := acceptanceGuard(tx, Root(tx, item)); err != nil {
 		return Response{}, err
 	}
 	r.ID = item.ID
@@ -354,6 +369,9 @@ func (s Service) edit(tx *Tx, a Actor, r Request) (Response, error) {
 	if err := validateGraph(tx, old); err != nil {
 		return Response{}, err
 	}
+	if err := acceptanceGuard(tx, Root(tx, old)); err != nil {
+		return Response{}, err
+	}
 	tx.AppendUpdate(a, r, "edited", old.Body, s.now())
 	return Response{Item: &old}, nil
 }
@@ -392,28 +410,6 @@ func active(tx *Tx, item Item) bool {
 		}
 	}
 	return false
-}
-
-func validSlug(s string) bool {
-	parts := strings.Split(s, "/")
-	if len(parts) != 2 {
-		return false
-	}
-	for _, p := range parts {
-		if p == "" || p == "." || p == ".." {
-			return false
-		}
-		for _, c := range p {
-			if !slugCharacter(c) {
-				return false
-			}
-		}
-	}
-	return true
-}
-
-func slugCharacter(c rune) bool {
-	return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_' || c == '-' || c == '.'
 }
 
 // Number is the unique numeric identity shared with host worktree naming.

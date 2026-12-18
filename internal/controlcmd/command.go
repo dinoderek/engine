@@ -44,7 +44,9 @@ const Usage = "engine serve\n" +
 	"engine repo add --title <name> --slug <owner/name> --remote <git-url> [--requires <cap>,…]\n" +
 	"engine repo edit <id> --version <n> --requires <cap>,…   (replaces them)\n" +
 	"engine plan|task edit <id> --version <n> --priority P0|P1|P2 (tasks also accept inherit)\n" +
-	"engine plan create --repo <id> --title <text> --body-file <path|-> [--priority P0|P1|P2]\n" +
+	"engine plan create --repo <id> --title <text> --body-file <path|-> [--priority P0|P1|P2] [--delivery task|plan]\n" +
+	"engine repo|plan delivery <id> --version <n> --delivery task|plan\n" +
+	"engine repo gates <id> --version <n> --focused <command> --full <command> [--check <name>]...   (replaces them)\n" +
 	"engine task create --repo <id> --plan <id> --title <text> --body-file <path|-> [--priority P0|P1|P2] [--harness <harness> [--api-key-name <name>]]\n" +
 	"engine plan show|list|edit|approve|state|stop <id> [--version <n>] [--state <state>]\n" +
 	"engine task show|list|edit|state <id> [--version <n>] [--state <state>] [--harness <harness> [--api-key-name <name>]]\n" +
@@ -197,6 +199,7 @@ func Parse(args []string, e Env) (control.Request, error) {
 	fs.StringVar(&depends, "depends", "", "")
 	fs.StringVar(&requires, "requires", "", "")
 	questionFlags(fs, &r)
+	deliveryDone := deliveryFlags(fs, &r)
 	var why whyFlags
 	fs.Func("why", "", why.text)
 	fs.Func("why-file", "", why.file)
@@ -212,6 +215,9 @@ func Parse(args []string, e Env) (control.Request, error) {
 	}
 	if r.Op != "ask" && (r.Choices != nil || r.Recommended != nil || r.Class != "") {
 		return r, fmt.Errorf("--choice, --recommend and --class are only for ask")
+	}
+	if err = deliveryDone(); err != nil {
+		return r, err
 	}
 	if err = ackAll(&r, *all); err != nil {
 		return r, err
@@ -267,9 +273,10 @@ func Parse(args []string, e Env) (control.Request, error) {
 // the request's.
 var taskOps = map[string]string{"complete-external": "complete-external", "merge-ready": "merge-request", "merge-extend": "merge-extend", "cleaned": "cleaned"}
 
-// lifecycleOps are the request ops of the operator's approve, stop and
-// resume, by what they act on.
-var lifecycleOps = map[string]string{"plan approve": "approve", "plan stop": "stop", "task stop": "task-stop", "task resume": "task-resume", "task move": "task-move"}
+// lifecycleOps are the request ops of the operator's approve, stop, resume,
+// move, delivery and gates, by what they act on.
+var lifecycleOps = map[string]string{"plan approve": "approve", "plan stop": "stop", "task stop": "task-stop", "task resume": "task-resume", "task move": "task-move",
+	"repo delivery": "delivery", "plan delivery": "delivery", "repo gates": "gates"}
 
 func operation(args []string) (control.Request, []string, error) {
 	r := control.Request{}
@@ -305,9 +312,10 @@ func operation(args []string) (control.Request, []string, error) {
 				return r, nil, fmt.Errorf("%s requires a task", op)
 			}
 			r.Op = taskOps[op]
-		case "approve", "stop", "resume", "move":
+		case "approve", "stop", "resume", "move", "delivery", "gates":
 			if r.Op = lifecycleOps[head+" "+op]; r.Op == "" {
-				return r, nil, fmt.Errorf("%s requires %s", op, map[string]string{"approve": "a plan", "stop": "a plan or a task", "resume": "a task", "move": "a task"}[op])
+				return r, nil, fmt.Errorf("%s requires %s", op, map[string]string{"approve": "a plan", "stop": "a plan or a task", "resume": "a task", "move": "a task",
+					"delivery": "a repository or a plan", "gates": "a repository"}[op])
 			}
 		case "edit", "state":
 			r.Op = op
