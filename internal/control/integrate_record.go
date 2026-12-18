@@ -84,6 +84,63 @@ func (s Service) ClearBranchCall(plan string, call BranchCall) error {
 	})
 }
 
+// RecordBranchFailure records that a host op on plan's branch failed with
+// no known outcome, and returns when such failures began.
+func (s Service) RecordBranchFailure(plan string) (time.Time, error) {
+	var since time.Time
+	err := s.write(func(tx *Tx) error {
+		p, err := integrationPlan(tx, plan)
+		if err != nil {
+			return err
+		}
+		if since = p.Integration.FailSince; !since.IsZero() {
+			return nil
+		}
+		in := *p.Integration
+		in.FailSince, since = s.now(), s.now()
+		p.Integration = &in
+		tx.PutItem(p)
+		return nil
+	})
+	return since, err
+}
+
+// ClearBranchFailure ends plan's spell of failed host ops: one answered.
+func (s Service) ClearBranchFailure(plan string) error {
+	return s.write(func(tx *Tx) error {
+		p, err := integrationPlan(tx, plan)
+		if err != nil || p.Integration.FailSince.IsZero() {
+			return err
+		}
+		in := *p.Integration
+		in.FailSince = time.Time{}
+		p.Integration = &in
+		tx.PutItem(p)
+		return nil
+	})
+}
+
+// RecordIntegrateFailure counts a failed integrate call of task's request
+// whose outcome was unknown, keeping why, and returns the count: a later
+// call that finds the branch where it was refuses the request past a bound.
+func (s Service) RecordIntegrateFailure(task string, request int, why string) (int, error) {
+	var n int
+	err := s.write(func(tx *Tx) error {
+		e, err := integrationEntry(tx, task, request)
+		if err != nil {
+			return err
+		}
+		e.Failures++
+		if e.FailSince.IsZero() {
+			e.FailSince = s.now()
+		}
+		e.Reason, n = why, e.Failures
+		tx.PutQueueEntry(e)
+		return nil
+	})
+	return n, err
+}
+
 // integrationPlan is plan, when it is a plan in plan delivery with its
 // integration branch; else a 404.
 func integrationPlan(tx *Tx, plan string) (Item, error) {

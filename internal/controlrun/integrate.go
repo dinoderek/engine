@@ -110,6 +110,9 @@ func (c *Coordinator) readBranch(b planBranch, local hosts.Host) (bool, error) {
 	if err != nil {
 		return false, c.hostFailed(b.v.Plan, local.Name, "read", err)
 	}
+	if err := c.answered(b); err != nil {
+		return false, err
+	}
 	switch {
 	case in.Call != nil:
 		return c.settleCall(b, *in.Call, got)
@@ -160,9 +163,24 @@ func (c *Coordinator) startCreation(b planBranch, got hostops.Branched, local ho
 // for created. A branch elsewhere is never adopted.
 func (c *Coordinator) createBranch(b planBranch, base string, local hosts.Host) (bool, error) {
 	call := control.BranchCall{Base: base, Host: local.Name}
-	got, err := remote.PlanBranch(c.Client(local), hostops.PlanBranchRequest{Repo: b.repo, Remote: b.remote, Branch: b.v.Integration.Branch, Base: base})
+	req := hostops.PlanBranchRequest{Repo: b.repo, Remote: b.remote, Branch: b.v.Integration.Branch, Base: base}
+	got, err := remote.PlanBranch(c.Client(local), req)
 	if err != nil {
 		return false, c.hostFailed(b.v.Plan, local.Name, "create", err)
+	}
+	if err := c.answered(b); err != nil {
+		return false, err
+	}
+	if got.Code == hostops.BranchBaseOutside {
+		// The default branch was rewritten past the base. A creation that
+		// landed before is still the plan's: the op checks the base first.
+		req.Base = ""
+		if got, err = remote.PlanBranch(c.Client(local), req); err != nil {
+			return false, c.hostFailed(b.v.Plan, local.Name, "read", err)
+		}
+		if got.Code == hostops.BranchPresent && got.Tip == base {
+			got.Code = hostops.BranchAlreadyCreated
+		}
 	}
 	switch got.Code {
 	case hostops.BranchCreated, hostops.BranchAlreadyCreated:
@@ -172,9 +190,8 @@ func (c *Coordinator) createBranch(b planBranch, base string, local hosts.Host) 
 			return false, err
 		}
 	default:
-		// The default branch was rewritten past the base: the next pass
-		// reads a new one.
-		c.log("integration %s: %s", b.v.Plan, got.Reason)
+		// The next pass reads a new base.
+		c.log("integration %s: %s is no longer on the default branch", b.v.Plan, base)
 	}
 	return false, c.Service.ClearBranchCall(b.v.Plan, call)
 }
@@ -214,6 +231,9 @@ func (c *Coordinator) integrateHead(b planBranch, q reconcile.QueueItem, cfg *ho
 		}
 		return c.Service.RecordIntegrateRefused(q.Task, q.Request.ID, why)
 	}
+	if q.Failures >= reconcile.GhFailures {
+		return c.failedHead(q)
+	}
 	call := control.BranchCall{Task: q.Task, Request: q.Request.ID, ExpectedTip: in.Tip, Head: ev.Head, Form: ev.Form, Host: host.Name}
 	if err := c.Service.RecordBranchCall(b.v.Plan, call); err != nil {
 		return err
@@ -222,19 +242,48 @@ func (c *Coordinator) integrateHead(b planBranch, q reconcile.QueueItem, cfg *ho
 		ExpectedTip: in.Tip, Head: ev.Head, Form: ev.Form})
 	var refused *hostops.RefusedError
 	var outdated *remote.OutdatedError
+	var unreachable *remote.UnreachableError
 	switch {
-	case errors.As(err, &outdated):
+	case errors.As(err, &outdated), errors.As(err, &refused):
+		// The host changed nothing: its setup is the operator's to fix.
 		if err := c.hostFailed(b.v.Plan, host.Name, "integrate", err); err != nil {
 			return err
 		}
 		return c.Service.ClearBranchCall(b.v.Plan, call)
-	case errors.As(err, &refused):
-		return c.Service.RecordIntegrateRefused(q.Task, q.Request.ID, refused.Reason)
+	case errors.As(err, &unreachable):
+		return c.hostFailed(b.v.Plan, host.Name, "integrate", err)
 	case err != nil:
-		c.log("integrate %s for %s: outcome unknown: %v", ev.Head, q.Task, err)
-		return nil
+		if _, err := c.Service.RecordIntegrateFailure(q.Task, q.Request.ID, err.Error()); err != nil {
+			return err
+		}
+		return c.hostFailed(b.v.Plan, host.Name, "integrate", err)
+	}
+	if err := c.answered(b); err != nil {
+		return err
 	}
 	return c.answerIntegrate(b.v.Plan, call, got)
+}
+
+// failedHead ends q's request after its integrate calls failed
+// reconcile.GhFailures times with no known outcome, each found, by a read,
+// to have left the branch where it was: its executor and the operator are
+// told why.
+func (c *Coordinator) failedHead(q reconcile.QueueItem) error {
+	why := fmt.Sprintf("integrating %s failed %d times on host %s with no known outcome: %s", q.Request.Evidence.Head, q.Failures, q.Host, q.Reason)
+	if err := c.notice(q.Task, fmt.Sprintf("integrate-failed/%d", q.Request.ID), control.NoticeOf(control.NoticeHost,
+		q.Task+" left its plan's integration queue.", why, "Check engine setup and git access on host "+q.Host+".")); err != nil {
+		return err
+	}
+	return c.Service.RecordIntegrateRefused(q.Task, q.Request.ID, why)
+}
+
+// answered ends the plan's spell of failed host ops, if one is recorded:
+// a host op on its branch replied.
+func (c *Coordinator) answered(b planBranch) error {
+	if b.v.Integration.FailSince.IsZero() {
+		return nil
+	}
+	return c.Service.ClearBranchFailure(b.v.Plan)
 }
 
 // answerIntegrate records what the integrate op replied to call. A tip the
@@ -264,13 +313,20 @@ func (c *Coordinator) answerIntegrate(plan string, call control.BranchCall, got 
 // hostFailed handles a failed host op on plan's branch. A refusal, an older
 // host's included, changed nothing and is the operator's to fix: they are
 // told once per distinct reason. Any other failure is an unknown outcome,
-// retried on the next pass.
+// settled or retried on the next pass; once such failures have lasted
+// reconcile.HostWait, the operator is told, once per spell.
 func (c *Coordinator) hostFailed(plan, host, op string, err error) error {
 	var refused *hostops.RefusedError
 	var outdated *remote.OutdatedError
 	if !errors.As(err, &refused) && !errors.As(err, &outdated) {
 		c.log("integration %s: %s on %s: outcome unknown: %v", plan, op, host, err)
-		return nil
+		since, ferr := c.Service.RecordBranchFailure(plan)
+		if ferr != nil || c.now().Sub(since) < reconcile.HostWait {
+			return ferr
+		}
+		return c.notice(plan, fmt.Sprintf("integration-failing/%d", since.Unix()), control.NoticeOf(control.NoticeHost,
+			fmt.Sprintf("%s's integration branch ops have failed for %s with no known outcome, so its integrations wait.", plan, reconcile.HostWait),
+			fmt.Sprintf("The latest, the %s on host %s: %v", op, host, err), "Check engine setup and git access on host "+host+"."))
 	}
 	return c.notice(plan, "integration-host/"+distinct(err.Error()), control.NoticeOf(control.NoticeHost,
 		fmt.Sprintf("Host %s refused the %s of %s's integration branch, so its integrations wait.", host, op, plan), err.Error(), ""))

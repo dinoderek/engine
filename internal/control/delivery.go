@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"slices"
 	"strings"
+	"time"
 )
 
 // The delivery modes: a PR per task, or one shared branch and one PR per plan.
@@ -36,8 +37,10 @@ type Integration struct {
 	Missing bool   `json:"missing,omitempty"`
 	Moved   string `json:"moved,omitempty"`
 	// Call is the coordinator's host call on the branch whose outcome is
-	// not yet recorded.
-	Call *BranchCall `json:"call,omitempty"`
+	// not yet recorded. FailSince is when the branch's host ops began to
+	// fail with no known outcome, zero once one answers.
+	Call      *BranchCall `json:"call,omitempty"`
+	FailSince time.Time   `json:"fail_since,omitzero"`
 }
 
 // Usable reports whether the plan's tasks can start from the branch and

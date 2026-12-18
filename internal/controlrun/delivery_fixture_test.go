@@ -109,6 +109,10 @@ type gitHost struct {
 	// loseNext makes the next integrate run, then lose its reply; failNext
 	// makes it fail before it runs.
 	loseNext, failNext bool
+	// failing fails every integrate before it runs, and unread every
+	// plan-branch op; refusing refuses every integrate.
+	failing, unread bool
+	refusing        string
 }
 
 func newGitHost(t *testing.T, h *host, viaSSH bool) *gitHost {
@@ -130,12 +134,18 @@ func (g *gitHost) PlanBranch(r hostops.PlanBranchRequest) (hostops.Branched, err
 	} else {
 		g.creates++
 	}
+	if g.unread {
+		return hostops.Branched{}, errors.New("fatal: could not read from remote repository")
+	}
 	return remote.PlanBranch(g.inner, r)
 }
 
 func (g *gitHost) Integrate(r hostops.IntegrateRequest) (hostops.Integrated, error) {
 	g.integrates = append(g.integrates, r)
-	if g.failNext {
+	if g.refusing != "" {
+		return hostops.Integrated{}, &hostops.RefusedError{Reason: g.refusing, Cause: hostops.CauseTransient}
+	}
+	if g.failNext || g.failing {
 		g.failNext = false
 		return hostops.Integrated{}, errors.New("connection reset before the op ran")
 	}

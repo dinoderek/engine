@@ -3,6 +3,7 @@ package control
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 // A creation call is recorded once, from a full commit, while the plan has
@@ -119,4 +120,39 @@ func TestAMovedBranchHoldsUntilFoundOrSettledByItsCall(t *testing.T) {
 	}
 	fresh := newPlan(t, d.s, d.repo.ID, "")
 	wantStatus(t, d.s.RecordBranchMoved(fresh.ID, sha('e'), "x"), 404)
+}
+
+// A spell of failed host ops keeps its start until one answers; an
+// integrate failure counts on its request's entry, keeping why.
+func TestFailedBranchOpsAreCountedFromTheirStart(t *testing.T) {
+	d := newDelivering(t)
+	first, err := d.s.RecordBranchFailure(d.plan.ID)
+	if err != nil || first.IsZero() {
+		t.Fatal(first, err)
+	}
+	d.s.Now = func() time.Time { return first.Add(time.Hour) }
+	if again, err := d.s.RecordBranchFailure(d.plan.ID); err != nil || !again.Equal(first) {
+		t.Fatalf("the spell restarted: %v, %v", again, err)
+	}
+	if err := d.s.ClearBranchFailure(d.plan.ID); err != nil || !d.item(t, d.plan.ID).Integration.FailSince.IsZero() {
+		t.Fatalf("not cleared: %v", err)
+	}
+	req := call(t, d.s, d.review(t, d.one), integrate(d.one.ID, evidence('a', 'b'))).Updates[0]
+	for want := 1; want <= 2; want++ {
+		if n, err := d.s.RecordIntegrateFailure(d.one.ID, req.ID, "connection reset"); err != nil || n != want {
+			t.Fatalf("failure %d counted %d: %v", want, n, err)
+		}
+	}
+	var e QueueEntry
+	if err := d.s.Store.Read(t.Context(), func(tx *Tx) error { e, _ = tx.QueueEntry(d.one.ID); return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if e.Failures != 2 || e.Reason != "connection reset" || e.FailSince.IsZero() {
+		t.Fatalf("entry %+v", e)
+	}
+	_, err = d.s.RecordIntegrateFailure(d.one.ID, req.ID+1, "x")
+	wantStatus(t, err, 409)
+	task := newPlan(t, d.s, d.repo.ID, DeliveryTask)
+	_, err = d.s.RecordBranchFailure(task.ID)
+	wantStatus(t, err, 404)
 }

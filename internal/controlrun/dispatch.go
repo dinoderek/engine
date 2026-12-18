@@ -254,7 +254,8 @@ func kickoff(item control.Item, at control.Attempt, reviewer hosts.TierModel, re
 // through its integration branch in.
 func deliveryKickoff(in *control.Integration) string {
 	return " Its plan is delivered through the integration branch " + in.Branch + ", and a new task branch starts from its tip " + in.Tip +
-		": deliver the reviewed commit with engine task integrate, never with a PR or merge-ready."
+		": deliver the reviewed commit with engine task integrate, never with a PR or merge-ready. " +
+		"Once integrated, tear down what you provisioned, keeping the worktree and branch, and run engine task cleaned."
 }
 
 // movedKickoff is what the kickoff adds when at follows the operator's move:
