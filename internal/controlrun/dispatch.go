@@ -22,8 +22,7 @@ import (
 // launches it where a places it.
 func (c *Coordinator) dispatch(tx *control.Tx, a reconcile.Action, cfg *hosts.Config) error {
 	item, _ := tx.Item(a.Item)
-	key := fmt.Sprintf("dispatch/%s/%d", item.ID, item.Version)
-	out, err := c.Service.Dispatch(item, a.Host, a.Harness, a.Rule, key)
+	out, err := c.Service.DispatchAt(tx, item, a.Host, a.Harness, a.Rule)
 	if err != nil {
 		return err
 	}

@@ -284,6 +284,7 @@ type Actor struct {
 
 // Request is the versioned command envelope shared by HTTP and the CLI.
 type Request struct {
+	PlanVersion   int    `json:"plan_version,omitempty"`
 	Snapshot      string `json:"snapshot,omitempty"`
 	Op            string `json:"op"`
 	Key           string `json:"key,omitempty"`

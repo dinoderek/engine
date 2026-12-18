@@ -54,6 +54,9 @@ write. A stale snapshot returns 409. Use the same procedure with
 for revert and empty unplanned plans. Completion or integration fixes the
 mode. A provisioned branch must still be at its recorded base on origin, even if no integration was acknowledged.
 
+Reservation rechecks the plan version used for placement, so a stale pass
+cannot launch under the old mode after restart.
+
 The delivery update keeps tasks, priority, waits and approval intact.
 An edited plan needs renewed approval before dispatch. Delivered tasks
 remain done and satisfy external consumers. Only remaining tasks, including
