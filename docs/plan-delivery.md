@@ -177,9 +177,10 @@ acceptance task validate and merge its plan's PR with nothing else merging.
   is granted at once, else in request order; the `final-turn` update names
   its deadline, `control.FinalTurnWait` after the grant. `final-extend
   --body <reason>` adds 45 minutes, twice per turn.
-- **Hold.** While a turn is held, the repository's merge queue merges
-  nothing and its head returns to the queue. Integrations go on. An external
-  push cannot be held off: the final PR is then behind, and refused.
+- **Hold.** While a turn is held, the repository's merge queue starts no
+  merge: a head being checked returns to the queue. Integrations go on. A
+  merge already in flight or an external push can still land: the final PR
+  is then behind, and refused.
 - **Release,** with one `final-released` update: on delivery; the task's
   stop, move, hard stop or failure; a refused final merge; `final-release
   --body <outcome>` from the task, optionally with a red gate's evidence;
@@ -196,7 +197,7 @@ evidence on it (integrate's flags but `--form`; `--base` is the
 default-branch commit it expects to merge onto). It is a 409 from any other
 task, without the turn, with a task not done, a head other than the tip, a
 tip whose recorded integrations skip an integrated commit, a focused scope,
-or evidence of another head. An integration or rework (`running`) voids it;
+or evidence of another head. An integration request or rework (`running`) voids it;
 a moved base refuses the merge. Neither keeps review: gate fully and request
 again.
 

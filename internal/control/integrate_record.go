@@ -83,8 +83,7 @@ func (s Service) RecordBranchMissing(plan, reason string) error {
 // host verified. The same request again is a no-op. A request that left the
 // queue meanwhile is still recorded, and the operator told: the commit is on
 // the branch. The plan's acceptance task is not done by its integration: it
-// goes on to deliver the plan, and a final request it made on the old tip
-// is void.
+// goes on to deliver the plan.
 func (s Service) RecordIntegrated(task string, request int, expectedTip, note string) error {
 	return s.write(func(tx *Tx) error {
 		item, req, recorded, err := integrationOf(tx, task, request)
@@ -104,8 +103,8 @@ func (s Service) RecordIntegrated(task string, request int, expectedTip, note st
 		if queued && e.Plan == plan.ID {
 			tx.DeleteQueueEntry(task)
 		}
-		text := fmt.Sprintf("Integrated %s into %s; its tip is now %s.", req.Evidence.Head, in.Branch, in.Tip) +
-			settleIntegrated(tx, item, plan, TaskIntegration{Commit: req.Evidence.Head, Base: expectedTip, Request: request})
+		text := fmt.Sprintf("Integrated %s into %s; its tip is now %s.", req.Evidence.Head, in.Branch, in.Tip)
+		settleIntegrated(tx, item, plan, TaskIntegration{Commit: req.Evidence.Head, Base: expectedTip, Request: request})
 		now := s.now()
 		u := tx.AppendUpdate(coordinatorActor, Request{ID: task, ReplyTo: request}, KindIntegrated, text, now)
 		u.Evidence = &Evidence{Source: EvidenceMachine, Base: expectedTip, Head: req.Evidence.Head, Form: req.Evidence.Form, Text: note}
@@ -147,16 +146,12 @@ func integrationOf(tx *Tx, task string, request int) (Item, Update, bool, error)
 }
 
 // settleIntegrated records in on item, now on plan's branch: any task but
-// the acceptance task is done. The acceptance task's final request, made on
-// the old tip, is void; the text it returns tells it so.
-func settleIntegrated(tx *Tx, item, plan Item, in TaskIntegration) string {
+// the acceptance task, which goes on to deliver the plan, is done.
+func settleIntegrated(tx *Tx, item, plan Item, in TaskIntegration) {
 	if acceptance, _ := AcceptanceTask(tx.ItemsOfPlan(plan.ID)); acceptance != item.ID {
 		item.State, item.Version, item.Integrated = "done", item.Version+1, &in
 		tx.PutItem(item)
-	} else if voidFinal(tx, item) {
-		return " Your final request named the old tip: request delivery again for this one."
 	}
-	return ""
 }
 
 // advanceable refuses to advance plan's tip from expectedTip with ev's head.

@@ -255,7 +255,7 @@ func (s Service) RecordFinalRefused(task string, request int, reason string) err
 			"Not delivered: "+reason+". Repair it, run the full gate and a fresh review, then request the finalisation turn again.", now)
 		if repo, held := finalHeld(tx, task, request); held {
 			releaseTurn(tx, coordinatorActor, repo, "the final merge was refused: "+reason, now)
-			repair(tx, &item)
+			repair(tx, coordinatorActor, &item, now)
 		}
 		return nil
 	})

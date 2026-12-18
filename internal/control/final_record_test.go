@@ -72,15 +72,15 @@ func TestAnIntegrationOfTheAcceptanceTaskVoidsItsRequest(t *testing.T) {
 	sync := fullGate('d')
 	sync.Base, sync.Form = sha('c'), FormSync
 	req := call(t, d.s, a, integrate(d.acc.ID, sync)).Updates[0]
+	if h := Final(d.item(t, d.repo.ID)).Holder; h == nil || h.Request != 0 || !strings.Contains(req.Body, "final request on the old tip is void") {
+		t.Fatalf("the old tip's request still stands once integration is requested: %+v", h)
+	}
 	if err := d.s.RecordIntegrated(d.acc.ID, req.ID, sha('c'), "pushed"); err != nil {
 		t.Fatal(err)
 	}
 	acc := d.item(t, d.acc.ID)
 	if acc.State != "in-review" || acc.Integrated != nil || d.item(t, d.plan.ID).Integration.Tip != sha('d') {
 		t.Fatalf("the acceptance task after its sync: %+v", acc)
-	}
-	if h := Final(d.item(t, d.repo.ID)).Holder; h == nil || h.Request != 0 || !strings.Contains(lastUpdate(t, d.s, d.acc.ID).Body, "request delivery again") {
-		t.Fatalf("the old tip's request still stands: %+v", h)
 	}
 	if err := d.s.RecordIntegrated(d.acc.ID, req.ID, sha('c'), "pushed"); err != nil {
 		t.Fatalf("a repeated record: %v", err)
@@ -298,4 +298,44 @@ func TestAnEarlierIntegrationOfTheAcceptanceTaskReplaysAsANoOp(t *testing.T) {
 	if err := d.s.RecordIntegrated(d.acc.ID, reqs[0].ID, sha('c'), "pushed"); err != nil {
 		t.Fatalf("replaying the first integration: %v", err)
 	}
+}
+
+func TestADeliveryAfterItsTurnLapsedTellsTheOperator(t *testing.T) {
+	d := newDelivering(t)
+	_, req := d.requested(t)
+	at := d.s.now().Add(FinalTurnWait)
+	d.s.Now = func() time.Time { return at }
+	sweep(t, d.s)
+	if err := d.s.RecordDelivered(d.acc.ID, req.ID, sha('c'), sha('7')); err != nil {
+		t.Fatal(err)
+	}
+	var notices []Update
+	for _, u := range call(t, d.s, op, Request{Op: "updates", ID: d.acc.ID}).Updates {
+		if u.Recipient == "operator" {
+			notices = append(notices, u)
+		}
+	}
+	if d.item(t, d.plan.ID).State != "done" || len(notices) != 1 || !strings.Contains(notices[0].Body, "no longer stood") {
+		t.Fatalf("a late delivery's notices: %+v", notices)
+	}
+}
+
+func TestABrokenRecordedHistoryRefusesTheFinalRequest(t *testing.T) {
+	d := newDelivering(t)
+	a := d.accepting(t)
+	call(t, d.s, a, finalTurn(d.acc.ID))
+	d.inReview(t, a, d.acc.ID)
+	editItem(t, d.s.Store, d.plan.ID, func(p *Item) { p.Integration.Base = sha('0') })
+	reject(t, d.s, a, finalRequest(d.acc.ID, 'c', fullGate('c')), 409)
+}
+
+func TestATaskMergeRequestTakesNoEvidence(t *testing.T) {
+	s := service(t)
+	task, worker, _ := running(t, s)
+	call(t, s, worker, Request{Op: "state", ID: task.ID, Version: itemOf(t, s, task.ID).Version, State: "in-review", Item: Item{PR: good().PR}})
+	r := ready(task.ID, good())
+	ev := fullGate('c')
+	r.Evidence = &ev
+	reject(t, s, worker, r, 400)
+	call(t, s, worker, ready(task.ID, good()))
 }

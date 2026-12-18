@@ -98,8 +98,9 @@ func turnReady(tx *Tx, item, plan Item) error {
 		return problem(409, "the finalisation turn needs the task running or in-review, not %s", item.State)
 	case !active(tx, item):
 		return problem(409, "the finalisation turn needs a current execution")
-	case OwnQuestion(tx, item.ID) > 0 || OwnQuestion(tx, plan.ID) > 0:
-		return problem(409, "operator question is unresolved")
+	case OwnQuestion(tx, plan.ID) > 0:
+		// A question on the task holds it in needs-human, refused above.
+		return problem(409, "operator question on %s is unresolved", plan.ID)
 	case plan.State != "planned" || !plan.Coordinating:
 		return problem(409, "%s is not planned and running", plan.ID)
 	case plan.Integration == nil || plan.Integration.Tip == "" || plan.Integration.Missing:
@@ -178,7 +179,7 @@ func grantNext(tx *Tx, repo Item, now time.Time) Item {
 		next.Granted, next.Deadline = now, now.Add(FinalTurnWait)
 		f.Holder = &next
 		tx.AppendUpdate(coordinatorActor, Request{ID: next.Task, ReplyTo: next.Asked}, KindFinalTurn, fmt.Sprintf(
-			"Granted %s's finalisation turn until %s: no other PR merges to its default branch meanwhile. Bring %s current with the default branch, run the full gate on its tip and request delivery with engine task merge-ready.",
+			"Granted %s's finalisation turn until %s: the merge queue starts no other merge to its default branch meanwhile, though one already in flight or an outside push can still land and leave your PR behind. Bring %s current with the default branch, run the full gate on its tip and request delivery with engine task merge-ready.",
 			repo.ID, next.Deadline.UTC().Format(time.RFC3339), next.Plan), now)
 	}
 	return putFinal(tx, repo, f)
@@ -209,14 +210,22 @@ func releaseTurn(tx *Tx, a Actor, repo Item, why string, now time.Time) (Item, U
 }
 
 // leaveFinal takes item out of its repository's turn, when it holds or
-// waits for it: its execution stopped, moved or hit a hard stop (why).
+// waits for it: its execution stopped, moved or hit a hard stop (why). A
+// waiter is told, with one update, as a holder is.
 func leaveFinal(tx *Tx, a Actor, item Item, why string, now time.Time) {
 	repo, ok := tx.Item(item.Repo)
 	if !ok || repo.Final == nil {
 		return
 	}
 	f := Final(repo)
-	f.Waiting = slices.DeleteFunc(slices.Clone(f.Waiting), func(t FinalTurn) bool { return t.Task == item.ID })
+	f.Waiting = slices.DeleteFunc(slices.Clone(f.Waiting), func(t FinalTurn) bool {
+		if t.Task != item.ID {
+			return false
+		}
+		tx.AppendUpdate(a, Request{ID: t.Task, ReplyTo: t.Asked}, KindFinalReleased,
+			fmt.Sprintf("Left the wait for %s's finalisation turn: %s. Request it again once ready.", repo.ID, why), now)
+		return true
+	})
 	repo = putFinal(tx, repo, f)
 	if f.Holder != nil && f.Holder.Task == item.ID {
 		releaseTurn(tx, a, repo, why, now)
@@ -224,7 +233,7 @@ func leaveFinal(tx *Tx, a Actor, item Item, why string, now time.Time) {
 }
 
 // voidFinal withdraws the final request standing on item's turn, if any,
-// and reports whether there was one: the candidate it named changed.
+// and reports whether there was one: the candidate it named is changing.
 func voidFinal(tx *Tx, item Item) bool {
 	repo := tx.item(item.Repo)
 	f := Final(repo)
@@ -307,14 +316,15 @@ func (s Service) releaseFinal(tx *Tx, a Actor, r Request) (Response, error) {
 	}
 	u.Evidence = ev
 	tx.PutUpdate(u)
-	repair(tx, &item)
+	repair(tx, a, &item, now)
 	return Response{Item: &item, Updates: []Update{u}}, nil
 }
 
 // repair returns an in-review acceptance task to running, to repair what
 // failed.
-func repair(tx *Tx, item *Item) {
+func repair(tx *Tx, a Actor, item *Item, now time.Time) {
 	if item.State == "in-review" {
+		withdraw(tx, a, *item, "the task returned to running, to repair", now)
 		item.State = "running"
 		item.Version++
 		tx.PutItem(*item)

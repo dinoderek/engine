@@ -263,3 +263,72 @@ func TestATurnBlocksNoOtherWorkerFields(t *testing.T) {
 	reject(t, d.s, op, Request{Op: "edit", ID: d.plan.ID, Version: d.plan.Version, Item: Item{Title: "x", Delivered: &PlanDelivery{}}}, 400)
 	reject(t, d.s, a, Request{Op: "say", ID: d.acc.ID, Body: "x", Evidence: &Evidence{}}, 400)
 }
+
+func TestANewExecutionTakesOverItsTasksTurn(t *testing.T) {
+	d := newDelivering(t)
+	a := d.accepting(t)
+	call(t, d.s, a, finalTurn(d.acc.ID))
+	if err := d.s.SetAttempt(a.Attempt, "ended", ""); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := dispatch(t, d.s, d.acc)
+	call(t, d.s, b, finalTurn(d.acc.ID))
+	h := Final(d.item(t, d.repo.ID)).Holder
+	released := kinds(t, d.s, d.acc.ID, KindFinalReleased)
+	if h == nil || h.Attempt != b.Attempt || len(released) != 1 || !strings.Contains(released[0].Body, a.Attempt+" ended") {
+		t.Fatalf("holder %+v, releases %+v", h, released)
+	}
+}
+
+func TestAWaiterThatLeavesIsToldAndNeverGranted(t *testing.T) {
+	for name, leave := range map[string]func(t *testing.T, o *delivering, b Actor){
+		"hard stop": func(t *testing.T, o *delivering, b Actor) {
+			call(t, o.s, b, Request{Op: "ask", ID: o.acc.ID, Body: "help"})
+		},
+		"stop": func(t *testing.T, o *delivering, _ Actor) { call(t, o.s, op, Request{Op: "task-stop", ID: o.acc.ID}) },
+		"own release": func(t *testing.T, o *delivering, b Actor) {
+			call(t, o.s, b, Request{Op: "final-release", ID: o.acc.ID, Body: "not ready after all"})
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			d := newDelivering(t)
+			o := d.another(t)
+			a, b := d.accepting(t), o.accepting(t)
+			if err := d.s.SetAttempt(b.Attempt, "running", "w"); err != nil {
+				t.Fatal(err)
+			}
+			call(t, d.s, a, finalTurn(d.acc.ID))
+			call(t, d.s, b, finalTurn(o.acc.ID))
+			leave(t, o, b)
+			if f := Final(d.item(t, d.repo.ID)); len(f.Waiting) != 0 {
+				t.Fatalf("%s left the waiter queued: %+v", name, f.Waiting)
+			}
+			call(t, d.s, a, Request{Op: "final-release", ID: d.acc.ID, Body: "red gate"})
+			released := kinds(t, d.s, o.acc.ID, KindFinalReleased)
+			if d.holder(t) != "" || len(released) != 1 || !strings.Contains(released[0].Body, "Left the wait") {
+				t.Fatalf("holder %q, the waiter's releases %+v", d.holder(t), released)
+			}
+		})
+	}
+}
+
+func TestAPlanQuestionStoppedPlanOrMissingBranchRefusesTheTurn(t *testing.T) {
+	for name, block := range map[string]func(t *testing.T, d *delivering){
+		"plan question": func(t *testing.T, d *delivering) {
+			call(t, d.s, op, Request{Op: "ask", ID: d.plan.ID, Body: "which way?"})
+		},
+		"plan stopped": func(t *testing.T, d *delivering) { call(t, d.s, op, Request{Op: "stop", ID: d.plan.ID}) },
+		"missing branch": func(t *testing.T, d *delivering) {
+			if err := d.s.RecordBranchMissing(d.plan.ID, "gone"); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			d := newDelivering(t)
+			a := d.accepting(t)
+			block(t, d)
+			reject(t, d.s, a, finalTurn(d.acc.ID), 409)
+		})
+	}
+}
