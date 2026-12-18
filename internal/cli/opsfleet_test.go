@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -128,11 +129,15 @@ func (f *opsFleet) start() {
 	if err != nil {
 		f.t.Fatal(err)
 	}
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	// A restart serves again where sessions were told to reach it.
+	ln, err := net.Listen("tcp", cmp.Or(strings.TrimPrefix(f.url, "http://"), "127.0.0.1:0"))
 	if err != nil {
 		f.t.Fatal(err)
 	}
-	f.store, f.url, f.token = store, "http://"+ln.Addr().String(), control.Secret()
+	f.store, f.url = store, "http://"+ln.Addr().String()
+	if f.token == "" {
+		f.token = control.Secret()
+	}
 	f.opFile = filepath.Join(f.t.TempDir(), "server-token")
 	writeFile(f.t, f.opFile, f.token+"\n")
 	client := func(h hosts.Host) remote.Client { return remote.SSH{Name: h.Name, Address: h.Address, Exec: f.ssh} }

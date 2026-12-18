@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -37,12 +38,17 @@ type ghCheck struct {
 	StartedAt  time.Time `json:"startedAt"`
 }
 
-// ghPR is a pull request of the fleet's repo.
+// ghPR is a pull request of the fleet's repo. Track makes its head follow
+// its branch on origin while it is open, as a plan's final PR does; Base,
+// main when empty, is the branch it targets, and Cross a head in a fork.
+// Merged is the commit its merge made.
 type ghPR struct {
 	Number              int
 	Branch, Head, Title string
 	Body, State         string
 	Checks              []ghCheck
+	Track, Cross        bool
+	Base, Merged        string
 }
 
 // fakeGitHub is GitHub for the fleet's one repo: its origin is a bare
@@ -56,6 +62,8 @@ type fakeGitHub struct {
 	mu     sync.Mutex
 	prs    map[int]*ghPR
 	next   int
+	// merges are the PRs merged, in order.
+	merges []int
 }
 
 // newGitHub makes the bare origin, with main holding a README and devScript.
@@ -127,9 +135,10 @@ func (g *fakeGitHub) run(args ...string) (string, error) {
 	switch {
 	case len(args) > 4 && args[0] == "pr" && args[1] == "view" && args[3] == "-R" && args[4] == g.slug:
 		return g.view(args[2])
-	case len(args) == 4 && args[0] == "api" && strings.HasPrefix(args[1], "repos/"+g.slug+"/compare/main..."):
-		head := strings.TrimPrefix(args[1], "repos/"+g.slug+"/compare/main...")
-		return g.originGit("rev-list", "--count", head+"..main") + "\n", nil
+	case len(args) == 4 && args[0] == "api" && strings.HasPrefix(args[1], "repos/"+g.slug+"/compare/"):
+		return g.compare(strings.TrimPrefix(args[1], "repos/"+g.slug+"/compare/"), args[3])
+	case len(args) > 2 && args[0] == "repo" && args[1] == "view" && args[2] == g.slug:
+		return "main\n", nil
 	case len(args) > 4 && args[0] == "pr" && args[1] == "merge" && args[4] == g.slug:
 		return g.merge(args)
 	}
@@ -145,9 +154,32 @@ func (g *fakeGitHub) view(number string) (string, error) {
 	if !ok {
 		return "", fmt.Errorf("gh pr view %s: no pull request", number)
 	}
-	data, err := json.Marshal(map[string]any{"state": p.State, "headRefOid": p.Head, "baseRefName": "main", "mergeable": "MERGEABLE",
-		"mergeStateStatus": "CLEAN", "reviewDecision": "", "statusCheckRollup": p.Checks, "title": p.Title, "body": p.Body})
+	owner, name, _ := strings.Cut(g.slug, "/")
+	data, err := json.Marshal(map[string]any{"state": p.State, "headRefOid": g.headOf(p), "baseRefName": cmp.Or(p.Base, "main"), "mergeable": "MERGEABLE",
+		"mergeStateStatus": "CLEAN", "reviewDecision": "", "statusCheckRollup": p.Checks, "title": p.Title, "body": p.Body,
+		"headRefName": p.Branch, "isCrossRepository": p.Cross, "headRepository": map[string]string{"name": name},
+		"headRepositoryOwner": map[string]string{"login": owner}, "mergeCommit": map[string]string{"oid": p.Merged}})
 	return string(data), err
+}
+
+// headOf is the PR's head: while a tracking PR is open, its branch's tip on
+// origin. g.mu is held.
+func (g *fakeGitHub) headOf(p *ghPR) string {
+	if !p.Track || p.State != "OPEN" {
+		return p.Head
+	}
+	out, _ := g.f.hosts[g.f.names[0]].run(g.origin, nil, "git", "rev-parse", "--verify", "--quiet", "refs/heads/"+p.Branch)
+	return strings.TrimSpace(out)
+}
+
+// compare answers the compare API's a...b: behind_by is the commits of a
+// that b lacks, ahead_by those of b that a lacks.
+func (g *fakeGitHub) compare(span, field string) (string, error) {
+	a, b, _ := strings.Cut(span, "...")
+	if field == ".behind_by" {
+		a, b = b, a
+	}
+	return g.originGit("rev-list", "--count", a+".."+b) + "\n", nil
 }
 
 // merge squashes the PR's head onto main: a new commit with the head's tree,
@@ -157,10 +189,10 @@ func (g *fakeGitHub) merge(args []string) (string, error) {
 	flag := func(name string) string { return args[slices.Index(args, name)+1] }
 	g.mu.Lock()
 	p := g.prs[n]
-	open := p != nil && p.State == "OPEN" && p.Head == flag("--match-head-commit")
+	open := p != nil && p.State == "OPEN" && g.headOf(p) == flag("--match-head-commit")
 	head := ""
 	if open {
-		head = p.Head
+		head = g.headOf(p)
 	}
 	g.mu.Unlock()
 	if !open || !slices.Contains(args, "--squash") {
@@ -173,6 +205,7 @@ func (g *fakeGitHub) merge(args []string) (string, error) {
 	_ = os.Remove(msg)
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	p.State = "MERGED"
+	p.State, p.Head, p.Merged = "MERGED", head, commit
+	g.merges = append(g.merges, n)
 	return "", nil
 }
