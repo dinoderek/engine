@@ -44,8 +44,8 @@ func PRNumber(url string) int {
 }
 
 // mergeRequest records a worker's merge request for its own task and puts
-// the task in its repository's merge queue. A task already queued keeps its
-// place with the new head, and a head is checked again at once.
+// the task in its repository's merge queue. A refreshed task rejoins at the back.
+// Other requests keep their place and are due immediately.
 func (s Service) mergeRequest(tx *Tx, a Actor, r Request) (Response, error) {
 	if a.Role != "worker" {
 		return Response{}, problem(403, "only the task's execution can request its merge")
@@ -72,13 +72,10 @@ func (s Service) mergeRequest(tx *Tx, a Actor, r Request) (Response, error) {
 	u.Merge = &m
 	tx.PutUpdate(u)
 	e, queued := tx.QueueEntry(item.ID)
-	if !queued {
+	if !queued || e.Phase == QueueRefresh {
 		e = QueueEntry{Task: item.ID, Repo: item.Repo, Seq: u.ID, Phase: QueueWaiting}
 	}
 	e.Request, e.PR, e.Head, e.CheckedAt, e.WaitSince, e.Reason = u.ID, m.PR, m.Head, time.Time{}, time.Time{}, ""
-	if e.Phase == QueueRefresh {
-		e.Phase, e.TurnAt, e.Extensions = QueueCheck, time.Time{}, 0
-	}
 	tx.PutQueueEntry(e)
 	return Response{Updates: []Update{u}, Queue: []QueueEntry{e}}, nil
 }

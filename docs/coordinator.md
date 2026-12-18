@@ -23,11 +23,9 @@ Operator-only `engine attempt reconcile <id> <evidence>` applies the vanish and 
 
 ## Merge queue
 
-Each repository has one merge queue across its plans. `engine task merge-ready` queues the in-review PR at its reviewed, pushed head; a later request keeps its place.
+Each repository makes one merge call per pass across plans, on the task host with its GitHub credential. Only coordinated, in-review tasks without an open question qualify. Fresh `merge-ready` requests for reviewed, gated commits go in request order. Pending checks, unknown mergeability and host failures yield immediately. Retries become eligible `CheckEvery` after the last call, even across restarts. The earliest eligible time wins, with request order breaking ties.
 
-Only the queue's head is called: the first eligible entry in request order (in-review, coordinated, no unresolved question of its own). It stays head until it merges or leaves; an entry that stops being eligible keeps its place, uncalled. The head is called through its task host's `merge` op, since the server has no GitHub credential: at once when it becomes head or requests again, then once per `CheckEvery`; a restart adds no call. A merge marks the task done with its PR. A head that is behind, conflicting or moved gets `merge-turn`, waking the executor to refresh and request again. A closed or branch-ruled head ends `merge-refused` and tells the operator; a red one ends `merge-refused` silently. A PR merged elsewhere is done, and the operator told.
-
-During `merge-turn`, the task's executor can run `engine task merge-extend <task> --body <reason>` before expiry. Two 45-minute extensions keep the head for up to 135 minutes. A `merge-extended` update records the reason and new deadline. Resubmitting or losing the head clears extensions.
+A behind, conflicting or moved head gets `merge-turn`. Others can merge throughout refresh. The executor can extend its refresh deadline twice by 45 minutes with `engine task merge-extend <task> --body <reason>` before expiry. Each grant records `merge-extended`. After refresh, `merge-ready` rejoins at the back. A closed or branch-blocked PR ends `merge-refused` and tells the operator. Red checks refuse silently. An external merge completes the task and tells the operator.
 
 **After the merge**, the `merged` update gives the session a cleanup turn, ending in `engine task cleaned`. Idle after it, the session is released (`--left` stays on the task's thread, unaddressed); without a cleanup, once idle `CleanupWait` after the merge (at once if its window is gone), telling the operator where it ran. Busy at `CleanupCap`, it is released if cleaned, else noticed. Other done tasks' sessions go once idle 10 minutes. Releasing a running background job notices.
 

@@ -51,6 +51,8 @@ func inState(q QueueItem, s string) QueueItem { q.State = s; return q }
 
 func TestDecideQueue(t *testing.T) {
 	waitingQ, check := control.QueueWaiting, control.QueueCheck
+	recent := queued(4, 4, waitingQ)
+	recent.Request.At = t0
 	for _, c := range []struct {
 		name    string
 		entries []QueueItem
@@ -64,9 +66,12 @@ func TestDecideQueue(t *testing.T) {
 		{"nothing is eligible", []QueueItem{asked(queued(3, 1, waitingQ))}, nil},
 		{"the head is merged; an earlier entry never preempts it", []QueueItem{queued(3, 3, waitingQ), queued(2, 9, check)}, []string{"merge t2"}},
 		{"a head never checked is called at once", []QueueItem{queued(2, 2, check)}, []string{"merge t2"}},
-		{"a head checked within the interval is not called", []QueueItem{checked(queued(2, 2, check), CheckEvery-time.Second)}, nil},
+		{"a head checked within the interval is not called", []QueueItem{checked(queued(2, 2, check), CheckEvery-time.Second)}, []string{"queue t2 queued"}},
 		{"a head is called again once the interval passes", []QueueItem{checked(queued(2, 2, check), CheckEvery)}, []string{"merge t2"}},
-		{"waiting entries are never called", []QueueItem{checked(queued(2, 2, check), time.Second), queued(3, 3, waitingQ), queued(4, 4, waitingQ)}, nil},
+		{"an overdue retry precedes new arrivals", []QueueItem{checked(queued(2, 2, waitingQ), CheckEvery+time.Minute), recent}, []string{"queue t2 check"}},
+		{"earlier ready work precedes a retry", []QueueItem{checked(queued(2, 2, waitingQ), CheckEvery), queued(3, 3, waitingQ)}, []string{"queue t3 check"}},
+		{"oldest retry goes first", []QueueItem{checked(queued(2, 2, waitingQ), CheckEvery), checked(queued(3, 3, waitingQ), 2*CheckEvery)}, []string{"queue t3 check"}},
+		{"pending checks yield", []QueueItem{checked(queued(2, 2, waitingQ), time.Second), queued(3, 3, waitingQ), queued(4, 4, waitingQ)}, []string{"queue t3 check"}},
 		{"a head that gets a question gives up the head and keeps its place", []QueueItem{asked(queued(2, 2, check)), queued(3, 3, waitingQ)}, []string{"queue t2 queued"}},
 		{"a head whose root stops gives up the head", []QueueItem{stopped(queued(2, 2, check))}, []string{"queue t2 queued"}},
 		{"a head refreshing in time is left alone", []QueueItem{turned(queued(2, 2, check), TurnWait-time.Second)}, nil},
@@ -113,20 +118,20 @@ func TestAnswerRoutesEveryMergeOutcome(t *testing.T) {
 		{"red refuses it for the executor", head, said(hostops.CodeRed, "check test"), "queue t2 end merge-refused"},
 		{"closed refuses it and tells the operator", head, said(hostops.CodeClosed, "closed"), "queue t2 end merge-refused notice"},
 		{"a branch rule refuses it and tells the operator", head, said(hostops.CodeBlocked, "review"), "queue t2 end merge-refused notice"},
-		{"checks pending in time wait", head, said(hostops.CodePendingChecks, "running"), "queue t2 check"},
+		{"checks pending in time wait", head, said(hostops.CodePendingChecks, "running"), "queue t2 queued"},
 		{"checks pending too long refuse it", headFor(head, ChecksWait), said(hostops.CodePendingChecks, "running"), "queue t2 end merge-refused notice"},
-		{"a recent request restarts the checks wait", recent, said(hostops.CodePendingChecks, "running"), "queue t2 check"},
-		{"unknown mergeability starts its wait", head, said(hostops.CodePendingMergeable, "?"), "queue t2 check"},
-		{"unknown mergeability in time waits", early, said(hostops.CodePendingMergeable, "?"), "queue t2 check"},
+		{"a recent request restarts the checks wait", recent, said(hostops.CodePendingChecks, "running"), "queue t2 queued"},
+		{"unknown mergeability starts its wait", head, said(hostops.CodePendingMergeable, "?"), "queue t2 queued"},
+		{"unknown mergeability in time waits", early, said(hostops.CodePendingMergeable, "?"), "queue t2 queued"},
 		{"unknown mergeability too long refuses it", unknown, said(hostops.CodePendingMergeable, "?"), "queue t2 end merge-refused notice"},
-		{"an unreachable host starts its wait", head, Probe{Unreachable: true}, "queue t2 check"},
-		{"an unreachable host in time waits", briefly, Probe{Unreachable: true}, "queue t2 check"},
+		{"an unreachable host starts its wait", head, Probe{Unreachable: true}, "queue t2 queued"},
+		{"an unreachable host in time waits", briefly, Probe{Unreachable: true}, "queue t2 queued"},
 		{"an unreachable host too long refuses it", away, Probe{Unreachable: true}, "queue t2 end merge-refused notice"},
-		{"a gh failure is counted", head, Probe{Err: "gh: auth"}, "queue t2 check"},
+		{"a gh failure is counted", head, Probe{Err: "gh: auth"}, "queue t2 queued"},
 		{"repeated gh failures refuse it", failing, Probe{Err: "gh: auth"}, "queue t2 end merge-refused notice"},
-		{"a good reply clears the failures", recovered, said(hostops.CodePendingChecks, "running"), "queue t2 check"},
+		{"a good reply clears the failures", recovered, said(hostops.CodePendingChecks, "running"), "queue t2 queued"},
 		{"a missing host refuses it", head, Probe{Missing: true}, "queue t2 end merge-refused notice"},
-		{"an unreadable reply waits like pending checks", head, Probe{}, "queue t2 check"},
+		{"an unreadable reply waits like pending checks", head, Probe{}, "queue t2 queued"},
 		{"an unreadable reply is bounded too", headFor(head, ChecksWait), Probe{}, "queue t2 end merge-refused notice"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -150,7 +155,9 @@ func TestQueueStepsCarryTheirTimes(t *testing.T) {
 	if turn.To.TurnAt != t0 || turn.To.CheckedAt != t0 || !strings.Contains(turn.Text, "main moved") || !strings.Contains(turn.Text, "merge-ready") {
 		t.Errorf("turn %+v", turn)
 	}
-	promote := DecideQueue(QueueView{Now: t0, Entries: []QueueItem{queued(3, 3, control.QueueWaiting)}})[0].Step
+	fresh := queued(3, 3, control.QueueWaiting)
+	fresh.HeadAt = time.Time{}
+	promote := DecideQueue(QueueView{Now: t0, Entries: []QueueItem{fresh}})[0].Step
 	if promote.To.HeadAt != t0 || promote.From.Phase != control.QueueWaiting || !promote.To.CheckedAt.IsZero() {
 		t.Errorf("promotion %+v", promote)
 	}

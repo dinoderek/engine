@@ -54,8 +54,8 @@ Follow the `build` skill, hands-off, with these changes replacing its merge step
   you never merge or wait for a lock. Once the PR is `in-review`, reviewed and
   pushed:
   1. Send the rulings digest, if any (below), once. Approval the repo or card requires: `engine ask` before the request.
-  2. Request the merge only when `gh pr checks` shows nothing pending, and
-     never edit the PR body after `merge-ready`: it becomes the merge commit
+  2. Request the merge only when `gh pr checks` shows nothing pending
+     or failed and the branch is current. After requesting, never edit the PR body after `merge-ready`: it becomes the merge commit
      body. `engine task merge-ready <task> --pr <url> --head <full-sha>
      --method <the repo's merge method> --verdict APPROVED`, then end your
      turn. The merge guard refuses `gh pr merge`.
@@ -69,12 +69,12 @@ Follow the `build` skill, hands-off, with these changes replacing its merge step
        by its post-merge cleanup rules, **except your worktree and branch,
        which the release removes**, and do nothing else; run `engine task
        cleaned <task> [--left <what remains>]`; end your turn.
-     - `merge-turn`: your turn. Redo step 7, push, then request again for
+     - `merge-turn`: others can merge. Redo step 7, push, then request again for
        the new head by the deadline. If gates or review may overrun, run
        `engine task merge-extend <task> --body "<reason>"` before expiry,
        including before a long blocking command. Each call adds 45 minutes,
-       twice at most per turn. Check the returned deadline. An extension
-       keeps your place and still requires the full refresh and `merge-ready`.
+       twice at most per turn. Check the returned deadline. Only the deadline moves.
+       Rejoin at the back with `merge-ready` once current and green.
      - `merge-refused`: the entry has ended. Act on its reason (a red check, a
        closed PR, a timeout, a branch rule to ask the operator about), then
        request again. For a host or `gh` failure the operator is told: end your

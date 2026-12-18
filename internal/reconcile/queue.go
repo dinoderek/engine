@@ -65,42 +65,61 @@ type Probe struct {
 	Missing bool
 }
 
-// DecideQueue is one pass over a repository's queue. It keeps the head, or
-// picks the first eligible entry, and returns the steps that change entries
-// first; with none, the head's merge call when one is due. Waiting entries
-// are never called. A head that stops being eligible gives up the head and
-// keeps its place.
+// DecideQueue reserves one host call at a time. Refresh deadlines and retry
+// timers belong to individual entries and never reserve the repository.
 func DecideQueue(v QueueView) []Action {
-	head := -1
-	for i, q := range v.Entries {
-		if q.Phase != control.QueueWaiting {
-			head = i
+	var candidate *QueueItem
+	for i := range v.Entries {
+		q := &v.Entries[i]
+		if !q.eligible() {
+			if q.Phase != control.QueueWaiting || !q.CheckedAt.IsZero() {
+				to := unheaded(q.QueueEntry)
+				return []Action{step(*q, control.QueueStep{To: &to})}
+			}
+			continue
 		}
-	}
-	if head >= 0 && !v.Entries[head].eligible() {
-		q := v.Entries[head]
-		to := unheaded(q.QueueEntry)
-		return []Action{step(q, control.QueueStep{To: &to})}
-	}
-	if head < 0 {
-		for _, q := range v.Entries {
-			if q.eligible() {
-				to := q.QueueEntry
-				to.Phase, to.HeadAt = control.QueueCheck, v.Now
-				return []Action{step(q, control.QueueStep{To: &to})}
+		switch q.Phase {
+		case control.QueueRefresh:
+			if v.Now.Sub(q.TurnAt) >= q.TurnWindow() {
+				return []Action{giveUp(*q, "it was not refreshed within "+q.TurnWindow().String()+" of its turn",
+					"Merge the default branch in, rerun the gates and the fresh review and push")}
+			}
+		case control.QueueCheck:
+			if q.due(v.Now) {
+				return []Action{{Kind: Merge, Item: q.Task, Host: q.Host, Entry: q.QueueEntry, Request: q.Request}}
+			}
+			// A persisted check may still be waiting for its retry.
+			to := q.QueueEntry
+			to.Phase = control.QueueWaiting
+			return []Action{step(*q, control.QueueStep{To: &to})}
+		case control.QueueWaiting:
+			if q.due(v.Now) && (candidate == nil || q.readyAt().Before(candidate.readyAt())) {
+				candidate = q
 			}
 		}
+	}
+	if candidate == nil {
 		return nil
 	}
-	q := v.Entries[head]
-	switch {
-	case q.Phase == control.QueueRefresh && v.Now.Sub(q.TurnAt) >= q.TurnWindow():
-		return []Action{giveUp(q, "it was not refreshed within "+q.TurnWindow().String()+" of its turn",
-			"Merge the default branch in, rerun the gates and the fresh review and push")}
-	case q.Phase == control.QueueCheck && (q.CheckedAt.IsZero() || v.Now.Sub(q.CheckedAt) >= CheckEvery):
-		return []Action{{Kind: Merge, Item: q.Task, Host: q.Host, Entry: q.QueueEntry, Request: q.Request}}
+	to := candidate.QueueEntry
+	to.Phase = control.QueueCheck
+	if to.HeadAt.IsZero() {
+		to.HeadAt = v.Now
 	}
-	return nil
+	return []Action{step(*candidate, control.QueueStep{To: &to})}
+}
+
+// readyAt orders retries alongside new arrivals so neither can starve.
+// Equal times retain the queue's request order.
+func (q QueueItem) readyAt() time.Time {
+	if q.CheckedAt.IsZero() {
+		return q.Request.At
+	}
+	return q.CheckedAt.Add(CheckEvery)
+}
+
+func (q QueueItem) due(now time.Time) bool {
+	return q.CheckedAt.IsZero() || now.Sub(q.CheckedAt) >= CheckEvery
 }
 
 func step(q QueueItem, s control.QueueStep) Action {
@@ -133,6 +152,7 @@ func leftQueue(q QueueItem, why string) control.Parts {
 // for, if any.
 func Answer(now time.Time, q QueueItem, p Probe) []Action {
 	to := q.QueueEntry
+	to.Phase = control.QueueWaiting
 	to.CheckedAt, to.FailSince, to.Failures = now, time.Time{}, 0
 	switch {
 	case p.Missing:
@@ -188,7 +208,7 @@ func answerHead(now time.Time, q QueueItem, to control.QueueEntry, r hostops.Mer
 	case hostops.CodeBehind, hostops.CodeConflict, hostops.CodeHeadMoved:
 		to.Phase, to.TurnAt, to.WaitSince, to.Reason = control.QueueRefresh, now, time.Time{}, r.Reason
 		return []Action{step(q, control.QueueStep{To: &to, Kind: control.MergeTurn, Text: fmt.Sprintf(
-			"Your turn in the merge queue: %s. Merge the default branch in, rerun the gates and the fresh review, push, then run engine task merge-ready for the new head within %s (by %s). If needed before expiry, run engine task merge-extend %s --body <reason> up to %d times for %s each.",
+			"Other PRs may merge while you refresh: %s. Merge the default branch in, rerun the gates and the fresh review, push, then run engine task merge-ready for the new head within %s (by %s). If needed before expiry, run engine task merge-extend %s --body <reason> up to %d times for %s each.",
 			r.Reason, TurnWait, now.Add(TurnWait).UTC().Format(time.RFC3339), q.Task, control.MaxTurnExtensions, TurnWait)})}
 	}
 	return []Action{refused(q, r)}

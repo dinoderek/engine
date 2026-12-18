@@ -39,9 +39,9 @@ with your claude.ai account (`/login`): Remote Control rejects API keys and
 `setup-token`. Sign in to Codex (`codex login`). Setup copies the Mac's
 engine commit and Claude plugin version to the other hosts: update both here
 first. It installs and updates the Codex plugin, through `codex plugin`, in
-engine's Codex home and yours (embedded sessions that cannot join engine's daemon use yours). Codex runs the
-plugin's hooks in a session engine did not launch only once reviewed: review them in
-one after each install or update.
+engine's Codex home and yours (embedded sessions that cannot join engine's daemon use yours).
+
+**After every plugin install or update**, including `engine upgrade`, check hook trust on each Codex host before dispatch. In a trusted checkout, start fresh sessions with `codex` and with `CODEX_HOME="$HOME/.local/share/engine/codex" codex`. In each, open `/hooks`, review the Engine commands and trust the expected changes. Repeat for any named key home in use. Verify in a fresh session that a tool call runs without a hook approval warning. An existing window can show no pending approvals while calls still fail.
 
 **Every other host: `engine setup --host <name>`**, run from the Mac and safe
 to rerun. It brings the host to the Mac's pushed engine commit, plugin and
