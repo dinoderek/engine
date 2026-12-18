@@ -5,7 +5,7 @@
 ## Shape
 
 - **Stateless.** Each pass derives everything from the server's records and each host's tmux sessions, observations, run directories and readiness.
-- **One pass** runs every 30 seconds and once at start, first starting waiting plans, then reading every host's `status` (`internal/reconcile`). Passes run the queues first; the session view reuses those reads (`dashboard.md`). Stopping coordination leaves sessions running.
+- **One pass** runs every 30 seconds and once at start, first starting waiting plans, then reading every host's `status` (`internal/reconcile`). Passes run the queues first; the session view reuses those reads (`dashboard.md`). To change a plan's integration pass, load `plan-integration.md`. Stopping coordination leaves sessions running.
 
 Load `hosts-and-sessions.md` ("Placement") for harness scoring and host eligibility; `session-signals.md` for liveness, stalls and limits.
 

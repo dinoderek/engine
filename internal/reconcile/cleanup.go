@@ -7,8 +7,8 @@ import (
 	"github.com/dinoderek/engine/internal/control"
 )
 
-// reaps releases each done task's session: a merged task's by the cleanup
-// rule (afterMerge), any other once it has been idle StallWait.
+// reaps releases each done task's session: a merged or integrated task's by
+// the cleanup rule (afterMerge), any other once it has been idle StallWait.
 func reaps(v View) []Action {
 	var acts []Action
 	for _, t := range v.Tasks {
@@ -63,12 +63,12 @@ func releaseAfterMerge(v View, t Item) ([]Action, bool) {
 	case t.Cleaned != nil && (!busy || since >= CleanupCap):
 		return releaseCleaned(t, busy), true
 	case t.Cleaned == nil && (!s.Live || s.Idle() && s.ResetsAt <= 0 && since >= CleanupWait):
-		a := release(t, "its task is merged")
+		a := release(t, "its task is "+t.landed())
 		return []Action{told(a, "uncleaned/"+t.Current.ID, control.NoticeOf(control.NoticeSession,
-			fmt.Sprintf("%s was released without confirming cleanup after %s merged.", s.Name, t.ID), where(s), ""))}, true
+			fmt.Sprintf("%s was released without confirming cleanup after %s %s.", s.Name, t.ID, t.landed()), where(s), ""))}, true
 	case busy && since >= CleanupCap:
 		return []Action{notice(t, "cleanup-busy/"+t.Current.ID, control.NoticeOf(control.NoticeSession,
-			fmt.Sprintf("%s on host %s is still in a turn %s after %s merged, without confirming cleanup.", s.Name, s.Host, CleanupCap, t.ID),
+			fmt.Sprintf("%s on host %s is still in a turn %s after %s %s, without confirming cleanup.", s.Name, s.Host, CleanupCap, t.ID, t.landed()),
 			"It is released once it goes idle.", ""))}, false
 	}
 	return nil, false
@@ -82,17 +82,17 @@ func releaseAfterMerge(v View, t Item) ([]Action, bool) {
 // release and addressed to no one.
 func releaseCleaned(t Item, busy bool) []Action {
 	s := *t.Session
-	a := release(t, "its task is merged and cleaned up")
+	a := release(t, "its task is "+t.landed()+" and cleaned up")
 	var acts []Action
 	if t.Cleaned.Left != "" {
 		left := notice(t, "cleaned/"+t.Current.ID, control.NoticeOf(control.NoticeCleanup,
-			fmt.Sprintf("%s cleaned up after %s merged, but left something on host %s.", s.Name, t.ID, s.Host), t.Cleaned.Left, ""))
+			fmt.Sprintf("%s cleaned up after %s %s, but left something on host %s.", s.Name, t.ID, t.landed(), s.Host), t.Cleaned.Left, ""))
 		left.Thread = true
 		acts = append(acts, left)
 	}
 	if busy {
 		a = told(a, "cleaned-busy/"+t.Current.ID, control.NoticeOf(control.NoticeSession,
-			fmt.Sprintf("%s was released still in a turn %s after %s merged, after reporting its cleanup.", s.Name, CleanupCap, t.ID), "", ""))
+			fmt.Sprintf("%s was released still in a turn %s after %s %s, after reporting its cleanup.", s.Name, CleanupCap, t.ID, t.landed()), "", ""))
 	}
 	return append(acts, a)
 }
@@ -102,12 +102,25 @@ func where(s Session) string {
 	return fmt.Sprintf("host %s, worktree %s, branch %s", s.Host, cmp.Or(s.Worktree, "unknown"), cmp.Or(s.Branch, "unknown"))
 }
 
+// landed is how a done task's change landed: integrated into its plan's
+// branch, or merged.
+func (t Item) landed() string {
+	if t.Integrated != nil {
+		return "integrated"
+	}
+	return "merged"
+}
+
 // release closes t's session. One that only a background job keeps busy
 // is closed with that job still running, so the operator is told. A done
-// task's release also runs the repo's own worktree release.
+// task's release also runs the repo's own worktree release, except an
+// integrated task's, which keeps its worktree and branch until its plan is
+// delivered.
 func release(t Item, why string) Action {
 	s := *t.Session
-	a := Action{Kind: Release, Item: t.ID, Attempt: t.Current.ID, Session: s, Text: why, Done: t.Kind == "task" && t.State == "done", Head: t.MergedHead}
+	integrated := t.Kind == "task" && t.Integrated != nil
+	a := Action{Kind: Release, Item: t.ID, Attempt: t.Current.ID, Session: s, Text: why,
+		Done: t.Kind == "task" && t.State == "done" && !integrated, Keep: integrated, Head: t.MergedHead}
 	if s.Background {
 		a.Key = "released/" + t.Current.ID
 		a.Parts = control.NoticeOf(control.NoticeSession, fmt.Sprintf("%s was released, with a background job still running.", s.Name),

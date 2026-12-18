@@ -101,9 +101,12 @@ func (s Service) conversion(tx *Tx, p Item) Conversion {
 		c.block("delivery is fixed after integration or completion")
 	}
 	if in := p.Integration; in != nil && in.Base != "" && !in.Integrated() {
-		if in.Missing || in.Tip != in.Base || s.BranchTip == nil || s.BranchTip(repo, in.Branch) != in.Base {
+		if !in.Usable() || in.Tip != in.Base || s.BranchTip == nil || s.BranchTip(repo, in.Branch) != in.Base {
 			c.block("integration branch unread or no longer at its base")
 		}
+	}
+	if p.Integration != nil && p.Integration.Call != nil {
+		c.block("unrecorded branch call outcome")
 	}
 	if c.ApprovalRequired {
 		if _, ok := tx.LatestUpdate(p.ID, "approve"); ok {

@@ -1,28 +1,21 @@
 # Plan delivery
 
-> **Owns:** the delivery modes and how one is selected, the gate contract, the acceptance rule, a plan's integration branch with the host ops that create and advance it, how its final PR is bound, the finalisation turn, the final request and delivery. **Not here:** server records, API and credentials in general (`control-server.md`), dispatch, the merge queue, how the coordinator reaches a host and the envelope every op replies in (`coordinator.md`).
+> **Owns:** delivery modes, gates, acceptance, integration branch operations, finalisation and delivery. **Not here:** API and credentials (`control-server.md`), dispatch, queues and host transport (`coordinator.md`).
 
 ## Modes
 
-- **Task delivery**, the default: each task merges its own PR.
-- **Plan delivery:** a plan with a frozen gate contract, an integration
-  branch name and the acceptance rule below. Its tasks request integration
-  into the branch, a queue no coordinator pass runs; only the acceptance
-  task's `merge-ready`, the final request, merges. If you are changing
-  integration requests or what an integrated task satisfies, load
-  `plan-integration.md`.
+Task delivery merges one PR per task. Plan delivery integrates tasks on a
+shared branch. Only the acceptance task requests the final merge. For
+integration requests, coordinator processing or dependency semantics, load
+`plan-integration.md`.
 
-A repository's `delivery` is the default for its new plans. A plan stores its
-own, frozen at creation: `plan create --delivery`, else its repository's. A
-repository or plan stored without the field is task delivery. Changing a
-repository's default never changes an existing plan.
-
-The fields are JSON on the item, with no schema change: an older server reads
-such a plan as task delivery, and drops the fields when it next writes it.
+Creation freezes the repository default unless overridden. Missing fields
+mean task delivery. Older servers treat plans as task delivery and drop
+delivery fields on write.
 
 ## Commands
 
-All are operator-only and take `--version`; a stale one is a 409.
+Operator only. Changes require `--version` (409 if stale).
 
 | Command | Does |
 | --- | --- |
@@ -46,7 +39,7 @@ approval, acceptance, gates, branch and blockers. Stop active dispatch with
 `engine plan stop <plan>` and let sessions finish. A waiting plan already
 has dispatch off. Stopping it clears its waits.
 
-Resolve questions and queued work first. Running, in-review or blocked
+Resolve questions, queued work and unrecorded branch call outcomes first. Running, in-review or blocked
 tasks, active attempts and any recorded PR on unfinished work prevent
 conversion. Check cards for task PR and merge directions. Common phrases
 block conversion until edited. For each remaining attempt that could have
@@ -106,17 +99,22 @@ becomes the new one. To add any other task, edit the plan: it returns to
 The server allocates a plan's integration branch name when plan delivery is
 first selected, as `engine-delivery/<plan>-<8 hex digits>`, a namespace no
 task branch uses, and the plan keeps it through mode changes. Only the
-coordinator records its base and tip (`plan-integration.md`). No
-coordinator pass calls the host ops below.
+coordinator records its base and tip (`plan-integration.md`).
+
+Once the plan is `planned`, the coordinator's pass creates the branch
+from its own host before any of the plan's tasks starts; the planner
+needs none. It reads the branch, records a creation at the default
+branch's commit the read reports, then creates it. A creation whose reply
+was lost is made again: the op takes a branch at its base as created. A
+branch at any other commit is never adopted: the plan's tasks wait, the
+operator is told once, and the creation starts again once the name is
+free.
 
 ### Host ops
 
-Only the coordinator advances a plan's integration branch, through two host
-ops (`internal/hostops`), run in process or over SSH (`internal/remote`)
-with the same replies. Each op works in engine's control clone of the repo,
-under the clone's lock, and reads the branch on `origin` afresh before
-acting. No push ever forces past another tip: each carries a lease from the
-tip the op expects, or from no branch at all.
+The coordinator uses `internal/hostops` locally or over SSH
+(`internal/remote`). Both operations lock the control clone and reread
+origin. Pushes require a lease on the expected tip or absence.
 
 - **Outcomes.** Every decided outcome is a reply `code`, with the branch's
   `tip` when it has one and a `reason`, and exits 0. A malformed request is
@@ -131,7 +129,8 @@ tip the op expects, or from no branch at all.
 #### `plan-branch --repo <r> --branch <b> [--base <sha>]`
 
 With a base, it creates the branch at that commit, which must be on
-`origin`'s default branch after a fetch. Without one, it reads the tip.
+`origin`'s default branch after a fetch. Without one, it reads the tip,
+and replies the default branch's commit as `default`.
 
 | Code | When |
 | --- | --- |
