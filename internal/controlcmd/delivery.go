@@ -3,8 +3,10 @@ package controlcmd
 import (
 	"flag"
 	"fmt"
+	"strings"
 
 	"github.com/dinoderek/engine/internal/control"
+	"github.com/dinoderek/engine/internal/session"
 )
 
 // deliveryFlags reads --delivery, for plan create and repo or plan
@@ -36,5 +38,18 @@ func deliveryFlags(fs *flag.FlagSet, r *control.Request) func() error {
 			r.Item.Gates = &gates
 		}
 		return nil
+	}
+}
+
+// branchTip reads the configured remote without creating or syncing a clone.
+func branchTip(home string, run session.RunFunc) func(control.Item, string) string {
+	return func(repo control.Item, branch string) string {
+		ref := "refs/heads/" + branch
+		out, err := run(home, []string{"GIT_TERMINAL_PROMPT=0"}, "git", "ls-remote", "--refs", "--", repo.Remote, ref)
+		hash, name, ok := strings.Cut(strings.TrimSpace(out), "\t")
+		if err != nil || !ok || name != ref {
+			return ""
+		}
+		return hash
 	}
 }
