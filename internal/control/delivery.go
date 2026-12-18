@@ -208,10 +208,11 @@ func deliveryCycle(tx *Tx, plan Item) error {
 	return nil
 }
 
-// unsettled reports whether plan has an active execution, or a task running,
-// in review, at a hard stop or in the merge queue.
+// unsettled reports whether plan has an active execution, a call on its
+// integration branch whose outcome is unrecorded, or a task running, in
+// review, at a hard stop or in the merge queue.
 func unsettled(tx *Tx, plan Item) bool {
-	if active(tx, plan) {
+	if active(tx, plan) || plan.Integration != nil && plan.Integration.Call != nil {
 		return true
 	}
 	for _, t := range tx.ItemsOfPlan(plan.ID) {

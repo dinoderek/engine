@@ -169,3 +169,25 @@ func TestFailedBranchOpsAreCountedFromTheirStart(t *testing.T) {
 	_, err = d.s.RecordBranchFailure(task.ID)
 	wantStatus(t, err, 404)
 }
+
+// A plan with a call on its branch whose outcome is unrecorded keeps its
+// mode: the call may have integrated a commit.
+func TestAPlanWithAnUnsettledCallKeepsItsMode(t *testing.T) {
+	s := service(t)
+	repo := gatedRepo(t, s, DeliveryPlan)
+	plan := newPlan(t, s, repo.ID, "")
+	err := s.Store.Write(t.Context(), func(tx *Tx) error {
+		p, _ := tx.Item(plan.ID)
+		in := *p.Integration
+		in.Base, in.Tip = sha('a'), sha('a')
+		in.Call = &BranchCall{Task: "t9", Request: 1, ExpectedTip: sha('a'), Head: sha('b'), Host: "devbox"}
+		p.Integration = &in
+		tx.PutItem(p)
+		plan = p
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	reject(t, s, op, Request{Op: "delivery", ID: plan.ID, Version: plan.Version, Item: Item{Delivery: DeliveryTask}}, 409)
+}

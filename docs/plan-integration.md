@@ -81,15 +81,16 @@ Each step is decided on a fresh read (`reconcile.DecideIntegration`):
 | `invalid-candidate` | `RecordIntegrateRefused` |
 | `missing-branch` | `RecordBranchMissing` |
 | `stale`: the branch moved without engine | `RecordBranchMoved` |
-| a refusal, an older host's included | nothing: the operator is told once per reason |
+| a refusal, an older host's included | the call is cleared, made again next pass; the operator is told once per reason |
 | an unreachable host | the call stays recorded; the host's question tells the operator |
 | any other failure, or an unknown reply | the call stays recorded, and counts on the entry |
 
-To end a hold, put the branch back at its recorded tip. An entry whose
-calls failed `reconcile.GhFailures` times, each leaving the branch where it
-was, is refused, telling the operator, and a new request counts afresh; so is one whose task's host left
-`hosts.toml`. Branch ops failing with no known outcome for
-`reconcile.HostWait` tell the operator once, until one answers.
+To end a hold, put the branch back at its recorded tip. An entry whose calls
+failed `reconcile.GhFailures` times, each leaving the branch where it was,
+is refused, telling the operator, as is one whose task's host left
+`hosts.toml`; a new request, or a call the host answers, counts afresh.
+Branch ops failing with no known outcome for `reconcile.HostWait` tell the
+operator once, until one answers.
 
 An executor waiting idle on its integration is parked as one waiting on a
 merge is: an `integrate-turn` wakes it only into a free slot. An integrated

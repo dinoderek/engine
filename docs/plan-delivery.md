@@ -47,8 +47,9 @@ repository or plan already has is a 409, and so is a plan's change when it:
 
 - is done;
 - has an integrated commit: its integration tip is past its base;
-- has work in flight: an active execution, or a task running, in review, at
-  a hard stop or in the merge queue.
+- has work in flight: an active execution, a branch call whose outcome is
+  unrecorded, or a task running, in review, at a hard stop or in the merge
+  queue.
 
 A change to plan delivery also needs a gate contract (below), and, once the
 plan is `planned`, its acceptance task.
