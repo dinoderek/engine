@@ -31,6 +31,9 @@ type QueueView struct {
 	Now time.Time
 	// Entries are in queue order.
 	Entries []QueueItem
+	// Final is the task holding the repository's finalisation turn, or
+	// empty: while one does, no entry merges.
+	Final string
 }
 
 // QueueItem is one entry with the records it is decided on.
@@ -68,12 +71,14 @@ type Probe struct {
 }
 
 // DecideQueue reserves one host call at a time. Refresh deadlines and retry
-// timers belong to individual entries and never reserve the repository.
+// timers belong to individual entries and never reserve the repository. A
+// held finalisation turn reserves it: the head returns to the queue, and
+// nothing becomes head, until the turn ends.
 func DecideQueue(v QueueView) []Action {
 	var candidate *QueueItem
 	for i := range v.Entries {
 		q := &v.Entries[i]
-		if !q.eligible() {
+		if !q.eligible() || v.held(*q) {
 			if q.Phase != control.QueueWaiting || !q.CheckedAt.IsZero() {
 				to := unheaded(q.QueueEntry)
 				return []Action{step(*q, control.QueueStep{To: &to})}
@@ -100,7 +105,7 @@ func DecideQueue(v QueueView) []Action {
 			}
 		}
 	}
-	if candidate == nil {
+	if candidate == nil || v.Final != "" {
 		return nil
 	}
 	to := candidate.QueueEntry
@@ -109,6 +114,11 @@ func DecideQueue(v QueueView) []Action {
 		to.HeadAt = v.Now
 	}
 	return []Action{step(*candidate, control.QueueStep{To: &to})}
+}
+
+// held reports whether a held finalisation turn keeps q from being the head.
+func (v QueueView) held(q QueueItem) bool {
+	return v.Final != "" && q.Phase == control.QueueCheck
 }
 
 // readyAt orders retries alongside new arrivals so neither can starve.

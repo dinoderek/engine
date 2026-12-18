@@ -70,6 +70,11 @@ type Item struct {
 	// when the coordinator records it (RecordIntegrated). Only the server
 	// writes it.
 	Integrated *TaskIntegration `json:"integrated,omitempty"`
+	// Final is a repository's finalisation turn. Only the server writes it.
+	Final *Finalisation `json:"final,omitempty"`
+	// Delivered is a plan-delivery plan's verified delivery
+	// (RecordDelivered). Only the server writes it.
+	Delivered *PlanDelivery `json:"delivered,omitempty"`
 }
 
 // Attempt persists a dispatch before the host is contacted.
@@ -298,7 +303,8 @@ type Request struct {
 	State   string `json:"state,omitempty"`
 	// Merge is a merge-request's PR, head, method and verdict.
 	Merge *MergeRequest `json:"merge,omitempty"`
-	// Evidence is an integrate-request's; every other operation refuses it.
+	// Evidence is an integrate-request's, a plan's final merge-request's or
+	// a final-release's; every other operation refuses it.
 	Evidence *Evidence `json:"evidence,omitempty"`
 	// Pane is how a pane-input post's prompt hook vouches for it.
 	Pane *PaneInput `json:"pane,omitempty"`

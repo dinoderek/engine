@@ -9,11 +9,13 @@ import (
 	"github.com/dinoderek/engine/internal/control"
 )
 
-// integrateFlags reads task integrate's evidence: --base, --tree, --scope,
-// --form, --evidence, --started, --ended and each --ran "<result>
-// <command>", with --head and --verdict, which merge-ready shares, from
-// merge. The function it returns, run after parsing, builds the request's
-// evidence, and refuses each flag on any other command.
+// integrateFlags reads a gate's evidence: --base, --tree, --scope, --form,
+// --evidence, --started, --ended and each --ran "<result> <command>", with
+// --head and --verdict, which merge-ready shares, from merge. The function
+// it returns, run after parsing, builds the request's evidence: always for
+// task integrate, and when given for merge-ready (a plan's final request)
+// and task final-release, which take no --form. It refuses each flag on any
+// other command.
 func integrateFlags(fs *flag.FlagSet, r *control.Request, merge *control.MergeRequest) func() error {
 	var ev control.Evidence
 	var started, ended string
@@ -34,11 +36,14 @@ func integrateFlags(fs *flag.FlagSet, r *control.Request, merge *control.MergeRe
 		return nil
 	})
 	return func() error {
-		if r.Op != "integrate-request" {
-			if set {
-				return fmt.Errorf("--base, --tree, --scope, --form, --evidence, --started, --ended and --ran are only for task integrate")
-			}
+		switch {
+		case r.Op == "integrate-request":
+		case !set:
 			return nil
+		case r.Op != "merge-request" && r.Op != "final-release":
+			return fmt.Errorf("--base, --tree, --scope, --form, --evidence, --started, --ended and --ran are only for task integrate, merge-ready and final-release")
+		case ev.Form != "":
+			return fmt.Errorf("--form is only for task integrate")
 		}
 		var err error
 		if ev.Started, err = gateTime("--started", started); err != nil {
