@@ -31,7 +31,7 @@
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--ground); color: var(--ink); font: 400 14px/22px Inter, system-ui, -apple-system, "Segoe UI", sans-serif; }
 h1, h2, h3, h4, h5, h6, b, strong, th { font-weight: 600; }
-.id, .host, .markdown code, .message-parts code { font: 400 12px/18px "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace; }
+.id, .host, .markdown code, .message-parts code, .delivery code { font: 400 12px/18px "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace; }
 a { color: var(--accent); }
 a:focus-visible, input:focus-visible, select:focus-visible, section:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -102,6 +102,11 @@ tr.selected td { background: var(--wash); }
 .mark-blocked, .mark-limited, .mark-unknown { border: 5px solid var(--danger); border-radius: 1px; }
 .mark-exited { height: 2px; border-top: 2px solid var(--muted); border-radius: 0; vertical-align: 3px; }
 .waiting { margin: 0; padding: 0; list-style: none; }
+/* A plan in plan delivery: label-role terms beside their values. */
+.delivery { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 12px 0; }
+.delivery div { display: contents; }
+.delivery dt { color: var(--muted); font-size: 12px; font-weight: 600; }
+.delivery dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .banner { color: var(--attention); background: var(--attention-ground); padding: 6px 8px; border-radius: 4px; margin-bottom: 8px; }
 @media (max-width: 800px) {
   .plans { grid-template-columns: 1fr; }

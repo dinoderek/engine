@@ -110,6 +110,10 @@ type TaskRow struct {
 	// Held is a todo task the operator stopped. Controls are its version
 	// and the writes its state allows.
 	Held bool `json:"held,omitempty"`
+	// Landed and DeliveryWait are, in plan delivery, how far the task has
+	// landed and where it waits, as the server derives them.
+	Landed       string `json:"landed,omitempty"`
+	DeliveryWait string `json:"delivery_wait,omitempty"`
 	Controls
 }
 
@@ -118,6 +122,9 @@ type PlanDetail struct {
 	Plan   PlanRow   `json:"plan"`
 	Counts Counts    `json:"counts"`
 	Tasks  []TaskRow `json:"tasks"`
+	// Delivery is a plan in plan delivery's progress, as the server derives
+	// it for the CLI too; absent in task delivery.
+	Delivery *control.DeliveryProgress `json:"delivery,omitempty"`
 	Controls
 }
 
@@ -184,7 +191,7 @@ func planDetail(id string, view []control.Item, live []control.Attempt, sessions
 		items[it.ID] = it
 	}
 	plan := items[id]
-	out := PlanDetail{Plan: PlanRow{Priority: plan.Priority, ID: plan.ID, Repo: plan.Repo, Slug: items[plan.Repo].Slug, Title: plan.Title, State: cmp.Or(plan.Status, plan.State), After: plan.After}, Tasks: []TaskRow{}, Controls: itemControls(plan, control.Attempt{})}
+	out := PlanDetail{Plan: PlanRow{Priority: plan.Priority, ID: plan.ID, Repo: plan.Repo, Slug: items[plan.Repo].Slug, Title: plan.Title, State: cmp.Or(plan.Status, plan.State), After: plan.After}, Tasks: []TaskRow{}, Delivery: plan.Progress, Controls: itemControls(plan, control.Attempt{})}
 	hosts := activeHosts(live)
 	feedback := feedbackByTask(sessions)
 	asked := plan.Question
@@ -194,7 +201,7 @@ func planDetail(id string, view []control.Item, live []control.Attempt, sessions
 			continue
 		}
 		row := TaskRow{ID: t.ID, Title: t.Title, State: cmp.Or(t.Status, t.State), Host: hosts[t.Attempt], Waiting: []Prerequisite{}, Feedback: feedback[t.ID],
-			Held: t.Held, Controls: itemControls(t, currentAttempt(live, t.Attempt))}
+			Held: t.Held, Landed: t.Landed, DeliveryWait: t.DeliveryWait, Controls: itemControls(t, currentAttempt(live, t.Attempt))}
 		// The plan's open question holds up every task waiting to start.
 		held := asked != nil && row.Host == "" && t.State == "todo"
 		if held && row.Feedback == nil {
