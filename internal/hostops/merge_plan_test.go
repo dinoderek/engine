@@ -1,6 +1,7 @@
 package hostops
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -30,11 +31,18 @@ func planPRView(t *testing.T, state, head, checks string, edit func(map[string]a
 	return string(data)
 }
 
+// mergeCommit is the commit a final PR's merge made on main.
+const mergeCommit = "abcdefabcdefabcdefabcdefabcdefabcdefabcd"
+
 // planGH is ghFake with the repo's default branch and a comparison of the
-// plan's tip with the PR's head of its own.
+// plan's tip with the PR's head of its own. A merged PR reads back as
+// landedState (MERGED unless set) at landedHead (the reviewed head unless
+// set) with the merge commit, which main is ahead of by unlanded commits
+// (none unless set).
 type planGH struct {
 	ghFake
-	tipBehind string
+	tipBehind                         string
+	landedState, landedHead, unlanded string
 }
 
 func (g *planGH) run(dir string, env []string, name string, args ...string) (string, error) {
@@ -45,6 +53,13 @@ func (g *planGH) run(dir string, env []string, name string, args ...string) (str
 		}
 	}
 	switch {
+	case strings.Contains(line, "--json state,headRefOid,mergeCommit"):
+		g.calls = append(g.calls, line)
+		return `{"state":"` + cmp.Or(g.landedState, "MERGED") + `","headRefOid":"` + cmp.Or(g.landedHead, reviewed) +
+			`","mergeCommit":{"oid":"` + mergeCommit + `"}}`, nil
+	case strings.Contains(line, "compare/main..."+mergeCommit+" --jq .ahead_by"):
+		g.calls = append(g.calls, line)
+		return cmp.Or(g.unlanded, "0") + "\n", nil
 	case strings.Contains(line, "repo view o/r --json defaultBranchRef"):
 		g.calls = append(g.calls, line)
 		return "main\n", nil
@@ -74,8 +89,8 @@ func TestPlanMergeBindsTheFinalPR(t *testing.T) {
 		tipBehind, behind   string
 		outcome, code, why  string
 	}{
-		"happy pinned merge":      {"OPEN", reviewed, green, nil, "", "0", MergeDone, CodeMerged, "merged at " + reviewed},
-		"already merged at tip":   {"MERGED", reviewed, green, nil, "", "", MergeDone, CodeMerged, "already merged"},
+		"happy pinned merge":      {"OPEN", reviewed, green, nil, "", "0", MergeDone, CodeMerged, "merged at " + reviewed + " as " + mergeCommit + ", which main holds"},
+		"already merged at tip":   {"MERGED", reviewed, green, nil, "", "", MergeDone, CodeMerged, "as " + mergeCommit},
 		"wrong head repository":   {"OPEN", reviewed, green, set("headRepositoryOwner", map[string]any{"login": "fork"}), "", "0", MergeRefused, CodeWrongSource, "fork/r:plan/demo"},
 		"cross-repository head":   {"OPEN", reviewed, green, set("isCrossRepository", true), "", "0", MergeRefused, CodeWrongSource, "not the plan's branch"},
 		"wrong ref":               {"OPEN", reviewed, green, set("headRefName", "plan/other"), "", "0", MergeRefused, CodeWrongSource, "o/r:plan/other"},
@@ -104,8 +119,39 @@ func TestPlanMergeBindsTheFinalPR(t *testing.T) {
 			if merged != (name == "happy pinned merge") {
 				t.Errorf("merge ran %v: %v", merged, g.calls)
 			}
+			if landed := m.Code == CodeMerged; landed != (m.Commit == mergeCommit && m.Head == reviewed) {
+				t.Errorf("merged %v, but replied head %q and commit %q", landed, m.Head, m.Commit)
+			}
 			if !strings.Contains(g.calls[0], "headRefName,isCrossRepository,headRepository,headRepositoryOwner") {
 				t.Errorf("view did not read the PR's source: %s", g.calls[0])
+			}
+		})
+	}
+}
+
+// A final PR is merged only once it reads back merged at its tip with a
+// merge commit main holds; anything else is an unknown outcome, so a lost
+// merge result is read back on the next call, never recorded unverified.
+func TestPlanMergeReadsTheLandedResultBack(t *testing.T) {
+	lost := errors.New("connection reset by peer")
+	for name, c := range map[string]struct {
+		state string
+		g     planGH
+		why   string
+	}{
+		"merge reply lost":       {"OPEN", planGH{ghFake: ghFake{fail: map[string]error{"pr merge": lost}}}, "connection reset"},
+		"read back fails":        {"OPEN", planGH{ghFake: ghFake{fail: map[string]error{"mergeCommit": lost}}}, "read back merged PR"},
+		"not merged yet":         {"OPEN", planGH{landedState: "OPEN"}, "not merged at"},
+		"merged at another head": {"MERGED", planGH{landedHead: offTip}, "not merged at " + reviewed},
+		"commit not on main":     {"MERGED", planGH{unlanded: "1"}, "is not on main yet"},
+		"main unreadable":        {"MERGED", planGH{ghFake: ghFake{fail: map[string]error{"compare/main..." + mergeCommit: lost}}}, "holds the merge commit"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			g := c.g
+			g.view, g.behind = planPRView(t, c.state, reviewed, green, nil), "0"
+			m, err := Merge(Deps{Run: g.run, Home: "/home"}, planRequest())
+			if err == nil || isRefusal(err) || !strings.Contains(err.Error(), c.why) || m.Commit != "" {
+				t.Fatalf("merge %+v, %v; want an unknown outcome naming %q", m, err, c.why)
 			}
 		})
 	}

@@ -143,13 +143,17 @@ func told(a Action, key string, p control.Parts) Action {
 // cleanup, once the root is done, releases every session that is idle or
 // gone, a merged task's by the cleanup rule, and every window a move left,
 // and stops coordinating when none is left busy in a turn, limited,
-// unknown, or not yet released after its merge or move.
+// unknown, or not yet released after its merge or move, and a delivered
+// plan's cleanup (control.CleanupPending) is done.
 func cleanup(v View) []Action {
 	acts := releaseMoved(v)
 	pending := len(acts) > 0
+	tasks := make([]control.Item, 0, len(v.Tasks))
 	for _, t := range v.Tasks {
 		pending = pending || t.StrayUnknown
+		tasks = append(tasks, t.Item)
 	}
+	pending = pending || control.CleanupPending(v.Root.Item, tasks)
 	for _, t := range v.Sessions() {
 		s := *t.Session
 		switch {

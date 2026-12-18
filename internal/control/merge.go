@@ -242,7 +242,8 @@ func (s Service) RecordMerged(id, pr, body string, request int) error {
 	})
 }
 
-// mergeQueue is a repository's merge queue, or a plan's integration queue.
+// mergeQueue is a repository's merge queue, with its finalisation turn
+// while one is held or awaited, or a plan's integration queue.
 func mergeQueue(tx *Tx, a Actor, repo string) (Response, error) {
 	if kind := tx.item(repo).Kind; kind != "repo" && kind != "plan" {
 		return Response{}, problem(404, "unknown repository or plan %s", repo)
@@ -250,7 +251,13 @@ func mergeQueue(tx *Tx, a Actor, repo string) (Response, error) {
 	if !readable(tx, a, repo) {
 		return Response{}, problem(403, "repository is outside this execution's read scope")
 	}
-	return Response{Queue: tx.QueueOf(repo)}, nil
+	out := Response{Queue: tx.QueueOf(repo)}
+	if f := tx.item(repo).Final; f != nil {
+		// A held turn pauses the queue: the view says who holds it and who
+		// waits.
+		out.Final = f
+	}
+	return out, nil
 }
 
 // MergedAt is when the coordinator recorded the task's merge; zero when it

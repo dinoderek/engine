@@ -32,6 +32,8 @@ type host struct {
 	// note is what each release replies with in its note, and unpushed
 	// what a moved one says origin lacks.
 	note, unpushed string
+	// releaseErr fails every release.
+	releaseErr error
 	// refuse, when set, is the reason the host refuses a new dispatch, and
 	// refuseCause its cause, none being an older host's.
 	refuse, refuseCause string
@@ -58,6 +60,9 @@ func (h *host) Spawn(hostops.SpawnRequest) (hostops.Spawned, error) { panic("leg
 func (h *host) Collect(string) (hostops.Collected, error)           { return hostops.Collected{}, nil }
 func (h *host) Check(string, io.Writer) (bool, error)               { return true, nil }
 func (h *host) Release(name string, outcome hostops.Outcome, mergedHead string) (hostops.Released, error) {
+	if h.releaseErr != nil {
+		return hostops.Released{}, h.releaseErr
+	}
 	h.released = append(h.released, name)
 	h.outcomes = append(h.outcomes, outcome)
 	h.heads = append(h.heads, mergedHead)

@@ -195,7 +195,8 @@ func messageOf(err error) string {
 }
 
 // releaseTurn ends the turn repo's holder holds, with one update on its
-// task, written by a, saying why, and grants the next waiter.
+// task, written by a, saying why, and grants the next waiter. A final
+// request standing on the turn leaves the merge queue with it.
 func releaseTurn(tx *Tx, a Actor, repo Item, why string, now time.Time) (Item, Update) {
 	f := Final(repo)
 	h := f.Holder
@@ -204,9 +205,31 @@ func releaseTurn(tx *Tx, a Actor, repo Item, why string, now time.Time) (Item, U
 	}
 	f.Holder = nil
 	repo = putFinal(tx, repo, f)
-	u := tx.AppendUpdate(a, Request{ID: h.Task, ReplyTo: h.Asked}, KindFinalReleased,
-		fmt.Sprintf("Released %s's finalisation turn: %s.", repo.ID, why), now)
+	text := fmt.Sprintf("Released %s's finalisation turn: %s.", repo.ID, why)
+	if dropFinalEntry(tx, h.Task, h.Request) {
+		text += " Its final request left the merge queue."
+	}
+	u := tx.AppendUpdate(a, Request{ID: h.Task, ReplyTo: h.Asked}, KindFinalReleased, text, now)
 	return grantNext(tx, repo, now), u
+}
+
+// finalEntry reports whether e, item's merge queue entry, is the final
+// request standing on the turn item holds.
+func finalEntry(tx *Tx, item Item, e QueueEntry) bool {
+	_, standing := finalHeld(tx, item.ID, e.Request)
+	return standing && e.Request != 0
+}
+
+// dropFinalEntry ends task's merge queue entry while it holds the final
+// request request, and reports whether it did: the turn the request stood
+// on, or the candidate it named, is gone.
+func dropFinalEntry(tx *Tx, task string, request int) bool {
+	e, ok := tx.QueueEntry(task)
+	if request == 0 || !ok || e.Plan != "" || e.Request != request {
+		return false
+	}
+	tx.DeleteQueueEntry(task)
+	return true
 }
 
 // leaveFinal takes item out of its repository's turn, when it holds or
@@ -233,7 +256,8 @@ func leaveFinal(tx *Tx, a Actor, item Item, why string, now time.Time) {
 }
 
 // voidFinal withdraws the final request standing on item's turn, if any,
-// and reports whether there was one: the candidate it named is changing.
+// with its merge queue entry, and reports whether there was one: the
+// candidate it named is changing.
 func voidFinal(tx *Tx, item Item) bool {
 	repo := tx.item(item.Repo)
 	f := Final(repo)
@@ -241,6 +265,7 @@ func voidFinal(tx *Tx, item Item) bool {
 		return false
 	}
 	h := *f.Holder
+	dropFinalEntry(tx, item.ID, h.Request)
 	h.Request = 0
 	f.Holder = &h
 	putFinal(tx, repo, f)

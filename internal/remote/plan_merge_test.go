@@ -11,12 +11,14 @@ import (
 
 // A plan's final-PR binding reaches a host over SSH as it does in process.
 func TestPlanMergeRepliesAlikeOverSSHAndLocally(t *testing.T) {
-	head := strings.Repeat("a", 40)
+	head, commit := strings.Repeat("a", 40), strings.Repeat("c", 40)
 	var calls []string
 	gh := func(_ string, _ []string, name string, args ...string) (string, error) {
 		line := name + " " + strings.Join(args, " ")
 		calls = append(calls, line)
 		switch {
+		case strings.Contains(line, "state,headRefOid,mergeCommit"):
+			return `{"state":"MERGED","headRefOid":"` + head + `","mergeCommit":{"oid":"` + commit + `"}}`, nil
 		case strings.Contains(line, "pr view"):
 			return `{"state":"OPEN","headRefOid":"` + head + `","baseRefName":"main","mergeable":"MERGEABLE","headRefName":"plan/demo",` +
 				`"headRepository":{"name":"r"},"headRepositoryOwner":{"login":"o"},"statusCheckRollup":[` +
@@ -33,7 +35,7 @@ func TestPlanMergeRepliesAlikeOverSSHAndLocally(t *testing.T) {
 	r := hostops.MergeRequest{Repo: "o/r", PR: 7, Head: head, Method: "merge",
 		Plan: &hostops.PlanMerge{Branch: "plan/demo", Tip: head, Checks: []string{"gates", "local/gate"}}}
 	local, err := ControlMerge(Local{Deps: d}, r)
-	if err != nil || local.Code != hostops.CodeMerged {
+	if err != nil || local.Code != hostops.CodeMerged || local.Head != head || local.Commit != commit {
 		t.Fatalf("local: %+v, %v", local, err)
 	}
 	localCalls := calls

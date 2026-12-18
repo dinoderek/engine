@@ -52,9 +52,11 @@ ops, each printing one JSON object:
                                      into the run's session, so its prompt
                                      hook knows engine typed it
   plan-branch --repo <owner/repo> --branch <name> [--base <sha>]
-        [--remote <url>]             create a plan's integration branch on
+        [--delete --expected-tip <sha>] [--remote <url>]
+                                     create a plan's integration branch on
                                      origin at a commit of its default branch,
-                                     never adopting another; without --base,
+                                     never adopting another; delete it, only
+                                     from the expected tip; with neither,
                                      read its tip
   integrate --repo <owner/repo> --branch <name> --expected-tip <sha>
         --head <sha> --form task|sync [--remote <url>]
@@ -198,6 +200,8 @@ func dispatch(op string, args []string, d Deps, in io.Reader) (any, error) {
 		fs.StringVar(&branch.Remote, "remote", "", "")
 		fs.StringVar(&branch.Branch, "branch", "", "")
 		fs.StringVar(&branch.Base, "base", "", "")
+		fs.BoolVar(&branch.Delete, "delete", false, "")
+		fs.StringVar(&branch.ExpectedTip, "expected-tip", "", "")
 	case "integrate":
 		fs.StringVar(&integrate.Repo, "repo", "", "")
 		fs.StringVar(&integrate.Remote, "remote", "", "")

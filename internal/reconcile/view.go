@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/dinoderek/engine/internal/control"
+	"github.com/dinoderek/engine/internal/hostops"
 )
 
 // View is everything one pass decides on.
@@ -114,6 +115,12 @@ const (
 	// Merge calls the merge op on the host of a merge queue entry's task:
 	// a merge for the head, a check for a waiting entry.
 	Merge Kind = "merge"
+	// Deliver records a plan's final PR merged and landed (Head, Commit);
+	// FinalRefuse ends a final request its merge refused (Text, Parts);
+	// MergedOutside records the final PR merged at another head (Text).
+	Deliver       Kind = "deliver"
+	FinalRefuse   Kind = "final-refuse"
+	MergedOutside Kind = "merged-outside"
 	// QueueStep changes a merge queue entry.
 	QueueStep Kind = "queue"
 	// Stop clears the root's coordination intent.
@@ -180,8 +187,12 @@ type Action struct {
 	// one, the host keeps its worktree and branch, which its plan's
 	// delivery still needs.
 	Keep bool
-	// Head is the head commit a done task's PR merged at.
-	Head string
+	// Head is the head commit a done task's PR merged at, or a Deliver's;
+	// Commit is the merge commit a Deliver landed.
+	Head   string
+	Commit string
+	// Bind is a Merge's binding of a plan's final PR.
+	Bind *hostops.PlanMerge
 	// Entry is the merge queue entry a Merge acts on, Request its newest
 	// request.
 	Entry   control.QueueEntry

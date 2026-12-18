@@ -29,6 +29,13 @@ type PlanDelivery struct {
 	At       time.Time `json:"at"`
 	// FullGates counts the full gates its tasks attested (FullGates).
 	FullGates int `json:"full_gates"`
+	// The cleanup after the delivery (delivery_cleanup.go): the integrated
+	// tasks whose kept worktree and branch were released, and the plan's
+	// integration branch on origin, deleted, or kept at a tip engine did
+	// not put it at.
+	ReleasedTasks []string `json:"released_tasks,omitempty"`
+	BranchDeleted bool     `json:"branch_deleted,omitempty"`
+	BranchKept    string   `json:"branch_kept,omitempty"`
 }
 
 // finalRequest records a plan's final request: the merge-ready of its
@@ -48,9 +55,10 @@ func (s Service) finalRequest(tx *Tx, a Actor, r Request, item, plan Item) (Resp
 	repo := tx.item(item.Repo)
 	f := Final(repo)
 	h := *f.Holder
+	e, queued := tx.QueueEntry(item.ID)
 	if prior := tx.update(h.Request); h.Request != 0 && prior.Merge != nil && prior.Evidence != nil &&
 		*prior.Merge == m && fingerprint(*prior.Evidence) == fingerprint(ev) {
-		return Response{Updates: []Update{prior}, Item: &repo}, nil
+		return Response{Updates: []Update{prior}, Item: &repo, Queue: []QueueEntry{e}}, nil
 	}
 	u := tx.AppendUpdate(a, Request{ID: item.ID, ReplyTo: h.Asked}, "merge-request", fmt.Sprintf(
 		"Ready to deliver %s at %s onto %s (%s, full gate); review %s.", m.PR, m.Head, ev.Base, m.Method, m.Verdict), s.now())
@@ -59,7 +67,14 @@ func (s Service) finalRequest(tx *Tx, a Actor, r Request, item, plan Item) (Resp
 	h.Request = u.ID
 	f.Holder = &h
 	repo = putFinal(tx, repo, f)
-	return Response{Updates: []Update{u}, Item: &repo}, nil
+	// The request joins the repository's merge queue, where only the
+	// turn's holder merges while it holds the turn.
+	if !queued || e.Phase == QueueRefresh {
+		e = QueueEntry{Task: item.ID, Repo: item.Repo, Seq: u.ID, Phase: QueueWaiting}
+	}
+	e.Request, e.PR, e.Head, e.CheckedAt, e.WaitSince, e.Reason = u.ID, m.PR, m.Head, time.Time{}, time.Time{}, ""
+	tx.PutQueueEntry(e)
+	return Response{Updates: []Update{u}, Item: &repo, Queue: []QueueEntry{e}}, nil
 }
 
 // finalReady refuses a final request for m unless item is its plan's
@@ -225,6 +240,7 @@ func mergedOutside(tx *Tx, item Item, req Update, why string, now time.Time) {
 			return
 		}
 	}
+	dropFinalEntry(tx, item.ID, req.ID)
 	tx.AppendUpdate(coordinatorActor, Request{ID: item.ID, ReplyTo: req.ID}, MergeRefused,
 		"Not delivered: "+why+". The operator decides what follows.", now)
 	tx.AppendMessage(coordinatorActor, Request{ID: item.ID, ReplyTo: req.ID, Recipient: "operator"}, "say", NoticeOf(NoticeGeneric,
@@ -236,10 +252,11 @@ func mergedOutside(tx *Tx, item Item, req Update, why string, now time.Time) {
 
 // RecordFinalRefused ends task's final request with the reason its merge
 // was refused: a red check, a moved base or head, a closed PR. The evidence
-// stays on the request. While the request stands on the task's turn, the
-// turn is released and the task returns to running, to repair and validate
-// afresh. The same refusal again is a no-op.
-func (s Service) RecordFinalRefused(task string, request int, reason string) error {
+// stays on the request, and notice, when it has a lead, tells the operator.
+// While the request stands on the task's turn, the turn is released and the
+// task returns to running, to repair and validate afresh. The same refusal
+// again is a no-op.
+func (s Service) RecordFinalRefused(task string, request int, reason string, notice Parts) error {
 	return s.write(func(tx *Tx) error {
 		item, _, err := finalRequestOf(tx, task, request)
 		if err != nil {
@@ -251,11 +268,31 @@ func (s Service) RecordFinalRefused(task string, request int, reason string) err
 			}
 		}
 		now := s.now()
+		dropFinalEntry(tx, task, request)
 		tx.AppendUpdate(coordinatorActor, Request{ID: task, ReplyTo: request}, MergeRefused,
 			"Not delivered: "+reason+". Repair it, run the full gate and a fresh review, then request the finalisation turn again.", now)
+		if notice.Lead != "" {
+			tx.AppendMessage(coordinatorActor, Request{ID: task, ReplyTo: request, Recipient: "operator"}, "say", notice, now)
+		}
 		if repo, held := finalHeld(tx, task, request); held {
 			releaseTurn(tx, coordinatorActor, repo, "the final merge was refused: "+reason, now)
 			repair(tx, coordinatorActor, &item, now)
+		}
+		return nil
+	})
+}
+
+// RecordMergedOutside records that task's final request's PR merged at a
+// head other than the request's (why): never a delivery. The operator is
+// told once, and the task's turn is released.
+func (s Service) RecordMergedOutside(task string, request int, why string) error {
+	return s.write(func(tx *Tx) error {
+		item, req, err := finalRequestOf(tx, task, request)
+		if err != nil {
+			return err
+		}
+		if Root(tx, item).Delivered == nil {
+			mergedOutside(tx, item, req, why, s.now())
 		}
 		return nil
 	})

@@ -105,6 +105,16 @@ func TestPlanBranchOpsReplyAlikeOverSSHAndLocally(t *testing.T) {
 	stale := integrate
 	stale.Head = b
 	alike("a stale candidate", func(c Client) (any, error) { return Integrate(c, stale) })
+	remove := func(tip string) func(Client) (any, error) {
+		return func(c Client) (any, error) {
+			return PlanBranch(c, hostops.PlanBranchRequest{Repo: "o/r", Remote: bare, Branch: "plan/demo", Delete: true, ExpectedTip: tip})
+		}
+	}
+	alike("a branch kept at another tip", remove(b))
+	if got, err := remove(a)(ssh); err != nil || got.(hostops.Branched).Code != hostops.BranchDeleted {
+		t.Fatal(got, err)
+	}
+	alike("a deletion whose reply was lost", remove(a))
 }
 
 func TestPlanBranchOpsSendTheirFlags(t *testing.T) {
@@ -123,6 +133,10 @@ func TestPlanBranchOpsSendTheirFlags(t *testing.T) {
 	}
 	_, _ = PlanBranch(ssh, hostops.PlanBranchRequest{Repo: "o/r", Branch: "plan/x", Base: tip, Remote: "ssh://x/o/r"})
 	if want := ShellJoin([]string{"--branch", "plan/x", "--base", tip, "--remote", "ssh://x/o/r"}); !strings.HasSuffix(command, want) {
+		t.Errorf("command %q, want suffix %q", command, want)
+	}
+	_, _ = PlanBranch(ssh, hostops.PlanBranchRequest{Repo: "o/r", Branch: "plan/x", Delete: true, ExpectedTip: tip})
+	if want := ShellJoin([]string{"--branch", "plan/x", "--delete", "--expected-tip", tip}); !strings.HasSuffix(command, want) {
 		t.Errorf("command %q, want suffix %q", command, want)
 	}
 	_, _ = Integrate(ssh, hostops.IntegrateRequest{Repo: "o/r", Branch: "plan/x", ExpectedTip: tip, Head: head, Form: "sync"})
@@ -150,6 +164,15 @@ func TestAnOlderHostIsToldToRunSetup(t *testing.T) {
 	unknown = older(`{` + envelope + `,"error":"unknown op \"plan-branch\"; nothing was changed","refused":true}`)
 	if _, err := PlanBranch(unknown, hostops.PlanBranchRequest{}); !errors.As(err, &outdated) || outdated.Op != "plan-branch" {
 		t.Errorf("an unknown plan-branch: %v", err)
+	}
+	for _, reply := range []string{
+		`{` + envelope + `,"error":"engine host plan-branch: flag provided but not defined: -delete; nothing was changed","refused":true}`,
+		`{` + envelope + `,"error":"unknown op \"plan-branch\"; nothing was changed","refused":true}`,
+	} {
+		_, err := PlanBranch(older(reply), hostops.PlanBranchRequest{Delete: true, ExpectedTip: strings.Repeat("a", 40)})
+		if !errors.As(err, &outdated) || outdated.Feature != "branch deletion" {
+			t.Errorf("an older host's deletion: %v", err)
+		}
 	}
 	// Any other refusal stays a refusal.
 	refused := older(`{` + envelope + `,"error":"bad; nothing was changed","refused":true}`)
