@@ -151,6 +151,20 @@ func TestPlanBranchCreatesReadsAndResumesAnInterruptedCreation(t *testing.T) {
 	wantBranched(t, got, err, BranchPresent, p.main)
 }
 
+// A read reports origin's default branch's commit, which a creation takes
+// as its verified base, whether or not the plan's branch exists.
+func TestPlanBranchReadReportsTheDefaultBranchsCommit(t *testing.T) {
+	p := newPlanRemote(t)
+	if got, err := p.branch(""); err != nil || got.Default != p.main {
+		t.Fatalf("missing: got %+v, %v; want default %s", got, err, p.main)
+	}
+	newer := p.publish(p.commit("newer", p.main), "main")
+	p.publish(p.main, planBranch)
+	if got, err := p.branch(""); err != nil || got.Code != BranchPresent || got.Default != newer {
+		t.Fatalf("present: got %+v, %v; want default %s", got, err, newer)
+	}
+}
+
 func TestPlanBranchNeverAdoptsABranchElsewhere(t *testing.T) {
 	p := newPlanRemote(t)
 	unrelated := p.publish(p.commit("someone else's", p.main), planBranch)

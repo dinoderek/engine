@@ -66,6 +66,9 @@ func record(tx *control.Tx, item control.Item) reconcile.Item {
 		Vanished: control.Vanished(tx, item), Question: control.OwnQuestion(tx, item.ID), PlanHold: control.NewStartHold(tx, item.ID),
 		Stopped: current.Reason == control.EndStopped, Claimed: control.Claimed(tx, current), Resume: hadEarlierAttempt(tx, item.ID, ""), MergedAt: control.MergedAt(tx, item.ID), MergedHead: control.MergedHead(tx, item.ID)}
 	t.Refused, t.Moved = refusedSince(tx, item, current)
+	if u, ok := tx.LatestUpdate(item.ID, control.KindIntegrated); ok && item.Integrated != nil && t.MergedAt.IsZero() {
+		t.MergedAt = u.At
+	}
 	for _, id := range item.Depends {
 		if dep, _ := tx.Item(id); !control.Satisfied(tx, item.Plan, dep) {
 			t.Blocked = append(t.Blocked, id)

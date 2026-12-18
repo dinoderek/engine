@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"slices"
 	"strings"
+	"time"
 )
 
 // The delivery modes: a PR per task, or one shared branch and one PR per plan.
@@ -31,8 +32,21 @@ type Integration struct {
 	Base   string `json:"base,omitempty"`
 	Tip    string `json:"tip,omitempty"`
 	// Missing holds the plan's integrations: the branch was gone from
-	// origin, and has not been found again.
-	Missing bool `json:"missing,omitempty"`
+	// origin, and has not been found again. Moved holds them too: the
+	// branch was at this tip, which engine did not put there.
+	Missing bool   `json:"missing,omitempty"`
+	Moved   string `json:"moved,omitempty"`
+	// Call is the coordinator's host call on the branch whose outcome is
+	// not yet recorded. FailSince is when the branch's host ops began to
+	// fail with no known outcome, zero once one answers.
+	Call      *BranchCall `json:"call,omitempty"`
+	FailSince time.Time   `json:"fail_since,omitzero"`
+}
+
+// Usable reports whether the plan's tasks can start from the branch and
+// integrate into it: it has a recorded tip and no hold.
+func (i *Integration) Usable() bool {
+	return i != nil && i.Tip != "" && !i.Missing && i.Moved == ""
 }
 
 // Integrated reports whether the branch holds an integrated commit: a tip
@@ -195,10 +209,11 @@ func deliveryCycle(tx *Tx, plan Item) error {
 	return nil
 }
 
-// unsettled reports whether plan has an active execution, or a task running,
-// in review, at a hard stop or in the merge queue.
+// unsettled reports whether plan has an active execution, a call on its
+// integration branch whose outcome is unrecorded, or a task running, in
+// review, at a hard stop or in the merge queue.
 func unsettled(tx *Tx, plan Item) bool {
-	if active(tx, plan) {
+	if active(tx, plan) || plan.Integration != nil && plan.Integration.Call != nil {
 		return true
 	}
 	for _, t := range tx.ItemsOfPlan(plan.ID) {

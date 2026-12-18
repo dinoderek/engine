@@ -1,15 +1,16 @@
 # Plan delivery
 
-> **Owns:** the delivery modes and how one is selected, the gate contract, the acceptance rule, a plan's integration branch with the host ops that create and advance it, how its final PR is bound, the finalisation turn, the final request and delivery. **Not here:** server records, API and credentials in general (`control-server.md`), dispatch, the merge queue, how the coordinator reaches a host and the envelope every op replies in (`coordinator.md`).
+> **Owns:** the delivery modes and how one is selected, the gate contract, the acceptance rule, a plan's integration branch, its creation and the host ops that create and advance it, how its final PR is bound, the finalisation turn, the final request and delivery. **Not here:** server records, API and credentials in general (`control-server.md`), dispatch, the merge queue, how the coordinator reaches a host and the envelope every op replies in (`coordinator.md`).
 
 ## Modes
 
 - **Task delivery**, the default: each task merges its own PR.
 - **Plan delivery:** a plan with a frozen gate contract, an integration
-  branch name and the acceptance rule below. Its tasks request integration
-  into the branch, a queue no coordinator pass runs; only the acceptance
-  task's `merge-ready`, the final request, merges. If you are changing
-  integration requests or what an integrated task satisfies, load
+  branch name and the acceptance rule below. Its tasks start from the
+  branch's tip and request integration into it, which the coordinator's
+  pass makes; only the acceptance task's `merge-ready`, the final request,
+  merges. If you are changing integration requests, the coordinator's
+  integration pass or what an integrated task satisfies, load
   `plan-integration.md`.
 
 A repository's `delivery` is the default for its new plans. A plan stores its
@@ -46,8 +47,9 @@ repository or plan already has is a 409, and so is a plan's change when it:
 
 - is done;
 - has an integrated commit: its integration tip is past its base;
-- has work in flight: an active execution, or a task running, in review, at
-  a hard stop or in the merge queue.
+- has work in flight: an active execution, a branch call whose outcome is
+  unrecorded, or a task running, in review, at a hard stop or in the merge
+  queue.
 
 A change to plan delivery also needs a gate contract (below), and, once the
 plan is `planned`, its acceptance task.
@@ -91,8 +93,16 @@ becomes the new one. To add any other task, edit the plan: it returns to
 The server allocates a plan's integration branch name when plan delivery is
 first selected, as `engine-delivery/<plan>-<8 hex digits>`, a namespace no
 task branch uses, and the plan keeps it through mode changes. Only the
-coordinator records its base and tip (`plan-integration.md`). No
-coordinator pass calls the host ops below.
+coordinator records its base and tip (`plan-integration.md`).
+
+Once the plan is `planned`, the coordinator's pass creates the branch
+from its own host before any of the plan's tasks starts; the planner
+needs none. It reads the branch, records a creation at the default
+branch's commit the read reports, then creates it. A creation whose reply
+was lost is made again: the op takes a branch at its base as created. A
+branch at any other commit is never adopted: the plan's tasks wait, the
+operator is told once, and the creation starts again once the name is
+free.
 
 ### Host ops
 
@@ -116,7 +126,8 @@ tip the op expects, or from no branch at all.
 #### `plan-branch --repo <r> --branch <b> [--base <sha>]`
 
 With a base, it creates the branch at that commit, which must be on
-`origin`'s default branch after a fetch. Without one, it reads the tip.
+`origin`'s default branch after a fetch. Without one, it reads the tip,
+and replies the default branch's commit as `default`.
 
 | Code | When |
 | --- | --- |

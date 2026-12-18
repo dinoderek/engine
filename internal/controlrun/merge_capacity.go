@@ -95,7 +95,7 @@ func sleeping(tx *control.Tx, h reconcile.HostLoad, at control.Attempt, runs map
 	if !ok || !w.Alive || w.State != session.StateWaiting || w.Dialog || w.Background || w.AtLimit() || at.ResetsAt > 0 || at.APIKeyRejected {
 		return mergeSleeper{}, false
 	}
-	req, ok := tx.LatestUpdate(item.ID, "merge-request")
+	req, ok := latestRequest(tx, item.ID)
 	if !ok || req.Author != at.ID || req.ID <= at.Seen {
 		return mergeSleeper{}, false
 	}
@@ -129,4 +129,13 @@ func reserveWake(f *reconcile.Fleet, running map[string]int, p mergeSleeper) {
 		f.Parked[at.ID] = false // reserved for delivery on this pass
 		return
 	}
+}
+
+// latestRequest is task's newest merge or integration request.
+func latestRequest(tx *control.Tx, task string) (control.Update, bool) {
+	merge, ok := tx.LatestUpdate(task, "merge-request")
+	if integrate, found := tx.LatestUpdate(task, control.KindIntegrateRequest); found && integrate.ID > merge.ID {
+		return integrate, true
+	}
+	return merge, ok
 }

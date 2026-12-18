@@ -118,6 +118,9 @@ func (c *Coordinator) reconcilePass(ctx context.Context) error {
 	if err = c.queues(cfg); err != nil {
 		return err
 	}
+	if err = c.integrations(cfg, local); err != nil {
+		return err
+	}
 	c.limitsDue = true
 	for _, t := range ids {
 		c.allowed = t.allowed

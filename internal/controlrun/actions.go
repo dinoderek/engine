@@ -250,7 +250,8 @@ func (c *Coordinator) now() time.Time {
 
 // release closes a finished session's window and worktree on its host, and
 // ends its attempt. A stopped task's keeps the worktree and branch, and its
-// attempt has ended already; so does a moved one's, after pushing its
+// attempt has ended already; an integrated task's keeps them too, for its
+// plan's delivery; so does a moved one's, after pushing its
 // branch. A release with a Key tells the operator, once, and so does a done
 // task's release whose host replied with a note, such as the repo's own
 // worktree release failing, and a moved one's that left work origin lacks.
@@ -259,7 +260,7 @@ func (c *Coordinator) release(a reconcile.Action, cfg *hosts.Config) error {
 	switch {
 	case a.Done:
 		outcome = hostops.RunDone
-	case a.Stopped:
+	case a.Stopped, a.Keep:
 		outcome = hostops.RunStopped
 	case a.Moved:
 		outcome = hostops.RunMoved
