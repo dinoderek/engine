@@ -236,17 +236,32 @@ func TestAdviseRecommendsAndChangesNothing(t *testing.T) {
 	}
 }
 
-// In legacy mode, the class registered, a stall is told as it always was,
-// once, and recovery opens nothing.
-func TestLegacyKeepsTheStallNotice(t *testing.T) {
-	r := newSessionRig(t, recovery.Legacy, true)
-	r.h.answer = decide(recovery.Wake, 10)
-	r.waits()
-	r.run(t, reconcile.StallWait+12*time.Minute, nil)
-	if n := r.operatorNotes(t, waitNotice); len(n) != 1 || !strings.Contains(n[0], "without asking through the server") {
-		t.Fatalf("stall notices %q", n)
-	}
-	if len(r.incidents(t)) != 0 || r.h.calls() != 0 || r.recoverySays(t, r.task.ID, "Recovery:") != 0 {
-		t.Errorf("legacy recovered: %d incidents, %d diagnoses", len(r.incidents(t)), r.h.calls())
+// In legacy mode, the class registered, each of its causes is told as it
+// always was, once, and recovery opens nothing: a claim, a stall and a
+// hung session.
+func TestLegacyKeepsTheSessionNotices(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		claimed bool
+		session func(*sessionRig)
+		wait    time.Duration
+		notice  string
+	}{
+		{"unclaimed", false, (*sessionRig).works, reconcile.ClaimWait + 4*time.Minute, claimNotice},
+		{"stalled", true, (*sessionRig).waits, reconcile.StallWait + 12*time.Minute, "without asking through the server"},
+		{"quiet", true, (*sessionRig).works, reconcile.QuietWait + 8*time.Minute, quietText},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newSessionRig(t, recovery.Legacy, tc.claimed)
+			r.h.answer = decide(recovery.Wake, 10)
+			tc.session(r)
+			r.run(t, tc.wait, nil)
+			if n := r.operatorNotes(t, tc.notice); len(n) != 1 {
+				t.Fatalf("notices %q", n)
+			}
+			if len(r.incidents(t)) != 0 || r.h.calls() != 0 || r.recoverySays(t, r.task.ID, "Recovery:") != 0 {
+				t.Errorf("legacy recovered: %d incidents, %d diagnoses", len(r.incidents(t)), r.h.calls())
+			}
+		})
 	}
 }

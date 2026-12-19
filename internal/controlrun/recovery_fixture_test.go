@@ -168,7 +168,9 @@ func (h *diagHost) Diagnose(r hostops.DiagnoseRequest) (hostops.Diagnosis, error
 }
 
 // hold makes the next calls wait at a new gate until it closes, each
-// signalling entered as it is recorded.
+// signalling entered as it is recorded. entered holds 16 signals and stays
+// set after the gate is dropped: a test making more calls after hold reads
+// them with awaitCalls, or a call would block on it.
 func (h *diagHost) hold() {
 	h.mu.Lock()
 	defer h.mu.Unlock()

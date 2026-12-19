@@ -194,6 +194,8 @@ func TestOperatorOnlySessions(t *testing.T) {
 	denied.Denial = &hostops.Denial{At: denied.WaitingSince, Tool: "Bash", Input: json.RawMessage(`{"command":"git push --force"}`), Decision: "deny", Reason: "force push"}
 	dialog := waiting(StallWait)
 	dialog.Waiting, dialog.Dialog = false, true
+	signedOut := waiting(StallWait)
+	signedOut.SignedOut, signedOut.Harness = true, "claude"
 	for _, tc := range []struct {
 		name string
 		s    Session
@@ -203,6 +205,7 @@ func TestOperatorOnlySessions(t *testing.T) {
 		{"plain wait", waiting(StallWait), "a2", nil},
 		{"dialog", dialog, "a2", []string{"held at a dialog"}},
 		{"denial", denied, "a2", []string{"Permission hard stop", "Bash", "git push --force", "force push"}},
+		{"signed out", signedOut, "a2", []string{"signed out", "claude"}},
 		{"another execution", dialog, "a1", nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -230,7 +233,7 @@ func TestSessionWakeVerification(t *testing.T) {
 	stalledInc := control.Incident{IncidentKey: control.IncidentKey{Cause: CauseStalled, Target: "t2"}}
 	echoed := waiting(StallWait)
 	echoed.LastActivity = t0
-	wrote := func(n int) Item { x := with(task(2, "running"), echoed); x.Wrote = n; return x }
+	wrote := func(n int) Item { x := with(task(2, "running"), echoed); x.NewestUpdate = n; return x }
 	for _, tc := range []struct {
 		name string
 		inc  control.Incident

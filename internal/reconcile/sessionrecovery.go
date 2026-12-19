@@ -178,8 +178,8 @@ func (SessionTrigger) Verified(v View, inc control.Incident, a control.RecoveryA
 		return false, fmt.Sprintf("%s's execution changed since the wake", t.ID)
 	case inc.Cause == CauseUnclaimed && t.claimed():
 		return true, t.ID + "'s session claimed the task"
-	case t.Wrote > a.Seen.Update:
-		return true, fmt.Sprintf("%s's session wrote update %d after the wake", t.ID, t.Wrote)
+	case t.NewestUpdate > a.Seen.Update:
+		return true, fmt.Sprintf("%s's session wrote update %d after the wake", t.ID, t.NewestUpdate)
 	}
 	return false, fmt.Sprintf("%s's session has written nothing to the server since the wake", t.ID)
 }
