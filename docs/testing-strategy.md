@@ -20,8 +20,8 @@ a fake would assume the behaviour under test.
   violation and expects the failing exit code and message, and one that
   passes.
 - **Parallel by default.** A test calls `t.Parallel()` unless it sets the
-  environment or working directory, or changes package-level state; then it
-  stays serial. A fixture built once is copied per test, never shared.
+  environment or working directory, changes package-level state, or times
+  something; then it stays serial. Each test copies a shared fixture.
 - **No network, no home directory.** Use `httptest`, and write only under
   `t.TempDir()`.
 - **Skip only for a missing tool.** A real-process test skips when its tool

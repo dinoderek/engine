@@ -274,6 +274,10 @@ func sharedDescriptor(t *testing.T, path string) int {
 	if err != nil {
 		t.Skipf("no /proc: %v", err)
 	}
+	// /proc names the file by its resolved path.
+	if path, err = filepath.EvalSymlinks(path); err != nil {
+		t.Fatal(err)
+	}
 	for _, e := range entries {
 		if target, _ := os.Readlink(filepath.Join("/proc/self/fd", e.Name())); target == path {
 			var fd int

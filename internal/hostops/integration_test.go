@@ -62,7 +62,7 @@ func privateTmux(t *testing.T) *session.Tmux {
 	if err != nil {
 		t.Skip("tmux is not installed")
 	}
-	socket := fmt.Sprintf("engine-hostops-test-%d-%d", os.Getpid(), sockets.Add(1))
+	socket := fmt.Sprintf("engine-hostops-test-%d-%d-%d", os.Getpid(), started, sockets.Add(1))
 	isolated := func(name string, args ...string) (string, error) {
 		return session.Exec(name, append([]string{args[0], args[1], "-f", "/dev/null"}, args[2:]...)...)
 	}

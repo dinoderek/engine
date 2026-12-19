@@ -5,6 +5,7 @@ import (
 	"os"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 // TestMain unsets TMUX once, before any test runs: a shell inside tmux
@@ -18,6 +19,10 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-// sockets numbers the private tmux sockets, so tests that start in the
-// same instant never share a server.
-var sockets atomic.Int64
+// started and sockets name the private tmux sockets: tests that start in
+// the same instant never share a server, and a server a killed earlier test
+// binary left behind is never reused by one that gets the same pid.
+var (
+	started = time.Now().UnixNano()
+	sockets atomic.Int64
+)

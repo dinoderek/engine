@@ -20,7 +20,7 @@ func privateTmux(t *testing.T) *Tmux {
 	if err != nil {
 		t.Skip("tmux is not installed")
 	}
-	socket := fmt.Sprintf("engine-test-%d-%d", os.Getpid(), sockets.Add(1))
+	socket := fmt.Sprintf("engine-test-%d-%d-%d", os.Getpid(), started, sockets.Add(1))
 	// -f /dev/null: the server reads no tmux.conf, so the operator's own
 	// configuration can neither run commands nor change a result. Run's args
 	// begin with `-L <socket>`.
