@@ -15,6 +15,10 @@ import (
 // hung server reads as one failure rather than a stuck command.
 const answerTimeout = 10 * time.Second
 
+// unitTimeout bounds each command the watcher runs on the server's host, so
+// a hung connection cannot stop its calls.
+const unitTimeout = time.Minute
+
 // runServerOps runs `engine server status|restart`.
 func runServerOps(args []string, env Env) int {
 	exec := env.SSH
@@ -46,8 +50,14 @@ func answers(env Env) error {
 
 // runWatch runs `engine watch` until it is interrupted.
 func runWatch(args []string, env Env) int {
+	exec := env.SSH
+	if exec == nil {
+		exec = remote.ExecContext(context.Background(), unitTimeout)
+	}
 	return watch.Main(args, watch.Env{
 		Home: env.Home, Err: env.Err, Now: env.Now, TelegramHTTP: env.TelegramHTTP,
-		Connect: func() (watch.Caller, error) { return controlcmd.Connect(controlEnv(env)) },
+		Connect:  func() (watch.Caller, error) { return controlcmd.Connect(controlEnv(env)) },
+		Service:  serverops.Control{Home: env.Home, Exec: exec},
+		Diagnose: remote.Local{Deps: hostDeps(env)}.Diagnose,
 	})
 }

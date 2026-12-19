@@ -37,9 +37,10 @@ const ReasonSuperseded = "intervention-superseded"
 
 // incidentField refuses an incident on any other operation, and an incident
 // operation by anyone but the coordinator or without its fields; and so
-// for a recovery transition (transitionField).
+// for a recovery transition (transitionField) and an outage report
+// (outageField).
 func incidentField(a Actor, r Request) error {
-	if err := transitionField(a, r); err != nil {
+	if err := cmp.Or(transitionField(a, r), outageField(r)); err != nil {
 		return err
 	}
 	ours := slices.Contains(IncidentOps, r.Op)
@@ -81,7 +82,9 @@ func (s Service) incident(tx *Tx, r Request) (Response, error) {
 	case "incident-escalate":
 		err = escalate(&inc, in, now)
 	default:
-		err = closeIncident(&inc, in, now)
+		if err = closeIncident(&inc, in, now); err == nil && inc.Target == "" {
+			s.liftRecoveryPause(tx, inc.Host, inc.ID, "its incident closed: "+in.Reason)
+		}
 	}
 	if err != nil {
 		return Response{}, err

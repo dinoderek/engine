@@ -28,13 +28,13 @@ func (f *fleet) plan() []action {
 	start, _ := f.server.ServerShellLine(hosts.ServerStart)
 	on := f.where(f.server)
 	acts := []action{
-		{where: on, show: stop, do: f.stop},
+		{where: on, show: "mark maintenance, then " + stop, do: f.stop},
 		{where: on, show: f.backupCommand(), do: f.backup},
 		{where: "here", show: setup.InstallCommand(f.toolchain, f.commit), do: f.install},
 	}
 	acts = append(acts, f.pluginActions()...)
 	acts = append(acts, f.setupAction(f.server),
-		action{where: on, show: start + ", then wait until the server answers", always: true, do: f.start})
+		action{where: on, show: start + ", then wait until the server answers and clear the mark", always: true, do: f.start})
 	if ui, err := f.server.UIShellLine(hosts.ServerRestart); err == nil {
 		acts = append(acts, action{where: on, show: ui, do: f.restartUI})
 	}

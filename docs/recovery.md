@@ -17,7 +17,7 @@ Engine never asks before it resumes a dead task. It asks only when a choice belo
 ### 2. The server is upgraded or restarted
 
 - **Detected:** it is planned.
-- **Engine does:** `engine upgrade` stops the unit, backs up the database, installs the new build and plugins, sets up the server's host, starts the server, restarts a recorded dashboard unit, then sets up each other host (`operator-setup.md`, "Upgrading"). Busy tasks carry on, and a session that dies during the upgrade is an engine bug: it keeps its tail and sends a notice (`session-signals.md`, "Upgrade"). A host not yet set up answers on the old protocol and is refused, so its sessions show unknown, not dead, and nothing new is placed there. An old plugin version stays while a window still runs it (`harnesses.md`).
+- **Engine does:** `engine upgrade` marks maintenance and stops the unit, backs up the database, installs the new build and plugins, sets up the server's host, starts the server, restarts a recorded dashboard unit, then sets up each other host (`operator-setup.md`, "Upgrading"). Busy tasks carry on, and a session that dies during the upgrade is an engine bug: it keeps its tail and sends a notice (`session-signals.md`, "Upgrade"). A host not yet set up answers on the old protocol and is refused, so its sessions show unknown, not dead, and nothing new is placed there. An old plugin version stays while a window still runs it (`harnesses.md`).
 - **Run:**
   1. On the server's host, `engine host status --json`. If it reports `tmux_unit`, the session tmux (its `pid`) started inside its `unit`, and a stop or restart of that unit would end every window there. Move it out first, ending nothing: list the unit's processes with `systemd-cgls --user-unit <unit>`, then pass the pids of the tmux server and of its descendants still listed in the unit (its pane loggers, and on some tmux builds its panes; `ps -o pid,ppid,cmd -p <pid>...` shows each one's parent) to `busctl --user call org.freedesktop.systemd1 /org/freedesktop/systemd1 org.freedesktop.systemd1.Manager StartTransientUnit 'ssa(sv)a(sa(sv))' engine-tmux.scope fail 1 PIDs au <count> <pid>... 0`. Rerun `systemd-cgls --user-unit <unit>` to see only `engine serve`'s processes left, and the status to see `tmux_unit` gone. If the status reports `tmux_unit_error` instead, the check is unknown: read the tmux server's `/proc/<pid>/cgroup` before you upgrade.
   2. `engine upgrade --dry-run`, to read the steps.
@@ -37,7 +37,7 @@ Engine never asks before it resumes a dead task. It asks only when a choice belo
 ### 4. The tmux server dies, or the host reboots
 
 - **Detected:** the first successful read after the host is back. Its tmux start time differs from the one saved, and every window last seen live is gone; or no tmux server runs at all (`session-signals.md`, "Host-wide loss"). Until then, the host is unreachable (7).
-- **Engine does:** it reads this as one host-wide loss, not one death per task, and sends one notice for the host. The attempts it ends resume or return to `todo` without counting toward a cap or strike. A stale `.git/index.lock` in a kept worktree is removed before the resume (`session-start.md`). A `tmux kill-session -t engine` that leaves the server running counts each task's death instead.
+- **Engine does:** it reads this as one host-wide loss, not one death per task, and sends one notice for the host. The attempts it ends resume or return to `todo` without counting toward a cap or strike. Outside legacy, recovery may also pause the host while the loss settles (`recovery-classes.md`, "Host"). A stale `.git/index.lock` in a kept worktree is removed before the resume (`session-start.md`). A `tmux kill-session -t engine` that leaves the server running counts each task's death instead.
 - **Run:** nothing, if the host comes back. For a planned reboot, see "Planned reboot" below.
 
 ### 5. A session reaches its usage limit
@@ -62,7 +62,7 @@ Engine never asks before it resumes a dead task. It asks only when a choice belo
 ### 7. A host is unreachable for long
 
 - **Detected:** its `status` call fails. `engine host status --all` shows it unreachable (a cached read, which can be stale while no plan coordinates), and the dashboard shows its sessions as `unknown`.
-- **Engine does:** its sessions are unknown, never dead: nothing is ended or moved, since they may still run. New tasks go to other hosts, and a merge-queue head whose task is on that host ends `merge-refused` after a bounded wait, or outside legacy is held for merge recovery (`coordinator.md`, "Merge queue"); a plan's integration queue whose next entry's task is there waits for it, or for its task to move. Once the host has been unreachable for the wait the coordinator sets, with running tasks there, the operator gets one question, with three choices (`coordinator.md`, "An unreachable host is asked about"): wait, which is the default; move its tasks; or stop each. If the host returns first, the question resolves itself, and one note lists what happened to each task.
+- **Engine does:** its sessions are unknown, never dead: nothing is ended or moved, since they may still run. New tasks go elsewhere; a merge-queue head whose task is there ends `merge-refused` after a bounded wait, or outside legacy is held for merge recovery (`coordinator.md`, "Merge queue"); an integration queue whose next entry's task is there waits for it, or for its move. After the coordinator's wait, with running tasks there, you get one question (`coordinator.md`, "An unreachable host is asked about"): wait, the default; move its tasks; or stop each. If the host returns first, it resolves itself, with one note on each task. Outside legacy, recovery handles the host first, asking only if it escalates: it may pause the host, never moves work off it unread, and lifts its own pause once the host is healthy (`recovery-classes.md`, "Host").
 - **Run:**
   - `engine host pause <host>`, to stop new placement there while you decide.
   - `engine host move <host>`, to move every task off it.
@@ -72,11 +72,12 @@ Engine never asks before it resumes a dead task. It asks only when a choice belo
 
 ### 8. The server is down and not coming back
 
-- **Detected:** `engine watch`, a launchd agent on the operator's Mac, calls the server every minute. Two failures in a row send one Telegram message with the recovery commands (`telegram.md`, "The watcher"). The server cannot report its own death, so the watcher is the only signal.
-- **Engine does:** nothing until the server returns. Sessions retry (1) and are woken once the gap ends. A second message says the server answers again.
+- **Detected:** `engine watch`, a launchd agent on the operator's Mac, calls the server every minute. Two failures in a row send one Telegram message with the recovery commands (`telegram.md`, "The watcher").
+- **Engine does:** outside legacy, the watcher starts a failed unit once (`recovery-classes.md`, "Server"); else nothing until the server returns. Sessions retry (1) and are woken once the gap ends. A second message says the server answers again.
 - **Run:**
-  - `engine server status`: the unit, API, database, disk, and the last 50 log lines. It reaches the server through the host that `hosts.toml`'s `services` table names.
+  - `engine server status`: the unit, API, database, disk, and the last 50 log lines, through the host `hosts.toml`'s `services` table names.
   - `engine server restart`, to restart its unit.
+  - Remove `~/.local/share/engine/server/maintenance` on the server's host if an interrupted upgrade left it: it holds recovery.
   - If the server's host was off, the enabled unit starts the server at boot once the host is up (`operator-setup.md`, "The server's unit").
 
 ### 9. A host refuses to launch a task

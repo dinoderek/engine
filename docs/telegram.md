@@ -107,8 +107,14 @@ send is retried on the next call. A failure more than two minutes after the
 last one starts a new streak, as after the Mac sleeps. An `engine upgrade`
 that keeps the server stopped for over a minute sends both messages too.
 
+Outside legacy recovery it also recovers the outage (`recovery-classes.md`,
+"Server"), sending, besides the two messages: "Engine server unit started"
+when it starts the failed unit; in `advise`, "recovery recommends a start";
+and at most one "recovery escalated" per outage, saying why. Each is retried
+like the others.
+
 It only sends, with no buttons: polling the bot would take the answers meant
-for the server's own questions. Its streak lives in
+for the server's own questions. Its streak and recovery live in
 `~/.local/share/engine/watch.json`, so a restart of the watcher neither
-repeats an alert nor forgets a failure; its errors go to
+repeats an alert or a start nor forgets a failure; its errors go to
 `~/.local/share/engine/watch.log`.

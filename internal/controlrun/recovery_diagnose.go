@@ -38,7 +38,7 @@ func (c *Coordinator) diagnose(s incidentStep) {
 	if seats := s.v.Fleet.DiagnosisSeats(); len(seats) > 0 && r.cfg != nil {
 		seat = seats[0]
 	}
-	why := "no host can run a diagnosis now: none that answered has a harness signed in, launchable and with quota"
+	why := "no host can run a diagnosis now: none that answered and is not paused has a harness signed in, launchable and with quota"
 	if n := r.policy.Limit(recovery.MaxConcurrent); c.runningDiagnoses() >= n {
 		seat, why = reconcile.Seat{}, fmt.Sprintf("max_concurrent (%d) diagnoses are running already", n)
 	}

@@ -92,9 +92,11 @@ type recoveryPass struct {
 	now    time.Time
 	views  []reconcile.View
 	// seen are the incident keys observed this pass, with their view;
-	// fresh the incidents whose evidence changed.
+	// fresh the incidents whose evidence changed; open every open incident
+	// by ID, once the pass's sightings are in.
 	seen  map[control.IncidentKey]reconcile.View
 	fresh map[string]bool
+	open  map[string]control.Incident
 }
 
 // state is the recovery loop's state, made on first use.
@@ -169,12 +171,22 @@ func (c *Coordinator) recover(cfg *hosts.Config) {
 		c.log("recovery: %v", err)
 		return
 	}
-	for _, s := range c.state().sightings {
+	// Fleet incidents first, so an item's can be correlated under one
+	// opened this pass.
+	sightings := slices.Clone(c.state().sightings)
+	slices.SortStableFunc(sightings, func(a, b sighting) int {
+		return cmp.Compare(min(len(a.Observation.Target), 1), min(len(b.Observation.Target), 1))
+	})
+	for _, s := range sightings {
 		if _, dup := r.seen[s.Observation.IncidentKey]; dup {
 			continue
 		}
 		r.seen[s.Observation.IncidentKey] = s.view
-		open = c.sighted(r, open, s.Observation)
+		open = c.sighted(r, open, s)
+	}
+	r.open = map[string]control.Incident{}
+	for _, inc := range open {
+		r.open[inc.ID] = inc
 	}
 	for _, inc := range open {
 		if rc := c.recoveryClass(inc.Class); rc != nil {
@@ -205,17 +217,23 @@ func (c *Coordinator) recoveryClass(class string) RecoveryClass {
 	return nil
 }
 
-// sighted opens the incident o observes, or joins the open one when o
-// brings new evidence, and returns open with it.
-func (c *Coordinator) sighted(r *recoveryPass, open []control.Incident, o reconcile.Observation) []control.Incident {
+// sighted opens the incident s observes, or joins the open one when s
+// brings new evidence, and returns open with it. A new incident on an item
+// is correlated under the open fleet incident its observation names, or
+// else under its host's (parentOf).
+func (c *Coordinator) sighted(r *recoveryPass, open []control.Incident, s sighting) []control.Incident {
+	o := s.Observation
 	i := slices.IndexFunc(open, func(inc control.Incident) bool { return inc.IncidentKey == o.IncidentKey })
 	if i >= 0 && !newEvidence(open[i].Evidence, o.Evidence) {
 		return open
 	}
-	ev := o.Evidence
+	ev, parent := o.Evidence, ""
+	if i < 0 {
+		parent = parentOf(open, o, s.view)
+	}
 	key := fmt.Sprintf("recovery/open/%s/%d", digest(fmt.Sprint(o)), r.now.UnixNano())
 	out, err := c.incident("incident-open", "", key, control.IncidentRequest{IncidentKey: o.IncidentKey,
-		Attempt: o.Attempt, Run: o.Run, Evidence: &ev})
+		Attempt: o.Attempt, Run: o.Run, Parent: parent, Evidence: &ev})
 	if err != nil {
 		c.log("recovery: open %s %s: %v", o.Class, o.Cause, err)
 		return open
@@ -226,6 +244,29 @@ func (c *Coordinator) sighted(r *recoveryPass, open []control.Incident, o reconc
 		return open
 	}
 	return append(open, *out.Incident)
+}
+
+// parentOf is the open fleet incident an item's new incident o, seen in v,
+// is correlated under: the one o names, else a host incident on the host
+// of the item's attempt, else none.
+func parentOf(open []control.Incident, o reconcile.Observation, v reconcile.View) string {
+	if o.Target == "" {
+		return ""
+	}
+	match := func(inc control.Incident) bool { return inc.IncidentKey == o.Parent }
+	if o.Parent == (control.IncidentKey{}) {
+		host := ""
+		if t, ok := v.Item(o.Target); ok {
+			host = t.Current.Host
+		}
+		match = func(inc control.Incident) bool {
+			return inc.Class == string(recovery.Host) && inc.Target == "" && host != "" && inc.Host == host
+		}
+	}
+	if i := slices.IndexFunc(open, match); i >= 0 {
+		return open[i].ID
+	}
+	return ""
 }
 
 // newEvidence reports whether next says anything old did not.
@@ -274,11 +315,25 @@ func (c *Coordinator) step(r *recoveryPass, rc RecoveryClass, inc control.Incide
 		// Escalated: the legacy handler acts; recovery only observes.
 	case diagnosingRound(inc) != nil:
 		c.collect(s)
+	case r.correlated(inc):
+		// Its fleet incident decides for it: no round of its own.
 	case v.OperatorHolds(inc):
 		// The operator's hold wins: no round starts until it ends.
 	case due(r, inc):
 		c.diagnose(s)
 	}
+}
+
+// correlated reports whether inc waits on a fleet incident: a host's
+// child, which records an attempt its host's event holds or took, never
+// diagnoses; any other incident does not while the fleet incident it is
+// correlated under is open and has not escalated.
+func (r *recoveryPass) correlated(inc control.Incident) bool {
+	if inc.Class == string(recovery.Host) && inc.Target != "" {
+		return true
+	}
+	parent, open := r.open[inc.Parent]
+	return inc.Parent != "" && open && parent.Escalated.IsZero()
 }
 
 // inFlight is the incident's intent or applied action, or nil.
@@ -321,7 +376,8 @@ func (c *Coordinator) incident(op, id, key string, in control.IncidentRequest) (
 }
 
 // closeIncident closes inc for why, superseding an action in flight and
-// ending a running round, and forgets what this process held for it.
+// ending a running round (and, for a fleet incident, lifting recovery's
+// pause of its host), and forgets what this process held for it.
 func (c *Coordinator) closeIncident(inc control.Incident, why string) {
 	if _, err := c.incident("incident-close", inc.ID, "recovery/"+inc.ID+"/close", control.IncidentRequest{Reason: clip(why)}); err != nil {
 		c.log("recovery: close %s: %v", inc.ID, err)

@@ -126,3 +126,12 @@ func TestHostStatusMarksAPausedHost(t *testing.T) {
 		t.Fatalf("%v\n%s", err, out.String())
 	}
 }
+
+func TestHostStatusSaysWhenRecoveryPausedAHost(t *testing.T) {
+	fleet := twoHosts()
+	fleet.Hosts[0].Paused, fleet.Hosts[0].PausedBy = true, control.PausedByRecovery
+	var out bytes.Buffer
+	if err := renderHostStatus(&out, fleet, fleet.At); err != nil || !strings.Contains(out.String(), fleet.Hosts[0].Name+" (paused by recovery)") {
+		t.Fatalf("%v\n%s", err, out.String())
+	}
+}

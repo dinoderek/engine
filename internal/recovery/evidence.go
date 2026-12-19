@@ -243,6 +243,13 @@ type HostEv struct {
 	FreeSlots int      `json:"free_slots"`
 	Harnesses []string `json:"harnesses,omitempty"`
 	Live      int      `json:"live_windows"`
+	// PausedBy is whose pause it is, operator or recovery. The rest dates
+	// its unreachable stretch, its latest host-wide loss and its recent
+	// session deaths.
+	PausedBy         string    `json:"paused_by,omitempty"`
+	UnreachableSince time.Time `json:"unreachable_since,omitzero"`
+	LostAt           time.Time `json:"sessions_lost_at,omitzero"`
+	Deaths           int       `json:"recent_deaths,omitempty"`
 	// Untrusted is why the host could not be read, or why it is not ready,
 	// as its tools said.
 	Untrusted string `json:"untrusted,omitempty"`

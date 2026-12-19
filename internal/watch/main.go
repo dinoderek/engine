@@ -14,7 +14,10 @@ import (
 	"time"
 
 	"github.com/dinoderek/engine/internal/control"
+	"github.com/dinoderek/engine/internal/hostops"
 	"github.com/dinoderek/engine/internal/hosts"
+	"github.com/dinoderek/engine/internal/recovery"
+	"github.com/dinoderek/engine/internal/serverops"
 	"github.com/dinoderek/engine/internal/telegram"
 )
 
@@ -42,6 +45,17 @@ type Env struct {
 	Context context.Context
 	// Wait paces the passes; nil waits on the clock.
 	Wait func(context.Context, time.Duration) bool
+	// Service reaches the server's unit and Diagnose runs a diagnosis on
+	// this host; without both the watcher only alerts.
+	Service  Service
+	Diagnose func(hostops.DiagnoseRequest) (hostops.Diagnosis, error)
+}
+
+// Service reads and starts the server's unit through its host
+// (serverops.Control).
+type Service interface {
+	Read() (serverops.Unit, error)
+	Start() error
 }
 
 // probe is the call each pass makes: an authenticated read that every
@@ -116,5 +130,58 @@ func build(env Env, chat int64) (*Watcher, error) {
 		Now:       now,
 		StatePath: filepath.Join(env.Home, StateFile),
 		Logf:      func(format string, args ...any) { fmt.Fprintf(env.Err, format+"\n", args...) },
+		Recovery:  recoveryFor(env, client, cfg),
 	}, nil
+}
+
+// recoveryFor is the server class's recovery on this host: its policy read
+// from hosts.toml on each use, the server's own policy revision read through
+// recovery status, and outages reported with a key of their identity.
+func recoveryFor(env Env, client Caller, cfg *hosts.Config) *Recovery {
+	if env.Service == nil || env.Diagnose == nil {
+		return nil
+	}
+	dir := hosts.ConfigDir(env.Home)
+	return &Recovery{
+		Policy: func() (recovery.Policy, error) {
+			c, err := hosts.Load(filepath.Join(dir, "hosts.toml"))
+			switch {
+			case err != nil:
+				return recovery.Policy{}, err
+			case c.RecoveryErr != nil:
+				return recovery.Policy{}, c.RecoveryErr
+			}
+			return c.Recovery, nil
+		},
+		Revision: func(ctx context.Context) (string, error) {
+			out, err := client.Call(ctx, control.Request{Op: "recovery-status"})
+			if err != nil || out.Recovery == nil {
+				return "", err
+			}
+			if p := out.Recovery.Policy; p != nil && p.Read && p.Error == "" {
+				return p.Revision, nil
+			}
+			return "", nil
+		},
+		Unit: env.Service.Read, Start: env.Service.Start,
+		Diagnose: env.Diagnose, Harness: diagnostician(dir, cfg),
+		Report: func(ctx context.Context, rep control.OutageReport) error {
+			_, err := client.Call(ctx, control.Request{Op: "outage-report", Key: "outage/" + rep.Outage, Outage: &rep})
+			return err
+		},
+	}
+}
+
+// diagnostician is the harness a diagnosis runs with on this host: the
+// default harness when the host runs it, else its first, else none.
+func diagnostician(dir string, cfg *hosts.Config) string {
+	name, err := hosts.ReadHostName(filepath.Join(dir, "host"))
+	h, ok := cfg.Hosts[name]
+	switch {
+	case err != nil || !ok || len(h.Harnesses) == 0:
+		return ""
+	case h.Runs(cfg.DefaultHarness):
+		return cfg.DefaultHarness
+	}
+	return h.Harnesses[0]
 }
