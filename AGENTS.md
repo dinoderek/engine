@@ -119,5 +119,5 @@ Default mode: **hands-off**. A build naming no mode merges on green.
 - **Reviewer checklist:** this file.
 - **PR body:** `.github/pull_request_template.md`.
 - **Merge:** squash, pinned to the reviewed head.
-- **CI failure:** read the run's `test-ai-results` artifact.
+- **CI failure:** read the run's `test-ai-results-*` artifacts.
 - **Attribution:** commits and reviews name the actual harness and model.

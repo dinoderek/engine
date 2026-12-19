@@ -9,7 +9,9 @@ permissions:
   contents: read
 
 jobs:
-  gates:
+  # The race-detector suite needs a runner of its own: beside it, every other
+  # lane fights for the same cores. `gates` is the one check that sums them.
+  unit:
     runs-on: ubuntu-latest
     steps:
       # Actions are pinned by commit SHA; Dependabot bumps them (docs/versions.md).
@@ -49,21 +51,40 @@ jobs:
           test "$max" = 67108864
       - name: Install sqlite3 for Codex reader tests
         run: command -v sqlite3 >/dev/null || (sudo apt-get update && sudo apt-get install -y sqlite3)
-      # golangci-lint keeps its own analysis cache, which setup-go does not
-      # restore. Each run saves its own and starts from the newest one with the
-      # same modules and lint config; the linter rechecks every package's hash.
-      - name: Restore golangci-lint's cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/golangci-lint
-          key: golangci-lint-${{ runner.os }}-${{ hashFiles('go.sum', '.golangci.yml') }}-${{ github.sha }}
-          restore-keys: golangci-lint-${{ runner.os }}-${{ hashFiles('go.sum', '.golangci.yml') }}-
-      - name: Quality gates
-        run: ./dev test
+      - name: Unit lane
+        run: ./dev test unit
       - name: Upload gate output
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: test-ai-results
+          name: test-ai-results-unit
           path: .test-ai-results/
           include-hidden-files: true
+
+  lanes:
+    runs-on: ubuntu-latest
+    steps:
+      # Actions are pinned by commit SHA; Dependabot bumps them (docs/versions.md).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Go from go.mod's toolchain line, the same one ./dev pins.
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+      - name: Every other required lane
+        run: ./dev test --except unit
+      - name: Upload gate output
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-ai-results-lanes
+          path: .test-ai-results/
+          include-hidden-files: true
+
+  gates:
+    needs: [unit, lanes]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require both lane jobs to pass
+        run: test "${{ needs.unit.result }}" = success && test "${{ needs.lanes.result }}" = success

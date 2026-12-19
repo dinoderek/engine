@@ -25,6 +25,7 @@ const usage = `usage: ./dev <verb>
   test                         run every required lane in parallel, no fail-fast
   test <lane>...               run the named lanes
   test for <path>...           run the required lanes those paths trigger
+  test --except <lane>...      run every required lane but the named ones
   test --list                  print the lane registry (scripts/lanes.tsv)
   worktree create <branch>     worktree on a new branch from the remote's default branch, or on an existing local one
   worktree release <branch>    remove the worktree and delete its merged branch
@@ -112,6 +113,11 @@ func (t Tool) Test(args []string) int {
 	case len(args) == 1 && args[0] == "--list":
 		fmt.Fprint(t.Stdout, lanes.List(registry))
 		return 0
+	case len(args) > 0 && args[0] == "--except":
+		if selected, err = lanes.Except(registry, args[1:]); err != nil {
+			fmt.Fprintln(t.Stderr, "dev:", err)
+			return 2
+		}
 	case len(args) > 0 && args[0] == "for":
 		if len(args) == 1 {
 			fmt.Fprintln(t.Stderr, "usage: ./dev test for <path>...")
