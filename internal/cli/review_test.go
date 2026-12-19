@@ -11,8 +11,9 @@ import (
 	"github.com/dinoderek/engine/internal/control"
 )
 
-// engine review is a server command: a session submits its round, and the
-// operator reads a task's rounds.
+// engine review, timeline and export are server commands: a session submits
+// its round, and the operator reads a task's rounds, metrics, timeline and
+// exports.
 func TestReviewCommandLine(t *testing.T) {
 	store, err := control.Open(filepath.Join(t.TempDir(), "db"))
 	if err != nil {
@@ -45,10 +46,13 @@ func TestReviewCommandLine(t *testing.T) {
 		stdout, errs string
 	}{
 		{[]string{"review"}, as(operatorFile), 2, "", "usage: engine review submit <task-id>"},
-		{[]string{"review", "list", "t3"}, as(operatorFile), 0, "[]", ""},
+		{[]string{"review", "list", "t3"}, as(operatorFile), 0, "No review rounds.", ""},
 		{submit, as(operatorFile), 1, "", "only the task's execution can submit"},
 		{submit, as(workerFile), 0, `"verdict": "APPROVED"`, ""},
-		{[]string{"review", "list", "t3"}, as(operatorFile), 0, `"findings_state": "parsed"`, ""},
+		{[]string{"review", "list", "t3", "--json"}, as(operatorFile), 0, `"findings_state": "parsed"`, ""},
+		{[]string{"review", "metrics", "--task", "t3"}, as(operatorFile), 0, "Tasks reviewed", ""},
+		{[]string{"timeline", "t3"}, as(operatorFile), 0, "round 1 (initial) by model-y: APPROVED", ""},
+		{[]string{"export", "reviews"}, as(operatorFile), 0, `"verdict":"APPROVED"`, ""},
 	} {
 		var out, errOut bytes.Buffer
 		code := Run(c.args, Env{In: strings.NewReader(report), Out: &out, Err: &errOut, Getenv: c.getenv, Home: t.TempDir()})
@@ -57,7 +61,7 @@ func TestReviewCommandLine(t *testing.T) {
 		}
 	}
 	var out bytes.Buffer
-	if Run([]string{"help"}, Env{Out: &out}) != 0 || !strings.Contains(out.String(), "review submit|dispose|list") {
+	if Run([]string{"help"}, Env{Out: &out}) != 0 || !strings.Contains(out.String(), "review submit|dispose|list|metrics") || !strings.Contains(out.String(), "export reviews|timeline") {
 		t.Errorf("the usage lacks engine review:\n%s", out.String())
 	}
 }

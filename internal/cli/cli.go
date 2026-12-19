@@ -30,9 +30,11 @@ commands:
   merge-queue, attempt      a repository's merge queue and execution attempts
   recovery status [--json]  the coordinator's recovery policy and the active
                             and recent recovery incidents
-  review submit|dispose|list
+  review submit|dispose|list|metrics
                             store a review round, its findings' dispositions,
-                            or read a task's rounds
+                            read a task's rounds, or review metrics
+  timeline <task>           a task's timeline: its phases and events
+  export reviews|timeline   review rounds or timeline events as JSON Lines
   ui [--listen <addr>] [--host <name>] [--local]
                             serve the dashboard on 127.0.0.1:7332 and, unless
                             --local, the same port of this machine's Tailscale

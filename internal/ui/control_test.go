@@ -23,6 +23,7 @@ func TestPlanActionsFollowTheStoredState(t *testing.T) {
 		{"a coordinating plan is stopped", "planned", true, true, []string{"stop"}},
 		{"a done plan has none", "done", true, false, []string{}},
 		{"a done plan that is still coordinating has none", "done", true, true, []string{}},
+		{"a cancelled plan has none", "cancelled", true, false, []string{}},
 		{"an unapproved plan cannot be run", "approved", false, false, []string{}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -83,6 +84,9 @@ func TestTaskActionsFollowTheStateAndTheExecution(t *testing.T) {
 
 func TestItemControlsCarryTheVersionTheWritesSend(t *testing.T) {
 	plan := control.Item{ID: "p1", Kind: "plan", State: "prepare", Version: 4}
+	if got := itemControls(control.Item{Kind: "task", State: "cancelled", Version: 2}, control.Attempt{State: "ended"}); !reflect.DeepEqual(got.Actions, []string{}) {
+		t.Fatalf("a cancelled task's actions: %v", got.Actions)
+	}
 	if got := itemControls(plan, control.Attempt{State: "running"}); got.Version != 4 || !reflect.DeepEqual(got.Actions, []string{"approve", "priority"}) {
 		t.Fatalf("plan controls = %+v", got)
 	}

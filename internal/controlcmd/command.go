@@ -62,6 +62,12 @@ func Main(args []string, e Env) int {
 	if args[0] == "review" {
 		return reviewMain(args[1:], e)
 	}
+	if args[0] == "timeline" {
+		return timelineMain(args[1:], e)
+	}
+	if args[0] == "export" {
+		return exportMain(args[1:], e)
+	}
 	if args[0] == "host" && (len(args) < 2 || !slices.Contains([]string{"pause", "resume", "move"}, args[1])) {
 		return hostMain(args[1:], e)
 	}
@@ -247,9 +253,9 @@ func Parse(args []string, e Env) (control.Request, error) {
 var taskOps = map[string]string{"complete-external": "complete-external", "merge-ready": "merge-request", "merge-extend": "merge-extend", "cleaned": "cleaned",
 	"integrate": "integrate-request", "final-turn": "final-turn", "final-extend": "final-extend", "final-release": "final-release"}
 
-// lifecycleOps are the request ops of the operator's approve, stop, resume,
+// lifecycleOps are the request ops of the operator's approve, cancel, stop, resume,
 // move, delivery and gates, by what they act on.
-var lifecycleOps = map[string]string{"plan preview": "conversion-preview", "plan approve": "approve", "plan stop": "stop", "task stop": "task-stop", "task resume": "task-resume", "task move": "task-move",
+var lifecycleOps = map[string]string{"plan preview": "conversion-preview", "plan approve": "approve", "plan cancel": "cancel", "plan stop": "stop", "task stop": "task-stop", "task resume": "task-resume", "task move": "task-move",
 	"repo delivery": "delivery", "plan delivery": "delivery", "repo gates": "gates"}
 
 func operation(args []string) (control.Request, []string, error) {
@@ -286,9 +292,9 @@ func operation(args []string) (control.Request, []string, error) {
 				return r, nil, fmt.Errorf("%s requires a task", op)
 			}
 			r.Op = taskOps[op]
-		case "preview", "approve", "stop", "resume", "move", "delivery", "gates":
+		case "preview", "approve", "cancel", "stop", "resume", "move", "delivery", "gates":
 			if r.Op = lifecycleOps[head+" "+op]; r.Op == "" {
-				return r, nil, fmt.Errorf("%s requires %s", op, map[string]string{"preview": "a plan", "approve": "a plan", "stop": "a plan or a task", "resume": "a task", "move": "a task",
+				return r, nil, fmt.Errorf("%s requires %s", op, map[string]string{"preview": "a plan", "approve": "a plan", "cancel": "a plan", "stop": "a plan or a task", "resume": "a task", "move": "a task",
 					"delivery": "a repository or a plan", "gates": "a repository"}[op])
 			}
 		case "edit", "state":

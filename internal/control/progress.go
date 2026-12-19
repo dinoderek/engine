@@ -206,7 +206,7 @@ func consumers(tx *Tx, plan Item, tasks []Item) []DeliveryWait {
 		}
 	}
 	for _, t := range tx.DependantsOf(integrated) {
-		if t.Plan != plan.ID && t.State != "done" {
+		if t.Plan != plan.ID && !Closed(t.State) {
 			out = append(out, DeliveryWait{Reason: WaitConsumers, Item: t.ID})
 		}
 	}

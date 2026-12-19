@@ -12,7 +12,7 @@ const Usage = "engine serve\n" +
 	"engine repo|plan delivery <id> --version <n> --delivery task|plan [--snapshot <hash>]\n" +
 	"engine repo gates <id> --version <n> --focused <command> --full <command> [--check <name>]...   (replaces them)\n" +
 	"engine task create --repo <id> --plan <id> --title <text> --body-file <path|-> [--priority P0|P1|P2] [--harness <harness> [--api-key-name <name>]]\n" +
-	"engine plan show|list|edit|approve|state|stop <id> [--version <n>] [--state <state>]\n" +
+	"engine plan show|list|edit|approve|cancel|state|stop <id> [--version <n>] [--state <state>]\n" +
 	"engine task show|list|edit|state <id> [--version <n>] [--state <state>] [--harness <harness> [--api-key-name <name>]]\n" +
 	"engine lint <plan-id>\n" +
 	"engine task complete-external <task-id> --version <n> --pr <url>\n" +
@@ -35,7 +35,9 @@ const Usage = "engine serve\n" +
 	"engine host pause|resume <host> [--json]\n" +
 	"engine host move <host> [--harness <harness>] [--yes] [--json]\n" +
 	"engine recovery status [--json]\n" +
-	"engine review submit|dispose|list …   (engine review for its usage)\n" +
+	"engine review submit|dispose|list|metrics …   (engine review for its usage)\n" +
+	"engine timeline <task-id> [--json]\n" +
+	"engine export reviews|timeline [--repo|--plan|--task|--model <id>] [--since|--until <when>]   (JSON Lines)\n" +
 	"engine attempt list [<task-id>]\n" +
 	"engine attempt reconcile <attempt-id> <evidence> | --body <evidence>\n" +
-	"All writes accept --request-key <key>; edits require --version. Output is JSON.\n"
+	"All writes accept --request-key <key>; edits require --version. Output is JSON unless a command says otherwise.\n"
