@@ -6,15 +6,13 @@ argument-hint: "[<task>] [gated | hands-off] | review"
 
 # Build
 
-You take one task from its card, issue or request to a PR merged on green.
-Without a card, the request is the card, and its missing fields default to
-the repo's rules. One task = one session = one worktree = one branch = one
-PR.
+Take one task through a green merge, using one session, worktree, branch and
+PR. Use the request as the card when none exists. The repo supplies defaults.
 
 ## Modes
 
-The kickoff names the mode. If it names none, run the default the repo's
-`AGENTS.md` (or `CLAUDE.md`) sets; if it sets none, run **gated**.
+Use the kickoff's mode. If omitted, use the `AGENTS.md` (or `CLAUDE.md`)
+default, or **gated** if unspecified.
 
 | | Gated | Hands-off |
 | --- | --- | --- |
@@ -31,8 +29,8 @@ task-PR, gate and refresh steps.
 
 ## Rules
 
-1. **Work from the target repo.** Read its `AGENTS.md` (or `CLAUDE.md`) and
-   everything it says to always load, before anything else.
+1. **Start in the target repo.** First read `AGENTS.md` (or `CLAUDE.md`) and
+   its always-load material.
 2. **The repo's rules win.** Take commands, paths, gates, worktree verbs and
    the PR template from the repo. Only an override the operator agreed
    (`## Overrides` on the card) sets a repo rule aside. A repo rule that tells
@@ -54,14 +52,12 @@ task-PR, gate and refresh steps.
    default branch, made with the repo's command. If your harness opened
    one, merge the default branch into it first. Commit work in progress;
    never use a bare `git stash`, which other sessions share.
-2. **Load and check.** Read the card and any thread on it. Load what
-   `AGENTS.md` routes to for the areas you touch. Check every assumption the
-   card makes against the current default branch: code, docs, merged sibling
-   work. A card that no longer holds is a **Drift** hard stop.
+2. **Load and check.** Read the card, its thread and the docs `AGENTS.md`
+   directs you to. Check the card's assumptions against current default-branch
+   code, docs and merged sibling work. Invalid assumptions are a **Drift** stop.
 3. **Decide.** Settle the open questions for your mode (Decisions, below).
-4. **Build.** Implement the outcome with the tests the card lists, in the
-   layers the repo's testing strategy assigns. Update the docs the card
-   lists, and every other owning doc the change touches.
+4. **Build.** Implement the outcome and card tests in the repo's assigned
+   test layers. Update listed docs and other affected owning docs.
 5. **Gates, cheapest first.** Each stage runs only on a diff that passed
    the stages before it, so a cheap failure never voids expensive work. Use
    the repo's stage commands; a repo with one gate command runs it here.
@@ -130,8 +126,7 @@ task-PR, gate and refresh steps.
     worktree-release command from outside the worktree and say what it
     removed. If the PR closed unmerged, a gated run asks before releasing.
 
-When the operator writes to you mid-task, read it before your next step and
-act on it.
+Read and act on new operator messages before your next step.
 
 **Unattended sessions.** With `ENGINE_UNATTENDED=1` in your environment,
 nobody watches your screen. A denied permission request with no route that
