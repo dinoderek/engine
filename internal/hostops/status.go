@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -70,6 +71,9 @@ type Status struct {
 	// new start time, and a host with none running has no time to compare.
 	TmuxStart int64 `json:"tmux_start,omitempty"`
 	TmuxKnown bool  `json:"tmux_known"`
+	// MemoryAvailable is how much memory the host can give new work, in
+	// bytes, as its kernel estimates it; zero is unknown (memoryAvailable).
+	MemoryAvailable int64 `json:"memory_available,omitempty"`
 }
 
 // Window is a window of the tmux session engine.
@@ -182,6 +186,7 @@ func ReadStatus(d Deps) (Status, error) {
 	s.Unlaunchable = unlaunchable(host, d.Home)
 	s.APIKeys = keyStatus(d.Home, cfg, host, adapters)
 	s.readServer(d)
+	s.MemoryAvailable = d.memoryAvailable(runtime.GOOS)
 	for _, w := range windows {
 		out := window(w, runs, states, codes)
 		id, read := marked[w.ID]

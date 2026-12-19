@@ -74,7 +74,9 @@ func TestStatusChecksOnlyItsHarnesses(t *testing.T) {
 	h := newHome(t, "box")
 	var ran []string
 	run := func(name string, args ...string) (string, error) {
-		ran = append(ran, name+" "+strings.Join(args, " "))
+		if cmd := name + " " + strings.Join(args, " "); cmd != "cat /proc/meminfo" {
+			ran = append(ran, cmd)
+		}
 		return "", exited("Not logged in")
 	}
 	got, err := ReadStatus(Deps{Tmux: (&tmuxFake{}).tmux(), Home: h.dir, Exec: run})

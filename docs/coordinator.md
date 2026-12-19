@@ -28,6 +28,8 @@ Each repo gets one merge call per pass on the task host with its GitHub credenti
 
 A behind, conflicting or moved head gets `merge-turn`. Other tasks can merge during refresh. A capacity-delayed executor's clock starts on wake. Before expiry, `engine task merge-extend <task> --body <reason>` adds 45 minutes, twice at most, recording `merge-extended`. After refresh, `merge-ready` rejoins at the back. Closed or branch-blocked PRs get `merge-refused` and an operator notice. Red checks refuse silently. External merges complete the task and notify the operator.
 
+For delivery audit records and retries, load `review-records.md`.
+
 **Refresh validation.** Before pushing, `engine revalidate <reviewed-sha> <pr-url>` checks for a clean checkout and verifies live PR parents and Git's automatic merge tree. It rechecks tree and HEAD after testing. An uncertain refresh runs the full dev or Make gate. A stricter card wins. For opt-in, load `project-context.md`.
 
 Sophia OS uses its diff gate only for a named contributor off the fleet gate box, with the reviewed commit's three required statuses green. Only documentation Markdown and backend or frontend source paths qualify. Incoming docs use the reviewed head as baseline. PR docs can use the new base with green local gate evidence. Other combinations cover both sides from their common ancestor. The repository decides whether tests consume a document. Engine posts no statuses and still checks every new head.

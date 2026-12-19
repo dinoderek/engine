@@ -109,7 +109,7 @@ func plannerRestart(v View) []Action {
 // plannerEnd ends the attempt of plan p's planner, whose window is gone.
 func plannerEnd(p Item) Action {
 	s := *p.Session
-	a := Action{Kind: EndAttempt, Item: p.ID, Attempt: p.Current.ID, Text: DeathText("the planner "+s.Name, s), Tail: s.PaneTail}
+	a := deathEnd(p, s, DeathText("the planner "+s.Name, s))
 	if s.DiedAtLimit {
 		a.Text = "the planner " + s.Name + " died at a usage limit"
 		a.AtLimit, a.ResetsAt = true, s.ResetsAt
@@ -205,7 +205,7 @@ func deadSessions(v View) []Action {
 		if s == nil || !t.open() || !t.claimed() || s.Live || s.Unknown {
 			continue
 		}
-		a := Action{Kind: EndAttempt, Item: t.ID, Attempt: t.Current.ID, Text: DeathText("its session "+s.Name, *s), Tail: s.PaneTail}
+		a := deathEnd(t, *s, DeathText("its session "+s.Name, *s))
 		if s.DiedAtLimit {
 			a.Text = "its session " + s.Name + " died at a usage limit"
 			a.AtLimit, a.ResetsAt, a.Probe = true, s.ResetsAt, v.Fleet.probe(t)

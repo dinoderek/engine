@@ -111,7 +111,7 @@ func serveMain(args []string, e Env) int {
 	logf := func(format string, args ...any) { fmt.Fprintf(e.Err, format+"\n", args...) }
 	service, c, obs := wire(store, *advertise, e)
 	fmt.Fprintf(e.Out, "engine server listening on %s\n", ln.Addr())
-	if err = Serve(ctx, ln, control.Handler(service, token, logf), background(c.Run, obs.Run, telegram.Configured(e.Home, service, logf))); err != nil {
+	if err = Serve(ctx, ln, control.Handler(service, token, logf), background(c.Run, c.RunReviewAudits, obs.Run, telegram.Configured(e.Home, service, logf))); err != nil {
 		fmt.Fprintln(e.Err, "engine serve:", err)
 		return 1
 	}
@@ -147,7 +147,7 @@ func newCoordinator(service control.Service, url string, e Env) *controlrun.Coor
 	c.DiagnosisClient = hostClients(ctx, e, controlrun.DiagnosisLimit)
 	// Each class's recovery acts only outside legacy, the default policy.
 	c.Recovery = []controlrun.RecoveryClass{controlrun.MergeRecovery(), controlrun.DispatchRecovery(), controlrun.HostRecovery(), controlrun.LimitRecovery(),
-		controlrun.SessionRecovery(), controlrun.CleanupRecovery()}
+		controlrun.SessionRecovery(), controlrun.CleanupRecovery(), controlrun.DeathRecovery()}
 	c.Ready = &controlrun.Readiness{Client: c.Client, Logf: c.Logf}
 	c.Wake = func(s reconcile.Session, text string) error {
 		return inWindow(ctx, e.Home, hostExec, s, func(tm *session.Tmux, id string) error { return tm.Type(id, text) })

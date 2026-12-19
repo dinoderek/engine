@@ -66,7 +66,7 @@ func (f Fleet) choose(w Want, free map[string]slots, running map[string]int, pro
 			reasons = append(reasons, fmt.Sprintf("%s is at its cap of %d sessions", name, limit))
 			continue
 		}
-		if best, ok := pick(fits, free, f.heavy(w)); ok {
+		if best, ok := pick(fits, free, f.heavy(w), w.Memory); ok {
 			return Placement{Host: best.Name, Harness: name, Rule: rule}
 		}
 		reasons = append(reasons, "no free "+slotKind(f.heavy(w))+" on "+slotList(fits, free, f.heavy(w)))
