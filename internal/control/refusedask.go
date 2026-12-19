@@ -46,6 +46,9 @@ type RefusedRead struct {
 	// Since is when the refusal the read names was first made, as the
 	// refused attempt shows; zero when no attempt shows it.
 	Since time.Time
+	// Recovered is set while recovery handles the item's wait: it is
+	// recorded, but no question asks about it.
+	Recovered bool
 }
 
 // RefusedAsk is what the coordinator keeps of the items one host × harness
@@ -85,7 +88,8 @@ type refusals map[string]map[string]RefusedAsk
 //     do not read it: one, such as one that dispatches it again, ends
 //     nothing.
 //   - Once an item read this pass has waited RefusedAskAfter, with no
-//     question about it yet, the operator gets one, holding nothing: wait
+//     question about it yet and no recovery handling it
+//     (RefusedRead.Recovered), the operator gets one, holding nothing: wait
 //     for the host to be fixed, the recommended answer and what no answer
 //     does, or stop. Items on one host × harness share a question as limit
 //     questions do: one joins a question covering several; one asked while a
@@ -293,7 +297,7 @@ func (s Service) askRefused(tx *Tx, all refusals, host, harness string, read map
 	var due []string
 	reason := ""
 	for _, r := range reads {
-		if w, ok := ask.Items[r.Item]; ok && w.Question == 0 && s.now().Sub(w.Since) >= RefusedAskAfter && !slices.Contains(due, r.Item) {
+		if w, ok := ask.Items[r.Item]; ok && !r.Recovered && w.Question == 0 && s.now().Sub(w.Since) >= RefusedAskAfter && !slices.Contains(due, r.Item) {
 			due = append(due, r.Item)
 			reason = cmp.Or(reason, r.Reason)
 		}

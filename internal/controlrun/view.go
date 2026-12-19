@@ -90,9 +90,10 @@ func record(tx *control.Tx, item control.Item) reconcile.Item {
 }
 
 // refusedSince is item's attempts that ended refused for their host's own
-// setup, and, when current ended refused, the move its dispatch followed:
-// the newest attempt, from current back through that run of refused ends,
-// that the operator or recovery moved (control.Attempt.Moved). A refused dispatch the
+// setup, and, when current ended refused or is still a reserved dispatch,
+// the move its dispatch followed: the newest attempt, from current back
+// through that run of refused ends, that the operator or recovery moved
+// (control.Attempt.Moved). A refused dispatch the
 // operator stopped or moved ends that run, and is no refusal of its host's
 // setup: its refusals were transient.
 func refusedSince(tx *control.Tx, item control.Item, current control.Attempt) ([]control.Attempt, control.Attempt) {
@@ -100,10 +101,11 @@ func refusedSince(tx *control.Tx, item control.Item, current control.Attempt) ([
 	slices.SortFunc(attempts, func(a, b control.Attempt) int { return control.Number(b.ID) - control.Number(a.ID) })
 	var refused []control.Attempt
 	var moved control.Attempt
-	following := current.Reason == control.EndRefused
+	following := current.Reason == control.EndRefused || current.State == "dispatching"
 	for _, at := range attempts {
 		earlier := control.Number(at.ID) <= control.Number(current.ID)
 		switch {
+		case at.ID == current.ID && at.State == "dispatching":
 		case at.Reason == control.EndRefused && at.Ending == "":
 			refused = append(refused, at)
 		case following && earlier:

@@ -130,6 +130,9 @@ type ItemEv struct {
 	// Merge is its merge request's place in the queue and the finalisation
 	// turn it holds, when it has either.
 	Merge *MergeEv `json:"merge,omitempty"`
+	// Dispatch is its reserved dispatch, or why placement holds it, when it
+	// has either.
+	Dispatch *DispatchEv `json:"dispatch,omitempty"`
 	// Untrusted is the end of the attempt's pane log when its window died.
 	Untrusted string `json:"untrusted,omitempty"`
 }
@@ -155,6 +158,24 @@ type MergeEv struct {
 	TurnDeadline     time.Time `json:"final_turn_deadline,omitzero"`
 	TurnGrants       int       `json:"final_turn_extensions,omitempty"`
 	// Untrusted is the queue's latest reading of the PR, quoting GitHub.
+	Untrusted string `json:"untrusted,omitempty"`
+}
+
+// DispatchEv is an item's reserved dispatch, with its launch and its
+// host's refusals, or, for a ready task with none, why placement holds it.
+type DispatchEv struct {
+	Reserved     time.Time `json:"reserved,omitzero"`
+	Refusals     int       `json:"refusals,omitempty"`
+	RefusedSince time.Time `json:"refused_since,omitzero"`
+	RefusalCause string    `json:"refusal_cause,omitempty"`
+	// Launching is a launch in flight or of unknown outcome; Unresolved an
+	// earlier launch's outcome never resolved: its window may be open.
+	Launching  bool `json:"launching,omitempty"`
+	Unresolved bool `json:"unresolved,omitempty"`
+	// Ending is the operator's stop or move that ends it.
+	Ending string `json:"ending,omitempty"`
+	// Untrusted is the host's latest refusal and why a replay waits, or
+	// why placement holds the task, which quotes hosts' status.
 	Untrusted string `json:"untrusted,omitempty"`
 }
 

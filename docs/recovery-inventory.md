@@ -1,6 +1,6 @@
 # Recovery inventory
 
-> **Owns:** every recovery decision point by class, with its legacy handling, and the safeguards that stay deterministic. **Not here:** the policy, incidents and the loop that replaces a decision point's handling (`recovery-policy.md`).
+> **Owns:** every recovery decision point by class, with its legacy handling, and the safeguards that stay deterministic. **Not here:** what each class does instead (`recovery-classes.md`), the policy, incidents and the loop that replaces a decision point's handling (`recovery-policy.md`).
 
 Every timer, retry and terminal transition in `internal/reconcile`,
 `internal/controlrun`, `internal/control` and `internal/watch`, by class,
@@ -10,7 +10,7 @@ with its legacy handling.
 
 Outside legacy, the merge class handles the refresh deadline, checks
 pending, unknown mergeability, an unreachable host, `gh` failures and the
-finalisation turn's deadline (`recovery-policy.md`, "Merge"); a host
+finalisation turn's deadline (`recovery-classes.md`, "Merge"); a host
 missing from `hosts.toml` is always refused.
 
 - **Refresh deadline** (`TurnWait` 45m, at most `MaxTurnExtensions` (2) 45m
@@ -58,6 +58,10 @@ missing from `hosts.toml` is always refused.
 - **Unlaunched dispatch confirmed:** ended, back to todo.
 
 ## dispatch
+
+Outside legacy, the dispatch class handles repeated refusals, an uncertain
+or stale reservation and a held ready task (`recovery-classes.md`,
+"Dispatch").
 
 - **Refused for setup:** ended; the pair avoided for `RefusedHold` (10m);
   one notice per pair and reason.
