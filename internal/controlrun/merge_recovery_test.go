@@ -51,7 +51,7 @@ func TestAProgressingHeadKeepsItsRequestUntilItMerges(t *testing.T) {
 	r.advance(reconcile.CheckEvery)
 	r.pass(t)
 	if e, _ := r.entry(t); !strings.Contains(e.Reason, "check lint") || r.d.calls() != 1 {
-		t.Fatalf("a new reading is new evidence: entry %+v, %d diagnoses", e, r.d.calls())
+		t.Fatalf("a new reading is not new evidence: entry %+v, %d diagnoses", e, r.d.calls())
 	}
 	r.replies(hostops.CodeMerged, "merged at "+reviewedHead)
 	r.advance(reconcile.CheckEvery)
@@ -148,29 +148,38 @@ func TestADefinitiveAnswerFollowsTheNormalRule(t *testing.T) {
 // Advise recommends to the operator and changes nothing else: the request
 // stays held as it was, the task in review, and no one else is told.
 func TestAdviseRecommendsAMergeActionAndMutatesNothing(t *testing.T) {
-	r := newMergeRig(t, recovery.Advise, nil)
-	r.d.answer = decide(recovery.Rework, 10)
-	r.overdue(t, reconcile.CauseChecks)
-	before, _ := r.entry(t)
-	r.pass(t)
-	after, ok := r.entry(t)
-	if !ok || after != before || r.state(t) != "in-review" || len(r.said(t, "say", "")) != 0 {
-		t.Fatalf("advise changed the request: %+v → %+v, task %s", before, after, r.state(t))
-	}
-	inc := r.only(t)
-	if len(inc.Actions) != 1 || inc.Actions[0].Status != control.ActionProposed || len(operatorNotices(t, r.c, r.task.ID)) != 1 {
-		t.Fatalf("incident %+v", inc)
+	for _, cause := range reconcile.QueueCauses {
+		t.Run(cause, func(t *testing.T) {
+			r := newMergeRig(t, recovery.Advise, nil)
+			r.d.answer = decide(recovery.Rework, 10)
+			r.overdue(t, cause)
+			before, _ := r.entry(t)
+			r.pass(t)
+			after, ok := r.entry(t)
+			if !ok || after != before || r.state(t) != "in-review" || len(r.said(t, "say", "")) != 0 {
+				t.Fatalf("advise changed the request: %+v → %+v, task %s", before, after, r.state(t))
+			}
+			inc := r.only(t)
+			if len(inc.Actions) != 1 || inc.Actions[0].Status != control.ActionProposed || len(operatorNotices(t, r.c, r.task.ID)) != 1 {
+				t.Fatalf("incident %+v", inc)
+			}
+		})
 	}
 }
 
 // In legacy, the default, a registered merge class changes nothing: an
 // overdue head is refused at once, with no incident or diagnosis.
 func TestLegacyRefusesAnOverdueHeadAsBefore(t *testing.T) {
-	r := newMergeRig(t, recovery.Legacy, nil)
-	r.overdue(t, reconcile.CauseChecks)
-	refusedOnce(t, r.c, r.task.ID, "check test is still running")
-	if len(r.incidents(t)) != 0 || r.d.calls() != 0 {
-		t.Fatalf("legacy recovered: %+v", r.incidents(t))
+	for cause, want := range map[string]string{reconcile.CauseChecks: "check test is still running", reconcile.CauseMergeable: "mergeable",
+		reconcile.CauseHost: "unreachable", reconcile.CauseGh: "gh auth status", reconcile.CauseRefresh: "not refreshed"} {
+		t.Run(cause, func(t *testing.T) {
+			r := newMergeRig(t, recovery.Legacy, nil)
+			r.overdue(t, cause)
+			refusedOnce(t, r.c, r.task.ID, want)
+			if len(r.incidents(t)) != 0 || r.d.calls() != 0 {
+				t.Fatalf("legacy recovered: %+v", r.incidents(t))
+			}
+		})
 	}
 }
 
@@ -236,5 +245,32 @@ func TestASpentBudgetEscalatesOnceAndTheRefusalFollows(t *testing.T) {
 	}
 	if notes != 1 || r.only(t).Escalated.IsZero() {
 		t.Fatalf("%d escalation notices; incident %+v", notes, r.only(t))
+	}
+}
+
+// A reading that flaps between bounds and back is no progress: the
+// subject's budget is spent after max_diagnoses rounds, however many
+// incidents it opens, and the legacy refusal follows.
+func TestAFlappingReadingCannotResetTheBudget(t *testing.T) {
+	r := newMergeRig(t, recovery.Auto, nil)
+	r.d.answer = decide(recovery.Wake, 5)
+	r.overdue(t, reconcile.CauseChecks)
+	for i := range 60 {
+		if _, ok := r.entry(t); !ok {
+			break
+		}
+		if i%6 == 5 {
+			r.replies(hostops.CodePendingMergeable, "unknown")
+		} else {
+			r.replies(hostops.CodePendingChecks, "check test is still running")
+		}
+		r.advance(reconcile.CheckEvery)
+		r.pass(t)
+	}
+	if got := r.d.calls(); got > 3 {
+		t.Fatalf("%d diagnoses, at most 3", got)
+	}
+	if _, ok := r.entry(t); ok || len(r.said(t, control.MergeRefused, "")) != 1 {
+		t.Fatal("the legacy refusal did not follow the spent budget")
 	}
 }

@@ -2,6 +2,7 @@ package reconcile
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/dinoderek/engine/internal/control"
@@ -107,7 +108,7 @@ func overdueEntry(t Item) (Observation, bool) {
 	if e == nil || e.Plan != "" || e.Overdue == "" || t.State != "in-review" {
 		return Observation{}, false
 	}
-	return mergeObservation(t, e.Overdue, fmt.Sprintf("merge request %d for %s at %s outstayed its bound: %s", e.Request, e.PR, e.Head, e.Overdue)), true
+	return mergeObservation(t, e.Overdue, requestRef(e.Request), fmt.Sprintf("merge request %d for %s at %s outstayed its bound: %s", e.Request, e.PR, e.Head, e.Overdue)), true
 }
 
 // overdueTurn is the observation of the finalisation turn task t holds
@@ -117,45 +118,79 @@ func overdueTurn(now time.Time, t Item) (Observation, bool) {
 	if h == nil || now.Before(h.Deadline) || t.State != "in-review" || h.Attempt != t.Current.ID {
 		return Observation{}, false
 	}
-	return mergeObservation(t, CauseFinalTurn, fmt.Sprintf("the finalisation turn of %s, granted %s, passed its deadline %s after %d extensions",
+	return mergeObservation(t, CauseFinalTurn, turnRef(h.Asked), fmt.Sprintf("the finalisation turn of %s, granted %s, passed its deadline %s after %d extensions",
 		h.Plan, h.Granted.UTC().Format(time.RFC3339), h.Deadline.UTC().Format(time.RFC3339), h.Extensions)), true
 }
 
 // mergeObservation is cause's observation on task t, of its current
-// execution.
-func mergeObservation(t Item, cause, summary string) Observation {
+// execution, held is the request or turn it holds (requestRef, turnRef).
+func mergeObservation(t Item, cause, held, summary string) Observation {
 	return Observation{IncidentKey: control.IncidentKey{Class: string(recovery.Merge), Cause: cause, Target: t.ID, Generation: t.Current.ID},
 		Attempt: t.Current.ID, Run: t.Current.RunID,
-		Evidence: control.RecoveryEvidence{Summary: summary, Refs: []string{"item:" + t.ID}}}
+		Evidence: control.RecoveryEvidence{Summary: summary, Refs: []string{"item:" + t.ID, held}}}
 }
+
+// requestRef and turnRef are the evidence references of a held merge
+// request and of a held finalisation turn, by the update that asked.
+func requestRef(id int) string { return fmt.Sprintf("request:%d", id) }
+func turnRef(id int) string    { return fmt.Sprintf("turn:%d", id) }
 
 // Replaces is false: the merge class's legacy handling is the queue's and
 // the turn's sweep's, which hold their give-ups themselves while recovery
 // handles them, never a pass action.
 func (MergeTrigger) Replaces(Observation, Action) bool { return false }
 
-// Verified reports whether incident inc's bound no longer holds in v: the
-// request merged, left the queue or was renewed, its reading came back
-// within bounds, the turn ended or the task left review, as a wake or
-// rework that worked leaves it. Recovery's own success is never assumed.
+// Verified reports whether incident inc's task made progress past what it
+// held in v: the task left review or runs a new attempt, or the request or
+// turn the incident holds is gone or renewed, as a merge, a rework or a new
+// request leaves it. A reading back within bounds, or another bound, on the
+// same request is no progress: progress resets the subject's budget, so a
+// flapping reading must never count. Recovery's own success is never
+// assumed.
 func (MergeTrigger) Verified(v View, inc control.Incident, _ control.RecoveryAction) (bool, string) {
 	t, ok := v.recoveryItem(inc.Target)
-	if !ok {
+	switch {
+	case !ok:
 		return true, inc.Target + " is no longer in its plan"
+	case t.State != "in-review":
+		return true, fmt.Sprintf("%s is %s", t.ID, t.State)
+	case t.Current.ID != inc.Generation:
+		return true, fmt.Sprintf("%s runs a new attempt %s", t.ID, t.Current.ID)
 	}
-	if o, ok := observed(v, t, inc.Cause); ok && o.Generation == inc.Generation {
-		return false, "still " + o.Evidence.Summary
+	held, now := heldRef(inc), currentRef(t, inc.Cause)
+	switch {
+	case now == "":
+		return true, fmt.Sprintf("%s no longer holds %s", t.ID, held)
+	case now != held:
+		return true, fmt.Sprintf("%s renewed %s as %s", t.ID, held, now)
 	}
-	return true, fmt.Sprintf("%s is %s and no longer held for %s", t.ID, t.State, inc.Cause)
+	return false, fmt.Sprintf("%s still holds %s", t.ID, held)
 }
 
-// observed is task t's observation for cause in v.
-func observed(v View, t Item, cause string) (Observation, bool) {
-	if cause == CauseFinalTurn {
-		return overdueTurn(v.Now, t)
+// heldRef is the request or turn incident inc holds: its newest such
+// reference.
+func heldRef(inc control.Incident) string {
+	for i := len(inc.Evidence.Refs) - 1; i >= 0; i-- {
+		if r := inc.Evidence.Refs[i]; strings.HasPrefix(r, "request:") || strings.HasPrefix(r, "turn:") {
+			return r
+		}
 	}
-	o, ok := overdueEntry(t)
-	return o, ok && o.Cause == cause
+	return ""
+}
+
+// currentRef is the merge request, or for CauseFinalTurn the turn, task t
+// holds now on its current attempt, or "".
+func currentRef(t Item, cause string) string {
+	if cause == CauseFinalTurn {
+		if h := t.FinalTurn; h != nil && h.Attempt == t.Current.ID {
+			return turnRef(h.Asked)
+		}
+		return ""
+	}
+	if e := t.Queue; e != nil && e.Plan == "" {
+		return requestRef(e.Request)
+	}
+	return ""
 }
 
 // Recheck refuses a wake or rework of a task no longer in review with an

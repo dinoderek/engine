@@ -189,6 +189,9 @@ func (c *Coordinator) queueView(repo string) (reconcile.QueueView, error) {
 				// a final request the queue merges, and only bound.
 				q.Bind = bindFinal(plan, holder, e)
 				q.Unbound = q.Bind == nil
+				// A final request is refused at its bounds, as its turn,
+				// held meanwhile, pauses everyone else's merges.
+				q.Recovers = nil
 			}
 			v.Entries = append(v.Entries, q)
 		}
