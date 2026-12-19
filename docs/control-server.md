@@ -46,7 +46,7 @@ Card edits, approvals and workflow changes require the current `--version`. A pl
 
 **Recovery incidents.** Only the coordinator writes them, and applies recovery's `recovery-*` restart, move, hold, pause and unpause transitions, in process, but for the watcher's operator-only `outage-report` of a server outage; operator-only `engine recovery status [--json]` reads them with its policy. For their lifecycle, keys and budgets, load `recovery-policy.md`.
 
-**Review records.** An execution submits its review rounds and their dispositions with `engine review`; for their keys, findings block and attestation, load `review-records.md`.
+**Review records.** An execution submits its review rounds and their dispositions with `engine review`; for their keys, findings block and attestation, load `review-records.md`; for review metrics and exports, `review-metrics.md`.
 
 **Task timeline.** The `timeline` op reads a task's ordered events and phases; for their sources, storage and the append, load `task-timeline.md`.
 
