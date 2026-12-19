@@ -40,7 +40,7 @@ acceptance task validate and merge its plan's PR with nothing else merging.
   external push can still land: the final PR is then behind. Outside
   legacy, a turn past its deadline whose task is in review and that no
   task waits for is kept for merge recovery and pauses the queue no longer
-  (`recovery-policy.md`, "Merge").
+  (`recovery-classes.md`, "Merge").
 - **View.** `engine merge-queue <repo>` adds the turn as `final`, its
   holder and waiters, while it has any.
 - **Release,** with one `final-released` update: on delivery; the task's

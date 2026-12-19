@@ -29,7 +29,7 @@ Engine never asks before it resumes a dead task. It asks only when a choice belo
 ### 3. One window or session is lost
 
 - **Detected:** the next successful host read shows the window gone or its command exited.
-- **Engine does:** it applies the vanish rules (`session-signals.md`, "Vanish"). A claimed task resumes on its own branch until repeated deaths fail it, and an unclaimed one gets early-death handling. The deaths that do not count are listed there. Outside legacy, recovery diagnoses the death before the task is dispatched again, and resumes, restarts, moves, backs off or holds it (`recovery-inventory.md`, "death").
+- **Engine does:** it applies the vanish rules (`session-signals.md`, "Vanish"). A claimed task resumes on its own branch until repeated deaths fail it, and an unclaimed one gets early-death handling. The deaths that do not count are listed there. Outside legacy, recovery first chooses to resume, restart, move, back off or hold (`recovery-classes.md`, "Death").
 - **Run:**
   1. `engine updates <task>` and `engine attach <task>` to read why it died.
   2. Nothing, for a resumed task. For a `failed` task, fix the cause, then set it back to `todo` with `engine task state <task> --version <n> --state todo`. The dashboard's retry does the same (`dashboard-writes.md`).
@@ -82,7 +82,7 @@ Engine never asks before it resumes a dead task. It asks only when a choice belo
 ### 9. A host refuses to launch a task
 
 - **Detected:** the host's reply to the launch refuses it, saying why. `engine ps` and the dashboard show the task as `dispatching (refused N times since <time>: <reason>)`.
-- **Engine does:** a refusal of the host's own setup (`config`: it does not run the harness, or the harness's binary is missing) ends the dispatch and places the task on another host or harness on the next pass, telling you once; the refused pair is avoided for a while (`hosts-and-sessions.md`, "Placement"). For retries and notices on a `transient` refusal (an existing window or an unusable recorded branch), load `coordinator.md` ("Dispatch and recovery"). A harness whose binary a host's `status` finds missing takes no task there, and you get one note.
+- **Engine does:** a refusal of the host's own setup (`config`: it does not run the harness, or the harness's binary is missing) ends the dispatch and places the task on another host or harness on the next pass, telling you once; the refused pair is avoided for a while (`hosts-and-sessions.md`, "Placement"). For retries and notices on a `transient` refusal (an existing window or an unusable recorded branch), load `coordinator.md` ("Dispatch and recovery"). A harness whose binary a host's `status` finds missing takes no task there, and you get one note. Outside legacy, recovery first handles a dispatch refused, reserved or of unknown outcome for 10 minutes, and a task nowhere can start: it may reassign the dispatch, or end one its host shows nothing of by the rule of `engine attempt reconcile` (`recovery-classes.md`, "Dispatch").
 - **Run:**
   - `engine setup --host <h>`, to fix the host: the next pass launches the task, or places it there again.
   - `engine task stop <task>`, or `engine task move <task> [--host <h>] [--harness <h>]`, or the dashboard's Stop and Move. On a refused dispatch they succeed at once: the stop holds the task, the move records where it goes, and the coordinator's next pass ends the dispatch without launching it again (`control-server.md`, "Stopping or moving a refused dispatch").

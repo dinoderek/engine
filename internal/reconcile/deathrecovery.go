@@ -147,14 +147,14 @@ func (v View) deathObservation(t Item) Observation {
 		refs = append(refs, "item:"+o)
 	}
 	summary := fmt.Sprintf("%s's session %s on host %s (%s) %s", t.ID, at.ID, at.Host, at.Harness, deathWhat(t))
-	holds := v.held(t)
+	holds := v.deathHolds(t)
 	return Observation{IncidentKey: control.IncidentKey{Class: string(recovery.Death), Cause: DeathCause(at), Target: t.ID, Generation: at.ID},
 		Attempt: at.ID, Run: at.RunID, Holds: holds, Waits: len(holds) == 0, Evidence: control.RecoveryEvidence{Summary: summary, Refs: refs}}
 }
 
-// held is t, as the dispatch an observation holds, while its death awaits
+// deathHolds is t, as the dispatch a death observation holds, while its death awaits
 // recovery; none once recovery released it.
-func (v View) held(t Item) []string {
+func (v View) deathHolds(t Item) []string {
 	if v.awaitsRevival(t) {
 		return []string{t.ID}
 	}
@@ -208,7 +208,7 @@ func (v View) lossObservation(h, gen string, items []Item) Observation {
 	refs := []string{"host:" + h}
 	var holds []string
 	for _, t := range items {
-		holds = append(holds, v.held(t)...)
+		holds = append(holds, v.deathHolds(t)...)
 	}
 	summary := fmt.Sprintf("host %s's tmux server was lost (settled %s), ending every session there; a loss counts toward no cap or strike,"+
 		" and a decision resumes or waits on host %s as one, never on a lost item alone", h, orUnknown(gen), h)

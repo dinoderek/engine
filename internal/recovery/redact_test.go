@@ -111,6 +111,20 @@ func TestBoundedCutsFieldsAndLists(t *testing.T) {
 	}
 }
 
+// A dispatch's host text, a refusal or a wait, reaches a diagnostician
+// redacted and cut; the receiver keeps its own.
+func TestBoundedRedactsAndCutsTheDispatch(t *testing.T) {
+	text := "refused: ghp_" + strings.Repeat("A1", 18) + " " + strings.Repeat("r", 900)
+	b := Bundle{Items: []ItemEv{{Ref: "item:t1", Dispatch: &DispatchEv{Refusals: 3, Untrusted: text}}}}
+	got := b.Bounded().Items[0].Dispatch
+	if strings.Contains(got.Untrusted, "ghp_") || len(got.Untrusted) > maxNoteText || got.Refusals != 3 {
+		t.Errorf("dispatch %d bytes: %.80q", len(got.Untrusted), got.Untrusted)
+	}
+	if b.Items[0].Dispatch.Untrusted != text {
+		t.Error("Bounded changed its receiver's dispatch")
+	}
+}
+
 func TestBoundedFitsTheWholeBundle(t *testing.T) {
 	b := bundle(Host, auto())
 	b.Sessions, b.Updates, b.Results = nil, nil, nil

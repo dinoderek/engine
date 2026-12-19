@@ -148,6 +148,11 @@ func (b Bundle) clipped() Bundle {
 			m.Untrusted = Clip(m.Untrusted, maxNoteText)
 			x.Merge = &m
 		}
+		if x.Dispatch != nil {
+			d := *x.Dispatch
+			d.Untrusted = Clip(d.Untrusted, maxNoteText)
+			x.Dispatch = &d
+		}
 		b.Items[i] = x
 	}
 	for i, x := range b.Sessions {

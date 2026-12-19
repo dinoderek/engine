@@ -54,11 +54,15 @@ type Refusal struct {
 	// End is set when the host's own setup refused it: a task's attempt
 	// then ends EndRefused. A planner's is retried, as a transient one is.
 	End bool
+	// Recovered is set while recovery handles the attempt's refusals: the
+	// 30-minute notice waits until it no longer does.
+	Recovered bool
 }
 
 // Refused records the first refusal's time, the count, and the latest reason
 // and cause. In the same transaction it clears Launching and, after 30
-// minutes of repeated refusals on the attempt, posts one notice. A task
+// minutes of repeated refusals on the attempt, posts one notice, unless
+// recovery handles them (Refusal.Recovered). A task
 // whose refusal ends its dispatch goes back to placement, avoiding the pair
 // for RefusedHold. That refusal tells the operator unless an earlier attempt
 // ended refused on the same pair for the same reason. A stale attempt or
@@ -85,7 +89,7 @@ func (s Service) Refused(r Refusal) (Attempt, error) {
 		at.Refusal, at.RefusalCause, at.Launching = r.Reason, r.Cause, false
 		if r.End && item.Kind == "task" {
 			endRefused(tx, item, &at, now)
-		} else if !at.RefusalNoticed && now.Sub(at.RefusedSince) >= repeatedRefusalNoticeAfter {
+		} else if !at.RefusalNoticed && !r.Recovered && now.Sub(at.RefusedSince) >= repeatedRefusalNoticeAfter {
 			at.RefusalNoticed = true
 			note := NoticeOf(NoticeHost, fmt.Sprintf("Host %s has refused to start this execution for 30 minutes and the coordinator will keep retrying.", at.Host), at.Refusal, "")
 			tx.AppendMessage(Actor{Name: "coordinator", Role: "coordinator"}, Request{ID: item.ID, Recipient: "operator"}, "say", note, now)

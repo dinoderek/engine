@@ -50,6 +50,7 @@ func (v View) Evidence(inc control.Incident, p recovery.Policy, in EvidenceInput
 		case recovery.ItemTarget:
 			it, _ := v.recoveryItem(t.ID)
 			ev := itemEv(it)
+			ev.Dispatch = v.dispatchEv(it)
 			if ev.Death != nil {
 				ev.Death.Near = v.nearDeaths(it)
 			}

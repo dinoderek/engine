@@ -9,13 +9,14 @@ evidence from the View and the incident, and checks answers against them.
 
 One JSON bundle per round: the incident with its earlier rounds, actions
 and budget; per target its item and attempt, with a task's merge request
-as the queue holds it and its finalisation turn, session observation and
-host; a dead item's death: early or a crash, crashes in a row against the
-cap, an out-of-memory kill and its peak, a host-wide loss or upgrade, and
-the items of its plan that died near it on its host; a host's available
-memory; recent updates; and results of the class's named read-only probes
-(`recovery.Probes`). The diagnostician runs nothing: a `probe` decision asks
-engine to run one. Each entry has a `ref`.
+as the queue holds it and its finalisation turn, its reserved dispatch or
+why placement holds it, session observation and host; a dead item's death:
+early or a crash, crashes in a row against the cap, an out-of-memory kill
+and its peak, a host-wide loss or upgrade, and the items of its plan that
+died near it on its host; a host's available memory; recent updates; and
+results of the class's named read-only probes (`recovery.Probes`). The
+diagnostician runs nothing: a `probe` decision asks engine to run one. Each
+entry has a `ref`.
 
 Logs, screens, update bodies and probe output sit in `untrusted` fields,
 which the prompt calls data. All text is redacted of tokens, keys, secret

@@ -1,6 +1,6 @@
 # Recovery inventory
 
-> **Owns:** every recovery decision point by class, with its legacy handling, and the safeguards that stay deterministic. **Not here:** the policy, incidents and the loop that replaces a decision point's handling (`recovery-policy.md`).
+> **Owns:** every recovery decision point by class, with its legacy handling, and the safeguards that stay deterministic. **Not here:** what each class does instead (`recovery-classes.md`), the policy, incidents and the loop that replaces a decision point's handling (`recovery-policy.md`).
 
 Every timer, retry and terminal transition in `internal/reconcile`,
 `internal/controlrun`, `internal/control` and `internal/watch`, by class,
@@ -10,7 +10,7 @@ with its legacy handling.
 
 Outside legacy, the merge class handles the refresh deadline, checks
 pending, unknown mergeability, an unreachable host, `gh` failures and the
-finalisation turn's deadline (`recovery-policy.md`, "Merge"); a host
+finalisation turn's deadline (`recovery-classes.md`, "Merge"); a host
 missing from `hosts.toml` is always refused.
 
 - **Refresh deadline** (`TurnWait` 45m, at most `MaxTurnExtensions` (2) 45m
@@ -47,27 +47,8 @@ missing from `hosts.toml` is always refused.
 ## death
 
 Outside legacy, the death class handles a claimed crash before the cap, an
-early death, an out-of-memory death, an upgrade death and a planner's first
-early death, once its attempt has ended as in legacy: one incident per
-attempt, and one per host and loss for a host-wide loss. The incident holds
-the item's next dispatch, its slot left to other items, until a decision
-releases it: `resume` as legacy
-places it (on a host incident, every item lost there), `restart` on the
-dead session's host and harness, `move` on another host, the one with the
-most available memory after an out-of-memory kill. `wait` backs off; `hold`
-holds a task as recovery's, settling the death: once the operator resumes
-it, legacy dispatches it. A host-wide loss is resumed or waited on as one,
-never item by item. Advise releases it once a round ends, whatever it
-advised, and never pins placement. Released, the incident holds nothing and starts no round but on
-a new death near it, until the dispatch happens. The death's notice says
-recovery chooses, or in advise that the dispatch waits for its advice,
-instead of what comes next; an upgrade death keeps its engine-bug notice.
-A release is verified when a newer execution claims the work, on the dead
-host for a restart and off it for a move; a host's resume when nothing
-lost there still waits. A release still waiting for a slot at its next
-check fails, and the next round reassesses it. Crashes in a row, the cap,
-a second early death and a planner's stop are counted as in legacy across
-replacements, and never diagnosed.
+early death, an out-of-memory or upgrade death, a planner's first early
+death and a host-wide loss (`recovery-classes.md`, "Death").
 
 - **Claimed crash:** resumed on its branch with a notice; at `DeathCap` (3)
   in a row the task fails.
@@ -81,6 +62,10 @@ replacements, and never diagnosed.
 - **Unlaunched dispatch confirmed:** ended, back to todo.
 
 ## dispatch
+
+Outside legacy, the dispatch class handles repeated refusals, an uncertain
+or stale reservation and a held ready task (`recovery-classes.md`,
+"Dispatch").
 
 - **Refused for setup:** ended; the pair avoided for `RefusedHold` (10m);
   one notice per pair and reason.
