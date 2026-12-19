@@ -177,6 +177,9 @@ func (s Service) apply(tx *Tx, a Actor, r Request) (Response, error) {
 	if err := incidentField(a, r); err != nil {
 		return Response{}, err
 	}
+	if err := outageField(r); err != nil {
+		return Response{}, err
+	}
 	if r.Incident != nil {
 		return s.incident(tx, r)
 	}
@@ -249,6 +252,8 @@ func (s Service) apply(tx *Tx, a Actor, r Request) (Response, error) {
 		return s.paneInput(tx, a, r)
 	case "upgrade":
 		return s.upgrade(tx, a, r)
+	case "outage-report":
+		return s.outageReport(tx, a, r)
 	case "recovery-restart", "recovery-move", "recovery-hold":
 		return s.recoveryTransition(tx, a, r)
 	default:

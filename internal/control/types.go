@@ -349,6 +349,8 @@ type Request struct {
 	// Transition is a recovery transition's (TransitionOps); every other
 	// operation refuses it.
 	Transition *Transition `json:"transition,omitempty"`
+	// Outage is an outage-report's; every other operation refuses it.
+	Outage *OutageReport `json:"outage,omitempty"`
 }
 
 // Response contains one operation's result. Credentials are only returned at dispatch.
