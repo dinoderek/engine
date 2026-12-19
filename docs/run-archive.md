@@ -17,13 +17,13 @@ a run's credentials never leave its host:
 - the harness transcript `harness-state.json` names, as
   `transcript/<name>`, and the transcripts of the reviewer subagents it
   names, as `transcript/subagents/<name>`;
-- the worktree's `.test-ai-results/`, at most 200 files, under that name.
+- the worktree's `.test-ai-results/`, at most 200 entries, under that name.
 
-It reads only a regular file with one link, never through a symbolic link,
+It reads only a regular file with one link, never via a symbolic link,
 and never a file that is the run's `server-token` or `pane-key`; a
 transcript must be a `.jsonl` file outside every run directory. A keyed run
 (one the server's attempt or `run.json` names an API key for, or whose
-`run.json` cannot be read) sends no `pane.log` and no transcript. The bounds
+`run.json` is unreadable) sends no `pane.log` or transcript. The bounds
 in `internal/hostops/archive.go` skip a file too large, transcripts or
 result files past their count, and anything past the reply's total. The
 reply names each file skipped, and each it could not read.
@@ -37,13 +37,13 @@ Asked with `--summary`, the op also reads:
   seconds;
 - the reviewer subagents, from the executor's transcript, through the
   adapter's optional `SubagentReader` (`internal/harness/harness.go`): each
-  subagent whose name holds "review", or whose prompt starts it in review
+  subagent with a word in its name starting "review", or whose prompt starts it in review
   mode, with its start and return.
 
 They become timeline events of source `run`, keyed by attempt: a `gate` span
 per lane from the run's start, a `reviewer` span per reviewer, and a
 `run-summary` event saying what was read and what
-could not be. A session that died (ended `vanished`, `early-death` or
+could not be (a summary in another format gives no gate spans). A session that died (ended `vanished`, `early-death` or
 `failed`) posts none, so its timeline shows a gap.
 
 ## When
@@ -59,7 +59,7 @@ a partial one (a file not read) is an `archive-failed` or `archive-partial`
 event, and the run is due again a minute later, the wait doubling to an
 hour; the tenth failure also stores `archive-abandoned`. A complete upload
 stores `archived` and ends the run's retries. A host with no directory of
-the run stores `archive-missing` once, and is not asked again. A host whose
+the run stores `archive-missing` once. A host whose
 engine predates the op fails until upgraded.
 
 ## Storage

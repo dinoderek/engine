@@ -309,3 +309,19 @@ func TestIsNoRun(t *testing.T) {
 		t.Errorf("IsNoRun(%v) is wrong", err)
 	}
 }
+
+func TestArchiveStopsAResultsWalkOfManyDirectories(t *testing.T) {
+	r := newArchiveRig(t, "")
+	for i := range maxResultFiles + 50 {
+		if err := os.MkdirAll(filepath.Join(r.d.Home, "wt", GateResults, fmt.Sprintf("d-%03d", i)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := Archive(r.d, ArchiveRequest{RunID: "r-7-a"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !skippedHas(got, GateResults+": more than") {
+		t.Errorf("a walk of %d directories did not stop: skipped %v", maxResultFiles+50, got.Skipped)
+	}
+}

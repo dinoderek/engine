@@ -23,7 +23,7 @@ import (
 // skipped, and its reply says so.
 const MaxArchiveFile = 64 << 20
 
-// maxResultFiles bounds the files a worktree's gate results add,
+// maxResultFiles bounds the entries a worktree's gate results walk,
 // maxReviewerTranscripts the reviewer transcripts, and MaxArchiveReply the
 // compressed bytes of one reply: the rest are skipped, so no run can make
 // the reply outgrow the coordinator's memory.
@@ -315,12 +315,16 @@ func (a *Archived) addResults(worktree string) (GateRun, error) {
 	defer func() { _ = root.Close() }()
 	n := 0
 	walkErr := fs.WalkDir(root.FS(), ".", func(rel string, e fs.DirEntry, err error) error {
-		if err != nil || !e.Type().IsRegular() {
+		if err != nil || rel == "." {
 			return err
 		}
+		// Every entry counts, so no tree of directories or links walks on.
 		if n++; n > maxResultFiles {
-			a.Skipped = append(a.Skipped, fmt.Sprintf("%s: more than %d result files", GateResults, maxResultFiles))
+			a.Skipped = append(a.Skipped, fmt.Sprintf("%s: more than %d result entries", GateResults, maxResultFiles))
 			return fs.SkipAll
+		}
+		if !e.Type().IsRegular() {
+			return nil
 		}
 		f, err := readRootFile(root, rel, a.secrets)
 		a.take(GateResults+"/"+rel, false, f, err)
