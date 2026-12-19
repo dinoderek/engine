@@ -65,8 +65,10 @@ func hostMain(args []string, e Env) int {
 // attempt. now dates the pass.
 func renderHostStatus(w io.Writer, s control.HostStatus, now time.Time) error {
 	if s.At.IsZero() {
-		_, err := fmt.Fprintln(w, "No coordinator pass has read the hosts yet: passes read them only while a plan is coordinating.")
-		return err
+		if _, err := fmt.Fprintln(w, "No coordinator pass has read the hosts yet: passes read them only while a plan is coordinating."); err != nil {
+			return err
+		}
+		return renderArchive(w, s.Archive)
 	}
 	fmt.Fprintf(w, "As of the coordinator's pass at %s (%s ago)\n\n", s.At.UTC().Format(time.RFC3339), now.Sub(s.At).Round(time.Second))
 	tw := tabwriter.NewWriter(w, 0, 4, 2, ' ', 0)
@@ -100,7 +102,20 @@ func renderHostStatus(w io.Writer, s control.HostStatus, now time.Time) error {
 	if err := tw.Flush(); err != nil {
 		return err
 	}
-	return renderEnded(w, s)
+	if err := renderEnded(w, s); err != nil {
+		return err
+	}
+	return renderArchive(w, s.Archive)
+}
+
+// renderArchive prints the run archive's size, when the server sent it.
+func renderArchive(w io.Writer, a *control.ArchiveTotal) error {
+	if a == nil {
+		return nil
+	}
+	_, err := fmt.Fprintf(w, "\nRun archive: %d files, %s as archived, %s on disk in %d blobs\n",
+		a.Files, control.MemorySize(a.Size), control.MemorySize(a.Stored), a.Blobs)
+	return err
 }
 
 // renderEnded prints one row per session window that ended in an OOM kill,

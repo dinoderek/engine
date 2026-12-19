@@ -7,6 +7,9 @@ import "time"
 type HostStatus struct {
 	At    time.Time `json:"at,omitzero"`
 	Hosts []HostRow `json:"hosts"`
+	// Archive is the run archive's size, read from the server's records,
+	// once it holds a file.
+	Archive *ArchiveTotal `json:"archive,omitempty"`
 }
 
 // HostRow is one host of the latest pass, in hosts.toml. An unreachable host
@@ -97,7 +100,7 @@ type HostReadiness struct {
 
 // hostStatus is the host-status op: an operator-only read of the cached
 // pass, so a request never contacts a host.
-func (s Service) hostStatus(a Actor) (Response, error) {
+func (s Service) hostStatus(tx *Tx, a Actor) (Response, error) {
 	if err := operator(a); err != nil {
 		return Response{}, err
 	}
@@ -105,5 +108,8 @@ func (s Service) hostStatus(a Actor) (Response, error) {
 	if s.Hosts != nil {
 		out = s.Hosts()
 	}
-	return Response{Fleet: &out}, nil
+	if total := tx.ArchiveTotal(); total.Files > 0 {
+		out.Archive = &total
+	}
+	return Response{Fleet: &out}, tx.Err()
 }

@@ -104,15 +104,27 @@ func (s *Store) Close() error {
 	return err
 }
 
-// Backup takes a transactionally consistent SQLite copy; it never overwrites a file.
+// Backup takes a transactionally consistent SQLite copy, then copies the
+// run archive's blobs to path's archive directory (BackupArchive); it never
+// overwrites a file.
 func (s *Store) Backup(path string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.lock == nil {
 		return errors.New("store is closed")
 	}
-	return s.vacuumInto(path)
+	archive := BackupArchive(path)
+	if _, err := os.Lstat(archive); !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("backup archive %s already exists", archive)
+	}
+	if err := s.vacuumInto(path); err != nil {
+		return err
+	}
+	return copyArchive(s.ArchiveDir(), archive)
 }
+
+// BackupArchive is where a backup at path keeps the archive's blobs.
+func BackupArchive(path string) string { return path + "." + ArchiveDirName }
 
 // vacuumInto writes an owner-only copy of the database to path, published
 // whole or not at all, and refuses to replace any existing file.
