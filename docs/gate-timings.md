@@ -14,7 +14,8 @@ artifact.
   `go test -json`, prints the usual result lines plus failed tests' output,
   and leaves package and test rows in the results directory for the run.
   A test that did not fail and took under the JSON's 10 ms resolution gets
-  no row. The `coverage` lane is timed as a whole only.
+  no row. The `race` lane is timed as a whole only, so its slower times
+  never mix with the `unit` lane's.
 - **Load samples** read the 1-minute load average. The first, taken before
   any lane starts, is the baseline: load from everything but this run. A
   sample above the process-snapshot threshold also names the busiest

@@ -8,9 +8,15 @@ on:
 permissions:
   contents: read
 
+# A newer push to a pull request cancels its older run. Runs on main each get
+# a group of their own, so none is ever cancelled.
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  # The race-detector suite needs a runner of its own: beside it, every other
-  # lane fights for the same cores. `gates` is the one check that sums them.
+  # The test run has a runner of its own: beside it, every other lane fights
+  # for the same cores. `gates` is the one check that sums them.
   unit:
     runs-on: ubuntu-latest
     steps:
@@ -21,36 +27,8 @@ jobs:
         with:
           go-version-file: go.mod
           cache-dependency-path: go.sum
-      # The tmux tests skip without tmux, and CI must never skip.
-      - name: Install tmux if the runner lacks it
-        run: command -v tmux >/dev/null || (sudo apt-get update && sudo apt-get install -y tmux)
-      # The dashboard's browser-script tests skip without node.
-      - name: Install node if the runner lacks it
-        run: command -v node >/dev/null || (sudo apt-get update && sudo apt-get install -y nodejs)
-      # The dashboard's browser test skips without a Chromium-family browser;
-      # the runner image ships Chromium and Google Chrome. This prints the one
-      # the test drives: the first of its candidates on PATH.
-      - name: Require a Chromium browser
-        run: |
-          for b in chromium chromium-browser google-chrome google-chrome-stable microsoft-edge; do
-            if command -v "$b" >/dev/null; then command -v "$b"; "$b" --version; exit 0; fi
-          done
-          exit 1
-      # The session-scope OOM tests, and the OOM-death acceptance test, skip
-      # without a systemd user manager; one runs for the runner's user once it
-      # lingers.
-      - name: Start a systemd user manager
-        run: |
-          sudo loginctl enable-linger "$(id -un)"
-          dir="/run/user/$(id -u)"
-          for _ in $(seq 100); do [ -S "$dir/bus" ] && break; sleep 0.1; done
-          echo "XDG_RUNTIME_DIR=$dir" >> "$GITHUB_ENV"
-          # The tests need the scope's memory capped, or they would skip.
-          max=$(XDG_RUNTIME_DIR="$dir" systemd-run --user --scope --quiet --collect -p MemoryMax=64M \
-            /bin/sh -c 'read -r c </proc/self/cgroup; cat "/sys/fs/cgroup${c#0::}/memory.max"')
-          test "$max" = 67108864
-      - name: Install sqlite3 for Codex reader tests
-        run: command -v sqlite3 >/dev/null || (sudo apt-get update && sudo apt-get install -y sqlite3)
+      # CI must never skip a test.
+      - uses: ./.github/actions/test-tools
       - name: Unit lane
         run: ./dev test unit
       - name: Upload gate output

@@ -24,10 +24,13 @@ a fake would assume the behaviour under test.
 - **Skip only for a missing tool.** A real-process test skips when its tool
   is absent; CI never skips. A tmux test
   never touches the default server, and never runs `caffeinate`.
-- **Race detector on:** the `unit` lane runs with `-race`.
+- **Race detector where it can find something:** the `race` lane runs the
+  suite under `-race` nightly on CI, and on a host once on an approved diff
+  that touches concurrent code: a `go` statement, `sync` or `sync/atomic`,
+  or an HTTP handler, in a non-test file.
 - **No sleeps or wall-clock assertions.** Test durations by rendering a fixed
   value. A real-process test may poll, against a deadline, for another
   process's effect; it never asserts on a duration. One exception: the store's
   performance gate (`internal/control/bench_test.go`) fails an operation over
-  10× its target. Under `-race` it checks answers only; the `perf` lane
-  enforces the time.
+  10× its target. Under `-race` it checks answers only; the `unit` lane,
+  which runs without it, enforces the time.
