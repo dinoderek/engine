@@ -214,8 +214,10 @@ func TestMaxConcurrentBoundsTheDiagnosesRunning(t *testing.T) {
 	r.policy(recovery.Settings{Mode: recovery.Auto, Limits: map[string]int{recovery.MaxDiagnoses: 10}})
 	r.class.causes = []string{"quiet", "idle"}
 	r.class.firing = true
-	r.h.gate = make(chan struct{})
+	r.h.hold()
 	pass(t, r.c)
+	// The pass dispatched the call on a goroutine: wait until it arrives.
+	r.h.awaitCalls(t, 1)
 	all := r.incidents(t)
 	if r.h.calls() != 1 || len(all) != 2 || all[0].State != control.IncidentDiagnosing || all[1].State != control.IncidentEscalated ||
 		!strings.Contains(all[1].Escalation, "max_concurrent (1)") || !strings.HasPrefix(all[1].Rounds[0].Outcome, "unavailable") {

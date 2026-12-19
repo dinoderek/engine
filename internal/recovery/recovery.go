@@ -143,3 +143,12 @@ func join[T ~string](items []T) string {
 	}
 	return strings.Join(out, ", ")
 }
+
+// once is each class's actions taken at most once per incident: a session
+// is woken once, so a second wake is no decision.
+var once = map[Class][]Action{Session: {Wake}}
+
+// OncePerIncident reports whether class c takes action a at most once per
+// incident. Once an incident records it, other than as a proposal, its
+// bundles no longer allow it.
+func OncePerIncident(c Class, a Action) bool { return slices.Contains(once[c], a) }
