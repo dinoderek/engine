@@ -138,6 +138,7 @@ func dispatch(op string, args []string, d Deps, in io.Reader) (any, error) {
 	var branch PlanBranchRequest
 	var integrate IntegrateRequest
 	var times TimesRequest
+	var audit ReviewAuditRequest
 	run := map[string]func() (any, error){
 		"control-spawn": func() (any, error) {
 			r, err := readControl(in)
@@ -155,15 +156,16 @@ func dispatch(op string, args []string, d Deps, in io.Reader) (any, error) {
 			req.Kickoff = strings.TrimSuffix(string(kickoff), "\n")
 			return Spawn(d, req)
 		},
-		"status":      func() (any, error) { return ReadStatus(d) },
-		"collect":     func() (any, error) { return Collect(d, req.RunID) },
-		"check-work":  func() (any, error) { return CheckWork(d, name, branch.Branch) },
-		"release":     func() (any, error) { return release(d, name, rel) },
-		"merge":       func() (any, error) { return Merge(d, merge) },
-		"ready":       func() (any, error) { return Ready(d, ready) },
-		"typed":       func() (any, error) { return LogTyped(d, req.RunID, hash) },
-		"plan-branch": func() (any, error) { return PlanBranch(d, branch) },
-		"integrate":   func() (any, error) { return Integrate(d, integrate) },
+		"status":       func() (any, error) { return ReadStatus(d) },
+		"collect":      func() (any, error) { return Collect(d, req.RunID) },
+		"check-work":   func() (any, error) { return CheckWork(d, name, branch.Branch) },
+		"release":      func() (any, error) { return release(d, name, rel) },
+		"merge":        func() (any, error) { return Merge(d, merge) },
+		"ready":        func() (any, error) { return Ready(d, ready) },
+		"typed":        func() (any, error) { return LogTyped(d, req.RunID, hash) },
+		"plan-branch":  func() (any, error) { return PlanBranch(d, branch) },
+		"integrate":    func() (any, error) { return Integrate(d, integrate) },
+		"review-audit": func() (any, error) { return ReviewAudit(d, audit) },
 		"github-times": func() (any, error) {
 			return GitHubTimes(d, times)
 		},
@@ -232,6 +234,8 @@ func dispatch(op string, args []string, d Deps, in io.Reader) (any, error) {
 		fs.StringVar(&integrate.ExpectedTip, "expected-tip", "", "")
 		fs.StringVar(&integrate.Head, "head", "", "")
 		fs.StringVar(&integrate.Form, "form", "", "")
+	case "review-audit":
+		bindReviewAuditFlags(fs, &audit)
 	case "github-times":
 		fs.StringVar(&times.Repo, "repo", "", "")
 		fs.IntVar(&times.PR, "pr", 0, "")

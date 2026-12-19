@@ -212,18 +212,32 @@ func (v View) MergeProbe(d Decision) recovery.ProbeResult {
 				e.Phase, e.CheckedAt.UTC().Format(time.RFC3339), e.CheckedAt.Add(CheckEvery).UTC().Format(time.RFC3339), e.Reason)
 		}
 	case recovery.HostStatus:
-		h, ok := v.Fleet.Host(d.Target.ID)
-		switch {
-		case !ok:
-			r.Untrusted = d.Target.ID + " is not in hosts.toml"
-		case h.Unreachable != "":
-			r.Untrusted = "unreachable this pass: " + h.Unreachable
-		default:
-			r.OK = true
-			r.Untrusted = fmt.Sprintf("reachable; %d free slots; %d live windows; %s", h.FreeSlots, len(h.Live), h.Unready())
-		}
+		v.hostStatusProbe(&r)
 	default:
 		r.Untrusted = fmt.Sprintf("the merge class runs no %s probe", d.Probe)
 	}
 	return r
+}
+
+// hostStatusProbe fills r, a host-status probe of host r.Target, from the
+// status this pass read: no extra host call.
+func (v View) hostStatusProbe(r *recovery.ProbeResult) {
+	h, ok := v.Fleet.Host(r.Target)
+	switch {
+	case !ok:
+		r.Untrusted = r.Target + " is not in hosts.toml"
+	case h.Unreachable != "":
+		r.Untrusted = "unreachable this pass: " + h.Unreachable
+	default:
+		r.OK = true
+		r.Untrusted = fmt.Sprintf("reachable; %d free slots; %d live windows; %s; %s", h.FreeSlots, len(h.Live), memoryText(h), h.Unready())
+	}
+}
+
+// memoryText says how much memory host h can give new work.
+func memoryText(h HostLoad) string {
+	if h.Status.MemoryAvailable <= 0 {
+		return "available memory unknown"
+	}
+	return control.MemorySize(h.Status.MemoryAvailable) + " memory available"
 }

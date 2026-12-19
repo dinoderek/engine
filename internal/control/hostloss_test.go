@@ -77,6 +77,9 @@ func TestSawTmuxMarksAHostWideLossOnceAndItsDeathsSkipTheCap(t *testing.T) {
 	if st.Hosts["devbox"].TmuxStart != 2000 {
 		t.Fatalf("saved start %d", st.Hosts["devbox"].TmuxStart)
 	}
+	if a1, a2 := st.Attempts[f.a1], st.Attempts[f.a2]; a1.LostAt.IsZero() || !a1.LostAt.Equal(a2.LostAt) {
+		t.Fatalf("the loss's time on its attempts: %v, %v", a1.LostAt, a2.LostAt)
+	}
 	claimedEnd, err := s.EndDead(f.a1, "gone", "claimed tail")
 	if err != nil {
 		t.Fatal(err)

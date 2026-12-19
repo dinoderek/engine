@@ -142,7 +142,7 @@ func Phases(events []TimelineEvent, finished bool, delivered, now time.Time) []T
 
 // bookkeeping are the kinds of event that record the server's own work on
 // a timeline, not the task's: a finished task's timeline closes before them.
-var bookkeeping = []string{EventGitHubFetched, EventGitHubFailed, EventGitHubAbandons}
+var bookkeeping = []string{EventGitHubFetched, EventGitHubFailed, EventGitHubAbandons, EventReviewAudited, EventReviewAuditFailed}
 
 // spansOf are the events' spans, and the timeline's close.
 func spansOf(events []TimelineEvent, finished bool, now time.Time) ([]span, time.Time) {
