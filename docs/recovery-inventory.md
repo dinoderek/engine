@@ -54,16 +54,17 @@ the item's next dispatch until a decision releases it: `resume` as legacy
 places it (on a host incident, every item lost there), `restart` on the
 dead session's host and harness, `move` on another host, the one with the
 most available memory after an out-of-memory kill. `wait` backs off; `hold`
-holds a task as recovery's. Advise releases it once it has recommended.
-The incident stays open, holding nothing, until the dispatch happens.
-The death's notice says recovery chooses instead of what comes next; an
-upgrade death keeps its engine-bug notice. A release is verified when a
-newer execution claims the work, on the dead host for a restart and off it
-for a move; a host's resume when nothing lost there still waits. A release
-still waiting for a slot at its next check fails, and the next round
-reassesses it. Crashes in
-a row, the cap, a second early death and a planner's stop are counted as
-in legacy across replacements, and never diagnosed.
+holds a task as recovery's. Advise releases it once a round ends, whatever
+it advised. Released, the incident holds nothing and starts no round but on
+a new death near it, until the dispatch happens. The death's notice says
+recovery chooses, or in advise that the dispatch waits for its advice,
+instead of what comes next; an upgrade death keeps its engine-bug notice.
+A release is verified when a newer execution claims the work, on the dead
+host for a restart and off it for a move; a host's resume when nothing
+lost there still waits. A release still waiting for a slot at its next
+check fails, and the next round reassesses it. Crashes in a row, the cap,
+a second early death and a planner's stop are counted as in legacy across
+replacements, and never diagnosed.
 
 - **Claimed crash:** resumed on its branch with a notice; at `DeathCap` (3)
   in a row the task fails.

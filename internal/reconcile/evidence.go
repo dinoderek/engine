@@ -104,10 +104,10 @@ func (v View) recoveryTargets(inc control.Incident) []recovery.Target {
 	return out
 }
 
-// lostIn reports whether it is an item host-wide loss inc holds: lost there
-// and waiting on recovery.
+// lostIn reports whether it is an item host-wide loss inc holds: lost in
+// that loss and waiting on recovery.
 func lostIn(inc control.Incident, it Item) bool {
-	return inc.Class == string(recovery.Death) && inc.Cause == CauseHostLoss && it.Current.HostLost && it.Revival.Action == ""
+	return inc.Class == string(recovery.Death) && inc.Cause == CauseHostLoss && inLoss(inc, it.Current) && it.Revival.Action == ""
 }
 
 // items are the root and its tasks.

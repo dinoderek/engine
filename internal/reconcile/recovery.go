@@ -20,6 +20,10 @@ type Observation struct {
 	// Holds are the items whose legacy action the incident holds back
 	// while recovery handles it, for a trigger's Replaces that needs them.
 	Holds []string
+	// Waits is set when recovery has decided and the incident only waits
+	// for the legacy handling it released: no round starts on it but for
+	// new evidence.
+	Waits bool
 }
 
 // Trigger is one incident class's detection, which its class registers. It
@@ -181,7 +185,7 @@ func (v View) OperatorHolds(inc control.Incident) bool {
 func RecoveryView(views []View, inc control.Incident) (View, bool) {
 	if inc.Target == "" {
 		for _, v := range views {
-			if len(v.lostOn(inc.Host)) > 0 {
+			if len(v.lostOn(inc)) > 0 {
 				return v, true
 			}
 		}

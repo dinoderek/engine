@@ -1,6 +1,7 @@
 package reconcile
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strings"
@@ -111,21 +112,19 @@ func DeathCause(at control.Attempt) string {
 }
 
 // deathObservation is the incident of t's death, keyed by its attempt.
-// Its summary and references are the attempt's record and the deaths near
-// it on its host, so only another such death is new evidence.
+// Its summary is the attempt's record, and its references add the deaths
+// near it on its host: a near death dispatched again drops out of them,
+// which is no new evidence, so only another death is.
 func (v View) deathObservation(t Item) Observation {
 	at := t.Current
 	refs := []string{"item:" + t.ID, "attempt:" + at.ID}
-	near := v.nearDeaths(t)
-	for _, o := range near {
+	for _, o := range v.nearDeaths(t) {
 		refs = append(refs, "item:"+o)
 	}
 	summary := fmt.Sprintf("%s's session %s on host %s (%s) %s", t.ID, at.ID, at.Host, at.Harness, deathWhat(t))
-	if len(near) > 0 {
-		summary += fmt.Sprintf("; within %s, %s died on the same host too", correlateWithin, strings.Join(near, ", "))
-	}
+	holds := v.held(t)
 	return Observation{IncidentKey: control.IncidentKey{Class: string(recovery.Death), Cause: DeathCause(at), Target: t.ID, Generation: at.ID},
-		Attempt: at.ID, Run: at.RunID, Holds: v.held(t), Evidence: control.RecoveryEvidence{Summary: summary, Refs: refs}}
+		Attempt: at.ID, Run: at.RunID, Holds: holds, Waits: len(holds) == 0, Evidence: control.RecoveryEvidence{Summary: summary, Refs: refs}}
 }
 
 // held is t, as the dispatch an observation holds, while its death awaits
@@ -181,13 +180,9 @@ func (v View) nearDeaths(t Item) []string {
 // summary is the same in every view, and its references name this view's
 // lost items.
 func (v View) lossObservation(h string, items []Item) Observation {
-	var lostAt time.Time
+	var gen string
 	if hl, ok := v.Fleet.Host(h); ok {
-		lostAt = hl.LostAt
-	}
-	gen := ""
-	if !lostAt.IsZero() {
-		gen = lostAt.UTC().Format(time.RFC3339)
+		gen = LossGeneration(hl.LostAt)
 	}
 	refs := []string{"host:" + h}
 	var holds []string
@@ -197,7 +192,31 @@ func (v View) lossObservation(h string, items []Item) Observation {
 	summary := fmt.Sprintf("host %s's tmux server was lost (settled %s), ending every session there; a loss counts toward no cap or strike",
 		h, orUnknown(gen))
 	return Observation{IncidentKey: control.IncidentKey{Class: string(recovery.Death), Cause: CauseHostLoss, Host: h, Generation: gen},
-		Holds: holds, Evidence: control.RecoveryEvidence{Summary: summary, Refs: refs}}
+		Holds: holds, Waits: len(holds) == 0, Evidence: control.RecoveryEvidence{Summary: summary, Refs: refs}}
+}
+
+// LossGeneration is the generation of the host-wide loss settled at
+// lostAt: its time to the second, or "" when unknown.
+func LossGeneration(lostAt time.Time) string {
+	if lostAt.IsZero() {
+		return ""
+	}
+	return lostAt.UTC().Format(time.RFC3339)
+}
+
+// inLoss reports whether attempt at was lost in host-wide loss inc: lost
+// on its host, started before the loss and ended after it, so a later
+// loss's attempts are another incident's. An unknown loss time takes
+// every loss on the host.
+func inLoss(inc control.Incident, at control.Attempt) bool {
+	if !at.HostLost || at.Host != inc.Host {
+		return false
+	}
+	lost, err := time.Parse(time.RFC3339, inc.Generation)
+	if err != nil {
+		return true
+	}
+	return at.Started.Before(lost.Add(time.Second)) && !at.Ended.Before(lost)
 }
 
 func orUnknown(s string) string {
@@ -225,7 +244,7 @@ func (DeathTrigger) Verified(v View, inc control.Incident, a control.RecoveryAct
 		return v.Replaced(a.Target, a)
 	}
 	if inc.Target == "" && a.Target == inc.Host {
-		if left := v.lostOn(inc.Host); len(left) > 0 {
+		if left := v.lostOn(inc); len(left) > 0 {
 			return false, fmt.Sprintf("%s still wait to be dispatched again", strings.Join(left, ", "))
 		}
 		return true, "every item lost on host " + inc.Host + " was dispatched again"
@@ -245,13 +264,13 @@ func (DeathTrigger) Verified(v View, inc control.Incident, a control.RecoveryAct
 	return true, fmt.Sprintf("%s runs again as %s on host %s and claimed its work", a.Target, at.ID, at.Host)
 }
 
-// lostOn are the items of v lost on host h whose dispatch has not
-// followed: their current attempt is still the one the loss ended.
-func (v View) lostOn(h string) []string {
+// lostOn are the items of v lost in host-wide loss inc whose dispatch has
+// not followed: their current attempt is still the one the loss ended.
+func (v View) lostOn(inc control.Incident) []string {
 	var out []string
 	for _, t := range v.items() {
 		at := t.Current
-		if at.HostLost && at.Host == h && at.State == "ended" && !t.Held && (t.Vanished || t.Kind == "plan" && at.Reason == control.EndEarlyDeath) {
+		if inLoss(inc, at) && at.State == "ended" && !t.Held && (t.Vanished || t.Kind == "plan" && at.Reason == control.EndEarlyDeath) {
 			out = append(out, t.ID)
 		}
 	}
@@ -291,9 +310,10 @@ func (DeathTrigger) Recheck(v View, d Decision) string {
 // Revival is the action among incidents, the open ones, that releases
 // t's next dispatch after its current attempt's death: the newest one
 // about that death, on t or, in a host-wide loss, on its host, that was
-// applied or verified (a resume, restart or move) or proposed in advise
-// mode (any). Zero when none does.
-func Revival(t Item, incidents []control.Incident) control.RecoveryAction {
+// applied or verified (a resume, restart or move) or proposed. In advise,
+// recovery only advises, so any ended round releases it too, as a
+// proposal of the round's outcome. Zero when none does.
+func Revival(t Item, incidents []control.Incident, advise bool) control.RecoveryAction {
 	at := t.Current
 	for _, inc := range incidents {
 		if inc.Class != string(recovery.Death) || !deathOf(inc, t) {
@@ -305,8 +325,19 @@ func Revival(t Item, incidents []control.Incident) control.RecoveryAction {
 				return a
 			}
 		}
+		if r, ok := endedRound(inc); ok && advise {
+			return control.RecoveryAction{Key: r.Key, Action: cmp.Or(r.Outcome, string(recovery.Wait)), Target: t.ID, Status: control.ActionProposed}
+		}
 	}
 	return control.RecoveryAction{}
+}
+
+// endedRound is inc's latest round, once it has ended.
+func endedRound(inc control.Incident) (control.RecoveryRound, bool) {
+	if n := len(inc.Rounds); n > 0 && !inc.Rounds[n-1].Ended.IsZero() {
+		return inc.Rounds[n-1], true
+	}
+	return control.RecoveryRound{}, false
 }
 
 // deathOf reports whether incident inc is about the death of t's current
@@ -316,7 +347,7 @@ func deathOf(inc control.Incident, t Item) bool {
 	if inc.Target != "" {
 		return inc.Target == t.ID && inc.Generation == at.ID
 	}
-	return inc.Cause == CauseHostLoss && at.HostLost && inc.Host == at.Host
+	return inc.Cause == CauseHostLoss && inLoss(inc, at)
 }
 
 // releases reports whether action a releases its target's next dispatch.

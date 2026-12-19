@@ -89,9 +89,11 @@ type recoveryPass struct {
 	now    time.Time
 	views  []reconcile.View
 	// seen are the incident keys observed this pass, with their view;
-	// fresh the incidents whose evidence changed.
+	// fresh the incidents whose evidence changed; waits those that only
+	// wait, in every view, for the legacy handling recovery released.
 	seen  map[control.IncidentKey]reconcile.View
 	fresh map[string]bool
+	waits map[control.IncidentKey]bool
 }
 
 // state is the recovery loop's state, made on first use.
@@ -160,14 +162,17 @@ func (c *Coordinator) recover(cfg *hosts.Config) {
 		return
 	}
 	r := &recoveryPass{policy: c.RecoveryPolicy(), cfg: cfg, now: c.now(), views: c.state().views,
-		seen: map[control.IncidentKey]reconcile.View{}, fresh: map[string]bool{}}
+		seen: map[control.IncidentKey]reconcile.View{}, fresh: map[string]bool{}, waits: map[control.IncidentKey]bool{}}
 	var open []control.Incident
 	if err := read(c.Service.Store, func(tx *control.Tx) error { open = tx.OpenIncidents(); return nil }); err != nil {
 		c.log("recovery: %v", err)
 		return
 	}
 	for _, s := range c.state().sightings {
-		if _, dup := r.seen[s.Observation.IncidentKey]; dup {
+		k := s.Observation.IncidentKey
+		_, dup := r.seen[k]
+		r.waits[k] = (r.waits[k] || !dup) && s.Observation.Waits
+		if dup {
 			continue
 		}
 		r.seen[s.Observation.IncidentKey] = s.view
@@ -236,7 +241,8 @@ func newEvidence(old, next control.RecoveryEvidence) bool {
 // step moves one open incident on, from its record: a class now legacy
 // closes it; an action in flight is applied or verified; an incident no
 // longer observed closes; an escalated one is only observed; a running
-// round is collected; else, when due, a new round starts.
+// round is collected; else, when due, a new round starts, unless it only
+// waits for what recovery released and brought no new evidence.
 func (c *Coordinator) step(r *recoveryPass, rc RecoveryClass, inc control.Incident) {
 	if r.policy.Class(rc.Class()).Mode == recovery.Legacy {
 		c.closeIncident(inc, fmt.Sprintf("superseded: class %s is legacy", inc.Class))
@@ -273,7 +279,7 @@ func (c *Coordinator) step(r *recoveryPass, rc RecoveryClass, inc control.Incide
 		c.collect(s)
 	case v.OperatorHolds(inc):
 		// The operator's hold wins: no round starts until it ends.
-	case due(r, inc):
+	case r.fresh[inc.ID] || due(r, inc) && !r.waits[inc.IncidentKey]:
 		c.diagnose(s)
 	}
 }

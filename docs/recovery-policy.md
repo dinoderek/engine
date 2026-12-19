@@ -146,7 +146,8 @@ is never itself an incident.
   safety notice. A class turned
   `legacy` closes its incidents.
 - **Rounds** start on a new incident, new evidence, the next check, or a
-  failed or superseded action, never while the target waits on the
+  failed or superseded action, but on new evidence alone once the incident
+  only waits for the legacy handling it released, never while the target waits on the
   operator or was stopped, outside worker slots, on an unpaused host
   whose harness is signed in, launchable and has quota. With `max_concurrent`
   calls still running, even of closed incidents, or no such host, the round

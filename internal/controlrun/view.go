@@ -40,7 +40,7 @@ func (c *Coordinator) view(tx *control.Tx, id string, fleet reconcile.Fleet) rec
 	for _, t := range tasks {
 		v.Tasks = append(v.Tasks, withSession(tx, t, fleet))
 	}
-	revive(tx, &v)
+	c.revive(tx, &v)
 	if len(tasks) > 0 {
 		for _, p := range lint.Plan(root, tasks, nil) {
 			v.Lint = append(v.Lint, p.String())
@@ -61,8 +61,15 @@ func pausedHosts(tx *control.Tx, hosts []reconcile.HostLoad) []reconcile.HostLoa
 }
 
 // revive marks each item of v whose next dispatch after a death recovery
-// has released (reconcile.Revival), from the open death incidents.
-func revive(tx *control.Tx, v *reconcile.View) {
+// has released (reconcile.Revival), from the open death incidents, while
+// the death class is registered and not legacy: legacy places as it always
+// did from the pass the class turns legacy.
+func (c *Coordinator) revive(tx *control.Tx, v *reconcile.View) {
+	mode := c.RecoveryPolicy().Class(recovery.Death).Mode
+	if c.recoveryClass(string(recovery.Death)) == nil || mode == recovery.Legacy {
+		return
+	}
+	advise := mode == recovery.Advise
 	var deaths []control.Incident
 	for _, inc := range tx.OpenIncidents() {
 		if inc.Class == string(recovery.Death) {
@@ -72,9 +79,9 @@ func revive(tx *control.Tx, v *reconcile.View) {
 	if len(deaths) == 0 {
 		return
 	}
-	v.Root.Revival = reconcile.Revival(v.Root, deaths)
+	v.Root.Revival = reconcile.Revival(v.Root, deaths, advise)
 	for i := range v.Tasks {
-		v.Tasks[i].Revival = reconcile.Revival(v.Tasks[i], deaths)
+		v.Tasks[i].Revival = reconcile.Revival(v.Tasks[i], deaths, advise)
 	}
 }
 

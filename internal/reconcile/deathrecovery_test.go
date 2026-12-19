@@ -90,7 +90,8 @@ func TestAPlannersEarlyDeathWaitsOnRecovery(t *testing.T) {
 
 // A host-wide loss is one observation for its host, keyed by when it was
 // settled, holding every item lost there; a crash elsewhere is its own.
-// Deaths close together on one host are told as related.
+// Deaths close together on one host are referenced as related, outside
+// the summary, so one dispatched again is no new evidence.
 func TestAHostWideLossIsOneObservation(t *testing.T) {
 	v := view(plan("planned"), dead(2, "running", control.EndVanished, lostAt), dead(3, "todo", control.EndEarlyDeath, lostAt),
 		dead(4, "running", control.EndVanished, didCrash))
@@ -104,7 +105,7 @@ func TestAHostWideLossIsOneObservation(t *testing.T) {
 		!slices.Equal(loss.Holds, []string{"t2", "t3"}) || !slices.Equal(loss.Evidence.Refs, []string{"host:devbox", "item:t2", "item:t3"}) {
 		t.Errorf("the loss: %+v", loss)
 	}
-	if crash.Cause != CauseCrash || !strings.Contains(crash.Evidence.Summary, "t2, t3 died on the same host too") || !slices.Contains(crash.Evidence.Refs, "item:t3") {
+	if crash.Cause != CauseCrash || strings.Contains(crash.Evidence.Summary, "t3") || !slices.Equal(crash.Evidence.Refs, []string{"item:t4", "attempt:a4", "item:t2", "item:t3"}) {
 		t.Errorf("the crash: %+v", crash)
 	}
 	other := v
@@ -274,7 +275,7 @@ func TestARevivalComesFromTheIncidentAboutTheDeath(t *testing.T) {
 		"another's loss":   {lost, []control.Incident{inc(control.IncidentKey{Cause: CauseHostLoss, Host: "mac"}, on("mac", "resume", control.ActionApplied))}, ""},
 	}
 	for name, c := range cases {
-		if got := Revival(c.t, c.incs); got.Key != c.want {
+		if got := Revival(c.t, c.incs, false); got.Key != c.want {
 			t.Errorf("%s: %+v", name, got)
 		}
 	}
@@ -310,5 +311,73 @@ func TestARevivedDeathIsPlacedAsItsActionSays(t *testing.T) {
 		if got := shows(Decide(v)); got != c.want {
 			t.Errorf("%s: %q, want %q", name, got, c.want)
 		}
+	}
+}
+
+// A death released waits, holding nothing, as does a loss whose items are
+// all released; one still held does not wait.
+func TestAReleasedDeathOnlyWaits(t *testing.T) {
+	held := dead(2, "running", control.EndVanished, didCrash)
+	released := held
+	released.Revival.Action = "resume"
+	for name, c := range map[string]struct {
+		t    Item
+		want bool
+	}{"held": {held, false}, "released": {released, true}} {
+		if obs := (DeathTrigger{}).Observe(view(plan("planned"), c.t)); obs[0].Waits != c.want {
+			t.Errorf("%s: %+v", name, obs[0])
+		}
+	}
+	lostHeld, lostReleased := dead(2, "running", control.EndVanished, lostAt), dead(3, "running", control.EndVanished, lostAt)
+	lostReleased.Revival.Action = "resume"
+	if obs := (DeathTrigger{}).Observe(view(plan("planned"), lostHeld, lostReleased)); obs[0].Waits || !slices.Equal(obs[0].Holds, []string{"t2"}) {
+		t.Errorf("a loss with one held: %+v", obs[0])
+	}
+	lostHeld.Revival.Action = "resume"
+	if obs := (DeathTrigger{}).Observe(view(plan("planned"), lostHeld, lostReleased)); !obs[0].Waits {
+		t.Errorf("a loss all released: %+v", obs[0])
+	}
+}
+
+// In advise, any ended round releases the death, as a proposal of its
+// outcome; a round still running does not, nor does one in auto.
+func TestAnAdvisedRoundReleasesTheDeathOnceItEnds(t *testing.T) {
+	crash := dead(2, "running", control.EndVanished, didCrash)
+	inc := control.Incident{IncidentKey: control.IncidentKey{Class: "death", Cause: CauseCrash, Target: "t2", Generation: "a2"},
+		Rounds: []control.RecoveryRound{{Key: "r1", Ended: t0, Outcome: "wait"}}}
+	if got := Revival(crash, []control.Incident{inc}, true); got.Key != "r1" || got.Action != "wait" || got.Status != control.ActionProposed {
+		t.Errorf("an ended advised round: %+v", got)
+	}
+	if got := Revival(crash, []control.Incident{inc}, false); got.Key != "" {
+		t.Errorf("an ended round in auto: %+v", got)
+	}
+	inc.Rounds[0].Ended, inc.Rounds[0].Outcome = time.Time{}, ""
+	if got := Revival(crash, []control.Incident{inc}, true); got.Key != "" {
+		t.Errorf("a running round: %+v", got)
+	}
+}
+
+// A host-wide loss's incident holds only what that loss ended: a later
+// loss on the same host is another incident's, and its resume releases
+// nothing of it.
+func TestALossIncidentHoldsOnlyItsOwnLoss(t *testing.T) {
+	first := LossGeneration(t0.Add(-2 * time.Hour))
+	if LossGeneration(time.Time{}) != "" || first != "2026-11-07T07:00:00Z" {
+		t.Fatalf("generations %q", first)
+	}
+	resumed := control.Incident{IncidentKey: control.IncidentKey{Class: "death", Cause: CauseHostLoss, Host: "devbox", Generation: first},
+		Actions: []control.RecoveryAction{{Key: "k", Target: "devbox", Action: "resume", Status: control.ActionApplied}}}
+	old := dead(2, "running", control.EndVanished, func(at *control.Attempt) {
+		at.HostLost, at.Started, at.Ended = true, t0.Add(-3*time.Hour), t0.Add(-2*time.Hour)
+	})
+	later := dead(3, "running", control.EndVanished, lostAt)
+	if got := Revival(old, []control.Incident{resumed}, false); got.Key != "k" {
+		t.Errorf("the loss's own item: %+v", got)
+	}
+	if got := Revival(later, []control.Incident{resumed}, false); got.Key != "" {
+		t.Errorf("a later loss's item: %+v", got)
+	}
+	if left := view(plan("planned"), old, later).lostOn(resumed); !slices.Equal(left, []string{"t2"}) {
+		t.Errorf("lost in the first loss: %v", left)
 	}
 }

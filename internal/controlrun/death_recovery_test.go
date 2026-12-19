@@ -1,6 +1,7 @@
 package controlrun
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -278,13 +279,14 @@ func TestAPlannerDeathIsDiagnosedAndItsCapStillStopsCoordination(t *testing.T) {
 
 // An advised death whose task finds no free slot keeps its one incident
 // until the task is dispatched: no new diagnosis, recommendation or spent
-// round while it waits, and the dispatch follows once a slot frees.
+// round while it waits, past the advice's next check, and the dispatch
+// follows once a slot frees.
 func TestAnAdvisedDeathWaitingForASlotIsDiagnosedOnce(t *testing.T) {
-	r := newDeathRig(t, recovery.Advise, true, answer{action: recovery.Resume, minutes: 20})
+	r := newDeathRig(t, recovery.Advise, true, answer{action: recovery.Resume, minutes: 5})
 	dead := r.die(t, r.task, "panic")
 	r.h.status.FreeSlots, r.h.status.FreeHeavySlots = 0, 0
-	for range 6 {
-		r.advance(30 * time.Second)
+	for range 40 {
+		r.advance(time.Minute)
 		r.pass(t)
 	}
 	if next := r.currentOf(t, r.task.ID); next.ID != dead.ID {
@@ -293,7 +295,7 @@ func TestAnAdvisedDeathWaitingForASlotIsDiagnosedOnce(t *testing.T) {
 	if notes := r.operatorNotes(t, "Recovery recommends resume on "+r.task.ID); len(notes) != 1 || len(r.s.read()) != 1 {
 		t.Fatalf("recommendations %q, diagnoses %d", notes, len(r.s.read()))
 	}
-	if inc := r.only(t); inc.State != control.IncidentOpen || r.budget(t, r.task.ID).Rounds != 1 {
+	if inc := r.only(t); inc.State != control.IncidentOpen || !inc.Escalated.IsZero() || r.budget(t, r.task.ID).Rounds != 1 {
 		t.Fatalf("incident %+v, budget %+v", inc, r.budget(t, r.task.ID))
 	}
 	r.h.status.FreeSlots, r.h.status.FreeHeavySlots = 1, 1
@@ -301,6 +303,43 @@ func TestAnAdvisedDeathWaitingForASlotIsDiagnosedOnce(t *testing.T) {
 	r.pass(t)
 	if inc := r.only(t); inc.State != control.IncidentClosed {
 		t.Errorf("the incident outlived the dispatch: %+v", inc)
+	}
+}
+
+// An advised wait recommends nothing, yet releases the dispatch once its
+// round ends: advise never keeps a death from legacy past its advice, and
+// the death's notice says the dispatch waits for that advice.
+func TestAnAdvisedWaitReleasesTheDispatchOnceItsRoundEnds(t *testing.T) {
+	r := newDeathRig(t, recovery.Advise, true, answer{action: recovery.Wait, minutes: 30})
+	dead := r.die(t, r.task, "panic")
+	if notes := taskNotices(r.c, r.task); len(notes) != 1 || !strings.Contains(notes[0], "dispatched again as a resume once recovery has advised") {
+		t.Fatalf("the death's notice: %q", notes)
+	}
+	r.until(t, 3, "the task is dispatched after the wait's round", func() bool { return r.currentOf(t, r.task.ID).ID != dead.ID })
+	if len(r.s.read()) != 1 || len(r.operatorNotes(t, "Recovery recommends")) != 0 {
+		t.Errorf("diagnoses %d, recommendations %q", len(r.s.read()), r.operatorNotes(t, "Recovery recommends"))
+	}
+}
+
+// Two crashes close together on one host: the resume of one, dispatched
+// again, is no new evidence for the other, whose wait stands until its
+// next check.
+func TestAReleasedNearDeathDoesNotCutAnotherDeathsWaitShort(t *testing.T) {
+	r := newDeathRigOf(t, recovery.Auto, true, 1)
+	other := r.others[0]
+	r.s.targets = map[string]answer{r.task.ID: {action: recovery.Resume, minutes: 30}, other.ID: {action: recovery.Wait, minutes: 30}}
+	r.policy(recovery.Settings{Mode: recovery.Auto, Limits: map[string]int{recovery.MaxConcurrent: 4}})
+	dead := killWindow(t, r.c, r.h.host, r.task, "panic")
+	killWindow(t, r.c, r.h.host, other, "panic")
+	r.pass(t)
+	r.until(t, 4, "the resumed task is dispatched again", func() bool { return r.currentOf(t, r.task.ID).ID != dead.ID })
+	for range 3 {
+		r.advance(time.Minute)
+		r.pass(t)
+	}
+	i := slices.IndexFunc(r.incidents(t), func(inc control.Incident) bool { return inc.Target == other.ID })
+	if i < 0 || len(r.incidents(t)[i].Rounds) != 1 {
+		t.Errorf("the waiting death's incident: %+v", r.incidents(t))
 	}
 }
 
@@ -319,5 +358,66 @@ func TestADeathOnASpentSubjectIsToldAsLegacy(t *testing.T) {
 	notes := taskNotices(r.c, r.task)
 	if last := notes[len(notes)-1]; !strings.Contains(last, "dispatched again as a resume") || strings.Contains(last, "recovery chooses") {
 		t.Errorf("the spent subject's death notice: %q", last)
+	}
+}
+
+// A released restart pins its placement only while the death class is
+// not legacy: from the pass it turns legacy, placement is legacy's.
+func TestARevivalIsReadOnlyOutsideLegacy(t *testing.T) {
+	r := newDeathRig(t, recovery.Auto, true, answer{action: recovery.Restart, minutes: 20})
+	r.die(t, r.task, "panic")
+	r.until(t, 4, "the restart is applied", func() bool {
+		all := r.incidents(t)
+		return len(all) == 1 && len(all[0].Actions) == 1 && all[0].Actions[0].Status == control.ActionApplied
+	})
+	revival := func() string {
+		var got string
+		if err := read(r.c.Service.Store, func(tx *control.Tx) error {
+			v := r.c.view(tx, r.plan.ID, reconcile.Fleet{})
+			for _, it := range v.Tasks {
+				if it.ID == r.task.ID {
+					got = it.Revival.Action
+				}
+			}
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	if got := revival(); got != string(recovery.Restart) {
+		t.Fatalf("auto's revival %q", got)
+	}
+	r.policy(recovery.Settings{Mode: recovery.Legacy})
+	r.c.reloadPolicy(r.c.Config)
+	if got := revival(); got != "" {
+		t.Errorf("legacy's revival %q", got)
+	}
+}
+
+// A death in a host-wide loss is its host's loss's incident, keyed by when
+// the loss was settled; any other is the attempt's own.
+func TestADeathsKeyIsItsLossOrItsAttempt(t *testing.T) {
+	r := newDeathRig(t, recovery.Auto, true)
+	lostAt := r.now.Add(-time.Minute)
+	mutate(t, r.c.Service.Store, func(tx *control.Tx) error {
+		h := tx.Host("devbox")
+		h.LostAt = lostAt
+		tx.PutHost("devbox", h)
+		return nil
+	})
+	var lost, own control.IncidentKey
+	if err := read(r.c.Service.Store, func(tx *control.Tx) error {
+		lost = deathKey(tx, r.task.ID, control.Attempt{ID: "a9", Host: "devbox", HostLost: true, Upgraded: true})
+		own = deathKey(tx, r.task.ID, control.Attempt{ID: "a9", Host: "devbox", Crashed: true})
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if lost.Target != "" || lost.Host != "devbox" || lost.Cause != reconcile.CauseHostLoss || lost.Generation != reconcile.LossGeneration(lostAt) {
+		t.Errorf("a lost death's key %+v", lost)
+	}
+	if own.Target != r.task.ID || own.Generation != "a9" || own.Cause != reconcile.CauseCrash {
+		t.Errorf("a crash's key %+v", own)
 	}
 }
