@@ -9,7 +9,7 @@ window.engine.inboxFilter = (function () {
   const { el, label } = window.engine.dom;
   const KEYS = ["pstate", "tstate", "plan", "type", "task"];
   const DEFAULT = { pstate: "running" };
-  const TASK_STATES = ["todo", "running", "in-review", "needs-human", "failed", "done"];
+  const TASK_STATES = ["todo", "running", "in-review", "needs-human", "failed", "done", "cancelled"];
 
   // read is the filter a hash's search part names, defaults filled in.
   function read(params) {

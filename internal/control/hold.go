@@ -86,8 +86,9 @@ func (s Service) resumeTask(tx *Tx, a Actor, r Request) (Response, error) {
 	return Response{Item: &item}, nil
 }
 
-// heldTarget is the task an operator's stop or resume names, checked. A
-// version, when given, must be the task's current one.
+// heldTarget is the task an operator's stop, resume or move names, checked:
+// a version, when given, must be the task's current one, and a cancelled task
+// is refused.
 func heldTarget(tx *Tx, a Actor, r Request) (Item, error) {
 	if err := operator(a); err != nil {
 		return Item{}, err
@@ -98,6 +99,9 @@ func heldTarget(tx *Tx, a Actor, r Request) (Item, error) {
 	}
 	if r.Version != 0 && r.Version != item.Version {
 		return Item{}, problem(409, "version is %d", item.Version)
+	}
+	if item.State == StateCancelled {
+		return Item{}, problem(409, "%s is cancelled", item.ID)
 	}
 	return item, nil
 }

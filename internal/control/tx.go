@@ -319,7 +319,7 @@ func (t *Tx) AttemptsFor(item string) []Attempt {
 func (t *Tx) SessionAttempts() []Attempt {
 	out := t.ActiveAttempts()
 	out = append(out, fetchAll[Attempt](t, "SELECT a.data FROM items i CROSS JOIN attempts a ON a.id=i.attempt AND a.item=i.id"+
-		" WHERE i.kind='task' AND i.state NOT IN ('done','failed') AND a.state='ended'")...)
+		" WHERE i.kind='task' AND i.state NOT IN ('done','cancelled','failed') AND a.state='ended'")...)
 	slices.SortFunc(out, func(x, y Attempt) int { return cmp.Or(Number(x.ID)-Number(y.ID), strings.Compare(x.ID, y.ID)) })
 	return out
 }
