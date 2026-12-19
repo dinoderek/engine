@@ -14,6 +14,7 @@ import (
 )
 
 func TestLintServerPlan(t *testing.T) {
+	t.Parallel()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var req control.Request
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {

@@ -10,6 +10,7 @@ import (
 )
 
 func TestServeStartsTheSystemdUnitTheHostRecords(t *testing.T) {
+	t.Parallel()
 	env, out, errOut := setupEnv(t)
 	dir := filepath.Join(env.Home, ".config", "engine")
 	hostsToml := strings.Replace(setupHosts, "[host.mac]\n", "[host.mac.services]\nmanager = \"systemd\"\nserver = \"engine-server.service\"\n\n[host.mac]\n", 1)

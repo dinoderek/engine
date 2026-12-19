@@ -13,6 +13,7 @@ import (
 )
 
 func TestLimitHookCommand(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, input  string
 		run, missing bool
@@ -50,6 +51,7 @@ func TestLimitHookCommand(t *testing.T) {
 }
 
 func TestLimitHookWritesMarkerAndTelemetry(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	var errs bytes.Buffer
 	env := Env{Home: t.TempDir(), In: strings.NewReader(`{"hook_event_name":"StopFailure","error":"rate_limit","resets_at":2000}`), Out: &bytes.Buffer{}, Err: &errs, Now: func() time.Time { return time.Unix(1000, 0) }, Getenv: func(key string) string {

@@ -82,6 +82,7 @@ func upgradeEnv(t *testing.T, tasks []control.Item) (Env, *bytes.Buffer, *bytes.
 // `engine upgrade --dry-run` prints the steps and runs nothing that changes
 // a host: only the preflight's reads.
 func TestUpgradeDryRunCommandLine(t *testing.T) {
+	t.Parallel()
 	env, out, errOut, ran := upgradeEnv(t, []control.Item{{ID: "t1", Kind: "task", State: "done"}})
 	if code := Run([]string{"upgrade", "--dry-run"}, env); code != 0 {
 		t.Fatalf("exit %d; out %s; err %s", code, out, errOut)
@@ -102,6 +103,7 @@ func TestUpgradeDryRunCommandLine(t *testing.T) {
 // A server that refuses the preflight's call refuses with exit 1; bad flags
 // exit 2 with the usage.
 func TestUpgradeCommandLineRefusesAndRejectsFlags(t *testing.T) {
+	t.Parallel()
 	env, _, errOut, ran := upgradeEnv(t, nil)
 	if code := Run([]string{"upgrade"}, env); code != 1 || !strings.Contains(errOut.String(), "engine upgrade: the server does not answer") {
 		t.Fatalf("exit %d; err %s", code, errOut)

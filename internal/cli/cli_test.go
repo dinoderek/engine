@@ -11,6 +11,7 @@ import (
 const ghIssue = "o/r" + "#" + "1"
 
 func TestRun(t *testing.T) {
+	t.Parallel()
 	none := func(string) string { return "" }
 	tests := []struct {
 		name   string
@@ -68,6 +69,7 @@ func TestRun(t *testing.T) {
 }
 
 func TestSystem(t *testing.T) {
+	t.Parallel()
 	env := System()
 	if env.In == nil || env.Out == nil || env.Err == nil || env.Stream == nil || env.Getenv == nil || env.Run == nil || env.Tmux == nil || env.Now == nil {
 		t.Errorf("System left a field unset: %+v", env)
@@ -75,6 +77,7 @@ func TestSystem(t *testing.T) {
 }
 
 func TestRevalidateUsage(t *testing.T) {
+	t.Parallel()
 	var err bytes.Buffer
 	if Run([]string{"revalidate"}, Env{Err: &err}) != 2 || !strings.Contains(err.String(), "engine revalidate") {
 		t.Fatalf("missing revalidation usage: %s", err.String())

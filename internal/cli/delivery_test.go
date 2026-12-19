@@ -17,6 +17,7 @@ import (
 // commands through cli.Run against a real server, and reads the plan back
 // before it is approved.
 func TestPlanShowGivesTheModeAndGateContractBeforeApproval(t *testing.T) {
+	t.Parallel()
 	st, err := control.Open(filepath.Join(t.TempDir(), "control.db"))
 	if err != nil {
 		t.Fatal(err)

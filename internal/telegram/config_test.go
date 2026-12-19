@@ -76,6 +76,19 @@ func TestRetryAndCancellation(t *testing.T) {
 	l.Run(ctx)
 }
 
+func TestLoopPeriodsDefaultWhenUnset(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ set, def, want time.Duration }{
+		{0, 5 * time.Second, 5 * time.Second},
+		{-time.Second, time.Second, time.Second},
+		{20 * time.Millisecond, 5 * time.Second, 20 * time.Millisecond},
+	} {
+		if got := period(tc.set, tc.def); got != tc.want {
+			t.Errorf("period(%v, %v) = %v; want %v", tc.set, tc.def, got, tc.want)
+		}
+	}
+}
+
 func TestConfiguredLoopUsesExplicitDashboardAndPrivateToken(t *testing.T) {
 	home := t.TempDir()
 	dir := filepath.Join(home, ".config", "engine")

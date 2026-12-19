@@ -11,6 +11,7 @@ import (
 )
 
 func TestHookRefusesEveryMergeInAnEngineSessionAndPointsAtMergeReady(t *testing.T) {
+	t.Parallel()
 	home := t.TempDir()
 	work := t.TempDir()
 	dir := filepath.Join(home, session.RunsDir, "demo-1-a2")
@@ -53,6 +54,7 @@ func TestHookRefusesEveryMergeInAnEngineSessionAndPointsAtMergeReady(t *testing.
 }
 
 func TestServerCommandsRouteByTheirIDs(t *testing.T) {
+	t.Parallel()
 	for _, args := range [][]string{{"repo", "list"}, {"plan", "show", "p2"}, {"run", "p2"}, {"run", "t3"}, {"tell", "t3", "hi"}, {"attach", "t3"}, {"ps"}, {"ps", "--json"}, {"lint", "p2"}, {"host", "status", "--all"}, {"host", "status", "--all", "--json"}, {"task", "complete-external", "t3", "--version", "1", "--pr", "url"}, {"host", "pause", "devbox", "--json"}, {"host", "resume", "devbox"}, {"host", "move", "devbox", "--harness", "claude", "--yes"}, {"review", "list", "t3"}} {
 		if !serverCommand(args) {
 			t.Fatal(args)
@@ -68,6 +70,7 @@ func TestServerCommandsRouteByTheirIDs(t *testing.T) {
 // A host pause, resume or move reaches the server's command layer, not the
 // host ops that refuse it as an unknown op.
 func TestHostPauseResumeAndMoveAreNotHostOps(t *testing.T) {
+	t.Parallel()
 	for _, verb := range []string{"pause", "resume", "move"} {
 		var stdout, stderr bytes.Buffer
 		Run([]string{"host", verb, "devbox", "--json"}, Env{Home: t.TempDir(), Out: &stdout, Err: &stderr, Getenv: func(string) string { return "" }})

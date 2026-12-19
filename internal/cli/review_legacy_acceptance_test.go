@@ -33,6 +33,7 @@ const (
 // attempt submits and disposes of a round, which the metrics then count,
 // and the operator writes on the waiting task's thread.
 func TestADatabaseFromBeforeReviewRecordsOpensAndItsTasksReadAndOperate(t *testing.T) {
+	t.Parallel()
 	db := filepath.Join(t.TempDir(), "control.db")
 	loadSQL(t, db, filepath.Join("testdata", "records-preplan.sql"))
 	s := newControlStackAt(t, db, "devbox")

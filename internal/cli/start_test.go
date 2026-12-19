@@ -7,6 +7,7 @@ import (
 )
 
 func TestParseCheck(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		args []string
@@ -41,6 +42,7 @@ func TestParseCheck(t *testing.T) {
 }
 
 func TestCheckCode(t *testing.T) {
+	t.Parallel()
 	if c := checkCode(true); c != 0 {
 		t.Errorf("a clean check exits %d", c)
 	}
@@ -50,6 +52,7 @@ func TestCheckCode(t *testing.T) {
 }
 
 func TestStartCommandLine(t *testing.T) {
+	t.Parallel()
 	none := func(string) string { return "" }
 	cases := []struct {
 		name   string
