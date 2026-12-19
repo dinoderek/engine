@@ -7,7 +7,7 @@ import (
 )
 
 // PlanStatus is a plan's state as people read it. Only prepare, approved,
-// planned and done are stored. An approved or planned plan is blocked while
+// planned, done and cancelled are stored. An approved or planned plan is blocked while
 // the operator is needed: asked (an unresolved question on the plan), or a
 // task at a hard stop or failed. Otherwise it is waiting while it waits on
 // other plans or tasks to start (its After). A planned plan is executing once

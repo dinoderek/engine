@@ -31,6 +31,9 @@ func (s Service) prioritize(tx *Tx, a Actor, r Request) (Response, error) {
 	if item.Version != r.Version {
 		return Response{}, problem(409, "version is %d", item.Version)
 	}
+	if item.State == StateCancelled {
+		return Response{}, problem(409, "%s is cancelled", item.ID)
+	}
 	if r.Item.Kind != "" && item.Kind != r.Item.Kind {
 		return Response{}, problem(400, "wrong item kind")
 	}

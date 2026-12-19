@@ -66,7 +66,7 @@ func TestPlanListFilters(t *testing.T) {
 
 func TestPlanListFacets(t *testing.T) {
 	got := planList(fixtureRepos(), fixturePlans(), Filter{})
-	if want := []string{"prepare", "approved", "waiting", "planned", "executing", "blocked", "done"}; !reflect.DeepEqual(got.States, want) {
+	if want := []string{"prepare", "approved", "waiting", "planned", "executing", "blocked", "done", "cancelled"}; !reflect.DeepEqual(got.States, want) {
 		t.Fatalf("states = %v, want %v", got.States, want)
 	}
 	if want := []Repo{{ID: "r1", Slug: "dinoderek/engine", Title: "Engine"}, {ID: "r9", Slug: "acme/web", Title: "Web"}}; !reflect.DeepEqual(got.Repos, want) {
@@ -140,6 +140,7 @@ func TestGroup(t *testing.T) {
 		{state: "todo", held: true, want: groupBlocked},
 		{state: "running", held: true, want: groupInProgress},
 		{state: "done", held: true, want: groupDone},
+		{state: "cancelled", want: groupDone},
 	} {
 		if got := group(tc.state, tc.active, tc.waiting, tc.held, !tc.unplanned); got != tc.want {
 			t.Errorf("group(%q, active %t, waiting %t, held %t, approved %t) = %q, want %q", tc.state, tc.active, tc.waiting, tc.held, !tc.unplanned, got, tc.want)

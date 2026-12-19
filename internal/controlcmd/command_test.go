@@ -69,6 +69,12 @@ func TestCLIPlanTasksAndOperatorMessages(t *testing.T) {
 	if command(t, e, "task", "show", task.ID).Item.Title != "Task" {
 		t.Fatal("show")
 	}
+	if r, _, err := operation([]string{"plan", "cancel", plan.ID}); err != nil || r.Op != "cancel" {
+		t.Fatalf("plan cancel: %+v %v", r, err)
+	}
+	if _, _, err := operation([]string{"task", "cancel", task.ID}); err == nil || !strings.Contains(err.Error(), "requires a plan") {
+		t.Fatalf("task cancel: %v", err)
+	}
 	if len(command(t, e, "task", "list", plan.ID).Items) != 1 {
 		t.Fatal("list")
 	}
