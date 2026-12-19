@@ -37,8 +37,8 @@ func TestAProgressingUnclaimedSessionIsLeftToWork(t *testing.T) {
 }
 
 // An idle session stalled on input is woken once: the coordinator's
-// message, which the inbox points the session at, then verified by the
-// activity that follows.
+// message, which the inbox points the session at. The pointer's own echo
+// in the transcript verifies nothing; the session's next update does.
 func TestAnIdleStalledSessionIsWokenOnceThenVerified(t *testing.T) {
 	r := newSessionRig(t, recovery.Auto, true)
 	r.h.answer = decide(recovery.Wake, 10)
@@ -48,15 +48,41 @@ func TestAnIdleStalledSessionIsWokenOnceThenVerified(t *testing.T) {
 		t.Fatalf("%d wake messages, typed %q", n, r.woke)
 	}
 	if a := r.only(t).Actions; len(a) != 1 || a[0].Action != string(recovery.Wake) || a[0].Status != control.ActionApplied {
-		t.Fatalf("actions %+v", a)
+		t.Fatalf("verified by the pointer's echo: %+v", a)
 	}
-	r.run(t, time.Minute, r.works)
+	r.tells(t)
+	r.run(t, time.Minute, nil)
 	inc := r.only(t)
-	if inc.State != control.IncidentClosed || inc.Actions[0].Status != control.ActionVerified || !strings.Contains(inc.Actions[0].Result, "activity") {
-		t.Fatalf("after its activity: %+v", inc)
+	if inc.State != control.IncidentClosed || inc.Actions[0].Status != control.ActionVerified || !strings.Contains(inc.Actions[0].Result, "wrote update") {
+		t.Fatalf("after its update: %+v", inc)
 	}
 	if n := r.operatorNotes(t, waitNotice); len(n) != 0 {
 		t.Errorf("legacy stall notices %q", n)
+	}
+}
+
+// A session that answers each wake then waits again spends its budget: a
+// wake's success resets none, so once its interventions (two) are spent
+// the operator is told and the legacy stall notice resumes, rather than
+// recovery nudging it for ever.
+func TestRepeatedWakesSpendTheBudgetAndEscalate(t *testing.T) {
+	r := newSessionRig(t, recovery.Auto, true)
+	r.h.answer = decide(recovery.Wake, 10)
+	for range 4 {
+		r.waits()
+		r.run(t, reconcile.StallWait+12*time.Minute, nil)
+		r.tells(t)
+		r.run(t, 4*time.Minute, r.works)
+	}
+	if r.h.calls() != 3 || r.recoverySays(t, r.task.ID, "Recovery: your session") != 2 {
+		t.Fatalf("%d diagnoses, %d wakes", r.h.calls(), r.recoverySays(t, r.task.ID, "Recovery: your session"))
+	}
+	if n := r.operatorNotes(t, "Recovery hands its"); len(n) != 1 || !strings.Contains(n[0], "2 interventions are spent") {
+		t.Errorf("escalations %q", n)
+	}
+	// The escalated wait and the next one are each told, as in legacy.
+	if n := r.operatorNotes(t, waitNotice); len(n) != 2 {
+		t.Errorf("legacy stall notices once spent %q", n)
 	}
 }
 

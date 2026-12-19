@@ -160,7 +160,8 @@ is never itself an incident.
   the action's key. A failed recheck supersedes the round until the
   decision's next check.
 - **Verify** each pass: met, the budget resets and the incident closes;
-  unmet at the next check, the action fails.
+  unmet at the next check, the action fails. A once-per-incident action,
+  a wake, resets no budget, so a subject nudged again and again spends it.
 - **Escalate** once on a spent budget, an invalid or escalating answer, or
   no diagnosis: no host, a failure, a timeout or a restart. The legacy
   handling resumes; recovery only observes. A spent budget tells the

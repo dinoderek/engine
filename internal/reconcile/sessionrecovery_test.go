@@ -205,27 +205,26 @@ func TestOperatorOnlySessions(t *testing.T) {
 	}
 }
 
-// A wake recovers an unclaimed session once it claims, any other once it
-// shows activity after the wake; a restart or move is verified as
-// replaced.
+// A wake recovers an unclaimed session once it claims, any other once
+// its session writes an update after the wake's intent; transcript
+// activity alone, which the typed pointer moves, never does. A restart or
+// move is verified as replaced.
 func TestSessionWakeVerification(t *testing.T) {
-	applied := t0.Add(-time.Minute)
-	wake := control.RecoveryAction{Action: string(recovery.Wake), Applied: applied, Seen: control.ActionSeen{Attempt: "a2"}}
+	wake := control.RecoveryAction{Action: string(recovery.Wake), Applied: t0.Add(-time.Minute), Seen: control.ActionSeen{Attempt: "a2", Update: 40}}
 	stalledInc := control.Incident{IncidentKey: control.IncidentKey{Cause: CauseStalled, Target: "t2"}}
-	active := waiting(StallWait)
-	active.LastActivity = t0
-	silent := waiting(StallWait)
-	silent.LastActivity = applied.Add(-time.Second)
+	echoed := waiting(StallWait)
+	echoed.LastActivity = t0
+	wrote := func(n int) Item { x := with(task(2, "running"), echoed); x.Wrote = n; return x }
 	for _, tc := range []struct {
 		name string
 		inc  control.Incident
 		t    Item
 		want bool
 	}{
-		{"activity after the wake", stalledInc, with(task(2, "running"), active), true},
-		{"no activity since", stalledInc, with(task(2, "running"), silent), false},
-		{"claimed after an unclaimed wake", control.Incident{IncidentKey: control.IncidentKey{Cause: CauseUnclaimed, Target: "t2"}}, with(task(2, "running"), silent), true},
-		{"another execution", stalledInc, func() Item { x := with(task(2, "running"), active); x.Current.ID = "a3"; return x }(), false},
+		{"an update after the wake", stalledInc, wrote(41), true},
+		{"only activity after the wake", stalledInc, wrote(40), false},
+		{"claimed after an unclaimed wake", control.Incident{IncidentKey: control.IncidentKey{Cause: CauseUnclaimed, Target: "t2"}}, wrote(0), true},
+		{"another execution", stalledInc, func() Item { x := wrote(41); x.Current.ID = "a3"; return x }(), false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got, found := (SessionTrigger{}).Verified(view(plan("planned"), tc.t), tc.inc, wake); got != tc.want {

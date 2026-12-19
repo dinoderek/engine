@@ -91,7 +91,13 @@ func sessionOn(r *recoveryRig, mode recovery.Mode) *sessionRig {
 	c.Recovery = []RecoveryClass{SessionRecovery()}
 	r.policy(recovery.Settings{Mode: mode})
 	s := &sessionRig{recoveryRig: r}
-	c.Wake = func(_ reconcile.Session, text string) error { s.woke = append(s.woke, text); return nil }
+	// Typed text lands in the session's transcript, as the harness's, so
+	// a wake moves the window's last activity by itself.
+	c.Wake = func(_ reconcile.Session, text string) error {
+		s.woke = append(s.woke, text)
+		s.window().LastActivity = r.now.Unix()
+		return nil
+	}
 	return s
 }
 
@@ -108,6 +114,16 @@ func (r *sessionRig) waits() {
 func (r *sessionRig) works() {
 	w := r.window()
 	w.State, w.LastActivity, w.Screen = session.StateWorking, r.now.Unix(), "working screen"
+}
+
+// tells has the task's session write an update to the server.
+func (r *sessionRig) tells(t *testing.T) {
+	t.Helper()
+	at := r.current(t)
+	if _, err := r.c.Service.Execute(control.Actor{Name: at.ID, Role: "worker", Attempt: at.ID},
+		control.Request{Op: "say", ID: r.task.ID, Body: "carrying on", Key: control.Secret()}); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // run runs passes no more than four minutes apart, within OutageGap, for

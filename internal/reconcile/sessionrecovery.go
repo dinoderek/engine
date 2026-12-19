@@ -172,9 +172,11 @@ func (SessionTrigger) Replaces(o Observation, a Action) bool {
 }
 
 // Verified reports whether applied action a of incident inc has met its
-// success signal: a restart or move by View.Replaced; a wake by the
-// session's progress since: it claimed its task, for an unclaimed one, or
-// showed activity after the wake.
+// success signal: a restart or move by View.Replaced; a wake by progress
+// only the session can make, on the server's own records: it claimed its
+// task, for an unclaimed one, or wrote an update after the wake's intent.
+// Its transcript's activity is no signal: the pointer typed in to wake it
+// moves that, and its host's clock is not the server's.
 func (SessionTrigger) Verified(v View, inc control.Incident, a control.RecoveryAction) (bool, string) {
 	if recovery.Action(a.Action) != recovery.Wake {
 		return v.Replaced(inc.Target, a)
@@ -185,14 +187,12 @@ func (SessionTrigger) Verified(v View, inc control.Incident, a control.RecoveryA
 		return false, inc.Target + " is no longer in its plan"
 	case t.Current.ID != a.Seen.Attempt:
 		return false, fmt.Sprintf("%s's execution changed since the wake", t.ID)
-	case t.Session == nil || !t.Session.Live:
-		return false, t.ID + "'s session is not live"
 	case inc.Cause == CauseUnclaimed && t.claimed():
 		return true, t.ID + "'s session claimed the task"
-	case t.Session.LastActivity.After(a.Applied):
-		return true, fmt.Sprintf("%s's session showed activity at %s, after the wake", t.ID, stamp(t.Session.LastActivity))
+	case t.Wrote > a.Seen.Update:
+		return true, fmt.Sprintf("%s's session wrote update %d after the wake", t.ID, t.Wrote)
 	}
-	return false, fmt.Sprintf("%s's session has shown no activity since the wake", t.ID)
+	return false, fmt.Sprintf("%s's session has written nothing to the server since the wake", t.ID)
 }
 
 // Recheck refuses a decision on an item whose session is no longer
