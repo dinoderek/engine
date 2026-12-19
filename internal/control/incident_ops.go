@@ -195,7 +195,7 @@ func startRound(tx *Tx, inc *Incident, in IncidentRequest, now time.Time) error 
 func spent(limit *int, count int) bool { return limit != nil && count >= *limit }
 
 // endRound records a running round's end: its duration, cost when known,
-// and outcome.
+// outcome and next check.
 func endRound(inc *Incident, in IncidentRequest, now time.Time) error {
 	if in.Round == nil || in.Round.Outcome == "" {
 		return problem(400, "a round's end has its key and outcome")
@@ -212,6 +212,7 @@ func endRound(inc *Incident, in IncidentRequest, now time.Time) error {
 		return problem(409, "round %s has ended", rd.Key)
 	}
 	rd.Ended, rd.Millis, rd.Cost, rd.Outcome = now, now.Sub(rd.Started).Milliseconds(), in.Round.Cost, in.Round.Outcome
+	rd.NextCheck = in.Round.NextCheck
 	return nil
 }
 

@@ -93,6 +93,9 @@ func TestObserverReachesHostsThroughTheHostConfig(t *testing.T) {
 	if c.Ready == nil || c.Ready.Client == nil {
 		t.Fatal("the coordinator does not probe readiness")
 	}
+	if c.DiagnosisClient == nil {
+		t.Fatal("no diagnosis client: diagnoses would share the coordinator's shorter host-call limit")
+	}
 	if _, err := obs.Config(); err == nil {
 		t.Fatal("a missing hosts.toml was accepted")
 	}

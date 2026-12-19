@@ -21,7 +21,10 @@ type Coordinator struct {
 	URL     string
 	Home    string
 	Client  func(hosts.Host) remote.Client
-	Logf    func(string, ...any)
+	// DiagnosisClient reaches a host for a recovery diagnosis, its calls
+	// bounded by DiagnosisLimit; Client when nil.
+	DiagnosisClient func(hosts.Host) remote.Client
+	Logf            func(string, ...any)
 	// Config is injected by tests; production loads hosts.toml on every pass.
 	Config *hosts.Config
 	Host   hosts.Host
@@ -49,6 +52,10 @@ type Coordinator struct {
 	keepOutage bool
 	// recovery is the effective recovery policy, reloaded with hosts.toml.
 	recovery recoveryPolicy
+	// Recovery are the incident classes registered for the recovery loop,
+	// and loop its state in this process.
+	Recovery []RecoveryClass
+	loop     *recoveryLoop
 }
 
 // Run reconciles immediately and then periodically until shutdown.
@@ -105,8 +112,14 @@ func (c *Coordinator) reconcilePass(ctx context.Context) error {
 		c.log("finalisation turns: %v", err)
 	}
 	ids, repos, err := c.coordinated()
-	if err != nil || len(ids) == 0 {
+	if err != nil {
 		return err
+	}
+	c.beginRecovery()
+	if len(ids) == 0 {
+		// Nothing is coordinated, so nothing is observed.
+		c.recover(nil)
+		return nil
 	}
 	cfg, local, err := c.configuration()
 	if err != nil {
@@ -139,6 +152,7 @@ func (c *Coordinator) reconcilePass(ctx context.Context) error {
 			return err
 		}
 	}
+	c.recover(cfg)
 	return nil
 }
 
@@ -206,7 +220,7 @@ func (c *Coordinator) decideAndApply(ctx context.Context, tx *control.Tx, id str
 	}
 	v.Allowed = c.allowed
 	c.Board.RecordWaits(v, false)
-	acts := reconcile.Decide(v)
+	acts := c.observeRecovery(tx, v, reconcile.Decide(v))
 	if err := c.keepObservations(v); err != nil {
 		return err
 	}

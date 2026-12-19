@@ -173,5 +173,8 @@ func TestDiagnosisTimeoutCeilingMatchesThePolicy(t *testing.T) {
 		if b.Key == recovery.DiagnosisSeconds && b.Max != hostops.MaxDiagnosisSeconds {
 			t.Errorf("diagnosis_seconds ceiling %d, the diagnose op's %d", b.Max, hostops.MaxDiagnosisSeconds)
 		}
+		if b.Key == recovery.DiagnosisSeconds && DiagnosisLimit <= time.Duration(b.Max)*time.Second+diagnosisGrace {
+			t.Errorf("a diagnose call's limit %s does not outlast diagnosis_seconds %d and its grace", DiagnosisLimit, b.Max)
+		}
 	}
 }
