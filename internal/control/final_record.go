@@ -218,6 +218,8 @@ func (s Service) RecordDelivered(task string, request int, head, commit string) 
 			fmt.Sprintf("Merged %s (%s) at %s as %s: %s is delivered.", m.PR, m.Method, head, commit, plan.ID), now)
 		tx.AppendUpdate(coordinatorActor, Request{ID: plan.ID}, KindDelivered, fmt.Sprintf(
 			"Delivered by %s, merged as %s on %s after %d full gates. To roll back: %s", m.PR, commit, d.Base, d.FullGates, d.Rollback), now)
+		tx.scheduleReviewAudit(ReviewAudit{Task: task, Request: request, At: now, Outcome: AuditDelivered,
+			PR: m.PR, Base: d.Base, ValidatedHead: m.Head, DeliveredHead: head, LandedCommit: commit})
 		_, standing := finalHeld(tx, task, request)
 		if repo, held := finalHeld(tx, task, 0); held {
 			releaseTurn(tx, coordinatorActor, repo, "its plan "+plan.ID+" is delivered", now)
