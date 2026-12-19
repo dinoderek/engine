@@ -69,7 +69,8 @@ numbers compared as numbers.
 ## Reading and appending
 
 The `timeline` read op returns a task's events, each with its phase, and its
-phases, scoped like the task's other reads.
+phases, scoped like the task's other reads. A worker gets no text of an
+update it could not read with `updates`, such as a question on another plan.
 
 Another source appends with `Tx.AppendTimeline`: task, its own source name,
 source ID, time, kind, detail and, for a span, its end. It reports whether

@@ -237,6 +237,33 @@ func TestTheTimelineReadIsScopedLikeTheTasksOtherReads(t *testing.T) {
 	reject(t, s, op, Request{Op: "timeline", ID: task.Plan}, 404)
 }
 
+func TestAWorkerReadsNoUpdateTextItCouldNotReadOnADependencysTimeline(t *testing.T) {
+	s := service(t)
+	task, _ := timelineFixture(t, s)
+	other := approve(t, s, newPlan(t, s, task.Repo, ""))
+	worker, _ := dispatch(t, s, taskAfter(t, s, task.Repo, other.ID, task.ID))
+	texts := func(a Actor) map[string]string {
+		out := map[string]string{}
+		for _, e := range call(t, s, a, Request{Op: "timeline", ID: task.ID}).Timeline.Events {
+			if e.Source == SourceUpdate {
+				out[e.Kind] += "|" + e.Detail
+			}
+		}
+		return out
+	}
+	// The plan's question and its answer are outside the dependant's plan.
+	got, all := texts(worker), texts(op)
+	if got[EventQuestion] != "|Which way?|" || got[EventAnswer] != "|this way|" {
+		t.Fatalf("a worker's view: %q", got)
+	}
+	if all[EventQuestion] != "|Which way?|For the whole plan?" || all[EventAnswer] != "|this way|yes" {
+		t.Fatalf("the operator's view: %q", all)
+	}
+	if got[EventSessionStart] != all[EventSessionStart] {
+		t.Fatalf("the task's own updates differ: %q against %q", got, all)
+	}
+}
+
 func TestTimelinesSurviveAYearOfRetention(t *testing.T) {
 	s := service(t)
 	task, _ := timelineFixture(t, s)

@@ -3,6 +3,7 @@ package control
 import (
 	"fmt"
 	"slices"
+	"strconv"
 	"time"
 )
 
@@ -83,7 +84,26 @@ func (s Service) readTimeline(tx *Tx, a Actor, id string) (Response, error) {
 		return Response{}, problem(403, "item is outside this execution's read scope")
 	}
 	tl := timelineOf(tx, item, s.now())
+	scopeTimeline(tx, a, tl.Events)
 	return Response{Timeline: &tl}, nil
+}
+
+// scopeTimeline drops, for a's read, the text of each update event a could
+// not read with the updates op, such as a plan question's on a dependency in
+// another plan. The event, its time and its phase stay.
+func scopeTimeline(tx *Tx, a Actor, events []TimelineEvent) {
+	if a.Role != "worker" {
+		return
+	}
+	for i, e := range events {
+		id, err := strconv.Atoi(e.SourceID)
+		if e.Source != SourceUpdate || err != nil {
+			continue
+		}
+		if u, ok := tx.Update(id); !ok || !readableUpdate(tx, a, u) {
+			events[i].Detail = ""
+		}
+	}
 }
 
 // RecordGitHubTimes records the fetch of a due task's GitHub times: the task's
