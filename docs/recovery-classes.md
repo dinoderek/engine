@@ -89,7 +89,9 @@ restarts. A rejected key or a stuck continue calls for escalation.
 
 In auto, recovery replaces new limit questions and the legacy session
 actions while it handles the limit. An existing question stays with the
-operator. In advise, a session notice carries the recommendation.
+operator. In advise, the initial single-task choice includes the
+recommendation once its first diagnosis ends. The session notice can
+carry advice for a group or where no choice is available.
 A wait on a known reset schedules that reset, even beyond the normal
 wait bound. A live resume rechecks the window and types once per reset.
 A dead attempt's resume authorizes dispatch in place, subject to the

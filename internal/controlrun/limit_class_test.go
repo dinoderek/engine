@@ -145,15 +145,18 @@ func TestStuckLimitEscalatesOnce(t *testing.T) {
 	}
 }
 
-func TestLimitAdviseRecommendsThroughANoticeAndKeepsTheQuestion(t *testing.T) {
+func TestLimitAdvisePutsTheRecommendationInTheExistingChoice(t *testing.T) {
 	r, seat := limitRig(t, recovery.Advise, 48*time.Hour)
-	seat.answer = decide(recovery.Move, 15)
+	seat.answer = decide(recovery.Wait, 15)
 	first := r.current(t)
 	r.pass(t)
 	r.pass(t)
-	if len(hostQuestions(r.c)) != 1 || len(r.operatorNotes(t, "Recovery recommends move")) != 1 ||
+	r.pass(t)
+	qs := hostQuestions(r.c)
+	if len(qs) != 1 || qs[0].Recommended == nil || *qs[0].Recommended != 0 ||
+		qs[0].Recommend != "Recovery recommends Wait for the reset." ||
 		len(seat.launches) != 0 || r.current(t).ID != first.ID || r.current(t).State != "running" {
-		t.Fatalf("advise changed the session: %+v, questions %+v", r.current(t), hostQuestions(r.c))
+		t.Fatalf("advise changed the session or missed the recommendation: %+v, questions %+v", r.current(t), qs)
 	}
 }
 

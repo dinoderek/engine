@@ -28,9 +28,13 @@ func LimitObservation(t Item) (Observation, bool) {
 	if s != nil {
 		ref = "session:" + t.ID
 	}
-	return Observation{IncidentKey: control.IncidentKey{Class: string(recovery.Limit), Cause: "usage-limit",
-		Target: t.ID, Generation: at.ID}, Attempt: at.ID, Run: at.RunID,
+	return Observation{IncidentKey: LimitKey(t.ID, at.ID), Attempt: at.ID, Run: at.RunID,
 		Evidence: control.RecoveryEvidence{Refs: []string{ref}}}, true
+}
+
+// LimitKey names an item's exhaustion spell on a particular attempt.
+func LimitKey(item, attempt string) control.IncidentKey {
+	return control.IncidentKey{Class: string(recovery.Limit), Cause: "usage-limit", Target: item, Generation: attempt}
 }
 
 func limitObserved(t Item) bool {
