@@ -69,7 +69,7 @@ func (CleanupTrigger) Observe(v View) []Observation {
 	var out []Observation
 	failed := map[string]bool{}
 	for _, t := range v.items() {
-		if o, ok := releaseFailed(t); ok && (o.Cause != CauseKeptRelease || !v.Root.Delivered.TaskReleased(t.ID)) {
+		if o, ok := releaseFailed(t); ok && (o.Cause != CauseKeptRelease || v.Root.Delivered != nil && !v.Root.Delivered.TaskReleased(t.ID)) {
 			out = append(out, o)
 			failed[t.Current.ID] = true
 		}
@@ -131,6 +131,9 @@ func releaseFailed(t Item) (Observation, bool) {
 		return Observation{}, false
 	}
 	if t.Current.State == "ended" {
+		if t.Integrated == nil {
+			return Observation{}, false
+		}
 		return cleanupObservation(t, CauseKeptRelease, fmt.Sprintf("releasing %s's kept worktree and branch on %s has failed since %s",
 			t.ID, t.Current.Host, stamp(f.Since))), true
 	}
@@ -181,17 +184,17 @@ func (t Item) owns(host string) bool {
 }
 
 // Replaces drops the legacy release or notice of a stalled session while
-// recovery handles it, and the plan's stop, which would abandon that
-// session's window. An orphaned window has no legacy handling to drop; a
-// kept release's retry and notice wait where they are made
-// (Coordinator.recoversKept).
+// recovery handles it, and the done plan's stop, which would abandon that
+// session's window or an orphaned one before its incident escalates. An
+// orphaned window has no other legacy handling to drop; a kept release's
+// retry and notice wait where they are made (Coordinator.recoversKept),
+// and a delivered plan stops only once its kept runs are released.
 func (CleanupTrigger) Replaces(o Observation, a Action) bool {
-	switch o.Cause {
-	case CauseOrphan, CauseKeptRelease:
-		return false
-	}
 	if a.Kind == Stop {
-		return a.Key == StopCleanedUp
+		return a.Key == StopCleanedUp && o.Cause != CauseKeptRelease
+	}
+	if o.Cause == CauseOrphan || o.Cause == CauseKeptRelease {
+		return false
 	}
 	return a.Item == o.Target && !a.Moved &&
 		(a.Kind == Release && a.Attempt == o.Attempt || a.Kind == Notice && a.Key == "cleanup-busy/"+o.Attempt)
@@ -255,15 +258,24 @@ func (v View) CleanupProbe(d Decision) recovery.ProbeResult {
 }
 
 // RetryRelease is the release legacy cleanup makes of done item t's
-// session, as recovery retries it: a done task's runs the repo's own
-// worktree release, an integrated one's keeps its worktree and branch for
-// its plan's delivery.
-func RetryRelease(t Item) Action {
+// session for incident cause, as recovery retries it, with legacy's
+// notices: a done task's runs the repo's own worktree release, an
+// integrated one's keeps its worktree and branch for its plan's delivery;
+// a background job still running, and a landed task's cleanup never
+// confirmed, are told to the operator once.
+func RetryRelease(t Item, cause string) Action {
 	if t.Session == nil {
-		t.Session = &Session{Name: t.Name, Host: t.Current.Host}
+		t.Session = &Session{Name: t.Name, Host: t.Current.Host, Branch: t.Current.Branch}
 	}
-	a := release(t, "recovery retries its cleanup")
-	a.Key, a.Parts, a.Text = "", control.Parts{}, "recovery retries its cleanup"
+	t.Session.Background = t.Session.Background || cause == CauseBackground
+	why := "its task is done"
+	if !t.MergedAt.IsZero() {
+		why = "its task is " + t.landed()
+	}
+	a := release(t, why)
+	if !t.MergedAt.IsZero() && t.Cleaned == nil {
+		a = uncleaned(t, a)
+	}
 	return a
 }
 

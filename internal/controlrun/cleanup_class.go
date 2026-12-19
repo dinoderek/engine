@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/dinoderek/engine/internal/control"
 	"github.com/dinoderek/engine/internal/hosts"
@@ -56,7 +57,7 @@ func (cleanupClass) Apply(c *Coordinator, d reconcile.Decision, _ string) error 
 		if kept {
 			return c.releaseKeptNow(plan, keptOf(t), cfg)
 		}
-		return c.release(reconcile.RetryRelease(t), cfg)
+		return c.release(reconcile.RetryRelease(t, d.Cause), cfg)
 	case recovery.Preserve:
 		return c.preserve(d, t, kept, cfg)
 	}
@@ -130,6 +131,10 @@ func keptOf(t reconcile.Item) keptRun {
 	return keptRun{task: t.ID, attempt: t.Current.ID, host: t.Current.Host, name: t.Name, head: landedHead(t), ended: true}
 }
 
+// failureGap is how long without a failed release ends a run of them: a
+// release is retried every pass, so a longer gap means it was not tried.
+const failureGap = 5 * time.Minute
+
 // releaseFailed records that releasing attempt's session or kept run
 // failed with err, unless its host could not be reached: that is the host
 // class's.
@@ -146,7 +151,7 @@ func (c *Coordinator) releaseFailed(attempt string, err error) {
 		l.failures = map[string]reconcile.ReleaseFailure{}
 	}
 	f, ok := l.failures[attempt]
-	if !ok {
+	if !ok || now.Sub(f.Last) > failureGap {
 		f.Since = now
 	}
 	f.Last, f.Err = now, err.Error()

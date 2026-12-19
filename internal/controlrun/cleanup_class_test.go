@@ -11,6 +11,7 @@ import (
 	"github.com/dinoderek/engine/internal/hostops"
 	"github.com/dinoderek/engine/internal/reconcile"
 	"github.com/dinoderek/engine/internal/recovery"
+	"github.com/dinoderek/engine/internal/remote"
 )
 
 // uncleanedNotice is the legacy release's notice of an overdue cleanup.
@@ -200,5 +201,45 @@ func TestARetryReleasesNothingItCannotCheck(t *testing.T) {
 				t.Fatalf("released %v", r.h.released)
 			}
 		})
+	}
+}
+
+// An overdue cleanup recovery retries is released as legacy releases it,
+// telling the operator once that it never confirmed its cleanup.
+func TestARetriedOverdueCleanupTellsTheOperatorOnce(t *testing.T) {
+	r := newCleanupRig(t, recovery.Auto)
+	r.answer(recovery.RetryCleanup, 5)
+	r.passTo(t, reconcile.CleanupWait+3*time.Minute)
+	inc := r.only(t)
+	if at := r.attempt(t); at.State != "ended" || !slices.Equal(r.h.outcomes, []hostops.Outcome{hostops.RunDone}) || inc.State != control.IncidentClosed {
+		t.Fatalf("attempt %s, outcomes %v, incident %+v", at.State, r.h.outcomes, inc)
+	}
+	if n := r.told(t, uncleanedNotice); n != 1 {
+		t.Fatalf("%d uncleaned notices: %+v", n, operatorNotices(t, r.c, r.task.ID))
+	}
+}
+
+// A run of failed releases ends once a release is not tried for a while:
+// two failures far apart are not a release failing all along.
+func TestAGapEndsARunOfFailedReleases(t *testing.T) {
+	now := time.Date(2026, 11, 7, 9, 0, 0, 0, time.UTC)
+	c := &Coordinator{Service: control.Service{Now: func() time.Time { return now }}}
+	c.releaseFailed("a1", errors.New("tmux is busy"))
+	now = now.Add(time.Hour)
+	c.releaseFailed("a1", errors.New("tmux is busy"))
+	if f := c.releaseFailure("a1"); f.Failing() || !f.Since.Equal(now) {
+		t.Fatalf("failure %+v after a gap", f)
+	}
+	for range 10 {
+		now = now.Add(time.Minute)
+		c.releaseFailed("a1", errors.New("tmux is busy"))
+	}
+	if f := c.releaseFailure("a1"); !f.Failing() {
+		t.Fatalf("failure %+v after ten minutes of failing", f)
+	}
+	c.releaseFailed("a2", &remote.UnreachableError{Host: "devbox"})
+	c.releaseDone("a1")
+	if c.releaseFailure("a1") != nil || c.releaseFailure("a2") != nil {
+		t.Fatal("a release that succeeded, or reached no host, is remembered as failing")
 	}
 }

@@ -49,6 +49,9 @@ func TestCleanupTriggerObservesEachStall(t *testing.T) {
 	kept.Current = control.Attempt{ID: "a2", Host: "devbox", State: "ended"}
 	releasedKept := view(plan("done"), failingFor(kept, ReleaseFailWait))
 	releasedKept.Root.Delivered = &control.PlanDelivery{ReleasedTasks: []string{"t2"}}
+	deliveredKept := view(plan("done"), failingFor(kept, ReleaseFailWait))
+	deliveredKept.Root.Delivered = &control.PlanDelivery{}
+	notKept := failingFor(ended(landed(gone(), time.Hour)), ReleaseFailWait)
 	for _, tc := range []struct {
 		name string
 		v    View
@@ -63,7 +66,9 @@ func TestCleanupTriggerObservesEachStall(t *testing.T) {
 		{"a background job, done plan", view(plan("done"), cleaned(landed(background(0), time.Minute), "")), "background-job t2 a2"},
 		{"a release failing within its wait", view(plan("planned"), failingFor(landed(waiting(0), CleanupWait), ReleaseFailWait-time.Second)), "cleanup-overdue t2 a2"},
 		{"a release failing past its wait", view(plan("planned"), failingFor(landed(waiting(0), CleanupWait), ReleaseFailWait)), "release-failed t2 a2"},
-		{"a kept release failing past its wait", view(plan("done"), failingFor(kept, ReleaseFailWait)), "kept-release-failed t2 a2"},
+		{"a kept release failing past its wait", deliveredKept, "kept-release-failed t2 a2"},
+		{"a kept release before delivery", view(plan("done"), failingFor(kept, ReleaseFailWait)), ""},
+		{"an ended attempt not kept", view(plan("done"), notKept), ""},
 		{"a kept run recorded released", releasedKept, ""},
 		{"an open task", view(plan("planned"), with(task(2, "running"), waiting(time.Hour))), ""},
 		{"an open task's release failing", view(plan("planned"), failingFor(with(task(2, "running"), waiting(time.Hour)), time.Hour)), ""},
@@ -135,7 +140,9 @@ func TestCleanupTriggerReplacesTheLegacyReleaseAndStop(t *testing.T) {
 		{"a moved window's release", o, Action{Kind: Release, Item: "t2", Attempt: "a2", Moved: true}, false},
 		{"another task's release", o, Action{Kind: Release, Item: "t3", Attempt: "a3"}, false},
 		{"another notice", o, Action{Kind: Notice, Item: "t2", Key: "cleaned/a2"}, false},
-		{"an orphan drops nothing", Observation{IncidentKey: control.IncidentKey{Cause: CauseOrphan, Target: "t2"}}, Action{Kind: Stop, Item: "p1", Key: StopCleanedUp}, false},
+		{"an orphan holds the done plan's stop", Observation{IncidentKey: control.IncidentKey{Cause: CauseOrphan, Target: "t2"}}, Action{Kind: Stop, Item: "p1", Key: StopCleanedUp}, true},
+		{"an orphan drops no release", Observation{IncidentKey: control.IncidentKey{Cause: CauseOrphan, Target: "t2"}, Attempt: "a2"}, Action{Kind: Release, Item: "t2", Attempt: "a2"}, false},
+		{"a kept release holds no stop", Observation{IncidentKey: control.IncidentKey{Cause: CauseKeptRelease, Target: "t2"}}, Action{Kind: Stop, Item: "p1", Key: StopCleanedUp}, false},
 		{"a kept release drops nothing", Observation{IncidentKey: control.IncidentKey{Cause: CauseKeptRelease, Target: "t2"}, Attempt: "a2"},
 			Action{Kind: Release, Item: "t2", Attempt: "a2"}, false},
 	} {
@@ -266,15 +273,24 @@ func TestCleanupEvidenceProbeAndRetry(t *testing.T) {
 			t.Errorf("probe %s: %+v", probe, r)
 		}
 	}
-	busy := landed(background(0), time.Hour)
+	busy := cleaned(landed(background(0), time.Hour), "")
 	busy.Integrated = &control.TaskIntegration{Commit: "c1"}
-	a := RetryRelease(ended(busy))
-	if a.Kind != Release || a.Key != "" || a.Done || !a.Keep || a.Session.Name != "demo-2" {
-		t.Errorf("retried release %+v", a)
+	if a := RetryRelease(busy, CauseBackground); a.Kind != Release || a.Key != "released/a2" || !strings.Contains(a.Text, "background job") || a.Done || !a.Keep {
+		t.Errorf("retried release with a background job %+v", a)
 	}
 	bare := landed(waiting(0), time.Hour)
 	bare.Session = nil
-	if a := RetryRelease(bare); !a.Done || a.Session.Name != "demo-2" || a.Session.Host != "devbox" {
+	bare.Current.Branch = "task/demo-2"
+	a := RetryRelease(bare, CauseOverdue)
+	if !a.Done || a.Session.Name != "demo-2" || a.Session.Host != "devbox" || a.Key != "uncleaned/a2" ||
+		!strings.Contains(a.Text, "released without confirming cleanup") || !strings.Contains(a.Text, "branch task/demo-2") {
 		t.Errorf("retried release without a session %+v", a)
+	}
+	bare.Session = nil
+	if a := RetryRelease(cleaned(bare, ""), CauseBackground); a.Key != "released/a2" || strings.Contains(a.Text, "without confirming") {
+		t.Errorf("retried cleaned release with a background job %+v", a)
+	}
+	if a := RetryRelease(cleaned(landed(waiting(0), time.Hour), ""), CauseBusy); a.Key != "" {
+		t.Errorf("retried cleaned release %+v", a)
 	}
 }

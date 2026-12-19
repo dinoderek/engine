@@ -114,3 +114,37 @@ func TestAPreservedKeptRunIsNeverReleased(t *testing.T) {
 		t.Fatalf("%d preserve escalations, %d failure notices: %+v", kept, failed, operatorNotices(t, d.c, d.one.ID))
 	}
 }
+
+// With the cleanup class registered but legacy, a kept release that keeps
+// failing is retried each pass and told once per error, as without it,
+// and nothing is diagnosed.
+func TestALegacyKeptReleaseIsRetriedAsToday(t *testing.T) {
+	d, _ := requestedFinal(t)
+	now := d.c.Service.Now()
+	d.c.Service.Now = func() time.Time { return now }
+	diag := &diagHost{host: d.h, answer: decide(recovery.RetryCleanup, 5)}
+	h := &keptHost{gitHost: d.g, diag: diag}
+	d.c.Client = func(hosts.Host) remote.Client { return h }
+	d.c.Recovery = []RecoveryClass{CleanupRecovery()}
+	d.c.Config.Recovery = recovery.Effective(recovery.Settings{Mode: recovery.Legacy})
+	d.h.releaseErr = errors.New("tmux: server exited")
+	tries := func() int { return len(d.h.released) }
+	for range int(reconcile.ReleaseFailWait/time.Minute) + 3 {
+		now = now.Add(time.Minute)
+		pass(t, d.c)
+	}
+	if n := operatorNotices(t, d.c, d.one.ID); len(n) != 1 || !strings.Contains(n[0].Body, "tried again each pass") || diag.calls() != 0 {
+		t.Fatalf("notices %+v, %d diagnoses", n, diag.calls())
+	}
+	d.h.releaseErr = nil
+	before := tries()
+	pass(t, d.c)
+	if tries() == before || !d.item(d.plan.ID).Delivered.TaskReleased(d.one.ID) {
+		t.Fatalf("legacy did not retry: released %v", d.h.released)
+	}
+	var all []control.Incident
+	_ = read(d.c.Service.Store, func(tx *control.Tx) error { all = append(tx.ClosedIncidents(50), tx.OpenIncidents()...); return nil })
+	if len(all) != 0 {
+		t.Fatalf("incidents in legacy: %+v", all)
+	}
+}

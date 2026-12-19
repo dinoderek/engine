@@ -84,20 +84,22 @@ live session idle `CleanupWait` without a cleanup report; `cleanup-busy`,
 one still in a turn at `CleanupCap`; `background-job`, a done session due
 for release that only a background job keeps busy; `release-failed` and
 `kept-release-failed`, a done session's release, or an integrated task's
-kept run's after delivery, failing for 10 minutes; and
+kept run's after delivery, failing for `ReleaseFailWait`; and
 `orphaned-session`, keyed by host and window, a live window of an item's
 name on a host that answered that none of its attempts owns.
 
-While recovery handles a session's stall, its release or notice and the
-done plan's stop wait; a kept run's retries and notices wait too. Failures
-are remembered in process, so a restart starts their 10 minutes again.
-`probe` reads the pass's host status or run record. `retry-cleanup` first
-asks the run's host to check its work (`check-work`) and releases nothing
-while it holds uncommitted changes, commits origin lacks past the landed
-head, an open PR, a problem engine does not know, or cannot be checked;
-otherwise it makes legacy's release. `preserve` closes a session's window
-keeping its worktree and branch, as a stop does, or records a kept run
-released without releasing it, then escalates. An integrated task's
-session is never preserved: its plan's delivery would release it. Either verifies once the attempt ended or the kept
-run is recorded released. An orphaned window takes neither: recovery only
-waits and escalates.
+While recovery handles a session's stall, its release or notice waits; a
+kept run's retries and notices wait too; and so, for a stall or an
+orphan, does the done plan's stop. Failures are remembered in process, so
+a restart, or a gap in retries, starts their wait again. `probe` reads
+the pass's host status or run record. `retry-cleanup` first asks the
+run's host to check its work (`check-work`) and releases nothing while it
+holds uncommitted changes, commits origin lacks past the landed head, an
+open PR, a problem engine does not know, or cannot be checked; otherwise
+it makes legacy's release, with legacy's notices. `preserve` closes a
+session's window keeping its worktree and branch, as a stop does, or
+records a kept run released without releasing it, then escalates. An
+integrated task's session is never preserved: its plan's delivery would
+release it. Either verifies once the attempt ended or the kept run is
+recorded released. An orphaned window takes neither: recovery only waits
+and escalates.

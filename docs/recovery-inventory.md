@@ -100,8 +100,8 @@ or stale reservation and a held ready task (`recovery-classes.md`,
 ## cleanup
 
 Outside legacy, the cleanup class handles an overdue or busy cleanup, a
-background job at release, a release failing for 10 minutes and an
-orphaned window (`recovery-classes.md`, "Cleanup").
+background job at release, a release failing for `ReleaseFailWait` (10m)
+and an orphaned window (`recovery-classes.md`, "Cleanup").
 
 - **Done without merge:** released after `StallWait` idle.
 - **Merged:** released after `CleanupWait` (15m) idle, at once when cleaned
