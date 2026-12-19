@@ -345,7 +345,7 @@ func TestAnAdvisedRoundReleasesTheDeathOnceItEnds(t *testing.T) {
 	crash := dead(2, "running", control.EndVanished, didCrash)
 	inc := control.Incident{IncidentKey: control.IncidentKey{Class: "death", Cause: CauseCrash, Target: "t2", Generation: "a2"},
 		Rounds: []control.RecoveryRound{{Key: "r1", Ended: t0, Outcome: "wait"}}}
-	if got := Revival(crash, []control.Incident{inc}, true); got.Key != "r1" || got.Action != "wait" || got.Status != control.ActionProposed {
+	if got := Revival(crash, []control.Incident{inc}, true); got.Key != "r1" || got.Action != Advised || got.Status != control.ActionProposed {
 		t.Errorf("an ended advised round: %+v", got)
 	}
 	if got := Revival(crash, []control.Incident{inc}, false); got.Key != "" {

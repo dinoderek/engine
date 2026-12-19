@@ -196,13 +196,14 @@ func TestAHostWideLossIsOneIncidentAndResumesUncounted(t *testing.T) {
 		if cur := r.currentOf(t, id); cur.ID == at || cur.State != "running" {
 			t.Errorf("%s was not dispatched again: %+v", id, cur)
 		}
-		if b := r.budget(t, id); b.Rounds != 0 {
-			t.Errorf("%s's budget counted the loss: %+v", id, b)
-		}
 	}
 	r.pass(t)
 	if inc := r.only(t); inc.State != control.IncidentClosed || inc.Actions[0].Status != control.ActionVerified {
 		t.Errorf("the loss's resume is not verified: %+v", inc)
+	}
+	// The loss's rounds count against its host, reset by the verified resume.
+	if b := r.budget(t, "devbox"); b.Rounds != 0 {
+		t.Errorf("the host's budget after the resume: %+v", b)
 	}
 }
 

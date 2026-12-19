@@ -1,7 +1,6 @@
 package reconcile
 
 import (
-	"cmp"
 	"fmt"
 	"slices"
 	"strings"
@@ -29,6 +28,10 @@ const (
 	// for every session lost there.
 	CauseHostLoss = "host-loss"
 )
+
+// Advised is the action of the release advise makes once a round ended
+// that proposed no action of its own: a wait, probe or escalation.
+const Advised = "advised"
 
 // correlateWithin is how close in time another death on the same host is
 // told to the diagnosis as a related event.
@@ -106,12 +109,13 @@ func DeathKey(item string, at control.Attempt) control.IncidentKey {
 }
 
 // Settled reports whether one of incidents, those keyed by the death of
-// t's current attempt, verified a hold of t: the death is then the
-// operator's, never recovery's again.
+// t's current attempt, applied a hold of t, the control server's hold
+// having taken it: the death is then the operator's, never recovery's
+// again.
 func Settled(t Item, incidents []control.Incident) bool {
 	return slices.ContainsFunc(incidents, func(inc control.Incident) bool {
 		return slices.ContainsFunc(inc.Actions, func(a control.RecoveryAction) bool {
-			return a.Action == string(recovery.Hold) && a.Target == t.ID && a.Status == control.ActionVerified
+			return a.Action == string(recovery.Hold) && a.Target == t.ID && (a.Status == control.ActionApplied || a.Status == control.ActionVerified)
 		})
 	})
 }
@@ -206,8 +210,8 @@ func (v View) lossObservation(h, gen string, items []Item) Observation {
 	for _, t := range items {
 		holds = append(holds, v.held(t)...)
 	}
-	summary := fmt.Sprintf("host %s's tmux server was lost (settled %s), ending every session there; a loss counts toward no cap or strike",
-		h, orUnknown(gen))
+	summary := fmt.Sprintf("host %s's tmux server was lost (settled %s), ending every session there; a loss counts toward no cap or strike,"+
+		" and a decision resumes or waits on host %s as one, never on a lost item alone", h, orUnknown(gen), h)
 	return Observation{IncidentKey: control.IncidentKey{Class: string(recovery.Death), Cause: CauseHostLoss, Host: h, Generation: gen},
 		Holds: holds, Waits: len(holds) == 0, Evidence: control.RecoveryEvidence{Summary: summary, Refs: refs}}
 }
@@ -321,8 +325,8 @@ func (DeathTrigger) Recheck(v View, d Decision) string {
 // t's next dispatch after its current attempt's death: the newest one
 // about that death, on t or, in a host-wide loss, on its host, that was
 // applied or verified (a resume, restart or move) or proposed. In advise,
-// recovery only advises, so a round that has ended releases it too, as a
-// proposal of the round's outcome. Zero when none does.
+// recovery only advises, so a round that has ended releases it too, as
+// the Advised proposal. Zero when none does.
 func Revival(t Item, incidents []control.Incident, advise bool) control.RecoveryAction {
 	at := t.Current
 	for _, inc := range incidents {
@@ -340,7 +344,7 @@ func Revival(t Item, incidents []control.Incident, advise bool) control.Recovery
 			}
 		}
 		if r, ok := endedRound(inc); ok && advise {
-			return control.RecoveryAction{Key: r.Key, Action: cmp.Or(r.Outcome, string(recovery.Wait)), Target: t.ID, Status: control.ActionProposed}
+			return control.RecoveryAction{Key: r.Key, Action: Advised, Target: t.ID, Status: control.ActionProposed}
 		}
 	}
 	return control.RecoveryAction{}

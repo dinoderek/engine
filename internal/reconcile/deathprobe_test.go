@@ -166,17 +166,17 @@ func TestAHostWideLossActsOnlyOnItsHost(t *testing.T) {
 	}
 }
 
-// A hold of a death that took effect settles it; a proposed or failed
-// hold, or another action, does not.
+// A hold of a death the control server applied settles it; a proposed,
+// intended or failed hold, or another action, does not.
 func TestAVerifiedHoldSettlesTheDeath(t *testing.T) {
 	crash := dead(2, "running", control.EndVanished, didCrash)
 	inc := func(action, status string) []control.Incident {
 		return []control.Incident{{Actions: []control.RecoveryAction{{Action: action, Target: "t2", Status: status}}}}
 	}
-	if !Settled(crash, inc("hold", control.ActionVerified)) {
-		t.Error("a verified hold")
+	if !Settled(crash, inc("hold", control.ActionVerified)) || !Settled(crash, inc("hold", control.ActionApplied)) {
+		t.Error("an applied or verified hold")
 	}
-	for _, c := range [][2]string{{"hold", control.ActionProposed}, {"hold", control.ActionFailed}, {"resume", control.ActionVerified}} {
+	for _, c := range [][2]string{{"hold", control.ActionProposed}, {"hold", control.ActionIntent}, {"hold", control.ActionFailed}, {"resume", control.ActionVerified}} {
 		if Settled(crash, inc(c[0], c[1])) {
 			t.Errorf("%s %s", c[0], c[1])
 		}
