@@ -24,8 +24,9 @@ Work in batches of increasing detail. Never ask one question at a time.
 1. Read the code and the docs the ask touches. Draft the **whole** next
    layer at once: L1 requirements (objectives, scope, surfaces), then L2
    design (approach, risks and answers, API, mocks, what is left to the
-   agent), then L3 the task split (`cards.md`, "Task split"). Recommend an answer for everything you
-   can decide; list only the questions that need the operator.
+   agent), then L3 the task split (`cards.md`, "Task split"). Recommend an
+   answer for everything you can decide; list only the questions that need
+   the operator.
 2. Put the draft in a **Claude Doc**, so the operator can comment on the
    text. On the first batch, also create the server item, its body only a
    link to the doc: `engine plan create --repo <repo> --title <text>
@@ -40,8 +41,8 @@ Work in batches of increasing detail. Never ask one question at a time.
 Stop when `## Questions` is empty. Then write the final text into the body
 (`engine plan edit <plan> --version <n> --title <text> --body-file <path>`),
 keep the doc link at the bottom, write the cards (`cards.md`, "Breakdown"),
-and tell the operator it is ready to approve. An edit replaces every field: resend any
-harness, tier or requires. Executors read only the body.
+and tell the operator it is ready to approve. An edit replaces every field:
+resend any harness, tier or requires. Executors read only the body.
 
 Without the Claude Docs connector (for example in Codex), draft in the body
 itself: edit it on each batch and tell the operator what changed.

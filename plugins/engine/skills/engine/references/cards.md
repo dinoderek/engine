@@ -25,8 +25,8 @@ export timeline --repo <id> --since 30d`). With no such task, say so.
   that card.
 - **Acceptance** proves each objective end to end. In task delivery, a plan
   of about four tasks or fewer folds it into its last card; a larger plan,
-  or a live or expensive proof, gets a final acceptance task. Plan delivery
-  always has one.
+  a plan whose tasks end in parallel, or a live or expensive proof, gets a
+  final acceptance task. Plan delivery always has one.
 
 ## Card
 
@@ -90,4 +90,4 @@ Prepare: the code will move, so its planner writes them.
    `plan.md`, "Repo rules that block hands-off" and "Budget headroom".
 7. A planner sets the plan `planned` and ends the session (`server.md`,
    "Planner"). Whoever changes a card after approval tells the operator
-   the same way.
+   (`engine tell <plan> --operator`).
