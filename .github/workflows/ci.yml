@@ -49,6 +49,15 @@ jobs:
           test "$max" = 67108864
       - name: Install sqlite3 for Codex reader tests
         run: command -v sqlite3 >/dev/null || (sudo apt-get update && sudo apt-get install -y sqlite3)
+      # golangci-lint keeps its own analysis cache, which setup-go does not
+      # restore. Each run saves its own and starts from the newest one with the
+      # same modules and lint config; the linter rechecks every package's hash.
+      - name: Restore golangci-lint's cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/golangci-lint
+          key: golangci-lint-${{ runner.os }}-${{ hashFiles('go.sum', '.golangci.yml') }}-${{ github.sha }}
+          restore-keys: golangci-lint-${{ runner.os }}-${{ hashFiles('go.sum', '.golangci.yml') }}-
       - name: Quality gates
         run: ./dev test
       - name: Upload gate output

@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -132,27 +133,43 @@ func TestLintFailures(t *testing.T) {
 	expect(t, Lint(e), 1, out, "golangci-lint JSON report")
 }
 
-func TestCoverage(t *testing.T) {
-	profile := "mode: set\n" +
+func TestUnit(t *testing.T) {
+	profile := "mode: atomic\n" +
 		"m/a.go:1.1,2.1 3 1\n" +
 		"m/a.go:3.1,4.1 1 0\n" +
 		"m/b.go:1.1,2.1 1 0\n" +
 		"m/b.go:1.1,2.1 1 1\n" // the same block from a second test binary
+	var ran []string
 	gotest := func(_ string, args []string) (string, error) {
-		return "ok\n", os.WriteFile(flagValue(args, "-coverprofile="), []byte(profile), 0o644)
+		ran = args
+		return "ok  m/a\n", os.WriteFile(flagValue(args, "-coverprofile="), []byte(profile), 0o644)
 	}
 	e, out := tree(t, nil, gotest)
-	expect(t, Coverage(e, []string{"-min", "80"}), 0, out, "80.0% of 5 statements covered (minimum 80%)", "75.0% of 4 statements, m/a.go")
+	expect(t, Unit(e, []string{"-min", "80"}), 0, out, "ok  m/a", "80.0% of 5 statements covered (minimum 80%)", "75.0% of 4 statements, m/a.go")
+	for _, want := range []string{"-race", "-covermode=atomic", "-coverpkg=./...", "-timeout=10m", "./..."} {
+		if !slices.Contains(ran, want) {
+			t.Errorf("go test args %q lack %q", ran, want)
+		}
+	}
 
 	e, out = tree(t, nil, gotest)
-	expect(t, Coverage(e, []string{"-min", "90"}), 1, out, "add tests")
+	expect(t, Unit(e, []string{"-min", "80", "-timeout", "20m"}), 0, out)
+	if !slices.Contains(ran, "-timeout=20m") {
+		t.Errorf("go test args %q lack -timeout=20m", ran)
+	}
+
+	e, out = tree(t, nil, gotest)
+	expect(t, Unit(e, []string{"-min", "90"}), 1, out, "add tests")
 
 	e, out = tree(t, nil, func(string, []string) (string, error) { return "FAIL x\n", errors.New("exit 1") })
-	expect(t, Coverage(e, []string{"-min", "80"}), 1, out, "FAIL x")
+	expect(t, Unit(e, []string{"-min", "80"}), 1, out, "FAIL x", "unit: exit 1")
+
+	e, out = tree(t, nil, func(string, []string) (string, error) { return "ok\n", nil })
+	expect(t, Unit(e, []string{"-min", "80"}), 1, out, "coverage.out")
 
 	e, out = tree(t, nil, nil)
-	expect(t, Coverage(e, []string{"-bogus"}), 2, out)
-	expect(t, Coverage(e, nil), 2, out, "usage: dev check coverage -min")
+	expect(t, Unit(e, []string{"-bogus"}), 2, out)
+	expect(t, Unit(e, nil), 2, out, "usage: dev check unit -min")
 }
 
 func TestParseProfileRejectsGarbage(t *testing.T) {

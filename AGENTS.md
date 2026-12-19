@@ -112,7 +112,7 @@ Default mode: **hands-off**. A build naming no mode merges on green.
   `./dev worktree release <branch>` at cleanup.
 - **Gate:** `./dev test`. Stages: static `./dev test format vet lint imports
   file-length versions docs-check harness-names`; fast `./dev test unit
-  coverage`.
+  perf`.
 - **Plan delivery:** focused `./dev test for <paths>` plus changed tests.
   Full `./dev test`; GitHub Actions publishes the required `gates` check.
 - **Reviewer checklist:** this file.

@@ -20,8 +20,8 @@ requires Chromium. No lane runs only locally.
 | `format` | `gofmt` layout, with the pinned toolchain | — |
 | `vet` | `go vet` | — |
 | `lint` | golangci-lint's standard linters plus the per-function targets below | `.golangci.yml`, `scripts/lint-baseline.tsv` |
-| `unit` | the whole test suite passes under the race detector | — |
-| `coverage` | **≥ 80% of statements**, whole module | `scripts/lanes.tsv` (`-min`) |
+| `unit` | the whole test suite passes under the race detector, in one run that also measures **≥ 80% of statements**, whole module | `scripts/lanes.tsv` (`-min`, `-timeout`) |
+| `perf` | the store's performance gate, timed without the race detector | `scripts/lanes.tsv` (`-run`) |
 | `file-length` | **≤ 500 lines** per text file, except Markdown and `go.sum` | `scripts/lanes.tsv` (`-max`), `scripts/file-length-baseline.tsv` |
 | `imports` | the layer rules | `scripts/import-rules.tsv`, `scripts/import-baseline.tsv` |
 | `versions` | the version pins agree | `docs/versions.md` says what it checks |

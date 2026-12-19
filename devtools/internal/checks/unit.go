@@ -23,32 +23,42 @@ func (c fileCoverage) percent() float64 {
 	return 100 * float64(c.Covered) / float64(c.Total)
 }
 
-// Coverage runs the whole test suite with statement coverage across every
-// package in the module and fails when the total is below -min percent.
-func Coverage(e Env, args []string) int {
-	const lane = "coverage"
+// Unit runs the whole test suite once, under the race detector and with
+// statement coverage across every package in the module, and fails when a
+// test fails or the total is below -min percent. -timeout is go test's
+// per-package limit.
+func Unit(e Env, args []string) int {
+	const lane = "unit"
 	var minimum float64
+	var timeout string
 	if err := e.flags(lane, args, func(fs *flag.FlagSet) {
 		fs.Float64Var(&minimum, "min", -1, "minimum statement coverage, in percent (required)")
+		fs.StringVar(&timeout, "timeout", "10m", "go test's per-package timeout")
 	}); err != nil {
 		return 2
 	}
 	if minimum < 0 {
-		fmt.Fprintln(e.Out, "usage: dev check coverage -min <percent>")
+		fmt.Fprintln(e.Out, "usage: dev check unit -min <percent> [-timeout <duration>]")
 		return 2
 	}
-	tmp, err := os.MkdirTemp("", "engine-coverage-")
+	tmp, err := os.MkdirTemp("", "engine-unit-")
 	if err != nil {
 		return e.fail(lane, err)
 	}
 	defer removeAll(tmp)
 	profile := filepath.Join(tmp, "coverage.out")
-	out, err := e.Run(e.Root, "go", "test", "-count=1", "-covermode=set",
-		"-coverpkg=./...", "-coverprofile="+profile, "./...")
+	out, err := e.Run(e.Root, "go", "test", "-race", "-count=1", "-timeout="+timeout,
+		"-covermode=atomic", "-coverpkg=./...", "-coverprofile="+profile, "./...")
+	fmt.Fprint(e.Out, out)
 	if err != nil {
-		fmt.Fprint(e.Out, out)
 		return e.fail(lane, err)
 	}
+	return e.checkProfile(lane, profile, minimum)
+}
+
+// checkProfile reports each file below minimum and fails when the module's
+// total is below it.
+func (e Env) checkProfile(lane, profile string, minimum float64) int {
 	data, err := os.ReadFile(profile)
 	if err != nil {
 		return e.fail(lane, err)
