@@ -50,7 +50,7 @@ func (p *replaceClass) Apply(c *Coordinator, d reconcile.Decision, key string) e
 	return c.Replace(d, key)
 }
 
-func (p *replaceClass) Probe(*Coordinator, reconcile.Decision) recovery.ProbeResult {
+func (p *replaceClass) Probe(*Coordinator, reconcile.View, reconcile.Decision) recovery.ProbeResult {
 	return recovery.ProbeResult{}
 }
 

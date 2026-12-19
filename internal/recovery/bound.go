@@ -143,6 +143,11 @@ func (b Bundle) clipped() Bundle {
 	b.Incident = b.Incident.clipped(&b)
 	for i, x := range b.Items {
 		x.Title, x.EndedFor, x.Untrusted = Clip(x.Title, maxTitleText), Clip(x.EndedFor, maxNoteText), ClipTail(x.Untrusted, maxLogText)
+		if x.Merge != nil {
+			m := *x.Merge
+			m.Untrusted = Clip(m.Untrusted, maxNoteText)
+			x.Merge = &m
+		}
 		b.Items[i] = x
 	}
 	for i, x := range b.Sessions {

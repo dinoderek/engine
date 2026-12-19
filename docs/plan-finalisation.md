@@ -37,16 +37,19 @@ acceptance task validate and merge its plan's PR with nothing else merging.
 - **Hold.** While a turn is held, the repository's merge queue starts no
   merge but the holder's final request: any other head being checked
   returns to the queue. Integrations go on. A merge already in flight or an
-  external push can still land: the final PR is then behind.
+  external push can still land: the final PR is then behind. Outside
+  legacy, a turn past its deadline whose task is in review and that no
+  task waits for is kept for merge recovery and pauses the queue no longer
+  (`recovery-policy.md`, "Merge").
 - **View.** `engine merge-queue <repo>` adds the turn as `final`, its
   holder and waiters, while it has any.
 - **Release,** with one `final-released` update: on delivery; the task's
   stop, move, hard stop or failure; a refused final merge; `final-release
   --body <outcome>` from the task, optionally with a red gate's evidence;
   and, each coordinator pass, an ended execution, a stopped plan or a passed
-  deadline. A waiter that is no longer ready is told, never granted. The
-  task's own release and a refused final merge return an in-review task to
-  running, to repair.
+  deadline, unless recovery keeps it. A waiter that is no longer ready is
+  told, never granted. The task's own release and a refused final merge
+  return an in-review task to running, to repair.
 
 ### The final request
 

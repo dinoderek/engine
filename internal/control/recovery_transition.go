@@ -74,6 +74,9 @@ func (s Service) recoveryTransition(tx *Tx, a Actor, r Request) (Response, error
 		at.MoveHost, at.MoveHarness = in.Host, in.Harness
 		text = fmt.Sprintf("%s: recovery moves the task (%s); it is dispatched again as a resume %s once its old session on %s is released, pushing its commits first, and only when origin then has all its work",
 			EndMoved, cmp.Or(in.Reason, "no reason given"), moveWhere(at), at.Host)
+		// A move may wait for the operator, so it gives up the finalisation
+		// turn as theirs does; a restart resumes in place and keeps it.
+		leaveFinal(tx, a, item, "recovery moved its task", s.now())
 	}
 	tx.PutAttempt(at)
 	// The version moves so that a pass placed on the old record dispatches
@@ -102,10 +105,8 @@ func (s Service) replaceable(tx *Tx, item Item, r Request) (Attempt, error) {
 		return at, problem(409, "%s is %s: it has no session to replace", item.ID, item.State)
 	case item.Held:
 		return at, problem(409, "%s is held: only the operator resumes it", item.ID)
-	case item.State == "needs-human" || OwnQuestion(tx, item.ID) > 0:
-		return at, problem(409, "%s waits on the operator", item.ID)
-	case !Root(tx, item).Coordinating:
-		return at, problem(409, "coordination of %s's plan stopped", item.ID)
+	case operatorsTurn(tx, item) != nil:
+		return at, operatorsTurn(tx, item)
 	case !ok || at.ID != in.Attempt || at.RunID != in.Run:
 		return at, problem(409, "%s's execution is no longer %s", item.ID, in.Attempt)
 	case at.State != "running" || at.Window == "":
@@ -136,7 +137,7 @@ func (s Service) replaceable(tx *Tx, item Item, r Request) (Attempt, error) {
 // landing says why a replacement like at, on its key and, when it names
 // one, its harness, could not launch on host as the latest pass saw it, or
 // is empty: it was not read, it is paused for such a launch, it is not
-// ready, or the harness is signed out there. Recovery never ends a session
+// ready, or, for a launch on no key, the harness is signed out there. Recovery never ends a session
 // that nothing could replace.
 func landing(tx *Tx, fleet HostStatus, host string, at Attempt) string {
 	i := slices.IndexFunc(fleet.Hosts, func(h HostRow) bool { return h.Name == host })
@@ -147,7 +148,7 @@ func landing(tx *Tx, fleet HostStatus, host string, at Attempt) string {
 		return "its host is paused"
 	case fleet.Hosts[i].Unready != "":
 		return "its host is not ready"
-	case at.Harness != "" && slices.Contains(fleet.Hosts[i].SignedOut, at.Harness):
+	case at.APIKeyName == "" && at.Harness != "" && slices.Contains(fleet.Hosts[i].SignedOut, at.Harness):
 		return "its harness " + at.Harness + " is signed out there"
 	}
 	return ""
@@ -157,7 +158,8 @@ func landing(tx *Tx, fleet HostStatus, host string, at Attempt) string {
 // names, as the operator's stop holds one: it returns to todo, leaving the
 // merge queue, and no pass places it until the operator resumes it. It
 // refuses a task already held, finished, or with an execution still
-// running: a hold never stops a session.
+// running: a hold never stops a session. Like a restart or move, it
+// refuses an item waiting on the operator or whose plan stopped.
 func (s Service) recoveryHold(tx *Tx, a Actor, r Request, item Item) (Response, error) {
 	at, ok := tx.Attempt(item.Attempt)
 	switch {
@@ -167,6 +169,8 @@ func (s Service) recoveryHold(tx *Tx, a Actor, r Request, item Item) (Response, 
 		return Response{}, problem(409, "%s is held already", item.ID)
 	case item.State == "done" || item.State == "failed":
 		return Response{}, problem(409, "%s is %s", item.ID, item.State)
+	case operatorsTurn(tx, item) != nil:
+		return Response{}, operatorsTurn(tx, item)
 	case !ok || at.ID != r.Transition.Attempt:
 		return Response{}, problem(409, "%s's execution is no longer %s", item.ID, r.Transition.Attempt)
 	case at.State != "ended":
@@ -180,4 +184,17 @@ func (s Service) recoveryHold(tx *Tx, a Actor, r Request, item Item) (Response, 
 	u := tx.AppendUpdate(a, r, "held", fmt.Sprintf("recovery held the task (%s); it is placed again once the operator resumes it (engine task resume %s)",
 		cmp.Or(r.Transition.Reason, "no reason given"), item.ID), s.now())
 	return Response{Item: &item, Updates: []Update{u}}, nil
+}
+
+// operatorsTurn refuses recovery's transition of item while it waits on the
+// operator, at a hard stop or its own question, or its plan's coordination
+// stopped: those are the operator's to settle.
+func operatorsTurn(tx *Tx, item Item) error {
+	switch {
+	case item.State == "needs-human" || OwnQuestion(tx, item.ID) > 0:
+		return problem(409, "%s waits on the operator", item.ID)
+	case !Root(tx, item).Coordinating:
+		return problem(409, "coordination of %s's plan stopped", item.ID)
+	}
+	return nil
 }

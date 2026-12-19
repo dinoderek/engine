@@ -130,7 +130,7 @@ func (p *probeClass) Apply(c *Coordinator, d reconcile.Decision, key string) err
 	return err
 }
 
-func (p *probeClass) Probe(c *Coordinator, d reconcile.Decision) recovery.ProbeResult {
+func (p *probeClass) Probe(c *Coordinator, _ reconcile.View, d reconcile.Decision) recovery.ProbeResult {
 	p.probes = append(p.probes, string(d.Probe))
 	return recovery.ProbeResult{Name: d.Probe, Target: d.Target.ID, At: c.now(), OK: true, Untrusted: "fine"}
 }

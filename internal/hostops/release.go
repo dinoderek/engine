@@ -25,7 +25,7 @@ const (
 	// RunStopped is a run the operator stopped: its task is held, and the
 	// worktree stays for the resume.
 	RunStopped Outcome = "stopped"
-	// RunMoved is a run the operator moved to another host or harness: its
+	// RunMoved is a run the operator or recovery moved or restarts: its
 	// branch is pushed to origin before the window closes, and the worktree
 	// and branch stay for a resume on this host.
 	RunMoved Outcome = "moved"

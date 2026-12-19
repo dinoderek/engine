@@ -375,10 +375,15 @@ func attested(in Evidence) (Evidence, error) {
 	return ev, nil
 }
 
+// KeepTurn reports, on the sweep's transaction, whether a held turn whose
+// deadline passed is kept for recovery to handle instead of released.
+type KeepTurn func(tx *Tx, h FinalTurn) bool
+
 // SweepFinalTurns releases each repository's turn whose holder's execution
-// ended, whose plan stopped, or whose deadline passed, and grants each free
-// turn to the next task waiting. The coordinator runs it every pass.
-func (s Service) SweepFinalTurns() error {
+// ended, whose plan stopped, or whose deadline passed unless keep keeps it,
+// and grants each free turn to the next task waiting. The coordinator runs
+// it every pass. A nil keep keeps none.
+func (s Service) SweepFinalTurns(keep KeepTurn) error {
 	return s.write(func(tx *Tx) error {
 		now := s.now()
 		for _, repo := range tx.ItemsByKindUnder("repo", "") {
@@ -386,7 +391,8 @@ func (s Service) SweepFinalTurns() error {
 				continue
 			}
 			if h := repo.Final.Holder; h != nil {
-				if why := lapsed(tx, *h, now); why != "" {
+				why, overdue := lapsed(tx, *h, now)
+				if kept := overdue && keep != nil && keep(tx, *h); why != "" && !kept {
 					repo, _ = releaseTurn(tx, coordinatorActor, repo, why, now)
 				}
 			}
@@ -396,19 +402,20 @@ func (s Service) SweepFinalTurns() error {
 	})
 }
 
-// lapsed is why h no longer holds its turn, or empty.
-func lapsed(tx *Tx, h FinalTurn, now time.Time) string {
+// lapsed is why h no longer holds its turn, or empty, and whether only its
+// deadline passed.
+func lapsed(tx *Tx, h FinalTurn, now time.Time) (string, bool) {
 	item := tx.item(h.Task)
 	at := tx.attempt(h.Attempt)
 	switch {
 	case item.Attempt != h.Attempt || at.State == "ended":
-		return "its execution " + h.Attempt + " ended"
+		return "its execution " + h.Attempt + " ended", false
 	case !Root(tx, item).Coordinating:
-		return "its plan " + h.Plan + " was stopped"
+		return "its plan " + h.Plan + " was stopped", false
 	case !now.Before(h.Deadline):
-		return "its deadline " + h.Deadline.UTC().Format(time.RFC3339) + " passed"
+		return "its deadline " + h.Deadline.UTC().Format(time.RFC3339) + " passed", true
 	}
-	return ""
+	return "", false
 }
 
 // finalState keeps item's turn true to its state change to want: a hard

@@ -23,9 +23,10 @@ type RecoveryClass interface {
 	// takes key as its request key, or one derived from it alone, so
 	// applying again after an uncertain end replays instead of acting twice.
 	Apply(c *Coordinator, d reconcile.Decision, key string) error
-	// Probe runs d's probe on d's target, reading only. It runs inside the
-	// pass, so it must return without waiting on a host call.
-	Probe(c *Coordinator, d reconcile.Decision) recovery.ProbeResult
+	// Probe runs d's probe on d's target, reading only, with v the View d
+	// was decided on. It runs inside the pass, so it must return without
+	// waiting on a host call.
+	Probe(c *Coordinator, v reconcile.View, d reconcile.Decision) recovery.ProbeResult
 }
 
 // recoveryLoop is the recovery loop's state in this process. The durable
@@ -124,20 +125,30 @@ func (c *Coordinator) observeRecovery(tx *control.Tx, v reconcile.View, acts []r
 		return acts
 	}
 	c.state().views = append(c.state().views, v)
-	p := c.RecoveryPolicy()
 	var handled []reconcile.Sighting
 	for _, s := range v.Sightings(c.triggers()) {
 		c.state().sightings = append(c.state().sightings, sighting{Sighting: s, view: v})
-		o := s.Observation
-		inc, ok := tx.OpenIncident(o.IncidentKey)
-		// A new incident on a subject whose rounds are spent escalates at
-		// once: the legacy handling keeps acting.
-		spent := tx.RecoveryBudget(o.Class, cmp.Or(o.Target, o.Host)).Rounds >= p.Limit(recovery.MaxDiagnoses)
-		if ok && inc.Escalated.IsZero() || !ok && !spent {
+		if c.recovers(tx, s.Observation.IncidentKey) {
 			handled = append(handled, s)
 		}
 	}
 	return reconcile.Suppress(acts, handled)
+}
+
+// recovers reports whether recovery handles the incident keyed k now, in
+// place of its legacy handling: its class is registered and not legacy,
+// and k's open incident has not escalated or, with none open, its
+// subject's rounds are not spent. A new incident on a spent subject
+// escalates at once, and the legacy handling keeps acting.
+func (c *Coordinator) recovers(tx *control.Tx, k control.IncidentKey) bool {
+	p := c.RecoveryPolicy()
+	if mode := p.Class(recovery.Class(k.Class)).Mode; c.recoveryClass(k.Class) == nil || mode != recovery.Auto && mode != recovery.Advise {
+		return false
+	}
+	if inc, ok := tx.OpenIncident(k); ok {
+		return inc.Escalated.IsZero()
+	}
+	return tx.RecoveryBudget(k.Class, cmp.Or(k.Target, k.Host)).Rounds < p.Limit(recovery.MaxDiagnoses)
 }
 
 // recover is the pass's recovery step, after every plan's actions: it opens

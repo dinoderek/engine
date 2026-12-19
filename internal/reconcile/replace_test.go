@@ -9,9 +9,9 @@ import (
 	"github.com/dinoderek/engine/internal/recovery"
 )
 
-// recovered is moved, but by recovery's action k: a restart when host is
+// recoveredBy is moved, but by recovery's action k: a restart when host is
 // devbox, else a move.
-func recovered(n int, host string) Item {
+func recoveredBy(n int, host string) Item {
 	t := moved(n, "running", host, "")
 	t.Current.Recovery = "k"
 	return t
@@ -39,15 +39,15 @@ func TestARecoveryMoveWaitsForTheOldSessionsRelease(t *testing.T) {
 		want   string
 		wait   string
 	}{
-		"released":                  {task: released(recovered(2, ""), ""), want: "dispatch t2 mac claude true"},
-		"restart released":          {task: released(recovered(2, "devbox"), "2 commits"), want: "dispatch t2 devbox claude true"},
-		"left work":                 {task: released(recovered(2, ""), "2 commits on b"), wait: "left work origin lacks (2 commits on b)"},
-		"not released":              {task: recovered(2, ""), want: "notice t2 move-wait/a2", wait: "is not yet released"},
-		"unread":                    {task: recovered(2, ""), devbox: HostLoad{Name: "devbox", Unreachable: "ssh: exit 255"}, want: "notice t2 move-wait/a2", wait: "could not be read"},
-		"released, then unread":     {task: released(recovered(2, ""), ""), devbox: HostLoad{Name: "devbox", Unreachable: "ssh: exit 255"}, want: "dispatch t2 mac claude true"},
-		"gone from hosts.toml":      {task: recovered(2, ""), devbox: HostLoad{Name: "elsewhere"}, want: "notice t2 move-wait/a2", wait: "no longer in hosts.toml"},
-		"released, no head":         {task: headless(recovered(2, "")), want: "notice t2 move-wait/a2", wait: "reported no branch head"},
-		"restart, no head":          {task: headless(recovered(2, "devbox")), want: "dispatch t2 devbox claude true"},
+		"released":                  {task: released(recoveredBy(2, ""), ""), want: "dispatch t2 mac claude true"},
+		"restart released":          {task: released(recoveredBy(2, "devbox"), "2 commits"), want: "dispatch t2 devbox claude true"},
+		"left work":                 {task: released(recoveredBy(2, ""), "2 commits on b"), wait: "left work origin lacks (2 commits on b)"},
+		"not released":              {task: recoveredBy(2, ""), want: "notice t2 move-wait/a2", wait: "is not yet released"},
+		"unread":                    {task: recoveredBy(2, ""), devbox: HostLoad{Name: "devbox", Unreachable: "ssh: exit 255"}, want: "notice t2 move-wait/a2", wait: "could not be read"},
+		"released, then unread":     {task: released(recoveredBy(2, ""), ""), devbox: HostLoad{Name: "devbox", Unreachable: "ssh: exit 255"}, want: "dispatch t2 mac claude true"},
+		"gone from hosts.toml":      {task: recoveredBy(2, ""), devbox: HostLoad{Name: "elsewhere"}, want: "notice t2 move-wait/a2", wait: "no longer in hosts.toml"},
+		"released, no head":         {task: headless(recoveredBy(2, "")), want: "notice t2 move-wait/a2", wait: "reported no branch head"},
+		"restart, no head":          {task: headless(recoveredBy(2, "devbox")), want: "dispatch t2 devbox claude true"},
 		"operator, gone":            {task: moved(2, "running", "", ""), devbox: HostLoad{Name: "elsewhere"}, want: "dispatch t2 mac claude true"},
 		"operator, read, unrelease": {task: moved(2, "running", "", ""), want: "dispatch t2 mac claude true"},
 	}
@@ -68,7 +68,7 @@ func TestARecoveryMoveWaitsForTheOldSessionsRelease(t *testing.T) {
 // A restart in place waiting on its unread host says it resumes there,
 // and offers a move elsewhere, never one blind onto that host.
 func TestARestartWaitingOnAnUnreadHostSaysSo(t *testing.T) {
-	v := moveView(recovered(2, "devbox"))
+	v := moveView(recoveredBy(2, "devbox"))
 	v.Fleet.Hosts[0] = HostLoad{Name: "devbox", Unreachable: "ssh: exit 255"}
 	acts := Decide(v)
 	if len(acts) != 1 || !strings.Contains(acts[0].Parts.Lead, "before it resumes there") || acts[0].Parts.Next != "engine task move t2 --yes" {
@@ -79,7 +79,7 @@ func TestARestartWaitingOnAnUnreadHostSaysSo(t *testing.T) {
 // A move whose release reported no head says moving it again resumes it,
 // never that its released session may still push.
 func TestAHeadlessReleaseSaysAMoveResumesIt(t *testing.T) {
-	mv := recovered(2, "")
+	mv := recoveredBy(2, "")
 	mv.Current.MoveReleased = true
 	acts := Decide(moveView(mv))
 	if len(acts) != 1 || !strings.Contains(acts[0].Parts.Lead, "reported no branch head") || strings.Contains(acts[0].Parts.Detail, "still push") {
@@ -90,7 +90,7 @@ func TestAHeadlessReleaseSaysAMoveResumesIt(t *testing.T) {
 // An old window seen live again after its release still holds the
 // replacement: there is never a second writer.
 func TestALiveOldWindowHoldsTheReplacement(t *testing.T) {
-	mv := recovered(2, "")
+	mv := recoveredBy(2, "")
 	mv.Current.MoveReleased, mv.Current.MoveHead = true, "abc123"
 	v := moveView(mv)
 	v.Fleet.Hosts[0].Live = []string{mv.Name}
@@ -182,7 +182,7 @@ func TestReplacedVerifiesTheNewSession(t *testing.T) {
 	act := func(a recovery.Action) control.RecoveryAction {
 		return control.RecoveryAction{Action: string(a), Seen: control.ActionSeen{Attempt: "a2", Host: "devbox"}}
 	}
-	waiting := recovered(2, "")
+	waiting := recoveredBy(2, "")
 	again := with(task(2, "running"), working())
 	again.Current = control.Attempt{ID: "a4", Item: "t2", Host: "mac", State: "running", Window: "@3"}
 	home := again
@@ -260,7 +260,7 @@ func TestARestartedPlannerStartsAgainThoughCardsExist(t *testing.T) {
 // or move.
 func TestAReleaseSaysWhoMovedTheTask(t *testing.T) {
 	for host, want := range map[string]string{"devbox": "recovery restarts its session", "": "recovery moved its task"} {
-		mv := recovered(2, host)
+		mv := recoveredBy(2, host)
 		mv.Strays = []Stray{{Attempt: mv.Current, Session: Session{Name: mv.Name, Host: "devbox", Live: true}}}
 		if acts := releaseMoved(moveView(mv)); len(acts) != 1 || acts[0].Text != want {
 			t.Errorf("host %q: %+v", host, acts)

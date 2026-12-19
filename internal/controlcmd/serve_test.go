@@ -12,6 +12,7 @@ import (
 
 	"github.com/dinoderek/engine/internal/control"
 	"github.com/dinoderek/engine/internal/hosts"
+	"github.com/dinoderek/engine/internal/recovery"
 	"github.com/dinoderek/engine/internal/remote"
 )
 
@@ -95,6 +96,9 @@ func TestObserverReachesHostsThroughTheHostConfig(t *testing.T) {
 	}
 	if c.DiagnosisClient == nil {
 		t.Fatal("no diagnosis client: diagnoses would share the coordinator's shorter host-call limit")
+	}
+	if len(c.Recovery) != 1 || c.Recovery[0].Class() != recovery.Merge {
+		t.Fatalf("recovery classes %v: the merge class is not registered", c.Recovery)
 	}
 	if _, err := obs.Config(); err == nil {
 		t.Fatal("a missing hosts.toml was accepted")

@@ -214,6 +214,33 @@ func TestARecoveryHoldHoldsAnEndedTaskUntilTheOperatorResumesIt(t *testing.T) {
 	reject(t, s, op, Request{Op: "create", Item: Item{Kind: "task", Repo: task.Repo, Plan: task.Plan, Title: "x", HeldBy: HeldByRecovery}}, 400)
 }
 
+// A hold, as a restart or move, leaves an item waiting on the operator,
+// or in a stopped plan, to them: its state and merge queue entry stay.
+func TestARecoveryHoldLeavesTheOperatorsItemsAlone(t *testing.T) {
+	cases := map[string]func(s Service, task Item, worker Actor){
+		"question": func(s Service, task Item, worker Actor) {
+			call(t, s, worker, Request{Op: "ask", ID: task.ID, Body: "which?", Class: "product"})
+		},
+		"needs-human": func(s Service, task Item, worker Actor) {
+			call(t, s, worker, Request{Op: "state", ID: task.ID, Version: 2, State: "needs-human"})
+		},
+		"plan stopped": func(s Service, task Item, _ Actor) {
+			plan := mustSnapshot(t, s).Items[task.Plan]
+			call(t, s, op, Request{Op: "stop", ID: plan.ID, Version: plan.Version})
+		},
+	}
+	for name, prep := range cases {
+		s, task, worker, at := coordinatedTask(t)
+		prep(s, task, worker)
+		editAttempt(t, s.Store, at.ID, func(a *Attempt) { a.State, a.Reason = "ended", EndVanished })
+		before := mustSnapshot(t, s).Items[task.ID]
+		reject(t, s, coordinator, Request{Op: "recovery-hold", ID: task.ID, Key: "h", Transition: &Transition{Attempt: at.ID}}, 409)
+		if after := mustSnapshot(t, s).Items[task.ID]; after.Held || after.State != before.State {
+			t.Errorf("%s: %+v", name, after)
+		}
+	}
+}
+
 // The release of a moved attempt records the head it found and what origin
 // lacks, once.
 func TestMovedReleasedRecordsTheHeadAndWhatWasLeft(t *testing.T) {
