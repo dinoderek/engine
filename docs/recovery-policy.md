@@ -130,7 +130,7 @@ The state is derived: `closed`, `acting` (an intent), `verifying` (applied),
 class and target item (else host), across its incidents and attempts, so a
 crash loop cannot reset them. A round start or an action may carry a limit,
 refused once spent. Only `incident-progress`, recorded when a success
-signal is met, resets them.
+signal other than a once-per-incident action's is met, resets them.
 
 ## Loop
 

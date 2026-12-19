@@ -92,10 +92,11 @@ func sessionOn(r *recoveryRig, mode recovery.Mode) *sessionRig {
 	r.policy(recovery.Settings{Mode: mode})
 	s := &sessionRig{recoveryRig: r}
 	// Typed text lands in the session's transcript, as the harness's, so
-	// a wake moves the window's last activity by itself.
+	// a wake moves the window's last activity by itself, after the wake
+	// was applied.
 	c.Wake = func(_ reconcile.Session, text string) error {
 		s.woke = append(s.woke, text)
-		s.window().LastActivity = r.now.Unix()
+		s.window().LastActivity = r.now.Unix() + 1
 		return nil
 	}
 	return s

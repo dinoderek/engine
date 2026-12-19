@@ -53,7 +53,7 @@ Engine never asks before it resumes a dead task. It asks only when a choice belo
 ### 6. A session hangs while "working"
 
 - **Detected:** a `working` session goes quiet for the hung-session threshold. It gets one notice per quiet stretch, naming the task, host and screen (`session-signals.md`, "Hung session").
-- **Engine does:** in `legacy`, nothing else. Otherwise recovery waits, restarts or moves it, then hands it back (`recovery-classes.md`, "Session").
+- **Engine does:** in `legacy`, nothing else. Otherwise recovery waits, restarts or moves it, or hands it back once its budget is spent or its diagnosis escalates (`recovery-classes.md`, "Session").
 - **Run:**
   - `engine attach <task>` to look.
   - `engine tell <task> <text>` to nudge it.

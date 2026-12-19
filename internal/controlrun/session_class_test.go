@@ -47,6 +47,8 @@ func TestAnIdleStalledSessionIsWokenOnceThenVerified(t *testing.T) {
 	if n := r.recoverySays(t, r.task.ID, "Recovery: your session has waited for input"); n != 1 || r.typedPointers() != 1 {
 		t.Fatalf("%d wake messages, typed %q", n, r.woke)
 	}
+	// A pass reads the host before it types: the next one sees the echo.
+	r.run(t, time.Minute, nil)
 	if a := r.only(t).Actions; len(a) != 1 || a[0].Action != string(recovery.Wake) || a[0].Status != control.ActionApplied {
 		t.Fatalf("verified by the pointer's echo: %+v", a)
 	}
