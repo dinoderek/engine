@@ -1,6 +1,6 @@
 # Gate timings
 
-> **Owns:** what each local `./dev test` run records about its timings and the host's load, where it is kept, how runs are judged quiet or contended, and the drift rule. **Not here:** what each lane enforces (`quality-gates.md`), what is recorded about engine's own sessions (`telemetry.md`).
+> **Owns:** what each local `./dev test` run records about its timings and the host's load, where it is kept, how runs are judged quiet or contended, the unit CPU budget and the drift rule. **Not here:** what each lane enforces (`quality-gates.md`), what is recorded about engine's own sessions (`telemetry.md`).
 
 ## What a run records
 
@@ -66,6 +66,14 @@ with the same lanes and packages; a failed run is another workload. Too few of t
 no verdict. Re-gating a branch adds its runs to the baseline, so judge drift
 on the first green gate of a change. A **straggler** is
 far slower than its baseline; one in a quiet run is a real regression.
+
+## Unit CPU budget
+
+The unit lane reports user plus system CPU time for `go test` and the
+children it waited for. A full run fails above the `-cpu-budget` duration
+in `scripts/lanes.tsv`. The limit is 1.5 times the largest median across
+the Mac, devbox and CI, using at least five quiet, passing full unit runs
+in each environment.
 
 ## Drift
 

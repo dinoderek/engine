@@ -25,7 +25,7 @@ whose absence would skip tests, and require Chromium.
 | `format` | `gofmt` layout, with the pinned toolchain | — |
 | `vet` | `go vet` | — |
 | `lint` | golangci-lint's standard linters plus the per-function targets; every finding counts, even several on one line | `.golangci.yml`, `scripts/lint-baseline.tsv` |
-| `unit` | the selected packages' tests pass, run once without the race detector, so the store's performance gate is timed; on a run of every package, **≥ 80% of statements** run by any package's tests (`-coverpkg=./...`); incremental coverage: **≥ 80% of the change's statements**, or at most 3 not run; writes the timings and `coverage.out` to the results directory | `scripts/lanes.tsv` (`-min`, `-changed-min`, `-changed-allow`, `-timeout`) |
+| `unit` | the selected packages' tests pass, run once without the race detector, so the store's performance gate is timed; on a run of every package, **≥ 80% of statements** run by any package's tests (`-coverpkg=./...`) and CPU time stays within budget; incremental coverage: **≥ 80% of the change's statements**, or at most 3 not run; writes the timings and `coverage.out` to the results directory | `scripts/lanes.tsv` (`-min`, `-changed-min`, `-changed-allow`, `-timeout`, `-cpu-budget`) |
 | `file-length` | the per-file line limit | `scripts/lanes.tsv` (`-max`), `scripts/file-length-baseline.tsv` |
 | `imports` | the layer rules | `scripts/import-rules.tsv`, `scripts/import-baseline.tsv` |
 | `versions` | the version pins agree | `docs/versions.md` |

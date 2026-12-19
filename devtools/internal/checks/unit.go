@@ -28,8 +28,8 @@ type unitFlags struct {
 // the -timings file and the cover profile to -coverprofile, and fails when the
 // tests fail, when coverage is below -min percent, when the change's
 // incremental coverage fails (judgeChanges), or when a full run exceeds
-// -cpu-budget. Failing to write the timings
-// never fails the lane. The race detector stays off: the race lane runs it.
+// -cpu-budget. Failing to write the timings never fails the lane.
+// The race detector stays off: the race lane runs it.
 func Unit(e Env, args []string) int {
 	const lane = "unit"
 	f, ok := unitArgs(e, args)
