@@ -106,7 +106,7 @@ func saved(tx *Tx, inc Incident) Response {
 	inc.Version++
 	inc.State = inc.deriveState()
 	tx.PutIncident(inc)
-	b := tx.RecoveryBudget(inc.Class, inc.subject())
+	b := tx.RecoveryBudget(inc.Class, inc.Subject())
 	return Response{Incident: &inc, Budget: &b}
 }
 
@@ -181,9 +181,9 @@ func startRound(tx *Tx, inc *Incident, in IncidentRequest, now time.Time) error 
 	if err := identifiers(rd.Key, rd.Harness, rd.Policy); err != nil {
 		return err
 	}
-	b := tx.RecoveryBudget(inc.Class, inc.subject())
+	b := tx.RecoveryBudget(inc.Class, inc.Subject())
 	if spent(in.Limit, b.Rounds) {
-		return problem(409, "the %s budget of %s has spent its %d rounds", inc.Class, inc.subject(), *in.Limit)
+		return problem(409, "the %s budget of %s has spent its %d rounds", inc.Class, inc.Subject(), *in.Limit)
 	}
 	b.Rounds++
 	tx.PutRecoveryBudget(b)

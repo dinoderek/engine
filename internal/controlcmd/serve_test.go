@@ -87,6 +87,9 @@ func TestObserverReachesHostsThroughTheHostConfig(t *testing.T) {
 	if c.Board == nil || service.Hosts == nil || c.Service.Hosts == nil {
 		t.Fatal("the host-status op is not wired to the coordinator's board")
 	}
+	if service.RecoveryPolicy == nil || c.Service.RecoveryPolicy == nil || service.RecoveryPolicy().Revision != c.RecoveryStatus().Revision || service.RecoveryPolicy().Read {
+		t.Fatal("the recovery-status op is not wired to the policy the coordinator holds")
+	}
 	if c.Ready == nil || c.Ready.Client == nil {
 		t.Fatal("the coordinator does not probe readiness")
 	}

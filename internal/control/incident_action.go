@@ -67,9 +67,9 @@ func hold(tx *Tx, inc *Incident, a RecoveryAction, limit *int) error {
 	if err := holdHost(tx, a); err != nil {
 		return err
 	}
-	b := tx.RecoveryBudget(inc.Class, inc.subject())
+	b := tx.RecoveryBudget(inc.Class, inc.Subject())
 	if spent(limit, b.Interventions) {
-		return problem(409, "the %s budget of %s has spent its %d interventions", inc.Class, inc.subject(), *limit)
+		return problem(409, "the %s budget of %s has spent its %d interventions", inc.Class, inc.Subject(), *limit)
 	}
 	b.Interventions++
 	if b.Actions == nil {

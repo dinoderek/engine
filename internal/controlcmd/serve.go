@@ -130,6 +130,7 @@ func wire(store *control.Store, url string, e Env) (control.Service, *controlrun
 	service.Observe = obs.Observation
 	board := &controlrun.HostBoard{}
 	service.Hosts, service.PlacementWait = board.Status, board.PlacementWait
+	service.RecoveryPolicy = c.RecoveryStatus
 	c.Service = service
 	c.Observer, c.Board = obs, board
 	return service, c, obs

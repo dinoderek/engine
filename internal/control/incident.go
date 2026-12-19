@@ -149,8 +149,8 @@ func (a RecoveryAction) inFlight() bool {
 	return a.Status == ActionIntent || a.Status == ActionApplied
 }
 
-// subject is what the incident's budget counts against.
-func (i Incident) subject() string { return cmp.Or(i.Target, i.Host) }
+// Subject is what the incident's budget counts against.
+func (i Incident) Subject() string { return cmp.Or(i.Target, i.Host) }
 
 // acting is the target of the incident's action in flight, and the host it
 // acts on, or empty.
@@ -204,6 +204,7 @@ const incidentSchema = `CREATE TABLE IF NOT EXISTS incidents (
  state TEXT NOT NULL, acting TEXT NOT NULL DEFAULT '', acting_host TEXT NOT NULL DEFAULT '', data TEXT NOT NULL);
 CREATE UNIQUE INDEX IF NOT EXISTS incidents_open ON incidents(class, cause, target, host, generation) WHERE state<>'closed';
 CREATE INDEX IF NOT EXISTS incidents_state ON incidents(state);
+CREATE INDEX IF NOT EXISTS incidents_closed ON incidents(state, julianday(json_extract(data,'$.closed'))) WHERE state='closed';
 CREATE INDEX IF NOT EXISTS incidents_parent ON incidents(parent);
 CREATE UNIQUE INDEX IF NOT EXISTS incidents_acting ON incidents(acting) WHERE acting<>'';
 CREATE INDEX IF NOT EXISTS incidents_acting_host ON incidents(acting_host) WHERE acting_host<>'';
