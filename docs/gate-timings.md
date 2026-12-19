@@ -29,15 +29,15 @@ probe commands are killed after a few seconds.
 
 | Path | Holds |
 | --- | --- |
-| `~/.local/share/engine/gate-timings/<yyyy-mm>.jsonl` (`$XDG_DATA_HOME` if set) | every run on this host, appended |
+| `~/.local/share/engine/gate-timings/<yyyy-mm>/<run id>.jsonl` (`$XDG_DATA_HOME` if set) | each run on this host, one file per run |
 | `.test-ai-results/timings.jsonl` | the last run's rows |
 
 One JSON object per line, with a `kind` (`run`, `lane`, `package`, `test`,
 `sample`) and the run's id; `Row` in `devtools/internal/timings/timings.go`
 holds the fields. History is per host and never leaves it. A full gate adds
-about half a megabyte; reports read only the newest few month files, and
-nothing prunes the rest. A torn line is skipped with a warning. `jq` or DuckDB
-(`read_json('…/*.jsonl')`) read it directly; `./dev timings` answers the
+about half a megabyte; reports read only the newest few hundred runs, and
+nothing prunes the rest: delete old month directories by hand. A torn line is skipped with a warning. `jq` or DuckDB
+(`read_json('…/*/*.jsonl')`) read it directly; `./dev timings` answers the
 usual questions (`./dev timings` with no report lists them).
 
 ## Quiet and contended runs
@@ -70,6 +70,6 @@ absolute deviation), so a noisy measurement must move further. One test's
 time is too noisy to judge alone: tests that moved are listed as hints.
 
 Find the cause of each flag (the change, a new test, a dependency, a cold
-build cache, the host) and state it in the PR body. Faster counts too: a
+build cache, another branch's runs in the baseline, the host) and state it in the PR body. Faster counts too: a
 package that got much faster may have stopped testing something. A failed
 or contended last run says nothing: rerun on a quiet host.

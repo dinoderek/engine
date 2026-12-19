@@ -1,6 +1,7 @@
 package timings
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -27,7 +28,25 @@ func TestDefaultDir(t *testing.T) {
 	}
 }
 
-func TestEncodeDecodeAppendLoad(t *testing.T) {
+// historyRows reads every run file under dir, oldest first.
+func historyRows(t *testing.T, dir string) []Row {
+	t.Helper()
+	files, err := runFiles(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rows []Row
+	for _, f := range files {
+		r, _, err := loadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rows = append(rows, r...)
+	}
+	return rows
+}
+
+func TestEncodeDecode(t *testing.T) {
 	dec := time.Date(2026, 12, 31, 23, 0, 0, 0, time.UTC)
 	rows := []Row{
 		{Kind: KindRun, Run: "a", Time: dec, Seconds: 2, Host: "h", Lanes: "unit"},
@@ -40,50 +59,74 @@ func TestEncodeDecodeAppendLoad(t *testing.T) {
 	if _, err := Decode([]byte("{\"kind\":\"run\"}\nnot json\n"), "f.jsonl"); err == nil || !strings.Contains(err.Error(), "f.jsonl:2") {
 		t.Errorf("bad line: %v", err)
 	}
+}
 
+func TestWriteAndLoadRuns(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "history")
-	if got, _, err := Load(dir); err != nil || len(got) != 0 {
-		t.Errorf("missing dir = %v, %v", got, err)
+	if runs, _, err := LoadRuns(dir, Default); err != nil || len(runs) != 0 {
+		t.Errorf("missing dir = %v, %v", runs, err)
 	}
-	if err := Append(dir, nil); err != nil {
+	if err := Write(dir, nil); err != nil {
 		t.Error(err)
 	}
-	jan := []Row{{Kind: KindRun, Run: "b", Time: dec.Add(2 * time.Hour)}}
-	for _, batch := range [][]Row{jan, rows} {
-		if err := Append(dir, batch); err != nil {
+	if err := Write(dir, []Row{{Kind: KindRun}}); err == nil {
+		t.Error("rows without a run id: want an error")
+	}
+	// Runs land in their month's directory, one file each.
+	for _, n := range []int{2, 0, 1} {
+		if err := Write(dir, runRows(n, 10, 1)); err != nil {
 			t.Fatal(err)
 		}
 	}
-	for _, name := range []string{"2026-12.jsonl", "2027-01.jsonl"} {
-		if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
-			t.Error(err)
+	if _, err := os.Stat(filepath.Join(dir, "2026-12", "r01.jsonl")); err != nil {
+		t.Error(err)
+	}
+	runs, warnings, err := LoadRuns(dir, Default)
+	if err != nil || len(warnings) != 0 || len(runs) != 3 || runs[0].Run != "r00" || runs[2].Run != "r02" {
+		t.Fatalf("LoadRuns = %v, %q, %v", runs, warnings, err)
+	}
+
+	torn := `{"kind":"run","run":"r03","time":"2026-12-01T12:00:00Z"}` + "\n" + `{"kind":"te` + "\n"
+	if err := os.WriteFile(filepath.Join(dir, "2026-12", "r03.jsonl"), []byte(torn), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	runs, warnings, err = LoadRuns(dir, Default)
+	if err != nil || len(runs) != 4 || len(warnings) != 1 || !strings.Contains(warnings[0], "r03.jsonl:2") {
+		t.Errorf("torn line: %d runs, %q, %v", len(runs), warnings, err)
+	}
+	if err := os.Mkdir(filepath.Join(dir, "2026-12", "r04.jsonl"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := LoadRuns(dir, Default); err == nil {
+		t.Error("unreadable run file: want an error")
+	}
+	blocked := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(blocked, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := Write(blocked, runRows(0, 1, 1)); err == nil {
+		t.Error("history under a file: want an error")
+	}
+}
+
+func TestLoadRunsReadsOnlyTheNewest(t *testing.T) {
+	dir := t.TempDir()
+	for n := range MaxRuns + 2 {
+		rows := runRows(0, 1, 1)
+		for i := range rows {
+			rows[i].Run = fmt.Sprintf("r%04d", n)
+		}
+		if err := Write(dir, rows); err != nil {
+			t.Fatal(err)
 		}
 	}
-	all, _, err := Load(dir)
-	if err != nil || len(all) != 3 || all[0].Run != "a" || all[2].Run != "b" {
-		t.Errorf("Load = %+v, %v", all, err)
+	runs, _, err := LoadRuns(dir, Default)
+	if err != nil || len(runs) != MaxRuns {
+		t.Fatalf("LoadRuns read %d runs, %v", len(runs), err)
 	}
-	torn := `{"kind":"run","run":"z"}` + "\n" + `{"kind":"te` + "\n"
-	if err := os.WriteFile(filepath.Join(dir, "2026-11.jsonl"), []byte(torn), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	all, warnings, err := Load(dir)
-	if err != nil || len(all) != 4 || len(warnings) != 1 || !strings.Contains(warnings[0], "2026-11.jsonl:2") {
-		t.Errorf("torn line: %d rows, %q, %v", len(all), warnings, err)
-	}
-	if err := os.Mkdir(filepath.Join(dir, "2027-02.jsonl"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if _, _, err := Load(dir); err == nil {
-		t.Error("unreadable file: want an error")
-	}
-	if err := os.Remove(filepath.Join(dir, "2027-02.jsonl")); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, "2025-01.jsonl"), []byte("nope\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if _, warnings, err := Load(dir); err != nil || len(warnings) != 1 {
-		t.Errorf("a month beyond the newest %d was read: %q, %v", Months, warnings, err)
+	for _, r := range runs {
+		if r.Run == "r0000" || r.Run == "r0001" {
+			t.Errorf("an old run was read: %s", r.Run)
+		}
 	}
 }

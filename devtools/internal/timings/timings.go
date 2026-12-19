@@ -104,47 +104,62 @@ func Decode(data []byte, source string) ([]Row, error) {
 	return rows, sc.Err()
 }
 
-// Append adds rows to the month file of dir that the first row's time falls in.
-func Append(dir string, rows []Row) error {
+// MaxRuns is how many of the newest runs LoadRuns reads: far more than any
+// baseline needs, and a bound on what a report reads however history grows.
+const MaxRuns = 300
+
+// Write stores one run's rows as their own file, <yyyy-mm>/<run id>.jsonl
+// under dir, written whole and then renamed into place.
+func Write(dir string, rows []Row) error {
 	if len(rows) == 0 {
 		return nil
 	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if rows[0].Run == "" {
+		return errors.New("rows have no run id")
+	}
+	month := filepath.Join(dir, rows[0].Time.UTC().Format("2006-01"))
+	if err := os.MkdirAll(month, 0o755); err != nil {
 		return err
 	}
-	name := filepath.Join(dir, rows[0].Time.UTC().Format("2006-01")+".jsonl")
-	f, err := os.OpenFile(name, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	f, err := os.CreateTemp(month, ".run-*")
 	if err != nil {
 		return err
 	}
 	_, werr := f.Write(Encode(rows))
-	return errors.Join(werr, f.Close())
+	if err := errors.Join(werr, f.Close()); err != nil {
+		_ = os.Remove(f.Name())
+		return err
+	}
+	return os.Rename(f.Name(), filepath.Join(month, rows[0].Run+".jsonl"))
 }
 
-// Months is how many of the newest month files Load reads: enough for any
-// baseline, and a bound on what a report reads as history grows.
-const Months = 3
+// runFiles lists dir's run files, oldest first: run ids start with their
+// UTC start time.
+func runFiles(dir string) ([]string, error) {
+	files, err := filepath.Glob(filepath.Join(dir, "*", "*.jsonl"))
+	sort.Slice(files, func(i, j int) bool { return filepath.Base(files[i]) < filepath.Base(files[j]) })
+	return files, err
+}
 
-// Load reads the newest Months month files in dir, oldest first, a line at
-// a time. A missing dir is empty history. A line that does not parse, such as
-// one torn by a kill, is skipped and named in the returned warnings.
-func Load(dir string) ([]Row, []string, error) {
-	files, err := filepath.Glob(filepath.Join(dir, "*.jsonl"))
+// LoadRuns reads the newest MaxRuns runs in dir, a line at a time, and
+// classifies them. A missing dir is empty history. A line that does not
+// parse is skipped and named in the returned warnings.
+func LoadRuns(dir string, rules Rules) ([]*Run, []string, error) {
+	files, err := runFiles(dir)
 	if err != nil {
 		return nil, nil, err
 	}
-	sort.Strings(files)
-	files = files[max(0, len(files)-Months):]
-	var rows []Row
+	var runs []*Run
 	var warnings []string
-	for _, f := range files {
-		r, w, err := loadFile(f)
+	for _, f := range files[max(0, len(files)-MaxRuns):] {
+		rows, w, err := loadFile(f)
 		if err != nil {
 			return nil, nil, err
 		}
-		rows, warnings = append(rows, r...), append(warnings, w...)
+		warnings = append(warnings, w...)
+		runs = append(runs, group(rows)...)
 	}
-	return rows, warnings, nil
+	return classify(runs, rules), warnings, nil
 }
 
 func loadFile(name string) ([]Row, []string, error) {

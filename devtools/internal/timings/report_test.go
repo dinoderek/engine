@@ -2,6 +2,7 @@ package timings
 
 import (
 	"bytes"
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -94,6 +95,13 @@ func TestReportDrift(t *testing.T) {
 	if code := Report(Runs(interleaved, Default), []string{"drift"}, Default, "gone", &out); code != 0 || !strings.Contains(out.String(), "not in the host's history") {
 		t.Errorf("unknown local run: exit %d\n%s", code, out.String())
 	}
+	pkgOnly := quietHistory(5)
+	for n := range 5 {
+		pkgOnly = append(pkgOnly, Row{Kind: KindPackage, Run: fmt.Sprintf("r%02d", n), Name: "m", Seconds: 5})
+	}
+	pkgOnly = append(pkgOnly, runRows(5, 10, 1)...)
+	pkgOnly = append(pkgOnly, Row{Kind: KindPackage, Run: "r05", Name: "m", Seconds: 8})
+	wantReport(t, pkgOnly, 1, []string{"drift"}, "package m", "1 measurement(s) moved")
 	busy := append(quietHistory(5), runRows(5, 50, 1, Row{OtherRuns: 1})...)
 	wantReport(t, busy, 0, []string{"drift"}, "the last run was contended")
 }

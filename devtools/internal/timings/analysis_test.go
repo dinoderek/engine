@@ -77,6 +77,10 @@ func TestRunsDropsOrphansAndSortsByTime(t *testing.T) {
 	if (&Run{Samples: []Row{{Load1: 3}}}).PeakLoad() != 3 {
 		t.Error("PeakLoad without CPUs is the raw load")
 	}
+	// A busy start is judged on its own, never as the run's peak.
+	if got := (&Run{Row: Row{CPUs: 4}, Samples: []Row{{Baseline: true, Load1: 8}, {Load1: 2}}}).PeakLoad(); got != 0.5 {
+		t.Errorf("PeakLoad counted the baseline sample: %v", got)
+	}
 }
 
 func TestStragglersAndDrift(t *testing.T) {

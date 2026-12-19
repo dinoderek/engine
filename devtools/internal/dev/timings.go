@@ -75,7 +75,7 @@ func (t Tool) TimingsReport(args []string) int {
 		fmt.Fprintln(t.Stderr, "dev: timings: neither XDG_DATA_HOME nor HOME is set")
 		return 1
 	}
-	rows, warnings, err := timings.Load(t.Timings.Dir)
+	runs, warnings, err := timings.LoadRuns(t.Timings.Dir, timings.Default)
 	if err != nil {
 		fmt.Fprintln(t.Stderr, "dev: timings:", err)
 		return 1
@@ -83,7 +83,7 @@ func (t Tool) TimingsReport(args []string) int {
 	for _, w := range warnings {
 		fmt.Fprintln(t.Stderr, "dev: timings:", w)
 	}
-	return timings.Report(timings.Runs(rows, timings.Default), args, timings.Default, t.localRun(), t.Stdout)
+	return timings.Report(runs, args, timings.Default, t.localRun(), t.Stdout)
 }
 
 // localRun is the id of the last run recorded from this checkout, or empty.

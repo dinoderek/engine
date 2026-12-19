@@ -33,21 +33,20 @@ func TestTestRecordsTimings(t *testing.T) {
 		PID: 1, Alive: func(int) bool { return false }, Now: time.Now, Warn: stderr,
 	}
 	writeFile(t, filepath.Join(tool.Root, lanes.Registry), "env\trequired\t*.go\tgo env GOOS\nos\textra\t*\tgo env GOARCH\n")
-	want(t, tool.Main([]string{"test"}), 0, stdout, "PASS env")
-	want(t, tool.Main([]string{"test", "os", "env"}), 0, stdout, "PASS os")
-	want(t, tool.Main([]string{"test", "for", "a.go"}), 0, stdout, "PASS env")
+	for pid, args := range [][]string{{"test"}, {"test", "os", "env"}, {"test", "for", "a.go"}} {
+		tool.Timings.PID = pid + 1
+		want(t, tool.Main(args), 0, stdout, "PASS env")
+	}
 
-	rows, _, err := timings.Load(dir)
+	runs, _, err := timings.LoadRuns(dir, timings.Default)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var sets []string
-	for _, r := range rows {
-		if r.Kind == timings.KindRun {
-			sets = append(sets, r.Set+":"+r.Lanes)
-			if r.Commit != "abc123" || r.Branch != "feat/x" || !r.Dirty || r.Host != "h" {
-				t.Errorf("run row = %+v", r)
-			}
+	for _, r := range runs {
+		sets = append(sets, r.Set+":"+r.Lanes)
+		if r.Commit != "abc123" || r.Branch != "feat/x" || !r.Dirty || r.Host != "h" {
+			t.Errorf("run row = %+v", r.Row)
 		}
 	}
 	if strings.Join(sets, " ") != "full:env named:env,os for:env" {
@@ -66,9 +65,9 @@ func TestTestRecordsTimings(t *testing.T) {
 	// drift judges this checkout's last run, the "for" one.
 	stdout.Reset()
 	want(t, tool.Main([]string{"timings", "drift"}), 0, stdout, "for ", "fewer than 5")
-	writeFile(t, filepath.Join(dir, "2000-01.jsonl"), "nope\n")
+	writeFile(t, filepath.Join(dir, "2000-01", "20000101T000000.000Z-9.jsonl"), "nope\n")
 	want(t, tool.Main([]string{"timings", "runs"}), 0, stderr, "dev: timings: skipped")
-	if err := os.Mkdir(filepath.Join(dir, "1999-01.jsonl"), 0o755); err != nil {
+	if err := os.Mkdir(filepath.Join(dir, "2000-01", "20000102T000000.000Z-9.jsonl"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	want(t, tool.Main([]string{"timings", "runs"}), 1, stderr, "dev: timings:")

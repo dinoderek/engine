@@ -89,9 +89,9 @@ func TestRecorderWritesTheRun(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	history, _, err := Load(cfg.Dir)
-	if err != nil || string(Encode(history)) != string(local) {
-		t.Fatalf("history differs from the run's file: %v", err)
+	history := historyRows(t, cfg.Dir)
+	if string(Encode(history)) != string(local) {
+		t.Fatal("history differs from the run's file")
 	}
 	kinds := map[string]int{}
 	for _, row := range history {
@@ -154,8 +154,7 @@ func TestRecorderSamplesOnItsOwnTicker(t *testing.T) {
 	cfg, _ := recorderConfig(t, &fakeProbe{loads: []float64{0}}, nil)
 	cfg.Tick = nil
 	Start(cfg).Finish(true, nil)
-	rows, _, err := Load(cfg.Dir)
-	if err != nil || len(rows) < 2 {
-		t.Errorf("rows = %+v, %v", rows, err)
+	if rows := historyRows(t, cfg.Dir); len(rows) < 2 {
+		t.Errorf("rows = %+v", rows)
 	}
 }

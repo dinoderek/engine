@@ -53,7 +53,7 @@ func Start(cfg Config) *Recorder {
 		return nil
 	}
 	r := &Recorder{cfg: cfg, start: cfg.Now().UTC(), stop: make(chan struct{}), done: make(chan struct{}), warned: map[string]bool{}}
-	r.cfg.Run.Run = r.start.Format("20060102T150405Z") + fmt.Sprintf("-%d", cfg.PID)
+	r.cfg.Run.Run = r.start.Format("20060102T150405.000Z") + fmt.Sprintf("-%d", cfg.PID)
 	marker, err := mark(cfg.Dir, cfg.PID)
 	r.warn("marker", err)
 	r.marker = marker
@@ -137,7 +137,7 @@ func (r *Recorder) Finish(pass bool, lanes []Row) {
 	}
 	rows := append([]Row{run}, r.children(lanes)...)
 	r.warn("results", os.WriteFile(filepath.Join(r.cfg.Results, RunFile), Encode(rows), 0o644))
-	r.warn("history", Append(r.cfg.Dir, rows))
+	r.warn("history", Write(r.cfg.Dir, rows))
 }
 
 // children are the run's lane, package, test and sample rows, stamped with

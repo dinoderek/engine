@@ -46,6 +46,11 @@ type Run struct {
 // Runs groups rows into runs, oldest first, and classifies each as quiet or
 // contended. Rows whose run row is missing are dropped.
 func Runs(rows []Row, rules Rules) []*Run {
+	return classify(group(rows), rules)
+}
+
+// group builds the runs rows hold, in no particular order.
+func group(rows []Row) []*Run {
 	byID := map[string]*Run{}
 	var order []*Run
 	for _, r := range rows {
@@ -65,18 +70,26 @@ func Runs(rows []Row, rules Rules) []*Run {
 			run.Measures[r.Kind+" "+r.Name] = r.Seconds
 		}
 	}
-	sort.SliceStable(order, func(i, j int) bool { return order[i].Time.Before(order[j].Time) })
-	for i, run := range order {
-		run.Contended = contention(order, i, rules)
-	}
 	return order
 }
 
-// PeakLoad is the highest load per CPU sampled during the run.
+// classify sorts runs oldest first and marks the contended ones.
+func classify(runs []*Run, rules Rules) []*Run {
+	sort.SliceStable(runs, func(i, j int) bool { return runs[i].Time.Before(runs[j].Time) })
+	for i, run := range runs {
+		run.Contended = contention(runs, i, rules)
+	}
+	return runs
+}
+
+// PeakLoad is the highest load per CPU sampled while the lanes ran: the
+// baseline sample, taken before them, is judged on its own.
 func (r *Run) PeakLoad() float64 {
 	peak := 0.0
 	for _, s := range r.Samples {
-		peak = math.Max(peak, s.Load1)
+		if !s.Baseline {
+			peak = math.Max(peak, s.Load1)
+		}
 	}
 	if r.CPUs == 0 {
 		return peak
