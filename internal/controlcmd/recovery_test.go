@@ -51,9 +51,11 @@ func record(t *testing.T, svc control.Service, op, id string, in control.Inciden
 	return out.Incident
 }
 
-func incidentOn(t *testing.T, svc control.Service, class, cause, target, host string) *control.Incident {
+// incidentOn opens the incident under key at generation g1.
+func incidentOn(t *testing.T, svc control.Service, key control.IncidentKey) *control.Incident {
 	t.Helper()
-	return record(t, svc, "incident-open", "", control.IncidentRequest{IncidentKey: control.IncidentKey{Class: class, Cause: cause, Target: target, Host: host, Generation: "g1"}})
+	key.Generation = "g1"
+	return record(t, svc, "incident-open", "", control.IncidentRequest{IncidentKey: key})
 }
 
 func act(key, target, mode string) control.IncidentRequest {
@@ -66,17 +68,17 @@ func incidentsInEveryState(t *testing.T, e Env, svc control.Service) {
 	repo := command(t, e, "repo", "add", "--title", "Demo", "--slug", "owner/demo", "--remote", "ssh://example.test/demo").Item
 	plan := command(t, e, "plan", "create", "--repo", repo.ID, "--title", "Feature", "--body", "Requirements").Item
 	task := command(t, e, "task", "create", "--repo", repo.ID, "--plan", plan.ID, "--title", "Task", "--body", "## Outcome\nWorks\n").Item
-	incidentOn(t, svc, "session", "idle", task.ID, "")
-	diagnosing := incidentOn(t, svc, "death", "crash", task.ID, "")
+	incidentOn(t, svc, control.IncidentKey{Class: "session", Cause: "idle", Target: task.ID})
+	diagnosing := incidentOn(t, svc, control.IncidentKey{Class: "death", Cause: "crash", Target: task.ID})
 	record(t, svc, "incident-round-start", diagnosing.ID, control.IncidentRequest{Round: &control.RecoveryRound{Key: "r1", Harness: "fake"}})
-	acting := incidentOn(t, svc, "host", "unreachable", "", "devbox")
+	acting := incidentOn(t, svc, control.IncidentKey{Class: "host", Cause: "unreachable", Host: "devbox"})
 	record(t, svc, "incident-action", acting.ID, act("x1", "devbox", "auto"))
-	verifying := incidentOn(t, svc, "host", "tmux-lost", "", "mac")
+	verifying := incidentOn(t, svc, control.IncidentKey{Class: "host", Cause: "tmux-lost", Host: "mac"})
 	record(t, svc, "incident-action", verifying.ID, act("x1", "mac", "auto"))
 	record(t, svc, "incident-apply", verifying.ID, control.IncidentRequest{Action: &control.RecoveryAction{Key: "x1"}})
-	escalated := incidentOn(t, svc, "merge", "checks-pending", task.ID, "")
+	escalated := incidentOn(t, svc, control.IncidentKey{Class: "merge", Cause: "checks-pending", Target: task.ID})
 	record(t, svc, "incident-escalate", escalated.ID, control.IncidentRequest{Reason: "no safe action"})
-	closed := incidentOn(t, svc, "cleanup", "overdue", task.ID, "")
+	closed := incidentOn(t, svc, control.IncidentKey{Class: "cleanup", Cause: "overdue", Target: task.ID})
 	record(t, svc, "incident-round-start", closed.ID, control.IncidentRequest{Round: &control.RecoveryRound{Key: "r1", Harness: "fake"}})
 	record(t, svc, "incident-round-end", closed.ID, control.IncidentRequest{Round: &control.RecoveryRound{Key: "r1", Outcome: "wait"}})
 	record(t, svc, "incident-action", closed.ID, act("x1", task.ID, "advise"))

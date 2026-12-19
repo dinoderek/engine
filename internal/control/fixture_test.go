@@ -91,6 +91,12 @@ func TestMigratingTheVersion6FixtureAnswersEveryReadAsBefore(t *testing.T) {
 		t.Fatal("legacy plan without gates cannot convert", out.Conversion)
 	}
 	ops[preview.Op] = true
+	// A version 6 server had no recovery incidents: a migrated store has
+	// none to show.
+	if got := call(t, s, op, Request{Op: "recovery-status"}).Recovery; len(got.Active)+len(got.Recent)+len(got.Budgets) != 0 {
+		t.Errorf("the migrated store shows incidents: %+v", got)
+	}
+	ops["recovery-status"] = true
 	for _, name := range readOps {
 		if !ops[name] && name != "overview" && name != "plan-detail" {
 			t.Errorf("the fixture has no %s read", name)
