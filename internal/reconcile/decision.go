@@ -76,6 +76,11 @@ func (v View) CheckDecision(inc control.Incident, p recovery.Policy, b recovery.
 		Target: t, Probe: a.Probe, Evidence: a.Evidence,
 		Reason: recovery.Clip(a.Reason, recovery.MaxAnswerText), Success: recovery.Clip(a.Success, recovery.MaxAnswerText),
 		NextCheck: b.Now.Add(time.Duration(a.NextCheck) * time.Minute)}
+	if d.Class == recovery.Limit && d.Action == recovery.Wait {
+		if reset := v.LimitReset(inc.Target); !reset.IsZero() {
+			d.NextCheck = reset
+		}
+	}
 	if t.Kind == recovery.HostTarget {
 		if a.Action == recovery.Resume && (b.Class != recovery.Death || inc.Cause != CauseHostLoss) {
 			return Decision{}, recovery.Reject(recovery.WrongTarget, "only a host-wide loss resumes host %s", t.ID)

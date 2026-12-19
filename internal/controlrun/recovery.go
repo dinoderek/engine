@@ -22,7 +22,7 @@ type RecoveryClass interface {
 	// Apply carries out decision d, in auto mode only. Every write it makes
 	// takes key as its request key, or one derived from it alone, so
 	// applying again after an uncertain end replays instead of acting twice.
-	Apply(c *Coordinator, d reconcile.Decision, key string) error
+	Apply(c *Coordinator, d reconcile.Decision, key string, v reconcile.View, cfg *hosts.Config) error
 	// Probe runs d's probe on d's target, reading only, with v the View d
 	// was decided on. It runs inside the pass, so it must return without
 	// waiting on a host call.
@@ -133,7 +133,7 @@ func (c *Coordinator) observeRecovery(tx *control.Tx, v reconcile.View, acts []r
 	for _, s := range sights {
 		c.state().sightings = append(c.state().sightings, sighting{Sighting: s, view: v})
 	}
-	return c.suppress(tx, sights, acts)
+	return c.suppress(tx, v, sights, acts)
 }
 
 // withhold marks the items of v whose dispatch an incident recovery
@@ -156,16 +156,27 @@ func (c *Coordinator) withhold(tx *control.Tx, v *reconcile.View) {
 	}
 }
 
-// suppress drops from acts the legacy actions of the sightings recovery
-// handles now (recovers).
-func (c *Coordinator) suppress(tx *control.Tx, sights []reconcile.Sighting, acts []reconcile.Action) []reconcile.Action {
+// suppress drops from acts the legacy actions of the sightings in v
+// recovery handles now (handlesSighting).
+func (c *Coordinator) suppress(tx *control.Tx, v reconcile.View, sights []reconcile.Sighting, acts []reconcile.Action) []reconcile.Action {
 	var handled []reconcile.Sighting
 	for _, s := range sights {
-		if c.recovers(tx, s.Observation.IncidentKey) {
+		if c.handlesSighting(tx, v, s.Observation) {
 			handled = append(handled, s)
 		}
 	}
 	return reconcile.Suppress(acts, handled)
+}
+
+// handlesSighting keeps the limit question and normal handling in advise
+// mode, where the diagnosis only adds a recommendation.
+func (c *Coordinator) handlesSighting(tx *control.Tx, v reconcile.View, o reconcile.Observation) bool {
+	if o.Class == string(recovery.Limit) {
+		t := v.ItemForLimit(o.Target)
+		return c.autoLimit(tx, t) || c.RecoveryPolicy().Class(recovery.Limit).Mode == recovery.Auto &&
+			v.LimitNeedsOperator(t.ID) && (t.Session == nil || !t.Session.LimitAsked)
+	}
+	return c.recovers(tx, o.IncidentKey)
 }
 
 // recovers reports whether recovery handles the incident keyed k now, in

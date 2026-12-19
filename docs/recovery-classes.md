@@ -1,6 +1,6 @@
 # Recovery classes
 
-> **Owns:** what each recovery class observes and does: recovery's restart, move and hold, and the merge, dispatch, host, death and server classes. **Not here:** the policy, incidents, budgets and loop that run them (`recovery-policy.md`), their decision points and legacy handling (`recovery-inventory.md`), a diagnosis's evidence (`recovery-diagnosis.md`).
+> **Owns:** what each recovery class observes and does: recovery's restart, move and hold, and the merge, dispatch, host, limit, death and server classes. **Not here:** the policy, incidents, budgets and loop that run them (`recovery-policy.md`), their decision points and legacy handling (`recovery-inventory.md`), a diagnosis's evidence (`recovery-diagnosis.md`).
 
 ## Restart, move and hold
 
@@ -10,10 +10,12 @@ transition under the action's key, verified by `View.Replaced`.
 
 - **Restart and move** end the running attempt `moved`, with the action's
   key, revoking its credential and keeping the item's state and merge queue
-  place. A restart keeps its host and harness; a move takes any other host.
+  place. A restart keeps its host and harness. A move takes another host,
+  or another harness on the same host for an unpinned subscription task
+  at a usage limit.
   Each refuses a held item, one waiting on the operator, a stopped plan, an
-  execution other than the decision's or not running, and a host the latest
-  pass did not read: recovery never moves blind. It also refuses when no
+  execution other than the decision's or already ended except at a usage
+  limit, a rejected API key, and a host the latest pass did not read. It also refuses when no
   host that answered could take the replacement by placement's verdict,
   slots aside. A planner only restarts, while its plan is approved, and
   resumes told to reuse the cards it made.
@@ -108,34 +110,57 @@ Like any paused host, it runs no diagnosis. The operator's pause, resume
 or move takes recovery's pause over, so recovery never lifts theirs, nor
 pauses the host again for that incident.
 
+## Limit
+
+One incident per execution follows subscription or named-key exhaustion,
+including far resets, repeated probes, a continued session still limited
+after 10 minutes, and a death at a limit. Death is recorded immediately
+and does not count as a crash. Failed probes carry their budget across
+restarts. A rejected key or a stuck continue calls for escalation.
+
+In auto, recovery replaces new limit questions and the legacy session
+actions while it handles the limit. An existing question stays with the
+operator. In advise, the initial single-task choice includes the
+recommendation once its first diagnosis ends. The session notice can
+carry advice for a group or where no choice is available.
+A wait on a known reset schedules that reset, even beyond the normal
+wait bound. A live resume rechecks the window and types once per reset.
+A dead attempt's resume authorizes dispatch in place, subject to the
+placement reset and probe rules. If recovery escalates, these rules can
+still start a probe in place. A refused launch keeps that destination.
+A planner stays on its host.
+
+A move requires a readable destination with a free slot, harness capacity
+and quota. A pinned harness stays pinned. Subscription sessions keep
+subscription billing, and keyed tasks keep their key and harness.
+The old writer is released and branch continuity checked through the
+replacement transition. Recovery verifies a live session that clears
+its limit or a replacement that claims work and runs clear of the limit.
+
 ## Death
 
 The death class (`internal/controlrun/death_recovery.go`) handles a
-claimed crash before the cap, an early death, an out-of-memory death, an
-upgrade death and a planner's first early death, once its attempt has
-ended as in legacy: one incident per attempt, and one per host and loss
-for a host-wide loss. The incident holds the item's next dispatch, its
-slot left to other items, until a decision releases it: `resume` as legacy
-places it (on a host incident, every item lost there), `restart` on the
-dead session's host and harness, `move` on another host, the one with the
-most available memory after an out-of-memory kill. `wait` backs off;
-`hold` holds a task as recovery's, settling the death: once the operator
-resumes it, legacy dispatches it. A host-wide loss is resumed or waited on
-as one, never item by item. A death on a host whose loss, burst or other
-event the host class handles is that class's: the death class leaves it to
-legacy, under the host's pause, and takes it only if it still waits once
-that incident escalates or closes. Advise releases it once a round ends,
-whatever it advised, and never pins placement. Released, the incident
-holds nothing and starts no round but on a new death near it, until the
-dispatch happens. The death's notice says recovery chooses, or in advise
-that the dispatch waits for its advice, instead of what comes next; an
-upgrade death keeps its engine-bug notice. A release is verified when a
-newer execution claims the work, on the dead host for a restart and off it
-for a move; a host's resume when nothing lost there still waits. A release
-still waiting for a slot at its next check fails, and the next round
-reassesses it. Crashes in a row, the cap, a second early death and a
-planner's stop are counted as in legacy across replacements, and never
-diagnosed.
+claimed crash before the cap, an early death, an out-of-memory or upgrade
+death and a planner's first early death, once legacy has recorded it: one
+incident per attempt, or per host and loss. The incident holds the item's
+next dispatch, its slot left to others, until a decision releases it:
+`resume` as legacy places it (for a loss, every item lost there, never one
+alone), `restart` on the dead session's host and harness, `move` to
+another host, after an out-of-memory kill the one with the most available
+memory. `wait` backs off; `hold` holds a task as recovery's and settles
+the death, so the operator's resume returns it to legacy. A death in a
+host event the host class handles is left to legacy, under the host's
+pause, unless it still waits once that incident escalates or closes.
+Advise releases the dispatch once a round ends and never pins placement.
+Released, the incident holds nothing and starts no round but on a new
+death near it. The death's notice says recovery chooses, or in advise that
+it waits for its advice; an upgrade death keeps its engine-bug notice. A
+release is verified when a newer execution claims the work, on the dead
+host for a restart and off it for a move; a loss's resume when nothing
+lost there still waits. A release still waiting for a slot at its next
+check fails, and the next round reassesses it. Crashes in a row, the cap,
+a second early death and a planner's stop count as in legacy across
+replacements, and are never diagnosed.
 
 ## Server
 

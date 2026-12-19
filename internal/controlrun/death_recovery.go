@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/dinoderek/engine/internal/control"
+	"github.com/dinoderek/engine/internal/hosts"
 	"github.com/dinoderek/engine/internal/reconcile"
 	"github.com/dinoderek/engine/internal/recovery"
 )
@@ -24,7 +25,7 @@ func DeathRecovery() RecoveryClass { return deathClass{} }
 // the next pass places the item as it says, and the item's thread records
 // why. A host's resume releases every item its loss holds, recorded on the
 // incident alone.
-func (deathClass) Apply(c *Coordinator, d reconcile.Decision, key string) error {
+func (deathClass) Apply(c *Coordinator, d reconcile.Decision, key string, _ reconcile.View, _ *hosts.Config) error {
 	switch d.Action {
 	case recovery.Hold:
 		return c.Replace(d, key)

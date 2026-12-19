@@ -6,6 +6,7 @@ import (
 	"strconv"
 
 	"github.com/dinoderek/engine/internal/control"
+	"github.com/dinoderek/engine/internal/hosts"
 	"github.com/dinoderek/engine/internal/reconcile"
 	"github.com/dinoderek/engine/internal/recovery"
 )
@@ -26,7 +27,7 @@ func HostRecovery() RecoveryClass { return hostClass{} }
 // from key, so applying again replays. A move the transition refuses (a
 // task held, waiting on the operator or with nowhere else to go) leaves
 // the task where it is.
-func (hostClass) Apply(c *Coordinator, d reconcile.Decision, key string) error {
+func (hostClass) Apply(c *Coordinator, d reconcile.Decision, key string, _ reconcile.View, _ *hosts.Config) error {
 	switch d.Action {
 	case recovery.Pause, recovery.Unpause:
 		return c.hostPause("recovery-"+string(d.Action), d, key)

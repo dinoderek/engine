@@ -36,9 +36,12 @@ func (c *Coordinator) view(tx *control.Tx, id string, fleet reconcile.Fleet) rec
 	fleet.Now, fleet.Limits = c.now(), control.HarnessLimits(tx)
 	fleet.Hosts = pausedHosts(tx, fleet.Hosts)
 	v := reconcile.View{Now: fleet.Now, Fleet: fleet, Root: withSession(tx, root, fleet)}
+	c.limitPlacement(tx, &v.Root)
 	tasks := Tasks(tx, id)
 	for _, t := range tasks {
-		v.Tasks = append(v.Tasks, withSession(tx, t, fleet))
+		item := withSession(tx, t, fleet)
+		c.limitPlacement(tx, &item)
+		v.Tasks = append(v.Tasks, item)
 	}
 	c.revive(tx, &v)
 	c.withhold(tx, &v)
@@ -105,7 +108,14 @@ func record(tx *control.Tx, item control.Item) reconcile.Item {
 		Vanished: control.Vanished(tx, item), Question: control.OwnQuestion(tx, item.ID), PlanHold: control.NewStartHold(tx, item.ID),
 		Stopped: current.Reason == control.EndStopped, Claimed: control.Claimed(tx, current), Resume: hadEarlierAttempt(tx, item.ID, ""), MergedAt: control.MergedAt(tx, item.ID), MergedHead: control.MergedHead(tx, item.ID),
 		Crashes: control.Crashes(tx, current)}
-	t.Refused, t.Moved = refusedSince(tx, item, current)
+	refused, predecessor := refusedSince(tx, item, current)
+	t.Refused = refused
+	switch {
+	case predecessor.Moved():
+		t.Moved = predecessor
+	case predecessor.Limited && predecessor.Reason == control.EndVanished:
+		t.PriorLimit = predecessor
+	}
 	if u, ok := tx.LatestUpdate(item.ID, control.KindIntegrated); ok && item.Integrated != nil && t.MergedAt.IsZero() {
 		t.MergedAt = u.At
 	}
@@ -131,16 +141,15 @@ func record(tx *control.Tx, item control.Item) reconcile.Item {
 
 // refusedSince is item's attempts that ended refused for their host's own
 // setup, and, when current ended refused or is still a reserved dispatch,
-// the move its dispatch followed: the newest attempt, from current back
-// through that run of refused ends, that the operator or recovery moved
-// (control.Attempt.Moved). A refused dispatch the
+// the attempt it follows through any config refusals. Its move or limit
+// resume still constrains where the next dispatch can go. A refused dispatch the
 // operator stopped or moved ends that run, and is no refusal of its host's
 // setup: its refusals were transient.
 func refusedSince(tx *control.Tx, item control.Item, current control.Attempt) ([]control.Attempt, control.Attempt) {
 	attempts := tx.AttemptsFor(item.ID)
 	slices.SortFunc(attempts, func(a, b control.Attempt) int { return control.Number(b.ID) - control.Number(a.ID) })
 	var refused []control.Attempt
-	var moved control.Attempt
+	var predecessor control.Attempt
 	following := current.Reason == control.EndRefused || current.State == "dispatching"
 	for _, at := range attempts {
 		earlier := control.Number(at.ID) <= control.Number(current.ID)
@@ -149,13 +158,10 @@ func refusedSince(tx *control.Tx, item control.Item, current control.Attempt) ([
 		case at.Reason == control.EndRefused && at.Ending == "":
 			refused = append(refused, at)
 		case following && earlier:
-			if at.Moved() {
-				moved = at
-			}
-			following = false
+			predecessor, following = at, false
 		}
 	}
-	return refused, moved
+	return refused, predecessor
 }
 
 // withSession is item's record with its current attempt's session, as the

@@ -83,6 +83,10 @@ func latestReset(ts []Item) int64 {
 // placement would pick it: not t's own pair, nor one with a limited
 // session, offered or not, nor, when offHost, any pair on t's host.
 func (f Fleet) room(t Item, offHost bool, limited map[pair][]Item) (host, harness string, ok bool) {
+	return f.pickLimitRoom(t, offHost, limited, func(h HostLoad, name string) bool { return h.limited(name) })
+}
+
+func (f Fleet) pickLimitRoom(t Item, offHost bool, limited map[pair][]Item, blocked func(HostLoad, string) bool) (host, harness string, ok bool) {
 	w := want(t)
 	if offHost {
 		w.Avoid = t.Current.Host
@@ -98,13 +102,13 @@ func (f Fleet) room(t Item, offHost bool, limited map[pair][]Item) (host, harnes
 	}
 	for _, name := range names {
 		// Moving within its own harness frees the slot it starts in.
-		if name != t.Current.Harness && running[name] >= f.Caps[name] {
+		if (name != t.Current.Harness || t.Current.State == "ended") && running[name] >= f.Caps[name] {
 			continue
 		}
 		fits, _, _, _ := f.fits(w, name, map[pair]bool{})
 		fits = slices.DeleteFunc(fits, func(h HostLoad) bool {
 			_, busy := limited[pair{h.Name, name}]
-			return busy || h.limited(name) || h.Name == t.Current.Host && name == t.Current.Harness
+			return busy || blocked(h, name) || h.Name == t.Current.Host && name == t.Current.Harness
 		})
 		if best, found := pick(fits, free, f.heavy(w), false); found {
 			return best.Name, name, true
@@ -117,7 +121,11 @@ func (f Fleet) room(t Item, offHost bool, limited map[pair][]Item) (host, harnes
 // usage limit, whoever its session is: a planner's, a held task's or one of
 // a plan not coordinated.
 func (h HostLoad) limited(harness string) bool {
+	return h.limitedUsing(harness, "")
+}
+
+func (h HostLoad) limitedUsing(harness, key string) bool {
 	return slices.ContainsFunc(h.Status.Windows, func(w hostops.Window) bool {
-		return w.APIKeyName == "" && w.Harness == harness && w.AtLimit()
+		return w.APIKeyName == key && w.Harness == harness && w.AtLimit()
 	})
 }

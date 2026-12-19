@@ -250,6 +250,8 @@ type Want struct {
 	// Memory prefers the host with the most memory available, as a move
 	// after an OOM kill does.
 	Memory bool
+	// LimitMove requires a healthy destination through redispatch.
+	LimitMove bool
 	// Refused are the item's attempts that ended control.EndRefused for its
 	// host's own setup, not the operator's stop or move (control.Attempt.Ending):
 	// placement avoids each one's host and harness for control.RefusedHold

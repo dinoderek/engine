@@ -158,8 +158,9 @@ is never itself an incident.
   calls still running, even of closed incidents, or no such host, the round
   is unavailable. A later pass collects the reply, or gives up a minute
   after `diagnosis_seconds`.
-- **Decisions.** `wait` and `probe` set the next check; `advise`
-  recommends. `auto` rechecks the policy, coordination, attempt and run,
+- **Decisions.** `wait` and `probe` set the next check. A known limit reset
+  is authoritative and may exceed the normal bound. `advise` recommends.
+  `auto` rechecks the policy, coordination, attempt and run,
   operator stops, questions and hard stops, the host's read and the class's
   checks, then records the intent, passes the apply check and applies under
   the action's key. A failed recheck supersedes the round until the
@@ -168,7 +169,7 @@ is never itself an incident.
   unmet at the next check, the action fails.
 - **Escalate** once on a spent budget, an invalid or escalating answer, or
   no diagnosis: no host, a failure, a timeout or a restart. The legacy
-  handling resumes; recovery only observes. A spent budget tells the
+  handling resumes within the class's safeguards. A spent budget tells the
   operator once until progress resets it, however many incidents its
   subject opens, and a new one's legacy handling keeps acting.
 - **Restart.** An intent is rechecked and applied, or its incident closes

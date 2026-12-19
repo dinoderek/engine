@@ -24,6 +24,12 @@ func (c *Coordinator) decided(s incidentStep, key string, d diagnosis, dec recon
 		return
 	}
 	if dec.Mode == recovery.Advise {
+		if dec.Class == recovery.Limit {
+			if why := s.rc.Recheck(s.v, dec); why != "" {
+				c.endRound(inc.ID, key, "superseded: "+why, cost, dec.NextCheck)
+				return
+			}
+		}
 		c.endRound(inc.ID, key, "proposed "+what, cost, dec.NextCheck)
 		c.propose(inc, key, dec)
 		return
@@ -107,7 +113,7 @@ func (c *Coordinator) settle(s incidentStep, a control.RecoveryAction) {
 // carryOut has the class apply d under the action's key. A failure settles
 // the action as failed, for the next pass to reassess.
 func (c *Coordinator) carryOut(s incidentStep, a control.RecoveryAction, d reconcile.Decision) {
-	if err := s.rc.Apply(c, d, a.Key); err != nil {
+	if err := s.rc.Apply(c, d, a.Key, s.v, s.r.cfg); err != nil {
 		c.settled(s.inc, a, false, "applying it failed: "+err.Error())
 		return
 	}
@@ -230,6 +236,9 @@ func (c *Coordinator) escalateSpent(inc control.Incident, why string, b control.
 // escalateAs is escalate, telling the operator once per notice key.
 func (c *Coordinator) escalateAs(inc control.Incident, why, key string) {
 	subject := cmp.Or(inc.Target, "host "+inc.Host)
+	if inc.Class == string(recovery.Limit) {
+		why = control.Paragraphs(inc.Evidence.Summary, why)
+	}
 	lead := fmt.Sprintf("Recovery hands its %s incident %s on %s (%s) back to you.", inc.Class, inc.ID, subject, inc.Cause)
 	detail := control.Paragraphs("Why: "+recovery.Clip(why, 600),
 		fmt.Sprintf("It ran %d diagnoses and recorded %d actions. Engine's usual handling of it resumes, and recovery only watches until it clears.",
