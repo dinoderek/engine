@@ -59,6 +59,10 @@ missing from `hosts.toml` is always refused.
 
 ## dispatch
 
+Outside legacy, the dispatch class handles repeated refusals, an uncertain
+or stale reservation and a held ready task (`recovery-policy.md`,
+"Dispatch").
+
 - **Refused for setup:** ended; the pair avoided for `RefusedHold` (10m);
   one notice per pair and reason.
 - **Refused otherwise:** relaunched every pass; a notice after 30m; a

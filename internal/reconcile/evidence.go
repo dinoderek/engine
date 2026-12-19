@@ -49,7 +49,9 @@ func (v View) Evidence(inc control.Incident, p recovery.Policy, in EvidenceInput
 		switch t.Kind {
 		case recovery.ItemTarget:
 			it, _ := v.recoveryItem(t.ID)
-			b.Items = append(b.Items, itemEv(it))
+			ev := itemEv(it)
+			ev.Dispatch = v.dispatchEv(it)
+			b.Items = append(b.Items, ev)
 			b.Sessions = appendSession(b.Sessions, it)
 			b.Windows = append(b.Windows, v.sessionReset(it)...)
 		case recovery.HostTarget:

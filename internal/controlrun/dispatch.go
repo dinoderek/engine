@@ -112,7 +112,8 @@ func (c *Coordinator) launch(tx *control.Tx, at control.Attempt, credential stri
 
 // refused records the host's refusal of at's launch on the attempt. A
 // task's launch refused for the host's own setup ends there. Other refusals
-// are retried each pass, and the server records any notice with the refusal.
+// are retried each pass, and the server records any notice with the
+// refusal, unless recovery handles them.
 func (c *Coordinator) refused(item control.Item, at control.Attempt, version int, refused *hostops.RefusedError) {
 	reason := refused.Reason
 	end := refused.Config()
@@ -123,7 +124,8 @@ func (c *Coordinator) refused(item control.Item, at control.Attempt, version int
 		}
 		end = end && !at.Launching && !at.Unresolved
 	}
-	_, err := c.Service.Refused(control.Refusal{Attempt: at.ID, Version: version, Reason: reason, Cause: refused.Cause, End: end})
+	_, err := c.Service.Refused(control.Refusal{Attempt: at.ID, Version: version, Reason: reason, Cause: refused.Cause, End: end,
+		Recovered: c.recoversRefusal(item.ID, at)})
 	if err != nil {
 		c.log("record the refusal of %s: %v", at.ID, err)
 	}
@@ -462,23 +464,11 @@ func (c *Coordinator) ConfirmEnded(id string) error {
 	return refuseReconcile("dispatch outcome is unknown; no matching host run record")
 }
 
-// dispatchGone confirms that a dispatching attempt left nothing on its host:
-// no window of its name, live or dead, and no run record of its run.
+// dispatchGone confirms that a dispatching attempt left nothing on its host
+// (reconcile.DispatchLeftNothing).
 func dispatchGone(status hostops.Status, name string, at control.Attempt) error {
-	for _, w := range status.Windows {
-		if w.Name == name {
-			return refuseReconcile("dispatch has not completed: host %s has a window %s", at.Host, name)
-		}
-	}
-	for _, r := range status.Runs {
-		if r.Record.RunID != at.RunID {
-			continue
-		}
-		if _, window, _ := strings.Cut(r.Record.Tmux, ":"); window == "" {
-			return refuseReconcile("host %s has an incomplete run record for %s, which a spawn that died before its window left; "+
-				"once no window %s is open, remove %s on the host and reconcile again", at.Host, at.RunID, name, r.Dir)
-		}
-		return refuseReconcile("dispatch has not completed: host %s has a run record for %s", at.Host, at.RunID)
+	if why := reconcile.DispatchLeftNothing(status.Windows, status.Runs, name, at); why != "" {
+		return refuseReconcile("%s", why)
 	}
 	return nil
 }

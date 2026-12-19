@@ -1,6 +1,6 @@
 # Recovery policy
 
-> **Owns:** the `[recovery]` table of `hosts.toml` and its reload; the incident lifecycle; the recovery loop; the merge class; and `engine recovery status`. **Not here:** the decision points by class and their legacy handling (`recovery-inventory.md`), how the operator recovers by hand (`recovery.md`), a diagnosis's evidence and decisions (`recovery-diagnosis.md`), the rest of `hosts.toml` (`hosts-and-sessions.md`), what each signal means (`session-signals.md`), the records' API and storage rules (`control-server.md`).
+> **Owns:** the `[recovery]` table of `hosts.toml` and its reload; the incident lifecycle; the recovery loop; the merge and dispatch classes; and `engine recovery status`. **Not here:** the decision points by class and their legacy handling (`recovery-inventory.md`), how the operator recovers by hand (`recovery.md`), a diagnosis's evidence and decisions (`recovery-diagnosis.md`), the rest of `hosts.toml` (`hosts-and-sessions.md`), what each signal means (`session-signals.md`), the records' API and storage rules (`control-server.md`).
 
 ## Policy
 
@@ -196,6 +196,27 @@ task requested the merge again at another reviewed head. Verification
 resets the budget, so a reading back within bounds, a request at the same
 head, a rework's return to running or a new attempt never counts. After
 an escalation, the next call or sweep refuses or releases as in legacy.
+
+## Dispatch
+
+The dispatch class (`internal/controlrun/dispatch_class.go`) keys one
+incident per cause, item and attempt: `dispatch-refused`, a dispatch its
+host refused for 10 minutes, a planner's too; `launch-uncertain`, a launch
+of unknown outcome for 10 minutes; `reservation-stale`, a reservation
+neither launched nor replayed for 10 minutes; and, at once, `start-held`,
+a ready task nothing could take with every slot free, or only a pair that
+cannot launch it or refused it for its setup.
+
+Meanwhile the 30-minute refusal notice, the refused-launch question and
+the no-host notice wait; retries, replays and per-error notices go on.
+`probe` reads the pass's host status, readiness or run record. `reassign`
+ends a task's reserved dispatch, with no launch in flight or unresolved,
+as a setup refusal does: placement avoids the pair for `RefusedHold` and
+places the task by its usual rules, so another pair must be able to take
+it. `reconcile` ends a task's reserved dispatch vanished by `engine
+attempt reconcile`'s rule, on the pass's read and a fresh one. Neither
+touches a planner's; an unknown outcome never starts a second worker.
+Only the item's start verifies either.
 
 ## Status
 
