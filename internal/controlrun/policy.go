@@ -2,6 +2,7 @@ package controlrun
 
 import (
 	"fmt"
+	"sync/atomic"
 	"time"
 
 	"github.com/dinoderek/engine/internal/control"
@@ -22,6 +23,9 @@ type recoveryPolicy struct {
 	since   time.Time
 	// alerted holds the alert keys sent in the current run of errors.
 	alerted map[string]bool
+	// view holds the control.RecoveryPolicyStatus the last read published
+	// for the recovery-status op, which runs beside the pass loop.
+	view atomic.Value
 }
 
 // RecoveryPolicy is the effective recovery policy: the last valid
@@ -34,11 +38,51 @@ func (c *Coordinator) RecoveryPolicy() recovery.Policy {
 	return c.recovery.policy
 }
 
+// RecoveryStatus is the policy the coordinator holds and what its last read
+// of the [recovery] table said, for the recovery-status op. Unlike
+// RecoveryPolicy it is safe beside the pass loop. Before a read it is
+// recovery.Off, unread.
+func (c *Coordinator) RecoveryStatus() control.RecoveryPolicyStatus {
+	if view, ok := c.recovery.view.Load().(control.RecoveryPolicyStatus); ok {
+		return view
+	}
+	return policyStatus(recovery.Off())
+}
+
+// publishPolicy shows the recovery-status op what the pass loop now holds.
+func (c *Coordinator) publishPolicy() {
+	p := &c.recovery
+	view := policyStatus(c.RecoveryPolicy())
+	view.Read, view.Error, view.LastGood = true, p.failing, p.failing != "" && p.good
+	if p.failing != "" {
+		view.ErrorSince = p.since.UTC()
+	}
+	p.view.Store(view)
+}
+
+// policyStatus is p in the recovery policy's strings.
+func policyStatus(p recovery.Policy) control.RecoveryPolicyStatus {
+	out := control.RecoveryPolicyStatus{Revision: p.Revision, Mode: string(p.Mode)}
+	for _, b := range recovery.Bounds {
+		out.Limits = append(out.Limits, control.RecoveryLimit{Key: b.Key, Value: p.Limit(b.Key)})
+	}
+	for _, class := range recovery.Classes {
+		cp := p.Class(class)
+		row := control.RecoveryClassPolicy{Class: string(class), Mode: string(cp.Mode), Actions: []string{}}
+		for _, a := range cp.Actions {
+			row.Actions = append(row.Actions, string(a))
+		}
+		out.Classes = append(out.Classes, row)
+	}
+	return out
+}
+
 // reloadPolicy takes the policy a successful read of hosts.toml states. An
 // invalid [recovery] table keeps the last good policy, or recovery.Off before
 // one, and tells the operator once per distinct error in each run of
 // errors: fixing the table ends the run, so breaking it again alerts again.
 func (c *Coordinator) reloadPolicy(cfg *hosts.Config) {
+	defer c.publishPolicy()
 	p := &c.recovery
 	if cfg.RecoveryErr == nil {
 		if !p.good || p.policy.Revision != cfg.Recovery.Revision || p.failing != "" {

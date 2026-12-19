@@ -22,6 +22,8 @@ type Service struct {
 	Observe func(attempt string) Observation
 	// Hosts reads the coordinator's latest pass over the hosts; nil reports none.
 	Hosts func() HostStatus
+	// RecoveryPolicy reads the policy the coordinator holds; nil reports none.
+	RecoveryPolicy func() RecoveryPolicyStatus
 	// CheckAPIKey checks a task's selection of a named API key for its
 	// harness against the fleet config; nil refuses every selection. A
 	// *Problem it returns keeps its status; any other error is a 400.
@@ -45,7 +47,7 @@ func (s Service) now() time.Time {
 }
 
 // readOps change no record: each runs on a view, beside the others.
-var readOps = []string{"conversion-preview", "get", "list", "plan-view", "updates", "inbox", "attempts", "merge-queue", "session-view", "host-status", "overview", "plan-detail"}
+var readOps = []string{"conversion-preview", "get", "list", "plan-view", "updates", "inbox", "attempts", "merge-queue", "session-view", "host-status", "recovery-status", "overview", "plan-detail"}
 
 // Execute deduplicates successful writes by actor and caller-supplied request key.
 func (s Service) Execute(a Actor, r Request) (Response, error) {
@@ -195,6 +197,8 @@ func (s Service) apply(tx *Tx, a Actor, r Request) (Response, error) {
 		return s.planDetail(tx, a, r.ID)
 	case "host-status":
 		return s.hostStatus(a)
+	case "recovery-status":
+		return s.recoveryStatus(tx, a)
 	case "get", "list", "attempts":
 		return s.readItems(tx, a, r)
 	case "updates", "inbox", "say", "ask", "reply", "ack", "resolve":

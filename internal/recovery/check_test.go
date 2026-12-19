@@ -104,6 +104,11 @@ func TestPolicyNarrowedAfterTheBundleRejects(t *testing.T) {
 	if got := reason(check(b, later, answerOf(map[string]any{"action": "restart"}))); got != NotPermitted {
 		t.Fatalf("reason %q", got)
 	}
+	// A lower max_wait_minutes binds a bundle built before it.
+	shorter := Effective(Settings{Mode: Auto, Limits: map[string]int{MaxWaitMinutes: 10}})
+	if got := reason(check(b, shorter, answerOf(map[string]any{"next_check_minutes": 15}))); got != TooLate {
+		t.Fatalf("reason %q", got)
+	}
 	// An action the bundle did not offer stays refused when the policy widens.
 	b.Allowed = []Action{Wait, Escalate}
 	if got := reason(check(b, auto(), answerOf(map[string]any{"action": "wake"}))); got != NotPermitted {
@@ -126,13 +131,13 @@ func TestNextCheckMayWaitForALaterWindow(t *testing.T) {
 	if got := reason(check(b, auto(), answerOf(map[string]any{"next_check_minutes": 180}))); got != TooLate {
 		t.Fatalf("an uncited reset: %q", got)
 	}
-	if !b.CheckBy(cited).Equal(now.Add(3*time.Hour)) || !b.CheckBy([]string{"maintenance"}).Equal(now.Add(time.Hour)) {
-		t.Fatalf("check by %s", b.CheckBy(cited))
+	if !b.CheckBy(cited, auto()).Equal(now.Add(3*time.Hour)) || !b.CheckBy([]string{"maintenance"}, auto()).Equal(now.Add(time.Hour)) {
+		t.Fatalf("check by %s", b.CheckBy(cited, auto()))
 	}
 	// A window already past allows nothing beyond the bound.
 	b.Windows = []Window{{Ref: "old", Until: now.Add(-time.Hour)}}
-	if !b.CheckBy([]string{"old"}).Equal(now.Add(30 * time.Minute)) {
-		t.Fatalf("check by %s", b.CheckBy([]string{"old"}))
+	if !b.CheckBy([]string{"old"}, auto()).Equal(now.Add(30 * time.Minute)) {
+		t.Fatalf("check by %s", b.CheckBy([]string{"old"}, auto()))
 	}
 }
 

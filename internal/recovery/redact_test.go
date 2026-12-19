@@ -32,6 +32,7 @@ func TestRedactRemovesCredentials(t *testing.T) {
 		{"url credentials", "fetch https://user:hunter2hunter2@github.com/x.git", "hunter2hunter2"},
 		{"oauth url", "remote https://oauth2:glpat-abcdefghij@gitlab.com/x", "glpat-abcdefghij"},
 		{"private key", "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXk\n-----END OPENSSH PRIVATE KEY-----", "b3BlbnNzaC1rZXk"},
+		{"key tail", "AAAB3NzaC1yc2EAAAADAQAB\nQ29udGludWVk\n-----END RSA PRIVATE KEY-----\n$ ls", "Q29udGludWVk"},
 		{"unterminated key", "-----BEGIN RSA PRIVATE KEY-----\nMIIEpAIBAAKCAQEA", "MIIEpAIBAAKCAQEA"},
 		{"key file", "reading /home/dino/.config/anthropic-api-key failed", "anthropic-api-key"},
 		{"home key file", "cat ~/.config/openai-api-key", "openai-api-key"},

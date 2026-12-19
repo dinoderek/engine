@@ -1,6 +1,6 @@
 # Recovery policy
 
-> **Owns:** the `[recovery]` table of `hosts.toml` and its reload; the inventory of recovery decision points by class; the incident lifecycle; and a diagnosis's evidence and decision contract. **Not here:** how the operator recovers by hand (`recovery.md`), the rest of `hosts.toml` (`hosts-and-sessions.md`), what each signal means (`session-signals.md`), the records' API and storage rules (`control-server.md`).
+> **Owns:** the `[recovery]` table of `hosts.toml` and its reload; the inventory of recovery decision points by class; the incident lifecycle; and `engine recovery status`. **Not here:** how the operator recovers by hand (`recovery.md`), a diagnosis's evidence and decisions (`recovery-diagnosis.md`), the rest of `hosts.toml` (`hosts-and-sessions.md`), what each signal means (`session-signals.md`), the records' API and storage rules (`control-server.md`).
 
 ## Policy
 
@@ -134,27 +134,15 @@ crash loop cannot reset them. A round start or an action may carry a limit,
 refused once spent. Only `incident-progress`, recorded when a success
 signal is met, resets them.
 
-## Diagnosis
+## Status
 
-`internal/recovery` holds the contract; `internal/reconcile` applies it.
-
-**Evidence** is one JSON bundle per round: the incident, its earlier
-rounds and actions and budget, and per target its item and attempt,
-session observation and host; recent updates; and results of the
-class's named read-only probes (`recovery.Probes`). Each entry has a `ref`.
-Logs, screens, update bodies and probe output sit in `untrusted` fields:
-data, the prompt says. Text is redacted of tokens, keys, secret values and
-credential paths, and cut to its field's bound; logs, old entries,
-then other text, are cut toward `MaxBundleBytes`. Targets come from records only:
-the incident's item, its host (or the item's attempt's) when `hosts.toml`
-lists it, and a host incident's running items in the View.
-
-**A decision** is exactly the schema's fields. It is rejected, with a
-reason, for anything more or less, an action the class or the current policy
-lacks, a target, reference or probe not in the bundle, a next check past
-`max_wait_minutes` and every window it cites, a closed incident, or a
-target item that moved. Attempt, run and host come from the View; the
-prompt and schema are versioned by `PromptVersion`.
+Operator-only `engine recovery status [--json]` shows the policy the running
+coordinator holds, not a parse of the caller's file: its revision, global
+and class modes, actions and bounds, and whether it is the last good one
+after an error, or legacy because no read was valid or none has run yet. Then the open incidents
+and the ten most recently closed, with rounds, actions, outcomes and the
+budgets they count against. One `recovery-status` read transaction answers
+it; no host is contacted.
 
 ## Inventory
 
