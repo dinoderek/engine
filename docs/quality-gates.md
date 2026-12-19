@@ -31,7 +31,7 @@ whose absence would skip tests, and require Chromium.
 | `versions` | the version pins agree | `docs/versions.md` |
 | `docs-check` | the doc rules below | `scripts/doc-budgets.tsv` |
 | `harness-names` | no string literal or identifier names a harness outside the adapters | `scripts/lanes.tsv` (flags) |
-| `race` (extra) | the whole test suite passes under the race detector | `scripts/lanes.tsv` (`-timeout`) |
+| `race` (extra) | the tests pass under the race detector: nightly every package's; off CI, `./dev test for --diff` adds it on a change to concurrent code (`change-gates.md`) | `scripts/lanes.tsv` (`-timeout`) |
 
 `imports` checks only layers (the compiler rejects cycles), on non-test
 imports of files built on the host OS. A rule whose importer or target matches no package fails the lane.
