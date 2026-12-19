@@ -13,11 +13,14 @@ kept run's after delivery, failing for `ReleaseFailWait`; and
 name on a host that answered that none of its attempts owns.
 
 While recovery handles a session's stall, its release or notice waits; a
-kept run's retries and notices wait too; and so, for a stall or an
-orphan, does the done plan's stop. An item waiting on the operator's
-answer, or stopped, is left to legacy, and a session at a usage limit to
-the limit class. Failures are remembered in process, so a
+kept run's retries and notices wait too; and so, for any cause but a
+kept release, does the done plan's stop. An item waiting on the
+operator's answer, or stopped, is left to legacy, and a session at a
+usage limit to the limit class. Failures are remembered in process, so a
 restart, or a gap in retries before the wait is reached, starts it again.
+The evidence holds no check of the run's work: a diagnosis learns of
+unique work from a retry that refused, so preserving it takes a second
+intervention.
 
 `retry-cleanup` first asks the run's host to check its work
 (`check-work`) and releases nothing while it holds uncommitted changes,
