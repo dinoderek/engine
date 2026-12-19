@@ -3,6 +3,7 @@ package recovery
 import (
 	"regexp"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -10,8 +11,9 @@ import (
 const Redacted = "[redacted]"
 
 // secretPatterns match credentials as they appear in logs and screens:
-// private key blocks, provider tokens, bearer and basic headers, JWTs,
-// a secret-named key's value, and paths to credential files.
+// private key blocks, provider tokens, bearer and basic headers, URL
+// credentials, a secret-named option's or key's value, and paths to
+// credential files.
 var secretPatterns = []*regexp.Regexp{
 	regexp.MustCompile(`(?s)-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----.*?(?:-----END [A-Z0-9 ]*PRIVATE KEY-----|\z)`),
 	regexp.MustCompile(`\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})`),
@@ -22,6 +24,8 @@ var secretPatterns = []*regexp.Regexp{
 	regexp.MustCompile(`\b[0-9]{8,10}:[A-Za-z0-9_-]{35}\b`),
 	regexp.MustCompile(`\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}`),
 	regexp.MustCompile(`(?i)\b(?:bearer|basic|token)\s+[A-Za-z0-9._~+/=-]{16,}`),
+	regexp.MustCompile(`(?i)\b[a-z][a-z0-9+.-]*://[^/\s:@]+:[^/\s@]+@`),
+	regexp.MustCompile(`(?i)--?[a-z0-9-]*(?:api[_-]?key|token|secret|passw(?:or)?d)[a-z0-9-]*[ =]+["']?[^\s"']+`),
 	regexp.MustCompile(`(?i)\b[A-Za-z0-9_.-]*(?:api[_-]?key|token|secret|passw(?:or)?d|credential|auth)[A-Za-z0-9_.-]*["']?\s*[:=]\s*["']?[^\s"',;]+`),
 	regexp.MustCompile(`(?i)(?:~|\$HOME|/)[^\s"'<>:]*/(?:\.ssh/[^\s"'<>]+|\.netrc|\.git-credentials|[^\s"'<>/]*(?:api-key|apikey|token|secret|credential|password)[^\s"'<>/]*|[^\s"'<>/]+\.(?:pem|key|p12))`),
 }
@@ -75,8 +79,8 @@ func cutAt(s string, i int, up bool) int {
 	return i
 }
 
-// plain reports whether s holds no control characters, which no answer
-// field needs.
+// plain reports whether s holds no control or format characters, such as
+// bidirectional overrides, which no answer field needs.
 func plain(s string) bool {
-	return !strings.ContainsFunc(s, func(r rune) bool { return r < 0x20 || r == 0x7f })
+	return !strings.ContainsFunc(s, func(r rune) bool { return unicode.In(r, unicode.Cc, unicode.Cf) })
 }

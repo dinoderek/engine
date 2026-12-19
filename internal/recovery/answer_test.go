@@ -103,6 +103,8 @@ func TestParseAnswerRejections(t *testing.T) {
 		{"empty ref", answerOf(map[string]any{"evidence": []string{""}}), InvalidField},
 		{"long reason", answerOf(map[string]any{"reason": long}), InvalidField},
 		{"control characters", answerOf(map[string]any{"success_signal": "ok\x1b[2J"}), InvalidField},
+		{"c1 control", answerOf(map[string]any{"reason": "ok\u009b2J"}), InvalidField},
+		{"bidi override", answerOf(map[string]any{"reason": "ok \u202eevil"}), InvalidField},
 		{"fractional minutes", answerOf(map[string]any{"next_check_minutes": 1.5}), InvalidField},
 		{"minutes as text", answerOf(map[string]any{"next_check_minutes": "15"}), InvalidField},
 		{"no minutes", answerOf(map[string]any{"next_check_minutes": 0}), InvalidField},

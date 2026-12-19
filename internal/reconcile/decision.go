@@ -39,7 +39,8 @@ type Decision struct {
 // bundle of another incident or class, any answer ParseAnswer or b.Check
 // rejects, a target no longer one by the records, and an item target whose
 // version or attempt moved since b was built. The answer never supplies
-// an argument: the decision's come from the View.
+// an argument: the decision's come from the View. Its reason and success
+// signal are redacted, as they are recorded and shown.
 func (v View) CheckDecision(inc control.Incident, p recovery.Policy, b recovery.Bundle, answer string) (Decision, error) {
 	switch {
 	case inc.State == control.IncidentClosed:
@@ -59,7 +60,7 @@ func (v View) CheckDecision(inc control.Incident, p recovery.Policy, b recovery.
 		return Decision{}, recovery.Reject(recovery.UnknownTarget, "%s is no longer a target of incident %s", t.Ref, inc.ID)
 	}
 	d := Decision{Incident: inc.ID, Class: b.Class, Mode: p.Class(b.Class).Mode, Action: a.Action, Target: t,
-		Probe: a.Probe, Evidence: a.Evidence, Reason: a.Reason, Success: a.Success,
+		Probe: a.Probe, Evidence: a.Evidence, Reason: recovery.Redact(a.Reason), Success: recovery.Redact(a.Success),
 		NextCheck: b.Now.Add(time.Duration(a.NextCheck) * time.Minute)}
 	if t.Kind == recovery.HostTarget {
 		d.Host = t.ID
@@ -82,6 +83,8 @@ func evidenceMoved(b recovery.Bundle, it Item) bool {
 
 // Recorded is the decision as the incident's action to record under key,
 // for the round named round: a proposal in advise mode, else an intent.
+// A wait, probe or escalate is a round's outcome instead, never an action:
+// the probe it names is Probe.
 func (d Decision) Recorded(key, round string) control.RecoveryAction {
 	return control.RecoveryAction{Key: key, Round: round, Action: string(d.Action), Target: d.Target.ID,
 		Reason: d.Reason, Evidence: slices.Clone(d.Evidence), Success: d.Success, NextCheck: d.NextCheck,

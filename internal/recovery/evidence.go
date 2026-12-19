@@ -127,6 +127,8 @@ type ItemEv struct {
 	// MergeHead is the head its merge request names.
 	MergeHead string   `json:"merge_head,omitempty"`
 	Blocked   []string `json:"blocked_on,omitempty"`
+	// Untrusted is the end of the attempt's pane log when its window died.
+	Untrusted string `json:"untrusted,omitempty"`
 }
 
 // SessionEv is what the host shows of an item's session.

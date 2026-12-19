@@ -22,6 +22,10 @@ func TestRedactRemovesCredentials(t *testing.T) {
 		{"env assignment", "ENGINE_TOKEN=s3cr3tvalue next", "s3cr3tvalue"},
 		{"json key", `{"api_key": "hunter2hunter2"}`, "hunter2"},
 		{"password", "password: correct-horse", "correct-horse"},
+		{"password option", "mysql --password hunter2xyz -h db", "hunter2xyz"},
+		{"token option", "gh auth login --with-token=abcdefgh1234", "abcdefgh1234"},
+		{"url credentials", "fetch https://user:hunter2hunter2@github.com/x.git", "hunter2hunter2"},
+		{"oauth url", "remote https://oauth2:glpat-abcdefghij@gitlab.com/x", "glpat-abcdefghij"},
 		{"private key", "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXk\n-----END OPENSSH PRIVATE KEY-----", "b3BlbnNzaC1rZXk"},
 		{"unterminated key", "-----BEGIN RSA PRIVATE KEY-----\nMIIEpAIBAAKCAQEA", "MIIEpAIBAAKCAQEA"},
 		{"key file", "reading /home/dino/.config/anthropic-api-key failed", "anthropic-api-key"},
@@ -116,7 +120,8 @@ func TestBoundedFitsTheWholeBundle(t *testing.T) {
 	}
 	b.Items, b.Hosts = nil, nil
 	for i := range maxEntries {
-		b.Items = append(b.Items, ItemEv{Ref: fmt.Sprintf("item:t%d", i), Title: strings.Repeat("t", 900), EndedFor: strings.Repeat("e", 900)})
+		b.Items = append(b.Items, ItemEv{Ref: fmt.Sprintf("item:t%d", i), Title: strings.Repeat("t", 900), EndedFor: strings.Repeat("e", 900),
+			Untrusted: strings.Repeat("x", 5000)})
 		b.Hosts = append(b.Hosts, HostEv{Ref: fmt.Sprintf("host:h%d", i), Untrusted: strings.Repeat("h", 900)})
 	}
 	for range maxRefsEv {
@@ -125,21 +130,49 @@ func TestBoundedFitsTheWholeBundle(t *testing.T) {
 		b.Incident.Actions = append(b.Incident.Actions, ActionEv{Result: strings.Repeat("a", 900)})
 	}
 	b.Incident.Summary = strings.Repeat("s", 9000)
-	for i := range maxTargets {
-		b.Targets = append(b.Targets, NewTarget(ItemTarget, fmt.Sprintf("%020d", i)))
-	}
 	got := b.Bounded()
 	data, _ := json.Marshal(got)
 	if len(data) > MaxBundleBytes {
 		t.Fatalf("%d bytes, cut %v", len(data), got.Cut)
 	}
 	cut := strings.Join(got.Cut, ",")
-	for _, want := range []string{"session logs to 256 bytes", "oldest updates", "oldest probe results", "session text", "earlier actions"} {
+	for _, want := range []string{"logs to 256 bytes", "oldest updates", "oldest probe results", "session text", "earlier actions"} {
 		if !strings.Contains(cut, want) {
 			t.Errorf("cut %v lacks %q", got.Cut, want)
 		}
 	}
 	if len(got.Updates) != minUpdates {
 		t.Errorf("%d updates kept", len(got.Updates))
+	}
+}
+
+func TestBoundedNeverExceedsTheBoundNearIt(t *testing.T) {
+	base := bundle(Host, auto())
+	for i := range maxUpdates {
+		base.Updates = append(base.Updates, UpdateEv{Ref: fmt.Sprintf("update:%d", i), Untrusted: strings.Repeat("u", 590)})
+	}
+	// Redaction is slow under the race detector: clip once, then fit
+	// bundles whose size sweeps, byte by byte, past the bound, and past
+	// it again by about one update, where the first update is dropped and
+	// what notes the drop must still fit.
+	base = base.clipped()
+	over, update := MaxBundleBytes-base.size(), sizeOf(base.Updates[0])
+	dropped := 0
+	for pad := over - 50; pad < over+update+50; pad++ {
+		if pad == over+50 {
+			pad = over + update - 100
+		}
+		b := base
+		b.Incident.Refs = []string{strings.Repeat("p", pad)}
+		got := b.fit()
+		if n := got.size(); n > MaxBundleBytes {
+			t.Fatalf("pad %d: %d bytes, cut %v", pad, n, got.Cut)
+		}
+		if len(got.Updates) < len(base.Updates) {
+			dropped++
+		}
+	}
+	if dropped == 0 {
+		t.Fatal("no padding reached the bound")
 	}
 }

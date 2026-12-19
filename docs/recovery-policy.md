@@ -138,16 +138,16 @@ signal is met, resets them.
 
 `internal/recovery` holds the contract; `internal/reconcile` applies it.
 
-**Evidence** is one JSON bundle per round: the incident and its earlier
-rounds and actions, its budget, and per target its item and attempt,
-session observation and host; recent updates; and the results of the
+**Evidence** is one JSON bundle per round: the incident, its earlier
+rounds and actions and budget, and per target its item and attempt,
+session observation and host; recent updates; and results of the
 class's named read-only probes (`recovery.Probes`). Each entry has a `ref`.
-What sessions, people, hosts or tools wrote sits in `untrusted` fields:
-data, the prompt says. Text is redacted of tokens, keys, secret
-values and credential paths, and cut to its field's bound and the whole to
-`MaxBundleBytes`. Targets come from records only: the incident's item, its
-host (or the item's attempt's) when `hosts.toml` lists it, and a host
-incident's running items.
+Logs, screens, update bodies and probe output sit in `untrusted` fields:
+data, the prompt says. Text is redacted of tokens, keys, secret values and
+credential paths, and cut to its field's bound; logs, then the oldest
+entries, are cut toward `MaxBundleBytes`. Targets come from records only:
+the incident's item, its host (or the item's attempt's) when `hosts.toml`
+lists it, and a host incident's running items in the View.
 
 **A decision** is exactly the schema's fields. It is rejected, with a
 reason, for anything more or less, an action the class or the current policy

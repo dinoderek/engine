@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -55,6 +56,15 @@ func TestValidDecisionTakesItsArgumentsFromTheRecords(t *testing.T) {
 	if a.Key != "x2" || a.Round != "r2" || a.Action != "restart" || a.Target != "t7" || a.Mode != "auto" ||
 		!a.NextCheck.Equal(want.NextCheck) || a.Success != "a new turn" || len(a.Evidence) != 2 {
 		t.Fatalf("recorded %+v", a)
+	}
+}
+
+func TestDecisionTextIsRedacted(t *testing.T) {
+	v, b := stalledEvidence(autoPolicy())
+	secret := "ghp_" + strings.Repeat("Q", 36)
+	d, err := v.CheckDecision(quietIncident(), autoPolicy(), b, decisionText(map[string]any{"reason": "token " + secret, "success_signal": "push with " + secret}))
+	if err != nil || strings.Contains(d.Reason+d.Success, secret) {
+		t.Fatalf("decision %+v, err %v", d, err)
 	}
 }
 

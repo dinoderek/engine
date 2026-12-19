@@ -3,6 +3,7 @@ package recovery
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 )
 
 // The bundle's bounds: bytes per text field, entries per list, and bytes
@@ -30,39 +31,61 @@ const (
 // Bounded is b with every text field redacted and cut to its bound, every
 // list cut to its newest entries, and, while the whole still exceeds
 // MaxBundleBytes, logs halved and then the oldest updates and probe results
-// dropped, and last the sessions' text. Identifiers and references are
+// dropped, and last the sessions' text; and every target it no longer
+// describes dropped. Identifiers and references are
 // not cut: the records bound them, and the lists' bounds their number.
 // Cut names each field it shortened or list it dropped from.
-func (b Bundle) Bounded() Bundle {
-	b = b.clipped()
+func (b Bundle) Bounded() Bundle { return b.clipped().fit() }
+
+// fit is the clipped bundle b cut, as Bounded says, to MaxBundleBytes.
+func (b Bundle) fit() Bundle {
+	b.Sessions, b.Items = slices.Clone(b.Sessions), slices.Clone(b.Items)
 	for log := maxLogText / 2; b.size() > MaxBundleBytes && log >= minLogText; log /= 2 {
-		for i, x := range b.Sessions {
-			// Already redacted.
-			x.Untrusted.Screen, x.Untrusted.PaneTail = tail(x.Untrusted.Screen, log), tail(x.Untrusted.PaneTail, log)
-			b.Sessions[i] = x
+		if b.shortenLogs(log) {
+			b.note(fmt.Sprintf("logs to %d bytes", log))
 		}
-		b.note(fmt.Sprintf("session logs to %d bytes", log))
 	}
+	// size never undercounts: a note is measured as it is added, and a
+	// dropped entry frees at least its own bytes and comma.
 	size := b.size()
 	for size > MaxBundleBytes && len(b.Updates) > minUpdates {
+		size = b.noting("oldest updates", size)
 		size -= sizeOf(b.Updates[0])
 		b.Updates = b.Updates[1:]
-		b.note("oldest updates")
 	}
 	for size > MaxBundleBytes && len(b.Results) > 0 {
+		size = b.noting("oldest probe results", size)
 		size -= sizeOf(b.Results[0])
 		b.Results = b.Results[1:]
-		b.note("oldest probe results")
 	}
 	for i := range b.Sessions {
 		if size <= MaxBundleBytes {
 			break
 		}
+		size = b.noting("session text", size)
 		size -= sizeOf(b.Sessions[i].Untrusted)
 		b.Sessions[i].Untrusted = SessionText{}
-		b.note("session text")
 	}
 	return b
+}
+
+// shortenLogs cuts the session and attempt logs, already redacted, to
+// their last log bytes, and reports whether any was longer.
+func (b *Bundle) shortenLogs(log int) bool {
+	cut := false
+	short := func(s string) string {
+		cut = cut || len(s) > log
+		return tail(s, log)
+	}
+	for i, x := range b.Sessions {
+		x.Untrusted.Screen, x.Untrusted.PaneTail = short(x.Untrusted.Screen), short(x.Untrusted.PaneTail)
+		b.Sessions[i] = x
+	}
+	for i, x := range b.Items {
+		x.Untrusted = short(x.Untrusted)
+		b.Items[i] = x
+	}
+	return cut
 }
 
 // clipped is b with its text redacted and cut, and its lists, copied, cut
@@ -77,7 +100,7 @@ func (b Bundle) clipped() Bundle {
 	b.Results = newest(&b, "probe results", b.Results, maxResults)
 	b.Incident = b.Incident.clipped(&b)
 	for i, x := range b.Items {
-		x.Title, x.EndedFor = Clip(x.Title, maxTitleText), Clip(x.EndedFor, maxNoteText)
+		x.Title, x.EndedFor, x.Untrusted = Clip(x.Title, maxTitleText), Clip(x.EndedFor, maxNoteText), ClipTail(x.Untrusted, maxLogText)
 		b.Items[i] = x
 	}
 	for i, x := range b.Sessions {
@@ -97,7 +120,22 @@ func (b Bundle) clipped() Bundle {
 		x.Untrusted = Clip(x.Untrusted, maxProbeText)
 		b.Results[i] = x
 	}
+	// A target whose item or host the lists dropped is no target.
+	if n := len(b.Targets); n > 0 {
+		b.Targets = slices.DeleteFunc(b.Targets, func(t Target) bool { return !b.describes(t) })
+		if len(b.Targets) < n {
+			b.note("targets")
+		}
+	}
 	return b
+}
+
+// describes reports whether the bundle holds the target's item or host.
+func (b Bundle) describes(t Target) bool {
+	if t.Kind == HostTarget {
+		return slices.ContainsFunc(b.Hosts, func(h HostEv) bool { return h.Ref == t.Ref })
+	}
+	return slices.ContainsFunc(b.Items, func(i ItemEv) bool { return i.Ref == t.Ref })
 }
 
 func (i IncidentEv) clipped(b *Bundle) IncidentEv {
@@ -130,14 +168,22 @@ func newest[T any](b *Bundle, what string, list []T, n int) []T {
 	return append([]T(nil), list...)
 }
 
-// note records a cut once.
-func (b *Bundle) note(what string) {
-	for _, c := range b.Cut {
-		if c == what {
-			return
-		}
+// note records a cut once, and reports whether it was new.
+func (b *Bundle) note(what string) bool {
+	if slices.Contains(b.Cut, what) {
+		return false
 	}
 	b.Cut = append(b.Cut, what)
+	return true
+}
+
+// noting notes a cut, and is the bundle's size: size, or remeasured when
+// the note is new.
+func (b *Bundle) noting(what string, size int) int {
+	if b.note(what) {
+		return b.size()
+	}
+	return size
 }
 
 // size is the bundle's length as JSON.

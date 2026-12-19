@@ -69,7 +69,7 @@ func (v View) Evidence(inc control.Incident, p recovery.Policy, in EvidenceInput
 // recoveryTargets are what a decision on inc may act on, from the records
 // alone: its target item, when this View holds it; its host, or else its
 // target's current attempt's, when hosts.toml lists it; and, for a host
-// incident, every item whose current attempt runs there.
+// incident, every item of this View whose current attempt runs there.
 func (v View) recoveryTargets(inc control.Incident) []recovery.Target {
 	var out []recovery.Target
 	add := func(kind recovery.TargetKind, id string) {
@@ -130,7 +130,7 @@ func itemEv(it Item) recovery.ItemEv {
 	ev := recovery.ItemEv{Ref: "item:" + it.ID, ID: it.ID, Kind: it.Kind, Title: it.Title, State: it.State,
 		Version: it.Version, PR: it.PR, Attempt: at.ID, Run: at.RunID, Host: at.Host, Harness: at.Harness,
 		AtState: at.State, Started: at.Started, Ended: at.Ended, EndedFor: at.Reason, Question: it.Question,
-		Stopped: it.Stopped, Claimed: it.Claimed, Blocked: slices.Clone(it.Blocked)}
+		Stopped: it.Stopped, Claimed: it.Claimed, Blocked: slices.Clone(it.Blocked), Untrusted: at.Tail}
 	if it.Merge != nil && it.Merge.Merge != nil {
 		ev.MergeHead = it.Merge.Merge.Head
 	}

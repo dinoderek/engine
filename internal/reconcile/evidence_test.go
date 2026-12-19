@@ -49,6 +49,7 @@ func TestEvidenceHoldsTheIncidentItsTargetsAndTheirObservations(t *testing.T) {
 	v.Tasks[1].Session.ResetsAt = t0.Add(time.Hour).Unix()
 	v.Tasks[1].Session.Denial = &hostops.Denial{Tool: "Bash", Decision: "deny", Reason: "not allowed"}
 	v.Tasks[1].Merge = &control.Update{Merge: &control.MergeRequest{Head: "abc123"}}
+	v.Tasks[1].Current.Tail = "panic: out of memory"
 	in := EvidenceInput{
 		Updates: []control.Update{{ID: 9, Item: "t7", Kind: "tell", Author: "a7", Body: "pushed"}, {ID: 4, Item: "t7", Kind: "claim", Author: "a7"}},
 		Probes:  []recovery.ProbeResult{{Name: recovery.RunRecord, Target: "t7", At: t0, OK: true, Untrusted: "window @1 alive"}},
@@ -66,7 +67,7 @@ func TestEvidenceHoldsTheIncidentItsTargetsAndTheirObservations(t *testing.T) {
 	}
 	it, s, h := b.Items[0], b.Sessions[0], b.Hosts[0]
 	if it.Ref != "item:t7" || it.Version != 3 || it.Attempt != "a7" || it.Run != "run-7" || it.Host != "devbox" || it.Harness != "claude" ||
-		it.MergeHead != "abc123" {
+		it.MergeHead != "abc123" || it.Untrusted != "panic: out of memory" {
 		t.Errorf("item %+v", it)
 	}
 	if s.Ref != "session:t7" || !s.Live || !s.Working || s.Untrusted.PaneTail != "go test ./...\nok" || s.Untrusted.Denial != "deny Bash: not allowed" {
