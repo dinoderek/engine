@@ -1,6 +1,6 @@
 # Quality gates
 
-> **Owns:** the gate lanes' intent, baselines, the doc rules, setup, and debugging a failed gate. **Not here:** the quality targets (`AGENTS.md`), the lane list and commands (`scripts/lanes.tsv`), why the layers are what they are (`architecture.md`), where versions are pinned (`versions.md`).
+> **Owns:** the gate lanes' intent, baselines, the doc rules, setup, and debugging a failed gate. **Not here:** the quality targets (`AGENTS.md`), the lane list and commands (`scripts/lanes.tsv`), why the layers are what they are (`architecture.md`), where versions are pinned (`versions.md`), how incremental coverage is judged (`change-gates.md`).
 
 ## Run the gates
 
@@ -11,7 +11,7 @@ paths' lanes.
 Before a PR, pass every `required` lane in `scripts/lanes.tsv`. On PRs and
 pushes to `main`, CI runs them on two runners, `./dev test unit` and
 `./dev test --except unit`, uploading `test-ai-results-unit` and
-`test-ai-results-lanes`; `gates` needs both. A newer push to a PR cancels
+`test-ai-results-lanes`; `gates` needs both. The `unit` job passes the base for incremental coverage. A newer push to a PR cancels
 its older run; runs on `main` are never cancelled. CI runs no `race` lane: the
 `nightly` workflow runs it on every package each night, and can be started
 by hand. Both install, through `.github/actions/test-tools/`, the tools
@@ -24,7 +24,7 @@ whose absence would skip tests, and require Chromium.
 | `format` | `gofmt` layout, with the pinned toolchain | — |
 | `vet` | `go vet` | — |
 | `lint` | golangci-lint's standard linters plus the per-function targets; every finding counts, even several on one line | `.golangci.yml`, `scripts/lint-baseline.tsv` |
-| `unit` | the whole test suite passes, run once without the race detector, so the store's performance gate is timed; **≥ 80% of statements** run by any package's tests (`-coverpkg=./...`); writes the timings and `coverage.out` to the results directory | `scripts/lanes.tsv` (`-min`, `-timeout`) |
+| `unit` | the whole test suite passes, run once without the race detector, so the store's performance gate is timed; **≥ 80% of statements** run by any package's tests (`-coverpkg=./...`); incremental coverage: **≥ 80% of the change's statements**, or at most 3 not run; writes the timings and `coverage.out` to the results directory | `scripts/lanes.tsv` (`-min`, `-changed-min`, `-changed-allow`, `-timeout`) |
 | `file-length` | the per-file line limit | `scripts/lanes.tsv` (`-max`), `scripts/file-length-baseline.tsv` |
 | `imports` | the layer rules | `scripts/import-rules.tsv`, `scripts/import-baseline.tsv` |
 | `versions` | the version pins agree | `docs/versions.md` |

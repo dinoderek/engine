@@ -46,6 +46,7 @@ type Tool struct {
 	Attach    func(dir, name string, args ...string) int // runs with the terminal attached
 	LookPath  func(string) (string, error)
 	Fetch     func(url string) ([]byte, error)
+	LookupEnv func(string) (string, bool) // reads the environment for checks
 	Stdout    io.Writer
 	Stderr    io.Writer
 	Timings   timings.Config // where and how test runs are timed; Dir is the host's history
@@ -65,7 +66,7 @@ func Main(args []string) int {
 	}
 	t := Tool{
 		Root: wd, Self: self, GoVersion: runtime.Version(),
-		Run: repo.Exec, Attach: attach, LookPath: exec.LookPath, Fetch: fetch,
+		Run: repo.Exec, Attach: attach, LookPath: exec.LookPath, Fetch: fetch, LookupEnv: os.LookupEnv,
 		Stdout: os.Stdout, Stderr: os.Stderr,
 	}
 	t.Timings, t.Record = hostTimings(os.Getenv)
@@ -90,7 +91,7 @@ func (t Tool) Main(args []string) int {
 			fmt.Fprintf(t.Stderr, "usage: ./dev check <%s> [flags]\n", checks.Names)
 			return 2
 		}
-		env := checks.Env{Root: t.Root, Run: t.Run, Out: t.Stdout, GoVersion: t.GoVersion}
+		env := checks.Env{Root: t.Root, Run: t.Run, Out: t.Stdout, GoVersion: t.GoVersion, LookupEnv: t.LookupEnv}
 		return checks.Run(env, args[1], args[2:])
 	case "worktree":
 		return t.Worktree(args[1:])

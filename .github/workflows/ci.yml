@@ -19,9 +19,17 @@ jobs:
   # for the same cores. `gates` is the one check that sums them.
   unit:
     runs-on: ubuntu-latest
+    env:
+      # The commit incremental coverage is judged against (docs/change-gates.md):
+      # a pull request's base, or the commit before a push. Empty, the lane
+      # judges whole-module coverage only.
+      DEV_UNIT_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
     steps:
       # Actions are pinned by commit SHA; Dependabot bumps them (docs/versions.md).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The whole history, so the base and its merge base with HEAD are here.
+          fetch-depth: 0
       # Go from go.mod's toolchain line, the same one ./dev pins.
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
