@@ -196,7 +196,7 @@ func TestRemoveWorktreeKeepsAnAdoptedBranchTheReposReleaseDeleted(t *testing.T) 
 	// branch, as a spawn's undo would run it.
 	release := "#!/bin/sh\n[ $# -eq 0 ] && { echo 'usage: dev worktree release <branch>'; exit 2; }\n" +
 		"git worktree remove --force \"" + wt.Path + "\" && git branch -D \"$3\"\n"
-	if err := os.WriteFile(filepath.Join(clone.Path, "dev"), []byte(release), 0o755); err != nil {
+	if err := writeExec(filepath.Join(clone.Path, "dev"), []byte(release), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	if err := r.RemoveWorktree(clone, wt); err != nil {

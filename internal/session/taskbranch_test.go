@@ -447,7 +447,7 @@ func refuseTaskAlias(t *testing.T, resume bool) {
 		mustGit(t, clone.Path, "symbolic-ref", ref, target)
 		recorded = branch
 	} else {
-		if err := os.WriteFile(filepath.Join(clone.Path, "dev"), []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
+		if err := writeExec(filepath.Join(clone.Path, "dev"), []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
 			t.Fatal(err)
 		}
 		r.Probe = func(dir string, _ []string, _ string, _ ...string) (string, error) {

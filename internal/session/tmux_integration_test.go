@@ -213,7 +213,7 @@ func TestRealKeepAwakeRunsCaffeinateOnThePanePid(t *testing.T) {
 	record := filepath.Join(dir, "awake.txt")
 	fakeBin := filepath.Join(dir, "fake caffeinate")
 	script := "#!/bin/sh\necho \"$@\" > '" + record + "'\n"
-	if err := os.WriteFile(fakeBin, []byte(script), 0o755); err != nil {
+	if err := writeExec(fakeBin, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	tm.Awake = fakeBin
@@ -236,7 +236,7 @@ func TestRealFailingKeepAwakeLeavesThePaneUsable(t *testing.T) {
 	tm := privateTmux(t)
 	dir := t.TempDir()
 	failing := filepath.Join(dir, "failing")
-	if err := os.WriteFile(failing, []byte("#!/bin/sh\necho oops >&2\nexit 1\n"), 0o755); err != nil {
+	if err := writeExec(failing, []byte("#!/bin/sh\necho oops >&2\nexit 1\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	quiet, err := tm.Open(Window{Name: "awake-2", Dir: dir, Command: "sleep 60"})

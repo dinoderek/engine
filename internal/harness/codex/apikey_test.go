@@ -50,7 +50,7 @@ func keyBin(t *testing.T) string {
 		t.Fatal(err)
 	}
 	bin := filepath.Join(dir, "codex")
-	if err := os.WriteFile(bin, []byte(fakeKeyCodex), 0o700); err != nil {
+	if err := writeExec(bin, []byte(fakeKeyCodex), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	return bin
@@ -127,7 +127,7 @@ func TestEnrollKeyNeedsTheSavedLine(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	bin := filepath.Join(dir, "codex")
-	if err := os.WriteFile(bin, []byte("#!/bin/sh\ncat >/dev/null\necho ok\n"), 0o700); err != nil {
+	if err := writeExec(bin, []byte("#!/bin/sh\ncat >/dev/null\necho ok\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	err := keyAdapter(dir).EnrollKey(context.Background(), bin, dir, strings.NewReader("k"))
@@ -176,7 +176,7 @@ func TestKeyReadyWhenStatusFails(t *testing.T) {
 		t.Fatal(err)
 	}
 	bin := filepath.Join(home, "codex")
-	if err := os.WriteFile(bin, []byte("#!/bin/sh\necho 'Not logged in sk-x'\nexit 1\n"), 0o700); err != nil {
+	if err := writeExec(bin, []byte("#!/bin/sh\necho 'Not logged in sk-x'\nexit 1\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	err := keyAdapter(home).KeyReady(context.Background(), bin, home)

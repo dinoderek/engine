@@ -201,7 +201,7 @@ func stubSystemdRun(t *testing.T) string {
 	t.Helper()
 	path := t.TempDir() + "/systemd-run"
 	script := "#!/bin/sh\nwhile [ $# -gt 0 ]; do case $1 in -*) shift ;; *) break ;; esac; done\nexec \"$@\"\n"
-	if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
+	if err := writeExec(path, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	return path

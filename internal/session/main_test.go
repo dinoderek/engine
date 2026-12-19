@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -26,3 +27,13 @@ var (
 	started = time.Now().UnixNano()
 	sockets atomic.Int64
 )
+
+// writeExec writes a file a test will run, holding off every fork in the
+// process until the file is closed: a child forked while it is open for
+// writing would keep it open until that child execs, and running the file
+// meanwhile fails with "text file busy".
+func writeExec(path string, data []byte, mode os.FileMode) error {
+	syscall.ForkLock.RLock()
+	defer syscall.ForkLock.RUnlock()
+	return os.WriteFile(path, data, mode)
+}

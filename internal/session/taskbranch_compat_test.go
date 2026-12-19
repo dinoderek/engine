@@ -47,7 +47,7 @@ func taskRollback(t *testing.T, remote remoteFixture, previous, tc string) {
 	r := remote.repos(t)
 	clone := syncTaskRepo(t, r)
 	dev := filepath.Join(clone.Path, "dev")
-	if err := os.WriteFile(dev, []byte("#!/bin/sh\necho 'worktree release'\n"), 0o755); err != nil {
+	if err := writeExec(dev, []byte("#!/bin/sh\necho 'worktree release'\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	wt, err := r.CreateTaskWorktree(clone, 12, 34, "", "")
@@ -86,7 +86,7 @@ func TestTaskRollbackKeepsASecondCheckoutOnTheSameBranch(t *testing.T) {
 	r := remote.repos(t)
 	clone := syncTaskRepo(t, r)
 	dev := filepath.Join(clone.Path, "dev")
-	if err := os.WriteFile(dev, []byte("#!/bin/sh\necho 'worktree release'\n"), 0o755); err != nil {
+	if err := writeExec(dev, []byte("#!/bin/sh\necho 'worktree release'\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	wt, err := r.CreateTaskWorktree(clone, 12, 34, "", "")

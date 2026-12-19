@@ -52,7 +52,7 @@ func holdLockInEditor(t *testing.T, dir string) {
 		t.Fatal(err)
 	}
 	editor := filepath.Join(t.TempDir(), "editor")
-	if err := os.WriteFile(editor, []byte("#!/bin/sh\nsleep 30\n"), 0o755); err != nil {
+	if err := writeExec(editor, []byte("#!/bin/sh\nsleep 30\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	commit := exec.Command("git", "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "--quiet", "-a")

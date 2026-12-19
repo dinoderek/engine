@@ -41,7 +41,7 @@ func worktreeFixture(t *testing.T, withDev bool, mode os.FileMode) (Repos, Clone
 		t.Fatal(err)
 	}
 	if withDev {
-		if err := os.WriteFile(filepath.Join(path, "dev"), []byte("#!/bin/sh\n"), mode); err != nil {
+		if err := writeExec(filepath.Join(path, "dev"), []byte("#!/bin/sh\n"), mode); err != nil {
 			t.Fatal(err)
 		}
 	}
