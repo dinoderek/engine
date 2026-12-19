@@ -18,7 +18,7 @@ and it is stored only once it has ended. The kinds are constants in
 | Source | Events |
 | --- | --- |
 | `attempt` | each session, a span from its dispatch (`dispatch`, `retry`, or `move` after a moved attempt) to its end; `session-end` with its reason; `idle` and `limited` spells; a limit `resume` |
-| `update` | `session-start`; state changes; created, held, resumed, completed outside and cleaned; each `question` a span to its resolution, with its `reply` and `answer` updates, a plan question's answer included; each merge, integrate or finalisation-turn request a span to the reply that ends its wait, else the next request of its kind; the queue and delivery replies |
+| `update` | `session-start`; state changes; created, held, resumed, completed outside and cleaned; each `question` a span to its resolution, with its `reply` and `answer` updates, a plan question's answer included; each merge, integrate or finalisation-turn request a span to the reply that ends its wait, else the next request of its kind; the queue and delivery replies, a plan's delivery being its acceptance task's final `merged` |
 | `review` | each round, a span from its start to its submission; its `disposition` |
 | `github` | `pr-opened`, `pr-merged`, each `push`, each `ci` run, and the fetch's own `github-fetched`, `github-failed` and `github-abandoned` |
 
@@ -47,8 +47,8 @@ A push's time is the activity's; a run is a span from its start to its last
 update once completed. Other CI systems are not read.
 
 A failed fetch stores `github-failed` and is retried a minute later, the
-wait doubling to an hour; the tenth failure stores `github-abandoned`
-instead. A host whose engine predates the op fails until upgraded.
+wait doubling to an hour; the tenth failure also stores
+`github-abandoned`, and the fetch is not retried. A host whose engine predates the op fails until upgraded.
 
 ## Phases
 
