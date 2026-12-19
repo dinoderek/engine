@@ -1,10 +1,7 @@
 package checks
 
 import (
-	"flag"
 	"fmt"
-	"os"
-	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -21,52 +18,6 @@ func (c fileCoverage) percent() float64 {
 		return 100
 	}
 	return 100 * float64(c.Covered) / float64(c.Total)
-}
-
-// Coverage runs the whole test suite with statement coverage across every
-// package in the module and fails when the total is below -min percent.
-func Coverage(e Env, args []string) int {
-	const lane = "coverage"
-	var minimum float64
-	if err := e.flags(lane, args, func(fs *flag.FlagSet) {
-		fs.Float64Var(&minimum, "min", -1, "minimum statement coverage, in percent (required)")
-	}); err != nil {
-		return 2
-	}
-	if minimum < 0 {
-		fmt.Fprintln(e.Out, "usage: dev check coverage -min <percent>")
-		return 2
-	}
-	tmp, err := os.MkdirTemp("", "engine-coverage-")
-	if err != nil {
-		return e.fail(lane, err)
-	}
-	defer removeAll(tmp)
-	profile := filepath.Join(tmp, "coverage.out")
-	out, err := e.Run(e.Root, "go", "test", "-count=1", "-covermode=set",
-		"-coverpkg=./...", "-coverprofile="+profile, "./...")
-	if err != nil {
-		fmt.Fprint(e.Out, out)
-		return e.fail(lane, err)
-	}
-	data, err := os.ReadFile(profile)
-	if err != nil {
-		return e.fail(lane, err)
-	}
-	files, total, err := parseProfile(string(data))
-	if err != nil {
-		return e.fail(lane, err)
-	}
-	for _, f := range files {
-		if f.percent() < minimum {
-			fmt.Fprintf(e.Out, "%s: %5.1f%% of %d statements, %s\n", lane, f.percent(), f.Total, f.File)
-		}
-	}
-	summary := fmt.Sprintf("%.1f%% of %d statements covered (minimum %.0f%%)", total.percent(), total.Total, minimum)
-	if total.percent() < minimum {
-		return e.report(lane, []string{summary + "; add tests for the files above"}, "")
-	}
-	return e.report(lane, nil, summary)
 }
 
 // parseProfile merges a cover profile's blocks, which repeat once per test

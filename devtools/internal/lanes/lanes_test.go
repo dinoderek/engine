@@ -57,6 +57,27 @@ func TestLoad(t *testing.T) {
 	}
 }
 
+// TestRepositoryRegistry pins the gate's shape: one test run (unit) in every
+// gate, the race detector by name only, and no lane that reruns the tests.
+func TestRepositoryRegistry(t *testing.T) {
+	lanes, err := Load(filepath.Join("..", "..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	gates := map[string]string{}
+	for _, l := range lanes {
+		gates[l.Name] = l.Gate
+	}
+	if gates["unit"] != "required" || gates["race"] != "extra" {
+		t.Errorf("unit is %q and race %q; want required and extra", gates["unit"], gates["race"])
+	}
+	for _, gone := range []string{"coverage", "perf"} {
+		if _, ok := gates[gone]; ok {
+			t.Errorf("the %s lane reruns the tests the unit lane runs", gone)
+		}
+	}
+}
+
 func TestSelect(t *testing.T) {
 	lanes, _ := Parse(registry)
 	all, _ := Select(lanes, nil)

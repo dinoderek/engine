@@ -132,29 +132,6 @@ func TestLintFailures(t *testing.T) {
 	expect(t, Lint(e), 1, out, "golangci-lint JSON report")
 }
 
-func TestCoverage(t *testing.T) {
-	profile := "mode: set\n" +
-		"m/a.go:1.1,2.1 3 1\n" +
-		"m/a.go:3.1,4.1 1 0\n" +
-		"m/b.go:1.1,2.1 1 0\n" +
-		"m/b.go:1.1,2.1 1 1\n" // the same block from a second test binary
-	gotest := func(_ string, args []string) (string, error) {
-		return "ok\n", os.WriteFile(flagValue(args, "-coverprofile="), []byte(profile), 0o644)
-	}
-	e, out := tree(t, nil, gotest)
-	expect(t, Coverage(e, []string{"-min", "80"}), 0, out, "80.0% of 5 statements covered (minimum 80%)", "75.0% of 4 statements, m/a.go")
-
-	e, out = tree(t, nil, gotest)
-	expect(t, Coverage(e, []string{"-min", "90"}), 1, out, "add tests")
-
-	e, out = tree(t, nil, func(string, []string) (string, error) { return "FAIL x\n", errors.New("exit 1") })
-	expect(t, Coverage(e, []string{"-min", "80"}), 1, out, "FAIL x")
-
-	e, out = tree(t, nil, nil)
-	expect(t, Coverage(e, []string{"-bogus"}), 2, out)
-	expect(t, Coverage(e, nil), 2, out, "usage: dev check coverage -min")
-}
-
 func TestParseProfileRejectsGarbage(t *testing.T) {
 	for _, bad := range []string{"mode: set\nm/a.go:1.1,2.1 x 1\n", "mode: set\nonly two\n"} {
 		if _, _, err := parseProfile(bad); err == nil {

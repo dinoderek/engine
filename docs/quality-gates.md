@@ -11,8 +11,11 @@ paths' lanes.
 Before a PR, pass every `required` lane in `scripts/lanes.tsv`. On PRs and
 pushes to `main`, CI runs them on two runners, `./dev test unit` and
 `./dev test --except unit`, uploading `test-ai-results-unit` and
-`test-ai-results-lanes`; `gates` needs both. CI installs tools
-whose absence would skip tests, and requires Chromium.
+`test-ai-results-lanes`; `gates` needs both. A newer push to a PR cancels
+its older run; runs on `main` are never cancelled. CI runs no `race` lane: the
+`nightly` workflow runs it on every package each night, and can be started
+by hand. Both install, through `.github/actions/test-tools/`, the tools
+whose absence would skip tests, and require Chromium.
 
 ## What each lane enforces
 
@@ -21,14 +24,13 @@ whose absence would skip tests, and requires Chromium.
 | `format` | `gofmt` layout, with the pinned toolchain | — |
 | `vet` | `go vet` | — |
 | `lint` | golangci-lint's standard linters plus the per-function targets; every finding counts, even several on one line | `.golangci.yml`, `scripts/lint-baseline.tsv` |
-| `unit` | the whole test suite passes under the race detector | `scripts/lanes.tsv` (`-timeout`) |
-| `perf` | the store's performance gate, timed without the race detector | `scripts/lanes.tsv` (`-run`) |
+| `unit` | the whole test suite passes, run once without the race detector, so the store's performance gate is timed; **≥ 80% of statements** run by any package's tests (`-coverpkg=./...`); writes the timings and `coverage.out` to the results directory | `scripts/lanes.tsv` (`-min`, `-timeout`) |
 | `file-length` | the per-file line limit | `scripts/lanes.tsv` (`-max`), `scripts/file-length-baseline.tsv` |
 | `imports` | the layer rules | `scripts/import-rules.tsv`, `scripts/import-baseline.tsv` |
 | `versions` | the version pins agree | `docs/versions.md` |
 | `docs-check` | the doc rules below | `scripts/doc-budgets.tsv` |
 | `harness-names` | no string literal or identifier names a harness outside the adapters | `scripts/lanes.tsv` (flags) |
-| `coverage` (extra) | **≥ 80% of statements** run by any package's tests (`-coverpkg=./...`) | `scripts/lanes.tsv` (`-min`) |
+| `race` (extra) | the whole test suite passes under the race detector | `scripts/lanes.tsv` (`-timeout`) |
 
 `imports` checks only layers (the compiler rejects cycles), on non-test
 imports of files built on the host OS. A rule whose importer or target matches no package fails the lane.
