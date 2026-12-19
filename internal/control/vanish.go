@@ -88,9 +88,9 @@ func uncounted(o Attempt) bool {
 	return o.Window == "" && o.Ending != EndStopped || o.Limited || o.HostLost || o.Upgraded || o.Reason == EndMoved || o.Reason == EndVanished && !o.Crashed
 }
 
-// Vanished reports whether item is an unfinished task whose current attempt
-// ended vanished, in an early death, by the operator's or recovery's move or
-// refused, so coordination dispatches it again.
+// Vanished reports whether item is a task not done, cancelled or failed
+// whose current attempt ended vanished, in an early death, by the operator's
+// or recovery's move or refused, so coordination dispatches it again.
 func Vanished(tx *Tx, item Item) bool {
 	at, ok := tx.Attempt(item.Attempt)
 	return ok && item.Kind == "task" && at.State == "ended" && slices.Contains([]string{EndVanished, EndEarlyDeath, EndMoved, EndRefused}, at.Reason) &&
@@ -125,8 +125,8 @@ func earlyDeaths(tx *Tx, at Attempt) int {
 }
 
 // workDone reports whether item's session has nothing left to do: a plan
-// past approved, whose planner closes its own window, or a task done or
-// failed. Any other kind of item has no session work.
+// past approved, whose planner closes its own window, or a task done,
+// cancelled or failed. Any other kind of item has no session work.
 func workDone(item Item) bool {
 	switch item.Kind {
 	case "plan":

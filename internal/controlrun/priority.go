@@ -38,7 +38,7 @@ func schedule(tx *control.Tx, roots []control.Item) []turn {
 	for _, p := range append(slices.Clone(roots), tx.WaitingPlans()...) {
 		items[p.ID] = p
 		for _, t := range tx.ItemsOfPlan(p.ID) {
-			if !control.Closed(t.State) {
+			if t.State != "done" {
 				items[t.ID] = t
 				children[p.ID] = append(children[p.ID], t.ID)
 			}

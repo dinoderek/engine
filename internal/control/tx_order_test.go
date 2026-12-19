@@ -316,6 +316,7 @@ func TestSessionAttemptsLeaveOutTheEndedAttemptsOfFinishedWork(t *testing.T) {
 	for _, c := range []struct{ id, state, attempt string }{
 		{"t1", "done", "ended"}, {"t2", "failed", "ended"}, {"t3", "running", "running"},
 		{"t4", "running", "ended"}, {"t5", "approved", "ended"}, {"t6", "done", "running"},
+		{"t7", "cancelled", "ended"},
 	} {
 		n := c.id[1:]
 		tx.PutItem(Item{ID: c.id, Kind: "task", Repo: "r1", State: c.state, Attempt: "a" + n})

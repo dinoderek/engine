@@ -241,3 +241,14 @@ func TestCancellingLeavesTheFinalisationWaitAndTellsAWaiterOnAnIntegratedTask(t 
 		t.Fatalf("notes: %+v", notes)
 	}
 }
+
+func TestACancelledTasksVanishedAttemptIsNoLongerDispatchedAgain(t *testing.T) {
+	tx := blank(t)
+	for _, state := range []string{"in-review", StateCancelled} {
+		tx.PutItem(Item{ID: "t1", Kind: "task", Repo: "r1", State: state, Attempt: "a1"})
+		tx.PutAttempt(Attempt{ID: "a1", Item: "t1", State: "ended", Reason: EndVanished})
+		if got, want := Vanished(tx, tx.item("t1")), state != StateCancelled; got != want {
+			t.Errorf("a %s task's vanished attempt: Vanished %t, want %t", state, got, want)
+		}
+	}
+}
