@@ -4,7 +4,7 @@
 
 Engine has three layers. The server (`engine serve`) runs the coordinator. Each host runs one tmux server with one session, `engine`. Each task gets one window in it, running its agent session. A lost window and a lost session look the same to engine; only what killed it differs. A failure ends the work of the layer it hits: one window ends one task, a host's tmux server or reboot ends every task on that host, and a server failure ends nothing but cuts sessions off from their records.
 
-Engine never asks before it resumes a dead task. It asks only when a choice belongs to you: a host unreachable for long, a session at its usage limit, or a launch a host keeps refusing (`coordinator.md`, "A refused launch is asked about"). A server down is reported by message, and a hung session by a notice; neither is a question. Several recovery commands are operator-only (`control-server.md`), so an agent session that runs them is refused.
+Engine never asks before it resumes a dead task. It asks only when a choice belongs to you: a host unreachable for long, a session at its usage limit in modes that offer a choice, or a launch a host keeps refusing (`coordinator.md`, "A refused launch is asked about"). A server down is reported by message, and a hung session by a notice; neither is a question. Several recovery commands are operator-only (`control-server.md`), so an agent session that runs them is refused.
 
 ## The failures
 
@@ -43,7 +43,7 @@ Engine never asks before it resumes a dead task. It asks only when a choice belo
 ### 5. A session reaches its usage limit
 
 - **Detected:** the harness's limit marker and state: `limited`, or waiting with a reset time.
-- **Engine does:** a live limited session is continued once its reset has passed (`session-signals.md`, "Limit recovery"). A session that died at its limit ends `vanished`, uncounted; its host and harness then take placement under the rules in `session-signals.md`, "Death at a limit". When another host or harness has room, the operator gets one question with the wait and move choices (`session-signals.md`, "Limit choice").
+- **Engine does:** a death is recorded as an uncounted `vanished` ending. In auto, recovery can wait at a known reset, resume, or move the task to eligible capacity. Advise adds a recommendation. Legacy uses the limit choice and timing in `session-signals.md`.
 - **Run:** answer the question in `engine inbox --operator`, or run the move yourself:
   - `engine task move <task> --harness <h> --host <h>`
   - `engine host move <host> --harness <h>` for several tasks on one harness

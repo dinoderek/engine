@@ -46,7 +46,7 @@ func (p *replaceClass) Verified(v reconcile.View, inc control.Incident, a contro
 
 func (p *replaceClass) Recheck(reconcile.View, reconcile.Decision) string { return "" }
 
-func (p *replaceClass) Apply(c *Coordinator, d reconcile.Decision, key string) error {
+func (p *replaceClass) Apply(c *Coordinator, d reconcile.Decision, key string, _ reconcile.View, _ *hosts.Config) error {
 	return c.Replace(d, key)
 }
 

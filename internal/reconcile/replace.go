@@ -99,7 +99,7 @@ func (v View) recheckReplace(d Decision) string {
 	it, _ := v.recoveryItem(d.Item)
 	at := it.Current
 	switch {
-	case !replaces(d.Action):
+	case !replaces(d.Action) || d.Class == recovery.Limit && d.Action == recovery.Move:
 		return ""
 	case it.Held:
 		return fmt.Sprintf("%s is held", d.Item)

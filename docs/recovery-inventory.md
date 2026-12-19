@@ -75,6 +75,8 @@ or stale reservation and a held ready task (`recovery-classes.md`,
 
 ## limit
 
+The limit class handles these decision points in auto. Legacy handling:
+
 - **Known reset:** `continue` typed at reset plus `ResumeDelay` (2m);
   placement on the pair gated until then.
 - **Unknown reset:** `continue` and one placement probe every `ProbeEvery`

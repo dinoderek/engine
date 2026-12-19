@@ -247,6 +247,8 @@ type Want struct {
 	// Host, when set, is the only host the item may start on; Avoid is a
 	// host it may not. A move sets them.
 	Host, Avoid string
+	// LimitMove requires a healthy destination through redispatch.
+	LimitMove bool
 	// Refused are the item's attempts that ended control.EndRefused for its
 	// host's own setup, not the operator's stop or move (control.Attempt.Ending):
 	// placement avoids each one's host and harness for control.RefusedHold

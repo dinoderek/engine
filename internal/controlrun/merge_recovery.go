@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/dinoderek/engine/internal/control"
+	"github.com/dinoderek/engine/internal/hosts"
 	"github.com/dinoderek/engine/internal/reconcile"
 	"github.com/dinoderek/engine/internal/recovery"
 )
@@ -22,7 +23,7 @@ func MergeRecovery() RecoveryClass { return mergeClass{} }
 // what to do, or returns the task to running, which withdraws its merge
 // request, then says why. Every write's text comes from the
 // incident's records, never the diagnosis, so a replay under key matches.
-func (mergeClass) Apply(c *Coordinator, d reconcile.Decision, key string) error {
+func (mergeClass) Apply(c *Coordinator, d reconcile.Decision, key string, _ reconcile.View, _ *hosts.Config) error {
 	var inc control.Incident
 	if err := read(c.Service.Store, func(tx *control.Tx) error { inc, _ = tx.Incident(d.Incident); return nil }); err != nil {
 		return err

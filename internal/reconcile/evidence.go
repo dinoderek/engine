@@ -41,6 +41,9 @@ func (v View) Evidence(inc control.Incident, p recovery.Policy, in EvidenceInput
 		b.Budget = &recovery.BudgetEv{Rounds: in.Budget.Rounds, MaxDiagnoses: p.Limit(recovery.MaxDiagnoses),
 			Interventions: in.Budget.Interventions, MaxInterventions: p.Limit(recovery.MaxInterventions)}
 	}
+	if class == recovery.Limit && v.LimitNeedsOperator(inc.Target) {
+		b.Allowed = []recovery.Action{recovery.Escalate}
+	}
 	harness := ""
 	if it, ok := v.recoveryItem(inc.Target); ok && inc.Target != "" {
 		harness = it.Current.Harness
@@ -53,7 +56,13 @@ func (v View) Evidence(inc control.Incident, p recovery.Policy, in EvidenceInput
 			ev.Dispatch = v.dispatchEv(it)
 			b.Items = append(b.Items, ev)
 			b.Sessions = appendSession(b.Sessions, it)
-			b.Windows = append(b.Windows, v.sessionReset(it)...)
+			if class == recovery.Limit {
+				if reset := v.LimitReset(it.ID); !reset.IsZero() {
+					b.Windows = append(b.Windows, recovery.Window{Ref: "reset:" + it.ID, Kind: "limit-reset", Until: reset})
+				}
+			} else {
+				b.Windows = append(b.Windows, v.sessionReset(it)...)
+			}
 		case recovery.HostTarget:
 			h, _ := v.Fleet.Host(t.ID)
 			b.Hosts = append(b.Hosts, hostEv(h))
