@@ -110,7 +110,7 @@ func (f Fleet) pickLimitRoom(t Item, offHost bool, limited map[pair][]Item, bloc
 			_, busy := limited[pair{h.Name, name}]
 			return busy || blocked(h, name) || h.Name == t.Current.Host && name == t.Current.Harness
 		})
-		if best, found := pick(fits, free, f.heavy(w)); found {
+		if best, found := pick(fits, free, f.heavy(w), false); found {
 			return best.Name, name, true
 		}
 	}

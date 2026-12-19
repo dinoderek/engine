@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"github.com/dinoderek/engine/internal/control"
+	"github.com/dinoderek/engine/internal/recovery"
 )
 
 // place dispatches the ready tasks, in start order, on the hosts placement
@@ -40,7 +41,9 @@ func placements(v View) ([]Item, []Placement) {
 // want is what placement is asked for t: a task the operator or recovery
 // moved goes only where its move sends it, though a dispatch there was
 // refused, and a task avoids the host and harness of each launch refused
-// for the host's own setup.
+// for the host's own setup. After a death, recovery's applied restart
+// keeps the dead session's host and harness, and its move avoids that
+// host, preferring the most available memory after an OOM kill.
 func want(t Item) Want {
 	key, harness := control.DispatchAuthentication(t.Item, t.Current)
 	w := Want{ID: t.ID, Repo: t.Repo, Requires: control.Requires(control.Item{Requires: t.RepoRequires}, t.Item), Harness: harness, APIKeyName: key, Refused: t.Refused}
@@ -54,18 +57,34 @@ func want(t Item) Want {
 	}
 	if at.Moved() {
 		w.LimitMove = recoveringLimitMove(at)
-		if at.MoveHarness != "" && (key == "" || at.MoveHarness == harness) {
-			w.Harness, w.Pin = at.MoveHarness, control.RuleMove
-		}
+		pin(&w, at.MoveHarness, key, harness)
 		w.Host, w.Avoid = at.MoveHost, at.Host
 		if at.MoveHost != "" {
 			w.Avoid = ""
 		}
 	}
+	if r := t.Revival; r.Status == control.ActionApplied || r.Status == control.ActionVerified {
+		switch recovery.Action(r.Action) {
+		case recovery.Restart:
+			pin(&w, t.Current.Harness, key, harness)
+			w.Host = t.Current.Host
+		case recovery.Move:
+			w.Avoid, w.Memory = t.Current.Host, t.Current.OOM
+		}
+	}
 	return w
 }
 
-// ready are the tasks to dispatch, in start order. A held task is not ready.
+// pin pins w to to, a move's or restart's harness, unless the task runs on
+// a named key of another harness, harness.
+func pin(w *Want, to, key, harness string) {
+	if to != "" && (key == "" || to == harness) {
+		w.Harness, w.Pin = to, control.RuleMove
+	}
+}
+
+// ready are the tasks to dispatch, in start order. A held task is not
+// ready, nor is one whose dispatch recovery withholds.
 // A task whose session is live, or unknown, is not ready; nor is one whose
 // window is live on any host that answered, as an earlier attempt's may be,
 // nor a moved one that waits for its old host (moveHeld). No task of a plan
@@ -80,7 +99,7 @@ func ready(v View) []Item {
 		if v.Allowed != nil && !v.Allowed[t.ID] {
 			continue
 		}
-		if t.open() && !t.Held && !t.LimitHeld && len(t.Blocked) == 0 && t.PlanHold == 0 && !t.taken() && !s.Live && !s.Unknown && !v.Fleet.LiveAnywhere(t.Name) && !v.moveHeld(t) {
+		if t.open() && !t.Held && !t.Withheld && !t.LimitHeld && len(t.Blocked) == 0 && t.PlanHold == 0 && !t.taken() && !s.Live && !s.Unknown && !v.Fleet.LiveAnywhere(t.Name) && !v.moveHeld(t) {
 			cands = append(cands, t)
 		}
 	}

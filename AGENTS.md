@@ -55,7 +55,7 @@ Read at session start:
 | changes how agents plan, build or review | `plugins/engine/skills/build/SKILL.md`, `plugins/engine/skills/engine/SKILL.md` and their references |
 | changes phases, roles, states or protocol principles | `docs/execution-protocol.md` |
 | changes dispatch, recovery, merges, the merge queue or host ops | `docs/coordinator.md` |
-| changes the `[recovery]` policy, the recovery loop, a recovery class, its incidents or budgets, or `engine recovery status` | `docs/recovery-policy.md`; for what a class does, `docs/recovery-classes.md` (cleanup: `docs/recovery-cleanup.md`); for decision points and legacy handling, `docs/recovery-inventory.md`; for a diagnosis, `docs/recovery-diagnosis.md` |
+| changes the `[recovery]` policy, the recovery loop, a recovery class, its incidents or budgets, or `engine recovery status` | `docs/recovery-policy.md`; for what a class does, `docs/recovery-classes.md` (cleanup: `docs/recovery-cleanup.md`; death: `docs/recovery-deaths.md`); for decision points and legacy handling, `docs/recovery-inventory.md`; for a diagnosis, `docs/recovery-diagnosis.md` |
 | changes review rounds, findings, dispositions, attestations or `engine review` | `docs/review-records.md` |
 | changes the task timeline, its events, phases or GitHub fetch | `docs/task-timeline.md` |
 | changes a failure's response, the recovery commands, a planned reboot or an upgrade's runbook | `docs/recovery.md` |

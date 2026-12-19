@@ -49,6 +49,9 @@ Outside legacy, the session class handles all but the failed wake
 
 ## death
 
+Outside legacy, the death class handles the deaths below that legacy
+dispatches again (`recovery-deaths.md`).
+
 - **Claimed crash:** resumed on its branch with a notice; at `DeathCap` (3)
   in a row the task fails.
 - **Early death** (before a claim): back to todo; a second fails the task.
