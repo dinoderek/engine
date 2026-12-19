@@ -33,8 +33,13 @@ func (f *fleet) runOn(h hosts.Host, line, what string, out io.Writer) bool {
 	return true
 }
 
-// stop stops the server's unit. From here on the start runs on every exit.
+// stop sets the maintenance mark, which keeps the watcher from starting
+// the server, then stops the server's unit. From the stop on, the start
+// runs on every exit.
 func (f *fleet) stop(out io.Writer) bool {
+	if !f.runOn(f.server, hosts.MarkMaintenanceLine(), "the maintenance mark", out) {
+		return false
+	}
 	f.stopped = true
 	line, _ := f.server.ServerShellLine(hosts.ServerStop)
 	return f.runOn(f.server, line, "the server's stop", out)
@@ -52,12 +57,14 @@ func (f *fleet) backup(out io.Writer) bool {
 
 // start starts the server's unit, once and only after a stop was tried, and
 // waits until the server answers. A start that fails, or a server that does
-// not answer, is open with the command that reads its log.
+// not answer, is open with the command that reads its log. Either way it
+// then clears the maintenance mark, so the watcher may act again.
 func (f *fleet) start(out io.Writer) bool {
 	if !f.stopped || f.started {
 		return true
 	}
 	f.started = true
+	defer f.runOn(f.server, hosts.ClearMaintenanceLine(), "clearing the maintenance mark", out)
 	sh := f.shell(f.server)
 	journal := sh.OnHost("journalctl --user -u "+hosts.ShellWord(f.server.Services.Server), false)
 	line, _ := f.server.ServerShellLine(hosts.ServerStart)

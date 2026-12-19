@@ -51,6 +51,38 @@ func TestUpgradeRunsInOrder(t *testing.T) {
 		"server: engine-server.service on box was backed up to", "every host is upgraded", "engine ui is not restarted: record its unit as ui in [host.box.services]")
 }
 
+// The maintenance mark is set on the server's host before the stop and
+// cleared after the start, so the watcher never starts the server between.
+func TestUpgradeHoldsTheMaintenanceMarkWhileTheServerIsStopped(t *testing.T) {
+	f := newFleet(t)
+	if _, err := f.run(false); err != nil {
+		t.Fatal(err)
+	}
+	start := slices.Index(f.changes(), "box: start")
+	want := []string{"box: set after 0", fmt.Sprintf("box: clear after %d", start+1)}
+	if !slices.Equal(f.held, want) {
+		t.Errorf("mark %q, want %q", f.held, want)
+	}
+	f = newFleet(t)
+	f.nodes["box"].start = 1
+	wantOpen(t, f)
+	if len(f.held) != 2 || !strings.HasPrefix(f.held[1], "box: clear") {
+		t.Errorf("a failed start left the mark: %q", f.held)
+	}
+}
+
+// A mark that cannot be set stops nothing: the server keeps running.
+func TestUpgradeWithoutTheMaintenanceMarkStopsNothing(t *testing.T) {
+	f := newFleet(t)
+	f.nodes["box"].mark = 1
+	wantOpen(t, f)
+	wantChanges(t, f)
+	wantOutput(t, f, "the maintenance mark failed: exit status 1")
+	if len(f.held) != 1 {
+		t.Errorf("mark %q, want only its failed set", f.held)
+	}
+}
+
 // The upgrade marks its start on the server before its first change, and
 // its end after its last; a dry run marks nothing.
 func TestUpgradeMarksItsStartAndEndOnTheServer(t *testing.T) {
@@ -121,7 +153,7 @@ func TestUpgradeOnTheServersHost(t *testing.T) {
 	}
 	wantChanges(t, f, "mac: stop", "mac: backup", "mac: install", "mac: plug refresh", "mac: plug update",
 		"setup mac", "mac: start", "setup box", "setup lab")
-	wantOutput(t, f, "1. here: systemctl --user stop engine-server.service")
+	wantOutput(t, f, "1. here: mark maintenance, then systemctl --user stop engine-server.service")
 }
 
 // Each refusal names its cause and changes nothing: no stop, install or
@@ -198,10 +230,10 @@ func TestUpgradeDryRun(t *testing.T) {
 	wantOutput(t, f, "engine upgrade --dry-run: nothing is changed",
 		"target: 2a08a0c (go1.27.3), the head of main", "server: engine-server.service on box, active",
 		"engine now: box d8c1744, lab unreachable (", "mac d8c1744",
-		"1. on box: systemctl --user stop engine-server.service\n2. on box: mkdir -p",
+		"1. on box: mark maintenance, then systemctl --user stop engine-server.service\n2. on box: mkdir -p",
 		"3. here: GOBIN=\"$HOME/.local/bin\" GOTOOLCHAIN=go1.27.3 go install github.com/dinoderek/engine/cmd/engine@"+mainSHA,
 		"4. here: plug refresh\n5. here: plug update\n6. here: ~/.local/bin/engine setup --host box\n"+
-			"7. on box: systemctl --user start engine-server.service, then wait until the server answers\n"+
+			"7. on box: systemctl --user start engine-server.service, then wait until the server answers and clear the mark\n"+
 			"8. here: ~/.local/bin/engine setup\n9. here: ~/.local/bin/engine setup --host lab\n")
 }
 
