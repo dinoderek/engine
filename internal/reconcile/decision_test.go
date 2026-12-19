@@ -125,6 +125,10 @@ func TestCheckDecisionRejections(t *testing.T) {
 			v.Tasks[1].Current.ID = "a8"
 			return decisionText(nil)
 		}, recovery.StaleEvidence},
+		{"new run", func(v *View, _ *control.Incident, _ *recovery.Policy) string {
+			v.Tasks[1].Current.RunID = "run-8"
+			return decisionText(nil)
+		}, recovery.StaleEvidence},
 		{"item gone", func(v *View, _ *control.Incident, _ *recovery.Policy) string {
 			v.Tasks = v.Tasks[:1]
 			return decisionText(nil)
