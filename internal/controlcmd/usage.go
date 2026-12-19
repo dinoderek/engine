@@ -38,6 +38,8 @@ const Usage = "engine serve\n" +
 	"engine review submit|dispose|list|metrics …   (engine review for its usage)\n" +
 	"engine timeline <task-id> [--json]\n" +
 	"engine export reviews|timeline [--repo|--plan|--task|--model <id>] [--since|--until <when>]   (JSON Lines)\n" +
+	"engine archive list <task-id|run-id> [--json]\n" +
+	"engine archive get <run-id> <file> [--out <path>]\n" +
 	"engine attempt list [<task-id>]\n" +
 	"engine attempt reconcile <attempt-id> <evidence> | --body <evidence>\n" +
 	"All writes accept --request-key <key>; edits require --version. Output is JSON unless a command says otherwise.\n"

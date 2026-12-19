@@ -26,6 +26,8 @@ newest quota reading a harness's hooks record. Each adapter may keep its own
 files there, named in its package under `internal/harness/`; the prompt
 hook's in `pane-input.md`.
 
+Before release, a run's files reach the server's run archive, best effort, with a summary for its task's timeline; for which files and when, load `run-archive.md`.
+
 The coordinator logs each resume with the task, timestamp and
 `resumed-for=<resets_at>`, and its notes retain the attempt and limit-alert
 times per reset and session. For recovery, load `session-signals.md`,

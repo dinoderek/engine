@@ -14,17 +14,17 @@ mkdir -p ~/.config/engine
 engine serve
 ```
 
-`engine serve` starts on that host (SSH for remote hosts). Attach with `tmux -L engine-server attach`. Logs go to `~/.local/share/engine/server/serve.log`; the advertised URL uses the host's Tailscale name, port 7331. Close its window and rerun to restart.
+`engine serve` starts on that host, over SSH when remote. Attach with `tmux -L engine-server attach`. Logs go to `~/.local/share/engine/server/serve.log`; the advertised URL uses the host's Tailscale name, port 7331. Close its window and rerun to restart.
 
 A `services` host starts through systemd alone. On failure, it exits 1 with its `journalctl --user -u` command.
 
 `--foreground` runs it in place, behind an SSH tunnel or TLS proxy, with `[server] url` instead of `host`. Without config.toml, the CLI uses `http://devbox:7331`; `ENGINE_SERVER_URL` overrides both. The CLI reads its credential from `~/.config/engine/server-token` or `ENGINE_SERVER_TOKEN_FILE`; workers get the advertised URL.
 
-Backup: stop the server, run `engine serve --backup <new-path>`, restart it, and copy the backup off-machine. Restore with the server stopped, keeping the operator credential. Backups hold credentials: keep them private.
+Backup: stop the server, run `engine serve --backup <new-path>`, restart it, and copy the backup and `<new-path>.archive/` off-machine. Restore with the server stopped, the archive as `archive/` beside the database, keeping the operator credential. Backups hold credentials: keep them private.
 
 ## Records and commands
 
-IDs are global. Every task belongs to one plan; creating one without `--plan` fails.
+IDs are global. Every task belongs to one plan: `--plan` is required.
 
 **Dispatch priority.** Operators set `--priority P0|P1|P2` on create or edit. The priority-only `priority` operation preserves approvals, waits and sessions. During a launch it returns 409 until the host answers. Plans default to P2 and tasks inherit. For dispatch order, load `coordinator.md`.
 
@@ -44,11 +44,13 @@ Card edits, approvals and workflow changes require the current `--version`. A pl
 
 **Task API keys.** `engine task create|edit --api-key-name <name>` selects a declared key for `--harness` (`hosts-and-sessions.md`, "API keys"). Inactive tasks can change or clear it. Recovery keeps the attempt's snapshot.
 
-**Recovery incidents.** Only the coordinator writes them, and applies recovery's `recovery-*` restart, move, hold, pause and unpause transitions, in process, but for the watcher's operator-only `outage-report` of a server outage; operator-only `engine recovery status [--json]` reads them with its policy. For their lifecycle, keys and budgets, load `recovery-policy.md`.
+**Recovery incidents.** Only the coordinator writes them, and applies recovery's `recovery-*` restart, move, hold, pause and unpause transitions, in process, but for the watcher's operator-only `outage-report` of a server outage; operator-only `engine recovery status [--json]` reads them with its policy. Policy and lifecycle: `recovery-policy.md`.
 
-**Review records.** An execution submits its review rounds and their dispositions with `engine review`; for their keys, findings block and attestation, load `review-records.md`; for metrics and exports, `review-metrics.md`.
+**Review records.** An execution submits its review rounds and their dispositions with `engine review` (`review-records.md`; metrics and exports: `review-metrics.md`).
 
-**Task timeline.** The `timeline` op reads a task's ordered events and phases; for their sources, storage and the append, load `task-timeline.md`.
+**Task timeline.** The `timeline` op reads a task's ordered events and phases (`task-timeline.md`).
+
+**Run archive.** Operator-only `engine archive list|get` reads archived runs (`run-archive.md`).
 
 **Cancelling a plan.** Operator-only `engine plan cancel <plan> --version <n>` sets it and its unfinished tasks `cancelled`, which nothing leaves, dropping coordination, waits and queue places. It is a 409 while one runs, merges, asks, holds the finalisation turn or blocks another plan's task. PRs, branches and worktrees are yours to close.
 
