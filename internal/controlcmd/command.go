@@ -59,6 +59,9 @@ func Main(args []string, e Env) int {
 	if args[0] == "recovery" {
 		return recoveryMain(args[1:], e)
 	}
+	if args[0] == "review" {
+		return reviewMain(args[1:], e)
+	}
 	if args[0] == "host" && (len(args) < 2 || !slices.Contains([]string{"pause", "resume", "move"}, args[1])) {
 		return hostMain(args[1:], e)
 	}

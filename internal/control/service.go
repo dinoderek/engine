@@ -1,6 +1,7 @@
 package control
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -47,7 +48,7 @@ func (s Service) now() time.Time {
 }
 
 // readOps change no record: each runs on a view, beside the others.
-var readOps = []string{"conversion-preview", "get", "list", "plan-view", "updates", "inbox", "attempts", "merge-queue", "session-view", "host-status", "recovery-status", "overview", "plan-detail"}
+var readOps = []string{"conversion-preview", "get", "list", "plan-view", "updates", "inbox", "attempts", "merge-queue", "session-view", "host-status", "recovery-status", "overview", "plan-detail", "reviews"}
 
 // Execute deduplicates successful writes by actor and caller-supplied request key.
 func (s Service) Execute(a Actor, r Request) (Response, error) {
@@ -174,7 +175,7 @@ func (s Service) apply(tx *Tx, a Actor, r Request) (Response, error) {
 	if err := deliveryFields(a, r); err != nil {
 		return Response{}, err
 	}
-	if err := incidentField(a, r); err != nil {
+	if err := cmp.Or(incidentField(a, r), reviewFields(r)); err != nil {
 		return Response{}, err
 	}
 	if r.Incident != nil {
@@ -197,6 +198,8 @@ func (s Service) apply(tx *Tx, a Actor, r Request) (Response, error) {
 		return s.planDetail(tx, a, r.ID)
 	case "host-status":
 		return s.hostStatus(a)
+	case "review-submit", "review-dispose", "reviews":
+		return s.reviews(tx, a, r)
 	case "recovery-status":
 		return s.recoveryStatus(tx, a)
 	case "get", "list", "attempts":
@@ -446,20 +449,6 @@ func active(tx *Tx, item Item) bool {
 		}
 	}
 	return false
-}
-
-// Number is the unique numeric identity shared with host worktree naming.
-func Number(id string) int {
-	var n int
-	if len(id) > 1 {
-		for _, c := range id[1:] {
-			if c < '0' || c > '9' {
-				return 0
-			}
-			n = n*10 + int(c-'0')
-		}
-	}
-	return n
 }
 
 func validateGraph(tx *Tx, item Item) error {

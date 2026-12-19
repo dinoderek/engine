@@ -24,6 +24,8 @@ type records struct {
 	Next     int
 	PassAt   time.Time
 	Upgrade  UpgradeRecord
+	// Reviews are every task's review rounds, with their findings.
+	Reviews map[string]ReviewRound
 }
 
 // snapshot reads every record.
@@ -45,6 +47,12 @@ func (s *Store) snapshot() (records, error) {
 		keyed(tx, "SELECT key, data FROM receipts", r.Receipts)
 		r.Hosts = tx.HostRecords()
 		r.PassAt, r.Upgrade = tx.PassAt(), tx.Upgrade()
+		r.Reviews = map[string]ReviewRound{}
+		for id := range r.Items {
+			for _, round := range assembleReviews(tx.ReviewsOf(id), tx.FindingsOf(id)) {
+				r.Reviews[round.ID] = round
+			}
+		}
 		tx.fail(tx.q.QueryRowContext(tx.ctx, "SELECT value FROM counters WHERE name='next'").Scan(&r.Next))
 		return nil
 	})
