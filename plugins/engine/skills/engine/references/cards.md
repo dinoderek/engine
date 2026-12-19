@@ -8,14 +8,16 @@ planner, for a plan approved without cards.
 
 Every task pays a fixed cost whatever its size: a session start, the repo's
 context, its gates, a review, CI and a merge. `## Tasks` opens with the
-repo's **task floor**: the lower-quartile session time of its recent tasks
-(`engine export timeline --repo <id> --since 30d`).
+repo's **task floor**: the lower quartile of its recent tasks' session
+time, each task's `dispatch`, `retry` and `move` spans summed (`engine
+export timeline --repo <id> --since 30d`). With no such task, say so.
 
 - **Split only for a reason:** work that can run in parallel; a distinct
   risk worth its own review (a migration, persisted data, a public surface);
   a different host capability or tier; or more than about 2000 added lines.
 - **Merge the rest.** A card expected under about 400 added lines joins a
-  neighbour. Aim for 800 to 2000.
+  neighbour, unless its risk or its host capability is why it stands alone.
+  Aim for 800 to 2000.
 - **No task exists only to document or trim for another's change.** Docs
   change in the card that changes the behaviour. A trim goes in the first
   card that grows that doc, and every other card that grows it depends on
@@ -67,10 +69,13 @@ Prepare: the code will move, so its planner writes them.
 
 1. Read the plan, its updates, the repo's `AGENTS.md`, and the code it
    touches. Reuse any card `engine task list <plan>` already shows.
-2. Draft a card for each line of `## Tasks`. A planner changes the split
-   only where the code moved since Prepare, and says what changed with
-   `engine tell <plan>`. Each card stands alone: an executor reads the plan
-   body and its card, never the chat or the doc.
+2. Draft a card for each line of `## Tasks`; where the body has none,
+   split by "Task split". A planner changes the split only where the code
+   moved since Prepare, and tells the operator what changed (`engine tell
+   <plan> --operator`). Each card stands alone: an executor reads the plan
+   body and its card, never the chat or the doc. A card the split no
+   longer needs cannot be deleted: give it another task's work with
+   `engine task edit`.
 3. The card that carries acceptance is the sole terminal task: every other
    task of the plan is its direct or transitive dependency. Omit task PR
    and merge instructions from intermediate cards.
@@ -79,8 +84,9 @@ Prepare: the code will move, so its planner writes them.
 5. **Lint** with `engine lint <plan>` (cycles, outcome and tests, shared
    open questions, the terminal task) until it passes.
 6. A rule that blocks hands-off and that no override covers, or a budget
-   that would overflow (`plan.md`), is a question in Prepare and a
-   planner's hard stop: ask (`server.md`, "Planner").
+   that would overflow, is a question in Prepare and a planner's hard
+   stop: ask (`server.md`, "Planner"). To judge either as a planner, load
+   `plan.md`, "Repo rules that block hands-off" and "Budget headroom".
 7. A planner sets the plan `planned` and ends the session (`server.md`,
-   "Planner"). After approval, tell the operator of any card you change
-   (`engine tell <plan> --operator`).
+   "Planner"). Whoever changes a card after approval tells the operator
+   the same way.

@@ -20,7 +20,7 @@ and CI. Never record plan state in issues, labels or repo files.
 
 | Mode | You are | Load |
 | --- | --- | --- |
-| `plan <ask>` | Preparing a plan and its cards with the operator | `references/plan.md`; for the task split and the cards, `references/cards.md` and `references/server.md` ("Read and write", "Planner") |
+| `plan <ask>` | Preparing a plan and its cards with the operator | `references/plan.md`; for the task split and the cards, `references/cards.md` and `references/server.md` ("Read and write", and "Two passes" under "Planner") |
 | `server planner <plan>` | Writing the cards of a plan approved without them, alone | `references/cards.md`, `references/server.md` |
 | `server executor <task>` | The executor of one task | the `build` skill (`../build/SKILL.md`, `../build/references/hard-stops.md`), then `references/server.md` |
 
