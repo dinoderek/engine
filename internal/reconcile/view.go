@@ -101,9 +101,10 @@ type Item struct {
 	// Withheld is set while recovery handles the item's next dispatch in
 	// placement's place: placement leaves it, and its slot, to the rest.
 	Withheld bool
-	// Settled is set once recovery's hold of the death of the item's
-	// current attempt took effect: the operator's resume then returns the
-	// item to legacy, which dispatches it.
+	// Settled is set while the death of the item's current attempt is not
+	// the death class's: once recovery's hold of it took effect, so the
+	// operator's resume returns the item to legacy, which dispatches it;
+	// and while the host class handles an event on its host.
 	Settled bool
 }
 

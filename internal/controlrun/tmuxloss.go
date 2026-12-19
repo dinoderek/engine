@@ -27,7 +27,7 @@ func (c *Coordinator) sawTmux(f reconcile.Fleet) {
 func (c *Coordinator) afterLoss(host string) string {
 	handled := false
 	k := control.IncidentKey{Class: string(recovery.Death), Cause: reconcile.CauseHostLoss, Host: host}
-	if err := read(c.Service.Store, func(tx *control.Tx) error { handled = c.recovers(tx, k); return nil }); err != nil || !handled {
+	if err := read(c.Service.Store, func(tx *control.Tx) error { handled = !c.hostTakesLoss(tx, host) && c.recovers(tx, k); return nil }); err != nil || !handled {
 		return ""
 	}
 	if c.RecoveryPolicy().Class(recovery.Death).Mode == recovery.Advise {

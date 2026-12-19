@@ -121,8 +121,10 @@ dead session's host and harness, `move` on another host, the one with the
 most available memory after an out-of-memory kill. `wait` backs off;
 `hold` holds a task as recovery's, settling the death: once the operator
 resumes it, legacy dispatches it. A host-wide loss is resumed or waited on
-as one, never item by item, beside the host class's incident for it, which
-pauses or evacuates the host. Advise releases it once a round ends,
+as one, never item by item. A death on a host whose loss, burst or other
+event the host class handles is that class's: the death class leaves it to
+legacy, under the host's pause, and takes it only if it still waits once
+that incident escalates or closes. Advise releases it once a round ends,
 whatever it advised, and never pins placement. Released, the incident
 holds nothing and starts no round but on a new death near it, until the
 dispatch happens. The death's notice says recovery chooses, or in advise

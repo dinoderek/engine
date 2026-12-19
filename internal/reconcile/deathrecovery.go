@@ -83,7 +83,7 @@ func (v View) awaitsRevival(t Item) bool { return t.Revival.Action == "" && v.un
 // undispatched reports whether t's current attempt ended in a death its
 // next dispatch follows: a task's that legacy dispatches again (Vanished),
 // or a planner's that wrote no task, on its plan still approved; at no
-// usage limit (the limit class's), not held and not settled by a hold.
+// usage limit (the limit class's), not held and not settled.
 // Only a crash, an early death, a host-wide loss or an upgrade death is
 // one: a session that ended vanished as coordination stopped is not.
 func (v View) undispatched(t Item) bool {

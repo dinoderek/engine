@@ -363,7 +363,7 @@ func (c *Coordinator) nextAfterDeath(item string, at control.Attempt, legacy, wh
 	if err := read(c.Service.Store, func(tx *control.Tx) error {
 		// Of a planner's deaths, recovery sees only one before any task.
 		it, _ := tx.Item(item)
-		handled = (it.Kind != "plan" || at.Reason == control.EndEarlyDeath) && c.recovers(tx, reconcile.DeathKey(item, at))
+		handled = (it.Kind != "plan" || at.Reason == control.EndEarlyDeath) && !c.hostTakes(tx, at.Host) && c.recovers(tx, reconcile.DeathKey(item, at))
 		return nil
 	}); err != nil || !handled {
 		return legacy
