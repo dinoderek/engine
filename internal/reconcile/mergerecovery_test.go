@@ -77,6 +77,12 @@ func TestARecoveredRefreshIsMarkedOnceAndYields(t *testing.T) {
 func TestAHeldEntryClearsWhenItsBoundNoLongerHolds(t *testing.T) {
 	held := recovered(queued(2, 2, control.QueueCheck))
 	held.Overdue, held.Reason = CauseChecks, "its checks were pending"
+	// A failed call says nothing of the PR: the bound still holds.
+	for name, p := range map[string]Probe{"an unreachable call": {Unreachable: true}, "a gh error": {Err: "gh: auth"}} {
+		if to := Answer(t0, held, p)[0].Step.To; to == nil || to.Overdue != CauseChecks || to.Reason != held.Reason {
+			t.Errorf("%s cleared the bound: %+v", name, to)
+		}
+	}
 	for name, to := range map[string]*control.QueueEntry{
 		"merge-turn":      Answer(t0, held, said(hostops.CodeBehind, "main moved"))[0].Step.To,
 		"pending mergers": Answer(t0, held, said(hostops.CodePendingMergeable, "?"))[0].Step.To,
@@ -202,7 +208,8 @@ func TestMergeEvidenceHoldsTheQueuesClocksAndGrants(t *testing.T) {
 	if !slices.Equal(b.Probes, []recovery.ProbeName{recovery.PRChecks, recovery.HostStatus}) {
 		t.Fatalf("probes %v", b.Probes)
 	}
-	if MergeCause("other") != "other" || mergeFix("other") == "" || !strings.Contains(MergeCause(CauseGh), "3 times") {
+	if MergeCause("other") != "other" || mergeFix("other") == "" || mergeFix(CauseFinalTurn) != "Fix it" || MergeAdvice("other") == "" ||
+		!strings.Contains(MergeCause(CauseGh), "3 times") || !strings.Contains(MergeAdvice(CauseHost), "Nothing is yours to push") {
 		t.Error("cause texts")
 	}
 }

@@ -56,7 +56,7 @@ type QueueItem struct {
 	// Unbound is a final request whose turn has ended: it never merges.
 	Bind    *hostops.PlanMerge
 	Unbound bool
-	// Recovers are the causes (MergeCauses) whose give-up recovery handles
+	// Recovers are the causes (QueueCauses) whose give-up recovery handles
 	// now: the entry is held, keeping its place, instead of refused. Empty
 	// in legacy, where every bound refuses as it always has.
 	Recovers []string
@@ -221,9 +221,6 @@ func Answer(now time.Time, q QueueItem, p Probe) []Action {
 	to := q.QueueEntry
 	to.Phase = control.QueueWaiting
 	to.CheckedAt, to.FailSince, to.Failures = now, time.Time{}, 0
-	if to.Overdue != "" {
-		to.Overdue, to.Reason = "", ""
-	}
 	switch {
 	case p.Missing:
 		return []Action{giveUp(q, fmt.Sprintf("its task's host %q is not in hosts.toml", q.Host),
@@ -247,8 +244,12 @@ func Answer(now time.Time, q QueueItem, p Probe) []Action {
 }
 
 // answerHead is the step for what the head's merge call reported. to is the
-// head with its failure counts cleared.
+// head with its failure counts cleared. Only such a reply clears a bound
+// the entry is held for: a failed call says nothing of the PR.
 func answerHead(now time.Time, q QueueItem, to control.QueueEntry, r hostops.Merged) []Action {
+	if to.Overdue != "" {
+		to.Overdue, to.Reason = "", ""
+	}
 	healthy := func() []Action { return []Action{step(q, control.QueueStep{To: &to})} }
 	switch r.Code {
 	case hostops.CodeMerged, hostops.CodeMergedElsewhere:

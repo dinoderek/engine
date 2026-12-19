@@ -20,25 +20,23 @@ func MergeRecovery() RecoveryClass { return mergeClass{} }
 
 // Apply wakes the task's executor with a message saying what is held and
 // what to do, or returns the task to running, which withdraws its merge
-// request, after a message saying why. Every write's text comes from the
+// request, then says why. Every write's text comes from the
 // incident's records, never the diagnosis, so a replay under key matches.
 func (mergeClass) Apply(c *Coordinator, d reconcile.Decision, key string) error {
 	var inc control.Incident
 	if err := read(c.Service.Store, func(tx *control.Tx) error { inc, _ = tx.Incident(d.Incident); return nil }); err != nil {
 		return err
 	}
-	what := reconcile.MergeCause(inc.Cause)
+	what, advice := reconcile.MergeCause(inc.Cause), reconcile.MergeAdvice(inc.Cause)
 	switch d.Action {
 	case recovery.Wake:
-		return c.tellTask(d.Item, key, fmt.Sprintf("Recovery: your merge request is held, as %s, and keeps its place meanwhile. If it is yours to fix, fix it, push and request the merge again; if not, tell the operator what blocks it with engine ask.",
-			what))
+		return c.tellTask(d.Item, key, fmt.Sprintf("Recovery: %s is held, as %s, and keeps its place meanwhile. %s.", heldWhat(inc.Cause), what, advice))
 	case recovery.Rework:
-		if err := c.tellTask(d.Item, key+"/why", fmt.Sprintf("Recovery returns the task to running for corrective work, as %s. Fix what holds it, rerun the gates and the fresh review, push and request the merge again.",
-			what)); err != nil {
+		// The state first: the message says only what took effect.
+		if _, err := c.Service.Execute(coordinatorActor, control.Request{Op: "state", ID: d.Item, State: "running", Version: d.Version, Key: key}); err != nil {
 			return err
 		}
-		_, err := c.Service.Execute(coordinatorActor, control.Request{Op: "state", ID: d.Item, State: "running", Version: d.Version, Key: key})
-		return err
+		return c.tellTask(d.Item, key+"/why", fmt.Sprintf("Recovery returned the task to running for corrective work, as %s. %s.", what, advice))
 	}
 	return fmt.Errorf("the merge class takes no %s action", d.Action)
 }
@@ -55,12 +53,25 @@ func (mergeClass) Probe(_ *Coordinator, v reconcile.View, d reconcile.Decision) 
 	return v.MergeProbe(d)
 }
 
+// heldWhat is what of the task recovery holds for cause.
+func heldWhat(cause string) string {
+	if cause == reconcile.CauseFinalTurn {
+		return "your finalisation turn"
+	}
+	return "your merge request"
+}
+
 // keepTurn reports whether the sweep keeps h, a finalisation turn past its
 // deadline, for recovery to handle: on the merge trigger's terms, its task
-// in review on the turn's execution, and while recovery handles it.
+// in review on the turn's execution, no other task waiting for the turn,
+// and while recovery handles it.
 func (c *Coordinator) keepTurn(tx *control.Tx, h control.FinalTurn) bool {
 	item, ok := tx.Item(h.Task)
-	return ok && item.State == "in-review" && item.Attempt == h.Attempt && c.recovers(tx, mergeKey(reconcile.CauseFinalTurn, h.Task, h.Attempt))
+	if !ok || item.State != "in-review" || item.Attempt != h.Attempt {
+		return false
+	}
+	repo, _ := tx.Item(item.Repo)
+	return len(control.Final(repo).Waiting) == 0 && c.recovers(tx, mergeKey(reconcile.CauseFinalTurn, h.Task, h.Attempt))
 }
 
 // queueRecovers are the causes whose give-up recovery handles for task

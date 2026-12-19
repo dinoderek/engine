@@ -32,23 +32,40 @@ const (
 // QueueCauses are the causes a merge queue entry can be held for.
 var QueueCauses = []string{CauseRefresh, CauseChecks, CauseMergeable, CauseHost, CauseGh}
 
-// mergeCauses say, per cause, what bound was outstayed and what the
-// executor does about it.
-var mergeCauses = map[string]struct{ what, fix string }{
-	CauseRefresh:   {"it was not refreshed within its turn", "Merge the default branch in, rerun the gates and the fresh review and push"},
-	CauseChecks:    {"its checks stayed pending past " + ChecksWait.String(), "Find out why the checks do not finish, fix it and push"},
-	CauseMergeable: {"GitHub did not work out whether it is mergeable within " + MergeableWait.String(), "Merge the default branch in, rerun the gates and the fresh review and push"},
-	CauseHost:      {"its host stayed unreachable past " + HostWait.String(), "The operator is told; wait until the host is back"},
-	CauseGh:        {fmt.Sprintf("its merge calls failed %d times in a row", GhFailures), "The operator is told to check gh auth status and engine setup there; wait until they have"},
-	CauseFinalTurn: {"its finalisation turn passed its deadline", "Bring the plan's final PR current and green and request its delivery again"},
+// mergeCauses say, per cause, what bound was outstayed; what the
+// executor does about it when the queue refuses the request; and what
+// recovery advises it while the request is held.
+var mergeCauses = map[string]struct{ what, fix, advice string }{
+	CauseRefresh: {"it was not refreshed within its turn", "Merge the default branch in, rerun the gates and the fresh review and push",
+		"Merge the default branch in, rerun the gates and the fresh review, push and request the merge again"},
+	CauseChecks: {"its checks stayed pending past " + ChecksWait.String(), "Find out why the checks do not finish, fix it and push",
+		"Find out why the checks do not finish, fix it, push and request the merge again"},
+	CauseMergeable: {"GitHub did not work out whether it is mergeable within " + MergeableWait.String(), "Merge the default branch in, rerun the gates and the fresh review and push",
+		"Merge the default branch in, rerun the gates and the fresh review, push and request the merge again"},
+	CauseHost: {"its host stayed unreachable past " + HostWait.String(), "The operator is told; wait until the host is back",
+		"Nothing is yours to push: wait for the host to answer, and tell the operator with engine ask if you know why it does not"},
+	CauseGh: {fmt.Sprintf("its merge calls failed %d times in a row", GhFailures), "The operator is told to check gh auth status and engine setup there; wait until they have",
+		"Nothing is yours to push: gh fails on its host; tell the operator with engine ask if you know why"},
+	CauseFinalTurn: {"its finalisation turn passed its deadline", "",
+		"Bring the plan's final PR current and green and request its delivery again, or release the turn with engine task final-release if you cannot"},
 }
 
-// mergeFix is what the executor does about cause.
+// mergeFix is what the executor does about cause when its request is
+// refused.
 func mergeFix(cause string) string {
-	if c, ok := mergeCauses[cause]; ok {
+	if c, ok := mergeCauses[cause]; ok && c.fix != "" {
 		return c.fix
 	}
 	return "Fix it"
+}
+
+// MergeAdvice is what recovery advises the executor about cause while it
+// holds the request or turn.
+func MergeAdvice(cause string) string {
+	if c, ok := mergeCauses[cause]; ok {
+		return c.advice
+	}
+	return "Fix what holds it and request the merge again"
 }
 
 // MergeCause says what bound cause is.

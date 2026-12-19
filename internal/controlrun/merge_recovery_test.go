@@ -1,7 +1,6 @@
 package controlrun
 
 import (
-	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -77,19 +76,28 @@ func TestAStalledHeadIsWokenThenReturnedForRework(t *testing.T) {
 	r.m.status.Windows[0].State = "waiting"
 	r.overdue(t, reconcile.CauseChecks)
 	r.pass(t)
-	if got := r.said(t, "say", "Recovery: your merge request is held"); len(got) != 1 || !strings.Contains(got[0], "checks stayed pending") {
+	if got := r.said(t, "say", "Recovery: your merge request is held"); len(got) != 1 || !strings.Contains(got[0], "checks stayed pending") ||
+		!strings.Contains(got[0], "Find out why the checks do not finish") {
 		t.Fatalf("wake %v", got)
 	}
 	if e, ok := r.entry(t); !ok || e.Overdue != reconcile.CauseChecks || r.state(t) != "in-review" {
 		t.Fatalf("a wake changed the request: %+v", e)
 	}
+	// A failed merge call between is no progress: the wake stays unverified.
+	r.m.reply = func(hostops.MergeRequest) (hostops.Merged, error) { return hostops.Merged{}, errGh }
+	r.advance(reconcile.CheckEvery)
+	r.pass(t)
+	if inc := r.only(t); inc.State != control.IncidentVerifying {
+		t.Fatalf("a gh error verified the wake: %+v", inc)
+	}
+	r.replies(hostops.CodePendingChecks, "check test is still running")
 	// At the wake's next check it failed; the next round decides rework,
 	// and the pass after that applies it.
-	r.advance(10 * time.Minute)
+	r.advance(10*time.Minute - reconcile.CheckEvery)
 	r.pass(t)
 	r.pass(t)
 	r.pass(t)
-	if _, ok := r.entry(t); ok || r.state(t) != "running" || len(r.said(t, "say", "returns the task to running")) != 1 ||
+	if _, ok := r.entry(t); ok || r.state(t) != "running" || len(r.said(t, "say", "returned the task to running")) != 1 ||
 		len(r.said(t, control.MergeWithdrawn, "")) != 1 || len(r.said(t, control.MergeRefused, "")) != 0 {
 		t.Fatalf("rework: state %s", r.state(t))
 	}
@@ -230,72 +238,3 @@ func TestASpentBudgetEscalatesOnceAndTheRefusalFollows(t *testing.T) {
 		t.Fatalf("%d escalation notices; incident %+v", notes, r.only(t))
 	}
 }
-
-// holdTurn has the task hold its repository's finalisation turn, its
-// deadline now, and queues t90's own PR, which merges at once while the
-// task's checks stay pending.
-func (r *mergeRig) holdTurn(t *testing.T) {
-	t.Helper()
-	mutate(t, r.c.Service.Store, func(tx *control.Tx) error {
-		item, _ := tx.Item(r.task.ID)
-		repo, _ := tx.Item(item.Repo)
-		repo.Final = &control.Finalisation{Holder: &control.FinalTurn{Task: item.ID, Plan: item.Plan, Attempt: item.Attempt,
-			Granted: r.now.Add(-control.FinalTurnWait), Deadline: r.now}}
-		tx.PutItem(repo)
-		return nil
-	})
-	queuedTask(t, r.c, r.task.Repo, r.task.Plan, "t90")
-	mutate(t, r.c.Service.Store, func(tx *control.Tx) error {
-		e, _ := tx.QueueEntry("t90")
-		e.PR = secondPR
-		tx.PutQueueEntry(e)
-		return nil
-	})
-	r.m.reply = func(req hostops.MergeRequest) (hostops.Merged, error) {
-		if req.PR == control.PRNumber(secondPR) {
-			return hostops.Merged{Outcome: hostops.MergeDone, Code: hostops.CodeMerged, Reason: "merged"}, nil
-		}
-		return hostops.Merged{Outcome: hostops.MergePending, Code: hostops.CodePendingChecks, Reason: "check test is still running"}, nil
-	}
-}
-
-// holder is the task holding the repository's finalisation turn, or "".
-func (r *mergeRig) holder(t *testing.T) string {
-	t.Helper()
-	st, _ := snapshotOf(r.c.Service.Store)
-	if h := control.Final(st.Items[r.task.Repo]).Holder; h != nil {
-		return h.Task
-	}
-	return ""
-}
-
-// A finalisation turn past its deadline is kept while recovery handles
-// it, and pauses the queue no longer: another PR merges. In legacy the
-// sweep releases it as before.
-func TestAnOverdueFinalTurnIsKeptWithoutPausingTheQueue(t *testing.T) {
-	r := newMergeRig(t, recovery.Auto, nil)
-	r.holdTurn(t)
-	// One merge call per pass: the task's own pending one, then t90's.
-	r.pass(t)
-	r.pass(t)
-	st, _ := snapshotOf(r.c.Service.Store)
-	inc := r.only(t)
-	if r.holder(t) != r.task.ID || inc.Cause != reconcile.CauseFinalTurn || st.Items["t90"].State != "done" || r.d.calls() != 1 {
-		t.Fatalf("holder %q, incident %+v, t90 %s", r.holder(t), inc, st.Items["t90"].State)
-	}
-	if _, ok := lastUpdate(t, r.c, r.task.ID, control.KindFinalReleased); ok {
-		t.Fatal("the kept turn was released")
-	}
-	legacy := newMergeRig(t, recovery.Legacy, nil)
-	legacy.holdTurn(t)
-	legacy.pass(t)
-	if legacy.holder(t) != "" || len(legacy.incidents(t)) != 0 {
-		t.Fatalf("legacy kept the turn: %q", legacy.holder(t))
-	}
-	if _, ok := lastUpdate(t, legacy.c, legacy.task.ID, control.KindFinalReleased); !ok {
-		t.Fatal("legacy released the turn without telling its task")
-	}
-}
-
-// secondPR is another task's PR in the same repository.
-var secondPR = fmt.Sprintf("https://github.com/owner/demo/pull/%d", 43)
