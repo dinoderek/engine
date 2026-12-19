@@ -65,6 +65,8 @@ func TestIncidentOperationsRefuseWhatTheyCannotRecord(t *testing.T) {
 		"a close without a reason":   {incidentOp("incident-close", inc.ID, IncidentRequest{}), 400},
 		"a long close reason":        {incidentOp("incident-close", inc.ID, IncidentRequest{Reason: long}), 400},
 		"progress without a subject": {Request{Op: "incident-progress", Incident: &IncidentRequest{IncidentKey: IncidentKey{Class: "session"}, Reason: "ok"}}, 400},
+		"progress on an unknown item": {Request{Op: "incident-progress", Incident: &IncidentRequest{
+			IncidentKey: IncidentKey{Class: "session", Target: "t999"}, Reason: "ok"}}, 404},
 		"a long progress reason": {Request{Op: "incident-progress", Incident: &IncidentRequest{
 			IncidentKey: IncidentKey{Class: "session", Target: task.ID}, Reason: long}}, 400},
 	} {
@@ -75,6 +77,8 @@ func TestIncidentOperationsRefuseWhatTheyCannotRecord(t *testing.T) {
 	call(t, s, coord, incidentOp("incident-round-start", inc.ID, round("r1")))
 	reject(t, s, coord, incidentOp("incident-round-start", inc.ID, round("r2")), 409)
 	call(t, s, coord, incidentOp("incident-action", inc.ID, action("x1", "wake", task.ID)))
+	// An action in flight leaves the round running.
+	reject(t, s, coord, incidentOp("incident-round-start", inc.ID, round("r2")), 409)
 	reject(t, s, coord, incidentOp("incident-verify", inc.ID, IncidentRequest{Action: &RecoveryAction{Key: "x1", Status: ActionVerified}}), 409)
 	call(t, s, coord, incidentOp("incident-apply", inc.ID, named("x1")))
 	reject(t, s, coord, incidentOp("incident-apply", inc.ID, named("x1")), 409)

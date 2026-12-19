@@ -166,12 +166,18 @@ func (i Incident) deriveState() string {
 		return IncidentActing
 	case i.has(ActionApplied):
 		return IncidentVerifying
-	case len(i.Rounds) > 0 && i.Rounds[len(i.Rounds)-1].Ended.IsZero():
+	case i.diagnosing():
 		return IncidentDiagnosing
 	case !i.Escalated.IsZero():
 		return IncidentEscalated
 	}
 	return IncidentOpen
+}
+
+// diagnosing reports whether a round runs: its last, as one starts only
+// once the one before it ended.
+func (i Incident) diagnosing() bool {
+	return len(i.Rounds) > 0 && i.Rounds[len(i.Rounds)-1].Ended.IsZero()
 }
 
 func (i Incident) has(status string) bool {
@@ -261,12 +267,14 @@ func (t *Tx) NewestUpdateOn(item string) int {
 }
 
 // OperatorWroteAfter reports whether the operator wrote an update about item
-// after the update numbered after, in a command or in its session's pane. The
-// unary pluses keep the planner on the item index: the operator writes most
-// updates.
+// after the update numbered after: in a command, in its session's pane, or as
+// an answer to a plan question the item's session asked. The unary pluses
+// keep the planner on the item, task and reply indexes: the operator writes
+// most updates.
 func (t *Tx) OperatorWroteAfter(item string, after int) bool {
 	n := 0
-	t.rows(func(rows *sql.Rows) error { n++; return nil }, "SELECT 1 FROM updates WHERE item=? AND id>?"+
-		" AND (+author='operator' OR +kind IN ('"+KindPaneMessage+"','"+KindPaneAnswer+"')) LIMIT 1", item, after)
+	t.rows(func(rows *sql.Rows) error { return rows.Scan(&n) }, "SELECT EXISTS (SELECT 1 FROM updates WHERE item=?1 AND id>?2"+
+		" AND (+author='operator' OR +kind IN ('"+KindPaneMessage+"','"+KindPaneAnswer+"'))) OR EXISTS (SELECT 1 FROM updates q"+
+		" JOIN updates r ON r.reply_to=q.id WHERE q.task=?1 AND r.id>?2 AND +r.author='operator')", item, after)
 	return n > 0
 }

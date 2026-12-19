@@ -30,7 +30,7 @@ lives. The caller redacts it: no raw logs, transcripts or secrets.
    refused until it settles.
 3. **Apply check.** Just before applying, the intent's target must be as it
    saw it: the item's version, attempt and run, no operator update on it
-   (pane input included), and no new pause of its host: the incident's, the
+   (pane input and answers to its session's plan questions included), and no new pause of its host: the incident's, the
    item's attempt's, or the target host. Otherwise the action is
    superseded and the check refused (`intervention-superseded`), so an
    operator's write always wins.

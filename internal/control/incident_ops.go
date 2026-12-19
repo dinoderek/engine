@@ -167,7 +167,7 @@ func startRound(tx *Tx, inc *Incident, in IncidentRequest, now time.Time) error 
 		return problem(400, "a round has a key")
 	case slices.ContainsFunc(inc.Rounds, func(x RecoveryRound) bool { return x.Key == rd.Key }):
 		return problem(409, "round %s is already recorded", rd.Key)
-	case inc.State == IncidentDiagnosing:
+	case inc.diagnosing():
 		return problem(409, "incident %s has a round running", inc.ID)
 	}
 	b := tx.RecoveryBudget(inc.Class, inc.subject())
@@ -231,7 +231,7 @@ func closeIncident(inc *Incident, in IncidentRequest, now time.Time) error {
 			a.Status, a.Settled, a.Result = ActionSuperseded, now, "incident closed: "+in.Reason
 		}
 	}
-	if n := len(inc.Rounds); n > 0 && inc.Rounds[n-1].Ended.IsZero() {
+	if n := len(inc.Rounds); inc.diagnosing() {
 		rd := &inc.Rounds[n-1]
 		rd.Ended, rd.Millis, rd.Outcome = now, now.Sub(rd.Started).Milliseconds(), "incident closed"
 	}
@@ -247,6 +247,9 @@ func progress(tx *Tx, in IncidentRequest, now time.Time) (Response, error) {
 	}
 	if err := bounded("reason", in.Reason); err != nil {
 		return Response{}, err
+	}
+	if _, ok := tx.Item(in.Target); in.Target != "" && !ok {
+		return Response{}, problem(404, "unknown item %s", in.Target)
 	}
 	b := RecoveryBudget{Class: in.Class, Subject: subject, Reset: now, ResetReason: in.Reason}
 	tx.PutRecoveryBudget(b)

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 )
@@ -223,6 +224,10 @@ func typed(kind string) func(t *testing.T, s Service, task Item) {
 
 func TestAnOperatorWriteBetweenIntentAndApplySupersedesTheIntervention(t *testing.T) {
 	for name, write := range map[string]func(t *testing.T, s Service, task Item){
+		"an answer to the session's plan question": func(t *testing.T, s Service, task Item) {
+			asked, _ := tx(t, s, func(tx *Tx) (Update, bool) { return tx.LatestUpdate(task.Plan, "ask") })
+			call(t, s, op, Request{Op: "reply", ReplyTo: asked.ID, Body: "keep the fixture"})
+		},
 		"pane input":    typed(KindPaneMessage),
 		"a pane answer": typed(KindPaneAnswer),
 		"a stop":        func(t *testing.T, s Service, task Item) { call(t, s, op, Request{Op: "task-stop", ID: task.ID}) },
@@ -237,7 +242,10 @@ func TestAnOperatorWriteBetweenIntentAndApplySupersedesTheIntervention(t *testin
 	} {
 		t.Run(name, func(t *testing.T) {
 			s := service(t)
-			task, _, at := running(t, s)
+			task, worker, at := running(t, s)
+			if strings.Contains(name, "plan question") {
+				call(t, s, worker, Request{Op: "ask", ID: task.Plan, Body: "which fixture?"})
+			}
 			task = *call(t, s, op, Request{Op: "get", ID: task.ID}).Item
 			// The incident names no host: the target's attempt's host is the one paused.
 			inc := opened(t, s, task.ID, at.ID).Incident
@@ -320,4 +328,15 @@ func TestChildIncidentsCorrelateUnderAFleetIncident(t *testing.T) {
 	if len(under) != 1 || under[0].ID != child.ID || under[0].State != IncidentOpen {
 		t.Fatalf("children %+v", under)
 	}
+}
+
+// tx reads fn's answer in one read transaction.
+func tx[T any](t *testing.T, s Service, fn func(*Tx) (T, bool)) (T, bool) {
+	t.Helper()
+	var out T
+	var ok bool
+	if err := s.Store.Read(context.Background(), func(tx *Tx) error { out, ok = fn(tx); return nil }); err != nil {
+		t.Fatal(err)
+	}
+	return out, ok
 }
