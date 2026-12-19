@@ -22,8 +22,8 @@ a fake would assume the behaviour under test.
 - **Parallel unless the process is needed.** A test calls `t.Parallel()`
   unless it sets the environment or working directory (`t.Setenv`,
   `t.Chdir`), and then says why. Tests share no mutable package state.
-  Write a script a test runs under `syscall.ForkLock`'s read lock, or
-  running it can fail with "text file busy".
+  Hold `syscall.ForkLock`'s read lock while writing a script a test runs,
+  or running it can fail with "text file busy".
 - **No network, no home directory.** Use `httptest`, and write only under
   `t.TempDir()`.
 - **Skip only for a missing tool;** CI never skips. A tmux test never

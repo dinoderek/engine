@@ -27,8 +27,9 @@ const (
 	ghAuthExit = "gh-auth.exit"
 )
 
-// ghBin is the gh the probe runs unless Deps.GH names another, found on
-// the tmux server's PATH as a session's would be.
+// ghBin is the gh the check's and the ready probe's windows run, found on
+// the tmux server's PATH as a session's would be; Deps.GH replaces it for
+// the check's probe only.
 const ghBin = "gh"
 
 // ghProbeTimeout is how long the probe waits for gh; ghProbePoll is how often
