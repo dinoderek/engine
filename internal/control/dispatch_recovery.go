@@ -30,14 +30,12 @@ func (s Service) Reassign(id, run string, version int, why string) (Attempt, err
 		switch {
 		case at.Launching || at.Unresolved:
 			return problem(409, "%s's launch is in flight or its outcome is unknown: it is never reassigned", at.ID)
-		case at.Ending != "":
-			return problem(409, "the operator's %s ends %s", at.Ending, at.ID)
 		case item.Version != version:
 			return problem(409, "version is %d", item.Version)
 		}
 		now := s.now()
 		at.State, at.Ended, at.Reason = "ended", now, EndRefused
-		at.Refusal = cmp.Or(at.Refusal, "reassigned by recovery")
+		at.Refusal, at.ReplayWait = cmp.Or(at.Refusal, "reassigned by recovery"), ""
 		item.Version++
 		if item.State == "running" {
 			item.State = "todo"
@@ -72,8 +70,9 @@ func (s Service) EndUnlaunched(id, run, evidence string) (Attempt, error) {
 }
 
 // reservedDispatch is attempt id, of run, ended or still its task's
-// reserved dispatch while the task's plan coordinates, with its item; any
-// other is refused (404, 409).
+// reserved dispatch while the task's plan coordinates and no stop or move
+// of the operator's ends it, with its item; any other is refused (404,
+// 409).
 func reservedDispatch(tx *Tx, id, run string) (Attempt, Item, error) {
 	at, ok := tx.Attempt(id)
 	if !ok {
@@ -91,6 +90,8 @@ func reservedDispatch(tx *Tx, id, run string) (Attempt, Item, error) {
 		return Attempt{}, Item{}, problem(409, "dispatch is no longer current")
 	case !dispatchIntent(tx, item):
 		return Attempt{}, Item{}, problem(409, "coordination was stopped")
+	case at.Ending != "":
+		return Attempt{}, Item{}, problem(409, "the operator's %s ends %s", at.Ending, at.ID)
 	}
 	return at, item, nil
 }

@@ -206,6 +206,8 @@ func (v View) Reassignable(t Item) string {
 	case at.Ending != "":
 		return fmt.Sprintf("the operator's %s ends %s's dispatch", at.Ending, t.ID)
 	}
+	// The move the dispatch follows (Item.Moved) pins it as it will once
+	// the dispatch ends refused.
 	if p := v.Fleet.without(at.Host, at.Harness).Place([]Want{want(t)})[0]; p.Notify {
 		return fmt.Sprintf("no other host and harness can take %s: %s", t.ID, p.Wait)
 	}

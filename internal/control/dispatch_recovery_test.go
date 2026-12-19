@@ -110,7 +110,8 @@ func TestReassignRefusesWhatMayHaveLaunched(t *testing.T) {
 
 // Recovery's reconcile ends a reserved dispatch vanished, as the operator's
 // attempt reconcile does, and returns the task to todo; applied again, it
-// changes nothing. A started attempt is refused.
+// changes nothing. A started attempt, and one the operator's move ends,
+// is refused.
 func TestEndUnlaunchedEndsAReservedDispatchAsVanishedOnce(t *testing.T) {
 	s := service(t)
 	task, at := coordinated(t, s)
@@ -129,6 +130,15 @@ func TestEndUnlaunchedEndsAReservedDispatchAsVanishedOnce(t *testing.T) {
 	if again, err := s.EndUnlaunched(at.ID, at.RunID, "again"); err != nil || again.State != "ended" ||
 		len(coordinatorSaid(mustSnapshot(t, s), task.ID, "vanished:")) != 1 {
 		t.Errorf("applied again: %+v, %v", again, err)
+	}
+
+	s3 := service(t)
+	task3, at3 := coordinated(t, s3)
+	setAttempt(t, s3, at3.ID, func(a *Attempt) { a.Ending = EndMoved })
+	_, err = s3.EndUnlaunched(at3.ID, at3.RunID, "x")
+	conflict(t, err, "the operator's moved ends")
+	if st := mustSnapshot(t, s3); st.Attempts[at3.ID].State != "dispatching" || st.Items[task3.ID].Version != task3.Version {
+		t.Errorf("a move under way was overridden: %+v", st.Attempts[at3.ID])
 	}
 
 	s2 := service(t)

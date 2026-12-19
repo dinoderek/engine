@@ -69,16 +69,21 @@ func (c *Coordinator) recoversRefusal(item string, at control.Attempt) bool {
 }
 
 // recoversWait reports whether recovery handles the wait r reads, so no
-// refused-launch question asks about it: a reserved dispatch's refusals,
-// or a ready task's hold.
+// refused-launch question asks about it: a reserved dispatch's refusals the
+// dispatch trigger watches, or a ready task's hold it has seen. A hold is
+// seen at once, so one with no open incident, as a task of a later
+// priority group or one resumed after a stop may have, is asked about.
 func (c *Coordinator) recoversWait(tx *control.Tx, r control.RefusedRead) bool {
 	if c.recoveryClass(string(recovery.Dispatch)) == nil {
 		return false
 	}
 	item, _ := tx.Item(r.Item)
-	cause := reconcile.CauseHeld
-	if at, ok := tx.Attempt(item.Attempt); ok && at.State == "dispatching" {
-		cause = reconcile.CauseRefused
+	at, _ := tx.Attempt(item.Attempt)
+	if at.State != "dispatching" {
+		k := dispatchKey(reconcile.CauseHeld, item.ID, item.Attempt)
+		inc, open := tx.OpenIncident(k)
+		return open && inc.Escalated.IsZero() && c.recovers(tx, k)
 	}
-	return c.recovers(tx, dispatchKey(cause, item.ID, item.Attempt))
+	watched := item.State != "done" && !item.Held && at.Ending == ""
+	return watched && c.recovers(tx, dispatchKey(reconcile.CauseRefused, item.ID, item.Attempt))
 }

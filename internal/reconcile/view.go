@@ -41,7 +41,8 @@ type Item struct {
 	// death, by a move or refused: the task is dispatched again.
 	Vanished bool
 	// Moved is the operator's move the next dispatch still follows when the
-	// current attempt, its dispatch, ended refused (control.EndRefused); a
+	// current attempt, its dispatch, ended refused (control.EndRefused) or
+	// is still reserved; a
 	// current attempt the operator moved (control.Attempt.Moved) is its own
 	// move.
 	Moved control.Attempt

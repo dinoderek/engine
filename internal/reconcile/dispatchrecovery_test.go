@@ -212,6 +212,7 @@ func TestTheDispatchRecheckGuardsReassign(t *testing.T) {
 		{reserving(task(2, "running"), time.Hour, func(at *control.Attempt) { at.Launching = true }), "never reassigned"},
 		{reserving(task(2, "running"), time.Hour, func(at *control.Attempt) { at.Ending = control.EndMoved }), "the operator's moved ends t2's dispatch"},
 		{task(2, "todo"), "no reserved dispatch to reassign"},
+		{movedToMac(), "no other host and harness can take t2"},
 	} {
 		if got := twoPairs.Reassignable(c.it); !strings.Contains(got, c.why) {
 			t.Errorf("%+v: %q", c.it.Current, got)
@@ -286,4 +287,12 @@ func TestDispatchCause(t *testing.T) {
 			t.Errorf("%s: %q", cause, got)
 		}
 	}
+}
+
+// movedToMac is task 2 the operator moved to mac, whose dispatch there mac
+// keeps refusing: ended, it is placed on mac again, as the move pins it.
+func movedToMac() Item {
+	t := reserving(task(2, "running"), time.Hour, func(at *control.Attempt) { refusing(time.Hour)(at); at.Host = "mac" })
+	t.Moved = control.Attempt{ID: "a1", Item: t.ID, State: "ended", Reason: control.EndMoved, Host: "devbox", Harness: "claude", MoveHost: "mac"}
+	return t
 }

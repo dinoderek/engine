@@ -208,14 +208,16 @@ a ready task nothing could take with every slot free, or only a pair that
 cannot launch it or refused it for its setup.
 
 Meanwhile the 30-minute refusal notice, the refused-launch question and
-the no-host notice wait; retries, replays and per-error notices go on.
+the no-host notice wait; retries, replays and per-error notices go on. A
+hold with no open incident, as a later priority group's, is asked about.
 `probe` reads the pass's host status, readiness or run record. `reassign`
 ends a task's reserved dispatch, with no launch in flight or unresolved,
 as a setup refusal does: placement avoids the pair for `RefusedHold` and
 places the task by its usual rules, so another pair must be able to take
 it. `reconcile` ends a task's reserved dispatch vanished by `engine
 attempt reconcile`'s rule, on the pass's read and a fresh one. Neither
-touches a planner's; an unknown outcome never starts a second worker.
+touches a planner's or one an operator's stop or move is ending; an
+unknown outcome never starts a second worker.
 Only the item's start verifies either.
 
 ## Status
