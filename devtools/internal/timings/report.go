@@ -15,7 +15,8 @@ const Usage = `usage: ./dev timings <report>
   slow [n]            median lane times and the n slowest packages and tests (default 15), over quiet runs
   trend <name> [n]    one lane, package or test ("run" for the whole run) over the last n runs (default 20)
   stragglers [n]      measurements far above their baseline in the last n runs (default 1), with load
-  drift               this checkout's last run against the baseline: what moved 20% or more; exits 1 if anything did
+  drift               this checkout's last run against the baseline: what moved 20% or more beyond its usual spread;
+                      exits 1 if the run, a lane or a package did (tests are listed as hints)
 `
 
 // Report prints the report args name and returns the exit code. local is
@@ -210,14 +211,28 @@ func drift(runs []*Run, rules Rules, local string, out io.Writer) int {
 		fmt.Fprintf(out, "timings: fewer than %d earlier quiet runs with these lanes: no baseline yet\n", rules.MinHistory)
 		return 0
 	}
-	found := Drift(runs, i, rules)
-	if len(found) == 0 {
-		fmt.Fprintf(out, "timings: no drift of %.0f%% or more\n", 100*rules.Drift)
+	var gating, hints []Finding
+	for _, f := range Drift(runs, i, rules) {
+		if strings.HasPrefix(f.Key, KindTest+" ") {
+			hints = append(hints, f)
+		} else {
+			gating = append(gating, f)
+		}
+	}
+	if len(hints) > 0 {
+		fmt.Fprintln(out, "Tests that moved (hints: one test's time is too noisy to judge alone):")
+		for _, f := range hints[:min(len(hints), 10)] {
+			fmt.Fprintln(out, "  "+f.String())
+		}
+	}
+	if len(gating) == 0 {
+		fmt.Fprintf(out, "timings: no run, lane or package drifted %.0f%% or more\n", 100*rules.Drift)
 		return 0
 	}
-	for _, f := range found {
+	fmt.Fprintln(out, "Drifted:")
+	for _, f := range gating {
 		fmt.Fprintln(out, "  "+f.String())
 	}
-	fmt.Fprintf(out, "timings: %d measurement(s) moved %.0f%% or more: find the cause of each and state it in the PR\n", len(found), 100*rules.Drift)
+	fmt.Fprintf(out, "timings: %d measurement(s) moved %.0f%% or more: find the cause of each and state it in the PR\n", len(gating), 100*rules.Drift)
 	return 1
 }

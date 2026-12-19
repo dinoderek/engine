@@ -33,13 +33,13 @@ func TestParseGoTest(t *testing.T) {
 	want := []Row{
 		{Kind: KindTest, Name: "m/a TestOK", Seconds: 0.25, Result: "pass"},
 		{Kind: KindTest, Name: "m/b TestBad/sub", Seconds: 1.5, Result: "fail"},
-		{Kind: KindTest, Name: "m/b TestSkipped", Result: "skip"},
 		{Kind: KindPackage, Name: "m/a", Seconds: 0.3, Result: "pass"},
 		{Kind: KindPackage, Name: "m/b", Seconds: 1.6, Result: "fail"},
 		{Kind: KindPackage, Name: "m/c", Result: "skip"},
 		{Kind: KindPackage, Name: "m/d", Seconds: 0.1, Result: "pass"},
 		{Kind: KindPackage, Name: "m/e", Result: "fail"},
 	}
+	// TestSkipped took no measurable time and did not fail: it has no row.
 	if len(rows) != len(want) {
 		t.Fatalf("rows = %+v", rows)
 	}

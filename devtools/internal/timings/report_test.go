@@ -73,9 +73,11 @@ func TestReportStragglers(t *testing.T) {
 
 func TestReportDrift(t *testing.T) {
 	wantReport(t, quietHistory(5), 0, []string{"drift"}, "fewer than 5 earlier quiet runs")
-	wantReport(t, quietHistory(6), 0, []string{"drift"}, "no drift of 20% or more")
+	wantReport(t, quietHistory(6), 0, []string{"drift"}, "no run, lane or package drifted 20% or more")
+	testOnly := append(quietHistory(5), runRows(5, 10, 9)...)
+	wantReport(t, testOnly, 0, []string{"drift"}, "Tests that moved (hints", "test m TestX", "no run, lane or package drifted")
 	drifted := append(quietHistory(5), runRows(5, 12.5, 1)...)
-	wantReport(t, drifted, 1, []string{"drift"}, "+25%", "2 measurement(s) moved 20% or more", "state it in the PR")
+	wantReport(t, drifted, 1, []string{"drift"}, "Drifted:", "+25%", "2 measurement(s) moved 20% or more", "state it in the PR")
 	failed := append(quietHistory(5), runRows(5, 50, 1)...)
 	failed[len(failed)-5].Result = "fail"
 	wantReport(t, failed, 0, []string{"drift"}, "the last run failed")

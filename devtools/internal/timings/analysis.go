@@ -3,14 +3,17 @@ package timings
 import (
 	"fmt"
 	"math"
+	"slices"
 	"sort"
 	"strings"
+	"time"
 )
 
 // Rules are the thresholds the analysis applies. They apply when reading, so
 // a change re-applies to all history.
 type Rules struct {
-	BusyLoad        float64 // load per CPU before the first lane that marks a run contended
+	BusyLoad        float64 // load per CPU before the first lane that marks a run contended …
+	LoadLag         float64 // … unless a run ended less than this many seconds before (the 1-minute average lags)
 	MaxLoad         float64 // load per CPU during the run that marks it contended, whatever the history
 	PeakFactor      float64 // a run's peak load above this multiple of the host's usual peak is contended
 	History         int     // quiet runs a baseline is the median of
@@ -19,12 +22,13 @@ type Rules struct {
 	StragglerMargin float64 // … and by at least this many seconds is a straggler
 	Drift           float64 // a change of this fraction of the baseline, either way, is drift
 	DriftFloor      float64 // seconds: measurements under this, before and after, never drift
+	Spread          float64 // drift must also pass this many scaled MADs of the baseline runs, and their range
 }
 
 // Default holds the thresholds ./dev timings uses.
 var Default = Rules{
-	BusyLoad: 1.0, MaxLoad: 2.5, PeakFactor: 2, History: 20, MinHistory: 5,
-	StragglerFactor: 2, StragglerMargin: 1, Drift: 0.2, DriftFloor: 0.5,
+	BusyLoad: 0.75, LoadLag: 90, MaxLoad: 2.5, PeakFactor: 2, History: 20, MinHistory: 5,
+	StragglerFactor: 2, StragglerMargin: 1, Drift: 0.2, DriftFloor: 2, Spread: 3,
 }
 
 // RunKey is the measurement key of a run's wall time.
@@ -95,7 +99,7 @@ func contention(runs []*Run, i int, rules Rules) string {
 		if s.OtherRuns > 0 {
 			return fmt.Sprintf("%d other gate run(s) on the host", s.OtherRuns)
 		}
-		if s.Baseline && run.CPUs > 0 && s.Load1/float64(run.CPUs) >= rules.BusyLoad {
+		if s.Baseline && run.CPUs > 0 && s.Load1/float64(run.CPUs) >= rules.BusyLoad && !justAfterARun(runs, i, rules) {
 			return fmt.Sprintf("host busy before the first lane: load %.1f on %d CPUs", s.Load1, run.CPUs)
 		}
 	}
@@ -111,6 +115,22 @@ func contention(runs []*Run, i int, rules Rules) string {
 		return fmt.Sprintf("load peaked at %.1f per CPU, %.1f× the usual %.1f", peak, peak/median(peaks), median(peaks))
 	}
 	return ""
+}
+
+// justAfterARun reports whether another run ended within rules.LoadLag
+// before runs[i] started: the load average then still shows that finished run.
+func justAfterARun(runs []*Run, i int, rules Rules) bool {
+	start := runs[i].Time
+	for j := i - 1; j >= 0; j-- {
+		end := runs[j].Time.Add(time.Duration(runs[j].Seconds * float64(time.Second)))
+		if gap := start.Sub(end).Seconds(); gap >= 0 && gap < rules.LoadLag {
+			return true
+		}
+		if start.Sub(runs[j].Time).Seconds() > 24*3600 {
+			return false
+		}
+	}
+	return false
 }
 
 // history is up to n quiet, passing runs before runs[i] comparable with it,
@@ -129,6 +149,12 @@ func history(runs []*Run, i, n int) []*Run {
 // Baseline is the median of key over the quiet runs before runs[i], and
 // whether there were enough of them.
 func Baseline(runs []*Run, i int, key string, rules Rules) (float64, bool) {
+	values, ok := baselineValues(runs, i, key, rules)
+	return median(values), ok
+}
+
+// baselineValues are key's values in the baseline runs, newest first.
+func baselineValues(runs []*Run, i int, key string, rules Rules) ([]float64, bool) {
 	var values []float64
 	for _, prior := range history(runs, i, math.MaxInt) {
 		if v, ok := prior.Measures[key]; ok {
@@ -138,10 +164,7 @@ func Baseline(runs []*Run, i int, key string, rules Rules) (float64, bool) {
 			}
 		}
 	}
-	if len(values) < rules.MinHistory {
-		return 0, false
-	}
-	return median(values), true
+	return values, len(values) >= rules.MinHistory
 }
 
 // Finding is one measurement compared with its baseline.
@@ -165,24 +188,41 @@ func (f Finding) String() string {
 
 // Stragglers are runs[i]'s measurements far slower than their baselines.
 func Stragglers(runs []*Run, i int, rules Rules) []Finding {
-	return compare(runs, i, rules, func(v, base float64) bool {
+	return compare(runs, i, rules, func(v float64, values []float64) bool {
+		base := median(values)
 		return v > math.Max(rules.StragglerFactor*base, base+rules.StragglerMargin)
 	})
 }
 
 // Drift is runs[i]'s measurements that moved by rules.Drift or more, either
-// way, from their baselines.
+// way, from their baselines, and beyond their usual spread: outside the
+// baseline runs' range and more than rules.Spread scaled MADs from their
+// median. A noisy measurement must move further to count.
 func Drift(runs []*Run, i int, rules Rules) []Finding {
-	return compare(runs, i, rules, func(v, base float64) bool {
-		return math.Max(v, base) >= rules.DriftFloor && math.Abs(v-base) >= rules.Drift*base
+	return compare(runs, i, rules, func(v float64, values []float64) bool {
+		base := median(values)
+		lo, hi := slices.Min(values), slices.Max(values)
+		moved := math.Abs(v - base)
+		return math.Max(v, base) >= rules.DriftFloor && moved >= rules.Drift*base &&
+			(v < lo || v > hi) && moved > rules.Spread*mad(values, base)
 	})
 }
 
-func compare(runs []*Run, i int, rules Rules, flagged func(v, base float64) bool) []Finding {
+// mad is the median absolute deviation from base, scaled to estimate a
+// standard deviation.
+func mad(values []float64, base float64) float64 {
+	dev := make([]float64, len(values))
+	for i, v := range values {
+		dev[i] = math.Abs(v - base)
+	}
+	return 1.4826 * median(dev)
+}
+
+func compare(runs []*Run, i int, rules Rules, flagged func(v float64, values []float64) bool) []Finding {
 	var out []Finding
 	for key, v := range runs[i].Measures {
-		if base, ok := Baseline(runs, i, key, rules); ok && flagged(v, base) {
-			out = append(out, Finding{Key: key, Seconds: v, Baseline: base})
+		if values, ok := baselineValues(runs, i, key, rules); ok && flagged(v, values) {
+			out = append(out, Finding{Key: key, Seconds: v, Baseline: median(values)})
 		}
 	}
 	sort.Slice(out, func(a, b int) bool {

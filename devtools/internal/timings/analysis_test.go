@@ -100,7 +100,7 @@ func TestStragglersAndDrift(t *testing.T) {
 
 	faster := Runs(append(quietHistory(5), runRows(6, 7, 0.1)...), Default)
 	dr = Drift(faster, len(faster)-1, Default)
-	if len(dr) != 3 || dr[0].Key != "test m TestX" || dr[0].Change() >= 0 { // faster counts too
+	if len(dr) != 2 || dr[0].Change() >= 0 { // faster counts too; TestX is under the floor
 		t.Errorf("faster Drift = %v", dr)
 	}
 	tiny := Runs(append(quietHistory(5), runRows(6, 10, 0.4)...), Default)
@@ -129,6 +129,37 @@ func TestStragglersAndDrift(t *testing.T) {
 	}
 	if median(nil) != 0 || median([]float64{3, 1}) != 2 {
 		t.Error("median")
+	}
+}
+
+func TestDriftNeedsToLeaveTheUsualSpread(t *testing.T) {
+	var rows []Row
+	for n, wall := range []float64{10, 12, 8, 11, 9} {
+		rows = append(rows, runRows(n, wall, 1)...)
+	}
+	// Median 10, scaled MAD 1.48: 12.5 is 25% up but inside 3 MADs; 15 is
+	// beyond them and the range.
+	for wall, want := range map[float64]int{12.5: 0, 15: 2} {
+		runs := Runs(append(append([]Row(nil), rows...), runRows(5, wall, 1)...), Default)
+		if got := Drift(runs, 5, Default); len(got) != want {
+			t.Errorf("wall %v: Drift = %v, want %d findings", wall, got, want)
+		}
+	}
+}
+
+func TestABusyStartJustAfterARunIsTheRunsOwnTail(t *testing.T) {
+	prev := runRows(0, 60, 1)
+	busy := runRows(1, 10, 1, Row{Baseline: true, Load1: 4})
+	// r01 starts an hour after r00 started; r00 ran 3570 s, ending 30 s before.
+	prev[0].Seconds = 3570
+	runs := Runs(append(prev, busy...), Default)
+	if !runs[1].Quiet() {
+		t.Errorf("busy start 30 s after a run: %q", runs[1].Contended)
+	}
+	prev[0].Seconds = 60
+	runs = Runs(append(prev, busy...), Default)
+	if runs[1].Quiet() {
+		t.Error("busy start long after a run was quiet")
 	}
 }
 

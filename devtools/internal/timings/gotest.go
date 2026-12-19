@@ -94,7 +94,9 @@ func (p *goTestParser) result(e event, key string) {
 	} else if e.Action == "fail" {
 		p.text.WriteString(output)
 	}
-	if e.Package != "" {
+	// A test under the JSON's 10 ms resolution that did not fail is noise:
+	// most tests are, and keeping them would multiply the history's size.
+	if e.Package != "" && (row.Kind == KindPackage || e.Elapsed > 0 || e.Action == "fail") {
 		p.rows = append(p.rows, row)
 	}
 }

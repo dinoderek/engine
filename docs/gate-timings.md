@@ -11,7 +11,8 @@ few seconds. CI records nothing: its runners vary too much to compare.
 - **Per-test times** come from the `unit` lane: `dev check unit` runs
   `go test -json`, prints the usual result lines plus failed tests' output,
   and leaves package and test rows in the results directory for the run.
-  The `coverage` lane is timed as a whole only.
+  A test that did not fail and took under the JSON's 10 ms resolution gets
+  no row. The `coverage` lane is timed as a whole only.
 - **Load samples** read the 1-minute load average. The first, taken before
   any lane starts, is the baseline: load from everything but this run. A
   sample above the process-snapshot threshold also names the busiest
@@ -20,7 +21,8 @@ few seconds. CI records nothing: its runners vary too much to compare.
   `active/` directory, one per run in progress.
 
 Lane wall time far above its CPU time means the lane waited rather than
-worked. Recording never fails the gate: a problem prints one warning.
+worked. Recording never fails the gate: a problem prints one warning, and
+probe commands are killed after a few seconds.
 
 ## Where it is kept
 
@@ -31,7 +33,8 @@ worked. Recording never fails the gate: a problem prints one warning.
 
 One JSON object per line, with a `kind` (`run`, `lane`, `package`, `test`,
 `sample`) and the run's id; `Row` in `devtools/internal/timings/timings.go`
-holds the fields. History is per host and never leaves it. `jq` or DuckDB
+holds the fields. History is per host, never leaves it and is never pruned:
+delete old month files by hand. A torn line is skipped with a warning. `jq` or DuckDB
 (`read_json('…/*.jsonl')`) read it directly; `./dev timings` answers the
 usual questions (`./dev timings` with no report lists them).
 
@@ -43,7 +46,8 @@ re-applies to all history. `Default` in
 **contended**, and every measurement in it is left out of baselines, when:
 
 - another gate run was in progress on the host at any sample;
-- the baseline sample's load per CPU was already high;
+- the baseline sample's load per CPU was already high, unless a run ended
+  within the load average's lag before it;
 - its peak load per CPU passed an absolute ceiling, or a multiple of the
   usual peak of the host's quiet runs with the same lanes.
 
@@ -57,10 +61,13 @@ far slower than its baseline; one in a quiet run is a real regression.
 
 After a green `./dev test`, run `./dev timings drift`. It compares this
 checkout's last run (the id in `.test-ai-results/timings.jsonl`), not other
-sessions' later runs, with its baseline and exits 1 when a run, lane, package or test above
-the noise floor moved 20% or more, either way. Find the cause of each flag
-(the change, a new test, a dependency, the host) and state it in the PR
-body. Faster counts too: a test that got much faster may have stopped
-testing something. A failed or contended last run says nothing: rerun on a
-quiet host. Probe commands are killed after a few seconds, so a hung one
-cannot hang the gate.
+sessions' later runs, with its baseline. It exits 1 when the run, a lane or
+a package above the floor moved 20% or more, either way, and beyond its
+usual spread (the baseline runs' range and a multiple of their median
+absolute deviation), so a noisy measurement must move further. One test's
+time is too noisy to judge alone: tests that moved are listed as hints.
+
+Find the cause of each flag (the change, a new test, a dependency, a cold
+build cache, the host) and state it in the PR body. Faster counts too: a
+package that got much faster may have stopped testing something. A failed
+or contended last run says nothing: rerun on a quiet host.
