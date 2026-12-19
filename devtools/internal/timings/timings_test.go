@@ -42,7 +42,7 @@ func TestEncodeDecodeAppendLoad(t *testing.T) {
 	}
 
 	dir := filepath.Join(t.TempDir(), "history")
-	if got, err := Load(dir); err != nil || len(got) != 0 {
+	if got, _, err := Load(dir); err != nil || len(got) != 0 {
 		t.Errorf("missing dir = %v, %v", got, err)
 	}
 	if err := Append(dir, nil); err != nil {
@@ -59,14 +59,22 @@ func TestEncodeDecodeAppendLoad(t *testing.T) {
 			t.Error(err)
 		}
 	}
-	all, err := Load(dir)
+	all, _, err := Load(dir)
 	if err != nil || len(all) != 3 || all[0].Run != "a" || all[2].Run != "b" {
 		t.Errorf("Load = %+v, %v", all, err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "2026-11.jsonl"), []byte("nope\n"), 0o644); err != nil {
+	torn := `{"kind":"run","run":"z"}` + "\n" + `{"kind":"te` + "\n"
+	if err := os.WriteFile(filepath.Join(dir, "2026-11.jsonl"), []byte(torn), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Load(dir); err == nil {
-		t.Error("corrupt file: want an error")
+	all, warnings, err := Load(dir)
+	if err != nil || len(all) != 4 || len(warnings) != 1 || !strings.Contains(warnings[0], "2026-11.jsonl:2") {
+		t.Errorf("torn line: %d rows, %q, %v", len(all), warnings, err)
+	}
+	if err := os.Mkdir(filepath.Join(dir, "2026-10.jsonl"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := Load(dir); err == nil {
+		t.Error("unreadable file: want an error")
 	}
 }

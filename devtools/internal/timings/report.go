@@ -15,11 +15,13 @@ const Usage = `usage: ./dev timings <report>
   slow [n]            median lane times and the n slowest packages and tests (default 15), over quiet runs
   trend <name> [n]    one lane, package or test ("run" for the whole run) over the last n runs (default 20)
   stragglers [n]      measurements far above their baseline in the last n runs (default 1), with load
-  drift               the last run against the baseline: what moved 20% or more; exits 1 if anything did
+  drift               this checkout's last run against the baseline: what moved 20% or more; exits 1 if anything did
 `
 
-// Report prints the report args name and returns the exit code.
-func Report(runs []*Run, args []string, rules Rules, out io.Writer) int {
+// Report prints the report args name and returns the exit code. local is
+// the id of this checkout's last run, which drift judges; empty judges the
+// host's last run.
+func Report(runs []*Run, args []string, rules Rules, local string, out io.Writer) int {
 	if len(args) == 0 {
 		fmt.Fprint(out, Usage)
 		return 2
@@ -43,7 +45,7 @@ func Report(runs []*Run, args []string, rules Rules, out io.Writer) int {
 		"runs":       {20, func(n int) int { listRuns(runs, n, out); return 0 }},
 		"slow":       {15, func(n int) int { slow(runs, n, rules, out); return 0 }},
 		"stragglers": {1, func(n int) int { stragglers(runs, n, rules, out); return 0 }},
-		"drift":      {0, func(int) int { return drift(runs, rules, out) }},
+		"drift":      {0, func(int) int { return drift(runs, rules, local, out) }},
 	}
 	r, ok := reports[name]
 	if !ok || (name == "drift" && len(rest) > 0) {
@@ -183,9 +185,17 @@ func stragglers(runs []*Run, n int, rules Rules, out io.Writer) {
 	}
 }
 
-// drift compares the last run with its baseline; 1 when something drifted.
-func drift(runs []*Run, rules Rules, out io.Writer) int {
+// drift compares run local, or the last run, with its baseline; 1 when
+// something drifted. Other sessions' runs on the host may come after local.
+func drift(runs []*Run, rules Rules, local string, out io.Writer) int {
 	i := len(runs) - 1
+	for local != "" && i >= 0 && runs[i].Run != local {
+		i--
+	}
+	if i < 0 {
+		fmt.Fprintf(out, "timings: this checkout's last run %s is not in the host's history\n", local)
+		return 0
+	}
 	last := runs[i]
 	fmt.Fprintln(out, runLine(last))
 	if last.Result != "pass" {

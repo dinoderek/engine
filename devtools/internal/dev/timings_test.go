@@ -37,7 +37,7 @@ func TestTestRecordsTimings(t *testing.T) {
 	want(t, tool.Main([]string{"test", "os", "env"}), 0, stdout, "PASS os")
 	want(t, tool.Main([]string{"test", "for", "a.go"}), 0, stdout, "PASS env")
 
-	rows, err := timings.Load(dir)
+	rows, _, err := timings.Load(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,8 +63,21 @@ func TestTestRecordsTimings(t *testing.T) {
 	stdout.Reset()
 	want(t, tool.Main([]string{"timings", "runs"}), 0, stdout, "for", "quiet")
 	want(t, tool.Main([]string{"timings"}), 2, stdout, "usage: ./dev timings")
+	// drift judges this checkout's last run, the "for" one.
+	stdout.Reset()
+	want(t, tool.Main([]string{"timings", "drift"}), 0, stdout, "for ", "fewer than 5")
 	writeFile(t, filepath.Join(dir, "2000-01.jsonl"), "nope\n")
+	want(t, tool.Main([]string{"timings", "runs"}), 0, stderr, "dev: timings: skipped")
+	if err := os.Mkdir(filepath.Join(dir, "1999-01.jsonl"), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	want(t, tool.Main([]string{"timings", "runs"}), 1, stderr, "dev: timings:")
+	if err := os.WriteFile(filepath.Join(tool.Root, lanes.Results, timings.RunFile), []byte("nope"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if tool.localRun() != "" {
+		t.Error("a corrupt run file named a run")
+	}
 	tool.Timings.Dir = ""
 	stderr.Reset()
 	want(t, tool.Main([]string{"timings", "runs"}), 1, stderr, "neither XDG_DATA_HOME nor HOME")

@@ -75,10 +75,26 @@ func (t Tool) TimingsReport(args []string) int {
 		fmt.Fprintln(t.Stderr, "dev: timings: neither XDG_DATA_HOME nor HOME is set")
 		return 1
 	}
-	rows, err := timings.Load(t.Timings.Dir)
+	rows, warnings, err := timings.Load(t.Timings.Dir)
 	if err != nil {
 		fmt.Fprintln(t.Stderr, "dev: timings:", err)
 		return 1
 	}
-	return timings.Report(timings.Runs(rows, timings.Default), args, timings.Default, t.Stdout)
+	for _, w := range warnings {
+		fmt.Fprintln(t.Stderr, "dev: timings:", w)
+	}
+	return timings.Report(timings.Runs(rows, timings.Default), args, timings.Default, t.localRun(), t.Stdout)
+}
+
+// localRun is the id of the last run recorded from this checkout, or empty.
+func (t Tool) localRun() string {
+	data, err := os.ReadFile(filepath.Join(t.Root, lanes.Results, timings.RunFile))
+	if err != nil {
+		return ""
+	}
+	rows, err := timings.Decode(data, timings.RunFile)
+	if err != nil || len(rows) == 0 {
+		return ""
+	}
+	return rows[0].Run
 }

@@ -49,13 +49,15 @@ re-applies to all history. `Default` in
 
 A measurement's **baseline** is its median over the last quiet, passing runs
 with the same lanes; a failed run is another workload. Too few of those gives
-no verdict. A **straggler** is
+no verdict. Re-gating a branch adds its runs to the baseline, so judge drift
+on the first green gate of a change. A **straggler** is
 far slower than its baseline; one in a quiet run is a real regression.
 
 ## Drift
 
-After a green `./dev test`, run `./dev timings drift`. It compares the last
-run with its baseline and exits 1 when a run, lane, package or test above
+After a green `./dev test`, run `./dev timings drift`. It compares this
+checkout's last run (the id in `.test-ai-results/timings.jsonl`), not other
+sessions' later runs, with its baseline and exits 1 when a run, lane, package or test above
 the noise floor moved 20% or more, either way. Find the cause of each flag
 (the change, a new test, a dependency, the host) and state it in the PR
 body. Faster counts too: a test that got much faster may have stopped

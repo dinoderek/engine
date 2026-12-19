@@ -122,24 +122,28 @@ func Append(dir string, rows []Row) error {
 }
 
 // Load reads every month file in dir, oldest first. A missing dir is empty
-// history.
-func Load(dir string) ([]Row, error) {
+// history. A line that does not parse, such as one torn by a kill, is
+// skipped and named in the returned warnings.
+func Load(dir string) ([]Row, []string, error) {
 	files, err := filepath.Glob(filepath.Join(dir, "*.jsonl"))
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	sort.Strings(files)
 	var rows []Row
+	var warnings []string
 	for _, f := range files {
 		data, err := os.ReadFile(f)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
-		r, err := Decode(data, f)
-		if err != nil {
-			return nil, err
+		for n, line := range strings.Split(string(data), "\n") {
+			r, err := Decode([]byte(line), fmt.Sprintf("%s:%d", f, n+1))
+			if err != nil {
+				warnings = append(warnings, "skipped "+err.Error())
+			}
+			rows = append(rows, r...)
 		}
-		rows = append(rows, r...)
 	}
-	return rows, nil
+	return rows, warnings, nil
 }

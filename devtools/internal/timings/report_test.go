@@ -9,7 +9,7 @@ import (
 func report(t *testing.T, rows []Row, args ...string) (int, string) {
 	t.Helper()
 	var out bytes.Buffer
-	code := Report(Runs(rows, Default), args, Default, &out)
+	code := Report(Runs(rows, Default), args, Default, "", &out)
 	return code, out.String()
 }
 
@@ -79,6 +79,19 @@ func TestReportDrift(t *testing.T) {
 	failed := append(quietHistory(5), runRows(5, 50, 1)...)
 	failed[len(failed)-5].Result = "fail"
 	wantReport(t, failed, 0, []string{"drift"}, "the last run failed")
+	// Another session's run after this checkout's: drift judges this one.
+	var interleaved []Row
+	interleaved = append(interleaved, quietHistory(5)...)
+	interleaved = append(interleaved, runRows(5, 12.5, 1)...)
+	interleaved = append(interleaved, runRows(6, 10, 1)...)
+	var out bytes.Buffer
+	if code := Report(Runs(interleaved, Default), []string{"drift"}, Default, "r05", &out); code != 1 || !strings.Contains(out.String(), "r05") {
+		t.Errorf("local drift: exit %d\n%s", code, out.String())
+	}
+	out.Reset()
+	if code := Report(Runs(interleaved, Default), []string{"drift"}, Default, "gone", &out); code != 0 || !strings.Contains(out.String(), "not in the host's history") {
+		t.Errorf("unknown local run: exit %d\n%s", code, out.String())
+	}
 	busy := append(quietHistory(5), runRows(5, 50, 1, Row{OtherRuns: 1})...)
 	wantReport(t, busy, 0, []string{"drift"}, "the last run was contended")
 }

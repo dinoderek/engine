@@ -15,7 +15,7 @@ Two programs share one Go module:
   `Adapter` interface, one package per harness; `internal/hostops`,
   `internal/setup` and `internal/upgrade` see only the interface.
 - **`dev`**, the tooling behind `./dev`: `devtools/cmd/dev` →
-  `devtools/internal/dev` (verbs) → `lanes`, `checks` → `baseline`, `repo`.
+  `devtools/internal/dev` (verbs) → `lanes`, `checks` → `timings`, `baseline`, `repo`.
 
 ## Layers and import rules
 
