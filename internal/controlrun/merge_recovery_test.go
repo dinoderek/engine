@@ -101,6 +101,12 @@ func TestAStalledHeadIsWokenThenReturnedForRework(t *testing.T) {
 		len(r.said(t, control.MergeWithdrawn, "")) != 1 || len(r.said(t, control.MergeRefused, "")) != 0 {
 		t.Fatalf("rework: state %s", r.state(t))
 	}
+	// Running again is no progress yet; a request at a new head is.
+	r.pass(t)
+	if inc := r.only(t); inc.State != control.IncidentVerifying {
+		t.Fatalf("the rework verified itself: %+v", inc)
+	}
+	r.rerequest(t, newHead)
 	r.pass(t)
 	inc := r.only(t)
 	if inc.State != control.IncidentClosed || len(inc.Actions) != 2 || inc.Actions[0].Status != control.ActionFailed ||
@@ -272,5 +278,40 @@ func TestAFlappingReadingCannotResetTheBudget(t *testing.T) {
 	}
 	if _, ok := r.entry(t); ok || len(r.said(t, control.MergeRefused, "")) != 1 {
 		t.Fatal("the legacy refusal did not follow the spent budget")
+	}
+}
+
+// An executor that answers a wake or rework by requesting the same head
+// again makes no progress: the budget is spent after max_diagnoses rounds,
+// the operator is told once, and the legacy refusal follows.
+func TestASameHeadRequestCannotResetTheBudget(t *testing.T) {
+	for _, action := range []recovery.Action{recovery.Wake, recovery.Rework} {
+		t.Run(string(action), func(t *testing.T) {
+			r := newMergeRig(t, recovery.Auto, nil)
+			r.d.answer = decide(action, 5)
+			r.overdue(t, reconcile.CauseChecks)
+			told := 0
+			for range 400 {
+				if len(r.said(t, control.MergeRefused, "")) > 0 {
+					break
+				}
+				// Each time recovery acts, the executor requests again.
+				if n := len(r.said(t, "say", "Recovery")); n > told {
+					told = n
+					r.rerequest(t, reviewedHead)
+				}
+				r.advance(reconcile.CheckEvery)
+				r.pass(t)
+			}
+			escalations := 0
+			for _, u := range operatorNotices(t, r.c, r.task.ID) {
+				if strings.Contains(u.Body, "back to you") {
+					escalations++
+				}
+			}
+			if got := r.d.calls(); got > 3 || escalations != 1 || len(r.said(t, control.MergeRefused, "")) != 1 {
+				t.Fatalf("%d diagnoses, %d escalations, refusals %v", got, escalations, r.said(t, control.MergeRefused, ""))
+			}
+		})
 	}
 }

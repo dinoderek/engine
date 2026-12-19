@@ -108,7 +108,7 @@ func overdueEntry(t Item) (Observation, bool) {
 	if e == nil || e.Plan != "" || e.Overdue == "" || t.State != "in-review" {
 		return Observation{}, false
 	}
-	return mergeObservation(t, e.Overdue, requestRef(e.Request), fmt.Sprintf("merge request %d for %s at %s outstayed its bound: %s", e.Request, e.PR, e.Head, e.Overdue)), true
+	return mergeObservation(t, e.Overdue, requestRef(e.Request, e.Head), fmt.Sprintf("merge request %d for %s at %s outstayed its bound: %s", e.Request, e.PR, e.Head, e.Overdue)), true
 }
 
 // overdueTurn is the observation of the finalisation turn task t holds
@@ -130,41 +130,35 @@ func mergeObservation(t Item, cause, held, summary string) Observation {
 		Evidence: control.RecoveryEvidence{Summary: summary, Refs: []string{"item:" + t.ID, held}}}
 }
 
-// requestRef and turnRef are the evidence references of a held merge
-// request and of a held finalisation turn, by the update that asked.
-func requestRef(id int) string { return fmt.Sprintf("request:%d", id) }
-func turnRef(id int) string    { return fmt.Sprintf("turn:%d", id) }
+// requestRef is the evidence reference of a held merge request, by its
+// update and reviewed head; turnRef a held finalisation turn's, by the
+// update that asked for it.
+func requestRef(id int, head string) string { return fmt.Sprintf("request:%d@%s", id, head) }
+func turnRef(id int) string                 { return fmt.Sprintf("turn:%d", id) }
 
 // Replaces is false: the merge class's legacy handling is the queue's and
 // the turn's sweep's, which hold their give-ups themselves while recovery
 // handles them, never a pass action.
 func (MergeTrigger) Replaces(Observation, Action) bool { return false }
 
-// Verified reports whether incident inc's task made progress past what it
-// held in v: the task left review or runs a new attempt, or the request or
-// turn the incident holds is gone or renewed, as a merge, a rework or a new
-// request leaves it. A reading back within bounds, or another bound, on the
-// same request is no progress: progress resets the subject's budget, so a
-// flapping reading must never count. Recovery's own success is never
-// assumed.
+// Verified reports whether incident inc's task made progress in v that
+// recovery did not make itself: its PR merged, or it requested the merge
+// again at another reviewed head. Progress resets the subject's budget,
+// so nothing else counts: not a reading back within bounds or another
+// bound, not a request renewed at the same head, not the task leaving
+// review for a rework, not a new attempt.
 func (MergeTrigger) Verified(v View, inc control.Incident, _ control.RecoveryAction) (bool, string) {
 	t, ok := v.recoveryItem(inc.Target)
+	held := heldRef(inc)
 	switch {
 	case !ok:
-		return true, inc.Target + " is no longer in its plan"
-	case t.State != "in-review":
-		return true, fmt.Sprintf("%s is %s", t.ID, t.State)
-	case t.Current.ID != inc.Generation:
-		return true, fmt.Sprintf("%s runs a new attempt %s", t.ID, t.Current.ID)
+		return false, inc.Target + " is no longer in its plan"
+	case t.State == "done":
+		return true, t.ID + " merged"
+	case t.Queue != nil && t.Queue.Plan == "" && strings.HasPrefix(held, "request:") && !strings.HasSuffix(held, "@"+t.Queue.Head):
+		return true, fmt.Sprintf("%s requested the merge again at %s", t.ID, t.Queue.Head)
 	}
-	held, now := heldRef(inc), currentRef(t, inc.Cause)
-	switch {
-	case now == "":
-		return true, fmt.Sprintf("%s no longer holds %s", t.ID, held)
-	case now != held:
-		return true, fmt.Sprintf("%s renewed %s as %s", t.ID, held, now)
-	}
-	return false, fmt.Sprintf("%s still holds %s", t.ID, held)
+	return false, fmt.Sprintf("%s is %s and has made no progress past %s", t.ID, t.State, held)
 }
 
 // heldRef is the request or turn incident inc holds: its newest such
@@ -174,21 +168,6 @@ func heldRef(inc control.Incident) string {
 		if r := inc.Evidence.Refs[i]; strings.HasPrefix(r, "request:") || strings.HasPrefix(r, "turn:") {
 			return r
 		}
-	}
-	return ""
-}
-
-// currentRef is the merge request, or for CauseFinalTurn the turn, task t
-// holds now on its current attempt, or "".
-func currentRef(t Item, cause string) string {
-	if cause == CauseFinalTurn {
-		if h := t.FinalTurn; h != nil && h.Attempt == t.Current.ID {
-			return turnRef(h.Asked)
-		}
-		return ""
-	}
-	if e := t.Queue; e != nil && e.Plan == "" {
-		return requestRef(e.Request)
 	}
 	return ""
 }

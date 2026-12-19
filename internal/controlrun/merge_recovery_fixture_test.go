@@ -158,3 +158,20 @@ var errGh = ghError("gh: authentication required")
 type ghError string
 
 func (e ghError) Error() string { return string(e) }
+
+// newHead is a reviewed head other than the first request's.
+var newHead = strings.Repeat("b", 40)
+
+// rerequest has the executor move the task back to in-review, if it is
+// not, and request the merge at head.
+func (r *mergeRig) rerequest(t *testing.T, head string) {
+	t.Helper()
+	st, _ := snapshotOf(r.c.Service.Store)
+	if item := st.Items[r.task.ID]; item.State != "in-review" {
+		if _, err := r.c.Service.Execute(r.worker, control.Request{Op: "state", ID: r.task.ID, Version: item.Version, State: "in-review",
+			Item: control.Item{PR: reviewedPR}, Key: control.Secret()}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	request(t, r.c, r.worker, r.task.ID, head)
+}

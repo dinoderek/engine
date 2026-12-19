@@ -118,8 +118,9 @@ func TestAnOverdueFinalTurnIsReleasedOnceRecoveryEscalates(t *testing.T) {
 }
 
 // A wake on an overdue turn tells its holder about the turn; a rework
-// returns the task to running, after which the sweep releases the turn
-// and the rework is verified.
+// returns the task to running, after which the sweep releases the turn.
+// Neither is progress: the rework fails at its next check and the
+// incident closes, its budget unspent by nothing and not reset.
 func TestAnOverdueFinalTurnIsWokenThenReworked(t *testing.T) {
 	r := newMergeRig(t, recovery.Auto, nil)
 	actions := []recovery.Action{recovery.Wake, recovery.Rework}
@@ -134,12 +135,22 @@ func TestAnOverdueFinalTurnIsWokenThenReworked(t *testing.T) {
 	if got := r.said(t, "say", "Recovery: your finalisation turn is held"); len(got) != 1 || !strings.Contains(got[0], "request its delivery again") {
 		t.Fatalf("wake %v", got)
 	}
+	// The wake fails; the next round decides rework; the pass after that
+	// applies it; the next pass's sweep releases the turn.
 	r.advance(10 * time.Minute)
 	for range 4 {
 		r.pass(t)
 	}
+	if r.state(t) != "running" || r.holder(t) != "" || r.only(t).State != control.IncidentVerifying {
+		t.Fatalf("task %s, holder %q, incident %+v", r.state(t), r.holder(t), r.only(t))
+	}
+	r.advance(10 * time.Minute)
+	r.pass(t)
+	r.pass(t)
 	inc := r.only(t)
-	if r.state(t) != "running" || r.holder(t) != "" || inc.State != control.IncidentClosed || inc.Actions[1].Status != control.ActionVerified {
-		t.Fatalf("task %s, holder %q, incident %+v", r.state(t), r.holder(t), inc)
+	var budget control.RecoveryBudget
+	mutate(t, r.c.Service.Store, func(tx *control.Tx) error { budget = tx.RecoveryBudget("merge", r.task.ID); return nil })
+	if inc.State != control.IncidentClosed || inc.Actions[1].Status != control.ActionFailed || budget.Rounds != 2 || !budget.Reset.IsZero() {
+		t.Fatalf("incident %+v, budget %+v", inc, budget)
 	}
 }

@@ -136,42 +136,47 @@ func TestMergeTriggerSeesHeldRequestsAndOverdueTurns(t *testing.T) {
 	}
 }
 
-// Only progress past the held request verifies: it left the queue, was
-// renewed, or the task left review or runs a new attempt. A reading back
-// within bounds, or another bound, on the same request is no progress.
-func TestMergeTriggerVerifiesOnlyProgressPastTheHeldRequest(t *testing.T) {
+// Only progress recovery did not make verifies: a merge, or a request at
+// another reviewed head. A reading back within bounds, another bound, a
+// renewal at the same head, a rework's return to running and a new attempt
+// are not.
+func TestMergeTriggerVerifiesOnlyAMergeOrANewHead(t *testing.T) {
+	head := strings.Repeat("a", 40)
 	inc := control.Incident{ID: "i1", IncidentKey: control.IncidentKey{Class: "merge", Cause: CauseChecks, Target: "t7", Generation: "a7"},
-		Evidence: control.RecoveryEvidence{Refs: []string{"item:t7", "request:40"}}}
-	if got := (MergeTrigger{}).Observe(overdueView(CauseChecks)); !slices.Contains(got[0].Evidence.Refs, "request:40") {
+		Evidence: control.RecoveryEvidence{Refs: []string{"item:t7", "request:40@" + head}}}
+	if got := (MergeTrigger{}).Observe(overdueView(CauseChecks)); !slices.Contains(got[0].Evidence.Refs, "request:40@"+head) {
 		t.Fatalf("the observation names no request: %+v", got[0].Evidence)
 	}
-	for name, v := range map[string]View{"held": overdueView(CauseChecks), "within bounds": overdueView(""), "another bound": overdueView(CauseMergeable)} {
-		if met, found := (MergeTrigger{}).Verified(v, inc, control.RecoveryAction{}); met || !strings.Contains(found, "still holds request:40") {
-			t.Errorf("%s verified: %v %q", name, met, found)
-		}
-	}
-	renewed := overdueView("")
-	renewed.Tasks[0].Queue.Request = 44
+	sameHead := overdueView("")
+	sameHead.Tasks[0].Queue.Request = 44
 	left := overdueView("")
 	left.Tasks[0].Queue = nil
 	reworked := overdueView(CauseChecks)
-	reworked.Tasks[0].State = "running"
+	reworked.Tasks[0].State, reworked.Tasks[0].Queue = "running", nil
 	resumed := overdueView(CauseChecks)
 	resumed.Tasks[0].Current.ID = "a9"
-	for name, v := range map[string]View{"renewed": renewed, "left the queue": left, "reworked": reworked, "resumed": resumed, "gone": view(plan("planned"))} {
+	for name, v := range map[string]View{"held": overdueView(CauseChecks), "within bounds": overdueView(""), "another bound": overdueView(CauseMergeable),
+		"renewed at the same head": sameHead, "left the queue": left, "reworked": reworked, "resumed": resumed, "gone": view(plan("planned"))} {
+		if met, found := (MergeTrigger{}).Verified(v, inc, control.RecoveryAction{}); met || found == "" {
+			t.Errorf("%s verified: %v %q", name, met, found)
+		}
+	}
+	newHead := overdueView("")
+	newHead.Tasks[0].Queue.Request, newHead.Tasks[0].Queue.Head = 44, strings.Repeat("b", 40)
+	merged := overdueView("")
+	merged.Tasks[0].State, merged.Tasks[0].Queue = "done", nil
+	for name, v := range map[string]View{"a new head": newHead, "merged": merged} {
 		if met, _ := (MergeTrigger{}).Verified(v, inc, control.RecoveryAction{}); !met {
 			t.Errorf("%s: not verified", name)
 		}
 	}
 	turn := inc
 	turn.Cause, turn.Evidence.Refs = CauseFinalTurn, []string{"turn:30"}
-	held := overdueView("")
-	held.Tasks[0].FinalTurn = &control.FinalTurn{Task: "t7", Attempt: "a7", Asked: 30, Deadline: t0}
-	if met, _ := (MergeTrigger{}).Verified(held, turn, control.RecoveryAction{}); met {
-		t.Error("a turn still held verified")
+	if met, _ := (MergeTrigger{}).Verified(newHead, turn, control.RecoveryAction{}); met {
+		t.Error("a turn verified on a request")
 	}
-	if met, _ := (MergeTrigger{}).Verified(overdueView(""), turn, control.RecoveryAction{}); !met {
-		t.Error("a released turn did not verify")
+	if met, _ := (MergeTrigger{}).Verified(merged, turn, control.RecoveryAction{}); !met {
+		t.Error("a delivered turn did not verify")
 	}
 }
 
