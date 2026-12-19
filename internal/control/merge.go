@@ -208,6 +208,9 @@ func (s Service) QueueStep(q QueueStep) (bool, error) {
 		if q.Kind != "" {
 			tx.AppendUpdate(a, Request{ID: cur.Task, ReplyTo: cur.Request}, q.Kind, q.Text, now)
 		}
+		if q.Done && q.Kind == MergeMerged {
+			tx.scheduleMergeAudit(cur.Task, cur.Request, now)
+		}
 		if q.Notice.Lead != "" {
 			tx.AppendMessage(a, Request{ID: cur.Task, ReplyTo: cur.Request, Recipient: "operator"}, "say", q.Notice, now)
 		}
@@ -238,6 +241,7 @@ func (s Service) RecordMerged(id, pr, body string, request int) error {
 		tx.PutItem(item)
 		tx.DeleteQueueEntry(id)
 		tx.AppendUpdate(a, Request{ID: id, ReplyTo: request}, MergeMerged, body, now)
+		tx.scheduleMergeAudit(id, request, now)
 		tx.AppendMessage(a, Request{ID: id, ReplyTo: request, Recipient: "operator"}, "say", NoticeOf(NoticeGeneric,
 			fmt.Sprintf("%s merged while its merge queue entry was changing; the task is done. Check that the merged commit is the one you expect.", pr), body, ""), now)
 		return nil
