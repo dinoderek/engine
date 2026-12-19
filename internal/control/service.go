@@ -429,26 +429,6 @@ func (s Service) edit(tx *Tx, a Actor, r Request) (Response, error) {
 	return Response{Item: &old}, nil
 }
 
-// checkAPIKey checks a task's named API key, when it has one: only a task
-// selects one, and the fleet config must allow it for the task's harness.
-func (s Service) checkAPIKey(item Item) error {
-	if item.APIKeyName == "" {
-		return nil
-	}
-	if item.Kind != "task" {
-		return problem(400, "only a task selects an api key")
-	}
-	if s.CheckAPIKey == nil {
-		return problem(400, "api key %q: this server reads no api key declarations", item.APIKeyName)
-	}
-	err := s.CheckAPIKey(item.APIKeyName, item.Harness)
-	var p *Problem
-	if err == nil || errors.As(err, &p) {
-		return err
-	}
-	return problem(400, "%v", err)
-}
-
 func active(tx *Tx, item Item) bool {
 	at, ok := tx.Attempt(item.Attempt)
 	if ok && at.State != "ended" {
