@@ -1,0 +1,86 @@
+# Cards
+
+You split a plan into tasks and write their cards: in Prepare with the
+operator, for the `## Tasks` section and then the cards, or alone as a
+planner, for a plan approved without cards.
+
+## Task split
+
+Every task pays a fixed cost whatever its size: a session start, the repo's
+context, its gates, a review, CI and a merge. `## Tasks` opens with the
+repo's **task floor**: the lower-quartile session time of its recent tasks
+(`engine export timeline --repo <id> --since 30d`).
+
+- **Split only for a reason:** work that can run in parallel; a distinct
+  risk worth its own review (a migration, persisted data, a public surface);
+  a different host capability or tier; or more than about 2000 added lines.
+- **Merge the rest.** A card expected under about 400 added lines joins a
+  neighbour. Aim for 800 to 2000.
+- **No task exists only to document or trim for another's change.** Docs
+  change in the card that changes the behaviour. A trim goes in the first
+  card that grows that doc, and every other card that grows it depends on
+  that card.
+- **Acceptance** proves each objective end to end. In task delivery, a plan
+  of about four tasks or fewer folds it into its last card; a larger plan,
+  or a live or expensive proof, gets a final acceptance task. Plan delivery
+  always has one.
+
+## Card
+
+A card is a task's body plus fields set by flags. Headings are exact: lint
+finds fields by them.
+
+| Field | Where | Meaning |
+| --- | --- | --- |
+| Outcome | `## Outcome` | What the PR makes true, provable by a test. Required. |
+| Decided | `## Decided` | Fixed by Prepare or earlier tasks; link the owning doc. |
+| Open | `## Open` | A list of questions the executor decides without the operator. |
+| Tests | `## Tests` | The claims to prove, and the layer each belongs in. Required. |
+| Docs to update | `## Docs to update` | The owning docs the change touches. |
+| Gates | `## Gates` | Lanes beyond the repo's default, for the paths touched. |
+| Overrides | `## Overrides` | Only those this card adds to its plan's. |
+| Depends on | `--depends <id>,<id>` | Tasks that must be `done` first. |
+| Requires | `--requires <cap>,<cap>` | Host capabilities, such as `docker`, beyond the repository's own `requires` (`engine repo show`), which every task adds. |
+| Harness, tier | `--harness`, `--tier` | Optional. Empty means the default harness and `standard`. |
+
+- **Open:** a product question belongs in the plan's `## Questions`, not
+  here. Each open question has one owner card. Another card that depends on
+  the answer lists it under **Decided** as `<question>: per <owner card>`,
+  and depends on the owner.
+- **Tier,** by the judgement the card needs, not by what it changes:
+  - `deep`: the card that carries acceptance, and cards whose Open
+    questions may lead to `review` rulings, that sit next to a hard-stop
+    class, or that span several modules.
+  - `standard`, the default (leave it empty): any card that needs judgement:
+    verifying claims against code, Open questions even with a default,
+    restructuring, or text a guard or the operator treats as binding.
+  - `light`: only a card that spells out every edit and leaves nothing to
+    decide: no Open questions, no facts to verify against code, no binding
+    or locked text. Landing an already-reviewed PR, a listed rename or a
+    version bump. A docs-only card is not light for being docs-only.
+
+## Breakdown
+
+In Prepare, once `## Questions` is empty; as a planner, for a plan approved
+without cards. A plan that will run `--after` others gets no cards in
+Prepare: the code will move, so its planner writes them.
+
+1. Read the plan, its updates, the repo's `AGENTS.md`, and the code it
+   touches. Reuse any card `engine task list <plan>` already shows.
+2. Draft a card for each line of `## Tasks`. A planner changes the split
+   only where the code moved since Prepare, and says what changed with
+   `engine tell <plan>`. Each card stands alone: an executor reads the plan
+   body and its card, never the chat or the doc.
+3. The card that carries acceptance is the sole terminal task: every other
+   task of the plan is its direct or transitive dependency. Omit task PR
+   and merge instructions from intermediate cards.
+4. **Write in two passes** (`server.md`, "Planner"): create every card,
+   then add dependencies and owner card IDs.
+5. **Lint** with `engine lint <plan>` (cycles, outcome and tests, shared
+   open questions, the terminal task) until it passes.
+6. A rule that blocks hands-off and that no override covers, or a budget
+   that would overflow (`plan.md`), is a question in Prepare and a
+   planner's hard stop: ask (`server.md`, "Planner").
+7. A planner sets the plan `planned` and ends the session (`server.md`,
+   "Planner"). After approval, tell the operator of any card you change
+   (`engine tell <plan> --operator`).
