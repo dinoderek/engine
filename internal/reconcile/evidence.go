@@ -138,6 +138,25 @@ func itemEv(it Item) recovery.ItemEv {
 	if it.Merge != nil && it.Merge.Merge != nil {
 		ev.MergeHead = it.Merge.Merge.Head
 	}
+	ev.Merge = mergeEv(it)
+	return ev
+}
+
+// mergeEv is the item's merge request in the queue and the finalisation
+// turn it holds, or nil when it has neither.
+func mergeEv(it Item) *recovery.MergeEv {
+	if it.Queue == nil && it.FinalTurn == nil {
+		return nil
+	}
+	ev := &recovery.MergeEv{}
+	if e := it.Queue; e != nil {
+		ev.Request, ev.PR, ev.ReviewedHead, ev.Phase, ev.Overdue = e.Request, e.PR, e.Head, e.Phase, e.Overdue
+		ev.HeadSince, ev.LastCall, ev.MergeableUnknown, ev.HostUnreachable = e.HeadAt, e.CheckedAt, e.WaitSince, e.FailSince
+		ev.GhFailures, ev.RefreshTurn, ev.RefreshGrants, ev.Untrusted = e.Failures, e.TurnAt, e.Extensions, e.Reason
+	}
+	if h := it.FinalTurn; h != nil {
+		ev.TurnDeadline, ev.TurnGrants = h.Deadline, h.Extensions
+	}
 	return ev
 }
 

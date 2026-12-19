@@ -127,7 +127,34 @@ type ItemEv struct {
 	// MergeHead is the head its merge request names.
 	MergeHead string   `json:"merge_head,omitempty"`
 	Blocked   []string `json:"blocked_on,omitempty"`
+	// Merge is its merge request's place in the queue and the finalisation
+	// turn it holds, when it has either.
+	Merge *MergeEv `json:"merge,omitempty"`
 	// Untrusted is the end of the attempt's pane log when its window died.
+	Untrusted string `json:"untrusted,omitempty"`
+}
+
+// MergeEv is a task's merge request as the queue holds it, with the
+// queue's clocks and grants, and the finalisation turn the task holds.
+type MergeEv struct {
+	Request int    `json:"request,omitempty"`
+	PR      string `json:"pr,omitempty"`
+	// ReviewedHead is the reviewed commit the request names: the queue
+	// merges no other.
+	ReviewedHead string `json:"reviewed_head,omitempty"`
+	Phase        string `json:"phase,omitempty"`
+	// Overdue is the bound the request outstayed, which recovery handles.
+	Overdue          string    `json:"overdue,omitempty"`
+	HeadSince        time.Time `json:"head_since,omitzero"`
+	LastCall         time.Time `json:"last_merge_call,omitzero"`
+	MergeableUnknown time.Time `json:"mergeable_unknown_since,omitzero"`
+	HostUnreachable  time.Time `json:"host_unreachable_since,omitzero"`
+	GhFailures       int       `json:"gh_failures,omitempty"`
+	RefreshTurn      time.Time `json:"refresh_turn_since,omitzero"`
+	RefreshGrants    int       `json:"refresh_extensions,omitempty"`
+	TurnDeadline     time.Time `json:"final_turn_deadline,omitzero"`
+	TurnGrants       int       `json:"final_turn_extensions,omitempty"`
+	// Untrusted is the queue's latest reading of the PR, quoting GitHub.
 	Untrusted string `json:"untrusted,omitempty"`
 }
 

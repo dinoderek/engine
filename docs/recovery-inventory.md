@@ -8,6 +8,9 @@ with its legacy handling.
 
 ## merge
 
+Outside legacy, the merge class handles the first five bounds and the
+finalisation turn's deadline (`recovery-policy.md`, "Merge").
+
 - **Refresh deadline** (`TurnWait` 45m, at most `MaxTurnExtensions` (2) 45m
   extensions): merge-refused, the executor told to refresh; operator noticed.
 - **Checks pending, or an unreadable reply** (`ChecksWait` 60m): merge-refused.

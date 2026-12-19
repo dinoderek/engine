@@ -8,7 +8,7 @@ evidence from the View and the incident, and checks answers against them.
 ## Evidence
 
 One JSON bundle per round: the incident with its earlier rounds, actions
-and budget; per target its item and attempt, session observation and host;
+and budget; per target its item and attempt, with a task's merge request as the queue holds it and its finalisation turn, session observation and host;
 recent updates; and results of the class's named read-only probes
 (`recovery.Probes`). The diagnostician runs nothing: a `probe` decision asks
 engine to run one. Each entry has a `ref`.

@@ -170,14 +170,17 @@ func (c *Coordinator) queueView(repo string) (reconcile.QueueView, error) {
 	err := read(c.Service.Store, func(tx *control.Tx) error {
 		r, _ := tx.Item(repo)
 		holder := control.Final(r).Holder
-		if holder != nil {
+		// A turn kept past its deadline for recovery pauses the queue no
+		// longer: other PRs merge while recovery handles it.
+		if holder != nil && (v.Now.Before(holder.Deadline) || !c.keepTurn(tx, *holder)) {
 			v.Final = holder.Task
 		}
 		for _, e := range tx.QueueOf(repo) {
 			item, _ := tx.Item(e.Task)
 			at, _ := tx.Attempt(item.Attempt)
 			q := reconcile.QueueItem{QueueEntry: e, State: item.State, Question: control.OwnQuestion(tx, item.ID),
-				Deferred: at.State == "running" && at.DeferredRefresh == e.Request, Stopped: !coordinating(tx, item), Host: at.Host}
+				Deferred: at.State == "running" && at.DeferredRefresh == e.Request, Stopped: !coordinating(tx, item), Host: at.Host,
+				Recovers: c.queueRecovers(tx, item)}
 			if u, ok := control.PendingMerge(tx, item.ID); ok {
 				q.Request = u
 			}

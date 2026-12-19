@@ -1,6 +1,6 @@
 # Recovery policy
 
-> **Owns:** the `[recovery]` table of `hosts.toml` and its reload; the incident lifecycle; the recovery loop; and `engine recovery status`. **Not here:** the decision points by class and their legacy handling (`recovery-inventory.md`), how the operator recovers by hand (`recovery.md`), a diagnosis's evidence and decisions (`recovery-diagnosis.md`), the rest of `hosts.toml` (`hosts-and-sessions.md`), what each signal means (`session-signals.md`), the records' API and storage rules (`control-server.md`).
+> **Owns:** the `[recovery]` table of `hosts.toml` and its reload; the incident lifecycle; the recovery loop; the merge class; and `engine recovery status`. **Not here:** the decision points by class and their legacy handling (`recovery-inventory.md`), how the operator recovers by hand (`recovery.md`), a diagnosis's evidence and decisions (`recovery-diagnosis.md`), the rest of `hosts.toml` (`hosts-and-sessions.md`), what each signal means (`session-signals.md`), the records' API and storage rules (`control-server.md`).
 
 ## Policy
 
@@ -171,6 +171,25 @@ is never itself an incident.
   mismatch, left to verification.
 - **Close** when no longer observed, unless its host went unread, or its
   plan stops.
+
+## Merge
+
+The merge class (`internal/controlrun/merge_recovery.go`) handles the
+queue's five bounds and the finalisation turn's deadline, one incident
+per cause, task and attempt. While recovery handles a cause, as the loop's
+one-handler rule decides, the queue holds the request instead of refusing
+it: the entry keeps its place, records the bound as `overdue`, and yields
+like a pending head, called every `CheckEvery`, so other PRs merge. A turn
+past its deadline, its task in review, is kept, and pauses the queue no
+longer. A new request, a reading within bounds or a question clears the
+bound. A definitive answer, a moved head included, follows the normal
+rules with no diagnosis.
+
+`probe` reads the queue's latest reading of the PR, or the host's status
+this pass. `wake` tells the task what is held and the fix; `rework` sets
+it running, which withdraws its request, after saying why. Either is
+verified only once the bound no longer holds. After an escalation, the
+next call or sweep refuses or releases as in legacy.
 
 ## Status
 

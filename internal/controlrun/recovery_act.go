@@ -190,7 +190,7 @@ func decisionOf(inc control.Incident, a control.RecoveryAction) reconcile.Decisi
 		Target: recovery.NewTarget(kind, a.Target), Host: a.Seen.Host, Evidence: slices.Clone(a.Evidence),
 		Reason: a.Reason, Success: a.Success, NextCheck: a.NextCheck}
 	if kind == recovery.ItemTarget {
-		d.Item, d.Attempt, d.Run = a.Target, a.Seen.Attempt, a.Seen.Run
+		d.Item, d.Attempt, d.Run, d.Version = a.Target, a.Seen.Attempt, a.Seen.Run, a.Seen.Version
 	}
 	return d
 }

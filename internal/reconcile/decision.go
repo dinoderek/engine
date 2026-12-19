@@ -26,6 +26,9 @@ type Decision struct {
 	Attempt string
 	Run     string
 	Host    string
+	// Version is the target item's version as an action's intent saw it,
+	// which its apply check holds: zero before the intent is recorded.
+	Version int
 	Probe   recovery.ProbeName
 	// Evidence are the bundle references the decision cites.
 	Evidence  []string

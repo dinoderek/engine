@@ -24,7 +24,7 @@ Operator-only `engine attempt reconcile <id> <evidence>` applies the vanish and 
 
 ## Merge queue
 
-Each repository makes one merge call per pass, on the task host with its GitHub credential. Only coordinated, in-review tasks without an open question qualify. Fresh `merge-ready` requests for reviewed, gated commits go in request order. Pending checks, unknown mergeability and host failures yield immediately. Retries become eligible `CheckEvery` after the last call, even across restarts. The earliest eligible time wins, with request order breaking ties. A held finalisation turn pauses the queue but for its final request; to change either, load `plan-finalisation.md`.
+Each repository makes one merge call per pass, on the task host with its GitHub credential. Only coordinated, in-review tasks without an open question qualify. Fresh `merge-ready` requests for reviewed, gated commits go in request order. Pending checks, unknown mergeability and host failures yield immediately. Retries become eligible `CheckEvery` after the last call. The earliest eligible time wins, with request order breaking ties. A held finalisation turn pauses the queue but for its final request; to change either, load `plan-finalisation.md`.
 
 A behind, conflicting or moved head gets `merge-turn`. Others can merge throughout refresh. A capacity-delayed executor's refresh clock starts on wake. Before expiry, `engine task merge-extend <task> --body <reason>` adds 45 minutes, twice at most, recording `merge-extended`. After refresh, `merge-ready` rejoins at the back. A closed or branch-blocked PR ends `merge-refused` and tells the operator. Red checks refuse silently. An external merge completes the task and tells the operator.
 
@@ -34,7 +34,7 @@ Sophia OS uses its diff gate only for a named contributor off the fleet gate box
 
 **After the merge**, the `merged` update gives the session a cleanup turn, ending in `engine task cleaned`. Idle after it, the session is released (`--left` stays on the task's thread, unaddressed); without a cleanup, once idle `CleanupWait` after the merge or later cleanup wake (at once if its window is gone), telling the operator where it ran. Busy at `CleanupCap`, it is released if cleaned, else noticed. Other done tasks' sessions go once idle 10 minutes. Releasing a running background job notices.
 
-A head outstaying its bound, failing `gh` repeatedly, or whose host is not in `hosts.toml` ends `merge-refused`, telling the operator why; the executor fixes it and requests again. Leaving in-review except for `needs-human` withdraws the entry (`merge-withdrawn`); a vanished task resumes in-review, keeping its entry. A lost merge result reads as merged.
+A head outstaying its bound, failing `gh` repeatedly, or whose host is not in `hosts.toml` ends `merge-refused`, telling the operator why. Outside legacy, merge recovery handles the bounds first (`recovery-policy.md`). Leaving in-review except for `needs-human` withdraws the entry (`merge-withdrawn`); a vanished task resumes in-review, keeping its entry. A lost merge result reads as merged.
 
 ## Reaching hosts
 

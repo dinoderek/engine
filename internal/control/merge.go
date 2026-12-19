@@ -84,7 +84,7 @@ func (s Service) mergeRequest(tx *Tx, a Actor, r Request) (Response, error) {
 	if !queued || e.Phase == QueueRefresh {
 		e = QueueEntry{Task: item.ID, Repo: item.Repo, Seq: u.ID, Phase: QueueWaiting}
 	}
-	e.Request, e.PR, e.Head, e.CheckedAt, e.WaitSince, e.Reason = u.ID, m.PR, m.Head, time.Time{}, time.Time{}, ""
+	e.Request, e.PR, e.Head, e.CheckedAt, e.WaitSince, e.Reason, e.Overdue = u.ID, m.PR, m.Head, time.Time{}, time.Time{}, "", ""
 	tx.PutQueueEntry(e)
 	return Response{Updates: []Update{u}, Queue: []QueueEntry{e}}, nil
 }

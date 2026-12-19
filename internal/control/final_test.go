@@ -204,7 +204,7 @@ func TestTheTurnIsReleasedOnEveryWayItsHolderStops(t *testing.T) {
 
 func sweep(t *testing.T, s Service) {
 	t.Helper()
-	if err := s.SweepFinalTurns(); err != nil {
+	if err := s.SweepFinalTurns(nil); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -330,5 +330,40 @@ func TestAPlanQuestionStoppedPlanOrMissingBranchRefusesTheTurn(t *testing.T) {
 			block(t, d)
 			reject(t, d.s, a, finalTurn(d.acc.ID), 409)
 		})
+	}
+}
+
+// A sweep keeps a turn past its deadline while keep says recovery handles
+// it, and releases it once keep stops saying so; keep never holds a turn
+// whose execution ended.
+func TestASweepKeepsAnOverdueTurnOnlyAsLongAsKeepSays(t *testing.T) {
+	d := newDelivering(t)
+	d.s.Hosts = readFleet
+	a := d.accepting(t)
+	if err := d.s.SetAttempt(a.Attempt, "running", "w"); err != nil {
+		t.Fatal(err)
+	}
+	call(t, d.s, a, finalTurn(d.acc.ID))
+	at := d.s.now().Add(FinalTurnWait)
+	d.s.Now = func() time.Time { return at }
+	kept := 0
+	keep := func(tx *Tx, h FinalTurn) bool {
+		kept++
+		return h.Task == d.acc.ID && tx != nil
+	}
+	if err := d.s.SweepFinalTurns(keep); err != nil {
+		t.Fatal(err)
+	}
+	if d.holder(t) == "" || kept != 1 {
+		t.Fatalf("the overdue turn was released while kept (%d asks)", kept)
+	}
+	if err := d.s.SetAttempt(a.Attempt, "ended", ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.s.SweepFinalTurns(keep); err != nil {
+		t.Fatal(err)
+	}
+	if d.holder(t) != "" || kept != 1 {
+		t.Fatalf("an ended execution's turn was kept (%d asks)", kept)
 	}
 }

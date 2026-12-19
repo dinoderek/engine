@@ -69,8 +69,12 @@ type Item struct {
 	// (control.Claimed).
 	Claimed bool
 	// Merge is the request of the task's merge queue entry, nil when it has
-	// none.
+	// none; Queue is that entry.
 	Merge *control.Update
+	Queue *control.QueueEntry
+	// FinalTurn is its repository's finalisation turn when the task holds
+	// it, else nil.
+	FinalTurn *control.FinalTurn
 	// MergedAt is when the coordinator recorded the item's merge, or its
 	// integration into its plan's branch, or zero.
 	MergedAt time.Time

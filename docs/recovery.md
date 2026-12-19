@@ -62,7 +62,7 @@ Engine never asks before it resumes a dead task. It asks only when a choice belo
 ### 7. A host is unreachable for long
 
 - **Detected:** its `status` call fails. `engine host status --all` shows it unreachable (a cached read, which can be stale while no plan coordinates), and the dashboard shows its sessions as `unknown`.
-- **Engine does:** its sessions are unknown, never dead: nothing is ended or moved, since they may still run. New tasks go to other hosts, and a merge-queue head whose task is on that host ends `merge-refused` after a bounded wait (`coordinator.md`, "Merge queue"); a plan's integration queue whose next entry's task is there waits for it, or for its task to move. Once the host has been unreachable for the wait the coordinator sets, with running tasks there, the operator gets one question, with three choices (`coordinator.md`, "An unreachable host is asked about"): wait, which is the default; move its tasks; or stop each. If the host returns first, the question resolves itself, and one note lists what happened to each task.
+- **Engine does:** its sessions are unknown, never dead: nothing is ended or moved, since they may still run. New tasks go to other hosts, and a merge-queue head whose task is on that host ends `merge-refused` after a bounded wait, or outside legacy is held for merge recovery (`coordinator.md`, "Merge queue"); a plan's integration queue whose next entry's task is there waits for it, or for its task to move. Once the host has been unreachable for the wait the coordinator sets, with running tasks there, the operator gets one question, with three choices (`coordinator.md`, "An unreachable host is asked about"): wait, which is the default; move its tasks; or stop each. If the host returns first, the question resolves itself, and one note lists what happened to each task.
 - **Run:**
   - `engine host pause <host>`, to stop new placement there while you decide.
   - `engine host move <host>`, to move every task off it.
@@ -91,7 +91,7 @@ Engine never asks before it resumes a dead task. It asks only when a choice belo
 ### 10. A finalisation turn is stuck, or a delivery fails
 
 - **Detected:** `engine merge-queue <repo>` shows the turn as `final`, and the repository's other merges wait. The acceptance task's `final-turn`, `final-released` and `merge-refused` updates, and your notices, say why.
-- **Engine does:** it releases a turn whose execution ended, whose plan stopped or whose deadline passed, and one whose final merge was refused; a refusal returns the task to running, to repair and gate fully again. A merge it cannot verify on the default branch is read back, never made twice. A PR merged at another head is never delivered. Cleanup waits for a verified delivery (`plan-finalisation.md`).
+- **Engine does:** it releases a turn whose execution ended, whose plan stopped or whose deadline passed (outside legacy, after merge recovery), and one whose final merge was refused; a refusal returns the task to running, to repair and gate fully again. A merge it cannot verify on the default branch is read back, never made twice. A PR merged at another head is never delivered. Cleanup waits for a verified delivery (`plan-finalisation.md`).
 - **Run:**
   - `engine task stop <task>`, to release a stuck turn now; `engine task resume <task>` lets it ask again.
   - After a merge at another head, check what landed and revert it if wrong. The plan stays undelivered: `engine plan stop <plan>` if no verified merge will follow.
