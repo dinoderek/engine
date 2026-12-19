@@ -1,0 +1,176 @@
+package control
+
+import (
+	"errors"
+	"slices"
+	"strings"
+)
+
+func (s Service) create(tx *Tx, a Actor, r Request) (Response, error) {
+	item := r.Item
+	if item.Priority != "" {
+		p, err := priorityChange(a, item.Kind, item.Priority)
+		if err != nil {
+			return Response{}, err
+		}
+		item.Priority = p
+	}
+	if strings.TrimSpace(item.Title) == "" {
+		return Response{}, problem(400, "title is required")
+	}
+	if item.ID != "" || item.Version != 0 || item.Attempt != "" || item.Coordinating || item.ApprovedVersion != 0 || item.State != "" || readOnly(item) || item.Held || item.HeldBy != "" || len(item.After) > 0 || item.AfterNotice != "" {
+		return Response{}, problem(400, "server-owned fields cannot be set on creation")
+	}
+	if err := validateCreation(tx, a, item); err != nil {
+		return Response{}, err
+	}
+	if err := s.checkAPIKey(item); err != nil {
+		return Response{}, err
+	}
+	item.ID = tx.NextID(map[string]string{"repo": "r", "plan": "p", "task": "t"}[item.Kind])
+	item.Version = 1
+	item.State = map[string]string{"repo": "active", "plan": "prepare", "task": "todo"}[item.Kind]
+	if item.Kind == "plan" {
+		if err := freezeDelivery(tx, &item); err != nil {
+			return Response{}, err
+		}
+	}
+	tx.PutItem(item)
+	if err := validateGraph(tx, item, nil); err != nil {
+		return Response{}, err
+	}
+	if err := acceptanceGuard(tx, Root(tx, item)); err != nil {
+		return Response{}, err
+	}
+	r.ID = item.ID
+	tx.AppendUpdate(a, r, "created", item.Title, s.now())
+	return Response{Item: &item}, nil
+}
+
+func (s Service) edit(tx *Tx, a Actor, r Request) (Response, error) {
+	old, ok := tx.Item(r.ID)
+	if !ok {
+		return Response{}, problem(404, "unknown item")
+	}
+	if !workerItem(tx, a, r.ID) {
+		return Response{}, problem(403, "cannot edit another execution's item")
+	}
+	if r.Version != old.Version {
+		return Response{}, problem(409, "version is %d", old.Version)
+	}
+	if old.Kind == "repo" {
+		return s.editRepo(tx, a, r, old)
+	}
+	if active(tx, old) {
+		return Response{}, problem(409, "stop the active execution before editing its card")
+	}
+	if old.State == StateCancelled {
+		return Response{}, problem(409, "%s is cancelled", old.ID)
+	}
+	item := r.Item
+	if strings.TrimSpace(item.Title) == "" {
+		return Response{}, problem(400, "title is required")
+	}
+	// Identity, approval and execution state cannot be replaced by a card edit.
+	if item.Priority != "" {
+		p, err := priorityChange(a, old.Kind, item.Priority)
+		if err != nil {
+			return Response{}, err
+		}
+		old.Priority = p
+	}
+	kept := old.Depends
+	old.Title, old.Body, old.Depends, old.Requires = item.Title, item.Body, item.Depends, item.Requires
+	old.Harness, old.Tier, old.APIKeyName = item.Harness, item.Tier, item.APIKeyName
+	if err := s.checkAPIKey(old); err != nil {
+		return Response{}, err
+	}
+	old.Version++
+	if old.Kind == "plan" {
+		old.ApprovedVersion = 0
+		old.State = "prepare"
+		old.Coordinating = false
+		old.After, old.AfterNotice = nil, ""
+	}
+	tx.PutItem(old)
+	if err := validateGraph(tx, old, kept); err != nil {
+		return Response{}, err
+	}
+	if err := acceptanceGuard(tx, Root(tx, old)); err != nil {
+		return Response{}, err
+	}
+	tx.AppendUpdate(a, r, "edited", old.Body, s.now())
+	return Response{Item: &old}, nil
+}
+
+// checkAPIKey checks a task's named API key, when it has one: only a task
+// selects one, and the fleet config must allow it for the task's harness.
+func (s Service) checkAPIKey(item Item) error {
+	if item.APIKeyName == "" {
+		return nil
+	}
+	if item.Kind != "task" {
+		return problem(400, "only a task selects an api key")
+	}
+	if s.CheckAPIKey == nil {
+		return problem(400, "api key %q: this server reads no api key declarations", item.APIKeyName)
+	}
+	err := s.CheckAPIKey(item.APIKeyName, item.Harness)
+	var p *Problem
+	if err == nil || errors.As(err, &p) {
+		return err
+	}
+	return problem(400, "%v", err)
+}
+
+func active(tx *Tx, item Item) bool {
+	at, ok := tx.Attempt(item.Attempt)
+	if ok && at.State != "ended" {
+		return true
+	}
+	if item.Kind == "plan" {
+		for _, child := range tx.ItemsOfPlan(item.ID) {
+			at, ok = tx.Attempt(child.Attempt)
+			if ok && at.State != "ended" {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func validateGraph(tx *Tx, item Item, kept []string) error {
+	if item.Kind != "task" && len(item.Depends) > 0 {
+		return problem(400, "only tasks have dependencies")
+	}
+	if id := deadEnd(tx, item.Depends, kept); id != "" {
+		return problem(400, "%s can never be done: its plan was cancelled", id)
+	}
+	seen := map[string]bool{}
+	stack := slices.Clone(item.Depends)
+	for len(stack) > 0 {
+		id := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		if id == item.ID {
+			return problem(400, "dependency cycle")
+		}
+		if seen[id] {
+			continue
+		}
+		seen[id] = true
+		dep, ok := tx.Item(id)
+		if !ok || dep.Kind != "task" || dep.Repo != item.Repo {
+			return problem(400, "dependency must be a task in this repository")
+		}
+		stack = append(stack, dep.Depends...)
+	}
+	// A dependency on a task whose plan waits, in turn, on this task's plan
+	// would never start.
+	if len(item.Depends) > 0 && waitsOn(tx, item, item.Depends) {
+		return problem(400, "dependency cycle through a plan that waits")
+	}
+	if item.Tier != "" && !slices.Contains([]string{"deep", "standard", "light"}, item.Tier) {
+		return problem(400, "invalid tier")
+	}
+	return nil
+}

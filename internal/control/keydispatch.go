@@ -1,7 +1,6 @@
 package control
 
 import (
-	"errors"
 	"fmt"
 	"strings"
 )
@@ -94,24 +93,4 @@ func (s Service) describeKeyedTask(tx *Tx, item *Item) {
 	case at.State != "ended":
 		item.Status = fmt.Sprintf("%s (%s)", item.State, location)
 	}
-}
-
-// checkAPIKey checks a task's named API key, when it has one: only a task
-// selects one, and the fleet config must allow it for the task's harness.
-func (s Service) checkAPIKey(item Item) error {
-	if item.APIKeyName == "" {
-		return nil
-	}
-	if item.Kind != "task" {
-		return problem(400, "only a task selects an api key")
-	}
-	if s.CheckAPIKey == nil {
-		return problem(400, "api key %q: this server reads no api key declarations", item.APIKeyName)
-	}
-	err := s.CheckAPIKey(item.APIKeyName, item.Harness)
-	var p *Problem
-	if err == nil || errors.As(err, &p) {
-		return err
-	}
-	return problem(400, "%v", err)
 }

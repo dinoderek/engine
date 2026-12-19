@@ -29,6 +29,13 @@ type RecoveryClass interface {
 	Probe(c *Coordinator, v reconcile.View, d reconcile.Decision) recovery.ProbeResult
 }
 
+// RecoveryClasses are every class the coordinator recovers, each acting
+// outside legacy: by default, in auto. The server class is the watcher's.
+func RecoveryClasses() []RecoveryClass {
+	return []RecoveryClass{MergeRecovery(), DispatchRecovery(), HostRecovery(), LimitRecovery(),
+		SessionRecovery(), CleanupRecovery(), DeathRecovery()}
+}
+
 // recoveryLoop is the recovery loop's state in this process. The durable
 // state is the incident records: after a restart, the loop resumes from
 // them (step).
