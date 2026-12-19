@@ -3,8 +3,10 @@ package cli
 import (
 	"bufio"
 	"encoding/json"
+	"maps"
 	"math"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -77,10 +79,14 @@ func TestTheCLIAndTheDashboardShowTheSameNumbersForTheSameRecords(t *testing.T) 
 	var rows map[string]string
 	b.value(`Object.fromEntries([...document.querySelectorAll('.metrics-table')].flatMap(t =>
 		[...t.rows].map(r => [t.getAttribute('aria-label') + '/' + r.cells[0].innerText, r.cells[1].innerText])))`, &rows)
-	for key, want := range metricRows(m) {
+	want := metricRows(m)
+	if shown, from := slices.Sorted(maps.Keys(rows)), slices.Sorted(maps.Keys(want)); !slices.Equal(shown, from) {
+		t.Errorf("the metrics view shows the rows %q; the CLI's metrics give %q", shown, from)
+	}
+	for key, n := range want {
 		got, err := strconv.ParseFloat(strings.ReplaceAll(rows[key], ",", ""), 64)
-		if err != nil || math.Abs(got-want) > 0.005 {
-			t.Errorf("the metrics view's %s is %q; the CLI's %v", key, rows[key], want)
+		if err != nil || math.Abs(got-n) > 0.005 {
+			t.Errorf("the metrics view's %s is %q; the CLI's %v", key, rows[key], n)
 		}
 	}
 }
