@@ -68,6 +68,7 @@ func (t *Tx) AppendUpdate(a Actor, r Request, kind, body string, now time.Time) 
 		u.Snapshot = slim(item)
 	}
 	t.PutUpdate(u)
+	t.githubDue(u)
 	return u
 }
 
@@ -116,6 +117,12 @@ func (t *Tx) NoticesBefore(before int) iter.Seq[Update] {
 // item asked on its plan, newest first.
 func (t *Tx) UpdatesAboutNewestFirst(item string) iter.Seq[Update] {
 	return t.scan("SELECT data FROM updates WHERE id<? AND (item=?2 OR task=?2) ORDER BY id DESC LIMIT ?", math.MaxInt64, item)
+}
+
+// UpdatesAbout are the updates about item, or about a question item asked
+// on its plan, oldest first.
+func (t *Tx) UpdatesAbout(item string) iter.Seq[Update] {
+	return t.scan("SELECT data FROM updates WHERE id>? AND (item=?2 OR task=?2) ORDER BY id LIMIT ?", 0, item)
 }
 
 // QuestionsAbout are the questions asked on item, or by item on its plan,

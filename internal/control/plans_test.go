@@ -72,6 +72,7 @@ func TestEveryScopedAccessorIsAnIndexedQuery(t *testing.T) {
 		"OpenIncident": {"incidents_open"}, "OpenIncidents": {"incidents_state"}, "ClosedIncidents": {"incidents_closed"}, "IncidentsUnder": {"incidents_parent"}, "IncidentKeyed": {"incidents_generation"},
 		"IncidentActingOn": {"incidents_acting"}, "IncidentActingOnHost": {"incidents_acting_host"}, "OperatorAnsweredAfter": {"updates_reply"}, "OperatorWroteAfter": {"updates_item", "updates_task", "updates_reply"},
 		"ReviewKeyed": {"reviews_key"}, "ReviewsOf": {"reviews_key"}, "FindingsOf": {"findings_task"},
+		"UpdatesAbout": {"updates_item", "updates_task"}, "GitHubDueBy": {"timeline_due_at"},
 	}
 	for name, read := range map[string]func(){
 		"Item":             func() { tx.Item("t3") },
@@ -132,6 +133,11 @@ func TestEveryScopedAccessorIsAnIndexedQuery(t *testing.T) {
 		"Review":                func() { tx.Review("v9") },
 		"ReviewsOf":             func() { tx.ReviewsOf("t3") },
 		"FindingsOf":            func() { tx.FindingsOf("t3") },
+		"UpdatesAbout":          func() { walk(tx.UpdatesAbout("t3")) },
+		"TimelineOf":            func() { tx.TimelineOf("t3") },
+		"TimelineHas":           func() { tx.TimelineHas("t3", SourceGitHub, githubFetched) },
+		"GitHubDueBy":           func() { tx.GitHubDueBy(fixtureNow()) },
+		"GitHubDueOf":           func() { tx.GitHubDueOf("t3") },
 	} {
 		e.plans = nil
 		read()

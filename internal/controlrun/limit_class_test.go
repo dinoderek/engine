@@ -3,6 +3,7 @@ package controlrun
 import (
 	"encoding/json"
 	"slices"
+	"strconv"
 	"strings"
 
 	"testing"
@@ -69,7 +70,18 @@ func TestLimitRecoveryWaitsForTheAuthoritativeResetThenResumes(t *testing.T) {
 		t.Fatalf("before reset: %d resumes, %d diagnoses, questions %+v", resumes, seat.calls(), hostQuestions(r.c))
 	}
 	r.advance(time.Minute)
-	r.pass(t)
+	for range 3 {
+		r.pass(t)
+		if resumes == 1 {
+			break
+		}
+	}
+	// The pass that resumes stores the resume, though it read the fleet
+	// before it.
+	at := r.current(t)
+	if resume := "attempt:" + at.ID + "/resume/" + strconv.FormatInt(at.ResumeAt.UnixNano(), 10); !slices.Contains(storedEvents(t, r.c, r.task.ID), resume) {
+		t.Fatalf("no %s in %v", resume, storedEvents(t, r.c, r.task.ID))
+	}
 	r.pass(t)
 	r.pass(t)
 	if resumes != 1 || len(r.h.typed) != 1 || r.current(t).ResumedFor != reset.Unix() {

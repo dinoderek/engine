@@ -1,0 +1,170 @@
+package control
+
+import (
+	"fmt"
+	"slices"
+	"strconv"
+	"time"
+)
+
+// The kinds of event GitHub gives a task's timeline, and the kinds that
+// record its fetch.
+const (
+	EventPROpened       = "pr-opened"
+	EventPRMerged       = "pr-merged"
+	EventPush           = "push"
+	EventCI             = "ci"
+	EventGitHubFetched  = "github-fetched"
+	EventGitHubFailed   = "github-failed"
+	EventGitHubAbandons = "github-abandoned"
+)
+
+// githubFetched is the source ID of the event recording a task's GitHub
+// fetch done: at most one per task.
+const githubFetched = "fetched"
+
+// maxGitHubFailures is how many failed fetches of a task's GitHub times end
+// its retries; githubRetry is the wait after the first, doubling after each
+// to at most githubRetryMax.
+const (
+	maxGitHubFailures = 10
+	githubRetry       = time.Minute
+	githubRetryMax    = time.Hour
+)
+
+// timelineOf is the task's timeline as of now: its stored events, and those
+// its records give that are not stored yet, open spans included, in order
+// and each with its phase.
+func timelineOf(tx *Tx, task Item, now time.Time) Timeline {
+	events := tx.TimelineOf(task.ID)
+	stored := map[[2]string]bool{}
+	for _, e := range events {
+		stored[[2]string{e.Source, e.SourceID}] = true
+	}
+	for _, e := range recordEvents(tx, task) {
+		if !stored[[2]string{e.Source, e.SourceID}] {
+			events = append(events, e)
+		}
+	}
+	SortEvents(events)
+	finished := task.State == "done" || task.State == "failed"
+	phases := Phases(events, finished, deliveredAt(events, finished), now)
+	for i := range events {
+		events[i].Phase = PhaseOf(phases, events[i].At)
+	}
+	if phases == nil {
+		phases = []TimelinePhase{}
+	}
+	if events == nil {
+		events = []TimelineEvent{}
+	}
+	return Timeline{Task: task.ID, Events: events, Phases: phases}
+}
+
+// deliveredAt is when a finished task was delivered: its last merge or
+// integration, in order among events. A task that is not finished has not
+// been.
+func deliveredAt(events []TimelineEvent, finished bool) time.Time {
+	var at time.Time
+	for _, e := range events {
+		if finished && e.Source == SourceUpdate && (e.Kind == MergeMerged || e.Kind == KindIntegrated) {
+			at = e.At
+		}
+	}
+	return at
+}
+
+// readTimeline is the timeline read of a task, scoped like its other reads.
+func (s Service) readTimeline(tx *Tx, a Actor, id string) (Response, error) {
+	item, ok := tx.Item(id)
+	if !ok || item.Kind != "task" {
+		return Response{}, problem(404, "unknown task %s", id)
+	}
+	if !readable(tx, a, id) {
+		return Response{}, problem(403, "item is outside this execution's read scope")
+	}
+	tl := timelineOf(tx, item, s.now())
+	scopeTimeline(tx, a, tl.Events)
+	return Response{Timeline: &tl}, nil
+}
+
+// scopeTimeline drops, for a's read, the text of each update event a could
+// not read with the updates op, such as a question a dependency in another
+// plan asked on its plan. The event, its time and its phase stay.
+func scopeTimeline(tx *Tx, a Actor, events []TimelineEvent) {
+	if a.Role != "worker" {
+		return
+	}
+	for i, e := range events {
+		id, err := strconv.Atoi(e.SourceID)
+		if e.Source != SourceUpdate || err != nil {
+			continue
+		}
+		if u, ok := tx.Update(id); !ok || !readableUpdate(tx, a, u) {
+			events[i].Detail = ""
+		}
+	}
+}
+
+// RecordGitHubTimes records the fetch of a due task's GitHub times: the task's
+// derived timeline, then GitHub's events and the fetch done, or, when
+// failure says why it failed, the failure, with a retry later until
+// maxGitHubFailures failures abandon it. A task with no fetch due records
+// nothing: its fetch happens once.
+func (s Service) RecordGitHubTimes(task string, events []TimelineEvent, failure string) error {
+	return s.write(func(tx *Tx) error {
+		due, ok := tx.GitHubDueOf(task)
+		if !ok {
+			return nil
+		}
+		now := s.now()
+		DeriveTimeline(tx, task)
+		for i := range events {
+			events[i].Task = task
+			if err := checkEvent(events[i]); err != nil && failure == "" {
+				failure = err.Error()
+			} else if (events[i].Source != SourceGitHub || events[i].SourceID == githubFetched) && failure == "" {
+				failure = fmt.Sprintf("event %s/%s is not GitHub's to record", events[i].Source, events[i].SourceID)
+			}
+		}
+		if failure != "" {
+			return githubFailed(tx, due, failure, now)
+		}
+		for _, e := range events {
+			tx.AppendTimeline(e)
+		}
+		tx.AppendTimeline(TimelineEvent{Task: task, Source: SourceGitHub, SourceID: githubFetched, At: now,
+			Kind: EventGitHubFetched, Detail: githubSummary(events)})
+		tx.DeleteGitHubDue(task)
+		return nil
+	})
+}
+
+// githubFailed records due's failed fetch, and when it is retried or that it
+// is abandoned.
+func githubFailed(tx *Tx, due GitHubDue, failure string, now time.Time) error {
+	due.Failures++
+	e := TimelineEvent{Task: due.Task, Source: SourceGitHub, SourceID: fmt.Sprintf("failed/%d", due.Failures), At: now,
+		Kind: EventGitHubFailed, Detail: failure}
+	if due.Failures >= maxGitHubFailures {
+		tx.AppendTimeline(e)
+		tx.AppendTimeline(TimelineEvent{Task: due.Task, Source: SourceGitHub, SourceID: "abandoned", At: now, Kind: EventGitHubAbandons,
+			Detail: fmt.Sprintf("GitHub times not fetched after %d failures", due.Failures)})
+		tx.DeleteGitHubDue(due.Task)
+		return nil
+	}
+	wait := min(githubRetry<<(due.Failures-1), githubRetryMax)
+	due.Due = now.Add(wait)
+	e.Detail += fmt.Sprintf("; retried after %s", wait)
+	tx.AppendTimeline(e)
+	tx.PutGitHubDue(due)
+	return nil
+}
+
+// githubSummary counts what a fetch found.
+func githubSummary(events []TimelineEvent) string {
+	count := func(kind string) int {
+		return len(slices.DeleteFunc(slices.Clone(events), func(e TimelineEvent) bool { return e.Kind != kind }))
+	}
+	return fmt.Sprintf("%d pushes and %d CI runs", count(EventPush), count(EventCI))
+}

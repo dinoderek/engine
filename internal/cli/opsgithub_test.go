@@ -141,6 +141,12 @@ func (g *fakeGitHub) run(args ...string) (string, error) {
 		return "main\n", nil
 	case len(args) > 4 && args[0] == "pr" && args[1] == "merge" && args[4] == g.slug:
 		return g.merge(args)
+	case len(args) > 3 && args[0] == "api" && args[3] == "repos/"+g.slug+"/activity":
+		// The timeline's GitHub times: this fleet keeps no push history
+		// or Actions runs.
+		return "[]", nil
+	case len(args) > 3 && args[0] == "api" && args[3] == "repos/"+g.slug+"/actions/runs":
+		return `{"workflow_runs":[]}`, nil
 	}
 	g.f.t.Errorf("unexpected gh %s", line)
 	return "", fmt.Errorf("gh %s: not in this fleet", line)

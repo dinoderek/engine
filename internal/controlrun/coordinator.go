@@ -106,6 +106,9 @@ func (c *Coordinator) reconcilePass(ctx context.Context) error {
 	if err = c.endRefusedDispatches(); err != nil {
 		return err
 	}
+	// GitHub times are fetched whether or not anything is coordinated:
+	// the last task of a plan merges as its coordination ends.
+	c.githubTimes()
 	ids, repos, err := c.coordinated()
 	if err != nil {
 		return err

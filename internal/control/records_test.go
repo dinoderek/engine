@@ -26,6 +26,10 @@ type records struct {
 	Upgrade  UpgradeRecord
 	// Reviews are every task's review rounds, with their findings.
 	Reviews map[string]ReviewRound
+	// Timeline is every item's stored timeline events, and Due its pending
+	// GitHub fetch.
+	Timeline map[string][]TimelineEvent
+	Due      map[string]GitHubDue
 }
 
 // snapshot reads every record.
@@ -47,10 +51,17 @@ func (s *Store) snapshot() (records, error) {
 		keyed(tx, "SELECT key, data FROM receipts", r.Receipts)
 		r.Hosts = tx.HostRecords()
 		r.PassAt, r.Upgrade = tx.PassAt(), tx.Upgrade()
-		r.Reviews = map[string]ReviewRound{}
+		r.Reviews, r.Timeline, r.Due = map[string]ReviewRound{}, map[string][]TimelineEvent{}, map[string]GitHubDue{}
 		for id := range r.Items {
 			for _, round := range assembleReviews(tx.ReviewsOf(id), tx.FindingsOf(id)) {
 				r.Reviews[round.ID] = round
+			}
+			if events := tx.TimelineOf(id); len(events) > 0 {
+				SortEvents(events)
+				r.Timeline[id] = events
+			}
+			if d, ok := tx.GitHubDueOf(id); ok {
+				r.Due[id] = d
 			}
 		}
 		tx.fail(tx.q.QueryRowContext(tx.ctx, "SELECT value FROM counters WHERE name='next'").Scan(&r.Next))
