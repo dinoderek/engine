@@ -185,8 +185,8 @@ transition under the action's key. `View.Replaced` verifies them.
   plan, an execution other than the decision's or not running, and a host
   the latest pass did not read: recovery never moves blind. It also refuses
   when no host that answered could take the replacement, by placement's
-  verdict, slots and usage limits aside: the own host and harness for a
-  restart, any other host for a move. A planner only restarts, while its
+  verdict, slots aside, so a usage limit refuses: the own host and harness
+  for a restart, any other host for a move. A planner only restarts, while its
   plan is approved.
 - **Replacement.** The old window is released as after the operator's
   move, pushing a task's branch first without force; a planner's is only

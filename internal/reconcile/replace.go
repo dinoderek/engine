@@ -54,6 +54,12 @@ func recoveryWait(at control.Attempt, configured, unread bool) string {
 	case !configured:
 		return goneWait(at)
 	}
+	return pendingWait(at)
+}
+
+// pendingWait is the wait for a read host to release recovery's moved
+// session.
+func pendingWait(at control.Attempt) string {
 	return fmt.Sprintf("its old session on host %s is not yet released", at.Host)
 }
 
@@ -77,11 +83,12 @@ func headlessWait(at control.Attempt) string {
 }
 
 // noticedWait reports whether MoveWait's why, for t, is told to the
-// operator as it starts: one that lasts until a host or the operator acts.
-// Work left behind is told as the release finds it.
+// operator as it starts: one that lasts until a host or the operator acts,
+// such as a release still pending with no old window left to release (its
+// run record gone). Work left behind is told as the release finds it.
 func noticedWait(t Item, why string) bool {
 	at := t.Current
-	return why == unreadWait(at) || at.Recovery != "" && (why == goneWait(at) || why == headlessWait(at))
+	return why == unreadWait(at) || at.Recovery != "" && slices.Contains([]string{goneWait(at), headlessWait(at), pendingWait(at)}, why)
 }
 
 // recheckReplace is Recheck's check of a restart, move or hold of item
@@ -110,7 +117,8 @@ func (v View) recheckReplace(d Decision) string {
 
 // landing says why no replacement of it could launch after action, or is
 // empty. A task's is placement's own verdict on a host that answered,
-// slots and usage limits aside:
+// slots aside, so a placement wait (a usage limit, a launch refused
+// lately, a readiness probe not yet answered) counts as not taking it:
 // a restart on its host and harness, a move on any other host and any
 // harness its dispatch may take. A planner's restart needs its host
 // answered, unpaused and running its harness, signed in. Recovery never

@@ -42,7 +42,7 @@ func TestARecoveryMoveWaitsForTheOldSessionsRelease(t *testing.T) {
 		"released":                  {task: released(recovered(2, ""), ""), want: "dispatch t2 mac claude true"},
 		"restart released":          {task: released(recovered(2, "devbox"), "2 commits"), want: "dispatch t2 devbox claude true"},
 		"left work":                 {task: released(recovered(2, ""), "2 commits on b"), wait: "left work origin lacks (2 commits on b)"},
-		"not released":              {task: recovered(2, ""), wait: "is not yet released"},
+		"not released":              {task: recovered(2, ""), want: "notice t2 move-wait/a2", wait: "is not yet released"},
 		"unread":                    {task: recovered(2, ""), devbox: HostLoad{Name: "devbox", Unreachable: "ssh: exit 255"}, want: "notice t2 move-wait/a2", wait: "could not be read"},
 		"released, then unread":     {task: released(recovered(2, ""), ""), devbox: HostLoad{Name: "devbox", Unreachable: "ssh: exit 255"}, want: "dispatch t2 mac claude true"},
 		"gone from hosts.toml":      {task: recovered(2, ""), devbox: HostLoad{Name: "elsewhere"}, want: "notice t2 move-wait/a2", wait: "no longer in hosts.toml"},
@@ -153,6 +153,9 @@ func TestRecheckOfARestartMoveOrHold(t *testing.T) {
 		"move, mac cannot launch": {run, recovery.Move, func(f *Fleet) {
 			f.Hosts[1].Status.Unlaunchable = map[string]string{"claude": "gone", "codex": "gone"}
 		}, "no other host"},
+		"restart, usage limit": {run, recovery.Restart, func(f *Fleet) {
+			f.Limits = []control.HarnessLimit{{Host: "devbox", Harness: "claude", Live: true}}
+		}, "cannot take t2's restart"},
 		"restart, signed out": {run, recovery.Restart, func(f *Fleet) {
 			f.Hosts[0].Status.SignedOut = []string{"claude"}
 		}, "cannot take t2's restart"},
@@ -216,7 +219,7 @@ func TestReplacedVerifiesTheNewSession(t *testing.T) {
 func restarted() View {
 	p := plan("approved")
 	p.Current = control.Attempt{ID: "a1", Item: p.ID, Host: "devbox", State: "ended", Window: "@2", Reason: control.EndMoved,
-		MoveHost: "devbox", Recovery: "k"}
+		MoveHost: "devbox", MoveHarness: "codex", Recovery: "k"}
 	p.Resume, p.Name = true, "demo-1"
 	v := view(p, task(2, "todo"))
 	v.Fleet = moveHosts()
@@ -239,8 +242,8 @@ func TestARestartedPlannerStartsAgainThoughCardsExist(t *testing.T) {
 		t.Errorf("before its release is recorded: %q", got)
 	}
 	v.Root.Current.MoveReleased = true
-	if got := shows(Decide(v)); got != "dispatch p1 devbox claude true" {
-		t.Errorf("once released: %q", got)
+	if got := shows(Decide(v)); got != "dispatch p1 devbox codex true" {
+		t.Errorf("once released, on its own harness though the default changed: %q", got)
 	}
 	v.Fleet.Hosts[0].Live = []string{"demo-1"}
 	if got := shows(Decide(v)); got != "" {
@@ -250,5 +253,20 @@ func TestARestartedPlannerStartsAgainThoughCardsExist(t *testing.T) {
 	v.Fleet.Hosts[0] = HostLoad{Name: "devbox", Unreachable: "ssh: exit 255"}
 	if got := shows(Decide(v)); got != "" {
 		t.Errorf("with devbox unread: %q", got)
+	}
+}
+
+// A release says who moved the task: the operator, or recovery's restart
+// or move.
+func TestAReleaseSaysWhoMovedTheTask(t *testing.T) {
+	for host, want := range map[string]string{"devbox": "recovery restarts its session", "": "recovery moved its task"} {
+		mv := recovered(2, host)
+		mv.Strays = []Stray{{Attempt: mv.Current, Session: Session{Name: mv.Name, Host: "devbox", Live: true}}}
+		if acts := releaseMoved(moveView(mv)); len(acts) != 1 || acts[0].Text != want {
+			t.Errorf("host %q: %+v", host, acts)
+		}
+	}
+	if got := movedText(moved(2, "running", "", "").Current); got != "the operator moved its task" {
+		t.Errorf("operator: %q", got)
 	}
 }

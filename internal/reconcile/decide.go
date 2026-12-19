@@ -147,6 +147,9 @@ func plannerDispatch(v View) Action {
 	p := v.Root
 	host := v.Fleet.Local
 	harness := cmp.Or(p.Harness, v.Fleet.DefaultHarness)
+	if at := p.Current; at.Reason == control.EndMoved && at.MoveHarness != "" {
+		harness = at.MoveHarness // a restart keeps the planner's harness
+	}
 	local, _ := v.Fleet.Host(host)
 	if _, ok := v.Fleet.Caps[harness]; ok && slices.Contains(local.Harnesses, harness) {
 		if local.SignedOut(harness) {
@@ -280,10 +283,21 @@ func releaseMoved(v View) []Action {
 	for _, t := range v.Tasks {
 		for _, s := range t.Strays {
 			acts = append(acts, Action{Kind: Release, Item: t.ID, Attempt: s.Attempt.ID, Session: s.Session, Moved: true,
-				Stopped: t.State == "done", Text: "the operator moved its task"})
+				Stopped: t.State == "done", Text: movedText(s.Attempt)})
 		}
 	}
 	return acts
+}
+
+// movedText says who moved the task whose attempt at is released.
+func movedText(at control.Attempt) string {
+	if at.Recovery == "" {
+		return "the operator moved its task"
+	}
+	if at.MoveHost == at.Host {
+		return "recovery restarts its session"
+	}
+	return "recovery moved its task"
 }
 
 // stalls flags a session that has not claimed in time, that died before
