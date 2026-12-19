@@ -62,29 +62,34 @@ func (c *Coordinator) recheck(s incidentStep, d reconcile.Decision) string {
 // applied, is rechecked, marked applied by the control server's own check,
 // and applied: a mismatch on either closes the incident, or the server's
 // supersedes the action, without acting. An applied action whose effect
-// this process did not carry out, as after a restart, is applied again
-// under its key, which replays what already took effect. Else it is
-// verified.
+// this process did not carry out, as after a restart, is rechecked and
+// applied again under its key, which replays what already took effect; on
+// a mismatch it is left as it is, never acted on again, for verification
+// to settle. Else it is verified.
 func (c *Coordinator) settle(s incidentStep, a control.RecoveryAction) {
 	inc := s.inc
 	d := decisionOf(inc, a)
+	if a.Status == control.ActionApplied && c.carriedOut(a.Key) {
+		c.verify(s, a)
+		return
+	}
+	why := c.recheck(s, d)
 	switch {
+	case why != "" && a.Status == control.ActionIntent:
+		c.closeIncident(inc, "superseded: "+why)
+		return
+	case why != "":
+		c.log("recovery: %s not applied again: %s", a.Key, why)
+		c.noteCarriedOut(a.Key)
+		return
 	case a.Status == control.ActionIntent:
-		if why := c.recheck(s, d); why != "" {
-			c.closeIncident(inc, "superseded: "+why)
-			return
-		}
 		if _, err := c.incident("incident-apply", inc.ID, "recovery/"+a.Key+"/apply", control.IncidentRequest{
 			Action: &control.RecoveryAction{Key: a.Key}}); err != nil {
 			c.log("recovery: apply %s: %v", a.Key, err)
 			return
 		}
-		c.carryOut(s, a, d)
-	case !c.carriedOut(a.Key):
-		c.carryOut(s, a, d)
-	default:
-		c.verify(s, a)
 	}
+	c.carryOut(s, a, d)
 }
 
 // carryOut has the class apply d under the action's key. A failure settles
@@ -94,12 +99,18 @@ func (c *Coordinator) carryOut(s incidentStep, a control.RecoveryAction, d recon
 		c.settled(s.inc, a, false, "applying it failed: "+err.Error())
 		return
 	}
+	c.noteCarriedOut(a.Key)
+}
+
+// noteCarriedOut records that this process is done applying the action
+// keyed key: from now on it is only verified.
+func (c *Coordinator) noteCarriedOut(key string) {
 	c.state().mu.Lock()
 	defer c.state().mu.Unlock()
 	if c.state().applied == nil {
 		c.state().applied = map[string]bool{}
 	}
-	c.state().applied[a.Key] = true
+	c.state().applied[key] = true
 }
 
 // carriedOut reports whether this process applied the action keyed key.

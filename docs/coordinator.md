@@ -6,13 +6,13 @@
 
 - **Stateless.** Each pass derives everything from the server's records and each host's tmux sessions, observations, run directories and readiness.
 - **One pass** runs every 30 seconds and once at start, first starting waiting plans, then reading every host's `status` (`internal/reconcile`). Queues run first; the session view reuses those reads (`dashboard.md`). To change a plan's integration pass, load `plan-integration.md`. Stopping coordination leaves sessions running.
-- **Recovery** follows the plans' actions: to change it, load `recovery-policy.md`.
+- To change recovery, after the plans' actions, load `recovery-policy.md`.
 
 Load `hosts-and-sessions.md` ("Placement") for harness scoring and host eligibility; `session-signals.md` for liveness, stalls and limits.
 
 ## Dispatch and recovery
 
-Dispatch ranks ready work P0 through P2 across plans. Tasks inherit their plan's priority unless overridden. Waiting never raises priority. Unfinished prerequisites temporarily share the highest priority they unblock, including through `--after`. Ties go to the oldest plan by creation ID, then most downstream tasks, deeper tier and task number. Priority leaves merge order unchanged. Dispatch records the host, harness, key name and worker credential before launch. A restart adopts or replays that identity. Retry, resume and move keep a keyed attempt’s key and harness. For branch selection, load `session-start.md`. Before launch, an ended session there is released once its window is gone; updates give the placement rule.
+Dispatch ranks ready work P0 first through P2 across plans. Tasks inherit their plan's priority unless overridden. Waiting never raises priority. Unfinished prerequisites temporarily share the highest priority they unblock, including through `--after`. Stored priorities stay fixed. Ties go to the oldest plan by creation ID, then most downstream tasks, deeper tier and task number. Priority leaves merge order unchanged. Dispatch records the host, harness, key name and worker credential before launch. A restart adopts or replays that identity. Retry, resume and move keep a keyed attempt’s key and harness. For branch selection, load `session-start.md`. Before launch, an ended session there is released once its window is gone; updates give the placement rule.
 
 **A refused dispatch** is recorded, and a stop or move ends it unlaunched (`control-server.md`). A `transient` refusal or a planner's retries each pass. At 30 minutes of refusals the operator gets one notice per attempt with the latest reason, and retries continue. A task’s `config` refusal ends it `refused` and returns it to `todo`. Replay requires keyed readiness. An uncertain launch stays reserved, with its wait shown in reads and one notice per distinct error.
 
@@ -48,7 +48,7 @@ A host does its work through `engine host <op> --json`: one JSON object on stdou
 - `merge`: Merges a PR pinned to the reviewed head once open, green (no checks is green), mergeable, unblocked by branch rules and not behind its base; per check name the latest start counts. Pending waits; failure refuses.
 - `ready`: Probes a repo's readiness (`readiness.md`).
 - `check-work`, `plan-branch`, `integrate`: For conversion checks and integration branch operations, load `plan-delivery.md`.
-- `typed`: Logs a text's hash before the coordinator types it (`pane-input.md`).
+- `typed`: Logs a text's hash before it is typed (`pane-input.md`).
 - `diagnose`: Runs a one-shot diagnosis, no window or slot (`harnesses.md`).
 - `release`: Closes the window and deletes its harness files. For a done task, runs the repo's `dev worktree release <branch>` if provided. Removes the worktree unless the run failed, was stopped or moved, hit a usage limit again, or has changes; a moved run's branch is first pushed, without force, and the reply says what `origin` lacks; deletes the local branch if its tip is the merged head (`--head`) or in `origin`'s default branch after a fetch, else notes the unmerged commits. Other releases keep the branch.
 
@@ -58,4 +58,4 @@ A host does its work through `engine host <op> --json`: one JSON object on stdou
 
 **An unreachable host is asked about**. Its first failed read is saved, and a server outage restarts the count. After 15 minutes unreachable with tasks there, the operator gets one fleet question for the stretch: wait (recommended), move its tasks as `engine host move` does, or stop each as `engine task stop` does. The next pass while a plan coordinates runs the answer once, telling the operator what a move or stop did. A host that answers first resolves it as `returned`, in one note on every task.
 
-**A refused launch is asked about** once refusals have kept an item from starting for 10 minutes, with no break of two passes: a host × harness refusing its dispatch (any cause, a planner's too), or an unlaunchable or avoided pair holding a ready task back. One fleet question per task, or per pair several share, as limit questions group: wait (the default) or stop, as `engine task stop` does (`engine plan stop` for a planner). Asked once, it resolves when its items launch.
+**A refused launch is asked about** once refusals have kept an item from starting for 10 minutes, with no break of two passes: a host × harness refusing its dispatch (any cause, a planner's too), or an unlaunchable or avoided pair holding a ready task back. One fleet question per task, or per pair several share, as limit questions group: wait (default) or stop, as `engine task stop` does (`engine plan stop` for a planner). It resolves when its items launch.

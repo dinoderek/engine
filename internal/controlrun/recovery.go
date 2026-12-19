@@ -32,8 +32,10 @@ type RecoveryClass interface {
 type recoveryLoop struct {
 	mu sync.Mutex
 	// running are the diagnoses dispatched, by round key, until a pass
-	// collects them; wg counts their calls still out.
+	// collects them or gives up on them; out counts their calls still
+	// running, which max_concurrent bounds, and wg waits for them.
 	running map[string]*diagnosis
+	out     int
 	wg      sync.WaitGroup
 	// applied are the actions whose effect this process carried out.
 	applied map[string]bool

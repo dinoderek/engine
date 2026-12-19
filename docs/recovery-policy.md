@@ -146,10 +146,11 @@ is never itself an incident.
   safety notice. A class turned
   `legacy` closes its incidents.
 - **Rounds** start on a new incident, new evidence, the next check, or a
-  failed or superseded action: within `max_concurrent`, outside worker
-  slots, on an unpaused host whose harness is signed in, launchable and has
-  quota. A later pass collects the reply, or gives up a minute after
-  `diagnosis_seconds`.
+  failed or superseded action, outside worker slots, on an unpaused host
+  whose harness is signed in, launchable and has quota. With `max_concurrent`
+  calls still running, even of closed incidents, or no such host, the round
+  is unavailable. A later pass collects the reply, or gives up a minute
+  after `diagnosis_seconds`.
 - **Decisions.** `wait` and `probe` set the next check; `advise`
   recommends. `auto` rechecks the policy, coordination, attempt and run,
   operator stops, questions and hard stops, the host's read and the class's
@@ -161,7 +162,8 @@ is never itself an incident.
   no diagnosis: no host, a failure, a timeout or a restart. The legacy
   handling resumes; recovery only observes.
 - **Restart.** An intent is rechecked and applied; an applied action not
-  carried out here is applied again under its key, which replays.
+  carried out here is rechecked and applied again under its key, which
+  replays, or, on a mismatch, only verified.
 - **Close** when no longer observed or its plan stops.
 
 ## Status

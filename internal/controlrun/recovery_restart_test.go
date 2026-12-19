@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/dinoderek/engine/internal/control"
 	"github.com/dinoderek/engine/internal/recovery"
@@ -102,4 +103,34 @@ func TestARestartMidDiagnosisEscalatesItAsUnavailable(t *testing.T) {
 		t.Fatalf("after the restart: %+v", inc)
 	}
 	escalatedOnce(t, r, "unavailable", "lost when engine serve restarted")
+}
+
+// An action applied before a restart but whose effect is unknown is
+// rechecked before it is applied again: under a policy narrowed meanwhile
+// it is not acted on, and its verification settles it.
+func TestARestartAppliesAnUncertainActionOnlyAfterARecheck(t *testing.T) {
+	r := newRecoveryRig(t, recovery.Auto)
+	r.h.answer = decide(recovery.Restart, 10)
+	r.class.firing = true
+	r.pass(t)
+	r.class.crashEffect = 1
+	r.crash(t)
+	if a := r.only(t).Actions[0]; a.Status != control.ActionApplied || r.effects(t) != 0 {
+		t.Fatalf("before the restart: %+v, %d effects", a, r.effects(t))
+	}
+	r.policy(recovery.Settings{Mode: recovery.Advise})
+	r.restart(t)
+	r.pass(t)
+	r.pass(t)
+	if len(r.class.applies) != 0 || r.effects(t) != 0 {
+		t.Fatalf("applied under advise: %v, %d effects", r.class.applies, r.effects(t))
+	}
+	r.advance(10 * time.Minute)
+	r.pass(t)
+	r.pass(t)
+	r.pass(t)
+	inc := r.only(t)
+	if inc.Actions[0].Status != control.ActionFailed || len(inc.Actions) != 2 || inc.Actions[1].Status != control.ActionProposed || r.effects(t) != 0 {
+		t.Fatalf("after its next check: %+v", inc.Actions)
+	}
 }

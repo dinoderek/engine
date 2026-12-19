@@ -205,31 +205,45 @@ func TestAFullFleetStillDiagnoses(t *testing.T) {
 	}
 }
 
-// At most max_concurrent diagnoses run at once, fleet-wide: the next waits
-// until one is collected.
+// At most max_concurrent diagnoses run at once, fleet-wide. A round with
+// none free is unavailable and escalates, never waiting silently; a call
+// still running holds its place even once its incident closed.
 func TestMaxConcurrentBoundsTheDiagnosesRunning(t *testing.T) {
 	r := newRecoveryRig(t, recovery.Auto)
+	// Every incident's rounds count against the task's one budget.
+	r.policy(recovery.Settings{Mode: recovery.Auto, Limits: map[string]int{recovery.MaxDiagnoses: 10}})
 	r.class.causes = []string{"quiet", "idle"}
 	r.class.firing = true
 	r.h.gate = make(chan struct{})
 	pass(t, r.c)
+	all := r.incidents(t)
+	if r.h.calls() != 1 || len(all) != 2 || all[0].State != control.IncidentDiagnosing || all[1].State != control.IncidentEscalated ||
+		!strings.Contains(all[1].Escalation, "max_concurrent (1)") || !strings.HasPrefix(all[1].Rounds[0].Outcome, "unavailable") {
+		t.Fatalf("diagnoses %d, incidents %+v", r.h.calls(), all)
+	}
+	// Both close unobserved; the first's call still runs and holds its place.
+	r.class.causes = []string{"stall"}
 	pass(t, r.c)
-	if n := r.h.calls(); n != 1 || r.c.runningDiagnoses() != 1 {
-		t.Fatalf("diagnoses %d with max_concurrent 1", n)
+	if all = r.incidents(t); r.h.calls() != 1 || all[0].State != control.IncidentClosed || all[2].State != control.IncidentEscalated {
+		t.Fatalf("with a closed incident's call still running: %d diagnoses, %+v", r.h.calls(), all)
 	}
 	close(r.h.gate)
 	r.c.state().wg.Wait()
+	r.h.gate = nil
+	r.class.causes = []string{"dialog"}
 	r.pass(t)
-	r.pass(t)
-	if n := r.h.calls(); n != 2 {
-		t.Fatalf("the second incident was not diagnosed after the first: %d", n)
+	if r.h.calls() != 2 {
+		t.Fatalf("no diagnosis once the call returned: %d", r.h.calls())
 	}
-	// Both incidents' rounds count against the task's one budget.
-	r.policy(recovery.Settings{Mode: recovery.Auto, Limits: map[string]int{recovery.MaxConcurrent: 2, recovery.MaxDiagnoses: 4}})
-	r.advance(5 * time.Minute)
-	r.pass(t)
-	if n := r.h.calls(); n != 4 {
-		t.Fatalf("with max_concurrent 2, diagnoses %d", n)
+	r.policy(recovery.Settings{Mode: recovery.Auto, Limits: map[string]int{recovery.MaxConcurrent: 2, recovery.MaxDiagnoses: 10}})
+	r.class.causes = []string{"dialog", "denial", "crash", "oom"}
+	r.h.gate = make(chan struct{})
+	pass(t, r.c)
+	close(r.h.gate)
+	r.c.state().wg.Wait()
+	all = r.incidents(t)
+	if n := r.h.calls(); n != 4 || all[len(all)-1].State != control.IncidentEscalated {
+		t.Fatalf("with max_concurrent 2: %d diagnoses, %+v", n, all[len(all)-1])
 	}
 }
 

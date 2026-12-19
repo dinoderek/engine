@@ -44,9 +44,11 @@ type probeClass struct {
 	applyErr     error
 	crashRecheck int
 	crashApply   int
-	rechecks     int
-	applies      []string
-	probes       []string
+	// crashEffect panics in that apply call before its effect.
+	crashEffect int
+	rechecks    int
+	applies     []string
+	probes      []string
 }
 
 func (p *probeClass) Class() recovery.Class {
@@ -115,6 +117,9 @@ func (p *probeClass) Recheck(reconcile.View, reconcile.Decision) string {
 
 func (p *probeClass) Apply(c *Coordinator, d reconcile.Decision, key string) error {
 	p.applies = append(p.applies, key)
+	if len(p.applies) == p.crashEffect {
+		panic("crash before the effect")
+	}
 	if p.applyErr != nil {
 		return p.applyErr
 	}

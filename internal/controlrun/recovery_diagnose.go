@@ -17,16 +17,13 @@ import (
 // diagnosis's evidence holds.
 const maxEvidenceUpdates = 20
 
-// diagnose starts a round on inc when a diagnosis may run: while
-// max_concurrent run, it waits for one to end. A spent budget escalates;
-// so does a round with no host to run on, which counts as unavailable.
+// diagnose starts a round on inc. A spent budget escalates; so does a
+// round with no capacity, which counts as unavailable: max_concurrent
+// diagnoses still running, or no host to run on.
 // The diagnostician runs on its own goroutine, outside the worker slots,
 // and a later pass collects it.
 func (c *Coordinator) diagnose(s incidentStep) {
 	r, inc := s.r, s.inc
-	if c.runningDiagnoses() >= r.policy.Limit(recovery.MaxConcurrent) {
-		return
-	}
 	budget, updates, err := c.recoveryRecords(inc)
 	if err != nil {
 		c.log("recovery: %s: %v", inc.ID, err)
@@ -41,6 +38,10 @@ func (c *Coordinator) diagnose(s incidentStep) {
 	if seats := s.v.Fleet.DiagnosisSeats(); len(seats) > 0 && r.cfg != nil {
 		seat = seats[0]
 	}
+	why := "no host can run a diagnosis now: none that answered has a harness signed in, launchable and with quota"
+	if n := r.policy.Limit(recovery.MaxConcurrent); c.runningDiagnoses() >= n {
+		seat, why = reconcile.Seat{}, fmt.Sprintf("max_concurrent (%d) diagnoses are running already", n)
+	}
 	key := fmt.Sprintf("%s/r%d", inc.ID, len(inc.Rounds)+1)
 	out, err := c.incident("incident-round-start", inc.ID, "recovery/"+key+"/start", control.IncidentRequest{Limit: &limit,
 		Round: &control.RecoveryRound{Key: key, Harness: seat.Harness, Policy: r.policy.Revision, Prompt: recovery.PromptVersion}})
@@ -49,7 +50,6 @@ func (c *Coordinator) diagnose(s incidentStep) {
 		return
 	}
 	if seat.Host == "" {
-		why := "no host can run a diagnosis now: none that answered has a harness signed in, launchable and with quota"
 		c.endRound(inc.ID, key, "unavailable: "+why, nil, time.Time{})
 		c.escalate(inc, "no diagnosis could run: "+why)
 		return
@@ -93,6 +93,7 @@ func (c *Coordinator) dispatchDiagnosis(r *recoveryPass, key string, seat reconc
 		c.state().running = map[string]*diagnosis{}
 	}
 	c.state().running[key] = d
+	c.state().out++
 	c.state().mu.Unlock()
 	st := c.state()
 	st.wg.Go(func() {
@@ -100,14 +101,16 @@ func (c *Coordinator) dispatchDiagnosis(r *recoveryPass, key string, seat reconc
 		st.mu.Lock()
 		defer st.mu.Unlock()
 		d.done, d.reply, d.err = true, reply, err
+		st.out--
 	})
 }
 
-// runningDiagnoses counts the diagnoses dispatched and not yet collected.
+// runningDiagnoses counts the diagnosis calls still running, collected,
+// given up on or not.
 func (c *Coordinator) runningDiagnoses() int {
 	c.state().mu.Lock()
 	defer c.state().mu.Unlock()
-	return len(c.state().running)
+	return c.state().out
 }
 
 // probesOf are the probe results gathered for incident id.
