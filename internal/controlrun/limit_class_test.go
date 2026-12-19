@@ -408,7 +408,7 @@ func TestARefusedLimitProbeKeepsItsInPlaceDestination(t *testing.T) {
 	if len(seat.launches) != 0 || r.current(t).ID != refused.ID {
 		t.Fatal("refusal dropped the in-place destination")
 	}
-	r.advance(control.RefusedHold)
+	r.advance(max(control.RefusedHold, reconcile.ProbeEvery))
 	r.until(t, 5, "the probe retried in place", func() bool { return len(r.h.launches) == 2 })
 	if at := r.current(t); at.Host != first.Host || at.Harness != first.Harness || len(seat.launches) != 0 {
 		t.Fatalf("probe changed destination: %+v", at)
