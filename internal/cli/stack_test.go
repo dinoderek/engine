@@ -90,6 +90,9 @@ func (h *fakeHost) Release(string, hostops.Outcome, string) (hostops.Released, e
 	return hostops.Released{}, errors.New("unused")
 }
 func (h *fakeHost) Check(string, io.Writer) (bool, error) { return false, errors.New("unused") }
+func (h *fakeHost) Diagnose(hostops.DiagnoseRequest) (hostops.Diagnosis, error) {
+	return hostops.Diagnosis{}, errors.New("unused")
+}
 func (h *fakeHost) Status() (hostops.Status, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()

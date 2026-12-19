@@ -43,14 +43,15 @@ A host does its work through `engine host <op> --json`: one JSON object on stdou
 - `sync-repo`: Creates or fetches engine's clone; returns the default branch.
 - `spawn`: Starts a session; the kickoff arrives on stdin (`session-start.md`).
 - `status`: The host's fleet state (`telemetry.md`, `internal/hostops/status.go`).
-- `collect`: Returns a run directory's index and file list; nothing is uploaded.
+- `collect`: Returns a run directory's index and file list, uploading nothing.
 - `merge`: Merges a PR pinned to the reviewed head once open, green (no checks is green), mergeable, unblocked by branch rules and not behind its base; per check name the latest start counts. Pending waits; failure refuses.
 - `ready`: Probes a repo's readiness (`readiness.md`).
 - `check-work`, `plan-branch`, `integrate`: For conversion checks and integration branch operations, load `plan-delivery.md`.
 - `typed`: Logs a text's hash before the coordinator types it (`pane-input.md`).
+- `diagnose`: Runs a one-shot diagnosis, no window or slot (`harnesses.md`).
 - `release`: Closes the window and deletes its harness files. For a done task, runs the repo's `dev worktree release <branch>` if provided. Removes the worktree unless the run failed, was stopped or moved, hit a usage limit again, or has changes; a moved run's branch is first pushed, without force, and the reply says what `origin` lacks; deletes the local branch if its tip is the merged head (`--head`) or in `origin`'s default branch after a fetch, else notes the unmerged commits. Other releases keep the branch.
 
-**The envelope.** Every reply, a failure too, carries `protocol`, `engine` and `host`. A failure is `{"error": …, "refused": true|false}`; `refused` means the op changed nothing. A refusal also carries `cause`: `config` when the host's own setup refuses (its `hosts.toml` entry, harness or pinned binary; `internal/hostops/hostops.go`), `transient` otherwise (a window already open, a branch taken). A reply without one, from an older host, is `transient`. Over SSH, exit 255 is an unreachable host. A caller refuses a reply on another protocol or from a non-engine host and tells the operator to run `engine setup --host <name>`.
+**The envelope.** Every reply, a failure too, carries `protocol`, `engine` and `host`. A failure is `{"error": …, "refused": true|false}`; `refused` means the op changed nothing. A refusal also carries `cause`: `config` when the host's own setup refuses (its `hosts.toml` entry, harness or pinned binary; `internal/hostops/hostops.go`), `transient` otherwise. An older host's reply without one is `transient`. Over SSH, exit 255 is an unreachable host. A caller refuses a reply on another protocol or from a non-engine host and tells the operator to run `engine setup --host <name>`.
 
 **A failed call is unknown, never dead.** No session of a failed call or unreachable host is marked dead, failed, stalled, restarted or reaped; only a successful `status` lacking a window shows it gone.
 

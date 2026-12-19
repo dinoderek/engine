@@ -64,6 +64,13 @@ ops, each printing one JSON object:
                                      fast-forward a plan's integration branch
                                      to a candidate, with a lease from the
                                      expected tip
+  diagnose                           run one short-lived diagnosis, with no
+                                     window or slot, in an empty scratch
+                                     directory on an environment with no
+                                     credential; the request is a JSON object
+                                     on stdin: harness, prompt, schema,
+                                     evidence, timeout_seconds, and model and
+                                     effort, else the diagnostician role's
 `
 
 // UnknownOp is the refusal of an op this engine does not define, which a
@@ -156,6 +163,13 @@ func dispatch(op string, args []string, d Deps, in io.Reader) (any, error) {
 		"typed":       func() (any, error) { return LogTyped(d, req.RunID, hash) },
 		"plan-branch": func() (any, error) { return PlanBranch(d, branch) },
 		"integrate":   func() (any, error) { return Integrate(d, integrate) },
+		"diagnose": func() (any, error) {
+			r, err := readDiagnose(in)
+			if err != nil {
+				return nil, err
+			}
+			return Diagnose(d, r)
+		},
 	}[op]
 	if run == nil {
 		return nil, refuse("%s", UnknownOp(op))

@@ -53,6 +53,8 @@ type Fake struct {
 	// PluginUpdate and PluginUpdateErr are PluginUpdate's answer.
 	PluginUpdate    []string
 	PluginUpdateErr error
+	// Diagnosis is what its diagnosis runs and answers.
+	Diagnosis FakeDiagnosis
 
 	mu        sync.Mutex
 	calls     []string

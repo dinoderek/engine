@@ -22,6 +22,9 @@ type Client interface {
 	// the host, prints its report to out, and reports whether an unattended
 	// session there would run without a prompt.
 	Check(harness string, out io.Writer) (bool, error)
+	// Diagnose runs one diagnosis on the host (the diagnose op). A host
+	// whose engine predates the op is an *OutdatedError.
+	Diagnose(r hostops.DiagnoseRequest) (hostops.Diagnosis, error)
 }
 
 // Local is this host.
@@ -47,4 +50,8 @@ func (l Local) Release(name string, outcome hostops.Outcome, mergedHead string) 
 
 func (l Local) Check(harness string, out io.Writer) (bool, error) {
 	return hostops.RunCheck(l.Deps, harness, out)
+}
+
+func (l Local) Diagnose(r hostops.DiagnoseRequest) (hostops.Diagnosis, error) {
+	return hostops.Diagnose(l.Deps, r)
 }
