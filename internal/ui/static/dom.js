@@ -1,6 +1,6 @@
 "use strict";
 // Shared helpers. Every value from the server is inserted as text, except a
-// description, which the server renders to inert HTML (panel.js).
+// description or review report, which the server renders to inert HTML.
 window.engine = window.engine || {};
 window.engine.dom = (function () {
   function el(tag, attrs, ...children) {
@@ -67,5 +67,10 @@ window.engine.dom = (function () {
     return Object.assign({}, env, { error: err.message, failed: true, stale: !!(env && env.data) });
   }
 
-  return { el, messageParts, label, mark, load, keep, failed };
+  function markdown(node, html) {
+    node.innerHTML = html;
+    for (const pre of node.querySelectorAll("pre")) pre.setAttribute("tabindex", "0");
+  }
+
+  return { el, messageParts, label, mark, load, keep, failed, markdown };
 })();

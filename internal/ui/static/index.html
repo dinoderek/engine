@@ -16,6 +16,8 @@
 <script src="/writes.js" defer></script>
 <script src="/control.js" defer></script>
 <script src="/delivery.js" defer></script>
+<script src="/history.js" defer></script>
+<script src="/metrics.js" defer></script>
 <script src="/panel.js" defer></script>
 <script src="/sessions.js" defer></script>
 <script src="/filters.js" defer></script>
@@ -25,7 +27,7 @@
 <body>
 <header class="bar" id="bar">
   <span class="brand">engine</span>
-  <nav aria-label="Views"><a class="tab" id="tab-inbox" href="#/inbox" aria-current="page">Inbox</a><a class="tab" id="tab-plans" href="#/plans">Plans</a><a class="tab" id="tab-sessions" href="#/sessions">Sessions</a></nav>
+  <nav aria-label="Views"><a class="tab" id="tab-inbox" href="#/inbox" aria-current="page">Inbox</a><a class="tab" id="tab-plans" href="#/plans">Plans</a><a class="tab" id="tab-sessions" href="#/sessions">Sessions</a><a class="tab" id="tab-metrics" href="#/metrics">Metrics</a></nav>
   <div class="bar-end">
     <span class="status" id="status" role="status" aria-live="polite"></span>
     <button type="button" class="theme" id="theme">System</button>
@@ -57,6 +59,19 @@
   <section class="sessions" id="sessions" aria-label="Sessions" tabindex="-1" hidden>
     <p class="empty">Loading sessions…</p>
   </section>
+  <section class="metrics" id="metrics" aria-labelledby="metrics-heading" tabindex="-1" hidden>
+    <h1 id="metrics-heading">Review metrics</h1>
+    <form class="filters" id="metrics-filters" aria-label="Review metrics filters">
+      <label>Repo ID <input id="metrics-repo" type="text"></label>
+      <label>Plan ID <input id="metrics-plan" type="text"></label>
+      <label>Reviewer model <input id="metrics-model" type="text"></label>
+      <label>From (UTC) <input id="metrics-since" type="date"></label>
+      <label>Before (UTC) <input id="metrics-until" type="date"></label>
+      <button type="submit">Apply filters</button>
+    </form>
+    <p class="empty" id="metrics-note" role="status">Loading review metrics…</p>
+    <div id="metrics-results"></div>
+  </section>
   <aside class="panel" id="panel" aria-labelledby="panel-title" hidden>
     <div class="panel-top">
       <span class="meta" id="panel-ref"></span>
@@ -69,6 +84,8 @@
     <div role="tablist" aria-label="Item views" id="tabs">
       <button type="button" role="tab" id="tab-description" aria-controls="view-description" aria-selected="true" tabindex="0">Description</button>
       <button type="button" role="tab" id="tab-communications" aria-controls="view-communications" aria-selected="false" tabindex="-1">Communications</button>
+      <button type="button" role="tab" id="tab-reviews" aria-controls="view-reviews" aria-selected="false" tabindex="-1" hidden>Reviews</button>
+      <button type="button" role="tab" id="tab-timeline" aria-controls="view-timeline" aria-selected="false" tabindex="-1" hidden>Timeline</button>
     </div>
     <div role="tabpanel" id="view-description" aria-labelledby="tab-description" class="markdown"></div>
     <div role="tabpanel" id="view-communications" aria-labelledby="tab-communications" hidden>
@@ -77,6 +94,8 @@
       <ol class="messages" id="messages"></ol>
       <button type="button" id="more" hidden>Load more messages</button>
     </div>
+    <div role="tabpanel" id="view-reviews" aria-labelledby="tab-reviews" hidden></div>
+    <div role="tabpanel" id="view-timeline" aria-labelledby="tab-timeline" hidden></div>
   </aside>
 </main>
 <div class="sheet-back" id="sheet-back" hidden>
