@@ -50,3 +50,7 @@ Verdict: CHANGES_REQUESTED
 Then each finding: the file and line, what is wrong, why it matters, and the
 fix. Mark each one `must-fix` or `optional`. Request changes only for
 `must-fix` findings. Don't edit the code yourself.
+
+In a server session, end the report with the fenced `engine-findings` block
+and submit it yourself with `engine review submit`. Follow
+[the review records workflow](review-records.md) for metadata and malformed-report retries.

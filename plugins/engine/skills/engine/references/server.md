@@ -50,7 +50,8 @@ Follow the `build` skill, hands-off, with these changes replacing its merge step
 - **Step 8.** Omit issue-closing directives. Put `low` notes (`build`,
   "Decisions") and the digest in the template's rulings section if it has one.
   Then set the task `in-review` with its PR URL.
-- **Reviewer verdicts.** Post every reviewer verdict, APPROVED or not, with
+- **Reviewer verdicts.** Follow [the review records workflow](../../build/references/review-records.md) before requesting merge.
+  Post every reviewer verdict, APPROVED or not, with
   `engine tell <task>`, and list each round in the PR body. On APPROVED, post
   the optional-finding record from `build` step 6 and the final validated head
   for all later requests.

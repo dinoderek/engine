@@ -51,6 +51,7 @@ func TestAMoveReleasesTheOldWindowThenResumesWhereItWasSent(t *testing.T) {
 		t.Fatalf("the moved task was not dispatched again: %+v, %+v", at, st.Items[task.ID])
 	}
 	req := h.launches[at.RunID].Spawn
+	checkReviewKickoff(t, req, task, second, "Reviewer model: reviewer, effort high. Reviewer harness: claude.")
 	if !req.Resume || !strings.Contains(req.Kickoff, "The operator moved this task here from host devbox.") || strings.Contains(req.Kickoff, "could not be reached") {
 		t.Errorf("the resume's kickoff: %s", req.Kickoff)
 	}

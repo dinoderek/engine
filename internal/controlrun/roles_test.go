@@ -1,10 +1,12 @@
 package controlrun
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
 	"github.com/dinoderek/engine/internal/control"
+	"github.com/dinoderek/engine/internal/hostops"
 	"github.com/dinoderek/engine/internal/hosts"
 )
 
@@ -36,9 +38,7 @@ func TestRolesChooseThePlannerAndReviewerModels(t *testing.T) {
 				if req.Spawn.Task != control.Number(plan.ID) || req.Spawn.Tier != "deep" || req.Spawn.Model != tt.planner {
 					t.Errorf("planner spawn: tier %q model %q; want deep and %q", req.Spawn.Tier, req.Spawn.Model, tt.planner)
 				}
-				if want := "Reviewer model: " + tt.reviewer + ", effort " + tt.effort + "."; !strings.Contains(req.Spawn.Kickoff, want) {
-					t.Errorf("kickoff lacks %q: %s", want, req.Spawn.Kickoff)
-				}
+				checkReviewKickoff(t, req.Spawn, plan, req.Attempt, "Reviewer model: "+tt.reviewer+", effort "+tt.effort+". Reviewer harness: claude.")
 			}
 		})
 	}
@@ -46,19 +46,29 @@ func TestRolesChooseThePlannerAndReviewerModels(t *testing.T) {
 
 // A task runs at its tier, not on a role.
 func TestTaskRunsAtItsTierNotARole(t *testing.T) {
-	c, h, _, _, _ := setup(t)
+	c, h, _, _, task := setup(t)
 	c.Config.Harnesses["claude"].Tiers[hosts.Planner] = hosts.TierModel{Model: "planner-model", Effort: "medium"}
 	pass(t, c)
 	pass(t, c)
 	for _, req := range h.launches {
-		if req.Spawn.Model != "executor" || req.Spawn.Tier != "standard" || !strings.Contains(req.Spawn.Kickoff, "Reviewer model: reviewer, effort high.") {
+		if req.Spawn.Model != "executor" || req.Spawn.Tier != "standard" {
 			t.Errorf("task spawn: tier %q model %q kickoff %s", req.Spawn.Tier, req.Spawn.Model, req.Spawn.Kickoff)
 		}
+		checkReviewKickoff(t, req.Spawn, task, req.Attempt, "Reviewer model: reviewer, effort high. Reviewer harness: claude.")
 		if req.BaseBranch != "" || req.BaseTip != "" || !strings.HasSuffix(req.Spawn.Kickoff, "Read the server plan-source reference before working.") {
 			t.Errorf("task delivery received a plan-delivery kickoff: %+v", req)
 		}
 	}
 	if len(h.launches) == 0 {
 		t.Fatal("no task launch")
+	}
+}
+
+func checkReviewKickoff(t *testing.T, req hostops.SpawnRequest, item control.Item, attempt, reviewer string) {
+	t.Helper()
+	for _, want := range []string{fmt.Sprintf("Read engine %s show %s and its updates.", item.Kind, item.ID), "Execution: " + attempt + ".", reviewer} {
+		if !strings.Contains(req.Kickoff, want) {
+			t.Errorf("kickoff lacks %q: %s", want, req.Kickoff)
+		}
 	}
 }

@@ -5,6 +5,10 @@ stops. Use `engine plan show <plan>` to read the frozen `gates`,
 `integration`, body and overrides. Keep the server's worktree and private
 task branch. Only the coordinator advances the shared branch.
 
+Follow [the review records workflow](../../build/references/review-records.md)
+for task, sync and final acceptance reviews. Submit dispositions and attest
+through the candidate head before each `integrate` or final `merge-ready` request.
+
 ## Planning
 
 Use [the planner's breakdown](plan.md#breakdown). Give the sole terminal
