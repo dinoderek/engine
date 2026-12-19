@@ -6,7 +6,8 @@
 #
 # Columns (tab-separated): name  gate  triggers  command
 #   gate      required: runs in ./dev test and must be green before every PR
-#             extra:    runs by name only, by agreement with the operator
+#             extra:    runs by name only, by agreement with the operator;
+#                       ./dev test for --diff adds race by its trigger
 #   triggers  comma-separated patterns for ./dev test for <paths>: a pattern
 #             ending in / matches any path with that directory in it, one with
 #             a / matches the whole path, any other matches the file name. A
