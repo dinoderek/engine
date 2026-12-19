@@ -106,3 +106,22 @@ func TestNoRoundStartsWhileTheOperatorHolds(t *testing.T) {
 		t.Fatalf("no diagnosis once the hold ended: %d", r.h.calls())
 	}
 }
+
+// A target the operator holds while its diagnosis ran gets no proposal in
+// advise mode: the round is superseded until its next check.
+func TestAnAdviseDecisionWaitsOutTheOperatorsHold(t *testing.T) {
+	r := newRecoveryRig(t, recovery.Advise)
+	release := heldDiagnosis(t, r, recovery.Restart)
+	mutate(t, r.c.Service.Store, func(tx *control.Tx) error {
+		task, _ := tx.Item(r.task.ID)
+		task.State = "needs-human"
+		tx.PutItem(task)
+		return nil
+	})
+	release()
+	r.pass(t)
+	inc := r.only(t)
+	if notes := r.operatorNotes(t, "Recovery recommends"); len(notes) != 0 || len(inc.Actions) != 0 || !strings.HasPrefix(inc.Rounds[0].Outcome, "superseded") {
+		t.Fatalf("proposed under the operator's hold: %q, %+v", notes, inc)
+	}
+}

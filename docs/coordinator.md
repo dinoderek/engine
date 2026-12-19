@@ -6,7 +6,7 @@
 
 - **Stateless.** Each pass derives everything from the server's records and each host's tmux sessions, observations, run directories and readiness.
 - **One pass** runs every 30 seconds and once at start, first starting waiting plans, then reading every host's `status` (`internal/reconcile`). Queues run first; the session view reuses those reads (`dashboard.md`). To change a plan's integration pass, load `plan-integration.md`. Stopping coordination leaves sessions running.
-- To change recovery, after the plans' actions, load `recovery-policy.md`.
+- Recovery follows the plans' actions; to change it, load `recovery-policy.md`.
 
 Load `hosts-and-sessions.md` ("Placement") for harness scoring and host eligibility; `session-signals.md` for liveness, stalls and limits.
 
@@ -58,4 +58,4 @@ A host does its work through `engine host <op> --json`: one JSON object on stdou
 
 **An unreachable host is asked about**. Its first failed read is saved, and a server outage restarts the count. After 15 minutes unreachable with tasks there, the operator gets one fleet question for the stretch: wait (recommended), move its tasks as `engine host move` does, or stop each as `engine task stop` does. The next pass while a plan coordinates runs the answer once, telling the operator what a move or stop did. A host that answers first resolves it as `returned`, in one note on every task.
 
-**A refused launch is asked about** once refusals have kept an item from starting for 10 minutes, with no break of two passes: a host × harness refusing its dispatch (any cause, a planner's too), or an unlaunchable or avoided pair holding a ready task back. One fleet question per task, or per pair several share, as limit questions group: wait (default) or stop, as `engine task stop` does (`engine plan stop` for a planner). Asked once, it resolves when its items launch.
+**A refused launch is asked about** once refusals have kept an item from starting for 10 minutes, with no break of two passes: a host × harness refusing its dispatch (any cause, a planner's too), or an unlaunchable or avoided pair holding a ready task back. One fleet question per task, or per pair several share, as limit questions group: wait (default) or stop, like `engine task stop` (`engine plan stop` for a planner). Asked once, it resolves when its items launch.

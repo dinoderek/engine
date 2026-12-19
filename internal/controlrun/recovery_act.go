@@ -12,12 +12,17 @@ import (
 )
 
 // decided carries out a decision to intervene. In advise mode it is
-// proposed to the operator and nothing more. In auto mode it is rechecked
+// proposed to the operator and nothing more, unless they hold its target
+// meanwhile, which supersedes the round. In auto mode it is rechecked
 // first, and a mismatch supersedes the round without acting; a spent
 // intervention budget escalates; else the intent is recorded and applied.
 func (c *Coordinator) decided(s incidentStep, key string, d diagnosis, dec reconcile.Decision) {
 	r, inc, cost := s.r, s.inc, costOf(d.reply)
 	what := string(dec.Action) + " on " + dec.Target.Ref
+	if dec.Mode == recovery.Advise && s.v.OperatorHolds(inc) {
+		c.endRound(inc.ID, key, "superseded: its target waits on the operator", cost, dec.NextCheck)
+		return
+	}
 	if dec.Mode == recovery.Advise {
 		c.endRound(inc.ID, key, "proposed "+what, cost, dec.NextCheck)
 		c.propose(inc, key, dec)

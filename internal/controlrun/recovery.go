@@ -23,7 +23,8 @@ type RecoveryClass interface {
 	// takes key as its request key, or one derived from it alone, so
 	// applying again after an uncertain end replays instead of acting twice.
 	Apply(c *Coordinator, d reconcile.Decision, key string) error
-	// Probe runs d's probe on d's target, reading only.
+	// Probe runs d's probe on d's target, reading only. It runs inside the
+	// pass, so it must return without waiting on a host call.
 	Probe(c *Coordinator, d reconcile.Decision) recovery.ProbeResult
 }
 
@@ -34,7 +35,8 @@ type recoveryLoop struct {
 	mu sync.Mutex
 	// running are the diagnoses dispatched, by round key, until a pass
 	// collects them or gives up on them; out counts their calls still
-	// running, which max_concurrent bounds, and wg tracks those calls.
+	// running, which max_concurrent bounds, and wg tracks those calls for a
+	// caller that must wait for them, such as a test.
 	running map[string]*diagnosis
 	out     int
 	wg      sync.WaitGroup
