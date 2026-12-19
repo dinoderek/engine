@@ -53,7 +53,7 @@ type AuditCounts struct {
 }
 
 // ReviewMetrics are the review metrics of a selection, computed on read
-// from its records. docs/review-records.md defines each.
+// from its records. docs/review-metrics.md defines each.
 type ReviewMetrics struct {
 	Filter             ReviewFilter `json:"filter"`
 	Tasks              int          `json:"tasks"`
