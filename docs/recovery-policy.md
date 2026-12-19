@@ -97,7 +97,7 @@ One incident is open per class, cause, target item or else host (a
 target's host is its attempt's), and execution generation (an attempt, a
 run, a host's tmux start). Opening it again joins
 it: the observation counts, the summary is replaced, the newest twenty
-references kept. A host incident, with no target, is a fleet incident; an
+references kept. A host-class incident, with no target, is a fleet incident; an
 incident with a target can name an open one as its parent, one level deep:
 a new one on an item whose current attempt is on a host with an open fleet
 incident is correlated under it, and starts no round while that is open

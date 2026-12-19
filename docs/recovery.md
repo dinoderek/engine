@@ -75,9 +75,9 @@ Engine never asks before it resumes a dead task. It asks only when a choice belo
 - **Detected:** `engine watch`, a launchd agent on the operator's Mac, calls the server every minute. Two failures in a row send one Telegram message with the recovery commands (`telegram.md`, "The watcher").
 - **Engine does:** outside legacy, the watcher starts a failed unit once (`recovery-classes.md`, "Server"); else nothing until the server returns. Sessions retry (1) and are woken once the gap ends. A second message says the server answers again.
 - **Run:**
-  - `engine server status`: the unit, API, database, disk, and the last 50 log lines. It reaches the server through the host that `hosts.toml`'s `services` table names.
+  - `engine server status`: the unit, API, database, disk, and the last 50 log lines, through the host `hosts.toml`'s `services` table names.
   - `engine server restart`, to restart its unit.
-  - Remove `~/.local/share/engine/server/maintenance`, which holds recovery, if an interrupted upgrade left it.
+  - Remove `~/.local/share/engine/server/maintenance` on the server's host if an interrupted upgrade left it: it holds recovery.
   - If the server's host was off, the enabled unit starts the server at boot once the host is up (`operator-setup.md`, "The server's unit").
 
 ### 9. A host refuses to launch a task
