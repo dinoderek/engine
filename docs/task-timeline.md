@@ -76,9 +76,10 @@ appends a span of kind `gate`.
 ## Repository task floor
 
 `engine timeline floor --repo <id> [--since <when>] [--json]` calls
-`timeline-floor` for a readable repository. It counts tasks by their
-recorded transition to `done`, from the inclusive cutoff through the read
-time. The cutoff defaults to 30 days and accepts a date (midnight UTC),
+`timeline-floor` for a readable repository. An execution with repository
+access sees the aggregate across all its plans. The read counts tasks by
+their recorded transition to `done`, from the inclusive cutoff through
+the read time. The cutoff defaults to 30 days and accepts a date (midnight UTC),
 RFC 3339 time or age such as `30d`.
 
 Each task contributes the sum of its closed dispatch, retry and move
