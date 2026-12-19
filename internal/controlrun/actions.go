@@ -274,8 +274,12 @@ func (c *Coordinator) release(a reconcile.Action, cfg *hosts.Config) error {
 	}
 	reply, err := c.Client(cfg.Hosts[a.Session.Host]).Release(a.Session.Name, outcome, a.Head)
 	if err != nil {
+		if !a.Moved && !a.Stopped {
+			c.releaseFailed(a.Attempt, err)
+		}
 		return err
 	}
+	c.releaseDone(a.Attempt)
 	if a.Moved {
 		if err := c.movedLeft(a, reply); err != nil {
 			return err

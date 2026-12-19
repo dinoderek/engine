@@ -54,6 +54,7 @@ func (v View) Evidence(inc control.Incident, p recovery.Policy, in EvidenceInput
 			it, _ := v.recoveryItem(t.ID)
 			ev := itemEv(it)
 			ev.Dispatch = v.dispatchEv(it)
+			ev.Cleanup = v.cleanupEv(it)
 			b.Items = append(b.Items, ev)
 			b.Sessions = appendSession(b.Sessions, it)
 			if class == recovery.Limit {

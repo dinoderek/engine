@@ -134,6 +134,9 @@ type ItemEv struct {
 	// Dispatch is its reserved dispatch, or why placement holds it, when it
 	// has either.
 	Dispatch *DispatchEv `json:"dispatch,omitempty"`
+	// Cleanup is a done item's cleanup, or the windows of its session name
+	// no attempt owns, when it has either.
+	Cleanup *CleanupEv `json:"cleanup,omitempty"`
 	// Untrusted is the end of the attempt's pane log when its window died.
 	Untrusted string `json:"untrusted,omitempty"`
 }
@@ -177,6 +180,27 @@ type DispatchEv struct {
 	Ending string `json:"ending,omitempty"`
 	// Untrusted is the host's latest refusal and why a replay waits, or
 	// why placement holds the task, which quotes hosts' status.
+	Untrusted string `json:"untrusted,omitempty"`
+}
+
+// CleanupEv is a done item's cleanup: how and when it landed, its cleanup
+// report, its run's worktree and branch, a release that keeps failing, and
+// live windows of its session name that no attempt owns.
+type CleanupEv struct {
+	Landed   string    `json:"landed,omitempty"`
+	LandedAt time.Time `json:"landed_at,omitzero"`
+	// Head is the commit it landed at: a branch tip there holds nothing
+	// origin lacks.
+	Head     string `json:"head,omitempty"`
+	Cleaned  bool   `json:"cleaned,omitempty"`
+	Worktree string `json:"worktree,omitempty"`
+	Branch   string `json:"branch,omitempty"`
+	// ReleaseFailing is when its release began failing, each pass since.
+	ReleaseFailing time.Time `json:"release_failing_since,omitzero"`
+	// Orphans are the live windows, as host/window, no attempt owns.
+	Orphans []string `json:"orphans,omitempty"`
+	// Untrusted is what its cleanup report says it left, and the latest
+	// release error, which quotes its host.
 	Untrusted string `json:"untrusted,omitempty"`
 }
 

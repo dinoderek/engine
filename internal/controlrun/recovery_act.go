@@ -24,7 +24,7 @@ func (c *Coordinator) decided(s incidentStep, key string, d diagnosis, dec recon
 		return
 	}
 	if dec.Mode == recovery.Advise {
-		if dec.Class == recovery.Limit {
+		if dec.Class == recovery.Limit || dec.Class == recovery.Cleanup {
 			if why := s.rc.Recheck(s.v, dec); why != "" {
 				c.endRound(inc.ID, key, "superseded: "+why, cost, dec.NextCheck)
 				return

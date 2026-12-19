@@ -36,10 +36,12 @@ func (c *Coordinator) view(tx *control.Tx, id string, fleet reconcile.Fleet) rec
 	fleet.Hosts = pausedHosts(tx, fleet.Hosts)
 	v := reconcile.View{Now: fleet.Now, Fleet: fleet, Root: withSession(tx, root, fleet)}
 	c.limitPlacement(tx, &v.Root)
+	v.Root.ReleaseFailed = c.failureOf(v.Root)
 	tasks := Tasks(tx, id)
 	for _, t := range tasks {
 		item := withSession(tx, t, fleet)
 		c.limitPlacement(tx, &item)
+		item.ReleaseFailed = c.failureOf(item)
 		v.Tasks = append(v.Tasks, item)
 	}
 	if len(tasks) > 0 {

@@ -63,15 +63,21 @@ func releaseAfterMerge(v View, t Item) ([]Action, bool) {
 	case t.Cleaned != nil && (!busy || since >= CleanupCap):
 		return releaseCleaned(t, busy), true
 	case t.Cleaned == nil && (!s.Live || s.Idle() && s.ResetsAt <= 0 && since >= CleanupWait):
-		a := release(t, "its task is "+t.landed())
-		return []Action{told(a, "uncleaned/"+t.Current.ID, control.NoticeOf(control.NoticeSession,
-			fmt.Sprintf("%s was released without confirming cleanup after %s %s.", s.Name, t.ID, t.landed()), where(s), ""))}, true
+		return []Action{uncleaned(t, release(t, "its task is "+t.landed()))}, true
 	case busy && since >= CleanupCap:
 		return []Action{notice(t, "cleanup-busy/"+t.Current.ID, control.NoticeOf(control.NoticeSession,
 			fmt.Sprintf("%s on host %s is still in a turn %s after %s %s, without confirming cleanup.", s.Name, s.Host, CleanupCap, t.ID, t.landed()),
 			"It is released once it goes idle.", ""))}, false
 	}
 	return nil, false
+}
+
+// uncleaned is release a of landed task t's session, telling the operator
+// once that it never confirmed its cleanup, and where it ran.
+func uncleaned(t Item, a Action) Action {
+	s := *t.Session
+	return told(a, "uncleaned/"+t.Current.ID, control.NoticeOf(control.NoticeSession,
+		fmt.Sprintf("%s was released without confirming cleanup after %s %s.", s.Name, t.ID, t.landed()), where(s), ""))
 }
 
 // releaseCleaned releases a merged task's session that reported its cleanup.
@@ -140,6 +146,10 @@ func told(a Action, key string, p control.Parts) Action {
 	return a
 }
 
+// StopCleanedUp keys the done plan's stop once its cleanup is done: the
+// cleanup class holds it back while it handles a session's stall.
+const StopCleanedUp = "cleaned-up"
+
 // cleanup, once the root is done, releases every session that is idle or
 // gone, a merged task's by the cleanup rule, and every window a move left,
 // and stops coordinating when none is left busy in a turn, limited,
@@ -171,7 +181,7 @@ func cleanup(v View) []Action {
 		}
 	}
 	if !pending {
-		acts = append(acts, Action{Kind: Stop, Item: v.Root.ID, Text: v.Root.ID + " is done"})
+		acts = append(acts, Action{Kind: Stop, Item: v.Root.ID, Key: StopCleanedUp, Text: v.Root.ID + " is done"})
 	}
 	return acts
 }
