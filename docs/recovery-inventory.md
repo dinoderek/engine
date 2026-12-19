@@ -8,8 +8,10 @@ with its legacy handling.
 
 ## merge
 
-Outside legacy, the merge class handles the first five bounds and the
-finalisation turn's deadline (`recovery-policy.md`, "Merge").
+Outside legacy, the merge class handles the refresh deadline, checks
+pending, unknown mergeability, an unreachable host, `gh` failures and the
+finalisation turn's deadline (`recovery-policy.md`, "Merge"); a host
+missing from `hosts.toml` is always refused.
 
 - **Refresh deadline** (`TurnWait` 45m, at most `MaxTurnExtensions` (2) 45m
   extensions): merge-refused, the executor told to refresh; operator noticed.

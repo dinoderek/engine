@@ -180,14 +180,14 @@ per cause, task and attempt. While recovery handles a cause, as the loop's
 one-handler rule decides, the queue holds the request instead of refusing
 it: the entry keeps its place, records the bound as `overdue`, and yields
 like a pending head, called every `CheckEvery`, so other PRs merge. A turn
-past its deadline, its task in review, is kept, and pauses the queue no
-longer. A new request, a reading within bounds or a question clears the
-bound. A definitive answer, a moved head included, follows the normal
+past its deadline, its task in review and no task waiting for it, is
+kept, and pauses the queue no longer. A new request, a reply within bounds
+or a question clears the bound; a failed call does not. A definitive answer, a moved head included, follows the normal
 rules with no diagnosis.
 
 `probe` reads the queue's latest reading of the PR, or the host's status
-this pass. `wake` tells the task what is held and the fix; `rework` sets
-it running, which withdraws its request, after saying why. Either is
+this pass. `wake` tells the task what is held and what to do; `rework`
+sets it running, which withdraws its request, then says why. Either is
 verified only once the bound no longer holds. After an escalation, the
 next call or sweep refuses or releases as in legacy.
 
