@@ -15,6 +15,7 @@
   // operator picks otherwise.
   const DEFAULTS = { state: "running", sort: "updated" };
   const PLAN_KEYS = ["repo", "state", "q", "sort"];
+  const PAGES = ["inbox", "plans", "sessions", "metrics"];
   const view = { page: "inbox", repo: "", state: DEFAULTS.state, q: "", sort: DEFAULTS.sort, plan: "", task: "", panel: "", tab: "description", update: 0, inbox: window.engine.inboxFilter.read(new URLSearchParams()) };
   const fetched = { plans: null, plan: null, sessions: null, inbox: null };
   let pending = 0;
@@ -24,6 +25,7 @@
 
   const { el, label, mark, load, keep, failed } = window.engine.dom;
   const $ = (id) => document.getElementById(id);
+  const metrics = window.engine.metrics($, () => status());
   const control = window.engine.control({ $, refresh: () => afterWrite(), render: () => { renderPane(); panel.head(); } });
   const panel = window.engine.panel({
     $, view, writeHash, status: () => status(), repoName, control, onPlan: (id) => onPlan(id),
@@ -55,7 +57,7 @@
   function addOpen(p, open) {
     if (!open || !open.id) return;
     p.set("panel", open.id);
-    if (open.tab === "communications") p.set("tab", open.tab);
+    if (open.tab && open.tab !== "description") p.set("tab", open.tab);
     if (open.update) p.set("update", String(open.update));
   }
 
@@ -121,7 +123,7 @@
     const [path, search] = location.hash.replace(/^#/, "").split("?");
     const parts = path.split("/").filter(Boolean);
     const p = new URLSearchParams(search || "");
-    view.page = ["plans", "sessions"].includes(parts[0]) ? parts[0] : "inbox";
+    view.page = PAGES.includes(parts[0]) ? parts[0] : "inbox";
     // The other tabs leave the Plans filters and selection as they were.
     if (view.page === "plans") {
       view.repo = p.get("repo") || "";
@@ -134,7 +136,8 @@
     if (view.page === "inbox") view.inbox = window.engine.inboxFilter.read(p);
     const open = p.get("panel") || "";
     view.panel = /^[pt][0-9]+$/.test(open) ? open : "";
-    view.tab = p.get("tab") === "communications" ? "communications" : "description";
+    const tabs = ["communications", ...(view.panel.startsWith("t") ? window.engine.history.tabs : [])];
+    view.tab = tabs.includes(p.get("tab")) ? p.get("tab") : "description";
     view.update = view.panel && /^[1-9][0-9]*$/.test(p.get("update") || "") ? Number(p.get("update")) : 0;
   }
 
@@ -170,7 +173,7 @@
 
   function status() {
     const node = $("status");
-    const shown = { inbox: [fetched.inbox], sessions: [fetched.sessions], plans: [fetched.plans, fetched.plan] }[view.page];
+    const shown = { inbox: [fetched.inbox], sessions: [fetched.sessions], plans: [fetched.plans, fetched.plan], metrics: [metrics.env()] }[view.page];
     const envs = [...shown, ...panel.envs()].filter(Boolean);
     const stale = envs.find((e) => e.stale || e.failed);
     const times = envs.map((e) => e.fetched).filter(Boolean).sort();
@@ -395,11 +398,12 @@
     $("list").hidden = $("pane").hidden = !onPlans;
     $("sessions").hidden = view.page !== "sessions";
     $("inbox").hidden = view.page !== "inbox";
+    $("metrics").hidden = view.page !== "metrics";
     $("workspace").classList.toggle("single", !onPlans);
     $("tab-inbox").setAttribute("href", pageLink("inbox", null));
     $("tab-plans").setAttribute("href", link(view.plan, view.task, null));
     $("tab-sessions").setAttribute("href", sessionsLink(null));
-    for (const page of ["inbox", "plans", "sessions"]) {
+    for (const page of PAGES) {
       if (page === view.page) $("tab-" + page).setAttribute("aria-current", "page");
       else $("tab-" + page).removeAttribute("aria-current");
     }
@@ -411,6 +415,7 @@
     if (document.visibilityState === "visible") {
       refreshOverview();
       if (view.page === "plans") refreshPlan(false);
+      if (view.page === "metrics") metrics.refresh();
       panel.refresh();
     }
   }
@@ -443,6 +448,7 @@
     panel.sync();
     refreshOverview();
     if (view.page === "plans") refreshPlan(true);
+    if (view.page === "metrics") metrics.refresh();
   }
 
   document.addEventListener("DOMContentLoaded", () => {

@@ -1,13 +1,15 @@
 "use strict";
-// The item side panel: a plan or task's Description and Communications.
+// The item side panel: descriptions, communications and task history.
 // The server renders descriptions to inert HTML and projects the thread; this
 // file inserts the one and builds the other as text, and owns keyboard focus.
 window.engine = window.engine || {};
 window.engine.panel = function (ctx) {
-  const { el, label, load, keep, failed, messageParts } = window.engine.dom;
+  const { el, label, load, keep, failed, messageParts, markdown } = window.engine.dom;
   const $ = ctx.$;
   const view = ctx.view;
-  const TABS = ["description", "communications"];
+  const history = window.engine.history.taskTabs($, () => { renderHead(); ctx.status(); });
+  const TABS = ["description", "communications", ...window.engine.history.tabs];
+  const availableTabs = () => st.shown.startsWith("t") ? TABS : TABS.slice(0, 2);
   // The operator's messages stand out by weight; the thread read names them so.
   const OPERATOR = "operator";
   const KINDS = { say: "Message", ask: "Question", reply: "Reply", acknowledged: "Acknowledged", resolved: "Decision", ruling: "Plan ruling", "pane-answer": "Pane answer", "pane-message": "Pane message" };
@@ -34,8 +36,7 @@ window.engine.panel = function (ctx) {
     } else {
       // The server's RenderMarkdown output: only plain elements, live links
       // only to http, https and mailto, and the page's CSP forbids inline script.
-      box.innerHTML = env.data.description_html;
-      for (const pre of box.querySelectorAll("pre")) pre.setAttribute("tabindex", "0");
+      markdown(box, env.data.description_html);
     }
   }
 
@@ -47,7 +48,7 @@ window.engine.panel = function (ctx) {
     // An item the plan pane lists has its buttons there, not here too.
     const acts = d && !ctx.onPlan(d.id) ? ctx.control.bar(ctx.control.fromItem(d), "panel") : "";
     keep(() => $("panel-actions").replaceChildren(acts));
-    const down = [st.item, st.threadEnv].some((e) => e && e.stale);
+    const down = [st.item, st.threadEnv, history.env(view.tab)].some((e) => e && e.stale);
     const gone = st.item && !st.item.data ? st.item.error : "";
     $("panel-banner").hidden = !down && !gone;
     $("panel-banner").textContent = gone || "Control server unavailable; showing the last successful view.";
@@ -123,9 +124,11 @@ window.engine.panel = function (ctx) {
   }
 
   function renderTabs() {
+    const available = availableTabs();
     for (const tab of TABS) {
       const on = tab === view.tab;
       const button = $("tab-" + tab);
+      button.hidden = !available.includes(tab);
       button.setAttribute("aria-selected", on ? "true" : "false");
       button.setAttribute("tabindex", on ? "0" : "-1");
       $("view-" + tab).hidden = !on;
@@ -217,6 +220,7 @@ window.engine.panel = function (ctx) {
     st.statusSeq++;
     $("messages").replaceChildren();
     $("thread-note").textContent = "";
+    history.reset();
   }
 
   function mobileOverlay() {
@@ -224,7 +228,7 @@ window.engine.panel = function (ctx) {
   }
 
   function applyInert() {
-    for (const id of ["bar", "inbox", "list", "pane", "sessions"]) $(id).inert = mobileOverlay();
+    for (const id of ["bar", "inbox", "list", "pane", "sessions", "metrics"]) $(id).inert = mobileOverlay();
   }
 
   function restoreFocus() {
@@ -261,6 +265,7 @@ window.engine.panel = function (ctx) {
     }
     renderTabs();
     ensureThread();
+    history.refresh(view.tab, st.shown);
   }
 
   function select(tab, focus) {
@@ -269,6 +274,9 @@ window.engine.panel = function (ctx) {
     renderTabs();
     if (focus) $("tab-" + tab).focus();
     ensureThread();
+    history.refresh(view.tab, st.shown);
+    renderHead();
+    ctx.status();
   }
 
   function close() {
@@ -303,17 +311,19 @@ window.engine.panel = function (ctx) {
   function refresh() {
     if (!st.shown) return;
     if (view.tab !== "communications" || !ctx.onPlan(st.shown)) fetchItem();
+    history.refresh(view.tab, st.shown, true);
     if (view.tab !== "communications") return;
     if (st.thread) fetchThread({ statusOnly: st.thread.more });
     else ensureThread();
   }
 
   function tabKey(e) {
-    const i = TABS.indexOf(view.tab);
-    const next = { ArrowRight: (i + 1) % TABS.length, ArrowLeft: (i + TABS.length - 1) % TABS.length, Home: 0, End: TABS.length - 1 }[e.key];
+    const tabs = availableTabs();
+    const i = tabs.indexOf(view.tab);
+    const next = { ArrowRight: (i + 1) % tabs.length, ArrowLeft: (i + tabs.length - 1) % tabs.length, Home: 0, End: tabs.length - 1 }[e.key];
     if (next === undefined) return;
     e.preventDefault();
-    select(TABS[next], true);
+    select(tabs[next], true);
   }
 
   function init() {
@@ -337,7 +347,7 @@ window.engine.panel = function (ctx) {
     adopt,
     head: () => { if (st.shown) renderHead(); },
     reload: () => (st.shown ? fetchItem() : Promise.resolve()),
-    envs: () => [st.item, st.threadEnv].filter(Boolean),
+    envs: () => [st.item, st.threadEnv, history.env(view.tab)].filter(Boolean),
     noteOpener: (key) => {
       st.opener = key;
     },
