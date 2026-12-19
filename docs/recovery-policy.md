@@ -12,8 +12,8 @@ takes a request key: a retried delivery replays its first answer.
 An incident is open per class, cause, target item or host, and execution
 generation (an attempt, a run, a host's tmux start). Opening it again joins
 it: the observation counts, the summary is replaced and its references kept,
-the newest twenty. A host incident is a fleet incident; a target's incident
-can name it as its parent, one level deep.
+the newest twenty. A host incident, with no target, is a fleet incident; an
+incident with a target can name an open one as its parent, one level deep.
 
 Evidence is a summary of at most 2000 bytes and references to where the rest
 lives. The caller redacts it: no raw logs, transcripts or secrets.
@@ -29,8 +29,9 @@ lives. The caller redacts it: no raw logs, transcripts or secrets.
    target: a second intervention on the target, from any incident, is
    refused until it settles.
 3. **Apply check.** Just before applying, the intent's target must be as it
-   saw it: the item's version, attempt and run, no operator update on it,
-   and no new pause of the incident's host. Otherwise the action is
+   saw it: the item's version, attempt and run, no operator update on it
+   (pane input included), and no new pause of its host: the incident's, the
+   item's attempt's, or the target host. Otherwise the action is
    superseded and the check refused (`intervention-superseded`), so an
    operator's write always wins.
 4. **Verify.** An applied action is verified or failed, with what the check

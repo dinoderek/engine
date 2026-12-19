@@ -88,7 +88,7 @@ type RecoveryAction struct {
 	Result    string    `json:"result,omitempty"`
 	// Seen is what the intent saw of its target, which the apply check
 	// compares: the item's version, attempt and run, its newest update,
-	// and when the incident's host was paused.
+	// and the host's and when it was paused.
 	Seen ActionSeen `json:"seen"`
 }
 
@@ -98,6 +98,7 @@ type ActionSeen struct {
 	Attempt  string    `json:"attempt,omitempty"`
 	Run      string    `json:"run,omitempty"`
 	Update   int       `json:"update,omitempty"`
+	Host     string    `json:"host,omitempty"`
 	PausedAt time.Time `json:"paused_at,omitzero"`
 }
 
@@ -229,7 +230,11 @@ func (t *Tx) IncidentActingOn(target string) (Incident, bool) {
 func (t *Tx) PutIncident(inc Incident) {
 	t.mustWrite()
 	inc.State = inc.deriveState()
-	t.exec("INSERT OR REPLACE INTO incidents(id,class,cause,target,host,generation,parent,state,acting,data) VALUES(?,?,?,?,?,?,?,?,?,?)",
+	// Only the ID upserts: a row breaking either other unique index fails
+	// the write instead of replacing the incident it conflicts with.
+	t.exec("INSERT INTO incidents(id,class,cause,target,host,generation,parent,state,acting,data) VALUES(?,?,?,?,?,?,?,?,?,?)"+
+		" ON CONFLICT(id) DO UPDATE SET class=excluded.class, cause=excluded.cause, target=excluded.target, host=excluded.host,"+
+		" generation=excluded.generation, parent=excluded.parent, state=excluded.state, acting=excluded.acting, data=excluded.data",
 		inc.ID, inc.Class, inc.Cause, inc.Target, inc.Host, inc.Generation, inc.Parent, inc.State, inc.acting(), t.encode(inc))
 }
 
@@ -256,10 +261,12 @@ func (t *Tx) NewestUpdateOn(item string) int {
 }
 
 // OperatorWroteAfter reports whether the operator wrote an update about item
-// after the update numbered after. The unary plus keeps the planner on the
-// item index: the operator writes most updates.
+// after the update numbered after, in a command or in its session's pane. The
+// unary pluses keep the planner on the item index: the operator writes most
+// updates.
 func (t *Tx) OperatorWroteAfter(item string, after int) bool {
 	n := 0
-	t.rows(func(rows *sql.Rows) error { n++; return nil }, "SELECT 1 FROM updates WHERE item=? AND id>? AND +author='operator' LIMIT 1", item, after)
+	t.rows(func(rows *sql.Rows) error { n++; return nil }, "SELECT 1 FROM updates WHERE item=? AND id>?"+
+		" AND (+author='operator' OR +kind IN ('"+KindPaneMessage+"','"+KindPaneAnswer+"')) LIMIT 1", item, after)
 	return n > 0
 }

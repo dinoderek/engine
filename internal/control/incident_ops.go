@@ -130,8 +130,9 @@ func openIncident(tx *Tx, in IncidentRequest, now time.Time) (Response, error) {
 }
 
 // checkOpen refuses an open without a class, a cause and a target or host,
-// with an unknown target, unbounded evidence, or a parent that is not an
-// open fleet incident: one with no parent of its own.
+// with an unknown target, unbounded evidence, or a parent unless the
+// incident has a target and the parent is an open fleet incident: a host's,
+// with no target or parent of its own. Correlation is one level deep.
 func checkOpen(tx *Tx, in IncidentRequest) error {
 	if in.Class == "" || in.Cause == "" || in.Target == "" && in.Host == "" {
 		return problem(400, "an incident names its class, cause and target or host")
@@ -147,8 +148,11 @@ func checkOpen(tx *Tx, in IncidentRequest) error {
 	if in.Parent == "" {
 		return nil
 	}
+	if in.Target == "" {
+		return problem(400, "only an incident with a target has a parent")
+	}
 	parent, ok := tx.Incident(in.Parent)
-	if !ok || parent.State == IncidentClosed || parent.Parent != "" {
+	if !ok || parent.State == IncidentClosed || parent.Parent != "" || parent.Target != "" {
 		return problem(409, "parent %s is not an open fleet incident", in.Parent)
 	}
 	return nil

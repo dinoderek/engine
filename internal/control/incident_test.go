@@ -212,9 +212,20 @@ func TestClosingSupersedesTheInterventionInFlight(t *testing.T) {
 	call(t, s, coord, incidentOp("incident-action", other.ID, action("y1", "wake", task.ID)))
 }
 
+// typed records what the operator typed into the task's pane, as paneInput
+// does: under the session's name, as kind.
+func typed(kind string) func(t *testing.T, s Service, task Item) {
+	return func(t *testing.T, s Service, task Item) {
+		session := Actor{Name: task.Attempt, Role: "worker", Attempt: task.Attempt}
+		edit(t, s.Store, func(tx *Tx) { tx.AppendUpdate(session, Request{ID: task.ID}, kind, "use the other fixture", s.now()) })
+	}
+}
+
 func TestAnOperatorWriteBetweenIntentAndApplySupersedesTheIntervention(t *testing.T) {
 	for name, write := range map[string]func(t *testing.T, s Service, task Item){
-		"a stop": func(t *testing.T, s Service, task Item) { call(t, s, op, Request{Op: "task-stop", ID: task.ID}) },
+		"pane input":    typed(KindPaneMessage),
+		"a pane answer": typed(KindPaneAnswer),
+		"a stop":        func(t *testing.T, s Service, task Item) { call(t, s, op, Request{Op: "task-stop", ID: task.ID}) },
 		"a message": func(t *testing.T, s Service, task Item) {
 			call(t, s, op, Request{Op: "say", ID: task.ID, Body: "leave it to me"})
 		},
@@ -227,8 +238,9 @@ func TestAnOperatorWriteBetweenIntentAndApplySupersedesTheIntervention(t *testin
 		t.Run(name, func(t *testing.T) {
 			s := service(t)
 			task, _, at := running(t, s)
-			inc := call(t, s, coord, Request{Op: "incident-open", Incident: &IncidentRequest{
-				IncidentKey: IncidentKey{Class: "session", Cause: "idle", Target: task.ID, Host: at.Host, Generation: at.ID}}}).Incident
+			task = *call(t, s, op, Request{Op: "get", ID: task.ID}).Item
+			// The incident names no host: the target's attempt's host is the one paused.
+			inc := opened(t, s, task.ID, at.ID).Incident
 			call(t, s, coord, incidentOp("incident-action", inc.ID, action("x1", "wake", task.ID)))
 			write(t, s, task)
 			_, err := s.Execute(coord, Request{Op: "incident-apply", ID: inc.ID, Key: "apply/x1", Incident: &IncidentRequest{Action: &RecoveryAction{Key: "x1"}}})
@@ -290,12 +302,17 @@ func TestChildIncidentsCorrelateUnderAFleetIncident(t *testing.T) {
 		t.Fatalf("escalated %+v", escalated)
 	}
 	reject(t, s, coord, incidentOp("incident-escalate", fleet.ID, IncidentRequest{Reason: "again"}), 409)
-	// One level only: a child is no parent, and neither is an unknown or closed incident.
+	// One level only: a parent is an open host incident, and only an incident
+	// with a target has one.
+	reject(t, s, coord, Request{Op: "incident-open", Incident: &IncidentRequest{
+		IncidentKey: IncidentKey{Class: "host", Cause: "tmux-lost", Host: "devbox", Generation: "tmux-1"}, Parent: fleet.ID}}, 400)
 	for _, parent := range []string{child.ID, "i999"} {
 		reject(t, s, coord, Request{Op: "incident-open", Incident: &IncidentRequest{
 			IncidentKey: IncidentKey{Class: "death", Cause: "other", Target: task.ID, Generation: at.ID}, Parent: parent}}, 409)
 	}
 	call(t, s, coord, incidentOp("incident-close", fleet.ID, IncidentRequest{Reason: "devbox answered"}))
+	reject(t, s, coord, Request{Op: "incident-open", Incident: &IncidentRequest{
+		IncidentKey: IncidentKey{Class: "death", Cause: "other", Target: task.ID, Generation: at.ID}, Parent: fleet.ID}}, 409)
 	var under []Incident
 	if err := s.Store.Read(context.Background(), func(tx *Tx) error { under = tx.IncidentsUnder(fleet.ID); return nil }); err != nil {
 		t.Fatal(err)

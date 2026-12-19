@@ -1,6 +1,7 @@
 package control
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"time"
@@ -70,36 +71,39 @@ func hold(tx *Tx, inc *Incident, a RecoveryAction, limit int) error {
 }
 
 // seen is what an intent finds of its target: the item's version, current
-// attempt and run, and newest update when the target is an item, and when
-// the incident's host was paused.
+// attempt and run, and newest update when the target is an item; and the
+// host, the incident's or else the item's attempt's, or the target itself
+// when it is no item, and when that host was paused.
 func seen(tx *Tx, inc Incident, target string) ActionSeen {
-	var out ActionSeen
+	out := ActionSeen{Host: target}
 	if item, ok := tx.Item(target); ok {
-		out.Version, out.Attempt, out.Update = item.Version, item.Attempt, tx.NewestUpdateOn(item.ID)
-		out.Run = tx.attempt(item.Attempt).RunID
+		at := tx.attempt(item.Attempt)
+		out.Version, out.Attempt, out.Run, out.Update = item.Version, item.Attempt, at.RunID, tx.NewestUpdateOn(item.ID)
+		out.Host = cmp.Or(inc.Host, at.Host)
 	}
-	if inc.Host != "" {
-		out.PausedAt = tx.Host(inc.Host).PausedAt
+	if out.Host != "" {
+		out.PausedAt = tx.Host(out.Host).PausedAt
 	}
 	return out
 }
 
 // changed is why the target is no longer as the intent saw it, or empty: a
-// new item version, attempt or run, an operator's update on it, or a new
-// pause of the incident's host. Every operator write to a task moves its
-// version or adds an update on it.
-func changed(tx *Tx, inc Incident, a RecoveryAction) string {
+// new item version, attempt or run, an operator's update on it, typed in its
+// pane included, or a new pause of its host. Every other operator write to a
+// task moves its version.
+func changed(tx *Tx, a RecoveryAction) string {
 	was := a.Seen
-	now := seen(tx, inc, a.Target)
+	item, _ := tx.Item(a.Target)
+	host := tx.Host(was.Host)
 	switch {
-	case now.Version != was.Version:
-		return fmt.Sprintf("%s is at version %d, the intent saw %d", a.Target, now.Version, was.Version)
-	case now.Attempt != was.Attempt || now.Run != was.Run:
+	case item.Version != was.Version:
+		return fmt.Sprintf("%s is at version %d, the intent saw %d", a.Target, item.Version, was.Version)
+	case item.Attempt != was.Attempt || tx.attempt(item.Attempt).RunID != was.Run:
 		return fmt.Sprintf("%s's execution changed since the intent", a.Target)
 	case was.Version != 0 && tx.OperatorWroteAfter(a.Target, was.Update):
 		return fmt.Sprintf("the operator wrote to %s since the intent", a.Target)
-	case inc.Host != "" && tx.Host(inc.Host).Paused && !now.PausedAt.Equal(was.PausedAt):
-		return fmt.Sprintf("the operator paused host %s since the intent", inc.Host)
+	case was.Host != "" && host.Paused && !host.PausedAt.Equal(was.PausedAt):
+		return fmt.Sprintf("the operator paused host %s since the intent", was.Host)
 	}
 	return ""
 }
@@ -120,7 +124,7 @@ func applyCheck(tx *Tx, inc *Incident, in IncidentRequest, now time.Time) error 
 	if err != nil {
 		return err
 	}
-	if why := changed(tx, *inc, *a); why != "" {
+	if why := changed(tx, *a); why != "" {
 		return &supersession{incident: inc.ID, action: a.Key, why: why}
 	}
 	a.Status, a.Applied = ActionApplied, now

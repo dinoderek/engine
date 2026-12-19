@@ -1,6 +1,7 @@
 package control
 
 import (
+	"context"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -112,5 +113,26 @@ func TestOpenAddsTheIncidentTablesAMadeDatabaseLacks(t *testing.T) {
 	}
 	if n != 6 {
 		t.Fatalf("a reopened database has %d of the incident tables and indexes", n)
+	}
+}
+
+// The unique indexes refuse a second open incident under one key, or a second
+// action in flight on one target, instead of replacing the first.
+func TestAConflictingIncidentFailsItsWriteAndKeepsTheFirst(t *testing.T) {
+	s := service(t)
+	task, _, at := running(t, s)
+	first := opened(t, s, task.ID, at.ID).Incident
+	first = call(t, s, coord, incidentOp("incident-action", first.ID, action("x1", "wake", task.ID))).Incident
+	for name, dup := range map[string]Incident{
+		"the same open key":         {ID: "i990", IncidentKey: first.IncidentKey},
+		"the same target in flight": {ID: "i991", IncidentKey: IncidentKey{Class: "merge", Cause: "ci", Target: task.ID}, Actions: []RecoveryAction{{Key: "y", Target: task.ID, Status: ActionIntent}}},
+	} {
+		err := s.Store.Write(context.Background(), func(tx *Tx) error { tx.PutIncident(dup); return nil })
+		if err == nil {
+			t.Errorf("%s: the conflicting incident was written", name)
+		}
+	}
+	if open := openIncidents(t, s.Store); len(open) != 1 || open[0].ID != first.ID || open[0].Version != first.Version {
+		t.Fatalf("after the refused writes: %+v", open)
 	}
 }
