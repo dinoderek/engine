@@ -363,6 +363,9 @@ type Request struct {
 	// review-dispose's; every other operation refuses them (reviewFields).
 	Review      *ReviewSubmission  `json:"review,omitempty"`
 	Disposition *ReviewDisposition `json:"disposition,omitempty"`
+	// Filter is the review-metrics read's or an export's selection; every
+	// other operation refuses it (filterField).
+	Filter *ReviewFilter `json:"filter,omitempty"`
 }
 
 // Response contains one operation's result. Credentials are only returned at dispatch.
@@ -394,9 +397,13 @@ type Response struct {
 	// Recovery is the recovery-status op's reply.
 	Recovery *RecoveryStatus `json:"recovery,omitempty"`
 	// Review is a review-submit's or review-dispose's round, and Reviews
-	// the reviews read's rounds of a task.
+	// and Audits the reviews read's rounds and delivery audits of a task.
 	Review  *ReviewRound  `json:"review,omitempty"`
 	Reviews []ReviewRound `json:"reviews,omitempty"`
+	Audits  []ReviewAudit `json:"audits,omitempty"`
+	// Metrics is the review-metrics read's, and Export an export's page.
+	Metrics *ReviewMetrics `json:"metrics,omitempty"`
+	Export  *ExportPage    `json:"export,omitempty"`
 	// Timeline is the timeline read's task timeline.
 	Timeline *Timeline `json:"timeline,omitempty"`
 	// Archive is an archive-list's index rows, and Blob an archive-get's

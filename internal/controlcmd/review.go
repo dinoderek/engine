@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 
 	"github.com/dinoderek/engine/internal/control"
@@ -15,44 +16,41 @@ import (
 const reviewUsage = "usage: engine review submit <task-id> --round <n> --reason <reason> --base <sha> --head <sha> " +
 	"--harness <name> --model <id> [--effort <level>] --started <time> --report-file <path|-> [--attempt <id>]\n" +
 	"       engine review dispose <round-id> --file <path|->\n" +
-	"       engine review list <task-id>\n" +
-	"All writes accept --request-key <key>. Output is JSON.\n"
+	"       engine review list <task-id> [--json]\n" +
+	"       engine review metrics " + filterUsage + " [--json]\n" +
+	"Writes accept --request-key <key> and print JSON. " + periodUsage
 
 // reviewMain is `engine review`: a reviewer's submit of its round, the
-// builder's disposition of a round's findings, and a task's rounds. A
-// submit whose findings block did not parse stores the round, prints it,
-// and exits 1 saying what to fix.
+// builder's disposition of a round's findings, a task's rounds and
+// delivery audits, and review metrics. A submit whose findings block did
+// not parse stores the round, prints it, and exits 1 saying what to fix.
 func reviewMain(args []string, e Env) int {
-	r, err := parseReview(args, e)
+	asJSON := slices.Contains(args, "--json")
+	r, err := parseReview(slices.DeleteFunc(slices.Clone(args), func(a string) bool { return a == "--json" }), e)
+	if err == nil && asJSON && r.Op != "reviews" && r.Op != "review-metrics" {
+		err = fmt.Errorf("only list and metrics take --json")
+	}
 	if err != nil {
 		fmt.Fprintf(e.Err, "engine review: %v\n%s", err, reviewUsage)
 		return 2
 	}
-	call, err := newCaller(e)
-	if err != nil {
-		fmt.Fprintf(e.Err, "engine review: %v\n", err)
-		return 2
+	out, code := callServer(e, "engine review", r)
+	if code != 0 {
+		return code
 	}
-	client, err := makeClient(e)
-	if err != nil {
-		fmt.Fprintln(e.Err, "engine review:", err)
-		return 1
-	}
-	ctx := e.Context
-	if ctx == nil {
-		ctx = context.Background()
-	}
-	out, err := call(ctx, client, r)
-	if err != nil {
-		fmt.Fprintln(e.Err, "engine review:", err)
-		return 1
-	}
-	enc := json.NewEncoder(e.Out)
-	enc.SetIndent("", "  ")
-	if r.Op == "reviews" {
-		err = enc.Encode(append([]control.ReviewRound{}, out.Reviews...))
-	} else {
-		err = enc.Encode(out.Review)
+	switch {
+	case r.Op == "reviews" && asJSON:
+		err = writeJSON(e.Out, reviewRecords{Reviews: nonNil(out.Reviews), Audits: nonNil(out.Audits)})
+	case r.Op == "reviews":
+		err = renderReviews(e.Out, out.Reviews, out.Audits)
+	case out.Metrics == nil && r.Op == "review-metrics":
+		err = fmt.Errorf("the server sent no metrics")
+	case asJSON:
+		err = writeJSON(e.Out, out.Metrics)
+	case r.Op == "review-metrics":
+		err = renderMetrics(e.Out, *out.Metrics)
+	default:
+		err = writeJSON(e.Out, out.Review)
 	}
 	if err != nil {
 		fmt.Fprintln(e.Err, "engine review:", err)
@@ -65,16 +63,65 @@ func reviewMain(args []string, e Env) int {
 	return 0
 }
 
+// reviewRecords are `engine review list --json`'s: a task's rounds and its
+// delivery audits.
+type reviewRecords struct {
+	Reviews []control.ReviewRound `json:"reviews"`
+	Audits  []control.ReviewAudit `json:"audits"`
+}
+
+func nonNil[T any](s []T) []T {
+	if s == nil {
+		return []T{}
+	}
+	return s
+}
+
+// callServer sends r, printing a failure under prefix with its exit code:
+// 2 for a bad environment, 1 for a failed call.
+func callServer(e Env, prefix string, r control.Request) (control.Response, int) {
+	call, err := newCaller(e)
+	if err != nil {
+		fmt.Fprintf(e.Err, "%s: %v\n", prefix, err)
+		return control.Response{}, 2
+	}
+	client, err := makeClient(e)
+	if err != nil {
+		fmt.Fprintln(e.Err, prefix+":", err)
+		return control.Response{}, 1
+	}
+	ctx := e.Context
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	out, err := call(ctx, client, r)
+	if err != nil {
+		fmt.Fprintln(e.Err, prefix+":", err)
+		return out, 1
+	}
+	return out, 0
+}
+
+// writeJSON prints v as indented JSON.
+func writeJSON(w io.Writer, v any) error {
+	enc := json.NewEncoder(w)
+	enc.SetIndent("", "  ")
+	return enc.Encode(v)
+}
+
 // reviewOps are the request ops of review's subcommands.
-var reviewOps = map[string]string{"submit": "review-submit", "dispose": "review-dispose", "list": "reviews"}
+var reviewOps = map[string]string{"submit": "review-submit", "dispose": "review-dispose", "list": "reviews", "metrics": "review-metrics"}
 
 // parseReview reads a review subcommand into its request.
 func parseReview(args []string, e Env) (control.Request, error) {
 	var r control.Request
 	if len(args) == 0 || reviewOps[args[0]] == "" {
-		return r, fmt.Errorf("review supports submit, dispose or list")
+		return r, fmt.Errorf("review supports submit, dispose, list or metrics")
 	}
 	r.Op = reviewOps[args[0]]
+	if r.Op == "review-metrics" {
+		return r, parseFilter(&r, args[1:], e)
+	}
 	fs := flag.NewFlagSet("engine review", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	fs.StringVar(&r.Key, "request-key", "", "")

@@ -1,10 +1,9 @@
 # Review records
 
-> **Owns:** the server's review rounds, findings, dispositions, attestations and delivery audits: their keys, idempotency, the findings block contract and `engine review`. **Not here:** how a builder runs a review (the `build` skill), the server's API and storage in general (`control-server.md`).
+> **Owns:** the server's review rounds, findings, dispositions, attestations and delivery audits: their keys, idempotency, the findings block contract, `engine review submit|dispose|list`. **Not here:** review metrics and exports (`review-metrics.md`), how a builder runs a review (the `build` skill), the server's API and storage in general (`control-server.md`).
 
-Every review round of a task is a server record, kept forever. The reviewer
-submits its own round; the builder records what became of each finding.
-Nothing blocks a merge or integration request on these records.
+Every review round of a task is a server record. Nothing blocks a merge or
+integration request on them.
 
 ## Rounds
 
@@ -18,7 +17,7 @@ of `initial`, `after-changes`, `conflict-resolution`, `gate-fix` or `ci-fix`.
 The server records the round's repository, plan, task and attempt, and its
 finish time as its own clock at the first submission. A start more than five
 minutes ahead of that clock is refused. The report is stored whole, up to
-64 KiB, so a task's rounds fit in one read. Its first non-blank line is the verdict, exactly `Verdict:
+64 KiB. Its first non-blank line is the verdict, exactly `Verdict:
 APPROVED` or `Verdict: CHANGES_REQUESTED`; without one the submit is
 refused.
 
@@ -80,8 +79,11 @@ are parsed:
 ## Reading
 
 `engine review list <task>` prints the task's rounds in submission order,
-each with its findings, their dispositions, and `next`: the round that
-followed it and its reason. The read is scoped like the task's other reads.
+each with its verdict, reviewer, reason, times, findings, their
+dispositions, its attestation and `next`: the round that followed and its
+reason; then the task's delivery audits. A task without records prints
+that it has none; `--json` prints the records. The read is scoped like the
+task's other reads.
 
 ## Storage
 
@@ -98,5 +100,4 @@ excluding inherited target history. Squashes use the PR's original commits.
 The delivery-time attestation covers optional fixes, refreshes and commits
 with later scoped approvals. Uncovered commits, absent reviews and absent
 approval each flag the audit. The coordinator records the result on the
-timeline and retries failures with backoff in a separate worker. Requests still
-trust the executor's verdict.
+timeline and retries failures with backoff in a separate worker.

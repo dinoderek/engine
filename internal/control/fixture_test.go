@@ -102,6 +102,7 @@ func TestMigratingTheVersion6FixtureAnswersEveryReadAsBefore(t *testing.T) {
 		t.Errorf("the migrated store shows review rounds: %+v", got)
 	}
 	ops["reviews"] = true
+	emptyReviewReads(t, s, ops)
 	// A task from before timelines reads one from the records it has.
 	tl := call(t, s, op, Request{Op: "timeline", ID: "t3"}).Timeline
 	if tl == nil || len(tl.Events) == 0 || !slices.IsSortedFunc(tl.Events, func(a, b TimelineEvent) int { return a.At.Compare(b.At) }) {
@@ -120,6 +121,22 @@ func TestMigratingTheVersion6FixtureAnswersEveryReadAsBefore(t *testing.T) {
 		}
 	}
 	checkAggregates(t, s, reads)
+}
+
+// emptyReviewReads checks that a store without review records reads empty
+// review metrics and exports, not an error, and marks those reads checked.
+func emptyReviewReads(t *testing.T, s Service, ops map[string]bool) {
+	t.Helper()
+	if m := call(t, s, op, Request{Op: "review-metrics"}).Metrics; m == nil || m.Tasks != 0 || m.Audits != (AuditCounts{}) {
+		t.Errorf("the migrated store's review metrics: %+v", m)
+	}
+	for _, name := range []string{"review-export", "timeline-export"} {
+		if page := call(t, s, op, Request{Op: name}).Export; page == nil || len(page.Reviews)+len(page.Events) != 0 {
+			t.Errorf("the migrated store's %s: %+v", name, page)
+		}
+		ops[name] = true
+	}
+	ops["review-metrics"] = true
 }
 
 // withoutActivity checks that every plan a read returns carries its creation

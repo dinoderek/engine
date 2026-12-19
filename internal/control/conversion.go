@@ -97,7 +97,7 @@ func (s Service) conversion(tx *Tx, p Item) Conversion {
 	if p.Coordinating {
 		c.block("stop dispatch with engine plan stop " + p.ID)
 	}
-	if p.State == "done" || p.Integration.Integrated() {
+	if Closed(p.State) || p.Integration.Integrated() {
 		c.block("delivery is fixed after integration or completion")
 	}
 	if in := p.Integration; in != nil && in.Base != "" && !in.Integrated() {
