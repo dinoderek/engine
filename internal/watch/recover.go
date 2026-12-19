@@ -32,6 +32,8 @@ type Recovery struct {
 	Harness  string
 	// Report records an ended outage on the server.
 	Report func(context.Context, control.OutageReport) error
+	// failing is the policy's last error, logged once.
+	failing string
 }
 
 // step is one pass's recovery of an outage.
@@ -85,13 +87,17 @@ func (w *Watcher) recoverUp(ctx context.Context, st *State) error {
 }
 
 // policy is this host's recovery policy; one that does not load is legacy,
-// so recovery takes no action on it.
+// so recovery takes no action on it. Each distinct error is logged once.
 func (w *Watcher) policy() recovery.Policy {
 	pol, err := w.Recovery.Policy()
 	if err != nil {
-		w.logf("engine watch: the recovery policy does not load, so recovery takes no action: %v", err)
+		if err.Error() != w.Recovery.failing {
+			w.logf("engine watch: the recovery policy does not load, so recovery takes no action: %v", err)
+		}
+		w.Recovery.failing = err.Error()
 		return recovery.Off()
 	}
+	w.Recovery.failing = ""
 	return pol
 }
 

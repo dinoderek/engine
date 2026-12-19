@@ -252,6 +252,26 @@ func TestLegacyOnlyAlerts(t *testing.T) {
 	}
 }
 
+// A policy that does not load is logged once while its error lasts.
+func TestAPolicyErrorIsLoggedOnce(t *testing.T) {
+	r, f := recoveryRig(t, recovery.Auto)
+	var logged []string
+	r.w.Logf = func(format string, args ...any) {
+		if strings.Contains(format, "recovery policy") {
+			logged = append(logged, format)
+		}
+	}
+	f.polErr, f.answers = errBoom, []string{answer(recovery.Wait, 30)}
+	r.passesOK(t, 4)
+	f.polErr = nil
+	r.passesOK(t, 1)
+	f.polErr = errBoom
+	r.passesOK(t, 1)
+	if len(logged) != 2 {
+		t.Errorf("logged %q", logged)
+	}
+}
+
 // A policy narrowed while the diagnosis ran refuses its start.
 func TestAPolicyNarrowedMidDiagnosisStartsNothing(t *testing.T) {
 	r, f := recoveryRig(t, recovery.Auto)
