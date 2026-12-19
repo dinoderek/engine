@@ -54,6 +54,7 @@ func readTo(t *testing.T, s *Service, now *time.Time, d time.Duration, reads ...
 // RefusedAskAfter, in one question holding nothing, and never again across
 // passes while it waits.
 func TestAnItemKeptFromStartingIsAskedAboutOnceAfterTenMinutes(t *testing.T) {
+	t.Parallel()
 	s, tasks, now := refusing(t)
 	t1 := tasks[0].ID
 	sawRefusals(t, s, refusedOn(t1))
@@ -91,6 +92,7 @@ func TestAnItemKeptFromStartingIsAskedAboutOnceAfterTenMinutes(t *testing.T) {
 // read, but never more than refusedGap earlier: an older refusal was not
 // refused continuously since, as after a long outage or stop.
 func TestANewWaitGoesBackToItsRefusalButNoFurtherThanTheGap(t *testing.T) {
+	t.Parallel()
 	s, tasks, now := refusing(t)
 	t1, t2 := tasks[0].ID, tasks[1].ID
 	recent, old := refusedOn(t1), refusedOn(t2)
@@ -118,6 +120,7 @@ func TestANewWaitGoesBackToItsRefusalButNoFurtherThanTheGap(t *testing.T) {
 // does not end its wait; refusedMisses passes in a row do, before a
 // question. Slow passes end nothing.
 func TestAWaitOutlastsAPassThatDoesNotReadItButNotASpell(t *testing.T) {
+	t.Parallel()
 	s, tasks, now := refusing(t)
 	t1, t2 := tasks[0].ID, tasks[1].ID
 	other := func(r RefusedRead) RefusedRead { r.Host = "spare"; return r }
@@ -146,6 +149,7 @@ func TestAWaitOutlastsAPassThatDoesNotReadItButNotASpell(t *testing.T) {
 // question about one, resolving it as superseded, and a third joins the
 // question covering two.
 func TestItemsKeptFromStartingByOnePairShareOneQuestion(t *testing.T) {
+	t.Parallel()
 	s, tasks, now := refusing(t)
 	t1, t2, t3 := tasks[0].ID, tasks[1].ID, tasks[2].ID
 	sawRefusals(t, s, refusedOn(t1))
@@ -186,6 +190,7 @@ func TestItemsKeptFromStartingByOnePairShareOneQuestion(t *testing.T) {
 // A stop holds each task the question covers, once, with one note; a task
 // that started meanwhile is left alone.
 func TestAStopAnswerHoldsEachTaskOnce(t *testing.T) {
+	t.Parallel()
 	s, tasks, now := refusing(t)
 	t1, t2 := tasks[0].ID, tasks[1].ID
 	sawRefusals(t, s, refusedOn(t1), refusedOn(t2))
@@ -221,6 +226,7 @@ func TestAStopAnswerHoldsEachTaskOnce(t *testing.T) {
 // A wait answer runs nothing, and the items are not asked about again while
 // they wait.
 func TestAWaitAnswerLeavesTheItemsAndAsksNoMore(t *testing.T) {
+	t.Parallel()
 	s, tasks, now := refusing(t)
 	t1 := tasks[0].ID
 	sawRefusals(t, s, refusedOn(t1))
@@ -237,6 +243,7 @@ func TestAWaitAnswerLeavesTheItemsAndAsksNoMore(t *testing.T) {
 // A question resolves itself once its items have started: a refused
 // dispatch that launches, and the record is dropped.
 func TestARefusedQuestionResolvesItselfOnceItsItemsStart(t *testing.T) {
+	t.Parallel()
 	s, tasks, now := refusing(t)
 	t1 := tasks[0].ID
 	out := call(t, *s, op, Request{Op: "claim", ID: t1, Body: "devbox", State: "claude"})
@@ -264,6 +271,7 @@ func TestARefusedQuestionResolvesItselfOnceItsItemsStart(t *testing.T) {
 // A planner's refused dispatch is asked about too; a stop stops its plan's
 // coordination, as `engine plan stop` does.
 func TestAPlannersRefusedDispatchIsAskedAboutAndAStopStopsThePlan(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	now := stretch
 	s.Now = func() time.Time { return now }
@@ -293,6 +301,7 @@ func TestAPlannersRefusedDispatchIsAskedAboutAndAStopStopsThePlan(t *testing.T) 
 // A stop the server refuses, as it refuses a task's dispatch still in
 // flight, is named in the note, and the question is not asked again.
 func TestAStopTheServerRefusesIsNamedInTheNote(t *testing.T) {
+	t.Parallel()
 	s, tasks, now := refusing(t)
 	t1 := tasks[0].ID
 	call(t, *s, op, Request{Op: "claim", ID: t1, Body: "devbox", State: "claude"})
@@ -318,6 +327,7 @@ func TestAStopTheServerRefusesIsNamedInTheNote(t *testing.T) {
 
 // Passes minutes apart, as slow ones are, end no wait they read.
 func TestSlowPassesEndNoWait(t *testing.T) {
+	t.Parallel()
 	s, tasks, now := refusing(t)
 	t1 := tasks[0].ID
 	for _, d := range []time.Duration{0, 3 * time.Minute, 6 * time.Minute, 9 * time.Minute} {
@@ -338,6 +348,7 @@ func TestSlowPassesEndNoWait(t *testing.T) {
 // resume, takes it out of the merge queue and back to todo, held, as
 // `engine task stop` does.
 func TestAStopOnAVanishedInReviewTaskLeavesTheQueue(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	now := stretch
 	s.Now = func() time.Time { return now }

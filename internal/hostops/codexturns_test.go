@@ -16,6 +16,7 @@ import (
 const failedCodexTurn = `{"data":[{"id":"turn-a","status":"failed","startedAt":900,"completedAt":1000,"error":{"codexErrorInfo":"usageLimitExceeded"}}]}`
 
 func TestStatusSeesCodexFailureWithoutAStopHook(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, quota, turn, state string
 		reset                    int64
@@ -60,6 +61,7 @@ func TestStatusSeesCodexFailureWithoutAStopHook(t *testing.T) {
 }
 
 func TestCodexHistoryReadsOnlyLiveEngineThreads(t *testing.T) {
+	t.Parallel()
 	h := newHome(t, "mac")
 	at := fixedNow()
 	var windows []string

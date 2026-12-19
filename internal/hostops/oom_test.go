@@ -44,6 +44,7 @@ func unitFake(unit, show, journal string, showErr, journalErr error) (session.Ru
 }
 
 func TestOOMOfReadsAnEndedScopesResultAndPeak(t *testing.T) {
+	t.Parallel()
 	stop := fixedNow()
 	run := session.Run{Record: session.Record{RunID: "r-1-a"}}
 	unit := session.PaneUnit("r-1-a")
@@ -85,6 +86,7 @@ func TestOOMOfReadsAnEndedScopesResultAndPeak(t *testing.T) {
 // Without systemd's scope there is nothing to read: macOS, and a run whose ID
 // cannot name a unit.
 func TestOOMOfReadsNothingOffLinuxOrWithoutAUnit(t *testing.T) {
+	t.Parallel()
 	exec, calls := unitFake("", "Result=oom-kill\n", "", nil, nil)
 	for _, tc := range []struct{ goos, id string }{{"darwin", "r-1-a"}, {"linux", ""}, {"linux", "bad/id"}} {
 		if got := (Deps{Exec: exec}).oomOf(tc.goos, session.Run{Record: session.Record{RunID: tc.id}}, fixedNow()); got != nil || len(*calls) != 0 {
@@ -96,6 +98,7 @@ func TestOOMOfReadsNothingOffLinuxOrWithoutAUnit(t *testing.T) {
 // status reports the result for an ended run whose log is recent, and reads
 // nothing for a live window, an old run or one with no log.
 func TestStatusReportsAnEndedRunsOOM(t *testing.T) {
+	t.Parallel()
 	h := newHome(t, "mac")
 	tm := &tmuxFake{serverPid: "42", windows: []string{"@1 %1 0 r-live"}}
 	now := fixedNow()
@@ -138,6 +141,7 @@ func TestStatusReportsAnEndedRunsOOM(t *testing.T) {
 // manager, reads back as an OOM kill with its memory peak: while the failed
 // unit lingers, and from the journal once it is gone.
 func TestRealScopeOOMKillReadsBack(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS != "linux" {
 		t.Skip("systemd scopes are Linux's")
 	}

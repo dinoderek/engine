@@ -7,6 +7,7 @@ import (
 )
 
 func TestCleanedNeedsTheTasksOwnExecutionAndADoneTask(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	task, a, _ := reviewed(t, s)
 	cleaned := Request{Op: "cleaned", ID: task.ID}
@@ -44,6 +45,7 @@ func TestCleanedNeedsTheTasksOwnExecutionAndADoneTask(t *testing.T) {
 // What a session left on its host is on the task's thread and addressed to no
 // one: the operator's inbox, and so Telegram, never carries it.
 func TestWhatCleanupLeftIsOnTheThreadNotInTheInbox(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	task, a, _ := reviewed(t, s)
 	if err := s.RecordMerged(task.ID, good().PR, "merged", 0); err != nil {

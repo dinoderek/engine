@@ -9,6 +9,7 @@ import (
 // new worktree and its new branch, a resumed worktree but not the branch
 // origin had, and nothing of a worktree it adopted.
 func TestRemoveWorktreeRemovesOnlyWhatCreateMade(t *testing.T) {
+	t.Parallel()
 	remote := newRemote(t, "main")
 	remote.commit(t, "main", "a.txt", "a", 0o644)
 	remote.commit(t, "engine/r-5", "work.txt", "work", 0o644)

@@ -13,6 +13,7 @@ import (
 var promptAt = time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
 
 func TestAPromptEngineTypedIsIgnoredAndAnyOtherIsTheOperators(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	const wake = "Read the new task updates: engine updates t7 --after 512"
 	for _, text := range []string{"the kickoff", wake, wake, "continue"} {
@@ -52,6 +53,7 @@ func TestAPromptEngineTypedIsIgnoredAndAnyOtherIsTheOperators(t *testing.T) {
 }
 
 func TestAPromptWithNoTypedTextLogIsTheOperators(t *testing.T) {
+	t.Parallel()
 	p, err := RecordPrompt(t.TempDir(), "s1", "Approved", promptAt)
 	if err != nil || !p.Operator() {
 		t.Errorf("%+v, %v; want the operator's", p, err)
@@ -59,6 +61,7 @@ func TestAPromptWithNoTypedTextLogIsTheOperators(t *testing.T) {
 }
 
 func TestLogTypedRefusesABadHashOrAMissingRun(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	if err := LogTyped(dir, "not-a-hash"); err == nil {
 		t.Error("logged a malformed hash")
@@ -75,6 +78,7 @@ func TestLogTypedRefusesABadHashOrAMissingRun(t *testing.T) {
 }
 
 func TestThePaneKeySignsForItsPublicKey(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	pub, err := NewPaneKey(dir)
 	if err != nil {

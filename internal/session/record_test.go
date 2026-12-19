@@ -10,6 +10,7 @@ import (
 )
 
 func TestRecord(t *testing.T) {
+	t.Parallel()
 	at := time.Date(2026, 1, 2, 3, 4, 5, 0, time.FixedZone("x", 3600))
 	repo := Repo{Owner: "o", Name: "boga3"}
 	if got := RunID(repo, 412, at); got != "boga3-412-20260102T020405Z" {
@@ -45,6 +46,7 @@ func TestRecord(t *testing.T) {
 // A rewrite replaces run.json, readable by everyone, and leaves no temporary
 // file beside it.
 func TestWriteRecordReplacesTheFile(t *testing.T) {
+	t.Parallel()
 	dir := filepath.Join(t.TempDir(), "run")
 	for _, tmux := range []string{"engine:", "engine:@9"} {
 		if err := WriteRecord(dir, Record{Name: "r-7", Tmux: tmux}); err != nil {

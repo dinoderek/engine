@@ -39,6 +39,7 @@ func render(phases []TimelinePhase) string {
 }
 
 func TestPhasesTakeTheHighestOfOverlappingSpansAndShowGaps(t *testing.T) {
+	t.Parallel()
 	events := []TimelineEvent{
 		spanEvent(EventDispatch, 0, 30), // the first session dies at 30
 		spanEvent(EventIdle, 5, 10),
@@ -61,6 +62,7 @@ func TestPhasesTakeTheHighestOfOverlappingSpansAndShowGaps(t *testing.T) {
 }
 
 func TestOpenSpansRunToNowWhileTheTaskIsUnfinished(t *testing.T) {
+	t.Parallel()
 	events := []TimelineEvent{spanEvent(EventDispatch, 0, -1), spanEvent(EventReview, 10, 20), spanEvent(EventQuestion, 30, -1)}
 	if got, want := render(Phases(events, false, time.Time{}, minute(40))), "working 0-10, reviewing 10-20, working 20-30, operator 30-40 open"; got != want {
 		t.Fatalf("unfinished\n got %s\nwant %s", got, want)
@@ -73,6 +75,7 @@ func TestOpenSpansRunToNowWhileTheTaskIsUnfinished(t *testing.T) {
 }
 
 func TestATimelineWithoutSpansHasNoPhases(t *testing.T) {
+	t.Parallel()
 	events := []TimelineEvent{{Source: "test", SourceID: "1", Kind: "created", At: minute(0)}, spanEvent(EventReview, 5, 5)}
 	if got := Phases(events, true, time.Time{}, minute(10)); got != nil {
 		t.Fatalf("phases of points: %+v", got)
@@ -80,6 +83,7 @@ func TestATimelineWithoutSpansHasNoPhases(t *testing.T) {
 }
 
 func TestEventsOfOneTimeAreOrderedBySourceThenNumberedID(t *testing.T) {
+	t.Parallel()
 	at := minute(1)
 	ev := func(source, id string) TimelineEvent { return TimelineEvent{Source: source, SourceID: id, At: at} }
 	events := []TimelineEvent{ev("summary", "lane/2"), ev(SourceGitHub, "push/9"), ev(SourceUpdate, "100"), ev("audit", "x"),
@@ -98,6 +102,7 @@ func TestEventsOfOneTimeAreOrderedBySourceThenNumberedID(t *testing.T) {
 }
 
 func TestNaturalCompareComparesDigitRunsAsNumbers(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		a, b string
 		want int
@@ -112,6 +117,7 @@ func TestNaturalCompareComparesDigitRunsAsNumbers(t *testing.T) {
 }
 
 func TestPhaseOfIsTheStretchStartingAtOrHoldingATime(t *testing.T) {
+	t.Parallel()
 	phases := []TimelinePhase{{Phase: PhaseWorking, From: minute(0), To: minute(10)}, {Phase: PhaseQueued, From: minute(10), To: minute(20)}}
 	for at, want := range map[int]string{-1: "", 0: PhaseWorking, 9: PhaseWorking, 10: PhaseQueued, 20: PhaseQueued, 21: ""} {
 		if got := PhaseOf(phases, minute(at)); got != want {
@@ -121,6 +127,7 @@ func TestPhaseOfIsTheStretchStartingAtOrHoldingATime(t *testing.T) {
 }
 
 func TestEndedSpellsAreTheSpellsAnAttemptLeft(t *testing.T) {
+	t.Parallel()
 	idle, limited := minute(1), minute(2)
 	before := Attempt{ID: "a4", Item: "t3", IdleSince: idle, LimitedSince: limited}
 	for name, c := range map[string]struct {
@@ -156,6 +163,7 @@ func TestEndedSpellsAreTheSpellsAnAttemptLeft(t *testing.T) {
 }
 
 func TestAFinishedTimelineClosesBeforeTheArchivesLaterEvents(t *testing.T) {
+	t.Parallel()
 	events := []TimelineEvent{spanEvent(EventDispatch, 0, 30)}
 	for i, kind := range []string{EventArchived, EventArchivePartial, EventArchiveFailed, EventArchiveAbandoned, EventArchiveMissing, EventRunSummary} {
 		events = append(events, TimelineEvent{Source: SourceArchive, SourceID: kind, Kind: kind, At: minute(60 + i)})

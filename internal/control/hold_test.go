@@ -15,6 +15,7 @@ func running(t *testing.T, s Service) (Item, Actor, Attempt) {
 }
 
 func TestStopHoldsTheTaskAndEndsItsAttemptInOneTransaction(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	task, worker, at := running(t, s)
 	out := call(t, s, op, Request{Op: "task-stop", ID: task.ID})
@@ -38,6 +39,7 @@ func TestStopHoldsTheTaskAndEndsItsAttemptInOneTransaction(t *testing.T) {
 }
 
 func TestStopWithdrawsTheTasksMergeQueueEntry(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	task, worker, _ := running(t, s)
 	call(t, s, worker, Request{Op: "state", ID: task.ID, Version: 2, State: "in-review", Item: Item{PR: good().PR}})
@@ -55,6 +57,7 @@ func TestStopWithdrawsTheTasksMergeQueueEntry(t *testing.T) {
 }
 
 func TestAHeldTaskCanBeEditedAndResumedToBeDispatchedAgain(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	task, _, first := running(t, s)
 	held := call(t, s, op, Request{Op: "task-stop", ID: task.ID}).Item
@@ -74,6 +77,7 @@ func TestAHeldTaskCanBeEditedAndResumedToBeDispatchedAgain(t *testing.T) {
 }
 
 func TestStopAndResumeRefuseWhatTheyCannotDo(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo, plan := repoPlan(t, s)
 	idle := newTask(t, s, repo.ID, plan.ID)
@@ -95,6 +99,7 @@ func TestStopAndResumeRefuseWhatTheyCannotDo(t *testing.T) {
 }
 
 func TestStopOfADispatchInFlightIsRefused(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo, plan := repoPlan(t, s)
 	task := newTask(t, s, repo.ID, plan.ID)
@@ -104,6 +109,7 @@ func TestStopOfADispatchInFlightIsRefused(t *testing.T) {
 }
 
 func TestStopOfAFinishedTaskIsRefused(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	task, worker, _ := running(t, s)
 	call(t, s, worker, Request{Op: "state", ID: task.ID, Version: 2, State: "done"})

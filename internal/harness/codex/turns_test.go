@@ -14,6 +14,7 @@ import (
 )
 
 func TestFailedCodexTurnOverridesOnlyOlderHooks(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, body, turn string
 		at               int64
@@ -46,6 +47,7 @@ func TestFailedCodexTurnOverridesOnlyOlderHooks(t *testing.T) {
 }
 
 func TestCodexTurnReadingsTryTheEmbeddedHome(t *testing.T) {
+	t.Parallel()
 	home := t.TempDir()
 	dir := t.TempDir()
 	at := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
@@ -67,6 +69,7 @@ func TestCodexTurnReadingsTryTheEmbeddedHome(t *testing.T) {
 }
 
 func TestRecordedCodexUsageFailure(t *testing.T) {
+	t.Parallel()
 	data, err := os.ReadFile("testdata/codex-usage-limit.json")
 	if err != nil {
 		t.Fatal(err)

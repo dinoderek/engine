@@ -5,6 +5,7 @@ import "testing"
 // A host whose tmux server stopped reads as a host with no windows, not as
 // one that cannot be read, so the coordinator sees every window gone.
 func TestAStoppedTmuxServerShowsNoWindows(t *testing.T) {
+	t.Parallel()
 	tm := privateTmux(t)
 	if _, err := tm.tmux("new-session", "-d", "-s", "engine"); err != nil {
 		t.Fatal(err)

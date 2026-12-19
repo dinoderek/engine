@@ -308,6 +308,7 @@ func opening(path string) operation {
 // slows it past what the targets mean.
 func timed() bool { return !raceEnabled }
 
+// Serial: it times the store, so no parallel test runs meanwhile.
 func TestStoreAnswersWithinItsPerformanceTargets(t *testing.T) {
 	z := fullSize()
 	path := buildFixture(t, z)
@@ -338,6 +339,7 @@ INSERT INTO updates(id,item,kind,author,data) SELECT i,'t3','say','operator',
 	}
 }
 
+// Serial: it times the store, so no parallel test runs meanwhile.
 func TestOpeningWithTenTimesTheHistoryStaysWithinTheBound(t *testing.T) {
 	z := fullSize()
 	path := buildFixture(t, z)
@@ -366,6 +368,7 @@ func stepping(step time.Duration) func() time.Duration {
 }
 
 func TestGateFailsAnOperationOverTenTimesItsTargetAndNamesIt(t *testing.T) {
+	t.Parallel()
 	fine := func() (Response, error) { return Response{}, nil }
 	ops := []operation{{"get", pointTarget, fine, nil}, {"inbox", scanTarget, fine, nil}}
 	// Each run reads as 20 ms: twice get's allowance, a third of inbox's.
@@ -380,6 +383,7 @@ func TestGateFailsAnOperationOverTenTimesItsTargetAndNamesIt(t *testing.T) {
 }
 
 func TestGateReportsAWrongAnswerWithoutTimingIt(t *testing.T) {
+	t.Parallel()
 	wrong := func(Response) error { return fmt.Errorf("no sessions") }
 	fine := func() (Response, error) { return Response{}, nil }
 	broken := func() (Response, error) { return Response{}, fmt.Errorf("closed") }
@@ -392,6 +396,7 @@ func TestGateReportsAWrongAnswerWithoutTimingIt(t *testing.T) {
 }
 
 func TestMeasureKeepsTheFastestOfItsRuns(t *testing.T) {
+	t.Parallel()
 	var reads int
 	now := func() time.Duration { reads++; return time.Duration(reads*reads) * time.Millisecond }
 	got, _, err := measure(func() (Response, error) { return Response{}, nil }, now)

@@ -9,6 +9,7 @@ import (
 )
 
 func TestUnrecordedResumeUsesTheExistingNamingRules(t *testing.T) {
+	t.Parallel()
 	remote := newRemote(t, "main")
 	tip := remote.commit(t, "main", "base", "base", 0o644)
 	for _, tc := range []struct{ mark, want string }{
@@ -32,6 +33,7 @@ func TestUnrecordedResumeUsesTheExistingNamingRules(t *testing.T) {
 }
 
 func TestTaskRollbackRunsReleaseOnlyForTheOriginalCheckoutAndTip(t *testing.T) {
+	t.Parallel()
 	remote := newRemote(t, "main")
 	previous := remote.commit(t, "main", "base", "base", 0o644)
 	remote.commit(t, "main", "change", "change", 0o644)
@@ -45,7 +47,7 @@ func taskRollback(t *testing.T, remote remoteFixture, previous, tc string) {
 	r := remote.repos(t)
 	clone := syncTaskRepo(t, r)
 	dev := filepath.Join(clone.Path, "dev")
-	if err := os.WriteFile(dev, []byte("#!/bin/sh\necho 'worktree release'\n"), 0o755); err != nil {
+	if err := writeExec(dev, []byte("#!/bin/sh\necho 'worktree release'\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	wt, err := r.CreateTaskWorktree(clone, 12, 34, "", "")
@@ -78,12 +80,13 @@ func taskRollback(t *testing.T, remote remoteFixture, previous, tc string) {
 }
 
 func TestTaskRollbackKeepsASecondCheckoutOnTheSameBranch(t *testing.T) {
+	t.Parallel()
 	remote := newRemote(t, "main")
 	remote.commit(t, "main", "base", "base", 0o644)
 	r := remote.repos(t)
 	clone := syncTaskRepo(t, r)
 	dev := filepath.Join(clone.Path, "dev")
-	if err := os.WriteFile(dev, []byte("#!/bin/sh\necho 'worktree release'\n"), 0o755); err != nil {
+	if err := writeExec(dev, []byte("#!/bin/sh\necho 'worktree release'\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	wt, err := r.CreateTaskWorktree(clone, 12, 34, "", "")

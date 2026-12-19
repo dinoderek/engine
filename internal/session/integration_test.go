@@ -97,6 +97,7 @@ func samePath(t *testing.T, a, b string) bool {
 }
 
 func TestSyncClonesConfiguresAndFollowsTheRemote(t *testing.T) {
+	t.Parallel()
 	remote := newRemote(t, "main")
 	first := remote.commit(t, "main", "a.txt", "a", 0o644)
 	r := remote.repos(t)
@@ -144,6 +145,7 @@ func TestSyncClonesConfiguresAndFollowsTheRemote(t *testing.T) {
 }
 
 func TestSyncRefusesAnotherRepoInThePlace(t *testing.T) {
+	t.Parallel()
 	remote := newRemote(t, "main")
 	remote.commit(t, "main", "a.txt", "a", 0o644)
 	r := remote.repos(t)
@@ -159,6 +161,7 @@ func TestSyncRefusesAnotherRepoInThePlace(t *testing.T) {
 }
 
 func TestSyncReportsAMissingRemote(t *testing.T) {
+	t.Parallel()
 	remote := newRemote(t, "main")
 	r := remote.repos(t)
 	_, err := r.Sync(mustRepo(t, "o/missing"))
@@ -172,6 +175,7 @@ func TestSyncReportsAMissingRemote(t *testing.T) {
 }
 
 func TestCreateWorktreeFallbackForReal(t *testing.T) {
+	t.Parallel()
 	remote := newRemote(t, "main")
 	tip := remote.commit(t, "main", "a.txt", "a", 0o644)
 	r := remote.repos(t)
@@ -201,6 +205,7 @@ func TestCreateWorktreeFallbackForReal(t *testing.T) {
 }
 
 func TestCreateWorktreeRemakesOnlyALeftoverBranchWithNoWork(t *testing.T) {
+	t.Parallel()
 	remote := newRemote(t, "main")
 	remote.commit(t, "main", "a.txt", "a", 0o644)
 	r := remote.repos(t)
@@ -232,6 +237,7 @@ func TestCreateWorktreeRemakesOnlyALeftoverBranchWithNoWork(t *testing.T) {
 }
 
 func TestCreateWorktreeRunsTheReposOwnCommandForReal(t *testing.T) {
+	t.Parallel()
 	remote := newRemote(t, "main")
 	// The repo's command puts the worktree somewhere of its own choosing.
 	// With no verb it prints its usage, which is how engine learns it has one.
@@ -258,6 +264,7 @@ func TestCreateWorktreeRunsTheReposOwnCommandForReal(t *testing.T) {
 }
 
 func TestCreateWorktreeFallsBackWhenTheReposDevNeverAnswers(t *testing.T) {
+	t.Parallel()
 	remote := newRemote(t, "main")
 	// Run with no verb, this dev starts something long-running instead of printing usage.
 	remote.commit(t, "main", "dev", "#!/bin/sh\nsleep 30\n", 0o755)
@@ -281,6 +288,7 @@ func TestCreateWorktreeFallsBackWhenTheReposDevNeverAnswers(t *testing.T) {
 }
 
 func TestSyncHonorsHostURLRewrites(t *testing.T) {
+	t.Parallel()
 	remote := newRemote(t, "main")
 	remote.commit(t, "main", "a", "a", 0o644)
 	run := func(dir string, env []string, name string, args ...string) (string, error) {

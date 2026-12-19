@@ -35,6 +35,7 @@ func headOf(t *testing.T, wt Worktree) (branch, commit string) {
 }
 
 func TestCreateWorktreeRefusesOriginsBranchOnAFirstAttempt(t *testing.T) {
+	t.Parallel()
 	_, r, clone, _ := resumeFixture(t, "")
 	_, err := r.CreateWorktree(clone, 5, false, "")
 	var takenErr *BranchTakenError
@@ -47,6 +48,7 @@ func TestCreateWorktreeRefusesOriginsBranchOnAFirstAttempt(t *testing.T) {
 }
 
 func TestCreateWorktreeResumesFromOriginsBranch(t *testing.T) {
+	t.Parallel()
 	remote, r, clone, tip := resumeFixture(t, "")
 	wt, err := r.CreateWorktree(clone, 5, true, "")
 	if err != nil {
@@ -75,6 +77,7 @@ func TestCreateWorktreeResumesFromOriginsBranch(t *testing.T) {
 }
 
 func TestCreateWorktreeRefusesALocalBranchAheadOfOrigin(t *testing.T) {
+	t.Parallel()
 	_, r, clone, tip := resumeFixture(t, "")
 	mustGit(t, clone.Path, "branch", "engine/r-5", "origin/engine/r-5")
 	mustGit(t, clone.Path, "worktree", "add", "--quiet", clone.Path+"-wt", "engine/r-5")
@@ -92,6 +95,7 @@ func TestCreateWorktreeRefusesALocalBranchAheadOfOrigin(t *testing.T) {
 }
 
 func TestCreateWorktreeResumesWithTheReposOwnCommand(t *testing.T) {
+	t.Parallel()
 	// A repo's command that checks out a local branch that exists as it is,
 	// and otherwise branches from the default branch.
 	script := "#!/bin/sh\nset -e\ncd \"$(dirname \"$0\")\"\n" +
@@ -112,6 +116,7 @@ func TestCreateWorktreeResumesWithTheReposOwnCommand(t *testing.T) {
 }
 
 func TestCreateWorktreeOnResumeAdoptsTheWorktreeAnEarlierAttemptLeft(t *testing.T) {
+	t.Parallel()
 	remote, r, clone, _ := resumeFixture(t, "")
 	left, err := r.CreateWorktree(clone, 5, true, "")
 	if err != nil {
@@ -136,6 +141,7 @@ func TestCreateWorktreeOnResumeAdoptsTheWorktreeAnEarlierAttemptLeft(t *testing.
 }
 
 func TestCreateWorktreeOnResumeRefusesALeftWorktreeWithWork(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name    string
 		work    func(t *testing.T, path string)

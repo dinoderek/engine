@@ -19,6 +19,7 @@ func touch(t *testing.T, path string, mod time.Time) {
 }
 
 func TestLastActivityIsTheTranscriptsElseThePaneLogs(t *testing.T) {
+	t.Parallel()
 	now := fixedNow()
 	for _, tc := range []struct {
 		name       string
@@ -65,6 +66,7 @@ func ptr[T any](v T) *T { return &v }
 // been quiet for QuietWait shows its screen as a waiting one does; a recent
 // one, a dead one and one of unknown activity show none.
 func TestStatusReportsActivityAndTheScreenOfAQuietWorkingWindow(t *testing.T) {
+	t.Parallel()
 	h := newHome(t, "mac")
 	now := fixedNow()
 	tm := &tmuxFake{

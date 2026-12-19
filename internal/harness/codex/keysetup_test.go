@@ -11,6 +11,7 @@ import (
 // Codex, making the home private first, keeping the versions the add
 // removes as in engine's home, and reports each copy it changed.
 func TestCodexInstallsThePluginInEachKeyHome(t *testing.T) {
+	t.Parallel()
 	codex := settledCodex(boxHome)
 	codex.keyPlugins = map[string]string{"a": "", "b": callerPlugin}
 	r := newCodexRig(t, codex)
@@ -34,6 +35,7 @@ func TestCodexInstallsThePluginInEachKeyHome(t *testing.T) {
 // A key home's earlier version stays while a window that may read it
 // lives: a keyed session reads its skills there.
 func TestCodexKeyHomeKeepsAnOlderVersionForALiveWindow(t *testing.T) {
+	t.Parallel()
 	codex := settledCodex(boxHome)
 	codex.keyPlugins = map[string]string{"a": "0.2.0"}
 	codex.setVersions(boxHome+"/"+KeysDir+"/a", []string{"0.2.0"})
@@ -51,6 +53,7 @@ func TestCodexKeyHomeKeepsAnOlderVersionForALiveWindow(t *testing.T) {
 // A key home whose install fails leaves the step open, with the command to
 // rerun there.
 func TestCodexKeyHomePluginFailureIsOpen(t *testing.T) {
+	t.Parallel()
 	codex := settledCodex(boxHome)
 	codex.keyPlugins, codex.keyMarketFail = map[string]string{"a": ""}, true
 	r := newCodexRig(t, codex)

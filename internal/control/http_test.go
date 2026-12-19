@@ -15,6 +15,7 @@ import (
 )
 
 func TestAuthenticatedHTTPAndUncertainDeliveryRetry(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	token := Secret()
 	handler := Handler(s, token, t.Logf)
@@ -54,6 +55,7 @@ func TestAuthenticatedHTTPAndUncertainDeliveryRetry(t *testing.T) {
 }
 
 func TestHTTPValidationAndStorageErrors(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	token := Secret()
 	h := Handler(s, token, t.Logf)
@@ -106,6 +108,7 @@ func TestHTTPValidationAndStorageErrors(t *testing.T) {
 }
 
 func TestClientRefusesRedirectsAndMalformedResponses(t *testing.T) {
+	t.Parallel()
 	reached := false
 	target := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { reached = true }))
 	defer target.Close()
@@ -134,6 +137,7 @@ func TestClientRefusesRedirectsAndMalformedResponses(t *testing.T) {
 }
 
 func TestCredentialsAndWorkerAuth(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "token")
 	token := Secret()
 	if err := os.WriteFile(path, []byte(token+"\n"), 0o600); err != nil {
@@ -174,6 +178,7 @@ func TestCredentialsAndWorkerAuth(t *testing.T) {
 // A reconcile the host check refuses comes back once, as a 409 carrying its
 // reason, which the client neither retries nor reports as storage.
 func TestReconcileRefusalCrossesHTTPAsA409WithItsReason(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	checks := 0
 	s.Reconcile = func(string) error {

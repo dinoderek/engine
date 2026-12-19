@@ -29,6 +29,7 @@ func movedRelease(t *testing.T, run session.RunFunc, tm *tmuxFake) (Released, st
 // A moved run's branch is pushed, without force, while its window is still
 // open; then the window closes, and the worktree and branch stay.
 func TestReleaseMovedPushesBeforeClosingAndKeepsTheWorktree(t *testing.T) {
+	t.Parallel()
 	tm := &tmuxFake{windows: []string{"@5 %5 1 r-7"}}
 	var calls []string
 	closedAtPush := true
@@ -87,6 +88,7 @@ func moveGit(push error, ahead, status string) session.RunFunc {
 // failed push left, commits made after the push, and uncommitted changes;
 // the release still closes the window.
 func TestReleaseMovedSaysWhatOriginLacks(t *testing.T) {
+	t.Parallel()
 	cases := map[string]struct {
 		run  session.RunFunc
 		want []string
@@ -111,6 +113,7 @@ func TestReleaseMovedSaysWhatOriginLacks(t *testing.T) {
 // A push origin refused because a later session pushed past the old tip
 // leaves nothing origin lacks, so nothing is reported.
 func TestReleaseMovedBehindOriginReportsNothing(t *testing.T) {
+	t.Parallel()
 	r, _, err := movedRelease(t, moveGit(errors.New("rejected: non-fast-forward"), "0", ""), &tmuxFake{})
 	if err != nil || r.Pushed || r.Unpushed != "" {
 		t.Errorf("released %+v, %v", r, err)
@@ -118,6 +121,7 @@ func TestReleaseMovedBehindOriginReportsNothing(t *testing.T) {
 }
 
 func TestReleaseMovedWithNoBranchPushesNothing(t *testing.T) {
+	t.Parallel()
 	h := newHome(t, "mac")
 	writeRun(t, h, session.Record{RunID: "r-7-a", Repo: "o/r", Name: "r-7", Worktree: filepath.Join(h.dir, "gone"), Spawned: fixedNow()})
 	r, err := Release(Deps{Run: noGit(t), Tmux: (&tmuxFake{}).tmux(), Home: h.dir}, "r-7", RunMoved, "")
@@ -128,6 +132,7 @@ func TestReleaseMovedWithNoBranchPushesNothing(t *testing.T) {
 
 // The release op takes --moved, which excludes the other outcomes.
 func TestReleaseMovedIsAFlagOfItsOwn(t *testing.T) {
+	t.Parallel()
 	h := newHome(t, "mac")
 	writeRun(t, h, session.Record{RunID: "r-7-a", Repo: "o/r", Name: "r-7", Branch: "engine/r-7", Worktree: filepath.Join(h.dir, "gone"), Spawned: fixedNow()})
 	git := &gitFake{}

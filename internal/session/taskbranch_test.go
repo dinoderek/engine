@@ -9,6 +9,7 @@ import (
 )
 
 func TestTaskBranchNames(t *testing.T) {
+	t.Parallel()
 	base := TaskBranchName(12, 34)
 	if want := "engine/p12-t34"; base != want {
 		t.Fatalf("branch %q, want %q", base, want)
@@ -28,6 +29,7 @@ func TestTaskBranchNames(t *testing.T) {
 }
 
 func TestFirstTaskWorktreeSkipsBranchesMadeByHand(t *testing.T) {
+	t.Parallel()
 	remote := newRemote(t, "main")
 	tip := remote.commit(t, "main", "base", "base", 0o644)
 	base := TaskBranchName(12, 34)
@@ -59,6 +61,7 @@ func TestFirstTaskWorktreeSkipsBranchesMadeByHand(t *testing.T) {
 }
 
 func TestTaskResumesOnlyOnTheRecordedBranch(t *testing.T) {
+	t.Parallel()
 	remote := newRemote(t, "main")
 	tip := remote.commit(t, "main", "base", "base", 0o644)
 	base := TaskBranchName(12, 34)
@@ -89,6 +92,7 @@ func TestTaskResumesOnlyOnTheRecordedBranch(t *testing.T) {
 }
 
 func TestFirstTaskWorktreeRetriesWhenALocalBranchAppearsAfterListing(t *testing.T) {
+	t.Parallel()
 	remote := newRemote(t, "main")
 	remote.commit(t, "main", "base", "base", 0o644)
 	r := remote.repos(t)
@@ -116,6 +120,7 @@ func TestFirstTaskWorktreeRetriesWhenALocalBranchAppearsAfterListing(t *testing.
 }
 
 func TestFirstTaskWorktreeReportsABlockedBranchNamespace(t *testing.T) {
+	t.Parallel()
 	remote := newRemote(t, "main")
 	tip := remote.commit(t, "main", "base", "base", 0o644)
 	mustGit(t, remote.work, "branch", "engine", tip)
@@ -128,6 +133,7 @@ func TestFirstTaskWorktreeReportsABlockedBranchNamespace(t *testing.T) {
 }
 
 func TestFailedTaskWorktreeAddReleasesTheClaim(t *testing.T) {
+	t.Parallel()
 	remote := newRemote(t, "main")
 	remote.commit(t, "main", "base", "base", 0o644)
 	r := remote.repos(t)
@@ -147,6 +153,7 @@ func TestFailedTaskWorktreeAddReleasesTheClaim(t *testing.T) {
 }
 
 func TestFailedTaskWorktreeAddKeepsAnotherCheckoutsDraft(t *testing.T) {
+	t.Parallel()
 	remote := newRemote(t, "main")
 	remote.commit(t, "main", "base", "base", 0o644)
 	r := remote.repos(t)
@@ -176,6 +183,7 @@ func TestFailedTaskWorktreeAddKeepsAnotherCheckoutsDraft(t *testing.T) {
 }
 
 func TestTaskCheckoutAndCleanupKeepAChangedClaim(t *testing.T) {
+	t.Parallel()
 	t.Run("during checkout", func(t *testing.T) { raceClaimedRef(t, true) })
 	t.Run("after checkout", func(t *testing.T) { raceClaimedRef(t, false) })
 }
@@ -218,6 +226,7 @@ func raceClaimedRef(t *testing.T, duringCheckout bool) {
 }
 
 func TestRecordedBranchBlockedByLocalRefIsRefused(t *testing.T) {
+	t.Parallel()
 	remote := newRemote(t, "main")
 	base := remote.commit(t, "main", "base", "base", 0o644)
 	branch := TaskBranchName(12, 34)
@@ -237,6 +246,7 @@ func TestRecordedBranchBlockedByLocalRefIsRefused(t *testing.T) {
 }
 
 func TestTaskCleanupKeepsARefMovedImmediatelyBeforeDeletion(t *testing.T) {
+	t.Parallel()
 	remote := newRemote(t, "main")
 	previous := remote.commit(t, "main", "base", "base", 0o644)
 	remote.commit(t, "main", "change", "change", 0o644)
@@ -264,6 +274,7 @@ func TestTaskCleanupKeepsARefMovedImmediatelyBeforeDeletion(t *testing.T) {
 }
 
 func TestTaskCleanupDoesNotDeleteASymbolicRefsTarget(t *testing.T) {
+	t.Parallel()
 	remote := newRemote(t, "main")
 	tip := remote.commit(t, "main", "base", "base", 0o644)
 	r := remote.repos(t)
@@ -290,6 +301,7 @@ func TestTaskCleanupDoesNotDeleteASymbolicRefsTarget(t *testing.T) {
 }
 
 func TestFailedTaskResumeKeepsNewEditsAndTheRecordedRef(t *testing.T) {
+	t.Parallel()
 	remote := newRemote(t, "main")
 	tip := remote.commit(t, "main", "base", "base", 0o644)
 	branch := TaskBranchName(12, 34)
@@ -323,6 +335,7 @@ func TestFailedTaskResumeKeepsNewEditsAndTheRecordedRef(t *testing.T) {
 }
 
 func TestTaskRefusesRecordedBranchWithUnpushedCommits(t *testing.T) {
+	t.Parallel()
 	remote := newRemote(t, "main")
 	remote.commit(t, "main", "base", "base", 0o644)
 	r := remote.repos(t)
@@ -344,6 +357,7 @@ func TestTaskRefusesRecordedBranchWithUnpushedCommits(t *testing.T) {
 }
 
 func TestTaskFastForwardsARecordedLocalBranch(t *testing.T) {
+	t.Parallel()
 	remote := newRemote(t, "main")
 	base := remote.commit(t, "main", "base", "base", 0o644)
 	branch := TaskBranchName(12, 34)
@@ -359,6 +373,7 @@ func TestTaskFastForwardsARecordedLocalBranch(t *testing.T) {
 }
 
 func TestTaskResumeKeepsCommitsWrittenConcurrentlyToTheRecordedRef(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name  string
 		local bool
@@ -413,6 +428,7 @@ func raceRecordedRef(t *testing.T, local bool) {
 }
 
 func TestTaskWorktreesRefuseSymbolicBranchRefs(t *testing.T) {
+	t.Parallel()
 	t.Run("recorded branch", func(t *testing.T) { refuseTaskAlias(t, true) })
 	t.Run("new claim", func(t *testing.T) { refuseTaskAlias(t, false) })
 }
@@ -431,7 +447,7 @@ func refuseTaskAlias(t *testing.T, resume bool) {
 		mustGit(t, clone.Path, "symbolic-ref", ref, target)
 		recorded = branch
 	} else {
-		if err := os.WriteFile(filepath.Join(clone.Path, "dev"), []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
+		if err := writeExec(filepath.Join(clone.Path, "dev"), []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
 			t.Fatal(err)
 		}
 		r.Probe = func(dir string, _ []string, _ string, _ ...string) (string, error) {
@@ -449,6 +465,7 @@ func refuseTaskAlias(t *testing.T, resume bool) {
 }
 
 func TestTaskRecreatesOnlyItsRecordedNameWhenBranchIsMissing(t *testing.T) {
+	t.Parallel()
 	remote := newRemote(t, "main")
 	remote.commit(t, "main", "base", "base", 0o644)
 	r := remote.repos(t)

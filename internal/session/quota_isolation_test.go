@@ -30,6 +30,7 @@ func quotaFleet() []map[string]Quota {
 }
 
 func TestMergeQuotaKeepsHarnessesIndependentAcrossHosts(t *testing.T) {
+	t.Parallel()
 	got := MergeQuota(time.Unix(1000, 0), quotaFleet()...)
 	want := map[string]Quota{
 		// claude: host 1 is newest; its five_hour reset at 999, its seven_day one second from now.
@@ -49,6 +50,7 @@ func TestMergeQuotaKeepsHarnessesIndependentAcrossHosts(t *testing.T) {
 }
 
 func TestMergeQuotaReturnsCopiesOfWindows(t *testing.T) {
+	t.Parallel()
 	inputs := quotaFleet()
 	got := MergeQuota(time.Unix(1000, 0), inputs...)
 

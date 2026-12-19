@@ -9,6 +9,7 @@ import (
 )
 
 func TestEngineBlockNamesEnginesClones(t *testing.T) {
+	t.Parallel()
 	if reposDir != session.ReposDir {
 		t.Errorf("setup's clones directory %q is not the session's %q", reposDir, session.ReposDir)
 	}
@@ -27,6 +28,7 @@ func TestEngineBlockNamesEnginesClones(t *testing.T) {
 }
 
 func TestWithEngineBlock(t *testing.T) {
+	t.Parallel()
 	block := engineBlock("/home/dev")
 	codexTables := "[marketplaces.engine]\nsource = \"x\"\n\n[plugins.\"engine@engine\"]\nenabled = true\n"
 	cases := []struct{ name, config, want string }{
@@ -51,6 +53,7 @@ func TestWithEngineBlock(t *testing.T) {
 }
 
 func TestInstalledCodexPlugin(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name, json, version string
 		found               bool
@@ -70,6 +73,7 @@ func TestInstalledCodexPlugin(t *testing.T) {
 }
 
 func TestRemoteState(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		res  harness.Result
@@ -90,6 +94,7 @@ func TestRemoteState(t *testing.T) {
 }
 
 func TestOperatorNotes(t *testing.T) {
+	t.Parallel()
 	ignored := "  user (/Users/me/.codex/config.toml): `features.rcmp_client` is ignored.\n  user (/Users/me/.codex/config.toml): `features.other` is ignored.\n"
 	cases := []struct {
 		name string
@@ -109,6 +114,7 @@ func TestOperatorNotes(t *testing.T) {
 }
 
 func TestAtLeast(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		v, want string
 		ok      bool

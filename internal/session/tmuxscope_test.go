@@ -20,6 +20,7 @@ func scopedFake(t *testing.T, out string, err error) (*Tmux, *fake) {
 }
 
 func TestOpenStartsTheSessionInItsOwnScope(t *testing.T) {
+	t.Parallel()
 	tm, f := scopedFake(t, "@0 %0\n", nil)
 	tm.Socket = "side"
 	w := window(t)
@@ -40,6 +41,7 @@ func TestOpenStartsTheSessionInItsOwnScope(t *testing.T) {
 }
 
 func TestOpenAddsAWindowOutsideTheScope(t *testing.T) {
+	t.Parallel()
 	tm, f := scopedFake(t, "", errors.New("must not run"))
 	f.answer("has-session", "", nil)
 	f.answer("list-windows", "@0 %0 0 other-1\n", nil)
@@ -52,6 +54,7 @@ func TestOpenAddsAWindowOutsideTheScope(t *testing.T) {
 }
 
 func TestOpenWithoutAScopeStartsTmuxDirectly(t *testing.T) {
+	t.Parallel()
 	tm, f := newFake(t)
 	got, err := tm.Open(window(t))
 	if err != nil || got.ScopeErr != nil {
@@ -63,6 +66,7 @@ func TestOpenWithoutAScopeStartsTmuxDirectly(t *testing.T) {
 }
 
 func TestOpenFallsBackWhenTheScopeIsRefused(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name string
 		err  error
@@ -87,6 +91,7 @@ func TestOpenFallsBackWhenTheScopeIsRefused(t *testing.T) {
 }
 
 func TestOpenReportsBothFailedStarts(t *testing.T) {
+	t.Parallel()
 	tm, f := scopedFake(t, "", errors.New("no bus"))
 	f.answer("new-session", "", &ExitError{Command: "tmux new-session", Code: 1, Stderr: "boom"})
 	_, err := tm.Open(window(t))
@@ -98,6 +103,7 @@ func TestOpenReportsBothFailedStarts(t *testing.T) {
 // A scoped start that lost a race to another process's start is no
 // fallback: the window goes into the session that now exists.
 func TestOpenSurvivesARaceWithTheScopedStart(t *testing.T) {
+	t.Parallel()
 	tm, f := scopedFake(t, "", &ExitError{Command: "systemd-run", Code: 1, Stderr: "duplicate session: engine"})
 	answers := []error{noSession, nil, nil}
 	f.answers["has-session"] = func() (string, error) {
@@ -123,6 +129,7 @@ type fileInfo struct{ os.FileInfo }
 func (fileInfo) IsDir() bool { return false }
 
 func TestHostScope(t *testing.T) {
+	t.Parallel()
 	stat := func(info os.FileInfo, err error) func(string) (os.FileInfo, error) {
 		return func(path string) (os.FileInfo, error) {
 			if path != "/run/systemd/system" {
@@ -158,6 +165,7 @@ func TestHostScope(t *testing.T) {
 
 // New decides the scope for this process.
 func TestNewTakesThisProcesssScope(t *testing.T) {
+	t.Parallel()
 	if got, want := New().Scope, hostScope(runtime.GOOS, os.Stat, ownCgroup); !reflect.DeepEqual(got, want) {
 		t.Errorf("New().Scope %v, want %v", got, want)
 	}
@@ -169,6 +177,7 @@ func TestNewTakesThisProcesssScope(t *testing.T) {
 }
 
 func TestServiceUnit(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ name, cgroup, want string }{
 		{"inside the server's unit", "0::/user.slice/user-1000.slice/user@1000.service/app.slice/engine-server.service\n", "engine-server.service"},
 		{"a scope of its own", "0::/user.slice/user-1000.slice/user@1000.service/app.slice/run-p42-i43.scope\n", ""},
@@ -192,13 +201,14 @@ func stubSystemdRun(t *testing.T) string {
 	t.Helper()
 	path := t.TempDir() + "/systemd-run"
 	script := "#!/bin/sh\nwhile [ $# -gt 0 ]; do case $1 in -*) shift ;; *) break ;; esac; done\nexec \"$@\"\n"
-	if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
+	if err := writeExec(path, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	return path
 }
 
 func TestRealScopedStartYieldsAWorkingSession(t *testing.T) {
+	t.Parallel()
 	tm := privateTmux(t)
 	tm.Scope = append([]string{stubSystemdRun(t)}, ScopeCommand[1:]...)
 	run := tm.Run

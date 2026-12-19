@@ -29,6 +29,7 @@ func attemptIDs(ats []Attempt) []string {
 }
 
 func TestItemAndAttemptListingsFollowTheNumberInTheirIDs(t *testing.T) {
+	t.Parallel()
 	tx := blank(t)
 	for _, id := range []string{"t10", "t9", "p2", "t100", "r1"} {
 		tx.PutItem(Item{ID: id, Kind: map[byte]string{'t': "task", 'p': "plan", 'r': "repo"}[id[0]], Repo: "r1", Plan: "p2", Coordinating: true, Attempt: "a" + id[1:]})
@@ -60,6 +61,7 @@ func TestItemAndAttemptListingsFollowTheNumberInTheirIDs(t *testing.T) {
 }
 
 func TestQueueListingsBreakSequenceTiesByTask(t *testing.T) {
+	t.Parallel()
 	tx := blank(t)
 	for _, e := range []QueueEntry{{Task: "t9", Repo: "r2", Seq: 5}, {Task: "t8", Repo: "r1", Seq: 7}, {Task: "t7", Repo: "r1", Seq: 7}, {Task: "t6", Repo: "r1", Seq: 3}} {
 		tx.PutQueueEntry(e)
@@ -81,6 +83,7 @@ func TestQueueListingsBreakSequenceTiesByTask(t *testing.T) {
 }
 
 func TestUpdateIteratorsWalkEveryPageInOrderAndStopEarly(t *testing.T) {
+	t.Parallel()
 	tx := blank(t)
 	n := 2*pageSize + 3
 	for i := 1; i <= n; i++ {
@@ -132,6 +135,7 @@ func TestUpdateIteratorsWalkEveryPageInOrderAndStopEarly(t *testing.T) {
 }
 
 func TestAFailedQueryFailsItsTransaction(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	_, plan := repoPlan(t, s)
 	if _, err := s.Store.writer.Exec("UPDATE items SET data='not json' WHERE id=?", plan.ID); err != nil {
@@ -158,6 +162,7 @@ func TestAFailedQueryFailsItsTransaction(t *testing.T) {
 }
 
 func TestDispatchTokensAreTheCredentialsOfAnAttemptsReceipts(t *testing.T) {
+	t.Parallel()
 	tx := blank(t)
 	at := &Attempt{ID: "a2"}
 	tx.PutReceipt("k1", receipt{Response: Response{Attempt: at, Credential: "first"}}, time.Time{})
@@ -173,6 +178,7 @@ func TestDispatchTokensAreTheCredentialsOfAnAttemptsReceipts(t *testing.T) {
 }
 
 func TestOnlyAWriteIsBoundedInTime(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	var readBound, writeBound bool
 	var writeLeft time.Duration
@@ -203,6 +209,7 @@ func TestOnlyAWriteIsBoundedInTime(t *testing.T) {
 }
 
 func TestARecordThatCannotBeEncodedFailsItsWrite(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	err := s.Store.Write(context.Background(), func(tx *Tx) error {
 		tx.PutAttempt(Attempt{ID: "a1", State: "running", Started: time.Date(10000, 1, 1, 0, 0, 0, 0, time.UTC)})
@@ -217,6 +224,7 @@ func TestARecordThatCannotBeEncodedFailsItsWrite(t *testing.T) {
 }
 
 func TestAnItemsDependenciesAndCapabilitiesFollowItsLatestPutAndItsDelete(t *testing.T) {
+	t.Parallel()
 	tx := blank(t)
 	rows := func() string {
 		var out []string
@@ -243,6 +251,7 @@ func TestAnItemsDependenciesAndCapabilitiesFollowItsLatestPutAndItsDelete(t *tes
 // TestReadersSeeOnlyCommittedStates moves a count between two attempts in
 // each write; a reader beside them must never see it part moved.
 func TestReadersSeeOnlyCommittedStates(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	edit(t, s.Store, func(tx *Tx) {
 		tx.PutAttempt(Attempt{ID: "a1", Seen: 50})
@@ -288,6 +297,7 @@ func TestReadersSeeOnlyCommittedStates(t *testing.T) {
 }
 
 func TestAResolutionIsTheOldestOfAQuestionsResolvingReplies(t *testing.T) {
+	t.Parallel()
 	tx := blank(t)
 	for _, u := range []Update{{ID: 1, Kind: "ask", RequiresReply: true}, {ID: 2, Kind: "acknowledged", ReplyTo: 1},
 		{ID: 3, Kind: KindPaneAnswer, ReplyTo: 1}, {ID: 4, Kind: "resolved", ReplyTo: 1}, {ID: 5, Kind: "resolved", ReplyTo: 9}} {
@@ -302,6 +312,7 @@ func TestAResolutionIsTheOldestOfAQuestionsResolvingReplies(t *testing.T) {
 }
 
 func TestAReceiptIsCreatedAtTheServicesClock(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	_, plan := repoPlan(t, s)
 	call(t, s, op, Request{Op: "say", ID: plan.ID, Body: "stamped", Key: "k"})
@@ -312,6 +323,7 @@ func TestAReceiptIsCreatedAtTheServicesClock(t *testing.T) {
 }
 
 func TestSessionAttemptsLeaveOutTheEndedAttemptsOfFinishedWork(t *testing.T) {
+	t.Parallel()
 	tx := blank(t)
 	for _, c := range []struct{ id, state, attempt string }{
 		{"t1", "done", "ended"}, {"t2", "failed", "ended"}, {"t3", "running", "running"},
@@ -330,6 +342,7 @@ func TestSessionAttemptsLeaveOutTheEndedAttemptsOfFinishedWork(t *testing.T) {
 }
 
 func TestTaskStatesOfPlanAreItsTasksStatesOnly(t *testing.T) {
+	t.Parallel()
 	tx := blank(t)
 	tx.PutItem(Item{ID: "p2", Kind: "plan", State: "planned"})
 	tx.PutItem(Item{ID: "t3", Kind: "task", Plan: "p2", State: "todo", Title: "card"})

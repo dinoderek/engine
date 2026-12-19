@@ -64,6 +64,7 @@ func resolutions(st records, q int) []string {
 }
 
 func TestALimitedSessionWithRoomGetsOneQuestionHoldingNoTask(t *testing.T) {
+	t.Parallel()
 	s, tasks := onClaude(t)
 	s.Now = func() time.Time { return stretch }
 	t1 := tasks[0].ID
@@ -102,6 +103,7 @@ func TestALimitedSessionWithRoomGetsOneQuestionHoldingNoTask(t *testing.T) {
 }
 
 func TestALimitedSessionWithNoRoomIsNotAsked(t *testing.T) {
+	t.Parallel()
 	s, tasks := onClaude(t)
 	r := one(tasks[0].ID, true)
 	r.Room, r.MoveHost, r.MoveHarness = false, "", ""
@@ -118,6 +120,7 @@ func TestALimitedSessionWithNoRoomIsNotAsked(t *testing.T) {
 }
 
 func TestSeveralLimitedSessionsOnOneHarnessGetOneGroupedQuestion(t *testing.T) {
+	t.Parallel()
 	s, tasks := onClaude(t)
 	ids := []string{tasks[0].ID, tasks[3].ID}
 	sawLimits(t, s, several(ids...))
@@ -142,6 +145,7 @@ func TestSeveralLimitedSessionsOnOneHarnessGetOneGroupedQuestion(t *testing.T) {
 // A session limited later joins an open grouped question, and replaces an
 // open question about one session with a grouped one.
 func TestALateLimitedSessionJoinsTheOpenQuestion(t *testing.T) {
+	t.Parallel()
 	s, tasks := onClaude(t)
 	t1, t2, t3 := tasks[0].ID, tasks[4].ID, tasks[3].ID
 	sawLimits(t, s, one(t1, true))
@@ -168,6 +172,7 @@ func TestALateLimitedSessionJoinsTheOpenQuestion(t *testing.T) {
 }
 
 func TestALimitQuestionResolvesOnceNoSessionIsLimited(t *testing.T) {
+	t.Parallel()
 	s, tasks := onClaude(t)
 	t1, t3 := tasks[0].ID, tasks[3].ID
 	sawLimits(t, s, several(t1, t3))
@@ -196,6 +201,7 @@ func TestALimitQuestionResolvesOnceNoSessionIsLimited(t *testing.T) {
 // A session a wait covers is not asked about again while it stays limited;
 // a session limited after the answer is.
 func TestAnAnsweredQuestionCoversItsSessionsUntilTheirLimitEnds(t *testing.T) {
+	t.Parallel()
 	s, tasks := onClaude(t)
 	t1, t3 := tasks[0].ID, tasks[3].ID
 	sawLimits(t, s, one(t1, true))
@@ -240,6 +246,7 @@ func movedSeveral(t *testing.T, st records, ts []Item) {
 }
 
 func TestEachAnswerToALimitQuestionRunsOnce(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct {
 		read   func([]Item) LimitRead
 		answer string
@@ -290,6 +297,7 @@ func TestEachAnswerToALimitQuestionRunsOnce(t *testing.T) {
 }
 
 func TestARefusedMoveTellsTheOperator(t *testing.T) {
+	t.Parallel()
 	s, tasks := onClaude(t)
 	t1 := tasks[0].ID
 	read := one(t1, true)
@@ -312,6 +320,7 @@ func TestARefusedMoveTellsTheOperator(t *testing.T) {
 // A read taken before an answer moved its task asks nothing about that
 // task: the move runs, the read loses it, and the next read asks afresh.
 func TestAReadThatAMoveOvertookAsksNothingStale(t *testing.T) {
+	t.Parallel()
 	s, tasks := onClaude(t)
 	t1, t4 := tasks[0].ID, tasks[3].ID
 	sawLimits(t, s, one(t1, true))
@@ -336,6 +345,7 @@ func TestAReadThatAMoveOvertookAsksNothingStale(t *testing.T) {
 // An answer that finds its task moved already, as by the command its
 // question prints, moves nothing more.
 func TestAnAnswerAfterTheTaskMovedMovesNothing(t *testing.T) {
+	t.Parallel()
 	s, tasks := onClaude(t)
 	t1 := tasks[0].ID
 	sawLimits(t, s, one(t1, true))

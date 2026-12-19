@@ -52,6 +52,7 @@ func (g *timesGH) run(_ string, _ []string, name string, args ...string) (string
 func at(s string) time.Time { t, _ := time.Parse(time.RFC3339, s); return t }
 
 func TestGitHubTimesReadsAPRsTimesPushesAndRuns(t *testing.T) {
+	t.Parallel()
 	g := &timesGH{}
 	got, err := GitHubTimes(Deps{Run: g.run, Home: "/home"}, TimesRequest{Repo: "o/r", PR: 42, Branches: []string{"task-7"}})
 	if err != nil {
@@ -82,6 +83,7 @@ func TestGitHubTimesReadsAPRsTimesPushesAndRuns(t *testing.T) {
 }
 
 func TestGitHubTimesWithoutAPRReadsOnlyItsBranches(t *testing.T) {
+	t.Parallel()
 	g := &timesGH{}
 	got, err := GitHubTimes(Deps{Run: g.run}, TimesRequest{Repo: "o/r", Branches: []string{"b", "a", "b", ""}})
 	if err != nil || got.PR != nil || len(got.Pushes) != 4 || len(got.Runs) != 4 || len(g.calls) != 4 ||
@@ -91,6 +93,7 @@ func TestGitHubTimesWithoutAPRReadsOnlyItsBranches(t *testing.T) {
 }
 
 func TestGitHubTimesFailsOnAnyFailedOrUnreadableCall(t *testing.T) {
+	t.Parallel()
 	for key, fail := range map[string]error{"pr view": errors.New("HTTP 502"), "/activity": errors.New("HTTP 404"), "/actions/runs": errors.New("timeout")} {
 		g := &timesGH{fail: map[string]error{key: fail}}
 		if _, err := GitHubTimes(Deps{Run: g.run}, TimesRequest{Repo: "o/r", PR: 42}); err == nil || !strings.Contains(err.Error(), fail.Error()) {
@@ -109,6 +112,7 @@ func TestGitHubTimesFailsOnAnyFailedOrUnreadableCall(t *testing.T) {
 }
 
 func TestTheGitHubTimesCommandReadsItsFlags(t *testing.T) {
+	t.Parallel()
 	h := newHome(t, "mac")
 	g := &timesGH{}
 	code, reply, _ := call(t, Deps{Run: g.run, Home: h.dir}, "", "github-times", "--json", "--repo", "o/r", "--pr", "42", "--branch", "x", "--branch", "y")

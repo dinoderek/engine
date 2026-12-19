@@ -33,6 +33,7 @@ func writeLog(t *testing.T, dir, body string, written time.Time) string {
 }
 
 func TestPaneTailIsTheLastLinesOfARecentLog(t *testing.T) {
+	t.Parallel()
 	now := fixedNow()
 	recent := now.Add(-time.Minute)
 	long := writeLog(t, t.TempDir(), numbered(100), recent)
@@ -53,6 +54,7 @@ func TestPaneTailIsTheLastLinesOfARecentLog(t *testing.T) {
 }
 
 func TestPaneTailDropsTheCutLineOfALargeLog(t *testing.T) {
+	t.Parallel()
 	now := fixedNow()
 	body := strings.Repeat("x", paneTailBytes) + "\nlast line\n"
 	got := paneTailOf(writeLog(t, t.TempDir(), body, now), now, time.Hour)
@@ -62,6 +64,7 @@ func TestPaneTailDropsTheCutLineOfALargeLog(t *testing.T) {
 }
 
 func TestStatusShowsThePaneTailOfARunWithNoLiveWindow(t *testing.T) {
+	t.Parallel()
 	h := newHome(t, "mac")
 	tm := &tmuxFake{windows: []string{"@1 %1 0 r-1", "@3 %3 1 r-3"}, screens: map[string]string{}}
 	now := fixedNow()
@@ -84,6 +87,7 @@ func TestStatusShowsThePaneTailOfARunWithNoLiveWindow(t *testing.T) {
 }
 
 func TestPaneTailStripsTerminalControlSequences(t *testing.T) {
+	t.Parallel()
 	now := fixedNow()
 	body := "\x1b[2J\x1b[1;31mError:\x1b[0m not logged in\r\n\x1b]0;title\x07\x1b[?25hnext\ttab\x00\n"
 	if got := paneTailOf(writeLog(t, t.TempDir(), body, now), now, time.Hour); got != "Error: not logged in\nnext\ttab" {
@@ -92,6 +96,7 @@ func TestPaneTailStripsTerminalControlSequences(t *testing.T) {
 }
 
 func TestStatusShowsTheLimitARunWithNoLiveWindowStoppedAt(t *testing.T) {
+	t.Parallel()
 	h := newHome(t, "mac")
 	tm := &tmuxFake{windows: []string{"@1 %1 0 r-1", "@3 %3 1 r-3"}, screens: map[string]string{}}
 	now := fixedNow()

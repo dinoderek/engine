@@ -35,6 +35,7 @@ func serverDir(t *testing.T, pid int) string {
 // An engine process may run from a worktree. The tmux server it starts must
 // live in the home directory instead, so that removing the worktree leaves
 // the server, and every later window, unharmed.
+// Serial: it changes the working directory.
 func TestRealServerStartedByEngineNeverLivesInAWorktree(t *testing.T) {
 	tm := privateTmux(t)
 	home, worktree, work := t.TempDir(), t.TempDir(), t.TempDir()

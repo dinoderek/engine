@@ -65,6 +65,7 @@ func metricFixture() []TaskReviews {
 }
 
 func TestReviewMetricsOverTheFixtureMatchTheHandCount(t *testing.T) {
+	t.Parallel()
 	got := ComputeReviewMetrics(metricFixture(), ReviewFilter{})
 	want := ReviewMetrics{
 		Tasks: 3, Rounds: 6, UnparsedRounds: 2,
@@ -91,6 +92,7 @@ func TestReviewMetricsOverTheFixtureMatchTheHandCount(t *testing.T) {
 }
 
 func TestReviewMetricsFilterTasksAndRounds(t *testing.T) {
+	t.Parallel()
 	day := func(d int) time.Time { return time.Date(2026, 12, d, 0, 0, 0, 0, time.UTC) }
 	for name, c := range map[string]struct {
 		f                              ReviewFilter
@@ -119,6 +121,7 @@ func TestReviewMetricsFilterTasksAndRounds(t *testing.T) {
 }
 
 func TestReviewMetricsOfEdgeCases(t *testing.T) {
+	t.Parallel()
 	// No records: every count zero, never a division by zero.
 	none := ComputeReviewMetrics(nil, ReviewFilter{})
 	if Encode(none) != Encode(ReviewMetrics{OptionalDispositions: map[string]int{}, AfterApprovalReasons: map[string]int{}}) {
@@ -140,6 +143,7 @@ func TestReviewMetricsOfEdgeCases(t *testing.T) {
 }
 
 func TestStatTakesTheMiddleOrTheMeanOfTheTwoMiddles(t *testing.T) {
+	t.Parallel()
 	if s := stat([]float64{5, 1, 3}); s.Median != 3 || s.Mean != 3 || s.Total != 9 {
 		t.Fatalf("odd count: %+v", s)
 	}

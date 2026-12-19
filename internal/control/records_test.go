@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"path/filepath"
 	"slices"
 	"testing"
 	"time"
@@ -93,11 +92,7 @@ func (r records) tx() *Tx {
 // each write commits at once.
 func blank(t *testing.T) *Tx {
 	t.Helper()
-	store, err := Open(filepath.Join(t.TempDir(), "control.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = store.Close() })
+	store := seededStore(t)
 	return &Tx{ctx: context.Background(), q: store.writer, write: true}
 }
 

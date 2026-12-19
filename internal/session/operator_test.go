@@ -6,6 +6,7 @@ import (
 )
 
 func TestOperatorCloneUsesNormalGitIdentityAndSeparateStorage(t *testing.T) {
+	t.Parallel()
 	remote := newRemote(t, "main")
 	remote.commit(t, "main", "a", "a", 0o644)
 	var calls []string

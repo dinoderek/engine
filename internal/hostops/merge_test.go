@@ -56,6 +56,7 @@ func merge(g *ghFake) (Merged, error) {
 }
 
 func TestMergeMergesAGreenPinnedPR(t *testing.T) {
+	t.Parallel()
 	g := &ghFake{view: view("OPEN", reviewed, "MERGEABLE", green), behind: "0"}
 	m, err := merge(g)
 	if err != nil || m.Outcome != MergeDone {
@@ -75,6 +76,7 @@ func gated(mergeState, decision string) string {
 }
 
 func TestMergeHandsBackOrWaits(t *testing.T) {
+	t.Parallel()
 	other := strings.Repeat("f", 40)
 	policyErr := errors.New("GraphQL: Base branch policy prohibits the merge")
 	for name, c := range map[string]struct {
@@ -119,6 +121,7 @@ func TestMergeHandsBackOrWaits(t *testing.T) {
 }
 
 func TestMergeFailuresAreErrors(t *testing.T) {
+	t.Parallel()
 	auth := errors.New("gh: authentication required")
 	for name, g := range map[string]*ghFake{
 		"view":    {fail: map[string]error{"pr view": auth}},
@@ -133,6 +136,7 @@ func TestMergeFailuresAreErrors(t *testing.T) {
 }
 
 func TestMergeRefusesABadRequest(t *testing.T) {
+	t.Parallel()
 	g := &ghFake{}
 	for _, r := range []MergeRequest{
 		{Repo: "o", PR: 1, Head: reviewed, Method: "squash"},
@@ -150,6 +154,7 @@ func TestMergeRefusesABadRequest(t *testing.T) {
 }
 
 func TestMergeOpParsesItsFlags(t *testing.T) {
+	t.Parallel()
 	h := newHome(t, "mac")
 	g := &ghFake{view: view("MERGED", reviewed, "UNKNOWN", green)}
 	code, reply, _ := call(t, Deps{Run: g.run, Home: h.dir}, "", "merge", "--json", "--repo", "o/r", "--pr", "42", "--head", reviewed, "--method", "squash")
@@ -159,6 +164,7 @@ func TestMergeOpParsesItsFlags(t *testing.T) {
 }
 
 func TestMergeCommitMessage(t *testing.T) {
+	t.Parallel()
 	title, body := "Fix checks", "A body with \"quotes\" and $shell syntax.\n\nSecond paragraph."
 	var p map[string]any
 	if err := json.Unmarshal([]byte(view("OPEN", reviewed, "MERGEABLE", green)), &p); err != nil {
@@ -181,6 +187,7 @@ func TestMergeCommitMessage(t *testing.T) {
 }
 
 func TestChecksNewestPerName(t *testing.T) {
+	t.Parallel()
 	old := "2026-01-01T01:00:00Z"
 	newer := "2026-01-01T02:00:00Z"
 	run := func(name, start, status, conclusion string) prCheck {

@@ -76,6 +76,7 @@ func planRequest() MergeRequest {
 }
 
 func TestPlanMergeBindsTheFinalPR(t *testing.T) {
+	t.Parallel()
 	onlyTest := `{"__typename":"CheckRun","name":"test","status":"COMPLETED","conclusion":"SUCCESS"}`
 	lint := `{"__typename":"CheckRun","name":"lint","status":"IN_PROGRESS","conclusion":""}`
 	legacy := `{"__typename":"StatusContext","context":"ci/legacy","state":"SUCCESS"}`
@@ -133,6 +134,7 @@ func TestPlanMergeBindsTheFinalPR(t *testing.T) {
 // merge commit main holds; anything else is an unknown outcome, so a lost
 // merge result is read back on the next call, never recorded unverified.
 func TestPlanMergeReadsTheLandedResultBack(t *testing.T) {
+	t.Parallel()
 	lost := errors.New("connection reset by peer")
 	for name, c := range map[string]struct {
 		state string
@@ -158,6 +160,7 @@ func TestPlanMergeReadsTheLandedResultBack(t *testing.T) {
 }
 
 func TestPlanMergeRefusesAnUnboundRequest(t *testing.T) {
+	t.Parallel()
 	for name, edit := range map[string]func(*PlanMerge){
 		"head not the tip": func(p *PlanMerge) { p.Tip = offTip },
 		"short tip":        func(p *PlanMerge) { p.Tip = "abc" },
@@ -175,6 +178,7 @@ func TestPlanMergeRefusesAnUnboundRequest(t *testing.T) {
 }
 
 func TestPlanMergeFailuresAreErrors(t *testing.T) {
+	t.Parallel()
 	auth := errors.New("gh: authentication required")
 	for name, g := range map[string]*planGH{
 		"default branch": {ghFake: ghFake{view: planPRView(t, "OPEN", reviewed, green, nil), fail: map[string]error{"repo view": auth}}},
@@ -188,6 +192,7 @@ func TestPlanMergeFailuresAreErrors(t *testing.T) {
 }
 
 func TestMergeOpParsesAPlanBinding(t *testing.T) {
+	t.Parallel()
 	h := newHome(t, "mac")
 	g := &planGH{ghFake: ghFake{view: planPRView(t, "OPEN", reviewed, green, nil), behind: "0"}}
 	base := []string{"merge", "--json", "--repo", "o/r", "--pr", "42", "--head", reviewed, "--method", "squash"}

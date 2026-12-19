@@ -10,6 +10,7 @@ import (
 )
 
 func TestReviewAuditListsTheOriginalCommitsOfASquashedPR(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git is not installed")
 	}

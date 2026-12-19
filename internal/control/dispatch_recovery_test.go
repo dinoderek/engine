@@ -31,6 +31,7 @@ func coordinatorSaid(st records, item, text string) []Update {
 // setup does, so placement avoids its pair, and tells the task's thread;
 // applied again, it changes nothing.
 func TestReassignEndsAReservedDispatchOnce(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	task, at := coordinated(t, s)
 	refuse(t, s, Refusal{Attempt: at.ID, Version: task.Version, Reason: "a window is open", Cause: "transient"})
@@ -58,6 +59,7 @@ func TestReassignEndsAReservedDispatchOnce(t *testing.T) {
 
 // A reserved dispatch that was never refused is reassigned as reassigned.
 func TestAReassignedReservationNamesRecovery(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	task, at := coordinated(t, s)
 	got, err := s.Reassign(at.ID, at.RunID, task.Version, "it stayed reserved without launching")
@@ -70,6 +72,7 @@ func TestAReassignedReservationNamesRecovery(t *testing.T) {
 // operator's stop or move, a version, run or attempt it did not see, a
 // planner's dispatch, and a plan no longer coordinated.
 func TestReassignRefusesWhatMayHaveLaunched(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	task, at := coordinated(t, s)
 	if _, err := s.Reassign("a99", at.RunID, task.Version, "x"); err == nil || !strings.Contains(err.Error(), "unknown execution") {
@@ -113,6 +116,7 @@ func TestReassignRefusesWhatMayHaveLaunched(t *testing.T) {
 // changes nothing. A started attempt, and one the operator's move ends,
 // is refused.
 func TestEndUnlaunchedEndsAReservedDispatchAsVanishedOnce(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	task, at := coordinated(t, s)
 	got, err := s.EndUnlaunched(at.ID, at.RunID, "host devbox showed nothing")
@@ -156,6 +160,7 @@ func TestEndUnlaunchedEndsAReservedDispatchAsVanishedOnce(t *testing.T) {
 // While recovery handles an attempt's refusals, its 30-minute notice waits;
 // once it no longer does, the next refusal posts it, once.
 func TestARecoveredRefusalPostsNoNoticeUntilRecoveryLetsGo(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	task, at := coordinated(t, s)
 	start := s.now()
@@ -176,6 +181,7 @@ func TestARecoveredRefusalPostsNoNoticeUntilRecoveryLetsGo(t *testing.T) {
 // A wait recovery handles is recorded but never asked about; once recovery
 // lets it go, it is asked about at once, from when it began.
 func TestARecoveredWaitIsRecordedButNotAskedAbout(t *testing.T) {
+	t.Parallel()
 	s, tasks, now := refusing(t)
 	t1 := tasks[0].ID
 	read := refusedOn(t1)

@@ -37,6 +37,7 @@ func reviewing(t *testing.T) (Service, Item, Actor, *time.Time) {
 }
 
 func TestASubmittedRoundIsStoredWithItsFindings(t *testing.T) {
+	t.Parallel()
 	s, task, a, now := reviewing(t)
 	got := call(t, s, a, submitted(task.ID, 1, reviewHead, twoFindings)).Review
 	want := ReviewRound{ID: got.ID, Repo: task.Repo, Plan: task.Plan, Task: task.ID, Attempt: a.Attempt, Round: 1, Reason: "initial",
@@ -62,6 +63,7 @@ func TestASubmittedRoundIsStoredWithItsFindings(t *testing.T) {
 }
 
 func TestARepeatedSubmitReturnsTheStoredRoundAtAnyAge(t *testing.T) {
+	t.Parallel()
 	s, task, a, now := reviewing(t)
 	first := call(t, s, a, submitted(task.ID, 1, reviewHead, twoFindings)).Review
 	// A new request key, another report: the key's round, as stored.
@@ -92,6 +94,7 @@ func TestARepeatedSubmitReturnsTheStoredRoundAtAnyAge(t *testing.T) {
 }
 
 func TestAnUnparsedRoundTakesOnlyItsFindingsFromAValidResubmit(t *testing.T) {
+	t.Parallel()
 	s, task, a, now := reviewing(t)
 	broken := "Verdict: CHANGES_REQUESTED\n\nThe nil check is missing in a.go."
 	first := call(t, s, a, submitted(task.ID, 1, reviewHead, broken)).Review
@@ -123,6 +126,7 @@ func TestAnUnparsedRoundTakesOnlyItsFindingsFromAValidResubmit(t *testing.T) {
 }
 
 func TestASubmitIsTheTasksOwnExecutionsAndComplete(t *testing.T) {
+	t.Parallel()
 	s, task, a, now := reviewing(t)
 	other, b, _ := inReview(t, s, readTx(s).item(task.Repo), readTx(s).item(task.Plan))
 	reject(t, s, op, submitted(task.ID, 1, reviewHead, twoFindings), 403)
@@ -168,6 +172,7 @@ func TestASubmitIsTheTasksOwnExecutionsAndComplete(t *testing.T) {
 }
 
 func TestEachRoundShowsTheRoundThatFollowedIt(t *testing.T) {
+	t.Parallel()
 	s, task, a, _ := reviewing(t)
 	call(t, s, a, submitted(task.ID, 1, reviewHead, twoFindings))
 	second := submitted(task.ID, 2, sha('3'), fenced(VerdictApproved, "[]"))
@@ -181,6 +186,7 @@ func TestEachRoundShowsTheRoundThatFollowedIt(t *testing.T) {
 }
 
 func TestReviewRecordsSurviveReopenAndRetention(t *testing.T) {
+	t.Parallel()
 	s, task, a, now := reviewing(t)
 	round := call(t, s, a, submitted(task.ID, 1, reviewHead, twoFindings)).Review
 	call(t, s, a, disposed(round.ID, ReviewDisposition{Findings: []FindingDisposition{
@@ -201,6 +207,7 @@ func TestReviewRecordsSurviveReopenAndRetention(t *testing.T) {
 }
 
 func TestADatabaseWithoutReviewOrTimelineTablesGainsThemAndKeepsItsRecords(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "control.db")
 	s := Service{Store: openAt(t, path), Now: fixtureNow}
 	task, a, _ := reviewed(t, s)
@@ -236,6 +243,7 @@ func readTx(s Service) *Tx {
 // A task's reviews read returns every report whole: the report limit keeps
 // thirty full-length rounds within a response's limit.
 func TestThirtyFullRoundsFitOneReviewsRead(t *testing.T) {
+	t.Parallel()
 	rounds := make([]ReviewRound, 30)
 	for i := range rounds {
 		rounds[i] = ReviewRound{ID: "v1", Task: "t1", Attempt: "a1", Base: reviewBase, Head: reviewHead,

@@ -36,6 +36,7 @@ func plannerDies(t *testing.T, s Service, plan Item, tail string) (Attempt, Item
 }
 
 func TestAPlannerThatWroteNoTaskIsStartedAgainOnceThenCoordinationStops(t *testing.T) {
+	t.Parallel()
 	s := ticking(service(t))
 	_, plan := coordinatedPlan(t, s)
 	at, plan := plannerDies(t, s, plan, "trust this folder?")
@@ -53,6 +54,7 @@ func TestAPlannerThatWroteNoTaskIsStartedAgainOnceThenCoordinationStops(t *testi
 }
 
 func TestAPlannerThatWroteATaskOrDiedAtALimitEndsVanished(t *testing.T) {
+	t.Parallel()
 	s := ticking(service(t))
 	_, plan := coordinatedPlan(t, s)
 	current := *call(t, s, op, Request{Op: "get", ID: plan.ID}).Item
@@ -72,6 +74,7 @@ func TestAPlannerThatWroteATaskOrDiedAtALimitEndsVanished(t *testing.T) {
 }
 
 func TestAPlannerThatWroteTasksResumesUntilTheCapThenCoordinationStops(t *testing.T) {
+	t.Parallel()
 	s := ticking(service(t))
 	_, plan := coordinatedPlan(t, s)
 	newTask(t, s, plan.Repo, plan.ID)
@@ -92,6 +95,7 @@ func TestAPlannerThatWroteTasksResumesUntilTheCapThenCoordinationStops(t *testin
 }
 
 func TestAPlannerThatWroteTasksAndDiedWhileStoppedIsUncounted(t *testing.T) {
+	t.Parallel()
 	s := ticking(service(t))
 	_, plan := coordinatedPlan(t, s)
 	newTask(t, s, plan.Repo, plan.ID)
@@ -112,6 +116,7 @@ func TestAPlannerThatWroteTasksAndDiedWhileStoppedIsUncounted(t *testing.T) {
 // A planner lost in a host-wide loss counts toward neither the early-death
 // strikes nor the crash cap, with or without a task.
 func TestAPlannerLostInAHostWideLossCountsNothing(t *testing.T) {
+	t.Parallel()
 	s := ticking(service(t))
 	_, plan := coordinatedPlan(t, s)
 	lose := func() Attempt {

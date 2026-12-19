@@ -10,6 +10,7 @@ import (
 func externalPR(slug string) string { return fmt.Sprintf("https://github.com/%s/pull/%d", slug, 42) }
 
 func TestExternalCompletionPreservesGraphAndUnblocksDependent(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo, plan := repoPlan(t, s)
 	task := newTask(t, s, repo.ID, plan.ID)
@@ -39,6 +40,7 @@ func TestExternalCompletionPreservesGraphAndUnblocksDependent(t *testing.T) {
 }
 
 func TestExternalCompletionValidationIsAtomic(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name, state, attemptState, role, pr string
 		version, status                     int
@@ -83,6 +85,7 @@ func TestExternalCompletionValidationIsAtomic(t *testing.T) {
 }
 
 func TestExternalCompletionInactiveStatesAndQuestions(t *testing.T) {
+	t.Parallel()
 	for _, want := range []string{"todo", "failed"} {
 		t.Run(want, func(t *testing.T) {
 			s := service(t)
@@ -118,6 +121,7 @@ func TestExternalCompletionInactiveStatesAndQuestions(t *testing.T) {
 }
 
 func TestExternalCompletionIgnoresItsPlansQuestion(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo, plan := repoPlan(t, s)
 	task := newTask(t, s, repo.ID, plan.ID)
@@ -129,6 +133,7 @@ func TestExternalCompletionIgnoresItsPlansQuestion(t *testing.T) {
 }
 
 func TestCompletionPR(t *testing.T) {
+	t.Parallel()
 	good := externalPR("owner/demo")
 	for _, raw := range []string{"", "https://%", "http" + good[5:], good + "/", good + "?q=x", good + "#fragment", good + "/files", externalPR("other/repo"), fmt.Sprintf("https://github.com/owner/demo/pull/%d", 0), fmt.Sprintf("https://github.com/owner/demo/pull/+%d", 42), fmt.Sprintf("https://user@github.com/owner/demo/pull/%d", 42), fmt.Sprintf("https://github.com:443/owner/demo/pull/%d", 42)} {
 		if completionPR(raw, "owner/demo") {

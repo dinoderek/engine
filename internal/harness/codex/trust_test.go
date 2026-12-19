@@ -37,6 +37,7 @@ func trustTable(dir string) string {
 // Trust appends a table for the folder and keeps every other line; untrust
 // takes it out again, leaving the file as it was.
 func TestTrustFolder(t *testing.T) {
+	t.Parallel()
 	config := writeConfig(t, codexConfig)
 	if err := TrustFolder(config, "/w/engine-r-7"); err != nil {
 		t.Fatal(err)
@@ -62,6 +63,7 @@ func TestTrustFolder(t *testing.T) {
 
 // Untrusting one folder leaves the others, and Name's tables after it.
 func TestUntrustCodexFolderLeavesTheRest(t *testing.T) {
+	t.Parallel()
 	config := writeConfig(t, codexConfig)
 	for _, dir := range []string{"/w/a", "/w/b"} {
 		if err := TrustFolder(config, dir); err != nil {
@@ -84,6 +86,7 @@ func TestUntrustCodexFolderLeavesTheRest(t *testing.T) {
 // A table Name wrote for the folder, with either quoting, is replaced, not
 // repeated.
 func TestTrustCodexFolderReplacesAnEarlierTable(t *testing.T) {
+	t.Parallel()
 	for _, header := range []string{`[projects."/w/a"]`, `[projects.'/w/a']`} {
 		config := writeConfig(t, header+"\ntrust_level = \"untrusted\"\n\n[x]\ny = 1\n")
 		if err := TrustFolder(config, "/w/a"); err != nil {
@@ -98,6 +101,7 @@ func TestTrustCodexFolderReplacesAnEarlierTable(t *testing.T) {
 // A folder reached through a link is trusted by both paths, and untrusted
 // by both.
 func TestTrustCodexFolderAddsTheResolvedPath(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	real := filepath.Join(root, "real")
 	if err := os.MkdirAll(real, 0o755); err != nil {
@@ -122,6 +126,7 @@ func TestTrustCodexFolderAddsTheResolvedPath(t *testing.T) {
 
 // A missing file is created by trust, and left missing by untrust.
 func TestCodexFolderTrustMissingFile(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	config := filepath.Join(dir, "config.toml")
 	if err := UntrustFolder(config, "/w/a"); err != nil {
@@ -140,6 +145,7 @@ func TestCodexFolderTrustMissingFile(t *testing.T) {
 
 // A symlinked config.toml is edited at its target.
 func TestTrustCodexFolderFollowsASymlinkedFile(t *testing.T) {
+	t.Parallel()
 	target := writeConfig(t, codexConfig)
 	config := filepath.Join(t.TempDir(), "config.toml")
 	if err := os.Symlink(target, config); err != nil {
@@ -157,6 +163,7 @@ func TestTrustCodexFolderFollowsASymlinkedFile(t *testing.T) {
 }
 
 func TestCodexFolderTrustRetriesWhenTheFileChanges(t *testing.T) {
+	t.Parallel()
 	config := writeConfig(t, codexConfig)
 	add := func(text string, keys []string) string { return text + "# " + keys[0] + "\n" }
 	if err := editConfig(config, "/w/a", writerFor(t, editAttempts-1), add); err != nil {

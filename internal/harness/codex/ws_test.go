@@ -78,6 +78,7 @@ func newWSPair(t *testing.T) (*websocket.Conn, *websocket.Conn) {
 }
 
 func TestDialDaemonExchangesMessagesAtRPC(t *testing.T) {
+	t.Parallel()
 	c, peer := newWSPair(t)
 	ctx := context.Background()
 	big := bytes.Repeat([]byte("y"), 1<<20) // past the library's default limit
@@ -97,6 +98,7 @@ func TestDialDaemonExchangesMessagesAtRPC(t *testing.T) {
 }
 
 func TestDialDaemonFailsOnARefusedUpgrade(t *testing.T) {
+	t.Parallel()
 	for name, handler := range map[string]http.HandlerFunc{
 		"not an upgrade": func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "ok") },
 		"not found":      http.NotFound,
@@ -111,6 +113,7 @@ func TestDialDaemonFailsOnARefusedUpgrade(t *testing.T) {
 }
 
 func TestDialDaemonFailsOnAnUnreadableReply(t *testing.T) {
+	t.Parallel()
 	client, server := net.Pipe()
 	defer func() { _ = client.Close() }()
 	go func() {
@@ -126,6 +129,7 @@ func TestDialDaemonFailsOnAnUnreadableReply(t *testing.T) {
 // The daemon pings while a reply is pending; an unanswered ping would let it
 // drop the connection.
 func TestRPCAnswersPingsWhileWaiting(t *testing.T) {
+	t.Parallel()
 	c, peer := newWSPair(t)
 	ctx := context.Background()
 	go func() {
@@ -147,6 +151,7 @@ func TestRPCAnswersPingsWhileWaiting(t *testing.T) {
 }
 
 func TestRPCEndsWithItsContext(t *testing.T) {
+	t.Parallel()
 	c, peer := newWSPair(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	go func() {
@@ -161,6 +166,7 @@ func TestRPCEndsWithItsContext(t *testing.T) {
 }
 
 func TestStreamConnClosesBothEnds(t *testing.T) {
+	t.Parallel()
 	r, w := &closeRecorder{}, &closeRecorder{}
 	s := &streamConn{r: r, w: w}
 	if err := s.Close(); err != nil || !r.closed || !w.closed {
@@ -176,6 +182,7 @@ type closeRecorder struct {
 func (c *closeRecorder) Close() error { c.closed = true; return nil }
 
 func TestCodexDaemonRunsTheProxyInTheHome(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	bin := dir + "/codex"
 	// The fake proxy records its arguments and home, reads the upgrade
@@ -200,6 +207,7 @@ func TestCodexDaemonRunsTheProxyInTheHome(t *testing.T) {
 }
 
 func TestCodexDaemonEndsAtTheDeadline(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	bin := dir + "/codex"
 	// The proxy never answers, and its child keeps the pipe open after the

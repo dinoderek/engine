@@ -7,6 +7,7 @@ import "testing"
 func refText(repo, number string) string { return repo + "#" + number }
 
 func TestParseRef(t *testing.T) {
+	t.Parallel()
 	text := refText("own/repo", "21")
 	ref, err := ParseRef(text)
 	if err != nil || ref != (Ref{"own/repo", 21}) || ref.String() != text {

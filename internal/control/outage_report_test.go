@@ -23,6 +23,7 @@ func outageReport() OutageReport {
 // The report is recorded as one closed server incident that recovery
 // status lists with its rounds and actions; a resend replays it.
 func TestAnOutageReportRecordsOneClosedServerIncident(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	rep := outageReport()
 	first := call(t, s, op, Request{Op: "outage-report", Key: "outage/1", Outage: &rep}).Incident
@@ -51,6 +52,7 @@ func TestAnOutageReportRecordsOneClosedServerIncident(t *testing.T) {
 // Only the operator reports an outage, only outage-report takes one, and a
 // report missing a part, over a bound or with an action in flight is refused.
 func TestAnOutageReportIsChecked(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	rep := outageReport()
 	reject(t, s, coord, Request{Op: "outage-report", Outage: &rep}, 403)

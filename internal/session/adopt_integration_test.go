@@ -38,6 +38,7 @@ func ownFixture(t *testing.T) (Repos, Clone, Worktree, string) {
 }
 
 func TestCreateWorktreeAdoptsTheTasksOwnLocalBranch(t *testing.T) {
+	t.Parallel()
 	r, clone, first, commit := ownFixture(t)
 	mustGit(t, clone.Path, "worktree", "remove", first.Path)
 	// The next attempt is no resume to the coordinator: the first never
@@ -62,6 +63,7 @@ func TestCreateWorktreeAdoptsTheTasksOwnLocalBranch(t *testing.T) {
 }
 
 func TestCreateWorktreeAdoptsTheTasksOwnWorktreeWithChanges(t *testing.T) {
+	t.Parallel()
 	r, clone, first, commit := ownFixture(t)
 	if err := os.WriteFile(filepath.Join(first.Path, "draft.txt"), []byte("half done"), 0o644); err != nil {
 		t.Fatal(err)
@@ -79,6 +81,7 @@ func TestCreateWorktreeAdoptsTheTasksOwnWorktreeWithChanges(t *testing.T) {
 }
 
 func TestCreateWorktreeRefusesAnUnmarkedBranch(t *testing.T) {
+	t.Parallel()
 	r, clone, first, _ := ownFixture(t)
 	mustGit(t, clone.Path, "worktree", "remove", first.Path)
 	mustGit(t, clone.Path, "config", "--unset", "branch.engine/r-5.engineRun")
@@ -95,6 +98,7 @@ func TestCreateWorktreeRefusesAnUnmarkedBranch(t *testing.T) {
 }
 
 func TestCreateWorktreeFollowsOriginOnlyWhenTheOwnBranchIsBehind(t *testing.T) {
+	t.Parallel()
 	remote, r, clone, _ := resumeFixture(t, "")
 	first, err := r.CreateWorktree(clone, 5, true, "r-5-a1")
 	if err != nil {
@@ -147,6 +151,7 @@ func ownOnOrigin(t *testing.T) (Repos, Clone, Worktree) {
 }
 
 func TestCreateWorktreeRefusesAnOwnBranchThatDivergedFromOrigin(t *testing.T) {
+	t.Parallel()
 	r, clone, first := ownOnOrigin(t)
 	var takenErr *BranchTakenError
 	// The worktree it left, and the branch without it, are both refused.
@@ -160,6 +165,7 @@ func TestCreateWorktreeRefusesAnOwnBranchThatDivergedFromOrigin(t *testing.T) {
 }
 
 func TestCreateWorktreeRefusesAChangedOwnWorktreeBehindOrigin(t *testing.T) {
+	t.Parallel()
 	remote, r, clone, _ := resumeFixture(t, "")
 	first, err := r.CreateWorktree(clone, 5, true, "r-5-a1")
 	if err != nil {
@@ -179,6 +185,7 @@ func TestCreateWorktreeRefusesAChangedOwnWorktreeBehindOrigin(t *testing.T) {
 }
 
 func TestRemoveWorktreeKeepsAnAdoptedBranchTheReposReleaseDeleted(t *testing.T) {
+	t.Parallel()
 	r, clone, first, commit := ownFixture(t)
 	mustGit(t, clone.Path, "worktree", "remove", first.Path)
 	wt, err := r.CreateWorktree(clone, 5, false, "r-5-a2")
@@ -189,7 +196,7 @@ func TestRemoveWorktreeKeepsAnAdoptedBranchTheReposReleaseDeleted(t *testing.T) 
 	// branch, as a spawn's undo would run it.
 	release := "#!/bin/sh\n[ $# -eq 0 ] && { echo 'usage: dev worktree release <branch>'; exit 2; }\n" +
 		"git worktree remove --force \"" + wt.Path + "\" && git branch -D \"$3\"\n"
-	if err := os.WriteFile(filepath.Join(clone.Path, "dev"), []byte(release), 0o755); err != nil {
+	if err := writeExec(filepath.Join(clone.Path, "dev"), []byte(release), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	if err := r.RemoveWorktree(clone, wt); err != nil {
@@ -219,6 +226,7 @@ func lockOf(t *testing.T, path string) string {
 }
 
 func TestCreateWorktreeRemovesAStaleIndexLockOnAdopt(t *testing.T) {
+	t.Parallel()
 	r, clone, first, commit := ownFixture(t)
 	mustGit(t, clone.Path, "worktree", "remove", first.Path)
 	// The lock is at the worktree's git dir; a reboot left it, and no process has it open.
@@ -243,6 +251,7 @@ func TestCreateWorktreeRemovesAStaleIndexLockOnAdopt(t *testing.T) {
 }
 
 func TestCreateWorktreeKeepsALockAProcessHoldsAndReportsIt(t *testing.T) {
+	t.Parallel()
 	r, clone, first, _ := ownFixture(t)
 	lock := lockOf(t, first.Path)
 	// This process holds the lock open, as a running git would.

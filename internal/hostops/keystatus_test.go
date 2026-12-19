@@ -15,6 +15,7 @@ import (
 )
 
 func TestStatusAdvertisesOnlyLocalKeyReadiness(t *testing.T) {
+	t.Parallel()
 	h := newHome(t, "mac")
 	key := keyedHome(t, h)
 	d := Deps{Home: h.dir, Tmux: (&tmuxFake{}).tmux()}
@@ -53,6 +54,7 @@ func assertKeyStatus(t *testing.T, st Status, home string, ready bool, reason st
 }
 
 func TestControlSpawnSanitizesReadinessLostAfterStatus(t *testing.T) {
+	t.Parallel()
 	h := newHome(t, "mac")
 	key := keyedHome(t, h)
 	cloneGit := filepath.Join(h.dir, session.ControlReposDir, "o", "r", ".git")
@@ -87,6 +89,7 @@ func TestControlSpawnSanitizesReadinessLostAfterStatus(t *testing.T) {
 }
 
 func TestHostStatusShowsKeyedTurnRejectionWithoutProviderText(t *testing.T) {
+	t.Parallel()
 	h := newHome(t, "mac")
 	keyedHome(t, h)
 	at := fixedNow()
@@ -128,6 +131,7 @@ func TestHostStatusShowsKeyedTurnRejectionWithoutProviderText(t *testing.T) {
 }
 
 func TestStatusDoesNotForwardKeyedScreensBeforeTurnClassification(t *testing.T) {
+	t.Parallel()
 	h := newHome(t, "mac")
 	at := fixedNow()
 	writeRun(t, h, session.Record{RunID: "r-1-a", Name: "r-1", Harness: Codex, Spawned: at, APIKeyName: "k"})
@@ -139,6 +143,7 @@ func TestStatusDoesNotForwardKeyedScreensBeforeTurnClassification(t *testing.T) 
 }
 
 func TestGoneKeyedRunAdvertisesItsStoredQuotaFailure(t *testing.T) {
+	t.Parallel()
 	h := newHome(t, "mac")
 	keyedHome(t, h)
 	at := fixedNow()

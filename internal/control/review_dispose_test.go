@@ -24,6 +24,7 @@ func approvedWithOptional(t *testing.T, s Service, task Item, a Actor) (ReviewRo
 }
 
 func TestADispositionIsStoredOnceAndShownOnEachFinding(t *testing.T) {
+	t.Parallel()
 	s, task, a, now := reviewing(t)
 	first, _ := approvedWithOptional(t, s, task, a)
 	d := ReviewDisposition{Findings: []FindingDisposition{
@@ -56,6 +57,7 @@ func TestADispositionIsStoredOnceAndShownOnEachFinding(t *testing.T) {
 }
 
 func TestADispositionCoversEachFindingOfItsRound(t *testing.T) {
+	t.Parallel()
 	s, task, a, _ := reviewing(t)
 	first, second := approvedWithOptional(t, s, task, a)
 	both := func(edit func([]FindingDisposition)) Request {
@@ -95,6 +97,7 @@ func TestADispositionCoversEachFindingOfItsRound(t *testing.T) {
 }
 
 func TestAnApprovedRoundsAttestationGrowsOnlyByNewCommits(t *testing.T) {
+	t.Parallel()
 	s, task, a, _ := reviewing(t)
 	first, second := approvedWithOptional(t, s, task, a)
 	optional := second.ID + ".1"

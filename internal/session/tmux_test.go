@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 // fake is a Runner that records every call as one line and answers by the
@@ -45,7 +46,8 @@ func newFake(t *testing.T) (*Tmux, *fake) {
 	f.answer("new-session", "@0 %0\n", nil)
 	f.answer("split-window", "%1\n", nil)
 	f.answer("new-window", "@1 %2\n", nil)
-	return &Tmux{Run: f.run, Bin: "tmux"}, f
+	// The respawn retry's wait is a fixed pause; a fake server needs none.
+	return &Tmux{Run: f.run, Bin: "tmux", Sleep: func(time.Duration) {}}, f
 }
 
 func window(t *testing.T) Window {
@@ -55,6 +57,7 @@ func window(t *testing.T) Window {
 }
 
 func TestOpenCreatesTheSessionWithItsFirstWindow(t *testing.T) {
+	t.Parallel()
 	tm, f := newFake(t)
 	w := window(t)
 	got, err := tm.Open(w)
@@ -88,6 +91,7 @@ func TestOpenCreatesTheSessionWithItsFirstWindow(t *testing.T) {
 }
 
 func TestOpenAddsAWindowToTheRunningSession(t *testing.T) {
+	t.Parallel()
 	tm, f := newFake(t)
 	f.answer("has-session", "", nil)
 	f.answer("list-windows", "@0 %0 0 other-1\n", nil)
@@ -110,6 +114,7 @@ func TestOpenAddsAWindowToTheRunningSession(t *testing.T) {
 }
 
 func TestOpenRefusesAnExistingName(t *testing.T) {
+	t.Parallel()
 	tm, f := newFake(t)
 	f.answer("has-session", "", nil)
 	f.answer("list-windows", "@0 %0 0 boga3-412\n", nil)
@@ -123,6 +128,7 @@ func TestOpenRefusesAnExistingName(t *testing.T) {
 }
 
 func TestOpenSurvivesACreateRace(t *testing.T) {
+	t.Parallel()
 	tm, f := newFake(t)
 	answers := []error{noSession, nil}
 	f.answers["has-session"] = func() (string, error) {
@@ -140,6 +146,7 @@ func TestOpenSurvivesACreateRace(t *testing.T) {
 }
 
 func TestOpenReportsACreateFailureWhenNoSessionExists(t *testing.T) {
+	t.Parallel()
 	tm, f := newFake(t)
 	f.answer("new-session", "", &ExitError{Command: "tmux new-session", Code: 1, Stderr: "boom"})
 	if _, err := tm.Open(window(t)); err == nil || !strings.Contains(err.Error(), "boom") {
@@ -160,6 +167,7 @@ func newFakeWith(t *testing.T, sub, out string, err error) *Tmux {
 }
 
 func TestOpenRejectsUnparsableIDs(t *testing.T) {
+	t.Parallel()
 	tm, f := newFake(t)
 	f.answer("new-session", "garbage\n", nil)
 	if _, err := tm.Open(window(t)); err == nil || !strings.Contains(err.Error(), "garbage") {
@@ -168,6 +176,7 @@ func TestOpenRejectsUnparsableIDs(t *testing.T) {
 }
 
 func TestOpenKillsTheWindowWhenConfiguringFails(t *testing.T) {
+	t.Parallel()
 	for _, sub := range []string{"set-option", "split-window", "kill-pane", "pipe-pane", "respawn-pane"} {
 		tm, f := newFake(t)
 		f.answer(sub, "", &ExitError{Command: "tmux " + sub, Code: 1, Stderr: "bad"})
@@ -182,6 +191,7 @@ func TestOpenKillsTheWindowWhenConfiguringFails(t *testing.T) {
 }
 
 func TestOpenFailsWhenTmuxCannotRun(t *testing.T) {
+	t.Parallel()
 	tm, f := newFake(t)
 	f.answer("has-session", "", errors.New("executable file not found"))
 	if _, err := tm.Open(window(t)); err == nil || !strings.Contains(err.Error(), "not found") {
@@ -190,6 +200,7 @@ func TestOpenFailsWhenTmuxCannotRun(t *testing.T) {
 }
 
 func TestOpenValidatesTheWindow(t *testing.T) {
+	t.Parallel()
 	good := window(t)
 	file := filepath.Join(t.TempDir(), "f")
 	if err := os.WriteFile(file, nil, 0o600); err != nil {
@@ -229,6 +240,7 @@ func TestOpenValidatesTheWindow(t *testing.T) {
 }
 
 func TestSocketSelectsAPrivateServer(t *testing.T) {
+	t.Parallel()
 	tm, f := newFake(t)
 	tm.Socket = "private"
 	if _, err := tm.HasSession(); err != nil && !errors.As(err, new(*ExitError)) {
@@ -240,6 +252,7 @@ func TestSocketSelectsAPrivateServer(t *testing.T) {
 }
 
 func TestHasSession(t *testing.T) {
+	t.Parallel()
 	tm, f := newFake(t)
 	if ok, err := tm.HasSession(); ok || err != nil {
 		t.Errorf("no session: %v, %v", ok, err)
@@ -255,6 +268,7 @@ func TestHasSession(t *testing.T) {
 }
 
 func TestWindowsAndHasWindow(t *testing.T) {
+	t.Parallel()
 	tm, f := newFake(t)
 	if got, err := tm.Windows(); got != nil || err != nil {
 		t.Errorf("no session: %v, %v", got, err)
@@ -288,6 +302,7 @@ func TestWindowsAndHasWindow(t *testing.T) {
 }
 
 func TestEscapeArg(t *testing.T) {
+	t.Parallel()
 	for in, want := range map[string]string{
 		"echo hi":           "echo hi",
 		"echo hi;":          `echo hi\;`,
@@ -302,6 +317,7 @@ func TestEscapeArg(t *testing.T) {
 }
 
 func TestShellQuoteAndFormatEscape(t *testing.T) {
+	t.Parallel()
 	if got := shellQuote("it's"); got != `'it'\''s'` {
 		t.Errorf("got %s", got)
 	}
@@ -311,6 +327,7 @@ func TestShellQuoteAndFormatEscape(t *testing.T) {
 }
 
 func TestExitErrorMessage(t *testing.T) {
+	t.Parallel()
 	e := &ExitError{Command: "tmux x", Code: 2, Stderr: " oops \n"}
 	if got := e.Error(); got != "tmux x: exit status 2: oops" {
 		t.Errorf("got %q", got)
@@ -321,6 +338,7 @@ func TestExitErrorMessage(t *testing.T) {
 }
 
 func TestExecReportsExitsAndMissingBinaries(t *testing.T) {
+	t.Parallel()
 	out, err := Exec("sh", "-c", "echo out; echo err >&2; exit 3")
 	var exit *ExitError
 	if !errors.As(err, &exit) || exit.Code != 3 || strings.TrimSpace(exit.Stderr) != "err" || strings.TrimSpace(out) != "out" {
@@ -335,6 +353,7 @@ func TestExecReportsExitsAndMissingBinaries(t *testing.T) {
 }
 
 func TestNewUsesTheDefaultServer(t *testing.T) {
+	t.Parallel()
 	tm := New()
 	if tm.Bin != "tmux" || tm.Socket != "" || tm.Run == nil {
 		t.Errorf("got %+v", tm)
@@ -342,6 +361,7 @@ func TestNewUsesTheDefaultServer(t *testing.T) {
 }
 
 func TestExitCodes(t *testing.T) {
+	t.Parallel()
 	tm, f := newFake(t)
 	if codes, err := tm.ExitCodes(); err != nil || codes != nil {
 		t.Errorf("no session: %v, %v", codes, err)

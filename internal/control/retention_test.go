@@ -44,6 +44,7 @@ func receiptCount(t *testing.T, s Service) int {
 func receiptKey(key string) string { return fingerprint([]string{op.Name, op.Attempt, key}) }
 
 func TestAReceiptIsDeletedSevenDaysAfterItWasWritten(t *testing.T) {
+	t.Parallel()
 	s, now := retentionClock(t)
 	_, plan := repoPlan(t, s)
 	call(t, s, op, Request{Op: "say", ID: plan.ID, Body: "old", Key: "old"})
@@ -63,6 +64,7 @@ func TestAReceiptIsDeletedSevenDaysAfterItWasWritten(t *testing.T) {
 }
 
 func TestARetryWithinSevenDaysReturnsTheStoredResponse(t *testing.T) {
+	t.Parallel()
 	s, now := retentionClock(t)
 	_, plan := repoPlan(t, s)
 	first := call(t, s, op, Request{Op: "say", ID: plan.ID, Body: "once", Key: "k"})
@@ -75,6 +77,7 @@ func TestARetryWithinSevenDaysReturnsTheStoredResponse(t *testing.T) {
 }
 
 func TestAKeyReusedAfterItsReceiptIsDeletedIsANewRequest(t *testing.T) {
+	t.Parallel()
 	s, now := retentionClock(t)
 	_, plan := repoPlan(t, s)
 	first := call(t, s, op, Request{Op: "say", ID: plan.ID, Body: "once", Key: "k"})
@@ -88,6 +91,7 @@ func TestAKeyReusedAfterItsReceiptIsDeletedIsANewRequest(t *testing.T) {
 }
 
 func TestADispatchReceiptStaysUntilItsAttemptEnds(t *testing.T) {
+	t.Parallel()
 	s, now := retentionClock(t)
 	at := Attempt{ID: "a7", Item: "t3", State: "running", Host: "devbox"}
 	if err := s.Store.Write(bg, func(tx *Tx) error {
@@ -118,6 +122,7 @@ func TestADispatchReceiptStaysUntilItsAttemptEnds(t *testing.T) {
 }
 
 func TestASweepDeletesAtMostTheLimitOldestFirst(t *testing.T) {
+	t.Parallel()
 	s, now := retentionClock(t)
 	if err := s.Store.Write(bg, func(tx *Tx) error {
 		for i := range 5 {
@@ -140,6 +145,7 @@ func TestASweepDeletesAtMostTheLimitOldestFirst(t *testing.T) {
 }
 
 func TestOnlyAWriteSweepsReceipts(t *testing.T) {
+	t.Parallel()
 	s, now := retentionClock(t)
 	_, plan := repoPlan(t, s)
 	call(t, s, op, Request{Op: "say", ID: plan.ID, Body: "old", Key: "old"})
@@ -151,6 +157,7 @@ func TestOnlyAWriteSweepsReceipts(t *testing.T) {
 }
 
 func TestTheSweepReadsTheCreatedIndexNotEveryReceipt(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	rows, err := s.Store.writer.Query("EXPLAIN QUERY PLAN "+deleteExpiredReceipts, "2026-01-01T00:00:00.000Z", 100)
 	if err != nil {

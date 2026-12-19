@@ -8,6 +8,7 @@ import (
 )
 
 func TestTypeSendsTextThenEnter(t *testing.T) {
+	t.Parallel()
 	f := &fake{}
 	f.answer("display-message", "0\n", nil)
 	var slept time.Duration
@@ -23,6 +24,7 @@ func TestTypeSendsTextThenEnter(t *testing.T) {
 }
 
 func TestTypeLeavesCopyModeFirst(t *testing.T) {
+	t.Parallel()
 	f := &fake{}
 	f.answer("display-message", "1\n", nil)
 	tm := &Tmux{Run: f.run, Bin: "tmux", Sleep: func(time.Duration) {}}
@@ -35,6 +37,7 @@ func TestTypeLeavesCopyModeFirst(t *testing.T) {
 }
 
 func TestTypeFailures(t *testing.T) {
+	t.Parallel()
 	for _, sub := range []string{"display-message", "send-keys"} {
 		f := &fake{}
 		f.answer("display-message", "1\n", nil)
@@ -47,6 +50,7 @@ func TestTypeFailures(t *testing.T) {
 }
 
 func TestCaptureAndKill(t *testing.T) {
+	t.Parallel()
 	f := &fake{}
 	f.answer("capture-pane", "line one\nDo you want to proceed?\n\n\n", nil)
 	tm := &Tmux{Run: f.run, Bin: "tmux"}
@@ -64,6 +68,7 @@ func TestCaptureAndKill(t *testing.T) {
 }
 
 func TestInputLine(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, screen, text string
 		found              bool
@@ -88,6 +93,7 @@ func TestInputLine(t *testing.T) {
 }
 
 func TestSubmitSendsUnsentTextWithEnterAlone(t *testing.T) {
+	t.Parallel()
 	f := &fake{}
 	f.answer("capture-pane", "work\n────────\n❯ go on please\n────────\n", nil)
 	f.answer("display-message", "0\n", nil)
@@ -107,6 +113,7 @@ func TestSubmitSendsUnsentTextWithEnterAlone(t *testing.T) {
 }
 
 func TestSubmitTypesIntoAnEmptyInputLine(t *testing.T) {
+	t.Parallel()
 	for _, screen := range []string{"work\n────────\n❯ \n────────\n", "a screen with no input box\n"} {
 		f := &fake{}
 		f.answer("capture-pane", screen, nil)
@@ -129,6 +136,7 @@ func TestSubmitTypesIntoAnEmptyInputLine(t *testing.T) {
 }
 
 func TestSubmitFailures(t *testing.T) {
+	t.Parallel()
 	for _, sub := range []string{"capture-pane", "display-message", "send-keys"} {
 		f := &fake{}
 		f.answer("capture-pane", "────\n❯ continue\n", nil)

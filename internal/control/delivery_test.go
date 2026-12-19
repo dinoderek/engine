@@ -32,6 +32,7 @@ func taskAfter(t *testing.T, s Service, repo, plan string, deps ...string) Item 
 }
 
 func TestAPlanInheritsItsRepositorysDeliveryAndFreezesItsGates(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo := gatedRepo(t, s, DeliveryPlan)
 	plan := newPlan(t, s, repo.ID, "")
@@ -61,6 +62,7 @@ func TestAPlanInheritsItsRepositorysDeliveryAndFreezesItsGates(t *testing.T) {
 }
 
 func TestPlanDeliveryNeedsAGateContract(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo, _ := repoPlan(t, s)
 	reject(t, s, op, Request{Op: "create", Item: Item{Kind: "plan", Repo: repo.ID, Title: "Feature", Delivery: DeliveryPlan}}, 409)
@@ -82,6 +84,7 @@ func TestPlanDeliveryNeedsAGateContract(t *testing.T) {
 }
 
 func TestAGateContractIsTwoCommandsAndDistinctCheckNames(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo, plan := repoPlan(t, s)
 	for _, g := range []*GateContract{nil, {Full: "make test"}, {Focused: "make x"}, {Focused: "a\nb", Full: "make test"},
@@ -106,6 +109,7 @@ func lastUpdate(t *testing.T, s Service, id string) Update {
 }
 
 func TestDeliveryWritesAreVersionedAndReplayTheirReceipt(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo := gatedRepo(t, s, "")
 	plan := newPlan(t, s, repo.ID, "")
@@ -135,6 +139,7 @@ func TestDeliveryWritesAreVersionedAndReplayTheirReceipt(t *testing.T) {
 }
 
 func TestOnlyTheOperatorSetsDeliveryGatesOrABranch(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo := gatedRepo(t, s, "")
 	plan := newPlan(t, s, repo.ID, "")
@@ -174,6 +179,7 @@ func TestOnlyTheOperatorSetsDeliveryGatesOrABranch(t *testing.T) {
 }
 
 func TestAModeChangeKeepsEveryOtherFieldAndTheApproval(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo := gatedRepo(t, s, "")
 	other, _ := repoPlanIn(t, s, repo.ID)
@@ -226,6 +232,7 @@ func repoPlanIn(t *testing.T, s Service, repo string) (Item, Item) {
 }
 
 func TestAModeChangeIsRefusedAfterIntegrationOrWithWorkInFlight(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo := gatedRepo(t, s, DeliveryPlan)
 	plan := newPlan(t, s, repo.ID, "")
