@@ -111,6 +111,7 @@ func breakTrust(t *testing.T, h *opsHost) (mend func()) {
 // launched is ended by `engine attempt reconcile` with positional evidence,
 // and the task's next attempt runs.
 func TestAFailedLaunchLeavesNothingAndRelaunches(t *testing.T) {
+	t.Parallel()
 	f := newOpsFleet(t, "mac")
 	mac := f.hosts["mac"]
 	f.pass() // readiness
@@ -168,6 +169,7 @@ func TestAFailedLaunchLeavesNothingAndRelaunches(t *testing.T) {
 // a directory since removed is unready: placement puts the task on the
 // other host, and one note names the server and the command that restarts
 // it.
+// Serial: it sets HOME and changes the working directory.
 func TestTmuxRunsFromHomeAndADeadServerDirectoryIsSkipped(t *testing.T) {
 	home, elsewhere := t.TempDir(), t.TempDir()
 	log := filepath.Join(t.TempDir(), "tmux-dirs")
@@ -234,6 +236,7 @@ func (f *opsFleet) endEarly(h *opsHost, task control.Item, tail string) control.
 // as an early death and the task is dispatched again; a second early death
 // fails it, with both pane log tails in the notice.
 func TestAnEarlyDeathRetriesOnceThenFails(t *testing.T) {
+	t.Parallel()
 	f := newOpsFleet(t, "mac")
 	mac := f.hosts["mac"]
 	f.pass() // readiness
@@ -296,6 +299,7 @@ func probes(h *opsHost) int {
 // a fixed doctor is not probed again on the same head, and a new head on
 // main probes it again. A session starts with the host's PATH prefix.
 func TestAFailingReadinessProbeSkipsTheHostUntilANewHead(t *testing.T) {
+	t.Parallel()
 	f := newOpsFleet(t, "mac", "box")
 	mac, box := f.hosts["mac"], f.hosts["box"]
 	// box, first by name, is the host placement would otherwise pick.

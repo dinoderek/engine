@@ -60,6 +60,7 @@ func oomKilledScope(t *testing.T) string {
 // than a plain early death; engine host status lists the ended window. The
 // death counts as a plain early death: the task is dispatched again.
 func TestAnOOMKilledSessionScopeIsReportedAsAnOutOfMemoryDeath(t *testing.T) {
+	t.Parallel()
 	f := newOpsFleet(t, "box")
 	box := f.hosts["box"]
 	// systemd stamps the journal with the wall clock, which the pane log's

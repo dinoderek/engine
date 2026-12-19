@@ -21,7 +21,7 @@ The session supplies the server endpoint, credential file and attempt ID
 
 ## Planner
 
-Follow `plan.md`, "Breakdown". On a resumed attempt, reuse the cards
+Follow `cards.md`, "Breakdown". On a resumed attempt, reuse the cards
 `engine task list <plan>` shows.
 
 - **Two passes.** Create every card with `engine task create --repo <repo>

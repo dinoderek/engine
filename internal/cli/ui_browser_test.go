@@ -25,6 +25,7 @@ const screenshotsVar = "ENGINE_TEST_SCREENSHOTS"
 // acknowledges every message from the inbox (ui_inbox_test.go) and stops a
 // task, and moves a refused dispatch, from the plan view (ui_control_test.go).
 func TestDashboardInBrowser(t *testing.T) {
+	t.Parallel()
 	path, ok := findBrowser()
 	if !ok {
 		t.Skip("no Chromium-family browser is installed")

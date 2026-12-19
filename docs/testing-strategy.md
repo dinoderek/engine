@@ -19,6 +19,9 @@ a fake would assume the behaviour under test.
 - **A gate proves it fails.** Every check has a test that feeds it a
   violation and expects the failing exit code and message, and one that
   passes.
+- **Parallel unless the process is needed.** A test calls `t.Parallel()`
+  unless it sets the environment or working directory (`t.Setenv`,
+  `t.Chdir`), and then says why. Tests share no mutable package state.
 - **No network, no home directory.** Use `httptest`, and write only under
   `t.TempDir()`.
 - **Skip only for a missing tool.** A real-process test skips when its tool

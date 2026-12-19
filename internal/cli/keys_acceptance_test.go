@@ -17,6 +17,7 @@ import (
 )
 
 func TestNamedKeyEnrollmentAndRotationAcrossFleet(t *testing.T) {
+	t.Parallel()
 	f := newKeyedFleet(t)
 	f.checkKeyDeclaration()
 	for _, host := range []string{"devbox", "mac"} {
@@ -52,6 +53,7 @@ func (f *keyedFleet) keyStatusText(host string) string {
 }
 
 func TestNamedKeySmokeReportsRevocationWithoutAWindow(t *testing.T) {
+	t.Parallel()
 	f := newKeyedFleet(t)
 	f.provision("devbox", firstFleetKey, "enrolled", 0)
 	wantIn(t, f.keyStatusText("devbox"), fleetKeyName+" (codex): ready")
@@ -69,6 +71,7 @@ func TestNamedKeySmokeReportsRevocationWithoutAWindow(t *testing.T) {
 }
 
 func TestNamedKeyAndNormalLoginLaunchInTheSamePass(t *testing.T) {
+	t.Parallel()
 	f := newKeyedFleet(t)
 	f.provision("devbox", rotatedFleetKey, "enrolled", 0)
 	f.provision("mac", rotatedFleetKey, "enrolled", 0)

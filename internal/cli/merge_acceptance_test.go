@@ -47,6 +47,7 @@ func updateKinds(f *opsFleet, id string) []string {
 // on it, ready once the merge is done, gets no attempt until the operator
 // resolves the question.
 func TestAPlanQuestionBlocksOnlyNewDispatches(t *testing.T) {
+	t.Parallel()
 	f := newOpsFleet(t, "mac", "box")
 	asker, other := f.task("Pick a schema"), f.task("Add a flag")
 	waiting := f.task("Document the flag", other.ID)
@@ -81,6 +82,7 @@ func TestAPlanQuestionBlocksOnlyNewDispatches(t *testing.T) {
 // 409 carrying its own reason, which the CLI prints once and never retries;
 // once the window is dead the same command ends the attempt.
 func TestAttemptReconcileTakesPositionalEvidenceAndAHostRefusalIs409(t *testing.T) {
+	t.Parallel()
 	f := newOpsFleet(t, "mac", "box")
 	task := f.task("Add a flag")
 	f.passes(2)
@@ -114,6 +116,7 @@ func TestAttemptReconcileTakesPositionalEvidenceAndAHostRefusalIs409(t *testing.
 // waits: the merge is neither made nor refused, and the task stays in
 // review. Once the newer run passes, the PR merges.
 func TestAMergeWaitsForTheNewestCheckRunInsteadOfRefusing(t *testing.T) {
+	t.Parallel()
 	f := newOpsFleet(t, "mac", "box")
 	task := f.task("Add a flag")
 	f.passes(2)
@@ -148,6 +151,7 @@ func TestAMergeWaitsForTheNewestCheckRunInsteadOfRefusing(t *testing.T) {
 // number as the subject and the PR's body as the body; the branch's own
 // commit messages never reach it.
 func TestTheMergeCarriesThePRTitleAndBody(t *testing.T) {
+	t.Parallel()
 	f := newOpsFleet(t, "mac", "box")
 	task := f.task("Add a flag")
 	f.passes(2)
@@ -172,6 +176,7 @@ func TestTheMergeCarriesThePRTitleAndBody(t *testing.T) {
 // branch; a branch holding a commit that never reached the PR is kept, and
 // the operator gets one note naming it.
 func TestReleaseDeletesTheMergedBranchAndKeepsAnUnmergedOne(t *testing.T) {
+	t.Parallel()
 	f := newOpsFleet(t, "mac")
 	merged, extra := f.task("Add a flag"), f.task("Add a switch")
 	f.task("Accept", merged.ID, extra.ID)

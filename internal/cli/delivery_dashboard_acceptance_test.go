@@ -17,6 +17,7 @@ import (
 // gives, and each task's row how far it landed and where it waits, as
 // engine task show gives them.
 func TestTheDashboardAgreesWithTheCLIThroughTheScenario(t *testing.T) {
+	t.Parallel()
 	path, ok := findBrowser()
 	if !ok {
 		t.Skip("no Chromium-family browser is installed")

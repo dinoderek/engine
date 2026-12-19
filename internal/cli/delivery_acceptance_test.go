@@ -23,6 +23,7 @@ import (
 // integration and start on delivery, then run task delivery's ordinary path
 // to their own merges.
 func TestAPlanIsDeliveredThroughOneBranchOnePROneFullGate(t *testing.T) {
+	t.Parallel()
 	sc := newScenario(t)
 	if got := []string{sc.show(sc.get(sc.plan.ID)).Delivery, sc.show(sc.waiter).Delivery, sc.show(sc.opsFleet.plan).Delivery}; !slices.Equal(got, []string{control.DeliveryPlan, control.DeliveryTask, control.DeliveryTask}) {
 		t.Fatalf("delivery of the opted-in plan, the override and the plan made before: %q", got)

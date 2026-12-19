@@ -16,6 +16,8 @@ const (
 	reviewRef   = "plugins/engine/skills/build/references/review.md"
 	recordsRef  = "plugins/engine/skills/build/references/review-records.md"
 	deliveryRef = "plugins/engine/skills/engine/references/delivery.md"
+	cardsRef    = "plugins/engine/skills/engine/references/cards.md"
+	planRef     = "plugins/engine/skills/engine/references/plan.md"
 )
 
 // skillRule is one rule the skills must state: the file that owns it and the
@@ -63,6 +65,19 @@ var skillRules = []skillRule{
 	{recordsRef, "Before returning the report to the executor, run this command with the handoff's metadata and the actual reviewer identity."},
 	{recordsRef, "run `engine review dispose <round-id> --file <path> --request-key <key>` with a JSON object."},
 	{recordsRef, "Before each merge or integration request, attest each later commit covered by the approval, through the validated head."},
+	// The task split: what earns a task of its own, and who writes the cards.
+	{cardsRef, "**Split only for a reason:** work that can run in parallel; a distinct risk worth its own review (a migration, persisted data, a public surface); a different host capability or tier; or more than about 2000 added lines."},
+	{cardsRef, "A card expected under about 400 added lines joins a neighbour, unless its risk, its host capability or acceptance is why it stands alone."},
+	{cardsRef, "**No task exists only to document or trim for another's change.**"},
+	{cardsRef, "In task delivery, a plan of about four tasks or fewer folds it into its last card; a larger plan, a plan whose tasks end in parallel, or a live or expensive proof, gets a final acceptance task."},
+	{cardsRef, "Plan delivery always has one."},
+	{cardsRef, "Aim for 800 to 2000."},
+	{cardsRef, "A plan that will run `--after` others gets no cards in Prepare: the code will move, so its planner writes them."},
+	{cardsRef, "A planner changes the split only where the code moved since Prepare, and tells the operator what changed (`engine tell <plan> --operator`)."},
+	{engineSkill, "A planner writes them only for a plan approved without cards."},
+	{planRef, "write the cards (`cards.md`, \"Breakdown\"), and tell the operator it is ready to approve."},
+	{planRef, "The operator approves this split."},
+	{cardsRef, "`## Tasks` opens with the repo's **task floor**"},
 }
 
 func squash(s string) string { return strings.Join(strings.Fields(s), " ") }
@@ -91,7 +106,7 @@ func TestSkillRulesFailWhenASentenceIsRemoved(t *testing.T) {
 	for i, r := range skillRules {
 		t.Run(fmt.Sprintf("%d %s", i, r.file), func(t *testing.T) {
 			dir := t.TempDir()
-			for _, f := range []string{engineSkill, serverRef, buildSkill, hardStops, reviewRef, recordsRef, deliveryRef} {
+			for _, f := range []string{engineSkill, serverRef, buildSkill, hardStops, reviewRef, recordsRef, deliveryRef, cardsRef, planRef} {
 				b, err := os.ReadFile(filepath.Join(root, f))
 				if err != nil {
 					t.Fatal(err)
