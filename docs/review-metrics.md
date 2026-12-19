@@ -13,7 +13,9 @@ their reviewer's model, and only tasks with such a round. `--since`
 (inclusive) and `--until` (exclusive) bound a task's start: its first
 selected round's submission or, for a task without rounds, its first
 delivery audit. Each takes a date (midnight UTC), an RFC 3339 time, or an
-age such as `30d` or `12h`. Without filters, every record counts. A task's
+age such as `30d` or `12h`. Without filters, every record counts. A task
+with neither a round nor a delivery audit is never selected, so neither
+metrics nor exports include it. A task's
 execution sees only the tasks it may read.
 
 ## Metrics
