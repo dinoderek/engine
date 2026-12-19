@@ -10,9 +10,10 @@ import (
 )
 
 // diagnosisOff are the features a diagnosis turns off: every tool that runs
-// a command (shell_tool, unified_exec), drives a browser or the desktop, and
-// every plugin, app and hook.
-var diagnosisOff = []string{"shell_tool", "unified_exec", "browser_use", "in_app_browser", "computer_use", "plugins", "apps", "hooks"}
+// a command (shell_tool, unified_exec), drives a browser or the desktop,
+// writes an image or starts another agent, and every plugin, app and hook.
+var diagnosisOff = []string{"shell_tool", "unified_exec", "browser_use", "in_app_browser", "computer_use",
+	"image_generation", "multi_agent", "plugins", "apps", "hooks"}
 
 // DiagnosisCommand runs `codex exec` (as of Codex 0.178.0) in engine's Codex
 // home, whose sign-in setup and Observe check, on the read-only sandbox with

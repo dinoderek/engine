@@ -259,3 +259,31 @@ func TestDiagnoseRefusesWhatTheHostCannotRun(t *testing.T) {
 
 // plainAdapter is an adapter that runs no diagnosis.
 type plainAdapter struct{ harness.Adapter }
+
+// A child that keeps the output open past the harness's clean exit costs
+// the answer nothing; it is killed with the rest of the group.
+func TestDiagnosisKeepsACleanExitWhoseChildHoldsTheOutput(t *testing.T) {
+	dir := t.TempDir()
+	pidFile := filepath.Join(dir, "child")
+	bin := filepath.Join(dir, "harness")
+	write(t, bin, "#!/bin/sh\nsleep 120 &\necho $! > "+pidFile+"\necho '{\"a\":1}'\nexit 0\n", 0o755)
+	got := runDiagnosis(process{bin: bin, dir: dir, env: []string{"PATH=" + os.Getenv("PATH")}, timeout: time.Minute})
+	if got.timedOut || got.exit != 0 || got.failed(60) != "" || strings.TrimSpace(string(got.stdout)) != `{"a":1}` {
+		t.Errorf("run %+v", got)
+	}
+	data, err := os.ReadFile(pidFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pid, err := strconv.Atoi(strings.TrimSpace(string(data)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for deadline := time.Now().Add(10 * time.Second); syscall.Kill(pid, 0) == nil; {
+		if time.Now().After(deadline) {
+			_ = syscall.Kill(pid, syscall.SIGKILL)
+			t.Fatalf("child %d outlived the harness", pid)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}

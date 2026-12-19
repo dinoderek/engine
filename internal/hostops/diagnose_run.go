@@ -70,7 +70,9 @@ func runDiagnosis(p process) procRun {
 	r := procRun{stdout: out.buf.Bytes(), over: out.over, exit: -1, timedOut: errors.Is(ctx.Err(), context.DeadlineExceeded)}
 	var exit *exec.ExitError
 	switch {
-	case err == nil:
+	// A child left holding the output open past WaitDelay does not undo
+	// the harness's own clean exit.
+	case err == nil, errors.Is(err, exec.ErrWaitDelay) && cmd.ProcessState != nil && cmd.ProcessState.Success():
 		r.exit = 0
 	case errors.As(err, &exit):
 		r.exit = exit.ExitCode()

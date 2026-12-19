@@ -23,8 +23,8 @@ const (
 	MaxDiagnosisSchema   = 64 << 10
 	MaxDiagnosisEvidence = 1 << 20
 	MaxDiagnosisOutput   = 1 << 20
-	// MaxDiagnosisSeconds matches the recovery policy's diagnosis_seconds
-	// ceiling.
+	// MaxDiagnosisSeconds is the recovery policy's diagnosis_seconds
+	// ceiling, which a controlrun test keeps it equal to.
 	MaxDiagnosisSeconds = 1800
 )
 

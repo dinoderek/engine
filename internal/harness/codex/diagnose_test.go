@@ -21,7 +21,7 @@ func TestDiagnosisCommand(t *testing.T) {
 		Model: "sol", Effort: "low", Dir: "/s/work"})
 	want := []string{"exec", "--sandbox", "read-only", "--ephemeral", "--skip-git-repo-check", "--ignore-user-config", "--ignore-rules",
 		"--disable", "shell_tool", "--disable", "unified_exec", "--disable", "browser_use", "--disable", "in_app_browser",
-		"--disable", "computer_use", "--disable", "plugins", "--disable", "apps", "--disable", "hooks",
+		"--disable", "computer_use", "--disable", "image_generation", "--disable", "multi_agent", "--disable", "plugins", "--disable", "apps", "--disable", "hooks",
 		"-c", `web_search="disabled"`, "--output-schema", "/s/schema.json", "--json",
 		"-m", "sol", "-c", `model_reasoning_effort="low"`, "-C", "/s/work", "--", "choose"}
 	if !slices.Equal(cmd.Args, want) {
