@@ -20,8 +20,7 @@
    - the layer rules in `scripts/import-rules.tsv`;
    - gofmt, go vet, golangci-lint, the docs check, and version pins that agree.
 
-   Coverage (**≥ 80%**) is the `extra` lane `./dev test coverage`, outside
-   `./dev test` and CI.
+   Coverage **≥ 80%** is opt-in: `./dev test coverage`.
 
    Existing violations live in the shrink-only baselines
    (`scripts/*-baseline.tsv`, all empty); a `//nolint` counts as one.

@@ -9,12 +9,10 @@
 paths' lanes.
 
 Before a PR, pass every `required` lane in `scripts/lanes.tsv`. On PRs and
-pushes to `main`, CI runs the same lanes on two runners, so the
-race-detector suite has its cores to itself: `./dev test unit` and
-`./dev test --except unit`. Each uploads `.test-ai-results/`
-(`test-ai-results-unit`, `test-ai-results-lanes`), and the `gates` job
-passes only when both do. CI installs tools whose absence would skip
-tests, and requires Chromium. No required lane runs only locally.
+pushes to `main`, CI runs them on two runners, `./dev test unit` and
+`./dev test --except unit`, uploading `test-ai-results-unit` and
+`test-ai-results-lanes`; `gates` needs both. CI installs tools
+whose absence would skip tests, and requires Chromium.
 
 ## What each lane enforces
 
@@ -30,14 +28,11 @@ tests, and requires Chromium. No required lane runs only locally.
 | `versions` | the version pins agree | `docs/versions.md` says what it checks |
 | `docs-check` | the doc rules below | `scripts/doc-budgets.tsv` |
 | `harness-names` | no string literal or identifier names a harness outside the adapters | `scripts/lanes.tsv` (flags) |
-| `coverage` (extra) | **≥ 80% of statements**, whole module, when run by name: `./dev test coverage` | `scripts/lanes.tsv` (`-min`) |
+| `coverage` (extra) | **≥ 80% of statements** run by any package's tests (`-coverpkg=./...`) | `scripts/lanes.tsv` (`-min`) |
 
 Per function (`lint`): cognitive complexity **≤ 25**, **≤ 200** lines,
 control nesting **≤ 4** and **≤ 5** parameters. Every finding counts,
 including several on one line.
-
-Coverage uses `-coverpkg=./...`: code counts as covered when any package's
-tests run it.
 
 `imports` checks only layers (the compiler rejects cycles), on non-test
 imports of files built on the host OS. A rule whose importer or target matches no package fails the lane.
