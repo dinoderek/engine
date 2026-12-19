@@ -21,9 +21,8 @@ a fake would assume the behaviour under test.
   passes.
 - **No network, no home directory.** Use `httptest`, and write only under
   `t.TempDir()`.
-- **Skip only for a missing tool.** A test that needs `git`, `go`, `sqlite3`,
-  `tmux`, `node` or a Chromium browser skips when it is absent; CI installs
-  the missing tools and requires a browser, so CI never skips. A tmux test
+- **Skip only for a missing tool.** A real-process test skips when its tool
+  is absent; CI never skips. A tmux test
   never touches the default server, and never runs `caffeinate`.
 - **Race detector on:** the `unit` lane runs with `-race`.
 - **No sleeps or wall-clock assertions.** Test durations by rendering a fixed
