@@ -143,13 +143,20 @@ type diagHost struct {
 	requests []hostops.DiagnoseRequest
 	answer   func(b recovery.Bundle) (hostops.Diagnosis, error)
 	gate     chan struct{}
+	// entered, when set, gets a value as each call is recorded, before
+	// the gate: a pass dispatches the call on a goroutine, so a test waits
+	// on it (awaitCalls) before counting calls still held at the gate.
+	entered chan struct{}
 }
 
 func (h *diagHost) Diagnose(r hostops.DiagnoseRequest) (hostops.Diagnosis, error) {
 	h.mu.Lock()
 	h.requests = append(h.requests, r)
-	gate, answer := h.gate, h.answer
+	gate, answer, entered := h.gate, h.answer, h.entered
 	h.mu.Unlock()
+	if entered != nil {
+		entered <- struct{}{}
+	}
 	if gate != nil {
 		<-gate
 	}
@@ -158,6 +165,27 @@ func (h *diagHost) Diagnose(r hostops.DiagnoseRequest) (hostops.Diagnosis, error
 		return hostops.Diagnosis{}, err
 	}
 	return answer(b)
+}
+
+// hold makes the next calls wait at a new gate until it closes, each
+// signalling entered as it is recorded.
+func (h *diagHost) hold() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.gate, h.entered = make(chan struct{}), make(chan struct{}, 16)
+}
+
+// awaitCalls waits until n more calls held by hold are recorded. A call
+// that never comes fails the test rather than hanging it.
+func (h *diagHost) awaitCalls(t *testing.T, n int) {
+	t.Helper()
+	for i := range n {
+		select {
+		case <-h.entered:
+		case <-time.After(30 * time.Second):
+			t.Fatalf("%d of %d diagnosis calls arrived", i, n)
+		}
+	}
 }
 
 func (h *diagHost) calls() int {
