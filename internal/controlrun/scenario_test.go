@@ -86,11 +86,16 @@ func TestTheScenarioSuiteCoversTheMatrix(t *testing.T) {
 }
 
 // everyClass registers every class the coordinator recovers, as serve
-// does, under the policy in mode (policyIn).
+// does, under the policy in mode (policyIn), and keeps c as the scenario's
+// coordinator (ranOn).
 func everyClass(c *Coordinator, mode recovery.Mode) {
+	ranOn = c
 	c.Recovery = RecoveryClasses()
 	c.Config.Recovery = policyIn(mode)
 }
+
+// ranOn is the coordinator of the scenario that ran last.
+var ranOn *Coordinator
 
 // policyIn is the policy in mode: in auto the shipped default, a hosts.toml
 // with no [recovery] table; else a [recovery] table naming the mode alone.

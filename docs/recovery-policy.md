@@ -25,8 +25,10 @@ actions = ["wait", "wake", "restart"]
 **Modes**, narrowest first: `legacy` keeps the deterministic rules of `recovery-inventory.md`, with
 no diagnosis; `advise` diagnoses and recommends through the operator's
 existing choices, never intervening; `auto` executes the chosen action. The
-global `mode` left out, the whole table included, is `legacy`; a class
-`mode` left out is the global one.
+global `mode` left out, the whole table included, is `auto`: the shipped
+policy is full autonomy for every class, within the default bounds, and the
+example above narrows it. `mode = "legacy"` restores the deterministic rules
+everywhere. A class `mode` left out is the global one.
 
 **Keys.** The table takes `mode`, `actions` and these bounds; anything else
 is refused.
