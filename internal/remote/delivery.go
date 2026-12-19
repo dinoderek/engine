@@ -101,6 +101,11 @@ func (s SSH) callNewer(op string, args []string, stdin string, reply any, n newe
 	return err
 }
 
+// WorkChecker is a Client that checks work itself, as a test's fake host.
+type WorkChecker interface {
+	CheckWork(runID, branch string) (hostops.Work, error)
+}
+
 // CheckWork asks the run's own host for its checkout and publication state.
 func CheckWork(client Client, runID, branch string) (hostops.Work, error) {
 	switch c := client.(type) {
@@ -109,6 +114,8 @@ func CheckWork(client Client, runID, branch string) (hostops.Work, error) {
 	case SSH:
 		var reply hostops.Work
 		return reply, c.callOp("check-work", []string{"--run-id", runID, "--branch", branch}, &reply)
+	case WorkChecker:
+		return c.CheckWork(runID, branch)
 	default:
 		return hostops.Work{}, fmt.Errorf("host cannot check work")
 	}

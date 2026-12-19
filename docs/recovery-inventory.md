@@ -99,13 +99,20 @@ or stale reservation and a held ready task (`recovery-classes.md`,
 
 ## cleanup
 
+Outside legacy, the cleanup class handles an overdue or busy cleanup, a
+background job at release, a release failing for 10 minutes and an
+orphaned window (`recovery-classes.md`, "Cleanup").
+
 - **Done without merge:** released after `StallWait` idle.
 - **Merged:** released after `CleanupWait` (15m) idle, at once when cleaned
   or the window is gone; a notice at `CleanupCap` (30m) busy.
+- **Background job at release:** released with it; one notice.
+- **Failed release of a done session:** retried every pass, logged only.
 - **Stopped or moved window:** release retried every pass; unpushed work
   noticed.
 - **Kept delivery runs and branches:** retried every pass, one notice per
   reason; a gone host gives up with a notice.
+- **Window no attempt owns:** nothing.
 
 ## server
 

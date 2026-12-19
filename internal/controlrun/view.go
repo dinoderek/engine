@@ -35,9 +35,12 @@ func (c *Coordinator) view(tx *control.Tx, id string, fleet reconcile.Fleet) rec
 	fleet.Now, fleet.Limits = c.now(), control.HarnessLimits(tx)
 	fleet.Hosts = pausedHosts(tx, fleet.Hosts)
 	v := reconcile.View{Now: fleet.Now, Fleet: fleet, Root: withSession(tx, root, fleet)}
+	v.Root.ReleaseFailed = c.releaseFailure(v.Root.Current.ID)
 	tasks := Tasks(tx, id)
 	for _, t := range tasks {
-		v.Tasks = append(v.Tasks, withSession(tx, t, fleet))
+		it := withSession(tx, t, fleet)
+		it.ReleaseFailed = c.releaseFailure(it.Current.ID)
+		v.Tasks = append(v.Tasks, it)
 	}
 	if len(tasks) > 0 {
 		for _, p := range lint.Plan(root, tasks, nil) {

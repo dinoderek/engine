@@ -1,6 +1,6 @@
 # Recovery classes
 
-> **Owns:** what each recovery class observes and does: recovery's restart, move and hold, and the merge and dispatch classes. **Not here:** the policy, incidents, budgets and loop that run them (`recovery-policy.md`), their decision points and legacy handling (`recovery-inventory.md`), a diagnosis's evidence (`recovery-diagnosis.md`).
+> **Owns:** what each recovery class observes and does: recovery's restart, move and hold, and the merge, dispatch and cleanup classes. **Not here:** the policy, incidents, budgets and loop that run them (`recovery-policy.md`), their decision points and legacy handling (`recovery-inventory.md`), a diagnosis's evidence (`recovery-diagnosis.md`).
 
 ## Restart, move and hold
 
@@ -75,3 +75,28 @@ attempt reconcile`'s rule, on the pass's read and a fresh one. Neither
 touches a planner's or one an operator's stop or move is ending; an
 unknown outcome never starts a second worker. Only the item's start
 verifies either.
+
+## Cleanup
+
+The cleanup class (`internal/controlrun/cleanup_class.go`) keys one
+incident per cause, item and attempt: `cleanup-overdue`, a landed task's
+live session idle `CleanupWait` without a cleanup report; `cleanup-busy`,
+one still in a turn at `CleanupCap`; `background-job`, a done session due
+for release that only a background job keeps busy; `release-failed` and
+`kept-release-failed`, a done session's release, or an integrated task's
+kept run's after delivery, failing for 10 minutes; and
+`orphaned-session`, keyed by host and window, a live window of an item's
+name on a host that answered that none of its attempts owns.
+
+While recovery handles a session's stall, its release or notice and the
+done plan's stop wait; a kept run's retries and notices wait too. Failures
+are remembered in process, so a restart starts their 10 minutes again.
+`probe` reads the pass's host status or run record. `retry-cleanup` first
+asks the run's host to check its work (`check-work`) and releases nothing
+while it holds uncommitted changes, commits origin lacks past the landed
+head, an open PR, or cannot be checked; otherwise it makes legacy's
+release. `preserve` closes a session's window keeping its worktree and
+branch, as a stop does, or records a kept run released without releasing
+it, then escalates. Either verifies once the attempt ended or the kept
+run is recorded released. An orphaned window takes neither: recovery only
+waits and escalates.
