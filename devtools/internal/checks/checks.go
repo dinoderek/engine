@@ -24,7 +24,7 @@ type Env struct {
 }
 
 // Names lists the checks for usage messages.
-const Names = "format, lint, coverage, file-length, imports, versions, docs, harness-names"
+const Names = "format, lint, unit, coverage, file-length, imports, versions, docs, harness-names"
 
 // Run dispatches to the check called name.
 func Run(e Env, name string, args []string) int {
@@ -33,6 +33,8 @@ func Run(e Env, name string, args []string) int {
 		return Format(e)
 	case "lint":
 		return Lint(e)
+	case "unit":
+		return Unit(e, args)
 	case "coverage":
 		return Coverage(e, args)
 	case "file-length":

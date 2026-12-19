@@ -1,6 +1,6 @@
 # Telemetry
 
-> **Owns:** what is recorded about each run, and where on the host it is kept. **Not here:** how sessions are started (`session-start.md`).
+> **Owns:** what is recorded about each engine session run, and where on the host it is kept. **Not here:** how sessions are started (`session-start.md`).
 
 ## Run record
 
