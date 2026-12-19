@@ -125,8 +125,11 @@ func TestOnlyTheCoordinatorPausesAHostForAnIncident(t *testing.T) {
 	reject(t, s, coordinator, Request{Op: "recovery-pause", ID: "devbox", Key: "k"}, 400)
 	reject(t, s, coordinator, recoveryPause("recovery-pause", "", i1, "k"), 400)
 	reject(t, s, coordinator, recoveryPause("recovery-pause", "nowhere", fleetIncident(t, s, "nowhere", "1"), "k"), 400)
-	// The incident must be the host's own.
+	// The incident must be the host's own, and of the host class.
 	reject(t, s, coordinator, recoveryPause("recovery-pause", "spare", i1, "k"), 409)
+	other := call(t, s, coordinator, Request{Op: "incident-open", Key: Secret(), Incident: &IncidentRequest{
+		IncidentKey: IncidentKey{Class: "dispatch", Cause: "refused", Host: "devbox", Generation: "1"}}}).Incident.ID
+	reject(t, s, coordinator, recoveryPause("recovery-pause", "devbox", other, "k"), 409)
 	if hostRecord(t, s, "devbox").Paused || hostRecord(t, s, "spare").Paused {
 		t.Fatal("a refused pause paused")
 	}

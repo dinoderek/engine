@@ -102,5 +102,5 @@ verified once the event is over and the host healthy: read, ready, its
 run records read and every session there known. While its pause holds on
 an unhealthy host, the incident stays observed, escalated or not; its
 close lifts the pause in the same write, and a pause is set only for an
-open incident. The operator's pause, resume or move
+open incident. Like any paused host, it runs no diagnosis. The operator's pause, resume or move
 takes recovery's pause over, so recovery never lifts theirs.

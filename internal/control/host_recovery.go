@@ -56,8 +56,8 @@ func (s Service) recoveryHostPause(tx *Tx, r Request) (Response, error) {
 	}
 	rec, now := tx.Host(r.ID), s.now()
 	if r.Op == "recovery-pause" {
-		if inc, ok := tx.Incident(own.Incident); !ok || inc.State == IncidentClosed || inc.Host != r.ID || inc.Target != "" {
-			return Response{}, problem(409, "incident %s is no open incident of host %s", own.Incident, r.ID)
+		if inc, ok := tx.Incident(own.Incident); !ok || inc.State == IncidentClosed || inc.Class != "host" || inc.Host != r.ID || inc.Target != "" {
+			return Response{}, problem(409, "incident %s is no open host incident of %s", own.Incident, r.ID)
 		}
 		if err := knownHost(s.fleet(), r.ID); err != nil || rec.Paused {
 			return Response{Host: &HostChange{Name: r.ID, Paused: rec.Paused, PausedAt: rec.PausedAt}}, err

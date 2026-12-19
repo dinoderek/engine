@@ -141,15 +141,22 @@ func (v View) failuresEvent(h HostLoad) (hostEvent, bool) {
 	return e, true
 }
 
-// Burst is the latest run of deaths, oldest first, each within
-// FailureWindow of the one before it.
+// Burst is the latest burst of deaths, oldest first: the latest run of at
+// least FailureBurst deaths, each within FailureWindow of the one before
+// it, or none. A lone death after it neither ends nor joins it.
 func Burst(deaths []control.HostEvent) []control.HostEvent {
 	sorted := slices.SortedFunc(slices.Values(deaths), func(a, b control.HostEvent) int { return a.At.Compare(b.At) })
-	i := len(sorted) - 1
-	for i > 0 && sorted[i].At.Sub(sorted[i-1].At) <= FailureWindow {
-		i--
+	end := len(sorted)
+	for i := len(sorted) - 1; i >= 0; i-- {
+		if i > 0 && sorted[i].At.Sub(sorted[i-1].At) <= FailureWindow {
+			continue
+		}
+		if end-i >= FailureBurst {
+			return sorted[i:end]
+		}
+		end = i
 	}
-	return sorted[max(i, 0):]
+	return nil
 }
 
 // eventChildren are the children of host's event of cause for the events'

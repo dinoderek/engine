@@ -44,8 +44,9 @@ type HostLoad struct {
 	Harnesses    []string
 	Capabilities []string
 	FreeSlots    int
-	// Paused is the operator's pause: the host starts nothing new, though
-	// its running sessions carry on.
+	// Paused is the host's pause, the operator's or recovery's (Record
+	// says whose): the host starts nothing new, though its running
+	// sessions carry on.
 	Paused bool
 	// PauseSubscriptionsOnly restricts an automatic subscription evacuation
 	// to unkeyed launches, including the planner.

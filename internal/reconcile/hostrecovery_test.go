@@ -96,9 +96,11 @@ func TestABurstIsTheLatestRunOfDeathsEachCloseToTheLast(t *testing.T) {
 		want   int
 	}{
 		{nil, 0},
-		{at(time.Minute), 1},
-		{at(time.Minute, 40*time.Minute, 35*time.Minute), 1},
+		{at(time.Minute), 0},
+		{at(time.Minute, 40*time.Minute, 35*time.Minute), 2},
 		{at(2*time.Minute, 32*time.Minute, 11*time.Minute, 21*time.Minute), 3},
+		// A lone death after a burst neither ends it nor joins it.
+		{at(2*time.Minute, 45*time.Minute, 30*time.Minute, 20*time.Minute), 2},
 	} {
 		if got := Burst(c.deaths); len(got) != c.want {
 			t.Errorf("%v: burst %v", c.deaths, got)
@@ -260,5 +262,23 @@ func TestALossAndABurstSayWhenTheySettle(t *testing.T) {
 		!strings.Contains(all, "loss settles at "+stamp(t0.Add(HostSettle-time.Minute))) ||
 		!strings.Contains(all, "burst settles at "+stamp(t0.Add(HostSettle-2*time.Minute))) {
 		t.Fatalf("summaries %q", settles)
+	}
+}
+
+// A lone death after a burst keeps the burst observed until it settles,
+// and a pause of it unverified.
+func TestALoneDeathAfterABurstKeepsItsEvent(t *testing.T) {
+	v := onDevbox(func(h *HostLoad) {
+		for i, ago := range []time.Duration{20, 15, 3} {
+			h.Record.Deaths = append(h.Record.Deaths, control.HostEvent{Item: "t" + strconv.Itoa(i+1), Attempt: "d" + strconv.Itoa(i+1), At: t0.Add(-ago * time.Minute)})
+		}
+	})
+	got := (HostTrigger{}).Observe(v)
+	if len(got) == 0 || got[0].Cause != CauseFailures || got[0].Generation != gen(20*time.Minute) {
+		t.Fatalf("observed %+v", got)
+	}
+	inc := control.Incident{ID: "i1", IncidentKey: control.IncidentKey{Class: "host", Cause: CauseFailures, Host: "devbox", Generation: gen(20 * time.Minute)}}
+	if met, text := (HostTrigger{}).Verified(v, inc, control.RecoveryAction{Action: string(recovery.Pause)}); met {
+		t.Fatalf("verified: %s", text)
 	}
 }
