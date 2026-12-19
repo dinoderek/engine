@@ -54,6 +54,7 @@ func (r *mergeRig) holder(t *testing.T) string {
 // it, and pauses the queue no longer: another PR merges. In legacy the
 // sweep releases it as before.
 func TestAnOverdueFinalTurnIsKeptWithoutPausingTheQueue(t *testing.T) {
+	t.Parallel()
 	r := newMergeRig(t, recovery.Auto, nil)
 	r.holdTurn(t)
 	// One merge call per pass: the task's own pending one, then t90's.
@@ -84,6 +85,7 @@ var secondPR = fmt.Sprintf("https://github.com/owner/demo/pull/%d", 43)
 // A turn another task waits for is never kept: the sweep releases it at
 // its deadline and grants it to the waiter, as in legacy.
 func TestAnOverdueFinalTurnWithAWaiterIsReleased(t *testing.T) {
+	t.Parallel()
 	r := newMergeRig(t, recovery.Auto, nil)
 	r.holdTurn(t)
 	mutate(t, r.c.Service.Store, func(tx *control.Tx) error {
@@ -102,6 +104,7 @@ func TestAnOverdueFinalTurnWithAWaiterIsReleased(t *testing.T) {
 // Once its diagnoses are spent, an overdue turn's incident escalates once
 // and the sweep releases the turn, as in legacy.
 func TestAnOverdueFinalTurnIsReleasedOnceRecoveryEscalates(t *testing.T) {
+	t.Parallel()
 	r := newMergeRig(t, recovery.Auto, nil)
 	r.holdTurn(t)
 	for range 8 {
@@ -122,6 +125,7 @@ func TestAnOverdueFinalTurnIsReleasedOnceRecoveryEscalates(t *testing.T) {
 // Neither is progress: the rework fails at its next check and the
 // incident closes, its budget unspent by nothing and not reset.
 func TestAnOverdueFinalTurnIsWokenThenReworked(t *testing.T) {
+	t.Parallel()
 	r := newMergeRig(t, recovery.Auto, nil)
 	actions := []recovery.Action{recovery.Wake, recovery.Rework}
 	r.d.answer = func(b recovery.Bundle) (hostops.Diagnosis, error) {

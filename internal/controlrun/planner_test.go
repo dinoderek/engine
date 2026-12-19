@@ -49,6 +49,7 @@ func plannerGone(t *testing.T, c *Coordinator, h *host, plan control.Item, tail 
 // planner, a resume, takes its place; a second such death stops the plan's
 // coordination with both tails, and the operator's run starts a planner again.
 func TestAPlannerThatDiesWithoutATaskIsReplacedThenStops(t *testing.T) {
+	t.Parallel()
 	c, h, plan := plannerSetup(t)
 	first := plannerGone(t, c, h, plan, "Do you trust the files in this folder?")
 	if first.Reason != control.EndEarlyDeath {
@@ -84,6 +85,7 @@ func TestAPlannerThatDiesWithoutATaskIsReplacedThenStops(t *testing.T) {
 // A planner that died at a usage limit is started again once the reset has
 // passed, and the notice says when.
 func TestAPlannerDeadAtALimitIsStartedAfterTheReset(t *testing.T) {
+	t.Parallel()
 	c, h, plan := plannerSetup(t)
 	pass(t, c)
 	st, _ := snapshotOf(c.Service.Store)

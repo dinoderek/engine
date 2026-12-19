@@ -65,6 +65,7 @@ func readsNone(t *testing.T, plan string, reads []planRead, ids []string) {
 // table, and holds only that plan's tasks; the fixture plan's View is the one
 // it had alone. A whole pass over both plans then walks no table either.
 func TestAPassOverTwoPlansOfTheMigratedFixtureReadsEachPlansOwnRecords(t *testing.T) {
+	t.Parallel()
 	path, store := migratedFixture(t)
 	c, _ := coordinatorOn(t, store)
 	var alone reconcile.View

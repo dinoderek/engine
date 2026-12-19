@@ -11,6 +11,7 @@ import (
 )
 
 func TestDeathDuringUnresolvedQuestionParksTheTaskUntilAnswered(t *testing.T) {
+	t.Parallel()
 	c, h, _, _, task := setup(t)
 	pass(t, c)
 	pass(t, c)
@@ -41,6 +42,7 @@ func TestDeathDuringUnresolvedQuestionParksTheTaskUntilAnswered(t *testing.T) {
 }
 
 func TestPlaceholderRunCannotEndOrCompleteDispatch(t *testing.T) {
+	t.Parallel()
 	c, h, _, _, task := setup(t)
 	pass(t, c)
 	out, err := c.Service.Dispatch(task, "devbox", "claude", "", "reserved")
@@ -59,6 +61,7 @@ func TestPlaceholderRunCannotEndOrCompleteDispatch(t *testing.T) {
 }
 
 func TestWaitingMessagesAndCompletedSessionCleanup(t *testing.T) {
+	t.Parallel()
 	c, h, _, plan, task := setup(t)
 	pass(t, c)
 	pass(t, c)
@@ -82,6 +85,7 @@ func TestWaitingMessagesAndCompletedSessionCleanup(t *testing.T) {
 }
 
 func TestQuotaMarkersAreIndependentForEachReset(t *testing.T) {
+	t.Parallel()
 	c, h, _, _, task := setup(t)
 	pass(t, c)
 	pass(t, c)
@@ -111,6 +115,7 @@ func TestQuotaMarkersAreIndependentForEachReset(t *testing.T) {
 }
 
 func TestRetriedTaskDispatchesAsAResume(t *testing.T) {
+	t.Parallel()
 	c, h, _, _, task := setup(t)
 	first := endFirstAttempt(t, c, h, task, false)
 	if h.launches[first.RunID].Spawn.Resume {
@@ -129,6 +134,7 @@ func TestRetriedTaskDispatchesAsAResume(t *testing.T) {
 }
 
 func TestOnlyAnEarlierAttemptThatRanMakesAResume(t *testing.T) {
+	t.Parallel()
 	store := seeded(t, nil, []control.Attempt{
 		{ID: "a1", Item: "t1", State: "ended"},
 		{ID: "a2", Item: "t1", State: "dispatching"},
@@ -151,6 +157,7 @@ func TestOnlyAnEarlierAttemptThatRanMakesAResume(t *testing.T) {
 }
 
 func TestRebootWhileThePlanIsStoppedLeavesTheTaskResumable(t *testing.T) {
+	t.Parallel()
 	c, h, _, plan, task := setup(t)
 	now := time.Date(2026, 11, 7, 9, 0, 0, 0, time.UTC)
 	c.Service.Now = func() time.Time { return now }
@@ -177,6 +184,7 @@ func TestRebootWhileThePlanIsStoppedLeavesTheTaskResumable(t *testing.T) {
 }
 
 func TestDeathAfterCoordinationRestartedCounts(t *testing.T) {
+	t.Parallel()
 	c, h, _, plan, task := setup(t)
 	now := time.Date(2026, 11, 7, 9, 0, 0, 0, time.UTC)
 	c.Service.Now = func() time.Time { return now }
@@ -197,6 +205,7 @@ func TestDeathAfterCoordinationRestartedCounts(t *testing.T) {
 }
 
 func TestAPlanQuestionDoesNotStopTheRecoveryOfAVanishedTask(t *testing.T) {
+	t.Parallel()
 	c, m, task, _ := requested(t, nil)
 	pass(t, c) // the coordinator sees the session live
 	st, _ := snapshotOf(c.Service.Store)
@@ -213,6 +222,7 @@ func TestAPlanQuestionDoesNotStopTheRecoveryOfAVanishedTask(t *testing.T) {
 }
 
 func TestAPassRecordsASightingOnlyWhileCoordinating(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 7, 9, 0, 0, 0, time.UTC)
 	if at := kept(control.Attempt{}, reconcile.Session{Live: true}, now, false); !at.LiveAt.IsZero() {
 		t.Error("a pass overlapping a stop recorded a sighting")

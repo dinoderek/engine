@@ -14,6 +14,7 @@ import (
 // kickoff names the reviewer role's model and effort. A role the harness
 // leaves out runs at deep.
 func TestRolesChooseThePlannerAndReviewerModels(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct {
 		name                      string
 		roles                     map[hosts.Tier]hosts.TierModel
@@ -46,6 +47,7 @@ func TestRolesChooseThePlannerAndReviewerModels(t *testing.T) {
 
 // A task runs at its tier, not on a role.
 func TestTaskRunsAtItsTierNotARole(t *testing.T) {
+	t.Parallel()
 	c, h, _, _, task := setup(t)
 	c.Config.Harnesses["claude"].Tiers[hosts.Planner] = hosts.TierModel{Model: "planner-model", Effort: "medium"}
 	pass(t, c)

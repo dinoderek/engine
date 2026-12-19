@@ -30,6 +30,7 @@ func updatesOf(t *testing.T, c *Coordinator, item, kind string) []control.Update
 // eligible host and harness; each dispatch update names its host, harness
 // and the rule that picked the harness.
 func TestAConfigRefusalIsRedispatchedToAnotherPairWithOneUpdate(t *testing.T) {
+	t.Parallel()
 	c, devbox, _, _, task := setup(t)
 	mac := twoHosts(c, devbox)
 	devbox.refuse, devbox.refuseCause = "host devbox does not run claude", hostops.CauseConfig
@@ -70,6 +71,7 @@ func TestAConfigRefusalIsRedispatchedToAnotherPairWithOneUpdate(t *testing.T) {
 // waits, not dispatched again on that pair, until control.RefusedHold has
 // passed and status shows the pair launchable.
 func TestARefusedPairWaitsForItsHoldAndALaunchableStatus(t *testing.T) {
+	t.Parallel()
 	c, h, _, _, task := setup(t)
 	h.refuse, h.refuseCause = "/h/bin/claude is not an executable claude binary: it does not exist", hostops.CauseConfig
 	pass(t, c) // the plan is planned
@@ -98,6 +100,7 @@ func TestARefusedPairWaitsForItsHoldAndALaunchableStatus(t *testing.T) {
 // A planner's refused launch keeps retrying on the plan's harness, whatever
 // the cause: its attempt never ends refused.
 func TestAPlannersConfigRefusalKeepsRetrying(t *testing.T) {
+	t.Parallel()
 	c, h, plan := plannerSetup(t)
 	now, start := fixedClock(c)
 	h.refuse, h.refuseCause = "host devbox does not run claude", hostops.CauseConfig
@@ -121,6 +124,7 @@ func TestAPlannersConfigRefusalKeepsRetrying(t *testing.T) {
 // setup waits for that host, rather than going back where it was moved
 // off.
 func TestARefusalAtAMovesDestinationKeepsTheMove(t *testing.T) {
+	t.Parallel()
 	c, devbox, _, _, task := setup(t)
 	pass(t, c)
 	pass(t, c)
@@ -153,6 +157,7 @@ func TestARefusalAtAMovesDestinationKeepsTheMove(t *testing.T) {
 // A refusal's notice key tells reasons apart by their first line, tmux ids
 // masked, as an unresolved outcome's does.
 func TestARefusalsNoticeKeyIgnoresTmuxIDs(t *testing.T) {
+	t.Parallel()
 	if refusalKey("a1", "window @3 is open") != refusalKey("a1", "window @4 is open\nmore") {
 		t.Error("tmux ids or later lines tell refusals apart")
 	}
@@ -168,6 +173,7 @@ func TestARefusalsNoticeKeyIgnoresTmuxIDs(t *testing.T) {
 // (TestSSHCarriesARefusalsCause); the empty cause here proves the
 // coordinator needs no cause to retry.
 func TestACauselessRefusalRetriesTheSamePair(t *testing.T) {
+	t.Parallel()
 	c, devbox, _, _, task := setup(t)
 	mac := twoHosts(c, devbox)
 	devbox.refuse = "the tmux session engine already has a window demo-2"

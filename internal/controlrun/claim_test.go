@@ -14,6 +14,7 @@ import (
 // a task whose window is live act only once an operator has moved a task
 // with a live window out of the held states: failed, then retried.
 func TestTheClaimWaitActsOnlyOnARetriedTaskWithALiveWindow(t *testing.T) {
+	t.Parallel()
 	c, h, _, _, task := setup(t)
 	pass(t, c)
 	pass(t, c)

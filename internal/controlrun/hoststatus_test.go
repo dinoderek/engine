@@ -24,6 +24,7 @@ func operatorRead(t *testing.T, s control.Service) control.HostStatus {
 }
 
 func TestAPassStoresTheFleetAndTheOpReturnsIt(t *testing.T) {
+	t.Parallel()
 	c, rh, _, task, _ := readySetup(t)
 	h := rh.host
 	board := &HostBoard{Now: func() time.Time { return boardAt }}
@@ -64,6 +65,7 @@ func TestAPassStoresTheFleetAndTheOpReturnsIt(t *testing.T) {
 }
 
 func TestOnlyTheOperatorReadsTheFleet(t *testing.T) {
+	t.Parallel()
 	c, _, _, _, _ := setup(t)
 	if _, err := c.Service.Execute(control.Actor{Name: "w", Role: "worker"}, control.Request{Op: "host-status"}); err == nil {
 		t.Fatal("a worker read the fleet")
@@ -75,6 +77,7 @@ func TestOnlyTheOperatorReadsTheFleet(t *testing.T) {
 }
 
 func TestTheBoardShowsAnUnreachableHostAndKeepsOnlyTheLatestPass(t *testing.T) {
+	t.Parallel()
 	store := emptyStore(t)
 	record := func(b *HostBoard, fleet reconcile.Fleet) {
 		inTx(t, store, func(tx *control.Tx) { b.Record(tx, fleet, nil) })
@@ -113,6 +116,7 @@ type errString string
 func (e errString) Error() string { return string(e) }
 
 func TestReadinessReportNamesEachRepo(t *testing.T) {
+	t.Parallel()
 	r := &Readiness{entries: map[readyAt]*readyEntry{
 		{"devbox", "r1"}: {slug: "o/a", result: &hostops.Readiness{Checks: []hostops.ReadyCheck{{Name: "gh auth status", OK: true}}}},
 		{"devbox", "r2"}: {slug: "o/b", result: &hostops.Readiness{Checks: []hostops.ReadyCheck{{Name: "gh auth status", OK: false, Output: "refused"}}}},

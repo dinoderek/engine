@@ -45,6 +45,7 @@ func refusedAsks(c *Coordinator) []control.Update {
 
 // The question waits the stall notice's wait.
 func TestTheRefusedLaunchQuestionWaitsAsLongAsAStallNotice(t *testing.T) {
+	t.Parallel()
 	if control.RefusedAskAfter != reconcile.StallWait {
 		t.Errorf("asks after %s, a stall notice after %s", control.RefusedAskAfter, reconcile.StallWait)
 	}
@@ -54,6 +55,7 @@ func TestTheRefusedLaunchQuestionWaitsAsLongAsAStallNotice(t *testing.T) {
 // about once it has been refused for ten minutes, not at nine, and never
 // again. The separate notice goes out after 30 minutes.
 func TestADispatchRefusedForTenMinutesIsAskedAboutOnce(t *testing.T) {
+	t.Parallel()
 	c, h, _, _, task := setup(t)
 	now, start := fixedClock(c)
 	h.refuse, h.refuseCause = "window demo-3 is already open", hostops.CauseTransient
@@ -90,6 +92,7 @@ func TestADispatchRefusedForTenMinutesIsAskedAboutOnce(t *testing.T) {
 // stop` does: the task is held, the note names no refused stop, and the
 // dispatch ends with no further launch.
 func TestAStopAnswerEndsARefusedDispatch(t *testing.T) {
+	t.Parallel()
 	c, h, _, _, task := setup(t)
 	now, start := fixedClock(c)
 	h.refuse, h.refuseCause = "window demo-3 is already open", hostops.CauseTransient
@@ -131,6 +134,7 @@ func resolvedAs(st snapshot, q int, body string) bool {
 // A ready task that placement holds back because its only pair cannot
 // launch is asked about once it has waited ten minutes, not at nine.
 func TestATaskAnUnlaunchablePairHoldsBackIsAskedAboutAfterTenMinutes(t *testing.T) {
+	t.Parallel()
 	c, h, _, _, task := setup(t)
 	now, start := fixedClock(c)
 	h.status.Unlaunchable = map[string]string{"claude": noClaude}
@@ -161,6 +165,7 @@ func TestATaskAnUnlaunchablePairHoldsBackIsAskedAboutAfterTenMinutes(t *testing.
 
 // A refusal that clears before ten minutes asks nothing.
 func TestARefusalThatClearsBeforeTenMinutesAsksNothing(t *testing.T) {
+	t.Parallel()
 	c, h, _, _, task := setup(t)
 	now, start := fixedClock(c)
 	h.refuse, h.refuseCause = "window demo-3 is already open", hostops.CauseTransient
@@ -181,6 +186,7 @@ func TestARefusalThatClearsBeforeTenMinutesAsksNothing(t *testing.T) {
 // re-placed and refused again after each hold, yet asked about once: its
 // wait runs from the first refusal across its attempts.
 func TestAConfigRefusalWithNoOtherPairIsAskedAboutOnceAcrossItsRetries(t *testing.T) {
+	t.Parallel()
 	c, h, _, _, task := setup(t)
 	now, start := fixedClock(c)
 	h.refuse, h.refuseCause = "host devbox does not run claude", hostops.CauseConfig
@@ -211,6 +217,7 @@ func TestAConfigRefusalWithNoOtherPairIsAskedAboutOnceAcrossItsRetries(t *testin
 
 // A planner's refused dispatch is asked about too.
 func TestAPlannersRefusedDispatchIsAskedAbout(t *testing.T) {
+	t.Parallel()
 	c, h, _, plan, task := setup(t)
 	mutate(t, c.Service.Store, func(tx *control.Tx) error { tx.DeleteItem(task.ID); return nil })
 	now, start := fixedClock(c)
@@ -231,6 +238,7 @@ func TestAPlannersRefusedDispatchIsAskedAbout(t *testing.T) {
 // wait: a transient refusal after a long wait for a slot asks nothing
 // before it has itself lasted ten minutes.
 func TestAFreshRefusalAfterAWaitForSlotsAsksOnlyAfterTenMinutes(t *testing.T) {
+	t.Parallel()
 	c, h, _, _, task := setup(t)
 	now, start := fixedClock(c)
 	h.status.Unlaunchable = map[string]string{"claude": noClaude}
@@ -259,6 +267,7 @@ func TestAFreshRefusalAfterAWaitForSlotsAsksOnlyAfterTenMinutes(t *testing.T) {
 // for slots since is held back by a pair status says cannot launch, it is
 // asked about only after ten minutes of that.
 func TestAnOldRefusalDatesNoLaterWait(t *testing.T) {
+	t.Parallel()
 	c, h, _, _, task := setup(t)
 	now, start := fixedClock(c)
 	h.refuse, h.refuseCause = "host devbox does not run claude", hostops.CauseConfig
@@ -287,6 +296,7 @@ func TestAnOldRefusalDatesNoLaterWait(t *testing.T) {
 // still refused, is not asked about again at once: its new wait goes back
 // no further than the passes that saw it.
 func TestAPlannerRunAgainAfterAStopIsNotAskedAtOnce(t *testing.T) {
+	t.Parallel()
 	c, h, _, plan, task := setup(t)
 	mutate(t, c.Service.Store, func(tx *control.Tx) error { tx.DeleteItem(task.ID); return nil })
 	now, start := fixedClock(c)

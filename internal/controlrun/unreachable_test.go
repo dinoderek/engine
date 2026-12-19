@@ -53,6 +53,7 @@ func runningUnreachable(t *testing.T) (*Coordinator, *host, control.Item, *time.
 }
 
 func TestAnUnreachableHostIsAskedAboutOnceAfterFifteenMinutes(t *testing.T) {
+	t.Parallel()
 	c, _, task, now, start := runningUnreachable(t)
 	// Passes every few minutes, so none is taken for a server outage.
 	passAt(t, c, now, start, 0, 4*time.Minute, 8*time.Minute, 12*time.Minute, 14*time.Minute+59*time.Second)
@@ -72,6 +73,7 @@ func TestAnUnreachableHostIsAskedAboutOnceAfterFifteenMinutes(t *testing.T) {
 }
 
 func TestAnUnreachableHostWithNoLiveAttemptsIsNotAsked(t *testing.T) {
+	t.Parallel()
 	c, h, _, _, _ := setup(t)
 	start := time.Date(2026, 11, 7, 9, 0, 0, 0, time.UTC)
 	now := clocked(c, start)
@@ -83,6 +85,7 @@ func TestAnUnreachableHostWithNoLiveAttemptsIsNotAsked(t *testing.T) {
 }
 
 func TestAHostReturningFirstResolvesItsQuestionWithOneNote(t *testing.T) {
+	t.Parallel()
 	c, h, task, now, start := runningUnreachable(t)
 	passAt(t, c, now, start, 0, 4*time.Minute, 8*time.Minute, 12*time.Minute, 15*time.Minute)
 	q := hostQuestions(c)[0]
@@ -114,6 +117,7 @@ func TestAHostReturningFirstResolvesItsQuestionWithOneNote(t *testing.T) {
 }
 
 func TestTheOperatorsAnswerRunsOnTheNextPassAndOnce(t *testing.T) {
+	t.Parallel()
 	c, _, task, now, start := runningUnreachable(t)
 	passAt(t, c, now, start, 0, 4*time.Minute, 8*time.Minute, 12*time.Minute, 15*time.Minute)
 	q := hostQuestions(c)[0]
@@ -142,6 +146,7 @@ func TestTheOperatorsAnswerRunsOnTheNextPassAndOnce(t *testing.T) {
 // Nobody reads the host while the server is down: its stretch counts again
 // from the first failed read after the outage.
 func TestAServerOutageRestartsTheUnreachableCount(t *testing.T) {
+	t.Parallel()
 	c, _, _, now, start := runningUnreachable(t)
 	passAt(t, c, now, start, 0, 4*time.Minute, 8*time.Minute, 20*time.Minute, 24*time.Minute, 28*time.Minute, 32*time.Minute, 34*time.Minute+59*time.Second)
 	if got := hostQuestions(c); len(got) != 0 {

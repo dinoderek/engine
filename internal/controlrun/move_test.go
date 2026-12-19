@@ -29,6 +29,7 @@ func readHosts(c *Coordinator, names ...string) func() control.HostStatus {
 // there again as a resume. Nothing it left unpushed is lost, so nobody is
 // told.
 func TestAMoveReleasesTheOldWindowThenResumesWhereItWasSent(t *testing.T) {
+	t.Parallel()
 	c, h, _, _, task := setup(t)
 	pass(t, c)
 	pass(t, c)
@@ -64,6 +65,7 @@ func TestAMoveReleasesTheOldWindowThenResumesWhereItWasSent(t *testing.T) {
 // branch is pushed, and is then never confused with a later session's
 // window on the same host, though tmux may give that the same id.
 func TestAMovedAttemptNeverClaimsALaterSessionsWindow(t *testing.T) {
+	t.Parallel()
 	c, h, _, _, task := setup(t)
 	pass(t, c)
 	pass(t, c)
@@ -109,6 +111,7 @@ func twoHosts(c *Coordinator, devbox *host) *host {
 // session. When the old host answers again, its window is released, pushing
 // first, and the operator is told what origin lacks.
 func TestABlindMoveStartsElsewhereAndReleasesTheOldWindowOnReturn(t *testing.T) {
+	t.Parallel()
 	c, devbox, _, _, task := setup(t)
 	mac := twoHosts(c, devbox)
 	pass(t, c)
@@ -156,6 +159,7 @@ func TestABlindMoveStartsElsewhereAndReleasesTheOldWindowOnReturn(t *testing.T) 
 // window, the old run is still released, pushing its branch, and the
 // operator told what origin lacks.
 func TestABlindMoveOffARebootedHostStillPushesOnReturn(t *testing.T) {
+	t.Parallel()
 	c, devbox, _, _, task := setup(t)
 	mac := twoHosts(c, devbox)
 	pass(t, c)
@@ -182,6 +186,7 @@ func TestABlindMoveOffARebootedHostStillPushesOnReturn(t *testing.T) {
 // A moved attempt on a host gone from hosts.toml has nothing left to
 // release, so it holds no plan; one on a host that cannot be read may.
 func TestAStrayOnAHostGoneFromHostsTomlHoldsNothing(t *testing.T) {
+	t.Parallel()
 	store := seeded(t, []control.Item{{ID: "r1", Kind: "repo", Slug: "owner/demo"}},
 		[]control.Attempt{{ID: "a2", Item: "t3", Host: "old", Window: "@1", Reason: control.EndMoved, State: "ended"}})
 	task := control.Item{ID: "t3", Kind: "task", Repo: "r1"}
@@ -199,6 +204,7 @@ func TestAStrayOnAHostGoneFromHostsTomlHoldsNothing(t *testing.T) {
 // released, though a session started since has died; a plain move's note
 // is only for the dispatch right after it.
 func TestABlindMovesWarningOutlivesALaterDeath(t *testing.T) {
+	t.Parallel()
 	moved := control.Attempt{ID: "a2", Item: "t3", Host: "devbox", Reason: control.EndMoved, MovedBlind: true}
 	store := seeded(t, nil, []control.Attempt{moved, {ID: "a4", Item: "t3", Host: "mac", Reason: control.EndVanished, Limited: true}})
 	next := control.Attempt{ID: "a6", Item: "t3"}
@@ -219,6 +225,7 @@ func TestABlindMovesWarningOutlivesALaterDeath(t *testing.T) {
 // A refused dispatch keeps the move before it in the kickoff, but one the
 // operator stopped or moved itself ends that move's chain.
 func TestAKickoffFollowsAMoveOnlyThroughARefusalTheHostMade(t *testing.T) {
+	t.Parallel()
 	moved := control.Attempt{ID: "a2", Item: "t3", Host: "devbox", State: "ended", Reason: control.EndMoved}
 	next := control.Attempt{ID: "a6", Item: "t3"}
 	for _, c := range []struct {

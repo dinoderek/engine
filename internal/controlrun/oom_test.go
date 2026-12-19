@@ -29,6 +29,7 @@ func endWithOOM(t *testing.T, c *Coordinator, h *host, task control.Item, died e
 }
 
 func TestAnOOMEarlyDeathNamesTheKillAheadOfThePaneTail(t *testing.T) {
+	t.Parallel()
 	c, h, _, _, task := setup(t)
 	pass(t, c)
 	pass(t, c)
@@ -58,6 +59,7 @@ func TestAnOOMEarlyDeathNamesTheKillAheadOfThePaneTail(t *testing.T) {
 }
 
 func TestAnOOMVanishNamesTheKillAndResumes(t *testing.T) {
+	t.Parallel()
 	c, h, _, _, task := setup(t)
 	pass(t, c)
 	pass(t, c)
@@ -74,6 +76,7 @@ func TestAnOOMVanishNamesTheKillAndResumes(t *testing.T) {
 
 // A window that ended with no OOM result is told as before.
 func TestAPlainDeathIsNotCalledAnOOMKill(t *testing.T) {
+	t.Parallel()
 	c, h, _, _, task := setup(t)
 	pass(t, c)
 	pass(t, c)
@@ -85,6 +88,7 @@ func TestAPlainDeathIsNotCalledAnOOMKill(t *testing.T) {
 
 // The host-status read lists an OOM-killed run with the attempt that ran it.
 func TestHostStatusListsAnEndedOOMRun(t *testing.T) {
+	t.Parallel()
 	c, h, _, _, task := setup(t)
 	c.Board = &HostBoard{}
 	pass(t, c)

@@ -59,6 +59,7 @@ func (r *outageRig) attempt(t *testing.T) control.Attempt {
 }
 
 func TestAGapOverFiveMinutesWakesAnIdleRunningSessionOnceAndRestartsItsStalls(t *testing.T) {
+	t.Parallel()
 	r := newOutageRig(t)
 	before := r.attempt(t)
 	if before.IdleSince.IsZero() || before.WaitingSince.IsZero() {
@@ -85,6 +86,7 @@ func TestAGapOverFiveMinutesWakesAnIdleRunningSessionOnceAndRestartsItsStalls(t 
 }
 
 func TestAWakeThatFailsIsRetriedAndThenSentOnce(t *testing.T) {
+	t.Parallel()
 	r := newOutageRig(t)
 	failing := true
 	r.c.Wake = func(_ reconcile.Session, text string) error {
@@ -108,6 +110,7 @@ func TestAWakeThatFailsIsRetriedAndThenSentOnce(t *testing.T) {
 }
 
 func TestAnOutageAlreadyWokenForIsNotWokenForAgain(t *testing.T) {
+	t.Parallel()
 	r := newOutageRig(t)
 	r.after(t, OutageGap+time.Second)
 	// A pass that fails and repeats sees the same gap again.
@@ -119,6 +122,7 @@ func TestAnOutageAlreadyWokenForIsNotWokenForAgain(t *testing.T) {
 }
 
 func TestAGapOfFiveMinutesOrLessWakesNobodyAndKeepsItsStalls(t *testing.T) {
+	t.Parallel()
 	r := newOutageRig(t)
 	before := r.attempt(t)
 	r.after(t, OutageGap)
@@ -131,6 +135,7 @@ func TestAGapOfFiveMinutesOrLessWakesNobodyAndKeepsItsStalls(t *testing.T) {
 }
 
 func TestTheFirstPassWithNoSavedTimeWakesNobody(t *testing.T) {
+	t.Parallel()
 	c, _, _, _, _ := setup(t)
 	woke := 0
 	c.Wake = func(reconcile.Session, string) error { woke++; return nil }
@@ -141,6 +146,7 @@ func TestTheFirstPassWithNoSavedTimeWakesNobody(t *testing.T) {
 }
 
 func TestAnOutageDoesNotWakeSessionsOutsideRunningOrAtADialog(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name  string
 		setup func(*testing.T, *outageRig)
@@ -173,6 +179,7 @@ func TestAnOutageDoesNotWakeSessionsOutsideRunningOrAtADialog(t *testing.T) {
 }
 
 func TestAnOutageDoesNotWakeABusySession(t *testing.T) {
+	t.Parallel()
 	r := newOutageRig(t)
 	r.h.status.Windows[0].State = session.StateWorking
 	r.after(t, OutageGap+time.Second)
@@ -204,6 +211,7 @@ func (s slowHost) Status() (hostops.Status, error) {
 }
 
 func TestAPassThatRunsLongerThanTheGapIsNotAnOutage(t *testing.T) {
+	t.Parallel()
 	r := newOutageRig(t)
 	before := r.attempt(t)
 	r.c.Client = func(hosts.Host) remote.Client { return slowHost{r.h, r, OutageGap + time.Minute} }

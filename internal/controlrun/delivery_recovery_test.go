@@ -14,14 +14,7 @@ import (
 // restart is a new coordinator over the same database, reopened.
 func (d *delivery) restart() {
 	d.t.Helper()
-	if err := d.c.Service.Store.Close(); err != nil {
-		d.t.Fatal(err)
-	}
-	store, err := control.Open(d.path)
-	if err != nil {
-		d.t.Fatal(err)
-	}
-	d.t.Cleanup(func() { _ = store.Close() })
+	store := restartStore(d.t, d.c.Service.Store, d.path)
 	c := *d.c
 	c.Service.Store = store
 	d.c = &c
@@ -41,6 +34,7 @@ func (d *delivery) pendingRequest(task control.Item) control.QueueEntry {
 // the branch, finds it at the head and records the integration, before any
 // other candidate is admitted, and calls integrate no more.
 func TestALostIntegrateReplyIsSettledBeforeAnotherCandidate(t *testing.T) {
+	t.Parallel()
 	d := newDelivery(t, false)
 	d.started()
 	head := d.request(d.worker(d.one), d.one, "one.txt", "one\n")
@@ -67,6 +61,7 @@ func TestALostIntegrateReplyIsSettledBeforeAnotherCandidate(t *testing.T) {
 // a push that never ran is cleared and made, one that landed is recorded,
 // and neither is called twice.
 func TestARestartMidQueueSettlesTheRecordedCall(t *testing.T) {
+	t.Parallel()
 	d := newDelivery(t, true)
 	d.started()
 	head1 := d.request(d.worker(d.one), d.one, "one.txt", "one\n")
@@ -101,6 +96,7 @@ func TestARestartMidQueueSettlesTheRecordedCall(t *testing.T) {
 // A branch gone from origin holds the plan's integrations and tells the
 // operator once; found again at its recorded tip, they resume.
 func TestAMissingBranchIsHeldAndNoticedOnce(t *testing.T) {
+	t.Parallel()
 	d := newDelivery(t, false)
 	d.started()
 	in := d.integration()
@@ -125,6 +121,7 @@ func TestAMissingBranchIsHeldAndNoticedOnce(t *testing.T) {
 // A branch moved where engine did not put it holds the plan, as a missing
 // one does, and is never integrated past.
 func TestABranchMovedOutsideEngineIsHeld(t *testing.T) {
+	t.Parallel()
 	d := newDelivery(t, false)
 	d.started()
 	in := d.integration()
@@ -146,6 +143,7 @@ func TestABranchMovedOutsideEngineIsHeld(t *testing.T) {
 // is told once. A recorded creation that landed before its reply was lost
 // is the plan's.
 func TestACollisionIsNeverAdoptedButAnInterruptedCreationIs(t *testing.T) {
+	t.Parallel()
 	d := newDelivery(t, false)
 	pass(t, d.c)
 	branch := d.integration().Branch
@@ -174,6 +172,7 @@ func TestACollisionIsNeverAdoptedButAnInterruptedCreationIs(t *testing.T) {
 // A recorded creation whose branch is now elsewhere is a collision: the
 // call is cleared, whichever host recorded it, and nothing adopted.
 func TestARecordedCreationFoundElsewhereIsACollision(t *testing.T) {
+	t.Parallel()
 	d := newDelivery(t, false)
 	pass(t, d.c)
 	branch := d.integration().Branch
@@ -191,6 +190,7 @@ func TestARecordedCreationFoundElsewhereIsACollision(t *testing.T) {
 // A candidate the host refuses for its shape ends its request, telling its
 // executor why; the branch stays where it was.
 func TestAnInvalidCandidateIsRefused(t *testing.T) {
+	t.Parallel()
 	d := newDelivery(t, false)
 	d.started()
 	in := d.integration()
@@ -226,6 +226,7 @@ func (o olderRead) PlanBranch(r hostops.PlanBranchRequest) (hostops.Branched, er
 // A host whose read gives no default branch commit cannot verify a base:
 // nothing is created, and the operator is told once to update it.
 func TestAnOlderHostCreatesNoBranch(t *testing.T) {
+	t.Parallel()
 	d := newDelivery(t, false)
 	d.c.Client = func(hosts.Host) remote.Client { return olderRead{d.g} }
 	for range 3 {

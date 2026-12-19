@@ -30,6 +30,7 @@ func refusedOnce(t *testing.T, c *Coordinator, id, want string) {
 }
 
 func TestAHeadThatDoesNotRefreshIsRefused(t *testing.T) {
+	t.Parallel()
 	c, _, task, _ := requested(t, reply(hostops.CodeBehind, "main moved"))
 	pass(t, c) // its turn
 	later(c, reconcile.TurnWait)
@@ -38,6 +39,7 @@ func TestAHeadThatDoesNotRefreshIsRefused(t *testing.T) {
 }
 
 func TestChecksPendingTooLongRefuseTheHead(t *testing.T) {
+	t.Parallel()
 	c, _, task, _ := requested(t, reply(hostops.CodePendingChecks, "check test is still running"))
 	pass(t, c)
 	later(c, reconcile.ChecksWait)
@@ -46,6 +48,7 @@ func TestChecksPendingTooLongRefuseTheHead(t *testing.T) {
 }
 
 func TestMergeabilityUnknownTooLongRefusesTheHead(t *testing.T) {
+	t.Parallel()
 	c, _, task, _ := requested(t, reply(hostops.CodePendingMergeable, "unknown"))
 	pass(t, c)
 	later(c, reconcile.MergeableWait)
@@ -54,6 +57,7 @@ func TestMergeabilityUnknownTooLongRefusesTheHead(t *testing.T) {
 }
 
 func TestRepeatedGhFailuresRefuseTheHead(t *testing.T) {
+	t.Parallel()
 	c, m, task, _ := requested(t, func(hostops.MergeRequest) (hostops.Merged, error) {
 		return hostops.Merged{}, errors.New("gh: authentication required")
 	})
@@ -68,6 +72,7 @@ func TestRepeatedGhFailuresRefuseTheHead(t *testing.T) {
 }
 
 func TestAnUnreachableHostLeavesTheMergeUnknownThenRefusesIt(t *testing.T) {
+	t.Parallel()
 	c, _, task, _ := requested(t, func(hostops.MergeRequest) (hostops.Merged, error) {
 		return hostops.Merged{}, &remote.UnreachableError{Host: "devbox", Address: "devbox", Detail: "timeout"}
 	})
@@ -82,6 +87,7 @@ func TestAnUnreachableHostLeavesTheMergeUnknownThenRefusesIt(t *testing.T) {
 }
 
 func TestAHostMissingFromTheConfigRefusesTheHead(t *testing.T) {
+	t.Parallel()
 	c, m, task, _ := requested(t, reply(hostops.CodeMerged, "merged"))
 	mutate(t, c.Service.Store, func(tx *control.Tx) error {
 		item, _ := tx.Item(task.ID)
@@ -116,6 +122,7 @@ func queuedTask(t *testing.T, c *Coordinator, repo, plan, id string) {
 }
 
 func TestOneMergeInFlightPerRepositoryInRequestOrder(t *testing.T) {
+	t.Parallel()
 	c, m, task, _ := requested(t, reply(hostops.CodePendingChecks, "running"))
 	queuedTask(t, c, task.Repo, task.Plan, "t90")
 	if err := c.queues(c.Config); err != nil {
@@ -135,6 +142,7 @@ func TestOneMergeInFlightPerRepositoryInRequestOrder(t *testing.T) {
 }
 
 func TestRefreshExtensionDoesNotReserveTheQueue(t *testing.T) {
+	t.Parallel()
 	c, m, task, worker := requested(t, reply(hostops.CodeBehind, "behind"))
 	queuedTask(t, c, task.Repo, task.Plan, "t90")
 	pass(t, c)
@@ -154,6 +162,7 @@ func TestRefreshExtensionDoesNotReserveTheQueue(t *testing.T) {
 }
 
 func TestTheHeadIsCalledOncePerIntervalAndAtOnceOnANewRequest(t *testing.T) {
+	t.Parallel()
 	c, m, task, worker := requested(t, reply(hostops.CodePendingChecks, "running"))
 	pass(t, c)
 	pass(t, c)
@@ -177,6 +186,7 @@ func TestTheHeadIsCalledOncePerIntervalAndAtOnceOnANewRequest(t *testing.T) {
 // The queue rereads the server just before a host call: a question asked
 // after the pass decided to merge holds the merge instead.
 func TestAMergeRereadsTheServerBeforeTheHostCall(t *testing.T) {
+	t.Parallel()
 	c2, m2, task2, worker2 := requested(t, reply(hostops.CodeMerged, "merged"))
 	v, err := c2.queueView(task2.Repo)
 	if err != nil {
@@ -204,6 +214,7 @@ func TestAMergeRereadsTheServerBeforeTheHostCall(t *testing.T) {
 // A merge that lands while the executor withdraws the task is still
 // recorded, and the operator is told of the race.
 func TestAMergeRacingAWithdrawalIsRecorded(t *testing.T) {
+	t.Parallel()
 	c, m, task, worker := requested(t, nil)
 	m.reply = func(r hostops.MergeRequest) (hostops.Merged, error) {
 		st, _ := snapshotOf(c.Service.Store)
@@ -231,6 +242,7 @@ func TestAMergeRacingAWithdrawalIsRecorded(t *testing.T) {
 // A head whose session vanishes during its turn is resumed in-review, and
 // its turn's bound still refuses it.
 func TestAResumedHeadKeepsItsTurnsBound(t *testing.T) {
+	t.Parallel()
 	c, m, task, _ := requested(t, reply(hostops.CodeBehind, "main moved"))
 	pass(t, c) // its turn; the window was seen live
 	m.status.Windows = nil
@@ -251,6 +263,7 @@ func TestAResumedHeadKeepsItsTurnsBound(t *testing.T) {
 }
 
 func TestExtendedTurnExpiresAtItsNewDeadline(t *testing.T) {
+	t.Parallel()
 	c, m, task, worker := requested(t, reply(hostops.CodeBehind, "main moved"))
 	pass(t, c)
 	turn, _ := lastUpdate(t, c, task.ID, control.MergeTurn)

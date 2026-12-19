@@ -74,6 +74,7 @@ func saveAuditReview(t *testing.T, c *Coordinator, task string) string {
 }
 
 func TestTaskMergeSurvivesAFailedAuditAndRetriesOnceDue(t *testing.T) {
+	t.Parallel()
 	c, m, task, _ := requested(t, reply(hostops.CodeMerged, "merged at "+reviewedHead))
 	reviewed := saveAuditReview(t, c, task.ID)
 	fake := &cannedAudit{fail: true}
@@ -111,6 +112,7 @@ func TestTaskMergeSurvivesAFailedAuditAndRetriesOnceDue(t *testing.T) {
 }
 
 func TestPlanIntegrationAndFinalDeliveryRecordDistinctAudits(t *testing.T) {
+	t.Parallel()
 	d := newDelivery(t, false)
 	fake := &cannedAudit{}
 	d.c.Client = func(hosts.Host) remote.Client { return planAuditor{gitHost: d.g, audit: fake} }
@@ -146,14 +148,7 @@ func testAuditReopens(t *testing.T, d *delivery, a control.ReviewAudit) {
 	if err := d.c.Service.RecordDelivered(a.Task, a.Request, a.DeliveredHead, a.LandedCommit); err != nil {
 		t.Fatal(err)
 	}
-	if err := d.c.Service.Store.Close(); err != nil {
-		t.Fatal(err)
-	}
-	reopened, err := control.Open(d.path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = reopened.Close() })
+	reopened := restartStore(t, d.c.Service.Store, d.path)
 	d.c.Service.Store = reopened
 	pass(t, d.c)
 	d.c.ReviewAudits(t.Context())
@@ -177,6 +172,7 @@ func (m stalledAudit) ReviewAudit(hostops.ReviewAuditRequest) (hostops.ReviewAud
 }
 
 func TestReconciliationContinuesDuringAStalledAudit(t *testing.T) {
+	t.Parallel()
 	c, m, task, _ := requested(t, reply(hostops.CodeMerged, "merged at "+reviewedHead))
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	worker := stalledAudit{merger: m, ctx: ctx, entered: make(chan struct{})}

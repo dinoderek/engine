@@ -16,6 +16,7 @@ import (
 // recovery diagnoses it, does nothing, and holds the claim notice back;
 // once the session claims, the incident closes.
 func TestAProgressingUnclaimedSessionIsLeftToWork(t *testing.T) {
+	t.Parallel()
 	r := newSessionRig(t, recovery.Auto, false)
 	r.run(t, reconcile.ClaimWait+2*time.Minute, r.works)
 	r.run(t, 8*time.Minute, r.works)
@@ -40,6 +41,7 @@ func TestAProgressingUnclaimedSessionIsLeftToWork(t *testing.T) {
 // message, which the inbox points the session at. The pointer's own echo
 // in the transcript verifies nothing; the session's next update does.
 func TestAnIdleStalledSessionIsWokenOnceThenVerified(t *testing.T) {
+	t.Parallel()
 	r := newSessionRig(t, recovery.Auto, true)
 	r.h.answer = decide(recovery.Wake, 10)
 	r.waits()
@@ -68,6 +70,7 @@ func TestAnIdleStalledSessionIsWokenOnceThenVerified(t *testing.T) {
 // the operator is told and the legacy stall notice resumes, rather than
 // recovery nudging it for ever.
 func TestRepeatedWakesSpendTheBudgetAndEscalate(t *testing.T) {
+	t.Parallel()
 	r := newSessionRig(t, recovery.Auto, true)
 	r.h.answer = decide(recovery.Wake, 10)
 	for range 4 {
@@ -92,6 +95,7 @@ func TestRepeatedWakesSpendTheBudgetAndEscalate(t *testing.T) {
 // second wake is no decision: its rejection escalates, nothing is typed
 // again, and the legacy stall notice resumes.
 func TestASecondWakeIsRejectedAndEscalates(t *testing.T) {
+	t.Parallel()
 	r := newSessionRig(t, recovery.Auto, true)
 	r.h.answer = decide(recovery.Wake, 5)
 	r.waits()
@@ -115,6 +119,7 @@ func TestASecondWakeIsRejectedAndEscalates(t *testing.T) {
 // A wake decided for a session working in a turn is refused before its
 // intent: nothing is said or typed, whatever the decision.
 func TestAWakeIsNeverTypedIntoATurn(t *testing.T) {
+	t.Parallel()
 	r := newSessionRig(t, recovery.Auto, true)
 	r.h.answer = decide(recovery.Wake, 10)
 	r.works()
@@ -131,6 +136,7 @@ func TestAWakeIsNeverTypedIntoATurn(t *testing.T) {
 // A working session with no activity for QuietWait is restarted in place:
 // its replacement runs on the same host, the quiet notice held back.
 func TestAHungSessionIsRestartedInPlace(t *testing.T) {
+	t.Parallel()
 	r := newSessionRig(t, recovery.Auto, true)
 	r.h.answer = decide(recovery.Restart, 10)
 	first := r.current(t)
@@ -152,6 +158,7 @@ func TestAHungSessionIsRestartedInPlace(t *testing.T) {
 // A session held at a dialog goes to the operator at once, with no
 // diagnosis and nothing typed; the legacy dialog notice then follows.
 func TestADialogHeldSessionEscalatesWithoutAWake(t *testing.T) {
+	t.Parallel()
 	r := newSessionRig(t, recovery.Auto, true)
 	r.h.answer = decide(recovery.Wake, 10)
 	r.waits()
@@ -172,6 +179,7 @@ func TestADialogHeldSessionEscalatesWithoutAWake(t *testing.T) {
 // A stall after a permission denial is the Permission hard stop: it goes
 // to the operator at once, naming the tool, its input and the reason.
 func TestAPermissionDenialStallEscalatesNamingIt(t *testing.T) {
+	t.Parallel()
 	r := newSessionRig(t, recovery.Auto, true)
 	r.waits()
 	r.window().Denial = &hostops.Denial{At: r.now, Tool: "Bash", Input: json.RawMessage(`{"command":"git push --force"}`), Decision: "deny", Reason: "force push is not allowed"}
@@ -191,6 +199,7 @@ func TestAPermissionDenialStallEscalatesNamingIt(t *testing.T) {
 // A quiet planner that wrote a card is restarted in place and resumes
 // told to reuse it: no card is created twice.
 func TestAQuietPlannerRestartsWithoutDuplicatingCards(t *testing.T) {
+	t.Parallel()
 	r := newPlannerSessionRig(t, recovery.Auto)
 	r.h.answer = decide(recovery.Restart, 10)
 	st, _ := snapshotOf(r.c.Service.Store)
@@ -220,6 +229,7 @@ func TestAQuietPlannerRestartsWithoutDuplicatingCards(t *testing.T) {
 // In advise mode a stall's decision is recommended in place of its
 // notice, and nothing is said, typed or restarted.
 func TestAdviseRecommendsAndChangesNothing(t *testing.T) {
+	t.Parallel()
 	r := newSessionRig(t, recovery.Advise, true)
 	r.h.answer = decide(recovery.Wake, 10)
 	first := r.current(t)
@@ -240,6 +250,7 @@ func TestAdviseRecommendsAndChangesNothing(t *testing.T) {
 // always was, once, and recovery opens nothing: a claim, a stall and a
 // hung session.
 func TestLegacyKeepsTheSessionNotices(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name    string
 		claimed bool
@@ -270,6 +281,7 @@ func TestLegacyKeepsTheSessionNotices(t *testing.T) {
 // when its host's fleet incident correlates it, which holds its rounds:
 // a hand-off is no round, and its legacy notice then follows.
 func TestAHandOffIsNotHeldByAFleetIncident(t *testing.T) {
+	t.Parallel()
 	r := newSessionRig(t, recovery.Auto, true)
 	fleet, err := r.c.incident("incident-open", "", "test/fleet", control.IncidentRequest{
 		IncidentKey: control.IncidentKey{Class: string(recovery.Host), Cause: "sessions-lost", Host: "devbox", Generation: "g1"},

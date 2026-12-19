@@ -71,6 +71,7 @@ func refusedNotices(t *testing.T, c *Coordinator, task control.Item) int {
 }
 
 func TestRetryReleasesTheDeadWindowOfTheEndedAttemptFirst(t *testing.T) {
+	t.Parallel()
 	c, h, _, _, task := setup(t)
 	h.branch = "engine/p2-t3-2"
 	first := endFirstAttempt(t, c, h, task, false)
@@ -95,6 +96,7 @@ func TestRetryReleasesTheDeadWindowOfTheEndedAttemptFirst(t *testing.T) {
 // A live window holds the task in placement, so the retry never launches;
 // releaseEnded's own guard is in TestReleaseEndedActsOnlyOnAReadThatShowsTheWindowGone.
 func TestRetryIsNotDispatchedPastALiveWindow(t *testing.T) {
+	t.Parallel()
 	c, h, _, _, task := setup(t)
 	first := endFirstAttempt(t, c, h, task, true)
 	for range 3 {
@@ -113,6 +115,7 @@ func TestRetryIsNotDispatchedPastALiveWindow(t *testing.T) {
 // recorded on the attempt. The latest reason is included in the single
 // notice once the refusals have lasted 30 minutes.
 func TestATransientRefusalNoticesOnceAfterThirtyMinutes(t *testing.T) {
+	t.Parallel()
 	c, h, _, _, task := setup(t)
 	now, start := fixedClock(c)
 	h.refuseCause = hostops.CauseTransient
@@ -152,6 +155,7 @@ func TestATransientRefusalNoticesOnceAfterThirtyMinutes(t *testing.T) {
 }
 
 func TestAReplayedDispatchNeverReleases(t *testing.T) {
+	t.Parallel()
 	c, h, _, _, task := setup(t)
 	endFirstAttempt(t, c, h, task, false)
 	h.unresolved = true
@@ -171,6 +175,7 @@ func TestAReplayedDispatchNeverReleases(t *testing.T) {
 }
 
 func TestReleaseEndedActsOnlyOnAReadThatShowsTheWindowGone(t *testing.T) {
+	t.Parallel()
 	a2 := control.Attempt{ID: "a2", Item: "t2", Host: "devbox", State: "dispatching", RunID: "run-2"}
 	task := control.Item{ID: "t2", Repo: "r1"}
 	store := seeded(t, []control.Item{{ID: "r1", Slug: "owner/demo"}, task}, []control.Attempt{
@@ -209,6 +214,7 @@ func TestReleaseEndedActsOnlyOnAReadThatShowsTheWindowGone(t *testing.T) {
 }
 
 func TestReleaseEndedLogsAFailedRelease(t *testing.T) {
+	t.Parallel()
 	task := control.Item{ID: "t2", Repo: "r1"}
 	store := seeded(t, []control.Item{{ID: "r1", Slug: "owner/demo"}, task},
 		[]control.Attempt{{ID: "a1", Item: "t2", Host: "devbox", State: "ended", Window: "@1"}})

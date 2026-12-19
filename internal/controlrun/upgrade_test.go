@@ -28,6 +28,7 @@ func killWindow(t *testing.T, c *Coordinator, h *host, task control.Item, tail s
 }
 
 func TestADeathDuringAnUpgradeResumesUncountedWithABugNotice(t *testing.T) {
+	t.Parallel()
 	c, h, claimed, unclaimed := twoRunning(t)
 	execute(t, c.Service, control.Request{Op: "upgrade", State: control.UpgradeStart})
 	at := killWindow(t, c, h, claimed, "panic: the plugin moved")
@@ -63,6 +64,7 @@ func TestADeathDuringAnUpgradeResumesUncountedWithABugNotice(t *testing.T) {
 // A host-wide loss during an upgrade sends the host's one notice, and each
 // attempt it ended its own engine-bug notice; both resume uncounted.
 func TestAHostWideLossDuringAnUpgradeAlsoReportsEachDeathAsABug(t *testing.T) {
+	t.Parallel()
 	c, h, claimed, unclaimed := twoRunning(t)
 	execute(t, c.Service, control.Request{Op: "upgrade", State: control.UpgradeStart})
 	before, _ := snapshotOf(c.Service.Store)

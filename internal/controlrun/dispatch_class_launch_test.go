@@ -37,6 +37,7 @@ func (r *dispatchRig) launched(at control.Attempt) {
 // the decision is superseded, and once its run is recorded the replay
 // adopts it. Nothing launches a second worker.
 func TestAnUncertainLaunchWithItsWindowIsAdoptedNeverRelaunched(t *testing.T) {
+	t.Parallel()
 	r := newDispatchRig(t, recovery.Auto)
 	r.uncertain(t, recovery.Reconcile)
 	at := r.current(t)
@@ -62,6 +63,7 @@ func TestAnUncertainLaunchWithItsWindowIsAdoptedNeverRelaunched(t *testing.T) {
 // decision to reconcile is superseded each time, the incident stays open
 // while nothing is seen of the host, and the dispatch stays reserved.
 func TestAnUncertainLaunchOnAnUnreadHostWaits(t *testing.T) {
+	t.Parallel()
 	r := newDispatchRig(t, recovery.Auto)
 	r.uncertain(t, recovery.Reconcile)
 	r.devbox.outage = true
@@ -84,6 +86,7 @@ func TestAnUncertainLaunchOnAnUnreadHostWaits(t *testing.T) {
 // the operator's rule on a fresh read, and dispatched again once; the
 // incident is recovered once that dispatch runs.
 func TestAProvenAbsentLaunchIsReconciledAndRedispatchedOnce(t *testing.T) {
+	t.Parallel()
 	r := newDispatchRig(t, recovery.Auto)
 	r.uncertain(t, recovery.Reconcile)
 	r.pass(t)
@@ -110,6 +113,7 @@ func TestAProvenAbsentLaunchIsReconciledAndRedispatchedOnce(t *testing.T) {
 // and launching leaves one, whose host's run records cannot be read is
 // stale: recovery reassigns it to another host.
 func TestAStaleReservationIsReassigned(t *testing.T) {
+	t.Parallel()
 	r := newDispatchRig(t, recovery.Auto)
 	r.devbox.status.RunsError = "permission denied"
 	r.devbox.unresolved = true
@@ -136,6 +140,7 @@ func TestAStaleReservationIsReassigned(t *testing.T) {
 // question asks about it while recovery handles it, and it is never
 // reconciled.
 func TestAPlannersRefusedDispatchIsHandledButNeverReconciled(t *testing.T) {
+	t.Parallel()
 	r := newPlannerRig(t, recovery.Auto)
 	r.devbox.refuse, r.devbox.refuseCause = "host devbox does not run claude", hostops.CauseConfig
 	r.answer(recovery.Reconcile, 15)

@@ -58,7 +58,7 @@ func (l *limitScenarioRig) limitQuestion(t *testing.T) control.Update {
 // reset is verified once the session works again. Advise recommends the
 // wait in the limit's existing question, proposes the resume at the reset,
 // and types nothing into the session.
-func limitProgressing(t *testing.T, mode recovery.Mode) {
+func limitProgressing(t *testing.T, mode recovery.Mode) *Coordinator {
 	l := newLimitScenario(t, mode, time.Hour)
 	first := l.current(t)
 	reset := l.now.Add(time.Hour)
@@ -98,7 +98,7 @@ func limitProgressing(t *testing.T, mode recovery.Mode) {
 		if l.resumes != 0 || len(l.seat.launches) != 0 || l.current(t).ID != first.ID {
 			t.Fatalf("advise acted: %d resumes, %d launches", l.resumes, len(l.seat.launches))
 		}
-		return
+		return l.c
 	}
 	if l.resumes != 1 || len(l.seat.launches) != 0 || l.current(t).ID != first.ID {
 		t.Fatalf("at the reset: %d resumes, %d launches, attempt %+v", l.resumes, len(l.seat.launches), l.current(t))
@@ -109,6 +109,7 @@ func limitProgressing(t *testing.T, mode recovery.Mode) {
 		inc.Actions[0].Status != control.ActionVerified {
 		t.Fatalf("the resume is not verified: %+v", inc)
 	}
+	return l.c
 }
 
 // A limit whose reset has passed with the session still limited is stuck.
@@ -116,7 +117,7 @@ func limitProgressing(t *testing.T, mode recovery.Mode) {
 // resume fails and the incident escalates once, never resuming again on
 // its own. Advise proposes the resume and leaves the limit's normal
 // handling as it was.
-func limitStalled(t *testing.T, mode recovery.Mode) {
+func limitStalled(t *testing.T, mode recovery.Mode) *Coordinator {
 	l := newLimitScenario(t, mode, -time.Minute)
 	l.seat.answer = func(b recovery.Bundle) (hostops.Diagnosis, error) {
 		if slices.Contains(b.Allowed, recovery.Resume) {
@@ -136,7 +137,7 @@ func limitStalled(t *testing.T, mode recovery.Mode) {
 			t.Fatalf("advise acted: %d resumes", l.resumes)
 		}
 		l.limitQuestion(t)
-		return
+		return l.c
 	}
 	l.advance(10 * time.Minute)
 	for range 6 {
@@ -150,13 +151,14 @@ func limitStalled(t *testing.T, mode recovery.Mode) {
 	if n := l.operatorNotes(t, "Recovery hands its limit incident"); len(n) != 1 {
 		t.Fatalf("escalations %q", n)
 	}
+	return l.c
 }
 
 // A named API key the provider rejected is never retried, swapped or
 // replaced by another billing source by recovery: with only escalation
 // safe, a resume decided is invalid and the incident escalates, the task
 // never launched on another host or key. Advise records no action either.
-func limitUnsafe(t *testing.T, mode recovery.Mode) {
+func limitUnsafe(t *testing.T, mode recovery.Mode) *Coordinator {
 	r, other := keyedLimitRig(t)
 	everyClass(r.c, mode)
 	first := r.current(t)
@@ -189,11 +191,12 @@ func limitUnsafe(t *testing.T, mode recovery.Mode) {
 	}
 	if mode == recovery.Advise {
 		onlyProposals(t, r.c)
-		return
+		return r.c
 	}
 	if at := r.current(t); at.ID != first.ID || !at.APIKeyRejected || len(r.h.launches) != 1 {
 		t.Fatalf("auto retried the rejected key: %+v, %d launches", at, len(r.h.launches))
 	}
+	return r.c
 }
 
 // In legacy a limit keeps today's question and resume delay, with every

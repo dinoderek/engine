@@ -40,6 +40,7 @@ func dieAtLimit(t *testing.T, c *Coordinator, h *host, task control.Item, reset 
 }
 
 func TestASessionDeadAtAKnownLimitIsDispatchedAgainAfterTheReset(t *testing.T) {
+	t.Parallel()
 	c, h, _, _, task := setup(t)
 	pass(t, c)
 	pass(t, c)
@@ -72,6 +73,7 @@ func TestASessionDeadAtAKnownLimitIsDispatchedAgainAfterTheReset(t *testing.T) {
 }
 
 func TestAProbeThatHitsTheLimitAgainEndsAtOnceAndQuietly(t *testing.T) {
+	t.Parallel()
 	c, h, _, _, task := setup(t)
 	pass(t, c)
 	pass(t, c)
@@ -117,6 +119,7 @@ func TestAProbeThatHitsTheLimitAgainEndsAtOnceAndQuietly(t *testing.T) {
 }
 
 func TestResumedOncePerKnownResetAndEvery30MinutesOtherwise(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 7, 9, 0, 0, 0, time.UTC)
 	for _, tc := range []struct {
 		name  string
@@ -138,6 +141,7 @@ func TestResumedOncePerKnownResetAndEvery30MinutesOtherwise(t *testing.T) {
 }
 
 func TestAProbeThatDiesWithAKnownResetWaitsForIt(t *testing.T) {
+	t.Parallel()
 	c, h, _, _, task := setup(t)
 	pass(t, c)
 	pass(t, c)
@@ -167,6 +171,7 @@ func TestAProbeThatDiesWithAKnownResetWaitsForIt(t *testing.T) {
 }
 
 func TestKeptMarksWhenASessionWasFirstSeenLimited(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 7, 9, 0, 0, 0, time.UTC)
 	at := kept(control.Attempt{}, reconcile.Session{Live: true, Limited: true}, now, true)
 	if !at.LimitedSince.Equal(now) {

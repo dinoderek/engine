@@ -13,6 +13,7 @@ import (
 // Server mode reads a waiting session's denial from its host's status, and
 // posts its stall as the Permission stop.
 func TestAStallAfterADenialIsAPermissionStop(t *testing.T) {
+	t.Parallel()
 	c, h, _, _, task := setup(t)
 	pass(t, c)
 	pass(t, c)

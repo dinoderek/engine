@@ -39,7 +39,7 @@ var scenarioCases = []scenarioCase{progressing, stalled, unsafe}
 type scenario struct {
 	class recovery.Class
 	kind  scenarioCase
-	run   func(t *testing.T, mode recovery.Mode)
+	run   func(t *testing.T, mode recovery.Mode) *Coordinator
 }
 
 // legacyScenario proves a class in legacy keeps today's handling: no
@@ -56,19 +56,27 @@ var (
 )
 
 func TestRecoveryScenarios(t *testing.T) {
+	t.Parallel()
 	for _, s := range scenarios {
 		for _, mode := range []recovery.Mode{recovery.Advise, recovery.Auto} {
-			t.Run(string(s.class)+"/"+string(s.kind)+"/"+string(mode), func(t *testing.T) { s.run(t, mode) })
+			t.Run(string(s.class)+"/"+string(s.kind)+"/"+string(mode), func(t *testing.T) {
+				t.Parallel()
+				s.run(t, mode)
+			})
 		}
 	}
 	for _, s := range legacyScenarios {
-		t.Run(string(s.class)+"/legacy", s.run)
+		t.Run(string(s.class)+"/legacy", func(t *testing.T) {
+			t.Parallel()
+			s.run(t)
+		})
 	}
 }
 
 // The suite has one cell per class the coordinator recovers and case, each
 // run in advise and auto, and one legacy cell per class.
 func TestTheScenarioSuiteCoversTheMatrix(t *testing.T) {
+	t.Parallel()
 	for _, rc := range RecoveryClasses() {
 		class := rc.Class()
 		for _, kind := range scenarioCases {
@@ -86,16 +94,11 @@ func TestTheScenarioSuiteCoversTheMatrix(t *testing.T) {
 }
 
 // everyClass registers every class the coordinator recovers, as serve
-// does, under the policy in mode (policyIn), and keeps c as the scenario's
-// coordinator (ranOn).
+// does, under the policy in mode (policyIn).
 func everyClass(c *Coordinator, mode recovery.Mode) {
-	ranOn = c
 	c.Recovery = RecoveryClasses()
 	c.Config.Recovery = policyIn(mode)
 }
-
-// ranOn is the coordinator of the scenario that ran last.
-var ranOn *Coordinator
 
 // policyIn is the policy in mode: in auto the shipped default, a hosts.toml
 // with no [recovery] table; else a [recovery] table naming the mode alone.

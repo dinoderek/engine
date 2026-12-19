@@ -16,6 +16,7 @@ import (
 // 30-minute notice goes out while it waits; once a retry launches, the
 // incident closes.
 func TestATransientRefusalThatClearsOnRetryClosesItsIncident(t *testing.T) {
+	t.Parallel()
 	r := newDispatchRig(t, recovery.Auto)
 	r.devbox.refuse, r.devbox.refuseCause = "a window demo-3 exists", hostops.CauseTransient
 	r.answer(recovery.Wait, 15)
@@ -47,6 +48,7 @@ func TestATransientRefusalThatClearsOnRetryClosesItsIncident(t *testing.T) {
 // A refused dispatch recovery reassigns ends on its pair, starts on
 // another host, and verifies once it runs there: its budget resets.
 func TestARefusedDispatchIsReassignedToAnotherHost(t *testing.T) {
+	t.Parallel()
 	r := newDispatchRig(t, recovery.Auto)
 	r.devbox.refuse, r.devbox.refuseCause = "a window demo-3 exists", hostops.CauseTransient
 	r.answer(recovery.Reassign, 5)
@@ -77,6 +79,7 @@ func TestARefusedDispatchIsReassignedToAnotherHost(t *testing.T) {
 // not have, so its budget runs out and it escalates once. Later refusals'
 // incidents, on a spent budget, diagnose nothing and tell no one again.
 func TestAConfigRefusalOnEveryPairHoldsAndEscalates(t *testing.T) {
+	t.Parallel()
 	r := newDispatchRig(t, recovery.Auto)
 	r.devbox.refuse, r.devbox.refuseCause = "host devbox does not run claude", hostops.CauseConfig
 	r.mac.refuse, r.mac.refuseCause = "host mac does not run claude", hostops.CauseConfig
@@ -110,6 +113,7 @@ func TestAConfigRefusalOnEveryPairHoldsAndEscalates(t *testing.T) {
 // legacy, with the class registered, keeps today's question and notice and
 // dispatches no diagnosis.
 func TestDispatchRecoveryAdviseAndLegacyParity(t *testing.T) {
+	t.Parallel()
 	advise := newDispatchRig(t, recovery.Advise)
 	advise.devbox.refuse, advise.devbox.refuseCause = "a window demo-3 exists", hostops.CauseTransient
 	advise.mac.status.FreeSlots, advise.mac.status.FreeHeavySlots = 1, 1
@@ -143,6 +147,7 @@ func TestDispatchRecoveryAdviseAndLegacyParity(t *testing.T) {
 // A ready task nothing can take is an incident at once, in place of the
 // notice that says so; once recovery escalates, the notice goes out.
 func TestATaskNothingCanTakeIsHeldThenNoticed(t *testing.T) {
+	t.Parallel()
 	r := newDispatchRig(t, recovery.Auto)
 	mutate(t, r.c.Service.Store, func(tx *control.Tx) error {
 		it, _ := tx.Item(r.task.ID)

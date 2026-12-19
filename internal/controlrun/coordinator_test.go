@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -134,34 +133,11 @@ func (h *host) branchFor(r hostops.ControlRequest) string {
 	return ""
 }
 
-func setup(t *testing.T) (*Coordinator, *host, control.Item, control.Item, control.Item) {
-	t.Helper()
-	return setupAt(t, filepath.Join(t.TempDir(), "db"))
-}
-
-// setupAt is setup, its database at path.
-func setupAt(t *testing.T, path string) (*Coordinator, *host, control.Item, control.Item, control.Item) {
-	t.Helper()
-	store, err := control.Open(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = store.Close() })
-	svc := control.Service{Store: store, Now: func() time.Time { return time.Date(2026, 11, 7, 9, 0, 0, 0, time.UTC) }}
-	repo := execute(t, svc, control.Request{Op: "create", Item: control.Item{Kind: "repo", Title: "Demo", Slug: "owner/demo", Remote: "ssh://example.test/demo"}})
-	plan := execute(t, svc, control.Request{Op: "create", Item: control.Item{Kind: "plan", Title: "Feature", Repo: repo.ID, Body: "Requirements"}})
-	task := execute(t, svc, control.Request{Op: "create", Item: control.Item{Kind: "task", Title: "Task", Repo: repo.ID, Plan: plan.ID, Body: "## Outcome\nWorks\n## Tests\nProve it"}})
-	plan = execute(t, svc, control.Request{Op: "approve", ID: plan.ID, Version: plan.Version})
-	plan = execute(t, svc, control.Request{Op: "run", ID: plan.ID, Version: plan.Version})
-	c, h := coordinatorOn(t, store)
-	return c, h, repo, plan, task
-}
-
 // coordinatorOn is a coordinator of store, its time fixed, with one host,
 // devbox, that has room for two sessions.
 func coordinatorOn(t *testing.T, store *control.Store) (*Coordinator, *host) {
 	t.Helper()
-	svc := control.Service{Store: store, Now: func() time.Time { return time.Date(2026, 11, 7, 9, 0, 0, 0, time.UTC) }}
+	svc := control.Service{Store: store, Now: fixtureTime}
 	h := &host{status: hostops.Status{FreeSlots: 2, FreeHeavySlots: 2, TmuxKnown: true, TmuxStart: 1000}, launches: map[string]hostops.ControlRequest{}}
 	cfg := &hosts.Config{DefaultHarness: "claude", HarnessRatio: map[string]int{"claude": 1},
 		Harnesses: map[string]hosts.Harness{"claude": {MaxSessions: 2, Tiers: map[hosts.Tier]hosts.TierModel{
@@ -204,6 +180,7 @@ func pass(t *testing.T, c *Coordinator) {
 }
 
 func TestCoordinatorDispatchesWithoutGitHubAndResumesAfterRestart(t *testing.T) {
+	t.Parallel()
 	c, h, _, plan, task := setup(t)
 	pass(t, c)
 	pass(t, c)
@@ -244,6 +221,7 @@ func TestCoordinatorDispatchesWithoutGitHubAndResumesAfterRestart(t *testing.T) 
 }
 
 func TestUncertainDispatchIsAdoptedWithoutDuplicatingIt(t *testing.T) {
+	t.Parallel()
 	c, h, _, _, task := setup(t)
 	h.loseReply = true
 	h.branch = "engine/p2-t3-2"
@@ -262,6 +240,7 @@ func TestUncertainDispatchIsAdoptedWithoutDuplicatingIt(t *testing.T) {
 }
 
 func TestInterruptedBeforeDispatchReusesPersistedIdentity(t *testing.T) {
+	t.Parallel()
 	c, h, _, _, task := setup(t)
 	pass(t, c)
 	out, err := c.Service.Dispatch(task, "devbox", "claude", "", "interrupted")
@@ -279,6 +258,7 @@ func TestInterruptedBeforeDispatchReusesPersistedIdentity(t *testing.T) {
 }
 
 func TestPlannerDispatchAndInvalidPlanBlock(t *testing.T) {
+	t.Parallel()
 	c, h, repo, plan, task := setup(t)
 	mutate(t, c.Service.Store, func(tx *control.Tx) error { tx.DeleteItem(task.ID); return nil })
 	// A repository's heavy requirement is its tasks', never its planner's.
@@ -303,6 +283,7 @@ func TestPlannerDispatchAndInvalidPlanBlock(t *testing.T) {
 // The planner runs with the plan's harness, else the default, and a harness
 // the server's host does not run is refused with a notice and no execution.
 func TestPlannerHarnessIsThePlansElseTheDefault(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct {
 		name, harness, want string
 		hostRuns            []string
@@ -345,6 +326,7 @@ func TestPlannerHarnessIsThePlansElseTheDefault(t *testing.T) {
 }
 
 func TestCoordinatorCancellationAndObservation(t *testing.T) {
+	t.Parallel()
 	c, h, _, _, _ := setup(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
@@ -362,6 +344,7 @@ func TestCoordinatorCancellationAndObservation(t *testing.T) {
 // The fleet carries the configured quota thresholds and each host's quota
 // readings, so placement can prefer a harness with room.
 func TestFleetCarriesQuota(t *testing.T) {
+	t.Parallel()
 	c, h, _, _, _ := setup(t)
 	c.Config.QuotaThresholds = map[string]int{"seven_day": 95}
 	h.status.Quota = map[string]session.Quota{"claude": {Harness: "claude", ObservedAt: 1, Windows: map[string]session.QuotaWindow{"seven_day": {Used: 97, ResetsAt: 2}}}}
