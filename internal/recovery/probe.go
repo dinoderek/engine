@@ -51,11 +51,11 @@ func Probes(c Class) []ProbeName { return slices.Clone(classProbes[c]) }
 func ProbeKind(p ProbeName) TargetKind { return probeKinds[p] }
 
 // actionKinds are the target kinds an action may act on; an action not
-// listed acts on either.
+// listed acts on either. A resume of a host resumes every item its
+// incident holds there, as after a host-wide loss.
 var actionKinds = map[Action]TargetKind{
 	Wake:         ItemTarget,
 	Rework:       ItemTarget,
-	Resume:       ItemTarget,
 	Restart:      ItemTarget,
 	Move:         ItemTarget,
 	Hold:         ItemTarget,

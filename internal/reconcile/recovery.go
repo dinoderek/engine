@@ -17,6 +17,13 @@ type Observation struct {
 	Attempt  string
 	Run      string
 	Evidence control.RecoveryEvidence
+	// Holds are the items whose legacy action the incident holds back
+	// while recovery handles it, for a trigger's Replaces that needs them.
+	Holds []string
+	// Waits is set when recovery has decided and the incident only waits
+	// for the legacy handling it released: no round starts on it but for
+	// new evidence.
+	Waits bool
 	// Parent, when set, keys the fleet incident the observation is
 	// correlated under; else an item's is correlated under its host's open
 	// fleet incident, if any.
@@ -176,11 +183,23 @@ func (v View) OperatorHolds(inc control.Incident) bool {
 }
 
 // RecoveryView is the View among views that holds incident inc's target
-// item, or any of them for an incident with no target; false when none
-// does.
+// item, or for an incident with no target the first, unless another holds
+// an item a host-wide loss left undispatched: that one, so a loss's
+// verification sees what still waits in every plan. False when none does.
 func RecoveryView(views []View, inc control.Incident) (View, bool) {
+	if inc.Target == "" {
+		for _, v := range views {
+			if len(v.lostOn(inc)) > 0 {
+				return v, true
+			}
+		}
+		if len(views) > 0 {
+			return views[0], true
+		}
+		return View{}, false
+	}
 	for _, v := range views {
-		if _, ok := v.recoveryItem(inc.Target); ok || inc.Target == "" {
+		if _, ok := v.recoveryItem(inc.Target); ok {
 			return v, true
 		}
 	}

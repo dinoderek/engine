@@ -1,6 +1,6 @@
 # Recovery classes
 
-> **Owns:** what each recovery class observes and does: recovery's restart, move and hold, and the merge, dispatch, session, host, limit and server classes. **Not here:** the cleanup class (`recovery-cleanup.md`); the policy, incidents, budgets and loop that run them (`recovery-policy.md`), their decision points and legacy handling (`recovery-inventory.md`), a diagnosis's evidence (`recovery-diagnosis.md`).
+> **Owns:** what each recovery class observes and does: recovery's restart, move and hold, and the merge, dispatch, session, host, limit and server classes. **Not here:** the cleanup class (`recovery-cleanup.md`); the death class (`recovery-deaths.md`); the policy, incidents, budgets and loop that run them (`recovery-policy.md`), their decision points and legacy handling (`recovery-inventory.md`), a diagnosis's evidence (`recovery-diagnosis.md`).
 
 ## Restart, move and hold
 
@@ -29,6 +29,8 @@ transition under the action's key, verified by `View.Replaced`.
 - **Hold** holds a task whose execution ended as the operator's stop does,
   marked as recovery's; only the operator's resume lifts it.
 - A `moved` ending neither counts toward `DeathCap` nor resets it.
+- After a death, the death class's resume, restart and move instead
+  release the item's waiting dispatch (`recovery-deaths.md`).
 
 ## Merge
 

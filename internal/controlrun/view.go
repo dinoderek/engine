@@ -8,6 +8,7 @@ import (
 	"github.com/dinoderek/engine/internal/hostops"
 	"github.com/dinoderek/engine/internal/lint"
 	"github.com/dinoderek/engine/internal/reconcile"
+	"github.com/dinoderek/engine/internal/recovery"
 	"github.com/dinoderek/engine/internal/session"
 )
 
@@ -44,6 +45,8 @@ func (c *Coordinator) view(tx *control.Tx, id string, fleet reconcile.Fleet) rec
 		item.ReleaseFailed = c.failureOf(item)
 		v.Tasks = append(v.Tasks, item)
 	}
+	c.revive(tx, &v)
+	c.withhold(tx, &v)
 	if len(tasks) > 0 {
 		for _, p := range lint.Plan(root, tasks, nil) {
 			v.Lint = append(v.Lint, p.String())
@@ -63,13 +66,50 @@ func pausedHosts(tx *control.Tx, hosts []reconcile.HostLoad) []reconcile.HostLoa
 	return out
 }
 
+// revive marks each item of v whose next dispatch after a death recovery
+// has released (reconcile.Revival), from the open death incidents, and
+// each whose death a hold settled (reconcile.Settled) or whose host's
+// event the host class handles (hostTakes), while the death
+// class is registered and not legacy: legacy places as it always did from
+// the pass the class turns legacy.
+func (c *Coordinator) revive(tx *control.Tx, v *reconcile.View) {
+	mode := c.RecoveryPolicy().Class(recovery.Death).Mode
+	if c.recoveryClass(string(recovery.Death)) == nil || mode == recovery.Legacy {
+		return
+	}
+	var deaths []control.Incident
+	for _, inc := range tx.OpenIncidents() {
+		if inc.Class == string(recovery.Death) {
+			deaths = append(deaths, inc)
+		}
+	}
+	hosts := map[string]bool{}
+	mark := func(t *reconcile.Item) {
+		t.Revival = reconcile.Revival(*t, deaths, mode == recovery.Advise)
+		at := t.Current
+		if t.Revival.Action == "" && !t.Held && at.State == "ended" && reconcile.Died(at) && (t.Vanished || t.Kind == "plan") {
+			takes, ok := hosts[at.Host]
+			if !ok {
+				takes = c.hostTakes(tx, at.Host)
+				hosts[at.Host] = takes
+			}
+			t.Settled = takes || reconcile.Settled(*t, tx.Incidents(reconcile.DeathKey(t.ID, at)))
+		}
+	}
+	mark(&v.Root)
+	for i := range v.Tasks {
+		mark(&v.Tasks[i])
+	}
+}
+
 // record is item as a pass reads it, without its session.
 func record(tx *control.Tx, item control.Item) reconcile.Item {
 	current, _ := tx.Attempt(item.Attempt)
 	repo, _ := tx.Item(item.Repo)
 	t := reconcile.Item{Item: item, Current: current, Name: sessionName(repo.Slug, control.Number(item.ID)), RepoRequires: repo.Requires,
 		Vanished: control.Vanished(tx, item), Question: control.OwnQuestion(tx, item.ID), PlanHold: control.NewStartHold(tx, item.ID),
-		Stopped: current.Reason == control.EndStopped, Claimed: control.Claimed(tx, current), Resume: hadEarlierAttempt(tx, item.ID, ""), MergedAt: control.MergedAt(tx, item.ID), MergedHead: control.MergedHead(tx, item.ID)}
+		Stopped: current.Reason == control.EndStopped, Claimed: control.Claimed(tx, current), Resume: hadEarlierAttempt(tx, item.ID, ""), MergedAt: control.MergedAt(tx, item.ID), MergedHead: control.MergedHead(tx, item.ID),
+		Crashes: control.Crashes(tx, current)}
 	if current.ID != "" {
 		t.NewestUpdate = tx.NewestBy(current.ID)
 	}

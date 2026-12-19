@@ -247,6 +247,9 @@ type Want struct {
 	// Host, when set, is the only host the item may start on; Avoid is a
 	// host it may not. A move sets them.
 	Host, Avoid string
+	// Memory prefers the host with the most memory available, as a move
+	// after an OOM kill does.
+	Memory bool
 	// LimitMove requires a healthy destination through redispatch.
 	LimitMove bool
 	// Refused are the item's attempts that ended control.EndRefused for its
@@ -426,14 +429,20 @@ func (f Fleet) heavy(w Want) bool {
 }
 
 // pick is the host with the most free slots an item like this one may take,
-// then the fewest capabilities, then the lowest name, among those with one.
-func pick(fits []HostLoad, free map[string]slots, heavy bool) (HostLoad, bool) {
+// then the fewest capabilities, then the lowest name, among those with one;
+// with memory set, the one with the most memory available comes first,
+// unknown counting as none.
+func pick(fits []HostLoad, free map[string]slots, heavy, memory bool) (HostLoad, bool) {
 	open := slices.DeleteFunc(slices.Clone(fits), func(h HostLoad) bool { return free[h.Name].left(heavy) < 1 })
 	if len(open) == 0 {
 		return HostLoad{}, false
 	}
 	return slices.MinFunc(open, func(a, b HostLoad) int {
-		return cmp.Or(
+		byMemory := 0
+		if memory {
+			byMemory = cmp.Compare(b.Status.MemoryAvailable, a.Status.MemoryAvailable)
+		}
+		return cmp.Or(byMemory,
 			cmp.Compare(free[b.Name].left(heavy), free[a.Name].left(heavy)),
 			cmp.Compare(len(a.Capabilities), len(b.Capabilities)),
 			cmp.Compare(a.Name, b.Name))

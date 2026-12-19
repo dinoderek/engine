@@ -69,6 +69,9 @@ type TmuxRead struct {
 	// Known is false when no tmux server runs, and Start then zero.
 	Known bool
 	Start int64
+	// Next is what follows a loss for its tasks, as the host's notice says
+	// it; empty, they resume.
+	Next string
 }
 
 // SawTmux records a successful read of host's tmux server, and settles a
@@ -78,8 +81,9 @@ type TmuxRead struct {
 // A read is a host-wide loss when every attempt of the host last seen live
 // has lost its window (alive says whether it still has one), and either the
 // server's start time differs from the saved one or no server runs. Each
-// attempt of the host whose window is gone is then marked HostLost, so its
-// death ends outside the cap, the host record keeps the loss (LostAt, Lost),
+// attempt of the host whose window is gone is then marked HostLost, with
+// when the loss was settled (LostAt), so its death ends outside the cap,
+// the host record keeps the loss (LostAt, Lost),
 // and the operator gets one notice for the host.
 // A server with no saved time to compare, and a host with no attempt last
 // seen live, are no loss: tmux exits after its last window. It returns how
@@ -87,17 +91,17 @@ type TmuxRead struct {
 func (s Service) SawTmux(host string, read TmuxRead, alive func(*Tx, Attempt) bool) (int, error) {
 	marked := 0
 	err := s.write(func(tx *Tx) error {
-		saved := tx.Host(host).TmuxStart
+		saved, now := tx.Host(host).TmuxStart, s.now()
 		var lost []HostEvent
 		for _, at := range hostLoss(tx, host, read, saved, alive) {
-			at.HostLost = true
+			at.HostLost, at.LostAt = true, now
 			tx.PutAttempt(at)
-			lost = append(lost, HostEvent{Item: at.Item, Attempt: at.ID, At: s.now()})
+			lost = append(lost, HostEvent{Item: at.Item, Attempt: at.ID, At: now})
 			marked++
 		}
 		rec := tx.Host(host)
 		if marked > 0 {
-			rec.LostAt, rec.Lost = s.now(), lost
+			rec.LostAt, rec.Lost = now, lost
 		}
 		if read.Known && read.Start != saved || marked > 0 {
 			if read.Known {
@@ -106,7 +110,11 @@ func (s Service) SawTmux(host string, read TmuxRead, alive func(*Tx, Attempt) bo
 			tx.PutHost(host, rec)
 		}
 		if marked > 0 {
-			s.hostNote(tx, host, fmt.Sprintf("%s's tmux restarted; %d tasks will resume.", host, marked))
+			next := fmt.Sprintf("%d tasks will resume", marked)
+			if read.Next != "" {
+				next = fmt.Sprintf("%d tasks lost: %s", marked, read.Next)
+			}
+			s.hostNote(tx, host, fmt.Sprintf("%s's tmux restarted; %s.", host, next))
 		}
 		return nil
 	})

@@ -92,10 +92,12 @@ type recoveryPass struct {
 	now    time.Time
 	views  []reconcile.View
 	// seen are the incident keys observed this pass, with their view;
-	// fresh the incidents whose evidence changed; open every open incident
-	// by ID, once the pass's sightings are in.
+	// fresh the incidents whose evidence changed; waits those that only
+	// wait, in every view, for the legacy handling recovery released; open
+	// every open incident by ID, once the pass's sightings are in.
 	seen  map[control.IncidentKey]reconcile.View
 	fresh map[string]bool
+	waits map[control.IncidentKey]bool
 	open  map[string]control.Incident
 }
 
@@ -130,9 +132,38 @@ func (c *Coordinator) observeRecovery(tx *control.Tx, v reconcile.View, acts []r
 		return acts
 	}
 	c.state().views = append(c.state().views, v)
-	var handled []reconcile.Sighting
-	for _, s := range v.Sightings(c.triggers()) {
+	sights := v.Sightings(c.triggers())
+	for _, s := range sights {
 		c.state().sightings = append(c.state().sightings, sighting{Sighting: s, view: v})
+	}
+	return c.suppress(tx, v, sights, acts)
+}
+
+// withhold marks the items of v whose dispatch an incident recovery
+// handles now holds (Observation.Holds), so placement gives their slots to
+// other items; Suppress drops whatever is still decided for them.
+func (c *Coordinator) withhold(tx *control.Tx, v *reconcile.View) {
+	if len(c.Recovery) == 0 {
+		return
+	}
+	held := map[string]bool{}
+	for _, s := range v.Sightings(c.triggers()) {
+		if c.recovers(tx, s.Observation.IncidentKey) {
+			for _, id := range s.Observation.Holds {
+				held[id] = true
+			}
+		}
+	}
+	for i := range v.Tasks {
+		v.Tasks[i].Withheld = held[v.Tasks[i].ID]
+	}
+}
+
+// suppress drops from acts the legacy actions of the sightings in v
+// recovery handles now (handlesSighting).
+func (c *Coordinator) suppress(tx *control.Tx, v reconcile.View, sights []reconcile.Sighting, acts []reconcile.Action) []reconcile.Action {
+	var handled []reconcile.Sighting
+	for _, s := range sights {
 		if c.handlesSighting(tx, v, s.Observation) {
 			handled = append(handled, s)
 		}
@@ -176,7 +207,7 @@ func (c *Coordinator) recover(cfg *hosts.Config) {
 		return
 	}
 	r := &recoveryPass{policy: c.RecoveryPolicy(), cfg: cfg, now: c.now(), views: c.state().views,
-		seen: map[control.IncidentKey]reconcile.View{}, fresh: map[string]bool{}}
+		seen: map[control.IncidentKey]reconcile.View{}, fresh: map[string]bool{}, waits: map[control.IncidentKey]bool{}}
 	var open []control.Incident
 	if err := read(c.Service.Store, func(tx *control.Tx) error { open = tx.OpenIncidents(); return nil }); err != nil {
 		c.log("recovery: %v", err)
@@ -189,7 +220,10 @@ func (c *Coordinator) recover(cfg *hosts.Config) {
 		return cmp.Compare(min(len(a.Observation.Target), 1), min(len(b.Observation.Target), 1))
 	})
 	for _, s := range sightings {
-		if _, dup := r.seen[s.Observation.IncidentKey]; dup {
+		k := s.Observation.IncidentKey
+		_, dup := r.seen[k]
+		r.waits[k] = (r.waits[k] || !dup) && s.Observation.Waits
+		if dup {
 			continue
 		}
 		r.seen[s.Observation.IncidentKey] = s.view
@@ -293,7 +327,8 @@ func newEvidence(old, next control.RecoveryEvidence) bool {
 // longer observed closes; an escalated one is only observed; a running
 // round is collected; else, when due, an incident only the operator can
 // resolve escalates (handOff), even under a fleet incident, and any other
-// not correlated under one starts a new round.
+// not correlated under one starts a new round, unless it only waits for
+// what recovery released.
 func (c *Coordinator) step(r *recoveryPass, rc RecoveryClass, inc control.Incident) {
 	if r.policy.Class(rc.Class()).Mode == recovery.Legacy {
 		c.closeIncident(inc, fmt.Sprintf("superseded: class %s is legacy", inc.Class))
@@ -334,7 +369,7 @@ func (c *Coordinator) step(r *recoveryPass, rc RecoveryClass, inc control.Incide
 		// Only the operator can resolve it: handed off, correlated or not.
 	case r.correlated(inc):
 		// Its fleet incident decides for it: no round of its own.
-	case due(r, inc):
+	case due(r, inc) && !r.waits[inc.IncidentKey]:
 		c.diagnose(s)
 	}
 }

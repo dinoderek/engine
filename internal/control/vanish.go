@@ -43,8 +43,13 @@ const DeathCap = 3
 // stoppedSince reports whether coordination of item's plan stopped after
 // attempt at was last seen live, or after it started when never seen live,
 // as when a host reboots while the operator has a plan stopped.
-func stoppedSince(tx *Tx, item Item, at Attempt) bool {
-	stopped := Root(tx, item).StoppedAt
+func stoppedSince(tx *Tx, item Item, at Attempt) bool { return StoppedDuring(Root(tx, item), at) }
+
+// StoppedDuring reports whether root's coordination stopped after at's
+// window was last seen live, or started: a death then is no crash and no
+// early death.
+func StoppedDuring(root Item, at Attempt) bool {
+	stopped := root.StoppedAt
 	last := at.Started
 	if at.LiveAt.After(last) {
 		last = at.LiveAt
@@ -110,6 +115,21 @@ func claimed(tx *Tx, at Attempt) bool { return Claimed(tx, at) }
 // test comes first, so most attempts need no query.
 func claimedBy(wrote func(author string) bool, at Attempt) bool {
 	return !at.LiveAt.IsZero() && at.LiveAt.Sub(at.Started) >= ClaimWait || wrote(at.ID)
+}
+
+// Crashes counts the crashes in a row that end with at, its item's
+// attempt: at itself when it crashed, and the claimed deaths just before
+// it, skipping the uncounted ones as DeathCap does. A planner's count
+// starts when its plan's coordination last stopped.
+func Crashes(tx *Tx, at Attempt) int {
+	if !at.Crashed {
+		return 0
+	}
+	var since time.Time
+	if item := tx.item(at.Item); item.Kind == "plan" {
+		since = item.StoppedAt
+	}
+	return claimedDeaths(tx, at, since) + 1
 }
 
 // earlyDeaths counts the earlier attempts of at's task that died before
@@ -257,6 +277,13 @@ func (s Service) endUnlaunched(tx *Tx, a Actor, at Attempt, body string) Attempt
 // the ended attempt.
 func (s Service) EndDead(id, body, tail string) (Attempt, error) {
 	return s.end(id, body, func(at *Attempt) { at.Tail = tail })
+}
+
+// EndOOM is EndDead for a window whose host recorded the kernel's OOM kill
+// in the session's scope as it died, with the most memory it held (zero
+// when unknown): the attempt ends as EndDead ends it, marked OOM.
+func (s Service) EndOOM(id, body, tail string, peak int64) (Attempt, error) {
+	return s.end(id, body, func(at *Attempt) { at.Tail, at.OOM, at.MemoryPeak = tail, true, peak })
 }
 
 // EndAtLimit is EndDead for a window that died with its run's usage limit
