@@ -70,14 +70,14 @@ func writeFiles(t *testing.T, root string, files map[string]string) {
 
 func TestChangeBase(t *testing.T) {
 	e, fork := gitRepo(t)
-	if base, unknown, err := e.changeBase(""); base != fork || unknown != "" || err != nil {
+	if base, unknown, err := e.ChangeBase(""); base != fork || unknown != "" || err != nil {
 		t.Errorf("merge base with origin's default branch = %q, %q, %v; want %s", base, unknown, err, fork)
 	}
 	head, _ := repo.Exec(e.Root, "git", "rev-parse", "HEAD")
-	if base, _, err := e.changeBase("HEAD"); base != strings.TrimSpace(head) || err != nil {
+	if base, _, err := e.ChangeBase("HEAD"); base != strings.TrimSpace(head) || err != nil {
 		t.Errorf("-base HEAD = %q, %v; want HEAD", base, err)
 	}
-	if _, _, err := e.changeBase("no-such-ref"); err == nil || !strings.Contains(err.Error(), "no merge base of no-such-ref") {
+	if _, _, err := e.ChangeBase("no-such-ref"); err == nil || !strings.Contains(err.Error(), "no merge base of no-such-ref") {
 		t.Errorf("-base no-such-ref: %v", err)
 	}
 
@@ -85,13 +85,13 @@ func TestChangeBase(t *testing.T) {
 	if out, err := repo.Exec(e.Root, "git", "remote", "set-head", "origin", "--delete"); err != nil {
 		t.Fatal(out)
 	}
-	if base, _, err := e.changeBase(""); base != fork || err != nil {
+	if base, _, err := e.ChangeBase(""); base != fork || err != nil {
 		t.Errorf("asking origin: %q, %v", base, err)
 	}
 	if out, err := repo.Exec(e.Root, "git", "remote", "remove", "origin"); err != nil {
 		t.Fatal(out)
 	}
-	if _, _, err := e.changeBase(""); err == nil || !strings.Contains(err.Error(), "set DEV_UNIT_BASE=<commit> or pass -base") {
+	if _, _, err := e.ChangeBase(""); err == nil || !strings.Contains(err.Error(), "set DEV_UNIT_BASE=<commit> or pass -base") {
 		t.Errorf("no origin: %v", err)
 	}
 }
@@ -106,15 +106,15 @@ func TestChangeBaseFromCI(t *testing.T) {
 		strings.Repeat("a", 40): "names aaaa", // a commit this clone lacks
 	} {
 		env[BaseEnv] = value
-		if base, unknown, err := e.changeBase(""); base != "" || !strings.Contains(unknown, why) || err != nil {
+		if base, unknown, err := e.ChangeBase(""); base != "" || !strings.Contains(unknown, why) || err != nil {
 			t.Errorf("%s=%q: %q, %q, %v; want it unknown: %s", BaseEnv, value, base, unknown, err, why)
 		}
 	}
 	env[BaseEnv] = fork
-	if base, unknown, err := e.changeBase(""); base != fork || unknown != "" || err != nil {
+	if base, unknown, err := e.ChangeBase(""); base != fork || unknown != "" || err != nil {
 		t.Errorf("%s=fork: %q, %q, %v", BaseEnv, base, unknown, err)
 	}
-	if base, _, _ := e.changeBase("HEAD"); base == fork {
+	if base, _, _ := e.ChangeBase("HEAD"); base == fork {
 		t.Errorf("-base must win over %s", BaseEnv)
 	}
 }

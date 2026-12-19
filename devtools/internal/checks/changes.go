@@ -30,10 +30,11 @@ func (c changes) add(file string, from, count int) {
 	}
 }
 
-// changeBase returns the commit a change is judged against: the merge base of
-// HEAD with -base, else with BaseEnv's commit, else with the remote's default
-// branch. An unknown BaseEnv commit returns "" and why, not an error.
-func (e Env) changeBase(flagBase string) (base, unknown string, err error) {
+// ChangeBase returns the commit a change is judged against: the merge base of
+// HEAD with flagBase, else with BaseEnv's commit, else with the remote's
+// default branch. An unknown BaseEnv commit returns "" and why, not an error.
+// The unit lane and ./dev test for --diff both take their base from here.
+func (e Env) ChangeBase(flagBase string) (base, unknown string, err error) {
 	from := flagBase
 	if from == "" {
 		if v, ok := e.lookupEnv(BaseEnv); ok {

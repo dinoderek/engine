@@ -89,7 +89,7 @@ func lineRanges(lines []int) string {
 // lists every uncovered changed line, and returns the lane's problems and its
 // summary.
 func (e Env) judgeChanges(lane string, f unitFlags, blocks []block) ([]string, string, error) {
-	base, unknown, err := e.changeBase(f.base)
+	base, unknown, err := e.ChangeBase(f.base)
 	if err != nil {
 		return nil, "", err
 	}

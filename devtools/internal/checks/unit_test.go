@@ -176,3 +176,21 @@ func TestUnitWithoutABase(t *testing.T) {
 	})
 	expect(t, Unit(e, unitArgsOK), 1, out, "unit: cannot find origin's default branch")
 }
+
+// A run of named packages skips whole-module coverage, which only a run of
+// every package can judge, and still judges the change; the same profile on
+// a full run fails the minimum.
+func TestUnitJudgesTheWholeModuleOnlyOnAFullRun(t *testing.T) {
+	var ran string
+	e, out := unitTree(t, fakeGoTest(&ran, unitJSON, unitProfile, nil))
+	strict := append(without("-min"), "-min", "90")
+	expect(t, Unit(e, append(strict, "./a", "./b")), 0, out,
+		"unit: 1 packages, none failed; whole-module coverage not judged: the run covered only the packages named; "+
+			"100.0% of 3 changed statements since base0 covered")
+	if strings.Contains(out.String(), "m/a.go") || !strings.HasSuffix(ran, " ./a ./b") {
+		t.Errorf("a partial run judged files or ran %q:\n%s", ran, out)
+	}
+
+	out.Reset()
+	expect(t, Unit(e, append(strict, "./...")), 1, out, "unit: 80.0% of 5 statements covered (minimum 90%)")
+}

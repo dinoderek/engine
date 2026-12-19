@@ -30,6 +30,7 @@ type Lane struct {
 	Gate     string   // "required" runs in ./dev test; "extra" runs by name only
 	Triggers []string // patterns that select the lane in ./dev test for <paths>
 	Command  []string // argv; a leading "dev" is this tool itself
+	Env      []string // NAME=value settings added to the lane's environment
 }
 
 // Parse reads the registry text.
@@ -223,7 +224,7 @@ func runLane(l Lane, root, self, dir string) Result {
 	}
 	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.Dir = root
-	cmd.Env = append(os.Environ(), "NO_COLOR=1")
+	cmd.Env = append(append(os.Environ(), "NO_COLOR=1"), l.Env...)
 	output, err := cmd.CombinedOutput()
 	code := 0
 	if err != nil {
