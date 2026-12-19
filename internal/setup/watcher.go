@@ -145,7 +145,7 @@ func (r *runner) loadAgent(server, plistPath string, changed bool) (harness.Outc
 			return harness.Outcome{}, err
 		}
 		if gone.Code != 0 {
-			return harness.Open("the old watcher is still loaded after launchctl bootout and a wait", "engine setup"), nil
+			return harness.Open("the old watcher is still loaded after launchctl bootout and a wait; rerun once launchctl print "+domain+"/"+WatchLabel+" finds no service", r.rerun()), nil
 		}
 	}
 	bootstrap := "launchctl bootstrap " + domain + " " + hosts.ShellWord(plistPath)

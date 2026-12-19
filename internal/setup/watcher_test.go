@@ -248,7 +248,7 @@ func TestTheWatcherReloadWaitsForTheOldAgentToGo(t *testing.T) {
 	r.local.agentStuck = true
 	r.local.mutations = nil
 	r.info.Revision = strings.Repeat("d", 40)
-	if mustRun(t, r, "") || !strings.Contains(r.out.String(), "watcher: OPEN (the old watcher is still loaded after launchctl bootout and a wait)") {
+	if mustRun(t, r, "") || !strings.Contains(r.out.String(), "watcher: OPEN (the old watcher is still loaded after launchctl bootout and a wait; rerun once launchctl print gui/$(id -u)/"+WatchLabel+" finds no service)") {
 		t.Fatalf("a stuck agent:\n%s", r.out.String())
 	}
 	if len(r.local.mutations) != 1 || !strings.HasPrefix(r.local.mutations[0], "launchctl bootout") {
