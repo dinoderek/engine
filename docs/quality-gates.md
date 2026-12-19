@@ -33,8 +33,8 @@ Per function (`lint`): cognitive complexity **≤ 25**, **≤ 200** lines,
 control nesting **≤ 4** and **≤ 5** parameters. Every finding counts,
 including several on one line.
 
-Go has no branch coverage, so the target is statements, with
-`-coverpkg=./...`: code counts as covered when any package's tests run it.
+Coverage uses `-coverpkg=./...`: code counts as covered when any package's
+tests run it.
 
 `imports` checks only layers (the compiler rejects cycles), on non-test
 imports of files built on the host OS. A rule whose importer or target matches no package fails the lane.

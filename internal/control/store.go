@@ -71,8 +71,9 @@ func (s *Store) initialize() error {
 		return fmt.Errorf("control database schema %d is newer than this server's %d", version, schemaVersion)
 	}
 	if version == schemaVersion {
-		// A database made before an index was added to the version gets it.
-		_, err := s.writer.Exec(currentIndexes)
+		// A database made before an index or table was added to the version
+		// gets it.
+		_, err := s.writer.Exec(currentAdditions)
 		return err
 	}
 	var records int
