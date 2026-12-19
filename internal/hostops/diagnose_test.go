@@ -185,6 +185,7 @@ func TestDiagnoseRefusesABadRequest(t *testing.T) {
 		"no prompt":         func(q *DiagnoseRequest) { q.Prompt = "" },
 		"long prompt":       func(q *DiagnoseRequest) { q.Prompt = strings.Repeat("p", MaxDiagnosisPrompt+1) },
 		"schema not object": func(q *DiagnoseRequest) { q.Schema = json.RawMessage(`[1]`) },
+		"null schema":       func(q *DiagnoseRequest) { q.Schema = json.RawMessage(`null`) },
 		"no evidence":       func(q *DiagnoseRequest) { q.Evidence = nil },
 		"bad evidence":      func(q *DiagnoseRequest) { q.Evidence = json.RawMessage(`{`) },
 		"no timeout":        func(q *DiagnoseRequest) { q.TimeoutSeconds = 0 },
@@ -205,55 +206,55 @@ func TestDiagnoseRefusesABadRequest(t *testing.T) {
 	}
 }
 
-// The host's own setup refuses with cause config: a harness the host does
-// not run or engine does not know, an adapter that runs no diagnosis, a
-// binary that cannot launch, or a harness that says it is signed out.
+// The host's own setup refuses with cause config, saying why: a harness
+// engine does not know or the host does not run, an adapter that runs no
+// diagnosis, a binary that cannot launch, or a harness that says it is
+// signed out. Each case has a host of its own.
 func TestDiagnoseRefusesWhatTheHostCannotRun(t *testing.T) {
-	r := newDiagnoseRig(t)
-	cases := map[string]func() (Deps, DiagnoseRequest){
-		"unknown harness": func() (Deps, DiagnoseRequest) {
+	cases := map[string]func(*diagnoseRig) (Deps, DiagnoseRequest){
+		"unknown harness": func(r *diagnoseRig) (Deps, DiagnoseRequest) {
 			q := diagnoseRequest()
 			q.Harness = "nope"
 			return r.d, q
 		},
-		"no diagnosis": func() (Deps, DiagnoseRequest) {
+		"runs no diagnosis": func(r *diagnoseRig) (Deps, DiagnoseRequest) {
 			d := r.d
 			d.Harnesses = harness.NewAdapters(plainAdapter{r.fake})
 			return d, diagnoseRequest()
 		},
-		"not run here": func() (Deps, DiagnoseRequest) {
-			d := r.d
+		"does not run codex": func(r *diagnoseRig) (Deps, DiagnoseRequest) {
 			write(t, filepath.Join(r.h.dir, ".config", "engine", "host"), "cl\n", 0o600)
-			t.Cleanup(func() { write(t, filepath.Join(r.h.dir, ".config", "engine", "host"), "mac\n", 0o600) })
+			d := r.d
 			d.Harnesses = harness.NewAdapters(&harnesstest.Fake{Called: Codex})
 			q := diagnoseRequest()
 			q.Harness = Codex
 			return d, q
 		},
-		"unlaunchable": func() (Deps, DiagnoseRequest) {
+		"is not executable": func(r *diagnoseRig) (Deps, DiagnoseRequest) {
 			if err := os.Chmod(r.h.bin, 0o644); err != nil {
 				t.Fatal(err)
 			}
 			return r.d, diagnoseRequest()
 		},
-		"signed out": func() (Deps, DiagnoseRequest) {
-			r.script(t, "exit 0")
+		"is signed out": func(r *diagnoseRig) (Deps, DiagnoseRequest) {
 			r.fake.Diagnosis.SignedOut = true
 			return r.d, diagnoseRequest()
 		},
 	}
-	for _, name := range []string{"unknown harness", "no diagnosis", "not run here", "unlaunchable", "signed out"} {
-		d, q := cases[name]()
+	for why, setup := range cases {
+		r := newDiagnoseRig(t)
+		r.script(t, "echo '{}'")
+		d, q := setup(r)
 		var refused *RefusedError
-		if got, err := Diagnose(d, q); !errors.As(err, &refused) || !refused.Config() {
-			t.Errorf("%s: %+v, %v; want a config refusal", name, got, err)
+		if got, err := Diagnose(d, q); !errors.As(err, &refused) || !refused.Config() || !strings.Contains(err.Error(), strings.TrimPrefix(why, "unknown ")) {
+			t.Errorf("%s: %+v, %v; want a config refusal saying so", why, got, err)
 		}
-	}
-	if slices.ContainsFunc(r.fake.Calls(), func(c string) bool { return strings.HasPrefix(c, "diagnose ") }) {
-		t.Errorf("a refused diagnosis ran: %v", r.fake.Calls())
-	}
-	if left, _ := os.ReadDir(r.tmp); len(left) != 0 {
-		t.Errorf("scratch left behind: %v", left)
+		if slices.ContainsFunc(r.fake.Calls(), func(c string) bool { return strings.HasPrefix(c, "diagnose ") }) {
+			t.Errorf("%s: a refused diagnosis ran: %v", why, r.fake.Calls())
+		}
+		if left, _ := os.ReadDir(r.tmp); len(left) != 0 {
+			t.Errorf("%s: scratch left behind: %v", why, left)
+		}
 	}
 }
 

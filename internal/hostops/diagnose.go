@@ -90,7 +90,7 @@ func checkDiagnose(r DiagnoseRequest) error {
 		return refuse("diagnose: no harness")
 	case r.Prompt == "" || len(r.Prompt) > MaxDiagnosisPrompt:
 		return refuse("diagnose: the prompt must hold 1 to %d bytes", MaxDiagnosisPrompt)
-	case len(r.Schema) > MaxDiagnosisSchema || json.Unmarshal(r.Schema, &schema) != nil:
+	case len(r.Schema) > MaxDiagnosisSchema || json.Unmarshal(r.Schema, &schema) != nil || schema == nil:
 		return refuse("diagnose: the schema must be a JSON object of at most %d bytes", MaxDiagnosisSchema)
 	case len(r.Evidence) == 0 || len(r.Evidence) > MaxDiagnosisEvidence || !json.Valid(r.Evidence):
 		return refuse("diagnose: the evidence must be JSON of at most %d bytes", MaxDiagnosisEvidence)

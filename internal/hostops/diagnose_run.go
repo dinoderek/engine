@@ -61,13 +61,19 @@ func runDiagnosis(p process) procRun {
 	var out capped
 	cmd.Stdout, cmd.Stderr = &out, io.Discard
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.Cancel = func() error { return killGroup(cmd) }
+	// Only the timeout cancels: a run whose harness ended first is not
+	// timed out, however close to the deadline.
+	timedOut := false
+	cmd.Cancel = func() error {
+		timedOut = true
+		return killGroup(cmd)
+	}
 	// A child that keeps the output open must not hold the op past the
 	// kill.
 	cmd.WaitDelay = time.Second
 	err := cmd.Run()
 	_ = killGroup(cmd)
-	r := procRun{stdout: out.buf.Bytes(), over: out.over, exit: -1, timedOut: errors.Is(ctx.Err(), context.DeadlineExceeded)}
+	r := procRun{stdout: out.buf.Bytes(), over: out.over, exit: -1, timedOut: timedOut}
 	var exit *exec.ExitError
 	switch {
 	// A child left holding the output open past WaitDelay does not undo

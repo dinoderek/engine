@@ -9,8 +9,9 @@ package harness
 // The command must run on the host's usual sign-in through the pinned
 // binary: never a named API key, never a fallback model or provider. It must
 // load none of the user's or a project's customizations that act (hooks,
-// plugins, MCP servers), keep no session to resume, and offer no tool that
-// writes a file or runs a command.
+// plugins, MCP servers) and keep no session to resume. No tool it offers may
+// run a command, and none may write a file: one that could is turned off,
+// or a read-only sandbox denies the write.
 type Diagnoser interface {
 	// DiagnosisCommand is the command line, after the binary, of the
 	// diagnosis d asks for.
