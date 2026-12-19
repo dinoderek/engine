@@ -192,7 +192,7 @@ func decisionOf(inc control.Incident, a control.RecoveryAction) reconcile.Decisi
 	if !recovery.ActsOn(act, kind) {
 		kind = recovery.HostTarget
 	}
-	d := reconcile.Decision{Incident: inc.ID, Cause: inc.Cause, Class: recovery.Class(inc.Class), Mode: recovery.Mode(a.Mode), Action: act,
+	d := reconcile.Decision{Incident: inc.ID, Cause: inc.Cause, Generation: inc.Generation, Class: recovery.Class(inc.Class), Mode: recovery.Mode(a.Mode), Action: act,
 		Target: recovery.NewTarget(kind, a.Target), Host: a.Seen.Host, Evidence: slices.Clone(a.Evidence),
 		Reason: a.Reason, Success: a.Success, NextCheck: a.NextCheck}
 	if kind == recovery.ItemTarget {

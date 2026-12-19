@@ -7,12 +7,13 @@ import (
 )
 
 // TransitionOps are recovery's transitions of an item's execution: a
-// restart in place, a move, and a hold. Only the coordinator runs them, in
+// restart in place, a move, and a hold; and of a host: its own pause and
+// lifting it (host_recovery.go). Only the coordinator runs them, in
 // process, each under its recovery action's key as its request key, so
 // applying an action again replays its first answer. None waives what the
 // operator's own paths require: an unread host is refused, never moved
-// blind, and the operator's stop, move and resume are unchanged.
-var TransitionOps = []string{"recovery-restart", "recovery-move", "recovery-hold"}
+// blind, and the operator's stop, move, pause and resume are unchanged.
+var TransitionOps = append([]string{"recovery-restart", "recovery-move", "recovery-hold"}, hostOps...)
 
 // HeldByRecovery is Item.HeldBy for a hold recovery set (recovery-hold).
 const HeldByRecovery = "recovery"
@@ -25,13 +26,15 @@ const ReasonUnread = "recovery-unread"
 // Transition is a recovery transition's fields: the execution the decision
 // saw (Attempt, Run), a move's destination (Host, empty for any host but
 // the old one; Harness, empty for the task's own choice), and why, as the
-// update records it.
+// update records it. A host's pause or lift names the incident it is for
+// (Pause) instead of an execution.
 type Transition struct {
-	Attempt string `json:"attempt"`
-	Run     string `json:"run,omitempty"`
-	Host    string `json:"host,omitempty"`
-	Harness string `json:"harness,omitempty"`
-	Reason  string `json:"reason,omitempty"`
+	Attempt string         `json:"attempt"`
+	Run     string         `json:"run,omitempty"`
+	Host    string         `json:"host,omitempty"`
+	Harness string         `json:"harness,omitempty"`
+	Reason  string         `json:"reason,omitempty"`
+	Pause   *RecoveryPause `json:"pause,omitempty"`
 }
 
 // transitionField refuses a transition on any other operation, and a
@@ -41,7 +44,9 @@ func transitionField(a Actor, r Request) error {
 	switch {
 	case ours && a.Role != "coordinator":
 		return problem(403, "only the coordinator applies recovery transitions")
-	case ours && (r.Transition == nil || r.Transition.Attempt == ""):
+	case ours && r.Transition == nil:
+		return problem(400, "%s takes a transition", r.Op)
+	case ours && r.Transition.Attempt == "" && !slices.Contains(hostOps, r.Op):
 		return problem(400, "%s names the execution it replaces", r.Op)
 	case !ours && r.Transition != nil:
 		return problem(400, "only the recovery transitions take a transition")
@@ -51,12 +56,15 @@ func transitionField(a Actor, r Request) error {
 
 // recoveryTransition runs one recovery transition on the item r names.
 func (s Service) recoveryTransition(tx *Tx, a Actor, r Request) (Response, error) {
+	if err := bounded("reason", r.Transition.Reason); err != nil {
+		return Response{}, err
+	}
+	if slices.Contains(hostOps, r.Op) {
+		return s.recoveryHostPause(tx, r)
+	}
 	item, ok := tx.Item(r.ID)
 	if !ok || item.Kind != "task" && item.Kind != "plan" {
 		return Response{}, problem(404, "unknown task or plan")
-	}
-	if err := bounded("reason", r.Transition.Reason); err != nil {
-		return Response{}, err
 	}
 	if r.Op == "recovery-hold" {
 		return s.recoveryHold(tx, a, r, item)

@@ -146,7 +146,7 @@ func newCoordinator(service control.Service, url string, e Env) *controlrun.Coor
 	c.Client = hostClients(ctx, e, 7*time.Minute)
 	c.DiagnosisClient = hostClients(ctx, e, controlrun.DiagnosisLimit)
 	// Each class's recovery acts only outside legacy, the default policy.
-	c.Recovery = []controlrun.RecoveryClass{controlrun.MergeRecovery(), controlrun.DispatchRecovery(), controlrun.LimitRecovery()}
+	c.Recovery = []controlrun.RecoveryClass{controlrun.MergeRecovery(), controlrun.DispatchRecovery(), controlrun.HostRecovery(), controlrun.LimitRecovery()}
 	c.Ready = &controlrun.Readiness{Client: c.Client, Logf: c.Logf}
 	c.Wake = func(s reconcile.Session, text string) error {
 		return inWindow(ctx, e.Home, hostExec, s, func(tm *session.Tmux, id string) error { return tm.Type(id, text) })

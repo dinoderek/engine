@@ -17,6 +17,10 @@ type Observation struct {
 	Attempt  string
 	Run      string
 	Evidence control.RecoveryEvidence
+	// Parent, when set, keys the fleet incident the observation is
+	// correlated under; else an item's is correlated under its host's open
+	// fleet incident, if any.
+	Parent control.IncidentKey
 }
 
 // Trigger is one incident class's detection, which its class registers. It

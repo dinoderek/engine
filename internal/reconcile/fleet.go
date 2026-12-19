@@ -44,8 +44,9 @@ type HostLoad struct {
 	Harnesses    []string
 	Capabilities []string
 	FreeSlots    int
-	// Paused is the operator's pause: the host starts nothing new, though
-	// its running sessions carry on.
+	// Paused is the host's pause, the operator's or recovery's (Record
+	// says whose): the host starts nothing new, though its running
+	// sessions carry on.
 	Paused bool
 	// PauseSubscriptionsOnly restricts an automatic subscription evacuation
 	// to unkeyed launches, including the planner.
@@ -64,6 +65,10 @@ type HostLoad struct {
 	// Ready is the host's readiness for each repo, by repo ID; nil when the
 	// coordinator does not probe, and every repo may then be placed.
 	Ready map[string]Readiness
+	// Record is what the control server saved of the host: whose pause it
+	// is, its unreachable stretch, its latest host-wide loss and its recent
+	// session deaths, which the host class reads.
+	Record control.HostRecord
 }
 
 // Readiness is what a host's readiness probe for one repo says.
