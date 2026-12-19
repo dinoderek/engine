@@ -56,6 +56,7 @@ func eventAt(name, cwd string) string {
 }
 
 func TestStateHookFindsItsRunByCwd(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name, event string
 		cwd         func(hookHome) string
@@ -92,6 +93,7 @@ func TestStateHookFindsItsRunByCwd(t *testing.T) {
 }
 
 func TestStateHookPrefersTheEnvironmentRun(t *testing.T) {
+	t.Parallel()
 	h := newHookHome(t)
 	dir := t.TempDir()
 	code, _, stderr := h.run([]string{"hook", "state", "--harness", "codex"}, eventAt("Stop", h.codex), map[string]string{session.RunDirVar: dir})
@@ -107,6 +109,7 @@ func TestStateHookPrefersTheEnvironmentRun(t *testing.T) {
 // op's source of a session's activity; an event that names none keeps the
 // last one, and a new path replaces it.
 func TestStateHookKeepsTheTranscriptPath(t *testing.T) {
+	t.Parallel()
 	h := newHookHome(t)
 	event := func(name, transcript string) string {
 		e := eventAt(name, h.codex)
@@ -136,6 +139,7 @@ var review = harness.LeaveToReview.Decision()
 // Codex runs only; a Claude hook never looks. A Claude reviewer started in a
 // Codex run has the run's variables, and gets Claude's policy: deny.
 func TestPermissionHookFindsItsRunByCwd(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name   string
 		flag   string
@@ -209,6 +213,7 @@ func seedLabel(t *testing.T, dir, record string) {
 }
 
 func TestStateHookStartsTheLabelForAJoinedThread(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name, event string
 		vars        bool   // the run comes from the environment: an embedded session
@@ -254,6 +259,7 @@ func TestStateHookStartsTheLabelForAJoinedThread(t *testing.T) {
 }
 
 func TestStateHookReportsALabelItCannotStart(t *testing.T) {
+	t.Parallel()
 	for name, detach := range map[string]func(...string) error{
 		"no detach":    nil,
 		"detach fails": func(...string) error { return errors.New("fork failed") },
@@ -274,6 +280,7 @@ func TestStateHookReportsALabelItCannotStart(t *testing.T) {
 }
 
 func TestLabelHookRecordsItsAttempt(t *testing.T) {
+	t.Parallel()
 	h := newHookHome(t)
 	// The home has no host config, so the attempt fails and is recorded.
 	code, _, stderr := h.run([]string{"hook", "label", "--harness", "codex", h.codexRun, codexSession}, "", nil)

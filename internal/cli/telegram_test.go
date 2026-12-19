@@ -28,6 +28,7 @@ func (r telegramTransport) RoundTrip(req *http.Request) (*http.Response, error) 
 }
 
 func TestSetupTelegramCommandConfirmsSenderBeforeWriting(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, input, response string
 		code                  int
@@ -96,6 +97,7 @@ func telegramSetupEnv(t *testing.T, input, response string) (Env, *bytes.Buffer,
 }
 
 func TestSetupTelegramRefusesAnExistingChat(t *testing.T) {
+	t.Parallel()
 	env, _, errOut, _ := telegramSetupEnv(t, "\ny\n", "")
 	if code := Run([]string{"setup", "telegram"}, env); code != 0 {
 		t.Fatalf("setup %d: %s", code, errOut.String())
@@ -106,6 +108,7 @@ func TestSetupTelegramRefusesAnExistingChat(t *testing.T) {
 }
 
 func TestSetupTelegramPreservesDashboardURL(t *testing.T) {
+	t.Parallel()
 	env, out, errOut, config := telegramSetupEnv(t, "\ny\n", "")
 	const dashboard = "https://phone-ui.example.test:8443/"
 	path := filepath.Join(hosts.ConfigDir(env.Home), "config.toml")

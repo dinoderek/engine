@@ -26,7 +26,19 @@ type Loop struct {
 	Chat      int64
 	Dashboard string
 	Logf      func(string, ...any)
-	mu        sync.Mutex
+	// ScanEvery and PollEvery are the delivery scan's and long poll's periods
+	// after a clean pass: zero means 5 seconds and 1 second. Errors back off
+	// from them, to a minute at most.
+	ScanEvery, PollEvery time.Duration
+	mu                   sync.Mutex
+}
+
+// period is set, or def when set is zero.
+func period(set, def time.Duration) time.Duration {
+	if set > 0 {
+		return set
+	}
+	return def
 }
 
 func wait(ctx context.Context, delay time.Duration) bool {
@@ -56,12 +68,13 @@ func (l *Loop) log(err error) {
 func (l *Loop) Run(ctx context.Context) {
 	var wg sync.WaitGroup
 	wg.Go(func() { l.poll(ctx) })
-	delay := 5 * time.Second
+	every := period(l.ScanEvery, 5*time.Second)
+	delay := every
 	for ctx.Err() == nil {
 		err := l.Pass(ctx, time.Now())
 		l.log(err)
 		if err == nil {
-			delay = 5 * time.Second
+			delay = every
 		} else {
 			delay = retryDelay(err, min(delay*2, time.Minute))
 		}
@@ -216,7 +229,8 @@ func (l *Loop) answer(question control.Update) (string, error) {
 }
 
 func (l *Loop) poll(ctx context.Context) {
-	delay := time.Second
+	every := period(l.PollEvery, time.Second)
+	delay := every
 	for ctx.Err() == nil {
 		_, offset, _, err := l.Service.Store.TelegramState()
 		if err == nil {
@@ -235,7 +249,7 @@ func (l *Loop) poll(ctx context.Context) {
 			}
 		}
 		if err == nil {
-			delay = time.Second
+			delay = every
 		} else {
 			l.log(err)
 			delay = retryDelay(err, min(delay*2, time.Minute))

@@ -39,6 +39,7 @@ func probeEnv(t *testing.T) (Env, *strings.Builder, *strings.Builder, *[]string)
 // `engine server restart` on the server's own host restarts its unit in sh
 // and asks the server, through the operator's client, until it answers.
 func TestServerRestartCommandLine(t *testing.T) {
+	t.Parallel()
 	env, out, errOut, ran := probeEnv(t)
 	env.SSH = func(_ io.Reader, o, _ io.Writer, name string, args ...string) (int, error) {
 		*ran = append(*ran, name+" "+args[len(args)-1])
@@ -56,6 +57,7 @@ func TestServerRestartCommandLine(t *testing.T) {
 }
 
 func TestServerAndWatchUsage(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		args []string
 		want string
@@ -81,6 +83,7 @@ func TestServerAndWatchUsage(t *testing.T) {
 // answers is one call through the operator's client; without a credential
 // it fails.
 func TestAnswersCallsTheServer(t *testing.T) {
+	t.Parallel()
 	env, _, _, _ := probeEnv(t)
 	if err := answers(env); err != nil {
 		t.Fatalf("a server that answers: %v", err)
@@ -95,6 +98,7 @@ func TestAnswersCallsTheServer(t *testing.T) {
 // `engine watch` starts from the operator's client and the token copy; with
 // no token copy it cannot start.
 func TestWatchCommandLineNeedsTheTokenCopy(t *testing.T) {
+	t.Parallel()
 	env, _, errOut, _ := probeEnv(t)
 	code := Run([]string{"watch", "--chat", "42"}, env)
 	if code != 1 || !strings.Contains(errOut.String(), "the bot token copy") {

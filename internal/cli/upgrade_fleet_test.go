@@ -339,7 +339,12 @@ func (f *upgradeFleet) writeBackup(h *fleetHost, rel string, errOut io.Writer) i
 		f.t.Fatal(err)
 	}
 	f.backup = path
-	return Run([]string{"serve", "--backup", path}, Env{Out: errOut, Err: errOut, Home: h.home, Getenv: func(string) string { return "" }})
+	code := Run([]string{"serve", "--backup", path}, Env{Out: errOut, Err: errOut, Home: h.home, Getenv: func(string) string { return "" }})
+	if f.stack != nil {
+		// The backup opened and closed the server's store in this process.
+		awaitUnlocked(f.t, f.stack.db)
+	}
+	return code
 }
 
 // newEngine is the engine the caller on installed, run as a subprocess:

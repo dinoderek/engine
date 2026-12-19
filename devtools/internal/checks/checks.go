@@ -21,6 +21,8 @@ type Env struct {
 	Run       repo.Runner // runs git and go
 	Out       io.Writer
 	GoVersion string // toolchain running the check, e.g. "go1.27.2"
+	// LookupEnv reads the environment; nil reads it as empty.
+	LookupEnv func(string) (string, bool)
 }
 
 // Names lists the checks for usage messages.

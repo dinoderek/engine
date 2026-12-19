@@ -77,6 +77,7 @@ func resumesOn(t *testing.T, s *opsSession, branch, head string) {
 // commit the dead session pushed, and once that session works the host
 // takes the waiting task.
 func TestALimitDeathWithAnUnknownResetResumesAfterAProbe(t *testing.T) {
+	t.Parallel()
 	f := newOpsFleet(t, "mac")
 	first := f.task("Add a flag")
 	accept := f.task("Acceptance", first.ID)
@@ -128,6 +129,7 @@ func TestALimitDeathWithAnUnknownResetResumesAfterAProbe(t *testing.T) {
 // held, though its card can be edited; engine task resume lifts the hold
 // and the next pass dispatches it again on its own branch.
 func TestStopEditAndResumeATaskWithNoDispatchWhileHeld(t *testing.T) {
+	t.Parallel()
 	f := newOpsFleet(t, "mac")
 	task := f.task("Add a flag")
 	f.passes(2)
@@ -206,6 +208,7 @@ func typeIntoPane(s *opsSession, answer string) {
 // lets the task run on, with no note; an answer posted without the hook's
 // signature still resolves its question but raises a coordinator note.
 func TestAPaneAnswerThroughTheHookResolvesTheQuestionAndAnUnsignedOneIsFlagged(t *testing.T) {
+	t.Parallel()
 	f := newOpsFleet(t, "mac")
 	task := f.task("Drop the column")
 	f.passes(2)
@@ -249,6 +252,7 @@ func TestAPaneAnswerThroughTheHookResolvesTheQuestionAndAnUnsignedOneIsFlagged(t
 // quota and readiness, a failing doctor making a host unready; and each
 // window with the task and attempt it runs.
 func TestHostStatusAllShowsEveryHost(t *testing.T) {
+	t.Parallel()
 	f := newOpsFleet(t, "mac", "box", "lab")
 	writeFile(t, filepath.Join(f.hosts["box"].home, "doctor.fail"), "go: command not found\n")
 	f.hosts["lab"].down = true

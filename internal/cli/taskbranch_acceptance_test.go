@@ -71,6 +71,7 @@ func wantUntouched(t *testing.T, f *opsFleet, h *opsHost, b handMade) {
 // recorded, with that work, and picks no new name. The hand-made branch is
 // never adopted, moved or checked out.
 func TestATaskBranchClashTakesTheNextNameAndResumesOnTheRecordedBranch(t *testing.T) {
+	t.Parallel()
 	f := newOpsFleet(t, "mac")
 	mac := f.hosts["mac"]
 	f.pass() // readiness
@@ -122,6 +123,7 @@ func TestATaskBranchClashTakesTheNextNameAndResumesOnTheRecordedBranch(t *testin
 // before, none after. The coordinator retries the same dispatch all along,
 // and it runs once the host accepts it.
 func TestALaunchRefusedFor30MinutesTellsTheOperatorOnceAndIsRetried(t *testing.T) {
+	t.Parallel()
 	f := newOpsFleet(t, "mac")
 	mac := f.hosts["mac"]
 	f.pass() // readiness
