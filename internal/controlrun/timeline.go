@@ -92,6 +92,7 @@ func (c *Coordinator) fetchGitHub(f githubFetch, cfg *hosts.Config, local hosts.
 
 // githubEvents are a task's GitHub times as its timeline's events: the PR's
 // opening and merge, each push, and each CI run, a span once it started.
+// A time GitHub did not give is no event.
 func githubEvents(t hostops.Times) []control.TimelineEvent {
 	var out []control.TimelineEvent
 	ev := func(id, kind, detail string) control.TimelineEvent {
@@ -100,7 +101,9 @@ func githubEvents(t hostops.Times) []control.TimelineEvent {
 	if pr := t.PR; pr != nil {
 		e := ev("pr/opened", control.EventPROpened, "#"+strconv.Itoa(pr.Number))
 		e.At = pr.Opened
-		out = append(out, e)
+		if !pr.Opened.IsZero() {
+			out = append(out, e)
+		}
 		if !pr.Merged.IsZero() {
 			e = ev("pr/merged", control.EventPRMerged, "#"+strconv.Itoa(pr.Number))
 			e.At = pr.Merged
@@ -114,7 +117,9 @@ func githubEvents(t hostops.Times) []control.TimelineEvent {
 		}
 		e := ev("push/"+strconv.FormatInt(p.ID, 10), control.EventPush, detail)
 		e.At = p.At
-		out = append(out, e)
+		if !p.At.IsZero() {
+			out = append(out, e)
+		}
 	}
 	for _, r := range t.Runs {
 		e := ev(fmt.Sprintf("ci/%d/%d", r.ID, max(r.Attempt, 1)), control.EventCI, ciDetail(r))

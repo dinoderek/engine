@@ -158,7 +158,7 @@ func TestGitHubEventsAreTheTimesAsTimelineEvents(t *testing.T) {
 	at := func(m int) time.Time { return time.Date(2026, 11, 7, 9, m, 0, 0, time.UTC) }
 	events := githubEvents(hostops.Times{
 		PR:     &hostops.PRTimes{Number: 4, Opened: at(1)},
-		Pushes: []hostops.Push{{ID: 8, At: at(2), Branch: "b", Before: "0123456789", After: "abc", Forced: true}},
+		Pushes: []hostops.Push{{ID: 8, At: at(2), Branch: "b", Before: "0123456789", After: "abc", Forced: true}, {ID: 9}},
 		Runs: []hostops.CIRun{{ID: 5, Name: "gates", Event: "push", Head: "abcdef0123", Status: "in_progress", Created: at(3)},
 			{ID: 6, Attempt: 2, Name: "gates", Status: "completed", Conclusion: "failure", Started: at(4), Updated: at(9)},
 			{ID: 7, Status: "queued"}},
@@ -171,5 +171,8 @@ func TestGitHubEventsAreTheTimesAsTimelineEvents(t *testing.T) {
 		"ci/5/1 ci gates (push) on abcdef0: in_progress 00", "ci/6/2 ci gates () on : failure 09"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("events\n got %q\nwant %q", got, want)
+	}
+	if merged := githubEvents(hostops.Times{PR: &hostops.PRTimes{Number: 5, Merged: at(3)}}); len(merged) != 1 || merged[0].Kind != control.EventPRMerged {
+		t.Fatalf("a PR without its opening: %+v", merged)
 	}
 }
