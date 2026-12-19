@@ -55,6 +55,17 @@ func TestARecoveryMoveWaitsForTheOldSessionsRelease(t *testing.T) {
 	}
 }
 
+// A restart in place waiting on its unread host says it resumes there,
+// and offers a move elsewhere, never one blind onto that host.
+func TestARestartWaitingOnAnUnreadHostSaysSo(t *testing.T) {
+	v := moveView(recovered(2, "devbox"))
+	v.Fleet.Hosts[0] = HostLoad{Name: "devbox", Unreachable: "ssh: exit 255"}
+	acts := Decide(v)
+	if len(acts) != 1 || !strings.Contains(acts[0].Parts.Lead, "before it resumes there") || acts[0].Parts.Next != "engine task move t2 --yes" {
+		t.Fatalf("actions %+v", acts)
+	}
+}
+
 // An old window seen live again after its release still holds the
 // replacement: there is never a second writer.
 func TestALiveOldWindowHoldsTheReplacement(t *testing.T) {
@@ -73,36 +84,53 @@ func decision(t Item, action recovery.Action) Decision {
 }
 
 // A restart, move or hold is rechecked against what it replaces: a held
-// item, a session not running, a planner's move and a hold of a running
-// session are refused; other actions are not.
+// item, a session not running, a planner's move, a hold of a running
+// session, and a restart or move no host could take are refused; other
+// actions are not.
 func TestRecheckOfARestartMoveOrHold(t *testing.T) {
 	run := with(task(2, "running"), working())
-	run.Current = control.Attempt{ID: "a2", Item: "t2", Host: "devbox", State: "running", Window: "@1"}
+	run.Current = control.Attempt{ID: "a2", Item: "t2", Host: "devbox", Harness: "claude", State: "running", Window: "@1"}
 	held := run
 	held.Held = true
 	ended := run
 	ended.Current.State = "ended"
+	keyed := run
+	keyed.Current.APIKeyName, keyed.Current.Harness = "k", "codex"
 	planner := plan("approved")
-	planner.Current = control.Attempt{ID: "a1", Item: planner.ID, Host: "devbox", State: "running", Window: "@2"}
+	planner.Current = control.Attempt{ID: "a1", Item: planner.ID, Host: "devbox", Harness: "claude", State: "running", Window: "@2"}
+	paused := func(f *Fleet) { f.Hosts[0].Paused = true }
+	macGone := func(f *Fleet) { f.Hosts = f.Hosts[:1] }
 	cases := map[string]struct {
 		item   Item
 		action recovery.Action
+		fleet  func(*Fleet)
 		want   string
 	}{
-		"restart":         {run, recovery.Restart, ""},
-		"move":            {run, recovery.Move, ""},
-		"held":            {held, recovery.Restart, "is held"},
-		"ended":           {ended, recovery.Move, "no running session"},
-		"hold ended":      {ended, recovery.Hold, ""},
-		"hold running":    {run, recovery.Hold, "never stops a session"},
-		"wake while held": {held, recovery.Wake, ""},
-		"planner restart": {planner, recovery.Restart, ""},
-		"planner move":    {planner, recovery.Move, "never moves"},
+		"restart":            {run, recovery.Restart, nil, ""},
+		"move":               {run, recovery.Move, nil, ""},
+		"held":               {held, recovery.Restart, nil, "is held"},
+		"ended":              {ended, recovery.Move, nil, "no running session"},
+		"hold ended":         {ended, recovery.Hold, nil, ""},
+		"hold running":       {run, recovery.Hold, nil, "never stops a session"},
+		"wake while held":    {held, recovery.Wake, nil, ""},
+		"planner restart":    {planner, recovery.Restart, nil, ""},
+		"planner move":       {planner, recovery.Move, nil, "never moves"},
+		"restart, paused":    {run, recovery.Restart, paused, "host devbox cannot take t2's restart"},
+		"planner, paused":    {planner, recovery.Restart, paused, "cannot take p1's restart"},
+		"move, one host":     {run, recovery.Move, macGone, "no other host can take t2"},
+		"move, mac unread":   {run, recovery.Move, func(f *Fleet) { f.Hosts[1].Unreachable = "ssh: exit 255" }, "no other host"},
+		"move, mac unready":  {run, recovery.Move, func(f *Fleet) { f.Hosts[1].Ready = map[string]Readiness{"r1": {Known: true, Unready: "no go"}} }, "no other host"},
+		"keyed, no harness":  {keyed, recovery.Move, func(f *Fleet) { f.Hosts[1].Harnesses = []string{"claude"} }, "no other host"},
+		"keyed, its harness": {keyed, recovery.Move, nil, ""},
 	}
 	for name, c := range cases {
 		v := view(plan("planned"), c.item)
 		if c.item.Kind == "plan" {
 			v = view(c.item)
+		}
+		v.Fleet = moveHosts()
+		if c.fleet != nil {
+			c.fleet(&v.Fleet)
 		}
 		v.Root.Coordinating = true
 		if got := v.Recheck(decision(c.item, c.action)); !strings.Contains(got, c.want) || (c.want == "") != (got == "") {

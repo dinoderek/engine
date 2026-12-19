@@ -97,6 +97,17 @@ func TestARecoveryRestartOrMoveRefusesWhatItMayNotReplace(t *testing.T) {
 			call(t, *s, op, Request{Op: "stop", ID: plan.ID, Version: plan.Version})
 		}, status: 409},
 		"another run": {prep: func(_ *Service, _ Item, _ Actor, at *Attempt) { at.RunID = "other" }, status: 409},
+		"paused host": {prep: func(s *Service, _ Item, _ Actor, _ *Attempt) {
+			call(t, *s, op, Request{Op: "host-pause", ID: "devbox"})
+		}, status: 409},
+		"unready host": {prep: func(s *Service, _ Item, _ Actor, _ *Attempt) {
+			s.Hosts = func() HostStatus { f := readFleet(); f.Hosts[0].Unready = "tmux directory gone"; return f }
+		}, status: 409},
+		"nowhere to move": {prep: func(s *Service, _ Item, _ Actor, _ *Attempt) {
+			s.Hosts = func() HostStatus { f := readFleet(); f.Hosts[2].Unready = "tmux directory gone"; return f }
+		}, req: func(at Attempt) Request {
+			return Request{Op: "recovery-move", ID: at.Item, Key: "k", Transition: &Transition{Attempt: at.ID, Run: at.RunID}}
+		}, status: 409},
 		"move home": {req: func(at Attempt) Request {
 			return Request{Op: "recovery-move", ID: at.Item, Key: "k", Transition: &Transition{Attempt: at.ID, Run: at.RunID, Host: "devbox"}}
 		}, status: 400},
@@ -171,16 +182,23 @@ func TestARecoveryRestartKeepsTheStrikeCount(t *testing.T) {
 	}
 }
 
-// A hold follows an execution that ended, never stops one, and is the
-// operator's to lift; their stop and resume clear whose it was.
+// A hold follows an execution that ended, never stops one, holds the task
+// as the operator's stop does, back in todo off the merge queue, and is the
+// operator's to lift; their resume clears whose it was.
 func TestARecoveryHoldHoldsAnEndedTaskUntilTheOperatorResumesIt(t *testing.T) {
-	s, task, _, at := coordinatedTask(t)
+	s, task, worker, at := coordinatedTask(t)
 	hold := Request{Op: "recovery-hold", ID: task.ID, Key: "h", Transition: &Transition{Attempt: at.ID, Reason: "it keeps crashing"}}
 	reject(t, s, coordinator, hold, 409)
+	task = mustSnapshot(t, s).Items[task.ID]
+	call(t, s, worker, Request{Op: "state", ID: task.ID, Version: task.Version, State: "in-review", Item: Item{PR: good().PR}})
+	call(t, s, worker, ready(task.ID, good()))
 	editAttempt(t, s.Store, at.ID, func(a *Attempt) { a.State, a.Reason = "ended", EndVanished })
 	out := call(t, s, coordinator, hold)
-	if !out.Item.Held || out.Item.HeldBy != HeldByRecovery || !strings.Contains(out.Updates[0].Body, "recovery held the task (it keeps crashing)") {
+	if !out.Item.Held || out.Item.HeldBy != HeldByRecovery || out.Item.State != "todo" || !strings.Contains(out.Updates[len(out.Updates)-1].Body, "recovery held the task (it keeps crashing)") {
 		t.Fatalf("held %+v, %+v", out.Item, out.Updates)
+	}
+	if q := call(t, s, op, Request{Op: "merge-queue", ID: task.Repo}).Queue; len(q) != 0 {
+		t.Fatalf("a held task kept its merge queue entry: %+v", q)
 	}
 	reject(t, s, coordinator, Request{Op: "recovery-hold", ID: task.ID, Key: "h2", Transition: &Transition{Attempt: at.ID}}, 409)
 	reject(t, s, op, Request{Op: "claim", ID: task.ID, Version: out.Item.Version, Body: "devbox", State: "claude"}, 409)

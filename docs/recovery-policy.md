@@ -183,8 +183,10 @@ transition under the action's key. `View.Replaced` verifies them.
   place. A restart stays on its host and harness; a move goes to any other
   host. Each refuses a held item, one waiting on the operator, a stopped
   plan, an execution other than the decision's or not running, and a host
-  the latest pass did not read: recovery never moves blind. A planner only
-  restarts, while its plan is approved.
+  the latest pass did not read: recovery never moves blind. It also refuses
+  when no host could take the replacement: the own host for a restart, any
+  other for a move, read, unpaused and ready. A planner only restarts,
+  while its plan is approved.
 - **Replacement.** The old window is released as after the operator's
   move, pushing a task's branch first without force; a planner's is only
   closed. The item waits for that release, however long its host goes
@@ -194,7 +196,8 @@ transition under the action's key. `View.Replaced` verifies them.
   refuses a worktree whose head lacks the head the release found.
 - **A planner** starts again as a resume, though cards exist, told to reuse
   them.
-- **Hold** marks a task whose execution ended held by recovery; only the
+- **Hold** holds a task whose execution ended as the operator's stop does,
+  back in `todo` off the merge queue, marked as recovery's; only the
   operator's resume lifts it.
 - A `moved` ending neither counts toward `DeathCap` nor resets it. The
   operator's later move takes over, under its own rules.

@@ -29,8 +29,11 @@ func ControlSpawn(client Client, r hostops.ControlRequest) (hostops.Spawned, err
 		// An engine that predates task bases, or the continuity check,
 		// refuses their fields.
 		feature := "plan task base"
-		if r.BaseBranch == "" {
+		switch {
+		case r.BaseBranch == "":
 			feature = "branch continuity"
+		case r.Contains != "":
+			feature = "plan task base or branch continuity"
 		}
 		return reply, c.callNewer("control-spawn", nil, string(b), &reply, newer{feature, func(reason string) bool {
 			return strings.Contains(reason, `unknown field "base_`) || strings.Contains(reason, `unknown field "contains"`)

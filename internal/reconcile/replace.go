@@ -60,8 +60,8 @@ func unreadWait(at control.Attempt) string {
 
 // recheckReplace is Recheck's check of a restart, move or hold of item
 // target d.Item: the item is not held; a restart or move replaces its
-// running session, a planner's only in place; a hold follows an execution
-// that ended.
+// running session, a planner's only in place, where a replacement can
+// launch (landing); a hold follows an execution that ended.
 func (v View) recheckReplace(d Decision) string {
 	it, _ := v.recoveryItem(d.Item)
 	at := it.Current
@@ -76,6 +76,34 @@ func (v View) recheckReplace(d Decision) string {
 		return fmt.Sprintf("%s's planner restarts in place, never moves", d.Item)
 	case at.State != "running" || at.Window == "":
 		return fmt.Sprintf("%s has no running session to replace", d.Item)
+	}
+	return v.landing(it, d.Action)
+}
+
+// landing says why no replacement of it could launch after action, or is
+// empty: a restart's own host, or for a move some other host, must have
+// answered, not be paused for its launch, be ready for a task's repo, and
+// run its harness: the keyed or card's one, else any. Recovery never ends a
+// session that nothing could replace.
+func (v View) landing(it Item, action recovery.Action) string {
+	at := it.Current
+	harness := at.Harness
+	if action == recovery.Move && at.APIKeyName == "" && it.Harness == "" {
+		harness = ""
+	}
+	takes := func(h HostLoad) bool {
+		ready := h.readiness(it.Repo)
+		return h.Unreachable == "" && !h.launchPaused(at.APIKeyName) && (it.Kind == "plan" || ready.Known && ready.Unready == "") &&
+			(harness == "" && len(h.Harnesses) > 0 || slices.Contains(h.Harnesses, harness))
+	}
+	if action != recovery.Move {
+		if h, ok := v.Fleet.Host(at.Host); !ok || !takes(h) {
+			return fmt.Sprintf("host %s cannot take %s's restart", at.Host, it.ID)
+		}
+		return ""
+	}
+	if !slices.ContainsFunc(v.Fleet.Hosts, func(h HostLoad) bool { return h.Name != at.Host && takes(h) }) {
+		return fmt.Sprintf("no other host can take %s", it.ID)
 	}
 	return ""
 }

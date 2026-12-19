@@ -88,8 +88,10 @@ func (s Service) recoveryTransition(tx *Tx, a Actor, r Request) (Response, error
 // it may not be: a planner only restarts, while its plan is approved; the
 // item must be unfinished, unheld, at no hard stop or question of its own,
 // in a coordinated plan, on the execution r names with its window open,
-// and on a host the latest pass read. A move must name a destination
-// other than the old host that the operator's move would accept.
+// and on a host the latest pass read. A restart's host must take its
+// replacement (landing); a move needs another host that would, and a
+// destination other than the old host that the operator's move would
+// accept.
 func (s Service) replaceable(tx *Tx, item Item, r Request) (Attempt, error) {
 	in := *r.Transition
 	at, ok := tx.Attempt(item.Attempt)
@@ -115,18 +117,44 @@ func (s Service) replaceable(tx *Tx, item Item, r Request) (Attempt, error) {
 			"the coordinator's latest pass did not read host %s: nothing shows %s's session there can be stopped, so recovery does not replace it", at.Host, item.ID)}
 	}
 	if r.Op != "recovery-move" {
+		if why := landing(tx, fleet, at.Host, at.APIKeyName); why != "" {
+			return at, problem(409, "%s cannot restart on %s: %s", item.ID, at.Host, why)
+		}
 		return at, nil
 	}
 	if in.Host == at.Host {
 		return at, problem(400, "a move to %s's own host %s is a restart", item.ID, at.Host)
 	}
+	if !slices.ContainsFunc(fleet.Hosts, func(h HostRow) bool {
+		return h.Name != at.Host && (in.Host == "" || h.Name == in.Host) && landing(tx, fleet, h.Name, at.APIKeyName) == ""
+	}) {
+		return at, problem(409, "%s has no other host to move to that was read, is not paused and is ready", item.ID)
+	}
 	return at, s.checkMoveTarget(fleet, at, MoveRequest{Host: in.Host, Harness: in.Harness})
 }
 
+// landing says why a replacement keyed by key could not launch on host as
+// the latest pass saw it, or is empty: it was not read, it is paused for
+// such a launch, or it is not ready. Recovery never ends a session that
+// nothing could replace.
+func landing(tx *Tx, fleet HostStatus, host, key string) string {
+	i := slices.IndexFunc(fleet.Hosts, func(h HostRow) bool { return h.Name == host })
+	switch {
+	case !fleet.read(host):
+		return "its host was not read"
+	case tx.Host(host).LaunchPaused(key):
+		return "its host is paused"
+	case fleet.Hosts[i].Unready != "":
+		return "its host is not ready"
+	}
+	return ""
+}
+
 // recoveryHold holds a task whose execution ended, on the execution r
-// names, so no pass places it until the operator resumes it. It refuses a
-// task already held, finished, or with an execution still running: a hold
-// never stops a session.
+// names, as the operator's stop holds one: it returns to todo, leaving the
+// merge queue, and no pass places it until the operator resumes it. It
+// refuses a task already held, finished, or with an execution still
+// running: a hold never stops a session.
 func (s Service) recoveryHold(tx *Tx, a Actor, r Request, item Item) (Response, error) {
 	at, ok := tx.Attempt(item.Attempt)
 	switch {
@@ -141,7 +169,9 @@ func (s Service) recoveryHold(tx *Tx, a Actor, r Request, item Item) (Response, 
 	case at.State != "ended":
 		return Response{}, problem(409, "%s's execution %s is still %s: a hold never stops a session", item.ID, at.ID, at.State)
 	}
-	item.Held, item.HeldBy = true, HeldByRecovery
+	withdraw(tx, a, item, "recovery held the task", s.now())
+	leaveFinal(tx, a, item, "recovery held its task", s.now())
+	item.State, item.Held, item.HeldBy = "todo", true, HeldByRecovery
 	item.Version++
 	tx.PutItem(item)
 	u := tx.AppendUpdate(a, r, "held", fmt.Sprintf("recovery held the task (%s); it is placed again once the operator resumes it (engine task resume %s)",

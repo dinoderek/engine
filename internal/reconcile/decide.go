@@ -234,11 +234,17 @@ func releaseStopped(v View) []Action {
 func moveWaits(v View) []Action {
 	var acts []Action
 	for _, t := range v.Tasks {
-		if t.open() && len(t.Strays) == 0 && t.Current.Reason == control.EndMoved && v.MoveWait(t) == unreadWait(t.Current) {
-			acts = append(acts, notice(t, "move-wait/"+t.Current.ID, control.NoticeOf(control.NoticeHost,
-				fmt.Sprintf("%s waits for host %s, which could not be read, to release its old session before it resumes elsewhere.", t.ID, t.Current.Host),
-				"Moving it again sends it on without waiting; the old session may then still push.", moveCommand(t))))
+		if !t.open() || len(t.Strays) > 0 || t.Current.Reason != control.EndMoved || v.MoveWait(t) != unreadWait(t.Current) {
+			continue
 		}
+		where, command := "elsewhere", moveCommand(t)
+		if at := t.Current; at.Recovery != "" && at.MoveHost == at.Host {
+			// A restart in place: only a move elsewhere goes on without it.
+			where, command = "there", "engine task move "+t.ID+" --yes"
+		}
+		acts = append(acts, notice(t, "move-wait/"+t.Current.ID, control.NoticeOf(control.NoticeHost,
+			fmt.Sprintf("%s waits for host %s, which could not be read, to release its old session before it resumes %s.", t.ID, t.Current.Host, where),
+			"Moving it again sends it on without waiting; the old session may then still push.", command)))
 	}
 	return acts
 }
