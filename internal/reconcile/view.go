@@ -115,6 +115,10 @@ type Item struct {
 	// operator's resume returns the item to legacy, which dispatches it;
 	// and while the host class handles an event on its host.
 	Settled bool
+	// ReleaseFailed is the release of the current attempt's session, or of
+	// its kept worktree after its plan's delivery, that keeps failing, nil
+	// when its last release did not fail.
+	ReleaseFailed *ReleaseFailure
 }
 
 // Stray is a moved attempt's window, as its host shows it.

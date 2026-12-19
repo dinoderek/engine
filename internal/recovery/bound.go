@@ -153,6 +153,12 @@ func (b Bundle) clipped() Bundle {
 			d.Untrusted = Clip(d.Untrusted, maxNoteText)
 			x.Dispatch = &d
 		}
+		if x.Cleanup != nil {
+			c := *x.Cleanup
+			c.Worktree, c.Untrusted = Clip(c.Worktree, maxNoteText), Clip(c.Untrusted, maxNoteText)
+			c.Orphans = slices.Clone(c.Orphans[:min(len(c.Orphans), maxEntries)])
+			x.Cleanup = &c
+		}
 		b.Items[i] = x
 	}
 	for i, x := range b.Sessions {
