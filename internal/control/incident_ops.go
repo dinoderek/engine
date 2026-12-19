@@ -82,7 +82,9 @@ func (s Service) incident(tx *Tx, r Request) (Response, error) {
 	case "incident-escalate":
 		err = escalate(&inc, in, now)
 	default:
-		err = closeIncident(&inc, in, now)
+		if err = closeIncident(&inc, in, now); err == nil && inc.Target == "" {
+			s.liftRecoveryPause(tx, inc.Host, inc.ID, "its incident closed: "+in.Reason)
+		}
 	}
 	if err != nil {
 		return Response{}, err

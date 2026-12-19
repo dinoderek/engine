@@ -51,7 +51,9 @@ func (s Service) hostTarget(tx *Tx, a Actor, r Request, resume bool) error {
 	return knownHost(s.fleet(), r.ID)
 }
 
-// setPaused sets host's pause, keeping the time of one already set.
+// setPaused sets host's pause, keeping the time of one already set. The
+// pause is then the operator's: one recovery held becomes theirs, so
+// recovery never lifts it.
 func (s Service) setPaused(tx *Tx, host string, paused, subscriptionOnly bool) HostChange {
 	rec := tx.Host(host)
 	scoped := paused && subscriptionOnly && (!rec.Paused || rec.PauseSubscriptionsOnly)
@@ -61,8 +63,11 @@ func (s Service) setPaused(tx *Tx, host string, paused, subscriptionOnly bool) H
 			rec.PausedAt = s.now()
 		}
 	}
-	if rec.Paused != paused || rec.PauseSubscriptionsOnly != scoped {
-		rec.Paused, rec.PauseSubscriptionsOnly = paused, scoped
+	if rec.Paused != paused || rec.PauseSubscriptionsOnly != scoped || rec.Recovery != nil {
+		if rec.Recovery != nil {
+			rec.TakenOver = rec.Recovery.Incident
+		}
+		rec.Paused, rec.PauseSubscriptionsOnly, rec.Recovery = paused, scoped, nil
 		rec.Changes++
 		tx.PutHost(host, rec)
 	}

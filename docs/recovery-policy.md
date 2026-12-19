@@ -98,7 +98,10 @@ target's host is its attempt's), and execution generation (an attempt, a
 run, a host's tmux start). Opening it again joins
 it: the observation counts, the summary is replaced, the newest twenty
 references kept. A host incident, with no target, is a fleet incident; an
-incident with a target can name an open one as its parent, one level deep.
+incident with a target can name an open one as its parent, one level deep:
+a new one on an item whose current attempt is on a host with an open fleet
+incident is correlated under it, and starts no round while that is open
+and has not escalated.
 Evidence is a summary of at most 2000 bytes plus references, redacted by
 the caller: no raw logs, transcripts or secrets.
 
@@ -172,7 +175,8 @@ is never itself an incident.
   it is rechecked and applied again under its key, which replays, or, on a
   mismatch, left to verification.
 - **Close** when no longer observed, unless its host went unread, or its
-  plan stops.
+  plan stops. Closing a fleet incident lifts recovery's pause of its host
+  in the same write, so no pause outlives its incident.
 
 ## Status
 

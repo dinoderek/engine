@@ -21,11 +21,13 @@ func (c *Coordinator) sawTmux(f reconcile.Fleet) {
 }
 
 // sawReach records whether this pass could read each host, which asks the
-// operator about one unreachable for long, runs their answer, and settles
-// the question once the host answers (control.Service.SawReach).
+// operator about one unreachable for long, unless recovery handles it,
+// runs their answer, and settles the question once the host answers
+// (control.Service.SawReach).
 func (c *Coordinator) sawReach(f reconcile.Fleet) {
 	for _, h := range f.Hosts {
-		if err := c.Service.SawReach(h.Name, h.Unreachable == "", windowAlive(h)); err != nil {
+		quiet := func(tx *control.Tx, rec control.HostRecord) bool { return c.recoversReach(tx, h.Name, rec) }
+		if err := c.Service.SawReachQuiet(h.Name, h.Unreachable == "", windowAlive(h), quiet); err != nil {
 			c.log("reach of %s: %v", h.Name, err)
 		}
 	}

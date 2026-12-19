@@ -43,6 +43,12 @@ var coordinatorActor = Actor{Name: "coordinator", Role: "coordinator"}
 //     resolves as ResolutionReturned, and one note says what became of each
 //     task it named, alive saying whether a task's window still runs.
 func (s Service) SawReach(host string, reached bool, alive func(*Tx, Attempt) bool) error {
+	return s.SawReachQuiet(host, reached, alive, nil)
+}
+
+// SawReachQuiet is SawReach, asking no question while quiet, when set,
+// reports that recovery handles the host's stretch, as its record shows it.
+func (s Service) SawReachQuiet(host string, reached bool, alive func(*Tx, Attempt) bool, quiet func(*Tx, HostRecord) bool) error {
 	return s.write(func(tx *Tx) error {
 		if err := s.actOnAnswer(tx, host); err != nil {
 			return err
@@ -50,15 +56,15 @@ func (s Service) SawReach(host string, reached bool, alive func(*Tx, Attempt) bo
 		if reached {
 			s.reachedAgain(tx, host, alive)
 		} else {
-			s.unreachable(tx, host)
+			s.unreachable(tx, host, quiet)
 		}
 		return nil
 	})
 }
 
 // unreachable saves the start of host's stretch, and asks about it once it
-// has lasted UnreachableAsk with tasks running there.
-func (s Service) unreachable(tx *Tx, host string) {
+// has lasted UnreachableAsk with tasks running there, unless quiet.
+func (s Service) unreachable(tx *Tx, host string, quiet func(*Tx, HostRecord) bool) {
 	rec, now := tx.Host(host), s.now()
 	if rec.UnreachableSince.IsZero() {
 		rec.UnreachableSince = now
@@ -66,7 +72,7 @@ func (s Service) unreachable(tx *Tx, host string) {
 		return
 	}
 	tasks := hostTasks(tx, host, "", false)
-	if rec.Question > 0 || now.Sub(rec.UnreachableSince) < UnreachableAsk || len(tasks) == 0 {
+	if rec.Question > 0 || now.Sub(rec.UnreachableSince) < UnreachableAsk || len(tasks) == 0 || quiet != nil && quiet(tx, rec) {
 		return
 	}
 	run := fmt.Sprintf("%d tasks run", len(tasks))
