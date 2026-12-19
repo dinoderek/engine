@@ -26,8 +26,9 @@ actions = ["wait", "wake", "restart"]
 
 **Modes**, narrowest first: `legacy` keeps the deterministic rules below, with
 no diagnosis; `advise` diagnoses and recommends through the operator's
-existing choices, never intervening; `auto` executes the chosen action. A
-mode left out, the whole table included, is `legacy`.
+existing choices, never intervening; `auto` executes the chosen action. The
+global `mode` left out, the whole table included, is `legacy`; a class
+`mode` left out is the global one.
 
 **Keys.** The table takes `mode`, `actions` and these bounds; anything else
 is refused.
@@ -72,7 +73,8 @@ effect share one. `RecoveryPolicy` on the coordinator returns the policy.
 
 ## Reload and errors
 
-The coordinator reads `hosts.toml` every pass; that read is the reload. A
+The coordinator reads `hosts.toml` on every pass that coordinates work;
+that read is the reload. A
 `[recovery]` violation names its table and key, like the rest of the file,
 and fails only the policy:
 
@@ -96,7 +98,7 @@ rows.
 
 ### merge
 
-- **Refresh deadline** (`TurnWait` 45m, at most `MaxTurnExtensions` 45m
+- **Refresh deadline** (`TurnWait` 45m, at most `MaxTurnExtensions` (2) 45m
   extensions): merge-refused, the executor told to refresh; operator noticed.
 - **Checks pending, or an unreadable reply** (`ChecksWait` 60m): merge-refused.
 - **Mergeability unknown** (`MergeableWait` 10m): merge-refused.
@@ -196,7 +198,7 @@ rows.
 ### Deterministic safeguards
 
 These stay deterministic in every mode: the 30s pass and 2m merge-check
-cadences; one merge host call per repo per pass; bounded steps per pass;
+cadences; the session view's observations, reread after 45s and unknown after 2m; one merge host call per repo per pass; bounded steps per pass;
 pinned-head, landed-commit and final-turn checks; an unreadable host
 never read as a dead session; request-key receipts and notice keys; store,
 HTTP and probe timeouts; and the reserve checks on version, hold, question,

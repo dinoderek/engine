@@ -92,7 +92,7 @@ Read at session start:
 - **One place per fact.** Cite a registry that is the source
   (`scripts/lanes.tsv`, `scripts/import-rules.tsv`, `scripts/doc-budgets.tsv`,
   `go.mod`); never restate it.
-- **Budgets:** `scripts/doc-budgets.tsv`. Over budget:
+- **Budgets.** In `scripts/doc-budgets.tsv`. Over budget:
   split behind a load trigger, or cut what fails the bar.
 - **Keep the docs true.** A change to layout, layers, tests, gates or
   versions updates its owning doc in the same PR. A new persistent doc gets
