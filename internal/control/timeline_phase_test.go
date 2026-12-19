@@ -154,3 +154,13 @@ func TestEndedSpellsAreTheSpellsAnAttemptLeft(t *testing.T) {
 		}
 	}
 }
+
+func TestAFinishedTimelineClosesBeforeTheArchivesLaterEvents(t *testing.T) {
+	events := []TimelineEvent{spanEvent(EventDispatch, 0, 30)}
+	for i, kind := range []string{EventArchived, EventArchivePartial, EventArchiveFailed, EventArchiveAbandoned, EventArchiveMissing, EventRunSummary} {
+		events = append(events, TimelineEvent{Source: SourceArchive, SourceID: kind, Kind: kind, At: minute(60 + i)})
+	}
+	if got, want := render(Phases(events, true, time.Time{}, minute(500))), "working 0-30"; got != want {
+		t.Fatalf("phases\n got %s\nwant %s", got, want)
+	}
+}

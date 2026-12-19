@@ -20,7 +20,7 @@ A `services` host starts through systemd alone. On failure, it exits 1 with its 
 
 `--foreground` runs it in place, behind an SSH tunnel or TLS proxy, with `[server] url` instead of `host`. Without config.toml, the CLI uses `http://devbox:7331`; `ENGINE_SERVER_URL` overrides both. The CLI reads its credential from `~/.config/engine/server-token` or `ENGINE_SERVER_TOKEN_FILE`; workers get the advertised URL.
 
-Backup: stop the server, run `engine serve --backup <new-path>`, restart it, and copy it and `<new-path>.archive/` off-machine. Restore with the server stopped, the archive as `archive/` beside the database, keeping the operator credential. Backups hold credentials: keep them private.
+Backup: stop the server, run `engine serve --backup <new-path>`, restart it, and copy the backup and `<new-path>.archive/` off-machine. Restore with the server stopped, the archive as `archive/` beside the database, keeping the operator credential. Backups hold credentials: keep them private.
 
 ## Records and commands
 
@@ -38,17 +38,19 @@ Card edits, approvals and workflow changes require the current `--version`. A pl
 
 **Stopping or moving a refused dispatch.** A dispatching attempt is a refused dispatch while its host has refused its latest launch: the coordinator's check before each launch sets the attempt's `launching`, and a refusal clears it. A check finding `launching` still set sets `unresolved` for good: that earlier launch's window may be open. Stop and move succeed on one at once, recording `ending` (`stopped` or `moved`) on the attempt, which stays dispatching; the stop otherwise acts as one, and the move records its destination without confirmation, as no window opened. The coordinator's next pass, before any launch and whether or not its host answers or its plan coordinates, ends it `refused` instead, uncounted, keeping `ending`: a stopped task stays held, and a moved one is dispatched where the move sends it. On any other dispatching attempt (a launch in flight, or an unresolved outcome) both are a 409 that names `engine attempt reconcile`.
 
-**Pausing a host.** Operator-only `engine host pause|resume <host>` sets or lifts a pause in the host's record: placement and planners skip it, a dispatch to it is a 409, sessions carry on; `engine host move <host> [--harness <h>] [--yes]` pauses it and moves its running tasks (or that harness's), as `task move` does. A task whose launch is in flight is left for a repeat. An unread host is one `move-unconfirmed` 409 for all, until `--yes` or a terminal confirms. The operator's pause, resume or move takes over one recovery set; `host status` names whose a pause is.
+**Pausing a host.** Operator-only `engine host pause|resume <host>` sets or lifts the host's pause: placement and planners skip it, a dispatch to it is a 409, sessions carry on; `engine host move <host> [--harness <h>] [--yes]` pauses it and moves its running tasks (or that harness's), as `task move` does. A task whose launch is in flight is left for a repeat. An unread host is one `move-unconfirmed` 409 for all, until `--yes` or a terminal confirms. The operator's pause, resume or move takes over one recovery set; `host status` names whose a pause is.
 
 **A refused launch.** The coordinator's `Refused` op records, on the dispatching attempt, `refused_since` (the first refusal), `refusals` (the count), and the latest `refusal` and `refusal_cause`; against a changed item version, or an attempt no longer dispatching, it is a 409 that writes nothing. For a task's `config` refusal it also ends the attempt `refused` (uncounted: no death, no strike, its window never opened) and returns a running task to `todo`, in the same transaction, with one message on the task, addressed to the operator unless an earlier refusal of the task named the same host, harness and reason. Placement then avoids the attempt's host and harness (`hosts-and-sessions.md`, "Placement").
 
 **Task API keys.** `engine task create|edit --api-key-name <name>` selects a declared key for `--harness` (`hosts-and-sessions.md`, "API keys"). Inactive tasks can change or clear it. Recovery keeps the attempt's snapshot.
 
-**Recovery incidents.** Only the coordinator writes them, and applies recovery's `recovery-*` restart, move, hold, pause and unpause transitions, in process, but for the watcher's operator-only `outage-report` of a server outage; operator-only `engine recovery status [--json]` reads them with its policy. For their lifecycle, keys and budgets, load `recovery-policy.md`.
+**Recovery incidents.** Only the coordinator writes them, and applies recovery's `recovery-*` restart, move, hold, pause and unpause transitions, in process, but for the watcher's operator-only `outage-report` of a server outage; operator-only `engine recovery status [--json]` reads them with its policy. For the rest, load `recovery-policy.md`.
 
-**Review records.** An execution submits its review rounds and their dispositions with `engine review`; for their keys, findings block and attestation, load `review-records.md`; for metrics and exports, `review-metrics.md`.
+**Review records.** An execution submits its review rounds and their dispositions with `engine review`; for the rest, load `review-records.md`; for metrics and exports, `review-metrics.md`.
 
-**Task timeline.** The `timeline` op reads a task's ordered events and phases; for their sources, storage and the append, load `task-timeline.md`.
+**Task timeline.** The `timeline` op reads a task's ordered events and phases; for their sources, load `task-timeline.md`.
+
+**Run archive.** Operator-only `engine archive list|get` reads archived runs; for the rest, load `run-archive.md`.
 
 **Cancelling a plan.** Operator-only `engine plan cancel <plan> --version <n>` sets it and its unfinished tasks `cancelled`, which nothing leaves, dropping coordination, waits and queue places. It is a 409 while one runs, merges, asks, holds the finalisation turn or blocks another plan's task. PRs, branches and worktrees are yours to close.
 
