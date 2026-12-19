@@ -14,8 +14,8 @@ transition under the action's key, verified by `View.Replaced`.
   or another harness on the same host for an unpinned subscription task
   at a usage limit.
   Each refuses a held item, one waiting on the operator, a stopped plan, an
-  execution other than the decision's or already ended except at a usage limit, and a host the latest
-  pass did not read: recovery never moves blind. It also refuses when no
+  execution other than the decision's or already ended except at a usage
+  limit, a rejected API key, and a host the latest pass did not read. It also refuses when no
   host that answered could take the replacement by placement's verdict,
   slots aside. A planner only restarts, while its plan is approved, and
   resumes told to reuse the cards it made.

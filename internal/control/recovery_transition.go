@@ -128,7 +128,7 @@ func (s Service) replaceable(tx *Tx, item Item, r Request) (Attempt, error) {
 		return at, problem(409, "%s's execution is no longer %s", item.ID, in.Attempt)
 	case at.Window == "" || at.State != "running" && !limitMove(at, r.Op):
 		return at, problem(409, "%s's execution %s has no running session to replace", item.ID, at.ID)
-	case r.Op == "recovery-move" && in.Host != "" && at.APIKeyRejected:
+	case at.APIKeyName != "" && at.APIKeyRejected:
 		return at, problem(409, "the execution's API key was rejected")
 	}
 	fleet := s.fleet()
