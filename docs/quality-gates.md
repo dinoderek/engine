@@ -11,7 +11,7 @@ paths' lanes.
 Before a PR, pass every `required` lane in `scripts/lanes.tsv`. On PRs and
 pushes to `main`, CI runs `./dev test` and uploads `.test-ai-results/` as
 `test-ai-results`. CI installs tools whose absence would skip tests, and
-requires Chromium. No lane runs only locally.
+requires Chromium. No required lane runs only locally.
 
 ## What each lane enforces
 
