@@ -252,3 +252,58 @@ func TestACancelledTasksVanishedAttemptIsNoLongerDispatchedAgain(t *testing.T) {
 		}
 	}
 }
+
+func TestOnlyANewDirectDependencyOnWorkThatCanNeverBeDoneIsRefused(t *testing.T) {
+	s := service(t)
+	repo, plan := repoPlan(t, s)
+	cancelledTask := newTask(t, s, repo.ID, plan.ID)
+	done := taskAfter(t, s, repo.ID, plan.ID, cancelledTask.ID)
+	integrated := newTask(t, s, repo.ID, plan.ID)
+	other := approvedPlan(t, s, repo.ID, "Other")
+	keeper := taskAfter(t, s, repo.ID, other.ID, cancelledTask.ID)
+	storeWrite(t, s, func(tx *Tx) {
+		for id, in := range map[string]*TaskIntegration{done.ID: nil, integrated.ID: {}, keeper.ID: nil} {
+			it := tx.item(id)
+			it.State, it.Integrated = "done", in
+			tx.PutItem(it)
+		}
+	})
+	plan = itemOf(t, s, plan.ID)
+	call(t, s, op, Request{Op: "cancel", ID: plan.ID, Version: plan.Version})
+
+	// A done dependency whose own dependency was cancelled blocks nothing.
+	through := *call(t, s, op, Request{Op: "create", Item: Item{Kind: "task", Repo: repo.ID, Plan: other.ID, Title: "Through", Body: "## Outcome\nWorks", Depends: []string{done.ID}}}).Item
+	call(t, s, op, Request{Op: "edit", ID: through.ID, Version: through.Version, Item: Item{Title: "Through, edited", Body: "## Outcome\nWorks", Depends: []string{done.ID}}})
+	// A dependency kept from before the cancel is the operator's earlier choice.
+	keeper = itemOf(t, s, keeper.ID)
+	call(t, s, op, Request{Op: "edit", ID: keeper.ID, Version: keeper.Version, Item: Item{Title: "Kept", Body: "## Outcome\nWorks", Depends: keeper.Depends}})
+
+	for name, r := range map[string]Request{
+		"a new dependency on a cancelled task":         {Op: "edit", ID: through.ID, Version: through.Version + 1, Item: Item{Title: "T", Body: "B", Depends: []string{done.ID, cancelledTask.ID}}},
+		"a new dependency on an integrated task":       {Op: "create", Item: Item{Kind: "task", Repo: repo.ID, Plan: other.ID, Title: "Later", Body: "## Outcome\nWorks", Depends: []string{integrated.ID}}},
+		"a wait on a cancelled plan's integrated task": {Op: "run", ID: other.ID, Item: Item{After: []string{integrated.ID}}},
+	} {
+		if p := refused(t, s, r); p.Status != 400 || !strings.Contains(p.Message, "can never be done") {
+			t.Errorf("%s: HTTP %d %s", name, p.Status, p.Message)
+		}
+	}
+}
+
+func TestACancelledTasksSessionWorkIsDone(t *testing.T) {
+	if !workDone(Item{Kind: "task", State: StateCancelled}) || workDone(Item{Kind: "task", State: "todo"}) {
+		t.Fatal("a cancelled task's session still has work, or a todo one has none")
+	}
+}
+
+func TestACancelledPlansDeliveryIsFixed(t *testing.T) {
+	s := service(t)
+	repo := gatedRepo(t, s, "")
+	p, _ := repoPlanIn(t, s, repo.ID)
+	storeWrite(t, s, func(tx *Tx) {
+		p.State = StateCancelled
+		tx.PutItem(p)
+	})
+	if c := previewMode(t, s, p); !strings.Contains(strings.Join(c.Blockers, " "), "fixed after") {
+		t.Fatalf("a cancelled plan's conversion: %+v", c)
+	}
+}

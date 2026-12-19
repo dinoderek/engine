@@ -1,6 +1,9 @@
 package control
 
-import "fmt"
+import (
+	"fmt"
+	"slices"
+)
 
 // StateCancelled is the state of a plan the operator dropped, and of each of
 // its tasks that was not done when it was. Nothing moves an item out of it.
@@ -92,4 +95,21 @@ func cancellable(tx *Tx, plan Item, tasks []Item) error {
 		}
 	}
 	return nil
+}
+
+// deadEnd is the first of ids, not among kept, that a new dependency or wait
+// would wait on for ever, or "": a cancelled item, or a task integrated into
+// a cancelled plan's branch, whose delivery never comes. One already kept is
+// the operator's earlier choice, and an indirect one blocks nothing new.
+func deadEnd(tx *Tx, ids, kept []string) string {
+	for _, id := range ids {
+		dep, ok := tx.Item(id)
+		if !ok || slices.Contains(kept, id) {
+			continue
+		}
+		if dep.State == StateCancelled || dep.Integrated != nil && Root(tx, dep).State == StateCancelled {
+			return id
+		}
+	}
+	return ""
 }
