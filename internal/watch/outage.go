@@ -45,15 +45,23 @@ func outageID(host string, since time.Time) string {
 	return host + "@" + since.UTC().Format(time.RFC3339)
 }
 
-// startAction is the outage's start-service action recorded in auto mode,
-// or nil: there is at most one.
+// startAction is the outage's latest start-service action recorded in
+// auto mode, or nil. Only one is not superseded: a start the maintenance
+// mark refused never ran.
 func (o *Outage) startAction() *control.RecoveryAction {
-	for i := range o.Actions {
+	for i := len(o.Actions) - 1; i >= 0; i-- {
 		if a := &o.Actions[i]; a.Action == string(recovery.StartService) && a.Mode == string(recovery.Auto) {
 			return a
 		}
 	}
 	return nil
+}
+
+// started reports whether the outage made its one start: one not
+// superseded.
+func (o *Outage) started() bool {
+	a := o.startAction()
+	return a != nil && a.Status != control.ActionSuperseded
 }
 
 // running is the outage's round that has not ended, or nil.
@@ -98,7 +106,11 @@ func (o Outage) report() control.OutageReport {
 	if last.Before(o.Since) {
 		last = o.Since
 	}
-	return control.OutageReport{Host: o.Host, Outage: o.ID, Since: o.Since, Last: last, Failures: max(o.Failures, 1),
+	ended := o.Ended
+	if ended.Before(last) {
+		ended = last
+	}
+	return control.OutageReport{Host: o.Host, Outage: o.ID, Since: o.Since, Last: last, Ended: ended, Failures: max(o.Failures, 1),
 		Evidence: control.RecoveryEvidence{Summary: recovery.Clip(o.Unit, 2000), Refs: []string{probeRef(o.Host)}},
 		Rounds:   o.Rounds, Actions: o.Actions, Escalated: o.Escalated, Escalation: o.Escalation, Outcome: o.Outcome}
 }

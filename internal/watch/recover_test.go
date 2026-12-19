@@ -8,6 +8,7 @@ import (
 
 	"github.com/dinoderek/engine/internal/control"
 	"github.com/dinoderek/engine/internal/recovery"
+	"github.com/dinoderek/engine/internal/serverops"
 )
 
 // A failed unit is started once, the server's health is verified, the
@@ -333,6 +334,27 @@ func TestARefusedStartEscalates(t *testing.T) {
 	r.passesOK(t, 8)
 	if f.starts != 1 || len(r.sentWith("unit failed: boom")) != 1 {
 		t.Errorf("starts %d, sent %q", f.starts, r.sent)
+	}
+}
+
+// A mark set after the recheck refuses the start in the same command: the
+// start is superseded and the outage held; once the mark is gone, the
+// start that never ran may be made.
+func TestAMarkSetAtTheStartSupersedesIt(t *testing.T) {
+	r, f := recoveryRig(t, recovery.Auto)
+	f.answers = []string{answer(recovery.StartService, 5)}
+	f.startErr = serverops.ErrMarked
+	f.onStart = func() { f.unit.Marked = f.startErr != nil }
+	r.passesOK(t, 4)
+	st := r.state(t)
+	if a := st.Outage.startAction(); f.starts != 1 || a == nil || a.Status != control.ActionSuperseded ||
+		!strings.Contains(st.Outage.Held, "maintenance mark") || len(r.sentWith("recovery escalated")) != 0 {
+		t.Fatalf("starts %d, outage %+v, sent %q", f.starts, st.Outage, r.sent)
+	}
+	f.startErr, f.unit.Marked = nil, false
+	r.passesOK(t, 2)
+	if st := r.state(t); f.starts != 2 || len(st.Outage.Actions) != 2 || st.Outage.startAction().Status != control.ActionApplied {
+		t.Errorf("starts %d, actions %+v", f.starts, st.Outage.Actions)
 	}
 }
 

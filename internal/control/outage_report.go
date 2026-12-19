@@ -15,9 +15,11 @@ type OutageReport struct {
 	Host   string `json:"host"`
 	Outage string `json:"outage"`
 	// Since is the outage's first failed call and Last its last;
-	// Failures counts them.
+	// Failures counts them. Ended is when the server answered again, the
+	// incident's close.
 	Since    time.Time        `json:"since"`
 	Last     time.Time        `json:"last"`
+	Ended    time.Time        `json:"ended"`
 	Failures int              `json:"failures"`
 	Evidence RecoveryEvidence `json:"evidence"`
 	Rounds   []RecoveryRound  `json:"rounds,omitempty"`
@@ -66,7 +68,7 @@ func (s Service) outageReport(tx *Tx, a Actor, r Request) (Response, error) {
 	}
 	inc := Incident{ID: tx.NextID("i"), IncidentKey: key, Opened: rep.Since, Seen: rep.Last, Observations: rep.Failures,
 		Evidence: rep.Evidence, Rounds: rep.Rounds, Actions: rep.Actions, Escalated: rep.Escalated,
-		Escalation: rep.Escalation, Closed: s.now(), Reason: rep.Outcome}
+		Escalation: rep.Escalation, Closed: rep.Ended, Reason: rep.Outcome}
 	return saved(tx, inc), nil
 }
 
@@ -78,6 +80,8 @@ func (rep OutageReport) check() error {
 		return problem(400, "an outage report names its host, outage, start and outcome")
 	case rep.Last.Before(rep.Since) || rep.Failures < 1:
 		return problem(400, "an outage report has a failure, its last no earlier than its first")
+	case rep.Ended.Before(rep.Last):
+		return problem(400, "an outage report ends no earlier than its last failure")
 	case len(rep.Rounds) > maxEntries || len(rep.Actions) > maxEntries:
 		return problem(400, "an outage report holds at most %d rounds and %d actions", maxEntries, maxEntries)
 	}

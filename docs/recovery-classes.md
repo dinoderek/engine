@@ -101,7 +101,8 @@ restarted after the Mac slept, carries it on.
   while the Mac's policy is not legacy. Otherwise only
   `wait`, `probe` and `escalate`. Before starting, the watcher rereads the
   policy and the unit; a failed recheck supersedes the decision until its
-  next check. The intent is saved first, and an outage starts once: a
+  next check. The start's own command refuses while the mark is set,
+  superseding it. The intent is saved first, and an outage starts once: a
   recorded start not known to have run is applied if the unit now runs,
   else failed.
 - **Verify.** The server answering verifies the start, and its outage gap

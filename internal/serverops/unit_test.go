@@ -1,6 +1,7 @@
 package serverops
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -11,7 +12,7 @@ import (
 	"github.com/dinoderek/engine/internal/hosts"
 )
 
-const startCmd = "systemctl --user start engine-server.service"
+var startCmd = startLine("systemctl --user start engine-server.service")
 
 // The reads of a failed unit, a running one, a clean stop and a marked
 // maintenance window, each through ssh from another host.
@@ -99,6 +100,10 @@ func TestControlStartsTheUnit(t *testing.T) {
 	if err := c.Start(); err == nil || !strings.Contains(err.Error(), "Job for engine-server.service failed") {
 		t.Errorf("Start = %v", err)
 	}
+	r.host.replies[startCmd] = answer{code: markedCode}
+	if err := c.Start(); !errors.Is(err, ErrMarked) {
+		t.Errorf("a marked start = %v", err)
+	}
 	if err := (Control{Home: t.TempDir()}).Start(); err == nil {
 		t.Error("a home without hosts.toml started a unit")
 	}
@@ -135,6 +140,11 @@ func TestControlReadLineRunsInSh(t *testing.T) {
 	}
 	if out := run(); !strings.Contains(out, "Maintenance=20") {
 		t.Errorf("marked: %q", out)
+	}
+	guarded := exec.Command(sh, "-c", startLine("echo started"))
+	guarded.Env = mark.Env
+	if out, err := guarded.Output(); !errors.As(err, new(*exec.ExitError)) || guarded.ProcessState.ExitCode() != markedCode || len(out) != 0 {
+		t.Errorf("a marked start ran: %q, %v", out, err)
 	}
 	clear := exec.Command(sh, "-c", hosts.ClearMaintenanceLine())
 	clear.Env = mark.Env

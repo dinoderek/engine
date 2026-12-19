@@ -106,7 +106,7 @@ func (s *step) bundle(unit serverops.Unit, uerr error) recovery.Bundle {
 	ref := probeRef(s.o.Host)
 	mode := s.pol.Class(recovery.Server).Mode
 	interventions := 0
-	if s.o.startAction() != nil {
+	if s.o.started() {
 		interventions = 1
 	}
 	start := uerr == nil && unit.Failed() && !unit.Marked && interventions == 0 &&

@@ -102,3 +102,30 @@ func TestRecoveryMessagesEscape(t *testing.T) {
 		}
 	}
 }
+
+// A report the watcher builds from a recovered outage passes the server's
+// own checks and is recorded, closed at the outage's end.
+func TestAWatcherReportIsRecordedByTheServer(t *testing.T) {
+	r, f := recoveryRig(t, recovery.Auto)
+	f.answers = []string{answer(recovery.StartService, 5)}
+	f.onStart = func() { r.up = true }
+	r.passesOK(t, 4)
+	rep, ok := f.reports[outageID("devbox", outageAt)]
+	if !ok {
+		t.Fatal("no report")
+	}
+	store, err := control.Open(filepath.Join(t.TempDir(), "control.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = store.Close() }()
+	svc := control.Service{Store: store}
+	out, err := svc.Execute(control.Actor{Name: "operator", Role: "operator"}, control.Request{Op: "outage-report", Key: "outage/" + rep.Outage, Outage: &rep})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if inc := out.Incident; inc.State != control.IncidentClosed || !inc.Closed.Equal(rep.Ended) || len(inc.Actions) != 1 ||
+		inc.Actions[0].Status != control.ActionVerified {
+		t.Errorf("recorded %+v", inc)
+	}
+}

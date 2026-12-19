@@ -214,7 +214,13 @@ func (s *step) startService(a control.RecoveryAction, cost *float64) error {
 		return err
 	}
 	rec := &s.o.Actions[len(s.o.Actions)-1]
-	if err := s.w.Recovery.Start(); err != nil {
+	err = s.w.Recovery.Start()
+	if errors.Is(err, serverops.ErrMarked) {
+		rec.Status, rec.Settled, rec.Result = control.ActionSuperseded, s.w.Now(), "a maintenance mark was set"
+		s.o.Held = "engine upgrade's maintenance mark"
+		return nil
+	}
+	if err != nil {
 		rec.Status, rec.Settled, rec.Result = control.ActionFailed, s.w.Now(), clip(err.Error())
 		s.escalate("its start of the server's unit failed: " + err.Error())
 		return nil

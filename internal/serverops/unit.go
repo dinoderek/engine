@@ -1,6 +1,7 @@
 package serverops
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
@@ -92,15 +93,35 @@ func (c Control) Read() (Unit, error) {
 	return u, nil
 }
 
-// Start starts the unit with `systemctl --user start`, the path `engine
-// upgrade` takes. It does not wait for the server to answer.
+// ErrMarked is Start's refusal: the maintenance mark is set.
+var ErrMarked = errors.New("the maintenance mark is set")
+
+// markedCode is the exit code of startLine's guard when the mark is set.
+const markedCode = 75
+
+// startLine is `systemctl --user start` on the unit, the path `engine
+// upgrade` takes, guarded in the same command by the maintenance mark, so a
+// mark set after the watcher's last read still stops it.
+func startLine(start string) string {
+	return fmt.Sprintf(`if [ -e "$HOME/%s" ]; then exit %d; fi; %s`, hosts.MaintenanceMark, markedCode, start)
+}
+
+// Start starts the unit unless the maintenance mark is set (ErrMarked). It
+// does not wait for the server to answer.
 func (c Control) Start() error {
 	s, err := locate(c.Home, c.Exec)
 	if err != nil {
 		return err
 	}
-	res, err := s.run(hosts.ServerStart)
-	if err != nil || res.Code != 0 {
+	line, err := s.host.ServerShellLine(hosts.ServerStart)
+	if err != nil {
+		return err
+	}
+	res, err := s.sh.Sh(startLine(line), "")
+	switch {
+	case err == nil && res.Code == markedCode:
+		return ErrMarked
+	case err != nil || res.Code != 0:
 		return fmt.Errorf("start %s on %s: %s", s.host.Services.Server, s.host.Name, why(res, err))
 	}
 	return nil

@@ -203,7 +203,7 @@ func TestRecoveryStatusUsageAndRefusals(t *testing.T) {
 func TestRecoveryStatusShowsAReportedOutage(t *testing.T) {
 	e, svc := recoveryEnv(t, heldPolicy)
 	since := time.Date(2026, 12, 1, 8, 0, 0, 0, time.UTC)
-	rep := control.OutageReport{Host: "devbox", Outage: "devbox@2026-12-01T08:00:00Z", Since: since, Last: since.Add(3 * time.Minute), Failures: 4,
+	rep := control.OutageReport{Host: "devbox", Outage: "devbox@2026-12-01T08:00:00Z", Since: since, Last: since.Add(3 * time.Minute), Ended: since.Add(4 * time.Minute), Failures: 4,
 		Rounds:  []control.RecoveryRound{{Key: "r1", Harness: "claude", Started: since.Add(time.Minute), Ended: since.Add(2 * time.Minute), Outcome: "start-service"}},
 		Actions: []control.RecoveryAction{{Key: "start-service/r1", Action: "start-service", Target: "host:devbox", Mode: "auto", Status: control.ActionVerified, Result: "the server answers again"}},
 		Outcome: "the server answers again after recovery started its unit"}

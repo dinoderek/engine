@@ -10,7 +10,7 @@ import (
 // and verified.
 func outageReport() OutageReport {
 	since := time.Date(2026, 11, 7, 8, 40, 0, 0, time.UTC)
-	return OutageReport{Host: "devbox", Outage: "devbox@2026-11-07T08:40:00Z", Since: since, Last: since.Add(5 * time.Minute), Failures: 6,
+	return OutageReport{Host: "devbox", Outage: "devbox@2026-11-07T08:40:00Z", Since: since, Last: since.Add(5 * time.Minute), Ended: since.Add(6 * time.Minute), Failures: 6,
 		Evidence: RecoveryEvidence{Summary: "engine-server.service on devbox: failed (failed), result exit-code", Refs: []string{"probe:service-status:host:devbox"}},
 		Rounds: []RecoveryRound{{Key: "r1", Harness: "fake", Policy: "rev-1", Prompt: "diagnosis-1", Started: since.Add(time.Minute),
 			Ended: since.Add(2 * time.Minute), Outcome: "start-service"}},
@@ -28,7 +28,7 @@ func TestAnOutageReportRecordsOneClosedServerIncident(t *testing.T) {
 	first := call(t, s, op, Request{Op: "outage-report", Key: "outage/1", Outage: &rep}).Incident
 	if first == nil || first.State != IncidentClosed || first.Class != ServerClass || first.Cause != OutageCause ||
 		first.Host != "devbox" || first.Generation != rep.Outage || first.Observations != 6 || !first.Opened.Equal(rep.Since) ||
-		first.Reason != "the server answers again" || len(first.Rounds) != 1 || len(first.Actions) != 1 {
+		first.Reason != "the server answers again" || !first.Closed.Equal(rep.Ended) || len(first.Rounds) != 1 || len(first.Actions) != 1 {
 		t.Fatalf("recorded %+v", first)
 	}
 	// A watcher that restarted resends under a fresh key: the same incident.
@@ -62,6 +62,7 @@ func TestAnOutageReportIsChecked(t *testing.T) {
 		"no outcome":         func(r *OutageReport) { r.Outcome = "" },
 		"no start":           func(r *OutageReport) { r.Since = time.Time{} },
 		"last before":        func(r *OutageReport) { r.Last = r.Since.Add(-time.Minute) },
+		"ended early":        func(r *OutageReport) { r.Ended = r.Last.Add(-time.Second) },
 		"no failure":         func(r *OutageReport) { r.Failures = 0 },
 		"long outage":        func(r *OutageReport) { r.Outage = strings.Repeat("o", 201) },
 		"long summary":       func(r *OutageReport) { r.Evidence.Summary = strings.Repeat("s", 2001) },
