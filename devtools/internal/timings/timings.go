@@ -1,0 +1,145 @@
+// Package timings records how long each ./dev test run took, lane by lane and
+// test by test, with the host's load alongside, and analyses that history:
+// which runs were contended, which measurements straggled, and what drifted
+// from the host's baseline.
+package timings
+
+import (
+	"bufio"
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+)
+
+// Row kinds. Every row carries its run's id.
+const (
+	KindRun     = "run"     // one ./dev test invocation
+	KindLane    = "lane"    // one lane of it
+	KindPackage = "package" // one Go test package
+	KindTest    = "test"    // one Go test or subtest
+	KindSample  = "sample"  // one load sample taken during the run
+)
+
+// TestsFile is the file, in the results directory, where a lane that runs the
+// Go tests leaves its package and test rows for the run to pick up.
+const TestsFile = "go-test-timings.jsonl"
+
+// RunFile is the file, in the results directory, holding the last run's rows.
+const RunFile = "timings.jsonl"
+
+// Row is one JSON line. Fields a kind does not use stay empty.
+type Row struct {
+	Kind string    `json:"kind"`
+	Run  string    `json:"run"`
+	Time time.Time `json:"time"`
+
+	// lane, package and test rows; the run row's Seconds is its wall time
+	Name       string  `json:"name,omitempty"` // lane, package, or "package Test/sub"
+	Seconds    float64 `json:"seconds,omitempty"`
+	CPUSeconds float64 `json:"cpu_seconds,omitempty"`
+	Result     string  `json:"result,omitempty"` // pass, fail or skip
+
+	// run rows
+	Host   string `json:"host,omitempty"`
+	OS     string `json:"os,omitempty"`
+	CPUs   int    `json:"cpus,omitempty"`
+	Commit string `json:"commit,omitempty"`
+	Branch string `json:"branch,omitempty"`
+	Dirty  bool   `json:"dirty,omitempty"`
+	Set    string `json:"set,omitempty"`   // full, named or for
+	Lanes  string `json:"lanes,omitempty"` // the lanes run, sorted, comma-separated
+
+	// sample rows
+	Baseline  bool     `json:"baseline,omitempty"` // taken before the first lane started
+	Load1     float64  `json:"load1,omitempty"`
+	OtherRuns int      `json:"other_runs,omitempty"`
+	Top       []string `json:"top,omitempty"` // busiest processes, when load was high
+}
+
+// DefaultDir is where a host keeps its history: under $XDG_DATA_HOME, else
+// ~/.local/share.
+func DefaultDir(getenv func(string) string) (string, error) {
+	if d := getenv("XDG_DATA_HOME"); d != "" {
+		return filepath.Join(d, "engine", "gate-timings"), nil
+	}
+	home := getenv("HOME")
+	if home == "" {
+		return "", fmt.Errorf("neither XDG_DATA_HOME nor HOME is set")
+	}
+	return filepath.Join(home, ".local", "share", "engine", "gate-timings"), nil
+}
+
+// Encode renders rows as JSON lines.
+func Encode(rows []Row) []byte {
+	var b bytes.Buffer
+	enc := json.NewEncoder(&b)
+	for _, r := range rows {
+		_ = enc.Encode(r) // a Row always encodes
+	}
+	return b.Bytes()
+}
+
+// Decode parses JSON lines, skipping blank ones.
+func Decode(data []byte, source string) ([]Row, error) {
+	var rows []Row
+	sc := bufio.NewScanner(bytes.NewReader(data))
+	sc.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
+	for n := 1; sc.Scan(); n++ {
+		line := strings.TrimSpace(sc.Text())
+		if line == "" {
+			continue
+		}
+		var r Row
+		if err := json.Unmarshal([]byte(line), &r); err != nil {
+			return nil, fmt.Errorf("%s:%d: %w", source, n, err)
+		}
+		rows = append(rows, r)
+	}
+	return rows, sc.Err()
+}
+
+// Append adds rows to the month file of dir that the first row's time falls in.
+func Append(dir string, rows []Row) error {
+	if len(rows) == 0 {
+		return nil
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	name := filepath.Join(dir, rows[0].Time.UTC().Format("2006-01")+".jsonl")
+	f, err := os.OpenFile(name, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	if err != nil {
+		return err
+	}
+	_, werr := f.Write(Encode(rows))
+	return errors.Join(werr, f.Close())
+}
+
+// Load reads every month file in dir, oldest first. A missing dir is empty
+// history.
+func Load(dir string) ([]Row, error) {
+	files, err := filepath.Glob(filepath.Join(dir, "*.jsonl"))
+	if err != nil {
+		return nil, err
+	}
+	sort.Strings(files)
+	var rows []Row
+	for _, f := range files {
+		data, err := os.ReadFile(f)
+		if err != nil {
+			return nil, err
+		}
+		r, err := Decode(data, f)
+		if err != nil {
+			return nil, err
+		}
+		rows = append(rows, r...)
+	}
+	return rows, nil
+}

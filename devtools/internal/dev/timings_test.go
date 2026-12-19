@@ -1,0 +1,89 @@
+package dev
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/dinoderek/engine/devtools/internal/lanes"
+	"github.com/dinoderek/engine/devtools/internal/timings"
+)
+
+type quietProbe struct{}
+
+func (quietProbe) Load() (float64, error)    { return 0.5, nil }
+func (quietProbe) Top(int) ([]string, error) { return nil, nil }
+
+func TestTestRecordsTimings(t *testing.T) {
+	tool, stdout, stderr := fakeTool(t, func(name string, args []string) (string, error) {
+		switch strings.Join(args, " ") {
+		case "rev-parse HEAD":
+			return "abc123\n", nil
+		case "rev-parse --abbrev-ref HEAD":
+			return "feat/x\n", nil
+		}
+		return " M a.go\n", nil
+	})
+	dir := filepath.Join(t.TempDir(), "history")
+	tool.Record = true
+	tool.Timings = timings.Config{
+		Dir: dir, Run: timings.Row{Host: "h", CPUs: 4}, Probe: quietProbe{},
+		PID: 1, Alive: func(int) bool { return false }, Now: time.Now, Warn: stderr,
+	}
+	writeFile(t, filepath.Join(tool.Root, lanes.Registry), "env\trequired\t*.go\tgo env GOOS\nos\textra\t*\tgo env GOARCH\n")
+	want(t, tool.Main([]string{"test"}), 0, stdout, "PASS env")
+	want(t, tool.Main([]string{"test", "os", "env"}), 0, stdout, "PASS os")
+	want(t, tool.Main([]string{"test", "for", "a.go"}), 0, stdout, "PASS env")
+
+	rows, err := timings.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sets []string
+	for _, r := range rows {
+		if r.Kind == timings.KindRun {
+			sets = append(sets, r.Set+":"+r.Lanes)
+			if r.Commit != "abc123" || r.Branch != "feat/x" || !r.Dirty || r.Host != "h" {
+				t.Errorf("run row = %+v", r)
+			}
+		}
+	}
+	if strings.Join(sets, " ") != "full:env named:env,os for:env" {
+		t.Errorf("runs = %v", sets)
+	}
+	if _, err := os.Stat(filepath.Join(tool.Root, lanes.Results, timings.RunFile)); err != nil {
+		t.Error(err)
+	}
+	if stderr.Len() != 0 {
+		t.Errorf("warnings: %s", stderr)
+	}
+
+	stdout.Reset()
+	want(t, tool.Main([]string{"timings", "runs"}), 0, stdout, "for", "quiet")
+	want(t, tool.Main([]string{"timings"}), 2, stdout, "usage: ./dev timings")
+	writeFile(t, filepath.Join(dir, "2000-01.jsonl"), "nope\n")
+	want(t, tool.Main([]string{"timings", "runs"}), 1, stderr, "dev: timings:")
+	tool.Timings.Dir = ""
+	stderr.Reset()
+	want(t, tool.Main([]string{"timings", "runs"}), 1, stderr, "neither XDG_DATA_HOME nor HOME")
+}
+
+func TestHostTimings(t *testing.T) {
+	vars := map[string]string{"HOME": "/home/me"}
+	getenv := func(k string) string { return vars[k] }
+	cfg, record := hostTimings(getenv)
+	if !record || cfg.Dir != filepath.Join("/home/me", ".local", "share", "engine", "gate-timings") || cfg.Run.CPUs == 0 {
+		t.Errorf("host: %+v, record %v", cfg, record)
+	}
+	vars["CI"] = "true"
+	if _, record := hostTimings(getenv); record {
+		t.Error("CI records timings")
+	}
+	delete(vars, "CI")
+	delete(vars, "HOME")
+	if _, record := hostTimings(getenv); record {
+		t.Error("no HOME records timings")
+	}
+}

@@ -1,0 +1,135 @@
+package timings
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+)
+
+var t0 = time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
+
+// runRows builds one run on host h with lanes "unit", 4 CPUs, its wall time
+// as "run" and test TestX taking testSecs, and the samples given.
+func runRows(n int, wall, testSecs float64, samples ...Row) []Row {
+	id := fmt.Sprintf("r%02d", n)
+	at := t0.Add(time.Duration(n) * time.Hour)
+	rows := []Row{
+		{Kind: KindRun, Run: id, Time: at, Seconds: wall, Host: "h", CPUs: 4, Lanes: "unit", Set: "full", Result: "pass"},
+		{Kind: KindLane, Run: id, Name: "unit", Seconds: wall},
+		{Kind: KindTest, Run: id, Name: "m TestX", Seconds: testSecs},
+	}
+	if len(samples) == 0 {
+		samples = []Row{{Baseline: true, Load1: 1}, {Load1: 4}}
+	}
+	for _, s := range samples {
+		s.Kind, s.Run, s.Time = KindSample, id, at
+		rows = append(rows, s)
+	}
+	return rows
+}
+
+func quietHistory(n int) []Row {
+	var rows []Row
+	for i := range n {
+		rows = append(rows, runRows(i, 10, 1)...)
+	}
+	return rows
+}
+
+func TestContention(t *testing.T) {
+	base := quietHistory(5)
+	cases := map[string]struct {
+		samples []Row
+		want    string
+	}{
+		"quiet":             {[]Row{{Baseline: true, Load1: 1}, {Load1: 5}}, ""},
+		"other gate run":    {[]Row{{Baseline: true, Load1: 1}, {OtherRuns: 2}}, "2 other gate run(s)"},
+		"busy before":       {[]Row{{Baseline: true, Load1: 4}}, "host busy before the first lane: load 4.0 on 4 CPUs"},
+		"over the ceiling":  {[]Row{{Baseline: true}, {Load1: 10}}, "load peaked at 2.5 per CPU"},
+		"over usual peak":   {[]Row{{Baseline: true}, {Load1: 9}}, "× the usual 1.0"},
+		"high, not unusual": {[]Row{{Baseline: true}, {Load1: 7}}, ""},
+	}
+	for name, c := range cases {
+		runs := Runs(append(append([]Row(nil), base...), runRows(9, 10, 1, c.samples...)...), Default)
+		got := runs[len(runs)-1].Contended
+		if (c.want == "") != (got == "") || !strings.Contains(got, c.want) {
+			t.Errorf("%s: Contended = %q, want %q", name, got, c.want)
+		}
+	}
+	// Without history the usual peak is unknown: only the ceiling applies.
+	runs := Runs(runRows(0, 10, 1, Row{Baseline: true}, Row{Load1: 8}), Default)
+	if !runs[0].Quiet() {
+		t.Errorf("first run: %q", runs[0].Contended)
+	}
+}
+
+func TestRunsDropsOrphansAndSortsByTime(t *testing.T) {
+	rows := append(runRows(2, 10, 1), runRows(1, 10, 1)...)
+	rows = append(rows, Row{Kind: KindTest, Run: "gone", Name: "m TestY"})
+	runs := Runs(rows, Default)
+	if len(runs) != 2 || runs[0].Run != "r01" || runs[1].Measures["test m TestX"] != 1 {
+		t.Errorf("runs = %+v", runs)
+	}
+	if (&Run{Samples: []Row{{Load1: 3}}}).PeakLoad() != 3 {
+		t.Error("PeakLoad without CPUs is the raw load")
+	}
+}
+
+func TestStragglersAndDrift(t *testing.T) {
+	rows := quietHistory(5)
+	// A contended run with huge times must not move the baseline.
+	rows = append(rows, runRows(5, 100, 100, Row{Baseline: true, Load1: 8})...)
+	rows = append(rows, runRows(6, 30, 1.1)...)
+	runs := Runs(rows, Default)
+	last := len(runs) - 1
+	if base, ok := Baseline(runs, last, "run", Default); !ok || base != 10 {
+		t.Errorf("Baseline = %v, %v", base, ok)
+	}
+	st := Stragglers(runs, last, Default)
+	if len(st) != 2 || st[0].Key != "lane unit" || st[1].Key != "run" {
+		t.Errorf("Stragglers = %v", st)
+	}
+	dr := Drift(runs, last, Default)
+	if len(dr) != 2 { // TestX moved 10%: under the threshold
+		t.Errorf("Drift = %v", dr)
+	}
+	if !strings.Contains(dr[0].String(), "+200%") {
+		t.Errorf("finding = %s", dr[0])
+	}
+
+	faster := Runs(append(quietHistory(5), runRows(6, 7, 0.1)...), Default)
+	dr = Drift(faster, len(faster)-1, Default)
+	if len(dr) != 3 || dr[0].Key != "test m TestX" || dr[0].Change() >= 0 { // faster counts too
+		t.Errorf("faster Drift = %v", dr)
+	}
+	tiny := Runs(append(quietHistory(5), runRows(6, 10, 0.4)...), Default)
+	if got := Drift(tiny, len(tiny)-1, Rules{MinHistory: 5, History: 20, Drift: 0.2, DriftFloor: 1.5}); len(got) != 0 {
+		t.Errorf("under the floor before and after: %v", got)
+	}
+
+	few := Runs(quietHistory(4), Default)
+	if got := Stragglers(few, 3, Default); len(got) != 0 {
+		t.Errorf("too little history gave %v", got)
+	}
+	if (Finding{Seconds: 1}).Change() <= 1e9 {
+		t.Error("a zero baseline is an infinite change")
+	}
+	if median(nil) != 0 || median([]float64{3, 1}) != 2 {
+		t.Error("median")
+	}
+}
+
+func TestMatch(t *testing.T) {
+	rows := runRows(0, 10, 1)
+	rows = append(rows, Row{Kind: KindTest, Run: "r00", Name: "n TestX"}, Row{Kind: KindPackage, Run: "r00", Name: "m"})
+	runs := Runs(rows, Default)
+	for name, want := range map[string]string{
+		"run": "run", "unit": "lane unit", "m": "package m", "test m TestX": "test m TestX",
+		"TestX": "test m TestX,test n TestX", "TestZ": "",
+	} {
+		if got := strings.Join(Match(runs, name), ","); got != want {
+			t.Errorf("Match(%q) = %q, want %q", name, got, want)
+		}
+	}
+}

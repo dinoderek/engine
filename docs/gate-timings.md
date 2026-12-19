@@ -1,0 +1,61 @@
+# Gate timings
+
+> **Owns:** what each local `./dev test` run records about its timings and the host's load, where it is kept, how runs are judged quiet or contended, and the drift rule. **Not here:** what each lane enforces (`quality-gates.md`), what is recorded about engine's own sessions (`telemetry.md`).
+
+## What a run records
+
+Every `./dev test` run outside CI (`CI` unset) is recorded: the run, each
+lane (wall and CPU time), each Go package and test, and a load sample every
+few seconds. CI records nothing: its runners vary too much to compare.
+
+- **Per-test times** come from the `unit` lane: `dev check unit` runs
+  `go test -json`, prints the usual result lines plus failed tests' output,
+  and leaves package and test rows in the results directory for the run.
+  The `coverage` lane is timed as a whole only.
+- **Load samples** read the 1-minute load average. The first, taken before
+  any lane starts, is the baseline: load from everything but this run. A
+  sample above the process-snapshot threshold also names the busiest
+  processes.
+- **Other gate runs** on the host are counted from markers in the history's
+  `active/` directory, one per run in progress.
+
+Lane wall time far above its CPU time means the lane waited rather than
+worked. Recording never fails the gate: a problem prints one warning.
+
+## Where it is kept
+
+| Path | Holds |
+| --- | --- |
+| `~/.local/share/engine/gate-timings/<yyyy-mm>.jsonl` (`$XDG_DATA_HOME` if set) | every run on this host, appended |
+| `.test-ai-results/timings.jsonl` | the last run's rows |
+
+One JSON object per line, with a `kind` (`run`, `lane`, `package`, `test`,
+`sample`) and the run's id; `Row` in `devtools/internal/timings/timings.go`
+holds the fields. History is per host and never leaves it. `jq` or DuckDB
+(`read_json('…/*.jsonl')`) read it directly; `./dev timings` answers the
+usual questions (`./dev timings` with no report lists them).
+
+## Quiet and contended runs
+
+The analysis applies its rules when it reads, so a changed threshold
+re-applies to all history. `Default` in
+`devtools/internal/timings/analysis.go` holds the numbers. A run is
+**contended**, and every measurement in it is left out of baselines, when:
+
+- another gate run was in progress on the host at any sample;
+- the baseline sample's load per CPU was already high;
+- its peak load per CPU passed an absolute ceiling, or a multiple of the
+  usual peak of the host's quiet runs with the same lanes.
+
+A measurement's **baseline** is its median over the last quiet runs with the
+same host and lanes; too few of those gives no verdict. A **straggler** is
+far slower than its baseline; one in a quiet run is a real regression.
+
+## Drift
+
+After a green `./dev test`, run `./dev timings drift`. It compares the last
+run with its baseline and exits 1 when a run, lane, package or test above
+the noise floor moved 20% or more, either way. Find the cause of each flag
+(the change, a new test, a dependency, the host) and state it in the PR
+body. Faster counts too: a test that got much faster may have stopped
+testing something. A contended last run says nothing: rerun on a quiet host.
