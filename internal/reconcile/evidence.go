@@ -78,7 +78,7 @@ func (v View) Evidence(inc control.Incident, p recovery.Policy, in EvidenceInput
 // alone: its target item, when this View holds it; its host, or else its
 // target's current attempt's, when hosts.toml lists it; and, for a host
 // incident, every item of this View whose current attempt runs there, or,
-// for a host-wide loss, was lost there.
+// for a host-wide loss, only those it left waiting on recovery.
 func (v View) recoveryTargets(inc control.Incident) []recovery.Target {
 	var out []recovery.Target
 	add := func(kind recovery.TargetKind, id string) {
@@ -96,7 +96,7 @@ func (v View) recoveryTargets(inc control.Incident) []recovery.Target {
 	}
 	if inc.Target == "" && inc.Host != "" {
 		for _, it := range v.items() {
-			if it.Current.ID != "" && it.Current.Host == inc.Host && (it.Current.Ended.IsZero() || lostIn(inc, it)) {
+			if lostIn(inc, it) || inc.Cause != CauseHostLoss && it.Current.ID != "" && it.Current.Host == inc.Host && it.Current.Ended.IsZero() {
 				add(recovery.ItemTarget, it.ID)
 			}
 		}
@@ -157,7 +157,7 @@ func itemEv(it Item) recovery.ItemEv {
 // deathEv is how the item's current attempt died, or nil when it did not.
 func deathEv(it Item) *recovery.DeathEv {
 	at := it.Current
-	if at.State != "ended" || !died(at) {
+	if at.State != "ended" || !Died(at) {
 		return nil
 	}
 	ev := &recovery.DeathEv{Early: at.Early, Crashes: it.Crashes, CrashCap: control.DeathCap, OOM: at.OOM,

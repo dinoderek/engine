@@ -43,8 +43,13 @@ const DeathCap = 3
 // stoppedSince reports whether coordination of item's plan stopped after
 // attempt at was last seen live, or after it started when never seen live,
 // as when a host reboots while the operator has a plan stopped.
-func stoppedSince(tx *Tx, item Item, at Attempt) bool {
-	stopped := Root(tx, item).StoppedAt
+func stoppedSince(tx *Tx, item Item, at Attempt) bool { return StoppedDuring(Root(tx, item), at) }
+
+// StoppedDuring reports whether root's coordination stopped after at's
+// window was last seen live, or started: a death then is no crash and no
+// early death.
+func StoppedDuring(root Item, at Attempt) bool {
+	stopped := root.StoppedAt
 	last := at.Started
 	if at.LiveAt.After(last) {
 		last = at.LiveAt

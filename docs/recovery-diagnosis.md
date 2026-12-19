@@ -25,7 +25,8 @@ entries, then other text are cut toward `MaxBundleBytes`.
 **Targets** come from records only: the incident's item, its host (else the
 item's attempt's) when `hosts.toml` lists it, a host incident's running
 items in the View, and a host-wide loss's items still waiting on recovery,
-in the plan that observed it first.
+in the plan that observed it first, for their evidence alone: a loss's
+decision acts on its host.
 Only a host-wide loss's `resume` may name its host, resuming them all.
 **Windows** are authoritative later times: usage limit resets of the
 target's harness, and maintenance windows the caller passes.

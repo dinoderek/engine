@@ -62,27 +62,31 @@ func pausedHosts(tx *control.Tx, hosts []reconcile.HostLoad) []reconcile.HostLoa
 }
 
 // revive marks each item of v whose next dispatch after a death recovery
-// has released (reconcile.Revival), from the open death incidents, while
-// the death class is registered and not legacy: legacy places as it always
-// did from the pass the class turns legacy.
+// has released (reconcile.Revival), from the open death incidents, and
+// each whose death a hold settled (reconcile.Settled), while the death
+// class is registered and not legacy: legacy places as it always did from
+// the pass the class turns legacy.
 func (c *Coordinator) revive(tx *control.Tx, v *reconcile.View) {
 	mode := c.RecoveryPolicy().Class(recovery.Death).Mode
 	if c.recoveryClass(string(recovery.Death)) == nil || mode == recovery.Legacy {
 		return
 	}
-	advise := mode == recovery.Advise
 	var deaths []control.Incident
 	for _, inc := range tx.OpenIncidents() {
 		if inc.Class == string(recovery.Death) {
 			deaths = append(deaths, inc)
 		}
 	}
-	if len(deaths) == 0 {
-		return
+	mark := func(t *reconcile.Item) {
+		t.Revival = reconcile.Revival(*t, deaths, mode == recovery.Advise)
+		at := t.Current
+		if t.Revival.Action == "" && !t.Held && at.State == "ended" && reconcile.Died(at) && (t.Vanished || t.Kind == "plan") {
+			t.Settled = reconcile.Settled(*t, tx.Incidents(reconcile.DeathKey(t.ID, at)))
+		}
 	}
-	v.Root.Revival = reconcile.Revival(v.Root, deaths, advise)
+	mark(&v.Root)
 	for i := range v.Tasks {
-		v.Tasks[i].Revival = reconcile.Revival(v.Tasks[i], deaths, advise)
+		mark(&v.Tasks[i])
 	}
 }
 

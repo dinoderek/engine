@@ -45,7 +45,7 @@ type Decision struct {
 // incident record. It rejects (*recovery.Rejection) a closed incident, a
 // bundle of another incident or class, any answer ParseAnswer or b.Check
 // rejects, a target no longer one by the records, a host's resume but
-// after a host-wide loss, and an item target whose
+// after a host-wide loss, an item action in one, and an item target whose
 // version or attempt moved since b was built. The answer never supplies
 // an argument: the decision's come from the View. Its reason and success
 // signal are redacted and cut to MaxAnswerText, as they are recorded and
@@ -81,6 +81,9 @@ func (v View) CheckDecision(inc control.Incident, p recovery.Policy, b recovery.
 		}
 		d.Host = t.ID
 		return d, nil
+	}
+	if b.Class == recovery.Death && inc.Cause == CauseHostLoss && a.Action != recovery.Wait && a.Action != recovery.Probe && a.Action != recovery.Escalate {
+		return Decision{}, recovery.Reject(recovery.WrongTarget, "a host-wide loss acts on its host, never on %s alone", t.Ref)
 	}
 	it, _ := v.recoveryItem(t.ID)
 	if evidenceMoved(b, it) {

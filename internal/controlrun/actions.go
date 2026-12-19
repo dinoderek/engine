@@ -363,7 +363,7 @@ func (c *Coordinator) nextAfterDeath(item string, at control.Attempt, legacy, wh
 	if err := read(c.Service.Store, func(tx *control.Tx) error {
 		// Of a planner's deaths, recovery sees only one before any task.
 		it, _ := tx.Item(item)
-		handled = (it.Kind != "plan" || at.Reason == control.EndEarlyDeath) && c.recovers(tx, deathKey(item, at))
+		handled = (it.Kind != "plan" || at.Reason == control.EndEarlyDeath) && c.recovers(tx, reconcile.DeathKey(item, at))
 		return nil
 	}); err != nil || !handled {
 		return legacy
@@ -372,14 +372,4 @@ func (c *Coordinator) nextAfterDeath(item string, at control.Attempt, legacy, wh
 		return legacy + ", after recovery's advice (engine recovery status)"
 	}
 	return "recovery chooses how " + what + " goes on (engine recovery status)"
-}
-
-// deathKey is the death class's incident key for item's death in at: its
-// host's loss, for an attempt lost in one, else the attempt's own.
-func deathKey(item string, at control.Attempt) control.IncidentKey {
-	if at.HostLost {
-		return control.IncidentKey{Class: string(recovery.Death), Cause: reconcile.CauseHostLoss, Host: at.Host,
-			Generation: reconcile.LossGeneration(at.LostAt)}
-	}
-	return control.IncidentKey{Class: string(recovery.Death), Cause: reconcile.DeathCause(at), Target: item, Generation: at.ID}
 }

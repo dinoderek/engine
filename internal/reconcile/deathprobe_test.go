@@ -145,3 +145,76 @@ func TestAHostWideLossIsVerifiedOnThePlanStillWaiting(t *testing.T) {
 		t.Error("a view with no views")
 	}
 }
+
+// A host-wide loss acts on its host as one: an item's own action is
+// rejected, though its lost items stay targets for their evidence, and an
+// item running again there is no target.
+func TestAHostWideLossActsOnlyOnItsHost(t *testing.T) {
+	loss := control.Incident{ID: "i8", IncidentKey: control.IncidentKey{Class: "death", Cause: CauseHostLoss, Host: "devbox"}, State: control.IncidentOpen}
+	v := view(plan("planned"), dead(2, "running", control.EndVanished, lostAt), with(task(3, "running"), working()))
+	b := v.Evidence(loss, autoPolicy(), EvidenceInput{})
+	if got := refsOf(b.Targets, func(t recovery.Target) string { return t.Ref }); !slices.Equal(got, []string{"host:devbox", "item:t2"}) {
+		t.Errorf("targets %v", got)
+	}
+	move := decisionText(map[string]any{"action": "move", "target": "item:t2", "evidence": []string{"item:t2"}})
+	if _, err := v.CheckDecision(loss, autoPolicy(), b, move); rejection(err) != recovery.WrongTarget {
+		t.Errorf("an item's move in a loss: %v", err)
+	}
+	wait := decisionText(map[string]any{"action": "wait", "target": "item:t2", "evidence": []string{"item:t2"}})
+	if _, err := v.CheckDecision(loss, autoPolicy(), b, wait); err != nil {
+		t.Errorf("a wait in a loss: %v", err)
+	}
+}
+
+// A hold of a death that took effect settles it; a proposed or failed
+// hold, or another action, does not.
+func TestAVerifiedHoldSettlesTheDeath(t *testing.T) {
+	crash := dead(2, "running", control.EndVanished, didCrash)
+	inc := func(action, status string) []control.Incident {
+		return []control.Incident{{Actions: []control.RecoveryAction{{Action: action, Target: "t2", Status: status}}}}
+	}
+	if !Settled(crash, inc("hold", control.ActionVerified)) {
+		t.Error("a verified hold")
+	}
+	for _, c := range [][2]string{{"hold", control.ActionProposed}, {"hold", control.ActionFailed}, {"resume", control.ActionVerified}} {
+		if Settled(crash, inc(c[0], c[1])) {
+			t.Errorf("%s %s", c[0], c[1])
+		}
+	}
+	crash.Settled = true
+	if obs := (DeathTrigger{}).Observe(view(plan("planned"), crash)); len(obs) != 0 {
+		t.Errorf("a settled death is observed: %+v", obs)
+	}
+	if k := DeathKey("t2", crash.Current); k.Target != "t2" || k.Generation != "a2" || k.Cause != CauseCrash {
+		t.Errorf("key %+v", k)
+	}
+}
+
+// A death after coordination stopped is no death recovery sees, a host
+// loss included; one lost at a usage limit is the limit's, never left
+// waiting by its loss.
+func TestADeathAfterAStopOrAtALimitIsNotRecoverys(t *testing.T) {
+	stopped := view(plan("planned"), dead(2, "running", control.EndVanished, lostAt))
+	stopped.Root.StoppedAt = t0
+	if obs := (DeathTrigger{}).Observe(stopped); len(obs) != 0 {
+		t.Errorf("a loss after a stop: %+v", obs)
+	}
+	limited := dead(2, "running", control.EndVanished, func(at *control.Attempt) { at.HostLost, at.Limited = true, true })
+	loss := control.Incident{IncidentKey: control.IncidentKey{Class: "death", Cause: CauseHostLoss, Host: "devbox"}}
+	if left := view(plan("planned"), limited).lostOn(loss); len(left) != 0 {
+		t.Errorf("a limited loss waits: %v", left)
+	}
+}
+
+// In advise an applied restart or move still releases, but never pins.
+func TestAdviseNeverPinsAnAppliedRelease(t *testing.T) {
+	crash := dead(2, "running", control.EndVanished, didCrash)
+	inc := control.Incident{IncidentKey: control.IncidentKey{Class: "death", Cause: CauseCrash, Target: "t2", Generation: "a2"},
+		Actions: []control.RecoveryAction{{Key: "k", Action: "move", Target: "t2", Status: control.ActionApplied}}}
+	if got := Revival(crash, []control.Incident{inc}, true); got.Key != "k" || got.Status != control.ActionProposed {
+		t.Errorf("advise: %+v", got)
+	}
+	if got := Revival(crash, []control.Incident{inc}, false); got.Status != control.ActionApplied {
+		t.Errorf("auto: %+v", got)
+	}
+}

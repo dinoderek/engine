@@ -101,6 +101,10 @@ type Item struct {
 	// Withheld is set while recovery handles the item's next dispatch in
 	// placement's place: placement leaves it, and its slot, to the rest.
 	Withheld bool
+	// Settled is set once recovery's hold of the death of the item's
+	// current attempt took effect: the operator's resume then returns the
+	// item to legacy, which dispatches it.
+	Settled bool
 }
 
 // Stray is a moved attempt's window, as its host shows it.

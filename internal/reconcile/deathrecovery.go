@@ -80,20 +80,40 @@ func (v View) awaitsRevival(t Item) bool { return t.Revival.Action == "" && v.un
 // undispatched reports whether t's current attempt ended in a death its
 // next dispatch follows: a task's that legacy dispatches again (Vanished),
 // or a planner's that wrote no task, on its plan still approved; at no
-// usage limit (the limit class's) and not held. Only a crash, an early
-// death, a host-wide loss or an upgrade death is one: a session that ended
-// vanished as coordination stopped is not.
+// usage limit (the limit class's), not held and not settled by a hold.
+// Only a crash, an early death, a host-wide loss or an upgrade death is
+// one: a session that ended vanished as coordination stopped is not.
 func (v View) undispatched(t Item) bool {
 	at := t.Current
 	switch {
-	case at.State != "ended" || at.Limited || t.Held:
+	case at.State != "ended" || at.Limited || t.Held || t.Settled:
 		return false
-	case !died(at):
+	case !Died(at) || control.StoppedDuring(v.Root.Item, at):
 		return false
 	case t.Kind == "plan":
 		return t.ID == v.Root.ID && t.State == "approved" && len(v.Tasks) == 0 && at.Reason == control.EndEarlyDeath
 	}
 	return t.Vanished && (at.Reason == control.EndVanished || at.Reason == control.EndEarlyDeath)
+}
+
+// DeathKey is the death class's incident key for item's death in at: its
+// host's loss, for an attempt lost in one, else the attempt's own.
+func DeathKey(item string, at control.Attempt) control.IncidentKey {
+	if at.HostLost {
+		return control.IncidentKey{Class: string(recovery.Death), Cause: CauseHostLoss, Host: at.Host, Generation: LossGeneration(at.LostAt)}
+	}
+	return control.IncidentKey{Class: string(recovery.Death), Cause: DeathCause(at), Target: item, Generation: at.ID}
+}
+
+// Settled reports whether one of incidents, those keyed by the death of
+// t's current attempt, verified a hold of t: the death is then the
+// operator's, never recovery's again.
+func Settled(t Item, incidents []control.Incident) bool {
+	return slices.ContainsFunc(incidents, func(inc control.Incident) bool {
+		return slices.ContainsFunc(inc.Actions, func(a control.RecoveryAction) bool {
+			return a.Action == string(recovery.Hold) && a.Target == t.ID && a.Status == control.ActionVerified
+		})
+	})
 }
 
 // DeathCause is how attempt at died, as the death class's incident names
@@ -166,7 +186,7 @@ func (v View) nearDeaths(t Item) []string {
 	var out []string
 	for _, o := range v.items() {
 		oa := o.Current
-		if o.ID == t.ID || oa.State != "ended" || oa.Host != at.Host || !died(oa) {
+		if o.ID == t.ID || oa.State != "ended" || oa.Host != at.Host || !Died(oa) {
 			continue
 		}
 		if d := oa.Ended.Sub(at.Ended); d < correlateWithin && d > -correlateWithin {
@@ -260,7 +280,7 @@ func (v View) lostOn(inc control.Incident) []string {
 	var out []string
 	for _, t := range v.items() {
 		at := t.Current
-		if inLoss(inc, at) && at.State == "ended" && !t.Held && (t.Vanished || t.Kind == "plan" && at.Reason == control.EndEarlyDeath) {
+		if inLoss(inc, at) && at.State == "ended" && !at.Limited && !t.Held && (t.Vanished || t.Kind == "plan" && at.Reason == control.EndEarlyDeath) {
 			out = append(out, t.ID)
 		}
 	}
@@ -312,6 +332,10 @@ func Revival(t Item, incidents []control.Incident, advise bool) control.Recovery
 		for i := len(inc.Actions) - 1; i >= 0; i-- {
 			a := inc.Actions[i]
 			if releases(a) && (a.Target == t.ID || inc.Target == "" && a.Target == at.Host) {
+				if advise {
+					// Advise never pins placement, even to what auto applied.
+					a.Status = control.ActionProposed
+				}
 				return a
 			}
 		}
@@ -354,6 +378,6 @@ func releases(a control.RecoveryAction) bool {
 	return false
 }
 
-// died is whether at ended in a death legacy dispatches again after: a
+// Died is whether at ended in a death legacy dispatches again after: a
 // crash, an early death, a host-wide loss or an upgrade's.
-func died(at control.Attempt) bool { return at.Crashed || at.Early || at.HostLost || at.Upgraded }
+func Died(at control.Attempt) bool { return at.Crashed || at.Early || at.HostLost || at.Upgraded }

@@ -55,8 +55,10 @@ releases it: `resume` as legacy
 places it (on a host incident, every item lost there), `restart` on the
 dead session's host and harness, `move` on another host, the one with the
 most available memory after an out-of-memory kill. `wait` backs off; `hold`
-holds a task as recovery's. Advise releases it once a round ends, whatever
-it advised. Released, the incident holds nothing and starts no round but on
+holds a task as recovery's, settling the death: once the operator resumes
+it, legacy dispatches it. A host-wide loss is resumed or waited on as one,
+never item by item. Advise releases it once a round ends, whatever it
+advised, and never pins placement. Released, the incident holds nothing and starts no round but on
 a new death near it, until the dispatch happens. The death's notice says
 recovery chooses, or in advise that the dispatch waits for its advice,
 instead of what comes next; an upgrade death keeps its engine-bug notice.

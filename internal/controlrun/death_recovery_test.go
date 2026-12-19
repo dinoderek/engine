@@ -402,8 +402,8 @@ func TestARevivalIsReadOnlyOutsideLegacy(t *testing.T) {
 // the loss was settled; any other is the attempt's own.
 func TestADeathsKeyIsItsLossOrItsAttempt(t *testing.T) {
 	lostAt := time.Date(2026, 11, 7, 9, 0, 0, 0, time.UTC)
-	lost := deathKey("t3", control.Attempt{ID: "a9", Host: "devbox", HostLost: true, LostAt: lostAt, Upgraded: true})
-	own := deathKey("t3", control.Attempt{ID: "a9", Host: "devbox", Crashed: true})
+	lost := reconcile.DeathKey("t3", control.Attempt{ID: "a9", Host: "devbox", HostLost: true, LostAt: lostAt, Upgraded: true})
+	own := reconcile.DeathKey("t3", control.Attempt{ID: "a9", Host: "devbox", Crashed: true})
 	if lost.Target != "" || lost.Host != "devbox" || lost.Cause != reconcile.CauseHostLoss || lost.Generation != "2026-11-07T09:00:00Z" {
 		t.Errorf("a lost death's key %+v", lost)
 	}

@@ -228,6 +228,12 @@ func (t *Tx) OpenIncident(k IncidentKey) (Incident, bool) {
 		k.Class, k.Cause, k.Target, k.Host, k.Generation)
 }
 
+// Incidents are the incidents keyed k, open or closed, by ID.
+func (t *Tx) Incidents(k IncidentKey) []Incident {
+	return fetchAll[Incident](t, "SELECT data FROM incidents WHERE class=? AND cause=? AND target=? AND host=? AND generation=?"+byNumber,
+		k.Class, k.Cause, k.Target, k.Host, k.Generation)
+}
+
 // OpenIncidents are the incidents not closed, by ID: what the next pass
 // resumes.
 func (t *Tx) OpenIncidents() []Incident {
