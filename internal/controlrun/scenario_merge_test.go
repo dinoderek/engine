@@ -27,8 +27,9 @@ func newMergeScenario(t *testing.T, mode recovery.Mode) *mergeRig {
 }
 
 // A slow head whose checks keep advancing keeps its request in its place
-// past the checks' bound, while a second PR in the repository merges
-// during its diagnosis; its own merge then lands with no refusal.
+// past the checks' bound, while an unrelated task dispatches and a second
+// PR in the repository merges during its diagnosis; its own merge then
+// lands with no refusal.
 func mergeProgressing(t *testing.T, mode recovery.Mode) {
 	r := newMergeScenario(t, mode)
 	r.overdue(t, reconcile.CauseChecks)
@@ -41,6 +42,7 @@ func mergeProgressing(t *testing.T, mode recovery.Mode) {
 	r.advance(5 * time.Minute)
 	pass(t, r.c)
 	r.d.awaitCalls(t, 1)
+	unrelatedDispatches(t, r)
 	queuedTask(t, r.c, r.task.Repo, r.task.Plan, "t90")
 	mutate(t, r.c.Service.Store, func(tx *control.Tx) error {
 		e, _ := tx.QueueEntry("t90")
@@ -74,6 +76,29 @@ func mergeProgressing(t *testing.T, mode recovery.Mode) {
 	inc := oneOf(t, r.c, recovery.Merge)
 	if r.state(t) != "done" || inc.State != control.IncidentClosed || len(r.said(t, control.MergeRefused, "")) != 0 || len(inc.Actions) != 0 {
 		t.Fatalf("task %s, incident %+v", r.state(t), inc)
+	}
+}
+
+// unrelatedDispatches runs a second plan, with one task the held diagnosis
+// is not about, and fails unless passes launch that task on the free slot
+// while the diagnosis is still running.
+func unrelatedDispatches(t *testing.T, r *mergeRig) {
+	t.Helper()
+	plan := execute(t, r.c.Service, control.Request{Op: "create", Item: control.Item{Kind: "plan", Title: "Unrelated", Repo: r.task.Repo, Body: "Requirements"}})
+	other := execute(t, r.c.Service, control.Request{Op: "create", Item: control.Item{Kind: "task", Title: "Unrelated", Repo: r.task.Repo,
+		Plan: plan.ID, Body: "## Outcome\nWorks\n## Tests\nProve it"}})
+	plan = execute(t, r.c.Service, control.Request{Op: "approve", ID: plan.ID, Version: plan.Version})
+	execute(t, r.c.Service, control.Request{Op: "run", ID: plan.ID, Version: plan.Version})
+	launched := len(r.m.launches)
+	for range 3 {
+		pass(t, r.c)
+	}
+	st, _ := snapshotOf(r.c.Service.Store)
+	if at := st.Attempts[st.Items[other.ID].Attempt]; at.ID == "" || len(r.m.launches) != launched+1 {
+		t.Fatalf("an unrelated task did not dispatch during the diagnosis: %+v, %d launches", st.Items[other.ID], len(r.m.launches)-launched)
+	}
+	if inc := oneOf(t, r.c, recovery.Merge); inc.State != control.IncidentDiagnosing {
+		t.Fatalf("the diagnosis ended before the dispatch: %+v", inc)
 	}
 }
 

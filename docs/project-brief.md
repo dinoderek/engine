@@ -21,8 +21,8 @@ coordinator runs each task in its own session through a merged PR.
 
 The local dashboard reads and supports a fixed set of operator writes.
 `engine upgrade` upgrades the fleet. `./dev` runs the repo's gates.
-Recovery diagnoses each timeout and failure, then acts autonomously by
-default, within the `[recovery]` policy of `hosts.toml`.
+Recovery diagnoses the timeouts and failures its classes cover, then acts
+autonomously by default, within the `[recovery]` policy of `hosts.toml`.
 
 ## Scope
 

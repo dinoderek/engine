@@ -13,7 +13,11 @@ func RunScenario(t *testing.T, class recovery.Class, kind string, mode recovery.
 	t.Helper()
 	for _, s := range scenarios {
 		if s.class == class && string(s.kind) == kind {
+			ranOn = nil
 			s.run(t, mode)
+			if ranOn == nil {
+				t.Fatalf("the %s/%s scenario registered no coordinator", class, kind)
+			}
 			return ranOn
 		}
 	}
