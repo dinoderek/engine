@@ -82,6 +82,7 @@ task-PR, gate and refresh steps.
    inherits yours. Give it the card and
    the branch diff against the remote default branch, with the repo's
    entrypoint as its checklist. Review only a diff green through fast tests.
+   In server sessions, follow [the review records workflow](references/review-records.md) for every round.
    - Fix every real finding, rerun the gates the fixes touch, and review again
      with a new reviewer.
    - Decline a finding only with a reason; it goes in the PR body.

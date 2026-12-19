@@ -65,3 +65,17 @@ func readableUpdate(tx *Tx, a Actor, u Update) bool {
 		u = parent
 	}
 }
+
+// Number is the unique numeric identity shared with host worktree naming.
+func Number(id string) int {
+	var n int
+	if len(id) > 1 {
+		for _, c := range id[1:] {
+			if c < '0' || c > '9' {
+				return 0
+			}
+			n = n*10 + int(c-'0')
+		}
+	}
+	return n
+}

@@ -1,0 +1,9 @@
+Verdict: APPROVED
+
+- optional, internal/queue/queue.go:42. This comment omits the retry condition, which makes the exit hard to follow. Name the retry condition in the comment.
+
+```engine-findings
+[
+  {"classification":"optional","file":"internal/queue/queue.go","line":42,"explanation":"This comment omits the retry condition, which makes the exit hard to follow.","fix":"Name the retry condition in the comment."}
+]
+```

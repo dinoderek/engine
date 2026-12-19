@@ -71,6 +71,7 @@ func TestEveryScopedAccessorIsAnIndexedQuery(t *testing.T) {
 		"WaitingPlans": {"items_waiting"},
 		"OpenIncident": {"incidents_open"}, "OpenIncidents": {"incidents_state"}, "ClosedIncidents": {"incidents_closed"}, "IncidentsUnder": {"incidents_parent"}, "IncidentKeyed": {"incidents_generation"},
 		"IncidentActingOn": {"incidents_acting"}, "IncidentActingOnHost": {"incidents_acting_host"}, "OperatorAnsweredAfter": {"updates_reply"}, "OperatorWroteAfter": {"updates_item", "updates_task", "updates_reply"},
+		"ReviewKeyed": {"reviews_key"}, "ReviewsOf": {"reviews_key"}, "FindingsOf": {"findings_task"},
 	}
 	for name, read := range map[string]func(){
 		"Item":             func() { tx.Item("t3") },
@@ -127,6 +128,10 @@ func TestEveryScopedAccessorIsAnIndexedQuery(t *testing.T) {
 		"IncidentActingOnHost":  func() { tx.IncidentActingOnHost("devbox") },
 		"OperatorAnsweredAfter": func() { tx.OperatorAnsweredAfter([]int{3, 4}, 2) },
 		"OperatorWroteAfter":    func() { tx.OperatorWroteAfter("t3", 2) },
+		"ReviewKeyed":           func() { tx.ReviewKeyed("t3", "a4", 1, "abc") },
+		"Review":                func() { tx.Review("v9") },
+		"ReviewsOf":             func() { tx.ReviewsOf("t3") },
+		"FindingsOf":            func() { tx.FindingsOf("t3") },
 	} {
 		e.plans = nil
 		read()

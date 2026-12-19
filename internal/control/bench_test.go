@@ -62,6 +62,9 @@ func buildFixture(tb testing.TB, z fixtureSize) string {
 		for _, item := range items {
 			tx.PutItem(item)
 		}
+		for _, i := range tasks {
+			benchReviews(tx, items[i])
+		}
 		for i := range z.updates {
 			tx.PutUpdate(benchUpdate(items, i))
 			if i%(z.updates/z.receipts) == 0 {
@@ -125,6 +128,23 @@ func benchUpdate(items []Item, i int) Update {
 	return u
 }
 
+// benchRounds is how many review rounds each task of a benchmark database
+// has, each with benchRounds findings.
+const benchRounds = 3
+
+// benchReviews writes a task's review rounds and their findings.
+func benchReviews(tx *Tx, task Item) {
+	for n := 1; n <= benchRounds; n++ {
+		id := fmt.Sprintf("v%d%02d", Number(task.ID), n)
+		tx.PutReview(ReviewRound{ID: id, Repo: task.Repo, Plan: task.Plan, Task: task.ID, Attempt: task.Attempt, Round: n, Reason: "initial",
+			Head: fmt.Sprintf("%040d", n), Report: strings.Repeat("finding ", 250), Verdict: VerdictChangesRequested, FindingsState: FindingsParsed})
+		for f := 1; f <= benchRounds; f++ {
+			tx.PutFinding(Finding{ID: findingID(id, f), Review: id, Task: task.ID,
+				BlockFinding: BlockFinding{Classification: FindingMustFix, File: "a.go", Explanation: "e", Fix: "f"}})
+		}
+	}
+}
+
 // benchStore opens a database of the given size, which no other store owns.
 func benchStore(tb testing.TB, z fixtureSize) Service {
 	tb.Helper()
@@ -175,6 +195,9 @@ func operations(s Service, z fixtureSize) []operation {
 		{"get", pointTarget, read(Request{Op: "get", ID: "t3"}), need(func(r Response) bool { return r.Item != nil && r.Item.ID == "t3" })},
 		{"updates", pointTarget, read(Request{Op: "updates", ID: "t3", After: z.updates - 1000}), need(func(r Response) bool {
 			return len(r.Updates) > 0 && r.Updates[0].Item == "t3"
+		})},
+		{"reviews", pointTarget, read(Request{Op: "reviews", ID: "t3"}), need(func(r Response) bool {
+			return len(r.Reviews) == benchRounds && len(r.Reviews[benchRounds-1].Findings) == benchRounds && r.Reviews[0].Next != nil
 		})},
 		{"session-view", pointTarget, read(Request{Op: "session-view"}), need(func(r Response) bool { return len(r.Sessions) == liveSessions })},
 		{"inbox", scanTarget, read(Request{Op: "inbox"}), need(func(r Response) bool { return len(r.Updates) > 0 })},
