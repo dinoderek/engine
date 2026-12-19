@@ -63,7 +63,7 @@ that order. A stretch no span covers is a `gap`, and after a finished task's
 last merge or integration, a covered stretch is `cleanup`.
 
 Phases run from the first span's start to the close: the read's time while
-the task is unfinished, else its last event other than GitHub fetch, audit and archive bookkeeping.
+the task is unfinished, else its last event other than GitHub fetch, audit and archive bookkeeping, and `run-summary`.
 An open span runs to the close. An event's phase is the stretch starting at,
 or holding, its time. Events are ordered by time, then source (`attempt`,
 `update`, `review`, `github`, then the rest by name), then source ID, with
