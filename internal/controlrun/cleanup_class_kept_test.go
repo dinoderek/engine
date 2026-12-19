@@ -148,3 +148,40 @@ func TestALegacyKeptReleaseIsRetriedAsToday(t *testing.T) {
 		t.Fatalf("incidents in legacy: %+v", all)
 	}
 }
+
+// A kept release of a task waiting on the operator's answer is left to
+// legacy: retried each pass and told, never held for an incident recovery
+// does not open.
+func TestAKeptReleaseWaitingOnTheOperatorIsLeftToLegacy(t *testing.T) {
+	d, _ := requestedFinal(t)
+	now := d.c.Service.Now()
+	d.c.Service.Now = func() time.Time { return now }
+	diag := &diagHost{host: d.h, answer: decide(recovery.Wait, 5)}
+	h := &keptHost{gitHost: d.g, diag: diag}
+	d.c.Client = func(hosts.Host) remote.Client { return h }
+	d.c.Recovery = []RecoveryClass{CleanupRecovery()}
+	d.c.Config.Recovery = recovery.Effective(recovery.Settings{Mode: recovery.Auto})
+	mutate(t, d.c.Service.Store, func(tx *control.Tx) error {
+		tx.AppendUpdate(control.Actor{Name: "a900"}, control.Request{ID: d.one.ID, Recipient: "operator", RequiresReply: true}, "ask", "Which way?", now)
+		return nil
+	})
+	d.h.releaseErr = errors.New("tmux: server exited")
+	for range int(reconcile.ReleaseFailWait/time.Minute) + 3 {
+		now = now.Add(time.Minute)
+		pass(t, d.c)
+		d.c.state().wg.Wait()
+	}
+	d.h.releaseErr = nil
+	pass(t, d.c)
+	if !d.item(d.plan.ID).Delivered.TaskReleased(d.one.ID) {
+		t.Fatalf("legacy did not release a held task's kept run: %+v", d.item(d.plan.ID).Delivered)
+	}
+}
+
+// The cleanup class takes no probe, so one reaching it runs nothing.
+func TestTheCleanupClassRunsNoProbe(t *testing.T) {
+	r := CleanupRecovery().Probe(nil, reconcile.View{}, reconcile.Decision{Probe: recovery.HostStatus})
+	if r.OK || !strings.Contains(r.Untrusted, "takes no probe") {
+		t.Fatalf("probe %+v", r)
+	}
+}

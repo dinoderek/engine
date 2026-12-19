@@ -86,9 +86,10 @@ func (c *Coordinator) retryRelease(d reconcile.Decision, cfg *hosts.Config) erro
 	return nil
 }
 
-// Probe reads what the View holds (reconcile.View.CleanupProbe).
+// Probe runs nothing: the cleanup class's actions hold no probe, so the
+// decision checks refuse one before it reaches here.
 func (cleanupClass) Probe(_ *Coordinator, v reconcile.View, d reconcile.Decision) recovery.ProbeResult {
-	return v.CleanupProbe(d)
+	return recovery.ProbeResult{Name: d.Probe, Target: d.Target.ID, At: v.Now, Untrusted: "the cleanup class takes no probe"}
 }
 
 // uniqueWork asks t's run's host what cleaning it up could lose, or is
@@ -220,7 +221,11 @@ func (c *Coordinator) recoversKept(r keptRun) bool {
 	}
 	k := control.IncidentKey{Class: string(recovery.Cleanup), Cause: reconcile.CauseKeptRelease, Target: r.task, Generation: r.attempt}
 	out := false
-	if err := read(c.Service.Store, func(tx *control.Tx) error { out = c.recovers(tx, k); return nil }); err != nil {
+	if err := read(c.Service.Store, func(tx *control.Tx) error {
+		item, _ := tx.Item(r.task)
+		out = item.State != "needs-human" && control.OwnQuestion(tx, r.task) == 0 && c.recovers(tx, k)
+		return nil
+	}); err != nil {
 		c.log("recovery: %s: %v", r.task, err)
 	}
 	return out

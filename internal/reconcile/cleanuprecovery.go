@@ -213,10 +213,11 @@ func (CleanupTrigger) Replaces(o Observation, a Action) bool {
 }
 
 // Verified reports whether incident inc's cleanup is done: its session's
-// attempt ended, so its window is released, or, for a kept release, the
+// attempt ended, so its window is released, or closed by a preserve that
+// handed its worktree and branch to the operator, or, for a kept release, the
 // plan's delivery cleanup recorded it released. An orphaned window is
 // never acted on, so nothing verifies it.
-func (CleanupTrigger) Verified(v View, inc control.Incident, _ control.RecoveryAction) (bool, string) {
+func (CleanupTrigger) Verified(v View, inc control.Incident, a control.RecoveryAction) (bool, string) {
 	t, ok := v.recoveryItem(inc.Target)
 	switch {
 	case !ok:
@@ -227,6 +228,8 @@ func (CleanupTrigger) Verified(v View, inc control.Incident, _ control.RecoveryA
 		return true, fmt.Sprintf("%s's kept worktree and branch are released", t.ID)
 	case inc.Cause == CauseKeptRelease:
 		return false, fmt.Sprintf("%s's kept worktree and branch are not yet released", t.ID)
+	case (t.Current.ID != inc.Attempt || t.Current.State == "ended") && recovery.Action(a.Action) == recovery.Preserve:
+		return true, fmt.Sprintf("%s's window is closed, its worktree and branch kept for the operator to remove", t.ID)
 	case t.Current.ID != inc.Attempt || t.Current.State == "ended":
 		return true, fmt.Sprintf("%s's session of %s is released", t.ID, inc.Attempt)
 	}
@@ -238,8 +241,8 @@ func (CleanupTrigger) Verified(v View, inc control.Incident, _ control.RecoveryA
 // recovery never closes or removes what no attempt owns; and preserving an
 // integrated task's session, whose kept run only the delivery's cleanup
 // can preserve: the plan's delivery would release it otherwise; and a
-// retry of a session busy without a cleanup report, which legacy never
-// releases mid-turn.
+// retry or preserve of a session legacy would not release that pass,
+// which would cut short a turn legacy waits out.
 func (CleanupTrigger) Recheck(v View, d Decision) string {
 	if d.Item == "" {
 		return ""
@@ -250,31 +253,13 @@ func (CleanupTrigger) Recheck(v View, d Decision) string {
 	if d.Cause == CauseOrphan && (d.Action == recovery.RetryCleanup || d.Action == recovery.Preserve) {
 		return "recovery never closes or removes a window no attempt owns"
 	}
-	if _, due := v.RetryRelease(d.Item); d.Action == recovery.RetryCleanup && d.Cause != CauseKeptRelease && !due {
+	if _, due := v.RetryRelease(d.Item); d.Action != recovery.Wait && d.Cause != CauseKeptRelease && !due {
 		return fmt.Sprintf("legacy would not release %s's session now: recovery never cuts short a turn legacy waits out", d.Item)
-	}
-	if t, _ := v.recoveryItem(d.Item); d.Action == recovery.Preserve && d.Cause == CauseBusy && t.Cleaned == nil {
-		return fmt.Sprintf("%s's session has not reported its cleanup: recovery never cuts short a turn legacy waits out", d.Item)
 	}
 	if t, _ := v.recoveryItem(d.Item); d.Action == recovery.Preserve && d.Cause != CauseKeptRelease && t.Integrated != nil {
 		return fmt.Sprintf("%s's release keeps its worktree and branch until its plan's delivery, whose cleanup preserves them", d.Item)
 	}
 	return ""
-}
-
-// CleanupProbe runs probe d.Probe on d's target from what v holds, as this
-// pass read it: a host's status, or an item's run record and window.
-func (v View) CleanupProbe(d Decision) recovery.ProbeResult {
-	r := recovery.ProbeResult{Name: d.Probe, Target: d.Target.ID, At: v.Now}
-	switch d.Probe {
-	case recovery.HostStatus:
-		r.OK, r.Untrusted = v.hostProbe(d.Target.ID)
-	case recovery.RunRecord:
-		r.OK, r.Untrusted = v.runProbe(d.Target.ID)
-	default:
-		r.Untrusted = fmt.Sprintf("the cleanup class runs no %s probe", d.Probe)
-	}
-	return r
 }
 
 // RetryRelease is the release, and its notices, legacy cleanup makes of

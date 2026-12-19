@@ -185,6 +185,9 @@ func TestCleanupTriggerVerified(t *testing.T) {
 			}
 		})
 	}
+	if ok, why := (CleanupTrigger{}).Verified(released, inc, control.RecoveryAction{Action: string(recovery.Preserve)}); !ok || !strings.Contains(why, "kept for the operator") {
+		t.Errorf("a preserve verified as %v: %s", ok, why)
+	}
 }
 
 // A decision is refused once its stall clears, and any intervention on an
@@ -212,7 +215,10 @@ func TestCleanupTriggerRecheck(t *testing.T) {
 		{"preserve an integrated session", kept, Decision{Item: "t2", Cause: CauseOverdue, Action: recovery.Preserve}, "until its plan's delivery"},
 		{"retry an integrated session", kept, Decision{Item: "t2", Cause: CauseOverdue, Action: recovery.RetryCleanup}, ""},
 		{"retry a busy session never cleaned", view(plan("planned"), landed(working(), CleanupCap)), Decision{Item: "t2", Cause: CauseBusy, Action: recovery.RetryCleanup}, "never cuts short a turn"},
-		{"preserve a busy session never cleaned", view(plan("planned"), landed(working(), CleanupCap)), Decision{Item: "t2", Cause: CauseBusy, Action: recovery.Preserve}, "has not reported its cleanup"},
+		{"preserve a busy session never cleaned", view(plan("planned"), landed(working(), CleanupCap)), Decision{Item: "t2", Cause: CauseBusy, Action: recovery.Preserve}, "never cuts short a turn"},
+		{"preserve mid-turn a session whose release fails", view(plan("planned"), failingFor(cleaned(landed(working(), 20*time.Minute), ""), ReleaseFailWait)), Decision{Item: "t2", Cause: CauseReleaseFailed, Action: recovery.Preserve}, "never cuts short a turn"},
+		{"preserve mid-turn an uncleaned session whose release fails", view(plan("planned"), failingFor(landed(working(), 20*time.Minute), ReleaseFailWait)), Decision{Item: "t2", Cause: CauseReleaseFailed, Action: recovery.Preserve}, "never cuts short a turn"},
+		{"wait on a busy session", view(plan("planned"), landed(working(), CleanupCap)), Decision{Item: "t2", Cause: CauseBusy, Action: recovery.Wait}, ""},
 		{"retry a busy session cleaned", view(plan("planned"), cleaned(landed(working(), CleanupCap), "")), Decision{Item: "t2", Cause: CauseBusy, Action: recovery.RetryCleanup}, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -266,15 +272,6 @@ func TestCleanupEvidenceProbeAndRetry(t *testing.T) {
 	}
 	if v.cleanupEv(with(task(3, "running"), working())) != nil {
 		t.Error("an open task has cleanup evidence")
-	}
-	for probe, want := range map[recovery.ProbeName]string{recovery.HostStatus: "reachable", recovery.RunRecord: "window", recovery.PRChecks: "runs no"} {
-		target := recovery.NewTarget(recovery.ItemTarget, "t2")
-		if probe == recovery.HostStatus {
-			target = recovery.NewTarget(recovery.HostTarget, "devbox")
-		}
-		if r := v.CleanupProbe(Decision{Probe: probe, Target: target}); !strings.Contains(r.Untrusted, want) {
-			t.Errorf("probe %s: %+v", probe, r)
-		}
 	}
 	// The retry is the release legacy makes once due, notices and all.
 	for name, tc := range map[string]struct {
