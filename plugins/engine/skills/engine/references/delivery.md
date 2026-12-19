@@ -11,7 +11,7 @@ through the candidate head before each `integrate` or final `merge-ready` reques
 
 ## Planning
 
-Use [the planner's breakdown](plan.md#breakdown). Give the sole terminal
+Use [the breakdown](cards.md#breakdown). Give the sole terminal
 task acceptance and delivery. Every other task must be its direct or
 transitive prerequisite. Check the effective gate contract before plan
 approval. Record any repository override needed for intermediate tasks.

@@ -6,8 +6,9 @@ argument-hint: "plan <ask> | server planner <plan> | server executor <task>"
 
 # Engine
 
-Engine builds a plan hands-off. The operator and a planner agree the *what*
-and the *how* (Prepare). A planner splits the approved plan into tasks. The
+Engine builds a plan hands-off. The operator and an agent agree the *what*,
+the *how* and the task split (Prepare), and that agent writes the task
+cards. A planner writes them only for a plan approved without cards. The
 coordinator inside `engine serve` runs each task in its own session through
 to a merged PR. The operator is pulled in only by a hard stop.
 
@@ -19,8 +20,8 @@ and CI. Never record plan state in issues, labels or repo files.
 
 | Mode | You are | Load |
 | --- | --- | --- |
-| `plan <ask>` | Preparing a plan with the operator | `references/plan.md` |
-| `server planner <plan>` | Breaking an approved plan into tasks, alone | `references/plan.md`, `references/server.md` |
+| `plan <ask>` | Preparing a plan and its cards with the operator | `references/plan.md`; for the task split and the cards, `references/cards.md` and `references/server.md` ("Read and write", and "Two passes" under "Planner") |
+| `server planner <plan>` | Writing the cards of a plan approved without them, alone | `references/cards.md`, `references/server.md` |
 | `server executor <task>` | The executor of one task | the `build` skill (`../build/SKILL.md`, `../build/references/hard-stops.md`), then `references/server.md` |
 
 The coordinator's kickoff reads "Use the engine skill's server `<role>`
