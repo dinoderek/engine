@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -123,7 +124,7 @@ func TestRoundAndActionKeysAreUniqueAndReplaySafe(t *testing.T) {
 	if replay := call(t, s, coord, act); replay.Incident.Version != recorded.Incident.Version || replay.Budget.Interventions != 1 {
 		t.Fatalf("a replayed action wrote again: %+v", replay.Budget)
 	}
-	reject(t, s, coord, incidentOp("incident-action", inc.ID, action("x1", "wait", "devbox")), 409)
+	reject(t, s, coord, incidentOp("incident-action", inc.ID, action("x1", "evacuate", "otherbox")), 409)
 	// A request key names one command only.
 	act.Incident = &IncidentRequest{Action: &RecoveryAction{Key: "x2", Action: "wait", Target: "devbox", Mode: "auto"}}
 	reject(t, s, coord, act, 409)
@@ -305,6 +306,21 @@ func TestAnOperatorWriteBetweenIntentAndApplySupersedesTheIntervention(t *testin
 	}
 }
 
+// A new execution of the target between intent and apply supersedes the
+// intervention, though the item's version stays.
+func TestANewRunBetweenIntentAndApplySupersedesTheIntervention(t *testing.T) {
+	s := service(t)
+	task, _, at := running(t, s)
+	inc := opened(t, s, task.ID, at.ID).Incident
+	call(t, s, coord, incidentOp("incident-action", inc.ID, action("x1", "restart", task.ID)))
+	editAttempt(t, s.Store, at.ID, func(a *Attempt) { a.RunID = "another-run" })
+	_, err := s.Execute(coord, Request{Op: "incident-apply", ID: inc.ID, Key: Secret(), Incident: &IncidentRequest{Action: &RecoveryAction{Key: "x1"}}})
+	var p *Problem
+	if !errors.As(err, &p) || p.Reason != ReasonSuperseded || !strings.Contains(p.Message, "execution changed") {
+		t.Fatalf("apply after a new run: %v", err)
+	}
+}
+
 // Operator writes before the intent leave the apply alone, an answer to the
 // session's plan question included: newer updates elsewhere are no change.
 func TestOperatorWritesBeforeTheIntentLeaveTheApplyAlone(t *testing.T) {
@@ -331,7 +347,8 @@ func TestOneInterventionIsInFlightPerTarget(t *testing.T) {
 		IncidentKey: IncidentKey{Class: "merge", Cause: "refresh-overdue", Target: task.ID, Generation: at.ID}}}).Incident
 	call(t, s, coord, incidentOp("incident-action", first.ID, action("x1", "wake", task.ID)))
 	reject(t, s, coord, incidentOp("incident-action", second.ID, action("y1", "return", task.ID)), 409)
-	reject(t, s, coord, incidentOp("incident-action", first.ID, action("x2", "wait", "devbox")), 409)
+	// An incident holds one intervention at a time, on any target.
+	reject(t, s, coord, incidentOp("incident-action", first.ID, action("x2", "evacuate", "otherbox")), 409)
 	// A proposal in advise mode intervenes in nothing.
 	advice := action("y1", "return", task.ID)
 	advice.Action.Mode = ModeAdvise

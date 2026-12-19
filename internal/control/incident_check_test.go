@@ -167,10 +167,10 @@ func TestAnIncidentsRoundsAndActionsAreBounded(t *testing.T) {
 		key := fmt.Sprintf("r%d", i)
 		call(t, s, coord, incidentOp("incident-round-start", inc.ID, round(key)))
 		call(t, s, coord, incidentOp("incident-round-end", inc.ID, IncidentRequest{Round: &RecoveryRound{Key: key, Outcome: "wait"}}))
-		advice := action(fmt.Sprintf("x%d", i), "wait", task.ID)
+		advice := action(fmt.Sprintf("x%d", i), "restart", task.ID)
 		advice.Action.Mode = ModeAdvise
 		call(t, s, coord, incidentOp("incident-action", inc.ID, advice))
 	}
 	reject(t, s, coord, incidentOp("incident-round-start", inc.ID, round("r-last")), 409)
-	reject(t, s, coord, incidentOp("incident-action", inc.ID, action("x-last", "wait", task.ID)), 409)
+	reject(t, s, coord, incidentOp("incident-action", inc.ID, action("x-last", "restart", task.ID)), 409)
 }

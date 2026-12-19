@@ -6,6 +6,22 @@ import (
 	"testing"
 )
 
+// A move off a paused host, between a host intervention's intent and its
+// apply, supersedes it: the host's pause itself is unchanged.
+func TestAMoveOffAPausedHostSupersedesAnInterventionOnIt(t *testing.T) {
+	s := service(t)
+	call(t, s, op, Request{Op: "host-pause", ID: "devbox"})
+	inc := call(t, s, coord, Request{Op: "incident-open", Incident: &IncidentRequest{
+		IncidentKey: IncidentKey{Class: "host", Cause: "unreachable", Host: "devbox", Generation: "tmux-1"}}}).Incident
+	call(t, s, coord, incidentOp("incident-action", inc.ID, action("x1", "evacuate", "devbox")))
+	call(t, s, op, Request{Op: "host-move", ID: "devbox", Move: &MoveRequest{Confirm: true}})
+	_, err := s.Execute(coord, Request{Op: "incident-apply", ID: inc.ID, Key: Secret(), Incident: &IncidentRequest{Action: &RecoveryAction{Key: "x1"}}})
+	var p *Problem
+	if !errors.As(err, &p) || p.Reason != ReasonSuperseded {
+		t.Fatalf("apply after a move: %v", err)
+	}
+}
+
 // A host incident's intervention on the host is superseded by the operator's
 // resume of it, as by a pause.
 func TestAHostResumeBetweenIntentAndApplySupersedesTheIntervention(t *testing.T) {
@@ -56,7 +72,7 @@ func TestAFleetAnswerOrAHostMoveBetweenIntentAndApplySupersedesTheIntervention(t
 				t.Fatalf("apply after %s: %v", name, err)
 			}
 			// The superseded intent no longer holds the host.
-			call(t, s, coord, incidentOp("incident-action", host.ID, action("h1", "probe", "devbox")))
+			call(t, s, coord, incidentOp("incident-action", host.ID, action("h1", "evacuate", "devbox")))
 		})
 	}
 }
@@ -75,7 +91,7 @@ func TestAFleetAnswerSupersedesOnlyAHostInterventionItFollows(t *testing.T) {
 	call(t, s, op, Request{Op: "reply", ReplyTo: question, Body: "Wait"})
 	host := call(t, s, coord, Request{Op: "incident-open", Incident: &IncidentRequest{
 		IncidentKey: IncidentKey{Class: "host", Cause: "unreachable", Host: "devbox", Generation: "tmux-1"}}}).Incident
-	call(t, s, coord, incidentOp("incident-action", host.ID, action("h1", "probe", "devbox")))
+	call(t, s, coord, incidentOp("incident-action", host.ID, action("h1", "unpause", "devbox")))
 	call(t, s, coord, incidentOp("incident-apply", host.ID, named("h1")))
 	call(t, s, coord, incidentOp("incident-verify", host.ID, IncidentRequest{Action: &RecoveryAction{Key: "h1", Status: ActionFailed}}))
 	call(t, s, coord, incidentOp("incident-action", host.ID, action("h2", "evacuate", "devbox")))
