@@ -3,7 +3,6 @@ package timings
 import (
 	"fmt"
 	"math"
-	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -22,13 +21,14 @@ type Rules struct {
 	StragglerMargin float64 // … and by at least this many seconds is a straggler
 	Drift           float64 // a change of this fraction of the baseline, either way, is drift
 	DriftFloor      float64 // seconds: measurements under this, before and after, never drift
-	Spread          float64 // drift must also pass this many scaled MADs of the baseline runs, and their range
+	Spread          float64 // drift must also pass this many scaled MADs of the baseline runs
+	SampleGap       float64 // seconds between samples beyond which the host was suspended or starved
 }
 
 // Default holds the thresholds ./dev timings uses.
 var Default = Rules{
-	BusyLoad: 0.75, LoadLag: 90, MaxLoad: 2.0, PeakFactor: 2, History: 20, MinHistory: 5,
-	StragglerFactor: 2, StragglerMargin: 1, Drift: 0.2, DriftFloor: 2, Spread: 3,
+	BusyLoad: 0.75, LoadLag: 90, MaxLoad: 2.0, PeakFactor: 1.5, History: 20, MinHistory: 5,
+	StragglerFactor: 2, StragglerMargin: 1, Drift: 0.2, DriftFloor: 2, Spread: 3, SampleGap: 30,
 }
 
 // RunKey is the measurement key of a run's wall time.
@@ -108,6 +108,11 @@ func (r *Run) comparable(o *Run) bool { return r.Lanes == o.Lanes }
 // quiet runs before it.
 func contention(runs []*Run, i int, rules Rules) string {
 	run := runs[i]
+	for j := 1; j < len(run.Samples); j++ {
+		if gap := run.Samples[j].Time.Sub(run.Samples[j-1].Time).Seconds(); gap > rules.SampleGap {
+			return fmt.Sprintf("samples %.0f s apart: host suspended or starved", gap)
+		}
+	}
 	for _, s := range run.Samples {
 		if s.OtherRuns > 0 {
 			return fmt.Sprintf("%d other gate run(s) on the host", s.OtherRuns)
@@ -210,16 +215,15 @@ func Stragglers(runs []*Run, i int, rules Rules) []Finding {
 }
 
 // Drift is runs[i]'s measurements that moved by rules.Drift or more, either
-// way, from their baselines, and beyond their usual spread: outside the
-// baseline runs' range and more than rules.Spread scaled MADs from their
-// median. A noisy measurement must move further to count.
+// way, from their baselines, and beyond their usual spread: more than
+// rules.Spread scaled MADs from their median, which one outlier in the
+// baseline cannot widen. A noisy measurement must move further to count.
 func Drift(runs []*Run, i int, rules Rules) []Finding {
 	return compare(runs, i, rules, func(v float64, values []float64) bool {
 		base := median(values)
-		lo, hi := slices.Min(values), slices.Max(values)
 		moved := math.Abs(v - base)
 		return math.Max(v, base) >= rules.DriftFloor && moved >= rules.Drift*base &&
-			(v < lo || v > hi) && moved > rules.Spread*mad(values, base)
+			moved > rules.Spread*mad(values, base)
 	})
 }
 

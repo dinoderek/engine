@@ -20,7 +20,7 @@ func TestUnit(t *testing.T) {
 		gotArgs = name + " " + strings.Join(args, " ")
 		return output, fail
 	})
-	expect(t, Run(e, "unit", []string{"-timeout", "5m", "-timings", "t.jsonl"}), 0, out, "ok  \tm/a\t0.30s", "unit: 2 package and test results, none failed")
+	expect(t, Run(e, "unit", []string{"-timeout", "5m", "-timings", "t.jsonl"}), 0, out, "ok  \tm/a\t0.30s", "unit: 1 packages, none failed")
 	if gotArgs != "go test -race -count=1 -json -timeout 5m ./..." {
 		t.Errorf("ran %q", gotArgs)
 	}

@@ -51,7 +51,7 @@ func TestContention(t *testing.T) {
 		"busy before":       {[]Row{{Baseline: true, Load1: 4}}, "host busy before the first lane: load 4.0 on 4 CPUs"},
 		"over the ceiling":  {[]Row{{Baseline: true}, {Load1: 8}}, "load peaked at 2.0 per CPU"},
 		"over usual peak":   {[]Row{{Baseline: true}, {Load1: 7}}, "× the usual 0.5"},
-		"high, not unusual": {[]Row{{Baseline: true}, {Load1: 3.6}}, ""},
+		"high, not unusual": {[]Row{{Baseline: true}, {Load1: 3}}, ""},
 	}
 	for name, c := range cases {
 		runs := Runs(append(append([]Row(nil), base...), runRows(9, 10, 1, c.samples...)...), Default)
@@ -145,12 +145,31 @@ func TestDriftNeedsToLeaveTheUsualSpread(t *testing.T) {
 		rows = append(rows, runRows(n, wall, 1)...)
 	}
 	// Median 10, scaled MAD 1.48: 12.5 is 25% up but inside 3 MADs; 15 is
-	// beyond them and the range.
+	// beyond them.
 	for wall, want := range map[float64]int{12.5: 0, 15: 2} {
 		runs := Runs(append(append([]Row(nil), rows...), runRows(5, wall, 1)...), Default)
 		if got := Drift(runs, 5, Default); len(got) != want {
 			t.Errorf("wall %v: Drift = %v, want %d findings", wall, got, want)
 		}
+	}
+}
+
+func TestOneSlowBaselineRunDoesNotMaskDrift(t *testing.T) {
+	var rows []Row
+	for n, wall := range []float64{340, 342, 338, 341, 430} {
+		rows = append(rows, runRows(n, wall, 1)...)
+	}
+	runs := Runs(append(rows, runRows(5, 420, 1)...), Default)
+	if got := Drift(runs, 5, Default); len(got) != 2 {
+		t.Errorf("a +23%% move below one outlier: Drift = %v", got)
+	}
+}
+
+func TestASampleGapMeansTheHostSlept(t *testing.T) {
+	run := runRows(0, 600, 1, Row{Baseline: true}, Row{}, Row{})
+	run[len(run)-1].Time = run[len(run)-2].Time.Add(5 * time.Minute)
+	if got := Runs(run, Default)[0].Contended; !strings.Contains(got, "300 s apart") {
+		t.Errorf("Contended = %q", got)
 	}
 }
 

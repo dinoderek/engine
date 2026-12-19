@@ -82,7 +82,11 @@ func (r *Recorder) loop(tick <-chan time.Time) {
 func (r *Recorder) sample(baseline bool) {
 	now := r.cfg.Now().UTC()
 	if r.marker != "" {
-		_ = os.Chtimes(r.marker, now, now) // the heartbeat that keeps the marker live
+		// The heartbeat that keeps the marker live; another run may have
+		// removed it as stale while this host slept.
+		if os.Chtimes(r.marker, now, now) != nil {
+			_ = os.WriteFile(r.marker, nil, 0o644)
+		}
 	}
 	load, err := r.cfg.Probe.Load()
 	r.warn("load", err)

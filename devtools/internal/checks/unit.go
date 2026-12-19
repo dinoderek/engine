@@ -39,5 +39,11 @@ func Unit(e Env, args []string) int {
 	if err != nil {
 		return e.fail(lane, err)
 	}
-	return e.report(lane, nil, fmt.Sprintf("%d package and test results, none failed", len(rows)))
+	packages := 0
+	for _, r := range rows {
+		if r.Kind == timings.KindPackage {
+			packages++
+		}
+	}
+	return e.report(lane, nil, fmt.Sprintf("%d packages, none failed", packages))
 }

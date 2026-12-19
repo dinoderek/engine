@@ -77,8 +77,15 @@ func TestRecorderWritesTheRun(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := Start(cfg)
+	// Another run removes this run's marker as stale; the next beat restores it.
+	if err := os.Remove(filepath.Join(cfg.Dir, "active", "42")); err != nil {
+		t.Fatal(err)
+	}
 	for range 3 {
 		tick <- time.Time{}
+	}
+	if _, err := os.Stat(filepath.Join(cfg.Dir, "active", "42")); err != nil {
+		t.Errorf("the heartbeat did not restore the marker: %v", err)
 	}
 	r.Finish(false, []Row{{Kind: KindLane, Name: "unit", Seconds: 3, CPUSeconds: 9, Result: "pass"}})
 

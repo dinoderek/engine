@@ -113,7 +113,7 @@ func TestRunWritesEveryLaneWithoutFailFast(t *testing.T) {
 	var out bytes.Buffer
 	results, code := Run(lanes, root, "go", &out)
 	if code != 1 || len(results) != len(lanes) {
-		t.Errorf("exit code %d, want 1", code)
+		t.Errorf("exit code %d, want 1; %d results for %d lanes", code, len(results), len(lanes))
 	}
 	summary := out.String()
 	for _, want := range []string{"- FAIL fails", "- PASS passes", "- PASS self", "- FAIL missing", "Overall: FAIL"} {

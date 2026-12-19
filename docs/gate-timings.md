@@ -19,7 +19,8 @@ few seconds. CI records nothing: its runners vary too much to compare.
   processes.
 - **Other gate runs** on the host are counted from markers in the history's
   `active/` directory, one per run in progress. Each sample refreshes its
-  run's marker; one left by a killed gate goes stale within minutes.
+  run's marker, recreating it if another run removed it; one left by a
+killed gate goes stale within minutes.
 
 Lane wall time far above its CPU time means the lane waited rather than
 worked. Recording never fails the gate: a problem prints one warning, and
@@ -47,7 +48,8 @@ re-applies to all history. `Default` in
 `devtools/internal/timings/analysis.go` holds the numbers. A run is
 **contended**, and every measurement in it is left out of baselines, when:
 
-- another gate run was in progress on the host at any sample;
+- another gate run was in progress on the host at any sample, or samples
+  are far apart (the host slept or starved);
 - the baseline sample's load per CPU was already high, unless a quiet run at
   least as loaded ended within the load average's lag before it;
 - its peak load per CPU passed an absolute ceiling, or a multiple of the
@@ -65,8 +67,8 @@ After a green `./dev test`, run `./dev timings drift`. It compares this
 checkout's last run (the id in `.test-ai-results/timings.jsonl`), not other
 sessions' later runs, with its baseline. It exits 1 when the run, a lane or
 a package above the floor moved 20% or more, either way, and beyond its
-usual spread (the baseline runs' range and a multiple of their median
-absolute deviation), so a noisy measurement must move further. One test's
+usual spread (a multiple of the baseline runs' median absolute deviation,
+which one outlier cannot widen), so a noisy measurement must move further. One test's
 time is too noisy to judge alone: tests that moved are listed as hints.
 
 Find the cause of each flag (the change, a new test, a dependency, a cold
