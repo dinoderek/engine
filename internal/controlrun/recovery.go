@@ -278,7 +278,8 @@ func newEvidence(old, next control.RecoveryEvidence) bool {
 // closes it; an action in flight is applied or verified; an incident no
 // longer observed closes; an escalated one is only observed; a running
 // round is collected; else, when due, an incident only the operator can
-// resolve escalates (handOff), and any other starts a new round.
+// resolve escalates (handOff), even under a fleet incident, and any other
+// not correlated under one starts a new round.
 func (c *Coordinator) step(r *recoveryPass, rc RecoveryClass, inc control.Incident) {
 	if r.policy.Class(rc.Class()).Mode == recovery.Legacy {
 		c.closeIncident(inc, fmt.Sprintf("superseded: class %s is legacy", inc.Class))
@@ -313,11 +314,13 @@ func (c *Coordinator) step(r *recoveryPass, rc RecoveryClass, inc control.Incide
 		// Escalated: the legacy handler acts; recovery only observes.
 	case diagnosingRound(inc) != nil:
 		c.collect(s)
-	case r.correlated(inc):
-		// Its fleet incident decides for it: no round of its own.
 	case v.OperatorHolds(inc):
 		// The operator's hold wins: no round starts until it ends.
-	case due(r, inc) && !c.handOff(s):
+	case due(r, inc) && c.handOff(s):
+		// Only the operator can resolve it: handed off, correlated or not.
+	case r.correlated(inc):
+		// Its fleet incident decides for it: no round of its own.
+	case due(r, inc):
 		c.diagnose(s)
 	}
 }

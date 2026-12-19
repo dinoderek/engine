@@ -85,7 +85,8 @@ incident per cause, item and attempt, on the legacy rules' own terms
 Meanwhile its stall or quiet notice waits.
 
 A session held at a dialog, waiting after a permission denial or with
-its harness signed out goes to the operator at once, with no diagnosis,
+its harness signed out goes to the operator at once, even under its
+host's fleet incident, with no diagnosis,
 naming what holds it; the legacy notice then follows. `wake` posts the
 coordinator's message on the item, which the inbox points the idle
 session at. The applier refuses it, whatever the decision, unless the

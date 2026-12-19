@@ -265,3 +265,31 @@ func TestLegacyKeepsTheSessionNotices(t *testing.T) {
 		})
 	}
 }
+
+// A session only the operator can move on is handed to them at once even
+// when its host's fleet incident correlates it, which holds its rounds:
+// a hand-off is no round, and its legacy notice then follows.
+func TestAHandOffIsNotHeldByAFleetIncident(t *testing.T) {
+	r := newSessionRig(t, recovery.Auto, true)
+	fleet, err := r.c.incident("incident-open", "", "test/fleet", control.IncidentRequest{
+		IncidentKey: control.IncidentKey{Class: string(recovery.Host), Cause: "sessions-lost", Host: "devbox", Generation: "g1"},
+		Evidence:    &control.RecoveryEvidence{Summary: "devbox's tmux restarted"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.waits()
+	r.window().State, r.window().Dialog = "waiting", true
+	r.run(t, reconcile.StallWait+12*time.Minute, nil)
+	var inc control.Incident
+	for _, i := range r.incidents(t) {
+		if i.Class == string(recovery.Session) {
+			inc = i
+		}
+	}
+	if inc.Parent != fleet.Incident.ID || inc.State != control.IncidentEscalated || r.h.calls() != 0 || !strings.Contains(inc.Escalation, "held at a dialog") {
+		t.Fatalf("session incident %+v under %s", inc, fleet.Incident.ID)
+	}
+	if n := r.operatorNotes(t, "likely held at a dialog"); len(n) != 1 {
+		t.Errorf("legacy dialog notices %q", n)
+	}
+}
