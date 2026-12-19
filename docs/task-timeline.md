@@ -22,7 +22,7 @@ and it is stored only once it has ended. The kinds are constants in
 | `review` | each round, a span from its start to its submission; its `disposition` |
 | `github` | `pr-opened`, `pr-merged`, each `push`, each `ci` run, and the fetch's own `github-fetched`, `github-failed` and `github-abandoned` |
 | `run` | the run summary: a `gate` span per lane, a `reviewer` span per reviewer subagent, and `run-summary` (`run-archive.md`) |
-| `archive` | `archived`, `archive-partial`, `archive-failed` and `archive-abandoned` |
+| `archive` | `archived`, `archive-partial`, `archive-failed`, `archive-abandoned` and `archive-missing` |
 
 ## Derivation
 

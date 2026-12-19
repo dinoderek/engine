@@ -220,6 +220,11 @@ func TestArchiveNeverSendsTheRunsCredentials(t *testing.T) {
 				t.Fatal(err)
 			}
 		},
+		"a results directory linked to the run directory": func(t *testing.T, r archiveRig) {
+			if err := os.Symlink(r.dir, filepath.Join(r.d.Home, "wt", GateResults, "sub")); err != nil {
+				t.Fatal(err)
+			}
+		},
 		"a transcript path naming it": func(t *testing.T, r archiveRig) {
 			write(t, filepath.Join(r.dir, session.StateFile), `{"state":"waiting","transcript":"`+filepath.Join(r.dir, "server-token")+`"}`, 0o644)
 		},
@@ -243,7 +248,8 @@ func TestArchiveNeverSendsTheRunsCredentials(t *testing.T) {
 					t.Fatalf("archived %s holding the run's credential", f.Name)
 				}
 			}
-			if len(got.Skipped) == 0 {
+			// A walk passes a symbolic link by without reading it.
+			if len(got.Skipped) == 0 && !strings.Contains(name, "linked") {
 				t.Errorf("nothing said skipped: %v", names(got))
 			}
 		})
@@ -290,7 +296,7 @@ func TestArchiveBoundsItsReplyAndItsResults(t *testing.T) {
 
 func TestReviewersAreNamedOrPromptedInReviewMode(t *testing.T) {
 	got := reviewersOf([]harness.Subagent{{ID: "1", Name: "Scoped review"}, {ID: "2", Name: "Check", Prompt: "You are a reviewer in the build skill's `review` mode."},
-		{ID: "3", Name: "Explore the store", Prompt: "Find the store."}})
+		{ID: "3", Name: "Explore the store", Prompt: "Find the store."}, {ID: "4", Name: "Preview the dashboard"}})
 	if len(got) != 2 || got[0].ID != "1" || got[1].ID != "2" {
 		t.Errorf("reviewers %+v", got)
 	}

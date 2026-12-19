@@ -69,9 +69,11 @@ func (rec rolloutRecord) subagent(out []harness.Subagent) []harness.Subagent {
 	case p.Type == "function_call" && p.Name == "spawn_agent":
 		var args struct {
 			TaskName string `json:"task_name"`
+			Message  string `json:"message"`
 		}
 		_ = json.Unmarshal([]byte(p.Arguments), &args)
-		return append(out, harness.Subagent{ID: p.CallID, Name: args.TaskName, Started: rec.Timestamp})
+		prompt := args.Message[:min(len(args.Message), harness.MaxSubagentPrompt)]
+		return append(out, harness.Subagent{ID: p.CallID, Name: args.TaskName, Prompt: prompt, Started: rec.Timestamp})
 	case p.Type == "agent_message" && len(p.Content) > 0 && strings.HasPrefix(p.Content[0].Text, finalAnswer):
 		name := path.Base(p.Author)
 		for i := range out {

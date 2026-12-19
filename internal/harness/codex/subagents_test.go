@@ -16,7 +16,7 @@ func TestSubagentsReadsSpawnsAndFinalAnswers(t *testing.T) {
 		t.Fatalf("got %+v, want two subagents", got)
 	}
 	first, second := got[0], got[1]
-	if first.ID != "call_1" || first.Name != "review" || !first.Started.Equal(ts("2026-12-18T18:44:16.750Z")) ||
+	if first.ID != "call_1" || first.Name != "review" || first.Prompt != "x" || !first.Started.Equal(ts("2026-12-18T18:44:16.750Z")) ||
 		!first.Returned.Equal(ts("2026-12-18T18:45:03.653Z")) || first.Transcript != "" {
 		t.Errorf("first = %+v", first)
 	}

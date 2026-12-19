@@ -20,7 +20,7 @@ A `services` host starts through systemd alone. On failure, it exits 1 with its 
 
 `--foreground` runs it in place, behind an SSH tunnel or TLS proxy, with `[server] url` instead of `host`. Without config.toml, the CLI uses `http://devbox:7331`; `ENGINE_SERVER_URL` overrides both. The CLI reads its credential from `~/.config/engine/server-token` or `ENGINE_SERVER_TOKEN_FILE`; workers get the advertised URL.
 
-Backup: stop the server, run `engine serve --backup <new-path>`, restart it, and copy the backup off-machine. Restore with the server stopped, keeping the operator credential. Backups hold credentials: keep them private.
+Backup: stop the server, run `engine serve --backup <new-path>`, restart it, and copy the backup and its `<new-path>.archive/` off-machine. Restore with the server stopped, the archive back as `archive/` beside the database, keeping the operator credential. Backups hold credentials: keep them private.
 
 ## Records and commands
 

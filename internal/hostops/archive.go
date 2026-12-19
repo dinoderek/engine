@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"syscall"
 
@@ -195,6 +196,11 @@ func evalOr(path string) string {
 // skipped.
 func (a *Archived) add(name, path string, optional bool) {
 	f, err := readArchiveFile(path, a.secrets)
+	a.take(name, optional, f, err)
+}
+
+// take adds f, read as name, or says why it was not read.
+func (a *Archived) take(name string, optional bool, f ArchivedFile, err error) {
 	if err == nil && a.sent+len(f.Gzip) > MaxArchiveReply {
 		err = fmt.Errorf("%w: the reply would pass %d compressed bytes", errSkipped, MaxArchiveReply)
 	}
@@ -225,6 +231,29 @@ func readArchiveFile(path string, secrets []os.FileInfo) (ArchivedFile, error) {
 	if err != nil {
 		return ArchivedFile{}, err
 	}
+	return readOpened(f, secrets)
+}
+
+// readRootFile is readArchiveFile for rel inside root, which it never
+// leaves, whatever the files below it are swapped for meanwhile.
+func readRootFile(root *os.Root, rel string, secrets []os.FileInfo) (ArchivedFile, error) {
+	if info, err := root.Lstat(rel); err != nil {
+		return ArchivedFile{}, err
+	} else if info.Mode()&fs.ModeSymlink != 0 {
+		return ArchivedFile{}, fmt.Errorf("%w: a symbolic link", errSkipped)
+	}
+	f, err := root.OpenFile(rel, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	if errors.Is(err, syscall.ELOOP) {
+		return ArchivedFile{}, fmt.Errorf("%w: a symbolic link", errSkipped)
+	}
+	if err != nil {
+		return ArchivedFile{}, err
+	}
+	return readOpened(f, secrets)
+}
+
+// readOpened reads f, which it closes, as readArchiveFile does.
+func readOpened(f *os.File, secrets []os.FileInfo) (ArchivedFile, error) {
 	defer func() { _ = f.Close() }()
 	info, err := f.Stat()
 	if err != nil {
@@ -275,27 +304,32 @@ func (a *Archived) addResults(worktree string) (GateRun, error) {
 	if worktree == "" {
 		return GateRun{}, errors.New("the run records no worktree")
 	}
-	root := filepath.Join(worktree, GateResults)
-	if info, err := os.Lstat(root); err != nil || !info.IsDir() {
+	dir := filepath.Join(worktree, GateResults)
+	if info, err := os.Lstat(dir); err != nil || !info.IsDir() {
 		return GateRun{}, fmt.Errorf("no %s in the worktree", GateResults)
 	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return GateRun{}, err
+	}
+	defer func() { _ = root.Close() }()
 	n := 0
-	walkErr := filepath.WalkDir(root, func(path string, e fs.DirEntry, err error) error {
+	walkErr := fs.WalkDir(root.FS(), ".", func(rel string, e fs.DirEntry, err error) error {
 		if err != nil || !e.Type().IsRegular() {
 			return err
 		}
-		rel, _ := filepath.Rel(root, path)
 		if n++; n > maxResultFiles {
 			a.Skipped = append(a.Skipped, fmt.Sprintf("%s: more than %d result files", GateResults, maxResultFiles))
 			return fs.SkipAll
 		}
-		a.add(GateResults+"/"+filepath.ToSlash(rel), path, false)
+		f, err := readRootFile(root, rel, a.secrets)
+		a.take(GateResults+"/"+rel, false, f, err)
 		return nil
 	})
 	if walkErr != nil {
 		a.Unread = append(a.Unread, fmt.Sprintf("%s: %v", GateResults, walkErr))
 	}
-	summary, err := readArchiveFile(filepath.Join(root, "summary.md"), a.secrets)
+	summary, err := readRootFile(root, "summary.md", a.secrets)
 	if err != nil {
 		return GateRun{}, err
 	}
@@ -336,13 +370,17 @@ func gunzip(gz []byte) ([]byte, error) {
 	return io.ReadAll(zr)
 }
 
+// reviewWord is "review" starting a word, as in "Review the diff" or
+// "reviewer", never "preview".
+var reviewWord = regexp.MustCompile(`(?i)\breview`)
+
 // reviewersOf are the subagents that review: those whose name says so, or
 // whose prompt starts them in the build skill's review mode.
 func reviewersOf(subagents []harness.Subagent) []harness.Subagent {
 	var out []harness.Subagent
 	for _, s := range subagents {
 		prompt := strings.ToLower(s.Prompt)
-		if strings.Contains(strings.ToLower(s.Name), "review") || strings.Contains(prompt, "`review` mode") || strings.Contains(prompt, "review mode") {
+		if reviewWord.MatchString(s.Name) || strings.Contains(prompt, "`review` mode") || strings.Contains(prompt, "review mode") {
 			out = append(out, s)
 		}
 	}
