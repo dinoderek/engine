@@ -49,13 +49,13 @@ func (c *Coordinator) view(tx *control.Tx, id string, fleet reconcile.Fleet) rec
 	return v
 }
 
-// pausedHosts is hosts with the operator's pauses and the last host-wide
-// loss marked; the pass's own list is left as it was.
+// pausedHosts is hosts with the operator's pauses marked; the pass's own list
+// is left as it was.
 func pausedHosts(tx *control.Tx, hosts []reconcile.HostLoad) []reconcile.HostLoad {
 	out := slices.Clone(hosts)
 	for i := range out {
 		host := tx.Host(out[i].Name)
-		out[i].Paused, out[i].PauseSubscriptionsOnly, out[i].LostAt = host.Paused, host.PauseSubscriptionsOnly, host.LostAt
+		out[i].Paused, out[i].PauseSubscriptionsOnly = host.Paused, host.PauseSubscriptionsOnly
 	}
 	return out
 }

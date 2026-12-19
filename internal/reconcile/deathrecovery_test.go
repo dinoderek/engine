@@ -93,16 +93,16 @@ func TestAPlannersEarlyDeathWaitsOnRecovery(t *testing.T) {
 // Deaths close together on one host are referenced as related, outside
 // the summary, so one dispatched again is no new evidence.
 func TestAHostWideLossIsOneObservation(t *testing.T) {
-	v := view(plan("planned"), dead(2, "running", control.EndVanished, lostAt), dead(3, "todo", control.EndEarlyDeath, lostAt),
+	settled := func(at *control.Attempt) { at.HostLost, at.LostAt = true, t0.Add(-2*time.Minute) }
+	v := view(plan("planned"), dead(2, "running", control.EndVanished, settled), dead(3, "todo", control.EndEarlyDeath, settled),
 		dead(4, "running", control.EndVanished, didCrash))
-	v.Fleet.Hosts[0].LostAt = t0.Add(-2 * time.Minute)
 	obs := DeathTrigger{}.Observe(v)
 	if len(obs) != 2 {
 		t.Fatalf("observations %+v", obs)
 	}
 	crash, loss := obs[0], obs[1]
 	if loss.Cause != CauseHostLoss || loss.Target != "" || loss.Host != "devbox" || loss.Generation != "2026-11-07T08:58:00Z" ||
-		!slices.Equal(loss.Holds, []string{"t2", "t3"}) || !slices.Equal(loss.Evidence.Refs, []string{"host:devbox", "item:t2", "item:t3"}) {
+		!slices.Equal(loss.Holds, []string{"t2", "t3"}) || !slices.Equal(loss.Evidence.Refs, []string{"host:devbox"}) {
 		t.Errorf("the loss: %+v", loss)
 	}
 	if crash.Cause != CauseCrash || strings.Contains(crash.Evidence.Summary, "t3") || !slices.Equal(crash.Evidence.Refs, []string{"item:t4", "attempt:a4", "item:t2", "item:t3"}) {
@@ -110,8 +110,8 @@ func TestAHostWideLossIsOneObservation(t *testing.T) {
 	}
 	other := v
 	other.Tasks = other.Tasks[:1]
-	if got := (DeathTrigger{}).Observe(other); got[0].Evidence.Summary != loss.Evidence.Summary {
-		t.Errorf("the loss's summary differs by view: %q", got[0].Evidence.Summary)
+	if got := (DeathTrigger{}).Observe(other); got[0].Evidence.Summary != loss.Evidence.Summary || !slices.Equal(got[0].Evidence.Refs, loss.Evidence.Refs) {
+		t.Errorf("the loss's evidence differs by view: %+v", got[0].Evidence)
 	}
 }
 
@@ -367,10 +367,8 @@ func TestALossIncidentHoldsOnlyItsOwnLoss(t *testing.T) {
 	}
 	resumed := control.Incident{IncidentKey: control.IncidentKey{Class: "death", Cause: CauseHostLoss, Host: "devbox", Generation: first},
 		Actions: []control.RecoveryAction{{Key: "k", Target: "devbox", Action: "resume", Status: control.ActionApplied}}}
-	old := dead(2, "running", control.EndVanished, func(at *control.Attempt) {
-		at.HostLost, at.Started, at.Ended = true, t0.Add(-3*time.Hour), t0.Add(-2*time.Hour)
-	})
-	later := dead(3, "running", control.EndVanished, lostAt)
+	old := dead(2, "running", control.EndVanished, func(at *control.Attempt) { at.HostLost, at.LostAt = true, t0.Add(-2*time.Hour) })
+	later := dead(3, "running", control.EndVanished, func(at *control.Attempt) { at.HostLost, at.LostAt = true, t0.Add(-2*time.Minute) })
 	if got := Revival(old, []control.Incident{resumed}, false); got.Key != "k" {
 		t.Errorf("the loss's own item: %+v", got)
 	}
@@ -379,5 +377,16 @@ func TestALossIncidentHoldsOnlyItsOwnLoss(t *testing.T) {
 	}
 	if left := view(plan("planned"), old, later).lostOn(resumed); !slices.Equal(left, []string{"t2"}) {
 		t.Errorf("lost in the first loss: %v", left)
+	}
+	// Each loss still waiting is its own incident, holding its own items.
+	obs := DeathTrigger{}.Observe(view(plan("planned"), old, later))
+	if len(obs) != 2 || obs[0].Generation != first || !slices.Equal(obs[0].Holds, []string{"t2"}) || !slices.Equal(obs[1].Holds, []string{"t3"}) {
+		t.Errorf("two losses: %+v", obs)
+	}
+	// A host incident of another class holds no loss.
+	other := resumed
+	other.Class = "host"
+	if left := view(plan("planned"), old).lostOn(other); len(left) != 0 {
+		t.Errorf("another class's host incident: %v", left)
 	}
 }

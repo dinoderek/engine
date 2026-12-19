@@ -312,7 +312,7 @@ func TestAnAdvisedDeathWaitingForASlotIsDiagnosedOnce(t *testing.T) {
 func TestAnAdvisedWaitReleasesTheDispatchOnceItsRoundEnds(t *testing.T) {
 	r := newDeathRig(t, recovery.Advise, true, answer{action: recovery.Wait, minutes: 30})
 	dead := r.die(t, r.task, "panic")
-	if notes := taskNotices(r.c, r.task); len(notes) != 1 || !strings.Contains(notes[0], "dispatched again as a resume once recovery has advised") {
+	if notes := taskNotices(r.c, r.task); len(notes) != 1 || !strings.Contains(notes[0], "dispatched again as a resume, after recovery's advice") {
 		t.Fatalf("the death's notice: %q", notes)
 	}
 	r.until(t, 3, "the task is dispatched after the wait's round", func() bool { return r.currentOf(t, r.task.ID).ID != dead.ID })
@@ -398,26 +398,43 @@ func TestARevivalIsReadOnlyOutsideLegacy(t *testing.T) {
 // A death in a host-wide loss is its host's loss's incident, keyed by when
 // the loss was settled; any other is the attempt's own.
 func TestADeathsKeyIsItsLossOrItsAttempt(t *testing.T) {
-	r := newDeathRig(t, recovery.Auto, true)
-	lostAt := r.now.Add(-time.Minute)
-	mutate(t, r.c.Service.Store, func(tx *control.Tx) error {
-		h := tx.Host("devbox")
-		h.LostAt = lostAt
-		tx.PutHost("devbox", h)
-		return nil
-	})
-	var lost, own control.IncidentKey
-	if err := read(r.c.Service.Store, func(tx *control.Tx) error {
-		lost = deathKey(tx, r.task.ID, control.Attempt{ID: "a9", Host: "devbox", HostLost: true, Upgraded: true})
-		own = deathKey(tx, r.task.ID, control.Attempt{ID: "a9", Host: "devbox", Crashed: true})
-		return nil
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if lost.Target != "" || lost.Host != "devbox" || lost.Cause != reconcile.CauseHostLoss || lost.Generation != reconcile.LossGeneration(lostAt) {
+	lostAt := time.Date(2026, 11, 7, 9, 0, 0, 0, time.UTC)
+	lost := deathKey("t3", control.Attempt{ID: "a9", Host: "devbox", HostLost: true, LostAt: lostAt, Upgraded: true})
+	own := deathKey("t3", control.Attempt{ID: "a9", Host: "devbox", Crashed: true})
+	if lost.Target != "" || lost.Host != "devbox" || lost.Cause != reconcile.CauseHostLoss || lost.Generation != "2026-11-07T09:00:00Z" {
 		t.Errorf("a lost death's key %+v", lost)
 	}
-	if own.Target != r.task.ID || own.Generation != "a9" || own.Cause != reconcile.CauseCrash {
+	if own.Target != "t3" || own.Generation != "a9" || own.Cause != reconcile.CauseCrash {
 		t.Errorf("a crash's key %+v", own)
+	}
+}
+
+// A dead task in a later priority turn of its plan is held for recovery
+// as one in the first turn is: the turn's starts never redispatch it.
+func TestADeathInALaterPriorityTurnIsHeldToo(t *testing.T) {
+	r := newDeathRigOf(t, recovery.Auto, true, 1, answer{action: recovery.Hold, minutes: 20})
+	other := r.item(t, r.others[0].ID)
+	execute(t, r.c.Service, control.Request{Op: "priority", ID: other.ID, Version: other.Version, Item: control.Item{Priority: "P0"}})
+	dead := r.die(t, r.task, "panic")
+	r.pass(t)
+	if next := r.currentOf(t, r.task.ID); next.ID != dead.ID {
+		t.Fatalf("a later turn dispatched the dead task again: %+v", next)
+	}
+	r.until(t, 4, "recovery holds the task", func() bool { return r.item(t, r.task.ID).Held })
+	if next := r.currentOf(t, r.task.ID); next.ID != dead.ID || len(r.s.read()) != 1 {
+		t.Errorf("after the hold: %+v, %d diagnoses", next, len(r.s.read()))
+	}
+}
+
+// A death notice says recovery chooses only for a death recovery sees: a
+// task's crash, never a planner's death after it wrote tasks.
+func TestADeathNoticeNamesRecoveryOnlyForADeathItSees(t *testing.T) {
+	r := newDeathRig(t, recovery.Auto, true)
+	r.c.reloadPolicy(r.c.Config)
+	if got := r.c.nextAfterDeath(r.plan.ID, control.Attempt{ID: "a9", Upgraded: true, Reason: control.EndVanished}, "legacy", "the work"); got != "legacy" {
+		t.Errorf("a planner's upgrade death after its tasks: %q", got)
+	}
+	if got := r.c.nextAfterDeath(r.task.ID, control.Attempt{ID: "a9", Crashed: true, Reason: control.EndVanished}, "legacy", "the task"); !strings.Contains(got, "recovery chooses how the task goes on") {
+		t.Errorf("a task's crash: %q", got)
 	}
 }

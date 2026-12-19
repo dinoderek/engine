@@ -74,8 +74,11 @@ func TestSawTmuxMarksAHostWideLossOnceAndItsDeathsSkipTheCap(t *testing.T) {
 	if got := hostNotices(st); len(got) != 1 || got[0] != "devbox's tmux restarted; 2 tasks will resume." {
 		t.Fatalf("notices: %q", got)
 	}
-	if st.Hosts["devbox"].TmuxStart != 2000 || !st.Hosts["devbox"].LostAt.Equal(s.now()) {
-		t.Fatalf("saved start %d, loss at %v", st.Hosts["devbox"].TmuxStart, st.Hosts["devbox"].LostAt)
+	if st.Hosts["devbox"].TmuxStart != 2000 {
+		t.Fatalf("saved start %d", st.Hosts["devbox"].TmuxStart)
+	}
+	if a1, a2 := st.Attempts[f.a1], st.Attempts[f.a2]; a1.LostAt.IsZero() || !a1.LostAt.Equal(a2.LostAt) {
+		t.Fatalf("the loss's time on its attempts: %v, %v", a1.LostAt, a2.LostAt)
 	}
 	claimedEnd, err := s.EndDead(f.a1, "gone", "claimed tail")
 	if err != nil {
@@ -179,10 +182,6 @@ func TestSawTmuxWithNoServerEndsEveryAttemptLastSeenLive(t *testing.T) {
 	st, _ := f.s.Store.snapshot()
 	if got := hostNotices(st); len(got) != 1 || !strings.Contains(got[0], "2 tasks will resume") {
 		t.Fatalf("notices: %q", got)
-	}
-	// With no server to read a start from, the loss alone is saved.
-	if h := st.Hosts["devbox"]; h.LostAt.IsZero() || h.TmuxStart != 0 {
-		t.Errorf("host record %+v", h)
 	}
 }
 

@@ -61,9 +61,6 @@ type HostLoad struct {
 	Unreachable string
 	// Status is the host's reply, which the session check reads.
 	Status hostops.Status
-	// LostAt is when the coordinator last settled a host-wide loss there
-	// (control.HostRecord.LostAt).
-	LostAt time.Time
 	// Ready is the host's readiness for each repo, by repo ID; nil when the
 	// coordinator does not probe, and every repo may then be placed.
 	Ready map[string]Readiness

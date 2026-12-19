@@ -148,6 +148,9 @@ type Attempt struct {
 	// (SawTmux). Its death is no crash and no early death: it neither counts
 	// toward DeathCap nor resets it.
 	HostLost bool `json:"host_lost,omitempty"`
+	// LostAt is when that loss was settled: the loss's identity, shared by
+	// every attempt it marked.
+	LostAt time.Time `json:"lost_at,omitzero"`
 	// Upgraded is set when the session's window died while `engine upgrade`
 	// ran (duringUpgrade), which should never happen: an engine bug. Its
 	// death neither counts toward DeathCap nor resets it, and its Tail is

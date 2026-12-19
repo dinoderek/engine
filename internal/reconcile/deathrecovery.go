@@ -44,30 +44,31 @@ type DeathTrigger struct{}
 func (DeathTrigger) Class() recovery.Class { return recovery.Death }
 
 // Observe is every death in v not yet followed by a dispatch: one
-// incident per dead item, and one per host-wide loss for every item lost
-// there. A death stays observed once recovery released its dispatch, so
+// incident per dead item, and one per host-wide loss for every item it
+// ended. A death stays observed once recovery released its dispatch, so
 // its incident stays open until the dispatch happens, but only an
 // unreleased one is held.
 func (DeathTrigger) Observe(v View) []Observation {
 	var out []Observation
-	lost := map[string][]Item{}
-	var hosts []string
+	type loss struct{ host, gen string }
+	lost := map[loss][]Item{}
+	var losses []loss
 	for _, t := range v.items() {
 		if !v.undispatched(t) {
 			continue
 		}
-		h := t.Current.Host
 		if !t.Current.HostLost {
 			out = append(out, v.deathObservation(t))
 			continue
 		}
-		if _, ok := lost[h]; !ok {
-			hosts = append(hosts, h)
+		l := loss{t.Current.Host, LossGeneration(t.Current.LostAt)}
+		if _, ok := lost[l]; !ok {
+			losses = append(losses, l)
 		}
-		lost[h] = append(lost[h], t)
+		lost[l] = append(lost[l], t)
 	}
-	for _, h := range hosts {
-		out = append(out, v.lossObservation(h, lost[h]))
+	for _, l := range losses {
+		out = append(out, v.lossObservation(l.host, l.gen, lost[l]))
 	}
 	return out
 }
@@ -175,19 +176,15 @@ func (v View) nearDeaths(t Item) []string {
 	return out
 }
 
-// lossObservation is host h's host-wide loss, one incident for every item
-// of every view lost there, keyed by when the loss was settled. Its
-// summary is the same in every view, and its references name this view's
-// lost items.
-func (v View) lossObservation(h string, items []Item) Observation {
-	var gen string
-	if hl, ok := v.Fleet.Host(h); ok {
-		gen = LossGeneration(hl.LostAt)
-	}
+// lossObservation is host h's host-wide loss settled at generation gen,
+// one incident for every item of every view it ended. Its summary and
+// references are the same in every view, so a view's items dispatched
+// again are no new evidence; it holds this view's items.
+func (v View) lossObservation(h, gen string, items []Item) Observation {
 	refs := []string{"host:" + h}
 	var holds []string
 	for _, t := range items {
-		refs, holds = append(refs, "item:"+t.ID), append(holds, v.held(t)...)
+		holds = append(holds, v.held(t)...)
 	}
 	summary := fmt.Sprintf("host %s's tmux server was lost (settled %s), ending every session there; a loss counts toward no cap or strike",
 		h, orUnknown(gen))
@@ -204,19 +201,12 @@ func LossGeneration(lostAt time.Time) string {
 	return lostAt.UTC().Format(time.RFC3339)
 }
 
-// inLoss reports whether attempt at was lost in host-wide loss inc: lost
-// on its host, started before the loss and ended after it, so a later
-// loss's attempts are another incident's. An unknown loss time takes
-// every loss on the host.
+// inLoss reports whether attempt at was lost in host-wide loss inc: on
+// its host, settled at its generation, so another loss's attempts are
+// another incident's.
 func inLoss(inc control.Incident, at control.Attempt) bool {
-	if !at.HostLost || at.Host != inc.Host {
-		return false
-	}
-	lost, err := time.Parse(time.RFC3339, inc.Generation)
-	if err != nil {
-		return true
-	}
-	return at.Started.Before(lost.Add(time.Second)) && !at.Ended.Before(lost)
+	return inc.Class == string(recovery.Death) && inc.Cause == CauseHostLoss && at.HostLost && at.Host == inc.Host &&
+		LossGeneration(at.LostAt) == inc.Generation
 }
 
 func orUnknown(s string) string {
