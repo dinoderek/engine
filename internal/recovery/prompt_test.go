@@ -75,6 +75,10 @@ func TestProbesAndTargetKinds(t *testing.T) {
 	if ProbeKind("gh api") != "" || !ActsOn(Wait, HostTarget) || !ActsOn(Wake, ItemTarget) || ActsOn(Wake, HostTarget) || ActsOn(Evacuate, ItemTarget) {
 		t.Error("kinds")
 	}
+	// A resume acts on an item, or on a host for every item its incident holds there.
+	if !ActsOn(Resume, ItemTarget) || !ActsOn(Resume, HostTarget) || ActsOn(Hold, HostTarget) {
+		t.Error("a resume's kinds")
+	}
 	if got := bundle(Merge, auto()).Refs(); !got["incident:i1"] || !got["session:t7"] || got[""] {
 		t.Errorf("refs %v", got)
 	}

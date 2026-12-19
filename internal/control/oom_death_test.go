@@ -51,3 +51,39 @@ func TestAnOOMDeathAfterClaimingCountsAsACrash(t *testing.T) {
 		t.Fatalf("claimed OOM death: %+v", at)
 	}
 }
+
+// EndOOM records the kill and its peak on the attempt, which otherwise
+// ends, and counts, exactly as EndDead ends it; Crashes counts the crashes
+// in a row it ends.
+func TestEndOOMRecordsTheKillAndCountsAsAPlainDeath(t *testing.T) {
+	s := service(t)
+	repo, plan := repoPlan(t, s)
+	task := newTask(t, s, repo.ID, plan.ID)
+	approve(t, s, plan)
+	var crashes []int
+	for range DeathCap {
+		current := call(t, s, op, Request{Op: "get", ID: task.ID}).Item
+		_, out := dispatch(t, s, *current)
+		launched(t, s, out.Attempt.ID)
+		longLived(t, s, out.Attempt.ID)
+		at, err := s.EndOOM(out.Attempt.ID, "killed for running out of memory", "Killed", 2<<30)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !at.OOM || at.MemoryPeak != 2<<30 || !at.Crashed || at.Tail != "Killed" {
+			t.Fatalf("the OOM death: %+v", at)
+		}
+		st, _ := s.Store.snapshot()
+		crashes = append(crashes, Crashes(st.tx(), at))
+	}
+	if crashes[0] != 1 || crashes[1] != 2 || crashes[2] != DeathCap {
+		t.Errorf("crashes in a row: %v", crashes)
+	}
+	if current := call(t, s, op, Request{Op: "get", ID: task.ID}).Item; current.State != "failed" {
+		t.Errorf("the cap's OOM crash left the task %s", current.State)
+	}
+	st, _ := s.Store.snapshot()
+	if n := Crashes(st.tx(), Attempt{ID: "a99", Item: task.ID}); n != 0 {
+		t.Errorf("an attempt that did not crash counts %d", n)
+	}
+}

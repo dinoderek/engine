@@ -148,11 +148,19 @@ type Attempt struct {
 	// (SawTmux). Its death is no crash and no early death: it neither counts
 	// toward DeathCap nor resets it.
 	HostLost bool `json:"host_lost,omitempty"`
+	// LostAt is when that loss was settled: the loss's identity, shared by
+	// every attempt it marked.
+	LostAt time.Time `json:"lost_at,omitzero"`
 	// Upgraded is set when the session's window died while `engine upgrade`
 	// ran (duringUpgrade), which should never happen: an engine bug. Its
 	// death neither counts toward DeathCap nor resets it, and its Tail is
 	// kept for the operator's notice.
 	Upgraded bool `json:"upgraded,omitempty"`
+	// OOM is set when the session's host recorded the kernel's OOM kill in
+	// its scope as its window died (EndOOM); MemoryPeak is then the most
+	// memory the scope held, in bytes, or zero when unknown.
+	OOM        bool  `json:"oom,omitempty"`
+	MemoryPeak int64 `json:"memory_peak,omitempty"`
 	// PaneKey is the public key, in hex, of the run's pane key, which its
 	// prompt hook signs the operator's pane input with.
 	PaneKey string `json:"pane_key,omitempty"`

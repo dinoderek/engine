@@ -98,6 +98,23 @@ type Item struct {
 	// read, so its window may still be there.
 	Strays       []Stray
 	StrayUnknown bool
+	// Crashes counts the crashes in a row that end with the current attempt
+	// (control.Crashes).
+	Crashes int
+	// Revival is recovery's resume, restart or move of the item after its
+	// current attempt's death, from the open death incident about that
+	// death: applied, or proposed in advise mode, which releases the next
+	// dispatch to placement as legacy places it. Zero when it has none
+	// (deathrecovery.go).
+	Revival control.RecoveryAction
+	// Withheld is set while recovery handles the item's next dispatch in
+	// placement's place: placement leaves it, and its slot, to the rest.
+	Withheld bool
+	// Settled is set while the death of the item's current attempt is not
+	// the death class's: once recovery's hold of it took effect, so the
+	// operator's resume returns the item to legacy, which dispatches it;
+	// and while the host class handles an event on its host.
+	Settled bool
 	// ReleaseFailed is the release of the current attempt's session, or of
 	// its kept worktree after its plan's delivery, that keeps failing, nil
 	// when its last release did not fail.
@@ -163,6 +180,10 @@ type Action struct {
 	Thread bool
 	// Tail is the pane log's end an EndAttempt records.
 	Tail string
+	// OOM is an EndAttempt of a window its host says the kernel's OOM
+	// killer ended, with the most memory it held, zero when unknown.
+	OOM        bool
+	MemoryPeak int64
 	// AtLimit is an EndAttempt of a window that died at a usage limit,
 	// resetting at ResetsAt; Probe is set when the attempt tried a host ×
 	// harness already at a limit, so its end tells no one.

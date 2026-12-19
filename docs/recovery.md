@@ -29,7 +29,7 @@ Engine never asks before it resumes a dead task. It asks only when a choice belo
 ### 3. One window or session is lost
 
 - **Detected:** the next successful host read shows the window gone or its command exited.
-- **Engine does:** it applies the vanish rules (`session-signals.md`, "Vanish"). A claimed task resumes on its own branch until repeated deaths fail it, and an unclaimed one gets early-death handling. The deaths that do not count are listed there.
+- **Engine does:** it applies the vanish rules (`session-signals.md`, "Vanish"). A claimed task resumes on its own branch until repeated deaths fail it, and an unclaimed one gets early-death handling. The deaths that do not count are listed there. Outside legacy, recovery first chooses what follows (`recovery-deaths.md`).
 - **Run:**
   1. `engine updates <task>` and `engine attach <task>` to read why it died.
   2. Nothing, for a resumed task. For a `failed` task, fix the cause, then set it back to `todo` with `engine task state <task> --version <n> --state todo`. The dashboard's retry does the same (`dashboard-writes.md`).
@@ -37,7 +37,7 @@ Engine never asks before it resumes a dead task. It asks only when a choice belo
 ### 4. The tmux server dies, or the host reboots
 
 - **Detected:** the first successful read after the host is back. Its tmux start time differs from the one saved, and every window last seen live is gone; or no tmux server runs at all (`session-signals.md`, "Host-wide loss"). Until then, the host is unreachable (7).
-- **Engine does:** it reads this as one host-wide loss, not one death per task, and sends one notice for the host. The attempts it ends resume or return to `todo` without counting toward a cap or strike. Outside legacy, recovery may also pause the host while the loss settles (`recovery-classes.md`, "Host"). A stale `.git/index.lock` in a kept worktree is removed before the resume (`session-start.md`). A `tmux kill-session -t engine` that leaves the server running counts each task's death instead.
+- **Engine does:** it reads this as one host-wide loss, not one death per task, and sends one notice for the host. The attempts it ends resume or return to `todo` without counting toward a cap or strike. Outside legacy, recovery may pause the host, or choose for it as one (`recovery-classes.md`, "Host"; `recovery-deaths.md`). A stale `.git/index.lock` in a kept worktree is removed before the resume (`session-start.md`). A `tmux kill-session -t engine` that leaves the server running counts each task's death instead.
 - **Run:** nothing, if the host comes back. For a planned reboot, see "Planned reboot" below.
 
 ### 5. A session reaches its usage limit
