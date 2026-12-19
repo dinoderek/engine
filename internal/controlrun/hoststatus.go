@@ -104,7 +104,7 @@ func (b *HostBoard) Status() control.HostStatus {
 
 func hostRow(tx *control.Tx, attempts []control.Attempt, h reconcile.HostLoad) control.HostRow {
 	host := tx.Host(h.Name)
-	row := control.HostRow{Name: h.Name, Paused: host.Paused, PauseSubscriptionsOnly: host.PauseSubscriptionsOnly, Windows: []control.HostWindow{}}
+	row := control.HostRow{Name: h.Name, Paused: host.Paused, PausedBy: host.PausedBy(), PauseSubscriptionsOnly: host.PauseSubscriptionsOnly, Windows: []control.HostWindow{}}
 	if h.Unreachable != "" {
 		row.Unreachable = h.Unreachable
 		return row

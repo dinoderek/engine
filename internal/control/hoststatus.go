@@ -13,8 +13,10 @@ type HostStatus struct {
 // carries only its name and why; the rest is unknown.
 type HostRow struct {
 	Name string `json:"name"`
-	// Paused is the operator's pause: the host takes no new session.
-	Paused bool `json:"paused,omitempty"`
+	// Paused is a pause: the host takes no new session. PausedBy says whose
+	// it is, PausedByOperator or PausedByRecovery.
+	Paused   bool   `json:"paused,omitempty"`
+	PausedBy string `json:"paused_by,omitempty"`
 	// PauseSubscriptionsOnly marks a pause that leaves named keys eligible.
 	PauseSubscriptionsOnly bool   `json:"pause_subscriptions_only,omitempty"`
 	Unreachable            string `json:"unreachable,omitempty"`

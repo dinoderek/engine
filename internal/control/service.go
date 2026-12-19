@@ -249,7 +249,7 @@ func (s Service) apply(tx *Tx, a Actor, r Request) (Response, error) {
 		return s.paneInput(tx, a, r)
 	case "upgrade":
 		return s.upgrade(tx, a, r)
-	case "recovery-restart", "recovery-move", "recovery-hold":
+	case "recovery-restart", "recovery-move", "recovery-hold", "recovery-pause", "recovery-unpause":
 		return s.recoveryTransition(tx, a, r)
 	default:
 		return Response{}, problem(400, "unknown operation %q", r.Op)
