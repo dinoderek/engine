@@ -72,3 +72,22 @@ func incidentIDs(incidents []Incident) []string {
 	}
 	return out
 }
+
+// Closes within one second come newest first, whatever digits their times
+// trim.
+func TestRecentIncidentsAreInCloseTimeOrder(t *testing.T) {
+	s := service(t)
+	task, _, at := running(t, s)
+	second := time.Date(2026, 11, 7, 9, 0, 5, 0, time.UTC)
+	var ids []string
+	for i, offset := range []time.Duration{0, 123456789, 300 * time.Millisecond} {
+		s.Now = func() time.Time { return second.Add(offset) }
+		out := call(t, s, coord, Request{Op: "incident-open", Incident: &IncidentRequest{
+			IncidentKey: IncidentKey{Class: "session", Cause: fmt.Sprintf("idle-%d", i), Target: task.ID, Generation: at.ID}}})
+		call(t, s, coord, incidentOp("incident-close", out.Incident.ID, IncidentRequest{Reason: "recovered"}))
+		ids = append(ids, out.Incident.ID)
+	}
+	if got := incidentIDs(status(t, s).Recent); fmt.Sprint(got) != fmt.Sprint([]string{ids[2], ids[1], ids[0]}) {
+		t.Fatalf("recent %v, closed in the order %v", got, ids)
+	}
+}

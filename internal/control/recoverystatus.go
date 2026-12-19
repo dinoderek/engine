@@ -51,8 +51,9 @@ type RecoveryClassPolicy struct {
 }
 
 // closedByTime is the expression the incidents_closed index orders closed
-// incidents by: when each closed.
-const closedByTime = "json_extract(data,'$.closed')"
+// incidents by: when each closed, as a number, since the text a time
+// marshals to trims trailing zeros and so does not sort in time order.
+const closedByTime = "julianday(json_extract(data,'$.closed'))"
 
 // ClosedIncidents are the newest limit closed incidents, the most recently
 // closed first.

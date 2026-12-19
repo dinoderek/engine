@@ -183,7 +183,9 @@ func actionsText(actions []control.RecoveryAction) string {
 }
 
 // budgetText is the rounds and interventions spent on the incident's class
-// and subject, against the policy's limits when it shows them.
+// and subject, against the policy's limits when it shows them. The keys are
+// recovery.MaxDiagnoses and recovery.MaxInterventions, which this package
+// may not import.
 func (t incidentTable) budgetText(inc control.Incident) string {
 	subject := inc.Target
 	if subject == "" {

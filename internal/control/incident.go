@@ -204,7 +204,7 @@ const incidentSchema = `CREATE TABLE IF NOT EXISTS incidents (
  state TEXT NOT NULL, acting TEXT NOT NULL DEFAULT '', acting_host TEXT NOT NULL DEFAULT '', data TEXT NOT NULL);
 CREATE UNIQUE INDEX IF NOT EXISTS incidents_open ON incidents(class, cause, target, host, generation) WHERE state<>'closed';
 CREATE INDEX IF NOT EXISTS incidents_state ON incidents(state);
-CREATE INDEX IF NOT EXISTS incidents_closed ON incidents(state, json_extract(data,'$.closed')) WHERE state='closed';
+CREATE INDEX IF NOT EXISTS incidents_closed ON incidents(state, julianday(json_extract(data,'$.closed'))) WHERE state='closed';
 CREATE INDEX IF NOT EXISTS incidents_parent ON incidents(parent);
 CREATE UNIQUE INDEX IF NOT EXISTS incidents_acting ON incidents(acting) WHERE acting<>'';
 CREATE INDEX IF NOT EXISTS incidents_acting_host ON incidents(acting_host) WHERE acting_host<>'';
