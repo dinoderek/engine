@@ -200,7 +200,7 @@ func TestReviewRecordsSurviveReopenAndRetention(t *testing.T) {
 	}
 }
 
-func TestADatabaseWithoutReviewTablesGainsThemAndKeepsItsRecords(t *testing.T) {
+func TestADatabaseWithoutReviewOrTimelineTablesGainsThemAndKeepsItsRecords(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "control.db")
 	s := Service{Store: openAt(t, path), Now: fixtureNow}
 	task, a, _ := reviewed(t, s)
@@ -209,8 +209,8 @@ func TestADatabaseWithoutReviewTablesGainsThemAndKeepsItsRecords(t *testing.T) {
 	if err := s.Store.Close(); err != nil {
 		t.Fatal(err)
 	}
-	// A current database from before the review tables.
-	rawSQL(t, path, "DROP TABLE reviews; DROP TABLE findings")
+	// A current database from before the review and timeline tables.
+	rawSQL(t, path, "DROP TABLE reviews; DROP TABLE findings; DROP TABLE timeline; DROP TABLE timeline_due")
 	s.Store = openAt(t, path)
 	got := mustSnapshot(t, s)
 	got.store, want.store = nil, nil
@@ -222,6 +222,9 @@ func TestADatabaseWithoutReviewTablesGainsThemAndKeepsItsRecords(t *testing.T) {
 	}
 	if round := call(t, s, a, submitted(task.ID, 1, reviewHead, twoFindings)).Review; len(round.Findings) != 2 {
 		t.Fatalf("a submit on the gained tables: %s", Encode(round))
+	}
+	if n := derive(t, s.Store, task.ID); n == 0 {
+		t.Fatal("nothing derived onto the gained timeline table")
 	}
 }
 

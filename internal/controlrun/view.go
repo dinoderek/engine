@@ -303,6 +303,7 @@ func (c *Coordinator) keepObservations(v reconcile.View) error {
 				continue
 			}
 			item, _ := tx.Item(t.ID)
+			before := at
 			at = kept(at, *t.Session, v.Now, coordinating(tx, item))
 			if _, waiting := v.Fleet.Parked[at.ID]; waiting && t.Merge != nil {
 				if e, ok := tx.QueueEntry(t.ID); ok && e.Phase == control.QueueRefresh && e.Request == t.Merge.ID {
@@ -316,7 +317,10 @@ func (c *Coordinator) keepObservations(v reconcile.View) error {
 				// the operator answers.
 				at.WaitingSince = time.Time{}
 			}
+			control.RecordEndedSpells(tx, before, at, v.Now)
 			tx.PutAttempt(at)
+			// Each pass stores what the task's records give its timeline.
+			control.DeriveTimeline(tx, t.ID)
 		}
 		return nil
 	})

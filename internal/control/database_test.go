@@ -113,6 +113,8 @@ func TestEveryRecordKindSurvivesReopen(t *testing.T) {
 		tx.PutReview(ReviewRound{ID: "v5", Task: "r1", Attempt: "a2", Round: 1, Head: "h", Verdict: VerdictApproved, Finished: pass,
 			Disposition: &ReviewDisposition{Findings: []FindingDisposition{{Finding: "v5.1", Disposition: "deferred", Reason: "later"}}}})
 		tx.PutFinding(Finding{ID: "v5.1", Review: "v5", Task: "r1", BlockFinding: BlockFinding{Classification: FindingOptional, File: "a.go"}})
+		tx.AppendTimeline(TimelineEvent{Task: "r1", Source: "audit", SourceID: "head", At: pass, End: pass.Add(time.Minute), Kind: "audit"})
+		tx.PutGitHubDue(GitHubDue{Task: "r1", Due: pass, Failures: 2})
 	})
 	want, _ := s.snapshot()
 	path := s.path
@@ -125,7 +127,8 @@ func TestEveryRecordKindSurvivesReopen(t *testing.T) {
 	}
 	defer func() { _ = reopened.Close() }()
 	got, err := reopened.snapshot()
-	if err != nil || fingerprint(want) != fingerprint(got) || got.Next != 10 || len(got.Items) != 1 || len(got.Reviews["v5"].Findings) != 1 {
+	if err != nil || fingerprint(want) != fingerprint(got) || got.Next != 10 || len(got.Items) != 1 || len(got.Reviews["v5"].Findings) != 1 ||
+		len(got.Timeline["r1"]) != 1 || got.Due["r1"].Failures != 2 {
 		t.Fatalf("reopen: %+v, want %+v (%v)", got, want, err)
 	}
 	rows, err := reopened.sql("SELECT depends FROM item_deps WHERE item='r1'; SELECT cap FROM item_requires WHERE item='r1'")

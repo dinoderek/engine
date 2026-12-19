@@ -48,7 +48,7 @@ func (s Service) now() time.Time {
 }
 
 // readOps change no record: each runs on a view, beside the others.
-var readOps = []string{"conversion-preview", "get", "list", "plan-view", "updates", "inbox", "attempts", "merge-queue", "session-view", "host-status", "recovery-status", "overview", "plan-detail", "reviews"}
+var readOps = []string{"conversion-preview", "get", "list", "plan-view", "updates", "inbox", "attempts", "merge-queue", "session-view", "host-status", "recovery-status", "overview", "plan-detail", "reviews", "timeline"}
 
 // Execute deduplicates successful writes by actor and caller-supplied request key.
 func (s Service) Execute(a Actor, r Request) (Response, error) {
@@ -200,6 +200,8 @@ func (s Service) apply(tx *Tx, a Actor, r Request) (Response, error) {
 		return s.hostStatus(a)
 	case "review-submit", "review-dispose", "reviews":
 		return s.reviews(tx, a, r)
+	case "timeline":
+		return s.readTimeline(tx, a, r.ID)
 	case "recovery-status":
 		return s.recoveryStatus(tx, a)
 	case "get", "list", "attempts":

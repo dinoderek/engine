@@ -397,6 +397,8 @@ type Response struct {
 	// the reviews read's rounds of a task.
 	Review  *ReviewRound  `json:"review,omitempty"`
 	Reviews []ReviewRound `json:"reviews,omitempty"`
+	// Timeline is the timeline read's task timeline.
+	Timeline *Timeline `json:"timeline,omitempty"`
 }
 
 type receipt struct {

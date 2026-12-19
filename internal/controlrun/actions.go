@@ -239,6 +239,8 @@ func (c *Coordinator) resumeChecked(a reconcile.Action, cfg *hosts.Config, d *re
 		at.ResumedFor = a.ResetsAt
 		at.ResumeAt = c.now()
 		tx.PutAttempt(at)
+		// The resume is on the task's timeline before a later one replaces it.
+		control.DeriveTimeline(tx, current.ID)
 		eligible = true
 		return nil
 	})
