@@ -30,5 +30,5 @@ a fake would assume the behaviour under test.
   value. A real-process test may poll, against a deadline, for another
   process's effect; it never asserts on a duration. One exception: the store's
   performance gate (`internal/control/bench_test.go`) fails an operation over
-  10× its target. Under `-race` it checks answers only; the `coverage` lane
+  10× its target. Under `-race` it checks answers only; the `perf` lane
   enforces the time.

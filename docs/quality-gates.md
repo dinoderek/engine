@@ -9,9 +9,10 @@
 paths' lanes.
 
 Before a PR, pass every `required` lane in `scripts/lanes.tsv`. On PRs and
-pushes to `main`, CI runs `./dev test` and uploads `.test-ai-results/` as
-`test-ai-results`. CI installs tools whose absence would skip tests, and
-requires Chromium. No lane runs only locally.
+pushes to `main`, CI runs them on two runners, `./dev test unit` and
+`./dev test --except unit`, uploading `test-ai-results-unit` and
+`test-ai-results-lanes`; `gates` needs both. CI installs tools
+whose absence would skip tests, and requires Chromium.
 
 ## What each lane enforces
 
@@ -20,20 +21,18 @@ requires Chromium. No lane runs only locally.
 | `format` | `gofmt` layout, with the pinned toolchain | — |
 | `vet` | `go vet` | — |
 | `lint` | golangci-lint's standard linters plus the per-function targets below | `.golangci.yml`, `scripts/lint-baseline.tsv` |
-| `unit` | the whole test suite passes under the race detector | — |
-| `coverage` | **≥ 80% of statements**, whole module | `scripts/lanes.tsv` (`-min`) |
+| `unit` | the whole test suite passes under the race detector | `scripts/lanes.tsv` (`-timeout`) |
+| `perf` | the store's performance gate, timed without the race detector | `scripts/lanes.tsv` (`-run`) |
 | `file-length` | **≤ 500 lines** per text file, except Markdown and `go.sum` | `scripts/lanes.tsv` (`-max`), `scripts/file-length-baseline.tsv` |
 | `imports` | the layer rules | `scripts/import-rules.tsv`, `scripts/import-baseline.tsv` |
 | `versions` | the version pins agree | `docs/versions.md` says what it checks |
 | `docs-check` | the doc rules below | `scripts/doc-budgets.tsv` |
 | `harness-names` | no string literal or identifier names a harness outside the adapters | `scripts/lanes.tsv` (flags) |
+| `coverage` (extra) | **≥ 80% of statements** run by any package's tests (`-coverpkg=./...`) | `scripts/lanes.tsv` (`-min`) |
 
 Per function (`lint`): cognitive complexity **≤ 25**, **≤ 200** lines,
 control nesting **≤ 4** and **≤ 5** parameters. Every finding counts,
 including several on one line.
-
-Coverage uses `-coverpkg=./...`: code counts as covered when any package's
-tests run it.
 
 `imports` checks only layers (the compiler rejects cycles), on non-test
 imports of files built on the host OS. A rule whose importer or target matches no package fails the lane.

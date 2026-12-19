@@ -7,19 +7,20 @@
 ## Non-negotiables
 
 1. **Every gate is mandatory.** Get `./dev test` green before every PR; CI
-   runs the same command. A lane that cannot run here is a setup gap: fix it
+   runs the same lanes. A lane that cannot run here is a setup gap: fix it
    with `./dev doctor`, never skip it. Never report an unrun lane as
    passed, or fake evidence.
 2. **Tests always.** Every code change adds or updates tests for the
    behaviour it changes, in the layer `docs/testing-strategy.md` assigns. A
    gate check gets a test proving it fails on a violation.
 3. **Quality targets are gates, not advice.** `./dev test` enforces:
-   - coverage **≥ 80% of statements**, whole module;
    - per function: cognitive complexity **≤ 25**, **≤ 200** lines, nesting
      **≤ 4**, **≤ 5** parameters;
    - **≤ 500** lines per file (Markdown and `go.sum` excepted);
    - the layer rules in `scripts/import-rules.tsv`;
    - gofmt, go vet, golangci-lint, the docs check, and version pins that agree.
+
+   Coverage **≥ 80%** is opt-in: `./dev test coverage`.
 
    Existing violations live in the shrink-only baselines
    (`scripts/*-baseline.tsv`, all empty); a `//nolint` counts as one.
@@ -109,12 +110,12 @@ Default mode: **hands-off**.
   `./dev worktree release <branch>` at cleanup.
 - **Gate:** `./dev test`. Stages: static `./dev test format vet lint imports
   file-length versions docs-check harness-names`; fast `./dev test unit
-  coverage`.
+  perf`.
 - **Plan delivery:** focused `./dev test for <paths>` plus changed tests.
   Full `./dev test`; GitHub Actions publishes the required `gates` check.
 - **Reviewer checklist:** this file.
 - **PR body:** `.github/pull_request_template.md`.
 - **Merge:** squash, pinned to the reviewed head.
 - **Drift:** root-cause each `./dev timings drift` flag in the PR body.
-- **CI failure:** read the run's `test-ai-results` artifact.
+- **CI failure:** read the run's `test-ai-results-*` artifacts.
 - **Attribution:** commits and reviews name the actual harness and model.

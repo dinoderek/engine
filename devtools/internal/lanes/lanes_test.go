@@ -72,6 +72,20 @@ func TestSelect(t *testing.T) {
 	}
 }
 
+func TestExcept(t *testing.T) {
+	lanes, _ := Parse(registry)
+	rest, err := Except(lanes, []string{"docs"})
+	if err != nil || names(rest) != "format,ci" {
+		t.Errorf("except docs = %s, %v", names(rest), err)
+	}
+	if rest, _ := Except(lanes, []string{"slow"}); names(rest) != "format,docs,ci" {
+		t.Errorf("except an extra lane = %s", names(rest))
+	}
+	if _, err := Except(lanes, []string{"nope"}); err == nil || !strings.Contains(err.Error(), `"nope"`) {
+		t.Errorf("unknown lane: err = %v", err)
+	}
+}
+
 func TestFor(t *testing.T) {
 	lanes, _ := Parse(registry)
 	tests := []struct {

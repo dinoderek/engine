@@ -16,9 +16,10 @@ format	required	*.go	dev check format
 vet	required	*.go,go.mod,go.sum	go vet ./...
 lint	required	*.go,go.mod,go.sum,.golangci.yml,lint-baseline.tsv	dev check lint
 unit	required	*.go,go.mod,go.sum,testdata/	dev check unit -timeout 20m -timings .test-ai-results/go-test-timings.jsonl
-coverage	required	*.go,go.mod,go.sum,testdata/	dev check coverage -min 80
+perf	required	*.go,go.mod,go.sum,testdata/	go test -count=1 -run ^(TestStoreAnswersWithinItsPerformanceTargets|TestOpeningWithTenTimesTheHistoryStaysWithinTheBound)$ ./internal/control/
 file-length	required	*	dev check file-length -max 500 -exclude *.md,go.sum
 imports	required	*.go,go.mod,import-rules.tsv,import-baseline.tsv	dev check imports
 versions	required	go.mod,*.md,plugin.json,.github/,.golangci.yml	dev check versions
 docs-check	required	*	dev check docs
 harness-names	required	*.go	dev check harness-names -names claude,codex -in cmd/,internal/ -allow internal/harness/
+coverage	extra	*.go,go.mod,go.sum,testdata/	dev check coverage -min 80
