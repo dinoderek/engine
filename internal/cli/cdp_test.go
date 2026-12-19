@@ -87,6 +87,8 @@ type cdpMessage struct {
 // extra are more browser flags, such as host resolver rules.
 func launchBrowser(t *testing.T, path string, extra ...string) *browser {
 	t.Helper()
+	browserSlots <- struct{}{}
+	t.Cleanup(func() { <-browserSlots })
 	toBrowser, fromTest, err := os.Pipe()
 	if err != nil {
 		t.Fatal(err)
@@ -120,6 +122,11 @@ func launchBrowser(t *testing.T, path string, extra ...string) *browser {
 	b.attach()
 	return b
 }
+
+// browserSlots caps the browsers the package's parallel tests run at once,
+// so a small runner is not starved: a test holds a slot from its launch until
+// its browser has closed.
+var browserSlots = make(chan struct{}, 2)
 
 // userNamespaceRestriction is where Ubuntu 23.10 and later say whether
 // AppArmor forbids the unprivileged user namespaces Chromium sandboxes with.
@@ -161,7 +168,8 @@ func (b *browser) read(r io.ReadCloser) {
 	for {
 		raw, err := in.ReadBytes(0)
 		if err != nil {
-			b.fail(fmt.Errorf("browser pipe closed: %w", err))
+			out := b.stderr.String()
+			b.fail(fmt.Errorf("browser pipe closed: %w; the browser's output ends: %s", err, out[max(0, len(out)-2000):]))
 			return
 		}
 		var m cdpMessage
