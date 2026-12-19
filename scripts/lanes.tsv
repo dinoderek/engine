@@ -15,7 +15,7 @@
 format	required	*.go	dev check format
 vet	required	*.go,go.mod,go.sum	go vet ./...
 lint	required	*.go,go.mod,go.sum,.golangci.yml,lint-baseline.tsv	dev check lint
-unit	required	*.go,go.mod,go.sum,testdata/	go test -race -count=1 -timeout 20m ./...
+unit	required	*.go,go.mod,go.sum,testdata/	dev check unit -timeout 20m -timings .test-ai-results/go-test-timings.jsonl
 perf	required	*.go,go.mod,go.sum,testdata/	go test -count=1 -run ^(TestStoreAnswersWithinItsPerformanceTargets|TestOpeningWithTenTimesTheHistoryStaysWithinTheBound)$ ./internal/control/
 file-length	required	*	dev check file-length -max 500 -exclude *.md,go.sum
 imports	required	*.go,go.mod,import-rules.tsv,import-baseline.tsv	dev check imports

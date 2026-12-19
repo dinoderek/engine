@@ -17,8 +17,7 @@
    - per function: cognitive complexity **≤ 25**, **≤ 200** lines, nesting
      **≤ 4**, **≤ 5** parameters;
    - **≤ 500** lines per file (Markdown and `go.sum` excepted);
-   - the layer rules in `scripts/import-rules.tsv` (the compiler forbids
-     cycles);
+   - the layer rules in `scripts/import-rules.tsv`;
    - gofmt, go vet, golangci-lint, the docs check, and version pins that agree.
 
    Coverage (**≥ 80%**) is the `extra` lane `./dev test coverage`, outside
@@ -41,8 +40,6 @@
 
 ## Always load
 
-Read at session start:
-
 - `docs/project-brief.md`: what engine is, its state, scope and stack.
 - `docs/architecture.md`: components, layers and binding decisions.
 - `docs/project-structure.md`: where everything lives and where new code goes.
@@ -57,8 +54,9 @@ Read at session start:
 | changes phases, roles, states or protocol principles | `docs/execution-protocol.md` |
 | changes dispatch, recovery, merges, the merge queue or host ops | `docs/coordinator.md` |
 | changes the `[recovery]` policy, the recovery loop, a recovery class, its incidents or budgets, or `engine recovery status` | `docs/recovery-policy.md`; for what a class does, `docs/recovery-classes.md` (cleanup: `docs/recovery-cleanup.md`; death: `docs/recovery-deaths.md`); for decision points and legacy handling, `docs/recovery-inventory.md`; for a diagnosis, `docs/recovery-diagnosis.md` |
+| changes gate timings or `./dev timings` | `docs/gate-timings.md` |
 | changes review records or `engine review` | `docs/review-records.md`; for metrics or exports, `docs/review-metrics.md` |
-| changes the task timeline, its events, phases or GitHub fetch | `docs/task-timeline.md` |
+| changes the task timeline, events, phases, GitHub fetch or archive | `docs/task-timeline.md`; archive `docs/run-archive.md` |
 | changes a failure's response, the recovery commands, a planned reboot or an upgrade's runbook | `docs/recovery.md` |
 | changes how the coordinator reads a session's liveness, stalls, early deaths or limit recovery | `docs/session-signals.md` |
 | changes Telegram alerts, callbacks, bot setup or the server watcher | `docs/telegram.md` |
@@ -77,7 +75,7 @@ Read at session start:
 | changes a harness launch line or tier, or the rules for them | `docs/launch-lines.md` |
 | changes how engine drives tmux: windows, scopes, typing, working directory | `docs/tmux.md` |
 | changes a host's PATH prefix, the readiness probe or its notes | `docs/readiness.md` |
-| changes what is recorded about runs or where it is stored | `docs/telemetry.md` |
+| changes what is recorded about sessions or where it is stored | `docs/telemetry.md` |
 | sets up GitHub access, notifications, harness sign-in or a host | `docs/operator-setup.md` |
 | changes what a target repo must provide, or the shape of this file or the doc rules | `docs/project-context.md` |
 | changes a Go, tool or Action version, or handles a Dependabot PR | `docs/versions.md` |
@@ -107,7 +105,7 @@ place per fact and keeping docs true: those are yours and the reviewer's.
 ## Workflow
 
 Build a task with the `build` skill (`plugins/engine/skills/build/SKILL.md`).
-Default mode: **hands-off**. A build naming no mode merges on green.
+Default mode: **hands-off**.
 
 - **Worktree:** `./dev worktree create <type>/<topic>` from the main checkout;
   `./dev worktree release <branch>` at cleanup.
@@ -119,5 +117,6 @@ Default mode: **hands-off**. A build naming no mode merges on green.
 - **Reviewer checklist:** this file.
 - **PR body:** `.github/pull_request_template.md`.
 - **Merge:** squash, pinned to the reviewed head.
+- **Drift:** root-cause each `./dev timings drift` flag in the PR body.
 - **CI failure:** read the run's `test-ai-results-*` artifacts.
 - **Attribution:** commits and reviews name the actual harness and model.

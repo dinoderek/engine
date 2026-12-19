@@ -125,8 +125,9 @@ func TestRunWritesEveryLaneWithoutFailFast(t *testing.T) {
 		{Name: "missing", Command: []string{"no-such-binary-anywhere"}},
 	}
 	var out bytes.Buffer
-	if code := Run(lanes, root, "go", &out); code != 1 {
-		t.Errorf("exit code %d, want 1", code)
+	results, code := Run(lanes, root, "go", &out)
+	if code != 1 || len(results) != len(lanes) {
+		t.Errorf("exit code %d, want 1; %d results for %d lanes", code, len(results), len(lanes))
 	}
 	summary := out.String()
 	for _, want := range []string{"- FAIL fails", "- PASS passes", "- PASS self", "- FAIL missing", "Overall: FAIL"} {
@@ -143,7 +144,7 @@ func TestRunWritesEveryLaneWithoutFailFast(t *testing.T) {
 	}
 
 	out.Reset()
-	if code := Run(lanes[1:2], root, "go", &out); code != 0 {
+	if results, code := Run(lanes[1:2], root, "go", &out); code != 0 || results[0].CPU <= 0 {
 		t.Errorf("passing run: exit code %d\n%s", code, out.String())
 	}
 	if _, err := os.Stat(filepath.Join(root, Results, "fails.txt")); !os.IsNotExist(err) {

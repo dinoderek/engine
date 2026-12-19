@@ -8,7 +8,7 @@
 | --- | --- |
 | `cmd/engine/`, `internal/` | the entrypoint and product packages, one per component or command (`internal/cli` dispatches) |
 | `internal/harness/` | the `Adapter` interface and one package per harness; `registry/` is the only importer of an adapter; `harnesstest/` holds the adapter contract and a fake |
-| `devtools/cmd/dev/`, `devtools/internal/`, `dev` | `./dev`: the main package; the verbs, lane runner, lane checks, baselines and helpers; the shell entrypoint |
+| `devtools/cmd/dev/`, `devtools/internal/`, `dev` | `./dev`: the main package; the verbs, lane runner, lane checks, gate timings, baselines and helpers; the shell entrypoint |
 | `scripts/` | registries: lanes, import rules, doc budgets and baselines |
 | `docs/`, `design/` | the persistent docs; ephemeral drafts, never cited |
 | `plugins/engine/` | the plugin: skills, Claude hooks in `plugins/engine/hooks/hooks.json`, Codex manifest and hooks in `plugins/engine/.codex-plugin/plugin.json` |

@@ -204,6 +204,7 @@ func (s Service) reserveAttempt(tx *Tx, a Actor, r Request, item Item) (Response
 	secret := Secret()
 	tx.PutCredential(digest([]byte(secret)), Actor{Name: id, Role: "worker", Attempt: id})
 	tx.PutAttempt(at)
+	archiveDue(tx, item, at)
 	item.Attempt = id
 	item.Version++
 	// A resume of a task in the merge queue stays in-review, keeping its

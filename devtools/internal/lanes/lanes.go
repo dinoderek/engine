@@ -173,20 +173,22 @@ type Result struct {
 	Lane    Lane
 	Code    int
 	Elapsed time.Duration
+	CPU     time.Duration // user and system time of the lane's process and the children it waited for
 }
 
 // Run runs lanes in parallel from root, replaces the results directory with
-// one <lane>.txt per lane and summary.md, prints the summary and returns 0 only if every lane
-// passed. self is the path of this tool, which a leading "dev" runs.
-func Run(lanes []Lane, root, self string, out io.Writer) int {
+// one <lane>.txt per lane and summary.md, prints the summary and returns each
+// lane's result and 0 only if every lane passed. self is the path of this
+// tool, which a leading "dev" runs.
+func Run(lanes []Lane, root, self string, out io.Writer) ([]Result, int) {
 	dir := filepath.Join(root, Results)
 	if err := os.RemoveAll(dir); err != nil {
 		fmt.Fprintln(out, err)
-		return 1
+		return nil, 1
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		fmt.Fprintln(out, err)
-		return 1
+		return nil, 1
 	}
 	started := time.Now().UTC()
 	results := make([]Result, len(lanes))
@@ -202,15 +204,15 @@ func Run(lanes []Lane, root, self string, out io.Writer) int {
 	summary := Summary(results, started)
 	if err := os.WriteFile(filepath.Join(dir, "summary.md"), []byte(summary), 0o644); err != nil {
 		fmt.Fprintln(out, err)
-		return 1
+		return results, 1
 	}
 	fmt.Fprint(out, summary)
 	for _, r := range results {
 		if r.Code != 0 {
-			return 1
+			return results, 1
 		}
 	}
-	return 0
+	return results, 0
 }
 
 func runLane(l Lane, root, self, dir string) Result {
@@ -234,6 +236,10 @@ func runLane(l Lane, root, self, dir string) Result {
 		}
 	}
 	elapsed := time.Since(start)
+	var cpu time.Duration
+	if cmd.ProcessState != nil {
+		cpu = cmd.ProcessState.UserTime() + cmd.ProcessState.SystemTime()
+	}
 	header := fmt.Sprintf("# lane: %s\n# command: %s\n# exit: %d\n# seconds: %.1f\n\n",
 		l.Name, strings.Join(l.Command, " "), code, elapsed.Seconds())
 	if len(output) == 0 {
@@ -242,7 +248,7 @@ func runLane(l Lane, root, self, dir string) Result {
 	if err := os.WriteFile(filepath.Join(dir, l.Name+".txt"), append([]byte(header), output...), 0o644); err != nil {
 		code = 1
 	}
-	return Result{Lane: l, Code: code, Elapsed: elapsed}
+	return Result{Lane: l, Code: code, Elapsed: elapsed, CPU: cpu}
 }
 
 // Summary renders summary.md: one PASS or FAIL line per lane and an overall

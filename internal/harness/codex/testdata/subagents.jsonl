@@ -1,0 +1,7 @@
+{"timestamp":"2026-12-18T18:42:27.831Z","type":"session_meta","payload":{"id":"s1"}}
+{"timestamp":"2026-12-18T18:44:16.750Z","type":"response_item","payload":{"type":"function_call","name":"spawn_agent","namespace":"collaboration","arguments":"{\"task_name\":\"review\",\"model\":\"m\",\"message\":\"x\"}","call_id":"call_1"}}
+{"timestamp":"2026-12-18T18:44:17.000Z","type":"response_item","payload":{"type":"function_call","name":"exec","arguments":"{}","call_id":"call_2"}}
+{"timestamp":"2026-12-18T18:44:30.000Z","type":"response_item","payload":{"type":"agent_message","author":"/root/review","recipient":"/root","content":[{"type":"input_text","text":"Message Type: PROGRESS\nworking"}]}}
+{"timestamp":"2026-12-18T18:45:03.653Z","type":"response_item","payload":{"type":"agent_message","author":"/root/review","recipient":"/root","content":[{"type":"input_text","text":"Message Type: FINAL_ANSWER\nTask name: /root\nPayload:\nVerdict: APPROVED"}]}}
+garbage
+{"timestamp":"2026-12-18T18:50:00.000Z","type":"response_item","payload":{"type":"function_call","name":"spawn_agent","arguments":"{\"task_name\":\"review\"}","call_id":"call_3"}}

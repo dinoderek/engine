@@ -205,3 +205,31 @@ func Lookup(a Adapters, name string) (Adapter, error) {
 	}
 	return nil, fmt.Errorf("unknown harness %q: want %s", name, strings.Join(names, " or "))
 }
+
+// SubagentReader is an adapter that reads the subagents a session started
+// from its transcript, for the run summary and the run archive.
+type SubagentReader interface {
+	// Subagents are the subagents the session whose transcript is at path
+	// started, in the order it started them. A transcript it cannot read is
+	// an error; a line it cannot parse is skipped.
+	Subagents(transcript string) ([]Subagent, error)
+}
+
+// MaxSubagentPrompt bounds a Subagent's Prompt.
+const MaxSubagentPrompt = 4096
+
+// Subagent is one subagent a session started.
+type Subagent struct {
+	// ID is the harness's own name for the call; Name is what the session
+	// called the subagent, such as its description or task name.
+	ID, Name string
+	// Prompt is the start of what the session asked of it, when the
+	// harness records it in the clear (MaxSubagentPrompt bytes at most).
+	Prompt string
+	// Started is when the session started it, and Returned when its result
+	// reached the session, or zero while it has not.
+	Started, Returned time.Time
+	// Transcript is the path of the subagent's own transcript, when the
+	// harness keeps one the session's transcript names.
+	Transcript string
+}
