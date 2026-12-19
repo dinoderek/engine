@@ -25,12 +25,16 @@ func (c *Coordinator) sawTmux(f reconcile.Fleet) {
 // recovery's death class handles it in place of their resume, for the
 // host's notice; empty when they simply resume.
 func (c *Coordinator) afterLoss(host string) string {
+	mode := c.RecoveryPolicy().Class(recovery.Death).Mode
+	if c.recoveryClass(string(recovery.Death)) == nil || mode != recovery.Auto && mode != recovery.Advise {
+		return ""
+	}
 	handled := false
 	k := control.IncidentKey{Class: string(recovery.Death), Cause: reconcile.CauseHostLoss, Host: host}
 	if err := read(c.Service.Store, func(tx *control.Tx) error { handled = !c.hostTakesLoss(tx, host) && c.recovers(tx, k); return nil }); err != nil || !handled {
 		return ""
 	}
-	if c.RecoveryPolicy().Class(recovery.Death).Mode == recovery.Advise {
+	if mode == recovery.Advise {
 		return "they resume after recovery's advice (engine recovery status)"
 	}
 	return "recovery chooses how they go on (engine recovery status)"

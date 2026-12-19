@@ -16,6 +16,7 @@ import (
 // In legacy, a first early death is recorded and the task dispatched again
 // at once, as before: no incident, no diagnosis, the usual notice.
 func TestALegacyEarlyDeathIsDispatchedAgainAsBefore(t *testing.T) {
+	t.Parallel()
 	r := newDeathRig(t, recovery.Legacy, false, answer{action: recovery.Hold})
 	dead := r.die(t, r.task, "claude: crashed")
 	if dead.Reason != control.EndEarlyDeath || !dead.Early {
@@ -37,6 +38,7 @@ func TestALegacyEarlyDeathIsDispatchedAgainAsBefore(t *testing.T) {
 // diagnosed before anything is dispatched; the diagnosis's resume releases
 // the dispatch, and the replacement's claim verifies it.
 func TestAnAutoEarlyDeathIsDiagnosedBeforeItIsDispatchedAgain(t *testing.T) {
+	t.Parallel()
 	r := newDeathRig(t, recovery.Auto, false, answer{action: recovery.Resume, minutes: 20})
 	dead := r.die(t, r.task, "claude: crashed")
 	if dead.Reason != control.EndEarlyDeath || !dead.Early || r.item(t, r.task.ID).State != "todo" {
@@ -76,6 +78,7 @@ func TestAnAutoEarlyDeathIsDiagnosedBeforeItIsDispatchedAgain(t *testing.T) {
 // count carries across replacements: a crash's resume is verified only by
 // its replacement's claim.
 func TestRepeatedCrashesBackOffThenHold(t *testing.T) {
+	t.Parallel()
 	r := newDeathRig(t, recovery.Auto, true,
 		answer{action: recovery.Resume, minutes: 20}, answer{action: recovery.Wait, minutes: 10}, answer{action: recovery.Hold, minutes: 20})
 	first := r.die(t, r.task, "panic: one")
@@ -116,6 +119,7 @@ func TestRepeatedCrashesBackOffThenHold(t *testing.T) {
 // The crash that makes control.DeathCap in a row still fails the task, in
 // auto as in legacy: it is the cap's, never recovery's.
 func TestTheCrashCapStillFailsTheTask(t *testing.T) {
+	t.Parallel()
 	r := newDeathRig(t, recovery.Auto, true, answer{action: recovery.Resume, minutes: 20})
 	r.h.status.FreeSlots = control.DeathCap + 1
 	var last control.Attempt
@@ -141,6 +145,7 @@ func TestTheCrashCapStillFailsTheTask(t *testing.T) {
 // After an OOM kill, a move goes to the other host with the most memory
 // available.
 func TestAnOOMDeathMovesToTheHostWithMoreMemory(t *testing.T) {
+	t.Parallel()
 	r := newDeathRig(t, recovery.Auto, true, answer{action: recovery.Move, minutes: 20})
 	small := r.addHost("mac", 2<<30)
 	large := r.addHost("zeus", 64<<30)
@@ -171,6 +176,7 @@ func TestAnOOMDeathMovesToTheHostWithMoreMemory(t *testing.T) {
 // A host-wide loss is one incident for its host, not one per task; its
 // resume dispatches every task lost there again, uncounted.
 func TestAHostWideLossIsOneIncidentAndResumesUncounted(t *testing.T) {
+	t.Parallel()
 	r := newDeathRigOf(t, recovery.Auto, true, 1, answer{action: recovery.Resume, kind: recovery.HostTarget, minutes: 20})
 	other := r.others[0]
 	lost := map[string]string{r.task.ID: r.currentOf(t, r.task.ID).ID, other.ID: r.currentOf(t, other.ID).ID}
@@ -210,6 +216,7 @@ func TestAHostWideLossIsOneIncidentAndResumesUncounted(t *testing.T) {
 // A death during an upgrade keeps its engine-bug notice; recovery then
 // diagnoses it as its own cause.
 func TestAnUpgradeDeathKeepsItsEngineBugNotice(t *testing.T) {
+	t.Parallel()
 	r := newDeathRig(t, recovery.Auto, true, answer{action: recovery.Resume, minutes: 20})
 	execute(t, r.c.Service, control.Request{Op: "upgrade", State: control.UpgradeStart})
 	dead := r.die(t, r.task, "panic: the plugin moved")
@@ -230,6 +237,7 @@ func TestAnUpgradeDeathKeepsItsEngineBugNotice(t *testing.T) {
 // once it has recommended a hold, the task is dispatched as legacy
 // dispatches it, and nothing holds it.
 func TestAnAdvisedDeathRecommendsAndMutatesNothing(t *testing.T) {
+	t.Parallel()
 	r := newDeathRig(t, recovery.Advise, true, answer{action: recovery.Hold, minutes: 20})
 	dead := r.die(t, r.task, "panic")
 	before := r.item(t, r.task.ID)
@@ -251,6 +259,7 @@ func TestAnAdvisedDeathRecommendsAndMutatesNothing(t *testing.T) {
 // A planner that dies without writing a task is diagnosed before a new one
 // starts, and the second such death still stops the plan's coordination.
 func TestAPlannerDeathIsDiagnosedAndItsCapStillStopsCoordination(t *testing.T) {
+	t.Parallel()
 	c, h, plan := plannerSetup(t)
 	s := &script{answers: []answer{{action: recovery.Restart, minutes: 20}}}
 	d := &diagHost{host: h, answer: s.answer}
@@ -286,6 +295,7 @@ func TestAPlannerDeathIsDiagnosedAndItsCapStillStopsCoordination(t *testing.T) {
 // round while it waits, past the advice's next check, and the dispatch
 // follows once a slot frees.
 func TestAnAdvisedDeathWaitingForASlotIsDiagnosedOnce(t *testing.T) {
+	t.Parallel()
 	r := newDeathRig(t, recovery.Advise, true, answer{action: recovery.Resume, minutes: 5})
 	dead := r.die(t, r.task, "panic")
 	r.h.status.FreeSlots, r.h.status.FreeHeavySlots = 0, 0
@@ -314,6 +324,7 @@ func TestAnAdvisedDeathWaitingForASlotIsDiagnosedOnce(t *testing.T) {
 // round ends: advise never keeps a death from legacy past its advice, and
 // the death's notice says the dispatch waits for that advice.
 func TestAnAdvisedWaitReleasesTheDispatchOnceItsRoundEnds(t *testing.T) {
+	t.Parallel()
 	r := newDeathRig(t, recovery.Advise, true, answer{action: recovery.Wait, minutes: 30})
 	dead := r.die(t, r.task, "panic")
 	if notes := taskNotices(r.c, r.task); len(notes) != 1 || !strings.Contains(notes[0], "dispatched again as a resume, after recovery's advice") {
@@ -329,6 +340,7 @@ func TestAnAdvisedWaitReleasesTheDispatchOnceItsRoundEnds(t *testing.T) {
 // again, is no new evidence for the other, whose wait stands until its
 // next check.
 func TestAReleasedNearDeathDoesNotCutAnotherDeathsWaitShort(t *testing.T) {
+	t.Parallel()
 	r := newDeathRigOf(t, recovery.Auto, true, 1)
 	other := r.others[0]
 	r.s.targets = map[string]answer{r.task.ID: {action: recovery.Resume, minutes: 30}, other.ID: {action: recovery.Wait, minutes: 30}}
@@ -350,6 +362,7 @@ func TestAReleasedNearDeathDoesNotCutAnotherDeathsWaitShort(t *testing.T) {
 // Once a task's rounds are spent, its next death is left to legacy, and
 // its notice says what legacy does next, not that recovery chooses.
 func TestADeathOnASpentSubjectIsToldAsLegacy(t *testing.T) {
+	t.Parallel()
 	r := newDeathRig(t, recovery.Auto, true, answer{action: recovery.Wait, minutes: 1})
 	r.policy(recovery.Settings{Mode: recovery.Auto, Limits: map[string]int{recovery.MaxDiagnoses: 1}})
 	first := r.die(t, r.task, "panic")
@@ -368,6 +381,7 @@ func TestADeathOnASpentSubjectIsToldAsLegacy(t *testing.T) {
 // A released restart pins its placement only while the death class is
 // not legacy: from the pass it turns legacy, placement is legacy's.
 func TestARevivalIsReadOnlyOutsideLegacy(t *testing.T) {
+	t.Parallel()
 	r := newDeathRig(t, recovery.Auto, true, answer{action: recovery.Restart, minutes: 20})
 	r.die(t, r.task, "panic")
 	r.until(t, 4, "the restart is applied", func() bool {
@@ -402,6 +416,7 @@ func TestARevivalIsReadOnlyOutsideLegacy(t *testing.T) {
 // A death in a host-wide loss is its host's loss's incident, keyed by when
 // the loss was settled; any other is the attempt's own.
 func TestADeathsKeyIsItsLossOrItsAttempt(t *testing.T) {
+	t.Parallel()
 	lostAt := time.Date(2026, 11, 7, 9, 0, 0, 0, time.UTC)
 	lost := reconcile.DeathKey("t3", control.Attempt{ID: "a9", Host: "devbox", HostLost: true, LostAt: lostAt, Upgraded: true})
 	own := reconcile.DeathKey("t3", control.Attempt{ID: "a9", Host: "devbox", Crashed: true})
@@ -416,6 +431,7 @@ func TestADeathsKeyIsItsLossOrItsAttempt(t *testing.T) {
 // A dead task in a later priority turn of its plan is held for recovery
 // as one in the first turn is: the turn's starts never redispatch it.
 func TestADeathInALaterPriorityTurnIsHeldToo(t *testing.T) {
+	t.Parallel()
 	r := newDeathRigOf(t, recovery.Auto, true, 1, answer{action: recovery.Hold, minutes: 20})
 	other := r.item(t, r.others[0].ID)
 	execute(t, r.c.Service, control.Request{Op: "priority", ID: other.ID, Version: other.Version, Item: control.Item{Priority: "P0"}})
@@ -433,6 +449,7 @@ func TestADeathInALaterPriorityTurnIsHeldToo(t *testing.T) {
 // A death notice says recovery chooses only for a death recovery sees: a
 // task's crash, never a planner's death after it wrote tasks.
 func TestADeathNoticeNamesRecoveryOnlyForADeathItSees(t *testing.T) {
+	t.Parallel()
 	r := newDeathRig(t, recovery.Auto, true)
 	r.c.reloadPolicy(r.c.Config)
 	if got := r.c.nextAfterDeath(r.plan.ID, control.Attempt{ID: "a9", Upgraded: true, Reason: control.EndVanished}, "legacy", "the work"); got != "legacy" {
@@ -446,6 +463,7 @@ func TestADeathNoticeNamesRecoveryOnlyForADeathItSees(t *testing.T) {
 // While recovery handles a death, the dead task is withheld from placement,
 // so its slot goes to other tasks; legacy places it as before.
 func TestAHeldDeathIsWithheldFromPlacement(t *testing.T) {
+	t.Parallel()
 	r := newDeathRig(t, recovery.Auto, true, answer{action: recovery.Wait, minutes: 30})
 	r.die(t, r.task, "panic")
 	r.pass(t)

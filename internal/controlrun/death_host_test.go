@@ -32,6 +32,7 @@ func (r *deathRig) deathIncidents(t *testing.T) []control.Incident {
 // opens nothing, and the lost tasks resume uncounted as in legacy, off
 // the host recovery paused.
 func TestAHostWideLossTheHostClassHandlesIsLegacys(t *testing.T) {
+	t.Parallel()
 	r := newDeathRigOf(t, recovery.Auto, true, 1, answer{action: recovery.Resume, kind: recovery.HostTarget, minutes: 20})
 	r.allClasses(answer{action: recovery.Pause, kind: recovery.HostTarget, minutes: 20})
 	spare := r.addHost("spare", 8<<30)
@@ -63,6 +64,7 @@ func TestAHostWideLossTheHostClassHandlesIsLegacys(t *testing.T) {
 // death: both tasks are dispatched again as in legacy, and the second
 // death's notice says so.
 func TestABurstTheHostClassHandlesHoldsNoDeath(t *testing.T) {
+	t.Parallel()
 	r := newDeathRigOf(t, recovery.Advise, true, 1, answer{action: recovery.Wait, minutes: 20})
 	r.allClasses(answer{action: recovery.Wait, kind: recovery.HostTarget, minutes: 20})
 	first := r.die(t, r.task, "panic: one")

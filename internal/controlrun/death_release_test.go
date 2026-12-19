@@ -11,6 +11,7 @@ import (
 // A release whose replacement dies before it claims fails at once, not at
 // its next check: the new death's own decision is carried out.
 func TestAReleaseWhoseReplacementDiesUnclaimedFails(t *testing.T) {
+	t.Parallel()
 	r := newDeathRig(t, recovery.Auto, true, answer{action: recovery.Resume, minutes: 25})
 	// One more slot, for the third dispatch.
 	r.h.status.FreeSlots, r.h.status.FreeHeavySlots = 3, 3
@@ -29,6 +30,7 @@ func TestAReleaseWhoseReplacementDiesUnclaimedFails(t *testing.T) {
 // A release in flight on a host the host class comes to handle fails, so
 // the host class's pause of that host takes effect.
 func TestAReleaseGivesWayToTheHostClassesPause(t *testing.T) {
+	t.Parallel()
 	r := newDeathRigOf(t, recovery.Auto, true, 1, answer{action: recovery.Resume, minutes: 25})
 	r.allClasses(answer{action: recovery.Pause, kind: recovery.HostTarget, minutes: 20})
 	spare := r.addHost("spare", 8<<30)

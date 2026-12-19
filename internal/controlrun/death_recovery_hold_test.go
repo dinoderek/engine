@@ -10,6 +10,7 @@ import (
 // Recovery's hold settles the death: once the operator resumes the task,
 // legacy dispatches it, and recovery neither diagnoses nor holds it again.
 func TestTheOperatorsResumeOfARecoveryHoldIsLegacys(t *testing.T) {
+	t.Parallel()
 	r := newDeathRig(t, recovery.Auto, true, answer{action: recovery.Hold, minutes: 20})
 	dead := r.die(t, r.task, "panic")
 	r.until(t, 4, "recovery holds the task", func() bool { return r.item(t, r.task.ID).Held })
@@ -25,6 +26,7 @@ func TestTheOperatorsResumeOfARecoveryHoldIsLegacys(t *testing.T) {
 // With every class registered, a later priority group's task nothing can
 // take, which no incident watches, is told to the operator as in legacy.
 func TestALaterGroupsUnstartableTaskIsStillNoticed(t *testing.T) {
+	t.Parallel()
 	r := newDispatchRig(t, recovery.Auto)
 	r.c.Recovery = []RecoveryClass{MergeRecovery(), DispatchRecovery(), DeathRecovery()}
 	plan := control.Item{ID: r.task.Plan, Repo: r.task.Repo}
