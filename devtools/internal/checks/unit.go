@@ -5,22 +5,26 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/dinoderek/engine/devtools/internal/timings"
 )
 
 // unitFlags are dev check unit's arguments.
 type unitFlags struct {
-	timings, profile, timeout string
-	minimum                   float64
-	packages                  []string
+	timings, profile, timeout, base string
+	minimum, changedMin             float64
+	changedAllow                    int
+	skip                            map[string]bool
+	packages                        []string
 }
 
 // Unit runs the test suite once, with statement coverage across every package
 // in the module. From that one run it prints each package's result line and
 // the output of every failed test, writes the packages' and tests' timings to
 // the -timings file and the cover profile to -coverprofile, and fails when the
-// tests fail or coverage is below -min percent. Failing to write the timings
+// tests fail, when coverage is below -min percent, or when the change's
+// incremental coverage fails (judgeChanges). Failing to write the timings
 // never fails the lane. The race detector stays off: the race lane runs it.
 func Unit(e Env, args []string) int {
 	const lane = "unit"
@@ -48,13 +52,27 @@ func Unit(e Env, args []string) int {
 			packages++
 		}
 	}
-	return e.judgeCoverage(lane, profile, f.minimum, fmt.Sprintf("%d packages, none failed", packages))
+	data, err := os.ReadFile(profile)
+	if err != nil {
+		return e.fail(lane, err)
+	}
+	blocks, err := parseBlocks(string(data))
+	if err != nil {
+		return e.fail(lane, err)
+	}
+	problems, whole := e.judgeCoverage(lane, blocks, f.minimum)
+	changed, incremental, err := e.judgeChanges(lane, f, blocks)
+	if err != nil {
+		return e.fail(lane, err)
+	}
+	return e.report(lane, append(problems, changed...),
+		fmt.Sprintf("%d packages, none failed; %s; %s", packages, whole, incremental))
 }
 
 // unitArgs parses dev check unit's flags and packages, printing usage when a
 // required flag is missing.
 func unitArgs(e Env, args []string) (unitFlags, bool) {
-	var f unitFlags
+	f := unitFlags{skip: map[string]bool{}}
 	var fs *flag.FlagSet
 	if err := e.flags("unit", args, func(s *flag.FlagSet) {
 		fs = s
@@ -62,11 +80,21 @@ func unitArgs(e Env, args []string) (unitFlags, bool) {
 		s.StringVar(&f.profile, "coverprofile", "", "file for the cover profile, relative to the root (required)")
 		s.Float64Var(&f.minimum, "min", -1, "minimum statement coverage, in percent (required)")
 		s.StringVar(&f.timeout, "timeout", "", "go test's -timeout")
+		s.Float64Var(&f.changedMin, "changed-min", -1, "minimum coverage of the change's statements, in percent (required)")
+		s.IntVar(&f.changedAllow, "changed-allow", 0, "uncovered changed statements that pass at any percentage")
+		s.StringVar(&f.base, "base", "", "commit the change is judged against, through its merge base with HEAD")
+		s.Func("changed-skip", "comma-separated files the incremental check skips", func(v string) error {
+			for _, file := range strings.Split(v, ",") {
+				f.skip[file] = true
+			}
+			return nil
+		})
 	}); err != nil {
 		return f, false
 	}
-	if f.timings == "" || f.profile == "" || f.minimum < 0 {
-		fmt.Fprintln(e.Out, "usage: dev check unit [-timeout <duration>] -timings <file> -coverprofile <file> -min <percent> [packages]")
+	if f.timings == "" || f.profile == "" || f.minimum < 0 || f.changedMin < 0 {
+		fmt.Fprintln(e.Out, "usage: dev check unit [-timeout <duration>] -timings <file> -coverprofile <file> -min <percent>"+
+			" -changed-min <percent> [-changed-allow <statements>] [-changed-skip <files>] [-base <commit>] [packages]")
 		return f, false
 	}
 	f.packages = fs.Args()
@@ -76,17 +104,10 @@ func unitArgs(e Env, args []string) (unitFlags, bool) {
 	return f, true
 }
 
-// judgeCoverage reads the run's cover profile, lists every file below the
-// minimum, and fails when the module's total is below it.
-func (e Env) judgeCoverage(lane, profile string, minimum float64, ran string) int {
-	data, err := os.ReadFile(profile)
-	if err != nil {
-		return e.fail(lane, err)
-	}
-	files, total, err := parseProfile(string(data))
-	if err != nil {
-		return e.fail(lane, err)
-	}
+// judgeCoverage lists every file below the minimum and judges the module's
+// total, returning the lane's problems and its summary.
+func (e Env) judgeCoverage(lane string, blocks []block, minimum float64) ([]string, string) {
+	files, total := fileTotals(blocks)
 	for _, f := range files {
 		if f.percent() < minimum {
 			fmt.Fprintf(e.Out, "%s: %5.1f%% of %d statements, %s\n", lane, f.percent(), f.Total, f.File)
@@ -94,7 +115,7 @@ func (e Env) judgeCoverage(lane, profile string, minimum float64, ran string) in
 	}
 	summary := fmt.Sprintf("%.1f%% of %d statements covered (minimum %.0f%%)", total.percent(), total.Total, minimum)
 	if total.percent() < minimum {
-		return e.report(lane, []string{summary + "; add tests for the files above"}, "")
+		return []string{summary + "; add tests for the files above"}, ""
 	}
-	return e.report(lane, nil, ran+"; "+summary)
+	return nil, summary
 }

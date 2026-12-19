@@ -1,6 +1,7 @@
 package checks
 
 import (
+	"bytes"
 	"errors"
 	"os"
 	"path/filepath"
@@ -21,10 +22,29 @@ const unitProfile = "mode: set\n" +
 	"m/b.go:1.1,2.1 1 0\n" +
 	"m/b.go:1.1,2.1 1 1\n" // the same block from a second test binary
 
+// unitDiff edits m/a.go's line 1, inside the covered block, since base0.
+const unitDiff = "diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -1 +1 @@\n-x\n+y\n"
+
 // fakeGoTest answers like go test -json -coverprofile: it prints output, writes
-// profile to the -coverprofile path and records the command it ran.
+// profile to the -coverprofile path and records the command it ran. To git it
+// answers base0 as the merge base and diff as the change.
 func fakeGoTest(ran *string, output, profile string, fail error) func(string, []string) (string, error) {
+	return fakeUnit(ran, output, profile, fail, unitDiff)
+}
+
+func fakeUnit(ran *string, output, profile string, fail error, diff string) func(string, []string) (string, error) {
 	return func(name string, args []string) (string, error) {
+		if name == "git" {
+			switch args[0] {
+			case "symbolic-ref":
+				return "origin/main\n", nil
+			case "merge-base":
+				return "base0\n", nil
+			case "-c":
+				return diff, nil
+			}
+			return "", errors.New("unexpected git " + strings.Join(args, " "))
+		}
 		*ran = name + " " + strings.Join(args, " ")
 		if path := flagValue(args, "-coverprofile="); path != "" && profile != "" {
 			if err := os.WriteFile(path, []byte(profile), 0o644); err != nil {
@@ -35,13 +55,19 @@ func fakeGoTest(ran *string, output, profile string, fail error) func(string, []
 	}
 }
 
-var unitArgsOK = []string{"-timeout", "5m", "-min", "80", "-timings", "t.jsonl", "-coverprofile", "cover.out"}
+// unitTree is a tree whose go.mod names module m, with run as its runner.
+func unitTree(t *testing.T, run func(string, []string) (string, error)) (Env, *bytes.Buffer) {
+	return tree(t, map[string]string{"go.mod": "module m\n"}, run)
+}
+
+var unitArgsOK = []string{"-timeout", "5m", "-min", "80", "-timings", "t.jsonl", "-coverprofile", "cover.out", "-changed-min", "80", "-changed-allow", "3"}
 
 func TestUnitRunsOnceWithCoverageAndNoRace(t *testing.T) {
 	var ran string
-	e, out := tree(t, nil, fakeGoTest(&ran, unitJSON, unitProfile, nil))
+	e, out := unitTree(t, fakeGoTest(&ran, unitJSON, unitProfile, nil))
 	expect(t, Run(e, "unit", unitArgsOK), 0, out, "ok  \tm/a\t0.30s",
-		"unit: 1 packages, none failed; 80.0% of 5 statements covered (minimum 80%)",
+		"unit: 1 packages, none failed; 80.0% of 5 statements covered (minimum 80%); "+
+			"100.0% of 3 changed statements since base0 covered (minimum 80%, or at most 3 not covered)",
 		"unit:  75.0% of 4 statements, m/a.go")
 	want := "go test -count=1 -json -covermode=set -coverpkg=./... -coverprofile=" +
 		filepath.Join(e.Root, "cover.out") + " -timeout 5m ./..."
@@ -66,7 +92,7 @@ func TestUnitRunsOnceWithCoverageAndNoRace(t *testing.T) {
 
 func TestUnitFailsBelowTheMinimum(t *testing.T) {
 	var ran string
-	e, out := tree(t, nil, fakeGoTest(&ran, unitJSON, unitProfile, nil))
+	e, out := unitTree(t, fakeGoTest(&ran, unitJSON, unitProfile, nil))
 	args := append([]string{}, unitArgsOK...)
 	args[3] = "90"
 	expect(t, Unit(e, args), 1, out, "unit: 80.0% of 5 statements covered (minimum 90%); add tests for the files above",
@@ -76,22 +102,77 @@ func TestUnitFailsBelowTheMinimum(t *testing.T) {
 func TestUnitFailures(t *testing.T) {
 	var ran string
 	output := `{"Action":"fail","Package":"m/a","Elapsed":0.3}` + "\n"
-	e, out := tree(t, nil, fakeGoTest(&ran, output, unitProfile, errors.New("exit status 1")))
-	expect(t, Unit(e, []string{"-min", "80", "-timings", "missing/dir/t.jsonl", "-coverprofile", "c.out", "./a", "./b"}), 1, out,
+	e, out := unitTree(t, fakeGoTest(&ran, output, unitProfile, errors.New("exit status 1")))
+	expect(t, Unit(e, []string{"-min", "80", "-changed-min", "80", "-timings", "missing/dir/t.jsonl", "-coverprofile", "c.out", "./a", "./b"}), 1, out,
 		"FAIL\tm/a", "could not write timings", "unit: exit status 1")
 	if strings.Contains(ran, "-timeout") || !strings.HasSuffix(ran, " ./a ./b") {
 		t.Errorf("no -timeout given, packages ./a ./b: ran %q", ran)
 	}
 
-	e, out = tree(t, nil, fakeGoTest(&ran, unitJSON, "", nil))
+	e, out = unitTree(t, fakeGoTest(&ran, unitJSON, "", nil))
 	expect(t, Unit(e, unitArgsOK), 1, out, "cover.out")
 
-	e, out = tree(t, nil, fakeGoTest(&ran, unitJSON, "mode: set\ngarbage\n", nil))
+	e, out = unitTree(t, fakeGoTest(&ran, unitJSON, "mode: set\ngarbage\n", nil))
 	expect(t, Unit(e, unitArgsOK), 1, out, "cover profile line 2")
 
-	for _, args := range [][]string{nil, {"-timings", "t", "-coverprofile", "c"}, {"-timings", "t", "-min", "80"}, {"-coverprofile", "c", "-min", "80"}} {
+	for _, args := range [][]string{nil, without("-min"), without("-timings"), without("-coverprofile"), without("-changed-min")} {
 		out.Reset()
 		expect(t, Unit(e, args), 2, out, "usage: dev check unit")
 	}
 	expect(t, Unit(e, []string{"-bogus"}), 2, out)
+}
+
+// without returns unitArgsOK less one flag and its value.
+func without(name string) []string {
+	var args []string
+	for i := 0; i < len(unitArgsOK); i += 2 {
+		if unitArgsOK[i] != name {
+			args = append(args, unitArgsOK[i], unitArgsOK[i+1])
+		}
+	}
+	return args
+}
+
+// uncoveredDiff edits m/a.go's line 1, in the covered block of 3 statements,
+// and adds lines 3 and 4, in the uncovered block of 1: 75% of 4.
+const uncoveredDiff = "diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -1 +1 @@\n-x\n+y\n@@ -2,0 +3,2 @@\n+z\n+w\n"
+
+func TestUnitJudgesTheChange(t *testing.T) {
+	var ran string
+	e, out := unitTree(t, fakeUnit(&ran, unitJSON, unitProfile, nil, uncoveredDiff))
+	strict := append(without("-changed-allow"), "-changed-allow", "0")
+	expect(t, Unit(e, strict), 1, out, "unit: changed lines no test ran: a.go:3-4",
+		"unit: 75.0% of 4 changed statements since base0 covered (minimum 80%, or at most 0 not covered); add tests for the lines above",
+		"unit: 1 problem(s)")
+
+	out.Reset()
+	expect(t, Unit(e, unitArgsOK), 0, out, "unit: changed lines no test ran: a.go:3-4",
+		"75.0% of 4 changed statements since base0 covered (minimum 80%, or at most 3 not covered)")
+
+	out.Reset()
+	expect(t, Unit(e, append(strict, "-changed-skip", "b.go,a.go")), 0, out, "100.0% of 0 changed statements")
+
+	// Whole-module and incremental coverage both fail: both are problems.
+	out.Reset()
+	expect(t, Unit(e, append(strict, "-min", "90")), 1, out, "minimum 90%); add tests for the files above",
+		"add tests for the lines above", "unit: 2 problem(s)")
+}
+
+func TestUnitWithoutABase(t *testing.T) {
+	var ran string
+	e, out := unitTree(t, fakeUnit(&ran, unitJSON, unitProfile, nil, uncoveredDiff))
+	e.LookupEnv = func(name string) (string, bool) { return "", name == BaseEnv }
+	strict := append(without("-changed-allow"), "-changed-allow", "0")
+	expect(t, Unit(e, strict), 0, out,
+		`unit: cannot judge incremental coverage: DEV_UNIT_BASE is ""; judging whole-module coverage only`,
+		"80.0% of 5 statements covered (minimum 80%); incremental coverage not judged")
+
+	// Git cannot find a base: the lane fails.
+	e, out = unitTree(t, func(name string, args []string) (string, error) {
+		if name == "git" {
+			return "fatal\n", errors.New("exit status 128")
+		}
+		return fakeGoTest(&ran, unitJSON, unitProfile, nil)(name, args)
+	})
+	expect(t, Unit(e, unitArgsOK), 1, out, "unit: cannot find origin's default branch")
 }

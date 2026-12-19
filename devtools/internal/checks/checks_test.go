@@ -132,18 +132,6 @@ func TestLintFailures(t *testing.T) {
 	expect(t, Lint(e), 1, out, "golangci-lint JSON report")
 }
 
-func TestParseProfileRejectsGarbage(t *testing.T) {
-	for _, bad := range []string{"mode: set\nm/a.go:1.1,2.1 x 1\n", "mode: set\nonly two\n"} {
-		if _, _, err := parseProfile(bad); err == nil {
-			t.Errorf("parseProfile(%q): want an error", bad)
-		}
-	}
-	files, total, err := parseProfile("mode: set\n")
-	if err != nil || len(files) != 0 || total.percent() != 100 {
-		t.Errorf("empty profile: %v %v %v", files, total, err)
-	}
-}
-
 func TestFileLength(t *testing.T) {
 	long := strings.Repeat("x\n", 6)
 	files := map[string]string{
