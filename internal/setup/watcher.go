@@ -120,8 +120,13 @@ func (r *runner) serverTelegram(server hosts.Host) (chat int64, token, why strin
 	return tg.Chat, token, "", nil
 }
 
+// unloadWait waits, for up to ten seconds, until launchd no longer knows the
+// agent: launchctl bootout returns while the old watcher is still stopping,
+// and a bootstrap before it has gone fails with an input/output error.
+const unloadWait = `for i in $(seq 50); do launchctl print gui/$(id -u)/` + WatchLabel + ` >/dev/null 2>&1 || exit 0; sleep 0.2; done; exit 1`
+
 // loadAgent loads the agent into this user's launchd domain, first unloading
-// one whose files changed.
+// one whose files changed and waiting until it has gone.
 func (r *runner) loadAgent(server, plistPath string, changed bool) (harness.Outcome, error) {
 	domain := `gui/$(id -u)`
 	loaded, err := r.t.Sh("launchctl print "+domain+"/"+WatchLabel, "")
@@ -134,6 +139,13 @@ func (r *runner) loadAgent(server, plistPath string, changed bool) (harness.Outc
 	if loaded.Code == 0 {
 		if _, err = r.t.Sh("launchctl bootout "+domain+"/"+WatchLabel, ""); err != nil {
 			return harness.Outcome{}, err
+		}
+		gone, err := r.t.Sh(unloadWait, "")
+		if err != nil {
+			return harness.Outcome{}, err
+		}
+		if gone.Code != 0 {
+			return harness.Open("the old watcher is still loaded ten seconds after launchctl bootout", "engine setup"), nil
 		}
 	}
 	bootstrap := "launchctl bootstrap " + domain + " " + hosts.ShellWord(plistPath)

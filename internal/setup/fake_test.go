@@ -100,6 +100,10 @@ type box struct {
 	// agent is the watcher's launchd agent: loaded, and whether bootstrap
 	// fails.
 	agentLoaded, bootstrapFail bool
+	// agentLingers keeps a booted-out agent loaded until the unload wait
+	// polls for it, as launchd does while the old process stops;
+	// agentStuck keeps it loaded through the wait.
+	agentLingers, agentStuck bool
 
 	unit unitState // what the server's unit, linger and tmux are
 
