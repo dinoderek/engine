@@ -80,10 +80,18 @@ func TestCLIReviewSubmitDisposeAndList(t *testing.T) {
 	if code != 0 || !strings.Contains(out, `"covers": "optional-finding"`) {
 		t.Fatalf("dispose: %d %s %s", code, out, errOut)
 	}
-	code, out, errOut = review(e, "list", task.ID)
-	var rounds []control.ReviewRound
-	if err := json.Unmarshal([]byte(out), &rounds); code != 0 || err != nil || len(rounds) != 1 || rounds[0].Findings[0].Disposition == nil {
+	code, out, errOut = review(e, "list", task.ID, "--json")
+	var records reviewRecords
+	if err := json.Unmarshal([]byte(out), &records); code != 0 || err != nil || len(records.Reviews) != 1 ||
+		records.Reviews[0].Findings[0].Disposition == nil || records.Audits == nil {
 		t.Fatalf("list: %d %s %s %v", code, out, errOut, err)
+	}
+	code, out, _ = review(e, "list", task.ID)
+	for _, want := range []string{"Round 1 " + round.ID + " (initial): APPROVED", "reviewer  harness-x model-y high", "1111111..2222222",
+		finding + " optional a.go:2: name", "fix: rename", "implemented", "attested  1 commits", "3333333 optional-finding " + finding, "No delivery audits."} {
+		if code != 0 || !strings.Contains(out, want) {
+			t.Fatalf("list text lacks %q: %d\n%s", want, code, out)
+		}
 	}
 	// A different disposition is refused, showing the stored one.
 	if err := os.WriteFile(file, []byte(`{"findings": [{"finding": "`+finding+`", "disposition": "deferred", "reason": "later"}]}`), 0o600); err != nil {
@@ -132,6 +140,10 @@ func TestCLIReviewUsageErrorsExit2(t *testing.T) {
 		"unknown subcommand":  {"show", task.ID},
 		"no task":             {"list"},
 		"two tasks":           {"list", task.ID, "t99"},
+		"json on a write":     {"dispose", "v1", "--file", "-", "--json"},
+		"a metrics argument":  {"metrics", task.ID},
+		"a bad period":        {"metrics", "--since", "last week"},
+		"an empty period":     {"metrics", "--since", "2026-12-02", "--until", "2026-12-01"},
 		"no report":           missing("--report-file"),
 		"no start":            missing("--started"),
 		"a bad start":         append(submitArgs(task.ID), "--started", "yesterday"),
@@ -147,7 +159,7 @@ func TestCLIReviewUsageErrorsExit2(t *testing.T) {
 			t.Errorf("%s: %d %q %q", name, code, out, errOut)
 		}
 	}
-	if !strings.Contains(Usage, "engine review submit|dispose|list") {
+	if !strings.Contains(Usage, "engine review submit|dispose|list|metrics") {
 		t.Fatal("the usage lacks engine review")
 	}
 }
