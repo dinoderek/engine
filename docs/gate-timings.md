@@ -6,7 +6,9 @@
 
 Every `./dev test` run outside CI (`CI` unset) is recorded: the run, each
 lane (wall and CPU time), each Go package and test, and a load sample every
-few seconds. CI records nothing: its runners vary too much to compare.
+few seconds. CI records no history, as its runners vary too much to compare;
+its unit lane's package and test rows still reach the `test-ai-results`
+artifact.
 
 - **Per-test times** come from the `unit` lane: `dev check unit` runs
   `go test -json`, prints the usual result lines plus failed tests' output,
@@ -53,7 +55,9 @@ re-applies to all history. `Default` in
 - the baseline sample's load per CPU was already high, unless a quiet run at
   least as loaded ended within the load average's lag before it;
 - its peak load per CPU passed an absolute ceiling, or a multiple of the
-  usual peak of the host's quiet runs with the same lanes.
+  usual peak of the host's quiet runs with the same lanes. A lasting rise in
+  the suite's own load therefore reads as every run contended:
+  `./dev timings runs` shows it.
 
 A measurement's **baseline** is its median over the last quiet, passing runs
 with the same lanes; a failed run is another workload. Too few of those gives

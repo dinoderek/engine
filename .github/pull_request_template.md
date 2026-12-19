@@ -11,7 +11,7 @@
 | `./dev test` (every required lane) | PASS / FAIL | `.test-ai-results/summary.md` excerpt or CI run link |
 
 - New or changed tests: <!-- file paths, one line each: the behaviour each proves -->
-- Timing drift: <!-- `./dev timings drift` result; the cause of each flag, or "none" -->
+- Timing drift: <!-- `./dev timings drift` result, or its contended reason; the cause of each flag, or "none" -->
 - Not run, with reason: <!-- a lane CI cannot run, with its local evidence; or "none" -->
 
 ## Rulings

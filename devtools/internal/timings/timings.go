@@ -126,7 +126,7 @@ func Write(dir string, rows []Row) error {
 		return err
 	}
 	_, werr := f.Write(Encode(rows))
-	if err := errors.Join(werr, f.Close()); err != nil {
+	if err := errors.Join(werr, f.Chmod(0o644), f.Close()); err != nil {
 		_ = os.Remove(f.Name())
 		return err
 	}

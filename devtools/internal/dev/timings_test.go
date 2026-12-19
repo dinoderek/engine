@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/dinoderek/engine/devtools/internal/lanes"
+	"github.com/dinoderek/engine/devtools/internal/repo"
 	"github.com/dinoderek/engine/devtools/internal/timings"
 )
 
@@ -97,5 +98,25 @@ func TestHostTimings(t *testing.T) {
 	delete(vars, "HOME")
 	if _, record := hostTimings(getenv); record {
 		t.Error("no HOME records timings")
+	}
+}
+
+// The unit lane must leave its rows where the recorder looks for them.
+func TestTheUnitLaneWritesWhereTheRecorderReads(t *testing.T) {
+	root, err := repo.Root(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	registry, err := lanes.Load(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	unit, err := lanes.Select(registry, []string{"unit"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	command := strings.Join(unit[0].Command, " ")
+	if want := "-timings " + lanes.Results + "/" + timings.TestsFile; !strings.Contains(command, want) {
+		t.Errorf("unit lane %q lacks %q", command, want)
 	}
 }
