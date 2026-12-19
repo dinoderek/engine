@@ -31,15 +31,15 @@ const (
 // Bounded is b with every text field redacted and cut to its bound, every
 // list cut to its newest entries, and, while the whole still exceeds
 // MaxBundleBytes, logs halved and then the oldest updates and probe results
-// dropped, and last the sessions' text; and every target it no longer
-// describes dropped. Identifiers and references are
-// not cut: the records bound them, and the lists' bounds their number.
+// dropped, then the sessions' text and the rest of the text emptied; and
+// every target it no longer describes dropped. Identifiers and references
+// are not cut: the records bound them, and the lists' bounds their number.
 // Cut names each field it shortened or list it dropped from.
 func (b Bundle) Bounded() Bundle { return b.clipped().fit() }
 
 // fit is the clipped bundle b cut, as Bounded says, to MaxBundleBytes.
 func (b Bundle) fit() Bundle {
-	b.Sessions, b.Items = slices.Clone(b.Sessions), slices.Clone(b.Items)
+	b.Sessions, b.Items, b.Hosts, b.Updates = slices.Clone(b.Sessions), slices.Clone(b.Items), slices.Clone(b.Hosts), slices.Clone(b.Updates)
 	for log := maxLogText / 2; b.size() > MaxBundleBytes && log >= minLogText; log /= 2 {
 		if b.shortenLogs(log) {
 			b.note(fmt.Sprintf("logs to %d bytes", log))
@@ -65,6 +65,48 @@ func (b Bundle) fit() Bundle {
 		size = b.noting("session text", size)
 		size -= sizeOf(b.Sessions[i].Untrusted)
 		b.Sessions[i].Untrusted = SessionText{}
+	}
+	return b.emptied(size)
+}
+
+// emptied is b with, while it exceeds MaxBundleBytes, its remaining text
+// emptied, untrusted text first: JSON escapes can make short text long.
+func (b Bundle) emptied(size int) Bundle {
+	stages := []struct {
+		what  string
+		empty func()
+	}{
+		{"attempt logs", func() {
+			for i := range b.Items {
+				b.Items[i].Untrusted = ""
+			}
+		}},
+		{"host text", func() {
+			for i := range b.Hosts {
+				b.Hosts[i].Untrusted = ""
+			}
+		}},
+		{"update bodies", func() {
+			for i := range b.Updates {
+				b.Updates[i].Untrusted = ""
+			}
+		}},
+		{"incident summary and history", func() {
+			b.Incident.Summary, b.Incident.Rounds, b.Incident.Actions = "", nil, nil
+		}},
+		{"item titles", func() {
+			for i := range b.Items {
+				b.Items[i].Title, b.Items[i].EndedFor = "", ""
+			}
+		}},
+	}
+	for _, s := range stages {
+		if size <= MaxBundleBytes {
+			break
+		}
+		s.empty()
+		b.note(s.what)
+		size = b.size()
 	}
 	return b
 }

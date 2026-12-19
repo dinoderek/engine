@@ -171,3 +171,10 @@ func TestNextCheckMayWaitForAnAuthoritativeReset(t *testing.T) {
 		t.Fatalf("err %v", err)
 	}
 }
+
+func TestBundleBuiltWhileLegacyDecidesNothing(t *testing.T) {
+	v, b := stalledEvidence(recovery.Effective(recovery.Settings{Mode: recovery.Legacy}))
+	if _, err := v.CheckDecision(quietIncident(), autoPolicy(), b, decisionText(nil)); rejection(err) != recovery.NotPermitted {
+		t.Fatalf("err %v", err)
+	}
+}

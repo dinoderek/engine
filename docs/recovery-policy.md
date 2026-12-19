@@ -144,8 +144,8 @@ session observation and host; recent updates; and results of the
 class's named read-only probes (`recovery.Probes`). Each entry has a `ref`.
 Logs, screens, update bodies and probe output sit in `untrusted` fields:
 data, the prompt says. Text is redacted of tokens, keys, secret values and
-credential paths, and cut to its field's bound; logs, then the oldest
-entries, are cut toward `MaxBundleBytes`. Targets come from records only:
+credential paths, and cut to its field's bound; logs, old entries,
+then other text, are cut toward `MaxBundleBytes`. Targets come from records only:
 the incident's item, its host (or the item's attempt's) when `hosts.toml`
 lists it, and a host incident's running items in the View.
 

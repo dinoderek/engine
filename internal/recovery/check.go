@@ -7,7 +7,7 @@ import (
 
 // Check rejects an answer the bundle and policy p do not make a decision:
 // an action the class does not support, or that p or the bundle does not
-// allow, or any action while the class is legacy; a target not in the
+// allow, or any action while the class is or was legacy; a target not in the
 // bundle, or of a kind the action cannot act on; a probe the bundle does
 // not list, of the wrong kind, or named by an action other than probe; an
 // evidence reference the bundle lacks; or a next check later than the
@@ -41,18 +41,22 @@ func (b Bundle) Check(a Answer, p Policy) error {
 }
 
 // checkAction rejects an action the class does not support, or one its
-// policy does not allow now or did not when the bundle was built.
+// policy does not allow now or did not when the bundle was built, and any
+// action while the class is, or was then, legacy.
 func (b Bundle) checkAction(a Action, p Policy) error {
 	switch {
 	case !slices.Contains(Supported(b.Class), a):
 		return Reject(UnsupportedAction, "class %s does not take %s", b.Class, a)
-	case p.Class(b.Class).Mode == Legacy:
-		return Reject(NotPermitted, "class %s is legacy: recovery decides nothing", b.Class)
+	case !deciding(Narrower(b.Mode, p.Class(b.Class).Mode)):
+		return Reject(NotPermitted, "class %s was or is legacy: recovery decides nothing", b.Class)
 	case !p.Allows(b.Class, a) || !slices.Contains(b.Allowed, a):
 		return Reject(NotPermitted, "the policy does not allow %s for class %s", a, b.Class)
 	}
 	return nil
 }
+
+// deciding reports whether a class in mode m takes decisions.
+func deciding(m Mode) bool { return m == Advise || m == Auto }
 
 // checkProbe rejects a probe the bundle does not list or that reads
 // another kind of target, and a probe named by another action.

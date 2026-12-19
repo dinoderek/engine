@@ -24,6 +24,7 @@ func TestRedactRemovesCredentials(t *testing.T) {
 		{"password", "password: correct-horse", "correct-horse"},
 		{"quoted password", `password = "correct horse battery"`, "horse battery"},
 		{"quoted json value", `{"password": "a b c"}`, " b c"},
+		{"escaped quote", `{"password": "a\"b c"}`, "b c"},
 		{"single-quoted option", "app --token 'abc def ghi'", "def ghi"},
 		{"gitlab token", "using glpat-abcdefghijklmnopqrst now", "glpat-"},
 		{"password option", "mysql --password hunter2xyz -h db", "hunter2xyz"},
@@ -178,5 +179,31 @@ func TestBoundedNeverExceedsTheBoundNearIt(t *testing.T) {
 	}
 	if dropped == 0 {
 		t.Fatal("no padding reached the bound")
+	}
+}
+
+func TestBoundedEmptiesEscapedTextToFit(t *testing.T) {
+	b := bundle(Host, auto())
+	b.Incident.Summary = strings.Repeat("<", 1990)
+	b.Updates = nil
+	for i := range maxUpdates {
+		b.Updates = append(b.Updates, UpdateEv{Ref: fmt.Sprintf("update:%d", i), Untrusted: strings.Repeat(">", 590)})
+	}
+	for i := range maxEntries {
+		b.Items = append(b.Items, ItemEv{Ref: fmt.Sprintf("item:x%d", i), Title: strings.Repeat("<", 190), Untrusted: strings.Repeat("&", 5000)})
+		b.Hosts = append(b.Hosts, HostEv{Ref: fmt.Sprintf("host:h%d", i), Untrusted: strings.Repeat("&", 290)})
+	}
+	got := b.Bounded()
+	if n := got.size(); n > MaxBundleBytes {
+		t.Fatalf("%d bytes, cut %v", n, got.Cut)
+	}
+	cut := strings.Join(got.Cut, ",")
+	for _, want := range []string{"attempt logs", "host text", "update bodies"} {
+		if !strings.Contains(cut, want) {
+			t.Errorf("cut %v lacks %q", got.Cut, want)
+		}
+	}
+	if b.Updates[0].Untrusted == "" || b.Hosts[1].Untrusted == "" {
+		t.Errorf("Bounded emptied its receiver's text: %d %d", len(b.Updates[0].Untrusted), len(b.Hosts[1].Untrusted))
 	}
 }

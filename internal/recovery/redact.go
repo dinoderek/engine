@@ -33,7 +33,7 @@ var secretPatterns = []*regexp.Regexp{
 
 // secretValue is a secret's value: quoted through its closing quote, or
 // else one word.
-const secretValue = `(?:"[^"\n]*"?|'[^'\n]*'?|[^\s"',;]+)`
+const secretValue = `(?:"(?:[^"\\\n]|\\.)*"?|'(?:[^'\\\n]|\\.)*'?|[^\s"',;]+)`
 
 // Redact is s without the credentials secretPatterns match: tokens, keys,
 // secret values and credential file paths, each replaced by Redacted. It

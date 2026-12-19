@@ -86,6 +86,18 @@ func TestCheckRejections(t *testing.T) {
 	}
 }
 
+func TestBundleBuiltWhileLegacyRejects(t *testing.T) {
+	legacy := Effective(Settings{Mode: Legacy})
+	b := bundle(Session, legacy)
+	if got := reason(check(b, auto(), answerOf(nil))); got != NotPermitted {
+		t.Fatalf("reason %q", got)
+	}
+	b.Mode = ""
+	if got := reason(check(b, auto(), answerOf(nil))); got != NotPermitted {
+		t.Fatalf("a bundle with no mode: %q", got)
+	}
+}
+
 func TestPolicyNarrowedAfterTheBundleRejects(t *testing.T) {
 	b := bundle(Session, auto())
 	later := Effective(Settings{Mode: Auto, Actions: Allowlist{Set: true, Actions: []Action{Wait}}})
