@@ -57,9 +57,11 @@ type RecoveryEvidence struct {
 // RecoveryRound is one diagnosis round. It is recorded when it starts,
 // before its diagnostician is dispatched.
 type RecoveryRound struct {
-	Key     string    `json:"key"`
-	Harness string    `json:"harness,omitempty"`
-	Policy  string    `json:"policy,omitempty"`
+	Key     string `json:"key"`
+	Harness string `json:"harness,omitempty"`
+	Policy  string `json:"policy,omitempty"`
+	// Prompt is the version of the prompt and answer schema it ran.
+	Prompt  string    `json:"prompt,omitempty"`
 	Started time.Time `json:"started"`
 	Ended   time.Time `json:"ended,omitzero"`
 	// Millis is the round's duration, set when it ends.

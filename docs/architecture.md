@@ -38,8 +38,6 @@ non-test imports. The reasons:
 - **Coordination derives decisions from authoritative records and host
   observations.** The server persists intent and execution identities.
   Coordinators never edit code; the server's coordinator merges its tasks.
-  For server records and API, load `control-server.md`; for dispatch, merges
-  and host reach, load `coordinator.md`; for session signals, `session-signals.md`.
 - **Records are reached only through `Store.Read` and `Store.Write`**, by the
   typed accessors of their `Tx`, each scoped accessor one indexed query; SQL never leaves
   `internal/control`.

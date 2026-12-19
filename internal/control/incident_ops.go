@@ -178,7 +178,7 @@ func startRound(tx *Tx, inc *Incident, in IncidentRequest, now time.Time) error 
 	case len(inc.Rounds) >= maxEntries:
 		return problem(409, "incident %s has recorded %d rounds, its most", inc.ID, maxEntries)
 	}
-	if err := identifiers(rd.Key, rd.Harness, rd.Policy); err != nil {
+	if err := identifiers(rd.Key, rd.Harness, rd.Policy, rd.Prompt); err != nil {
 		return err
 	}
 	b := tx.RecoveryBudget(inc.Class, inc.Subject())
@@ -187,7 +187,7 @@ func startRound(tx *Tx, inc *Incident, in IncidentRequest, now time.Time) error 
 	}
 	b.Rounds++
 	tx.PutRecoveryBudget(b)
-	inc.Rounds = append(inc.Rounds, RecoveryRound{Key: rd.Key, Harness: rd.Harness, Policy: rd.Policy, Started: now})
+	inc.Rounds = append(inc.Rounds, RecoveryRound{Key: rd.Key, Harness: rd.Harness, Policy: rd.Policy, Prompt: rd.Prompt, Started: now})
 	return nil
 }
 

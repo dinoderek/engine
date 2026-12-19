@@ -1,7 +1,10 @@
 // Package recovery holds the recovery policy's vocabulary and its pure
 // logic: the incident classes, modes and actions, the bounds a policy may
 // set, and the effective policy computed from what a host config states,
-// with a revision that names it. It imports no first-party code.
+// with a revision that names it. It also holds a diagnosis's contract: the
+// evidence bundle, its redaction and bounds, the named probes, the
+// versioned prompt and answer schema, and the checks an answer must pass.
+// It imports no first-party code.
 package recovery
 
 import (

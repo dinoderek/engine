@@ -1,0 +1,37 @@
+# Recovery diagnosis
+
+> **Owns:** what a diagnosis reads and answers: the evidence bundle, its redaction and bounds, the named probes, the prompt and answer schema, and the checks that make an answer a decision. **Not here:** the policy, incidents and budgets (`recovery-policy.md`), how the diagnose host op runs a harness (`harnesses.md`).
+
+`internal/recovery` holds the contract; `internal/reconcile` builds the
+evidence from the View and the incident, and checks answers against them.
+
+## Evidence
+
+One JSON bundle per round: the incident with its earlier rounds, actions
+and budget; per target its item and attempt, session observation and host;
+recent updates; and results of the class's named read-only probes
+(`recovery.Probes`). The diagnostician runs nothing: a `probe` decision asks
+engine to run one. Each entry has a `ref`.
+
+Logs, screens, update bodies and probe output sit in `untrusted` fields,
+which the prompt calls data. All text is redacted of tokens, keys, secret
+values and credential paths, and cut to its field's bound; logs, old
+entries, then other text are cut toward `MaxBundleBytes`.
+
+**Targets** come from records only: the incident's item, its host (else the
+item's attempt's) when `hosts.toml` lists it, and a host incident's running
+items in the View. **Windows** are authoritative later times: usage limit
+resets of the target's harness, and maintenance windows the caller passes.
+
+## Decisions
+
+An answer is exactly the schema's fields; the prompt and schema are
+versioned by `PromptVersion`. It is rejected, with a reason, for anything
+more or less; for any action while the class is legacy, now or when the
+bundle was built; for an action the class, the bundle or the current policy
+lacks; for a target, reference or probe not in the bundle; for a next check
+past `max_wait_minutes` and every window it cites; and for a closed
+incident or a target item that moved since the bundle. A decision's mode is
+the narrower of the bundle's and the current one. Attempt, run and host
+come from the View; reason and success signal are redacted and cut to what
+an incident records.

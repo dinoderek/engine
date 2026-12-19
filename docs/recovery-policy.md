@@ -1,6 +1,6 @@
 # Recovery policy
 
-> **Owns:** the `[recovery]` table of `hosts.toml`: its keys, modes, classes, actions, narrowing rules, defaults and reload; the inventory of recovery decision points, each with its class and current handling; the recovery incident lifecycle; and `engine recovery status`. **Not here:** how the operator recovers by hand (`recovery.md`), the rest of `hosts.toml` (`hosts-and-sessions.md`), what each signal means (`session-signals.md`), the records' API and storage rules (`control-server.md`).
+> **Owns:** the `[recovery]` table of `hosts.toml` and its reload; the inventory of recovery decision points by class; the incident lifecycle; and `engine recovery status`. **Not here:** how the operator recovers by hand (`recovery.md`), a diagnosis's evidence and decisions (`recovery-diagnosis.md`), the rest of `hosts.toml` (`hosts-and-sessions.md`), what each signal means (`session-signals.md`), the records' API and storage rules (`control-server.md`).
 
 ## Policy
 
@@ -68,8 +68,8 @@ intersected with the global `actions` and the class `actions` when either is
 set, plus `escalate`. An empty list permits no intervention. The global list
 may name any action; a class list only its class's, each once.
 
-**Revision.** A short hash of the effective values, so files with the same
-effect share one. `RecoveryPolicy` on the coordinator returns the policy.
+**Revision.** A short hash of the effective values: files with the same
+effect share one.
 
 ## Reload and errors
 
@@ -84,9 +84,8 @@ and fails only the policy:
   per distinct error in each run of errors. Fixing the table ends the run, so
   breaking it again alerts again.
 
-A file broken elsewhere fails as before: nothing is coordinated that pass and
-the policy is left as it was. A TOML syntax error anywhere, the table
-included, breaks the whole file.
+A file broken elsewhere coordinates nothing that pass and keeps the
+policy. A TOML syntax error anywhere breaks the whole file.
 
 ## Incidents
 
@@ -105,8 +104,8 @@ Evidence is a summary of at most 2000 bytes plus references, redacted by
 the caller: no raw logs, transcripts or secrets.
 
 1. **Round.** Its start is recorded before its diagnostician is dispatched,
-   with its key, harness and policy revision; its end with the outcome,
-   duration and cost when known. One round runs at a time, fifty at most.
+   with its key, harness, policy revision and prompt version; its end with
+   the outcome, duration and cost when known. One round runs at a time, fifty at most.
 2. **Action.** Recorded before it is applied, with its key, target, reason,
    evidence references, success signal, next check and mode. In `advise`
    mode it is a proposal. Otherwise it is an intent, which counts as an
@@ -148,10 +147,9 @@ it; no host is contacted.
 ## Inventory
 
 Every timer, retry and terminal transition in `internal/reconcile`,
-`internal/controlrun`, `internal/control` and `internal/watch`, by class.
-"Handling" is what each does today. No class acts on its mode yet: each
-runs its handling below in any mode. A class that gains recovery updates its
-rows.
+`internal/controlrun`, `internal/control` and `internal/watch`, by class,
+with today's handling, which runs in any mode until its class gains
+recovery and updates its rows.
 
 ### merge
 
