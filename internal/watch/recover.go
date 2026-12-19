@@ -60,9 +60,10 @@ func (w *Watcher) recover(ctx context.Context, st *State, up bool) error {
 	return errors.Join(err, w.sendNotices(ctx, st))
 }
 
-// recoverUp settles a start once the server answers, reads the revision of
-// the server's policy when this host's would let recovery act, and reports
-// the ended outages.
+// recoverUp settles a start once the server answers, keeps the revision of
+// the server's policy, read on every answer while this host's policy is not
+// legacy and forgotten while it is, and reports the ended outages. A read
+// that fails keeps the revision of the last answer.
 func (w *Watcher) recoverUp(ctx context.Context, st *State) error {
 	if o := st.Outage; o != nil {
 		if a := o.startAction(); a != nil && a.Status == control.ActionApplied {
@@ -71,7 +72,9 @@ func (w *Watcher) recoverUp(ctx context.Context, st *State) error {
 		}
 	}
 	var errs []error
-	if pol := w.policy(); pol.Class(recovery.Server).Mode == recovery.Auto {
+	if pol := w.policy(); pol.Class(recovery.Server).Mode == recovery.Legacy {
+		st.Policy = ""
+	} else {
 		rctx, cancel := context.WithTimeout(ctx, ProbeTimeout)
 		rev, err := w.Recovery.Revision(rctx)
 		cancel()

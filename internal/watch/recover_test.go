@@ -177,6 +177,31 @@ func TestAStalePolicyRevisionStartsNothingAndEscalates(t *testing.T) {
 	}
 }
 
+// The revision is read in advise too: a Mac turned advise and back to auto,
+// while the server kept the advise policy, is not fresh.
+func TestAModeRoundTripOnTheMacIsNotFresh(t *testing.T) {
+	r, f := recoveryRig(t, recovery.Auto)
+	auto := f.pol
+	f.pol = recovery.Effective(recovery.Settings{Mode: recovery.Advise})
+	f.served = f.pol.Revision
+	r.up = true
+	r.passesOK(t, 1)
+	f.pol = auto
+	r.up = false
+	f.answers = []string{answer(recovery.StartService, 5)}
+	r.passesOK(t, 3)
+	if f.starts != 0 || len(f.requests) != 1 || strings.Contains(string(f.requests[0].Schema), "start-service") {
+		t.Errorf("starts %d, diagnoses %d", f.starts, len(f.requests))
+	}
+	// A legacy Mac forgets the revision.
+	f.pol = recovery.Off()
+	r.up = true
+	r.passesOK(t, 1)
+	if st := r.state(t); st.Policy != "" {
+		t.Errorf("legacy kept revision %q", st.Policy)
+	}
+}
+
 // A diagnosis that cannot run, fails or answers nothing valid escalates
 // once; the down and up messages are still sent.
 func TestAFailedDiagnosisStillAlerts(t *testing.T) {

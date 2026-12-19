@@ -105,11 +105,11 @@ func (rep OutageReport) check() error {
 	return nil
 }
 
-// checkRound refuses a reported round without its key and start, or over
-// its bounds.
+// checkRound refuses a reported round without its key, start and end, or
+// over its bounds.
 func checkRound(rd RecoveryRound) error {
-	if rd.Key == "" || rd.Started.IsZero() {
-		return problem(400, "a reported round has its key and start")
+	if rd.Key == "" || rd.Started.IsZero() || rd.Ended.IsZero() {
+		return problem(400, "a reported round has its key, start and end")
 	}
 	if err := identifiers(rd.Key, rd.Harness, rd.Policy, rd.Prompt); err != nil {
 		return err

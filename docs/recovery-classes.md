@@ -82,7 +82,8 @@ The watcher (`internal/watch`) runs the server class on the Mac, as the
 server cannot, with the Mac's own `hosts.toml` policy; the coordinator
 registers none. Outside legacy, the second failed call in a row opens one
 outage, identified by the server's host and its first failure and kept in
-`~/.local/share/engine/watch.json`, so a restarted watcher carries it on.
+`~/.local/share/engine/watch.json`, so a restarted watcher, or a streak
+restarted after the Mac slept, carries it on.
 
 - **Evidence.** At each check the watcher reads the unit's `ActiveState`,
   `SubState` and `Result`, and the maintenance mark, over its own SSH
@@ -96,7 +97,8 @@ outage, identified by the server's host and its first failure and kept in
 - **`start-service`** is offered only for a unit `failed`, or inactive with
   another result, with no mark and `max_interventions` above zero; in
   `auto`, only with a fresh policy too: the Mac's revision is the one the
-  server's recovery status showed at its last answer. Otherwise only
+  server's recovery status showed at its last answer, read at each answer
+  while the Mac's policy is not legacy. Otherwise only
   `wait`, `probe` and `escalate`. Before starting, the watcher rereads the
   policy and the unit; a failed recheck supersedes the decision until its
   next check. The intent is saved first, and an outage starts once: a

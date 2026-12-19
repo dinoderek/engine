@@ -109,7 +109,7 @@ func TestControlStartsTheUnit(t *testing.T) {
 func TestControlReadLineRunsInSh(t *testing.T) {
 	sh, err := exec.LookPath("sh")
 	if err != nil {
-		t.Skip("no sh")
+		t.Fatal(err)
 	}
 	home, bin := t.TempDir(), t.TempDir()
 	script := "#!/bin/sh\nprintf 'ActiveState=failed\\nSubState=failed\\nResult=exit-code\\n'\n"

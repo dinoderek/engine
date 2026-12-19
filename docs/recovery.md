@@ -77,6 +77,7 @@ Engine never asks before it resumes a dead task. It asks only when a choice belo
 - **Run:**
   - `engine server status`: the unit, API, database, disk, and the last 50 log lines. It reaches the server through the host that `hosts.toml`'s `services` table names.
   - `engine server restart`, to restart its unit.
+  - Remove `~/.local/share/engine/server/maintenance` on the server's host if an interrupted `engine upgrade` left it: it holds recovery.
   - If the server's host was off, the enabled unit starts the server at boot once the host is up (`operator-setup.md`, "The server's unit").
 
 ### 9. A host refuses to launch a task

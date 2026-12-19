@@ -68,6 +68,7 @@ func TestAnOutageReportIsChecked(t *testing.T) {
 		"long escalation":    func(r *OutageReport) { r.Escalation = long },
 		"too many rounds":    func(r *OutageReport) { r.Rounds = make([]RecoveryRound, 51) },
 		"round without key":  func(r *OutageReport) { r.Rounds[0].Key = "" },
+		"round running":      func(r *OutageReport) { r.Rounds[0].Ended = time.Time{} },
 		"long round outcome": func(r *OutageReport) { r.Rounds[0].Outcome = long },
 		"long harness":       func(r *OutageReport) { r.Rounds[0].Harness = strings.Repeat("h", 201) },
 		"action in flight":   func(r *OutageReport) { r.Actions[0].Status = ActionApplied },
