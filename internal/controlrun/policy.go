@@ -71,5 +71,5 @@ func policyNote(why string, good bool, revision string) control.Parts {
 		lead = fmt.Sprintf("The [recovery] table in hosts.toml is invalid, so the coordinator keeps its last good recovery policy, revision %s.", revision)
 	}
 	return control.NoticeOf(control.NoticeHost, lead,
-		control.Paragraphs(why, "Coordination carries on. Fix the table; the coordinator reads hosts.toml every pass."), "")
+		control.Paragraphs(why, "Coordination carries on. Fix the table; the coordinator rereads hosts.toml on its next pass that coordinates work."), "")
 }

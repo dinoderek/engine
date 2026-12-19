@@ -173,7 +173,8 @@ rows.
   or stop; resolved when the host answers.
 - **tmux server lost:** attempts marked lost; one notice.
 - **Readiness failed or unknown, tmux directory gone, paused:** placement
-  skips the host; one note per reason.
+  skips the host; one note per reason. Readiness is reprobed every
+  `ReadyEvery` (5m).
 - **Moved off an unread host:** the resume waits; one notice.
 - **`hosts.toml` unreadable:** one notice; nothing coordinated.
 
@@ -198,8 +199,9 @@ rows.
 ### Deterministic safeguards
 
 These stay deterministic in every mode: the 30s pass and 2m merge-check
-cadences; the session view's observations, reread after 45s and unknown after 2m; one merge host call per repo per pass; bounded steps per pass;
-pinned-head, landed-commit and final-turn checks; an unreadable host
-never read as a dead session; request-key receipts and notice keys; store,
-HTTP and probe timeouts; and the reserve checks on version, hold, question,
-stop and pause.
+cadences; the session view's observations, reread after 45s and unknown
+after 2m; one merge host call per repo per pass; bounded steps per pass;
+pinned-head, landed-commit and final-turn checks; an unreadable host never
+read as a dead session; request-key receipts and notice keys; store, HTTP
+and probe timeouts; and the reserve checks on version, hold, question, stop
+and pause.
