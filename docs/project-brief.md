@@ -4,31 +4,28 @@
 
 ## What
 
-engine is a hands-off feature build protocol for agent-driven repos, plus the
-tooling that runs it. An operator and an agent agree the *what* and the
-*how*, an agent plans the work, and a coordinator runs each task in its own
-session through to a merged PR.
+engine runs hands-off feature builds for agent-driven repos. Operator and
+agent agree requirements and design, an agent plans the work, and a
+coordinator runs each task in its own session through a merged PR.
 
 | Part | What it is |
 | --- | --- |
-| Execution protocol | The phases, roles and state machine from requirements to merged feature. |
-| Coordinator | The reconcile core in `engine serve`, spawning sessions on local or SSH hosts. No LLM. |
-| Skills | `build` (one task to a merged PR) and `engine` (server planner and executor), as one Claude Code and Codex plugin. |
-| Control server | Plans, tasks, attempts, updates, operator inbox and merge queues, behind a private API. |
-| Hosts, telemetry | Each machine's harnesses, slots and capabilities; each run's record and logs. |
-| Project context guideline | What a repo must provide so executors can run hands-off. |
+| Execution protocol | Phases, roles and states from requirements to merge. |
+| Coordinator | `engine serve` starts sessions on local or SSH hosts without an LLM. |
+| Skills | One Claude Code and Codex plugin: `build` for one task through merge, `engine` for server planning and execution. |
+| Control server | Private API for plans, tasks, attempts, updates, operator inbox and merge queues. |
+| Hosts, telemetry | Host harnesses, slots and capabilities; run records and logs. |
+| Project context guideline | Repo requirements for hands-off execution. |
 
 ## State
 
-Built: every part above, with a local dashboard that reads and makes a fixed set of operator writes, and
-`engine upgrade` for the fleet, plus the repo's own `./dev` gates.
+The local dashboard reads and supports a fixed set of operator writes.
+`engine upgrade` upgrades the fleet. `./dev` runs the repo's gates.
 
 ## Scope
 
-The control server is the only plan source; GitHub carries code, PRs and CI.
-Out of scope: GitHub issues or in-repo files as
-plans, and deploys: engine has no deploy target, so `./dev` has no `deploy`
-verb.
+Plans live exclusively on the control server. GitHub carries code, PRs and CI.
+Engine has no deploy target or `./dev deploy` verb.
 
 ## Stack
 
