@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        sample: [1, 2, 3, 4, 5]
+        sample: [1, 2, 3, 4, 5, 6]
     steps:
       # Actions are pinned by commit SHA; Dependabot bumps them (docs/versions.md).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -33,4 +33,4 @@ jobs:
         run: ./dev test for --diff --only unit
       - name: Report CPU time
         if: always()
-        run: tail -n 4 .test-ai-results/unit.txt
+        run: cat .test-ai-results/unit.txt
