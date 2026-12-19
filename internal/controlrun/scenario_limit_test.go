@@ -155,9 +155,7 @@ func limitStalled(t *testing.T, mode recovery.Mode) {
 // A named API key the provider rejected is never retried, swapped or
 // replaced by another billing source by recovery: with only escalation
 // safe, a resume decided is invalid and the incident escalates, the task
-// never launched on another host or key. Advise records no action either;
-// the limit's normal handling dispatches it again where it was, on its own
-// key, as legacy does.
+// never launched on another host or key. Advise records no action either.
 func limitUnsafe(t *testing.T, mode recovery.Mode) {
 	r, other := keyedLimitRig(t)
 	everyClass(r.c, mode)

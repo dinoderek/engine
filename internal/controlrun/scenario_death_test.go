@@ -47,7 +47,8 @@ func newDeathScenario(t *testing.T, mode recovery.Mode, claimed bool, answers ..
 
 // serveAgain reopens the rig's store under a new coordinator with every
 // class registered and the same hosts, clock and policy: engine serve
-// started again, with only the durable state.
+// started again, with only the durable state. The new coordinator is the
+// scenario's from then on.
 func serveAgain(t *testing.T, r *recoveryRig) {
 	t.Helper()
 	if err := r.c.Service.Store.Close(); err != nil {
@@ -63,6 +64,7 @@ func serveAgain(t *testing.T, r *recoveryRig) {
 	svc.Store = store
 	r.c = &Coordinator{Service: svc, URL: old.URL, Config: old.Config, Host: old.Host, Client: old.Client, Logf: old.Logf,
 		Wake: old.Wake, Resume: old.Resume, Recovery: RecoveryClasses()}
+	ranOn = r.c
 }
 
 // updatesHolding are item id's updates whose body holds text.
