@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/dinoderek/engine/internal/control"
+	"github.com/dinoderek/engine/internal/hostops"
 	"github.com/dinoderek/engine/internal/recovery"
 )
 
@@ -75,6 +76,17 @@ func TestARestartWaitingOnAnUnreadHostSaysSo(t *testing.T) {
 	}
 }
 
+// A move whose release reported no head says moving it again resumes it,
+// never that its released session may still push.
+func TestAHeadlessReleaseSaysAMoveResumesIt(t *testing.T) {
+	mv := recovered(2, "")
+	mv.Current.MoveReleased = true
+	acts := Decide(moveView(mv))
+	if len(acts) != 1 || !strings.Contains(acts[0].Parts.Lead, "reported no branch head") || strings.Contains(acts[0].Parts.Detail, "still push") {
+		t.Fatalf("actions %+v", acts)
+	}
+}
+
 // An old window seen live again after its release still holds the
 // replacement: there is never a second writer.
 func TestALiveOldWindowHoldsTheReplacement(t *testing.T) {
@@ -103,6 +115,8 @@ func TestRecheckOfARestartMoveOrHold(t *testing.T) {
 	held.Held = true
 	ended := run
 	ended.Current.State = "ended"
+	gpu := run
+	gpu.RepoRequires = []string{"gpu"}
 	keyed := run
 	keyed.Current.APIKeyName, keyed.Current.Harness = "k", "codex"
 	planner := plan("approved")
@@ -115,22 +129,30 @@ func TestRecheckOfARestartMoveOrHold(t *testing.T) {
 		fleet  func(*Fleet)
 		want   string
 	}{
-		"restart":            {run, recovery.Restart, nil, ""},
-		"move":               {run, recovery.Move, nil, ""},
-		"held":               {held, recovery.Restart, nil, "is held"},
-		"ended":              {ended, recovery.Move, nil, "no running session"},
-		"hold ended":         {ended, recovery.Hold, nil, ""},
-		"hold running":       {run, recovery.Hold, nil, "never stops a session"},
-		"wake while held":    {held, recovery.Wake, nil, ""},
-		"planner restart":    {planner, recovery.Restart, nil, ""},
-		"planner move":       {planner, recovery.Move, nil, "never moves"},
-		"restart, paused":    {run, recovery.Restart, paused, "host devbox cannot take t2's restart"},
-		"planner, paused":    {planner, recovery.Restart, paused, "cannot take p1's restart"},
-		"move, one host":     {run, recovery.Move, macGone, "no other host can take t2"},
-		"move, mac unread":   {run, recovery.Move, func(f *Fleet) { f.Hosts[1].Unreachable = "ssh: exit 255" }, "no other host"},
-		"move, mac unready":  {run, recovery.Move, func(f *Fleet) { f.Hosts[1].Ready = map[string]Readiness{"r1": {Known: true, Unready: "no go"}} }, "no other host"},
-		"keyed, no harness":  {keyed, recovery.Move, func(f *Fleet) { f.Hosts[1].Harnesses = []string{"claude"} }, "no other host"},
-		"keyed, its harness": {keyed, recovery.Move, nil, ""},
+		"restart":           {run, recovery.Restart, nil, ""},
+		"move":              {run, recovery.Move, nil, ""},
+		"held":              {held, recovery.Restart, nil, "is held"},
+		"ended":             {ended, recovery.Move, nil, "no running session"},
+		"hold ended":        {ended, recovery.Hold, nil, ""},
+		"hold running":      {run, recovery.Hold, nil, "never stops a session"},
+		"wake while held":   {held, recovery.Wake, nil, ""},
+		"planner restart":   {planner, recovery.Restart, nil, ""},
+		"planner move":      {planner, recovery.Move, nil, "never moves"},
+		"restart, paused":   {run, recovery.Restart, paused, "host devbox cannot take t2's restart"},
+		"planner, paused":   {planner, recovery.Restart, paused, "cannot take p1's restart"},
+		"move, one host":    {run, recovery.Move, macGone, "no other host can take t2"},
+		"move, mac unread":  {run, recovery.Move, func(f *Fleet) { f.Hosts[1].Unreachable = "ssh: exit 255" }, "no other host"},
+		"move, mac unready": {run, recovery.Move, func(f *Fleet) { f.Hosts[1].Ready = map[string]Readiness{"r1": {Known: true, Unready: "no go"}} }, "no other host"},
+		"keyed, no harness": {keyed, recovery.Move, func(f *Fleet) { f.Hosts[1].Harnesses = []string{"claude"} }, "no other host"},
+		"keyed, its harness": {keyed, recovery.Move, func(f *Fleet) {
+			f.CheckKeyHost = func(string, string, string) error { return nil }
+			f.Hosts[1].Status.APIKeys = []hostops.KeyStatus{{Name: "k", Harness: "codex", Ready: true}}
+		}, ""},
+		"move, mac lacks a capability": {gpu, recovery.Move, func(f *Fleet) { f.Hosts[0].Capabilities = []string{"gpu"} }, "no other host"},
+		"restart, has the capability":  {gpu, recovery.Restart, func(f *Fleet) { f.Hosts[0].Capabilities = []string{"gpu"} }, ""},
+		"move, mac cannot launch": {run, recovery.Move, func(f *Fleet) {
+			f.Hosts[1].Status.Unlaunchable = map[string]string{"claude": "gone", "codex": "gone"}
+		}, "no other host"},
 		"restart, signed out": {run, recovery.Restart, func(f *Fleet) {
 			f.Hosts[0].Status.SignedOut = []string{"claude"}
 		}, "cannot take t2's restart"},

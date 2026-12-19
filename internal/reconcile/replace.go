@@ -72,8 +72,8 @@ func goneWait(at control.Attempt) string {
 // no branch head, as an engine predating it does: the resume elsewhere
 // could not check that it carries the old session's work on.
 func headlessWait(at control.Attempt) string {
-	return fmt.Sprintf("releasing its old session on host %s reported no branch head, so a resume elsewhere could not check it keeps that work; "+
-		"run engine setup --host %s", at.Host, at.Host)
+	return fmt.Sprintf("releasing its old session on host %s reported no branch head, so a resume elsewhere could not check it keeps that work "+
+		"(engine setup --host %s updates the host for later moves)", at.Host, at.Host)
 }
 
 // noticedWait reports whether MoveWait's why, for t, is told to the
@@ -92,6 +92,8 @@ func (v View) recheckReplace(d Decision) string {
 	it, _ := v.recoveryItem(d.Item)
 	at := it.Current
 	switch {
+	case !replaces(d.Action):
+		return ""
 	case it.Held:
 		return fmt.Sprintf("%s is held", d.Item)
 	case d.Action == recovery.Hold && at.ID != "" && at.State != "ended":
@@ -107,31 +109,39 @@ func (v View) recheckReplace(d Decision) string {
 }
 
 // landing says why no replacement of it could launch after action, or is
-// empty: a restart's own host, or for a move some other host, must have
-// answered, not be paused for its launch, be ready for a task's repo, and
-// run its harness, signed in: the keyed or card's one, else any. Recovery never ends a
-// session that nothing could replace.
+// empty. A task's is placement's own verdict on a host that answered,
+// slots and usage limits aside:
+// a restart on its host and harness, a move on any other host and any
+// harness its dispatch may take. A planner's restart needs its host
+// answered, unpaused and running its harness, signed in. Recovery never
+// ends a session that nothing could replace.
 func (v View) landing(it Item, action recovery.Action) string {
 	at := it.Current
-	harness := at.Harness
-	if action == recovery.Move && at.APIKeyName == "" && it.Harness == "" {
-		harness = ""
-	}
-	takes := func(h HostLoad) bool {
-		ready := h.readiness(it.Repo)
-		return h.Unreachable == "" && !h.launchPaused(at.APIKeyName) && (it.Kind == "plan" || ready.Known && ready.Unready == "") &&
-			(harness == "" && len(h.Harnesses) > 0 || slices.Contains(h.Harnesses, harness) && !h.SignedOut(harness))
-	}
-	if action != recovery.Move {
-		if h, ok := v.Fleet.Host(at.Host); !ok || !takes(h) {
+	if it.Kind == "plan" {
+		h, ok := v.Fleet.Host(at.Host)
+		if !ok || h.Unreachable != "" || h.launchPaused("") || !slices.Contains(h.Harnesses, at.Harness) || h.SignedOut(at.Harness) {
 			return fmt.Sprintf("host %s cannot take %s's restart", at.Host, it.ID)
 		}
 		return ""
 	}
-	if !slices.ContainsFunc(v.Fleet.Hosts, func(h HostLoad) bool { return h.Name != at.Host && takes(h) }) {
+	w := want(it)
+	names := []string{at.Harness}
+	if action == recovery.Move {
+		w.Avoid = at.Host
+		names, _, _ = v.Fleet.harnesses(w, v.Fleet.Running())
+	} else {
+		w.Host, w.Harness = at.Host, at.Harness
+	}
+	for _, name := range names {
+		fits, _, _, _ := v.Fleet.fits(w, name, map[pair]bool{})
+		if slices.ContainsFunc(fits, func(h HostLoad) bool { return h.Unreachable == "" }) {
+			return ""
+		}
+	}
+	if action == recovery.Move {
 		return fmt.Sprintf("no other host can take %s", it.ID)
 	}
-	return ""
+	return fmt.Sprintf("host %s cannot take %s's restart", at.Host, it.ID)
 }
 
 // replaces reports whether action a restarts, moves or holds its target.

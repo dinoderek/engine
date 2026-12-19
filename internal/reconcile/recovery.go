@@ -82,7 +82,7 @@ func (v View) Recheck(d Decision) string {
 		if why := v.recheckItem(d); why != "" {
 			return why
 		}
-		if why := v.recheckReplace(d); replaces(d.Action) && why != "" {
+		if why := v.recheckReplace(d); why != "" {
 			return why
 		}
 	}

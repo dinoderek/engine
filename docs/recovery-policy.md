@@ -184,9 +184,10 @@ transition under the action's key. `View.Replaced` verifies them.
   host. Each refuses a held item, one waiting on the operator, a stopped
   plan, an execution other than the decision's or not running, and a host
   the latest pass did not read: recovery never moves blind. It also refuses
-  when no host could take the replacement: the own host for a restart, any
-  other for a move, read, unpaused and ready. A planner only restarts,
-  while its plan is approved.
+  when no host that answered could take the replacement, by placement's
+  verdict, slots and usage limits aside: the own host and harness for a
+  restart, any other host for a move. A planner only restarts, while its
+  plan is approved.
 - **Replacement.** The old window is released as after the operator's
   move, pushing a task's branch first without force; a planner's is only
   closed. The item waits for that release, however long its host goes

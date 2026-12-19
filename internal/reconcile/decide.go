@@ -245,11 +245,14 @@ func moveWaits(v View) []Action {
 			where, command = "there", "engine task move "+t.ID+" --yes"
 		}
 		lead := fmt.Sprintf("%s waits for host %s, which could not be read, to release its old session before it resumes %s.", t.ID, t.Current.Host, where)
-		if why != unreadWait(t.Current) {
+		detail := "Moving it again sends it on without waiting; the old session may then still push."
+		switch {
+		case why == headlessWait(t.Current):
+			lead, detail = fmt.Sprintf("%s waits before it resumes %s: %s.", t.ID, where, why), "Moving it again resumes it now, from what origin has."
+		case why != unreadWait(t.Current):
 			lead = fmt.Sprintf("%s waits before it resumes %s: %s.", t.ID, where, why)
 		}
-		acts = append(acts, notice(t, "move-wait/"+t.Current.ID, control.NoticeOf(control.NoticeHost, lead,
-			"Moving it again sends it on without waiting; the old session may then still push.", command)))
+		acts = append(acts, notice(t, "move-wait/"+t.Current.ID, control.NoticeOf(control.NoticeHost, lead, detail, command)))
 	}
 	return acts
 }
