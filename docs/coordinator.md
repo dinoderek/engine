@@ -16,7 +16,7 @@ Dispatch ranks ready work P0 first through P2 across plans. Tasks inherit their 
 
 **A refused dispatch** is recorded, and a stop or move ends it unlaunched (`control-server.md`). A `transient` refusal or a planner's retries each pass. At 30 minutes of refusals the operator gets one notice per attempt with the latest reason, and retries continue. A task’s `config` refusal ends it `refused` and returns it to `todo`. Replay requires keyed readiness. An uncertain launch stays reserved, with its wait shown in reads and one notice per distinct error.
 
-The host serializes dispatches by run ID, returning the run on replay. Failed launches run the repo's release under the clone lock when the tip still matches and the original checkout is the branch's only checkout. Otherwise guarded local cleanup reports leftovers, including provisioned resources. A run directory lacking both a `run.json` and a window is reused. Spawn uses the host's Git credentials and identity in clones under `~/.local/share/engine/control-repos`.
+The host serializes dispatches by run ID, returning the run on replay. Failed launches run the repo's release under the clone lock when the tip still matches and the original checkout is the branch's only checkout. Otherwise guarded local cleanup reports leftovers, including provisioned resources. A run directory with no `run.json` or window is reused. Spawn uses the host's Git credentials and identity in clones under `~/.local/share/engine/control-repos`.
 
 A task the operator moved (`control-server.md`) waits until its old run's `release --moved` succeeds, window open or gone, and while its old host is unread, unless it was moved blind; a wait on an unread host tells the operator once. Releasing work `origin` lacks tells the operator, unless the move stayed on that host. A blind move's old run is released when its host answers, as is a done plan's. Until then, each kickoff warns the old session may still push: before each push, the new session fetches and asks the operator if `origin`'s branch has commits it lacks.
 
@@ -44,7 +44,7 @@ A host does its work through `engine host <op> --json`: one JSON object on stdou
 - `sync-repo`: Creates or fetches engine's clone; returns the default branch.
 - `spawn`: Starts a session; the kickoff arrives on stdin (`session-start.md`).
 - `status`: The host's fleet state (`telemetry.md`, `internal/hostops/status.go`).
-- `collect`: Returns a run directory's index and file list, uploading nothing.
+- `collect`: Lists a run directory's index and files, uploading nothing.
 - `merge`: Merges a PR pinned to the reviewed head once open, green (no checks is green), mergeable, unblocked by branch rules and not behind its base; per check name the latest start counts. Pending waits; failure refuses.
 - `ready`: Probes a repo's readiness (`readiness.md`).
 - `check-work`, `plan-branch`, `integrate`: For conversion checks and integration branch operations, load `plan-delivery.md`.
@@ -58,4 +58,4 @@ A host does its work through `engine host <op> --json`: one JSON object on stdou
 
 **An unreachable host is asked about**. Its first failed read is saved, and a server outage restarts the count. After 15 minutes unreachable with tasks there, the operator gets one fleet question for the stretch: wait (recommended), move its tasks as `engine host move` does, or stop each as `engine task stop` does. The next pass while a plan coordinates runs the answer once, telling the operator what a move or stop did. A host that answers first resolves it as `returned`, in one note on every task.
 
-**A refused launch is asked about** once refusals have kept an item from starting for 10 minutes, with no break of two passes: a host × harness refusing its dispatch (any cause, a planner's too), or an unlaunchable or avoided pair holding a ready task back. One fleet question per task, or per pair several share, as limit questions group: wait (default) or stop, as `engine task stop` does (`engine plan stop` for a planner). It resolves when its items launch.
+**A refused launch is asked about** once refusals have kept an item from starting for 10 minutes, with no break of two passes: a host × harness refusing its dispatch (any cause, a planner's too), or an unlaunchable or avoided pair holding a ready task back. One fleet question per task, or per pair several share, as limit questions group: wait (default) or stop, as `engine task stop` does (`engine plan stop` for a planner). Asked once, it resolves when its items launch.

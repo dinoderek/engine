@@ -31,7 +31,7 @@ func (c *Coordinator) diagnose(s incidentStep) {
 	}
 	limit := r.policy.Limit(recovery.MaxDiagnoses)
 	if budget.Rounds >= limit {
-		c.escalate(inc, fmt.Sprintf("its %d diagnoses are spent", limit))
+		c.escalateSpent(inc, fmt.Sprintf("its %d diagnoses are spent", limit), budget)
 		return
 	}
 	var seat reconcile.Seat

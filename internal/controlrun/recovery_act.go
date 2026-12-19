@@ -24,13 +24,14 @@ func (c *Coordinator) decided(s incidentStep, key string, d diagnosis, dec recon
 		return
 	}
 	if why := c.recheck(s, dec); why != "" {
-		c.endRound(inc.ID, key, clip("superseded: "+why), cost, r.now)
+		// Nothing new: the decision's own next check reassesses it.
+		c.endRound(inc.ID, key, clip("superseded: "+why), cost, dec.NextCheck)
 		return
 	}
 	limit := r.policy.Limit(recovery.MaxInterventions)
 	if d.budget.Interventions >= limit {
 		c.endRound(inc.ID, key, "decided "+what+": its interventions are spent", cost, time.Time{})
-		c.escalate(inc, fmt.Sprintf("its diagnosis chose %s, but its %d interventions are spent", what, limit))
+		c.escalateSpent(inc, fmt.Sprintf("its diagnosis chose %s, but its %d interventions are spent", what, limit), d.budget)
 		return
 	}
 	c.endRound(inc.ID, key, "decided "+what, cost, dec.NextCheck)
@@ -209,12 +210,24 @@ func (c *Coordinator) propose(inc control.Incident, round string, dec reconcile.
 // stopped and what it tried, then records the escalation. Recovery then
 // only observes it, and the legacy handling it replaced acts again.
 func (c *Coordinator) escalate(inc control.Incident, why string) {
+	c.escalateAs(inc, why, "recovery/"+inc.ID)
+}
+
+// escalateSpent escalates inc for its class and subject's spent budget b:
+// the operator is told once until progress resets b, however many
+// incidents of the subject open meanwhile.
+func (c *Coordinator) escalateSpent(inc control.Incident, why string, b control.RecoveryBudget) {
+	c.escalateAs(inc, why, fmt.Sprintf("recovery/spent/%s/%s/%d", inc.Class, inc.Subject(), b.Reset.Unix()))
+}
+
+// escalateAs is escalate, telling the operator once per notice key.
+func (c *Coordinator) escalateAs(inc control.Incident, why, key string) {
 	subject := cmp.Or(inc.Target, "host "+inc.Host)
 	lead := fmt.Sprintf("Recovery hands its %s incident %s on %s (%s) back to you.", inc.Class, inc.ID, subject, inc.Cause)
 	detail := control.Paragraphs("Why: "+recovery.Clip(why, 600),
 		fmt.Sprintf("It ran %d diagnoses and recorded %d actions. Engine's usual handling of it resumes, and recovery only watches until it clears.",
 			len(inc.Rounds), len(inc.Actions)))
-	if err := c.notice(inc.Target, "recovery/"+inc.ID, control.NoticeOf(noticeKind(inc), lead, detail, "engine recovery status")); err != nil && !keyUsed(err) {
+	if err := c.notice(inc.Target, key, control.NoticeOf(noticeKind(inc), lead, detail, "engine recovery status")); err != nil && !keyUsed(err) {
 		c.log("recovery: escalate %s: %v", inc.ID, err)
 		return
 	}

@@ -141,3 +141,23 @@ func TestRecoveryViewHoldsTheIncidentsTarget(t *testing.T) {
 		t.Fatal("no view held a host incident")
 	}
 }
+
+func TestUnreadAndOperatorHoldsReadTheIncidentsTarget(t *testing.T) {
+	v := stalled()
+	task := control.Incident{IncidentKey: control.IncidentKey{Class: string(recovery.Session), Target: "t7"}}
+	onHost := control.Incident{IncidentKey: control.IncidentKey{Class: string(recovery.Host), Host: "devbox"}}
+	if v.Unread(task) || v.Unread(onHost) || v.OperatorHolds(task) || v.OperatorHolds(onHost) {
+		t.Fatal("a read, unheld target reads as unread or held")
+	}
+	v.Fleet.Hosts[0].Unreachable = "timeout"
+	if !v.Unread(task) || !v.Unread(onHost) {
+		t.Fatal("an unread host's incidents read as observed")
+	}
+	for _, hold := range []func(*Item){func(it *Item) { it.Stopped = true }, func(it *Item) { it.Question = 40 }} {
+		w := stalled()
+		hold(&w.Tasks[1])
+		if !w.OperatorHolds(task) || w.OperatorHolds(onHost) {
+			t.Fatalf("hold on %+v", w.Tasks[1])
+		}
+	}
+}

@@ -1,6 +1,7 @@
 package controlrun
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"sync"
@@ -121,10 +122,16 @@ func (c *Coordinator) observeRecovery(tx *control.Tx, v reconcile.View, acts []r
 		return acts
 	}
 	c.state().views = append(c.state().views, v)
+	p := c.RecoveryPolicy()
 	var handled []reconcile.Sighting
 	for _, s := range v.Sightings(c.triggers()) {
 		c.state().sightings = append(c.state().sightings, sighting{Sighting: s, view: v})
-		if inc, ok := tx.OpenIncident(s.Observation.IncidentKey); !ok || inc.Escalated.IsZero() {
+		o := s.Observation
+		inc, ok := tx.OpenIncident(o.IncidentKey)
+		// A new incident on a subject whose rounds are spent escalates at
+		// once: the legacy handling keeps acting.
+		spent := tx.RecoveryBudget(o.Class, cmp.Or(o.Target, o.Host)).Rounds >= p.Limit(recovery.MaxDiagnoses)
+		if ok && inc.Escalated.IsZero() || !ok && !spent {
 			handled = append(handled, s)
 		}
 	}
@@ -239,13 +246,20 @@ func (c *Coordinator) step(r *recoveryPass, rc RecoveryClass, inc control.Incide
 		return
 	}
 	s.v = v
+	if !seen {
+		// What an unread host hides is unknown, not gone.
+		if hv, ok := reconcile.RecoveryView(r.views, inc); !ok || !hv.Unread(inc) {
+			c.closeIncident(inc, "no longer observed")
+		}
+		return
+	}
 	switch {
-	case !seen:
-		c.closeIncident(inc, "no longer observed")
 	case !inc.Escalated.IsZero():
 		// Escalated: the legacy handler acts; recovery only observes.
 	case diagnosingRound(inc) != nil:
 		c.collect(s)
+	case v.OperatorHolds(inc):
+		// The operator's hold wins: no round starts until it ends.
 	case due(r, inc):
 		c.diagnose(s)
 	}

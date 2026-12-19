@@ -146,7 +146,8 @@ is never itself an incident.
   safety notice. A class turned
   `legacy` closes its incidents.
 - **Rounds** start on a new incident, new evidence, the next check, or a
-  failed or superseded action, outside worker slots, on an unpaused host
+  failed or superseded action, never while the target waits on the
+  operator or was stopped, outside worker slots, on an unpaused host
   whose harness is signed in, launchable and has quota. With `max_concurrent`
   calls still running, even of closed incidents, or no such host, the round
   is unavailable. A later pass collects the reply, or gives up a minute
@@ -155,16 +156,21 @@ is never itself an incident.
   recommends. `auto` rechecks the policy, coordination, attempt and run,
   operator stops, questions and hard stops, the host's read and the class's
   checks, then records the intent, passes the apply check and applies under
-  the action's key. A failed recheck supersedes the round.
+  the action's key. A failed recheck supersedes the round until the
+  decision's next check.
 - **Verify** each pass: met, the budget resets and the incident closes;
   unmet at the next check, the action fails.
 - **Escalate** once on a spent budget, an invalid or escalating answer, or
   no diagnosis: no host, a failure, a timeout or a restart. The legacy
-  handling resumes; recovery only observes.
-- **Restart.** An intent is rechecked and applied; an applied action not
-  carried out here is rechecked and applied again under its key, which
-  replays, or, on a mismatch, only verified.
-- **Close** when no longer observed or its plan stops.
+  handling resumes; recovery only observes. A spent budget tells the
+  operator once until progress resets it, however many incidents its
+  subject opens, and a new one's legacy handling keeps acting.
+- **Restart.** An intent is rechecked and applied, or its incident closes
+  superseded. An applied action not carried out here is verified; unmet,
+  it is rechecked and applied again under its key, which replays, or, on a
+  mismatch, left to verification.
+- **Close** when no longer observed, unless its host went unread, or its
+  plan stops.
 
 ## Status
 

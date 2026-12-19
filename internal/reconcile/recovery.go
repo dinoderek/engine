@@ -147,6 +147,26 @@ func (f Fleet) canDiagnose(h HostLoad, harness string) bool {
 	return !h.SignedOut(harness) && h.Unlaunchable(harness) == "" && open && !probe && !f.nearFull(harness)
 }
 
+// Unread reports whether inc's host, or else its target's attempt's, could
+// not be read this pass: what a trigger did not see there is unknown, not
+// gone.
+func (v View) Unread(inc control.Incident) bool {
+	host := inc.Host
+	if it, ok := v.recoveryItem(inc.Target); ok && inc.Target != "" && host == "" {
+		host = it.Current.Host
+	}
+	h, ok := v.Fleet.Host(host)
+	return ok && h.Unreachable != ""
+}
+
+// OperatorHolds reports whether inc's target item waits on the operator, at
+// a question or hard stop, or the operator stopped it: recovery starts no
+// round on it meanwhile.
+func (v View) OperatorHolds(inc control.Incident) bool {
+	it, ok := v.recoveryItem(inc.Target)
+	return ok && inc.Target != "" && (it.AtHardStop() || it.Stopped)
+}
+
 // RecoveryView is the View among views that holds incident inc's target
 // item, or any of them for an incident with no target; false when none
 // does.
