@@ -94,7 +94,10 @@ func sessionObservation(t Item, cause, who string) Observation {
 	var summary string
 	switch cause {
 	case CauseUnclaimed:
-		summary = fmt.Sprintf("%s (%s) on %s has not claimed the task since it started at %s; it is %s", who, t.ID, s.Host, stamp(s.Spawned), sessionDoing(s))
+		summary = fmt.Sprintf("%s (%s) on %s has not claimed the task since it started at %s", who, t.ID, s.Host, stamp(s.Spawned))
+		if why := handsOff(s); why != "" {
+			summary += ": " + why
+		}
 	case CauseStalled:
 		summary = fmt.Sprintf("%s (%s) on %s has waited for input since %s with no question raised", who, t.ID, s.Host, stamp(s.WaitingSince))
 		if why := handsOff(s); why != "" {
@@ -106,21 +109,6 @@ func sessionObservation(t Item, cause, who string) Observation {
 	return Observation{IncidentKey: control.IncidentKey{Class: string(recovery.Session), Cause: cause, Target: t.ID, Generation: t.Current.ID},
 		Attempt: t.Current.ID, Run: t.Current.RunID,
 		Evidence: control.RecoveryEvidence{Summary: recovery.Clip(summary, recovery.MaxAnswerText), Refs: []string{"item:" + t.ID, "session:" + t.ID, "host:" + s.Host}}}
-}
-
-// sessionDoing is what a live session is doing, as its harness says.
-func sessionDoing(s Session) string {
-	switch {
-	case s.AtDialog():
-		return "held at a dialog"
-	case s.Background:
-		return "only in a background job"
-	case s.Working:
-		return "working"
-	case s.Waiting:
-		return "waiting for input"
-	}
-	return "in an unknown state"
 }
 
 // handsOff says why only the operator can move session s on, or is empty:
@@ -172,11 +160,12 @@ func (SessionTrigger) Replaces(o Observation, a Action) bool {
 }
 
 // Verified reports whether applied action a of incident inc has met its
-// success signal: a restart or move by View.Replaced; a wake by progress
-// only the session can make, on the server's own records: it claimed its
-// task, for an unclaimed one, or wrote an update after the wake's intent.
-// Its transcript's activity is no signal: the pointer typed in to wake it
-// moves that, and its host's clock is not the server's.
+// success signal: a restart or move by View.Replaced; a wake by the
+// server's own records of its execution: it claimed its task, for an
+// unclaimed one, or its attempt wrote an update after the wake's intent,
+// as the session's own or as pane input typed into it. Its transcript's
+// activity is no signal: the pointer typed in to wake it moves that, and
+// its host's clock is not the server's.
 func (SessionTrigger) Verified(v View, inc control.Incident, a control.RecoveryAction) (bool, string) {
 	if recovery.Action(a.Action) != recovery.Wake {
 		return v.Replaced(inc.Target, a)

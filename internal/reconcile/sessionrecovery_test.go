@@ -97,6 +97,22 @@ func TestSessionObservationChangesOnlyWithItsEvidence(t *testing.T) {
 	}
 }
 
+// An unclaimed session's summary changes with a hold, not as the session
+// flips between working and waiting, which would spend rounds.
+func TestUnclaimedSummaryChangesOnlyWithAHold(t *testing.T) {
+	s := unclaimed(ClaimWait)
+	v := view(plan("planned"), with(task(2, "todo"), s))
+	first := (SessionTrigger{}).Observe(v)[0].Evidence.Summary
+	v.Tasks[0].Session.Working = true
+	if working := (SessionTrigger{}).Observe(v)[0].Evidence.Summary; working != first {
+		t.Errorf("working is new evidence: %q then %q", first, working)
+	}
+	v.Tasks[0].Session.Working, v.Tasks[0].Session.Dialog = false, true
+	if held := (SessionTrigger{}).Observe(v)[0].Evidence.Summary; !strings.Contains(held, "held at a dialog") {
+		t.Errorf("a dialog is no new evidence: %q", held)
+	}
+}
+
 // Only the observed attempt's notice of the observation's cause is
 // replaced: the stall notice for an unclaimed or stalled session, the quiet
 // notice for a quiet one.

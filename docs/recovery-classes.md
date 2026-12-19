@@ -92,7 +92,7 @@ session at. The applier refuses it, whatever the decision, unless the
 pass shows the session idle, at no dialog, denial, sign-in, hard stop,
 question, merge or cleanup. An incident wakes once: after that its
 bundles no longer allow `wake`, so a second is rejected and escalates.
-An update the session writes after the wake verifies it, or an unclaimed
-session's claim; transcript activity, which the typed pointer moves, does
-not.
+An update its attempt writes after the wake, the session's or pane input
+typed into it, verifies it, or an unclaimed session's claim; transcript
+activity, which the typed pointer moves, does not.
 `restart` and `move` are the transitions above.
