@@ -7,7 +7,7 @@
 Every `./dev test` run outside CI (`CI` unset) is recorded: the run, each
 lane (wall and CPU time), each Go package and test, and a load sample every
 few seconds. CI records no history, as its runners vary too much to compare;
-its unit lane's package and test rows still reach the `test-ai-results`
+its unit lane's package and test rows still reach the `test-ai-results-unit`
 artifact.
 
 - **Per-test times** come from the `unit` lane: `dev check unit` runs
