@@ -8,6 +8,7 @@ import (
 	"time"
 )
 
+// Serial: it sets PATH.
 func TestDriverRunsWithoutSQLiteExecutable(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
 	s := service(t)
@@ -97,6 +98,7 @@ func TestWALReaderKeepsItsSnapshotBesideWriter(t *testing.T) {
 	}
 }
 
+// Serial: it sets PATH.
 func TestEveryRecordKindSurvivesReopen(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
 	s := service(t).Store

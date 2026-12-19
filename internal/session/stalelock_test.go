@@ -79,6 +79,7 @@ func holdLockInEditor(t *testing.T, dir string) {
 	}
 }
 
+// Serial: it sets PATH.
 func TestHeldOpenFailsWithoutLsof(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
 	lock := filepath.Join(t.TempDir(), "index.lock")

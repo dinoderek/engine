@@ -55,6 +55,7 @@ type fixtureRead struct {
 	Response Response `json:"response"`
 }
 
+// Serial: it sets PATH.
 func TestMigratingTheVersion6FixtureAnswersEveryReadAsBefore(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
 	reads := fixtureReads(t)

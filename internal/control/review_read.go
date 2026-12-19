@@ -7,8 +7,9 @@ import (
 )
 
 // exportPage is about the most bytes of records one export page holds,
-// within a response's limit (maxBody). A page holds at least one task.
-var exportPage = 1 << 20
+// within a response's limit (maxBody), unless Service.exportPage sets
+// another. A page holds at least one task.
+const exportPage = 1 << 20
 
 // ExportPage is one page of an export: the selected tasks' rounds or
 // timeline events, task by task. Next, when set, is the last task the page
@@ -91,6 +92,10 @@ func reviewMetrics(tx *Tx, a Actor, r Request) (Response, error) {
 func (s Service) exportRecords(tx *Tx, a Actor, r Request) (Response, error) {
 	f := filterOf(r)
 	page, size := ExportPage{}, 0
+	limit := s.exportPage
+	if limit == 0 {
+		limit = exportPage
+	}
 	for _, it := range taskReviews(tx, a, f, r.After) {
 		t, ok := f.Selected(reviewsOfTask(tx, it))
 		if !ok {
@@ -105,7 +110,7 @@ func (s Service) exportRecords(tx *Tx, a Actor, r Request) (Response, error) {
 			add.Events = tl.Events
 		}
 		n := len(Encode(add))
-		if size > 0 && size+n > exportPage {
+		if size > 0 && size+n > limit {
 			return Response{Export: &page}, nil
 		}
 		page.Reviews = append(page.Reviews, add.Reviews...)

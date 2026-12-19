@@ -32,6 +32,8 @@ type Service struct {
 	CheckAPIKeyHost func(name, harness, host string) error
 	// PlacementWait is the latest placement reason for a keyed task.
 	PlacementWait func(Item) string
+	// exportPage, when set, replaces the export page's byte bound.
+	exportPage int
 }
 
 // write runs fn in the store's one writing transaction.

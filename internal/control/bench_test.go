@@ -308,7 +308,7 @@ func opening(path string) operation {
 // slows it past what the targets mean.
 func timed() bool { return !raceEnabled }
 
-// It stays serial, so no parallel test runs while it times.
+// Serial: it times the store, so no parallel test runs meanwhile.
 func TestStoreAnswersWithinItsPerformanceTargets(t *testing.T) {
 	z := fullSize()
 	path := buildFixture(t, z)
@@ -339,7 +339,7 @@ INSERT INTO updates(id,item,kind,author,data) SELECT i,'t3','say','operator',
 	}
 }
 
-// It stays serial, so no parallel test runs while it times.
+// Serial: it times the store, so no parallel test runs meanwhile.
 func TestOpeningWithTenTimesTheHistoryStaysWithinTheBound(t *testing.T) {
 	z := fullSize()
 	path := buildFixture(t, z)

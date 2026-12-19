@@ -100,6 +100,7 @@ func (h *readyHost) scratch() string {
 	return filepath.Join(h.dir, ".local/share/engine/readiness/o/r/worktree")
 }
 
+// Serial: newReadyHost sets READY_LOG.
 func TestReadyRunsGhThenDoctorInTheScratchWorktreeWithThePathPrefix(t *testing.T) {
 	h := newReadyHost(t, devWithDoctor)
 	r, err := Ready(h.deps(t, fixedNow()), ReadyRequest{Repo: "o/r", Remote: h.remote})
@@ -126,6 +127,7 @@ func TestReadyRunsGhThenDoctorInTheScratchWorktreeWithThePathPrefix(t *testing.T
 	}
 }
 
+// Serial: newReadyHost sets READY_LOG.
 func TestReadyReusesItsResultUntilTheHeadChanges(t *testing.T) {
 	h := newReadyHost(t, devWithDoctor)
 	d := h.deps(t, fixedNow())
@@ -149,6 +151,7 @@ func TestReadyReusesItsResultUntilTheHeadChanges(t *testing.T) {
 	}
 }
 
+// Serial: newReadyHost sets READY_LOG.
 func TestReadyWithoutDoctorRunsOnlyGh(t *testing.T) {
 	h := newReadyHost(t, devWithoutDoctor)
 	r, err := Ready(h.deps(t, fixedNow()), ReadyRequest{Repo: "o/r", Remote: h.remote})
@@ -167,6 +170,7 @@ func TestReadyWithoutDoctorRunsOnlyGh(t *testing.T) {
 
 // A dev that cannot print its usage, as when the toolchain it needs is not on
 // PATH, does not pass as one without a doctor: its doctor runs and fails.
+// Serial: newReadyHost sets READY_LOG.
 func TestReadyRunsDoctorWhenDevCannotPrintItsUsage(t *testing.T) {
 	h := newReadyHost(t, "#!/bin/sh\necho 'dev: Go is not installed. Run ./dev doctor' >&2\nexit 127\n")
 	r, err := Ready(h.deps(t, fixedNow()), ReadyRequest{Repo: "o/r", Remote: h.remote})
@@ -180,6 +184,7 @@ func TestReadyRunsDoctorWhenDevCannotPrintItsUsage(t *testing.T) {
 	}
 }
 
+// Serial: newReadyHost sets READY_LOG.
 func TestReadyFailsOnARefusedGhSignInWithItsOutput(t *testing.T) {
 	h := newReadyHost(t, devWithDoctor)
 	write(t, h.log+".gh-refused", "", 0o600)
@@ -263,6 +268,7 @@ func TestReadyStepsThatNeverFinish(t *testing.T) {
 
 // engine host ready parses its flags into the probe and replies with the
 // result's fields inside the envelope.
+// Serial: newReadyHost sets READY_LOG.
 func TestReadyOpOnTheCommandLine(t *testing.T) {
 	h := newReadyHost(t, devWithoutDoctor)
 	code, reply, _ := call(t, h.deps(t, fixedNow()), "", "ready", "--json", "--repo", "o/r", "--remote", h.remote, "--fresh")

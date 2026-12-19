@@ -116,15 +116,13 @@ func TestReadGHProbe(t *testing.T) {
 // The probe's shell line, for real: a window of a private tmux server runs a
 // fake gh, and the probe reads back its output and exit code.
 func TestGhProbeRunsInARealTmuxWindow(t *testing.T) {
+	t.Parallel()
 	tm := privateTmux(t)
 	bin := t.TempDir()
 	gh := filepath.Join(bin, "gh")
 	write(t, gh, "#!/bin/sh\n[ \"$*\" = 'auth status -h github.com' ] || exit 9\nprintf '%s' '"+gh401+"' >&2\nexit 1\n", 0o755)
-	old := ghBin
-	ghBin = gh
-	t.Cleanup(func() { ghBin = old })
 	runDir, work := t.TempDir(), t.TempDir()
-	d := Deps{Tmux: tm, Sleep: func(time.Duration) { time.Sleep(10 * time.Millisecond) }}
+	d := Deps{Tmux: tm, Sleep: func(time.Duration) { time.Sleep(10 * time.Millisecond) }, GH: gh}
 	got, err := probeGH(d, runDir, work, nil)
 	if err != nil || got.OK || !strings.Contains(got.Output, "The token in keyring is invalid.") {
 		t.Fatalf("probe %+v, %v", got, err)

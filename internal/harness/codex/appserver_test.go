@@ -82,6 +82,7 @@ func (w *failQuotaWriter) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
+// Serial: it sets the Codex home, endpoint and key variables.
 func TestCodexQuotaProcess(t *testing.T) {
 	h := t.TempDir()
 	bin := filepath.Join(h, "codex")

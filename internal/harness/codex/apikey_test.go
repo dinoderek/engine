@@ -78,6 +78,7 @@ func TestKeyHomeIsPerKey(t *testing.T) {
 	}
 }
 
+// Serial: it sets the host's own key variables.
 func TestEnrollKeyPassesTheKeyOnStdinOnly(t *testing.T) {
 	t.Setenv("OPENAI_API_KEY", "host-own-key")
 	t.Setenv("OPENAI_BASE_URL", "http://elsewhere.invalid")
@@ -185,6 +186,7 @@ func TestKeyReadyWhenStatusFails(t *testing.T) {
 	}
 }
 
+// Serial: it sets TMPDIR.
 func TestSmokeKeyMapsItsEnd(t *testing.T) {
 	cases := map[string]struct {
 		out, code, want string

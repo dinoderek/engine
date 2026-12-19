@@ -13,6 +13,7 @@ import (
 // a version 2 database, each with a merge lock held by one task, an
 // unanswered merge request from another and a plan in a derived state, and
 // reopens it.
+// Serial: it sets PATH.
 func TestMigrationRetiresLocksAndQueuesPendingRequests(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
 	for _, version := range []int{1, 2} {

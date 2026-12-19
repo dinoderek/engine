@@ -53,6 +53,7 @@ func TestRunnersWithoutADirectoryRefuse(t *testing.T) {
 	}
 }
 
+// Serial: it sets HOME.
 func TestNewRunsTmuxFromTheHomeDirectory(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
