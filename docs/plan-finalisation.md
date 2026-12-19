@@ -47,9 +47,9 @@ acceptance task validate and merge its plan's PR with nothing else merging.
   stop, move, hard stop or failure; a refused final merge; `final-release
   --body <outcome>` from the task, optionally with a red gate's evidence;
   and, each coordinator pass, an ended execution, a stopped plan or a passed
-  deadline, unless recovery keeps it. A waiter that is no longer ready is told, never granted. The
-  task's own release and a refused final merge return an in-review task to
-  running, to repair.
+  deadline, unless recovery keeps it. A waiter that is no longer ready is
+  told, never granted. The task's own release and a refused final merge
+  return an in-review task to running, to repair.
 
 ### The final request
 

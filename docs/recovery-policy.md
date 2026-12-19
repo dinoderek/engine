@@ -178,18 +178,24 @@ The merge class (`internal/controlrun/merge_recovery.go`) handles the
 queue's five bounds and the finalisation turn's deadline, one incident
 per cause, task and attempt. While recovery handles a cause, as the loop's
 one-handler rule decides, the queue holds the request instead of refusing
-it: the entry keeps its place, records the bound as `overdue`, and yields
-like a pending head, called every `CheckEvery`, so other PRs merge. A turn
-past its deadline, its task in review and no task waiting for it, is
-kept, and pauses the queue no longer. A new request, a reply within bounds
-or a question clears the bound; a failed call does not. A definitive answer, a moved head included, follows the normal
-rules with no diagnosis.
+it: the entry keeps its place and records the bound as `overdue`. A held
+head yields like a pending head, called every `CheckEvery`; a held
+refresh stays out of the merge order. Either way other PRs merge. A plan's
+final request is refused at its bounds, as its turn pauses the queue. A
+turn past its deadline, its task in review and no task waiting for it, is
+kept, and pauses the queue no longer: the final PR may fall behind and get
+a merge turn. A new request, a reply within bounds or a question clears
+the bound; a failed call does not. A definitive answer, a moved head
+included, follows the normal rules with no diagnosis.
 
 `probe` reads the queue's latest reading of the PR, or the host's status
 this pass. `wake` tells the task what is held and what to do; `rework`
 sets it running, which withdraws its request, then says why. Either is
-verified only once the bound no longer holds. After an escalation, the
-next call or sweep refuses or releases as in legacy.
+verified only by progress past the held request or turn: it merged, left
+the queue or was renewed, or the task left review or runs a new attempt.
+A reading back within bounds is no progress, so it never resets the
+budget. After an escalation, the next call or sweep refuses or releases
+as in legacy.
 
 ## Status
 
