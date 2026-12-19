@@ -90,6 +90,8 @@ policy. A TOML syntax error anywhere breaks the whole file.
 The coordinator records incidents in process, through the `incident-*`
 operations (`internal/control/incident_ops.go`), which no credential reaches
 over the API. Each write takes a request key: a retry replays its answer.
+Only the watcher's server outages arrive over the API, closed
+(`recovery-classes.md`, "Server").
 
 One incident is open per class, cause, target item or else host (a
 target's host is its attempt's), and execution generation (an attempt, a

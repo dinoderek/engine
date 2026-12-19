@@ -177,9 +177,6 @@ func (s Service) apply(tx *Tx, a Actor, r Request) (Response, error) {
 	if err := incidentField(a, r); err != nil {
 		return Response{}, err
 	}
-	if err := outageField(r); err != nil {
-		return Response{}, err
-	}
 	if r.Incident != nil {
 		return s.incident(tx, r)
 	}

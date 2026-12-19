@@ -17,7 +17,7 @@ Engine never asks before it resumes a dead task. It asks only when a choice belo
 ### 2. The server is upgraded or restarted
 
 - **Detected:** it is planned.
-- **Engine does:** `engine upgrade` stops the unit, backs up the database, installs the new build and plugins, sets up the server's host, starts the server, restarts a recorded dashboard unit, then sets up each other host (`operator-setup.md`, "Upgrading"). Busy tasks carry on, and a session that dies during the upgrade is an engine bug: it keeps its tail and sends a notice (`session-signals.md`, "Upgrade"). A host not yet set up answers on the old protocol and is refused, so its sessions show unknown, not dead, and nothing new is placed there. An old plugin version stays while a window still runs it (`harnesses.md`).
+- **Engine does:** `engine upgrade` marks maintenance and stops the unit, backs up the database, installs the new build and plugins, sets up the server's host, starts the server, restarts a recorded dashboard unit, then sets up each other host (`operator-setup.md`, "Upgrading"). Busy tasks carry on, and a session that dies during the upgrade is an engine bug: it keeps its tail and sends a notice (`session-signals.md`, "Upgrade"). A host not yet set up answers on the old protocol and is refused, so its sessions show unknown, not dead, and nothing new is placed there. An old plugin version stays while a window still runs it (`harnesses.md`).
 - **Run:**
   1. On the server's host, `engine host status --json`. If it reports `tmux_unit`, the session tmux (its `pid`) started inside its `unit`, and a stop or restart of that unit would end every window there. Move it out first, ending nothing: list the unit's processes with `systemd-cgls --user-unit <unit>`, then pass the pids of the tmux server and of its descendants still listed in the unit (its pane loggers, and on some tmux builds its panes; `ps -o pid,ppid,cmd -p <pid>...` shows each one's parent) to `busctl --user call org.freedesktop.systemd1 /org/freedesktop/systemd1 org.freedesktop.systemd1.Manager StartTransientUnit 'ssa(sv)a(sa(sv))' engine-tmux.scope fail 1 PIDs au <count> <pid>... 0`. Rerun `systemd-cgls --user-unit <unit>` to see only `engine serve`'s processes left, and the status to see `tmux_unit` gone. If the status reports `tmux_unit_error` instead, the check is unknown: read the tmux server's `/proc/<pid>/cgroup` before you upgrade.
   2. `engine upgrade --dry-run`, to read the steps.
@@ -72,8 +72,8 @@ Engine never asks before it resumes a dead task. It asks only when a choice belo
 
 ### 8. The server is down and not coming back
 
-- **Detected:** `engine watch`, a launchd agent on the operator's Mac, calls the server every minute. Two failures in a row send one Telegram message with the recovery commands (`telegram.md`, "The watcher"). The server cannot report its own death, so the watcher is the only signal.
-- **Engine does:** nothing until the server returns. Sessions retry (1) and are woken once the gap ends. A second message says the server answers again.
+- **Detected:** `engine watch`, a launchd agent on the operator's Mac, calls the server every minute. Two failures in a row send one Telegram message with the recovery commands (`telegram.md`, "The watcher").
+- **Engine does:** outside legacy, the watcher starts a failed unit once, never during an upgrade or after a stop (`recovery-classes.md`, "Server"); else nothing until the server returns. Sessions retry (1) and are woken once the gap ends. A second message says the server answers again.
 - **Run:**
   - `engine server status`: the unit, API, database, disk, and the last 50 log lines. It reaches the server through the host that `hosts.toml`'s `services` table names.
   - `engine server restart`, to restart its unit.

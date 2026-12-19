@@ -112,7 +112,8 @@ or stale reservation and a held ready task (`recovery-classes.md`,
 - **Outage** (a pass more than `OutageGap` 5m after the last): wait clocks
   restart; idle sessions woken once to retry.
 - **Watcher:** one alert after `Strikes` (2) failed probes, one when it
-  answers again; a failed send retried each minute.
+  answers again; a failed send retried each minute. Outside legacy it also
+  recovers the outage (`recovery-classes.md`, "Server"); the alerts stay.
 - **CLI uncertain delivery:** retried once with the same request key.
 
 ## Deterministic safeguards
