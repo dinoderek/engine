@@ -114,6 +114,10 @@ func (t Tool) Test(args []string) int {
 		fmt.Fprint(t.Stdout, lanes.List(registry))
 		return 0
 	case len(args) > 0 && args[0] == "--except":
+		if len(args) == 1 {
+			fmt.Fprintln(t.Stderr, "usage: ./dev test --except <lane>...")
+			return 2
+		}
 		if selected, err = lanes.Except(registry, args[1:]); err != nil {
 			fmt.Fprintln(t.Stderr, "dev:", err)
 			return 2

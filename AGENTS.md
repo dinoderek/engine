@@ -7,7 +7,7 @@
 ## Non-negotiables
 
 1. **Every gate is mandatory.** Get `./dev test` green before every PR; CI
-   runs the same command. A lane that cannot run here is a setup gap: fix it
+   runs the same lanes. A lane that cannot run here is a setup gap: fix it
    with `./dev doctor`, never skip it. Never report an unrun lane as
    passed, or fake evidence.
 2. **Tests always.** Every code change adds or updates tests for the

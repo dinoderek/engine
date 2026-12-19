@@ -9,11 +9,12 @@
 paths' lanes.
 
 Before a PR, pass every `required` lane in `scripts/lanes.tsv`. On PRs and
-pushes to `main`, CI runs the same lanes on two runners, so the race-detector
-suite has its cores to itself: `./dev test unit` and `./dev test --except
-unit`. Each uploads `.test-ai-results/` (`test-ai-results-unit`,
-`test-ai-results-lanes`), and the `gates` job passes only when both do. CI
-installs tools whose absence would skip tests, and requires Chromium. No required lane runs only locally.
+pushes to `main`, CI runs the same lanes on two runners, so the
+race-detector suite has its cores to itself: `./dev test unit` and
+`./dev test --except unit`. Each uploads `.test-ai-results/`
+(`test-ai-results-unit`, `test-ai-results-lanes`), and the `gates` job
+passes only when both do. CI installs tools whose absence would skip
+tests, and requires Chromium. No required lane runs only locally.
 
 ## What each lane enforces
 

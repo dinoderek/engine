@@ -107,6 +107,7 @@ func TestTest(t *testing.T) {
 		t.Errorf("--except env still ran env:\n%s", stdout)
 	}
 	want(t, tool.Main([]string{"test", "--except", "nope"}), 2, stderr, `unknown lane "nope"`)
+	want(t, tool.Main([]string{"test", "--except"}), 2, stderr, "usage: ./dev test --except")
 }
 
 func TestDoctor(t *testing.T) {
