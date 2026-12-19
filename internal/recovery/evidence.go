@@ -14,7 +14,8 @@ type Bundle struct {
 	Now    time.Time `json:"now"`
 	Class  Class     `json:"class"`
 	Mode   Mode      `json:"mode"`
-	// Allowed are the actions the policy lets the class take.
+	// Allowed are the actions the policy lets the class take, less each it
+	// takes once per incident that the incident has taken (OncePerIncident).
 	Allowed []Action `json:"allowed_actions"`
 	Targets []Target `json:"targets"`
 	// Probes are the probes a probe action may name.

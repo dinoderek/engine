@@ -185,8 +185,13 @@ func TestCleanupTriggerVerified(t *testing.T) {
 			}
 		})
 	}
-	if ok, why := (CleanupTrigger{}).Verified(released, inc, control.RecoveryAction{Action: string(recovery.Preserve)}); !ok || !strings.Contains(why, "kept for the operator") {
-		t.Errorf("a preserve verified as %v: %s", ok, why)
+	for _, c := range []struct {
+		v   View
+		inc control.Incident
+	}{{released, inc}, {delivered, keptInc}} {
+		if ok, why := (CleanupTrigger{}).Verified(c.v, c.inc, control.RecoveryAction{Action: string(recovery.Preserve)}); !ok || !strings.Contains(why, "kept for the operator") {
+			t.Errorf("a preserve of %s verified as %v: %s", c.inc.Cause, ok, why)
+		}
 	}
 }
 
@@ -329,6 +334,18 @@ func TestCleanupRetriesOnlyWhatLegacyReleases(t *testing.T) {
 	}
 	if obs := (CleanupTrigger{}).Observe(view(plan("planned"), question(failingFor(landed(waiting(0), time.Hour), ReleaseFailWait), 7))); len(obs) != 0 {
 		t.Errorf("an item waiting on the operator observed: %+v", obs)
+	}
+	stopped := failingFor(landed(waiting(0), time.Hour), ReleaseFailWait)
+	stopped.Stopped = true
+	if obs := (CleanupTrigger{}).Observe(view(plan("planned"), stopped)); len(obs) != 0 {
+		t.Errorf("a stopped item observed: %+v", obs)
+	}
+	atLimit := landed(limited(time.Hour, 0), CleanupCap)
+	if obs := (CleanupTrigger{}).Observe(view(plan("planned"), atLimit)); len(obs) != 0 {
+		t.Errorf("a session at its usage limit observed by cleanup: %+v", obs)
+	}
+	if !limitObserved(atLimit) {
+		t.Error("a landed session at its usage limit is not the limit class's")
 	}
 	if obs := (CleanupTrigger{}).Observe(withLint(view(plan("planned"), landed(waiting(0), time.Hour)))); len(obs) != 0 {
 		t.Errorf("a stall observed in a pass legacy does not reap: %+v", obs)

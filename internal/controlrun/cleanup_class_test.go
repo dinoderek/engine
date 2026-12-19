@@ -293,3 +293,46 @@ func TestAPreserveThatCannotCloseItsWindowEscalates(t *testing.T) {
 		t.Fatalf("incident %+v, notices %+v", inc, operatorNotices(t, r.c, r.task.ID))
 	}
 }
+
+// In advise, a diagnosis auto would refuse is never recommended: the
+// operator is not invited to close a window no attempt owns.
+func TestAdviseRecommendsNothingAutoRefuses(t *testing.T) {
+	r := newDispatchRig(t, recovery.Advise)
+	r.c.Recovery = []RecoveryClass{CleanupRecovery()}
+	r.pass(t)
+	name := sessionName("owner/demo", control.Number(r.task.ID))
+	r.mac.status.Windows = append(r.mac.status.Windows, hostops.Window{Name: name, ID: "@9", Alive: true, State: "waiting"})
+	r.answer(recovery.RetryCleanup, 5)
+	r.passTo(t, 10*time.Minute)
+	inc := r.only(t)
+	if len(inc.Rounds) == 0 || !strings.Contains(inc.Rounds[0].Outcome, "superseded: recovery never closes") {
+		t.Fatalf("incident %+v", inc)
+	}
+	if n := r.toOperator(t, r.task.ID, "Recovery recommends"); n != 0 {
+		t.Fatalf("%d recommendations", n)
+	}
+}
+
+// The failure memory keeps a session's failures apart from its kept
+// run's, and forgets a session's once its attempt ended.
+func TestTheFailureMemoryKeepsKeptRunsApart(t *testing.T) {
+	now := time.Date(2026, 11, 7, 9, 0, 0, 0, time.UTC)
+	c := &Coordinator{Service: control.Service{Now: func() time.Time { return now }}}
+	for range 12 {
+		c.releaseFailed("a1", errors.New("tmux is busy"))
+		now = now.Add(time.Minute)
+	}
+	running := reconcile.Item{Item: control.Item{ID: "t1"}, Current: control.Attempt{ID: "a1", State: "running"}}
+	if !c.failureOf(running).Failing() {
+		t.Fatal("a running session's failing release forgotten")
+	}
+	ended := running
+	ended.Current.State = "ended"
+	if c.failureOf(ended) != nil || c.releaseFailure("a1") != nil {
+		t.Fatal("an ended session's failures held as its kept run's")
+	}
+	c.releaseFailed(keptKey("a1"), errors.New("worktree busy"))
+	if f := c.failureOf(ended); f == nil || f.Err != "worktree busy" {
+		t.Fatalf("kept failure %+v", f)
+	}
+}

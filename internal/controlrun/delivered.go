@@ -121,14 +121,14 @@ func (c *Coordinator) releaseKeptNow(plan control.Item, r keptRun, cfg *hosts.Co
 	}
 	got, err := c.Client(host).Release(r.name, hostops.RunDone, r.head)
 	if err != nil {
-		c.releaseFailed(r.attempt, err)
+		c.releaseFailed(keptKey(r.attempt), err)
 		var unreachable *remote.UnreachableError
 		if errors.As(err, &unreachable) {
 			return err
 		}
 		return &keptFailure{host: host.Name, err: err}
 	}
-	c.releaseDone(r.attempt)
+	c.releaseDone(keptKey(r.attempt))
 	if got.WorktreeKept || got.Note != "" {
 		var left []string
 		if got.WorktreeKept {

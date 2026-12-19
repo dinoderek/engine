@@ -135,7 +135,7 @@ The state is derived: `closed`, `acting` (an intent), `verifying` (applied),
 class and target item (else host), across its incidents and attempts, so a
 crash loop cannot reset them. A round start or an action may carry a limit,
 refused once spent. Only `incident-progress`, recorded when a success
-signal is met, resets them.
+signal other than a once-per-incident action's is met, resets them.
 
 ## Loop
 
@@ -156,18 +156,21 @@ is never itself an incident.
   whose harness is signed in, launchable and has quota. With `max_concurrent`
   calls still running, even of closed incidents, or no such host, the round
   is unavailable. A later pass collects the reply, or gives up a minute
-  after `diagnosis_seconds`.
-- **Decisions.** `wait` and `probe` set the next check; `advise`
-  recommends. `auto` rechecks the policy, coordination, attempt and run,
+  after `diagnosis_seconds`. A class may instead escalate an incident
+  only the operator can resolve, with no round.
+- **Decisions.** `wait` and `probe` set the next check. A known limit reset
+  is authoritative and may exceed the normal bound. `advise` recommends.
+  `auto` rechecks the policy, coordination, attempt and run,
   operator stops, questions and hard stops, the host's read and the class's
   checks, then records the intent, passes the apply check and applies under
   the action's key. A failed recheck supersedes the round until the
   decision's next check.
 - **Verify** each pass: met, the budget resets and the incident closes;
-  unmet at the next check, the action fails.
+  unmet at the next check, the action fails. A once-per-incident action,
+  a wake, resets no budget, so a subject nudged again and again spends it.
 - **Escalate** once on a spent budget, an invalid or escalating answer, or
   no diagnosis: no host, a failure, a timeout or a restart. The legacy
-  handling resumes; recovery only observes. A spent budget tells the
+  handling resumes within the class's safeguards. A spent budget tells the
   operator once until progress resets it, however many incidents its
   subject opens, and a new one's legacy handling keeps acting.
 - **Restart.** An intent is rechecked and applied, or its incident closes

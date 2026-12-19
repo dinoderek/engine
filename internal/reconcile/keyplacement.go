@@ -44,6 +44,12 @@ func (h HostLoad) KeyProblem(name, harness string, check func(string, string, st
 }
 
 func (f Fleet) placementLimit(w Want, h HostLoad, harness string, probed map[pair]bool) string {
+	if w.LimitMove {
+		if _, recorded := f.limitFor(h.Name, harness); w.APIKeyName == "" && (recorded || f.nearFull(harness)) ||
+			h.limitedUsing(harness, w.APIKeyName) {
+			return fmt.Sprintf("%s on %s is not clear of usage limits", harness, h.Name)
+		}
+	}
 	if w.APIKeyName != "" {
 		return ""
 	}

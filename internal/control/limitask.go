@@ -37,6 +37,8 @@ type LimitRead struct {
 	MoveHost, MoveHarness string
 	// Wait is set when waiting for the reset is the recommended answer.
 	Wait bool
+	// Advice is the diagnosed recommendation's reason, when one is available.
+	Advice string
 }
 
 // LimitAsk is the fleet question about the task sessions at a usage limit
@@ -187,9 +189,15 @@ func (s Service) askLimit(tx *Tx, read LimitRead) LimitAsk {
 	if read.Wait {
 		recommended = 0
 	}
+	choices := []string{ChoiceWaitReset, move}
+	parts := NoticeOf(NoticeFleetQuestion, lead, detail, "")
+	if read.Advice != "" {
+		parts.Recommend = "Recovery recommends " + choices[recommended] + "."
+		parts.Detail = Paragraphs(parts.Detail, read.Advice)
+	}
 	u := tx.AppendMessage(coordinatorActor, Request{Recipient: "operator", RequiresReply: true,
-		Choices: []string{ChoiceWaitReset, move}, Recommended: &recommended, Class: "environment"}, "ask",
-		NoticeOf(NoticeFleetQuestion, lead, detail, ""), s.now())
+		Choices: choices, Recommended: &recommended, Class: "environment"}, "ask",
+		parts, s.now())
 	u.Host = read.Host
 	tx.PutUpdate(u)
 	ask.Question = u.ID

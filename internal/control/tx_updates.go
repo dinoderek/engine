@@ -183,6 +183,15 @@ func (t *Tx) Wrote(author string) bool {
 	return n == 1
 }
 
+// NewestBy is the ID of the newest update author wrote, or 0.
+func (t *Tx) NewestBy(author string) int {
+	var id int
+	if t.err == nil {
+		t.fail(t.q.QueryRowContext(t.ctx, "SELECT COALESCE(MAX(id), 0) FROM updates WHERE author=?", author).Scan(&id))
+	}
+	return id
+}
+
 // LatestUpdate is the newest update of kind about item.
 func (t *Tx) LatestUpdate(item, kind string) (Update, bool) {
 	return fetch[Update](t, "SELECT data FROM updates WHERE item=? AND kind=? ORDER BY id DESC LIMIT 1", item, kind)

@@ -36,6 +36,9 @@ missing from `hosts.toml` is always refused.
 
 ## session
 
+Outside legacy, the session class handles all but the failed wake
+(`recovery-classes.md`, "Session").
+
 - **Unclaimed** (`ClaimWait` 5m): one notice, nothing stopped.
 - **Waiting for input** (`StallWait` 10m): one notice per wait, naming a
   denied permission, a sign-in or a dialog; never at a hard stop or on the
@@ -75,6 +78,8 @@ or stale reservation and a held ready task (`recovery-classes.md`,
 
 ## limit
 
+The limit class handles these decision points in auto. Legacy handling:
+
 - **Known reset:** `continue` typed at reset plus `ResumeDelay` (2m);
   placement on the pair gated until then.
 - **Unknown reset:** `continue` and one placement probe every `ProbeEvery`
@@ -106,7 +111,7 @@ loss and a burst of deaths on one host (`recovery-classes.md`, "Host").
 
 Outside legacy, the cleanup class handles an overdue or busy cleanup, a
 background job at release, a release failing for `ReleaseFailWait` (10m)
-and an orphaned window (`recovery-classes.md`, "Cleanup").
+and an orphaned window (`recovery-cleanup.md`).
 
 - **Done without merge:** released after `StallWait` idle.
 - **Merged:** released after `CleanupWait` (15m) idle, at once when cleaned

@@ -30,11 +30,7 @@ func CleanupRecovery() RecoveryClass { return cleanupClass{} }
 // why. Releasing again under key after an uncertain end finds the window
 // closed, the attempt ended, or the kept run recorded released. Every
 // write's text comes from the records, never the diagnosis.
-func (cleanupClass) Apply(c *Coordinator, d reconcile.Decision, _ string) error {
-	cfg, _, err := c.configuration()
-	if err != nil {
-		return err
-	}
+func (cleanupClass) Apply(c *Coordinator, d reconcile.Decision, _ string, v reconcile.View, cfg *hosts.Config) error {
 	var t reconcile.Item
 	var plan control.Item
 	if err := read(c.Service.Store, func(tx *control.Tx) error {
@@ -57,7 +53,7 @@ func (cleanupClass) Apply(c *Coordinator, d reconcile.Decision, _ string) error 
 		if kept {
 			return c.releaseKeptNow(plan, keptOf(t), cfg)
 		}
-		return c.retryRelease(d, cfg)
+		return c.retryRelease(v, d, cfg)
 	case recovery.Preserve:
 		return c.preserve(d, t, kept, cfg)
 	}
@@ -66,10 +62,9 @@ func (cleanupClass) Apply(c *Coordinator, d reconcile.Decision, _ string) error 
 
 // retryRelease makes the release, and its notices, legacy cleanup makes
 // of d's item's session in this pass's View (reconcile.View.RetryRelease).
-func (c *Coordinator) retryRelease(d reconcile.Decision, cfg *hosts.Config) error {
-	v, ok := reconcile.RecoveryView(c.state().views, control.Incident{IncidentKey: control.IncidentKey{Target: d.Item}})
+func (c *Coordinator) retryRelease(v reconcile.View, d reconcile.Decision, cfg *hosts.Config) error {
 	acts, found := v.RetryRelease(d.Item)
-	if !ok || !found {
+	if !found {
 		return fmt.Errorf("this pass holds no session of %s to release", d.Item)
 	}
 	for _, a := range acts {
@@ -130,7 +125,7 @@ func (c *Coordinator) preserve(d reconcile.Decision, t reconcile.Item, kept bool
 		if err := c.Service.RecordTaskReleased(t.ID); err != nil {
 			return err
 		}
-		c.releaseDone(t.Current.ID)
+		c.releaseDone(keptKey(t.Current.ID))
 	} else {
 		a := reconcile.Action{Kind: reconcile.Release, Item: t.ID, Attempt: t.Current.ID, Stopped: true,
 			Session: reconcile.Session{Name: t.Name, Host: t.Current.Host}, Text: "recovery preserves its worktree"}
@@ -191,6 +186,10 @@ func (c *Coordinator) releaseFailed(attempt string, err error) {
 	l.failures[attempt] = f
 }
 
+// keptKey is the failure memory's key of attempt's kept run, apart from
+// its session's: a session release that failed is never a kept one's.
+func keptKey(attempt string) string { return "kept/" + attempt }
+
 // releaseDone forgets attempt's failed releases.
 func (c *Coordinator) releaseDone(attempt string) {
 	l := c.state()
@@ -216,17 +215,30 @@ func (c *Coordinator) releaseFailure(attempt string) *reconcile.ReleaseFailure {
 // retry and notice wait: it has failed for ReleaseFailWait, as the
 // cleanup trigger observes, and recovery handles that incident.
 func (c *Coordinator) recoversKept(r keptRun) bool {
-	if c.recoveryClass(string(recovery.Cleanup)) == nil || !c.releaseFailure(r.attempt).Failing() {
+	if c.recoveryClass(string(recovery.Cleanup)) == nil || !c.releaseFailure(keptKey(r.attempt)).Failing() {
 		return false
 	}
 	k := control.IncidentKey{Class: string(recovery.Cleanup), Cause: reconcile.CauseKeptRelease, Target: r.task, Generation: r.attempt}
 	out := false
 	if err := read(c.Service.Store, func(tx *control.Tx) error {
 		item, _ := tx.Item(r.task)
-		out = item.State != "needs-human" && control.OwnQuestion(tx, r.task) == 0 && c.recovers(tx, k)
+		t := record(tx, item)
+		t.Question = control.OwnQuestion(tx, r.task)
+		out = !t.AtHardStop() && !t.Stopped && c.recovers(tx, k)
 		return nil
 	}); err != nil {
 		c.log("recovery: %s: %v", r.task, err)
 	}
 	return out
+}
+
+// failureOf is item t's release failing: its session's while its attempt
+// runs, its kept run's once it ended. An ended attempt's session failures
+// are forgotten, as nothing releases that session again.
+func (c *Coordinator) failureOf(t reconcile.Item) *reconcile.ReleaseFailure {
+	if t.Current.State != "ended" {
+		return c.releaseFailure(t.Current.ID)
+	}
+	c.releaseDone(t.Current.ID)
+	return c.releaseFailure(keptKey(t.Current.ID))
 }

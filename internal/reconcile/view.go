@@ -40,6 +40,12 @@ type Item struct {
 	// Vanished is true when the current attempt ended vanished, in an early
 	// death, by a move or refused: the task is dispatched again.
 	Vanished bool
+	// LimitHeld blocks redispatch after a death while auto recovery decides.
+	// LimitResume pins an authorized redispatch to its old host and harness.
+	LimitHeld   bool
+	LimitResume control.Attempt
+	// PriorLimit is the limit death whose resume a config refusal followed.
+	PriorLimit control.Attempt
 	// Moved is the operator's move the next dispatch still follows when the
 	// current attempt, its dispatch, ended refused (control.EndRefused) or
 	// is still reserved; a current attempt the operator or recovery moved
@@ -68,6 +74,9 @@ type Item struct {
 	// Claimed is true when the current attempt's session claimed its task
 	// (control.Claimed).
 	Claimed bool
+	// NewestUpdate is the ID of the newest update the current attempt
+	// wrote, or 0.
+	NewestUpdate int
 	// Merge is the request of the task's merge queue entry, nil when it has
 	// none; Queue is that entry.
 	Merge *control.Update

@@ -1,6 +1,6 @@
 # Recovery classes
 
-> **Owns:** what each recovery class observes and does: recovery's restart, move and hold, and the merge, dispatch, cleanup, host and server classes. **Not here:** the policy, incidents, budgets and loop that run them (`recovery-policy.md`), their decision points and legacy handling (`recovery-inventory.md`), a diagnosis's evidence (`recovery-diagnosis.md`).
+> **Owns:** what each recovery class observes and does: recovery's restart, move and hold, and the merge, dispatch, session, host, limit and server classes. **Not here:** the cleanup class (`recovery-cleanup.md`); the policy, incidents, budgets and loop that run them (`recovery-policy.md`), their decision points and legacy handling (`recovery-inventory.md`), a diagnosis's evidence (`recovery-diagnosis.md`).
 
 ## Restart, move and hold
 
@@ -10,10 +10,12 @@ transition under the action's key, verified by `View.Replaced`.
 
 - **Restart and move** end the running attempt `moved`, with the action's
   key, revoking its credential and keeping the item's state and merge queue
-  place. A restart keeps its host and harness; a move takes any other host.
+  place. A restart keeps its host and harness. A move takes another host,
+  or another harness on the same host for an unpinned subscription task
+  at a usage limit.
   Each refuses a held item, one waiting on the operator, a stopped plan, an
-  execution other than the decision's or not running, and a host the latest
-  pass did not read: recovery never moves blind. It also refuses when no
+  execution other than the decision's or already ended except at a usage
+  limit, a rejected API key, and a host the latest pass did not read. It also refuses when no
   host that answered could take the replacement by placement's verdict,
   slots aside. A planner only restarts, while its plan is approved, and
   resumes told to reuse the cards it made.
@@ -78,35 +80,29 @@ verifies either.
 
 ## Cleanup
 
-The cleanup class (`internal/controlrun/cleanup_class.go`) keys one
-incident per cause, item and attempt: `cleanup-overdue`, a landed task's
-live session idle `CleanupWait` without a cleanup report; `cleanup-busy`,
-one still in a turn at `CleanupCap`; `background-job`, a done session due
-for release that only a background job keeps busy; `release-failed` and
-`kept-release-failed`, a done session's release, or an integrated task's
-kept run's after delivery, failing for `ReleaseFailWait`; and
-`orphaned-session`, keyed by host and window, a live window of an item's
-name on a host that answered that none of its attempts owns.
+To change the cleanup class, load `recovery-cleanup.md`.
 
-While recovery handles a session's stall, its release or notice waits; a
-kept run's retries and notices wait too; and so, for a stall or an
-orphan, does the done plan's stop. An item waiting on the operator's
-answer is left to legacy. Failures are remembered in process, so a
-restart, or a gap in retries before the wait is reached, starts it again.
+## Session
 
-`retry-cleanup` first asks the run's host to check its work
-(`check-work`) and releases nothing while it holds uncommitted changes,
-commits origin lacks past the landed head, an open PR, a problem engine
-does not know, or cannot be checked; otherwise it makes the release, and
-sends the notices, legacy makes of the session that pass. `preserve`
-closes a session's window keeping its worktree and branch, as a stop
-does, or records a kept run released without releasing it, then
-escalates, at once if the window will not close; its incident then
-verifies as handed to the operator. Neither is taken while legacy would
-not release the session, so neither cuts short a turn legacy waits out,
-and an integrated task's session is never preserved: its plan's delivery
-would release it. An orphaned window takes neither: recovery only waits
-and escalates.
+The session class (`internal/controlrun/session_class.go`) keys one
+incident per cause, item and attempt, on the legacy rules' own terms
+(`recovery-inventory.md`, "session"): `session-unclaimed`,
+`session-stalled` and `session-quiet`, a planner's stall and quiet too.
+Meanwhile its stall or quiet notice waits.
+
+A session held at a dialog, waiting after a permission denial or with
+its harness signed out goes to the operator at once, even under its
+host's fleet incident, with no diagnosis,
+naming what holds it; the legacy notice then follows. `wake` posts the
+coordinator's message on the item, which the inbox points the idle
+session at. The applier refuses it, whatever the decision, unless the
+pass shows the session idle, at no dialog, denial, sign-in, hard stop,
+question, merge or cleanup. An incident wakes once: after that its
+bundles no longer allow `wake`, so a second is rejected and escalates.
+An update its attempt writes after the wake, the session's or pane input
+typed into it, verifies it, or an unclaimed session's claim; transcript
+activity, which the typed pointer moves, does not.
+`restart` and `move` are the transitions above.
 
 ## Host
 
@@ -137,6 +133,33 @@ observed, escalated or not; its close lifts the pause in the same write.
 Like any paused host, it runs no diagnosis. The operator's pause, resume
 or move takes recovery's pause over, so recovery never lifts theirs, nor
 pauses the host again for that incident.
+
+## Limit
+
+One incident per execution follows subscription or named-key exhaustion,
+including far resets, repeated probes, a continued session still limited
+after 10 minutes, and a death at a limit. Death is recorded immediately
+and does not count as a crash. Failed probes carry their budget across
+restarts. A rejected key or a stuck continue calls for escalation.
+
+In auto, recovery replaces new limit questions and the legacy session
+actions while it handles the limit. An existing question stays with the
+operator. In advise, the initial single-task choice includes the
+recommendation once its first diagnosis ends. The session notice can
+carry advice for a group or where no choice is available.
+A wait on a known reset schedules that reset, even beyond the normal
+wait bound. A live resume rechecks the window and types once per reset.
+A dead attempt's resume authorizes dispatch in place, subject to the
+placement reset and probe rules. If recovery escalates, these rules can
+still start a probe in place. A refused launch keeps that destination.
+A planner stays on its host.
+
+A move requires a readable destination with a free slot, harness capacity
+and quota. A pinned harness stays pinned. Subscription sessions keep
+subscription billing, and keyed tasks keep their key and harness.
+The old writer is released and branch continuity checked through the
+replacement transition. Recovery verifies a live session that clears
+its limit or a replacement that claims work and runs clear of the limit.
 
 ## Server
 

@@ -64,7 +64,9 @@ type CleanupTrigger struct{}
 func (CleanupTrigger) Class() recovery.Class { return recovery.Cleanup }
 
 // Observe is every stalled cleanup and orphaned window v shows, but an
-// item waiting on the operator's answer, whose cleanup legacy keeps. A
+// item waiting on the operator's answer or stopped, whose cleanup legacy
+// keeps, as no round runs on it, and a session at a usage limit, which is
+// the limit class's. A
 // session whose release keeps failing is observed for that alone.
 func (CleanupTrigger) Observe(v View) []Observation {
 	var out []Observation
@@ -85,7 +87,7 @@ func (CleanupTrigger) Observe(v View) []Observation {
 	}
 	return slices.DeleteFunc(out, func(o Observation) bool {
 		t, ok := v.recoveryItem(o.Target)
-		return ok && t.AtHardStop()
+		return ok && (t.AtHardStop() || t.Stopped || o.Cause != CauseOrphan && limitObserved(t))
 	})
 }
 
@@ -224,6 +226,8 @@ func (CleanupTrigger) Verified(v View, inc control.Incident, a control.RecoveryA
 		return false, inc.Target + " is no longer in its plan"
 	case inc.Cause == CauseOrphan:
 		return false, "recovery never acts on an orphaned window"
+	case inc.Cause == CauseKeptRelease && v.Root.Delivered.TaskReleased(t.ID) && recovery.Action(a.Action) == recovery.Preserve:
+		return true, fmt.Sprintf("%s's kept run is recorded released, its worktree and branch kept for the operator to remove", t.ID)
 	case inc.Cause == CauseKeptRelease && v.Root.Delivered.TaskReleased(t.ID):
 		return true, fmt.Sprintf("%s's kept worktree and branch are released", t.ID)
 	case inc.Cause == CauseKeptRelease:
