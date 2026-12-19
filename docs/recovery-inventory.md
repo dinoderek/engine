@@ -50,7 +50,8 @@ Outside legacy, the death class handles a claimed crash before the cap, an
 early death, an out-of-memory death, an upgrade death and a planner's first
 early death, once its attempt has ended as in legacy: one incident per
 attempt, and one per host and loss for a host-wide loss. The incident holds
-the item's next dispatch until a decision releases it: `resume` as legacy
+the item's next dispatch, its slot left to other items, until a decision
+releases it: `resume` as legacy
 places it (on a host incident, every item lost there), `restart` on the
 dead session's host and harness, `move` on another host, the one with the
 most available memory after an out-of-memory kill. `wait` backs off; `hold`

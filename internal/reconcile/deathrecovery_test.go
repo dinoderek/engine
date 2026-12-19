@@ -351,7 +351,11 @@ func TestAnAdvisedRoundReleasesTheDeathOnceItEnds(t *testing.T) {
 	if got := Revival(crash, []control.Incident{inc}, false); got.Key != "" {
 		t.Errorf("an ended round in auto: %+v", got)
 	}
-	inc.Rounds[0].Ended, inc.Rounds[0].Outcome = time.Time{}, ""
+	inc.Rounds = append(inc.Rounds, control.RecoveryRound{Key: "r2"})
+	if got := Revival(crash, []control.Incident{inc}, true); got.Key != "r1" {
+		t.Errorf("a later round running after one ended: %+v", got)
+	}
+	inc.Rounds = []control.RecoveryRound{{Key: "r1"}}
 	if got := Revival(crash, []control.Incident{inc}, true); got.Key != "" {
 		t.Errorf("a running round: %+v", got)
 	}
@@ -388,5 +392,20 @@ func TestALossIncidentHoldsOnlyItsOwnLoss(t *testing.T) {
 	other.Class = "host"
 	if left := view(plan("planned"), old).lostOn(other); len(left) != 0 {
 		t.Errorf("another class's host incident: %v", left)
+	}
+}
+
+// A death whose dispatch recovery withholds leaves its slot to the next
+// ready task.
+func TestAWithheldDeathLeavesItsSlotToTheNextTask(t *testing.T) {
+	held := dead(2, "todo", control.EndEarlyDeath, early)
+	v := view(plan("planned"), held, task(3, "todo"))
+	v.Fleet = fleet(1)
+	if got := shows(Decide(v)); got != "dispatch t2 devbox claude true" {
+		t.Fatalf("unwithheld: %q", got)
+	}
+	v.Tasks[0].Withheld = true
+	if got := shows(Decide(v)); got != "dispatch t3 devbox claude false" {
+		t.Errorf("withheld: %q", got)
 	}
 }

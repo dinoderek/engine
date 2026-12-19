@@ -48,6 +48,9 @@ type TmuxRead struct {
 	// Known is false when no tmux server runs, and Start then zero.
 	Known bool
 	Start int64
+	// Next is what follows a loss for its tasks, as the host's notice says
+	// it; empty, they resume.
+	Next string
 }
 
 // SawTmux records a successful read of host's tmux server, and settles a
@@ -78,7 +81,11 @@ func (s Service) SawTmux(host string, read TmuxRead, alive func(*Tx, Attempt) bo
 			tx.PutHost(host, rec)
 		}
 		if marked > 0 {
-			s.hostNote(tx, host, fmt.Sprintf("%s's tmux restarted; %d tasks will resume.", host, marked))
+			next := fmt.Sprintf("%d tasks will resume", marked)
+			if read.Next != "" {
+				next = fmt.Sprintf("%d tasks lost: %s", marked, read.Next)
+			}
+			s.hostNote(tx, host, fmt.Sprintf("%s's tmux restarted; %s.", host, next))
 		}
 		return nil
 	})

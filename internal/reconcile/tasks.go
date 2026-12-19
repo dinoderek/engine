@@ -78,7 +78,8 @@ func pin(w *Want, to, key, harness string) {
 	}
 }
 
-// ready are the tasks to dispatch, in start order. A held task is not ready.
+// ready are the tasks to dispatch, in start order. A held task is not
+// ready, nor is one whose dispatch recovery withholds.
 // A task whose session is live, or unknown, is not ready; nor is one whose
 // window is live on any host that answered, as an earlier attempt's may be,
 // nor a moved one that waits for its old host (moveHeld). No task of a plan
@@ -93,7 +94,7 @@ func ready(v View) []Item {
 		if v.Allowed != nil && !v.Allowed[t.ID] {
 			continue
 		}
-		if t.open() && !t.Held && len(t.Blocked) == 0 && t.PlanHold == 0 && !t.taken() && !s.Live && !s.Unknown && !v.Fleet.LiveAnywhere(t.Name) && !v.moveHeld(t) {
+		if t.open() && !t.Held && !t.Withheld && len(t.Blocked) == 0 && t.PlanHold == 0 && !t.taken() && !s.Live && !s.Unknown && !v.Fleet.LiveAnywhere(t.Name) && !v.moveHeld(t) {
 			cands = append(cands, t)
 		}
 	}

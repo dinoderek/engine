@@ -301,7 +301,7 @@ func (DeathTrigger) Recheck(v View, d Decision) string {
 // t's next dispatch after its current attempt's death: the newest one
 // about that death, on t or, in a host-wide loss, on its host, that was
 // applied or verified (a resume, restart or move) or proposed. In advise,
-// recovery only advises, so any ended round releases it too, as a
+// recovery only advises, so a round that has ended releases it too, as a
 // proposal of the round's outcome. Zero when none does.
 func Revival(t Item, incidents []control.Incident, advise bool) control.RecoveryAction {
 	at := t.Current
@@ -322,10 +322,13 @@ func Revival(t Item, incidents []control.Incident, advise bool) control.Recovery
 	return control.RecoveryAction{}
 }
 
-// endedRound is inc's latest round, once it has ended.
+// endedRound is inc's latest round that has ended, if any: once advise
+// has advised, a later round running holds nothing again.
 func endedRound(inc control.Incident) (control.RecoveryRound, bool) {
-	if n := len(inc.Rounds); n > 0 && !inc.Rounds[n-1].Ended.IsZero() {
-		return inc.Rounds[n-1], true
+	for i := len(inc.Rounds) - 1; i >= 0; i-- {
+		if !inc.Rounds[i].Ended.IsZero() {
+			return inc.Rounds[i], true
+		}
 	}
 	return control.RecoveryRound{}, false
 }

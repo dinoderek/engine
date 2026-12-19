@@ -3,6 +3,7 @@ package controlrun
 import (
 	"github.com/dinoderek/engine/internal/control"
 	"github.com/dinoderek/engine/internal/reconcile"
+	"github.com/dinoderek/engine/internal/recovery"
 )
 
 // sawTmux records each host's tmux server as this pass read it, which marks
@@ -13,11 +14,26 @@ func (c *Coordinator) sawTmux(f reconcile.Fleet) {
 		if h.Unreachable != "" {
 			continue
 		}
-		read := control.TmuxRead{Known: h.Status.TmuxKnown, Start: h.Status.TmuxStart}
+		read := control.TmuxRead{Known: h.Status.TmuxKnown, Start: h.Status.TmuxStart, Next: c.afterLoss(h.Name)}
 		if _, err := c.Service.SawTmux(h.Name, read, windowAlive(h)); err != nil {
 			c.log("tmux of %s: %v", h.Name, err)
 		}
 	}
+}
+
+// afterLoss is what follows a host-wide loss on host for its tasks while
+// recovery's death class handles it in place of their resume, for the
+// host's notice; empty when they simply resume.
+func (c *Coordinator) afterLoss(host string) string {
+	handled := false
+	k := control.IncidentKey{Class: string(recovery.Death), Cause: reconcile.CauseHostLoss, Host: host}
+	if err := read(c.Service.Store, func(tx *control.Tx) error { handled = c.recovers(tx, k); return nil }); err != nil || !handled {
+		return ""
+	}
+	if c.RecoveryPolicy().Class(recovery.Death).Mode == recovery.Advise {
+		return "they resume after recovery's advice (engine recovery status)"
+	}
+	return "recovery chooses how they go on (engine recovery status)"
 }
 
 // sawReach records whether this pass could read each host, which asks the

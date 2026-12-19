@@ -98,6 +98,9 @@ type Item struct {
 	// dispatch to placement as legacy places it. Zero when it has none
 	// (deathrecovery.go).
 	Revival control.RecoveryAction
+	// Withheld is set while recovery handles the item's next dispatch in
+	// placement's place: placement leaves it, and its slot, to the rest.
+	Withheld bool
 }
 
 // Stray is a moved attempt's window, as its host shows it.

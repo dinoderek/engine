@@ -187,6 +187,9 @@ func TestAHostWideLossIsOneIncidentAndResumesUncounted(t *testing.T) {
 	if len(all) != 1 || all[0].Cause != reconcile.CauseHostLoss || all[0].Target != "" || all[0].Host != "devbox" {
 		t.Fatalf("incidents: %+v", all)
 	}
+	if notes := r.operatorNotes(t, "devbox's tmux restarted; 2 tasks lost: recovery chooses how they go on"); len(notes) != 1 {
+		t.Errorf("the host's notice: %q", r.operatorNotes(t, "tmux restarted"))
+	}
 	r.pass(t)
 	r.pass(t)
 	for id, at := range lost {
@@ -436,5 +439,33 @@ func TestADeathNoticeNamesRecoveryOnlyForADeathItSees(t *testing.T) {
 	}
 	if got := r.c.nextAfterDeath(r.task.ID, control.Attempt{ID: "a9", Crashed: true, Reason: control.EndVanished}, "legacy", "the task"); !strings.Contains(got, "recovery chooses how the task goes on") {
 		t.Errorf("a task's crash: %q", got)
+	}
+}
+
+// While recovery handles a death, the dead task is withheld from placement,
+// so its slot goes to other tasks; legacy places it as before.
+func TestAHeldDeathIsWithheldFromPlacement(t *testing.T) {
+	r := newDeathRig(t, recovery.Auto, true, answer{action: recovery.Wait, minutes: 30})
+	r.die(t, r.task, "panic")
+	r.pass(t)
+	withheld := func() bool {
+		var got bool
+		if err := read(r.c.Service.Store, func(tx *control.Tx) error {
+			for _, it := range r.c.view(tx, r.plan.ID, reconcile.Fleet{}).Tasks {
+				got = got || it.ID == r.task.ID && it.Withheld
+			}
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	if !withheld() {
+		t.Fatal("a death recovery handles is placed")
+	}
+	r.policy(recovery.Settings{Mode: recovery.Legacy})
+	r.c.reloadPolicy(r.c.Config)
+	if withheld() {
+		t.Error("legacy withholds a death")
 	}
 }

@@ -144,6 +144,26 @@ func (c *Coordinator) withheld(tx *control.Tx, v reconcile.View, acts []reconcil
 	return c.suppress(tx, v.Sightings(c.triggers()), acts)
 }
 
+// withhold marks the items of v whose dispatch an incident recovery
+// handles now holds (Observation.Holds), so placement gives their slots to
+// other items; Suppress drops whatever is still decided for them.
+func (c *Coordinator) withhold(tx *control.Tx, v *reconcile.View) {
+	if len(c.Recovery) == 0 {
+		return
+	}
+	held := map[string]bool{}
+	for _, s := range v.Sightings(c.triggers()) {
+		if c.recovers(tx, s.Observation.IncidentKey) {
+			for _, id := range s.Observation.Holds {
+				held[id] = true
+			}
+		}
+	}
+	for i := range v.Tasks {
+		v.Tasks[i].Withheld = held[v.Tasks[i].ID]
+	}
+}
+
 // suppress drops from acts the legacy actions of the sightings recovery
 // handles now (recovers).
 func (c *Coordinator) suppress(tx *control.Tx, sights []reconcile.Sighting, acts []reconcile.Action) []reconcile.Action {
