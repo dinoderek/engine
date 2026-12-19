@@ -8,8 +8,10 @@ import (
 
 	"github.com/dinoderek/engine/internal/control"
 	"github.com/dinoderek/engine/internal/hostops"
+	"github.com/dinoderek/engine/internal/hosts"
 	"github.com/dinoderek/engine/internal/reconcile"
 	"github.com/dinoderek/engine/internal/recovery"
+	"github.com/dinoderek/engine/internal/session"
 )
 
 // The legacy handling's texts that recovery holds back or keeps.
@@ -77,6 +79,53 @@ func TestAHostBackUnhealthyIsEvacuatedAfterThePause(t *testing.T) {
 	r.passTo(t, control.UnreachableAsk+14*time.Minute)
 	if rec := r.record(t); rec.Paused || r.fleet(t).State != control.IncidentClosed || r.questions() != 0 {
 		t.Fatalf("after devbox was healthy: %+v, %+v", rec, r.fleet(t))
+	}
+}
+
+func TestEvacuationLeavesTheRejectedKeyInPlace(t *testing.T) {
+	r := newHostRig(t, recovery.Auto, 2)
+	r.c.Recovery = append(r.c.Recovery, LimitRecovery())
+	r.c.Board = &HostBoard{}
+	r.c.Service.Hosts = r.c.Board.Status
+	r.c.Config.APIKeys = map[string]hosts.APIKey{
+		"project": {Hosts: []string{"devbox", "mac"}, Harnesses: []string{"claude"}},
+	}
+	r.c.Service.CheckAPIKeyHost = r.c.Config.CheckAPIKeyHost
+	r.mac.status.APIKeys = []hostops.KeyStatus{{Name: "project", Harness: "claude", Ready: true}}
+	first := r.current(t, 0)
+	setEvacuationKeyRejection(t, r, first)
+
+	r.answer(recovery.Pause, 5)
+	r.devbox.outage = true
+	r.passTo(t, control.UnreachableAsk+2*time.Minute)
+	r.devbox.outage = false
+	r.devbox.status.TmuxCwdGone = &hostops.TmuxCwdGone{Reason: "its working directory is gone"}
+	r.answer(recovery.Evacuate, 10)
+	r.passTo(t, control.UnreachableAsk+12*time.Minute)
+
+	if at := r.current(t, 0); at.ID != first.ID || at.State != "running" || !at.APIKeyRejected {
+		t.Fatalf("evacuation replaced the rejected execution: %+v", at)
+	}
+	if at := r.current(t, 1); at.Host != "mac" || at.State != "running" || len(r.mac.launches) != 1 {
+		t.Fatalf("evacuation did not move the eligible execution: %+v, %d launches", at, len(r.mac.launches))
+	}
+}
+
+func setEvacuationKeyRejection(t *testing.T, r *hostRig, at control.Attempt) {
+	t.Helper()
+	mutate(t, r.c.Service.Store, func(tx *control.Tx) error {
+		item, _ := tx.Item(at.Item)
+		item.APIKeyName, item.Harness = "project", at.Harness
+		at.APIKeyName, at.APIKeyRejected = "project", true
+		tx.PutItem(item)
+		tx.PutAttempt(at)
+		return nil
+	})
+	for i := range r.devbox.status.Runs {
+		run := &r.devbox.status.Runs[i]
+		if run.Record.RunID == at.RunID {
+			run.Record.APIKeyName, run.KeyAuth = "project", session.KeyAuthRejected
+		}
 	}
 }
 
@@ -235,19 +284,19 @@ func TestTheHostClassAppliesOnlyHostActions(t *testing.T) {
 	d := reconcile.Decision{Incident: own, Cause: reconcile.CauseUnreachable, Generation: "1", Host: "devbox", Reason: "it is back"}
 	class := HostRecovery()
 	d.Action = recovery.Pause
-	if err := class.Apply(r.c, d, "k1"); err != nil || r.record(t).PausedBy() != control.PausedByRecovery {
+	if err := class.Apply(r.c, d, "k1", reconcile.View{}, nil); err != nil || r.record(t).PausedBy() != control.PausedByRecovery {
 		t.Fatalf("pause: %v, %+v", err, r.record(t))
 	}
 	d.Action, d.Incident = recovery.Unpause, other
-	if err := class.Apply(r.c, d, "k2"); err != nil || !r.record(t).Paused {
+	if err := class.Apply(r.c, d, "k2", reconcile.View{}, nil); err != nil || !r.record(t).Paused {
 		t.Fatalf("another incident's unpause: %v, %+v", err, r.record(t))
 	}
 	d.Incident = own
-	if err := class.Apply(r.c, d, "k3"); err != nil || r.record(t).Paused {
+	if err := class.Apply(r.c, d, "k3", reconcile.View{}, nil); err != nil || r.record(t).Paused {
 		t.Fatalf("unpause: %v, %+v", err, r.record(t))
 	}
 	d.Action = recovery.Restart
-	if err := class.Apply(r.c, d, "k4"); err == nil {
+	if err := class.Apply(r.c, d, "k4", reconcile.View{}, nil); err == nil {
 		t.Fatal("the host class restarted a task")
 	}
 	if class.Class() != recovery.Host {

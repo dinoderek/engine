@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/dinoderek/engine/internal/control"
+	"github.com/dinoderek/engine/internal/hosts"
 	"github.com/dinoderek/engine/internal/reconcile"
 	"github.com/dinoderek/engine/internal/recovery"
 )
@@ -24,7 +25,7 @@ func DispatchRecovery() RecoveryClass { return dispatchClass{} }
 // (ConfirmEnded). Each transition acts only on d's attempt and run, so
 // applying again under key after an uncertain end finds it ended and
 // changes nothing; its text comes from the records, never the diagnosis.
-func (dispatchClass) Apply(c *Coordinator, d reconcile.Decision, _ string) error {
+func (dispatchClass) Apply(c *Coordinator, d reconcile.Decision, _ string, _ reconcile.View, _ *hosts.Config) error {
 	switch d.Action {
 	case recovery.Reassign:
 		_, err := c.Service.Reassign(d.Attempt, d.Run, d.Version, reconcile.DispatchCause(d.Cause))

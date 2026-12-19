@@ -206,6 +206,10 @@ const ResumeText = "continue"
 // resume types continue once per reset, after rechecking that the attempt
 // is current and no hard stop parks it.
 func (c *Coordinator) resume(a reconcile.Action, cfg *hosts.Config) error {
+	return c.resumeChecked(a, cfg, nil)
+}
+
+func (c *Coordinator) resumeChecked(a reconcile.Action, cfg *hosts.Config, d *reconcile.Decision) error {
 	if c.Resume == nil {
 		return nil
 	}
@@ -217,6 +221,9 @@ func (c *Coordinator) resume(a reconcile.Action, cfg *hosts.Config) error {
 			return nil
 		}
 		at, _ = tx.Attempt(current.Attempt)
+		if d != nil && (at.RunID != d.Run || at.APIKeyRejected || current.Held || current.Version != d.Version || !control.Root(tx, current).Coordinating) {
+			return fmt.Errorf("the limited session changed before resume")
+		}
 		if current.State == "needs-human" || at.ID != a.Attempt || at.State == "ended" || resumed(at, a.ResetsAt, c.now()) {
 			return nil
 		}

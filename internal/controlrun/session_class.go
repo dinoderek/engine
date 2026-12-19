@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/dinoderek/engine/internal/control"
+	"github.com/dinoderek/engine/internal/hosts"
 	"github.com/dinoderek/engine/internal/reconcile"
 	"github.com/dinoderek/engine/internal/recovery"
 )
@@ -20,16 +21,12 @@ func SessionRecovery() RecoveryClass { return sessionClass{} }
 
 // Apply wakes d's session with a message on its item, which the inbox
 // points the idle session at, or restarts or moves it. A wake is refused
-// whatever d says unless this pass shows the session take one
-// (reconcile.View.Wakes). The message's text comes from the records, and
-// its request key is key, so applying again replays it.
-func (sessionClass) Apply(c *Coordinator, d reconcile.Decision, key string) error {
+// whatever d says unless v, the pass's view of the incident, shows the
+// session take one (reconcile.View.Wakes). The message's text comes from
+// the records, and its request key is key, so applying again replays it.
+func (sessionClass) Apply(c *Coordinator, d reconcile.Decision, key string, v reconcile.View, _ *hosts.Config) error {
 	if d.Action != recovery.Wake {
 		return c.Replace(d, key)
-	}
-	v, ok := reconcile.RecoveryView(c.state().views, control.Incident{IncidentKey: control.IncidentKey{Target: d.Item}})
-	if !ok {
-		return fmt.Errorf("%s is no longer coordinated", d.Item)
 	}
 	if why := v.Wakes(d.Item); why != "" {
 		return fmt.Errorf("no wake: %s", why)
