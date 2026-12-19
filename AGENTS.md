@@ -55,6 +55,7 @@ Read at session start:
 | changes how agents plan, build or review | `plugins/engine/skills/build/SKILL.md`, `plugins/engine/skills/engine/SKILL.md` and their references |
 | changes phases, roles, states or protocol principles | `docs/execution-protocol.md` |
 | changes dispatch, recovery, merges, the merge queue or host ops | `docs/coordinator.md` |
+| changes the `[recovery]` policy or a recovery decision point | `docs/recovery-policy.md` |
 | changes a failure's response, the recovery commands, a planned reboot or an upgrade's runbook | `docs/recovery.md` |
 | changes how the coordinator reads a session's liveness, stalls, early deaths or limit recovery | `docs/session-signals.md` |
 | changes Telegram alerts, callbacks, bot setup or the server watcher | `docs/telegram.md` |
@@ -91,7 +92,7 @@ Read at session start:
 - **One place per fact.** Cite a registry that is the source
   (`scripts/lanes.tsv`, `scripts/import-rules.tsv`, `scripts/doc-budgets.tsv`,
   `go.mod`); never restate it.
-- **Budgets.** Set in `scripts/doc-budgets.tsv`; this file and the always-load docs share its `always-load` set. Over budget:
+- **Budgets.** In `scripts/doc-budgets.tsv`. Over budget:
   split behind a load trigger, or cut what fails the bar.
 - **Keep the docs true.** A change to layout, layers, tests, gates or
   versions updates its owning doc in the same PR. A new persistent doc gets

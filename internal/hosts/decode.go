@@ -134,6 +134,7 @@ func decode(root *node) (*Config, *Error) {
 	c.HarnessRatio = v.ratio(c, r)
 	c.QuotaThresholds = v.thresholds(r)
 	v.apiKeys(c, r)
+	c.Recovery, c.RecoveryErr = decodeRecovery(r)
 	r.finish()
 	if hosts != nil && len(hosts.order) == 0 {
 		v.fail(hosts.pos, "top level: no [host.<name>] is defined")

@@ -12,6 +12,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/dinoderek/engine/internal/recovery"
 )
 
 // Tier names how much judgement a task needs, and so how much model. A
@@ -133,6 +135,11 @@ type Config struct {
 	// APIKeys are the named API keys a task may select, by name; nil when
 	// none is declared.
 	APIKeys map[string]APIKey
+	// Recovery is the effective policy the [recovery] table states. When the
+	// table is invalid it is recovery.Off and RecoveryErr says why; the rest
+	// of the file still loads.
+	Recovery    recovery.Policy
+	RecoveryErr *Error
 }
 
 // HostNames lists the configured hosts, sorted.
