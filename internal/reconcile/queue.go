@@ -2,6 +2,8 @@ package reconcile
 
 import (
 	"fmt"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/dinoderek/engine/internal/control"
@@ -55,6 +57,10 @@ type QueueItem struct {
 	// Unbound is a final request whose turn has ended: it never merges.
 	Bind    *hostops.PlanMerge
 	Unbound bool
+	// Recovers are the causes (QueueCauses) whose give-up recovery handles
+	// now: the entry is held, keeping its place, instead of refused. Empty
+	// in legacy, where every bound refuses as it always has.
+	Recovers []string
 }
 
 // eligible reports whether the entry may be the head.
@@ -94,9 +100,8 @@ func DecideQueue(v QueueView) []Action {
 		}
 		switch q.Phase {
 		case control.QueueRefresh:
-			if q.Bind == nil && !q.Deferred && v.Now.Sub(q.TurnAt) >= q.TurnWindow() {
-				return []Action{giveUp(*q, "it was not refreshed within "+q.TurnWindow().String()+" of its turn",
-					"Merge the default branch in, rerun the gates and the fresh review and push")}
+			if acts := v.refreshOverdue(*q); len(acts) > 0 {
+				return acts
 			}
 		case control.QueueCheck:
 			if q.due(v.Now) {
@@ -121,6 +126,16 @@ func DecideQueue(v QueueView) []Action {
 		to.HeadAt = v.Now
 	}
 	return []Action{step(*candidate, control.QueueStep{To: &to})}
+}
+
+// refreshOverdue is the step for refreshing q once its turn, extensions
+// included, has passed, if any. Held, it stays out of the merge order as
+// it refreshes.
+func (v QueueView) refreshOverdue(q QueueItem) []Action {
+	if q.Bind != nil || q.Deferred || v.Now.Sub(q.TurnAt) < q.TurnWindow() {
+		return nil
+	}
+	return hold(q, q.QueueEntry, CauseRefresh, "it was not refreshed within "+q.TurnWindow().String()+" of its turn")
 }
 
 // mayHead reports whether waiting q may become the head now: it is due, and
@@ -156,8 +171,39 @@ func step(q QueueItem, s control.QueueStep) Action {
 // unheaded is e back in the queue, no longer the head.
 func unheaded(e control.QueueEntry) control.QueueEntry {
 	e.Phase, e.Extensions = control.QueueWaiting, 0
+	if e.Overdue != "" {
+		e.Overdue, e.Reason = "", ""
+	}
 	e.HeadAt, e.TurnAt, e.CheckedAt, e.WaitSince, e.FailSince, e.Failures = time.Time{}, time.Time{}, time.Time{}, time.Time{}, time.Time{}, 0
 	return e
+}
+
+// recovers reports whether recovery handles q's give-up for cause.
+func (q QueueItem) recovers(cause string) bool { return slices.Contains(q.Recovers, cause) }
+
+// hold is the step for q, whose entry is to, outstaying the bound of
+// cause, why: while recovery handles cause, to is kept, marked overdue,
+// keeping its place and yielding to other entries as a pending head does;
+// it is stepped only when that changes it, as an answered call always
+// does. Else q gives up.
+func hold(q QueueItem, to control.QueueEntry, cause, why string) []Action {
+	if !q.recovers(cause) {
+		return []Action{giveUp(q, why, mergeFix(cause))}
+	}
+	// A refresh has no new reading: GitHub's merge-turn reason, behind or
+	// in conflict, stays its evidence.
+	switch {
+	case cause != CauseRefresh || to.Reason == "":
+	case strings.HasSuffix(to.Reason, why):
+		why = to.Reason
+	default:
+		why = to.Reason + "; " + why
+	}
+	to.Overdue, to.Reason = cause, why
+	if to == q.QueueEntry {
+		return nil
+	}
+	return []Action{step(q, control.QueueStep{To: &to})}
 }
 
 // giveUp ends q's entry with a merge-refused answer: the executor is told
@@ -194,15 +240,13 @@ func Answer(now time.Time, q QueueItem, p Probe) []Action {
 		if q.FailSince.IsZero() {
 			to.FailSince = now
 		} else if now.Sub(q.FailSince) >= HostWait {
-			return []Action{giveUp(q, fmt.Sprintf("host %s was unreachable for %s", q.Host, HostWait),
-				"The operator is told; wait until the host is back")}
+			return hold(q, to, CauseHost, fmt.Sprintf("host %s was unreachable for %s", q.Host, HostWait))
 		}
 		return []Action{step(q, control.QueueStep{To: &to})}
 	case p.Err != "":
 		to.FailSince, to.Failures = q.FailSince, q.Failures+1
 		if to.Failures >= GhFailures {
-			return []Action{giveUp(q, fmt.Sprintf("merging at %s failed %d times on host %s: %s", q.Head, GhFailures, q.Host, p.Err),
-				"The operator is told to check gh auth status and engine setup there; wait until they have")}
+			return hold(q, to, CauseGh, fmt.Sprintf("merging at %s failed %d times on host %s: %s", q.Head, GhFailures, q.Host, p.Err))
 		}
 		return []Action{step(q, control.QueueStep{To: &to})}
 	}
@@ -210,8 +254,12 @@ func Answer(now time.Time, q QueueItem, p Probe) []Action {
 }
 
 // answerHead is the step for what the head's merge call reported. to is the
-// head with its failure counts cleared.
+// head with its failure counts cleared. Only such a reply clears a bound
+// the entry is held for: a failed call says nothing of the PR.
 func answerHead(now time.Time, q QueueItem, to control.QueueEntry, r hostops.Merged) []Action {
+	if to.Overdue != "" {
+		to.Overdue, to.Reason = "", ""
+	}
 	healthy := func() []Action { return []Action{step(q, control.QueueStep{To: &to})} }
 	switch r.Code {
 	case hostops.CodeMerged, hostops.CodeMergedElsewhere:
@@ -224,16 +272,14 @@ func answerHead(now time.Time, q QueueItem, to control.QueueEntry, r hostops.Mer
 			since = q.Request.At
 		}
 		if now.Sub(since) >= ChecksWait {
-			return []Action{giveUp(q, fmt.Sprintf("its checks were pending for %s (%s)", ChecksWait, r.Reason),
-				"Find out why the checks do not finish, fix it and push")}
+			return hold(q, to, CauseChecks, fmt.Sprintf("its checks were pending for %s (%s)", ChecksWait, r.Reason))
 		}
 		return healthy()
 	case hostops.CodePendingMergeable:
 		if q.WaitSince.IsZero() {
 			to.WaitSince = now
 		} else if now.Sub(q.WaitSince) >= MergeableWait {
-			return []Action{giveUp(q, "GitHub did not work out whether it is mergeable within "+MergeableWait.String(),
-				"Merge the default branch in, rerun the gates and the fresh review and push")}
+			return hold(q, to, CauseMergeable, "GitHub did not work out whether it is mergeable within "+MergeableWait.String())
 		}
 		return healthy()
 	case hostops.CodeBehind, hostops.CodeConflict, hostops.CodeHeadMoved:

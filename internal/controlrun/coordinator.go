@@ -106,11 +106,6 @@ func (c *Coordinator) reconcilePass(ctx context.Context) error {
 	if err = c.endRefusedDispatches(); err != nil {
 		return err
 	}
-	// Finalisation turns hold their repositories' merge queues: a lapsed
-	// one is released even while no plan is coordinated.
-	if err = c.Service.SweepFinalTurns(); err != nil {
-		c.log("finalisation turns: %v", err)
-	}
 	ids, repos, err := c.coordinated()
 	if err != nil {
 		return err
@@ -118,15 +113,18 @@ func (c *Coordinator) reconcilePass(ctx context.Context) error {
 	c.beginRecovery()
 	if len(ids) == 0 {
 		// Nothing is coordinated, so nothing is observed.
+		c.sweepTurns()
 		c.recover(nil)
 		return nil
 	}
 	cfg, local, err := c.configuration()
 	if err != nil {
+		c.sweepTurns()
 		return c.notice("", "configuration", control.NoticeOf(control.NoticeHost,
 			"The host configuration could not be read, so nothing is coordinated.", err.Error(), ""))
 	}
 	c.reloadPolicy(cfg)
+	c.sweepTurns()
 	if c.Ready != nil {
 		c.Ready.Ask(cfg, repos)
 		c.notesDue = true
@@ -154,6 +152,16 @@ func (c *Coordinator) reconcilePass(ctx context.Context) error {
 	}
 	c.recover(cfg)
 	return nil
+}
+
+// sweepTurns releases the finalisation turns that lapsed, even while no
+// plan is coordinated: a held turn holds its repository's merge queue. It
+// runs after the policy's reload, so a turn recovery handles is kept from
+// the first pass after a restart.
+func (c *Coordinator) sweepTurns() {
+	if err := c.Service.SweepFinalTurns(c.keepTurn); err != nil {
+		c.log("finalisation turns: %v", err)
+	}
 }
 
 // coordinated are dispatch turns in priority order,

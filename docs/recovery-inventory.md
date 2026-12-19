@@ -8,6 +8,11 @@ with its legacy handling.
 
 ## merge
 
+Outside legacy, the merge class handles the refresh deadline, checks
+pending, unknown mergeability, an unreachable host, `gh` failures and the
+finalisation turn's deadline (`recovery-policy.md`, "Merge"); a host
+missing from `hosts.toml` is always refused.
+
 - **Refresh deadline** (`TurnWait` 45m, at most `MaxTurnExtensions` (2) 45m
   extensions): merge-refused, the executor told to refresh; operator noticed.
 - **Checks pending, or an unreadable reply** (`ChecksWait` 60m): merge-refused.

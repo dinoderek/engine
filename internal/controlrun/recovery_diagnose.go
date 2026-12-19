@@ -209,7 +209,7 @@ func (c *Coordinator) diagnosed(s incidentStep, key string, d diagnosis) {
 		c.endRound(inc.ID, key, "wait", cost, dec.NextCheck)
 	case recovery.Probe:
 		c.endRound(inc.ID, key, "probe "+string(dec.Probe)+" on "+dec.Target.Ref, cost, dec.NextCheck)
-		result := s.rc.Probe(c, dec)
+		result := s.rc.Probe(c, s.v, dec)
 		c.state().mu.Lock()
 		if c.state().probes == nil {
 			c.state().probes = map[string][]recovery.ProbeResult{}

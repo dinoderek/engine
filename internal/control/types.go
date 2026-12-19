@@ -272,6 +272,10 @@ type QueueEntry struct {
 	Failures  int       `json:"failures,omitempty"`
 	// Reason is the last thing the queue said about the entry.
 	Reason string `json:"reason,omitempty"`
+	// Overdue is the bound the entry outstayed while recovery handles it
+	// instead of refusing it: a merge incident's cause, with Reason saying
+	// why. A new request, or an answer within every bound, clears it.
+	Overdue string `json:"overdue,omitempty"`
 }
 
 // The merge queue's phases.
