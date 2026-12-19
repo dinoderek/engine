@@ -29,15 +29,18 @@ func TestAPlanIsDeliveredThroughOneBranchOnePROneFullGate(t *testing.T) {
 	}
 	sc.integrateTasks()
 	sc.wantBlockedConsumers("through integration")
-	if len(sc.github.prs) != 0 {
-		t.Fatalf("%d PRs opened before the acceptance task: want none", len(sc.github.prs))
+	before := len(sc.github.prs)
+	if before != 0 {
+		t.Fatalf("%d PRs opened before the acceptance task: want none", before)
 	}
 	n := sc.deliver()
 	sc.wantDelivered(n)
 	sc.consumersMerge()
 	p := sc.progress()
-	t.Logf("counts: no pull request before the plan's own, full gates %d (%ds), focused gates %d (%ds), merges of the plan's pull request %d",
-		p.Validation.Full.Count, p.Validation.Full.Seconds, p.Validation.Focused.Count, p.Validation.Focused.Seconds, slices.Index(sc.github.merges, n)+1)
+	// The seconds are what the sessions attested, which the fixture sets.
+	t.Logf("counts: %d pull requests before the plan's own, %d full gates (%ds attested), %d focused gates (%ds attested), %d merges of the plan's pull request",
+		before, p.Validation.Full.Count, p.Validation.Full.Seconds, p.Validation.Focused.Count, p.Validation.Focused.Seconds,
+		len(slices.DeleteFunc(slices.Clone(sc.github.merges), func(m int) bool { return m != n })))
 }
 
 // integrateTasks has a and b build at once and integrate, b refreshing on
@@ -141,6 +144,7 @@ func (sc *scenario) deliver() int {
 		t.Fatalf("with the final request queued, the plan waits %+v", w)
 	}
 	sc.stage("the final request queued")
+	sc.wantBlockedConsumers("with the final request queued")
 	sc.pass()
 	return n
 }

@@ -2,7 +2,9 @@ package cli
 
 import (
 	"fmt"
+	"maps"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 
@@ -53,7 +55,8 @@ func (sc *scenario) wantDashboardAgrees(b *browser, base, stage string) {
 	}
 	for _, task := range []control.Item{sc.a, sc.b, sc.c, sc.acc} {
 		note := taskNote(sc.show(task))
-		if got := text(b, "#task-"+task.ID+` td[data-label="State"]`); note != "" && !strings.Contains(got, note) {
+		got := text(b, "#task-"+task.ID+` td[data-label="State"]`)
+		if note != "" && !strings.Contains(got, note) || note == "" && deliveryWords(got) {
 			t.Errorf("%s: %s's state %q, want %q", stage, task.ID, got, note)
 		}
 	}
@@ -65,6 +68,17 @@ var waitPhrases = map[string]string{
 	control.WaitMovedBranch: "Branch moved outside engine", control.WaitIntegration: "In the integration queue",
 	control.WaitRefresh: "Refreshing on a new tip", control.WaitFinalTurn: "Finalisation turn held by",
 	control.WaitFullGate: "Awaiting the full gate", control.WaitMerge: "Awaiting merge", control.WaitConsumers: "Awaited by",
+}
+
+// deliveryWords reports whether a row's state names how far a task landed
+// or where it waits.
+func deliveryWords(state string) bool {
+	for _, w := range append([]string{"Integrated", "Delivered", "Waiting for the finalisation turn"}, slices.Collect(maps.Values(waitPhrases))...) {
+		if strings.Contains(state, w) {
+			return true
+		}
+	}
+	return false
 }
 
 // dashboardFacts are the plan pane's delivery facts for the CLI's progress.
