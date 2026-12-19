@@ -24,7 +24,7 @@ Operator-only `engine attempt reconcile <id> <evidence>` applies the vanish and 
 
 ## Merge queue
 
-Each repo gets one merge call per pass, using the task host's GitHub credential. Coordinated in-review tasks with no open question qualify. Fresh `merge-ready` requests for reviewed, gated commits go in request order. Pending checks, unknown mergeability and host failures yield. Retries qualify `CheckEvery` after the last call, across restarts. Earliest eligibility wins, then request order. A held finalisation turn admits only its final request. To change this, load `plan-finalisation.md`.
+Each repo gets one merge call per pass on the task host with its GitHub credential. Coordinated in-review tasks with no open question qualify. Fresh `merge-ready` requests for reviewed, gated commits go in request order. Pending checks, unknown mergeability and host failures yield. Retries qualify `CheckEvery` after the last call, across restarts. Earliest eligibility wins, then request order. A held finalisation turn admits only its final request. To change this, load `plan-finalisation.md`.
 
 A behind, conflicting or moved head gets `merge-turn`. Other tasks can merge during refresh. A capacity-delayed executor's clock starts on wake. Before expiry, `engine task merge-extend <task> --body <reason>` adds 45 minutes, twice at most, recording `merge-extended`. After refresh, `merge-ready` rejoins at the back. Closed or branch-blocked PRs get `merge-refused` and an operator notice. Red checks refuse silently. External merges complete the task and notify the operator.
 
@@ -38,7 +38,7 @@ A head outstaying its bound or failing `gh` repeatedly ends `merge-refused`, tel
 
 ## Reaching hosts
 
-`engine host <op> --json` returns one JSON object on stdout and exits 0 or 1 on failure. The caller supplies model, effort and kickoff. The host reads only its `hosts.toml` launch line, harness binary, `path` and slots. The coordinator calls locally in-process and remotely over `ssh`. Its `~/.config/engine/host` must name a `hosts.toml` machine (`hosts-and-sessions.md`).
+`engine host <op> --json` returns one JSON object on stdout and exits 0 on success, 1 on failure. The caller supplies model, effort and kickoff. The host reads only its `hosts.toml` launch line, harness binary, `path` and slots. The coordinator calls locally in-process and remotely over `ssh`. Its `~/.config/engine/host` must name a `hosts.toml` machine (`hosts-and-sessions.md`).
 
 - `control-spawn`: Syncs engine's clone, then calls `spawn` with run credentials.
 - `sync-repo`: Creates or fetches engine's clone; returns the default branch.
