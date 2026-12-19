@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.example.BarTest" tests="3" skipped="1" failures="1" errors="0" timestamp="2026-12-19T20:15:01" hostname="mac" time="1.03">
+  <properties/>
+  <testcase name="opensBar()" classname="com.example.BarTest" time="1.0"/>
+  <testcase name="closesBar()" classname="com.example.BarTest" time="0.03">
+    <failure message="org.opentest4j.AssertionFailedError: expected: &lt;true&gt; but was: &lt;false&gt;" type="org.opentest4j.AssertionFailedError">org.opentest4j.AssertionFailedError: expected: &lt;true&gt; but was: &lt;false&gt;
+	at com.example.BarTest.closesBar(BarTest.java:22)
+</failure>
+  </testcase>
+  <testcase name="later()" classname="com.example.BarTest" time="0.0">
+    <skipped/>
+  </testcase>
+  <system-out><![CDATA[opening
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

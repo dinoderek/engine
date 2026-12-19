@@ -14,9 +14,6 @@ import (
 	"github.com/dinoderek/engine/internal/gate"
 )
 
-// errNotReadYet is a declared format this engine does not read yet.
-var errNotReadYet = errors.New("not read yet")
-
 // Built is a record built from a worktree, with what was wrong with its
 // engine.toml. Configured is false when the worktree has no engine.toml.
 type Built struct {
@@ -106,12 +103,17 @@ func readSummary(root string) (gate.Summary, error) {
 
 // readReport reads the declared report r under root, every file its path
 // matches as one report, and returns its rows. The error says why it gave
-// none: no file, unreadable, a format not read yet, or empty.
+// none: no file, unreadable, malformed, or empty. trim shortens Go import
+// paths; an lcov source path is made relative to root instead.
 func readReport(root string, r Report, trim func(string) string) (rows, error) {
 	read, ok := map[string]func(io.Reader, string, func(string) string) (rows, error){
-		FormatGoTestJSON: readGoTestJSON, FormatGoCover: readGoCover}[r.Format]
+		FormatGoTestJSON: readGoTestJSON, FormatGoCover: readGoCover,
+		FormatJUnitXML: readJUnitXML, FormatLCOV: readLCOV}[r.Format]
 	if !ok {
-		return rows{}, errNotReadYet
+		return rows{}, fmt.Errorf("format %q is not read", r.Format)
+	}
+	if r.Format == FormatLCOV {
+		trim = underRoot(root)
 	}
 	dir, err := os.OpenRoot(root)
 	if err != nil {
@@ -183,6 +185,23 @@ func unwrapPath(err error) error {
 		return pe.Err
 	}
 	return err
+}
+
+// underRoot shortens an absolute path under root, as written or with its
+// symlinks resolved, to the part below root.
+func underRoot(root string) func(string) string {
+	roots := []string{filepath.Clean(root)}
+	if real, err := filepath.EvalSymlinks(root); err == nil && real != roots[0] {
+		roots = append(roots, real)
+	}
+	return func(p string) string {
+		for _, r := range roots {
+			if rest, ok := strings.CutPrefix(p, r+string(filepath.Separator)); ok {
+				return rest
+			}
+		}
+		return p
+	}
 }
 
 var moduleLine = regexp.MustCompile(`(?m)^module\s+(\S+)`)

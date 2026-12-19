@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="outer" time="2.5">
+    <testsuite name="inner" time="1,200.5">
+      <testcase name="deep" time="1,200.5"/>
+    </testsuite>
+    <testsuite name="untimed">
+      <testcase name="a" time="0.25"/>
+      <testcase name="b" time="0.5"><error message="boom"/></testcase>
+    </testsuite>
+    <testcase name="shallow" time="0.1"/>
+  </testsuite>
+  <testsuite name="broken" time="0">
+    <error message="Cannot find module './missing'"/>
+  </testsuite>
+  <testsuite name="empty" time="0"/>
+</testsuites>

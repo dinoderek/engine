@@ -28,7 +28,7 @@ package, test and coverage measurement:
   its longest lane, as lanes run in parallel from the start.
   A lane the summary lists twice keeps its last line.
 - `unread` names each declared report the record could not use, and why: no
-  file, unreadable, a format not read yet, or an empty report.
+  file, unreadable, malformed, or an empty report.
 - Decoding refuses an unknown format number, a field a row does not have, and
   every invalid value, naming the line and field. A package, test or coverage
   row must name a lane row, and a lane's `level` must match its rows.
@@ -54,16 +54,20 @@ lanes = ["unit"]
 
 A path is relative to the repo root and stays inside it, symlinks included.
 One `*` in its file name reads every matching file as one report. The rules
-are copied into the run row. Engine reads `go-test-json` and `go-cover`;
-`junit-xml` and `lcov` are accepted and reported as not read yet.
+are copied into the run row.
 
-- **`go-test-json`** (`go test -json`): a package row per package, a test row
-  per test or subtest. A passing test with no elapsed time gets no row.
-- **`go-cover`** (`-coverprofile`): total, package and file rows in
-  statements. A block repeated once per test binary counts once, covered when
-  any copy ran.
+| Format | Written by | Gives |
+| --- | --- | --- |
+| `go-test-json` | `go test -json` | a package row per package; a test row per test or subtest, named `<package> <Test/sub>`. A passing test with no elapsed time gets no row |
+| `junit-xml` | Jest, Vitest, pytest, Gradle and kin | a package row per `testsuite`, named as written; a test row per `testcase`, named `<suite> <case>`. A `failure` or `error` child fails a case, `skipped` skips it. Nested suites count in their parent |
+| `go-cover` | `-coverprofile` | total, package and file rows in statements. A block repeated once per test binary counts once, covered when any copy ran |
+| `lcov` | lcov tracefiles | total, directory (as package) and file rows in lines from `LF` and `LH`, and in branches where `BRF` and `BRH` are present |
 
-Import paths and file names lose the module path `go.mod` declares.
+A package or test seen twice is one row, its seconds added and its result
+the worst. A source file in several lcov records counts each listed line
+and branch once. Go import paths and file names lose the module path
+`go.mod` declares; an lcov source path under the repo root becomes relative
+to it. A malformed report gives no rows, and the run row says where.
 
 ## Levels
 

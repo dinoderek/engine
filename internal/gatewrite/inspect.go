@@ -64,15 +64,16 @@ func (r rows) describe() string {
 		if t.Total > 0 {
 			pct = 100 * float64(t.Covered) / float64(t.Total)
 		}
-		return fmt.Sprintf("%.1f%% of %d %s in %d files", pct, t.Total, t.Unit, count(r.coverage, gate.ScopeFile))
+		return fmt.Sprintf("%.1f%% of %d %s in %d files", pct, t.Total, t.Unit, files(r.coverage, t.Unit))
 	}
 	return fmt.Sprintf("%d packages, %d tests", len(r.packages), len(r.tests))
 }
 
-func count(cs []gate.Coverage, scope string) int {
+// files counts the file rows in unit.
+func files(cs []gate.Coverage, unit string) int {
 	n := 0
 	for _, c := range cs {
-		if c.Scope == scope {
+		if c.Scope == gate.ScopeFile && c.Unit == unit {
 			n++
 		}
 	}

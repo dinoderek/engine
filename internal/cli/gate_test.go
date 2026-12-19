@@ -119,9 +119,10 @@ func TestGateCheckNamesEachProblem(t *testing.T) {
 			[]string{"engine gate check: .test-ai-results/go-test.jsonl (lane unit, tests, go-test-json): line 1: not a go test -json event"}},
 		{"empty report", func(f map[string]string) { f[".test-ai-results/cover.out"] = "mode: set\n" },
 			[]string{"engine gate check: .test-ai-results/cover.out (lane unit, coverage, go-cover): empty report"}},
-		{"format not read yet", func(f map[string]string) {
+		{"malformed JUnit XML", func(f map[string]string) {
 			f["engine.toml"] += "[[gate.report]]\nlane = \"lint\"\nkind = \"tests\"\nformat = \"junit-xml\"\npath = \"junit.xml\"\n"
-		}, []string{"engine gate check: junit.xml (lane lint, tests, junit-xml): not read yet"}},
+			f["junit.xml"] = "<testsuite name=\"s\"><testcase name=\"c\">\n"
+		}, []string{"engine gate check: junit.xml (lane lint, tests, junit-xml): not JUnit XML: XML syntax error on line 3: unexpected EOF"}},
 		{"no gate run", func(f map[string]string) { delete(f, ".test-ai-results/summary.md") },
 			[]string{"engine gate check: no gate run to read: .test-ai-results/summary.md: no such file or directory"}},
 		{"two problems", func(f map[string]string) {

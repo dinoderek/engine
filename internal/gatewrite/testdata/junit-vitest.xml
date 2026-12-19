@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<testsuites name="vitest tests" tests="3" failures="0" errors="1" time="0.52">
+    <testsuite name="src/api.test.ts" timestamp="2026-12-19T20:15:00.123Z" hostname="mac" tests="3" failures="0" errors="1" skipped="0" time="0.41">
+        <testcase classname="src/api.test.ts" name="api &gt; fetches a user" time="0.12">
+        </testcase>
+        <testcase classname="src/api.test.ts" name="api &gt; retries" time="0.2">
+            <error message="Test timed out in 200ms." type="Error">
+Error: Test timed out in 200ms.
+ ❯ src/api.test.ts:14:3
+            </error>
+        </testcase>
+        <testcase classname="src/api.test.ts" name="api &gt; caches" time="0.0021">
+            <system-out>
+cache hit
+            </system-out>
+        </testcase>
+    </testsuite>
+</testsuites>

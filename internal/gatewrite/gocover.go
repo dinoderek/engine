@@ -81,30 +81,36 @@ func parseBlock(line string) (key string, b block, err error) {
 }
 
 func coverageRows(lane string, blocks map[string]block, trim func(string) string) rows {
-	var total tally
-	byFile, byPkg := map[string]*tally{}, map[string]*tally{}
+	byFile := map[string]tally{}
 	for key, b := range blocks {
 		file := trim(key[:strings.LastIndexByte(key, ':')])
-		for _, at := range []struct {
-			m    map[string]*tally
-			name string
-		}{{byFile, file}, {byPkg, path.Dir(file)}} {
-			if at.m[at.name] == nil {
-				at.m[at.name] = &tally{}
-			}
-			at.m[at.name].add(b)
-		}
-		total.add(b)
+		t := byFile[file]
+		t.add(b)
+		byFile[file] = t
+	}
+	return rows{coverage: scopedRows(lane, gate.UnitStatements, byFile)}
+}
+
+// scopedRows are one unit's coverage rows from its per-file tallies: the
+// total, a package row per directory and a row per file.
+func scopedRows(lane, unit string, byFile map[string]tally) []gate.Coverage {
+	var total tally
+	byPkg := map[string]tally{}
+	for file, t := range byFile {
+		p := byPkg[path.Dir(file)]
+		p.covered, p.total = p.covered+t.covered, p.total+t.total
+		byPkg[path.Dir(file)] = p
+		total.covered, total.total = total.covered+t.covered, total.total+t.total
 	}
 	row := func(scope, name string, t tally) gate.Coverage {
-		return gate.Coverage{Lane: lane, Scope: scope, Name: name, Unit: gate.UnitStatements, Covered: t.covered, Total: t.total}
+		return gate.Coverage{Lane: lane, Scope: scope, Name: name, Unit: unit, Covered: t.covered, Total: t.total}
 	}
-	out := rows{coverage: []gate.Coverage{row(gate.ScopeTotal, "", total)}}
+	out := []gate.Coverage{row(gate.ScopeTotal, "", total)}
 	for _, name := range sortedKeys(byPkg) {
-		out.coverage = append(out.coverage, row(gate.ScopePackage, name, *byPkg[name]))
+		out = append(out, row(gate.ScopePackage, name, byPkg[name]))
 	}
 	for _, name := range sortedKeys(byFile) {
-		out.coverage = append(out.coverage, row(gate.ScopeFile, name, *byFile[name]))
+		out = append(out, row(gate.ScopeFile, name, byFile[name]))
 	}
 	return out
 }

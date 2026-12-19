@@ -123,7 +123,7 @@ func TestBuildNamesEachReportItCouldNotUse(t *testing.T) {
 	want := []gate.Unread{
 		{Lane: "format", Path: ".test-ai-results/none-*.json", Reason: "no file matches"},
 		{Lane: "unit", Path: ".test-ai-results/bad.json", Reason: "line 1: not a go test -json event"},
-		{Lane: "unit", Path: "lcov.info", Reason: "not read yet"},
+		{Lane: "unit", Path: "lcov.info", Reason: "no such file or directory"},
 		{Lane: "lint", Path: ".test-ai-results/dir.json", Reason: "not a regular file"},
 		{Lane: "lint", Path: ".test-ai-results/empty.out", Reason: "empty report"},
 	}
