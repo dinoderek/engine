@@ -43,6 +43,7 @@ func status(t *testing.T, c *controlrun.Coordinator, args ...string) string {
 // default, engine recovery status shows the default policy, and the closed
 // incident with its evidence, its round and the rework verified.
 func TestRecoveryStatusAfterAnAutoScenario(t *testing.T) {
+	t.Parallel()
 	c := controlrun.RunScenario(t, recovery.Merge, "stalled", recovery.Auto)
 	got := status(t, c)
 	for _, want := range []string{
@@ -75,6 +76,7 @@ func TestRecoveryStatusAfterAnAutoScenario(t *testing.T) {
 // After an advised scenario, the status shows the advise policy and the
 // action only proposed.
 func TestRecoveryStatusAfterAnAdvisedScenario(t *testing.T) {
+	t.Parallel()
 	c := controlrun.RunScenario(t, recovery.Merge, "stalled", recovery.Advise)
 	got := status(t, c)
 	for _, want := range []string{"mode advise", "Active incidents", "rework t3 proposed"} {

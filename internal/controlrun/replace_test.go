@@ -116,6 +116,7 @@ func (r *recoveryRig) until(t *testing.T, n int, what string, done func() bool) 
 // and branch as a resume that must contain the old head; the action is then
 // verified, and the incident closes.
 func TestRecoveryRestartsASessionInPlace(t *testing.T) {
+	t.Parallel()
 	r, _ := replaceRig(t, recovery.Restart, false)
 	first := r.current(t)
 	r.until(t, 4, "the old attempt ended moved", func() bool { return r.current(t).ID != first.ID || r.current(t).State == "ended" })
@@ -149,6 +150,7 @@ func TestRecoveryRestartsASessionInPlace(t *testing.T) {
 // the old window is still open and closes it, and only then is the task
 // dispatched elsewhere, from a head that contains the pushed one.
 func TestRecoveryMovesATaskAfterPushingItsBranch(t *testing.T) {
+	t.Parallel()
 	r, mac := replaceRig(t, recovery.Move, true)
 	first := r.current(t)
 	r.until(t, 4, "the move applied", func() bool { return r.current(t).State == "ended" })
@@ -174,6 +176,7 @@ func TestRecoveryMovesATaskAfterPushingItsBranch(t *testing.T) {
 // observed again, the operator is told once, and recovery escalates once
 // its diagnoses are spent.
 func TestRecoveryNeverMovesBlindOffAnUnreadHost(t *testing.T) {
+	t.Parallel()
 	r, mac := replaceRig(t, recovery.Move, true)
 	r.until(t, 4, "the move applied", func() bool { return r.current(t).State == "ended" })
 	r.h.outage = true
@@ -206,6 +209,7 @@ func TestRecoveryNeverMovesBlindOffAnUnreadHost(t *testing.T) {
 // elsewhere without it: placement holds it, and the operator is told how to
 // send it back or on.
 func TestRecoveryHoldsAMoveThatLeftWorkBehind(t *testing.T) {
+	t.Parallel()
 	r, mac := replaceRig(t, recovery.Move, true)
 	r.h.unpushed = "2 commits on engine/p2-t3, as the push failed: rejected"
 	r.until(t, 4, "the move applied", func() bool { return r.current(t).State == "ended" })
@@ -228,6 +232,7 @@ func TestRecoveryHoldsAMoveThatLeftWorkBehind(t *testing.T) {
 // An old window seen live after its release holds the replacement until a
 // read shows it gone.
 func TestALiveOldWindowBlocksTheRestart(t *testing.T) {
+	t.Parallel()
 	r, _ := replaceRig(t, recovery.Restart, false)
 	first := r.current(t)
 	r.until(t, 4, "released", func() bool { return r.current(t).MoveReleased })
@@ -247,6 +252,7 @@ func TestALiveOldWindowBlocksTheRestart(t *testing.T) {
 // A task waiting on the operator is never restarted or moved: the
 // transition refuses, and the session keeps running.
 func TestReplaceRefusesATaskWaitingOnTheOperator(t *testing.T) {
+	t.Parallel()
 	r, _ := replaceRig(t, recovery.Restart, false)
 	r.c.Recovery[0].(*replaceClass).firing = false
 	at := r.current(t)
@@ -273,6 +279,7 @@ func TestReplaceRefusesATaskWaitingOnTheOperator(t *testing.T) {
 // started again as a resume told to reuse its cards: the coordinator
 // creates none, and the plan is not marked planned meanwhile.
 func TestARestartedPlannerResumesItsCards(t *testing.T) {
+	t.Parallel()
 	c, h, repo, plan, task := setup(t)
 	mutate(t, c.Service.Store, func(tx *control.Tx) error { tx.DeleteItem(task.ID); return nil })
 	c.Service.Hosts = readHosts(c, "devbox")

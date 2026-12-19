@@ -15,6 +15,7 @@ import (
 // place and opens one merge incident with a diagnosis; a wait keeps the
 // entry, and the next check runs the next round.
 func TestAnOverdueMergeRequestIsHeldAndDiagnosed(t *testing.T) {
+	t.Parallel()
 	for _, cause := range reconcile.QueueCauses {
 		t.Run(cause, func(t *testing.T) {
 			r := newMergeRig(t, recovery.Auto, nil)
@@ -44,6 +45,7 @@ func TestAnOverdueMergeRequestIsHeldAndDiagnosed(t *testing.T) {
 // incident waits through them, and a merge that lands closes it with no
 // refusal.
 func TestAProgressingHeadKeepsItsRequestUntilItMerges(t *testing.T) {
+	t.Parallel()
 	r := newMergeRig(t, recovery.Auto, nil)
 	r.overdue(t, reconcile.CauseChecks)
 	r.pass(t)
@@ -66,6 +68,7 @@ func TestAProgressingHeadKeepsItsRequestUntilItMerges(t *testing.T) {
 // it is returned for rework: the task runs again, its request withdrawn,
 // and the incident closes recovered.
 func TestAStalledHeadIsWokenThenReturnedForRework(t *testing.T) {
+	t.Parallel()
 	r := newMergeRig(t, recovery.Auto, nil)
 	actions := []recovery.Action{recovery.Wake, recovery.Rework}
 	r.d.answer = func(b recovery.Bundle) (hostops.Diagnosis, error) {
@@ -122,6 +125,7 @@ func TestAStalledHeadIsWokenThenReturnedForRework(t *testing.T) {
 // recovery would handle a bound: a moved head is told to refresh, never
 // merged; a closed or red PR is refused.
 func TestADefinitiveAnswerFollowsTheNormalRule(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		code, kind string
 		notices    int
@@ -154,6 +158,7 @@ func TestADefinitiveAnswerFollowsTheNormalRule(t *testing.T) {
 // Advise recommends to the operator and changes nothing else: the request
 // stays held as it was, the task in review, and no one else is told.
 func TestAdviseRecommendsAMergeActionAndMutatesNothing(t *testing.T) {
+	t.Parallel()
 	for _, cause := range reconcile.QueueCauses {
 		t.Run(cause, func(t *testing.T) {
 			r := newMergeRig(t, recovery.Advise, nil)
@@ -176,6 +181,7 @@ func TestAdviseRecommendsAMergeActionAndMutatesNothing(t *testing.T) {
 // In legacy, a registered merge class changes nothing: an
 // overdue head is refused at once, with no incident or diagnosis.
 func TestLegacyRefusesAnOverdueHeadAsBefore(t *testing.T) {
+	t.Parallel()
 	for cause, want := range map[string]string{reconcile.CauseChecks: "check test is still running", reconcile.CauseMergeable: "mergeable",
 		reconcile.CauseHost: "unreachable", reconcile.CauseGh: "gh auth status", reconcile.CauseRefresh: "not refreshed"} {
 		t.Run(cause, func(t *testing.T) {
@@ -192,6 +198,7 @@ func TestLegacyRefusesAnOverdueHeadAsBefore(t *testing.T) {
 // While one request is under diagnosis, another PR in the repository
 // merges.
 func TestASecondPRMergesWhileTheFirstIsDiagnosed(t *testing.T) {
+	t.Parallel()
 	r := newMergeRig(t, recovery.Auto, nil)
 	r.overdue(t, reconcile.CauseChecks)
 	r.pass(t)
@@ -231,6 +238,7 @@ func TestASecondPRMergesWhileTheFirstIsDiagnosed(t *testing.T) {
 // A spent budget escalates once; the legacy handling then refuses the
 // request, and the operator hears of the escalation once.
 func TestASpentBudgetEscalatesOnceAndTheRefusalFollows(t *testing.T) {
+	t.Parallel()
 	r := newMergeRig(t, recovery.Auto, nil)
 	r.overdue(t, reconcile.CauseChecks)
 	for range 8 {
@@ -258,6 +266,7 @@ func TestASpentBudgetEscalatesOnceAndTheRefusalFollows(t *testing.T) {
 // subject's budget is spent after max_diagnoses rounds, however many
 // incidents it opens, and the legacy refusal follows.
 func TestAFlappingReadingCannotResetTheBudget(t *testing.T) {
+	t.Parallel()
 	r := newMergeRig(t, recovery.Auto, nil)
 	r.d.answer = decide(recovery.Wake, 5)
 	r.overdue(t, reconcile.CauseChecks)
@@ -285,6 +294,7 @@ func TestAFlappingReadingCannotResetTheBudget(t *testing.T) {
 // again makes no progress: the budget is spent after max_diagnoses rounds,
 // the operator is told once, and the legacy refusal follows.
 func TestASameHeadRequestCannotResetTheBudget(t *testing.T) {
+	t.Parallel()
 	for _, action := range []recovery.Action{recovery.Wake, recovery.Rework} {
 		t.Run(string(action), func(t *testing.T) {
 			r := newMergeRig(t, recovery.Auto, nil)

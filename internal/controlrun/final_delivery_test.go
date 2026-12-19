@@ -17,6 +17,7 @@ import (
 // delivered, each integrated task's kept worktree and branch released and
 // the integration branch deleted from origin, keeping the records.
 func TestAPlanIsDeliveredByOneVerifiedMergeThenCleanedUp(t *testing.T) {
+	t.Parallel()
 	d := newDelivery(t, false)
 	tip, commits := d.integrateAll()
 	in := d.integration()

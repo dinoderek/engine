@@ -33,6 +33,7 @@ func (h *keptHost) CheckWork(string, string) (hostops.Work, error) { return host
 // ReleaseFailWait, then taken over by recovery: no more notices, and its
 // retry, once the host recovers, records the release and verifies.
 func TestAKeptReleaseThatKeepsFailingIsRetriedByRecovery(t *testing.T) {
+	t.Parallel()
 	d, _ := requestedFinal(t)
 	now := d.c.Service.Now()
 	d.c.Service.Now = func() time.Time { return now }
@@ -79,6 +80,7 @@ func TestAKeptReleaseThatKeepsFailingIsRetriedByRecovery(t *testing.T) {
 // it, and its incident escalates: its worktree and branch stay for the
 // operator, and no later pass releases it.
 func TestAPreservedKeptRunIsNeverReleased(t *testing.T) {
+	t.Parallel()
 	d, _ := requestedFinal(t)
 	now := d.c.Service.Now()
 	d.c.Service.Now = func() time.Time { return now }
@@ -119,6 +121,7 @@ func TestAPreservedKeptRunIsNeverReleased(t *testing.T) {
 // failing is retried each pass and told once per error, as without it,
 // and nothing is diagnosed.
 func TestALegacyKeptReleaseIsRetriedAsToday(t *testing.T) {
+	t.Parallel()
 	d, _ := requestedFinal(t)
 	now := d.c.Service.Now()
 	d.c.Service.Now = func() time.Time { return now }
@@ -153,6 +156,7 @@ func TestALegacyKeptReleaseIsRetriedAsToday(t *testing.T) {
 // legacy: retried each pass and told, never held for an incident recovery
 // does not open.
 func TestAKeptReleaseWaitingOnTheOperatorIsLeftToLegacy(t *testing.T) {
+	t.Parallel()
 	d, _ := requestedFinal(t)
 	now := d.c.Service.Now()
 	d.c.Service.Now = func() time.Time { return now }
@@ -180,6 +184,7 @@ func TestAKeptReleaseWaitingOnTheOperatorIsLeftToLegacy(t *testing.T) {
 
 // The cleanup class takes no probe, so one reaching it runs nothing.
 func TestTheCleanupClassRunsNoProbe(t *testing.T) {
+	t.Parallel()
 	r := CleanupRecovery().Probe(nil, reconcile.View{}, reconcile.Decision{Probe: recovery.HostStatus})
 	if r.OK || !strings.Contains(r.Untrusted, "takes no probe") {
 		t.Fatalf("probe %+v", r)

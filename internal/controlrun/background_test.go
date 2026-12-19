@@ -14,6 +14,7 @@ import (
 // by the merge, and its window, still busy only in that job, is released
 // once the report window has passed, with a notice.
 func TestASessionBusyOnlyInABackgroundJobIsWokenAndReleased(t *testing.T) {
+	t.Parallel()
 	c, m, task, at := mergeRequested(t)
 	m.status.Windows[0].State, m.status.Windows[0].Background = session.StateWorking, true
 	var texts []string
@@ -45,6 +46,7 @@ func TestASessionBusyOnlyInABackgroundJobIsWokenAndReleased(t *testing.T) {
 // A session busy in a turn is never typed into, and its done task's window
 // stays open until it is idle.
 func TestASessionBusyInATurnIsLeftAlone(t *testing.T) {
+	t.Parallel()
 	c, m, task, at := mergeRequested(t)
 	m.status.Windows[0].State = session.StateWorking
 	woke := 0
@@ -73,6 +75,7 @@ func releaseNotices(st snapshot, id string) []control.Update {
 // A wait that follows a background spell starts its own clock: the stall
 // counts the wait, while release counts the whole idle spell.
 func TestAWaitAfterABackgroundSpellStartsItsOwnClock(t *testing.T) {
+	t.Parallel()
 	start, later := time.Date(2026, 11, 9, 9, 0, 0, 0, time.UTC), time.Date(2026, 11, 9, 9, 15, 0, 0, time.UTC)
 	bg := reconcile.Session{Live: true, Background: true}
 	at := kept(control.Attempt{}, bg, start, true)

@@ -12,6 +12,7 @@ import (
 )
 
 func TestDeliveryKickoffNamesRoleAndRecordedBase(t *testing.T) {
+	t.Parallel()
 	in := &control.Integration{Branch: "engine-delivery/example", Tip: "recorded-tip"}
 	for _, tt := range []struct {
 		role       string
@@ -36,6 +37,7 @@ func TestDeliveryKickoffNamesRoleAndRecordedBase(t *testing.T) {
 // sibling landing first made stale again. The acceptance task then starts
 // from the last tip. Local and SSH hosts lead to the same records.
 func TestPlanTasksIntegrateOneAtATimeAndRefreshOnTheNewTip(t *testing.T) {
+	t.Parallel()
 	var digests []string
 	for _, viaSSH := range []bool{false, true} {
 		t.Run(fmt.Sprintf("ssh=%v", viaSSH), func(t *testing.T) {
@@ -145,6 +147,7 @@ func startedAt(r hostops.ControlRequest, branch, tip string, words ...string) bo
 
 // An independent task delivered before conversion is not another terminal.
 func TestConvertedPlanDispatchesTheRemainingAcceptanceTask(t *testing.T) {
+	t.Parallel()
 	d := newDelivery(t, false)
 	if err := d.c.Service.Store.Write(t.Context(), func(tx *control.Tx) error {
 		for _, task := range []control.Item{d.one, d.two, d.three} {

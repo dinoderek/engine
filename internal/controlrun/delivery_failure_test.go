@@ -13,6 +13,7 @@ import (
 // a read each pass and made again, up to reconcile.GhFailures times; then
 // its request is refused, its executor and the operator told why.
 func TestAnIntegrateCallThatKeepsFailingIsRefused(t *testing.T) {
+	t.Parallel()
 	d := newDelivery(t, false)
 	d.started()
 	d.request(d.worker(d.one), d.one, "one.txt", "one\n")
@@ -37,6 +38,7 @@ func TestAnIntegrateCallThatKeepsFailingIsRefused(t *testing.T) {
 // operator once they have failed for reconcile.HostWait; a read that
 // answers ends the spell.
 func TestBranchReadsThatKeepFailingAreNoticed(t *testing.T) {
+	t.Parallel()
 	d := newDelivery(t, false)
 	pass(t, d.c)
 	d.g.unread = true
@@ -60,6 +62,7 @@ func TestBranchReadsThatKeepFailingAreNoticed(t *testing.T) {
 // A host refusing an integrate call changed nothing: the operator is told
 // once, the request stays queued, and nothing is recorded as its outcome.
 func TestAnIntegrateRefusalIsTheOperators(t *testing.T) {
+	t.Parallel()
 	d := newDelivery(t, false)
 	d.started()
 	d.request(d.worker(d.one), d.one, "one.txt", "one\n")
@@ -85,6 +88,7 @@ func TestAnIntegrateRefusalIsTheOperators(t *testing.T) {
 // A creation that landed before its reply was lost is still the plan's
 // after the default branch is rewritten past its base.
 func TestALandedCreationSurvivesARewrittenDefaultBranch(t *testing.T) {
+	t.Parallel()
 	d := newDelivery(t, false)
 	pass(t, d.c)
 	branch := d.integration().Branch
@@ -107,6 +111,7 @@ func TestALandedCreationSurvivesARewrittenDefaultBranch(t *testing.T) {
 // A reply the coordinator cannot read is an unknown outcome: settled by a
 // read and counted, so the request is refused past the bound.
 func TestAnUnreadableIntegrateReplyIsCounted(t *testing.T) {
+	t.Parallel()
 	d := newDelivery(t, false)
 	d.started()
 	d.request(d.worker(d.one), d.one, "one.txt", "one\n")
@@ -123,6 +128,7 @@ func TestAnUnreadableIntegrateReplyIsCounted(t *testing.T) {
 // A request replacing one whose calls failed counts afresh. (A call the
 // host answers resetting the count is proved in package control.)
 func TestANewRequestCountsFailuresAfresh(t *testing.T) {
+	t.Parallel()
 	d := newDelivery(t, false)
 	d.started()
 	worker := d.worker(d.one)
@@ -153,6 +159,7 @@ func TestANewRequestCountsFailuresAfresh(t *testing.T) {
 // and leaves the operator to the fleet's unreachable-host question; once
 // it is back, the call is settled and the request integrated.
 func TestAnUnreachableTaskHostKeepsTheCall(t *testing.T) {
+	t.Parallel()
 	d := newDelivery(t, false)
 	d.started()
 	d.request(d.worker(d.one), d.one, "one.txt", "one\n")
@@ -174,6 +181,7 @@ func TestAnUnreachableTaskHostKeepsTheCall(t *testing.T) {
 // A task whose host left hosts.toml leaves the queue, telling the
 // operator.
 func TestATaskWhoseHostLeftIsRefused(t *testing.T) {
+	t.Parallel()
 	d := newDelivery(t, false)
 	d.started()
 	d.request(d.worker(d.one), d.one, "one.txt", "one\n")

@@ -28,14 +28,7 @@ func (r *recoveryRig) crash(t *testing.T) {
 // started again, with only the durable state.
 func (r *recoveryRig) restart(t *testing.T) {
 	t.Helper()
-	if err := r.c.Service.Store.Close(); err != nil {
-		t.Fatal(err)
-	}
-	store, err := control.Open(r.path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = store.Close() })
+	store := restartStore(t, r.c.Service.Store, r.path)
 	old := r.c
 	r.class = &probeClass{class: r.class.class, firing: r.class.firing, met: r.class.met}
 	r.c = &Coordinator{Service: control.Service{Store: store, Now: old.Service.Now}, URL: old.URL, Config: old.Config, Host: old.Host,
@@ -45,6 +38,7 @@ func (r *recoveryRig) restart(t *testing.T) {
 // A restart between the intent and its apply neither loses nor duplicates
 // the action: the intent is rechecked and applied once.
 func TestARestartBetweenIntentAndApplyAppliesOnce(t *testing.T) {
+	t.Parallel()
 	r := newRecoveryRig(t, recovery.Auto)
 	r.h.answer = decide(recovery.Restart, 10)
 	r.class.firing = true
@@ -70,6 +64,7 @@ func TestARestartBetweenIntentAndApplyAppliesOnce(t *testing.T) {
 // A restart after the effect but before this process noted it applies again
 // under the action's key, which replays: the effect stays single.
 func TestARestartAfterTheEffectReplaysIt(t *testing.T) {
+	t.Parallel()
 	r := newRecoveryRig(t, recovery.Auto)
 	r.h.answer = decide(recovery.Restart, 10)
 	r.class.firing = true
@@ -93,6 +88,7 @@ func TestARestartAfterTheEffectReplaysIt(t *testing.T) {
 // A round running when engine serve restarts has lost its diagnostician:
 // it counts as unavailable and escalates once.
 func TestARestartMidDiagnosisEscalatesItAsUnavailable(t *testing.T) {
+	t.Parallel()
 	r := newRecoveryRig(t, recovery.Auto)
 	release := heldDiagnosis(t, r, recovery.Restart)
 	release()
@@ -109,6 +105,7 @@ func TestARestartMidDiagnosisEscalatesItAsUnavailable(t *testing.T) {
 // rechecked before it is applied again: under a policy narrowed meanwhile
 // it is not acted on, and its verification settles it.
 func TestARestartAppliesAnUncertainActionOnlyAfterARecheck(t *testing.T) {
+	t.Parallel()
 	r := newRecoveryRig(t, recovery.Auto)
 	r.h.answer = decide(recovery.Restart, 10)
 	r.class.firing = true
@@ -138,6 +135,7 @@ func TestARestartAppliesAnUncertainActionOnlyAfterARecheck(t *testing.T) {
 // An uncertain action whose success signal is already met is not applied
 // again after a restart: it is verified.
 func TestARestartVerifiesAnUncertainActionBeforeApplyingIt(t *testing.T) {
+	t.Parallel()
 	r := newRecoveryRig(t, recovery.Auto)
 	r.h.answer = decide(recovery.Restart, 10)
 	r.class.firing = true

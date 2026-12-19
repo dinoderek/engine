@@ -33,6 +33,7 @@ func heldDiagnosis(t *testing.T, r *recoveryRig, action recovery.Action) func() 
 // is superseded, nothing is applied, and the next pass reassesses under the
 // new policy.
 func TestAPolicyNarrowedDuringTheDiagnosisRejectsItsDecision(t *testing.T) {
+	t.Parallel()
 	r := newRecoveryRig(t, recovery.Auto)
 	release := heldDiagnosis(t, r, recovery.Restart)
 	r.policy(recovery.Settings{Mode: recovery.Auto, Classes: map[recovery.Class]recovery.Stated{
@@ -55,6 +56,7 @@ func TestAPolicyNarrowedDuringTheDiagnosisRejectsItsDecision(t *testing.T) {
 // A class narrowed to legacy closes its incidents: the legacy rules take
 // over, and a late reply is dropped.
 func TestAClassTurnedLegacyClosesItsIncidents(t *testing.T) {
+	t.Parallel()
 	r := newRecoveryRig(t, recovery.Auto)
 	release := heldDiagnosis(t, r, recovery.Restart)
 	r.policy(recovery.Settings{Mode: recovery.Legacy})
@@ -70,6 +72,7 @@ func TestAClassTurnedLegacyClosesItsIncidents(t *testing.T) {
 // The operator stopping the plan while a diagnosis runs supersedes it: the
 // incident closes, and its reply acts on nothing.
 func TestAnOperatorStopMidDiagnosisSupersedesIt(t *testing.T) {
+	t.Parallel()
 	r := newRecoveryRig(t, recovery.Auto)
 	release := heldDiagnosis(t, r, recovery.Restart)
 	st, _ := snapshotOf(r.c.Service.Store)
@@ -86,6 +89,7 @@ func TestAnOperatorStopMidDiagnosisSupersedesIt(t *testing.T) {
 // The task moving on while the diagnosis ran supersedes the round: its
 // evidence is stale.
 func TestAnItemVersionChangeSupersedesTheDecision(t *testing.T) {
+	t.Parallel()
 	r := newRecoveryRig(t, recovery.Auto)
 	release := heldDiagnosis(t, r, recovery.Restart)
 	mutate(t, r.c.Service.Store, func(tx *control.Tx) error {
@@ -106,6 +110,7 @@ func TestAnItemVersionChangeSupersedesTheDecision(t *testing.T) {
 // round without acting; an operator change between intent and apply makes
 // the control server supersede the action.
 func TestRechecksSupersedeWithoutActing(t *testing.T) {
+	t.Parallel()
 	t.Run("class recheck", func(t *testing.T) {
 		r := newRecoveryRig(t, recovery.Auto)
 		r.h.answer = decide(recovery.Restart, 10)
@@ -141,6 +146,7 @@ func TestRechecksSupersedeWithoutActing(t *testing.T) {
 
 // A failed apply settles the action as failed, for the next round.
 func TestAFailedApplyFailsTheAction(t *testing.T) {
+	t.Parallel()
 	r := newRecoveryRig(t, recovery.Auto)
 	r.h.answer = decide(recovery.Restart, 10)
 	r.class.applyErr = errors.New("host refused")
@@ -160,6 +166,7 @@ func TestAFailedApplyFailsTheAction(t *testing.T) {
 // A probe decision runs the class's probe, and the next round's evidence
 // holds its result.
 func TestAProbeDecisionFeedsTheNextRound(t *testing.T) {
+	t.Parallel()
 	r := newRecoveryRig(t, recovery.Auto)
 	r.class.class = recovery.Merge
 	r.h.answer = decide(recovery.Probe, 5)
@@ -178,6 +185,7 @@ func TestAProbeDecisionFeedsTheNextRound(t *testing.T) {
 
 // An incident no longer observed closes.
 func TestAnIncidentNoLongerObservedCloses(t *testing.T) {
+	t.Parallel()
 	r := newRecoveryRig(t, recovery.Auto)
 	r.class.firing = true
 	r.pass(t)
@@ -191,6 +199,7 @@ func TestAnIncidentNoLongerObservedCloses(t *testing.T) {
 
 // A failing diagnosis opens no incident of its own: only the trigger's.
 func TestAFailingDiagnosisIsNeverDiagnosed(t *testing.T) {
+	t.Parallel()
 	r := newRecoveryRig(t, recovery.Auto)
 	r.h.status.SignedOut = []string{"claude"}
 	r.class.firing = true

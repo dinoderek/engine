@@ -17,6 +17,7 @@ import (
 // view reads: the pass must fail before deciding, never dispatch on what it
 // could not read.
 func TestAPassActsOnNoViewAQueryFailedToRead(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "db")
 	c, h, _, _, task := setupAt(t, path)
 	db, err := sql.Open("sqlite", path)
@@ -65,6 +66,7 @@ func TestAPassActsOnNoViewAQueryFailedToRead(t *testing.T) {
 // limited attempts refuses invalid JSON: recovery adopts the first and, every read after a
 // failed one finding nothing, leaves the last alone.
 func TestRecoveryStopsAtAnAttemptItFailedToRead(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "db")
 	store, err := control.Open(path)
 	if err != nil {
@@ -112,6 +114,7 @@ func TestRecoveryStopsAtAnAttemptItFailedToRead(t *testing.T) {
 // TestALaunchNeverSpawnsOnARecordItFailedToRead reserves a dispatch, then
 // corrupts its repository: the launch reads it for the spawn and must stop.
 func TestALaunchNeverSpawnsOnARecordItFailedToRead(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "db")
 	c, h, repo, _, task := setupAt(t, path)
 	out, err := c.Service.Dispatch(task, "devbox", "claude", "", "reserve")
@@ -140,6 +143,7 @@ func TestALaunchNeverSpawnsOnARecordItFailedToRead(t *testing.T) {
 // TestAWindowNameNeedsNoRepository: an item whose repository a failed read
 // did not find names its window without one, never panicking.
 func TestAWindowNameNeedsNoRepository(t *testing.T) {
+	t.Parallel()
 	inTx(t, emptyStore(t), func(tx *control.Tx) {
 		if got := windowName(tx, control.Item{ID: "t3", Repo: "r9"}); got != "-3" {
 			t.Fatalf("window name %q", got)

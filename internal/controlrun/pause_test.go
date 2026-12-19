@@ -16,6 +16,7 @@ func hostOp(t *testing.T, c *Coordinator, verb string) {
 // A paused host gets no dispatch, whatever the passes; resuming it lets the
 // next pass dispatch.
 func TestAPausedHostGetsNoDispatchUntilResumed(t *testing.T) {
+	t.Parallel()
 	c, h, _, _, task := setup(t)
 	hostOp(t, c, "pause")
 	for range 3 {
@@ -37,6 +38,7 @@ func TestAPausedHostGetsNoDispatchUntilResumed(t *testing.T) {
 // Pausing a host leaves its running sessions as they are: not ended, not
 // released and not dispatched again.
 func TestPausingAHostLeavesItsRunningSessionsAlone(t *testing.T) {
+	t.Parallel()
 	c, h, _, _, task := setup(t)
 	pass(t, c)
 	pass(t, c)
@@ -54,6 +56,7 @@ func TestPausingAHostLeavesItsRunningSessionsAlone(t *testing.T) {
 }
 
 func TestTheBoardShowsAPausedHost(t *testing.T) {
+	t.Parallel()
 	c, _, _, _, _ := setup(t)
 	board := &HostBoard{}
 	c.Board = board

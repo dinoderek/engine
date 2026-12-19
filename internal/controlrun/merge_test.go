@@ -119,6 +119,7 @@ func later(c *Coordinator, d time.Duration) {
 }
 
 func TestCoordinatorMergesOnTheTasksHostAndCompletesTheTask(t *testing.T) {
+	t.Parallel()
 	c, m, task, _ := requested(t, reply(hostops.CodeMerged, "merged at "+reviewedHead))
 	var woken []string
 	c.Wake = func(_ reconcile.Session, text string) error { woken = append(woken, text); return nil }
@@ -141,6 +142,7 @@ func TestCoordinatorMergesOnTheTasksHostAndCompletesTheTask(t *testing.T) {
 }
 
 func TestCoordinatorHandsBackARedOrClosedPR(t *testing.T) {
+	t.Parallel()
 	for code, operator := range map[string]bool{hostops.CodeRed: false, hostops.CodeClosed: true, hostops.CodeBlocked: true} {
 		t.Run(code, func(t *testing.T) {
 			c, m, task, _ := requested(t, reply(code, "the reason"))
@@ -161,6 +163,7 @@ func TestCoordinatorHandsBackARedOrClosedPR(t *testing.T) {
 }
 
 func TestABehindHeadGetsItsTurnAndMergesOnceRefreshed(t *testing.T) {
+	t.Parallel()
 	c, m, task, worker := requested(t, reply(hostops.CodeBehind, "main moved: 2 commits behind"))
 	woken := 0
 	c.Wake = func(reconcile.Session, string) error { woken++; return nil }
@@ -186,6 +189,7 @@ func TestABehindHeadGetsItsTurnAndMergesOnceRefreshed(t *testing.T) {
 }
 
 func TestPendingChecksWaitAndAQuestionHoldsTheMerge(t *testing.T) {
+	t.Parallel()
 	c, m, task, worker := requested(t, reply(hostops.CodePendingChecks, "check test is still running"))
 	pass(t, c)
 	if _, ok := lastUpdate(t, c, task.ID, control.MergeMerged, control.MergeRefused); ok || len(m.merges()) != 1 {
@@ -203,6 +207,7 @@ func TestPendingChecksWaitAndAQuestionHoldsTheMerge(t *testing.T) {
 }
 
 func TestCoordinatorRecordsAMergeWhoseResultWasLost(t *testing.T) {
+	t.Parallel()
 	calls := 0
 	c, m, task, _ := requested(t, func(hostops.MergeRequest) (hostops.Merged, error) {
 		calls++
@@ -231,6 +236,7 @@ func TestCoordinatorRecordsAMergeWhoseResultWasLost(t *testing.T) {
 }
 
 func TestAVanishedHeadMergesWithoutItsSession(t *testing.T) {
+	t.Parallel()
 	c, m, task, _ := requested(t, reply(hostops.CodeMerged, "merged at "+reviewedHead))
 	m.reply = reply(hostops.CodePendingChecks, "running")
 	pass(t, c) // the head, waiting on checks, is seen live
@@ -249,6 +255,7 @@ func TestAVanishedHeadMergesWithoutItsSession(t *testing.T) {
 }
 
 func TestADeadExecutionAtTheCapFailsAndLeavesTheQueue(t *testing.T) {
+	t.Parallel()
 	c, m, task, _ := requested(t, reply(hostops.CodePendingChecks, "running"))
 	m.status.Windows[0].Alive = false
 	st, _ := snapshotOf(c.Service.Store)
@@ -274,6 +281,7 @@ func mergeRequested(t *testing.T) (*Coordinator, *merger, control.Item, control.
 
 // The command the host op runs passes the merge guard executors still run under.
 func TestTheHostsMergeCommandPassesTheMergeGuard(t *testing.T) {
+	t.Parallel()
 	var line string
 	d := hostops.Deps{Run: func(_ string, _ []string, name string, args ...string) (string, error) {
 		switch {
@@ -309,6 +317,7 @@ func waitedLong(t *testing.T, c *Coordinator, m *merger, id string) control.Atte
 }
 
 func TestPlanTaskSessionKeepsItsWindowToReportAfterTheMerge(t *testing.T) {
+	t.Parallel()
 	c, m, task, _ := requested(t, reply(hostops.CodeMerged, "merged at "+reviewedHead))
 	c.Wake = func(reconcile.Session, string) error { return nil }
 	at := waitedLong(t, c, m, task.ID)
@@ -326,6 +335,7 @@ func TestPlanTaskSessionKeepsItsWindowToReportAfterTheMerge(t *testing.T) {
 }
 
 func TestAQueuedMergeIsNotAStall(t *testing.T) {
+	t.Parallel()
 	c, m, task, _ := requested(t, reply(hostops.CodePendingChecks, "check test is still running"))
 	waitedLong(t, c, m, task.ID)
 	pass(t, c)

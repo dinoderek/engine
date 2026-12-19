@@ -27,6 +27,7 @@ func requestedFinal(t *testing.T) (*delivery, control.Actor) {
 // A plan whose frozen gate contract names no check cannot be delivered:
 // the request is refused without a host call, telling the operator.
 func TestAFinalRequestWithoutRequiredChecksIsRefused(t *testing.T) {
+	t.Parallel()
 	d, _ := requestedFinal(t)
 	mutate(t, d.c.Service.Store, func(tx *control.Tx) error {
 		p, _ := tx.Item(d.plan.ID)
@@ -45,6 +46,7 @@ func TestAFinalRequestWithoutRequiredChecksIsRefused(t *testing.T) {
 // commit, as one whose engine predates it, delivers nothing: the outcome is
 // unknown until a host reads it back.
 func TestAMergeWithoutALandedCommitIsUnknown(t *testing.T) {
+	t.Parallel()
 	d, _ := requestedFinal(t)
 	d.g.mergeReply = &hostops.Merged{Outcome: hostops.MergeDone, Code: hostops.CodeMerged, Reason: "merged at the tip"}
 	pass(t, d.c)
@@ -63,6 +65,7 @@ func TestAMergeWithoutALandedCommitIsUnknown(t *testing.T) {
 // A final merge that lands while its request changes, as when rework races
 // it, is still recorded as the delivery it is, and the operator told.
 func TestAFinalMergeRacingReworkIsStillDelivered(t *testing.T) {
+	t.Parallel()
 	d, w := requestedFinal(t)
 	d.g.duringMerge = func() {
 		d.g.duringMerge = nil
@@ -79,6 +82,7 @@ func TestAFinalMergeRacingReworkIsStillDelivered(t *testing.T) {
 // hosts.toml is told and not retried; a failed release is told once and
 // retried, an unreachable host only retried.
 func TestTheCleanupTellsWhatItLeaves(t *testing.T) {
+	t.Parallel()
 	d, _ := requestedFinal(t)
 	mutate(t, d.c.Service.Store, func(tx *control.Tx) error {
 		item, _ := tx.Item(d.three.ID)
@@ -114,6 +118,7 @@ func TestTheCleanupTellsWhatItLeaves(t *testing.T) {
 // A branch moved past the delivered tip is kept and the operator told; a
 // host that refuses the deletion is told once and asked again.
 func TestTheIntegrationBranchIsDeletedOnlyFromItsDeliveredTip(t *testing.T) {
+	t.Parallel()
 	d, _ := requestedFinal(t)
 	in := d.integration()
 	d.g.deleteErr = &remote.OutdatedError{Host: "devbox", Op: "plan-branch", Feature: "branch deletion"}
@@ -141,6 +146,7 @@ func TestTheIntegrationBranchIsDeletedOnlyFromItsDeliveredTip(t *testing.T) {
 // A final request the coordinator cannot bind, its plan holding no
 // integration record, is never merged as a task's PR would be.
 func TestAnUnboundFinalRequestNeverMerges(t *testing.T) {
+	t.Parallel()
 	d, _ := requestedFinal(t)
 	mutate(t, d.c.Service.Store, func(tx *control.Tx) error {
 		p, _ := tx.Item(d.plan.ID)

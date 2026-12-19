@@ -76,6 +76,7 @@ func storedEvents(t *testing.T, c *Coordinator, task string) []string {
 }
 
 func TestAMergedTasksGitHubTimesAreFetchedOnceAndAFailureIsRetriedLater(t *testing.T) {
+	t.Parallel()
 	c, m, task, _ := requested(t, reply(hostops.CodeMerged, "merged at "+reviewedHead))
 	gh := &cannedGH{fail: errors.New("gh: HTTP 502")}
 	c.Client = func(hosts.Host) remote.Client { return timesMerger{merger: m, gh: gh} }
@@ -110,6 +111,7 @@ func TestAMergedTasksGitHubTimesAreFetchedOnceAndAFailureIsRetriedLater(t *testi
 }
 
 func TestATaskWithNothingOnGitHubIsFetchedWithoutAHostCall(t *testing.T) {
+	t.Parallel()
 	c, m, task, _ := requested(t, reply(hostops.CodeMerged, "merged at "+reviewedHead))
 	gh := &cannedGH{}
 	c.Client = func(hosts.Host) remote.Client { return timesMerger{merger: m, gh: gh} }
@@ -130,6 +132,7 @@ func TestATaskWithNothingOnGitHubIsFetchedWithoutAHostCall(t *testing.T) {
 }
 
 func TestAPassStoresItsSessionsTimelinesAndTheIdleSpellsItSawEnd(t *testing.T) {
+	t.Parallel()
 	c, m, task, _ := requested(t, reply(hostops.CodePendingChecks, "checks are running"))
 	start := c.Service.Now()
 	m.status.Windows[0].State = session.StateWaiting
@@ -155,6 +158,7 @@ func TestAPassStoresItsSessionsTimelinesAndTheIdleSpellsItSawEnd(t *testing.T) {
 }
 
 func TestGitHubEventsAreTheTimesAsTimelineEvents(t *testing.T) {
+	t.Parallel()
 	at := func(m int) time.Time { return time.Date(2026, 11, 7, 9, m, 0, 0, time.UTC) }
 	events := githubEvents(hostops.Times{
 		PR:     &hostops.PRTimes{Number: 4, Opened: at(1)},

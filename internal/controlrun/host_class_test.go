@@ -24,6 +24,7 @@ const (
 // verified by the host's return and lifted as the incident closes, and the
 // question about the host is never asked.
 func TestAHostBackWithinTheWaitIsNotEvacuatedAndItsPauseIsLifted(t *testing.T) {
+	t.Parallel()
 	r := newHostRig(t, recovery.Auto, 1)
 	first := r.current(t, 0)
 	r.answer(recovery.Pause, 30)
@@ -51,6 +52,7 @@ func TestAHostBackWithinTheWaitIsNotEvacuatedAndItsPauseIsLifted(t *testing.T) {
 // is pushed by the release and they resume elsewhere, then the pause is
 // lifted once the host is healthy.
 func TestAHostBackUnhealthyIsEvacuatedAfterThePause(t *testing.T) {
+	t.Parallel()
 	r := newHostRig(t, recovery.Auto, 2)
 	r.answer(recovery.Pause, 5)
 	r.devbox.outage = true
@@ -83,6 +85,7 @@ func TestAHostBackUnhealthyIsEvacuatedAfterThePause(t *testing.T) {
 }
 
 func TestEvacuationLeavesTheRejectedKeyInPlace(t *testing.T) {
+	t.Parallel()
 	r := newHostRig(t, recovery.Auto, 2)
 	r.c.Recovery = append(r.c.Recovery, LimitRecovery())
 	r.c.Board = &HostBoard{}
@@ -134,6 +137,7 @@ func setEvacuationKeyRejection(t *testing.T, r *hostRig, at control.Attempt) {
 // the incident escalates, the question is asked, and recovery's pause holds
 // until the host is back.
 func TestWorkOnAnUnreadHostIsHeldAndEscalated(t *testing.T) {
+	t.Parallel()
 	r := newHostRig(t, recovery.Auto, 1)
 	first := r.current(t, 0)
 	r.answer(recovery.Pause, 5)
@@ -161,6 +165,7 @@ func TestWorkOnAnUnreadHostIsHeldAndEscalated(t *testing.T) {
 // A host-wide loss of several tasks is one fleet incident, each lost
 // attempt a child under it, and one diagnosis; the loss's notice is kept.
 func TestAGroupedLossIsOneIncidentAndOneDiagnosis(t *testing.T) {
+	t.Parallel()
 	r := newHostRig(t, recovery.Auto, 3)
 	r.passTo(t, 10*time.Minute) // every session is seen live
 	r.devbox.status.TmuxStart, r.devbox.status.Windows = 2000, nil
@@ -183,6 +188,7 @@ func TestAGroupedLossIsOneIncidentAndOneDiagnosis(t *testing.T) {
 // An operator's pause of the host while recovery's holds becomes theirs,
 // and is kept after recovery.
 func TestTheOperatorsPauseDuringAnIncidentIsKept(t *testing.T) {
+	t.Parallel()
 	r := newHostRig(t, recovery.Auto, 1)
 	r.answer(recovery.Pause, 30)
 	r.devbox.outage = true
@@ -198,6 +204,7 @@ func TestTheOperatorsPauseDuringAnIncidentIsKept(t *testing.T) {
 // Advise recommends through a notice, in place of the question, and
 // changes nothing.
 func TestAdviseRecommendsAHostActionAndMutatesNothing(t *testing.T) {
+	t.Parallel()
 	r := newHostRig(t, recovery.Advise, 1)
 	first := r.current(t, 0)
 	r.answer(recovery.Evacuate, 30)
@@ -211,6 +218,7 @@ func TestAdviseRecommendsAHostActionAndMutatesNothing(t *testing.T) {
 // In legacy the question and the loss's notice are as they were, and no
 // incident opens.
 func TestLegacyKeepsTheQuestionAndTheLossNotice(t *testing.T) {
+	t.Parallel()
 	r := newHostRig(t, recovery.Legacy, 2)
 	r.answer(recovery.Pause, 30)
 	r.passTo(t, 10*time.Minute)
@@ -230,6 +238,7 @@ func TestLegacyKeepsTheQuestionAndTheLossNotice(t *testing.T) {
 // Another class's incident on a task of a host in a fleet incident is
 // correlated under it, and waits for it with no round of its own.
 func TestAnItemIncidentOnAHostInAFleetIncidentWaitsForIt(t *testing.T) {
+	t.Parallel()
 	r := newHostRig(t, recovery.Auto, 1)
 	probe := &probeClass{class: recovery.Merge, causes: []string{"stuck"}}
 	r.c.Recovery = append(r.c.Recovery, probe)
@@ -256,6 +265,7 @@ func TestAnItemIncidentOnAHostInAFleetIncidentWaitsForIt(t *testing.T) {
 
 // Sessions dying in a burst on one host are a fleet incident too.
 func TestABurstOfDeathsOnAHostIsAFleetIncident(t *testing.T) {
+	t.Parallel()
 	r := newHostRig(t, recovery.Auto, 2)
 	r.passTo(t, 10*time.Minute)
 	for i := range r.devbox.status.Windows {
@@ -271,6 +281,7 @@ func TestABurstOfDeathsOnAHostIsAFleetIncident(t *testing.T) {
 // A diagnosis's unpause lifts only its incident's pause; the class takes
 // no item action, and probes what the pass read.
 func TestTheHostClassAppliesOnlyHostActions(t *testing.T) {
+	t.Parallel()
 	r := newHostRig(t, recovery.Auto, 1)
 	open := func(gen string) string {
 		out, err := r.c.Service.Execute(coordinatorActor, control.Request{Op: "incident-open", Key: control.Secret(), Incident: &control.IncidentRequest{

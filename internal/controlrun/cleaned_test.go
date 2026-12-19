@@ -47,6 +47,7 @@ func releaseTexts(t *testing.T, c *Coordinator, id string) []string {
 // A session that reports its cleanup is released on the next pass, as a done
 // task's release, and the operator is not told.
 func TestACleanedSessionIsReleasedAtOnce(t *testing.T) {
+	t.Parallel()
 	c, m, task, worker := merged(t)
 	reportCleaned(t, c, worker, task.ID, "")
 	pass(t, c)
@@ -66,6 +67,7 @@ func TestACleanedSessionIsReleasedAtOnce(t *testing.T) {
 // no one: not in the operator's inbox. The host's note on the release, such
 // as the repo's own worktree release failing, reaches the operator once.
 func TestLeftoversStayOnTheThreadAndReleaseNotesReachTheOperatorOnce(t *testing.T) {
+	t.Parallel()
 	c, m, task, worker := merged(t)
 	m.note = "the repo's worktree release for task/demo-3: no answer within 2m0s"
 	reportCleaned(t, c, worker, task.ID, "a docker volume")
@@ -103,6 +105,7 @@ func TestLeftoversStayOnTheThreadAndReleaseNotesReachTheOperatorOnce(t *testing.
 // A session whose window is gone without a report is released at once, and
 // the operator is told where to look.
 func TestAGoneSessionWithoutAReportIsReleasedAndTold(t *testing.T) {
+	t.Parallel()
 	c, m, task, _ := merged(t)
 	m.status.Windows = nil
 	pass(t, c)
@@ -116,6 +119,7 @@ func TestAGoneSessionWithoutAReportIsReleasedAndTold(t *testing.T) {
 // A session still in a turn at the cap is noticed once and kept; once it
 // goes idle it is released, without a second notice for the same wait.
 func TestABusySessionIsNoticedAtTheCapThenReleasedWhenIdle(t *testing.T) {
+	t.Parallel()
 	c, m, task, _ := merged(t)
 	m.status.Windows[0].State = "working"
 	later(c, reconcile.CleanupCap)

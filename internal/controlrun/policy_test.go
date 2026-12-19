@@ -63,6 +63,7 @@ func ticking(c *Coordinator) {
 }
 
 func TestInvalidPolicyKeepsTheLastGoodAndAlertsOncePerError(t *testing.T) {
+	t.Parallel()
 	c, h, _, _, _ := setup(t)
 	ticking(c)
 	base := c.Config
@@ -109,6 +110,7 @@ func TestInvalidPolicyKeepsTheLastGoodAndAlertsOncePerError(t *testing.T) {
 }
 
 func TestInvalidPolicyAtFirstLoadIsLegacy(t *testing.T) {
+	t.Parallel()
 	c, h, _, _, _ := setup(t)
 	if c.RecoveryPolicy().Revision != recovery.Off().Revision {
 		t.Fatal("before a read, the policy is off")
@@ -132,6 +134,7 @@ func TestInvalidPolicyAtFirstLoadIsLegacy(t *testing.T) {
 // A hosts.toml broken outside [recovery] coordinates nothing, as before, and
 // leaves the policy alone.
 func TestBrokenFileElsewhereKeepsTodaysBehaviour(t *testing.T) {
+	t.Parallel()
 	c, h, _, _, _ := setup(t)
 	withPolicy(t, c, c.Config, "[recovery]\nmode = \"advise\"\n")
 	pass(t, c)
@@ -169,6 +172,7 @@ func TestBrokenFileElsewhereKeepsTodaysBehaviour(t *testing.T) {
 // The diagnose op accepts every diagnosis_seconds the policy allows, and no
 // more.
 func TestDiagnosisTimeoutCeilingMatchesThePolicy(t *testing.T) {
+	t.Parallel()
 	for _, b := range recovery.Bounds {
 		if b.Key == recovery.DiagnosisSeconds && b.Max != hostops.MaxDiagnosisSeconds {
 			t.Errorf("diagnosis_seconds ceiling %d, the diagnose op's %d", b.Max, hostops.MaxDiagnosisSeconds)

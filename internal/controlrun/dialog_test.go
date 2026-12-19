@@ -15,6 +15,7 @@ import (
 // into, since Enter would take the dialog's default, and its stall is
 // posted once StallWait has passed, saying to answer the dialog.
 func TestAPlannerHeldAtADialogStallsAndIsNeverTyped(t *testing.T) {
+	t.Parallel()
 	c, h, _, plan, task := setup(t)
 	mutate(t, c.Service.Store, func(tx *control.Tx) error { tx.DeleteItem(task.ID); return nil })
 	pass(t, c)
@@ -63,6 +64,7 @@ func dialogNotices(t *testing.T, c *Coordinator, id string) []string {
 // A session at a dialog is not waiting for typed input, but its wait is
 // timed, and the host reads it as waiting.
 func TestAWindowAtADialogIsTimedButNotIdle(t *testing.T) {
+	t.Parallel()
 	var s reconcile.Session
 	withWindow(&s, fakeWindow(session.StateWaiting, true))
 	if !s.Dialog || s.Waiting || s.Idle() || !s.AtDialog() {
@@ -85,6 +87,7 @@ func fakeWindow(state string, dialog bool) hostops.Window {
 
 // The coordinator's own reading of a session at a dialog is waiting.
 func TestHostStateOfADialogIsWaiting(t *testing.T) {
+	t.Parallel()
 	at := control.Attempt{Host: "devbox", Window: "@1"}
 	h := reconcile.HostLoad{Name: "devbox", Status: hostops.Status{Windows: []hostops.Window{fakeWindow(session.StateWaiting, true)}}}
 	if got := hostState(at, h, "owner/demo", 1); got != session.StateWaiting {

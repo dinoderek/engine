@@ -75,6 +75,7 @@ func notes(t *testing.T, c *Coordinator, text string) []control.Update {
 // Nothing is placed until the host's probe answers; then a ready host takes
 // the task.
 func TestCoordinatorWaitsForTheProbeThenPlaces(t *testing.T) {
+	t.Parallel()
 	c, h, repo, _, _ := readySetup(t)
 	h.gate = make(chan struct{})
 	pass(t, c)
@@ -100,6 +101,7 @@ func TestCoordinatorWaitsForTheProbeThenPlaces(t *testing.T) {
 // the host, the check and its output; asking again with the same failure
 // posts nothing, and a new failure posts its own.
 func TestCoordinatorNotesEachDistinctReadinessFailureOnce(t *testing.T) {
+	t.Parallel()
 	c, h, repo, _, now := readySetup(t)
 	h.probe.Checks = []hostops.ReadyCheck{{Name: hostops.GHCheck, Output: "X Failed to log in to github.com account octo (keyring)"}}
 	settled(t, c)
@@ -137,6 +139,7 @@ func TestCoordinatorNotesEachDistinctReadinessFailureOnce(t *testing.T) {
 // A probe that cannot run keeps the host unready, with a note of its own; an
 // unreachable host is left to its status and posts nothing.
 func TestCoordinatorNotesAProbeThatCannotRun(t *testing.T) {
+	t.Parallel()
 	c, h, _, _, now := readySetup(t)
 	h.err = &remote.UnreachableError{Host: "devbox", Address: "devbox", Detail: "timeout"}
 	settled(t, c)
@@ -158,6 +161,7 @@ func TestCoordinatorNotesAProbeThatCannotRun(t *testing.T) {
 // A host whose tmux server's directory is gone gets one note, naming the
 // restart command.
 func TestCoordinatorNotesADeadTmuxDirectoryOnce(t *testing.T) {
+	t.Parallel()
 	c, h, _, _, _ := readySetup(t)
 	h.status.TmuxCwdGone = &hostops.TmuxCwdGone{Pid: 7, Dir: "/gone", Reason: "tmux server 7 runs in /gone; restart it with `tmux kill-server`"}
 	settled(t, c)
@@ -169,6 +173,7 @@ func TestCoordinatorNotesADeadTmuxDirectoryOnce(t *testing.T) {
 
 // Two repos failing the same way on one host each get their own note.
 func TestCoordinatorNotesTheSameFailureOncePerRepo(t *testing.T) {
+	t.Parallel()
 	c, h, repo, _, _ := readySetup(t)
 	other := execute(t, c.Service, control.Request{Op: "create", Item: control.Item{Kind: "repo", Title: "Other", Slug: "owner/other", Remote: "ssh://example.test/other"}})
 	plan := execute(t, c.Service, control.Request{Op: "create", Item: control.Item{Kind: "plan", Title: "Other feature", Repo: other.ID, Body: "Requirements"}})
@@ -187,6 +192,7 @@ func TestCoordinatorNotesTheSameFailureOncePerRepo(t *testing.T) {
 // A restarted coordinator that sees the same failure on a new head finds the
 // note's key already posted: nothing is posted again, and nothing is logged.
 func TestCoordinatorAfterARestartDoesNotRepostANote(t *testing.T) {
+	t.Parallel()
 	c, h, _, _, now := readySetup(t)
 	h.probe.Checks = []hostops.ReadyCheck{{Name: hostops.GHCheck, Output: "X Failed to log in"}}
 	settled(t, c)

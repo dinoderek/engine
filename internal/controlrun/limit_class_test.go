@@ -46,6 +46,7 @@ func waitForLimitReset(b recovery.Bundle) (hostops.Diagnosis, error) {
 }
 
 func TestLimitRecoveryWaitsForTheAuthoritativeResetThenResumes(t *testing.T) {
+	t.Parallel()
 	r, seat := limitRig(t, recovery.Auto, time.Hour)
 	reset := r.now.Add(time.Hour)
 	seat.answer = func(b recovery.Bundle) (hostops.Diagnosis, error) {
@@ -95,6 +96,7 @@ func TestLimitRecoveryWaitsForTheAuthoritativeResetThenResumes(t *testing.T) {
 }
 
 func TestFarLimitMovesPinnedTasksOnlyAfterReleasingTheWriter(t *testing.T) {
+	t.Parallel()
 	for _, died := range []bool{false, true} {
 		name := "live"
 		if died {
@@ -138,6 +140,7 @@ func TestFarLimitMovesPinnedTasksOnlyAfterReleasingTheWriter(t *testing.T) {
 }
 
 func TestStuckLimitEscalatesOnce(t *testing.T) {
+	t.Parallel()
 	r, seat := limitRig(t, recovery.Auto, -time.Minute)
 	seat.answer = func(b recovery.Bundle) (hostops.Diagnosis, error) {
 		if slices.Contains(b.Allowed, recovery.Resume) {
@@ -159,6 +162,7 @@ func TestStuckLimitEscalatesOnce(t *testing.T) {
 }
 
 func TestLimitAdvisePutsTheRecommendationInTheExistingChoice(t *testing.T) {
+	t.Parallel()
 	r, seat := limitRig(t, recovery.Advise, 48*time.Hour)
 	seat.answer = decide(recovery.Wait, 15)
 	first := r.current(t)
@@ -174,6 +178,7 @@ func TestLimitAdvisePutsTheRecommendationInTheExistingChoice(t *testing.T) {
 }
 
 func TestLimitLegacyKeepsTheQuestionAndResumeDelay(t *testing.T) {
+	t.Parallel()
 	r, seat := limitRig(t, recovery.Legacy, time.Hour)
 	resumes := 0
 	r.c.Resume = func(reconcile.Session, func(string) error) error { resumes++; return nil }
@@ -222,6 +227,7 @@ func keyedLimitRig(t *testing.T) (*recoveryRig, *diagHost) {
 }
 
 func TestLimitRecoveryKeepsTheExactNamedKeyAndHarness(t *testing.T) {
+	t.Parallel()
 	r, other := keyedLimitRig(t)
 	first := r.current(t)
 	r.pass(t)
@@ -247,6 +253,7 @@ func TestLimitRecoveryKeepsTheExactNamedKeyAndHarness(t *testing.T) {
 }
 
 func TestRejectedKeyEscalatesAndIsNotRetriedAfterLimitDeath(t *testing.T) {
+	t.Parallel()
 	r, other := keyedLimitRig(t)
 	first := r.current(t)
 	other.status.APIKeys = []hostops.KeyStatus{{Name: first.APIKeyName, Harness: first.Harness, Ready: true}}
@@ -271,6 +278,7 @@ func TestRejectedKeyEscalatesAndIsNotRetriedAfterLimitDeath(t *testing.T) {
 }
 
 func TestAutoLimitCanSwitchAnUnpinnedSubscriptionHarnessInPlace(t *testing.T) {
+	t.Parallel()
 	r, _ := limitRig(t, recovery.Auto, 48*time.Hour)
 	delete(r.c.Config.Hosts, "mac")
 	local := r.c.Config.Hosts["devbox"]
@@ -296,6 +304,7 @@ func TestAutoLimitCanSwitchAnUnpinnedSubscriptionHarnessInPlace(t *testing.T) {
 }
 
 func TestPlannerLimitResumeKeepsThePlannerOnItsHost(t *testing.T) {
+	t.Parallel()
 	c, h, plan := plannerSetup(t)
 	now := c.now()
 	c.Service.Now = func() time.Time { return now }
@@ -324,6 +333,7 @@ func TestPlannerLimitResumeKeepsThePlannerOnItsHost(t *testing.T) {
 }
 
 func TestLimitRecoveryAuthorizesOneProbeAndCarriesItsBudgetAcrossDeath(t *testing.T) {
+	t.Parallel()
 	r, seat := limitRig(t, recovery.Auto, time.Hour)
 	first := r.current(t)
 	r.policy(recovery.Settings{Mode: recovery.Auto, Limits: map[string]int{recovery.MaxDiagnoses: 2}})
@@ -359,6 +369,7 @@ func TestLimitRecoveryAuthorizesOneProbeAndCarriesItsBudgetAcrossDeath(t *testin
 }
 
 func TestKeyedLimitFallbackHonorsTheResetAndProbeInterval(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name  string
 		reset time.Duration
@@ -400,6 +411,7 @@ func TestKeyedLimitFallbackHonorsTheResetAndProbeInterval(t *testing.T) {
 }
 
 func TestARefusedLimitProbeKeepsItsInPlaceDestination(t *testing.T) {
+	t.Parallel()
 	r, seat := limitRig(t, recovery.Auto, time.Hour)
 	first := r.current(t)
 	seat.answer = func(b recovery.Bundle) (hostops.Diagnosis, error) {

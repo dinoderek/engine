@@ -30,7 +30,7 @@ func newMergeScenario(t *testing.T, mode recovery.Mode) *mergeRig {
 // past the checks' bound, while an unrelated task dispatches and a second
 // PR in the repository merges during its diagnosis; its own merge then
 // lands with no refusal.
-func mergeProgressing(t *testing.T, mode recovery.Mode) {
+func mergeProgressing(t *testing.T, mode recovery.Mode) *Coordinator {
 	r := newMergeScenario(t, mode)
 	r.overdue(t, reconcile.CauseChecks)
 	held, ok := r.entry(t)
@@ -77,6 +77,7 @@ func mergeProgressing(t *testing.T, mode recovery.Mode) {
 	if r.state(t) != "done" || inc.State != control.IncidentClosed || len(r.said(t, control.MergeRefused, "")) != 0 || len(inc.Actions) != 0 {
 		t.Fatalf("task %s, incident %+v", r.state(t), inc)
 	}
+	return r.c
 }
 
 // unrelatedDispatches runs a second plan, with one task the held diagnosis
@@ -105,7 +106,7 @@ func unrelatedDispatches(t *testing.T, r *mergeRig) {
 // A stalled head is returned for corrective work in auto: the task runs
 // again, its request withdrawn, never refused. Advise only proposes it:
 // the request stays held and the task in review.
-func mergeStalled(t *testing.T, mode recovery.Mode) {
+func mergeStalled(t *testing.T, mode recovery.Mode) *Coordinator {
 	r := newMergeScenario(t, mode)
 	r.d.answer = decide(recovery.Rework, 10)
 	r.overdue(t, reconcile.CauseChecks)
@@ -123,7 +124,7 @@ func mergeStalled(t *testing.T, mode recovery.Mode) {
 		if e, ok := r.entry(t); !ok || e != before.Queue[r.task.ID] || len(operatorNotices(t, r.c, r.task.ID)) != 1 {
 			t.Fatalf("advise: entry %+v", e)
 		}
-		return
+		return r.c
 	}
 	if _, ok := r.entry(t); ok || r.state(t) != "running" || len(r.said(t, control.MergeWithdrawn, "")) != 1 {
 		t.Fatalf("rework: task %s", r.state(t))
@@ -136,13 +137,14 @@ func mergeStalled(t *testing.T, mode recovery.Mode) {
 	if inc = oneOf(t, r.c, recovery.Merge); inc.State != control.IncidentClosed || inc.Actions[0].Status != control.ActionVerified {
 		t.Fatalf("after a request at a new head: %+v", inc)
 	}
+	return r.c
 }
 
 // A decision on a stale head is never applied: the executor requests a
 // new reviewed head while the diagnosis runs, which closes the stale
 // head's incident and ends its round, so the rework it answers is never
 // recorded; the new request is left in place, and nothing is refused.
-func mergeUnsafe(t *testing.T, mode recovery.Mode) {
+func mergeUnsafe(t *testing.T, mode recovery.Mode) *Coordinator {
 	r := newMergeScenario(t, mode)
 	r.overdue(t, reconcile.CauseChecks)
 	r.pass(t)
@@ -165,6 +167,7 @@ func mergeUnsafe(t *testing.T, mode recovery.Mode) {
 	if inc.State != control.IncidentClosed || len(inc.Actions) != 0 || outcomes(inc)[len(inc.Rounds)-1] != "incident closed" {
 		t.Fatalf("the stale head's incident: %+v, rounds %q", inc, outcomes(inc))
 	}
+	return r.c
 }
 
 // In legacy an overdue head is refused at once, as before recovery, with

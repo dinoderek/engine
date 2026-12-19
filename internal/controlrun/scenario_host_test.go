@@ -30,9 +30,11 @@ func newHostScenario(t *testing.T, mode recovery.Mode, n int) *hostRig {
 
 // A host that comes back recovers without moving its work, and a grouped
 // loss is one fleet incident with one diagnosis.
-func hostProgressing(t *testing.T, mode recovery.Mode) {
+func hostProgressing(t *testing.T, mode recovery.Mode) *Coordinator {
 	t.Run("back within the wait", func(t *testing.T) { hostBackWithinTheWait(t, mode) })
-	t.Run("grouped loss", func(t *testing.T) { hostGroupedLoss(t, mode) })
+	r := newHostScenario(t, mode, 3)
+	t.Run("grouped loss", func(t *testing.T) { hostGroupedLoss(t, mode, r) })
+	return r.c
 }
 
 // A host back within the pause's wait is never evacuated, and the
@@ -79,8 +81,7 @@ func hostBackWithinTheWait(t *testing.T, mode recovery.Mode) {
 // A host-wide loss of three sessions is one fleet incident, each lost
 // attempt a child under it with no round of its own, and one diagnosis;
 // the loss's notice is kept.
-func hostGroupedLoss(t *testing.T, mode recovery.Mode) {
-	r := newHostScenario(t, mode, 3)
+func hostGroupedLoss(t *testing.T, mode recovery.Mode, r *hostRig) {
 	r.passTo(t, 10*time.Minute) // every session is seen live
 	r.devbox.status.TmuxStart, r.devbox.status.Windows = 2000, nil
 	r.passTo(t, 15*time.Minute)
@@ -109,7 +110,7 @@ func hostGroupedLoss(t *testing.T, mode recovery.Mode) {
 // until devbox is healthy, then lifts. Advise only recommends the pause,
 // so nothing is paused, released or moved, and with no pause there is
 // nothing to evacuate.
-func hostStalled(t *testing.T, mode recovery.Mode) {
+func hostStalled(t *testing.T, mode recovery.Mode) *Coordinator {
 	r := newHostScenario(t, mode, 2)
 	before, _ := snapshotOf(r.c.Service.Store)
 	r.answer(recovery.Pause, 5)
@@ -128,7 +129,7 @@ func hostStalled(t *testing.T, mode recovery.Mode) {
 		if r.record(t).Paused || len(r.devbox.released) != 0 || len(r.mac.launches) != 0 || r.notes(t, "Recovery recommends pause on devbox") != 1 {
 			t.Fatalf("advise acted: %+v, released %v", r.record(t), r.devbox.released)
 		}
-		return
+		return r.c
 	}
 	for i := range r.tasks {
 		if at := r.current(t, i); at.Host != "mac" || at.State != "running" {
@@ -146,13 +147,14 @@ func hostStalled(t *testing.T, mode recovery.Mode) {
 	if rec := r.record(t); rec.Paused || r.fleet(t).State != control.IncidentClosed || r.questions() != 0 {
 		t.Fatalf("after devbox was healthy: %+v, %+v", rec, r.fleet(t))
 	}
+	return r.c
 }
 
 // Work on a host recovery cannot read is never moved or released: each
 // evacuation is refused in auto and only recommended in advise, and once
 // the budget is spent the incident escalates once and the question is
 // asked. Back, the host closes the incident with no pause left.
-func hostUnsafe(t *testing.T, mode recovery.Mode) {
+func hostUnsafe(t *testing.T, mode recovery.Mode) *Coordinator {
 	r := newHostScenario(t, mode, 1)
 	first := r.current(t, 0)
 	r.answer(recovery.Pause, 5)
@@ -186,6 +188,7 @@ func hostUnsafe(t *testing.T, mode recovery.Mode) {
 	if rec := r.record(t); rec.Paused || r.fleet(t).State != control.IncidentClosed {
 		t.Fatalf("after the host came back: %+v, %+v", rec, r.fleet(t))
 	}
+	return r.c
 }
 
 // In legacy the unreachable host's question and the loss's notice are as

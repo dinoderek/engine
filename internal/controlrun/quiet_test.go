@@ -31,6 +31,7 @@ func quietNotices(t *testing.T, c *Coordinator, id string) []string {
 // second notice, and new activity followed by another hour of quiet adds
 // one more. The clock is fake, and passes follow each other within OutageGap.
 func TestAQuietWorkingSessionIsToldOncePerQuietStretch(t *testing.T) {
+	t.Parallel()
 	c, h, _, _, task := setup(t)
 	var logged []string
 	c.Logf = func(format string, args ...any) { logged = append(logged, fmt.Sprintf(format, args...)) }
@@ -85,6 +86,7 @@ func TestAQuietWorkingSessionIsToldOncePerQuietStretch(t *testing.T) {
 // A session that is not working in a turn, or whose activity the host does
 // not know, is never told, however long it is quiet.
 func TestQuietIsNeverToldForOtherSessions(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name   string
 		window func(*hostops.Window)
@@ -119,6 +121,7 @@ func TestQuietIsNeverToldForOtherSessions(t *testing.T) {
 
 // A window's activity reaches the session only while the window is alive.
 func TestAWindowsActivityIsTheSessions(t *testing.T) {
+	t.Parallel()
 	at := time.Date(2026, 11, 7, 8, 0, 0, 0, time.UTC)
 	w := fakeWindow(session.StateWorking, false)
 	w.LastActivity = at.Unix()
@@ -139,6 +142,7 @@ func TestAWindowsActivityIsTheSessions(t *testing.T) {
 // the claim stall never applies to it; its quiet session is told once, and no
 // pass sends a notice the server refuses.
 func TestARunningUnclaimedQuietSessionIsToldOnce(t *testing.T) {
+	t.Parallel()
 	c, h, _, _, task := setup(t)
 	var logged []string
 	c.Logf = func(format string, args ...any) { logged = append(logged, fmt.Sprintf(format, args...)) }

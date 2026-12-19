@@ -10,6 +10,7 @@ import (
 )
 
 func TestStopReleasesTheWindowKeepingItsWorkAndNoPassDispatchesTheHeldTask(t *testing.T) {
+	t.Parallel()
 	c, h, _, _, task := setup(t)
 	pass(t, c)
 	pass(t, c)
@@ -45,6 +46,7 @@ func TestStopReleasesTheWindowKeepingItsWorkAndNoPassDispatchesTheHeldTask(t *te
 }
 
 func TestAStopWhoseReleaseFailedIsRetriedEachPass(t *testing.T) {
+	t.Parallel()
 	c, h, _, _, task := setup(t)
 	pass(t, c)
 	pass(t, c)
@@ -62,6 +64,7 @@ func TestAStopWhoseReleaseFailedIsRetriedEachPass(t *testing.T) {
 }
 
 func TestResumeDispatchesAgainAsAResumeOfTheKeptBranch(t *testing.T) {
+	t.Parallel()
 	c, h, _, _, task := setup(t)
 	pass(t, c)
 	pass(t, c)
