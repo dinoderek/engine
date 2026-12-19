@@ -9,7 +9,7 @@
 | Go toolchain | `go.mod`: the `toolchain` line is the exact Go every gate runs; the `go` line is its minor at patch 0 | hand, below |
 | golangci-lint, govulncheck | `go.mod`: the `tool` block | Dependabot, weekly |
 | Go modules | `go.mod` and `go.sum` | Dependabot, weekly |
-| GitHub Actions | a commit SHA plus a `# vX.Y.Z` comment in `.github/workflows/`, `ci.yml` and `nightly.yml` alike; the local `.github/actions/test-tools/` uses no action | Dependabot, weekly |
+| GitHub Actions | a commit SHA plus a `# vX.Y.Z` comment in `.github/workflows/`, `ci.yml` and `nightly.yml` alike. The local `.github/actions/test-tools/` must use no action: neither the versions lane nor Dependabot reaches it | Dependabot, weekly |
 
 Nothing else names a version: `./dev` and CI's setup-go read the `toolchain`
 line, and docs cite `go.mod`.

@@ -10,8 +10,10 @@ import (
 // unitLaneProblems says why a unit lane command, as scripts/lanes.tsv holds
 // it, would stop timing the store: the race detector turns the timing gate in
 // bench_test.go off, and a package list without this package skips it.
-// Package patterns are the arguments starting with "./"; none means "./...".
+// Package patterns are the arguments starting with "./" or the module path;
+// none means "./...".
 func unitLaneProblems(command []string) []string {
+	const module = "github.com/dinoderek/engine"
 	var problems, packages []string
 	for _, a := range command {
 		switch {
@@ -19,6 +21,8 @@ func unitLaneProblems(command []string) []string {
 			problems = append(problems, "runs under -race, which turns the store's timing gate off")
 		case strings.HasPrefix(a, "./"):
 			packages = append(packages, a)
+		case a == module || strings.HasPrefix(a, module+"/"):
+			packages = append(packages, "."+strings.TrimPrefix(a, module))
 		}
 	}
 	if len(packages) == 0 {
@@ -54,6 +58,9 @@ func TestUnitLaneProblems(t *testing.T) {
 		{"go test -race=true ./...", []string{"runs under -race"}},
 		{"dev check unit ./internal/cli ./internal/controlrun/...", []string{"leaves out ./internal/control"}},
 		{"dev check unit ./internal/controlx", []string{"leaves out ./internal/control"}},
+		{"dev check unit github.com/dinoderek/engine/...", nil},
+		{"dev check unit github.com/dinoderek/engine/internal/control", nil},
+		{"dev check unit github.com/dinoderek/engine/internal/cli", []string{"leaves out ./internal/control"}},
 		{"dev check unit -race ./cmd/...", []string{"runs under -race", "leaves out ./internal/control"}},
 	}
 	for _, tt := range tests {
