@@ -95,8 +95,9 @@ process, through the `incident-*` operations (`internal/control/incident_ops.go`
 No credential reaches them over the API, the operator's included. Each write
 takes a request key: a retried delivery replays its first answer.
 
-One incident is open per class, cause, target item or host, and execution
-generation (an attempt, a run, a host's tmux start). Opening it again joins
+One incident is open per class, cause, target item or else host (a
+target's host is its attempt's), and execution generation (an attempt, a
+run, a host's tmux start). Opening it again joins
 it: the observation counts, the summary is replaced, the newest twenty
 references kept. A host incident, with no target, is a fleet incident; an
 incident with a target can name an open one as its parent, one level deep.
@@ -105,17 +106,17 @@ the caller: no raw logs, transcripts or secrets.
 
 1. **Round.** Its start is recorded before its diagnostician is dispatched,
    with its key, harness and policy revision; its end with the outcome,
-   duration and cost when known. One round runs at a time.
+   duration and cost when known. One round runs at a time, fifty at most.
 2. **Action.** Recorded before it is applied, with its key, target, reason,
    evidence references, success signal, next check and mode. In `advise`
    mode it is a proposal. Otherwise it is an intent, which holds its target:
    another intervention on that target string is refused until it settles,
-   and an incident holds one at a time.
+   and an incident holds one at a time, fifty actions at most.
 3. **Apply check.** Just before applying, the target must be as the intent
    saw it, or the action is superseded and the check refused
    (`intervention-superseded`): the item's version, attempt and run; no
-   operator update on it, pane input and answers to its session's plan
-   questions included; no pause or resume of its host (the incident's, the
+   operator update on it since, pane input and answers to its session's
+   plan questions included; its host's pause (the incident's host, the
    attempt's, or the target host); and no stop of its plan.
 4. **Verify.** An applied action is verified or failed, with what was found.
 5. **Escalate** once; **close** on recovery or supersession, superseding an

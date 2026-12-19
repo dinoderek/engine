@@ -2,6 +2,7 @@ package control
 
 import (
 	"context"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -40,7 +41,14 @@ func TestIncidentOperationsRefuseWhatTheyCannotRecord(t *testing.T) {
 	}{
 		"an open without a cause":   {Request{Op: "incident-open", Incident: &IncidentRequest{IncidentKey: IncidentKey{Class: "session", Target: task.ID}}}, 400},
 		"an open without a subject": {Request{Op: "incident-open", Incident: &IncidentRequest{IncidentKey: IncidentKey{Class: "session", Cause: "idle"}}}, 400},
-		"an unknown target":         {Request{Op: "incident-open", Incident: &IncidentRequest{IncidentKey: IncidentKey{Class: "session", Cause: "idle", Target: "t999"}}}, 404},
+		"a target and a host":       {Request{Op: "incident-open", Incident: &IncidentRequest{IncidentKey: IncidentKey{Class: "session", Cause: "idle", Target: task.ID, Host: "devbox"}}}, 400},
+		"a long identity":           {Request{Op: "incident-open", Incident: &IncidentRequest{IncidentKey: key, Run: strings.Repeat("r", maxID+1)}}, 400},
+		"a long round key":          {incidentOp("incident-round-start", inc.ID, IncidentRequest{Round: &RecoveryRound{Key: strings.Repeat("k", maxID+1)}}), 400},
+		"a long action key": {incidentOp("incident-action", inc.ID, IncidentRequest{Action: &RecoveryAction{
+			Key: strings.Repeat("k", maxID+1), Action: "wake", Target: task.ID, Mode: "auto"}}), 400},
+		"progress on a long subject": {Request{Op: "incident-progress", Incident: &IncidentRequest{
+			IncidentKey: IncidentKey{Class: "host", Host: strings.Repeat("h", maxID+1)}, Reason: "ok"}}, 400},
+		"an unknown target": {Request{Op: "incident-open", Incident: &IncidentRequest{IncidentKey: IncidentKey{Class: "session", Cause: "idle", Target: "t999"}}}, 404},
 		"a long summary": {Request{Op: "incident-open", Incident: &IncidentRequest{IncidentKey: key,
 			Evidence: &RecoveryEvidence{Summary: strings.Repeat("x", maxSummary+1)}}}, 400},
 		"too many refs":         {Request{Op: "incident-open", Incident: &IncidentRequest{IncidentKey: key, Evidence: &RecoveryEvidence{Refs: refs}}}, 400},
@@ -146,4 +154,21 @@ func TestAConflictingIncidentFailsItsWriteAndKeepsTheFirst(t *testing.T) {
 	if open := openIncidents(t, s.Store); len(open) != 1 || open[0].ID != first.ID || open[0].Version != first.Version {
 		t.Fatalf("after the refused writes: %+v", open)
 	}
+}
+
+// An incident records at most maxEntries rounds and as many actions.
+func TestAnIncidentsRoundsAndActionsAreBounded(t *testing.T) {
+	s := service(t)
+	task, _, at := running(t, s)
+	inc := opened(t, s, task.ID, at.ID).Incident
+	for i := range maxEntries {
+		key := fmt.Sprintf("r%d", i)
+		call(t, s, coord, incidentOp("incident-round-start", inc.ID, round(key)))
+		call(t, s, coord, incidentOp("incident-round-end", inc.ID, IncidentRequest{Round: &RecoveryRound{Key: key, Outcome: "wait"}}))
+		advice := action(fmt.Sprintf("x%d", i), "wait", task.ID)
+		advice.Action.Mode = ModeAdvise
+		call(t, s, coord, incidentOp("incident-action", inc.ID, advice))
+	}
+	reject(t, s, coord, incidentOp("incident-round-start", inc.ID, round("r-last")), 409)
+	reject(t, s, coord, incidentOp("incident-action", inc.ID, action("x-last", "wait", task.ID)), 409)
 }

@@ -35,9 +35,10 @@ type Incident struct {
 }
 
 // IncidentKey identifies an open incident: at most one is open per key.
-// Target is the affected item and Host its host, or the host alone for a
-// host incident; Generation is the affected execution generation, such as
-// an attempt, a run, or a host's tmux start.
+// Target is the affected item, or Host the affected host for a host
+// incident, never both: a target's host is its attempt's. Generation is the
+// affected execution generation, such as an attempt, a run, or a host's
+// tmux start.
 type IncidentKey struct {
 	Class      string `json:"class"`
 	Cause      string `json:"cause"`
@@ -98,6 +99,8 @@ type ActionSeen struct {
 	Run      string    `json:"run,omitempty"`
 	Update   int       `json:"update,omitempty"`
 	Host     string    `json:"host,omitempty"`
+	Paused   bool      `json:"paused,omitempty"`
+	Scoped   bool      `json:"pause_scoped,omitempty"`
 	PausedAt time.Time `json:"paused_at,omitzero"`
 	// PlanStopped is when the target's plan, or the target plan, last stopped.
 	PlanStopped time.Time `json:"plan_stopped,omitzero"`
@@ -260,22 +263,23 @@ func (t *Tx) PutRecoveryBudget(b RecoveryBudget) {
 	t.exec("INSERT OR REPLACE INTO recovery_budgets(class,subject,data) VALUES(?,?,?)", b.Class, b.Subject, t.encode(b))
 }
 
-// NewestUpdateOn is the sequence of the newest update about item, or 0.
-func (t *Tx) NewestUpdateOn(item string) int {
+// NewestUpdate is the sequence of the newest update, or 0.
+func (t *Tx) NewestUpdate() int {
 	var id int
-	t.rows(func(rows *sql.Rows) error { return rows.Scan(&id) }, "SELECT id FROM updates WHERE item=? ORDER BY id DESC LIMIT 1", item)
+	t.rows(func(rows *sql.Rows) error { return rows.Scan(&id) }, "SELECT COALESCE(MAX(id), 0) FROM updates")
 	return id
 }
 
 // OperatorWroteAfter reports whether the operator wrote an update about item
-// after the update numbered after: in a command, in its session's pane, or as
-// an answer to a plan question the item's session asked. The unary pluses
+// after the update numbered after, the newest of all when the intent was
+// recorded: in a command, in its session's pane, or as an answer, typed or
+// in a command, to a plan question the item's session asked. The unary pluses
 // keep the planner on the item, task and reply indexes: the operator writes
 // most updates.
 func (t *Tx) OperatorWroteAfter(item string, after int) bool {
 	n := 0
 	t.rows(func(rows *sql.Rows) error { return rows.Scan(&n) }, "SELECT EXISTS (SELECT 1 FROM updates WHERE item=?1 AND id>?2"+
 		" AND (+author='operator' OR +kind IN ('"+KindPaneMessage+"','"+KindPaneAnswer+"'))) OR EXISTS (SELECT 1 FROM updates q"+
-		" JOIN updates r ON r.reply_to=q.id WHERE q.task=?1 AND r.id>?2 AND +r.author='operator')", item, after)
+		" JOIN updates r ON r.reply_to=q.id WHERE q.task=?1 AND r.id>?2 AND (+r.author='operator' OR +r.kind='"+KindPaneAnswer+"'))", item, after)
 	return n > 0
 }

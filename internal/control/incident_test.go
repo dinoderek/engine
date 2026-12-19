@@ -2,12 +2,15 @@ package control
 
 import (
 	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 // coord is the coordinator inside engine serve, the only incident writer.
@@ -213,41 +216,69 @@ func TestClosingSupersedesTheInterventionInFlight(t *testing.T) {
 	call(t, s, coord, incidentOp("incident-action", other.ID, action("y1", "wake", task.ID)))
 }
 
-// typed records what the operator typed into the task's pane, as paneInput
-// does: under the session's name, as kind.
-func typed(kind string) func(t *testing.T, s Service, task Item) {
-	return func(t *testing.T, s Service, task Item) {
-		session := Actor{Name: task.Attempt, Role: "worker", Attempt: task.Attempt}
-		edit(t, s.Store, func(tx *Tx) { tx.AppendUpdate(session, Request{ID: task.ID}, kind, "use the other fixture", s.now()) })
+// paneRunning is a dispatched task whose session runs with a pane key, as
+// its run records it at start, and the key's private half.
+func paneRunning(t *testing.T, s Service) (Item, Actor, Attempt, ed25519.PrivateKey) {
+	t.Helper()
+	repo, plan := repoPlan(t, s)
+	task := newTask(t, s, repo.ID, plan.ID)
+	approve(t, s, plan)
+	worker, claimed := dispatch(t, s, task)
+	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
 	}
+	if err = s.Started(claimed.Attempt.ID, "@4", hex.EncodeToString(pub), ""); err != nil {
+		t.Fatal(err)
+	}
+	return task, worker, *claimed.Attempt, priv
+}
+
+// operatorWrite is one write of the operator's to a task, and whether its
+// session first asks a question on its plan.
+type operatorWrite struct {
+	asks  bool
+	write func(t *testing.T, s Service, task Item, worker Actor, priv ed25519.PrivateKey)
+}
+
+func planQuestion(t *testing.T, s Service, task Item) Update {
+	t.Helper()
+	asked, _ := tx(t, s, func(tx *Tx) (Update, bool) { return tx.LatestUpdate(task.Plan, "ask") })
+	return asked
 }
 
 func TestAnOperatorWriteBetweenIntentAndApplySupersedesTheIntervention(t *testing.T) {
-	for name, write := range map[string]func(t *testing.T, s Service, task Item){
-		"an answer to the session's plan question": func(t *testing.T, s Service, task Item) {
-			asked, _ := tx(t, s, func(tx *Tx) (Update, bool) { return tx.LatestUpdate(task.Plan, "ask") })
-			call(t, s, op, Request{Op: "reply", ReplyTo: asked.ID, Body: "keep the fixture"})
-		},
-		"pane input":    typed(KindPaneMessage),
-		"a pane answer": typed(KindPaneAnswer),
-		"a stop":        func(t *testing.T, s Service, task Item) { call(t, s, op, Request{Op: "task-stop", ID: task.ID}) },
-		"a message": func(t *testing.T, s Service, task Item) {
+	for name, w := range map[string]operatorWrite{
+		"an answer to the session's plan question": {true, func(t *testing.T, s Service, task Item, _ Actor, _ ed25519.PrivateKey) {
+			call(t, s, op, Request{Op: "reply", ReplyTo: planQuestion(t, s, task).ID, Body: "keep the fixture"})
+		}},
+		"pane input": {false, func(t *testing.T, s Service, _ Item, worker Actor, priv ed25519.PrivateKey) {
+			call(t, s, worker, vouched(priv, worker.Attempt, "use the other fixture", time.Time{}))
+		}},
+		"a pane answer to the session's plan question": {true, func(t *testing.T, s Service, _ Item, worker Actor, priv ed25519.PrivateKey) {
+			call(t, s, worker, vouched(priv, worker.Attempt, "keep the fixture", time.Time{}))
+		}},
+		"a stop": {false, func(t *testing.T, s Service, task Item, _ Actor, _ ed25519.PrivateKey) {
+			call(t, s, op, Request{Op: "task-stop", ID: task.ID})
+		}},
+		"a message": {false, func(t *testing.T, s Service, task Item, _ Actor, _ ed25519.PrivateKey) {
 			call(t, s, op, Request{Op: "say", ID: task.ID, Body: "leave it to me"})
-		},
-		"a priority change": func(t *testing.T, s Service, task Item) {
-			cur := call(t, s, op, Request{Op: "get", ID: task.ID}).Item
-			call(t, s, op, Request{Op: "priority", ID: task.ID, Version: cur.Version, Item: Item{Priority: "P0"}})
-		},
-		"a host pause": func(t *testing.T, s Service, _ Item) { call(t, s, op, Request{Op: "host-pause", ID: "devbox"}) },
-		"a plan stop": func(t *testing.T, s Service, task Item) {
+		}},
+		"a priority change": {false, func(t *testing.T, s Service, task Item, _ Actor, _ ed25519.PrivateKey) {
+			call(t, s, op, Request{Op: "priority", ID: task.ID, Version: task.Version, Item: Item{Priority: "P0"}})
+		}},
+		"a host pause": {false, func(t *testing.T, s Service, _ Item, _ Actor, _ ed25519.PrivateKey) {
+			call(t, s, op, Request{Op: "host-pause", ID: "devbox"})
+		}},
+		"a plan stop": {false, func(t *testing.T, s Service, task Item, _ Actor, _ ed25519.PrivateKey) {
 			plan := call(t, s, op, Request{Op: "get", ID: task.Plan}).Item
 			call(t, s, op, Request{Op: "stop", ID: plan.ID, Version: plan.Version})
-		},
+		}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s := service(t)
-			task, worker, at := running(t, s)
-			if strings.Contains(name, "plan question") {
+			task, worker, at, priv := paneRunning(t, s)
+			if w.asks {
 				call(t, s, worker, Request{Op: "ask", ID: task.Plan, Body: "which fixture?"})
 			}
 			call(t, s, op, Request{Op: "run", ID: task.Plan})
@@ -255,7 +286,7 @@ func TestAnOperatorWriteBetweenIntentAndApplySupersedesTheIntervention(t *testin
 			// The incident names no host: the target's attempt's host is the one paused.
 			inc := opened(t, s, task.ID, at.ID).Incident
 			call(t, s, coord, incidentOp("incident-action", inc.ID, action("x1", "wake", task.ID)))
-			write(t, s, task)
+			w.write(t, s, task, worker, priv)
 			_, err := s.Execute(coord, Request{Op: "incident-apply", ID: inc.ID, Key: "apply/x1", Incident: &IncidentRequest{Action: &RecoveryAction{Key: "x1"}}})
 			var p *Problem
 			if !errors.As(err, &p) || p.Status != 409 || p.Reason != ReasonSuperseded {
@@ -271,6 +302,24 @@ func TestAnOperatorWriteBetweenIntentAndApplySupersedesTheIntervention(t *testin
 				t.Fatalf("retried apply: %v", err)
 			}
 		})
+	}
+}
+
+// Operator writes before the intent leave the apply alone, an answer to the
+// session's plan question included: newer updates elsewhere are no change.
+func TestOperatorWritesBeforeTheIntentLeaveTheApplyAlone(t *testing.T) {
+	s := service(t)
+	task, worker, at, _ := paneRunning(t, s)
+	call(t, s, op, Request{Op: "say", ID: task.ID, Body: "carry on"})
+	call(t, s, worker, Request{Op: "ask", ID: task.Plan, Body: "which fixture?"})
+	call(t, s, op, Request{Op: "reply", ReplyTo: planQuestion(t, s, task).ID, Body: "keep the fixture"})
+	inc := opened(t, s, task.ID, at.ID).Incident
+	call(t, s, coord, incidentOp("incident-action", inc.ID, action("x1", "wake", task.ID)))
+	// The coordinator's own note on the task, and an unrelated plan's message, change nothing.
+	call(t, s, coord, Request{Op: "say", ID: task.ID, Body: "waking the session"})
+	call(t, s, op, Request{Op: "say", ID: task.Plan, Body: "plan news"})
+	if got := call(t, s, coord, incidentOp("incident-apply", inc.ID, named("x1"))).Incident; got.Actions[0].Status != ActionApplied {
+		t.Fatalf("applied %+v", got.Actions[0])
 	}
 }
 
@@ -322,7 +371,7 @@ func TestChildIncidentsCorrelateUnderAFleetIncident(t *testing.T) {
 	fleet := call(t, s, coord, Request{Op: "incident-open", Incident: &IncidentRequest{
 		IncidentKey: IncidentKey{Class: "host", Cause: "unreachable", Host: "devbox", Generation: "tmux-1"}}}).Incident
 	child := call(t, s, coord, Request{Op: "incident-open", Incident: &IncidentRequest{
-		IncidentKey: IncidentKey{Class: "death", Cause: "host-lost", Target: task.ID, Host: "devbox", Generation: at.ID}, Parent: fleet.ID}}).Incident
+		IncidentKey: IncidentKey{Class: "death", Cause: "host-lost", Target: task.ID, Generation: at.ID}, Parent: fleet.ID}}).Incident
 	if child.Parent != fleet.ID {
 		t.Fatalf("child %+v", child)
 	}

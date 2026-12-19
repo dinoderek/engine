@@ -38,6 +38,11 @@ func checkAction(inc *Incident, a *RecoveryAction) error {
 		return problem(409, "action %s is already recorded", a.Key)
 	case a.Round != "" && !slices.ContainsFunc(inc.Rounds, func(x RecoveryRound) bool { return x.Key == a.Round }):
 		return problem(404, "unknown round %s", a.Round)
+	case len(inc.Actions) >= maxEntries:
+		return problem(409, "incident %s has recorded %d actions, its most", inc.ID, maxEntries)
+	}
+	if err := identifiers(a.Key, a.Action, a.Target, a.Mode); err != nil {
+		return err
 	}
 	for field, text := range map[string]string{"reason": a.Reason, "success signal": a.Success} {
 		if err := bounded(field, text); err != nil {
@@ -79,12 +84,13 @@ func seen(tx *Tx, inc Incident, target string) ActionSeen {
 	out := ActionSeen{Host: target}
 	if item, ok := tx.Item(target); ok {
 		at := tx.attempt(item.Attempt)
-		out.Version, out.Attempt, out.Run, out.Update = item.Version, item.Attempt, at.RunID, tx.NewestUpdateOn(item.ID)
+		out.Version, out.Attempt, out.Run, out.Update = item.Version, item.Attempt, at.RunID, tx.NewestUpdate()
 		out.Host = cmp.Or(inc.Host, at.Host)
 		out.PlanStopped = planStopped(tx, item)
 	}
 	if out.Host != "" {
-		out.PausedAt = tx.Host(out.Host).PausedAt
+		rec := tx.Host(out.Host)
+		out.Paused, out.Scoped, out.PausedAt = rec.Paused, rec.PauseSubscriptionsOnly, rec.PausedAt
 	}
 	return out
 }
@@ -92,7 +98,7 @@ func seen(tx *Tx, inc Incident, target string) ActionSeen {
 // changed is why the target is no longer as the intent saw it, or empty: a
 // new item version, attempt or run, an operator's update on it (typed in its
 // pane, or answering its session's plan question, included), a stop of its
-// plan, or a pause or resume of its host. Every other operator write to a
+// plan, or a change of its host's pause. Every other operator write to a
 // task moves its version.
 func changed(tx *Tx, a RecoveryAction) string {
 	was := a.Seen
@@ -107,8 +113,8 @@ func changed(tx *Tx, a RecoveryAction) string {
 		return fmt.Sprintf("the operator wrote to %s since the intent", a.Target)
 	case !planStopped(tx, item).Equal(was.PlanStopped):
 		return fmt.Sprintf("%s's plan was stopped since the intent", a.Target)
-	case was.Host != "" && !host.PausedAt.Equal(was.PausedAt):
-		return fmt.Sprintf("host %s was paused or resumed since the intent", was.Host)
+	case was.Host != "" && (host.Paused != was.Paused || host.PauseSubscriptionsOnly != was.Scoped || !host.PausedAt.Equal(was.PausedAt)):
+		return fmt.Sprintf("host %s's pause changed since the intent", was.Host)
 	}
 	return ""
 }

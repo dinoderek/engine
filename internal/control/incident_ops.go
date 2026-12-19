@@ -129,13 +129,16 @@ func openIncident(tx *Tx, in IncidentRequest, now time.Time) (Response, error) {
 	return saved(tx, inc), nil
 }
 
-// checkOpen refuses an open without a class, a cause and a target or host,
-// with an unknown target, unbounded evidence, or a parent unless the
+// checkOpen refuses an open without a class, a cause and one of a target
+// and a host, with an identifier over maxID, an unknown target, unbounded evidence, or a parent unless the
 // incident has a target and the parent is an open fleet incident: a host's,
 // with no target or parent of its own. Correlation is one level deep.
 func checkOpen(tx *Tx, in IncidentRequest) error {
-	if in.Class == "" || in.Cause == "" || in.Target == "" && in.Host == "" {
-		return problem(400, "an incident names its class, cause and target or host")
+	if in.Class == "" || in.Cause == "" || (in.Target == "") == (in.Host == "") {
+		return problem(400, "an incident names its class, its cause, and its target or host")
+	}
+	if err := identifiers(in.Class, in.Cause, in.Target, in.Host, in.Generation, in.Attempt, in.Run, in.Parent); err != nil {
+		return err
 	}
 	if _, ok := tx.Item(in.Target); in.Target != "" && !ok {
 		return problem(404, "unknown item %s", in.Target)
@@ -169,6 +172,11 @@ func startRound(tx *Tx, inc *Incident, in IncidentRequest, now time.Time) error 
 		return problem(409, "round %s is already recorded", rd.Key)
 	case inc.diagnosing():
 		return problem(409, "incident %s has a round running", inc.ID)
+	case len(inc.Rounds) >= maxEntries:
+		return problem(409, "incident %s has recorded %d rounds, its most", inc.ID, maxEntries)
+	}
+	if err := identifiers(rd.Key, rd.Harness, rd.Policy); err != nil {
+		return err
 	}
 	b := tx.RecoveryBudget(inc.Class, inc.subject())
 	if spent(in.Limit, b.Rounds) {
@@ -248,6 +256,9 @@ func progress(tx *Tx, in IncidentRequest, now time.Time) (Response, error) {
 	if in.Class == "" || subject == "" || in.Reason == "" {
 		return Response{}, problem(400, "progress names its class, target or host, and reason")
 	}
+	if err := identifiers(in.Class, subject); err != nil {
+		return Response{}, err
+	}
 	if err := bounded("reason", in.Reason); err != nil {
 		return Response{}, err
 	}
@@ -265,7 +276,21 @@ const (
 	maxRefs    = 20
 	maxRef     = 300
 	maxText    = 1000
+	// maxID bounds a key, name or identity; maxEntries an incident's rounds
+	// and its actions.
+	maxID      = 200
+	maxEntries = 50
 )
+
+// identifiers refuses an identifier over maxID.
+func identifiers(ids ...string) error {
+	for _, id := range ids {
+		if len(id) > maxID {
+			return problem(400, "a key, name or identity is at most %d bytes", maxID)
+		}
+	}
+	return nil
+}
 
 // checkEvidence refuses evidence over its bounds.
 func checkEvidence(summary string, refs []string) error {
