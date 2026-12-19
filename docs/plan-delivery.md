@@ -131,7 +131,7 @@ task of the plan depends on it), blocked, directly or through others, by
 every other task. Dependencies outside the plan do not count
 (`control.AcceptanceTask`).
 
-The planner writes cards before their dependencies, so the rule binds from
+Cards are written before their dependencies, so the rule binds from
 the move to `planned`:
 
 - `engine lint` reports a breach as a `plan delivery:` problem;

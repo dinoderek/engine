@@ -21,8 +21,8 @@ their rules.
 
 | Phase | Who | Ends when |
 | --- | --- | --- |
-| 1. Prepare: requirements (the what) and design (the how) | You and a planner | You approve it (`engine plan approve`). |
-| 2. Plan: tasks with dependencies and a final acceptance task | A planner, alone | Plan lint passes and the plan is `planned`. |
+| 1. Prepare: requirements (the what), design (the how) and the task split, then the cards | You and an agent | You approve it (`engine plan approve`). |
+| 2. Plan: the cards, only for a plan approved without them | A planner, alone | Plan lint passes and the plan is `planned`. |
 | 3. Execute: one task, from card to merged PR | One executor per task | The coordinator merges the PR on green. |
 
 Prepare is the only time you are consulted, so every open question is
