@@ -129,6 +129,8 @@ passed: a focused pass is never reported as full.
 
 ## Integrated and delivered
 
+For the review audit recorded after delivery, load `review-records.md`.
+
 An integrated task is `done` with its integration record: commit, base and
 request. Its plan is delivered only when its verified delivery
 (`plan-finalisation.md`) sets it `done`, never the all-tasks-done path. Setting

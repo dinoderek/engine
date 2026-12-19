@@ -1,6 +1,6 @@
 # Review records
 
-> **Owns:** the server's review rounds, findings, dispositions and attestations: their keys, idempotency, the findings block contract and `engine review`. **Not here:** how a builder runs a review (the `build` skill), the server's API and storage in general (`control-server.md`).
+> **Owns:** the server's review rounds, findings, dispositions, attestations and delivery audits: their keys, idempotency, the findings block contract and `engine review`. **Not here:** how a builder runs a review (the `build` skill), the server's API and storage in general (`control-server.md`).
 
 Every review round of a task is a server record, kept forever. The reviewer
 submits its own round; the builder records what became of each finding.
@@ -88,3 +88,15 @@ followed it and its reason. The read is scoped like the task's other reads.
 The `reviews` and `findings` tables join version 7 by its additive path
 (`control-server.md`, "API and storage"), so a database from before them
 gains them on open with every record unchanged. Retention never sweeps them.
+
+## Delivery audit
+
+Each merge, integration and final delivery saves one audit per request.
+`Tx.ReviewAuditsOf` reads its validated head, delivered source head, landed
+commit and outcome. Git lists commits beyond the last whole-head approval,
+excluding inherited target history. Squashes use the PR's original commits.
+The delivery-time attestation covers optional fixes, refreshes and commits
+with later scoped approvals. Uncovered commits, absent reviews and absent
+approval each flag the audit. The coordinator records the result on the
+timeline and retries failures with backoff after delivery. Requests still
+trust the executor's verdict.
