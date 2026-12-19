@@ -103,19 +103,24 @@ func TestNextCheckMayWaitForALaterWindow(t *testing.T) {
 	b := bundle(Limit, auto())
 	b.Windows = []Window{{Ref: "reset:t7", Kind: "limit-reset", Until: now.Add(3 * time.Hour)},
 		{Ref: "maintenance", Kind: "maintenance", Until: now.Add(time.Hour)}}
-	if err := check(b, auto(), answerOf(map[string]any{"next_check_minutes": 180, "evidence": []string{"reset:t7"}})); err != nil {
+	cited := []string{"reset:t7"}
+	if err := check(b, auto(), answerOf(map[string]any{"next_check_minutes": 180, "evidence": cited})); err != nil {
 		t.Fatalf("a check at the reset: %v", err)
 	}
-	if got := reason(check(b, auto(), answerOf(map[string]any{"next_check_minutes": 181}))); got != TooLate {
+	if got := reason(check(b, auto(), answerOf(map[string]any{"next_check_minutes": 181, "evidence": cited}))); got != TooLate {
 		t.Fatalf("past the reset: %q", got)
 	}
-	if !b.CheckBy().Equal(now.Add(3 * time.Hour)) {
-		t.Fatalf("check by %s", b.CheckBy())
+	// A window counts only when the answer cites it.
+	if got := reason(check(b, auto(), answerOf(map[string]any{"next_check_minutes": 180}))); got != TooLate {
+		t.Fatalf("an uncited reset: %q", got)
+	}
+	if !b.CheckBy(cited).Equal(now.Add(3*time.Hour)) || !b.CheckBy([]string{"maintenance"}).Equal(now.Add(time.Hour)) {
+		t.Fatalf("check by %s", b.CheckBy(cited))
 	}
 	// A window already past allows nothing beyond the bound.
 	b.Windows = []Window{{Ref: "old", Until: now.Add(-time.Hour)}}
-	if !b.CheckBy().Equal(now.Add(30 * time.Minute)) {
-		t.Fatalf("check by %s", b.CheckBy())
+	if !b.CheckBy([]string{"old"}).Equal(now.Add(30 * time.Minute)) {
+		t.Fatalf("check by %s", b.CheckBy([]string{"old"}))
 	}
 }
 

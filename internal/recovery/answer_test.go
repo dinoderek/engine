@@ -125,6 +125,15 @@ func TestParseAnswerRejections(t *testing.T) {
 	}
 }
 
+func TestRejectionReasonIsDeterministic(t *testing.T) {
+	text := answerOf(map[string]any{"zcommand": 1, "aextra": 2, "command": "ls", "Run": "ls"})
+	for range 20 {
+		if _, err := ParseAnswer(text); reason(err) != FreeFormCommand || !strings.Contains(err.Error(), `"Run"`) {
+			t.Fatalf("err %v", err)
+		}
+	}
+}
+
 func TestRejectionDetailIsRedactedAndBounded(t *testing.T) {
 	_, err := ParseAnswer(answerOf(map[string]any{"action": "ghp_" + strings.Repeat("a", 36) + strings.Repeat("z", 900)}))
 	var r *Rejection

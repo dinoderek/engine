@@ -152,7 +152,7 @@ lists it, and a host incident's running items in the View.
 **A decision** is exactly the schema's fields. It is rejected, with a
 reason, for anything more or less, an action the class or the current policy
 lacks, a target, reference or probe not in the bundle, a next check past
-`max_wait_minutes` and every window in the bundle, a closed incident, or a
+`max_wait_minutes` and every window it cites, a closed incident, or a
 target item that moved. Attempt, run and host come from the View; the
 prompt and schema are versioned by `PromptVersion`.
 

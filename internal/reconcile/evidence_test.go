@@ -45,7 +45,8 @@ func refsOf[T any](list []T, ref func(T) string) []string {
 func TestEvidenceHoldsTheIncidentItsTargetsAndTheirObservations(t *testing.T) {
 	v := stalled()
 	v.Fleet.Limits = []control.HarnessLimit{{Host: "devbox", Harness: "codex", ResetsAt: t0.Add(2 * time.Hour).Unix()},
-		{Host: "devbox", Harness: "claude", ResetsAt: t0.Add(-time.Hour).Unix()}}
+		{Host: "devbox", Harness: "claude", ResetsAt: t0.Add(90 * time.Minute).Unix()},
+		{Host: "otherbox", Harness: "claude", ResetsAt: t0.Add(2 * time.Hour).Unix()}}
 	v.Tasks[1].Session.ResetsAt = t0.Add(time.Hour).Unix()
 	v.Tasks[1].Session.Denial = &hostops.Denial{Tool: "Bash", Decision: "deny", Reason: "not allowed"}
 	v.Tasks[1].Merge = &control.Update{Merge: &control.MergeRequest{Head: "abc123"}}
@@ -77,7 +78,7 @@ func TestEvidenceHoldsTheIncidentItsTargetsAndTheirObservations(t *testing.T) {
 		t.Errorf("host %+v", h)
 	}
 	windows := refsOf(b.Windows, func(w recovery.Window) string { return w.Ref })
-	if !slices.Equal(windows, []string{"reset:t7", "reset:devbox:codex", "window:1"}) {
+	if !slices.Equal(windows, []string{"reset:t7", "reset:devbox:claude", "window:1"}) {
 		t.Errorf("windows %v", windows)
 	}
 	if ups := refsOf(b.Updates, func(u recovery.UpdateEv) string { return u.Ref }); !slices.Equal(ups, []string{"update:4", "update:9"}) {
@@ -124,6 +125,11 @@ func TestHostIncidentTargetsTheHostAndItsRunningItems(t *testing.T) {
 	b := v.Evidence(inc, autoPolicy(), EvidenceInput{})
 	if got := refsOf(b.Targets, func(t recovery.Target) string { return t.Ref }); !slices.Equal(got, []string{"host:devbox", "item:t7", "item:t10"}) {
 		t.Fatalf("targets %v", got)
+	}
+	v.Fleet.Limits = []control.HarnessLimit{{Host: "devbox", Harness: "codex", ResetsAt: t0.Add(time.Hour).Unix()},
+		{Host: "devbox", Harness: "claude", ResetsAt: t0.Add(time.Hour).Unix()}}
+	if w := v.Evidence(inc, autoPolicy(), EvidenceInput{}).Windows; len(w) != 2 {
+		t.Errorf("a host incident's windows %+v", w)
 	}
 	if len(b.Sessions) != 1 || len(b.Items) != 2 {
 		t.Errorf("sessions %+v, items %+v", b.Sessions, b.Items)

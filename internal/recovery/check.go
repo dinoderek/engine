@@ -11,7 +11,7 @@ import (
 // bundle, or of a kind the action cannot act on; a probe the bundle does
 // not list, of the wrong kind, or named by an action other than probe; an
 // evidence reference the bundle lacks; or a next check later than the
-// policy's bound and every window in the bundle. Text inside the bundle's
+// policy's bound and every window the answer cites. Text inside the bundle's
 // entries plays no part: only its targets, probes, references, windows and
 // allowed actions do.
 func (b Bundle) Check(a Answer, p Policy) error {
@@ -34,8 +34,8 @@ func (b Bundle) Check(a Answer, p Policy) error {
 			return Reject(UnknownEvidence, "reference %q is not in the bundle", r)
 		}
 	}
-	if next := b.Now.Add(time.Duration(a.NextCheck) * time.Minute); next.After(b.CheckBy()) {
-		return Reject(TooLate, "next check in %d minutes is after %s", a.NextCheck, b.CheckBy().Format(time.RFC3339))
+	if by := b.CheckBy(a.Evidence); b.Now.Add(time.Duration(a.NextCheck) * time.Minute).After(by) {
+		return Reject(TooLate, "next check in %d minutes is after %s", a.NextCheck, by.Format(time.RFC3339))
 	}
 	return nil
 }
@@ -79,12 +79,13 @@ func (b Bundle) Target(ref string) (Target, bool) {
 	return b.Targets[i], true
 }
 
-// CheckBy is the latest next check the bundle allows: MaxWaitMinutes from
-// Now, or the end of its latest window when that is later.
-func (b Bundle) CheckBy() time.Time {
+// CheckBy is the latest next check an answer citing refs may set:
+// MaxWaitMinutes from Now, or the end of the latest window of the bundle
+// it cites, when that is later.
+func (b Bundle) CheckBy(refs []string) time.Time {
 	by := b.Now.Add(time.Duration(b.MaxWaitMinutes) * time.Minute)
 	for _, w := range b.Windows {
-		if w.Until.After(by) {
+		if slices.Contains(refs, w.Ref) && w.Until.After(by) {
 			by = w.Until
 		}
 	}

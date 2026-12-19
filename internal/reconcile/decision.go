@@ -14,7 +14,8 @@ import (
 type Decision struct {
 	Incident string
 	Class    recovery.Class
-	// Mode is the class's mode now: an advise decision is only proposed.
+	// Mode is the narrower of the class's mode in the bundle and now: an
+	// advise decision is only proposed.
 	Mode   recovery.Mode
 	Action recovery.Action
 	Target recovery.Target
@@ -40,7 +41,8 @@ type Decision struct {
 // rejects, a target no longer one by the records, and an item target whose
 // version or attempt moved since b was built. The answer never supplies
 // an argument: the decision's come from the View. Its reason and success
-// signal are redacted, as they are recorded and shown.
+// signal are redacted and cut to MaxAnswerText, as they are recorded and
+// shown.
 func (v View) CheckDecision(inc control.Incident, p recovery.Policy, b recovery.Bundle, answer string) (Decision, error) {
 	switch {
 	case inc.State == control.IncidentClosed:
@@ -59,8 +61,12 @@ func (v View) CheckDecision(inc control.Incident, p recovery.Policy, b recovery.
 	if !slices.Contains(v.recoveryTargets(inc), t) {
 		return Decision{}, recovery.Reject(recovery.UnknownTarget, "%s is no longer a target of incident %s", t.Ref, inc.ID)
 	}
-	d := Decision{Incident: inc.ID, Class: b.Class, Mode: p.Class(b.Class).Mode, Action: a.Action, Target: t,
-		Probe: a.Probe, Evidence: a.Evidence, Reason: recovery.Redact(a.Reason), Success: recovery.Redact(a.Success),
+	// The mode is the narrower of the bundle's and the policy's now, as
+	// the actions are what both allow; redaction may lengthen text, so it
+	// is cut back to what an incident records.
+	d := Decision{Incident: inc.ID, Class: b.Class, Mode: recovery.Narrower(b.Mode, p.Class(b.Class).Mode), Action: a.Action,
+		Target: t, Probe: a.Probe, Evidence: a.Evidence,
+		Reason: recovery.Clip(a.Reason, recovery.MaxAnswerText), Success: recovery.Clip(a.Success, recovery.MaxAnswerText),
 		NextCheck: b.Now.Add(time.Duration(a.NextCheck) * time.Minute)}
 	if t.Kind == recovery.HostTarget {
 		d.Host = t.ID

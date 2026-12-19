@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"math"
 	"slices"
 	"strings"
@@ -93,7 +94,8 @@ func ParseAnswer(text string) (Answer, error) {
 	if err != nil {
 		return a, err
 	}
-	for key := range fields {
+	keys := slices.Sorted(maps.Keys(fields))
+	for _, key := range keys {
 		switch {
 		case slices.Contains(commandFields, strings.ToLower(key)):
 			return a, Reject(FreeFormCommand, "field %q would carry a command", key)

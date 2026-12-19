@@ -30,7 +30,7 @@ A "probe" action names one of these probes in "probe": %s; every other action le
 "evidence" lists the bundle references ("ref" fields) your decision rests on.
 "reason" says why, "success_signal" what engine should observe if the action worked.
 "next_check_minutes" is when to look again: at most %d, or up to the end of a window in
-the bundle's "windows" when waiting for it.
+the bundle's "windows" when waiting for it and citing its "ref" in "evidence".
 
 Answer with only one JSON object matching this schema, no prose and no code fence:
 %s

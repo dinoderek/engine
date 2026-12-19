@@ -41,6 +41,10 @@ func (v View) Evidence(inc control.Incident, p recovery.Policy, in EvidenceInput
 		b.Budget = &recovery.BudgetEv{Rounds: in.Budget.Rounds, MaxDiagnoses: p.Limit(recovery.MaxDiagnoses),
 			Interventions: in.Budget.Interventions, MaxInterventions: p.Limit(recovery.MaxInterventions)}
 	}
+	harness := ""
+	if it, ok := v.recoveryItem(inc.Target); ok && inc.Target != "" {
+		harness = it.Current.Harness
+	}
 	for _, t := range targets {
 		switch t.Kind {
 		case recovery.ItemTarget:
@@ -51,7 +55,7 @@ func (v View) Evidence(inc control.Incident, p recovery.Policy, in EvidenceInput
 		case recovery.HostTarget:
 			h, _ := v.Fleet.Host(t.ID)
 			b.Hosts = append(b.Hosts, hostEv(h))
-			b.Windows = append(b.Windows, v.hostResets(h)...)
+			b.Windows = append(b.Windows, v.hostResets(h, harness)...)
 		}
 	}
 	for i, w := range in.Windows {
@@ -171,11 +175,12 @@ func (v View) sessionReset(it Item) []recovery.Window {
 		About: s.Host + "/" + s.Harness}}
 }
 
-// hostResets are the resets ahead of the host's harnesses' usage limits.
-func (v View) hostResets(h HostLoad) []recovery.Window {
+// hostResets are the resets ahead of the usage limits on the host of
+// harness, or of every harness when it is empty.
+func (v View) hostResets(h HostLoad, harness string) []recovery.Window {
 	var out []recovery.Window
 	for _, l := range v.Fleet.Limits {
-		if l.Host == h.Name && epoch(l.ResetsAt).After(v.Now) {
+		if l.Host == h.Name && (harness == "" || l.Harness == harness) && epoch(l.ResetsAt).After(v.Now) {
 			out = append(out, recovery.Window{Ref: "reset:" + l.Host + ":" + l.Harness, Kind: "limit-reset",
 				Until: epoch(l.ResetsAt), About: l.Host + "/" + l.Harness})
 		}

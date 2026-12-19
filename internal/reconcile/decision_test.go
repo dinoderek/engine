@@ -68,6 +68,24 @@ func TestDecisionTextIsRedacted(t *testing.T) {
 	}
 }
 
+func TestRedactedTextStillFitsTheIncident(t *testing.T) {
+	v, b := stalledEvidence(autoPolicy())
+	long := strings.Repeat("auth:x ", 142)
+	d, err := v.CheckDecision(quietIncident(), autoPolicy(), b, decisionText(map[string]any{"reason": long, "success_signal": long}))
+	if err != nil || len(d.Reason) > recovery.MaxAnswerText || len(d.Success) > recovery.MaxAnswerText || strings.Contains(d.Reason, "auth:x") {
+		t.Fatalf("reason %d bytes, success %d bytes, err %v", len(d.Reason), len(d.Success), err)
+	}
+}
+
+func TestModeIsTheNarrowerOfTheBundlesAndNow(t *testing.T) {
+	advise := recovery.Effective(recovery.Settings{Mode: recovery.Advise})
+	v, b := stalledEvidence(advise)
+	d, err := v.CheckDecision(quietIncident(), autoPolicy(), b, decisionText(nil))
+	if err != nil || d.Mode != recovery.Advise {
+		t.Fatalf("mode %s, err %v", d.Mode, err)
+	}
+}
+
 func TestHostDecisionAndAdviseMode(t *testing.T) {
 	advise := recovery.Effective(recovery.Settings{Mode: recovery.Auto, Classes: map[recovery.Class]recovery.Stated{recovery.Session: {Mode: recovery.Advise}}})
 	v, b := stalledEvidence(advise)

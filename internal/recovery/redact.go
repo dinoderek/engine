@@ -20,15 +20,20 @@ var secretPatterns = []*regexp.Regexp{
 	regexp.MustCompile(`\bsk-[A-Za-z0-9_-]{16,}`),
 	regexp.MustCompile(`\b(?:AKIA|ASIA)[A-Z0-9]{16}\b`),
 	regexp.MustCompile(`\bxox[abprs]-[A-Za-z0-9-]{10,}`),
+	regexp.MustCompile(`\bglpat-[A-Za-z0-9_-]{20,}`),
 	regexp.MustCompile(`\bAIza[A-Za-z0-9_-]{30,}`),
 	regexp.MustCompile(`\b[0-9]{8,10}:[A-Za-z0-9_-]{35}\b`),
 	regexp.MustCompile(`\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}`),
 	regexp.MustCompile(`(?i)\b(?:bearer|basic|token)\s+[A-Za-z0-9._~+/=-]{16,}`),
 	regexp.MustCompile(`(?i)\b[a-z][a-z0-9+.-]*://[^/\s:@]+:[^/\s@]+@`),
-	regexp.MustCompile(`(?i)--?[a-z0-9-]*(?:api[_-]?key|token|secret|passw(?:or)?d)[a-z0-9-]*[ =]+["']?[^\s"']+`),
-	regexp.MustCompile(`(?i)\b[A-Za-z0-9_.-]*(?:api[_-]?key|token|secret|passw(?:or)?d|credential|auth)[A-Za-z0-9_.-]*["']?\s*[:=]\s*["']?[^\s"',;]+`),
+	regexp.MustCompile(`(?i)--?[a-z0-9-]*(?:api[_-]?key|token|secret|passw(?:or)?d)[a-z0-9-]*[ =]+` + secretValue),
+	regexp.MustCompile(`(?i)\b[A-Za-z0-9_.-]*(?:api[_-]?key|token|secret|passw(?:or)?d|credential|auth)[A-Za-z0-9_.-]*["']?\s*[:=]\s*` + secretValue),
 	regexp.MustCompile(`(?i)(?:~|\$HOME|/)[^\s"'<>:]*/(?:\.ssh/[^\s"'<>]+|\.netrc|\.git-credentials|[^\s"'<>/]*(?:api-key|apikey|token|secret|credential|password)[^\s"'<>/]*|[^\s"'<>/]+\.(?:pem|key|p12))`),
 }
+
+// secretValue is a secret's value: quoted through its closing quote, or
+// else one word.
+const secretValue = `(?:"[^"\n]*"?|'[^'\n]*'?|[^\s"',;]+)`
 
 // Redact is s without the credentials secretPatterns match: tokens, keys,
 // secret values and credential file paths, each replaced by Redacted. It
