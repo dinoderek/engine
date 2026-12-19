@@ -21,12 +21,14 @@ a fake would assume the behaviour under test.
   passes.
 - **Parallel by default.** A test calls `t.Parallel()` unless it sets the
   environment or working directory, changes package-level state, or times
-  something; then it stays serial. Costly fixtures: build once, copy per test.
+  something. Costly fixtures: build once, copy per test. Write scripts it
+  runs holding `syscall.ForkLock` for reading, or they fail with "text file
+  busy".
 - **No network, no home directory.** Use `httptest`, and write only under
   `t.TempDir()`.
 - **Skip only for a missing tool.** A real-process test skips when its tool
-  is absent; CI never skips. A tmux test
-  never touches the default server, and never runs `caffeinate`.
+  is absent; CI never skips. A tmux test never touches the default server
+  or runs `caffeinate`.
 - **Race detector where it can find something:** the `race` lane runs the
   suite under `-race` nightly on CI, and on a host once on an approved diff
   that touches concurrent code: a `go` statement, `sync` or `sync/atomic`,
@@ -35,5 +37,4 @@ a fake would assume the behaviour under test.
   value. A real-process test may poll, against a deadline, for another
   process's effect; it never asserts on a duration. One exception: the store's
   performance gate (`internal/control/bench_test.go`) fails an operation over
-  10× its target. Under `-race` it checks answers only; the `unit` lane,
-  which runs without it, enforces the time.
+  10× its target; under `-race` it checks answers only.
