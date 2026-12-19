@@ -362,7 +362,7 @@ func (c *Coordinator) step(r *recoveryPass, rc RecoveryClass, inc control.Incide
 		// Its fleet incident decides for it: no round of its own.
 	case v.OperatorHolds(inc):
 		// The operator's hold wins: no round starts until it ends.
-	case r.fresh[inc.ID] || due(r, inc) && !r.waits[inc.IncidentKey]:
+	case due(r, inc) && !r.waits[inc.IncidentKey]:
 		c.diagnose(s)
 	}
 }

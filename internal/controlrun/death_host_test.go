@@ -12,7 +12,7 @@ import (
 // allClasses registers every class as serve does, the host class
 // answering each of its diagnoses with a.
 func (r *deathRig) allClasses(a answer) {
-	r.c.Recovery = []RecoveryClass{MergeRecovery(), DispatchRecovery(), HostRecovery(), DeathRecovery()}
+	r.c.Recovery = []RecoveryClass{MergeRecovery(), DispatchRecovery(), HostRecovery(), LimitRecovery(), DeathRecovery()}
 	r.s.targets = map[string]answer{string(recovery.Host): a}
 }
 

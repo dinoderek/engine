@@ -1,6 +1,7 @@
 package controlrun
 
 import (
+	"cmp"
 	"fmt"
 
 	"github.com/dinoderek/engine/internal/control"
@@ -47,6 +48,26 @@ func revivalLead(d reconcile.Decision) string {
 		return fmt.Sprintf("Recovery dispatches %s again on another host than %s, after the death of %s there.", d.Item, d.Host, d.Attempt)
 	}
 	return fmt.Sprintf("Recovery dispatches %s again where placement puts it, after the death of %s.", d.Item, d.Attempt)
+}
+
+// Failed says why an applied release of a death can no longer verify: its
+// item died again before claiming its work (reconcile.View.ReleaseFailed),
+// or the host class now handles an event on the dead session's host, whose
+// pause the release would otherwise keep from taking effect. Settled
+// failed, it holds neither the item nor that host.
+func (deathClass) Failed(c *Coordinator, v reconcile.View, inc control.Incident, a control.RecoveryAction) string {
+	if why := v.ReleaseFailed(a); why != "" {
+		return why
+	}
+	host := cmp.Or(a.Seen.Host, inc.Host)
+	if a.Action == string(recovery.Hold) || host == "" {
+		return ""
+	}
+	takes := false
+	if err := read(c.Service.Store, func(tx *control.Tx) error { takes = c.hostTakes(tx, host); return nil }); err != nil || !takes {
+		return ""
+	}
+	return "the host class handles an event on host " + host + ", and legacy dispatches its deaths"
 }
 
 // Probe reads what the View holds (reconcile.View.DeathProbe).

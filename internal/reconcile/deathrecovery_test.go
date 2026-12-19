@@ -263,13 +263,13 @@ func TestARevivalComesFromTheIncidentAboutTheDeath(t *testing.T) {
 	}{
 		"applied restart":  {crash, []control.Incident{inc(ofCrash, on("t2", "restart", control.ActionApplied))}, "t2restartapplied"},
 		"verified move":    {crash, []control.Incident{inc(ofCrash, on("t2", "move", control.ActionVerified))}, "t2moveverified"},
-		"proposed hold":    {crash, []control.Incident{inc(ofCrash, on("t2", "hold", control.ActionProposed))}, "t2holdproposed"},
+		"proposed hold":    {crash, []control.Incident{inc(ofCrash, on("t2", "hold", control.ActionProposed))}, ""},
 		"intent":           {crash, []control.Incident{inc(ofCrash, on("t2", "resume", control.ActionIntent))}, ""},
 		"failed":           {crash, []control.Incident{inc(ofCrash, on("t2", "resume", control.ActionFailed))}, ""},
 		"applied hold":     {crash, []control.Incident{inc(ofCrash, on("t2", "hold", control.ActionApplied))}, ""},
 		"an older death":   {crash, []control.Incident{inc(control.IncidentKey{Cause: CauseCrash, Target: "t2", Generation: "a1"}, on("t2", "resume", control.ActionApplied))}, ""},
 		"another class":    {crash, []control.Incident{{IncidentKey: control.IncidentKey{Class: "session", Target: "t2", Generation: "a2"}, Actions: []control.RecoveryAction{on("t2", "restart", control.ActionApplied)}}}, ""},
-		"newest wins":      {crash, []control.Incident{inc(ofCrash, on("t2", "resume", control.ActionProposed), on("t2", "move", control.ActionApplied))}, "t2moveapplied"},
+		"newest wins":      {crash, []control.Incident{inc(ofCrash, on("t2", "move", control.ActionApplied), on("t2", "resume", control.ActionProposed))}, "t2moveapplied"},
 		"its host resumed": {lost, []control.Incident{inc(control.IncidentKey{Cause: CauseHostLoss, Host: "devbox"}, on("devbox", "resume", control.ActionApplied))}, "devboxresumeapplied"},
 		"it alone moved":   {lost, []control.Incident{inc(control.IncidentKey{Cause: CauseHostLoss, Host: "devbox"}, on("t3", "move", control.ActionApplied))}, "t3moveapplied"},
 		"another's loss":   {lost, []control.Incident{inc(control.IncidentKey{Cause: CauseHostLoss, Host: "mac"}, on("mac", "resume", control.ActionApplied))}, ""},
@@ -278,6 +278,11 @@ func TestARevivalComesFromTheIncidentAboutTheDeath(t *testing.T) {
 		if got := Revival(c.t, c.incs, false); got.Key != c.want {
 			t.Errorf("%s: %+v", name, got)
 		}
+	}
+	// A proposal releases only while recovery advises, as one of advise's.
+	held := []control.Incident{inc(ofCrash, on("t2", "hold", control.ActionProposed))}
+	if got := Revival(crash, held, true); got.Key != "t2holdproposed" {
+		t.Errorf("advised hold: %+v", got)
 	}
 }
 

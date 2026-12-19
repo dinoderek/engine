@@ -145,6 +145,10 @@ func (c *Coordinator) carriedOut(key string) bool {
 func (c *Coordinator) verify(s incidentStep, a control.RecoveryAction) {
 	inc := s.inc
 	met, found := s.rc.Verified(s.v, inc, a)
+	failed := ""
+	if f, ok := s.rc.(earlyFailer); ok && !met {
+		failed = f.Failed(c, s.v, inc, a)
+	}
 	switch {
 	case met:
 		if !c.settled(inc, a, true, found) {
@@ -156,9 +160,17 @@ func (c *Coordinator) verify(s incidentStep, a control.RecoveryAction) {
 			c.log("recovery: progress %s: %v", a.Key, err)
 		}
 		c.closeIncident(inc, clip("recovered: "+found))
+	case failed != "":
+		c.settled(inc, a, false, failed)
 	case !s.r.now.Before(a.NextCheck):
 		c.settled(inc, a, false, found)
 	}
+}
+
+// earlyFailer is a class that can find an applied action failed before its
+// next check, once what it waits for can no longer come: it says why.
+type earlyFailer interface {
+	Failed(c *Coordinator, v reconcile.View, inc control.Incident, a control.RecoveryAction) string
 }
 
 // hostOf is the host inc's budget counts against: none when it has a target.

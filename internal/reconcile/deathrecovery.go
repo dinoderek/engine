@@ -278,6 +278,21 @@ func (DeathTrigger) Verified(v View, inc control.Incident, a control.RecoveryAct
 	return true, fmt.Sprintf("%s runs again as %s on host %s and claimed its work", a.Target, at.ID, at.Host)
 }
 
+// ReleaseFailed says why item release a, a resume, restart or move after
+// a death, can no longer verify: the item's newer execution ended before
+// it claimed its work, so its death is a new one. Empty while it can.
+func (v View) ReleaseFailed(a control.RecoveryAction) string {
+	if !slices.Contains([]recovery.Action{recovery.Resume, recovery.Restart, recovery.Move}, recovery.Action(a.Action)) {
+		return ""
+	}
+	it, ok := v.recoveryItem(a.Target)
+	at := it.Current
+	if !ok || control.Number(at.ID) <= control.Number(a.Seen.Attempt) || at.State != "ended" || it.Claimed {
+		return ""
+	}
+	return fmt.Sprintf("%s's new execution %s ended before it claimed its work", a.Target, at.ID)
+}
+
 // lostOn are the items of v lost in host-wide loss inc whose dispatch has
 // not followed: their current attempt is still the one the loss ended.
 func (v View) lostOn(inc control.Incident) []string {
@@ -335,7 +350,7 @@ func Revival(t Item, incidents []control.Incident, advise bool) control.Recovery
 		}
 		for i := len(inc.Actions) - 1; i >= 0; i-- {
 			a := inc.Actions[i]
-			if releases(a) && (a.Target == t.ID || inc.Target == "" && a.Target == at.Host) {
+			if releases(a, advise) && (a.Target == t.ID || inc.Target == "" && a.Target == at.Host) {
 				if advise {
 					// Advise never pins placement, even to what auto applied.
 					a.Status = control.ActionProposed
@@ -371,11 +386,12 @@ func deathOf(inc control.Incident, t Item) bool {
 	return inc.Cause == CauseHostLoss && inLoss(inc, at)
 }
 
-// releases reports whether action a releases its target's next dispatch.
-func releases(a control.RecoveryAction) bool {
+// releases reports whether action a releases its target's next dispatch:
+// a proposal only while recovery advises.
+func releases(a control.RecoveryAction, advise bool) bool {
 	switch a.Status {
 	case control.ActionProposed:
-		return true
+		return advise
 	case control.ActionApplied, control.ActionVerified:
 		return slices.Contains([]recovery.Action{recovery.Resume, recovery.Restart, recovery.Move}, recovery.Action(a.Action))
 	}

@@ -46,9 +46,8 @@ missing from `hosts.toml` is always refused.
 
 ## death
 
-Outside legacy, the death class handles a claimed crash before the cap, an
-early death, an out-of-memory or upgrade death, a planner's first early
-death and a host-wide loss (`recovery-classes.md`, "Death").
+Outside legacy, the death class handles the deaths below that legacy
+dispatches again (`recovery-classes.md`, "Death").
 
 - **Claimed crash:** resumed on its branch with a notice; at `DeathCap` (3)
   in a row the task fails.
