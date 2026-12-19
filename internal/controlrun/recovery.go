@@ -134,16 +134,6 @@ func (c *Coordinator) observeRecovery(tx *control.Tx, v reconcile.View, acts []r
 	return c.suppress(tx, sights, acts)
 }
 
-// withheld drops from acts, a later dispatch turn's starts on v, what
-// recovery handles in their place, as observeRecovery does, without
-// recording a sighting: the pass's own turn observes the plan.
-func (c *Coordinator) withheld(tx *control.Tx, v reconcile.View, acts []reconcile.Action) []reconcile.Action {
-	if len(c.Recovery) == 0 {
-		return acts
-	}
-	return c.suppress(tx, v.Sightings(c.triggers()), acts)
-}
-
 // withhold marks the items of v whose dispatch an incident recovery
 // handles now holds (Observation.Holds), so placement gives their slots to
 // other items; Suppress drops whatever is still decided for them.

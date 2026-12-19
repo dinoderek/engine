@@ -21,3 +21,24 @@ func TestTheOperatorsResumeOfARecoveryHoldIsLegacys(t *testing.T) {
 		t.Errorf("after the resume: %d incidents, %d diagnoses", n, len(r.s.read()))
 	}
 }
+
+// With every class registered, a later priority group's task nothing can
+// take, which no incident watches, is told to the operator as in legacy.
+func TestALaterGroupsUnstartableTaskIsStillNoticed(t *testing.T) {
+	r := newDispatchRig(t, recovery.Auto)
+	r.c.Recovery = []RecoveryClass{MergeRecovery(), DispatchRecovery(), DeathRecovery()}
+	plan := control.Item{ID: r.task.Plan, Repo: r.task.Repo}
+	first := priorityTask(t, r.c, plan, "P0")
+	priorityTask(t, r.c, plan, "", r.task.ID, first.ID)
+	mutate(t, r.c.Service.Store, func(tx *control.Tx) error {
+		it, _ := tx.Item(r.task.ID)
+		it.Requires = []string{"gpu"}
+		tx.PutItem(it)
+		return nil
+	})
+	r.pass(t)
+	r.pass(t)
+	if n := r.toOperator(t, r.task.ID, nowhereNotice); n != 1 {
+		t.Errorf("nowhere notices %d, incidents %+v", n, r.incidents(t))
+	}
+}
