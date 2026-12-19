@@ -15,4 +15,4 @@ Spawn refuses a missing host file, `hosts.toml` or host entry, an unknown or unr
 
 **Preflight:** `engine start --check` runs `gh auth status`, then a hands-off light-tier session exercising the skill, `gh`, `engine` and `/tmp`; exits 1 if gh failed or the session was denied, stalled or skipped a step.
 
-A same-host move can reuse the worktree, including uncommitted changes (`coordinator.md`).
+A same-host move can reuse the worktree, including uncommitted changes (`coordinator.md`). After recovery's restart or move, spawn refuses a worktree lacking the old session's head (`recovery-classes.md`).

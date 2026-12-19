@@ -172,8 +172,8 @@ func TestTheDispatchClassVerifiesOnlyAStart(t *testing.T) {
 	}
 }
 
-// decision is action on item t's incident of cause, as seen now.
-func decision(t Item, cause string, action recovery.Action) Decision {
+// dispatchDecision is action on item t's incident of cause, as seen now.
+func dispatchDecision(t Item, cause string, action recovery.Action) Decision {
 	return Decision{Item: t.ID, Cause: cause, Action: action, Attempt: t.Current.ID, Run: t.Current.RunID, Host: t.Current.Host}
 }
 
@@ -190,11 +190,11 @@ func TestTheDispatchRecheckGuardsReassign(t *testing.T) {
 		d    Decision
 		why  string
 	}{
-		{"elsewhere", twoPairs, decision(refused, CauseRefused, recovery.Reassign), ""},
-		{"a wait", twoPairs, decision(refused, CauseRefused, recovery.Wait), ""},
-		{"another cause", twoPairs, decision(refused, CauseStale, recovery.Reassign), "no longer kept from starting for reservation-stale"},
-		{"nowhere else", view(plan("planned"), refused), decision(refused, CauseRefused, recovery.Reassign), "no other host and harness can take t2"},
-		{"a planner's", View{Now: t0, Root: planner, Fleet: devboxAndMac()}, decision(planner, CauseRefused, recovery.Reassign), "a planner starts only"},
+		{"elsewhere", twoPairs, dispatchDecision(refused, CauseRefused, recovery.Reassign), ""},
+		{"a wait", twoPairs, dispatchDecision(refused, CauseRefused, recovery.Wait), ""},
+		{"another cause", twoPairs, dispatchDecision(refused, CauseStale, recovery.Reassign), "no longer kept from starting for reservation-stale"},
+		{"nowhere else", view(plan("planned"), refused), dispatchDecision(refused, CauseRefused, recovery.Reassign), "no other host and harness can take t2"},
+		{"a planner's", View{Now: t0, Root: planner, Fleet: devboxAndMac()}, dispatchDecision(planner, CauseRefused, recovery.Reassign), "a planner starts only"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			if got := (DispatchTrigger{}).Recheck(c.v, c.d); !strings.Contains(got, c.why) || (c.why == "") != (got == "") {
@@ -253,7 +253,7 @@ func TestTheDispatchRecheckGuardsReconcile(t *testing.T) {
 			}
 		})
 	}
-	if got := (DispatchTrigger{}).Recheck(read(func(*HostLoad) {}), decision(launch, CauseUncertain, recovery.Reconcile)); got != "" {
+	if got := (DispatchTrigger{}).Recheck(read(func(*HostLoad) {}), dispatchDecision(launch, CauseUncertain, recovery.Reconcile)); got != "" {
 		t.Errorf("recheck of a proven absent launch: %q", got)
 	}
 }
