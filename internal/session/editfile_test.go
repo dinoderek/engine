@@ -22,6 +22,7 @@ func writerFor(n int) func(string) (Stamp, error) {
 }
 
 func TestEditFileRetriesThenGivesUpOnABusyFile(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "f")
 	// The file's mode is set apart from the write, which the umask masks.
 	if err := os.WriteFile(path, []byte("a\n"), 0o640); err != nil {
@@ -53,6 +54,7 @@ func TestEditFileRetriesThenGivesUpOnABusyFile(t *testing.T) {
 }
 
 func TestEditFileLeavesAFileAloneOrReportsAnEditError(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	missing := filepath.Join(dir, "missing")
 	var saw []byte
@@ -75,6 +77,7 @@ func TestEditFileLeavesAFileAloneOrReportsAnEditError(t *testing.T) {
 }
 
 func TestEditFileFollowsASymlink(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	target, link := filepath.Join(dir, "target"), filepath.Join(dir, "link")
 	if err := os.WriteFile(target, []byte("x\n"), 0o600); err != nil {
@@ -95,6 +98,7 @@ func TestEditFileFollowsASymlink(t *testing.T) {
 }
 
 func TestWriteFileAndTrustKeys(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "f")
 	if err := WriteFile(path, []byte("one\n"), 0o600); err != nil || readFile(path) != "one\n" {

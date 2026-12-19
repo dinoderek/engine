@@ -7,6 +7,7 @@ import (
 )
 
 func TestStoreRestartBackupAndExclusiveOwnership(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo, plan := repoPlan(t, s)
 	call(t, s, op, Request{Op: "say", ID: plan.ID, Body: "persisted"})
@@ -58,6 +59,7 @@ func TestStoreRestartBackupAndExclusiveOwnership(t *testing.T) {
 }
 
 func TestSQLiteFailureRollsBackStateAndHistory(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	_, plan := repoPlan(t, s)
 	before, _ := s.Store.snapshot()
@@ -83,6 +85,7 @@ func TestSQLiteFailureRollsBackStateAndHistory(t *testing.T) {
 }
 
 func TestSQLiteValuesCannotBecomeSQLOrDotCommands(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	text := "quote ' ; DROP TABLE records;\n.shell echo forbidden\n\x00 unicode 🍝"
 	item := call(t, s, op, Request{Op: "create", Item: Item{Kind: "repo", Title: text, Slug: "x/y", Remote: "ssh://example.test/y"}}).Item
@@ -96,6 +99,7 @@ func TestSQLiteValuesCannotBecomeSQLOrDotCommands(t *testing.T) {
 }
 
 func TestStoreRefusesUnknownSchemaAndCorruption(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	path := s.Store.path
 	if _, err := s.Store.sql("PRAGMA user_version=999;"); err != nil {
@@ -120,6 +124,7 @@ func TestStoreRefusesUnknownSchemaAndCorruption(t *testing.T) {
 // A current database made before an index was added gets it on open, and one
 // that has it is left as it is. Each index added since is named here.
 func TestOpenAddsAnIndexAMadeDatabaseLacks(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "db")
 	s, err := Open(path)
 	if err != nil {

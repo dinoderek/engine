@@ -6,6 +6,7 @@ import (
 )
 
 func TestPriorityGuards(t *testing.T) {
+	t.Parallel()
 	s := Service{Store: openAt(t, filepath.Join(t.TempDir(), "db"))}
 	repo, p := repoPlan(t, s)
 	r := Request{Op: "priority", ID: p.ID, Version: p.Version, Item: Item{Priority: "P0"}}
@@ -22,6 +23,7 @@ func TestPriorityGuards(t *testing.T) {
 }
 
 func TestPriorityCannotInvalidateALaunchRefusal(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	task, at := coordinatedDispatch(t, s)
 	version, err := s.CheckDispatch(task.ID, at.ID)

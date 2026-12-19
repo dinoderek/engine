@@ -9,6 +9,7 @@ import (
 )
 
 func TestRepoBySlugFindsOnlyARepositoryWithThatSlug(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo, plan := repoPlan(t, s)
 	err := s.Store.Read(bg, func(tx *Tx) error {
@@ -30,6 +31,7 @@ func TestRepoBySlugFindsOnlyARepositoryWithThatSlug(t *testing.T) {
 }
 
 func TestNextIDNeverRepeatsAndSurvivesARolledBackWrite(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	var first string
 	if err := s.Store.Write(bg, func(tx *Tx) error { first = tx.NextID("a"); return errBoom }); !errors.Is(err, errBoom) {
@@ -47,6 +49,7 @@ func TestNextIDNeverRepeatsAndSurvivesARolledBackWrite(t *testing.T) {
 var errBoom = errors.New("boom")
 
 func TestAttemptAccessorsSelectByHostStateAndKind(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo, plan := repoPlan(t, s)
 	task := newTask(t, s, repo.ID, plan.ID)
@@ -95,6 +98,7 @@ func TestAttemptAccessorsSelectByHostStateAndKind(t *testing.T) {
 }
 
 func TestQueueAccessorsKeepARepositoryQueueInOrder(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	err := s.Store.Write(bg, func(tx *Tx) error {
 		tx.PutQueueEntry(QueueEntry{Task: "t3", Repo: "r1", Seq: 30})
@@ -130,6 +134,7 @@ func TestQueueAccessorsKeepARepositoryQueueInOrder(t *testing.T) {
 }
 
 func TestHostPassAndUpgradeRecordsRoundTripThroughTheStore(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	at := time.Date(2026, 11, 7, 9, 0, 0, 0, time.UTC)
 	err := s.Store.Write(bg, func(tx *Tx) error {
@@ -173,6 +178,7 @@ func TestHostPassAndUpgradeRecordsRoundTripThroughTheStore(t *testing.T) {
 }
 
 func TestUpdateQueriesFindAuthorsTheirNewestAndTheNewestOfAKind(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	err := s.Store.Write(bg, func(tx *Tx) error {
 		tx.AppendUpdate(Actor{Name: "a1"}, Request{ID: "t1"}, "say", "one", at0)
@@ -214,6 +220,7 @@ func TestUpdateQueriesFindAuthorsTheirNewestAndTheNewestOfAKind(t *testing.T) {
 var at0 = time.Date(2026, 11, 7, 9, 0, 0, 0, time.UTC)
 
 func TestNewWriteAccessorsRefuseAReadTransaction(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	writes := map[string]func(*Tx){
 		"NextID":           func(tx *Tx) { tx.NextID("a") },
@@ -239,6 +246,7 @@ func TestNewWriteAccessorsRefuseAReadTransaction(t *testing.T) {
 }
 
 func TestItemAccessorsFindCoordinatedItemsAndDeleteAnItem(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo, plan := repoPlan(t, s)
 	task := newTask(t, s, repo.ID, plan.ID)
@@ -275,6 +283,7 @@ func TestItemAccessorsFindCoordinatedItemsAndDeleteAnItem(t *testing.T) {
 }
 
 func TestQueueEntriesAreEveryRepositorysQueue(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	err := s.Store.Write(bg, func(tx *Tx) error {
 		tx.PutQueueEntry(QueueEntry{Task: "t1", Repo: "r1"})
@@ -298,6 +307,7 @@ func TestQueueEntriesAreEveryRepositorysQueue(t *testing.T) {
 }
 
 func TestLimitedPairsAreWhereAHostedTaskAttemptEndedAtALimit(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	err := s.Store.Write(bg, func(tx *Tx) error {
 		tx.PutItem(Item{ID: "t1", Kind: "task"})
@@ -328,6 +338,7 @@ func TestLimitedPairsAreWhereAHostedTaskAttemptEndedAtALimit(t *testing.T) {
 }
 
 func TestActiveAttemptsAreTheCurrentOnesNotEnded(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	err := s.Store.Write(bg, func(tx *Tx) error {
 		tx.PutItem(Item{ID: "t1", Kind: "task", Attempt: "a3"})
@@ -361,6 +372,7 @@ func TestActiveAttemptsAreTheCurrentOnesNotEnded(t *testing.T) {
 }
 
 func TestQueuedReposAreTheRepositoriesWithEntriesByNumber(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	err := s.Store.Write(bg, func(tx *Tx) error {
 		tx.PutQueueEntry(QueueEntry{Task: "t1", Repo: "r10"})

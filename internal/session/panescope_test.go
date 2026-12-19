@@ -18,6 +18,7 @@ func scopedWindow() Window {
 }
 
 func TestPaneScriptRunsTheCommandInItsScope(t *testing.T) {
+	t.Parallel()
 	got := (&Tmux{PaneScope: true}).paneScript(scopedWindow(), testHook)
 	runner := `/bin/sh -c 'c=$ENGINE_PANE_COMMAND; unset ENGINE_PANE_COMMAND; eval "$c"'`
 	for _, want := range []string{
@@ -45,6 +46,7 @@ func TestPaneScriptRunsTheCommandInItsScope(t *testing.T) {
 }
 
 func TestPaneScriptWithoutAHookOrAUnitName(t *testing.T) {
+	t.Parallel()
 	w := scopedWindow()
 	w.RunID = ""
 	got := (&Tmux{PaneScope: true}).paneScript(w, "")
@@ -57,6 +59,7 @@ func TestPaneScriptWithoutAHookOrAUnitName(t *testing.T) {
 }
 
 func TestPaneCommandIsUnchangedWithoutAPaneScope(t *testing.T) {
+	t.Parallel()
 	w := scopedWindow()
 	if got := (&Tmux{}).paneCommand(w, testHook); got != w.Command {
 		t.Errorf("got %q", got)
@@ -72,6 +75,7 @@ func TestPaneCommandIsUnchangedWithoutAPaneScope(t *testing.T) {
 }
 
 func TestPaneUnit(t *testing.T) {
+	t.Parallel()
 	for id, want := range map[string]string{
 		"boga3-412-a7": "engine-boga3-412-a7.scope",
 		"":             "",
@@ -88,6 +92,7 @@ func TestPaneUnit(t *testing.T) {
 // Only a Linux host booted with systemd scopes its panes: macOS launches are
 // unchanged.
 func TestSystemdHost(t *testing.T) {
+	t.Parallel()
 	isDir := func(string) (os.FileInfo, error) { return dirInfo{}, nil }
 	missing := func(string) (os.FileInfo, error) { return nil, os.ErrNotExist }
 	for _, tc := range []struct {
@@ -110,6 +115,7 @@ func TestSystemdHost(t *testing.T) {
 }
 
 func TestOpenScopesTheWindowsCommand(t *testing.T) {
+	t.Parallel()
 	tm, f := newFake(t)
 	tm.PaneScope = true
 	tm.Home = t.TempDir()
@@ -129,6 +135,7 @@ func TestOpenScopesTheWindowsCommand(t *testing.T) {
 }
 
 func TestOpenFailsWhenTheHookCannotBeWritten(t *testing.T) {
+	t.Parallel()
 	tm, f := newFake(t)
 	tm.PaneScope = true
 	tm.Home = t.TempDir()
@@ -184,6 +191,7 @@ func ownAdj(t *testing.T) int {
 }
 
 func TestShellHookRaisesTheShellsOOMScore(t *testing.T) {
+	t.Parallel()
 	base := ownAdj(t)
 	if base >= 1000 {
 		t.Skip("this process already has the highest OOM score")
@@ -195,6 +203,7 @@ func TestShellHookRaisesTheShellsOOMScore(t *testing.T) {
 }
 
 func TestShellHookNeverLowersTheScore(t *testing.T) {
+	t.Parallel()
 	base := ownAdj(t)
 	want := strconv.Itoa(base)
 	for _, target := range []string{strconv.Itoa(base - 1), "not-a-number", ""} {
@@ -205,6 +214,7 @@ func TestShellHookNeverLowersTheScore(t *testing.T) {
 }
 
 func TestShellHookReadsTheSessionsOwnBashEnv(t *testing.T) {
+	t.Parallel()
 	own := filepath.Join(t.TempDir(), "own.bash")
 	if err := os.WriteFile(own, []byte("OWN=read\n"), 0o644); err != nil {
 		t.Fatal(err)
@@ -215,6 +225,7 @@ func TestShellHookReadsTheSessionsOwnBashEnv(t *testing.T) {
 }
 
 func TestShellHookIgnoresAMissingBashEnv(t *testing.T) {
+	t.Parallel()
 	if got := shellAdj(t, "echo ran", "ENGINE_BASH_ENV="+filepath.Join(t.TempDir(), "gone.bash")); got != "ran\n" {
 		t.Errorf("got %q", got)
 	}
@@ -223,6 +234,7 @@ func TestShellHookIgnoresAMissingBashEnv(t *testing.T) {
 // A session opened inside another, with its hook at another path, reads the
 // original BASH_ENV once and raises its shells' score.
 func TestNestedSessionsReadTheOriginalBashEnvOnce(t *testing.T) {
+	t.Parallel()
 	base := ownAdj(t)
 	if base > 1000-childOOMRaise {
 		t.Skip("no room to raise this process's OOM score")
@@ -251,6 +263,7 @@ func TestNestedSessionsReadTheOriginalBashEnvOnce(t *testing.T) {
 // A hook that names another engine hook as the original BASH_ENV reads it
 // once, never itself again.
 func TestShellHookNeverRecurses(t *testing.T) {
+	t.Parallel()
 	other := filepath.Join(t.TempDir(), ShellHookFile)
 	if err := os.WriteFile(other, []byte(shellHook), 0o644); err != nil {
 		t.Fatal(err)
@@ -263,6 +276,7 @@ func TestShellHookNeverRecurses(t *testing.T) {
 // A bash wrapper the harness's launch execs through is the pane's process,
 // so it keeps the harness's score; the shells it starts are raised.
 func TestShellHookLeavesThePanesOwnProcess(t *testing.T) {
+	t.Parallel()
 	base := ownAdj(t)
 	if base > 1000-childOOMRaise {
 		t.Skip("no room to raise this process's OOM score")
@@ -287,6 +301,7 @@ func TestShellHookLeavesThePanesOwnProcess(t *testing.T) {
 // The control server's window and the probes carry no run ID: their command,
 // and the environment of what they start, stay as they are.
 func TestOpenLeavesAWindowWithoutARunIDAsItIs(t *testing.T) {
+	t.Parallel()
 	tm, f := newFake(t)
 	tm.PaneScope = true
 	tm.Home = t.TempDir()
@@ -305,6 +320,7 @@ func TestOpenLeavesAWindowWithoutARunIDAsItIs(t *testing.T) {
 // Without a reachable user manager, the script runs the command once,
 // unscoped, with the hook in place and the command out of its environment.
 func TestPaneScriptRunsTheCommandWithoutSystemd(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS != "linux" {
 		t.Skip("the script reads Linux's /proc")
 	}
@@ -325,6 +341,7 @@ func TestPaneScriptRunsTheCommandWithoutSystemd(t *testing.T) {
 
 // Under -x a shell traces its own commands only, never the hook's.
 func TestShellHookIsSilentUnderXtrace(t *testing.T) {
+	t.Parallel()
 	own := filepath.Join(t.TempDir(), "own.bash")
 	if err := os.WriteFile(own, []byte("OWN=read\n"), 0o644); err != nil {
 		t.Fatal(err)

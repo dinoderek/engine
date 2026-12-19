@@ -16,6 +16,7 @@ import (
 // The worktree's path is plain, and also one with a space, which lsof prints
 // as a single line.
 func TestCreateWorktreeKeepsALockAGitCommitHoldsInAnEditor(t *testing.T) {
+	t.Parallel()
 	for _, spaced := range []bool{false, true} {
 		name := "plain path"
 		if spaced {

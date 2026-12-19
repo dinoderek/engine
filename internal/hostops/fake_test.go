@@ -14,6 +14,7 @@ import (
 // adapter's environment and arguments after the launch line, and the run
 // records the adapter's name.
 func TestSpawnLaunchesThroughTheAdapter(t *testing.T) {
+	t.Parallel()
 	h := newHome(t, "mac")
 	h.clone(t)
 	tm := &tmuxFake{}
@@ -49,6 +50,7 @@ func TestSpawnLaunchesThroughTheAdapter(t *testing.T) {
 // Status hands each adapter the newest run of every live window that names
 // it, and reports what each says: its quota, sign-in, errors and states.
 func TestStatusReportsEachAdaptersSnapshot(t *testing.T) {
+	t.Parallel()
 	h := newHome(t, "mac")
 	at := fixedNow()
 	writeRun(t, h, session.Record{RunID: "a", Name: "w-a", Harness: "alpha", Spawned: at})
@@ -96,6 +98,7 @@ func TestStatusReportsEachAdaptersSnapshot(t *testing.T) {
 // Release asks every adapter, whatever the run's harness, and an adapter
 // that cannot delete its files leaves a note, not a failure.
 func TestReleaseAsksEveryAdapter(t *testing.T) {
+	t.Parallel()
 	h := newHome(t, "mac")
 	writeRun(t, h, session.Record{RunID: "r-7-a", Name: "r-7", Harness: "alpha", Spawned: fixedNow()})
 	alpha := &harnesstest.Fake{Called: "alpha"}
@@ -111,6 +114,7 @@ func TestReleaseAsksEveryAdapter(t *testing.T) {
 
 // An op handed no adapters refuses, so a caller that forgets them hears of it.
 func TestOpsRefuseWithoutAdapters(t *testing.T) {
+	t.Parallel()
 	h := newHome(t, "mac")
 	none := harness.NewAdapters()
 	d := Deps{Home: h.dir, Tmux: (&tmuxFake{}).tmux(), Harnesses: none}

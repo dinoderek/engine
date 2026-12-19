@@ -14,6 +14,7 @@ import (
 )
 
 func TestCodexQuotaMapping(t *testing.T) {
+	t.Parallel()
 	at := time.Unix(1793106000, 0)
 	cases := []struct {
 		name, body string
@@ -38,6 +39,7 @@ func TestCodexQuotaMapping(t *testing.T) {
 }
 
 func TestCodexQuotaExchange(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name, output string
 		fail         bool
@@ -116,6 +118,7 @@ while read -r line; do :; done
 }
 
 func TestCodexQuotaSlowProcess(t *testing.T) {
+	t.Parallel()
 	bin := filepath.Join(t.TempDir(), "codex")
 	// Consume requests but never answer, even the initialization handshake.
 	write(t, bin, "#!/bin/sh\nwhile read -r line; do :; done\n", 0755)

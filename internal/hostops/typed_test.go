@@ -13,6 +13,7 @@ import (
 )
 
 func TestASpawnLogsItsKickoffBeforeTheWindowOpens(t *testing.T) {
+	t.Parallel()
 	h := newHome(t, "mac")
 	clone := filepath.Join(h.dir, session.ControlReposDir, "o", "r")
 	if err := os.MkdirAll(filepath.Join(clone, ".git"), 0o700); err != nil {
@@ -53,6 +54,7 @@ func TestASpawnLogsItsKickoffBeforeTheWindowOpens(t *testing.T) {
 }
 
 func TestATaskSpawnOutsideTheServerHasNoPaneKey(t *testing.T) {
+	t.Parallel()
 	h := newHome(t, "mac")
 	h.clone(t)
 	tm := &tmuxFake{}
@@ -69,6 +71,7 @@ func TestATaskSpawnOutsideTheServerHasNoPaneKey(t *testing.T) {
 }
 
 func TestTheTypedOpLogsAHashInTheRun(t *testing.T) {
+	t.Parallel()
 	h := newHome(t, "mac")
 	runDir, _ := session.RunDir(h.dir, "r-7-1")
 	if err := os.MkdirAll(runDir, 0o700); err != nil {

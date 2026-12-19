@@ -10,6 +10,7 @@ import (
 )
 
 func TestPromptsAreTheRolloutsUserMessages(t *testing.T) {
+	t.Parallel()
 	h := New(harness.Env{}, Options{}).Hooks()
 	got, err := h.Prompts(filepath.Join("testdata", "rollout.jsonl"))
 	want := []harness.Prompt{{Text: "Use the engine skill's server executor mode for t7."}, {Text: "Yes, drop the column."}}
@@ -22,6 +23,7 @@ func TestPromptsAreTheRolloutsUserMessages(t *testing.T) {
 }
 
 func TestAPromptEventCarriesItsTextAndTranscript(t *testing.T) {
+	t.Parallel()
 	raw, err := os.ReadFile(filepath.Join("testdata", "hooks", "UserPromptSubmit.json"))
 	if err != nil {
 		t.Fatal(err)

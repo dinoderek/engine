@@ -22,6 +22,7 @@ func sessionRows(t *testing.T, s Service) map[string]SessionRow {
 }
 
 func TestSessionViewListsCurrentPlannerAndExecutorAttempts(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo, plan := repoPlan(t, s)
 	child, replaced, ended := newTask(t, s, repo.ID, plan.ID), newTask(t, s, repo.ID, plan.ID), newTask(t, s, repo.ID, plan.ID)
@@ -75,6 +76,7 @@ func TestSessionViewListsCurrentPlannerAndExecutorAttempts(t *testing.T) {
 }
 
 func TestSessionViewFeedbackAndLatestItemMessage(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo, plan := repoPlan(t, s)
 	task := newTask(t, s, repo.ID, plan.ID)
@@ -124,6 +126,7 @@ func TestSessionViewFeedbackAndLatestItemMessage(t *testing.T) {
 }
 
 func TestSessionViewResponseHoldsOnlyAllowlistedFields(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo, plan := repoPlan(t, s)
 	task := newTask(t, s, repo.ID, plan.ID)
@@ -172,6 +175,7 @@ func assertFields(t *testing.T, got map[string]any, allowed []string) {
 }
 
 func TestSessionViewHTTPRequiresTheOperator(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo, plan := repoPlan(t, s)
 	task := newTask(t, s, repo.ID, plan.ID)
@@ -192,6 +196,7 @@ func TestSessionViewHTTPRequiresTheOperator(t *testing.T) {
 }
 
 func TestSummaryIsOneBoundedLine(t *testing.T) {
+	t.Parallel()
 	long := strings.Repeat("word ", SummaryRunes)
 	cases := []struct{ body, want string }{
 		{"", ""},
@@ -210,6 +215,7 @@ func TestSummaryIsOneBoundedLine(t *testing.T) {
 }
 
 func TestSessionViewKeepsAVanishedAttemptUntilItsResume(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	s.Reconcile = func(string) error { return nil }
 	repo, plan := repoPlan(t, s)
@@ -236,6 +242,7 @@ func TestSessionViewKeepsAVanishedAttemptUntilItsResume(t *testing.T) {
 }
 
 func TestSessionViewShowsPaneInputAsTheLatestMessage(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	task, worker, _, _ := paneSession(t, s)
 	answer := call(t, s, worker, Request{Op: "pane-input", Body: "Yes, drop the column"}).Updates[0]

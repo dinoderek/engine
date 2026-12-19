@@ -8,6 +8,7 @@ import (
 )
 
 func TestReviewerReportFixture(t *testing.T) {
+	t.Parallel()
 	report, err := os.ReadFile("testdata/reviewer-report.txt")
 	if err != nil {
 		t.Fatal(err)
@@ -38,6 +39,7 @@ func fenced(verdict string, blocks ...string) string {
 }
 
 func TestReportVerdictIsTheFirstLine(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct{ report, want, err string }{
 		{"Verdict: APPROVED\nfine", VerdictApproved, ""},
 		{"\n  \nVerdict: CHANGES_REQUESTED  \nfix it", VerdictChangesRequested, ""},
@@ -54,6 +56,7 @@ func TestReportVerdictIsTheFirstLine(t *testing.T) {
 }
 
 func TestReportFindingsParsesTheOneBlock(t *testing.T) {
+	t.Parallel()
 	report := fenced(VerdictChangesRequested, `[
  {"classification": "must-fix", "file": "internal/x.go", "line": 12, "explanation": "nil map", "fix": "make it"},
  {"classification": "optional", "location": "PR body", "explanation": "terse", "fix": "say more"}
@@ -82,6 +85,7 @@ func TestReportFindingsParsesTheOneBlock(t *testing.T) {
 }
 
 func TestReportFindingsSaysWhatIsWrongWithTheBlock(t *testing.T) {
+	t.Parallel()
 	good := `{"classification": "optional", "file": "a.go", "explanation": "e", "fix": "f"}`
 	for name, c := range map[string]struct{ report, err string }{
 		"missing":              {"Verdict: APPROVED\nNo findings.", "has no fenced engine-findings block"},
@@ -109,6 +113,7 @@ func TestReportFindingsSaysWhatIsWrongWithTheBlock(t *testing.T) {
 }
 
 func TestClipCutsLongTextOnly(t *testing.T) {
+	t.Parallel()
 	if clip("short", 10) != "short" || clip("a long line", 6) != "a long…" {
 		t.Fatal(clip("a long line", 6))
 	}

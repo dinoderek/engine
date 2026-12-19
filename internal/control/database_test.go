@@ -29,6 +29,7 @@ func TestDriverRunsWithoutSQLiteExecutable(t *testing.T) {
 }
 
 func TestEveryConnectionHasPragmasAndReadersAreReadOnly(t *testing.T) {
+	t.Parallel()
 	s := service(t).Store
 	if s.writer.Stats().MaxOpenConnections != 1 || s.readers.Stats().MaxOpenConnections != 4 {
 		t.Fatal("unexpected pool sizes")
@@ -73,6 +74,7 @@ func checkPragmas(t *testing.T, c *sql.Conn) {
 }
 
 func TestWALReaderKeepsItsSnapshotBesideWriter(t *testing.T) {
+	t.Parallel()
 	s := service(t).Store
 	tx, err := s.readers.Begin()
 	if err != nil {

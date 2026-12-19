@@ -10,6 +10,7 @@ import (
 )
 
 func TestHostStatusDiscardScreensWhenTmuxReusesPaneIDs(t *testing.T) {
+	t.Parallel()
 	h := newHome(t, "mac")
 	keyedHome(t, h)
 	tm := privateTmux(t)
@@ -63,6 +64,7 @@ func replaceScreenFixture(t *testing.T, tm *session.Tmux, old session.Opened, h 
 }
 
 func TestStatusUsesPaneRunIdentityAfterRestartAndClockRollback(t *testing.T) {
+	t.Parallel()
 	h := newHome(t, "mac")
 	keyedHome(t, h)
 	tm := privateTmux(t)

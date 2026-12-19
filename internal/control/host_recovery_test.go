@@ -40,6 +40,7 @@ func recoveryNotes(t *testing.T, s Service, host, text string) int {
 }
 
 func TestRecoveryPausesAHostAsItsOwnAndLiftsOnlyThatPause(t *testing.T) {
+	t.Parallel()
 	s, _ := onHosts(t)
 	i1, i2 := fleetIncident(t, s, "devbox", "1"), fleetIncident(t, s, "devbox", "2")
 	out := call(t, s, coordinator, recoveryPause("recovery-pause", "devbox", i1, "k1"))
@@ -69,6 +70,7 @@ func TestRecoveryPausesAHostAsItsOwnAndLiftsOnlyThatPause(t *testing.T) {
 // Closing a fleet incident lifts the pause it set in the same write, so no
 // pause outlives its incident, and a closed incident pauses nothing.
 func TestClosingAFleetIncidentLiftsItsPause(t *testing.T) {
+	t.Parallel()
 	s, _ := onHosts(t)
 	i1, i2 := fleetIncident(t, s, "devbox", "1"), fleetIncident(t, s, "spare", "1")
 	call(t, s, coordinator, recoveryPause("recovery-pause", "devbox", i1, "k1"))
@@ -92,6 +94,7 @@ func TestClosingAFleetIncidentLiftsItsPause(t *testing.T) {
 }
 
 func TestRecoveryNeverTakesOrLiftsTheOperatorsPause(t *testing.T) {
+	t.Parallel()
 	s, _ := onHosts(t)
 	i1, i2 := fleetIncident(t, s, "devbox", "1"), fleetIncident(t, s, "spare", "1")
 	pause(t, s, "pause", "devbox", "p")
@@ -124,6 +127,7 @@ func TestRecoveryNeverTakesOrLiftsTheOperatorsPause(t *testing.T) {
 }
 
 func TestOnlyTheCoordinatorPausesAHostForAnIncident(t *testing.T) {
+	t.Parallel()
 	s, _ := onHosts(t)
 	i1 := fleetIncident(t, s, "devbox", "1")
 	reject(t, s, op, recoveryPause("recovery-pause", "devbox", i1, "k"), 403)
@@ -142,6 +146,7 @@ func TestOnlyTheCoordinatorPausesAHostForAnIncident(t *testing.T) {
 }
 
 func TestAHostWideLossIsKeptOnTheHostRecord(t *testing.T) {
+	t.Parallel()
 	f := newLossFixture(t)
 	if _, err := f.s.SawTmux("devbox", TmuxRead{Known: true, Start: 1000}, windows(f.a1, f.a2)); err != nil {
 		t.Fatal(err)
@@ -159,6 +164,7 @@ func TestAHostWideLossIsKeptOnTheHostRecord(t *testing.T) {
 }
 
 func TestADeathIsKeptOnItsHostForAnHourAtMostTenAtATime(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	start := time.Date(2026, 11, 22, 9, 0, 0, 0, time.UTC)
 	err := s.write(func(tx *Tx) error {
@@ -188,6 +194,7 @@ func TestADeathIsKeptOnItsHostForAnHourAtMostTenAtATime(t *testing.T) {
 }
 
 func TestACrashOrEarlyDeathIsNotedOnItsHostAndAHostWideLossIsNot(t *testing.T) {
+	t.Parallel()
 	f := newLossFixture(t)
 	if _, err := f.s.EndDead(f.a1, "t1's session has died", ""); err != nil {
 		t.Fatal(err)
@@ -207,6 +214,7 @@ func TestACrashOrEarlyDeathIsNotedOnItsHostAndAHostWideLossIsNot(t *testing.T) {
 }
 
 func TestQuietHoldsBackTheUnreachableQuestion(t *testing.T) {
+	t.Parallel()
 	s, _ := onHosts(t)
 	now := stretch
 	s.Now = func() time.Time { return now }

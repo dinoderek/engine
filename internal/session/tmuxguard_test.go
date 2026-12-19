@@ -33,6 +33,7 @@ func resolve(t *testing.T, dir string) string {
 // A tmux server starts in the directory of the process that first runs it, so
 // every runner tmux is driven through runs from the home directory.
 func TestRunnersRunFromTheirDirectory(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	if got := pwd(t, ExecIn(dir)); got != resolve(t, dir) {
 		t.Errorf("ExecIn ran in %s, want %s", got, dir)
@@ -43,6 +44,7 @@ func TestRunnersRunFromTheirDirectory(t *testing.T) {
 }
 
 func TestRunnersWithoutADirectoryRefuse(t *testing.T) {
+	t.Parallel()
 	for name, run := range map[string]Runner{"ExecIn": ExecIn(""), "ExecContextIn": ExecContextIn(context.Background(), time.Minute, "")} {
 		if _, err := run("pwd"); err == nil || !strings.Contains(err.Error(), "no home directory") {
 			t.Errorf("%s: %v", name, err)
@@ -65,6 +67,7 @@ func TestNewRunsTmuxFromTheHomeDirectory(t *testing.T) {
 func fail(code int, msg string) error { return &ExitError{Command: "tmux", Code: code, Stderr: msg} }
 
 func TestRespawnFailureCarriesTheServerStateAndRetriesOnce(t *testing.T) {
+	t.Parallel()
 	tm, f := newFake(t)
 	var waits []time.Duration
 	tm.Sleep = func(d time.Duration) { waits = append(waits, d) }
@@ -92,6 +95,7 @@ func TestRespawnFailureCarriesTheServerStateAndRetriesOnce(t *testing.T) {
 }
 
 func TestRespawnSucceedsOnTheRetry(t *testing.T) {
+	t.Parallel()
 	tm, f := newFake(t)
 	tm.Sleep = func(time.Duration) {}
 	tries := 0
@@ -111,6 +115,7 @@ func TestRespawnSucceedsOnTheRetry(t *testing.T) {
 }
 
 func TestServerPid(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name    string
 		out     string
@@ -136,6 +141,7 @@ func TestServerPid(t *testing.T) {
 }
 
 func TestServerStart(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name    string
 		out     string
@@ -165,6 +171,7 @@ func TestServerStart(t *testing.T) {
 }
 
 func TestLockPathIsPerServer(t *testing.T) {
+	t.Parallel()
 	tm := &Tmux{Home: "/h"}
 	if got := tm.lockPath(); got != "/h/.local/share/engine/tmux-default.lock" {
 		t.Errorf("default server: %s", got)
@@ -196,6 +203,7 @@ func tryLock(t *testing.T, path string) bool {
 // Open holds the host's lock for the whole of its tmux commands, so two
 // callers never create windows on one server at once, and frees it after.
 func TestOpenHoldsThePerHostLock(t *testing.T) {
+	t.Parallel()
 	tm, f := newFake(t)
 	tm.Home = t.TempDir()
 	path := tm.lockPath()
@@ -219,6 +227,7 @@ func TestOpenHoldsThePerHostLock(t *testing.T) {
 }
 
 func TestOpenWithoutAHomeTakesNoLock(t *testing.T) {
+	t.Parallel()
 	tm, _ := newFake(t)
 	if _, err := tm.Open(window(t)); err != nil {
 		t.Fatal(err)
@@ -226,6 +235,7 @@ func TestOpenWithoutAHomeTakesNoLock(t *testing.T) {
 }
 
 func TestOpenReportsALockItCannotTake(t *testing.T) {
+	t.Parallel()
 	tm, f := newFake(t)
 	file := filepath.Join(t.TempDir(), "home")
 	if err := os.WriteFile(file, nil, 0o600); err != nil {

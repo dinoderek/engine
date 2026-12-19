@@ -100,6 +100,7 @@ func kinds(t *testing.T, s Service, id, kind string) []Update {
 }
 
 func TestTheTurnGoesToOneAcceptanceTaskAtATime(t *testing.T) {
+	t.Parallel()
 	d := newDelivering(t)
 	o := d.another(t)
 	a, b := d.accepting(t), o.accepting(t)
@@ -124,6 +125,7 @@ func TestTheTurnGoesToOneAcceptanceTaskAtATime(t *testing.T) {
 }
 
 func TestOnlyAReadyAcceptanceTaskGetsTheTurn(t *testing.T) {
+	t.Parallel()
 	d := newDelivering(t)
 	one := d.review(t, d.one)
 	reject(t, d.s, one, finalTurn(d.one.ID), 409) // not the acceptance task
@@ -148,6 +150,7 @@ func TestOnlyAReadyAcceptanceTaskGetsTheTurn(t *testing.T) {
 }
 
 func TestTheTurnIsReleasedOnEveryWayItsHolderStops(t *testing.T) {
+	t.Parallel()
 	for name, stop := range map[string]func(t *testing.T, d *delivering, a Actor){
 		"stop": func(t *testing.T, d *delivering, _ Actor) { call(t, d.s, op, Request{Op: "task-stop", ID: d.acc.ID}) },
 		"move": func(t *testing.T, d *delivering, _ Actor) {
@@ -214,6 +217,7 @@ func sweep(t *testing.T, s Service) {
 }
 
 func TestAStoppedWaiterIsSkipped(t *testing.T) {
+	t.Parallel()
 	d := newDelivering(t)
 	o := d.another(t)
 	a, b := d.accepting(t), o.accepting(t)
@@ -232,6 +236,7 @@ func TestAStoppedWaiterIsSkipped(t *testing.T) {
 }
 
 func TestTheTurnExtendsTwice(t *testing.T) {
+	t.Parallel()
 	d := newDelivering(t)
 	a := d.accepting(t)
 	extend := Request{Op: "final-extend", ID: d.acc.ID, Body: "the full gate is slow"}
@@ -261,6 +266,7 @@ func inTx(t *testing.T, s Service, fn func(*Tx)) {
 }
 
 func TestATurnBlocksNoOtherWorkerFields(t *testing.T) {
+	t.Parallel()
 	d := newDelivering(t)
 	a := d.accepting(t)
 	reject(t, d.s, a, Request{Op: "edit", ID: d.acc.ID, Version: 1, Item: Item{Title: "x", Final: &Finalisation{}}}, 403)
@@ -269,6 +275,7 @@ func TestATurnBlocksNoOtherWorkerFields(t *testing.T) {
 }
 
 func TestANewExecutionTakesOverItsTasksTurn(t *testing.T) {
+	t.Parallel()
 	d := newDelivering(t)
 	a := d.accepting(t)
 	call(t, d.s, a, finalTurn(d.acc.ID))
@@ -285,6 +292,7 @@ func TestANewExecutionTakesOverItsTasksTurn(t *testing.T) {
 }
 
 func TestAWaiterThatLeavesIsToldAndNeverGranted(t *testing.T) {
+	t.Parallel()
 	for name, leave := range map[string]func(t *testing.T, o *delivering, b Actor){
 		"hard stop": func(t *testing.T, o *delivering, b Actor) {
 			call(t, o.s, b, Request{Op: "ask", ID: o.acc.ID, Body: "help"})
@@ -317,6 +325,7 @@ func TestAWaiterThatLeavesIsToldAndNeverGranted(t *testing.T) {
 }
 
 func TestAPlanQuestionStoppedPlanOrMissingBranchRefusesTheTurn(t *testing.T) {
+	t.Parallel()
 	for name, block := range map[string]func(t *testing.T, d *delivering){
 		"plan question": func(t *testing.T, d *delivering) {
 			call(t, d.s, op, Request{Op: "ask", ID: d.plan.ID, Body: "which way?"})
@@ -341,6 +350,7 @@ func TestAPlanQuestionStoppedPlanOrMissingBranchRefusesTheTurn(t *testing.T) {
 // it, and releases it once keep stops saying so; keep never holds a turn
 // whose execution ended.
 func TestASweepKeepsAnOverdueTurnOnlyAsLongAsKeepSays(t *testing.T) {
+	t.Parallel()
 	d := newDelivering(t)
 	d.s.Hosts = readFleet
 	a := d.accepting(t)

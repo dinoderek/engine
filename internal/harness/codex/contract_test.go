@@ -32,6 +32,7 @@ func recorded(t *testing.T, name string) string {
 }
 
 func TestContract(t *testing.T) {
+	t.Parallel()
 	var fx harnesstest.Fixtures
 	for name, kind := range recordedKinds {
 		fx.Events = append(fx.Events, harnesstest.Event{Raw: recorded(t, name), Name: name, Kind: kind})
@@ -51,6 +52,7 @@ func TestContract(t *testing.T) {
 }
 
 func TestRunsOnANamedAPIKey(t *testing.T) {
+	t.Parallel()
 	var a harness.Adapter = New(harness.Env{}, Options{})
 	if k, ok := a.(harness.APIKeyed); !ok || !k.RunsOnAPIKey() {
 		t.Error("the Codex adapter does not run on a named API key")

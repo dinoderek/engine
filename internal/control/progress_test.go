@@ -25,6 +25,7 @@ func wantWaits(t *testing.T, s Service, plan string, want ...DeliveryWait) {
 }
 
 func TestAPlansBranchHoldsAreItsWaits(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo := gatedRepo(t, s, DeliveryPlan)
 	plan := newPlan(t, s, repo.ID, "")
@@ -52,6 +53,7 @@ func TestAPlansBranchHoldsAreItsWaits(t *testing.T) {
 }
 
 func TestTheIntegrationQueueAndARefreshAreWaits(t *testing.T) {
+	t.Parallel()
 	d := newDelivering(t)
 	oneReq := call(t, d.s, d.review(t, d.one), integrate(d.one.ID, evidence('a', 'b'))).Updates[0]
 	call(t, d.s, d.review(t, d.two), integrate(d.two.ID, evidence('a', 'c')))
@@ -73,6 +75,7 @@ func TestTheIntegrationQueueAndARefreshAreWaits(t *testing.T) {
 }
 
 func TestTheFinalisationWaits(t *testing.T) {
+	t.Parallel()
 	d := newDelivering(t)
 	o := d.another(t)
 	a := d.accepting(t)
@@ -99,6 +102,7 @@ func TestTheFinalisationWaits(t *testing.T) {
 }
 
 func TestConsumersWaitForDeliveryAndDeliveryLandsEveryTask(t *testing.T) {
+	t.Parallel()
 	d := newDelivering(t)
 	_, req := d.requested(t)
 	other := *call(t, d.s, op, Request{Op: "create", Item: Item{Kind: "plan", Repo: d.repo.ID, Title: "Next", Body: "Agreed", Delivery: DeliveryTask}}).Item
@@ -130,6 +134,7 @@ func TestConsumersWaitForDeliveryAndDeliveryLandsEveryTask(t *testing.T) {
 }
 
 func TestATaskMergedBeforeConversionIsDelivered(t *testing.T) {
+	t.Parallel()
 	plan := Item{Kind: "plan", Delivery: DeliveryPlan}
 	cases := []struct {
 		task Item
@@ -150,6 +155,7 @@ func TestATaskMergedBeforeConversionIsDelivered(t *testing.T) {
 }
 
 func TestValidationKeepsFocusedAndFullApart(t *testing.T) {
+	t.Parallel()
 	at := time.Date(2026, 11, 7, 8, 0, 0, 0, time.UTC)
 	gate := func(scope, head string, minutes int, result string) Evidence {
 		return Evidence{Source: EvidenceWorker, Head: head, Tree: sha('f'), Scope: scope, Started: at, Ended: at.Add(time.Duration(minutes) * time.Minute),
@@ -174,6 +180,7 @@ func TestValidationKeepsFocusedAndFullApart(t *testing.T) {
 }
 
 func TestAPlansReadTalliesItsValidation(t *testing.T) {
+	t.Parallel()
 	d := newDelivering(t)
 	d.requested(t)
 	// Two focused gates of five minutes, and the acceptance task's full gate,
@@ -185,6 +192,7 @@ func TestAPlansReadTalliesItsValidation(t *testing.T) {
 }
 
 func TestEveryReadCarriesTheFactsAndATaskDeliveryPlanNone(t *testing.T) {
+	t.Parallel()
 	d := newDelivering(t)
 	d.accepting(t)
 	task := *call(t, d.s, op, Request{Op: "create", Item: Item{Kind: "plan", Repo: d.repo.ID, Title: "Old", Body: "Agreed", Delivery: DeliveryTask}}).Item

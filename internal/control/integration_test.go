@@ -66,6 +66,7 @@ func wantStatus(t *testing.T, err error, status int) {
 }
 
 func TestIntegrationRequestValidation(t *testing.T) {
+	t.Parallel()
 	d := newDelivering(t)
 	a := d.review(t, d.one)
 	bad := func(edit func(*Evidence)) Request {
@@ -104,6 +105,7 @@ func TestIntegrationRequestValidation(t *testing.T) {
 }
 
 func TestTheAcceptanceTaskIntegratesOnlyOnTheFullGate(t *testing.T) {
+	t.Parallel()
 	d := newDelivering(t)
 	for i, task := range []Item{d.one, d.two} {
 		a := d.review(t, task)
@@ -132,6 +134,7 @@ func TestTheAcceptanceTaskIntegratesOnlyOnTheFullGate(t *testing.T) {
 }
 
 func TestAPlanWithNoFocusedCommandNeedsTheFullGate(t *testing.T) {
+	t.Parallel()
 	d := newDelivering(t)
 	editItem(t, d.s.Store, d.plan.ID, func(p *Item) { p.Gates.Focused = "" })
 	a := d.review(t, d.one)
@@ -142,6 +145,7 @@ func TestAPlanWithNoFocusedCommandNeedsTheFullGate(t *testing.T) {
 }
 
 func TestIntegrationNeedsAPlanInPlanDeliveryWithARecordedTip(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo, plan := repoPlan(t, s)
 	_, a, _ := inReview(t, s, repo, plan)
@@ -154,6 +158,7 @@ func TestIntegrationNeedsAPlanInPlanDeliveryWithARecordedTip(t *testing.T) {
 }
 
 func TestAnUnchangedIntegrationRequestIsIdempotent(t *testing.T) {
+	t.Parallel()
 	d := newDelivering(t)
 	a := d.review(t, d.one)
 	first := call(t, d.s, a, integrate(d.one.ID, evidence('a', 'b')))
@@ -224,6 +229,7 @@ func EvidenceOfTask(t *testing.T, s Service, task, head string) (out []Evidence)
 }
 
 func TestTwoRequestsOnOneTipIntegrateOneAndTurnTheOther(t *testing.T) {
+	t.Parallel()
 	d := newDelivering(t)
 	oneReq := call(t, d.s, d.review(t, d.one), integrate(d.one.ID, evidence('a', 'b'))).Updates[0]
 	twoAct := d.review(t, d.two)
@@ -271,6 +277,7 @@ func TestTwoRequestsOnOneTipIntegrateOneAndTurnTheOther(t *testing.T) {
 }
 
 func TestTheIntegrationQueueSurvivesARestart(t *testing.T) {
+	t.Parallel()
 	d := newDelivering(t)
 	req := call(t, d.s, d.review(t, d.one), integrate(d.one.ID, evidence('a', 'b'))).Updates[0]
 	d.s.Store = reopen(t, d.s)
@@ -283,6 +290,7 @@ func TestTheIntegrationQueueSurvivesARestart(t *testing.T) {
 }
 
 func TestAMissingBranchHoldsThePlansIntegrations(t *testing.T) {
+	t.Parallel()
 	d := newDelivering(t)
 	req := call(t, d.s, d.review(t, d.one), integrate(d.one.ID, evidence('a', 'b'))).Updates[0]
 	for range 2 {
@@ -307,6 +315,7 @@ func TestAMissingBranchHoldsThePlansIntegrations(t *testing.T) {
 }
 
 func TestRecordingABranch(t *testing.T) {
+	t.Parallel()
 	d := newDelivering(t)
 	before := len(call(t, d.s, op, Request{Op: "updates", ID: d.plan.ID}).Updates)
 	if err := d.s.RecordBranch(d.plan.ID, sha('a'), sha('a')); err != nil {
@@ -331,6 +340,7 @@ func TestRecordingABranch(t *testing.T) {
 }
 
 func TestARefusalOrATurnAppliesOnlyToTheRequestItNames(t *testing.T) {
+	t.Parallel()
 	d := newDelivering(t)
 	a := d.review(t, d.one)
 	req := call(t, d.s, a, integrate(d.one.ID, evidence('a', 'b'))).Updates[0]
@@ -357,6 +367,7 @@ func TestARefusalOrATurnAppliesOnlyToTheRequestItNames(t *testing.T) {
 }
 
 func TestLeavingInReviewWithdrawsAnIntegrationAndALostReplyIsStillRecorded(t *testing.T) {
+	t.Parallel()
 	d := newDelivering(t)
 	a := d.review(t, d.one)
 	req := call(t, d.s, a, integrate(d.one.ID, evidence('a', 'b'))).Updates[0]
@@ -378,6 +389,7 @@ func TestLeavingInReviewWithdrawsAnIntegrationAndALostReplyIsStillRecorded(t *te
 }
 
 func TestOnlyIntegrationCompletesAPlanDeliveryTaskOrPlan(t *testing.T) {
+	t.Parallel()
 	d := newDelivering(t)
 	a, claimed := dispatch(t, d.s, d.one)
 	reject(t, d.s, a, Request{Op: "state", ID: d.one.ID, Version: claimed.Item.Version, State: "done"}, 409)

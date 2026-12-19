@@ -18,6 +18,7 @@ import (
 // window that started before the update lives, and a later setup removes it
 // once none does. The operator's home is left to Codex's own commands.
 func TestAnUpdateKeepsThePreviousVersionUntilOlderWindowsAreGone(t *testing.T) {
+	t.Parallel()
 	codex := settledCodex(boxHome)
 	codex.plugin = "0.7.0"
 	codex.disk.now, codex.disk.windows = 200, []int64{100}
@@ -61,6 +62,7 @@ func TestAnUpdateKeepsThePreviousVersionUntilOlderWindowsAreGone(t *testing.T) {
 // version in the same setup; with tmux missing, nothing can be told, and it
 // is kept.
 func TestAnUpdateKeepsTheOldVersionOnlyWhileAWindowMayNeedIt(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name   string
 		noTmux bool
@@ -84,6 +86,7 @@ func TestAnUpdateKeepsTheOldVersionOnlyWhileAWindowMayNeedIt(t *testing.T) {
 // A copy that cannot be set aside stops the add, open; one that cannot be
 // put back after an add is open too, and a failed add is reported before it.
 func TestAKeepOrRestoreThatFailsIsOpen(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name                            string
 		keepFail, restoreFail, addFails bool
@@ -107,6 +110,7 @@ func TestAKeepOrRestoreThatFailsIsOpen(t *testing.T) {
 }
 
 func TestKeptSince(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name string
 		res  harness.Result
@@ -131,6 +135,7 @@ func TestKeptSince(t *testing.T) {
 // started before the install keeps the versions, and none started after
 // it does.
 func TestWindowAgesOnARealTmux(t *testing.T) {
+	t.Parallel()
 	sh, err := exec.LookPath("sh")
 	if err != nil {
 		t.Skip("sh is absent")
@@ -165,6 +170,7 @@ func TestWindowAgesOnARealTmux(t *testing.T) {
 // a temporary directory, around a stand-in for Codex's add, which leaves
 // only the version it adds.
 func TestTheRetentionScriptsOnARealShell(t *testing.T) {
+	t.Parallel()
 	sh, err := exec.LookPath("sh")
 	if err != nil {
 		t.Skip("sh is absent")

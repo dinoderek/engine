@@ -8,6 +8,7 @@ import (
 )
 
 func TestCancellingAPlanCancelsItsUnfinishedTasksForGood(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo, plan := repoPlan(t, s)
 	open := newTask(t, s, repo.ID, plan.ID)
@@ -66,6 +67,7 @@ func TestCancellingAPlanCancelsItsUnfinishedTasksForGood(t *testing.T) {
 }
 
 func TestOnlyTheOperatorCancelsAPlanWithNothingUnderWayOrAsked(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo, plan := repoPlan(t, s)
 	task := newTask(t, s, repo.ID, plan.ID)
@@ -89,6 +91,7 @@ func TestOnlyTheOperatorCancelsAPlanWithNothingUnderWayOrAsked(t *testing.T) {
 }
 
 func TestAPlanWaitingOnACancelledPlanIsToldItWillNotStart(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo, _ := repoPlan(t, s)
 	dropped := approvedPlan(t, s, repo.ID, "Dropped")
@@ -114,6 +117,7 @@ func storeWrite(t *testing.T, s Service, fn func(*Tx)) {
 }
 
 func TestCancelRefusesAMergingHeadATurnHolderAndAnotherPlansDependant(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		set  func(tx *Tx, repo, task Item)
 		want string
@@ -152,6 +156,7 @@ func TestCancelRefusesAMergingHeadATurnHolderAndAnotherPlansDependant(t *testing
 }
 
 func TestCancellingGivesUpQueuePlacesAndEndsTheCancelledPlansOwnWait(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo, plan := repoPlan(t, s)
 	task := newTask(t, s, repo.ID, plan.ID)
@@ -190,6 +195,7 @@ func TestCancellingGivesUpQueuePlacesAndEndsTheCancelledPlansOwnWait(t *testing.
 }
 
 func TestACancelledTasksTimelineEndsAtItsLastEvent(t *testing.T) {
+	t.Parallel()
 	ends := map[string]Timeline{}
 	for _, state := range []string{"todo", StateCancelled} {
 		s := service(t)
@@ -212,6 +218,7 @@ func TestACancelledTasksTimelineEndsAtItsLastEvent(t *testing.T) {
 }
 
 func TestCancellingLeavesTheFinalisationWaitAndTellsAWaiterOnAnIntegratedTask(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo, plan := repoPlan(t, s)
 	task := newTask(t, s, repo.ID, plan.ID)
@@ -243,6 +250,7 @@ func TestCancellingLeavesTheFinalisationWaitAndTellsAWaiterOnAnIntegratedTask(t 
 }
 
 func TestACancelledTasksVanishedAttemptIsNoLongerDispatchedAgain(t *testing.T) {
+	t.Parallel()
 	tx := blank(t)
 	for _, state := range []string{"in-review", StateCancelled} {
 		tx.PutItem(Item{ID: "t1", Kind: "task", Repo: "r1", State: state, Attempt: "a1"})
@@ -254,6 +262,7 @@ func TestACancelledTasksVanishedAttemptIsNoLongerDispatchedAgain(t *testing.T) {
 }
 
 func TestOnlyANewDirectDependencyOnWorkThatCanNeverBeDoneIsRefused(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo, plan := repoPlan(t, s)
 	cancelledTask := newTask(t, s, repo.ID, plan.ID)
@@ -290,12 +299,14 @@ func TestOnlyANewDirectDependencyOnWorkThatCanNeverBeDoneIsRefused(t *testing.T)
 }
 
 func TestACancelledTasksSessionWorkIsDone(t *testing.T) {
+	t.Parallel()
 	if !workDone(Item{Kind: "task", State: StateCancelled}) || workDone(Item{Kind: "task", State: "todo"}) {
 		t.Fatal("a cancelled task's session still has work, or a todo one has none")
 	}
 }
 
 func TestACancelledPlansDeliveryIsFixed(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo := gatedRepo(t, s, "")
 	p, _ := repoPlanIn(t, s, repo.ID)

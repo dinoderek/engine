@@ -201,6 +201,7 @@ func TestReadyFailsOnARefusedGhSignInWithItsOutput(t *testing.T) {
 }
 
 func TestReadyRefusesAnUnclonedRepoWithoutARemote(t *testing.T) {
+	t.Parallel()
 	h := newHome(t, "mac")
 	d := Deps{Home: h.dir, Run: realGit, Tmux: (&tmuxFake{}).tmux(), Now: fixedNow}
 	if _, err := Ready(d, ReadyRequest{Repo: "o/r"}); !isRefusal(err) || !strings.Contains(err.Error(), "pass --remote") {
@@ -212,6 +213,7 @@ func TestReadyRefusesAnUnclonedRepoWithoutARemote(t *testing.T) {
 }
 
 func TestReusable(t *testing.T) {
+	t.Parallel()
 	at := fixedNow()
 	cached := Readiness{ProbedOn: "mac", Repo: "o/r", Head: "abc", Config: "c1", At: at}
 	key := readyKey{"mac", "o/r", "abc", "c1"}
@@ -241,6 +243,7 @@ func TestReusable(t *testing.T) {
 // or a gh that never finished, leaves the doctor out; a doctor that never
 // finished is its own.
 func TestReadyStepsThatNeverFinish(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	if got, _ := readReady(dir); len(got) != 1 || got[0].OK || !strings.Contains(got[0].Output, "ended before it entered its scratch worktree") {
 		t.Errorf("never started: %+v", got)
@@ -279,6 +282,7 @@ func TestReadyOpOnTheCommandLine(t *testing.T) {
 
 // The usage offers doctor only where a line lists it as a verb.
 func TestOffersDoctorMatchesOnlyAListedVerb(t *testing.T) {
+	t.Parallel()
 	for line, want := range map[string]bool{
 		"  doctor   check this machine": true,
 		"./dev doctor":                  true,

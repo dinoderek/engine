@@ -58,6 +58,7 @@ func coordinatorNotes(st records) []string {
 // An outage keeps a stretch already asked about, and restarts one that was
 // not.
 func TestAServerOutageKeepsOnlyAStretchAskedAbout(t *testing.T) {
+	t.Parallel()
 	s, _ := onHosts(t)
 	unreachableFor(t, &s, stretch, UnreachableAsk)
 	now := stretch
@@ -85,6 +86,7 @@ var stretch = time.Date(2026, 11, 22, 9, 0, 0, 0, time.UTC)
 // A fleet question reaches the operator's inbox with its kind and parts, and
 // its body is their join.
 func TestAFleetQuestionCarriesItsKindAndPartsThroughTheInbox(t *testing.T) {
+	t.Parallel()
 	s, tasks := onHosts(t)
 	unreachableFor(t, &s, stretch, UnreachableAsk-time.Second)
 	unreachableFor(t, &s, stretch.Add(UnreachableAsk), 0, time.Minute, time.Hour)
@@ -105,6 +107,7 @@ func TestAFleetQuestionCarriesItsKindAndPartsThroughTheInbox(t *testing.T) {
 }
 
 func TestAnUnreachableHostIsAskedAboutOnceItsTasksWaitedFifteenMinutes(t *testing.T) {
+	t.Parallel()
 	s, tasks := onHosts(t)
 	unreachableFor(t, &s, stretch, UnreachableAsk-time.Second)
 	if got := fleetQuestions(mustSnapshot(t, s)); len(got) != 0 {
@@ -138,6 +141,7 @@ func TestAnUnreachableHostIsAskedAboutOnceItsTasksWaitedFifteenMinutes(t *testin
 }
 
 func TestAnUnreachableHostWithNoTasksIsNotAsked(t *testing.T) {
+	t.Parallel()
 	s, _ := onHosts(t)
 	now := stretch
 	s.Now = func() time.Time { return now }
@@ -187,6 +191,7 @@ func stopped(t *testing.T, st records, tasks []Item) {
 }
 
 func TestEachAnswerToAFleetQuestionRunsOnce(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct {
 		answer string
 		check  func(*testing.T, records, []Item)
@@ -230,6 +235,7 @@ func TestEachAnswerToAFleetQuestionRunsOnce(t *testing.T) {
 }
 
 func TestAHostThatAnswersFirstResolvesItsQuestionAsReturned(t *testing.T) {
+	t.Parallel()
 	s, tasks := onHosts(t)
 	unreachableFor(t, &s, stretch, UnreachableAsk)
 	q := fleetQuestions(mustSnapshot(t, s))[0]
@@ -261,6 +267,7 @@ func TestAHostThatAnswersFirstResolvesItsQuestionAsReturned(t *testing.T) {
 }
 
 func TestTheReturnedNoteSaysWhatBecameOfATaskNoLongerThere(t *testing.T) {
+	t.Parallel()
 	s, tasks := onHosts(t)
 	unreachableFor(t, &s, stretch, UnreachableAsk)
 	call(t, s, op, Request{Op: "task-stop", ID: tasks[1].ID})
@@ -277,6 +284,7 @@ func TestTheReturnedNoteSaysWhatBecameOfATaskNoLongerThere(t *testing.T) {
 // answer leaves it, saying so, and the note on the host's return says its
 // dispatch is settled next.
 func TestAnAnswerLeavesATaskWhoseDispatchIsInFlight(t *testing.T) {
+	t.Parallel()
 	s, tasks := onHosts(t)
 	extra := newTask(t, s, tasks[0].Repo, tasks[0].Plan)
 	call(t, s, op, Request{Op: "claim", ID: extra.ID, Body: "devbox", State: "claude"})
@@ -300,6 +308,7 @@ func TestAnAnswerLeavesATaskWhoseDispatchIsInFlight(t *testing.T) {
 }
 
 func TestTheReturnedNoteSaysADispatchInFlightIsSettledNext(t *testing.T) {
+	t.Parallel()
 	s, tasks := onHosts(t)
 	extra := newTask(t, s, tasks[0].Repo, tasks[0].Plan)
 	call(t, s, op, Request{Op: "claim", ID: extra.ID, Body: "devbox", State: "claude"})
@@ -316,6 +325,7 @@ func TestTheReturnedNoteSaysADispatchInFlightIsSettledNext(t *testing.T) {
 // An answer's note names how many tasks it moved or stopped in its lead, and
 // lists them in the detail, however many there are.
 func TestAnAnswerNoteKeepsItsLeadShortForManyTasks(t *testing.T) {
+	t.Parallel()
 	var ids []string
 	for i := range 40 {
 		ids = append(ids, "t"+strconv.Itoa(100+i))

@@ -9,6 +9,7 @@ import (
 )
 
 func TestHarnessStateRoundTrips(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	at := time.Date(2026, 10, 25, 22, 0, 0, 0, time.UTC)
 	for _, want := range []HarnessState{
@@ -33,6 +34,7 @@ func TestHarnessStateRoundTrips(t *testing.T) {
 }
 
 func TestAnUnreadableStateFileIsUnknown(t *testing.T) {
+	t.Parallel()
 	cases := map[string]string{
 		"corrupt":       `{"state":"work`,
 		"not an object": `"working"`,
@@ -59,6 +61,7 @@ func TestAnUnreadableStateFileIsUnknown(t *testing.T) {
 }
 
 func TestWriteHarnessStateFailsWithoutItsRunDirectory(t *testing.T) {
+	t.Parallel()
 	if err := WriteHarnessState(filepath.Join(t.TempDir(), "gone"), HarnessState{State: StateWorking}); err == nil {
 		t.Error("wrote a state file into a missing run directory")
 	}

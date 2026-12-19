@@ -7,6 +7,7 @@ import (
 )
 
 func TestAPlannedPlanInPlanDeliveryKeepsOneAcceptanceTask(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo := gatedRepo(t, s, DeliveryPlan)
 	plan := newPlan(t, s, repo.ID, "")
@@ -30,6 +31,7 @@ func TestAPlannedPlanInPlanDeliveryKeepsOneAcceptanceTask(t *testing.T) {
 }
 
 func TestTaskDeliveryKeepsItsGraphRules(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo, plan := repoPlan(t, s)
 	taskAfter(t, s, repo.ID, plan.ID)
@@ -46,6 +48,7 @@ func TestTaskDeliveryKeepsItsGraphRules(t *testing.T) {
 }
 
 func TestRecordsFromBeforeTheFieldReadAsTaskDelivery(t *testing.T) {
+	t.Parallel()
 	s := Service{Store: openAt(t, fixtureDB(t)), Now: fixtureNow}
 	for _, kind := range []string{"repo", "plan"} {
 		items := call(t, s, op, Request{Op: "list", State: kind}).Items
@@ -66,6 +69,7 @@ func TestRecordsFromBeforeTheFieldReadAsTaskDelivery(t *testing.T) {
 }
 
 func TestDeliveryAndOtherCommandsKeepEachOthersFields(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	s.CheckAPIKey = keyCheck
 	repo := *call(t, s, op, Request{Op: "create", Item: Item{Kind: "repo", Title: "Demo", Slug: "owner/demo", Remote: "git@example.test:owner/demo.git", Requires: []string{"docker"}}}).Item

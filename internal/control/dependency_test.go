@@ -6,6 +6,7 @@ import (
 )
 
 func TestSatisfiesWaitsOutsideAPlanForItsDelivery(t *testing.T) {
+	t.Parallel()
 	integrated := Item{ID: "t2", Kind: "task", Plan: "p1", State: "done", Integrated: &TaskIntegration{Commit: sha('b')}}
 	for name, c := range map[string]struct {
 		dep, plan Item
@@ -40,6 +41,7 @@ func crossing(mode string) []Item {
 }
 
 func TestDependencyCyclesCountWhatPlanDeliveryInduces(t *testing.T) {
+	t.Parallel()
 	if got := DependencyCycles(crossing(DeliveryTask)); len(got) != 0 {
 		t.Fatalf("task delivery has no cycle: %v", got)
 	}
@@ -75,6 +77,7 @@ func crossPlans(t *testing.T, s Service, repo Item, mode string) (p, a, b, q, x 
 }
 
 func TestEditsAndWaitsRefuseACycleOnlyPlanDeliveryMakes(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo := gatedRepo(t, s, "")
 	_, a, _, _, x := crossPlans(t, s, repo, DeliveryTask)
@@ -105,6 +108,7 @@ func TestEditsAndWaitsRefuseACycleOnlyPlanDeliveryMakes(t *testing.T) {
 }
 
 func TestChangingToPlanDeliveryRefusesTheCycleItWouldMake(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo := gatedRepo(t, s, "")
 	p, a, _, _, x := crossPlans(t, s, repo, DeliveryTask)
@@ -116,6 +120,7 @@ func TestChangingToPlanDeliveryRefusesTheCycleItWouldMake(t *testing.T) {
 }
 
 func TestOutsideConsumersWaitForDeliveryWhileLocalOnesFollowIntegration(t *testing.T) {
+	t.Parallel()
 	d := newDelivering(t)
 	q := newPlan(t, d.s, d.repo.ID, DeliveryTask)
 	x := taskAfter(t, d.s, d.repo.ID, q.ID, d.one.ID)
@@ -155,6 +160,7 @@ func TestOutsideConsumersWaitForDeliveryWhileLocalOnesFollowIntegration(t *testi
 }
 
 func TestAPlanViewCarriesThePlanOfAnIntegratedDependency(t *testing.T) {
+	t.Parallel()
 	d := newDelivering(t)
 	q := newPlan(t, d.s, d.repo.ID, DeliveryTask)
 	x := taskAfter(t, d.s, d.repo.ID, q.ID, d.one.ID)

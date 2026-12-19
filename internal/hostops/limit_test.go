@@ -10,6 +10,7 @@ import (
 )
 
 func TestClaudeLimitStatus(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, agents, marker, state string
 		dead                        bool

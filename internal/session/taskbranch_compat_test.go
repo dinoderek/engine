@@ -9,6 +9,7 @@ import (
 )
 
 func TestUnrecordedResumeUsesTheExistingNamingRules(t *testing.T) {
+	t.Parallel()
 	remote := newRemote(t, "main")
 	tip := remote.commit(t, "main", "base", "base", 0o644)
 	for _, tc := range []struct{ mark, want string }{
@@ -32,6 +33,7 @@ func TestUnrecordedResumeUsesTheExistingNamingRules(t *testing.T) {
 }
 
 func TestTaskRollbackRunsReleaseOnlyForTheOriginalCheckoutAndTip(t *testing.T) {
+	t.Parallel()
 	remote := newRemote(t, "main")
 	previous := remote.commit(t, "main", "base", "base", 0o644)
 	remote.commit(t, "main", "change", "change", 0o644)
@@ -78,6 +80,7 @@ func taskRollback(t *testing.T, remote remoteFixture, previous, tc string) {
 }
 
 func TestTaskRollbackKeepsASecondCheckoutOnTheSameBranch(t *testing.T) {
+	t.Parallel()
 	remote := newRemote(t, "main")
 	remote.commit(t, "main", "base", "base", 0o644)
 	r := remote.repos(t)

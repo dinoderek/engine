@@ -80,6 +80,7 @@ func keyedRequest(key string) SpawnRequest {
 // A key this host cannot run refuses the spawn before anything changes,
 // naming the host and the key.
 func TestSpawnKeyedRefusals(t *testing.T) {
+	t.Parallel()
 	enrolled := func(t *testing.T, h home) { keyedHome(t, h) }
 	cases := []spawnRefusal{
 		{name: "undeclared", req: keyedRequest("nope"), setup: enrolled, want: `host mac cannot run a session on api key "nope": api key "nope" is not declared`},

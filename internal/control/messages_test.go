@@ -3,6 +3,7 @@ package control
 import "testing"
 
 func TestOperatorInboxAcknowledgementReplyAndResolution(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo, plan := repoPlan(t, s)
 	task := newTask(t, s, repo.ID, plan.ID)

@@ -6,6 +6,7 @@ import (
 )
 
 func TestARepositoryEditChangesOnlyItsRequires(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo, _ := repoPlan(t, s)
 	edited := call(t, s, op, Request{Op: "edit", ID: repo.ID, Version: repo.Version, Item: Item{Requires: []string{"ios"}}}).Item
@@ -26,6 +27,7 @@ func TestARepositoryEditChangesOnlyItsRequires(t *testing.T) {
 }
 
 func TestRequiresAreTheRepositorysThenTheTasksEachOnce(t *testing.T) {
+	t.Parallel()
 	cases := []struct{ repo, task, want []string }{
 		{nil, nil, nil},
 		{[]string{"ios"}, nil, []string{"ios"}},

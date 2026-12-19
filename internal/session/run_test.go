@@ -11,6 +11,7 @@ import (
 )
 
 func TestRunCommandWithinReturnsOutputInTime(t *testing.T) {
+	t.Parallel()
 	run := RunCommandWithin(10 * time.Second)
 	out, err := run(t.TempDir(), []string{"ENGINE_TEST=hello"}, "sh", "-c", `printf %s "$ENGINE_TEST"; exit 2`)
 	if out != "hello" || err == nil {
@@ -19,6 +20,7 @@ func TestRunCommandWithinReturnsOutputInTime(t *testing.T) {
 }
 
 func TestRunCommandWithinKillsAProcessPastItsDeadline(t *testing.T) {
+	t.Parallel()
 	run := RunCommandWithin(200 * time.Millisecond)
 	began := time.Now()
 	// A child that outlives the shell still holds the pipe; the call must not

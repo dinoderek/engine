@@ -23,9 +23,8 @@ const CheckTimeout = 4 * time.Minute
 const checkPoll = 5 * time.Second
 
 // checkTmp is where the session writes and reads its marker: /tmp itself,
-// not os.TempDir, because the launch line allows reads in /tmp only. Tests
-// replace it.
-var checkTmp = "/tmp"
+// not os.TempDir, because the launch line allows reads in /tmp only.
+const checkTmp = "/tmp"
 
 // stallLines is how much of a stalled screen the check prints.
 const stallLines = 20
@@ -126,7 +125,11 @@ func Check(d Deps, harnessName string, out io.Writer) (CheckResult, error) {
 		}
 	}
 	// A marker left by anyone else must not read as this session's.
-	marker := filepath.Join(checkTmp, "engine-"+runID)
+	tmp := d.CheckTmp
+	if tmp == "" {
+		tmp = checkTmp
+	}
+	marker := filepath.Join(tmp, "engine-"+runID)
 	if err := os.Remove(marker); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return CheckResult{}, err
 	}

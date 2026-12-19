@@ -10,6 +10,7 @@ import (
 )
 
 func TestTaskNameAndBranch(t *testing.T) {
+	t.Parallel()
 	repo := mustRepo(t, "dinoderek/engine")
 	if got := TaskName(repo, 412); got != "engine-412" {
 		t.Errorf("TaskName = %q", got)
@@ -64,6 +65,7 @@ func worktreeFixture(t *testing.T, withDev bool, mode os.FileMode) (Repos, Clone
 }
 
 func TestCreateWorktreeWithTheReposOwnCommand(t *testing.T) {
+	t.Parallel()
 	r, clone, f, wt := worktreeFixture(t, true, 0o755)
 	got, err := r.CreateWorktree(clone, 7, false, "")
 	if err != nil {
@@ -100,6 +102,7 @@ func TestCreateWorktreeWithTheReposOwnCommand(t *testing.T) {
 }
 
 func TestCreateWorktreeProbesWithProbeWhenSet(t *testing.T) {
+	t.Parallel()
 	r, clone, f, wt := worktreeFixture(t, true, 0o755)
 	var probed []string
 	// A dev that never answers: the probe gives up with no usage.
@@ -123,6 +126,7 @@ func TestCreateWorktreeProbesWithProbeWhenSet(t *testing.T) {
 const devUsage = "usage: ./dev <verb>\n\n  worktree create <branch>     new branch and worktree\n"
 
 func TestCreateWorktreeFallsBackToGitWhenTheReposDevHasNoWorktreeVerb(t *testing.T) {
+	t.Parallel()
 	r, clone, f, wt := worktreeFixture(t, true, 0o755)
 	// A repo's own unrelated ./dev, here an argparse script with other verbs.
 	f.replies[3].out = "usage: ./dev [-h] {test,docs} ...\n./dev: error: the following arguments are required: command\n"
@@ -140,6 +144,7 @@ func TestCreateWorktreeFallsBackToGitWhenTheReposDevHasNoWorktreeVerb(t *testing
 }
 
 func TestCreateWorktreeFallsBackToGit(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name    string
 		withDev bool
@@ -167,6 +172,7 @@ func TestCreateWorktreeFallsBackToGit(t *testing.T) {
 }
 
 func TestCreateWorktreeRefusals(t *testing.T) {
+	t.Parallel()
 	repo := mustRepo(t, "o/r")
 	tests := []struct {
 		name    string
@@ -207,6 +213,7 @@ func TestCreateWorktreeRefusals(t *testing.T) {
 }
 
 func TestCreateWorktreeFailsWhenTheCommandMakesNone(t *testing.T) {
+	t.Parallel()
 	repo := mustRepo(t, "o/r")
 	f := &gitFake{replies: []reply{{key: "rev-parse --verify", err: errBoom}}}
 	r := newRepos(t, f)
@@ -221,6 +228,7 @@ func TestCreateWorktreeFailsWhenTheCommandMakesNone(t *testing.T) {
 }
 
 func TestCreateWorktreeFailsWhenTheLockCannotBeTaken(t *testing.T) {
+	t.Parallel()
 	f := &gitFake{}
 	r := newRepos(t, f)
 	blocker := filepath.Join(r.Home, "file")
@@ -234,6 +242,7 @@ func TestCreateWorktreeFailsWhenTheLockCannotBeTaken(t *testing.T) {
 }
 
 func TestCreateWorktreeOnResumeOpensOnOriginsBranch(t *testing.T) {
+	t.Parallel()
 	for _, withDev := range []bool{false, true} {
 		r, clone, f, wt := worktreeFixture(t, withDev, 0o755)
 		// Origin has the branch, and the worktree opens at its tip.
@@ -256,6 +265,7 @@ func TestCreateWorktreeOnResumeOpensOnOriginsBranch(t *testing.T) {
 }
 
 func TestCreateWorktreeOnResumeFailsWhenTheBranchCannotBeSet(t *testing.T) {
+	t.Parallel()
 	r, clone, f, _ := worktreeFixture(t, false, 0)
 	f.replies = append([]reply{{key: "branch --force", err: errBoom}, {key: "refs/remotes/origin/engine/r-7", out: "abc"}}, f.replies...)
 	_, err := r.CreateWorktree(clone, 7, true, "")
@@ -269,6 +279,7 @@ func TestCreateWorktreeOnResumeFailsWhenTheBranchCannotBeSet(t *testing.T) {
 }
 
 func TestCreateWorktreeOnResumeFailsWhenTheReposCommandMovesTheBranch(t *testing.T) {
+	t.Parallel()
 	r, clone, f, _ := worktreeFixture(t, true, 0o755)
 	// The repo's command made the branch anew from the default branch.
 	f.replies = append([]reply{{key: "refs/remotes/origin/engine/r-7", out: "abc"}, {key: "rev-parse HEAD", out: "main-tip\n"}}, f.replies...)
@@ -278,6 +289,7 @@ func TestCreateWorktreeOnResumeFailsWhenTheReposCommandMovesTheBranch(t *testing
 }
 
 func TestCreateWorktreeOnResumeAdoptsALeftWorktree(t *testing.T) {
+	t.Parallel()
 	repo := mustRepo(t, "o/r")
 	originTip := []reply{{key: "refs/remotes/origin/engine/r-7", out: "abc"}}
 	tests := []adoption{
@@ -358,6 +370,7 @@ func checkAdoption(t *testing.T, f *gitFake, tt adoption, got Worktree, err erro
 // which tears down what create provisioned, then removes what git still
 // lists; a release that fails is the error.
 func TestRemoveWorktreeRunsTheReposRelease(t *testing.T) {
+	t.Parallel()
 	for _, fail := range []bool{false, true} {
 		r, clone, f, wt := worktreeFixture(t, true, 0o755)
 		script := filepath.Join(clone.Path, "dev")

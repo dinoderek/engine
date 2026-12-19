@@ -48,6 +48,7 @@ func (e *explaining) QueryRowContext(ctx context.Context, query string, args ...
 // selects by a key, a state or a reply scans a table, or a correlated
 // subquery does, as when a query cannot use the index its rows need.
 func TestEveryScopedAccessorIsAnIndexedQuery(t *testing.T) {
+	t.Parallel()
 	store := openAt(t, fixtureDB(t))
 	e := &explaining{t: t, db: store.readers}
 	tx := &Tx{ctx: context.Background(), q: e}

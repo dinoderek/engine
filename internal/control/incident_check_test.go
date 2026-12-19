@@ -9,6 +9,7 @@ import (
 )
 
 func TestOnlyTheCoordinatorRunsTheIncidentOperations(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	task, worker, at := running(t, s)
 	inc := opened(t, s, task.ID, at.ID).Incident
@@ -26,6 +27,7 @@ func TestOnlyTheCoordinatorRunsTheIncidentOperations(t *testing.T) {
 }
 
 func TestIncidentOperationsRefuseWhatTheyCannotRecord(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	task, _, at := running(t, s)
 	inc := opened(t, s, task.ID, at.ID).Incident
@@ -106,6 +108,7 @@ func TestIncidentOperationsRefuseWhatTheyCannotRecord(t *testing.T) {
 }
 
 func TestARepeatedObservationKeepsOnlyTheNewestReferences(t *testing.T) {
+	t.Parallel()
 	old := RecoveryEvidence{Summary: "first", Refs: make([]string, maxRefs)}
 	for i := range old.Refs {
 		old.Refs[i] = string(rune('a' + i))
@@ -119,6 +122,7 @@ func TestARepeatedObservationKeepsOnlyTheNewestReferences(t *testing.T) {
 // A current database made before the incident tables were added gets them
 // on open.
 func TestOpenAddsTheIncidentTablesAMadeDatabaseLacks(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "db")
 	s := openAt(t, path)
 	if _, err := s.writer.Exec("DROP TABLE incidents; DROP TABLE recovery_budgets;"); err != nil {
@@ -140,6 +144,7 @@ func TestOpenAddsTheIncidentTablesAMadeDatabaseLacks(t *testing.T) {
 // The unique indexes refuse a second open incident under one key, or a second
 // action in flight on one target, instead of replacing the first.
 func TestAConflictingIncidentFailsItsWriteAndKeepsTheFirst(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	task, _, at := running(t, s)
 	first := opened(t, s, task.ID, at.ID).Incident
@@ -160,6 +165,7 @@ func TestAConflictingIncidentFailsItsWriteAndKeepsTheFirst(t *testing.T) {
 
 // An incident records at most maxEntries rounds and as many actions.
 func TestAnIncidentsRoundsAndActionsAreBounded(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	task, _, at := running(t, s)
 	inc := opened(t, s, task.ID, at.ID).Incident

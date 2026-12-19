@@ -10,6 +10,7 @@ import (
 )
 
 func TestTelegramMigrationAndDurableState(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	_, plan := repoPlan(t, s)
 	call(t, s, op, Request{Op: "say", ID: plan.ID, Body: "kept"})
@@ -54,6 +55,7 @@ func TestTelegramMigrationAndDurableState(t *testing.T) {
 }
 
 func TestTelegramRecordsStayOutsideCommandRecords(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	if err := s.Store.SaveTelegram([]TelegramDelivery{{Update: 7, Text: "private"}}, 0, time.Time{}); err != nil {
 		t.Fatal(err)

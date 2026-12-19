@@ -35,6 +35,7 @@ func seededReviews(t *testing.T) (Service, Item, Item, Actor, time.Time) {
 }
 
 func TestTheMetricsReadMatchesTheModuleOverTheStore(t *testing.T) {
+	t.Parallel()
 	s, task, other, a, asked := seededReviews(t)
 	got := call(t, s, op, Request{Op: "review-metrics"}).Metrics
 	var tasks []TaskReviews

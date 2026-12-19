@@ -61,6 +61,7 @@ func names(a Archived) []string {
 }
 
 func TestArchiveSendsTheRunsFilesCompressedAndNeverItsCredentials(t *testing.T) {
+	t.Parallel()
 	r := newArchiveRig(t, "")
 	got, err := Archive(r.d, ArchiveRequest{RunID: "r-7-a"})
 	if err != nil {
@@ -84,6 +85,7 @@ func TestArchiveSendsTheRunsFilesCompressedAndNeverItsCredentials(t *testing.T) 
 }
 
 func TestArchiveOfAKeyedRunSkipsItsPaneLogAndTranscripts(t *testing.T) {
+	t.Parallel()
 	r := newArchiveRig(t, "team")
 	got, err := Archive(r.d, ArchiveRequest{RunID: "r-7-a", Summary: true})
 	if err != nil {
@@ -100,6 +102,7 @@ func TestArchiveOfAKeyedRunSkipsItsPaneLogAndTranscripts(t *testing.T) {
 }
 
 func TestArchiveSummaryReadsGateLanesAndReviewers(t *testing.T) {
+	t.Parallel()
 	r := newArchiveRig(t, "")
 	got, err := Archive(r.d, ArchiveRequest{RunID: "r-7-a", Summary: true})
 	if err != nil {
@@ -119,6 +122,7 @@ func TestArchiveSummaryReadsGateLanesAndReviewers(t *testing.T) {
 }
 
 func TestArchiveSaysWhatItCouldNotRead(t *testing.T) {
+	t.Parallel()
 	r := newArchiveRig(t, "")
 	if err := os.Remove(r.trans); err != nil {
 		t.Fatal(err)
@@ -139,6 +143,7 @@ func TestArchiveSaysWhatItCouldNotRead(t *testing.T) {
 }
 
 func TestArchiveSkipsAFileTooLarge(t *testing.T) {
+	t.Parallel()
 	r := newArchiveRig(t, "")
 	f, err := os.Create(filepath.Join(r.dir, session.PaneLog))
 	if err != nil {
@@ -155,6 +160,7 @@ func TestArchiveSkipsAFileTooLarge(t *testing.T) {
 }
 
 func TestArchiveRefusesAnUnknownRun(t *testing.T) {
+	t.Parallel()
 	h := newHome(t, "mac")
 	for _, id := range []string{"../x", "r-9-none"} {
 		if _, err := Archive(Deps{Home: h.dir}, ArchiveRequest{RunID: id}); !isRefusal(err) {
@@ -164,6 +170,7 @@ func TestArchiveRefusesAnUnknownRun(t *testing.T) {
 }
 
 func TestArchiveOpParsesItsFlags(t *testing.T) {
+	t.Parallel()
 	r := newArchiveRig(t, "")
 	var out, errOut bytes.Buffer
 	code := Main([]string{"archive", "--json", "--run-id", "r-7-a", "--summary"}, r.d, nil, &out, &errOut)
@@ -173,6 +180,7 @@ func TestArchiveOpParsesItsFlags(t *testing.T) {
 }
 
 func TestParseGateSummary(t *testing.T) {
+	t.Parallel()
 	for name, text := range map[string]string{
 		"no start":   "- PASS unit (1.0s)\n",
 		"bad start":  "Run started: yesterday\n- PASS unit (1.0s)\n",
@@ -186,6 +194,7 @@ func TestParseGateSummary(t *testing.T) {
 }
 
 func TestReadSubagentsWithoutAReader(t *testing.T) {
+	t.Parallel()
 	d := Deps{Harnesses: harness.NewAdapters(noReader{&harnesstest.Fake{Called: "plain"}})}
 	if _, err := readSubagents(d, "plain", "/t.jsonl"); err == nil || !strings.Contains(err.Error(), "reads no subagents") {
 		t.Errorf("err %v", err)
@@ -209,6 +218,7 @@ func skippedHas(a Archived, prefix string) bool {
 }
 
 func TestArchiveNeverSendsTheRunsCredentials(t *testing.T) {
+	t.Parallel()
 	cases := map[string]func(t *testing.T, r archiveRig){
 		"a symbolic link": func(t *testing.T, r archiveRig) {
 			if err := os.Symlink(filepath.Join(r.dir, "server-token"), filepath.Join(r.dir, session.QuotaFile)); err != nil {
@@ -257,6 +267,7 @@ func TestArchiveNeverSendsTheRunsCredentials(t *testing.T) {
 }
 
 func TestArchiveFailsClosedOnAKeyedRun(t *testing.T) {
+	t.Parallel()
 	for name, req := range map[string]ArchiveRequest{"run.json unreadable": {RunID: "r-7-a"}, "keyed by the server": {RunID: "r-7-a", Keyed: true}} {
 		t.Run(name, func(t *testing.T) {
 			r := newArchiveRig(t, "")
@@ -275,6 +286,7 @@ func TestArchiveFailsClosedOnAKeyedRun(t *testing.T) {
 }
 
 func TestArchiveBoundsItsReplyAndItsResults(t *testing.T) {
+	t.Parallel()
 	r := newArchiveRig(t, "")
 	for i := range maxResultFiles + 50 {
 		write(t, filepath.Join(r.d.Home, "wt", GateResults, fmt.Sprintf("lane-%03d.txt", i)), "x\n", 0o644)
@@ -295,6 +307,7 @@ func TestArchiveBoundsItsReplyAndItsResults(t *testing.T) {
 }
 
 func TestReviewersAreNamedOrPromptedInReviewMode(t *testing.T) {
+	t.Parallel()
 	got := reviewersOf([]harness.Subagent{{ID: "1", Name: "Scoped review"}, {ID: "2", Name: "Check", Prompt: "You are a reviewer in the build skill's `review` mode."},
 		{ID: "3", Name: "Explore the store", Prompt: "Find the store."}, {ID: "4", Name: "Preview the dashboard"}})
 	if len(got) != 2 || got[0].ID != "1" || got[1].ID != "2" {
@@ -303,6 +316,7 @@ func TestReviewersAreNamedOrPromptedInReviewMode(t *testing.T) {
 }
 
 func TestIsNoRun(t *testing.T) {
+	t.Parallel()
 	h := newHome(t, "mac")
 	_, err := Archive(Deps{Home: h.dir}, ArchiveRequest{RunID: "r-9-none"})
 	if !IsNoRun(err) || IsNoRun(errors.New("no run")) {
@@ -311,6 +325,7 @@ func TestIsNoRun(t *testing.T) {
 }
 
 func TestArchiveStopsAResultsWalkOfManyDirectories(t *testing.T) {
+	t.Parallel()
 	r := newArchiveRig(t, "")
 	for i := range maxResultFiles + 50 {
 		if err := os.MkdirAll(filepath.Join(r.d.Home, "wt", GateResults, fmt.Sprintf("d-%03d", i)), 0o755); err != nil {

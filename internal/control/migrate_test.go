@@ -62,6 +62,7 @@ func migrateFrom(t *testing.T, version int) {
 }
 
 func TestMigrationTellsTheLockHolderEvenWhenIdle(t *testing.T) {
+	t.Parallel()
 	st := newRecords()
 	st.Items["t1"] = Item{ID: "t1", Kind: "task", State: "todo", Attempt: "a2"}
 	st.Attempts["a2"] = Attempt{ID: "a2", Item: "t1", State: "ended"}
@@ -73,6 +74,7 @@ func TestMigrationTellsTheLockHolderEvenWhenIdle(t *testing.T) {
 }
 
 func TestMigrationKeepsStartedAttemptsWithoutABranch(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	_, at := dispatching(t, s)
 	launched(t, s, at.ID)
@@ -87,6 +89,7 @@ func TestMigrationKeepsStartedAttemptsWithoutABranch(t *testing.T) {
 }
 
 func TestMigrationQueuesOnlyUnfinishedTasks(t *testing.T) {
+	t.Parallel()
 	st := newRecords()
 	st.Items["t1"] = Item{ID: "t1", Kind: "task", State: "failed", Attempt: "a2"}
 	st.Attempts["a2"] = Attempt{ID: "a2", Item: "t1", State: "ended"}

@@ -31,6 +31,7 @@ func landTask(t *testing.T, s *Store, task, kind string, done bool) {
 }
 
 func TestAMergeOrIntegrationThatFinishesATaskMakesItsGitHubFetchDueOnce(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo, plan := repoPlan(t, s)
 	merged, integrated, accepted := newTask(t, s, repo.ID, plan.ID), newTask(t, s, repo.ID, plan.ID), newTask(t, s, repo.ID, plan.ID)
@@ -65,6 +66,7 @@ func TestAMergeOrIntegrationThatFinishesATaskMakesItsGitHubFetchDueOnce(t *testi
 }
 
 func TestAFailedGitHubFetchIsLoggedAndRetriedLaterUntilAbandoned(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo, plan := repoPlan(t, s)
 	task := newTask(t, s, repo.ID, plan.ID)
@@ -96,6 +98,7 @@ func TestAFailedGitHubFetchIsLoggedAndRetriedLaterUntilAbandoned(t *testing.T) {
 }
 
 func TestAFetchWithAnEventGitHubCannotGiveIsAFailure(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo, plan := repoPlan(t, s)
 	task := newTask(t, s, repo.ID, plan.ID)

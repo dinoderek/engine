@@ -11,6 +11,7 @@ import (
 // plugin, exactly, with the binary hosts.toml pins; a host with no pinned
 // binary is an error naming the missing bin.
 func TestPluginUpdateCommands(t *testing.T) {
+	t.Parallel()
 	h := hosts.Host{Name: "mac", Bin: map[string]string{Name: "~/.local/bin/codex"}}
 	got, err := Adapter{}.Setup().PluginUpdate(h, boxHome)
 	want := []string{boxCodex + " plugin marketplace upgrade engine", boxCodex + " plugin add engine@engine"}

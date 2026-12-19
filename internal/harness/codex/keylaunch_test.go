@@ -40,6 +40,7 @@ func keyHome(t *testing.T) (Adapter, string) {
 // The window drops every inherited OpenAI and Codex variable, then runs
 // Codex in the key home.
 func TestKeyedEnvDropsInheritedLogins(t *testing.T) {
+	t.Parallel()
 	a, home := keyHome(t)
 	l := a.KeySession("r-7", "k")
 	envs := l.Env(false)
@@ -67,6 +68,7 @@ func TestKeyedEnvDropsInheritedLogins(t *testing.T) {
 func sortStrings(s []string) []string { slices.Sort(s); return s }
 
 func TestKeyLaunchChecksExplicitRouteOptions(t *testing.T) {
+	t.Parallel()
 	a, _ := keyHome(t)
 	cases := map[string]string{
 		`codex --oss`:                         "--oss",
@@ -88,6 +90,7 @@ func TestKeyLaunchChecksExplicitRouteOptions(t *testing.T) {
 // one does, and its arguments hold no key; an unkeyed session's launch is
 // as before.
 func TestKeyedArgsAndJoin(t *testing.T) {
+	t.Parallel()
 	a, _ := keyHome(t)
 	l := a.KeySession("r-7", "k")
 	if joined, warning := l.Join("codex", "codex"); joined || warning != "" {
@@ -112,6 +115,7 @@ func TestKeyedArgsAndJoin(t *testing.T) {
 // and the clone writable, as for an unkeyed session. Either launcher's
 // release deletes it and keeps the login.
 func TestKeyedTrustAndRelease(t *testing.T) {
+	t.Parallel()
 	a, home := keyHome(t)
 	clone, dir := t.TempDir(), t.TempDir()
 	l := a.KeySession("r-7", "k")
@@ -145,6 +149,7 @@ func TestKeyedTrustAndRelease(t *testing.T) {
 // exhausted quota leaves it as its hooks say; an unkeyed run beside it
 // reads engine's and the host's homes, and is limited.
 func TestKeyedRunObservation(t *testing.T) {
+	t.Parallel()
 	home := t.TempDir()
 	bin := filepath.Join(home, "bin", "codex")
 	write(t, bin, "#!/bin/sh\n", 0o755)

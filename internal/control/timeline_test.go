@@ -88,6 +88,7 @@ func derive(t *testing.T, s *Store, task string) int {
 }
 
 func TestDerivingATimelineTwiceOrAfterARestartStoresNothingMore(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	task, _ := timelineFixture(t, s)
 	// Every event but the limit spell, which the pass that saw it end stored.
@@ -115,6 +116,7 @@ func line(e TimelineEvent) string {
 }
 
 func TestATimelineReadsEverySourceInOrderWithItsPhases(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	task, _ := timelineFixture(t, s)
 	edit(t, s.Store, func(tx *Tx) {
@@ -155,6 +157,7 @@ func TestATimelineReadsEverySourceInOrderWithItsPhases(t *testing.T) {
 }
 
 func TestAnUnstoredTimelineReadsFromTheRecordsWithItsOpenSpans(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	task, _ := timelineFixture(t, s)
 	edit(t, s.Store, func(tx *Tx) {
@@ -193,6 +196,7 @@ func TestAnUnstoredTimelineReadsFromTheRecordsWithItsOpenSpans(t *testing.T) {
 }
 
 func TestAnAppendedEventIsStoredOnceAndNeverChanged(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	e := TimelineEvent{Task: "t9", Source: "audit", SourceID: "head", At: minute(1), Kind: "audit", Detail: "first"}
 	edit(t, s.Store, func(tx *Tx) {
@@ -225,6 +229,7 @@ func TestAnAppendedEventIsStoredOnceAndNeverChanged(t *testing.T) {
 }
 
 func TestTheTimelineReadIsScopedLikeTheTasksOtherReads(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo, plan := repoPlan(t, s)
 	task, _, _ := inReview(t, s, repo, plan)
@@ -238,6 +243,7 @@ func TestTheTimelineReadIsScopedLikeTheTasksOtherReads(t *testing.T) {
 }
 
 func TestAWorkerReadsNoUpdateTextItCouldNotReadOnADependencysTimeline(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	task, _ := timelineFixture(t, s)
 	derive(t, s.Store, task.ID) // stored events are scoped as derived ones are
@@ -268,6 +274,7 @@ func TestAWorkerReadsNoUpdateTextItCouldNotReadOnADependencysTimeline(t *testing
 }
 
 func TestTimelinesSurviveAYearOfRetention(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	task, _ := timelineFixture(t, s)
 	derive(t, s.Store, task.ID)
@@ -280,6 +287,7 @@ func TestTimelinesSurviveAYearOfRetention(t *testing.T) {
 }
 
 func TestAnOutageEndsIdleSpellsAtTheLastPass(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	task, _ := timelineFixture(t, s)
 	edit(t, s.Store, func(tx *Tx) {

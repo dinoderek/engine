@@ -16,6 +16,7 @@ func (d *delivering) queueEntry(t *testing.T, task string) (e QueueEntry, ok boo
 // The final request joins its repository's merge queue, and the repository
 // queue's read shows the turn; a repeat keeps the one entry.
 func TestTheFinalRequestJoinsTheMergeQueue(t *testing.T) {
+	t.Parallel()
 	d := newDelivering(t)
 	a, req := d.requested(t)
 	e, ok := d.queueEntry(t, d.acc.ID)
@@ -38,6 +39,7 @@ func TestTheFinalRequestJoinsTheMergeQueue(t *testing.T) {
 // queue: an integration of a new tip, rework, the turn's release or lapse,
 // and a refusal.
 func TestAnEndedFinalRequestLeavesTheMergeQueue(t *testing.T) {
+	t.Parallel()
 	sync := fullGate('d')
 	sync.Base, sync.Form = sha('c'), FormSync
 	for name, end := range map[string]func(*testing.T, *delivering, Actor, Update){
@@ -80,6 +82,7 @@ func TestAnEndedFinalRequestLeavesTheMergeQueue(t *testing.T) {
 // A refusal's notice reaches the operator, once; a red check's tells only
 // the executor.
 func TestAFinalRefusalTellsTheOperatorWhenItSaysTo(t *testing.T) {
+	t.Parallel()
 	d := newDelivering(t)
 	_, req := d.requested(t)
 	notice := NoticeOf(NoticeGeneric, finalPR+" left the merge queue.", "the PR is closed", "")
@@ -111,6 +114,7 @@ func operatorUpdates(t *testing.T, d *delivering) []Update {
 // A final PR merged at another head is recorded for the operator once,
 // never as a delivery, and releases the turn; after a delivery it is no-op.
 func TestAMergeOutsideIsRecordedOnceAndNeverDelivers(t *testing.T) {
+	t.Parallel()
 	d := newDelivering(t)
 	_, req := d.requested(t)
 	for range 2 {
@@ -139,6 +143,7 @@ func TestAMergeOutsideIsRecordedOnceAndNeverDelivers(t *testing.T) {
 // the branch's deletion once, and says so on the plan once both are done,
 // keeping the rollback.
 func TestTheCleanupAfterADeliveryIsRecordedOnce(t *testing.T) {
+	t.Parallel()
 	d := newDelivering(t)
 	_, req := d.requested(t)
 	wantStatus(t, d.s.RecordTaskReleased(d.one.ID), 409) // not delivered yet
@@ -179,6 +184,7 @@ func TestTheCleanupAfterADeliveryIsRecordedOnce(t *testing.T) {
 
 // A refusal that is not the plan's to repair carries its own advice.
 func TestAFinalRefusalCarriesItsAdvice(t *testing.T) {
+	t.Parallel()
 	d := newDelivering(t)
 	_, req := d.requested(t)
 	if err := d.s.RecordFinalRefused(d.acc.ID, req.ID, "host devbox is unreachable", "Wait for the host, then request again.", Parts{}); err != nil {
@@ -192,6 +198,7 @@ func TestAFinalRefusalCarriesItsAdvice(t *testing.T) {
 // A final request in refresh is bounded by its finalisation turn, which
 // final-extend extends; merge-extend refuses it.
 func TestMergeExtendRefusesAFinalRequest(t *testing.T) {
+	t.Parallel()
 	d := newDelivering(t)
 	a, _ := d.requested(t)
 	if err := d.s.Store.Write(t.Context(), func(tx *Tx) error {

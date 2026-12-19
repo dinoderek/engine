@@ -41,6 +41,7 @@ func appendLine(line string) func([]byte) ([]byte, error) {
 // on its own read, is waited for: engine's edit lands on what it wrote, and
 // is not overwritten by it.
 func TestEditFileWaitsForTheLockHolder(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), ".claude.json")
 	writeFile(t, path, "a\n")
 	if err := os.Mkdir(path+".lock", 0o700); err != nil {
@@ -72,6 +73,7 @@ func TestEditFileWaitsForTheLockHolder(t *testing.T) {
 // A lock older than lockStale is a dead holder's, which engine takes over;
 // a live one held past lockWait fails the edit and leaves the file alone.
 func TestEditFileTakesOverAStaleLockAndGivesUpOnAHeldOne(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "f")
 	writeFile(t, path, "a\n")
 	if err := os.Mkdir(path+".lock", 0o700); err != nil {
@@ -108,6 +110,7 @@ func TestEditFileTakesOverAStaleLockAndGivesUpOnAHeldOne(t *testing.T) {
 
 // The lock is released whatever the edit does.
 func TestEditFileReleasesTheLock(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "f")
 	edits := []func([]byte) ([]byte, error){
 		appendLine("b"),
@@ -125,6 +128,7 @@ func TestEditFileReleasesTheLock(t *testing.T) {
 // A file in a missing folder is shared by nobody: an edit that leaves it
 // missing needs no lock, and one that would write it fails on the lock.
 func TestEditFileInAMissingFolder(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "none", "f")
 	if err := EditFile(path, nil, func([]byte) ([]byte, error) { return nil, nil }); err != nil {
 		t.Errorf("no-op: %v", err)
@@ -139,6 +143,7 @@ func TestEditFileInAMissingFolder(t *testing.T) {
 
 // Concurrent edits, as two spawns on one host make, each keep the others'.
 func TestConcurrentEditsKeepEveryChange(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "f")
 	const writers = 8
 	var wg sync.WaitGroup

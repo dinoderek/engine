@@ -25,6 +25,7 @@ func runningKeyed(t *testing.T) (Service, Response) {
 }
 
 func TestKeyedMovesRejectBeforeEndingTheAttempt(t *testing.T) {
+	t.Parallel()
 	s, started := runningKeyed(t)
 	f := readFleet()
 	f.Hosts[1].Unreachable = ""
@@ -61,6 +62,7 @@ func TestKeyedMovesRejectBeforeEndingTheAttempt(t *testing.T) {
 }
 
 func TestStoppedKeyedTaskResumesWithItsSnapshotAfterACardEdit(t *testing.T) {
+	t.Parallel()
 	s, started := runningKeyed(t)
 	id := started.Item.ID
 	stopped := call(t, s, op, Request{Op: "task-stop", ID: id}).Item
@@ -73,6 +75,7 @@ func TestStoppedKeyedTaskResumesWithItsSnapshotAfterACardEdit(t *testing.T) {
 }
 
 func TestKeyedLimitNeitherSetsNorLiftsASubscriptionLimit(t *testing.T) {
+	t.Parallel()
 	at := Attempt{ID: "a1", State: "ended", APIKeyName: "k", Limited: true, Ended: readFleet().At}
 	wrote := func(string) bool { return true }
 	if _, ok := harnessLimit(wrote, "devbox", "codex", []Attempt{at}); ok {
@@ -87,6 +90,7 @@ func TestKeyedLimitNeitherSetsNorLiftsASubscriptionLimit(t *testing.T) {
 }
 
 func TestAGroupedSubscriptionMoveLeavesKeyedLaunchesEligible(t *testing.T) {
+	t.Parallel()
 	s, tasks := onClaude(t)
 	st := mustSnapshot(t, s)
 	keyed := st.Items[tasks[4].ID].Attempt

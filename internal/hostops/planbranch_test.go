@@ -137,6 +137,7 @@ func wantBranched(t *testing.T, got Branched, err error, code, tip string) {
 }
 
 func TestPlanBranchCreatesReadsAndResumesAnInterruptedCreation(t *testing.T) {
+	t.Parallel()
 	p := newPlanRemote(t)
 	got, err := p.branch("")
 	wantBranched(t, got, err, BranchMissing, "")
@@ -154,6 +155,7 @@ func TestPlanBranchCreatesReadsAndResumesAnInterruptedCreation(t *testing.T) {
 // A read reports origin's default branch's commit, which a creation takes
 // as its verified base, whether or not the plan's branch exists.
 func TestPlanBranchReadReportsTheDefaultBranchsCommit(t *testing.T) {
+	t.Parallel()
 	p := newPlanRemote(t)
 	if got, err := p.branch(""); err != nil || got.Default != p.main {
 		t.Fatalf("missing: got %+v, %v; want default %s", got, err, p.main)
@@ -166,6 +168,7 @@ func TestPlanBranchReadReportsTheDefaultBranchsCommit(t *testing.T) {
 }
 
 func TestPlanBranchNeverAdoptsABranchElsewhere(t *testing.T) {
+	t.Parallel()
 	p := newPlanRemote(t)
 	unrelated := p.publish(p.commit("someone else's", p.main), planBranch)
 	got, err := p.branch(p.main)
@@ -182,6 +185,7 @@ func TestPlanBranchNeverAdoptsABranchElsewhere(t *testing.T) {
 }
 
 func TestPlanBranchRefusesABaseOutsideTheDefaultBranch(t *testing.T) {
+	t.Parallel()
 	p := newPlanRemote(t)
 	side := p.publish(p.commit("side", p.main), "feature")
 	got, err := p.branch(side)
@@ -194,6 +198,7 @@ func TestPlanBranchRefusesABaseOutsideTheDefaultBranch(t *testing.T) {
 }
 
 func TestPlanBranchRefusesMalformedRequests(t *testing.T) {
+	t.Parallel()
 	p := newPlanRemote(t)
 	for _, r := range []PlanBranchRequest{
 		{Repo: "o", Remote: p.bare, Branch: planBranch},
@@ -247,6 +252,7 @@ func raceThenPush(race func()) func(string, []string, string, ...string) (string
 // The lease, not origin, keeps a creation off a branch made meanwhile, even
 // one at an ancestor of the base, which a plain push would fast-forward.
 func TestPlanBranchLeasesItsCreationFromNoBranch(t *testing.T) {
+	t.Parallel()
 	p := newPlanRemote(t)
 	older := p.main
 	newer := p.publish(p.commit("newer", p.main), "main")
@@ -260,6 +266,7 @@ func TestPlanBranchLeasesItsCreationFromNoBranch(t *testing.T) {
 
 // A git failure while judging the base is unknown, never a verdict.
 func TestPlanBranchReportsAFailedAncestryCheckAsUnknown(t *testing.T) {
+	t.Parallel()
 	p := newPlanRemote(t)
 	p.d.Run = func(dir string, env []string, name string, args ...string) (string, error) {
 		if len(args) > 0 && args[0] == "merge-base" {
@@ -273,6 +280,7 @@ func TestPlanBranchReportsAFailedAncestryCheckAsUnknown(t *testing.T) {
 }
 
 func TestPlanBranchSettlesAFailedPushByReadingTheBranchAgain(t *testing.T) {
+	t.Parallel()
 	p := newPlanRemote(t)
 	p.d.Run = failPush(false)
 	if got, err := p.branch(p.main); err == nil || isRefusal(err) || p.tip() != "" {
@@ -285,6 +293,7 @@ func TestPlanBranchSettlesAFailedPushByReadingTheBranchAgain(t *testing.T) {
 
 // The check every test above ends with finds a rewritten ref.
 func TestRewritesFindsANonFastForwardUpdate(t *testing.T) {
+	t.Parallel()
 	p := newPlanRemote(t)
 	ahead := p.publish(p.commit("ahead", p.main), "side")
 	if found := p.rewrites(); len(found) > 0 {
