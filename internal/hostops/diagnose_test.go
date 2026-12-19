@@ -34,7 +34,13 @@ type diagnoseRig struct {
 
 func newDiagnoseRig(t *testing.T) *diagnoseRig {
 	t.Helper()
-	r := &diagnoseRig{h: newHome(t, "mac"), tmp: t.TempDir(), fake: &harnesstest.Fake{Called: Claude}}
+	// The scratch directory's own path, as the child's pwd prints it: on
+	// macOS the temporary directory is reached through a symlink.
+	tmp, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := &diagnoseRig{h: newHome(t, "mac"), tmp: tmp, fake: &harnesstest.Fake{Called: Claude}}
 	r.fake.Diagnosis.Vars = map[string]string{"FAKE_HOME": "/fake"}
 	vars := map[string]string{"PATH": os.Getenv("PATH"), "TMPDIR": r.tmp, "USER": "u", "LANG": "C.UTF-8"}
 	for k, v := range secrets {
