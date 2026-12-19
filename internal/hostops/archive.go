@@ -91,7 +91,8 @@ func IsNoRun(err error) bool {
 
 // Archive reads the run's files for the run archive: the run directory's
 // own (runFiles), the harness transcript its state names and the reviewer
-// subagent transcripts that one names, and the worktree's gate results. A
+// subagent transcripts that one names, the worktree's gate results, and
+// the gate records built in that worktree that the server did not take. A
 // keyed run's pane log and transcripts are never read, nor any run's whose
 // run.json cannot be read. Only regular files with one link are read,
 // never through a symbolic link, and never the run's credentials; a
@@ -106,7 +107,7 @@ func Archive(d Deps, r ArchiveRequest) (Archived, error) {
 		return Archived{}, refuse(NoRun+"%s on this host (%s)", r.RunID, dir)
 	}
 	a := Archived{RunID: r.RunID, Files: []ArchivedFile{}}
-	for _, name := range []string{"server-token", session.PaneKeyFile} {
+	for _, name := range []string{ServerTokenFile, session.PaneKeyFile} {
 		if info, err := os.Stat(filepath.Join(dir, name)); err == nil {
 			a.secrets = append(a.secrets, info)
 		}
@@ -137,6 +138,7 @@ func Archive(d Deps, r ArchiveRequest) (Archived, error) {
 		a.addTranscripts(filepath.Join(d.Home, session.RunsDir), state.Transcript, reviewers)
 	}
 	lanes, gateErr := a.addResults(rec.Worktree)
+	a.addUnsent(d, rec)
 	if r.Summary {
 		a.Summary = summaryOf(lanes, gateErr, reviewers, subErr)
 	}

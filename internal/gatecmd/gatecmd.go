@@ -1,6 +1,6 @@
-// Package gatecmd is the engine gate command: it checks a worktree's
-// engine.toml and the reports it declares, and reads a repo's stored gate
-// runs from the server.
+// Package gatecmd is the engine gate command: it records a worktree's last
+// gate run, checks its engine.toml and the reports it declares, and reads a
+// repo's stored gate runs from the server.
 package gatecmd
 
 import (
@@ -8,12 +8,14 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/dinoderek/engine/internal/control"
 	"github.com/dinoderek/engine/internal/gatewrite"
+	"github.com/dinoderek/engine/internal/session"
 )
 
-const usage = "usage: engine gate check\n       engine gate runs <repo> [--json] [--limit <n>]\n"
+const usage = "usage: engine gate record\n       engine gate check\n       engine gate runs <repo> [--json] [--limit <n>]\n"
 
 // Env is where the command runs and writes.
 type Env struct {
@@ -22,15 +24,34 @@ type Env struct {
 	Dir      string
 	Out, Err io.Writer
 	// Connect is the operator's client of the control server, which gate
-	// runs reads.
+	// runs reads, and gate record sends with outside an engine session.
 	Connect func() (control.Client, error)
+	// Getenv and Home find the host's engine data directory, its host
+	// file and an engine session's run records.
+	Getenv func(string) string
+	Home   string
+	// Run runs git and the load probe for gate record; nil runs nothing.
+	Run session.Runner
+	// Hostname is the machine's hostname, which names a host with no host
+	// file.
+	Hostname func() (string, error)
+	Now      func() time.Time
+	// SubmitLimit bounds gate record's submit; zero is SubmitLimit.
+	SubmitLimit time.Duration
+	// Writer is the engine version a record names as its writer.
+	Writer string
 }
 
 // Main runs engine gate with args and returns its exit code: 0 when the
-// command succeeds (for check, when the repo has no engine.toml too), 1 when
-// check names a problem or runs fails, 2 for a usage error.
+// command succeeds (for check, when the repo has no engine.toml too; record
+// always), 1 when check names a problem or runs fails, 2 for a usage error.
 func Main(args []string, env Env) int {
+	if env.Getenv == nil {
+		env.Getenv = func(string) string { return "" }
+	}
 	switch {
+	case len(args) == 1 && args[0] == "record":
+		return record(env)
 	case len(args) == 1 && args[0] == "check":
 		return check(env)
 	case len(args) > 0 && args[0] == "runs":

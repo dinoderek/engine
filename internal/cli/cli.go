@@ -44,6 +44,8 @@ commands:
   revalidate <reviewed-sha> <pr-url>|<plan-tip>
                             run the local gate after refreshing a PR, or a plan
                             task's candidate onto its plan's new tip
+  gate record               record this worktree's last gate run with the server
+                            and print its reference, verdict and drift; exits 0
   gate check                check this repo's engine.toml and read the reports
                             it declares from the last gate run, recording nothing
   gate runs <repo> [--json] [--limit <n>]
@@ -155,7 +157,7 @@ func Run(args []string, env Env) int {
 	case "gate":
 		return gatecmd.Main(args[1:], gatecmd.Env{Dir: workDir(env), Out: env.Out, Err: env.Err, Connect: func() (control.Client, error) {
 			return controlcmd.Connect(controlEnv(env))
-		}})
+		}, Getenv: env.Getenv, Home: env.Home, Run: env.Local, Hostname: os.Hostname, Now: env.Now, Writer: version.Current().Version})
 	case "version":
 		fmt.Fprintln(env.Out, version.Current())
 		return 0

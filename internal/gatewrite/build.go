@@ -30,7 +30,7 @@ type Built struct {
 // unreadable, stays at level lane, and the run row says which report and
 // why. It fails only when there is no summary to build from.
 func Build(root string, facts gate.Run) (Built, error) {
-	summary, err := readSummary(root)
+	summary, err := ReadSummary(root)
 	if err != nil {
 		return Built{}, err
 	}
@@ -87,8 +87,8 @@ func lastPerLane(lanes []gate.SummaryLane) []gate.SummaryLane {
 	return out
 }
 
-// readSummary reads and parses the worktree's last gate run summary.
-func readSummary(root string) (gate.Summary, error) {
+// ReadSummary reads and parses the worktree's last gate run summary.
+func ReadSummary(root string) (gate.Summary, error) {
 	rel := filepath.Join(gate.ResultsDir, gate.SummaryFile)
 	data, err := os.ReadFile(filepath.Join(root, rel))
 	if err != nil {

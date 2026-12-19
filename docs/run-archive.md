@@ -4,7 +4,7 @@
 
 Each task's run sends its raw files to the server, compressed and unparsed,
 and, unless its session died, a summary for its task's timeline. Both are best
-effort: a failure never holds up a release, a merge or a delivery.
+effort: a failure never holds up a release, merge or delivery.
 
 ## What a run sends
 
@@ -16,10 +16,11 @@ credentials never leave its host:
 - the harness transcript `harness-state.json` names, as `transcript/<name>`,
   and the transcripts of the reviewer subagents it names, as
   `transcript/subagents/<name>`;
-- the worktree's `.test-ai-results/`, at most 200 entries, under that name.
+- the worktree's `.test-ai-results/`, at most 200 entries, under that name,
+  and the host's unsent gate records built there, as `gate-runs/<run id>.jsonl`.
 
 It reads only a regular, singly linked file, never via a symbolic link, and
-never a file that is the run's `server-token` or `pane-key`; a transcript must
+never the run's `server-token` or `pane-key`; a transcript must
 be a `.jsonl` file outside every run directory. A keyed run (one the server's
 attempt or `run.json` names an API key for, or whose `run.json` is unreadable)
 sends no `pane.log` or transcript. The bounds in `internal/hostops/archive.go`

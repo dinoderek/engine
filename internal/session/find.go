@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 // ReadRecord reads run.json from a run directory.
@@ -15,6 +16,28 @@ func ReadRecord(dir string) (Record, error) {
 		return rec, err
 	}
 	return rec, json.Unmarshal(data, &rec)
+}
+
+// NextSpawn is when the first run under home spawned after rec, in the
+// same worktree, spawned: a resumed, restarted or moved session that took
+// the worktree over. It is false when none did.
+func NextSpawn(home string, rec Record) (time.Time, bool) {
+	entries, err := os.ReadDir(filepath.Join(home, filepath.FromSlash(RunsDir)))
+	if err != nil || rec.Worktree == "" {
+		return time.Time{}, false
+	}
+	want := resolved(rec.Worktree)
+	var next time.Time
+	for _, e := range entries {
+		other, err := ReadRecord(filepath.Join(home, filepath.FromSlash(RunsDir), e.Name()))
+		if err != nil || other.Worktree == "" || !other.Spawned.After(rec.Spawned) || resolved(other.Worktree) != want {
+			continue
+		}
+		if next.IsZero() || other.Spawned.Before(next) {
+			next = other.Spawned
+		}
+	}
+	return next, !next.IsZero()
 }
 
 // FindRun finds the run, under home, whose worktree holds cwd: the worktree

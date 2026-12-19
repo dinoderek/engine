@@ -35,6 +35,14 @@ type ControlRequest struct {
 	Contains string `json:"contains,omitempty"`
 }
 
+// ServerTokenFile and ServerSessionFile are where a server run's directory
+// keeps its connection: the execution credential, and the server's URL
+// with the attempt.
+const (
+	ServerTokenFile   = "server-token"
+	ServerSessionFile = "server-session.json"
+)
+
 // ControlSpawn syncs with ordinary Git credentials and launches a server-owned run.
 // A replay of a completed dispatch returns the recorded window.
 func ControlSpawn(d Deps, r ControlRequest) (Spawned, error) {
@@ -60,7 +68,7 @@ func ControlSpawn(d Deps, r ControlRequest) (Spawned, error) {
 		return Spawned{}, err
 	}
 	if record, err := session.ReadRecord(runDir); err == nil {
-		token, err := os.ReadFile(filepath.Join(runDir, "server-token"))
+		token, err := os.ReadFile(filepath.Join(runDir, ServerTokenFile))
 		if err != nil || strings.TrimSpace(string(token)) != r.Credential || record.RunID != r.Spawn.RunID || record.Repo != r.Spawn.Repo || record.Task != fmt.Sprintf("%s#%d", r.Spawn.Repo, r.Spawn.Task) {
 			return Spawned{}, refuse("run identity differs")
 		}
@@ -109,12 +117,12 @@ func writeControl(path string, r ControlRequest) error {
 	if err := os.MkdirAll(path, 0o700); err != nil {
 		return err
 	}
-	if err := os.WriteFile(filepath.Join(path, "server-token"), []byte(r.Credential+"\n"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(path, ServerTokenFile), []byte(r.Credential+"\n"), 0o600); err != nil {
 		return fmt.Errorf("write execution credential: %w", err)
 	}
 	data, err := json.Marshal(struct{ URL, Attempt string }{r.URL, r.Attempt})
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(path, "server-session.json"), data, 0o600)
+	return os.WriteFile(filepath.Join(path, ServerSessionFile), data, 0o600)
 }

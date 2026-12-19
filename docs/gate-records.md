@@ -1,6 +1,6 @@
 # Gate records
 
-> **Owns:** the gate record format, a target repo's `engine.toml`, the levels a repo can adopt, `engine gate check`, and how the server takes, stores, judges and serves gate runs. **Not here:** what a repo's gates must be (`project-context.md`), this repo's own lanes (`quality-gates.md`).
+> **Owns:** the gate record format, a target repo's `engine.toml`, the levels a repo can adopt, `engine gate record` and `engine gate check`, unsent records, and how the server takes, stores, judges and serves gate runs. **Not here:** what a repo's gates must be (`project-context.md`), this repo's own lanes (`quality-gates.md`).
 
 A **gate record** is one gate run in engine's own format; only engine writes
 one. A **report** is a file a repo's test tool writes in its own format. The
@@ -89,6 +89,45 @@ declared report of the last run, recording nothing. It prints a line per
 report and exits 0, or names each problem on stderr and exits 1. Every
 problem counts, an unknown rule included. A report whose lane did not run is
 not read. With no `engine.toml`, it says so and exits 0.
+
+## engine gate record
+
+A target repo's `test` verb ends with it, after writing
+`.test-ai-results/summary.md`, ignoring its exit code:
+
+```sh
+command -v engine >/dev/null && engine gate record || true
+```
+
+It first sends up to 20 unsent records, oldest first: the host's with the
+operator's credential, only its own run's with a session's, from its
+worktree. It goes on past a 500 and one timeout, and stops at a second,
+when the server is unreachable (a 502, 503 or 504 too), or when it refuses
+the credential. It builds the last run's record with one load
+sample, leaving out the fastest tests, then file and package coverage, to
+fit `gate.MaxSize`, submits it within five seconds, and prints
+`gate run <run id>: <verdict> (<reasons>), <drift>`. It exits 0 whatever
+happens, with at most one warning line; with no summary, nothing is
+recorded.
+
+- **Identity.** The repo is the `origin` remote's owner/repo; the host,
+  `~/.config/engine/host`, else the hostname. A run ID is the run's UTC
+  start and a hash of host, worktree and start, so recording twice sends
+  one run.
+- **Credential.** In an engine session (`ENGINE_ATTEMPT_ID` set), the
+  session's, from `ENGINE_SERVER_URL` and `ENGINE_SERVER_TOKEN_FILE`, else
+  from its run directory, so the server knows its task and attempt. Outside
+  one, with no server set, a session run's whose worktree holds it, else
+  the operator's.
+- **Unsent records.** A record the server did not take (unreachable, a
+  timeout, a 5xx) is kept as `gate-unsent/<run id>.jsonl` in the host's
+  engine data directory (`$XDG_DATA_HOME/engine`, else
+  `~/.local/share/engine`), beside a `<run id>.worktree` file naming its
+  worktree. A 4xx drops it, except a 401, or a session credential's 403.
+  Files older than 30 days, and the oldest past 200, are deleted. The
+  `archive` host op sends, newest first as `gate-runs/<run id>.jsonl`,
+  those of its run's worktree started between its spawn and the next run's
+  there. Nothing is written into the worktree.
 
 ## How a run reaches the server
 

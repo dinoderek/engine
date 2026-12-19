@@ -77,7 +77,8 @@ reviewed one keep its review (`plan-integration.md`).
   path; `coverage` when it also declares a coverage report (`go-cover` or
   `lcov`). Engine reads the reports and writes the record; the repo converts
   nothing. A repo without `engine.toml` stays at `lane` and changes nothing.
-  `engine gate check` validates the file against the last run.
+  `engine gate check` validates the file against the last run. The `test`
+  verb's last step runs `engine gate record`.
 - A rule making an agent involve the operator mid-task (agreeing lanes,
   approving a merge) blocks a hands-off run; Prepare finds it for the operator
   to change or override.

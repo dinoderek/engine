@@ -31,7 +31,7 @@ func Inspect(root string) Inspection {
 	if len(cfg.Reports) == 0 && len(problems) == 0 {
 		in.Problems = append(in.Problems, ConfigFile+": declares no [[gate.report]]")
 	}
-	summary, err := readSummary(root)
+	summary, err := ReadSummary(root)
 	if err != nil {
 		in.Problems = append(in.Problems, err.Error())
 	}

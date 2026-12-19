@@ -95,7 +95,7 @@ func TestGateRunsCommandLine(t *testing.T) {
 		t.Errorf("an unknown repo: exit %d, stdout %q, stderr %q", code, out, errOut)
 	}
 	for _, args := range [][]string{nil, {"a", "b"}, {"owner/demo", "--limit"}, {"owner/demo", "--limit", "0"}, {"owner/demo", "--all"}} {
-		if code, _, errOut := gateRuns(t, getenv, args...); code != 2 || !strings.Contains(errOut, "usage: engine gate check") {
+		if code, _, errOut := gateRuns(t, getenv, args...); code != 2 || !strings.Contains(errOut, "usage: engine gate record") {
 			t.Errorf("%v: exit %d, stderr %q", args, code, errOut)
 		}
 	}
