@@ -240,6 +240,7 @@ func TestTheTimelineReadIsScopedLikeTheTasksOtherReads(t *testing.T) {
 func TestAWorkerReadsNoUpdateTextItCouldNotReadOnADependencysTimeline(t *testing.T) {
 	s := service(t)
 	task, _ := timelineFixture(t, s)
+	derive(t, s.Store, task.ID) // stored events are scoped as derived ones are
 	other := approve(t, s, newPlan(t, s, task.Repo, ""))
 	worker, _ := dispatch(t, s, taskAfter(t, s, task.Repo, other.ID, task.ID))
 	texts := func(a Actor) map[string]string {
@@ -259,8 +260,10 @@ func TestAWorkerReadsNoUpdateTextItCouldNotReadOnADependencysTimeline(t *testing
 	if all[EventQuestion] != "|Which way?|For the whole plan?" || all[EventAnswer] != "|this way|yes" {
 		t.Fatalf("the operator's view: %q", all)
 	}
-	if got[EventSessionStart] != all[EventSessionStart] {
-		t.Fatalf("the task's own updates differ: %q against %q", got, all)
+	for kind, text := range all {
+		if kind != EventQuestion && kind != EventAnswer && got[kind] != text {
+			t.Fatalf("the task's own %s updates differ: %q against %q", kind, got[kind], text)
+		}
 	}
 }
 

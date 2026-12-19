@@ -89,8 +89,8 @@ func (s Service) readTimeline(tx *Tx, a Actor, id string) (Response, error) {
 }
 
 // scopeTimeline drops, for a's read, the text of each update event a could
-// not read with the updates op, such as a plan question's on a dependency in
-// another plan. The event, its time and its phase stay.
+// not read with the updates op, such as a question a dependency in another
+// plan asked on its plan. The event, its time and its phase stay.
 func scopeTimeline(tx *Tx, a Actor, events []TimelineEvent) {
 	if a.Role != "worker" {
 		return
