@@ -91,20 +91,22 @@ func (c *Coordinator) uniqueWork(cfg *hosts.Config, t reconcile.Item) string {
 // the commit it integrated into its plan's branch.
 func landedHead(t reconcile.Item) string {
 	if t.Integrated != nil {
-		return cmp.Or(t.MergedHead, t.Integrated.Commit)
+		return t.Integrated.Commit
 	}
 	return t.MergedHead
 }
 
 // preserve keeps t's worktree and branch on its host and hands the
 // incident to the operator. A live session's window is closed as a
-// stopped task's is, keeping both, so no later cleanup removes them; a
-// kept run is recorded released without releasing it.
+// stopped task's is, keeping both, so no later cleanup removes them (an
+// integrated task's session is never preserved: View.Recheck); a kept run
+// is recorded released without releasing it.
 func (c *Coordinator) preserve(d reconcile.Decision, t reconcile.Item, kept bool, cfg *hosts.Config) error {
 	if kept {
 		if err := c.Service.RecordTaskReleased(t.ID); err != nil {
 			return err
 		}
+		c.releaseDone(t.Current.ID)
 	} else {
 		a := reconcile.Action{Kind: reconcile.Release, Item: t.ID, Attempt: t.Current.ID, Stopped: true,
 			Session: reconcile.Session{Name: t.Name, Host: t.Current.Host}, Text: "recovery preserves its worktree"}

@@ -94,9 +94,10 @@ are remembered in process, so a restart starts their 10 minutes again.
 `probe` reads the pass's host status or run record. `retry-cleanup` first
 asks the run's host to check its work (`check-work`) and releases nothing
 while it holds uncommitted changes, commits origin lacks past the landed
-head, an open PR, or cannot be checked; otherwise it makes legacy's
-release. `preserve` closes a session's window keeping its worktree and
-branch, as a stop does, or records a kept run released without releasing
-it, then escalates. Either verifies once the attempt ended or the kept
+head, an open PR, a problem engine does not know, or cannot be checked;
+otherwise it makes legacy's release. `preserve` closes a session's window
+keeping its worktree and branch, as a stop does, or records a kept run
+released without releasing it, then escalates. An integrated task's
+session is never preserved: its plan's delivery would release it. Either verifies once the attempt ended or the kept
 run is recorded released. An orphaned window takes neither: recovery only
 waits and escalates.

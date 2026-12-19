@@ -47,6 +47,8 @@ func TestCleanupTriggerObservesEachStall(t *testing.T) {
 	kept := ended(mergedAt(task(2, "done"), time.Hour))
 	kept.Integrated = &control.TaskIntegration{Commit: "c1"}
 	kept.Current = control.Attempt{ID: "a2", Host: "devbox", State: "ended"}
+	releasedKept := view(plan("done"), failingFor(kept, ReleaseFailWait))
+	releasedKept.Root.Delivered = &control.PlanDelivery{ReleasedTasks: []string{"t2"}}
 	for _, tc := range []struct {
 		name string
 		v    View
@@ -62,7 +64,9 @@ func TestCleanupTriggerObservesEachStall(t *testing.T) {
 		{"a release failing within its wait", view(plan("planned"), failingFor(landed(waiting(0), CleanupWait), ReleaseFailWait-time.Second)), "cleanup-overdue t2 a2"},
 		{"a release failing past its wait", view(plan("planned"), failingFor(landed(waiting(0), CleanupWait), ReleaseFailWait)), "release-failed t2 a2"},
 		{"a kept release failing past its wait", view(plan("done"), failingFor(kept, ReleaseFailWait)), "kept-release-failed t2 a2"},
+		{"a kept run recorded released", releasedKept, ""},
 		{"an open task", view(plan("planned"), with(task(2, "running"), waiting(time.Hour))), ""},
+		{"an open task's release failing", view(plan("planned"), failingFor(with(task(2, "running"), waiting(time.Hour)), time.Hour)), ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := causes(tc.v); got != tc.want {
@@ -125,12 +129,13 @@ func TestCleanupTriggerReplacesTheLegacyReleaseAndStop(t *testing.T) {
 	}{
 		{"its release", o, Action{Kind: Release, Item: "t2", Attempt: "a2"}, true},
 		{"its busy notice", o, Action{Kind: Notice, Item: "t2", Key: "cleanup-busy/a2"}, true},
-		{"the plan's stop", o, Action{Kind: Stop, Item: "p1"}, true},
+		{"the done plan's stop", o, Action{Kind: Stop, Item: "p1", Key: StopCleanedUp}, true},
+		{"another stop", o, Action{Kind: Stop, Item: "p1"}, false},
 		{"another attempt's release", o, Action{Kind: Release, Item: "t2", Attempt: "a1"}, false},
 		{"a moved window's release", o, Action{Kind: Release, Item: "t2", Attempt: "a2", Moved: true}, false},
 		{"another task's release", o, Action{Kind: Release, Item: "t3", Attempt: "a3"}, false},
 		{"another notice", o, Action{Kind: Notice, Item: "t2", Key: "cleaned/a2"}, false},
-		{"an orphan drops nothing", Observation{IncidentKey: control.IncidentKey{Cause: CauseOrphan, Target: "t2"}}, Action{Kind: Stop, Item: "p1"}, false},
+		{"an orphan drops nothing", Observation{IncidentKey: control.IncidentKey{Cause: CauseOrphan, Target: "t2"}}, Action{Kind: Stop, Item: "p1", Key: StopCleanedUp}, false},
 		{"a kept release drops nothing", Observation{IncidentKey: control.IncidentKey{Cause: CauseKeptRelease, Target: "t2"}, Attempt: "a2"},
 			Action{Kind: Release, Item: "t2", Attempt: "a2"}, false},
 	} {
@@ -181,6 +186,9 @@ func TestCleanupTriggerRecheck(t *testing.T) {
 	v := view(plan("planned"), landed(waiting(0), CleanupWait))
 	orphaned := view(plan("planned"), ended(with(task(2, "done"), working())))
 	orphaned.Fleet = windowOn(orphaned.Fleet, "devbox", "demo-2", "@1", true)
+	integrated := landed(waiting(0), CleanupWait)
+	integrated.Integrated = &control.TaskIntegration{Commit: "c1"}
+	kept := view(plan("planned"), integrated)
 	for _, tc := range []struct {
 		name string
 		v    View
@@ -194,6 +202,8 @@ func TestCleanupTriggerRecheck(t *testing.T) {
 		{"preserve an orphan", orphaned, Decision{Item: "t2", Cause: CauseOrphan, Action: recovery.Preserve}, "never closes or removes"},
 		{"wait on an orphan", orphaned, Decision{Item: "t2", Cause: CauseOrphan, Action: recovery.Wait}, ""},
 		{"no item", v, Decision{Host: "devbox", Cause: CauseOverdue}, ""},
+		{"preserve an integrated session", kept, Decision{Item: "t2", Cause: CauseOverdue, Action: recovery.Preserve}, "until its plan's delivery"},
+		{"retry an integrated session", kept, Decision{Item: "t2", Cause: CauseOverdue, Action: recovery.RetryCleanup}, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := (CleanupTrigger{}).Recheck(tc.v, tc.d)
@@ -222,6 +232,7 @@ func TestUniqueWork(t *testing.T) {
 		{"dirty", hostops.Work{Head: "h1", Problem: "window still live, " + hostops.IssueDirty}, "h1", "uncommitted changes in its worktree"},
 		{"origin unread", hostops.Work{Head: "h1", Problem: hostops.IssueOriginUnread}, "h1", "could not be compared with origin"},
 		{"an open PR", hostops.Work{Head: "h1", Problem: hostops.IssueOpenPR + "https://x/2"}, "h1", "an open PR https://x/2 on its branch"},
+		{"a problem it does not know", hostops.Work{Head: "h1", Problem: "submodule detached"}, "h1", "what its host reports as submodule detached"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := UniqueWork(tc.w, tc.head); tc.want == "" && got != "" || tc.want != "" && !strings.Contains(got, tc.want) {

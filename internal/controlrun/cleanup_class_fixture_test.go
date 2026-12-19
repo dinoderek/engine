@@ -124,6 +124,16 @@ func (r *cleanupRig) attempt(t *testing.T) control.Attempt {
 	return st.Attempts[st.Items[r.task.ID].Attempt]
 }
 
+// coordinating reports whether the task's plan is still coordinated.
+func (r *cleanupRig) coordinating(t *testing.T) bool {
+	t.Helper()
+	st, err := snapshotOf(r.c.Service.Store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return st.Items[r.task.Plan].Coordinating
+}
+
 // told counts the operator's notices on the task that hold text.
 func (r *cleanupRig) told(t *testing.T, text string) int {
 	t.Helper()

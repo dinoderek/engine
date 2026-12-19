@@ -2,6 +2,7 @@ package controlrun
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -71,5 +72,45 @@ func TestAKeptReleaseThatKeepsFailingIsRetriedByRecovery(t *testing.T) {
 	}
 	if n := operatorNotices(t, d.c, d.one.ID); len(n) != 1 || !strings.Contains(n[0].Body, "tried again each pass") {
 		t.Fatalf("one's notices %+v", n)
+	}
+}
+
+// A kept run recovery preserves is recorded released without releasing
+// it, and its incident escalates: its worktree and branch stay for the
+// operator, and no later pass releases it.
+func TestAPreservedKeptRunIsNeverReleased(t *testing.T) {
+	d, _ := requestedFinal(t)
+	now := d.c.Service.Now()
+	d.c.Service.Now = func() time.Time { return now }
+	h := &keptHost{gitHost: d.g, diag: &diagHost{host: d.h, answer: decide(recovery.Preserve, 5)}}
+	d.c.Client = func(hosts.Host) remote.Client { return h }
+	d.c.Recovery = []RecoveryClass{CleanupRecovery()}
+	d.c.Config.Recovery = recovery.Effective(recovery.Settings{Mode: recovery.Auto})
+	d.h.releaseErr = errors.New("tmux: server exited")
+	for range int(reconcile.ReleaseFailWait/time.Minute) + 8 {
+		now = now.Add(time.Minute)
+		pass(t, d.c)
+		d.c.state().wg.Wait()
+	}
+	if !d.item(d.plan.ID).Delivered.TaskReleased(d.one.ID) {
+		t.Fatalf("one not recorded released: %+v", d.item(d.plan.ID).Delivered)
+	}
+	d.h.releaseErr = nil
+	before := len(d.h.released)
+	pass(t, d.c)
+	if name := sessionName("owner/demo", control.Number(d.one.ID)); slices.Contains(d.h.released[before:], name) {
+		t.Fatalf("the preserved run %s was released: %v", name, d.h.released[before:])
+	}
+	kept, failed := 0, 0
+	for _, u := range operatorNotices(t, d.c, d.one.ID) {
+		if strings.Contains(u.Body, "recovery kept "+d.one.ID+"'s worktree and branch") {
+			kept++
+		}
+		if strings.Contains(u.Body, "tried again each pass") {
+			failed++
+		}
+	}
+	if kept != 1 || failed != 1 {
+		t.Fatalf("%d preserve escalations, %d failure notices: %+v", kept, failed, operatorNotices(t, d.c, d.one.ID))
 	}
 }

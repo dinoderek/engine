@@ -140,6 +140,10 @@ func told(a Action, key string, p control.Parts) Action {
 	return a
 }
 
+// StopCleanedUp keys the done plan's stop once its cleanup is done: the
+// cleanup class holds it back while it handles a session's stall.
+const StopCleanedUp = "cleaned-up"
+
 // cleanup, once the root is done, releases every session that is idle or
 // gone, a merged task's by the cleanup rule, and every window a move left,
 // and stops coordinating when none is left busy in a turn, limited,
@@ -171,7 +175,7 @@ func cleanup(v View) []Action {
 		}
 	}
 	if !pending {
-		acts = append(acts, Action{Kind: Stop, Item: v.Root.ID, Text: v.Root.ID + " is done"})
+		acts = append(acts, Action{Kind: Stop, Item: v.Root.ID, Key: StopCleanedUp, Text: v.Root.ID + " is done"})
 	}
 	return acts
 }

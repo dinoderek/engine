@@ -27,6 +27,9 @@ func TestLegacyReleasesAnOverdueCleanupAsToday(t *testing.T) {
 	if n := len(r.incidents(t)); n != 0 || r.h.calls() != 0 || r.h.workCalls != 0 {
 		t.Fatalf("%d incidents, %d diagnoses, %d work checks in legacy", n, r.h.calls(), r.h.workCalls)
 	}
+	if r.coordinating(t) {
+		t.Error("the done plan kept coordinating after its cleanup")
+	}
 }
 
 // In advise, an overdue cleanup is recommended and nothing else: the
@@ -44,6 +47,9 @@ func TestAdviseRecommendsAnOverdueCleanupAndMutatesNothing(t *testing.T) {
 	}
 	if r.told(t, "Recovery recommends retry-cleanup") != 1 {
 		t.Errorf("no recommendation: %+v", operatorNotices(t, r.c, r.task.ID))
+	}
+	if !r.coordinating(t) {
+		t.Error("the done plan stopped, abandoning the window recovery handles")
 	}
 }
 

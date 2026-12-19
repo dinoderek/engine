@@ -69,7 +69,7 @@ func (CleanupTrigger) Observe(v View) []Observation {
 	var out []Observation
 	failed := map[string]bool{}
 	for _, t := range v.items() {
-		if o, ok := releaseFailed(t); ok {
+		if o, ok := releaseFailed(t); ok && (o.Cause != CauseKeptRelease || !v.Root.Delivered.TaskReleased(t.ID)) {
 			out = append(out, o)
 			failed[t.Current.ID] = true
 		}
@@ -127,7 +127,7 @@ func (v View) stalled(a Action) (Observation, bool) {
 // never the error, so only a new run of failures is new evidence.
 func releaseFailed(t Item) (Observation, bool) {
 	f := t.ReleaseFailed
-	if !f.Failing() {
+	if t.open() || !f.Failing() {
 		return Observation{}, false
 	}
 	if t.Current.State == "ended" {
@@ -191,7 +191,7 @@ func (CleanupTrigger) Replaces(o Observation, a Action) bool {
 		return false
 	}
 	if a.Kind == Stop {
-		return true
+		return a.Key == StopCleanedUp
 	}
 	return a.Item == o.Target && !a.Moved &&
 		(a.Kind == Release && a.Attempt == o.Attempt || a.Kind == Notice && a.Key == "cleanup-busy/"+o.Attempt)
@@ -219,8 +219,10 @@ func (CleanupTrigger) Verified(v View, inc control.Incident, _ control.RecoveryA
 }
 
 // Recheck refuses a decision on an item whose cleanup no longer stalls for
-// the incident's cause, and any intervention on an orphaned window:
-// recovery never closes or removes what no attempt owns.
+// the incident's cause; any intervention on an orphaned window, as
+// recovery never closes or removes what no attempt owns; and preserving an
+// integrated task's session, whose kept run only the delivery's cleanup
+// can preserve: the plan's delivery would release it otherwise.
 func (CleanupTrigger) Recheck(v View, d Decision) string {
 	if d.Item == "" {
 		return ""
@@ -230,6 +232,9 @@ func (CleanupTrigger) Recheck(v View, d Decision) string {
 	}
 	if d.Cause == CauseOrphan && (d.Action == recovery.RetryCleanup || d.Action == recovery.Preserve) {
 		return "recovery never closes or removes a window no attempt owns"
+	}
+	if t, _ := v.recoveryItem(d.Item); d.Action == recovery.Preserve && d.Cause != CauseKeptRelease && t.Integrated != nil {
+		return fmt.Sprintf("%s's release keeps its worktree and branch until its plan's delivery, whose cleanup preserves them", d.Item)
 	}
 	return ""
 }
