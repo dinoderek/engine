@@ -187,11 +187,7 @@ func actionsText(actions []control.RecoveryAction) string {
 // recovery.MaxDiagnoses and recovery.MaxInterventions, which this package
 // may not import.
 func (t incidentTable) budgetText(inc control.Incident) string {
-	subject := inc.Target
-	if subject == "" {
-		subject = inc.Host
-	}
-	b := t.budgets[[2]string{inc.Class, subject}]
+	b := t.budgets[[2]string{inc.Class, inc.Subject()}]
 	return fmt.Sprintf("%s rounds, %s interventions", t.of(b.Rounds, "max_diagnoses"), t.of(b.Interventions, "max_interventions"))
 }
 

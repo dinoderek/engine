@@ -140,7 +140,7 @@ signal is met, resets them.
 Operator-only `engine recovery status [--json]` shows the policy the running
 coordinator holds, not a parse of the caller's file: its revision, global
 and class modes, actions and bounds, and whether it is the last good one
-after an error, or legacy because no read was valid. Then the open incidents
+after an error, or legacy because no read was valid or none has run yet. Then the open incidents
 and the ten most recently closed, with rounds, actions, outcomes and the
 budgets they count against. One `recovery-status` read transaction answers
 it; no host is contacted.

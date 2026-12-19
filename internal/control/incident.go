@@ -149,8 +149,8 @@ func (a RecoveryAction) inFlight() bool {
 	return a.Status == ActionIntent || a.Status == ActionApplied
 }
 
-// subject is what the incident's budget counts against.
-func (i Incident) subject() string { return cmp.Or(i.Target, i.Host) }
+// Subject is what the incident's budget counts against.
+func (i Incident) Subject() string { return cmp.Or(i.Target, i.Host) }
 
 // acting is the target of the incident's action in flight, and the host it
 // acts on, or empty.

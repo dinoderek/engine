@@ -77,7 +77,7 @@ func (s Service) recoveryStatus(tx *Tx, a Actor) (Response, error) {
 	}
 	seen := map[[2]string]bool{}
 	for _, inc := range append(append([]Incident{}, out.Active...), out.Recent...) {
-		k := [2]string{inc.Class, inc.subject()}
+		k := [2]string{inc.Class, inc.Subject()}
 		if !seen[k] {
 			seen[k] = true
 			out.Budgets = append(out.Budgets, tx.RecoveryBudget(k[0], k[1]))
