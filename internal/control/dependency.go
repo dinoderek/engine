@@ -153,3 +153,43 @@ func (o overlay) ItemsOfPlan(plan string) []Item {
 	}
 	return out
 }
+
+// validateGraph checks a created or edited card's dependencies and tier:
+// only a task has dependencies, each a task in its repository, with no
+// cycle, through a waiting plan included, and none new that can never be
+// done (deadEnd; kept are the card's dependencies before the edit).
+func validateGraph(tx *Tx, item Item, kept []string) error {
+	if item.Kind != "task" && len(item.Depends) > 0 {
+		return problem(400, "only tasks have dependencies")
+	}
+	if id := deadEnd(tx, item.Depends, kept); id != "" {
+		return problem(400, "%s can never be done: its plan was cancelled", id)
+	}
+	seen := map[string]bool{}
+	stack := slices.Clone(item.Depends)
+	for len(stack) > 0 {
+		id := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		if id == item.ID {
+			return problem(400, "dependency cycle")
+		}
+		if seen[id] {
+			continue
+		}
+		seen[id] = true
+		dep, ok := tx.Item(id)
+		if !ok || dep.Kind != "task" || dep.Repo != item.Repo {
+			return problem(400, "dependency must be a task in this repository")
+		}
+		stack = append(stack, dep.Depends...)
+	}
+	// A dependency on a task whose plan waits, in turn, on this task's plan
+	// would never start.
+	if len(item.Depends) > 0 && waitsOn(tx, item, item.Depends) {
+		return problem(400, "dependency cycle through a plan that waits")
+	}
+	if item.Tier != "" && !slices.Contains([]string{"deep", "standard", "light"}, item.Tier) {
+		return problem(400, "invalid tier")
+	}
+	return nil
+}

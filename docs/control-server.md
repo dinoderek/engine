@@ -50,7 +50,7 @@ Card edits, approvals and workflow changes require the current `--version`. A pl
 
 **Task timeline.** The `timeline` op reads a task's ordered events and phases; for their sources, storage and the append, load `task-timeline.md`.
 
-**Cancelling a plan.** Operator-only `engine plan cancel <plan> --version <n>` sets it and its unfinished tasks `cancelled`, which nothing leaves, dropping coordination, waits and queue places. It is a 409 while one runs, merges, asks, holds the finalisation turn or blocks another plan's task. PRs, branches and worktrees are yours to close.
+**Cancelling a plan.** Operator-only `engine plan cancel <plan> --version <n>` sets it and its unfinished tasks `cancelled` for good, dropping coordination, waits and queue places; 409 while one runs, merges, asks, holds the finalisation turn or blocks other plans. Their PRs, branches and worktrees stay.
 
 **Completing outside engine.** Operator-only `engine task complete-external <task-id> --version <n> --pr <url>` marks an inactive todo or failed task done with an unverified PR URL, provided it has no open question.
 
