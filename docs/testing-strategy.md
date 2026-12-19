@@ -21,7 +21,7 @@ a fake would assume the behaviour under test.
   passes.
 - **Parallel by default.** A test calls `t.Parallel()` unless it sets the
   environment or working directory, changes package-level state, or times
-  something; then it stays serial. Each test copies a shared fixture.
+  something; then it stays serial. Costly fixtures: build once, copy per test.
 - **No network, no home directory.** Use `httptest`, and write only under
   `t.TempDir()`.
 - **Skip only for a missing tool.** A real-process test skips when its tool
