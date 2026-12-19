@@ -117,7 +117,7 @@ func (s Service) replaceable(tx *Tx, item Item, r Request) (Attempt, error) {
 			"the coordinator's latest pass did not read host %s: nothing shows %s's session there can be stopped, so recovery does not replace it", at.Host, item.ID)}
 	}
 	if r.Op != "recovery-move" {
-		if why := landing(tx, fleet, at.Host, at.APIKeyName); why != "" {
+		if why := landing(tx, fleet, at.Host, at); why != "" {
 			return at, problem(409, "%s cannot restart on %s: %s", item.ID, at.Host, why)
 		}
 		return at, nil
@@ -126,26 +126,29 @@ func (s Service) replaceable(tx *Tx, item Item, r Request) (Attempt, error) {
 		return at, problem(400, "a move to %s's own host %s is a restart", item.ID, at.Host)
 	}
 	if !slices.ContainsFunc(fleet.Hosts, func(h HostRow) bool {
-		return h.Name != at.Host && (in.Host == "" || h.Name == in.Host) && landing(tx, fleet, h.Name, at.APIKeyName) == ""
+		return h.Name != at.Host && (in.Host == "" || h.Name == in.Host) && landing(tx, fleet, h.Name, Attempt{APIKeyName: at.APIKeyName}) == ""
 	}) {
 		return at, problem(409, "%s has no other host to move to that was read, is not paused and is ready", item.ID)
 	}
 	return at, s.checkMoveTarget(fleet, at, MoveRequest{Host: in.Host, Harness: in.Harness})
 }
 
-// landing says why a replacement keyed by key could not launch on host as
-// the latest pass saw it, or is empty: it was not read, it is paused for
-// such a launch, or it is not ready. Recovery never ends a session that
-// nothing could replace.
-func landing(tx *Tx, fleet HostStatus, host, key string) string {
+// landing says why a replacement like at, on its key and, when it names
+// one, its harness, could not launch on host as the latest pass saw it, or
+// is empty: it was not read, it is paused for such a launch, it is not
+// ready, or the harness is signed out there. Recovery never ends a session
+// that nothing could replace.
+func landing(tx *Tx, fleet HostStatus, host string, at Attempt) string {
 	i := slices.IndexFunc(fleet.Hosts, func(h HostRow) bool { return h.Name == host })
 	switch {
 	case !fleet.read(host):
 		return "its host was not read"
-	case tx.Host(host).LaunchPaused(key):
+	case tx.Host(host).LaunchPaused(at.APIKeyName):
 		return "its host is paused"
 	case fleet.Hosts[i].Unready != "":
 		return "its host is not ready"
+	case at.Harness != "" && slices.Contains(fleet.Hosts[i].SignedOut, at.Harness):
+		return "its harness " + at.Harness + " is signed out there"
 	}
 	return ""
 }

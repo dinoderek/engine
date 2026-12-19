@@ -192,7 +192,8 @@ transition under the action's key. `View.Replaced` verifies them.
   closed. The item waits for that release, however long its host goes
   unread or if it leaves `hosts.toml`, and while the old window shows live.
   A move whose release left work `origin` lacks waits for good, telling the
-  operator once: moving it back resumes there. The new session's host
+  operator once: moving it back resumes there. So does one whose release
+  reported no branch head, as an older engine does. The new session's host
   refuses a worktree whose head lacks the head the release found.
 - **A planner** starts again as a resume, though cards exist, told to reuse
   them.

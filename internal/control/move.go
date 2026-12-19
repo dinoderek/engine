@@ -151,7 +151,7 @@ func moveText(at Attempt) string {
 }
 
 // moveDestination refuses a dispatch of a task whose current attempt ended
-// by the operator's move (Moved) anywhere its move does not send it.
+// by the operator's or recovery's move (Moved) anywhere its move does not send it.
 func moveDestination(tx *Tx, item Item, host, harness string) error {
 	at, ok := tx.Attempt(item.Attempt)
 	if !ok || !at.Moved() {
@@ -168,9 +168,9 @@ func moveDestination(tx *Tx, item Item, host, harness string) error {
 	return nil
 }
 
-// Moved reports whether the attempt ended by the operator's move: it ended
-// EndMoved, or it was a refused dispatch the operator moved, which ended
-// EndRefused. Its MoveHost and MoveHarness say where the task goes next.
+// Moved reports whether the attempt ended by the operator's or recovery's
+// move: it ended EndMoved, or it was a refused dispatch the operator moved,
+// which ended EndRefused. Its MoveHost and MoveHarness say where the task goes next.
 func (at Attempt) Moved() bool {
 	return at.Reason == EndMoved || at.Reason == EndRefused && at.Ending == EndMoved
 }

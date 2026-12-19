@@ -230,11 +230,13 @@ func releaseStopped(v View) []Action {
 
 // moveWaits tells the operator, once per move, the operator's or
 // recovery's, that a moved task waits for its old host, which could not be
-// read, to release its old session.
+// read, to release its old session; or, after recovery's move, for a host
+// gone from hosts.toml, or a release that reported no head (noticedWait).
 func moveWaits(v View) []Action {
 	var acts []Action
 	for _, t := range v.Tasks {
-		if !t.open() || len(t.Strays) > 0 || t.Current.Reason != control.EndMoved || v.MoveWait(t) != unreadWait(t.Current) {
+		why := v.MoveWait(t)
+		if !t.open() || len(t.Strays) > 0 || t.Current.Reason != control.EndMoved || !noticedWait(t, why) {
 			continue
 		}
 		where, command := "elsewhere", moveCommand(t)
@@ -242,8 +244,11 @@ func moveWaits(v View) []Action {
 			// A restart in place: only a move elsewhere goes on without it.
 			where, command = "there", "engine task move "+t.ID+" --yes"
 		}
-		acts = append(acts, notice(t, "move-wait/"+t.Current.ID, control.NoticeOf(control.NoticeHost,
-			fmt.Sprintf("%s waits for host %s, which could not be read, to release its old session before it resumes %s.", t.ID, t.Current.Host, where),
+		lead := fmt.Sprintf("%s waits for host %s, which could not be read, to release its old session before it resumes %s.", t.ID, t.Current.Host, where)
+		if why != unreadWait(t.Current) {
+			lead = fmt.Sprintf("%s waits before it resumes %s: %s.", t.ID, where, why)
+		}
+		acts = append(acts, notice(t, "move-wait/"+t.Current.ID, control.NoticeOf(control.NoticeHost, lead,
 			"Moving it again sends it on without waiting; the old session may then still push.", command)))
 	}
 	return acts

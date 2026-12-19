@@ -249,7 +249,7 @@ func kickoff(item control.Item, at control.Attempt, reviewer hosts.TierModel, re
 			"read the updates since it started, check what the branch already has, and continue from there."
 	}
 	if resume && item.Kind == "plan" {
-		text += " It may have created cards already: reuse those engine task list " + item.ID + " shows, and never create one again."
+		text += " It may have created cards already: reuse those engine task list " + item.ID + " shows, never create a card that exists, and create only those still missing."
 	}
 	return text
 }

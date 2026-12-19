@@ -19,10 +19,17 @@ func recovered(n int, host string) Item {
 // Recovery's restart or move is placed only once the old session's release
 // is recorded: never blind, however long its host goes unread or if it left
 // hosts.toml. A move elsewhere also waits for good on work the release left
-// that origin lacks; a restart in place does not, as that work stays there.
+// that origin lacks, or on a release reporting no head to check the resume
+// against; a restart in place does not, as that work stays there. A wait
+// only a host or the operator ends is told once.
 func TestARecoveryMoveWaitsForTheOldSessionsRelease(t *testing.T) {
 	released := func(t Item, left string) Item {
-		t.Current.MoveReleased, t.Current.MoveLeft = true, left
+		t.Current.MoveReleased, t.Current.MoveLeft, t.Current.MoveHead = true, left, "abc123"
+		return t
+	}
+	headless := func(t Item) Item {
+		t = released(t, "")
+		t.Current.MoveHead = ""
 		return t
 	}
 	cases := map[string]struct {
@@ -37,7 +44,9 @@ func TestARecoveryMoveWaitsForTheOldSessionsRelease(t *testing.T) {
 		"not released":              {task: recovered(2, ""), wait: "is not yet released"},
 		"unread":                    {task: recovered(2, ""), devbox: HostLoad{Name: "devbox", Unreachable: "ssh: exit 255"}, want: "notice t2 move-wait/a2", wait: "could not be read"},
 		"released, then unread":     {task: released(recovered(2, ""), ""), devbox: HostLoad{Name: "devbox", Unreachable: "ssh: exit 255"}, want: "dispatch t2 mac claude true"},
-		"gone from hosts.toml":      {task: recovered(2, ""), devbox: HostLoad{Name: "elsewhere"}, wait: "no longer in hosts.toml"},
+		"gone from hosts.toml":      {task: recovered(2, ""), devbox: HostLoad{Name: "elsewhere"}, want: "notice t2 move-wait/a2", wait: "no longer in hosts.toml"},
+		"released, no head":         {task: headless(recovered(2, "")), want: "notice t2 move-wait/a2", wait: "reported no branch head"},
+		"restart, no head":          {task: headless(recovered(2, "devbox")), want: "dispatch t2 devbox claude true"},
 		"operator, gone":            {task: moved(2, "running", "", ""), devbox: HostLoad{Name: "elsewhere"}, want: "dispatch t2 mac claude true"},
 		"operator, read, unrelease": {task: moved(2, "running", "", ""), want: "dispatch t2 mac claude true"},
 	}
@@ -70,7 +79,7 @@ func TestARestartWaitingOnAnUnreadHostSaysSo(t *testing.T) {
 // replacement: there is never a second writer.
 func TestALiveOldWindowHoldsTheReplacement(t *testing.T) {
 	mv := recovered(2, "")
-	mv.Current.MoveReleased = true
+	mv.Current.MoveReleased, mv.Current.MoveHead = true, "abc123"
 	v := moveView(mv)
 	v.Fleet.Hosts[0].Live = []string{mv.Name}
 	if got := shows(Decide(v)); got != "" {
@@ -122,6 +131,9 @@ func TestRecheckOfARestartMoveOrHold(t *testing.T) {
 		"move, mac unready":  {run, recovery.Move, func(f *Fleet) { f.Hosts[1].Ready = map[string]Readiness{"r1": {Known: true, Unready: "no go"}} }, "no other host"},
 		"keyed, no harness":  {keyed, recovery.Move, func(f *Fleet) { f.Hosts[1].Harnesses = []string{"claude"} }, "no other host"},
 		"keyed, its harness": {keyed, recovery.Move, nil, ""},
+		"restart, signed out": {run, recovery.Restart, func(f *Fleet) {
+			f.Hosts[0].Status.SignedOut = []string{"claude"}
+		}, "cannot take t2's restart"},
 	}
 	for name, c := range cases {
 		v := view(plan("planned"), c.item)

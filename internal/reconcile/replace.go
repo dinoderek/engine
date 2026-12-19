@@ -16,8 +16,9 @@ import (
 // (control.Attempt.Recovery), which is never blind, it waits until the old
 // session's release is recorded, however long its host goes unread or if
 // it leaves hosts.toml; and a move to another host waits for good when that
-// release left work origin lacks, as the resume there would start without
-// it: there is then one writer, carrying its predecessor's work on.
+// release left work origin lacks, or reported no head to check the resume
+// against, as the resume there could start without that work: there is then
+// one writer, carrying its predecessor's work on.
 func (v View) MoveWait(t Item) string {
 	if len(t.Strays) > 0 {
 		return fmt.Sprintf("its old session's window on host %s is not yet released", t.Strays[0].Attempt.Host)
@@ -40,15 +41,18 @@ func (v View) MoveWait(t Item) string {
 // recoveryWait is MoveWait for an attempt recovery ended moved, whose old
 // host is configured and unread as given.
 func recoveryWait(at control.Attempt, configured, unread bool) string {
+	elsewhere := at.MoveHost != at.Host
 	switch {
-	case at.MoveReleased && at.MoveLeft != "" && at.MoveHost != at.Host:
+	case at.MoveReleased && at.MoveLeft != "" && elsewhere:
 		return fmt.Sprintf("its old session on host %s left work origin lacks (%s), which a resume elsewhere would start without", at.Host, at.MoveLeft)
+	case at.MoveReleased && at.MoveHead == "" && elsewhere:
+		return headlessWait(at)
 	case at.MoveReleased:
 		return ""
 	case unread:
 		return unreadWait(at)
 	case !configured:
-		return fmt.Sprintf("host %s is no longer in hosts.toml, so nothing shows its old session stopped", at.Host)
+		return goneWait(at)
 	}
 	return fmt.Sprintf("its old session on host %s is not yet released", at.Host)
 }
@@ -56,6 +60,28 @@ func recoveryWait(at control.Attempt, configured, unread bool) string {
 // unreadWait is the wait for at's unread host.
 func unreadWait(at control.Attempt) string {
 	return fmt.Sprintf("host %s, which could not be read, has not released its old session", at.Host)
+}
+
+// goneWait is the wait for at's host, gone from hosts.toml before it
+// released recovery's move.
+func goneWait(at control.Attempt) string {
+	return fmt.Sprintf("host %s is no longer in hosts.toml, so nothing shows its old session stopped", at.Host)
+}
+
+// headlessWait is the wait for a release of recovery's move that reported
+// no branch head, as an engine predating it does: the resume elsewhere
+// could not check that it carries the old session's work on.
+func headlessWait(at control.Attempt) string {
+	return fmt.Sprintf("releasing its old session on host %s reported no branch head, so a resume elsewhere could not check it keeps that work; "+
+		"run engine setup --host %s", at.Host, at.Host)
+}
+
+// noticedWait reports whether MoveWait's why, for t, is told to the
+// operator as it starts: one that lasts until a host or the operator acts.
+// Work left behind is told as the release finds it.
+func noticedWait(t Item, why string) bool {
+	at := t.Current
+	return why == unreadWait(at) || at.Recovery != "" && (why == goneWait(at) || why == headlessWait(at))
 }
 
 // recheckReplace is Recheck's check of a restart, move or hold of item
@@ -83,7 +109,7 @@ func (v View) recheckReplace(d Decision) string {
 // landing says why no replacement of it could launch after action, or is
 // empty: a restart's own host, or for a move some other host, must have
 // answered, not be paused for its launch, be ready for a task's repo, and
-// run its harness: the keyed or card's one, else any. Recovery never ends a
+// run its harness, signed in: the keyed or card's one, else any. Recovery never ends a
 // session that nothing could replace.
 func (v View) landing(it Item, action recovery.Action) string {
 	at := it.Current
@@ -94,7 +120,7 @@ func (v View) landing(it Item, action recovery.Action) string {
 	takes := func(h HostLoad) bool {
 		ready := h.readiness(it.Repo)
 		return h.Unreachable == "" && !h.launchPaused(at.APIKeyName) && (it.Kind == "plan" || ready.Known && ready.Unready == "") &&
-			(harness == "" && len(h.Harnesses) > 0 || slices.Contains(h.Harnesses, harness))
+			(harness == "" && len(h.Harnesses) > 0 || slices.Contains(h.Harnesses, harness) && !h.SignedOut(harness))
 	}
 	if action != recovery.Move {
 		if h, ok := v.Fleet.Host(at.Host); !ok || !takes(h) {

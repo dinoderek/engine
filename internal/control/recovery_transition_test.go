@@ -103,6 +103,9 @@ func TestARecoveryRestartOrMoveRefusesWhatItMayNotReplace(t *testing.T) {
 		"unready host": {prep: func(s *Service, _ Item, _ Actor, _ *Attempt) {
 			s.Hosts = func() HostStatus { f := readFleet(); f.Hosts[0].Unready = "tmux directory gone"; return f }
 		}, status: 409},
+		"signed out": {prep: func(s *Service, _ Item, _ Actor, _ *Attempt) {
+			s.Hosts = func() HostStatus { f := readFleet(); f.Hosts[0].SignedOut = []string{"claude"}; return f }
+		}, status: 409},
 		"nowhere to move": {prep: func(s *Service, _ Item, _ Actor, _ *Attempt) {
 			s.Hosts = func() HostStatus { f := readFleet(); f.Hosts[2].Unready = "tmux directory gone"; return f }
 		}, req: func(at Attempt) Request {
