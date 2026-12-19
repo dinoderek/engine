@@ -1,5 +1,6 @@
 # Lane registry: the single source for the quality-gate lanes. Read by
-# devtools/internal/lanes (./dev test, ./dev test for <paths>, ./dev test --list).
+# devtools/internal/lanes (./dev test, ./dev test for <paths>, ./dev test --list)
+# and devtools/internal/affected (./dev test for --diff).
 # What each lane enforces and how to fix a failure: docs/quality-gates.md.
 # Change that doc in the same PR as this file.
 #
@@ -11,7 +12,9 @@
 #             a / matches the whole path, any other matches the file name. A
 #             change to this file triggers every required lane.
 #   command   run from the repository root, not through a shell; a leading
-#             `dev` is the ./dev binary itself (its `check` subcommands)
+#             `dev` is the ./dev binary itself (its `check` subcommands); a
+#             lone ./... is every package, which ./dev test for --diff
+#             narrows to the packages the change reaches (docs/change-gates.md)
 format	required	*.go	dev check format
 vet	required	*.go,go.mod,go.sum	go vet ./...
 lint	required	*.go,go.mod,go.sum,.golangci.yml,lint-baseline.tsv	dev check lint

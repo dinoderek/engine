@@ -44,6 +44,7 @@ devtools/internal/repo	only	-
 devtools/internal/baseline	only	devtools/internal/repo
 devtools/internal/lanes	only	devtools/internal/repo
 devtools/internal/timings	only	devtools/internal/repo
+devtools/internal/affected	only	devtools/internal/repo,devtools/internal/lanes
 devtools/internal/checks	only	devtools/internal/repo,devtools/internal/baseline,devtools/internal/timings
-devtools/internal/dev	only	devtools/internal/repo,devtools/internal/lanes,devtools/internal/checks,devtools/internal/timings
+devtools/internal/dev	only	devtools/internal/repo,devtools/internal/lanes,devtools/internal/affected,devtools/internal/checks,devtools/internal/timings
 devtools/cmd/dev	only	devtools/internal/dev

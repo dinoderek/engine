@@ -52,7 +52,7 @@ type Row struct {
 	Commit string `json:"commit,omitempty"`
 	Branch string `json:"branch,omitempty"`
 	Dirty  bool   `json:"dirty,omitempty"`
-	Set    string `json:"set,omitempty"`   // full, named or for
+	Set    string `json:"set,omitempty"`   // full, named, for or diff
 	Lanes  string `json:"lanes,omitempty"` // the lanes run, sorted, comma-separated
 
 	// sample rows

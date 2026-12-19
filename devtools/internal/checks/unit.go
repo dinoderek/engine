@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/dinoderek/engine/devtools/internal/timings"
@@ -60,7 +61,11 @@ func Unit(e Env, args []string) int {
 	if err != nil {
 		return e.fail(lane, err)
 	}
-	problems, whole := e.judgeCoverage(lane, blocks, f.minimum)
+	var problems []string
+	whole := "whole-module coverage not judged: the run covered only the packages named"
+	if slices.Equal(f.packages, []string{"./..."}) {
+		problems, whole = e.judgeCoverage(lane, blocks, f.minimum)
+	}
 	changed, incremental, err := e.judgeChanges(lane, f, blocks)
 	if err != nil {
 		return e.fail(lane, err)
