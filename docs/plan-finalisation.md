@@ -65,6 +65,8 @@ so gate fully and request again.
 
 ### Delivery
 
+For the review audit recorded after delivery, load `review-records.md`.
+
 Only the coordinator, in process, records how a final merge ended
 (`internal/control/final_record.go`):
 

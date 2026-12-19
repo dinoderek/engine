@@ -289,6 +289,8 @@ func (s Service) RecordIntegrated(task string, request int, expectedTip, note st
 		u := tx.AppendUpdate(coordinatorActor, Request{ID: task, ReplyTo: request}, KindIntegrated, text, now)
 		u.Evidence = &Evidence{Source: EvidenceMachine, Base: expectedTip, Head: req.Evidence.Head, Form: req.Evidence.Form, Text: note}
 		tx.PutUpdate(u)
+		tx.scheduleReviewAudit(ReviewAudit{Task: task, Request: request, At: now, Outcome: AuditIntegrated,
+			Base: expectedTip, Sync: req.Evidence.Form == FormSync, ValidatedHead: req.Evidence.Head, DeliveredHead: req.Evidence.Head, LandedCommit: req.Evidence.Head})
 		if !current {
 			tx.AppendMessage(coordinatorActor, Request{ID: task, ReplyTo: request, Recipient: "operator"}, "say", NoticeOf(NoticeGeneric,
 				fmt.Sprintf("%s integrated %s while its queue entry was changing; the task is done.", task, req.Evidence.Head),
