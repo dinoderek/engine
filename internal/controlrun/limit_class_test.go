@@ -340,3 +340,77 @@ func TestLimitRecoveryAuthorizesOneProbeAndCarriesItsBudgetAcrossDeath(t *testin
 		t.Fatalf("the failed probe reset the budget: %+v", r.incidents(t))
 	}
 }
+
+func TestKeyedLimitFallbackHonorsTheResetAndProbeInterval(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		reset time.Duration
+		wait  time.Duration
+	}{
+		{"known reset", 2 * time.Hour, 2*time.Hour + reconcile.ResumeDelay},
+		{"unknown reset", 0, reconcile.ProbeEvery},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r, other := keyedLimitRig(t)
+			first := r.current(t)
+			r.h.answer, other.answer = decide(recovery.Escalate, 10), decide(recovery.Escalate, 10)
+			other.status.APIKeys = []hostops.KeyStatus{{Name: first.APIKeyName, Harness: first.Harness, Ready: true}}
+			var reset int64
+			if tc.reset > 0 {
+				reset = r.now.Add(tc.reset).Unix()
+			}
+			r.h.status.Windows, r.h.status.FreeSlots = nil, 2
+			r.h.status.Runs[0].Limit = &hostops.RunLimit{ResetsAt: reset}
+			r.pass(t)
+			r.pass(t)
+			if r.only(t).Escalated.IsZero() {
+				t.Fatal("the limit fallback was not reached")
+			}
+			r.advance(tc.wait - time.Second)
+			r.pass(t)
+			if len(r.h.launches) != 1 || len(other.launches) != 0 {
+				t.Fatal("the keyed task relaunched before the limit lifted")
+			}
+			r.advance(time.Second)
+			r.pass(t)
+			at := r.current(t)
+			if at.ID == first.ID || at.Host != first.Host || at.Harness != first.Harness || at.APIKeyName != first.APIKeyName ||
+				len(other.launches) != 0 {
+				t.Fatalf("fallback did not resume the same billing and destination: %+v", at)
+			}
+		})
+	}
+}
+
+func TestARefusedLimitProbeKeepsItsInPlaceDestination(t *testing.T) {
+	r, seat := limitRig(t, recovery.Auto, time.Hour)
+	first := r.current(t)
+	seat.answer = func(b recovery.Bundle) (hostops.Diagnosis, error) {
+		if b.Budget.Rounds == 1 {
+			return decide(recovery.Wait, 30)(b)
+		}
+		return decide(recovery.Resume, 10)(b)
+	}
+	r.h.status.Windows, r.h.status.FreeSlots = nil, 2
+	r.h.status.Runs[0].Limit = &hostops.RunLimit{}
+	r.h.refuse, r.h.refuseCause = "harness temporarily unlaunchable", hostops.CauseConfig
+	r.pass(t)
+	r.pass(t)
+	r.advance(reconcile.ProbeEvery)
+	r.until(t, 5, "the in-place probe was refused", func() bool {
+		return r.current(t).Reason == control.EndRefused
+	})
+	refused := r.current(t)
+	r.h.refuse = ""
+	for range 3 {
+		r.pass(t)
+	}
+	if len(seat.launches) != 0 || r.current(t).ID != refused.ID {
+		t.Fatal("refusal dropped the in-place destination")
+	}
+	r.advance(control.RefusedHold)
+	r.until(t, 5, "the probe retried in place", func() bool { return len(r.h.launches) == 2 })
+	if at := r.current(t); at.Host != first.Host || at.Harness != first.Harness || len(seat.launches) != 0 {
+		t.Fatalf("probe changed destination: %+v", at)
+	}
+}

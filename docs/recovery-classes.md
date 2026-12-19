@@ -96,7 +96,8 @@ A wait on a known reset schedules that reset, even beyond the normal
 wait bound. A live resume rechecks the window and types once per reset.
 A dead attempt's resume authorizes dispatch in place, subject to the
 placement reset and probe rules. If recovery escalates, these rules can
-still start a probe in place. A planner stays on its host.
+still start a probe in place. A refused launch keeps that destination.
+A planner stays on its host.
 
 A move requires a readable destination with a free slot, harness capacity
 and quota. A pinned harness stays pinned. Subscription sessions keep

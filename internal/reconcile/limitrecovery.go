@@ -189,10 +189,7 @@ func limitStuck(t Item, now time.Time) bool {
 func limitRetryAt(t Item) time.Time {
 	at, s := t.Current, t.Session
 	if endedAtLimit(t) {
-		if KnownReset(at.ResetsAt, at.Ended) {
-			return epoch(at.ResetsAt).Add(ResumeDelay)
-		}
-		return at.Ended.Add(ProbeEvery)
+		return LimitDeathRetryAt(at)
 	}
 	if s == nil {
 		return time.Time{}
@@ -204,6 +201,14 @@ func limitRetryAt(t Item) time.Time {
 		return from.Add(ProbeEvery)
 	}
 	return time.Time{}
+}
+
+// LimitDeathRetryAt is the earliest redispatch on the old host and harness.
+func LimitDeathRetryAt(at control.Attempt) time.Time {
+	if KnownReset(at.ResetsAt, at.Ended) {
+		return epoch(at.ResetsAt).Add(ResumeDelay)
+	}
+	return at.Ended.Add(ProbeEvery)
 }
 
 func laterLimitObservation(s *Session) time.Time {

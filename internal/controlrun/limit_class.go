@@ -59,17 +59,17 @@ func (c *Coordinator) limitPlacement(tx *control.Tx, t *reconcile.Item) {
 		t.LimitHeld = true
 		return
 	}
-	if !at.Limited || at.Reason != control.EndVanished {
+	if t.PriorLimit.ID != "" {
+		c.pinLimitResume(t, t.PriorLimit)
 		return
 	}
-	if at.APIKeyName == "" && t.APIKeyName != "" {
-		t.LimitHeld = true
+	if !at.Limited || at.Reason != control.EndVanished {
 		return
 	}
 	if !c.autoLimit(tx, *t) {
 		// A fallback probe can use the local branch at the usual time.
 		// Only the move transition can authorize a different destination.
-		t.LimitResume = true
+		c.pinLimitResume(t, at)
 		return
 	}
 	t.LimitHeld = true
@@ -78,7 +78,13 @@ func (c *Coordinator) limitPlacement(tx *control.Tx, t *reconcile.Item) {
 		if a := inFlight(inc); a != nil && a.Action == string(recovery.Resume) && a.Status == control.ActionApplied &&
 			a.Seen.Version == t.Version && a.Seen.Attempt == at.ID && a.Seen.Run == at.RunID &&
 			c.RecoveryPolicy().Allows(recovery.Limit, recovery.Resume) {
-			t.LimitHeld, t.LimitResume = false, true
+			c.pinLimitResume(t, at)
 		}
 	}
+}
+
+func (c *Coordinator) pinLimitResume(t *reconcile.Item, origin control.Attempt) {
+	key, _ := control.DispatchAuthentication(t.Item, t.Current)
+	t.LimitHeld = origin.APIKeyRejected || key != origin.APIKeyName || c.now().Before(reconcile.LimitDeathRetryAt(origin))
+	t.LimitResume = origin
 }

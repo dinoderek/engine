@@ -45,8 +45,8 @@ func want(t Item) Want {
 	key, harness := control.DispatchAuthentication(t.Item, t.Current)
 	w := Want{ID: t.ID, Repo: t.Repo, Requires: control.Requires(control.Item{Requires: t.RepoRequires}, t.Item), Harness: harness, APIKeyName: key, Refused: t.Refused}
 	at := t.Current
-	if t.LimitResume {
-		w.Host, w.Harness, w.Pin = at.Host, at.Harness, control.RuleMove
+	if resume := t.LimitResume; resume.ID != "" {
+		w.Host, w.Harness, w.Pin = resume.Host, resume.Harness, control.RuleMove
 		return w
 	}
 	if !at.Moved() {

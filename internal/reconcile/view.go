@@ -42,7 +42,10 @@ type Item struct {
 	Vanished bool
 	// LimitHeld blocks redispatch after a death while auto recovery decides.
 	// LimitResume pins an authorized redispatch to its old host and harness.
-	LimitHeld, LimitResume bool
+	LimitHeld   bool
+	LimitResume control.Attempt
+	// PriorLimit is the limit death whose resume a config refusal followed.
+	PriorLimit control.Attempt
 	// Moved is the operator's move the next dispatch still follows when the
 	// current attempt, its dispatch, ended refused (control.EndRefused) or
 	// is still reserved; a current attempt the operator or recovery moved
