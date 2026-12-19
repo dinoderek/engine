@@ -63,8 +63,9 @@ type CleanupTrigger struct{}
 // Class is cleanup.
 func (CleanupTrigger) Class() recovery.Class { return recovery.Cleanup }
 
-// Observe is every stalled cleanup and orphaned window v shows. A session
-// whose release keeps failing is observed for that alone.
+// Observe is every stalled cleanup and orphaned window v shows, but an
+// item waiting on the operator's answer, whose cleanup legacy keeps. A
+// session whose release keeps failing is observed for that alone.
 func (CleanupTrigger) Observe(v View) []Observation {
 	var out []Observation
 	failed := map[string]bool{}
@@ -82,16 +83,27 @@ func (CleanupTrigger) Observe(v View) []Observation {
 	for _, t := range v.items() {
 		out = append(out, v.orphans(t)...)
 	}
-	return out
+	return slices.DeleteFunc(out, func(o Observation) bool {
+		t, ok := v.recoveryItem(o.Target)
+		return ok && t.AtHardStop()
+	})
 }
 
 // cleanupActions are the legacy cleanup's releases and notices of done
 // items' sessions this pass: the done plan's cleanup, else the reaping of
-// its done tasks. Moved windows' releases are the session class's.
+// its done tasks, in a pass Decide reaps. Moved windows' releases are the session class's.
 func cleanupActions(v View) []Action {
-	acts := reaps(v)
-	if v.Root.State == "done" {
+	var acts []Action
+	switch {
+	case v.Root.State == "done":
 		acts = cleanup(v)
+	case len(v.Lint) > 0 && v.Root.State != "approved":
+		return nil
+	default:
+		if _, planning := planStep(v); planning {
+			return nil
+		}
+		acts = reaps(v)
 	}
 	return slices.DeleteFunc(acts, func(a Action) bool {
 		return a.Moved || a.Kind != Release && a.Kind != Notice
@@ -238,8 +250,11 @@ func (CleanupTrigger) Recheck(v View, d Decision) string {
 	if d.Cause == CauseOrphan && (d.Action == recovery.RetryCleanup || d.Action == recovery.Preserve) {
 		return "recovery never closes or removes a window no attempt owns"
 	}
-	if t, _ := v.recoveryItem(d.Item); d.Action == recovery.RetryCleanup && d.Cause == CauseBusy && t.Cleaned == nil {
-		return fmt.Sprintf("%s's session has not reported its cleanup, and legacy never cuts its turn short", d.Item)
+	if _, due := v.RetryRelease(d.Item); d.Action == recovery.RetryCleanup && d.Cause != CauseKeptRelease && !due {
+		return fmt.Sprintf("legacy would not release %s's session now: recovery never cuts short a turn legacy waits out", d.Item)
+	}
+	if t, _ := v.recoveryItem(d.Item); d.Action == recovery.Preserve && d.Cause == CauseBusy && t.Cleaned == nil {
+		return fmt.Sprintf("%s's session has not reported its cleanup: recovery never cuts short a turn legacy waits out", d.Item)
 	}
 	if t, _ := v.recoveryItem(d.Item); d.Action == recovery.Preserve && d.Cause != CauseKeptRelease && t.Integrated != nil {
 		return fmt.Sprintf("%s's release keeps its worktree and branch until its plan's delivery, whose cleanup preserves them", d.Item)
@@ -262,26 +277,13 @@ func (v View) CleanupProbe(d Decision) recovery.ProbeResult {
 	return r
 }
 
-// RetryRelease is the release legacy cleanup makes of done item id's
-// session in v, as recovery retries it, with legacy's notices: for a
-// landed task, the release its cleanup rule makes once due
-// (releaseAfterMerge), else the done plan's or its reaping's. false when v
-// holds no session of it.
+// RetryRelease is the release, and its notices, legacy cleanup makes of
+// done item id's session in v this pass (cleanupActions), as recovery
+// retries it. false when legacy would not release it now: it never cuts
+// short a turn legacy waits out.
 func (v View) RetryRelease(id string) ([]Action, bool) {
-	t, ok := v.recoveryItem(id)
-	if !ok || t.Session == nil || t.Current.State == "ended" {
-		return nil, false
-	}
-	s := *t.Session
-	switch {
-	case t.Kind == "task" && !t.MergedAt.IsZero() && t.Cleaned != nil:
-		return releaseCleaned(t, s.Live && !s.Idle()), true
-	case t.Kind == "task" && !t.MergedAt.IsZero():
-		return []Action{uncleaned(t, release(t, "its task is "+t.landed()))}, true
-	case v.Root.State == "done":
-		return []Action{release(t, "the work is done")}, true
-	}
-	return []Action{release(t, "its task is done")}, true
+	acts := slices.DeleteFunc(cleanupActions(v), func(a Action) bool { return a.Item != id })
+	return acts, slices.ContainsFunc(acts, func(a Action) bool { return a.Kind == Release })
 }
 
 // cleanupEv is item it's cleanup as this View shows it, or nil when it is

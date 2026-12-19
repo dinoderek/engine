@@ -98,8 +98,9 @@ run's host to check its work (`check-work`) and releases nothing while it
 holds uncommitted changes, commits origin lacks past the landed head, an
 open PR, a problem engine does not know, or cannot be checked; otherwise
 it makes the release, and sends the notices, legacy makes of the session
-once due. It never cuts short the turn of a session that has not
-reported its cleanup. `preserve` closes a
+that pass, and is refused when legacy would not release it: neither it
+nor `preserve` cuts short a turn legacy waits out. An item waiting on the
+operator's answer is left to legacy. `preserve` closes a
 session's window keeping its worktree and branch, as a stop does, or
 records a kept run released without releasing it, then escalates, as it
 does at once when the window will not close. An

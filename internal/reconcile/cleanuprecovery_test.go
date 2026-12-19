@@ -211,7 +211,8 @@ func TestCleanupTriggerRecheck(t *testing.T) {
 		{"no item", v, Decision{Host: "devbox", Cause: CauseOverdue}, ""},
 		{"preserve an integrated session", kept, Decision{Item: "t2", Cause: CauseOverdue, Action: recovery.Preserve}, "until its plan's delivery"},
 		{"retry an integrated session", kept, Decision{Item: "t2", Cause: CauseOverdue, Action: recovery.RetryCleanup}, ""},
-		{"retry a busy session never cleaned", view(plan("planned"), landed(working(), CleanupCap)), Decision{Item: "t2", Cause: CauseBusy, Action: recovery.RetryCleanup}, "never cuts its turn short"},
+		{"retry a busy session never cleaned", view(plan("planned"), landed(working(), CleanupCap)), Decision{Item: "t2", Cause: CauseBusy, Action: recovery.RetryCleanup}, "never cuts short a turn"},
+		{"preserve a busy session never cleaned", view(plan("planned"), landed(working(), CleanupCap)), Decision{Item: "t2", Cause: CauseBusy, Action: recovery.Preserve}, "has not reported its cleanup"},
 		{"retry a busy session cleaned", view(plan("planned"), cleaned(landed(working(), CleanupCap), "")), Decision{Item: "t2", Cause: CauseBusy, Action: recovery.RetryCleanup}, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -253,7 +254,7 @@ func TestUniqueWork(t *testing.T) {
 
 // The evidence of a done item's cleanup holds how it landed, its report,
 // its run and a failing release; the probes read the View; a retried
-// release is legacy's, without its notice.
+// release is legacy's, notices and all.
 func TestCleanupEvidenceProbeAndRetry(t *testing.T) {
 	it := failingFor(cleaned(landed(waiting(0), time.Hour), "a volume"), time.Hour)
 	it.MergedHead = "h1"
@@ -284,7 +285,7 @@ func TestCleanupEvidenceProbeAndRetry(t *testing.T) {
 		"cleaned and busy": {view(plan("planned"), cleaned(landed(working(), time.Hour), "a volume")), "notice t2 cleaned/a2\nrelease t2 a2 cleaned-busy/a2"},
 		"background job":   {view(plan("planned"), cleaned(landed(background(0), time.Hour), "")), "release t2 a2 released/a2"},
 		"done plan":        {view(plan("done"), with(task(2, "done"), background(0))), "release t2 a2 released/a2"},
-		"done task":        {view(plan("planned"), with(task(2, "done"), waiting(0))), "release t2 a2"},
+		"done task":        {view(plan("planned"), with(task(2, "done"), waiting(StallWait))), "release t2 a2"},
 	} {
 		acts, ok := tc.v.RetryRelease("t2")
 		var got []string
@@ -305,5 +306,34 @@ func TestCleanupEvidenceProbeAndRetry(t *testing.T) {
 	plain := view(plan("done"), with(task(2, "done"), waiting(0)))
 	if acts, _ := plain.RetryRelease("t2"); acts[0].Text != "the work is done" {
 		t.Errorf("a done plan's retry says %q", acts[0].Text)
+	}
+}
+
+// Recovery retries no release legacy would not make that pass, and
+// observes no stall of an item waiting on the operator or in a pass
+// legacy does not reap.
+func TestCleanupRetriesOnlyWhatLegacyReleases(t *testing.T) {
+	for name, v := range map[string]View{
+		"busy and uncleaned, its release failing": view(plan("planned"), failingFor(landed(working(), CleanupWait), ReleaseFailWait)),
+		"busy and cleaned before the cap":         view(plan("planned"), failingFor(cleaned(landed(working(), CleanupWait), ""), ReleaseFailWait)),
+		"a done task not yet idle long":           view(plan("planned"), with(task(2, "done"), waiting(0))),
+		"a plan whose lint failed":                withLint(view(plan("planned"), with(task(2, "done"), waiting(StallWait)))),
+	} {
+		if acts, ok := v.RetryRelease("t2"); ok {
+			t.Errorf("%s: retried %+v", name, acts)
+		}
+		if why := (CleanupTrigger{}).Recheck(v, Decision{Item: "t2", Cause: CauseReleaseFailed, Action: recovery.RetryCleanup}); why != "" && !strings.Contains(why, "never cuts short a turn") && !strings.Contains(why, "no longer stalls") {
+			t.Errorf("%s: recheck %q", name, why)
+		}
+	}
+	if why := (CleanupTrigger{}).Recheck(view(plan("planned"), failingFor(landed(working(), CleanupWait), ReleaseFailWait)),
+		Decision{Item: "t2", Cause: CauseReleaseFailed, Action: recovery.RetryCleanup}); !strings.Contains(why, "never cuts short a turn") {
+		t.Errorf("a busy session's failing release retried: %q", why)
+	}
+	if obs := (CleanupTrigger{}).Observe(view(plan("planned"), question(failingFor(landed(waiting(0), time.Hour), ReleaseFailWait), 7))); len(obs) != 0 {
+		t.Errorf("an item waiting on the operator observed: %+v", obs)
+	}
+	if obs := (CleanupTrigger{}).Observe(withLint(view(plan("planned"), landed(waiting(0), time.Hour)))); len(obs) != 0 {
+		t.Errorf("a stall observed in a pass legacy does not reap: %+v", obs)
 	}
 }
