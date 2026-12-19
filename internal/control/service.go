@@ -49,7 +49,7 @@ func (s Service) now() time.Time {
 }
 
 // readOps change no record: each runs on a view, beside the others.
-var readOps = []string{"conversion-preview", "get", "list", "plan-view", "updates", "inbox", "attempts", "merge-queue", "session-view", "host-status", "recovery-status", "overview", "plan-detail", "reviews", "timeline", "review-metrics", "review-export", "timeline-export", "archive-list", "archive-get"}
+var readOps = []string{"conversion-preview", "get", "list", "plan-view", "updates", "inbox", "attempts", "merge-queue", "session-view", "host-status", "recovery-status", "overview", "plan-detail", "reviews", "timeline", "timeline-floor", "review-metrics", "review-export", "timeline-export", "archive-list", "archive-get"}
 
 // Execute deduplicates successful writes by actor and caller-supplied request key.
 func (s Service) Execute(a Actor, r Request) (Response, error) {
@@ -176,7 +176,7 @@ func (s Service) apply(tx *Tx, a Actor, r Request) (Response, error) {
 	if err := deliveryFields(a, r); err != nil {
 		return Response{}, err
 	}
-	if err := cmp.Or(incidentField(a, r), reviewFields(r), filterField(r)); err != nil {
+	if err := cmp.Or(incidentField(a, r), reviewFields(r), filterField(r), floorFields(r)); err != nil {
 		return Response{}, err
 	}
 	if r.Incident != nil {
@@ -203,6 +203,8 @@ func (s Service) apply(tx *Tx, a Actor, r Request) (Response, error) {
 		return s.reviews(tx, a, r)
 	case "timeline":
 		return s.readTimeline(tx, a, r.ID)
+	case "timeline-floor":
+		return s.readTaskFloor(tx, a, r)
 	case "archive-list", "archive-get":
 		return s.readArchive(tx, a, r)
 	case "review-metrics":

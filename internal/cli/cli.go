@@ -34,6 +34,7 @@ commands:
                             store a review round, its findings' dispositions,
                             read a task's rounds, or review metrics
   timeline <task>           a task's timeline: its phases and events
+  timeline floor --repo <id>  a repository's task session-time statistics
   export reviews|timeline   review rounds or timeline events as JSON Lines
   ui [--listen <addr>] [--host <name>] [--local]
                             serve the dashboard on 127.0.0.1:7332 and, unless

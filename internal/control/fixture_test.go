@@ -115,7 +115,7 @@ func TestMigratingTheVersion6FixtureAnswersEveryReadAsBefore(t *testing.T) {
 	reject(t, s, op, Request{Op: "archive-get", ID: "demo-3-a4", Body: "pane.log"}, 404)
 	ops["archive-list"], ops["archive-get"] = true, true
 	for _, name := range readOps {
-		if !ops[name] && name != "overview" && name != "plan-detail" {
+		if !ops[name] && name != "overview" && name != "plan-detail" && name != "timeline-floor" {
 			t.Errorf("the fixture has no %s read", name)
 		}
 	}

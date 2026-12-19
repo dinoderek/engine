@@ -366,6 +366,8 @@ type Request struct {
 	// Filter is the review-metrics read's or an export's selection; every
 	// other operation refuses it (filterField).
 	Filter *ReviewFilter `json:"filter,omitempty"`
+	// Since is the timeline-floor read's inclusive completion cutoff.
+	Since time.Time `json:"since,omitzero"`
 }
 
 // Response contains one operation's result. Credentials are only returned at dispatch.
@@ -406,6 +408,8 @@ type Response struct {
 	Export  *ExportPage    `json:"export,omitempty"`
 	// Timeline is the timeline read's task timeline.
 	Timeline *Timeline `json:"timeline,omitempty"`
+	// TaskFloor is the timeline-floor read's repository summary.
+	TaskFloor *TaskFloor `json:"task_floor,omitempty"`
 	// Archive is an archive-list's index rows, and Blob an archive-get's
 	// chunk of one file.
 	Archive []ArchiveFile `json:"archive,omitempty"`

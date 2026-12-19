@@ -6,11 +6,11 @@ planner, for a plan approved without cards.
 
 ## Task split
 
-Every task pays a fixed cost whatever its size: a session start, the repo's
-context, its gates, a review, CI and a merge. `## Tasks` opens with the
-repo's **task floor**: the lower quartile of its recent tasks' session
-time, each task's `dispatch`, `retry` and `move` spans summed (`engine
-export timeline --repo <id> --since 30d`). With no such task, say so.
+Every task pays a fixed cost for session start, context, gates, review, CI
+and merge. `## Tasks` opens with the repo's **task floor**, the lower
+quartile of recent finished tasks' session time. Run
+`engine timeline floor --repo <id>` and give the floor in minutes and the
+sample size. With no finished tasks, say so.
 
 - **Split only for a reason:** work that can run in parallel; a distinct
   risk worth its own review (a migration, persisted data, a public surface);

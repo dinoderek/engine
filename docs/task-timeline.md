@@ -8,12 +8,9 @@ or fetch never holds up a merge, an integration or a delivery.
 
 ## Events
 
-An event is keyed by task, source and source ID, stored once in the
-`timeline` table and never changed. The table joins version 7 by its
-additive path (`control-server.md`, "API and storage"); retention never
-sweeps it. A span has an end. One still running is open: a read shows it,
-and it is stored only once it has ended. The kinds are constants in
-`internal/control/timeline_derive.go` and `internal/control/timeline_ops.go`.
+An event is keyed by task, source and source ID. The `timeline` table
+keeps events indefinitely and never overwrites them. Open spans appear on reads and are stored
+once they end.
 
 | Source | Events |
 | --- | --- |
@@ -27,27 +24,24 @@ and it is stored only once it has ended. The kinds are constants in
 
 ## Derivation
 
-A read adds, to the stored events, what the records give that is not
-stored yet, so a task from before timelines reads one from the records it
-has. The coordinator stores a task's derived events at each pass while the task has a
-session, at a limit resume and at its GitHub fetch.
+Reads combine stored events with events derived from records. The
+coordinator stores derived events each pass while a task has a session,
+at limit resume and at GitHub fetch.
 
-An attempt keeps only the start of its current idle or limit spell, so the
-pass that sees one end stores it, ending then. A server outage ends idle
-spells at the last pass before it. An ended attempt's open spell ends with
-it. A spell that ends as it starts is not stored.
+An attempt keeps only its current idle and limit starts. The pass that
+sees a spell end stores it. An outage ends idle spells at the last pass
+before it. An attempt ending closes its open spells. Empty spells are
+omitted.
 
 ## GitHub times
 
-A task's fetch falls due once: when a merge, or an integration that
-finishes it, records it done. A plan's acceptance task is due at its final
-merge. Each pass, before the merge queue, makes up to three due fetches with
-the `github-times` host op, on the task's current host, else the server's
-own. With that host's `gh` it reads the PR (`gh pr view`), then for each
-branch of the task's attempts and the PR's head, the pushes in the
-repository's activity API and the GitHub Actions runs, a hundred of each.
-A push's time is the activity's; a run is a span from its start to its last
-update once completed. Other CI systems are not read.
+A GitHub fetch falls due when a merge or integration records the task
+done. A plan's acceptance task is due at its final merge. Each pass
+before the merge queue, up to three `github-times` host ops use the
+task's current host or the server's. With `gh`, each reads the PR and
+up to a hundred pushes and Actions runs per attempt branch and PR head.
+A push uses the repository activity time. A completed run spans its
+start to its last update.
 
 A failed fetch stores `github-failed` and is retried a minute later, the
 wait doubling to an hour; the tenth failure also stores
@@ -71,14 +65,26 @@ numbers compared as numbers.
 
 ## Reading and appending
 
-The `timeline` read op returns a task's events, each with its phase, and its
-phases, scoped like the task's other reads. `engine timeline <task>` prints
-them, or with `--json` the read's reply. A worker gets no text of an
-update it could not read with `updates`, such as a question on another plan.
+`engine timeline <task> [--json]` reads events and phases via `timeline`,
+with the task's read scope. Update text uses the scope of `updates`.
 
-Another source appends with `Tx.AppendTimeline`: task, its own source name,
-source ID, time, kind, detail and, for a span, its end. It reports whether
-it stored the event; an event already stored under the key stays as it is.
-One without a task, source, source ID, kind or time, ending before it
-starts, or still open, fails the transaction. A gate lane's run is a span of
-kind `gate`.
+`Tx.AppendTimeline` takes a task, source, source ID, time, kind, detail
+and span end. It reports whether the event was new. Missing keys or
+times, reversed spans and open spans fail the transaction. A gate lane
+appends a span of kind `gate`.
+
+## Repository task floor
+
+`engine timeline floor --repo <id> [--since <when>] [--json]` calls
+`timeline-floor` for a readable repository. An execution with repository
+access sees the aggregate across all its plans. The read counts tasks by
+their recorded transition to `done`, from the inclusive cutoff through
+the read time. The cutoff defaults to 30 days and accepts a date (midnight UTC),
+RFC 3339 time or age such as `30d`.
+
+Each task contributes the sum of its closed dispatch, retry and move
+spans, or zero with no closed spans. The lower quartile is the value at
+rank ⌈n/4⌉ in ascending order. The median averages the two middle values
+for an even sample. Both round to the nearest whole minute, with halves
+rounded up. The read stores nothing. With no tasks, text says so and JSON
+reports a zero count and zero minute fields.
