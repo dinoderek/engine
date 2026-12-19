@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -80,6 +81,9 @@ type upgradeFleet struct {
 	execs, tmux int
 	// backup is the backup's path on the server's host, once written.
 	backup string
+	// marked is whether the maintenance mark was set at each stop and
+	// start of the server's unit, in order.
+	marked []bool
 }
 
 // newUpgradeFleet is the fleet of names, the caller first and the server's
@@ -260,7 +264,10 @@ func (f *upgradeFleet) change(h *fleetHost, cmd string, out, errOut io.Writer) i
 	switch {
 	case cmd == "systemctl --user stop "+serverUnit, cmd == "systemctl --user start "+serverUnit:
 		f.record(h.name, "%s", cmd)
+		f.marked = append(f.marked, h.marked())
 		f.serve(strings.Fields(cmd)[2] == "start")
+	case cmd == hosts.MarkMaintenanceLine(), cmd == hosts.ClearMaintenanceLine():
+		return h.sh(cmd, errOut)
 	case installLine.MatchString(cmd):
 		m := installLine.FindStringSubmatch(cmd)
 		f.record(h.name, "go install %s with %s", m[2][:7], m[1])
@@ -289,6 +296,23 @@ func (f *upgradeFleet) change(h *fleetHost, cmd string, out, errOut io.Writer) i
 		return 1
 	}
 	return 0
+}
+
+// sh runs cmd in a real sh in h's home.
+func (h *fleetHost) sh(cmd string, errOut io.Writer) int {
+	c := exec.Command("sh", "-c", cmd)
+	c.Env, c.Stderr = []string{"HOME=" + h.home, "PATH=/usr/bin:/bin"}, errOut
+	if err := c.Run(); err != nil {
+		fmt.Fprintln(errOut, err)
+		return 1
+	}
+	return 0
+}
+
+// marked reports whether h holds the maintenance mark.
+func (h *fleetHost) marked() bool {
+	_, err := os.Stat(filepath.Join(h.home, hosts.MaintenanceMark))
+	return err == nil
 }
 
 // serve starts or stops the server's unit, and the control server with it.

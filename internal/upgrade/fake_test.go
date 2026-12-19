@@ -14,6 +14,7 @@ import (
 
 	"github.com/dinoderek/engine/internal/harness"
 	"github.com/dinoderek/engine/internal/harness/harnesstest"
+	"github.com/dinoderek/engine/internal/hosts"
 )
 
 const (
@@ -67,8 +68,9 @@ type node struct {
 	// The exit codes of what changes it: the server's stop, backup and
 	// start, the install, and its setup.
 	stop, backup, start, install, setup int
-	// ui is the exit code of the dashboard's restart.
-	ui int
+	// ui is the exit code of the dashboard's restart, mark the maintenance
+	// mark's.
+	ui, mark int
 	// installs is what go install leaves at ~/.local/bin/engine; "" is the
 	// commit asked for.
 	installs string
@@ -89,6 +91,9 @@ type fakeFleet struct {
 	// changes came before it; markFail fails them.
 	marks    []string
 	markFail bool
+	// held are the maintenance mark's sets and clears, each with how many
+	// changes came before it.
+	held []string
 	// plugin fails, by command.
 	pluginFail map[string]bool
 	heads      int // reads of main's head
@@ -256,7 +261,26 @@ func (f *fakeFleet) answer(n *node, cmd string, out io.Writer) int {
 		}
 		return 0
 	}
+	if strings.Contains(cmd, hosts.MaintenanceMark) {
+		return f.maintain(n, cmd)
+	}
 	return f.change(n, cmd)
+}
+
+// maintain is n's reply to setting or clearing the maintenance mark, noted
+// in held with how many changes came before it.
+func (f *fakeFleet) maintain(n *node, cmd string) int {
+	what := "clear"
+	if cmd == hosts.MarkMaintenanceLine() {
+		what = "set"
+	} else if cmd != hosts.ClearMaintenanceLine() {
+		f.t.Errorf("%s: unexpected maintenance command %q", n.name, cmd)
+	}
+	f.held = append(f.held, fmt.Sprintf("%s: %s after %d", n.name, what, len(f.log)))
+	if what == "set" {
+		return n.mark
+	}
+	return 0
 }
 
 // change is n's reply to a command that changes it, logged.
