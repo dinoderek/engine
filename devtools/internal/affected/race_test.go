@@ -36,6 +36,8 @@ func TestConcurrent(t *testing.T) {
 		{"a request without a writer", "package p\n\nimport \"net/http\"\n\nfunc f(r *http.Request) {}\n", ""},
 		{"a handler type, not a function", "package p\n\nimport \"net/http\"\n\ntype h func(http.ResponseWriter, *http.Request)\n", ""},
 		{"a writer pointer and a request value", "package p\n\nimport \"net/http\"\n\nfunc f(w *http.ResponseWriter, r http.Request) {}\n", ""},
+		{"a local type named ResponseWriter", "package p\n\nimport \"net/http\"\n\ntype ResponseWriter int\n\n" +
+			"func f(w ResponseWriter, r *http.Request) {}\n", ""},
 		{"handler types of another package", "package p\n\nimport \"example.com/http\"\n\nfunc f(w http.ResponseWriter, r *http.Request) {}\n", ""},
 	} {
 		got, err := Concurrent([]byte(c.src))
