@@ -31,16 +31,19 @@ const (
 // Tiers lists every tier: the ones a card may name.
 var Tiers = []Tier{Deep, Standard, Light}
 
-// The roles are sessions that build no card: a plan's planner, and the
-// reviewer a build spawns. A harness may map each to its own model and effort;
-// one it leaves out runs at Deep. A card never names a role.
+// The roles are runs that build no card: a plan's planner, the reviewer a
+// build spawns, and the diagnostician, the one-shot process that diagnoses a
+// recovery decision. A harness may map each to its own model and effort; one
+// it leaves out runs at Deep, the diagnostician at Light. A card never names
+// a role.
 const (
-	Planner  Tier = "planner"
-	Reviewer Tier = "reviewer"
+	Planner       Tier = "planner"
+	Reviewer      Tier = "reviewer"
+	Diagnostician Tier = "diagnostician"
 )
 
 // Roles lists every role.
-var Roles = []Tier{Planner, Reviewer}
+var Roles = []Tier{Planner, Reviewer, Diagnostician}
 
 // Capabilities lists what a host may declare and a card may require.
 var Capabilities = []string{"macos", "linux", "ios", "vm", "docker"}
@@ -161,7 +164,7 @@ func IsHeavy(requires, heavy []string) bool {
 }
 
 // Model returns the model and effort the harness runs a tier or a role at; a
-// role the harness leaves out runs at Deep.
+// role the harness leaves out runs at Deep, the diagnostician at Light.
 func (c *Config) Model(harness string, tier Tier) (TierModel, error) {
 	h, ok := c.Harnesses[harness]
 	if !ok {
@@ -169,7 +172,11 @@ func (c *Config) Model(harness string, tier Tier) (TierModel, error) {
 	}
 	m, ok := h.Tiers[tier]
 	if !ok && slices.Contains(Roles, tier) {
-		m, ok = h.Tiers[Deep]
+		fallback := Deep
+		if tier == Diagnostician {
+			fallback = Light
+		}
+		m, ok = h.Tiers[fallback]
 	}
 	if !ok {
 		return TierModel{}, fmt.Errorf("harness %q has no tier %q", harness, tier)
