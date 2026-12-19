@@ -62,7 +62,7 @@ func TestOnlyTheOperatorCancelsAPlanWithNothingUnderWayOrAsked(t *testing.T) {
 	}
 	reject(t, s, op, Request{Op: "cancel", ID: "p999", Version: 1}, 404)
 
-	question := call(t, s, op, Request{Op: "ask", ID: task.ID, Body: "Which way?"}).Updates[0].ID
+	question := call(t, s, op, Request{Op: "ask", ID: plan.ID, Body: "Which way?"}).Updates[0].ID
 	if p := refused(t, s, Request{Op: "cancel", ID: plan.ID, Version: plan.Version}); p.Status != 409 || !strings.Contains(p.Message, "question") {
 		t.Errorf("cancelling with a question open: HTTP %d %s", p.Status, p.Message)
 	}

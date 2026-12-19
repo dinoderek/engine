@@ -66,7 +66,7 @@ func TestPlanListFilters(t *testing.T) {
 
 func TestPlanListFacets(t *testing.T) {
 	got := planList(fixtureRepos(), fixturePlans(), Filter{})
-	if want := []string{"prepare", "approved", "waiting", "planned", "executing", "blocked", "done"}; !reflect.DeepEqual(got.States, want) {
+	if want := []string{"prepare", "approved", "waiting", "planned", "executing", "blocked", "done", "cancelled"}; !reflect.DeepEqual(got.States, want) {
 		t.Fatalf("states = %v, want %v", got.States, want)
 	}
 	if want := []Repo{{ID: "r1", Slug: "dinoderek/engine", Title: "Engine"}, {ID: "r9", Slug: "acme/web", Title: "Web"}}; !reflect.DeepEqual(got.Repos, want) {
