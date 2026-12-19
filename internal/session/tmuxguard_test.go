@@ -3,6 +3,7 @@ package session
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -245,4 +246,47 @@ func TestOpenReportsALockItCannotTake(t *testing.T) {
 	if _, err := tm.Open(window(t)); err == nil || len(f.calls) != 0 {
 		t.Errorf("err %v, tmux calls %v", err, f.calls)
 	}
+}
+
+// A process forked while the lock is held shares its open file until it
+// execs. Release frees the lock even so: a duplicate of its descriptor
+// stands in for that child.
+func TestReleaseFreesTheLockAnotherDescriptorShares(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "tmux.lock")
+	release, err := lock(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fd := sharedDescriptor(t, path)
+	defer func() { _ = syscall.Close(fd) }()
+	release()
+	if !tryLock(t, path) {
+		t.Error("the lock stays held while another descriptor shares its file")
+	}
+}
+
+// sharedDescriptor duplicates this process's descriptor open on path. It
+// skips where /proc cannot name the descriptor.
+func sharedDescriptor(t *testing.T, path string) int {
+	t.Helper()
+	entries, err := os.ReadDir("/proc/self/fd")
+	if err != nil {
+		t.Skipf("no /proc: %v", err)
+	}
+	for _, e := range entries {
+		if target, _ := os.Readlink(filepath.Join("/proc/self/fd", e.Name())); target == path {
+			var fd int
+			if _, err := fmt.Sscan(e.Name(), &fd); err != nil {
+				t.Fatal(err)
+			}
+			dup, err := syscall.Dup(fd)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return dup
+		}
+	}
+	t.Fatalf("no descriptor is open on %s", path)
+	return -1
 }

@@ -241,5 +241,10 @@ func lock(path string) (func(), error) {
 		_ = f.Close()
 		return nil, fmt.Errorf("lock %s: %w", path, err)
 	}
-	return func() { _ = f.Close() }, nil // closing the file releases the lock
+	// Unlock before closing: a child another goroutine forks shares the open
+	// file until it execs, and closing alone would leave it holding the lock.
+	return func() {
+		_ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
+		_ = f.Close()
+	}, nil
 }
