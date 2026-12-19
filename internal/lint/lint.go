@@ -1,5 +1,5 @@
 // Package lint checks a plan before its tasks run: the rules in the engine
-// skill's plan reference (references/plan.md, "Breakdown"). It reads a server
+// skill's cards reference (references/cards.md, "Breakdown"). It reads a server
 // plan's tasks and never writes.
 package lint
 
