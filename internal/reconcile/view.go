@@ -74,6 +74,9 @@ type Item struct {
 	// Claimed is true when the current attempt's session claimed its task
 	// (control.Claimed).
 	Claimed bool
+	// NewestUpdate is the ID of the newest update the current attempt
+	// wrote, or 0.
+	NewestUpdate int
 	// Merge is the request of the task's merge queue entry, nil when it has
 	// none; Queue is that entry.
 	Merge *control.Update

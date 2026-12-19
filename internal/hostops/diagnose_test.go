@@ -85,11 +85,17 @@ echo '{"action":"wait"}'`)
 		t.Fatal(err)
 	}
 	seen := string(data)
+	// The child's working directory has its symlinks resolved, as macOS's
+	// /var, a link to /private/var, is in the temporary directory.
 	cwd := strings.TrimPrefix(strings.SplitN(seen, "\n", 2)[0], "cwd=")
-	if filepath.Dir(filepath.Dir(cwd)) != r.tmp || filepath.Base(cwd) != "work" || !strings.Contains(seen, "\nfiles=\n") {
-		t.Errorf("ran in %s, want an empty work directory under a scratch directory in %s:\n%s", cwd, r.tmp, seen)
+	tmp, err := filepath.EvalSymlinks(r.tmp)
+	if err != nil {
+		t.Fatal(err)
 	}
-	schema := filepath.Join(filepath.Dir(cwd), "schema.json")
+	if filepath.Dir(filepath.Dir(cwd)) != tmp || filepath.Base(cwd) != "work" || !strings.Contains(seen, "\nfiles=\n") {
+		t.Errorf("ran in %s, want an empty work directory under a scratch directory in %s:\n%s", cwd, tmp, seen)
+	}
+	schema := filepath.Join(r.tmp, filepath.Base(filepath.Dir(cwd)), "schema.json")
 	if !strings.Contains(seen, "args=--model haiku-x --effort medium --schema-file "+schema+" -- choose an action\n") {
 		t.Errorf("arguments:\n%s", seen)
 	}

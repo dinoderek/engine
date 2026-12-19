@@ -68,6 +68,9 @@ func record(tx *control.Tx, item control.Item) reconcile.Item {
 	t := reconcile.Item{Item: item, Current: current, Name: sessionName(repo.Slug, control.Number(item.ID)), RepoRequires: repo.Requires,
 		Vanished: control.Vanished(tx, item), Question: control.OwnQuestion(tx, item.ID), PlanHold: control.NewStartHold(tx, item.ID),
 		Stopped: current.Reason == control.EndStopped, Claimed: control.Claimed(tx, current), Resume: hadEarlierAttempt(tx, item.ID, ""), MergedAt: control.MergedAt(tx, item.ID), MergedHead: control.MergedHead(tx, item.ID)}
+	if current.ID != "" {
+		t.NewestUpdate = tx.NewestBy(current.ID)
+	}
 	refused, predecessor := refusedSince(tx, item, current)
 	t.Refused = refused
 	switch {
