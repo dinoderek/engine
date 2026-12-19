@@ -58,6 +58,8 @@ harnesses = ["codex"]
 
 In start order, each ready task goes to a host with a free slot (a heavy slot for a heavy task), the chosen harness signed in, launchable and under its cap, every capability the task requires, not paused (`engine host pause`), a tmux server whose working directory exists (`tmux.md`), a passed readiness probe for its repo (`readiness.md`), and no usage limit on that host × harness (`session-signals.md`, "Death at a limit"). Among those, most free slots wins, then fewest capabilities, then lowest name.
 
+**Paused.** A pause is the operator's (`engine host pause`) or recovery's own; the host record and `engine host status` say whose. The operator's pause, resume or move takes recovery's over, and recovery lifts only its own: to change that, load `recovery-classes.md`.
+
 **Named API keys.** Keyed tasks keep their harness and require in-scope hosts advertising the key ready. Host status reports local readiness without paths or key bytes. Keyed placement skips subscription sign-in and usage gates.
 
 **Launchable.** Each `status` reports, per harness the host lists, whether its pinned binary is an executable file, by a stat that never runs it. Placement skips an unlaunchable host × harness, and the wait names it; the pair is back on the first `status` that finds the binary. The operator gets one note per host, harness and reason, naming `engine setup --host <h>`.

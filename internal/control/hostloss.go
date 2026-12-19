@@ -7,8 +7,9 @@ import (
 
 // HostRecord is what the coordinator saved of one host.
 type HostRecord struct {
-	// Paused is the operator's pause: placement starts nothing new on the
-	// host while it is set (hostpause.go). PausedAt is when it was set.
+	// Paused is the host's pause, the operator's or recovery's (Recovery
+	// says whose): placement starts nothing new on the host while it is set
+	// (hostpause.go). PausedAt is when it was set.
 	Paused   bool      `json:"paused,omitempty"`
 	PausedAt time.Time `json:"paused_at,omitzero"`
 	// PauseSubscriptionsOnly allows keyed placement during a group move
@@ -36,6 +37,26 @@ type HostRecord struct {
 	// launch, and the fleet questions about them, by harness
 	// (refusedask.go).
 	Refusals map[string]RefusedAsk `json:"refusals,omitempty"`
+	// Recovery, while Paused, says the pause is recovery's, set for one
+	// incident: only recovery lifts it, and the operator's pause, resume or
+	// move takes it over (host_recovery.go).
+	Recovery *RecoveryPause `json:"recovery_pause,omitempty"`
+	// TakenOver is the incident whose pause the operator last took over:
+	// recovery does not pause the host again for it.
+	TakenOver string `json:"recovery_taken_over,omitempty"`
+	// LostAt is the host's latest host-wide loss, and Lost the attempts it
+	// took (SawTmux). Deaths are its sessions' recent crashes and early
+	// deaths, newest last (noteDeath).
+	LostAt time.Time   `json:"lost_at,omitzero"`
+	Lost   []HostEvent `json:"lost,omitempty"`
+	Deaths []HostEvent `json:"deaths,omitempty"`
+}
+
+// HostEvent is one attempt a host event took: its item, and when.
+type HostEvent struct {
+	Item    string    `json:"item"`
+	Attempt string    `json:"attempt"`
+	At      time.Time `json:"at"`
 }
 
 // LaunchPaused reports whether this pause applies to a launch on key.
@@ -62,6 +83,7 @@ type TmuxRead struct {
 // server's start time differs from the saved one or no server runs. Each
 // attempt of the host whose window is gone is then marked HostLost, with
 // when the loss was settled (LostAt), so its death ends outside the cap,
+// the host record keeps the loss (LostAt, Lost),
 // and the operator gets one notice for the host.
 // A server with no saved time to compare, and a host with no attempt last
 // seen live, are no loss: tmux exits after its last window. It returns how
@@ -70,14 +92,21 @@ func (s Service) SawTmux(host string, read TmuxRead, alive func(*Tx, Attempt) bo
 	marked := 0
 	err := s.write(func(tx *Tx) error {
 		saved, now := tx.Host(host).TmuxStart, s.now()
+		var lost []HostEvent
 		for _, at := range hostLoss(tx, host, read, saved, alive) {
 			at.HostLost, at.LostAt = true, now
 			tx.PutAttempt(at)
+			lost = append(lost, HostEvent{Item: at.Item, Attempt: at.ID, At: now})
 			marked++
 		}
-		if read.Known && read.Start != saved {
-			rec := tx.Host(host)
-			rec.TmuxStart = read.Start
+		rec := tx.Host(host)
+		if marked > 0 {
+			rec.LostAt, rec.Lost = now, lost
+		}
+		if read.Known && read.Start != saved || marked > 0 {
+			if read.Known {
+				rec.TmuxStart = read.Start
+			}
 			tx.PutHost(host, rec)
 		}
 		if marked > 0 {

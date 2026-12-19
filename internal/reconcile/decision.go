@@ -12,11 +12,12 @@ import (
 // argument an action runs on taken from engine's records: the answer only
 // picks among them.
 type Decision struct {
-	// Incident and Cause are the incident's ID and the cause it is keyed
-	// by.
-	Incident string
-	Cause    string
-	Class    recovery.Class
+	// Incident, Cause and Generation are the incident's ID and the cause
+	// and generation it is keyed by.
+	Incident   string
+	Cause      string
+	Generation string
+	Class      recovery.Class
 	// Mode is the narrower of the class's mode in the bundle and now: an
 	// advise decision is only proposed.
 	Mode   recovery.Mode
@@ -71,7 +72,7 @@ func (v View) CheckDecision(inc control.Incident, p recovery.Policy, b recovery.
 	// The mode is the narrower of the bundle's and the policy's now, as
 	// the actions are what both allow; redaction may lengthen text, so it
 	// is cut back to what an incident records.
-	d := Decision{Incident: inc.ID, Cause: inc.Cause, Class: b.Class, Mode: recovery.Narrower(b.Mode, p.Class(b.Class).Mode), Action: a.Action,
+	d := Decision{Incident: inc.ID, Cause: inc.Cause, Generation: inc.Generation, Class: b.Class, Mode: recovery.Narrower(b.Mode, p.Class(b.Class).Mode), Action: a.Action,
 		Target: t, Probe: a.Probe, Evidence: a.Evidence,
 		Reason: recovery.Clip(a.Reason, recovery.MaxAnswerText), Success: recovery.Clip(a.Success, recovery.MaxAnswerText),
 		NextCheck: b.Now.Add(time.Duration(a.NextCheck) * time.Minute)}

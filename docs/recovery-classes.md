@@ -1,6 +1,6 @@
 # Recovery classes
 
-> **Owns:** what each recovery class observes and does: recovery's restart, move and hold, and the merge, dispatch and death classes. **Not here:** the policy, incidents, budgets and loop that run them (`recovery-policy.md`), their decision points and legacy handling (`recovery-inventory.md`), a diagnosis's evidence (`recovery-diagnosis.md`).
+> **Owns:** what each recovery class observes and does: recovery's restart, move and hold, and the merge, dispatch, host and death classes. **Not here:** the policy, incidents, budgets and loop that run them (`recovery-policy.md`), their decision points and legacy handling (`recovery-inventory.md`), a diagnosis's evidence (`recovery-diagnosis.md`).
 
 ## Restart, move and hold
 
@@ -78,27 +78,59 @@ touches a planner's or one an operator's stop or move is ending; an
 unknown outcome never starts a second worker. Only the item's start
 verifies either.
 
+## Host
+
+The host class (`internal/controlrun/host_class.go`) opens one fleet
+incident per host event, keyed by its host, cause and generation, with a
+child for each attempt the event holds or took: `unreachable`, a host
+unread for 15 minutes with tasks there, keyed by the stretch's start;
+`sessions-lost`, a host-wide loss (a tmux restart or a reboot), watched
+for 30 minutes; and `failures`, crashes or early deaths there of two or
+more tasks, each within 10 minutes of the last, watched for 30 minutes
+after it. The evidence of a loss or a burst says when it settles.
+Children never diagnose. Another class's new incident on a task whose
+current attempt is there is correlated under the open fleet incident,
+and starts no round until it closes or escalates.
+
+Meanwhile the unreachable-host question waits; the loss's notice is still
+sent. `probe` reads the pass's host status or readiness. `pause` sets
+recovery's own pause, on a host not paused, for an open incident: the
+host record keeps its incident, and `engine host status` says it is
+recovery's. `evacuate` pauses, then moves each running task off by
+recovery's move, only off a host the pass read, run records included:
+work on an unread host is held where it is, and escalates once the
+budget is spent. `unpause` lifts only its incident's pause, once the
+event is over and the host healthy: read, ready, its run records read
+and every session there known. A pause or an evacuation is verified only
+then. While its pause holds on an unhealthy host, the incident stays
+observed, escalated or not; its close lifts the pause in the same write.
+Like any paused host, it runs no diagnosis. The operator's pause, resume
+or move takes recovery's pause over, so recovery never lifts theirs, nor
+pauses the host again for that incident.
+
 ## Death
 
-The death class (`internal/controlrun/death_recovery.go`) handles a claimed crash before the cap, an
-early death, an out-of-memory death, an upgrade death and a planner's first
-early death, once its attempt has ended as in legacy: one incident per
-attempt, and one per host and loss for a host-wide loss. The incident holds
-the item's next dispatch, its slot left to other items, until a decision
-releases it: `resume` as legacy
+The death class (`internal/controlrun/death_recovery.go`) handles a
+claimed crash before the cap, an early death, an out-of-memory death, an
+upgrade death and a planner's first early death, once its attempt has
+ended as in legacy: one incident per attempt, and one per host and loss
+for a host-wide loss. The incident holds the item's next dispatch, its
+slot left to other items, until a decision releases it: `resume` as legacy
 places it (on a host incident, every item lost there), `restart` on the
 dead session's host and harness, `move` on another host, the one with the
-most available memory after an out-of-memory kill. `wait` backs off; `hold`
-holds a task as recovery's, settling the death: once the operator resumes
-it, legacy dispatches it. A host-wide loss is resumed or waited on as one,
-never item by item. Advise releases it once a round ends, whatever it
-advised, and never pins placement. Released, the incident holds nothing and starts no round but on
-a new death near it, until the dispatch happens. The death's notice says
-recovery chooses, or in advise that the dispatch waits for its advice,
-instead of what comes next; an upgrade death keeps its engine-bug notice.
-A release is verified when a newer execution claims the work, on the dead
-host for a restart and off it for a move; a host's resume when nothing
-lost there still waits. A release still waiting for a slot at its next
-check fails, and the next round reassesses it. Crashes in a row, the cap,
-a second early death and a planner's stop are counted as in legacy across
-replacements, and never diagnosed.
+most available memory after an out-of-memory kill. `wait` backs off;
+`hold` holds a task as recovery's, settling the death: once the operator
+resumes it, legacy dispatches it. A host-wide loss is resumed or waited on
+as one, never item by item, beside the host class's incident for it, which
+pauses or evacuates the host. Advise releases it once a round ends,
+whatever it advised, and never pins placement. Released, the incident
+holds nothing and starts no round but on a new death near it, until the
+dispatch happens. The death's notice says recovery chooses, or in advise
+that the dispatch waits for its advice, instead of what comes next; an
+upgrade death keeps its engine-bug notice. A release is verified when a
+newer execution claims the work, on the dead host for a restart and off it
+for a move; a host's resume when nothing lost there still waits. A release
+still waiting for a slot at its next check fails, and the next round
+reassesses it. Crashes in a row, the cap, a second early death and a
+planner's stop are counted as in legacy across replacements, and never
+diagnosed.

@@ -237,6 +237,13 @@ type HostEv struct {
 	FreeSlots int      `json:"free_slots"`
 	Harnesses []string `json:"harnesses,omitempty"`
 	Live      int      `json:"live_windows"`
+	// PausedBy is whose pause it is, operator or recovery. The rest dates
+	// its unreachable stretch, its latest host-wide loss and its recent
+	// session deaths.
+	PausedBy         string    `json:"paused_by,omitempty"`
+	UnreachableSince time.Time `json:"unreachable_since,omitzero"`
+	LostAt           time.Time `json:"sessions_lost_at,omitzero"`
+	Deaths           int       `json:"recent_deaths,omitempty"`
 	// MemoryAvailable is how much memory the host can give new work, when
 	// it says.
 	MemoryAvailable string `json:"memory_available,omitempty"`

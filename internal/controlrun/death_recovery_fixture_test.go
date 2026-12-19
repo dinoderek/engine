@@ -23,8 +23,8 @@ type answer struct {
 	minutes int
 }
 
-// script answers each diagnosis with its incident target's answer in
-// targets, else the next of answers, the last again once they run out,
+// script answers each diagnosis with its class's answer in targets, else
+// its incident target's, else the next of answers, the last again once they run out,
 // and keeps the bundles it read.
 type script struct {
 	mu      sync.Mutex
@@ -37,6 +37,9 @@ func (s *script) answer(b recovery.Bundle) (hostops.Diagnosis, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	a, ok := s.targets[b.Incident.Target]
+	if c, byClass := s.targets[string(b.Class)]; byClass {
+		a, ok = c, true
+	}
 	if !ok {
 		a = s.answers[min(len(s.bundles), len(s.answers)-1)]
 	}

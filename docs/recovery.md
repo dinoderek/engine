@@ -29,7 +29,7 @@ Engine never asks before it resumes a dead task. It asks only when a choice belo
 ### 3. One window or session is lost
 
 - **Detected:** the next successful host read shows the window gone or its command exited.
-- **Engine does:** it applies the vanish rules (`session-signals.md`, "Vanish"). A claimed task resumes on its own branch until repeated deaths fail it, and an unclaimed one gets early-death handling. The deaths that do not count are listed there. Outside legacy, recovery first chooses to resume, restart, move, back off or hold (`recovery-classes.md`, "Death").
+- **Engine does:** it applies the vanish rules (`session-signals.md`, "Vanish"). A claimed task resumes on its own branch until repeated deaths fail it, and an unclaimed one gets early-death handling. The deaths that do not count are listed there. Outside legacy, recovery first chooses what follows (`recovery-classes.md`, "Death").
 - **Run:**
   1. `engine updates <task>` and `engine attach <task>` to read why it died.
   2. Nothing, for a resumed task. For a `failed` task, fix the cause, then set it back to `todo` with `engine task state <task> --version <n> --state todo`. The dashboard's retry does the same (`dashboard-writes.md`).
@@ -37,7 +37,7 @@ Engine never asks before it resumes a dead task. It asks only when a choice belo
 ### 4. The tmux server dies, or the host reboots
 
 - **Detected:** the first successful read after the host is back. Its tmux start time differs from the one saved, and every window last seen live is gone; or no tmux server runs at all (`session-signals.md`, "Host-wide loss"). Until then, the host is unreachable (7).
-- **Engine does:** it reads this as one host-wide loss, not one death per task, and sends one notice for the host. The attempts it ends resume or return to `todo` without counting toward a cap or strike. A stale `.git/index.lock` in a kept worktree is removed before the resume (`session-start.md`). Outside legacy, the loss is one recovery incident for the host, whose resume sends every task back at once. A `tmux kill-session -t engine` that leaves the server running counts each task's death instead.
+- **Engine does:** it reads this as one host-wide loss, not one death per task, and sends one notice for the host. The attempts it ends resume or return to `todo` without counting toward a cap or strike. Outside legacy, recovery chooses for the host as one, and may pause it (`recovery-classes.md`, "Host", "Death"). A stale `.git/index.lock` in a kept worktree is removed before the resume (`session-start.md`). A `tmux kill-session -t engine` that leaves the server running counts each task's death instead.
 - **Run:** nothing, if the host comes back. For a planned reboot, see "Planned reboot" below.
 
 ### 5. A session reaches its usage limit
@@ -62,7 +62,7 @@ Engine never asks before it resumes a dead task. It asks only when a choice belo
 ### 7. A host is unreachable for long
 
 - **Detected:** its `status` call fails. `engine host status --all` shows it unreachable (a cached read, which can be stale while no plan coordinates), and the dashboard shows its sessions as `unknown`.
-- **Engine does:** its sessions are unknown, never dead: nothing is ended or moved, since they may still run. New tasks go to other hosts, and a merge-queue head whose task is on that host ends `merge-refused` after a bounded wait, or outside legacy is held for merge recovery (`coordinator.md`, "Merge queue"); a plan's integration queue whose next entry's task is there waits for it, or for its task to move. Once the host has been unreachable for the wait the coordinator sets, with running tasks there, the operator gets one question, with three choices (`coordinator.md`, "An unreachable host is asked about"): wait, which is the default; move its tasks; or stop each. If the host returns first, the question resolves itself, and one note lists what happened to each task.
+- **Engine does:** its sessions are unknown, never dead: nothing is ended or moved, since they may still run. New tasks go elsewhere; a merge-queue head whose task is there ends `merge-refused` after a bounded wait, or outside legacy is held for merge recovery (`coordinator.md`, "Merge queue"); an integration queue whose next entry's task is there waits for it, or for its move. After the coordinator's wait, with running tasks there, you get one question (`coordinator.md`, "An unreachable host is asked about"): wait, the default; move its tasks; or stop each. If the host returns first, it resolves itself, with one note on each task. Outside legacy, recovery handles the host first, asking only if it escalates: it may pause the host, never moves work off it unread, and lifts its own pause once the host is healthy (`recovery-classes.md`, "Host").
 - **Run:**
   - `engine host pause <host>`, to stop new placement there while you decide.
   - `engine host move <host>`, to move every task off it.

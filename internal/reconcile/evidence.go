@@ -207,7 +207,8 @@ func appendSession(out []recovery.SessionEv, it Item) []recovery.SessionEv {
 
 func hostEv(h HostLoad) recovery.HostEv {
 	ev := recovery.HostEv{Ref: "host:" + h.Name, Name: h.Name, Reachable: h.Unreachable == "", Paused: h.Paused,
-		FreeSlots: h.FreeSlots, Harnesses: slices.Clone(h.Harnesses), Live: len(h.Live),
+		FreeSlots: h.FreeSlots, Harnesses: slices.Clone(h.Harnesses), Live: len(h.Live), PausedBy: h.Record.PausedBy(),
+		UnreachableSince: h.Record.UnreachableSince, LostAt: h.Record.LostAt, Deaths: len(h.Record.Deaths),
 		Untrusted: cmp.Or(h.Unreachable, h.Unready())}
 	if h.Status.MemoryAvailable > 0 {
 		ev.MemoryAvailable = control.MemorySize(h.Status.MemoryAvailable)

@@ -172,6 +172,9 @@ func (s Service) endDead(tx *Tx, a Actor, at Attempt, body string) Attempt {
 		}
 	}
 	keepTail := at.Early || at.Crashed || at.Upgraded || at.HostLost && at.Reason == EndEarlyDeath
+	if at.Early || at.Crashed {
+		noteDeath(tx, at)
+	}
 	if !keepTail {
 		at.Tail = ""
 	}
