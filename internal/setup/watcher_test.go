@@ -30,11 +30,17 @@ func (b *box) watcherAnswer(cmd string, out, errOut io.Writer) (int, bool) {
 		return 113, true
 	case cmd == "launchctl bootout gui/$(id -u)/"+WatchLabel:
 		b.mutate(cmd)
+		b.agentLoaded = b.agentLingers || b.agentStuck
+		return 0, true
+	case cmd == unloadWait:
+		if b.agentStuck {
+			return 1, true
+		}
 		b.agentLoaded = false
 		return 0, true
 	case strings.HasPrefix(cmd, "launchctl bootstrap gui/$(id -u) "):
 		b.mutate(cmd)
-		if b.bootstrapFail {
+		if b.bootstrapFail || b.agentLoaded {
 			fmt.Fprint(errOut, "Bootstrap failed: 5: Input/output error")
 			return 5, true
 		}
@@ -224,5 +230,28 @@ func TestPlistEscapesPaths(t *testing.T) {
 	r := &runner{d: Deps{Home: "/Users/a&b"}}
 	if p := r.plist(1); !strings.Contains(p, "<string>/Users/a&amp;b/.local/bin/engine</string>") {
 		t.Errorf("plist:\n%s", p)
+	}
+}
+
+// An agent launchd still holds after bootout is waited out before the new
+// one loads; one it never lets go leaves the step open, loading nothing.
+func TestTheWatcherReloadWaitsForTheOldAgentToGo(t *testing.T) {
+	r := watcherRig(t)
+	mustRun(t, r, "")
+	r.local.agentLingers = true
+	r.info.Revision = strings.Repeat("c", 40)
+	if !mustRun(t, r, "") || !strings.Contains(r.out.String(), "agent "+WatchLabel+" loaded") || !r.local.agentLoaded {
+		t.Fatalf("a lingering agent was not waited out:\n%s", r.out.String())
+	}
+	r = watcherRig(t)
+	mustRun(t, r, "")
+	r.local.agentStuck = true
+	r.local.mutations = nil
+	r.info.Revision = strings.Repeat("d", 40)
+	if mustRun(t, r, "") || !strings.Contains(r.out.String(), "watcher: OPEN (the old watcher is still loaded after launchctl bootout and a wait; rerun once launchctl print gui/$(id -u)/"+WatchLabel+" finds no service)") {
+		t.Fatalf("a stuck agent:\n%s", r.out.String())
+	}
+	if len(r.local.mutations) != 1 || !strings.HasPrefix(r.local.mutations[0], "launchctl bootout") {
+		t.Errorf("a stuck agent ran %q, want only its bootout", r.local.mutations)
 	}
 }
