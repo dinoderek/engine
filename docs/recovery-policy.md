@@ -151,7 +151,8 @@ is never itself an incident.
   whose harness is signed in, launchable and has quota. With `max_concurrent`
   calls still running, even of closed incidents, or no such host, the round
   is unavailable. A later pass collects the reply, or gives up a minute
-  after `diagnosis_seconds`.
+  after `diagnosis_seconds`. A class may instead escalate an incident
+  only the operator can resolve, with no round.
 - **Decisions.** `wait` and `probe` set the next check; `advise`
   recommends. `auto` rechecks the policy, coordination, attempt and run,
   operator stops, questions and hard stops, the host's read and the class's

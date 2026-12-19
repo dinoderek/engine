@@ -1,6 +1,6 @@
 # Recovery classes
 
-> **Owns:** what each recovery class observes and does: recovery's restart, move and hold, and the merge and dispatch classes. **Not here:** the policy, incidents, budgets and loop that run them (`recovery-policy.md`), their decision points and legacy handling (`recovery-inventory.md`), a diagnosis's evidence (`recovery-diagnosis.md`).
+> **Owns:** what each recovery class observes and does: recovery's restart, move and hold, and the merge, dispatch and session classes. **Not here:** the policy, incidents, budgets and loop that run them (`recovery-policy.md`), their decision points and legacy handling (`recovery-inventory.md`), a diagnosis's evidence (`recovery-diagnosis.md`).
 
 ## Restart, move and hold
 
@@ -75,3 +75,22 @@ attempt reconcile`'s rule, on the pass's read and a fresh one. Neither
 touches a planner's or one an operator's stop or move is ending; an
 unknown outcome never starts a second worker. Only the item's start
 verifies either.
+
+## Session
+
+The session class (`internal/controlrun/session_class.go`) keys one
+incident per cause, item and attempt, on the legacy rules' own terms
+(`recovery-inventory.md`, "session"): `session-unclaimed`,
+`session-stalled` and `session-quiet`, a planner's stall and quiet too.
+Meanwhile its stall or quiet notice waits.
+
+A session held at a dialog, waiting after a permission denial or with
+its harness signed out goes to the operator at once, with no diagnosis,
+naming what holds it; the legacy notice then follows. `wake` posts the
+coordinator's message on the item, which the inbox points the idle
+session at. The applier refuses it, whatever the decision, unless the
+pass shows the session idle, at no dialog, denial, sign-in, hard stop,
+question, merge or cleanup. An incident wakes once: after that its
+bundles no longer allow `wake`, so a second is rejected and escalates.
+Activity after the wake verifies it, or an unclaimed session's claim.
+`restart` and `move` are the transitions above.
