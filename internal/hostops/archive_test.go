@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/dinoderek/engine/internal/gate"
 	"github.com/dinoderek/engine/internal/harness"
 	"github.com/dinoderek/engine/internal/harness/harnesstest"
 	"github.com/dinoderek/engine/internal/session"
@@ -110,7 +111,7 @@ func TestArchiveSummaryReadsGateLanesAndReviewers(t *testing.T) {
 		t.Fatalf("summary %+v", s)
 	}
 	if !s.Gates.Started.Equal(time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)) ||
-		!slices.Equal(s.Gates.Lanes, []GateLane{{"format", true, 0.4}, {"unit", false, 61.5}}) {
+		!slices.Equal(s.Gates.Lanes, []gate.SummaryLane{{Lane: "format", Passed: true, Seconds: 0.4}, {Lane: "unit", Seconds: 61.5}}) {
 		t.Errorf("gates %+v", s.Gates)
 	}
 	if len(s.Reviewers) != 1 || s.Reviewers[0].ID != "c1" || s.Reviewers[0].Returned.Sub(s.Reviewers[0].Started) != 9*time.Minute {
@@ -169,19 +170,6 @@ func TestArchiveOpParsesItsFlags(t *testing.T) {
 	code := Main([]string{"archive", "--json", "--run-id", "r-7-a", "--summary"}, r.d, nil, &out, &errOut)
 	if code != 0 || !strings.Contains(out.String(), `"lane":"unit"`) || !strings.Contains(out.String(), `"protocol"`) {
 		t.Errorf("exit %d: %s %s", code, out.String(), errOut.String())
-	}
-}
-
-func TestParseGateSummary(t *testing.T) {
-	for name, text := range map[string]string{
-		"no start":   "- PASS unit (1.0s)\n",
-		"bad start":  "Run started: yesterday\n- PASS unit (1.0s)\n",
-		"no lane":    "Run started: 2026-12-19T12:00:00Z\n",
-		"empty file": "",
-	} {
-		if _, err := ParseGateSummary(text); err == nil {
-			t.Errorf("%s parsed", name)
-		}
 	}
 }
 

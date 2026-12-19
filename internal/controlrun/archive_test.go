@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/dinoderek/engine/internal/control"
+	gaterecord "github.com/dinoderek/engine/internal/gate"
 	"github.com/dinoderek/engine/internal/hostops"
 	"github.com/dinoderek/engine/internal/hosts"
 	"github.com/dinoderek/engine/internal/remote"
@@ -32,7 +33,7 @@ func (a archiver) Archive(r hostops.ArchiveRequest) (hostops.Archived, error) {
 	out := hostops.Archived{RunID: r.RunID, Files: []hostops.ArchivedFile{{Name: "run.json", Size: 2,
 		SHA256: "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a", Gzip: gz("{}")}}}
 	if r.Summary {
-		out.Summary = &hostops.RunSummary{Gates: hostops.GateRun{Started: start, Lanes: []hostops.GateLane{{Lane: "unit", Passed: true, Seconds: 90}}},
+		out.Summary = &hostops.RunSummary{Gates: gaterecord.Summary{Started: start, Lanes: []gaterecord.SummaryLane{{Lane: "unit", Passed: true, Seconds: 90}}},
 			Reviewers: []hostops.Reviewer{{ID: "c1", Name: "Review", Started: start.Add(10 * time.Minute), Returned: start.Add(20 * time.Minute)}}}
 	}
 	return out, nil
@@ -99,7 +100,7 @@ func TestAFailedArchiveNeverHoldsTheReleaseAndIsRetriedBySweep(t *testing.T) {
 
 func TestSummaryEventsAreGateAndReviewerSpans(t *testing.T) {
 	start := time.Date(2026, 11, 7, 8, 0, 0, 0, time.UTC)
-	got := summaryEvents("a4", hostops.RunSummary{Gates: hostops.GateRun{Started: start, Lanes: []hostops.GateLane{{Lane: "lint", Seconds: 1.5}}},
+	got := summaryEvents("a4", hostops.RunSummary{Gates: gaterecord.Summary{Started: start, Lanes: []gaterecord.SummaryLane{{Lane: "lint", Seconds: 1.5}}},
 		Reviewers: []hostops.Reviewer{{ID: "c9", Name: "Scoped review", Started: start}}, Problems: []string{"no transcript"}}, start.Add(time.Hour))
 	var lines []string
 	for _, e := range got {

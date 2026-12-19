@@ -1,0 +1,200 @@
+package gatewrite
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+
+	"github.com/dinoderek/engine/internal/gate"
+)
+
+// errNotReadYet is a declared format this engine does not read yet.
+var errNotReadYet = errors.New("not read yet")
+
+// Built is a record built from a worktree, with what was wrong with its
+// engine.toml. Configured is false when the worktree has no engine.toml.
+type Built struct {
+	Record     gate.Record
+	Problems   []Problem
+	Configured bool
+}
+
+// Build builds the record of the last gate run in the worktree at root:
+// the run's start and lanes from its summary.md, and the rows of the
+// reports engine.toml declares for those lanes. facts gives what the
+// caller knows of the run (its ID, repo, host, commit, load, writer); Build
+// sets the rest. A lane with no report, or whose report is missing or
+// unreadable, stays at level lane, and the run row says which report and
+// why. It fails only when there is no summary to build from.
+func Build(root string, facts gate.Run) (Built, error) {
+	summary, err := readSummary(root)
+	if err != nil {
+		return Built{}, err
+	}
+	cfg, problems, configured := LoadConfig(root)
+	trim := trimmer(modulePath(root))
+	run := facts
+	run.Started, run.Seconds, run.Result, run.Rules, run.Unread = summary.Started, 0, gate.Pass, cfg.Rules, nil
+	rec := gate.Record{}
+	names := make([]string, 0, len(summary.Lanes))
+	for _, l := range lastPerLane(summary.Lanes) {
+		lane := gate.Lane{Name: l.Lane, Seconds: l.Seconds, Result: gate.Pass}
+		if !l.Passed {
+			lane.Result, run.Result = gate.Fail, gate.Fail
+		}
+		run.Seconds = max(run.Seconds, l.Seconds)
+		var tests, coverage int
+		for _, r := range cfg.Reports {
+			if r.Lane != l.Lane {
+				continue
+			}
+			got, err := readReport(root, r, trim)
+			if err != nil {
+				run.Unread = append(run.Unread, gate.Unread{Lane: r.Lane, Path: r.Path, Reason: err.Error()})
+				continue
+			}
+			rec.Packages, rec.Tests, rec.Coverage = append(rec.Packages, got.packages...), append(rec.Tests, got.tests...), append(rec.Coverage, got.coverage...)
+			tests, coverage = tests+len(got.tests), coverage+len(got.coverage)
+		}
+		lane.Level = gate.LevelOf(tests, coverage)
+		rec.Lanes = append(rec.Lanes, lane)
+		names = append(names, l.Lane)
+	}
+	run.Lanes = gate.LaneSet(names)
+	rec.Run = run
+	if err := gate.Validate(rec); err != nil {
+		return Built{}, fmt.Errorf("the built record is invalid: %w", err)
+	}
+	return Built{Record: rec, Problems: problems, Configured: configured}, nil
+}
+
+// lastPerLane keeps each lane's last line in the summary, in the order of
+// first appearance: a lane run again replaces its earlier result.
+func lastPerLane(lanes []gate.SummaryLane) []gate.SummaryLane {
+	at := map[string]int{}
+	var out []gate.SummaryLane
+	for _, l := range lanes {
+		if i, seen := at[l.Lane]; seen {
+			out[i] = l
+			continue
+		}
+		at[l.Lane] = len(out)
+		out = append(out, l)
+	}
+	return out
+}
+
+// readSummary reads and parses the worktree's last gate run summary.
+func readSummary(root string) (gate.Summary, error) {
+	rel := filepath.Join(gate.ResultsDir, gate.SummaryFile)
+	data, err := os.ReadFile(filepath.Join(root, rel))
+	if err != nil {
+		return gate.Summary{}, fmt.Errorf("no gate run to read: %s: %w", rel, unwrapPath(err))
+	}
+	s, err := gate.ParseSummary(string(data))
+	if err != nil {
+		return gate.Summary{}, fmt.Errorf("%s: %w", rel, err)
+	}
+	return s, nil
+}
+
+// readReport reads the declared report r under root, every file its path
+// matches as one report, and returns its rows. The error says why it gave
+// none: no file, unreadable, a format not read yet, or empty.
+func readReport(root string, r Report, trim func(string) string) (rows, error) {
+	read, ok := map[string]func(io.Reader, string, func(string) string) (rows, error){
+		FormatGoTestJSON: readGoTestJSON, FormatGoCover: readGoCover}[r.Format]
+	if !ok {
+		return rows{}, errNotReadYet
+	}
+	dir, err := os.OpenRoot(root)
+	if err != nil {
+		return rows{}, unwrapPath(err)
+	}
+	defer func() { _ = dir.Close() }()
+	paths, err := matches(dir, r.Path)
+	if err != nil {
+		return rows{}, err
+	}
+	readers := make([]io.Reader, 0, 2*len(paths))
+	for _, p := range paths {
+		// A file a wildcard matched is named; the report's own path is
+		// named already.
+		named := func(err error) error {
+			if p == r.Path {
+				return err
+			}
+			return fmt.Errorf("%s: %w", p, err)
+		}
+		f, err := dir.Open(p)
+		if err != nil {
+			return rows{}, named(unwrapPath(err))
+		}
+		defer func() { _ = f.Close() }()
+		if info, err := f.Stat(); err != nil || !info.Mode().IsRegular() {
+			return rows{}, named(errors.New("not a regular file"))
+		}
+		readers = append(readers, f, strings.NewReader("\n"))
+	}
+	return read(io.MultiReader(readers...), r.Lane, trim)
+}
+
+// matches are the files the report path names, inside root: the path
+// itself, or with a * in its file name every matching file, sorted.
+func matches(root *os.Root, path string) ([]string, error) {
+	if !strings.Contains(path, "*") {
+		return []string{path}, nil
+	}
+	dir, pattern := filepath.Split(path)
+	d, err := root.Open(filepath.Clean("./" + dir))
+	if err != nil {
+		return nil, fmt.Errorf("no file matches: %w", unwrapPath(err))
+	}
+	defer func() { _ = d.Close() }()
+	entries, err := d.ReadDir(-1)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", dir, unwrapPath(err))
+	}
+	prefix, suffix, _ := strings.Cut(pattern, "*")
+	var out []string
+	for _, e := range entries {
+		if name := e.Name(); strings.HasPrefix(name, prefix) && strings.HasSuffix(name[len(prefix):], suffix) {
+			out = append(out, filepath.Join(dir, name))
+		}
+	}
+	if len(out) == 0 {
+		return nil, errors.New("no file matches")
+	}
+	slices.Sort(out)
+	return out, nil
+}
+
+// unwrapPath drops a path error's operation and path, which the caller
+// names already.
+func unwrapPath(err error) error {
+	var pe *fs.PathError
+	if errors.As(err, &pe) {
+		return pe.Err
+	}
+	return err
+}
+
+var moduleLine = regexp.MustCompile(`(?m)^module\s+(\S+)`)
+
+// modulePath is the module go.mod at root declares, or "" with none.
+func modulePath(root string) string {
+	data, err := os.ReadFile(filepath.Join(root, "go.mod"))
+	if err != nil {
+		return ""
+	}
+	if m := moduleLine.FindSubmatch(data); m != nil {
+		return strings.Trim(string(m[1]), `"`)
+	}
+	return ""
+}

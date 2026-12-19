@@ -14,6 +14,9 @@ internal/version	only	-
 internal/hook	only	internal/harness
 internal/pane	only	internal/control,internal/harness,internal/session
 internal/recovery	only	-
+internal/gate	only	-
+internal/gatewrite	only	internal/gate
+internal/gatecmd	only	internal/gatewrite
 internal/hosts	only	internal/recovery
 internal/session	only	-
 internal/harness	only	internal/hosts,internal/session
@@ -21,14 +24,14 @@ internal/harness/claude	only	internal/harness,internal/hosts,internal/session
 internal/harness/codex	only	internal/harness,internal/hosts,internal/session
 internal/harness/harnesstest	only	internal/harness,internal/hosts,internal/session
 internal/harness/registry	only	internal/harness,internal/harness/claude,internal/harness/codex
-internal/hostops	only	internal/harness,internal/hosts,internal/keys,internal/session,internal/version
+internal/hostops	only	internal/gate,internal/harness,internal/hosts,internal/keys,internal/session,internal/version
 internal/keys	only	internal/harness,internal/hosts
 internal/remote	only	internal/hostops,internal/session
 internal/start	only	internal/harness,internal/harness/registry,internal/hostops,internal/hosts,internal/remote,internal/session
 internal/lint	only	internal/control
 internal/setup	only	internal/harness,internal/hosts,internal/remote,internal/session,internal/version
 internal/upgrade	only	internal/harness,internal/hosts,internal/remote,internal/session,internal/setup,internal/version
-internal/control	only	-
+internal/control	only	internal/gate
 internal/reconcile	only	internal/control,internal/hostops,internal/recovery
 internal/controlrun	only	internal/control,internal/hostops,internal/hosts,internal/lint,internal/reconcile,internal/recovery,internal/remote,internal/session
 internal/ui	only	internal/control
@@ -37,7 +40,7 @@ internal/watch	only	internal/control,internal/hostops,internal/hosts,internal/re
 internal/serverops	only	internal/harness,internal/hosts,internal/remote,internal/setup
 internal/controlcmd	only	internal/telegram,internal/harness,internal/harness/registry,internal/control,internal/controlrun,internal/lint,internal/hostops,internal/hosts,internal/reconcile,internal/remote,internal/session
 internal/revalidate	only	internal/session
-internal/cli	only	internal/revalidate,internal/telegram,internal/harness,internal/harness/registry,internal/version,internal/hook,internal/pane,internal/hostops,internal/keys,internal/remote,internal/hosts,internal/session,internal/start,internal/setup,internal/upgrade,internal/control,internal/controlcmd,internal/ui,internal/watch,internal/serverops
+internal/cli	only	internal/gatecmd,internal/revalidate,internal/telegram,internal/harness,internal/harness/registry,internal/version,internal/hook,internal/pane,internal/hostops,internal/keys,internal/remote,internal/hosts,internal/session,internal/start,internal/setup,internal/upgrade,internal/control,internal/controlcmd,internal/ui,internal/watch,internal/serverops
 cmd/engine	only	internal/cli
 devtools/...	forbid	internal/...,cmd/...
 devtools/internal/repo	only	-

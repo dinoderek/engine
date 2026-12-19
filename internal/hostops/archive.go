@@ -15,6 +15,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/dinoderek/engine/internal/gate"
 	"github.com/dinoderek/engine/internal/harness"
 	"github.com/dinoderek/engine/internal/session"
 )
@@ -35,7 +36,7 @@ const (
 
 // GateResults is the folder of a worktree's gate results, archived under
 // the same name.
-const GateResults = ".test-ai-results"
+const GateResults = gate.ResultsDir
 
 // runFiles are the run directory's files the archive takes; nothing else
 // there is sent, so the run's credentials never leave the host.
@@ -300,17 +301,17 @@ func plainFile(info os.FileInfo, secrets []os.FileInfo) error {
 
 // addResults archives the worktree's gate results, and returns the lanes
 // their summary gives, or why it gives none.
-func (a *Archived) addResults(worktree string) (GateRun, error) {
+func (a *Archived) addResults(worktree string) (gate.Summary, error) {
 	if worktree == "" {
-		return GateRun{}, errors.New("the run records no worktree")
+		return gate.Summary{}, errors.New("the run records no worktree")
 	}
 	dir := filepath.Join(worktree, GateResults)
 	if info, err := os.Lstat(dir); err != nil || !info.IsDir() {
-		return GateRun{}, fmt.Errorf("no %s in the worktree", GateResults)
+		return gate.Summary{}, fmt.Errorf("no %s in the worktree", GateResults)
 	}
 	root, err := os.OpenRoot(dir)
 	if err != nil {
-		return GateRun{}, err
+		return gate.Summary{}, err
 	}
 	defer func() { _ = root.Close() }()
 	n := 0
@@ -335,13 +336,13 @@ func (a *Archived) addResults(worktree string) (GateRun, error) {
 	}
 	summary, err := readRootFile(root, "summary.md", a.secrets)
 	if err != nil {
-		return GateRun{}, err
+		return gate.Summary{}, err
 	}
 	data, err := gunzip(summary.Gzip)
 	if err != nil {
-		return GateRun{}, err
+		return gate.Summary{}, err
 	}
-	return ParseGateSummary(string(data))
+	return gate.ParseSummary(string(data))
 }
 
 // readSubagents reads the subagents the transcript started, through the

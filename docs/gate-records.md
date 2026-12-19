@@ -1,0 +1,87 @@
+# Gate records
+
+> **Owns:** the gate record format, a target repo's `engine.toml`, the levels a repo can adopt, and `engine gate check`. **Not here:** what a repo's gates must be (`project-context.md`), this repo's own lanes (`quality-gates.md`).
+
+A **gate record** is one gate run in engine's own format; only engine writes
+one. A **report** is a file a repo's test tool writes in its own format. The
+record's types, encoding and validation are `internal/gate`; reading
+`engine.toml` and reports, and building a record, are `internal/gatewrite`.
+
+## The record
+
+JSON lines, format version 1. The first row is the run; then a row per lane,
+package, test and coverage measurement:
+
+```
+{"kind":"run","format":1,"run":"…","repo":"o/r","host":"mac","os":"darwin","cpus":12,"commit":"…","branch":"feat/x","dirty":false,"lanes":"format,lint,unit","started":"2026-12-19T20:15:00Z","seconds":84.2,"result":"pass","load1":3.1,"top":[],"rules":{},"unread":[{"lane":"lint","path":"lint.json","reason":"no such file or directory"}],"writer":"…"}
+{"kind":"lane","name":"unit","seconds":80.1,"result":"pass","level":"coverage"}
+{"kind":"package","lane":"unit","name":"internal/cli","seconds":41.0,"result":"pass"}
+{"kind":"test","lane":"unit","name":"internal/cli TestRun/sub","seconds":1.9,"result":"pass"}
+{"kind":"coverage","lane":"unit","scope":"package","name":"internal/cli","unit":"statements","covered":812,"total":960}
+```
+
+- Results are `pass`, `fail` or `skip`; `scope` is `total` (no name),
+  `package` or `file`; `unit` is `statements`, `lines` or `branches`.
+- The run row requires `run`, `repo`, `host`, `writer`, `started` and
+  `result`; `commit`, `branch` and `os` may be empty when unknown.
+- `lanes` is the run's lane names, sorted and comma-joined; its `seconds` is
+  its longest lane, as lanes run in parallel from the start.
+  A lane the summary lists twice keeps its last line.
+- `unread` names each declared report the record could not use, and why: no
+  file, unreadable, a format not read yet, or an empty report.
+- Decoding refuses an unknown format number, a field a row does not have, and
+  every invalid value, naming the line and field. A package, test or coverage
+  row must name a lane row, and a lane's `level` must match its rows.
+
+## engine.toml
+
+At a target repo's root, the only file that configures gate records:
+
+```toml
+[[gate.report]]          # one per lane and kind
+lane = "unit"
+kind = "tests"           # tests: go-test-json or junit-xml; coverage: go-cover or lcov
+format = "go-test-json"
+path = ".test-ai-results/go-test.jsonl"
+
+[gate.rules]             # optional; unset rules take engine's defaults
+drift_percent = 20
+history_runs = 20
+load_per_cpu_ceiling = 1.5
+peak_multiple = 2
+lanes = ["unit"]
+```
+
+A path is relative to the repo root and stays inside it, symlinks included.
+One `*` in its file name reads every matching file as one report. The rules
+are copied into the run row. Engine reads `go-test-json` and `go-cover`;
+`junit-xml` and `lcov` are accepted and reported as not read yet.
+
+- **`go-test-json`** (`go test -json`): a package row per package, a test row
+  per test or subtest. A passing test with no elapsed time gets no row.
+- **`go-cover`** (`-coverprofile`): total, package and file rows in
+  statements. A block repeated once per test binary counts once, covered when
+  any copy ran.
+
+Import paths and file names lose the module path `go.mod` declares.
+
+## Levels
+
+A repo reaches one level per lane:
+
+| Level | The repo provides | The lane row carries |
+| --- | --- | --- |
+| `lane` | `.test-ai-results/summary.md` only | result and seconds |
+| `tests` | a `tests` report for the lane | package and test rows |
+| `coverage` | a `coverage` report too | coverage rows |
+
+A lane whose report is missing or unreadable stays at `lane`, and the run row
+says why.
+
+## engine gate check
+
+Run in a worktree after a gate run: it validates `engine.toml` and reads each
+declared report of the last run, recording nothing. It prints a line per
+report and exits 0, or names each problem on stderr and exits 1. Every
+problem counts, an unknown rule included. A report whose lane did not run is
+not read. With no `engine.toml`, it says so and exits 0.
