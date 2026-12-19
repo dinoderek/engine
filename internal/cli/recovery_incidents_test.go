@@ -48,7 +48,7 @@ func stalledMerge(policy recovery.Policy, status string, settled bool) control.I
 		Attempt:     "a1", Opened: at, Seen: at, Observations: 1,
 		Evidence: control.RecoveryEvidence{Summary: "its checks were pending past the bound"},
 		Rounds: []control.RecoveryRound{{Key: "r1", Policy: policy.Revision, Started: at, Ended: at.Add(time.Minute),
-			Millis: 60000, Outcome: string(recovery.Rework)}},
+			Millis: 60000, Outcome: "decided " + string(recovery.Rework)}},
 		Actions: []control.RecoveryAction{{Key: "x1", Round: "r1", Action: string(recovery.Rework), Target: "t3",
 			Reason: "the head's checks will not finish", Mode: string(policy.Mode), Status: status, Recorded: at.Add(time.Minute)}},
 	}
@@ -104,7 +104,7 @@ func TestRecoveryStatusAfterAnAutoRework(t *testing.T) {
 		"No active incidents.",
 		"Recently closed incidents (newest 10)",
 		"merge  checks-pending",
-		"1, last rework",
+		"1, last decided rework",
 		"rework t3 verified",
 	} {
 		if !strings.Contains(got, want) {

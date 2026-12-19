@@ -206,3 +206,35 @@ func TestMatch(t *testing.T) {
 		}
 	}
 }
+
+// A run narrowed to some packages is another workload: it never enters the
+// baseline of a run of every package, nor of one narrowed to others.
+func TestNarrowedRunsCompareOnlyWithTheirPackages(t *testing.T) {
+	narrowed := func(n int, wall float64, packages string) []Row {
+		rows := runRows(n, wall, 1)
+		rows[0].Set, rows[0].Packages = "diff", packages
+		return rows
+	}
+	var rows []Row
+	for n := range 3 {
+		rows = append(rows, runRows(n, 10, 1)...)
+	}
+	rows = append(rows, narrowed(3, 2, "./a")...)
+	rows = append(rows, narrowed(4, 3, "./b")...)
+	rows = append(rows, runRows(5, 10, 1)...)
+	rows = append(rows, narrowed(6, 2, "./a")...)
+	runs := Runs(rows, Default)
+	ids := func(rs []*Run) string {
+		var out []string
+		for _, r := range rs {
+			out = append(out, r.Run)
+		}
+		return strings.Join(out, ",")
+	}
+	if got := ids(history(runs, 5, 10)); got != "r02,r01,r00" {
+		t.Errorf("a full run's history: %s", got)
+	}
+	if got := ids(history(runs, 6, 10)); got != "r03" {
+		t.Errorf("a run narrowed to ./a: %s", got)
+	}
+}

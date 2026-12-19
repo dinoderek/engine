@@ -28,11 +28,12 @@ func hostTimings(getenv func(string) string) (timings.Config, bool) {
 	return cfg, err == nil && getenv("CI") == ""
 }
 
-// runTimed runs the lanes and, unless recording is off, records the run.
-func (t Tool) runTimed(selected []lanes.Lane, set string) int {
+// runTimed runs the lanes and, unless recording is off, records the run with
+// the packages it narrowed its lanes to: none for every package.
+func (t Tool) runTimed(selected []lanes.Lane, set string, packages []string) int {
 	var rec *timings.Recorder
 	if t.Record {
-		rec = timings.Start(t.runConfig(selected, set))
+		rec = timings.Start(t.runConfig(selected, set, packages))
 	}
 	results, code := lanes.Run(selected, t.Root, t.Self, t.Stdout)
 	rec.Finish(code == 0, laneRows(results))
@@ -40,7 +41,7 @@ func (t Tool) runTimed(selected []lanes.Lane, set string) int {
 }
 
 // runConfig completes the host's config with this run's context.
-func (t Tool) runConfig(selected []lanes.Lane, set string) timings.Config {
+func (t Tool) runConfig(selected []lanes.Lane, set string, packages []string) timings.Config {
 	cfg := t.Timings
 	cfg.Results = filepath.Join(t.Root, lanes.Results)
 	names := make([]string, len(selected))
@@ -48,7 +49,7 @@ func (t Tool) runConfig(selected []lanes.Lane, set string) timings.Config {
 		names[i] = l.Name
 	}
 	sort.Strings(names)
-	cfg.Run.Set, cfg.Run.Lanes = set, strings.Join(names, ",")
+	cfg.Run.Set, cfg.Run.Lanes, cfg.Run.Packages = set, strings.Join(names, ","), strings.Join(packages, " ")
 	cfg.Run.Commit, _ = t.git(t.Root, "rev-parse", "HEAD")
 	cfg.Run.Branch, _ = t.git(t.Root, "rev-parse", "--abbrev-ref", "HEAD")
 	status, err := t.git(t.Root, "status", "--porcelain")

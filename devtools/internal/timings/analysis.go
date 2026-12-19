@@ -100,9 +100,10 @@ func (r *Run) PeakLoad() float64 {
 // Quiet reports whether the run's timings can be trusted.
 func (r *Run) Quiet() bool { return r.Contended == "" }
 
-// comparable runs ran the same lanes. History is per host by where it is
-// kept, so the host name, which can change with the network, is not compared.
-func (r *Run) comparable(o *Run) bool { return r.Lanes == o.Lanes }
+// comparable runs ran the same lanes on the same packages. History is per
+// host by where it is kept, so the host name, which can change with the
+// network, is not compared.
+func (r *Run) comparable(o *Run) bool { return r.Lanes == o.Lanes && r.Packages == o.Packages }
 
 // contention says why runs[i] is contended, from its own samples and the
 // quiet runs before it.

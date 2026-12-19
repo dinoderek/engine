@@ -155,7 +155,7 @@ func (t Tool) Test(args []string) int {
 			return 2
 		}
 	}
-	return t.runTimed(selected, set)
+	return t.runTimed(selected, set, nil)
 }
 
 func attach(dir, name string, args ...string) int {

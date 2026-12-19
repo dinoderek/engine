@@ -2,14 +2,17 @@ package dev
 
 import (
 	"bytes"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/dinoderek/engine/devtools/internal/lanes"
 	"github.com/dinoderek/engine/devtools/internal/repo"
+	"github.com/dinoderek/engine/devtools/internal/timings"
 )
 
 // diffModule is a Tool on a real git repository of module m, committed: b
@@ -61,6 +64,10 @@ func TestTestForDiffRunsTheReachedPackages(t *testing.T) {
 	tool, stdout := diffModule(t)
 	head := gitIn(t, tool.Root, "rev-parse", "HEAD")
 	writeFile(t, filepath.Join(tool.Root, "a", "a.go"), "package a\n\nfunc A() int { return 2 }\n")
+	history := filepath.Join(t.TempDir(), "history")
+	tool.Record = true
+	tool.Timings = timings.Config{Dir: history, Run: timings.Row{Host: "h", CPUs: 4}, Probe: quietProbe{},
+		PID: 1, Alive: func(int) bool { return false }, Now: time.Now, Warn: io.Discard}
 	if code := tool.Main([]string{"test", "for", "--diff", "HEAD"}); code != 0 {
 		t.Fatalf("exit %d\n%s", code, stdout.String())
 	}
@@ -76,6 +83,12 @@ func TestTestForDiffRunsTheReachedPackages(t *testing.T) {
 	}
 	if env := laneOutput(t, tool, "env"); !strings.Contains(env, "DEV_UNIT_BASE="+head+"\n") {
 		t.Errorf("the lanes lack the base:\n%s", env)
+	}
+	// The run is recorded with the packages it narrowed its lanes to, so it
+	// is compared only with runs of the same packages.
+	runs, _, err := timings.LoadRuns(history, timings.Default)
+	if err != nil || len(runs) != 1 || runs[0].Set != "diff" || runs[0].Lanes != "env,unit" || runs[0].Packages != "./a ./b" {
+		t.Fatalf("recorded runs %+v, %v", runs, err)
 	}
 }
 
