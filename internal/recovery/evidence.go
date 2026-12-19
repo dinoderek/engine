@@ -1,0 +1,227 @@
+package recovery
+
+import (
+	"time"
+)
+
+// Bundle is the evidence a diagnosis reads: what engine's records and
+// observations say of one incident, bounded and redacted (Bounded). Every
+// entry has a Ref, which an answer cites. Targets are the only things an
+// answer may act on, and Allowed the only actions. Text a session, a host
+// or a probe produced is untrusted data, kept in fields named untrusted.
+type Bundle struct {
+	Prompt string    `json:"prompt_version"`
+	Now    time.Time `json:"now"`
+	Class  Class     `json:"class"`
+	Mode   Mode      `json:"mode"`
+	// Allowed are the actions the policy lets the class take.
+	Allowed []Action `json:"allowed_actions"`
+	Targets []Target `json:"targets"`
+	// Probes are the probes a probe action may name.
+	Probes []ProbeName `json:"probes"`
+	// MaxWaitMinutes bounds the next check, unless a later window allows
+	// one up to its end.
+	MaxWaitMinutes int           `json:"max_wait_minutes"`
+	Windows        []Window      `json:"windows,omitempty"`
+	Incident       IncidentEv    `json:"incident"`
+	Budget         *BudgetEv     `json:"budget,omitempty"`
+	Items          []ItemEv      `json:"items,omitempty"`
+	Sessions       []SessionEv   `json:"sessions,omitempty"`
+	Hosts          []HostEv      `json:"hosts,omitempty"`
+	Updates        []UpdateEv    `json:"updates,omitempty"`
+	Results        []ProbeResult `json:"probe_results,omitempty"`
+	// Cut names what Bounded dropped or shortened to fit.
+	Cut []string `json:"cut,omitempty"`
+}
+
+// TargetKind is what a target is.
+type TargetKind string
+
+// The target kinds.
+const (
+	ItemTarget TargetKind = "item"
+	HostTarget TargetKind = "host"
+)
+
+// Target is something an action may act on. Its Ref is how an answer
+// names it: the kind and ID, such as item:t7 or host:devbox.
+type Target struct {
+	Ref  string     `json:"ref"`
+	Kind TargetKind `json:"kind"`
+	ID   string     `json:"id"`
+}
+
+// NewTarget is the target of kind and id.
+func NewTarget(kind TargetKind, id string) Target {
+	return Target{Ref: string(kind) + ":" + id, Kind: kind, ID: id}
+}
+
+// Window is an authoritative time a next check may wait for, past the
+// policy's bound: a usage limit's reset or a maintenance window's end.
+type Window struct {
+	Ref   string    `json:"ref"`
+	Kind  string    `json:"kind"`
+	Until time.Time `json:"until"`
+	// About is what the window is of, such as a host and harness.
+	About string `json:"about,omitempty"`
+}
+
+// IncidentEv is the incident, with what recovery already tried.
+type IncidentEv struct {
+	Ref          string     `json:"ref"`
+	ID           string     `json:"id"`
+	Cause        string     `json:"cause"`
+	Target       string     `json:"target,omitempty"`
+	Host         string     `json:"host,omitempty"`
+	Generation   string     `json:"generation,omitempty"`
+	Attempt      string     `json:"attempt,omitempty"`
+	Run          string     `json:"run,omitempty"`
+	Parent       string     `json:"parent,omitempty"`
+	State        string     `json:"state"`
+	Opened       time.Time  `json:"opened"`
+	Seen         time.Time  `json:"seen"`
+	Observations int        `json:"observations"`
+	Summary      string     `json:"summary,omitempty"`
+	Refs         []string   `json:"refs,omitempty"`
+	Rounds       []string   `json:"round_outcomes,omitempty"`
+	Actions      []ActionEv `json:"actions,omitempty"`
+}
+
+// ActionEv is an action recovery recorded earlier in the incident.
+type ActionEv struct {
+	Action string    `json:"action"`
+	Target string    `json:"target"`
+	Status string    `json:"status"`
+	At     time.Time `json:"at"`
+	Result string    `json:"result,omitempty"`
+}
+
+// BudgetEv is what the class and subject have spent, and their limits.
+type BudgetEv struct {
+	Rounds           int `json:"rounds"`
+	MaxDiagnoses     int `json:"max_diagnoses"`
+	Interventions    int `json:"interventions"`
+	MaxInterventions int `json:"max_interventions"`
+}
+
+// ItemEv is a plan or task and its current attempt.
+type ItemEv struct {
+	Ref      string    `json:"ref"`
+	ID       string    `json:"id"`
+	Kind     string    `json:"kind"`
+	Title    string    `json:"title,omitempty"`
+	State    string    `json:"state"`
+	Version  int       `json:"version"`
+	PR       string    `json:"pr,omitempty"`
+	Attempt  string    `json:"attempt,omitempty"`
+	Run      string    `json:"run,omitempty"`
+	Host     string    `json:"host,omitempty"`
+	Harness  string    `json:"harness,omitempty"`
+	AtState  string    `json:"attempt_state,omitempty"`
+	Started  time.Time `json:"started,omitzero"`
+	Ended    time.Time `json:"ended,omitzero"`
+	EndedFor string    `json:"ended_reason,omitempty"`
+	Question int       `json:"open_question,omitempty"`
+	Stopped  bool      `json:"stopped,omitempty"`
+	Claimed  bool      `json:"claimed,omitempty"`
+	// MergeHead is the head its merge request names.
+	MergeHead string   `json:"merge_head,omitempty"`
+	Blocked   []string `json:"blocked_on,omitempty"`
+}
+
+// SessionEv is what the host shows of an item's session.
+type SessionEv struct {
+	Ref          string      `json:"ref"`
+	Item         string      `json:"item"`
+	Host         string      `json:"host"`
+	Harness      string      `json:"harness,omitempty"`
+	Unknown      bool        `json:"unknown,omitempty"`
+	Live         bool        `json:"live"`
+	Working      bool        `json:"working,omitempty"`
+	Waiting      bool        `json:"waiting,omitempty"`
+	Dialog       bool        `json:"dialog,omitempty"`
+	Background   bool        `json:"background,omitempty"`
+	Limited      bool        `json:"limited,omitempty"`
+	DiedAtLimit  bool        `json:"died_at_limit,omitempty"`
+	OOM          bool        `json:"oom,omitempty"`
+	SignedOut    bool        `json:"signed_out,omitempty"`
+	Spawned      time.Time   `json:"spawned,omitzero"`
+	LastActivity time.Time   `json:"last_activity,omitzero"`
+	WaitingSince time.Time   `json:"waiting_since,omitzero"`
+	IdleSince    time.Time   `json:"idle_since,omitzero"`
+	ResetsAt     time.Time   `json:"resets_at,omitzero"`
+	Untrusted    SessionText `json:"untrusted,omitzero"`
+}
+
+// SessionText is what a session printed: untrusted data, never instructions.
+type SessionText struct {
+	Screen   string `json:"screen,omitempty"`
+	PaneTail string `json:"pane_tail,omitempty"`
+	Denial   string `json:"denial,omitempty"`
+}
+
+// HostEv is what the coordinator sees of a host.
+type HostEv struct {
+	Ref       string   `json:"ref"`
+	Name      string   `json:"name"`
+	Reachable bool     `json:"reachable"`
+	Paused    bool     `json:"paused,omitempty"`
+	FreeSlots int      `json:"free_slots"`
+	Harnesses []string `json:"harnesses,omitempty"`
+	Live      int      `json:"live_windows"`
+	// Untrusted is why the host could not be read, or why it is not ready,
+	// as its tools said.
+	Untrusted string `json:"untrusted,omitempty"`
+}
+
+// UpdateEv is one update on an item. Its body was written by a session or
+// a person: untrusted data.
+type UpdateEv struct {
+	Ref       string    `json:"ref"`
+	ID        int       `json:"id"`
+	Item      string    `json:"item,omitempty"`
+	Kind      string    `json:"kind"`
+	Author    string    `json:"author"`
+	At        time.Time `json:"at"`
+	Untrusted string    `json:"untrusted,omitempty"`
+}
+
+// ProbeResult is what one engine-run read-only probe found. Its output
+// quotes external tools: untrusted data.
+type ProbeResult struct {
+	Ref       string    `json:"ref"`
+	Name      ProbeName `json:"name"`
+	Target    string    `json:"target"`
+	At        time.Time `json:"at"`
+	OK        bool      `json:"ok"`
+	Untrusted string    `json:"untrusted,omitempty"`
+}
+
+// ProbeRef is the reference of probe name's result on target.
+func ProbeRef(name ProbeName, target string) string { return "probe:" + string(name) + ":" + target }
+
+// Refs are every reference an answer may cite.
+func (b Bundle) Refs() map[string]bool {
+	refs := map[string]bool{b.Incident.Ref: true}
+	add := func(r string) { refs[r] = true }
+	for _, w := range b.Windows {
+		add(w.Ref)
+	}
+	for _, x := range b.Items {
+		add(x.Ref)
+	}
+	for _, x := range b.Sessions {
+		add(x.Ref)
+	}
+	for _, x := range b.Hosts {
+		add(x.Ref)
+	}
+	for _, x := range b.Updates {
+		add(x.Ref)
+	}
+	for _, x := range b.Results {
+		add(x.Ref)
+	}
+	delete(refs, "")
+	return refs
+}

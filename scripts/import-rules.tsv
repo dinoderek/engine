@@ -29,7 +29,7 @@ internal/lint	only	internal/control
 internal/setup	only	internal/harness,internal/hosts,internal/remote,internal/session,internal/version
 internal/upgrade	only	internal/harness,internal/hosts,internal/remote,internal/session,internal/setup,internal/version
 internal/control	only	-
-internal/reconcile	only	internal/control,internal/hostops
+internal/reconcile	only	internal/control,internal/hostops,internal/recovery
 internal/controlrun	only	internal/control,internal/hostops,internal/hosts,internal/lint,internal/reconcile,internal/recovery,internal/remote,internal/session
 internal/ui	only	internal/control
 internal/telegram	only	internal/control,internal/hosts

@@ -1,0 +1,145 @@
+package recovery
+
+import (
+	"encoding/json"
+	"fmt"
+	"strings"
+	"testing"
+	"unicode/utf8"
+)
+
+func TestRedactRemovesCredentials(t *testing.T) {
+	cases := []struct{ name, in, secret string }{
+		{"github token", "push failed: ghp_" + strings.Repeat("A1", 18), "ghp_"},
+		{"github pat", "github_pat_" + strings.Repeat("b2", 15) + " rejected", "github_pat_"},
+		{"anthropic key", "key sk-ant-api03-" + strings.Repeat("x", 30), "sk-ant"},
+		{"openai key", "OPENAI sk-proj" + strings.Repeat("Q", 30), "sk-proj"},
+		{"aws key", "aws AKIAABCDEFGHIJKLMNOP done", "AKIAABCDEFGHIJKLMNOP"},
+		{"slack token", "xoxb-1234567890-abcdefghij", "xoxb-"},
+		{"telegram token", "bot 123456789:" + strings.Repeat("Z", 35), ":ZZZZ"},
+		{"jwt", "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTYifQ.c2lnbmF0dXJlXzEyMw", "eyJ"},
+		{"bearer header", "Authorization: Bearer abcdefghijklmnop0123", "abcdefghijklmnop0123"},
+		{"env assignment", "ENGINE_TOKEN=s3cr3tvalue next", "s3cr3tvalue"},
+		{"json key", `{"api_key": "hunter2hunter2"}`, "hunter2"},
+		{"password", "password: correct-horse", "correct-horse"},
+		{"private key", "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXk\n-----END OPENSSH PRIVATE KEY-----", "b3BlbnNzaC1rZXk"},
+		{"unterminated key", "-----BEGIN RSA PRIVATE KEY-----\nMIIEpAIBAAKCAQEA", "MIIEpAIBAAKCAQEA"},
+		{"key file", "reading /home/dino/.config/anthropic-api-key failed", "anthropic-api-key"},
+		{"home key file", "cat ~/.config/openai-api-key", "openai-api-key"},
+		{"ssh key", "using $HOME/.ssh/id_ed25519", "id_ed25519"},
+		{"token file", "ENGINE_SERVER_TOKEN_FILE is /run/engine/attempt.token", "attempt.token"},
+		{"netrc", "found /root/.netrc", ".netrc"},
+		{"pem", "load /etc/ssl/private/server.pem", "server.pem"},
+	}
+	for _, c := range cases {
+		got := Redact(c.in)
+		if strings.Contains(got, c.secret) || !strings.Contains(got, Redacted) {
+			t.Errorf("%s: %q", c.name, got)
+		}
+	}
+}
+
+func TestRedactKeepsOrdinaryEvidence(t *testing.T) {
+	for _, s := range []string{
+		"head 3f6c1a2b9d8e7f60514233a9b8c7d6e5f4a3b2c1 checks pending",
+		"task-runner exited 137 after 4m; branch engine/p1-t7",
+		"/home/dino/work/engine/internal/reconcile/view.go:12",
+		"waiting for input: permission to run go test",
+	} {
+		if got := Redact(s); got != s {
+			t.Errorf("%q became %q", s, got)
+		}
+	}
+}
+
+func TestClipBoundsAndMarks(t *testing.T) {
+	long := strings.Repeat("é", 400) // 800 bytes
+	head, tail := Clip(long, 100), ClipTail(long, 100)
+	for _, s := range []string{head, tail} {
+		if len(s) > 100 || !utf8.ValidString(s) || !strings.Contains(s, Cut) {
+			t.Errorf("%d bytes, %q", len(s), s)
+		}
+	}
+	if !strings.HasPrefix(head, "é") || !strings.HasSuffix(tail, "é") || !strings.HasPrefix(tail, Cut) {
+		t.Errorf("head %q, tail %q", head, tail)
+	}
+	if odd := Clip(long, 101); len(odd) > 101 || !utf8.ValidString(odd) {
+		t.Errorf("odd cut %q", odd)
+	}
+	if Clip("short", 100) != "short" || ClipTail("short", 100) != "short" {
+		t.Error("short text changed")
+	}
+	if got := ClipTail("x ghp_"+strings.Repeat("a", 40), 100); strings.Contains(got, "ghp_") {
+		t.Errorf("clipping skipped redaction: %q", got)
+	}
+}
+
+func TestBoundedCutsFieldsAndLists(t *testing.T) {
+	b := bundle(Session, auto())
+	b.Incident.Summary = strings.Repeat("s", 5000)
+	b.Sessions[0].Untrusted = SessionText{Screen: "old\n" + strings.Repeat("l", 9000) + "\nnewest line", PaneTail: strings.Repeat("p", 100)}
+	b.Updates = nil
+	for i := range 30 {
+		b.Updates = append(b.Updates, UpdateEv{Ref: fmt.Sprintf("update:%d", i), ID: i, Untrusted: strings.Repeat("u", 900)})
+	}
+	got := b.Bounded()
+	switch {
+	case len(got.Incident.Summary) > maxSummaryText:
+		t.Errorf("summary %d bytes", len(got.Incident.Summary))
+	case len(got.Sessions[0].Untrusted.Screen) > maxLogText || !strings.HasSuffix(got.Sessions[0].Untrusted.Screen, "newest line"):
+		t.Errorf("screen %d bytes", len(got.Sessions[0].Untrusted.Screen))
+	case len(got.Updates) != maxUpdates || got.Updates[0].ID != 10 || len(got.Updates[0].Untrusted) > maxUpdateText:
+		t.Errorf("updates %d from %d", len(got.Updates), got.Updates[0].ID)
+	case !strings.Contains(strings.Join(got.Cut, ","), "updates"):
+		t.Errorf("cut %v", got.Cut)
+	}
+	if len(b.Updates) != 30 || len(b.Incident.Summary) != 5000 {
+		t.Error("Bounded changed its receiver's lists")
+	}
+	if got.size() > MaxBundleBytes {
+		t.Errorf("%d bytes", got.size())
+	}
+}
+
+func TestBoundedFitsTheWholeBundle(t *testing.T) {
+	b := bundle(Host, auto())
+	b.Sessions, b.Updates, b.Results = nil, nil, nil
+	for i := range maxEntries {
+		b.Sessions = append(b.Sessions, SessionEv{Ref: fmt.Sprintf("session:t%d", i),
+			Untrusted: SessionText{Screen: strings.Repeat("s", 4200), PaneTail: strings.Repeat("p", 4200), Denial: strings.Repeat("d", 900)}})
+	}
+	for i := range maxUpdates {
+		b.Updates = append(b.Updates, UpdateEv{Ref: fmt.Sprintf("update:%d", i), Untrusted: strings.Repeat("u", 900)})
+	}
+	for i := range maxResults {
+		b.Results = append(b.Results, ProbeResult{Ref: fmt.Sprintf("probe:%d", i), Untrusted: strings.Repeat("r", 3000)})
+	}
+	b.Items, b.Hosts = nil, nil
+	for i := range maxEntries {
+		b.Items = append(b.Items, ItemEv{Ref: fmt.Sprintf("item:t%d", i), Title: strings.Repeat("t", 900), EndedFor: strings.Repeat("e", 900)})
+		b.Hosts = append(b.Hosts, HostEv{Ref: fmt.Sprintf("host:h%d", i), Untrusted: strings.Repeat("h", 900)})
+	}
+	for range maxRefsEv {
+		b.Incident.Refs = append(b.Incident.Refs, strings.Repeat("r", 900))
+		b.Incident.Rounds = append(b.Incident.Rounds, strings.Repeat("o", 900))
+		b.Incident.Actions = append(b.Incident.Actions, ActionEv{Result: strings.Repeat("a", 900)})
+	}
+	b.Incident.Summary = strings.Repeat("s", 9000)
+	for i := range maxTargets {
+		b.Targets = append(b.Targets, NewTarget(ItemTarget, fmt.Sprintf("%020d", i)))
+	}
+	got := b.Bounded()
+	data, _ := json.Marshal(got)
+	if len(data) > MaxBundleBytes {
+		t.Fatalf("%d bytes, cut %v", len(data), got.Cut)
+	}
+	cut := strings.Join(got.Cut, ",")
+	for _, want := range []string{"session logs to 256 bytes", "oldest updates", "oldest probe results", "session text", "earlier actions"} {
+		if !strings.Contains(cut, want) {
+			t.Errorf("cut %v lacks %q", got.Cut, want)
+		}
+	}
+	if len(got.Updates) != minUpdates {
+		t.Errorf("%d updates kept", len(got.Updates))
+	}
+}

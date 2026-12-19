@@ -31,7 +31,7 @@ func incidentOp(op, id string, in IncidentRequest) Request {
 }
 
 func round(key string) IncidentRequest {
-	return IncidentRequest{Round: &RecoveryRound{Key: key, Harness: "fake", Policy: "rev-1"}}
+	return IncidentRequest{Round: &RecoveryRound{Key: key, Harness: "fake", Policy: "rev-1", Prompt: "diagnosis-1"}}
 }
 
 func action(key, name, target string) IncidentRequest {
@@ -114,7 +114,7 @@ func TestRoundAndActionKeysAreUniqueAndReplaySafe(t *testing.T) {
 	reject(t, s, coord, incidentOp("incident-round-start", inc.ID, round("r1")), 409)
 	end := incidentOp("incident-round-end", inc.ID, IncidentRequest{Round: &RecoveryRound{Key: "r1", Outcome: "wake", Cost: new(0.02)}})
 	ended := call(t, s, coord, end).Incident
-	if rd := ended.Rounds[0]; rd.Ended.IsZero() || rd.Outcome != "wake" || *rd.Cost != 0.02 || rd.Policy != "rev-1" || ended.State != IncidentOpen {
+	if rd := ended.Rounds[0]; rd.Ended.IsZero() || rd.Outcome != "wake" || *rd.Cost != 0.02 || rd.Policy != "rev-1" || rd.Prompt != "diagnosis-1" || ended.State != IncidentOpen {
 		t.Fatalf("round %+v, state %s", rd, ended.State)
 	}
 	reject(t, s, coord, end, 409)
