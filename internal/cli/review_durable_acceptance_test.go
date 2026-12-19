@@ -53,11 +53,12 @@ func TestRecordsChangeNothingOnResubmissionAndSurviveAMoveAPlansCompletionAndARe
 	docs := f.task("Document the flag", flag.ID)
 	r := reviewTaskAndMerge(f, flag)
 	before, metrics := f.durable(r.task.ID), f.metrics()
+	// Round 2's first disposition is superseded by its last, which appended
+	// the CI fix's attestation.
+	first := slices.IndexFunc(r.writes, func(args []string) bool { return args[1] == "dispose" && args[2] == r.rounds[1].ID })
 	for i, args := range r.writes {
 		code, out, errOut := r.s.engine(append(args, "--request-key", fmt.Sprintf("again-%d", i))...)
-		// The fourth write is round 2's first disposition, which the
-		// sixth appended the CI fix's attestation to.
-		if superseded := i == 3; (code != 0) != superseded || superseded && !strings.Contains(errOut, "already has a different disposition") {
+		if superseded := i == first; (code != 0) != superseded || superseded && !strings.Contains(errOut, "already has a different disposition") {
 			t.Errorf("engine %s again: exit %d: %s%s", strings.Join(args, " "), code, out, errOut)
 		}
 	}
