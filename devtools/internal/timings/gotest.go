@@ -18,12 +18,15 @@ type event struct {
 // ParseGoTest reads the combined output of `go test -json` and returns a row
 // per package and per test (without run id or time), and the output a person
 // reads: each package's result line, and the full output of every failed test
-// and package. Lines that are not JSON, such as build errors, pass through.
+// and package. A test that never reports a result (it timed out, panicked or
+// exited) has its output printed with its package's failure, or at the end.
+// Lines that are not JSON, such as build errors, pass through.
 func ParseGoTest(out string) ([]Row, string) {
 	p := goTestParser{buffered: map[string]*strings.Builder{}}
 	for _, line := range strings.SplitAfter(out, "\n") {
 		p.line(line)
 	}
+	p.flush("")
 	return p.rows, p.text.String()
 }
 
@@ -31,6 +34,7 @@ type goTestParser struct {
 	rows     []Row
 	text     strings.Builder
 	buffered map[string]*strings.Builder // output per package or package+test, until its result
+	order    []string                    // buffered keys, in order of first output
 }
 
 func (p *goTestParser) line(line string) {
@@ -59,8 +63,20 @@ func (p *goTestParser) buffer(key string) *strings.Builder {
 	if b == nil {
 		b = &strings.Builder{}
 		p.buffered[key] = b
+		p.order = append(p.order, key)
 	}
 	return b
+}
+
+// flush prints, in order, the output still buffered for keys starting with
+// prefix: tests that ended without a result.
+func (p *goTestParser) flush(prefix string) {
+	for _, k := range p.order {
+		if b, ok := p.buffered[k]; ok && strings.HasPrefix(k, prefix) {
+			p.text.WriteString(b.String())
+			delete(p.buffered, k)
+		}
+	}
 }
 
 // result records a finished test or package and prints what a person needs
@@ -71,6 +87,9 @@ func (p *goTestParser) result(e event, key string) {
 	row := Row{Kind: KindTest, Name: key, Seconds: e.Elapsed, Result: e.Action}
 	if e.Test == "" {
 		row.Kind, row.Name = KindPackage, e.Package
+		if e.Action == "fail" {
+			p.flush(e.Package + " ")
+		}
 		p.text.WriteString(packageText(e, output))
 	} else if e.Action == "fail" {
 		p.text.WriteString(output)

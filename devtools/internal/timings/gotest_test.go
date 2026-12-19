@@ -63,3 +63,21 @@ func TestParseGoTest(t *testing.T) {
 		t.Error("a passing test's output was printed")
 	}
 }
+
+// A test that times out, panics or exits gets output but no result of its
+// own: its output must still reach the person reading the lane.
+func TestParseGoTestKeepsOutputOfTestsWithoutAResult(t *testing.T) {
+	out := `{"Action":"run","Package":"m/h","Test":"TestHang"}
+{"Action":"output","Package":"m/h","Test":"TestHang","Output":"=== RUN   TestHang\n"}
+{"Action":"output","Package":"m/h","Test":"TestHang","Output":"panic: test timed out after 1s\n"}
+{"Action":"output","Package":"m/i","Test":"TestExit","Output":"    i_test.go:3: bye\n"}
+{"Action":"output","Package":"m/h","Output":"FAIL\tm/h\t1.16s\n"}
+{"Action":"fail","Package":"m/h","Elapsed":1.16}
+`
+	_, text := ParseGoTest(out)
+	want := "=== RUN   TestHang\npanic: test timed out after 1s\nFAIL\tm/h\t1.16s\n" +
+		"    i_test.go:3: bye\n" // never resolved: printed at the end
+	if text != want {
+		t.Errorf("text =\n%s\nwant\n%s", text, want)
+	}
+}

@@ -3,9 +3,12 @@ package timings
 import (
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
+	"time"
 )
 
 func TestParseLoad(t *testing.T) {
@@ -68,6 +71,18 @@ func TestOSProbe(t *testing.T) {
 	}
 	if _, err := p.Top(1); err == nil {
 		t.Error("ps failure: want an error")
+	}
+}
+
+func TestTimedExec(t *testing.T) {
+	if _, err := exec.LookPath("sleep"); err != nil {
+		t.Skip("no sleep")
+	}
+	if out, err := TimedExec(time.Minute)("", "echo", "hi"); err != nil || out != "hi\n" {
+		t.Errorf("echo = %q, %v", out, err)
+	}
+	if _, err := TimedExec(10*time.Millisecond)("", "sleep", "30"); err == nil || !strings.Contains(err.Error(), "deadline") {
+		t.Errorf("a hung command was not stopped: %v", err)
 	}
 }
 

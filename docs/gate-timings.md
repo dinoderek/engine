@@ -47,8 +47,9 @@ re-applies to all history. `Default` in
 - its peak load per CPU passed an absolute ceiling, or a multiple of the
   usual peak of the host's quiet runs with the same lanes.
 
-A measurement's **baseline** is its median over the last quiet runs with the
-same host and lanes; too few of those gives no verdict. A **straggler** is
+A measurement's **baseline** is its median over the last quiet, passing runs
+with the same lanes; a failed run is another workload. Too few of those gives
+no verdict. A **straggler** is
 far slower than its baseline; one in a quiet run is a real regression.
 
 ## Drift
@@ -58,4 +59,6 @@ run with its baseline and exits 1 when a run, lane, package or test above
 the noise floor moved 20% or more, either way. Find the cause of each flag
 (the change, a new test, a dependency, the host) and state it in the PR
 body. Faster counts too: a test that got much faster may have stopped
-testing something. A contended last run says nothing: rerun on a quiet host.
+testing something. A failed or contended last run says nothing: rerun on a
+quiet host. Probe commands are killed after a few seconds, so a hung one
+cannot hang the gate.

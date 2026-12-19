@@ -76,6 +76,9 @@ func TestReportDrift(t *testing.T) {
 	wantReport(t, quietHistory(6), 0, []string{"drift"}, "no drift of 20% or more")
 	drifted := append(quietHistory(5), runRows(5, 12.5, 1)...)
 	wantReport(t, drifted, 1, []string{"drift"}, "+25%", "2 measurement(s) moved 20% or more", "state it in the PR")
+	failed := append(quietHistory(5), runRows(5, 50, 1)...)
+	failed[len(failed)-5].Result = "fail"
+	wantReport(t, failed, 0, []string{"drift"}, "the last run failed")
 	busy := append(quietHistory(5), runRows(5, 50, 1, Row{OtherRuns: 1})...)
 	wantReport(t, busy, 0, []string{"drift"}, "the last run was contended")
 }

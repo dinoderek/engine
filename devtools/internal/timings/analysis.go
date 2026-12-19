@@ -83,7 +83,9 @@ func (r *Run) PeakLoad() float64 {
 // Quiet reports whether the run's timings can be trusted.
 func (r *Run) Quiet() bool { return r.Contended == "" }
 
-func (r *Run) comparable(o *Run) bool { return r.Host == o.Host && r.Lanes == o.Lanes }
+// comparable runs ran the same lanes. History is per host by where it is
+// kept, so the host name, which can change with the network, is not compared.
+func (r *Run) comparable(o *Run) bool { return r.Lanes == o.Lanes }
 
 // contention says why runs[i] is contended, from its own samples and the
 // quiet runs before it.
@@ -111,12 +113,13 @@ func contention(runs []*Run, i int, rules Rules) string {
 	return ""
 }
 
-// history is up to n quiet runs before runs[i] comparable with it, newest
-// first.
+// history is up to n quiet, passing runs before runs[i] comparable with it,
+// newest first. A failed run stopped early or differently: it is another
+// workload.
 func history(runs []*Run, i, n int) []*Run {
 	var out []*Run
 	for j := i - 1; j >= 0 && len(out) < n; j-- {
-		if runs[j].Quiet() && runs[j].comparable(runs[i]) {
+		if runs[j].Quiet() && runs[j].Result == "pass" && runs[j].comparable(runs[i]) {
 			out = append(out, runs[j])
 		}
 	}

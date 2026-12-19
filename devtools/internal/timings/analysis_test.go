@@ -108,6 +108,18 @@ func TestStragglersAndDrift(t *testing.T) {
 		t.Errorf("under the floor before and after: %v", got)
 	}
 
+	// Failed runs are another workload: they never move a baseline.
+	withFailures := quietHistory(5)
+	for n := 5; n < 15; n++ {
+		failed := runRows(n, 2, 1)
+		failed[0].Result = "fail"
+		withFailures = append(withFailures, failed...)
+	}
+	runs = Runs(append(withFailures, runRows(15, 10, 1)...), Default)
+	if base, ok := Baseline(runs, len(runs)-1, "run", Default); !ok || base != 10 {
+		t.Errorf("Baseline with failed runs = %v, %v", base, ok)
+	}
+
 	few := Runs(quietHistory(4), Default)
 	if got := Stragglers(few, 3, Default); len(got) != 0 {
 		t.Errorf("too little history gave %v", got)

@@ -188,6 +188,10 @@ func drift(runs []*Run, rules Rules, out io.Writer) int {
 	i := len(runs) - 1
 	last := runs[i]
 	fmt.Fprintln(out, runLine(last))
+	if last.Result != "pass" {
+		fmt.Fprintln(out, "timings: the last run failed; drift compares green runs only")
+		return 0
+	}
 	if !last.Quiet() {
 		fmt.Fprintln(out, "timings: the last run was contended, so it says nothing about drift; rerun ./dev test on a quiet host")
 		return 0

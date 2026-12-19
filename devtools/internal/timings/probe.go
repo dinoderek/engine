@@ -1,17 +1,38 @@
 package timings
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/dinoderek/engine/devtools/internal/repo"
 )
+
+// ProbeTimeout bounds each probe command, so a hung one cannot hang the gate.
+const ProbeTimeout = 5 * time.Second
+
+// TimedExec is a repo.Runner whose commands are killed after timeout.
+func TimedExec(timeout time.Duration) repo.Runner {
+	return func(dir, name string, args ...string) (string, error) {
+		ctx, cancel := context.WithTimeout(context.Background(), timeout)
+		defer cancel()
+		cmd := exec.CommandContext(ctx, name, args...)
+		cmd.Dir = dir
+		out, err := cmd.Output()
+		if ctx.Err() != nil {
+			return string(out), fmt.Errorf("%s: %w", name, ctx.Err())
+		}
+		return string(out), err
+	}
+}
 
 // Probe reads the host's load.
 type Probe interface {

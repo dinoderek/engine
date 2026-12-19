@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/dinoderek/engine/devtools/internal/lanes"
-	"github.com/dinoderek/engine/devtools/internal/repo"
 	"github.com/dinoderek/engine/devtools/internal/timings"
 )
 
@@ -22,7 +21,7 @@ func hostTimings(getenv func(string) string) (timings.Config, bool) {
 	cfg := timings.Config{
 		Dir:   dir,
 		Run:   timings.Row{Host: host, OS: runtime.GOOS, CPUs: runtime.NumCPU()},
-		Probe: timings.OSProbe{Run: repo.Exec, GOOS: runtime.GOOS, ReadFile: os.ReadFile},
+		Probe: timings.OSProbe{Run: timings.TimedExec(timings.ProbeTimeout), GOOS: runtime.GOOS, ReadFile: os.ReadFile},
 		PID:   os.Getpid(), Alive: timings.ProcessAlive, Now: time.Now,
 		Warn: os.Stderr,
 	}
