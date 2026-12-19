@@ -3,6 +3,7 @@ package hostops
 import (
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -74,7 +75,8 @@ func TestStatusChecksOnlyItsHarnesses(t *testing.T) {
 	h := newHome(t, "box")
 	var ran []string
 	run := func(name string, args ...string) (string, error) {
-		if cmd := name + " " + strings.Join(args, " "); cmd != "cat /proc/meminfo" {
+		// The memory and load probes run on every host, whatever its harnesses.
+		if cmd := name + " " + strings.Join(args, " "); !slices.Contains([]string{"cat /proc/meminfo", "cat /proc/loadavg", "sysctl -n vm.loadavg"}, cmd) {
 			ran = append(ran, cmd)
 		}
 		return "", exited("Not logged in")

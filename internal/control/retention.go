@@ -8,6 +8,10 @@ const (
 	// receiptSweepLimit caps the receipts one write deletes, so a backlog
 	// drains across writes and none runs long.
 	receiptSweepLimit = 100
+	// loadSampleRetention is how long a host's load sample is kept, and
+	// loadSampleSweepLimit caps the samples one write deletes.
+	loadSampleRetention  = 14 * 24 * time.Hour
+	loadSampleSweepLimit = 500
 )
 
 // deleteExpiredReceipts deletes the oldest receipts written before its first
@@ -36,8 +40,16 @@ func (t *Tx) DeleteExpiredReceipts(cutoff time.Time, limit int) int {
 	return int(n)
 }
 
-// sweepReceipts is the retention every write runs before it looks up its
-// request key, so a key whose receipt has expired is a new request.
-func (s Service) sweepReceipts(tx *Tx) {
+// sweep is the retention every write op runs before it looks up its
+// request key, so a key whose receipt has expired is a new request. It also
+// deletes expired load samples.
+func (s Service) sweep(tx *Tx) {
 	tx.DeleteExpiredReceipts(s.now().Add(-receiptRetention), receiptSweepLimit)
+	s.sweepLoadSamples(tx)
+}
+
+// sweepLoadSamples deletes the load samples older than loadSampleRetention,
+// oldest first, at most loadSampleSweepLimit of them.
+func (s Service) sweepLoadSamples(tx *Tx) {
+	tx.DeleteLoadSamplesBefore(s.now().Add(-loadSampleRetention), loadSampleSweepLimit)
 }

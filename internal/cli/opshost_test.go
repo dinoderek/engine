@@ -166,6 +166,10 @@ func (h *opsHost) exec(name string, args ...string) (string, error) {
 		return fmt.Sprintf("p%d\nfcwd\nn%s\n", h.tmux.pid, h.tmux.cwd), nil
 	case name == "readlink":
 		return h.tmux.cwd + "\n", nil
+	case name == "cat" && line == "/proc/loadavg":
+		return "0.50 0.40 0.30 1/200 300\n", nil
+	case name == "sysctl" && line == "-n vm.loadavg":
+		return "{ 0.50 0.40 0.30 }\n", nil
 	case name == "cat" && line == "/proc/meminfo":
 		return "MemTotal: 16777216 kB\nMemAvailable: 8388608 kB\n", nil
 	case name == "cat" && line == fmt.Sprintf("/proc/%d/cgroup", h.tmux.pid):

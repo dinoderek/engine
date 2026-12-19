@@ -93,7 +93,7 @@ func (s Service) executeIn(tx *Tx, a Actor, r Request, checked string) (Response
 		return Response{}, problem(400, "a request key of 1–200 characters is required")
 	}
 	if write {
-		s.sweepReceipts(tx)
+		s.sweep(tx)
 	}
 	key := fingerprint([]string{a.Name, a.Attempt, r.Key})
 	hash := fingerprint(digested(r))
