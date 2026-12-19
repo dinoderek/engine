@@ -112,9 +112,11 @@ func TestRoundAndActionKeysAreUniqueAndReplaySafe(t *testing.T) {
 		t.Fatalf("a replayed round start wrote again: %+v", replay)
 	}
 	reject(t, s, coord, incidentOp("incident-round-start", inc.ID, round("r1")), 409)
-	end := incidentOp("incident-round-end", inc.ID, IncidentRequest{Round: &RecoveryRound{Key: "r1", Outcome: "wake", Cost: new(0.02)}})
+	next := s.now().Add(20 * time.Minute)
+	end := incidentOp("incident-round-end", inc.ID, IncidentRequest{Round: &RecoveryRound{Key: "r1", Outcome: "wake", Cost: new(0.02), NextCheck: next}})
 	ended := call(t, s, coord, end).Incident
-	if rd := ended.Rounds[0]; rd.Ended.IsZero() || rd.Outcome != "wake" || *rd.Cost != 0.02 || rd.Policy != "rev-1" || rd.Prompt != "diagnosis-1" || ended.State != IncidentOpen {
+	if rd := ended.Rounds[0]; rd.Ended.IsZero() || rd.Outcome != "wake" || *rd.Cost != 0.02 || rd.Policy != "rev-1" || rd.Prompt != "diagnosis-1" ||
+		!rd.NextCheck.Equal(next) || ended.State != IncidentOpen {
 		t.Fatalf("round %+v, state %s", rd, ended.State)
 	}
 	reject(t, s, coord, end, 409)

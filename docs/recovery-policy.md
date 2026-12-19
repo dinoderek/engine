@@ -1,12 +1,10 @@
 # Recovery policy
 
-> **Owns:** the `[recovery]` table of `hosts.toml` and its reload; the inventory of recovery decision points by class; the incident lifecycle; and `engine recovery status`. **Not here:** how the operator recovers by hand (`recovery.md`), a diagnosis's evidence and decisions (`recovery-diagnosis.md`), the rest of `hosts.toml` (`hosts-and-sessions.md`), what each signal means (`session-signals.md`), the records' API and storage rules (`control-server.md`).
+> **Owns:** the `[recovery]` table of `hosts.toml` and its reload; the incident lifecycle; the recovery loop; and `engine recovery status`. **Not here:** the decision points by class and their legacy handling (`recovery-inventory.md`), how the operator recovers by hand (`recovery.md`), a diagnosis's evidence and decisions (`recovery-diagnosis.md`), the rest of `hosts.toml` (`hosts-and-sessions.md`), what each signal means (`session-signals.md`), the records' API and storage rules (`control-server.md`).
 
 ## Policy
 
-`internal/recovery` holds the vocabulary and the pure logic; `internal/hosts`
-decodes the table with it. The coordinator holds the effective policy and its
-revision.
+`internal/recovery` holds the vocabulary and the pure logic.
 
 ```toml
 [recovery]
@@ -55,12 +53,12 @@ is refused.
 | `cleanup` | `wait`, `retry-cleanup`, `preserve` |
 | `server` | `wait`, `probe`, `start-service` |
 
-`wait` is no intervention until a named next check; `probe` reruns a named
-read-only probe; `rework` returns a merge request for corrective work;
-`restart` is in place, `move` relocates; `hold` is a recovery-owned placement
-hold; `reassign` gives a dispatch another host or harness; `reconcile` ends a
-proven-absent launch; `unpause` lifts only recovery-owned pauses; `preserve`
-keeps the worktree and escalates.
+`wait` does nothing until its next check; `probe` reruns a named read-only
+probe; `rework` returns a merge request for corrective work; `restart` is in
+place, `move` relocates; `hold` and `unpause` set and lift only
+recovery-owned holds and pauses; `reassign` gives a dispatch another host or
+harness; `reconcile` ends a proven-absent launch; `preserve` keeps the
+worktree and escalates.
 
 **Narrowing.** The global mode is a ceiling: a class mode only narrows it,
 and one above it has no effect. A class's actions are those it supports,
@@ -89,10 +87,9 @@ policy. A TOML syntax error anywhere breaks the whole file.
 
 ## Incidents
 
-The coordinator records each recovery incident in the control server, in
-process, through the `incident-*` operations (`internal/control/incident_ops.go`).
-No credential reaches them over the API, the operator's included. Each write
-takes a request key: a retried delivery replays its first answer.
+The coordinator records incidents in process, through the `incident-*`
+operations (`internal/control/incident_ops.go`), which no credential reaches
+over the API. Each write takes a request key: a retry replays its answer.
 
 One incident is open per class, cause, target item or else host (a
 target's host is its attempt's), and execution generation (an attempt, a
@@ -105,7 +102,8 @@ the caller: no raw logs, transcripts or secrets.
 
 1. **Round.** Its start is recorded before its diagnostician is dispatched,
    with its key, harness, policy revision and prompt version; its end with
-   the outcome, duration and cost when known. One round runs at a time, fifty at most.
+   the outcome, duration, cost when known, and next check. One round runs
+   at a time, fifty at most.
 2. **Action.** Recorded before it is applied, with its key, target, reason,
    evidence references, success signal, next check and mode. In `advise`
    mode it is a proposal. Otherwise it is an intent, which counts as an
@@ -134,129 +132,43 @@ crash loop cannot reset them. A round start or an action may carry a limit,
 refused once spent. Only `incident-progress`, recorded when a success
 signal is met, resets them.
 
+## Loop
+
+The coordinator runs it after every plan's actions, for each class
+registered on it (`internal/controlrun/recovery.go`); with none, the legacy
+handling of `recovery-inventory.md` runs unchanged. A class's trigger observes, rechecks and verifies
+purely on a View, changing an observation's summary or references only with
+its evidence; the class applies and probes. A diagnosis is in no View, so it
+is never itself an incident.
+
+- **One handler.** An observed incident of a class not `legacy`, until it
+  escalates, drops the legacy action its trigger names, never an immediate
+  safety notice. A class turned
+  `legacy` closes its incidents.
+- **Rounds** start on a new incident, new evidence, the next check, or a
+  failed or superseded action: within `max_concurrent`, outside worker
+  slots, on an unpaused host whose harness is signed in, launchable and has
+  quota. A later pass collects the reply, or gives up a minute after
+  `diagnosis_seconds`.
+- **Decisions.** `wait` and `probe` set the next check; `advise`
+  recommends. `auto` rechecks the policy, coordination, attempt and run,
+  operator stops, questions and hard stops, the host's read and the class's
+  checks, then records the intent, passes the apply check and applies under
+  the action's key. A failed recheck supersedes the round.
+- **Verify** each pass: met, the budget resets and the incident closes;
+  unmet at the next check, the action fails.
+- **Escalate** once on a spent budget, an invalid or escalating answer, or
+  no diagnosis: no host, a failure, a timeout or a restart. The legacy
+  handling resumes; recovery only observes.
+- **Restart.** An intent is rechecked and applied; an applied action not
+  carried out here is applied again under its key, which replays.
+- **Close** when no longer observed or its plan stops.
+
 ## Status
 
 Operator-only `engine recovery status [--json]` shows the policy the running
-coordinator holds, not a parse of the caller's file: its revision, global
-and class modes, actions and bounds, and whether it is the last good one
-after an error, or legacy because no read was valid or none has run yet. Then the open incidents
+coordinator holds, not a parse of the caller's file: its revision, modes,
+actions and bounds, and whether it is the last good one after an error, or
+legacy as no read was valid or none ran. Then the open incidents
 and the ten most recently closed, with rounds, actions, outcomes and the
-budgets they count against. One `recovery-status` read transaction answers
-it; no host is contacted.
-
-## Inventory
-
-Every timer, retry and terminal transition in `internal/reconcile`,
-`internal/controlrun`, `internal/control` and `internal/watch`, by class,
-with today's handling, which runs in any mode until its class gains
-recovery and updates its rows.
-
-### merge
-
-- **Refresh deadline** (`TurnWait` 45m, at most `MaxTurnExtensions` (2) 45m
-  extensions): merge-refused, the executor told to refresh; operator noticed.
-- **Checks pending, or an unreadable reply** (`ChecksWait` 60m): merge-refused.
-- **Mergeability unknown** (`MergeableWait` 10m): merge-refused.
-- **Head's host unreachable** (`HostWait` 15m) **or not in `hosts.toml`**:
-  merge-refused; operator noticed.
-- **`gh` merge failures** (`GhFailures` 3 in a row): merge-refused; operator
-  told to check sign-in.
-- **Behind, conflict or head moved:** merge-turn to refresh.
-- **Blocked, closed, red or merged elsewhere:** the normal rules: refused,
-  or done with a notice.
-- **Finalisation turn** (`FinalTurnWait` 2h, two 45m extensions): lapses are
-  swept every pass, releasing the turn to the next waiter.
-- **Final merge refused, or merged at another head:** turn released; task
-  back to running, or the operator decides.
-- **Integration calls** (`GhFailures` unknown outcomes; `HostWait` failing
-  spell): integrate-refused, or one notice per spell; retried each pass.
-- **Integration branch missing, moved or colliding:** the plan's integrations
-  held; operator told once per tip.
-- **Integrate-turn:** waits for a new request, with no deadline.
-
-### session
-
-- **Unclaimed** (`ClaimWait` 5m): one notice, nothing stopped.
-- **Waiting for input** (`StallWait` 10m): one notice per wait, naming a
-  denied permission, a sign-in or a dialog; never at a hard stop or on the
-  merge queue.
-- **Hung** (`QuietWait` 1h without activity): one notice per stretch; nothing
-  stopped.
-- **Message wake failed:** retried next pass.
-
-### death
-
-- **Claimed crash:** resumed on its branch with a notice; at `DeathCap` (3)
-  in a row the task fails.
-- **Early death** (before a claim): back to todo; a second fails the task.
-- **Planner death:** without tasks, one restart then failure; after tasks,
-  `DeathCap` then failure.
-- **Upgrade death** (within `UpgradeLead` 10m of an upgrade, unended ones
-  closed after `UpgradeMax` 1h), **host-wide loss or after a stop:**
-  uncounted.
-- **Out of memory:** the notice names it; counting is unchanged.
-- **Unlaunched dispatch confirmed:** ended, back to todo.
-
-### dispatch
-
-- **Refused for setup:** ended; the pair avoided for `RefusedHold` (10m);
-  one notice per pair and reason.
-- **Refused otherwise:** relaunched every pass; a notice after 30m; a
-  question (`RefusedAskAfter` 10m): wait or stop.
-- **Uncertain launch:** stays reserved and is replayed with the same
-  credential; one notice per distinct error; no deadline.
-- **Nowhere to place, unlaunchable or signed-out harness, key not ready:**
-  waits, with one notice per reason.
-- **Moved task:** the next dispatch waits for the old window's release.
-
-### limit
-
-- **Known reset:** `continue` typed at reset plus `ResumeDelay` (2m);
-  placement on the pair gated until then.
-- **Unknown reset:** `continue` and one placement probe every `ProbeEvery`
-  (30m); a note after `ProbeNote` (12h).
-- **Still limited** 10m after `continue`: one notice per reset. A reset
-  over 24h away: one notice, nothing typed.
-- **Death at a limit:** uncounted; redispatched after the reset.
-- **Room elsewhere:** a question, wait or move; wait recommended under
-  `LimitWaitUnder` (2h); no answer means wait.
-- **Rejected API key:** automated input suspended until a turn succeeds.
-
-### host
-
-- **Unreachable with tasks** (`UnreachableAsk` 15m): a question, wait, move
-  or stop; resolved when the host answers.
-- **tmux server lost:** attempts marked lost; one notice.
-- **Readiness failed or unknown, tmux directory gone, paused:** placement
-  skips the host; one note per reason. Readiness is reprobed every
-  `ReadyEvery` (5m).
-- **Moved off an unread host:** the resume waits; one notice.
-- **`hosts.toml` unreadable:** one notice; nothing coordinated.
-
-### cleanup
-
-- **Done without merge:** released after `StallWait` idle.
-- **Merged:** released after `CleanupWait` (15m) idle, at once when cleaned
-  or the window is gone; a notice at `CleanupCap` (30m) busy.
-- **Stopped or moved window:** release retried every pass; unpushed work
-  noticed.
-- **Kept delivery runs and branches:** retried every pass, one notice per
-  reason; a gone host gives up with a notice.
-
-### server
-
-- **Outage** (a pass more than `OutageGap` 5m after the last): wait clocks
-  restart; idle sessions woken once to retry.
-- **Watcher:** one alert after `Strikes` (2) failed probes, one when it
-  answers again; a failed send retried each minute.
-- **CLI uncertain delivery:** retried once with the same request key.
-
-### Deterministic safeguards
-
-These stay deterministic in every mode: the 30s pass and 2m merge-check
-cadences; the session view's observations, reread after 45s and unknown
-after 2m; one merge host call per repo per pass; bounded steps per pass;
-pinned-head, landed-commit and final-turn checks; an unreadable host never
-read as a dead session; request-key receipts and notice keys; store, HTTP
-and probe timeouts; and the reserve checks on version, hold, question, stop
-and pause.
+budgets they count against. One read answers it; no host is contacted.

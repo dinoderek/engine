@@ -68,6 +68,9 @@ type RecoveryRound struct {
 	Millis  int64    `json:"duration_ms,omitempty"`
 	Cost    *float64 `json:"cost_usd,omitempty"`
 	Outcome string   `json:"outcome,omitempty"`
+	// NextCheck is when the coordinator looks at the incident again after
+	// the round, as its end records it; zero for no scheduled check.
+	NextCheck time.Time `json:"next_check,omitzero"`
 }
 
 // RecoveryAction is one proposed or applied action. An action in mode
