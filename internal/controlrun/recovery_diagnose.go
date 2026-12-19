@@ -35,7 +35,7 @@ func (c *Coordinator) diagnose(s incidentStep) {
 		return
 	}
 	var seat reconcile.Seat
-	if seats := s.v.Fleet.DiagnosisSeats(); len(seats) > 0 && r.cfg != nil {
+	if seats := s.v.IncidentSeats(inc); len(seats) > 0 && r.cfg != nil {
 		seat = seats[0]
 	}
 	why := "no host can run a diagnosis now: none that answered has a harness signed in, launchable and with quota"
@@ -207,6 +207,9 @@ func (c *Coordinator) diagnosed(s incidentStep, key string, d diagnosis) {
 		c.escalate(inc, "its diagnosis chose to escalate: "+dec.Reason)
 	case recovery.Wait:
 		c.endRound(inc.ID, key, "wait", cost, dec.NextCheck)
+		if dec.Class == recovery.Limit && dec.Mode == recovery.Advise {
+			c.propose(inc, key, dec)
+		}
 	case recovery.Probe:
 		c.endRound(inc.ID, key, "probe "+string(dec.Probe)+" on "+dec.Target.Ref, cost, dec.NextCheck)
 		result := s.rc.Probe(c, s.v, dec)

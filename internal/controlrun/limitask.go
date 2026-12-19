@@ -19,10 +19,10 @@ func (c *Coordinator) sawLimits(fleet reconcile.Fleet) {
 		f.Now, f.Limits, f.Hosts = c.now(), control.HarnessLimits(tx), pausedHosts(tx, fleet.Hosts)
 		for _, root := range tx.CoordinatedItems() {
 			if root.Kind == "task" {
-				tasks = append(tasks, withSession(tx, root, f))
+				tasks = append(tasks, c.limitQuestionItem(tx, root, f))
 			}
 			for _, t := range Tasks(tx, root.ID) {
-				tasks = append(tasks, withSession(tx, t, f))
+				tasks = append(tasks, c.limitQuestionItem(tx, t, f))
 			}
 		}
 		for _, h := range f.Hosts {
@@ -49,4 +49,14 @@ func (c *Coordinator) sawLimits(fleet reconcile.Fleet) {
 			c.log("limits of %s: %v", h.Name, err)
 		}
 	}
+}
+
+// limitQuestionItem excludes an auto spell from new questions. The old
+// question, if recorded, continues through its normal answer or resolution.
+func (c *Coordinator) limitQuestionItem(tx *control.Tx, item control.Item, f reconcile.Fleet) reconcile.Item {
+	t := withSession(tx, item, f)
+	if c.autoLimit(tx, t) {
+		t.Session = nil
+	}
+	return t
 }

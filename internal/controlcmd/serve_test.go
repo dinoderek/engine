@@ -97,8 +97,8 @@ func TestObserverReachesHostsThroughTheHostConfig(t *testing.T) {
 	if c.DiagnosisClient == nil {
 		t.Fatal("no diagnosis client: diagnoses would share the coordinator's shorter host-call limit")
 	}
-	if len(c.Recovery) != 2 || c.Recovery[0].Class() != recovery.Merge || c.Recovery[1].Class() != recovery.Dispatch {
-		t.Fatalf("recovery classes %v: the merge and dispatch classes are not registered", c.Recovery)
+	if len(c.Recovery) != 3 || c.Recovery[0].Class() != recovery.Merge || c.Recovery[1].Class() != recovery.Dispatch || c.Recovery[2].Class() != recovery.Limit {
+		t.Fatalf("recovery classes %v: the merge, dispatch and limit classes are not registered", c.Recovery)
 	}
 	if _, err := obs.Config(); err == nil {
 		t.Fatal("a missing hosts.toml was accepted")

@@ -121,7 +121,7 @@ func plannerEnd(p Item) Action {
 // an open question of its own, its last planner died at a usage limit that
 // has not reset, or this host has no free slot.
 func plannerStart(v View) []Action {
-	if v.Root.Question > 0 || plannerLimited(v.Root.Current, v.Now) || v.Fleet.LocalFree() < 1 {
+	if v.Root.LimitHeld || v.Root.Question > 0 || plannerLimited(v.Root.Current, v.Now) || v.Fleet.LocalFree() < 1 {
 		return nil
 	}
 	return []Action{plannerDispatch(v)}
@@ -147,6 +147,9 @@ func plannerDispatch(v View) Action {
 	p := v.Root
 	host := v.Fleet.Local
 	harness := cmp.Or(p.Harness, v.Fleet.DefaultHarness)
+	if p.LimitResume {
+		harness = p.Current.Harness
+	}
 	if at := p.Current; at.Reason == control.EndMoved && at.MoveHarness != "" {
 		harness = at.MoveHarness // a restart keeps the planner's harness
 	}

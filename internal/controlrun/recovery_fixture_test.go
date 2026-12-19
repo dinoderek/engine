@@ -115,7 +115,7 @@ func (p *probeClass) Recheck(reconcile.View, reconcile.Decision) string {
 	return p.recheck
 }
 
-func (p *probeClass) Apply(c *Coordinator, d reconcile.Decision, key string) error {
+func (p *probeClass) Apply(c *Coordinator, d reconcile.Decision, key string, _ reconcile.View, _ *hosts.Config) error {
 	p.applies = append(p.applies, key)
 	if len(p.applies) == p.crashEffect {
 		panic("crash before the effect")

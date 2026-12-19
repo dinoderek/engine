@@ -45,10 +45,15 @@ func want(t Item) Want {
 	key, harness := control.DispatchAuthentication(t.Item, t.Current)
 	w := Want{ID: t.ID, Repo: t.Repo, Requires: control.Requires(control.Item{Requires: t.RepoRequires}, t.Item), Harness: harness, APIKeyName: key, Refused: t.Refused}
 	at := t.Current
+	if t.LimitResume {
+		w.Host, w.Harness, w.Pin = at.Host, at.Harness, control.RuleMove
+		return w
+	}
 	if !at.Moved() {
 		at = t.Moved
 	}
 	if at.Moved() {
+		w.LimitMove = recoveringLimitMove(at)
 		if at.MoveHarness != "" && (key == "" || at.MoveHarness == harness) {
 			w.Harness, w.Pin = at.MoveHarness, control.RuleMove
 		}
@@ -75,7 +80,7 @@ func ready(v View) []Item {
 		if v.Allowed != nil && !v.Allowed[t.ID] {
 			continue
 		}
-		if t.open() && !t.Held && len(t.Blocked) == 0 && t.PlanHold == 0 && !t.taken() && !s.Live && !s.Unknown && !v.Fleet.LiveAnywhere(t.Name) && !v.moveHeld(t) {
+		if t.open() && !t.Held && !t.LimitHeld && len(t.Blocked) == 0 && t.PlanHold == 0 && !t.taken() && !s.Live && !s.Unknown && !v.Fleet.LiveAnywhere(t.Name) && !v.moveHeld(t) {
 			cands = append(cands, t)
 		}
 	}

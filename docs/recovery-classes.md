@@ -1,6 +1,6 @@
 # Recovery classes
 
-> **Owns:** what each recovery class observes and does: recovery's restart, move and hold, and the merge and dispatch classes. **Not here:** the policy, incidents, budgets and loop that run them (`recovery-policy.md`), their decision points and legacy handling (`recovery-inventory.md`), a diagnosis's evidence (`recovery-diagnosis.md`).
+> **Owns:** what each recovery class observes and does: recovery's restart, move and hold, and the merge, dispatch and limit classes. **Not here:** the policy, incidents, budgets and loop that run them (`recovery-policy.md`), their decision points and legacy handling (`recovery-inventory.md`), a diagnosis's evidence (`recovery-diagnosis.md`).
 
 ## Restart, move and hold
 
@@ -10,9 +10,11 @@ transition under the action's key, verified by `View.Replaced`.
 
 - **Restart and move** end the running attempt `moved`, with the action's
   key, revoking its credential and keeping the item's state and merge queue
-  place. A restart keeps its host and harness; a move takes any other host.
+  place. A restart keeps its host and harness. A move takes another host,
+  or another harness on the same host for an unpinned subscription task
+  at a usage limit.
   Each refuses a held item, one waiting on the operator, a stopped plan, an
-  execution other than the decision's or not running, and a host the latest
+  execution other than the decision's or already ended except at a usage limit, and a host the latest
   pass did not read: recovery never moves blind. It also refuses when no
   host that answered could take the replacement by placement's verdict,
   slots aside. A planner only restarts, while its plan is approved, and
@@ -75,3 +77,28 @@ attempt reconcile`'s rule, on the pass's read and a fresh one. Neither
 touches a planner's or one an operator's stop or move is ending; an
 unknown outcome never starts a second worker. Only the item's start
 verifies either.
+
+
+## Limit
+
+One incident per execution follows subscription or named-key exhaustion,
+including far resets, repeated probes, a continued session still limited
+after 10 minutes, and a death at a limit. Death is recorded immediately
+and does not count as a crash. Failed probes carry their budget across
+restarts. A rejected key or a stuck continue calls for escalation.
+
+In auto, recovery replaces new limit questions and the legacy session
+actions while it handles the limit. An existing question stays with the
+operator. In advise, a session notice carries the recommendation.
+A wait on a known reset schedules that reset, even beyond the normal
+wait bound. A live resume rechecks the window and types once per reset.
+A dead attempt's resume authorizes dispatch in place, subject to the
+placement reset and probe rules. If recovery escalates, these rules can
+still start a probe in place. A planner stays on its host.
+
+A move requires a readable destination with a free slot, harness capacity
+and quota. A pinned harness stays pinned. Subscription sessions keep
+subscription billing, and keyed tasks keep their key and harness.
+The old writer is released and branch continuity checked through the
+replacement transition. Recovery verifies a live session that clears
+its limit or a replacement that claims work and runs clear of the limit.

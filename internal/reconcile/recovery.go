@@ -148,7 +148,7 @@ func (f Fleet) DiagnosisSeats() []Seat {
 // canDiagnose reports whether harness may run a diagnosis on host h.
 func (f Fleet) canDiagnose(h HostLoad, harness string) bool {
 	open, probe, _ := f.gate(h.Name, harness)
-	return !h.SignedOut(harness) && h.Unlaunchable(harness) == "" && open && !probe && !f.nearFull(harness)
+	return !h.limited(harness) && !h.SignedOut(harness) && h.Unlaunchable(harness) == "" && open && !probe && !f.nearFull(harness)
 }
 
 // Unread reports whether inc's host, or else its target's attempt's, could
