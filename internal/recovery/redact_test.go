@@ -125,6 +125,22 @@ func TestBoundedRedactsAndCutsTheDispatch(t *testing.T) {
 	}
 }
 
+// A done item's cleanup text, its report and release error, and its
+// worktree path reach a diagnostician redacted and cut, its orphans
+// bounded; the receiver keeps its own.
+func TestBoundedRedactsAndCutsTheCleanup(t *testing.T) {
+	text := "latest release error: ghp_" + strings.Repeat("A1", 18) + " " + strings.Repeat("r", 900)
+	orphans := make([]string, maxEntries+4)
+	b := Bundle{Items: []ItemEv{{Ref: "item:t1", Cleanup: &CleanupEv{Cleaned: true, Worktree: "/w/" + strings.Repeat("d", 900), Orphans: orphans, Untrusted: text}}}}
+	got := b.Bounded().Items[0].Cleanup
+	if strings.Contains(got.Untrusted, "ghp_") || len(got.Untrusted) > maxNoteText || len(got.Worktree) > maxNoteText || len(got.Orphans) != maxEntries || !got.Cleaned {
+		t.Errorf("cleanup %d bytes, worktree %d, %d orphans: %.80q", len(got.Untrusted), len(got.Worktree), len(got.Orphans), got.Untrusted)
+	}
+	if b.Items[0].Cleanup.Untrusted != text || len(b.Items[0].Cleanup.Orphans) != maxEntries+4 {
+		t.Error("Bounded changed its receiver's cleanup")
+	}
+}
+
 func TestBoundedFitsTheWholeBundle(t *testing.T) {
 	b := bundle(Host, auto())
 	b.Sessions, b.Updates, b.Results = nil, nil, nil

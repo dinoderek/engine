@@ -24,8 +24,8 @@ type afterDelivery struct {
 // kept for the plan's delivery: ended is true once its attempt has ended,
 // so its session is released already.
 type keptRun struct {
-	task, host, name, head string
-	ended                  bool
+	task, attempt, host, name, head string
+	ended                           bool
 }
 
 // deliveries cleans up after each coordinated plan's verified delivery, and
@@ -68,7 +68,7 @@ func delivered(tx *control.Tx, plan control.Item, tasks []control.Item) afterDel
 			continue
 		}
 		at, _ := tx.Attempt(t.Attempt)
-		p.tasks = append(p.tasks, keptRun{task: t.ID, host: at.Host, name: sessionName(repo.Slug, control.Number(t.ID)),
+		p.tasks = append(p.tasks, keptRun{task: t.ID, attempt: t.Attempt, host: at.Host, name: sessionName(repo.Slug, control.Number(t.ID)),
 			head: t.Integrated.Commit, ended: t.Attempt == "" || at.State == "ended"})
 	}
 	return p
@@ -77,11 +77,39 @@ func delivered(tx *control.Tx, plan control.Item, tasks []control.Item) afterDel
 // releaseKept releases r's kept worktree and branch on its host, as a done
 // task's run is released, once its session is. The branch goes only if its
 // tip is the commit the task integrated, or on the default branch. What the
-// release leaves, or a host gone from hosts.toml, is told to the operator.
+// release leaves, or a host gone from hosts.toml, is told to the operator;
+// so is each distinct failure, tried again each pass, unless recovery
+// handles it (recoversKept).
 func (c *Coordinator) releaseKept(plan control.Item, r keptRun, cfg *hosts.Config) error {
-	if !r.ended {
+	if !r.ended || c.recoversKept(r) {
 		return nil
 	}
+	err := c.releaseKeptNow(plan, r, cfg)
+	var unreachable *remote.UnreachableError
+	var failed *keptFailure
+	switch {
+	case errors.As(err, &unreachable):
+		return nil // the next pass, once the host answers
+	case errors.As(err, &failed):
+		return c.notice(r.task, "delivery-release/"+distinct(failed.err.Error()), control.NoticeOf(control.NoticeCleanup,
+			fmt.Sprintf("Releasing %s's kept worktree and branch on host %s after %s's delivery failed; it is tried again each pass.", r.task, failed.host, plan.ID), failed.err.Error(), ""))
+	}
+	return err
+}
+
+// keptFailure is a kept run's release its host failed.
+type keptFailure struct {
+	host string
+	err  error
+}
+
+func (f *keptFailure) Error() string { return f.err.Error() }
+func (f *keptFailure) Unwrap() error { return f.err }
+
+// releaseKeptNow is releaseKept's release, for legacy cleanup and
+// recovery's retry alike: a failure on the host is a *keptFailure, and is
+// remembered for the cleanup trigger until a release succeeds.
+func (c *Coordinator) releaseKeptNow(plan control.Item, r keptRun, cfg *hosts.Config) error {
 	host, ok := cfg.Hosts[r.host]
 	if !ok {
 		if err := c.notice(r.task, "delivery-left/"+r.task, control.NoticeOf(control.NoticeCleanup,
@@ -92,14 +120,15 @@ func (c *Coordinator) releaseKept(plan control.Item, r keptRun, cfg *hosts.Confi
 		return c.Service.RecordTaskReleased(r.task)
 	}
 	got, err := c.Client(host).Release(r.name, hostops.RunDone, r.head)
-	var unreachable *remote.UnreachableError
-	switch {
-	case errors.As(err, &unreachable):
-		return nil // the next pass, once the host answers
-	case err != nil:
-		return c.notice(r.task, "delivery-release/"+distinct(err.Error()), control.NoticeOf(control.NoticeCleanup,
-			fmt.Sprintf("Releasing %s's kept worktree and branch on host %s after %s's delivery failed; it is tried again each pass.", r.task, host.Name, plan.ID), err.Error(), ""))
+	if err != nil {
+		c.releaseFailed(keptKey(r.attempt), err)
+		var unreachable *remote.UnreachableError
+		if errors.As(err, &unreachable) {
+			return err
+		}
+		return &keptFailure{host: host.Name, err: err}
 	}
+	c.releaseDone(keptKey(r.attempt))
 	if got.WorktreeKept || got.Note != "" {
 		var left []string
 		if got.WorktreeKept {

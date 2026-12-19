@@ -45,6 +45,9 @@ type recoveryLoop struct {
 	applied map[string]bool
 	// probes are the probe results each incident's next round reads.
 	probes map[string][]recovery.ProbeResult
+	// failures are the releases failing since their last success, by
+	// attempt: the cleanup trigger reads them in the View.
+	failures map[string]reconcile.ReleaseFailure
 	// sightings and views are this pass's, gathered root by root.
 	sightings []sighting
 	views     []reconcile.View

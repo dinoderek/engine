@@ -98,6 +98,10 @@ type Item struct {
 	// read, so its window may still be there.
 	Strays       []Stray
 	StrayUnknown bool
+	// ReleaseFailed is the release of the current attempt's session, or of
+	// its kept worktree after its plan's delivery, that keeps failing, nil
+	// when its last release did not fail.
+	ReleaseFailed *ReleaseFailure
 }
 
 // Stray is a moved attempt's window, as its host shows it.
