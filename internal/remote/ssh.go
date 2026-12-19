@@ -87,6 +87,19 @@ func (s SSH) Release(name string, outcome hostops.Outcome, mergedHead string) (h
 	return reply, s.call("release", args, "", &reply)
 }
 
+// Diagnose sends the request as JSON on the op's standard input. The call
+// lasts as long as the diagnosis: the caller's Exec must allow its timeout.
+func (s SSH) Diagnose(r hostops.DiagnoseRequest) (hostops.Diagnosis, error) {
+	var reply hostops.Diagnosis
+	body, err := json.Marshal(r)
+	if err != nil {
+		return reply, err
+	}
+	return reply, s.callNewer("diagnose", nil, string(body), &reply, newer{older: func(reason string) bool {
+		return reason == hostops.UnknownOp("diagnose")
+	}})
+}
+
 // Check streams `engine start --check` for the harness (the default when
 // empty) on the host to out, after confirming the host speaks this protocol,
 // and reports whether it exited 0. Exit 1 is a failed check, and its report is

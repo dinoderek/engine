@@ -33,7 +33,8 @@ func (h *probeHost) Collect(string) (hostops.Collected, error)           { panic
 func (h *probeHost) Release(string, hostops.Outcome, string) (hostops.Released, error) {
 	panic("unused")
 }
-func (h *probeHost) Check(string, io.Writer) (bool, error) { panic("unused") }
+func (h *probeHost) Check(string, io.Writer) (bool, error)                       { panic("unused") }
+func (h *probeHost) Diagnose(hostops.DiagnoseRequest) (hostops.Diagnosis, error) { panic("unused") }
 func (h *probeHost) Status() (hostops.Status, error) {
 	h.mu.Lock()
 	h.calls++

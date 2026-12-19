@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/dinoderek/engine/internal/hostops"
 	"github.com/dinoderek/engine/internal/hosts"
 	"github.com/dinoderek/engine/internal/recovery"
 )
@@ -162,5 +163,15 @@ func TestBrokenFileElsewhereKeepsTodaysBehaviour(t *testing.T) {
 	}
 	if read != 1 || len(h.launches) != launched {
 		t.Errorf("configuration notices %d, launches %d, was %d", read, len(h.launches), launched)
+	}
+}
+
+// The diagnose op accepts every diagnosis_seconds the policy allows, and no
+// more.
+func TestDiagnosisTimeoutCeilingMatchesThePolicy(t *testing.T) {
+	for _, b := range recovery.Bounds {
+		if b.Key == recovery.DiagnosisSeconds && b.Max != hostops.MaxDiagnosisSeconds {
+			t.Errorf("diagnosis_seconds ceiling %d, the diagnose op's %d", b.Max, hostops.MaxDiagnosisSeconds)
+		}
 	}
 }

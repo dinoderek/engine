@@ -53,6 +53,7 @@ func Contract(t *testing.T, build New, fx Fixtures) {
 	t.Run("setup", func(t *testing.T) { checkSetup(t, build) })
 	t.Run("api key home", func(t *testing.T) { checkKeyHome(t, build) })
 	t.Run("api key launch", func(t *testing.T) { checkKeyLaunch(t, build) })
+	t.Run("diagnosis", func(t *testing.T) { checkDiagnosis(t, build) })
 }
 
 // checkKeyLaunch: a session on a named key never joins the daemon, its

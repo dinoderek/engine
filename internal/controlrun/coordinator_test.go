@@ -59,6 +59,9 @@ func (h *host) SyncRepo(string) (hostops.Synced, error)             { panic("leg
 func (h *host) Spawn(hostops.SpawnRequest) (hostops.Spawned, error) { panic("legacy GitHub path used") }
 func (h *host) Collect(string) (hostops.Collected, error)           { return hostops.Collected{}, nil }
 func (h *host) Check(string, io.Writer) (bool, error)               { return true, nil }
+func (h *host) Diagnose(hostops.DiagnoseRequest) (hostops.Diagnosis, error) {
+	return hostops.Diagnosis{}, errors.New("unused")
+}
 func (h *host) Release(name string, outcome hostops.Outcome, mergedHead string) (hostops.Released, error) {
 	if h.releaseErr != nil {
 		return hostops.Released{}, h.releaseErr

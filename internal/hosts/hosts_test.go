@@ -104,22 +104,28 @@ func TestModel(t *testing.T) {
 	}
 }
 
-// A role the harness leaves out runs at deep; one it sets runs at its own.
+// A role the harness leaves out runs at deep, the diagnostician at light;
+// one it sets runs at its own.
 func TestModelRoles(t *testing.T) {
 	c, err := Parse(base)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, role := range Roles {
-		if got, err := c.Model("claude", role); err != nil || got != (TierModel{Model: "opus", Effort: "high"}) {
-			t.Errorf("Model(claude, %s) without the role = %+v, %v; want deep's", role, got, err)
+		want, of := c.Harnesses["claude"].Tiers[Deep], Deep
+		if role == Diagnostician {
+			want, of = c.Harnesses["claude"].Tiers[Light], Light
+		}
+		if got, err := c.Model("claude", role); err != nil || got != want {
+			t.Errorf("Model(claude, %s) without the role = %+v, %v; want %s's", role, got, err, of)
 		}
 	}
-	set := strings.Replace(base, "tiers.light ", "tiers.planner = { model = \"fable\", effort = \"medium\" }\ntiers.reviewer = { model = \"opus\", effort = \"medium\" }\ntiers.light ", 1)
+	set := strings.Replace(base, "tiers.light ", "tiers.planner = { model = \"fable\", effort = \"medium\" }\ntiers.reviewer = { model = \"opus\", effort = \"medium\" }\n"+
+		"tiers.diagnostician = { model = \"haiku\", effort = \"low\" }\ntiers.light ", 1)
 	if c, err = Parse(set); err != nil {
 		t.Fatal(err)
 	}
-	for role, want := range map[Tier]TierModel{Planner: {Model: "fable", Effort: "medium"}, Reviewer: {Model: "opus", Effort: "medium"}} {
+	for role, want := range map[Tier]TierModel{Planner: {Model: "fable", Effort: "medium"}, Reviewer: {Model: "opus", Effort: "medium"}, Diagnostician: {Model: "haiku", Effort: "low"}} {
 		if got, err := c.Model("claude", role); err != nil || got != want {
 			t.Errorf("Model(claude, %s) = %+v, %v; want %+v", role, got, err, want)
 		}
