@@ -34,7 +34,7 @@ func (s Service) stopTask(tx *Tx, a Actor, r Request) (Response, error) {
 		at.State, at.Ended, at.Reason = "ended", s.now(), EndStopped
 	}
 	tx.PutAttempt(at)
-	item.State, item.Held = "todo", true
+	item.State, item.Held, item.HeldBy = "todo", true, ""
 	item.Version++
 	tx.PutItem(item)
 	u := tx.AppendUpdate(a, r, kind, text, s.now())
@@ -69,7 +69,7 @@ func (s Service) endRefusedDispatch(tx *Tx, item Item, at Attempt) {
 		EndRefused+": ended the refused dispatch without launching it again, as "+text, s.now())
 }
 
-// resumeTask lifts a task's hold. Its next dispatch resumes the branch its
+// resumeTask lifts a task's hold, the operator's or recovery's. Its next dispatch resumes the branch its
 // earlier attempt left.
 func (s Service) resumeTask(tx *Tx, a Actor, r Request) (Response, error) {
 	item, err := heldTarget(tx, a, r)
@@ -79,7 +79,7 @@ func (s Service) resumeTask(tx *Tx, a Actor, r Request) (Response, error) {
 	if !item.Held {
 		return Response{}, problem(409, "task %s is not held", item.ID)
 	}
-	item.Held = false
+	item.Held, item.HeldBy = false, ""
 	item.Version++
 	tx.PutItem(item)
 	tx.AppendUpdate(a, r, "resumed", "the hold was lifted; the task is dispatched again as a resume", s.now())

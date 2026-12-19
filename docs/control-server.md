@@ -44,7 +44,7 @@ Card edits, approvals and workflow changes require the current `--version`. A pl
 
 **A task's API key.** `engine task create|edit --api-key-name <name>` selects a key declared for its `--harness` (`hosts-and-sessions.md`, "API keys"). Invalid selections return 400. Editing an inactive task changes or clears its field. Recovery keeps the attempt’s snapshot.
 
-**Recovery incidents.** Only the coordinator writes them, in process; operator-only `engine recovery status [--json]` reads them with its policy. For their lifecycle, keys and budgets, load `recovery-policy.md`.
+**Recovery incidents.** Only the coordinator writes them, and applies recovery's `recovery-*` restart, move and hold transitions, in process; operator-only `engine recovery status [--json]` reads them with its policy. For their lifecycle, keys and budgets, load `recovery-policy.md`.
 
 **Completing outside engine.** `engine task complete-external <task-id> --version <n> --pr <url>` records outside work. For an operator, on an inactive todo or failed task with no open question, it records done and an unverified PR URL.
 

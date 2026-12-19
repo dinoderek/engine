@@ -66,6 +66,8 @@ func planStep(v View) ([]Action, bool) {
 		return nil, false
 	case p.State != "approved":
 		return []Action{{Kind: Stop, Item: p.ID, Text: p.ID + " is not approved"}}, true
+	case p.Current.Recovery != "" && p.Current.Reason == control.EndMoved:
+		return plannerRestart(v), true
 	case planner != nil && planner.Unknown:
 		return nil, true
 	case planner != nil && planner.Live:
@@ -85,6 +87,23 @@ func planStep(v View) ([]Action, bool) {
 			"Plan lint failed, so no tasks were dispatched: fix the cards and restart coordination.", "", "engine lint "+p.ID))}, true
 	}
 	return []Action{{Kind: SetState, Item: p.ID, State: "planned"}}, true
+}
+
+// plannerRestart is the step of a plan whose planner recovery restarted:
+// the old window is released, keeping its worktree and pushing nothing,
+// then, once nothing of it can run (MoveWait), a new planner starts as a
+// resume, whether or not the old one wrote cards: it reuses them.
+func plannerRestart(v View) []Action {
+	p := v.Root
+	var acts []Action
+	for _, s := range p.Strays {
+		acts = append(acts, Action{Kind: Release, Item: p.ID, Attempt: s.Attempt.ID, Session: s.Session, Moved: true, Stopped: true,
+			Text: "recovery restarts its planner"})
+	}
+	if len(acts) > 0 || v.MoveWait(p) != "" || v.Fleet.LiveAnywhere(p.Name) {
+		return acts
+	}
+	return plannerStart(v)
 }
 
 // plannerEnd ends the attempt of plan p's planner, whose window is gone.
@@ -128,6 +147,9 @@ func plannerDispatch(v View) Action {
 	p := v.Root
 	host := v.Fleet.Local
 	harness := cmp.Or(p.Harness, v.Fleet.DefaultHarness)
+	if at := p.Current; at.Reason == control.EndMoved && at.MoveHarness != "" {
+		harness = at.MoveHarness // a restart keeps the planner's harness
+	}
 	local, _ := v.Fleet.Host(host)
 	if _, ok := v.Fleet.Caps[harness]; ok && slices.Contains(local.Harnesses, harness) {
 		if local.SignedOut(harness) {
@@ -209,16 +231,31 @@ func releaseStopped(v View) []Action {
 	return acts
 }
 
-// moveWaits tells the operator, once per move, that a moved task waits for
-// its old host, which could not be read, to release its old session.
+// moveWaits tells the operator, once per move, the operator's or
+// recovery's, that a moved task waits for its old host, which could not be
+// read, to release its old session; or, after recovery's move, for a host
+// gone from hosts.toml, or a release that reported no head (noticedWait).
 func moveWaits(v View) []Action {
 	var acts []Action
 	for _, t := range v.Tasks {
-		if t.open() && len(t.Strays) == 0 && t.Current.Reason == control.EndMoved && v.moveHeld(t) {
-			acts = append(acts, notice(t, "move-wait/"+t.Current.ID, control.NoticeOf(control.NoticeHost,
-				fmt.Sprintf("%s waits for host %s, which could not be read, to release its old session before it resumes elsewhere.", t.ID, t.Current.Host),
-				"Moving it again sends it on without waiting; the old session may then still push.", moveCommand(t))))
+		why := v.MoveWait(t)
+		if !t.open() || len(t.Strays) > 0 || t.Current.Reason != control.EndMoved || !noticedWait(t, why) {
+			continue
 		}
+		where, command := "elsewhere", moveCommand(t)
+		if at := t.Current; at.Recovery != "" && at.MoveHost == at.Host {
+			// A restart in place: only a move elsewhere goes on without it.
+			where, command = "there", "engine task move "+t.ID+" --yes"
+		}
+		lead := fmt.Sprintf("%s waits for host %s, which could not be read, to release its old session before it resumes %s.", t.ID, t.Current.Host, where)
+		detail := "Moving it again sends it on without waiting; the old session may then still push."
+		switch {
+		case why == headlessWait(t.Current):
+			lead, detail = fmt.Sprintf("%s waits before it resumes %s: %s.", t.ID, where, why), "Moving it again resumes it now, from what origin has."
+		case why != unreadWait(t.Current):
+			lead = fmt.Sprintf("%s waits before it resumes %s: %s.", t.ID, where, why)
+		}
+		acts = append(acts, notice(t, "move-wait/"+t.Current.ID, control.NoticeOf(control.NoticeHost, lead, detail, command)))
 	}
 	return acts
 }
@@ -246,10 +283,21 @@ func releaseMoved(v View) []Action {
 	for _, t := range v.Tasks {
 		for _, s := range t.Strays {
 			acts = append(acts, Action{Kind: Release, Item: t.ID, Attempt: s.Attempt.ID, Session: s.Session, Moved: true,
-				Stopped: t.State == "done", Text: "the operator moved its task"})
+				Stopped: t.State == "done", Text: movedText(s.Attempt)})
 		}
 	}
 	return acts
+}
+
+// movedText says who moved the task whose attempt at is released.
+func movedText(at control.Attempt) string {
+	if at.Recovery == "" {
+		return "the operator moved its task"
+	}
+	if at.MoveHost == at.Host {
+		return "recovery restarts its session"
+	}
+	return "recovery moved its task"
 }
 
 // stalls flags a session that has not claimed in time, that died before

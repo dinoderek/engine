@@ -249,6 +249,8 @@ func (s Service) apply(tx *Tx, a Actor, r Request) (Response, error) {
 		return s.paneInput(tx, a, r)
 	case "upgrade":
 		return s.upgrade(tx, a, r)
+	case "recovery-restart", "recovery-move", "recovery-hold":
+		return s.recoveryTransition(tx, a, r)
 	default:
 		return Response{}, problem(400, "unknown operation %q", r.Op)
 	}
@@ -327,7 +329,7 @@ func (s Service) create(tx *Tx, a Actor, r Request) (Response, error) {
 	if strings.TrimSpace(item.Title) == "" {
 		return Response{}, problem(400, "title is required")
 	}
-	if item.ID != "" || item.Version != 0 || item.Attempt != "" || item.Coordinating || item.ApprovedVersion != 0 || item.State != "" || readOnly(item) || item.Held || len(item.After) > 0 || item.AfterNotice != "" {
+	if item.ID != "" || item.Version != 0 || item.Attempt != "" || item.Coordinating || item.ApprovedVersion != 0 || item.State != "" || readOnly(item) || item.Held || item.HeldBy != "" || len(item.After) > 0 || item.AfterNotice != "" {
 		return Response{}, problem(400, "server-owned fields cannot be set on creation")
 	}
 	if err := validateCreation(tx, a, item); err != nil {

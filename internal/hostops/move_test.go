@@ -38,6 +38,9 @@ func TestReleaseMovedPushesBeforeClosingAndKeepsTheWorktree(t *testing.T) {
 		if strings.HasPrefix(line, "git rev-list") {
 			return "0\n", nil
 		}
+		if strings.HasPrefix(line, "git rev-parse") {
+			return "abc123\n", nil
+		}
 		if strings.HasPrefix(line, "git push") {
 			closedAtPush = slices.Contains(tm.calls, "kill-window -t =engine:@5")
 			if !slices.Contains(env, "GIT_TERMINAL_PROMPT=0") || !strings.HasSuffix(dir, "repos/o/r") {
@@ -47,14 +50,14 @@ func TestReleaseMovedPushesBeforeClosingAndKeepsTheWorktree(t *testing.T) {
 		return "", nil
 	}
 	r, worktree, err := movedRelease(t, run, tm)
-	if err != nil || r != (Released{Name: "r-7", WindowClosed: true, Worktree: worktree, WorktreeKept: true, Pushed: true}) {
+	if err != nil || r != (Released{Name: "r-7", WindowClosed: true, Worktree: worktree, WorktreeKept: true, Pushed: true, Head: "abc123"}) {
 		t.Fatalf("released %+v, %v", r, err)
 	}
 	if closedAtPush {
 		t.Error("the window closed before the push")
 	}
 	want := []string{"git push --quiet origin refs/heads/engine/r-7:refs/heads/engine/r-7", "git fetch --quiet origin",
-		"git rev-list --count refs/heads/engine/r-7 --not --remotes=origin", "git status --porcelain"}
+		"git rev-list --count refs/heads/engine/r-7 --not --remotes=origin", "git rev-parse --verify --quiet refs/heads/engine/r-7^{commit}", "git status --porcelain"}
 	if !slices.Equal(calls, want) {
 		t.Errorf("git calls %v, want %v", calls, want)
 	}

@@ -49,9 +49,11 @@ type Item struct {
 	// StoppedAt is when this plan's coordination last stopped: the
 	// operator's stop, or a planner's second death without a task.
 	StoppedAt time.Time `json:"stopped_at,omitzero"`
-	// Held is a todo task the operator stopped: no pass places it until
-	// the operator resumes it.
-	Held bool `json:"held,omitempty"`
+	// Held is a todo task the operator stopped, or a task recovery held
+	// (HeldBy HeldByRecovery): no pass places it until the operator resumes
+	// it.
+	Held   bool   `json:"held,omitempty"`
+	HeldBy string `json:"held_by,omitempty"`
 	// After are the plans and tasks an approved plan waits on: a pass
 	// starts it once every one is done (after.go). AfterNotice is what the
 	// operator was last told stops one of them, so each is told once.
@@ -123,7 +125,7 @@ type Attempt struct {
 	LiveAt time.Time `json:"live_at,omitzero"`
 	// Reason is why the attempt ended: EndVanished, EndEarlyDeath or
 	// EndFailed for a dead window, EndStopped for the operator's stop,
-	// EndMoved for the operator's move, EndRefused for a launch its host's
+	// EndMoved for the operator's or recovery's move, EndRefused for a launch its host's
 	// own setup refused or a refused dispatch the operator stopped or moved
 	// (Ending), and empty for a session released once its work was done.
 	Reason string `json:"reason,omitempty"`
@@ -164,8 +166,15 @@ type Attempt struct {
 	MoveHarness string `json:"move_harness,omitempty"`
 	MovedBlind  bool   `json:"moved_blind,omitempty"`
 	// MoveReleased is set once the coordinator released a moved attempt's
-	// window: nothing of it is left to release.
-	MoveReleased bool `json:"move_released,omitempty"`
+	// window: nothing of it is left to release. MoveHead is the branch's
+	// head the release found, and MoveLeft what it said origin lacks.
+	MoveReleased bool   `json:"move_released,omitempty"`
+	MoveHead     string `json:"move_head,omitempty"`
+	MoveLeft     string `json:"move_left,omitempty"`
+	// Recovery is the key of the recovery action that ended the attempt
+	// moved, restarting or moving its session (recovery_transition.go),
+	// until the operator moves the task again.
+	Recovery string `json:"recovery,omitempty"`
 	// RefusedSince, Refusals, Refusal and RefusalCause are the attempt's
 	// refused launches (Service.Refused): when its host first refused it,
 	// how many times, and the latest refusal's reason and cause
@@ -337,6 +346,9 @@ type Request struct {
 	// Incident is a recovery incident operation's (IncidentOps); every other
 	// operation refuses it.
 	Incident *IncidentRequest `json:"incident,omitempty"`
+	// Transition is a recovery transition's (TransitionOps); every other
+	// operation refuses it.
+	Transition *Transition `json:"transition,omitempty"`
 }
 
 // Response contains one operation's result. Credentials are only returned at dispatch.

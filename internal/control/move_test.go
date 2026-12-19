@@ -141,7 +141,7 @@ func TestMoveConfirmationFollowsWhatTheOldHostCanStillDo(t *testing.T) {
 	s.Hosts = func() HostStatus { f := readFleet(); f.Hosts[0].RunsError = "permission denied"; return f }
 	reject(t, s, op, Request{Op: "task-move", ID: task.ID, Move: &MoveRequest{}}, 409)
 	call(t, s, op, Request{Op: "task-move", ID: task.ID, Move: &MoveRequest{Confirm: true}})
-	if err := s.MovedReleased(at.ID); err != nil {
+	if err := s.MovedReleased(at.ID, "", ""); err != nil {
 		t.Fatal(err)
 	}
 	if out := call(t, s, op, Request{Op: "task-move", ID: task.ID, Move: &MoveRequest{Host: "spare"}}); out.Attempt.MovedBlind {
@@ -151,12 +151,12 @@ func TestMoveConfirmationFollowsWhatTheOldHostCanStillDo(t *testing.T) {
 
 func TestMovedReleasedMarksOnlyAMovedAttempt(t *testing.T) {
 	s, task, _, at := movable(t)
-	if err := s.MovedReleased(at.ID); err == nil {
+	if err := s.MovedReleased(at.ID, "", ""); err == nil {
 		t.Fatal("a running attempt was marked released")
 	}
 	call(t, s, op, Request{Op: "task-move", ID: task.ID, Move: &MoveRequest{}})
 	for range 2 {
-		if err := s.MovedReleased(at.ID); err != nil {
+		if err := s.MovedReleased(at.ID, "", ""); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -153,6 +153,10 @@ func TestTheTurnIsReleasedOnEveryWayItsHolderStops(t *testing.T) {
 		"move": func(t *testing.T, d *delivering, _ Actor) {
 			call(t, d.s, op, Request{Op: "task-move", ID: d.acc.ID, Move: &MoveRequest{Host: "spare"}})
 		},
+		"recovery move": func(t *testing.T, d *delivering, a Actor) {
+			at := mustSnapshot(t, d.s).Attempts[a.Attempt]
+			call(t, d.s, coordinator, Request{Op: "recovery-move", ID: d.acc.ID, Key: "m", Transition: &Transition{Attempt: at.ID, Run: at.RunID}})
+		},
 		"hard stop": func(t *testing.T, d *delivering, a Actor) {
 			call(t, d.s, a, Request{Op: "ask", ID: d.acc.ID, Body: "help"})
 		},

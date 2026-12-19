@@ -92,7 +92,7 @@ func record(tx *control.Tx, item control.Item) reconcile.Item {
 // refusedSince is item's attempts that ended refused for their host's own
 // setup, and, when current ended refused, the move its dispatch followed:
 // the newest attempt, from current back through that run of refused ends,
-// that the operator moved (control.Attempt.Moved). A refused dispatch the
+// that the operator or recovery moved (control.Attempt.Moved). A refused dispatch the
 // operator stopped or moved ends that run, and is no refusal of its host's
 // setup: its refusals were transient.
 func refusedSince(tx *control.Tx, item control.Item, current control.Attempt) ([]control.Attempt, control.Attempt) {

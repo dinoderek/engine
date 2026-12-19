@@ -83,4 +83,8 @@ func TestAnOlderHostRefusingPlanFieldsIsToldToRunSetup(t *testing.T) {
 	if _, err := ControlSpawn(older("bad"), base); !errors.As(err, &refused) || errors.As(err, &outdated) {
 		t.Errorf("another refusal of a plan spawn: %v", err)
 	}
+	continues := older(`control dispatch JSON: json: unknown field \"contains\"`)
+	if _, err := ControlSpawn(continues, hostops.ControlRequest{TaskPlan: 3, Contains: head}); !errors.As(err, &outdated) || outdated.Feature != "branch continuity" {
+		t.Errorf("an older host's continuity check: %v", err)
+	}
 }

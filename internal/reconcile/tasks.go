@@ -37,10 +37,10 @@ func placements(v View) ([]Item, []Placement) {
 	return cands, v.Fleet.Place(wants)
 }
 
-// want is what placement is asked for t: a task the operator moved goes
-// only where its move sends it, though a dispatch there was refused, and a
-// task avoids the host and harness of each launch refused for the host's
-// own setup.
+// want is what placement is asked for t: a task the operator or recovery
+// moved goes only where its move sends it, though a dispatch there was
+// refused, and a task avoids the host and harness of each launch refused
+// for the host's own setup.
 func want(t Item) Want {
 	key, harness := control.DispatchAuthentication(t.Item, t.Current)
 	w := Want{ID: t.ID, Repo: t.Repo, Requires: control.Requires(control.Item{Requires: t.RepoRequires}, t.Item), Harness: harness, APIKeyName: key, Refused: t.Refused}

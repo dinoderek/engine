@@ -1,6 +1,6 @@
 # Recovery policy
 
-> **Owns:** the `[recovery]` table of `hosts.toml` and its reload; the incident lifecycle; the recovery loop; the merge class; and `engine recovery status`. **Not here:** the decision points by class and their legacy handling (`recovery-inventory.md`), how the operator recovers by hand (`recovery.md`), a diagnosis's evidence and decisions (`recovery-diagnosis.md`), the rest of `hosts.toml` (`hosts-and-sessions.md`), what each signal means (`session-signals.md`), the records' API and storage rules (`control-server.md`).
+> **Owns:** the `[recovery]` table of `hosts.toml` and its reload; the incident lifecycle; the recovery loop; the merge class; recovery's restart, move and hold; and `engine recovery status`. **Not here:** the decision points by class and their legacy handling (`recovery-inventory.md`), how the operator recovers by hand (`recovery.md`), a diagnosis's evidence and decisions (`recovery-diagnosis.md`), the rest of `hosts.toml` (`hosts-and-sessions.md`), what each signal means (`session-signals.md`), the records' API and storage rules (`control-server.md`).
 
 ## Policy
 
@@ -171,6 +171,32 @@ is never itself an incident.
   mismatch, left to verification.
 - **Close** when no longer observed, unless its host went unread, or its
   plan stops.
+
+## Restart, move and hold
+
+A class applies these through `Coordinator.Replace`
+(`internal/controlrun/replace.go`): one coordinator-only `recovery-*`
+transition under the action's key, verified by `View.Replaced`.
+
+- **Restart and move** end the running attempt `moved`, with the action's
+  key, revoking its credential and keeping the item's state and merge queue
+  place. A restart keeps its host and harness; a move takes any other host.
+  Each refuses a held item, one waiting on the operator, a stopped plan, an
+  execution other than the decision's or not running, and a host the latest
+  pass did not read: recovery never moves blind. It also refuses when no
+  host that answered could take the replacement by placement's verdict,
+  slots aside. A planner only restarts, while its plan is approved, and
+  resumes told to reuse the cards it made.
+- **Replacement.** The old window is released as after the operator's
+  move, a task's branch pushed first without force. The item waits for that
+  release, however long its host goes unread or if it leaves `hosts.toml`,
+  and while the old window shows live. A move whose release left work
+  `origin` lacks, or reported no branch head, waits for good, telling the
+  operator once. The new session's host refuses a worktree lacking the head
+  the release found.
+- **Hold** holds a task whose execution ended as the operator's stop does,
+  marked as recovery's; only the operator's resume lifts it.
+- A `moved` ending neither counts toward `DeathCap` nor resets it.
 
 ## Merge
 

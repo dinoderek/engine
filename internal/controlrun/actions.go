@@ -273,7 +273,7 @@ func (c *Coordinator) release(a reconcile.Action, cfg *hosts.Config) error {
 		if err := c.movedLeft(a, reply); err != nil {
 			return err
 		}
-		return c.Service.MovedReleased(a.Attempt)
+		return c.Service.MovedReleased(a.Attempt, reply.Head, reply.Unpushed)
 	}
 	if a.Key != "" {
 		if err := c.notice(a.Item, a.Key, a.Parts); err != nil {
@@ -299,19 +299,25 @@ func (c *Coordinator) movedLeft(a reconcile.Action, reply hostops.Released) erro
 	if reply.Unpushed == "" {
 		return nil
 	}
-	var moveHost string
+	var at control.Attempt
 	if err := read(c.Service.Store, func(tx *control.Tx) error {
-		at, _ := tx.Attempt(a.Attempt)
-		moveHost = at.MoveHost
+		at, _ = tx.Attempt(a.Attempt)
 		return nil
 	}); err != nil {
 		return err
 	}
-	if moveHost == a.Session.Host {
+	if at.MoveHost == a.Session.Host {
 		return nil
 	}
-	return c.notice(a.Item, "moved-left/"+a.Attempt, control.NoticeOf(control.NoticeGeneric,
-		fmt.Sprintf("The moved task's old session %s on host %s was released, keeping its worktree there.", a.Session.Name, a.Session.Host),
+	lead := fmt.Sprintf("The moved task's old session %s on host %s was released, keeping its worktree there.", a.Session.Name, a.Session.Host)
+	if at.Recovery != "" {
+		// Recovery's move waits for good (reconcile.View.MoveWait).
+		return c.notice(a.Item, "moved-left/"+a.Attempt, control.NoticeOf(control.NoticeGeneric, lead,
+			fmt.Sprintf("What origin lacks: %s. Recovery moved the task, so it does not resume elsewhere without that work: "+
+				"move it back to resume there, or move it on, which starts without it.", reply.Unpushed),
+			fmt.Sprintf("engine task move %s --host %s", a.Item, a.Session.Host)))
+	}
+	return c.notice(a.Item, "moved-left/"+a.Attempt, control.NoticeOf(control.NoticeGeneric, lead,
 		fmt.Sprintf("What origin lacks: %s. A resume on another host starts without it.", reply.Unpushed), ""))
 }
 
