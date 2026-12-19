@@ -8,11 +8,10 @@
 `./dev test <lane>...` runs named lanes, `./dev test for <path>...` those
 paths' lanes.
 
-Every `required` lane in `scripts/lanes.tsv` must be green before a PR. CI
-runs `./dev test` on every pull request and every push to `main`, and uploads
-`.test-ai-results/` as the `test-ai-results` artifact; no lane is local-only.
-CI installs the tools whose tests skip without them and requires a Chromium
-browser.
+Before a PR, pass every `required` lane in `scripts/lanes.tsv`. On PRs and
+pushes to `main`, CI runs `./dev test` and uploads `.test-ai-results/` as
+`test-ai-results`. CI installs tools whose absence would skip tests, and
+requires Chromium. No lane runs only locally.
 
 ## What each lane enforces
 
@@ -42,14 +41,12 @@ Load `architecture.md` before changing a rule.
 
 ## Baselines only shrink
 
-Each baseline row tolerates up to its count. Above the count the lane fails;
-below it the lane also fails until you lower or delete the row. All baselines
-are empty. A `//nolint` directive, in any form, is a lint finding and needs a
+Lanes fail when a finding count differs from its baseline. Lower or delete
+rows when counts fall. Every `//nolint` counts as a finding and needs a
 baseline row.
 
-Adding a row, raising a count, lowering a threshold or excluding a linter is a
-hard stop: it needs the operator's agreement, stated in the PR's
-**Deviations**.
+For gate changes, follow the hard stops in `AGENTS.md` and record operator
+agreement under **Deviations** in the PR.
 
 ## Doc rules
 
