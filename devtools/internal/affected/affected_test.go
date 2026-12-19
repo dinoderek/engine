@@ -2,6 +2,8 @@ package affected
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -195,5 +197,23 @@ func TestReadGraphAndFilesReportFailures(t *testing.T) {
 	}
 	if got, err := Files(both, "/r", "base"); err != nil || !slices.Equal(got, []string{"a.go", "b/old.go", "new.txt"}) {
 		t.Errorf("Files = %v, %v", got, err)
+	}
+}
+
+// A root reached through a symbolic link still nests go list's resolved
+// package directories.
+func TestParseGraphThroughASymlink(t *testing.T) {
+	t.Parallel()
+	real := t.TempDir()
+	if err := os.Mkdir(filepath.Join(real, "a"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(real, link); err != nil {
+		t.Skip("no symbolic links: ", err)
+	}
+	g, err := ParseGraph(link, `{"ImportPath":"m/a","Dir":"`+filepath.ToSlash(filepath.Join(real, "a"))+`"}`)
+	if err != nil || g.Packages[0].Dir != "a" {
+		t.Fatalf("graph %+v, %v", g, err)
 	}
 }

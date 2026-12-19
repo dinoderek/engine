@@ -70,8 +70,8 @@ func Select(registry []lanes.Lane, files []string, g Graph, graphErr error) Sele
 	triggered := lanes.For(registry, files)
 	for _, l := range registry {
 		takesPackages := slices.Contains(l.Command, All)
-		if l.Gate != "required" || !slices.ContainsFunc(triggered, func(t lanes.Lane) bool { return t.Name == l.Name }) &&
-			!(takesPackages && len(reached) > 0) {
+		byPath := slices.ContainsFunc(triggered, func(t lanes.Lane) bool { return t.Name == l.Name })
+		if l.Gate != "required" || !byPath && (!takesPackages || len(reached) == 0) {
 			continue
 		}
 		if takesPackages && len(s.Packages) > 0 {
