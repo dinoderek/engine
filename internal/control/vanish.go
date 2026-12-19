@@ -132,7 +132,7 @@ func workDone(item Item) bool {
 	case "plan":
 		return item.State != "approved"
 	case "task":
-		return item.State == "done" || item.State == "failed"
+		return Closed(item.State) || item.State == "failed"
 	}
 	return true
 }

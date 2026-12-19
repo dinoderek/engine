@@ -11,11 +11,11 @@ func Closed(state string) bool { return state == "done" || state == StateCancell
 
 // cancel drops plan r.ID for good: the plan and each of its tasks not yet
 // done move to cancelled, its coordination stops and any wait it had ends.
-// Only the operator cancels, and only a plan with no execution under way, no
-// open question on it or a task, and no hold on its repository's
-// finalisation turn, so nothing still writes, waits on the operator or keeps
-// a turn from others. A task's place in a merge or integration queue, or in
-// the wait for the finalisation turn, is given up.
+// Only the operator cancels, and only a plan that nothing still writes to,
+// merges, asks about or holds a turn for, and that no other plan's open task
+// depends on (cancellable). A task's place in a merge or integration queue,
+// or in the wait for the finalisation turn, is given up. Its PR, branch and
+// worktree are left to the operator.
 func (s Service) cancel(tx *Tx, a Actor, r Request) (Response, error) {
 	if err := operator(a); err != nil {
 		return Response{}, err
@@ -55,8 +55,9 @@ func (s Service) cancel(tx *Tx, a Actor, r Request) (Response, error) {
 }
 
 // cancellable refuses a cancel of plan, with tasks, that would strand work:
-// one already closed, under way, waiting on the operator, or holding its
-// repository's finalisation turn.
+// one already closed, under way, waiting on the operator, with a head the
+// coordinator is merging, holding its repository's finalisation turn, or that
+// another plan's open task depends on, which would then never start.
 func cancellable(tx *Tx, plan Item, tasks []Item) error {
 	if Closed(plan.State) {
 		return problem(409, "%s is already %s", plan.ID, plan.State)
@@ -65,15 +66,25 @@ func cancellable(tx *Tx, plan Item, tasks []Item) error {
 		return problem(409, "%s has an execution under way; stop it before cancelling the plan", plan.ID)
 	}
 	holder := Final(tx.item(plan.Repo)).Holder
+	var open []string
 	for _, it := range append([]Item{plan}, tasks...) {
 		if Closed(it.State) {
 			continue
 		}
+		open = append(open, it.ID)
 		if q := OwnQuestion(tx, it.ID); q > 0 {
 			return problem(409, "question %d on %s is open; resolve it before cancelling the plan", q, it.ID)
 		}
+		if e, ok := tx.QueueEntry(it.ID); ok && e.Phase == QueueCheck {
+			return problem(409, "%s is being merged; let it finish before cancelling the plan", it.ID)
+		}
 		if holder != nil && holder.Task == it.ID {
 			return problem(409, "%s holds its repository's finalisation turn; release it before cancelling the plan", it.ID)
+		}
+	}
+	for _, d := range tx.DependantsOf(open) {
+		if d.Plan != plan.ID && !Closed(d.State) {
+			return problem(409, "%s in plan %s depends on this plan; change or finish it before cancelling", d.ID, d.Plan)
 		}
 	}
 	return nil

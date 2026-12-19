@@ -1,6 +1,7 @@
 package control
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -88,5 +89,82 @@ func TestAPlanWaitingOnACancelledPlanIsToldItWillNotStart(t *testing.T) {
 	notes := afterNotes(t, s, w.ID)
 	if len(notes) != 1 || !strings.Contains(notes[0].Body, dropped.ID+" was cancelled") {
 		t.Fatalf("notes: %+v", notes)
+	}
+}
+
+// storeWrite applies fn to s's records, as a coordinator or earlier request
+// would have left them.
+func storeWrite(t *testing.T, s Service, fn func(*Tx)) {
+	t.Helper()
+	if err := s.Store.Write(t.Context(), func(tx *Tx) error { fn(tx); return nil }); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestCancelRefusesAMergingHeadATurnHolderAndAnotherPlansDependant(t *testing.T) {
+	for name, tc := range map[string]struct {
+		set  func(tx *Tx, repo, task Item)
+		want string
+	}{
+		"a head being merged": {func(tx *Tx, repo, task Item) {
+			tx.PutQueueEntry(QueueEntry{Task: task.ID, Repo: repo.ID, Request: 1, Phase: QueueCheck})
+		}, "being merged"},
+		"the finalisation turn's holder": {func(tx *Tx, repo, task Item) {
+			putFinal(tx, repo, Finalisation{Holder: &FinalTurn{Task: task.ID}})
+		}, "finalisation turn"},
+		"another plan's open dependant": {func(tx *Tx, repo, task Item) {
+			other := tx.NextID("p")
+			tx.PutItem(Item{ID: other, Kind: "plan", Repo: repo.ID, Title: "Other", State: "prepare", Version: 1})
+			tx.PutItem(Item{ID: tx.NextID("t"), Kind: "task", Repo: repo.ID, Plan: other, Title: "Later", State: "todo", Version: 1, Depends: []string{task.ID}})
+		}, "depends on this plan"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := service(t)
+			repo, plan := repoPlan(t, s)
+			task := newTask(t, s, repo.ID, plan.ID)
+			plan = approve(t, s, plan)
+			storeWrite(t, s, func(tx *Tx) { tc.set(tx, tx.item(repo.ID), task) })
+			if p := refused(t, s, Request{Op: "cancel", ID: plan.ID, Version: plan.Version}); p.Status != 409 || !strings.Contains(p.Message, tc.want) {
+				t.Fatalf("HTTP %d %s, want 409 naming %q", p.Status, p.Message, tc.want)
+			}
+		})
+	}
+}
+
+func TestCancellingGivesUpQueuePlacesAndEndsTheCancelledPlansOwnWait(t *testing.T) {
+	s := service(t)
+	repo, plan := repoPlan(t, s)
+	task := newTask(t, s, repo.ID, plan.ID)
+	other := approvedPlan(t, s, repo.ID, "Other")
+	plan = approve(t, s, plan)
+	plan = runPlan(t, s, plan.ID, other.ID)
+	storeWrite(t, s, func(tx *Tx) {
+		tx.PutQueueEntry(QueueEntry{Task: task.ID, Repo: repo.ID, Request: 1, Phase: QueueWaiting})
+		p := tx.item(plan.ID)
+		p.AfterNotice = "stuck"
+		tx.PutItem(p)
+	})
+	got := *call(t, s, op, Request{Op: "cancel", ID: plan.ID, Version: plan.Version}).Item
+	if got.After != nil || got.AfterNotice != "" || got.Coordinating {
+		t.Fatalf("the cancelled plan still waits: %+v", got)
+	}
+	storeWrite(t, s, func(tx *Tx) {
+		if _, queued := tx.QueueEntry(task.ID); queued {
+			t.Error("the cancelled task kept its merge queue place")
+		}
+	})
+	updates := call(t, s, op, Request{Op: "updates", ID: task.ID}).Updates
+	if !slices.ContainsFunc(updates, func(u Update) bool { return u.Kind == MergeWithdrawn }) {
+		t.Fatalf("no withdrawal on the task: %+v", updates)
+	}
+	cancelled := itemOf(t, s, task.ID)
+	for name, r := range map[string]Request{
+		"resume":   {Op: "task-resume", ID: task.ID},
+		"move":     {Op: "task-move", ID: task.ID, Move: &MoveRequest{}},
+		"priority": {Op: "priority", ID: task.ID, Version: cancelled.Version, Item: Item{Priority: "P0"}},
+	} {
+		if p := refused(t, s, r); p.Status != 409 || !strings.Contains(p.Message, "cancelled") {
+			t.Errorf("%s of a cancelled task: HTTP %d %s", name, p.Status, p.Message)
+		}
 	}
 }
