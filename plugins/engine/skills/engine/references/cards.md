@@ -16,7 +16,8 @@ export timeline --repo <id> --since 30d`). With no such task, say so.
   risk worth its own review (a migration, persisted data, a public surface);
   a different host capability or tier; or more than about 2000 added lines.
 - **Merge the rest.** A card expected under about 400 added lines joins a
-  neighbour, unless its risk or its host capability is why it stands alone.
+  neighbour, unless its risk, its host capability or acceptance is why it
+  stands alone.
   Aim for 800 to 2000.
 - **No task exists only to document or trim for another's change.** Docs
   change in the card that changes the behaviour. A trim goes in the first
@@ -75,10 +76,10 @@ Prepare: the code will move, so its planner writes them.
    <plan> --operator`). Each card stands alone: an executor reads the plan
    body and its card, never the chat or the doc. A card the split no
    longer needs cannot be deleted: give it another task's work with
-   `engine task edit`.
+   `engine task edit`, or, with none to give, ask the operator.
 3. The card that carries acceptance is the sole terminal task: every other
-   task of the plan is its direct or transitive dependency. Omit task PR
-   and merge instructions from intermediate cards.
+   task of the plan is its direct or transitive dependency. In plan
+   delivery, omit task PR and merge instructions from intermediate cards.
 4. **Write in two passes** (`server.md`, "Planner"): create every card,
    then add dependencies and owner card IDs.
 5. **Lint** with `engine lint <plan>` (cycles, outcome and tests, shared
