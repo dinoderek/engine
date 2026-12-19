@@ -17,7 +17,8 @@ import (
 
 // diffModule is a Tool on a real git repository of module m, committed: b
 // imports a, and c stands alone, each with a test. Its registry runs go test
-// on the packages and prints the lanes' environment.
+// on the packages and prints the lanes' environment; its extra race lane
+// lists the packages it is given.
 func diffModule(t *testing.T) (Tool, *bytes.Buffer) {
 	t.Helper()
 	for _, tool := range []string{"git", "go"} {
@@ -28,16 +29,17 @@ func diffModule(t *testing.T) (Tool, *bytes.Buffer) {
 	tool, stdout, _ := fakeTool(t, nil)
 	tool.Run = repo.Exec
 	files := map[string]string{
-		"go.mod":       "module m\n\ngo 1.22\n",
-		lanes.Registry: "unit\trequired\t*.go\tgo test -count=1 ./...\nenv\trequired\t*.go\tenv\ndocs\trequired\t*.md\tgo version\n",
-		"a/a.go":       "package a\n\nfunc A() int { return 1 }\n",
-		"a/a_test.go":  "package a\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {}\n",
-		"b/b.go":       "package b\n\nimport \"m/a\"\n\nfunc B() int { return a.A() }\n",
-		"b/b_test.go":  "package b\n\nimport \"testing\"\n\nfunc TestB(t *testing.T) {}\n",
-		"c/c.go":       "package c\n",
-		"c/c_test.go":  "package c\n\nimport \"testing\"\n\nfunc TestC(t *testing.T) {}\n",
-		"README.md":    "# m\n",
-		".gitignore":   lanes.Results + "/\n",
+		"go.mod": "module m\n\ngo 1.22\n",
+		lanes.Registry: "unit\trequired\t*.go\tgo test -count=1 ./...\nenv\trequired\t*.go\tenv\ndocs\trequired\t*.md\tgo version\n" +
+			"race\textra\t*.go\tgo list ./...\n",
+		"a/a.go":      "package a\n\nfunc A() int { return 1 }\n",
+		"a/a_test.go": "package a\n\nimport \"testing\"\n\nfunc TestA(t *testing.T) {}\n",
+		"b/b.go":      "package b\n\nimport \"m/a\"\n\nfunc B() int { return a.A() }\n",
+		"b/b_test.go": "package b\n\nimport \"testing\"\n\nfunc TestB(t *testing.T) {}\n",
+		"c/c.go":      "package c\n",
+		"c/c_test.go": "package c\n\nimport \"testing\"\n\nfunc TestC(t *testing.T) {}\n",
+		"README.md":   "# m\n",
+		".gitignore":  lanes.Results + "/\n",
 	}
 	for name, text := range files {
 		writeFile(t, filepath.Join(tool.Root, name), text)
@@ -89,6 +91,31 @@ func TestTestForDiffRunsTheReachedPackages(t *testing.T) {
 	runs, _, err := timings.LoadRuns(history, timings.Default)
 	if err != nil || len(runs) != 1 || runs[0].Set != "diff" || runs[0].Lanes != "env,unit" || runs[0].Packages != "./a ./b" {
 		t.Fatalf("recorded runs %+v, %v", runs, err)
+	}
+}
+
+// A change to concurrent code adds the race lane, on the unit lane's
+// packages; on CI it never does.
+func TestTestForDiffAddsRaceOffCI(t *testing.T) {
+	t.Parallel()
+	tool, stdout := diffModule(t)
+	writeFile(t, filepath.Join(tool.Root, "a", "a.go"), "package a\n\nfunc A() int { go A(); return 2 }\n")
+	if code := tool.Main([]string{"test", "for", "--diff", "HEAD"}); code != 0 {
+		t.Fatalf("exit %d\n%s", code, stdout.String())
+	}
+	if want := "selects lanes: unit, env, race; packages, 2 of 3: ./a ./b; race, because a/a.go holds a go statement\n"; !strings.Contains(stdout.String(), want) {
+		t.Errorf("output lacks %q:\n%s", want, stdout.String())
+	}
+	if race := laneOutput(t, tool, "race"); !strings.Contains(race, "m/a\nm/b\n") || strings.Contains(race, "m/c") {
+		t.Errorf("race lane ran on:\n%s", race)
+	}
+	stdout.Reset()
+	tool.LookupEnv = func(name string) (string, bool) { return map[string]string{"CI": "true"}[name], name == "CI" }
+	if code := tool.Main([]string{"test", "for", "--diff", "HEAD"}); code != 0 {
+		t.Fatalf("on CI: exit %d\n%s", code, stdout.String())
+	}
+	if want := "selects lanes: unit, env; packages, 2 of 3: ./a ./b\n"; !strings.Contains(stdout.String(), want) {
+		t.Errorf("on CI, output lacks %q:\n%s", want, stdout.String())
 	}
 }
 

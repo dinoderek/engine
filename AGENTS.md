@@ -102,8 +102,8 @@ Build a task with the `build` skill, by default **hands-off**.
   `./dev worktree release <branch>` at cleanup.
 - **Gate:** `./dev test for --diff`. Stages: static `./dev test format vet
   lint imports file-length versions docs-check harness-names`; fast
-  `./dev test unit`; slow, once on an approved diff that touches concurrent
-  code, `./dev test race`.
+  `./dev test unit`; slow, once on an approved diff, the gate itself, which
+  adds `race` when the diff touches concurrent code.
 - **Plan delivery:** focused `./dev test for <paths>` plus changed tests.
   Full `./dev test`; GitHub Actions publishes the required `gates` check.
 - **PR body:** `.github/pull_request_template.md`.
