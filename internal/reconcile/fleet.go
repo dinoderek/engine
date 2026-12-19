@@ -64,6 +64,10 @@ type HostLoad struct {
 	// Ready is the host's readiness for each repo, by repo ID; nil when the
 	// coordinator does not probe, and every repo may then be placed.
 	Ready map[string]Readiness
+	// Record is what the control server saved of the host: whose pause it
+	// is, its unreachable stretch, its latest host-wide loss and its recent
+	// session deaths, which the host class reads.
+	Record control.HostRecord
 }
 
 // Readiness is what a host's readiness probe for one repo says.

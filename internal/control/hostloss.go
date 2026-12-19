@@ -36,6 +36,23 @@ type HostRecord struct {
 	// launch, and the fleet questions about them, by harness
 	// (refusedask.go).
 	Refusals map[string]RefusedAsk `json:"refusals,omitempty"`
+	// Recovery, while Paused, says the pause is recovery's, set for one
+	// incident: only recovery lifts it, and the operator's pause, resume or
+	// move takes it over (host_recovery.go).
+	Recovery *RecoveryPause `json:"recovery_pause,omitempty"`
+	// LostAt is the host's latest host-wide loss, and Lost the attempts it
+	// took (SawTmux). Deaths are its sessions' recent crashes and early
+	// deaths, newest last (noteDeath).
+	LostAt time.Time   `json:"lost_at,omitzero"`
+	Lost   []HostEvent `json:"lost,omitempty"`
+	Deaths []HostEvent `json:"deaths,omitempty"`
+}
+
+// HostEvent is one attempt a host event took: its item, and when.
+type HostEvent struct {
+	Item    string    `json:"item"`
+	Attempt string    `json:"attempt"`
+	At      time.Time `json:"at"`
 }
 
 // LaunchPaused reports whether this pause applies to a launch on key.
@@ -58,7 +75,8 @@ type TmuxRead struct {
 // has lost its window (alive says whether it still has one), and either the
 // server's start time differs from the saved one or no server runs. Each
 // attempt of the host whose window is gone is then marked HostLost, so its
-// death ends outside the cap, and the operator gets one notice for the host.
+// death ends outside the cap, the host record keeps the loss (LostAt, Lost),
+// and the operator gets one notice for the host.
 // A server with no saved time to compare, and a host with no attempt last
 // seen live, are no loss: tmux exits after its last window. It returns how
 // many attempts the loss marked.
@@ -66,14 +84,21 @@ func (s Service) SawTmux(host string, read TmuxRead, alive func(*Tx, Attempt) bo
 	marked := 0
 	err := s.write(func(tx *Tx) error {
 		saved := tx.Host(host).TmuxStart
+		var lost []HostEvent
 		for _, at := range hostLoss(tx, host, read, saved, alive) {
 			at.HostLost = true
 			tx.PutAttempt(at)
+			lost = append(lost, HostEvent{Item: at.Item, Attempt: at.ID, At: s.now()})
 			marked++
 		}
-		if read.Known && read.Start != saved {
-			rec := tx.Host(host)
-			rec.TmuxStart = read.Start
+		rec := tx.Host(host)
+		if marked > 0 {
+			rec.LostAt, rec.Lost = s.now(), lost
+		}
+		if read.Known && read.Start != saved || marked > 0 {
+			if read.Known {
+				rec.TmuxStart = read.Start
+			}
 			tx.PutHost(host, rec)
 		}
 		if marked > 0 {

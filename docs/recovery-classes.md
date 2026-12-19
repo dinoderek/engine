@@ -1,6 +1,6 @@
 # Recovery classes
 
-> **Owns:** what each recovery class observes and does: recovery's restart, move and hold, and the merge and dispatch classes. **Not here:** the policy, incidents, budgets and loop that run them (`recovery-policy.md`), their decision points and legacy handling (`recovery-inventory.md`), a diagnosis's evidence (`recovery-diagnosis.md`).
+> **Owns:** what each recovery class observes and does: recovery's restart, move and hold, and the merge, dispatch and host classes. **Not here:** the policy, incidents, budgets and loop that run them (`recovery-policy.md`), their decision points and legacy handling (`recovery-inventory.md`), a diagnosis's evidence (`recovery-diagnosis.md`).
 
 ## Restart, move and hold
 
@@ -75,3 +75,30 @@ attempt reconcile`'s rule, on the pass's read and a fresh one. Neither
 touches a planner's or one an operator's stop or move is ending; an
 unknown outcome never starts a second worker. Only the item's start
 verifies either.
+
+## Host
+
+The host class (`internal/controlrun/host_class.go`) opens one fleet
+incident per host event, keyed by its host, cause and generation, with a
+child for each attempt the event holds or took: `unreachable`, a host
+unread for 15 minutes with tasks there, keyed by the stretch's start;
+`sessions-lost`, a host-wide loss (a tmux restart or a reboot), watched
+for 30 minutes; and `failures`, two or more crashes or early deaths there,
+each within 10 minutes of the last, watched for 30 minutes after it.
+Children never diagnose. Another class's new incident on a task there is
+correlated under the open fleet incident, and starts no round until it
+closes or escalates.
+
+Meanwhile the unreachable-host question waits; the loss's notice is still
+sent. `probe` reads the pass's host status or readiness. `pause` sets
+recovery's own pause, on a host not paused: the host record keeps its
+incident, and `engine host status` says it is recovery's. `evacuate`
+pauses, then moves each running task off by recovery's move, only off a
+host the pass read, run records included: work on an unread host is held
+where it is, and escalates once the budget is spent. `unpause` lifts only
+its incident's pause, once the event is over. A pause or an evacuation is
+verified once the event is over and the host healthy: read, ready, its
+run records read and every session there known. While its pause holds on
+an unhealthy host, the incident stays observed, escalated or not; as it
+closes, recovery lifts its pause. The operator's pause, resume or move
+takes recovery's pause over, so recovery never lifts theirs.

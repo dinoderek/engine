@@ -1,0 +1,188 @@
+package control
+
+import (
+	"strings"
+	"testing"
+	"time"
+)
+
+// recoveryPause is recovery's pause or lift of host for incident id, as op
+// "recovery-pause" or "recovery-unpause", under key.
+func recoveryPause(op, host, id, key string) Request {
+	return Request{Op: op, ID: host, Key: key, Transition: &Transition{Reason: "the host stopped answering",
+		Pause: &RecoveryPause{Incident: id, Cause: "unreachable", Generation: "1700000000"}}}
+}
+
+// hostRecord is host's record in s.
+func hostRecord(t *testing.T, s Service, host string) HostRecord {
+	t.Helper()
+	return mustSnapshot(t, s).Hosts[host]
+}
+
+// recoveryNotes counts the operator's notes about host that hold text.
+func recoveryNotes(t *testing.T, s Service, host, text string) int {
+	t.Helper()
+	n := 0
+	for _, u := range mustSnapshot(t, s).Updates {
+		if u.Host == host && u.Recipient == "operator" && strings.Contains(u.Body, text) {
+			n++
+		}
+	}
+	return n
+}
+
+func TestRecoveryPausesAHostAsItsOwnAndLiftsOnlyThatPause(t *testing.T) {
+	s, _ := onHosts(t)
+	out := call(t, s, coordinator, recoveryPause("recovery-pause", "devbox", "i3", "k1"))
+	rec := hostRecord(t, s, "devbox")
+	if !out.Host.Paused || !rec.Paused || rec.PausedBy() != PausedByRecovery || rec.Recovery.Incident != "i3" || rec.Changes != 1 {
+		t.Fatalf("pause: %+v, record %+v", out.Host, rec)
+	}
+	// Applied again under its key, or a fresh one, it changes nothing more.
+	call(t, s, coordinator, recoveryPause("recovery-pause", "devbox", "i3", "k1"))
+	call(t, s, coordinator, recoveryPause("recovery-pause", "devbox", "i4", "k2"))
+	if rec := hostRecord(t, s, "devbox"); rec.Recovery.Incident != "i3" || rec.Changes != 1 || recoveryNotes(t, s, "devbox", "Recovery paused devbox") != 1 {
+		t.Fatalf("a repeated pause: %+v", rec)
+	}
+	// Another incident's lift leaves it; its own lifts it, once.
+	call(t, s, coordinator, recoveryPause("recovery-unpause", "devbox", "i4", "l1"))
+	if !hostRecord(t, s, "devbox").Paused {
+		t.Fatal("another incident lifted the pause")
+	}
+	call(t, s, coordinator, recoveryPause("recovery-unpause", "devbox", "i3", "l2"))
+	call(t, s, coordinator, recoveryPause("recovery-unpause", "devbox", "i3", "l3"))
+	if rec := hostRecord(t, s, "devbox"); rec.Paused || rec.Recovery != nil || rec.PausedBy() != "" || rec.Changes != 2 ||
+		recoveryNotes(t, s, "devbox", "Recovery lifted its pause of devbox") != 1 {
+		t.Fatalf("lift: %+v", rec)
+	}
+}
+
+func TestRecoveryNeverTakesOrLiftsTheOperatorsPause(t *testing.T) {
+	s, _ := onHosts(t)
+	pause(t, s, "pause", "devbox", "p")
+	call(t, s, coordinator, recoveryPause("recovery-pause", "devbox", "i3", "k1"))
+	call(t, s, coordinator, recoveryPause("recovery-unpause", "devbox", "i3", "k2"))
+	if rec := hostRecord(t, s, "devbox"); !rec.Paused || rec.PausedBy() != PausedByOperator {
+		t.Fatalf("recovery took over the operator's pause: %+v", rec)
+	}
+	// The operator's pause of a host recovery paused takes the pause over.
+	call(t, s, coordinator, recoveryPause("recovery-pause", "spare", "i5", "k3"))
+	changes := hostRecord(t, s, "spare").Changes
+	pause(t, s, "pause", "spare", "p2")
+	call(t, s, coordinator, recoveryPause("recovery-unpause", "spare", "i5", "k4"))
+	if rec := hostRecord(t, s, "spare"); !rec.Paused || rec.PausedBy() != PausedByOperator || rec.Changes != changes+1 {
+		t.Fatalf("after the operator's pause: %+v", rec)
+	}
+	// Their resume lifts any pause.
+	call(t, s, coordinator, recoveryPause("recovery-pause", "devbox", "i6", "k5"))
+	pause(t, s, "resume", "devbox", "r")
+	if rec := hostRecord(t, s, "devbox"); rec.Paused || rec.Recovery != nil {
+		t.Fatalf("after the operator's resume: %+v", rec)
+	}
+}
+
+func TestOnlyTheCoordinatorPausesAHostForAnIncident(t *testing.T) {
+	s, _ := onHosts(t)
+	reject(t, s, op, recoveryPause("recovery-pause", "devbox", "i3", "k"), 403)
+	reject(t, s, coordinator, Request{Op: "recovery-pause", ID: "devbox", Key: "k", Transition: &Transition{}}, 400)
+	reject(t, s, coordinator, Request{Op: "recovery-pause", ID: "devbox", Key: "k"}, 400)
+	reject(t, s, coordinator, recoveryPause("recovery-pause", "nowhere", "i3", "k"), 400)
+	reject(t, s, coordinator, recoveryPause("recovery-pause", "", "i3", "k"), 400)
+	if hostRecord(t, s, "devbox").Paused {
+		t.Fatal("a refused pause paused")
+	}
+}
+
+func TestAHostWideLossIsKeptOnTheHostRecord(t *testing.T) {
+	f := newLossFixture(t)
+	if _, err := f.s.SawTmux("devbox", TmuxRead{Known: true, Start: 1000}, windows(f.a1, f.a2)); err != nil {
+		t.Fatal(err)
+	}
+	if rec := hostRecord(t, f.s, "devbox"); !rec.LostAt.IsZero() || len(rec.Lost) != 0 {
+		t.Fatalf("no loss yet: %+v", rec)
+	}
+	if _, err := f.s.SawTmux("devbox", TmuxRead{}, windows()); err != nil {
+		t.Fatal(err)
+	}
+	rec := hostRecord(t, f.s, "devbox")
+	if rec.LostAt.IsZero() || len(rec.Lost) != 2 || rec.Lost[0].Item != f.t1.ID || rec.Lost[0].Attempt != f.a1 || rec.Lost[1].Attempt != f.a2 || rec.TmuxStart != 1000 {
+		t.Fatalf("the loss: %+v", rec)
+	}
+}
+
+func TestADeathIsKeptOnItsHostForAnHourAtMostTenAtATime(t *testing.T) {
+	s := service(t)
+	start := time.Date(2026, 11, 22, 9, 0, 0, 0, time.UTC)
+	err := s.write(func(tx *Tx) error {
+		for i := range 12 {
+			noteDeath(tx, Attempt{ID: "a" + string(rune('a'+i)), Item: "t1", Host: "devbox", Ended: start.Add(time.Duration(i) * time.Minute)})
+		}
+		noteDeath(tx, Attempt{ID: "elsewhere", Item: "t1"})
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := hostRecord(t, s, "devbox")
+	if len(rec.Deaths) != 10 || rec.Deaths[0].Attempt != "ac" || rec.Deaths[9].Attempt != "al" {
+		t.Fatalf("deaths: %+v", rec.Deaths)
+	}
+	err = s.write(func(tx *Tx) error {
+		noteDeath(tx, Attempt{ID: "late", Item: "t2", Host: "devbox", Ended: start.Add(71 * time.Minute)})
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rec := hostRecord(t, s, "devbox"); len(rec.Deaths) != 2 || rec.Deaths[1].Attempt != "late" {
+		t.Fatalf("an hour later: %+v", rec.Deaths)
+	}
+}
+
+func TestACrashOrEarlyDeathIsNotedOnItsHostAndAHostWideLossIsNot(t *testing.T) {
+	f := newLossFixture(t)
+	if _, err := f.s.EndDead(f.a1, "t1's session has died", ""); err != nil {
+		t.Fatal(err)
+	}
+	if d := hostRecord(t, f.s, "devbox").Deaths; len(d) != 1 || d[0].Attempt != f.a1 || d[0].Item != f.t1.ID {
+		t.Fatalf("deaths after a death: %+v", d)
+	}
+	if _, err := f.s.SawTmux("devbox", TmuxRead{}, windows()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.s.EndDead(f.a2, "t2's session has died", ""); err != nil {
+		t.Fatal(err)
+	}
+	if d := hostRecord(t, f.s, "devbox").Deaths; len(d) != 1 {
+		t.Fatalf("a host-wide loss was noted as a death: %+v", d)
+	}
+}
+
+func TestQuietHoldsBackTheUnreachableQuestion(t *testing.T) {
+	s, _ := onHosts(t)
+	now := stretch
+	s.Now = func() time.Time { return now }
+	quiet := true
+	saw := func() {
+		err := s.SawReachQuiet("devbox", false, everyWindowAlive, func(_ *Tx, rec HostRecord) bool {
+			if !rec.UnreachableSince.Equal(stretch) {
+				t.Fatalf("quiet read %+v", rec)
+			}
+			return quiet
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	saw()
+	now = stretch.Add(UnreachableAsk)
+	saw()
+	if got := fleetQuestions(mustSnapshot(t, s)); len(got) != 0 {
+		t.Fatalf("asked while quiet: %+v", got)
+	}
+	quiet = false
+	saw()
+	if got := fleetQuestions(mustSnapshot(t, s)); len(got) != 1 {
+		t.Fatalf("not asked once quiet ended: %+v", got)
+	}
+}
