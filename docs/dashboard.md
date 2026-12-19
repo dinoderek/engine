@@ -8,7 +8,9 @@ For the records it reads, load `control-server.md`; to change its writes, `dashb
 
 `engine ui` serves a dashboard on `127.0.0.1:7332` and, unless `--local`, that port of the machine's Tailscale addresses; `--listen` takes another loopback address.
 
-Reads forward only `list`, `plan-view`, `attempts`, `get`, `updates`, `session-view`, `inbox`, `overview` and `plan-detail`, for GET and HEAD. It sends `Cache-Control: no-store`. When the control server fails, the page keeps its last data, marked stale.
+Reads forward only `list`, `plan-view`, `attempts`, `get`, `updates`, `session-view`, `inbox`, `overview`, `plan-detail`, `reviews`, `timeline` and `review-metrics`, for GET and HEAD. It sends `Cache-Control: no-store`. When the control server fails, the page keeps its last data, marked stale.
+
+Task panels show review reports, findings, attestations, audits and timelines, including phase gaps. The Metrics view filters by repo, plan, reviewer model and UTC dates. To change its counts, load `review-metrics.md`.
 
 A refresh reads `overview`, `plan-detail` and thread `updates` after its cursor. A 400 or 404 on an aggregate read triggers fallback for ten minutes. Descriptions render as CommonMark plus tables: raw HTML stays text, images show alt text, and only absolute http, https and mailto links act. For message parts, load `operator-messages.md`. The inbox and thread render parts or the full body as text.
 

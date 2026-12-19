@@ -62,7 +62,7 @@ button:disabled { color: var(--muted); background: var(--wash); border-color: va
 /* Views. Rules, not boxes: every pane sits on the page ground, and a
    hairline divides the plan list, the task pane and the item panel. */
 .plans { display: grid; grid-template-columns: minmax(260px, 340px) 1fr; gap: 0; padding: 16px 0; align-items: start; }
-.inbox, .list, .pane, .sessions, .panel { min-width: 0; padding: 0 16px; background: var(--ground); }
+.inbox, .list, .pane, .sessions, .metrics, .panel { min-width: 0; padding: 0 16px; background: var(--ground); }
 .list { align-self: stretch; border-right: 1px solid var(--line); }
 #search { width: 100%; padding: 8px; border: 0; border-bottom: 1px solid var(--muted); border-radius: 4px 4px 0 0; background: var(--wash); color: var(--ink); }
 #search::placeholder { color: var(--muted); }
@@ -126,7 +126,7 @@ tr.selected td { background: var(--wash); }
 .panel h2:focus { outline: none; }
 .panel [tabindex]:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 /* Underline tabs, as in the top bar: a 2px ink rule under the current one. */
-[role="tablist"] { display: flex; gap: 16px; margin: 12px 0; border-bottom: 1px solid var(--line); }
+[role="tablist"] { display: flex; flex-wrap: wrap; gap: 0 16px; margin: 12px 0; border-bottom: 1px solid var(--line); }
 .panel [role="tab"] { padding: 8px 2px; color: var(--muted); background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; font-weight: 500; }
 .panel [role="tab"]:hover { color: var(--ink); }
 .panel [role="tab"][aria-selected="true"] { color: var(--ink); border-bottom-color: var(--ink); }
@@ -145,6 +145,17 @@ tr.selected td { background: var(--wash); }
 .markdown th, .markdown td { display: table-cell; padding: 4px 8px; border: 1px solid var(--line); }
 .markdown [align="center"] { text-align: center; }
 .markdown [align="right"] { text-align: right; }
+.history-list { list-style: none; margin: 0; padding: 0; }
+.history-list > li { border-top: 1px solid var(--line); padding: 8px 0; }
+.history-list h3, .history-list h4, .history-list p { margin: 4px 0; }
+.metrics h1 { margin-top: 0; }
+.metrics input { flex: 1; min-width: 0; width: 100%; color: var(--ink); background: var(--wash); border: 1px solid var(--line); border-radius: 4px; }
+#metrics-results { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 16px 24px; }
+.metrics-table { display: table; }
+.metrics-table tbody { display: table-row-group; }
+.metrics-table tr { display: table-row; }
+.metrics-table td, .metrics-table th { display: table-cell; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+.metrics-table td { text-align: right; font-variant-numeric: tabular-nums; }
 .messages { list-style: none; margin: 0; padding: 0; }
 .messages { border-bottom: 1px solid var(--line); }
 .message { padding: 8px; border-top: 1px solid var(--line); }
@@ -224,8 +235,9 @@ a.card-title:hover { text-decoration: underline; }
 @media (max-width: 800px) {
   body { font-size: 16px; }
   .plans { padding: 8px 0; }
-  .inbox, .list, .pane, .sessions { padding: 0 8px; }
+  .inbox, .list, .pane, .sessions, .metrics { padding: 0 8px; }
   .bar { flex-wrap: wrap; gap: 0 16px; padding: 0 8px; }
+  .bar nav { flex-wrap: wrap; }
   .bar-end { flex: 1 1 100%; justify-content: space-between; margin-left: 0; padding: 4px 0; }
   /* Every control is a tap target of at least 44px; the size of a link
      inside a description or message is its text, padded to that height. */
