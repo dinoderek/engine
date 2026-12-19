@@ -46,13 +46,22 @@ func (s *Store) openDatabases() error {
 	var err error
 	s.writer, err = s.database(false)
 	if err == nil {
+		s.writes = newStmtCache(s.writer)
 		s.readers, err = s.database(true)
+	}
+	if err == nil {
+		s.reads = newStmtCache(s.readers)
 	}
 	return err
 }
 
 func (s *Store) closeDatabases() error {
 	var errs []error
+	for _, c := range []*stmtCache{s.reads, s.writes} {
+		if c != nil {
+			errs = append(errs, c.close())
+		}
+	}
 	for _, db := range []*sql.DB{s.readers, s.writer} {
 		if db != nil {
 			errs = append(errs, db.Close())

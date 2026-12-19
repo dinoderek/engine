@@ -34,3 +34,9 @@ func (t tracing) QueryRowContext(ctx context.Context, query string, args ...any)
 	t.fn(query, args)
 	return t.querier.QueryRowContext(ctx, query, args...)
 }
+
+func (t tracing) scanned(query string) {
+	if s, ok := t.querier.(scanner); ok {
+		s.scanned(query)
+	}
+}

@@ -22,7 +22,9 @@ type Store struct {
 	lock    *os.File
 	writer  *sql.DB
 	readers *sql.DB
-	commit  func(*sql.Tx) error
+	// writes and reads cache the prepared statements of writer and readers.
+	writes, reads *stmtCache
+	commit        func(*sql.Tx) error
 	// trace, when set, sees every query (Trace).
 	trace func(query string, args []any)
 	// writeTimeout bounds each Store.Write.
