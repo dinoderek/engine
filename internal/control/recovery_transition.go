@@ -77,6 +77,10 @@ func (s Service) recoveryTransition(tx *Tx, a Actor, r Request) (Response, error
 		at.MoveHost, at.MoveHarness = in.Host, in.Harness
 		text = fmt.Sprintf("%s: recovery moves the task (%s); it is dispatched again as a resume %s once its old session on %s is released, pushing its commits first, and only when origin then has all its work",
 			EndMoved, cmp.Or(in.Reason, "no reason given"), moveWhere(at), at.Host)
+		if at.MoveHost == at.Host {
+			text = fmt.Sprintf("%s: recovery switches the task to %s on %s (%s). The replacement starts after release with its local worktree and branch.",
+				EndMoved, at.MoveHarness, at.Host, cmp.Or(in.Reason, "no reason given"))
+		}
 		// A move may wait for the operator, so it gives up the finalisation
 		// turn as theirs does; a restart resumes in place and keeps it.
 		leaveFinal(tx, a, item, "recovery moved its task", s.now())

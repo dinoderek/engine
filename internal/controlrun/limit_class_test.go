@@ -3,6 +3,7 @@ package controlrun
 import (
 	"encoding/json"
 	"slices"
+	"strings"
 
 	"testing"
 	"time"
@@ -271,6 +272,10 @@ func TestAutoLimitCanSwitchAnUnpinnedSubscriptionHarnessInPlace(t *testing.T) {
 	r.pass(t)
 	if at := r.current(t); at.MoveHost != first.Host || at.MoveHarness != "codex" || at.Reason != control.EndMoved {
 		t.Fatalf("no same-host move to the other harness: %+v", at)
+	}
+	ends := updatesOf(t, r.c, r.task.ID, "execution-ended")
+	if len(ends) != 1 || !strings.Contains(ends[0].Body, "with its local worktree and branch") {
+		t.Fatalf("same-host switch update: %+v", ends)
 	}
 	r.until(t, 4, "a new window opened on the other harness", func() bool { return r.current(t).ID != first.ID })
 	if at := r.current(t); at.Host != first.Host || at.Harness != "codex" || at.APIKeyName != "" {
