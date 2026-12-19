@@ -164,6 +164,7 @@ func TestConvertedPlanDispatchesTheRemainingAcceptanceTask(t *testing.T) {
 	}
 	for _, r := range d.h.launches {
 		if strings.Contains(r.Spawn.Kickoff, "as the final acceptance task") && r.Spawn.Task == control.Number(d.acc.ID) {
+			checkReviewKickoff(t, r.Spawn, d.acc, d.item(d.acc.ID).Attempt, "Reviewer model: reviewer, effort high. Reviewer harness: claude.")
 			return
 		}
 	}

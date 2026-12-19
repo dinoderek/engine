@@ -1,10 +1,32 @@
 package control
 
 import (
+	"os"
 	"reflect"
 	"strings"
 	"testing"
 )
+
+func TestReviewerReportFixture(t *testing.T) {
+	report, err := os.ReadFile("testdata/reviewer-report.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if verdict, err := ReportVerdict(string(report)); err != nil || verdict != VerdictApproved {
+		t.Fatalf("verdict = %q, %v", verdict, err)
+	}
+	got, err := ReportFindings(string(report))
+	want := []BlockFinding{{
+		Classification: FindingOptional,
+		File:           "internal/queue/queue.go",
+		Line:           42,
+		Explanation:    "This comment omits the retry condition, which makes the exit hard to follow.",
+		Fix:            "Name the retry condition in the comment.",
+	}}
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatalf("findings = %+v, %v; want %+v", got, err, want)
+	}
+}
 
 // fenced is a report with the verdict line, some prose and the given blocks.
 func fenced(verdict string, blocks ...string) string {
