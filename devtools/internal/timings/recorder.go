@@ -25,7 +25,7 @@ type Config struct {
 	Probe   Probe
 	PID     int
 	Alive   func(pid int) bool
-	Now     func() time.Time
+	Now     func() time.Time // called from the sampler and the caller at once
 	Tick    <-chan time.Time // nil samples every Interval
 	Warn    io.Writer        // where recording problems go; they never fail the run
 }
@@ -81,10 +81,13 @@ func (r *Recorder) loop(tick <-chan time.Time) {
 
 func (r *Recorder) sample(baseline bool) {
 	now := r.cfg.Now().UTC()
+	if r.marker != "" {
+		_ = os.Chtimes(r.marker, now, now) // the heartbeat that keeps the marker live
+	}
 	load, err := r.cfg.Probe.Load()
 	r.warn("load", err)
 	s := Row{Kind: KindSample, Time: now, Baseline: baseline, Load1: load,
-		OtherRuns: otherRuns(r.cfg.Dir, r.cfg.PID, r.cfg.Alive)}
+		OtherRuns: otherRuns(r.cfg.Dir, r.cfg.PID, r.cfg.Alive, now)}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.cfg.Run.CPUs > 0 && load/float64(r.cfg.Run.CPUs) > TopLoad && now.Sub(r.lastTop) >= TopEvery {
@@ -116,6 +119,7 @@ func (r *Recorder) Finish(pass bool, lanes []Row) {
 	if r == nil {
 		return
 	}
+	end := r.cfg.Now().UTC() // before waiting for a sample in flight
 	close(r.stop)
 	<-r.done
 	if r.ticker != nil {
@@ -126,7 +130,7 @@ func (r *Recorder) Finish(pass bool, lanes []Row) {
 	}
 	run := r.cfg.Run
 	run.Kind, run.Time = KindRun, r.start
-	run.Seconds = r.cfg.Now().UTC().Sub(r.start).Seconds()
+	run.Seconds = end.Sub(r.start).Seconds()
 	run.Result = "fail"
 	if pass {
 		run.Result = "pass"

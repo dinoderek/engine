@@ -38,17 +38,20 @@ func quietHistory(n int) []Row {
 }
 
 func TestContention(t *testing.T) {
-	base := quietHistory(5)
+	var base []Row // quiet runs peaking at 0.5 per CPU
+	for n := range 5 {
+		base = append(base, runRows(n, 10, 1, Row{Baseline: true, Load1: 1}, Row{Load1: 2})...)
+	}
 	cases := map[string]struct {
 		samples []Row
 		want    string
 	}{
-		"quiet":             {[]Row{{Baseline: true, Load1: 1}, {Load1: 5}}, ""},
+		"quiet":             {[]Row{{Baseline: true, Load1: 1}, {Load1: 3}}, ""},
 		"other gate run":    {[]Row{{Baseline: true, Load1: 1}, {OtherRuns: 2}}, "2 other gate run(s)"},
 		"busy before":       {[]Row{{Baseline: true, Load1: 4}}, "host busy before the first lane: load 4.0 on 4 CPUs"},
-		"over the ceiling":  {[]Row{{Baseline: true}, {Load1: 10}}, "load peaked at 2.5 per CPU"},
-		"over usual peak":   {[]Row{{Baseline: true}, {Load1: 9}}, "× the usual 1.0"},
-		"high, not unusual": {[]Row{{Baseline: true}, {Load1: 7}}, ""},
+		"over the ceiling":  {[]Row{{Baseline: true}, {Load1: 8}}, "load peaked at 2.0 per CPU"},
+		"over usual peak":   {[]Row{{Baseline: true}, {Load1: 7}}, "× the usual 0.5"},
+		"high, not unusual": {[]Row{{Baseline: true}, {Load1: 3.6}}, ""},
 	}
 	for name, c := range cases {
 		runs := Runs(append(append([]Row(nil), base...), runRows(9, 10, 1, c.samples...)...), Default)
@@ -58,7 +61,7 @@ func TestContention(t *testing.T) {
 		}
 	}
 	// Without history the usual peak is unknown: only the ceiling applies.
-	runs := Runs(runRows(0, 10, 1, Row{Baseline: true}, Row{Load1: 8}), Default)
+	runs := Runs(runRows(0, 10, 1, Row{Baseline: true}, Row{Load1: 7}), Default)
 	if !runs[0].Quiet() {
 		t.Errorf("first run: %q", runs[0].Contended)
 	}
@@ -156,10 +159,14 @@ func TestABusyStartJustAfterARunIsTheRunsOwnTail(t *testing.T) {
 	if !runs[1].Quiet() {
 		t.Errorf("busy start 30 s after a run: %q", runs[1].Contended)
 	}
-	prev[0].Seconds = 60
-	runs = Runs(append(prev, busy...), Default)
-	if runs[1].Quiet() {
-		t.Error("busy start long after a run was quiet")
+	for name, prev := range map[string][]Row{
+		"long after a run":      runRows(0, 60, 1),
+		"after a contended run": runRows(0, 3570, 1, Row{Baseline: true, Load1: 4}, Row{Load1: 4}),
+		"after a lighter run":   runRows(0, 3570, 1, Row{Baseline: true, Load1: 1}, Row{Load1: 2}),
+	} {
+		if runs := Runs(append(prev, busy...), Default); runs[1].Quiet() {
+			t.Errorf("busy start %s was quiet", name)
+		}
 	}
 }
 

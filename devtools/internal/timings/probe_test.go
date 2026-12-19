@@ -88,7 +88,8 @@ func TestTimedExec(t *testing.T) {
 
 func TestMarkersCountOtherLiveRuns(t *testing.T) {
 	dir := t.TempDir()
-	if n := otherRuns(dir, 1, nil); n != 0 {
+	now := time.Now()
+	if n := otherRuns(dir, 1, nil, now); n != 0 {
 		t.Errorf("no markers: %d", n)
 	}
 	for _, pid := range []int{1, 2, 3} {
@@ -100,8 +101,19 @@ func TestMarkersCountOtherLiveRuns(t *testing.T) {
 		t.Fatal(err)
 	}
 	alive := func(pid int) bool { return pid == 2 }
-	if n := otherRuns(dir, 1, alive); n != 1 {
+	if n := otherRuns(dir, 1, alive, now); n != 1 {
 		t.Errorf("otherRuns = %d, want 1", n)
+	}
+	// A killed gate's marker stops beating; its reused process id is alive.
+	old := now.Add(-MarkerStale - time.Second)
+	if err := os.Chtimes(filepath.Join(activeDir(dir), "2"), old, old); err != nil {
+		t.Fatal(err)
+	}
+	if n := otherRuns(dir, 1, alive, now); n != 0 {
+		t.Errorf("a stale marker counted: %d", n)
+	}
+	if _, err := os.Stat(filepath.Join(activeDir(dir), "2")); !os.IsNotExist(err) {
+		t.Errorf("a stale marker survived: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(activeDir(dir), "3")); !os.IsNotExist(err) {
 		t.Errorf("a dead run's marker survived: %v", err)

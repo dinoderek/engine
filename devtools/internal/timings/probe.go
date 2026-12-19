@@ -130,9 +130,13 @@ func mark(dir string, pid int) (string, error) {
 	return path, os.WriteFile(path, nil, 0o644)
 }
 
+// MarkerStale is how long a marker lives without its run's heartbeat. A
+// killed gate cannot remove its marker, and its process id is soon reused.
+const MarkerStale = 2 * time.Minute
+
 // otherRuns counts the gate runs in progress other than self, deleting the
-// markers of processes that are gone.
-func otherRuns(dir string, self int, alive func(int) bool) int {
+// markers of processes that are gone or whose heartbeat stopped.
+func otherRuns(dir string, self int, alive func(int) bool, now time.Time) int {
 	entries, err := os.ReadDir(activeDir(dir))
 	if err != nil {
 		return 0
@@ -140,9 +144,10 @@ func otherRuns(dir string, self int, alive func(int) bool) int {
 	n := 0
 	for _, e := range entries {
 		pid, err := strconv.Atoi(e.Name())
+		info, ierr := e.Info()
 		switch {
 		case err != nil || pid == self:
-		case alive(pid):
+		case ierr == nil && now.Sub(info.ModTime()) < MarkerStale && alive(pid):
 			n++
 		default:
 			_ = os.Remove(filepath.Join(activeDir(dir), e.Name()))

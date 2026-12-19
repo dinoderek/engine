@@ -18,7 +18,8 @@ few seconds. CI records nothing: its runners vary too much to compare.
   sample above the process-snapshot threshold also names the busiest
   processes.
 - **Other gate runs** on the host are counted from markers in the history's
-  `active/` directory, one per run in progress.
+  `active/` directory, one per run in progress. Each sample refreshes its
+  run's marker; one left by a killed gate goes stale within minutes.
 
 Lane wall time far above its CPU time means the lane waited rather than
 worked. Recording never fails the gate: a problem prints one warning, and
@@ -33,8 +34,9 @@ probe commands are killed after a few seconds.
 
 One JSON object per line, with a `kind` (`run`, `lane`, `package`, `test`,
 `sample`) and the run's id; `Row` in `devtools/internal/timings/timings.go`
-holds the fields. History is per host, never leaves it and is never pruned:
-delete old month files by hand. A torn line is skipped with a warning. `jq` or DuckDB
+holds the fields. History is per host and never leaves it. A full gate adds
+about half a megabyte; reports read only the newest few month files, and
+nothing prunes the rest. A torn line is skipped with a warning. `jq` or DuckDB
 (`read_json('…/*.jsonl')`) read it directly; `./dev timings` answers the
 usual questions (`./dev timings` with no report lists them).
 
@@ -46,8 +48,8 @@ re-applies to all history. `Default` in
 **contended**, and every measurement in it is left out of baselines, when:
 
 - another gate run was in progress on the host at any sample;
-- the baseline sample's load per CPU was already high, unless a run ended
-  within the load average's lag before it;
+- the baseline sample's load per CPU was already high, unless a quiet run at
+  least as loaded ended within the load average's lag before it;
 - its peak load per CPU passed an absolute ceiling, or a multiple of the
   usual peak of the host's quiet runs with the same lanes.
 

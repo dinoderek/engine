@@ -121,29 +121,48 @@ func Append(dir string, rows []Row) error {
 	return errors.Join(werr, f.Close())
 }
 
-// Load reads every month file in dir, oldest first. A missing dir is empty
-// history. A line that does not parse, such as one torn by a kill, is
-// skipped and named in the returned warnings.
+// Months is how many of the newest month files Load reads: enough for any
+// baseline, and a bound on what a report reads as history grows.
+const Months = 3
+
+// Load reads the newest Months month files in dir, oldest first, a line at
+// a time. A missing dir is empty history. A line that does not parse, such as
+// one torn by a kill, is skipped and named in the returned warnings.
 func Load(dir string) ([]Row, []string, error) {
 	files, err := filepath.Glob(filepath.Join(dir, "*.jsonl"))
 	if err != nil {
 		return nil, nil, err
 	}
 	sort.Strings(files)
+	files = files[max(0, len(files)-Months):]
 	var rows []Row
 	var warnings []string
 	for _, f := range files {
-		data, err := os.ReadFile(f)
+		r, w, err := loadFile(f)
 		if err != nil {
 			return nil, nil, err
 		}
-		for n, line := range strings.Split(string(data), "\n") {
-			r, err := Decode([]byte(line), fmt.Sprintf("%s:%d", f, n+1))
-			if err != nil {
-				warnings = append(warnings, "skipped "+err.Error())
-			}
-			rows = append(rows, r...)
-		}
+		rows, warnings = append(rows, r...), append(warnings, w...)
 	}
 	return rows, warnings, nil
+}
+
+func loadFile(name string) ([]Row, []string, error) {
+	f, err := os.Open(name)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer func() { _ = f.Close() }()
+	var rows []Row
+	var warnings []string
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
+	for n := 1; sc.Scan(); n++ {
+		r, err := Decode(sc.Bytes(), fmt.Sprintf("%s:%d", name, n))
+		if err != nil {
+			warnings = append(warnings, "skipped "+err.Error())
+		}
+		rows = append(rows, r...)
+	}
+	return rows, warnings, sc.Err()
 }

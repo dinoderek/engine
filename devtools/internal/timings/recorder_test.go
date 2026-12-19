@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -32,10 +33,17 @@ func (p *fakeProbe) Top(int) ([]string, error) {
 	return []string{"300% 9 java"}, p.err
 }
 
-// clock returns a Now that advances by step on every call.
+// clock returns a Now, safe for concurrent use, that advances by step on
+// every call.
 func clock(step time.Duration) func() time.Time {
+	var mu sync.Mutex
 	now := time.Date(2026, 12, 19, 10, 0, 0, 0, time.UTC)
-	return func() time.Time { now = now.Add(step); return now }
+	return func() time.Time {
+		mu.Lock()
+		defer mu.Unlock()
+		now = now.Add(step)
+		return now
+	}
 }
 
 func recorderConfig(t *testing.T, probe Probe, tick chan time.Time) (Config, *bytes.Buffer) {

@@ -71,10 +71,19 @@ func TestEncodeDecodeAppendLoad(t *testing.T) {
 	if err != nil || len(all) != 4 || len(warnings) != 1 || !strings.Contains(warnings[0], "2026-11.jsonl:2") {
 		t.Errorf("torn line: %d rows, %q, %v", len(all), warnings, err)
 	}
-	if err := os.Mkdir(filepath.Join(dir, "2026-10.jsonl"), 0o755); err != nil {
+	if err := os.Mkdir(filepath.Join(dir, "2027-02.jsonl"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := Load(dir); err == nil {
 		t.Error("unreadable file: want an error")
+	}
+	if err := os.Remove(filepath.Join(dir, "2027-02.jsonl")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "2025-01.jsonl"), []byte("nope\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, warnings, err := Load(dir); err != nil || len(warnings) != 1 {
+		t.Errorf("a month beyond the newest %d was read: %q, %v", Months, warnings, err)
 	}
 }

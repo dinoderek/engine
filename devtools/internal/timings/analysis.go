@@ -27,7 +27,7 @@ type Rules struct {
 
 // Default holds the thresholds ./dev timings uses.
 var Default = Rules{
-	BusyLoad: 0.75, LoadLag: 90, MaxLoad: 2.5, PeakFactor: 2, History: 20, MinHistory: 5,
+	BusyLoad: 0.75, LoadLag: 90, MaxLoad: 2.0, PeakFactor: 2, History: 20, MinHistory: 5,
 	StragglerFactor: 2, StragglerMargin: 1, Drift: 0.2, DriftFloor: 2, Spread: 3,
 }
 
@@ -99,7 +99,7 @@ func contention(runs []*Run, i int, rules Rules) string {
 		if s.OtherRuns > 0 {
 			return fmt.Sprintf("%d other gate run(s) on the host", s.OtherRuns)
 		}
-		if s.Baseline && run.CPUs > 0 && s.Load1/float64(run.CPUs) >= rules.BusyLoad && !justAfterARun(runs, i, rules) {
+		if s.Baseline && run.CPUs > 0 && s.Load1/float64(run.CPUs) >= rules.BusyLoad && !justAfterARun(runs, i, s.Load1, rules) {
 			return fmt.Sprintf("host busy before the first lane: load %.1f on %d CPUs", s.Load1, run.CPUs)
 		}
 	}
@@ -117,14 +117,16 @@ func contention(runs []*Run, i int, rules Rules) string {
 	return ""
 }
 
-// justAfterARun reports whether another run ended within rules.LoadLag
-// before runs[i] started: the load average then still shows that finished run.
-func justAfterARun(runs []*Run, i int, rules Rules) bool {
+// justAfterARun reports whether a busy start at load is the lagging load
+// average of a quiet run that ended within rules.LoadLag before runs[i]: one
+// whose last sample was at least as loaded, so the load is decaying from it.
+func justAfterARun(runs []*Run, i int, load float64, rules Rules) bool {
 	start := runs[i].Time
 	for j := i - 1; j >= 0; j-- {
 		end := runs[j].Time.Add(time.Duration(runs[j].Seconds * float64(time.Second)))
 		if gap := start.Sub(end).Seconds(); gap >= 0 && gap < rules.LoadLag {
-			return true
+			s := runs[j].Samples
+			return runs[j].Quiet() && len(s) > 0 && s[len(s)-1].Load1 >= load
 		}
 		if start.Sub(runs[j].Time).Seconds() > 24*3600 {
 			return false

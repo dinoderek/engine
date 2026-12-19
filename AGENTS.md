@@ -73,7 +73,7 @@
 | changes a harness launch line or tier, or the rules for them | `docs/launch-lines.md` |
 | changes how engine drives tmux: windows, scopes, typing, working directory | `docs/tmux.md` |
 | changes a host's PATH prefix, the readiness probe or its notes | `docs/readiness.md` |
-| changes what is recorded about runs or where it is stored | `docs/telemetry.md` |
+| changes what is recorded about sessions or where it is stored | `docs/telemetry.md` |
 | sets up GitHub access, notifications, harness sign-in or a host | `docs/operator-setup.md` |
 | changes what a target repo must provide, or the shape of this file or the doc rules | `docs/project-context.md` |
 | changes a Go, tool or Action version, or handles a Dependabot PR | `docs/versions.md` |
