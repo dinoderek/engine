@@ -77,6 +77,7 @@ func TestRetryAndCancellation(t *testing.T) {
 }
 
 func TestLoopPeriodsDefaultWhenUnset(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ set, def, want time.Duration }{
 		{0, 5 * time.Second, 5 * time.Second},
 		{-time.Second, time.Second, time.Second},
