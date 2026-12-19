@@ -20,10 +20,12 @@ const prepareWait = time.Second
 // stmtCache holds one prepared statement per query text on one database, so
 // a repeated query is parsed once per connection rather than on every call.
 //
-// A statement is never prepared inside a transaction: the writer has one
-// connection, which the transaction holds, and nested reads can hold every
-// reader. A query that misses runs unprepared, and its text is prepared once
-// the transaction has ended (prepare).
+// A transaction never prepares on another connection of its database: the
+// writer has one connection, which the transaction holds, and nested reads
+// can hold every reader. A query that misses runs unprepared, and its text is
+// prepared on the database once the transaction has ended (prepare); a
+// transaction on a connection without the statement yet prepares it on its
+// own connection (Tx.StmtContext).
 type stmtCache struct {
 	db     *sql.DB
 	mu     sync.Mutex

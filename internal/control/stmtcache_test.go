@@ -179,6 +179,29 @@ func TestQueryErrorsMatchUnprepared(t *testing.T) {
 	}
 }
 
+// A query that fails as it runs fails the same way on its cached statement.
+func TestRunErrorsMatchUncached(t *testing.T) {
+	s := openStore(t)
+	const insert = "INSERT INTO counters(name, value) VALUES(?, ?)"
+	var errs []string
+	for range 2 {
+		err := s.Write(context.Background(), func(tx *Tx) error {
+			tx.exec(insert, "next", 1)
+			return nil
+		})
+		if err == nil {
+			t.Fatal("a duplicate counter was inserted")
+		}
+		errs = append(errs, err.Error())
+	}
+	if s.writes.hits.Load() != 1 {
+		t.Fatal("the second insert did not run on its cached statement")
+	}
+	if errs[0] != errs[1] {
+		t.Fatalf("uncached and cached errors differ: %q and %q", errs[0], errs[1])
+	}
+}
+
 func TestCloseReleasesStatements(t *testing.T) {
 	s := openStore(t)
 	readCounter(t, s)
