@@ -64,6 +64,7 @@ func buildFixture(tb testing.TB, z fixtureSize) string {
 		}
 		for _, i := range tasks {
 			benchReviews(tx, items[i])
+			benchTimeline(tx, items[i])
 		}
 		for i := range z.updates {
 			tx.PutUpdate(benchUpdate(items, i))
@@ -145,6 +146,19 @@ func benchReviews(tx *Tx, task Item) {
 	}
 }
 
+// benchEvents is how many stored timeline events each task of a benchmark
+// database has.
+const benchEvents = 20
+
+// benchTimeline stores a task's timeline events: as many as a long task's
+// GitHub fetch and other sources give it.
+func benchTimeline(tx *Tx, task Item) {
+	for n := range benchEvents {
+		tx.AppendTimeline(TimelineEvent{Task: task.ID, Source: SourceGitHub, SourceID: fmt.Sprintf("ci/%d/1", n),
+			At: benchAt.Add(time.Duration(n-benchEvents) * time.Minute), End: benchAt.Add(time.Duration(n+1-benchEvents) * time.Minute), Kind: EventCI, Detail: "gates (pull_request): success"})
+	}
+}
+
 // benchStore opens a database of the given size, which no other store owns.
 func benchStore(tb testing.TB, z fixtureSize) Service {
 	tb.Helper()
@@ -198,6 +212,9 @@ func operations(s Service, z fixtureSize) []operation {
 		})},
 		{"reviews", pointTarget, read(Request{Op: "reviews", ID: "t3"}), need(func(r Response) bool {
 			return len(r.Reviews) == benchRounds && len(r.Reviews[benchRounds-1].Findings) == benchRounds && r.Reviews[0].Next != nil
+		})},
+		{"timeline", pointTarget, read(Request{Op: "timeline", ID: "t3"}), need(func(r Response) bool {
+			return r.Timeline != nil && len(r.Timeline.Events) > benchEvents && len(r.Timeline.Phases) > 0
 		})},
 		{"session-view", pointTarget, read(Request{Op: "session-view"}), need(func(r Response) bool { return len(r.Sessions) == liveSessions })},
 		{"inbox", scanTarget, read(Request{Op: "inbox"}), need(func(r Response) bool { return len(r.Updates) > 0 })},

@@ -102,6 +102,12 @@ func TestMigratingTheVersion6FixtureAnswersEveryReadAsBefore(t *testing.T) {
 		t.Errorf("the migrated store shows review rounds: %+v", got)
 	}
 	ops["reviews"] = true
+	// A task from before timelines reads one from the records it has.
+	tl := call(t, s, op, Request{Op: "timeline", ID: "t3"}).Timeline
+	if tl == nil || len(tl.Events) == 0 || !slices.IsSortedFunc(tl.Events, func(a, b TimelineEvent) int { return a.At.Compare(b.At) }) {
+		t.Errorf("the migrated store's timeline of t3: %+v", tl)
+	}
+	ops["timeline"] = true
 	for _, name := range readOps {
 		if !ops[name] && name != "overview" && name != "plan-detail" {
 			t.Errorf("the fixture has no %s read", name)

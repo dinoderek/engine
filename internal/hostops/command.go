@@ -137,6 +137,7 @@ func dispatch(op string, args []string, d Deps, in io.Reader) (any, error) {
 	var hash string
 	var branch PlanBranchRequest
 	var integrate IntegrateRequest
+	var times TimesRequest
 	run := map[string]func() (any, error){
 		"control-spawn": func() (any, error) {
 			r, err := readControl(in)
@@ -163,6 +164,9 @@ func dispatch(op string, args []string, d Deps, in io.Reader) (any, error) {
 		"typed":       func() (any, error) { return LogTyped(d, req.RunID, hash) },
 		"plan-branch": func() (any, error) { return PlanBranch(d, branch) },
 		"integrate":   func() (any, error) { return Integrate(d, integrate) },
+		"github-times": func() (any, error) {
+			return GitHubTimes(d, times)
+		},
 		"diagnose": func() (any, error) {
 			r, err := readDiagnose(in)
 			if err != nil {
@@ -228,6 +232,10 @@ func dispatch(op string, args []string, d Deps, in io.Reader) (any, error) {
 		fs.StringVar(&integrate.ExpectedTip, "expected-tip", "", "")
 		fs.StringVar(&integrate.Head, "head", "", "")
 		fs.StringVar(&integrate.Form, "form", "", "")
+	case "github-times":
+		fs.StringVar(&times.Repo, "repo", "", "")
+		fs.IntVar(&times.PR, "pr", 0, "")
+		fs.Func("branch", "", func(b string) error { times.Branches = append(times.Branches, b); return nil })
 	}
 	if err := fs.Parse(args); err != nil {
 		return nil, refuse("engine host %s: %v", op, err)

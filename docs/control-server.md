@@ -48,6 +48,8 @@ Card edits, approvals and workflow changes require the current `--version`. A pl
 
 **Review records.** An execution submits its review rounds and their dispositions with `engine review`; for their keys, findings block and attestation, load `review-records.md`.
 
+**Task timeline.** The `timeline` op reads a task's ordered events and phases; for their sources, storage and the append, load `task-timeline.md`.
+
 **Completing outside engine.** Operator-only `engine task complete-external <task-id> --version <n> --pr <url>` marks an inactive todo or failed task done with an unverified PR URL, provided it has no open question.
 
 ## API and storage

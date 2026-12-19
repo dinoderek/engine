@@ -20,8 +20,12 @@ func (s *Store) StartPass(now time.Time, gap time.Duration) (prev time.Time, out
 			return nil
 		}
 		for _, at := range tx.UnendedAttempts() {
-			at.WaitingSince, at.IdleSince = time.Time{}, time.Time{}
-			tx.PutAttempt(at)
+			cleared := at
+			cleared.WaitingSince, cleared.IdleSince = time.Time{}, time.Time{}
+			// An idle spell is known to have lasted until the last pass
+			// that saw it.
+			RecordEndedSpells(tx, at, cleared, prev)
+			tx.PutAttempt(cleared)
 		}
 		// Nobody read the hosts meanwhile: an unreachable stretch not yet
 		// asked about starts again at its next failed read.
