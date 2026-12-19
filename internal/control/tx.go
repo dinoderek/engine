@@ -56,9 +56,9 @@ func (s *Store) run(ctx context.Context, write bool, fn func(*Tx) error) error {
 		return err
 	}
 	s.mu.RLock()
-	closed, db, trace := s.lock == nil, s.readers, s.trace
+	closed, db, cache, trace := s.lock == nil, s.readers, s.reads, s.trace
 	if write {
-		db = s.writer
+		db, cache = s.writer, s.writes
 	}
 	s.mu.RUnlock()
 	// A Close from here on fails the transaction: the lock is never held
@@ -75,16 +75,20 @@ func (s *Store) run(ctx context.Context, write bool, fn func(*Tx) error) error {
 	if err != nil {
 		return err
 	}
+	q := &caching{tx: tx, cache: cache}
+	// Deferred before the rollback, so it runs once the transaction has
+	// released its connection.
+	defer func() { cache.prepare(ctx, q.missed) }()
 	defer func() { _ = tx.Rollback() }()
-	t := &Tx{ctx: ctx, q: tx, write: write}
+	t := &Tx{ctx: ctx, q: q, write: write}
 	if trace != nil {
-		t.q = tracing{tx, trace}
+		t.q = tracing{q, trace}
 	}
 	if !write {
 		// A WAL read transaction takes its snapshot at its first read: take
 		// it now, so fn sees the records as they were when Read began.
 		var n int
-		if err = tx.QueryRowContext(ctx, "SELECT value FROM counters WHERE name='next'").Scan(&n); err != nil {
+		if err = q.QueryRowContext(ctx, "SELECT value FROM counters WHERE name='next'").Scan(&n); err != nil {
 			return err
 		}
 	}
