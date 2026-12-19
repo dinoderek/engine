@@ -14,14 +14,15 @@
    behaviour it changes, in the layer `docs/testing-strategy.md` assigns. A
    gate check gets a test proving it fails on a violation.
 3. **Quality targets are gates, not advice.** `./dev test` enforces:
-   - coverage **≥ 80% of statements**, whole module (Go has no branch
-     coverage);
    - per function: cognitive complexity **≤ 25**, **≤ 200** lines, nesting
      **≤ 4**, **≤ 5** parameters;
    - **≤ 500** lines per file (Markdown and `go.sum` excepted);
    - the layer rules in `scripts/import-rules.tsv` (the compiler forbids
      cycles);
    - gofmt, go vet, golangci-lint, the docs check, and version pins that agree.
+
+   Coverage (**≥ 80%**) is the `extra` lane `./dev test coverage`, outside
+   `./dev test` and CI.
 
    Existing violations live in the shrink-only baselines
    (`scripts/*-baseline.tsv`, all empty); a `//nolint` counts as one.

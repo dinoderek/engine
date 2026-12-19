@@ -20,13 +20,14 @@ requires Chromium. No lane runs only locally.
 | `format` | `gofmt` layout, with the pinned toolchain | — |
 | `vet` | `go vet` | — |
 | `lint` | golangci-lint's standard linters plus the per-function targets below | `.golangci.yml`, `scripts/lint-baseline.tsv` |
-| `unit` | the whole test suite passes under the race detector, in one run that also measures **≥ 80% of statements**, whole module | `scripts/lanes.tsv` (`-min`, `-timeout`) |
+| `unit` | the whole test suite passes under the race detector | `scripts/lanes.tsv` (`-timeout`) |
 | `perf` | the store's performance gate, timed without the race detector | `scripts/lanes.tsv` (`-run`) |
 | `file-length` | **≤ 500 lines** per text file, except Markdown and `go.sum` | `scripts/lanes.tsv` (`-max`), `scripts/file-length-baseline.tsv` |
 | `imports` | the layer rules | `scripts/import-rules.tsv`, `scripts/import-baseline.tsv` |
 | `versions` | the version pins agree | `docs/versions.md` says what it checks |
 | `docs-check` | the doc rules below | `scripts/doc-budgets.tsv` |
 | `harness-names` | no string literal or identifier names a harness outside the adapters | `scripts/lanes.tsv` (flags) |
+| `coverage` (extra) | **≥ 80% of statements**, whole module, when run by name: `./dev test coverage` | `scripts/lanes.tsv` (`-min`) |
 
 Per function (`lint`): cognitive complexity **≤ 25**, **≤ 200** lines,
 control nesting **≤ 4** and **≤ 5** parameters. Every finding counts,
