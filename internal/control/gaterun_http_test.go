@@ -3,7 +3,9 @@ package control
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -116,4 +118,48 @@ func TestGateSubmitIsTheOperatorsForAnyRepoAndAnExecutionsForItsOwn(t *testing.T
 	if runs, _ := gateRunCount(t, s); runs != 2 {
 		t.Errorf("%d runs stored, want 2", runs)
 	}
+}
+
+// Over HTTP, the submit reply and the gate-runs read carry each run's
+// verdict, its reasons and its drift.
+func TestGateRepliesCarryVerdictReasonsAndDrift(t *testing.T) {
+	t.Parallel()
+	s, now := retentionClock(t)
+	repo, _ := repoPlan(t, s)
+	c, _ := gateServer(t, s)
+	t0 := now.Add(-2 * time.Hour)
+	var reply StoredGateRun
+	for i, unit := range []float64{100, 101, 102, 103, 100, 150} {
+		started := t0.Add(time.Duration(i) * 10 * time.Minute)
+		sampled(t, s, started)
+		reply = gateSubmitted(t, c, Request{Body: encoded(t, judgedRecord(fmt.Sprintf("run-%d", i), started, unit))})
+	}
+	want := []gate.Drift{{Kind: gate.KindRun, Seconds: 150, Baseline: 101, Runs: 5}, {Kind: gate.KindLane, Name: "unit", Seconds: 150, Baseline: 101, Runs: 5}}
+	if j := reply.Judgement; j == nil || j.Verdict != gate.Quiet || !reflect.DeepEqual(j.Drift, want) {
+		t.Errorf("the slow run's submit reply: %+v, want drift %+v", reply.Judgement, want)
+	}
+	if got := gateReadOf(t, c, repo.Slug)["run-5"]; !reflect.DeepEqual(got.Drift, want) {
+		t.Errorf("the slow run in the read: %+v", got)
+	}
+	reply = gateSubmitted(t, c, Request{Body: encoded(t, judgedRecord("busy", t0.Add(51*time.Minute), 100))})
+	if j := reply.Judgement; j == nil || j.Verdict != gate.Contended || len(j.Reasons) != 1 || !strings.Contains(j.Reasons[0], "overlaps 1") {
+		t.Errorf("the submit reply of an overlapping run: %+v", reply.Judgement)
+	}
+	if got := gateReadOf(t, c, repo.Slug)["run-5"]; got.Verdict != gate.Contended || got.Drift != nil || len(got.Reasons) != 1 {
+		t.Errorf("the slow run in the read, once a run overlaps it: %+v", got)
+	}
+}
+
+// gateReadOf is the judgement of each run a gate-runs read returns.
+func gateReadOf(t *testing.T, c Client, repo string) map[string]gate.Judgement {
+	t.Helper()
+	read, err := c.Call(context.Background(), Request{Op: "gate-runs", ID: repo})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]gate.Judgement{}
+	for _, r := range read.GateRuns {
+		out[r.Run.Run] = *r.Judgement
+	}
+	return out
 }

@@ -112,6 +112,7 @@ func (c *Coordinator) reconcilePass(ctx context.Context) error {
 	// the last task of a plan merges as its coordination ends.
 	c.githubTimes()
 	c.archiveSweep()
+	c.sealGateRuns()
 	ids, repos, err := c.coordinated()
 	if err != nil {
 		return err

@@ -20,29 +20,40 @@ const (
 
 // StoredGateRun is a stored gate run: its record's run row, the repository the
 // server knows it by, how it arrived, when the server stored it and, when
-// known, the task and attempt whose credential or archive brought it. A
-// gate-runs read adds its lane rows and total coverage rows.
+// known, the task and attempt whose credential or archive brought it.
+// NoBaseline says the server held no baseline sample when it stored the
+// run, which keeps it unjudged whatever samples arrive later. Once
+// sealed it carries its load facts and judgement, and when; until then a
+// reply computes them. A gate-runs read adds its lane rows and total
+// coverage rows.
 type StoredGateRun struct {
-	Run      gate.Run        `json:"run"`
-	RepoID   string          `json:"repo_id"`
-	Arrival  string          `json:"arrival"`
-	Task     string          `json:"task,omitempty"`
-	Attempt  string          `json:"attempt,omitempty"`
-	Stored   time.Time       `json:"stored"`
-	Lanes    []gate.Lane     `json:"lanes,omitempty"`
-	Coverage []gate.Coverage `json:"coverage,omitempty"`
+	Run        gate.Run        `json:"run"`
+	RepoID     string          `json:"repo_id"`
+	Arrival    string          `json:"arrival"`
+	Task       string          `json:"task,omitempty"`
+	Attempt    string          `json:"attempt,omitempty"`
+	Stored     time.Time       `json:"stored"`
+	NoBaseline bool            `json:"no_baseline,omitempty"`
+	Sealed     time.Time       `json:"sealed,omitzero"`
+	Load       *gate.Load      `json:"load,omitempty"`
+	Judgement  *gate.Judgement `json:"judgement,omitempty"`
+	Lanes      []gate.Lane     `json:"lanes,omitempty"`
+	Coverage   []gate.Coverage `json:"coverage,omitempty"`
 }
 
 // gateRunSchema creates the gate runs' tables when absent: a row a run,
 // keyed by repository and run, and a row a measurement (lane, package, test
 // or coverage), in its record's order. A test row or a file coverage row
 // carries the time it expires; no other row does, so retention deletes only
-// those.
+// those. A run's host, read from its data, keys the runs on a host; the
+// unsealed runs have their own index.
 const gateRunSchema = `CREATE TABLE IF NOT EXISTS gate_runs (
  repo TEXT NOT NULL, run TEXT NOT NULL, started TEXT NOT NULL, attempt TEXT NOT NULL, data TEXT NOT NULL,
  PRIMARY KEY(repo, run)) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS gate_runs_started ON gate_runs(repo, started, run);
 CREATE INDEX IF NOT EXISTS gate_runs_attempt ON gate_runs(attempt, started);
+CREATE INDEX IF NOT EXISTS gate_runs_host ON gate_runs(json_extract(data, '$.run.host'), started);
+CREATE INDEX IF NOT EXISTS gate_runs_unsealed ON gate_runs(started) WHERE json_extract(data, '$.sealed') IS NULL;
 CREATE TABLE IF NOT EXISTS gate_rows (
  repo TEXT NOT NULL, run TEXT NOT NULL, kind TEXT NOT NULL, scope TEXT NOT NULL, expires TEXT, data TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS gate_rows_run ON gate_rows(repo, run);
@@ -56,7 +67,7 @@ func (t *Tx) PutGateRun(run StoredGateRun, rec gate.Record, expires time.Time) {
 	t.mustWrite()
 	t.DeleteGateRun(run.RepoID, run.Run.Run)
 	run.Stored, run.Run.Started = run.Stored.UTC(), run.Run.Started.UTC()
-	run.Lanes, run.Coverage = nil, nil
+	run.Lanes, run.Coverage, run.Sealed, run.Load, run.Judgement = nil, nil, time.Time{}, nil, nil
 	t.exec("INSERT INTO gate_runs(repo,run,started,attempt,data) VALUES(?,?,?,?,?)",
 		run.RepoID, run.Run.Run, run.Run.Started.Format(timeLayout), run.Attempt, t.encode(run))
 	until := expires.UTC().Format(timeLayout)
@@ -90,6 +101,37 @@ func (t *Tx) DeleteGateRun(repo, run string) {
 	t.mustWrite()
 	t.exec("DELETE FROM gate_rows WHERE repo=? AND run=?", repo, run)
 	t.exec("DELETE FROM gate_runs WHERE repo=? AND run=?", repo, run)
+}
+
+// UpdateGateRun stores run's new data, its rows unchanged: sealing, and a
+// sealed run turned contended.
+func (t *Tx) UpdateGateRun(run StoredGateRun) {
+	t.mustWrite()
+	run.Lanes, run.Coverage = nil, nil
+	t.exec("UPDATE gate_runs SET data=? WHERE repo=? AND run=?", t.encode(run), run.RepoID, run.Run.Run)
+}
+
+// GateRunsOnHost are the runs of every repository on host that started
+// from from to to, both included, oldest first.
+func (t *Tx) GateRunsOnHost(host string, from, to time.Time) []StoredGateRun {
+	return fetchAll[StoredGateRun](t, `SELECT data FROM gate_runs INDEXED BY gate_runs_host
+ WHERE json_extract(data, '$.run.host')=? AND started>=? AND started<=? ORDER BY started, repo, run`,
+		host, from.UTC().Format(timeLayout), to.UTC().Format(timeLayout))
+}
+
+// GateRunsBefore are up to limit of the repository's runs on host that
+// started before before, newest first.
+func (t *Tx) GateRunsBefore(repo, host string, before time.Time, limit int) []StoredGateRun {
+	return fetchAll[StoredGateRun](t, `SELECT data FROM gate_runs INDEXED BY gate_runs_host
+ WHERE json_extract(data, '$.run.host')=? AND started<? AND repo=? ORDER BY started DESC, run DESC LIMIT ?`,
+		host, before.UTC().Format(timeLayout), repo, limit)
+}
+
+// UnsealedGateRuns are up to limit runs not yet sealed that started before
+// before, oldest first.
+func (t *Tx) UnsealedGateRuns(before time.Time, limit int) []StoredGateRun {
+	return fetchAll[StoredGateRun](t, `SELECT data FROM gate_runs INDEXED BY gate_runs_unsealed
+ WHERE json_extract(data, '$.sealed') IS NULL AND started<? ORDER BY started LIMIT ?`, before.UTC().Format(timeLayout), limit)
 }
 
 // GateRunOf is the repository's run with this ID, if stored.
@@ -127,6 +169,18 @@ func (t *Tx) GateRecordOf(repo, run string) gate.Record {
 // GateTotalsOf are the lane rows and total coverage rows of the
 // repository's runs, by run, in their records' order.
 func (t *Tx) GateTotalsOf(repo string, runs []string) map[string]*gate.Record {
+	return t.gateRecords(repo, runs, "kind='lane' OR scope='total'")
+}
+
+// GateMeasuresOf are the lane, package and test rows of the repository's
+// runs, by run, in their records' order.
+func (t *Tx) GateMeasuresOf(repo string, runs []string) map[string]*gate.Record {
+	return t.gateRecords(repo, runs, "kind<>'coverage'")
+}
+
+// gateRecords are the rows of the repository's runs that where, a
+// constant condition, keeps, by run, in their records' order.
+func (t *Tx) gateRecords(repo string, runs []string, where string) map[string]*gate.Record {
 	out := map[string]*gate.Record{}
 	if len(runs) == 0 {
 		return out
@@ -136,7 +190,7 @@ func (t *Tx) GateTotalsOf(repo string, runs []string) map[string]*gate.Record {
 			out[run] = &gate.Record{}
 		}
 		return addGateRow(out[run], kind, data)
-	}, "SELECT run, kind, data FROM gate_rows WHERE repo=? AND run IN (SELECT value FROM json_each(?)) AND (kind='lane' OR scope='total') ORDER BY rowid",
+	}, "SELECT run, kind, data FROM gate_rows WHERE repo=? AND run IN (SELECT value FROM json_each(?)) AND ("+where+") ORDER BY rowid",
 		repo, idList(runs))
 	return out
 }

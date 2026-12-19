@@ -49,7 +49,9 @@ type gateOrigin struct {
 // ingestGate stores rec under repo and returns the stored run. A run the
 // repository already has stays as it is, unless the run summary built it
 // and rec is a record. A record an attempt brought also replaces the run
-// the attempt's run summary built for the same start.
+// the attempt's run summary built for the same start. Each sealed run on
+// the host that the new run overlaps turns contended. A run with no
+// baseline sample stored is marked so, and stays unjudged.
 func (s Service) ingestGate(tx *Tx, repo Item, rec gate.Record, in gateOrigin) StoredGateRun {
 	if old, ok := tx.GateRunOf(repo.ID, rec.Run.Run); ok && (old.Arrival != ArrivalSummary || in.arrival == ArrivalSummary) {
 		return old
@@ -59,8 +61,10 @@ func (s Service) ingestGate(tx *Tx, repo Item, rec gate.Record, in gateOrigin) S
 	}
 	now := s.now()
 	rec.Run.Started = rec.Run.Started.UTC()
-	run := StoredGateRun{Run: rec.Run, RepoID: repo.ID, Arrival: in.arrival, Task: in.task, Attempt: in.attempt, Stored: now}
+	run := StoredGateRun{Run: rec.Run, RepoID: repo.ID, Arrival: in.arrival, Task: in.task, Attempt: in.attempt, Stored: now,
+		NoBaseline: len(tx.LoadSamples(rec.Run.Host, rec.Run.Started.Add(-gate.BaselineAge), rec.Run.Started)) == 0}
 	tx.PutGateRun(run, rec, now.Add(gateRowRetention))
+	markOverlaps(tx, run)
 	s.sweepGateRows(tx)
 	return run
 }
@@ -72,7 +76,8 @@ func (s Service) sweepGateRows(tx *Tx) {
 }
 
 // submitGate is gate-submit: it stores the record in r.Body, returning the
-// stored run, whose ID is the run's reference. It stores nothing for a
+// stored run, whose ID is the run's reference, judged by what the server
+// knows now. It stores nothing for a
 // record over gate.MaxSize (413), an invalid one (400, naming its line and
 // field, or whose head is over maxRunHead), a repository the server does
 // not know (404), or one the caller may not submit for (403).
@@ -88,7 +93,7 @@ func (s Service) submitGate(tx *Tx, a Actor, r Request) (Response, error) {
 	if err != nil {
 		return Response{}, err
 	}
-	run := s.ingestGate(tx, repo, rec, in)
+	run := newGateJudge(tx).judged(s.ingestGate(tx, repo, rec, in))
 	return Response{Gate: &run}, nil
 }
 
@@ -119,7 +124,8 @@ func submitter(tx *Tx, a Actor, slug string) (Item, gateOrigin, error) {
 }
 
 // readGateRuns is gate-runs, the operator's read of a repository's stored
-// runs, newest first, each with its lane rows and total coverage rows. The
+// runs, newest first, each judged, with its lane rows and total coverage
+// rows. The
 // repository is named by its ID or its slug.
 func (s Service) readGateRuns(tx *Tx, a Actor, r Request) (Response, error) {
 	if err := operator(a); err != nil {
@@ -139,7 +145,9 @@ func (s Service) readGateRuns(tx *Tx, a Actor, r Request) (Response, error) {
 	totals := tx.GateTotalsOf(repo.ID, ids)
 	out := Response{GateRuns: []StoredGateRun{}}
 	size := 0
+	judge := newGateJudge(tx)
 	for _, run := range runs {
+		run = judge.judged(run)
 		if t := totals[run.Run.Run]; t != nil {
 			run.Lanes, run.Coverage = t.Lanes, t.Coverage
 		}

@@ -41,3 +41,11 @@ func loadSample(host string, s hostops.LoadSample) control.LoadSample {
 	}
 	return out
 }
+
+// sealGateRuns seals the gate runs that ended more than five minutes ago,
+// whether or not anything is coordinated.
+func (c *Coordinator) sealGateRuns() {
+	if _, err := c.Service.SealGateRuns(); err != nil {
+		c.log("gate runs: %v", err)
+	}
+}

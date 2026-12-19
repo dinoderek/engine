@@ -75,8 +75,8 @@ func runsArgs(args []string) (repo string, asJSON bool, limit int, err error) {
 }
 
 // printRuns writes the runs as JSON, or a line each: start, run, host,
-// result, seconds, arrival, each lane's level and seconds, and each total
-// coverage.
+// result, verdict, seconds, arrival, each lane's level and seconds, each
+// total coverage, and the drift.
 func printRuns(env Env, repo string, runs []control.StoredGateRun, asJSON bool) error {
 	if asJSON {
 		enc := json.NewEncoder(env.Out)
@@ -88,10 +88,14 @@ func printRuns(env Env, repo string, runs []control.StoredGateRun, asJSON bool) 
 		return err
 	}
 	tw := tabwriter.NewWriter(env.Out, 0, 4, 2, ' ', 0)
-	fmt.Fprintln(tw, "STARTED\tRUN\tHOST\tRESULT\tSECONDS\tARRIVAL\tLANES\tCOVERAGE")
+	fmt.Fprintln(tw, "STARTED\tRUN\tHOST\tRESULT\tVERDICT\tSECONDS\tARRIVAL\tLANES\tCOVERAGE\tDRIFT")
 	for _, r := range runs {
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%.1f\t%s\t%s\t%s\n", r.Run.Started.UTC().Format(time.RFC3339), r.Run.Run, r.Run.Host,
-			r.Run.Result, r.Run.Seconds, r.Arrival, lanesText(r.Lanes), coverageText(r.Coverage))
+		verdict, drift := "-", "-"
+		if r.Judgement != nil {
+			verdict, drift = r.Judgement.Verdict, driftText(r.Judgement.Drift)
+		}
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%.1f\t%s\t%s\t%s\t%s\n", r.Run.Started.UTC().Format(time.RFC3339), r.Run.Run, r.Run.Host,
+			r.Run.Result, verdict, r.Run.Seconds, r.Arrival, lanesText(r.Lanes), coverageText(r.Coverage), drift)
 	}
 	return tw.Flush()
 }
@@ -117,6 +121,24 @@ func coverageText(rows []gate.Coverage) string {
 			pct = 100 * float64(c.Covered) / float64(c.Total)
 		}
 		parts = append(parts, fmt.Sprintf("%s %.1f%% %s", c.Lane, pct, c.Unit))
+	}
+	return orDash(strings.Join(parts, ", "))
+}
+
+// driftText is each drift as "<kind> [<lane>/<name>] <change>%": the
+// run's names nothing, a lane's its name, a package's or test's its lane
+// and name.
+func driftText(drift []gate.Drift) string {
+	parts := make([]string, len(drift))
+	for i, d := range drift {
+		fields := []string{d.Kind}
+		switch {
+		case d.Lane != "":
+			fields = append(fields, d.Lane+"/"+d.Name)
+		case d.Name != "":
+			fields = append(fields, d.Name)
+		}
+		parts[i] = strings.Join(append(fields, fmt.Sprintf("%+.0f%%", 100*d.Change())), " ")
 	}
 	return orDash(strings.Join(parts, ", "))
 }

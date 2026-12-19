@@ -50,7 +50,7 @@
 | dispatch, recovery, merges, the merge queue or host ops | `docs/coordinator.md` |
 | the `[recovery]` policy or loop, its classes, incidents or budgets, or `engine recovery status` | `docs/recovery-policy.md`; a class: `docs/recovery-classes.md` (cleanup: `docs/recovery-cleanup.md`; death: `docs/recovery-deaths.md`); decision points, legacy: `docs/recovery-inventory.md`; a diagnosis: `docs/recovery-diagnosis.md` |
 | gate timings or `./dev timings` | `docs/gate-timings.md` |
-| the gate record, `engine.toml`, a report reader, `engine gate check`, or how gate runs are stored and read | `docs/gate-records.md` |
+| the gate record, `engine.toml`, a report reader, `engine gate check`, or how gate runs are stored, judged and read | `docs/gate-records.md` |
 | review records or `engine review` | `docs/review-records.md`; metrics, exports: `docs/review-metrics.md` |
 | the task timeline, events, phases, GitHub fetch or archive | `docs/task-timeline.md`; archive: `docs/run-archive.md` |
 | a failure's response, recovery commands, a planned reboot or an upgrade runbook | `docs/recovery.md` |

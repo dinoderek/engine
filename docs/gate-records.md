@@ -1,6 +1,6 @@
 # Gate records
 
-> **Owns:** the gate record format, a target repo's `engine.toml`, the levels a repo can adopt, `engine gate check`, and how the server takes, stores and serves gate runs. **Not here:** what a repo's gates must be (`project-context.md`), this repo's own lanes (`quality-gates.md`).
+> **Owns:** the gate record format, a target repo's `engine.toml`, the levels a repo can adopt, `engine gate check`, and how the server takes, stores, judges and serves gate runs. **Not here:** what a repo's gates must be (`project-context.md`), this repo's own lanes (`quality-gates.md`).
 
 A **gate record** is one gate run in engine's own format; only engine writes
 one. A **report** is a file a repo's test tool writes in its own format. The
@@ -54,7 +54,7 @@ lanes = ["unit"]
 
 A path is relative to the repo root and stays inside it, symlinks included.
 One `*` in its file name reads every matching file as one report. The rules
-are copied into the run row.
+are copied into the run row, and judge that run ("Verdicts and drift").
 
 | Format | Written by | Gives |
 | --- | --- | --- |
@@ -125,6 +125,51 @@ package, test or coverage measurement in `gate_rows`, in the record's order;
 both tables are created on open. Test rows and file coverage rows are
 deleted 90 days after their run was stored; every other row is kept.
 
+## Verdicts and drift
+
+The rules are pure functions in `internal/gate/judge.go` and
+`internal/gate/drift.go`; `internal/control` gathers their inputs. Each run is judged by the rules its
+own row carries, engine's defaults (`gate.Defaults`) filling the rest.
+
+- **Samples.** The coordinator stores a background sample of each host it
+  reads, so only while something is coordinated, under engine's name for
+  the host: a run row's `host` must be that name. The run row's `load1`,
+  `cpus` and `top` are its end sample; a run built from a summary has none.
+  On Linux, `ps` gives a process's CPU share over its lifetime, so `top`
+  can name long-lived processes.
+- **Load facts.** The baseline sample is the newest at or before the start,
+  within 90 seconds. The peak is the highest load per CPU of the background
+  samples inside the run and its end sample.
+- **Contended,** for each of: another stored run on the host, of any
+  repository, overlaps it; background samples are more than 100 seconds
+  apart from its baseline sample to its end, or inside it with no baseline
+  sample; the baseline load per CPU is at least 0.75, unless a quiet
+  run on the host at least as loaded ended within the load average's 90-second
+  lag before it; the peak reaches `load_per_cpu_ceiling`; or the peak is at
+  least 0.75 and above `peak_multiple` times the median peak of its baseline
+  runs, given enough of them: five, or `history_runs` if fewer.
+- **Unjudged:** no baseline sample and no contended reason. A run stored
+  with no baseline sample is marked `no_baseline` and never becomes quiet. **Quiet:** neither.
+- **Baseline runs:** the newest `history_runs` quiet, passing runs of its
+  repository and host that started before it, with the same lane set. `lanes`
+  counts only those lanes: the lane set keeps only them, and the run's
+  seconds become its longest counted lane's.
+- **Drift,** of a quiet, passing run only: the run, a counted lane or its
+  packages whose seconds, or its baseline's median, are at least 2 seconds;
+  measured by enough baseline runs; moved by `drift_percent` or more,
+  either way, and by more than three scaled median absolute deviations.
+  Tests are judged alike, and named only beside such drift. A run names
+  at most 40 drifts, then 10 tests.
+  A failed run is judged for contention only.
+
+Until it is sealed, a run is judged on every read, and its verdict may change
+as samples and runs arrive. A coordinator pass seals each run that ended more
+than five minutes ago, storing its load facts and judgement on it; deleting
+samples then changes nothing. After that, only a newly stored run that
+overlaps it can change it: to contended, with no drift. The `gate-submit`
+reply and the `gate-runs` read carry each run's `load`, `judgement`
+(`verdict`, `reasons`, `baseline_runs`, `drift`) and, once sealed, `sealed`.
+
 ## engine gate runs
 
 `engine gate runs <repo> [--json] [--limit <n>]` is the operator's read
@@ -132,5 +177,5 @@ deleted 90 days after their run was stored; every other row is kept.
 first, 300 unless `--limit` says (at most 500), each with its lane rows and
 total coverage. A reply holds at most 1 MiB of runs; the command says when
 older ones were left out. Without `--json` it prints a line a run: start, run, host,
-result, seconds, arrival, each lane's level, result and seconds, and each
-total coverage. The dashboard forwards neither op.
+result, verdict, seconds, arrival, each lane's level, result and seconds,
+each total coverage, and the drift. The dashboard forwards neither op.
