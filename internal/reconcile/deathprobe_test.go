@@ -110,3 +110,38 @@ func TestAHostWideLossTargetsItsLostItems(t *testing.T) {
 		t.Errorf("targets %v", got)
 	}
 }
+
+// A resume names a host only after that host's host-wide loss: on any
+// other incident the item is resumed, never its host.
+func TestOnlyAHostWideLossResumesAHost(t *testing.T) {
+	resume := decisionText(map[string]any{"action": "resume", "target": "host:devbox", "evidence": []string{"item:t2"}})
+	crash := control.Incident{ID: "i6", IncidentKey: control.IncidentKey{Class: "death", Cause: CauseCrash, Target: "t2", Generation: "a2"}, State: control.IncidentOpen}
+	v := view(plan("planned"), dead(2, "running", control.EndVanished, didCrash))
+	if _, err := v.CheckDecision(crash, autoPolicy(), v.Evidence(crash, autoPolicy(), EvidenceInput{}), resume); rejection(err) != recovery.WrongTarget {
+		t.Errorf("a crash's host resume: %v", err)
+	}
+	loss := control.Incident{ID: "i7", IncidentKey: control.IncidentKey{Class: "death", Cause: CauseHostLoss, Host: "devbox"}, State: control.IncidentOpen}
+	v = view(plan("planned"), dead(2, "running", control.EndVanished, lostAt))
+	d, err := v.CheckDecision(loss, autoPolicy(), v.Evidence(loss, autoPolicy(), EvidenceInput{}), resume)
+	if err != nil || d.Host != "devbox" || d.Item != "" {
+		t.Errorf("a loss's host resume: %+v, %v", d, err)
+	}
+}
+
+// A host-wide loss's View is one still holding an item lost there, so its
+// verification sees what waits in every plan.
+func TestAHostWideLossIsVerifiedOnThePlanStillWaiting(t *testing.T) {
+	done := view(plan("planned"), with(task(2, "running"), working()))
+	waiting := view(plan("planned"), dead(3, "running", control.EndVanished, lostAt))
+	waiting.Root.ID = "p9"
+	loss := control.Incident{IncidentKey: control.IncidentKey{Class: "death", Cause: CauseHostLoss, Host: "devbox"}}
+	if v, ok := RecoveryView([]View{done, waiting}, loss); !ok || v.Root.ID != "p9" {
+		t.Errorf("view of plan %s, %v", v.Root.ID, ok)
+	}
+	if v, ok := RecoveryView([]View{done}, loss); !ok || v.Root.ID != "p1" {
+		t.Errorf("with nothing waiting: view of plan %s, %v", v.Root.ID, ok)
+	}
+	if _, ok := RecoveryView(nil, loss); ok {
+		t.Error("a view with no views")
+	}
+}

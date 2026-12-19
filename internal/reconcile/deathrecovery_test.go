@@ -30,8 +30,8 @@ func early(at *control.Attempt)    { at.Early = true }
 func lostAt(at *control.Attempt)   { at.HostLost = true }
 
 // Only a death legacy would dispatch again at once waits on recovery, as
-// its own cause; a usage limit, a stop, the cap, a hold and a released
-// death do not.
+// its own cause; a usage limit, a stop, the cap and a hold do not. A
+// released death stays observed until it is dispatched, holding nothing.
 func TestADeathWaitsOnRecoveryAsItsCause(t *testing.T) {
 	cases := map[string]struct {
 		item Item
@@ -49,11 +49,6 @@ func TestADeathWaitsOnRecoveryAsItsCause(t *testing.T) {
 		"moved":           {dead(2, "running", control.EndMoved, nil), ""},
 		"running":         {with(task(2, "running"), working()), ""},
 		"held":            {func() Item { t := dead(2, "todo", control.EndEarlyDeath, early); t.Held = true; return t }(), ""},
-		"released already": {func() Item {
-			t := dead(2, "running", control.EndVanished, didCrash)
-			t.Revival.Action = "resume"
-			return t
-		}(), ""},
 	}
 	for name, c := range cases {
 		obs := DeathTrigger{}.Observe(view(plan("planned"), c.item))
@@ -68,6 +63,11 @@ func TestADeathWaitsOnRecoveryAsItsCause(t *testing.T) {
 		if got != "" && (obs[0].Target != "t2" || obs[0].Generation != "a2" || obs[0].Attempt != "a2" || !slices.Equal(obs[0].Holds, []string{"t2"})) {
 			t.Errorf("%s: keyed %+v", name, obs[0])
 		}
+	}
+	released := dead(2, "running", control.EndVanished, didCrash)
+	released.Revival.Action = "resume"
+	if obs := (DeathTrigger{}).Observe(view(plan("planned"), released)); len(obs) != 1 || len(obs[0].Holds) != 0 || obs[0].Generation != "a2" {
+		t.Errorf("a released death: %+v", obs)
 	}
 }
 

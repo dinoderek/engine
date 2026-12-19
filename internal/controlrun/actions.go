@@ -60,7 +60,8 @@ func (c *Coordinator) endAttempt(a reconcile.Action) error {
 	at, err := end(a.Attempt, a.Text, a.Tail)
 	if err == nil && at.Upgraded {
 		return c.notice(a.Item, "upgrade-death/"+at.ID, control.NoticeOf(control.NoticeSession, capital(a.Text)+" while engine upgrade ran.",
-			control.Paragraphs("No session should die from an upgrade, so this is an engine bug: report it, with the tail below. The death counts toward no limit, and the work resumes.",
+			control.Paragraphs("No session should die from an upgrade, so this is an engine bug: report it, with the tail below. The death counts toward no limit, and "+
+				c.nextAfterDeath(a.Item, at, "the work resumes", "the work")+".",
 				tails([]control.Attempt{at})), ""))
 	}
 	if err != nil || at.HostLost {
@@ -76,9 +77,9 @@ func (c *Coordinator) endAttempt(a reconcile.Action) error {
 	}
 	switch {
 	case at.Reason == control.EndVanished:
-		return c.session(a.Item, "vanished/"+at.ID, capital(a.Text)+"; "+c.nextAfterDeath(at, "the task stays resumable and is dispatched again as a resume", "the task")+".", "")
+		return c.session(a.Item, "vanished/"+at.ID, capital(a.Text)+"; "+c.nextAfterDeath(a.Item, at, "the task stays resumable and is dispatched again as a resume", "the task")+".", "")
 	case at.Reason == control.EndEarlyDeath:
-		return c.session(a.Item, "early/"+at.ID, capital(a.Text)+" before it claimed the task; "+c.nextAfterDeath(at, "the task is dispatched again once", "the task")+".", tails([]control.Attempt{at}))
+		return c.session(a.Item, "early/"+at.ID, capital(a.Text)+" before it claimed the task; "+c.nextAfterDeath(a.Item, at, "the task is dispatched again once", "the task")+".", tails([]control.Attempt{at}))
 	case at.Early:
 		return c.session(a.Item, "failed/"+at.ID, capital(a.Text)+" before it claimed the task, for the second time; the task failed.", tails(earlyAttempts(history)))
 	case at.Crashed:
@@ -348,12 +349,17 @@ func (c *Coordinator) stop(root string) error {
 	})
 }
 
-// nextAfterDeath says what follows at's end short of the cap: legacy, its
-// dispatch, or, for a crash or early death while the death class is not
-// legacy, that recovery chooses how what, the dead session's item, goes on.
-// A vanish after a stop is no death recovery sees.
-func (c *Coordinator) nextAfterDeath(at control.Attempt, legacy, what string) string {
-	if !at.Crashed && !at.Early || c.recoveryClass(string(recovery.Death)) == nil || c.RecoveryPolicy().Class(recovery.Death).Mode == recovery.Legacy {
+// nextAfterDeath says what follows item's death in at, short of the cap:
+// legacy, its dispatch, or, when recovery handles that death in its place,
+// that recovery chooses how what goes on. A vanish after a stop is no death
+// recovery sees, and a subject whose rounds are spent is left to legacy.
+func (c *Coordinator) nextAfterDeath(item string, at control.Attempt, legacy, what string) string {
+	if !at.Crashed && !at.Early && !at.Upgraded {
+		return legacy
+	}
+	k := control.IncidentKey{Class: string(recovery.Death), Cause: reconcile.DeathCause(at), Target: item, Generation: at.ID}
+	handled := false
+	if err := read(c.Service.Store, func(tx *control.Tx) error { handled = c.recovers(tx, k); return nil }); err != nil || !handled {
 		return legacy
 	}
 	return "recovery chooses how " + what + " goes on (engine recovery status)"

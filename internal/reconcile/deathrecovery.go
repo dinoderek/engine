@@ -42,14 +42,17 @@ type DeathTrigger struct{}
 // Class is death.
 func (DeathTrigger) Class() recovery.Class { return recovery.Death }
 
-// Observe is every death in v that waits on recovery: one incident per
-// dead item, and one per host-wide loss for every item lost there.
+// Observe is every death in v not yet followed by a dispatch: one
+// incident per dead item, and one per host-wide loss for every item lost
+// there. A death stays observed once recovery released its dispatch, so
+// its incident stays open until the dispatch happens, but only an
+// unreleased one is held.
 func (DeathTrigger) Observe(v View) []Observation {
 	var out []Observation
 	lost := map[string][]Item{}
 	var hosts []string
 	for _, t := range v.items() {
-		if !v.awaitsRevival(t) {
+		if !v.undispatched(t) {
 			continue
 		}
 		h := t.Current.Host
@@ -68,16 +71,20 @@ func (DeathTrigger) Observe(v View) []Observation {
 	return out
 }
 
-// awaitsRevival reports whether t's current attempt ended in a death its
-// next dispatch follows and recovery has not yet released: a task's that
-// legacy dispatches again (Vanished), or a planner's that wrote no task, on
-// its plan still approved; at no usage limit (the limit class's) and not
-// held. Only a crash, an early death, a host-wide loss or an upgrade death
-// is one: a session that ended vanished as coordination stopped is not.
-func (v View) awaitsRevival(t Item) bool {
+// awaitsRevival reports whether t's death waits on recovery: undispatched
+// and not yet released.
+func (v View) awaitsRevival(t Item) bool { return t.Revival.Action == "" && v.undispatched(t) }
+
+// undispatched reports whether t's current attempt ended in a death its
+// next dispatch follows: a task's that legacy dispatches again (Vanished),
+// or a planner's that wrote no task, on its plan still approved; at no
+// usage limit (the limit class's) and not held. Only a crash, an early
+// death, a host-wide loss or an upgrade death is one: a session that ended
+// vanished as coordination stopped is not.
+func (v View) undispatched(t Item) bool {
 	at := t.Current
 	switch {
-	case at.State != "ended" || at.Limited || t.Held || t.Revival.Action != "":
+	case at.State != "ended" || at.Limited || t.Held:
 		return false
 	case !died(at):
 		return false
@@ -87,9 +94,9 @@ func (v View) awaitsRevival(t Item) bool {
 	return t.Vanished && (at.Reason == control.EndVanished || at.Reason == control.EndEarlyDeath)
 }
 
-// deathCause is how t's current attempt died.
-func deathCause(t Item) string {
-	at := t.Current
+// DeathCause is how attempt at died, as the death class's incident names
+// it.
+func DeathCause(at control.Attempt) string {
 	switch {
 	case at.HostLost:
 		return CauseHostLoss
@@ -117,8 +124,17 @@ func (v View) deathObservation(t Item) Observation {
 	if len(near) > 0 {
 		summary += fmt.Sprintf("; within %s, %s died on the same host too", correlateWithin, strings.Join(near, ", "))
 	}
-	return Observation{IncidentKey: control.IncidentKey{Class: string(recovery.Death), Cause: deathCause(t), Target: t.ID, Generation: at.ID},
-		Attempt: at.ID, Run: at.RunID, Holds: []string{t.ID}, Evidence: control.RecoveryEvidence{Summary: summary, Refs: refs}}
+	return Observation{IncidentKey: control.IncidentKey{Class: string(recovery.Death), Cause: DeathCause(at), Target: t.ID, Generation: at.ID},
+		Attempt: at.ID, Run: at.RunID, Holds: v.held(t), Evidence: control.RecoveryEvidence{Summary: summary, Refs: refs}}
+}
+
+// held is t, as the dispatch an observation holds, while its death awaits
+// recovery; none once recovery released it.
+func (v View) held(t Item) []string {
+	if v.awaitsRevival(t) {
+		return []string{t.ID}
+	}
+	return nil
 }
 
 // deathWhat says how t's current attempt died and what its death counts
@@ -176,7 +192,7 @@ func (v View) lossObservation(h string, items []Item) Observation {
 	refs := []string{"host:" + h}
 	var holds []string
 	for _, t := range items {
-		refs, holds = append(refs, "item:"+t.ID), append(holds, t.ID)
+		refs, holds = append(refs, "item:"+t.ID), append(holds, v.held(t)...)
 	}
 	summary := fmt.Sprintf("host %s's tmux server was lost (settled %s), ending every session there; a loss counts toward no cap or strike",
 		h, orUnknown(gen))

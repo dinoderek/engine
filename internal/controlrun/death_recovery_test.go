@@ -275,3 +275,49 @@ func TestAPlannerDeathIsDiagnosedAndItsCapStillStopsCoordination(t *testing.T) {
 		t.Fatalf("the second planner death: %+v, coordinating %v", second, st.Items[plan.ID].Coordinating)
 	}
 }
+
+// An advised death whose task finds no free slot keeps its one incident
+// until the task is dispatched: no new diagnosis, recommendation or spent
+// round while it waits, and the dispatch follows once a slot frees.
+func TestAnAdvisedDeathWaitingForASlotIsDiagnosedOnce(t *testing.T) {
+	r := newDeathRig(t, recovery.Advise, true, answer{action: recovery.Resume, minutes: 20})
+	dead := r.die(t, r.task, "panic")
+	r.h.status.FreeSlots, r.h.status.FreeHeavySlots = 0, 0
+	for range 6 {
+		r.advance(30 * time.Second)
+		r.pass(t)
+	}
+	if next := r.currentOf(t, r.task.ID); next.ID != dead.ID {
+		t.Fatalf("dispatched with no free slot: %+v", next)
+	}
+	if notes := r.operatorNotes(t, "Recovery recommends resume on "+r.task.ID); len(notes) != 1 || len(r.s.read()) != 1 {
+		t.Fatalf("recommendations %q, diagnoses %d", notes, len(r.s.read()))
+	}
+	if inc := r.only(t); inc.State != control.IncidentOpen || r.budget(t, r.task.ID).Rounds != 1 {
+		t.Fatalf("incident %+v, budget %+v", inc, r.budget(t, r.task.ID))
+	}
+	r.h.status.FreeSlots, r.h.status.FreeHeavySlots = 1, 1
+	r.until(t, 3, "the task is dispatched once a slot frees", func() bool { return r.currentOf(t, r.task.ID).ID != dead.ID })
+	r.pass(t)
+	if inc := r.only(t); inc.State != control.IncidentClosed {
+		t.Errorf("the incident outlived the dispatch: %+v", inc)
+	}
+}
+
+// Once a task's rounds are spent, its next death is left to legacy, and
+// its notice says what legacy does next, not that recovery chooses.
+func TestADeathOnASpentSubjectIsToldAsLegacy(t *testing.T) {
+	r := newDeathRig(t, recovery.Auto, true, answer{action: recovery.Wait, minutes: 1})
+	r.policy(recovery.Settings{Mode: recovery.Auto, Limits: map[string]int{recovery.MaxDiagnoses: 1}})
+	first := r.die(t, r.task, "panic")
+	r.pass(t)
+	r.advance(2 * time.Minute)
+	r.until(t, 4, "legacy dispatches it after the escalation", func() bool { return r.currentOf(t, r.task.ID).ID != first.ID })
+	claim(t, r.c, r.task)
+	r.pass(t)
+	r.die(t, r.task, "panic again")
+	notes := taskNotices(r.c, r.task)
+	if last := notes[len(notes)-1]; !strings.Contains(last, "dispatched again as a resume") || strings.Contains(last, "recovery chooses") {
+		t.Errorf("the spent subject's death notice: %q", last)
+	}
+}
