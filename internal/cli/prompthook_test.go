@@ -55,6 +55,7 @@ func promptRun(t *testing.T) (dir, transcript, pub string, requests *[]control.R
 }
 
 func TestThePromptHookPostsTheOperatorsPaneAnswer(t *testing.T) {
+	t.Parallel()
 	dir, transcript, pub, requests := promptRun(t)
 	const answer = "Yes, drop the column."
 	line, _ := json.Marshal(map[string]any{"type": "user", "message": map[string]any{"role": "user", "content": answer}})
@@ -96,6 +97,7 @@ func TestThePromptHookPostsTheOperatorsPaneAnswer(t *testing.T) {
 }
 
 func TestThePromptHookFailsOpen(t *testing.T) {
+	t.Parallel()
 	dir, _, _, requests := promptRun(t)
 	var errs bytes.Buffer
 	env := Env{In: strings.NewReader("not json"), Out: &bytes.Buffer{}, Err: &errs, Home: t.TempDir(), Now: func() time.Time { return stateAt },

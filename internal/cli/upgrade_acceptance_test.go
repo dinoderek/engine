@@ -48,6 +48,7 @@ func wantRow(t *testing.T, out string, columns ...string) {
 // marketplace's version (the operator's Claude and Codex copies on the
 // caller included), every setup passed, and a line per host.
 func TestUpgradeBringsEveryHostToMainsHead(t *testing.T) {
+	t.Parallel()
 	f := newUpgradeFleet(t, "mac", "box", "lab")
 	f.withServer()
 	f.seed()
@@ -75,6 +76,7 @@ func TestUpgradeBringsEveryHostToMainsHead(t *testing.T) {
 // manager and a manager without a unit are refused at load, by engine
 // upgrade and engine serve alike, before either runs anything.
 func TestServicesTableLoadsAndBadTablesAreRefused(t *testing.T) {
+	t.Parallel()
 	f := newUpgradeFleet(t, "mac", "box", "lab")
 	f.withServer()
 	env, out, errOut := f.env("mac")
@@ -109,6 +111,7 @@ func TestServicesTableLoadsAndBadTablesAreRefused(t *testing.T) {
 // ran, the hosts upgraded and the unit started again; with the server
 // host's setup failing, the unit is still started.
 func TestUpgradeStopsBacksUpAndStartsTheServer(t *testing.T) {
+	t.Parallel()
 	f := newUpgradeFleet(t, "mac", "box", "lab")
 	f.withServer()
 	f.seed()
@@ -170,6 +173,7 @@ func TestUpgradeStopsBacksUpAndStartsTheServer(t *testing.T) {
 // upgrade runs through, leaves each task as it was, and marks its start and
 // end on the server.
 func TestUpgradeRunsWithTasksBusy(t *testing.T) {
+	t.Parallel()
 	f := newUpgradeFleet(t, "mac", "box", "lab")
 	f.withServer()
 	sd, plan := f.seed()
@@ -202,6 +206,7 @@ func TestUpgradeRunsWithTasksBusy(t *testing.T) {
 // A server host with no services table, and a server host that cannot be
 // reached each refuse, name the cause, and change nothing.
 func TestUpgradeRefusesBeforeChangingAnything(t *testing.T) {
+	t.Parallel()
 	noUnit := newUpgradeFleet(t, "mac", "box", "lab")
 	noUnit.hosts["box"].services = ""
 	down := newUpgradeFleet(t, "mac", "box", "lab")
@@ -228,6 +233,7 @@ func TestUpgradeRefusesBeforeChangingAnything(t *testing.T) {
 // An unreachable host and one whose setup stays open leave the rest
 // upgraded; the report lists what is open per host and the exit code is 1.
 func TestUpgradeFinishesTheRestPastAnUnreachableOrOpenHost(t *testing.T) {
+	t.Parallel()
 	f := newUpgradeFleet(t, "mac", "box", "lab", "nas")
 	f.withServer()
 	f.seed()
@@ -258,6 +264,7 @@ func TestUpgradeFinishesTheRestPastAnUnreachableOrOpenHost(t *testing.T) {
 // systemctl --user start, on that host or over ssh from another, and opens
 // no tmux window; a host with no services table still gets its tmux one.
 func TestServeStartsTheUnitAndOpensNoTmuxWindow(t *testing.T) {
+	t.Parallel()
 	for _, caller := range []string{"box", "mac"} {
 		f := newUpgradeFleet(t, "mac", "box")
 		f.up = false

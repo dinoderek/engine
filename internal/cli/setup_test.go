@@ -12,6 +12,7 @@ import (
 )
 
 func TestParseSetup(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		args []string
 		want string
@@ -94,6 +95,7 @@ func setupEnv(t *testing.T) (Env, *bytes.Buffer, *bytes.Buffer) {
 }
 
 func TestSetupCommandLine(t *testing.T) {
+	t.Parallel()
 	env, _, errOut := setupEnv(t)
 	if code := Run([]string{"setup", "--host", "devbox"}, env); code != 1 ||
 		!strings.Contains(errOut.String(), `engine setup: host "devbox" is not in hosts.toml; its machines are mac`) {
@@ -126,6 +128,7 @@ func TestSetupCommandLine(t *testing.T) {
 // A Mac whose gh cannot read its keychain token: setup exits 1 with the
 // command that moves the token to gh's config file.
 func TestSetupCommandLineFlagsAGhThatCannotSignIn(t *testing.T) {
+	t.Parallel()
 	env, out, _ := setupEnv(t)
 	answer := env.SSH
 	env.SSH = func(in io.Reader, o, e io.Writer, name string, args ...string) (int, error) {
@@ -146,6 +149,7 @@ func TestSetupCommandLineFlagsAGhThatCannotSignIn(t *testing.T) {
 // binary is missing, naming the binary: its preflight refuses before any
 // session starts. internal/start proves the same over ssh for another host.
 func TestSetupHostFailsAMissingHarnessBinary(t *testing.T) {
+	t.Parallel()
 	env, out, errOut := setupEnv(t)
 	code := Run([]string{"setup", "--host", "mac"}, env)
 	bin := filepath.Join(env.Home, "bin", "claude")

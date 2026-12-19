@@ -50,6 +50,7 @@ func unlaunchable(t *testing.T, h *opsHost) map[string]string {
 // takes a task again. Each dispatch update names its host, its harness and
 // the rule that picked the harness.
 func TestAMissingHarnessBinaryIsRedispatchedSkippedAndPlacedAgain(t *testing.T) {
+	t.Parallel()
 	f := newOpsFleet(t, "mac", "box")
 	f.pass() // readiness
 	// box, first by name, is the host placement would otherwise pick.

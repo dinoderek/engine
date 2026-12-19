@@ -25,6 +25,7 @@ import (
 // reaches neither the operator's inbox nor Telegram, as the coordinator
 // releases the merged task's session.
 func TestACleanupLeftoverStaysOnTheTasksThread(t *testing.T) {
+	t.Parallel()
 	f := newOpsFleet(t, "mac")
 	tg := newFakeTelegram(t)
 	loop := &telegram.Loop{Service: f.coord.Service, Bot: tg.bot(), Chat: operatorChat, Dashboard: dashboardURL, Logf: t.Logf}
@@ -92,6 +93,7 @@ func (n node) tags() string {
 // the detail folded in a closed Details and the next step as code; a
 // message written without parts renders as its body, as before.
 func TestTheDashboardShowsAMessagesParts(t *testing.T) {
+	t.Parallel()
 	nodePath, err := exec.LookPath("node")
 	if err != nil {
 		t.Skip("node is not installed")
@@ -207,6 +209,7 @@ func (m *mail) watchOutage() {
 // The watcher's down and back messages open with the same HTML header as
 // the server's own messages: icon, bold kind, host.
 func TestTheWatchersMessagesUseTheHTMLHeader(t *testing.T) {
+	t.Parallel()
 	m := newMail(t)
 	m.watchOutage()
 	sends := m.sends()
@@ -225,6 +228,7 @@ func TestTheWatchersMessagesUseTheHTMLHeader(t *testing.T) {
 // Every message the run sends and every edit it makes, by the server's
 // Telegram loop and by the watcher, disables link previews.
 func TestEveryTelegramSendAndEditDisablesLinkPreviews(t *testing.T) {
+	t.Parallel()
 	m := newMail(t)
 	stop := m.tg.loop(m.s.service, operatorChat, dashboardURL)
 	tapped := m.must("ask", m.task.ID, "Merge the docs pass?", "--choice", "Hold", "--choice", "Merge now", "--recommend", "1")[0]

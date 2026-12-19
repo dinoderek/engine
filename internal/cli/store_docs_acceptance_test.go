@@ -62,6 +62,7 @@ func items(text string) []string {
 // paragraph, list item or table row that names it names it for a Codex host,
 // the tests or the offline status check.
 func TestNoDocListsSQLite3AsAServerPrerequisite(t *testing.T) {
+	t.Parallel()
 	docs := persistentDocs(t)
 	if _, ok := docs["docs/operator-setup.md"]; !ok {
 		t.Fatalf("the docs were not found: %d files", len(docs))

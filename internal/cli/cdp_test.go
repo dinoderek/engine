@@ -412,6 +412,7 @@ func (b *browser) close() {
 
 // A call nobody answers fails once its own wait runs out, naming it.
 func TestABrowserCallFailsAfterItsWait(t *testing.T) {
+	t.Parallel()
 	r, w, err := os.Pipe()
 	if err != nil {
 		t.Fatal(err)

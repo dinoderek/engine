@@ -12,6 +12,7 @@ import (
 const request = `{"hook_event_name":"PermissionRequest","tool_name":"Read","tool_input":{"file_path":"/opt/x"}}`
 
 func TestPermissionHook(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	tests := []struct {
 		name   string

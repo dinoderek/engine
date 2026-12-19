@@ -58,6 +58,7 @@ type phone struct {
 // and one-tap answers, the dashboard on the tailnet with its writes guarded,
 // the inbox at a phone's size, and plan and task control with confirmations.
 func TestOperateEngineFromAPhone(t *testing.T) {
+	t.Parallel()
 	path, ok := findBrowser()
 	if !ok {
 		t.Skip("no Chromium-family browser is installed")

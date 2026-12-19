@@ -93,6 +93,7 @@ func engineJSON(t *testing.T, s *controlStack, args ...string) control.Response 
 }
 
 func TestPlanShowAndPsShowPlanDeliveryAndLeaveTaskDeliveryAsItWas(t *testing.T) {
+	t.Parallel()
 	s := newControlStack(t, "devbox")
 	w := seedDelivery(t, s)
 	p := engineJSON(t, s, "plan", "show", w.plan.ID).Item.Progress
@@ -145,6 +146,7 @@ func engineRaw(t *testing.T, s *controlStack, args ...string) string {
 // and validation on its plan pane, in light and dark, readable and in the
 // fonts their roles allow; a task-delivery plan's pane has none.
 func TestTheDashboardShowsPlanDeliveryAsTheCLIDoes(t *testing.T) {
+	t.Parallel()
 	path, ok := findBrowser()
 	if !ok {
 		t.Skip("no Chromium-family browser is installed")

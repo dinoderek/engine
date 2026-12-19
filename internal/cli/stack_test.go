@@ -175,6 +175,48 @@ func (s *controlStack) start() {
 	}()
 }
 
+// closeStore closes the store at path and waits until its lock is free, as
+// a stopped server's is. A process a parallel test forked holds every
+// descriptor, the lock's too, until it execs, so a reopen straight after
+// Close could find the database still owned. The probe holds syscall.ForkLock
+// while its own descriptor is open, so no fork copies it.
+func closeStore(t *testing.T, store *control.Store, path string) {
+	t.Helper()
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	awaitUnlocked(t, path)
+}
+
+// awaitUnlocked polls, against a deadline, until nothing holds the lock of
+// the closed database at path.
+func awaitUnlocked(t *testing.T, path string) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for !lockFree(t, path+".lock") {
+		if time.Now().After(deadline) {
+			t.Fatalf("%s stayed locked after the store closed", path)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+// lockFree reports whether nothing holds the database lock at path.
+func lockFree(t *testing.T, path string) bool {
+	t.Helper()
+	syscall.ForkLock.RLock()
+	defer syscall.ForkLock.RUnlock()
+	f, err := os.OpenFile(path, os.O_RDWR, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = f.Close() }()
+	if syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) != nil {
+		return false
+	}
+	return syscall.Flock(int(f.Fd()), syscall.LOCK_UN) == nil
+}
+
 // stop takes the control server down: its port refuses connections and the
 // observer's cache is gone with the process.
 func (s *controlStack) stop() {
@@ -184,9 +226,7 @@ func (s *controlStack) stop() {
 	}
 	<-s.served
 	s.obs.Settle()
-	if err := s.service.Store.Close(); err != nil {
-		s.t.Fatal(err)
-	}
+	closeStore(s.t, s.service.Store, s.db)
 	s.server = nil
 }
 

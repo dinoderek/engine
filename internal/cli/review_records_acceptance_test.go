@@ -24,6 +24,7 @@ import (
 // the round that followed it and why, and the task's delivery audit holds
 // its final validated head and its outcome.
 func TestEveryReviewRoundIsOneRecordWithItsFindingsDispositionsFollowUpAndOutcome(t *testing.T) {
+	t.Parallel()
 	f := newOpsFleet(t, "mac", "box")
 	r := reviewAndMerge(f)
 	attempt := f.attempts(r.task.ID)[0].ID
@@ -133,6 +134,7 @@ func wantOutcome(t *testing.T, r *reviewedRun, audits []control.ReviewAudit, app
 // flagged uncovered. Every request was served, and the metrics count each
 // flag.
 func TestDeliveredHeadsAreAuditedAndFlaggedWithoutBlockingAnyRequest(t *testing.T) {
+	t.Parallel()
 	sc := newScenario(t)
 	sc.passes(2)
 	main := sc.originAt("main")
