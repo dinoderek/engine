@@ -28,10 +28,9 @@ a fake would assume the behaviour under test.
   `t.TempDir()`.
 - **Skip only for a missing tool;** CI never skips. A tmux test never
   touches the default server or runs `caffeinate`.
-- **Race detector where it can find something:** the `race` lane runs the
-  suite under `-race` nightly on CI, and on a host once on an approved diff
-  that touches concurrent code: a `go` statement, `sync` or `sync/atomic`,
-  or an HTTP handler, in a non-test file.
+- **Race detector where it can find something:** the `race` lane runs
+  every package under `-race` nightly on CI; on a host, `./dev test for
+  --diff` adds it on a change to concurrent code (`change-gates.md`).
 - **No sleeps or wall-clock assertions.** Test durations by rendering a fixed
   value. A real-process test may poll, against a deadline, for another
   process's effect; it never asserts on a duration. One exception: the store's
