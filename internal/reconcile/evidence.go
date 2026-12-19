@@ -34,7 +34,7 @@ func (v View) Evidence(inc control.Incident, p recovery.Policy, in EvidenceInput
 	targets := v.recoveryTargets(inc)
 	b := recovery.Bundle{
 		Prompt: recovery.PromptVersion, Now: v.Now, Class: class, Mode: p.Class(class).Mode,
-		Allowed: p.Class(class).Actions, Targets: targets, Probes: recovery.Probes(class),
+		Allowed: allowed(inc, p), Targets: targets, Probes: recovery.Probes(class),
 		MaxWaitMinutes: p.Limit(recovery.MaxWaitMinutes), Incident: incidentEv(inc),
 	}
 	if in.Budget != nil {
@@ -82,6 +82,18 @@ func (v View) Evidence(inc control.Incident, p recovery.Policy, in EvidenceInput
 		b.Results = append(b.Results, r)
 	}
 	return b.Bounded()
+}
+
+// allowed are the actions a decision on inc may take under policy p: the
+// class's, less each it takes once per incident that inc has recorded
+// other than as a proposal, so a second is rejected as not permitted.
+func allowed(inc control.Incident, p recovery.Policy) []recovery.Action {
+	class := recovery.Class(inc.Class)
+	return slices.DeleteFunc(slices.Clone(p.Class(class).Actions), func(a recovery.Action) bool {
+		return recovery.OncePerIncident(class, a) && slices.ContainsFunc(inc.Actions, func(r control.RecoveryAction) bool {
+			return r.Action == string(a) && r.Status != control.ActionProposed
+		})
+	})
 }
 
 // recoveryTargets are what a decision on inc may act on, from the records

@@ -1,7 +1,7 @@
 # Server roles
 
-The server roles' mechanics. The session's environment supplies the endpoint,
-credential file and attempt ID (`ENGINE_SERVER_URL`,
+The session supplies the server endpoint, credential file and attempt ID
+(`ENGINE_SERVER_URL`,
 `ENGINE_SERVER_TOKEN_FILE`, `ENGINE_ATTEMPT_ID`).
 
 ## Read and write
@@ -10,14 +10,14 @@ credential file and attempt ID (`ENGINE_SERVER_URL`,
   and `engine updates <id> [--after <sequence>]`. Updates
   carry monotonic sequences; keep a read cursor. Follow a task to its plan and
   repo.
-- A body is the agreed text: a plan's requirements and design, or a task's
-  card. Dependencies, capabilities, harness and tier are JSON fields.
+- Bodies hold agreed requirements and design or task cards. Dependencies,
+  capabilities, harness and tier are JSON fields.
 - `engine task state <id> --version <n> --state <state> [--pr <url>]` changes
   state; plans use `engine plan state`.
-- `engine tell <id> <text>` posts a message on your task or its plan, and
-  wakes the sessions waiting on it. `engine ask <id> <lead> --why <text>` asks the operator,
-  on your task or its plan, and holds your task in `needs-human`.
-  `tell --operator` sends the operator's inbox a message that needs no answer.
+- `engine tell <id> <text>` posts to your task or plan and wakes waiting
+  sessions. `engine ask <id> <lead> --why <text>` asks the operator there,
+  holding your task in `needs-human`. `tell --operator` notifies the inbox
+  without requiring an answer.
 
 ## Planner
 
@@ -44,18 +44,16 @@ Follow the `build` skill, hands-off, with these changes replacing its merge step
   parent plan's `delivery` is `plan`, read [the delivery workflow](delivery.md)
   before working. It supersedes the task PR, refresh and merge steps below.
 - **Step 1.** The server opened the task's worktree: work there, create none.
-- **Step 2.** Also read the parent plan, `engine updates` for the task and the
-  plan, and the card's and plan's `## Overrides`. A dependency not `done` is a
-  **Drift** hard stop.
+- **Step 2.** Read the parent plan, task and plan updates, and both
+  `## Overrides` sections. A dependency not `done` is a **Drift** hard stop.
 - **Updates are the inbox.** Read them before you change code, the PR, the merge request, and when resuming.
 - **Step 8.** Omit issue-closing directives. Put `low` notes (`build`,
   "Decisions") and the digest in the template's rulings section if it has one.
   Then set the task `in-review` with its PR URL.
 - **Reviewer verdicts.** Post every reviewer verdict, APPROVED or not, with
-  `engine tell <task>`, and list each round in the PR body. With an
-  APPROVED verdict, also post what `build` step 6 records for its optional
-  findings, then the final validated head: the head every later request
-  names.
+  `engine tell <task>`, and list each round in the PR body. On APPROVED, post
+  the optional-finding record from `build` step 6 and the final validated head
+  for all later requests.
 - **Step 10: the merge request.** The coordinator's merge queue orders merges;
   you never merge or wait for a lock. Once the PR is `in-review`, reviewed and
   pushed:
@@ -99,9 +97,9 @@ Follow the `build` skill, hands-off, with these changes replacing its merge step
   from where you were.
 - **Step 11.** On `merged`, above.
 
-A server outage blocks the merge request: keep your work and wait. Never
-bypass gates or the queue. A command retries for 90 seconds by itself; a write that
-still failed names its request key, so rerun it with `--request-key <key>`.
+During a server outage, keep your work and wait for the queue. Never bypass
+gates or the queue. Commands retry for 90 seconds. If a write still fails,
+retry with its reported `--request-key <key>`.
 
 ## Rulings
 

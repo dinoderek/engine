@@ -172,7 +172,7 @@ func TestHostPassAndUpgradeRecordsRoundTripThroughTheStore(t *testing.T) {
 	}
 }
 
-func TestUpdateQueriesFindAuthorsAndTheNewestOfAKind(t *testing.T) {
+func TestUpdateQueriesFindAuthorsTheirNewestAndTheNewestOfAKind(t *testing.T) {
 	s := service(t)
 	err := s.Store.Write(bg, func(tx *Tx) error {
 		tx.AppendUpdate(Actor{Name: "a1"}, Request{ID: "t1"}, "say", "one", at0)
@@ -188,6 +188,11 @@ func TestUpdateQueriesFindAuthorsAndTheNewestOfAKind(t *testing.T) {
 		for author, want := range map[string]bool{"a1": true, "a2": true, "a3": true, "a4": false, "": false} {
 			if got := tx.Wrote(author); got != want {
 				t.Errorf("Wrote(%q) = %v, want %v", author, got, want)
+			}
+		}
+		for author, want := range map[string]int{"a1": 4, "a2": 2, "a4": 0} {
+			if got := tx.NewestBy(author); got != want {
+				t.Errorf("NewestBy(%q) = %d, want %d", author, got, want)
 			}
 		}
 		if u, ok := tx.LatestUpdate("t1", "merged"); !ok || u.Body != "newest" {

@@ -19,15 +19,12 @@ Two programs share one Go module:
 
 ## Layers and import rules
 
-`scripts/import-rules.tsv` is the source; the `imports` lane enforces it on
-non-test imports. The reasons:
+`imports` enforces `scripts/import-rules.tsv` on non-test imports.
 
-- **Product never imports tooling, and tooling never imports product:** the
-  gates cannot depend on the code they check, and `engine` ships nothing from
-  `devtools/`.
-- **Each package may import only what its rule lists.** Leaf packages import
-  no first-party code; a command package composes them. A new package adds
-  its rule in the same PR.
+- **Product and tooling cannot import each other.** Gates stay independent
+  of code they check, and `engine` ships nothing from `devtools/`.
+- **Packages use only listed imports.** Command packages compose leaves
+  that import no first-party code. Add each new package's rule alongside it.
 
 ## Decisions new code must respect
 
@@ -35,9 +32,9 @@ non-test imports. The reasons:
 - **External tools use injectable CLI runners**; the
   server exposes a versioned HTTP API. Control storage uses `database/sql` with
   `modernc.org/sqlite`, in process.
-- **Coordination derives decisions from authoritative records and host
-  observations.** The server persists intent and execution identities.
-  Coordinators never edit code; the server's coordinator merges its tasks.
+- **Coordination derives decisions from records and host observations.**
+  The server persists intent and execution identities. Its coordinator
+  merges tasks and never edits code.
 - **Records are reached only through `Store.Read` and `Store.Write`**, by the
   typed accessors of their `Tx`, each scoped accessor one indexed query; SQL never leaves
   `internal/control`.

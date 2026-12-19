@@ -140,8 +140,10 @@ func (c *Coordinator) carriedOut(key string) bool {
 
 // verify checks an applied action's success signal. Met, the action is
 // verified, the class and subject's budget resets on the progress, and the
-// incident closes as recovered. Unmet by its next check, it failed, and
-// the next pass reassesses.
+// incident closes as recovered. A once-per-incident action, a wake, is a
+// nudge: its success closes the incident but resets no budget, so a subject
+// nudged again and again still spends it and escalates. Unmet by its next
+// check, it failed, and the next pass reassesses.
 func (c *Coordinator) verify(s incidentStep, a control.RecoveryAction) {
 	inc := s.inc
 	met, found := s.rc.Verified(s.v, inc, a)
@@ -152,6 +154,10 @@ func (c *Coordinator) verify(s incidentStep, a control.RecoveryAction) {
 	switch {
 	case met:
 		if !c.settled(inc, a, true, found) {
+			return
+		}
+		if recovery.OncePerIncident(recovery.Class(inc.Class), recovery.Action(a.Action)) {
+			c.closeIncident(inc, clip("recovered: "+found))
 			return
 		}
 		if _, err := c.incident("incident-progress", "", "recovery/"+a.Key+"/progress", control.IncidentRequest{

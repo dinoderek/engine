@@ -36,6 +36,9 @@ missing from `hosts.toml` is always refused.
 
 ## session
 
+Outside legacy, the session class handles all but the failed wake
+(`recovery-classes.md`, "Session").
+
 - **Unclaimed** (`ClaimWait` 5m): one notice, nothing stopped.
 - **Waiting for input** (`StallWait` 10m): one notice per wait, naming a
   denied permission, a sign-in or a dialog; never at a hard stop or on the
@@ -47,7 +50,7 @@ missing from `hosts.toml` is always refused.
 ## death
 
 Outside legacy, the death class handles the deaths below that legacy
-dispatches again (`recovery-classes.md`, "Death").
+dispatches again (`recovery-deaths.md`).
 
 - **Claimed crash:** resumed on its branch with a notice; at `DeathCap` (3)
   in a row the task fails.

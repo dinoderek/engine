@@ -1,6 +1,6 @@
 # Recovery classes
 
-> **Owns:** what each recovery class observes and does: recovery's restart, move and hold, and the merge, dispatch, host, limit, death and server classes. **Not here:** the policy, incidents, budgets and loop that run them (`recovery-policy.md`), their decision points and legacy handling (`recovery-inventory.md`), a diagnosis's evidence (`recovery-diagnosis.md`).
+> **Owns:** what each recovery class observes and does: recovery's restart, move and hold, and the merge, dispatch, session, host, limit and server classes. **Not here:** the death class (`recovery-deaths.md`), the policy, incidents, budgets and loop that run them (`recovery-policy.md`), their decision points and legacy handling (`recovery-inventory.md`), a diagnosis's evidence (`recovery-diagnosis.md`).
 
 ## Restart, move and hold
 
@@ -30,7 +30,7 @@ transition under the action's key, verified by `View.Replaced`.
   marked as recovery's; only the operator's resume lifts it.
 - A `moved` ending neither counts toward `DeathCap` nor resets it.
 - After a death, the death class's resume, restart and move instead
-  release the item's waiting dispatch ("Death").
+  release the item's waiting dispatch (`recovery-deaths.md`).
 
 ## Merge
 
@@ -79,6 +79,28 @@ attempt reconcile`'s rule, on the pass's read and a fresh one. Neither
 touches a planner's or one an operator's stop or move is ending; an
 unknown outcome never starts a second worker. Only the item's start
 verifies either.
+
+## Session
+
+The session class (`internal/controlrun/session_class.go`) keys one
+incident per cause, item and attempt, on the legacy rules' own terms
+(`recovery-inventory.md`, "session"): `session-unclaimed`,
+`session-stalled` and `session-quiet`, a planner's stall and quiet too.
+Meanwhile its stall or quiet notice waits.
+
+A session held at a dialog, waiting after a permission denial or with
+its harness signed out goes to the operator at once, even under its
+host's fleet incident, with no diagnosis,
+naming what holds it; the legacy notice then follows. `wake` posts the
+coordinator's message on the item, which the inbox points the idle
+session at. The applier refuses it, whatever the decision, unless the
+pass shows the session idle, at no dialog, denial, sign-in, hard stop,
+question, merge or cleanup. An incident wakes once: after that its
+bundles no longer allow `wake`, so a second is rejected and escalates.
+An update its attempt writes after the wake, the session's or pane input
+typed into it, verifies it, or an unclaimed session's claim; transcript
+activity, which the typed pointer moves, does not.
+`restart` and `move` are the transitions above.
 
 ## Host
 
@@ -136,31 +158,6 @@ subscription billing, and keyed tasks keep their key and harness.
 The old writer is released and branch continuity checked through the
 replacement transition. Recovery verifies a live session that clears
 its limit or a replacement that claims work and runs clear of the limit.
-
-## Death
-
-The death class (`internal/controlrun/death_recovery.go`) handles a
-claimed crash before the cap, an early death, an out-of-memory or upgrade
-death and a planner's first early death, once legacy has recorded it: one
-incident per attempt, or per host and loss. The incident holds the item's
-next dispatch, its slot left to others, until a decision releases it:
-`resume` as legacy places it (for a loss, every item lost there, never one
-alone), `restart` on the dead session's host and harness, `move` to
-another host, after an out-of-memory kill the one with the most available
-memory. `wait` backs off; `hold` holds a task as recovery's, settling the
-death for the operator's resume. A death in a host event the host class
-handles is left to legacy, under the host's pause, unless it still waits
-once that incident escalates or closes. Advise releases the dispatch once
-a round ends and never pins placement. Released, the incident holds
-nothing and starts no round. The death's notice says recovery chooses, or
-in advise that it waits for its advice; an upgrade death keeps its
-engine-bug notice. A release is verified when a newer execution claims the
-work, on the dead host for a restart and off it for a move; a loss's
-resume when nothing lost there still waits. It fails if that execution
-ends unclaimed, once the host class handles the dead host, or still
-waiting for a slot at its next check. Crashes in a row, the cap, a second
-early death and a planner's stop count as in legacy across replacements,
-and are never diagnosed.
 
 ## Server
 
