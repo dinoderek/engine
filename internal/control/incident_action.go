@@ -86,10 +86,10 @@ func hold(tx *Tx, inc *Incident, a RecoveryAction, limit *int) error {
 // attempt's, or the target itself when it is no item, and when that host was
 // paused.
 func seen(tx *Tx, inc Incident, target string) ActionSeen {
-	out := ActionSeen{Host: target}
+	out := ActionSeen{Host: target, Update: tx.NewestUpdate()}
 	if item, ok := tx.Item(target); ok {
 		at := tx.attempt(item.Attempt)
-		out.Version, out.Attempt, out.Run, out.Update = item.Version, item.Attempt, at.RunID, tx.NewestUpdate()
+		out.Version, out.Attempt, out.Run = item.Version, item.Attempt, at.RunID
 		out.Host = cmp.Or(inc.Host, at.Host)
 		out.PlanStopped = planStopped(tx, item)
 	}
