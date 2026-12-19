@@ -1,0 +1,319 @@
+package reconcile
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/dinoderek/engine/internal/control"
+	"github.com/dinoderek/engine/internal/recovery"
+)
+
+// The death class's incident causes: how a session died, as its ended
+// attempt records it. Outside legacy, recovery chooses what follows each
+// in place of the dispatch that otherwise follows at once.
+const (
+	// CauseEarlyDeath is a session that died before claiming its task, the
+	// first time, or a planner that died without writing a task.
+	CauseEarlyDeath = "early-death"
+	// CauseCrash is a session that died after claiming its task, short of
+	// control.DeathCap in a row.
+	CauseCrash = "crash"
+	// CauseOOM is either of those killed by the kernel's OOM killer.
+	CauseOOM = "oom"
+	// CauseUpgrade is a session that died while engine upgrade ran.
+	CauseUpgrade = "upgrade"
+	// CauseHostLoss is a host-wide loss: one incident per host and loss,
+	// for every session lost there.
+	CauseHostLoss = "host-loss"
+)
+
+// correlateWithin is how close in time another death on the same host is
+// told to the diagnosis as a related event.
+const correlateWithin = 10 * time.Minute
+
+// DeathTrigger is the death class's detection: an item whose current
+// attempt ended in a death that legacy dispatches again at once, until
+// recovery releases that dispatch (Item.Revival). A death that failed its
+// task or stopped its plan's coordination is the cap's, never recovery's.
+type DeathTrigger struct{}
+
+// Class is death.
+func (DeathTrigger) Class() recovery.Class { return recovery.Death }
+
+// Observe is every death in v that waits on recovery: one incident per
+// dead item, and one per host-wide loss for every item lost there.
+func (DeathTrigger) Observe(v View) []Observation {
+	var out []Observation
+	lost := map[string][]Item{}
+	var hosts []string
+	for _, t := range v.items() {
+		if !v.awaitsRevival(t) {
+			continue
+		}
+		h := t.Current.Host
+		if !t.Current.HostLost {
+			out = append(out, v.deathObservation(t))
+			continue
+		}
+		if _, ok := lost[h]; !ok {
+			hosts = append(hosts, h)
+		}
+		lost[h] = append(lost[h], t)
+	}
+	for _, h := range hosts {
+		out = append(out, v.lossObservation(h, lost[h]))
+	}
+	return out
+}
+
+// awaitsRevival reports whether t's current attempt ended in a death its
+// next dispatch follows and recovery has not yet released: a task's that
+// legacy dispatches again (Vanished), or a planner's that wrote no task, on
+// its plan still approved; at no usage limit (the limit class's) and not
+// held. Only a crash, an early death, a host-wide loss or an upgrade death
+// is one: a session that ended vanished as coordination stopped is not.
+func (v View) awaitsRevival(t Item) bool {
+	at := t.Current
+	switch {
+	case at.State != "ended" || at.Limited || t.Held || t.Revival.Action != "":
+		return false
+	case !died(at):
+		return false
+	case t.Kind == "plan":
+		return t.ID == v.Root.ID && t.State == "approved" && len(v.Tasks) == 0 && at.Reason == control.EndEarlyDeath
+	}
+	return t.Vanished && (at.Reason == control.EndVanished || at.Reason == control.EndEarlyDeath)
+}
+
+// deathCause is how t's current attempt died.
+func deathCause(t Item) string {
+	at := t.Current
+	switch {
+	case at.HostLost:
+		return CauseHostLoss
+	case at.Upgraded:
+		return CauseUpgrade
+	case at.OOM:
+		return CauseOOM
+	case at.Crashed:
+		return CauseCrash
+	}
+	return CauseEarlyDeath
+}
+
+// deathObservation is the incident of t's death, keyed by its attempt.
+// Its summary and references are the attempt's record and the deaths near
+// it on its host, so only another such death is new evidence.
+func (v View) deathObservation(t Item) Observation {
+	at := t.Current
+	refs := []string{"item:" + t.ID, "attempt:" + at.ID}
+	near := v.nearDeaths(t)
+	for _, o := range near {
+		refs = append(refs, "item:"+o)
+	}
+	summary := fmt.Sprintf("%s's session %s on host %s (%s) %s", t.ID, at.ID, at.Host, at.Harness, deathWhat(t))
+	if len(near) > 0 {
+		summary += fmt.Sprintf("; within %s, %s died on the same host too", correlateWithin, strings.Join(near, ", "))
+	}
+	return Observation{IncidentKey: control.IncidentKey{Class: string(recovery.Death), Cause: deathCause(t), Target: t.ID, Generation: at.ID},
+		Attempt: at.ID, Run: at.RunID, Holds: []string{t.ID}, Evidence: control.RecoveryEvidence{Summary: summary, Refs: refs}}
+}
+
+// deathWhat says how t's current attempt died and what its death counts
+// toward.
+func deathWhat(t Item) string {
+	at := t.Current
+	what := "died"
+	if at.OOM {
+		what = "was killed for running out of memory"
+		if at.MemoryPeak > 0 {
+			what += " (memory peak " + control.MemorySize(at.MemoryPeak) + ")"
+		}
+	}
+	switch {
+	case at.Upgraded:
+		return what + " while engine upgrade ran, which counts toward no cap: an engine bug"
+	case at.Crashed:
+		return fmt.Sprintf("%s after claiming its work: crash %d in a row; %d in a row fail it", what, t.Crashes, control.DeathCap)
+	case t.Kind == "plan":
+		return what + " before writing any task; a second such death stops the plan's coordination"
+	}
+	return what + " before claiming its task; a second such death fails it"
+}
+
+// nearDeaths are the other items of v whose sessions died on t's host
+// within correlateWithin of t's.
+func (v View) nearDeaths(t Item) []string {
+	at := t.Current
+	var out []string
+	for _, o := range v.items() {
+		oa := o.Current
+		if o.ID == t.ID || oa.State != "ended" || oa.Host != at.Host || !died(oa) {
+			continue
+		}
+		if d := oa.Ended.Sub(at.Ended); d < correlateWithin && d > -correlateWithin {
+			out = append(out, o.ID)
+		}
+	}
+	return out
+}
+
+// lossObservation is host h's host-wide loss, one incident for every item
+// of every view lost there, keyed by when the loss was settled. Its
+// summary is the same in every view, and its references name this view's
+// lost items.
+func (v View) lossObservation(h string, items []Item) Observation {
+	var lostAt time.Time
+	if hl, ok := v.Fleet.Host(h); ok {
+		lostAt = hl.LostAt
+	}
+	gen := ""
+	if !lostAt.IsZero() {
+		gen = lostAt.UTC().Format(time.RFC3339)
+	}
+	refs := []string{"host:" + h}
+	var holds []string
+	for _, t := range items {
+		refs, holds = append(refs, "item:"+t.ID), append(holds, t.ID)
+	}
+	summary := fmt.Sprintf("host %s's tmux server was lost (settled %s), ending every session there; a loss counts toward no cap or strike",
+		h, orUnknown(gen))
+	return Observation{IncidentKey: control.IncidentKey{Class: string(recovery.Death), Cause: CauseHostLoss, Host: h, Generation: gen},
+		Holds: holds, Evidence: control.RecoveryEvidence{Summary: summary, Refs: refs}}
+}
+
+func orUnknown(s string) string {
+	if s == "" {
+		return "at an unknown time"
+	}
+	return "at " + s
+}
+
+// Replaces is the dispatch of an item the incident holds: recovery
+// chooses what follows its death instead.
+func (DeathTrigger) Replaces(o Observation, a Action) bool {
+	return a.Kind == Dispatch && slices.Contains(o.Holds, a.Item)
+}
+
+// Verified reports whether action a of incident inc met its success
+// signal in v. A hold holds the item. A host's resume has every item lost
+// there dispatched again. An item's resume, restart or move has a newer
+// execution of the item that claimed its work, on the dead one's host for
+// a restart and elsewhere for a move: progress resets the budget, so a
+// replacement dying before it claims never counts.
+func (DeathTrigger) Verified(v View, inc control.Incident, a control.RecoveryAction) (bool, string) {
+	act := recovery.Action(a.Action)
+	if act == recovery.Hold {
+		return v.Replaced(a.Target, a)
+	}
+	if inc.Target == "" && a.Target == inc.Host {
+		if left := v.lostOn(inc.Host); len(left) > 0 {
+			return false, fmt.Sprintf("%s still wait to be dispatched again", strings.Join(left, ", "))
+		}
+		return true, "every item lost on host " + inc.Host + " was dispatched again"
+	}
+	it, ok := v.recoveryItem(a.Target)
+	at := it.Current
+	switch {
+	case !ok:
+		return false, a.Target + " is no longer in the plan"
+	case control.Number(at.ID) <= control.Number(a.Seen.Attempt):
+		return false, a.Target + " has not been dispatched again yet"
+	case act == recovery.Restart && at.Host != a.Seen.Host, act == recovery.Move && at.Host == a.Seen.Host:
+		return false, fmt.Sprintf("%s runs again as %s, but on host %s", a.Target, at.ID, at.Host)
+	case !it.Claimed:
+		return false, fmt.Sprintf("%s runs again as %s on host %s, but has not claimed its work", a.Target, at.ID, at.Host)
+	}
+	return true, fmt.Sprintf("%s runs again as %s on host %s and claimed its work", a.Target, at.ID, at.Host)
+}
+
+// lostOn are the items of v lost on host h whose dispatch has not
+// followed: their current attempt is still the one the loss ended.
+func (v View) lostOn(h string) []string {
+	var out []string
+	for _, t := range v.items() {
+		at := t.Current
+		if at.HostLost && at.Host == h && at.State == "ended" && !t.Held && (t.Vanished || t.Kind == "plan" && at.Reason == control.EndEarlyDeath) {
+			out = append(out, t.ID)
+		}
+	}
+	return out
+}
+
+// Recheck refuses a decision whose death no longer waits on recovery: a
+// host's resume, but for a host-wide loss with an item still lost there; an
+// item's action, once it is dispatched again, held or released; and a
+// planner's hold, as only a task is held.
+func (DeathTrigger) Recheck(v View, d Decision) string {
+	if d.Target.Kind == recovery.HostTarget {
+		switch {
+		case d.Action != recovery.Resume:
+			return ""
+		case d.Cause != CauseHostLoss:
+			return fmt.Sprintf("only a host-wide loss resumes host %s", d.Host)
+		case !slices.ContainsFunc(v.items(), func(t Item) bool {
+			return v.awaitsRevival(t) && t.Current.HostLost && t.Current.Host == d.Host
+		}):
+			return fmt.Sprintf("no item lost on host %s waits on recovery", d.Host)
+		}
+		return ""
+	}
+	it, ok := v.recoveryItem(d.Item)
+	switch {
+	case !ok || d.Item == "":
+		return ""
+	case it.Kind == "plan" && d.Action == recovery.Hold:
+		return fmt.Sprintf("%s is a plan: only a task is held", d.Item)
+	case !v.awaitsRevival(it):
+		return fmt.Sprintf("%s no longer waits on recovery after its death", d.Item)
+	}
+	return ""
+}
+
+// Revival is the action among incidents, the open ones, that releases
+// t's next dispatch after its current attempt's death: the newest one
+// about that death, on t or, in a host-wide loss, on its host, that was
+// applied or verified (a resume, restart or move) or proposed in advise
+// mode (any). Zero when none does.
+func Revival(t Item, incidents []control.Incident) control.RecoveryAction {
+	at := t.Current
+	for _, inc := range incidents {
+		if inc.Class != string(recovery.Death) || !deathOf(inc, t) {
+			continue
+		}
+		for i := len(inc.Actions) - 1; i >= 0; i-- {
+			a := inc.Actions[i]
+			if releases(a) && (a.Target == t.ID || inc.Target == "" && a.Target == at.Host) {
+				return a
+			}
+		}
+	}
+	return control.RecoveryAction{}
+}
+
+// deathOf reports whether incident inc is about the death of t's current
+// attempt: keyed by it, or the host-wide loss of its host.
+func deathOf(inc control.Incident, t Item) bool {
+	at := t.Current
+	if inc.Target != "" {
+		return inc.Target == t.ID && inc.Generation == at.ID
+	}
+	return inc.Cause == CauseHostLoss && at.HostLost && inc.Host == at.Host
+}
+
+// releases reports whether action a releases its target's next dispatch.
+func releases(a control.RecoveryAction) bool {
+	switch a.Status {
+	case control.ActionProposed:
+		return true
+	case control.ActionApplied, control.ActionVerified:
+		return slices.Contains([]recovery.Action{recovery.Resume, recovery.Restart, recovery.Move}, recovery.Action(a.Action))
+	}
+	return false
+}
+
+// died is whether at ended in a death legacy dispatches again after: a
+// crash, an early death, a host-wide loss or an upgrade's.
+func died(at control.Attempt) bool { return at.Crashed || at.Early || at.HostLost || at.Upgraded }

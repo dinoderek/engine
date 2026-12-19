@@ -20,6 +20,9 @@ type HostRecord struct {
 	// TmuxStart is when the host's session tmux server started, in epoch
 	// seconds, as the last successful read that found a server saw it.
 	TmuxStart int64 `json:"tmux_start,omitempty"`
+	// LostAt is when the coordinator last settled a host-wide loss there,
+	// marking its attempts HostLost: the loss's identity.
+	LostAt time.Time `json:"lost_at,omitzero"`
 	// UnreachableSince is the first failed read of the host's current
 	// unreachable stretch; zero while it answers (unreachable.go).
 	UnreachableSince time.Time `json:"unreachable_since,omitzero"`
@@ -58,22 +61,28 @@ type TmuxRead struct {
 // has lost its window (alive says whether it still has one), and either the
 // server's start time differs from the saved one or no server runs. Each
 // attempt of the host whose window is gone is then marked HostLost, so its
-// death ends outside the cap, and the operator gets one notice for the host.
+// death ends outside the cap, the host records when (LostAt), and the
+// operator gets one notice for the host.
 // A server with no saved time to compare, and a host with no attempt last
 // seen live, are no loss: tmux exits after its last window. It returns how
 // many attempts the loss marked.
 func (s Service) SawTmux(host string, read TmuxRead, alive func(*Tx, Attempt) bool) (int, error) {
 	marked := 0
 	err := s.write(func(tx *Tx) error {
-		saved := tx.Host(host).TmuxStart
+		rec := tx.Host(host)
+		saved := rec.TmuxStart
 		for _, at := range hostLoss(tx, host, read, saved, alive) {
 			at.HostLost = true
 			tx.PutAttempt(at)
 			marked++
 		}
-		if read.Known && read.Start != saved {
-			rec := tx.Host(host)
-			rec.TmuxStart = read.Start
+		if marked > 0 {
+			rec.LostAt = s.now()
+		}
+		if read.Known && read.Start != saved || marked > 0 {
+			if read.Known {
+				rec.TmuxStart = read.Start
+			}
 			tx.PutHost(host, rec)
 		}
 		if marked > 0 {

@@ -130,8 +130,26 @@ type ItemEv struct {
 	// Merge is its merge request's place in the queue and the finalisation
 	// turn it holds, when it has either.
 	Merge *MergeEv `json:"merge,omitempty"`
+	// Death is how the attempt died, when it ended in a death.
+	Death *DeathEv `json:"death,omitempty"`
 	// Untrusted is the end of the attempt's pane log when its window died.
 	Untrusted string `json:"untrusted,omitempty"`
+}
+
+// DeathEv is how an item's current attempt died, and what its death counts
+// toward: Crashes in a row of CrashCap fail a task or stop a plan, and an
+// early death is the first of two strikes.
+type DeathEv struct {
+	Early      bool   `json:"early,omitempty"`
+	Crashes    int    `json:"crashes_in_a_row,omitempty"`
+	CrashCap   int    `json:"crash_cap"`
+	OOM        bool   `json:"oom,omitempty"`
+	MemoryPeak string `json:"memory_peak,omitempty"`
+	HostLost   bool   `json:"host_wide_loss,omitempty"`
+	Upgraded   bool   `json:"during_upgrade,omitempty"`
+	// Near are the other items whose sessions died on the same host close
+	// to it.
+	Near []string `json:"deaths_near,omitempty"`
 }
 
 // MergeEv is a task's merge request as the queue holds it, with the
@@ -198,6 +216,9 @@ type HostEv struct {
 	FreeSlots int      `json:"free_slots"`
 	Harnesses []string `json:"harnesses,omitempty"`
 	Live      int      `json:"live_windows"`
+	// MemoryAvailable is how much memory the host can give new work, when
+	// it says.
+	MemoryAvailable string `json:"memory_available,omitempty"`
 	// Untrusted is why the host could not be read, or why it is not ready,
 	// as its tools said.
 	Untrusted string `json:"untrusted,omitempty"`

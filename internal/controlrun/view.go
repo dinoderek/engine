@@ -8,6 +8,7 @@ import (
 	"github.com/dinoderek/engine/internal/hostops"
 	"github.com/dinoderek/engine/internal/lint"
 	"github.com/dinoderek/engine/internal/reconcile"
+	"github.com/dinoderek/engine/internal/recovery"
 	"github.com/dinoderek/engine/internal/session"
 )
 
@@ -39,6 +40,7 @@ func (c *Coordinator) view(tx *control.Tx, id string, fleet reconcile.Fleet) rec
 	for _, t := range tasks {
 		v.Tasks = append(v.Tasks, withSession(tx, t, fleet))
 	}
+	revive(tx, &v)
 	if len(tasks) > 0 {
 		for _, p := range lint.Plan(root, tasks, nil) {
 			v.Lint = append(v.Lint, p.String())
@@ -47,15 +49,33 @@ func (c *Coordinator) view(tx *control.Tx, id string, fleet reconcile.Fleet) rec
 	return v
 }
 
-// pausedHosts is hosts with the operator's pauses marked; the pass's own list
-// is left as it was.
+// pausedHosts is hosts with the operator's pauses and the last host-wide
+// loss marked; the pass's own list is left as it was.
 func pausedHosts(tx *control.Tx, hosts []reconcile.HostLoad) []reconcile.HostLoad {
 	out := slices.Clone(hosts)
 	for i := range out {
 		host := tx.Host(out[i].Name)
-		out[i].Paused, out[i].PauseSubscriptionsOnly = host.Paused, host.PauseSubscriptionsOnly
+		out[i].Paused, out[i].PauseSubscriptionsOnly, out[i].LostAt = host.Paused, host.PauseSubscriptionsOnly, host.LostAt
 	}
 	return out
+}
+
+// revive marks each item of v whose next dispatch after a death recovery
+// has released (reconcile.Revival), from the open death incidents.
+func revive(tx *control.Tx, v *reconcile.View) {
+	var deaths []control.Incident
+	for _, inc := range tx.OpenIncidents() {
+		if inc.Class == string(recovery.Death) {
+			deaths = append(deaths, inc)
+		}
+	}
+	if len(deaths) == 0 {
+		return
+	}
+	v.Root.Revival = reconcile.Revival(v.Root, deaths)
+	for i := range v.Tasks {
+		v.Tasks[i].Revival = reconcile.Revival(v.Tasks[i], deaths)
+	}
 }
 
 // record is item as a pass reads it, without its session.
@@ -64,7 +84,8 @@ func record(tx *control.Tx, item control.Item) reconcile.Item {
 	repo, _ := tx.Item(item.Repo)
 	t := reconcile.Item{Item: item, Current: current, Name: sessionName(repo.Slug, control.Number(item.ID)), RepoRequires: repo.Requires,
 		Vanished: control.Vanished(tx, item), Question: control.OwnQuestion(tx, item.ID), PlanHold: control.NewStartHold(tx, item.ID),
-		Stopped: current.Reason == control.EndStopped, Claimed: control.Claimed(tx, current), Resume: hadEarlierAttempt(tx, item.ID, ""), MergedAt: control.MergedAt(tx, item.ID), MergedHead: control.MergedHead(tx, item.ID)}
+		Stopped: current.Reason == control.EndStopped, Claimed: control.Claimed(tx, current), Resume: hadEarlierAttempt(tx, item.ID, ""), MergedAt: control.MergedAt(tx, item.ID), MergedHead: control.MergedHead(tx, item.ID),
+		Crashes: control.Crashes(tx, current)}
 	t.Refused, t.Moved = refusedSince(tx, item, current)
 	if u, ok := tx.LatestUpdate(item.ID, control.KindIntegrated); ok && item.Integrated != nil && t.MergedAt.IsZero() {
 		t.MergedAt = u.At

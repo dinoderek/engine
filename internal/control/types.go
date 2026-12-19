@@ -153,6 +153,11 @@ type Attempt struct {
 	// death neither counts toward DeathCap nor resets it, and its Tail is
 	// kept for the operator's notice.
 	Upgraded bool `json:"upgraded,omitempty"`
+	// OOM is set when the session's host recorded the kernel's OOM kill in
+	// its scope as its window died (EndOOM); MemoryPeak is then the most
+	// memory the scope held, in bytes, or zero when unknown.
+	OOM        bool  `json:"oom,omitempty"`
+	MemoryPeak int64 `json:"memory_peak,omitempty"`
 	// PaneKey is the public key, in hex, of the run's pane key, which its
 	// prompt hook signs the operator's pane input with.
 	PaneKey string `json:"pane_key,omitempty"`

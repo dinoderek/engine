@@ -93,8 +93,9 @@ func noticedWait(t Item, why string) bool {
 
 // recheckReplace is Recheck's check of a restart, move or hold of item
 // target d.Item: the item is not held; a restart or move replaces its
-// running session, a planner's only in place, where a replacement can
-// launch (landing); a hold follows an execution that ended.
+// running session, or after a death places its next dispatch, a planner's
+// only in place, where a replacement can launch (landing); a hold follows
+// an execution that ended.
 func (v View) recheckReplace(d Decision) string {
 	it, _ := v.recoveryItem(d.Item)
 	at := it.Current
@@ -109,6 +110,9 @@ func (v View) recheckReplace(d Decision) string {
 		return ""
 	case it.Kind == "plan" && d.Action == recovery.Move:
 		return fmt.Sprintf("%s's planner restarts in place, never moves", d.Item)
+	case at.State == "ended" && d.Class == recovery.Death:
+		// After a death, a restart or move places the next dispatch.
+		return v.landing(it, d.Action)
 	case at.State != "running" || at.Window == "":
 		return fmt.Sprintf("%s has no running session to replace", d.Item)
 	}

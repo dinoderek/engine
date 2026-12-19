@@ -14,7 +14,7 @@ func (c *Coordinator) plannerEnded(history []control.Attempt, a reconcile.Action
 	case control.EndVanished:
 		return c.session(a.Item, "vanished/"+at.ID, capital(a.Text)+" after writing tasks; the plan goes on with them.", "")
 	case control.EndEarlyDeath:
-		return c.session(a.Item, "early/"+at.ID, capital(a.Text)+" without writing any task; a new planner is started.", tails([]control.Attempt{at}))
+		return c.session(a.Item, "early/"+at.ID, capital(a.Text)+" without writing any task; "+c.nextAfterDeath(at, "a new planner is started", "the plan")+".", tails([]control.Attempt{at}))
 	case control.EndFailed:
 		return c.plannerStopped(history, a, at)
 	}

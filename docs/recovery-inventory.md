@@ -46,6 +46,22 @@ missing from `hosts.toml` is always refused.
 
 ## death
 
+Outside legacy, the death class handles a claimed crash before the cap, an
+early death, an out-of-memory death, an upgrade death and a planner's first
+early death, once its attempt has ended as in legacy: one incident per
+attempt, and one per host and loss for a host-wide loss. The incident holds
+the item's next dispatch until a decision releases it: `resume` as legacy
+places it (on a host incident, every item lost there), `restart` on the
+dead session's host and harness, `move` on another host, the one with the
+most available memory after an out-of-memory kill. `wait` backs off; `hold`
+holds a task as recovery's. Advise releases it once it has recommended.
+The death's notice says recovery chooses instead of what comes next; an
+upgrade death keeps its engine-bug notice. A release is verified when a
+newer execution claims the work, on the dead host for a restart and off it
+for a move; a host's resume when nothing lost there still waits. Crashes in
+a row, the cap, a second early death and a planner's stop are counted as
+in legacy across replacements, and never diagnosed.
+
 - **Claimed crash:** resumed on its branch with a notice; at `DeathCap` (3)
   in a row the task fails.
 - **Early death** (before a claim): back to todo; a second fails the task.

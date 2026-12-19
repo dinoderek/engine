@@ -106,7 +106,7 @@ func (f Fleet) room(t Item, offHost bool, limited map[pair][]Item) (host, harnes
 			_, busy := limited[pair{h.Name, name}]
 			return busy || h.limited(name) || h.Name == t.Current.Host && name == t.Current.Harness
 		})
-		if best, found := pick(fits, free, f.heavy(w)); found {
+		if best, found := pick(fits, free, f.heavy(w), false); found {
 			return best.Name, name, true
 		}
 	}

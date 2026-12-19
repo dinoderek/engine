@@ -89,6 +89,15 @@ type Item struct {
 	// read, so its window may still be there.
 	Strays       []Stray
 	StrayUnknown bool
+	// Crashes counts the crashes in a row that end with the current attempt
+	// (control.Crashes).
+	Crashes int
+	// Revival is recovery's resume, restart or move of the item after its
+	// current attempt's death, from the open death incident about that
+	// death: applied, or proposed in advise mode, which releases the next
+	// dispatch to placement as legacy places it. Zero when it has none
+	// (deathrecovery.go).
+	Revival control.RecoveryAction
 }
 
 // Stray is a moved attempt's window, as its host shows it.
@@ -150,6 +159,10 @@ type Action struct {
 	Thread bool
 	// Tail is the pane log's end an EndAttempt records.
 	Tail string
+	// OOM is an EndAttempt of a window its host says the kernel's OOM
+	// killer ended, with the most memory it held, zero when unknown.
+	OOM        bool
+	MemoryPeak int64
 	// AtLimit is an EndAttempt of a window that died at a usage limit,
 	// resetting at ResetsAt; Probe is set when the attempt tried a host ×
 	// harness already at a limit, so its end tells no one.

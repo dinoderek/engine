@@ -182,8 +182,11 @@ func (c *Coordinator) settled(inc control.Incident, a control.RecoveryAction, ok
 // its arguments are what the action's intent saw of its target.
 func decisionOf(inc control.Incident, a control.RecoveryAction) reconcile.Decision {
 	act := recovery.Action(a.Action)
+	// A host incident's action on its own host, such as a resume after a
+	// host-wide loss, is on that host; any other is on an item when the
+	// action may be.
 	kind := recovery.ItemTarget
-	if !recovery.ActsOn(act, kind) {
+	if !recovery.ActsOn(act, kind) || inc.Target == "" && a.Target == inc.Host && recovery.ActsOn(act, recovery.HostTarget) {
 		kind = recovery.HostTarget
 	}
 	d := reconcile.Decision{Incident: inc.ID, Cause: inc.Cause, Class: recovery.Class(inc.Class), Mode: recovery.Mode(a.Mode), Action: act,

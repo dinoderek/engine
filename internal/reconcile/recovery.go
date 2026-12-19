@@ -17,6 +17,9 @@ type Observation struct {
 	Attempt  string
 	Run      string
 	Evidence control.RecoveryEvidence
+	// Holds are the items whose legacy action the incident holds back
+	// while recovery handles it, for a trigger's Replaces that needs them.
+	Holds []string
 }
 
 // Trigger is one incident class's detection, which its class registers. It

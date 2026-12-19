@@ -10,7 +10,10 @@ evidence from the View and the incident, and checks answers against them.
 One JSON bundle per round: the incident with its earlier rounds, actions
 and budget; per target its item and attempt, with a task's merge request
 as the queue holds it and its finalisation turn, session observation and
-host; recent updates; and results of the class's named read-only probes
+host; a dead item's death: early or a crash, crashes in a row against the
+cap, an out-of-memory kill and its peak, a host-wide loss or upgrade, and
+the items that died near it on its host; a host's available memory; recent
+updates; and results of the class's named read-only probes
 (`recovery.Probes`). The diagnostician runs nothing: a `probe` decision asks
 engine to run one. Each entry has a `ref`.
 
@@ -20,8 +23,9 @@ values and credential paths, and cut to its field's bound; logs, old
 entries, then other text are cut toward `MaxBundleBytes`.
 
 **Targets** come from records only: the incident's item, its host (else the
-item's attempt's) when `hosts.toml` lists it, and a host incident's running
-items in the View. **Windows** are authoritative later times: usage limit
+item's attempt's) when `hosts.toml` lists it, a host incident's running
+items in the View, and a host-wide loss's items still waiting on recovery;
+a `resume` naming that host resumes them all. **Windows** are authoritative later times: usage limit
 resets of the target's harness, and maintenance windows the caller passes.
 
 ## Decisions

@@ -197,6 +197,8 @@ transition under the action's key, verified by `View.Replaced`.
 - **Hold** holds a task whose execution ended as the operator's stop does,
   marked as recovery's; only the operator's resume lifts it.
 - A `moved` ending neither counts toward `DeathCap` nor resets it.
+- After a death, the death class's resume, restart and move instead
+  release the item's waiting dispatch (`recovery-inventory.md`, "death").
 
 ## Merge
 

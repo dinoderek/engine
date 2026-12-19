@@ -112,6 +112,21 @@ func claimedBy(wrote func(author string) bool, at Attempt) bool {
 	return !at.LiveAt.IsZero() && at.LiveAt.Sub(at.Started) >= ClaimWait || wrote(at.ID)
 }
 
+// Crashes counts the crashes in a row that end with at, its item's
+// attempt: at itself when it crashed, and the claimed deaths just before
+// it, skipping the uncounted ones as DeathCap does. A planner's count
+// starts when its plan's coordination last stopped.
+func Crashes(tx *Tx, at Attempt) int {
+	if !at.Crashed {
+		return 0
+	}
+	var since time.Time
+	if item := tx.item(at.Item); item.Kind == "plan" {
+		since = item.StoppedAt
+	}
+	return claimedDeaths(tx, at, since) + 1
+}
+
 // earlyDeaths counts the earlier attempts of at's task that died before
 // claiming it.
 func earlyDeaths(tx *Tx, at Attempt) int {
@@ -254,6 +269,13 @@ func (s Service) endUnlaunched(tx *Tx, a Actor, at Attempt, body string) Attempt
 // the ended attempt.
 func (s Service) EndDead(id, body, tail string) (Attempt, error) {
 	return s.end(id, body, func(at *Attempt) { at.Tail = tail })
+}
+
+// EndOOM is EndDead for a window whose host recorded the kernel's OOM kill
+// in the session's scope as it died, with the most memory it held (zero
+// when unknown): the attempt ends as EndDead ends it, marked OOM.
+func (s Service) EndOOM(id, body, tail string, peak int64) (Attempt, error) {
+	return s.end(id, body, func(at *Attempt) { at.Tail, at.OOM, at.MemoryPeak = tail, true, peak })
 }
 
 // EndAtLimit is EndDead for a window that died with its run's usage limit

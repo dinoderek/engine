@@ -49,7 +49,11 @@ func (v View) Evidence(inc control.Incident, p recovery.Policy, in EvidenceInput
 		switch t.Kind {
 		case recovery.ItemTarget:
 			it, _ := v.recoveryItem(t.ID)
-			b.Items = append(b.Items, itemEv(it))
+			ev := itemEv(it)
+			if ev.Death != nil {
+				ev.Death.Near = v.nearDeaths(it)
+			}
+			b.Items = append(b.Items, ev)
 			b.Sessions = appendSession(b.Sessions, it)
 			b.Windows = append(b.Windows, v.sessionReset(it)...)
 		case recovery.HostTarget:
@@ -73,7 +77,8 @@ func (v View) Evidence(inc control.Incident, p recovery.Policy, in EvidenceInput
 // recoveryTargets are what a decision on inc may act on, from the records
 // alone: its target item, when this View holds it; its host, or else its
 // target's current attempt's, when hosts.toml lists it; and, for a host
-// incident, every item of this View whose current attempt runs there.
+// incident, every item of this View whose current attempt runs there, or,
+// for a host-wide loss, was lost there.
 func (v View) recoveryTargets(inc control.Incident) []recovery.Target {
 	var out []recovery.Target
 	add := func(kind recovery.TargetKind, id string) {
@@ -91,12 +96,18 @@ func (v View) recoveryTargets(inc control.Incident) []recovery.Target {
 	}
 	if inc.Target == "" && inc.Host != "" {
 		for _, it := range v.items() {
-			if it.Current.ID != "" && it.Current.Host == inc.Host && it.Current.Ended.IsZero() {
+			if it.Current.ID != "" && it.Current.Host == inc.Host && (it.Current.Ended.IsZero() || lostIn(inc, it)) {
 				add(recovery.ItemTarget, it.ID)
 			}
 		}
 	}
 	return out
+}
+
+// lostIn reports whether it is an item host-wide loss inc holds: lost there
+// and waiting on recovery.
+func lostIn(inc control.Incident, it Item) bool {
+	return inc.Class == string(recovery.Death) && inc.Cause == CauseHostLoss && it.Current.HostLost && it.Revival.Action == ""
 }
 
 // items are the root and its tasks.
@@ -139,6 +150,21 @@ func itemEv(it Item) recovery.ItemEv {
 		ev.MergeHead = it.Merge.Merge.Head
 	}
 	ev.Merge = mergeEv(it)
+	ev.Death = deathEv(it)
+	return ev
+}
+
+// deathEv is how the item's current attempt died, or nil when it did not.
+func deathEv(it Item) *recovery.DeathEv {
+	at := it.Current
+	if at.State != "ended" || !died(at) {
+		return nil
+	}
+	ev := &recovery.DeathEv{Early: at.Early, Crashes: it.Crashes, CrashCap: control.DeathCap, OOM: at.OOM,
+		HostLost: at.HostLost, Upgraded: at.Upgraded}
+	if at.MemoryPeak > 0 {
+		ev.MemoryPeak = control.MemorySize(at.MemoryPeak)
+	}
 	return ev
 }
 
@@ -179,9 +205,13 @@ func appendSession(out []recovery.SessionEv, it Item) []recovery.SessionEv {
 }
 
 func hostEv(h HostLoad) recovery.HostEv {
-	return recovery.HostEv{Ref: "host:" + h.Name, Name: h.Name, Reachable: h.Unreachable == "", Paused: h.Paused,
+	ev := recovery.HostEv{Ref: "host:" + h.Name, Name: h.Name, Reachable: h.Unreachable == "", Paused: h.Paused,
 		FreeSlots: h.FreeSlots, Harnesses: slices.Clone(h.Harnesses), Live: len(h.Live),
 		Untrusted: cmp.Or(h.Unreachable, h.Unready())}
+	if h.Status.MemoryAvailable > 0 {
+		ev.MemoryAvailable = control.MemorySize(h.Status.MemoryAvailable)
+	}
+	return ev
 }
 
 // sessionReset is the item's session's usage limit reset, when it is ahead.
