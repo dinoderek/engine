@@ -94,7 +94,7 @@ func uncounted(o Attempt) bool {
 func Vanished(tx *Tx, item Item) bool {
 	at, ok := tx.Attempt(item.Attempt)
 	return ok && item.Kind == "task" && at.State == "ended" && slices.Contains([]string{EndVanished, EndEarlyDeath, EndMoved, EndRefused}, at.Reason) &&
-		item.State != "done" && item.State != "failed"
+		!Closed(item.State) && item.State != "failed"
 }
 
 // Claimed reports whether at's session claimed its task: it wrote to the

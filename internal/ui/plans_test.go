@@ -140,6 +140,7 @@ func TestGroup(t *testing.T) {
 		{state: "todo", held: true, want: groupBlocked},
 		{state: "running", held: true, want: groupInProgress},
 		{state: "done", held: true, want: groupDone},
+		{state: "cancelled", want: groupDone},
 	} {
 		if got := group(tc.state, tc.active, tc.waiting, tc.held, !tc.unplanned); got != tc.want {
 			t.Errorf("group(%q, active %t, waiting %t, held %t, approved %t) = %q, want %q", tc.state, tc.active, tc.waiting, tc.held, !tc.unplanned, got, tc.want)

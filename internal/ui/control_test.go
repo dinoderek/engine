@@ -23,6 +23,7 @@ func TestPlanActionsFollowTheStoredState(t *testing.T) {
 		{"a coordinating plan is stopped", "planned", true, true, []string{"stop"}},
 		{"a done plan has none", "done", true, false, []string{}},
 		{"a done plan that is still coordinating has none", "done", true, true, []string{}},
+		{"a cancelled plan has none", "cancelled", true, false, []string{}},
 		{"an unapproved plan cannot be run", "approved", false, false, []string{}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

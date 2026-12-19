@@ -97,9 +97,12 @@ func (s Service) startWaiting(tx *Tx, plan Item) bool {
 }
 
 // whyStuck says why dep, a plan or task not yet done, will not finish
-// without the operator: it failed, was stopped, has a failed or stopped
+// without the operator: it was cancelled, failed, was stopped, has a failed or stopped
 // task, or its plan does not run and waits on nothing. It is empty while dep can still finish.
 func whyStuck(tx *Tx, dep Item) string {
+	if dep.State == StateCancelled {
+		return dep.ID + " was cancelled"
+	}
 	if dep.Kind == "task" && dep.State == "failed" {
 		return dep.ID + " failed"
 	}

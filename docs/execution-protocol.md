@@ -47,7 +47,7 @@ rule or override it for the feature. For watching a run, load `operator-setup.md
 
 | Entity | States |
 | --- | --- |
-| Plan | `prepare` → `approved` (operator) → `planned` → `done`. Its status adds `blocked` while the operator is needed (a plan question, a task `needs-human` or `failed`), `waiting` while it waits on other plans or tasks to start, and `executing` once a task starts. |
+| Plan | `prepare` → `approved` (operator) → `planned` → `done`. Its status adds `blocked` while the operator is needed (a plan question, a task `needs-human` or `failed`), `waiting` while it waits on other plans or tasks to start, and `executing` once a task starts. `engine plan cancel` drops a plan not yet done, with nothing under way or asked: it and its unfinished tasks become `cancelled`, which nothing leaves. |
 | Task | `todo` → `running` → `in-review` (PR open) → `done` by merge, or, in plan delivery, by integration into its plan's branch: integrated, not yet delivered (`plan-integration.md`). `needs-human` replaces `running` or `in-review` until the hard stop's last open question is resolved; `failed` when its sessions keep dying (`session-signals.md`). |
 
 "Ready" and plan status are computed (`control.PlanStatus`), never stored.
@@ -55,7 +55,7 @@ You approve the plan; the planner, or the coordinator on passing lint, sets
 `planned`. The executor sets `running`, `needs-human` and `in-review`; the
 merge marks the task `done`. The coordinator sets a plan `done` and a task
 `failed`, and starts a waiting plan on the first pass after all it waits on
-is `done`. One that failed or stopped leaves it waiting, telling you once.
+is `done`. One that failed, stopped or was cancelled leaves it waiting, telling you once.
 
 ## The inbox and merge conflicts
 
