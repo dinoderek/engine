@@ -19,7 +19,8 @@
    - the layer rules in `scripts/import-rules.tsv`;
    - gofmt, go vet, golangci-lint, the docs check, and version pins that agree.
 
-   Coverage **≥ 80%** is opt-in: `./dev test coverage`.
+   The `unit` lane runs the tests once, without the race detector, and
+   fails below **80%** statement coverage.
 
    Existing violations live in the shrink-only baselines
    (`scripts/*-baseline.tsv`, all empty); a `//nolint` counts as one.
@@ -98,8 +99,9 @@ Build a task with the `build` skill, by default **hands-off**.
 - **Worktree:** `./dev worktree create <type>/<topic>` from the main checkout;
   `./dev worktree release <branch>` at cleanup.
 - **Gate:** `./dev test`. Stages: static `./dev test format vet lint imports
-  file-length versions docs-check harness-names`; fast `./dev test unit
-  perf`.
+  file-length versions docs-check harness-names`; fast `./dev test unit`;
+  slow, once on an approved diff that touches concurrent code,
+  `./dev test race`.
 - **Plan delivery:** focused `./dev test for <paths>` plus changed tests.
   Full `./dev test`; GitHub Actions publishes the required `gates` check.
 - **PR body:** `.github/pull_request_template.md`.
