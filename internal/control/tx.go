@@ -75,7 +75,7 @@ func (s *Store) run(ctx context.Context, write bool, fn func(*Tx) error) error {
 	if err != nil {
 		return err
 	}
-	q := &caching{tx: tx, cache: cache}
+	q := newCaching(tx, cache)
 	// Deferred before the rollback, so it runs once the transaction has
 	// released its connection.
 	defer func() { cache.prepare(ctx, q.missed) }()
@@ -191,6 +191,9 @@ func (t *Tx) rows(scan func(*sql.Rows) error, query string, args ...any) {
 		err = scan(rows)
 	}
 	t.fail(errors.Join(err, rows.Err(), rows.Close()))
+	if s, ok := t.q.(scanner); ok {
+		s.scanned(query)
+	}
 }
 
 // byNumber orders items and attempts by the number in their IDs, which

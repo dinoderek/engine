@@ -2,7 +2,9 @@ package control
 
 import (
 	"context"
+	"database/sql"
 	"path/filepath"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -49,12 +51,16 @@ func TestRepeatedQueryPreparesOnce(t *testing.T) {
 	if !cached(s.reads, counterQuery) {
 		t.Fatal("a read query was not cached after its transaction")
 	}
-	prepared := s.reads.prepared
+	prepared, hits := s.reads.prepared, s.reads.hits.Load()
 	for range 3 {
 		readCounter(t, s)
 	}
 	if s.reads.prepared != prepared {
 		t.Fatalf("repeated reads prepared %d statements, want %d", s.reads.prepared, prepared)
+	}
+	// Each read runs the snapshot query and the counter twice.
+	if got := s.reads.hits.Load() - hits; got != 9 {
+		t.Fatalf("repeated reads ran %d queries on cached statements, want 9", got)
 	}
 	if cached(s.writes, counterQuery) {
 		t.Fatal("a read cached its statement on the writer")
@@ -78,6 +84,81 @@ func TestWriteMissesPrepareAfterTheTransaction(t *testing.T) {
 	}
 	if !cached(s.writes, update) || s.writes.prepared != 1 {
 		t.Fatalf("writes prepared %d statements, want the update once", s.writes.prepared)
+	}
+	if got := s.writes.hits.Load(); got != 4 {
+		t.Fatalf("the later writes ran %d updates on cached statements, want 4", got)
+	}
+}
+
+// A cached read runs in its transaction: it sees the records as they were
+// when the Read began, not a write committed since.
+func TestCachedReadKeepsItsSnapshot(t *testing.T) {
+	s := openStore(t)
+	readCounter(t, s)
+	ctx := context.Background()
+	err := s.Read(ctx, func(tx *Tx) error {
+		var before, after int
+		if err := tx.q.QueryRowContext(tx.ctx, counterQuery, "next").Scan(&before); err != nil {
+			return err
+		}
+		if err := s.Write(ctx, func(w *Tx) error {
+			w.exec("UPDATE counters SET value=value+1 WHERE name='next'")
+			return nil
+		}); err != nil {
+			return err
+		}
+		if err := tx.q.QueryRowContext(tx.ctx, counterQuery, "next").Scan(&after); err != nil {
+			return err
+		}
+		if before != after {
+			t.Errorf("a cached read saw a later commit: %d then %d", before, after)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.reads.hits.Load() < 3 {
+		t.Fatal("the reads did not run on cached statements")
+	}
+}
+
+// A query run again while its own rows are open runs as text, so the outer
+// scan still reads every row.
+func TestQueryInsideItsOwnScan(t *testing.T) {
+	s := openStore(t)
+	const each = "SELECT value FROM json_each(?)"
+	var scan func(tx *Tx, nested bool) []int
+	scan = func(tx *Tx, nested bool) []int {
+		var got []int
+		tx.rows(func(rows *sql.Rows) error {
+			var v int
+			if err := rows.Scan(&v); err != nil {
+				return err
+			}
+			got = append(got, v)
+			if nested {
+				if inner := scan(tx, false); len(inner) != 3 {
+					t.Errorf("the inner scan read %v", inner)
+				}
+			}
+			return nil
+		}, each, "[1,2,3]")
+		return got
+	}
+	for range 2 {
+		err := s.Read(context.Background(), func(tx *Tx) error {
+			if got := scan(tx, true); !slices.Equal(got, []int{1, 2, 3}) {
+				t.Errorf("the outer scan read %v", got)
+			}
+			return tx.Err()
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !cached(s.reads, each) {
+		t.Fatal("the scanned query was not cached")
 	}
 }
 

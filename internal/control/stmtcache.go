@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -30,6 +31,8 @@ type stmtCache struct {
 	stmts  map[string]*sql.Stmt
 	// prepared counts the statements this cache prepared and kept.
 	prepared int
+	// hits counts the queries run on a cached statement.
+	hits atomic.Int64
 }
 
 func newStmtCache(db *sql.DB) *stmtCache {
@@ -97,18 +100,37 @@ func (c *stmtCache) close() error {
 // caching is the querier of one transaction: it runs a cached query on the
 // transaction's copy of the statement, and any other query as text, noting
 // it for the cache.
+//
+// A connection holds one SQLite statement per text, so a text whose rows are
+// still open (scanning) runs as text: running its statement again would
+// restart the rows being read. Tx.rows reports each scan's end (scanned).
 type caching struct {
-	tx     *sql.Tx
-	cache  *stmtCache
-	missed []string
+	tx       *sql.Tx
+	cache    *stmtCache
+	copies   map[string]*sql.Stmt
+	scanning map[string]int
+	missed   []string
+}
+
+func newCaching(tx *sql.Tx, cache *stmtCache) *caching {
+	return &caching{tx: tx, cache: cache, copies: map[string]*sql.Stmt{}, scanning: map[string]int{}}
 }
 
 // stmt is the transaction's copy of query's cached statement, or nil.
 // database/sql closes the copy when the transaction ends.
 func (c *caching) stmt(ctx context.Context, query string) *sql.Stmt {
+	if c.scanning[query] > 0 {
+		return nil
+	}
+	if stmt := c.copies[query]; stmt != nil {
+		c.cache.hits.Add(1)
+		return stmt
+	}
 	stmt, want := c.cache.get(query)
 	if stmt != nil {
-		return c.tx.StmtContext(ctx, stmt)
+		c.cache.hits.Add(1)
+		c.copies[query] = c.tx.StmtContext(ctx, stmt)
+		return c.copies[query]
 	}
 	if want {
 		c.missed = append(c.missed, query)
@@ -123,16 +145,33 @@ func (c *caching) ExecContext(ctx context.Context, query string, args ...any) (s
 	return c.tx.ExecContext(ctx, query, args...)
 }
 
+// QueryContext counts query as scanning until Tx.rows reports it scanned.
 func (c *caching) QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error) {
-	if stmt := c.stmt(ctx, query); stmt != nil {
-		return stmt.QueryContext(ctx, args...)
+	stmt := c.stmt(ctx, query)
+	var rows *sql.Rows
+	var err error
+	if stmt != nil {
+		rows, err = stmt.QueryContext(ctx, args...)
+	} else {
+		rows, err = c.tx.QueryContext(ctx, query, args...)
 	}
-	return c.tx.QueryContext(ctx, query, args...)
+	if err == nil {
+		c.scanning[query]++
+	}
+	return rows, err
 }
 
+// QueryRowContext's row must be scanned before the transaction runs query
+// again, as every caller does at once.
 func (c *caching) QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row {
 	if stmt := c.stmt(ctx, query); stmt != nil {
 		return stmt.QueryRowContext(ctx, args...)
 	}
 	return c.tx.QueryRowContext(ctx, query, args...)
 }
+
+// scanned ends a scan of query that QueryContext began.
+func (c *caching) scanned(query string) { c.scanning[query]-- }
+
+// scanner is a querier that is told when a scan's rows are closed.
+type scanner interface{ scanned(query string) }
