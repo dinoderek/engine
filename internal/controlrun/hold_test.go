@@ -82,6 +82,7 @@ func TestResumeDispatchesAgainAsAResumeOfTheKeptBranch(t *testing.T) {
 		t.Fatalf("the task was not dispatched again: attempt %s, %+v", second, st.Items[task.ID])
 	}
 	req := h.launches[st.Attempts[second].RunID].Spawn
+	checkReviewKickoff(t, req, task, second, "Reviewer model: reviewer, effort high. Reviewer harness: claude.")
 	if !req.Resume {
 		t.Error("the spawn did not ask to resume the kept branch")
 	}
