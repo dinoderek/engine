@@ -14,14 +14,14 @@ import (
 func TestTaskIntegrateCarriesItsEvidence(t *testing.T) {
 	base, head, tree := strings.Repeat("a", 40), strings.Repeat("b", 40), strings.Repeat("c", 40)
 	r, err := Parse([]string{"task", "integrate", "t7", "--base", base, "--head", head, "--tree", tree, "--scope", "focused",
-		"--ran", "passed ./dev test unit coverage", "--ran", "passed  ./dev test lint", "--started", "2026-12-18T10:00:00Z",
+		"--ran", "passed ./dev test unit perf", "--ran", "passed  ./dev test lint", "--started", "2026-12-18T10:00:00Z",
 		"--ended", "2026-12-18T10:06:00Z", "--verdict", "APPROVED", "--evidence", "focused gate green", "--request-key", "k"}, Env{Getenv: func(string) string { return "" }})
 	if err != nil {
 		t.Fatal(err)
 	}
 	start := time.Date(2026, 12, 18, 10, 0, 0, 0, time.UTC)
 	want := &control.Evidence{Base: base, Head: head, Tree: tree, Scope: "focused", Verdict: "APPROVED", Text: "focused gate green",
-		Runs:    []control.GateRun{{Command: "./dev test unit coverage", Result: "passed"}, {Command: "./dev test lint", Result: "passed"}},
+		Runs:    []control.GateRun{{Command: "./dev test unit perf", Result: "passed"}, {Command: "./dev test lint", Result: "passed"}},
 		Started: start, Ended: start.Add(6 * time.Minute)}
 	if r.Op != "integrate-request" || r.ID != "t7" || r.Merge != nil || !reflect.DeepEqual(r.Evidence, want) {
 		t.Fatalf("task integrate: %+v %+v", r, r.Evidence)

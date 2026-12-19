@@ -92,6 +92,31 @@ func Select(lanes []Lane, names []string) ([]Lane, error) {
 	return out, nil
 }
 
+// Except returns the required lanes other than the named ones, so a CI job
+// can leave a lane to another job without restating the registry.
+func Except(lanes []Lane, names []string) ([]Lane, error) {
+	skip := map[string]bool{}
+	for _, n := range names {
+		skip[n] = true
+	}
+	var out []Lane
+	for _, l := range lanes {
+		if skip[l.Name] {
+			delete(skip, l.Name)
+			continue
+		}
+		if l.Gate == "required" {
+			out = append(out, l)
+		}
+	}
+	for _, n := range names {
+		if skip[n] {
+			return nil, fmt.Errorf("unknown lane %q; ./dev test --list shows the registry", n)
+		}
+	}
+	return out, nil
+}
+
 // For returns the required lanes that any of paths triggers. A change to the
 // registry itself triggers every required lane.
 func For(lanes []Lane, paths []string) []Lane {
