@@ -32,6 +32,9 @@ type Service struct {
 	CheckAPIKeyHost func(name, harness, host string) error
 	// PlacementWait is the latest placement reason for a keyed task.
 	PlacementWait func(Item) string
+	// Logf logs what the service skips without failing an operation, such
+	// as a gate record it cannot ingest; nil logs nothing.
+	Logf func(string, ...any)
 }
 
 // write runs fn in the store's one writing transaction.
@@ -47,7 +50,7 @@ func (s Service) now() time.Time {
 }
 
 // readOps change no record: each runs on a view, beside the others.
-var readOps = []string{"conversion-preview", "get", "list", "plan-view", "updates", "inbox", "attempts", "merge-queue", "session-view", "host-status", "recovery-status", "overview", "plan-detail", "reviews", "timeline", "review-metrics", "review-export", "timeline-export", "archive-list", "archive-get"}
+var readOps = []string{"conversion-preview", "get", "list", "plan-view", "updates", "inbox", "attempts", "merge-queue", "session-view", "host-status", "recovery-status", "overview", "plan-detail", "reviews", "timeline", "review-metrics", "review-export", "timeline-export", "archive-list", "archive-get", "gate-runs"}
 
 // Execute deduplicates successful writes by actor and caller-supplied request key.
 func (s Service) Execute(a Actor, r Request) (Response, error) {
@@ -174,7 +177,7 @@ func (s Service) apply(tx *Tx, a Actor, r Request) (Response, error) {
 	if err := deliveryFields(a, r); err != nil {
 		return Response{}, err
 	}
-	if err := cmp.Or(incidentField(a, r), reviewFields(r), filterField(r)); err != nil {
+	if err := cmp.Or(incidentField(a, r), reviewFields(r), filterField(r), gateFields(r)); err != nil {
 		return Response{}, err
 	}
 	if r.Incident != nil {
@@ -203,6 +206,10 @@ func (s Service) apply(tx *Tx, a Actor, r Request) (Response, error) {
 		return s.readTimeline(tx, a, r.ID)
 	case "archive-list", "archive-get":
 		return s.readArchive(tx, a, r)
+	case "gate-submit":
+		return s.submitGate(tx, a, r)
+	case "gate-runs":
+		return s.readGateRuns(tx, a, r)
 	case "review-metrics":
 		return reviewMetrics(tx, a, r)
 	case "review-export", "timeline-export":

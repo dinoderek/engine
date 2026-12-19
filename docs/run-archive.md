@@ -44,6 +44,10 @@ summary in another format gives no gate spans). A session that died (ended
 `vanished`, `early-death` or `failed`) posts none, so its timeline shows a
 gap.
 
+Each upload also brings gate runs: every `gate-runs/<run id>.jsonl` file is
+stored as one, and a summary's gate lanes build one when the attempt has no
+stored run of that start. One the server cannot use is logged and skipped.
+
 ## When
 
 Every task attempt is due for the archive from its dispatch. The coordinator

@@ -42,10 +42,11 @@ func (t *Tx) DeleteExpiredReceipts(cutoff time.Time, limit int) int {
 
 // sweep is the retention every write op runs before it looks up its
 // request key, so a key whose receipt has expired is a new request. It also
-// deletes expired load samples.
+// deletes expired load samples and gate rows.
 func (s Service) sweep(tx *Tx) {
 	tx.DeleteExpiredReceipts(s.now().Add(-receiptRetention), receiptSweepLimit)
 	s.sweepLoadSamples(tx)
+	s.sweepGateRows(tx)
 }
 
 // sweepLoadSamples deletes the load samples older than loadSampleRetention,

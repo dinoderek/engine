@@ -16,7 +16,7 @@ internal/pane	only	internal/control,internal/harness,internal/session
 internal/recovery	only	-
 internal/gate	only	-
 internal/gatewrite	only	internal/gate
-internal/gatecmd	only	internal/gatewrite
+internal/gatecmd	only	internal/gatewrite,internal/gate,internal/control
 internal/hosts	only	internal/recovery
 internal/session	only	-
 internal/harness	only	internal/hosts,internal/session

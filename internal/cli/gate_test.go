@@ -151,7 +151,7 @@ func TestGateCheckNamesEachProblem(t *testing.T) {
 func TestGateUsage(t *testing.T) {
 	t.Parallel()
 	for _, args := range [][]string{nil, {"record"}, {"check", "extra"}} {
-		if code, _, errOut := runGate(t, t.TempDir(), args...); code != 2 || errOut != "usage: engine gate check\n" {
+		if code, _, errOut := runGate(t, t.TempDir(), args...); code != 2 || errOut != "usage: engine gate check\n       engine gate runs <repo> [--json] [--limit <n>]\n" {
 			t.Errorf("%v: exit %d: %q", args, code, errOut)
 		}
 	}

@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/dinoderek/engine/internal/gate"
 )
 
 // The sources of the run archive's and the run summary's timeline events,
@@ -47,12 +49,13 @@ type ArchiveTarget struct {
 
 // ArchiveUpload is a run's archive as its host sent it, or Failure, why it
 // could not be read, or Missing, why its host has no run to send. Summary
-// are the run summary's events.
+// are the run summary's events, and Gates the gate run it names, if any.
 type ArchiveUpload struct {
 	Files            []ArchiveBlob
 	Skipped, Unread  []string
 	Failure, Missing string
 	Summary          []TimelineEvent
+	Gates            *gate.Summary
 }
 
 // ArchiveBlob is one file as its host sent it: its name, its size and
@@ -140,9 +143,10 @@ func (s Service) ArchivesDue() ([]ArchiveTarget, error) {
 
 // RecordArchive records the upload of the attempt's run: each file's blob,
 // kept once, and its index row, the run summary's events, and the upload's
-// own event. A failed upload, or a partial one, is an event too, and the run
-// is due again later, until maxArchiveFailures abandon it; a complete one
-// ends its retries. Blobs are kept before the index names them.
+// own event, and the gate runs it brings (ingestUpload). A failed upload,
+// or a partial one, is an event too, and the run is due again later, until
+// maxArchiveFailures abandon it; a complete one ends its retries. Blobs are
+// kept before the index names them.
 func (s Service) RecordArchive(attempt string, up ArchiveUpload) error {
 	dir := s.Store.ArchiveDir()
 	for _, f := range up.Files {
@@ -182,6 +186,7 @@ func (s Service) RecordArchive(attempt string, up ArchiveUpload) error {
 				tx.AppendTimeline(e)
 			}
 		}
+		s.ingestUpload(tx, at, up.Files, up.Gates)
 		detail := fmt.Sprintf("%d files of run %s, %d stored now (%s)", len(up.Files), at.RunID, added, MemorySize(bytes))
 		if len(up.Skipped) > 0 {
 			detail += "; skipped " + strings.Join(up.Skipped, "; ")

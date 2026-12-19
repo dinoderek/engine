@@ -1,0 +1,195 @@
+package control
+
+import (
+	"database/sql"
+	"encoding/json"
+	"fmt"
+	"time"
+
+	"github.com/dinoderek/engine/internal/gate"
+)
+
+// How a gate run reached the server: its record submitted by gate-submit,
+// its record found in its run's archive, or built from its attempt's run
+// summary.
+const (
+	ArrivalSubmitted = "submitted"
+	ArrivalArchived  = "archived"
+	ArrivalSummary   = "summary"
+)
+
+// StoredGateRun is a stored gate run: its record's run row, the repository the
+// server knows it by, how it arrived, when the server stored it and, when
+// known, the task and attempt whose credential or archive brought it. A
+// gate-runs read adds its lane rows and total coverage rows.
+type StoredGateRun struct {
+	Run      gate.Run        `json:"run"`
+	RepoID   string          `json:"repo_id"`
+	Arrival  string          `json:"arrival"`
+	Task     string          `json:"task,omitempty"`
+	Attempt  string          `json:"attempt,omitempty"`
+	Stored   time.Time       `json:"stored"`
+	Lanes    []gate.Lane     `json:"lanes,omitempty"`
+	Coverage []gate.Coverage `json:"coverage,omitempty"`
+}
+
+// gateRunSchema creates the gate runs' tables when absent: a row a run,
+// keyed by repository and run, and a row a measurement (lane, package, test
+// or coverage), in its record's order. A test row or a file coverage row
+// carries the time it expires; no other row does, so retention deletes only
+// those.
+const gateRunSchema = `CREATE TABLE IF NOT EXISTS gate_runs (
+ repo TEXT NOT NULL, run TEXT NOT NULL, started TEXT NOT NULL, attempt TEXT NOT NULL, data TEXT NOT NULL,
+ PRIMARY KEY(repo, run)) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS gate_runs_started ON gate_runs(repo, started, run);
+CREATE INDEX IF NOT EXISTS gate_runs_attempt ON gate_runs(attempt, started);
+CREATE TABLE IF NOT EXISTS gate_rows (
+ repo TEXT NOT NULL, run TEXT NOT NULL, kind TEXT NOT NULL, scope TEXT NOT NULL, expires TEXT, data TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS gate_rows_run ON gate_rows(repo, run);
+CREATE INDEX IF NOT EXISTS gate_rows_expires ON gate_rows(expires) WHERE expires IS NOT NULL;
+`
+
+// PutGateRun stores run and its record's rows, replacing any run of the
+// same repository and run ID. The record's test rows and file coverage
+// rows expire at expires.
+func (t *Tx) PutGateRun(run StoredGateRun, rec gate.Record, expires time.Time) {
+	t.mustWrite()
+	t.DeleteGateRun(run.RepoID, run.Run.Run)
+	run.Stored, run.Run.Started = run.Stored.UTC(), run.Run.Started.UTC()
+	run.Lanes, run.Coverage = nil, nil
+	t.exec("INSERT INTO gate_runs(repo,run,started,attempt,data) VALUES(?,?,?,?,?)",
+		run.RepoID, run.Run.Run, run.Run.Started.Format(timeLayout), run.Attempt, t.encode(run))
+	until := expires.UTC().Format(timeLayout)
+	put := func(kind, scope string, expiring bool, row any) {
+		var at any
+		if expiring {
+			at = until
+		}
+		t.exec("INSERT INTO gate_rows(repo,run,kind,scope,expires,data) VALUES(?,?,?,?,?,?)", run.RepoID, run.Run.Run, kind, scope, at, t.encode(row))
+	}
+	for _, l := range rec.Lanes {
+		l.Kind = gate.KindLane
+		put(gate.KindLane, "", false, l)
+	}
+	for _, p := range rec.Packages {
+		p.Kind = gate.KindPackage
+		put(gate.KindPackage, "", false, p)
+	}
+	for _, c := range rec.Tests {
+		c.Kind = gate.KindTest
+		put(gate.KindTest, "", true, c)
+	}
+	for _, c := range rec.Coverage {
+		c.Kind = gate.KindCoverage
+		put(gate.KindCoverage, c.Scope, c.Scope == gate.ScopeFile, c)
+	}
+}
+
+// DeleteGateRun deletes the repository's run and its rows.
+func (t *Tx) DeleteGateRun(repo, run string) {
+	t.mustWrite()
+	t.exec("DELETE FROM gate_rows WHERE repo=? AND run=?", repo, run)
+	t.exec("DELETE FROM gate_runs WHERE repo=? AND run=?", repo, run)
+}
+
+// GateRunOf is the repository's run with this ID, if stored.
+func (t *Tx) GateRunOf(repo, run string) (StoredGateRun, bool) {
+	return fetch[StoredGateRun](t, "SELECT data FROM gate_runs WHERE repo=? AND run=?", repo, run)
+}
+
+// GateRunOfAttempt is a run the attempt brought that started at started,
+// if one is stored.
+func (t *Tx) GateRunOfAttempt(attempt string, started time.Time) (StoredGateRun, bool) {
+	return fetch[StoredGateRun](t, "SELECT data FROM gate_runs WHERE attempt=? AND started=? LIMIT 1", attempt, started.UTC().Format(timeLayout))
+}
+
+// GateRunsStartedAt are the repository's runs that started at started. It
+// names its index: with no statistics, SQLite would walk the repository's
+// runs by key instead.
+func (t *Tx) GateRunsStartedAt(repo string, started time.Time) []StoredGateRun {
+	return fetchAll[StoredGateRun](t, "SELECT data FROM gate_runs INDEXED BY gate_runs_started WHERE repo=? AND started=?", repo, started.UTC().Format(timeLayout))
+}
+
+// GateRunsOf are the repository's newest limit runs, newest first.
+func (t *Tx) GateRunsOf(repo string, limit int) []StoredGateRun {
+	return fetchAll[StoredGateRun](t, "SELECT data FROM gate_runs WHERE repo=? ORDER BY started DESC, run DESC LIMIT ?", repo, limit)
+}
+
+// GateRecordOf is the record of the repository's run as stored: its rows
+// in their record's order, and no run row, which GateRunOf reads.
+func (t *Tx) GateRecordOf(repo, run string) gate.Record {
+	var rec gate.Record
+	t.gateRows(func(_, kind string, data []byte) error { return addGateRow(&rec, kind, data) },
+		"SELECT run, kind, data FROM gate_rows WHERE repo=? AND run=? ORDER BY rowid", repo, run)
+	return rec
+}
+
+// GateTotalsOf are the lane rows and total coverage rows of the
+// repository's runs, by run, in their records' order.
+func (t *Tx) GateTotalsOf(repo string, runs []string) map[string]*gate.Record {
+	out := map[string]*gate.Record{}
+	if len(runs) == 0 {
+		return out
+	}
+	t.gateRows(func(run, kind string, data []byte) error {
+		if out[run] == nil {
+			out[run] = &gate.Record{}
+		}
+		return addGateRow(out[run], kind, data)
+	}, "SELECT run, kind, data FROM gate_rows WHERE repo=? AND run IN (SELECT value FROM json_each(?)) AND (kind='lane' OR scope='total') ORDER BY rowid",
+		repo, idList(runs))
+	return out
+}
+
+// gateRows runs add on the run, kind and data of each row query finds.
+func (t *Tx) gateRows(add func(run, kind string, data []byte) error, query string, args ...any) {
+	t.rows(func(rows *sql.Rows) error {
+		var run, kind, data string
+		if err := rows.Scan(&run, &kind, &data); err != nil {
+			return err
+		}
+		return add(run, kind, []byte(data))
+	}, query, args...)
+}
+
+// addGateRow decodes one stored row into rec by its kind.
+func addGateRow(rec *gate.Record, kind string, data []byte) error {
+	switch kind {
+	case gate.KindLane:
+		return appendRow(&rec.Lanes, data)
+	case gate.KindPackage:
+		return appendRow(&rec.Packages, data)
+	case gate.KindTest:
+		return appendRow(&rec.Tests, data)
+	case gate.KindCoverage:
+		return appendRow(&rec.Coverage, data)
+	}
+	return fmt.Errorf("control: a gate row of kind %q", kind)
+}
+
+func appendRow[T any](rows *[]T, data []byte) error {
+	var v T
+	if err := json.Unmarshal(data, &v); err != nil {
+		return err
+	}
+	*rows = append(*rows, v)
+	return nil
+}
+
+// DeleteExpiredGateRows deletes up to limit test and file coverage rows
+// that expired before now, soonest expired first, and returns how many it
+// deleted.
+func (t *Tx) DeleteExpiredGateRows(now time.Time, limit int) int {
+	t.mustWrite()
+	if t.err != nil {
+		return 0
+	}
+	res, err := t.q.ExecContext(t.ctx, "DELETE FROM gate_rows WHERE rowid IN (SELECT rowid FROM gate_rows WHERE expires IS NOT NULL AND expires<? ORDER BY expires LIMIT ?)",
+		now.UTC().Format(timeLayout), limit)
+	t.fail(err)
+	if err != nil {
+		return 0
+	}
+	n, _ := res.RowsAffected()
+	return int(n)
+}

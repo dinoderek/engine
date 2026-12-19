@@ -1,5 +1,6 @@
 // Package gatecmd is the engine gate command: it checks a worktree's
-// engine.toml and the reports it declares.
+// engine.toml and the reports it declares, and reads a repo's stored gate
+// runs from the server.
 package gatecmd
 
 import (
@@ -8,10 +9,11 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/dinoderek/engine/internal/control"
 	"github.com/dinoderek/engine/internal/gatewrite"
 )
 
-const usage = "usage: engine gate check\n"
+const usage = "usage: engine gate check\n       engine gate runs <repo> [--json] [--limit <n>]\n"
 
 // Env is where the command runs and writes.
 type Env struct {
@@ -19,16 +21,28 @@ type Env struct {
 	// at or above it that holds .git.
 	Dir      string
 	Out, Err io.Writer
+	// Connect is the operator's client of the control server, which gate
+	// runs reads.
+	Connect func() (control.Client, error)
 }
 
 // Main runs engine gate with args and returns its exit code: 0 when the
-// check passes or the repo has no engine.toml, 1 when it names a problem,
-// 2 for a usage error.
+// command succeeds (for check, when the repo has no engine.toml too), 1 when
+// check names a problem or runs fails, 2 for a usage error.
 func Main(args []string, env Env) int {
-	if len(args) != 1 || args[0] != "check" {
-		fmt.Fprint(env.Err, usage)
-		return 2
+	switch {
+	case len(args) == 1 && args[0] == "check":
+		return check(env)
+	case len(args) > 0 && args[0] == "runs":
+		return runs(args[1:], env)
 	}
+	fmt.Fprint(env.Err, usage)
+	return 2
+}
+
+// check is engine gate check: it validates the worktree's engine.toml and
+// reads each report it declares, recording nothing.
+func check(env Env) int {
 	root, ok := repoRoot(env.Dir)
 	if !ok {
 		fmt.Fprintf(env.Err, "engine gate check: %s is not inside a repository\n", env.Dir)

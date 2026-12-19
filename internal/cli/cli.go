@@ -9,6 +9,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/dinoderek/engine/internal/control"
 	"github.com/dinoderek/engine/internal/controlcmd"
 	"github.com/dinoderek/engine/internal/gatecmd"
 	"github.com/dinoderek/engine/internal/harness"
@@ -45,6 +46,9 @@ commands:
                             task's candidate onto its plan's new tip
   gate check                check this repo's engine.toml and read the reports
                             it declares from the last gate run, recording nothing
+  gate runs <repo> [--json] [--limit <n>]
+                            a repository's stored gate runs, newest first, with
+                            each lane's level, arrival and measurements
   version                   print the engine version
   hook <entry> --harness <name> [args]
                             run a harness hook on the event on stdin: pre-tool-use
@@ -149,7 +153,9 @@ func Run(args []string, env Env) int {
 				return env.Stream(nil, Streams{In: env.In, Out: env.Out, Err: env.Err}, name, args...)
 			}})
 	case "gate":
-		return gatecmd.Main(args[1:], gatecmd.Env{Dir: workDir(env), Out: env.Out, Err: env.Err})
+		return gatecmd.Main(args[1:], gatecmd.Env{Dir: workDir(env), Out: env.Out, Err: env.Err, Connect: func() (control.Client, error) {
+			return controlcmd.Connect(controlEnv(env))
+		}})
 	case "version":
 		fmt.Fprintln(env.Out, version.Current())
 		return 0

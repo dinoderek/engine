@@ -366,6 +366,9 @@ type Request struct {
 	// Filter is the review-metrics read's or an export's selection; every
 	// other operation refuses it (filterField).
 	Filter *ReviewFilter `json:"filter,omitempty"`
+	// Limit is how many runs a gate-runs read returns; every other
+	// operation refuses it (gateFields).
+	Limit int `json:"limit,omitempty"`
 }
 
 // Response contains one operation's result. Credentials are only returned at dispatch.
@@ -410,6 +413,12 @@ type Response struct {
 	// chunk of one file.
 	Archive []ArchiveFile `json:"archive,omitempty"`
 	Blob    *ArchiveChunk `json:"blob,omitempty"`
+	// Gate is a gate-submit's stored run, and GateRuns a gate-runs read's
+	// runs; GateRunsCut says the read left older runs out to bound its
+	// reply.
+	Gate        *StoredGateRun  `json:"gate,omitempty"`
+	GateRuns    []StoredGateRun `json:"gate_runs,omitempty"`
+	GateRunsCut bool            `json:"gate_runs_cut,omitempty"`
 }
 
 type receipt struct {

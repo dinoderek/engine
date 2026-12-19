@@ -13,6 +13,9 @@ import (
 // Format is the record format this engine writes. Decode refuses any other.
 const Format = 1
 
+// MaxSize is the largest encoded record the server takes, in bytes.
+const MaxSize = 8 << 20
+
 // Row kinds, the first field of every row.
 const (
 	KindRun      = "run"
