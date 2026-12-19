@@ -1,6 +1,6 @@
 # Recovery policy
 
-> **Owns:** the `[recovery]` table of `hosts.toml`: its keys, modes, classes, actions, narrowing rules, defaults and reload; and the inventory of recovery decision points, each with its class and current handling. **Not here:** how the operator recovers by hand (`recovery.md`), the rest of `hosts.toml` (`hosts-and-sessions.md`), what each signal means (`session-signals.md`).
+> **Owns:** the `[recovery]` table of `hosts.toml`: its keys, modes, classes, actions, narrowing rules, defaults and reload; the inventory of recovery decision points, each with its class and current handling; and the recovery incident lifecycle. **Not here:** how the operator recovers by hand (`recovery.md`), the rest of `hosts.toml` (`hosts-and-sessions.md`), what each signal means (`session-signals.md`), the records' API and storage rules (`control-server.md`).
 
 ## Policy
 
@@ -87,6 +87,53 @@ and fails only the policy:
 A file broken elsewhere fails as before: nothing is coordinated that pass and
 the policy is left as it was. A TOML syntax error anywhere, the table
 included, breaks the whole file.
+
+## Incidents
+
+The coordinator records each recovery incident in the control server, in
+process, through the `incident-*` operations (`internal/control/incident_ops.go`).
+No credential reaches them over the API, the operator's included. Each write
+takes a request key: a retried delivery replays its first answer.
+
+One incident is open per class, cause, target item or else host (a
+target's host is its attempt's), and execution generation (an attempt, a
+run, a host's tmux start). Opening it again joins
+it: the observation counts, the summary is replaced, the newest twenty
+references kept. A host incident, with no target, is a fleet incident; an
+incident with a target can name an open one as its parent, one level deep.
+Evidence is a summary of at most 2000 bytes plus references, redacted by
+the caller: no raw logs, transcripts or secrets.
+
+1. **Round.** Its start is recorded before its diagnostician is dispatched,
+   with its key, harness and policy revision; its end with the outcome,
+   duration and cost when known. One round runs at a time, fifty at most.
+2. **Action.** Recorded before it is applied, with its key, target, reason,
+   evidence references, success signal, next check and mode. In `advise`
+   mode it is a proposal. Otherwise it is an intent, which counts as an
+   intervention, so `wait`, `probe` and `escalate` are recorded as a
+   round's outcome instead. An intent holds its target until it settles: an
+   incident holds one at a time, fifty actions at most, and another is
+   refused on the same target, on an item's host, or on a host with one on
+   an item there.
+3. **Apply check.** Just before applying, the target must be as the intent
+   saw it, or the action is superseded and the check refused
+   (`intervention-superseded`): the item's version, attempt and run; no
+   operator update on it since, pane input and answers to its session's
+   plan questions included; no stop of its plan; and, for its host (the
+   incident's host, the attempt's, or the target host), no pause, resume or
+   move off it, and no operator answer to a fleet question about it.
+4. **Verify.** An applied action is verified or failed, with what was found.
+5. **Escalate** once; **close** on recovery or supersession, superseding an
+   action in flight. A closed incident is kept, never joined.
+
+The state is derived: `closed`, `acting` (an intent), `verifying` (applied),
+`diagnosing` (a round running), `escalated`, else `open`.
+
+**Budgets.** Rounds, interventions and each action's count are kept per
+class and target item (else host), across its incidents and attempts, so a
+crash loop cannot reset them. A round start or an action may carry a limit,
+refused once spent. Only `incident-progress`, recorded when a success
+signal is met, resets them.
 
 ## Inventory
 

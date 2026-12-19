@@ -26,7 +26,7 @@ Backup: stop the server, run `engine serve --backup <new-path>`, restart it, and
 
 IDs are global. Every task belongs to one plan; creating one without `--plan` fails.
 
-**Dispatch priority.** Operators can add `--priority P0|P1|P2` to plan and task creation or card edits. A priority-only edit (`engine plan edit <id> --version <n> --priority P0`, likewise for tasks) uses the `priority` operation. It changes scheduling without invalidating approval, clearing waits or interrupting sessions. An in-flight launch returns 409 until the host answers. Use `--priority inherit` to clear a task override. An absent priority means P2 for plans and inheritance for tasks. For dispatch order, load `coordinator.md`.
+**Dispatch priority.** Operators can add `--priority P0|P1|P2` to plan and task creation or card edits. A priority-only edit uses the `priority` operation. It changes scheduling without invalidating approval, clearing waits or interrupting sessions. An in-flight launch returns 409 until the host answers. Use `--priority inherit` to clear a task override. An absent priority means P2 for plans and inheritance for tasks. For dispatch order, load `coordinator.md`.
 
 Card edits, approvals and workflow changes require the current `--version`. A plan's edit invalidates its approval; an active execution, children included, prevents an edit. Approve, run and stop take a plan and persist its coordination intent (`coordinator.md`). `engine run <plan> --after <ids>` makes it wait on those plans and tasks, refusing unknown IDs and cycles; a run, stop or edit drops the wait. `get`, `list`, `ps` and `plan-view` add a plan's derived, unstored `status` (`execution-protocol.md`), a task’s refused dispatch status, and plan delivery's `progress`, `landed` and `delivery_wait` (`plan-delivery.md`). Keyed task reads show placement waits, hosts and refusals. A provider rejection is recorded on the attempt without its error text.
 
@@ -44,6 +44,8 @@ Card edits, approvals and workflow changes require the current `--version`. A pl
 
 **A task's API key.** `engine task create|edit --api-key-name <name>` selects a key declared for its `--harness` (`hosts-and-sessions.md`, "API keys"). Invalid selections return 400. Editing an inactive task changes or clears its field. Recovery keeps the attempt’s snapshot.
 
+**Recovery incidents.** Only the coordinator writes them, in process. For their lifecycle, keys and budgets, load `recovery-policy.md`.
+
 **Completing outside engine.** `engine task complete-external <task-id> --version <n> --pr <url>` records outside work. For an operator, on an inactive todo or failed task with no open question, it records done and an unverified PR URL.
 
 ## API and storage
@@ -52,7 +54,7 @@ Card edits, approvals and workflow changes require the current `--version`. A pl
 
 Every write has a request key; reusing one for another command fails. Receipts expire after 7 days, so a later reuse is a new request; a dispatch receipt stays until its attempt ends. A call retries uncertain delivery once with the same key. A session's command (with `ENGINE_ATTEMPT_ID`) also retries connect errors, timeouts and 5xx for 90 seconds under that key, and its first retry prints one stderr line naming the key; a 4xx never retries. `ENGINE_RETRY_FOR` (a Go duration, `0` for none) sets the window for every server command but `engine attach`, defaulting to none for the operator; the prompt hook and the dashboard keep their own behaviour. An edit invalidates a placement decision before execution is reserved or launched.
 
-The server alone writes its database, a table per record kind; reads are WAL transactions beside one writer. An older schema is first copied to `<db>.pre-v7`, owner-only (an existing copy stops it), then migrated in one transaction; newer is refused.
+The server alone writes its database, a table per record kind; reads are WAL transactions beside one writer. An older schema is first copied to `<db>.pre-v7`, owner-only (an existing copy stops it), then migrated in one transaction; newer is refused. A table or index added to version 7 is created on open, which older servers of that version ignore.
 
 Operator-only `overview` and `plan-detail` each read in one transaction; an `updates` read of one item also returns its questions' statuses (`internal/control/aggregate.go`).
 

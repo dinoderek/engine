@@ -14,6 +14,9 @@ type HostRecord struct {
 	// PauseSubscriptionsOnly allows keyed placement during a group move
 	// triggered by a subscription limit. A manual pause blocks both.
 	PauseSubscriptionsOnly bool `json:"pause_subscriptions_only,omitempty"`
+	// Changes counts the changes of the host's pause and the moves off it:
+	// an intervention on the host compares it (incident_action.go).
+	Changes int `json:"changes,omitempty"`
 	// TmuxStart is when the host's session tmux server started, in epoch
 	// seconds, as the last successful read that found a server saw it.
 	TmuxStart int64 `json:"tmux_start,omitempty"`

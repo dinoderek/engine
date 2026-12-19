@@ -330,6 +330,9 @@ type Request struct {
 	// Rule is the placement rule that picked a claim's harness
 	// (DispatchRules); every other operation refuses it.
 	Rule string `json:"rule,omitempty"`
+	// Incident is a recovery incident operation's (IncidentOps); every other
+	// operation refuses it.
+	Incident *IncidentRequest `json:"incident,omitempty"`
 }
 
 // Response contains one operation's result. Credentials are only returned at dispatch.
@@ -354,6 +357,10 @@ type Response struct {
 	Fleet *HostStatus `json:"fleet,omitempty"`
 	// Host is a host-pause, host-resume or host-move's reply.
 	Host *HostChange `json:"host,omitempty"`
+	// Incident and Budget are a recovery incident operation's reply: the
+	// incident as written, and its class and subject's budget.
+	Incident *Incident       `json:"incident,omitempty"`
+	Budget   *RecoveryBudget `json:"budget,omitempty"`
 }
 
 type receipt struct {

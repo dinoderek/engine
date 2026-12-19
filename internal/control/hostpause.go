@@ -63,6 +63,7 @@ func (s Service) setPaused(tx *Tx, host string, paused, subscriptionOnly bool) H
 	}
 	if rec.Paused != paused || rec.PauseSubscriptionsOnly != scoped {
 		rec.Paused, rec.PauseSubscriptionsOnly = paused, scoped
+		rec.Changes++
 		tx.PutHost(host, rec)
 	}
 	return HostChange{Name: host, Paused: rec.Paused, PausedAt: rec.PausedAt}
@@ -107,6 +108,9 @@ func (s Service) moveHostTasks(tx *Tx, a Actor, r Request, subscriptionOnly bool
 				"though their credentials are revoked; confirm to move them anyway", r.ID, len(tasks), strings.Join(tasks, ", "))}
 	}
 	change := s.setPaused(tx, r.ID, true, subscriptionOnly)
+	rec := tx.Host(r.ID)
+	rec.Changes++
+	tx.PutHost(r.ID, rec)
 	for _, id := range tasks {
 		_, err := s.moveTaskOn(tx, a, Request{Op: "task-move", ID: id, Move: &MoveRequest{Confirm: true}}, fleet, true)
 		var p *Problem

@@ -70,6 +70,9 @@ func (s Service) Execute(a Actor, r Request) (Response, error) {
 		out, err = s.executeIn(tx, a, r, checked)
 		return err
 	})
+	if sup, ok := errors.AsType[*supersession](err); ok {
+		return Response{}, s.supersede(sup)
+	}
 	return out, err
 }
 
@@ -168,6 +171,12 @@ func (s Service) apply(tx *Tx, a Actor, r Request) (Response, error) {
 	}
 	if err := deliveryFields(a, r); err != nil {
 		return Response{}, err
+	}
+	if err := incidentField(a, r); err != nil {
+		return Response{}, err
+	}
+	if r.Incident != nil {
+		return s.incident(tx, r)
 	}
 	switch r.Op {
 	case "conversion-preview":

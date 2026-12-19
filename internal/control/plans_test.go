@@ -69,6 +69,8 @@ func TestEveryScopedAccessorIsAnIndexedQuery(t *testing.T) {
 		"TaskStatesOfPlans": {"items_plan"}, "OwnQuestions": {"updates_asked_item", "updates_asked_task", "updates_reply"},
 		"LatestMessages": {"updates_item"}, "PlanActivity": {"items_plan", "updates_item"},
 		"WaitingPlans": {"items_waiting"},
+		"OpenIncident": {"incidents_open"}, "OpenIncidents": {"incidents_state"}, "IncidentsUnder": {"incidents_parent"},
+		"IncidentActingOn": {"incidents_acting"}, "IncidentActingOnHost": {"incidents_acting_host"}, "OperatorAnsweredAfter": {"updates_reply"}, "OperatorWroteAfter": {"updates_item", "updates_task", "updates_reply"},
 	}
 	for name, read := range map[string]func(){
 		"Item":             func() { tx.Item("t3") },
@@ -110,6 +112,16 @@ func TestEveryScopedAccessorIsAnIndexedQuery(t *testing.T) {
 		"LatestMessages":          func() { tx.LatestMessages([]string{"t3"}, humanKinds) },
 		"PlanActivity":            func() { tx.PlanActivity([]string{"p2"}) },
 		"WaitingPlans":            func() { tx.WaitingPlans() },
+		"Incident":                func() { tx.Incident("i9") },
+		"OpenIncident":            func() { tx.OpenIncident(IncidentKey{Class: "session", Cause: "idle", Target: "t3", Generation: "a4"}) },
+		"OpenIncidents":           func() { tx.OpenIncidents() },
+		"IncidentsUnder":          func() { tx.IncidentsUnder("i9") },
+		"IncidentActingOn":        func() { tx.IncidentActingOn("t3") },
+		"RecoveryBudget":          func() { tx.RecoveryBudget("session", "t3") },
+		"NewestUpdate":            func() { tx.NewestUpdate() },
+		"IncidentActingOnHost":    func() { tx.IncidentActingOnHost("devbox") },
+		"OperatorAnsweredAfter":   func() { tx.OperatorAnsweredAfter([]int{3, 4}, 2) },
+		"OperatorWroteAfter":      func() { tx.OperatorWroteAfter("t3", 2) },
 	} {
 		e.plans = nil
 		read()

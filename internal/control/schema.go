@@ -56,14 +56,15 @@ CREATE TABLE hosts (name TEXT PRIMARY KEY, data TEXT NOT NULL);
 CREATE TABLE counters (name TEXT PRIMARY KEY, value INTEGER NOT NULL);
 INSERT INTO counters(name, value) VALUES('next', 1);
 CREATE TABLE marks (name TEXT PRIMARY KEY, data TEXT NOT NULL);
-` + currentIndexes
+` + currentAdditions
 
-// currentIndexes creates, when absent, the indexes added to version 7 after
-// databases of it existed; a current database runs it on open.
-const currentIndexes = "CREATE INDEX IF NOT EXISTS attempts_limited ON attempts(host) WHERE json_extract(data, '$.limited')=1;\n" +
+// currentAdditions creates, when absent, the indexes and tables added to
+// version 7 after databases of it existed; a current database runs it on
+// open. An older server of version 7 leaves the added tables alone.
+const currentAdditions = "CREATE INDEX IF NOT EXISTS attempts_limited ON attempts(host) WHERE json_extract(data, '$.limited')=1;\n" +
 	"CREATE INDEX IF NOT EXISTS updates_asked_item ON updates(item, id) WHERE requires_reply=1;\n" +
 	"CREATE INDEX IF NOT EXISTS updates_asked_task ON updates(task, id) WHERE requires_reply=1;\n" +
-	"CREATE INDEX IF NOT EXISTS items_waiting ON items(id) WHERE " + waiting + ";\n"
+	"CREATE INDEX IF NOT EXISTS items_waiting ON items(id) WHERE " + waiting + ";\n" + incidentSchema
 
 // waiting selects the plans that wait to start: only a plan has an after
 // list. It never parses a row that is not JSON, so such a row stays
