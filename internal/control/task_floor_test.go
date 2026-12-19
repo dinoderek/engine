@@ -41,6 +41,7 @@ func TestTaskFloorSumsAttemptSpansBeforeTakingPercentiles(t *testing.T) {
 		{"odd sample with a second-ranked quartile", completions, TaskFloor{5, 10, 16}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			got := computeTaskFloor(tt.tasks, since, now, func(id string) []Attempt { return byTask[id] })
 			if got != tt.want {
 				t.Fatalf("task floor = %+v, want %+v", got, tt.want)
@@ -137,6 +138,7 @@ func seedTaskFloor(t *testing.T, s Service, repo, plan, other Item) ([]Update, m
 }
 
 func TestTaskFloorCountsExternalCompletionInAMigratedStore(t *testing.T) {
+	t.Parallel()
 	s := Service{Store: openAt(t, fixtureDB(t)), Now: fixtureNow}
 	if got := call(t, s, op, Request{Op: "timeline-floor", ID: "r1"}).TaskFloor; got == nil || *got != (TaskFloor{Tasks: 1}) {
 		t.Errorf("the migrated store's task floor: %+v", got)
