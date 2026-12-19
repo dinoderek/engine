@@ -274,6 +274,7 @@ func (c *Coordinator) release(a reconcile.Action, cfg *hosts.Config) error {
 	case a.Moved:
 		outcome = hostops.RunMoved
 	}
+	c.archiveBeforeRelease(a.Attempt, cfg.Hosts[a.Session.Host])
 	reply, err := c.Client(cfg.Hosts[a.Session.Host]).Release(a.Session.Name, outcome, a.Head)
 	if err != nil {
 		if !a.Moved && !a.Stopped {

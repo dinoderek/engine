@@ -36,6 +36,8 @@ const Usage = "engine serve\n" +
 	"engine host move <host> [--harness <harness>] [--yes] [--json]\n" +
 	"engine recovery status [--json]\n" +
 	"engine review submit|dispose|list …   (engine review for its usage)\n" +
+	"engine archive list <task-id|run-id> [--json]\n" +
+	"engine archive get <run-id> <file> [--out <path>]\n" +
 	"engine attempt list [<task-id>]\n" +
 	"engine attempt reconcile <attempt-id> <evidence> | --body <evidence>\n" +
 	"All writes accept --request-key <key>; edits require --version. Output is JSON.\n"

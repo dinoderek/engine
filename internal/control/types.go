@@ -391,6 +391,10 @@ type Response struct {
 	Reviews []ReviewRound `json:"reviews,omitempty"`
 	// Timeline is the timeline read's task timeline.
 	Timeline *Timeline `json:"timeline,omitempty"`
+	// Archive is an archive-list's index rows, and Blob an archive-get's
+	// chunk of one file.
+	Archive []ArchiveFile `json:"archive,omitempty"`
+	Blob    *ArchiveChunk `json:"blob,omitempty"`
 }
 
 type receipt struct {

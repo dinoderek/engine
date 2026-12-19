@@ -50,6 +50,8 @@ Card edits, approvals and workflow changes require the current `--version`. A pl
 
 **Task timeline.** The `timeline` op reads a task's ordered events and phases; for their sources, storage and the append, load `task-timeline.md`.
 
+**Run archive.** Operator-only `engine archive list|get` reads each run's archived files; for their storage, uploads and retries, load `run-archive.md`.
+
 **Completing outside engine.** Operator-only `engine task complete-external <task-id> --version <n> --pr <url>` marks an inactive todo or failed task done with an unverified PR URL, provided it has no open question.
 
 ## API and storage

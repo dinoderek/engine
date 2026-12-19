@@ -29,7 +29,7 @@ var phaseOrder = []string{PhaseOperator, PhaseLimited, PhaseReviewing, PhaseGati
 
 // spanPhases are the phases of the kinds of event that are spans.
 var spanPhases = map[string]string{
-	EventQuestion: PhaseOperator, EventLimited: PhaseLimited, EventReview: PhaseReviewing, EventGate: PhaseGating,
+	EventQuestion: PhaseOperator, EventLimited: PhaseLimited, EventReview: PhaseReviewing, EventReviewer: PhaseReviewing, EventGate: PhaseGating,
 	EventCI: PhaseCI, "merge-request": PhaseQueued, KindIntegrateRequest: PhaseQueued, KindFinalAsk: PhaseQueued,
 	EventIdle: PhaseIdle, EventDispatch: PhaseWorking, EventRetry: PhaseWorking, EventMove: PhaseWorking,
 }

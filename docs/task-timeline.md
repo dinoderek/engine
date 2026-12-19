@@ -21,6 +21,8 @@ and it is stored only once it has ended. The kinds are constants in
 | `update` | `session-start`; state changes; created, held, resumed, completed outside and cleaned; each `question` a span to its resolution, with its `reply` and `answer` updates, a plan question's answer included; each merge, integrate or finalisation-turn request a span to the reply that ends its wait, else the next request of its kind; the queue and delivery replies, a plan's delivery being its acceptance task's final `merged` |
 | `review` | each round, a span from its start to its submission; its `disposition` |
 | `github` | `pr-opened`, `pr-merged`, each `push`, each `ci` run, and the fetch's own `github-fetched`, `github-failed` and `github-abandoned` |
+| `run` | the run summary: a `gate` span per lane, a `reviewer` span per reviewer subagent, and `run-summary` (`run-archive.md`) |
+| `archive` | `archived`, `archive-partial`, `archive-failed` and `archive-abandoned` |
 
 ## Derivation
 
@@ -53,7 +55,7 @@ wait doubling to an hour; the tenth failure also stores
 ## Phases
 
 Phases are computed on read, never stored. Each span gives one: a question
-`operator`, a limit spell `limited`, a review round `reviewing`, a `gate`
+`operator`, a limit spell `limited`, a review round or `reviewer` span `reviewing`, a `gate`
 event `gating`, a CI run `ci`, a queue request `queued`, an idle spell
 `idle`, a session `working`. Where spans overlap, the phase is the first in
 that order. A stretch no span covers is a `gap`, and after a finished task's

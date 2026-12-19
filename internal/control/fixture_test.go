@@ -108,6 +108,12 @@ func TestMigratingTheVersion6FixtureAnswersEveryReadAsBefore(t *testing.T) {
 		t.Errorf("the migrated store's timeline of t3: %+v", tl)
 	}
 	ops["timeline"] = true
+	// Nor an archive of any run.
+	if got := call(t, s, op, Request{Op: "archive-list", ID: "t3"}).Archive; len(got) != 0 {
+		t.Errorf("the migrated store shows an archive: %+v", got)
+	}
+	reject(t, s, op, Request{Op: "archive-get", ID: "demo-3-a4", Body: "pane.log"}, 404)
+	ops["archive-list"], ops["archive-get"] = true, true
 	for _, name := range readOps {
 		if !ops[name] && name != "overview" && name != "plan-detail" {
 			t.Errorf("the fixture has no %s read", name)
