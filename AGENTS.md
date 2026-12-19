@@ -53,7 +53,7 @@
 | changes dispatch, recovery, merges, the merge queue or host ops | `docs/coordinator.md` |
 | changes the `[recovery]` policy, the recovery loop, a recovery class, its incidents or budgets, or `engine recovery status` | `docs/recovery-policy.md`; for what a class does, `docs/recovery-classes.md` (cleanup: `docs/recovery-cleanup.md`; death: `docs/recovery-deaths.md`); for decision points and legacy handling, `docs/recovery-inventory.md`; for a diagnosis, `docs/recovery-diagnosis.md` |
 | changes gate timings or `./dev timings` | `docs/gate-timings.md` |
-| changes review rounds, findings, dispositions, attestations or `engine review` | `docs/review-records.md` |
+| changes review records or `engine review` | `docs/review-records.md`; for metrics or exports, `docs/review-metrics.md` |
 | changes the task timeline, its events, phases or GitHub fetch | `docs/task-timeline.md` |
 | changes a failure's response, the recovery commands, a planned reboot or an upgrade's runbook | `docs/recovery.md` |
 | changes how the coordinator reads a session's liveness, stalls, early deaths or limit recovery | `docs/session-signals.md` |
@@ -115,7 +115,6 @@ Default mode: **hands-off**.
 - **Reviewer checklist:** this file.
 - **PR body:** `.github/pull_request_template.md`.
 - **Merge:** squash, pinned to the reviewed head.
-- **Drift:** after a green gate, root-cause each `./dev timings drift` flag
-  in the PR body.
+- **Drift:** root-cause each `./dev timings drift` flag in the PR body.
 - **CI failure:** read the run's `test-ai-results` artifact.
 - **Attribution:** commits and reviews name the actual harness and model.

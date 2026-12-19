@@ -30,13 +30,13 @@ type Controls struct {
 
 // planActions are the writes a plan's stored state allows (control.Item.State,
 // not the derived status): a prepared plan is approved, an approved one that
-// is not coordinating is run, a coordinating one is stopped, a done one has
-// none.
+// is not coordinating is run, a coordinating one is stopped, a done or
+// cancelled one has none.
 func planActions(state string, approved, coordinating bool) []string {
 	switch {
 	case state == "prepare":
 		return []string{actApprove}
-	case state == "done" || !approved:
+	case control.Closed(state) || !approved:
 		return []string{}
 	case coordinating:
 		return []string{actStop}
@@ -88,7 +88,7 @@ func itemControls(it control.Item, at control.Attempt) Controls {
 	} else {
 		actions = taskActions(it.State, it.Held, at)
 	}
-	if it.State != "done" && it.Version > 0 {
+	if !control.Closed(it.State) && it.Version > 0 {
 		actions = append(actions, "priority")
 	}
 	return Controls{Priority: it.Priority, Version: it.Version, Actions: actions}

@@ -301,7 +301,7 @@ func readReviews(tx *Tx, a Actor, id string) (Response, error) {
 	if !readable(tx, a, id) {
 		return Response{}, problem(403, "item is outside this execution's read scope")
 	}
-	return Response{Reviews: assembleReviews(tx.ReviewsOf(id), tx.FindingsOf(id))}, nil
+	return Response{Reviews: assembleReviews(tx.ReviewsOf(id), tx.FindingsOf(id)), Audits: tx.ReviewAuditsOf(id)}, nil
 }
 
 // assembleReviews gives each round, in order, its findings with their
