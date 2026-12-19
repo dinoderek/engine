@@ -22,6 +22,8 @@ and it is stored only once it has ended. The kinds are constants in
 | `review` | each round, a span from its start to its submission; its `disposition` |
 | `review-audit` | delivery audit results and failed attempts. For coverage and retries, load `review-records.md`. |
 | `github` | `pr-opened`, `pr-merged`, each `push`, each `ci` run, and the fetch's own `github-fetched`, `github-failed` and `github-abandoned` |
+| `run` | the run summary: a `gate` span per lane, a `reviewer` span per reviewer subagent, and `run-summary` (`run-archive.md`) |
+| `archive` | `archived`, `archive-partial`, `archive-failed`, `archive-abandoned` and `archive-missing` |
 
 ## Derivation
 
@@ -54,14 +56,14 @@ wait doubling to an hour; the tenth failure also stores
 ## Phases
 
 Phases are computed on read, never stored. Each span gives one: a question
-`operator`, a limit spell `limited`, a review round `reviewing`, a `gate`
+`operator`, a limit spell `limited`, a review round or `reviewer` span `reviewing`, a `gate`
 event `gating`, a CI run `ci`, a queue request `queued`, an idle spell
 `idle`, a session `working`. Where spans overlap, the phase is the first in
 that order. A stretch no span covers is a `gap`, and after a finished task's
 last merge or integration, a covered stretch is `cleanup`.
 
 Phases run from the first span's start to the close: the read's time while
-the task is unfinished, else its last event other than GitHub fetch and audit bookkeeping.
+the task is unfinished, else its last event other than GitHub fetch, audit and archive bookkeeping, and `run-summary`.
 An open span runs to the close. An event's phase is the stretch starting at,
 or holding, its time. Events are ordered by time, then source (`attempt`,
 `update`, `review`, `github`, then the rest by name), then source ID, with

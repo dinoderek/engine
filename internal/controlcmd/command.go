@@ -62,6 +62,9 @@ func Main(args []string, e Env) int {
 	if args[0] == "review" {
 		return reviewMain(args[1:], e)
 	}
+	if args[0] == "archive" {
+		return archiveMain(args[1:], e)
+	}
 	if args[0] == "timeline" {
 		return timelineMain(args[1:], e)
 	}

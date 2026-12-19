@@ -458,3 +458,15 @@ func TestOverviewAndPlanDetailAreDashboardReads(t *testing.T) {
 		t.Fatalf("POST overview = %d, want 405", res.StatusCode)
 	}
 }
+
+// The run archive is read through the token-gated CLI only: the dashboard
+// forwards none of its reads.
+func TestTheDashboardForwardsNoArchiveRead(t *testing.T) {
+	rc := &recorder{aggregates: true}
+	up := newUpstream(rc, time.Now, nil)
+	for _, op := range []string{"archive-list", "archive-get"} {
+		if _, err := up.call(context.Background(), control.Request{Op: op, ID: "t1"}); err == nil || !strings.Contains(err.Error(), "not a dashboard read") {
+			t.Errorf("%s: %v", op, err)
+		}
+	}
+}

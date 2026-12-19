@@ -1,0 +1,12 @@
+{"type":"user","timestamp":"2026-12-19T12:00:00.000Z","message":{"role":"user","content":"Build t7."}}
+{"type":"assistant","timestamp":"2026-12-19T12:10:00.000Z","message":{"role":"assistant","content":[{"type":"text","text":"Reviewing."},{"type":"tool_use","id":"toolu_r1","name":"Agent","input":{"description":"Review the diff","prompt":"You are a reviewer.","run_in_background":true}}]}}
+{"type":"user","timestamp":"2026-12-19T12:10:00.100Z","message":{"role":"user","content":[{"tool_use_id":"toolu_r1","type":"tool_result","content":[{"type":"text","text":"Async agent launched successfully.\nagentId: a1"}]}]},"toolUseResult":{"isAsync":true,"status":"async_launched","agentId":"a1","description":"Review the diff"}}
+{"type":"assistant","timestamp":"2026-12-19T12:11:00.000Z","message":{"role":"assistant","content":[{"type":"tool_use","id":"toolu_x","name":"Agent","input":{"description":"Explore the store"}}]}}
+{"type":"user","timestamp":"2026-12-19T12:12:30.000Z","message":{"role":"user","content":[{"tool_use_id":"toolu_x","type":"tool_result","content":"Found it."}]},"toolUseResult":{"status":"completed","agentId":"a2"}}
+{"type":"assistant","timestamp":"2026-12-19T12:13:00.000Z","message":{"role":"assistant","content":[{"type":"tool_use","id":"toolu_b","name":"Bash","input":{"command":"ls"}}]}}
+{"type":"queue-operation","operation":"enqueue","timestamp":"2026-12-19T12:20:00.000Z","content":"<task-notification>\n<task-id>bash1</task-id>\n<status>completed</status>\n</task-notification>"}
+{"type":"queue-operation","operation":"enqueue","timestamp":"2026-12-19T12:25:00.000Z","content":"<task-notification>\n<task-id>a1</task-id>\n<tool-use-id>toolu_r1</tool-use-id>\n<status>completed</status>\n<summary>Agent \"Review the diff\" finished</summary>\n</task-notification>"}
+{"type":"attachment","timestamp":"2026-12-19T12:25:00.050Z","attachment":{"type":"task_status","taskId":"a1","status":"completed"}}
+not json
+{"type":"assistant","timestamp":"2026-12-19T12:30:00.000Z","message":{"role":"assistant","content":[{"type":"tool_use","id":"toolu_r2","name":"Agent","input":{"description":"Scoped review of the fix"}}]}}
+{"type":"user","timestamp":"2026-12-19T12:30:00.100Z","message":{"role":"user","content":[{"tool_use_id":"toolu_r2","type":"tool_result","content":"launched"}]},"toolUseResult":{"isAsync":true,"status":"async_launched","agentId":"a3"}}

@@ -49,9 +49,8 @@ const (
 var Modes = []Mode{Legacy, Advise, Auto}
 
 // DefaultMode is the mode a host config that names none gets, an omitted
-// [recovery] table included: legacy, so no partly integrated class acts on
-// its own.
-const DefaultMode = Legacy
+// [recovery] table included: full autonomy for every class.
+const DefaultMode = Auto
 
 // Action is a response recovery may take.
 type Action string

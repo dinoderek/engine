@@ -43,6 +43,7 @@ devtools/...	forbid	internal/...,cmd/...
 devtools/internal/repo	only	-
 devtools/internal/baseline	only	devtools/internal/repo
 devtools/internal/lanes	only	devtools/internal/repo
-devtools/internal/checks	only	devtools/internal/repo,devtools/internal/baseline
-devtools/internal/dev	only	devtools/internal/repo,devtools/internal/lanes,devtools/internal/checks
+devtools/internal/timings	only	devtools/internal/repo
+devtools/internal/checks	only	devtools/internal/repo,devtools/internal/baseline,devtools/internal/timings
+devtools/internal/dev	only	devtools/internal/repo,devtools/internal/lanes,devtools/internal/checks,devtools/internal/timings
 devtools/cmd/dev	only	devtools/internal/dev

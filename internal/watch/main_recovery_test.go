@@ -158,7 +158,7 @@ func TestWatchRecoveryWiring(t *testing.T) {
 	rec := recoveryFor(Env{Home: h, Service: &unitService{srv: &server{}}, Diagnose: func(hostops.DiagnoseRequest) (hostops.Diagnosis, error) {
 		return hostops.Diagnosis{}, nil
 	}}, &server{revision: "r"}, cfg)
-	if pol, err := rec.Policy(); err != nil || pol.Class(recovery.Server).Mode != recovery.Legacy {
+	if pol, err := rec.Policy(); err != nil || pol.Class(recovery.Server).Mode != recovery.Auto {
 		t.Errorf("policy %+v, %v", pol, err)
 	}
 	if rev, err := rec.Revision(context.Background()); err != nil || rev != "r" {

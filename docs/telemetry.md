@@ -1,6 +1,6 @@
 # Telemetry
 
-> **Owns:** what is recorded about each run, and where on the host it is kept. **Not here:** how sessions are started (`session-start.md`).
+> **Owns:** what is recorded about each engine session run, and where on the host it is kept. **Not here:** how sessions are started (`session-start.md`).
 
 ## Run record
 
@@ -25,6 +25,8 @@ Codex, left to auto-review, and per action auto mode refused (`Entry` in
 newest quota reading a harness's hooks record. Each adapter may keep its own
 files there, named in its package under `internal/harness/`; the prompt
 hook's in `pane-input.md`.
+
+Before release, a run's files reach the server's run archive, best effort, with a summary for its task's timeline; for which files and when, load `run-archive.md`.
 
 The coordinator logs each resume with the task, timestamp and
 `resumed-for=<resets_at>`, and its notes retain the attempt and limit-alert

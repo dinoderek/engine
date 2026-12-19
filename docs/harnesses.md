@@ -16,6 +16,7 @@ doc comments are the contract. Each answer drives:
 | optionally, a diagnosis: a one-shot command with no acting tool or customization, on the usual sign-in, its answer and usage, its sign-in check | `engine host diagnose` refuses (`config`) a signed-out harness, else runs the pinned binary in an empty scratch directory it then removes, on an allowlisted environment (`keptVars` in `internal/hostops/diagnose.go`) and the adapter's own variables, with no window or slot, killing its process group at the timeout; the answer is unchecked |
 | hook events in engine's terms, its denial, its unattended policy | runs the core hooks: `pre-tool-use` is the merge guard, `permission` applies the policy, `state` writes the state file, `prompt` records pane input |
 | a transcript's prompts, marking those the harness injected | lets the prompt hook check a pane input was submitted, and drop one only the harness injected |
+| optionally, a transcript's subagents | times reviewers in the run summary (`run-archive.md`) |
 | its own hook entries | resolves `engine hook <entry> --harness <name>`; an unknown name or entry exits 1, blocking nothing |
 | `engine setup` steps, preflight failure advice, the user's plugin update | runs them after the host's, on hosts listing the harness; `engine upgrade` updates the caller first |
 | the preflight kickoff, and whether state comes from hooks alone | fails a check whose window stayed open, skipped a step, or wrote no state file |

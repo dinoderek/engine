@@ -82,17 +82,34 @@ actions = []
 	}
 }
 
-func TestRecoveryOmittedTableIsLegacy(t *testing.T) {
+// An omitted table, or one naming no mode, is full autonomy for every
+// class with the default bounds; mode = "legacy" still restores the
+// deterministic rules everywhere.
+func TestRecoveryOmittedTableIsAutoAndLegacyStillParses(t *testing.T) {
 	c, err := Parse(base)
 	if err != nil || c.RecoveryErr != nil {
 		t.Fatal(err, c.RecoveryErr)
 	}
-	if c.Recovery.Mode != recovery.Legacy || c.Recovery.Revision != recovery.Default().Revision {
+	if c.Recovery.Revision != recovery.Default().Revision || c.Recovery.Limit(recovery.MaxDiagnoses) != 3 || c.Recovery.Limit(recovery.MaxInterventions) != 2 {
 		t.Errorf("policy: %+v", c.Recovery)
 	}
+	for _, class := range recovery.Classes {
+		if got := c.Recovery.Class(class); got.Mode != recovery.Auto || !slices.Equal(got.Actions, recovery.Supported(class)) {
+			t.Errorf("omitted table: %s is %+v", class, got)
+		}
+	}
 	c, _ = Parse(base + "\n[recovery]\nmax_concurrent = 1\n")
-	if c.RecoveryErr != nil || c.Recovery.Mode != recovery.Legacy {
+	if c.RecoveryErr != nil || c.Recovery.Mode != recovery.Auto || c.Recovery.Revision != recovery.Default().Revision {
 		t.Errorf("a table without mode: %+v, %v", c.Recovery, c.RecoveryErr)
+	}
+	c, _ = Parse(base + "\n[recovery]\nmode = \"legacy\"\n")
+	if c.RecoveryErr != nil || c.Recovery.Revision != recovery.Off().Revision {
+		t.Errorf("legacy: %+v, %v", c.Recovery, c.RecoveryErr)
+	}
+	for _, class := range recovery.Classes {
+		if got := c.Recovery.Class(class).Mode; got != recovery.Legacy {
+			t.Errorf("legacy: %s is %s", class, got)
+		}
 	}
 }
 

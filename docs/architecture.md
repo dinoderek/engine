@@ -15,7 +15,7 @@ Two programs share one Go module:
   `Adapter` interface, one package per harness; `internal/hostops`,
   `internal/setup` and `internal/upgrade` see only the interface.
 - **`dev`**, the tooling behind `./dev`: `devtools/cmd/dev` →
-  `devtools/internal/dev` (verbs) → `lanes`, `checks` → `baseline`, `repo`.
+  `devtools/internal/dev` (verbs) → `lanes`, `checks` → `timings`, `baseline`, `repo`.
 
 ## Layers and import rules
 
@@ -35,6 +35,9 @@ Two programs share one Go module:
 - **Coordination derives decisions from records and host observations.**
   The server persists intent and execution identities. Its coordinator
   merges tasks and never edits code.
+- **The coordinator stays model-free.** A recovery diagnosis is a
+  short-lived harness process on a host; the coordinator validates its
+  answer against the policy and live records before it applies it.
 - **Records are reached only through `Store.Read` and `Store.Write`**, by the
   typed accessors of their `Tx`, each scoped accessor one indexed query; SQL never leaves
   `internal/control`.

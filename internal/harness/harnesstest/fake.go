@@ -55,6 +55,8 @@ type Fake struct {
 	PluginUpdateErr error
 	// Diagnosis is what its diagnosis runs and answers.
 	Diagnosis FakeDiagnosis
+	// Agents are what Subagents reads from any transcript that exists.
+	Agents []harness.Subagent
 
 	mu        sync.Mutex
 	calls     []string
