@@ -31,13 +31,13 @@ type Outage struct {
 	Unit string `json:"unit,omitempty"`
 	// Held says why no round may start now: a maintenance mark, a unit
 	// stopped on purpose, or a legacy policy.
-	Held    string                    `json:"held,omitempty"`
-	Rounds  []control.RecoveryRound   `json:"rounds,omitempty"`
-	Actions []control.RecoveryAction  `json:"actions,omitempty"`
-	Next    time.Time                 `json:"next_check,omitzero"`
-	Escalated  time.Time `json:"escalated,omitzero"`
-	Escalation string    `json:"escalation,omitempty"`
-	Outcome    string    `json:"outcome,omitempty"`
+	Held       string                   `json:"held,omitempty"`
+	Rounds     []control.RecoveryRound  `json:"rounds,omitempty"`
+	Actions    []control.RecoveryAction `json:"actions,omitempty"`
+	Next       time.Time                `json:"next_check,omitzero"`
+	Escalated  time.Time                `json:"escalated,omitzero"`
+	Escalation string                   `json:"escalation,omitempty"`
+	Outcome    string                   `json:"outcome,omitempty"`
 }
 
 // outageID is the identity of host's outage that began at since.

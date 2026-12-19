@@ -197,3 +197,28 @@ func TestRecoveryStatusUsageAndRefusals(t *testing.T) {
 		t.Errorf("an unreachable server: %d", code)
 	}
 }
+
+// An outage the watcher reported shows among the closed incidents, its
+// rounds and its verified start with it.
+func TestRecoveryStatusShowsAReportedOutage(t *testing.T) {
+	e, svc := recoveryEnv(t, heldPolicy)
+	since := time.Date(2026, 12, 1, 8, 0, 0, 0, time.UTC)
+	rep := control.OutageReport{Host: "devbox", Outage: "devbox@2026-12-01T08:00:00Z", Since: since, Last: since.Add(3 * time.Minute), Failures: 4,
+		Rounds:  []control.RecoveryRound{{Key: "r1", Harness: "claude", Started: since.Add(time.Minute), Ended: since.Add(2 * time.Minute), Outcome: "start-service"}},
+		Actions: []control.RecoveryAction{{Key: "start-service/r1", Action: "start-service", Target: "host:devbox", Mode: "auto", Status: control.ActionVerified, Result: "the server answers again"}},
+		Outcome: "the server answers again after recovery started its unit"}
+	if _, err := svc.Execute(control.Actor{Name: "operator", Role: "operator"}, control.Request{Op: "outage-report", Key: "outage/1", Outage: &rep}); err != nil {
+		t.Fatal(err)
+	}
+	out := e.Out.(*bytes.Buffer)
+	out.Reset()
+	if code := Main([]string{"recovery", "status"}, e); code != 0 {
+		t.Fatalf("exit %d: %s", code, e.Err)
+	}
+	for _, want := range []string{"server  unanswered", "host devbox (devbox@2026-12-01T08:00:00Z)", "closed", "1, last start-service",
+		"start-service host:devbox verified: the server answers again", "the server answers again after recovery started its unit"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("missing %q in:\n%s", want, out)
+		}
+	}
+}
