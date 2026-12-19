@@ -50,7 +50,7 @@ func reviewMain(args []string, e Env) int {
 	enc := json.NewEncoder(e.Out)
 	enc.SetIndent("", "  ")
 	if r.Op == "reviews" {
-		err = enc.Encode(out.Reviews)
+		err = enc.Encode(append([]control.ReviewRound{}, out.Reviews...))
 	} else {
 		err = enc.Encode(out.Review)
 	}

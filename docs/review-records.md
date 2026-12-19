@@ -18,7 +18,7 @@ of `initial`, `after-changes`, `conflict-resolution`, `gate-fix` or `ci-fix`.
 The server records the round's repository, plan, task and attempt, and its
 finish time as its own clock at the first submission. A start more than five
 minutes ahead of that clock is refused. The report is stored whole, up to
-512 KiB. Its first non-blank line is the verdict, exactly `Verdict:
+64 KiB, so a task's rounds fit in one read. Its first non-blank line is the verdict, exactly `Verdict:
 APPROVED` or `Verdict: CHANGES_REQUESTED`; without one the submit is
 refused.
 

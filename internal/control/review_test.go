@@ -229,3 +229,16 @@ func TestADatabaseWithoutReviewTablesGainsThemAndKeepsItsRecords(t *testing.T) {
 func readTx(s Service) *Tx {
 	return &Tx{ctx: context.Background(), q: s.Store.readers}
 }
+
+// A task's reviews read returns every report whole: the report limit keeps
+// thirty full-length rounds within a response's limit.
+func TestThirtyFullRoundsFitOneReviewsRead(t *testing.T) {
+	rounds := make([]ReviewRound, 30)
+	for i := range rounds {
+		rounds[i] = ReviewRound{ID: "v1", Task: "t1", Attempt: "a1", Base: reviewBase, Head: reviewHead,
+			Report: "Verdict: APPROVED\n" + strings.Repeat("x", maxReport-18), Verdict: VerdictApproved, FindingsState: FindingsParsed}
+	}
+	if n := len(Encode(Response{Reviews: rounds})); n > maxBody {
+		t.Fatalf("thirty full rounds encode to %d bytes, over %d", n, maxBody)
+	}
+}

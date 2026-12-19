@@ -25,8 +25,10 @@ const (
 	CoveredRound   = "round"
 )
 
-// maxReport is the most bytes a stored review report holds.
-const maxReport = 512 << 10
+// maxReport is the most bytes a stored review report holds: small enough
+// that a task's reviews read, which returns every round's report, holds
+// about thirty full-length rounds within a response's limit (maxBody).
+const maxReport = 64 << 10
 
 // ReviewRound is one review round of a task, as its reviewer submitted it.
 // Its key is Task, Attempt, Round and Head: a resubmission of the same key
