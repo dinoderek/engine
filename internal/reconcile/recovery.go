@@ -70,15 +70,19 @@ func Suppress(acts []Action, handled []Sighting) []Action {
 // every class shares, or is empty: the plan must still be coordinated; an
 // item target must still be in it, on the attempt and run d saw, with no
 // stop of that attempt and no question or hard stop waiting on the
-// operator; and d's host must be in hosts.toml and, for an item's, have
-// answered this pass, so what d rests on is fresh. The control server
-// checks the rest as it marks the intent applied.
+// operator, and as recheckReplace says for a restart, move or hold; and
+// d's host must be in hosts.toml and, for an item's, have answered this
+// pass, so what d rests on is fresh. The control server checks the rest as
+// it marks the intent applied.
 func (v View) Recheck(d Decision) string {
 	if !v.Root.Coordinating {
 		return fmt.Sprintf("plan %s is no longer coordinated", v.Root.ID)
 	}
 	if d.Item != "" {
 		if why := v.recheckItem(d); why != "" {
+			return why
+		}
+		if why := v.recheckReplace(d); replaces(d.Action) && why != "" {
 			return why
 		}
 	}

@@ -226,22 +226,9 @@ func (t Item) claimed() bool { return slices.Contains(claimStates, t.state()) }
 // taken reports whether the task may not start: it is held, or failed.
 func (t Item) taken() bool { return t.claimed() || t.state() == "failed" }
 
-// moveHeld reports whether a task the operator moved waits before its next
-// dispatch: for a window a moved attempt left, which is released first, or
-// for the old host to answer, unless the operator moved it while that host
-// could not be read, or the host is gone from hosts.toml.
-func (v View) moveHeld(t Item) bool {
-	if len(t.Strays) > 0 {
-		return true
-	}
-	at := t.Current
-	if at.Reason != control.EndMoved || at.MovedBlind || at.MoveReleased {
-		return false
-	}
-	// A host gone from hosts.toml has nothing left to release.
-	h, ok := v.Fleet.Host(at.Host)
-	return ok && (h.Unreachable != "" || h.Status.RunsError != "")
-}
+// moveHeld reports whether a moved task waits before its next dispatch
+// (MoveWait).
+func (v View) moveHeld(t Item) bool { return v.MoveWait(t) != "" }
 
 // AtHardStop reports whether the item waits on the operator: it is in
 // needs-human, or has its own unresolved question. A session's wait there

@@ -66,6 +66,8 @@ func planStep(v View) ([]Action, bool) {
 		return nil, false
 	case p.State != "approved":
 		return []Action{{Kind: Stop, Item: p.ID, Text: p.ID + " is not approved"}}, true
+	case p.Current.Recovery != "" && p.Current.Reason == control.EndMoved:
+		return plannerRestart(v), true
 	case planner != nil && planner.Unknown:
 		return nil, true
 	case planner != nil && planner.Live:
@@ -85,6 +87,23 @@ func planStep(v View) ([]Action, bool) {
 			"Plan lint failed, so no tasks were dispatched: fix the cards and restart coordination.", "", "engine lint "+p.ID))}, true
 	}
 	return []Action{{Kind: SetState, Item: p.ID, State: "planned"}}, true
+}
+
+// plannerRestart is the step of a plan whose planner recovery restarted:
+// the old window is released, keeping its worktree and pushing nothing,
+// then, once nothing of it can run (MoveWait), a new planner starts as a
+// resume, whether or not the old one wrote cards: it reuses them.
+func plannerRestart(v View) []Action {
+	p := v.Root
+	var acts []Action
+	for _, s := range p.Strays {
+		acts = append(acts, Action{Kind: Release, Item: p.ID, Attempt: s.Attempt.ID, Session: s.Session, Moved: true, Stopped: true,
+			Text: "recovery restarts its planner"})
+	}
+	if len(acts) > 0 || v.MoveWait(p) != "" || v.Fleet.LiveAnywhere(p.Name) {
+		return acts
+	}
+	return plannerStart(v)
 }
 
 // plannerEnd ends the attempt of plan p's planner, whose window is gone.
@@ -209,12 +228,13 @@ func releaseStopped(v View) []Action {
 	return acts
 }
 
-// moveWaits tells the operator, once per move, that a moved task waits for
-// its old host, which could not be read, to release its old session.
+// moveWaits tells the operator, once per move, the operator's or
+// recovery's, that a moved task waits for its old host, which could not be
+// read, to release its old session.
 func moveWaits(v View) []Action {
 	var acts []Action
 	for _, t := range v.Tasks {
-		if t.open() && len(t.Strays) == 0 && t.Current.Reason == control.EndMoved && v.moveHeld(t) {
+		if t.open() && len(t.Strays) == 0 && t.Current.Reason == control.EndMoved && v.MoveWait(t) == unreadWait(t.Current) {
 			acts = append(acts, notice(t, "move-wait/"+t.Current.ID, control.NoticeOf(control.NoticeHost,
 				fmt.Sprintf("%s waits for host %s, which could not be read, to release its old session before it resumes elsewhere.", t.ID, t.Current.Host),
 				"Moving it again sends it on without waiting; the old session may then still push.", moveCommand(t))))

@@ -29,6 +29,10 @@ type ControlRequest struct {
 	// default branch. A resumed or moved task keeps its recorded branch.
 	BaseBranch string `json:"base_branch,omitempty"`
 	BaseTip    string `json:"base_tip,omitempty"`
+	// Contains is a commit the task's worktree must contain before its
+	// window opens, or the spawn is refused: for a session recovery
+	// restarted or moved, the head its old session left.
+	Contains string `json:"contains,omitempty"`
 }
 
 // ControlSpawn syncs with ordinary Git credentials and launches a server-owned run.

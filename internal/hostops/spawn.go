@@ -116,6 +116,9 @@ func Spawn(d Deps, r SpawnRequest) (Spawned, error) {
 	if !wt.Created && (errors.As(err, &taken) || errors.As(err, &blocked) || errors.As(err, &base)) {
 		return Spawned{}, refuse("%v", err)
 	}
+	if err == nil {
+		err = s.continues(d, wt)
+	}
 	if err != nil {
 		return Spawned{}, u.run(err)
 	}
@@ -135,6 +138,19 @@ func (s spawn) worktree(repos session.Repos, clone session.Clone) (session.Workt
 		return repos.CreateTaskWorktree(clone, s.control.TaskPlan, s.Task, s.control.Branch, legacyRun)
 	}
 	return repos.CreateWorktree(clone, s.Task, s.Resume, s.RunID)
+}
+
+// continues refuses a worktree whose head lacks the commit the request
+// says it must contain (ControlRequest.Contains): the head an earlier
+// session of the task left, which its resume carries on from.
+func (s spawn) continues(d Deps, wt session.Worktree) error {
+	if s.control == nil || s.control.Contains == "" {
+		return nil
+	}
+	if _, err := d.Run(wt.Path, nil, "git", "merge-base", "--is-ancestor", s.control.Contains, "HEAD"); err != nil {
+		return refuse("branch continuity: %s at %s does not contain %s, the head the task's earlier session left", wt.Branch, wt.Path, s.control.Contains)
+	}
+	return nil
 }
 
 // open trusts the worktree, writes the run's files and opens its window.

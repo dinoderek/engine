@@ -50,6 +50,9 @@ type Released struct {
 	// failed to send, or uncommitted changes in the worktree.
 	Pushed   bool   `json:"pushed,omitempty"`
 	Unpushed string `json:"unpushed,omitempty"`
+	// Head is a moved run's branch tip once its window closed, when it could
+	// be read: a resume must start from a head that contains it.
+	Head string `json:"head,omitempty"`
 	// Note says what went wrong without failing the release: the repo's
 	// `worktree release` failing or timing out, why a worktree was kept when
 	// the run had not failed, why a done task's branch was kept or not
@@ -198,9 +201,13 @@ func (r *Released) left(d Deps, m moving) {
 	if err == nil {
 		_, err = d.Run(clone, []string{"GIT_TERMINAL_PROMPT=0"}, "git", "fetch", "--quiet", "origin")
 	}
-	var count string
+	var count, head string
 	if err == nil {
 		count, err = d.Run(clone, nil, "git", "rev-list", "--count", "refs/heads/"+m.rec.Branch, "--not", "--remotes=origin")
+	}
+	if err == nil {
+		head, _ = d.Run(clone, nil, "git", "rev-parse", "--verify", "--quiet", "refs/heads/"+m.rec.Branch+"^{commit}")
+		r.Head = strings.TrimSpace(head)
 	}
 	switch n := strings.TrimSpace(count); {
 	case err != nil:

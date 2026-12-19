@@ -72,6 +72,7 @@ func (c *Coordinator) launch(tx *control.Tx, at control.Attempt, credential stri
 	}
 	req.Spawn.Resume = resume
 	req.Spawn.Kickoff = kickoff(item, at, reviewer, resume) + movedKickoff(tx, at)
+	req.Contains = continuity(tx, item, at)
 	if plan := control.Root(tx, item); item.Kind == "task" && control.EffectiveDelivery(plan) == control.DeliveryPlan {
 		in := plan.Integration
 		if !in.Usable() {
@@ -247,38 +248,8 @@ func kickoff(item control.Item, at control.Attempt, reviewer hosts.TierModel, re
 		text += " This is a resume: an earlier attempt already worked on this " + item.Kind + ". Its branch holds the work it pushed; " +
 			"read the updates since it started, check what the branch already has, and continue from there."
 	}
-	return text
-}
-
-// movedKickoff is what the kickoff adds when at follows the operator's move:
-// the attempt just before it ended moved. While an earlier blind move's
-// window is not yet released, its old session may still push to the task's
-// branch, so the new one checks origin's branch before each push and asks
-// the operator once it holds commits the new one lacks, rather than merging
-// or overwriting them.
-func movedKickoff(tx *control.Tx, at control.Attempt) string {
-	var prev, blind control.Attempt
-	for _, o := range tx.AttemptsFor(at.Item) {
-		if control.Number(o.ID) >= control.Number(at.ID) {
-			continue
-		}
-		// A refused dispatch opened nothing: the move before it still holds,
-		// unless the operator stopped or moved the refused dispatch itself.
-		if (o.Reason != control.EndRefused || o.Ending != "") && control.Number(o.ID) > control.Number(prev.ID) {
-			prev = o
-		}
-		if o.Reason == control.EndMoved && o.MovedBlind && !o.MoveReleased {
-			blind = o
-		}
-	}
-	text := ""
-	if prev.Moved() {
-		text = " The operator moved this task here from host " + prev.Host + "."
-	}
-	if blind.ID != "" {
-		text += " The operator moved it off host " + blind.Host + " while that host could not be reached, so its old session may still be running and pushing to the task's branch. " +
-			"Before each push, fetch: if origin's branch has commits your branch lacks, do not merge, rebase over or overwrite them; " +
-			"ask the operator (engine ask, class drift) what to keep."
+	if resume && item.Kind == "plan" {
+		text += " It may have created cards already: reuse those engine task list " + item.ID + " shows, and never create one again."
 	}
 	return text
 }

@@ -1,0 +1,150 @@
+package control
+
+import (
+	"cmp"
+	"fmt"
+	"slices"
+)
+
+// TransitionOps are recovery's transitions of an item's execution: a
+// restart in place, a move, and a hold. Only the coordinator runs them, in
+// process, each under its recovery action's key as its request key, so
+// applying an action again replays its first answer. None waives what the
+// operator's own paths require: an unread host is refused, never moved
+// blind, and the operator's stop, move and resume are unchanged.
+var TransitionOps = []string{"recovery-restart", "recovery-move", "recovery-hold"}
+
+// HeldByRecovery is Item.HeldBy for a hold recovery set (recovery-hold).
+const HeldByRecovery = "recovery"
+
+// ReasonUnread refuses a restart or move of a session on a host the latest
+// pass did not read: nothing shows the old session can be stopped, and
+// recovery never moves blind.
+const ReasonUnread = "recovery-unread"
+
+// Transition is a recovery transition's fields: the execution the decision
+// saw (Attempt, Run), a move's destination (Host, empty for any host but
+// the old one; Harness, empty for the task's own choice), and why, as the
+// update records it.
+type Transition struct {
+	Attempt string `json:"attempt"`
+	Run     string `json:"run,omitempty"`
+	Host    string `json:"host,omitempty"`
+	Harness string `json:"harness,omitempty"`
+	Reason  string `json:"reason,omitempty"`
+}
+
+// transitionField refuses a transition on any other operation, and a
+// transition by anyone but the coordinator or without its fields.
+func transitionField(a Actor, r Request) error {
+	ours := slices.Contains(TransitionOps, r.Op)
+	switch {
+	case ours && a.Role != "coordinator":
+		return problem(403, "only the coordinator applies recovery transitions")
+	case ours && (r.Transition == nil || r.Transition.Attempt == ""):
+		return problem(400, "%s names the execution it replaces", r.Op)
+	case !ours && r.Transition != nil:
+		return problem(400, "only the recovery transitions take a transition")
+	}
+	return nil
+}
+
+// recoveryTransition runs one recovery transition on the item r names.
+func (s Service) recoveryTransition(tx *Tx, a Actor, r Request) (Response, error) {
+	item, ok := tx.Item(r.ID)
+	if !ok || item.Kind != "task" && item.Kind != "plan" {
+		return Response{}, problem(404, "unknown task or plan")
+	}
+	if err := bounded("reason", r.Transition.Reason); err != nil {
+		return Response{}, err
+	}
+	if r.Op == "recovery-hold" {
+		return s.recoveryHold(tx, a, r, item)
+	}
+	at, err := s.replaceable(tx, item, r)
+	if err != nil {
+		return Response{}, err
+	}
+	in := *r.Transition
+	at.State, at.Ended, at.Reason, at.Recovery, at.MovedBlind = "ended", s.now(), EndMoved, r.Key, false
+	at.MoveHost, at.MoveHarness = at.Host, at.Harness
+	text := fmt.Sprintf("%s: recovery restarts the session in place (%s); the %s is dispatched again as a resume on host %s once its old session there is released, keeping its worktree and branch",
+		EndMoved, cmp.Or(in.Reason, "no reason given"), item.Kind, at.Host)
+	if r.Op == "recovery-move" {
+		at.MoveHost, at.MoveHarness = in.Host, in.Harness
+		text = fmt.Sprintf("%s: recovery moves the task (%s); it is dispatched again as a resume %s once its old session on %s is released, pushing its commits first, and only when origin then has all its work",
+			EndMoved, cmp.Or(in.Reason, "no reason given"), moveWhere(at), at.Host)
+	}
+	tx.PutAttempt(at)
+	// The version moves so that a pass placed on the old record dispatches
+	// nothing; the state and merge queue place stay.
+	item.Version++
+	tx.PutItem(item)
+	u := tx.AppendUpdate(a, r, "execution-ended", text, s.now())
+	return Response{Item: &item, Attempt: &at, Updates: []Update{u}}, nil
+}
+
+// replaceable is item's running execution that r restarts or moves, or why
+// it may not be: a planner only restarts, while its plan is approved; the
+// item must be unfinished, unheld, at no hard stop or question of its own,
+// in a coordinated plan, on the execution r names with its window open,
+// and on a host the latest pass read. A move must name a destination
+// other than the old host that the operator's move would accept.
+func (s Service) replaceable(tx *Tx, item Item, r Request) (Attempt, error) {
+	in := *r.Transition
+	at, ok := tx.Attempt(item.Attempt)
+	switch {
+	case item.Kind == "plan" && r.Op == "recovery-move":
+		return at, problem(409, "a planner runs on the coordinator's host: it restarts in place, never moves")
+	case item.Kind == "plan" && item.State != "approved", item.State == "done", item.State == "failed":
+		return at, problem(409, "%s is %s: it has no session to replace", item.ID, item.State)
+	case item.Held:
+		return at, problem(409, "%s is held: only the operator resumes it", item.ID)
+	case item.State == "needs-human" || OwnQuestion(tx, item.ID) > 0:
+		return at, problem(409, "%s waits on the operator", item.ID)
+	case !Root(tx, item).Coordinating:
+		return at, problem(409, "coordination of %s's plan stopped", item.ID)
+	case !ok || at.ID != in.Attempt || at.RunID != in.Run:
+		return at, problem(409, "%s's execution is no longer %s", item.ID, in.Attempt)
+	case at.State != "running" || at.Window == "":
+		return at, problem(409, "%s's execution %s has no running session to replace", item.ID, at.ID)
+	}
+	fleet := s.fleet()
+	if !fleet.read(at.Host) {
+		return at, &Problem{Status: 409, Reason: ReasonUnread, Message: fmt.Sprintf(
+			"the coordinator's latest pass did not read host %s: nothing shows %s's session there can be stopped, so recovery does not replace it", at.Host, item.ID)}
+	}
+	if r.Op != "recovery-move" {
+		return at, nil
+	}
+	if in.Host == at.Host {
+		return at, problem(400, "a move to %s's own host %s is a restart", item.ID, at.Host)
+	}
+	return at, s.checkMoveTarget(fleet, at, MoveRequest{Host: in.Host, Harness: in.Harness})
+}
+
+// recoveryHold holds a task whose execution ended, on the execution r
+// names, so no pass places it until the operator resumes it. It refuses a
+// task already held, finished, or with an execution still running: a hold
+// never stops a session.
+func (s Service) recoveryHold(tx *Tx, a Actor, r Request, item Item) (Response, error) {
+	at, ok := tx.Attempt(item.Attempt)
+	switch {
+	case item.Kind != "task":
+		return Response{}, problem(409, "only a task is held")
+	case item.Held:
+		return Response{}, problem(409, "%s is held already", item.ID)
+	case item.State == "done" || item.State == "failed":
+		return Response{}, problem(409, "%s is %s", item.ID, item.State)
+	case !ok || at.ID != r.Transition.Attempt:
+		return Response{}, problem(409, "%s's execution is no longer %s", item.ID, r.Transition.Attempt)
+	case at.State != "ended":
+		return Response{}, problem(409, "%s's execution %s is still %s: a hold never stops a session", item.ID, at.ID, at.State)
+	}
+	item.Held, item.HeldBy = true, HeldByRecovery
+	item.Version++
+	tx.PutItem(item)
+	u := tx.AppendUpdate(a, r, "held", fmt.Sprintf("recovery held the task (%s); it is placed again once the operator resumes it (engine task resume %s)",
+		cmp.Or(r.Transition.Reason, "no reason given"), item.ID), s.now())
+	return Response{Item: &item, Updates: []Update{u}}, nil
+}

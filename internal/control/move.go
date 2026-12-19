@@ -52,7 +52,8 @@ func (s Service) moveTaskOn(tx *Tx, a Actor, r Request, fleet HostStatus, checke
 			"the coordinator's latest pass did not read host %s: task %s's session there may still be running and pushing to its branch, "+
 				"though its credential is revoked; confirm to move it anyway", at.Host, item.ID)}
 	}
-	at.MoveHost, at.MoveHarness, at.MovedBlind = r.Move.Host, r.Move.Harness, !read
+	// The operator's move takes over a recovery's: its rules apply now.
+	at.MoveHost, at.MoveHarness, at.MovedBlind, at.Recovery = r.Move.Host, r.Move.Harness, !read, ""
 	kind, text := "moved", moveText(at)
 	switch at.State {
 	case "dispatching":
@@ -73,15 +74,17 @@ func (s Service) moveTaskOn(tx *Tx, a Actor, r Request, fleet HostStatus, checke
 }
 
 // MovedReleased records that the coordinator released moved attempt id's
-// window, so no pass looks for it again. It is idempotent.
-func (s Service) MovedReleased(id string) error {
+// window, so no pass looks for it again, with the branch's head the release
+// found and what it said origin lacks. It is idempotent: the first release
+// recorded stands.
+func (s Service) MovedReleased(id, head, left string) error {
 	return s.write(func(tx *Tx) error {
 		at, ok := tx.Attempt(id)
 		if !ok || at.Reason != EndMoved {
 			return problem(409, "execution %s did not end moved", id)
 		}
 		if !at.MoveReleased {
-			at.MoveReleased = true
+			at.MoveReleased, at.MoveHead, at.MoveLeft = true, head, left
 			tx.PutAttempt(at)
 		}
 		return nil
