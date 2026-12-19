@@ -57,7 +57,8 @@ func (s Service) cancel(tx *Tx, a Actor, r Request) (Response, error) {
 // cancellable refuses a cancel of plan, with tasks, that would strand work:
 // one already closed, under way, waiting on the operator, with a head the
 // coordinator is merging, holding its repository's finalisation turn, or that
-// another plan's open task depends on, which would then never start.
+// another plan's open task depends on, which would then never start: a task
+// integrated into the plan's branch counts, as its delivery never comes.
 func cancellable(tx *Tx, plan Item, tasks []Item) error {
 	if Closed(plan.State) {
 		return problem(409, "%s is already %s", plan.ID, plan.State)
@@ -68,6 +69,9 @@ func cancellable(tx *Tx, plan Item, tasks []Item) error {
 	holder := Final(tx.item(plan.Repo)).Holder
 	var open []string
 	for _, it := range append([]Item{plan}, tasks...) {
+		if it.Integrated != nil && it.State == "done" {
+			open = append(open, it.ID) // its dependants outside wait for the plan's delivery
+		}
 		if Closed(it.State) {
 			continue
 		}

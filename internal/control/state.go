@@ -68,7 +68,7 @@ func (s Service) coordinate(tx *Tx, a Actor, item *Item, op string, after []stri
 	if err := operator(a); err != nil {
 		return err
 	}
-	if op == "run" && item.State == StateCancelled {
+	if item.State == StateCancelled {
 		return problem(409, "%s is cancelled", item.ID)
 	}
 	if op == "run" && (!approved(tx, *item) || item.State == "done") {

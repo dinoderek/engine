@@ -14,8 +14,8 @@ func (t *Tx) WaitingPlans() []Item {
 
 // setAfter makes plan wait on the plans and tasks after names: a later pass
 // starts it once every one is done (StartWaiting). It refuses a plan that
-// already runs, an unknown ID, and a wait that would close a cycle, a
-// plan's wait on its own task included.
+// already runs, an unknown or cancelled ID, and a wait that would close a
+// cycle, a plan's wait on its own task included.
 func setAfter(tx *Tx, plan *Item, after []string) error {
 	if plan.Coordinating {
 		return problem(409, "plan is already running; stop it before it waits on others")
@@ -28,6 +28,9 @@ func setAfter(tx *Tx, plan *Item, after []string) error {
 		dep, ok := tx.Item(id)
 		if !ok || dep.Kind != "plan" && dep.Kind != "task" {
 			return problem(400, "%s is not a plan or task", id)
+		}
+		if dep.State == StateCancelled {
+			return problem(400, "%s is cancelled", id)
 		}
 		ids = append(ids, id)
 	}
@@ -102,6 +105,9 @@ func (s Service) startWaiting(tx *Tx, plan Item) bool {
 func whyStuck(tx *Tx, dep Item) string {
 	if dep.State == StateCancelled {
 		return dep.ID + " was cancelled"
+	}
+	if plan := Root(tx, dep); plan.State == StateCancelled {
+		return fmt.Sprintf("%s's plan %s was cancelled", dep.ID, plan.ID)
 	}
 	if dep.Kind == "task" && dep.State == "failed" {
 		return dep.ID + " failed"

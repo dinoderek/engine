@@ -84,6 +84,9 @@ func TestTaskActionsFollowTheStateAndTheExecution(t *testing.T) {
 
 func TestItemControlsCarryTheVersionTheWritesSend(t *testing.T) {
 	plan := control.Item{ID: "p1", Kind: "plan", State: "prepare", Version: 4}
+	if got := itemControls(control.Item{Kind: "task", State: "cancelled", Version: 2}, control.Attempt{State: "ended"}); !reflect.DeepEqual(got.Actions, []string{}) {
+		t.Fatalf("a cancelled task's actions: %v", got.Actions)
+	}
 	if got := itemControls(plan, control.Attempt{State: "running"}); got.Version != 4 || !reflect.DeepEqual(got.Actions, []string{"approve", "priority"}) {
 		t.Fatalf("plan controls = %+v", got)
 	}

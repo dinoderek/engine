@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestCancellingAPlanCancelsItsUnfinishedTasksForGood(t *testing.T) {
@@ -35,6 +36,9 @@ func TestCancellingAPlanCancelsItsUnfinishedTasksForGood(t *testing.T) {
 		t.Fatalf("the task's update: %+v", last)
 	}
 
+	if p := refused(t, s, Request{Op: "claim", ID: task.ID, Body: "devbox", State: "claude"}); !strings.Contains(p.Message, "not dispatchable") {
+		t.Errorf("dispatching a cancelled task: HTTP %d %s", p.Status, p.Message)
+	}
 	for name, r := range map[string]Request{
 		"cancel again":    {Op: "cancel", ID: got.ID, Version: got.Version},
 		"run":             {Op: "run", ID: got.ID},
@@ -43,13 +47,21 @@ func TestCancellingAPlanCancelsItsUnfinishedTasksForGood(t *testing.T) {
 		"move its task":   {Op: "state", ID: task.ID, Version: task.Version, State: "running"},
 		"fail its task":   {Op: "state", ID: task.ID, Version: task.Version, State: "failed"},
 		"dispatch a task": {Op: "claim", ID: task.ID, Body: "devbox", State: "claude"},
+		"stop the plan":   {Op: "stop", ID: got.ID},
 	} {
 		if p := refused(t, s, r); p.Status != 409 {
 			t.Errorf("%s: HTTP %d %s, want 409", name, p.Status, p.Message)
 		}
 	}
-	if p := refused(t, s, Request{Op: "create", Item: Item{Kind: "task", Repo: repo.ID, Plan: plan.ID, Title: "More", Body: "## Outcome\nWorks"}}); p.Status != 400 {
-		t.Errorf("a task in a cancelled plan: HTTP %d %s", p.Status, p.Message)
+	other := approvedPlan(t, s, repo.ID, "Other")
+	for name, r := range map[string]Request{
+		"a task in a cancelled plan":       {Op: "create", Item: Item{Kind: "task", Repo: repo.ID, Plan: plan.ID, Title: "More", Body: "## Outcome\nWorks"}},
+		"a dependency on a cancelled task": {Op: "create", Item: Item{Kind: "task", Repo: repo.ID, Plan: other.ID, Title: "Later", Body: "## Outcome\nWorks", Depends: []string{task.ID}}},
+		"a wait on a cancelled plan":       {Op: "run", ID: other.ID, Item: Item{After: []string{plan.ID}}},
+	} {
+		if p := refused(t, s, r); p.Status != 400 {
+			t.Errorf("%s: HTTP %d %s, want 400", name, p.Status, p.Message)
+		}
 	}
 }
 
@@ -112,6 +124,14 @@ func TestCancelRefusesAMergingHeadATurnHolderAndAnotherPlansDependant(t *testing
 		"the finalisation turn's holder": {func(tx *Tx, repo, task Item) {
 			putFinal(tx, repo, Finalisation{Holder: &FinalTurn{Task: task.ID}})
 		}, "finalisation turn"},
+		"another plan's dependant on an integrated task": {func(tx *Tx, repo, task Item) {
+			done := tx.item(task.ID)
+			done.State, done.Integrated = "done", &TaskIntegration{}
+			tx.PutItem(done)
+			other := tx.NextID("p")
+			tx.PutItem(Item{ID: other, Kind: "plan", Repo: repo.ID, Title: "Other", State: "prepare", Version: 1})
+			tx.PutItem(Item{ID: tx.NextID("t"), Kind: "task", Repo: repo.ID, Plan: other, Title: "Later", State: "todo", Version: 1, Depends: []string{task.ID}})
+		}, "depends on this plan"},
 		"another plan's open dependant": {func(tx *Tx, repo, task Item) {
 			other := tx.NextID("p")
 			tx.PutItem(Item{ID: other, Kind: "plan", Repo: repo.ID, Title: "Other", State: "prepare", Version: 1})
@@ -166,5 +186,58 @@ func TestCancellingGivesUpQueuePlacesAndEndsTheCancelledPlansOwnWait(t *testing.
 		if p := refused(t, s, r); p.Status != 409 || !strings.Contains(p.Message, "cancelled") {
 			t.Errorf("%s of a cancelled task: HTTP %d %s", name, p.Status, p.Message)
 		}
+	}
+}
+
+func TestACancelledTasksTimelineEndsAtItsLastEvent(t *testing.T) {
+	ends := map[string]Timeline{}
+	for _, state := range []string{"todo", StateCancelled} {
+		s := service(t)
+		task, _ := timelineFixture(t, s)
+		edit(t, s.Store, func(tx *Tx) {
+			item := tx.item(task.ID)
+			item.State = state
+			tx.PutItem(item)
+		})
+		s.Now = func() time.Time { return minute(10000) }
+		ends[state] = *call(t, s, op, Request{Op: "timeline", ID: task.ID}).Timeline
+	}
+	open, cancelled := ends["todo"].Phases, ends[StateCancelled].Phases
+	if last := open[len(open)-1]; !last.To.Equal(minute(10000)) {
+		t.Fatalf("an unfinished task's timeline ends at %v, want the read time", last.To)
+	}
+	if last := cancelled[len(cancelled)-1]; !last.To.Before(minute(10000)) || last.Phase == PhaseGap {
+		t.Fatalf("a cancelled task's timeline runs on to the read: %+v", last)
+	}
+}
+
+func TestCancellingLeavesTheFinalisationWaitAndTellsAWaiterOnAnIntegratedTask(t *testing.T) {
+	s := service(t)
+	repo, plan := repoPlan(t, s)
+	task := newTask(t, s, repo.ID, plan.ID)
+	integrated := newTask(t, s, repo.ID, plan.ID)
+	plan = approve(t, s, plan)
+	w := approvedPlan(t, s, repo.ID, "Waiter")
+	runPlan(t, s, w.ID, integrated.ID)
+	storeWrite(t, s, func(tx *Tx) {
+		putFinal(tx, tx.item(repo.ID), Finalisation{Waiting: []FinalTurn{{Task: task.ID, Plan: plan.ID}}})
+		done := tx.item(integrated.ID)
+		done.State, done.Integrated = "done", &TaskIntegration{}
+		tx.PutItem(done)
+	})
+	call(t, s, op, Request{Op: "cancel", ID: plan.ID, Version: plan.Version})
+	storeWrite(t, s, func(tx *Tx) {
+		if f := Final(tx.item(repo.ID)); len(f.Waiting) != 0 {
+			t.Errorf("the cancelled task still waits for the turn: %+v", f.Waiting)
+		}
+	})
+	updates := call(t, s, op, Request{Op: "updates", ID: task.ID}).Updates
+	if !slices.ContainsFunc(updates, func(u Update) bool { return u.Kind == KindFinalReleased }) {
+		t.Fatalf("no release of the turn wait: %+v", updates)
+	}
+	startWaiting(t, s)
+	notes := afterNotes(t, s, w.ID)
+	if len(notes) != 1 || !strings.Contains(notes[0].Body, integrated.ID+"'s plan "+plan.ID+" was cancelled") {
+		t.Fatalf("notes: %+v", notes)
 	}
 }

@@ -475,8 +475,8 @@ func validateGraph(tx *Tx, item Item) error {
 		}
 		seen[id] = true
 		dep, ok := tx.Item(id)
-		if !ok || dep.Kind != "task" || dep.Repo != item.Repo {
-			return problem(400, "dependency must be a task in this repository")
+		if !ok || dep.Kind != "task" || dep.Repo != item.Repo || dep.State == StateCancelled {
+			return problem(400, "dependency must be a task in this repository, not cancelled")
 		}
 		stack = append(stack, dep.Depends...)
 	}
