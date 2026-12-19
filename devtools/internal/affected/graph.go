@@ -46,10 +46,17 @@ func ReadGraph(run repo.Runner, root string) (Graph, error) {
 }
 
 // ParseGraph reads go list's stream of JSON objects, making each Dir relative
-// to root.
+// to root. The go command's own notes, such as "go: downloading" on a cold
+// module cache, arrive between the objects on stderr: they are skipped.
 func ParseGraph(root, text string) (Graph, error) {
 	var g Graph
-	dec := json.NewDecoder(strings.NewReader(text))
+	var stream strings.Builder
+	for _, line := range strings.SplitAfter(text, "\n") {
+		if !strings.HasPrefix(line, "go: ") {
+			stream.WriteString(line)
+		}
+	}
+	dec := json.NewDecoder(strings.NewReader(stream.String()))
 	for {
 		var p Package
 		err := dec.Decode(&p)
@@ -89,7 +96,8 @@ func relative(root, dir string) (string, error) {
 
 // owner names the package a changed file belongs to: the nearest package at or
 // above its directory, which owns its Go files, its testdata and what it
-// embeds. A Markdown file belongs to it only when it embeds the file.
+// embeds. A Markdown file outside testdata belongs to it only when it embeds
+// the file.
 func (g Graph) owner(file string) (string, bool) {
 	byDir := map[string]Package{}
 	for _, p := range g.Packages {
@@ -97,7 +105,7 @@ func (g Graph) owner(file string) (string, bool) {
 	}
 	for dir := path.Dir(file); ; dir = path.Dir(dir) {
 		if p, ok := byDir[dir]; ok {
-			if strings.HasSuffix(file, ".md") && !p.embeds(file) {
+			if strings.HasSuffix(file, ".md") && !strings.Contains("/"+file, "/testdata/") && !p.embeds(file) {
 				return "", false
 			}
 			return p.ImportPath, true

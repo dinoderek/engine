@@ -10,7 +10,7 @@ deletions, both sides of a rename, and untracked files that are not ignored.
 
 - **Lanes:** the required lanes the files trigger in `scripts/lanes.tsv`.
 - **Packages:** a file belongs to the nearest package at or above it, so its
-  `testdata/` and embedded files do; a Markdown file only when the package
+  `testdata/` and embedded files do; other Markdown only when the package
   embeds it. Selected are those packages, every package whose build imports
   one of them, at any depth, and every package whose tests import one of
   those, as `go list` reads the graph. A lane whose command holds a lone

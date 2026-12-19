@@ -88,6 +88,7 @@ func TestSelectLeavesOutWhatTheChangeCannotReach(t *testing.T) {
 		{"b/b_test.go", []string{"./b", "./c"}},
 		{"c/c_test.go", []string{"./c"}},
 		{"a/testdata/in/case.txt", []string{"./a", "./b", "./c", "./d"}},
+		{"a/testdata/case.md", []string{"./a", "./b", "./c", "./d"}},
 		{"ui/static/app.js", []string{"./ui"}},
 		{"ui/help.md", []string{"./ui"}},
 	}
@@ -145,7 +146,9 @@ func TestSelectEveryPackageKeepsThePattern(t *testing.T) {
 
 func TestParseGraph(t *testing.T) {
 	t.Parallel()
-	out := `{"ImportPath":"m","Dir":"/r"}
+	out := `go: downloading example.com/dep v1.0.0
+{"ImportPath":"m","Dir":"/r"}
+go: finding module for package example.com/other
 {"ImportPath":"m/a","Dir":"/r/a","Imports":["m"],"TestImports":["m/b"],"EmbedFiles":["x.txt"]}`
 	g, err := ParseGraph("/r", out)
 	if err != nil {
