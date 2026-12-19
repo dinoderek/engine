@@ -7,19 +7,16 @@
 Two programs share one Go module:
 
 - **`engine`**, the product: `cmd/engine` → `internal/cli` → one package per
-  command. The server side: `internal/control` holds records, transactions and HTTP;
-  `internal/reconcile` decides each pass from a View of records and host
-  observations; `internal/controlrun` builds the View and applies the
-  actions; `internal/telegram` delivers the operator inbox beside it. Hosts are reached through `internal/remote`, whose peer
-  `internal/hostops` runs on the host. A harness is the `internal/harness`
-  `Adapter` interface, one package per harness; `internal/hostops`,
-  `internal/setup` and `internal/upgrade` see only the interface.
+  command. The server side: `internal/control` holds records, transactions
+  and HTTP; `internal/reconcile` decides each pass from a View;
+  `internal/controlrun` builds the View and applies the actions; `internal/telegram` delivers the operator inbox beside it. Hosts are reached through `internal/remote`, whose peer
+  `internal/hostops` runs on the host. `internal/hostops`, `internal/setup` and
+  `internal/upgrade` see a harness only through the `internal/harness`
+  `Adapter` interface.
 - **`dev`**, the tooling behind `./dev`: `devtools/cmd/dev` →
   `devtools/internal/dev` (verbs) → `lanes`, `checks` → `timings`, `baseline`, `repo`.
 
 ## Layers and import rules
-
-`imports` enforces `scripts/import-rules.tsv` on non-test imports.
 
 - **Product and tooling cannot import each other.** Gates stay independent
   of code they check, and `engine` ships nothing from `devtools/`.

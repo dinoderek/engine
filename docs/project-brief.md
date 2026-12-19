@@ -11,7 +11,7 @@ coordinator runs each task in its own session through a merged PR.
 | Part | What it is |
 | --- | --- |
 | Execution protocol | Phases, roles and states from requirements to merge. |
-| Coordinator | `engine serve` starts sessions on local or SSH hosts without an LLM; a short-lived diagnostic agent advises its recovery. |
+| Coordinator | `engine serve` starts sessions on local or SSH hosts. |
 | Skills | One Claude Code and Codex plugin: `build` for one task through merge, `engine` for server planning and execution. |
 | Control server | Private API for plans, tasks, attempts, updates, operator inbox and merge queues. |
 | Hosts, telemetry | Host harnesses, slots and capabilities; run records and logs. |
@@ -20,7 +20,7 @@ coordinator runs each task in its own session through a merged PR.
 ## State
 
 The local dashboard reads and supports a fixed set of operator writes.
-`engine upgrade` upgrades the fleet. `./dev` runs the repo's gates.
+`engine upgrade` upgrades the fleet.
 Recovery diagnoses the timeouts and failures its classes cover, then acts
 autonomously by default, within the `[recovery]` policy of `hosts.toml`.
 
@@ -31,5 +31,5 @@ Engine has no deploy target or `./dev deploy` verb.
 
 ## Stack
 
-Go, one module, version pinned in `go.mod`. External tools: `git`, `gh`,
+Go, pinned in `go.mod`. External tools: `git`, `gh`,
 `tmux`, `ssh`, the harnesses and `sqlite3` for the Codex reader.
