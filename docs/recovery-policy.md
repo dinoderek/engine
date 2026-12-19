@@ -191,11 +191,11 @@ included, follows the normal rules with no diagnosis.
 `probe` reads the queue's latest reading of the PR, or the host's status
 this pass. `wake` tells the task what is held and what to do; `rework`
 sets it running, which withdraws its request, then says why. Either is
-verified only by progress past the held request or turn: it merged, left
-the queue or was renewed, or the task left review or runs a new attempt.
-A reading back within bounds is no progress, so it never resets the
-budget. After an escalation, the next call or sweep refuses or releases
-as in legacy.
+verified only by progress recovery did not make: the PR merged, or the
+task requested the merge again at another reviewed head. Verification
+resets the budget, so a reading back within bounds, a request at the same
+head, a rework's return to running or a new attempt never counts. After
+an escalation, the next call or sweep refuses or releases as in legacy.
 
 ## Status
 
