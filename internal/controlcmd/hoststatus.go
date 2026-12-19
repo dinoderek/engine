@@ -76,6 +76,8 @@ func renderHostStatus(w io.Writer, s control.HostStatus, now time.Time) error {
 		switch {
 		case h.PauseSubscriptionsOnly:
 			name += " (subscription launches paused)"
+		case h.PausedBy == control.PausedByRecovery:
+			name += " (paused by recovery)"
 		case h.Paused:
 			name += " (paused)"
 		}

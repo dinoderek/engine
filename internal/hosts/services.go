@@ -3,6 +3,7 @@ package hosts
 import (
 	"errors"
 	"fmt"
+	"path"
 	"regexp"
 	"strings"
 )
@@ -41,6 +42,20 @@ const (
 	ServerRestart  ServerOp = "restart"
 	ServerIsActive ServerOp = "is-active"
 )
+
+// MaintenanceMark is the file, relative to the server host's home, that
+// `engine upgrade` keeps while it holds the server stopped, holding when it
+// was set: the watcher never starts the server while it is there.
+const MaintenanceMark = ".local/share/engine/server/maintenance"
+
+// MarkMaintenanceLine is the shell line that sets the maintenance mark on
+// the server's host.
+func MarkMaintenanceLine() string {
+	return `mkdir -p "$HOME/` + path.Dir(MaintenanceMark) + `" && date -u +%Y-%m-%dT%H:%M:%SZ > "$HOME/` + MaintenanceMark + `"`
+}
+
+// ClearMaintenanceLine is the shell line that clears the maintenance mark.
+func ClearMaintenanceLine() string { return `rm -f "$HOME/` + MaintenanceMark + `"` }
 
 // ServerCommand returns the argv that runs op on the server's unit on host h:
 // `systemctl --user <op> <unit>`. It runs nothing; the caller runs it, locally

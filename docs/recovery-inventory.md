@@ -91,8 +91,13 @@ or stale reservation and a held ready task (`recovery-classes.md`,
 
 ## host
 
+Outside legacy, the host class handles an unreachable host, a host-wide
+loss and a burst of deaths on one host (`recovery-classes.md`, "Host").
+
 - **Unreachable with tasks** (`UnreachableAsk` 15m): a question, wait, move
   or stop; resolved when the host answers.
+- **Deaths in a burst** (of `FailureBurst` 2 tasks, each within
+  `FailureWindow` 10m): none beyond each death's own handling.
 - **tmux server lost:** attempts marked lost; one notice.
 - **Readiness failed or unknown, tmux directory gone, paused:** placement
   skips the host; one note per reason. Readiness is reprobed every
@@ -115,7 +120,8 @@ or stale reservation and a held ready task (`recovery-classes.md`,
 - **Outage** (a pass more than `OutageGap` 5m after the last): wait clocks
   restart; idle sessions woken once to retry.
 - **Watcher:** one alert after `Strikes` (2) failed probes, one when it
-  answers again; a failed send retried each minute.
+  answers again; a failed send retried each minute. Outside legacy it also
+  recovers the outage (`recovery-classes.md`, "Server"); the alerts stay.
 - **CLI uncertain delivery:** retried once with the same request key.
 
 ## Deterministic safeguards

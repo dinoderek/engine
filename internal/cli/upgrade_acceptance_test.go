@@ -129,6 +129,10 @@ func TestUpgradeStopsBacksUpAndStartsTheServer(t *testing.T) {
 		"mac: setup by 2a08a0c",
 		"lab: setup by 2a08a0c")
 	wantIn(t, out.String(), "server: engine-server.service on box was backed up to ~/.local/share/engine/server/backups/20261110T190000Z.db, and started and answers")
+	// The watcher's maintenance mark covers the stop and is gone after.
+	if !slices.Equal(f.marked, []bool{true, true}) || f.hosts["box"].marked() {
+		t.Errorf("marked at the stop and start %v, after %v", f.marked, f.hosts["box"].marked())
+	}
 	if got := len(f.tasks()); got != 1 {
 		t.Errorf("the restarted server lists %d task(s); want 1", got)
 	}

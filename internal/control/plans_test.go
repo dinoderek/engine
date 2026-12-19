@@ -69,7 +69,7 @@ func TestEveryScopedAccessorIsAnIndexedQuery(t *testing.T) {
 		"TaskStatesOfPlans": {"items_plan"}, "OwnQuestions": {"updates_asked_item", "updates_asked_task", "updates_reply"},
 		"LatestMessages": {"updates_item"}, "PlanActivity": {"items_plan", "updates_item"},
 		"WaitingPlans": {"items_waiting"},
-		"OpenIncident": {"incidents_open"}, "OpenIncidents": {"incidents_state"}, "ClosedIncidents": {"incidents_closed"}, "IncidentsUnder": {"incidents_parent"},
+		"OpenIncident": {"incidents_open"}, "OpenIncidents": {"incidents_state"}, "ClosedIncidents": {"incidents_closed"}, "IncidentsUnder": {"incidents_parent"}, "IncidentKeyed": {"incidents_generation"},
 		"IncidentActingOn": {"incidents_acting"}, "IncidentActingOnHost": {"incidents_acting_host"}, "OperatorAnsweredAfter": {"updates_reply"}, "OperatorWroteAfter": {"updates_item", "updates_task", "updates_reply"},
 	}
 	for name, read := range map[string]func(){
@@ -118,12 +118,15 @@ func TestEveryScopedAccessorIsAnIndexedQuery(t *testing.T) {
 		"OpenIncidents":           func() { tx.OpenIncidents() },
 		"ClosedIncidents":         func() { tx.ClosedIncidents(RecentIncidents) },
 		"IncidentsUnder":          func() { tx.IncidentsUnder("i9") },
-		"IncidentActingOn":        func() { tx.IncidentActingOn("t3") },
-		"RecoveryBudget":          func() { tx.RecoveryBudget("session", "t3") },
-		"NewestUpdate":            func() { tx.NewestUpdate() },
-		"IncidentActingOnHost":    func() { tx.IncidentActingOnHost("devbox") },
-		"OperatorAnsweredAfter":   func() { tx.OperatorAnsweredAfter([]int{3, 4}, 2) },
-		"OperatorWroteAfter":      func() { tx.OperatorWroteAfter("t3", 2) },
+		"IncidentKeyed": func() {
+			tx.IncidentKeyed(IncidentKey{Class: "server", Cause: "unanswered", Host: "devbox", Generation: "devbox@1"})
+		},
+		"IncidentActingOn":      func() { tx.IncidentActingOn("t3") },
+		"RecoveryBudget":        func() { tx.RecoveryBudget("session", "t3") },
+		"NewestUpdate":          func() { tx.NewestUpdate() },
+		"IncidentActingOnHost":  func() { tx.IncidentActingOnHost("devbox") },
+		"OperatorAnsweredAfter": func() { tx.OperatorAnsweredAfter([]int{3, 4}, 2) },
+		"OperatorWroteAfter":    func() { tx.OperatorWroteAfter("t3", 2) },
 	} {
 		e.plans = nil
 		read()

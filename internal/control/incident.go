@@ -211,6 +211,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS incidents_open ON incidents(class, cause, targ
 CREATE INDEX IF NOT EXISTS incidents_state ON incidents(state);
 CREATE INDEX IF NOT EXISTS incidents_closed ON incidents(state, julianday(json_extract(data,'$.closed'))) WHERE state='closed';
 CREATE INDEX IF NOT EXISTS incidents_parent ON incidents(parent);
+CREATE INDEX IF NOT EXISTS incidents_generation ON incidents(generation, class);
 CREATE UNIQUE INDEX IF NOT EXISTS incidents_acting ON incidents(acting) WHERE acting<>'';
 CREATE INDEX IF NOT EXISTS incidents_acting_host ON incidents(acting_host) WHERE acting_host<>'';
 CREATE TABLE IF NOT EXISTS recovery_budgets (

@@ -33,7 +33,7 @@ internal/reconcile	only	internal/control,internal/hostops,internal/recovery
 internal/controlrun	only	internal/control,internal/hostops,internal/hosts,internal/lint,internal/reconcile,internal/recovery,internal/remote,internal/session
 internal/ui	only	internal/control
 internal/telegram	only	internal/control,internal/hosts
-internal/watch	only	internal/control,internal/hosts,internal/telegram
+internal/watch	only	internal/control,internal/hostops,internal/hosts,internal/recovery,internal/serverops,internal/telegram
 internal/serverops	only	internal/harness,internal/hosts,internal/remote,internal/setup
 internal/controlcmd	only	internal/telegram,internal/harness,internal/harness/registry,internal/control,internal/controlrun,internal/lint,internal/hostops,internal/hosts,internal/reconcile,internal/remote,internal/session
 internal/revalidate	only	internal/session

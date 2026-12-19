@@ -1,6 +1,6 @@
 # Recovery classes
 
-> **Owns:** what each recovery class observes and does: recovery's restart, move and hold, and the merge, dispatch and session classes. **Not here:** the policy, incidents, budgets and loop that run them (`recovery-policy.md`), their decision points and legacy handling (`recovery-inventory.md`), a diagnosis's evidence (`recovery-diagnosis.md`).
+> **Owns:** what each recovery class observes and does: recovery's restart, move and hold, and the merge, dispatch, session, host and server classes. **Not here:** the policy, incidents, budgets and loop that run them (`recovery-policy.md`), their decision points and legacy handling (`recovery-inventory.md`), a diagnosis's evidence (`recovery-diagnosis.md`).
 
 ## Restart, move and hold
 
@@ -96,3 +96,73 @@ An update its attempt writes after the wake, the session's or pane input
 typed into it, verifies it, or an unclaimed session's claim; transcript
 activity, which the typed pointer moves, does not.
 `restart` and `move` are the transitions above.
+
+## Host
+
+The host class (`internal/controlrun/host_class.go`) opens one fleet
+incident per host event, keyed by its host, cause and generation, with a
+child for each attempt the event holds or took: `unreachable`, a host
+unread for 15 minutes with tasks there, keyed by the stretch's start;
+`sessions-lost`, a host-wide loss (a tmux restart or a reboot), watched
+for 30 minutes; and `failures`, crashes or early deaths there of two or
+more tasks, each within 10 minutes of the last, watched for 30 minutes
+after it. The evidence of a loss or a burst says when it settles.
+Children never diagnose. Another class's new incident on a task whose
+current attempt is there is correlated under the open fleet incident,
+and starts no round until it closes or escalates.
+
+Meanwhile the unreachable-host question waits; the loss's notice is still
+sent. `probe` reads the pass's host status or readiness. `pause` sets
+recovery's own pause, on a host not paused, for an open incident: the
+host record keeps its incident, and `engine host status` says it is
+recovery's. `evacuate` pauses, then moves each running task off by
+recovery's move, only off a host the pass read, run records included:
+work on an unread host is held where it is, and escalates once the
+budget is spent. `unpause` lifts only its incident's pause, once the
+event is over and the host healthy: read, ready, its run records read
+and every session there known. A pause or an evacuation is verified only
+then. While its pause holds on an unhealthy host, the incident stays
+observed, escalated or not; its close lifts the pause in the same write.
+Like any paused host, it runs no diagnosis. The operator's pause, resume
+or move takes recovery's pause over, so recovery never lifts theirs, nor
+pauses the host again for that incident.
+
+## Server
+
+The watcher (`internal/watch`) runs the server class on the Mac, as the
+server cannot, with the Mac's own `hosts.toml` policy; the coordinator
+registers none. Outside legacy, the second failed call in a row opens one
+outage, identified by the server's host and its first failure and kept in
+`~/.local/share/engine/watch.json`, so a restarted watcher, or a streak
+restarted after the Mac slept, carries it on.
+
+- **Evidence.** At each check the watcher reads the unit's `ActiveState`,
+  `SubState` and `Result`, and the maintenance mark, over its own SSH
+  (`internal/serverops/unit.go`). `engine upgrade` sets the mark,
+  `~/.local/share/engine/server/maintenance` on the server's host, before
+  its stop, and clears it after its start. A mark, or a unit inactive with
+  result `success`, a stop on purpose, holds the outage: no round runs.
+- **Rounds** run on the Mac, with its default harness or else its first,
+  within the watcher's pass, `max_diagnoses` per outage. `wait` and
+  `probe` look again at their next check; the read is the probe.
+- **`start-service`** is offered only for a unit `failed`, or inactive with
+  another result, with no mark and `max_interventions` above zero; in
+  `auto`, only with a fresh policy too: the Mac's revision is the one the
+  server's recovery status showed at its last answer, read at each answer
+  while the Mac's policy is not legacy. Otherwise only
+  `wait`, `probe` and `escalate`. Before starting, the watcher rereads the
+  policy and the unit; a failed recheck supersedes the decision until its
+  next check. The start's own command refuses while the mark is set,
+  superseding it. The intent is saved first, and an outage starts once: a
+  recorded start not known to have run is applied if the unit now runs,
+  else failed.
+- **Verify.** The server answering verifies the start, and its outage gap
+  takes over (`recovery.md`, 1). Still unanswered at the decision's next
+  check, the start fails. A failed start, a spent budget, or a diagnosis
+  that fails, escalates or gives no valid decision escalates once, then
+  the watcher only watches.
+- **Report.** Once the server answers, the watcher sends each ended outage
+  with the operator-only `outage-report`. The server records it, closed, as
+  a `server` incident with cause `unanswered` and the outage as its
+  generation; a resend replays it, and a refused report is dropped.
+  `engine recovery status` lists it.
