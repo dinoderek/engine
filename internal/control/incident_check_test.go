@@ -74,6 +74,13 @@ func TestIncidentOperationsRefuseWhatTheyCannotRecord(t *testing.T) {
 	}
 	// A running round holds the next; an action is verified only once
 	// applied, and only as verified or failed.
+	// A limit of zero allows none.
+	none := round("r1")
+	none.Limit = new(0)
+	reject(t, s, coord, incidentOp("incident-round-start", inc.ID, none), 409)
+	noAction := action("x0", "wake", task.ID)
+	noAction.Limit = new(0)
+	reject(t, s, coord, incidentOp("incident-action", inc.ID, noAction), 409)
 	call(t, s, coord, incidentOp("incident-round-start", inc.ID, round("r1")))
 	reject(t, s, coord, incidentOp("incident-round-start", inc.ID, round("r2")), 409)
 	call(t, s, coord, incidentOp("incident-action", inc.ID, action("x1", "wake", task.ID)))

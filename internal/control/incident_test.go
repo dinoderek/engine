@@ -171,10 +171,10 @@ func TestBudgetsCarryAcrossAReplacementAttemptUntilVerifiedProgress(t *testing.T
 		t.Fatalf("budget after a replacement attempt: %+v", next.Budget)
 	}
 	limited := round("r1")
-	limited.Limit = 1
+	limited.Limit = new(1)
 	reject(t, s, coord, incidentOp("incident-round-start", next.Incident.ID, limited), 409)
 	capped := action("x1", "restart", task.ID)
-	capped.Limit = 1
+	capped.Limit = new(1)
 	reject(t, s, coord, incidentOp("incident-action", next.Incident.ID, capped), 409)
 	// Only an explicit record of verified progress resets it.
 	reset := call(t, s, coord, Request{Op: "incident-progress", Incident: &IncidentRequest{
@@ -239,6 +239,10 @@ func TestAnOperatorWriteBetweenIntentAndApplySupersedesTheIntervention(t *testin
 			call(t, s, op, Request{Op: "priority", ID: task.ID, Version: cur.Version, Item: Item{Priority: "P0"}})
 		},
 		"a host pause": func(t *testing.T, s Service, _ Item) { call(t, s, op, Request{Op: "host-pause", ID: "devbox"}) },
+		"a plan stop": func(t *testing.T, s Service, task Item) {
+			plan := call(t, s, op, Request{Op: "get", ID: task.Plan}).Item
+			call(t, s, op, Request{Op: "stop", ID: plan.ID, Version: plan.Version})
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s := service(t)
@@ -246,6 +250,7 @@ func TestAnOperatorWriteBetweenIntentAndApplySupersedesTheIntervention(t *testin
 			if strings.Contains(name, "plan question") {
 				call(t, s, worker, Request{Op: "ask", ID: task.Plan, Body: "which fixture?"})
 			}
+			call(t, s, op, Request{Op: "run", ID: task.Plan})
 			task = *call(t, s, op, Request{Op: "get", ID: task.ID}).Item
 			// The incident names no host: the target's attempt's host is the one paused.
 			inc := opened(t, s, task.ID, at.ID).Incident
@@ -266,6 +271,22 @@ func TestAnOperatorWriteBetweenIntentAndApplySupersedesTheIntervention(t *testin
 				t.Fatalf("retried apply: %v", err)
 			}
 		})
+	}
+}
+
+// A host incident's intervention on the host is superseded by the operator's
+// resume of it, as by a pause.
+func TestAHostResumeBetweenIntentAndApplySupersedesTheIntervention(t *testing.T) {
+	s := service(t)
+	call(t, s, op, Request{Op: "host-pause", ID: "devbox"})
+	inc := call(t, s, coord, Request{Op: "incident-open", Incident: &IncidentRequest{
+		IncidentKey: IncidentKey{Class: "host", Cause: "unreachable", Host: "devbox", Generation: "tmux-1"}}}).Incident
+	call(t, s, coord, incidentOp("incident-action", inc.ID, action("x1", "evacuate", "devbox")))
+	call(t, s, op, Request{Op: "host-resume", ID: "devbox"})
+	_, err := s.Execute(coord, Request{Op: "incident-apply", ID: inc.ID, Key: Secret(), Incident: &IncidentRequest{Action: &RecoveryAction{Key: "x1"}}})
+	var p *Problem
+	if !errors.As(err, &p) || p.Reason != ReasonSuperseded {
+		t.Fatalf("apply after a resume: %v", err)
 	}
 }
 

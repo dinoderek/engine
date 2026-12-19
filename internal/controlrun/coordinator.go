@@ -47,6 +47,8 @@ type Coordinator struct {
 	// set by a pass that could not wake every session it should.
 	outage     *outage
 	keepOutage bool
+	// recovery is the effective recovery policy, reloaded with hosts.toml.
+	recovery recoveryPolicy
 }
 
 // Run reconciles immediately and then periodically until shutdown.
@@ -111,6 +113,7 @@ func (c *Coordinator) reconcilePass(ctx context.Context) error {
 		return c.notice("", "configuration", control.NoticeOf(control.NoticeHost,
 			"The host configuration could not be read, so nothing is coordinated.", err.Error(), ""))
 	}
+	c.reloadPolicy(cfg)
 	if c.Ready != nil {
 		c.Ready.Ask(cfg, repos)
 		c.notesDue = true

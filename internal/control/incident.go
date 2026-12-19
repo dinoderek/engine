@@ -87,8 +87,7 @@ type RecoveryAction struct {
 	Settled   time.Time `json:"settled,omitzero"`
 	Result    string    `json:"result,omitempty"`
 	// Seen is what the intent saw of its target, which the apply check
-	// compares: the item's version, attempt and run, its newest update,
-	// and the host's and when it was paused.
+	// compares (seen).
 	Seen ActionSeen `json:"seen"`
 }
 
@@ -100,6 +99,8 @@ type ActionSeen struct {
 	Update   int       `json:"update,omitempty"`
 	Host     string    `json:"host,omitempty"`
 	PausedAt time.Time `json:"paused_at,omitzero"`
+	// PlanStopped is when the target's plan, or the target plan, last stopped.
+	PlanStopped time.Time `json:"plan_stopped,omitzero"`
 }
 
 // RecoveryBudget counts what recovery spent on one class and subject (the

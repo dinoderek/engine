@@ -13,7 +13,8 @@ internal/...	forbid	devtools/...,cmd/...
 internal/version	only	-
 internal/hook	only	internal/harness
 internal/pane	only	internal/control,internal/harness,internal/session
-internal/hosts	only	-
+internal/recovery	only	-
+internal/hosts	only	internal/recovery
 internal/session	only	-
 internal/harness	only	internal/hosts,internal/session
 internal/harness/claude	only	internal/harness,internal/hosts,internal/session
@@ -29,7 +30,7 @@ internal/setup	only	internal/harness,internal/hosts,internal/remote,internal/ses
 internal/upgrade	only	internal/harness,internal/hosts,internal/remote,internal/session,internal/setup,internal/version
 internal/control	only	-
 internal/reconcile	only	internal/control,internal/hostops
-internal/controlrun	only	internal/control,internal/hostops,internal/hosts,internal/lint,internal/reconcile,internal/remote,internal/session
+internal/controlrun	only	internal/control,internal/hostops,internal/hosts,internal/lint,internal/reconcile,internal/recovery,internal/remote,internal/session
 internal/ui	only	internal/control
 internal/telegram	only	internal/control,internal/hosts
 internal/watch	only	internal/control,internal/hosts,internal/telegram

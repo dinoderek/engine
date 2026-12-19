@@ -26,8 +26,8 @@ type IncidentRequest struct {
 	Round    *RecoveryRound    `json:"round,omitempty"`
 	Action   *RecoveryAction   `json:"action,omitempty"`
 	// Limit, when set, refuses a round start or an intervention once the
-	// budget has spent that many rounds or interventions.
-	Limit  int    `json:"limit,omitempty"`
+	// budget has spent that many rounds or interventions: 0 refuses any.
+	Limit  *int   `json:"limit,omitempty"`
 	Reason string `json:"reason,omitempty"`
 }
 
@@ -171,14 +171,17 @@ func startRound(tx *Tx, inc *Incident, in IncidentRequest, now time.Time) error 
 		return problem(409, "incident %s has a round running", inc.ID)
 	}
 	b := tx.RecoveryBudget(inc.Class, inc.subject())
-	if in.Limit > 0 && b.Rounds >= in.Limit {
-		return problem(409, "the %s budget of %s has spent its %d rounds", inc.Class, inc.subject(), in.Limit)
+	if spent(in.Limit, b.Rounds) {
+		return problem(409, "the %s budget of %s has spent its %d rounds", inc.Class, inc.subject(), *in.Limit)
 	}
 	b.Rounds++
 	tx.PutRecoveryBudget(b)
 	inc.Rounds = append(inc.Rounds, RecoveryRound{Key: rd.Key, Harness: rd.Harness, Policy: rd.Policy, Started: now})
 	return nil
 }
+
+// spent reports whether a budget count has reached its limit, when one is set.
+func spent(limit *int, count int) bool { return limit != nil && count >= *limit }
 
 // endRound records a running round's end: its duration, cost when known,
 // and outcome.

@@ -50,7 +50,7 @@ func checkAction(inc *Incident, a *RecoveryAction) error {
 // hold refuses an intervention while another is in flight on its target or
 // in its incident, or once the budget has spent limit interventions; else it
 // counts the intervention and its action.
-func hold(tx *Tx, inc *Incident, a RecoveryAction, limit int) error {
+func hold(tx *Tx, inc *Incident, a RecoveryAction, limit *int) error {
 	if target := inc.acting(); target != "" {
 		return problem(409, "incident %s has an intervention in flight on %s", inc.ID, target)
 	}
@@ -58,8 +58,8 @@ func hold(tx *Tx, inc *Incident, a RecoveryAction, limit int) error {
 		return problem(409, "incident %s has an intervention in flight on %s", other.ID, a.Target)
 	}
 	b := tx.RecoveryBudget(inc.Class, inc.subject())
-	if limit > 0 && b.Interventions >= limit {
-		return problem(409, "the %s budget of %s has spent its %d interventions", inc.Class, inc.subject(), limit)
+	if spent(limit, b.Interventions) {
+		return problem(409, "the %s budget of %s has spent its %d interventions", inc.Class, inc.subject(), *limit)
 	}
 	b.Interventions++
 	if b.Actions == nil {
@@ -71,15 +71,17 @@ func hold(tx *Tx, inc *Incident, a RecoveryAction, limit int) error {
 }
 
 // seen is what an intent finds of its target: the item's version, current
-// attempt and run, and newest update when the target is an item; and the
-// host, the incident's or else the item's attempt's, or the target itself
-// when it is no item, and when that host was paused.
+// attempt and run, newest update and when its plan last stopped, when the
+// target is an item; and the host, the incident's or else the item's
+// attempt's, or the target itself when it is no item, and when that host was
+// paused.
 func seen(tx *Tx, inc Incident, target string) ActionSeen {
 	out := ActionSeen{Host: target}
 	if item, ok := tx.Item(target); ok {
 		at := tx.attempt(item.Attempt)
 		out.Version, out.Attempt, out.Run, out.Update = item.Version, item.Attempt, at.RunID, tx.NewestUpdateOn(item.ID)
 		out.Host = cmp.Or(inc.Host, at.Host)
+		out.PlanStopped = planStopped(tx, item)
 	}
 	if out.Host != "" {
 		out.PausedAt = tx.Host(out.Host).PausedAt
@@ -88,8 +90,9 @@ func seen(tx *Tx, inc Incident, target string) ActionSeen {
 }
 
 // changed is why the target is no longer as the intent saw it, or empty: a
-// new item version, attempt or run, an operator's update on it, typed in its
-// pane included, or a new pause of its host. Every other operator write to a
+// new item version, attempt or run, an operator's update on it (typed in its
+// pane, or answering its session's plan question, included), a stop of its
+// plan, or a pause or resume of its host. Every other operator write to a
 // task moves its version.
 func changed(tx *Tx, a RecoveryAction) string {
 	was := a.Seen
@@ -102,10 +105,20 @@ func changed(tx *Tx, a RecoveryAction) string {
 		return fmt.Sprintf("%s's execution changed since the intent", a.Target)
 	case was.Version != 0 && tx.OperatorWroteAfter(a.Target, was.Update):
 		return fmt.Sprintf("the operator wrote to %s since the intent", a.Target)
-	case was.Host != "" && host.Paused && !host.PausedAt.Equal(was.PausedAt):
-		return fmt.Sprintf("the operator paused host %s since the intent", was.Host)
+	case !planStopped(tx, item).Equal(was.PlanStopped):
+		return fmt.Sprintf("%s's plan was stopped since the intent", a.Target)
+	case was.Host != "" && !host.PausedAt.Equal(was.PausedAt):
+		return fmt.Sprintf("host %s was paused or resumed since the intent", was.Host)
 	}
 	return ""
+}
+
+// planStopped is when item's plan, or item when it is a plan, last stopped.
+func planStopped(tx *Tx, item Item) time.Time {
+	if item.Plan != "" {
+		return tx.item(item.Plan).StoppedAt
+	}
+	return item.StoppedAt
 }
 
 // supersession is an apply check's refusal of a stale intent. Execute
