@@ -97,6 +97,11 @@ func TestMigratingTheVersion6FixtureAnswersEveryReadAsBefore(t *testing.T) {
 		t.Errorf("the migrated store shows incidents: %+v", got)
 	}
 	ops["recovery-status"] = true
+	// Nor review rounds.
+	if got := call(t, s, op, Request{Op: "reviews", ID: "t3"}).Reviews; len(got) != 0 {
+		t.Errorf("the migrated store shows review rounds: %+v", got)
+	}
+	ops["reviews"] = true
 	for _, name := range readOps {
 		if !ops[name] && name != "overview" && name != "plan-detail" {
 			t.Errorf("the fixture has no %s read", name)

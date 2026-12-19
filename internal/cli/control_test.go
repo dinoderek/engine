@@ -53,7 +53,7 @@ func TestHookRefusesEveryMergeInAnEngineSessionAndPointsAtMergeReady(t *testing.
 }
 
 func TestServerCommandsRouteByTheirIDs(t *testing.T) {
-	for _, args := range [][]string{{"repo", "list"}, {"plan", "show", "p2"}, {"run", "p2"}, {"run", "t3"}, {"tell", "t3", "hi"}, {"attach", "t3"}, {"ps"}, {"ps", "--json"}, {"lint", "p2"}, {"host", "status", "--all"}, {"host", "status", "--all", "--json"}, {"task", "complete-external", "t3", "--version", "1", "--pr", "url"}, {"host", "pause", "devbox", "--json"}, {"host", "resume", "devbox"}, {"host", "move", "devbox", "--harness", "claude", "--yes"}} {
+	for _, args := range [][]string{{"repo", "list"}, {"plan", "show", "p2"}, {"run", "p2"}, {"run", "t3"}, {"tell", "t3", "hi"}, {"attach", "t3"}, {"ps"}, {"ps", "--json"}, {"lint", "p2"}, {"host", "status", "--all"}, {"host", "status", "--all", "--json"}, {"task", "complete-external", "t3", "--version", "1", "--pr", "url"}, {"host", "pause", "devbox", "--json"}, {"host", "resume", "devbox"}, {"host", "move", "devbox", "--harness", "claude", "--yes"}, {"review", "list", "t3"}} {
 		if !serverCommand(args) {
 			t.Fatal(args)
 		}

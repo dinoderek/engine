@@ -351,6 +351,10 @@ type Request struct {
 	Transition *Transition `json:"transition,omitempty"`
 	// Outage is an outage-report's; every other operation refuses it.
 	Outage *OutageReport `json:"outage,omitempty"`
+	// Review is a review-submit's round, and Disposition a
+	// review-dispose's; every other operation refuses them (reviewFields).
+	Review      *ReviewSubmission  `json:"review,omitempty"`
+	Disposition *ReviewDisposition `json:"disposition,omitempty"`
 }
 
 // Response contains one operation's result. Credentials are only returned at dispatch.
@@ -381,6 +385,10 @@ type Response struct {
 	Budget   *RecoveryBudget `json:"budget,omitempty"`
 	// Recovery is the recovery-status op's reply.
 	Recovery *RecoveryStatus `json:"recovery,omitempty"`
+	// Review is a review-submit's or review-dispose's round, and Reviews
+	// the reviews read's rounds of a task.
+	Review  *ReviewRound  `json:"review,omitempty"`
+	Reviews []ReviewRound `json:"reviews,omitempty"`
 }
 
 type receipt struct {
