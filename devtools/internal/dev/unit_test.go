@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/dinoderek/engine/devtools/internal/repo"
 )
@@ -42,6 +43,10 @@ func unitTool(t *testing.T, covered bool) (Tool, *bytes.Buffer) {
 			}
 		}
 		return `{"Action":"pass","Package":"m","Elapsed":0.1}` + "\n", nil
+	}
+	tool.RunTest = func(dir, name string, args ...string) (string, time.Duration, error) {
+		output, err := tool.Run(dir, name, args...)
+		return output, 0, err
 	}
 	return tool, stdout
 }

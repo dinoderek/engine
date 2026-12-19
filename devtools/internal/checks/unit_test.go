@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/dinoderek/engine/devtools/internal/timings"
 )
@@ -57,7 +58,12 @@ func fakeUnit(ran *string, output, profile string, fail error, diff string) func
 
 // unitTree is a tree whose go.mod names module m, with run as its runner.
 func unitTree(t *testing.T, run func(string, []string) (string, error)) (Env, *bytes.Buffer) {
-	return tree(t, map[string]string{"go.mod": "module m\n"}, run)
+	e, out := tree(t, map[string]string{"go.mod": "module m\n"}, run)
+	e.RunTest = func(dir, name string, args ...string) (string, time.Duration, error) {
+		output, err := e.Run(dir, name, args...)
+		return output, 0, err
+	}
+	return e, out
 }
 
 var unitArgsOK = []string{"-timeout", "5m", "-min", "80", "-timings", "t.jsonl", "-coverprofile", "cover.out", "-changed-min", "80", "-changed-allow", "3"}
@@ -120,6 +126,37 @@ func TestUnitFailures(t *testing.T) {
 		expect(t, Unit(e, args), 2, out, "usage: dev check unit")
 	}
 	expect(t, Unit(e, []string{"-bogus"}), 2, out)
+	expect(t, Unit(e, append(unitArgsOK, "-cpu-budget", "-1s")), 2, out, "usage: dev check unit")
+}
+
+func TestUnitCPUBudget(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name string
+		cpu  time.Duration
+		pkgs []string
+		code int
+	}{
+		{name: "full above budget", cpu: 3 * time.Second, pkgs: []string{"./..."}, code: 1},
+		{name: "full below budget", cpu: time.Second},
+		{name: "full at budget", cpu: 2 * time.Second},
+		{name: "partial above budget", cpu: 3 * time.Second, pkgs: []string{"./a"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var ran string
+			e, out := unitTree(t, fakeGoTest(&ran, unitJSON, unitProfile, nil))
+			e.RunTest = func(dir, name string, args ...string) (string, time.Duration, error) {
+				output, err := e.Run(dir, name, args...)
+				return output, tc.cpu, err
+			}
+			args := append(append([]string{}, unitArgsOK...), "-cpu-budget", "2s")
+			expect(t, Unit(e, append(args, tc.pkgs...)), tc.code, out, "go test CPU time "+tc.cpu.String())
+			if exceeded := strings.Contains(out.String(), "go test CPU time 3s exceeds budget 2s"); exceeded != (tc.code == 1) {
+				t.Errorf("CPU budget verdict: %s", out)
+			}
+		})
+	}
 }
 
 // without returns unitArgsOK less one flag and its value.

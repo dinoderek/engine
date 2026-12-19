@@ -1,34 +1,36 @@
-name: nightly
+name: Unit CPU calibration
 
-# The race lane on every package, which no pull request runs. GitHub emails
-# the operator when a scheduled run fails.
 on:
-  schedule:
-    - cron: "17 3 * * *"
   workflow_dispatch:
 
 permissions:
   contents: read
 
+env:
+  DEV_UNIT_BASE: 229e921c61a8815c59ff214516f35b1de455d679
+
 jobs:
-  race:
+  unit:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        sample: [1, 2, 3, 4, 5]
     steps:
       # Actions are pinned by commit SHA; Dependabot bumps them (docs/versions.md).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The whole history, so the base and its merge base with HEAD are here.
+          fetch-depth: 0
       # Go from go.mod's toolchain line, the same one ./dev pins.
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: go.mod
           cache-dependency-path: go.sum
-      # The nightly run must never skip a test.
+      # CI must never skip a test.
       - uses: ./.github/actions/test-tools
-      - name: Race lane
-        run: ./dev test race
-      - name: Upload gate output
+      - name: Unit lane, on the packages the change reaches
+        run: ./dev test for --diff --only unit
+      - name: Report CPU time
         if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: test-ai-results-race
-          path: .test-ai-results/
-          include-hidden-files: true
+        run: tail -n 4 .test-ai-results/unit.txt

@@ -11,20 +11,34 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 )
 
 // Runner runs name with args in dir and returns its combined output.
 type Runner func(dir, name string, args ...string) (string, error)
 
+// MeasuredRunner also returns the process's CPU time, including children it waited for.
+type MeasuredRunner func(dir, name string, args ...string) (string, time.Duration, error)
+
 // Exec is the Runner that starts real processes.
 func Exec(dir, name string, args ...string) (string, error) {
+	out, _, err := ExecMeasured(dir, name, args...)
+	return out, err
+}
+
+// ExecMeasured reads user and system CPU time from the completed process.
+func ExecMeasured(dir, name string, args ...string) (string, time.Duration, error) {
 	cmd := exec.Command(name, args...)
 	cmd.Dir = dir
 	out, err := cmd.CombinedOutput()
+	var cpu time.Duration
+	if state := cmd.ProcessState; state != nil {
+		cpu = state.UserTime() + state.SystemTime()
+	}
 	if err != nil {
 		err = fmt.Errorf("%s %s: %w", name, strings.Join(args, " "), err)
 	}
-	return string(out), err
+	return string(out), cpu, err
 }
 
 // Root returns the nearest directory at or above dir that holds go.mod.
