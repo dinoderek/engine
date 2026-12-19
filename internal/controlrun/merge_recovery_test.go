@@ -173,7 +173,7 @@ func TestAdviseRecommendsAMergeActionAndMutatesNothing(t *testing.T) {
 	}
 }
 
-// In legacy, the default, a registered merge class changes nothing: an
+// In legacy, a registered merge class changes nothing: an
 // overdue head is refused at once, with no incident or diagnosis.
 func TestLegacyRefusesAnOverdueHeadAsBefore(t *testing.T) {
 	for cause, want := range map[string]string{reconcile.CauseChecks: "check test is still running", reconcile.CauseMergeable: "mergeable",

@@ -6,10 +6,10 @@ import (
 	"testing"
 )
 
-func TestDefaultIsLegacyWithEveryActionAndDefaultLimits(t *testing.T) {
+func TestDefaultIsAutoForEveryClassWithEveryActionAndDefaultLimits(t *testing.T) {
 	p := Default()
-	if p.Mode != Legacy || DefaultMode != Legacy {
-		t.Errorf("mode %s, default %s; want legacy", p.Mode, DefaultMode)
+	if p.Mode != Auto || DefaultMode != Auto {
+		t.Errorf("mode %s, default %s; want auto", p.Mode, DefaultMode)
 	}
 	want := map[string]int{MaxConcurrent: 1, DiagnosisSeconds: 120, MaxDiagnoses: 3, MaxInterventions: 2, MaxWaitMinutes: 30}
 	for key, n := range want {
@@ -18,12 +18,18 @@ func TestDefaultIsLegacyWithEveryActionAndDefaultLimits(t *testing.T) {
 		}
 	}
 	for _, c := range Classes {
-		if got := p.Class(c); got.Mode != Legacy || !slices.Equal(got.Actions, Supported(c)) {
-			t.Errorf("%s: %+v, want legacy with %v", c, got, Supported(c))
+		if got := p.Class(c); got.Mode != Auto || !slices.Equal(got.Actions, Supported(c)) {
+			t.Errorf("%s: %+v, want auto with %v", c, got, Supported(c))
 		}
 	}
-	if Off().Revision != Default().Revision {
-		t.Error("with legacy the default, Off is the default")
+	off := Off()
+	if off.Revision == Default().Revision || off.Mode != Legacy {
+		t.Errorf("Off is %+v, want legacy apart from the default", off)
+	}
+	for _, c := range Classes {
+		if got := off.Class(c).Mode; got != Legacy {
+			t.Errorf("Off: %s is %s, want legacy", c, got)
+		}
 	}
 }
 
@@ -62,7 +68,9 @@ func TestClassModeOnlyNarrows(t *testing.T) {
 		{Advise, Auto, Advise},
 		{Advise, Legacy, Legacy},
 		{Legacy, Auto, Legacy},
-		{"", Auto, Legacy},
+		{"", Auto, Auto},
+		{"", Advise, Advise},
+		{"", Legacy, Legacy},
 	}
 	for _, c := range cases {
 		p := Effective(Settings{Mode: c.global, Classes: map[Class]Stated{Host: {Mode: c.class}}})
@@ -122,7 +130,7 @@ func TestLimitsOverrideDefaults(t *testing.T) {
 func TestRevisionNamesTheEffectivePolicy(t *testing.T) {
 	same := []Settings{
 		{},
-		{Mode: Legacy},
+		{Mode: Auto},
 		{Limits: map[string]int{MaxConcurrent: 1, MaxWaitMinutes: 30}},
 		// A class mode above the ceiling has no effect.
 		{Classes: map[Class]Stated{Host: {Mode: Auto}}},
@@ -140,7 +148,7 @@ func TestRevisionNamesTheEffectivePolicy(t *testing.T) {
 	}
 	different := []Settings{
 		{Mode: Advise},
-		{Mode: Auto},
+		{Mode: Legacy},
 		{Limits: map[string]int{MaxConcurrent: 2}},
 		{Limits: map[string]int{DiagnosisSeconds: 60}},
 		{Actions: Allowlist{Set: true}},

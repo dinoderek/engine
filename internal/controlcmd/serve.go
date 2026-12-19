@@ -145,7 +145,7 @@ func newCoordinator(service control.Service, url string, e Env) *controlrun.Coor
 	c := &controlrun.Coordinator{Service: service, URL: url, Home: e.Home, Logf: func(format string, args ...any) { fmt.Fprintf(e.Err, format+"\n", args...) }}
 	c.Client = hostClients(ctx, e, 7*time.Minute)
 	c.DiagnosisClient = hostClients(ctx, e, controlrun.DiagnosisLimit)
-	// Each class's recovery acts only outside legacy, the default policy.
+	// Each class's recovery acts outside legacy: by default, in auto.
 	c.Recovery = []controlrun.RecoveryClass{controlrun.MergeRecovery(), controlrun.DispatchRecovery(), controlrun.HostRecovery(), controlrun.LimitRecovery(),
 		controlrun.SessionRecovery(), controlrun.CleanupRecovery(), controlrun.DeathRecovery()}
 	c.Ready = &controlrun.Readiness{Client: c.Client, Logf: c.Logf}
