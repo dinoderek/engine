@@ -33,7 +33,7 @@ type recoveryLoop struct {
 	mu sync.Mutex
 	// running are the diagnoses dispatched, by round key, until a pass
 	// collects them or gives up on them; out counts their calls still
-	// running, which max_concurrent bounds, and wg waits for them.
+	// running, which max_concurrent bounds, and wg tracks those calls.
 	running map[string]*diagnosis
 	out     int
 	wg      sync.WaitGroup
@@ -69,6 +69,11 @@ type diagnosis struct {
 // diagnosisGrace is how long past diagnosis_seconds the coordinator waits
 // for a diagnosis's reply, for its host to report the timeout it enforces.
 const diagnosisGrace = time.Minute
+
+// DiagnosisLimit bounds a diagnose call to a host: past the longest
+// diagnosis_seconds and its grace, so the host's own timeout and the
+// coordinator's give-up come first.
+const DiagnosisLimit = time.Duration(hostops.MaxDiagnosisSeconds)*time.Second + 2*diagnosisGrace
 
 // coordinatorActor is the coordinator's identity in its own writes.
 var coordinatorActor = control.Actor{Name: "coordinator", Role: "coordinator"}
@@ -300,6 +305,9 @@ func (c *Coordinator) closeIncident(inc control.Incident, why string) {
 		}
 	}
 	delete(c.state().probes, inc.ID)
+	for _, a := range inc.Actions {
+		delete(c.state().applied, a.Key)
+	}
 }
 
 // clip cuts text to what an incident records of it.

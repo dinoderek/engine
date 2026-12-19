@@ -21,7 +21,10 @@ type Coordinator struct {
 	URL     string
 	Home    string
 	Client  func(hosts.Host) remote.Client
-	Logf    func(string, ...any)
+	// DiagnosisClient reaches a host for a recovery diagnosis, its calls
+	// bounded by DiagnosisLimit; Client when nil.
+	DiagnosisClient func(hosts.Host) remote.Client
+	Logf            func(string, ...any)
 	// Config is injected by tests; production loads hosts.toml on every pass.
 	Config *hosts.Config
 	Host   hosts.Host

@@ -62,13 +62,19 @@ func (c *Coordinator) recheck(s incidentStep, d reconcile.Decision) string {
 // applied, is rechecked, marked applied by the control server's own check,
 // and applied: a mismatch on either closes the incident, or the server's
 // supersedes the action, without acting. An applied action whose effect
-// this process did not carry out, as after a restart, is rechecked and
+// this process did not carry out, as after a restart, is verified first: its
+// success signal met, it is not applied again. Else it is rechecked and
 // applied again under its key, which replays what already took effect; on
 // a mismatch it is left as it is, never acted on again, for verification
-// to settle. Else it is verified.
+// to settle. An action carried out here is verified.
 func (c *Coordinator) settle(s incidentStep, a control.RecoveryAction) {
 	inc := s.inc
 	d := decisionOf(inc, a)
+	if a.Status == control.ActionApplied && !c.carriedOut(a.Key) {
+		if met, _ := s.rc.Verified(s.v, inc, a); met {
+			c.noteCarriedOut(a.Key)
+		}
+	}
 	if a.Status == control.ActionApplied && c.carriedOut(a.Key) {
 		c.verify(s, a)
 		return

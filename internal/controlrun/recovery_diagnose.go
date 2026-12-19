@@ -51,7 +51,7 @@ func (c *Coordinator) diagnose(s incidentStep) {
 	}
 	if seat.Host == "" {
 		c.endRound(inc.ID, key, "unavailable: "+why, nil, time.Time{})
-		c.escalate(inc, "no diagnosis could run: "+why)
+		c.escalate(*out.Incident, "no diagnosis could run: "+why)
 		return
 	}
 	b := s.v.Evidence(*out.Incident, r.policy, reconcile.EvidenceInput{Updates: updates, Probes: c.probesOf(inc.ID), Budget: out.Budget})
@@ -86,7 +86,11 @@ func (c *Coordinator) dispatchDiagnosis(r *recoveryPass, key string, seat reconc
 	secs := r.policy.Limit(recovery.DiagnosisSeconds)
 	req := hostops.DiagnoseRequest{Harness: seat.Harness, Prompt: recovery.Prompt(b), Schema: json.RawMessage(recovery.Schema(b)),
 		Evidence: evidence, TimeoutSeconds: secs}
-	client := c.Client(r.cfg.Hosts[seat.Host])
+	clients := c.DiagnosisClient
+	if clients == nil {
+		clients = c.Client
+	}
+	client := clients(r.cfg.Hosts[seat.Host])
 	d := &diagnosis{incident: b.Incident.ID, bundle: b, due: r.now.Add(time.Duration(secs)*time.Second + diagnosisGrace), budget: budget}
 	c.state().mu.Lock()
 	if c.state().running == nil {

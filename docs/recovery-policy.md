@@ -22,7 +22,7 @@ mode = "advise"
 actions = ["wait", "wake", "restart"]
 ```
 
-**Modes**, narrowest first: `legacy` keeps the deterministic rules below, with
+**Modes**, narrowest first: `legacy` keeps the deterministic rules of `recovery-inventory.md`, with
 no diagnosis; `advise` diagnoses and recommends through the operator's
 existing choices, never intervening; `auto` executes the chosen action. The
 global `mode` left out, the whole table included, is `legacy`; a class

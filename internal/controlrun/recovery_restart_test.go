@@ -134,3 +134,20 @@ func TestARestartAppliesAnUncertainActionOnlyAfterARecheck(t *testing.T) {
 		t.Fatalf("after its next check: %+v", inc.Actions)
 	}
 }
+
+// An uncertain action whose success signal is already met is not applied
+// again after a restart: it is verified.
+func TestARestartVerifiesAnUncertainActionBeforeApplyingIt(t *testing.T) {
+	r := newRecoveryRig(t, recovery.Auto)
+	r.h.answer = decide(recovery.Restart, 10)
+	r.class.firing = true
+	r.pass(t)
+	r.class.crashApply = 1
+	r.crash(t)
+	r.class.met = true
+	r.restart(t)
+	r.pass(t)
+	if inc := r.only(t); len(r.class.applies) != 0 || inc.State != control.IncidentClosed || inc.Actions[0].Status != control.ActionVerified {
+		t.Fatalf("after the restart: applies %v, %+v", r.class.applies, inc)
+	}
+}
