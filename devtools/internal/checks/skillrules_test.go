@@ -14,6 +14,8 @@ const (
 	buildSkill  = "plugins/engine/skills/build/SKILL.md"
 	hardStops   = "plugins/engine/skills/build/references/hard-stops.md"
 	reviewRef   = "plugins/engine/skills/build/references/review.md"
+	recordsRef  = "plugins/engine/skills/build/references/review-records.md"
+	deliveryRef = "plugins/engine/skills/engine/references/delivery.md"
 )
 
 // skillRule is one rule the skills must state: the file that owns it and the
@@ -44,6 +46,23 @@ var skillRules = []skillRule{
 	{reviewRef, "The gate evidence in the PR body matches the CI run on the head."},
 	{reviewRef, "No test is deleted or weakened and no skip is added without a Deviations entry."},
 	{reviewRef, "Every operator attribution cites an update."},
+	{reviewRef, "Mark each one `must-fix` or `optional`. Request changes only for `must-fix` findings."},
+	{buildSkill, "Spawn a fresh reviewer that has not seen your work, in `review` mode, on the model and effort the kickoff names"},
+	{buildSkill, "Repeat until `Verdict: APPROVED`. Stop only for a **Review** hard stop."},
+	{hardStops, "**Review:** a finding you and the reviewer still disagree on after a round, or one that asks for a change against the card or its design."},
+	{serverRef, "**One grade reaches the operator: `review`.**"},
+	// The review records steps: the reviewer submits its round, and the
+	// executor disposes of it and attests, in task and plan delivery.
+	{reviewRef, "In a server session, end the report with the fenced `engine-findings` block and submit it yourself with `engine review submit`."},
+	{buildSkill, "In server sessions, follow [the review records workflow](references/review-records.md) for every round."},
+	{serverRef, "**Reviewer verdicts.** Follow [the review records workflow](../../build/references/review-records.md) before requesting merge."},
+	{deliveryRef, "Submit dispositions and attest through the candidate head before each `integrate` or final `merge-ready` request."},
+	{recordsRef, "Give each reviewer the task and attempt from the kickoff, round number, reason,"},
+	{recordsRef, "Use the kickoff's reviewer harness and the model and effort it names."},
+	{recordsRef, "End that same report with exactly one fenced `engine-findings` block"},
+	{recordsRef, "Before returning the report to the executor, run this command with the handoff's metadata and the actual reviewer identity."},
+	{recordsRef, "run `engine review dispose <round-id> --file <path> --request-key <key>` with a JSON object."},
+	{recordsRef, "Before each merge or integration request, attest each later commit covered by the approval, through the validated head."},
 }
 
 func squash(s string) string { return strings.Join(strings.Fields(s), " ") }
@@ -72,7 +91,7 @@ func TestSkillRulesFailWhenASentenceIsRemoved(t *testing.T) {
 	for i, r := range skillRules {
 		t.Run(fmt.Sprintf("%d %s", i, r.file), func(t *testing.T) {
 			dir := t.TempDir()
-			for _, f := range []string{engineSkill, serverRef, buildSkill, hardStops, reviewRef} {
+			for _, f := range []string{engineSkill, serverRef, buildSkill, hardStops, reviewRef, recordsRef, deliveryRef} {
 				b, err := os.ReadFile(filepath.Join(root, f))
 				if err != nil {
 					t.Fatal(err)

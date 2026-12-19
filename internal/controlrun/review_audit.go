@@ -17,7 +17,7 @@ func (c *Coordinator) RunReviewAudits(ctx context.Context) {
 	ticker := time.NewTicker(30 * time.Second)
 	defer ticker.Stop()
 	for ctx.Err() == nil {
-		c.reviewAudits(ctx)
+		c.ReviewAudits(ctx)
 		select {
 		case <-ctx.Done():
 			return
@@ -26,9 +26,10 @@ func (c *Coordinator) RunReviewAudits(ctx context.Context) {
 	}
 }
 
-// reviewAudits processes outstanding deliveries, including those whose
-// plans stopped coordinating or whose sessions have been released.
-func (c *Coordinator) reviewAudits(ctx context.Context) {
+// ReviewAudits processes one batch of outstanding deliveries, including
+// those whose plans stopped coordinating or whose sessions have been
+// released.
+func (c *Coordinator) ReviewAudits(ctx context.Context) {
 	var due []control.ReviewAudit
 	if err := read(c.Service.Store, func(tx *control.Tx) error {
 		due = tx.ReviewAuditsDue(c.now(), reviewAuditsPerBatch)

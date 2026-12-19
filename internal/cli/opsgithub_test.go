@@ -49,6 +49,31 @@ type ghPR struct {
 	Checks              []ghCheck
 	Track, Cross        bool
 	Base, Merged        string
+	// Opened and MergedAt are when it opened and merged.
+	Opened, MergedAt time.Time
+}
+
+// ghPush is a push the repository's activity API lists.
+type ghPush struct {
+	ID     int64     `json:"id"`
+	At     time.Time `json:"timestamp"`
+	Type   string    `json:"activity_type"`
+	Before string    `json:"before"`
+	After  string    `json:"after"`
+}
+
+// ghRun is a GitHub Actions run.
+type ghRun struct {
+	ID         int64     `json:"id"`
+	Attempt    int       `json:"run_attempt"`
+	Name       string    `json:"name"`
+	Event      string    `json:"event"`
+	Head       string    `json:"head_sha"`
+	Status     string    `json:"status"`
+	Conclusion string    `json:"conclusion"`
+	Created    time.Time `json:"created_at"`
+	Started    time.Time `json:"run_started_at"`
+	Updated    time.Time `json:"updated_at"`
 }
 
 // fakeGitHub is GitHub for the fleet's one repo: its origin is a bare
@@ -64,11 +89,16 @@ type fakeGitHub struct {
 	next   int
 	// merges are the PRs merged, in order.
 	merges []int
+	// pushes and runs are each branch's pushes and Actions runs, which
+	// only a test that adds them has.
+	pushes map[string][]ghPush
+	runs   map[string][]ghRun
 }
 
 // newGitHub makes the bare origin, with main holding a README and devScript.
 func newGitHub(f *opsFleet, slug string, h *opsHost) *fakeGitHub {
-	g := &fakeGitHub{f: f, slug: slug, origin: filepath.Join(f.t.TempDir(), "app.git"), prs: map[int]*ghPR{}, next: 40}
+	g := &fakeGitHub{f: f, slug: slug, origin: filepath.Join(f.t.TempDir(), "app.git"), prs: map[int]*ghPR{}, next: 40,
+		pushes: map[string][]ghPush{}, runs: map[string][]ghRun{}}
 	h.git("", "init", "--quiet", "--bare", "-b", "main", g.origin)
 	seed := filepath.Join(f.t.TempDir(), "seed")
 	h.git("", "clone", "--quiet", g.origin, seed)
@@ -90,8 +120,26 @@ func (g *fakeGitHub) open(branch, head, title, body string) int {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.next++
-	g.prs[g.next] = &ghPR{Number: g.next, Branch: branch, Head: head, Title: title, Body: body, State: "OPEN"}
+	g.prs[g.next] = &ghPR{Number: g.next, Branch: branch, Head: head, Title: title, Body: body, State: "OPEN", Opened: g.f.clock.now()}
 	return g.next
+}
+
+// pushed lists a push to branch from before to after, at.
+func (g *fakeGitHub) pushed(branch, before, after string, at time.Time) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	id := int64(900 + len(g.pushes[branch]))
+	g.pushes[branch] = append(g.pushes[branch], ghPush{ID: id, At: at, Type: "push", Before: before, After: after})
+}
+
+// ran lists a four-minute run of the gates workflow on branch at head,
+// from start, with conclusion.
+func (g *fakeGitHub) ran(branch, head, conclusion string, start time.Time) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	id := int64(700 + len(g.runs[branch]))
+	g.runs[branch] = append(g.runs[branch], ghRun{ID: id, Attempt: 1, Name: "gates", Event: "push", Head: head, Status: "completed",
+		Conclusion: conclusion, Created: start, Started: start, Updated: start.Add(4 * time.Minute)})
 }
 
 func (g *fakeGitHub) url(n int) string {
@@ -141,15 +189,23 @@ func (g *fakeGitHub) run(args ...string) (string, error) {
 		return "main\n", nil
 	case len(args) > 4 && args[0] == "pr" && args[1] == "merge" && args[4] == g.slug:
 		return g.merge(args)
-	case len(args) > 3 && args[0] == "api" && args[3] == "repos/"+g.slug+"/activity":
-		// The timeline's GitHub times: this fleet keeps no push history
-		// or Actions runs.
-		return "[]", nil
-	case len(args) > 3 && args[0] == "api" && args[3] == "repos/"+g.slug+"/actions/runs":
-		return `{"workflow_runs":[]}`, nil
+	case len(args) > 5 && args[0] == "api" && args[3] == "repos/"+g.slug+"/activity":
+		return g.listed(func() any { return append([]ghPush{}, g.pushes[strings.TrimPrefix(args[5], "ref=refs/heads/")]...) })
+	case len(args) > 5 && args[0] == "api" && args[3] == "repos/"+g.slug+"/actions/runs":
+		return g.listed(func() any {
+			return map[string][]ghRun{"workflow_runs": append([]ghRun{}, g.runs[strings.TrimPrefix(args[5], "branch=")]...)}
+		})
 	}
 	g.f.t.Errorf("unexpected gh %s", line)
 	return "", fmt.Errorf("gh %s: not in this fleet", line)
+}
+
+// listed is the JSON of what list reads, under g.mu.
+func (g *fakeGitHub) listed(list func() any) (string, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	data, err := json.Marshal(list())
+	return string(data), err
 }
 
 func (g *fakeGitHub) view(number string) (string, error) {
@@ -161,7 +217,7 @@ func (g *fakeGitHub) view(number string) (string, error) {
 		return "", fmt.Errorf("gh pr view %s: no pull request", number)
 	}
 	owner, name, _ := strings.Cut(g.slug, "/")
-	data, err := json.Marshal(map[string]any{"state": p.State, "headRefOid": g.headOf(p), "baseRefName": cmp.Or(p.Base, "main"), "mergeable": "MERGEABLE",
+	data, err := json.Marshal(map[string]any{"number": p.Number, "createdAt": p.Opened, "mergedAt": p.MergedAt, "state": p.State, "headRefOid": g.headOf(p), "baseRefName": cmp.Or(p.Base, "main"), "mergeable": "MERGEABLE",
 		"mergeStateStatus": "CLEAN", "reviewDecision": "", "statusCheckRollup": p.Checks, "title": p.Title, "body": p.Body,
 		"headRefName": p.Branch, "isCrossRepository": p.Cross, "headRepository": map[string]string{"name": name},
 		"headRepositoryOwner": map[string]string{"login": owner}, "mergeCommit": map[string]string{"oid": p.Merged}})
@@ -211,7 +267,7 @@ func (g *fakeGitHub) merge(args []string) (string, error) {
 	_ = os.Remove(msg)
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	p.State, p.Head, p.Merged = "MERGED", head, commit
+	p.State, p.Head, p.Merged, p.MergedAt = "MERGED", head, commit, g.f.clock.now()
 	g.merges = append(g.merges, n)
 	return "", nil
 }
