@@ -372,22 +372,14 @@ func (c *Coordinator) incident(op, id, key string, in control.IncidentRequest) (
 	return c.Service.Execute(coordinatorActor, control.Request{Op: op, ID: id, Key: key, Incident: &in})
 }
 
-// closer is a class that undoes what its incident held when it closes,
-// as the host class lifts its pause.
-type closer interface {
-	Closed(c *Coordinator, inc control.Incident, why string)
-}
-
 // closeIncident closes inc for why, superseding an action in flight and
-// ending a running round, lets its class undo what it held, and forgets
+// ending a running round (and, for a fleet incident, lifting recovery's
+// pause of its host), and forgets
 // what this process held for it.
 func (c *Coordinator) closeIncident(inc control.Incident, why string) {
 	if _, err := c.incident("incident-close", inc.ID, "recovery/"+inc.ID+"/close", control.IncidentRequest{Reason: clip(why)}); err != nil {
 		c.log("recovery: close %s: %v", inc.ID, err)
 		return
-	}
-	if cl, ok := c.recoveryClass(inc.Class).(closer); ok {
-		cl.Closed(c, inc, why)
 	}
 	c.state().mu.Lock()
 	defer c.state().mu.Unlock()

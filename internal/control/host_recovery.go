@@ -42,9 +42,10 @@ var hostOps = []string{"recovery-pause", "recovery-unpause"}
 // for the incident r.Transition.Pause names. A pause sets nothing on a host
 // already paused: an operator's pause stays theirs, and recovery's own
 // stays with the incident that set it. A lift clears only the pause that
-// incident set, never an operator's or another incident's. Either tells
-// the operator what changed, once; applied again under its key, it
-// replays.
+// incident set, never an operator's or another incident's. A pause is for
+// an open incident of that host only: closing it lifts the pause in the
+// same write (liftRecoveryPause), so none outlives it. Either tells the
+// operator what changed, once; applied again under its key, it replays.
 func (s Service) recoveryHostPause(tx *Tx, r Request) (Response, error) {
 	own := r.Transition.Pause
 	if r.ID == "" || own == nil || own.Incident == "" || own.Cause == "" {
@@ -55,6 +56,9 @@ func (s Service) recoveryHostPause(tx *Tx, r Request) (Response, error) {
 	}
 	rec, now := tx.Host(r.ID), s.now()
 	if r.Op == "recovery-pause" {
+		if inc, ok := tx.Incident(own.Incident); !ok || inc.State == IncidentClosed || inc.Host != r.ID || inc.Target != "" {
+			return Response{}, problem(409, "incident %s is no open incident of host %s", own.Incident, r.ID)
+		}
 		if err := knownHost(s.fleet(), r.ID); err != nil || rec.Paused {
 			return Response{Host: &HostChange{Name: r.ID, Paused: rec.Paused, PausedAt: rec.PausedAt}}, err
 		}
@@ -65,15 +69,24 @@ func (s Service) recoveryHostPause(tx *Tx, r Request) (Response, error) {
 			r.ID, own.Incident, own.Cause, r.ID, cmp.Or(r.Transition.Reason, "No reason given.")))
 		return Response{Host: &HostChange{Name: r.ID, Paused: true, PausedAt: now}}, nil
 	}
-	if rec.PausedBy() != PausedByRecovery || rec.Recovery.Incident != own.Incident {
-		return Response{Host: &HostChange{Name: r.ID, Paused: rec.Paused, PausedAt: rec.PausedAt}}, nil
+	s.liftRecoveryPause(tx, r.ID, own.Incident, r.Transition.Reason)
+	rec = tx.Host(r.ID)
+	return Response{Host: &HostChange{Name: r.ID, Paused: rec.Paused, PausedAt: rec.PausedAt}}, nil
+}
+
+// liftRecoveryPause lifts host's pause if recovery set it for incident,
+// telling the operator why; any other pause, or none, is left as it is.
+func (s Service) liftRecoveryPause(tx *Tx, host, incident, reason string) {
+	rec := tx.Host(host)
+	if rec.PausedBy() != PausedByRecovery || rec.Recovery.Incident != incident {
+		return
 	}
+	cause := rec.Recovery.Cause
 	rec.Paused, rec.PausedAt, rec.Recovery = false, time.Time{}, nil
 	rec.Changes++
-	tx.PutHost(r.ID, rec)
-	s.hostNote(tx, r.ID, fmt.Sprintf("Recovery lifted its pause of %s, set for its incident %s (%s): new sessions may start there again.\n\n%s",
-		r.ID, own.Incident, own.Cause, cmp.Or(r.Transition.Reason, "No reason given.")))
-	return Response{Host: &HostChange{Name: r.ID}}, nil
+	tx.PutHost(host, rec)
+	s.hostNote(tx, host, fmt.Sprintf("Recovery lifted its pause of %s, set for its incident %s (%s): new sessions may start there again.\n\n%s",
+		host, incident, cause, cmp.Or(reason, "No reason given.")))
 }
 
 // deathMemory is how long a host record keeps a session's death, and

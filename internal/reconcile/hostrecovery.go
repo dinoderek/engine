@@ -122,7 +122,7 @@ func (v View) lostEvent(h HostLoad) (hostEvent, bool) {
 		return hostEvent{}, false
 	}
 	e := hostEvent{cause: CauseLost, generation: generation(at),
-		summary: fmt.Sprintf("host %s lost %d sessions at %s: its tmux server restarted, or it rebooted", h.Name, len(h.Record.Lost), stamp(at))}
+		summary: fmt.Sprintf("host %s lost %d sessions at %s: its tmux server restarted, or it rebooted; the loss settles at %s, and no pause verifies before", h.Name, len(h.Record.Lost), stamp(at), stamp(at.Add(HostSettle)))}
 	e.children = v.eventChildren(h.Name, CauseLost, h.Record.Lost, "was lost with every session on host")
 	return e, true
 }
@@ -135,7 +135,8 @@ func (v View) failuresEvent(h HostLoad) (hostEvent, bool) {
 		return hostEvent{}, false
 	}
 	e := hostEvent{cause: CauseFailures, generation: generation(burst[0].At),
-		summary: fmt.Sprintf("%d sessions on host %s died between %s and %s", len(burst), h.Name, stamp(burst[0].At), stamp(burst[len(burst)-1].At))}
+		summary: fmt.Sprintf("%d sessions on host %s died between %s and %s; the burst settles at %s if no more die, and no pause verifies before", len(burst), h.Name,
+			stamp(burst[0].At), stamp(burst[len(burst)-1].At), stamp(burst[len(burst)-1].At.Add(HostSettle)))}
 	e.children = v.eventChildren(h.Name, CauseFailures, burst, "died in a burst of deaths on host")
 	return e, true
 }

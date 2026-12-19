@@ -196,6 +196,13 @@ func TestAnItemIncidentOnAHostInAFleetIncidentWaitsForIt(t *testing.T) {
 	if inc := r.incidents(t)[i]; inc.Parent != fleet.ID || len(inc.Rounds) != 0 || r.diagnoses() != 1 {
 		t.Fatalf("the merge incident %+v under %s; %d diagnoses", inc, fleet.ID, r.diagnoses())
 	}
+	// Once the host is back and its incident closed, the merge incident
+	// diagnoses on its own.
+	r.devbox.outage = false
+	r.passTo(t, control.UnreachableAsk+7*time.Minute)
+	if inc := r.incidents(t)[i]; r.fleet(t).State != control.IncidentClosed || len(inc.Rounds) != 1 || r.diagnoses() != 2 {
+		t.Fatalf("after the fleet incident closed: %+v; %d diagnoses", inc, r.diagnoses())
+	}
 }
 
 // Sessions dying in a burst on one host are a fleet incident too.
@@ -216,17 +223,26 @@ func TestABurstOfDeathsOnAHostIsAFleetIncident(t *testing.T) {
 // no item action, and probes what the pass read.
 func TestTheHostClassAppliesOnlyHostActions(t *testing.T) {
 	r := newHostRig(t, recovery.Auto, 1)
-	d := reconcile.Decision{Incident: "i9", Cause: reconcile.CauseUnreachable, Generation: "1", Host: "devbox", Reason: "it is back"}
+	open := func(gen string) string {
+		out, err := r.c.Service.Execute(coordinatorActor, control.Request{Op: "incident-open", Key: control.Secret(), Incident: &control.IncidentRequest{
+			IncidentKey: control.IncidentKey{Class: "host", Cause: reconcile.CauseUnreachable, Host: "devbox", Generation: gen}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out.Incident.ID
+	}
+	own, other := open("1"), open("2")
+	d := reconcile.Decision{Incident: own, Cause: reconcile.CauseUnreachable, Generation: "1", Host: "devbox", Reason: "it is back"}
 	class := HostRecovery()
 	d.Action = recovery.Pause
 	if err := class.Apply(r.c, d, "k1"); err != nil || r.record(t).PausedBy() != control.PausedByRecovery {
 		t.Fatalf("pause: %v, %+v", err, r.record(t))
 	}
-	d.Action, d.Incident = recovery.Unpause, "i8"
+	d.Action, d.Incident = recovery.Unpause, other
 	if err := class.Apply(r.c, d, "k2"); err != nil || !r.record(t).Paused {
 		t.Fatalf("another incident's unpause: %v, %+v", err, r.record(t))
 	}
-	d.Incident = "i9"
+	d.Incident = own
 	if err := class.Apply(r.c, d, "k3"); err != nil || r.record(t).Paused {
 		t.Fatalf("unpause: %v, %+v", err, r.record(t))
 	}

@@ -84,8 +84,9 @@ child for each attempt the event holds or took: `unreachable`, a host
 unread for 15 minutes with tasks there, keyed by the stretch's start;
 `sessions-lost`, a host-wide loss (a tmux restart or a reboot), watched
 for 30 minutes; and `failures`, two or more crashes or early deaths there,
-each within 10 minutes of the last, watched for 30 minutes after it.
-Children never diagnose. Another class's new incident on a task there is
+each within 10 minutes of the last, watched for 30 minutes after it;
+the evidence of either says when it settles.
+Children never diagnose. Another class's new incident on a task whose current attempt is there is
 correlated under the open fleet incident, and starts no round until it
 closes or escalates.
 
@@ -99,6 +100,7 @@ where it is, and escalates once the budget is spent. `unpause` lifts only
 its incident's pause, once the event is over. A pause or an evacuation is
 verified once the event is over and the host healthy: read, ready, its
 run records read and every session there known. While its pause holds on
-an unhealthy host, the incident stays observed, escalated or not; as it
-closes, recovery lifts its pause. The operator's pause, resume or move
+an unhealthy host, the incident stays observed, escalated or not; its
+close lifts the pause in the same write, and a pause is set only for an
+open incident. The operator's pause, resume or move
 takes recovery's pause over, so recovery never lifts theirs.

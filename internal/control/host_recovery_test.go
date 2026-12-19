@@ -13,6 +13,14 @@ func recoveryPause(op, host, id, key string) Request {
 		Pause: &RecoveryPause{Incident: id, Cause: "unreachable", Generation: "1700000000"}}}
 }
 
+// fleetIncident opens a host incident of host, its generation gen, and
+// returns its ID.
+func fleetIncident(t *testing.T, s Service, host, gen string) string {
+	t.Helper()
+	return call(t, s, coordinator, Request{Op: "incident-open", Key: Secret(), Incident: &IncidentRequest{
+		IncidentKey: IncidentKey{Class: "host", Cause: "unreachable", Host: host, Generation: gen}}}).Incident.ID
+}
+
 // hostRecord is host's record in s.
 func hostRecord(t *testing.T, s Service, host string) HostRecord {
 	t.Helper()
@@ -33,49 +41,77 @@ func recoveryNotes(t *testing.T, s Service, host, text string) int {
 
 func TestRecoveryPausesAHostAsItsOwnAndLiftsOnlyThatPause(t *testing.T) {
 	s, _ := onHosts(t)
-	out := call(t, s, coordinator, recoveryPause("recovery-pause", "devbox", "i3", "k1"))
+	i1, i2 := fleetIncident(t, s, "devbox", "1"), fleetIncident(t, s, "devbox", "2")
+	out := call(t, s, coordinator, recoveryPause("recovery-pause", "devbox", i1, "k1"))
 	rec := hostRecord(t, s, "devbox")
-	if !out.Host.Paused || !rec.Paused || rec.PausedBy() != PausedByRecovery || rec.Recovery.Incident != "i3" || rec.Changes != 1 {
+	if !out.Host.Paused || !rec.Paused || rec.PausedBy() != PausedByRecovery || rec.Recovery.Incident != i1 || rec.Changes != 1 {
 		t.Fatalf("pause: %+v, record %+v", out.Host, rec)
 	}
 	// Applied again under its key, or a fresh one, it changes nothing more.
-	call(t, s, coordinator, recoveryPause("recovery-pause", "devbox", "i3", "k1"))
-	call(t, s, coordinator, recoveryPause("recovery-pause", "devbox", "i4", "k2"))
-	if rec := hostRecord(t, s, "devbox"); rec.Recovery.Incident != "i3" || rec.Changes != 1 || recoveryNotes(t, s, "devbox", "Recovery paused devbox") != 1 {
+	call(t, s, coordinator, recoveryPause("recovery-pause", "devbox", i1, "k1"))
+	call(t, s, coordinator, recoveryPause("recovery-pause", "devbox", i2, "k2"))
+	if rec := hostRecord(t, s, "devbox"); rec.Recovery.Incident != i1 || rec.Changes != 1 || recoveryNotes(t, s, "devbox", "Recovery paused devbox") != 1 {
 		t.Fatalf("a repeated pause: %+v", rec)
 	}
 	// Another incident's lift leaves it; its own lifts it, once.
-	call(t, s, coordinator, recoveryPause("recovery-unpause", "devbox", "i4", "l1"))
+	call(t, s, coordinator, recoveryPause("recovery-unpause", "devbox", i2, "l1"))
 	if !hostRecord(t, s, "devbox").Paused {
 		t.Fatal("another incident lifted the pause")
 	}
-	call(t, s, coordinator, recoveryPause("recovery-unpause", "devbox", "i3", "l2"))
-	call(t, s, coordinator, recoveryPause("recovery-unpause", "devbox", "i3", "l3"))
+	call(t, s, coordinator, recoveryPause("recovery-unpause", "devbox", i1, "l2"))
+	call(t, s, coordinator, recoveryPause("recovery-unpause", "devbox", i1, "l3"))
 	if rec := hostRecord(t, s, "devbox"); rec.Paused || rec.Recovery != nil || rec.PausedBy() != "" || rec.Changes != 2 ||
 		recoveryNotes(t, s, "devbox", "Recovery lifted its pause of devbox") != 1 {
 		t.Fatalf("lift: %+v", rec)
 	}
 }
 
+// Closing a fleet incident lifts the pause it set in the same write, so no
+// pause outlives its incident, and a closed incident pauses nothing.
+func TestClosingAFleetIncidentLiftsItsPause(t *testing.T) {
+	s, _ := onHosts(t)
+	i1, i2 := fleetIncident(t, s, "devbox", "1"), fleetIncident(t, s, "spare", "1")
+	call(t, s, coordinator, recoveryPause("recovery-pause", "devbox", i1, "k1"))
+	call(t, s, coordinator, recoveryPause("recovery-pause", "spare", i2, "k2"))
+	pause(t, s, "pause", "spare", "p")
+	for _, id := range []string{i1, i2} {
+		call(t, s, coordinator, Request{Op: "incident-close", ID: id, Key: Secret(), Incident: &IncidentRequest{Reason: "no longer observed"}})
+	}
+	if rec := hostRecord(t, s, "devbox"); rec.Paused || rec.Recovery != nil || recoveryNotes(t, s, "devbox", "its incident closed: no longer observed") != 1 {
+		t.Fatalf("after the close: %+v", rec)
+	}
+	if rec := hostRecord(t, s, "spare"); !rec.Paused || rec.PausedBy() != PausedByOperator {
+		t.Fatalf("the close lifted the operator's pause: %+v", rec)
+	}
+	reject(t, s, coordinator, recoveryPause("recovery-pause", "devbox", i1, "k3"), 409)
+	reject(t, s, coordinator, recoveryPause("recovery-pause", "devbox", i2, "k4"), 409)
+	reject(t, s, coordinator, recoveryPause("recovery-pause", "devbox", "i999", "k5"), 409)
+	if hostRecord(t, s, "devbox").Paused {
+		t.Fatal("a closed incident paused its host")
+	}
+}
+
 func TestRecoveryNeverTakesOrLiftsTheOperatorsPause(t *testing.T) {
 	s, _ := onHosts(t)
+	i1, i2 := fleetIncident(t, s, "devbox", "1"), fleetIncident(t, s, "spare", "1")
 	pause(t, s, "pause", "devbox", "p")
-	call(t, s, coordinator, recoveryPause("recovery-pause", "devbox", "i3", "k1"))
-	call(t, s, coordinator, recoveryPause("recovery-unpause", "devbox", "i3", "k2"))
+	call(t, s, coordinator, recoveryPause("recovery-pause", "devbox", i1, "k1"))
+	call(t, s, coordinator, recoveryPause("recovery-unpause", "devbox", i1, "k2"))
 	if rec := hostRecord(t, s, "devbox"); !rec.Paused || rec.PausedBy() != PausedByOperator {
 		t.Fatalf("recovery took over the operator's pause: %+v", rec)
 	}
 	// The operator's pause of a host recovery paused takes the pause over.
-	call(t, s, coordinator, recoveryPause("recovery-pause", "spare", "i5", "k3"))
+	call(t, s, coordinator, recoveryPause("recovery-pause", "spare", i2, "k3"))
 	changes := hostRecord(t, s, "spare").Changes
 	pause(t, s, "pause", "spare", "p2")
-	call(t, s, coordinator, recoveryPause("recovery-unpause", "spare", "i5", "k4"))
+	call(t, s, coordinator, recoveryPause("recovery-unpause", "spare", i2, "k4"))
 	if rec := hostRecord(t, s, "spare"); !rec.Paused || rec.PausedBy() != PausedByOperator || rec.Changes != changes+1 {
 		t.Fatalf("after the operator's pause: %+v", rec)
 	}
 	// Their resume lifts any pause.
-	call(t, s, coordinator, recoveryPause("recovery-pause", "devbox", "i6", "k5"))
 	pause(t, s, "resume", "devbox", "r")
+	call(t, s, coordinator, recoveryPause("recovery-pause", "devbox", i1, "k5"))
+	pause(t, s, "resume", "devbox", "r2")
 	if rec := hostRecord(t, s, "devbox"); rec.Paused || rec.Recovery != nil {
 		t.Fatalf("after the operator's resume: %+v", rec)
 	}
@@ -83,12 +119,15 @@ func TestRecoveryNeverTakesOrLiftsTheOperatorsPause(t *testing.T) {
 
 func TestOnlyTheCoordinatorPausesAHostForAnIncident(t *testing.T) {
 	s, _ := onHosts(t)
-	reject(t, s, op, recoveryPause("recovery-pause", "devbox", "i3", "k"), 403)
+	i1 := fleetIncident(t, s, "devbox", "1")
+	reject(t, s, op, recoveryPause("recovery-pause", "devbox", i1, "k"), 403)
 	reject(t, s, coordinator, Request{Op: "recovery-pause", ID: "devbox", Key: "k", Transition: &Transition{}}, 400)
 	reject(t, s, coordinator, Request{Op: "recovery-pause", ID: "devbox", Key: "k"}, 400)
-	reject(t, s, coordinator, recoveryPause("recovery-pause", "nowhere", "i3", "k"), 400)
-	reject(t, s, coordinator, recoveryPause("recovery-pause", "", "i3", "k"), 400)
-	if hostRecord(t, s, "devbox").Paused {
+	reject(t, s, coordinator, recoveryPause("recovery-pause", "", i1, "k"), 400)
+	reject(t, s, coordinator, recoveryPause("recovery-pause", "nowhere", fleetIncident(t, s, "nowhere", "1"), "k"), 400)
+	// The incident must be the host's own.
+	reject(t, s, coordinator, recoveryPause("recovery-pause", "spare", i1, "k"), 409)
+	if hostRecord(t, s, "devbox").Paused || hostRecord(t, s, "spare").Paused {
 		t.Fatal("a refused pause paused")
 	}
 }

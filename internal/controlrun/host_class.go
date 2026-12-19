@@ -83,18 +83,6 @@ func (hostClass) Probe(_ *Coordinator, v reconcile.View, d reconcile.Decision) r
 	return v.HostProbe(d)
 }
 
-// Closed lifts the pause a fleet incident set, as it closes, whatever
-// closed it.
-func (hostClass) Closed(c *Coordinator, inc control.Incident, why string) {
-	if inc.Target != "" {
-		return
-	}
-	d := reconcile.Decision{Incident: inc.ID, Cause: inc.Cause, Generation: inc.Generation, Host: inc.Host, Reason: "its incident closed: " + why}
-	if err := c.hostPause("recovery-unpause", d, "recovery/"+inc.ID+"/lift"); err != nil {
-		c.log("recovery: lift the pause of %s: %v", inc.Host, err)
-	}
-}
-
 // recoversReach reports whether recovery handles host's unreachable
 // stretch, as rec saves it, so its question is not asked: its incident is
 // open and has not escalated, or, with none open yet, the host class would

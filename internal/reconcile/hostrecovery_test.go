@@ -241,3 +241,24 @@ func TestHostProbesAndEvidenceReadThePass(t *testing.T) {
 		t.Fatal("no item t1")
 	}
 }
+
+// A loss's and a burst's evidence say when they settle, as no pause of
+// them verifies before.
+func TestALossAndABurstSayWhenTheySettle(t *testing.T) {
+	v := onDevbox(func(h *HostLoad) {
+		h.Record.LostAt = t0.Add(-time.Minute)
+		h.Record.Deaths = []control.HostEvent{{Item: "t1", At: t0.Add(-3 * time.Minute)}, {Item: "t2", At: t0.Add(-2 * time.Minute)}}
+	})
+	var settles []string
+	for _, o := range (HostTrigger{}).Observe(v) {
+		if o.Host != "" {
+			settles = append(settles, o.Evidence.Summary)
+		}
+	}
+	all := strings.Join(settles, "\n")
+	if len(settles) != 2 || strings.Count(all, "no pause verifies before") != 2 ||
+		!strings.Contains(all, "loss settles at "+stamp(t0.Add(HostSettle-time.Minute))) ||
+		!strings.Contains(all, "burst settles at "+stamp(t0.Add(HostSettle-2*time.Minute))) {
+		t.Fatalf("summaries %q", settles)
+	}
+}
