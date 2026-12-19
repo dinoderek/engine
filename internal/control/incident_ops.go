@@ -120,6 +120,9 @@ func openIncident(tx *Tx, in IncidentRequest, now time.Time) (Response, error) {
 	if !joined {
 		inc = Incident{ID: tx.NextID("i"), IncidentKey: in.IncidentKey, Attempt: in.Attempt, Run: in.Run, Opened: now}
 	}
+	if joined && in.Parent != "" && in.Parent != inc.Parent {
+		return Response{}, problem(409, "incident %s is not correlated under %s", inc.ID, in.Parent)
+	}
 	inc.Parent = cmp.Or(inc.Parent, in.Parent)
 	inc.Observations++
 	inc.Seen = now
@@ -253,7 +256,7 @@ func closeIncident(inc *Incident, in IncidentRequest, now time.Time) error {
 // progress resets the budget of a class and subject on verified progress.
 func progress(tx *Tx, in IncidentRequest, now time.Time) (Response, error) {
 	subject := cmp.Or(in.Target, in.Host)
-	if in.Class == "" || subject == "" || in.Reason == "" {
+	if in.Class == "" || (in.Target == "") == (in.Host == "") || in.Reason == "" {
 		return Response{}, problem(400, "progress names its class, target or host, and reason")
 	}
 	if err := identifiers(in.Class, subject); err != nil {

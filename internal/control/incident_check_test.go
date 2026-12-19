@@ -73,6 +73,8 @@ func TestIncidentOperationsRefuseWhatTheyCannotRecord(t *testing.T) {
 		"a close without a reason":   {incidentOp("incident-close", inc.ID, IncidentRequest{}), 400},
 		"a long close reason":        {incidentOp("incident-close", inc.ID, IncidentRequest{Reason: long}), 400},
 		"progress without a subject": {Request{Op: "incident-progress", Incident: &IncidentRequest{IncidentKey: IncidentKey{Class: "session"}, Reason: "ok"}}, 400},
+		"progress on a target and a host": {Request{Op: "incident-progress", Incident: &IncidentRequest{
+			IncidentKey: IncidentKey{Class: "session", Target: task.ID, Host: "devbox"}, Reason: "ok"}}, 400},
 		"progress on an unknown item": {Request{Op: "incident-progress", Incident: &IncidentRequest{
 			IncidentKey: IncidentKey{Class: "session", Target: "t999"}, Reason: "ok"}}, 404},
 		"a long progress reason": {Request{Op: "incident-progress", Incident: &IncidentRequest{
@@ -127,10 +129,10 @@ func TestOpenAddsTheIncidentTablesAMadeDatabaseLacks(t *testing.T) {
 	}
 	s = openAt(t, path)
 	var n int
-	if err := s.writer.QueryRow("SELECT count(*) FROM sqlite_schema WHERE name IN ('incidents','recovery_budgets','incidents_open','incidents_state','incidents_parent','incidents_acting')").Scan(&n); err != nil {
+	if err := s.writer.QueryRow("SELECT count(*) FROM sqlite_schema WHERE name IN ('incidents','recovery_budgets','incidents_open','incidents_state','incidents_parent','incidents_acting','incidents_acting_host')").Scan(&n); err != nil {
 		t.Fatal(err)
 	}
-	if n != 6 {
+	if n != 7 {
 		t.Fatalf("a reopened database has %d of the incident tables and indexes", n)
 	}
 }

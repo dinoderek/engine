@@ -94,14 +94,15 @@ type RecoveryAction struct {
 
 // ActionSeen is the target as an action's intent found it.
 type ActionSeen struct {
-	Version  int       `json:"version,omitempty"`
-	Attempt  string    `json:"attempt,omitempty"`
-	Run      string    `json:"run,omitempty"`
-	Update   int       `json:"update,omitempty"`
-	Host     string    `json:"host,omitempty"`
-	Paused   bool      `json:"paused,omitempty"`
-	Scoped   bool      `json:"pause_scoped,omitempty"`
-	PausedAt time.Time `json:"paused_at,omitzero"`
+	Version int    `json:"version,omitempty"`
+	Attempt string `json:"attempt,omitempty"`
+	Run     string `json:"run,omitempty"`
+	Update  int    `json:"update,omitempty"`
+	Host    string `json:"host,omitempty"`
+	// HostChanges is the host's count of pause changes and moves, and
+	// Questions its open fleet questions.
+	HostChanges int   `json:"host_changes,omitempty"`
+	Questions   []int `json:"questions,omitempty"`
 	// PlanStopped is when the target's plan, or the target plan, last stopped.
 	PlanStopped time.Time `json:"plan_stopped,omitzero"`
 }
@@ -151,14 +152,15 @@ func (a RecoveryAction) inFlight() bool {
 // subject is what the incident's budget counts against.
 func (i Incident) subject() string { return cmp.Or(i.Target, i.Host) }
 
-// acting is the target of the incident's action in flight, or empty.
-func (i Incident) acting() string {
+// acting is the target of the incident's action in flight, and the host it
+// acts on, or empty.
+func (i Incident) acting() (string, string) {
 	for _, a := range i.Actions {
 		if a.inFlight() {
-			return a.Target
+			return a.Target, a.Seen.Host
 		}
 	}
-	return ""
+	return "", ""
 }
 
 // deriveState is the incident's state from what it records.
@@ -199,11 +201,12 @@ func (i Incident) has(status string) bool {
 const incidentSchema = `CREATE TABLE IF NOT EXISTS incidents (
  id TEXT PRIMARY KEY, class TEXT NOT NULL, cause TEXT NOT NULL, target TEXT NOT NULL DEFAULT '',
  host TEXT NOT NULL DEFAULT '', generation TEXT NOT NULL DEFAULT '', parent TEXT NOT NULL DEFAULT '',
- state TEXT NOT NULL, acting TEXT NOT NULL DEFAULT '', data TEXT NOT NULL);
+ state TEXT NOT NULL, acting TEXT NOT NULL DEFAULT '', acting_host TEXT NOT NULL DEFAULT '', data TEXT NOT NULL);
 CREATE UNIQUE INDEX IF NOT EXISTS incidents_open ON incidents(class, cause, target, host, generation) WHERE state<>'closed';
 CREATE INDEX IF NOT EXISTS incidents_state ON incidents(state);
 CREATE INDEX IF NOT EXISTS incidents_parent ON incidents(parent);
 CREATE UNIQUE INDEX IF NOT EXISTS incidents_acting ON incidents(acting) WHERE acting<>'';
+CREATE INDEX IF NOT EXISTS incidents_acting_host ON incidents(acting_host) WHERE acting_host<>'';
 CREATE TABLE IF NOT EXISTS recovery_budgets (
  class TEXT NOT NULL, subject TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY(class, subject)) WITHOUT ROWID;
 `
@@ -236,16 +239,33 @@ func (t *Tx) IncidentActingOn(target string) (Incident, bool) {
 	return fetch[Incident](t, "SELECT data FROM incidents WHERE acting=? AND acting<>''", target)
 }
 
+// IncidentActingOnHost is an incident with an action in flight on host, or
+// on an item there, if any.
+func (t *Tx) IncidentActingOnHost(host string) (Incident, bool) {
+	return fetch[Incident](t, "SELECT data FROM incidents WHERE acting_host=? AND acting_host<>''"+byNumber+" LIMIT 1", host)
+}
+
+// OperatorAnsweredAfter reports whether the operator replied to or resolved
+// any of questions after the update numbered after.
+func (t *Tx) OperatorAnsweredAfter(questions []int, after int) bool {
+	n := 0
+	t.rows(func(rows *sql.Rows) error { n++; return nil }, "SELECT 1 FROM json_each(?) q CROSS JOIN updates r ON r.reply_to=q.value"+
+		" WHERE r.id>? AND +r.author='operator' LIMIT 1", idList(questions), after)
+	return n > 0
+}
+
 // PutIncident stores inc under its ID, with its derived state.
 func (t *Tx) PutIncident(inc Incident) {
 	t.mustWrite()
 	inc.State = inc.deriveState()
 	// Only the ID upserts: a row breaking either other unique index fails
 	// the write instead of replacing the incident it conflicts with.
-	t.exec("INSERT INTO incidents(id,class,cause,target,host,generation,parent,state,acting,data) VALUES(?,?,?,?,?,?,?,?,?,?)"+
+	target, host := inc.acting()
+	t.exec("INSERT INTO incidents(id,class,cause,target,host,generation,parent,state,acting,acting_host,data) VALUES(?,?,?,?,?,?,?,?,?,?,?)"+
 		" ON CONFLICT(id) DO UPDATE SET class=excluded.class, cause=excluded.cause, target=excluded.target, host=excluded.host,"+
-		" generation=excluded.generation, parent=excluded.parent, state=excluded.state, acting=excluded.acting, data=excluded.data",
-		inc.ID, inc.Class, inc.Cause, inc.Target, inc.Host, inc.Generation, inc.Parent, inc.State, inc.acting(), t.encode(inc))
+		" generation=excluded.generation, parent=excluded.parent, state=excluded.state, acting=excluded.acting,"+
+		" acting_host=excluded.acting_host, data=excluded.data",
+		inc.ID, inc.Class, inc.Cause, inc.Target, inc.Host, inc.Generation, inc.Parent, inc.State, target, host, t.encode(inc))
 }
 
 // RecoveryBudget is the budget of class and subject; a fresh one when none.

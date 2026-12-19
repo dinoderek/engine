@@ -18,10 +18,10 @@ func recordAction(tx *Tx, inc *Incident, in IncidentRequest, now time.Time) erro
 	a := *in.Action
 	a.Status, a.Recorded, a.Applied, a.Settled, a.Result, a.Seen = ActionProposed, now, time.Time{}, time.Time{}, "", ActionSeen{}
 	if a.Mode != ModeAdvise {
+		a.Status, a.Seen = ActionIntent, seen(tx, *inc, a.Target)
 		if err := hold(tx, inc, a, in.Limit); err != nil {
 			return err
 		}
-		a.Status, a.Seen = ActionIntent, seen(tx, *inc, a.Target)
 	}
 	inc.Actions = append(inc.Actions, a)
 	return nil
@@ -52,15 +52,20 @@ func checkAction(inc *Incident, a *RecoveryAction) error {
 	return checkEvidence("", a.Evidence)
 }
 
-// hold refuses an intervention while another is in flight on its target or
-// in its incident, or once the budget has spent limit interventions; else it
-// counts the intervention and its action.
+// hold refuses an intervention while another is in flight in its incident,
+// on its target, or across its host: on an item, one on the item's host
+// holds it; on a host, one on the host or any item there. Else, unless the
+// budget has spent limit interventions, it counts the intervention and its
+// action.
 func hold(tx *Tx, inc *Incident, a RecoveryAction, limit *int) error {
-	if target := inc.acting(); target != "" {
+	if target, _ := inc.acting(); target != "" {
 		return problem(409, "incident %s has an intervention in flight on %s", inc.ID, target)
 	}
 	if other, ok := tx.IncidentActingOn(a.Target); ok {
 		return problem(409, "incident %s has an intervention in flight on %s", other.ID, a.Target)
+	}
+	if err := holdHost(tx, a); err != nil {
+		return err
 	}
 	b := tx.RecoveryBudget(inc.Class, inc.subject())
 	if spent(limit, b.Interventions) {
@@ -90,7 +95,7 @@ func seen(tx *Tx, inc Incident, target string) ActionSeen {
 	}
 	if out.Host != "" {
 		rec := tx.Host(out.Host)
-		out.Paused, out.Scoped, out.PausedAt = rec.Paused, rec.PauseSubscriptionsOnly, rec.PausedAt
+		out.HostChanges, out.Questions = rec.Changes, hostQuestions(rec)
 	}
 	return out
 }
@@ -113,10 +118,53 @@ func changed(tx *Tx, a RecoveryAction) string {
 		return fmt.Sprintf("the operator wrote to %s since the intent", a.Target)
 	case !planStopped(tx, item).Equal(was.PlanStopped):
 		return fmt.Sprintf("%s's plan was stopped since the intent", a.Target)
-	case was.Host != "" && (host.Paused != was.Paused || host.PauseSubscriptionsOnly != was.Scoped || !host.PausedAt.Equal(was.PausedAt)):
-		return fmt.Sprintf("host %s's pause changed since the intent", was.Host)
+	case was.Host != "" && host.Changes != was.HostChanges:
+		return fmt.Sprintf("host %s was paused, resumed or moved off since the intent", was.Host)
+	case len(was.Questions) > 0 && tx.OperatorAnsweredAfter(was.Questions, was.Update):
+		return fmt.Sprintf("the operator answered a question about host %s since the intent", was.Host)
 	}
 	return ""
+}
+
+// holdHost refuses an intervention on an item while one is in flight on the
+// item's host, and one on a host while one is in flight on it or on an item
+// there.
+func holdHost(tx *Tx, a RecoveryAction) error {
+	host := a.Seen.Host
+	switch {
+	case host == "":
+		return nil
+	case host != a.Target:
+		if other, ok := tx.IncidentActingOn(host); ok {
+			return problem(409, "incident %s has an intervention in flight on %s's host %s", other.ID, a.Target, host)
+		}
+	default:
+		if other, ok := tx.IncidentActingOnHost(host); ok {
+			return problem(409, "incident %s has an intervention in flight on host %s", other.ID, host)
+		}
+	}
+	return nil
+}
+
+// hostQuestions are the fleet questions a host record holds: its
+// unreachable stretch's, and those about its usage limits and refusals.
+func hostQuestions(rec HostRecord) []int {
+	var out []int
+	if rec.Question > 0 {
+		out = append(out, rec.Question)
+	}
+	for _, l := range rec.Limits {
+		if l.Question > 0 {
+			out = append(out, l.Question)
+		}
+	}
+	for _, r := range rec.Refusals {
+		if r.Question > 0 {
+			out = append(out, r.Question)
+		}
+	}
+	slices.Sort(out)
+	return out
 }
 
 // planStopped is when item's plan, or item when it is a plan, last stopped.

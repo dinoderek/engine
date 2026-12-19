@@ -70,7 +70,7 @@ func TestEveryScopedAccessorIsAnIndexedQuery(t *testing.T) {
 		"LatestMessages": {"updates_item"}, "PlanActivity": {"items_plan", "updates_item"},
 		"WaitingPlans": {"items_waiting"},
 		"OpenIncident": {"incidents_open"}, "OpenIncidents": {"incidents_state"}, "IncidentsUnder": {"incidents_parent"},
-		"IncidentActingOn": {"incidents_acting"}, "OperatorWroteAfter": {"updates_item", "updates_task", "updates_reply"},
+		"IncidentActingOn": {"incidents_acting"}, "IncidentActingOnHost": {"incidents_acting_host"}, "OperatorAnsweredAfter": {"updates_reply"}, "OperatorWroteAfter": {"updates_item", "updates_task", "updates_reply"},
 	}
 	for name, read := range map[string]func(){
 		"Item":             func() { tx.Item("t3") },
@@ -119,6 +119,8 @@ func TestEveryScopedAccessorIsAnIndexedQuery(t *testing.T) {
 		"IncidentActingOn":        func() { tx.IncidentActingOn("t3") },
 		"RecoveryBudget":          func() { tx.RecoveryBudget("session", "t3") },
 		"NewestUpdate":            func() { tx.NewestUpdate() },
+		"IncidentActingOnHost":    func() { tx.IncidentActingOnHost("devbox") },
+		"OperatorAnsweredAfter":   func() { tx.OperatorAnsweredAfter([]int{3, 4}, 2) },
 		"OperatorWroteAfter":      func() { tx.OperatorWroteAfter("t3", 2) },
 	} {
 		e.plans = nil

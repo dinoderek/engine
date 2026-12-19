@@ -109,15 +109,19 @@ the caller: no raw logs, transcripts or secrets.
    duration and cost when known. One round runs at a time, fifty at most.
 2. **Action.** Recorded before it is applied, with its key, target, reason,
    evidence references, success signal, next check and mode. In `advise`
-   mode it is a proposal. Otherwise it is an intent, which holds its target:
-   another intervention on that target string is refused until it settles,
-   and an incident holds one at a time, fifty actions at most.
+   mode it is a proposal. Otherwise it is an intent, which counts as an
+   intervention, so `wait`, `probe` and `escalate` are recorded as a
+   round's outcome instead. An intent holds its target until it settles: an
+   incident holds one at a time, fifty actions at most, and another is
+   refused on the same target, on an item's host, or on a host with one on
+   an item there.
 3. **Apply check.** Just before applying, the target must be as the intent
    saw it, or the action is superseded and the check refused
    (`intervention-superseded`): the item's version, attempt and run; no
    operator update on it since, pane input and answers to its session's
-   plan questions included; its host's pause (the incident's host, the
-   attempt's, or the target host); and no stop of its plan.
+   plan questions included; no stop of its plan; and, for its host (the
+   incident's host, the attempt's, or the target host), no pause, resume or
+   move off it, and no operator answer to a fleet question about it.
 4. **Verify.** An applied action is verified or failed, with what was found.
 5. **Escalate** once; **close** on recovery or supersession, superseding an
    action in flight. A closed incident is kept, never joined.
