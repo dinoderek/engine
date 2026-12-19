@@ -11,6 +11,7 @@ import (
 // Only the daemon's own program counts as running with remote control on,
 // not a shell or awk that names the path.
 func TestRemoteControlOn(t *testing.T) {
+	t.Parallel()
 	home := "/h/.local/share/engine/codex"
 	cases := map[string]bool{
 		home + "/packages/app-server-daemon/current/bin/codex app-server --remote-control --listen unix://": true,
@@ -28,6 +29,7 @@ func TestRemoteControlOn(t *testing.T) {
 }
 
 func TestDaemonEnvironmentRejectsUnreadableOrAmbiguousProcess(t *testing.T) {
+	t.Parallel()
 	home := t.TempDir()
 	c := New(harness.Env{Home: home}, Options{})
 	proc := "123 Mon Nov 2 12:00:00 2026 " + EngineHome(home) + "/packages/app-server-daemon/releases/0.164.0/bin/codex app-server --remote-control --listen unix:// --managed-daemon"

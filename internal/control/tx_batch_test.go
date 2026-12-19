@@ -29,6 +29,7 @@ func put(tx *Tx, us ...Update) {
 }
 
 func TestItemsByIDAreTheItemsOfEachID(t *testing.T) {
+	t.Parallel()
 	tx := batchFixture(t)
 	ids := []string{"t4", "p2", "nothing", "t3", "t4"}
 	got := tx.ItemsByID(ids)
@@ -47,6 +48,7 @@ func TestItemsByIDAreTheItemsOfEachID(t *testing.T) {
 }
 
 func TestUpdatesByIDAreTheUpdatesOfEachSequence(t *testing.T) {
+	t.Parallel()
 	tx := batchFixture(t)
 	put(tx, Update{ID: 1, Item: "t3", Kind: "say", Body: "a"}, Update{ID: 2, Item: "t4", Kind: "say", Body: "b"})
 	got := tx.UpdatesByID([]int{2, 7, 1})
@@ -62,6 +64,7 @@ func TestUpdatesByIDAreTheUpdatesOfEachSequence(t *testing.T) {
 }
 
 func TestTaskStatesOfPlansAreTheStatesOfEachPlan(t *testing.T) {
+	t.Parallel()
 	tx := batchFixture(t)
 	got := tx.TaskStatesOfPlans([]string{"p2", "p9"})
 	// p9 has no task, so it is absent as an empty list is not one.
@@ -88,6 +91,7 @@ func TestTaskStatesOfPlansAreTheStatesOfEachPlan(t *testing.T) {
 }
 
 func TestOwnQuestionsAreTheOwnQuestionOfEachItem(t *testing.T) {
+	t.Parallel()
 	tx := batchFixture(t)
 	put(tx,
 		// t3: an answered question, then two open ones: the first open counts.
@@ -142,6 +146,7 @@ func newestMessage(tx *Tx, id string) (Update, bool) {
 }
 
 func TestLatestMessagesAreTheNewestMessageOfEachItem(t *testing.T) {
+	t.Parallel()
 	tx := batchFixture(t)
 	put(tx,
 		Update{ID: 1, Item: "t3", Author: "a1", Kind: "say", Body: "first"},
@@ -176,6 +181,7 @@ func TestLatestMessagesAreTheNewestMessageOfEachItem(t *testing.T) {
 
 // The SQL test for a blank body trims the characters strings.TrimSpace does.
 func TestSpaceCharsAreWhatTrimSpaceTrims(t *testing.T) {
+	t.Parallel()
 	for r := rune(0); r <= 0x3000; r++ {
 		if got, want := strings.ContainsRune(spaceChars, r), unicode.IsSpace(r); got != want && r != '\'' {
 			t.Errorf("%U: in the set %v, a space %v", r, got, want)

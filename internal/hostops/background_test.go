@@ -12,6 +12,7 @@ import (
 // was a Stop, is working only in a background job. Anything less certain
 // leaves it busy in a turn, and a failed session list leaves it unknown.
 func TestClaudeBackgroundStatus(t *testing.T) {
+	t.Parallel()
 	const id = "11111111-1111-4111-8111-111111111111"
 	busy := `[{"name":"r-1","sessionId":"` + id + `","status":"busy"}]`
 	stop := `{"state":"waiting","event":"Stop","at":"2026-01-02T03:04:05Z","session_id":"` + id + `"}`

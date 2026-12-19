@@ -36,6 +36,7 @@ func pause(t *testing.T, s Service, verb, host string, key string) HostChange {
 }
 
 func TestPauseAndResumeAreIdempotentUnderOneKeyAndWithout(t *testing.T) {
+	t.Parallel()
 	s, _ := onHosts(t)
 	first := pause(t, s, "pause", "devbox", "p1")
 	if !first.Paused || first.PausedAt.IsZero() || first.Name != "devbox" {
@@ -68,6 +69,7 @@ func TestPauseAndResumeAreIdempotentUnderOneKeyAndWithout(t *testing.T) {
 }
 
 func TestAPauseSurvivesTheHostsTmuxBeingRecorded(t *testing.T) {
+	t.Parallel()
 	s, _ := onHosts(t)
 	pause(t, s, "pause", "devbox", "p")
 	if _, err := s.SawTmux("devbox", TmuxRead{Known: true, Start: 77}, func(*Tx, Attempt) bool { return true }); err != nil {
@@ -79,6 +81,7 @@ func TestAPauseSurvivesTheHostsTmuxBeingRecorded(t *testing.T) {
 }
 
 func TestAPausedHostRefusesADispatchButOthersTakeOne(t *testing.T) {
+	t.Parallel()
 	s, tasks := onHosts(t)
 	pause(t, s, "pause", "devbox", "p")
 	stopped := func() {
@@ -94,6 +97,7 @@ func TestAPausedHostRefusesADispatchButOthersTakeOne(t *testing.T) {
 }
 
 func TestPausedRunningSessionsAreUntouched(t *testing.T) {
+	t.Parallel()
 	s, tasks := onHosts(t)
 	pause(t, s, "pause", "devbox", "p")
 	st := mustSnapshot(t, s)
@@ -105,6 +109,7 @@ func TestPausedRunningSessionsAreUntouched(t *testing.T) {
 }
 
 func TestHostMoveMovesEveryTaskThereOrOnlyOneHarnesss(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct {
 		harness string
 		moved   []int // indexes of the tasks on devbox
@@ -157,6 +162,7 @@ func checkMoved(t *testing.T, st records, task string, moved bool) {
 // A moved task resumes, and not back where it came from: the host is paused
 // and the move sends it anywhere else.
 func TestHostMoveSendsTasksElsewhereAndLeavesADispatchInFlight(t *testing.T) {
+	t.Parallel()
 	s, tasks := onHosts(t)
 	repo := tasks[0].Repo
 	plan := tasks[0].Plan
@@ -175,6 +181,7 @@ func TestHostMoveSendsTasksElsewhereAndLeavesADispatchInFlight(t *testing.T) {
 // A host move moves a refused dispatch, recording the move for the
 // coordinator to end it, and leaves one whose launch is in flight.
 func TestHostMoveMovesARefusedDispatch(t *testing.T) {
+	t.Parallel()
 	s, tasks := onHosts(t)
 	repo, plan := tasks[0].Repo, tasks[0].Plan
 	runPlan(t, s, plan)
@@ -202,6 +209,7 @@ func TestHostMoveMovesARefusedDispatch(t *testing.T) {
 // A host move leaves a refused dispatch the operator already moved or
 // stopped, keeping the task move's target.
 func TestHostMoveLeavesARefusedDispatchAlreadyMovedOrStopped(t *testing.T) {
+	t.Parallel()
 	s, tasks := onHosts(t)
 	repo, plan := tasks[0].Repo, tasks[0].Plan
 	runPlan(t, s, plan)
@@ -229,6 +237,7 @@ func TestHostMoveLeavesARefusedDispatchAlreadyMovedOrStopped(t *testing.T) {
 // An unreadable host asks once for the whole host, and refuses all of it:
 // nothing is paused or moved until the operator confirms.
 func TestHostMoveOffAnUnreadHostConfirmsOnceForTheWholeHost(t *testing.T) {
+	t.Parallel()
 	s, tasks := onHosts(t)
 	s.Hosts = func() HostStatus {
 		f := readFleet()
@@ -266,6 +275,7 @@ func TestHostMoveOffAnUnreadHostConfirmsOnceForTheWholeHost(t *testing.T) {
 }
 
 func TestHostOpsRefuseWhatTheyCannotDo(t *testing.T) {
+	t.Parallel()
 	s, tasks := onHosts(t)
 	worker := func() Actor {
 		st := mustSnapshot(t, s)

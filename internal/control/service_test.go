@@ -2,7 +2,6 @@ package control
 
 import (
 	"errors"
-	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -15,16 +14,7 @@ var op = Actor{Name: "operator", Role: "operator"}
 
 func service(t *testing.T) Service {
 	t.Helper()
-	store, err := Open(filepath.Join(t.TempDir(), "control.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if err := store.Close(); err != nil {
-			t.Error(err)
-		}
-	})
-	return Service{Store: store, Now: func() time.Time { return time.Date(2026, 11, 7, 9, 0, 0, 0, time.UTC) }}
+	return Service{Store: seededStore(t), Now: func() time.Time { return time.Date(2026, 11, 7, 9, 0, 0, 0, time.UTC) }}
 }
 
 func call(t *testing.T, s Service, a Actor, r Request) Response {
@@ -79,6 +69,7 @@ func dispatch(t *testing.T, s Service, item Item) (Actor, Response) {
 }
 
 func TestPlanLifecycleAndVersionedEdits(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo, plan := repoPlan(t, s)
 	task := newTask(t, s, repo.ID, plan.ID)
@@ -127,6 +118,7 @@ func TestPlanLifecycleAndVersionedEdits(t *testing.T) {
 }
 
 func TestDependenciesAndAuthorization(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo, plan := repoPlan(t, s)
 	one := newTask(t, s, repo.ID, plan.ID)
@@ -148,6 +140,7 @@ func TestDependenciesAndAuthorization(t *testing.T) {
 }
 
 func TestPlannerCanCreateTasksButCannotApprove(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo, plan := repoPlan(t, s)
 	plan = approve(t, s, plan)
@@ -161,6 +154,7 @@ func TestPlannerCanCreateTasksButCannotApprove(t *testing.T) {
 }
 
 func TestRequestDeduplicationAndConcurrentClaims(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo, plan := repoPlan(t, s)
 	task := newTask(t, s, repo.ID, plan.ID)
@@ -201,6 +195,7 @@ func TestRequestDeduplicationAndConcurrentClaims(t *testing.T) {
 }
 
 func TestInvalidCommandsDoNotChangeHistory(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo, plan := repoPlan(t, s)
 	before, _ := s.Store.snapshot()
@@ -245,6 +240,7 @@ func TestInvalidCommandsDoNotChangeHistory(t *testing.T) {
 // Every task belongs to a plan: a task without one is refused, and only its
 // plan is approved, run or stopped.
 func TestATaskRequiresAPlan(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo, plan := repoPlan(t, s)
 	before := mustSnapshot(t, s)
@@ -273,6 +269,7 @@ func TestATaskRequiresAPlan(t *testing.T) {
 // Attempts started in the same instant list in the order they were made,
 // whatever order the store holds them in.
 func TestAttemptsStartedTogetherListInTheOrderMade(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo, plan := repoPlan(t, s)
 	var tasks []Item

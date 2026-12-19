@@ -19,6 +19,7 @@ type prior struct {
 }
 
 func TestTheVanishRule(t *testing.T) {
+	t.Parallel()
 	start := time.Date(2026, 11, 7, 9, 0, 0, 0, time.UTC)
 	live := start.Add(time.Hour)
 	crash := prior{reason: EndVanished, crashed: true}
@@ -100,6 +101,7 @@ func vanishState(task, plan Item, before []prior) records {
 }
 
 func TestReconcileResumesClaimedDeathsUntilTheCap(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	ended := 0
 	s.Reconcile = func(string) error { ended++; return nil }
@@ -145,6 +147,7 @@ func TestReconcileResumesClaimedDeathsUntilTheCap(t *testing.T) {
 }
 
 func TestStopRecordsWhenCoordinationStopped(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	_, plan := repoPlan(t, s)
 	plan = approve(t, s, plan)
@@ -160,6 +163,7 @@ func TestStopRecordsWhenCoordinationStopped(t *testing.T) {
 }
 
 func TestEndDeadIsIdempotentAndRefusesAnUnknownAttempt(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo, plan := repoPlan(t, s)
 	task := newTask(t, s, repo.ID, plan.ID)
@@ -197,6 +201,7 @@ func seenLive(t *testing.T, s Service, id string) {
 // confirmed (Service.Reconcile), ends the attempt vanished and returns the
 // task to todo for a new dispatch, rather than failing it.
 func TestReconcileOfAnUnlaunchedDispatchReturnsTheTaskToTodo(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	s.Reconcile = func(string) error { return nil }
 	repo, plan := repoPlan(t, s)
@@ -216,6 +221,7 @@ func TestReconcileOfAnUnlaunchedDispatchReturnsTheTaskToTodo(t *testing.T) {
 // A refusal of the host check reaches the operator as its own problem, not
 // as a storage failure, and ends nothing.
 func TestReconcileRefusalIsTheChecksProblem(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	s.Reconcile = func(string) error {
 		return &Problem{Status: 409, Reason: ReasonReconcileRefused, Message: "execution is still alive"}
@@ -237,6 +243,7 @@ func TestReconcileRefusalIsTheChecksProblem(t *testing.T) {
 // A dispatch launched between the host check and the transaction was never
 // checked as running, so the reconcile is refused and the task kept.
 func TestReconcileRefusesAnAttemptThatMovedDuringTheCheck(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo, plan := repoPlan(t, s)
 	task := newTask(t, s, repo.ID, plan.ID)

@@ -65,6 +65,7 @@ func readInt(t *testing.T, path string) int {
 // window's scope. The kernel kills only that shell: the stand-in sees its
 // non-zero exit and runs on, with a lower OOM score than the shell had.
 func TestRealPaneScopeOutlivesAnOOMKill(t *testing.T) {
+	t.Parallel()
 	userManager(t)
 	if base := ownAdj(t); base > 1000-childOOMRaise {
 		t.Skipf("no room to raise this process's OOM score %d above itself", base)

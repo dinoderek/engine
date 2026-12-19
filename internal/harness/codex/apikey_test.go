@@ -50,7 +50,7 @@ func keyBin(t *testing.T) string {
 		t.Fatal(err)
 	}
 	bin := filepath.Join(dir, "codex")
-	if err := os.WriteFile(bin, []byte(fakeKeyCodex), 0o700); err != nil {
+	if err := writeExec(bin, []byte(fakeKeyCodex), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	return bin
@@ -68,6 +68,7 @@ func logged(t *testing.T, bin, name string) string {
 func keyAdapter(home string) harness.APIKeyed { return New(harness.Env{Home: home}, Options{}) }
 
 func TestKeyHomeIsPerKey(t *testing.T) {
+	t.Parallel()
 	a := keyAdapter("/home/u")
 	if got := a.KeyHome("codex-openai"); got != "/home/u/.local/share/engine/codex-keys/codex-openai" {
 		t.Errorf("KeyHome = %q", got)
@@ -77,6 +78,7 @@ func TestKeyHomeIsPerKey(t *testing.T) {
 	}
 }
 
+// Serial: it sets the host's own key variables.
 func TestEnrollKeyPassesTheKeyOnStdinOnly(t *testing.T) {
 	t.Setenv("OPENAI_API_KEY", "host-own-key")
 	t.Setenv("OPENAI_BASE_URL", "http://elsewhere.invalid")
@@ -107,6 +109,7 @@ func TestEnrollKeyPassesTheKeyOnStdinOnly(t *testing.T) {
 }
 
 func TestEnrollKeyFailureHoldsNoKey(t *testing.T) {
+	t.Parallel()
 	bin, home := keyBin(t), t.TempDir()
 	if err := os.WriteFile(filepath.Join(filepath.Dir(bin), "fail-login"), nil, 0o600); err != nil {
 		t.Fatal(err)
@@ -122,9 +125,10 @@ func TestEnrollKeyFailureHoldsNoKey(t *testing.T) {
 }
 
 func TestEnrollKeyNeedsTheSavedLine(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	bin := filepath.Join(dir, "codex")
-	if err := os.WriteFile(bin, []byte("#!/bin/sh\ncat >/dev/null\necho ok\n"), 0o700); err != nil {
+	if err := writeExec(bin, []byte("#!/bin/sh\ncat >/dev/null\necho ok\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	err := keyAdapter(dir).EnrollKey(context.Background(), bin, dir, strings.NewReader("k"))
@@ -134,6 +138,7 @@ func TestEnrollKeyNeedsTheSavedLine(t *testing.T) {
 }
 
 func TestKeyReadyReadsTheLoginLocally(t *testing.T) {
+	t.Parallel()
 	bin := keyBin(t)
 	cases := map[string]struct{ auth, want string }{
 		"missing":   {"", "no such file or directory"},
@@ -166,12 +171,13 @@ func TestKeyReadyReadsTheLoginLocally(t *testing.T) {
 }
 
 func TestKeyReadyWhenStatusFails(t *testing.T) {
+	t.Parallel()
 	home := t.TempDir()
 	if err := os.WriteFile(filepath.Join(home, "auth.json"), []byte(`{"auth_mode":"apikey","OPENAI_API_KEY":"sk-x"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	bin := filepath.Join(home, "codex")
-	if err := os.WriteFile(bin, []byte("#!/bin/sh\necho 'Not logged in sk-x'\nexit 1\n"), 0o700); err != nil {
+	if err := writeExec(bin, []byte("#!/bin/sh\necho 'Not logged in sk-x'\nexit 1\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	err := keyAdapter(home).KeyReady(context.Background(), bin, home)
@@ -180,6 +186,7 @@ func TestKeyReadyWhenStatusFails(t *testing.T) {
 	}
 }
 
+// Serial: it sets TMPDIR.
 func TestSmokeKeyMapsItsEnd(t *testing.T) {
 	cases := map[string]struct {
 		out, code, want string
@@ -219,6 +226,7 @@ func TestSmokeKeyMapsItsEnd(t *testing.T) {
 }
 
 func TestSmokeKeyOutOfTime(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	err := keyAdapter(t.TempDir()).SmokeKey(ctx, keyBin(t), t.TempDir())
@@ -228,6 +236,7 @@ func TestSmokeKeyOutOfTime(t *testing.T) {
 }
 
 func TestKeyEnvDropsOpenAIAndCodexVariables(t *testing.T) {
+	t.Parallel()
 	got := keyEnv([]string{"PATH=/bin", "OPENAI_API_KEY=k", "CODEX_HOME=/h", "CODEX_API_KEY=k", "HOME=/u", "MY_OPENAI_API_KEY=x"})
 	if strings.Join(got, " ") != "PATH=/bin HOME=/u MY_OPENAI_API_KEY=x" {
 		t.Errorf("keyEnv = %v", got)

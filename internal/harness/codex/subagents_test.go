@@ -7,6 +7,7 @@ import (
 )
 
 func TestSubagentsReadsSpawnsAndFinalAnswers(t *testing.T) {
+	t.Parallel()
 	got, err := Adapter{}.Subagents(filepath.Join("testdata", "subagents.jsonl"))
 	if err != nil {
 		t.Fatal(err)
@@ -26,6 +27,7 @@ func TestSubagentsReadsSpawnsAndFinalAnswers(t *testing.T) {
 }
 
 func TestSubagentsOfAMissingRolloutFails(t *testing.T) {
+	t.Parallel()
 	if _, err := (Adapter{}).Subagents(filepath.Join(t.TempDir(), "none.jsonl")); err == nil {
 		t.Fatal("a missing rollout read")
 	}

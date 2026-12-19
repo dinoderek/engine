@@ -16,6 +16,7 @@ import (
 func index(n int) *int { return &n }
 
 func TestQuestionFields(t *testing.T) {
+	t.Parallel()
 	long := strings.Repeat("é", ChoiceRunes)
 	for _, tc := range []struct {
 		name string
@@ -72,6 +73,7 @@ func referenceClasses(text string) []string {
 }
 
 func TestHardStopClassesMatchTheReference(t *testing.T) {
+	t.Parallel()
 	b, err := os.ReadFile(filepath.Join("..", "..", "plugins", "engine", "skills", "build", "references", "hard-stops.md"))
 	if err != nil {
 		t.Fatal(err)
@@ -82,6 +84,7 @@ func TestHardStopClassesMatchTheReference(t *testing.T) {
 }
 
 func TestReferenceClassesSeesARenamedOrAddedClass(t *testing.T) {
+	t.Parallel()
 	text := "# Hard stops\n\n## Classes\n\n1. **Product:** a.\n2. **Repo rule:** b\n   wrapped.\n\n## Safe defaults\n\n3. **Not:** c.\n"
 	if got := referenceClasses(text); !slices.Equal(got, []string{"product", "repo rule"}) {
 		t.Fatalf("classes = %q", got)
@@ -92,6 +95,7 @@ func TestReferenceClassesSeesARenamedOrAddedClass(t *testing.T) {
 }
 
 func TestAQuestionsChoicesRecommendationAndClassReachEveryRead(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	s.Observe = func(string) Observation {
 		return Observation{State: "waiting", Seen: time.Date(2026, 11, 7, 9, 0, 0, 0, time.UTC)}
@@ -166,6 +170,7 @@ func reopen(t *testing.T, s Service) *Store {
 }
 
 func TestAskRefusesBadQuestionFieldsAndWritesNothing(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo, plan := repoPlan(t, s)
 	task := newTask(t, s, repo.ID, plan.ID)
@@ -182,6 +187,7 @@ func TestAskRefusesBadQuestionFieldsAndWritesNothing(t *testing.T) {
 }
 
 func TestResolveRefusesASettledQuestion(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	task, worker, question, priv := paneSession(t, s)
 	first := Request{Op: "resolve", Key: "first", ReplyTo: question.ID, Body: "Approved"}
@@ -216,6 +222,7 @@ func refusedAs(t *testing.T, err error, question, by int) {
 }
 
 func TestAVersion3DatabaseOpensAndReads(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo, plan := repoPlan(t, s)
 	task := newTask(t, s, repo.ID, plan.ID)

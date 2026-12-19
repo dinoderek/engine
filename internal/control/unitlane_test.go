@@ -46,6 +46,7 @@ func patternCovers(pattern, pkg string) bool {
 }
 
 func TestUnitLaneProblems(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		command string
 		want    []string // substrings of the problems, one per problem
@@ -78,6 +79,7 @@ func TestUnitLaneProblems(t *testing.T) {
 // TestUnitLaneTimesTheStore guards the unit lane in scripts/lanes.tsv: it is
 // the one gate run that enforces the store's performance targets.
 func TestUnitLaneTimesTheStore(t *testing.T) {
+	t.Parallel()
 	data, err := os.ReadFile(filepath.Join("..", "..", "scripts", "lanes.tsv"))
 	if err != nil {
 		t.Fatal(err)

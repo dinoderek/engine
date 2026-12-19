@@ -8,6 +8,7 @@ import (
 )
 
 func TestSetupRequiresRefreshForUnrecordedOrReplacedDaemon(t *testing.T) {
+	t.Parallel()
 	for _, receipt := range []string{"", "987 Mon Nov 2 10:00:00 2026"} {
 		t.Run(receipt, func(t *testing.T) {
 			c := settledCodex(boxHome)
@@ -35,6 +36,7 @@ func TestSetupRequiresRefreshForUnrecordedOrReplacedDaemon(t *testing.T) {
 }
 
 func TestSetupDoesNotAcceptAnUnrecordedStart(t *testing.T) {
+	t.Parallel()
 	for _, missing := range []bool{false, true} {
 		c := freshCodex(boxHome)
 		if missing {
@@ -56,6 +58,7 @@ func TestSetupDoesNotAcceptAnUnrecordedStart(t *testing.T) {
 }
 
 func TestDaemonInstanceIdentifiesOnlyItsOwnProcess(t *testing.T) {
+	t.Parallel()
 	for _, tool := range []string{"sh", "ps", "awk", "bash", "sleep"} {
 		if _, err := exec.LookPath(tool); err != nil {
 			t.Skip(tool + " is not installed")
@@ -102,6 +105,7 @@ func TestDaemonInstanceIdentifiesOnlyItsOwnProcess(t *testing.T) {
 }
 
 func TestDaemonReceiptUsesRealShellQuoting(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "daemon environment")
 	instance := "123 Mon Nov 2 12:00:00 2026"
 	cmd := daemonReceiptCommand("'"+path+"'", instance)

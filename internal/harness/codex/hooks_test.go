@@ -19,6 +19,7 @@ const (
 )
 
 func TestHooksReadRecordedEvents(t *testing.T) {
+	t.Parallel()
 	h := New(harness.Env{}, Options{}).Hooks()
 	for name := range recordedKinds {
 		ev, err := h.Event([]byte(recorded(t, name)))
@@ -46,6 +47,7 @@ func TestHooksReadRecordedEvents(t *testing.T) {
 // Codex asks the hook before auto-review, so an unattended request is left
 // to it; a joined session's hooks find their run by cwd.
 func TestHooksLeaveToReviewAndFindTheirRun(t *testing.T) {
+	t.Parallel()
 	h := New(harness.Env{}, Options{}).Hooks()
 	if h.Unattended() != harness.LeaveToReview || !h.FindsRun() {
 		t.Errorf("policy %v, finds run %v", h.Unattended(), h.FindsRun())
@@ -57,6 +59,7 @@ func TestHooksLeaveToReviewAndFindTheirRun(t *testing.T) {
 }
 
 func TestSignalledStartsTheLabelOfAJoinedThread(t *testing.T) {
+	t.Parallel()
 	joined := harness.HookRun{Joined: true, Repo: "o/engine"}
 	tests := []struct {
 		name   string
@@ -112,6 +115,7 @@ func TestSignalledStartsTheLabelOfAJoinedThread(t *testing.T) {
 }
 
 func TestLabelEntryWantsARunAndAThread(t *testing.T) {
+	t.Parallel()
 	label := New(harness.Env{Now: fixedNow}, Options{}).Hooks().Entries()["label"]
 	if err := label(harness.Call{Args: []string{"/r"}}); err == nil || !strings.Contains(err.Error(), "want <run-dir> <thread>") {
 		t.Errorf("one argument: %v", err)

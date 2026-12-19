@@ -48,6 +48,7 @@ func writeRun(t *testing.T, h home, rec session.Record) string {
 }
 
 func TestStatus(t *testing.T) {
+	t.Parallel()
 	h := newHome(t, "mac")
 	tm := &tmuxFake{
 		serverPid: "42",
@@ -93,6 +94,7 @@ func TestStatus(t *testing.T) {
 // with no server it knows nothing, and the caller reads that as no start
 // time, never as a zero one.
 func TestStatusReportsTheTmuxServersStartTime(t *testing.T) {
+	t.Parallel()
 	h := newHome(t, "mac")
 	for _, tc := range []struct {
 		name      string
@@ -119,6 +121,7 @@ func TestStatusReportsTheTmuxServersStartTime(t *testing.T) {
 // A tmux that cannot say when it started leaves nothing known: the op fails
 // rather than report a host with no server.
 func TestStatusFailsWhenTmuxCannotSayWhenItStarted(t *testing.T) {
+	t.Parallel()
 	h := newHome(t, "mac")
 	tm := &tmuxFake{windows: []string{"@1 %1 0 r-1"}, serverPid: "42", startTime: "garbage"}
 	if got, err := ReadStatus(Deps{Tmux: tm.tmux(), Home: h.dir, Exec: agentsFake("[]", nil)}); err == nil || !strings.Contains(err.Error(), "start time") {
@@ -127,6 +130,7 @@ func TestStatusFailsWhenTmuxCannotSayWhenItStarted(t *testing.T) {
 }
 
 func TestStatusWithoutClaudeAgents(t *testing.T) {
+	t.Parallel()
 	h := newHome(t, "mac")
 	tm := &tmuxFake{serverPid: "42", windows: []string{"@1 %1 0 r-1"}, screens: map[string]string{"@1": "a screen"}}
 	writeRun(t, h, session.Record{RunID: "r-1-a", Name: "r-1", Harness: Claude, Spawned: fixedNow()})
@@ -146,6 +150,7 @@ func TestStatusWithoutClaudeAgents(t *testing.T) {
 // from the state file its hooks write; a missing, unreadable or ended one is
 // unknown, and a dead window is unknown whatever its file says.
 func TestStatusStatesByHarness(t *testing.T) {
+	t.Parallel()
 	h := newHome(t, "mac")
 	at := fixedNow()
 	codex := func(name string, st *session.HarnessState, body string) {
@@ -192,6 +197,7 @@ func TestStatusStatesByHarness(t *testing.T) {
 // Only a live window with a run under its name takes a slot: a shell, engine
 // run's own window and a dead session take none.
 func TestStatusSlotsFollowSessions(t *testing.T) {
+	t.Parallel()
 	h := newHome(t, "mac") // two slots
 	at := fixedNow()
 	for _, name := range []string{"r-1", "r-4"} {
@@ -222,6 +228,7 @@ func TestStatusSlotsFollowSessions(t *testing.T) {
 // A heavy run takes a heavy slot as well as a slot; free heavy slots never
 // exceed free slots.
 func TestStatusHeavySlots(t *testing.T) {
+	t.Parallel()
 	h := newHome(t, "mac")
 	capped := filepath.Join(h.dir, ".config", "engine", "hosts.toml")
 	data, err := os.ReadFile(capped)
@@ -258,6 +265,7 @@ func TestStatusHeavySlots(t *testing.T) {
 }
 
 func TestStatusOnAQuietHost(t *testing.T) {
+	t.Parallel()
 	// A host that runs no Claude never asks for its sessions, so it has
 	// none and no error to report, and no tmux session means no windows:
 	// every slot is free.
@@ -269,6 +277,7 @@ func TestStatusOnAQuietHost(t *testing.T) {
 }
 
 func TestStatusFailures(t *testing.T) {
+	t.Parallel()
 	h := newHome(t, "mac")
 	if _, err := ReadStatus(Deps{Tmux: (&tmuxFake{fail: errors.New("tmux died"), windows: []string{}}).tmux(), Home: h.dir}); err == nil ||
 		!strings.Contains(err.Error(), "tmux died") || isRefusal(err) {
@@ -281,6 +290,7 @@ func TestStatusFailures(t *testing.T) {
 
 // A run.json that cannot be read hides only its own run.
 func TestStatusWithABadRunRecord(t *testing.T) {
+	t.Parallel()
 	h := newHome(t, "mac")
 	writeRun(t, h, session.Record{RunID: "r-1-a", Name: "r-1", Spawned: fixedNow()})
 	write(t, h.dir+"/.local/share/engine/runs/r-9-x/run.json", "{", 0o644)
@@ -294,6 +304,7 @@ func TestStatusWithABadRunRecord(t *testing.T) {
 // directory or not executable, with the reason, and never one that can be
 // launched.
 func TestStatusReportsUnlaunchableHarnesses(t *testing.T) {
+	t.Parallel()
 	codexBin := func(h home) string { return filepath.Join(h.dir, "bin", "codex") }
 	cases := []struct {
 		name  string

@@ -13,6 +13,7 @@ import (
 )
 
 func TestParseLsofCwd(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, out, want string
 		fails           bool
@@ -44,6 +45,7 @@ func cwdRunner(dir string, err error) session.Runner {
 }
 
 func TestServerCwdAsksTheHostsTool(t *testing.T) {
+	t.Parallel()
 	var got []string
 	d := Deps{Exec: func(name string, args ...string) (string, error) {
 		got = append(got, name+" "+strings.Join(args, " "))
@@ -74,6 +76,7 @@ func TestServerCwdAsksTheHostsTool(t *testing.T) {
 }
 
 func TestStatusReportsAServerWhoseDirectoryIsGone(t *testing.T) {
+	t.Parallel()
 	h := newHome(t, "mac")
 	gone := filepath.Join(t.TempDir(), "removed-worktree")
 	tm := &tmuxFake{windows: []string{"@1 %1 0 r-1"}, serverPid: "4242"}
@@ -97,6 +100,7 @@ func TestStatusReportsAServerWhoseDirectoryIsGone(t *testing.T) {
 }
 
 func TestStatusReportsAServerWhoseDirectoryExistsAsReady(t *testing.T) {
+	t.Parallel()
 	h := newHome(t, "mac")
 	tm := &tmuxFake{windows: []string{"@1 %1 0 r-1"}, serverPid: "4242"}
 	got, err := ReadStatus(Deps{Tmux: tm.tmux(), Home: h.dir, Exec: cwdRunner(t.TempDir(), nil)})
@@ -109,6 +113,7 @@ func TestStatusReportsAServerWhoseDirectoryExistsAsReady(t *testing.T) {
 // A directory that cannot be read is unknown, never passed: the status says
 // so and the host is not marked unready.
 func TestStatusSaysWhenTheServerDirectoryIsUnknown(t *testing.T) {
+	t.Parallel()
 	h := newHome(t, "mac")
 	tm := &tmuxFake{windows: []string{"@1 %1 0 r-1"}, serverPid: "4242"}
 	got, err := ReadStatus(Deps{Tmux: tm.tmux(), Home: h.dir, Exec: cwdRunner("", errors.New("lsof: not found"))})
@@ -138,6 +143,7 @@ func startDoomed(t *testing.T, tm *session.Tmux) {
 // The check against a real server: one started from a directory that is then
 // removed is reported, and one engine started is not.
 func TestRealStatusReportsADeadServerDirectory(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
 		t.Skip("reads the server's directory through /proc or lsof")
 	}

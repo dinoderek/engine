@@ -6,6 +6,7 @@ import (
 )
 
 func TestStartPassSavesTheStartAndMarksOnlyAGapOverTheThreshold(t *testing.T) {
+	t.Parallel()
 	store := service(t).Store
 	t0 := time.Date(2026, 11, 7, 9, 0, 0, 0, time.UTC)
 	for _, tc := range []struct {
@@ -30,6 +31,7 @@ func TestStartPassSavesTheStartAndMarksOnlyAGapOverTheThreshold(t *testing.T) {
 }
 
 func TestAnOutageClearsTheStallTimersOfLiveAttemptsOnly(t *testing.T) {
+	t.Parallel()
 	store := service(t).Store
 	t0 := time.Date(2026, 11, 7, 9, 0, 0, 0, time.UTC)
 	edit(t, store, func(tx *Tx) {
@@ -51,6 +53,7 @@ func TestAnOutageClearsTheStallTimersOfLiveAttemptsOnly(t *testing.T) {
 }
 
 func TestThePassAtSurvivesAStoreReopen(t *testing.T) {
+	t.Parallel()
 	store := service(t).Store
 	path := store.path
 	at := time.Date(2026, 11, 7, 9, 0, 0, 0, time.UTC)
@@ -72,6 +75,7 @@ func TestThePassAtSurvivesAStoreReopen(t *testing.T) {
 }
 
 func TestEndPassMovesTheSavedTimeForwardOnly(t *testing.T) {
+	t.Parallel()
 	store := service(t).Store
 	t0 := time.Date(2026, 11, 7, 9, 0, 0, 0, time.UTC)
 	if _, _, err := store.StartPass(t0, 5*time.Minute); err != nil {

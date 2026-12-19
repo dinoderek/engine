@@ -6,6 +6,7 @@ import (
 )
 
 func TestReviewAuditClassifiesTheDeliveredCommitRange(t *testing.T) {
+	t.Parallel()
 	opt, refresh, fix, unchecked := sha('a'), sha('b'), sha('c'), sha('d')
 	approved := ReviewRound{ID: "v1", Head: sha('1'), Round: 1, Reason: "initial", Verdict: "APPROVED",
 		Disposition: &ReviewDisposition{Attestation: &Attestation{Commits: []AttestedCommit{

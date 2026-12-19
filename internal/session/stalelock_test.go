@@ -16,6 +16,7 @@ import (
 // The worktree's path is plain, and also one with a space, which lsof prints
 // as a single line.
 func TestCreateWorktreeKeepsALockAGitCommitHoldsInAnEditor(t *testing.T) {
+	t.Parallel()
 	for _, spaced := range []bool{false, true} {
 		name := "plain path"
 		if spaced {
@@ -51,7 +52,7 @@ func holdLockInEditor(t *testing.T, dir string) {
 		t.Fatal(err)
 	}
 	editor := filepath.Join(t.TempDir(), "editor")
-	if err := os.WriteFile(editor, []byte("#!/bin/sh\nsleep 30\n"), 0o755); err != nil {
+	if err := writeExec(editor, []byte("#!/bin/sh\nsleep 30\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	commit := exec.Command("git", "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "--quiet", "-a")
@@ -78,6 +79,7 @@ func holdLockInEditor(t *testing.T, dir string) {
 	}
 }
 
+// Serial: it sets PATH.
 func TestHeldOpenFailsWithoutLsof(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
 	lock := filepath.Join(t.TempDir(), "index.lock")

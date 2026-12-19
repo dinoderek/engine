@@ -36,6 +36,7 @@ func good() MergeRequest {
 }
 
 func TestMergeRequestValidation(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	task, a, _ := reviewed(t, s)
 	bad := func(edit func(*MergeRequest)) MergeRequest { m := good(); edit(&m); return m }
@@ -65,6 +66,7 @@ func TestMergeRequestValidation(t *testing.T) {
 }
 
 func TestMergeRequestNeedsInReviewAndNoQuestion(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo, plan := repoPlan(t, s)
 	task := newTask(t, s, repo.ID, plan.ID)
@@ -85,6 +87,7 @@ func TestMergeRequestNeedsInReviewAndNoQuestion(t *testing.T) {
 }
 
 func TestRefreshedRequestRejoinsAtTheBack(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo, plan := repoPlan(t, s)
 	one, a, _ := inReview(t, s, repo, plan)
@@ -125,6 +128,7 @@ func TestRefreshedRequestRejoinsAtTheBack(t *testing.T) {
 }
 
 func TestQueueStepAppliesOnlyToTheEntryItRead(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	task, a, claimed := reviewed(t, s)
 	req := call(t, s, a, ready(task.ID, good())).Updates[0]
@@ -168,6 +172,7 @@ func TestQueueStepAppliesOnlyToTheEntryItRead(t *testing.T) {
 }
 
 func TestLeavingInReviewLeavesTheQueueExceptForAHardStop(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo, plan := repoPlan(t, s)
 	task, a, _ := inReview(t, s, repo, plan)
@@ -198,6 +203,7 @@ func TestLeavingInReviewLeavesTheQueueExceptForAHardStop(t *testing.T) {
 }
 
 func TestAVanishedTaskKeepsItsPlace(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	task, a, claimed := reviewed(t, s)
 	call(t, s, a, ready(task.ID, good()))
@@ -219,6 +225,7 @@ func TestAVanishedTaskKeepsItsPlace(t *testing.T) {
 }
 
 func TestPRNumber(t *testing.T) {
+	t.Parallel()
 	pull := "https://github.com/o/r/" + "pull/"
 	for url, want := range map[string]int{pull + "42": 42, pull + "0": 0, pull + "x": 0, "https://github.com/o/r": 0} {
 		if got := PRNumber(url); got != want {
@@ -230,6 +237,7 @@ func TestPRNumber(t *testing.T) {
 // A merge that landed while the entry took a newer request is recorded
 // against the request the merge acted on, so its head is the merged one.
 func TestRecordMergedAnswersTheRequestTheMergeActedOn(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	task, a, _ := reviewed(t, s)
 	first := call(t, s, a, ready(task.ID, good())).Updates[0]
@@ -249,6 +257,7 @@ func TestRecordMergedAnswersTheRequestTheMergeActedOn(t *testing.T) {
 }
 
 func TestExtendMergeTurn(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	task, a, _ := reviewed(t, s)
 	call(t, s, op, Request{Op: "run", ID: task.Plan})

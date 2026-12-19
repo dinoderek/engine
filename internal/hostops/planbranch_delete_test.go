@@ -9,6 +9,7 @@ func (p *planRemote) remove(expected string) (Branched, error) {
 // A delivered plan's branch is deleted only from its recorded tip: gone
 // already is missing, as after a lost reply, and at any other tip it stays.
 func TestPlanBranchDeletesOnlyFromTheExpectedTip(t *testing.T) {
+	t.Parallel()
 	p := newPlanRemote(t)
 	tip := p.publish(p.commit("tip", p.main), planBranch)
 	other := p.commit("other", tip)
@@ -29,6 +30,7 @@ func TestPlanBranchDeletesOnlyFromTheExpectedTip(t *testing.T) {
 // A failed push is settled by reading the branch again: gone is missing,
 // still at the expected tip is unknown, and moved meanwhile is kept.
 func TestPlanBranchSettlesAFailedDeletion(t *testing.T) {
+	t.Parallel()
 	p := newPlanRemote(t)
 	tip := p.publish(p.commit("tip", p.main), planBranch)
 	p.d.Run = failPush(false)
@@ -46,6 +48,7 @@ func TestPlanBranchSettlesAFailedDeletion(t *testing.T) {
 }
 
 func TestPlanBranchRefusesAMalformedDeletion(t *testing.T) {
+	t.Parallel()
 	p := newPlanRemote(t)
 	for _, r := range []PlanBranchRequest{
 		{Repo: "o/r", Remote: p.bare, Branch: planBranch, Delete: true},

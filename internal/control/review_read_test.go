@@ -35,6 +35,7 @@ func seededReviews(t *testing.T) (Service, Item, Item, Actor, time.Time) {
 }
 
 func TestTheMetricsReadMatchesTheModuleOverTheStore(t *testing.T) {
+	t.Parallel()
 	s, task, other, a, asked := seededReviews(t)
 	got := call(t, s, op, Request{Op: "review-metrics"}).Metrics
 	var tasks []TaskReviews
@@ -71,6 +72,7 @@ func TestTheMetricsReadMatchesTheModuleOverTheStore(t *testing.T) {
 }
 
 func TestExportsPageTaskByTask(t *testing.T) {
+	t.Parallel()
 	s, task, other, _, _ := seededReviews(t)
 	all := call(t, s, op, Request{Op: "review-export"}).Export
 	if len(all.Reviews) != 3 || all.Reviews[0].Task != task.ID || all.Reviews[2].Task != other.ID || all.Next != "" {
@@ -79,8 +81,7 @@ func TestExportsPageTaskByTask(t *testing.T) {
 	if len(all.Reviews[0].Findings) != 2 || all.Reviews[0].Findings[1].Disposition == nil || all.Reviews[0].Next == nil {
 		t.Fatalf("an exported round lacks its findings, dispositions or next: %s", Encode(all.Reviews[0]))
 	}
-	defer func(n int) { exportPage = n }(exportPage)
-	exportPage = 1
+	s.exportPage = 1
 	first := call(t, s, op, Request{Op: "timeline-export"}).Export
 	if first.Next != task.ID || len(first.Events) == 0 || first.Events[0].Task != task.ID {
 		t.Fatalf("first page: %s", Encode(first))

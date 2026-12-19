@@ -10,6 +10,7 @@ import (
 // task/<repo>-<task>, which a target repo may use for its own branches.
 
 func TestCreateWorktreeIgnoresARepoBranchWithTheLegacyName(t *testing.T) {
+	t.Parallel()
 	remote := newRemote(t, "main")
 	tip := remote.commit(t, "main", "a.txt", "a", 0o644)
 	remote.commit(t, "task/r-5", "theirs.txt", "theirs", 0o644)
@@ -35,6 +36,7 @@ func TestCreateWorktreeIgnoresARepoBranchWithTheLegacyName(t *testing.T) {
 }
 
 func TestCreateWorktreeKeepsTheTasksOwnLegacyBranch(t *testing.T) {
+	t.Parallel()
 	remote := newRemote(t, "main")
 	remote.commit(t, "main", "a.txt", "a", 0o644)
 	r := remote.repos(t)

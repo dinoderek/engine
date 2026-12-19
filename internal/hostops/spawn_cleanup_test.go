@@ -20,6 +20,7 @@ func ran(git *gitFake, part string) bool {
 // A spawn whose window fails to open removes its run directory, and the
 // worktree and branch it made, so the next dispatch of the run starts clean.
 func TestSpawnThatFailsRemovesWhatItCreated(t *testing.T) {
+	t.Parallel()
 	h := newHome(t, "mac")
 	clone := h.clone(t)
 	git := &gitFake{}
@@ -57,6 +58,7 @@ func TestSpawnThatFailsRemovesWhatItCreated(t *testing.T) {
 // A resume keeps what it did not make: the branch origin had, and a worktree
 // an earlier attempt left, which it adopted.
 func TestSpawnThatFailsKeepsWhatItReused(t *testing.T) {
+	t.Parallel()
 	h := newHome(t, "mac")
 	clone := h.clone(t)
 	req := request()
@@ -89,6 +91,7 @@ func TestSpawnThatFailsKeepsWhatItReused(t *testing.T) {
 // When removal itself fails, the error names each leftover with the command
 // that removes it.
 func TestSpawnCleanupNamesWhatItCouldNotRemove(t *testing.T) {
+	t.Parallel()
 	h := newHome(t, "mac")
 	clone := h.clone(t)
 	git := &gitFake{fail: map[string]error{"worktree remove": errors.New("worktree locked")}}
@@ -115,6 +118,7 @@ func TestSpawnCleanupNamesWhatItCouldNotRemove(t *testing.T) {
 // A run directory a dead dispatch left, with no run.json and no window of
 // its name, is cleared and reused.
 func TestSpawnReusesALeftoverRunDirectory(t *testing.T) {
+	t.Parallel()
 	h := newHome(t, "mac")
 	h.clone(t)
 	req := request()
@@ -135,6 +139,7 @@ func TestSpawnReusesALeftoverRunDirectory(t *testing.T) {
 // A failed spawn's undo of a worktree the repo's own command made runs the
 // repo's release through Teardown, which carries the deadline, never Run.
 func TestSpawnCleanupRunsTheReposReleaseUnderItsDeadline(t *testing.T) {
+	t.Parallel()
 	h := newHome(t, "mac")
 	clone := h.clone(t)
 	write(t, filepath.Join(clone, "dev"), "#!/bin/sh\n", 0o755)

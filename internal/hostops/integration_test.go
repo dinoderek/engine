@@ -62,13 +62,7 @@ func privateTmux(t *testing.T) *session.Tmux {
 	if err != nil {
 		t.Skip("tmux is not installed")
 	}
-	if v, ok := os.LookupEnv("TMUX"); ok {
-		t.Setenv("TMUX", v)
-		if err := os.Unsetenv("TMUX"); err != nil {
-			t.Fatal(err)
-		}
-	}
-	socket := fmt.Sprintf("engine-hostops-test-%d-%d", os.Getpid(), time.Now().UnixNano())
+	socket := fmt.Sprintf("engine-hostops-test-%d-%d-%d", os.Getpid(), started, sockets.Add(1))
 	isolated := func(name string, args ...string) (string, error) {
 		return session.Exec(name, append([]string{args[0], args[1], "-f", "/dev/null"}, args[2:]...)...)
 	}
@@ -104,6 +98,7 @@ exec sleep 60
 `
 
 func TestRealSpawnStatusRelease(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git is not installed")
 	}

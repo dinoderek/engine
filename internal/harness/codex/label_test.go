@@ -18,6 +18,7 @@ import (
 )
 
 func TestLabelTitleIsTheRunsTitle(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		rec  session.Record
@@ -88,6 +89,7 @@ func (f *fakeDaemon) exchange(t *testing.T, req LabelRequest) error {
 var labelReq = LabelRequest{ThreadID: "th1", Title: "p12 > t138", Project: "engine", Repo: "o/engine", Root: "/clones/o/engine"}
 
 func TestExchangeCodexLabel(t *testing.T) {
+	t.Parallel()
 	ours := `{"result":{"data":[{"id":"pOurs","metadata":{"engine_repo":"o/engine"}}],"nextCursor":null}}`
 	tests := []struct {
 		name    string
@@ -140,6 +142,7 @@ func TestExchangeCodexLabel(t *testing.T) {
 }
 
 func TestExchangeCodexLabelCreatesTheRepoProject(t *testing.T) {
+	t.Parallel()
 	f := &fakeDaemon{replies: map[string][]string{"project/create": {
 		`{"error":{"message":"idempotency key refers to deleted project"}}`, `{"result":{"project":{"id":"p"}}}`}}}
 	if err := f.exchange(t, labelReq); err != nil {
@@ -164,6 +167,7 @@ func TestExchangeCodexLabelCreatesTheRepoProject(t *testing.T) {
 }
 
 func TestExchangeCodexLabelFailsWhenTheDaemonHangsUp(t *testing.T) {
+	t.Parallel()
 	c, peer := newWSPair(t)
 	go func() {
 		_, _, _ = peer.Read(context.Background())
@@ -236,6 +240,7 @@ func readLabel(t *testing.T, dir string) labelRecord {
 }
 
 func TestLabelCodexThreadStopsOnceLabelled(t *testing.T) {
+	t.Parallel()
 	d, reqs, where := labelDeps(t, nil)
 	dir := t.TempDir()
 	rec := session.Record{Repo: "o/engine", Task: "o/engine#" + "138", Feature: "p12", Title: "t138 · Label threads"}
@@ -264,6 +269,7 @@ func TestLabelCodexThreadStopsOnceLabelled(t *testing.T) {
 }
 
 func TestLabelCodexThreadRetriesAFailureAFewTimes(t *testing.T) {
+	t.Parallel()
 	d, reqs, _ := labelDeps(t, errors.New("daemon down"))
 	dir := t.TempDir()
 	rec := session.Record{Control: true, Repo: "o/engine", Task: "o/engine#" + "34", Feature: "p12", Title: "t34 · Fix it"}
@@ -297,6 +303,7 @@ func TestLabelCodexThreadRetriesAFailureAFewTimes(t *testing.T) {
 }
 
 func TestLabelCodexThreadLeavesAHeldLockAlone(t *testing.T) {
+	t.Parallel()
 	d, reqs, _ := labelDeps(t, nil)
 	dir := t.TempDir()
 	lock := filepath.Join(dir, labelLock)
@@ -316,6 +323,7 @@ func TestLabelCodexThreadLeavesAHeldLockAlone(t *testing.T) {
 }
 
 func TestLabelCodexThreadFailsWithoutItsInputs(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		deps func(t *testing.T) labeller

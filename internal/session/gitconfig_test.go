@@ -8,6 +8,7 @@ import (
 )
 
 func TestSyncRestoresInheritedGitConfig(t *testing.T) {
+	t.Parallel()
 	remote := newRemote(t, "main")
 	remote.commit(t, "main", "a", "a", 0o644)
 	r := remote.repos(t)
@@ -42,6 +43,7 @@ func TestSyncRestoresInheritedGitConfig(t *testing.T) {
 }
 
 func TestSyncPreservesOperatorGitConfig(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, email string
 		helpers     []string
@@ -76,6 +78,7 @@ func TestSyncPreservesOperatorGitConfig(t *testing.T) {
 }
 
 func TestInheritedConfigFailures(t *testing.T) {
+	t.Parallel()
 	bundle := "credential.helper=\ncredential.helper=!gh auth git-credential\nuser.name=developer\nuser.email=42+developer@users.noreply.github.com"
 	for _, key := range []string{"config --local --list", "--unset-all credential.helper", "--unset-all user.name", "--unset-all user.email"} {
 		t.Run(key, func(t *testing.T) {

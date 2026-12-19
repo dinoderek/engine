@@ -8,6 +8,7 @@ import (
 // The kernel's MemAvailable estimate is the host's available memory, in
 // bytes; anything else leaves it unknown.
 func TestMemoryAvailableReadsTheKernelsEstimate(t *testing.T) {
+	t.Parallel()
 	meminfo := "MemTotal:       32617860 kB\nMemFree:         1204496 kB\nMemAvailable:   20971520 kB\nBuffers:          123 kB\n"
 	cases := []struct {
 		name string

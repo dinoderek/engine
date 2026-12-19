@@ -11,6 +11,7 @@ import (
 )
 
 func TestStatusQuotaFromEndedAndOlderRuns(t *testing.T) {
+	t.Parallel()
 	h := newHome(t, "mac")
 	at := fixedNow()
 	for i, run := range []string{"r-1-old", "r-1-new", "r-2"} {
@@ -34,6 +35,7 @@ func TestStatusQuotaFromEndedAndOlderRuns(t *testing.T) {
 }
 
 func TestStatusOmitsUnknownQuota(t *testing.T) {
+	t.Parallel()
 	h := newHome(t, "mac")
 	got, err := ReadStatus(Deps{Home: h.dir, Tmux: (&tmuxFake{}).tmux(), Exec: agentsFake("[]", nil)})
 	if err != nil {

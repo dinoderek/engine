@@ -52,6 +52,7 @@ func openIncidents(t *testing.T, store *Store) []Incident {
 }
 
 func TestConcurrentOpensOfOneKeyShareOneIncident(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	task, _, at := running(t, s)
 	const n = 8
@@ -80,6 +81,7 @@ func TestConcurrentOpensOfOneKeyShareOneIncident(t *testing.T) {
 }
 
 func TestARepeatedObservationJoinsTheOpenIncident(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	task, _, at := running(t, s)
 	first := opened(t, s, task.ID, at.ID, "pane:1", "log:1").Incident
@@ -102,6 +104,7 @@ func TestARepeatedObservationJoinsTheOpenIncident(t *testing.T) {
 }
 
 func TestRoundAndActionKeysAreUniqueAndReplaySafe(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	task, _, at := running(t, s)
 	inc := opened(t, s, task.ID, at.ID).Incident
@@ -133,6 +136,7 @@ func TestRoundAndActionKeysAreUniqueAndReplaySafe(t *testing.T) {
 }
 
 func TestIntentSurvivesARestartForTheNextPass(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	task, _, at := running(t, s)
 	inc := opened(t, s, task.ID, at.ID).Incident
@@ -159,6 +163,7 @@ func TestIntentSurvivesARestartForTheNextPass(t *testing.T) {
 }
 
 func TestBudgetsCarryAcrossAReplacementAttemptUntilVerifiedProgress(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	task, _, first := running(t, s)
 	inc := opened(t, s, task.ID, first.ID).Incident
@@ -194,6 +199,7 @@ func TestBudgetsCarryAcrossAReplacementAttemptUntilVerifiedProgress(t *testing.T
 }
 
 func TestClosingSupersedesTheInterventionInFlight(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	task, _, at := running(t, s)
 	inc := opened(t, s, task.ID, at.ID).Incident
@@ -251,6 +257,7 @@ func planQuestion(t *testing.T, s Service, task Item) Update {
 }
 
 func TestAnOperatorWriteBetweenIntentAndApplySupersedesTheIntervention(t *testing.T) {
+	t.Parallel()
 	for name, w := range map[string]operatorWrite{
 		"an answer to the session's plan question": {true, func(t *testing.T, s Service, task Item, _ Actor, _ ed25519.PrivateKey) {
 			call(t, s, op, Request{Op: "reply", ReplyTo: planQuestion(t, s, task).ID, Body: "keep the fixture"})
@@ -311,6 +318,7 @@ func TestAnOperatorWriteBetweenIntentAndApplySupersedesTheIntervention(t *testin
 // A new execution of the target between intent and apply supersedes the
 // intervention, though the item's version stays.
 func TestANewRunBetweenIntentAndApplySupersedesTheIntervention(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	task, _, at := running(t, s)
 	inc := opened(t, s, task.ID, at.ID).Incident
@@ -326,6 +334,7 @@ func TestANewRunBetweenIntentAndApplySupersedesTheIntervention(t *testing.T) {
 // Operator writes before the intent leave the apply alone, an answer to the
 // session's plan question included: newer updates elsewhere are no change.
 func TestOperatorWritesBeforeTheIntentLeaveTheApplyAlone(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	task, worker, at, _ := paneRunning(t, s)
 	call(t, s, op, Request{Op: "say", ID: task.ID, Body: "carry on"})
@@ -342,6 +351,7 @@ func TestOperatorWritesBeforeTheIntentLeaveTheApplyAlone(t *testing.T) {
 }
 
 func TestOneInterventionIsInFlightPerTarget(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	task, _, at := running(t, s)
 	first := opened(t, s, task.ID, at.ID).Incident

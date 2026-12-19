@@ -9,6 +9,7 @@ import (
 )
 
 func TestParseRepo(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		in   string
 		want Repo
@@ -39,6 +40,7 @@ func TestParseRepo(t *testing.T) {
 }
 
 func TestPathAndURL(t *testing.T) {
+	t.Parallel()
 	repo := mustRepo(t, "o/r")
 	r := Repos{Home: "/home/m"}
 	path, err := r.Path(repo)
@@ -58,6 +60,7 @@ func TestPathAndURL(t *testing.T) {
 }
 
 func TestSyncFirstClone(t *testing.T) {
+	t.Parallel()
 	f := &gitFake{replies: syncReplies()}
 	r := newRepos(t, f)
 	repo := mustRepo(t, "o/r")
@@ -95,6 +98,7 @@ func TestSyncFirstClone(t *testing.T) {
 }
 
 func TestSyncExistingCloneFetchesWithoutCloning(t *testing.T) {
+	t.Parallel()
 	f := &gitFake{replies: syncReplies()}
 	r := newRepos(t, f)
 	repo := mustRepo(t, "o/r")
@@ -115,6 +119,7 @@ func TestSyncExistingCloneFetchesWithoutCloning(t *testing.T) {
 }
 
 func TestSyncFollowsTheDefaultBranch(t *testing.T) {
+	t.Parallel()
 	f := &gitFake{replies: append([]reply{{key: "symbolic-ref", out: "origin/trunk\n"}}, syncReplies()...)}
 	clone, err := newRepos(t, f).Sync(mustRepo(t, "o/r"))
 	if err != nil || clone.Default != "trunk" || !f.has("detach origin/trunk") {
@@ -123,6 +128,7 @@ func TestSyncFollowsTheDefaultBranch(t *testing.T) {
 }
 
 func TestSyncFailures(t *testing.T) {
+	t.Parallel()
 	repo := mustRepo(t, "o/r")
 	tests := []struct {
 		name    string
@@ -162,6 +168,7 @@ func TestSyncFailures(t *testing.T) {
 }
 
 func TestSyncRefusesAnUnexpectedDefaultBranchRef(t *testing.T) {
+	t.Parallel()
 	for _, ref := range []string{"refs/remotes/other/HEAD", "origin/", ""} {
 		f := &gitFake{replies: append([]reply{{key: "symbolic-ref", out: ref}}, syncReplies()...)}
 		_, err := newRepos(t, f).Sync(mustRepo(t, "o/r"))
@@ -172,6 +179,7 @@ func TestSyncRefusesAnUnexpectedDefaultBranchRef(t *testing.T) {
 }
 
 func TestSyncRemovesAFailedClone(t *testing.T) {
+	t.Parallel()
 	f := &gitFake{replies: []reply{{key: " clone ", err: errBoom}}}
 	f.onRun = func(c call) {
 		if strings.Contains(c.line, " clone ") { // git leaves a partial directory
@@ -190,6 +198,7 @@ func TestSyncRemovesAFailedClone(t *testing.T) {
 }
 
 func TestSyncRefusesWithoutAHome(t *testing.T) {
+	t.Parallel()
 	f := &gitFake{}
 	if _, err := (Repos{Run: f.run}).Sync(mustRepo(t, "o/r")); err == nil || len(f.calls) != 0 {
 		t.Errorf("err %v, commands %v", err, f.lines())
@@ -197,6 +206,7 @@ func TestSyncRefusesWithoutAHome(t *testing.T) {
 }
 
 func TestSyncFailsWhenTheLockCannotBeTaken(t *testing.T) {
+	t.Parallel()
 	f := &gitFake{replies: syncReplies()}
 	r := newRepos(t, f)
 	// A file where the owner's directory belongs: nothing can be created below it.
@@ -212,6 +222,7 @@ func TestSyncFailsWhenTheLockCannotBeTaken(t *testing.T) {
 }
 
 func TestRunCommandAddsEnvAndWrapsFailures(t *testing.T) {
+	t.Parallel()
 	out, err := RunCommand(t.TempDir(), []string{"ENGINE_TEST=hello"}, "sh", "-c", `printf %s "$ENGINE_TEST"`)
 	if err != nil || out != "hello" {
 		t.Errorf("out %q, err %v", out, err)
@@ -222,6 +233,7 @@ func TestRunCommandAddsEnvAndWrapsFailures(t *testing.T) {
 }
 
 func TestOpenReadsTheSyncedClone(t *testing.T) {
+	t.Parallel()
 	f := &gitFake{replies: syncReplies()}
 	r := newRepos(t, f)
 	repo := mustRepo(t, "o/r")

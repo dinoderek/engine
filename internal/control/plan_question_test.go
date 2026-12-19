@@ -6,6 +6,7 @@ import (
 )
 
 func TestPlanQuestionBlocksOnlyNewDispatches(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo, plan := repoPlan(t, s)
 	task := newTask(t, s, repo.ID, plan.ID)
@@ -42,6 +43,7 @@ func TestPlanQuestionBlocksOnlyNewDispatches(t *testing.T) {
 }
 
 func TestPlanQuestionLeavesAnotherTasksStateAndMergeAlone(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo, plan := repoPlan(t, s)
 	one := newTask(t, s, repo.ID, plan.ID)

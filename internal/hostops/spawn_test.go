@@ -29,6 +29,7 @@ func spawnDeps(t *testing.T, h home, git session.RunFunc, tm *tmuxFake, env map[
 }
 
 func TestSpawn(t *testing.T) {
+	t.Parallel()
 	h := newHome(t, "mac")
 	clone := h.clone(t)
 	git := &gitFake{}
@@ -75,6 +76,7 @@ func TestSpawn(t *testing.T) {
 // run directory, the harness, the unattended mark in hands-off mode only, the Claude
 // config directory, the caller's model, and the kickoff after --.
 func TestLaunchCommand(t *testing.T) {
+	t.Parallel()
 	cfg := filepath.Join(t.TempDir(), "cfg dir")
 	if err := os.MkdirAll(cfg, 0o755); err != nil {
 		t.Fatal(err)
@@ -117,6 +119,7 @@ func TestLaunchCommand(t *testing.T) {
 // A host's path goes first on the session's PATH, expanded, before anything
 // else the window command sets.
 func TestLaunchCommandPutsTheHostPathFirst(t *testing.T) {
+	t.Parallel()
 	h := newHome(t, "mac")
 	h.clone(t)
 	cfg := filepath.Join(h.dir, ".config", "engine", "hosts.toml")
@@ -136,6 +139,7 @@ func TestLaunchCommandPutsTheHostPathFirst(t *testing.T) {
 }
 
 func TestSpawnRefusalsChangeNothing(t *testing.T) {
+	t.Parallel()
 	with := func(edit func(*SpawnRequest)) SpawnRequest { r := request(); edit(&r); return r }
 	cases := []spawnRefusal{
 		{name: "bad repo", req: with(func(r *SpawnRequest) { r.Repo = "o" }), want: `want owner/repo, got "o"`},
@@ -276,6 +280,7 @@ func remove(rel string) func(*testing.T, home) {
 
 // A failure before or while the worktree is made says what failed.
 func TestSpawnFailuresSayWhatFailed(t *testing.T) {
+	t.Parallel()
 	h := newHome(t, "mac")
 	h.clone(t)
 	tm := &tmuxFake{fail: errors.New("tmux died")}
@@ -300,6 +305,7 @@ func TestSpawnFailuresSayWhatFailed(t *testing.T) {
 }
 
 func TestSpawnNamesTheHeadOfABranchAnEarlierAttemptLeft(t *testing.T) {
+	t.Parallel()
 	h := newHome(t, "mac")
 	h.clone(t)
 	// The first attempt made the branch, with a commit, and never opened a
@@ -319,6 +325,7 @@ func TestSpawnNamesTheHeadOfABranchAnEarlierAttemptLeft(t *testing.T) {
 }
 
 func TestAdoptedKickoff(t *testing.T) {
+	t.Parallel()
 	fresh := session.Worktree{Branch: "engine/r-7", Created: true, NewBranch: true}
 	if got := adoptedKickoff("go", fresh); got != "go" {
 		t.Errorf("a new branch changed the kickoff: %q", got)
@@ -340,6 +347,7 @@ func TestAdoptedKickoff(t *testing.T) {
 // A session started without a scope of its own still runs, and the reply
 // says what that costs.
 func TestSpawnWarnsOfAStartWithoutAScope(t *testing.T) {
+	t.Parallel()
 	h := newHome(t, "mac")
 	h.clone(t)
 	tm := &tmuxFake{scopeErr: errors.New("Failed to connect to user scope bus")}

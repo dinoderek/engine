@@ -30,6 +30,7 @@ func refusedDispatch(t *testing.T, s Service, count int) (Item, Attempt) {
 // dispatch one the operator may stop or move: both keep the 409 naming the
 // reconcile.
 func TestAnUnresolvedLaunchIsNeverARefusedDispatch(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	task, at := coordinatedDispatch(t, s)
 	if _, err := s.CheckDispatch(task.ID, at.ID); err != nil { // its outcome is lost
@@ -80,6 +81,7 @@ func problemText(t *testing.T, err error, status int) string {
 // Each launch the coordinator checks is in flight until its host refuses
 // it: only then is it a refused dispatch the operator may stop or move.
 func TestALaunchIsInFlightFromItsCheckUntilItsRefusal(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	task, at := coordinatedDispatch(t, s)
 	if RefusedDispatch(at) {
@@ -107,6 +109,7 @@ func TestALaunchIsInFlightFromItsCheckUntilItsRefusal(t *testing.T) {
 // A stop the operator resumed before the pass ends its dispatch all the
 // same, saying the task is no longer held.
 func TestAStopResumedBeforeItsEndSaysSo(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	task, at := refusedDispatch(t, s, 1)
 	call(t, s, op, Request{Op: "task-stop", ID: task.ID})
@@ -125,6 +128,7 @@ func TestAStopResumedBeforeItsEndSaysSo(t *testing.T) {
 // the coordinator's check before its next launch ends it refused, no death,
 // so it is never launched again. A second stop has nothing to stop.
 func TestStopOnARefusedDispatchHoldsTheTaskAndTheNextCheckEndsIt(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	task, at := refusedDispatch(t, s, 2)
 	out := call(t, s, op, Request{Op: "task-stop", ID: task.ID, Version: task.Version})
@@ -175,6 +179,7 @@ func TestStopOnARefusedDispatchHoldsTheTaskAndTheNextCheckEndsIt(t *testing.T) {
 // The coordinator's next check ends the attempt refused, as the operator's
 // move, and the task's next dispatch goes only where the move sends it.
 func TestMoveOnARefusedDispatchRecordsItsTargetAndTheNextCheckEndsIt(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	s.Hosts = func() HostStatus {
 		return HostStatus{At: s.now(), Hosts: []HostRow{{Name: "devbox", Unreachable: "ssh: timed out"}, {Name: "mac"}}}
@@ -230,6 +235,7 @@ func TestMoveOnARefusedDispatchRecordsItsTargetAndTheNextCheckEndsIt(t *testing.
 // that launch is in flight or its outcome unresolved, keeps the 409, which
 // names the reconcile for an unresolved outcome. A stale version is refused.
 func TestStopAndMoveRefuseADispatchInFlightOrAStaleVersion(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	fresh, at := dispatching(t, s)
 	for _, r := range []Request{{Op: "task-stop", ID: fresh.ID}, {Op: "task-move", ID: fresh.ID, Move: &MoveRequest{}}} {
@@ -265,6 +271,7 @@ func TestStopAndMoveRefuseADispatchInFlightOrAStaleVersion(t *testing.T) {
 // A stop of a refused queued resume takes the task out of the merge queue
 // at once, as any stop does.
 func TestStopOnARefusedQueuedResumeLeavesTheMergeQueue(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	task, worker, first := running(t, s)
 	call(t, s, worker, Request{Op: "state", ID: task.ID, Version: 2, State: "in-review", Item: Item{PR: good().PR}})
@@ -294,6 +301,7 @@ func TestStopOnARefusedQueuedResumeLeavesTheMergeQueue(t *testing.T) {
 // count, the first refusal's time, in UTC, and the latest reason. A
 // dispatch never refused, and a started one, have none.
 func TestReadsShowARefusedDispatchByItsStatus(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	start := time.Date(2026, 12, 5, 1, 45, 20, 0, time.FixedZone("CET", 3600))
 	s.Now = func() time.Time { return start }
@@ -343,6 +351,7 @@ func attemptOf(t *testing.T, s Service, id string) Attempt {
 // A refused dispatch the operator stopped or moved told the operator of no
 // setup refusal, so a later config refusal of the same pair is still theirs.
 func TestAnOperatorEndedRefusalIsNoEarlierRefusal(t *testing.T) {
+	t.Parallel()
 	at := Attempt{ID: "a2", Item: "t2", Host: "devbox", Harness: "claude", Refusal: "claude is not installed"}
 	for ending, want := range map[string]bool{"": true, EndStopped: false, EndMoved: false} {
 		st := newRecords()

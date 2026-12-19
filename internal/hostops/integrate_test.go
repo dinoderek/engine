@@ -23,6 +23,7 @@ func created(t *testing.T) *planRemote {
 }
 
 func TestIntegrateFastForwardsAndReconcilesALostReply(t *testing.T) {
+	t.Parallel()
 	p := created(t)
 	a := p.publish(p.commit("task a", p.main), "task-a")
 	b := p.publish(p.commit("task b", p.main), "task-b")
@@ -40,6 +41,7 @@ func TestIntegrateFastForwardsAndReconcilesALostReply(t *testing.T) {
 }
 
 func TestIntegrateReportsAMissingBranch(t *testing.T) {
+	t.Parallel()
 	p := newPlanRemote(t)
 	a := p.publish(p.commit("task a", p.main), "task-a")
 	got, err := p.integrate(p.main, a, FormTask)
@@ -50,6 +52,7 @@ func TestIntegrateReportsAMissingBranch(t *testing.T) {
 }
 
 func TestIntegrateRefusesACandidateOfTheWrongShape(t *testing.T) {
+	t.Parallel()
 	p := created(t)
 	a := p.commit("task a", p.main)
 	twoCommits := p.publish(p.commit("task a, part 2", a), "task-a")
@@ -72,6 +75,7 @@ func TestIntegrateRefusesACandidateOfTheWrongShape(t *testing.T) {
 }
 
 func TestIntegrateTakesASyncOnlyWithItsSecondParentOnTheDefaultBranch(t *testing.T) {
+	t.Parallel()
 	p := created(t)
 	a := p.publish(p.commit("task a", p.main), "task-a")
 	got, err := p.integrate(p.main, a, FormTask)
@@ -95,6 +99,7 @@ func TestIntegrateTakesASyncOnlyWithItsSecondParentOnTheDefaultBranch(t *testing
 }
 
 func TestIntegrateRefusesMalformedRequests(t *testing.T) {
+	t.Parallel()
 	p := created(t)
 	a := p.publish(p.commit("task a", p.main), "task-a")
 	for _, r := range []IntegrateRequest{
@@ -114,6 +119,7 @@ func TestIntegrateRefusesMalformedRequests(t *testing.T) {
 }
 
 func TestIntegrateReportsAFailedPushAsUnknownUnlessTheBranchSaysOtherwise(t *testing.T) {
+	t.Parallel()
 	p := created(t)
 	a := p.publish(p.commit("task a", p.main), "task-a")
 	p.d.Run = failPush(false)
@@ -130,6 +136,7 @@ func TestIntegrateReportsAFailedPushAsUnknownUnlessTheBranchSaysOtherwise(t *tes
 // op's read and its push: forward, which a forced push would overwrite, or
 // back to an ancestor, which a plain push would fast-forward.
 func TestIntegrateLeasesItsPushFromTheExpectedTip(t *testing.T) {
+	t.Parallel()
 	p := created(t)
 	a := p.publish(p.commit("task a", p.main), "task-a")
 	got, err := p.integrate(p.main, a, FormTask)
@@ -149,6 +156,7 @@ func TestIntegrateLeasesItsPushFromTheExpectedTip(t *testing.T) {
 }
 
 func TestIntegrateTellsAnUnreachableOriginFromAMissingCommit(t *testing.T) {
+	t.Parallel()
 	p := created(t)
 	a := p.publish(p.commit("task a", p.main), "task-a")
 	p.d.Run = func(dir string, env []string, name string, args ...string) (string, error) {

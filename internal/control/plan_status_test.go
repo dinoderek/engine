@@ -11,6 +11,7 @@ import (
 )
 
 func TestPlanStatus(t *testing.T) {
+	t.Parallel()
 	plan := func(state string) Item { return Item{ID: "p1", Kind: "plan", State: state} }
 	tasks := func(states ...string) []Item {
 		var out []Item
@@ -47,6 +48,7 @@ func TestPlanStatus(t *testing.T) {
 }
 
 func TestReadsCarryPlanStatusThatIsNeverStored(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo, plan := repoPlan(t, s)
 	task := newTask(t, s, repo.ID, plan.ID)
@@ -90,6 +92,7 @@ func TestReadsCarryPlanStatusThatIsNeverStored(t *testing.T) {
 }
 
 func TestStoreMigratesRemovedPlanStates(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "control.db")
 	records := map[string]Item{
 		"item/r1": {ID: "r1", Kind: "repo", Version: 1, Title: "Demo", Slug: "o/d", Remote: "x", State: "active"},
@@ -160,6 +163,7 @@ func rawRecords(t *testing.T, path, query string) map[string]string {
 }
 
 func TestAPlanReadCarriesItsOpenQuestionWithNoSessionAsking(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo, plan := repoPlan(t, s)
 	task := newTask(t, s, repo.ID, plan.ID)
@@ -187,6 +191,7 @@ func TestAPlanReadCarriesItsOpenQuestionWithNoSessionAsking(t *testing.T) {
 }
 
 func TestPlanReadsCarryCreationAndLastUpdateThatAreNeverStored(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	clock := time.Date(2026, 11, 7, 9, 0, 0, 0, time.UTC)
 	s.Now = func() time.Time { return clock }

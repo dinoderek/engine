@@ -26,6 +26,7 @@ func movable(t *testing.T) (Service, Item, Actor, Attempt) {
 var coordinator = Actor{Name: "coordinator", Role: "coordinator"}
 
 func TestMoveEndsTheAttemptMovedAndKeepsTheTask(t *testing.T) {
+	t.Parallel()
 	s, task, worker, at := movable(t)
 	call(t, s, worker, Request{Op: "state", ID: task.ID, Version: 2, State: "in-review", Item: Item{PR: good().PR}})
 	call(t, s, worker, ready(task.ID, good()))
@@ -63,6 +64,7 @@ func TestMoveEndsTheAttemptMovedAndKeepsTheTask(t *testing.T) {
 }
 
 func TestMoveWithNoHostAvoidsTheOldHostAndKeepsANamedHarness(t *testing.T) {
+	t.Parallel()
 	s, task, _, _ := movable(t)
 	out := call(t, s, op, Request{Op: "task-move", ID: task.ID, Move: &MoveRequest{Harness: "codex"}})
 	if out.Attempt.MoveHost != "" || out.Attempt.MoveHarness != "codex" {
@@ -79,6 +81,7 @@ func TestMoveWithNoHostAvoidsTheOldHostAndKeepsANamedHarness(t *testing.T) {
 // A move off a host the latest pass did not read is refused with its own
 // reason until the operator confirms it; it is then blind.
 func TestMoveOffAnUnreadHostNeedsConfirmation(t *testing.T) {
+	t.Parallel()
 	for name, fleet := range map[string]func() HostStatus{
 		"unreachable": func() HostStatus { f := readFleet(); f.Hosts[0].Unreachable = "ssh: exit 255"; return f },
 		"no pass yet": nil,
@@ -108,6 +111,7 @@ func TestMoveOffAnUnreadHostNeedsConfirmation(t *testing.T) {
 // Moving a task again before its next dispatch changes where it goes, and
 // ends nothing more.
 func TestMovingAMovedTaskChangesItsDestination(t *testing.T) {
+	t.Parallel()
 	s, task, _, at := movable(t)
 	first := call(t, s, op, Request{Op: "task-move", ID: task.ID, Move: &MoveRequest{Host: "spare"}})
 	second := call(t, s, op, Request{Op: "task-move", ID: task.ID, Version: first.Item.Version, Move: &MoveRequest{Host: "devbox", Harness: "codex"}})
@@ -124,6 +128,7 @@ func TestMovingAMovedTaskChangesItsDestination(t *testing.T) {
 // A move confirmed at a terminal, repeated under its key without the
 // confirmation, or the other way round, returns the first result.
 func TestARepeatedMoveIgnoresItsConfirmation(t *testing.T) {
+	t.Parallel()
 	s, task, _, _ := movable(t)
 	first := call(t, s, op, Request{Op: "task-move", ID: task.ID, Key: "k", Move: &MoveRequest{Host: "spare", Confirm: true}})
 	again := call(t, s, op, Request{Op: "task-move", ID: task.ID, Key: "k", Move: &MoveRequest{Host: "spare"}})
@@ -136,6 +141,7 @@ func TestARepeatedMoveIgnoresItsConfirmation(t *testing.T) {
 // A host whose run records could not be read is unread, so a move off it
 // needs confirming; once the old window was released, a move again does not.
 func TestMoveConfirmationFollowsWhatTheOldHostCanStillDo(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	task, _, at := running(t, s)
 	s.Hosts = func() HostStatus { f := readFleet(); f.Hosts[0].RunsError = "permission denied"; return f }
@@ -150,6 +156,7 @@ func TestMoveConfirmationFollowsWhatTheOldHostCanStillDo(t *testing.T) {
 }
 
 func TestMovedReleasedMarksOnlyAMovedAttempt(t *testing.T) {
+	t.Parallel()
 	s, task, _, at := movable(t)
 	if err := s.MovedReleased(at.ID, "", ""); err == nil {
 		t.Fatal("a running attempt was marked released")
@@ -166,6 +173,7 @@ func TestMovedReleasedMarksOnlyAMovedAttempt(t *testing.T) {
 }
 
 func TestMoveRefusesWhatItCannotMove(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	s.Hosts = readFleet
 	repo, plan := repoPlan(t, s)

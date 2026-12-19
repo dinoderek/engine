@@ -15,6 +15,7 @@ import (
 var bg = context.Background()
 
 func TestReadSeesAConsistentSnapshotWhileWritesRun(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	_, plan := repoPlan(t, s)
 	const writes = 40
@@ -57,6 +58,7 @@ func TestReadSeesAConsistentSnapshotWhileWritesRun(t *testing.T) {
 }
 
 func TestAWriteErrorLeavesRecordsUnchangedInMemoryAndOnDisk(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "control.db")
 	store, err := Open(path)
 	if err != nil {
@@ -98,6 +100,7 @@ func TestAWriteErrorLeavesRecordsUnchangedInMemoryAndOnDisk(t *testing.T) {
 }
 
 func TestAClosedStoreRefusesReadAndWrite(t *testing.T) {
+	t.Parallel()
 	store, err := Open(filepath.Join(t.TempDir(), "control.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -119,6 +122,7 @@ func TestAClosedStoreRefusesReadAndWrite(t *testing.T) {
 }
 
 func TestACancelledContextRefusesReadAndWrite(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	ctx, cancel := context.WithCancel(bg)
 	cancel()
@@ -132,6 +136,7 @@ func TestACancelledContextRefusesReadAndWrite(t *testing.T) {
 }
 
 func TestAReadTransactionRefusesAWrite(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	_, plan := repoPlan(t, s)
 	writes := map[string]func(*Tx){
@@ -196,6 +201,7 @@ func ids(seq iter.Seq[Update]) []int {
 }
 
 func TestInboxAndNoticeQueriesFollowTheirAnswers(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	th := newThread(t, s)
 	err := s.Store.Read(bg, func(tx *Tx) error {
@@ -222,6 +228,7 @@ func TestInboxAndNoticeQueriesFollowTheirAnswers(t *testing.T) {
 }
 
 func TestQuestionQueriesFollowTheirResolutions(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	th := newThread(t, s)
 	err := s.Store.Read(bg, func(tx *Tx) error {
@@ -246,6 +253,7 @@ func TestQuestionQueriesFollowTheirResolutions(t *testing.T) {
 }
 
 func TestAFailedCommitLeavesTheRecordsUnchanged(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	_, plan := repoPlan(t, s)
 	before := mustSnapshot(t, s)
@@ -265,6 +273,7 @@ func TestAFailedCommitLeavesTheRecordsUnchanged(t *testing.T) {
 // A commit SQLite took whose success was lost is answered from its receipt
 // when the caller retries with the same key: the command applies once.
 func TestACommitReportedFailedAfterItTookIsAnsweredFromItsReceipt(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	_, plan := repoPlan(t, s)
 	s.Store.commit = func(tx *sql.Tx) error {

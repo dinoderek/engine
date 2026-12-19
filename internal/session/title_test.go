@@ -7,6 +7,7 @@ import (
 )
 
 func TestTitle(t *testing.T) {
+	t.Parallel()
 	long := strings.Repeat("word ", 20)
 	tests := []struct {
 		name, id, title, want string
@@ -30,6 +31,7 @@ func TestTitle(t *testing.T) {
 }
 
 func TestDisplayTitle(t *testing.T) {
+	t.Parallel()
 	if got := (Record{Name: "r-7", Title: "t7 · Fix it"}).DisplayTitle(); got != "t7 · Fix it" {
 		t.Errorf("titled run: %q", got)
 	}

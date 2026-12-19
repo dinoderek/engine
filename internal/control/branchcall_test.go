@@ -9,6 +9,7 @@ import (
 // A creation call is recorded once, from a full commit, while the plan has
 // no branch; the creation's record clears it.
 func TestACreationCallIsRecordedThenClearedByTheBranch(t *testing.T) {
+	t.Parallel()
 	d := newDelivering(t)
 	fresh := newPlan(t, d.s, d.repo.ID, "")
 	create := BranchCall{Base: sha('c'), Host: "devbox"}
@@ -37,6 +38,7 @@ func TestACreationCallIsRecordedThenClearedByTheBranch(t *testing.T) {
 // An integrate call names its request; clearing it needs the same call, and
 // recording its outcome clears it.
 func TestAnIntegrateCallIsClearedByItsOutcome(t *testing.T) {
+	t.Parallel()
 	d := newDelivering(t)
 	req := call(t, d.s, d.review(t, d.one), integrate(d.one.ID, evidence('a', 'b'))).Updates[0]
 	wantStatus(t, d.s.RecordBranchCall(d.plan.ID, BranchCall{Task: d.one.ID, Request: req.ID, Head: "b"}), 400)
@@ -70,6 +72,7 @@ func TestAnIntegrateCallIsClearedByItsOutcome(t *testing.T) {
 
 // A refusal clears its request's call too.
 func TestARefusalClearsItsCall(t *testing.T) {
+	t.Parallel()
 	d := newDelivering(t)
 	req := call(t, d.s, d.review(t, d.one), integrate(d.one.ID, evidence('a', 'b'))).Updates[0]
 	if err := d.s.RecordBranchCall(d.plan.ID, BranchCall{Task: d.one.ID, Request: req.ID, ExpectedTip: sha('a'), Head: sha('b')}); err != nil {
@@ -88,6 +91,7 @@ func TestARefusalClearsItsCall(t *testing.T) {
 // A held plan integrates only the call found at its head, which ends the
 // hold.
 func TestAMovedBranchHoldsUntilFoundOrSettledByItsCall(t *testing.T) {
+	t.Parallel()
 	d := newDelivering(t)
 	req := call(t, d.s, d.review(t, d.one), integrate(d.one.ID, evidence('a', 'b'))).Updates[0]
 	for range 2 {
@@ -125,6 +129,7 @@ func TestAMovedBranchHoldsUntilFoundOrSettledByItsCall(t *testing.T) {
 // A spell of failed host ops keeps its start until one answers; an
 // integrate failure counts on its request's entry, keeping why.
 func TestFailedBranchOpsAreCountedFromTheirStart(t *testing.T) {
+	t.Parallel()
 	d := newDelivering(t)
 	first, err := d.s.RecordBranchFailure(d.plan.ID)
 	if err != nil || first.IsZero() {
@@ -187,6 +192,7 @@ func TestFailedBranchOpsAreCountedFromTheirStart(t *testing.T) {
 // A plan with a call on its branch whose outcome is unrecorded keeps its
 // mode: the call may have integrated a commit.
 func TestAPlanWithAnUnsettledCallKeepsItsMode(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo := gatedRepo(t, s, DeliveryPlan)
 	plan := newPlan(t, s, repo.ID, "")

@@ -6,6 +6,7 @@ import "testing"
 // plain one does: the first is an early death that returns the task to todo,
 // the second fails it, and the tails are kept.
 func TestAnOOMDeathCountsAsAPlainEarlyDeath(t *testing.T) {
+	t.Parallel()
 	const oom = "its session demo-1 was killed for running out of memory (memory peak 2.0 GiB)"
 	s := service(t)
 	repo, plan := repoPlan(t, s)
@@ -36,6 +37,7 @@ func TestAnOOMDeathCountsAsAPlainEarlyDeath(t *testing.T) {
 // A claimed session killed for memory is a counted crash that resumes, until
 // the cap, as any other claimed death.
 func TestAnOOMDeathAfterClaimingCountsAsACrash(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo, plan := repoPlan(t, s)
 	task := newTask(t, s, repo.ID, plan.ID)
@@ -56,6 +58,7 @@ func TestAnOOMDeathAfterClaimingCountsAsACrash(t *testing.T) {
 // ends, and counts, exactly as EndDead ends it; Crashes counts the crashes
 // in a row it ends.
 func TestEndOOMRecordsTheKillAndCountsAsAPlainDeath(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo, plan := repoPlan(t, s)
 	task := newTask(t, s, repo.ID, plan.ID)

@@ -9,6 +9,7 @@ import (
 // A daemon with remote control on but no live connection to the apps still
 // takes the session, and the reply says why the apps do not show it.
 func TestSpawnCodexJoinsADisconnectedDaemonWithAWarning(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name, etime, log string
 		logErr           error
@@ -41,6 +42,7 @@ func TestSpawnCodexJoinsADisconnectedDaemonWithAWarning(t *testing.T) {
 // A connection that cannot be read is unknown, not a disconnection: the
 // session joins and the warning says so.
 func TestSpawnCodexJoinsWhenTheConnectionCannotBeRead(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name, etime, log string
 		logErr           error

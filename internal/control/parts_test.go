@@ -10,6 +10,7 @@ import (
 )
 
 func TestPartFields(t *testing.T) {
+	t.Parallel()
 	over := func(n int) string { return strings.Repeat("é", n+1) }
 	for _, tc := range []struct {
 		name string
@@ -51,6 +52,7 @@ func TestPartFields(t *testing.T) {
 }
 
 func TestMessageBody(t *testing.T) {
+	t.Parallel()
 	agent, coordinator := Actor{Name: "a1", Role: "worker"}, Actor{Name: "coordinator", Role: "coordinator"}
 	full, over := strings.Repeat("x", MessageRunes), strings.Repeat("x", MessageRunes+1)
 	for _, tc := range []struct {
@@ -85,6 +87,7 @@ func TestMessageBody(t *testing.T) {
 }
 
 func TestJoinParts(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		parts Parts
 		want  string
@@ -102,6 +105,7 @@ func TestJoinParts(t *testing.T) {
 }
 
 func TestPartsOfDerivesALeadFromTheBody(t *testing.T) {
+	t.Parallel()
 	words := strings.TrimSpace(strings.Repeat("word ", 60)) // 299 characters
 	leadOf := func(n int) string { return strings.TrimSpace(strings.Repeat("word ", n)) }
 	long := strings.Repeat("x", 300)
@@ -133,6 +137,7 @@ func TestPartsOfDerivesALeadFromTheBody(t *testing.T) {
 }
 
 func TestPartsOfKeepsWrittenPartsAndTheNotice(t *testing.T) {
+	t.Parallel()
 	written := Parts{Lead: "Drop it?", Detail: "Unused.", Notice: NoticeQuestion}
 	if got := PartsOf(Update{Body: JoinParts(written), Parts: written}); got != written {
 		t.Errorf("written parts: %+v", got)
@@ -146,6 +151,7 @@ func TestPartsOfKeepsWrittenPartsAndTheNotice(t *testing.T) {
 // updates, inbox and overview, from the stored database; an update written
 // without them reads back as it did before them.
 func TestMessagePartsRoundTripThroughEveryRead(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo, plan := repoPlan(t, s)
 	task := newTask(t, s, repo.ID, plan.ID)
@@ -193,6 +199,7 @@ func TestMessagePartsRoundTripThroughEveryRead(t *testing.T) {
 }
 
 func TestAMessageRefusedForItsPartsWritesNothing(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo, plan := repoPlan(t, s)
 	task := newTask(t, s, repo.ID, plan.ID)
@@ -211,6 +218,7 @@ func TestAMessageRefusedForItsPartsWritesNothing(t *testing.T) {
 // The coordinator's notices are never refused for the length of a part: a
 // worker's long detail, lead or next step still is.
 func TestACoordinatorNoticeIsNotRefusedForLength(t *testing.T) {
+	t.Parallel()
 	over := func(n int) string { return strings.Repeat("é", n+1) }
 	long := Request{Op: "say", Recipient: "operator", Parts: Parts{Lead: over(LeadRunes), Detail: over(DetailRunes * 4), Next: over(NextRunes)}}
 	if err := partFields(Actor{Name: "coordinator", Role: "coordinator"}, long); err != nil {

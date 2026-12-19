@@ -9,6 +9,7 @@ import (
 )
 
 func TestLatestRun(t *testing.T) {
+	t.Parallel()
 	home := t.TempDir()
 	at := time.Date(2026, 10, 24, 13, 0, 0, 0, time.UTC)
 	for _, r := range []Record{
@@ -55,6 +56,7 @@ func TestLatestRun(t *testing.T) {
 }
 
 func TestSlotsHeld(t *testing.T) {
+	t.Parallel()
 	runs := map[string]Run{
 		"r-1": {Record: Record{Name: "r-1"}},
 		"r-2": {Record: Record{Name: "r-2", Heavy: true}},

@@ -52,6 +52,7 @@ func (m *authModel) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // endpoint and a home, and the launch line selects an alternate provider.
 // CI, which has no Codex, skips it.
 func TestKeyedSessionAuthenticatesWithItsKey(t *testing.T) {
+	t.Parallel()
 	bin, err := exec.LookPath("codex")
 	if err != nil {
 		t.Skip("codex is not installed")

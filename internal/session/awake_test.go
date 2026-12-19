@@ -7,6 +7,7 @@ import (
 )
 
 func TestKeepAwakeAsksTmuxToRunCaffeinateOnThePanePid(t *testing.T) {
+	t.Parallel()
 	tm, f := newFake(t)
 	tm.Awake = "/usr/bin/caffeinate"
 	got, err := tm.Open(window(t))
@@ -21,6 +22,7 @@ func TestKeepAwakeAsksTmuxToRunCaffeinateOnThePanePid(t *testing.T) {
 }
 
 func TestKeepAwakeIsOffWithoutACaffeinate(t *testing.T) {
+	t.Parallel()
 	tm, f := newFake(t)
 	if _, err := tm.Open(window(t)); err != nil {
 		t.Fatal(err)
@@ -31,6 +33,7 @@ func TestKeepAwakeIsOffWithoutACaffeinate(t *testing.T) {
 }
 
 func TestKeepAwakeFailureDoesNotCloseTheWindow(t *testing.T) {
+	t.Parallel()
 	tm, f := newFake(t)
 	tm.Awake = "caffeinate"
 	f.answer("run-shell", "", errors.New("no shell"))
@@ -47,6 +50,7 @@ func TestKeepAwakeFailureDoesNotCloseTheWindow(t *testing.T) {
 }
 
 func TestKeepAwakeEscapesFormatCharactersInThePath(t *testing.T) {
+	t.Parallel()
 	tm, f := newFake(t)
 	tm.Awake = "/opt/a#b/caffeinate"
 	if _, err := tm.Open(window(t)); err != nil {

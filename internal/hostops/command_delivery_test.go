@@ -9,6 +9,7 @@ import (
 // the envelope, exit 0 for every decided outcome, and 1 for a refusal or an
 // unknown outcome.
 func TestPlanBranchAndIntegrateCommands(t *testing.T) {
+	t.Parallel()
 	p := newPlanRemote(t)
 	h := newHome(t, "mac")
 	p.d.Home = h.dir

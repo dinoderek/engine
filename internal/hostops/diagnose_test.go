@@ -68,6 +68,7 @@ func diagnoseRequest() DiagnoseRequest {
 // evidence on its standard input, at the diagnostician role's model (light,
 // here) unless the request names one; the answer is the adapter's reading.
 func TestDiagnoseRunsTheHarnessInAnEmptyScratchDirectory(t *testing.T) {
+	t.Parallel()
 	r := newDiagnoseRig(t)
 	record := filepath.Join(t.TempDir(), "record")
 	r.script(t, `{ echo "cwd=$(pwd)"; echo "files=$(ls -A | tr '\n' ' ')"; echo "args=$*"; env; echo "stdin=$(cat)"; } > `+record+`
@@ -127,6 +128,7 @@ echo '{"action":"wait"}'`)
 // output the adapter cannot read. The adapter's usage comes back with an
 // answer.
 func TestDiagnoseReportsAFailedRun(t *testing.T) {
+	t.Parallel()
 	r := newDiagnoseRig(t)
 	for _, c := range []struct {
 		name, body string
@@ -164,6 +166,7 @@ func TestDiagnoseReportsAFailedRun(t *testing.T) {
 
 // The timeout kills the process and the children it started.
 func TestDiagnosisTimeoutKillsTheProcessTree(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	pidFile := filepath.Join(dir, "child")
 	bin := filepath.Join(dir, "harness")
@@ -191,6 +194,7 @@ func TestDiagnosisTimeoutKillsTheProcessTree(t *testing.T) {
 
 // A request the op cannot run as given is refused before anything runs.
 func TestDiagnoseRefusesABadRequest(t *testing.T) {
+	t.Parallel()
 	r := newDiagnoseRig(t)
 	for name, edit := range map[string]func(*DiagnoseRequest){
 		"no harness":        func(q *DiagnoseRequest) { q.Harness = "" },
@@ -223,6 +227,7 @@ func TestDiagnoseRefusesABadRequest(t *testing.T) {
 // diagnosis, a binary that cannot launch, or a harness that says it is
 // signed out. Each case has a host of its own.
 func TestDiagnoseRefusesWhatTheHostCannotRun(t *testing.T) {
+	t.Parallel()
 	cases := map[string]func(*diagnoseRig) (Deps, DiagnoseRequest){
 		"unknown harness": func(r *diagnoseRig) (Deps, DiagnoseRequest) {
 			q := diagnoseRequest()
@@ -276,6 +281,7 @@ type plainAdapter struct{ harness.Adapter }
 // A child that keeps the output open past the harness's clean exit costs
 // the answer nothing; it is killed with the rest of the group.
 func TestDiagnosisKeepsACleanExitWhoseChildHoldsTheOutput(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	pidFile := filepath.Join(dir, "child")
 	bin := filepath.Join(dir, "harness")
