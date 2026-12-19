@@ -225,7 +225,9 @@ func (CleanupTrigger) Verified(v View, inc control.Incident, _ control.RecoveryA
 // the incident's cause; any intervention on an orphaned window, as
 // recovery never closes or removes what no attempt owns; and preserving an
 // integrated task's session, whose kept run only the delivery's cleanup
-// can preserve: the plan's delivery would release it otherwise.
+// can preserve: the plan's delivery would release it otherwise; and a
+// retry of a session busy without a cleanup report, which legacy never
+// releases mid-turn.
 func (CleanupTrigger) Recheck(v View, d Decision) string {
 	if d.Item == "" {
 		return ""
@@ -235,6 +237,9 @@ func (CleanupTrigger) Recheck(v View, d Decision) string {
 	}
 	if d.Cause == CauseOrphan && (d.Action == recovery.RetryCleanup || d.Action == recovery.Preserve) {
 		return "recovery never closes or removes a window no attempt owns"
+	}
+	if t, _ := v.recoveryItem(d.Item); d.Action == recovery.RetryCleanup && d.Cause == CauseBusy && t.Cleaned == nil {
+		return fmt.Sprintf("%s's session has not reported its cleanup, and legacy never cuts its turn short", d.Item)
 	}
 	if t, _ := v.recoveryItem(d.Item); d.Action == recovery.Preserve && d.Cause != CauseKeptRelease && t.Integrated != nil {
 		return fmt.Sprintf("%s's release keeps its worktree and branch until its plan's delivery, whose cleanup preserves them", d.Item)
@@ -257,26 +262,26 @@ func (v View) CleanupProbe(d Decision) recovery.ProbeResult {
 	return r
 }
 
-// RetryRelease is the release legacy cleanup makes of done item t's
-// session for incident cause, as recovery retries it, with legacy's
-// notices: a done task's runs the repo's own worktree release, an
-// integrated one's keeps its worktree and branch for its plan's delivery;
-// a background job still running, and a landed task's cleanup never
-// confirmed, are told to the operator once.
-func RetryRelease(t Item, cause string) Action {
-	if t.Session == nil {
-		t.Session = &Session{Name: t.Name, Host: t.Current.Host, Branch: t.Current.Branch}
+// RetryRelease is the release legacy cleanup makes of done item id's
+// session in v, as recovery retries it, with legacy's notices: for a
+// landed task, the release its cleanup rule makes once due
+// (releaseAfterMerge), else the done plan's or its reaping's. false when v
+// holds no session of it.
+func (v View) RetryRelease(id string) ([]Action, bool) {
+	t, ok := v.recoveryItem(id)
+	if !ok || t.Session == nil || t.Current.State == "ended" {
+		return nil, false
 	}
-	t.Session.Background = t.Session.Background || cause == CauseBackground
-	why := "its task is done"
-	if !t.MergedAt.IsZero() {
-		why = "its task is " + t.landed()
+	s := *t.Session
+	switch {
+	case t.Kind == "task" && !t.MergedAt.IsZero() && t.Cleaned != nil:
+		return releaseCleaned(t, s.Live && !s.Idle()), true
+	case t.Kind == "task" && !t.MergedAt.IsZero():
+		return []Action{uncleaned(t, release(t, "its task is "+t.landed()))}, true
+	case v.Root.State == "done":
+		return []Action{release(t, "the work is done")}, true
 	}
-	a := release(t, why)
-	if !t.MergedAt.IsZero() && t.Cleaned == nil {
-		a = uncleaned(t, a)
-	}
-	return a
+	return []Action{release(t, "its task is done")}, true
 }
 
 // cleanupEv is item it's cleanup as this View shows it, or nil when it is

@@ -211,6 +211,8 @@ func TestCleanupTriggerRecheck(t *testing.T) {
 		{"no item", v, Decision{Host: "devbox", Cause: CauseOverdue}, ""},
 		{"preserve an integrated session", kept, Decision{Item: "t2", Cause: CauseOverdue, Action: recovery.Preserve}, "until its plan's delivery"},
 		{"retry an integrated session", kept, Decision{Item: "t2", Cause: CauseOverdue, Action: recovery.RetryCleanup}, ""},
+		{"retry a busy session never cleaned", view(plan("planned"), landed(working(), CleanupCap)), Decision{Item: "t2", Cause: CauseBusy, Action: recovery.RetryCleanup}, "never cuts its turn short"},
+		{"retry a busy session cleaned", view(plan("planned"), cleaned(landed(working(), CleanupCap), "")), Decision{Item: "t2", Cause: CauseBusy, Action: recovery.RetryCleanup}, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := (CleanupTrigger{}).Recheck(tc.v, tc.d)
@@ -273,24 +275,35 @@ func TestCleanupEvidenceProbeAndRetry(t *testing.T) {
 			t.Errorf("probe %s: %+v", probe, r)
 		}
 	}
-	busy := cleaned(landed(background(0), time.Hour), "")
-	busy.Integrated = &control.TaskIntegration{Commit: "c1"}
-	if a := RetryRelease(busy, CauseBackground); a.Kind != Release || a.Key != "released/a2" || !strings.Contains(a.Text, "background job") || a.Done || !a.Keep {
-		t.Errorf("retried release with a background job %+v", a)
+	// The retry is the release legacy makes once due, notices and all.
+	for name, tc := range map[string]struct {
+		v    View
+		want string
+	}{
+		"uncleaned":        {view(plan("planned"), landed(waiting(0), time.Hour)), "release t2 a2 uncleaned/a2"},
+		"cleaned and busy": {view(plan("planned"), cleaned(landed(working(), time.Hour), "a volume")), "notice t2 cleaned/a2\nrelease t2 a2 cleaned-busy/a2"},
+		"background job":   {view(plan("planned"), cleaned(landed(background(0), time.Hour), "")), "release t2 a2 released/a2"},
+		"done plan":        {view(plan("done"), with(task(2, "done"), background(0))), "release t2 a2 released/a2"},
+		"done task":        {view(plan("planned"), with(task(2, "done"), waiting(0))), "release t2 a2"},
+	} {
+		acts, ok := tc.v.RetryRelease("t2")
+		var got []string
+		for _, a := range acts {
+			line := show(a)
+			if a.Key != "" && a.Kind == Release {
+				line += " " + a.Key
+			}
+			got = append(got, line)
+		}
+		if !ok || strings.Join(got, "\n") != tc.want {
+			t.Errorf("%s: retry %q, want %q", name, strings.Join(got, "\n"), tc.want)
+		}
 	}
-	bare := landed(waiting(0), time.Hour)
-	bare.Session = nil
-	bare.Current.Branch = "task/demo-2"
-	a := RetryRelease(bare, CauseOverdue)
-	if !a.Done || a.Session.Name != "demo-2" || a.Session.Host != "devbox" || a.Key != "uncleaned/a2" ||
-		!strings.Contains(a.Text, "released without confirming cleanup") || !strings.Contains(a.Text, "branch task/demo-2") {
-		t.Errorf("retried release without a session %+v", a)
+	if _, ok := view(plan("planned"), ended(landed(gone(), time.Hour))).RetryRelease("t2"); ok {
+		t.Error("a released session retried")
 	}
-	bare.Session = nil
-	if a := RetryRelease(cleaned(bare, ""), CauseBackground); a.Key != "released/a2" || strings.Contains(a.Text, "without confirming") {
-		t.Errorf("retried cleaned release with a background job %+v", a)
-	}
-	if a := RetryRelease(cleaned(landed(waiting(0), time.Hour), ""), CauseBusy); a.Key != "" {
-		t.Errorf("retried cleaned release %+v", a)
+	plain := view(plan("done"), with(task(2, "done"), waiting(0)))
+	if acts, _ := plain.RetryRelease("t2"); acts[0].Text != "the work is done" {
+		t.Errorf("a done plan's retry says %q", acts[0].Text)
 	}
 }

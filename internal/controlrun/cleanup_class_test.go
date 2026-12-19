@@ -205,11 +205,25 @@ func TestARetryReleasesNothingItCannotCheck(t *testing.T) {
 }
 
 // An overdue cleanup recovery retries is released as legacy releases it,
-// telling the operator once that it never confirmed its cleanup.
+// telling the operator once, in legacy's words, that it never confirmed
+// its cleanup and where it ran.
 func TestARetriedOverdueCleanupTellsTheOperatorOnce(t *testing.T) {
+	legacy := newCleanupRig(t, recovery.Legacy)
+	legacy.passTo(t, reconcile.CleanupWait+time.Minute)
 	r := newCleanupRig(t, recovery.Auto)
 	r.answer(recovery.RetryCleanup, 5)
 	r.passTo(t, reconcile.CleanupWait+3*time.Minute)
+	body := func(r *cleanupRig) string {
+		for _, u := range operatorNotices(t, r.c, r.task.ID) {
+			if strings.Contains(u.Body, uncleanedNotice) {
+				return u.Body
+			}
+		}
+		return ""
+	}
+	if got, want := body(r), body(legacy); got != want || !strings.Contains(want, "worktree /w/demo-3") {
+		t.Errorf("recovery's notice %q, legacy's %q", got, want)
+	}
 	inc := r.only(t)
 	if at := r.attempt(t); at.State != "ended" || !slices.Equal(r.h.outcomes, []hostops.Outcome{hostops.RunDone}) || inc.State != control.IncidentClosed {
 		t.Fatalf("attempt %s, outcomes %v, incident %+v", at.State, r.h.outcomes, inc)
@@ -237,9 +251,45 @@ func TestAGapEndsARunOfFailedReleases(t *testing.T) {
 	if f := c.releaseFailure("a1"); !f.Failing() {
 		t.Fatalf("failure %+v after ten minutes of failing", f)
 	}
+	since := c.releaseFailure("a1").Since
+	now = now.Add(time.Hour)
+	c.releaseFailed("a1", errors.New("tmux is busy"))
+	if f := c.releaseFailure("a1"); !f.Failing() || !f.Since.Equal(since) {
+		t.Fatalf("failure %+v: a gap ended a run that reached its wait", f)
+	}
 	c.releaseFailed("a2", &remote.UnreachableError{Host: "devbox"})
 	c.releaseDone("a1")
 	if c.releaseFailure("a1") != nil || c.releaseFailure("a2") != nil {
 		t.Fatal("a release that succeeded, or reached no host, is remembered as failing")
+	}
+}
+
+// A release recovery retries after a long wait, failing again, keeps its
+// incident: later rounds decide until its interventions are spent and it
+// escalates, rather than closing as no longer observed.
+func TestAFailedRetryAfterALongWaitKeepsItsIncident(t *testing.T) {
+	r := newCleanupRig(t, recovery.Auto)
+	reportCleaned(t, r.c, r.worker, r.task.ID, "")
+	r.h.fails = 1000
+	r.answer(recovery.Wait, 8)
+	r.passTo(t, reconcile.ReleaseFailWait+3*time.Minute)
+	r.answer(recovery.RetryCleanup, 5)
+	r.passTo(t, reconcile.ReleaseFailWait+30*time.Minute)
+	inc := r.only(t)
+	if inc.Escalated.IsZero() || len(inc.Rounds) < 3 || len(inc.Actions) != 2 || strings.Contains(inc.Reason, "no longer observed") {
+		t.Fatalf("incident %s escalated %v, %d rounds, %d actions, reason %q", inc.State, inc.Escalated, len(inc.Rounds), len(inc.Actions), inc.Reason)
+	}
+}
+
+// A preserve whose window will not close escalates at once, telling the
+// operator nothing was touched.
+func TestAPreserveThatCannotCloseItsWindowEscalates(t *testing.T) {
+	r := newCleanupRig(t, recovery.Auto)
+	reportCleaned(t, r.c, r.worker, r.task.ID, "")
+	r.h.fails = 1000
+	r.answer(recovery.Preserve, 5)
+	r.passTo(t, reconcile.ReleaseFailWait+4*time.Minute)
+	if inc := r.only(t); inc.Escalated.IsZero() || r.told(t, "could not close") != 1 {
+		t.Fatalf("incident %+v, notices %+v", inc, operatorNotices(t, r.c, r.task.ID))
 	}
 }

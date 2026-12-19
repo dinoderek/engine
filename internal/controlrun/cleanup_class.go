@@ -57,11 +57,33 @@ func (cleanupClass) Apply(c *Coordinator, d reconcile.Decision, _ string) error 
 		if kept {
 			return c.releaseKeptNow(plan, keptOf(t), cfg)
 		}
-		return c.release(reconcile.RetryRelease(t, d.Cause), cfg)
+		return c.retryRelease(d, cfg)
 	case recovery.Preserve:
 		return c.preserve(d, t, kept, cfg)
 	}
 	return fmt.Errorf("the cleanup class takes no %s action", d.Action)
+}
+
+// retryRelease makes the release, and its notices, legacy cleanup makes
+// of d's item's session in this pass's View (reconcile.View.RetryRelease).
+func (c *Coordinator) retryRelease(d reconcile.Decision, cfg *hosts.Config) error {
+	v, ok := reconcile.RecoveryView(c.state().views, control.Incident{IncidentKey: control.IncidentKey{Target: d.Item}})
+	acts, found := v.RetryRelease(d.Item)
+	if !ok || !found {
+		return fmt.Errorf("this pass holds no session of %s to release", d.Item)
+	}
+	for _, a := range acts {
+		var err error
+		if a.Kind == reconcile.Release {
+			err = c.release(a, cfg)
+		} else {
+			err = c.mark(a)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // Probe reads what the View holds (reconcile.View.CleanupProbe).
@@ -112,18 +134,26 @@ func (c *Coordinator) preserve(d reconcile.Decision, t reconcile.Item, kept bool
 		a := reconcile.Action{Kind: reconcile.Release, Item: t.ID, Attempt: t.Current.ID, Stopped: true,
 			Session: reconcile.Session{Name: t.Name, Host: t.Current.Host}, Text: "recovery preserves its worktree"}
 		if err := c.release(a, cfg); err != nil {
+			c.handBack(d, fmt.Sprintf("recovery could not close %s's window on host %s to preserve its worktree and branch %s, and touched neither: %v",
+				t.ID, t.Current.Host, cmp.Or(t.Current.Branch, "unknown"), err))
 			return err
 		}
 	}
+	c.handBack(d, fmt.Sprintf("recovery kept %s's worktree and branch %s on host %s, as cleaning them up could lose work: check them and remove them yourself",
+		t.ID, cmp.Or(t.Current.Branch, "unknown"), t.Current.Host))
+	return nil
+}
+
+// handBack escalates d's incident for why, unless it has escalated.
+func (c *Coordinator) handBack(d reconcile.Decision, why string) {
 	var inc control.Incident
 	if err := read(c.Service.Store, func(tx *control.Tx) error { inc, _ = tx.Incident(d.Incident); return nil }); err != nil {
-		return err
+		c.log("recovery: %s: %v", d.Incident, err)
+		return
 	}
 	if inc.Escalated.IsZero() {
-		c.escalate(inc, fmt.Sprintf("recovery kept %s's worktree and branch %s on host %s, as cleaning them up could lose work: check them and remove them yourself",
-			t.ID, cmp.Or(t.Current.Branch, "unknown"), t.Current.Host))
+		c.escalate(inc, why)
 	}
-	return nil
 }
 
 // keptOf is integrated task t's kept run.
@@ -131,8 +161,10 @@ func keptOf(t reconcile.Item) keptRun {
 	return keptRun{task: t.ID, attempt: t.Current.ID, host: t.Current.Host, name: t.Name, head: landedHead(t), ended: true}
 }
 
-// failureGap is how long without a failed release ends a run of them: a
-// release is retried every pass, so a longer gap means it was not tried.
+// failureGap is how long without a failed release ends a run of them
+// before it reaches ReleaseFailWait: legacy retries a release every pass,
+// so a longer gap means it was not tried. A run that reached it ends only
+// on a release that succeeds, as recovery then holds legacy's retries.
 const failureGap = 5 * time.Minute
 
 // releaseFailed records that releasing attempt's session or kept run
@@ -151,7 +183,7 @@ func (c *Coordinator) releaseFailed(attempt string, err error) {
 		l.failures = map[string]reconcile.ReleaseFailure{}
 	}
 	f, ok := l.failures[attempt]
-	if !ok || now.Sub(f.Last) > failureGap {
+	if !ok || !f.Failing() && now.Sub(f.Last) > failureGap {
 		f.Since = now
 	}
 	f.Last, f.Err = now, err.Error()

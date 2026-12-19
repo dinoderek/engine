@@ -101,7 +101,7 @@ func (s SSH) callNewer(op string, args []string, stdin string, reply any, n newe
 	return err
 }
 
-// WorkChecker is a Client that checks work itself, as a test's fake host.
+// WorkChecker is a Client that checks a run's work itself, in process.
 type WorkChecker interface {
 	CheckWork(runID, branch string) (hostops.Work, error)
 }

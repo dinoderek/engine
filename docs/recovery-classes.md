@@ -91,14 +91,18 @@ name on a host that answered that none of its attempts owns.
 While recovery handles a session's stall, its release or notice waits; a
 kept run's retries and notices wait too; and so, for a stall or an
 orphan, does the done plan's stop. Failures are remembered in process, so
-a restart, or a gap in retries, starts their wait again. `probe` reads
+a restart, or a gap in retries before the wait is reached, starts it
+again. `probe` reads
 the pass's host status or run record. `retry-cleanup` first asks the
 run's host to check its work (`check-work`) and releases nothing while it
 holds uncommitted changes, commits origin lacks past the landed head, an
 open PR, a problem engine does not know, or cannot be checked; otherwise
-it makes legacy's release, with legacy's notices. `preserve` closes a
+it makes the release, and sends the notices, legacy makes of the session
+once due. It never cuts short the turn of a session that has not
+reported its cleanup. `preserve` closes a
 session's window keeping its worktree and branch, as a stop does, or
-records a kept run released without releasing it, then escalates. An
+records a kept run released without releasing it, then escalates, as it
+does at once when the window will not close. An
 integrated task's session is never preserved: its plan's delivery would
 release it. Either verifies once the attempt ended or the kept run is
 recorded released. An orphaned window takes neither: recovery only waits
