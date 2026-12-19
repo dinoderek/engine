@@ -81,7 +81,7 @@ func TestTaskMergeSurvivesAFailedAuditAndRetriesOnceDue(t *testing.T) {
 	now := c.now()
 	c.Service.Now = func() time.Time { return now }
 	pass(t, c)
-	c.reviewAudits(t.Context())
+	c.ReviewAudits(t.Context())
 	a := auditOf(t, c, task.ID)
 	if a.Status != control.AuditFailed || a.Outcome != control.AuditMerged || a.Failure == "" || a.ValidatedHead != reviewedHead || a.Failures != 1 {
 		t.Fatalf("failed audit: %+v", a)
@@ -90,13 +90,13 @@ func TestTaskMergeSurvivesAFailedAuditAndRetriesOnceDue(t *testing.T) {
 	if err != nil || st.Items[task.ID].State != "done" || len(m.requests) != 1 {
 		t.Fatalf("merge did not complete: %v, %+v, %v", err, st.Items[task.ID], m.requests)
 	}
-	c.reviewAudits(t.Context())
+	c.ReviewAudits(t.Context())
 	if len(fake.calls) != 1 {
 		t.Fatalf("retried before due: %v", fake.calls)
 	}
 	fake.fail, now = false, a.Due
-	c.reviewAudits(t.Context())
-	c.reviewAudits(t.Context())
+	c.ReviewAudits(t.Context())
+	c.ReviewAudits(t.Context())
 	a = auditOf(t, c, task.ID)
 	if a.Status != control.AuditUncovered || a.DeliveredHead != reviewedHead || a.LandedCommit == a.DeliveredHead ||
 		len(fake.calls) != 2 || fake.calls[1].Reviewed != reviewed || fake.calls[1].PR != control.PRNumber(reviewedPR) {
@@ -116,7 +116,7 @@ func TestPlanIntegrationAndFinalDeliveryRecordDistinctAudits(t *testing.T) {
 	d.c.Client = func(hosts.Host) remote.Client { return planAuditor{gitHost: d.g, audit: fake} }
 	reviewed := saveAuditReview(t, d.c, d.one.ID)
 	tip, commits := d.integrateAll()
-	d.c.reviewAudits(t.Context())
+	d.c.ReviewAudits(t.Context())
 	first := auditOf(t, d.c, d.one.ID)
 	if first.Outcome != control.AuditIntegrated || first.Status != control.AuditUncovered ||
 		first.ValidatedHead != commits[d.one.ID] || first.DeliveredHead != first.ValidatedHead || first.LandedCommit != first.DeliveredHead {
@@ -127,8 +127,8 @@ func TestPlanIntegrationAndFinalDeliveryRecordDistinctAudits(t *testing.T) {
 	saveAuditReview(t, d.c, d.acc.ID)
 	req := d.deliver(w, gate)
 	pass(t, d.c)
-	d.c.reviewAudits(t.Context())
-	d.c.reviewAudits(t.Context())
+	d.c.ReviewAudits(t.Context())
+	d.c.ReviewAudits(t.Context())
 	a := auditOf(t, d.c, d.acc.ID)
 	if a.Outcome != control.AuditDelivered || a.Status != control.AuditUncovered || a.Request != req.ID ||
 		a.ValidatedHead != tip || a.DeliveredHead != tip || a.LandedCommit != d.o.tip("main") {
@@ -156,7 +156,7 @@ func testAuditReopens(t *testing.T, d *delivery, a control.ReviewAudit) {
 	t.Cleanup(func() { _ = reopened.Close() })
 	d.c.Service.Store = reopened
 	pass(t, d.c)
-	d.c.reviewAudits(t.Context())
+	d.c.ReviewAudits(t.Context())
 	got := auditOf(t, d.c, a.Task)
 	if got.Status != a.Status || !slices.Equal(got.Commits, a.Commits) ||
 		!slices.Contains(storedEvents(t, d.c, a.Task), control.SourceReviewAudit+":"+strconv.Itoa(a.Request)) {
