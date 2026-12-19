@@ -105,6 +105,10 @@ func TestConsumersWaitForDeliveryAndDeliveryLandsEveryTask(t *testing.T) {
 	consumer := taskAfter(t, d.s, d.repo.ID, other.ID, d.one.ID)
 	waiter := approvedPlan(t, d.s, d.repo.ID, "Waits")
 	runPlan(t, d.s, waiter.ID, d.two.ID)
+	// A cancelled plan's task never runs, so it waits on no delivery.
+	dropped := *call(t, d.s, op, Request{Op: "create", Item: Item{Kind: "plan", Repo: d.repo.ID, Title: "Dropped", Body: "Agreed", Delivery: DeliveryTask}}).Item
+	taskAfter(t, d.s, d.repo.ID, dropped.ID, d.one.ID)
+	call(t, d.s, op, Request{Op: "cancel", ID: dropped.ID, Version: dropped.Version})
 	wantWaits(t, d.s, d.plan.ID, DeliveryWait{Reason: WaitMerge, Task: d.acc.ID},
 		DeliveryWait{Reason: WaitConsumers, Item: waiter.ID}, DeliveryWait{Reason: WaitConsumers, Item: consumer.ID})
 	if got := d.item(t, consumer.ID); got.Landed != "" || got.DeliveryWait != "" {

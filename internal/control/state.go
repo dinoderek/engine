@@ -68,6 +68,9 @@ func (s Service) coordinate(tx *Tx, a Actor, item *Item, op string, after []stri
 	if err := operator(a); err != nil {
 		return err
 	}
+	if item.State == StateCancelled {
+		return problem(409, "%s is cancelled", item.ID)
+	}
 	if op == "run" && (!approved(tx, *item) || item.State == "done") {
 		return problem(409, "plan requires approval before coordination")
 	}
@@ -172,7 +175,7 @@ func (s Service) reserve(tx *Tx, a Actor, r Request) (Response, error) {
 	if active(tx, item) {
 		return Response{}, problem(409, "item already has an active execution")
 	}
-	if item.State == "done" || item.State == "failed" || item.State == "needs-human" && !Vanished(tx, item) {
+	if Closed(item.State) || item.State == "failed" || item.State == "needs-human" && !Vanished(tx, item) {
 		return Response{}, problem(409, "item is not dispatchable")
 	}
 	for _, id := range item.Depends {

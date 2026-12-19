@@ -59,7 +59,7 @@ const (
 
 // planStatuses are every status a plan can have, in the order a plan moves
 // through them (control.PlanStatus).
-var planStatuses = []string{"prepare", "approved", "waiting", "planned", "executing", "blocked", "done"}
+var planStatuses = []string{"prepare", "approved", "waiting", "planned", "executing", "blocked", "done", "cancelled"}
 
 // sorts orders the plan list: the newest change first, the newest plan
 // first, or by repository with the newest change first within one. A plan
@@ -242,7 +242,7 @@ func activeHosts(attempts []control.Attempt) map[string]string {
 // under way. Only an approved plan's tasks can be dispatched.
 func group(state string, active, waiting, held, approved bool) string {
 	switch {
-	case state == "done":
+	case control.Closed(state):
 		return groupDone
 	case state == "failed" || state == "needs-human":
 		return groupBlocked

@@ -14,8 +14,8 @@ func (t *Tx) WaitingPlans() []Item {
 
 // setAfter makes plan wait on the plans and tasks after names: a later pass
 // starts it once every one is done (StartWaiting). It refuses a plan that
-// already runs, an unknown ID, and a wait that would close a cycle, a
-// plan's wait on its own task included.
+// already runs, an unknown ID, one that can never be done (deadEnd), and a
+// wait that would close a cycle, a plan's wait on its own task included.
 func setAfter(tx *Tx, plan *Item, after []string) error {
 	if plan.Coordinating {
 		return problem(409, "plan is already running; stop it before it waits on others")
@@ -28,6 +28,9 @@ func setAfter(tx *Tx, plan *Item, after []string) error {
 		dep, ok := tx.Item(id)
 		if !ok || dep.Kind != "plan" && dep.Kind != "task" {
 			return problem(400, "%s is not a plan or task", id)
+		}
+		if deadEnd(tx, []string{id}, nil) != "" {
+			return problem(400, "%s can never be done: its plan was cancelled", id)
 		}
 		ids = append(ids, id)
 	}
@@ -97,9 +100,15 @@ func (s Service) startWaiting(tx *Tx, plan Item) bool {
 }
 
 // whyStuck says why dep, a plan or task not yet done, will not finish
-// without the operator: it failed, was stopped, has a failed or stopped
+// without the operator: it was cancelled, failed, was stopped, has a failed or stopped
 // task, or its plan does not run and waits on nothing. It is empty while dep can still finish.
 func whyStuck(tx *Tx, dep Item) string {
+	if dep.State == StateCancelled {
+		return dep.ID + " was cancelled"
+	}
+	if plan := Root(tx, dep); plan.State == StateCancelled {
+		return fmt.Sprintf("%s's plan %s was cancelled", dep.ID, plan.ID)
+	}
 	if dep.Kind == "task" && dep.State == "failed" {
 		return dep.ID + " failed"
 	}

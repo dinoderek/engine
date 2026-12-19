@@ -47,7 +47,7 @@ func timelineOf(tx *Tx, task Item, now time.Time) Timeline {
 		}
 	}
 	SortEvents(events)
-	finished := task.State == "done" || task.State == "failed"
+	finished := Closed(task.State) || task.State == "failed"
 	phases := Phases(events, finished, deliveredAt(events, finished), now)
 	for i := range events {
 		events[i].Phase = PhaseOf(phases, events[i].At)

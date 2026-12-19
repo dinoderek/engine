@@ -59,7 +59,7 @@ The plan view offers the writes an item's state allows: the plan's at the end of
 | Action | Offered when |
 | --- | --- |
 | `approve` | the plan is in `prepare` |
-| `run` | the plan is approved, not done and not coordinating |
+| `run` | the plan is approved, not done or cancelled, and not coordinating |
 | `stop` | the plan is coordinating, or waits on others to start |
 | `task-stop` | the task is `running`, `in-review` or `needs-human`, and its attempt has started or is a refused dispatch (`control-server.md`) |
 | `move` | as `task-stop`, for a refused dispatch only |

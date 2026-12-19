@@ -20,7 +20,7 @@ The per-plan view lists unfinished prerequisites, other plans' included. A todo 
 
 A plan in plan delivery shows its mode, branch, progress, waits and validation above its tasks, and each task how far it landed and where it waits; for their meaning, load `plan-delivery.md`.
 
-Each task has one summary: done is done; failed and needs-human are blocked; an active attempt, or a running or in-review state, is in progress; an unfinished prerequisite or a held todo task, or one under the plan's open question (its read's `question`), is blocked; todo under an approved plan is ready; anything else is blocked. Coordination does not change it.
+Each task has one summary: done or cancelled is done; failed and needs-human are blocked; an active attempt, or a running or in-review state, is in progress; an unfinished prerequisite or a held todo task, or one under the plan's open question (its read's `question`), is blocked; todo under an approved plan is ready; anything else is blocked. Coordination does not change it.
 
 ## Session view
 

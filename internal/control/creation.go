@@ -34,7 +34,7 @@ func validateWork(tx *Tx, a Actor, item Item) error {
 	}
 	if item.Plan != "" {
 		parent, ok := tx.Item(item.Plan)
-		if !ok || parent.Kind != "plan" || parent.Repo != item.Repo || item.Kind != "task" || parent.State == "done" {
+		if !ok || parent.Kind != "plan" || parent.Repo != item.Repo || item.Kind != "task" || Closed(parent.State) {
 			return problem(400, "invalid parent plan")
 		}
 	}

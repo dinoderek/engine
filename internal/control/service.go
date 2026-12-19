@@ -224,6 +224,8 @@ func (s Service) apply(tx *Tx, a Actor, r Request) (Response, error) {
 		return s.completeExternal(tx, a, r)
 	case "approve", "run", "stop", "state":
 		return s.transition(tx, a, r)
+	case "cancel":
+		return s.cancel(tx, a, r)
 	case "claim":
 		return s.reserve(tx, a, r)
 	case "attempt-reconcile":
@@ -358,7 +360,7 @@ func (s Service) create(tx *Tx, a Actor, r Request) (Response, error) {
 		}
 	}
 	tx.PutItem(item)
-	if err := validateGraph(tx, item); err != nil {
+	if err := validateGraph(tx, item, nil); err != nil {
 		return Response{}, err
 	}
 	if err := acceptanceGuard(tx, Root(tx, item)); err != nil {
@@ -386,6 +388,9 @@ func (s Service) edit(tx *Tx, a Actor, r Request) (Response, error) {
 	if active(tx, old) {
 		return Response{}, problem(409, "stop the active execution before editing its card")
 	}
+	if old.State == StateCancelled {
+		return Response{}, problem(409, "%s is cancelled", old.ID)
+	}
 	item := r.Item
 	if strings.TrimSpace(item.Title) == "" {
 		return Response{}, problem(400, "title is required")
@@ -398,6 +403,7 @@ func (s Service) edit(tx *Tx, a Actor, r Request) (Response, error) {
 		}
 		old.Priority = p
 	}
+	kept := old.Depends
 	old.Title, old.Body, old.Depends, old.Requires = item.Title, item.Body, item.Depends, item.Requires
 	old.Harness, old.Tier, old.APIKeyName = item.Harness, item.Tier, item.APIKeyName
 	if err := s.checkAPIKey(old); err != nil {
@@ -411,7 +417,7 @@ func (s Service) edit(tx *Tx, a Actor, r Request) (Response, error) {
 		old.After, old.AfterNotice = nil, ""
 	}
 	tx.PutItem(old)
-	if err := validateGraph(tx, old); err != nil {
+	if err := validateGraph(tx, old, kept); err != nil {
 		return Response{}, err
 	}
 	if err := acceptanceGuard(tx, Root(tx, old)); err != nil {
@@ -457,9 +463,12 @@ func active(tx *Tx, item Item) bool {
 	return false
 }
 
-func validateGraph(tx *Tx, item Item) error {
+func validateGraph(tx *Tx, item Item, kept []string) error {
 	if item.Kind != "task" && len(item.Depends) > 0 {
 		return problem(400, "only tasks have dependencies")
+	}
+	if id := deadEnd(tx, item.Depends, kept); id != "" {
+		return problem(400, "%s can never be done: its plan was cancelled", id)
 	}
 	seen := map[string]bool{}
 	stack := slices.Clone(item.Depends)
