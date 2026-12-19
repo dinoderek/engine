@@ -29,9 +29,11 @@ ops, each printing one JSON object:
                                      runs, quota, free slots and free heavy
                                      slots, and harnesses that cannot launch
   collect --run-id <id>              a run directory and its run.json
-  archive --run-id <id> [--summary]  a run's files for the run archive, each
+  archive --run-id <id> [--summary] [--keyed]
+                                     a run's files for the run archive, each
                                      compressed, and with --summary its gate
-                                     lanes and reviewer subagents
+                                     lanes and reviewer subagents; --keyed
+                                     leaves out its pane log and transcripts
   check-work --run-id <id> --branch <name>  check retained work before conversion
   release --name <repo>-<task> [--failed | --stopped | --done [--head <sha>]]
                                      close a session's window, remove its
@@ -203,6 +205,7 @@ func dispatch(op string, args []string, d Deps, in io.Reader) (any, error) {
 	case "archive":
 		fs.StringVar(&archive.RunID, "run-id", "", "")
 		fs.BoolVar(&archive.Summary, "summary", false, "")
+		fs.BoolVar(&archive.Keyed, "keyed", false, "")
 	case "typed":
 		fs.StringVar(&req.RunID, "run-id", "", "")
 		fs.StringVar(&hash, "sha256", "", "")

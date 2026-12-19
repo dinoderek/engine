@@ -2,6 +2,7 @@ package control
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -18,6 +19,7 @@ const (
 	EventArchivePartial   = "archive-partial"
 	EventArchiveFailed    = "archive-failed"
 	EventArchiveAbandoned = "archive-abandoned"
+	EventArchiveMissing   = "archive-missing"
 	EventReviewer         = "reviewer"
 	EventRunSummary       = "run-summary"
 )
@@ -36,20 +38,21 @@ const (
 const ArchiveChunkSize = 1 << 20
 
 // ArchiveTarget is an attempt whose run to archive: its task, run and
-// host, and whether the run posts its summary, which a session that died
-// never does.
+// host, whether the run posts its summary, which a session that died never
+// does, and whether it ran on a named API key.
 type ArchiveTarget struct {
 	Attempt, Task, Run, Host string
-	Summary                  bool
+	Summary, Keyed           bool
 }
 
 // ArchiveUpload is a run's archive as its host sent it, or Failure, why it
-// could not be read. Summary are the run summary's events.
+// could not be read, or Missing, why its host has no run to send. Summary
+// are the run summary's events.
 type ArchiveUpload struct {
-	Files           []ArchiveBlob
-	Skipped, Unread []string
-	Failure         string
-	Summary         []TimelineEvent
+	Files            []ArchiveBlob
+	Skipped, Unread  []string
+	Failure, Missing string
+	Summary          []TimelineEvent
 }
 
 // ArchiveBlob is one file as its host sent it: its name, its size and
@@ -96,28 +99,43 @@ func (s Service) ArchiveTargetOf(attempt string) (ArchiveTarget, bool, error) {
 	return t, ok, err
 }
 
-// archiveTarget is ArchiveTargetOf on tx.
+// archiveTarget is ArchiveTargetOf on tx. A refused attempt has no run:
+// its window never opened.
 func archiveTarget(tx *Tx, attempt string) (ArchiveTarget, bool) {
 	at, ok := tx.Attempt(attempt)
 	item, _ := tx.Item(at.Item)
-	if !ok || item.Kind != "task" || at.RunID == "" || tx.TimelineHas(at.Item, SourceArchive, at.ID) {
+	if !ok || item.Kind != "task" || at.RunID == "" || at.Reason == EndRefused || tx.TimelineHas(at.Item, SourceArchive, at.ID) {
 		return ArchiveTarget{}, false
 	}
-	return ArchiveTarget{Attempt: at.ID, Task: at.Item, Run: at.RunID, Host: at.Host, Summary: !slices.Contains(died, at.Reason)}, true
+	return ArchiveTarget{Attempt: at.ID, Task: at.Item, Run: at.RunID, Host: at.Host, Summary: !slices.Contains(died, at.Reason),
+		Keyed: at.APIKeyName != ""}, true
 }
 
-// ArchivesDue are the runs whose archive is due by now, soonest first.
+// ArchivesDue are the runs whose archive is due by now, soonest first. A
+// due attempt with no run to archive, such as a refused one, stops being
+// due.
 func (s Service) ArchivesDue() ([]ArchiveTarget, error) {
 	var out []ArchiveTarget
+	var drop []string
 	err := s.Store.Read(context.Background(), func(tx *Tx) error {
 		for _, d := range tx.ArchiveDueBy(s.now()) {
 			if t, ok := archiveTarget(tx, d.Attempt); ok {
 				out = append(out, t)
+			} else {
+				drop = append(drop, d.Attempt)
 			}
 		}
 		return tx.Err()
 	})
-	return out, err
+	if err != nil || len(drop) == 0 {
+		return out, err
+	}
+	return out, s.write(func(tx *Tx) error {
+		for _, id := range drop {
+			tx.DeleteArchiveDue(id)
+		}
+		return nil
+	})
 }
 
 // RecordArchive records the upload of the attempt's run: each file's blob,
@@ -141,6 +159,12 @@ func (s Service) RecordArchive(attempt string, up ArchiveUpload) error {
 			return fmt.Errorf("control: unknown attempt %s", attempt)
 		}
 		now := s.now()
+		if up.Missing != "" {
+			tx.AppendTimeline(TimelineEvent{Task: at.Item, Source: SourceArchive, SourceID: at.ID + "/missing", At: now,
+				Kind: EventArchiveMissing, Detail: up.Missing, Attempt: at.ID})
+			tx.DeleteArchiveDue(at.ID)
+			return nil
+		}
 		if up.Failure != "" {
 			archiveFailed(tx, at, EventArchiveFailed, up.Failure, now)
 			return nil
@@ -223,13 +247,12 @@ func (s Service) archiveGet(tx *Tx, r Request) (Response, error) {
 	if !ok {
 		return Response{}, problem(404, "run %s has no archived file %s", r.ID, r.Body)
 	}
-	blob, err := readBlob(s.Store.ArchiveDir(), f.Hash)
+	chunk, total, err := readBlobRange(s.Store.ArchiveDir(), f.Hash, r.After, ArchiveChunkSize)
+	if errors.Is(err, errOffset) {
+		return Response{}, problem(400, "offset %d is outside the blob's %d bytes", r.After, total)
+	}
 	if err != nil {
 		return Response{}, fmt.Errorf("control: read the blob of %s/%s: %w", f.Run, f.File, err)
 	}
-	if r.After < 0 || r.After > len(blob) {
-		return Response{}, problem(400, "offset %d is outside the blob's %d bytes", r.After, len(blob))
-	}
-	end := min(r.After+ArchiveChunkSize, len(blob))
-	return Response{Blob: &ArchiveChunk{ArchiveFile: f, Offset: r.After, Total: len(blob), Gzip: blob[r.After:end]}}, nil
+	return Response{Blob: &ArchiveChunk{ArchiveFile: f, Offset: r.After, Total: total, Gzip: chunk}}, nil
 }

@@ -22,6 +22,9 @@ var subagentTools = map[string]bool{"Agent": true, "Task": true}
 // endedStatuses are a background task's statuses once it has stopped.
 var endedStatuses = map[string]bool{"completed": true, "failed": true, "killed": true, "stopped": true}
 
+// agentID is a subagent's agent ID, which names its transcript file.
+var agentID = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
+
 // notification is a task notification's task ID and status.
 var notification = regexp.MustCompile(`(?s)<task-id>([^<]+)</task-id>.*?<status>([^<]+)</status>`)
 
@@ -114,6 +117,7 @@ type contentBlock struct {
 	ToolUseID string `json:"tool_use_id"`
 	Input     struct {
 		Description string `json:"description"`
+		Prompt      string `json:"prompt"`
 	} `json:"input"`
 }
 
@@ -134,7 +138,8 @@ func (s *subagentScan) calls(rec agentRecord) {
 			continue
 		}
 		s.byCall[b.ID] = len(s.out)
-		s.out = append(s.out, harness.Subagent{ID: b.ID, Name: b.Input.Description, Started: rec.Timestamp})
+		prompt := b.Input.Prompt[:min(len(b.Input.Prompt), harness.MaxSubagentPrompt)]
+		s.out = append(s.out, harness.Subagent{ID: b.ID, Name: b.Input.Description, Prompt: prompt, Started: rec.Timestamp})
 		s.agents = append(s.agents, "")
 	}
 }
@@ -153,7 +158,7 @@ func (s *subagentScan) results(rec agentRecord) {
 			Async   bool   `json:"isAsync"`
 		}
 		_ = json.Unmarshal(rec.ToolUseResult, &res)
-		if res.AgentID != "" {
+		if agentID.MatchString(res.AgentID) {
 			s.agents[i] = res.AgentID
 			s.byAgent[res.AgentID] = i
 		}

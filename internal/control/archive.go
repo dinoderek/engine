@@ -59,6 +59,10 @@ CREATE TABLE IF NOT EXISTS archive_due (attempt TEXT PRIMARY KEY, due TEXT NOT N
 CREATE INDEX IF NOT EXISTS archive_due_at ON archive_due(due);
 `
 
+// maxBlobSize is the largest file a blob may hold: the archive op's own
+// bound on one file.
+const maxBlobSize = 64 << 20
+
 // ArchiveDirName is the archive's directory, beside the database.
 const ArchiveDirName = "archive"
 
@@ -154,12 +158,15 @@ func putBlob(dir, hash string, size int64, gz []byte) error {
 	if !hashPattern.MatchString(hash) {
 		return fmt.Errorf("blob name %q is not a SHA-256", hash)
 	}
+	if size < 0 || size > maxBlobSize {
+		return fmt.Errorf("blob %s claims %d bytes, more than %d", hash, size, maxBlobSize)
+	}
 	zr, err := gzip.NewReader(bytes.NewReader(gz))
 	if err != nil {
 		return fmt.Errorf("blob %s: %w", hash, err)
 	}
 	h := sha256.New()
-	n, err := io.Copy(h, zr)
+	n, err := io.Copy(h, io.LimitReader(zr, size+1))
 	if err != nil {
 		return fmt.Errorf("blob %s: %w", hash, err)
 	}
@@ -190,12 +197,33 @@ func putBlob(dir, hash string, size int64, gz []byte) error {
 	return os.Rename(tmp.Name(), path)
 }
 
-// readBlob is the compressed blob of hash under dir.
-func readBlob(dir, hash string) ([]byte, error) {
+// errOffset is a read from outside a blob.
+var errOffset = errors.New("offset outside the blob")
+
+// readBlobRange is at most n bytes of the compressed blob of hash under
+// dir, from offset, and the blob's size.
+func readBlobRange(dir, hash string, offset, n int) ([]byte, int, error) {
 	if !hashPattern.MatchString(hash) {
-		return nil, fmt.Errorf("blob name %q is not a SHA-256", hash)
+		return nil, 0, fmt.Errorf("blob name %q is not a SHA-256", hash)
 	}
-	return os.ReadFile(blobPath(dir, hash))
+	f, err := os.Open(blobPath(dir, hash))
+	if err != nil {
+		return nil, 0, err
+	}
+	defer func() { _ = f.Close() }()
+	info, err := f.Stat()
+	if err != nil {
+		return nil, 0, err
+	}
+	total := int(info.Size())
+	if offset < 0 || offset > total {
+		return nil, total, errOffset
+	}
+	buf := make([]byte, min(n, total-offset))
+	if _, err := f.ReadAt(buf, int64(offset)); err != nil && !errors.Is(err, io.EOF) {
+		return nil, total, err
+	}
+	return buf, total, nil
 }
 
 // copyArchive copies the archive's blobs under dir to to, linking each

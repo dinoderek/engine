@@ -17,6 +17,9 @@ func Archive(client Client, r hostops.ArchiveRequest) (hostops.Archived, error) 
 		if r.Summary {
 			args = append(args, "--summary")
 		}
+		if r.Keyed {
+			args = append(args, "--keyed")
+		}
 		var reply hostops.Archived
 		return reply, c.callOp("archive", args, &reply)
 	default:

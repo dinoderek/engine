@@ -60,7 +60,11 @@ func (c *Coordinator) archiveSweep() {
 
 // archive reads t's run on host and records it.
 func (c *Coordinator) archive(t control.ArchiveTarget, host hosts.Host) {
-	got, err := remote.Archive(c.Client(host), hostops.ArchiveRequest{RunID: t.Run, Summary: t.Summary})
+	got, err := remote.Archive(c.Client(host), hostops.ArchiveRequest{RunID: t.Run, Summary: t.Summary, Keyed: t.Keyed})
+	if hostops.IsNoRun(err) {
+		c.record(t, control.ArchiveUpload{Missing: fmt.Sprintf("host %s: %v", host.Name, err)})
+		return
+	}
 	if err != nil {
 		c.record(t, control.ArchiveUpload{Failure: fmt.Sprintf("host %s: %v", host.Name, err)})
 		return

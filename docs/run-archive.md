@@ -19,9 +19,14 @@ a run's credentials never leave its host:
   names, as `transcript/subagents/<name>`;
 - the worktree's `.test-ai-results/`, at most 200 files, under that name.
 
-A keyed run (one with an API key name) sends no `pane.log` and no
-transcript. A file over `MaxArchiveFile` (`internal/hostops/archive.go`) is
-skipped. The reply names each file skipped, and each it could not read.
+It reads only a regular file with one link, never through a symbolic link,
+and never a file that is the run's `server-token` or `pane-key`; a
+transcript must be a `.jsonl` file outside every run directory. A keyed run
+(one the server's attempt or `run.json` names an API key for, or whose
+`run.json` cannot be read) sends no `pane.log` and no transcript. The bounds
+in `internal/hostops/archive.go` skip a file too large, transcripts or
+result files past their count, and anything past the reply's total. The
+reply names each file skipped, and each it could not read.
 
 ## The run summary
 
@@ -32,11 +37,12 @@ Asked with `--summary`, the op also reads:
   seconds;
 - the reviewer subagents, from the executor's transcript, through the
   adapter's optional `SubagentReader` (`internal/harness/harness.go`): each
-  subagent whose name holds "review", with its start and return.
+  subagent whose name holds "review", or whose prompt starts it in review
+  mode, with its start and return.
 
 They become timeline events of source `run`, keyed by attempt: a `gate` span
-per lane from the run's start, a `reviewer` span per reviewer (an unreturned
-one is a point), and a `run-summary` event saying what was read and what
+per lane from the run's start, a `reviewer` span per reviewer, and a
+`run-summary` event saying what was read and what
 could not be. A session that died (ended `vanished`, `early-death` or
 `failed`) posts none, so its timeline shows a gap.
 
@@ -45,21 +51,23 @@ could not be. A session that died (ended `vanished`, `early-death` or
 Every task attempt is due for the archive from its dispatch. The coordinator
 archives a session's run on its host just before each release, with the
 summary unless it died, and each pass sweeps up to three ended attempts
-still due, such as a dead session's. A planner's runs are not archived.
+still due. A planner's runs are not archived,
+nor a refused attempt's, whose window never opened.
 
 A failed upload (host unreachable, a blob that does not match its hash) or
 a partial one (a file not read) is an `archive-failed` or `archive-partial`
 event, and the run is due again a minute later, the wait doubling to an
 hour; the tenth failure also stores `archive-abandoned`. A complete upload
-stores `archived` and ends the run's retries. A host whose engine predates
-the op fails until upgraded.
+stores `archived` and ends the run's retries. A host with no directory of
+the run stores `archive-missing` once, and is not asked again. A host whose
+engine predates the op fails until upgraded.
 
 ## Storage
 
 A blob is a file compressed with gzip, named by the SHA-256 of the file as
 it was, under `archive/` beside the database. The server checks each blob's
-hash and size before keeping it, and keeps identical content once. The
-`archive` table indexes each run's files (run, file, task, attempt, hash,
+hash and its claimed size, reading no further, and keeps identical content
+once. The `archive` table indexes each run's files (run, file, task, attempt, hash,
 size as it was, size stored, time); `archive_due` holds the due runs. A
 re-upload of the same content changes nothing; new content for a file
 replaces its row. Archives never expire. `engine serve --backup <path>`

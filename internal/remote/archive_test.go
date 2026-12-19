@@ -20,7 +20,7 @@ func TestArchiveRepliesAlikeOverSSHAndLocally(t *testing.T) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, session.PaneLog), []byte("screen\n"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, session.PermissionLog), []byte("{}\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	d := hostops.Deps{Home: home}
@@ -46,10 +46,10 @@ func TestArchiveSendsItsFlagsAndNamesAnOutdatedHost(t *testing.T) {
 		}
 		return 0, err
 	}}
-	if _, err := Archive(ssh, hostops.ArchiveRequest{RunID: "r-7-a", Summary: true}); err != nil {
+	if _, err := Archive(ssh, hostops.ArchiveRequest{RunID: "r-7-a", Summary: true, Keyed: true}); err != nil {
 		t.Fatal(err)
 	}
-	if want := ShellJoin([]string{"engine", "host", "archive", "--json", "--run-id", "r-7-a", "--summary"}); command != want {
+	if want := ShellJoin([]string{"engine", "host", "archive", "--json", "--run-id", "r-7-a", "--summary", "--keyed"}); command != want {
 		t.Errorf("command %q, want %q", command, want)
 	}
 	reply = `{` + envelope + `,"error":"unknown op \"archive\"; nothing was changed","refused":true}`

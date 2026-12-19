@@ -142,3 +142,16 @@ func TestTheSweepArchivesADeadSessionsRunOnceWithoutASummary(t *testing.T) {
 		t.Errorf("a dead session posted a summary: %v", storedEvents(t, c, task.ID))
 	}
 }
+
+func TestARunItsHostNeverHadIsToldOnceAndNotRetried(t *testing.T) {
+	c, task, fail, calls := archiveRig(t)
+	*fail = &hostops.RefusedError{Reason: hostops.NoRun + "demo-3-a4 on this host", Cause: hostops.CauseTransient}
+	now := c.Service.Now()
+	c.Service.Now = func() time.Time { return now }
+	pass(t, c)
+	now = now.Add(2 * time.Hour)
+	pass(t, c)
+	if len(*calls) != 1 || !slices.ContainsFunc(storedEvents(t, c, task), func(e string) bool { return strings.HasSuffix(e, "/missing") }) {
+		t.Fatalf("calls %+v, stored %v", *calls, storedEvents(t, c, task))
+	}
+}

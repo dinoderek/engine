@@ -244,11 +244,19 @@ func TestPutBlobRefusesABadName(t *testing.T) {
 	if err := putBlob(dir, "../x", 1, nil); err == nil {
 		t.Error("a bad name was kept")
 	}
-	if _, err := readBlob(dir, "../x"); err == nil {
+	if _, _, err := readBlobRange(dir, "../x", 0, 1); err == nil {
 		t.Error("a bad name was read")
 	}
 	if err := putBlob(dir, strings.Repeat("a", 64), 1, []byte("not gzip")); err == nil {
 		t.Error("a blob that is not gzip was kept")
+	}
+	if err := putBlob(dir, strings.Repeat("a", 64), maxBlobSize+1, nil); err == nil {
+		t.Error("a blob over the bound was checked")
+	}
+	// A blob that holds more than it claims stops being read at its claim.
+	f := blobOf(t, "bomb", strings.Repeat("0", 1<<20))
+	if err := putBlob(dir, f.SHA256, 10, f.Gzip); err == nil || !strings.Contains(err.Error(), "arrived as 11 bytes") {
+		t.Errorf("a blob longer than its claim: %v", err)
 	}
 }
 
@@ -257,4 +265,28 @@ func archivePlan(t *testing.T, s Service) (Item, Item) {
 	t.Helper()
 	repo, plan := repoPlan(t, s)
 	return repo, approve(t, s, plan)
+}
+
+func TestARefusedAttemptIsNeverArchivedAndAMissingRunIsToldOnce(t *testing.T) {
+	s := service(t)
+	repo, plan := archivePlan(t, s)
+	refused := endedAttempt(t, s, repo.ID, plan.ID, EndRefused)
+	gone := endedAttempt(t, s, repo.ID, plan.ID, EndVanished)
+	editAttempt(t, s.Store, gone.ID, func(at *Attempt) { at.APIKeyName = "team" })
+	due, err := s.ArchivesDue()
+	if err != nil || len(due) != 1 || due[0].Attempt != gone.ID || !due[0].Keyed {
+		t.Fatalf("due %+v, %v", due, err)
+	}
+	if _, ok := archiveDueOf(t, s, refused.ID); ok {
+		t.Error("a refused attempt is still due")
+	}
+	if err := s.RecordArchive(gone.ID, ArchiveUpload{Missing: "no run on host devbox"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := archiveDueOf(t, s, gone.ID); ok {
+		t.Error("a missing run is still due")
+	}
+	if got := stored(t, s.Store, gone.Item); len(got) != 1 || !strings.Contains(got[0], EventArchiveMissing) {
+		t.Errorf("events %v", got)
+	}
 }

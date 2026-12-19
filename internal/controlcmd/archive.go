@@ -128,7 +128,7 @@ func (a archiveReader) get(run, file, out string) error {
 	if err != nil {
 		return err
 	}
-	data, err := io.ReadAll(zr)
+	data, err := io.ReadAll(io.LimitReader(zr, row.Size+1))
 	if err != nil {
 		return err
 	}

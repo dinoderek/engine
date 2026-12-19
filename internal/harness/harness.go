@@ -215,11 +215,17 @@ type SubagentReader interface {
 	Subagents(transcript string) ([]Subagent, error)
 }
 
+// MaxSubagentPrompt bounds a Subagent's Prompt.
+const MaxSubagentPrompt = 4096
+
 // Subagent is one subagent a session started.
 type Subagent struct {
 	// ID is the harness's own name for the call; Name is what the session
 	// called the subagent, such as its description or task name.
 	ID, Name string
+	// Prompt is the start of what the session asked of it, when the
+	// harness records it in the clear (MaxSubagentPrompt bytes at most).
+	Prompt string
 	// Started is when the session started it, and Returned when its result
 	// reached the session, or zero while it has not.
 	Started, Returned time.Time

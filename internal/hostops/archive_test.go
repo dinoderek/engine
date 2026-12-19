@@ -5,6 +5,8 @@ import (
 	"compress/gzip"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -195,3 +197,109 @@ func TestReadSubagentsWithoutAReader(t *testing.T) {
 
 // noReader is an adapter that reads no subagents.
 type noReader struct{ harness.Adapter }
+
+// skippedHas reports whether a skipped or unread line names prefix.
+func skippedHas(a Archived, prefix string) bool {
+	for _, s := range append(append([]string{}, a.Skipped...), a.Unread...) {
+		if strings.HasPrefix(s, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+func TestArchiveNeverSendsTheRunsCredentials(t *testing.T) {
+	cases := map[string]func(t *testing.T, r archiveRig){
+		"a symbolic link": func(t *testing.T, r archiveRig) {
+			if err := os.Symlink(filepath.Join(r.dir, "server-token"), filepath.Join(r.dir, session.QuotaFile)); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"a hard link in the results": func(t *testing.T, r archiveRig) {
+			if err := os.Link(filepath.Join(r.dir, "server-token"), filepath.Join(r.d.Home, "wt", GateResults, "x.txt")); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"a transcript path naming it": func(t *testing.T, r archiveRig) {
+			write(t, filepath.Join(r.dir, session.StateFile), `{"state":"waiting","transcript":"`+filepath.Join(r.dir, "server-token")+`"}`, 0o644)
+		},
+		"a .jsonl transcript in the run directory": func(t *testing.T, r archiveRig) {
+			path := filepath.Join(r.dir, "t.jsonl")
+			write(t, path, "secret\n", 0o600)
+			write(t, filepath.Join(r.dir, session.StateFile), `{"state":"waiting","transcript":"`+path+`"}`, 0o644)
+		},
+	}
+	for name, setup := range cases {
+		t.Run(name, func(t *testing.T) {
+			r := newArchiveRig(t, "")
+			setup(t, r)
+			got, err := Archive(r.d, ArchiveRequest{RunID: "r-7-a"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, f := range got.Files {
+				data, _ := gunzip(f.Gzip)
+				if strings.Contains(string(data), "secret") {
+					t.Fatalf("archived %s holding the run's credential", f.Name)
+				}
+			}
+			if len(got.Skipped) == 0 {
+				t.Errorf("nothing said skipped: %v", names(got))
+			}
+		})
+	}
+}
+
+func TestArchiveFailsClosedOnAKeyedRun(t *testing.T) {
+	for name, req := range map[string]ArchiveRequest{"run.json unreadable": {RunID: "r-7-a"}, "keyed by the server": {RunID: "r-7-a", Keyed: true}} {
+		t.Run(name, func(t *testing.T) {
+			r := newArchiveRig(t, "")
+			if !req.Keyed {
+				write(t, filepath.Join(r.dir, session.RecordFile), "{", 0o644)
+			}
+			got, err := Archive(r.d, req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if slices.ContainsFunc(names(got), func(n string) bool { return n == session.PaneLog || strings.HasPrefix(n, "transcript/") }) {
+				t.Errorf("archived %v", names(got))
+			}
+		})
+	}
+}
+
+func TestArchiveBoundsItsReplyAndItsResults(t *testing.T) {
+	r := newArchiveRig(t, "")
+	for i := range maxResultFiles + 50 {
+		write(t, filepath.Join(r.d.Home, "wt", GateResults, fmt.Sprintf("lane-%03d.txt", i)), "x\n", 0o644)
+	}
+	got, err := Archive(r.d, ArchiveRequest{RunID: "r-7-a"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	results := slices.DeleteFunc(names(got), func(n string) bool { return !strings.HasPrefix(n, GateResults) })
+	if len(results) != maxResultFiles || len(got.Skipped) != 1 {
+		t.Errorf("%d result files, skipped %v", len(results), got.Skipped)
+	}
+	a := Archived{sent: MaxArchiveReply - 10}
+	a.add("pane.log", filepath.Join(r.dir, session.PaneLog), false)
+	if len(a.Files) != 0 || !skippedHas(a, "pane.log: not archived: the reply would pass") {
+		t.Errorf("over the reply's bound: files %v, skipped %v", names(a), a.Skipped)
+	}
+}
+
+func TestReviewersAreNamedOrPromptedInReviewMode(t *testing.T) {
+	got := reviewersOf([]harness.Subagent{{ID: "1", Name: "Scoped review"}, {ID: "2", Name: "Check", Prompt: "You are a reviewer in the build skill's `review` mode."},
+		{ID: "3", Name: "Explore the store", Prompt: "Find the store."}})
+	if len(got) != 2 || got[0].ID != "1" || got[1].ID != "2" {
+		t.Errorf("reviewers %+v", got)
+	}
+}
+
+func TestIsNoRun(t *testing.T) {
+	h := newHome(t, "mac")
+	_, err := Archive(Deps{Home: h.dir}, ArchiveRequest{RunID: "r-9-none"})
+	if !IsNoRun(err) || IsNoRun(errors.New("no run")) {
+		t.Errorf("IsNoRun(%v) is wrong", err)
+	}
+}
