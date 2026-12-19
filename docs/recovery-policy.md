@@ -1,6 +1,6 @@
 # Recovery policy
 
-> **Owns:** the `[recovery]` table of `hosts.toml`: its keys, modes, classes, actions, narrowing rules, defaults and reload; the inventory of recovery decision points, each with its class and current handling; and the recovery incident lifecycle. **Not here:** how the operator recovers by hand (`recovery.md`), the rest of `hosts.toml` (`hosts-and-sessions.md`), what each signal means (`session-signals.md`), the records' API and storage rules (`control-server.md`).
+> **Owns:** the `[recovery]` table of `hosts.toml`: its keys, modes, classes, actions, narrowing rules, defaults and reload; the inventory of recovery decision points, each with its class and current handling; the recovery incident lifecycle; and `engine recovery status`. **Not here:** how the operator recovers by hand (`recovery.md`), the rest of `hosts.toml` (`hosts-and-sessions.md`), what each signal means (`session-signals.md`), the records' API and storage rules (`control-server.md`).
 
 ## Policy
 
@@ -134,6 +134,16 @@ class and target item (else host), across its incidents and attempts, so a
 crash loop cannot reset them. A round start or an action may carry a limit,
 refused once spent. Only `incident-progress`, recorded when a success
 signal is met, resets them.
+
+## Status
+
+Operator-only `engine recovery status [--json]` shows the policy the running
+coordinator holds, not a parse of the caller's file: its revision, global
+and class modes, actions and bounds, and whether it is the last good one
+after an error, or legacy because no read was valid. Then the open incidents
+and the ten most recently closed, with rounds, actions, outcomes and the
+budgets they count against. One `recovery-status` read transaction answers
+it; no host is contacted.
 
 ## Inventory
 

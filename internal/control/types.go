@@ -361,6 +361,8 @@ type Response struct {
 	// incident as written, and its class and subject's budget.
 	Incident *Incident       `json:"incident,omitempty"`
 	Budget   *RecoveryBudget `json:"budget,omitempty"`
+	// Recovery is the recovery-status op's reply.
+	Recovery *RecoveryStatus `json:"recovery,omitempty"`
 }
 
 type receipt struct {

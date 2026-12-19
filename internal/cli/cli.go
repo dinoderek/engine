@@ -28,6 +28,8 @@ commands:
   updates, inbox            read durable task updates or operator messages
   ask, reply, ack, resolve  exchange and resolve operator questions
   merge-queue, attempt      a repository's merge queue and execution attempts
+  recovery status [--json]  the coordinator's recovery policy and the active
+                            and recent recovery incidents
   ui [--listen <addr>] [--host <name>] [--local]
                             serve the dashboard on 127.0.0.1:7332 and, unless
                             --local, the same port of this machine's Tailscale
