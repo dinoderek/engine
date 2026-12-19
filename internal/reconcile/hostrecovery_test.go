@@ -86,8 +86,16 @@ func TestTheHostTriggerSeesEachHostEventWithItsChildren(t *testing.T) {
 func TestABurstIsTheLatestRunOfDeathsEachCloseToTheLast(t *testing.T) {
 	at := func(agos ...time.Duration) []control.HostEvent {
 		var out []control.HostEvent
-		for _, ago := range agos {
-			out = append(out, control.HostEvent{At: t0.Add(-ago)})
+		for i, ago := range agos {
+			out = append(out, control.HostEvent{Item: "t" + strconv.Itoa(i), At: t0.Add(-ago)})
+		}
+		return out
+	}
+	// one is deaths of one item.
+	one := func(agos ...time.Duration) []control.HostEvent {
+		out := at(agos...)
+		for i := range out {
+			out[i].Item = "t1"
 		}
 		return out
 	}
@@ -101,6 +109,8 @@ func TestABurstIsTheLatestRunOfDeathsEachCloseToTheLast(t *testing.T) {
 		{at(2*time.Minute, 32*time.Minute, 11*time.Minute, 21*time.Minute), 3},
 		// A lone death after a burst neither ends it nor joins it.
 		{at(2*time.Minute, 45*time.Minute, 30*time.Minute, 20*time.Minute), 2},
+		// One task's crash loop is its own failure, not its host's.
+		{one(2*time.Minute, 5*time.Minute, 9*time.Minute), 0},
 	} {
 		if got := Burst(c.deaths); len(got) != c.want {
 			t.Errorf("%v: burst %v", c.deaths, got)
@@ -215,7 +225,10 @@ func TestHostDecisionsAreRecheckedAgainstTheHostAsReadNow(t *testing.T) {
 		{"another event", unread, decision(recovery.Pause, CauseLost, g), "event is over"},
 		{"lift the operator's pause", onDevbox(func(h *HostLoad) { h.Paused, h.Record.Paused = true, true }), decision(recovery.Unpause, CauseUnreachable, g), "recovery never lifts the operator's"},
 		{"lift while the event holds", onDevbox(both(unreachableSince(time.Hour), recoveryPaused(CauseUnreachable, g))), decision(recovery.Unpause, CauseUnreachable, g), "still holds"},
-		{"lift once it is over", unhealthyPaused, decision(recovery.Unpause, CauseUnreachable, g), ""},
+		{"lift while unhealthy", unhealthyPaused, decision(recovery.Unpause, CauseUnreachable, g), "only once the host is healthy"},
+		{"lift once it is over", onDevbox(recoveryPaused(CauseUnreachable, g)), decision(recovery.Unpause, CauseUnreachable, g), ""},
+		{"pause again once the operator took it over", onDevbox(both(unreachableSince(time.Hour), func(h *HostLoad) { h.Record.TakenOver = "i1" })),
+			decision(recovery.Evacuate, CauseUnreachable, g), "the operator took over incident i1's pause"},
 	} {
 		if got := (HostTrigger{}).Recheck(c.v, c.d); !strings.Contains(got, c.want) || (c.want == "") != (got == "") {
 			t.Errorf("%s: %q", c.name, got)

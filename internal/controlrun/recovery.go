@@ -374,8 +374,7 @@ func (c *Coordinator) incident(op, id, key string, in control.IncidentRequest) (
 
 // closeIncident closes inc for why, superseding an action in flight and
 // ending a running round (and, for a fleet incident, lifting recovery's
-// pause of its host), and forgets
-// what this process held for it.
+// pause of its host), and forgets what this process held for it.
 func (c *Coordinator) closeIncident(inc control.Incident, why string) {
 	if _, err := c.incident("incident-close", inc.ID, "recovery/"+inc.ID+"/close", control.IncidentRequest{Reason: clip(why)}); err != nil {
 		c.log("recovery: close %s: %v", inc.ID, err)

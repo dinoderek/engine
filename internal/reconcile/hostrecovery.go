@@ -141,9 +141,10 @@ func (v View) failuresEvent(h HostLoad) (hostEvent, bool) {
 	return e, true
 }
 
-// Burst is the latest burst of deaths, oldest first: the latest run of at
-// least FailureBurst deaths, each within FailureWindow of the one before
-// it, or none. A lone death after it neither ends nor joins it.
+// Burst is the latest burst of deaths, oldest first: the latest run of
+// deaths, each within FailureWindow of the one before it, of at least
+// FailureBurst items, or none. One item dying again is its own failure,
+// not its host's; a lone death after a burst neither ends nor joins it.
 func Burst(deaths []control.HostEvent) []control.HostEvent {
 	sorted := slices.SortedFunc(slices.Values(deaths), func(a, b control.HostEvent) int { return a.At.Compare(b.At) })
 	end := len(sorted)
@@ -151,12 +152,21 @@ func Burst(deaths []control.HostEvent) []control.HostEvent {
 		if i > 0 && sorted[i].At.Sub(sorted[i-1].At) <= FailureWindow {
 			continue
 		}
-		if end-i >= FailureBurst {
+		if items(sorted[i:end]) >= FailureBurst {
 			return sorted[i:end]
 		}
 		end = i
 	}
 	return nil
+}
+
+// items counts the distinct items of events.
+func items(events []control.HostEvent) int {
+	seen := map[string]bool{}
+	for _, e := range events {
+		seen[e.Item] = true
+	}
+	return len(seen)
 }
 
 // eventChildren are the children of host's event of cause for the events'
@@ -237,10 +247,11 @@ func (v View) holds(h HostLoad, cause, generation string) bool {
 }
 
 // Recheck refuses a decision on a host whose incident's event v no longer
-// shows; a pause of a host already paused; an evacuation off a host this
-// pass did not read, its run records included, as recovery never moves
-// work off a host blind; and an unpause of a host holding no pause of the
-// incident's, or while its event still holds.
+// shows; a pause of a host already paused, or once the operator took the
+// incident's pause over; an evacuation off a host this pass did not read,
+// its run records included, as recovery never moves work off a host
+// blind; and an unpause of a host holding no pause of the incident's, or
+// while its event still holds or the host is unhealthy.
 func (HostTrigger) Recheck(v View, d Decision) string {
 	h, ok := v.Fleet.Host(d.Host)
 	if !ok || d.Item != "" {
@@ -253,9 +264,14 @@ func (HostTrigger) Recheck(v View, d Decision) string {
 	case d.Action == recovery.Unpause && v.holds(h, d.Cause, d.Generation):
 		return fmt.Sprintf("host %s's %s event still holds", d.Host, d.Cause)
 	case d.Action == recovery.Unpause:
+		if why := v.Unhealthy(d.Host); why != "" {
+			return fmt.Sprintf("host %s is unhealthy, as %s: recovery lifts its pause only once the host is healthy", d.Host, why)
+		}
 		return ""
 	case !observed:
 		return fmt.Sprintf("host %s's %s event is over", d.Host, d.Cause)
+	case h.Record.TakenOver == d.Incident:
+		return fmt.Sprintf("the operator took over incident %s's pause of host %s: recovery does not pause it again", d.Incident, d.Host)
 	case d.Action == recovery.Pause && h.Paused:
 		return fmt.Sprintf("host %s is paused already", d.Host)
 	case d.Action == recovery.Evacuate && (h.Unreachable != "" || h.Status.RunsError != ""):

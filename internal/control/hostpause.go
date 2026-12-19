@@ -64,6 +64,9 @@ func (s Service) setPaused(tx *Tx, host string, paused, subscriptionOnly bool) H
 		}
 	}
 	if rec.Paused != paused || rec.PauseSubscriptionsOnly != scoped || rec.Recovery != nil {
+		if rec.Recovery != nil {
+			rec.TakenOver = rec.Recovery.Incident
+		}
 		rec.Paused, rec.PauseSubscriptionsOnly, rec.Recovery = paused, scoped, nil
 		rec.Changes++
 		tx.PutHost(host, rec)

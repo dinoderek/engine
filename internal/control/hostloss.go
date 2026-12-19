@@ -40,6 +40,9 @@ type HostRecord struct {
 	// incident: only recovery lifts it, and the operator's pause, resume or
 	// move takes it over (host_recovery.go).
 	Recovery *RecoveryPause `json:"recovery_pause,omitempty"`
+	// TakenOver is the incident whose pause the operator last took over:
+	// recovery does not pause the host again for it.
+	TakenOver string `json:"recovery_taken_over,omitempty"`
 	// LostAt is the host's latest host-wide loss, and Lost the attempts it
 	// took (SawTmux). Deaths are its sessions' recent crashes and early
 	// deaths, newest last (noteDeath).

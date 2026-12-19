@@ -112,8 +112,14 @@ func TestRecoveryNeverTakesOrLiftsTheOperatorsPause(t *testing.T) {
 	pause(t, s, "resume", "devbox", "r")
 	call(t, s, coordinator, recoveryPause("recovery-pause", "devbox", i1, "k5"))
 	pause(t, s, "resume", "devbox", "r2")
-	if rec := hostRecord(t, s, "devbox"); rec.Paused || rec.Recovery != nil {
+	if rec := hostRecord(t, s, "devbox"); rec.Paused || rec.Recovery != nil || rec.TakenOver != i1 {
 		t.Fatalf("after the operator's resume: %+v", rec)
+	}
+	// Recovery does not pause it again for that incident, only for another.
+	reject(t, s, coordinator, recoveryPause("recovery-pause", "devbox", i1, "k6"), 409)
+	call(t, s, coordinator, recoveryPause("recovery-pause", "devbox", fleetIncident(t, s, "devbox", "2"), "k7"))
+	if !hostRecord(t, s, "devbox").Paused {
+		t.Fatal("another incident could not pause the host")
 	}
 }
 
