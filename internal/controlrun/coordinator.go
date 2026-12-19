@@ -90,7 +90,6 @@ func (c *Coordinator) Pass(ctx context.Context) error {
 		return err
 	}
 	err := c.reconcilePass(ctx)
-	c.reviewAudits()
 	c.endPass(err)
 	return err
 }

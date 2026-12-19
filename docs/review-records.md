@@ -98,5 +98,5 @@ excluding inherited target history. Squashes use the PR's original commits.
 The delivery-time attestation covers optional fixes, refreshes and commits
 with later scoped approvals. Uncovered commits, absent reviews and absent
 approval each flag the audit. The coordinator records the result on the
-timeline and retries failures with backoff after delivery. Requests still
+timeline and retries failures with backoff in a separate worker. Requests still
 trust the executor's verdict.
