@@ -86,6 +86,7 @@ func runKey(home, stdin string, args ...string) (int, string) {
 }
 
 func TestKeyProvisionStoresTheLoginPrivately(t *testing.T) {
+	t.Parallel()
 	home, log := keyHome(t)
 	code, printed := runKey(home, "sk-cli-secret", "provision", "codex-openai", "--stdin")
 	keyHome := filepath.Join(home, ".local/share/engine/codex-keys/codex-openai")
@@ -130,6 +131,7 @@ func checkKeyOnlyIn(t *testing.T, root, login, key string) {
 }
 
 func TestKeyRotationThatFailsKeepsTheLogin(t *testing.T) {
+	t.Parallel()
 	home, log := keyHome(t)
 	if code, printed := runKey(home, "sk-first", "provision", "codex-openai", "--stdin"); code != 0 {
 		t.Fatalf("exit %d: %q", code, printed)
@@ -163,6 +165,7 @@ func TestKeyRotationThatFailsKeepsTheLogin(t *testing.T) {
 }
 
 func TestKeyRefusesAnUndeclaredKey(t *testing.T) {
+	t.Parallel()
 	home, log := keyHome(t)
 	code, printed := runKey(home, "sk-x", "provision", "other", "--stdin")
 	if code != 1 || printed != "engine key provision: api key \"other\" is not declared under [api_keys] in hosts.toml\n" {

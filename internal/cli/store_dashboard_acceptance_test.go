@@ -110,6 +110,7 @@ func (l *commandLog) recorded() ([]control.Request, int) {
 // at most three calls, all in flight at once, and the thread's call reads
 // only the updates after its cursor.
 func TestADashboardRefreshOfTheMigratedServerMakesThreeCalls(t *testing.T) {
+	t.Parallel()
 	db := fixtureDatabase(t, filepath.Join(t.TempDir(), "control.db"))
 	p := startServer(t, serverHome(t), db)
 	log := &commandLog{upstream: p.url(), client: p.client}

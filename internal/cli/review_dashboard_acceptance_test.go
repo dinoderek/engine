@@ -15,6 +15,7 @@ import (
 )
 
 func TestReviewDashboardInBrowser(t *testing.T) {
+	t.Parallel()
 	path, ok := findBrowser()
 	if !ok {
 		t.Skip("no Chromium-family browser is installed")

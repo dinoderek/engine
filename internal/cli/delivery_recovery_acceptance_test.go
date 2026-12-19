@@ -17,6 +17,7 @@ import (
 // host, and a conflicting refresh needs a fresh review; converting an
 // active plan is refused. None of them merges anything.
 func TestIntegrationNegativePathsMergeNothing(t *testing.T) {
+	t.Parallel()
 	sc := newScenario(t)
 	ops := sc.observeHosts()
 	sc.passes(2)

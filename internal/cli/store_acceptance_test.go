@@ -224,6 +224,7 @@ func (p *serverProcess) raw(t *testing.T, r control.Request) []byte {
 // the version 6 server answered, slimmed snapshots, reads beside a held
 // write, writes and their receipts, retention, backup and the refusals.
 func TestTheServerMigratesAVersion6DatabaseAndServesIt(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	db := fixtureDatabase(t, filepath.Join(dir, "control.db"))
 	records := scalar[int](t, db, "SELECT count(*) FROM records")

@@ -18,6 +18,7 @@ import (
 // proves one of the dashboard's objectives through the page's own routes;
 // they run in order, because later ones change the world.
 func TestDashboardAcceptance(t *testing.T) {
+	t.Parallel()
 	s := newControlStack(t, "devbox", "mac")
 	w := seedWorld(t, s)
 	for name, h := range s.hosts {

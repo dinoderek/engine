@@ -49,6 +49,7 @@ type ledgerView struct {
 // selected rows and row heights (ui_views_style_test.go). The unit checks
 // of the stylesheet live in internal/ui.
 func TestLedgerDashboardInBrowser(t *testing.T) {
+	t.Parallel()
 	path, ok := findBrowser()
 	if !ok {
 		t.Skip("no Chromium-family browser is installed")

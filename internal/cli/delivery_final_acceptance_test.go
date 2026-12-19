@@ -13,6 +13,7 @@ import (
 // the turn with the red evidence, repairs the tip as its own candidate and
 // delivers it in one merge; nothing delivers it twice.
 func TestAFailedFullGateIsRepairedAndDeliveredOnce(t *testing.T) {
+	t.Parallel()
 	sc := newScenario(t)
 	sc.bug = true
 	sc.integrateTasks()
@@ -63,6 +64,7 @@ func TestAFailedFullGateIsRepairedAndDeliveredOnce(t *testing.T) {
 // acceptance task back to repair; a PR whose head moved past the tip gets
 // a merge turn. The bound PR then merges once.
 func TestAFinalPRMergesOnlyBoundToThePlansGatedTip(t *testing.T) {
+	t.Parallel()
 	sc := newScenario(t)
 	sc.integrateTasks()
 	sc.passes(2)

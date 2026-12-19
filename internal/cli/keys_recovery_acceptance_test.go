@@ -13,6 +13,7 @@ import (
 )
 
 func TestNamedKeyUnavailableHostsLeaveTaskWaitingWithoutAWindow(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, reason string
 		change       func(*keyedFleet)
@@ -52,6 +53,7 @@ func TestNamedKeyUnavailableHostsLeaveTaskWaitingWithoutAWindow(t *testing.T) {
 }
 
 func TestNamedKeyRefusalRetryReplayStopAndMove(t *testing.T) {
+	t.Parallel()
 	f := newKeyedFleet(t)
 	devbox, mac := f.hosts["devbox"], f.hosts["mac"]
 	f.provision("devbox", firstFleetKey, "enrolled", 0)

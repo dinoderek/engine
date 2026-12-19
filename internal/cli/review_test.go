@@ -15,6 +15,7 @@ import (
 // its round, and the operator reads a task's rounds, metrics, timeline and
 // exports.
 func TestReviewCommandLine(t *testing.T) {
+	t.Parallel()
 	store, err := control.Open(filepath.Join(t.TempDir(), "db"))
 	if err != nil {
 		t.Fatal(err)

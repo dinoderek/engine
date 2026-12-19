@@ -23,6 +23,7 @@ import (
 // the same numbers for the same records: a task through three rounds and a
 // task merged with no review.
 func TestTheCLIAndTheDashboardShowTheSameNumbersForTheSameRecords(t *testing.T) {
+	t.Parallel()
 	path, ok := findBrowser()
 	if !ok {
 		t.Skip("no Chromium-family browser is installed")

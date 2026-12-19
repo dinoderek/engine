@@ -48,6 +48,7 @@ func (f *opsFleet) metrics() control.ReviewMetrics {
 // closed; the moved task keeps the round its first host's session
 // submitted, both sessions and both runs' archives.
 func TestRecordsChangeNothingOnResubmissionAndSurviveAMoveAPlansCompletionAndARestart(t *testing.T) {
+	t.Parallel()
 	f := newOpsFleet(t, "mac", "box")
 	flag := f.task("Add a flag")
 	docs := f.task("Document the flag", flag.ID)

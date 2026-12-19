@@ -58,6 +58,7 @@ type phone struct {
 // and one-tap answers, the dashboard on the tailnet with its writes guarded,
 // the inbox at a phone's size, and plan and task control with confirmations.
 func TestOperateEngineFromAPhone(t *testing.T) {
+	t.Parallel()
 	path, ok := findBrowser()
 	if !ok {
 		t.Skip("no Chromium-family browser is installed")
@@ -224,6 +225,21 @@ func (p *phone) skillsOfferChoices() {
 	}
 }
 
+// recorded reports whether the Telegram loop has stored the message it sent
+// for update.
+func (p *phone) recorded(update int) bool {
+	rows, _, _, err := p.s.service.Store.TelegramState()
+	if err != nil {
+		p.t.Fatal(err)
+	}
+	for _, d := range rows {
+		if d.Update == update && d.Message != 0 {
+			return true
+		}
+	}
+	return false
+}
+
 // eventually polls cond against a deadline: the Telegram loop and the page
 // act on their own schedules.
 func eventually(t *testing.T, what string, cond func() bool) {
@@ -294,6 +310,9 @@ func (p *phone) telegramAlerts() {
 
 	// A restart neither resends nor skips: the server reopens its store, and
 	// the question asked before the new loop starts is the only send after it.
+	// The loop stops once it has recorded both sends, as a server that
+	// stops cleanly has.
+	eventually(t, "both sends recorded", func() bool { return p.recorded(p.first) && p.recorded(p.message) })
 	p.stopFirstLoop()
 	p.s.stop()
 	p.s.start()
