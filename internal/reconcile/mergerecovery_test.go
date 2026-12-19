@@ -62,8 +62,10 @@ func TestARecoveredGiveUpHoldsTheEntryInPlace(t *testing.T) {
 // so the next entry becomes head.
 func TestARecoveredRefreshIsMarkedOnceAndYields(t *testing.T) {
 	late := recovered(turned(queued(2, 2, control.QueueCheck), TurnWait))
+	late.Reason = "the branch is behind its base"
 	acts := DecideQueue(QueueView{Now: t0, Entries: []QueueItem{late, queued(3, 3, control.QueueWaiting)}})
-	if got := shows(acts); got != "queue t2 refresh" || acts[0].Step.To.Overdue != CauseRefresh || !strings.Contains(acts[0].Step.To.Reason, "not refreshed") {
+	if got := shows(acts); got != "queue t2 refresh" || acts[0].Step.To.Overdue != CauseRefresh || !strings.Contains(acts[0].Step.To.Reason, "not refreshed") ||
+		!strings.HasPrefix(acts[0].Step.To.Reason, late.Reason) {
 		t.Fatalf("got %q %+v", got, acts)
 	}
 	late.QueueEntry = *acts[0].Step.To
@@ -181,12 +183,24 @@ func TestMergeTriggerVerifiesOnlyAMergeOrANewHead(t *testing.T) {
 }
 
 func TestMergeTriggerRechecksTheTaskIsStillHeld(t *testing.T) {
-	d := Decision{Item: "t7", Action: recovery.Wake}
+	d := Decision{Item: "t7", Cause: CauseChecks, Action: recovery.Wake}
 	if why := (MergeTrigger{}).Recheck(overdueView(CauseChecks), d); why != "" {
 		t.Fatalf("refused a held task: %s", why)
 	}
-	if why := (MergeTrigger{}).Recheck(overdueView(""), d); !strings.Contains(why, "no longer overdue") {
-		t.Fatalf("recheck %q", why)
+	// Held for another cause meanwhile, the decision is about the wrong one.
+	for _, v := range []View{overdueView(""), overdueView(CauseHost)} {
+		if why := (MergeTrigger{}).Recheck(v, d); !strings.Contains(why, "no longer held for checks-pending") {
+			t.Fatalf("recheck %q", why)
+		}
+	}
+	turn := overdueView("")
+	turn.Tasks[0].FinalTurn = &control.FinalTurn{Task: "t7", Attempt: "a7", Deadline: t0.Add(-time.Minute)}
+	d.Cause = CauseFinalTurn
+	if why := (MergeTrigger{}).Recheck(turn, d); why != "" {
+		t.Fatalf("refused a held turn: %s", why)
+	}
+	if why := (MergeTrigger{}).Recheck(overdueView(CauseChecks), d); why == "" {
+		t.Fatal("a turn decision passed without a turn")
 	}
 	if why := (MergeTrigger{}).Recheck(overdueView(""), Decision{Host: "devbox", Action: recovery.Wait}); why != "" {
 		t.Fatalf("a host decision: %q", why)

@@ -179,10 +179,14 @@ func (MergeTrigger) Recheck(v View, d Decision) string {
 	if d.Item == "" || !ok {
 		return ""
 	}
-	_, entry := overdueEntry(t)
-	_, turn := overdueTurn(v.Now, t)
-	if !entry && !turn {
-		return fmt.Sprintf("%s's merge request or finalisation turn is no longer overdue", t.ID)
+	held := false
+	if d.Cause == CauseFinalTurn {
+		_, held = overdueTurn(v.Now, t)
+	} else if o, ok := overdueEntry(t); ok {
+		held = o.Cause == d.Cause
+	}
+	if !held {
+		return fmt.Sprintf("%s is no longer held for %s", t.ID, d.Cause)
 	}
 	return ""
 }

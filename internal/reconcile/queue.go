@@ -3,6 +3,7 @@ package reconcile
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/dinoderek/engine/internal/control"
@@ -188,6 +189,15 @@ func (q QueueItem) recovers(cause string) bool { return slices.Contains(q.Recove
 func hold(q QueueItem, to control.QueueEntry, cause, why string) []Action {
 	if !q.recovers(cause) {
 		return []Action{giveUp(q, why, mergeFix(cause))}
+	}
+	// A refresh has no new reading: GitHub's merge-turn reason, behind or
+	// in conflict, stays its evidence.
+	switch {
+	case cause != CauseRefresh || to.Reason == "":
+	case strings.HasSuffix(to.Reason, why):
+		why = to.Reason
+	default:
+		why = to.Reason + "; " + why
 	}
 	to.Overdue, to.Reason = cause, why
 	if to == q.QueueEntry {
