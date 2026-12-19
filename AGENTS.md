@@ -54,7 +54,7 @@
 | changes the `[recovery]` policy, the recovery loop, a recovery class, its incidents or budgets, or `engine recovery status` | `docs/recovery-policy.md`; for what a class does, `docs/recovery-classes.md` (cleanup: `docs/recovery-cleanup.md`; death: `docs/recovery-deaths.md`); for decision points and legacy handling, `docs/recovery-inventory.md`; for a diagnosis, `docs/recovery-diagnosis.md` |
 | changes gate timings or `./dev timings` | `docs/gate-timings.md` |
 | changes review records or `engine review` | `docs/review-records.md`; for metrics or exports, `docs/review-metrics.md` |
-| changes the task timeline, events, phases, GitHub fetch or run archive | `docs/task-timeline.md`; archive `docs/run-archive.md` |
+| changes the task timeline, events, phases, GitHub fetch or archive | `docs/task-timeline.md`; archive `docs/run-archive.md` |
 | changes a failure's response, the recovery commands, a planned reboot or an upgrade's runbook | `docs/recovery.md` |
 | changes how the coordinator reads a session's liveness, stalls, early deaths or limit recovery | `docs/session-signals.md` |
 | changes Telegram alerts, callbacks, bot setup or the server watcher | `docs/telegram.md` |
