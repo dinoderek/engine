@@ -91,7 +91,7 @@ func TestChangeBase(t *testing.T) {
 	if out, err := repo.Exec(e.Root, "git", "remote", "remove", "origin"); err != nil {
 		t.Fatal(out)
 	}
-	if _, _, err := e.changeBase(""); err == nil || !strings.Contains(err.Error(), "pass -base") {
+	if _, _, err := e.changeBase(""); err == nil || !strings.Contains(err.Error(), "set DEV_UNIT_BASE=<commit> or pass -base") {
 		t.Errorf("no origin: %v", err)
 	}
 }

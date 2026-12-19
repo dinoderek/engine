@@ -63,14 +63,14 @@ func (e Env) defaultBranch() (string, error) {
 	}
 	out, err := e.Run(e.Root, "git", "ls-remote", "--symref", "origin", "HEAD")
 	if err != nil {
-		return "", fmt.Errorf("cannot find origin's default branch, so pass -base <commit>: %w", err)
+		return "", fmt.Errorf("cannot find origin's default branch, so set DEV_UNIT_BASE=<commit> or pass -base <commit>: %w", err)
 	}
 	for _, line := range strings.Split(out, "\n") {
 		if ref, ok := strings.CutPrefix(line, "ref: refs/heads/"); ok {
 			return "origin/" + strings.Fields(ref)[0], nil
 		}
 	}
-	return "", fmt.Errorf("origin named no default branch, so pass -base <commit>")
+	return "", fmt.Errorf("origin named no default branch, so set DEV_UNIT_BASE=<commit> or pass -base <commit>")
 }
 
 // changedLines lists the Go lines added or edited since base, in the working
