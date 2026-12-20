@@ -9,7 +9,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/dinoderek/engine/internal/control"
 	"github.com/dinoderek/engine/internal/gate"
@@ -80,21 +79,26 @@ func TestRecordKeepsWhatTheServerDidNotTakeAndSendsItNextTime(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
 		name  string
-		setup func(*recordRig)
+		first func(*recordRig) (int, string, string)
 	}{
-		{"5xx", func(g *recordRig) { g.reply = replyStatus(http.StatusServiceUnavailable) }},
-		{"timeout", func(g *recordRig) {
-			g.env.SubmitLimit = 50 * time.Millisecond
-			g.reply = func(_ http.ResponseWriter, r *http.Request) { <-r.Context().Done() }
+		{"5xx", func(g *recordRig) (int, string, string) {
+			g.reply = replyStatus(http.StatusServiceUnavailable)
+			return g.record()
 		}},
-		{"refused", func(g *recordRig) { g.vars["ENGINE_SERVER_URL"] = closedURL(t) }},
+		{"timeout", func(g *recordRig) (int, string, string) {
+			g.reply = func(_ http.ResponseWriter, r *http.Request) { <-r.Context().Done() }
+			return g.recordWithTimeouts()
+		}},
+		{"refused", func(g *recordRig) (int, string, string) {
+			g.vars["ENGINE_SERVER_URL"] = closedURL(g.t)
+			return g.record()
+		}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			g := newRecordRig(t, adopted())
 			good := g.vars["ENGINE_SERVER_URL"]
-			c.setup(g)
-			code, out, errOut := g.record()
+			code, out, errOut := c.first(g)
 			kept := g.unsent()
 			if code != 0 || out != "" || len(kept) != 1 || !strings.Contains(errOut, "engine gate record: the server did not take run "+kept[0]+", kept in ") {
 				t.Fatalf("exit %d, stdout %q, stderr %q, kept %v", code, out, errOut, kept)

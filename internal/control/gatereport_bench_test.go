@@ -46,26 +46,21 @@ func benchGateRecord(i, n int) gate.Record {
 	return rec
 }
 
-// putBenchGateRuns writes a benchmark database's gate runs, the older
-// half sealed, as a coordinator pass leaves them.
-func putBenchGateRuns(tx *Tx, z fixtureSize) {
-	items, tasks := benchItems(z)
-	n := benchGateRuns(z)
-	for i := range n {
-		rec := benchGateRecord(i, n)
-		rec.Run.Branch = "trunk"
-		rec.Lanes[1].Level = gate.LevelCoverage
-		rec.Coverage = []gate.Coverage{{Lane: "unit", Scope: gate.ScopeTotal, Unit: gate.UnitStatements, Covered: i, Total: n}}
-		run := StoredGateRun{Run: rec.Run, RepoID: "r1", Arrival: ArrivalSubmitted, Stored: benchAt}
-		if i == n-1 {
-			run.Task = items[tasks[len(tasks)-1]].ID
-			run.Run.Branch = "feature"
-		}
-		tx.PutGateRun(run, rec, benchAt.Add(gateRowRetention))
-		if i < n/2 {
-			run.Sealed, run.Load, run.Judgement = benchAt, &gate.Load{}, &gate.Judgement{Baseline: min(i, 20)}
-			tx.UpdateGateRun(run)
-		}
+// putBenchGateRun writes run i, sealing the older half as a coordinator pass does.
+func putBenchGateRun(tx *Tx, i, n int, lastTask string) {
+	rec := benchGateRecord(i, n)
+	rec.Run.Branch = "trunk"
+	rec.Lanes[1].Level = gate.LevelCoverage
+	rec.Coverage = []gate.Coverage{{Lane: "unit", Scope: gate.ScopeTotal, Unit: gate.UnitStatements, Covered: i, Total: n}}
+	run := StoredGateRun{Run: rec.Run, RepoID: "r1", Arrival: ArrivalSubmitted, Stored: benchAt}
+	if i == n-1 {
+		run.Task = lastTask
+		run.Run.Branch = "feature"
+	}
+	tx.PutGateRun(run, rec, benchAt.Add(gateRowRetention))
+	if i < n/2 {
+		run.Sealed, run.Load, run.Judgement = benchAt, &gate.Load{}, &gate.Judgement{Baseline: min(i, 20)}
+		tx.UpdateGateRun(run)
 	}
 }
 
