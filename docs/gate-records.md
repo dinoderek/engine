@@ -191,9 +191,9 @@ own row carries, engine's defaults (`gate.Defaults`) filling the rest.
 - **Baseline runs:** the newest `history_runs` quiet, passing runs of its
   repository and host that started before it, with the same lane set and,
   in each of those lanes with package rows, the same packages: a narrowed
-  run is compared only with runs of its packages. `lanes` counts only those
-  lanes: the lane set keeps only them, and the run's seconds become its
-  longest counted lane's.
+  run, or one after packages are added or removed, has its own baseline.
+  `lanes` counts only those lanes: the lane set keeps only them, and the
+  run's seconds become its longest counted lane's.
 - **Drift,** of a quiet, passing run only: the run, a counted lane or its
   packages whose seconds, or its baseline's median, are at least 2 seconds;
   measured by enough baseline runs; moved by `drift_percent` or more,

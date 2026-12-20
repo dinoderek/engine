@@ -3,7 +3,9 @@ package gatecmd
 import (
 	"net"
 	"net/http"
+	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -55,7 +57,7 @@ func TestRecordPrintsTheReferenceVerdictAndDrift(t *testing.T) {
 				t.Errorf("stdout %q, want %q", out, want)
 			}
 			if !strings.HasPrefix(run.Run, "20261219T201500Z-") || run.Repo != "owner/demo" || run.Host != "mac" || run.Commit != "c27abec" ||
-				run.Branch != "feat/x" || !run.Dirty || run.Load1 != 64 || len(run.Top) == 0 || run.Top[0].Command != "go test" || run.Writer != "test" {
+				run.Branch != "feat/x" || !run.Dirty || run.Load1 != 64 || run.CPUs != runtime.NumCPU() || len(run.Top) == 0 || run.Top[0].Command != "go test" || run.Writer != "test" {
 				t.Errorf("the run row %+v", run)
 			}
 			if lanes := sent[0].Lanes; len(lanes) != 2 || lanes[1].Level != gate.LevelTests || len(sent[0].Tests) != 1 {
@@ -253,5 +255,26 @@ func TestRecordWithNoDataDirectory(t *testing.T) {
 	if code != 0 || out != "" || !strings.Contains(errOut, "no engine data directory to keep unsent records in") ||
 		!strings.Contains(errOut, "and it cannot be kept: Bad Gateway") {
 		t.Errorf("exit %d, stdout %q, stderr %q", code, out, errOut)
+	}
+}
+
+// A load probe that fails leaves the run row with no end sample: no CPU
+// count, load or processes, which the judge reads as no end sample.
+func TestRecordWithAFailedLoadProbeCarriesNoEndSample(t *testing.T) {
+	t.Parallel()
+	g := newRecordRig(t, adopted())
+	g.env.Run = func(name string, args ...string) (string, error) {
+		if name == "cat" || name == "sysctl" {
+			return "", os.ErrPermission
+		}
+		return fakeRun(name, args...)
+	}
+	code, _, errOut := g.record()
+	sent := g.submitted()
+	if code != 0 || errOut != "" || len(sent) != 1 {
+		t.Fatalf("exit %d, stderr %q, %d records sent", code, errOut, len(sent))
+	}
+	if run := sent[0].Run; run.CPUs != 0 || run.Load1 != 0 || len(run.Top) != 0 {
+		t.Errorf("the run row claims an end sample: cpus %d, load1 %v, top %v", run.CPUs, run.Load1, run.Top)
 	}
 }

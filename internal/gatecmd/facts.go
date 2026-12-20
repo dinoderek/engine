@@ -48,7 +48,8 @@ func (r *recorder) build() (gate.Record, bool) {
 }
 
 // facts are what the record command knows of the run that started at
-// started: its ID, repo, host, commit, branch, and the host's load now.
+// started: its ID, repo, host, commit, branch, and the host's load now. A
+// failed load probe leaves the end sample out: load1, cpus and top zero.
 func (r *recorder) facts(started time.Time) (gate.Run, error) {
 	remote, err := r.git("remote", "get-url", "origin")
 	if err != nil {
@@ -59,7 +60,7 @@ func (r *recorder) facts(started time.Time) (gate.Run, error) {
 		return gate.Run{}, fmt.Errorf("origin %q names no owner/repo", remote)
 	}
 	host := r.hostName()
-	run := gate.Run{Run: gatewrite.RunID(started, host, r.root), Repo: repo, Host: host, OS: runtime.GOOS, CPUs: runtime.NumCPU(), Writer: r.env.Writer}
+	run := gate.Run{Run: gatewrite.RunID(started, host, r.root), Repo: repo, Host: host, OS: runtime.GOOS, Writer: r.env.Writer}
 	run.Commit, _ = r.git("rev-parse", "HEAD")
 	if branch, err := r.git("rev-parse", "--abbrev-ref", "HEAD"); err == nil && branch != "HEAD" {
 		run.Branch = branch

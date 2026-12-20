@@ -43,6 +43,7 @@ func gateNames(a Archived) []string {
 // before a later run of that worktree spawned; never another worktree's or
 // another attempt's.
 func TestArchiveReturnsOnlyItsOwnUnsentGateRecords(t *testing.T) {
+	t.Parallel()
 	r := newArchiveRig(t, "")
 	data := t.TempDir()
 	r.d.Getenv = func(k string) string { return map[string]string{"XDG_DATA_HOME": data}[k] }
@@ -73,6 +74,7 @@ func TestArchiveReturnsOnlyItsOwnUnsentGateRecords(t *testing.T) {
 // The archive takes at most maxResultFiles unsent records, newest first,
 // and never a symbolic link, and names what it left.
 func TestArchiveBoundsItsUnsentGateRecords(t *testing.T) {
+	t.Parallel()
 	r := newArchiveRig(t, "")
 	wt := filepath.Join(r.d.Home, "wt")
 	var runs []string
