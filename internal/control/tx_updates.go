@@ -67,6 +67,9 @@ func (t *Tx) AppendUpdate(a Actor, r Request, kind, body string, now time.Time) 
 	if item, ok := t.Item(r.ID); ok {
 		u.Snapshot = slim(item)
 	}
+	if r.PinReason != "" {
+		u.Pin = &PinDecision{Harness: r.Item.Harness, Reason: r.PinReason}
+	}
 	t.PutUpdate(u)
 	t.githubDue(u)
 	return u

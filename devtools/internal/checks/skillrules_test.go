@@ -78,6 +78,8 @@ var skillRules = []skillRule{
 	{planRef, "write the cards (`cards.md`, \"Breakdown\"), and tell the operator it is ready to approve."},
 	{planRef, "The operator approves this split."},
 	{cardsRef, "`## Tasks` opens with the repo's **task floor**"},
+	{serverRef, "Leave new plans and tasks unpinned for automatic placement."},
+	{serverRef, "An operator changing a pin supplies `--harness` and `--pin-reason`."},
 }
 
 func squash(s string) string { return strings.Join(strings.Fields(s), " ") }

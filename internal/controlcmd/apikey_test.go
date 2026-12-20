@@ -81,7 +81,7 @@ func keyedPlan(t *testing.T, e Env) (string, string) {
 func TestCLITaskSelectsChangesAndClearsAnAPIKey(t *testing.T) {
 	e := keyedEnvironment(t, keyedHostsTOML)
 	repo, plan := keyedPlan(t, e)
-	task := command(t, e, "task", "create", "--repo", repo, "--plan", plan, "--title", "Keyed", "--body", "x", "--harness", "codex", "--api-key-name", "codex-openai").Item
+	task := command(t, e, "task", "create", "--repo", repo, "--plan", plan, "--title", "Keyed", "--body", "x", "--harness", "codex", "--pin-reason", "Operator selected the test harness", "--api-key-name", "codex-openai").Item
 	if task.APIKeyName != "codex-openai" || task.Harness != "codex" {
 		t.Fatalf("created %+v", task)
 	}
@@ -94,7 +94,7 @@ func TestCLITaskSelectsChangesAndClearsAnAPIKey(t *testing.T) {
 	if got := command(t, e, "ps").Items; len(got) != 1 || got[0].APIKeyName != "codex-openai" {
 		t.Fatalf("ps %+v", got)
 	}
-	// An edit without the flag clears it, as it does --harness.
+	// Editing the key preserves the explicit harness pin.
 	task = command(t, e, "task", "edit", task.ID, "--version", "1", "--title", "Keyed", "--harness", "codex").Item
 	if task.APIKeyName != "" || task.Harness != "codex" || task.Version != 2 {
 		t.Fatalf("cleared %+v", task)
@@ -149,9 +149,14 @@ func TestCLIRefusesAKeyTheConfigCannotServe(t *testing.T) {
 func TestCLIUnkeyedTasksAreUnchanged(t *testing.T) {
 	e := keyedEnvironment(t, "")
 	repo, plan := keyedPlan(t, e)
-	task := command(t, e, "task", "create", "--repo", repo, "--plan", plan, "--title", "Plain", "--body", "x", "--harness", "codex").Item
-	task = command(t, e, "task", "edit", task.ID, "--version", "1", "--title", "Plain", "--tier", "light").Item
-	if task.APIKeyName != "" || task.Harness != "" || task.Tier != "light" {
+	task := command(t, e, "task", "create", "--repo", repo, "--plan", plan, "--title", "Plain", "--body", "x",
+		"--harness", "codex", "--pin-reason", "Operator selected the test harness").Item
+	edit := []string{"task", "edit", task.ID, "--version", "1", "--title", "Plain", "--tier", "light"}
+	if msg := failing(t, e, edit...); !strings.Contains(msg, "--pin-reason") {
+		t.Fatalf("clearing without a reason: %s", msg)
+	}
+	task = command(t, e, append(edit, "--pin-reason", "Return to automatic placement")...).Item
+	if task.APIKeyName != "" || task.Harness != "" || task.PinReason != "" || task.Tier != "light" {
 		t.Fatalf("edited %+v", task)
 	}
 	e.Out.(*bytes.Buffer).Reset()
@@ -191,7 +196,7 @@ func TestServeRefusesAKeyForAHarnessThatCannotRunOnOne(t *testing.T) {
 func TestCLITaskAndAttemptReadsShowTheRecordedKeyAndHost(t *testing.T) {
 	e := keyedEnvironment(t, keyedHostsTOML)
 	repo, plan := keyedPlan(t, e)
-	task := command(t, e, "task", "create", "--repo", repo, "--plan", plan, "--title", "Keyed", "--harness", "codex", "--api-key-name", "codex-openai").Item
+	task := command(t, e, "task", "create", "--repo", repo, "--plan", plan, "--title", "Keyed", "--harness", "codex", "--pin-reason", "Operator selected the test harness", "--api-key-name", "codex-openai").Item
 	command(t, e, "plan", "approve", plan, "--version", "1")
 	out, err := e.Client.Call(context.Background(), control.Request{
 		Op: "claim", ID: task.ID, Key: "claim", Body: "devbox", State: "codex",

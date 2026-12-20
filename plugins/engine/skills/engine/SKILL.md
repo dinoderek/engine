@@ -44,6 +44,11 @@ skill's `review` mode.
    the key when retrying an uncertain delivery.
 5. **GitHub is the host's `gh`,** with its configured sign-in.
 
+## Backend selection
+
+Leave plans and tasks unpinned for automatic placement. For an
+operator-directed pin, load [Cards](references/cards.md).
+
 ## Tiers
 
 Cards name a tier, never a model: `deep`, `standard` or `light`. Host config

@@ -166,6 +166,7 @@ func parseCommand(args []string, e Env) (control.Request, error) {
 	fs.StringVar(&r.Item.Slug, "slug", "", "")
 	fs.StringVar(&r.Item.Remote, "remote", "", "")
 	fs.StringVar(&r.Item.Harness, "harness", "", "")
+	fs.StringVar(&r.PinReason, "pin-reason", "", "")
 	priorityFlag(fs, &r)
 	fs.StringVar(&r.Item.Tier, "tier", "", "")
 	fs.StringVar(&r.Item.APIKeyName, "api-key-name", "", "")

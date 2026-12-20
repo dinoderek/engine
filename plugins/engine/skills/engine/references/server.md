@@ -26,10 +26,12 @@ Follow `cards.md`, "Breakdown". On a resumed attempt, reuse the cards
 
 - **Two passes.** Create every card with `engine task create --repo <repo>
   --plan <plan> --title <text> --body-file <path> [--requires <cap>,…]
-  [--harness <name>] [--tier <tier>]`. Then, with every ID known, set
+  [--tier <tier>]`. Leave new plans and tasks unpinned for automatic
+  placement. Then, with every ID known, set
   dependencies and owner card IDs in **Decided** with `engine task edit <task>
   --version <n> --depends <id>,<id>`, which replaces every field: resend the
-  title, body file, requires, harness, tier and API key name.
+  title, body file, requires, tier and any existing harness or API key name.
+  An operator changing a pin supplies `--harness` and `--pin-reason`.
 - **Ask** a blocking question with `engine ask <plan> <lead> --why <text>` and wait.
 - **Finish.** When `engine lint <plan>` passes, run `engine plan state
   <plan> --version <n> --state planned`. Then end the session: inside tmux

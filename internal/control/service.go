@@ -182,7 +182,7 @@ func (s Service) apply(tx *Tx, a Actor, r Request) (Response, error) {
 	if err := deliveryFields(a, r); err != nil {
 		return Response{}, err
 	}
-	if err := cmp.Or(incidentField(a, r), reviewFields(r), filterField(r), floorFields(r), gateFields(r), reportFields(r), upgradeField(r), balanceField(r)); err != nil {
+	if err := cmp.Or(incidentField(a, r), reviewFields(r), filterField(r), floorFields(r), gateFields(r), reportFields(r), upgradeField(r), balanceField(r), pinFields(r)); err != nil {
 		return Response{}, err
 	}
 	if r.Incident != nil {
