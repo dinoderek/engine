@@ -36,7 +36,7 @@ internal/upgrade	only	internal/harness,internal/hosts,internal/remote,internal/s
 internal/control	only	internal/gate
 internal/reconcile	only	internal/control,internal/hostops,internal/recovery
 internal/controlrun	only	internal/control,internal/hostops,internal/hosts,internal/lint,internal/reconcile,internal/recovery,internal/remote,internal/session
-internal/ui	only	internal/control
+internal/ui	only	internal/control,internal/ghrepo
 internal/telegram	only	internal/control,internal/hosts
 internal/watch	only	internal/control,internal/hostops,internal/hosts,internal/recovery,internal/serverops,internal/telegram
 internal/serverops	only	internal/harness,internal/hosts,internal/remote,internal/setup

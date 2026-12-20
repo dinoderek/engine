@@ -130,12 +130,12 @@ func TestTimingsCommandLineViews(t *testing.T) {
 		{[]string{"stragglers"}, []string{"run-6", "5.0s     1.0s       6", key}},
 		{[]string{"coverage"}, []string{"default branch trunk from gh", "0123456789ab  unit  statements  package-rows", "t11   unit  statements  +3.00 pp",
 			"83.00% 83/100 task-run 2026-12-19T11:00:00Z 0123456789ab dirty"}},
-		{[]string{"adoption"}, []string{"adoption: 1 repositories", "r1 owner/demo: plan p10, routes archived 1", "lane unit: highest coverage; coverage archived 1"}},
+		{[]string{"adoption"}, []string{"r1 adoption: 1 repository\n", "r1 owner/demo: plan p10, routes archived 1", "lane unit: highest coverage; coverage archived 1"}},
 	} {
 		checkView(t, w, c.args, c.lines)
 	}
 	code, out, _ := w.run(t, "--adoption", "--limit", "1")
-	if code != 0 || !strings.HasPrefix(out, "adoption: 1 repositories (limit 1)\nr1 owner/demo: plan p10") ||
+	if code != 0 || !strings.HasPrefix(out, "adoption: 1 repository (limit 1)\nr1 owner/demo: plan p10") ||
 		!strings.HasSuffix(out, "next page: engine timings --adoption --limit 1 --cursor "+cursorOf(t, out)+"\n") {
 		t.Fatalf("--adoption --limit 1: exit %d\n%s", code, out)
 	}

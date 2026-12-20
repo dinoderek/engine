@@ -146,7 +146,7 @@ func TestRepoAdoptionPages(t *testing.T) {
 		return control.Response{Report: rep}, nil
 	}}
 	code, out, errOut := run(t, server, nil, "owner/demo", "adoption")
-	if code != 0 || out != "adoption: 1 repositories (limit 100)\nr1 owner/demo: plan p2, routes -\n" || errOut != "" {
+	if code != 0 || out != "r1 adoption: 1 repository\nr1 owner/demo: plan p2, routes -\n" || errOut != "" {
 		t.Errorf("exit %d\n%s%s", code, out, errOut)
 	}
 	if len(server.reqs) != 3 || server.reqs[1].Report != nil || server.reqs[2].Report.Cursor != "more" || server.reqs[2].Limit != 100 {

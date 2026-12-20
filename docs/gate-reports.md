@@ -17,7 +17,8 @@ server's order, labels and reasons, never its own numbers. Flags and views
 are its `--help`. `trend` takes a key as `slow` prints it. A page with
 `next` ends with the command for the next page, `--cursor` and coverage's
 branch included. `<repo> adoption` reads `gate-adoption` pages until one
-holds the repository, and prints that entry alone with `window` 1.
+holds the repository, and prints that entry alone with `window` 1;
+its text names no limit.
 
 It exits 0 on success, an empty report included, 2 for a usage error or a
 request the server refuses (400), and 1 for any other failure: an unknown
@@ -25,10 +26,11 @@ repository, a reply without `report` from an older server, or no server.
 
 ## Default branch
 
-`internal/ghrepo` resolves it for coverage, and for the dashboard backend.
+`internal/ghrepo`, shared with the dashboard backend, resolves it for coverage.
 It runs the operator's `gh repo view <slug> --json defaultBranchRef`, with
 a 10-second timeout, outside any store transaction, and caches each
-answer for 5 minutes per slug; failures are not cached. The slug is the
+answer for 5 minutes per slug; failures are not cached, and concurrent
+calls for one slug share one `gh`. The slug is the
 repository's registered one, found by `list` before `gh` runs, and must be
 a GitHub owner/name. `--default-branch` names the branch without `gh`.
 The JSON reply adds `default_branch_source`, `gh` or `--default-branch`.

@@ -159,3 +159,41 @@ func TestCommandRunsTheProgram(t *testing.T) {
 		t.Errorf("a failure: %v", err)
 	}
 }
+
+// Concurrent calls for one slug share one gh; a caller whose context ends
+// stops waiting, and the others still get gh's answer.
+func TestResolveSharesOneGHAcrossConcurrentCalls(t *testing.T) {
+	t.Parallel()
+	release, started := make(chan struct{}), make(chan struct{}, 8)
+	gh := &fakeGH{reply: func(context.Context) ([]byte, error) {
+		started <- struct{}{}
+		<-release
+		return []byte(`{"defaultBranchRef":{"name":"trunk"}}`), nil
+	}}
+	r := New(gh.run, func() time.Time { return epoch })
+	results := make(chan Branch, 3)
+	for range 3 {
+		go func() {
+			b, err := r.Resolve(context.Background(), "owner/demo", "")
+			if err != nil {
+				t.Error(err)
+			}
+			results <- b
+		}()
+	}
+	<-started
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := r.Resolve(ctx, "owner/demo", ""); !errors.Is(err, context.Canceled) {
+		t.Errorf("a cancelled caller: %v", err)
+	}
+	close(release)
+	for range 3 {
+		if b := <-results; b != (Branch{Name: "trunk", Source: SourceGH}) {
+			t.Errorf("a waiting caller got %+v", b)
+		}
+	}
+	if len(gh.calls) != 1 {
+		t.Errorf("gh ran %d times, want once for every concurrent call", len(gh.calls))
+	}
+}

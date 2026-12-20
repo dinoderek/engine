@@ -54,8 +54,11 @@ func render(w io.Writer, reply Reply, opts options) error {
 // coverage the default branch and where it came from.
 func header(reply Reply) string {
 	rep := reply.GateReport
+	if rep.View == control.ReportAdoption && rep.Repo != "" {
+		return fmt.Sprintf("%s adoption: %s", rep.Repo, plural(rep.Window, "repository"))
+	}
 	if rep.View == control.ReportAdoption {
-		return fmt.Sprintf("adoption: %d repositories (limit %d)", rep.Window, rep.Limit)
+		return fmt.Sprintf("adoption: %s (limit %d)", plural(rep.Window, "repository"), rep.Limit)
 	}
 	what := "runs selected"
 	if rep.View == control.ReportCoverage {
