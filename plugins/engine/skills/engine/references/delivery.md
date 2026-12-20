@@ -1,9 +1,8 @@
 # Plan delivery
 
-Follow [the server rules](server.md) for updates, writes, verdicts and hard
-stops. Use `engine plan show <plan>` to read the frozen `gates`,
-`integration`, body and overrides. Keep the server's worktree and private
-task branch. Only the coordinator advances the shared branch.
+Follow [the server rules](server.md). Read the frozen gates, integration
+and overrides with `engine plan show <plan>`. Keep the server's worktree
+and private task branch. Only the coordinator advances the shared branch.
 
 Follow [the review records workflow](../../build/references/review-records.md)
 for task, sync and final acceptance reviews. Submit dispositions and attest
@@ -31,8 +30,8 @@ approval. Record any repository override needed for intermediate tasks.
    or publish focused results as full-gate statuses.
 3. Read the updates. If the task is `running`, set it `in-review` with
    `engine task state <task> --version <version> --state in-review`.
-   Intermediate tasks send any `review` ruling digest once, before the
-   first integration request. Submit the passing evidence:
+   Intermediate tasks send any `review` ruling digest once, before
+   requesting integration. Submit the passing evidence:
 
    ```text
    engine task integrate <task> --base <plan-tip> --head <head> --tree <tree> --scope <focused|full> --ran 'passed <command>' --started <RFC3339> --ended <RFC3339> --verdict APPROVED --evidence <review-and-gate-evidence> --request-key <key>
@@ -62,22 +61,28 @@ approval. Record any repository override needed for intermediate tasks.
 
 ## Final acceptance
 
-1. Run `engine task final-turn <task>` before expensive validation. If
+1. Run `engine task final-turn <task>` before validation. If
    queued, end the turn and resume on the grant. Extend before the
    deadline if needed with `engine task final-extend <task> --body <reason>`.
 2. Fetch the default branch and plan tip. If the tip needs to catch up,
    make a sync merge on your private branch with the recorded tip first
-   and the current default-branch commit second. Review and fully gate
-   it, then request integration with `--form sync`. Wait for the
-   recorded integration before using it as the plan head. Integrate any
-   acceptance changes through the task candidate procedure.
+   and the current default-branch commit second. Review it afresh. Use
+   the focused command when the prior tip has recorded passing acceptance
+   evidence, Git merged cleanly with no edits, and the selector covers
+   the entire tip-to-sync diff. Set the comparison base to the prior tip
+   and attest the focused command verbatim with `--ran`. Request integration
+   with `--form sync --scope focused --refresh-base <default-branch-parent>`.
+   Use the full command if any condition is uncertain, the repo or task
+   requires it, or the contract sets `full_refresh`. For a full sync omit
+   `--refresh-base`. Wait for integration before using the new plan head.
+   Integrate acceptance edits through the task candidate procedure.
 3. Check the full delivery diff against the current default branch and
    prove every plan objective. Obtain independent review of cross-task
-   behaviour and new changes. Run the full gate once on the unchanged
-   reviewed final candidate. If a run for integration already covered
-   that exact head and full acceptance scope, carry its evidence into
-   the final request. A changed candidate or base requires fresh full
-   validation. On failure diagnose and repair, releasing the turn with
+   behaviour and new changes. Reuse the full gate or the integrated
+   focused sync's evidence at that head and base. Run the full gate for
+   rebase delivery or when neither proof applies. Record the registered
+   full command verbatim in gate evidence so later syncs can reuse it.
+   On failure diagnose and repair, releasing the turn with
    `engine task final-release <task> --body <outcome>` and any gate
    evidence if delivery must wait.
 4. Open or update the single PR from the shared plan branch to the
@@ -87,14 +92,15 @@ approval. Record any repository override needed for intermediate tasks.
    `running`, keeping the turn. Set it `in-review` with `--pr <url>`.
    Read the current version before each state change.
    Check every named status is green on that head, including any status
-   the repository requires a named contributor to publish. Send any
-   acceptance ruling digest, then submit
+   the repository requires a named contributor to publish. Send acceptance rulings, then submit
    `engine task merge-ready <task> --pr <url> --method <method>` with
-   the evidence flags above, using `--scope full`, `--head <plan-tip>`
-   and `--base <expected-default-branch-sha>`, with no `--form`.
-   End the turn. The coordinator merges the pinned head.
-5. On `merge-turn`, use the finalisation deadline and sync procedure,
-   review and fully validate the new candidate before requesting again.
+   the evidence flags above, using the gate's actual scope,
+   `--head <plan-tip>` and `--base <expected-default-branch-sha>`.
+   For focused evidence carry the sync's tree, commands and timestamps
+   through unchanged. Omit `--form` and `--refresh-base`.
+   End the turn. Engine merges the pinned head.
+5. On `merge-turn`, follow the sync procedure within the finalisation
+   deadline, including fresh review and gate evidence before requesting again.
    On refusal, read the cause and reacquire the turn before validating
    again. On `merged`, follow the server cleanup turn and leave
    delivery-owned branches and worktrees to the coordinator.

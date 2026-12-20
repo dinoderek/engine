@@ -6,7 +6,8 @@
 
 `merge` takes a plan's final-PR binding (`--plan-branch`, `--plan-tip`, one
 `--check` per name in its gate contract's `checks`) for the coordinator to
-supply; a task's PR has none and merges as before. Before the task-mode
+supply. A focused request also binds the expected default-branch commit
+and tested tree (`--plan-base`, `--plan-tree`). Before the task-mode
 verdicts, the host refuses:
 
 | Code | When |
@@ -21,7 +22,8 @@ verdicts, the host refuses:
 The request's head must be the recorded tip. No checks at all, or a skipped
 or neutral named check, is not green. A missing named check waits only
 while other checks run or none has reported. Then, as for a task, the PR
-must be green, mergeable, unblocked and not behind its base.
+must be green, mergeable, unblocked and not behind its base. For a focused
+request the live base must equal the bound commit.
 
 ## Finalisation
 
@@ -54,14 +56,14 @@ acceptance task validate and merge its plan's PR with nothing else merging.
 ### The final request
 
 In plan delivery `merge-ready` comes only from the acceptance task holding
-the turn: its PR, the plan's recorded tip as `--head`, and the full gate's
-evidence on it (integrate's flags but `--form`; `--base` is the
-default-branch commit it expects to merge onto). It is a 409 from any other
-task, without the turn, with a task not done, a head other than the tip, a
-tip whose recorded integrations skip an integrated commit, a focused scope,
-or evidence of another head. An integration request or rework (`running`)
-voids it, and a moved base gives a merge turn (below): neither keeps review,
-so gate fully and request again.
+the turn: its PR, the recorded tip as `--head`, and its gate evidence
+(integrate's flags except `--form` and `--refresh-base`). Set `--base`
+to the expected default-branch commit. Use full evidence or reuse the
+integrated focused sync's exact tree, commands, timing and default-branch
+parent (`plan-integration.md`). It is a 409 without the turn, with an
+unfinished prerequisite, a head other than the tip, a gap in recorded
+integration ancestry or invalid gate evidence. Integration or rework voids
+the request. A moved base requires a fresh review and a new gate.
 
 ### Delivery
 
@@ -92,7 +94,7 @@ operator.
 | --- | --- |
 | `merged`, landed | `RecordDelivered` |
 | pending, a failed or unreachable call | waits, as a task's merge does |
-| `behind`, `conflict`, `head-moved` | a `merge-turn`: merge the default branch into the plan's branch as a sync candidate, gate it fully, integrate it and request again; the turn's deadline bounds it, extended by `final-extend`, never `merge-extend` |
+| `behind`, `conflict`, `head-moved` | a `merge-turn`: merge the default branch into the plan's branch as a sync candidate, validate under the acceptance contract, integrate it and request again; the turn's deadline bounds it, extended by `final-extend`, never `merge-extend` |
 | `red` | `RecordFinalRefused`: the turn is released and the task returns to running |
 | any other refusal | the same, telling the operator |
 | the queue's bounds on failures and hosts | the same, telling the operator, but advising no repair: a merge that landed is read back |
@@ -103,8 +105,10 @@ merge `commit`, only once a read shows the PR merged at the tip and the
 default branch holding that commit, whatever the method. Anything less is
 an error: the next call reads it back, so a merge whose reply was lost is
 recorded once and never made twice. A reply without the commit, from an
-older host, counts as such an error. A merge landing while its request
-changed is still recorded.
+older host, counts as such an error. Focused delivery also verifies the
+landed tree and first parent. Rebase delivery requires the full gate
+because its landed commit does not identify the exact base. A merge
+landing while its request changed is still recorded.
 
 ## After delivery
 

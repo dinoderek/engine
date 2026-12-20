@@ -15,6 +15,9 @@ type PlanMerge struct {
 	Branch string   `json:"branch"`
 	Tip    string   `json:"tip"`
 	Checks []string `json:"checks"`
+	// Base and Tree bind a focused acceptance request to its tested merge.
+	Base string `json:"base,omitempty"`
+	Tree string `json:"tree,omitempty"`
 }
 
 // The codes only a plan's final PR gets. Merged-outside is a final PR merged
@@ -46,6 +49,12 @@ func checkPlanMerge(r MergeRequest) error {
 	p := r.Plan
 	if !validBranch(p.Branch) || !fullSHA.MatchString(p.Tip) {
 		return refuse("a plan's merge needs its integration branch and the full integrated tip")
+	}
+	if (p.Base != "" || p.Tree != "") && (!fullSHA.MatchString(p.Base) || !fullSHA.MatchString(p.Tree)) {
+		return refuse("a focused plan merge needs the full default-branch commit and tested tree")
+	}
+	if p.Base != "" && r.Method == "rebase" {
+		return refuse("rebase delivery needs the full gate because its landed base cannot be verified from the merge commit")
 	}
 	if p.Tip != r.Head {
 		return refuse("a plan's final PR merges only at its integrated tip %s, not %s", p.Tip, r.Head)
@@ -183,6 +192,33 @@ func landed(d Deps, r MergeRequest, base string) (Merged, error) {
 	if n := strings.TrimSpace(ahead); n != "0" {
 		return Merged{}, fmt.Errorf("the merge commit %s is not on %s yet: %s commits of it are not", commit, base, n)
 	}
+	if r.Plan.Base != "" {
+		why, err := verifyLandedRefresh(d, r, commit)
+		if err != nil {
+			return Merged{}, err
+		}
+		if why != "" {
+			return Merged{Outcome: MergeRefused, Code: CodeMergedOutside, Head: r.Head, Commit: commit, Reason: why}, nil
+		}
+	}
 	return Merged{Outcome: MergeDone, Code: CodeMerged, Head: r.Head, Commit: commit,
 		Reason: fmt.Sprintf("merged at %s as %s, which %s holds", r.Head, commit, base)}, nil
+}
+
+// verifyLandedRefresh checks the landed tree and first parent against the
+// tested tree and exact base of a focused squash or merge delivery.
+func verifyLandedRefresh(d Deps, r MergeRequest, commit string) (string, error) {
+	out, err := d.Run(d.Home, nil, "gh", "api", "repos/"+r.Repo+"/git/commits/"+commit,
+		"--jq", "{tree: .tree.sha, parent: .parents[0].sha}")
+	if err != nil {
+		return "", fmt.Errorf("read the landed focused refresh %s: %w", commit, err)
+	}
+	var landed struct{ Tree, Parent string }
+	if err := json.Unmarshal([]byte(out), &landed); err != nil {
+		return "", fmt.Errorf("read the landed focused refresh %s: %w", commit, err)
+	}
+	if landed.Tree != r.Plan.Tree || landed.Parent != r.Plan.Base {
+		return fmt.Sprintf("the PR merged as %s outside its focused gate's tested base or tree; tell the operator", commit), nil
+	}
+	return "", nil
 }

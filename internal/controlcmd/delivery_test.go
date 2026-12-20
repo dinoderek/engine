@@ -13,8 +13,8 @@ func TestDeliveryCommandsSetTheModeAndTheGateContract(t *testing.T) {
 	e, _ := environment(t)
 	repo := command(t, e, "repo", "add", "--title", "Demo", "--slug", "owner/demo", "--remote", "remote").Item
 	repo = command(t, e, "repo", "gates", repo.ID, "--version", "1", "--focused", "make test-impacted", "--full", "make test",
-		"--check", "ci/tier1", "--check", "test (ubuntu, go)").Item
-	want := &control.GateContract{Focused: "make test-impacted", Full: "make test", Checks: []string{"ci/tier1", "test (ubuntu, go)"}}
+		"--check", "ci/tier1", "--check", "test (ubuntu, go)", "--full-refresh").Item
+	want := &control.GateContract{Focused: "make test-impacted", Full: "make test", FullRefresh: true, Checks: []string{"ci/tier1", "test (ubuntu, go)"}}
 	if !reflect.DeepEqual(repo.Gates, want) {
 		t.Fatalf("repo gates: %+v", repo.Gates)
 	}
@@ -54,6 +54,7 @@ func TestDeliveryFlagsBelongToTheirCommands(t *testing.T) {
 		{"plan", "edit", "p1", "--version", "1", "--title", "x", "--delivery", "plan"},
 		{"plan", "create", "--repo", "r1", "--title", "x", "--check", "ci"},
 		{"task", "delivery", "t1", "--version", "1", "--delivery", "plan"},
+		{"plan", "create", "--repo", "r1", "--title", "x", "--full-refresh=false"},
 		{"plan", "gates", "p1", "--version", "1", "--focused", "x", "--full", "y"},
 	} {
 		e.Err.(*bytes.Buffer).Reset()

@@ -191,12 +191,27 @@ func TestAStaleOwnerReleasesTheTurn(t *testing.T) {
 }
 
 // A final PR behind a moved default branch is not merged: the holder is
-// told to integrate a fully gated sync of it, which voids the request; the
+// told to integrate a validated sync of it, which voids the request; the
 // request for the new tip then merges once, onto the moved base.
 func TestAFinalPRBehindAMovedBaseIsSyncedThenDeliveredOnce(t *testing.T) {
 	t.Parallel()
-	d, w := requestedFinal(t)
-	moved := d.o.change(d.o.tip("main"), "elsewhere.txt", "elsewhere\n", "main")
+	for _, scope := range []string{control.ScopeFull, control.ScopeFocused} {
+		t.Run(scope, func(t *testing.T) {
+			t.Parallel()
+			deliverWithRefreshedBase(t, scope)
+		})
+	}
+}
+
+func deliverWithRefreshedBase(t *testing.T, scope string) {
+	t.Helper()
+	d := newDelivery(t, scope == control.ScopeFocused)
+	d.integrateAll()
+	w := d.worker(d.acc)
+	d.takeTurn(w)
+	d.deliver(w, gate)
+	oldBase := d.o.tip("main")
+	moved := d.o.change(oldBase, "elsewhere.txt", "elsewhere\n", "main")
 	pass(t, d.c)
 	turns := d.updatesOf(d.acc.ID, "merge-turn")
 	if len(turns) != 1 || !strings.Contains(turns[0].Body, "sync candidate") || d.holder() != d.acc.ID || len(d.g.gh.merges) != 0 {
@@ -207,21 +222,48 @@ func TestAFinalPRBehindAMovedBaseIsSyncedThenDeliveredOnce(t *testing.T) {
 	sync := d.o.git(d.o.work, "commit-tree", tree, "-p", in.Tip, "-p", moved, "-m", "sync")
 	d.o.git(d.o.work, "push", "--quiet", d.o.bare, "+"+sync+":refs/heads/acceptance-sync")
 	start := gate.Add(2 * time.Hour)
-	ev := control.Evidence{Base: in.Tip, Head: sync, Tree: tree, Scope: control.ScopeFull, Form: control.FormSync,
+	ev := control.Evidence{Base: in.Tip, Head: sync, Tree: tree, Scope: scope, Form: control.FormSync,
 		Runs: []control.GateRun{{Command: "make test", Result: control.RunPassed}}, Verdict: "APPROVED", Text: "full gate green",
 		Started: start, Ended: start.Add(time.Hour)}
+	if scope == control.ScopeFocused {
+		ev.RefreshBase, ev.Text, ev.Runs[0].Command = moved, "focused gate green", d.item(d.plan.ID).Gates.Focused
+		d.g.loseNext = true
+	}
 	d.execute(w, control.Request{Op: control.KindIntegrateRequest, ID: d.acc.ID, Evidence: &ev})
 	pass(t, d.c)
+	if scope == control.ScopeFocused {
+		if d.integration().Call == nil || d.integration().Tip == sync {
+			t.Fatal("lost reply settled before the focused proof was read back")
+		}
+		pass(t, d.c)
+	}
 	if got := d.integration().Tip; got != sync {
 		t.Fatalf("the sync was not integrated: tip %s", got)
 	}
 	if e, ok := entry(t, d.c, d.acc.ID); ok && e.Plan == "" {
 		t.Fatalf("the voided request is still in the merge queue: %+v", e)
 	}
-	d.deliver(w, start.Add(2*time.Hour))
+	if scope == control.ScopeFocused {
+		ev.Base, ev.RefreshBase, ev.Form = moved, "", ""
+		request := control.Request{Op: "merge-request", ID: d.acc.ID, Evidence: &ev,
+			Merge: &control.MergeRequest{PR: finalPRURL, Head: sync, Method: "squash", Verdict: "APPROVED"}}
+		d.execute(w, request)
+		d.o.set("main", oldBase)
+		pass(t, d.c)
+		if len(d.g.gh.merges) != 0 {
+			t.Fatal("the focused proof was accepted after a default-branch rewind")
+		}
+		d.o.set("main", moved)
+		d.execute(w, request)
+	} else {
+		d.deliver(w, start.Add(2*time.Hour))
+	}
 	pass(t, d.c)
 	dl := d.item(d.plan.ID).Delivered
 	if dl == nil || dl.Head != sync || dl.Base != moved || len(d.g.gh.merges) != 1 {
 		t.Fatalf("delivery %+v, merges %v", dl, d.g.gh.merges)
+	}
+	if scope == control.ScopeFocused && dl.FullGates != 1 {
+		t.Fatalf("scoped refresh recorded %d full gates, want one", dl.FullGates)
 	}
 }

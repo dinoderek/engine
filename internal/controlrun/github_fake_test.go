@@ -76,6 +76,17 @@ func (g *github) run(dir string, env []string, name string, args ...string) (str
 	case len(args) > 1 && args[0] == "repo" && args[1] == "view":
 		return "main\n", nil
 	case len(args) > 1 && args[0] == "api":
+		if _, commit, ok := strings.Cut(args[1], "/git/commits/"); ok {
+			tree, err := g.git("rev-parse", commit+"^{tree}")
+			if err != nil {
+				return "", err
+			}
+			parent, err := g.git("rev-parse", commit+"^")
+			if err != nil {
+				return "", err
+			}
+			return encode(map[string]string{"tree": tree, "parent": parent})
+		}
 		return g.compare(args)
 	case len(args) > 2 && args[0] == "pr" && args[1] == "merge":
 		return g.merge(args)
@@ -120,6 +131,9 @@ func encode(v any) (string, error) {
 func (g *github) compare(args []string) (string, error) {
 	_, span, _ := strings.Cut(args[1], "/compare/")
 	a, b, _ := strings.Cut(span, "...")
+	if args[len(args)-1] == ".base_commit.sha" {
+		return g.git("rev-parse", a)
+	}
 	if args[len(args)-1] == ".behind_by" {
 		a, b = b, a
 	}

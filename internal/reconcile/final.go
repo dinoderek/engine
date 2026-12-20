@@ -34,11 +34,10 @@ func finalRefused(q QueueItem, why string, p control.Parts) Action {
 
 // finalTurnText is the merge turn of a final request whose PR is behind,
 // conflicts or moved: the plan's branch must take the default branch in,
-// and the new tip needs the full gate and a fresh review before the plan's
-// merge is requested again.
+// and the new tip needs validation and fresh review before delivery.
 func finalTurnText(q QueueItem, r hostops.Merged) string {
 	return fmt.Sprintf("Not delivered yet: %s. Others still cannot merge while you hold the finalisation turn. "+
-		"Merge the default branch into the plan's branch at %s as a sync candidate, run the full gate and a fresh review on it, "+
+		"Merge the default branch into the plan's branch at %s as a sync candidate, obtain fresh review and run the focused gate for an eligible clean sync or the full gate otherwise, "+
 		"integrate it with engine task integrate, then request delivery again with engine task merge-ready for the new tip. "+
 		"Your finalisation turn's deadline bounds this; extend it with engine task final-extend %s --body <reason>.",
 		r.Reason, q.Bind.Tip, q.Task)

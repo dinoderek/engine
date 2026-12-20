@@ -181,3 +181,51 @@ func TestIntegrateTellsAnUnreachableOriginFromAMissingCommit(t *testing.T) {
 		t.Fatal("an unknown outcome moved the branch")
 	}
 }
+
+func TestAcceptanceRefreshChecksTheDefaultParentAndCleanTestedTree(t *testing.T) {
+	t.Parallel()
+	p := created(t)
+	old := p.publish(p.commit("accepted plan", p.main), "accepted")
+	got, err := p.integrate(p.main, old, FormTask)
+	wantIntegrated(t, got, err, IntegrateDone, old)
+	next := p.publish(p.commit("default branch change", p.main), "main")
+	sync := p.publish(p.commit("clean merge", old, next), "sync")
+	tree := p.git(p.work, "rev-parse", sync+"^{tree}")
+	otherTree := p.git(p.work, "mktree")
+	edited := p.git(p.work, "commit-tree", otherTree, "-p", old, "-p", next, "-m", "additional edit")
+	p.publish(edited, "sync-edited")
+	request := IntegrateRequest{Repo: "o/r", Remote: p.bare, Branch: planBranch, ExpectedTip: old, Head: sync,
+		Form: FormRefresh, RefreshBase: next, Tree: tree, PriorTree: tree}
+	for name, change := range map[string]func(*IntegrateRequest){
+		"wrong default parent": func(r *IntegrateRequest) { r.RefreshBase = p.main },
+		"wrong baseline tree":  func(r *IntegrateRequest) { r.PriorTree = otherTree },
+		"wrong tested tree":    func(r *IntegrateRequest) { r.Tree = otherTree },
+		"extra edit":           func(r *IntegrateRequest) { r.Head, r.Tree = edited, otherTree },
+	} {
+		t.Run(name, func(t *testing.T) {
+			bad := request
+			change(&bad)
+			got, err := Integrate(p.d, bad)
+			wantIntegrated(t, got, err, IntegrateInvalid, "")
+			if p.tip() != old {
+				t.Fatal("an invalid focused sync advanced the plan branch")
+			}
+		})
+	}
+	probe := request
+	probe.VerifyOnly = true
+	got, err = Integrate(p.d, probe)
+	wantIntegrated(t, got, err, IntegrateStale, old)
+	got, err = Integrate(p.d, request)
+	wantIntegrated(t, got, err, IntegrateDone, sync)
+	got, err = Integrate(p.d, probe)
+	wantIntegrated(t, got, err, IntegrateAlready, sync)
+
+	// Finding the exact requested head is insufficient when it landed outside
+	// Engine and its tree contains changes beyond the automatic merge.
+	p.rewind(old)
+	p.publish(edited, planBranch)
+	probe.Head, probe.Tree = edited, otherTree
+	got, err = Integrate(p.d, probe)
+	wantIntegrated(t, got, err, IntegrateStale, edited)
+}

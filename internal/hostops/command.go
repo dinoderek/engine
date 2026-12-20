@@ -44,6 +44,7 @@ ops, each printing one JSON object:
                                      it is merged
   merge --repo <owner/repo> --pr <n> --head <sha> --method squash|merge|rebase
         [--plan-branch <name> --plan-tip <sha> --check <name>...]
+        [--plan-base <sha> --plan-tree <sha>]
                                      merge a green PR pinned to its reviewed
                                      head, with this host's gh; a plan's final
                                      PR only from its branch at its tip, with
@@ -65,7 +66,8 @@ ops, each printing one JSON object:
                                      from the expected tip; with neither,
                                      read its tip
   integrate --repo <owner/repo> --branch <name> --expected-tip <sha>
-        --head <sha> --form task|sync [--remote <url>]
+        --head <sha> --form task|sync|acceptance-refresh [--remote <url>]
+        [--refresh-base <sha> --prior-tree <sha> --tree <sha> --verify-only]
                                      fast-forward a plan's integration branch
                                      to a candidate, with a lease from the
                                      expected tip
@@ -248,6 +250,10 @@ func dispatch(op string, args []string, d Deps, in io.Reader) (any, error) {
 		fs.StringVar(&integrate.ExpectedTip, "expected-tip", "", "")
 		fs.StringVar(&integrate.Head, "head", "", "")
 		fs.StringVar(&integrate.Form, "form", "", "")
+		fs.StringVar(&integrate.RefreshBase, "refresh-base", "", "")
+		fs.StringVar(&integrate.Tree, "tree", "", "")
+		fs.StringVar(&integrate.PriorTree, "prior-tree", "", "")
+		fs.BoolVar(&integrate.VerifyOnly, "verify-only", false, "")
 	case "review-audit":
 		bindReviewAuditFlags(fs, &audit)
 	case "github-times":
@@ -273,6 +279,8 @@ func bindPlanFlags(fs *flag.FlagSet, m *MergeRequest) {
 	m.Plan = &PlanMerge{}
 	fs.StringVar(&m.Plan.Branch, "plan-branch", "", "")
 	fs.StringVar(&m.Plan.Tip, "plan-tip", "", "")
+	fs.StringVar(&m.Plan.Base, "plan-base", "", "")
+	fs.StringVar(&m.Plan.Tree, "plan-tree", "", "")
 	fs.Func("check", "", func(name string) error {
 		m.Plan.Checks = append(m.Plan.Checks, name)
 		return nil
@@ -284,7 +292,7 @@ func bindPlanFlags(fs *flag.FlagSet, m *MergeRequest) {
 func planFlagged(fs *flag.FlagSet) bool {
 	set := false
 	fs.Visit(func(f *flag.Flag) {
-		set = set || slices.Contains([]string{"plan-branch", "plan-tip", "check"}, f.Name)
+		set = set || slices.Contains([]string{"plan-branch", "plan-tip", "plan-base", "plan-tree", "check"}, f.Name)
 	})
 	return set
 }

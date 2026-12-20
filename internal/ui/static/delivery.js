@@ -12,7 +12,7 @@ window.engine.delivery = (function () {
     "integration-queue": "In the integration queue",
     refresh: "Refreshing on a new tip",
     "final-turn": "Finalisation turn held by",
-    "full-gate": "Awaiting the full gate",
+    "full-gate": "Awaiting acceptance validation",
     merge: "Awaiting merge",
     consumers: "Awaited by",
   };

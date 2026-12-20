@@ -11,7 +11,7 @@ const Usage = "engine serve\n" +
 	"engine plan create --repo <id> --title <text> --body-file <path|-> [--priority P0|P1|P2] [--delivery task|plan]\n" +
 	"engine plan preview <id>\n" +
 	"engine repo|plan delivery <id> --version <n> --delivery task|plan [--snapshot <hash>]\n" +
-	"engine repo gates <id> --version <n> --focused <command> --full <command> [--check <name>]...   (replaces them)\n" +
+	"engine repo gates <id> --version <n> --focused <command> --full <command> [--check <name>]... [--full-refresh]   (replaces the gate contract)\n" +
 	"engine task create --repo <id> --plan <id> --title <text> --body-file <path|-> [--priority P0|P1|P2] [--harness <harness> [--api-key-name <name>]]\n" +
 	"engine plan show|list|edit|approve|cancel|state|stop <id> [--version <n>] [--state <state>]\n" +
 	"engine task show|list|edit|state <id> [--version <n>] [--state <state>] [--harness <harness> [--api-key-name <name>]]\n" +
@@ -19,7 +19,7 @@ const Usage = "engine serve\n" +
 	"engine task complete-external <task-id> --version <n> --pr <url>\n" +
 	"engine task merge-extend <task-id> --body <reason>\n" +
 	"engine task merge-ready <task-id> --pr <url> --head <sha> --method squash|merge|rebase --verdict APPROVED   (a plan's final request adds integrate's evidence flags but --form, --base the expected base)\n" +
-	"engine task integrate <task-id> --base <sha> --head <sha> --tree <sha> --scope focused|full [--form task|sync] --ran '<passed|failed> <command>'... --started <time> --ended <time> --verdict APPROVED --evidence <text>\n" +
+	"engine task integrate <task-id> --base <sha> --head <sha> --tree <sha> --scope focused|full [--form task|sync] [--refresh-base <sha>] --ran '<passed|failed> <command>'... --started <time> --ended <time> --verdict APPROVED --evidence <text>\n" +
 	"engine task final-turn <task-id>\n" +
 	"engine task final-extend|final-release <task-id> --body <text>   (final-release also takes integrate's evidence flags but --form)\n" +
 	"engine task cleaned <task-id> [--left <text>]\n" +

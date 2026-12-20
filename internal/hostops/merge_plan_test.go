@@ -213,3 +213,35 @@ func TestMergeOpParsesAPlanBinding(t *testing.T) {
 		}
 	}
 }
+
+func TestFocusedDeliveryVerifiesTheLandedParentAndTree(t *testing.T) {
+	t.Parallel()
+	for name, proof := range map[string]struct {
+		tree, parent, code string
+	}{
+		"matches":                         {reviewed, offTip, CodeMerged},
+		"wrong parent with the same tree": {reviewed, mergeCommit, CodeMergedOutside},
+		"wrong tree on the same parent":   {mergeCommit, offTip, CodeMergedOutside},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			g := planGH{ghFake: ghFake{view: planPRView(t, "MERGED", reviewed, green, nil)}}
+			request := planRequest()
+			request.Plan.Base, request.Plan.Tree = offTip, reviewed
+			run := func(dir string, env []string, cmd string, args ...string) (string, error) {
+				if strings.Contains(strings.Join(args, " "), "/git/commits/"+mergeCommit) {
+					return `{"tree":"` + proof.tree + `","parent":"` + proof.parent + `"}`, nil
+				}
+				return g.run(dir, env, cmd, args...)
+			}
+			got, err := Merge(Deps{Home: t.TempDir(), Run: run}, request)
+			if err != nil || got.Code != proof.code {
+				t.Fatalf("landed response %+v, %v; want %s", got, err, proof.code)
+			}
+			request.Method = "rebase"
+			if _, err := Merge(Deps{Home: t.TempDir(), Run: run}, request); !isRefusal(err) {
+				t.Fatalf("focused rebase was not refused: %v", err)
+			}
+		})
+	}
+}

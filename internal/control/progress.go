@@ -164,8 +164,8 @@ func planWaits(tx *Tx, plan Item, tasks []Item) []DeliveryWait {
 }
 
 // finalWaits is where acc, plan's acceptance task, waits in its
-// repository's finalisation: for another plan's turn, for its full gate
-// while it holds the turn, or for its final request's merge or refresh.
+// repository's finalisation: for another plan's turn, for acceptance
+// validation, or for its final request's merge or refresh.
 func finalWaits(tx *Tx, plan Item, acc string) []DeliveryWait {
 	f := Final(tx.item(plan.Repo))
 	if f.Holder == nil {

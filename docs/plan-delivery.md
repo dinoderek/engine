@@ -20,7 +20,7 @@ Operator only. Changes require `--version` (409 if stale).
 | Command | Does |
 | --- | --- |
 | `engine repo delivery <repo> --delivery task\|plan` | sets the repository's default |
-| `engine repo gates <repo> --focused <cmd> --full <cmd> [--check <name>]...` | replaces the repository's gate contract |
+| `engine repo gates <repo> --focused <cmd> --full <cmd> [--check <name>]... [--full-refresh]` | replaces the repository's gate contract |
 | `engine plan create ... --delivery task\|plan` | overrides the default at creation |
 | `engine plan delivery <plan> --delivery task\|plan` | changes the plan's mode |
 
@@ -76,8 +76,8 @@ plan delivery its `progress`:
 - `waiting`: each `reason`, with the plan's own `task` and the outside
   `item` it concerns: `uncreated-branch`, `missing-branch`,
   `moved-branch`, `integration-queue`, `refresh`, `final-turn` (another
-  plan holds it), `full-gate`, `merge`, or `consumers` (waiting for
-  delivery);
+  plan holds it), `full-gate` (acceptance validation), `merge`, or
+  `consumers` (waiting for delivery);
 - `validation`: the `focused` and `full` gates attested, passed or failed,
   each a `count` and `seconds`, a gate attested again counted once.
 
@@ -89,7 +89,11 @@ Its tasks, in `task show`, `ps` and the pane, add `landed` and
 The operator's text, which the server stores and shows but never runs:
 
 - **focused:** the command a task runs on its candidate;
-- **full:** the command the final candidate runs, unnarrowed;
+- **full:** the unnarrowed acceptance command;
+- **full refresh:** requires a full rerun after a refresh when set with
+  `--full-refresh`. By default clean acceptance syncs can use the focused
+  command after a passing acceptance gate on the prior tip
+  (`plan-integration.md`).
 - **checks:** the PR check names the final merge requires.
 
 Each command is one line of at most 1000 characters; check names are

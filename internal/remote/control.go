@@ -61,6 +61,7 @@ func ControlMerge(client Client, r hostops.MergeRequest) (hostops.Merged, error)
 			return reply, c.call("merge", args, "", &reply)
 		}
 		args = append(args, "--plan-branch", r.Plan.Branch, "--plan-tip", r.Plan.Tip)
+		args = withFlag(withFlag(args, "--plan-base", r.Plan.Base), "--plan-tree", r.Plan.Tree)
 		for _, name := range r.Plan.Checks {
 			args = append(args, "--check", name)
 		}
