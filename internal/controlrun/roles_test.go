@@ -54,12 +54,16 @@ func TestRolesChooseThePlannerAndReviewerModels(t *testing.T) {
 func TestTaskRunsAtItsTierNotARole(t *testing.T) {
 	t.Parallel()
 	c, h, _, _, task := setup(t)
+	other := "Only for the other owner."
 	execute(t, c.Service, control.Request{Op: "create", Item: control.Item{Kind: "repo", Title: "Other",
-		Slug: "other/demo", Remote: "remote", Instructions: new("Only for the other owner.")}})
+		Slug: "other/demo", Remote: "remote", Instructions: &other}})
 	c.Config.Harnesses["claude"].Tiers[hosts.Planner] = hosts.TierModel{Model: "planner-model", Effort: "medium"}
 	pass(t, c)
 	pass(t, c)
 	for _, req := range h.launches {
+		if strings.Contains(req.Spawn.Kickoff, other) {
+			t.Error("task received another repository's instructions")
+		}
 		if req.Spawn.Model != "executor" || req.Spawn.Tier != "standard" {
 			t.Errorf("task spawn: tier %q model %q kickoff %s", req.Spawn.Tier, req.Spawn.Model, req.Spawn.Kickoff)
 		}
