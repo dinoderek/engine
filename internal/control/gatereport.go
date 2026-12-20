@@ -13,6 +13,8 @@ import (
 // The gate-report views: the selected runs, the slowest measurements, one
 // measurement's trend, and stragglers.
 const (
+	ReportCoverage   = "coverage"
+	ReportAdoption   = "adoption"
 	ReportRuns       = "runs"
 	ReportSlow       = "slow"
 	ReportTrend      = "trend"
@@ -51,10 +53,11 @@ const (
 // empty), the trend view's measurement key, the host whose runs it selects
 // (all when empty), and a cursor from an earlier page's Next.
 type GateReportRequest struct {
-	View   string `json:"view,omitempty"`
-	Key    string `json:"key,omitempty"`
-	Host   string `json:"host,omitempty"`
-	Cursor string `json:"cursor,omitempty"`
+	DefaultBranch string `json:"default_branch,omitempty"`
+	View          string `json:"view,omitempty"`
+	Key           string `json:"key,omitempty"`
+	Host          string `json:"host,omitempty"`
+	Cursor        string `json:"cursor,omitempty"`
 }
 
 // GateReport is a page of a gate-report: the repository, its selection,
@@ -64,20 +67,24 @@ type GateReportRequest struct {
 // by reason. Next, when set, continues the page; Omitted counts entries
 // too large for any page, left out.
 type GateReport struct {
-	Repo       string           `json:"repo"`
-	View       string           `json:"view"`
-	Key        string           `json:"key,omitempty"`
-	Host       string           `json:"host,omitempty"`
-	Limit      int              `json:"limit"`
-	Window     int              `json:"window"`
-	Runs       []ReportRun      `json:"runs,omitzero"`
-	Slow       []SlowEntry      `json:"slow,omitzero"`
-	Trend      []TrendPoint     `json:"trend,omitzero"`
-	Stragglers []StragglerEntry `json:"stragglers,omitzero"`
-	Scopes     []ReportScope    `json:"scopes,omitempty"`
-	Limited    []LimitedDetail  `json:"limited,omitempty"`
-	Next       string           `json:"next,omitempty"`
-	Omitted    int              `json:"omitted,omitempty"`
+	Repo          string           `json:"repo"`
+	View          string           `json:"view"`
+	Key           string           `json:"key,omitempty"`
+	Host          string           `json:"host,omitempty"`
+	Limit         int              `json:"limit"`
+	Window        int              `json:"window"`
+	DefaultBranch string           `json:"default_branch,omitempty"`
+	Detail        string           `json:"detail,omitempty"`
+	Coverage      []CoverageEntry  `json:"coverage,omitzero"`
+	Adoption      []RepoAdoption   `json:"adoption,omitzero"`
+	Runs          []ReportRun      `json:"runs,omitzero"`
+	Slow          []SlowEntry      `json:"slow,omitzero"`
+	Trend         []TrendPoint     `json:"trend,omitzero"`
+	Stragglers    []StragglerEntry `json:"stragglers,omitzero"`
+	Scopes        []ReportScope    `json:"scopes,omitempty"`
+	Limited       []LimitedDetail  `json:"limited,omitempty"`
+	Next          string           `json:"next,omitempty"`
+	Omitted       int              `json:"omitted,omitempty"`
 }
 
 // ReportRun is one run of the runs view, judged as gate-runs judges it.
@@ -188,6 +195,8 @@ type reportCursor struct {
 	Limit   int       `json:"n"`
 	Started time.Time `json:"s"`
 	Run     string    `json:"i"`
+	Branch  string    `json:"b,omitempty"`
+	Batch   int       `json:"a,omitempty"`
 	Offset  int       `json:"o"`
 }
 
@@ -201,16 +210,17 @@ type reportQuery struct {
 	repo   Item
 	view   string
 	key    gate.Key
+	branch string
 	host   string
 	limit  int
 	cursor *reportCursor
 }
 
 // reportFields refuses a report selection on any operation but
-// gate-report.
+// gate-report or gate-adoption.
 func reportFields(r Request) error {
-	if r.Report != nil && r.Op != "gate-report" {
-		return problem(400, "only gate-report takes a report selection")
+	if r.Report != nil && r.Op != "gate-report" && r.Op != "gate-adoption" {
+		return problem(400, "only gate-report or gate-adoption takes a report selection")
 	}
 	return nil
 }
@@ -223,10 +233,20 @@ func reportQueryOf(repo Item, r Request) (reportQuery, error) {
 	if r.Report != nil {
 		sel = *r.Report
 	}
-	q := reportQuery{repo: repo, view: cmp.Or(sel.View, ReportRuns), host: sel.Host, limit: cmp.Or(r.Limit, GateReportLimit)}
+	q := reportQuery{repo: repo, view: cmp.Or(sel.View, ReportRuns), branch: sel.DefaultBranch, host: sel.Host, limit: cmp.Or(r.Limit, GateReportLimit)}
+	if r.Op == "gate-adoption" {
+		if sel.View != "" || r.ID != "" || sel.Host != "" {
+			return q, problem(400, "gate-adoption takes only limit and cursor")
+		}
+		q.view = ReportAdoption
+	}
 	switch {
-	case !slices.Contains([]string{ReportRuns, ReportSlow, ReportTrend, ReportStragglers}, q.view):
-		return q, problem(400, "a gate-report view is runs, slow, trend or stragglers")
+	case q.view == ReportCoverage && (sel.Host != "" || !validReportBranch(sel.DefaultBranch)):
+		return q, problem(400, "invalid coverage branch or host")
+	case q.view != ReportCoverage && sel.DefaultBranch != "":
+		return q, problem(400, "only coverage takes a default branch")
+	case r.Op != "gate-adoption" && !slices.Contains([]string{ReportRuns, ReportSlow, ReportTrend, ReportStragglers, ReportCoverage}, q.view):
+		return q, problem(400, "a gate-report view is runs, slow, trend or stragglers, or coverage")
 	case r.Limit < 0 || r.Limit > MaxGateReportLimit:
 		return q, problem(400, "a gate-report limit is 1–%d", MaxGateReportLimit)
 	case len(sel.Host) > maxReportHost:
@@ -262,11 +282,11 @@ func cursorOf(text string, q reportQuery, key string) (reportCursor, error) {
 		err = json.Unmarshal(b, &c)
 	}
 	switch {
-	case err != nil || c.Offset < 1 || c.Run == "":
+	case err != nil || c.Offset < 1 || c.Run == "" || c.Batch < 0 || c.Batch > 1<<30:
 		return c, problem(400, "invalid gate-report cursor")
 	case c.Repo != q.repo.ID:
 		return c, problem(400, "this gate-report cursor is for another repository")
-	case c.View != q.view || c.Key != key || c.Host != q.host || c.Limit != q.limit:
+	case c.Branch != q.branch || c.View != q.view || c.Key != key || c.Host != q.host || c.Limit != q.limit:
 		return c, problem(400, "this gate-report cursor is for another view or selection; repeat its view, key, host and limit")
 	}
 	return c, nil
@@ -280,11 +300,17 @@ func (s Service) readGateReport(tx *Tx, a Actor, r Request) (Response, error) {
 	if err := operator(a); err != nil {
 		return Response{}, err
 	}
+	if r.Op == "gate-adoption" {
+		return s.readPortfolio(tx, Item{}, r)
+	}
 	repo, ok := tx.Item(r.ID)
 	if !ok || repo.Kind != "repo" {
 		if repo, ok = tx.RepoBySlug(r.ID); !ok {
 			return Response{}, problem(404, "no repository %s is registered", r.ID)
 		}
+	}
+	if r.Report != nil && r.Report.View == ReportCoverage {
+		return s.readPortfolio(tx, repo, r)
 	}
 	q, err := reportQueryOf(repo, r)
 	if err != nil {

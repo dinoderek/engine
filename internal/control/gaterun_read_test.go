@@ -143,4 +143,8 @@ func emptyGateReads(t *testing.T, s Service, ops map[string]bool) {
 		t.Errorf("the migrated store shows a gate report: %+v", got)
 	}
 	ops["gate-report"] = true
+	if got := call(t, s, op, Request{Op: "gate-adoption"}).Report; got == nil || len(got.Adoption) == 0 || len(got.Adoption[0].Routes) != 0 {
+		t.Errorf("migrated adoption: %+v", got)
+	}
+	ops["gate-adoption"] = true
 }

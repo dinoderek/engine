@@ -260,7 +260,7 @@ func TestGateReportRefusesBadSelections(t *testing.T) {
 		t.Fatal("a small page does not continue")
 	}
 	for name, r := range map[string]Request{
-		"an unknown view":          {ID: repo.ID, Report: &GateReportRequest{View: "coverage"}},
+		"an unknown view":          {ID: repo.ID, Report: &GateReportRequest{View: "unknown"}},
 		"a key outside trend":      {ID: repo.ID, Report: &GateReportRequest{View: ReportSlow, Key: "run"}},
 		"a trend without a key":    {ID: repo.ID, Report: &GateReportRequest{View: ReportTrend}},
 		"a malformed key":          {ID: repo.ID, Report: &GateReportRequest{View: ReportTrend, Key: "file:unit:x"}},

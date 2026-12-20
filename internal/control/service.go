@@ -54,7 +54,7 @@ func (s Service) now() time.Time {
 }
 
 // readOps change no record: each runs on a view, beside the others.
-var readOps = []string{"conversion-preview", "get", "list", "plan-view", "updates", "inbox", "attempts", "merge-queue", "session-view", "host-status", "recovery-status", "overview", "plan-detail", "reviews", "timeline", "timeline-floor", "review-metrics", "review-export", "timeline-export", "archive-list", "archive-get", "gate-runs", "gate-report"}
+var readOps = []string{"conversion-preview", "get", "list", "plan-view", "updates", "inbox", "attempts", "merge-queue", "session-view", "host-status", "recovery-status", "overview", "plan-detail", "reviews", "timeline", "timeline-floor", "review-metrics", "review-export", "timeline-export", "archive-list", "archive-get", "gate-runs", "gate-report", "gate-adoption"}
 
 // Execute deduplicates successful writes by actor and caller-supplied request key.
 func (s Service) Execute(a Actor, r Request) (Response, error) {
@@ -216,7 +216,7 @@ func (s Service) apply(tx *Tx, a Actor, r Request) (Response, error) {
 		return s.submitGate(tx, a, r)
 	case "gate-runs":
 		return s.readGateRuns(tx, a, r)
-	case "gate-report":
+	case "gate-report", "gate-adoption":
 		return s.readGateReport(tx, a, r)
 	case "review-metrics":
 		return reviewMetrics(tx, a, r)

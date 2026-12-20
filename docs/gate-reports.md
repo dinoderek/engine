@@ -1,6 +1,6 @@
 # Gate reports
 
-> **Owns:** the operator's `gate-report` read: its views, selection, page and cursor, measurement keys and missing-data reasons. **Not here:** the gate record, how runs arrive, are stored and judged, and `gate-runs` (`gate-records.md`).
+> **Owns:** the operator's `gate-report` and `gate-adoption` reads: its views, selection, page and cursor, measurement keys and missing-data reasons. **Not here:** the gate record, how runs arrive, are stored and judged, and `gate-runs` (`gate-records.md`).
 
 `gate-report` is an operator-only read of one repository's stored gate
 runs, named by ID or slug; an execution's credential gets a 403. Its types,
@@ -16,7 +16,7 @@ numbers, order, labels and reasons, never its own.
  "report":{"view":"trend","key":"test:unit:internal/cli TestRun","host":"mac","cursor":"…"}}
 ```
 
-- `view` is `runs` (when empty), `slow`, `trend` or `stragglers`.
+- `view` is `runs` (when empty), `slow`, `trend`, `stragglers` or `coverage`.
 - `key` is required by `trend` and refused by every other view.
 - `host` selects that host's runs; empty selects every host's.
 - `limit` is how many runs the read selects: 20 unless set, 1–100.
@@ -26,16 +26,16 @@ numbers, order, labels and reasons, never its own.
 A bad view, key (or one over 8 KiB as a JSON string), host over 255
 bytes, limit, or a cursor that is garbled or
 another repository's, view's or selection's is a 400; an unknown repository
-a 404. Only `gate-report` takes `report`.
+a 404. Only these two operations take `report`.
 
-## Selection
+## Timing selection
 
 The **window** is the repository's newest `limit` runs, by start, then run
 ID, both descending, on `host` when named: every result and arrival,
 sealed or not. A cursor keeps the window of its first page: runs that
 arrive later are left out until a new read.
 
-## Views
+## Timing views
 
 - **`runs`**: each window run as `gate-runs` judges it: start (UTC), run,
   host, task when known, result, seconds, arrival, its lanes' level, result,
@@ -71,6 +71,64 @@ arrive later are left out until a new read.
 lane with package rows, the package count. A lane absent from `packages`
 has an unknown package set.
 
+## Coverage
+
+```json
+{"op":"gate-report","id":"owner/repo","report":{"view":"coverage","default_branch":"trunk"}}
+```
+
+Only this view takes `default_branch`, a short branch name up to 1024
+bytes. It refuses `host`. Callers resolve the branch and identify its
+source. The server echoes it and never supplies a default.
+
+Read `coverage` entries across pages. Each batch takes up to `limit`
+clean passing default runs with passing totals (`window`) and independently
+up to `limit` tasks. Runs are newest first by start then run ID, tasks
+newest first by numeric ID. A cursor continues within the batch at the byte
+cap, then advances both lists by count. Repeat the branch with the cursor.
+Refresh from the beginning if history changes between pages.
+
+- Without `task`, an entry is one default `measurement`. Chart valid points
+  by lane, unit, evidence and scope. Each reports the observed package
+  count. No set proves full coverage. The scope digest names the sorted
+  distinct package identities. Comparisons check the names themselves.
+  Evidence is `package-rows` from lane timings, or `package-coverage`
+  from package coverage of that unit when the lane lacks package timings.
+  File rows play no part.
+- With `task`, each entry compares the latest passing total per lane and
+  unit from runs stored against that task, including dirty measurements.
+  Both run and lane must pass. Its `baseline` is the latest strictly
+  earlier clean passing default total matching lane, unit, evidence and
+  package set. The search includes runs outside this batch. Both samples
+  give run ID, UTC start, commit when known, covered, total and percent.
+  `points` subtracts the baseline percentage from the task percentage
+  before rounding. It describes observed change without assigning a cause.
+
+A gap has `detail` and no delta. `no-default-branch` and `no-baseline`
+also describe an unavailable chart. A task without passing totals gets
+`no-task-measurement`. A missing earlier candidate for that lane gives
+`no-baseline`. An unusable candidate may appear as `baseline` to explain
+a gap, preferring the latest same-unit candidate. `mixed-units` means only
+another unit was available, `different-scope` means evidence or names
+differ, `unknown-scope` means no package identities and
+`zero-denominator` means percent is null.
+
+## Adoption
+
+```json
+{"op":"gate-adoption","limit":20}
+```
+
+Operator only. Supply just `limit` and, to continue, `report.cursor`.
+The `adoption` list pages registered repositories by ascending numeric ID.
+Each repository uses its latest done plan by first done snapshot sequence,
+then numeric plan ID. Later messages cannot change completion order.
+`routes` counts surviving runs of that plan's tasks, failures included,
+by arrival. Each lane gives its `highest` level and `levels` counts by
+level then arrival. A replacement contributes only its surviving route.
+`detail` distinguishes `no-completed-plan`, `completed-without-runs` and
+`summary-only`. Neither older plans nor runs lacking task identity fill gaps.
+
 ## Measurement keys
 
 A key's text is its kind, then the fields its kind has, joined by `:`:
@@ -101,15 +159,18 @@ linter's, limits nothing.
 
 A page's entries and the scopes they cite stay within 1 MiB less 64 KiB,
 so the whole reply stays within 1 MiB. Every reply holds `repo`, `view`,
-`limit`, `window` (runs selected) and the view's list, present even when
-empty. `next`, when set, is the cursor of the rest. `omitted` counts
-entries too large for any page, left out. A cursor is opaque: it encodes
-the repository, view, key, host, limit, the window's newest run and an
-offset, and each page reads the window as it stands.
+`limit`, `window` and the view's list, present even when empty. The
+window counts selected runs for timing, default runs for coverage and
+repositories for adoption. `next`, when set, is an opaque continuation
+cursor bound to the selection. Timing cursors carry the newest run and
+an entry offset. Coverage and adoption cursors carry batch and entry
+offsets. Each page reads current records. `omitted` counts entries too
+large for any page.
+
 
 ## Cost
 
-A page reads its repository's window: the runs, then each kind of row it
+A timing page reads its repository's window: the runs, then each kind of row it
 needs in one query over `gate_rows`. `runs` and `stragglers` also read
 each run's baseline runs, as `gate-runs` judges an unsealed run, and, for
 overlaps as `gate-runs` counts them, the start and seconds of every stored

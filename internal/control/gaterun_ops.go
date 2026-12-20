@@ -161,12 +161,12 @@ func (s Service) readGateRuns(tx *Tx, a Actor, r Request) (Response, error) {
 	return out, nil
 }
 
-// gateFields refuses a limit outside gate-runs and gate-report, or a
+// gateFields refuses a limit outside the gate reads, or a
 // gate-runs limit out of range; reportQueryOf checks a gate-report's.
 func gateFields(r Request) error {
 	switch {
-	case r.Limit != 0 && r.Op != "gate-runs" && r.Op != "gate-report":
-		return problem(400, "only gate-runs and gate-report take a limit")
+	case r.Limit != 0 && r.Op != "gate-runs" && r.Op != "gate-report" && r.Op != "gate-adoption":
+		return problem(400, "only gate-runs, gate-report and gate-adoption take a limit")
 	case r.Op == "gate-runs" && (r.Limit < 0 || r.Limit > MaxGateRunsLimit):
 		return problem(400, "a gate-runs limit is 1–%d", MaxGateRunsLimit)
 	}
