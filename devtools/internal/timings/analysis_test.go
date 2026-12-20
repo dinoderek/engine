@@ -193,6 +193,48 @@ func TestABusyStartJustAfterARunIsTheRunsOwnTail(t *testing.T) {
 	}
 }
 
+// A lasting rise in the suite's own load reads as contended only until it is
+// most of the history: runs contended by their peak alone count toward the
+// usual peak, and a busy start just after one is its tail. Other contention
+// never does.
+func TestARiseInTheSuitesOwnLoadBecomesTheUsualPeak(t *testing.T) {
+	t.Parallel()
+	var serial []Row // quiet runs peaking at 0.5 per CPU
+	for n := range 5 {
+		serial = append(serial, runRows(n, 10, 1, Row{Baseline: true, Load1: 1}, Row{Load1: 2})...)
+	}
+	// Then the suite peaks at 1.75 per CPU, alone or beside other gates.
+	risen := func(other int) []Row {
+		rows := append([]Row(nil), serial...)
+		for n := 5; n < 12; n++ {
+			rows = append(rows, runRows(n, 10, 1, Row{Baseline: true, Load1: 1}, Row{Load1: 7, OtherRuns: other})...)
+		}
+		return append(rows, runRows(12, 10, 1, Row{Baseline: true, Load1: 1}, Row{Load1: 7})...)
+	}
+	runs := Runs(risen(0), Default)
+	for i := 5; i <= 12; i++ {
+		if want := i >= 11; runs[i].Quiet() != want {
+			t.Errorf("run %d: quiet %v, want %v (%q)", i, runs[i].Quiet(), want, runs[i].Contended)
+		}
+	}
+	if got := Runs(risen(1), Default)[12].Contended; !strings.Contains(got, "× the usual 0.5") {
+		t.Errorf("after runs beside other gates: Contended = %q", got)
+	}
+	// A busy start 30 s after a run contended only by its own peak is that
+	// run's tail; after one contended by other gates, it is not.
+	for name, c := range map[string]struct {
+		peak  Row
+		quiet bool
+	}{"its own peak": {Row{Load1: 7}, true}, "other gates": {Row{Load1: 7, OtherRuns: 1}, false}} {
+		prev := runRows(5, 3570, 1, Row{Baseline: true, Load1: 1}, c.peak)
+		busy := runRows(6, 10, 1, Row{Baseline: true, Load1: 4}, Row{Load1: 2})
+		runs := Runs(append(append(append([]Row(nil), serial...), prev...), busy...), Default)
+		if runs[6].Quiet() != c.quiet {
+			t.Errorf("busy start after a run contended by %s: quiet %v, want %v (%q)", name, runs[6].Quiet(), c.quiet, runs[6].Contended)
+		}
+	}
+}
+
 func TestMatch(t *testing.T) {
 	rows := runRows(0, 10, 1)
 	rows = append(rows, Row{Kind: KindTest, Run: "r00", Name: "n TestX"}, Row{Kind: KindPackage, Run: "r00", Name: "m"})

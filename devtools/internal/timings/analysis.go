@@ -41,6 +41,7 @@ type Run struct {
 	Measures  map[string]float64
 	Samples   []Row
 	Contended string // why the run's timings cannot be trusted; empty when quiet
+	ownPeak   bool   // contended only by its peak over the usual: as far as the samples show, its own load
 }
 
 // Runs groups rows into runs, oldest first, and classifies each as quiet or
@@ -77,7 +78,7 @@ func group(rows []Row) []*Run {
 func classify(runs []*Run, rules Rules) []*Run {
 	sort.SliceStable(runs, func(i, j int) bool { return runs[i].Time.Before(runs[j].Time) })
 	for i, run := range runs {
-		run.Contended = contention(runs, i, rules)
+		run.Contended, run.ownPeak = contention(runs, i, rules)
 	}
 	return runs
 }
@@ -106,46 +107,61 @@ func (r *Run) Quiet() bool { return r.Contended == "" }
 func (r *Run) comparable(o *Run) bool { return r.Lanes == o.Lanes && r.Packages == o.Packages }
 
 // contention says why runs[i] is contended, from its own samples and the
-// quiet runs before it.
-func contention(runs []*Run, i int, rules Rules) string {
+// runs before it, and whether only its peak over the usual one says so.
+func contention(runs []*Run, i int, rules Rules) (string, bool) {
 	run := runs[i]
 	for j := 1; j < len(run.Samples); j++ {
 		if gap := run.Samples[j].Time.Sub(run.Samples[j-1].Time).Seconds(); gap > rules.SampleGap {
-			return fmt.Sprintf("samples %.0f s apart: host suspended or starved", gap)
+			return fmt.Sprintf("samples %.0f s apart: host suspended or starved", gap), false
 		}
 	}
 	for _, s := range run.Samples {
 		if s.OtherRuns > 0 {
-			return fmt.Sprintf("%d other gate run(s) on the host", s.OtherRuns)
+			return fmt.Sprintf("%d other gate run(s) on the host", s.OtherRuns), false
 		}
 		if s.Baseline && run.CPUs > 0 && s.Load1/float64(run.CPUs) >= rules.BusyLoad && !justAfterARun(runs, i, s.Load1, rules) {
-			return fmt.Sprintf("host busy before the first lane: load %.1f on %d CPUs", s.Load1, run.CPUs)
+			return fmt.Sprintf("host busy before the first lane: load %.1f on %d CPUs", s.Load1, run.CPUs), false
 		}
 	}
 	peak := run.PeakLoad()
 	if peak >= rules.MaxLoad {
-		return fmt.Sprintf("load peaked at %.1f per CPU", peak)
+		return fmt.Sprintf("load peaked at %.1f per CPU", peak), false
 	}
 	var peaks []float64
-	for _, prior := range history(runs, i, rules.History) {
+	for _, prior := range peakHistory(runs, i, rules.History) {
 		peaks = append(peaks, prior.PeakLoad())
 	}
 	if len(peaks) >= rules.MinHistory && peak >= rules.BusyLoad && peak > rules.PeakFactor*median(peaks) {
-		return fmt.Sprintf("load peaked at %.1f per CPU, %.1f× the usual %.1f", peak, peak/median(peaks), median(peaks))
+		return fmt.Sprintf("load peaked at %.1f per CPU, %.1f× the usual %.1f", peak, peak/median(peaks), median(peaks)), true
 	}
-	return ""
+	return "", false
+}
+
+// peakHistory is up to n passing runs before runs[i] comparable with it,
+// newest first, that are quiet or contended only by their own peak. A
+// lasting rise in the suite's own load is therefore the usual peak once it
+// is most of them.
+func peakHistory(runs []*Run, i, n int) []*Run {
+	var out []*Run
+	for j := i - 1; j >= 0 && len(out) < n; j-- {
+		if (runs[j].Quiet() || runs[j].ownPeak) && runs[j].Result == "pass" && runs[j].comparable(runs[i]) {
+			out = append(out, runs[j])
+		}
+	}
+	return out
 }
 
 // justAfterARun reports whether a busy start at load is the lagging load
-// average of a quiet run that ended within rules.LoadLag before runs[i]: one
-// whose last sample was at least as loaded, so the load is decaying from it.
+// average of a run that ended within rules.LoadLag before runs[i], quiet or
+// contended only by its own peak: one whose last sample was at least as
+// loaded, so the load is decaying from it.
 func justAfterARun(runs []*Run, i int, load float64, rules Rules) bool {
 	start := runs[i].Time
 	for j := i - 1; j >= 0; j-- {
 		end := runs[j].Time.Add(time.Duration(runs[j].Seconds * float64(time.Second)))
 		if gap := start.Sub(end).Seconds(); gap >= 0 && gap < rules.LoadLag {
 			s := runs[j].Samples
-			return runs[j].Quiet() && len(s) > 0 && s[len(s)-1].Load1 >= load
+			return (runs[j].Quiet() || runs[j].ownPeak) && len(s) > 0 && s[len(s)-1].Load1 >= load
 		}
 		if start.Sub(runs[j].Time).Seconds() > 24*3600 {
 			return false
