@@ -46,14 +46,12 @@ path = ".test-ai-results/go-test.jsonl"
 [gate.rules]             # optional; unset rules take engine's defaults
 drift_percent = 20
 history_runs = 20
-load_per_cpu_ceiling = 1.5
-peak_multiple = 2
 lanes = ["unit"]
 ```
 
 A path is relative to the repo root and stays inside it, symlinks included.
 One `*` in its file name reads every matching file as one report. The rules
-are copied into the run row, and judge that run ("Verdicts and drift").
+are copied into the run row, and judge that run ("Load and drift").
 
 | Format | Written by | Gives |
 | --- | --- | --- |
@@ -87,7 +85,9 @@ Run in a worktree after a gate run: it validates `engine.toml` and reads each
 declared report of the last run, recording nothing. It prints a line per
 report and exits 0, or names each problem on stderr and exits 1. Every
 problem counts, an unknown rule included. A report whose lane did not run is
-not read. With no `engine.toml`, it says so and exits 0.
+not read. For each of `load_per_cpu_ceiling` and `peak_multiple` present,
+the command prints that it does nothing. Both are valid in rules in TOML
+and records. With no `engine.toml`, it says so and exits 0.
 
 ## engine gate record
 
@@ -105,7 +105,8 @@ when the server is unreachable (a 502, 503 or 504 too), or when it refuses
 the credential. It builds the last run's record with one load
 sample, leaving out the fastest tests, then file and package coverage, to
 fit `gate.MaxSize`, submits it within five seconds, and prints
-`gate run <run id>: <verdict> (<reasons>), <drift>`. It exits 0 whatever
+`gate run <run id>: <drift>; load <peak> per CPU at peak, <start> at the start`.
+Unavailable figures are omitted. Overlaps add `; beside <n> other gate run(s)`. It exits 0 whatever
 happens, with at most one warning line; with no summary, nothing is
 recorded.
 
@@ -163,7 +164,7 @@ package, test or coverage measurement in `gate_rows`, in the record's order.
 Test rows and file coverage rows are
 deleted 90 days after their run was stored; every other row is kept.
 
-## Verdicts and drift
+## Load and drift
 
 The rules are pure functions in `internal/gate/judge.go` and
 `internal/gate/drift.go`; `internal/control` gathers their inputs. Each run is judged by the rules its
@@ -178,39 +179,30 @@ own row carries, engine's defaults (`gate.Defaults`) filling the rest.
 - **Load facts.** The baseline sample is the newest at or before the start,
   within 90 seconds. The peak is the highest load per CPU of the background
   samples inside the run and its end sample.
-- **Contended,** for each of: another stored run on the host, of any
-  repository, overlaps it; background samples are more than 100 seconds
-  apart from its baseline sample to its end, or inside it with no baseline
-  sample; the baseline load per CPU is at least 0.75, unless a quiet
-  run on the host at least as loaded ended within the load average's 90-second
-  lag before it; the peak reaches `load_per_cpu_ceiling`; or the peak is at
-  least 0.75 and above `peak_multiple` times the median peak of its baseline
-  runs, given enough of them: five, or `history_runs` if fewer.
-- **Unjudged:** no baseline sample and no contended reason. A run stored
-  with no baseline sample is marked `no_baseline` and never becomes quiet. **Quiet:** neither.
-- **Baseline runs:** the newest `history_runs` quiet, passing runs of its
+  Load also gives the sample count, longest gap, end sample and busiest
+  processes. Load and overlap never affect drift or baseline selection.
+- **Baseline runs** are the newest `history_runs` passing runs of the same
   repository and host that started before it, with the same lane set and,
   in each of those lanes with package rows, the same packages: a narrowed
   run, or one after packages are added or removed, has its own baseline.
   `lanes` counts only those lanes: the lane set keeps only them, and the
   run's seconds become its longest counted lane's.
-- **Drift,** of a quiet, passing run only: the run, a counted lane or its
-  packages whose seconds, or its baseline's median, are at least 2 seconds;
-  measured by enough baseline runs; moved by `drift_percent` or more,
-  either way, and by more than three scaled median absolute deviations.
-  Tests are judged alike, and named only beside such drift. A run names
-  at most 40 drifts, then 10 tests.
-  A failed run is judged for contention only.
+- **Drift** compares each passing run, counted lane and package with the
+  lower quartile of its baseline measurements, interpolated linearly at
+  one quarter of the distance from first to last sorted position.
+  At least five runs must measure it, and the measurement or baseline
+  must reach two seconds. A flag requires a change of at least
+  `drift_percent` either way and more than three scaled median absolute
+  deviations about the median. Tests appear only as hints alongside drift,
+  under the same rules. At most 40 flags and 10 hints appear. Before five
+  runs the line reports the baseline count. Failed runs have no drift.
 
-Until sealed, a run is judged on every read. A coordinator pass seals each run that ended more
-than five minutes ago, storing its load facts and judgement on it; deleting
-samples then changes nothing. After that, only a newly stored run that
-overlaps it can change it: to contended, with no drift. The `gate-submit`
-reply and the `gate-runs` read carry each run's `load`, `judgement`
-(`verdict`, `reasons`, `baseline_runs`, `drift`) and, once sealed, `sealed`.
-A verdict shows in `engine gate record`'s line, `engine gate runs` and the
-task timeline: an upload stores its runs first, so each run-summary `gate`
-span names any stored run of its attempt and start, judged then.
+The `gate-submit` reply and `gate-runs` read include `load`, `judgement`
+(`baseline_runs` and any `drift`) and `overlaps`. Each read counts other
+stored runs on the host whose times overlap, across all repositories.
+A coordinator pass seals runs five minutes after they end, fixing the load
+facts and judgement and adding `sealed`. Until then each read computes both.
+Uploads store runs before adding drift and peak load to matching timeline spans.
 
 ## engine gate runs
 
@@ -219,5 +211,5 @@ span names any stored run of its attempt and start, judged then.
 first, 300 unless `--limit` says (at most 500), each with its lane rows and
 total coverage. A reply holds at most 1 MiB of runs; the command says when
 older ones were left out. Without `--json` it prints a line a run: start, run, host,
-result, verdict, seconds, arrival, each lane's level, result and seconds,
+result, `LOAD` (peak per CPU and any overlap count), seconds, arrival, each lane's level, result and seconds,
 each total coverage, and the drift. The dashboard forwards neither op.

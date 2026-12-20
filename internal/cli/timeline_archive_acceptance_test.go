@@ -79,9 +79,9 @@ func TestATasksTimelineHoldsItsServerEventsGitHubTimesAndRunSummaryInOrderWithPh
 		}
 	}
 	wantPhases(t, r, tl)
-	gated := regexp.MustCompile(`unit passed in 120\.0s; gate run summary-` + f.attempts(r.task.ID)[0].ID + `-\S+: (quiet|contended|unjudged)`)
+	gated := regexp.MustCompile(`unit passed in 120\.0s; gate run summary-` + f.attempts(r.task.ID)[0].ID + `-\S+: no drift`)
 	if out := f.mustOperator("timeline", r.task.ID); !gated.MatchString(out) {
-		t.Errorf("engine timeline does not print the gate span's run and verdict:\n%s", out)
+		t.Errorf("engine timeline does not print the gate span's run and drift:\n%s", out)
 	}
 }
 

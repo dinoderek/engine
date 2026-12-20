@@ -32,8 +32,8 @@ func gateRecord(run string, started time.Time) gate.Record {
 	}
 }
 
-// unjudged is run without the load facts and judgement a reply computes.
-func unjudged(run StoredGateRun) StoredGateRun {
+// withoutFacts is run without the load facts and judgement a reply computes.
+func withoutFacts(run StoredGateRun) StoredGateRun {
 	run.Load, run.Judgement = nil, nil
 	return run
 }
@@ -92,14 +92,14 @@ func TestASubmittedRecordIsReadBackWhole(t *testing.T) {
 	if !ok {
 		t.Fatal("the run was not stored")
 	}
-	want := StoredGateRun{Run: rec.Run, RepoID: repo.ID, Arrival: ArrivalSubmitted, Stored: s.now(), NoBaseline: true}
+	want := StoredGateRun{Run: rec.Run, RepoID: repo.ID, Arrival: ArrivalSubmitted, Stored: s.now()}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("the stored run:\n got %+v\nwant %+v", got, want)
 	}
-	if out.Gate.Judgement == nil || out.Gate.Judgement.Verdict != gate.Unjudged || out.Gate.Load == nil {
-		t.Errorf("the reply's judgement: %+v, want unjudged with no load sample", out.Gate.Judgement)
+	if out.Gate.Judgement == nil || out.Gate.Load == nil {
+		t.Errorf("the reply's judgement: %+v, want load facts", out.Gate.Judgement)
 	}
-	if reply := unjudged(*out.Gate); !reflect.DeepEqual(reply, want) {
+	if reply := withoutFacts(*out.Gate); !reflect.DeepEqual(reply, want) {
 		t.Errorf("the reply:\n got %+v\nwant %+v", reply, want)
 	}
 	rows.Run = got.Run
@@ -122,7 +122,7 @@ func TestTheSameRunTwiceStoresOneRun(t *testing.T) {
 	changed := rec
 	changed.Run.Seconds = 99
 	again := call(t, s, op, Request{Op: "gate-submit", Body: encoded(t, changed)})
-	if !reflect.DeepEqual(unjudged(*again.Gate), first) {
+	if !reflect.DeepEqual(withoutFacts(*again.Gate), first) {
 		t.Errorf("a second submit's reply:\n got %+v\nwant %+v", *again.Gate, first)
 	}
 	at := endedAttempt(t, s, repo.ID, approve(t, s, plan).ID, "")
@@ -164,7 +164,7 @@ func TestASummaryBuiltRunIsReplacedByItsRecord(t *testing.T) {
 	}
 	wantRun := gate.Run{Kind: gate.KindRun, Format: gate.Format, Run: id, Repo: "owner/demo", Host: "devbox", Branch: "feat/x",
 		Lanes: "lint,unit", Started: started.UTC(), Seconds: 61.5, Result: gate.Fail, Top: []gate.Process{}, Writer: summaryWriter}
-	want := StoredGateRun{Run: wantRun, RepoID: repo.ID, Arrival: ArrivalSummary, Task: task.ID, Attempt: at.ID, Stored: s.now(), NoBaseline: true}
+	want := StoredGateRun{Run: wantRun, RepoID: repo.ID, Arrival: ArrivalSummary, Task: task.ID, Attempt: at.ID, Stored: s.now()}
 	if !reflect.DeepEqual(built, want) {
 		t.Errorf("the built run:\n got %+v\nwant %+v", built, want)
 	}

@@ -27,26 +27,29 @@ func adopted() map[string]string {
 }
 
 // The record command builds the run's record, with the load as the gate
-// ended, sends it, and prints the run's reference, verdict and drift on
+// ended, sends it, and prints the run's reference, load and drift on
 // one line.
-func TestRecordPrintsTheReferenceVerdictAndDrift(t *testing.T) {
+func TestRecordPrintsTheReferenceLoadAndDrift(t *testing.T) {
 	t.Parallel()
 	drift := []gate.Drift{{Kind: gate.KindLane, Name: "unit", Seconds: 90, Baseline: 60}, {Kind: gate.KindPackage, Lane: "unit", Name: "a", Seconds: 3, Baseline: 6}}
+	load := &gate.Load{Peak: 2.1, End: &gate.Sample{}, Baseline: &gate.Sample{Load1: 1, CPUs: 2}}
 	for _, c := range []struct {
-		name  string
-		judge *gate.Judgement
-		want  string
+		name     string
+		load     *gate.Load
+		overlaps int
+		judge    *gate.Judgement
+		want     string
 	}{
-		{"quiet", &gate.Judgement{Verdict: gate.Quiet, Baseline: 5}, ": quiet, no drift\n"},
-		{"contended", &gate.Judgement{Verdict: gate.Contended, Reasons: []string{"1 other run overlaps it", "the peak load per CPU 2.1 reaches 1.5"}},
-			": contended (1 other run overlaps it; the peak load per CPU 2.1 reaches 1.5), no drift\n"},
-		{"drift", &gate.Judgement{Verdict: gate.Quiet, Baseline: 5, Drift: drift}, ": quiet, drift: lane unit +50%, package unit/a -50%\n"},
-		{"not judged", nil, ": not judged, no drift\n"},
+		{"steady", load, 0, &gate.Judgement{Baseline: 5}, ": no drift; load 2.10 per CPU at peak, 0.50 at the start\n"},
+		{"overlap", nil, 1, &gate.Judgement{Baseline: 3}, ": no drift (3 baseline runs); beside 1 other gate run(s)\n"},
+		{"drift", load, 0, &gate.Judgement{Baseline: 5, Drift: drift}, ": drift: lane unit +50%, package unit/a -50%; load 2.10 per CPU at peak, 0.50 at the start\n"},
+		{"no samples", &gate.Load{}, 0, &gate.Judgement{Baseline: 5}, ": no drift\n"},
+		{"no judgement", nil, 0, nil, ": drift unavailable\n"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			g := newRecordRig(t, adopted())
-			g.reply = replyWith(control.StoredGateRun{Judgement: c.judge})
+			g.reply = replyWith(control.StoredGateRun{Judgement: c.judge, Load: c.load, Overlaps: c.overlaps})
 			code, out, errOut := g.record()
 			sent := g.submitted()
 			if code != 0 || errOut != "" || len(sent) != 1 {
@@ -97,14 +100,14 @@ func TestRecordKeepsWhatTheServerDidNotTakeAndSendsItNextTime(t *testing.T) {
 				t.Fatalf("exit %d, stdout %q, stderr %q, kept %v", code, out, errOut, kept)
 			}
 			g.vars["ENGINE_SERVER_URL"] = good
-			g.set(replyWith(control.StoredGateRun{Judgement: &gate.Judgement{Verdict: gate.Quiet}}))
+			g.set(replyWith(control.StoredGateRun{Judgement: &gate.Judgement{Baseline: 5}}))
 			writeFile(t, filepath.Join(g.root, ".test-ai-results", "summary.md"), strings.Replace(recordSummary, "20:15:00Z", "20:45:00Z", 1))
 			code, out, errOut = g.record()
 			sent := g.submitted()
 			if n := len(sent); code != 0 || errOut != "" || n < 2 || sent[n-2].Run.Run != kept[0] || !strings.HasPrefix(sent[n-1].Run.Run, "20261219T204500Z-") {
 				t.Fatalf("then: exit %d, stderr %q, %d sent", code, errOut, n)
 			}
-			if !strings.HasSuffix(out, ": quiet, no drift; 1 unsent run(s) sent first\n") || len(g.unsent()) != 0 {
+			if !strings.HasSuffix(out, ": no drift; 1 unsent run(s) sent first\n") || len(g.unsent()) != 0 {
 				t.Errorf("then: stdout %q, kept %v", out, g.unsent())
 			}
 		})
@@ -276,5 +279,16 @@ func TestRecordWithAFailedLoadProbeCarriesNoEndSample(t *testing.T) {
 	}
 	if run := sent[0].Run; run.CPUs != 0 || run.Load1 != 0 || len(run.Top) != 0 {
 		t.Errorf("the run row claims an end sample: cpus %d, load1 %v, top %v", run.CPUs, run.Load1, run.Top)
+	}
+}
+func TestCheckReportsRetiredRules(t *testing.T) {
+	t.Parallel()
+	files := adopted()
+	files["engine.toml"] += "[gate.rules]\nload_per_cpu_ceiling = 1.5\npeak_multiple = 2\n"
+	g := newRecordRig(t, files)
+	var out, stderr strings.Builder
+	g.env.Out, g.env.Err = &out, &stderr
+	if code := Main([]string{"check"}, g.env); code != 0 || stderr.Len() != 0 || !strings.Contains(out.String(), "gate.rules.load_per_cpu_ceiling does nothing\ngate.rules.peak_multiple does nothing\n") {
+		t.Errorf("exit %d: %s %s", code, out.String(), stderr.String())
 	}
 }

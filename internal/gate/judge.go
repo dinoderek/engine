@@ -1,29 +1,16 @@
 package gate
 
 import (
-	"fmt"
 	"math"
 	"slices"
 	"strings"
 	"time"
 )
 
-// Verdicts of a run: its timings can be trusted (quiet), cannot (contended),
-// or no load sample says how busy the host was as it started (unjudged).
-// Only a quiet, passing run joins a baseline.
-const (
-	Quiet     = "quiet"
-	Contended = "contended"
-	Unjudged  = "unjudged"
-)
-
 const (
 	// BaselineAge is how long before a run's start its baseline sample may
 	// have been taken.
 	BaselineAge = 90 * time.Second
-	// MaxSampleGap is the longest the host's background samples inside a
-	// run may be apart before the host was suspended or starved.
-	MaxSampleGap = 100 * time.Second
 	// SealAfter is how long after a run ended it is sealed.
 	SealAfter = 5 * time.Minute
 )
@@ -31,21 +18,17 @@ const (
 // Limits are the numbers a run is judged by: engine's defaults, with the
 // rules its record carries applied.
 type Limits struct {
-	BusyLoad     float64       // load per CPU at the start that marks a run contended …
-	LoadLag      time.Duration // … unless a quiet run at least as loaded ended less than this before: the 1-minute average lags
-	Ceiling      float64       // peak load per CPU that marks a run contended, whatever its history
-	PeakMultiple float64       // a peak above this multiple of the usual peak marks a run contended
-	History      int           // baseline runs a measurement's baseline is the median of
-	MinHistory   int           // fewer baseline runs than this give no usual peak and no drift
-	Drift        float64       // a change of this fraction of the baseline, either way, is drift …
-	DriftFloor   float64       // … of a measurement of at least this many seconds, before or after …
-	Spread       float64       // … beyond this many scaled MADs of its baseline runs
-	Lanes        []string      // the lanes counted; none counts every lane
+	History    int      // maximum number of baseline runs
+	MinHistory int      // fewer baseline runs than this give no drift
+	Drift      float64  // a change of this fraction of the baseline, either way, is drift …
+	DriftFloor float64  // … of a measurement of at least this many seconds, before or after …
+	Spread     float64  // … beyond this many scaled MADs of its baseline runs
+	Lanes      []string // the lanes counted; none counts every lane
 }
 
 // Defaults are the limits a run whose record sets no rules is judged by.
 func Defaults() Limits {
-	return Limits{BusyLoad: 0.75, LoadLag: 90 * time.Second, Ceiling: 2, PeakMultiple: 1.5, History: 20, MinHistory: 5,
+	return Limits{History: 20, MinHistory: 5,
 		Drift: 0.2, DriftFloor: 2, Spread: 3}
 }
 
@@ -57,13 +40,6 @@ func (r Rules) Limits() Limits {
 	}
 	if r.HistoryRuns != nil {
 		l.History = *r.HistoryRuns
-		l.MinHistory = min(l.MinHistory, l.History)
-	}
-	if r.LoadPerCPUCeiling != nil {
-		l.Ceiling = *r.LoadPerCPUCeiling
-	}
-	if r.PeakMultiple != nil {
-		l.PeakMultiple = *r.PeakMultiple
 	}
 	l.Lanes = slices.Clone(r.Lanes)
 	return l
@@ -215,98 +191,24 @@ func longestGap(baseline *Sample, inside []Sample, end time.Time) float64 {
 	return gap
 }
 
-// Ended is a quiet run on the host that ended at At, with its end load.
-type Ended struct {
-	At    time.Time
-	Load1 float64
-}
-
-// Neighbours are what the host's other stored runs say about a run: how
-// many overlap it, the quiet ones that ended before it started, and the
-// peak loads of its baseline runs, newest first.
-type Neighbours struct {
-	Overlaps int
-	Before   []Ended
-	Peaks    []float64
-}
-
-// Contention is the run's verdict and its reasons: contended for each
-// reason it has, else unjudged with no baseline sample, else quiet.
-func Contention(r Run, load Load, n Neighbours, l Limits) (string, []string) {
-	var reasons []string
-	if n.Overlaps > 0 {
-		reasons = append(reasons, overlapReason(n.Overlaps))
-	}
-	if load.Gap > MaxSampleGap.Seconds() {
-		reasons = append(reasons, fmt.Sprintf("no load sample for %.0f s during the run: the host was suspended or starved", load.Gap))
-	}
-	if b := load.Baseline; b != nil && b.PerCPU() >= l.BusyLoad && !afterARun(r.Started, b.Load1, n.Before, l) {
-		reasons = append(reasons, fmt.Sprintf("host busy at the start: load %.1f on %d CPUs", b.Load1, b.CPUs))
-	}
-	usual := median(n.Peaks)
-	switch {
-	case load.Peak >= l.Ceiling:
-		reasons = append(reasons, fmt.Sprintf("load peaked at %.2f per CPU, at or above the ceiling %.2f", load.Peak, l.Ceiling))
-	case len(n.Peaks) >= l.MinHistory && load.Peak >= l.BusyLoad && load.Peak > l.PeakMultiple*usual:
-		reasons = append(reasons, fmt.Sprintf("load peaked at %.2f per CPU, %.1f× the usual %.2f", load.Peak, load.Peak/usual, usual))
-	}
-	switch {
-	case len(reasons) > 0:
-		return Contended, reasons
-	case load.Baseline == nil:
-		return Unjudged, []string{fmt.Sprintf("no load sample in the %.0f s before the start", BaselineAge.Seconds())}
-	}
-	return Quiet, nil
-}
-
-const overlapPrefix = "overlaps "
-
-func overlapReason(n int) string {
-	return fmt.Sprintf("%s%d other gate run(s) on the host", overlapPrefix, n)
-}
-
-// afterARun reports whether a busy start at load is the lagging load
-// average of a quiet run that ended within l.LoadLag before start and was at
-// least as loaded as it ended.
-func afterARun(start time.Time, load float64, before []Ended, l Limits) bool {
-	return slices.ContainsFunc(before, func(e Ended) bool {
-		gap := start.Sub(e.At)
-		return gap >= 0 && gap < l.LoadLag && e.Load1 >= load
-	})
-}
-
-// Judgement is a run's verdict, its reasons, how many baseline runs it was
-// compared with, and its drift.
+// Judgement records how many runs supplied the baseline and what drifted.
 type Judgement struct {
-	Verdict  string   `json:"verdict"`
-	Reasons  []string `json:"reasons,omitempty"`
-	Baseline int      `json:"baseline_runs"`
-	Drift    []Drift  `json:"drift,omitempty"`
+	Baseline int     `json:"baseline_runs"`
+	Drift    []Drift `json:"drift,omitempty"`
 }
 
-// WithOverlaps is j once n other runs on the host overlap its run:
-// contended, its overlap reason first, and no drift.
-func (j Judgement) WithOverlaps(n int) Judgement {
-	reasons := []string{overlapReason(n)}
-	for _, r := range j.Reasons {
-		if !strings.HasPrefix(r, overlapPrefix) && j.Verdict == Contended {
-			reasons = append(reasons, r)
-		}
-	}
-	return Judgement{Verdict: Contended, Reasons: reasons, Baseline: j.Baseline}
-}
+const baselineQuantile = 0.25
 
-// median is the middle of values, or 0 for none.
-func median(values []float64) float64 {
+// quantile interpolates between adjacent sorted measurements.
+func quantile(values []float64, q float64) float64 {
 	if len(values) == 0 {
 		return 0
 	}
 	s := slices.Clone(values)
 	slices.Sort(s)
-	if len(s)%2 == 1 {
-		return s[len(s)/2]
-	}
-	return (s[len(s)/2-1] + s[len(s)/2]) / 2
+	pos := float64(len(s)-1) * q
+	i := int(pos)
+	return s[i] + (pos-float64(i))*(s[int(math.Ceil(pos))]-s[i])
 }
 
 // mad is the median absolute deviation of values from base, scaled to
@@ -316,5 +218,5 @@ func mad(values []float64, base float64) float64 {
 	for i, v := range values {
 		dev[i] = math.Abs(v - base)
 	}
-	return 1.4826 * median(dev)
+	return 1.4826 * quantile(dev, 0.5)
 }

@@ -107,9 +107,8 @@ task-PR, gate and refresh steps.
 8. **PR.** Push and open the PR with the repo's template. Add the gate
    evidence (commands and results), any `low` notes, deviations from the
    card, declined findings, and truthful harness and model attribution.
-   If the gate printed a `gate run` line, cite its reference, verdict and
-   drift in the gate evidence, and rerun a contended gate once or say it was
-   contended. With no line, add nothing.
+   If printed, cite the `gate run` line in the gate evidence. Explain each
+   drift flag in one sentence using load and overlap as evidence.
 9. **CI.** Watch with `gh pr checks --watch`. On a failure, read the logs and
    the repo's result artifacts, fix, rerun what the fix can break (step 5),
    get a review of the fix alone, and push. A repo with no

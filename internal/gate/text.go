@@ -5,17 +5,30 @@ import (
 	"strings"
 )
 
-// Text is the judgement as one line: its verdict, its reasons in brackets,
-// then its drift (DriftText), or "no drift".
-func (j Judgement) Text() string {
-	text := j.Verdict
-	if len(j.Reasons) > 0 {
-		text += " (" + strings.Join(j.Reasons, "; ") + ")"
+// Text reports drift and the available load measurements.
+func (j Judgement) Text(load *Load, overlaps int) string {
+	text := "no drift"
+	if len(j.Drift) > 0 {
+		text = "drift: " + DriftText(j.Drift)
+	} else if j.Baseline < Defaults().MinHistory {
+		text += fmt.Sprintf(" (%d baseline runs)", j.Baseline)
 	}
-	if len(j.Drift) == 0 {
-		return text + ", no drift"
+	if load != nil {
+		var figures []string
+		if load.End != nil {
+			figures = append(figures, fmt.Sprintf("%.2f per CPU at peak", load.Peak))
+		}
+		if load.Baseline != nil {
+			figures = append(figures, fmt.Sprintf("%.2f at the start", load.Baseline.PerCPU()))
+		}
+		if len(figures) > 0 {
+			text += "; load " + strings.Join(figures, ", ")
+		}
 	}
-	return text + ", drift: " + DriftText(j.Drift)
+	if overlaps > 0 {
+		text += fmt.Sprintf("; beside %d other gate run(s)", overlaps)
+	}
+	return text
 }
 
 // DriftText is each drift as "<kind> [<lane>/<name>] <change>%", joined by

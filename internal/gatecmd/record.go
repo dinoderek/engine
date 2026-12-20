@@ -46,7 +46,7 @@ type recorder struct {
 
 // record is engine gate record: it sends the records kept unsent, builds
 // the worktree's last gate run's record, submits it, and prints its
-// reference, verdict and drift, keeping a record the server did not take.
+// reference, load and drift, keeping a record the server did not take.
 // It exits 0 whatever happens, and prints at most one warning line.
 func record(env Env) int {
 	r := &recorder{env: env}
@@ -220,14 +220,13 @@ func serverFailed(err error) bool {
 	return errors.As(err, &p) && p.Status == http.StatusInternalServerError
 }
 
-// line is the printed line: the run's reference, its verdict with the
-// reasons, its drift, and how many unsent runs went before it.
+// line is the printed line: the run's reference, its load, its drift, and how many unsent runs went before it.
 func (r *recorder) line(run string, stored *control.StoredGateRun) string {
-	judged := "not judged, no drift"
+	judged := "drift unavailable"
 	if stored != nil {
 		run = stored.Run.Run
 		if j := stored.Judgement; j != nil {
-			judged = j.Text()
+			judged = j.Text(stored.Load, stored.Overlaps)
 		}
 	}
 	line := fmt.Sprintf("gate run %s: %s", run, judged)
