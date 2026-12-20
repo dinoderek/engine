@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="jest tests" tests="5" failures="1" errors="0" time="1.234">
+  <testsuite name="Cart" errors="0" failures="1" skipped="1" timestamp="2026-12-19T20:15:00" time="0.812" tests="3">
+    <testcase classname="Cart adds an item" name="Cart adds an item" time="0.004">
+    </testcase>
+    <testcase classname="Cart totals the prices" name="Cart totals the prices" time="0.31">
+      <failure>Error: expect(received).toBe(expected) // Object.is equality
+
+Expected: 30
+Received: 29
+    at Object.&lt;anonymous&gt; (/repo/src/cart.test.js:12:20)</failure>
+    </testcase>
+    <testcase classname="Cart applies a coupon" name="Cart applies a coupon" time="0">
+      <skipped/>
+    </testcase>
+  </testsuite>
+  <testsuite name="formatPrice" errors="0" failures="0" skipped="0" timestamp="2026-12-19T20:15:01" time="0.105" tests="2">
+    <testcase classname="formatPrice pads cents" name="formatPrice pads cents" time="0.002">
+    </testcase>
+    <testcase classname="formatPrice rounds half up" name="formatPrice rounds half up" time="0.001">
+    </testcase>
+  </testsuite>
+</testsuites>

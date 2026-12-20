@@ -32,6 +32,9 @@ type Service struct {
 	CheckAPIKeyHost func(name, harness, host string) error
 	// PlacementWait is the latest placement reason for a keyed task.
 	PlacementWait func(Item) string
+	// Logf logs what the service skips without failing an operation, such
+	// as a gate record it cannot ingest; nil logs nothing.
+	Logf func(string, ...any)
 	// exportPage, when set, replaces the export page's byte bound.
 	exportPage int
 }
@@ -49,7 +52,7 @@ func (s Service) now() time.Time {
 }
 
 // readOps change no record: each runs on a view, beside the others.
-var readOps = []string{"conversion-preview", "get", "list", "plan-view", "updates", "inbox", "attempts", "merge-queue", "session-view", "host-status", "recovery-status", "overview", "plan-detail", "reviews", "timeline", "timeline-floor", "review-metrics", "review-export", "timeline-export", "archive-list", "archive-get"}
+var readOps = []string{"conversion-preview", "get", "list", "plan-view", "updates", "inbox", "attempts", "merge-queue", "session-view", "host-status", "recovery-status", "overview", "plan-detail", "reviews", "timeline", "timeline-floor", "review-metrics", "review-export", "timeline-export", "archive-list", "archive-get", "gate-runs"}
 
 // Execute deduplicates successful writes by actor and caller-supplied request key.
 func (s Service) Execute(a Actor, r Request) (Response, error) {
@@ -95,7 +98,7 @@ func (s Service) executeIn(tx *Tx, a Actor, r Request, checked string) (Response
 		return Response{}, problem(400, "a request key of 1–200 characters is required")
 	}
 	if write {
-		s.sweepReceipts(tx)
+		s.sweep(tx)
 	}
 	key := fingerprint([]string{a.Name, a.Attempt, r.Key})
 	hash := fingerprint(digested(r))
@@ -176,7 +179,7 @@ func (s Service) apply(tx *Tx, a Actor, r Request) (Response, error) {
 	if err := deliveryFields(a, r); err != nil {
 		return Response{}, err
 	}
-	if err := cmp.Or(incidentField(a, r), reviewFields(r), filterField(r), floorFields(r)); err != nil {
+	if err := cmp.Or(incidentField(a, r), reviewFields(r), filterField(r), floorFields(r), gateFields(r)); err != nil {
 		return Response{}, err
 	}
 	if r.Incident != nil {
@@ -207,6 +210,10 @@ func (s Service) apply(tx *Tx, a Actor, r Request) (Response, error) {
 		return s.readTaskFloor(tx, a, r)
 	case "archive-list", "archive-get":
 		return s.readArchive(tx, a, r)
+	case "gate-submit":
+		return s.submitGate(tx, a, r)
+	case "gate-runs":
+		return s.readGateRuns(tx, a, r)
 	case "review-metrics":
 		return reviewMetrics(tx, a, r)
 	case "review-export", "timeline-export":

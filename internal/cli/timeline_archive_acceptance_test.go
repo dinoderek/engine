@@ -8,6 +8,7 @@ import (
 	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -78,6 +79,10 @@ func TestATasksTimelineHoldsItsServerEventsGitHubTimesAndRunSummaryInOrderWithPh
 		}
 	}
 	wantPhases(t, r, tl)
+	gated := regexp.MustCompile(`unit passed in 120\.0s; gate run summary-` + f.attempts(r.task.ID)[0].ID + `-\S+: (quiet|contended|unjudged)`)
+	if out := f.mustOperator("timeline", r.task.ID); !gated.MatchString(out) {
+		t.Errorf("engine timeline does not print the gate span's run and verdict:\n%s", out)
+	}
 }
 
 // wantPhases fails unless each review round is a reviewing phase, the gate

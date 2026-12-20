@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.example.FooTest" tests="2" skipped="0" failures="0" errors="0" timestamp="2026-12-19T20:15:00" hostname="mac" time="0.215">
+  <properties/>
+  <testcase name="parsesInput()" classname="com.example.FooTest" time="0.2"/>
+  <testcase name="rejectsBlank()" classname="com.example.FooTest" time="0.015"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

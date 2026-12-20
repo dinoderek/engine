@@ -13,9 +13,16 @@ import (
 	"os"
 	"strings"
 	"time"
+
+	"github.com/dinoderek/engine/internal/gate"
 )
 
-const maxBody = 2 << 20
+// maxBody bounds a request, and maxGateBody a gate-submit's: a record of up
+// to gate.MaxSize bytes, which its JSON string escapes.
+const (
+	maxBody     = 2 << 20
+	maxGateBody = 3 * gate.MaxSize
+)
 
 // Handler exposes one versioned command endpoint. Storage errors stay server-side.
 func Handler(service Service, operatorToken string, logf func(string, ...any)) http.Handler {
@@ -37,15 +44,9 @@ func Handler(service Service, operatorToken string, logf func(string, ...any)) h
 			httpFailure(w, err, logf)
 			return
 		}
-		var req Request
-		dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody))
-		dec.DisallowUnknownFields()
-		if err = dec.Decode(&req); err != nil {
-			httpFailure(w, requestProblem(err), logf)
-			return
-		}
-		if err = dec.Decode(new(any)); !errors.Is(err, io.EOF) {
-			httpFailure(w, problem(400, "one JSON request is required"), logf)
+		req, err := decodeRequest(w, r)
+		if err != nil {
+			httpFailure(w, err, logf)
 			return
 		}
 		out, err := service.Execute(a, req)
@@ -59,10 +60,47 @@ func Handler(service Service, operatorToken string, logf func(string, ...any)) h
 	})
 }
 
+// decodeRequest reads one JSON request of at most maxBody bytes, or
+// maxGateBody for a gate-submit; a longer one is a 413.
+func decodeRequest(w http.ResponseWriter, r *http.Request) (Request, error) {
+	var req Request
+	body := &counting{r: http.MaxBytesReader(w, r.Body, maxGateBody)}
+	dec := json.NewDecoder(body)
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&req); err != nil {
+		return req, requestProblem(err)
+	}
+	if err := dec.Decode(new(any)); !errors.Is(err, io.EOF) {
+		if _, long := errors.AsType[*http.MaxBytesError](err); long {
+			return req, requestProblem(err)
+		}
+		return req, problem(400, "one JSON request is required")
+	}
+	if body.n > maxBody && req.Op != "gate-submit" {
+		return req, problem(413, "a request is at most %d bytes", maxBody)
+	}
+	return req, nil
+}
+
+// counting counts the bytes read through it.
+type counting struct {
+	r io.Reader
+	n int64
+}
+
+func (c *counting) Read(p []byte) (int, error) {
+	n, err := c.r.Read(p)
+	c.n += int64(n)
+	return n, err
+}
+
 // requestProblem is a request the server cannot decode. A field it does not
 // know usually comes from a client newer than the server, so the error says
 // to upgrade the server rather than leave a bare "invalid JSON".
 func requestProblem(err error) error {
+	if long, ok := errors.AsType[*http.MaxBytesError](err); ok {
+		return problem(413, "a request is at most %d bytes", long.Limit)
+	}
 	if field, ok := strings.CutPrefix(err.Error(), "json: unknown field "); ok {
 		return problem(400, "invalid request JSON: this server does not know the field %s, which a newer client sends; upgrade engine serve to the client's build (engine version)", field)
 	}

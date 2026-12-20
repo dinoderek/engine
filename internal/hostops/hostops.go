@@ -46,6 +46,10 @@ type Deps struct {
 	// Getenv reads the caller's environment.
 	Getenv func(string) string
 	Now    func() time.Time
+	// GOOS and CPUs are the system and CPU count status's memory and load
+	// probes read for; empty and zero are this process's own.
+	GOOS string
+	CPUs int
 	// BaseURL is where repos are cloned from; GitHub when empty.
 	BaseURL string
 	// Sleep waits between the check's polls; nil is time.Sleep.

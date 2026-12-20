@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/dinoderek/engine/internal/gate"
 )
 
 // The sources of the run archive's and the run summary's timeline events,
@@ -47,12 +49,13 @@ type ArchiveTarget struct {
 
 // ArchiveUpload is a run's archive as its host sent it, or Failure, why it
 // could not be read, or Missing, why its host has no run to send. Summary
-// are the run summary's events.
+// are the run summary's events, and Gates the gate run it names, if any.
 type ArchiveUpload struct {
 	Files            []ArchiveBlob
 	Skipped, Unread  []string
 	Failure, Missing string
 	Summary          []TimelineEvent
+	Gates            *gate.Summary
 }
 
 // ArchiveBlob is one file as its host sent it: its name, its size and
@@ -140,9 +143,11 @@ func (s Service) ArchivesDue() ([]ArchiveTarget, error) {
 
 // RecordArchive records the upload of the attempt's run: each file's blob,
 // kept once, and its index row, the run summary's events, and the upload's
-// own event. A failed upload, or a partial one, is an event too, and the run
-// is due again later, until maxArchiveFailures abandon it; a complete one
-// ends its retries. Blobs are kept before the index names them.
+// own event, and the gate runs it brings (ingestUpload), stored first so
+// that each gate span names its run's verdict (withGateRun). A failed upload,
+// or a partial one, is an event too, and the run is due again later, until
+// maxArchiveFailures abandon it; a complete one ends its retries. Blobs are
+// kept before the index names them.
 func (s Service) RecordArchive(attempt string, up ArchiveUpload) error {
 	dir := s.Store.ArchiveDir()
 	for _, f := range up.Files {
@@ -176,10 +181,12 @@ func (s Service) RecordArchive(attempt string, up ArchiveUpload) error {
 				added, bytes = added+1, bytes+f.Size
 			}
 		}
+		s.ingestUpload(tx, at, up.Files, up.Gates)
+		judge := newGateJudge(tx)
 		for _, e := range up.Summary {
 			e.Task = at.Item
 			if checkEvent(e) == nil {
-				tx.AppendTimeline(e)
+				tx.AppendTimeline(withGateRun(tx, judge, at, e))
 			}
 		}
 		detail := fmt.Sprintf("%d files of run %s, %d stored now (%s)", len(up.Files), at.RunID, added, MemorySize(bytes))
@@ -255,4 +262,18 @@ func (s Service) archiveGet(tx *Tx, r Request) (Response, error) {
 		return Response{}, fmt.Errorf("control: read the blob of %s/%s: %w", f.Run, f.File, err)
 	}
 	return Response{Blob: &ArchiveChunk{ArchiveFile: f, Offset: r.After, Total: total, Gzip: chunk}}, nil
+}
+
+// withGateRun is e, a gate span of the attempt's run summary, with the
+// stored gate run the attempt brought that started when it did: its
+// reference, verdict and drift (gate.Judgement.Text) are added to its
+// detail. Any other event, or a span with no such run, is e as it is.
+func withGateRun(tx *Tx, judge *gateJudge, at Attempt, e TimelineEvent) TimelineEvent {
+	if e.Source != SourceRun || e.Kind != EventGate {
+		return e
+	}
+	if run, ok := tx.GateRunOfAttempt(at.ID, e.At); ok {
+		e.Detail += "; gate run " + run.Run.Run + ": " + judge.judged(run).Judgement.Text()
+	}
+	return e
 }

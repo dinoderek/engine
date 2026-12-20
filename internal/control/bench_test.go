@@ -258,10 +258,10 @@ func measure(run func() (Response, error), now func() time.Duration) (time.Durat
 	return took[0], r, err
 }
 
-// gate runs every operation and returns what is wrong with it: a wrong answer
+// perfGate runs every operation and returns what is wrong with it: a wrong answer
 // always, and, when timed, a fastest run over headroom times its target. An
 // untimed run answers each operation once.
-func gate(ops []operation, factor float64, timed bool, now func() time.Duration) []string {
+func perfGate(ops []operation, factor float64, timed bool, now func() time.Duration) []string {
 	var failures []string
 	for _, o := range ops {
 		var took time.Duration
@@ -312,12 +312,12 @@ func timed() bool { return !raceEnabled }
 func TestStoreAnswersWithinItsPerformanceTargets(t *testing.T) {
 	z := fullSize()
 	path := buildFixture(t, z)
-	if failures := gate([]operation{opening(path)}, headroom, timed(), since()); len(failures) > 0 {
+	if failures := perfGate([]operation{opening(path)}, headroom, timed(), since()); len(failures) > 0 {
 		t.Fatal(strings.Join(failures, "\n"))
 	}
 	store := openAt(t, path)
 	s := Service{Store: store, Now: func() time.Time { return benchAt }}
-	if failures := gate(operations(s, z), headroom, timed(), since()); len(failures) > 0 {
+	if failures := perfGate(operations(s, z), headroom, timed(), since()); len(failures) > 0 {
 		t.Fatal(strings.Join(failures, "\n"))
 	}
 }
@@ -344,7 +344,7 @@ func TestOpeningWithTenTimesTheHistoryStaysWithinTheBound(t *testing.T) {
 	z := fullSize()
 	path := buildFixture(t, z)
 	for _, history := range []int{z.updates, 10 * z.updates} {
-		if failures := gate([]operation{opening(path)}, headroom, timed(), since()); len(failures) > 0 {
+		if failures := perfGate([]operation{opening(path)}, headroom, timed(), since()); len(failures) > 0 {
 			t.Fatalf("with %d updates: %s", history, strings.Join(failures, "\n"))
 		}
 		if history == z.updates {
@@ -372,12 +372,12 @@ func TestGateFailsAnOperationOverTenTimesItsTargetAndNamesIt(t *testing.T) {
 	fine := func() (Response, error) { return Response{}, nil }
 	ops := []operation{{"get", pointTarget, fine, nil}, {"inbox", scanTarget, fine, nil}}
 	// Each run reads as 20 ms: twice get's allowance, a third of inbox's.
-	failures := gate(ops, headroom, true, stepping(20*time.Millisecond))
+	failures := perfGate(ops, headroom, true, stepping(20*time.Millisecond))
 	if len(failures) != 1 || !strings.HasPrefix(failures[0], "get took 20ms, over 10x its 1ms target") {
 		t.Fatalf("failures = %q", failures)
 	}
 	// An allowance exactly met passes.
-	if failures = gate(ops[:1], headroom, true, stepping(10*time.Millisecond)); len(failures) != 0 {
+	if failures = perfGate(ops[:1], headroom, true, stepping(10*time.Millisecond)); len(failures) != 0 {
 		t.Fatalf("failed at the bound: %q", failures)
 	}
 }
@@ -388,7 +388,7 @@ func TestGateReportsAWrongAnswerWithoutTimingIt(t *testing.T) {
 	fine := func() (Response, error) { return Response{}, nil }
 	broken := func() (Response, error) { return Response{}, fmt.Errorf("closed") }
 	ops := []operation{{"session-view", pointTarget, fine, wrong}, {"get", pointTarget, broken, nil}, {"inbox", scanTarget, fine, nil}}
-	failures := gate(ops, headroom, false, nil)
+	failures := perfGate(ops, headroom, false, nil)
 	want := []string{"session-view: no sessions", "get: closed"}
 	if !slices.Equal(failures, want) {
 		t.Fatalf("failures = %q, want %q", failures, want)

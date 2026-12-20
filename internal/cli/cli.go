@@ -9,7 +9,9 @@ import (
 	"os"
 	"time"
 
+	"github.com/dinoderek/engine/internal/control"
 	"github.com/dinoderek/engine/internal/controlcmd"
+	"github.com/dinoderek/engine/internal/gatecmd"
 	"github.com/dinoderek/engine/internal/harness"
 	"github.com/dinoderek/engine/internal/hostops"
 	"github.com/dinoderek/engine/internal/keys"
@@ -43,6 +45,13 @@ commands:
   revalidate <reviewed-sha> <pr-url>|<plan-tip>
                             run the local gate after refreshing a PR, or a plan
                             task's candidate onto its plan's new tip
+  gate record               record this worktree's last gate run with the server
+                            and print its reference, verdict and drift; exits 0
+  gate check                check this repo's engine.toml and read the reports
+                            it declares from the last gate run, recording nothing
+  gate runs <repo> [--json] [--limit <n>]
+                            a repository's stored gate runs, newest first, with
+                            each lane's level, arrival and measurements
   version                   print the engine version
   hook <entry> --harness <name> [args]
                             run a harness hook on the event on stdin: pre-tool-use
@@ -111,7 +120,9 @@ type Env struct {
 	Build  version.Info
 	Getenv func(string) string
 	Home   string
-	Now    func() time.Time
+	// Dir is the working directory; empty is the process's.
+	Dir string
+	Now func() time.Time
 	// Detach starts this engine with args in the background, without waiting.
 	Detach func(args ...string) error
 	// Harnesses are the harness adapters; nil builds the registry's from
@@ -144,6 +155,10 @@ func Run(args []string, env Env) int {
 			Stream: func(name string, args ...string) (int, error) {
 				return env.Stream(nil, Streams{In: env.In, Out: env.Out, Err: env.Err}, name, args...)
 			}})
+	case "gate":
+		return gatecmd.Main(args[1:], gatecmd.Env{Dir: workDir(env), Out: env.Out, Err: env.Err, Connect: func() (control.Client, error) {
+			return controlcmd.Connect(controlEnv(env))
+		}, Getenv: env.Getenv, Home: env.Home, Run: env.Local, Hostname: os.Hostname, Now: env.Now, Writer: version.Current().Version})
 	case "version":
 		fmt.Fprintln(env.Out, version.Current())
 		return 0
@@ -177,6 +192,19 @@ func Run(args []string, env Env) int {
 		fmt.Fprintf(env.Err, "engine: unknown command %q\n\n%s", args[0], usage)
 		return 2
 	}
+}
+
+// workDir is the command's working directory: env.Dir, else the
+// process's.
+func workDir(env Env) string {
+	if env.Dir != "" {
+		return env.Dir
+	}
+	dir, err := os.Getwd()
+	if err != nil {
+		return "."
+	}
+	return dir
 }
 
 // runHost runs one of this host's ops for a caller, which may be on another

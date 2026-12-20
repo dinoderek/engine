@@ -9,7 +9,9 @@ Two programs share one Go module:
 - **`engine`**, the product: `cmd/engine` → `internal/cli` → one package per
   command. The server side: `internal/control` holds records, transactions
   and HTTP; `internal/reconcile` decides each pass from a View;
-  `internal/controlrun` builds the View and applies the actions; `internal/telegram` delivers the operator inbox beside it. Hosts are reached through `internal/remote`, whose peer
+  `internal/controlrun` builds the View and applies the actions; `internal/telegram` delivers the operator inbox beside it. The
+  gate record is the leaf `internal/gate`; `internal/control`,
+  `internal/hostops`, `internal/gatewrite` and `internal/gatecmd` may import it. Hosts are reached through `internal/remote`, whose peer
   `internal/hostops` runs on the host. `internal/hostops`, `internal/setup` and
   `internal/upgrade` see a harness only through the `internal/harness`
   `Adapter` interface.

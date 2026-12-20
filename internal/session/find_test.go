@@ -94,3 +94,31 @@ func TestFindRunFollowsSymlinks(t *testing.T) {
 		t.Error("a cwd reached through a link finds nothing")
 	}
 }
+
+// NextSpawn is the spawn of the first later run in the same worktree.
+func TestNextSpawn(t *testing.T) {
+	t.Parallel()
+	home := t.TempDir()
+	runs := filepath.Join(home, filepath.FromSlash(RunsDir))
+	at := time.Date(2026, 10, 26, 10, 0, 0, 0, time.UTC)
+	wt, other := t.TempDir(), t.TempDir()
+	recs := map[string]Record{
+		"first": {Worktree: wt, Spawned: at}, "third": {Worktree: wt + "/", Spawned: at.Add(2 * time.Hour)},
+		"second": {Worktree: wt, Spawned: at.Add(time.Hour)}, "elsewhere": {Worktree: other, Spawned: at.Add(time.Minute)},
+	}
+	for id, rec := range recs {
+		rec.RunID = id
+		if err := WriteRecord(filepath.Join(runs, id), rec); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, ok := NextSpawn(home, recs["first"]); !ok || !got.Equal(at.Add(time.Hour)) {
+		t.Errorf("after first: %s, %v", got, ok)
+	}
+	if got, ok := NextSpawn(home, recs["third"]); ok {
+		t.Errorf("after the last: %s", got)
+	}
+	if _, ok := NextSpawn(t.TempDir(), recs["first"]); ok {
+		t.Error("no runs: want false")
+	}
+}

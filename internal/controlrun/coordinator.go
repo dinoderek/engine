@@ -50,6 +50,8 @@ type Coordinator struct {
 	// set by a pass that could not wake every session it should.
 	outage     *outage
 	keepOutage bool
+	// sampled are the hosts whose load sample this pass has stored.
+	sampled map[string]bool
 	// recovery is the effective recovery policy, reloaded with hosts.toml.
 	recovery recoveryPolicy
 	// Recovery are the incident classes registered for the recovery loop,
@@ -110,6 +112,7 @@ func (c *Coordinator) reconcilePass(ctx context.Context) error {
 	// the last task of a plan merges as its coordination ends.
 	c.githubTimes()
 	c.archiveSweep()
+	c.sealGateRuns()
 	ids, repos, err := c.coordinated()
 	if err != nil {
 		return err
@@ -282,6 +285,7 @@ func (c *Coordinator) fleet(cfg *hosts.Config, local hosts.Host) reconcile.Fleet
 	wg.Wait()
 	c.sawTmux(f)
 	c.sawReach(f)
+	c.sawLoad(f)
 	return f
 }
 

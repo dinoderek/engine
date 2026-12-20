@@ -92,6 +92,9 @@ func uploadOf(t control.ArchiveTarget, a hostops.Archived, now time.Time) contro
 	}
 	if a.Summary != nil {
 		up.Summary = summaryEvents(t.Attempt, *a.Summary, now)
+		if gates := a.Summary.Gates; len(gates.Lanes) > 0 {
+			up.Gates = &gates
+		}
 	}
 	return up
 }

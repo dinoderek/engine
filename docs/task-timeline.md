@@ -71,7 +71,8 @@ with the task's read scope. Update text uses the scope of `updates`.
 `Tx.AppendTimeline` takes a task, source, source ID, time, kind, detail
 and span end. It reports whether the event was new. Missing keys or
 times, reversed spans and open spans fail the transaction. A gate lane
-appends a span of kind `gate`.
+appends a span of kind `gate`; its detail adds the attempt's stored run
+of that start: reference, verdict, drift.
 
 ## Repository task floor
 

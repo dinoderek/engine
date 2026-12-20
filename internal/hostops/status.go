@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -74,6 +73,9 @@ type Status struct {
 	// MemoryAvailable is how much memory the host can give new work, in
 	// bytes, as its kernel estimates it; zero is unknown (memoryAvailable).
 	MemoryAvailable int64 `json:"memory_available,omitempty"`
+	// Load is the host's load sample, taken as status ran; nil when the
+	// probe failed or the host's engine predates it (SampleLoad).
+	Load *LoadSample `json:"load,omitempty"`
 }
 
 // Window is a window of the tmux session engine.
@@ -186,7 +188,8 @@ func ReadStatus(d Deps) (Status, error) {
 	s.Unlaunchable = unlaunchable(host, d.Home)
 	s.APIKeys = keyStatus(d.Home, cfg, host, adapters)
 	s.readServer(d)
-	s.MemoryAvailable = d.memoryAvailable(runtime.GOOS)
+	s.MemoryAvailable = d.memoryAvailable(d.goos())
+	s.Load = d.loadSample(d.goos(), d.cpus())
 	for _, w := range windows {
 		out := window(w, runs, states, codes)
 		id, read := marked[w.ID]
