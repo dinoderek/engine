@@ -26,7 +26,9 @@ func TestRolesChooseThePlannerAndReviewerModels(t *testing.T) {
 		{"roles left out", nil, "reviewer", "reviewer", "high"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			c, h, _, plan, task := setup(t)
+			c, h, repo, plan, task := setup(t)
+			text := "For executors only."
+			execute(t, c.Service, control.Request{Op: "edit", ID: repo.ID, Version: repo.Version, Item: control.Item{Instructions: &text}})
 			for role, m := range tt.roles {
 				c.Config.Harnesses["claude"].Tiers[role] = m
 			}
@@ -39,6 +41,9 @@ func TestRolesChooseThePlannerAndReviewerModels(t *testing.T) {
 				if req.Spawn.Task != control.Number(plan.ID) || req.Spawn.Tier != "deep" || req.Spawn.Model != tt.planner {
 					t.Errorf("planner spawn: tier %q model %q; want deep and %q", req.Spawn.Tier, req.Spawn.Model, tt.planner)
 				}
+				if strings.Contains(req.Spawn.Kickoff, text) {
+					t.Error("task instructions reached the planner")
+				}
 				checkReviewKickoff(t, req.Spawn, plan, req.Attempt, "Reviewer model: "+tt.reviewer+", effort "+tt.effort+". Reviewer harness: claude.")
 			}
 		})
@@ -49,6 +54,8 @@ func TestRolesChooseThePlannerAndReviewerModels(t *testing.T) {
 func TestTaskRunsAtItsTierNotARole(t *testing.T) {
 	t.Parallel()
 	c, h, _, _, task := setup(t)
+	execute(t, c.Service, control.Request{Op: "create", Item: control.Item{Kind: "repo", Title: "Other",
+		Slug: "other/demo", Remote: "remote", Instructions: new("Only for the other owner.")}})
 	c.Config.Harnesses["claude"].Tiers[hosts.Planner] = hosts.TierModel{Model: "planner-model", Effort: "medium"}
 	pass(t, c)
 	pass(t, c)

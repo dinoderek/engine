@@ -2,10 +2,11 @@ package control
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 )
 
-func TestARepositoryEditChangesOnlyItsRequires(t *testing.T) {
+func TestRepoRequiresEditPreservesIdentity(t *testing.T) {
 	t.Parallel()
 	s := service(t)
 	repo, _ := repoPlan(t, s)
@@ -38,5 +39,29 @@ func TestRequiresAreTheRepositorysThenTheTasksEachOnce(t *testing.T) {
 		if got := Requires(Item{Requires: c.repo}, Item{Requires: c.task}); !reflect.DeepEqual(got, c.want) {
 			t.Errorf("Requires(%v, %v) = %v, want %v", c.repo, c.task, got, c.want)
 		}
+	}
+}
+
+func TestInstructionsAreOnlyForRepositoryWrites(t *testing.T) {
+	t.Parallel()
+	s := service(t)
+	repo, plan := repoPlan(t, s)
+	item := Item{Title: "Card", Kind: "task", Repo: repo.ID, Plan: plan.ID, Instructions: new("Run the checks.")}
+	reject(t, s, op, Request{Op: "create", Item: item}, 400)
+	reject(t, s, op, Request{Op: "edit", ID: plan.ID, Version: plan.Version, Item: item}, 400)
+	reject(t, s, op, Request{Op: "get", ID: repo.ID, Item: item}, 400)
+	edit := Request{Op: "edit", ID: repo.ID, Version: repo.Version, Item: Item{Instructions: item.Instructions}}
+	reject(t, s, Actor{Name: "a9", Role: "worker", Attempt: "a9"}, edit, 403)
+	for _, text := range []string{"bad\x00argument", strings.Repeat("x", maxInstructions+1)} {
+		edit.Item.Instructions = &text
+		reject(t, s, op, edit, 400)
+	}
+	edit.Item.Instructions = new(strings.Repeat("x", maxInstructions))
+	call(t, s, op, edit)
+	reject(t, s, op, edit, 409)
+	edit.Version++
+	edit.Item.Instructions = new("  \n")
+	if got := call(t, s, op, edit).Item; got.Instructions != nil {
+		t.Error("whitespace did not clear instructions")
 	}
 }

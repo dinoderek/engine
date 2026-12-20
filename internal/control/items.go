@@ -27,6 +27,7 @@ func (s Service) create(tx *Tx, a Actor, r Request) (Response, error) {
 	if err := s.checkAPIKey(item); err != nil {
 		return Response{}, err
 	}
+	item.Instructions = nonblankInstructions(item.Instructions)
 	item.ID = tx.NextID(map[string]string{"repo": "r", "plan": "p", "task": "t"}[item.Kind])
 	item.Version = 1
 	item.State = map[string]string{"repo": "active", "plan": "prepare", "task": "todo"}[item.Kind]
@@ -60,6 +61,9 @@ func (s Service) edit(tx *Tx, a Actor, r Request) (Response, error) {
 	}
 	if old.Kind == "repo" {
 		return s.editRepo(tx, a, r, old)
+	}
+	if r.Item.Instructions != nil {
+		return Response{}, problem(400, "instructions require a repository")
 	}
 	if active(tx, old) {
 		return Response{}, problem(409, "stop the active execution before editing its card")

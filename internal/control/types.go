@@ -24,9 +24,12 @@ type Item struct {
 	Remote   string   `json:"remote,omitempty"`
 	State    string   `json:"state"`
 	Depends  []string `json:"depends,omitempty"`
-	Requires []string `json:"requires,omitempty"`
+	Requires []string `json:"requires,omitzero"`
 	Harness  string   `json:"harness,omitempty"`
 	Tier     string   `json:"tier,omitempty"`
+	// Instructions supplement each task kickoff. On a repo edit, nil leaves
+	// them alone and an empty string clears them.
+	Instructions *string `json:"instructions,omitempty"`
 	// APIKeyName is the named API key a task runs on (hosts.toml's
 	// [api_keys]), or empty for its harness's usual sign-in.
 	APIKeyName string `json:"api_key_name,omitempty"`

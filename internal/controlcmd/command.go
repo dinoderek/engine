@@ -177,9 +177,9 @@ func Parse(args []string, e Env) (control.Request, error) {
 	fs.StringVar(&merge.Verdict, "verdict", "", "")
 	left := ""
 	fs.StringVar(&left, "left", "", "")
-	depends, requires := "", ""
+	depends := ""
 	fs.StringVar(&depends, "depends", "", "")
-	fs.StringVar(&requires, "requires", "", "")
+	repoFlags(fs, &r, e.In)
 	questionFlags(fs, &r)
 	deliveryDone, integrateDone := deliveryFlags(fs, &r), integrateFlags(fs, &r, &merge)
 	var why whyFlags
@@ -219,7 +219,6 @@ func Parse(args []string, e Env) (control.Request, error) {
 	}
 	r.Body = cmp.Or(left, r.Body)
 	r.Item.Depends = words(depends)
-	r.Item.Requires = words(requires)
 	if bodyFile != "" {
 		body, readErr := readText(bodyFile, e.In)
 		if readErr != nil {

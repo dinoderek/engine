@@ -65,7 +65,9 @@ func TestAStopWhoseReleaseFailedIsRetriedEachPass(t *testing.T) {
 
 func TestResumeDispatchesAgainAsAResumeOfTheKeptBranch(t *testing.T) {
 	t.Parallel()
-	c, h, _, _, task := setup(t)
+	c, h, repo, _, task := setup(t)
+	initial := "Use the simulator.\nKeep fixtures local."
+	repo = execute(t, c.Service, control.Request{Op: "edit", ID: repo.ID, Version: repo.Version, Item: control.Item{Instructions: &initial}})
 	pass(t, c)
 	pass(t, c)
 	claim(t, c, task)
@@ -74,6 +76,8 @@ func TestResumeDispatchesAgainAsAResumeOfTheKeptBranch(t *testing.T) {
 	execute(t, c.Service, control.Request{Op: "task-stop", ID: task.ID})
 	pass(t, c)
 	pass(t, c)
+	updated := "Run the repo's full suite."
+	execute(t, c.Service, control.Request{Op: "edit", ID: repo.ID, Version: repo.Version, Item: control.Item{Instructions: &updated}})
 	resumed := execute(t, c.Service, control.Request{Op: "task-resume", ID: task.ID})
 	if resumed.Held || resumed.State != "todo" {
 		t.Fatalf("resume: %+v", resumed)
@@ -86,6 +90,13 @@ func TestResumeDispatchesAgainAsAResumeOfTheKeptBranch(t *testing.T) {
 	}
 	req := h.launches[st.Attempts[second].RunID].Spawn
 	checkReviewKickoff(t, req, task, second, "Reviewer model: reviewer, effort high. Reviewer harness: claude.")
+	original := h.launches[st.Attempts[first].RunID].Spawn.Kickoff
+	if strings.Count(original, initial) != 1 || strings.Count(req.Kickoff, updated) != 1 || strings.Contains(req.Kickoff, initial) {
+		t.Errorf("wrong repository instructions on launch %q or resume %q", original, req.Kickoff)
+	}
+	if got := st.Items[task.ID]; got.Body != task.Body || got.Instructions != nil {
+		t.Errorf("dispatch modified the task card: %+v", got)
+	}
 	if !req.Resume {
 		t.Error("the spawn did not ask to resume the kept branch")
 	}
