@@ -22,7 +22,9 @@ func openSheet(b *browser, action string) {
 	b.t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	for ctx.Err() == nil {
+	tick := time.NewTicker(25 * time.Millisecond)
+	defer tick.Stop()
+	for {
 		b.waitFor("the "+action+" button", "document.querySelector('"+action+"') !== null")
 		tap(b, action)
 		var open bool
@@ -30,8 +32,14 @@ func openSheet(b *browser, action string) {
 		if open {
 			return
 		}
+		select {
+		case <-ctx.Done():
+			var page string
+			b.value("document.body ? document.body.innerText.slice(0, 2000) : ''", &page)
+			b.t.Fatalf("tapping %s never opened its confirmation sheet\npage text:\n%s", action, page)
+		case <-tick.C:
+		}
 	}
-	b.t.Fatalf("tapping %s never opened its confirmation sheet", action)
 }
 
 // tapButton taps the button inside scope whose text starts with label.
