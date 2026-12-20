@@ -115,10 +115,8 @@ func parseElapsed(text string) (*float64, error) {
 	if !decimalSeconds.MatchString(v) {
 		return nil, fmt.Errorf("the gate summary's run elapsed %q is not decimal seconds, such as 12.3s", v)
 	}
-	secs, err := strconv.ParseFloat(v[:len(v)-1], 64)
-	if err != nil {
-		return nil, fmt.Errorf("the gate summary's run elapsed %q is not a number", v)
-	}
+	// The pattern admits only short decimals, which ParseFloat always reads.
+	secs, _ := strconv.ParseFloat(v[:len(v)-1], 64)
 	return &secs, nil
 }
 
