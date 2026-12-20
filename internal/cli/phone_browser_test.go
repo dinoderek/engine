@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/dinoderek/engine/internal/control"
 )
@@ -12,6 +13,26 @@ import (
 // The browser half of TestOperateEngineFromAPhone (phone_acceptance_test.go):
 // the inbox, every view and plan and task control at a phone's size, over the
 // dashboard's tailnet name.
+
+// openSheet taps action until its confirmation sheet is open, against a
+// deadline. A re-render of the pane between the press and the release (its
+// data arriving after a navigation) swallows the tap. The sheet opens in the
+// click's own handler, so a tap that left it closed missed and is repeated.
+func openSheet(b *browser, action string) {
+	b.t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	for ctx.Err() == nil {
+		b.waitFor("the "+action+" button", "document.querySelector('"+action+"') !== null")
+		tap(b, action)
+		var open bool
+		b.value("!document.getElementById('sheet-back').hidden", &open)
+		if open {
+			return
+		}
+	}
+	b.t.Fatalf("tapping %s never opened its confirmation sheet", action)
+}
 
 // tapButton taps the button inside scope whose text starts with label.
 func tapButton(b *browser, scope, label string) {
@@ -114,8 +135,7 @@ func (p *phone) viewsOnAPhone() {
 // its state and the effect, inside the screen, before anything is sent.
 func (p *phone) confirm(action string, says ...string) {
 	t, b := p.t, p.b
-	b.waitFor("the "+action+" button", "document.querySelector('"+action+"') !== null")
-	tap(b, action)
+	openSheet(b, action)
 	b.waitFor("the confirmation sheet", "!document.getElementById('sheet-back').hidden && document.activeElement.id === 'sheet-cancel'")
 	sheet := text(b, "#sheet")
 	for _, want := range says {
