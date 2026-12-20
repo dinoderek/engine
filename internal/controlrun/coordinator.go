@@ -133,7 +133,11 @@ func (c *Coordinator) reconcilePass(ctx context.Context) error {
 	c.reloadPolicy(cfg)
 	c.sweepTurns()
 	if c.Ready != nil {
-		c.Ready.Ask(cfg, repos)
+		var records map[string]control.HostRecord
+		if err = c.Service.Store.Read(context.Background(), func(tx *control.Tx) error { records = tx.HostRecords(); return nil }); err != nil {
+			return err
+		}
+		c.Ready.Ask(cfg, repos, records)
 		c.notesDue = true
 	}
 	if err = c.queues(cfg); err != nil {

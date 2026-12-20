@@ -104,7 +104,7 @@ func (b *HostBoard) Status() control.HostStatus {
 
 func hostRow(tx *control.Tx, attempts []control.Attempt, h reconcile.HostLoad) control.HostRow {
 	host := tx.Host(h.Name)
-	row := control.HostRow{Name: h.Name, Paused: host.Paused, PausedBy: host.PausedBy(), PauseSubscriptionsOnly: host.PauseSubscriptionsOnly, Windows: []control.HostWindow{}}
+	row := control.HostRow{Name: h.Name, Paused: host.Paused, PausedBy: host.PausedBy(), PauseSubscriptionsOnly: host.PauseSubscriptionsOnly, Upgrade: host.Upgrade, Windows: []control.HostWindow{}}
 	if h.Unreachable != "" {
 		row.Unreachable = h.Unreachable
 		return row
@@ -198,6 +198,8 @@ func (r *Readiness) Report(host string) []control.HostReadiness {
 		}
 		row := control.HostReadiness{Repo: e.slug, State: "unknown"}
 		switch {
+		case e.answered != r.gens[host]:
+			// An answer of an earlier generation waits for the next probe.
 		case e.err != "":
 			row.State, row.Detail = "unready", "its readiness probe could not run: "+e.err
 		case e.result != nil && len(e.result.Failed()) > 0:

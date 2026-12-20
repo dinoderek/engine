@@ -1,17 +1,27 @@
 // Package upgrade is `engine upgrade [--dry-run]`: it brings every host in
 // hosts.toml, the caller included, to the commit at the head of main on
 // GitHub. It is a fleet loop around `engine setup`, which does each host's
-// work; what it adds is the target commit, the caller's own update, and the
-// server's stop, backup and start through the systemd unit hosts.toml
-// records for the server's host.
+// work; what it adds is the target commit, the staging of the new engine on
+// every host it reaches, the server's outage through the systemd unit
+// hosts.toml records for the server's host, and a dispatch hold on every
+// host until its setup passes.
 //
 // The run, in order: a preflight and the target, which change nothing; the
-// upgrade's start, marked on the server; the server's stop and backup, with
-// the binary the server ran; the caller's engine and plugins; setup on the
-// server's host with the new binary; the server's start; setup on every
-// other host; then the upgrade's end, marked on the server. The start runs on
-// every exit once the stop has been tried. A host that cannot be reached, or
-// whose setup stays open, does not stop the others.
+// staging, which builds and checks the target beside each host's engine
+// while the server serves, and stops the run before the outage when the
+// caller's or the server's host's fails; the upgrade's start, marked on the
+// server; the outage: the server's stop, its backup with the engine the
+// server ran, the staged engine's activation, the hold, written by that
+// engine, and the server's start; then, with the server answering, the
+// dashboard, the caller's engine and plugins, and setup on every host, the
+// server's first, each of which lifts its host's hold; then the upgrade's
+// end, marked on the server. The start runs on every exit once the stop has
+// been tried. A host that cannot be reached, or whose setup stays open,
+// does not stop the others and stays held.
+//
+// The readiness of each active repo is left to the coordinator, which
+// probes a host again once its hold is lifted, past the old engine's results: the command's return proves
+// no probe passed.
 //
 // It runs with tasks busy: the server's stop kills no session, a host still
 // on the old protocol is read as unknown, never dead, and the coordinator
@@ -77,12 +87,14 @@ func Run(dryRun bool, d Deps, out io.Writer) (bool, error) {
 	if d.Context == nil {
 		d.Context = context.Background()
 	}
+	begun := d.Now()
 	preflight := (session.Timing{Out: out, Now: d.Now}).Begin("upgrade preflight", "")
 	f, err := survey(d, out)
 	preflight("ok", err)
 	if err != nil {
 		return false, err
 	}
+	f.begun = begun
 	if err := f.resolveTarget(); err != nil {
 		return false, err
 	}
@@ -91,9 +103,10 @@ func Run(dryRun bool, d Deps, out io.Writer) (bool, error) {
 		f.printPlan(out)
 		return true, nil
 	}
-	f.mark(out, false)
 	f.execute(out)
-	f.mark(out, true)
+	if f.marked {
+		f.mark(out, true)
+	}
 	return f.report(out), nil
 }
 
@@ -140,8 +153,20 @@ type fleet struct {
 	// stopped is set once the stop has been tried, started once the start
 	// has run; backedUp once the backup is written, answered once the
 	// started server answers; uiRestarted once the dashboard's unit
-	// restarts.
-	stopped, started, backedUp, answered, uiRestarted bool
+	// restarts; held once the dispatch hold is written.
+	stopped, started, backedUp, answered, uiRestarted, held bool
+	// marked is set once the upgrade's start was marked, just before the
+	// stop: a run that ends at its staging marks nothing. swapTried is set
+	// once the server host's activation was tried.
+	marked, swapTried bool
+	// run names this upgrade's dispatch hold: its stamp and target.
+	run string
+	// staged are the hosts whose checked staging awaits activation, and
+	// activated those whose staging was renamed into place.
+	staged, activated map[string]bool
+	// begun is the run's start, and down and up when the server's stop
+	// began and when the started server answered.
+	begun, down, up time.Time
 }
 
 // hostResult is one host's line in the report.
@@ -149,9 +174,10 @@ type hostResult struct {
 	before, after, plugin string
 	// unreachable is why the preflight could not reach the host.
 	unreachable string
-	// ran is set once its setup ran; open says why it is still open.
-	ran  bool
-	open string
+	// ran is set once its setup ran; open says why it is still open, and
+	// released is set once its setup passed and so lifted its hold.
+	ran, released bool
+	open          string
 }
 
 // openItem is an item for the operator, closed by command.

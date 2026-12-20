@@ -21,8 +21,11 @@ type HostRow struct {
 	Paused   bool   `json:"paused,omitempty"`
 	PausedBy string `json:"paused_by,omitempty"`
 	// PauseSubscriptionsOnly marks a pause that leaves named keys eligible.
-	PauseSubscriptionsOnly bool   `json:"pause_subscriptions_only,omitempty"`
-	Unreachable            string `json:"unreachable,omitempty"`
+	PauseSubscriptionsOnly bool `json:"pause_subscriptions_only,omitempty"`
+	// Upgrade is an upgrade's hold: the host takes no new session until the
+	// upgrade's setup of it passes.
+	Upgrade     *UpgradeHold `json:"upgrade_hold,omitempty"`
+	Unreachable string       `json:"unreachable,omitempty"`
 	// RunsError says why the host's run records could not be read: its
 	// sessions are unknown.
 	RunsError string `json:"runs_error,omitempty"`

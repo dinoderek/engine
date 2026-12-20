@@ -220,8 +220,8 @@ func TestReadyRefusesAnUnclonedRepoWithoutARemote(t *testing.T) {
 func TestReusable(t *testing.T) {
 	t.Parallel()
 	at := fixedNow()
-	cached := Readiness{ProbedOn: "mac", Repo: "o/r", Head: "abc", Config: "c1", At: at}
-	key := readyKey{"mac", "o/r", "abc", "c1"}
+	cached := Readiness{ProbedOn: "mac", Repo: "o/r", Head: "abc", Config: "c1", Engine: "e1", At: at}
+	key := readyKey{"mac", "o/r", "abc", "c1", "e1"}
 	cases := []struct {
 		name string
 		key  readyKey
@@ -231,10 +231,11 @@ func TestReusable(t *testing.T) {
 		{"unchanged", key, at.Add(time.Hour), true},
 		{"just under six hours", key, at.Add(ReadyTTL - time.Second), true},
 		{"six hours on", key, at.Add(ReadyTTL), false},
-		{"a new head", readyKey{"mac", "o/r", "def", "c1"}, at, false},
-		{"a new config", readyKey{"mac", "o/r", "abc", "c2"}, at, false},
-		{"another host", readyKey{"box", "o/r", "abc", "c1"}, at, false},
-		{"another repo", readyKey{"mac", "o/x", "abc", "c1"}, at, false},
+		{"a new head", readyKey{"mac", "o/r", "def", "c1", "e1"}, at, false},
+		{"a new config", readyKey{"mac", "o/r", "abc", "c2", "e1"}, at, false},
+		{"another host", readyKey{"box", "o/r", "abc", "c1", "e1"}, at, false},
+		{"another repo", readyKey{"mac", "o/x", "abc", "c1", "e1"}, at, false},
+		{"another engine build", readyKey{"mac", "o/r", "abc", "c1", "e2"}, at, false},
 		{"from the future", key, at.Add(-time.Minute), false},
 	}
 	for _, c := range cases {

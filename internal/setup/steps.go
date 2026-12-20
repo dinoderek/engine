@@ -106,7 +106,12 @@ const BuildLimit = 15 * time.Minute
 // InstallCommand is the shell command that builds engine at commit with the
 // Go toolchain into ~/.local/bin/engine.
 func InstallCommand(toolchain, commit string) string {
-	return fmt.Sprintf(`GOBIN="$HOME/.local/bin" GOTOOLCHAIN=%s go install %s@%s`, toolchain, engineModule, commit)
+	return InstallInto(".local/bin", toolchain, commit)
+}
+
+// InstallInto is InstallCommand building into dir, under the home.
+func InstallInto(dir, toolchain, commit string) string {
+	return fmt.Sprintf(`GOBIN="$HOME/%s" GOTOOLCHAIN=%s go install %s@%s`, dir, toolchain, engineModule, commit)
 }
 
 // shortRev is how much of a commit setup compares.

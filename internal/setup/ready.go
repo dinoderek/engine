@@ -99,9 +99,23 @@ var clonesCommand = `cd "$HOME/` + session.ControlReposDir + `" 2>/dev/null && f
 
 // readiness runs the coordinator's readiness probe, afresh, for every repo
 // engine has cloned on the host, once nothing above is open: a probe cannot
-// pass past a missing tool. A fresh result replaces the host's cached one,
+// pass past a missing tool. readinessOpen counts it when it stays open. A fresh result replaces the host's cached one,
 // so a fixed host takes work again at the coordinator's next ask.
 func (r *runner) readiness(out io.Writer) (harness.Outcome, error) {
+	res, err := r.sweep(out)
+	if res.State == harness.StepOpen {
+		r.readinessOpen++
+	}
+	return res, err
+}
+
+// sweep is the readiness step's work. An upgrade's setup leaves it to the
+// coordinator, which asks each active repo again once the upgrade's hold on
+// the host is lifted.
+func (r *runner) sweep(out io.Writer) (harness.Outcome, error) {
+	if r.d.Upgrade != "" {
+		return harness.Passed("left to the coordinator, which probes each active repo again, past the old engine's results, once the upgrade's hold is lifted; engine host status shows each probe"), nil
+	}
 	if r.opened > 0 {
 		return harness.Open("not run while items above are open", r.rerun()), nil
 	}

@@ -10,6 +10,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/dinoderek/engine/internal/control"
+	"github.com/dinoderek/engine/internal/controlcmd"
 	"github.com/dinoderek/engine/internal/harness"
 	"github.com/dinoderek/engine/internal/harness/registry"
 	"github.com/dinoderek/engine/internal/hostops"
@@ -20,20 +22,29 @@ import (
 	"github.com/dinoderek/engine/internal/telegram"
 )
 
-const setupUsage = "usage: engine setup [--host <name>] | telegram\n"
+const setupUsage = "usage: engine setup [--host <name>] [--upgrade <run>] | telegram\n"
 
-// parseSetup reads the host to set up, as `--host name` or `--host=name`; no
-// flag is this host.
-func parseSetup(args []string) (string, error) {
-	switch {
-	case len(args) == 0:
-		return "", nil
-	case len(args) == 2 && args[0] == "--host" && args[1] != "":
-		return args[1], nil
-	case len(args) == 1 && strings.HasPrefix(args[0], "--host=") && len(args[0]) > len("--host="):
-		return strings.TrimPrefix(args[0], "--host="), nil
+// setupArgs are setup's flags: the host to set up, as `--host name` or
+// `--host=name`, no flag being this host; and the upgrade run it is part of,
+// which engine upgrade passes.
+type setupArgs struct{ host, upgrade string }
+
+// parseSetup reads setup's flags.
+func parseSetup(args []string) (setupArgs, error) {
+	var a setupArgs
+	for len(args) > 0 {
+		flag, value, inline := strings.Cut(args[0], "=")
+		target := map[string]*string{"--host": &a.host, "--upgrade": &a.upgrade}[flag]
+		if !inline && len(args) > 1 {
+			value, args = args[1], args[1:]
+		}
+		args = args[1:]
+		if target == nil || *target != "" || value == "" {
+			return setupArgs{}, fmt.Errorf("want [--host <name>] [--upgrade <run>], got %q", strings.Join(append([]string{flag}, args...), " "))
+		}
+		*target = value
 	}
-	return "", fmt.Errorf("want --host <name> or nothing, got %q", strings.Join(args, " "))
+	return a, nil
 }
 
 // runSetup brings a host to this engine's commit, plugin and config, or checks
@@ -50,15 +61,16 @@ func runSetup(args []string, env Env) int {
 		}
 		return 0
 	}
-	host, err := parseSetup(args)
+	a, err := parseSetup(args)
 	if err != nil {
 		fmt.Fprintf(env.Err, "engine setup: %v\n%s", err, setupUsage)
 		return 2
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	d := setupDeps(ctx, env, host)
-	closed, err := setup.Run(host, d, env.Out)
+	d := setupDeps(ctx, env, a.host)
+	d.Upgrade, d.Release = a.upgrade, releaseHold(ctx, env)
+	closed, err := setup.Run(a.host, d, env.Out)
 	if err != nil {
 		fmt.Fprintln(env.Err, "engine setup:", err)
 		return 1
@@ -102,4 +114,23 @@ func boundedTmux(env Env, ctx context.Context) *session.Tmux {
 	t.Run = session.ExecContextIn(context.WithoutCancel(ctx), 10*time.Second, env.Home)
 	t.Context = ctx
 	return &t
+}
+
+// releaseHold asks the server to lift host's upgrade hold: the run's, or
+// the commit's. Every server version without holds refuses the request.
+func releaseHold(ctx context.Context, env Env) func(host, run, commit string) (bool, error) {
+	return func(host, run, commit string) (bool, error) {
+		client, err := controlcmd.Connect(controlEnv(env))
+		if err != nil {
+			return false, err
+		}
+		call, cancel := context.WithTimeout(ctx, 15*time.Second)
+		defer cancel()
+		res, err := client.Call(call, control.Request{Op: "upgrade", State: control.UpgradeRelease, ID: host,
+			Upgrade: &control.UpgradeRequest{Run: run, Commit: commit}, Key: "upgrade-release-" + control.Secret()})
+		if err != nil {
+			return false, err
+		}
+		return res.Host != nil && res.Host.Released != nil, nil
+	}
 }

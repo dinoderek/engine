@@ -56,9 +56,9 @@ harnesses = ["codex"]
 
 ## Placement
 
-In start order, each ready task goes to a host with a free slot (a heavy slot for a heavy task), the chosen harness signed in, launchable and under its cap, every capability the task requires, not paused (`engine host pause`), a tmux server whose working directory exists (`tmux.md`), a passed readiness probe for its repo (`readiness.md`), and no usage limit on that host × harness (`session-signals.md`, "Death at a limit"). Among those, most free slots wins, then fewest capabilities, then lowest name.
+In start order, each ready task goes to a host with a free slot (a heavy slot for a heavy task), the chosen harness signed in, launchable and under its cap, every capability the task requires, not paused (`engine host pause`) nor held by `engine upgrade` (`readiness.md`), a tmux server whose working directory exists (`tmux.md`), a passed readiness probe for its repo (`readiness.md`), and no usage limit on that host × harness (`session-signals.md`, "Death at a limit"). Among those, most free slots wins, then fewest capabilities, then lowest name.
 
-**Paused.** A pause is the operator's (`engine host pause`) or recovery's own; the host record and `engine host status` say whose. The operator's pause, resume or move takes recovery's over, and recovery lifts only its own: to change that, load `recovery-classes.md`.
+**Paused.** A pause is the operator's (`engine host pause`) or recovery's own; the host record and `engine host status` say whose. The operator's pause, resume or move takes recovery's over, a resume lifts an upgrade's hold too, and recovery lifts only its own: to change that, load `recovery-classes.md`.
 
 **Named API keys.** Keyed tasks keep their harness and require in-scope hosts advertising the key ready. Host status reports local readiness without paths or key bytes. Keyed placement skips subscription sign-in and usage gates.
 

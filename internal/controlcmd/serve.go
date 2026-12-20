@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -42,12 +43,21 @@ func serveMain(args []string, e Env) int {
 	listen := fs.String("listen", "127.0.0.1:7331", "private listen address")
 	advertise := fs.String("advertise", "", "origin reachable from execution hosts")
 	backup := fs.String("backup", "", "write a consistent backup and exit")
+	var hold upgradeHold
+	fs.StringVar(&hold.run, "upgrade-hold", "", "hold --hosts for this upgrade run while the server is stopped, and exit")
+	fs.StringVar(&hold.commit, "commit", "", "the commit the upgrade brings the held hosts to")
+	fs.StringVar(&hold.hosts, "hosts", "", "the hosts the upgrade holds, comma-separated")
 	foreground := fs.Bool("foreground", false, "run the server in this process instead of starting it on its host")
 	onHost := fs.String("on-host", "", "start the server here, on the named host (engine serve's own hop)")
 	if err := fs.Parse(args); err != nil || fs.NArg() != 0 {
 		return 2
 	}
-	if !*foreground && *backup == "" {
+	offline := *backup != "" || hold.run != ""
+	if *backup != "" && hold.run != "" {
+		fmt.Fprintln(e.Err, "engine serve: --backup and --upgrade-hold are separate runs")
+		return 2
+	}
+	if !*foreground && !offline {
 		var set []string
 		fs.Visit(func(f *flag.Flag) {
 			if f.Name != "on-host" {
@@ -60,34 +70,24 @@ func serveMain(args []string, e Env) int {
 		}
 		return launchServer(e, *onHost)
 	}
+	if offline {
+		return serveOffline(*db, *tokenPath, *backup, hold, e)
+	}
 	token, err := control.ReadCredential(*tokenPath)
 	if err != nil {
 		fmt.Fprintf(e.Err, "engine serve: operator credential %s: %v\n", *tokenPath, err)
 		return 1
 	}
-	if *backup == "" {
-		if err = checkAPIKeyDeclarations(e); err != nil {
-			fmt.Fprintln(e.Err, "engine serve:", err)
-			return 1
-		}
+	if err = checkAPIKeyDeclarations(e); err != nil {
+		fmt.Fprintln(e.Err, "engine serve:", err)
+		return 1
 	}
 	store, err := control.Open(*db)
 	if err != nil {
 		fmt.Fprintln(e.Err, "engine serve:", err)
 		return 1
 	}
-	defer func() {
-		if err := store.Close(); err != nil {
-			fmt.Fprintln(e.Err, "engine serve close:", err)
-		}
-	}()
-	if *backup != "" {
-		if err = store.Backup(*backup); err != nil {
-			fmt.Fprintln(e.Err, "engine serve backup:", err)
-			return 1
-		}
-		return 0
-	}
+	defer closeStore(store, e)
 	ln, err := net.Listen("tcp", *listen)
 	if err != nil {
 		fmt.Fprintln(e.Err, "engine serve:", err)
@@ -116,6 +116,35 @@ func serveMain(args []string, e Env) int {
 		return 1
 	}
 	return 0
+}
+
+// serveOffline runs on the stopped server's database: a backup to backup,
+// or else the upgrade's hold.
+func serveOffline(db, tokenPath, backup string, hold upgradeHold, e Env) int {
+	if _, err := control.ReadCredential(tokenPath); err != nil {
+		fmt.Fprintf(e.Err, "engine serve: operator credential %s: %v\n", tokenPath, err)
+		return 1
+	}
+	store, err := control.Open(db)
+	if err != nil {
+		fmt.Fprintln(e.Err, "engine serve:", err)
+		return 1
+	}
+	defer closeStore(store, e)
+	if backup == "" {
+		return hold.write(store, e)
+	}
+	if err = store.Backup(backup); err != nil {
+		fmt.Fprintln(e.Err, "engine serve backup:", err)
+		return 1
+	}
+	return 0
+}
+
+func closeStore(store *control.Store, e Env) {
+	if err := store.Close(); err != nil {
+		fmt.Fprintln(e.Err, "engine serve close:", err)
+	}
 }
 
 // wire connects the command service, the coordinator, the session view's
@@ -250,4 +279,23 @@ func Serve(ctx context.Context, ln net.Listener, handler http.Handler, coordinat
 		return nil
 	}
 	return err
+}
+
+// upgradeHold is `engine serve --upgrade-hold`: the run, its commit and the
+// hosts it holds, written to the stopped server's store by the engine the
+// upgrade just activated, so the restarted server's first pass places
+// nothing on a host the upgrade has not set up.
+type upgradeHold struct{ run, commit, hosts string }
+
+func (h upgradeHold) write(store *control.Store, e Env) int {
+	names := strings.Split(h.hosts, ",")
+	if h.hosts == "" || slices.Contains(names, "") {
+		fmt.Fprintln(e.Err, "engine serve --upgrade-hold: name the held hosts with --hosts <host>,…")
+		return 2
+	}
+	if err := (control.Service{Store: store}).HoldForUpgrade(h.run, h.commit, names); err != nil {
+		fmt.Fprintln(e.Err, "engine serve --upgrade-hold:", err)
+		return 1
+	}
+	return 0
 }

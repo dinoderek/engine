@@ -83,6 +83,9 @@ func renderHostStatus(w io.Writer, s control.HostStatus, now time.Time) error {
 		case h.Paused:
 			name += " (paused)"
 		}
+		if h.Upgrade != nil {
+			name += " (held until engine upgrade's setup of it passes)"
+		}
 		if h.Unreachable != "" {
 			fmt.Fprintf(tw, "%s\tno: %s\t-\t-\t-\n", name, oneLine(h.Unreachable))
 			continue

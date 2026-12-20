@@ -50,6 +50,12 @@ type HostRecord struct {
 	LostAt time.Time   `json:"lost_at,omitzero"`
 	Lost   []HostEvent `json:"lost,omitempty"`
 	Deaths []HostEvent `json:"deaths,omitempty"`
+	// Upgrade is an upgrade's hold on the host, apart from its pause:
+	// placement starts nothing new there while it is set (upgradehold.go).
+	Upgrade *UpgradeHold `json:"upgrade_hold,omitempty"`
+	// ReadyGen moves on with each upgrade hold set or lifted: a readiness
+	// answer asked under another generation places no work on the host.
+	ReadyGen int `json:"ready_gen,omitempty"`
 }
 
 // HostEvent is one attempt a host event took: its item, and when.
@@ -59,9 +65,10 @@ type HostEvent struct {
 	At      time.Time `json:"at"`
 }
 
-// LaunchPaused reports whether this pause applies to a launch on key.
+// LaunchPaused reports whether this pause, or an upgrade's hold, applies to
+// a launch on key.
 func (h HostRecord) LaunchPaused(key string) bool {
-	return h.Paused && (key == "" || !h.PauseSubscriptionsOnly)
+	return h.Upgrade != nil || h.Paused && (key == "" || !h.PauseSubscriptionsOnly)
 }
 
 // TmuxRead is what a successful read of a host showed of its tmux server.

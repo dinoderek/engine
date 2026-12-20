@@ -1,6 +1,7 @@
 package upgrade
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -39,7 +40,7 @@ func survey(d Deps, out io.Writer) (*fleet, error) {
 	case !server.Services.Recorded():
 		return nil, refuse("host %s, the server's host, records no [host.%s.services] table, so upgrade cannot stop and start its server; upgrade it by hand", server.Name, server.Name)
 	}
-	f := &fleet{d: d, out: out, caller: caller, server: server, results: map[string]*hostResult{}}
+	f := &fleet{d: d, out: out, caller: caller, server: server, results: map[string]*hostResult{}, staged: map[string]bool{}, activated: map[string]bool{}}
 	for _, name := range cfg.HostNames() {
 		f.hosts = append(f.hosts, cfg.Hosts[name])
 	}
@@ -93,8 +94,11 @@ func (f *fleet) readBefore(h hosts.Host) *hostResult {
 
 // engineOn is the short commit of the engine on h's PATH, "-dirty" when
 // built from a modified tree, or "none".
-func (f *fleet) engineOn(h hosts.Host) (string, error) {
-	res, err := f.shell(h).Timed(f.d.Context, f.timing(h.Name), "read engine version").Sh("engine version", "")
+func (f *fleet) engineOn(h hosts.Host) (string, error) { return f.engineAt(f.d.Context, h) }
+
+// engineAt is engineOn under ctx.
+func (f *fleet) engineAt(ctx context.Context, h hosts.Host) (string, error) {
+	res, err := f.shell(h).Timed(ctx, f.timing(h.Name), "read engine version").Sh("engine version", "")
 	if err != nil || res.Code != 0 {
 		return "none", err
 	}

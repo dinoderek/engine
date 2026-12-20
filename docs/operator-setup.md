@@ -134,11 +134,20 @@ in each key home), then enroll and smoke each listed host.
 ## Upgrading
 
 `engine upgrade`, from any host in `hosts.toml`, brings every host to the
-head of `main`, mid-plan too. It stops the server's unit, backs up the
-database with the old binary, installs engine and your plugins here, sets
-up the server's host and starts the server, then sets up every other host.
+head of `main`, mid-plan too. While the server answers, it builds that
+commit with `go.mod`'s toolchain into `~/.local/bin/.engine-stage` on every
+host and checks it; a failed staging here or on the server's host stops the
+run before the outage. The outage only stops the server's unit, backs up the
+database with the old binary, moves the staged binary in, holds every
+host's dispatch and starts it. Plugins and setups follow.
 The server restarts after a failed or interrupted step once stop was tried.
 `--dry-run` runs the read-only preflight and prints the steps.
+
+**Dispatch after an upgrade.** A held host takes no new work. Its `engine setup --upgrade <run>` lifts the hold once its other
+items pass, and the coordinator probes it again (`readiness.md`). The
+report's `dispatch` column says `released`, `held` or `not held` (none
+written); `server offline` is the outage, `upgrade command` the whole run.
+A held host's open item is `engine setup`, lifting its own commit's hold; `engine host resume` lifts one at once, with any pause.
 
 Upgrade and setup print `begin` lines as operations start and `end` lines
 with `elapsed` and `outcome`. In a redirected log, match the operation,
@@ -155,7 +164,7 @@ Busy tasks carry on; a session that dies meanwhile is an engine bug
 It refuses, changing nothing, when this host's `config.toml` sets no
 `[server] host`, or the server's host records no `services`, does not
 answer, or has an inactive unit. An unreachable or open host stops
-no others: run the report's commands, then rerun it. It restarts
+no others and stays held: run the report's commands, then rerun it. It restarts
 a recorded dashboard unit (below), else restart `engine ui` yourself. A Mac server host has no unit: upgrade it by hand,
 in the order above (to back up, `control-server.md`, "Start"),
 with `engine setup [--host <name>]` for the setups.

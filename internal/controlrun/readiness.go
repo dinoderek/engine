@@ -35,6 +35,8 @@ type Readiness struct {
 	entries map[readyAt]*readyEntry
 	noted   map[string]bool
 	reads   sync.WaitGroup
+	// gens are each host's readiness generation as the latest ask read it.
+	gens map[string]int
 }
 
 // readyAt is a host and a repo ID.
@@ -42,12 +44,15 @@ type readyAt struct{ host, repo string }
 
 // readyEntry is the latest answer for a host and repo: the probe's result,
 // or why the probe could not run, which replaces the result until one comes.
+// gen is the host's readiness generation of the latest ask, and answered
+// that of the answer kept.
 type readyEntry struct {
-	slug     string
-	result   *hostops.Readiness
-	err      string
-	asked    time.Time
-	inflight bool
+	slug          string
+	result        *hostops.Readiness
+	err           string
+	asked         time.Time
+	inflight      bool
+	gen, answered int
 }
 
 func (r *Readiness) now() time.Time {
@@ -58,58 +63,76 @@ func (r *Readiness) now() time.Time {
 }
 
 // Ask starts a probe of every repo on every host whose last ask is
-// ReadyEvery old, unless one is in flight.
-func (r *Readiness) Ask(cfg *hosts.Config, repos []control.Item) {
+// ReadyEvery old, unless one is in flight. records are the hosts' saved
+// records: a host an upgrade holds is not asked until its hold is lifted,
+// and a host whose readiness generation moved on is asked afresh, past its
+// own cache, even while an older probe is in flight, whose answer is then
+// dropped.
+func (r *Readiness) Ask(cfg *hosts.Config, repos []control.Item, records map[string]control.HostRecord) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.entries == nil {
 		r.entries, r.noted = map[readyAt]*readyEntry{}, map[string]bool{}
 	}
+	r.gens = map[string]int{}
 	for _, name := range cfg.HostNames() {
+		rec := records[name]
+		r.gens[name] = rec.ReadyGen
+		if rec.Upgrade != nil {
+			continue
+		}
 		for _, repo := range repos {
 			key := readyAt{name, repo.ID}
 			e := r.entries[key]
 			if e == nil {
-				e = &readyEntry{}
+				// A first ask needs no --fresh: the host's cache answers only
+				// for the engine build that probed.
+				e = &readyEntry{gen: rec.ReadyGen}
 				r.entries[key] = e
 			}
-			if e.inflight || !e.asked.IsZero() && r.now().Sub(e.asked) < ReadyEvery {
+			stale := e.gen != rec.ReadyGen
+			if !stale && (e.inflight || !e.asked.IsZero() && r.now().Sub(e.asked) < ReadyEvery) {
 				continue
 			}
-			e.inflight, e.asked, e.slug = true, r.now(), repo.Slug
+			e.inflight, e.asked, e.slug, e.gen = true, r.now(), repo.Slug, rec.ReadyGen
 			r.reads.Add(1)
-			go r.read(cfg.Hosts[name], key, hostops.ReadyRequest{Repo: repo.Slug, Remote: repo.Remote})
+			go r.read(cfg.Hosts[name], key, hostops.ReadyRequest{Repo: repo.Slug, Remote: repo.Remote, Fresh: stale}, rec.ReadyGen)
 		}
 	}
 }
 
-// read asks one host. An unreachable host leaves the answer as it was: its
-// status already keeps it from taking work.
-func (r *Readiness) read(h hosts.Host, key readyAt, req hostops.ReadyRequest) {
+// read asks one host under generation gen. An unreachable host leaves the
+// answer as it was: its status already keeps it from taking work. An answer
+// to an ask a newer generation superseded is dropped.
+func (r *Readiness) read(h hosts.Host, key readyAt, req hostops.ReadyRequest, gen int) {
 	defer r.reads.Done()
 	res, err := remote.Ready(r.Client(h), req)
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	e := r.entries[key]
+	if e.gen != gen {
+		return
+	}
 	e.inflight = false
 	var unreachable *remote.UnreachableError
 	switch {
 	case errors.As(err, &unreachable):
 	case err != nil:
-		e.err = err.Error()
+		e.err, e.answered = err.Error(), gen
 		if r.Logf != nil {
 			r.Logf("readiness of %s on %s: %v", req.Repo, h.Name, err)
 		}
 	default:
-		e.result, e.err = &res, ""
+		e.result, e.err, e.answered = &res, "", gen
 	}
 }
 
 // Settle waits for the probes in flight.
 func (r *Readiness) Settle() { r.reads.Wait() }
 
-// For is host's readiness for each repo asked about, for placement: a repo
-// with no answer yet is unknown.
+// For is host's readiness for each repo asked about, for placement, with
+// the generation each answer was asked under: a repo with no answer yet is
+// unknown.
 func (r *Readiness) For(host string) map[string]reconcile.Readiness {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -120,9 +143,9 @@ func (r *Readiness) For(host string) map[string]reconcile.Readiness {
 		}
 		switch {
 		case e.err != "":
-			out[key.repo] = reconcile.Readiness{Known: true, Unready: "its readiness probe could not run: " + e.err}
+			out[key.repo] = reconcile.Readiness{Known: true, Unready: "its readiness probe could not run: " + e.err, Gen: e.answered}
 		case e.result != nil:
-			out[key.repo] = reconcile.Readiness{Known: true, Unready: unready(*e.result)}
+			out[key.repo] = reconcile.Readiness{Known: true, Unready: unready(*e.result), Gen: e.answered}
 		}
 	}
 	return out

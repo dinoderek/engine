@@ -95,8 +95,9 @@ func TestUpgradeDryRunCommandLine(t *testing.T) {
 			t.Errorf("dry run ran %q", line)
 		}
 	}
-	for _, want := range []string{"engine upgrade --dry-run: nothing is changed", "target: ababab", "1. here: mark maintenance, then systemctl --user stop engine-server.service",
-		"here: claude plugin marketplace update engine", "here: ~/.local/bin/engine setup\n"} {
+	for _, want := range []string{"engine upgrade --dry-run: nothing is changed", "target: ababab", "1. here: rm -rf \"$HOME/.local/bin/.engine-stage\"",
+		"2. here: mark maintenance, then systemctl --user stop engine-server.service", "5. here: \"$HOME/.local/bin/engine\" serve --upgrade-hold 20261110T190000Z-abababa",
+		"here: claude plugin marketplace update engine", "here: ~/.local/bin/engine setup --upgrade 20261110T190000Z-abababa\n"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("output lacks %q:\n%s", want, out)
 		}

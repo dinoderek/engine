@@ -15,6 +15,7 @@ import (
 
 	"github.com/dinoderek/engine/internal/hosts"
 	"github.com/dinoderek/engine/internal/session"
+	"github.com/dinoderek/engine/internal/version"
 )
 
 // The readiness checks, by the name a report and a note give them.
@@ -43,12 +44,15 @@ type ReadyRequest struct {
 // Readiness is the ready op's reply: the probe's checks on the default
 // branch's head, under one hosts.toml, and when it ran.
 type Readiness struct {
-	ProbedOn string       `json:"probed_on"`
-	Repo     string       `json:"repo"`
-	Head     string       `json:"head"`
-	Config   string       `json:"config"`
-	At       time.Time    `json:"at"`
-	Checks   []ReadyCheck `json:"checks"`
+	ProbedOn string `json:"probed_on"`
+	Repo     string `json:"repo"`
+	Head     string `json:"head"`
+	Config   string `json:"config"`
+	// Engine is the engine build that probed: an upgraded engine's probe
+	// never answers from an older engine's result.
+	Engine string       `json:"engine,omitempty"`
+	At     time.Time    `json:"at"`
+	Checks []ReadyCheck `json:"checks"`
 	// NoDoctor is true when the repo's dev offers no doctor, so only gh
 	// was checked.
 	NoDoctor bool `json:"no_doctor,omitempty"`
@@ -79,12 +83,12 @@ func (r Readiness) Failed() []ReadyCheck {
 func (r Readiness) OK() bool { return len(r.Checks) > 0 && len(r.Failed()) == 0 }
 
 // readyKey is what a cached result answers for.
-type readyKey struct{ host, repo, head, config string }
+type readyKey struct{ host, repo, head, config, engine string }
 
-func (r Readiness) key() readyKey { return readyKey{r.ProbedOn, r.Repo, r.Head, r.Config} }
+func (r Readiness) key() readyKey { return readyKey{r.ProbedOn, r.Repo, r.Head, r.Config, r.Engine} }
 
 // reusable reports whether cached answers for key at now: the same host,
-// repo, head and config, probed less than ReadyTTL ago.
+// repo, head, config and engine build, probed less than ReadyTTL ago.
 func reusable(cached Readiness, key readyKey, now time.Time) bool {
 	age := now.Sub(cached.At)
 	return cached.key() == key && age >= 0 && age < ReadyTTL
@@ -141,7 +145,8 @@ func Ready(d Deps, r ReadyRequest) (Readiness, error) {
 		return Readiness{}, err
 	}
 	defer unlock()
-	key := readyKey{host.Name, repo.String(), head, config}
+	engine := version.Current().String()
+	key := readyKey{host.Name, repo.String(), head, config, engine}
 	if cached, ok := readReadiness(dir); ok && !r.Fresh && reusable(cached, key, d.Now()) {
 		cached.Cached = true
 		return cached, nil
@@ -150,7 +155,7 @@ func Ready(d Deps, r ReadyRequest) (Readiness, error) {
 	if err != nil {
 		return Readiness{}, err
 	}
-	out := Readiness{ProbedOn: host.Name, Repo: repo.String(), Head: head, Config: config, At: d.Now().UTC(), Checks: checks, NoDoctor: noDoctor}
+	out := Readiness{ProbedOn: host.Name, Repo: repo.String(), Head: head, Config: config, Engine: engine, At: d.Now().UTC(), Checks: checks, NoDoctor: noDoctor}
 	return out, writeReadiness(dir, out)
 }
 

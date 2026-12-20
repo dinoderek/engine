@@ -29,8 +29,8 @@ const (
 )
 
 // upgrade is the upgrade op, the operator's only: UpgradeStart begins a run,
-// replacing the record of the last one, and UpgradeEnd ends the run that
-// started, once.
+// replacing the record of the last one, UpgradeEnd ends the run that
+// started, once, and UpgradeRelease lifts a host's hold (upgradehold.go).
 func (s Service) upgrade(tx *Tx, a Actor, r Request) (Response, error) {
 	if err := operator(a); err != nil {
 		return Response{}, err
@@ -43,8 +43,10 @@ func (s Service) upgrade(tx *Tx, a Actor, r Request) (Response, error) {
 			u.End = s.now()
 			tx.SetUpgrade(u)
 		}
+	case UpgradeRelease:
+		return s.releaseUpgrade(tx, r)
 	default:
-		return Response{}, problem(400, "upgrade takes state %q or %q", UpgradeStart, UpgradeEnd)
+		return Response{}, problem(400, "upgrade takes state %q, %q or %q", UpgradeStart, UpgradeEnd, UpgradeRelease)
 	}
 	return Response{}, nil
 }
