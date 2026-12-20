@@ -16,6 +16,7 @@ func inboxIDs(t *testing.T, s Service) []int {
 }
 
 func TestAckAllAcknowledgesOnlyMessagesInScopeAndReplaysOnce(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo, plan := repoPlan(t, s)
 	other := *call(t, s, op, Request{Op: "create", Item: Item{Kind: "repo", Title: "Other", Slug: "owner/other", Remote: "git@example.test:owner/other.git"}}).Item
@@ -71,6 +72,7 @@ func TestAckAllAcknowledgesOnlyMessagesInScopeAndReplaysOnce(t *testing.T) {
 }
 
 func TestAckAllRefusals(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo, plan := repoPlan(t, s)
 	task := newTask(t, s, repo.ID, plan.ID)

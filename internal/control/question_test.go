@@ -3,6 +3,7 @@ package control
 import "testing"
 
 func TestTaskAsksOnItsPlanAndTheResolutionReleasesTheAsker(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo, plan := repoPlan(t, s)
 	other := *call(t, s, op, Request{Op: "create", Item: Item{Kind: "plan", Repo: repo.ID, Title: "Another", Body: "Other"}}).Item
@@ -41,6 +42,7 @@ func TestTaskAsksOnItsPlanAndTheResolutionReleasesTheAsker(t *testing.T) {
 }
 
 func TestResolveRestoresTheStateBeforeTheHardStop(t *testing.T) {
+	t.Parallel()
 	for _, want := range []string{"running", "in-review"} {
 		t.Run(want, func(t *testing.T) {
 			s := service(t)
@@ -62,6 +64,7 @@ func TestResolveRestoresTheStateBeforeTheHardStop(t *testing.T) {
 }
 
 func TestTaskStaysHeldUntilItsLastQuestionIsResolved(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo, plan := repoPlan(t, s)
 	task := newTask(t, s, repo.ID, plan.ID)
@@ -85,6 +88,7 @@ func TestTaskStaysHeldUntilItsLastQuestionIsResolved(t *testing.T) {
 }
 
 func TestASiblingsOwnResolutionReleasesItWhileThePlanQuestionIsOpen(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo, plan := repoPlan(t, s)
 	one := newTask(t, s, repo.ID, plan.ID)
@@ -113,6 +117,7 @@ func TestASiblingsOwnResolutionReleasesItWhileThePlanQuestionIsOpen(t *testing.T
 }
 
 func TestResolveLeavesAMovedOrEndedTaskAlone(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo, plan := repoPlan(t, s)
 	moved := newTask(t, s, repo.ID, plan.ID)
@@ -136,6 +141,7 @@ func TestResolveLeavesAMovedOrEndedTaskAlone(t *testing.T) {
 }
 
 func TestOperatorStateChangeStillEndsAHardStop(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo, plan := repoPlan(t, s)
 	task := newTask(t, s, repo.ID, plan.ID)
@@ -149,6 +155,7 @@ func TestOperatorStateChangeStillEndsAHardStop(t *testing.T) {
 }
 
 func TestHeldFromIsTheNewestStateBeforeNeedsHuman(t *testing.T) {
+	t.Parallel()
 	snap := func(state string) *Item { return &Item{ID: "t1", State: state} }
 	cases := []struct {
 		name    string

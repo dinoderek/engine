@@ -69,6 +69,7 @@ const branchLookup = "git rev-parse --verify --quiet refs/heads/engine/r-7"
 const releaseUsage = "usage: ./dev <verb>\n  worktree create <branch>\n  worktree release <branch>\n"
 
 func TestReleaseOfADoneRunRunsTheReposWorktreeRelease(t *testing.T) {
+	t.Parallel()
 	f := &teardown{usage: releaseUsage, removes: "-"}
 	r, clone, _, git := doneRelease(t, f, RunDone, false)
 	if want := []string{clone + " dev worktree release engine/r-7"}; !slices.Equal(f.released, want) {
@@ -84,6 +85,7 @@ func TestReleaseOfADoneRunRunsTheReposWorktreeRelease(t *testing.T) {
 // The repo's command is idempotent, so it runs after the session already
 // tore the worktree down, too.
 func TestReleaseOfADoneRunRunsTheReposReleaseWhenTheWorktreeIsGone(t *testing.T) {
+	t.Parallel()
 	f := &teardown{usage: releaseUsage}
 	r, _, _, git := doneRelease(t, f, RunDone, true)
 	if len(f.released) != 1 || !r.RepoReleased || r.WorktreeKept || r.Note != "" || !slices.Equal(git.calls, []string{branchLookup}) {
@@ -93,6 +95,7 @@ func TestReleaseOfADoneRunRunsTheReposReleaseWhenTheWorktreeIsGone(t *testing.T)
 
 // A failure is a note: the release goes on to engine's own removal.
 func TestAFailedRepoReleaseIsANote(t *testing.T) {
+	t.Parallel()
 	f := &teardown{usage: releaseUsage, fail: errors.New("dev worktree release: no answer within 2m0s")}
 	r, _, worktree, git := doneRelease(t, f, RunDone, false)
 	if !r.RepoReleased || r.WorktreeKept || r.Worktree != worktree || !strings.Contains(r.Note, "no answer within") {
@@ -106,6 +109,7 @@ func TestAFailedRepoReleaseIsANote(t *testing.T) {
 // A repo whose `dev` does not list `worktree release` gets only engine's
 // own removal; so does a run that is not done, whatever the repo provides.
 func TestReleaseRunsOnlyAReleaseTheRepoProvidesForADoneRun(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct {
 		usage   string
 		outcome Outcome
@@ -131,6 +135,7 @@ func TestReleaseRunsOnlyAReleaseTheRepoProvidesForADoneRun(t *testing.T) {
 }
 
 func TestReleaseOpTakesOneOutcome(t *testing.T) {
+	t.Parallel()
 	h := newHome(t, "mac")
 	d := Deps{Tmux: (&tmuxFake{}).tmux(), Home: h.dir, Run: (&gitFake{}).run}
 	code, reply, _ := call(t, d, "", "release", "--json", "--name", "r-7", "--failed", "--done")
@@ -144,6 +149,7 @@ func TestReleaseOpTakesOneOutcome(t *testing.T) {
 
 // A failed run keeps everything: the repo's release is not even probed.
 func TestAFailedRunNeverRunsTheReposRelease(t *testing.T) {
+	t.Parallel()
 	f := &teardown{usage: releaseUsage}
 	r, _, _, git := doneRelease(t, f, RunFailed, false)
 	if f.probed != 0 || len(f.released) != 0 || !r.WorktreeKept || len(git.calls) != 0 {
@@ -154,6 +160,7 @@ func TestAFailedRunNeverRunsTheReposRelease(t *testing.T) {
 // The release op hands --head to the release, which deletes the branch whose
 // tip it names.
 func TestReleaseOpDeletesTheBranchOfTheHeadItIsGiven(t *testing.T) {
+	t.Parallel()
 	m := newMergedRun(t)
 	code, reply, _ := call(t, m.d, "", "release", "--json", "--name", "r-7", "--done", "--head", m.tip(t))
 	if code != 0 || reply["branch_deleted"] != true || m.branchExists() {

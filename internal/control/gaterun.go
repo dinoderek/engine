@@ -178,6 +178,12 @@ func (t *Tx) GateMeasuresOf(repo string, runs []string) map[string]*gate.Record 
 	return t.gateRecords(repo, runs, "kind<>'coverage'")
 }
 
+// GatePackagesOf are the package rows of the repository's runs, by run, in
+// their records' order.
+func (t *Tx) GatePackagesOf(repo string, runs []string) map[string]*gate.Record {
+	return t.gateRecords(repo, runs, "kind='package'")
+}
+
 // gateRecords are the rows of the repository's runs that where, a
 // constant condition, keeps, by run, in their records' order.
 func (t *Tx) gateRecords(repo string, runs []string, where string) map[string]*gate.Record {

@@ -10,6 +10,7 @@ import (
 )
 
 func TestEditedCardInvalidatesStalePlacement(t *testing.T) {
+	t.Parallel()
 	c, h, _, _, task := setup(t)
 	pass(t, c)
 	// The pass decided on the records as they were before the edit.
@@ -63,6 +64,7 @@ func limitedAskedOn(t *testing.T, onPlan bool) (c *Coordinator, task control.Ite
 }
 
 func TestATaskQuestionPreventsAutomaticResumeUntilResolved(t *testing.T) {
+	t.Parallel()
 	c, task, question, resumes := limitedAskedOn(t, false)
 	st, err := snapshotOf(c.Service.Store)
 	if err != nil {
@@ -83,6 +85,7 @@ func TestATaskQuestionPreventsAutomaticResumeUntilResolved(t *testing.T) {
 }
 
 func TestAPlanQuestionDoesNotPreventAutomaticResume(t *testing.T) {
+	t.Parallel()
 	_, _, _, resumes := limitedAskedOn(t, true)
 	if *resumes != 1 {
 		t.Fatal("a plan question held back a running task's quota recovery")
@@ -90,6 +93,7 @@ func TestAPlanQuestionDoesNotPreventAutomaticResume(t *testing.T) {
 }
 
 func TestAPlanQuestionKeepsANewTaskOutOfPlacement(t *testing.T) {
+	t.Parallel()
 	c, h, _, plan, task := setup(t)
 	execute(t, c.Service, control.Request{Op: "ask", ID: plan.ID, Body: "Pause to decide scope"})
 	pass(t, c)
@@ -103,6 +107,7 @@ func TestAPlanQuestionKeepsANewTaskOutOfPlacement(t *testing.T) {
 }
 
 func TestARepositoryRequirementPlacesEveryTaskAndMakesItHeavy(t *testing.T) {
+	t.Parallel()
 	c, h, repo, _, task := setup(t)
 	execute(t, c.Service, control.Request{Op: "edit", ID: repo.ID, Version: repo.Version, Item: control.Item{Requires: []string{"ios"}}})
 	devbox := c.Config.Hosts["devbox"]
@@ -128,6 +133,7 @@ func TestARepositoryRequirementPlacesEveryTaskAndMakesItHeavy(t *testing.T) {
 }
 
 func TestConversionInvalidatesPlacementAcrossRestart(t *testing.T) {
+	t.Parallel()
 	c, h, repo, plan, task := setup(t)
 	s := c.Service
 	execute(t, s, control.Request{Op: "gates", ID: repo.ID, Version: repo.Version, Item: control.Item{Gates: &control.GateContract{Focused: "fast", Full: "all"}}})

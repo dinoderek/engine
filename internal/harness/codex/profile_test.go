@@ -8,6 +8,7 @@ import (
 )
 
 func TestHome(t *testing.T) {
+	t.Parallel()
 	if got := Home(func(string) string { return "" }, "/home/me"); got != "/home/me/.codex" {
 		t.Errorf("default: %s", got)
 	}
@@ -20,6 +21,7 @@ func TestHome(t *testing.T) {
 // writable root, is readable by its owner only, and goes again with nothing
 // left.
 func TestProfile(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	real := filepath.Join(root, "real")
 	if err := os.MkdirAll(real, 0o755); err != nil {
@@ -62,12 +64,14 @@ func TestProfile(t *testing.T) {
 }
 
 func TestCodexProfileRefusesABadName(t *testing.T) {
+	t.Parallel()
 	if err := WriteProfile(t.TempDir(), "../x", "/w", "/c"); err == nil || !strings.Contains(err.Error(), `codex profile "../x"`) {
 		t.Errorf("got %v", err)
 	}
 }
 
 func TestTomlString(t *testing.T) {
+	t.Parallel()
 	for in, want := range map[string]string{
 		"/a/b":      `"/a/b"`,
 		`a"b\c`:     `"a\"b\\c"`,

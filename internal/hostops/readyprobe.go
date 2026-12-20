@@ -117,7 +117,7 @@ func readyScript(dir, wt string, path []string) string {
 	file := func(name string) string { return hosts.ShellWord(filepath.Join(dir, name)) }
 	usage := file(usageOut)
 	return hosts.PathExport(path) + "cd " + hosts.ShellWord(wt) + " && { : > " + file(readyStarted) + "; " +
-		ghStep(file(readyGHOut), file(readyGHExit)) + "; " +
+		ghStep(ghBin, file(readyGHOut), file(readyGHExit)) + "; " +
 		"if [ -x ./dev ]; then ./dev < /dev/null > " + usage + " 2>&1; " +
 		"if grep -qiE '^[[:space:]]*usage' " + usage + " && ! grep -qE " + offersDoctor + " " + usage + "; then : > " + file(doctorAbsent) + "; " +
 		"else ./dev doctor < /dev/null > " + file(doctorOut) + " 2>&1; echo $? > " + file(doctorExit) + "; fi; " +

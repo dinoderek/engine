@@ -15,6 +15,7 @@ import (
 // pass after it replied applies the decision once, under its key; a later
 // pass verifies it, records the progress and closes the incident.
 func TestAutoAppliesTheDecisionOnceAndVerifiesIt(t *testing.T) {
+	t.Parallel()
 	r := newRecoveryRig(t, recovery.Auto)
 	r.h.answer = decide(recovery.Restart, 10)
 	r.class.firing = true
@@ -60,6 +61,7 @@ func TestAutoAppliesTheDecisionOnceAndVerifiesIt(t *testing.T) {
 
 // An action unmet by its next check fails, and the next round reassesses.
 func TestAnUnmetActionFailsAtItsNextCheckAndIsReassessed(t *testing.T) {
+	t.Parallel()
 	r := newRecoveryRig(t, recovery.Auto)
 	r.h.answer = decide(recovery.Wake, 10)
 	r.class.firing = true
@@ -80,6 +82,7 @@ func TestAnUnmetActionFailsAtItsNextCheckAndIsReassessed(t *testing.T) {
 // In advise mode the decision is only recommended: no intent, nothing
 // applied, the task untouched.
 func TestAdviseRecommendsAndMutatesNothing(t *testing.T) {
+	t.Parallel()
 	r := newRecoveryRig(t, recovery.Advise)
 	r.h.answer = decide(recovery.Restart, 10)
 	r.class.firing = true
@@ -127,6 +130,7 @@ func (r *recoveryRig) quietFor(t *testing.T, d time.Duration) {
 // In legacy mode no incident opens and nothing is diagnosed: the legacy
 // quiet notice runs.
 func TestLegacyDispatchesNothingAndTheLegacyActionRuns(t *testing.T) {
+	t.Parallel()
 	r := newRecoveryRig(t, recovery.Legacy)
 	r.class.firing = true
 	r.quiet()
@@ -143,6 +147,7 @@ func TestLegacyDispatchesNothingAndTheLegacyActionRuns(t *testing.T) {
 // not run; once it escalates, the legacy action runs again and recovery
 // only observes: one escalation, no further round.
 func TestRecoveryReplacesTheLegacyActionUntilItEscalates(t *testing.T) {
+	t.Parallel()
 	r := newRecoveryRig(t, recovery.Auto)
 	r.h.answer = decide(recovery.Wait, 30)
 	r.class.firing = true
@@ -173,6 +178,7 @@ func TestRecoveryReplacesTheLegacyActionUntilItEscalates(t *testing.T) {
 // A repeated observation joins the open incident; the same evidence again
 // writes nothing, and new evidence joins and reassesses.
 func TestADuplicateTriggerJoinsTheOpenIncident(t *testing.T) {
+	t.Parallel()
 	r := newRecoveryRig(t, recovery.Auto)
 	r.h.answer = decide(recovery.Wait, 30)
 	r.class.firing = true
@@ -196,6 +202,7 @@ func TestADuplicateTriggerJoinsTheOpenIncident(t *testing.T) {
 // A diagnosis runs outside the worker slots: with all of them taken it
 // still runs.
 func TestAFullFleetStillDiagnoses(t *testing.T) {
+	t.Parallel()
 	r := newRecoveryRig(t, recovery.Auto)
 	r.h.status.FreeSlots, r.h.status.FreeHeavySlots = 0, 0
 	r.class.firing = true
@@ -209,6 +216,7 @@ func TestAFullFleetStillDiagnoses(t *testing.T) {
 // none free is unavailable and escalates, never waiting silently; a call
 // still running holds its place even once its incident closed.
 func TestMaxConcurrentBoundsTheDiagnosesRunning(t *testing.T) {
+	t.Parallel()
 	r := newRecoveryRig(t, recovery.Auto)
 	// Every incident's rounds count against the task's one budget.
 	r.policy(recovery.Settings{Mode: recovery.Auto, Limits: map[string]int{recovery.MaxDiagnoses: 10}})
@@ -272,6 +280,7 @@ func escalatedOnce(t *testing.T, r *recoveryRig, outcome, why string) {
 }
 
 func TestAFailedDiagnosisEscalatesOnceThenObserves(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, outcome, why string
 		arrange            func(*recoveryRig)
@@ -313,6 +322,7 @@ func TestAFailedDiagnosisEscalatesOnceThenObserves(t *testing.T) {
 // A diagnosis that never replies is given up on after diagnosis_seconds and
 // its grace, and escalates; its late reply changes nothing.
 func TestADiagnosisWithoutAReplyTimesOut(t *testing.T) {
+	t.Parallel()
 	r := newRecoveryRig(t, recovery.Auto)
 	r.h.answer = decide(recovery.Restart, 5)
 	r.h.gate = make(chan struct{})
@@ -333,6 +343,7 @@ func TestADiagnosisWithoutAReplyTimesOut(t *testing.T) {
 // Spent budgets escalate once: the diagnoses, a wait spending one, and the
 // interventions.
 func TestSpentBudgetsEscalateOnce(t *testing.T) {
+	t.Parallel()
 	t.Run("diagnoses", func(t *testing.T) {
 		r := newRecoveryRig(t, recovery.Auto)
 		r.policy(recovery.Settings{Mode: recovery.Auto, Limits: map[string]int{recovery.MaxDiagnoses: 2}})
@@ -364,6 +375,7 @@ func TestSpentBudgetsEscalateOnce(t *testing.T) {
 // A host incident, with no target item, acts on its host and counts its
 // budget against it; its escalation is a host notice.
 func TestAHostIncidentActsOnItsHost(t *testing.T) {
+	t.Parallel()
 	r := newRecoveryRig(t, recovery.Auto)
 	r.class.class, r.class.onHost, r.class.plan, r.class.met = recovery.Host, true, r.plan.ID, true
 	r.h.answer = decide(recovery.Pause, 10)

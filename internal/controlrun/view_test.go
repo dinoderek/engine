@@ -17,6 +17,7 @@ import (
 // The plan's View is its tasks by number, with their structured fields and
 // every dependency edge, and lint reads the same tasks.
 func TestViewCarriesThePlansTasksAndEdges(t *testing.T) {
+	t.Parallel()
 	c, _, repo, plan, task := setup(t)
 	other := execute(t, c.Service, control.Request{Op: "create", Item: control.Item{Kind: "plan", Repo: repo.ID, Title: "Other"}})
 	external := execute(t, c.Service, control.Request{Op: "create", Item: control.Item{Kind: "task", Repo: repo.ID, Plan: other.ID, Title: "External", Body: task.Body}})
@@ -47,6 +48,7 @@ func TestViewCarriesThePlansTasksAndEdges(t *testing.T) {
 // A session carries its harness, and whether its host says that harness is
 // signed out there; another harness signed out there is not its concern.
 func TestObserveCarriesTheHostsSignIn(t *testing.T) {
+	t.Parallel()
 	status := hostops.Status{SignedOut: []string{"claude"}, Windows: []hostops.Window{{Name: "demo-1", ID: "@4", Alive: true, State: session.StateWaiting}}}
 	fleet := reconcile.Fleet{Hosts: []reconcile.HostLoad{{Name: "devbox", Status: status}}}
 	for harness, want := range map[string]bool{"claude": true, "codex": false} {
@@ -59,6 +61,7 @@ func TestObserveCarriesTheHostsSignIn(t *testing.T) {
 
 // A plan in plan delivery's View carries the acceptance rule's lint too.
 func TestViewLintsAPlanInPlanDeliveryByItsAcceptanceRule(t *testing.T) {
+	t.Parallel()
 	c, _, repo, _, task := setup(t)
 	gates := &control.GateContract{Focused: "make x", Full: "make test"}
 	execute(t, c.Service, control.Request{Op: "gates", ID: repo.ID, Version: repo.Version, Item: control.Item{Gates: gates}})

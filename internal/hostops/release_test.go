@@ -40,6 +40,7 @@ func releasedAs(t *testing.T, open bool, outcome Outcome, git *gitFake) (Release
 }
 
 func TestReleaseClosesTheWindowAndRemovesTheWorktree(t *testing.T) {
+	t.Parallel()
 	git := &gitFake{}
 	r, worktree, tm, err := released(t, true, false, git)
 	if err != nil || r != (Released{Name: "r-7", WindowClosed: true, Worktree: worktree}) {
@@ -55,6 +56,7 @@ func TestReleaseClosesTheWindowAndRemovesTheWorktree(t *testing.T) {
 }
 
 func TestReleaseFailedKeepsTheWorktree(t *testing.T) {
+	t.Parallel()
 	git := &gitFake{}
 	r, worktree, _, err := released(t, true, true, git)
 	if err != nil || r != (Released{Name: "r-7", WindowClosed: true, Worktree: worktree, WorktreeKept: true}) || len(git.calls) != 0 {
@@ -65,6 +67,7 @@ func TestReleaseFailedKeepsTheWorktree(t *testing.T) {
 // A stopped task's release closes the window but touches neither the
 // worktree nor the branch, which its resume adopts.
 func TestReleaseStoppedKeepsTheWorktreeAndTheBranch(t *testing.T) {
+	t.Parallel()
 	git := &gitFake{}
 	r, worktree, tm, err := releasedAs(t, true, RunStopped, git)
 	if err != nil || r != (Released{Name: "r-7", WindowClosed: true, Worktree: worktree, WorktreeKept: true}) {
@@ -82,6 +85,7 @@ func TestReleaseStoppedKeepsTheWorktreeAndTheBranch(t *testing.T) {
 }
 
 func TestReleaseKeepsAWorktreeGitWillNotRemove(t *testing.T) {
+	t.Parallel()
 	git := &gitFake{fail: map[string]error{"worktree remove": errors.New("contains modified or untracked files")}}
 	r, _, _, err := released(t, false, false, git)
 	if err != nil || r.WindowClosed || !r.WorktreeKept || !strings.Contains(r.Note, "modified or untracked") {
@@ -91,6 +95,7 @@ func TestReleaseKeepsAWorktreeGitWillNotRemove(t *testing.T) {
 
 // Another session's unreadable run.json does not stop this one's release.
 func TestReleaseReadsPastAnotherBadRun(t *testing.T) {
+	t.Parallel()
 	h := newHome(t, "mac")
 	worktree := filepath.Join(h.clone(t)+"-worktrees", "engine-r-7")
 	if err := os.MkdirAll(worktree, 0o755); err != nil {
@@ -107,6 +112,7 @@ func TestReleaseReadsPastAnotherBadRun(t *testing.T) {
 }
 
 func TestReleaseWithNothingLeft(t *testing.T) {
+	t.Parallel()
 	h := newHome(t, "mac")
 	writeRun(t, h, session.Record{RunID: "r-7-a", Repo: "o/r", Name: "r-7", Worktree: filepath.Join(h.dir, "gone"), Spawned: fixedNow()})
 	git := &gitFake{}
@@ -119,6 +125,7 @@ func TestReleaseWithNothingLeft(t *testing.T) {
 }
 
 func TestReleaseFailures(t *testing.T) {
+	t.Parallel()
 	if _, err := Release(Deps{Home: t.TempDir()}, "-x", RunEnded, ""); !isRefusal(err) {
 		t.Errorf("a bad name: %v", err)
 	}

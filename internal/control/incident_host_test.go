@@ -9,6 +9,7 @@ import (
 // A move off a paused host, between a host intervention's intent and its
 // apply, supersedes it: the host's pause itself is unchanged.
 func TestAMoveOffAPausedHostSupersedesAnInterventionOnIt(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	call(t, s, op, Request{Op: "host-pause", ID: "devbox"})
 	inc := call(t, s, coord, Request{Op: "incident-open", Incident: &IncidentRequest{
@@ -25,6 +26,7 @@ func TestAMoveOffAPausedHostSupersedesAnInterventionOnIt(t *testing.T) {
 // A host incident's intervention on the host is superseded by the operator's
 // resume of it, as by a pause.
 func TestAHostResumeBetweenIntentAndApplySupersedesTheIntervention(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	call(t, s, op, Request{Op: "host-pause", ID: "devbox"})
 	inc := call(t, s, coord, Request{Op: "incident-open", Incident: &IncidentRequest{
@@ -42,6 +44,7 @@ func TestAHostResumeBetweenIntentAndApplySupersedesTheIntervention(t *testing.T)
 // between intent and apply, supersedes the intervention; the host's later
 // pause and moves too.
 func TestAFleetAnswerOrAHostMoveBetweenIntentAndApplySupersedesTheIntervention(t *testing.T) {
+	t.Parallel()
 	for name, write := range map[string]func(t *testing.T, s Service, question int){
 		"a fleet answer": func(t *testing.T, s Service, question int) {
 			call(t, s, op, Request{Op: "reply", ReplyTo: question, Body: "Wait"})
@@ -80,6 +83,7 @@ func TestAFleetAnswerOrAHostMoveBetweenIntentAndApplySupersedesTheIntervention(t
 // A fleet answer given before a host intervention's intent leaves its apply
 // alone; one given after supersedes it.
 func TestAFleetAnswerSupersedesOnlyAHostInterventionItFollows(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	var question int
 	edit(t, s.Store, func(tx *Tx) {
@@ -106,6 +110,7 @@ func TestAFleetAnswerSupersedesOnlyAHostInterventionItFollows(t *testing.T) {
 // An intervention on a host and one on an item there exclude each other, in
 // either order; items on one host do not.
 func TestAHostInterventionAndOneOnAnItemThereAreSerialised(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	task, _, at := running(t, s)
 	repo, plan := call(t, s, op, Request{Op: "get", ID: task.Repo}).Item, call(t, s, op, Request{Op: "get", ID: task.Plan}).Item
@@ -127,6 +132,7 @@ func TestAHostInterventionAndOneOnAnItemThereAreSerialised(t *testing.T) {
 }
 
 func TestChildIncidentsCorrelateUnderAFleetIncident(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	task, _, at := running(t, s)
 	fleet := call(t, s, coord, Request{Op: "incident-open", Incident: &IncidentRequest{

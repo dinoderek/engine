@@ -32,6 +32,7 @@ func refusedTwice(t *testing.T) (*Coordinator, *host, control.Item, control.Atte
 // once resumed it is dispatched again on the same pair at once, as its
 // refusals were transient.
 func TestAStoppedRefusedDispatchEndsWithNoFurtherLaunch(t *testing.T) {
+	t.Parallel()
 	c, h, task, at := refusedTwice(t)
 	execute(t, c.Service, control.Request{Op: "task-stop", ID: task.ID})
 	h.refuse = ""
@@ -63,6 +64,7 @@ func TestAStoppedRefusedDispatchEndsWithNoFurtherLaunch(t *testing.T) {
 // launch, though its host can no longer be read, and the task is then
 // dispatched where the move sends it, its kickoff saying so.
 func TestAMovedRefusedDispatchEndsAndGoesToItsTarget(t *testing.T) {
+	t.Parallel()
 	c, devbox, task, at := refusedTwice(t)
 	mac := twoHosts(c, devbox)
 	execute(t, c.Service, control.Request{Op: "task-move", ID: task.ID, Move: &control.MoveRequest{Host: "mac"}})
@@ -90,6 +92,7 @@ func TestAMovedRefusedDispatchEndsAndGoesToItsTarget(t *testing.T) {
 // followed though no pair is refused for the host's own setup: the moved
 // dispatch is no such refusal, and the harness is the move's.
 func TestAMovedRefusedDispatchKeepsItsHostForAnotherHarness(t *testing.T) {
+	t.Parallel()
 	c, h, task, at := refusedTwice(t)
 	c.Config.Harnesses["codex"] = c.Config.Harnesses["claude"]
 	c.Config.Hosts["devbox"] = hosts.Host{Name: "devbox", Harnesses: []string{"claude", "codex"}, MaxSessions: 2}
@@ -111,6 +114,7 @@ func TestAMovedRefusedDispatchKeepsItsHostForAnotherHarness(t *testing.T) {
 // A refused dispatch stopped while its plan's coordination is stopped still
 // ends on the next pass, with no launch: the stop's promise holds.
 func TestAStoppedRefusedDispatchEndsWhileCoordinationIsStopped(t *testing.T) {
+	t.Parallel()
 	c, h, task, at := refusedTwice(t)
 	plan, _ := snapshotOf(c.Service.Store)
 	execute(t, c.Service, control.Request{Op: "stop", ID: task.Plan, Version: plan.Items[task.Plan].Version})
@@ -126,6 +130,7 @@ func TestAStoppedRefusedDispatchEndsWhileCoordinationIsStopped(t *testing.T) {
 // no longer has, leaves the dispatch refused, not in flight: the operator
 // can still stop or move it.
 func TestARetryThatNeverReachesTheHostLeavesTheDispatchRefused(t *testing.T) {
+	t.Parallel()
 	c, h, task, at := refusedTwice(t)
 	harness := c.Config.Harnesses["claude"]
 	harness.Tiers = map[hosts.Tier]hosts.TierModel{hosts.Deep: harness.Tiers[hosts.Deep]}

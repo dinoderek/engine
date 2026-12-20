@@ -56,6 +56,7 @@ func hostNotices(st records) []string {
 }
 
 func TestSawTmuxMarksAHostWideLossOnceAndItsDeathsSkipTheCap(t *testing.T) {
+	t.Parallel()
 	f := newLossFixture(t)
 	s := f.s
 	// The first read only saves the start time.
@@ -114,6 +115,7 @@ func unsee(t *testing.T, s Service, ids ...string) {
 }
 
 func TestSawTmuxIsNoLossWhenNothingSaysTheHostLostItsServer(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name  string
 		saved int64
@@ -156,6 +158,7 @@ func TestSawTmuxIsNoLossWhenNothingSaysTheHostLostItsServer(t *testing.T) {
 }
 
 func TestSawTmuxLeavesADispatchInFlightAlone(t *testing.T) {
+	t.Parallel()
 	f := newLossFixture(t)
 	editAttempt(t, f.s.Store, f.a2, func(at *Attempt) { at.State = "dispatching" })
 	n, err := f.s.SawTmux("devbox", TmuxRead{}, windows())
@@ -166,6 +169,7 @@ func TestSawTmuxLeavesADispatchInFlightAlone(t *testing.T) {
 }
 
 func TestSawTmuxLeavesAnotherHostsAttemptsAlone(t *testing.T) {
+	t.Parallel()
 	f := newLossFixture(t)
 	n, err := f.s.SawTmux("elsewhere", TmuxRead{}, windows())
 	st, _ := f.s.Store.snapshot()
@@ -175,6 +179,7 @@ func TestSawTmuxLeavesAnotherHostsAttemptsAlone(t *testing.T) {
 }
 
 func TestSawTmuxWithNoServerEndsEveryAttemptLastSeenLive(t *testing.T) {
+	t.Parallel()
 	f := newLossFixture(t)
 	if n, err := f.s.SawTmux("devbox", TmuxRead{}, windows()); err != nil || n != 2 {
 		t.Fatalf("%d, %v", n, err)
@@ -186,6 +191,7 @@ func TestSawTmuxWithNoServerEndsEveryAttemptLastSeenLive(t *testing.T) {
 }
 
 func TestTheSavedTmuxStartTimeSurvivesAStoreReopen(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	if _, err := s.SawTmux("devbox", TmuxRead{Known: true, Start: 1234}, windows()); err != nil {
 		t.Fatal(err)
@@ -208,6 +214,7 @@ func TestTheSavedTmuxStartTimeSurvivesAStoreReopen(t *testing.T) {
 // A planner closes its own window once its plan is planned. When that was
 // the host's last window tmux exits with it, which is no loss.
 func TestAFinishedPlannerClosingTheLastWindowIsNoLoss(t *testing.T) {
+	t.Parallel()
 	s := ticking(service(t))
 	_, plan := coordinatedPlan(t, s)
 	_, out := dispatch(t, s, plan)
@@ -233,6 +240,7 @@ func TestAFinishedPlannerClosingTheLastWindowIsNoLoss(t *testing.T) {
 // A loss counts only the attempts with work left: a done task's window is
 // not one that will resume.
 func TestALossCountsOnlyAttemptsWithWorkLeft(t *testing.T) {
+	t.Parallel()
 	f := newLossFixture(t)
 	s := f.s
 	if _, err := s.SawTmux("devbox", TmuxRead{Known: true, Start: 1000}, windows(f.a1, f.a2)); err != nil {

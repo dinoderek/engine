@@ -64,6 +64,7 @@ func archiveDueOf(t *testing.T, s Service, attempt string) (ArchiveDue, bool) {
 }
 
 func TestATaskAttemptsRunIsDueForTheArchiveOnceItEnds(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo, plan := archivePlan(t, s)
 	task := newTask(t, s, repo.ID, plan.ID)
@@ -89,6 +90,7 @@ func TestATaskAttemptsRunIsDueForTheArchiveOnceItEnds(t *testing.T) {
 }
 
 func TestRecordArchiveStoresEachContentOnceAndAReuploadChangesNothing(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo, plan := archivePlan(t, s)
 	one, two := endedAttempt(t, s, repo.ID, plan.ID, ""), endedAttempt(t, s, repo.ID, plan.ID, "")
@@ -132,6 +134,7 @@ func TestRecordArchiveStoresEachContentOnceAndAReuploadChangesNothing(t *testing
 }
 
 func TestAFailedOrPartialUploadIsAnEventAndRetriedUntilAbandoned(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo, plan := archivePlan(t, s)
 	at := endedAttempt(t, s, repo.ID, plan.ID, "")
@@ -177,6 +180,7 @@ func TestAFailedOrPartialUploadIsAnEventAndRetriedUntilAbandoned(t *testing.T) {
 }
 
 func TestArchiveGetReturnsTheOriginalBytesInChunksToTheOperatorOnly(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo, plan := archivePlan(t, s)
 	at := endedAttempt(t, s, repo.ID, plan.ID, "")
@@ -216,6 +220,7 @@ func TestArchiveGetReturnsTheOriginalBytesInChunksToTheOperatorOnly(t *testing.T
 }
 
 func TestBackupIncludesTheArchive(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo, plan := archivePlan(t, s)
 	at := endedAttempt(t, s, repo.ID, plan.ID, "")
@@ -240,6 +245,7 @@ func TestBackupIncludesTheArchive(t *testing.T) {
 }
 
 func TestPutBlobRefusesABadName(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	if err := putBlob(dir, "../x", 1, nil); err == nil {
 		t.Error("a bad name was kept")
@@ -268,6 +274,7 @@ func archivePlan(t *testing.T, s Service) (Item, Item) {
 }
 
 func TestARefusedAttemptIsNeverArchivedAndAMissingRunIsToldOnce(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo, plan := archivePlan(t, s)
 	refused := endedAttempt(t, s, repo.ID, plan.ID, EndRefused)

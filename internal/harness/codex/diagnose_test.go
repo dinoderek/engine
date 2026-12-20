@@ -16,6 +16,7 @@ import (
 // user config or rules, no saved session, the schema from its file, and the
 // prompt last.
 func TestDiagnosisCommand(t *testing.T) {
+	t.Parallel()
 	a := New(harness.Env{Home: "/h"}, Options{})
 	cmd := a.DiagnosisCommand(harness.Diagnosis{Prompt: "choose", Schema: `{"type":"object"}`, SchemaFile: "/s/schema.json",
 		Model: "sol", Effort: "low", Dir: "/s/work"})
@@ -40,6 +41,7 @@ func TestDiagnosisCommand(t *testing.T) {
 // The answer is the last agent message, the usage the completed turn's;
 // recorded from a real codex exec --json run.
 func TestDiagnosisAnswerReadsTheRecordedEvents(t *testing.T) {
+	t.Parallel()
 	got, err := New(harness.Env{}, Options{}).DiagnosisAnswer([]byte(readFile(filepath.Join("testdata", "diagnosis.jsonl"))))
 	if err != nil {
 		t.Fatal(err)
@@ -53,6 +55,7 @@ func TestDiagnosisAnswerReadsTheRecordedEvents(t *testing.T) {
 }
 
 func TestDiagnosisAnswerCases(t *testing.T) {
+	t.Parallel()
 	msg := func(text string) string {
 		return `{"type":"item.completed","item":{"type":"agent_message","text":"` + text + `"}}`
 	}
@@ -79,6 +82,7 @@ func TestDiagnosisAnswerCases(t *testing.T) {
 
 // The sign-in check asks login status in engine's Codex home.
 func TestDiagnosisSignedOut(t *testing.T) {
+	t.Parallel()
 	var asked []string
 	run := func(out string, err error) session.Runner {
 		return func(name string, args ...string) (string, error) {

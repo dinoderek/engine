@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/dinoderek/engine/internal/control"
 	"github.com/dinoderek/engine/internal/ui"
@@ -116,6 +117,31 @@ func tap(b *browser, selector string) {
 	for _, kind := range []string{"mousePressed", "mouseReleased"} {
 		b.do("Input.dispatchMouseEvent", map[string]any{"type": kind, "x": at.X, "y": at.Y, "button": "left", "clickCount": 1})
 	}
+}
+
+// tapUntil taps selector until condition holds, against a deadline. A
+// re-render between the press and the release (data arriving after a
+// navigation) replaces or moves the target and swallows the tap, so a tap
+// whose effect has not shown within a second is repeated. Use it only where a
+// second tap is harmless: switching a tab, or opening a sheet, which opens in
+// the click's own handler.
+func tapUntil(b *browser, selector, what, condition string) {
+	b.t.Helper()
+	tick := time.NewTicker(25 * time.Millisecond)
+	defer tick.Stop()
+	deadline := time.Now().Add(20 * time.Second)
+	for time.Now().Before(deadline) {
+		b.waitFor(selector, "document.querySelector('"+selector+"') !== null")
+		tap(b, selector)
+		for settle := time.Now().Add(time.Second); time.Now().Before(settle); <-tick.C {
+			if raw, err := b.eval("Boolean(" + condition + ")"); err == nil && string(raw) == "true" {
+				return
+			}
+		}
+	}
+	var page string
+	b.value("document.body ? document.body.innerText.slice(0, 2000) : ''", &page)
+	b.t.Fatalf("tapping %s never showed %s: %s\npage text:\n%s", selector, what, condition, page)
 }
 
 // typeInto types text into a field.

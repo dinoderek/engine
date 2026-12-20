@@ -55,6 +55,7 @@ func afterNotes(t *testing.T, s Service, plan string) []Update {
 }
 
 func TestAPlanWaitingOnTwoPlansStartsOnlyOnceBothAreDone(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo, _ := repoPlan(t, s)
 	a, b := approvedPlan(t, s, repo.ID, "A"), approvedPlan(t, s, repo.ID, "B")
@@ -95,6 +96,7 @@ func TestAPlanWaitingOnTwoPlansStartsOnlyOnceBothAreDone(t *testing.T) {
 }
 
 func TestAStoppedPlanItWaitsOnLeavesTheWaiterWaitingWithOneNotice(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo, _ := repoPlan(t, s)
 	a := approvedPlan(t, s, repo.ID, "A")
@@ -135,6 +137,7 @@ func TestAStoppedPlanItWaitsOnLeavesTheWaiterWaitingWithOneNotice(t *testing.T) 
 }
 
 func TestAFailedOrStoppedTaskItWaitsOnIsNoticed(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo, a := repoPlan(t, s)
 	failed, held := newTask(t, s, repo.ID, a.ID), newTask(t, s, repo.ID, a.ID)
@@ -182,6 +185,7 @@ func stoppedReason(t *testing.T, s Service, id string) string {
 }
 
 func TestAWaitOnAnUnknownIDACycleOrARunningPlanIsRefused(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo, own := repoPlan(t, s)
 	task := newTask(t, s, repo.ID, own.ID)
@@ -220,6 +224,7 @@ func TestAWaitOnAnUnknownIDACycleOrARunningPlanIsRefused(t *testing.T) {
 // never start, set either way round; a wait whose path only passes a plan
 // with an unrelated task that needs the waiting plan is fine.
 func TestAWaitClosingACycleThroughATaskDependencyIsRefused(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo, _ := repoPlan(t, s)
 	a, b, c := approvedPlan(t, s, repo.ID, "A"), approvedPlan(t, s, repo.ID, "B"), approvedPlan(t, s, repo.ID, "C")
@@ -251,6 +256,7 @@ func TestAWaitClosingACycleThroughATaskDependencyIsRefused(t *testing.T) {
 }
 
 func TestAStopOrAnEditEndsTheWait(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo, _ := repoPlan(t, s)
 	a, w := approvedPlan(t, s, repo.ID, "A"), approvedPlan(t, s, repo.ID, "Waiter")
@@ -270,6 +276,7 @@ func TestAStopOrAnEditEndsTheWait(t *testing.T) {
 }
 
 func TestPlanListAndPsShowAWaitingPlanAndWhatItWaitsOn(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo, plan := repoPlan(t, s)
 	task := newTask(t, s, repo.ID, plan.ID)
@@ -302,6 +309,7 @@ func TestPlanListAndPsShowAWaitingPlanAndWhatItWaitsOn(t *testing.T) {
 }
 
 func TestPlanStatusIsWaitingUnlessTheOperatorIsNeeded(t *testing.T) {
+	t.Parallel()
 	plan := Item{Kind: "plan", State: "approved", After: []string{"p1"}}
 	if got := PlanStatus(plan, nil, false); got != "waiting" {
 		t.Fatalf("status %q, want waiting", got)

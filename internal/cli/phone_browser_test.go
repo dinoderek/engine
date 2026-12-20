@@ -114,8 +114,7 @@ func (p *phone) viewsOnAPhone() {
 // its state and the effect, inside the screen, before anything is sent.
 func (p *phone) confirm(action string, says ...string) {
 	t, b := p.t, p.b
-	b.waitFor("the "+action+" button", "document.querySelector('"+action+"') !== null")
-	tap(b, action)
+	tapUntil(b, action, "its confirmation sheet", "!document.getElementById('sheet-back').hidden")
 	b.waitFor("the confirmation sheet", "!document.getElementById('sheet-back').hidden && document.activeElement.id === 'sheet-cancel'")
 	sheet := text(b, "#sheet")
 	for _, want := range says {

@@ -15,6 +15,7 @@ func graph(deps map[string][]string, ids ...string) []Item {
 }
 
 func TestTheAcceptanceTaskIsTheSoleTerminalTaskEveryOtherBlocks(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name  string
 		tasks []Item
@@ -44,6 +45,7 @@ func TestTheAcceptanceTaskIsTheSoleTerminalTaskEveryOtherBlocks(t *testing.T) {
 }
 
 func TestAnEditThatAddsATerminalTaskOrDropsAnEdgeLosesTheAcceptanceTask(t *testing.T) {
+	t.Parallel()
 	deps := map[string][]string{"t2": {"t1"}, "t3": {"t1", "t2"}}
 	if got, err := AcceptanceTask(graph(deps, "t1", "t2", "t3")); err != nil || got != "t3" {
 		t.Fatalf("the plan before the edit: %q, %v", got, err)

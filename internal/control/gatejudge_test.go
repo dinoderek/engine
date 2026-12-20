@@ -117,9 +117,10 @@ func TestSealingWaitsFiveMinutesAndKeepsUnjudged(t *testing.T) {
 }
 
 // A quiet, passing run's drift is against the quiet, passing runs of its
-// repository, host and lane set before it: a contended, failed or
-// differently laned run joins no baseline.
-func TestDriftIsAgainstQuietPassingRunsOfTheSameLanes(t *testing.T) {
+// repository, host, lane set and packages before it: a contended, failed,
+// differently laned or narrowed run joins no baseline, and a narrowed run's
+// baseline is runs of its packages only.
+func TestDriftIsAgainstQuietPassingRunsOfTheSameLanesAndPackages(t *testing.T) {
 	t.Parallel()
 	s, now := retentionClock(t)
 	repo, _ := repoPlan(t, s)
@@ -138,6 +139,10 @@ func TestDriftIsAgainstQuietPassingRunsOfTheSameLanes(t *testing.T) {
 	submit("failed", t0.Add(50*time.Minute), 100, func(r *gate.Record) { r.Run.Result = gate.Fail })
 	submit("other-lanes", t0.Add(60*time.Minute), 100, func(r *gate.Record) { r.Run.Lanes, r.Lanes = "unit", r.Lanes[1:] })
 	submit("busy", t0.Add(70*time.Minute), 100, func(r *gate.Record) { r.Run.Load1 = 9 })
+	narrowed := submit("narrowed", t0.Add(75*time.Minute), 60, func(r *gate.Record) { r.Packages[0].Name = "internal/gate" })
+	if narrowed.Judgement.Verdict != gate.Quiet || narrowed.Judgement.Baseline != 0 {
+		t.Errorf("a run of other packages after four full runs: %+v", narrowed.Judgement)
+	}
 	few := submit("few", t0.Add(80*time.Minute), 150, nil)
 	if few.Judgement.Verdict != gate.Quiet || few.Judgement.Baseline != 4 || few.Judgement.Drift != nil {
 		t.Errorf("with four baseline runs: %+v", few.Judgement)

@@ -9,6 +9,7 @@ import (
 
 // The integration branch the server allocates is one the host ops take.
 func TestTheServersIntegrationBranchIsAValidPlanBranch(t *testing.T) {
+	t.Parallel()
 	st, err := control.Open(filepath.Join(t.TempDir(), "control.db"))
 	if err != nil {
 		t.Fatal(err)

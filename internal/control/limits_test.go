@@ -7,6 +7,7 @@ import (
 )
 
 func TestAWindowDeadAtALimitEndsVanishedEveryTime(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo, plan := repoPlan(t, s)
 	task := newTask(t, s, repo.ID, plan.ID)
@@ -46,6 +47,7 @@ func st0(t *testing.T, s Service) records {
 }
 
 func TestHarnessLimits(t *testing.T) {
+	t.Parallel()
 	t0 := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
 	at := func(n int, host string, started, ended time.Duration, limited bool) Attempt {
 		a := Attempt{ID: fmt.Sprintf("a%d", n), Item: fmt.Sprintf("t%d", n), Host: host, Harness: "claude", State: "ended",

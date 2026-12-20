@@ -16,7 +16,7 @@ Two programs share one Go module:
   `internal/upgrade` see a harness only through the `internal/harness`
   `Adapter` interface.
 - **`dev`**, the tooling behind `./dev`: `devtools/cmd/dev` →
-  `devtools/internal/dev` (verbs) → `lanes`, `checks` → `timings`, `baseline`, `repo`.
+  `devtools/internal/dev` (verbs) → `affected` (selection), `checks` → `lanes`, `timings`, `baseline`, `repo`.
 
 ## Layers and import rules
 

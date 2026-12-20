@@ -18,6 +18,7 @@ func capacity(t *testing.T, c *Coordinator) reconcile.Fleet {
 }
 
 func TestOnlyConfirmedIdleMergeWaitersYieldCapacity(t *testing.T) {
+	t.Parallel()
 	c, m, _, _ := requested(t, reply(hostops.CodePendingChecks, "pending"))
 	m.status.Slots, m.status.HeavySlots = 1, 1
 	m.status.FreeSlots, m.status.FreeHeavySlots = 0, 0
@@ -52,6 +53,7 @@ func TestOnlyConfirmedIdleMergeWaitersYieldCapacity(t *testing.T) {
 }
 
 func TestMergeWakeWaitsForReplacementToFreeCapacity(t *testing.T) {
+	t.Parallel()
 	for _, code := range []string{hostops.CodeBehind, hostops.CodeRed, hostops.CodeMerged} {
 		t.Run(code, func(t *testing.T) {
 			c, m, task, _ := requested(t, reply(hostops.CodePendingChecks, "pending"))
@@ -94,6 +96,7 @@ func TestMergeWakeWaitsForReplacementToFreeCapacity(t *testing.T) {
 }
 
 func TestWaitingMergeMakesRoomForAnotherPlan(t *testing.T) {
+	t.Parallel()
 	c, m, task, _ := requested(t, reply(hostops.CodePendingChecks, "pending"))
 	m.status.Slots, m.status.HeavySlots = 1, 1
 	m.status.FreeSlots, m.status.FreeHeavySlots = 0, 0
@@ -121,6 +124,7 @@ func checkRefreshDelivery(t *testing.T, c *Coordinator, id string) {
 }
 
 func TestMergeWaitKeepsSlotAcrossMissingLimitReset(t *testing.T) {
+	t.Parallel()
 	c, m, _, _ := requested(t, reply(hostops.CodePendingChecks, "pending"))
 	m.status.Slots, m.status.HeavySlots = 1, 1
 	m.status.Windows[0].State = session.StateWaiting
@@ -134,6 +138,7 @@ func TestMergeWaitKeepsSlotAcrossMissingLimitReset(t *testing.T) {
 }
 
 func TestWakePriorityUsesOldestUnreadAcrossPlanAndTask(t *testing.T) {
+	t.Parallel()
 	c, _, _, plan, task := setup(t)
 	mutate(t, c.Service.Store, func(tx *control.Tx) error {
 		op := control.Actor{Name: "operator"}

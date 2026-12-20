@@ -1,12 +1,13 @@
 # Gate timings
 
-> **Owns:** what each local `./dev test` run records about its timings and the host's load, where it is kept, how runs are judged quiet or contended, and the drift rule. **Not here:** what each lane enforces (`quality-gates.md`), what is recorded about engine's own sessions (`telemetry.md`).
+> **Owns:** what each local `./dev test` run records about its timings and the host's load, where it is kept, how runs are judged quiet or contended, the unit CPU budget and the drift rule. **Not here:** what each lane enforces (`quality-gates.md`), what is recorded about engine's own sessions (`telemetry.md`).
 
 ## What a run records
 
 Every `./dev test` run outside CI (`CI` unset) is recorded: the run, each
 lane (wall and CPU time), each Go package and test, and a load sample every
-few seconds. CI records no history, as its runners vary too much to compare;
+few seconds. A `./dev test for --diff` run narrowed to some packages records
+them too. CI records no history, as its runners vary too much to compare;
 its unit lane's package and test rows still reach the `test-ai-results-unit`
 artifact.
 
@@ -53,18 +54,28 @@ re-applies to all history. `Default` in
 
 - another gate run was in progress on the host at any sample, or samples
   are far apart (the host slept or starved);
-- the baseline sample's load per CPU was already high, unless a quiet run at
-  least as loaded ended within the load average's lag before it;
+- the baseline sample's load per CPU was already high, unless a run at
+  least as loaded, quiet or raised only by its own load (below), ended within
+  the load average's lag before it;
 - its peak load per CPU passed an absolute ceiling, or a multiple of the
-  usual peak of the host's quiet runs with the same lanes. A lasting rise in
-  the suite's own load therefore reads as every run contended:
-  `./dev timings runs` shows it.
+  usual peak of the host's passing runs with the same lanes and packages,
+  quiet or raised only by their own load: contended only by that multiple,
+  and long enough to lift the 1-minute average. A lasting rise in the
+  suite's own load reads as contended until it is most of them.
 
 A measurement's **baseline** is its median over the last quiet, passing runs
-with the same lanes; a failed run is another workload. Too few of those gives
+with the same lanes and packages; a failed run is another workload. Too few of those gives
 no verdict. Re-gating a branch adds its runs to the baseline, so judge drift
 on the first green gate of a change. A **straggler** is
 far slower than its baseline; one in a quiet run is a real regression.
+
+## Unit CPU budget
+
+The unit lane reports user plus system CPU time for `go test` and the
+children it waited for. A full run fails above the `-cpu-budget` duration
+in `scripts/lanes.tsv`. The limit is 1.5 times the largest median across
+the Mac, devbox and CI, using at least five quiet, passing full unit runs
+in each environment.
 
 ## Drift
 

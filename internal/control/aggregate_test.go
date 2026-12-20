@@ -59,6 +59,7 @@ func idsOf(items []Item) []string {
 }
 
 func TestOverviewAnswersWhatTheSeparateReadsAnswer(t *testing.T) {
+	t.Parallel()
 	w := newAggregateWorld(t)
 	got := call(t, w.s, op, Request{Op: "overview"})
 	if want := inboxPages(t, w.s); len(want) < 4 || !reflect.DeepEqual(got.Updates, want) {
@@ -86,6 +87,7 @@ func TestOverviewAnswersWhatTheSeparateReadsAnswer(t *testing.T) {
 }
 
 func TestOverviewInboxIsBoundedAndPagesRemain(t *testing.T) {
+	t.Parallel()
 	w := newAggregateWorld(t)
 	for range overviewInbox {
 		call(t, w.s, w.planner, Request{Op: "say", ID: w.plan.ID, Body: "More", Recipient: "operator"})
@@ -98,6 +100,7 @@ func TestOverviewInboxIsBoundedAndPagesRemain(t *testing.T) {
 }
 
 func TestOverviewAndPlanDetailAreOperatorOnly(t *testing.T) {
+	t.Parallel()
 	w := newAggregateWorld(t)
 	for _, actor := range []Actor{w.worker, w.planner, {Name: "coordinator", Role: "coordinator"}} {
 		reject(t, w.s, actor, Request{Op: "overview"}, 403)
@@ -106,6 +109,7 @@ func TestOverviewAndPlanDetailAreOperatorOnly(t *testing.T) {
 }
 
 func TestPlanDetailAnswersWhatTheSeparateReadsAnswer(t *testing.T) {
+	t.Parallel()
 	w := newAggregateWorld(t)
 	got := call(t, w.s, op, Request{Op: "plan-detail", ID: w.plan.ID})
 	if want := call(t, w.s, op, Request{Op: "plan-view", ID: w.plan.ID}).Items; !reflect.DeepEqual(got.Items, want) {
@@ -133,6 +137,7 @@ func TestPlanDetailAnswersWhatTheSeparateReadsAnswer(t *testing.T) {
 }
 
 func TestPlanDetailLeavesOtherPlansOut(t *testing.T) {
+	t.Parallel()
 	w := newAggregateWorld(t)
 	other := *call(t, w.s, op, Request{Op: "create", Item: Item{Kind: "plan", Repo: w.repo.ID, Title: "Another", Body: "x"}}).Item
 	task := newTask(t, w.s, w.repo.ID, other.ID)
@@ -145,6 +150,7 @@ func TestPlanDetailLeavesOtherPlansOut(t *testing.T) {
 }
 
 func TestUpdatesCarryQuestionStatuses(t *testing.T) {
+	t.Parallel()
 	w := newAggregateWorld(t)
 	second := call(t, w.s, w.worker, Request{Op: "ask", ID: w.running.ID, Body: "And this?"}).Updates[0]
 	statuses := func(item string, after int) []QuestionStatus {
@@ -175,6 +181,7 @@ func TestUpdatesCarryQuestionStatuses(t *testing.T) {
 }
 
 func TestPlanQuestionStatusStaysOnThePlan(t *testing.T) {
+	t.Parallel()
 	w := newAggregateWorld(t)
 	asked := call(t, w.s, w.worker, Request{Op: "ask", ID: w.plan.ID, Body: "Scope?"}).Updates[0]
 	got := call(t, w.s, op, Request{Op: "updates", ID: w.plan.ID}).Questions
@@ -184,6 +191,7 @@ func TestPlanQuestionStatusStaysOnThePlan(t *testing.T) {
 }
 
 func TestAPaneAnswerResolvesAQuestionStatus(t *testing.T) {
+	t.Parallel()
 	w := newAggregateWorld(t)
 	var answer Update
 	err := w.s.write(func(tx *Tx) error {
@@ -202,6 +210,7 @@ func TestAPaneAnswerResolvesAQuestionStatus(t *testing.T) {
 // A client tells a server that sends question statuses from an older one by
 // the field's presence, so an item with no question still sends it, empty.
 func TestAnUpdatesReadWithoutQuestionsSendsAnEmptyStatusList(t *testing.T) {
+	t.Parallel()
 	w := newAggregateWorld(t)
 	token := Secret()
 	server := httptest.NewServer(Handler(w.s, token, t.Logf))

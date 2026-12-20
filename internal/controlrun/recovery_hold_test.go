@@ -13,6 +13,7 @@ import (
 // an incident that stops being observed and opens again tells the operator
 // nothing new, and the legacy handling keeps acting on it.
 func TestASpentBudgetEscalatesOnceAcrossIncidents(t *testing.T) {
+	t.Parallel()
 	r := newRecoveryRig(t, recovery.Auto)
 	r.policy(recovery.Settings{Mode: recovery.Auto, Limits: map[string]int{recovery.MaxDiagnoses: 1}})
 	r.h.answer = decide(recovery.Wait, 5)
@@ -44,6 +45,7 @@ func TestASpentBudgetEscalatesOnceAcrossIncidents(t *testing.T) {
 // What an unread host hides is unknown, not gone: its incident stays open
 // until a read shows the trigger no longer fires.
 func TestAnUnreadHostKeepsItsIncidentOpen(t *testing.T) {
+	t.Parallel()
 	r := newRecoveryRig(t, recovery.Auto)
 	r.h.answer = decide(recovery.Wait, 30)
 	r.class.firing = true
@@ -64,6 +66,7 @@ func TestAnUnreadHostKeepsItsIncidentOpen(t *testing.T) {
 // A recheck that keeps failing supersedes its round until the decision's
 // next check, never paying for a diagnosis each pass.
 func TestASupersededRoundWaitsForItsNextCheck(t *testing.T) {
+	t.Parallel()
 	r := newRecoveryRig(t, recovery.Auto)
 	r.h.answer = decide(recovery.Restart, 10)
 	r.class.recheck = "the merge request names another head"
@@ -83,6 +86,7 @@ func TestASupersededRoundWaitsForItsNextCheck(t *testing.T) {
 
 // No round starts while the target waits on the operator: their hold wins.
 func TestNoRoundStartsWhileTheOperatorHolds(t *testing.T) {
+	t.Parallel()
 	r := newRecoveryRig(t, recovery.Auto)
 	r.h.answer = decide(recovery.Wait, 30)
 	setState := func(state string) {
@@ -110,6 +114,7 @@ func TestNoRoundStartsWhileTheOperatorHolds(t *testing.T) {
 // A target the operator holds while its diagnosis ran gets no proposal in
 // advise mode: the round is superseded until its next check.
 func TestAnAdviseDecisionWaitsOutTheOperatorsHold(t *testing.T) {
+	t.Parallel()
 	r := newRecoveryRig(t, recovery.Advise)
 	release := heldDiagnosis(t, r, recovery.Restart)
 	mutate(t, r.c.Service.Store, func(tx *control.Tx) error {

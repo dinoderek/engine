@@ -34,6 +34,7 @@ func call(t *testing.T, d Deps, stdin string, args ...string) (int, map[string]a
 }
 
 func TestEveryReplyCarriesTheEnvelope(t *testing.T) {
+	t.Parallel()
 	h := newHome(t, "mac")
 	writeRun(t, h, session.Record{RunID: "r-7-a", Name: "r-7", Spawned: fixedNow()})
 	d := Deps{Tmux: (&tmuxFake{}).tmux(), Home: h.dir, Exec: agentsFake("[]", nil), Run: (&gitFake{}).run}
@@ -63,6 +64,7 @@ func TestEveryReplyCarriesTheEnvelope(t *testing.T) {
 }
 
 func TestFailuresAreReplies(t *testing.T) {
+	t.Parallel()
 	h := newHome(t, "mac")
 	d := Deps{Tmux: (&tmuxFake{}).tmux(), Home: h.dir, Run: noGit(t)}
 	cases := []struct {
@@ -93,6 +95,7 @@ func TestFailuresAreReplies(t *testing.T) {
 // A refusal's reply carries its cause, and a failure that is no refusal
 // carries none.
 func TestRefusalRepliesCarryTheirCause(t *testing.T) {
+	t.Parallel()
 	h := newHome(t, "mac")
 	d := Deps{Tmux: (&tmuxFake{}).tmux(), Home: h.dir, Run: noGit(t)}
 	if _, reply, _ := call(t, d, "", "sync-repo", "--json", "--repo", "o"); reply["cause"] != CauseTransient {
@@ -114,6 +117,7 @@ func TestRefusalRepliesCarryTheirCause(t *testing.T) {
 
 // The envelope's keys are added to every reply, so no reply may use them.
 func TestNoReplyUsesTheEnvelopesKeys(t *testing.T) {
+	t.Parallel()
 	envelope := map[string]bool{}
 	for i := range reflect.TypeFor[Envelope]().NumField() {
 		envelope[jsonName(reflect.TypeFor[Envelope]().Field(i))] = true
@@ -137,6 +141,7 @@ func jsonName(f reflect.StructField) string {
 var errFake = &session.ExitError{Command: "tmux list-windows", Code: 1, Stderr: "tmux died"}
 
 func TestUsageWithoutJSON(t *testing.T) {
+	t.Parallel()
 	for _, args := range [][]string{nil, {"status"}, {"--json"}} {
 		code, _, stderr := call(t, Deps{}, "", args...)
 		if code != 2 || !strings.Contains(stderr, "usage: engine host <op> --json") {
@@ -146,6 +151,7 @@ func TestUsageWithoutJSON(t *testing.T) {
 }
 
 func TestSpawnReadsTheKickoffFromStdin(t *testing.T) {
+	t.Parallel()
 	h := newHome(t, "mac")
 	h.clone(t)
 	tm := &tmuxFake{}
@@ -176,6 +182,7 @@ func TestSpawnReadsTheKickoffFromStdin(t *testing.T) {
 // --stopped releases a stopped task's session, keeping its worktree; it
 // excludes --failed and --done.
 func TestReleaseStoppedIsAFlagOfItsOwn(t *testing.T) {
+	t.Parallel()
 	h := newHome(t, "mac")
 	worktree := filepath.Join(h.dir, "wt")
 	if err := os.MkdirAll(worktree, 0o755); err != nil {

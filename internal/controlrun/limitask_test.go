@@ -36,6 +36,7 @@ func limitedRunning(t *testing.T, reset time.Duration, codex bool) (*Coordinator
 }
 
 func TestALimitedSessionWithRoomIsAskedOnceAndAMoveRunsOnce(t *testing.T) {
+	t.Parallel()
 	c, h, task := limitedRunning(t, time.Hour, true)
 	pass(t, c)
 	pass(t, c)
@@ -77,6 +78,7 @@ func TestALimitedSessionWithRoomIsAskedOnceAndAMoveRunsOnce(t *testing.T) {
 }
 
 func TestALimitedSessionWithNoRoomKeepsTodaysSteps(t *testing.T) {
+	t.Parallel()
 	c, _, task := limitedRunning(t, 48*time.Hour, false)
 	pass(t, c)
 	pass(t, c)
@@ -99,6 +101,7 @@ func TestALimitedSessionWithNoRoomKeepsTodaysSteps(t *testing.T) {
 }
 
 func TestALimitQuestionResolvesItselfOnceTheSessionResumes(t *testing.T) {
+	t.Parallel()
 	c, h, task := limitedRunning(t, time.Hour, true)
 	pass(t, c)
 	q := hostQuestions(c)[0]

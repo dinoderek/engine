@@ -114,6 +114,7 @@ func scans(reads []planRead) []string {
 // walks a table, and the View is what a database holding only that plan
 // gives.
 func TestViewReadsOnlyItsPlansRecords(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "db")
 	c, _, _, plan, task := setupAt(t, path)
 	started(t, c, task)
@@ -153,6 +154,7 @@ func TestViewReadsOnlyItsPlansRecords(t *testing.T) {
 // table of records: each read is indexed by a plan, an item, an attempt, a
 // repository or a state.
 func TestAPassWalksNoTableOfRecords(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "db")
 	c, h, _, _, task := setupAt(t, path)
 	started(t, c, task)

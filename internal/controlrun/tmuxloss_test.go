@@ -45,6 +45,7 @@ func twoRunning(t *testing.T) (*Coordinator, *host, control.Item, control.Item) 
 }
 
 func TestALostTmuxServerEndsEveryAttemptAsOneEventWithOneNotice(t *testing.T) {
+	t.Parallel()
 	c, h, claimed, unclaimed := twoRunning(t)
 	before, _ := snapshotOf(c.Service.Store)
 	a1, a2 := before.Items[claimed.ID].Attempt, before.Items[unclaimed.ID].Attempt
@@ -79,6 +80,7 @@ func TestALostTmuxServerEndsEveryAttemptAsOneEventWithOneNotice(t *testing.T) {
 }
 
 func TestOneWindowGoneWithTheTmuxStartUnchangedFollowsThePerTaskRule(t *testing.T) {
+	t.Parallel()
 	c, h, claimed, unclaimed := twoRunning(t)
 	st, _ := snapshotOf(c.Service.Store)
 	a1, a2 := st.Items[claimed.ID].Attempt, st.Items[unclaimed.ID].Attempt

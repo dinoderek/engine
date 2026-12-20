@@ -6,10 +6,11 @@
 
 ## Non-negotiables
 
-1. **Every gate is mandatory.** Get `./dev test` green before every PR; CI
-   runs the same lanes. A lane that cannot run here is a setup gap: fix it
-   with `./dev doctor`, never skip it. Never report an unrun lane as
-   passed, or fake evidence.
+1. **Every gate is mandatory.** Get `./dev test for --diff` green before
+   every PR; CI runs the same command. It leaves out only the lanes and
+   packages the change cannot reach; `./dev test` runs everything. A lane
+   that cannot run here is a setup gap: fix it with `./dev doctor`, never
+   skip it. Never report an unrun lane as passed, or fake evidence.
 2. **Tests always.** Every code change adds or updates tests for the
    behaviour it changes, in the layer `docs/testing-strategy.md` assigns.
 3. **Quality targets are gates, not advice.** `./dev test` enforces:
@@ -50,6 +51,7 @@
 | dispatch, recovery, merges, the merge queue or host ops | `docs/coordinator.md` |
 | the `[recovery]` policy or loop, its classes, incidents or budgets, or `engine recovery status` | `docs/recovery-policy.md`; a class: `docs/recovery-classes.md` (cleanup: `docs/recovery-cleanup.md`; death: `docs/recovery-deaths.md`); decision points, legacy: `docs/recovery-inventory.md`; a diagnosis: `docs/recovery-diagnosis.md` |
 | gate timings or `./dev timings` | `docs/gate-timings.md` |
+| lane or package selection (`./dev test for --diff`), incremental coverage, the `unit` lane's base or `DEV_UNIT_BASE` | `docs/change-gates.md` |
 | the gate record, `engine.toml`, a report reader, `engine gate check`, or how gate runs are stored, judged and read | `docs/gate-records.md` |
 | review records or `engine review` | `docs/review-records.md`; metrics, exports: `docs/review-metrics.md` |
 | the task timeline, events, phases, GitHub fetch or archive | `docs/task-timeline.md`; archive: `docs/run-archive.md` |
@@ -99,10 +101,10 @@ Build a task with the `build` skill, by default **hands-off**.
 
 - **Worktree:** `./dev worktree create <type>/<topic>` from the main checkout;
   `./dev worktree release <branch>` at cleanup.
-- **Gate:** `./dev test`. Stages: static `./dev test format vet lint imports
-  file-length versions docs-check harness-names`; fast `./dev test unit`;
-  slow, once on an approved diff that touches concurrent code,
-  `./dev test race`.
+- **Gate:** `./dev test for --diff`. Stages: static `./dev test format vet
+  lint imports file-length versions docs-check harness-names`; fast
+  `./dev test unit`; slow, once on an approved diff, the gate itself, which
+  adds `race` when the diff touches concurrent code.
 - **Plan delivery:** focused `./dev test for <paths>` plus changed tests.
   Full `./dev test`; GitHub Actions publishes the required `gates` check.
 - **PR body:** `.github/pull_request_template.md`.

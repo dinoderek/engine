@@ -6,6 +6,7 @@ import (
 )
 
 func TestTheUpgradeOpMarksStartAndEndForTheOperatorOnly(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	t0 := time.Date(2026, 11, 7, 9, 0, 0, 0, time.UTC)
 	now := t0
@@ -35,6 +36,7 @@ func TestTheUpgradeOpMarksStartAndEndForTheOperatorOnly(t *testing.T) {
 }
 
 func TestTheUpgradeRecordSurvivesAStoreReopen(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	call(t, s, op, Request{Op: "upgrade", State: UpgradeStart})
 	call(t, s, op, Request{Op: "upgrade", State: UpgradeEnd})
@@ -54,6 +56,7 @@ func TestTheUpgradeRecordSurvivesAStoreReopen(t *testing.T) {
 }
 
 func TestDuringUpgrade(t *testing.T) {
+	t.Parallel()
 	start := time.Date(2026, 11, 7, 9, 0, 0, 0, time.UTC)
 	end := start.Add(10 * time.Minute)
 	ran := UpgradeRecord{Start: start, End: end}
@@ -91,6 +94,7 @@ func TestDuringUpgrade(t *testing.T) {
 }
 
 func TestADeathDuringAnUpgradeResumesUncountedWithItsTail(t *testing.T) {
+	t.Parallel()
 	start := time.Date(2026, 11, 7, 9, 0, 0, 0, time.UTC)
 	live := start.Add(time.Hour)
 	upgrade := UpgradeRecord{Start: live.Add(-time.Minute), End: live.Add(5 * time.Minute)}
@@ -133,6 +137,7 @@ func TestADeathDuringAnUpgradeResumesUncountedWithItsTail(t *testing.T) {
 }
 
 func TestAnUpgradeDeathNeitherCountsNorResetsTheCap(t *testing.T) {
+	t.Parallel()
 	start := time.Date(2026, 11, 7, 9, 0, 0, 0, time.UTC)
 	crash := prior{reason: EndVanished, crashed: true}
 	for _, between := range []prior{{reason: EndVanished, upgraded: true}, {reason: EndEarlyDeath, upgraded: true}} {
@@ -148,6 +153,7 @@ func TestAnUpgradeDeathNeitherCountsNorResetsTheCap(t *testing.T) {
 }
 
 func TestAPlannerDeadDuringAnUpgradeIsUncounted(t *testing.T) {
+	t.Parallel()
 	start := time.Date(2026, 11, 7, 9, 0, 0, 0, time.UTC)
 	for _, wrote := range []bool{true, false} {
 		st := newRecords()

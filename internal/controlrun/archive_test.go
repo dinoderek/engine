@@ -51,6 +51,7 @@ func archiveRig(t *testing.T) (*Coordinator, string, *error, *[]hostops.ArchiveR
 }
 
 func TestADoneSessionIsArchivedWithItsSummaryBeforeItsRelease(t *testing.T) {
+	t.Parallel()
 	c, task, _, calls := archiveRig(t)
 	pass(t, c)
 	if len(*calls) != 1 || !(*calls)[0].Summary {
@@ -73,6 +74,7 @@ func TestADoneSessionIsArchivedWithItsSummaryBeforeItsRelease(t *testing.T) {
 }
 
 func TestAFailedArchiveNeverHoldsTheReleaseAndIsRetriedBySweep(t *testing.T) {
+	t.Parallel()
 	c, task, fail, calls := archiveRig(t)
 	*fail = errors.New("ssh: connection reset")
 	now := c.Service.Now()
@@ -99,6 +101,7 @@ func TestAFailedArchiveNeverHoldsTheReleaseAndIsRetriedBySweep(t *testing.T) {
 }
 
 func TestSummaryEventsAreGateAndReviewerSpans(t *testing.T) {
+	t.Parallel()
 	start := time.Date(2026, 11, 7, 8, 0, 0, 0, time.UTC)
 	got := summaryEvents("a4", hostops.RunSummary{Gates: gaterecord.Summary{Started: start, Lanes: []gaterecord.SummaryLane{{Lane: "lint", Seconds: 1.5}}},
 		Reviewers: []hostops.Reviewer{{ID: "c9", Name: "Scoped review", Started: start}}, Problems: []string{"no transcript"}}, start.Add(time.Hour))
@@ -123,6 +126,7 @@ func gz(content string) []byte {
 }
 
 func TestTheSweepArchivesADeadSessionsRunOnceWithoutASummary(t *testing.T) {
+	t.Parallel()
 	c, m, task, _ := merged(t)
 	var fail error
 	var calls []hostops.ArchiveRequest
@@ -145,6 +149,7 @@ func TestTheSweepArchivesADeadSessionsRunOnceWithoutASummary(t *testing.T) {
 }
 
 func TestARunItsHostNeverHadIsToldOnceAndNotRetried(t *testing.T) {
+	t.Parallel()
 	c, task, fail, calls := archiveRig(t)
 	*fail = &hostops.RefusedError{Reason: hostops.NoRun + "demo-3-a4 on this host", Cause: hostops.CauseTransient}
 	now := c.Service.Now()

@@ -27,8 +27,7 @@ package, test and coverage measurement:
 - `lanes` is the run's lane names, sorted and comma-joined; its `seconds` is
   its longest lane, as lanes run in parallel from the start.
   A lane the summary lists twice keeps its last line.
-- `unread` names each declared report the record could not use, and why: no
-  file, unreadable, malformed, or an empty report.
+- `unread` names each declared report the record could not use, and why.
 - Decoding refuses an unknown format number, a field a row does not have, and
   every invalid value, naming the line and field. A package, test or coverage
   row must name a lane row, and a lane's `level` must match its rows.
@@ -160,8 +159,8 @@ cannot use is logged and skipped; the archive upload goes on.
 ## Storage
 
 `internal/control` keeps a row a run in `gate_runs` and a row a lane,
-package, test or coverage measurement in `gate_rows`, in the record's order;
-both tables are created on open. Test rows and file coverage rows are
+package, test or coverage measurement in `gate_rows`, in the record's order.
+Test rows and file coverage rows are
 deleted 90 days after their run was stored; every other row is kept.
 
 ## Verdicts and drift
@@ -190,9 +189,11 @@ own row carries, engine's defaults (`gate.Defaults`) filling the rest.
 - **Unjudged:** no baseline sample and no contended reason. A run stored
   with no baseline sample is marked `no_baseline` and never becomes quiet. **Quiet:** neither.
 - **Baseline runs:** the newest `history_runs` quiet, passing runs of its
-  repository and host that started before it, with the same lane set. `lanes`
-  counts only those lanes: the lane set keeps only them, and the run's
-  seconds become its longest counted lane's.
+  repository and host that started before it, with the same lane set and,
+  in each of those lanes with package rows, the same packages: a narrowed
+  run is compared only with runs of its packages. `lanes` counts only those
+  lanes: the lane set keeps only them, and the run's seconds become its
+  longest counted lane's.
 - **Drift,** of a quiet, passing run only: the run, a counted lane or its
   packages whose seconds, or its baseline's median, are at least 2 seconds;
   measured by enough baseline runs; moved by `drift_percent` or more,
@@ -201,8 +202,7 @@ own row carries, engine's defaults (`gate.Defaults`) filling the rest.
   at most 40 drifts, then 10 tests.
   A failed run is judged for contention only.
 
-Until it is sealed, a run is judged on every read, and its verdict may change
-as samples and runs arrive. A coordinator pass seals each run that ended more
+Until sealed, a run is judged on every read. A coordinator pass seals each run that ended more
 than five minutes ago, storing its load facts and judgement on it; deleting
 samples then changes nothing. After that, only a newly stored run that
 overlaps it can change it: to contended, with no drift. The `gate-submit`

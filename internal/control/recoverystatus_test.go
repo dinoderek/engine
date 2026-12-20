@@ -17,6 +17,7 @@ func status(t *testing.T, s Service) RecoveryStatus {
 }
 
 func TestRecoveryStatusIsAnOperatorRead(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	_, worker, _ := running(t, s)
 	for _, a := range []Actor{worker, coord} {
@@ -36,6 +37,7 @@ func TestRecoveryStatusIsAnOperatorRead(t *testing.T) {
 // Active incidents come by ID; closed ones newest closed first, at most
 // RecentIncidents; each budget once, whatever incidents share it.
 func TestRecoveryStatusListsIncidentsAndTheirBudgets(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	task, _, at := running(t, s)
 	clock := time.Date(2026, 11, 7, 9, 0, 0, 0, time.UTC)
@@ -76,6 +78,7 @@ func incidentIDs(incidents []Incident) []string {
 // Closes within one second come newest first, whatever digits their times
 // trim.
 func TestRecentIncidentsAreInCloseTimeOrder(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	task, _, at := running(t, s)
 	second := time.Date(2026, 11, 7, 9, 0, 5, 0, time.UTC)

@@ -45,6 +45,7 @@ func (o *typingOrder) check(t *testing.T, run string) string {
 }
 
 func TestAWakeLogsItsHashBeforeItIsTyped(t *testing.T) {
+	t.Parallel()
 	c, h, _, _, task := setup(t)
 	pass(t, c)
 	pass(t, c)
@@ -62,6 +63,7 @@ func TestAWakeLogsItsHashBeforeItIsTyped(t *testing.T) {
 }
 
 func TestAWakeThatCannotBeLoggedIsNotTyped(t *testing.T) {
+	t.Parallel()
 	c, h, _, _, task := setup(t)
 	pass(t, c)
 	pass(t, c)
@@ -82,6 +84,7 @@ func TestAWakeThatCannotBeLoggedIsNotTyped(t *testing.T) {
 }
 
 func TestAContinueLogsItsHashBeforeItIsTyped(t *testing.T) {
+	t.Parallel()
 	c, h, _, _, task := setup(t)
 	pass(t, c)
 	pass(t, c)
@@ -105,6 +108,7 @@ func TestAContinueLogsItsHashBeforeItIsTyped(t *testing.T) {
 // A dispatch whose outcome was unresolved, then found in the host's status,
 // records the run's pane key from that status as it starts running.
 func TestADispatchRecoveredFromStatusRecordsItsPaneKey(t *testing.T) {
+	t.Parallel()
 	c, h, _, _, task := setup(t)
 	h.unresolved = true
 	pass(t, c)

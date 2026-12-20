@@ -12,6 +12,7 @@ import (
 )
 
 func TestPlanUpdatesWakeTheWaitingTaskSession(t *testing.T) {
+	t.Parallel()
 	c, h, _, plan, task := setup(t)
 	pass(t, c)
 	pass(t, c)
@@ -53,6 +54,7 @@ func TestPlanUpdatesWakeTheWaitingTaskSession(t *testing.T) {
 }
 
 func TestPendingMessageCountsResolutionsOnlyForTheTasksPlan(t *testing.T) {
+	t.Parallel()
 	task := control.Item{ID: "t3", Kind: "task", Plan: "p2"}
 	planner := control.Item{ID: "p2", Kind: "plan"}
 	at := control.Attempt{ID: "a1", Seen: 1}
@@ -97,6 +99,7 @@ func TestPendingMessageCountsResolutionsOnlyForTheTasksPlan(t *testing.T) {
 }
 
 func TestPlanQuestionHoldsOnlyTheAskersSessionUntilItsResolutionWakesIt(t *testing.T) {
+	t.Parallel()
 	c, h, repo, plan, task := setup(t)
 	card := "## Outcome\nWorks\n## Tests\nProve it"
 	sibling := execute(t, c.Service, control.Request{Op: "create", Item: control.Item{Kind: "task", Title: "Sibling", Repo: repo.ID, Plan: plan.ID, Body: card}})

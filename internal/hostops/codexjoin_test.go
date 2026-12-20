@@ -102,6 +102,7 @@ var tmuxEnv = []string{"TMUX=/tmp/tmux-501/default,42,0", "TMUX_PANE=%9"}
 // Codex home, trusts the worktree in its config.toml, and joins the daemon,
 // handing the session's variables to the agent's commands with -c.
 func TestSpawnCodexJoins(t *testing.T) {
+	t.Parallel()
 	h := newHome(t, "mac")
 	h.clone(t)
 	engineHome, before := h.engineCodex(t)
@@ -144,6 +145,7 @@ func TestSpawnCodexJoins(t *testing.T) {
 // A joined session's run.json names its worktree before the window opens,
 // since its hooks find their run by it, and names the window once open.
 func TestSpawnCodexJoinedRecordComesFirst(t *testing.T) {
+	t.Parallel()
 	h := newHome(t, "mac")
 	h.clone(t)
 	h.engineCodex(t)
@@ -167,6 +169,7 @@ func TestSpawnCodexJoinedRecordComesFirst(t *testing.T) {
 
 // A gated joined session's commands are not marked unattended.
 func TestSpawnCodexJoinsGated(t *testing.T) {
+	t.Parallel()
 	h := newHome(t, "mac")
 	h.clone(t)
 	h.engineCodex(t)
@@ -187,6 +190,7 @@ func TestSpawnCodexJoinsGated(t *testing.T) {
 // home, and the reply warns, naming why and the command that starts the
 // daemon.
 func TestSpawnCodexEmbedded(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name, why string
 		d         func(home string) *daemon
@@ -248,6 +252,7 @@ func TestSpawnCodexEmbedded(t *testing.T) {
 // A launch line that sets what a joined session refuses keeps the session
 // embedded, and the daemon is never asked.
 func TestSpawnCodexLaunchLineBlocksTheJoin(t *testing.T) {
+	t.Parallel()
 	for _, flag := range []string{`-c 'sandbox_workspace_write.writable_roots=[\"{clone}\"]'`, "--add-dir /x"} {
 		h := newHome(t, "mac")
 		h.clone(t)
@@ -266,6 +271,7 @@ func TestSpawnCodexLaunchLineBlocksTheJoin(t *testing.T) {
 
 // A host whose processes cannot be listed starts the session embedded.
 func TestSpawnCodexCannotListProcesses(t *testing.T) {
+	t.Parallel()
 	h := newHome(t, "mac")
 	h.clone(t)
 	h.fakeCodex(t)
@@ -279,6 +285,7 @@ func TestSpawnCodexCannotListProcesses(t *testing.T) {
 
 // A host that may sleep and a daemon that is down are both reported.
 func TestSpawnCodexWarnsOfEverything(t *testing.T) {
+	t.Parallel()
 	h := newHome(t, "mac")
 	h.clone(t)
 	h.fakeCodex(t)
@@ -293,6 +300,7 @@ func TestSpawnCodexWarnsOfEverything(t *testing.T) {
 // Unless the caller lets sessions join, a Codex spawn never asks the daemon
 // its state, adds no --remote and warns of nothing.
 func TestSpawnCodexDoesNotJoinByDefault(t *testing.T) {
+	t.Parallel()
 	h := newHome(t, "mac")
 	h.clone(t)
 	argv, _ := h.fakeCodex(t)
@@ -312,6 +320,7 @@ func TestSpawnCodexDoesNotJoinByDefault(t *testing.T) {
 
 // A Claude spawn never asks about Codex's daemon.
 func TestSpawnClaudeDoesNotAskTheDaemon(t *testing.T) {
+	t.Parallel()
 	h := newHome(t, "mac")
 	h.clone(t)
 	d := connected(h.dir)
@@ -325,6 +334,7 @@ func TestSpawnClaudeDoesNotAskTheDaemon(t *testing.T) {
 // A joined window that fails to open takes its trust with it, and so does
 // the release of a joined session.
 func TestCodexJoinedTrustIsRemoved(t *testing.T) {
+	t.Parallel()
 	h := newHome(t, "mac")
 	h.clone(t)
 	engineHome, before := h.engineCodex(t)
@@ -366,6 +376,7 @@ func TestCodexJoinedTrustIsRemoved(t *testing.T) {
 // while it runs, and its run.json names that folder, which a joined
 // session's hooks find their run by.
 func TestCheckCodexJoins(t *testing.T) {
+	t.Parallel()
 	f := &checkTmux{openPolls: 1}
 	d, h, _ := checkDeps(t, f)
 	engineHome, before := h.engineCodex(t)
@@ -379,7 +390,7 @@ func TestCheckCodexJoins(t *testing.T) {
 		data, _ := os.ReadFile(filepath.Join(engineHome, "config.toml"))
 		trusted = string(data)
 		rec, _ = session.ReadRecord(runDir)
-		write(t, filepath.Join(checkTmp, "engine-"+checkRun), "ok\ndone\n", 0o600)
+		write(t, filepath.Join(d.CheckTmp, "engine-"+checkRun), "ok\ndone\n", 0o600)
 		writeCheckState(t, d, session.StateEnded)
 	}
 	r, err := Check(d, Codex, &bytes.Buffer{})
@@ -409,12 +420,13 @@ func TestCheckCodexJoins(t *testing.T) {
 
 // A check that cannot join runs embedded, writes no run.json, and says why.
 func TestCheckCodexEmbedded(t *testing.T) {
+	t.Parallel()
 	f := &checkTmux{openPolls: 1}
 	d, h, _ := checkDeps(t, f)
 	h.fakeCodex(t)
 	d.Exec, d.JoinRemote = down().run, true
 	f.act = func() {
-		write(t, filepath.Join(checkTmp, "engine-"+checkRun), "ok\ndone\n", 0o600)
+		write(t, filepath.Join(d.CheckTmp, "engine-"+checkRun), "ok\ndone\n", 0o600)
 		writeCheckState(t, d, session.StateEnded)
 	}
 	r, err := Check(d, Codex, &bytes.Buffer{})
@@ -432,6 +444,7 @@ func TestCheckCodexEmbedded(t *testing.T) {
 }
 
 func TestSpawnCodexDoesNotJoinUnrecordedEnvironment(t *testing.T) {
+	t.Parallel()
 	for _, receipt := range []string{"", "987 Mon Nov 2 12:00:00 2026"} {
 		h := newHome(t, "mac")
 		h.clone(t)
@@ -449,6 +462,7 @@ func TestSpawnCodexDoesNotJoinUnrecordedEnvironment(t *testing.T) {
 // A joined session's agent runs in the daemon, so the window hands it its
 // PATH, the host's path first, with the other variables.
 func TestSpawnCodexJoinedPassesThePathPrefix(t *testing.T) {
+	t.Parallel()
 	h := newHome(t, "mac")
 	h.clone(t)
 	cfg := filepath.Join(h.dir, ".config", "engine", "hosts.toml")

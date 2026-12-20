@@ -51,6 +51,7 @@ func lines(t *testing.T, path string) []string {
 // CODEX_HOME the profile goes to ~/.codex and the window drops the tmux
 // server's own.
 func TestSpawnCodexGatedDefaultHome(t *testing.T) {
+	t.Parallel()
 	h := newHome(t, "mac")
 	h.clone(t)
 	argv, env := h.fakeCodex(t)
@@ -73,6 +74,7 @@ func TestSpawnCodexGatedDefaultHome(t *testing.T) {
 }
 
 func TestSpawnCodexRefusals(t *testing.T) {
+	t.Parallel()
 	codex := codexRequest(HandsOff)
 	unknown := request()
 	unknown.Harness = "gemini"
@@ -88,6 +90,7 @@ func TestSpawnCodexRefusals(t *testing.T) {
 
 // A window that fails to open takes its profile with it.
 func TestSpawnCodexRemovesTheProfileWhenTheWindowFails(t *testing.T) {
+	t.Parallel()
 	h := newHome(t, "mac")
 	h.clone(t)
 	h.fakeCodex(t)
@@ -102,6 +105,7 @@ func TestSpawnCodexRemovesTheProfileWhenTheWindowFails(t *testing.T) {
 }
 
 func TestReleaseDeletesTheCodexProfile(t *testing.T) {
+	t.Parallel()
 	h := newHome(t, "mac")
 	profile := filepath.Join(h.dir, ".codex", "engine-r-7.config.toml")
 	write(t, profile, "x\n", 0o600)
@@ -120,6 +124,7 @@ func TestReleaseDeletesTheCodexProfile(t *testing.T) {
 }
 
 func TestReleaseNotesAProfileItCannotDelete(t *testing.T) {
+	t.Parallel()
 	h := newHome(t, "mac")
 	// A directory with something in it is a profile os.Remove refuses.
 	write(t, filepath.Join(h.dir, ".codex", "engine-r-7.config.toml", "x"), "x\n", 0o600)
@@ -138,6 +143,7 @@ func writeCheckState(t *testing.T, d Deps, state string) {
 }
 
 func TestCheckCodex(t *testing.T) {
+	t.Parallel()
 	f := &checkTmux{openPolls: 1}
 	d, h, _ := checkDeps(t, f)
 	h.fakeCodex(t)
@@ -145,7 +151,7 @@ func TestCheckCodex(t *testing.T) {
 	var trusted []byte
 	f.act = func() {
 		trusted, _ = os.ReadFile(profile)
-		write(t, filepath.Join(checkTmp, "engine-"+checkRun), "ok\ndone\n", 0o600)
+		write(t, filepath.Join(d.CheckTmp, "engine-"+checkRun), "ok\ndone\n", 0o600)
 		writeCheckState(t, d, session.StateEnded)
 	}
 	r, err := Check(d, Codex, &bytes.Buffer{})
@@ -160,7 +166,7 @@ func TestCheckCodex(t *testing.T) {
 		t.Errorf("profile left: %v", err)
 	}
 	for _, want := range []string{"export ENGINE_HARNESS=codex", "-m luna", "-p engine-" + CheckName, "--dangerously-bypass-hook-trust",
-		hosts.ShellWord(codex.New(harness.Env{}, codex.Options{}).CheckKickoff(filepath.Join(checkTmp, "engine-"+checkRun)))} {
+		hosts.ShellWord(codex.New(harness.Env{}, codex.Options{}).CheckKickoff(filepath.Join(d.CheckTmp, "engine-"+checkRun)))} {
 		if !strings.Contains(f.command, strings.ReplaceAll(want, "'", `'\''`)) {
 			t.Errorf("command lacks %q:\n%s", want, f.command)
 		}
@@ -173,6 +179,7 @@ func TestCheckCodex(t *testing.T) {
 // A request the hook left to auto-review is no denial: auto-review decided
 // it without a prompt, so the check passes and lists it apart.
 func TestCheckCodexAutoReviewIsNoDenial(t *testing.T) {
+	t.Parallel()
 	f := &checkTmux{openPolls: 1}
 	d, h, _ := checkDeps(t, f)
 	h.fakeCodex(t)
@@ -180,7 +187,7 @@ func TestCheckCodexAutoReviewIsNoDenial(t *testing.T) {
 		runDir := filepath.Join(d.Home, ".local/share/engine/runs", checkRun)
 		write(t, filepath.Join(runDir, session.PermissionLog),
 			`{"event":"PermissionRequest","tool":"Bash","input":{"command":"tmux kill-window"},"decision":"`+harness.LeaveToReview.Decision()+`"}`+"\n", 0o600)
-		write(t, filepath.Join(checkTmp, "engine-"+checkRun), "ok\ndone\n", 0o600)
+		write(t, filepath.Join(d.CheckTmp, "engine-"+checkRun), "ok\ndone\n", 0o600)
 		writeCheckState(t, d, session.StateWorking)
 	}
 	r, err := Check(d, Codex, &bytes.Buffer{})
@@ -202,6 +209,7 @@ func TestCheckCodexAutoReviewIsNoDenial(t *testing.T) {
 // Codex's launch line puts {clone} inside quotes, where only a plain word is
 // safe: every clone path engine makes under a plain home is one.
 func TestClonePathIsAPlainWord(t *testing.T) {
+	t.Parallel()
 	for _, repo := range []string{"o/r", "Brotherhood-of-Ghisa/boga_3.app", "dinoderek/engine"} {
 		r, err := session.ParseRepo(repo)
 		if err != nil {
@@ -217,10 +225,11 @@ func TestClonePathIsAPlainWord(t *testing.T) {
 // A Codex session that did every step but whose hooks wrote no state file
 // fails the check: engine would never see it work, wait or end.
 func TestCheckCodexFailsWithoutAStateFile(t *testing.T) {
+	t.Parallel()
 	f := &checkTmux{openPolls: 1}
 	d, h, _ := checkDeps(t, f)
 	h.fakeCodex(t)
-	f.act = func() { write(t, filepath.Join(checkTmp, "engine-"+checkRun), "ok\ndone\n", 0o600) }
+	f.act = func() { write(t, filepath.Join(d.CheckTmp, "engine-"+checkRun), "ok\ndone\n", 0o600) }
 	var out bytes.Buffer
 	ok, err := RunCheck(d, Codex, &out)
 	if ok || err != nil {
@@ -237,6 +246,7 @@ func TestCheckCodexFailsWithoutAStateFile(t *testing.T) {
 // A Codex session that sits on a prompt stalls the check; the report shows
 // its last screen and the state its hooks recorded.
 func TestCheckCodexStallsOnAPrompt(t *testing.T) {
+	t.Parallel()
 	f := &checkTmux{openPolls: 1 << 30, screen: "Allow Codex to run `rm`? [y/n]\n"}
 	d, h, _ := checkDeps(t, f)
 	h.fakeCodex(t)
@@ -255,9 +265,10 @@ func TestCheckCodexStallsOnAPrompt(t *testing.T) {
 
 // Claude's check needs no state file: its state comes from claude agents.
 func TestCheckClaudeNeedsNoStateFile(t *testing.T) {
+	t.Parallel()
 	f := &checkTmux{openPolls: 1}
 	d, _, _ := checkDeps(t, f)
-	f.act = func() { write(t, filepath.Join(checkTmp, "engine-"+checkRun), "ok\ndone\n", 0o600) }
+	f.act = func() { write(t, filepath.Join(d.CheckTmp, "engine-"+checkRun), "ok\ndone\n", 0o600) }
 	var out bytes.Buffer
 	if ok, err := RunCheck(d, Claude, &out); !ok || err != nil || strings.Contains(out.String(), "hooks wrote") {
 		t.Errorf("ok=%v, %v\n%s", ok, err, out.String())

@@ -14,6 +14,7 @@ import (
 // engine recovery status is a server command: it reads the server, and its
 // usage is its own.
 func TestRecoveryStatusCommandLine(t *testing.T) {
+	t.Parallel()
 	store, err := control.Open(filepath.Join(t.TempDir(), "db"))
 	if err != nil {
 		t.Fatal(err)

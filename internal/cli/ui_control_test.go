@@ -44,7 +44,7 @@ func controlOnAPhone(t *testing.T, b *browser, s *controlStack, w *world, shots 
 	}
 	b.screenshot(shots, "phone-actions")
 
-	tap(b, stop)
+	tapUntil(b, stop, "the confirmation sheet", "!document.getElementById('sheet-back').hidden")
 	b.waitFor("the confirmation sheet", "!document.getElementById('sheet-back').hidden && document.activeElement.id === 'sheet-cancel'")
 	sheet := text(b, "#sheet")
 	for _, want := range []string{"Stop " + task + "?", "Plans view", "State: Running", "held until you resume it"} {
@@ -72,8 +72,7 @@ func controlOnAPhone(t *testing.T, b *browser, s *controlStack, w *world, shots 
 		t.Errorf("cancelling changed the task: %+v", got)
 	}
 
-	tap(b, stop)
-	b.waitFor("the confirmation sheet again", "!document.getElementById('sheet-back').hidden")
+	tapUntil(b, stop, "the confirmation sheet again", "!document.getElementById('sheet-back').hidden")
 	tap(b, "#sheet-ok")
 	b.waitFor("the task held", fmt.Sprintf("document.querySelector('[data-key=\"act-pane-%s-resume\"]') !== null && document.getElementById('sheet-back').hidden", task))
 	if got := readTask(t, s, task); got.State != "todo" || !got.Held {
@@ -131,7 +130,7 @@ func moveARefusedDispatch(t *testing.T, b *browser, s *controlStack, w *world, s
 	if got := text(b, fmt.Sprintf(`[data-key="act-pane-%s-task-stop"]`, task)); got != "Stop" {
 		t.Errorf("the refused task offers %q, want Stop beside Move", got)
 	}
-	tap(b, move)
+	tapUntil(b, move, "the move sheet", "!document.getElementById('sheet-back').hidden")
 	b.waitFor("the move sheet", "!document.getElementById('sheet-back').hidden && document.activeElement.id === 'sheet-host'")
 	if sheet := text(b, "#sheet"); !strings.Contains(sheet, "Move "+task+"?") || !strings.Contains(sheet, "Harness") || !strings.Contains(sheet, "without launching it again") {
 		t.Errorf("the move sheet: %q", sheet)

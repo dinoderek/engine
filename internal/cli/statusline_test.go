@@ -10,6 +10,7 @@ import (
 )
 
 func TestStatuslineHookCommand(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		input string
 		code  int

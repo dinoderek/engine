@@ -7,6 +7,7 @@ import (
 )
 
 func TestPlanViewIncludesTransitiveExternalDependencies(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo, plan := repoPlan(t, s)
 	elsewhere := *call(t, s, op, Request{Op: "create", Item: Item{Kind: "plan", Repo: repo.ID, Title: "Elsewhere"}}).Item
@@ -33,6 +34,7 @@ func TestPlanViewIncludesTransitiveExternalDependencies(t *testing.T) {
 }
 
 func TestPlanViewWorkerScope(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo, plan := repoPlan(t, s)
 	own := newTask(t, s, repo.ID, plan.ID)

@@ -53,6 +53,7 @@ func allAttempts(t *testing.T, st *Store) []Attempt {
 }
 
 func TestRecordsFromBeforeTheFieldReadWithoutAnAPIKey(t *testing.T) {
+	t.Parallel()
 	st := openAt(t, fixtureDB(t))
 	s := Service{Store: st, Now: fixtureNow, CheckAPIKey: keyCheck}
 	tasks := call(t, s, op, Request{Op: "list", State: "task"}).Items
@@ -73,6 +74,7 @@ func TestRecordsFromBeforeTheFieldReadWithoutAnAPIKey(t *testing.T) {
 }
 
 func TestATaskSetsChangesAndClearsItsAPIKey(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "control.db")
 	s := Service{Store: openAt(t, path), CheckAPIKey: keyCheck}
 	repo, plan := repoPlan(t, s)
@@ -104,6 +106,7 @@ func TestATaskSetsChangesAndClearsItsAPIKey(t *testing.T) {
 }
 
 func TestAnAPIKeySelectionIsRefusedWithItsReason(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	s.CheckAPIKey = keyCheck
 	repo, plan := repoPlan(t, s)
@@ -140,6 +143,7 @@ func TestAnAPIKeySelectionIsRefusedWithItsReason(t *testing.T) {
 }
 
 func TestAnAttemptKeepsItsAPIKeySnapshot(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	s.CheckAPIKey = keyCheck
 	repo, plan := repoPlan(t, s)
@@ -177,6 +181,7 @@ func post(t *testing.T, h http.Handler, token, body string) (int, string) {
 }
 
 func TestTheV1APICarriesTheAPIKeyName(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	s.CheckAPIKey = keyCheck
 	repo, plan := repoPlan(t, s)

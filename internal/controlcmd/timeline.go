@@ -9,14 +9,18 @@ import (
 )
 
 const (
-	timelineUsage = "usage: engine timeline <task-id> [--json]\n"
-	exportUsage   = "usage: engine export reviews|timeline " + filterUsage + "\n" +
+	timelineUsage = "usage: engine timeline <task-id> [--json]\n" +
+		"       engine timeline floor --repo <id> [--since <when>] [--json]\n"
+	exportUsage = "usage: engine export reviews|timeline " + filterUsage + "\n" +
 		"Writes JSON Lines: one review round, or one timeline event, per line. " + periodUsage
 )
 
 // timelineMain is `engine timeline`: a task's phases and events, as text
 // or, with --json, the timeline read's.
 func timelineMain(args []string, e Env) int {
+	if len(args) > 0 && args[0] == "floor" {
+		return floorMain(args[1:], e)
+	}
 	asJSON := slices.Contains(args, "--json")
 	rest := slices.DeleteFunc(slices.Clone(args), func(a string) bool { return a == "--json" })
 	if len(rest) != 1 || rest[0] == "" || rest[0][0] == '-' {

@@ -14,6 +14,7 @@ import (
 // marked with the error after an invalid one, and off with the error when no
 // read was ever valid.
 func TestRecoveryStatusShowsThePolicyTheCoordinatorHolds(t *testing.T) {
+	t.Parallel()
 	c, _, _, _, _ := setup(t)
 	ticking(c)
 	base := c.Config
@@ -64,6 +65,7 @@ func TestRecoveryStatusShowsThePolicyTheCoordinatorHolds(t *testing.T) {
 
 // The op reads the published policy beside the pass loop.
 func TestRecoveryStatusIsSafeBesideThePassLoop(t *testing.T) {
+	t.Parallel()
 	c, _, _, _, _ := setup(t)
 	withPolicy(t, c, c.Config, "[recovery]\nmode = \"advise\"\n")
 	var wg sync.WaitGroup

@@ -13,6 +13,7 @@ import (
 )
 
 func TestStatusCodexQuota(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"success", "failed", "timeout", "partial", "invalid"} {
 		t.Run(kind, func(t *testing.T) {
 			h := newHome(t, "mac")

@@ -30,6 +30,7 @@ func (f *flaky) Release(name string, keep hostops.Outcome, head string) (hostops
 // but coordination never stops while a window it failed to release is
 // open: a later pass releases it, then stops.
 func TestADoneRootNeverStopsAfterAFailedRelease(t *testing.T) {
+	t.Parallel()
 	c, h, repo, plan, task := setup(t)
 	second := execute(t, c.Service, control.Request{Op: "create", Item: control.Item{Kind: "task", Title: "Acceptance", Repo: repo.ID, Plan: plan.ID, Body: task.Body, Depends: []string{task.ID}}})
 	pass(t, c)

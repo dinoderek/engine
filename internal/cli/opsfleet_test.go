@@ -211,7 +211,7 @@ func (f *opsFleet) stop() {
 	<-f.served
 	f.coord.Ready.Settle()
 	f.obs.Settle()
-	_ = f.store.Close()
+	closeStore(f.t, f.store, filepath.Join(f.hosts[f.names[0]].home, controlcmd.ServerDBPath))
 }
 
 // keys types into a session's window on its host, as engine serve's wake

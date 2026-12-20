@@ -25,6 +25,7 @@ func asOldQuestion(t *testing.T, s Service, q int, choices ...string) {
 // An unreachable host's question asked with the old texts, answered after
 // the change, runs what each answer ran before.
 func TestAnOldUnreachableQuestionAnsweredNowActsAsBefore(t *testing.T) {
+	t.Parallel()
 	old := []string{"Wait, and resume when it returns", "Move its tasks to other hosts", "Stop its tasks"}
 	for answer, check := range map[string]func(*testing.T, records, []Item){old[0]: waited, old[1]: moved, old[2]: stopped} {
 		t.Run(answer, func(t *testing.T) {
@@ -42,6 +43,7 @@ func TestAnOldUnreachableQuestionAnsweredNowActsAsBefore(t *testing.T) {
 // A limit question asked with the old built move, answered after the
 // change, still moves; its old wait still waits.
 func TestAnOldLimitQuestionAnsweredNowActsAsBefore(t *testing.T) {
+	t.Parallel()
 	old := []string{"Wait for the reset", "Move to claude on spare"}
 	for answer, check := range map[string]func(*testing.T, records, []Item){old[0]: waited, old[1]: movedOne} {
 		t.Run(answer, func(t *testing.T) {
@@ -60,6 +62,7 @@ func TestAnOldLimitQuestionAnsweredNowActsAsBefore(t *testing.T) {
 // A refused-launch question asked with the old wait, answered after the
 // change, runs nothing; its stop still stops.
 func TestAnOldRefusedQuestionAnsweredNowActsAsBefore(t *testing.T) {
+	t.Parallel()
 	for _, stop := range []bool{false, true} {
 		s, tasks, now := refusing(t)
 		t1 := tasks[0].ID
@@ -83,6 +86,7 @@ func TestAnOldRefusedQuestionAnsweredNowActsAsBefore(t *testing.T) {
 // Every choice the coordinator asks fits ChoiceRunes, built ones too, for
 // any host or harness name.
 func TestEveryCoordinatorChoiceFits(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	long := strings.Repeat("h", 40)
 	var choices [][]string
@@ -113,6 +117,7 @@ func TestEveryCoordinatorChoiceFits(t *testing.T) {
 }
 
 func TestChoiceRunesIsAPhoneButton(t *testing.T) {
+	t.Parallel()
 	if err := validChoice(strings.Repeat("é", 28)); err != nil {
 		t.Errorf("28 characters refused: %v", err)
 	}

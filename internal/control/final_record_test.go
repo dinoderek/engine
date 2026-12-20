@@ -7,6 +7,7 @@ import (
 )
 
 func TestTheFinalRequestBindsTheTipTheTurnAndTheFullGate(t *testing.T) {
+	t.Parallel()
 	d := newDelivering(t)
 	a := d.accepting(t)
 	d.inReview(t, a, d.acc.ID)
@@ -48,6 +49,7 @@ func TestTheFinalRequestBindsTheTipTheTurnAndTheFullGate(t *testing.T) {
 }
 
 func TestOnlyTheAcceptanceTaskRequestsAPlansMerge(t *testing.T) {
+	t.Parallel()
 	d := newDelivering(t)
 	a := d.review(t, d.one)
 	call(t, d.s, a, Request{Op: "state", ID: d.one.ID, Version: d.item(t, d.one.ID).Version, State: "running"})
@@ -58,6 +60,7 @@ func TestOnlyTheAcceptanceTaskRequestsAPlansMerge(t *testing.T) {
 }
 
 func TestAnUnfinishedTaskRefusesTheFinalRequest(t *testing.T) {
+	t.Parallel()
 	d := newDelivering(t)
 	a := d.accepting(t)
 	call(t, d.s, a, finalTurn(d.acc.ID))
@@ -67,6 +70,7 @@ func TestAnUnfinishedTaskRefusesTheFinalRequest(t *testing.T) {
 }
 
 func TestAnIntegrationOfTheAcceptanceTaskVoidsItsRequest(t *testing.T) {
+	t.Parallel()
 	d := newDelivering(t)
 	a, _ := d.requested(t)
 	sync := fullGate('d')
@@ -89,6 +93,7 @@ func TestAnIntegrationOfTheAcceptanceTaskVoidsItsRequest(t *testing.T) {
 }
 
 func TestDeliveryIsRecordedOnceAndDeliversThePlan(t *testing.T) {
+	t.Parallel()
 	d := newDelivering(t)
 	o := d.another(t)
 	_, req := d.requested(t)
@@ -132,6 +137,7 @@ func mergedHeadOf(t *testing.T, s Service, id string) (head string) {
 }
 
 func TestAMergeAtAnotherHeadIsNeverDelivered(t *testing.T) {
+	t.Parallel()
 	d := newDelivering(t)
 	_, req := d.requested(t)
 	for range 2 {
@@ -155,6 +161,7 @@ func TestAMergeAtAnotherHeadIsNeverDelivered(t *testing.T) {
 }
 
 func TestAFailedFinalGateKeepsItsEvidenceAndAllowsAFreshRequest(t *testing.T) {
+	t.Parallel()
 	d := newDelivering(t)
 	a := d.accepting(t)
 	call(t, d.s, a, finalTurn(d.acc.ID))
@@ -196,6 +203,7 @@ func TestAFailedFinalGateKeepsItsEvidenceAndAllowsAFreshRequest(t *testing.T) {
 }
 
 func TestRollbackFollowsTheMergeMethod(t *testing.T) {
+	t.Parallel()
 	for method, want := range map[string]string{
 		"squash": "git revert " + sha('7'),
 		"merge":  "git revert -m 1 " + sha('7'),
@@ -208,6 +216,7 @@ func TestRollbackFollowsTheMergeMethod(t *testing.T) {
 }
 
 func TestFullGatesCountsEachAttestedFullRunOnce(t *testing.T) {
+	t.Parallel()
 	green, red := fullGate('c'), fullGate('c')
 	green.Source, red.Source = EvidenceWorker, EvidenceWorker
 	red.Runs = []GateRun{{Command: "make test", Result: RunFailed}}
@@ -235,6 +244,7 @@ func TestFullGatesCountsEachAttestedFullRunOnce(t *testing.T) {
 }
 
 func TestAVoidedRequestIsNeverDelivered(t *testing.T) {
+	t.Parallel()
 	d := newDelivering(t)
 	a, req := d.requested(t)
 	sync := fullGate('d')
@@ -256,6 +266,7 @@ func TestAVoidedRequestIsNeverDelivered(t *testing.T) {
 }
 
 func TestARefusalAfterTheTurnLapsedIsStillRecorded(t *testing.T) {
+	t.Parallel()
 	d := newDelivering(t)
 	_, req := d.requested(t)
 	at := d.s.now().Add(FinalTurnWait)
@@ -283,6 +294,7 @@ func TestARefusalAfterTheTurnLapsedIsStillRecorded(t *testing.T) {
 }
 
 func TestAnEarlierIntegrationOfTheAcceptanceTaskReplaysAsANoOp(t *testing.T) {
+	t.Parallel()
 	d := newDelivering(t)
 	a := d.accepting(t)
 	d.inReview(t, a, d.acc.ID)
@@ -301,6 +313,7 @@ func TestAnEarlierIntegrationOfTheAcceptanceTaskReplaysAsANoOp(t *testing.T) {
 }
 
 func TestADeliveryAfterItsTurnLapsedTellsTheOperator(t *testing.T) {
+	t.Parallel()
 	d := newDelivering(t)
 	_, req := d.requested(t)
 	at := d.s.now().Add(FinalTurnWait)
@@ -321,6 +334,7 @@ func TestADeliveryAfterItsTurnLapsedTellsTheOperator(t *testing.T) {
 }
 
 func TestABrokenRecordedHistoryRefusesTheFinalRequest(t *testing.T) {
+	t.Parallel()
 	d := newDelivering(t)
 	a := d.accepting(t)
 	call(t, d.s, a, finalTurn(d.acc.ID))
@@ -330,6 +344,7 @@ func TestABrokenRecordedHistoryRefusesTheFinalRequest(t *testing.T) {
 }
 
 func TestATaskMergeRequestTakesNoEvidence(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	task, worker, _ := running(t, s)
 	call(t, s, worker, Request{Op: "state", ID: task.ID, Version: itemOf(t, s, task.ID).Version, State: "in-review", Item: Item{PR: good().PR}})

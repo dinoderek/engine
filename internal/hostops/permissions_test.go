@@ -19,6 +19,7 @@ var denied = &Denial{At: time.Date(2026, 10, 30, 19, 13, 6, 0, time.UTC), Tool: 
 	Decision: "denied by auto mode", Reason: "[Merge Without Review]"}
 
 func TestLastDenial(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, log string
 		want      *Denial
@@ -43,6 +44,7 @@ func TestLastDenial(t *testing.T) {
 // Status sends a waiting session's newest denial, and none for a session
 // that works.
 func TestStatusSendsAWaitingSessionsDenial(t *testing.T) {
+	t.Parallel()
 	h := newHome(t, "mac")
 	at := fixedNow()
 	for _, name := range []string{"r-1", "r-2"} {
@@ -62,6 +64,7 @@ func TestStatusSendsAWaitingSessionsDenial(t *testing.T) {
 
 // A denial survives the JSON a remote host's status reply travels as.
 func TestADenialCrossesTheStatusReply(t *testing.T) {
+	t.Parallel()
 	in := Status{Windows: []Window{{Name: "r-1", ID: "@1", Alive: true, State: session.StateWaiting, Denial: denied}}}
 	data, err := json.Marshal(in)
 	if err != nil {

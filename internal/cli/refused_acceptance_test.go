@@ -41,6 +41,7 @@ func psStatus(t *testing.T, f *opsFleet, task control.Item) (string, string) {
 // move exits 0 on another, and the next pass ends its dispatch and
 // dispatches it where it was moved: here the same host, once it accepts.
 func TestStopAndMoveARefusedDispatchFromTheCommandLine(t *testing.T) {
+	t.Parallel()
 	f := newOpsFleet(t, "mac")
 	mac := f.hosts["mac"]
 	f.pass() // readiness

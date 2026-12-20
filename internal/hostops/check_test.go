@@ -101,22 +101,20 @@ func (f *checkTmux) probe() {
 func checkDeps(t *testing.T, f *checkTmux) (Deps, home, *int) {
 	h := newHome(t, "mac")
 	tmp := t.TempDir()
-	old := checkTmp
-	checkTmp = tmp
-	t.Cleanup(func() { checkTmp = old })
 	f.runDir = filepath.Join(h.dir, ".local/share/engine/runs", checkRun)
 	sleeps := 0
 	d := Deps{Tmux: &session.Tmux{Run: f.run, Bin: "tmux"}, Home: h.dir, Getenv: func(string) string { return "" },
-		Now: fixedNow, Sleep: func(time.Duration) { sleeps++ }}
+		Now: fixedNow, Sleep: func(time.Duration) { sleeps++ }, CheckTmp: tmp}
 	return d, h, &sleeps
 }
 
 const checkRun = "check-20260102T030405Z"
 
 func TestCheckPasses(t *testing.T) {
+	t.Parallel()
 	f := &checkTmux{openPolls: 2}
 	d, h, sleeps := checkDeps(t, f)
-	f.act = func() { write(t, filepath.Join(checkTmp, "engine-"+checkRun), "ok\ndone\n", 0o600) }
+	f.act = func() { write(t, filepath.Join(d.CheckTmp, "engine-"+checkRun), "ok\ndone\n", 0o600) }
 	var out bytes.Buffer
 	r, err := Check(d, "", &out)
 	if err != nil {
@@ -130,7 +128,7 @@ func TestCheckPasses(t *testing.T) {
 			t.Errorf("command lacks %q:\n%s", want, f.command)
 		}
 	}
-	if _, err := os.Stat(filepath.Join(checkTmp, "engine-"+checkRun)); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(d.CheckTmp, "engine-"+checkRun)); !os.IsNotExist(err) {
 		t.Errorf("marker left behind: %v", err)
 	}
 	var report bytes.Buffer
@@ -141,6 +139,7 @@ func TestCheckPasses(t *testing.T) {
 }
 
 func TestCheckReportsAStallAndDenials(t *testing.T) {
+	t.Parallel()
 	f := &checkTmux{openPolls: 1 << 30, screen: "Read outside the working directories\n Allow this read?\n\n"}
 	d, _, sleeps := checkDeps(t, f)
 	f.act = func() {
@@ -167,6 +166,7 @@ func TestCheckReportsAStallAndDenials(t *testing.T) {
 }
 
 func TestCheckRefusals(t *testing.T) {
+	t.Parallel()
 	t.Run("a check is running", func(t *testing.T) {
 		f := &checkTmux{}
 		d, _, _ := checkDeps(t, f)
@@ -202,9 +202,10 @@ func TestCheckRefusals(t *testing.T) {
 }
 
 func TestCheckIgnoresAStaleMarker(t *testing.T) {
+	t.Parallel()
 	f := &checkTmux{}
 	d, _, _ := checkDeps(t, f)
-	write(t, filepath.Join(checkTmp, "engine-"+checkRun), "ok\ndone\n", 0o600)
+	write(t, filepath.Join(d.CheckTmp, "engine-"+checkRun), "ok\ndone\n", 0o600)
 	r, err := Check(d, "", &bytes.Buffer{})
 	if err != nil || r.Finished || r.OK() {
 		t.Errorf("result %+v, %v", r, err)
@@ -212,6 +213,7 @@ func TestCheckIgnoresAStaleMarker(t *testing.T) {
 }
 
 func TestCheckStopsWaitingForADeadWindow(t *testing.T) {
+	t.Parallel()
 	f := &checkTmux{dead: true, screen: "Error: not logged in"}
 	d, _, sleeps := checkDeps(t, f)
 	r, err := Check(d, "", &bytes.Buffer{})
@@ -221,21 +223,23 @@ func TestCheckStopsWaitingForADeadWindow(t *testing.T) {
 }
 
 func TestCheckClosesTheWindowWhenPollingFails(t *testing.T) {
+	t.Parallel()
 	f := &checkTmux{listErr: errors.New("tmux died")}
 	d, _, _ := checkDeps(t, f)
-	f.act = func() { write(t, filepath.Join(checkTmp, "engine-"+checkRun), "ok\n", 0o600) }
+	f.act = func() { write(t, filepath.Join(d.CheckTmp, "engine-"+checkRun), "ok\n", 0o600) }
 	if _, err := Check(d, "", &bytes.Buffer{}); err == nil || !f.killed {
 		t.Errorf("err %v, killed %v", err, f.killed)
 	}
-	if _, err := os.Stat(filepath.Join(checkTmp, "engine-"+checkRun)); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(d.CheckTmp, "engine-"+checkRun)); !os.IsNotExist(err) {
 		t.Errorf("marker left behind: %v", err)
 	}
 }
 
 func TestRunCheckPrintsTheReportAndItsVerdict(t *testing.T) {
+	t.Parallel()
 	f := &checkTmux{openPolls: 1}
 	d, _, _ := checkDeps(t, f)
-	f.act = func() { write(t, filepath.Join(checkTmp, "engine-"+checkRun), "ok\ndone\n", 0o600) }
+	f.act = func() { write(t, filepath.Join(d.CheckTmp, "engine-"+checkRun), "ok\ndone\n", 0o600) }
 	var out bytes.Buffer
 	if ok, err := RunCheck(d, "", &out); !ok || err != nil || !strings.Contains(out.String(), "ok   the session did every step") {
 		t.Errorf("a clean check: %v, %v\n%s", ok, err, out.String())
@@ -259,6 +263,7 @@ func TestRunCheckPrintsTheReportAndItsVerdict(t *testing.T) {
 
 // A joined session the apps cannot see reports both the join and why.
 func TestReportCheckNotesAJoinedSessionTheAppsCannotSee(t *testing.T) {
+	t.Parallel()
 	var report bytes.Buffer
 	ReportCheck(&report, CheckResult{Joined: true, Note: "its remote control is not connected (no connection logged since the daemon started)"})
 	out := report.String()

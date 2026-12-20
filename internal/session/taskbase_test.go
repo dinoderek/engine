@@ -28,6 +28,7 @@ func newPlanRemote(t *testing.T) planRemote {
 }
 
 func TestNewTaskBranchStartsFromThePlanTip(t *testing.T) {
+	t.Parallel()
 	f := newPlanRemote(t)
 	for name, tip := range map[string]string{"integrated tip": f.tip, "an earlier tip on the branch": f.older} {
 		t.Run(name, func(t *testing.T) {
@@ -46,6 +47,7 @@ func TestNewTaskBranchStartsFromThePlanTip(t *testing.T) {
 }
 
 func TestATaskBaseOriginCannotVouchForIsRefused(t *testing.T) {
+	t.Parallel()
 	f := newPlanRemote(t)
 	for _, tc := range []struct {
 		name string
@@ -83,6 +85,7 @@ func TestATaskBaseOriginCannotVouchForIsRefused(t *testing.T) {
 // A resumed or moved task keeps its recorded branch, whatever the plan's
 // tip: its work is never rebased onto the plan, and the base is not checked.
 func TestResumedAndMovedTasksKeepTheirRecordedBranch(t *testing.T) {
+	t.Parallel()
 	f := newPlanRemote(t)
 	recorded := TaskBranchName(12, 34)
 	mustGit(t, f.work, "checkout", "--quiet", "-b", recorded, f.older)
@@ -111,6 +114,7 @@ func TestResumedAndMovedTasksKeepTheirRecordedBranch(t *testing.T) {
 // its worktree kept or removed: origin has the plan tip it started from. Its
 // own unpushed commits are still refused, as in task delivery.
 func TestAnUnpushedPlanTaskResumesOnTheSameHost(t *testing.T) {
+	t.Parallel()
 	f := newPlanRemote(t)
 	for _, removed := range []bool{false, true} {
 		r := f.repos(t)

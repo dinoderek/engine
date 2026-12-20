@@ -63,6 +63,7 @@ func (m mergedRun) branchExists() bool {
 }
 
 func TestReleaseDeletesABranchWhoseTipIsTheMergedHead(t *testing.T) {
+	t.Parallel()
 	m := newMergedRun(t)
 	// A squash merge leaves the tip outside main's history: only the merged
 	// head says it reached the PR.
@@ -73,6 +74,7 @@ func TestReleaseDeletesABranchWhoseTipIsTheMergedHead(t *testing.T) {
 }
 
 func TestReleaseDeletesABranchMergedIntoTheDefaultBranch(t *testing.T) {
+	t.Parallel()
 	m := newMergedRun(t)
 	mustGit(t, m.worktree, "push", "--quiet", "origin", "HEAD:refs/heads/main")
 	// The head is unknown, and the clone has not fetched the merge yet.
@@ -83,6 +85,7 @@ func TestReleaseDeletesABranchMergedIntoTheDefaultBranch(t *testing.T) {
 }
 
 func TestReleaseKeepsABranchWithCommitsThatNeverReachedThePR(t *testing.T) {
+	t.Parallel()
 	m := newMergedRun(t)
 	merged := m.tip(t)
 	m.commit(t, "after")
@@ -94,6 +97,7 @@ func TestReleaseKeepsABranchWithCommitsThatNeverReachedThePR(t *testing.T) {
 }
 
 func TestReleaseKeepsTheBranchOfAWorktreeItKept(t *testing.T) {
+	t.Parallel()
 	m := newMergedRun(t)
 	write(t, filepath.Join(m.worktree, "dirty.txt"), "x\n", 0o644)
 	r, err := Release(m.d, "r-7", RunDone, m.tip(t))
@@ -103,6 +107,7 @@ func TestReleaseKeepsTheBranchOfAWorktreeItKept(t *testing.T) {
 }
 
 func TestOnlyADoneRunsReleaseDeletesTheBranch(t *testing.T) {
+	t.Parallel()
 	for _, outcome := range []Outcome{RunEnded, RunFailed} {
 		m := newMergedRun(t)
 		r, err := Release(m.d, "r-7", outcome, m.tip(t))
@@ -123,6 +128,7 @@ func branchGone(t *testing.T, git *gitFake, head string) (Released, error) {
 }
 
 func TestAFailedBranchDeleteIsANoteNotAFailure(t *testing.T) {
+	t.Parallel()
 	git := &gitFake{made: true, fail: map[string]error{"branch -D": errors.New("cannot lock ref")}}
 	r, err := branchGone(t, git, "abc")
 	if err != nil || r.BranchDeleted || !strings.Contains(r.Note, "delete the branch engine/r-7") || !strings.Contains(r.Note, "cannot lock ref") {
@@ -131,6 +137,7 @@ func TestAFailedBranchDeleteIsANoteNotAFailure(t *testing.T) {
 }
 
 func TestABranchThatCannotBeJudgedIsKept(t *testing.T) {
+	t.Parallel()
 	git := &gitFake{made: true, fail: map[string]error{"fetch": errors.New("network is down")}}
 	r, err := branchGone(t, git, "other")
 	if err != nil || r.BranchDeleted || !strings.Contains(r.Note, "could not be judged") || !strings.Contains(r.Note, "network is down") {
@@ -144,6 +151,7 @@ func TestABranchThatCannotBeJudgedIsKept(t *testing.T) {
 }
 
 func TestAMissingBranchIsNothingToDelete(t *testing.T) {
+	t.Parallel()
 	git := &gitFake{}
 	r, err := branchGone(t, git, "abc")
 	if err != nil || r.BranchDeleted || r.Note != "" {
@@ -152,6 +160,7 @@ func TestAMissingBranchIsNothingToDelete(t *testing.T) {
 }
 
 func TestABranchWithNoKnownMergedHeadIsKeptWithoutBlamingItsCommits(t *testing.T) {
+	t.Parallel()
 	m := newMergedRun(t)
 	r, err := Release(m.d, "r-7", RunDone, "")
 	if err != nil || r.BranchDeleted || !m.branchExists() || !strings.Contains(r.Note, "merged head is unknown") || strings.Contains(r.Note, "never reached") {

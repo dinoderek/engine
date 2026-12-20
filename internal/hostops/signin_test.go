@@ -39,6 +39,7 @@ func exited(stderr string) error {
 // check that fails to run, or answers in a way engine cannot read, leaves
 // the harness unlisted: unknown is never signed out.
 func TestStatusSignedOut(t *testing.T) {
+	t.Parallel()
 	signedIn := answer(`{"loggedIn": true, "authMethod": "claude.ai"}`, nil)
 	cases := []struct {
 		name          string
@@ -72,6 +73,7 @@ func TestStatusSignedOut(t *testing.T) {
 
 // A host checks only the harnesses it runs.
 func TestStatusChecksOnlyItsHarnesses(t *testing.T) {
+	t.Parallel()
 	h := newHome(t, "box")
 	var ran []string
 	run := func(name string, args ...string) (string, error) {

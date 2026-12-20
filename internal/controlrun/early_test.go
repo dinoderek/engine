@@ -38,6 +38,7 @@ func dieEarly(t *testing.T, c *Coordinator, h *host, task control.Item, tail str
 }
 
 func TestASessionThatDiesBeforeClaimingIsRetriedOnceThenFails(t *testing.T) {
+	t.Parallel()
 	c, h, _, _, task := setup(t)
 	pass(t, c)
 	pass(t, c)
@@ -71,6 +72,7 @@ func TestASessionThatDiesBeforeClaimingIsRetriedOnceThenFails(t *testing.T) {
 }
 
 func TestAnEarlyDeathWithoutAPaneLogSaysSo(t *testing.T) {
+	t.Parallel()
 	c, h, _, _, task := setup(t)
 	pass(t, c)
 	pass(t, c)
@@ -81,6 +83,7 @@ func TestAnEarlyDeathWithoutAPaneLogSaysSo(t *testing.T) {
 }
 
 func TestASessionThatClaimedItsTaskResumesAfterItsDeathsUntilTheCap(t *testing.T) {
+	t.Parallel()
 	c, h, _, _, task := setup(t)
 	h.status.FreeSlots = control.DeathCap // the fake host takes a slot per launch and never gives it back
 	var deaths []control.Attempt

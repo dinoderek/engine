@@ -70,6 +70,7 @@ func awaitRemoteOn(t *testing.T, home, want string) {
 }
 
 func TestRemoteOnReadsOnlyTheDaemonsOwnProcess(t *testing.T) {
+	t.Parallel()
 	for _, tool := range []string{"sh", "ps", "awk", "bash", "sleep"} {
 		if _, err := exec.LookPath(tool); err != nil {
 			t.Skip(tool + " is not installed")

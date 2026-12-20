@@ -62,7 +62,7 @@ func heldDispatchDiagnosis(t *testing.T, r *dispatchRig) func() {
 // passes refuse it, neither the refused-launch question nor the 30-minute
 // notice while it waits, and once the retry launches the same attempt
 // runs and the incident closes with no intervention.
-func dispatchProgressing(t *testing.T, mode recovery.Mode) {
+func dispatchProgressing(t *testing.T, mode recovery.Mode) *Coordinator {
 	r := newDispatchScenario(t, mode)
 	r.answer(recovery.Wait, 15)
 	r.pass(t)
@@ -86,6 +86,7 @@ func dispatchProgressing(t *testing.T, mode recovery.Mode) {
 	if mode == recovery.Advise {
 		onlyProposals(t, r.c)
 	}
+	return r.c
 }
 
 // A refused dispatch is reassigned to another host in auto, after a
@@ -93,7 +94,7 @@ func dispatchProgressing(t *testing.T, mode recovery.Mode) {
 // nothing moved under the narrowed policy, and the next round, under the
 // policy restored, starts it on mac and verifies it there. Advise only
 // proposes the reassign: the dispatch stays reserved on devbox.
-func dispatchStalled(t *testing.T, mode recovery.Mode) {
+func dispatchStalled(t *testing.T, mode recovery.Mode) *Coordinator {
 	r := newDispatchScenario(t, mode)
 	r.answer(recovery.Reassign, 5)
 	r.pass(t)
@@ -121,7 +122,7 @@ func dispatchStalled(t *testing.T, mode recovery.Mode) {
 			r.toOperator(t, r.task.ID, "Recovery recommends reassign on "+r.task.ID) == 0 {
 			t.Fatalf("advise acted, or recommended nothing: %+v", r.attempts(t, r.task.ID))
 		}
-		return
+		return r.c
 	}
 	all := r.attempts(t, r.task.ID)
 	if len(all) != 2 || all[0].Reason != control.EndRefused || all[1].Host != "mac" || all[1].State != "running" || len(r.mac.launches) != 1 {
@@ -131,12 +132,13 @@ func dispatchStalled(t *testing.T, mode recovery.Mode) {
 		inc.Actions[0].Status != control.ActionVerified {
 		t.Fatalf("incident %+v", inc)
 	}
+	return r.c
 }
 
 // A launch of unknown outcome never authorizes a second worker: its
 // window is there, so the reconcile decided is refused, and once its run
 // is recorded the dispatch adopts it. One attempt, one launch, on devbox.
-func dispatchUnsafe(t *testing.T, mode recovery.Mode) {
+func dispatchUnsafe(t *testing.T, mode recovery.Mode) *Coordinator {
 	r := newDispatchRig(t, mode)
 	everyClass(r.c, mode)
 	r.uncertain(t, recovery.Reconcile)
@@ -165,6 +167,7 @@ func dispatchUnsafe(t *testing.T, mode recovery.Mode) {
 	} else if len(inc.Actions) != 0 {
 		t.Errorf("auto recorded an action on an uncertain launch: %+v", inc.Actions)
 	}
+	return r.c
 }
 
 // In legacy a refused dispatch keeps today's question and 30-minute

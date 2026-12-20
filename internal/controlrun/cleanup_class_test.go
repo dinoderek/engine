@@ -20,6 +20,7 @@ const uncleanedNotice = "was released without confirming cleanup"
 // In legacy, an overdue cleanup is released at CleanupWait with today's
 // notice: nothing is diagnosed and no incident opens.
 func TestLegacyReleasesAnOverdueCleanupAsToday(t *testing.T) {
+	t.Parallel()
 	r := newCleanupRig(t, recovery.Legacy)
 	r.passTo(t, reconcile.CleanupWait+time.Minute)
 	if at := r.attempt(t); at.State != "ended" || !slices.Equal(r.h.outcomes, []hostops.Outcome{hostops.RunDone}) || r.told(t, uncleanedNotice) != 1 {
@@ -36,6 +37,7 @@ func TestLegacyReleasesAnOverdueCleanupAsToday(t *testing.T) {
 // In advise, an overdue cleanup is recommended and nothing else: the
 // session stays, and legacy's release waits while recovery handles it.
 func TestAdviseRecommendsAnOverdueCleanupAndMutatesNothing(t *testing.T) {
+	t.Parallel()
 	r := newCleanupRig(t, recovery.Advise)
 	r.answer(recovery.RetryCleanup, 10)
 	r.passTo(t, reconcile.CleanupWait+2*time.Minute)
@@ -58,6 +60,7 @@ func TestAdviseRecommendsAnOverdueCleanupAndMutatesNothing(t *testing.T) {
 // waits on it; once the job ends and it reports its cleanup, legacy
 // releases it, with no notice of a job, and the incident closes.
 func TestABackgroundJobAtReleaseWaits(t *testing.T) {
+	t.Parallel()
 	r := newCleanupRig(t, recovery.Auto)
 	r.background(true)
 	r.answer(recovery.Wait, 10)
@@ -86,6 +89,7 @@ func TestABackgroundJobAtReleaseWaits(t *testing.T) {
 // once the host shows nothing unique in the run: it succeeds, verifies
 // and closes the incident.
 func TestAFailedReleaseOnATransientErrorIsRetried(t *testing.T) {
+	t.Parallel()
 	r := newCleanupRig(t, recovery.Auto)
 	reportCleaned(t, r.c, r.worker, r.task.ID, "")
 	r.h.fails = 1000
@@ -115,6 +119,7 @@ func TestAFailedReleaseOnATransientErrorIsRetried(t *testing.T) {
 // its work and refuses, so the next round preserves it, closing its window
 // and keeping its worktree and branch, and escalates once.
 func TestUnpushedCommitsArePreservedAndEscalated(t *testing.T) {
+	t.Parallel()
 	r := newCleanupRig(t, recovery.Auto)
 	r.h.work = hostops.Work{Head: "b0b0b0b0", Problem: hostops.IssueUnpublished}
 	r.answer(recovery.RetryCleanup, 5)
@@ -145,6 +150,7 @@ func TestUnpushedCommitsArePreservedAndEscalated(t *testing.T) {
 // is an orphan: recovery refuses to clean it up, whatever its diagnosis
 // says, and escalates once its rounds are spent; nothing is released.
 func TestAnOrphanedWindowEscalatesAndNothingIsDeleted(t *testing.T) {
+	t.Parallel()
 	r := newDispatchRig(t, recovery.Auto)
 	r.c.Recovery = []RecoveryClass{CleanupRecovery()}
 	r.pass(t)
@@ -176,6 +182,7 @@ func TestAnOrphanedWindowEscalatesAndNothingIsDeleted(t *testing.T) {
 // A run whose work its host cannot check, or whose branch is not
 // recorded, is not released by a retry: what it holds is unknown.
 func TestARetryReleasesNothingItCannotCheck(t *testing.T) {
+	t.Parallel()
 	for name, setup := range map[string]func(*cleanupRig){
 		"check failed": func(r *cleanupRig) { r.h.workErr = errors.New("cannot verify run and branch") },
 		"no branch": func(r *cleanupRig) {
@@ -208,6 +215,7 @@ func TestARetryReleasesNothingItCannotCheck(t *testing.T) {
 // telling the operator once, in legacy's words, that it never confirmed
 // its cleanup and where it ran.
 func TestARetriedOverdueCleanupTellsTheOperatorOnce(t *testing.T) {
+	t.Parallel()
 	legacy := newCleanupRig(t, recovery.Legacy)
 	legacy.passTo(t, reconcile.CleanupWait+time.Minute)
 	r := newCleanupRig(t, recovery.Auto)
@@ -236,6 +244,7 @@ func TestARetriedOverdueCleanupTellsTheOperatorOnce(t *testing.T) {
 // A run of failed releases ends once a release is not tried for a while:
 // two failures far apart are not a release failing all along.
 func TestAGapEndsARunOfFailedReleases(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 7, 9, 0, 0, 0, time.UTC)
 	c := &Coordinator{Service: control.Service{Now: func() time.Time { return now }}}
 	c.releaseFailed("a1", errors.New("tmux is busy"))
@@ -268,6 +277,7 @@ func TestAGapEndsARunOfFailedReleases(t *testing.T) {
 // incident: later rounds decide until its interventions are spent and it
 // escalates, rather than closing as no longer observed.
 func TestAFailedRetryAfterALongWaitKeepsItsIncident(t *testing.T) {
+	t.Parallel()
 	r := newCleanupRig(t, recovery.Auto)
 	reportCleaned(t, r.c, r.worker, r.task.ID, "")
 	r.h.fails = 1000
@@ -284,6 +294,7 @@ func TestAFailedRetryAfterALongWaitKeepsItsIncident(t *testing.T) {
 // A preserve whose window will not close escalates at once, telling the
 // operator nothing was touched.
 func TestAPreserveThatCannotCloseItsWindowEscalates(t *testing.T) {
+	t.Parallel()
 	r := newCleanupRig(t, recovery.Auto)
 	reportCleaned(t, r.c, r.worker, r.task.ID, "")
 	r.h.fails = 1000
@@ -297,6 +308,7 @@ func TestAPreserveThatCannotCloseItsWindowEscalates(t *testing.T) {
 // In advise, a diagnosis auto would refuse is never recommended: the
 // operator is not invited to close a window no attempt owns.
 func TestAdviseRecommendsNothingAutoRefuses(t *testing.T) {
+	t.Parallel()
 	r := newDispatchRig(t, recovery.Advise)
 	r.c.Recovery = []RecoveryClass{CleanupRecovery()}
 	r.pass(t)
@@ -316,6 +328,7 @@ func TestAdviseRecommendsNothingAutoRefuses(t *testing.T) {
 // The failure memory keeps a session's failures apart from its kept
 // run's, and forgets a session's once its attempt ended.
 func TestTheFailureMemoryKeepsKeptRunsApart(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 7, 9, 0, 0, 0, time.UTC)
 	c := &Coordinator{Service: control.Service{Now: func() time.Time { return now }}}
 	for range 12 {

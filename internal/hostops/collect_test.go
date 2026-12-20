@@ -11,6 +11,7 @@ import (
 )
 
 func TestCollect(t *testing.T) {
+	t.Parallel()
 	h := newHome(t, "mac")
 	dir := writeRun(t, h, session.Record{RunID: "r-7-a", Name: "r-7", Spawned: fixedNow()})
 	write(t, filepath.Join(dir, session.PaneLog), "screen\n", 0o644)
@@ -29,6 +30,7 @@ func TestCollect(t *testing.T) {
 }
 
 func TestCollectARunWithoutARecord(t *testing.T) {
+	t.Parallel()
 	h := newHome(t, "mac")
 	write(t, filepath.Join(h.dir, session.RunsDir, "check-x", session.PermissionLog), "{}\n", 0o644)
 	got, err := Collect(Deps{Home: h.dir}, "check-x")
@@ -42,6 +44,7 @@ func TestCollectARunWithoutARecord(t *testing.T) {
 }
 
 func TestCollectRefusals(t *testing.T) {
+	t.Parallel()
 	h := newHome(t, "mac")
 	for id, want := range map[string]string{"../x": `run id "../x"`, "r-7-none": "no run r-7-none on this host"} {
 		if _, err := Collect(Deps{Home: h.dir}, id); !isRefusal(err) || !strings.Contains(err.Error(), want) {

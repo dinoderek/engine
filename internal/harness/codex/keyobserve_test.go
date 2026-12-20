@@ -10,6 +10,7 @@ import (
 )
 
 func TestKeyedTurnAuthenticationUsesTypedProviderFailure(t *testing.T) {
+	t.Parallel()
 	st := session.HarnessState{State: session.StateWaiting, TurnID: "turn-a", At: time.Unix(1001, 0)}
 	for _, tc := range []struct {
 		info, status, wantAuth, wantState string

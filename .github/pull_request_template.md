@@ -8,7 +8,7 @@
 
 | Lane | Result | Evidence |
 | --- | --- | --- |
-| `./dev test` (every required lane) | PASS / FAIL | `.test-ai-results/summary.md` excerpt or CI run link |
+| `./dev test for --diff` | PASS / FAIL | its selection line (lanes; packages N of M, or why every package), `.test-ai-results/summary.md` excerpt or CI run link |
 
 - New or changed tests: <!-- file paths, one line each: the behaviour each proves -->
 - Timing drift: <!-- `./dev timings drift` result, or its contended reason; the cause of each flag, or "none" -->

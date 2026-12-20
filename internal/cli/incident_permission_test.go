@@ -15,6 +15,7 @@ import (
 // recovery incident operations nor the operator's commands, over the
 // control API the CLI uses; the coordinator, in process, records them.
 func TestAWorkerCredentialCannotRecordIncidentsOrRunOperatorCommands(t *testing.T) {
+	t.Parallel()
 	s := newControlStack(t, "devbox")
 	sd := &seeder{t: t, s: s, op: s.operator(), w: &world{attempts: map[string]control.Attempt{}, windows: map[string]string{}}, workers: map[string]control.Client{}}
 	repo := sd.repo("Alpha", "owner/alpha")

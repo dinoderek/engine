@@ -54,6 +54,12 @@ type Deps struct {
 	BaseURL string
 	// Sleep waits between the check's polls; nil is time.Sleep.
 	Sleep func(time.Duration)
+	// CheckTmp is where the check's session writes its marker; empty is
+	// /tmp.
+	CheckTmp string
+	// GH is the gh the check's sign-in probe runs; empty is gh on the tmux
+	// server's PATH.
+	GH string
 	// JoinRemote lets a spawn and the check join engine's remote-control
 	// daemon when it runs with remote control on. Off, a session starts
 	// embedded and nothing asks the daemon its state. The commands set it.

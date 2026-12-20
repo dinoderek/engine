@@ -27,9 +27,10 @@ const (
 	ghAuthExit = "gh-auth.exit"
 )
 
-// ghBin is the gh the probe runs, found on the tmux server's PATH as a
-// session's would be. Tests replace it.
-var ghBin = "gh"
+// ghBin is the gh the check's and the ready probe's windows run, found on
+// the tmux server's PATH as a session's would be; Deps.GH replaces it for
+// the check's probe only.
+const ghBin = "gh"
 
 // ghProbeTimeout is how long the probe waits for gh; ghProbePoll is how often
 // it looks.
@@ -54,7 +55,11 @@ type GHAuth struct {
 // from runDir. dir is the window's directory.
 func probeGH(d Deps, runDir, dir string, path []string) (GHAuth, error) {
 	out, exit := filepath.Join(runDir, ghAuthOut), filepath.Join(runDir, ghAuthExit)
-	script := hosts.PathExport(path) + ghStep(out, exit)
+	gh := d.GH
+	if gh == "" {
+		gh = ghBin
+	}
+	script := hosts.PathExport(path) + ghStep(gh, out, exit)
 	opened, err := d.Tmux.Open(session.Window{Name: GHProbeName, Dir: dir, Command: "exec /bin/sh -c " + hosts.ShellWord(script)})
 	if err != nil {
 		return GHAuth{}, fmt.Errorf("open the gh probe's window: %w", err)
@@ -73,8 +78,8 @@ func probeGH(d Deps, runDir, dir string, path []string) (GHAuth, error) {
 
 // ghStep is the shell command that runs gh's sign-in check with its output
 // in out and its exit code in exit.
-func ghStep(out, exit string) string {
-	return hosts.ShellWord(ghBin) + " auth status -h github.com < /dev/null > " + hosts.ShellWord(out) + " 2>&1; echo $? > " + hosts.ShellWord(exit)
+func ghStep(gh, out, exit string) string {
+	return hosts.ShellWord(gh) + " auth status -h github.com < /dev/null > " + hosts.ShellWord(out) + " 2>&1; echo $? > " + hosts.ShellWord(exit)
 }
 
 // waitExited polls, looking before it first sleeps, until the window with id

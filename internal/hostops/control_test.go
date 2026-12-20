@@ -15,6 +15,7 @@ import (
 )
 
 func TestControlSpawnUsesOrdinaryCredentialsAndReplays(t *testing.T) {
+	t.Parallel()
 	h := newHome(t, "mac")
 	clone := filepath.Join(h.dir, session.ControlReposDir, "o", "r")
 	if err := os.MkdirAll(filepath.Join(clone, ".git"), 0o700); err != nil {
@@ -79,6 +80,7 @@ func TestControlSpawnUsesOrdinaryCredentialsAndReplays(t *testing.T) {
 }
 
 func TestControlDispatchJSONAndJoinedEnvironment(t *testing.T) {
+	t.Parallel()
 	if _, err := readControl(strings.NewReader("invalid")); err == nil {
 		t.Fatal("invalid JSON")
 	}
@@ -109,6 +111,7 @@ func TestControlDispatchJSONAndJoinedEnvironment(t *testing.T) {
 }
 
 func TestControlSpawnResumesOnlyWhenTheRequestSaysSo(t *testing.T) {
+	t.Parallel()
 	for _, resume := range []bool{false, true} {
 		h := newHome(t, "mac")
 		if err := os.MkdirAll(filepath.Join(h.dir, session.ControlReposDir, "o", "r", ".git"), 0o700); err != nil {
@@ -142,6 +145,7 @@ func TestControlSpawnResumesOnlyWhenTheRequestSaysSo(t *testing.T) {
 }
 
 func TestControlSpawnRefusesABlockedTaskBranchNamespace(t *testing.T) {
+	t.Parallel()
 	h := newHome(t, "mac")
 	clone := filepath.Join(h.dir, session.ControlReposDir, "o", "r")
 	if err := os.MkdirAll(filepath.Join(clone, ".git"), 0o700); err != nil {
@@ -160,6 +164,7 @@ func TestControlSpawnRefusesABlockedTaskBranchNamespace(t *testing.T) {
 }
 
 func TestControlSpawnRefusesATaskBaseOriginLacks(t *testing.T) {
+	t.Parallel()
 	h := newHome(t, "mac")
 	if err := os.MkdirAll(filepath.Join(h.dir, session.ControlReposDir, "o", "r", ".git"), 0o700); err != nil {
 		t.Fatal(err)

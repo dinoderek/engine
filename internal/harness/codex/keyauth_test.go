@@ -52,6 +52,7 @@ func (m *authModel) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // endpoint and a home, and the launch line selects an alternate provider.
 // CI, which has no Codex, skips it.
 func TestKeyedSessionAuthenticatesWithItsKey(t *testing.T) {
+	t.Parallel()
 	bin, err := exec.LookPath("codex")
 	if err != nil {
 		t.Skip("codex is not installed")
@@ -73,7 +74,10 @@ func TestKeyedSessionAuthenticatesWithItsKey(t *testing.T) {
 		t.Fatal("keyed launch did not select the OpenAI API endpoint")
 	}
 	args = strings.Replace(args, endpoint, hosts.ShellWord("openai_base_url="+TOMLString(srv.URL+"/v1")), 1)
-	line := hosts.ShellWord(bin) + " exec --skip-git-repo-check -c model_provider=alternate -c openai_base_url=http://127.0.0.1:1/v1"
+	// Plugins off: Codex would otherwise clone its curated plugins from the
+	// network into the key home, in the background, past the turn's end and
+	// into the temporary directory's cleanup.
+	line := hosts.ShellWord(bin) + " exec --skip-git-repo-check -c features.plugins=false -c model_provider=alternate -c openai_base_url=http://127.0.0.1:1/v1"
 	cmd := exec.CommandContext(ctx, "/bin/sh", "-c", l.Env(false)+line+args)
 	cmd.Dir = dir
 	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + a.env.Home, "OPENAI_API_KEY=sk-inherited", "CODEX_API_KEY=sk-inherited-codex",

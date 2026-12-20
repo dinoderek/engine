@@ -12,6 +12,7 @@ import (
 // pass after the plan it waits on is done starts it and dispatches its
 // planner, as engine run would.
 func TestAWaitingPlanSurvivesARestartAndStartsOnThePassAfterItsWaitIsDone(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "db")
 	c, _, repo, _, _ := setupAt(t, path)
 	plan := func(title string) control.Item {
@@ -26,14 +27,7 @@ func TestAWaitingPlanSurvivesARestartAndStartsOnThePassAfterItsWaitIsDone(t *tes
 	if st, _ := snapshotOf(c.Service.Store); st.Items[waiter.ID].Coordinating || st.Items[waiter.ID].Attempt != "" {
 		t.Fatalf("the waiter started before %s was done: %+v", first.ID, st.Items[waiter.ID])
 	}
-	if err := c.Service.Store.Close(); err != nil {
-		t.Fatal(err)
-	}
-	store, err := control.Open(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = store.Close() })
+	store := restartStore(t, c.Service.Store, path)
 	c, _ = coordinatorOn(t, store)
 	for _, state := range []string{"planned", "done"} {
 		st, _ := snapshotOf(store)

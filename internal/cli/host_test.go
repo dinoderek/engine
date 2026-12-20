@@ -14,6 +14,7 @@ import (
 )
 
 func TestHostCommandLine(t *testing.T) {
+	t.Parallel()
 	none := func(string) string { return "" }
 	cases := []struct {
 		name   string
@@ -43,6 +44,7 @@ func TestHostCommandLine(t *testing.T) {
 // engine host diagnose reads its request on stdin and prints one reply in
 // the envelope: the answer, or a refusal with its cause.
 func TestHostDiagnoseCommandLine(t *testing.T) {
+	t.Parallel()
 	home, tmp := t.TempDir(), t.TempDir()
 	for name, content := range map[string]string{
 		".config/engine/host": "devbox\n",

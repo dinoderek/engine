@@ -24,6 +24,7 @@ func keyedCoordinator(t *testing.T) (*Coordinator, *host, control.Item) {
 }
 
 func TestKeyedTaskWaitsForAHostThatAdvertisesReadiness(t *testing.T) {
+	t.Parallel()
 	c, h, task := keyedCoordinator(t)
 	pass(t, c) // plan becomes planned
 	pass(t, c)
@@ -56,6 +57,7 @@ func currentKeyedAttempt(t *testing.T, c *Coordinator, task control.Item) contro
 }
 
 func TestKeyedReplayAndRetryKeepTheRecordedKey(t *testing.T) {
+	t.Parallel()
 	c, h, task := keyedCoordinator(t)
 	h.status.APIKeys = []hostops.KeyStatus{{Name: "project", Harness: "claude", Ready: true}}
 	pass(t, c)
@@ -92,6 +94,7 @@ func TestKeyedReplayAndRetryKeepTheRecordedKey(t *testing.T) {
 }
 
 func TestReservedKeyedDispatchDoesNotReplayOnAnOlderHost(t *testing.T) {
+	t.Parallel()
 	c, h, task := keyedCoordinator(t)
 	pass(t, c)
 	if _, err := c.Service.Dispatch(task, "devbox", "claude", control.RuleCard, "reserved-before-upgrade"); err != nil {
@@ -105,6 +108,7 @@ func TestReservedKeyedDispatchDoesNotReplayOnAnOlderHost(t *testing.T) {
 }
 
 func TestKeyedLimitDeathStaysOnTheAttempt(t *testing.T) {
+	t.Parallel()
 	c, h, task := keyedCoordinator(t)
 	h.status.APIKeys = []hostops.KeyStatus{{Name: "project", Harness: "claude", Ready: true}}
 	pass(t, c)
@@ -131,6 +135,7 @@ func TestKeyedLimitDeathStaysOnTheAttempt(t *testing.T) {
 }
 
 func TestUncertainKeyedReplayShowsTheWaitWithoutReleasingTheReservation(t *testing.T) {
+	t.Parallel()
 	c, h, task := keyedCoordinator(t)
 	pass(t, c)
 	out, err := c.Service.Dispatch(task, "devbox", "claude", control.RuleCard, "reserved-with-launch-in-flight")
@@ -163,6 +168,7 @@ func TestUncertainKeyedReplayShowsTheWaitWithoutReleasingTheReservation(t *testi
 }
 
 func TestKeyedReplayReportsWhenItsReservedHostCannotBeChecked(t *testing.T) {
+	t.Parallel()
 	c, h, task := keyedCoordinator(t)
 	pass(t, c)
 	out, err := c.Service.Dispatch(task, "devbox", "claude", control.RuleCard, "reserved-while-host-unreadable")
@@ -204,6 +210,7 @@ func TestKeyedReplayReportsWhenItsReservedHostCannotBeChecked(t *testing.T) {
 }
 
 func TestKeyedAPIRejectionIsVisibleAndClearsAfterSuccessfulTurn(t *testing.T) {
+	t.Parallel()
 	c, h, task := keyedCoordinator(t)
 	h.status.APIKeys = []hostops.KeyStatus{{Name: "project", Harness: "claude", Ready: true}}
 	pass(t, c)
@@ -233,6 +240,7 @@ func TestKeyedAPIRejectionIsVisibleAndClearsAfterSuccessfulTurn(t *testing.T) {
 }
 
 func TestKeyedAuthFailureFromGoneWindowSurvivesOnItsExactAttempt(t *testing.T) {
+	t.Parallel()
 	c, h, task := keyedCoordinator(t)
 	h.status.APIKeys = []hostops.KeyStatus{{Name: "project", Harness: "claude", Ready: true}}
 	pass(t, c)

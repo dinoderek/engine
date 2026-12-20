@@ -19,13 +19,14 @@ const (
 )
 
 // gateJudge judges stored gate runs within one transaction, remembering
-// each run it judged, and the rows read of each baseline run: a run's
-// verdict depends on the verdicts of the runs before it on its host, and
-// one run is a baseline run of many.
+// each run it judged, the package rows read of each run it keyed, and the
+// rows read of each baseline run: a run's verdict depends on the verdicts
+// of the runs before it on its host, and one run is a baseline run of many.
 type gateJudge struct {
-	tx   *Tx
-	done map[string]*gateVerdict
-	rows map[string]*gate.Record
+	tx       *Tx
+	done     map[string]*gateVerdict
+	packages map[string][]gate.Package
+	rows     map[string]*gate.Record
 }
 
 // gateVerdict is a run's load facts and judgement.
@@ -35,7 +36,7 @@ type gateVerdict struct {
 }
 
 func newGateJudge(tx *Tx) *gateJudge {
-	return &gateJudge{tx: tx, done: map[string]*gateVerdict{}, rows: map[string]*gate.Record{}}
+	return &gateJudge{tx: tx, done: map[string]*gateVerdict{}, packages: map[string][]gate.Package{}, rows: map[string]*gate.Record{}}
 }
 
 // judged is run with its load facts and judgement: those sealing stored,
@@ -120,23 +121,57 @@ func overlaps(a, b gate.Run) bool {
 }
 
 // history is the run's baseline runs: up to l.History quiet, passing runs
-// of its repository and host, with its counted lanes, that started before
+// of its repository and host, with its baseline key, that started before
 // it, newest first.
 func (g *gateJudge) history(run StoredGateRun, l gate.Limits) []StoredGateRun {
-	key := gate.LaneKey(run.Run.Lanes, l.Lanes)
-	if key == "" {
+	lanes := gate.LaneKey(run.Run.Lanes, l.Lanes)
+	if lanes == "" {
 		return nil
 	}
-	var out []StoredGateRun
+	var laned []StoredGateRun
 	for _, o := range g.tx.GateRunsBefore(run.RepoID, run.Run.Host, run.Run.Started, gateHistoryScan) {
+		if o.Run.Result == gate.Pass && gate.LaneKey(o.Run.Lanes, l.Lanes) == lanes {
+			laned = append(laned, o)
+		}
+	}
+	g.readPackages(run.RepoID, append(laned, run))
+	key := g.baselineKey(run, l)
+	var out []StoredGateRun
+	for _, o := range laned {
 		if len(out) == l.History {
 			break
 		}
-		if o.Run.Result == gate.Pass && gate.LaneKey(o.Run.Lanes, l.Lanes) == key && g.verdict(o).j.Verdict == gate.Quiet {
+		if g.baselineKey(o, l) == key && g.verdict(o).j.Verdict == gate.Quiet {
 			out = append(out, o)
 		}
 	}
 	return out
+}
+
+// baselineKey is the run's baseline key by l's counted lanes, from its
+// package rows as readPackages read them.
+func (g *gateJudge) baselineKey(run StoredGateRun, l gate.Limits) string {
+	return gate.BaselineKey(run.Run.Lanes, g.packages[run.RepoID+"\x00"+run.Run.Run], l.Lanes)
+}
+
+// readPackages reads the package rows of the repository's runs it has not
+// read yet.
+func (g *gateJudge) readPackages(repo string, runs []StoredGateRun) {
+	key := func(run string) string { return repo + "\x00" + run }
+	var unread []string
+	for _, r := range runs {
+		if _, ok := g.packages[key(r.Run.Run)]; !ok {
+			unread = append(unread, r.Run.Run)
+		}
+	}
+	read := g.tx.GatePackagesOf(repo, unread)
+	for _, run := range unread {
+		var rows []gate.Package
+		if r := read[run]; r != nil {
+			rows = r.Packages
+		}
+		g.packages[key(run)] = rows
+	}
 }
 
 // measures are each baseline run's measures, by the judged run's limits,

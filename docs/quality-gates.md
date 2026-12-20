@@ -1,17 +1,18 @@
 # Quality gates
 
-> **Owns:** the gate lanes' intent, baselines, the doc rules, setup, and debugging a failed gate. **Not here:** the quality targets (`AGENTS.md`), the lane list and commands (`scripts/lanes.tsv`), why the layers are what they are (`architecture.md`), where versions are pinned (`versions.md`).
+> **Owns:** the gate lanes' intent, baselines, the doc rules, setup, and debugging a failed gate. **Not here:** the quality targets (`AGENTS.md`), the lane list and commands (`scripts/lanes.tsv`), why the layers are what they are (`architecture.md`), where versions are pinned (`versions.md`), how a change selects lanes and packages and how its incremental coverage is judged (`change-gates.md`).
 
 ## Run the gates
 
 `./dev test` runs every required lane in parallel, with no fail-fast;
 `./dev test <lane>...` runs named lanes, `./dev test for <path>...` those
-paths' lanes.
+paths' lanes, and `./dev test for --diff [<base>]` the required lanes and
+packages the change since its base can reach (`change-gates.md`).
 
-Before a PR, pass every `required` lane in `scripts/lanes.tsv`. On PRs and
-pushes to `main`, CI runs them on two runners, `./dev test unit` and
-`./dev test --except unit`, uploading `test-ai-results-unit` and
-`test-ai-results-lanes`; `gates` needs both. A newer push to a PR cancels
+Before a PR, pass `./dev test for --diff`. On PRs and pushes to `main`, CI
+runs the same command on two runners, `--only unit` and `--except unit`,
+uploading `test-ai-results-unit` and `test-ai-results-lanes`; `gates` needs
+both. CI passes the base in `DEV_UNIT_BASE`. A newer push to a PR cancels
 its older run; runs on `main` are never cancelled. CI runs no `race` lane: the
 `nightly` workflow runs it on every package each night, and can be started
 by hand. Both install, through `.github/actions/test-tools/`, the tools
@@ -24,13 +25,13 @@ whose absence would skip tests, and require Chromium.
 | `format` | `gofmt` layout, with the pinned toolchain | — |
 | `vet` | `go vet` | — |
 | `lint` | golangci-lint's standard linters plus the per-function targets; every finding counts, even several on one line | `.golangci.yml`, `scripts/lint-baseline.tsv` |
-| `unit` | the whole test suite passes, run once without the race detector, so the store's performance gate is timed; **≥ 80% of statements** run by any package's tests (`-coverpkg=./...`); writes the timings and `coverage.out` to the results directory | `scripts/lanes.tsv` (`-min`, `-timeout`) |
+| `unit` | the selected packages' tests pass, run once without the race detector, so the store's performance gate is timed; on a run of every package, **≥ 80% of statements** run by any package's tests (`-coverpkg=./...`) and CPU time stays within budget; incremental coverage: **≥ 80% of the change's statements**, or at most 3 not run; writes the timings and `coverage.out` to the results directory | `scripts/lanes.tsv` (`-min`, `-changed-min`, `-changed-allow`, `-timeout`, `-cpu-budget`) |
 | `file-length` | the per-file line limit | `scripts/lanes.tsv` (`-max`), `scripts/file-length-baseline.tsv` |
 | `imports` | the layer rules | `scripts/import-rules.tsv`, `scripts/import-baseline.tsv` |
 | `versions` | the version pins agree | `docs/versions.md` |
 | `docs-check` | the doc rules below | `scripts/doc-budgets.tsv` |
 | `harness-names` | no string literal or identifier names a harness outside the adapters | `scripts/lanes.tsv` (flags) |
-| `race` (extra) | the whole test suite passes under the race detector | `scripts/lanes.tsv` (`-timeout`) |
+| `race` (extra) | the tests pass under the race detector: nightly every package's; off CI, `./dev test for --diff` adds it on a change to concurrent code (`change-gates.md`) | `scripts/lanes.tsv` (`-timeout`) |
 
 `imports` checks only layers (the compiler rejects cycles), on non-test
 imports of files built on the host OS. A rule whose importer or target matches no package fails the lane.

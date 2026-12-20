@@ -7,6 +7,7 @@ import (
 )
 
 func TestClaimedByAWorkerWriteOrALongLife(t *testing.T) {
+	t.Parallel()
 	start := time.Date(2026, 11, 7, 9, 0, 0, 0, time.UTC)
 	cases := []struct {
 		name    string
@@ -69,6 +70,7 @@ func crashOut(t *testing.T, s Service, id string) []Attempt {
 }
 
 func TestClaimedDeathsResumeUntilTheCapFailsTheTask(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo, plan := repoPlan(t, s)
 	task := newTask(t, s, repo.ID, plan.ID)
@@ -90,6 +92,7 @@ func TestClaimedDeathsResumeUntilTheCapFailsTheTask(t *testing.T) {
 }
 
 func TestTheOperatorsStopBetweenDeathsResetsTheCount(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo, plan := repoPlan(t, s)
 	task := newTask(t, s, repo.ID, plan.ID)
@@ -113,6 +116,7 @@ func TestTheOperatorsStopBetweenDeathsResetsTheCount(t *testing.T) {
 }
 
 func TestAFirstEarlyDeathReturnsTheTaskToTodoAndASecondFailsIt(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo, plan := repoPlan(t, s)
 	task := newTask(t, s, repo.ID, plan.ID)
@@ -138,6 +142,7 @@ func TestAFirstEarlyDeathReturnsTheTaskToTodoAndASecondFailsIt(t *testing.T) {
 }
 
 func TestAnEarlyDeathAfterAnUnrelatedVanishCountsAsTheFirst(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	s.Reconcile = func(string) error { return nil }
 	repo, plan := repoPlan(t, s)
@@ -162,6 +167,7 @@ func TestAnEarlyDeathAfterAnUnrelatedVanishCountsAsTheFirst(t *testing.T) {
 }
 
 func TestAnEarlyDeathLeavesAHeldTaskInItsState(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo, plan := repoPlan(t, s)
 	task := newTask(t, s, repo.ID, plan.ID)

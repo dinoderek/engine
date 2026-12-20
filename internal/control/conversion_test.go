@@ -17,6 +17,7 @@ func applyMode(p Item, c *Conversion) Request {
 }
 
 func TestConvertRemainingWork(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo := gatedRepo(t, s, "")
 	p, done := repoPlanIn(t, s, repo.ID)
@@ -65,6 +66,7 @@ func TestConvertRemainingWork(t *testing.T) {
 }
 
 func TestConversionBlockers(t *testing.T) {
+	t.Parallel()
 	for _, what := range []string{"stop dispatch", "running", "in-review", "queued", "unverified PR", "open question", "branch or worktree unread", "dirty", "unpublished", "instructions", "acceptance task", "integrated"} {
 		t.Run(what, func(t *testing.T) {
 			s := service(t)
@@ -113,6 +115,7 @@ func TestConversionBlockers(t *testing.T) {
 }
 
 func TestConversionMixedPreviewAndWorker(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo := gatedRepo(t, s, "")
 	p, a := repoPlanIn(t, s, repo.ID)
@@ -138,6 +141,7 @@ func TestConversionMixedPreviewAndWorker(t *testing.T) {
 }
 
 func TestEditedPlanNeedsApprovalAfterConversion(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo := gatedRepo(t, s, "")
 	p, _ := repoPlanIn(t, s, repo.ID)
@@ -155,6 +159,7 @@ func TestEditedPlanNeedsApprovalAfterConversion(t *testing.T) {
 }
 
 func TestConversionRechecksPublishedHeadAndWaitVersion(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo := gatedRepo(t, s, "")
 	p, a := repoPlanIn(t, s, repo.ID)
@@ -183,6 +188,7 @@ func TestConversionRechecksPublishedHeadAndWaitVersion(t *testing.T) {
 }
 
 func TestRevertChecksForLostIntegrationAcknowledgement(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo := gatedRepo(t, s, DeliveryPlan)
 	p := newPlan(t, s, repo.ID, "")
@@ -209,6 +215,7 @@ func TestRevertChecksForLostIntegrationAcknowledgement(t *testing.T) {
 }
 
 func TestStoppedBeforeReportingPR(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo := gatedRepo(t, s, "")
 	p, a := repoPlanIn(t, s, repo.ID)
@@ -230,6 +237,7 @@ func TestStoppedBeforeReportingPR(t *testing.T) {
 }
 
 func TestRefusedRetryCannotClearUncertainLaunchForConversion(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo := gatedRepo(t, s, "")
 	p, a := repoPlanIn(t, s, repo.ID)

@@ -7,6 +7,7 @@ import (
 )
 
 func TestPriorTaskBranchUsesNewestRecordOrStartedLegacyAttempt(t *testing.T) {
+	t.Parallel()
 	item := control.Item{ID: "t3"}
 	current := control.Attempt{ID: "a8", Item: item.ID}
 	older := control.Attempt{ID: "a4", Item: item.ID, Window: "@1", Branch: "engine/p2-t3"}

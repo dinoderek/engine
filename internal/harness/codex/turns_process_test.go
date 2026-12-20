@@ -9,6 +9,7 @@ import (
 )
 
 func TestReadCodexTurnsUsesReadOnlyRequestsAndKeepsPartialResults(t *testing.T) {
+	t.Parallel()
 	bin := filepath.Join(t.TempDir(), "codex")
 	write(t, bin, `#!/bin/sh
 [ "$1 $2 $3" = 'app-server --listen stdio://' ] || exit 2
@@ -33,6 +34,7 @@ while read -r line; do :; done
 }
 
 func TestReadCodexTurnsTimesOut(t *testing.T) {
+	t.Parallel()
 	bin := filepath.Join(t.TempDir(), "codex")
 	write(t, bin, "#!/bin/sh\nwhile read -r line; do :; done\n", 0755)
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)

@@ -60,6 +60,7 @@ func originTip(t *testing.T, bare, branch string) string {
 // closes the window and reports the head; the replacement then opens on the
 // same tmux server, on a head that contains it.
 func TestRealRestartClosesTheOldWindowBeforeTheNewOneOpens(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git is not installed")
 	}
@@ -101,6 +102,7 @@ func TestRealRestartClosesTheOldWindowBeforeTheNewOneOpens(t *testing.T) {
 // another host, whose head cannot contain the old one's, is refused before
 // its window opens.
 func TestRealMoveNeverForcesAPushAndRefusesALostHead(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git is not installed")
 	}

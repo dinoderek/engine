@@ -133,6 +133,46 @@ func TestLaneKey(t *testing.T) {
 	}
 }
 
+// Runs share a baseline key when they ran the same counted lanes on the
+// same packages, in any order; uncounted lanes' packages and runs with no
+// package rows key on their lanes alone.
+func TestBaselineKey(t *testing.T) {
+	t.Parallel()
+	pkgs := func(rows ...string) []Package {
+		var out []Package
+		for i := 0; i < len(rows); i += 2 {
+			out = append(out, Package{Kind: KindPackage, Lane: rows[i], Name: rows[i+1]})
+		}
+		return out
+	}
+	full := BaselineKey("lint,unit", pkgs("unit", "a", "unit", "b", "unit", "c"), nil)
+	for _, c := range []struct {
+		name     string
+		lanes    string
+		packages []Package
+		counted  []string
+		same     bool
+	}{
+		{"the same packages in another order", "lint,unit", pkgs("unit", "c", "unit", "a", "unit", "b"), nil, true},
+		{"narrowed to some packages", "lint,unit", pkgs("unit", "a"), nil, false},
+		{"no package rows", "lint,unit", nil, nil, false},
+		{"one package in another lane", "lint,unit", pkgs("unit", "a", "unit", "b", "lint", "c"), nil, false},
+	} {
+		if got := BaselineKey(c.lanes, c.packages, c.counted) == full; got != c.same {
+			t.Errorf("%s: same key as the full run %v, want %v", c.name, got, c.same)
+		}
+	}
+	if got := BaselineKey("lint,unit", nil, nil); got != "lint,unit" {
+		t.Errorf("no package rows: %q, want the lane set", got)
+	}
+	if a, b := BaselineKey("lint,unit", pkgs("unit", "a", "lint", "x"), []string{"unit"}), BaselineKey("format,unit", pkgs("unit", "a", "format", "y"), []string{"unit"}); a != b {
+		t.Errorf("uncounted lanes' packages change the key: %q, %q", a, b)
+	}
+	if got := BaselineKey("format", pkgs("format", "a"), []string{"unit"}); got != "" {
+		t.Errorf("no counted lane: %q, want empty", got)
+	}
+}
+
 func TestWithOverlaps(t *testing.T) {
 	t.Parallel()
 	quiet := Judgement{Verdict: Quiet, Baseline: 6, Drift: []Drift{{Kind: KindRun, Seconds: 9, Baseline: 5, Runs: 6}}}

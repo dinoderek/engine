@@ -30,7 +30,7 @@ func newSessionScenario(t *testing.T, mode recovery.Mode, claimed bool) *session
 // advancing, keeps its session: with every worker slot taken the
 // diagnosis still runs, decides to wait, and nothing is said, typed or
 // replaced; once the session claims, its incident closes.
-func sessionProgressing(t *testing.T, mode recovery.Mode) {
+func sessionProgressing(t *testing.T, mode recovery.Mode) *Coordinator {
 	r := newSessionScenario(t, mode, false)
 	r.h.status.FreeSlots, r.h.status.FreeHeavySlots = 0, 0
 	first := r.current(t)
@@ -51,12 +51,13 @@ func sessionProgressing(t *testing.T, mode recovery.Mode) {
 	if at := r.current(t); at.ID != first.ID || at.State != "running" {
 		t.Errorf("the progressing session was replaced: %+v", at)
 	}
+	return r.c
 }
 
 // An idle session stalled on input is woken once in auto, and its next
 // update verifies the wake; advise only recommends the wake in place of
 // the stall notice, saying and typing nothing.
-func sessionStalled(t *testing.T, mode recovery.Mode) {
+func sessionStalled(t *testing.T, mode recovery.Mode) *Coordinator {
 	r := newSessionScenario(t, mode, true)
 	r.h.answer = decide(recovery.Wake, 10)
 	before, _ := snapshotOf(r.c.Service.Store)
@@ -73,7 +74,7 @@ func sessionStalled(t *testing.T, mode recovery.Mode) {
 		if n := r.operatorNotes(t, "Recovery recommends wake"); len(n) != 1 || r.recoverySays(t, r.task.ID, "Recovery:") != 0 || r.typedPointers() != len(r.woke) {
 			t.Fatalf("advise: recommendations %q, typed %q", n, r.woke)
 		}
-		return
+		return r.c
 	}
 	if n := r.recoverySays(t, r.task.ID, "Recovery: your session has waited for input"); n != 1 || r.typedPointers() != 1 {
 		t.Fatalf("%d wake messages, typed %q", n, r.woke)
@@ -88,15 +89,18 @@ func sessionStalled(t *testing.T, mode recovery.Mode) {
 	if n := r.operatorNotes(t, waitNotice); len(n) != 0 {
 		t.Errorf("legacy stall notices %q", n)
 	}
+	return r.c
 }
 
 // Recovery never types into a session held at a dialog, nor acts on a
 // decision the operator overtook: a dialog-held session goes to the
 // operator at once, undiagnosed; the operator stopping the plan while a
 // diagnosis runs supersedes it, its wake never sent.
-func sessionUnsafe(t *testing.T, mode recovery.Mode) {
+func sessionUnsafe(t *testing.T, mode recovery.Mode) *Coordinator {
 	t.Run("dialog", func(t *testing.T) { sessionAtADialog(t, mode) })
-	t.Run("operator stop", func(t *testing.T) { sessionStoppedMidDiagnosis(t, mode) })
+	r := newSessionScenario(t, mode, true)
+	t.Run("operator stop", func(t *testing.T) { sessionStoppedMidDiagnosis(t, r) })
+	return r.c
 }
 
 // sessionAtADialog is the dialog half of sessionUnsafe.
@@ -119,8 +123,7 @@ func sessionAtADialog(t *testing.T, mode recovery.Mode) {
 }
 
 // sessionStoppedMidDiagnosis is the operator-stop half of sessionUnsafe.
-func sessionStoppedMidDiagnosis(t *testing.T, mode recovery.Mode) {
-	r := newSessionScenario(t, mode, true)
+func sessionStoppedMidDiagnosis(t *testing.T, r *sessionRig) {
 	r.h.answer = decide(recovery.Wake, 10)
 	r.h.hold()
 	r.waits()

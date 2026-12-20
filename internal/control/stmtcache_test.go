@@ -3,7 +3,6 @@ package control
 import (
 	"context"
 	"database/sql"
-	"path/filepath"
 	"slices"
 	"sync"
 	"testing"
@@ -14,12 +13,7 @@ const counterQuery = "SELECT value FROM counters WHERE name=?"
 
 func openStore(t *testing.T) *Store {
 	t.Helper()
-	s, err := Open(filepath.Join(t.TempDir(), "control.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = s.Close() })
-	return s
+	return seededStore(t)
 }
 
 // readCounter reads the counter twice in one Read.
@@ -46,6 +40,7 @@ func cached(c *stmtCache, query string) bool {
 }
 
 func TestRepeatedQueryPreparesOnce(t *testing.T) {
+	t.Parallel()
 	s := openStore(t)
 	readCounter(t, s)
 	if !cached(s.reads, counterQuery) {
@@ -70,6 +65,7 @@ func TestRepeatedQueryPreparesOnce(t *testing.T) {
 // The writer has one connection, held by the transaction: a miss must not
 // prepare on it until the transaction ends.
 func TestWriteMissesPrepareAfterTheTransaction(t *testing.T) {
+	t.Parallel()
 	s := openStore(t)
 	s.writeTimeout = 2 * time.Second
 	const update = "UPDATE counters SET value=value WHERE name=?"
@@ -93,6 +89,7 @@ func TestWriteMissesPrepareAfterTheTransaction(t *testing.T) {
 // A cached read runs in its transaction: it sees the records as they were
 // when the Read began, not a write committed since.
 func TestCachedReadKeepsItsSnapshot(t *testing.T) {
+	t.Parallel()
 	s := openStore(t)
 	readCounter(t, s)
 	ctx := context.Background()
@@ -126,6 +123,7 @@ func TestCachedReadKeepsItsSnapshot(t *testing.T) {
 // A query run again while its own rows are open runs as text, so the outer
 // scan still reads every row.
 func TestQueryInsideItsOwnScan(t *testing.T) {
+	t.Parallel()
 	s := openStore(t)
 	const each = "SELECT value FROM json_each(?)"
 	var scan func(tx *Tx, nested bool) []int
@@ -163,6 +161,7 @@ func TestQueryInsideItsOwnScan(t *testing.T) {
 }
 
 func TestQueryErrorsMatchUnprepared(t *testing.T) {
+	t.Parallel()
 	s := openStore(t)
 	const bad = "SELECT nope FROM counters WHERE name=?"
 	for range 2 {
@@ -181,6 +180,7 @@ func TestQueryErrorsMatchUnprepared(t *testing.T) {
 
 // A query that fails as it runs fails the same way on its cached statement.
 func TestRunErrorsMatchUncached(t *testing.T) {
+	t.Parallel()
 	s := openStore(t)
 	const insert = "INSERT INTO counters(name, value) VALUES(?, ?)"
 	var errs []string
@@ -203,6 +203,7 @@ func TestRunErrorsMatchUncached(t *testing.T) {
 }
 
 func TestCloseReleasesStatements(t *testing.T) {
+	t.Parallel()
 	s := openStore(t)
 	readCounter(t, s)
 	s.reads.mu.Lock()
@@ -229,23 +230,33 @@ func TestCloseReleasesStatements(t *testing.T) {
 }
 
 func TestConcurrentReadsAndClose(t *testing.T) {
+	t.Parallel()
 	s := openStore(t)
 	readCounter(t, s)
 	var wg sync.WaitGroup
+	// Close waits until every reader has read once, so it races reads in
+	// flight rather than readers yet to start.
+	var started sync.WaitGroup
 	for range 8 {
+		started.Add(1)
 		wg.Go(func() {
+			first := true
 			for {
 				err := s.Read(context.Background(), func(tx *Tx) error {
 					var n int
 					return tx.q.QueryRowContext(tx.ctx, counterQuery, "next").Scan(&n)
 				})
+				if first {
+					started.Done()
+					first = false
+				}
 				if err != nil {
 					return
 				}
 			}
 		})
 	}
-	time.Sleep(20 * time.Millisecond)
+	started.Wait()
 	if err := s.Close(); err != nil {
 		t.Fatal(err)
 	}

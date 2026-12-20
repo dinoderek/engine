@@ -31,7 +31,7 @@ func newCleanupScenario(t *testing.T, mode recovery.Mode) *cleanupRig {
 // A session a background job keeps busy past the cleanup's clock is not
 // released while recovery waits on it; once the job ends and the session
 // reports its cleanup, it is released as usual and the incident closes.
-func cleanupProgressing(t *testing.T, mode recovery.Mode) {
+func cleanupProgressing(t *testing.T, mode recovery.Mode) *Coordinator {
 	r := newCleanupScenario(t, mode)
 	r.background(true)
 	r.answer(recovery.Wait, 10)
@@ -53,13 +53,14 @@ func cleanupProgressing(t *testing.T, mode recovery.Mode) {
 	if inc = oneOf(t, r.c, recovery.Cleanup); inc.State != control.IncidentClosed || len(inc.Actions) != 0 {
 		t.Fatalf("incident %+v", inc)
 	}
+	return r.c
 }
 
 // A release failing for ReleaseFailWait is taken over by recovery: auto
 // retries it once the host shows nothing unique in the run, and its
 // success verifies the retry; advise only recommends the retry, checking
 // and releasing nothing.
-func cleanupStalled(t *testing.T, mode recovery.Mode) {
+func cleanupStalled(t *testing.T, mode recovery.Mode) *Coordinator {
 	r := newCleanupScenario(t, mode)
 	reportCleaned(t, r.c, r.worker, r.task.ID, "")
 	r.h.fails = 1000
@@ -80,7 +81,7 @@ func cleanupStalled(t *testing.T, mode recovery.Mode) {
 		if r.h.fails != tries || r.h.workCalls != 0 || r.attempt(t).State == "ended" || r.told(t, "Recovery recommends retry-cleanup") != 1 {
 			t.Fatalf("advise acted: %d retries, %d work checks, attempt %s", tries-r.h.fails, r.h.workCalls, r.attempt(t).State)
 		}
-		return
+		return r.c
 	}
 	r.h.fails = 0
 	r.passTo(t, reconcile.ReleaseFailWait+4*time.Minute)
@@ -92,13 +93,14 @@ func cleanupStalled(t *testing.T, mode recovery.Mode) {
 		inc.Actions[0].Status != control.ActionVerified {
 		t.Fatalf("incident %+v", inc)
 	}
+	return r.c
 }
 
 // A run with commits origin lacks is never cleaned up: in auto the retry
 // checks its work and refuses, the next round preserves it, closing its
 // window while keeping its worktree and branch, and escalates once; advise
 // only recommends, checking and releasing nothing.
-func cleanupUnsafe(t *testing.T, mode recovery.Mode) {
+func cleanupUnsafe(t *testing.T, mode recovery.Mode) *Coordinator {
 	r := newCleanupScenario(t, mode)
 	r.h.work = hostops.Work{Head: "b0b0b0b0", Problem: hostops.IssueUnpublished}
 	r.answer(recovery.RetryCleanup, 5)
@@ -116,7 +118,7 @@ func cleanupUnsafe(t *testing.T, mode recovery.Mode) {
 		if r.h.workCalls != 0 || r.attempt(t).State == "ended" || r.told(t, "Recovery recommends retry-cleanup") != 1 {
 			t.Fatalf("advise acted: %d work checks, attempt %s", r.h.workCalls, r.attempt(t).State)
 		}
-		return
+		return r.c
 	}
 	if len(inc.Actions) != 1 || inc.Actions[0].Status != control.ActionFailed || !strings.Contains(inc.Actions[0].Result, "commits on its branch that origin lacks") {
 		t.Fatalf("incident %+v", inc)
@@ -130,6 +132,7 @@ func cleanupUnsafe(t *testing.T, mode recovery.Mode) {
 	if inc.Escalated.IsZero() || r.told(t, "kept "+r.task.ID+"'s worktree and branch task/demo-3") != 1 || r.told(t, uncleanedNotice) != 0 {
 		t.Fatalf("incident %+v, notices %+v", inc, operatorNotices(t, r.c, r.task.ID))
 	}
+	return r.c
 }
 
 // In legacy an overdue cleanup is released at its clock with today's

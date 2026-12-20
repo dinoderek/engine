@@ -26,6 +26,7 @@ func (d *delivery) wantUndelivered(what string) {
 // released and the acceptance task returns to repair. A fresh turn and
 // request, once the check is green, merge once.
 func TestARedFinalCheckSendsTheAcceptanceTaskToRepair(t *testing.T) {
+	t.Parallel()
 	d := newDelivery(t, false)
 	d.integrateAll()
 	w := d.worker(d.acc)
@@ -57,6 +58,7 @@ var taskPR = fmt.Sprintf("https://github.com/owner/demo/pull/%d", 43)
 // While the acceptance task holds the turn, a task-delivery PR of the same
 // repository is not merged; once the plan is delivered, its merge resumes.
 func TestAHeldTurnPausesTaskMergesInTheRepository(t *testing.T) {
+	t.Parallel()
 	d := newDelivery(t, false)
 	d.integrateAll()
 	s := d.c.Service
@@ -101,6 +103,7 @@ func TestAHeldTurnPausesTaskMergesInTheRepository(t *testing.T) {
 // A merge whose reply was lost is read back from GitHub on the next call,
 // verified on main and delivered once; gh pr merge never runs twice.
 func TestALostFinalMergeReplyIsReadBackAndDeliveredOnce(t *testing.T) {
+	t.Parallel()
 	d := newDelivery(t, false)
 	d.integrateAll()
 	w := d.worker(d.acc)
@@ -123,6 +126,7 @@ func TestALostFinalMergeReplyIsReadBackAndDeliveredOnce(t *testing.T) {
 // A final PR merged elsewhere at another head is reported to the operator
 // and never delivered; the turn is released.
 func TestAFinalPRMergedAtAnotherHeadIsNotDelivered(t *testing.T) {
+	t.Parallel()
 	d := newDelivery(t, false)
 	tip, _ := d.integrateAll()
 	w := d.worker(d.acc)
@@ -144,6 +148,7 @@ func TestAFinalPRMergedAtAnotherHeadIsNotDelivered(t *testing.T) {
 // A final merge whose host stays unreachable ends the request after the
 // host wait, releasing the turn and telling the operator.
 func TestALostHostReleasesTheTurn(t *testing.T) {
+	t.Parallel()
 	d := newDelivery(t, false)
 	d.integrateAll()
 	w := d.worker(d.acc)
@@ -166,6 +171,7 @@ func TestALostHostReleasesTheTurn(t *testing.T) {
 // A turn whose holder's execution ended, as when its window vanished, is
 // released on the next pass, and its request with it.
 func TestAStaleOwnerReleasesTheTurn(t *testing.T) {
+	t.Parallel()
 	d := newDelivery(t, false)
 	d.integrateAll()
 	w := d.worker(d.acc)
@@ -188,6 +194,7 @@ func TestAStaleOwnerReleasesTheTurn(t *testing.T) {
 // told to integrate a fully gated sync of it, which voids the request; the
 // request for the new tip then merges once, onto the moved base.
 func TestAFinalPRBehindAMovedBaseIsSyncedThenDeliveredOnce(t *testing.T) {
+	t.Parallel()
 	d, w := requestedFinal(t)
 	moved := d.o.change(d.o.tip("main"), "elsewhere.txt", "elsewhere\n", "main")
 	pass(t, d.c)

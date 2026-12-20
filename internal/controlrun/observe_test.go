@@ -144,6 +144,7 @@ func expectObservation(t *testing.T, o *Observer, at control.Attempt, state stri
 }
 
 func TestObserverSamplesStoppedCoordinationAndKeepsLastSeen(t *testing.T) {
+	t.Parallel()
 	f := newObserverFixture(t, "devbox")
 	task, at := f.running(t, "devbox", "@1")
 	execute(t, f.svc, control.Request{Op: "run", ID: f.plan.ID})
@@ -184,6 +185,7 @@ func TestObserverSamplesStoppedCoordinationAndKeepsLastSeen(t *testing.T) {
 }
 
 func TestObserverCoalescesHostReadsAndNeverWaitsForAHost(t *testing.T) {
+	t.Parallel()
 	f := newObserverFixture(t, "devbox", "mac")
 	first, a1 := f.running(t, "devbox", "@1")
 	second, a2 := f.running(t, "devbox", "@2")
@@ -234,6 +236,7 @@ func viewRows(t *testing.T, s control.Service) []control.SessionRow {
 }
 
 func TestSessionViewReadsOnlyTheCache(t *testing.T) {
+	t.Parallel()
 	f := newObserverFixture(t, "devbox")
 	task, at := f.running(t, "devbox", "@1")
 	h := f.hosts["devbox"]
@@ -252,6 +255,7 @@ func TestSessionViewReadsOnlyTheCache(t *testing.T) {
 }
 
 func TestObserverForgetsEndedAndReplacedAttempts(t *testing.T) {
+	t.Parallel()
 	f := newObserverFixture(t, "devbox")
 	task, old := f.running(t, "devbox", "@1")
 	h := f.hosts["devbox"]
@@ -271,6 +275,7 @@ func TestObserverForgetsEndedAndReplacedAttempts(t *testing.T) {
 }
 
 func TestObserverReusesCoordinatorReads(t *testing.T) {
+	t.Parallel()
 	c, coordinatorHost, _, _, task := setup(t)
 	probe := &probeHost{}
 	c.Observer = &Observer{Store: c.Service.Store, Now: c.Service.Now, Client: func(hosts.Host) remote.Client { return probe },
@@ -292,6 +297,7 @@ func TestObserverReusesCoordinatorReads(t *testing.T) {
 }
 
 func TestObserverRunRefreshesUntilShutdown(t *testing.T) {
+	t.Parallel()
 	f := newObserverFixture(t, "devbox")
 	task, at := f.running(t, "devbox", "@1")
 	f.hosts["devbox"].set(hostops.Status{Windows: []hostops.Window{window(task, "@1", true, session.StateWaiting)}}, nil)
@@ -308,6 +314,7 @@ func TestObserverRunRefreshesUntilShutdown(t *testing.T) {
 }
 
 func TestSlowHostReadKeepsObservationsRecordedMeanwhile(t *testing.T) {
+	t.Parallel()
 	f := newObserverFixture(t, "devbox", "mac")
 	held, _ := f.running(t, "devbox", "@1")
 	pending := execute(t, f.svc, control.Request{Op: "create", Item: control.Item{Kind: "task", Title: "Task", Repo: f.repo.ID, Plan: f.plan.ID, Body: "## Outcome\nWorks"}})

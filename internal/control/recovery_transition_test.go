@@ -23,6 +23,7 @@ func restartOf(at Attempt, key string) Request {
 // harness, under the action's key: the credential is revoked, the task
 // keeps its state and merge queue place, and applying it again replays.
 func TestARecoveryRestartEndsTheAttemptMovedInPlace(t *testing.T) {
+	t.Parallel()
 	s, task, worker, at := coordinatedTask(t)
 	task = mustSnapshot(t, s).Items[task.ID]
 	call(t, s, worker, Request{Op: "state", ID: task.ID, Version: task.Version, State: "in-review", Item: Item{PR: good().PR}})
@@ -57,6 +58,7 @@ func TestARecoveryRestartEndsTheAttemptMovedInPlace(t *testing.T) {
 // A recovery move sends the task anywhere but its old host, never blind,
 // and an operator's move afterwards takes it over.
 func TestARecoveryMoveAvoidsTheOldHostAndYieldsToTheOperator(t *testing.T) {
+	t.Parallel()
 	s, task, _, at := coordinatedTask(t)
 	out := call(t, s, coordinator, Request{Op: "recovery-move", ID: task.ID, Key: "k", Transition: &Transition{Attempt: at.ID, Run: at.RunID}})
 	if out.Attempt.MoveHost != "" || out.Attempt.Recovery != "k" || out.Attempt.MovedBlind || !strings.Contains(out.Updates[0].Body, "recovery moves the task (no reason given)") {
@@ -73,6 +75,7 @@ func TestARecoveryMoveAvoidsTheOldHostAndYieldsToTheOperator(t *testing.T) {
 // session the operator holds or answers for, one it cannot see, or one
 // that changed since its decision.
 func TestARecoveryRestartOrMoveRefusesWhatItMayNotReplace(t *testing.T) {
+	t.Parallel()
 	cases := map[string]struct {
 		prep   func(s *Service, task Item, worker Actor, at *Attempt)
 		req    func(at Attempt) Request
@@ -143,6 +146,7 @@ func TestARecoveryRestartOrMoveRefusesWhatItMayNotReplace(t *testing.T) {
 
 // A dispatch still in flight has no session to replace.
 func TestARecoveryRestartRefusesADispatchInFlight(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	s.Hosts = readFleet
 	repo, plan := repoPlan(t, s)
@@ -154,6 +158,7 @@ func TestARecoveryRestartRefusesADispatchInFlight(t *testing.T) {
 
 // A planner restarts in place while its plan is approved, and never moves.
 func TestAPlannerRestartsInPlaceOnly(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	s.Hosts = readFleet
 	repo, plan := repoPlan(t, s)
@@ -173,6 +178,7 @@ func TestAPlannerRestartsInPlaceOnly(t *testing.T) {
 // A recovery restart neither counts toward DeathCap nor resets the count:
 // a crash loop keeps its strikes across it.
 func TestARecoveryRestartKeepsTheStrikeCount(t *testing.T) {
+	t.Parallel()
 	s, task, _, first := coordinatedTask(t)
 	editAttempt(t, s.Store, first.ID, func(at *Attempt) { at.State, at.Reason, at.Crashed = "ended", EndVanished, true })
 	_, second := dispatch(t, s, mustSnapshot(t, s).Items[task.ID])
@@ -189,6 +195,7 @@ func TestARecoveryRestartKeepsTheStrikeCount(t *testing.T) {
 // as the operator's stop does, back in todo off the merge queue, and is the
 // operator's to lift; their resume clears whose it was.
 func TestARecoveryHoldHoldsAnEndedTaskUntilTheOperatorResumesIt(t *testing.T) {
+	t.Parallel()
 	s, task, worker, at := coordinatedTask(t)
 	hold := Request{Op: "recovery-hold", ID: task.ID, Key: "h", Transition: &Transition{Attempt: at.ID, Reason: "it keeps crashing"}}
 	reject(t, s, coordinator, hold, 409)
@@ -217,6 +224,7 @@ func TestARecoveryHoldHoldsAnEndedTaskUntilTheOperatorResumesIt(t *testing.T) {
 // A hold, as a restart or move, leaves an item waiting on the operator,
 // or in a stopped plan, to them: its state and merge queue entry stay.
 func TestARecoveryHoldLeavesTheOperatorsItemsAlone(t *testing.T) {
+	t.Parallel()
 	cases := map[string]func(s Service, task Item, worker Actor){
 		"question": func(s Service, task Item, worker Actor) {
 			call(t, s, worker, Request{Op: "ask", ID: task.ID, Body: "which?", Class: "product"})
@@ -244,6 +252,7 @@ func TestARecoveryHoldLeavesTheOperatorsItemsAlone(t *testing.T) {
 // The release of a moved attempt records the head it found and what origin
 // lacks, once.
 func TestMovedReleasedRecordsTheHeadAndWhatWasLeft(t *testing.T) {
+	t.Parallel()
 	s, task, _, at := coordinatedTask(t)
 	call(t, s, coordinator, restartOf(at, "r"))
 	if err := s.MovedReleased(at.ID, "abc", "2 commits"); err != nil {

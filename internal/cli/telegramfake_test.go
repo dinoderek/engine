@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/dinoderek/engine/internal/control"
 	"github.com/dinoderek/engine/internal/telegram"
@@ -64,9 +65,12 @@ func (f *fakeTelegram) serve(w http.ResponseWriter, r *http.Request) {
 }
 
 // loop runs the Telegram loop engine serve runs, on the server's own
-// service, against this fake, until the returned stop is called.
+// service, against this fake, until the returned stop is called. It scans and
+// polls every few milliseconds, so a test polls for its effects instead of
+// waiting out engine serve's periods.
 func (f *fakeTelegram) loop(service control.Service, chat int64, dashboard string) (stop func()) {
-	l := &telegram.Loop{Service: service, Chat: chat, Dashboard: dashboard, Logf: f.t.Logf, Bot: f.bot()}
+	l := &telegram.Loop{Service: service, Chat: chat, Dashboard: dashboard, Logf: f.t.Logf, Bot: f.bot(),
+		ScanEvery: 20 * time.Millisecond, PollEvery: 20 * time.Millisecond}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() { defer close(done); l.Run(ctx) }()

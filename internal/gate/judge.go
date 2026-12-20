@@ -85,6 +85,36 @@ func LaneKey(lanes string, counted []string) string {
 	return LaneSet(kept)
 }
 
+// BaselineKey is the key a run's baseline runs share: its lane set by
+// LaneKey and, for each of those lanes with package rows, the lane's
+// package names. A run narrowed to some packages is compared only with
+// runs of the same packages; a run with no package rows keys on its lane
+// set alone. It is empty when the run ran no counted lane.
+func BaselineKey(lanes string, packages []Package, counted []string) string {
+	key := LaneKey(lanes, counted)
+	if key == "" {
+		return ""
+	}
+	kept := strings.Split(key, ",")
+	byLane := map[string][]string{}
+	for _, p := range packages {
+		if slices.Contains(kept, p.Lane) {
+			byLane[p.Lane] = append(byLane[p.Lane], p.Name)
+		}
+	}
+	var b strings.Builder
+	b.WriteString(key)
+	for _, lane := range kept {
+		names := byLane[lane]
+		if len(names) == 0 {
+			continue
+		}
+		slices.Sort(names)
+		b.WriteString("\x00" + lane + "\x01" + strings.Join(slices.Compact(names), "\x01"))
+	}
+	return b.String()
+}
+
 // Sample is how busy the host was at At: its 1-minute load average, its CPU
 // count and, on a busy host, its busiest processes.
 type Sample struct {

@@ -51,20 +51,12 @@ func newDeathScenario(t *testing.T, mode recovery.Mode, claimed bool, answers ..
 // scenario's from then on.
 func serveAgain(t *testing.T, r *recoveryRig) {
 	t.Helper()
-	if err := r.c.Service.Store.Close(); err != nil {
-		t.Fatal(err)
-	}
-	store, err := control.Open(r.path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = store.Close() })
+	store := restartStore(t, r.c.Service.Store, r.path)
 	old := r.c
 	svc := old.Service
 	svc.Store = store
 	r.c = &Coordinator{Service: svc, URL: old.URL, Config: old.Config, Host: old.Host, Client: old.Client, Logf: old.Logf,
 		Wake: old.Wake, Resume: old.Resume, Recovery: RecoveryClasses()}
-	ranOn = r.c
 }
 
 // updatesHolding are item id's updates whose body holds text.
@@ -89,7 +81,7 @@ func updatesHolding(t *testing.T, c *Coordinator, id, text string) []control.Upd
 // is neither applied nor dispatched twice: one replacement, whose claim
 // verifies it. Advise recommends the resume and lets legacy dispatch the
 // task once its round ends, holding nothing.
-func deathProgressing(t *testing.T, mode recovery.Mode) {
+func deathProgressing(t *testing.T, mode recovery.Mode) *Coordinator {
 	r := newDeathScenario(t, mode, false, answer{action: recovery.Resume, minutes: 20})
 	dead := r.die(t, r.task, "claude: crashed")
 	r.pass(t)
@@ -109,7 +101,7 @@ func deathProgressing(t *testing.T, mode recovery.Mode) {
 			t.Fatalf("advise held the task: %+v", it)
 		}
 		onlyProposals(t, r.c)
-		return
+		return r.c
 	}
 	if len(inc.Actions) != 1 || inc.Actions[0].Status != control.ActionApplied {
 		t.Fatalf("the resume: %+v", inc.Actions)
@@ -130,6 +122,7 @@ func deathProgressing(t *testing.T, mode recovery.Mode) {
 	if n := len(updatesHolding(t, r.c, r.task.ID, "Recovery dispatches "+r.task.ID+" again")); n != 1 {
 		t.Fatalf("%d revival notes", n)
 	}
+	return r.c
 }
 
 // Repeated crashes back off, then hold, with the crash count carried
@@ -137,12 +130,12 @@ func deathProgressing(t *testing.T, mode recovery.Mode) {
 // recovery's. Advise recommends a hold after each crash, holds nothing,
 // and legacy dispatches the task again until the crash cap fails it,
 // which no diagnosis or incident ever handles.
-func deathStalled(t *testing.T, mode recovery.Mode) {
+func deathStalled(t *testing.T, mode recovery.Mode) *Coordinator {
 	r := newDeathScenario(t, mode, true,
 		answer{action: recovery.Resume, minutes: 20}, answer{action: recovery.Wait, minutes: 10}, answer{action: recovery.Hold, minutes: 20})
 	if mode == recovery.Advise {
 		deathAdvisedToTheCap(t, r)
-		return
+		return r.c
 	}
 	first := r.die(t, r.task, "panic: one")
 	r.until(t, 5, "the resume dispatches it again", func() bool { return r.currentOf(t, r.task.ID).ID != first.ID })
@@ -173,13 +166,16 @@ func deathStalled(t *testing.T, mode recovery.Mode) {
 	if b := r.budget(t, r.task.ID); b.Rounds > 3 || b.Interventions > 2 {
 		t.Errorf("the budget overran: %+v", b)
 	}
+	return r.c
 }
 
 // Recovery never acts on a death it cannot see or has no valid diagnosis
 // for (deathOffAnUnreadHost, deathWithAFailedDiagnostician).
-func deathUnsafe(t *testing.T, mode recovery.Mode) {
+func deathUnsafe(t *testing.T, mode recovery.Mode) *Coordinator {
 	t.Run("unread host", func(t *testing.T) { deathOffAnUnreadHost(t, mode) })
-	t.Run("failed diagnostician", func(t *testing.T) { deathWithAFailedDiagnostician(t, mode) })
+	r := newDeathScenario(t, mode, true)
+	t.Run("failed diagnostician", func(t *testing.T) { deathWithAFailedDiagnostician(t, r) })
+	return r.c
 }
 
 // deathAdvisedToTheCap crashes r's task, advised a hold each time, until
@@ -266,8 +262,7 @@ func deathOffAnUnreadHost(t *testing.T, mode recovery.Mode) {
 // A diagnostician that fails ends in one escalation: no action, no
 // diagnosis of the failure and no other round, the operator told once,
 // and legacy's handling dispatching the task again.
-func deathWithAFailedDiagnostician(t *testing.T, mode recovery.Mode) {
-	r := newDeathScenario(t, mode, true)
+func deathWithAFailedDiagnostician(t *testing.T, r *deathRig) {
 	r.h.answer = func(recovery.Bundle) (hostops.Diagnosis, error) {
 		return hostops.Diagnosis{}, errors.New("the harness crashed")
 	}

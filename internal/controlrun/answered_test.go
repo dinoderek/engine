@@ -14,6 +14,7 @@ import (
 // moment the operator answers: the wait at the hard stop never counts, so
 // the stall clock starts at the answer, and its notice gives the real wait.
 func TestAWaitAtAnAnsweredQuestionIsNoStall(t *testing.T) {
+	t.Parallel()
 	c, h, _, _, task := setup(t)
 	pass(t, c)
 	pass(t, c)

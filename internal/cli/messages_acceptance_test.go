@@ -30,6 +30,7 @@ func evidence(n int) string {
 // blockquote, whole; only a message over the limit is cut, with the
 // dashboard pointer.
 func TestAMessageShowsItsLeadAndFoldsItsDetailAndOnlyAnOverlongOneIsCut(t *testing.T) {
+	t.Parallel()
 	m := newMail(t)
 	why := evidence(1100)
 	lead := "Lint is red on main itself; fix it in this task?"
@@ -83,6 +84,7 @@ func TestAMessageShowsItsLeadAndFoldsItsDetailAndOnlyAnOverlongOneIsCut(t *testi
 // engine ask refuses a lead over its limit, naming the fix, and stores a
 // lead and its --why as parts; the build skill carries the word limits.
 func TestAnAskIsStructuredAtTheSource(t *testing.T) {
+	t.Parallel()
 	m := newMail(t)
 	before := len(m.call(control.Request{Op: "updates", ID: m.task.ID}).Updates)
 	long := strings.Repeat("a", 219) + " b"
@@ -165,6 +167,7 @@ func headers(sends []botCall) []string {
 // its own template, which opens with its one-line header: icon, kind, item
 // or host, title.
 func TestEveryNoticeKindRendersThroughItsTemplateWithAOneLineHeader(t *testing.T) {
+	t.Parallel()
 	m := newMail(t)
 	task, plan := m.task.ID+" Docs pass", m.plan.ID
 	if _, err := m.worker.Call(context.Background(), control.Request{Op: "pane-input", Body: "merge it", Key: control.Secret()}); err != nil {
@@ -207,6 +210,7 @@ func TestEveryNoticeKindRendersThroughItsTemplateWithAOneLineHeader(t *testing.T
 // that stops or moves work danger, and no star marks either; a choice over
 // 28 characters is refused, and every choice the coordinator asks fits.
 func TestAQuestionAnswersInOneTap(t *testing.T) {
+	t.Parallel()
 	m := newMail(t)
 	code, out := m.engine("ask", m.task.ID, "Rename it?", "--choice", strings.Repeat("x", 29), "--choice", "No")
 	check(t, code != 0 && strings.Contains(out, "choice 0 has 29 characters; the limit is 28"), "a 29-character choice: exit %d: %s", code, out)
@@ -263,6 +267,7 @@ func TestAQuestionAnswersInOneTap(t *testing.T) {
 // soon as it is written, while the coordinator's notices share one digest a
 // minute.
 func TestAnAgentsOperatorMessageArrivesAloneWhileNoticesShareADigest(t *testing.T) {
+	t.Parallel()
 	m := newMail(t)
 	m.must("tell", m.task.ID, "Docs are green; the PR waits in the merge queue.", "--operator")
 	m.notice(m.task.ID, control.NoticeOf(control.NoticeGeneric, "First notice.", "", ""))

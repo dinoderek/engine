@@ -49,6 +49,7 @@ func notes(st records, item string) []Update {
 }
 
 func TestASignedPaneAnswerResolvesTheTasksQuestion(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	task, worker, question, priv := paneSession(t, s)
 	const answer = "Yes, approved.\nDrop the old column too. "
@@ -76,6 +77,7 @@ func TestASignedPaneAnswerResolvesTheTasksQuestion(t *testing.T) {
 }
 
 func TestAPaneAnswerTheHookDidNotVouchForResolvesWithOneNote(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name   string
 		post   func(ed25519.PrivateKey, string) Request
@@ -141,6 +143,7 @@ func TestAPaneAnswerTheHookDidNotVouchForResolvesWithOneNote(t *testing.T) {
 }
 
 func TestPaneInputWithNoOpenQuestionIsAMessage(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	task, worker, question, priv := paneSession(t, s)
 	call(t, s, op, Request{Op: "resolve", ReplyTo: question.ID, Body: "Approved"})
@@ -154,6 +157,7 @@ func TestPaneInputWithNoOpenQuestionIsAMessage(t *testing.T) {
 }
 
 func TestAPaneAnswerResolvesAQuestionTheTaskAskedOnItsPlan(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo, plan := repoPlan(t, s)
 	task := newTask(t, s, repo.ID, plan.ID)
@@ -170,6 +174,7 @@ func TestAPaneAnswerResolvesAQuestionTheTaskAskedOnItsPlan(t *testing.T) {
 }
 
 func TestOnlyASessionPostsItsOwnPaneInput(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	task, worker, _, _ := paneSession(t, s)
 	repo, plan := repoPlan2(t, s)
@@ -189,6 +194,7 @@ func repoPlan2(t *testing.T, s Service) (string, string) {
 }
 
 func TestStartedRecordsTheRunsPaneKeyAndBranch(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo, plan := repoPlan(t, s)
 	task := newTask(t, s, repo.ID, plan.ID)
@@ -211,6 +217,7 @@ func TestStartedRecordsTheRunsPaneKeyAndBranch(t *testing.T) {
 }
 
 func TestAPaneAnswerAnswersOnlyAQuestionAskedBeforeItWasTyped(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	task, worker, question, priv := paneSession(t, s) // asked at the service's clock, 09:00
 	// Typed before the question, so not its answer.
@@ -228,6 +235,7 @@ func TestAPaneAnswerAnswersOnlyAQuestionAskedBeforeItWasTyped(t *testing.T) {
 }
 
 func TestAPaneAnswerPrefersTheSessionsOwnQuestion(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	_, plan := repoPlan(t, s)
 	approve(t, s, plan)
@@ -244,6 +252,7 @@ func TestAPaneAnswerPrefersTheSessionsOwnQuestion(t *testing.T) {
 }
 
 func TestAHarnessCommandAnswersNothing(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	task, worker, _, _ := paneSession(t, s)
 	out := call(t, s, worker, Request{Op: "pane-input", Body: " /compact"})
@@ -259,6 +268,7 @@ func TestAHarnessCommandAnswersNothing(t *testing.T) {
 }
 
 func TestTheNoteOnAPlannersPaneInputNamesThePlanStop(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	_, plan := repoPlan(t, s)
 	approve(t, s, plan)
@@ -271,6 +281,7 @@ func TestTheNoteOnAPlannersPaneInputNamesThePlanStop(t *testing.T) {
 }
 
 func TestAPlannersPaneInputNeverAnswersATasksPlanQuestion(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo, plan := repoPlan(t, s)
 	task := newTask(t, s, repo.ID, plan.ID)

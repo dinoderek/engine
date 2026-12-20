@@ -30,6 +30,7 @@ import (
 // opening and merge, each push, each CI run), and the run summary its
 // release posted (a span per gate lane and per reviewer subagent).
 func TestATasksTimelineHoldsItsServerEventsGitHubTimesAndRunSummaryInOrderWithPhases(t *testing.T) {
+	t.Parallel()
 	f := newOpsFleet(t, "mac", "box")
 	r := reviewAndMerge(f)
 	r.release()
@@ -131,6 +132,7 @@ func subsequence(got, want []string) bool {
 // the run, and each, even one larger than an archive read's chunk, is
 // fetched byte for byte.
 func TestARunsArchiveIsFetchedByteForByteAndAFailedUploadNeverHoldsRelease(t *testing.T) {
+	t.Parallel()
 	f := newOpsFleet(t, "mac", "box")
 	r := reviewAndMerge(f)
 	large := make([]byte, 3<<19)

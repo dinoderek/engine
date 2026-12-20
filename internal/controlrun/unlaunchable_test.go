@@ -12,6 +12,7 @@ import (
 // `engine setup --host`. A new reason gets its own note, and once status
 // finds the binary the task is placed.
 func TestCoordinatorNotesAnUnlaunchableHarnessOncePerReason(t *testing.T) {
+	t.Parallel()
 	c, h, _, _, _ := readySetup(t)
 	h.status.Unlaunchable = map[string]string{"claude": "/h/bin/claude is not an executable claude binary (hosts.toml, host devbox, bin): it does not exist"}
 	settled(t, c)
@@ -41,6 +42,7 @@ func TestCoordinatorNotesAnUnlaunchableHarnessOncePerReason(t *testing.T) {
 // reaches the operator whole, in the detail, and so does a notice sent
 // straight through the coordinator with every part over its author limit.
 func TestALongNoticeReachesTheServerWhole(t *testing.T) {
+	t.Parallel()
 	c, h, _, _, _ := readySetup(t)
 	reason := "/h/bin/claude is not an executable claude binary: " + strings.Repeat("it does not exist; ", 199) + "it does not exist"
 	h.status.Unlaunchable = map[string]string{"claude": reason}

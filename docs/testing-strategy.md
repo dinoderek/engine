@@ -19,18 +19,20 @@ a fake would assume the behaviour under test.
 - **A gate proves it fails.** Every check has a test that feeds it a
   violation and expects the failing exit code and message, and one that
   passes.
+- **Parallel unless the process is needed.** A test calls `t.Parallel()`
+  unless it sets the environment or working directory (`t.Setenv`,
+  `t.Chdir`), and then says why. Tests share no mutable package state.
+  Hold `syscall.ForkLock`'s read lock while writing a script a test runs,
+  or running it can fail with "text file busy".
 - **No network, no home directory.** Use `httptest`, and write only under
   `t.TempDir()`.
-- **Skip only for a missing tool.** A real-process test skips when its tool
-  is absent; CI never skips. A tmux test
-  never touches the default server, and never runs `caffeinate`.
-- **Race detector where it can find something:** the `race` lane runs the
-  suite under `-race` nightly on CI, and on a host once on an approved diff
-  that touches concurrent code: a `go` statement, `sync` or `sync/atomic`,
-  or an HTTP handler, in a non-test file.
+- **Skip only for a missing tool;** CI never skips. A tmux test never
+  touches the default server or runs `caffeinate`.
+- **Race detector where it can find something:** the `race` lane runs
+  every package under `-race` nightly on CI; on a host, `./dev test for
+  --diff` adds it on a change to concurrent code (`change-gates.md`).
 - **No sleeps or wall-clock assertions.** Test durations by rendering a fixed
   value. A real-process test may poll, against a deadline, for another
   process's effect; it never asserts on a duration. One exception: the store's
-  performance gate (`internal/control/bench_test.go`) fails an operation over
-  10× its target. Under `-race` it checks answers only; the `unit` lane,
-  which runs without it, enforces the time.
+  performance gate (`internal/control/bench_test.go`) runs serially and fails
+  an operation over 10× its target; under `-race` it checks answers only.

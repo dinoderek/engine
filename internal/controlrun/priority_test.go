@@ -20,6 +20,7 @@ func priorityTask(t *testing.T, c *Coordinator, p control.Item, priority string,
 }
 
 func TestDispatchPriorityAcrossPlans(t *testing.T) {
+	t.Parallel()
 	c, h, repo, first, low := setup(t)
 	high := priorityTask(t, c, first, "P0")
 	priorityTask(t, c, first, "", low.ID, high.ID)
@@ -35,6 +36,7 @@ func TestDispatchPriorityAcrossPlans(t *testing.T) {
 }
 
 func TestWaitingNeverChangesPriority(t *testing.T) {
+	t.Parallel()
 	c, h, repo, _, base := setup(t)
 	h.status.FreeSlots = 0
 	pass(t, c)
@@ -54,6 +56,7 @@ func TestWaitingNeverChangesPriority(t *testing.T) {
 }
 
 func TestWaitReasonsAcrossTurns(t *testing.T) {
+	t.Parallel()
 	board := &HostBoard{}
 	board.waits = map[string]map[string]keyWait{"plan": {"first": {version: 1, reason: "busy"}}}
 	v := reconcile.View{Root: reconcile.Item{Item: control.Item{ID: "plan"}}}
@@ -71,6 +74,7 @@ func TestWaitReasonsAcrossTurns(t *testing.T) {
 // Create the younger plan's task first. Ties use plan creation order even
 // when task numbers, last edits and the order of run requests disagree.
 func TestEqualPriorityStartsOldestPlan(t *testing.T) {
+	t.Parallel()
 	c, h, repo, _, _ := setup(t)
 	older := priorityPlan(t, c, repo.ID, "P2")
 	newer := priorityPlan(t, c, repo.ID, "P1")
@@ -89,6 +93,7 @@ func TestEqualPriorityStartsOldestPlan(t *testing.T) {
 }
 
 func TestBlockingWorkInheritsDispatchRankOnly(t *testing.T) {
+	t.Parallel()
 	c, _, repo, p, base := setup(t)
 	middle := priorityTask(t, c, p, "", base.ID)
 	top := priorityTask(t, c, p, "", middle.ID)

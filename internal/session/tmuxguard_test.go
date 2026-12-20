@@ -3,6 +3,7 @@ package session
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -33,6 +34,7 @@ func resolve(t *testing.T, dir string) string {
 // A tmux server starts in the directory of the process that first runs it, so
 // every runner tmux is driven through runs from the home directory.
 func TestRunnersRunFromTheirDirectory(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	if got := pwd(t, ExecIn(dir)); got != resolve(t, dir) {
 		t.Errorf("ExecIn ran in %s, want %s", got, dir)
@@ -43,6 +45,7 @@ func TestRunnersRunFromTheirDirectory(t *testing.T) {
 }
 
 func TestRunnersWithoutADirectoryRefuse(t *testing.T) {
+	t.Parallel()
 	for name, run := range map[string]Runner{"ExecIn": ExecIn(""), "ExecContextIn": ExecContextIn(context.Background(), time.Minute, "")} {
 		if _, err := run("pwd"); err == nil || !strings.Contains(err.Error(), "no home directory") {
 			t.Errorf("%s: %v", name, err)
@@ -50,6 +53,7 @@ func TestRunnersWithoutADirectoryRefuse(t *testing.T) {
 	}
 }
 
+// Serial: it sets HOME.
 func TestNewRunsTmuxFromTheHomeDirectory(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
@@ -65,6 +69,7 @@ func TestNewRunsTmuxFromTheHomeDirectory(t *testing.T) {
 func fail(code int, msg string) error { return &ExitError{Command: "tmux", Code: code, Stderr: msg} }
 
 func TestRespawnFailureCarriesTheServerStateAndRetriesOnce(t *testing.T) {
+	t.Parallel()
 	tm, f := newFake(t)
 	var waits []time.Duration
 	tm.Sleep = func(d time.Duration) { waits = append(waits, d) }
@@ -92,6 +97,7 @@ func TestRespawnFailureCarriesTheServerStateAndRetriesOnce(t *testing.T) {
 }
 
 func TestRespawnSucceedsOnTheRetry(t *testing.T) {
+	t.Parallel()
 	tm, f := newFake(t)
 	tm.Sleep = func(time.Duration) {}
 	tries := 0
@@ -111,6 +117,7 @@ func TestRespawnSucceedsOnTheRetry(t *testing.T) {
 }
 
 func TestServerPid(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name    string
 		out     string
@@ -136,6 +143,7 @@ func TestServerPid(t *testing.T) {
 }
 
 func TestServerStart(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name    string
 		out     string
@@ -165,6 +173,7 @@ func TestServerStart(t *testing.T) {
 }
 
 func TestLockPathIsPerServer(t *testing.T) {
+	t.Parallel()
 	tm := &Tmux{Home: "/h"}
 	if got := tm.lockPath(); got != "/h/.local/share/engine/tmux-default.lock" {
 		t.Errorf("default server: %s", got)
@@ -196,6 +205,7 @@ func tryLock(t *testing.T, path string) bool {
 // Open holds the host's lock for the whole of its tmux commands, so two
 // callers never create windows on one server at once, and frees it after.
 func TestOpenHoldsThePerHostLock(t *testing.T) {
+	t.Parallel()
 	tm, f := newFake(t)
 	tm.Home = t.TempDir()
 	path := tm.lockPath()
@@ -219,6 +229,7 @@ func TestOpenHoldsThePerHostLock(t *testing.T) {
 }
 
 func TestOpenWithoutAHomeTakesNoLock(t *testing.T) {
+	t.Parallel()
 	tm, _ := newFake(t)
 	if _, err := tm.Open(window(t)); err != nil {
 		t.Fatal(err)
@@ -226,6 +237,7 @@ func TestOpenWithoutAHomeTakesNoLock(t *testing.T) {
 }
 
 func TestOpenReportsALockItCannotTake(t *testing.T) {
+	t.Parallel()
 	tm, f := newFake(t)
 	file := filepath.Join(t.TempDir(), "home")
 	if err := os.WriteFile(file, nil, 0o600); err != nil {
@@ -235,4 +247,51 @@ func TestOpenReportsALockItCannotTake(t *testing.T) {
 	if _, err := tm.Open(window(t)); err == nil || len(f.calls) != 0 {
 		t.Errorf("err %v, tmux calls %v", err, f.calls)
 	}
+}
+
+// A process forked while the lock is held shares its open file until it
+// execs. Release frees the lock even so: a duplicate of its descriptor
+// stands in for that child.
+func TestReleaseFreesTheLockAnotherDescriptorShares(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "tmux.lock")
+	release, err := lock(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fd := sharedDescriptor(t, path)
+	defer func() { _ = syscall.Close(fd) }()
+	release()
+	if !tryLock(t, path) {
+		t.Error("the lock stays held while another descriptor shares its file")
+	}
+}
+
+// sharedDescriptor duplicates this process's descriptor open on path. It
+// skips where /proc cannot name the descriptor.
+func sharedDescriptor(t *testing.T, path string) int {
+	t.Helper()
+	entries, err := os.ReadDir("/proc/self/fd")
+	if err != nil {
+		t.Skipf("no /proc: %v", err)
+	}
+	// /proc names the file by its resolved path.
+	if path, err = filepath.EvalSymlinks(path); err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		if target, _ := os.Readlink(filepath.Join("/proc/self/fd", e.Name())); target == path {
+			var fd int
+			if _, err := fmt.Sscan(e.Name(), &fd); err != nil {
+				t.Fatal(err)
+			}
+			dup, err := syscall.Dup(fd)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return dup
+		}
+	}
+	t.Fatalf("no descriptor is open on %s", path)
+	return -1
 }

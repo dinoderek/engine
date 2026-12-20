@@ -20,14 +20,7 @@ func privateTmux(t *testing.T) *Tmux {
 	if err != nil {
 		t.Skip("tmux is not installed")
 	}
-	// A shell inside tmux would otherwise point tmux at the operator's server.
-	if v, ok := os.LookupEnv("TMUX"); ok {
-		t.Setenv("TMUX", v)
-		if err := os.Unsetenv("TMUX"); err != nil {
-			t.Fatal(err)
-		}
-	}
-	socket := fmt.Sprintf("engine-test-%d-%d", os.Getpid(), time.Now().UnixNano())
+	socket := fmt.Sprintf("engine-test-%d-%d-%d", os.Getpid(), started, sockets.Add(1))
 	// -f /dev/null: the server reads no tmux.conf, so the operator's own
 	// configuration can neither run commands nor change a result. Run's args
 	// begin with `-L <socket>`.
@@ -75,6 +68,7 @@ func show(t *testing.T, tm *Tmux, args ...string) string {
 }
 
 func TestRealSessionWindowAndPaneLog(t *testing.T) {
+	t.Parallel()
 	tm := privateTmux(t)
 	if ok, err := tm.HasSession(); ok || err != nil {
 		t.Fatalf("a fresh server has no session: %v, %v", ok, err)
@@ -111,6 +105,7 @@ func TestRealSessionWindowAndPaneLog(t *testing.T) {
 }
 
 func TestRealOptions(t *testing.T) {
+	t.Parallel()
 	tm := privateTmux(t)
 	dir := t.TempDir()
 	got, err := tm.Open(Window{Name: "a-1", Dir: dir, Command: "sleep 60"})
@@ -154,6 +149,7 @@ func TestRealOptions(t *testing.T) {
 }
 
 func TestRealCrashedCommandKeepsItsScreenAndLog(t *testing.T) {
+	t.Parallel()
 	tm := privateTmux(t)
 	dir := t.TempDir()
 	log := filepath.Join(dir, "pane.log")
@@ -174,6 +170,7 @@ func TestRealCrashedCommandKeepsItsScreenAndLog(t *testing.T) {
 }
 
 func TestRealCommandsAreTypedLiterally(t *testing.T) {
+	t.Parallel()
 	tm := privateTmux(t)
 	dir := t.TempDir()
 	log := filepath.Join(dir, "pane.log")
@@ -192,6 +189,7 @@ func TestRealCommandsAreTypedLiterally(t *testing.T) {
 }
 
 func TestRealDirectoryAndLogPathsWithSpecialCharacters(t *testing.T) {
+	t.Parallel()
 	tm := privateTmux(t)
 	dir := filepath.Join(t.TempDir(), "it's #S {x}")
 	if err := os.Mkdir(dir, 0o755); err != nil {
@@ -208,13 +206,14 @@ func TestRealDirectoryAndLogPathsWithSpecialCharacters(t *testing.T) {
 }
 
 func TestRealKeepAwakeRunsCaffeinateOnThePanePid(t *testing.T) {
+	t.Parallel()
 	tm := privateTmux(t)
 	dir := t.TempDir()
 	// A stand-in that records what it was started with. Never the real one.
 	record := filepath.Join(dir, "awake.txt")
 	fakeBin := filepath.Join(dir, "fake caffeinate")
 	script := "#!/bin/sh\necho \"$@\" > '" + record + "'\n"
-	if err := os.WriteFile(fakeBin, []byte(script), 0o755); err != nil {
+	if err := writeExec(fakeBin, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	tm.Awake = fakeBin
@@ -233,10 +232,11 @@ func TestRealKeepAwakeRunsCaffeinateOnThePanePid(t *testing.T) {
 // the pane swallows keystrokes. run-shell without -b waits until tmux has
 // handled the job's result, so no waiting is needed.
 func TestRealFailingKeepAwakeLeavesThePaneUsable(t *testing.T) {
+	t.Parallel()
 	tm := privateTmux(t)
 	dir := t.TempDir()
 	failing := filepath.Join(dir, "failing")
-	if err := os.WriteFile(failing, []byte("#!/bin/sh\necho oops >&2\nexit 1\n"), 0o755); err != nil {
+	if err := writeExec(failing, []byte("#!/bin/sh\necho oops >&2\nexit 1\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	quiet, err := tm.Open(Window{Name: "awake-2", Dir: dir, Command: "sleep 60"})
@@ -265,6 +265,7 @@ func TestRealFailingKeepAwakeLeavesThePaneUsable(t *testing.T) {
 // history-limit is a session option set after the first pane exists, so the
 // first window of a fresh session is the one to check.
 func TestRealFirstWindowKeepsTheLongScrollback(t *testing.T) {
+	t.Parallel()
 	tm := privateTmux(t)
 	dir := t.TempDir()
 	log := filepath.Join(dir, "pane.log")

@@ -26,6 +26,8 @@ const usage = `usage: ./dev <verb>
   test                         run every required lane in parallel, no fail-fast
   test <lane>...               run the named lanes
   test for <path>...           run the required lanes those paths trigger
+  test for --diff [<base>]     run the required lanes, on the packages, the change since base reaches
+    [--only|--except <lane>,...]   only, or all but, those lanes (docs/change-gates.md)
   test --except <lane>...      run every required lane but the named ones
   test --list                  print the lane registry (scripts/lanes.tsv)
   worktree create <branch>     worktree on a new branch from the remote's default branch, or on an existing local one
@@ -43,9 +45,11 @@ type Tool struct {
 	Self      string // path of the running dev binary, used for "dev" lane commands
 	GoVersion string
 	Run       repo.Runner
+	RunTest   repo.MeasuredRunner
 	Attach    func(dir, name string, args ...string) int // runs with the terminal attached
 	LookPath  func(string) (string, error)
 	Fetch     func(url string) ([]byte, error)
+	LookupEnv func(string) (string, bool) // reads the environment for checks
 	Stdout    io.Writer
 	Stderr    io.Writer
 	Timings   timings.Config // where and how test runs are timed; Dir is the host's history
@@ -65,7 +69,7 @@ func Main(args []string) int {
 	}
 	t := Tool{
 		Root: wd, Self: self, GoVersion: runtime.Version(),
-		Run: repo.Exec, Attach: attach, LookPath: exec.LookPath, Fetch: fetch,
+		Run: repo.Exec, RunTest: repo.ExecMeasured, Attach: attach, LookPath: exec.LookPath, Fetch: fetch, LookupEnv: os.LookupEnv,
 		Stdout: os.Stdout, Stderr: os.Stderr,
 	}
 	t.Timings, t.Record = hostTimings(os.Getenv)
@@ -90,7 +94,7 @@ func (t Tool) Main(args []string) int {
 			fmt.Fprintf(t.Stderr, "usage: ./dev check <%s> [flags]\n", checks.Names)
 			return 2
 		}
-		env := checks.Env{Root: t.Root, Run: t.Run, Out: t.Stdout, GoVersion: t.GoVersion}
+		env := checks.Env{Root: t.Root, Run: t.Run, RunTest: t.RunTest, Out: t.Stdout, GoVersion: t.GoVersion, LookupEnv: t.LookupEnv}
 		return checks.Run(env, args[1], args[2:])
 	case "worktree":
 		return t.Worktree(args[1:])
@@ -130,6 +134,8 @@ func (t Tool) Test(args []string) int {
 			fmt.Fprintln(t.Stderr, "dev:", err)
 			return 2
 		}
+	case len(args) > 1 && args[0] == "for" && args[1] == "--diff":
+		return t.testDiff(registry, args[2:])
 	case len(args) > 0 && args[0] == "for":
 		if len(args) == 1 {
 			fmt.Fprintln(t.Stderr, "usage: ./dev test for <path>...")
@@ -150,7 +156,7 @@ func (t Tool) Test(args []string) int {
 			return 2
 		}
 	}
-	return t.runTimed(selected, set)
+	return t.runTimed(selected, set, nil)
 }
 
 func attach(dir, name string, args ...string) int {

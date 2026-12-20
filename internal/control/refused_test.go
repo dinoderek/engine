@@ -38,6 +38,7 @@ func refuse(t *testing.T, s Service, r Refusal) Attempt {
 // time, the count and the latest reason and cause. A transient one leaves the
 // attempt dispatching and posts nothing.
 func TestARefusalRecordsItsFirstTimeCountAndLatestReason(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	task, at := dispatching(t, s)
 	first := s.now()
@@ -63,6 +64,7 @@ func TestARefusalRecordsItsFirstTimeCountAndLatestReason(t *testing.T) {
 // the task to todo and posts one update, in one write; the attempt keeps its
 // host and harness, which placement then avoids.
 func TestAConfigRefusalEndsTheAttemptAndReturnsTheTaskToTodo(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	task, at, credential := dispatchingWith(t, s)
 	before, err := s.Store.snapshot()
@@ -98,6 +100,7 @@ func TestAConfigRefusalEndsTheAttemptAndReturnsTheTaskToTodo(t *testing.T) {
 // A refusal recorded against a moved version, or against an attempt that is
 // no longer its task's dispatching one, writes nothing.
 func TestARefusalOnAStaleDispatchWritesNothing(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	task, at := dispatching(t, s)
 	before, err := s.Store.snapshot()
@@ -130,6 +133,7 @@ func TestARefusalOnAStaleDispatchWritesNothing(t *testing.T) {
 // A refused end opened no window: the task's next attempt dying unclaimed is
 // its first early death, not its second, and no claimed death is counted.
 func TestARefusedEndIsNeitherADeathNorAStrike(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	task, at := dispatching(t, s)
 	refused := refuse(t, s, Refusal{Attempt: at.ID, Version: task.Version, Reason: "missing binary", Cause: "config", End: true})
@@ -154,6 +158,7 @@ func TestARefusedEndIsNeitherADeathNorAStrike(t *testing.T) {
 // A planner's launch is retried on the plan's harness, whatever the cause:
 // its refusal is recorded and nothing ends.
 func TestAPlannersConfigRefusalIsOnlyRecorded(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	_, plan := repoPlan(t, s)
 	plan = approve(t, s, plan)
@@ -172,6 +177,7 @@ func TestAPlannersConfigRefusalIsOnlyRecorded(t *testing.T) {
 // and the rule that picked it. Only a claim takes a rule, and only a known
 // one.
 func TestTheDispatchUpdateNamesHostHarnessAndRule(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo, plan := repoPlan(t, s)
 	task := newTask(t, s, repo.ID, plan.ID)
@@ -209,6 +215,7 @@ func inbox(t *testing.T, s Service, item string) []string {
 // host, harness and reason refuse the task; a repeat of the same refusal on
 // a later attempt is recorded but not sent again, and a new reason is.
 func TestAConfigRefusalTellsTheOperatorOncePerPairAndReason(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	task, at := dispatching(t, s)
 	refuse(t, s, Refusal{Attempt: at.ID, Version: task.Version, Reason: "host devbox does not run claude", Cause: "config", End: true})
@@ -231,6 +238,7 @@ func TestAConfigRefusalTellsTheOperatorOncePerPairAndReason(t *testing.T) {
 // A refused resume of a task in the merge queue keeps it in review, and its
 // place; it is dispatched again.
 func TestAConfigRefusalOfAQueuedResumeKeepsItInReview(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	task, worker, at := running(t, s)
 	call(t, s, worker, Request{Op: "state", ID: task.ID, Version: 2, State: "in-review", Item: Item{PR: good().PR}})

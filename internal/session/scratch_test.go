@@ -10,6 +10,7 @@ import (
 // A scratch worktree checks out origin's default head, detached, replaces a
 // leftover, and leaves no worktree record once removed.
 func TestScratchWorktreeOfTheDefaultHead(t *testing.T) {
+	t.Parallel()
 	remote := newRemote(t, "main")
 	remote.commit(t, "main", "a.txt", "a", 0o644)
 	second := remote.commit(t, "main", "dev", "#!/bin/sh\n", 0o755)
@@ -56,6 +57,7 @@ func TestScratchWorktreeOfTheDefaultHead(t *testing.T) {
 }
 
 func TestOriginNeedsAClone(t *testing.T) {
+	t.Parallel()
 	r := Repos{Run: realGit, Home: t.TempDir()}
 	if _, err := r.Origin(mustRepo(t, "o/r")); err == nil || !strings.Contains(err.Error(), "no clone of o/r") {
 		t.Errorf("got %v", err)

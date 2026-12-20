@@ -3,6 +3,7 @@ package control
 import "testing"
 
 func TestWorkerReadScopeIncludesDependenciesAndExcludesOtherInboxes(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo, plan := repoPlan(t, s)
 	upstream := newTask(t, s, repo.ID, plan.ID)
@@ -35,6 +36,7 @@ func TestWorkerReadScopeIncludesDependenciesAndExcludesOtherInboxes(t *testing.T
 }
 
 func TestStoppedCoordinationCannotReserveNewAttempt(t *testing.T) {
+	t.Parallel()
 	s := service(t)
 	repo, plan := repoPlan(t, s)
 	task := newTask(t, s, repo.ID, plan.ID)

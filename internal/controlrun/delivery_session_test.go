@@ -29,6 +29,7 @@ func windowOf(task control.Item) string { return "demo-" + strings.TrimPrefix(ta
 // A task the operator moved to another host integrates there: the call goes
 // to its current host, whose clone fetches the candidate from origin.
 func TestAMovedExecutorsIntegrationRunsOnItsNewHost(t *testing.T) {
+	t.Parallel()
 	d := newDelivery(t, false)
 	d.started()
 	mac := &host{status: hostops.Status{FreeSlots: 1, FreeHeavySlots: 1}, launches: map[string]hostops.ControlRequest{}}
@@ -61,6 +62,7 @@ func TestAMovedExecutorsIntegrationRunsOnItsNewHost(t *testing.T) {
 // An integrated task's session gets its cleanup turn, then is released as a
 // stopped one is: its worktree and branch stay for the plan's delivery.
 func TestAnIntegratedSessionIsReleasedKeepingItsBranch(t *testing.T) {
+	t.Parallel()
 	d := newDelivery(t, false)
 	d.started()
 	d.c.Wake = func(reconcile.Session, string) error { return nil }
@@ -85,6 +87,7 @@ func TestAnIntegratedSessionIsReleasedKeepingItsBranch(t *testing.T) {
 // only when a slot is free, and its turn's clock starts then, as a merge
 // turn's does.
 func TestAnIntegrateTurnWakeWaitsForCapacity(t *testing.T) {
+	t.Parallel()
 	d := newDelivery(t, false)
 	d.started()
 	wakes := map[string]int{}
@@ -124,6 +127,7 @@ func (o outdated) ControlSpawn(r hostops.ControlRequest) (hostops.Spawned, error
 // dispatch ends refused and its task waits for another host, never an
 // unknown launch held reserved.
 func TestAnOlderHostsRefusalOfATaskBaseIsItsSetups(t *testing.T) {
+	t.Parallel()
 	d := newDelivery(t, false)
 	d.c.Client = func(hosts.Host) remote.Client { return outdated{d.g} }
 	pass(t, d.c)

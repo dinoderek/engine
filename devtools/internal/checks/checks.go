@@ -17,10 +17,13 @@ import (
 
 // Env is what a check needs from its surroundings.
 type Env struct {
-	Root      string      // repository root
-	Run       repo.Runner // runs git and go
+	Root      string              // repository root
+	Run       repo.Runner         // runs git and go
+	RunTest   repo.MeasuredRunner // runs go test and measures CPU time
 	Out       io.Writer
 	GoVersion string // toolchain running the check, e.g. "go1.27.2"
+	// LookupEnv reads the environment; nil reads it as empty.
+	LookupEnv func(string) (string, bool)
 }
 
 // Names lists the checks for usage messages.

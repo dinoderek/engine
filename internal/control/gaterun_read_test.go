@@ -73,6 +73,7 @@ func TestEveryGateAccessorIsAnIndexedQuery(t *testing.T) {
 		"GateRunsStartedAt": {func() { tx.GateRunsStartedAt("r1", at) }, "gate_runs_started"},
 		"GateRecordOf":      {func() { tx.GateRecordOf("r1", "x") }, "gate_rows_run"},
 		"GateTotalsOf":      {func() { tx.GateTotalsOf("r1", []string{"x", "y"}) }, "gate_rows_run"},
+		"GatePackagesOf":    {func() { tx.GatePackagesOf("r1", []string{"x", "y"}) }, "gate_rows_run"},
 	} {
 		e.plans = nil
 		c.read()

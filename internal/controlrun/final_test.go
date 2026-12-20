@@ -11,6 +11,7 @@ import (
 // A held finalisation turn holds its repository's merge queue: a task's
 // merge waits until the turn ends, then merges.
 func TestAHeldFinalisationTurnHoldsTheRepositorysMerges(t *testing.T) {
+	t.Parallel()
 	c, m, task, _ := requested(t, reply(hostops.CodeMerged, "merged at "+reviewedHead))
 	st, _ := snapshotOf(c.Service.Store)
 	item := st.Items[task.ID]
@@ -45,6 +46,7 @@ func TestAHeldFinalisationTurnHoldsTheRepositorysMerges(t *testing.T) {
 
 // A grant or release of the turn wakes the task's executor.
 func TestFinalisationTurnUpdatesWakeTheExecutor(t *testing.T) {
+	t.Parallel()
 	c, _, _, _, task := setup(t)
 	coordinator := control.Actor{Name: "coordinator", Role: "coordinator"}
 	for _, kind := range []string{control.KindFinalTurn, control.KindFinalReleased} {
@@ -60,6 +62,7 @@ func TestFinalisationTurnUpdatesWakeTheExecutor(t *testing.T) {
 
 // A pass with no plan coordinated still releases a lapsed turn.
 func TestAPassWithNothingCoordinatedSweepsTheTurns(t *testing.T) {
+	t.Parallel()
 	c, _, _, plan, task := setup(t)
 	mutate(t, c.Service.Store, func(tx *control.Tx) error {
 		repo, _ := tx.Item(task.Repo)

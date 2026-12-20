@@ -41,6 +41,7 @@ func fakeHookEnv(t *testing.T, f *harnesstest.Fake, in string, vars map[string]s
 // whether its hooks find their run, its policy and denial, and what it does
 // once a state is recorded.
 func TestCoreHooksRunOnTheNamedAdapter(t *testing.T) {
+	t.Parallel()
 	f := &harnesstest.Fake{Called: "fake", Finds: true, Detach: harness.TurnStopped}
 	var started [][]string
 	env, _, errs, _, runDir := fakeHookEnv(t, f, `{"kind":"turn-stopped","name":"Halt","session_id":"s1","cwd":"@worktree"}`, nil)
@@ -73,6 +74,7 @@ func TestCoreHooksRunOnTheNamedAdapter(t *testing.T) {
 // An adapter whose hooks do not find their run never takes one by cwd, and
 // one whose policy leaves requests to review writes no denial.
 func TestCoreHooksKeepToTheAdaptersAnswers(t *testing.T) {
+	t.Parallel()
 	f := &harnesstest.Fake{Called: "fake", Policy: harness.LeaveToReview}
 	env, out, errs, _, runDir := fakeHookEnv(t, f, `{"kind":"permission-requested","name":"Ask","cwd":"@worktree"}`,
 		map[string]string{session.UnattendedVar: "1"})
@@ -97,6 +99,7 @@ func TestCoreHooksKeepToTheAdaptersAnswers(t *testing.T) {
 // An adapter's own entry gets the arguments after the harness and the run
 // directory the launch exported; its error fails open, named for the entry.
 func TestAdapterEntriesGetTheirArguments(t *testing.T) {
+	t.Parallel()
 	var got harness.Call
 	f := &harnesstest.Fake{Called: "fake", Own: map[string]harness.Entry{
 		"ping": func(c harness.Call) error { got = c; _, err := c.Out.Write([]byte("pong\n")); return err },

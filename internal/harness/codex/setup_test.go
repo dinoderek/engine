@@ -18,6 +18,7 @@ const (
 // apps cannot see is reported not connected, with why, one whose log cannot
 // be read is unknown, and setup stays done either way.
 func TestCodexDaemonReportsItsConnection(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name, etime, log string
 		logFail          bool
@@ -45,6 +46,7 @@ func TestCodexDaemonReportsItsConnection(t *testing.T) {
 }
 
 func TestCodexStepsOnASettledHost(t *testing.T) {
+	t.Parallel()
 	r := newCodexRig(t, settledCodex(boxHome))
 	if !mustRun(t, r) {
 		t.Fatalf("items left open:\n%s", r.out.String())
@@ -64,6 +66,7 @@ func TestCodexStepsOnASettledHost(t *testing.T) {
 }
 
 func TestCodexSetsUpAFreshHostAndStaysSafeToRerun(t *testing.T) {
+	t.Parallel()
 	c := freshCodex(boxHome)
 	r := newCodexRig(t, c)
 	if !mustRun(t, r) {
@@ -110,6 +113,7 @@ func lastWith(cmds []string, sub string) string {
 }
 
 func TestACodexStepThatFailsStaysOpen(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name, step, detail, command string
 		break_                      func(c *codexState)
@@ -163,6 +167,7 @@ func TestACodexStepThatFailsStaysOpen(t *testing.T) {
 }
 
 func TestWithoutTheBinaryTheOtherCodexStepsWait(t *testing.T) {
+	t.Parallel()
 	codex := settledCodex(boxHome)
 	codex.bin = ""
 	r := newCodexRig(t, codex)
@@ -179,6 +184,7 @@ func TestWithoutTheBinaryTheOtherCodexStepsWait(t *testing.T) {
 }
 
 func TestBadHomeOrBinConfigStopsTheCodexSteps(t *testing.T) {
+	t.Parallel()
 	codex := settledCodex("")
 	r := newCodexRig(t, codex)
 	mustRun(t, r)
@@ -195,6 +201,7 @@ func TestBadHomeOrBinConfigStopsTheCodexSteps(t *testing.T) {
 }
 
 func TestCodexSetupKeepsWhatIsAlreadyRight(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name   string
 		break_ func(c *codexState)
@@ -219,6 +226,7 @@ func TestCodexSetupKeepsWhatIsAlreadyRight(t *testing.T) {
 }
 
 func TestAStartThatExitsOnAnErroredConnectionStillStartedTheDaemon(t *testing.T) {
+	t.Parallel()
 	codex := settledCodex(boxHome)
 	codex.daemonUp, codex.rcOn, codex.startExit1 = false, false, true
 	r := newCodexRig(t, codex)
@@ -228,6 +236,7 @@ func TestAStartThatExitsOnAnErroredConnectionStillStartedTheDaemon(t *testing.T)
 }
 
 func TestCodexReportsTheOperatorsOwnState(t *testing.T) {
+	t.Parallel()
 	codex := settledCodex(boxHome)
 	codex.operatorRC = harness.Result{ErrOut: "\x1b[2m2026-10-26T10:01:27Z\x1b[0m \x1b[31mERROR\x1b[0m Codex is ignoring 1 unrecognized configuration setting.\n" +
 		"  user (/home/dev/.codex/config.toml): `features.rcmp_client` is ignored.\n" +
@@ -243,6 +252,7 @@ func TestCodexReportsTheOperatorsOwnState(t *testing.T) {
 }
 
 func TestWithoutAnOperatorDaemonNothingIsRead(t *testing.T) {
+	t.Parallel()
 	codex := settledCodex(boxHome)
 	codex.operatorDaemon = false
 	r := newCodexRig(t, codex)
@@ -259,6 +269,7 @@ func TestWithoutAnOperatorDaemonNothingIsRead(t *testing.T) {
 // Setup installs the operator's own copy of the plugin, and the only commands
 // it runs there are Codex's plugin commands.
 func TestCodexInstallsAndUpdatesTheOperatorsPlugin(t *testing.T) {
+	t.Parallel()
 	operatorInstall := []string{"operator: plugin marketplace add dinoderek/engine", "operator: plugin marketplace upgrade engine", "operator: plugin add engine@engine"}
 	for _, c := range []struct {
 		name, have, want string
@@ -289,6 +300,7 @@ func TestCodexInstallsAndUpdatesTheOperatorsPlugin(t *testing.T) {
 // Both copies are reported when both change; only Codex's own commands touch
 // ~/.codex.
 func TestCodexInstallsBothCopiesAndTouchesTheOperatorsHomeOnlyThroughCodex(t *testing.T) {
+	t.Parallel()
 	codex := freshCodex(boxHome)
 	codex.userPlugin = ""
 	r := newCodexRig(t, codex)
@@ -307,6 +319,7 @@ func TestCodexInstallsBothCopiesAndTouchesTheOperatorsHomeOnlyThroughCodex(t *te
 }
 
 func TestACodexHostCheckingItselfAlsoActs(t *testing.T) {
+	t.Parallel()
 	codex := freshCodex("/Users/me")
 	codex.plugin = ""
 	r := newCodexRig(t, codex)
@@ -359,6 +372,7 @@ func TestACodexHostCheckingItselfAlsoActs(t *testing.T) {
 // A failed Codex check names Codex's own remedy: the check again, on the
 // host, whose report says what stopped it.
 func TestACodexCheckThatFailsNamesTheCodexRemedy(t *testing.T) {
+	t.Parallel()
 	r := newCodexRig(t, settledCodex(boxHome))
 	detail, command := New(harness.Env{}, Options{}).Setup().CheckFailed(r.tgt)
 	if !strings.Contains(detail, "an unattended Codex session there would stop") || command != "engine start --check --harness codex --host box" {
@@ -373,6 +387,7 @@ func TestACodexCheckThatFailsNamesTheCodexRemedy(t *testing.T) {
 // Codex needs no tool on the PATH: hosts.toml pins its binary. It reads no
 // plugin version for the caller either.
 func TestCodexSetupNeedsNoToolAndReadsNoPlugin(t *testing.T) {
+	t.Parallel()
 	s := New(harness.Env{}, Options{}).Setup()
 	if tools := s.Tools(); len(tools) != 0 {
 		t.Errorf("tools %q", tools)
@@ -382,6 +397,7 @@ func TestCodexSetupNeedsNoToolAndReadsNoPlugin(t *testing.T) {
 	}
 }
 func TestTheDaemonWaitsForTheLoginAndTheHome(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name   string
 		break_ func(*codexState)

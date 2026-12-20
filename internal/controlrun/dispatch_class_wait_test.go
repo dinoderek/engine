@@ -30,6 +30,7 @@ func (r *dispatchRig) asked(t *testing.T, item string) int {
 // watch, is asked about as in legacy, while the first group's task held
 // by the same pair is recovery's.
 func TestALaterPriorityGroupsHeldTaskIsAskedAbout(t *testing.T) {
+	t.Parallel()
 	r := newDispatchRig(t, recovery.Auto)
 	first := priorityTask(t, r.c, control.Item{ID: r.task.Plan, Repo: r.task.Repo}, "P0")
 	r.heldAfter(t, control.RefusedAskAfter+time.Minute)
@@ -44,6 +45,7 @@ func TestALaterPriorityGroupsHeldTaskIsAskedAbout(t *testing.T) {
 // A task resumed after a stop, whose stopped attempt the dispatch trigger
 // leaves to the operator, is asked about as in legacy.
 func TestAResumedTasksHoldIsAskedAbout(t *testing.T) {
+	t.Parallel()
 	r := newDispatchRig(t, recovery.Auto)
 	r.pass(t)
 	if r.current(t).State != "running" {
@@ -63,6 +65,7 @@ func TestAResumedTasksHoldIsAskedAbout(t *testing.T) {
 // A dispatch following the operator's move is never reassigned off the
 // move's host: ended, it would be placed there again.
 func TestAMovedDispatchIsNotReassignedOffItsMove(t *testing.T) {
+	t.Parallel()
 	r := newDispatchRig(t, recovery.Auto)
 	r.pass(t)
 	claim(t, r.c, r.task)

@@ -8,6 +8,7 @@ import (
 )
 
 func TestFindRun(t *testing.T) {
+	t.Parallel()
 	home := t.TempDir()
 	runs := filepath.Join(home, filepath.FromSlash(RunsDir))
 	tree := filepath.Join(home, "trees")
@@ -76,6 +77,7 @@ func TestFindRun(t *testing.T) {
 }
 
 func TestFindRunFollowsSymlinks(t *testing.T) {
+	t.Parallel()
 	home := t.TempDir()
 	real := filepath.Join(home, "real")
 	if err := os.Mkdir(real, 0o755); err != nil {

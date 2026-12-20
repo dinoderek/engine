@@ -27,6 +27,7 @@ func cgroupRunner(cgroup, dir string, err error) func(string, ...string) (string
 }
 
 func TestTmuxUnitReadsTheServersCgroup(t *testing.T) {
+	t.Parallel()
 	tm := &tmuxFake{serverPid: "4242"}
 	d := Deps{Tmux: tm.tmux(), Exec: cgroupRunner("0::/user.slice/user-1000.slice/user@1000.service/app.slice/engine-server.service\n", "", nil)}
 	got, err := d.tmuxUnit("linux", 4242)
@@ -53,6 +54,7 @@ func TestTmuxUnitReadsTheServersCgroup(t *testing.T) {
 }
 
 func TestStatusReportsAServerInsideAUnit(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS != "linux" {
 		t.Skip("reads the server's cgroup on Linux only")
 	}
@@ -71,6 +73,7 @@ func TestStatusReportsAServerInsideAUnit(t *testing.T) {
 }
 
 func TestStatusSaysNothingOfTheServerWhenNoneRuns(t *testing.T) {
+	t.Parallel()
 	h := newHome(t, "mac")
 	tm := &tmuxFake{windows: []string{"@1 %1 0 r-1"}}
 	d := Deps{Tmux: tm.tmux(), Home: h.dir, Exec: func(string, ...string) (string, error) { return "", errors.New("must not run") }}
@@ -81,6 +84,7 @@ func TestStatusSaysNothingOfTheServerWhenNoneRuns(t *testing.T) {
 }
 
 func TestStatusSaysWhenTheServerCannotBeAsked(t *testing.T) {
+	t.Parallel()
 	h := newHome(t, "mac")
 	tm := &tmuxFake{windows: []string{"@1 %1 0 r-1"}, serverPid: "not-a-pid"}
 	got, err := ReadStatus(Deps{Tmux: tm.tmux(), Home: h.dir})
@@ -92,6 +96,7 @@ func TestStatusSaysWhenTheServerCannotBeAsked(t *testing.T) {
 // The real check on this process: cat reads its cgroup, and the unit found
 // is the one the file names.
 func TestRealTmuxUnitReadsAProcessCgroup(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS != "linux" {
 		t.Skip("reads /proc")
 	}

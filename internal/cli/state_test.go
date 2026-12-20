@@ -31,6 +31,7 @@ func runStateHook(in string, vars map[string]string) (int, string) {
 // Every state the hook writes is one the reader accepts, so a status that
 // reads the file never calls a recorded event's state unknown.
 func TestStateHookWritesTheStateFile(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		event string
 		want  string
@@ -59,6 +60,7 @@ func TestStateHookWritesTheStateFile(t *testing.T) {
 	}
 }
 
+// Serial: it changes the working directory, which every test shares.
 func TestStateHookDoesNothingElsewhere(t *testing.T) {
 	dir := t.TempDir()
 	cwd := t.TempDir()
@@ -95,6 +97,7 @@ func TestStateHookDoesNothingElsewhere(t *testing.T) {
 // inherits the Codex run's variables, and must not write its state. The
 // harness the environment names does not count.
 func TestStateHookRecordsOnlyItsOwnHarnessRun(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct {
 		name, flag, run, env string
 		wrote                bool

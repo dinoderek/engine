@@ -23,6 +23,7 @@ import (
 // the same numbers for the same records: a task through three rounds and a
 // task merged with no review.
 func TestTheCLIAndTheDashboardShowTheSameNumbersForTheSameRecords(t *testing.T) {
+	t.Parallel()
 	path, ok := findBrowser()
 	if !ok {
 		t.Skip("no Chromium-family browser is installed")
@@ -66,8 +67,7 @@ func TestTheCLIAndTheDashboardShowTheSameNumbersForTheSameRecords(t *testing.T) 
 	if shown.Rounds != len(rec.Reviews) || shown.Findings != findings || shown.Audits != len(rec.Audits) {
 		t.Errorf("the Reviews tab shows %+v; the CLI %d rounds, %d findings, %d audits", shown, len(rec.Reviews), findings, len(rec.Audits))
 	}
-	tap(b, "#tab-timeline")
-	b.waitFor("the Timeline tab", "document.querySelectorAll('#view-timeline ol').length === 2")
+	tapUntil(b, "#tab-timeline", "the Timeline tab", "document.querySelectorAll('#view-timeline ol').length === 2")
 	var lists []int
 	b.value("[...document.querySelectorAll('#view-timeline ol')].map(l => l.children.length)", &lists)
 	if !reflect.DeepEqual(lists, []int{len(tl.Phases), len(tl.Events)}) {

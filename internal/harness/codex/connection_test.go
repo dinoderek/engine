@@ -10,6 +10,7 @@ import (
 )
 
 func TestParseElapsed(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		in   string
 		want int
@@ -35,6 +36,7 @@ func TestParseElapsed(t *testing.T) {
 }
 
 func TestCodexDisconnected(t *testing.T) {
+	t.Parallel()
 	long := strings.Repeat("é", 200)
 	tests := []struct {
 		name, out, want string
@@ -60,6 +62,7 @@ func TestCodexDisconnected(t *testing.T) {
 // websocket record of the daemon's own process since it started, and ignores
 // other processes, older processes with the same PID, and other targets.
 func TestCodexRemoteSQLAgainstAFixtureLog(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("sqlite3"); err != nil {
 		t.Skip("sqlite3 absent")
 	}

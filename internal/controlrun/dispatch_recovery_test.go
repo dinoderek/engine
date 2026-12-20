@@ -12,6 +12,7 @@ import (
 )
 
 func TestRecoveryKeyTellsErrorsApartByTheirFirstLine(t *testing.T) {
+	t.Parallel()
 	a := recoveryKey("a3", errors.New("ssh: broken pipe\nretry 1"))
 	if b := recoveryKey("a3", errors.New("ssh: broken pipe\nretry 2")); a != b {
 		t.Errorf("the same first line gave %s and %s", a, b)
@@ -47,6 +48,7 @@ func unresolvedNotices(t *testing.T, c *Coordinator, task control.Item) int {
 
 // Each distinct recovery error posts one notice; its repeats post nothing.
 func TestEachDistinctRecoveryErrorPostsOnce(t *testing.T) {
+	t.Parallel()
 	c, h, _, _, task := setup(t)
 	h.unresolved = true
 	for range 3 {
@@ -67,6 +69,7 @@ func TestEachDistinctRecoveryErrorPostsOnce(t *testing.T) {
 // The operator's reconcile ends a dispatch the host never launched, so the
 // task returns to todo and the next pass dispatches a new attempt.
 func TestReconcileEndsADispatchTheHostNeverLaunched(t *testing.T) {
+	t.Parallel()
 	c, h, _, _, task := setup(t)
 	c.Service.Reconcile = c.ConfirmEnded
 	h.unresolved = true
@@ -116,6 +119,7 @@ func TestReconcileEndsADispatchTheHostNeverLaunched(t *testing.T) {
 // A dispatching attempt the host may still be launching, or that it cannot
 // read, is refused with a 409 problem of its own reason.
 func TestReconcileRefusesADispatchTheHostMayHaveLaunched(t *testing.T) {
+	t.Parallel()
 	for name, edit := range map[string]func(*host, string){
 		"a window of its name": func(h *host, _ string) {
 			h.status.Windows = []hostops.Window{{Name: "demo-3", ID: "@4"}}
@@ -155,6 +159,7 @@ func TestReconcileRefusesADispatchTheHostMayHaveLaunched(t *testing.T) {
 // A planner's dispatch keeps retrying each pass; ending it would leave the
 // plan with no planner and nothing to dispatch one again.
 func TestReconcileRefusesAPlannersDispatch(t *testing.T) {
+	t.Parallel()
 	c, h, _, plan, _ := setup(t)
 	st, _ := snapshotOf(c.Service.Store)
 	out, err := c.Service.Dispatch(st.Items[plan.ID], "devbox", "claude", "", "planner")
