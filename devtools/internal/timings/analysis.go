@@ -15,8 +15,9 @@ type Rules struct {
 	LoadLag         float64 // … unless a run ended less than this many seconds before (the 1-minute average lags)
 	MaxLoad         float64 // load per CPU during the run that marks it contended, whatever the history
 	PeakFactor      float64 // a run's peak load above this multiple of the host's usual peak is contended
-	History         int     // quiet runs a baseline is the median of
-	MinHistory      int     // fewer quiet runs than this give no verdict
+	OwnLoad         float64 // seconds: a run this long can raise the 1-minute average by itself
+	History         int     // runs a baseline or the usual peak is the median of
+	MinHistory      int     // fewer of those runs than this give no verdict
 	StragglerFactor float64 // slower than this multiple of the baseline …
 	StragglerMargin float64 // … and by at least this many seconds is a straggler
 	Drift           float64 // a change of this fraction of the baseline, either way, is drift
@@ -27,7 +28,7 @@ type Rules struct {
 
 // Default holds the thresholds ./dev timings uses.
 var Default = Rules{
-	BusyLoad: 0.75, LoadLag: 90, MaxLoad: 2.0, PeakFactor: 1.5, History: 20, MinHistory: 5,
+	BusyLoad: 0.75, LoadLag: 90, MaxLoad: 2.0, PeakFactor: 1.5, OwnLoad: 30, History: 20, MinHistory: 5,
 	StragglerFactor: 2, StragglerMargin: 1, Drift: 0.2, DriftFloor: 2, Spread: 3, SampleGap: 30,
 }
 
@@ -41,7 +42,7 @@ type Run struct {
 	Measures  map[string]float64
 	Samples   []Row
 	Contended string // why the run's timings cannot be trusted; empty when quiet
-	ownPeak   bool   // contended only by its peak over the usual: as far as the samples show, its own load
+	ownPeak   bool   // contended only by its peak over the usual, and long enough for that to be its own load
 }
 
 // Runs groups rows into runs, oldest first, and classifies each as quiet or
@@ -107,7 +108,8 @@ func (r *Run) Quiet() bool { return r.Contended == "" }
 func (r *Run) comparable(o *Run) bool { return r.Lanes == o.Lanes && r.Packages == o.Packages }
 
 // contention says why runs[i] is contended, from its own samples and the
-// runs before it, and whether only its peak over the usual one says so.
+// runs before it, and whether only its peak over the usual one says so, in a
+// run long enough to have raised the load itself.
 func contention(runs []*Run, i int, rules Rules) (string, bool) {
 	run := runs[i]
 	for j := 1; j < len(run.Samples); j++ {
@@ -132,13 +134,14 @@ func contention(runs []*Run, i int, rules Rules) (string, bool) {
 		peaks = append(peaks, prior.PeakLoad())
 	}
 	if len(peaks) >= rules.MinHistory && peak >= rules.BusyLoad && peak > rules.PeakFactor*median(peaks) {
-		return fmt.Sprintf("load peaked at %.1f per CPU, %.1f× the usual %.1f", peak, peak/median(peaks), median(peaks)), true
+		why := fmt.Sprintf("load peaked at %.1f per CPU, %.1f× the usual %.1f", peak, peak/median(peaks), median(peaks))
+		return why, run.Seconds >= rules.OwnLoad
 	}
 	return "", false
 }
 
 // peakHistory is up to n passing runs before runs[i] comparable with it,
-// newest first, that are quiet or contended only by their own peak. A
+// newest first, that are quiet or contended only by their own peak (OwnLoad). A
 // lasting rise in the suite's own load is therefore the usual peak once it
 // is most of them.
 func peakHistory(runs []*Run, i, n int) []*Run {

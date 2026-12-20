@@ -194,9 +194,9 @@ func TestABusyStartJustAfterARunIsTheRunsOwnTail(t *testing.T) {
 }
 
 // A lasting rise in the suite's own load reads as contended only until it is
-// most of the history: runs contended by their peak alone count toward the
-// usual peak, and a busy start just after one is its tail. Other contention
-// never does.
+// most of the history: runs long enough to raise the load themselves and
+// contended by their peak alone count toward the usual peak, and a busy start
+// just after one is its tail. Other contention never does.
 func TestARiseInTheSuitesOwnLoadBecomesTheUsualPeak(t *testing.T) {
 	t.Parallel()
 	var serial []Row // quiet runs peaking at 0.5 per CPU
@@ -204,21 +204,25 @@ func TestARiseInTheSuitesOwnLoadBecomesTheUsualPeak(t *testing.T) {
 		serial = append(serial, runRows(n, 10, 1, Row{Baseline: true, Load1: 1}, Row{Load1: 2})...)
 	}
 	// Then the suite peaks at 1.75 per CPU, alone or beside other gates.
-	risen := func(other int) []Row {
+	risen := func(wall float64, other int) []Row {
 		rows := append([]Row(nil), serial...)
 		for n := 5; n < 12; n++ {
-			rows = append(rows, runRows(n, 10, 1, Row{Baseline: true, Load1: 1}, Row{Load1: 7, OtherRuns: other})...)
+			rows = append(rows, runRows(n, wall, 1, Row{Baseline: true, Load1: 1}, Row{Load1: 7, OtherRuns: other})...)
 		}
-		return append(rows, runRows(12, 10, 1, Row{Baseline: true, Load1: 1}, Row{Load1: 7})...)
+		return append(rows, runRows(12, wall, 1, Row{Baseline: true, Load1: 1}, Row{Load1: 7})...)
 	}
-	runs := Runs(risen(0), Default)
+	runs := Runs(risen(40, 0), Default)
 	for i := 5; i <= 12; i++ {
 		if want := i >= 11; runs[i].Quiet() != want {
 			t.Errorf("run %d: quiet %v, want %v (%q)", i, runs[i].Quiet(), want, runs[i].Contended)
 		}
 	}
-	if got := Runs(risen(1), Default)[12].Contended; !strings.Contains(got, "× the usual 0.5") {
-		t.Errorf("after runs beside other gates: Contended = %q", got)
+	// Runs beside other gates, or too short to raise the 1-minute average
+	// themselves, never move it.
+	for name, rows := range map[string][]Row{"beside other gates": risen(40, 1), "short": risen(10, 0)} {
+		if got := Runs(rows, Default)[12].Contended; !strings.Contains(got, "× the usual 0.5") {
+			t.Errorf("after runs %s: Contended = %q", name, got)
+		}
 	}
 	// A busy start 30 s after a run contended only by its own peak is that
 	// run's tail; after one contended by other gates, it is not.
