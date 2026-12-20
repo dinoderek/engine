@@ -179,7 +179,7 @@ func grantNext(tx *Tx, repo Item, now time.Time) Item {
 		next.Granted, next.Deadline = now, now.Add(FinalTurnWait)
 		f.Holder = &next
 		tx.AppendUpdate(coordinatorActor, Request{ID: next.Task, ReplyTo: next.Asked}, KindFinalTurn, fmt.Sprintf(
-			"Granted %s's finalisation turn until %s: the merge queue starts no other merge to its default branch meanwhile, though one already in flight or an outside push can still land and leave your PR behind. Bring %s current with the default branch, run the full gate on its tip and request delivery with engine task merge-ready.",
+			"Granted %s's finalisation turn until %s: the merge queue starts no other merge to its default branch meanwhile, though one already in flight or an outside push can still land and leave your PR behind. Bring %s current with the default branch, validate its tip under the acceptance gate contract and request delivery with engine task merge-ready.",
 			repo.ID, next.Deadline.UTC().Format(time.RFC3339), next.Plan), now)
 	}
 	return putFinal(tx, repo, f)
@@ -360,8 +360,10 @@ func repair(tx *Tx, a Actor, item *Item, now time.Time) {
 // server stores it.
 func attested(in Evidence) (Evidence, error) {
 	ev := in
-	ev.Source, ev.Text, ev.Form = EvidenceWorker, strings.TrimSpace(ev.Text), ""
+	ev.Source, ev.Text, ev.Form, ev.PriorTree = EvidenceWorker, strings.TrimSpace(ev.Text), "", ""
 	switch {
+	case ev.RefreshBase != "":
+		return ev, problem(400, "refresh-base is only for an integration request")
 	case !headRe.MatchString(ev.Head):
 		return ev, problem(400, "the evidence's head must be a full 40-character commit")
 	case len(ev.Runs) == 0 || ev.Started.IsZero() || ev.Ended.Before(ev.Started):

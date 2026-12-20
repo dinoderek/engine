@@ -161,6 +161,10 @@ func TestAnOlderHostIsToldToRunSetup(t *testing.T) {
 	if !errors.As(err, &outdated) || outdated.Op != "integrate" || !strings.Contains(err.Error(), "run: engine setup --host mac") {
 		t.Errorf("an unknown integrate: %v", err)
 	}
+	noRefresh := older(`{` + envelope + `,"error":"engine host integrate: flag provided but not defined: -refresh-base; nothing was changed","refused":true}`)
+	if _, err := Integrate(noRefresh, hostops.IntegrateRequest{Form: hostops.FormRefresh}); !errors.As(err, &outdated) || outdated.Feature != "focused acceptance refresh" {
+		t.Errorf("an older host's focused refresh: %v", err)
+	}
 	unknown = older(`{` + envelope + `,"error":"unknown op \"plan-branch\"; nothing was changed","refused":true}`)
 	if _, err := PlanBranch(unknown, hostops.PlanBranchRequest{}); !errors.As(err, &outdated) || outdated.Op != "plan-branch" {
 		t.Errorf("an unknown plan-branch: %v", err)

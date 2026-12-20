@@ -73,7 +73,7 @@ var waitPhrases = map[string]string{
 	control.WaitUncreatedBranch: "Branch not created yet", control.WaitMissingBranch: "Branch missing from origin",
 	control.WaitMovedBranch: "Branch moved outside engine", control.WaitIntegration: "In the integration queue",
 	control.WaitRefresh: "Refreshing on a new tip", control.WaitFinalTurn: "Finalisation turn held by",
-	control.WaitFullGate: "Awaiting the full gate", control.WaitMerge: "Awaiting merge", control.WaitConsumers: "Awaited by",
+	control.WaitFullGate: "Awaiting acceptance validation", control.WaitMerge: "Awaiting merge", control.WaitConsumers: "Awaited by",
 }
 
 // deliveryWords reports whether a row's state names how far a task landed

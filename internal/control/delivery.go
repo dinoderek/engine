@@ -18,8 +18,10 @@ const (
 type GateContract struct {
 	// Focused is the command a task runs on its candidate.
 	Focused string `json:"focused"`
-	// Full is the command the final candidate runs, unnarrowed.
+	// Full is the unnarrowed acceptance command.
 	Full string `json:"full"`
+	// FullRefresh requires the full command even for a clean acceptance sync.
+	FullRefresh bool `json:"full_refresh,omitempty"`
 	// Checks are the PR check names the final merge requires.
 	Checks []string `json:"checks,omitempty"`
 }
@@ -218,7 +220,7 @@ func validGates(g *GateContract) (*GateContract, error) {
 	if g == nil {
 		return nil, problem(400, "a gate contract needs a focused and a full command")
 	}
-	out := GateContract{Focused: strings.TrimSpace(g.Focused), Full: strings.TrimSpace(g.Full)}
+	out := GateContract{Focused: strings.TrimSpace(g.Focused), Full: strings.TrimSpace(g.Full), FullRefresh: g.FullRefresh}
 	if !oneLine(out.Focused, 1000) || !oneLine(out.Full, 1000) {
 		return nil, problem(400, "a gate contract needs a focused and a full command, each one line of at most 1000 characters")
 	}
@@ -245,7 +247,11 @@ func deliveryText(i Item) string {
 }
 
 func gatesText(g *GateContract) string {
-	return "gates: focused `" + g.Focused + "`, full `" + g.Full + "`, checks: " + cmp.Or(strings.Join(g.Checks, ", "), "none")
+	text := "gates: focused `" + g.Focused + "`, full `" + g.Full + "`, checks: " + cmp.Or(strings.Join(g.Checks, ", "), "none")
+	if g.FullRefresh {
+		text += ", acceptance refresh: full"
+	}
+	return text
 }
 
 // acceptanceGuard refuses a plan in plan delivery whose tasks lack one

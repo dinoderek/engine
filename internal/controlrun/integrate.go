@@ -115,7 +115,7 @@ func (c *Coordinator) readBranch(b planBranch, local hosts.Host) (bool, error) {
 	}
 	switch {
 	case in.Call != nil:
-		return c.settleCall(b, *in.Call, got)
+		return c.settleCall(b, *in.Call, got, local)
 	case in.Base == "":
 		return c.startCreation(b, got, local)
 	}
@@ -125,10 +125,13 @@ func (c *Coordinator) readBranch(b planBranch, local hosts.Host) (bool, error) {
 // settleCall settles an integrate call whose reply was lost, by where the
 // branch is: at the call's head it was integrated, at its expected tip it
 // did nothing, and anywhere else, or gone, holds the plan.
-func (c *Coordinator) settleCall(b planBranch, call control.BranchCall, got hostops.Branched) (bool, error) {
+func (c *Coordinator) settleCall(b planBranch, call control.BranchCall, got hostops.Branched, local hosts.Host) (bool, error) {
 	in := b.v.Integration
 	switch {
 	case got.Code == hostops.BranchPresent && got.Tip == call.Head:
+		if call.Form == control.FormRefresh {
+			return c.verifySettledRefresh(b, call, local)
+		}
 		err := c.Service.RecordIntegrated(call.Task, call.Request, call.ExpectedTip,
 			"after a call whose outcome was unknown, origin's "+in.Branch+" was found at the head")
 		return err == nil, err
@@ -143,6 +146,42 @@ func (c *Coordinator) settleCall(b planBranch, call control.BranchCall, got host
 		return false, c.Service.RecordBranchMissing(b.v.Plan, "After an integrate call whose outcome was unknown, "+got.Reason+".")
 	}
 	return false, c.Service.RecordBranchMoved(b.v.Plan, got.Tip, "After an integrate call whose outcome was unknown, "+got.Reason+".")
+}
+
+// verifySettledRefresh checks the landed tree after a lost reply without
+// attempting another push if origin moved between reads.
+func (c *Coordinator) verifySettledRefresh(b planBranch, call control.BranchCall, local hosts.Host) (bool, error) {
+	var ev *control.Evidence
+	if err := read(c.Service.Store, func(tx *control.Tx) error {
+		u, _ := tx.Update(call.Request)
+		ev = u.Evidence
+		return nil
+	}); err != nil {
+		return false, err
+	}
+	if ev == nil || ev.Form != control.FormRefresh {
+		return false, c.Service.RecordBranchMoved(b.v.Plan, call.Head, "The focused refresh has no recorded gate evidence.")
+	}
+	request := b.integrationRequest(*ev)
+	request.VerifyOnly = true
+	got, err := remote.Integrate(c.Client(local), request)
+	if err != nil {
+		return false, c.hostFailed(b.v.Plan, local.Name, "verify refresh", err)
+	}
+	if got.Code == hostops.IntegrateStale && got.Tip == call.ExpectedTip {
+		return true, c.Service.ClearBranchCall(b.v.Plan, call)
+	}
+	err = c.answerIntegrate(b.v.Plan, call, got)
+	return err == nil && got.Code == hostops.IntegrateAlready, err
+}
+
+func (b planBranch) integrationRequest(ev control.Evidence) hostops.IntegrateRequest {
+	r := hostops.IntegrateRequest{Repo: b.repo, Remote: b.remote, Branch: b.v.Integration.Branch, ExpectedTip: ev.Base, Head: ev.Head, Form: ev.Form}
+	if ev.Form == control.FormRefresh {
+		r.Form, r.RefreshBase = hostops.FormRefresh, ev.RefreshBase
+		r.Tree, r.PriorTree = ev.Tree, ev.PriorTree
+	}
+	return r
 }
 
 // startCreation records a creation from the default branch's commit the
@@ -238,12 +277,13 @@ func (c *Coordinator) integrateHead(b planBranch, q reconcile.QueueItem, cfg *ho
 	if err := c.Service.RecordBranchCall(b.v.Plan, call); err != nil {
 		return err
 	}
-	got, err := remote.Integrate(c.Client(host), hostops.IntegrateRequest{Repo: b.repo, Remote: b.remote, Branch: in.Branch,
-		ExpectedTip: in.Tip, Head: ev.Head, Form: ev.Form})
+	got, err := remote.Integrate(c.Client(host), b.integrationRequest(*ev))
 	var refused *hostops.RefusedError
 	var outdated *remote.OutdatedError
 	var unreachable *remote.UnreachableError
 	switch {
+	case errors.As(err, &outdated) && ev.Form == control.FormRefresh:
+		return c.Service.RecordIntegrateRefused(q.Task, q.Request.ID, outdated.Error()+". Run the full gate if the host cannot be updated")
 	case errors.As(err, &outdated), errors.As(err, &refused):
 		// The host changed nothing: its setup is the operator's to fix.
 		if err := c.hostFailed(b.v.Plan, host.Name, "integrate", err); err != nil {

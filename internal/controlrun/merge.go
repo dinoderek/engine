@@ -187,7 +187,7 @@ func (c *Coordinator) queueView(repo string) (reconcile.QueueView, error) {
 			if plan := control.Root(tx, item); control.EffectiveDelivery(plan) == control.DeliveryPlan {
 				// Only the request standing on the turn its task holds is
 				// a final request the queue merges, and only bound.
-				q.Bind = bindFinal(plan, holder, e)
+				q.Bind = bindFinal(plan, holder, e, q.Request.Evidence)
 				q.Unbound = q.Bind == nil
 				// A final request is refused at its bounds, as its turn,
 				// held meanwhile, pauses everyone else's merges.
@@ -203,11 +203,14 @@ func (c *Coordinator) queueView(repo string) (reconcile.QueueView, error) {
 // bindFinal is the host's binding of plan's final PR for e, while e is the
 // final request standing on holder's turn: the plan's branch, its recorded
 // tip and its gate contract's checks.
-func bindFinal(plan control.Item, holder *control.FinalTurn, e control.QueueEntry) *hostops.PlanMerge {
+func bindFinal(plan control.Item, holder *control.FinalTurn, e control.QueueEntry, ev *control.Evidence) *hostops.PlanMerge {
 	if holder == nil || holder.Task != e.Task || holder.Request != e.Request || plan.Integration == nil {
 		return nil
 	}
 	b := &hostops.PlanMerge{Branch: plan.Integration.Branch, Tip: plan.Integration.Tip}
+	if ev != nil && ev.Scope == control.ScopeFocused {
+		b.Base, b.Tree = ev.Base, ev.Tree
+	}
 	if plan.Gates != nil {
 		b.Checks = slices.Clone(plan.Gates.Checks)
 	}

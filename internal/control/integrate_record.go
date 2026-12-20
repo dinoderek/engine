@@ -287,10 +287,11 @@ func (s Service) RecordIntegrated(task string, request int, expectedTip, note st
 		settleIntegrated(tx, item, plan, TaskIntegration{Commit: req.Evidence.Head, Base: expectedTip, Request: request})
 		now := s.now()
 		u := tx.AppendUpdate(coordinatorActor, Request{ID: task, ReplyTo: request}, KindIntegrated, text, now)
-		u.Evidence = &Evidence{Source: EvidenceMachine, Base: expectedTip, Head: req.Evidence.Head, Form: req.Evidence.Form, Text: note}
+		u.Evidence = &Evidence{Source: EvidenceMachine, Base: expectedTip, Head: req.Evidence.Head, Form: req.Evidence.Form,
+			RefreshBase: req.Evidence.RefreshBase, Text: note}
 		tx.PutUpdate(u)
 		tx.scheduleReviewAudit(ReviewAudit{Task: task, Request: request, At: now, Outcome: AuditIntegrated,
-			Base: expectedTip, Sync: req.Evidence.Form == FormSync, ValidatedHead: req.Evidence.Head, DeliveredHead: req.Evidence.Head, LandedCommit: req.Evidence.Head})
+			Base: expectedTip, Sync: req.Evidence.sync(), ValidatedHead: req.Evidence.Head, DeliveredHead: req.Evidence.Head, LandedCommit: req.Evidence.Head})
 		if !current {
 			tx.AppendMessage(coordinatorActor, Request{ID: task, ReplyTo: request, Recipient: "operator"}, "say", NoticeOf(NoticeGeneric,
 				fmt.Sprintf("%s integrated %s while its queue entry was changing; the task is done.", task, req.Evidence.Head),
@@ -375,13 +376,18 @@ func turn(tx *Tx, e QueueEntry, plan Item, now time.Time) {
 	tx.PutQueueEntry(e)
 	acceptance, _ := planAcceptance(tx, plan)
 	in := plan.Integration
+	gate := "the " + RequiredScope(plan, e.Task == acceptance) + " gate"
 	rebuild := fmt.Sprintf("Rebuild your change as one commit whose sole parent is %s and check it with engine revalidate <reviewed-sha> %s", in.Tip, in.Tip)
-	if req := tx.update(e.Request); req.Evidence != nil && req.Evidence.Form == FormSync {
+	if req := tx.update(e.Request); req.Evidence != nil && req.Evidence.sync() {
 		rebuild = fmt.Sprintf("Make your sync again as a merge whose first parent is %s and whose second is on the default branch, and review it afresh", in.Tip)
+		a := acceptanceGate{item: tx.item(e.Task), plan: plan}
+		if a.allowsFocused() && a.gateOn(tx, in.Tip, "") != nil {
+			gate = "the focused gate for an eligible clean sync, otherwise the full gate"
+		}
 	}
 	tx.AppendUpdate(coordinatorActor, Request{ID: e.Task, ReplyTo: e.Request}, KindIntegrateTurn, fmt.Sprintf(
-		"%s moved to %s. %s, then request integration again with --base %s, on at least the %s gate.",
-		in.Branch, in.Tip, rebuild, in.Tip, RequiredScope(plan, e.Task == acceptance)), now)
+		"%s moved to %s. %s, then request integration again with --base %s and evidence from %s.",
+		in.Branch, in.Tip, rebuild, in.Tip, gate), now)
 }
 
 // RecordIntegrateRefused ends task's request with the host's reason, which

@@ -40,7 +40,7 @@ type PlanDelivery struct {
 
 // finalRequest records a plan's final request: the merge-ready of its
 // acceptance task, which holds its repository's turn, for the plan's PR at
-// the plan's recorded tip, with the full gate's evidence on that head and
+// the plan's recorded tip, with passing gate evidence on that head and
 // the expected base as the evidence's base. An unchanged repeat returns the
 // request it repeats.
 func (s Service) finalRequest(tx *Tx, a Actor, r Request, item, plan Item) (Response, error) {
@@ -48,7 +48,7 @@ func (s Service) finalRequest(tx *Tx, a Actor, r Request, item, plan Item) (Resp
 	if err := finalReady(tx, a, item, plan, m); err != nil {
 		return Response{}, err
 	}
-	ev, err := finalEvidence(r.Evidence, m)
+	ev, err := finalEvidence(tx, r.Evidence, m, acceptanceGate{item: item, plan: plan})
 	if err != nil {
 		return Response{}, err
 	}
@@ -56,12 +56,12 @@ func (s Service) finalRequest(tx *Tx, a Actor, r Request, item, plan Item) (Resp
 	f := Final(repo)
 	h := *f.Holder
 	e, queued := tx.QueueEntry(item.ID)
-	if prior := tx.update(h.Request); h.Request != 0 && prior.Merge != nil && prior.Evidence != nil &&
+	if prior := tx.update(h.Request); queued && e.Phase != QueueRefresh && h.Request != 0 && prior.Merge != nil && prior.Evidence != nil &&
 		*prior.Merge == m && fingerprint(*prior.Evidence) == fingerprint(ev) {
 		return Response{Updates: []Update{prior}, Item: &repo, Queue: []QueueEntry{e}}, nil
 	}
 	u := tx.AppendUpdate(a, Request{ID: item.ID, ReplyTo: h.Asked}, "merge-request", fmt.Sprintf(
-		"Ready to deliver %s at %s onto %s (%s, full gate); review %s.", m.PR, m.Head, ev.Base, m.Method, m.Verdict), s.now())
+		"Ready to deliver %s at %s onto %s (%s, %s gate); review %s.", m.PR, m.Head, ev.Base, m.Method, ev.Scope, m.Verdict), s.now())
 	u.Merge, u.Evidence = &m, &ev
 	tx.PutUpdate(u)
 	h.Request = u.ID
@@ -107,21 +107,34 @@ func finalReady(tx *Tx, a Actor, item, plan Item, m MergeRequest) error {
 }
 
 // finalEvidence is a final request's evidence, as the server stores it: a
-// passing full gate and the APPROVED review of the request's own head, on
-// the expected base.
-func finalEvidence(in *Evidence, m MergeRequest) (Evidence, error) {
+// passing gate and the APPROVED review of the request's own head, on the
+// expected base. A focused run must match the recorded acceptance sync.
+func finalEvidence(tx *Tx, in *Evidence, m MergeRequest, acceptance acceptanceGate) (Evidence, error) {
 	if in == nil {
-		return Evidence{}, problem(400, "a plan's final request needs the full gate's evidence: --base, --tree, --scope full, --ran, --started, --ended and --evidence")
+		return Evidence{}, problem(400, "a plan's final request needs gate evidence: --base, --tree, --scope, --ran, --started, --ended and --evidence")
 	}
 	if in.Head != m.Head {
 		return Evidence{}, problem(409, "the gate and review are of %s, not the head %s: an outdated review is never admitted", in.Head, m.Head)
 	}
-	if in.Scope != ScopeFull {
-		return Evidence{}, problem(409, "a plan's final request needs the full gate, not %q", in.Scope)
+	if in.RefreshBase != "" {
+		return Evidence{}, problem(400, "refresh-base is only for an integration request")
 	}
 	ev, err := validEvidence(in)
-	ev.Form = ""
-	return ev, err
+	if err != nil {
+		return Evidence{}, err
+	}
+	if ev.Scope == ScopeFocused {
+		if m.Method == "rebase" {
+			return Evidence{}, problem(409, "rebase delivery needs the full gate because its landed base cannot be verified from the merge commit")
+		}
+		sync := acceptance.matchRefresh(tx, ev)
+		if sync == nil {
+			return Evidence{}, problem(409, "a plan's final request needs the full gate or the integrated focused sync's evidence on this head and base")
+		}
+		ev.Started, ev.Ended = sync.Started, sync.Ended
+	}
+	ev.Form, ev.PriorTree = "", ""
+	return ev, nil
 }
 
 // missingAncestry is what plan's recorded tip lacks: an integrated task
@@ -273,7 +286,7 @@ func (s Service) RecordFinalRefused(task string, request int, reason, fix string
 		now := s.now()
 		dropFinalEntry(tx, task, request)
 		if fix == "" {
-			fix = "Repair it, run the full gate and a fresh review, then request the finalisation turn again."
+			fix = "Repair it, validate it under the acceptance gate contract and obtain a fresh review, then request the finalisation turn again."
 		}
 		tx.AppendUpdate(coordinatorActor, Request{ID: task, ReplyTo: request}, MergeRefused, "Not delivered: "+reason+". "+fix, now)
 		if notice.Lead != "" {

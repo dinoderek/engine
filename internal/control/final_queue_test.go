@@ -94,7 +94,7 @@ func TestAFinalRefusalTellsTheOperatorWhenItSaysTo(t *testing.T) {
 	if got := operatorUpdates(t, d); len(got) != 1 || !strings.Contains(got[0].Body, "left the merge queue") {
 		t.Fatalf("operator notices %+v", got)
 	}
-	if got := kinds(t, d.s, d.acc.ID, MergeRefused); len(got) != 1 || !strings.Contains(got[0].Body, "Repair it, run the full gate") {
+	if got := kinds(t, d.s, d.acc.ID, MergeRefused); len(got) != 1 || !strings.Contains(got[0].Body, "validate it under the acceptance gate contract") {
 		t.Fatalf("the refusal %+v", got)
 	}
 	wantStatus(t, d.s.RecordFinalRefused(d.acc.ID, req.ID+100, "x", "", Parts{}), 404)

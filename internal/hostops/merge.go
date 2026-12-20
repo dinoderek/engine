@@ -137,12 +137,8 @@ func Merge(d Deps, r MergeRequest) (Merged, error) {
 		}
 		return verdict, nil
 	}
-	behind, err := d.Run(d.Home, nil, "gh", "api", fmt.Sprintf("repos/%s/compare/%s...%s", r.Repo, p.Base, r.Head), "--jq", ".behind_by")
-	if err != nil {
-		return Merged{}, fmt.Errorf("compare %s with %s: %w", r.Head, p.Base, err)
-	}
-	if n := strings.TrimSpace(behind); n != "0" {
-		return Merged{Outcome: MergeRefused, Code: CodeBehind, Reason: fmt.Sprintf("%s moved: the head is %s commits behind it; merge it in and gate again", p.Base, n)}, nil
+	if verdict, err := mergeBase(d, r, p.Base); err != nil || verdict.Code != "" {
+		return verdict, err
 	}
 	if _, err := d.Run(d.Home, nil, "gh", "pr", "merge", pr, "-R", r.Repo, "--"+r.Method, "--match-head-commit", r.Head,
 		"--subject", fmt.Sprintf("%s (#%d)", p.Title, r.PR), "--body", p.Body); err != nil {
@@ -155,6 +151,29 @@ func Merge(d Deps, r MergeRequest) (Merged, error) {
 		return landed(d, r, p.Base)
 	}
 	return Merged{Outcome: MergeDone, Code: CodeMerged, Reason: "merged at " + r.Head}, nil
+}
+
+// mergeBase checks ancestry, or the exact default branch commit for a
+// focused acceptance sync whose parents have already been verified.
+func mergeBase(d Deps, r MergeRequest, branch string) (Merged, error) {
+	query := ".behind_by"
+	if r.Plan != nil && r.Plan.Base != "" {
+		query = ".base_commit.sha"
+	}
+	out, err := d.Run(d.Home, nil, "gh", "api", fmt.Sprintf("repos/%s/compare/%s...%s", r.Repo, branch, r.Head), "--jq", query)
+	if err != nil {
+		return Merged{}, fmt.Errorf("compare %s with %s: %w", r.Head, branch, err)
+	}
+	got := strings.TrimSpace(out)
+	if query == ".base_commit.sha" {
+		if got != r.Plan.Base {
+			return Merged{Outcome: MergeRefused, Code: CodeBehind,
+				Reason: fmt.Sprintf("%s moved: the focused gate tested base %s, now %s; validate against the current base", branch, r.Plan.Base, got)}, nil
+		}
+	} else if got != "0" {
+		return Merged{Outcome: MergeRefused, Code: CodeBehind, Reason: fmt.Sprintf("%s moved: the head is %s commits behind it; merge it in and gate again", branch, got)}, nil
+	}
+	return Merged{}, nil
 }
 
 // policy reports whether a failed gh pr merge was refused by a branch rule,

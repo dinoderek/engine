@@ -17,11 +17,28 @@ question, and its plan `planned` and running. It is refused when:
 - the base is not the plan's recorded tip, or the head is the base;
 - a run failed or has no result, no command ran, the times are missing or
   reversed, or the verdict is not `APPROVED`;
-- the scope is narrower than `control.RequiredScope`: `full` for the
-  acceptance task and for a contract with no focused command;
+- the scope is narrower than the contract allows;
 - the form is `sync` from any task but the acceptance task.
 
 An unchanged repeat returns the request it repeats.
+
+### Acceptance refresh
+
+The first acceptance gate, acceptance edits and uncertain refreshes
+require the full command. For a sync whose only change is Git's clean
+merge of the default branch, the acceptance task can run the registered
+focused command with the prior plan tip as its comparison base. Use the
+full command if the selector cannot cover the full refresh diff, a stricter
+repo or task rule applies, or the contract sets `full_refresh`.
+
+For focused evidence, submit `--form sync --scope focused --refresh-base
+<default-branch-parent>` and cite the registered command verbatim in
+`--ran`. The server requires passing acceptance evidence on the prior
+tip, either a full gate or an integrated focused sync in the same chain.
+Before advancing the branch, the host checks both parents and binds the
+recorded trees to the prior tip, the candidate and Git's automatic merge.
+After an interrupted push, a read-only host call repeats these checks
+before Engine records the focused integration.
 
 ## Evidence
 

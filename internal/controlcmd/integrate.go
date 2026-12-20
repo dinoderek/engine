@@ -10,7 +10,7 @@ import (
 )
 
 // integrateFlags reads a gate's evidence: --base, --tree, --scope, --form,
-// --evidence, --started, --ended and each --ran "<result> <command>", with
+// --refresh-base, --evidence, --started, --ended and each --ran "<result> <command>", with
 // --head and --verdict, which merge-ready shares, from merge. The function
 // it returns, run after parsing, builds the request's evidence: always for
 // task integrate, and when given for merge-ready (a plan's final request)
@@ -27,6 +27,7 @@ func integrateFlags(fs *flag.FlagSet, r *control.Request, merge *control.MergeRe
 	fs.Func("tree", "", text(&ev.Tree))
 	fs.Func("scope", "", text(&ev.Scope))
 	fs.Func("form", "", text(&ev.Form))
+	fs.Func("refresh-base", "", text(&ev.RefreshBase))
 	fs.Func("evidence", "", text(&ev.Text))
 	fs.Func("started", "", text(&started))
 	fs.Func("ended", "", text(&ended))
@@ -41,9 +42,9 @@ func integrateFlags(fs *flag.FlagSet, r *control.Request, merge *control.MergeRe
 		case !set:
 			return nil
 		case r.Op != "merge-request" && r.Op != "final-release":
-			return fmt.Errorf("--base, --tree, --scope, --form, --evidence, --started, --ended and --ran are only for task integrate, merge-ready and final-release")
-		case ev.Form != "":
-			return fmt.Errorf("--form is only for task integrate")
+			return fmt.Errorf("gate evidence flags are only for task integrate, merge-ready and final-release")
+		case ev.Form != "" || ev.RefreshBase != "":
+			return fmt.Errorf("--form and --refresh-base are only for task integrate")
 		}
 		var err error
 		if ev.Started, err = gateTime("--started", started); err != nil {
