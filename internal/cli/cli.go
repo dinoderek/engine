@@ -13,12 +13,14 @@ import (
 	"github.com/dinoderek/engine/internal/control"
 	"github.com/dinoderek/engine/internal/controlcmd"
 	"github.com/dinoderek/engine/internal/gatecmd"
+	"github.com/dinoderek/engine/internal/ghrepo"
 	"github.com/dinoderek/engine/internal/harness"
 	"github.com/dinoderek/engine/internal/hostops"
 	"github.com/dinoderek/engine/internal/keys"
 	"github.com/dinoderek/engine/internal/remote"
 	"github.com/dinoderek/engine/internal/revalidate"
 	"github.com/dinoderek/engine/internal/session"
+	"github.com/dinoderek/engine/internal/timings"
 	"github.com/dinoderek/engine/internal/ui"
 	"github.com/dinoderek/engine/internal/version"
 )
@@ -53,6 +55,10 @@ commands:
   gate runs <repo> [--json] [--limit <n>]
                             a repository's stored gate runs, newest first, with
                             each lane's level, arrival and measurements
+  timings <repo> [runs|slow|trend <key>|stragglers|coverage|adoption]
+  timings --adoption        a repository's gate timing, coverage and adoption
+                            reports, or every repository's adoption
+                            (engine timings --help)
   version                   print the engine version
   hook <entry> --harness <name> [args]
                             run a harness hook on the event on stdin: pre-tool-use
@@ -105,7 +111,9 @@ type Env struct {
 	// standard output.
 	Local session.Runner
 	// Run runs git and gh for engine's clones.
-	Run       session.RunFunc
+	Run session.RunFunc
+	// GH runs gh for a repository's default branch; nil is the real gh.
+	GH        ghrepo.Runner
 	RunWithin func(context.Context, time.Duration) session.RunFunc
 	Tmux      *session.Tmux
 	// ServerTmux drives the control server's private tmux server, which
@@ -161,6 +169,8 @@ func Run(args []string, env Env) int {
 		return gatecmd.Main(args[1:], gatecmd.Env{Dir: workDir(env), Out: env.Out, Err: env.Err, Connect: func() (control.Client, error) {
 			return controlcmd.Connect(controlEnv(env))
 		}, Getenv: env.Getenv, Home: env.Home, Run: env.Local, Hostname: os.Hostname, Now: env.Now, Writer: version.Current().Version})
+	case "timings":
+		return runTimings(args[1:], env)
 	case "version":
 		fmt.Fprintln(env.Out, version.Current())
 		return 0
@@ -194,6 +204,21 @@ func Run(args []string, env Env) int {
 		fmt.Fprintf(env.Err, "engine: unknown command %q\n\n%s", args[0], usage)
 		return 2
 	}
+}
+
+// runTimings is engine timings, asking the operator's gh for coverage's
+// default branch.
+func runTimings(args []string, env Env) int {
+	gh, now := env.GH, env.Now
+	if gh == nil {
+		gh = ghrepo.Command("gh")
+	}
+	if now == nil {
+		now = time.Now
+	}
+	return timings.Main(args, timings.Env{Out: env.Out, Err: env.Err, Branches: ghrepo.New(gh, now), Connect: func() (timings.Caller, error) {
+		return controlcmd.Connect(controlEnv(env))
+	}})
 }
 
 // workDir is the command's working directory: env.Dir, else the

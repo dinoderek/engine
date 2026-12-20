@@ -1,6 +1,6 @@
 # Gate reports
 
-> **Owns:** the operator's `gate-report` and `gate-adoption` reads: its views, selection, page and cursor, measurement keys and missing-data reasons. **Not here:** the gate record, how runs arrive, are stored and judged, and `gate-runs` (`gate-records.md`).
+> **Owns:** the operator's `gate-report` and `gate-adoption` reads: its views, selection, page and cursor, measurement keys and missing-data reasons; `engine timings`, which prints them, and how a default branch is resolved. **Not here:** the gate record, how runs arrive, are stored and judged, and `gate-runs` (`gate-records.md`).
 
 `gate-report` is an operator-only read of one repository's stored gate
 runs, named by ID or slug; an execution's credential gets a 403. Its types,
@@ -8,6 +8,33 @@ validation and paging are `internal/control/gatereport.go`, its views
 `internal/control/gatereport_views.go`, and its statistics and keys
 `internal/gate/report.go`. Every surface that shows a report uses its
 numbers, order, labels and reasons, never its own.
+
+## The command
+
+`engine timings` (`internal/timings`) sends one read and prints its page:
+as the server sent it with `--json`, else one line per entry with the
+server's order, labels and reasons, never its own numbers. Flags and views
+are its `--help`. `trend` takes a key as `slow` prints it. A page with
+`next` ends with the command for the next page, `--cursor` and coverage's
+branch included. `<repo> adoption` reads `gate-adoption` pages until one
+holds the repository, and prints that entry alone with `window` 1.
+
+It exits 0 on success, an empty report included, 2 for a usage error or a
+request the server refuses (400), and 1 for any other failure: an unknown
+repository, a reply without `report` from an older server, or no server.
+
+## Default branch
+
+`internal/ghrepo` resolves it for coverage, and for the dashboard backend.
+It runs the operator's `gh repo view <slug> --json defaultBranchRef`, with
+a 10-second timeout, outside any store transaction, and caches each
+answer for 5 minutes per slug; failures are not cached. The slug is the
+repository's registered one, found by `list` before `gh` runs, and must be
+a GitHub owner/name. `--default-branch` names the branch without `gh`.
+The JSON reply adds `default_branch_source`, `gh` or `--default-branch`.
+When neither gives a branch, coverage is read without one, the server's
+`no-default-branch` labels it, and the reply's `default_branch_error` and
+stderr say why. It never guesses `main`.
 
 ## Request
 
