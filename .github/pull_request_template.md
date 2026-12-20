@@ -11,7 +11,7 @@
 | `./dev test for --diff` | PASS / FAIL | its selection line (lanes; packages N of M, or why every package), `.test-ai-results/summary.md` excerpt or CI run link |
 
 - New or changed tests: <!-- file paths, one line each: the behaviour each proves -->
-- Timing drift: <!-- `./dev timings drift` result, or its contended reason; the cause of each flag, or "none" -->
+- Timing drift: <!-- the final gate's `gate run` line: each flag's cause, with load and overlaps as context; else "none", "baseline building (<n> runs)" or "unavailable: <why>" -->
 - Not run, with reason: <!-- a lane CI cannot run, with its local evidence; or "none" -->
 
 ## Rulings

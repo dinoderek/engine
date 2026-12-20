@@ -1,5 +1,5 @@
 #!/bin/sh
-# ./dev: one command per job. Verbs: doctor, run, test, worktree, deps, timings
+# ./dev: one command per job. Verbs: doctor, run, test, worktree, deps
 # (./dev help lists them). They are Go, in devtools/; this script only pins Go
 # to go.mod's toolchain line, installs Go if it is missing, and starts them.
 set -eu

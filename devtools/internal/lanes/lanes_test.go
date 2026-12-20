@@ -146,9 +146,9 @@ func TestRunWritesEveryLaneWithoutFailFast(t *testing.T) {
 		{Name: "missing", Command: []string{"no-such-binary-anywhere"}},
 	}
 	var out bytes.Buffer
-	results, code := Run(lanes, root, "go", &out)
-	if code != 1 || len(results) != len(lanes) {
-		t.Errorf("exit code %d, want 1; %d results for %d lanes", code, len(results), len(lanes))
+	results, code, summarised := Run(lanes, root, "go", &out)
+	if code != 1 || len(results) != len(lanes) || !summarised {
+		t.Errorf("exit code %d, want 1; %d results for %d lanes; summary written %v", code, len(results), len(lanes), summarised)
 	}
 	summary := out.String()
 	for _, want := range []string{"- FAIL fails", "- PASS passes", "- PASS self", "- FAIL missing", "Overall: FAIL"} {
@@ -165,11 +165,33 @@ func TestRunWritesEveryLaneWithoutFailFast(t *testing.T) {
 	}
 
 	out.Reset()
-	if results, code := Run(lanes[1:2], root, "go", &out); code != 0 || results[0].CPU <= 0 {
-		t.Errorf("passing run: exit code %d\n%s", code, out.String())
+	if results, code, summarised := Run(lanes[1:2], root, "go", &out); code != 0 || results[0].CPU <= 0 || !summarised {
+		t.Errorf("passing run: exit code %d, summary written %v\n%s", code, summarised, out.String())
 	}
 	if _, err := os.Stat(filepath.Join(root, Results, "fails.txt")); !os.IsNotExist(err) {
 		t.Errorf("a lane output from the previous run survived: %v", err)
+	}
+}
+
+// A run that cannot write its summary, or cannot even clear the last run's
+// results, says it wrote none, so nothing reads the last run's as its own.
+func TestRunWithoutASummary(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	var out bytes.Buffer
+	blocker := []Lane{{Name: "blocker", Command: []string{"mkdir", filepath.Join(Results, "summary.md")}}}
+	if _, code, summarised := Run(blocker, root, "go", &out); code != 1 || summarised {
+		t.Errorf("summary.md a directory: exit code %d, summary written %v\n%s", code, summarised, out.String())
+	}
+
+	// A root that is a file: the last results cannot be cleared, by any user.
+	file := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(file, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	if results, code, summarised := Run(blocker, file, "go", &out); code != 1 || summarised || results != nil {
+		t.Errorf("results not removable: exit code %d, summary written %v, results %v", code, summarised, results)
 	}
 }
 

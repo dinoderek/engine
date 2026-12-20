@@ -1,0 +1,14 @@
+# Gate records: the unit lane's reports, which engine gate record reads after
+# each ./dev test (docs/gate-records.md). Engine's default rules apply.
+
+[[gate.report]]
+lane = "unit"
+kind = "tests"
+format = "go-test-json"
+path = ".test-ai-results/go-test.jsonl"
+
+[[gate.report]]
+lane = "unit"
+kind = "coverage"
+format = "go-cover"
+path = ".test-ai-results/coverage.out"

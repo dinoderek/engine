@@ -179,17 +179,18 @@ type Result struct {
 
 // Run runs lanes in parallel from root, replaces the results directory with
 // one <lane>.txt per lane and summary.md, prints the summary and returns each
-// lane's result and 0 only if every lane passed. self is the path of this
-// tool, which a leading "dev" runs.
-func Run(lanes []Lane, root, self string, out io.Writer) ([]Result, int) {
+// lane's result, 0 only if every lane passed, and whether this run wrote
+// summary.md, failed lanes or not. self is the path of this tool, which a
+// leading "dev" runs.
+func Run(lanes []Lane, root, self string, out io.Writer) ([]Result, int, bool) {
 	dir := filepath.Join(root, Results)
 	if err := os.RemoveAll(dir); err != nil {
 		fmt.Fprintln(out, err)
-		return nil, 1
+		return nil, 1, false
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		fmt.Fprintln(out, err)
-		return nil, 1
+		return nil, 1, false
 	}
 	started := time.Now().UTC()
 	results := make([]Result, len(lanes))
@@ -205,15 +206,15 @@ func Run(lanes []Lane, root, self string, out io.Writer) ([]Result, int) {
 	summary := Summary(results, started)
 	if err := os.WriteFile(filepath.Join(dir, "summary.md"), []byte(summary), 0o644); err != nil {
 		fmt.Fprintln(out, err)
-		return results, 1
+		return results, 1, false
 	}
 	fmt.Fprint(out, summary)
 	for _, r := range results {
 		if r.Code != 0 {
-			return results, 1
+			return results, 1, true
 		}
 	}
-	return results, 0
+	return results, 0, true
 }
 
 func runLane(l Lane, root, self, dir string) Result {

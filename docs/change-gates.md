@@ -46,7 +46,7 @@ handler, a function, method or function literal whose parameters include an
 ## Incremental coverage
 
 The `unit` lane judges the statements a change adds or edits, from the same
-`go test` run that gives the results, the timings and whole-module coverage.
+`go test` run that gives the results, the test report and whole-module coverage.
 
 - **Changed lines** are the Go lines added or edited since the base, in the
   working tree: committed, staged and unstaged edits, and untracked files

@@ -51,7 +51,7 @@ func unitTool(t *testing.T, covered bool) (Tool, *bytes.Buffer) {
 	return tool, stdout
 }
 
-var unitCheck = []string{"check", "unit", "-min", "80", "-timings", "t.jsonl", "-coverprofile", "c.out",
+var unitCheck = []string{"check", "unit", "-min", "80", "-tests", "t.jsonl", "-coverprofile", "c.out",
 	"-changed-min", "80", "-changed-allow", "0", "-base", "HEAD"}
 
 func TestCheckUnitFailsAnUncoveredChange(t *testing.T) {

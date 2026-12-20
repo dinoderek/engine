@@ -1,0 +1,8 @@
+{"Time":"2026-12-20T11:53:16.423546548Z","Action":"fail","Package":"example.com/m/b","Elapsed":0,"FailedBuild":"example.com/m/b.test"}
+{"Time":"2026-12-20T11:53:16.668048811Z","Action":"pass","Package":"example.com/m/a","Test":"TestPass","Elapsed":0.03}
+{"Time":"2026-12-20T11:53:16.688329987Z","Action":"pass","Package":"example.com/m/a","Test":"TestSub/ok","Elapsed":0.02}
+{"Time":"2026-12-20T11:53:16.688492928Z","Action":"fail","Package":"example.com/m/a","Test":"TestSub/bad","Elapsed":0}
+{"Time":"2026-12-20T11:53:16.688508153Z","Action":"fail","Package":"example.com/m/a","Test":"TestSub","Elapsed":0.02}
+{"Time":"2026-12-20T11:53:16.688543842Z","Action":"skip","Package":"example.com/m/a","Test":"TestSkip","Elapsed":0}
+{"Time":"2026-12-20T11:53:16.692488638Z","Action":"fail","Package":"example.com/m/a","Elapsed":0.057}
+{"Time":"2026-12-20T11:53:16.747015897Z","Action":"pass","Package":"example.com/m/c","Elapsed":0.112}
