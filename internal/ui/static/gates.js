@@ -235,7 +235,13 @@ window.engine.gates = function ($, changed) {
       input.parentElement.hidden = input.disabled = !visible;
       if (visible) q.set(name, input.value);
     }
-    apply(q.get("repo") && field("form").checkValidity() ? q.toString() : "");
+    const invalid = field("form").querySelector(":invalid");
+    apply(invalid ? "" : q.toString());
+    if (invalid && invalid !== field("repo")) {
+      note.textContent = invalid.labels[0].textContent.trim() + " · " + invalid.validationMessage;
+    } else if (!q.get("repo")) {
+      note.textContent = "Choose a repository.";
+    }
   }
 
   field("repo").addEventListener("change", select);
