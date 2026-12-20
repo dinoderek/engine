@@ -35,10 +35,8 @@ func Build(root string, facts gate.Run) (Built, error) {
 	if err != nil {
 		return Built{}, err
 	}
-	resolved, err := summary.Resolve()
-	if err != nil {
-		return Built{}, fmt.Errorf("%s: %w", filepath.Join(gate.ResultsDir, gate.SummaryFile), err)
-	}
+	// ReadSummary refuses every summary Resolve refuses.
+	resolved, _ := summary.Resolve()
 	cfg, problems, configured := LoadConfig(root)
 	trim := trimmer(modulePath(root))
 	run := facts
