@@ -67,8 +67,7 @@ func TestTheCLIAndTheDashboardShowTheSameNumbersForTheSameRecords(t *testing.T) 
 	if shown.Rounds != len(rec.Reviews) || shown.Findings != findings || shown.Audits != len(rec.Audits) {
 		t.Errorf("the Reviews tab shows %+v; the CLI %d rounds, %d findings, %d audits", shown, len(rec.Reviews), findings, len(rec.Audits))
 	}
-	tap(b, "#tab-timeline")
-	b.waitFor("the Timeline tab", "document.querySelectorAll('#view-timeline ol').length === 2")
+	tapUntil(b, "#tab-timeline", "the Timeline tab", "document.querySelectorAll('#view-timeline ol').length === 2")
 	var lists []int
 	b.value("[...document.querySelectorAll('#view-timeline ol')].map(l => l.children.length)", &lists)
 	if !reflect.DeepEqual(lists, []int{len(tl.Phases), len(tl.Events)}) {

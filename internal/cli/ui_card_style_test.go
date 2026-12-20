@@ -78,8 +78,7 @@ func inboxAndSheetLook(t *testing.T, b *browser, w *world, q phoneQuestions, sho
 
 	b.do("Runtime.evaluate", map[string]any{"expression": fmt.Sprintf("location.hash = '#/plans/%s'", w.rollout.ID)})
 	stop := fmt.Sprintf(`[data-key="act-pane-%s-task-stop"]`, w.plansView.ID)
-	b.waitFor("the task's stop button", "document.querySelector('"+stop+"') !== null")
-	tap(b, stop)
+	tapUntil(b, stop, "the confirm sheet", "!document.getElementById('sheet-back').hidden")
 	b.waitFor("the confirm sheet", "!document.getElementById('sheet-back').hidden && document.activeElement.id === 'sheet-cancel'")
 	for _, theme := range []string{"light", "dark"} {
 		scheme(b, theme)
