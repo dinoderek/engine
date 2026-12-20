@@ -358,7 +358,8 @@ type Request struct {
 	// operation refuses it.
 	Transition *Transition `json:"transition,omitempty"`
 	// Outage is an outage-report's; every other operation refuses it.
-	Outage *OutageReport `json:"outage,omitempty"`
+	Outage  *OutageReport  `json:"outage,omitempty"`
+	Balance *BalanceChange `json:"balance,omitempty"`
 	// Upgrade is an upgrade release's run or commit; every other operation
 	// refuses it (upgradeField).
 	Upgrade *UpgradeRequest `json:"upgrade,omitempty"`
@@ -397,7 +398,8 @@ type Response struct {
 	Questions  []QuestionStatus `json:"questions,omitzero"`
 	Credential string           `json:"credential,omitempty"`
 	// Fleet is the host-status op's reply.
-	Fleet *HostStatus `json:"fleet,omitempty"`
+	Fleet   *HostStatus     `json:"fleet,omitempty"`
+	Balance *BackendBalance `json:"balance,omitempty"`
 	// Host is a host-pause, host-resume or host-move's reply.
 	Host *HostChange `json:"host,omitempty"`
 	// Incident and Budget are a recovery incident operation's reply: the

@@ -52,7 +52,7 @@ type phoneQuestions struct{ first, second int }
 
 // Selectors the phone checks share.
 const (
-	interactive = "a[href], button, input, select, textarea"
+	interactive = "a[href], button, input, select, textarea, #backend-balance summary"
 	cardsReady  = "document.querySelectorAll('#cards li').length >= 5"
 )
 

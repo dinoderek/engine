@@ -144,6 +144,13 @@ func makeClient(e Env) (control.Client, error) {
 
 // Parse converts CLI flags into explicit domain operations.
 func Parse(args []string, e Env) (control.Request, error) {
+	if len(args) > 0 && args[0] == "balance" {
+		return parseBalance(args[1:])
+	}
+	return parseCommand(args, e)
+}
+
+func parseCommand(args []string, e Env) (control.Request, error) {
 	r, rest, err := operation(args)
 	if err != nil {
 		return r, err

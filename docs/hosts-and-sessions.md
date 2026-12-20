@@ -68,11 +68,11 @@ In start order, each ready task goes to a host with a free slot (a heavy slot fo
 
 **Refused.** A task whose launch a host refused for its own setup (an attempt ended `refused`, not by the operator's stop or move: `control-server.md`) avoids that host × harness for 10 minutes, as the refusal may have a cause `status` cannot see; after that, the pair is back once `status` shows it launchable. An unpinned card may take another harness on the host, a pinned one only another host, a moved task only where its move sends it. With none, the task waits without a placement notice, the operator having had the refusal's; a refusal `status` cannot see is then tried again every 10 minutes, telling the operator only of a new reason.
 
-The rule that picks the harness, named in the dispatch update, is `card` for a pinned card, `move` for a move's harness, `ratio` or `default`. For an unpinned card, `harness_ratio` scores each positive-weight harness by `(live sessions across hosts + 1) / weight`; the lowest wins, ties prefer `default_harness`, then name. If no host fits, the next harness is tried. Without a ratio, `default_harness` is used.
+Dispatch names its rule: `card`, `move`, `ratio` or `default`. An unpinned task tries positive weights by ascending `(live sessions + 1) / weight`, breaking ties by `default_harness`, then name. Without a ratio it uses `default_harness`. To set fixed or temporary weights from the CLI or dashboard, load [dashboard writes](dashboard-writes.md).
 
 **Quota.** An unpinned card tries near-full harnesses last, unless all are: those that used `quota_threshold` percent of any window, by default `{ five_hour = 90, seven_day = 95 }`. The fleet's newest reading counts; a window past its reset, or absent, is empty.
 
-An unplaced task stays ready; the operator is notified once if no host could take it with every slot free. The planner starts on its harness's `planner` role (`launch-lines.md`), on the plan's harness, else `default_harness`.
+An unplaced task stays ready; the operator is notified once if no host could take it with every slot free. The planner uses its `planner` role (`launch-lines.md`) and the plan's harness, operator balance or `default_harness`.
 
 ## Attempts and naming
 
