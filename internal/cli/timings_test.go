@@ -40,6 +40,9 @@ func timingsRecord(run string, started time.Time, testSeconds float64, covered i
 // reaches it as the operator; and a fake gh answering trunk, counting its
 // calls.
 type timingsWorld struct {
+	store   *control.Store
+	server  *httptest.Server
+	token   string
 	getenv  func(string) string
 	ghCalls atomic.Int32
 	ghReply string
@@ -90,7 +93,7 @@ func newTimingsWorld(t *testing.T) *timingsWorld {
 	if err = os.WriteFile(tokenFile, []byte(token), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	w := &timingsWorld{ghReply: `{"defaultBranchRef":{"name":"trunk"}}`}
+	w := &timingsWorld{store: store, server: server, token: token, ghReply: `{"defaultBranchRef":{"name":"trunk"}}`}
 	w.getenv = func(k string) string {
 		return map[string]string{"ENGINE_SERVER_URL": server.URL, "ENGINE_SERVER_TOKEN_FILE": tokenFile}[k]
 	}

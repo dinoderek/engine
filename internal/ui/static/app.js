@@ -15,7 +15,7 @@
   // operator picks otherwise.
   const DEFAULTS = { state: "running", sort: "updated" };
   const PLAN_KEYS = ["repo", "state", "q", "sort"];
-  const PAGES = ["inbox", "plans", "sessions", "metrics"];
+  const PAGES = ["inbox", "plans", "sessions", "metrics", "gates"];
   const view = { page: "inbox", repo: "", state: DEFAULTS.state, q: "", sort: DEFAULTS.sort, plan: "", task: "", panel: "", tab: "description", update: 0, inbox: window.engine.inboxFilter.read(new URLSearchParams()) };
   const fetched = { plans: null, plan: null, sessions: null, inbox: null };
   let pending = 0;
@@ -26,6 +26,7 @@
   const { el, label, mark, load, keep, failed } = window.engine.dom;
   const $ = (id) => document.getElementById(id);
   const metrics = window.engine.metrics($, () => status());
+  const gates = window.engine.gates($, () => status());
   const control = window.engine.control({ $, refresh: () => afterWrite(), render: () => { renderPane(); panel.head(); } });
   const panel = window.engine.panel({
     $, view, writeHash, status: () => status(), repoName, control, onPlan: (id) => onPlan(id),
@@ -173,7 +174,7 @@
 
   function status() {
     const node = $("status");
-    const shown = { inbox: [fetched.inbox], sessions: [fetched.sessions], plans: [fetched.plans, fetched.plan], metrics: [metrics.env()] }[view.page];
+    const shown = { inbox: [fetched.inbox], sessions: [fetched.sessions], plans: [fetched.plans, fetched.plan], metrics: [metrics.env()], gates: [fetched.plans, gates.env()] }[view.page];
     const envs = [...shown, ...panel.envs()].filter(Boolean);
     const stale = envs.find((e) => e.stale || e.failed);
     const times = envs.map((e) => e.fetched).filter(Boolean).sort();
@@ -200,6 +201,7 @@
     }
     const data = env.data;
     options($("repo"), data.repos.map((r) => [r.id, r.slug || r.id]), view.repo);
+    options($("gate-repo"), data.repos.map((r) => [r.id, r.slug || r.id]), $("gate-repo").value);
     options($("state"), data.states.map((s) => [s, label(s)]), view.state);
     $("sort").value = view.sort;
     const now = Date.now();
@@ -399,6 +401,7 @@
     $("sessions").hidden = view.page !== "sessions";
     $("inbox").hidden = view.page !== "inbox";
     $("metrics").hidden = view.page !== "metrics";
+    $("gates").hidden = view.page !== "gates";
     $("workspace").classList.toggle("single", !onPlans);
     $("tab-inbox").setAttribute("href", pageLink("inbox", null));
     $("tab-plans").setAttribute("href", link(view.plan, view.task, null));
@@ -416,6 +419,7 @@
       refreshOverview();
       if (view.page === "plans") refreshPlan(false);
       if (view.page === "metrics") metrics.refresh();
+      if (view.page === "gates") gates.refresh();
       panel.refresh();
     }
   }
@@ -449,6 +453,7 @@
     refreshOverview();
     if (view.page === "plans") refreshPlan(true);
     if (view.page === "metrics") metrics.refresh();
+    if (view.page === "gates") gates.refresh();
   }
 
   document.addEventListener("DOMContentLoaded", () => {

@@ -26,6 +26,7 @@ var assets = map[string]struct{ file, kind string }{
 	"/panel.js":    {"static/panel.js", "text/javascript; charset=utf-8"},
 	"/history.js":  {"static/history.js", "text/javascript; charset=utf-8"},
 	"/metrics.js":  {"static/metrics.js", "text/javascript; charset=utf-8"},
+	"/gates.js":    {"static/gates.js", "text/javascript; charset=utf-8"},
 	"/sessions.js": {"static/sessions.js", "text/javascript; charset=utf-8"},
 	"/writes.js":   {"static/writes.js", "text/javascript; charset=utf-8"},
 	"/control.js":  {"static/control.js", "text/javascript; charset=utf-8"},
@@ -52,6 +53,8 @@ func filterOf(q url.Values) Filter {
 // same-origin, to requests that name a loopback host or one of names.
 func handler(up *upstream, names []string) http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/gate-report", up.gateReport)
+	mux.HandleFunc("GET /api/gate-adoption", up.gateReport)
 	for route := range assets {
 		pattern := "GET " + route
 		if route == "/" {
