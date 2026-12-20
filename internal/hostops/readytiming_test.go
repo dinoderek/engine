@@ -102,3 +102,18 @@ func TestReadyWindowReportsEarlyExitCancellationAndTimeoutSeparately(t *testing.
 		})
 	}
 }
+
+func TestReadyReportsOrdinaryGitFailureWithoutPuttingDiagnosisInTiming(t *testing.T) {
+	t.Parallel()
+	var out bytes.Buffer
+	d := Deps{Context: context.Background(), RunWithin: func(context.Context, time.Duration) session.RunFunc {
+		return func(string, []string, string, ...string) (string, error) {
+			return "fatal: authentication failed\nextra output\n", errors.New("exit status 128")
+		}
+	}}
+	_, err := readyGit(d, session.Timing{Out: &out, Now: fixedNow})("", nil, "git", "fetch")
+	if err == nil || err.Error() != "exit status 128: fatal: authentication failed" ||
+		out.String() != "begin \"git fetch\"\nend \"git fetch\" elapsed=0s outcome=failed\n" {
+		t.Fatalf("report %q, error %v", out.String(), err)
+	}
+}

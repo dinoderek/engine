@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/dinoderek/engine/internal/hosts"
@@ -166,6 +167,12 @@ func readyGit(d Deps, timing session.Timing) session.RunFunc {
 		finish := timing.Begin(operation, "")
 		out, err := run(dir, env, name, args...)
 		finish("ok", err)
+		if d.RunWithin != nil && err != nil &&
+			!errors.Is(err, context.DeadlineExceeded) && !errors.Is(err, context.Canceled) {
+			if detail, _, _ := strings.Cut(strings.TrimSpace(out), "\n"); detail != "" {
+				err = fmt.Errorf("%w: %s", err, detail)
+			}
+		}
 		return out, session.TimedError(operation, err)
 	}
 }
