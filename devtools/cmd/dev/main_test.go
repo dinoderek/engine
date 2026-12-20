@@ -62,10 +62,10 @@ func write(t *testing.T, path, text string) {
 	}
 }
 
-// devEnv is this process's environment as a host's, off CI, with no base or
-// engine session of its own: data is its XDG_DATA_HOME, where the retired
-// timing history lived, and bin, holding a fake engine, leads its PATH. It
-// runs as dev.
+// devEnv is this process's environment as a host's, off CI, with no base of
+// its own and a stand-in engine session, attempt a-test, in place of any
+// real one: data is its XDG_DATA_HOME, where the retired timing history
+// lived, and bin, holding a fake engine, leads its PATH. It runs as dev.
 func devEnv(data, bin string) []string {
 	var env []string
 	for _, kv := range os.Environ() {
@@ -78,18 +78,19 @@ func devEnv(data, bin string) []string {
 			env = append(env, kv)
 		}
 	}
-	return append(env, "XDG_DATA_HOME="+data, asDev+"=1")
+	return append(env, "XDG_DATA_HOME="+data, "ENGINE_ATTEMPT_ID=a-test", asDev+"=1")
 }
 
 // fakeEngine writes, in a new directory it returns, an engine that copies
-// what it is asked for, from where, and the summary and reports it finds to
-// calls/<n>, n counting its runs from 1, and prints a drift line.
+// what it is asked for, from where, in which session, and the summary and
+// reports it finds to calls/<n>, n counting its runs from 1, and prints a
+// drift line.
 func fakeEngine(t *testing.T) (bin, calls string) {
 	t.Helper()
 	bin, calls = t.TempDir(), t.TempDir()
 	text := "#!/bin/sh\n" +
 		"n=$(ls '" + calls + "' | wc -l | tr -d ' '); d='" + calls + "'/$((n + 1)); mkdir \"$d\"\n" +
-		"echo \"$*\" > \"$d/args\"; pwd -P > \"$d/dir\"; cp .test-ai-results/* \"$d\"/\n" +
+		"echo \"$*\" > \"$d/args\"; pwd -P > \"$d/dir\"; echo \"$ENGINE_ATTEMPT_ID\" > \"$d/attempt\"; cp .test-ai-results/* \"$d\"/\n" +
 		"echo 'gate run 20261220T120000Z-ab12: 3 baseline runs, no drift yet'\n"
 	syscall.ForkLock.RLock() // or running it can fail with "text file busy"
 	err := os.WriteFile(filepath.Join(bin, "engine"), []byte(text), 0o755)
@@ -207,8 +208,8 @@ func shipped(t *testing.T, name string) string {
 	return string(data)
 }
 
-// recorded checks that engine ran once, as engine gate record from root,
-// when the run's summary and reports were in place: a go test -json report
+// recorded checks that engine ran once, as engine gate record from root in
+// the session dev ran in, when the run's summary and reports were in place: a go test -json report
 // of packages a and b and their tests, and a cover profile of both.
 func recorded(t *testing.T, root, calls string) {
 	t.Helper()
@@ -226,8 +227,8 @@ func recorded(t *testing.T, root, calls string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if args, dir := read("args"), read("dir"); args != "gate record\n" || dir != real+"\n" {
-		t.Errorf("engine ran as %q in %q, want gate record in %s", args, dir, real)
+	if args, dir, attempt := read("args"), read("dir"), read("attempt"); args != "gate record\n" || dir != real+"\n" || attempt != "a-test\n" {
+		t.Errorf("engine ran as %q in %q for attempt %q, want gate record in %s for a-test", args, dir, attempt, real)
 	}
 	if summary := read("summary.md"); !strings.Contains(summary, "- FAIL unit") || !strings.Contains(summary, "- PASS race") {
 		t.Errorf("engine read summary:\n%s", summary)
