@@ -58,9 +58,12 @@ task-PR, gate and refresh steps.
 3. **Decide.** Settle the open questions for your mode (Decisions, below).
 4. **Build.** Implement the outcome and card tests in the repo's assigned
    test layers. Update listed docs and other affected owning docs.
-5. **Gates, cheapest first.** Each stage runs only on a diff that passed
-   the stages before it, so a cheap failure never voids expensive work. Use
-   the repo's stage commands; a repo with one gate command runs it here.
+5. **Gates, cheapest first.** Stop at each failed stage. Use the repo's
+   stage commands. With `Engine capture: after gate` in AGENTS.md, prefix
+   every local gate (selected and `engine revalidate` included) with
+   `sh <this skill directory>/capture.sh` from the worktree root. Never
+   retry recording unflagged. For the contract load Engine's
+   `docs/gate-records.md` (“After the gate”).
    - **Static** (seconds): format, lint, types, complexity, imports and the
      doc checks. Run them after every batch of edits and before every
      commit, and fix a failure before going on.
