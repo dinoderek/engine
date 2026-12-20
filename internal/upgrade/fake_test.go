@@ -70,6 +70,8 @@ type node struct {
 	// The exit codes of what changes it: the server's stop, backup and
 	// start, the staging's install, its activation, the hold and its setup.
 	stop, backup, start, install, activate, hold, setup int
+	// activateLands is an activation that renames, then exits activate.
+	activateLands bool
 	// ui is the exit code of the dashboard's restart, mark the maintenance
 	// mark's.
 	ui, mark int
@@ -333,10 +335,13 @@ func (f *fakeFleet) change(n *node, cmd string) int {
 		}
 		return n.install
 	case cmd == `mv -f "$HOME/.local/bin/.engine-stage/engine" "$HOME/.local/bin/engine" && { rm -rf "$HOME/.local/bin/.engine-stage" || :; }`:
-		if n.activate != 0 || n.staged == "" {
+		if n.activate != 0 && !n.activateLands || n.staged == "" {
 			return cmp.Or(n.activate, 1)
 		}
 		n.rev, n.staged = n.staged, ""
+		if n.activateLands {
+			return n.activate
+		}
 		if n.name == "box" && f.afterActivate != nil {
 			f.afterActivate()
 		}

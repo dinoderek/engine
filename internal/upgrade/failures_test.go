@@ -91,6 +91,14 @@ func TestUpgradeStartsTheServerAfterAFailure(t *testing.T) {
 			t.Errorf("held %q without the new engine", f.holds)
 		}
 	})
+	t.Run("an activation that lands and still fails", func(t *testing.T) {
+		f := newFleet(t)
+		f.nodes["box"].activate, f.nodes["box"].activateLands = 1, true
+		wantOpen(t, f)
+		wantChanges(t, f, after(stagings, "box: stop", "box: backup", "box: activate", "box: hold", "box: start")...)
+		wantOutput(t, f, "activate staged engine failed: exit status 1", "box   d8c1744  -      -       not run  held",
+			"lab   d8c1744  -      -       not run  held")
+	})
 	t.Run("the caller's activation", func(t *testing.T) {
 		f := newFleet(t)
 		f.nodes["mac"].activate = 1

@@ -116,13 +116,16 @@ func (f *fleet) activateAction(h hosts.Host) action {
 
 // hold writes the hold, past an interrupt: once the swap was tried, the
 // start brings up whatever engine is in place. After a failed activation it
-// first reads the server host's engine, and holds only if it is the target.
+// first reads the server host's engine, and skips the hold only when it reads
+// another commit.
 // A hold that fails is open, and the run goes on: its hosts are upgraded all
 // the same, but placement does not wait for them.
 func (f *fleet) hold(out io.Writer) bool {
 	ctx := context.WithoutCancel(f.d.Context)
 	if !f.activated[f.server.Name] {
-		if rev, _ := f.engineAt(ctx, f.server); rev != short(f.commit) {
+		// An engine that cannot be read may be the target: the hold is tried,
+		// and an older engine refuses its flag, writing nothing.
+		if rev, err := f.engineAt(ctx, f.server); err == nil && rev != "none" && rev != short(f.commit) {
 			fmt.Fprintf(out, "   skipped: %s runs engine %s, not the target, and holds nothing\n", f.server.Name, rev)
 			return true
 		}
