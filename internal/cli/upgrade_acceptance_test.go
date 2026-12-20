@@ -337,7 +337,7 @@ func TestUpgradeKeepsTheOutageToTheBackupAndTheSwap(t *testing.T) {
 			// stagings, two activations elsewhere, two plugin updates and three
 			// setups.
 			wantIn(t, out.String(), "server offline: 22s, from its stop until it answered\n", "upgrade command: 15m54s\n",
-				"fleet readiness: pending; the coordinator probes each active repo afresh on box, lab, mac before it places work there (engine host status)")
+				"fleet readiness: pending; the coordinator probes each active repo on box, lab, mac again, past the old engine's results, before it places work there (engine host status)")
 			for _, name := range f.names {
 				if rec := f.stack.hostRecord(name); rec.Upgrade != nil {
 					t.Errorf("%s is still held after its setup passed: %+v", name, rec.Upgrade)

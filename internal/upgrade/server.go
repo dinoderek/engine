@@ -24,8 +24,13 @@ func (f *fleet) backupCommand() string {
 // runOn runs line on h, and records an open item, closed by running it
 // again, when it fails.
 func (f *fleet) runOn(h hosts.Host, op harness.SetupCommand, out io.Writer) bool {
+	return f.runOnWithin(f.d.Context, h, op, out)
+}
+
+// runOnWithin is runOn under ctx.
+func (f *fleet) runOnWithin(ctx context.Context, h hosts.Host, op harness.SetupCommand, out io.Writer) bool {
 	sh := f.shell(h)
-	res, err := sh.Timed(f.d.Context, f.timing(h.Name), op.Operation).Run(op)
+	res, err := sh.Timed(ctx, f.timing(h.Name), op.Operation).Run(op)
 	switch {
 	case err != nil:
 		f.openf(out, sh.OnHost(op.Line, false), "%s failed: %v", op.Operation, err)

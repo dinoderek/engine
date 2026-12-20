@@ -4,7 +4,8 @@ import "github.com/dinoderek/engine/internal/harness"
 
 // upgradeHold lifts the host's upgrade hold once every required step above
 // passed: every step but the readiness sweep, which is per repo and which
-// the coordinator probes afresh before it places work there. Run by an
+// the coordinator probes again, past the old engine's results, before it
+// places work there. Run by an
 // upgrade (Deps.Upgrade), it lifts that run's hold, and a server that does
 // not lift it leaves the step open. Run by the operator, it lifts the hold
 // of this engine's commit, the fix after an upgrade's setup of the host
@@ -34,7 +35,7 @@ func (r *runner) upgradeHold() (harness.Outcome, error) {
 	case err != nil:
 		return harness.Passed("could not ask the server about an upgrade hold: " + err.Error()), nil
 	case lifted:
-		return harness.Changed("lifted; the coordinator probes the host's repos afresh before it places work there"), nil
+		return harness.Changed("lifted; the coordinator probes the host's repos again, past the old engine's results, before it places work there"), nil
 	}
 	return harness.Passed("none to lift"), nil
 }

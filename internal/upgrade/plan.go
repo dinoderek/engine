@@ -14,8 +14,10 @@ type action struct {
 	// runs.
 	where, show string
 	// always is set on the server's start, which runs after a failure or an
-	// interrupt too.
-	always bool
+	// interrupt too; afterSwap on the hold, which runs after them too once
+	// the server host's activation was tried, so the new engine never starts
+	// unheld.
+	always, afterSwap bool
 	// do takes the step; false stops every later step but the start.
 	do func(out io.Writer) bool
 }
@@ -36,7 +38,7 @@ func (f *fleet) plan() []action {
 		action{where: on, show: "mark maintenance, then " + stop, do: f.stop},
 		action{where: on, show: f.backupCommand(), do: f.backup},
 		f.activateAction(f.server),
-		action{where: on, show: f.holdCommand(), do: f.hold},
+		action{where: on, show: f.holdCommand(), afterSwap: true, do: f.hold},
 		action{where: on, show: start + ", then wait until the server answers and clear the mark", always: true, do: f.start})
 	if ui, err := f.server.UIShellLine(hosts.ServerRestart); err == nil {
 		acts = append(acts, action{where: on, show: ui, do: f.restartUI})
@@ -56,8 +58,9 @@ func (f *fleet) plan() []action {
 }
 
 // execute takes the steps in order. After a failed step, or an interrupt,
-// only the server's start still runs; and it runs on any exit once the stop
-// was tried.
+// only the hold, once the server host's activation was tried, and the
+// server's start still run; the start runs on any exit once the stop was
+// tried.
 func (f *fleet) execute(out io.Writer) {
 	defer func() {
 		if f.stopped && !f.started {
@@ -71,8 +74,7 @@ func (f *fleet) execute(out io.Writer) {
 			halted = true
 			f.openf(out, "engine upgrade", "the upgrade was interrupted before step %d", i+1)
 		}
-		// The start is only due once the stop was tried.
-		if halted && (!a.always || !f.stopped) {
+		if halted && !f.dueAfterHalt(a) {
 			continue
 		}
 		fmt.Fprintf(out, "%d. %s: %s\n", i+1, a.where, a.show)
@@ -80,6 +82,12 @@ func (f *fleet) execute(out io.Writer) {
 			halted = true
 		}
 	}
+}
+
+// dueAfterHalt reports whether a still runs after a failure or an
+// interrupt: the start once the stop was tried, the hold once the swap was.
+func (f *fleet) dueAfterHalt(a action) bool {
+	return a.always && f.stopped || a.afterSwap && f.swapTried
 }
 
 // printPlan is --dry-run's output: what the preflight found, and the steps.

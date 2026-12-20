@@ -84,7 +84,8 @@ func TestUpgradeStartsTheServerAfterAFailure(t *testing.T) {
 		f.nodes["box"].activate = 1
 		wantOpen(t, f)
 		wantChanges(t, f, after(stagings, "box: stop", "box: backup", "box: activate", "box: start")...)
-		wantOutput(t, f, "activate staged engine failed: exit status 1", "lab   d8c1744  -      -       not run  not held",
+		wantOutput(t, f, "activate staged engine failed: exit status 1", "skipped: box runs engine d8c1744, not the target, and holds nothing",
+			"lab   d8c1744  -      -       not run  not held",
 			"lab was not set up: the upgrade stopped first: engine upgrade", "and started and answers")
 		if len(f.holds) != 0 {
 			t.Errorf("held %q without the new engine", f.holds)
@@ -190,7 +191,7 @@ func TestUpgradeGoesOnPastAHostThatStaysOpen(t *testing.T) {
 		"mac   d8c1744  2a08a0c  0.9.0   OPEN               held", "2 open item(s)",
 		"mac: setup ended open; its report is above: ~/.local/bin/engine setup\n",
 		"lab could not be reached (host lab is unreachable over ssh (dev@lab): ssh: connect to host lab port 22: No route to host): ~/.local/bin/engine setup --host lab\n",
-		"fleet readiness: pending; the coordinator probes each active repo afresh on box before it places work there",
+		"fleet readiness: pending; the coordinator probes each active repo on box again, past the old engine's results, before it places work there",
 		"held: lab, mac take no new work until their setup passes")
 	if !strings.Contains(f.holds[0], "--hosts box,lab,mac") {
 		t.Errorf("the unreachable host was not held: %q", f.holds)

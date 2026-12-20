@@ -29,8 +29,8 @@ func TestAnUpgradesSetupDefersReadinessAndLiftsItsRunsHold(t *testing.T) {
 	if !mustRun(t, r, "box") {
 		t.Fatalf("open:\n%s", r.out.String())
 	}
-	wantOut(t, r, "10. readiness: ok (left to the coordinator, which probes each active repo afresh once the upgrade's hold is lifted",
-		"11. upgrade hold: changed (lifted; the coordinator probes the host's repos afresh before it places work there)")
+	wantOut(t, r, "10. readiness: ok (left to the coordinator, which probes each active repo again, past the old engine's results, once the upgrade's hold is lifted",
+		"11. upgrade hold: changed (lifted; the coordinator probes the host's repos again, past the old engine's results, before it places work there)")
 	if len(r.probed) != 0 || !slices.Equal(r.released, []string{"box run-a"}) {
 		t.Errorf("probed %v; released %v", r.probed, r.released)
 	}

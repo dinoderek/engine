@@ -67,7 +67,7 @@ func TestUpgradeRunsInOrder(t *testing.T) {
 		"host  before   after    plugin  setup   dispatch\n",
 		"box   d8c1744  2a08a0c  0.9.0   set up  released", "lab   d8c1744  2a08a0c  0.9.0   set up  released", "mac   d8c1744  2a08a0c  0.9.0   set up  released",
 		"server: engine-server.service on box was backed up to", "every host is upgraded", "engine ui is not restarted: record its unit as ui in [host.box.services]",
-		"fleet readiness: pending; the coordinator probes each active repo afresh on box, lab, mac before it places work there (engine host status)")
+		"fleet readiness: pending; the coordinator probes each active repo on box, lab, mac again, past the old engine's results, before it places work there (engine host status)")
 }
 
 // The report measures the outage, from the stop until the started server
@@ -314,6 +314,34 @@ func TestUpgradeInterruptedStillStartsTheServer(t *testing.T) {
 	}
 	if len(f.holds) != 1 {
 		t.Errorf("holds %q; want the rerun's", f.holds)
+	}
+}
+
+// An interrupt once the server host's engine was swapped, or during the
+// hold, still writes the hold before the start: the new engine never starts
+// with the fleet unheld, and the hosts not set up stay held.
+func TestUpgradeInterruptedAfterTheSwapStillHolds(t *testing.T) {
+	for _, when := range []string{"after the activation", "during the hold"} {
+		t.Run(when, func(t *testing.T) {
+			f := newFleet(t)
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			f.ctx = ctx
+			if when == "after the activation" {
+				f.afterActivate = cancel
+			} else {
+				f.duringHold = cancel
+			}
+			if closed, err := f.run(false); err != nil || closed {
+				t.Fatalf("Run = %v, %v; want open", closed, err)
+			}
+			wantChanges(t, f, "mac: stage", "box: stage", "lab: stage", "box: stop", "box: backup", "box: activate", "box: hold", "box: start")
+			wantOutput(t, f, "box   d8c1744  -      -       not run  held", "lab   d8c1744  -      -       not run  held",
+				"fleet readiness: no host is released")
+			if f.nodes["box"].rev != mainSHA {
+				t.Errorf("box runs %s", f.nodes["box"].rev)
+			}
+		})
 	}
 }
 

@@ -90,7 +90,8 @@ func (f *fleet) dispatchState(r *hostResult) string {
 // intervals prints three measures apart: the server's outage, from its stop
 // until it answered; the command, from its start to now; and the fleet's
 // readiness, which is still pending when the command returns: the
-// coordinator probes each active repo afresh on each released host.
+// coordinator probes each active repo again on each released host, past
+// any result the old engine cached.
 func (f *fleet) intervals(out io.Writer) {
 	switch {
 	case !f.stopped:
@@ -114,7 +115,7 @@ func (f *fleet) intervals(out io.Writer) {
 		fmt.Fprintln(out, "fleet readiness: not guarded; the coordinator places work on each host as its probes answer (engine host status)")
 		return
 	case len(released) > 0:
-		fmt.Fprintf(out, "fleet readiness: pending; the coordinator probes each active repo afresh on %s before it places work there (engine host status)\n", strings.Join(released, ", "))
+		fmt.Fprintf(out, "fleet readiness: pending; the coordinator probes each active repo on %s again, past the old engine's results, before it places work there (engine host status)\n", strings.Join(released, ", "))
 	default:
 		fmt.Fprintln(out, "fleet readiness: no host is released")
 	}

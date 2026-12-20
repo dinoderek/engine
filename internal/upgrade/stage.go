@@ -1,6 +1,7 @@
 package upgrade
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"strings"
@@ -98,6 +99,7 @@ func (f *fleet) activate(h hosts.Host, out io.Writer) bool {
 		f.openf(out, "engine upgrade", "%s has no checked staging to activate", h.Name)
 		return false
 	}
+	f.swapTried = f.swapTried || h.Name == f.server.Name
 	if !f.runOn(h, serviceCommand("activate staged engine", activateCommand()), out) {
 		return false
 	}
@@ -112,10 +114,20 @@ func (f *fleet) activateAction(h hosts.Host) action {
 	return action{where: f.where(h), show: activateCommand(), do: func(out io.Writer) bool { return f.activate(h, out) }}
 }
 
-// hold writes the hold. One that fails is open, and the run goes on: its
-// hosts are upgraded all the same, but placement does not wait for them.
+// hold writes the hold, past an interrupt: once the swap was tried, the
+// start brings up whatever engine is in place. After a failed activation it
+// first reads the server host's engine, and holds only if it is the target.
+// A hold that fails is open, and the run goes on: its hosts are upgraded all
+// the same, but placement does not wait for them.
 func (f *fleet) hold(out io.Writer) bool {
-	f.held = f.runOn(f.server, serviceCommand("hold dispatch", f.holdCommand()), out)
+	ctx := context.WithoutCancel(f.d.Context)
+	if !f.activated[f.server.Name] {
+		if rev, _ := f.engineAt(ctx, f.server); rev != short(f.commit) {
+			fmt.Fprintf(out, "   skipped: %s runs engine %s, not the target, and holds nothing\n", f.server.Name, rev)
+			return true
+		}
+	}
+	f.held = f.runOnWithin(ctx, f.server, serviceCommand("hold dispatch", f.holdCommand()), out)
 	return true
 }
 

@@ -59,7 +59,7 @@ func TestSetupCommandLineDefersReadinessOnlyForAnUpgrade(t *testing.T) {
 	if code := Run([]string{"setup", "--upgrade", "run-a"}, env); code != 1 {
 		t.Fatalf("exit %d with the preflight open:\n%s", code, out)
 	}
-	wantIn(t, out.String(), "9. readiness: ok (left to the coordinator, which probes each active repo afresh once the upgrade's hold is lifted",
+	wantIn(t, out.String(), "9. readiness: ok (left to the coordinator, which probes each active repo again, past the old engine's results, once the upgrade's hold is lifted",
 		"11. upgrade hold: ok (kept while the items above are open)")
 	if stack.hostRecord("mac").Upgrade == nil {
 		t.Error("the hold was lifted with the preflight open")

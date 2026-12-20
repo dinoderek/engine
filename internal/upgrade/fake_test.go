@@ -103,8 +103,9 @@ type fakeFleet struct {
 	log        []string
 	programs   []string // every program Exec ran
 	sleeps     int
-	// afterStop runs once the server's stop succeeds.
-	afterStop func()
+	// afterStop runs once the server's stop succeeds, afterActivate once
+	// the server host's activation does, and duringHold while the hold runs.
+	afterStop, afterActivate, duringHold func()
 	// holds are the hold commands the server's host ran, and setups the
 	// new engine's arguments for each setup.
 	holds  []string
@@ -336,9 +337,15 @@ func (f *fakeFleet) change(n *node, cmd string) int {
 			return cmp.Or(n.activate, 1)
 		}
 		n.rev, n.staged = n.staged, ""
+		if n.name == "box" && f.afterActivate != nil {
+			f.afterActivate()
+		}
 		return 0
 	case strings.HasPrefix(cmd, `"$HOME/.local/bin/engine" serve --upgrade-hold `):
 		f.holds = append(f.holds, cmd)
+		if f.duringHold != nil {
+			f.duringHold()
+		}
 		if f.up {
 			f.t.Errorf("the hold ran while the server was up")
 		}

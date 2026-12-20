@@ -110,11 +110,11 @@ func (r *runner) readiness(out io.Writer) (harness.Outcome, error) {
 }
 
 // sweep is the readiness step's work. An upgrade's setup leaves it to the
-// coordinator, which asks each active repo afresh once the upgrade's hold on
+// coordinator, which asks each active repo again once the upgrade's hold on
 // the host is lifted.
 func (r *runner) sweep(out io.Writer) (harness.Outcome, error) {
 	if r.d.Upgrade != "" {
-		return harness.Passed("left to the coordinator, which probes each active repo afresh once the upgrade's hold is lifted; engine host status shows each probe"), nil
+		return harness.Passed("left to the coordinator, which probes each active repo again, past the old engine's results, once the upgrade's hold is lifted; engine host status shows each probe"), nil
 	}
 	if r.opened > 0 {
 		return harness.Open("not run while items above are open", r.rerun()), nil

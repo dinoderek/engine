@@ -144,7 +144,7 @@ The server restarts after a failed or interrupted step once stop was tried.
 `--dry-run` runs the read-only preflight and prints the steps.
 
 **Dispatch after an upgrade.** A held host takes no new work. Its `engine setup --upgrade <run>` lifts the hold once its other
-items pass, and the coordinator probes it afresh (`readiness.md`). The
+items pass, and the coordinator probes it again (`readiness.md`). The
 report's `dispatch` column says `released`, `held` or `not held` (none
 written); `server offline` is the outage, `upgrade command` the whole run.
 A held host's open item is `engine setup`, lifting its own commit's hold; `engine host resume` lifts one at once, with any pause.

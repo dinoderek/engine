@@ -20,7 +20,7 @@
 // does not stop the others and stays held.
 //
 // The readiness of each active repo is left to the coordinator, which
-// probes a host afresh once its hold is lifted: the command's return proves
+// probes a host again once its hold is lifted, past the old engine's results: the command's return proves
 // no probe passed.
 //
 // It runs with tasks busy: the server's stop kills no session, a host still
@@ -156,8 +156,9 @@ type fleet struct {
 	// restarts; held once the dispatch hold is written.
 	stopped, started, backedUp, answered, uiRestarted, held bool
 	// marked is set once the upgrade's start was marked, just before the
-	// stop: a run that ends at its staging marks nothing.
-	marked bool
+	// stop: a run that ends at its staging marks nothing. swapTried is set
+	// once the server host's activation was tried.
+	marked, swapTried bool
 	// run names this upgrade's dispatch hold: its stamp and target.
 	run string
 	// staged are the hosts whose checked staging awaits activation, and
