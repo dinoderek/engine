@@ -2,6 +2,7 @@ package control
 
 import (
 	"context"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -51,10 +52,7 @@ func facts(run StoredGateRun) string {
 	return string(Encode([]any{run.Load, run.Judgement}))
 }
 
-// A run is judged from the samples stored around it. Once sealed, deleting
-// the samples leaves its verdict as it was, and only a run ingested later
-// that overlaps it turns it contended.
-func TestASealedVerdictOutlivesItsSamples(t *testing.T) {
+func TestSealedFactsOutliveSamplesAndLateOverlap(t *testing.T) {
 	t.Parallel()
 	s, now := retentionClock(t)
 	repo, _ := repoPlan(t, s)
@@ -62,7 +60,7 @@ func TestASealedVerdictOutlivesItsSamples(t *testing.T) {
 	sampled(t, s, started)
 	call(t, s, op, Request{Op: "gate-submit", Body: encoded(t, judgedRecord("run-1", started, 110))})
 	before := gateRun(t, s, repo.ID, "run-1")
-	if j := before.Judgement; j == nil || j.Verdict != gate.Quiet || before.Load.Samples != 2 || !before.Sealed.IsZero() {
+	if j := before.Judgement; j == nil || before.Load.Samples != 2 || !before.Sealed.IsZero() {
 		t.Fatalf("an unsealed run from its samples: %+v, load %+v", before.Judgement, before.Load)
 	}
 	if n, err := s.SealGateRuns(); err != nil || n != 1 {
@@ -81,27 +79,31 @@ func TestASealedVerdictOutlivesItsSamples(t *testing.T) {
 	if n, _ := s.SealGateRuns(); n != 0 {
 		t.Errorf("a second pass sealed %d", n)
 	}
+	raw := func() string {
+		var data string
+		if err := s.Store.Read(context.Background(), func(tx *Tx) error {
+			return tx.q.QueryRowContext(tx.ctx, "SELECT data FROM gate_runs WHERE repo=? AND run='run-1'", repo.ID).Scan(&data)
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return data
+	}
+	row := raw()
 	call(t, s, op, Request{Op: "gate-submit", Body: encoded(t, judgedRecord("run-2", started.Add(time.Minute), 110))})
 	late := gateRun(t, s, repo.ID, "run-1")
-	if j := late.Judgement; j.Verdict != gate.Contended || len(j.Reasons) != 1 || !strings.Contains(j.Reasons[0], "overlaps 1 other gate run") {
-		t.Errorf("after an overlapping run: %+v", j)
-	}
-	if string(Encode(late.Load)) != string(Encode(before.Load)) || !late.Sealed.Equal(*now) {
-		t.Errorf("the overlap changed more than the verdict: %+v", late)
+	if late.Overlaps != 1 || gateRun(t, s, repo.ID, "run-2").Overlaps != 1 || row != raw() || strings.Contains(row, "overlaps") || facts(late) != facts(before) {
+		t.Errorf("late overlap: %+v", late)
 	}
 }
 
-// A run that ended less than five minutes ago is not sealed yet, and one
-// stored with no sample before it is unjudged for good, before and after
-// it is sealed.
-func TestSealingWaitsFiveMinutesAndKeepsUnjudged(t *testing.T) {
+func TestSealingWaitsFiveMinutesAndIncludesLateSamples(t *testing.T) {
 	t.Parallel()
 	s, now := retentionClock(t)
 	repo, _ := repoPlan(t, s)
 	recent := now.Add(-6 * time.Minute)
 	call(t, s, op, Request{Op: "gate-submit", Body: encoded(t, judgedRecord("recent", recent, 110))})
 	sampled(t, s, recent)
-	if got := gateRun(t, s, repo.ID, "recent"); got.Judgement.Verdict != gate.Unjudged || got.Load.Samples != 2 {
+	if got := gateRun(t, s, repo.ID, "recent"); got.Load.Baseline == nil || got.Load.Samples != 2 {
 		t.Errorf("an unsealed run stored with no sample before it, samples stored later: %+v %+v", got.Judgement, got.Load)
 	}
 	if n, _ := s.SealGateRuns(); n != 0 {
@@ -111,22 +113,17 @@ func TestSealingWaitsFiveMinutesAndKeepsUnjudged(t *testing.T) {
 	if n, _ := s.SealGateRuns(); n != 1 {
 		t.Fatalf("sealed %d runs that ended five minutes ago", n)
 	}
-	if got := gateRun(t, s, repo.ID, "recent"); got.Judgement.Verdict != gate.Unjudged || got.Sealed.IsZero() {
-		t.Errorf("an unjudged run once sealed: %+v", got)
+	if got := gateRun(t, s, repo.ID, "recent"); got.Load.Baseline == nil || got.Sealed.IsZero() {
+		t.Errorf("a run once sealed: %+v", got)
 	}
 }
 
-// A quiet, passing run's drift is against the quiet, passing runs of its
-// repository, host, lane set and packages before it: a contended, failed,
-// differently laned or narrowed run joins no baseline, and a narrowed run's
-// baseline is runs of its packages only.
-func TestDriftIsAgainstQuietPassingRunsOfTheSameLanesAndPackages(t *testing.T) {
+func TestDriftIsAgainstPassingRunsOfTheSameLanesAndPackages(t *testing.T) {
 	t.Parallel()
 	s, now := retentionClock(t)
-	repo, _ := repoPlan(t, s)
+	repoPlan(t, s)
 	t0 := now.Add(-3 * time.Hour)
 	submit := func(run string, started time.Time, unit float64, edit func(*gate.Record)) StoredGateRun {
-		sampled(t, s, started)
 		rec := judgedRecord(run, started, unit)
 		if edit != nil {
 			edit(&rec)
@@ -138,53 +135,90 @@ func TestDriftIsAgainstQuietPassingRunsOfTheSameLanesAndPackages(t *testing.T) {
 	}
 	submit("failed", t0.Add(50*time.Minute), 100, func(r *gate.Record) { r.Run.Result = gate.Fail })
 	submit("other-lanes", t0.Add(60*time.Minute), 100, func(r *gate.Record) { r.Run.Lanes, r.Lanes = "unit", r.Lanes[1:] })
-	submit("busy", t0.Add(70*time.Minute), 100, func(r *gate.Record) { r.Run.Load1 = 9 })
+
 	narrowed := submit("narrowed", t0.Add(75*time.Minute), 60, func(r *gate.Record) { r.Packages[0].Name = "internal/gate" })
-	if narrowed.Judgement.Verdict != gate.Quiet || narrowed.Judgement.Baseline != 0 {
+	if narrowed.Judgement.Baseline != 0 {
 		t.Errorf("a run of other packages after four full runs: %+v", narrowed.Judgement)
 	}
 	few := submit("few", t0.Add(80*time.Minute), 150, nil)
-	if few.Judgement.Verdict != gate.Quiet || few.Judgement.Baseline != 4 || few.Judgement.Drift != nil {
+	if few.Judgement.Baseline != 4 || few.Judgement.Drift != nil {
 		t.Errorf("with four baseline runs: %+v", few.Judgement)
 	}
 	slow := submit("slow", t0.Add(90*time.Minute), 150, nil)
-	want := []gate.Drift{{Kind: gate.KindRun, Seconds: 150, Baseline: 102, Runs: 5}, {Kind: gate.KindLane, Name: "unit", Seconds: 150, Baseline: 102, Runs: 5}}
-	if slow.Judgement.Verdict != gate.Quiet || slow.Judgement.Baseline != 5 || !reflect.DeepEqual(slow.Judgement.Drift, want) {
+	want := []gate.Drift{{Kind: gate.KindRun, Seconds: 150, Baseline: 101, Runs: 5}, {Kind: gate.KindLane, Name: "unit", Seconds: 150, Baseline: 101, Runs: 5}}
+	if slow.Judgement.Baseline != 5 || !reflect.DeepEqual(slow.Judgement.Drift, want) {
 		t.Errorf("with the slow run among five baseline runs: %+v, want drift %+v", slow.Judgement, want)
 	}
-	if got := gateRun(t, s, repo.ID, "busy").Judgement; got.Verdict != gate.Contended {
-		t.Errorf("a run that peaked at 4.5 per CPU: %+v", got)
+	busy := submit("busy", t0.Add(91*time.Minute), 150, func(r *gate.Record) { r.Run.Load1 = 9 })
+	missing := submit("missing", t0.Add(100*time.Minute), 150, func(r *gate.Record) { r.Run.CPUs, r.Run.Load1 = 0, 0 })
+	failed := submit("failure", t0.Add(110*time.Minute), 150, func(r *gate.Record) { r.Run.Result = gate.Fail })
+	later := submit("later", t0.Add(120*time.Minute), 100, nil)
+	if busy.Overlaps != 1 || busy.Load.Peak != 4.5 || len(busy.Judgement.Drift) == 0 || missing.Load.End != nil || len(missing.Judgement.Drift) == 0 || len(failed.Judgement.Drift) != 0 || later.Judgement.Baseline != 8 {
+		t.Errorf("busy %v missing %v failed %v later %v", facts(busy), facts(missing), facts(failed), facts(later))
 	}
 }
 
-// A busy start is excused by a quiet run on the host that ended within the
-// load average's lag before it, at least as loaded as it ended; one less
-// loaded excuses nothing.
-func TestABusyStartJustAfterAQuietRun(t *testing.T) {
+func TestReadLegacySealedRun(t *testing.T) {
 	t.Parallel()
-	for _, c := range []struct {
-		name string
-		end  float64
-		want string
-	}{{"as loaded", 1.8, gate.Quiet}, {"less loaded", 1.2, gate.Contended}} {
-		t.Run(c.name, func(t *testing.T) {
-			t.Parallel()
-			s, now := retentionClock(t)
-			repo, _ := repoPlan(t, s)
-			first := now.Add(-time.Hour)
-			sampled(t, s, first)
-			rec := judgedRecord("first", first, 100)
-			rec.Run.Load1 = c.end
-			call(t, s, op, Request{Op: "gate-submit", Body: encoded(t, rec)})
-			second := first.Add(130 * time.Second)
-			if err := s.SawLoad([]LoadSample{{Host: "mac", At: second.Add(-20 * time.Second), Load1: 1.6, CPUs: 2},
-				{Host: "mac", At: second.Add(50 * time.Second), Load1: 0.4, CPUs: 2}}); err != nil {
-				t.Fatal(err)
-			}
-			call(t, s, op, Request{Op: "gate-submit", Body: encoded(t, judgedRecord("second", second, 60))})
-			if got := gateRun(t, s, repo.ID, "second").Judgement; got.Verdict != c.want {
-				t.Errorf("a start at load 1.6, 30 s after a quiet run that ended at %.1f: %+v, want %s", c.end, got, c.want)
-			}
-		})
+	path := t.TempDir() + "/db"
+	db, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = db.Write(context.Background(), func(tx *Tx) error {
+		tx.exec(`INSERT INTO gate_runs(repo,run,started,attempt,data) VALUES('r','id','','',?)`, `{"no_baseline":true,"sealed":"2026-01-01T00:00:00Z","load":{"peak":2},"judgement":{"verdict":"quiet","reasons":["old"],"baseline_runs":6,"drift":[{"kind":"run"}]}}`)
+		return tx.Err()
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	db, err = Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	if err = db.Read(context.Background(), func(tx *Tx) error {
+		run, ok := tx.GateRunOf("r", "id")
+		got := newGateJudge(tx).judged(run)
+		data := string(Encode(got))
+		if !ok || got.Judgement.Baseline != 6 || len(got.Judgement.Drift) != 1 || strings.Contains(data, "verdict") || strings.Contains(data, "reasons") || strings.Contains(data, "no_baseline") {
+			t.Errorf("read %s", data)
+		}
+		return tx.Err()
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestHistoryPagesPastOtherKeysAndOverlapIgnoresRepository(t *testing.T) {
+	t.Parallel()
+	s, now := retentionClock(t)
+	repo, _ := repoPlan(t, s)
+	start := now.Add(-time.Hour)
+	if err := s.Store.Write(context.Background(), func(tx *Tx) error {
+		put := func(id string, rec gate.Record) {
+			tx.PutGateRun(StoredGateRun{RepoID: id, Run: rec.Run, Stored: *now}, rec, now.Add(time.Hour))
+		}
+		put(repo.ID, judgedRecord("base", start.Add(-time.Hour), 100))
+		for i := range 201 {
+			rec := judgedRecord(fmt.Sprint(i), start.Add(-10*time.Minute), 100)
+			rec.Packages[0].Name = "different"
+			put(repo.ID, rec)
+		}
+		put("another", judgedRecord("same", start, 100))
+		put("another", judgedRecord("adjacent", start.Add(100*time.Second), 100))
+		other := judgedRecord("other-host", start, 100)
+		other.Run.Host = "linux"
+		put("another", other)
+		return tx.Err()
+	}); err != nil {
+		t.Fatal(err)
+	}
+	got := call(t, s, op, Request{Op: "gate-submit", Body: encoded(t, judgedRecord("same", start, 100))}).Gate
+	if got.Overlaps != 1 || got.Judgement.Baseline != 1 {
+		t.Errorf("overlaps %d judgement %+v", got.Overlaps, got.Judgement)
 	}
 }

@@ -71,7 +71,7 @@ func TestGateRecordStoresEachDeclaredFormatAtItsLevelAndUnit(t *testing.T) {
 		w.gate(c.root, started, gateLane{"lint", 3.1}, gateLane{"unit", 61.5})
 		before := treeOf(t, c.root)
 		code, out, errOut := w.record(c.root, w.url)
-		if code != 0 || errOut != "" || !strings.HasPrefix(out, "gate run ") || !strings.Contains(out, ": quiet, no drift") {
+		if code != 0 || errOut != "" || !strings.HasPrefix(out, "gate run ") || !strings.Contains(out, ": no drift") {
 			t.Fatalf("%s: exit %d, stdout %q, stderr %q", c.slug, code, out, errOut)
 		}
 		if after := treeOf(t, c.root); !slices.Equal(after, before) {
@@ -85,7 +85,7 @@ func TestGateRecordStoresEachDeclaredFormatAtItsLevelAndUnit(t *testing.T) {
 			t.Errorf("%s: engine gate runs --json listed %+v", c.slug, runs)
 		}
 		code, text, _ := gateRuns(t, w.operatorEnv(), c.slug)
-		if code != 0 || !contains(text, printedRun(t, out), " mac ", " quiet ", " submitted ", "lint lane pass 3.1s", "unit coverage pass 61.5s") {
+		if code != 0 || !contains(text, printedRun(t, out), " mac ", "LOAD", " submitted ", "lint lane pass 3.1s", "unit coverage pass 61.5s") {
 			t.Errorf("%s: engine gate runs printed %q", c.slug, text)
 		}
 	}
@@ -184,11 +184,7 @@ func lanesOf(r control.StoredGateRun) map[string]string {
 	return out
 }
 
-// A run is quiet with background samples before and inside it at a low
-// load and no other gate run on the host; contended when another recorded
-// run on the host overlaps it; unjudged with no sample in the 90 seconds
-// before its start. The record carries the host's load as the gate ended.
-func TestGateRunVerdictsComeFromTheHostsSamplesAndOverlappingRuns(t *testing.T) {
+func TestGateRunLoadAndOverlaps(t *testing.T) {
 	t.Parallel()
 	w := newGateWorld(t)
 	root, other := w.repo("owner/demo", map[string]string{}), w.repo("owner/demo", map[string]string{})
@@ -197,34 +193,34 @@ func TestGateRunVerdictsComeFromTheHostsSamplesAndOverlappingRuns(t *testing.T) 
 	w.sample(started.Add(60*time.Second), 0.6)
 	w.gate(root, started, gateLane{"unit", 100})
 	_, out, errOut := w.record(root, w.url)
-	quiet := printedRun(t, out)
-	if !strings.Contains(out, ": quiet, no drift") || errOut != "" {
+	first := printedRun(t, out)
+	if !strings.Contains(out, ": no drift") || errOut != "" {
 		t.Fatalf("with samples around it: %q %q", out, errOut)
 	}
 	w.gate(other, started.Add(50*time.Second), gateLane{"unit", 100})
-	if _, out, _ = w.record(other, w.url); !strings.Contains(out, ": contended (overlaps 1 other gate run(s) on the host)") {
-		t.Errorf("a run overlapping %s printed %q", quiet, out)
+	if _, out, _ = w.record(other, w.url); !strings.Contains(out, "; beside 1 other gate run(s)") {
+		t.Errorf("a run overlapping %s printed %q", first, out)
 	}
 	w.gate(root, started.Add(time.Hour), gateLane{"unit", 100})
-	if _, out, _ = w.record(root, w.url); !strings.Contains(out, ": unjudged (no load sample in the 90 s before the start)") {
+	if _, out, _ = w.record(root, w.url); !strings.Contains(out, "per CPU at peak") || strings.Contains(out, "at the start") {
 		t.Errorf("with no sample before it: %q", out)
 	}
-	verdicts := map[string]string{}
+	counts := map[string]int{}
 	for _, r := range w.runs("owner/demo") {
-		verdicts[r.Run.Run] = r.Judgement.Verdict
+		counts[r.Run.Run] = r.Overlaps
 		if r.Run.Load1 != 0.5 {
 			t.Errorf("run %s carries the end sample %v, want the probe's 0.5", r.Run.Run, r.Run.Load1)
 		}
 	}
-	if len(verdicts) != 3 || verdicts[quiet] != gate.Contended {
-		t.Errorf("read back, the verdicts are %v; the first run turns contended once the overlap is known", verdicts)
+	if len(counts) != 3 || counts[first] != 1 {
+		t.Errorf("overlaps %v", counts)
 	}
 }
 
-// After enough quiet, passing runs of the same lanes, a run far slower
+// After enough passing runs of the same lanes, a run far slower
 // prints its drift; one 15% slower drifts only under the tighter
 // drift_percent its own engine.toml sets.
-func TestGateRecordPrintsDriftAgainstQuietRunsByTheRepoOwnRules(t *testing.T) {
+func TestGateRecordPrintsDriftAgainstPassingRunsByTheRepoOwnRules(t *testing.T) {
 	t.Parallel()
 	w := newGateWorld(t)
 	root := w.repo("owner/demo", map[string]string{})
@@ -233,47 +229,62 @@ func TestGateRecordPrintsDriftAgainstQuietRunsByTheRepoOwnRules(t *testing.T) {
 		t.Helper()
 		at = at.Add(10 * time.Minute)
 		w.sample(at.Add(-30*time.Second), 0.5)
-		w.sample(at.Add(45*time.Second), 0.5)
+		load := 8.0
+		if unit == 96 {
+			load = 32
+		}
+		w.sample(at.Add(45*time.Second), load)
 		w.gate(root, at, gateLane{"unit", unit})
 		code, out, errOut := w.record(root, w.url)
-		if code != 0 || errOut != "" || !strings.Contains(out, ": quiet") {
+		if code != 0 || errOut != "" || !contains(out, "per CPU at peak", "at the start") {
 			t.Fatalf("exit %d, stdout %q, stderr %q", code, out, errOut)
 		}
 		return out
 	}
-	for range 5 {
-		if out := run(60); !strings.HasSuffix(out, "no drift\n") {
-			t.Fatalf("a run with too little history drifted: %q", out)
+	for range 8 {
+		if out := run(96); !strings.Contains(out, "load 4.00 per CPU at peak") {
+			t.Fatal(out)
 		}
 	}
-	if out := run(69); !strings.HasSuffix(out, "no drift\n") {
+	for range 12 {
+		run(60)
+	}
+	if out := run(60); !strings.Contains(out, "no drift; load 1.00 per CPU at peak, 0.06 at the start") {
+		t.Error(out)
+	}
+	if out := run(78); !strings.Contains(out, "drift: run +30%, lane unit +30%; load 1.00 per CPU at peak, 0.06 at the start") {
+		t.Error(out)
+	}
+	if out := run(69); !strings.Contains(out, "no drift") {
 		t.Errorf("15%% slower under the default 20%%: %q", out)
 	}
 	putFile(t, filepath.Join(root, "engine.toml"), "[gate.rules]\ndrift_percent = 10\n")
-	if out := run(69); !strings.HasSuffix(out, "drift: run +15%, lane unit +15%\n") {
+	if out := run(69); !strings.Contains(out, "drift: run +15%, lane unit +15%;") {
 		t.Errorf("15%% slower under drift_percent = 10: %q", out)
 	}
 	if err := os.Remove(filepath.Join(root, "engine.toml")); err != nil {
 		t.Fatal(err)
 	}
-	if out := run(90); !strings.HasSuffix(out, "drift: run +50%, lane unit +50%\n") {
+	if out := run(90); !strings.Contains(out, "drift: run +50%, lane unit +50%;") {
 		t.Errorf("50%% slower: %q", out)
 	}
 }
 
-// The build skill tells a builder to cite the printed gate run line in the
-// PR body, and to rerun or state a contended gate.
-func TestTheBuildSkillCitesTheGateRunLine(t *testing.T) {
+func TestGateGuidance(t *testing.T) {
 	t.Parallel()
-	data, err := os.ReadFile(filepath.Join("..", "..", "plugins", "engine", "skills", "build", "SKILL.md"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	text := strings.Join(strings.Fields(string(data)), " ")
-	for _, want := range []string{"If the gate printed a `gate run` line, cite its reference, verdict and drift in the gate evidence",
-		"rerun a contended gate once or say it was contended"} {
-		if !strings.Contains(text, want) {
-			t.Errorf("the build skill lacks %q", want)
+	for _, path := range []string{"docs/gate-records.md", "plugins/engine/skills/build/SKILL.md"} {
+		data, err := os.ReadFile(filepath.Join("..", "..", path))
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := strings.Join(strings.Fields(string(data)), " ")
+		for _, word := range []string{"quiet", "contended", "unjudged"} {
+			if strings.Contains(strings.ToLower(text), word) {
+				t.Errorf("%s contains %q", path, word)
+			}
+		}
+		if strings.HasSuffix(path, "SKILL.md") && !contains(text, "cite the `gate run` line", "Explain each drift flag", "load", "overlap") {
+			t.Errorf("%s lacks gate evidence guidance", path)
 		}
 	}
 }

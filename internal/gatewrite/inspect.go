@@ -25,6 +25,12 @@ func Inspect(root string) Inspection {
 	if !configured {
 		return in
 	}
+	if cfg.Rules.LoadPerCPUCeiling != nil {
+		in.Read = append(in.Read, "gate.rules.load_per_cpu_ceiling does nothing")
+	}
+	if cfg.Rules.PeakMultiple != nil {
+		in.Read = append(in.Read, "gate.rules.peak_multiple does nothing")
+	}
 	for _, p := range problems {
 		in.Problems = append(in.Problems, p.String())
 	}

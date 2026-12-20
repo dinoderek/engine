@@ -106,13 +106,13 @@ func TestRecordGoesOnPastAnUnsentRecordThatTimesOut(t *testing.T) {
 	slow := []string{g.keepRecord(time.Date(2026, 12, 19, 19, 0, 0, 0, time.UTC), "owner/demo", g.root),
 		g.keepRecord(time.Date(2026, 12, 19, 19, 1, 0, 0, time.UTC), "owner/demo", g.root)}
 	later := g.keepRecord(time.Date(2026, 12, 19, 19, 2, 0, 0, time.UTC), "owner/demo", g.root)
-	quiet := replyWith(control.StoredGateRun{Judgement: &gate.Judgement{Verdict: gate.Quiet}})
+	steady := replyWith(control.StoredGateRun{Judgement: &gate.Judgement{Baseline: 5}})
 	g.reply = func(w http.ResponseWriter, r *http.Request) {
 		if req := readRequest(r); strings.Contains(req, slow[0]) || strings.Contains(req, slow[1]) {
 			<-r.Context().Done()
 			return
 		}
-		quiet(w, r)
+		steady(w, r)
 	}
 	code, out, errOut := g.record()
 	if left := g.unsent(); code != 0 || !strings.HasPrefix(out, "gate run 20261219T201500Z-") || !slices.Equal(left, append(slow, later)) ||

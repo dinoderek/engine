@@ -2,6 +2,7 @@ package control
 
 import (
 	"fmt"
+	"regexp"
 	"slices"
 	"strconv"
 	"time"
@@ -37,6 +38,7 @@ const (
 // and each with its phase.
 func timelineOf(tx *Tx, task Item, now time.Time) Timeline {
 	events := tx.TimelineOf(task.ID)
+	refreshGateDetails(tx, task.Repo, events)
 	stored := map[[2]string]bool{}
 	for _, e := range events {
 		stored[[2]string{e.Source, e.SourceID}] = true
@@ -167,4 +169,36 @@ func githubSummary(events []TimelineEvent) string {
 		return len(slices.DeleteFunc(slices.Clone(events), func(e TimelineEvent) bool { return e.Kind != kind }))
 	}
 	return fmt.Sprintf("%d pushes and %d CI runs", count(EventPush), count(EventCI))
+}
+
+// Gate spans are immutable snapshots. Remove legacy labels on read while
+// retaining the drift recorded at upload, even if the run has been replaced.
+var legacyGateDetail = regexp.MustCompile(`(?s)^(.*?; gate run (.*?): )(?:quiet|contended|unjudged)(?: \(.*?\))?, (no drift|drift: .*)$`)
+
+func refreshGateDetails(tx *Tx, repo string, events []TimelineEvent) {
+	peaks := map[string]string{}
+	for i, e := range events {
+		if e.Source != SourceRun || e.Kind != EventGate {
+			continue
+		}
+		m := legacyGateDetail.FindStringSubmatch(e.Detail)
+		if m == nil {
+			continue
+		}
+		id := m[2]
+		peak, seen := peaks[id]
+		if !seen {
+			if run, ok := tx.GateRunOf(repo, id); ok && run.Run.Started.Equal(e.At) && run.Attempt == e.Attempt {
+				load := run.Load
+				if load == nil {
+					load = newGateJudge(tx).judged(run).Load
+				}
+				if load.End != nil {
+					peak = fmt.Sprintf("; load %.2f per CPU at peak", load.Peak)
+				}
+			}
+			peaks[id] = peak
+		}
+		events[i].Detail = m[1] + m[3] + peak
+	}
 }

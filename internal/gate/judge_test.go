@@ -1,8 +1,8 @@
 package gate
 
 import (
+	"encoding/json"
 	"reflect"
-	"strings"
 	"testing"
 	"time"
 )
@@ -18,70 +18,6 @@ func judgedRun() Run {
 // loadAt is a 4-CPU sample at offset seconds from the start.
 func loadAt(offset, load float64) Sample {
 	return Sample{At: judgeStart().Add(time.Duration(offset * float64(time.Second))), Load1: load, CPUs: 4}
-}
-
-// calm are a baseline 30 s before the start and samples every 60 s inside.
-func calm() []Sample {
-	return []Sample{loadAt(-30, 0.4), loadAt(60, 1), loadAt(120, 1), loadAt(180, 1), loadAt(240, 1)}
-}
-
-func TestContention(t *testing.T) {
-	t.Parallel()
-	usual := []float64{0.4, 0.5, 0.5, 0.5, 0.6}
-	busy := append([]Sample{loadAt(-30, 4)}, calm()[1:]...)
-	cases := []struct {
-		name    string
-		run     func(*Run)
-		samples []Sample
-		n       Neighbours
-		rules   Rules
-		want    string
-		says    string
-	}{
-		{name: "quiet", samples: calm(), want: Quiet},
-		{name: "no baseline sample", samples: []Sample{loadAt(-91, 0.4), loadAt(60, 1)}, want: Unjudged, says: "no load sample in the 90 s"},
-		{name: "a baseline sample 90 s before", samples: append([]Sample{loadAt(-90, 0.4), loadAt(10, 1)}, calm()[1:]...), want: Quiet},
-		{name: "an overlapping run", samples: calm(), n: Neighbours{Overlaps: 2}, want: Contended, says: "overlaps 2 other gate run(s)"},
-		{name: "an overlap without a baseline sample", n: Neighbours{Overlaps: 1}, want: Contended, says: "overlaps 1"},
-		{name: "samples over 100 s apart", samples: []Sample{loadAt(-30, 0.4), loadAt(60, 1), loadAt(161, 1), loadAt(240, 1)}, want: Contended, says: "no load sample for 101 s"},
-		{name: "samples 100 s apart", samples: []Sample{loadAt(-30, 0.4), loadAt(60, 1), loadAt(160, 1), loadAt(240, 1)}, want: Quiet},
-		{name: "no sample inside the run", samples: []Sample{loadAt(-30, 0.4)}, want: Contended, says: "no load sample for 330 s"},
-		{name: "no sample in the run's last 101 s", samples: calm()[:4], want: Contended, says: "no load sample for 120 s"},
-		{name: "no sample in the first 101 s after the baseline", samples: append([]Sample{loadAt(-41, 0.4)}, calm()[1:]...), want: Contended, says: "for 101 s"},
-		{name: "a busy start", samples: busy, want: Contended, says: "host busy at the start: load 4.0 on 4 CPUs"},
-		{name: "a busy start just after a quiet run as loaded", samples: busy,
-			n: Neighbours{Before: []Ended{{At: judgeStart().Add(-30 * time.Second), Load1: 4.5}}}, want: Quiet},
-		{name: "a busy start after a quiet run less loaded", samples: busy,
-			n: Neighbours{Before: []Ended{{At: judgeStart().Add(-30 * time.Second), Load1: 3}}}, want: Contended, says: "host busy"},
-		{name: "a busy start 90 s after a quiet run", samples: busy,
-			n: Neighbours{Before: []Ended{{At: judgeStart().Add(-90 * time.Second), Load1: 5}}}, want: Contended, says: "host busy"},
-		{name: "a peak at the ceiling", samples: calm(), run: func(r *Run) { r.Load1 = 8 }, want: Contended, says: "at or above the ceiling 2.00"},
-		{name: "a background peak at the ceiling", samples: append(calm(), loadAt(299, 9)), want: Contended, says: "2.25 per CPU"},
-		{name: "a ceiling from the record", samples: calm(), run: func(r *Run) { r.Load1 = 8 }, rules: Rules{LoadPerCPUCeiling: ptr(2.5)}, want: Quiet},
-		{name: "a multiple of the usual peak", samples: calm(), run: func(r *Run) { r.Load1 = 3.6 }, n: Neighbours{Peaks: usual},
-			want: Contended, says: "0.90 per CPU, 1.8× the usual 0.50"},
-		{name: "a multiple from the record", samples: calm(), run: func(r *Run) { r.Load1 = 3.6 }, n: Neighbours{Peaks: usual},
-			rules: Rules{PeakMultiple: ptr(2.0)}, want: Quiet},
-		{name: "a high peak with too few baseline runs", samples: calm(), run: func(r *Run) { r.Load1 = 3.6 }, n: Neighbours{Peaks: usual[:4]}, want: Quiet},
-		{name: "a run built from a summary is judged from background samples", samples: append(calm(), loadAt(299, 9)),
-			run: func(r *Run) { r.CPUs, r.Load1 = 0, 0 }, want: Contended, says: "2.25 per CPU"},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			t.Parallel()
-			run := judgedRun()
-			if c.run != nil {
-				c.run(&run)
-			}
-			got, reasons := Contention(run, LoadOf(run, c.samples), c.n, c.rules.Limits())
-			if got != c.want || (c.says != "" && !strings.Contains(strings.Join(reasons, "; "), c.says)) {
-				t.Errorf("got %s %q, want %s saying %q", got, reasons, c.want, c.says)
-			}
-			if got == Quiet && len(reasons) > 0 {
-				t.Errorf("a quiet run has reasons %q", reasons)
-			}
-		})
-	}
 }
 
 func TestLoadOf(t *testing.T) {
@@ -110,7 +46,7 @@ func TestRulesSetLimits(t *testing.T) {
 	}
 	got := Rules{DriftPercent: ptr(50.0), HistoryRuns: ptr(3), LoadPerCPUCeiling: ptr(4.0), PeakMultiple: ptr(3.0), Lanes: []string{"unit"}}.Limits()
 	want := Defaults()
-	want.Drift, want.History, want.MinHistory, want.Ceiling, want.PeakMultiple, want.Lanes = 0.5, 3, 3, 4, 3, []string{"unit"}
+	want.Drift, want.History, want.Lanes = 0.5, 3, []string{"unit"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("every rule:\n got %+v\nwant %+v", got, want)
 	}
@@ -173,19 +109,24 @@ func TestBaselineKey(t *testing.T) {
 	}
 }
 
-func TestWithOverlaps(t *testing.T) {
+func TestRetiredFields(t *testing.T) {
 	t.Parallel()
-	quiet := Judgement{Verdict: Quiet, Baseline: 6, Drift: []Drift{{Kind: KindRun, Seconds: 9, Baseline: 5, Runs: 6}}}
-	want := Judgement{Verdict: Contended, Reasons: []string{"overlaps 1 other gate run(s) on the host"}, Baseline: 6}
-	if got := quiet.WithOverlaps(1); !reflect.DeepEqual(got, want) {
-		t.Errorf("a quiet run:\n got %+v\nwant %+v", got, want)
+	rec := sample()
+	rec.Run.Rules = Rules{LoadPerCPUCeiling: ptr(9.0), PeakMultiple: ptr(7.0)}
+	data, err := Encode(rec)
+	if err != nil {
+		t.Fatal(err)
 	}
-	contended := Judgement{Verdict: Contended, Reasons: []string{"overlaps 1 other gate run(s) on the host", "host busy"}}
-	if got := contended.WithOverlaps(2).Reasons; !reflect.DeepEqual(got, []string{"overlaps 2 other gate run(s) on the host", "host busy"}) {
-		t.Errorf("a contended run's reasons: %q", got)
+	got, err := Decode(data)
+	if err != nil || !reflect.DeepEqual(got.Run.Rules.Limits(), Defaults()) {
+		t.Fatalf("%+v %v", got, err)
 	}
-	unjudged := Judgement{Verdict: Unjudged, Reasons: []string{"no load sample"}}
-	if got := unjudged.WithOverlaps(1); got.Verdict != Contended || len(got.Reasons) != 1 {
-		t.Errorf("an unjudged run: %+v", got)
+	var j Judgement
+	if err := json.Unmarshal([]byte(`{"verdict":"quiet","reasons":["legacy"],"baseline_runs":6,"drift":[{"kind":"run"}]}`), &j); err != nil {
+		t.Fatal(err)
+	}
+	b, err := json.Marshal(j)
+	if err != nil || string(b) != `{"baseline_runs":6,"drift":[{"kind":"run","seconds":0,"baseline":0,"runs":0}]}` {
+		t.Errorf("%s %v", b, err)
 	}
 }

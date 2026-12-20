@@ -64,7 +64,7 @@ func newRecordRig(t *testing.T, files map[string]string) *recordRig {
 		Connect: func() (control.Client, error) {
 			return control.Client{URL: g.vars["ENGINE_SERVER_URL"], Token: "operator-token"}, nil
 		}}
-	g.reply = replyWith(control.StoredGateRun{Judgement: &gate.Judgement{Verdict: gate.Quiet}})
+	g.reply = replyWith(control.StoredGateRun{Judgement: &gate.Judgement{Baseline: 5}})
 	return g
 }
 

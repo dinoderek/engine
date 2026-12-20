@@ -75,7 +75,7 @@ func runsArgs(args []string) (repo string, asJSON bool, limit int, err error) {
 }
 
 // printRuns writes the runs as JSON, or a line each: start, run, host,
-// result, verdict, seconds, arrival, each lane's level and seconds, each
+// result, load, seconds, arrival, each lane's level and seconds, each
 // total coverage, and the drift.
 func printRuns(env Env, repo string, runs []control.StoredGateRun, asJSON bool) error {
 	if asJSON {
@@ -88,14 +88,20 @@ func printRuns(env Env, repo string, runs []control.StoredGateRun, asJSON bool) 
 		return err
 	}
 	tw := tabwriter.NewWriter(env.Out, 0, 4, 2, ' ', 0)
-	fmt.Fprintln(tw, "STARTED\tRUN\tHOST\tRESULT\tVERDICT\tSECONDS\tARRIVAL\tLANES\tCOVERAGE\tDRIFT")
+	fmt.Fprintln(tw, "STARTED\tRUN\tHOST\tRESULT\tLOAD\tSECONDS\tARRIVAL\tLANES\tCOVERAGE\tDRIFT")
 	for _, r := range runs {
-		verdict, drift := "-", "-"
+		load, drift := "-", "-"
+		if r.Load != nil && r.Load.End != nil {
+			load = fmt.Sprintf("%.2f", r.Load.Peak)
+		}
+		if r.Overlaps > 0 {
+			load += fmt.Sprintf(" (%d overlaps)", r.Overlaps)
+		}
 		if r.Judgement != nil {
-			verdict, drift = r.Judgement.Verdict, driftText(r.Judgement.Drift)
+			drift = driftText(r.Judgement.Drift)
 		}
 		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%.1f\t%s\t%s\t%s\t%s\n", r.Run.Started.UTC().Format(time.RFC3339), r.Run.Run, r.Run.Host,
-			r.Run.Result, verdict, r.Run.Seconds, r.Arrival, lanesText(r.Lanes), coverageText(r.Coverage), drift)
+			r.Run.Result, load, r.Run.Seconds, r.Arrival, lanesText(r.Lanes), coverageText(r.Coverage), drift)
 	}
 	return tw.Flush()
 }

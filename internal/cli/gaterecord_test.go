@@ -15,9 +15,7 @@ import (
 
 // engine gate record, in a real git worktree, sends the last gate run to
 // the server, which stores it as submitted under the worktree's origin,
-// and prints its reference and verdict: unjudged with no background
-// sample, or contended when this host's real load is high. The worktree
-// gains no file.
+// and prints its reference and drift without adding files.
 func TestGateRecordCommandLine(t *testing.T) {
 	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
@@ -41,7 +39,7 @@ func TestGateRecordCommandLine(t *testing.T) {
 	env := Env{Out: &out, Err: &errOut, Getenv: getenv, Home: t.TempDir(), Dir: root, Local: session.Exec}
 	before, _ := filepath.Glob(filepath.Join(root, "*", "*"))
 	if code := Run([]string{"gate", "record"}, env); code != 0 || errOut.Len() > 0 || !strings.HasPrefix(out.String(), "gate run 20261219T201500Z-") ||
-		!strings.Contains(out.String(), ": unjudged (") && !strings.Contains(out.String(), ": contended (") {
+		!strings.Contains(out.String(), ": no drift") {
 		t.Fatalf("exit %d, stdout %q, stderr %q", code, out.String(), errOut.String())
 	}
 	if after, _ := filepath.Glob(filepath.Join(root, "*", "*")); len(after) != len(before) {

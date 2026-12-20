@@ -1,151 +1,71 @@
 package control
 
 import (
-	"time"
-
 	"github.com/dinoderek/engine/internal/gate"
 )
 
-const (
-	// maxGateSpan bounds how long before another run's start a run on the
-	// same host may have started and still overlap it: longer gate runs
-	// are not checked for overlap.
-	maxGateSpan = 24 * time.Hour
-	// gateHistoryScan bounds the earlier runs of a repository on a host
-	// read to find a run's baseline runs.
-	gateHistoryScan = 200
-	// gateSealLimit caps the runs one coordinator pass seals.
-	gateSealLimit = 100
-)
+const gateSealLimit = 100
 
-// gateJudge judges stored gate runs within one transaction, remembering
-// each run it judged, the package rows read of each run it keyed, and the
-// rows read of each baseline run: a run's verdict depends on the verdicts
-// of the runs before it on its host, and one run is a baseline run of many.
+// Cache package keys and measurements shared by runs in one transaction.
 type gateJudge struct {
 	tx       *Tx
-	done     map[string]*gateVerdict
 	packages map[string][]gate.Package
 	rows     map[string]*gate.Record
 }
 
-// gateVerdict is a run's load facts and judgement.
-type gateVerdict struct {
-	load gate.Load
-	j    gate.Judgement
-}
-
 func newGateJudge(tx *Tx) *gateJudge {
-	return &gateJudge{tx: tx, done: map[string]*gateVerdict{}, packages: map[string][]gate.Package{}, rows: map[string]*gate.Record{}}
+	return &gateJudge{tx: tx, packages: map[string][]gate.Package{}, rows: map[string]*gate.Record{}}
 }
 
-// judged is run with its load facts and judgement: those sealing stored,
-// or computed now from what the server holds.
 func (g *gateJudge) judged(run StoredGateRun) StoredGateRun {
-	v := g.verdict(run)
-	run.Load, run.Judgement = &v.load, &v.j
+	if !run.Sealed.IsZero() {
+		return run
+	}
+	r := run.Run
+	load := gate.LoadOf(r, samplesOf(g.tx.LoadSamples(r.Host, r.Started.Add(-gate.BaselineAge), gate.End(r))))
+	l := r.Rules.Limits()
+	history := g.history(run, l)
+	j := gate.Judgement{Baseline: len(history)}
+	if r.Result == gate.Pass {
+		rec := g.tx.GateRecordOf(run.RepoID, r.Run)
+		rec.Run = r
+		j = gate.Judge(rec, g.measures(run.RepoID, history, l), l)
+	}
+	run.Load, run.Judgement = &load, &j
 	return run
 }
 
-// verdict is the run's load facts and judgement. A sealed run's are as
-// stored; any other run's are computed from the host's load samples (none
-// before its start when it was stored with none), the stored runs on its
-// host, and its record.
-func (g *gateJudge) verdict(run StoredGateRun) gateVerdict {
-	if !run.Sealed.IsZero() && run.Load != nil && run.Judgement != nil {
-		return gateVerdict{load: *run.Load, j: *run.Judgement}
-	}
-	key := run.RepoID + "\x00" + run.Run.Run
-	if v, ok := g.done[key]; ok {
-		return *v
-	}
-	// A run depends only on runs before it; this guards a cycle anyway.
-	g.done[key] = &gateVerdict{j: gate.Judgement{Verdict: gate.Unjudged}}
-	l := run.Run.Rules.Limits()
-	start, end := run.Run.Started, gate.End(run.Run)
-	from := start.Add(-gate.BaselineAge)
-	if run.NoBaseline {
-		from = start.Add(time.Nanosecond)
-	}
-	load := gate.LoadOf(run.Run, samplesOf(g.tx.LoadSamples(run.Run.Host, from, end)))
-	n := g.neighbours(run, l)
-	history := g.history(run, l)
-	for _, h := range history {
-		n.Peaks = append(n.Peaks, g.verdict(h).load.Peak)
-	}
-	rec := gate.Record{Run: run.Run}
-	var measures []map[gate.Key]float64
-	if verdict, _ := gate.Contention(run.Run, load, n, l); verdict == gate.Quiet && run.Run.Result == gate.Pass {
-		rec = g.tx.GateRecordOf(run.RepoID, run.Run.Run)
-		rec.Run = run.Run
-		measures = g.measures(run.RepoID, history, l)
-	}
-	v := &gateVerdict{load: load, j: gate.Judge(rec, load, n, measures, l)}
-	v.j.Baseline = len(history)
-	g.done[key] = v
-	return *v
-}
-
-// neighbours are how many other stored runs on the run's host overlap it,
-// and the quiet ones that ended within the load average's lag before it
-// started, with their end loads.
-func (g *gateJudge) neighbours(run StoredGateRun, l gate.Limits) gate.Neighbours {
-	var n gate.Neighbours
-	start, end := run.Run.Started, gate.End(run.Run)
-	for _, o := range g.tx.GateRunsOnHost(run.Run.Host, start.Add(-maxGateSpan-l.LoadLag), end) {
-		if sameGateRun(o, run) {
-			continue
-		}
-		oEnd := gate.End(o.Run)
-		switch {
-		case overlaps(o.Run, run.Run):
-			n.Overlaps++
-		case !oEnd.After(start) && start.Sub(oEnd) < l.LoadLag:
-			if v := g.verdict(o); v.j.Verdict == gate.Quiet && v.load.End != nil {
-				n.Before = append(n.Before, gate.Ended{At: oEnd, Load1: v.load.End.Load1})
-			}
-		}
-	}
-	return n
-}
-
-// sameGateRun reports whether a and b are one run: of one repository, with
-// one ID.
-func sameGateRun(a, b StoredGateRun) bool {
-	return a.RepoID == b.RepoID && a.Run.Run == b.Run.Run
-}
-
-// overlaps reports whether two runs' times overlap.
-func overlaps(a, b gate.Run) bool {
-	return a.Started.Before(gate.End(b)) && b.Started.Before(gate.End(a))
-}
-
-// history is the run's baseline runs: up to l.History quiet, passing runs
-// of its repository and host, with its baseline key, that started before
-// it, newest first.
+// Page past unrelated lane and package sets until the window is full.
 func (g *gateJudge) history(run StoredGateRun, l gate.Limits) []StoredGateRun {
 	lanes := gate.LaneKey(run.Run.Lanes, l.Lanes)
 	if lanes == "" {
 		return nil
 	}
-	var laned []StoredGateRun
-	for _, o := range g.tx.GateRunsBefore(run.RepoID, run.Run.Host, run.Run.Started, gateHistoryScan) {
-		if o.Run.Result == gate.Pass && gate.LaneKey(o.Run.Lanes, l.Lanes) == lanes {
-			laned = append(laned, o)
-		}
-	}
-	g.readPackages(run.RepoID, append(laned, run))
+	g.readPackages(run.RepoID, []StoredGateRun{run})
 	key := g.baselineKey(run, l)
 	var out []StoredGateRun
-	for _, o := range laned {
-		if len(out) == l.History {
-			break
+	const batch = 200
+	for offset := 0; ; offset += batch {
+		page := g.tx.GateRunsBefore(run.RepoID, run.Run.Host, run.Run.Started, batch, offset)
+		var matching []StoredGateRun
+		for _, o := range page {
+			if gate.LaneKey(o.Run.Lanes, l.Lanes) == lanes {
+				matching = append(matching, o)
+			}
 		}
-		if g.baselineKey(o, l) == key && g.verdict(o).j.Verdict == gate.Quiet {
-			out = append(out, o)
+		g.readPackages(run.RepoID, matching)
+		for _, o := range matching {
+			if g.baselineKey(o, l) == key {
+				out = append(out, o)
+			}
+			if len(out) == l.History {
+				return out
+			}
+		}
+		if len(page) < batch {
+			return out
 		}
 	}
-	return out
 }
 
 // baselineKey is the run's baseline key by l's counted lanes, from its
@@ -209,25 +129,6 @@ func samplesOf(stored []LoadSample) []gate.Sample {
 		}
 	}
 	return out
-}
-
-// markOverlaps turns contended each sealed run on run's host that run
-// overlaps: the only change a sealed run's verdict takes.
-func markOverlaps(tx *Tx, run StoredGateRun) {
-	for _, o := range tx.GateRunsOnHost(run.Run.Host, run.Run.Started.Add(-maxGateSpan), gate.End(run.Run)) {
-		if o.Sealed.IsZero() || o.Judgement == nil || sameGateRun(o, run) || !overlaps(o.Run, run.Run) {
-			continue
-		}
-		n := 0
-		for _, p := range tx.GateRunsOnHost(o.Run.Host, o.Run.Started.Add(-maxGateSpan), gate.End(o.Run)) {
-			if !sameGateRun(p, o) && overlaps(p.Run, o.Run) {
-				n++
-			}
-		}
-		j := o.Judgement.WithOverlaps(n)
-		o.Judgement = &j
-		tx.UpdateGateRun(o)
-	}
 }
 
 // SealGateRuns seals the stored runs that ended more than gate.SealAfter

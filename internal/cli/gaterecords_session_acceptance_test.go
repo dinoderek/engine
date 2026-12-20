@@ -29,7 +29,7 @@ import (
 // summary.md gets a lane-level run built from its run summary; a session
 // with neither gets none. The coordinator stores each host's load sample
 // from its status reply; each task's timeline gate span carries its run's
-// verdict; and a session's credential cannot submit for another repo.
+// drift; and a session's credential cannot submit for another repo.
 func TestASessionsGateRunsReachTheServerByRecordArchiveOrRunSummaryAndNoOtherWay(t *testing.T) {
 	t.Parallel()
 	f := newOpsFleet(t, "mac", "box")
@@ -88,10 +88,10 @@ func TestASessionsGateRunsReachTheServerByRecordArchiveOrRunSummaryAndNoOtherWay
 			t.Errorf("%s: stored %+v; want one %s run at level %s under its attempt", w.task.Title, got, w.arrival, w.level)
 			continue
 		}
-		verdict := regexp.MustCompile(`^unit passed in 50\.0s; gate run ` + regexp.QuoteMeta(got[0].Run.Run) + `: quiet`)
+		drift := regexp.MustCompile(`^unit passed in 50\.0s; gate run ` + regexp.QuoteMeta(got[0].Run.Run) + `: no drift`)
 		tl := f.timeline(w.task.ID)
-		if i := slices.IndexFunc(tl.Events, func(e control.TimelineEvent) bool { return e.Kind == "gate" }); i < 0 || !verdict.MatchString(tl.Events[i].Detail) {
-			t.Errorf("%s: the timeline's gate span does not name the run's verdict: %q", w.task.Title, kinds(tl))
+		if i := slices.IndexFunc(tl.Events, func(e control.TimelineEvent) bool { return e.Kind == "gate" }); i < 0 || !drift.MatchString(tl.Events[i].Detail) {
+			t.Errorf("%s: the timeline's gate span does not name the run's drift: %q", w.task.Title, kinds(tl))
 		}
 	}
 	if len(byTask[plain.ID]) != 0 || len(runs) != 2 {

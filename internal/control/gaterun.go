@@ -4,6 +4,8 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"slices"
+	"sort"
 	"time"
 
 	"github.com/dinoderek/engine/internal/gate"
@@ -21,24 +23,23 @@ const (
 // StoredGateRun is a stored gate run: its record's run row, the repository the
 // server knows it by, how it arrived, when the server stored it and, when
 // known, the task and attempt whose credential or archive brought it.
-// NoBaseline says the server held no baseline sample when it stored the
-// run, which keeps it unjudged whatever samples arrive later. Once
+// Once
 // sealed it carries its load facts and judgement, and when; until then a
 // reply computes them. A gate-runs read adds its lane rows and total
 // coverage rows.
 type StoredGateRun struct {
-	Run        gate.Run        `json:"run"`
-	RepoID     string          `json:"repo_id"`
-	Arrival    string          `json:"arrival"`
-	Task       string          `json:"task,omitempty"`
-	Attempt    string          `json:"attempt,omitempty"`
-	Stored     time.Time       `json:"stored"`
-	NoBaseline bool            `json:"no_baseline,omitempty"`
-	Sealed     time.Time       `json:"sealed,omitzero"`
-	Load       *gate.Load      `json:"load,omitempty"`
-	Judgement  *gate.Judgement `json:"judgement,omitempty"`
-	Lanes      []gate.Lane     `json:"lanes,omitempty"`
-	Coverage   []gate.Coverage `json:"coverage,omitempty"`
+	Run       gate.Run        `json:"run"`
+	RepoID    string          `json:"repo_id"`
+	Arrival   string          `json:"arrival"`
+	Task      string          `json:"task,omitempty"`
+	Attempt   string          `json:"attempt,omitempty"`
+	Stored    time.Time       `json:"stored"`
+	Overlaps  int             `json:"overlaps"`
+	Sealed    time.Time       `json:"sealed,omitzero"`
+	Load      *gate.Load      `json:"load,omitempty"`
+	Judgement *gate.Judgement `json:"judgement,omitempty"`
+	Lanes     []gate.Lane     `json:"lanes,omitempty"`
+	Coverage  []gate.Coverage `json:"coverage,omitempty"`
 }
 
 // gateRunSchema creates the gate runs' tables when absent: a row a run,
@@ -69,7 +70,7 @@ func (t *Tx) PutGateRun(run StoredGateRun, rec gate.Record, expires time.Time) {
 	run.Stored, run.Run.Started = run.Stored.UTC(), run.Run.Started.UTC()
 	run.Lanes, run.Coverage, run.Sealed, run.Load, run.Judgement = nil, nil, time.Time{}, nil, nil
 	t.exec("INSERT INTO gate_runs(repo,run,started,attempt,data) VALUES(?,?,?,?,?)",
-		run.RepoID, run.Run.Run, run.Run.Started.Format(timeLayout), run.Attempt, t.encode(run))
+		run.RepoID, run.Run.Run, run.Run.Started.Format(timeLayout), run.Attempt, t.gateData(run))
 	until := expires.UTC().Format(timeLayout)
 	put := func(kind, scope string, expiring bool, row any) {
 		var at any
@@ -103,28 +104,64 @@ func (t *Tx) DeleteGateRun(repo, run string) {
 	t.exec("DELETE FROM gate_runs WHERE repo=? AND run=?", repo, run)
 }
 
-// UpdateGateRun stores run's new data, its rows unchanged: sealing, and a
-// sealed run turned contended.
+// gateData excludes the live overlap count from storage, even when zero.
+func (t *Tx) gateData(run StoredGateRun) string {
+	return t.encode(struct {
+		StoredGateRun
+		Overlaps *int `json:"overlaps,omitempty"`
+	}{StoredGateRun: run})
+}
+
+// UpdateGateRun seals a run without changing its measurement rows.
 func (t *Tx) UpdateGateRun(run StoredGateRun) {
 	t.mustWrite()
 	run.Lanes, run.Coverage = nil, nil
-	t.exec("UPDATE gate_runs SET data=? WHERE repo=? AND run=?", t.encode(run), run.RepoID, run.Run.Run)
+	t.exec("UPDATE gate_runs SET data=? WHERE repo=? AND run=?", t.gateData(run), run.RepoID, run.Run.Run)
 }
 
-// GateRunsOnHost are the runs of every repository on host that started
-// from from to to, both included, oldest first.
-func (t *Tx) GateRunsOnHost(host string, from, to time.Time) []StoredGateRun {
-	return fetchAll[StoredGateRun](t, `SELECT data FROM gate_runs INDEXED BY gate_runs_host
- WHERE json_extract(data, '$.run.host')=? AND started>=? AND started<=? ORDER BY started, repo, run`,
-		host, from.UTC().Format(timeLayout), to.UTC().Format(timeLayout))
+// addOverlaps reads intervals once per host across all repositories. For
+// each run count starts before its end less ends at or before its start.
+func (t *Tx) addOverlaps(runs []StoredGateRun) {
+	hosts := map[string][]int{}
+	for i, r := range runs {
+		hosts[r.Run.Host] = append(hosts[r.Run.Host], i)
+	}
+	for host, indices := range hosts {
+		var starts, ends []time.Time
+		t.rows(func(rows *sql.Rows) error {
+			var at string
+			var seconds float64
+			if err := rows.Scan(&at, &seconds); err != nil {
+				return err
+			}
+			start, err := time.Parse(timeLayout, at)
+			if err != nil {
+				return err
+			}
+			end := gate.End(gate.Run{Started: start, Seconds: seconds})
+			if end.After(start) {
+				starts = append(starts, start)
+				ends = append(ends, end)
+			}
+			return nil
+		}, `SELECT started,json_extract(data,'$.run.seconds') FROM gate_runs INDEXED BY gate_runs_host
+ WHERE json_extract(data,'$.run.host')=? ORDER BY started`, host)
+		slices.SortFunc(ends, time.Time.Compare)
+		for _, i := range indices {
+			start, end := runs[i].Run.Started, gate.End(runs[i].Run)
+			if end.After(start) {
+				runs[i].Overlaps = sort.Search(len(starts), func(k int) bool { return !starts[k].Before(end) }) - sort.Search(len(ends), func(k int) bool { return ends[k].After(start) }) - 1
+			}
+		}
+	}
 }
 
-// GateRunsBefore are up to limit of the repository's runs on host that
+// GateRunsBefore are up to limit of the repository's passing runs on host that
 // started before before, newest first.
-func (t *Tx) GateRunsBefore(repo, host string, before time.Time, limit int) []StoredGateRun {
+func (t *Tx) GateRunsBefore(repo, host string, before time.Time, limit, offset int) []StoredGateRun {
 	return fetchAll[StoredGateRun](t, `SELECT data FROM gate_runs INDEXED BY gate_runs_host
- WHERE json_extract(data, '$.run.host')=? AND started<? AND repo=? ORDER BY started DESC, run DESC LIMIT ?`,
-		host, before.UTC().Format(timeLayout), repo, limit)
+ WHERE json_extract(data, '$.run.host')=? AND started<? AND repo=? AND json_extract(data,'$.run.result')='pass' ORDER BY started DESC, run DESC LIMIT ? OFFSET ?`,
+		host, before.UTC().Format(timeLayout), repo, limit, offset)
 }
 
 // UnsealedGateRuns are up to limit runs not yet sealed that started before

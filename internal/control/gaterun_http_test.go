@@ -121,8 +121,8 @@ func TestGateSubmitIsTheOperatorsForAnyRepoAndAnExecutionsForItsOwn(t *testing.T
 }
 
 // Over HTTP, the submit reply and the gate-runs read carry each run's
-// verdict, its reasons and its drift.
-func TestGateRepliesCarryVerdictReasonsAndDrift(t *testing.T) {
+// load, overlaps and its drift.
+func TestGateRepliesCarryLoadOverlapsAndDrift(t *testing.T) {
 	t.Parallel()
 	s, now := retentionClock(t)
 	repo, _ := repoPlan(t, s)
@@ -134,18 +134,18 @@ func TestGateRepliesCarryVerdictReasonsAndDrift(t *testing.T) {
 		sampled(t, s, started)
 		reply = gateSubmitted(t, c, Request{Body: encoded(t, judgedRecord(fmt.Sprintf("run-%d", i), started, unit))})
 	}
-	want := []gate.Drift{{Kind: gate.KindRun, Seconds: 150, Baseline: 101, Runs: 5}, {Kind: gate.KindLane, Name: "unit", Seconds: 150, Baseline: 101, Runs: 5}}
-	if j := reply.Judgement; j == nil || j.Verdict != gate.Quiet || !reflect.DeepEqual(j.Drift, want) {
+	want := []gate.Drift{{Kind: gate.KindRun, Seconds: 150, Baseline: 100, Runs: 5}, {Kind: gate.KindLane, Name: "unit", Seconds: 150, Baseline: 100, Runs: 5}}
+	if j := reply.Judgement; j == nil || reply.Load == nil || !reflect.DeepEqual(j.Drift, want) {
 		t.Errorf("the slow run's submit reply: %+v, want drift %+v", reply.Judgement, want)
 	}
 	if got := gateReadOf(t, c, repo.Slug)["run-5"]; !reflect.DeepEqual(got.Drift, want) {
 		t.Errorf("the slow run in the read: %+v", got)
 	}
 	reply = gateSubmitted(t, c, Request{Body: encoded(t, judgedRecord("busy", t0.Add(51*time.Minute), 100))})
-	if j := reply.Judgement; j == nil || j.Verdict != gate.Contended || len(j.Reasons) != 1 || !strings.Contains(j.Reasons[0], "overlaps 1") {
+	if j := reply.Judgement; j == nil || reply.Overlaps != 1 {
 		t.Errorf("the submit reply of an overlapping run: %+v", reply.Judgement)
 	}
-	if got := gateReadOf(t, c, repo.Slug)["run-5"]; got.Verdict != gate.Contended || got.Drift != nil || len(got.Reasons) != 1 {
+	if got := gateReadOf(t, c, repo.Slug)["run-5"]; !reflect.DeepEqual(got.Drift, want) {
 		t.Errorf("the slow run in the read, once a run overlaps it: %+v", got)
 	}
 }

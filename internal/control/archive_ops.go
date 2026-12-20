@@ -144,7 +144,7 @@ func (s Service) ArchivesDue() ([]ArchiveTarget, error) {
 // RecordArchive records the upload of the attempt's run: each file's blob,
 // kept once, and its index row, the run summary's events, and the upload's
 // own event, and the gate runs it brings (ingestUpload), stored first so
-// that each gate span names its run's verdict (withGateRun). A failed upload,
+// that each gate span names its run's drift (withGateRun). A failed upload,
 // or a partial one, is an event too, and the run is due again later, until
 // maxArchiveFailures abandon it; a complete one ends its retries. Blobs are
 // kept before the index names them.
@@ -266,14 +266,15 @@ func (s Service) archiveGet(tx *Tx, r Request) (Response, error) {
 
 // withGateRun is e, a gate span of the attempt's run summary, with the
 // stored gate run the attempt brought that started when it did: its
-// reference, verdict and drift (gate.Judgement.Text) are added to its
+// reference, load and drift (gate.Judgement.Text) are added to its
 // detail. Any other event, or a span with no such run, is e as it is.
 func withGateRun(tx *Tx, judge *gateJudge, at Attempt, e TimelineEvent) TimelineEvent {
 	if e.Source != SourceRun || e.Kind != EventGate {
 		return e
 	}
 	if run, ok := tx.GateRunOfAttempt(at.ID, e.At); ok {
-		e.Detail += "; gate run " + run.Run.Run + ": " + judge.judged(run).Judgement.Text()
+		run = judge.judged(run)
+		e.Detail += "; gate run " + run.Run.Run + ": " + run.Judgement.Text(run.Load, 0)
 	}
 	return e
 }

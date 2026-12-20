@@ -47,7 +47,7 @@ func TestDrifts(t *testing.T) {
 		{name: "too few baseline runs", now: 130, history: steady[:4]},
 		{name: "under the floor before and after", now: 1.9, history: baseline(key(runKey), 1, 1, 1, 1, 1)},
 		{name: "a threshold from the record", now: 130, history: steady, rules: Rules{DriftPercent: ptr(50.0)}},
-		{name: "a history window from the record", now: 130, history: steady[:3], rules: Rules{HistoryRuns: ptr(3)}, want: true},
+		{name: "a history window from the record", now: 130, history: steady[:3], rules: Rules{HistoryRuns: ptr(3)}},
 		{name: "a history window counts the newest runs only", now: 130,
 			history: append(baseline(key(runKey), 130, 129, 131), steady...), rules: Rules{HistoryRuns: ptr(3)}},
 	}
@@ -58,7 +58,7 @@ func TestDrifts(t *testing.T) {
 			if (len(got) > 0) != c.want {
 				t.Fatalf("drift %+v, want drift: %v", got, c.want)
 			}
-			if c.want && (got[0].Seconds != c.now || got[0].Baseline != median(valuesOf(c.history, c.rules.Limits().History)) || got[0].Kind != KindRun) {
+			if c.want && (got[0].Seconds != c.now || got[0].Baseline != quantile(valuesOf(c.history, c.rules.Limits().History), baselineQuantile) || got[0].Kind != KindRun) {
 				t.Errorf("drift %+v", got[0])
 			}
 		})
@@ -136,22 +136,40 @@ func TestMeasures(t *testing.T) {
 	}
 }
 
-// Only a quiet, passing run gets drift; a failed run is judged for
-// contention all the same.
 func TestJudge(t *testing.T) {
 	t.Parallel()
 	rec := Record{Run: judgedRun(), Lanes: []Lane{{Name: "unit", Seconds: 300, Result: Pass}}}
 	history := baseline(key(runKey), 100, 101, 99, 100, 102)
-	got := Judge(rec, LoadOf(rec.Run, calm()), Neighbours{}, history, Defaults())
-	if got.Verdict != Quiet || got.Baseline != 5 || len(got.Drift) != 1 || got.Drift[0].Kind != KindRun {
-		t.Errorf("a quiet, passing run: %+v", got)
+	got := Judge(rec, history, Defaults())
+	if got.Baseline != 5 || len(got.Drift) != 1 || got.Drift[0].Kind != KindRun {
+		t.Errorf("a passing run: %+v", got)
 	}
 	rec.Run.Result = Fail
-	if got = Judge(rec, LoadOf(rec.Run, calm()), Neighbours{}, history, Defaults()); got.Verdict != Quiet || got.Drift != nil {
+	if got = Judge(rec, history, Defaults()); got.Drift != nil {
 		t.Errorf("a failed run: %+v", got)
 	}
-	rec.Run.Result = Pass
-	if got = Judge(rec, LoadOf(rec.Run, calm()), Neighbours{Overlaps: 1}, history, Defaults()); got.Verdict != Contended || got.Drift != nil {
-		t.Errorf("a contended run: %+v", got)
+}
+
+func TestLowerQuartile(t *testing.T) {
+	t.Parallel()
+	for n, want := range map[int]float64{1: 1, 2: 1.25, 4: 1.75, 5: 2, 20: 5.75} {
+		values := make([]float64, n)
+		for i := range values {
+			values[i] = float64(n - i)
+		}
+		if got := quantile(values, baselineQuantile); got != want {
+			t.Errorf("%d values: %v want %v", n, got, want)
+		}
+	}
+}
+func TestSlowHistory(t *testing.T) {
+	t.Parallel()
+	k := key(runKey)
+	history := baseline(k, 160, 160, 160, 160, 160, 160, 160, 160, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100)
+	for _, v := range []float64{70, 100, 130} {
+		got := Drifts(map[Key]float64{k: v}, history, Defaults())
+		if v == 100 && len(got) != 0 || v != 100 && (len(got) != 1 || got[0].Baseline != 100 || got[0].Change() != (v-100)/100) {
+			t.Errorf("%v: %+v", v, got)
+		}
 	}
 }

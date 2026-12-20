@@ -49,9 +49,7 @@ type gateOrigin struct {
 // ingestGate stores rec under repo and returns the stored run. A run the
 // repository already has stays as it is, unless the run summary built it
 // and rec is a record. A record an attempt brought also replaces the run
-// the attempt's run summary built for the same start. Each sealed run on
-// the host that the new run overlaps turns contended. A run with no
-// baseline sample stored is marked so, and stays unjudged.
+// the attempt's run summary built for the same start.
 func (s Service) ingestGate(tx *Tx, repo Item, rec gate.Record, in gateOrigin) StoredGateRun {
 	if old, ok := tx.GateRunOf(repo.ID, rec.Run.Run); ok && (old.Arrival != ArrivalSummary || in.arrival == ArrivalSummary) {
 		return old
@@ -61,10 +59,9 @@ func (s Service) ingestGate(tx *Tx, repo Item, rec gate.Record, in gateOrigin) S
 	}
 	now := s.now()
 	rec.Run.Started = rec.Run.Started.UTC()
-	run := StoredGateRun{Run: rec.Run, RepoID: repo.ID, Arrival: in.arrival, Task: in.task, Attempt: in.attempt, Stored: now,
-		NoBaseline: len(tx.LoadSamples(rec.Run.Host, rec.Run.Started.Add(-gate.BaselineAge), rec.Run.Started)) == 0}
+	run := StoredGateRun{Run: rec.Run, RepoID: repo.ID, Arrival: in.arrival, Task: in.task, Attempt: in.attempt, Stored: now}
 	tx.PutGateRun(run, rec, now.Add(gateRowRetention))
-	markOverlaps(tx, run)
+
 	s.sweepGateRows(tx)
 	return run
 }
@@ -93,7 +90,9 @@ func (s Service) submitGate(tx *Tx, a Actor, r Request) (Response, error) {
 	if err != nil {
 		return Response{}, err
 	}
-	run := newGateJudge(tx).judged(s.ingestGate(tx, repo, rec, in))
+	runs := []StoredGateRun{newGateJudge(tx).judged(s.ingestGate(tx, repo, rec, in))}
+	tx.addOverlaps(runs)
+	run := runs[0]
 	return Response{Gate: &run}, nil
 }
 
@@ -138,6 +137,7 @@ func (s Service) readGateRuns(tx *Tx, a Actor, r Request) (Response, error) {
 		}
 	}
 	runs := tx.GateRunsOf(repo.ID, cmp.Or(r.Limit, GateRunsLimit))
+	tx.addOverlaps(runs)
 	ids := make([]string, len(runs))
 	for i, run := range runs {
 		ids[i] = run.Run.Run
