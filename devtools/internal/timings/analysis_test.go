@@ -60,10 +60,13 @@ func TestContention(t *testing.T) {
 			t.Errorf("%s: Contended = %q, want %q", name, got, c.want)
 		}
 	}
-	// Without history the usual peak is unknown: only the ceiling applies.
-	runs := Runs(runRows(0, 10, 1, Row{Baseline: true}, Row{Load1: 7}), Default)
-	if !runs[0].Quiet() {
-		t.Errorf("first run: %q", runs[0].Contended)
+	// Without history the usual peak is unknown: only the ceiling applies. It
+	// sits above the 2.5 per CPU a full parallel run reaches by itself.
+	for load, want := range map[float64]string{7: "", 10: "", 12: "load peaked at 3.0 per CPU"} {
+		got := Runs(runRows(0, 10, 1, Row{Baseline: true}, Row{Load1: load}), Default)[0].Contended
+		if got != want {
+			t.Errorf("first run peaking at %.2f per CPU: Contended = %q, want %q", load/4, got, want)
+		}
 	}
 }
 
