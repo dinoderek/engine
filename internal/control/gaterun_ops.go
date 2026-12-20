@@ -253,8 +253,8 @@ func (s Service) ingestUpload(tx *Tx, at Attempt, files []ArchiveBlob, summary *
 	if summary == nil || len(summary.Lanes) == 0 || summary.Started.IsZero() || summaryKnown(tx, repo, at, summary.Started, starts) {
 		return
 	}
-	rec := summaryRecord(repo, at, *summary)
-	if err := gate.Validate(rec); err != nil {
+	rec, err := summaryRecord(repo, at, *summary)
+	if err != nil {
 		s.logf("gate run of %s's run summary, attempt %s: skipped: %v", task.ID, at.ID, err)
 		return
 	}
@@ -297,36 +297,27 @@ func summaryKnown(tx *Tx, repo Item, at Attempt, started time.Time, starts []tim
 
 // summaryRecord is the record of the gate run a run summary names: its
 // start, and each lane's result and seconds at level lane, on its
-// attempt's host and branch. A lane the summary lists twice keeps its last
-// line.
-func summaryRecord(repo Item, at Attempt, g gate.Summary) gate.Record {
-	run := gate.Run{Kind: gate.KindRun, Format: gate.Format, Run: summaryRunID(at.ID, g.Started), Repo: repo.Slug, Host: at.Host,
-		Branch: at.Branch, Started: g.Started.UTC(), Result: gate.Pass, Top: []gate.Process{}, Writer: summaryWriter}
-	index := map[string]int{}
-	var rec gate.Record
-	for _, l := range g.Lanes {
-		lane := gate.Lane{Kind: gate.KindLane, Name: l.Lane, Seconds: l.Seconds, Result: gate.Pass, Level: gate.LevelLane}
-		if !l.Passed {
-			lane.Result = gate.Fail
-		}
-		if i, seen := index[l.Lane]; seen {
-			rec.Lanes[i] = lane
-			continue
-		}
-		index[l.Lane] = len(rec.Lanes)
-		rec.Lanes = append(rec.Lanes, lane)
+// attempt's host and branch, with the run's seconds and result as
+// gate.Summary.Resolve settles them. It fails for a summary Resolve refuses.
+func summaryRecord(repo Item, at Attempt, g gate.Summary) (gate.Record, error) {
+	resolved, err := g.Resolve()
+	if err != nil {
+		return gate.Record{}, err
 	}
-	names := make([]string, len(rec.Lanes))
-	for i, l := range rec.Lanes {
-		names[i] = l.Name
-		run.Seconds = max(run.Seconds, l.Seconds)
-		if l.Result == gate.Fail {
-			run.Result = gate.Fail
+	run := gate.Run{Kind: gate.KindRun, Format: gate.Format, Run: summaryRunID(at.ID, g.Started), Repo: repo.Slug, Host: at.Host,
+		Branch: at.Branch, Started: g.Started.UTC(), Seconds: resolved.Seconds, Result: resolved.Result, Top: []gate.Process{}, Writer: summaryWriter}
+	rec := gate.Record{Lanes: make([]gate.Lane, len(resolved.Lanes))}
+	names := make([]string, len(resolved.Lanes))
+	for i, l := range resolved.Lanes {
+		rec.Lanes[i] = gate.Lane{Kind: gate.KindLane, Name: l.Lane, Seconds: l.Seconds, Result: gate.Pass, Level: gate.LevelLane}
+		if !l.Passed {
+			rec.Lanes[i].Result = gate.Fail
 		}
+		names[i] = l.Lane
 	}
 	run.Lanes = gate.LaneSet(names)
 	rec.Run = run
-	return rec
+	return rec, gate.Validate(rec)
 }
 
 // summaryRunID is the ID of the run an attempt's run summary built for a

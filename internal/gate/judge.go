@@ -123,7 +123,8 @@ type Load struct {
 	Busiest  []Process `json:"busiest,omitempty"`
 }
 
-// End is when the run ended: its lanes run in parallel from its start.
+// End is when the run ended: its start plus its seconds, the measured wall
+// time, or its longest lane where the summary measured none.
 func End(r Run) time.Time {
 	return r.Started.Add(time.Duration(r.Seconds * float64(time.Second)))
 }

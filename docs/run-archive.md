@@ -32,8 +32,8 @@ unreadable.
 
 Asked with `--summary`, the op also reads:
 
-- the worktree's last gate run, from `.test-ai-results/summary.md`: its
-  `Run started:` line and each lane's `PASS` or `FAIL` line with its seconds;
+- the worktree's last gate run, from `.test-ai-results/summary.md`, whose
+  lines `gate-records.md` describes;
 - the reviewer subagents, from the executor's transcript, through the
   adapter's optional `SubagentReader` (`internal/harness/harness.go`): each
   subagent with a name word starting "review", or whose prompt starts it in

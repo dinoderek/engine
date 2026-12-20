@@ -9,7 +9,7 @@ import (
 )
 
 // RunSummary is what a run posts to its task's timeline before release: its
-// last gate run's lanes, and its reviewer subagents' starts and returns.
+// last gate run's summary, and its reviewer subagents' starts and returns.
 // Problems say what could not be read.
 type RunSummary struct {
 	Gates     gate.Summary `json:"gates"`

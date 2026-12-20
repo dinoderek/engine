@@ -124,8 +124,8 @@ func TestASummaryRecordIsValid(t *testing.T) {
 	t.Parallel()
 	started := time.Date(2026, 11, 7, 8, 0, 0, 0, time.UTC)
 	at := Attempt{ID: "a4", Host: "devbox"}
-	rec := summaryRecord(Item{Slug: "owner/demo"}, at, gate.Summary{Started: started, Lanes: []gate.SummaryLane{{Lane: "unit", Passed: true, Seconds: 2}}})
-	if err := gate.Validate(rec); err != nil || rec.Run.Result != gate.Pass || rec.Run.Run != "summary-a4-20261107T080000.000000000Z" {
+	rec, err := summaryRecord(Item{Slug: "owner/demo"}, at, gate.Summary{Started: started, Lanes: []gate.SummaryLane{{Lane: "unit", Passed: true, Seconds: 2}}})
+	if err != nil || rec.Run.Result != gate.Pass || rec.Run.Run != "summary-a4-20261107T080000.000000000Z" {
 		t.Errorf("a passing summary's record: %+v, %v", rec.Run, err)
 	}
 }

@@ -24,13 +24,33 @@ package, test and coverage measurement:
   `package` or `file`; `unit` is `statements`, `lines` or `branches`.
 - The run row requires `run`, `repo`, `host`, `writer`, `started` and
   `result`; `commit`, `branch` and `os` may be empty when unknown.
-- `lanes` is the run's lane names, sorted and comma-joined; its `seconds` is
-  its longest lane, as lanes run in parallel from the start.
-  A lane the summary lists twice keeps its last line.
+- `lanes` is the run's lane names, sorted and comma-joined; `seconds` and
+  `result` are the run's own, as its summary settles them ("The summary").
 - `unread` names each declared report the record could not use, and why.
 - Decoding refuses an unknown format number, a field a row does not have, and
   every invalid value, naming the line and field. A package, test or coverage
-  row must name a lane row, and a lane's `level` must match its rows.
+  row must name a lane row, and a lane's `level` must match its rows. A run
+  shorter than a lane, or passing with a failed lane, is invalid.
+
+## The summary
+
+A repo's gate writes `.test-ai-results/summary.md`. Engine reads only these
+lines, the last two optional:
+
+```
+Run started: 2026-12-19T20:15:00Z
+- PASS unit (80.1s) — .test-ai-results/unit.txt
+Run elapsed: 84.2s
+Run result: FAIL
+```
+
+- A lane listed twice keeps its last line.
+- `Run elapsed:` is decimal seconds from the start to the gate's end, at
+  the lane lines' precision. Without it, a run lasts its longest lane.
+- Any failed lane or `FAIL` fails the run; `PASS` hides no failed lane.
+- A summary with no start or lane, unreadable lane seconds, an optional
+  line twice, another result, or an elapsed shorter than a lane or over
+  `gate.MaxSeconds` is refused: nothing is recorded or built from it.
 
 ## engine.toml
 
@@ -61,8 +81,7 @@ are copied into the run row, and judge that run ("Load and drift").
 | `lcov` | lcov tracefiles | total, directory (as package) and file rows in lines from `LF` and `LH`, and in branches where `BRF` and `BRH` are present |
 
 A package or test seen twice is one row, its seconds added and its result
-the worst. A source file in several lcov records counts each listed line
-and branch once. Go import paths and file names lose the module path
+the worst. Go import paths and file names lose the module path
 `go.mod` declares; an lcov source path under the repo root becomes relative
 to it. A malformed report gives no rows, and the run row says where.
 
@@ -76,18 +95,14 @@ A repo reaches one level per lane:
 | `tests` | a `tests` report for the lane | package and test rows |
 | `coverage` | a `coverage` report too | coverage rows |
 
-A lane whose report is missing or unreadable stays at `lane`, and the run row
-says why.
-
 ## engine gate check
 
 Run in a worktree after a gate run: it validates `engine.toml` and reads each
 declared report of the last run, recording nothing. It prints a line per
 report and exits 0, or names each problem on stderr and exits 1. Every
 problem counts, an unknown rule included. A report whose lane did not run is
-not read. For each of `load_per_cpu_ceiling` and `peak_multiple` present,
-the command prints that it does nothing. Both are valid in rules in TOML
-and records. With no `engine.toml`, it says so and exits 0.
+not read. `load_per_cpu_ceiling` and `peak_multiple` are valid but do
+nothing, and it says so. With no `engine.toml`, it says so and exits 0.
 
 ## engine gate record
 
@@ -100,13 +115,12 @@ command -v engine >/dev/null && engine gate record || true
 
 It first sends up to 20 unsent records, oldest first: the host's with the
 operator's credential, only its own run's with a session's, from its
-worktree. It goes on past a 500 and one timeout, and stops at a second,
-when the server is unreachable (a 502, 503 or 504 too), or when it refuses
-the credential. It builds the last run's record with one load
+worktree. It stops at a second timeout, an unreachable server (a 502, 503
+or 504 too) or a refused credential. It builds the last run's record with one load
 sample, leaving out the fastest tests, then file and package coverage, to
 fit `gate.MaxSize`, submits it within five seconds, and prints
-`gate run <run id>: <drift>; load <peak> per CPU at peak, <start> at the start`.
-Unavailable figures are omitted. Overlaps add `; beside <n> other gate run(s)`. It exits 0 whatever
+`gate run <run id>: <drift>; load <peak> per CPU at peak, <start> at the start`,
+and any overlaps. It exits 0 whatever
 happens, with at most one warning line; with no summary, nothing is
 recorded.
 
@@ -137,15 +151,14 @@ arrived:
 - **`submitted`**, by the `gate-submit` op. The operator may submit for any
   registered repository; an execution only for its own task's, and the
   stored run takes its task and attempt from that credential, never from the
-  request. An invalid record is a 400 naming its line and field, an unknown
-  repository a 404, a record over `gate.MaxSize` (8 MiB) a 413, and another
-  repository a 403. None stores anything. A run row, lane rows and total
+  request. An invalid record (a 400 naming its line and field), one over
+  `gate.MaxSize`, or one for an unknown or another repository stores
+  nothing. A run row, lane rows and total
   coverage rows over 64 KiB together are invalid too, so one run always fits
   a read. The reply is the stored run, whose run ID is the run's reference.
 - **`archived`**, from a `gate-runs/<run id>.jsonl` file in a run's archive
   upload, with that attempt's task and attempt. It must hold that run, of
-  the task's repository. Files are read in descending name order, newest
-  first when a run ID starts with its UTC start, until they pass 64 MiB.
+  the task's repository. Files are read newest first, up to 64 MiB.
 - **`summary`**, built from an attempt's run summary when no record has
   the same start: none the attempt brought or its upload holds, and none of
   the repository's from the attempt's host. Each lane is at level `lane`, on
@@ -155,14 +168,8 @@ arrived:
 
 A stored run never changes: the same run again, by any route, is ignored,
 unless the stored one was built from a summary. A file or summary the server
-cannot use is logged and skipped; the archive upload goes on.
-
-## Storage
-
-`internal/control` keeps a row a run in `gate_runs` and a row a lane,
-package, test or coverage measurement in `gate_rows`, in the record's order.
-Test rows and file coverage rows are
-deleted 90 days after their run was stored; every other row is kept.
+cannot use is logged and skipped; the archive upload goes on. Test rows and
+file coverage rows are deleted 90 days after their run was stored.
 
 ## Load and drift
 
@@ -188,14 +195,12 @@ own row carries, engine's defaults (`gate.Defaults`) filling the rest.
   `lanes` counts only those lanes: the lane set keeps only them, and the
   run's seconds become its longest counted lane's.
 - **Drift** compares each passing run, counted lane and package with the
-  lower quartile of its baseline measurements, interpolated linearly at
-  one quarter of the distance from first to last sorted position.
-  At least five runs must measure it, and the measurement or baseline
+  lower quartile of its baseline measurements. At least five runs must
+  measure it, and the measurement or baseline
   must reach two seconds. A flag requires a change of at least
   `drift_percent` either way and more than three scaled median absolute
   deviations about the median. Tests appear only as hints alongside drift,
-  under the same rules. At most 40 flags and 10 hints appear. Before five
-  runs the line reports the baseline count. Failed runs have no drift.
+  under the same rules. Failed runs have no drift.
 
 The `gate-submit` reply and `gate-runs` read include `load`, `judgement`
 (`baseline_runs` and any `drift`) and `overlaps`. Each read counts other
@@ -210,6 +215,5 @@ Uploads store runs before adding drift and peak load to matching timeline spans.
 (the `gate-runs` op) of a repository, named by ID or slug: its newest runs
 first, 300 unless `--limit` says (at most 500), each with its lane rows and
 total coverage. A reply holds at most 1 MiB of runs; the command says when
-older ones were left out. Without `--json` it prints a line a run: start, run, host,
-result, `LOAD` (peak per CPU and any overlap count), seconds, arrival, each lane's level, result and seconds,
-each total coverage, and the drift. The dashboard forwards neither op. For the operator's timing reports, load `gate-reports.md`.
+older ones were left out. Without `--json` it prints a line a run. The
+dashboard forwards neither op. For the operator's timing reports, load `gate-reports.md`.

@@ -23,7 +23,8 @@ type Built struct {
 }
 
 // Build builds the record of the last gate run in the worktree at root:
-// the run's start and lanes from its summary.md, and the rows of the
+// the run's start, lanes, seconds and result from its summary.md, as
+// gate.Summary.Resolve settles them, and the rows of the
 // reports engine.toml declares for those lanes. facts gives what the
 // caller knows of the run (its ID, repo, host, commit, load, writer); Build
 // sets the rest. A lane with no report, or whose report is missing or
@@ -34,18 +35,19 @@ func Build(root string, facts gate.Run) (Built, error) {
 	if err != nil {
 		return Built{}, err
 	}
+	// ReadSummary refuses every summary Resolve refuses.
+	resolved, _ := summary.Resolve()
 	cfg, problems, configured := LoadConfig(root)
 	trim := trimmer(modulePath(root))
 	run := facts
-	run.Started, run.Seconds, run.Result, run.Rules, run.Unread = summary.Started, 0, gate.Pass, cfg.Rules, nil
+	run.Started, run.Seconds, run.Result, run.Rules, run.Unread = summary.Started, resolved.Seconds, resolved.Result, cfg.Rules, nil
 	rec := gate.Record{}
-	names := make([]string, 0, len(summary.Lanes))
-	for _, l := range lastPerLane(summary.Lanes) {
+	names := make([]string, 0, len(resolved.Lanes))
+	for _, l := range resolved.Lanes {
 		lane := gate.Lane{Name: l.Lane, Seconds: l.Seconds, Result: gate.Pass}
 		if !l.Passed {
-			lane.Result, run.Result = gate.Fail, gate.Fail
+			lane.Result = gate.Fail
 		}
-		run.Seconds = max(run.Seconds, l.Seconds)
 		var tests, coverage int
 		for _, r := range cfg.Reports {
 			if r.Lane != l.Lane {
@@ -69,22 +71,6 @@ func Build(root string, facts gate.Run) (Built, error) {
 		return Built{}, fmt.Errorf("the built record is invalid: %w", err)
 	}
 	return Built{Record: rec, Problems: problems, Configured: configured}, nil
-}
-
-// lastPerLane keeps each lane's last line in the summary, in the order of
-// first appearance: a lane run again replaces its earlier result.
-func lastPerLane(lanes []gate.SummaryLane) []gate.SummaryLane {
-	at := map[string]int{}
-	var out []gate.SummaryLane
-	for _, l := range lanes {
-		if i, seen := at[l.Lane]; seen {
-			out[i] = l
-			continue
-		}
-		at[l.Lane] = len(out)
-		out = append(out, l)
-	}
-	return out
 }
 
 // ReadSummary reads and parses the worktree's last gate run summary.

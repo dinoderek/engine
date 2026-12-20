@@ -85,8 +85,9 @@ arrive later are left out until a new read.
   A failed run or measurement keeps its seconds and says `fail`; a missing
   sample has null seconds and a reason. `scope_changed` marks a point whose
   host or scope differs from the point before. The `run` trend shows the
-  run's own seconds; drift and stragglers measure a run as its longest
-  counted lane when its rules name lanes.
+  run's own seconds, its measured wall time when its summary gives one;
+  drift and stragglers measure a run as its longest counted lane when its
+  rules name lanes.
 - **`stragglers`**: each passing window run's passing measurements, of any
   kind, over both twice the lower quartile of the same measurement in that
   run's baseline runs and that quartile plus one second, with at least
