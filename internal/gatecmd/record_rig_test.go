@@ -159,7 +159,7 @@ func (g *recordRig) submitted() []gate.Record {
 func (g *recordRig) RoundTrip(r *http.Request) (*http.Response, error) {
 	defer func() { _ = r.Body.Close() }()
 	w := httptest.NewRecorder()
-	g.serve(w, r)
+	g.serve(w, r.Clone(r.Context()))
 	if err := r.Context().Err(); err != nil {
 		return nil, err
 	}
