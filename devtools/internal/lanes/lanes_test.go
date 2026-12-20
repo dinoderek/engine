@@ -184,35 +184,14 @@ func TestRunWithoutASummary(t *testing.T) {
 		t.Errorf("summary.md a directory: exit code %d, summary written %v\n%s", code, summarised, out.String())
 	}
 
-	if os.Geteuid() == 0 {
-		t.Skip("root removes read-only directories' entries")
-	}
-	dir := filepath.Join(root, Results)
-	if err := os.RemoveAll(dir); err != nil {
+	// A root that is a file: the last results cannot be cleared, by any user.
+	file := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(file, nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, "summary.md"), []byte("stale"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Chmod(dir, 0o555); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
 	out.Reset()
-	if results, code, summarised := Run(blocker, root, "go", &out); code != 1 || summarised || results != nil {
+	if results, code, summarised := Run(blocker, file, "go", &out); code != 1 || summarised || results != nil {
 		t.Errorf("results not removable: exit code %d, summary written %v, results %v", code, summarised, results)
-	}
-
-	readOnly := t.TempDir()
-	if err := os.Chmod(readOnly, 0o555); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.Chmod(readOnly, 0o755) })
-	if results, code, summarised := Run(blocker, readOnly, "go", &out); code != 1 || summarised || results != nil {
-		t.Errorf("results not creatable: exit code %d, summary written %v, results %v", code, summarised, results)
 	}
 }
 

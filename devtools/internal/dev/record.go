@@ -9,8 +9,13 @@ import (
 )
 
 // runLanes runs the lanes, the end of every test path, and then records the
-// run when it wrote its summary, whether or not a lane failed.
+// run when it wrote its summary, whether or not a lane failed. With no lane
+// selected it runs, writes and records nothing.
 func (t Tool) runLanes(selected []lanes.Lane) int {
+	if len(selected) == 0 {
+		fmt.Fprintln(t.Stdout, "dev: no lane to run")
+		return 0
+	}
 	_, code, summarised := lanes.Run(selected, t.Root, t.Self, t.Stdout)
 	if summarised {
 		t.recordGate()

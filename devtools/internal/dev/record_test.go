@@ -87,7 +87,6 @@ func TestTestRecordsEachRunThatWritesASummary(t *testing.T) {
 		{args: []string{"test"}, summary: "- PASS env "},
 		{args: []string{"test", "env"}, summary: "- PASS env "},
 		{args: []string{"test", "for", "a.go"}, summary: "- PASS env "},
-		{args: []string{"test", "--except", "env"}, summary: "Overall: PASS"},
 		{args: []string{"test", "fail", "env"}, code: 1, summary: "- FAIL fail "},
 	} {
 		stdout.Reset()
@@ -156,7 +155,8 @@ func TestTestRecordingNeverChangesTheStatus(t *testing.T) {
 
 // Nothing is recorded on CI, nor by a run that writes no summary of its own:
 // help, the listing, a selection error, a run with no lane, or a run whose
-// summary cannot be written or whose last results cannot be cleared.
+// summary cannot be written (lanes.Run reports the same for results it
+// cannot clear).
 func TestTestRecordsNothingWithoutAFreshSummary(t *testing.T) {
 	t.Parallel()
 	tool, stdout, _ := fakeTool(t, nil)
@@ -166,7 +166,7 @@ func TestTestRecordsNothingWithoutAFreshSummary(t *testing.T) {
 		"blocker\textra\t*\tmkdir "+lanes.Results+"/summary.md\n")
 	for _, args := range [][]string{
 		{"help"}, {"test", "--list"}, {"test", "nope"}, {"test", "--except", "nope"},
-		{"test", "for", "README.md"}, {"test", "for", "--diff", "--only"}, {"test", "blocker"},
+		{"test", "for", "README.md"}, {"test", "--except", "env"}, {"test", "for", "--diff", "--only"}, {"test", "blocker"},
 	} {
 		tool.Main(args)
 	}
@@ -179,19 +179,6 @@ func TestTestRecordsNothingWithoutAFreshSummary(t *testing.T) {
 	}
 	if got := calls(); len(got) != 0 {
 		t.Fatalf("engine ran: %+v", got)
-	}
-
-	if os.Geteuid() == 0 {
-		t.Skip("root removes read-only directories' entries")
-	}
-	results := filepath.Join(tool.Root, lanes.Results)
-	if err := os.Chmod(results, 0o555); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.Chmod(results, 0o755) })
-	want(t, tool.Main([]string{"test", "env"}), 1, stdout)
-	if got := calls(); len(got) != 0 {
-		t.Errorf("engine ran on the last run's summary: %+v", got)
 	}
 }
 

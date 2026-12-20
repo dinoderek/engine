@@ -107,8 +107,8 @@ func TestTest(t *testing.T) {
 	stdout.Reset()
 	want(t, tool.Main([]string{"test", "--except", "slow"}), 0, stdout, "PASS env", "Overall: PASS")
 	stdout.Reset()
-	want(t, tool.Main([]string{"test", "--except", "env"}), 0, stdout, "Overall: PASS")
-	if strings.Contains(stdout.String(), "env") {
+	want(t, tool.Main([]string{"test", "--except", "env"}), 0, stdout, "dev: no lane to run")
+	if strings.Contains(stdout.String(), "PASS env") {
 		t.Errorf("--except env still ran env:\n%s", stdout)
 	}
 	want(t, tool.Main([]string{"test", "--except", "nope"}), 2, stderr, `unknown lane "nope"`)
