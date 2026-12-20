@@ -2,7 +2,7 @@
 
 > **Owns:** worktrees, session launch, kickoff, refusals, preflight and resume. **Not here:** placement (`hosts-and-sessions.md`), dispatch (`coordinator.md`), launch lines (`launch-lines.md`), adapters (`harnesses.md`), tmux (`tmux.md`), records (`telemetry.md`).
 
-**Repository instructions.** On `engine repo add` or `engine repo edit <id> --version <n>`, use `--instructions <text>` or `--instructions-file <path|->` (8 KiB maximum). Read with `engine repo show <id>`. Clear with `--instructions ""`. Each task kickoff includes the current text, including on resume. Cards, planners and running sessions stay unchanged.
+**Repository instructions.** On `engine repo add` or `engine repo edit <id> --version <n>`, use `--instructions <text>` or `--instructions-file <path|->` (8 KiB maximum, 64 KiB after shell quoting). Read with `engine repo show <id>`. Clear with `--instructions ""`. Each task kickoff includes the current text, including on resume. Cards, planners and running sessions stay unchanged.
 
 The coordinator picks the host (`coordinator.md`); `control-spawn` then:
 

@@ -7,6 +7,7 @@ const Usage = "engine serve\n" +
 	"engine serve --upgrade-hold <run> --commit <sha> --hosts <host>,… [--db <path>] [--token-file <path>]   (engine upgrade's own step)\n" +
 	"engine repo add --title <name> --slug <owner/name> --remote <git-url> [--requires <cap>,…] [--instructions <text> | --instructions-file <path|->]\n" +
 	"engine repo edit <id> --version <n> [--requires <cap>,…] [--instructions <text> | --instructions-file <path|->]\n" +
+	"  With neither setting, repo edit clears all required capabilities.\n" +
 	"engine repo show <id>\n" +
 	"engine plan|task edit <id> --version <n> --priority P0|P1|P2 (tasks also accept inherit)\n" +
 	"engine plan create --repo <id> --title <text> --body-file <path|-> [--priority P0|P1|P2] [--delivery task|plan]\n" +

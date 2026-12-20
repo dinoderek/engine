@@ -20,6 +20,10 @@ func instructionField(r Request) error {
 		return problem(400, "instructions are only for repository creation and edits")
 	case len(*text) > maxInstructions || strings.ContainsRune(*text, 0):
 		return problem(400, "repository instructions must be at most %d bytes and contain no NUL", maxInstructions)
+	// Each of four nested shell quotes on a scoped pane triples the
+	// apostrophes. Budget half a Linux argument for the resulting text.
+	case len(*text)+(3+9+27+81)*strings.Count(*text, "'") > 64<<10:
+		return problem(400, "repository instructions exceed 64 KiB after shell quoting: use fewer single quotes")
 	}
 	return nil
 }

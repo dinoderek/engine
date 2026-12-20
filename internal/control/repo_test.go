@@ -52,7 +52,7 @@ func TestInstructionsAreOnlyForRepositoryWrites(t *testing.T) {
 	reject(t, s, op, Request{Op: "get", ID: repo.ID, Item: item}, 400)
 	edit := Request{Op: "edit", ID: repo.ID, Version: repo.Version, Item: Item{Instructions: item.Instructions}}
 	reject(t, s, Actor{Name: "a9", Role: "worker", Attempt: "a9"}, edit, 403)
-	for _, text := range []string{"bad\x00argument", strings.Repeat("x", maxInstructions+1)} {
+	for _, text := range []string{"bad\x00argument", strings.Repeat("x", maxInstructions+1), strings.Repeat("'", 542)} {
 		edit.Item.Instructions = &text
 		reject(t, s, op, edit, 400)
 	}

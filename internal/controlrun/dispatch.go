@@ -82,18 +82,18 @@ func (c *Coordinator) launch(tx *control.Tx, at control.Attempt, credential stri
 		acceptance, _ := control.AcceptanceTask(control.DeliveryTasks(plan, tx.ItemsOfPlan(plan.ID)))
 		req.Spawn.Kickoff += deliveryKickoff(in, acceptance == item.ID)
 	}
-	if item.Kind == "task" && repo.Instructions != nil {
-		req.Spawn.Kickoff += "\n\nAdditional repository instructions for " + repo.Slug + ":\n" + *repo.Instructions + "\n"
-	}
 	// A read that failed above left zero values in req: never spawn on them.
 	if err := tx.Err(); err != nil {
 		return err
 	}
 	// The check marks the launch in flight (control.Attempt.Launching), so
 	// it comes last: nothing between it and the spawn can fail.
-	version, err := c.Service.CheckDispatch(item.ID, at.ID)
+	version, instructions, err := c.Service.CheckLaunch(item.ID, at.ID)
 	if err != nil {
 		return err
+	}
+	if instructions != "" {
+		req.Spawn.Kickoff += "\n\nAdditional repository instructions for " + repo.Slug + ":\n" + instructions + "\n"
 	}
 	spawned, err := remote.ControlSpawn(c.Client(cfg.Hosts[at.Host]), req)
 	var refused *hostops.RefusedError
