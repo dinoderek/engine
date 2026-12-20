@@ -160,28 +160,44 @@ func TestCommandRunsTheProgram(t *testing.T) {
 	}
 }
 
-// Concurrent calls for one slug share one gh; a caller whose context ends
-// stops waiting, and the others still get gh's answer.
+// waitingCtx signals waiting once Resolve first asks for its Done channel,
+// which it does only while it waits on a gh call under way.
+type waitingCtx struct {
+	context.Context
+	once    sync.Once
+	waiting chan<- struct{}
+}
+
+func (c *waitingCtx) Done() <-chan struct{} {
+	c.once.Do(func() { c.waiting <- struct{}{} })
+	return c.Context.Done()
+}
+
+// Concurrent calls for one slug share one gh, which no cache stands in
+// for; a caller whose context ends stops waiting, and the others still get
+// gh's answer.
 func TestResolveSharesOneGHAcrossConcurrentCalls(t *testing.T) {
 	t.Parallel()
-	release, started := make(chan struct{}), make(chan struct{}, 8)
+	release, waiting := make(chan struct{}), make(chan struct{}, 3)
 	gh := &fakeGH{reply: func(context.Context) ([]byte, error) {
-		started <- struct{}{}
 		<-release
 		return []byte(`{"defaultBranchRef":{"name":"trunk"}}`), nil
 	}}
 	r := New(gh.run, func() time.Time { return epoch })
+	r.ttl = 0
 	results := make(chan Branch, 3)
 	for range 3 {
 		go func() {
-			b, err := r.Resolve(context.Background(), "owner/demo", "")
+			b, err := r.Resolve(&waitingCtx{Context: context.Background(), waiting: waiting}, "owner/demo", "")
 			if err != nil {
 				t.Error(err)
 			}
 			results <- b
 		}()
 	}
-	<-started
+	for range 3 {
+		<-waiting
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	if _, err := r.Resolve(ctx, "owner/demo", ""); !errors.Is(err, context.Canceled) {
