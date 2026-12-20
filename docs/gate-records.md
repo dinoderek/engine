@@ -2,10 +2,8 @@
 
 > **Owns:** the gate record format, a target repo's `engine.toml`, the levels a repo can adopt, `engine gate record` and `engine gate check`, unsent records, and how the server takes, stores, judges and serves gate runs. **Not here:** what a repo's gates must be (`project-context.md`), this repo's own lanes (`quality-gates.md`).
 
-A **gate record** is one gate run in engine's own format; only engine writes
-one. A **report** is a file a repo's test tool writes in its own format. The
-record's types, encoding and validation are `internal/gate`; reading
-`engine.toml` and reports, and building a record, are `internal/gatewrite`.
+Engine builds records from native reports in `internal/gatewrite`.
+`internal/gate` defines and validates them.
 
 ## The record
 
@@ -97,32 +95,52 @@ A repo reaches one level per lane:
 
 ## engine gate check
 
-Run in a worktree after a gate run: it validates `engine.toml` and reads each
-declared report of the last run, recording nothing. It prints a line per
-report and exits 0, or names each problem on stderr and exits 1. Every
-problem counts, an unknown rule included. A report whose lane did not run is
-not read. `load_per_cpu_ceiling` and `peak_multiple` are valid but do
-nothing, and it says so. With no `engine.toml`, it says so and exits 0.
+Validates `engine.toml` and reads reports for lanes that ran, recording
+nothing. Prints each report and exits 0 (also without configuration).
+Problems including unknown rules go to stderr with exit 1.
+`load_per_cpu_ceiling` and `peak_multiple` are accepted but ignored.
+
+## After the gate
+
+Verify installed CLIs on both hosts advertise `record --capture` (usage
+from `engine gate`) before opting in with this exact AGENTS.md line:
+
+```
+Engine capture: after gate
+```
+
+Replace inline recording with the build skill's `capture.sh`. For explicit
+manual use run `sh <skill-dir>/capture.sh ./dev test`. For every full,
+selected or revalidation command it scopes `ENGINE_GATE_CAPTURE` to a fresh
+non-secret ID (`[A-Za-z0-9][A-Za-z0-9_-]{0,63}`). CI and ordinary invocations
+request nothing.
+
+Serialize writers. Invalidate the summary before touching reports. With
+capture requested, use a unique precise start, write fresh declared reports,
+then atomically publish the complete summary with elapsed, result and one
+`Capture ID: <id>` line. Release locks and exit. The helper saves status,
+runs `engine gate record --capture <id>` once even on failure and returns
+that status. Never fall back to unflagged recording.
+
+Before retries, capture checks worktree and session, requires a matching
+summary within two minutes of run end and freezes the record, checking
+report times and input identities. Samples over five seconds late are
+omitted. Missing or changed evidence warns without sending.
 
 ## engine gate record
 
-A target repo's `test` verb ends with it, after writing
-`.test-ai-results/summary.md`, ignoring its exit code:
+Without separate capture, end the test verb after publishing its summary with
 
 ```sh
 command -v engine >/dev/null && engine gate record || true
 ```
 
-It first sends up to 20 unsent records, oldest first: the host's with the
-operator's credential, only its own run's with a session's, from its
-worktree. It stops at a second timeout, an unreachable server (a 502, 503
-or 504 too) or a refused credential. It builds the last run's record with one load
-sample, leaving out the fastest tests, then file and package coverage, to
-fit `gate.MaxSize`, submits it within five seconds, and prints
-`gate run <run id>: <drift>; load <peak> per CPU at peak, <start> at the start`,
-and any overlaps. It exits 0 whatever
-happens, with at most one warning line; with no summary, nothing is
-recorded.
+Retries up to 20 unsent records oldest first (host-wide for operators,
+session-owned otherwise), stopping on two timeouts, unreachable server
+(including 502–504) or refused credentials. Unflagged recording builds
+after retries. To fit `gate.MaxSize`, drop fastest tests then file and
+package coverage. Each submit has five seconds. Prints run ID, drift, load
+and overlaps. Exits 0 with at most one warning line.
 
 - **Identity.** The repo is the `origin` remote's owner/repo; the host,
   `~/.config/engine/host`, else the hostname. A run ID is the run's UTC

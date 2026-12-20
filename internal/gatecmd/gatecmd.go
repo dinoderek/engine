@@ -15,7 +15,7 @@ import (
 	"github.com/dinoderek/engine/internal/session"
 )
 
-const usage = "usage: engine gate record\n       engine gate check\n       engine gate runs <repo> [--json] [--limit <n>]\n"
+const usage = "usage: engine gate record [--capture <id>]\n       engine gate check\n       engine gate runs <repo> [--json] [--limit <n>]\n"
 
 // Env is where the command runs and writes.
 type Env struct {
@@ -51,7 +51,9 @@ func Main(args []string, env Env) int {
 	}
 	switch {
 	case len(args) == 1 && args[0] == "record":
-		return record(env)
+		return record(env, nil)
+	case len(args) == 3 && args[0] == "record" && args[1] == "--capture":
+		return record(env, &args[2])
 	case len(args) == 1 && args[0] == "check":
 		return check(env)
 	case len(args) > 0 && args[0] == "runs":

@@ -42,13 +42,14 @@ type recorder struct {
 	unsent   *gatewrite.Unsent
 	warnings []string
 	resent   int
+	repeat   string
 }
 
 // record is engine gate record: it sends the records kept unsent, builds
 // the worktree's last gate run's record, submits it, and prints its
 // reference, load and drift, keeping a record the server did not take.
 // It exits 0 whatever happens, and prints at most one warning line.
-func record(env Env) int {
+func record(env Env, id *string) int {
 	r := &recorder{env: env}
 	defer r.flush()
 	root, ok := repoRoot(env.Dir)
@@ -57,6 +58,12 @@ func record(env Env) int {
 		return 0
 	}
 	r.root = root
+	if id != nil {
+		if err := r.capture(*id); err != nil {
+			r.warn("nothing recorded: %v", err)
+		}
+		return 0
+	}
 	r.open()
 	stopped := r.resend()
 	rec, ok := r.build()
@@ -68,20 +75,26 @@ func record(env Env) int {
 		r.warn("encode the record: %v", err)
 		return 0
 	}
+	r.send(rec.Run.Run, data, stopped)
+	return 0
+}
+
+func (r *recorder) send(run string, data []byte, stopped bool) {
 	if stopped {
-		r.keep(rec.Run.Run, data, errors.New("the server did not take the runs before it"))
-		return 0
+		r.keep(run, data, errors.New("the server did not take the runs before it"))
+		return
 	}
 	resp, err := r.submit(data)
 	switch r.fate(err) {
 	case sent:
-		fmt.Fprintln(env.Out, r.line(rec.Run.Run, resp.Gate))
+		r.clearRepeat()
+		fmt.Fprintln(r.env.Out, r.line(run, resp.Gate))
 	case keep:
-		r.keep(rec.Run.Run, data, err)
+		r.keep(run, data, err)
 	default:
-		r.warn("the server refused run %s for good, so it is dropped: %v", rec.Run.Run, err)
+		r.clearRepeat()
+		r.warn("the server refused run %s for good, so it is dropped: %v", run, err)
 	}
-	return 0
 }
 
 // open finds the server and the unsent records, and deletes those kept too
@@ -135,6 +148,9 @@ func (r *recorder) resend() bool {
 		runs = runs[:MaxResend]
 	}
 	for _, run := range runs {
+		if run == r.repeat {
+			continue
+		}
 		data, err := r.unsent.Read(run)
 		if errors.Is(err, fs.ErrNotExist) {
 			continue // another engine gate record sent it meanwhile

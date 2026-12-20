@@ -71,14 +71,11 @@ reviewed one keep its review (`plan-integration.md`).
   fail-fast and writes `.test-ai-results/summary.md`. **CI runs the same
   command.** Record local-only lanes in the PR. Merge requires local gates and
   all CI checks.
-- Gate records reach one of three levels per lane (`gate-records.md`):
-  `lane` from the gate summary alone; `tests` when an `engine.toml` at the root
-  declares the lane's test report (`go-test-json` or `junit-xml`) and its
-  path; `coverage` when it also declares a coverage report (`go-cover` or
-  `lcov`). Engine reads the reports and writes the record; the repo converts
-  nothing. A repo without `engine.toml` stays at `lane` and changes nothing.
-  `engine gate check` validates the file against the last run. The `test`
-  verb's last step runs `engine gate record`.
+- Engine reads the summary (`lane`) and native test and coverage reports
+  (`tests`, `coverage`) declared in `engine.toml`. Validate with `engine gate check`.
+  End the test verb with `engine gate record` or opt into separate recording.
+  For adoption, field grammar and invocation order load
+  [After the gate](gate-records.md#after-the-gate).
 - A rule making an agent involve the operator mid-task (agreeing lanes,
   approving a merge) blocks a hands-off run; Prepare finds it for the operator
   to change or override.

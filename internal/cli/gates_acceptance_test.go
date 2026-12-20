@@ -35,7 +35,11 @@ func seedGatePage(t *testing.T, w *timingsWorld) {
 		put("t12", control.ArrivalSummary, partial)
 		put("t12", control.ArrivalSubmitted, timingsRecord("tie-b", at, 1, 70))
 		broken := timingsRecord("broken", at.Add(time.Minute), 2, 50)
-		broken.Run.Result, broken.Lanes[0].Result, broken.Tests[0].Result = gate.Fail, gate.Fail, gate.Fail
+		broken.Run.Result, broken.Run.Seconds, broken.Run.Lanes = gate.Fail, 12, "b,c,unit"
+		broken.Lanes[0].Seconds = 8
+		broken.Lanes = append(broken.Lanes,
+			gate.Lane{Name: "b", Result: gate.Pass, Seconds: 5, Level: gate.LevelLane},
+			gate.Lane{Name: "c", Result: gate.Pass, Seconds: 4, Level: gate.LevelLane})
 		put("t12", control.ArrivalArchived, broken)
 		other := timingsRecord("other-scope", at, 1.25, 90)
 		other.Packages[0].Name = "internal/y"
@@ -154,7 +158,7 @@ func gateTimings(b *browser, w *timingsWorld) {
 	gateReady(b, "provisional")
 	gateJS(b, `document.querySelectorAll("#gate-results details").forEach(e=>e.open=true)`)
 	gateReady(b, "+400%")
-	gateAgreement(b, w, []string{"r1", "runs"}, []string{"broken", "fail", "unknown/0.00", "tie-b", "tie-a", "run-6", "unknown/0.12", "TestA", "+400%", "tests-expired"}, []string{"broken", `"result":"fail"`, `"start_load":null`, "tie-b", "tie-a", "run-6", "TestA", `"seconds":5`, `"baseline":1`, `"peak_load":0.125`, "tests-expired"})
+	gateAgreement(b, w, []string{"r1", "runs"}, []string{"broken", "fail", "12.0s", "unknown/0.00", "tie-b", "tie-a", "run-6", "unknown/0.12", "TestA", "+400%", "tests-expired"}, []string{"broken", `"result":"fail"`, `"seconds":12`, `"seconds":8`, `"start_load":null`, "tie-b", "tie-a", "run-6", "TestA", `"seconds":5`, `"baseline":1`, `"peak_load":0.125`, "tests-expired"})
 	chooseGate(b, "view", "slow")
 	key := "test:unit:internal/x TestA"
 	gateReady(b, key)

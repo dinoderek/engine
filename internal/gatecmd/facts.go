@@ -37,6 +37,10 @@ func (r *recorder) build() (gate.Record, bool) {
 		r.warn("nothing recorded: %v", err)
 		return gate.Record{}, false
 	}
+	return r.finish(built), true
+}
+
+func (r *recorder) finish(built gatewrite.Built) gate.Record {
 	if n := len(built.Problems); n > 0 {
 		r.warn("%s has %d problem(s), which engine gate check names", gatewrite.ConfigFile, n)
 	}
@@ -44,7 +48,7 @@ func (r *recorder) build() (gate.Record, bool) {
 	if cut > 0 {
 		r.warn("%d row(s) left out to fit %d bytes", cut, gate.MaxSize)
 	}
-	return rec, true
+	return rec
 }
 
 // facts are what the record command knows of the run that started at
@@ -131,6 +135,7 @@ type server struct {
 	err     error
 	session bool
 	run     session.Record
+	dir     string
 }
 
 // serverOf is the server the record is sent to: inside an engine session,
@@ -151,6 +156,7 @@ func serverOf(env Env, root string) server {
 		} else if found, rec, ok := session.FindRun(env.Home, root); ok {
 			dir, s.run = found, rec
 		}
+		s.dir = dir
 		if env.Getenv("ENGINE_SERVER_URL") != "" {
 			s.client, s.err = env.Connect()
 			return s
@@ -166,7 +172,7 @@ func serverOf(env Env, root string) server {
 	if env.Getenv("ENGINE_SERVER_URL") == "" {
 		if dir, rec, ok := session.FindRun(env.Home, root); ok {
 			if c, ok := runClient(dir); ok {
-				return server{client: c, session: true, run: rec}
+				return server{client: c, session: true, run: rec, dir: dir}
 			}
 		}
 	}

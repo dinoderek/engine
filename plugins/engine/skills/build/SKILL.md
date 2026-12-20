@@ -44,6 +44,11 @@ task-PR, gate and refresh steps.
    ships them.
 5. **GitHub is the host's `gh`,** with its configured sign-in and Git configuration.
 6. **Never fake evidence.** A lane you did not run is not passed.
+7. **Task and plan delivery.** With `Engine capture: after gate` in AGENTS.md, prefix
+   every local gate (full, selected and `engine revalidate` included) with
+   `sh <this skill directory>/capture.sh` from the worktree root. Never
+   retry recording unflagged. For the contract load Engine's
+   `docs/gate-records.md` (“After the gate”).
 
 ## Steps
 
@@ -58,9 +63,8 @@ task-PR, gate and refresh steps.
 3. **Decide.** Settle the open questions for your mode (Decisions, below).
 4. **Build.** Implement the outcome and card tests in the repo's assigned
    test layers. Update listed docs and other affected owning docs.
-5. **Gates, cheapest first.** Each stage runs only on a diff that passed
-   the stages before it, so a cheap failure never voids expensive work. Use
-   the repo's stage commands; a repo with one gate command runs it here.
+5. **Gates, cheapest first.** Stop at each failed stage. Use the repo's
+   stage commands.
    - **Static** (seconds): format, lint, types, complexity, imports and the
      doc checks. Run them after every batch of edits and before every
      commit, and fix a failure before going on.

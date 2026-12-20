@@ -35,6 +35,10 @@ func Build(root string, facts gate.Run) (Built, error) {
 	if err != nil {
 		return Built{}, err
 	}
+	return build(root, facts, summary, nil)
+}
+
+func build(root string, facts gate.Run, summary gate.Summary, capture *Capture) (Built, error) {
 	// ReadSummary refuses every summary Resolve refuses.
 	resolved, _ := summary.Resolve()
 	cfg, problems, configured := LoadConfig(root)
@@ -53,7 +57,7 @@ func Build(root string, facts gate.Run) (Built, error) {
 			if r.Lane != l.Lane {
 				continue
 			}
-			got, err := readReport(root, r, trim)
+			got, err := capture.readReport(root, r, trim)
 			if err != nil {
 				run.Unread = append(run.Unread, gate.Unread{Lane: r.Lane, Path: r.Path, Reason: err.Error()})
 				continue
@@ -92,6 +96,10 @@ func ReadSummary(root string) (gate.Summary, error) {
 // none: no file, unreadable, malformed, or empty. trim shortens Go import
 // paths; an lcov source path is made relative to root instead.
 func readReport(root string, r Report, trim func(string) string) (rows, error) {
+	return (*Capture)(nil).readReport(root, r, trim)
+}
+
+func (c *Capture) readReport(root string, r Report, trim func(string) string) (rows, error) {
 	read, ok := map[string]func(io.Reader, string, func(string) string) (rows, error){
 		FormatGoTestJSON: readGoTestJSON, FormatGoCover: readGoCover,
 		FormatJUnitXML: readJUnitXML, FormatLCOV: readLCOV}[r.Format]
@@ -110,6 +118,9 @@ func readReport(root string, r Report, trim func(string) string) (rows, error) {
 	if err != nil {
 		return rows{}, err
 	}
+	if c != nil {
+		c.matches[r.Path] = paths
+	}
 	readers := make([]io.Reader, 0, 2*len(paths))
 	for _, p := range paths {
 		// A file a wildcard matched is named; the report's own path is
@@ -120,12 +131,18 @@ func readReport(root string, r Report, trim func(string) string) (rows, error) {
 			}
 			return fmt.Errorf("%s: %w", p, err)
 		}
+		if c != nil {
+			if err := c.watch(dir, p); err != nil {
+				return rows{}, err
+			}
+		}
 		f, err := dir.Open(p)
 		if err != nil {
 			return rows{}, named(unwrapPath(err))
 		}
 		defer func() { _ = f.Close() }()
-		if info, err := f.Stat(); err != nil || !info.Mode().IsRegular() {
+		info, err := f.Stat()
+		if err != nil || !info.Mode().IsRegular() || (c != nil && !sameInput(info, c.files[p])) {
 			return rows{}, named(errors.New("not a regular file"))
 		}
 		readers = append(readers, f, strings.NewReader("\n"))

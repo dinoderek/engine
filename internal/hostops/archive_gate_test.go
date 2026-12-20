@@ -22,7 +22,7 @@ func keepUnsent(t *testing.T, d Deps, started time.Time, worktree string) string
 		t.Fatal(err)
 	}
 	run := gatewrite.RunID(started, "mac", worktree)
-	if err := gatewrite.UnsentIn(data).Keep(run, worktree, []byte(`{"kind":"run","run":"`+run+`"}`+"\n")); err != nil {
+	if err := gatewrite.UnsentIn(data).Keep(run, worktree, []byte(`{"kind":"run","started":"`+started.Format(time.RFC3339Nano)+`","run":"`+run+`"}`+"\n")); err != nil {
 		t.Fatal(err)
 	}
 	return run
@@ -101,5 +101,21 @@ func TestArchiveBoundsItsUnsentGateRecords(t *testing.T) {
 	want := []string{fmt.Sprintf("%s: more than %d unsent records; the 2 oldest are left", GateRunDir, maxResultFiles)}
 	if !slices.Equal(got.Skipped, want) {
 		t.Errorf("skipped %q, want %q", got.Skipped, want)
+	}
+}
+
+func TestArchivePartitionsOneSecondBetweenAttempts(t *testing.T) {
+	t.Parallel()
+	r := newArchiveRig(t, "")
+	wt := filepath.Join(r.d.Home, "wt")
+	next := fixedNow().Add(time.Second + 500*time.Millisecond)
+	writeRun(t, home{dir: r.d.Home}, session.Record{RunID: "r-7-b", Name: "r-7", Harness: "fake", Worktree: wt, Spawned: next})
+	before := keepUnsent(t, r.d, next.Add(-time.Nanosecond), wt)
+	after := keepUnsent(t, r.d, next.Add(time.Nanosecond), wt)
+	for attempt, run := range map[string]string{"r-7-a": before, "r-7-b": after} {
+		got, err := Archive(r.d, ArchiveRequest{RunID: attempt})
+		if err != nil || !slices.Equal(gateNames(got), []string{GateRunDir + run + ".jsonl"}) {
+			t.Errorf("%s archived %v, %v", attempt, gateNames(got), err)
+		}
 	}
 }
