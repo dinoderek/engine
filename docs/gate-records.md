@@ -212,4 +212,4 @@ first, 300 unless `--limit` says (at most 500), each with its lane rows and
 total coverage. A reply holds at most 1 MiB of runs; the command says when
 older ones were left out. Without `--json` it prints a line a run: start, run, host,
 result, `LOAD` (peak per CPU and any overlap count), seconds, arrival, each lane's level, result and seconds,
-each total coverage, and the drift. The dashboard forwards neither op.
+each total coverage, and the drift. The dashboard forwards neither op. For the operator's timing reports, load `gate-reports.md`.

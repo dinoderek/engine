@@ -66,6 +66,7 @@ func buildFixture(tb testing.TB, z fixtureSize) string {
 			benchReviews(tx, items[i])
 			benchTimeline(tx, items[i])
 		}
+		putBenchGateRuns(tx, z)
 		for i := range z.updates {
 			tx.PutUpdate(benchUpdate(items, i))
 			if i%(z.updates/z.receipts) == 0 {
@@ -205,7 +206,7 @@ func operations(s Service, z fixtureSize) []operation {
 			return nil
 		}
 	}
-	return []operation{
+	return append([]operation{
 		{"get", pointTarget, read(Request{Op: "get", ID: "t3"}), need(func(r Response) bool { return r.Item != nil && r.Item.ID == "t3" })},
 		{"updates", pointTarget, read(Request{Op: "updates", ID: "t3", After: z.updates - 1000}), need(func(r Response) bool {
 			return len(r.Updates) > 0 && r.Updates[0].Item == "t3"
@@ -235,7 +236,7 @@ func operations(s Service, z fixtureSize) []operation {
 				return nil
 			})
 		}, nil},
-	}
+	}, gateReportOps(read, need)...)
 }
 
 // samples is how many times the gate times an operation; it keeps the

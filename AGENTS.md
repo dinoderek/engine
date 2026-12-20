@@ -6,9 +6,9 @@
 
 ## Non-negotiables
 
-1. **Every gate is mandatory.** Get `./dev test for --diff` green before
-   every PR; CI runs the same command. It leaves out only the lanes and
-   packages the change cannot reach; `./dev test` runs everything. A lane
+1. **Every gate is mandatory.** Get `./dev test for --diff`, which CI also
+   runs, green before every PR. It skips only lanes and packages the
+   change cannot reach; `./dev test` runs everything. A lane
    that cannot run here is a setup gap: fix it with `./dev doctor`, never
    skip it. Never report an unrun lane as passed, or fake evidence.
 2. **Tests always.** Every code change adds or updates tests for the
@@ -53,13 +53,14 @@
 | `./dev test`'s gate records, drift flags or CPU budget | `docs/gate-timings.md` |
 | lane or package selection (`./dev test for --diff`), incremental coverage, the `unit` lane's base or `DEV_UNIT_BASE` | `docs/change-gates.md` |
 | the gate record, `engine.toml`, a report reader, `engine gate check`, or how gate runs are stored, judged and read | `docs/gate-records.md` |
+| `gate-report`: its views, pages, keys or missing-data reasons | `docs/gate-reports.md` |
 | review records or `engine review` | `docs/review-records.md`; metrics, exports: `docs/review-metrics.md` |
 | the task timeline, events, phases, GitHub fetch or archive | `docs/task-timeline.md`; archive: `docs/run-archive.md` |
-| a failure's response, recovery commands, a planned reboot or an upgrade runbook | `docs/recovery.md` |
+| a failure's response, recovery commands, a planned reboot or upgrade runbook | `docs/recovery.md` |
 | how the coordinator reads session liveness, stalls, early deaths or limit recovery | `docs/session-signals.md` |
 | Telegram alerts, callbacks, bot setup or the server watcher | `docs/telegram.md` |
 | server records, API or credentials | `docs/control-server.md` |
-| delivery modes, gate contracts, the acceptance rule, an integration branch or its host ops | `docs/plan-delivery.md` |
+| delivery modes, gate contracts, acceptance rule, integration branch or its host ops | `docs/plan-delivery.md` |
 | a plan's final PR, finalisation turn, delivery or cleanup | `docs/plan-finalisation.md` |
 | integration requests, evidence, queue or its coordinator pass, a plan task's start, refresh revalidation or integrated tasks' dependants | `docs/plan-integration.md` |
 | `engine ui` or the session view | `docs/dashboard.md`; its look: `docs/dashboard-style.md` |
@@ -69,13 +70,13 @@
 | updates, questions, pane answers or the inbox | `docs/operator-inbox.md` |
 | an operator message's parts, limits or rendering | `docs/operator-messages.md` |
 | a harness adapter or what the core asks of one | `docs/harnesses.md` |
-| the prompt hook, the typed-text log or how pane answers reach the server | `docs/pane-input.md` |
+| the prompt hook, typed-text log or how pane answers reach the server | `docs/pane-input.md` |
 | a harness launch line, tier or their rules | `docs/launch-lines.md` |
 | how engine drives tmux: windows, scopes, typing, working directory | `docs/tmux.md` |
 | a host's PATH prefix, the readiness probe or its notes | `docs/readiness.md` |
-| what is recorded about sessions or where it is stored | `docs/telemetry.md` |
+| what is recorded about sessions, and where | `docs/telemetry.md` |
 | (or sets up) GitHub access, notifications, harness sign-in or a host | `docs/operator-setup.md` |
-| what a target repo must provide, or the shape of this file or the doc rules | `docs/project-context.md` |
+| what a target repo must provide, this file's shape or the doc rules | `docs/project-context.md` |
 | a Go, tool or Action version (or handles a Dependabot PR) | `docs/versions.md` |
 | (or decides) something unsettled | drafts in `design/` |
 
