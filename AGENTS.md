@@ -53,7 +53,7 @@
 | `./dev test`'s gate records, drift flags or CPU budget | `docs/gate-timings.md` |
 | lane or package selection (`./dev test for --diff`), incremental coverage, the `unit` lane's base or `DEV_UNIT_BASE` | `docs/change-gates.md` |
 | the gate record, `engine.toml`, a report reader, `engine gate check`, or how gate runs are stored, judged and read | `docs/gate-records.md` |
-| `gate-report`: its views, pages, keys or missing-data reasons | `docs/gate-reports.md` |
+| `gate-report` or `engine timings`: its views, pages, keys, missing-data reasons or default branch | `docs/gate-reports.md` |
 | review records or `engine review` | `docs/review-records.md`; metrics, exports: `docs/review-metrics.md` |
 | the task timeline, events, phases, GitHub fetch or archive | `docs/task-timeline.md`; archive: `docs/run-archive.md` |
 | a failure's response, recovery commands, a planned reboot or upgrade runbook | `docs/recovery.md` |

@@ -16,6 +16,8 @@ internal/pane	only	internal/control,internal/harness,internal/session
 internal/recovery	only	-
 internal/gate	only	-
 internal/gatewrite	only	internal/gate
+internal/ghrepo	only	-
+internal/timings	only	internal/control,internal/gate,internal/ghrepo
 internal/gatecmd	only	internal/gatewrite,internal/gate,internal/control,internal/hostops,internal/hosts,internal/session
 internal/hosts	only	internal/recovery
 internal/session	only	-
@@ -34,13 +36,13 @@ internal/upgrade	only	internal/harness,internal/hosts,internal/remote,internal/s
 internal/control	only	internal/gate
 internal/reconcile	only	internal/control,internal/hostops,internal/recovery
 internal/controlrun	only	internal/control,internal/hostops,internal/hosts,internal/lint,internal/reconcile,internal/recovery,internal/remote,internal/session
-internal/ui	only	internal/control
+internal/ui	only	internal/control,internal/ghrepo
 internal/telegram	only	internal/control,internal/hosts
 internal/watch	only	internal/control,internal/hostops,internal/hosts,internal/recovery,internal/serverops,internal/telegram
 internal/serverops	only	internal/harness,internal/hosts,internal/remote,internal/setup
 internal/controlcmd	only	internal/telegram,internal/harness,internal/harness/registry,internal/control,internal/controlrun,internal/lint,internal/hostops,internal/hosts,internal/reconcile,internal/remote,internal/session
 internal/revalidate	only	internal/session
-internal/cli	only	internal/gatecmd,internal/revalidate,internal/telegram,internal/harness,internal/harness/registry,internal/version,internal/hook,internal/pane,internal/hostops,internal/keys,internal/remote,internal/hosts,internal/session,internal/start,internal/setup,internal/upgrade,internal/control,internal/controlcmd,internal/ui,internal/watch,internal/serverops
+internal/cli	only	internal/gatecmd,internal/ghrepo,internal/timings,internal/revalidate,internal/telegram,internal/harness,internal/harness/registry,internal/version,internal/hook,internal/pane,internal/hostops,internal/keys,internal/remote,internal/hosts,internal/session,internal/start,internal/setup,internal/upgrade,internal/control,internal/controlcmd,internal/ui,internal/watch,internal/serverops
 cmd/engine	only	internal/cli
 devtools/...	forbid	internal/...,cmd/...
 devtools/internal/repo	only	-
