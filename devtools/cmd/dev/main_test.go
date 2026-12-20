@@ -127,7 +127,7 @@ func TestTestForDiffEndToEnd(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, line := range []string{"ok  \tm/a", "ok  \tm/b", "unit: changed lines no test ran: a/a.go:7-11\n", "unit: 0.0% of 6 changed statements since "} {
+	for _, line := range []string{"ok  \tm/a", "ok  \tm/b", "unit: changed lines no test ran: a/a.go:7-11\n", "unit: 0.0% of 6 changed statements since ", "unit: 1 problem(s)\n"} {
 		if !strings.Contains(string(unit), line) {
 			t.Errorf("unit lane lacks %q:\n%s", line, unit)
 		}
