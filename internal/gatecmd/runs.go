@@ -125,22 +125,9 @@ func coverageText(rows []gate.Coverage) string {
 	return orDash(strings.Join(parts, ", "))
 }
 
-// driftText is each drift as "<kind> [<lane>/<name>] <change>%": the
-// run's names nothing, a lane's its name, a package's or test's its lane
-// and name.
+// driftText is the run's drift (gate.DriftText), or "-".
 func driftText(drift []gate.Drift) string {
-	parts := make([]string, len(drift))
-	for i, d := range drift {
-		fields := []string{d.Kind}
-		switch {
-		case d.Lane != "":
-			fields = append(fields, d.Lane+"/"+d.Name)
-		case d.Name != "":
-			fields = append(fields, d.Name)
-		}
-		parts[i] = strings.Join(append(fields, fmt.Sprintf("%+.0f%%", 100*d.Change())), " ")
-	}
-	return orDash(strings.Join(parts, ", "))
+	return orDash(gate.DriftText(drift))
 }
 
 func orDash(s string) string {

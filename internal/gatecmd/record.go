@@ -223,20 +223,14 @@ func serverFailed(err error) bool {
 // line is the printed line: the run's reference, its verdict with the
 // reasons, its drift, and how many unsent runs went before it.
 func (r *recorder) line(run string, stored *control.StoredGateRun) string {
-	verdict, drift := "not judged", "no drift"
+	judged := "not judged, no drift"
 	if stored != nil {
 		run = stored.Run.Run
 		if j := stored.Judgement; j != nil {
-			verdict = j.Verdict
-			if len(j.Reasons) > 0 {
-				verdict += " (" + strings.Join(j.Reasons, "; ") + ")"
-			}
-			if len(j.Drift) > 0 {
-				drift = "drift: " + driftText(j.Drift)
-			}
+			judged = j.Text()
 		}
 	}
-	line := fmt.Sprintf("gate run %s: %s, %s", run, verdict, drift)
+	line := fmt.Sprintf("gate run %s: %s", run, judged)
 	if r.resent > 0 {
 		line += fmt.Sprintf("; %d unsent run(s) sent first", r.resent)
 	}

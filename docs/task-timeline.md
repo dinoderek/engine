@@ -81,4 +81,4 @@ source ID, time, kind, detail and, for a span, its end. It reports whether
 it stored the event; an event already stored under the key stays as it is.
 One without a task, source, source ID, kind or time, ending before it
 starts, or still open, fails the transaction. A gate lane's run is a span of
-kind `gate`.
+kind `gate`; its detail adds the attempt's stored run of that start: reference, verdict, drift.

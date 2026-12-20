@@ -208,6 +208,9 @@ samples then changes nothing. After that, only a newly stored run that
 overlaps it can change it: to contended, with no drift. The `gate-submit`
 reply and the `gate-runs` read carry each run's `load`, `judgement`
 (`verdict`, `reasons`, `baseline_runs`, `drift`) and, once sealed, `sealed`.
+A verdict shows in `engine gate record`'s line, `engine gate runs` and the
+task timeline: an upload stores its runs first, so each run-summary `gate`
+span names any stored run of its attempt and start, judged then.
 
 ## engine gate runs
 
