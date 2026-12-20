@@ -121,10 +121,10 @@ func tap(b *browser, selector string) {
 
 // tapUntil taps selector until condition holds, against a deadline. A
 // re-render between the press and the release (data arriving after a
-// navigation) replaces the target and swallows the tap, so a tap whose effect
-// has not shown within a second is repeated. Use it only where a second tap is
-// harmless: switching a tab, or opening a sheet, which opens in the click's
-// own handler.
+// navigation) replaces or moves the target and swallows the tap, so a tap
+// whose effect has not shown within a second is repeated. Use it only where a
+// second tap is harmless: switching a tab, or opening a sheet, which opens in
+// the click's own handler.
 func tapUntil(b *browser, selector, what, condition string) {
 	b.t.Helper()
 	tick := time.NewTicker(25 * time.Millisecond)
@@ -134,9 +134,7 @@ func tapUntil(b *browser, selector, what, condition string) {
 		b.waitFor(selector, "document.querySelector('"+selector+"') !== null")
 		tap(b, selector)
 		for settle := time.Now().Add(time.Second); time.Now().Before(settle); <-tick.C {
-			var held bool
-			b.value("Boolean("+condition+")", &held)
-			if held {
+			if raw, err := b.eval("Boolean(" + condition + ")"); err == nil && string(raw) == "true" {
 				return
 			}
 		}
