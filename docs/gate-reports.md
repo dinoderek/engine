@@ -90,8 +90,10 @@ A lane or sample without detail names one reason:
 | `tests-expired` | the run's test rows are past their 90-day retention: some or all are gone |
 | `not-measured` | the lane has detail, but no row of this package or test |
 
-`limited` counts the window's runs with any lane lacking test detail, by
-reason, in that order.
+`limited` counts the window's runs with a lane lacking test detail, by
+reason, in that order. A run counts as `lane-only` only when none of its
+lanes has test detail, so a lane that never declares a report, such as a
+linter's, limits nothing.
 
 ## Pages
 

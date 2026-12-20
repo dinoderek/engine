@@ -100,7 +100,7 @@ func runsFixture(t *testing.T) (Service, Item, time.Time) {
 	call(t, s, op, Request{Op: "gate-submit", Body: encoded(t, failing)})
 	call(t, s, op, Request{Op: "gate-submit", Body: encoded(t, judgedRecord("tie-b", t0.Add(70*time.Minute), 100))})
 	dev := timedRecord("dev", "devbox", t0.Add(80*time.Minute), 60)
-	dev.Run.CPUs = 0
+	dev.Run.CPUs, dev.Run.Unread = 0, nil
 	if err := s.SawLoad([]LoadSample{{Host: "devbox", At: dev.Run.Started.Add(-10 * time.Second), Load1: 0, CPUs: 8}}); err != nil {
 		t.Fatal(err)
 	}
@@ -181,13 +181,13 @@ func TestTheRunsViewTellsUnknownLoadFromZero(t *testing.T) {
 }
 
 // A lane without test detail says why, and the window counts its runs by
-// reason: a missing report, a lane-only lane, or test rows past their 90
-// days.
+// reason: a missing report, test rows past their 90 days, or no lane with
+// test detail; a lane-only lane beside a detailed one does not count.
 func TestTheRunsViewNamesLimitedDetail(t *testing.T) {
 	t.Parallel()
 	s, repo, _ := runsFixture(t)
 	page := report(t, s, repo.ID, GateReportRequest{}, 0)
-	want := []LimitedDetail{{Reason: DetailLaneOnly, Runs: 1}, {Reason: DetailReportMissing, Runs: 10}, {Reason: DetailTestsExpired, Runs: 1}}
+	want := []LimitedDetail{{Reason: DetailLaneOnly, Runs: 1}, {Reason: DetailReportMissing, Runs: 9}, {Reason: DetailTestsExpired, Runs: 1}}
 	if !reflect.DeepEqual(page.Limited, want) {
 		t.Errorf("limited detail %+v, want %+v", page.Limited, want)
 	}
@@ -198,12 +198,12 @@ func TestTheRunsViewNamesLimitedDetail(t *testing.T) {
 		}
 	}
 	for lane, want := range map[string]string{"p0 lint": "lane report-missing", "p0 unit": "coverage ", "sum lint": "lane lane-only",
-		"sum unit": "lane lane-only", "old unit": "coverage tests-expired", "dev unit": "coverage "} {
+		"sum unit": "lane lane-only", "old unit": "coverage tests-expired", "dev unit": "coverage ", "dev lint": "lane lane-only"} {
 		if details[lane] != want {
 			t.Errorf("%s: %q, want %q", lane, details[lane], want)
 		}
 	}
-	if report(t, s, repo.ID, GateReportRequest{}, 3).Limited[0] != (LimitedDetail{Reason: DetailReportMissing, Runs: 3}) {
+	if got := report(t, s, repo.ID, GateReportRequest{}, 3).Limited; len(got) != 1 || got[0] != (LimitedDetail{Reason: DetailReportMissing, Runs: 2}) {
 		t.Errorf("a window of three counts runs outside it")
 	}
 }

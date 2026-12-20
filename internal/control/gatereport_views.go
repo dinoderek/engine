@@ -143,16 +143,23 @@ func (r *reporter) totals() map[string]*gate.Record {
 }
 
 // limited counts the window's runs with a lane lacking test detail, by
-// reason, in a fixed order.
+// reason, in a fixed order. A run counts as lane-only only when no lane of
+// it has test detail, as a run built from a run summary: a lane that never
+// declares a report, such as a linter's, does not make a run limited.
 func (r *reporter) limited() []LimitedDetail {
 	totals := r.totals()
 	counts := map[string]int{}
 	for _, run := range r.window {
-		seen := map[string]bool{}
+		seen, detailed := map[string]bool{}, false
 		if rec := totals[run.Run.Run]; rec != nil {
 			for _, l := range rec.Lanes {
-				seen[r.detail(run, l, gate.KindTest)] = true
+				reason := r.detail(run, l, gate.KindTest)
+				seen[reason] = true
+				detailed = detailed || l.Level != gate.LevelLane
 			}
+		}
+		if detailed {
+			delete(seen, DetailLaneOnly)
 		}
 		for reason := range seen {
 			counts[reason]++
