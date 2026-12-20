@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/dinoderek/engine/devtools/internal/timings"
 )
@@ -16,6 +17,7 @@ type unitFlags struct {
 	timings, profile, timeout, base string
 	minimum, changedMin             float64
 	changedAllow                    int
+	cpuBudget                       time.Duration
 	skip                            map[string]bool
 	packages                        []string
 }
@@ -24,9 +26,10 @@ type unitFlags struct {
 // in the module. From that one run it prints each package's result line and
 // the output of every failed test, writes the packages' and tests' timings to
 // the -timings file and the cover profile to -coverprofile, and fails when the
-// tests fail, when coverage is below -min percent, or when the change's
-// incremental coverage fails (judgeChanges). Failing to write the timings
-// never fails the lane. The race detector stays off: the race lane runs it.
+// tests fail, when coverage is below -min percent, when the change's
+// incremental coverage fails (judgeChanges), or when a full run exceeds
+// -cpu-budget. Failing to write the timings never fails the lane.
+// The race detector stays off: the race lane runs it.
 func Unit(e Env, args []string) int {
 	const lane = "unit"
 	f, ok := unitArgs(e, args)
@@ -38,9 +41,10 @@ func Unit(e Env, args []string) int {
 	if f.timeout != "" {
 		goArgs = append(goArgs, "-timeout", f.timeout)
 	}
-	out, err := e.Run(e.Root, "go", append(goArgs, f.packages...)...)
+	out, cpu, err := e.RunTest(e.Root, "go", append(goArgs, f.packages...)...)
 	rows, text := timings.ParseGoTest(out)
 	fmt.Fprint(e.Out, text)
+	fmt.Fprintf(e.Out, "%s: go test CPU time %s\n", lane, cpu)
 	if werr := os.WriteFile(filepath.Join(e.Root, f.timings), timings.Encode(rows), 0o644); werr != nil {
 		fmt.Fprintf(e.Out, "%s: could not write timings: %v\n", lane, werr)
 	}
@@ -65,6 +69,9 @@ func Unit(e Env, args []string) int {
 	whole := "whole-module coverage not judged: the run covered only the packages named"
 	if slices.Equal(f.packages, []string{"./..."}) {
 		problems, whole = e.judgeCoverage(lane, blocks, f.minimum)
+		if f.cpuBudget > 0 && cpu > f.cpuBudget {
+			problems = append(problems, fmt.Sprintf("go test CPU time %s exceeds budget %s", cpu, f.cpuBudget))
+		}
 	}
 	changed, incremental, err := e.judgeChanges(lane, f, blocks)
 	if err != nil {
@@ -85,6 +92,7 @@ func unitArgs(e Env, args []string) (unitFlags, bool) {
 		s.StringVar(&f.profile, "coverprofile", "", "file for the cover profile, relative to the root (required)")
 		s.Float64Var(&f.minimum, "min", -1, "minimum statement coverage, in percent (required)")
 		s.StringVar(&f.timeout, "timeout", "", "go test's -timeout")
+		s.DurationVar(&f.cpuBudget, "cpu-budget", 0, "maximum CPU time for a full run (0 leaves it unbounded)")
 		s.Float64Var(&f.changedMin, "changed-min", -1, "minimum coverage of the change's statements, in percent (required)")
 		s.IntVar(&f.changedAllow, "changed-allow", 0, "uncovered changed statements that pass at any percentage")
 		s.StringVar(&f.base, "base", "", "commit the change is judged against, through its merge base with HEAD")
@@ -97,8 +105,8 @@ func unitArgs(e Env, args []string) (unitFlags, bool) {
 	}); err != nil {
 		return f, false
 	}
-	if f.timings == "" || f.profile == "" || f.minimum < 0 || f.changedMin < 0 {
-		fmt.Fprintln(e.Out, "usage: dev check unit [-timeout <duration>] -timings <file> -coverprofile <file> -min <percent>"+
+	if f.timings == "" || f.profile == "" || f.minimum < 0 || f.changedMin < 0 || f.cpuBudget < 0 {
+		fmt.Fprintln(e.Out, "usage: dev check unit [-timeout <duration>] [-cpu-budget <duration>] -timings <file> -coverprofile <file> -min <percent>"+
 			" -changed-min <percent> [-changed-allow <statements>] [-changed-skip <files>] [-base <commit>] [packages]")
 		return f, false
 	}

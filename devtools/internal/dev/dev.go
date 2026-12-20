@@ -45,6 +45,7 @@ type Tool struct {
 	Self      string // path of the running dev binary, used for "dev" lane commands
 	GoVersion string
 	Run       repo.Runner
+	RunTest   repo.MeasuredRunner
 	Attach    func(dir, name string, args ...string) int // runs with the terminal attached
 	LookPath  func(string) (string, error)
 	Fetch     func(url string) ([]byte, error)
@@ -68,7 +69,7 @@ func Main(args []string) int {
 	}
 	t := Tool{
 		Root: wd, Self: self, GoVersion: runtime.Version(),
-		Run: repo.Exec, Attach: attach, LookPath: exec.LookPath, Fetch: fetch, LookupEnv: os.LookupEnv,
+		Run: repo.Exec, RunTest: repo.ExecMeasured, Attach: attach, LookPath: exec.LookPath, Fetch: fetch, LookupEnv: os.LookupEnv,
 		Stdout: os.Stdout, Stderr: os.Stderr,
 	}
 	t.Timings, t.Record = hostTimings(os.Getenv)
@@ -93,7 +94,7 @@ func (t Tool) Main(args []string) int {
 			fmt.Fprintf(t.Stderr, "usage: ./dev check <%s> [flags]\n", checks.Names)
 			return 2
 		}
-		env := checks.Env{Root: t.Root, Run: t.Run, Out: t.Stdout, GoVersion: t.GoVersion, LookupEnv: t.LookupEnv}
+		env := checks.Env{Root: t.Root, Run: t.Run, RunTest: t.RunTest, Out: t.Stdout, GoVersion: t.GoVersion, LookupEnv: t.LookupEnv}
 		return checks.Run(env, args[1], args[2:])
 	case "worktree":
 		return t.Worktree(args[1:])
