@@ -141,7 +141,7 @@ func (r *lcovRecord) add(key, value string) error {
 		r.lines.list(f[0], ran(f[1]))
 	case "BRDA":
 		f := strings.Split(value, ",")
-		if len(f) != 4 || !wholeNumber(f[0]) || (f[3] != "-" && !wholeNumber(f[3])) {
+		if len(f) != 4 || !wholeNumber(f[0]) || !validBranchCount(f[3]) {
 			return errors.New("BRDA is not <line>,<block>,<branch>,<taken>")
 		}
 		r.branches.list(strings.Join(f[:3], ","), ran(f[3]))
@@ -173,6 +173,12 @@ func (r *lcovRecord) stated(key string, n int) {
 func wholeNumber(s string) bool {
 	n, err := strconv.ParseInt(s, 10, 64)
 	return err == nil && n >= 0
+}
+
+// validBranchCount accepts negative counts emitted by V8. They count as misses.
+func validBranchCount(s string) bool {
+	_, err := strconv.ParseInt(s, 10, 64)
+	return s == "-" || err == nil
 }
 
 // ran reports whether an execution count, or a branch's taken count
