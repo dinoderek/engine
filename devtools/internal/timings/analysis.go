@@ -28,7 +28,7 @@ type Rules struct {
 
 // Default holds the thresholds ./dev timings uses.
 var Default = Rules{
-	BusyLoad: 0.75, LoadLag: 90, MaxLoad: 2.0, PeakFactor: 1.5, OwnLoad: 30, History: 20, MinHistory: 5,
+	BusyLoad: 0.75, LoadLag: 90, MaxLoad: 3.0, PeakFactor: 1.5, OwnLoad: 30, History: 20, MinHistory: 5,
 	StragglerFactor: 2, StragglerMargin: 1, Drift: 0.2, DriftFloor: 2, Spread: 3, SampleGap: 30,
 }
 

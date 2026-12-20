@@ -49,7 +49,7 @@ func TestContention(t *testing.T) {
 		"quiet":             {[]Row{{Baseline: true, Load1: 1}, {Load1: 3}}, ""},
 		"other gate run":    {[]Row{{Baseline: true, Load1: 1}, {OtherRuns: 2}}, "2 other gate run(s)"},
 		"busy before":       {[]Row{{Baseline: true, Load1: 4}}, "host busy before the first lane: load 4.0 on 4 CPUs"},
-		"over the ceiling":  {[]Row{{Baseline: true}, {Load1: 8}}, "load peaked at 2.0 per CPU"},
+		"over the ceiling":  {[]Row{{Baseline: true}, {Load1: 12}}, "load peaked at 3.0 per CPU"},
 		"over usual peak":   {[]Row{{Baseline: true}, {Load1: 7}}, "× the usual 0.5"},
 		"high, not unusual": {[]Row{{Baseline: true}, {Load1: 3}}, ""},
 	}
