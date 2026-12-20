@@ -18,6 +18,7 @@ import (
 	"github.com/dinoderek/engine/internal/control"
 	"github.com/dinoderek/engine/internal/gate"
 	"github.com/dinoderek/engine/internal/gatewrite"
+	"github.com/dinoderek/engine/internal/session"
 )
 
 const captureGate = `#!/bin/sh
@@ -229,4 +230,115 @@ func (w captureWorld) checkRefresh(t *testing.T, requests chan gate.Record) {
 	if err != nil || w.read("id") == oldID || len(requests) != 1 || (<-requests).Run.Result != gate.Pass {
 		t.Fatalf("revalidation: %v %s", err, out)
 	}
+}
+
+func (w captureWorld) record(t *testing.T, vars ...string) string {
+	t.Helper()
+	cmd := w.command(t, filepath.Join(w.bin, "engine"), "gate", "record", "--capture", "local")
+	cmd.Env = append(cmd.Env, vars...)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("capture: %v %s", err, out)
+	}
+	return string(out)
+}
+
+func (w captureWorld) execution(t *testing.T, url string, start time.Time) {
+	t.Helper()
+	dir := filepath.Join(w.bin, "run")
+	if err := session.WriteRecord(dir, session.Record{Spawned: start.Add(-time.Hour), Worktree: w.root}); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(dir, "server-token"), strings.Repeat("y", 32))
+	writeFile(t, filepath.Join(dir, "server-session.json"), fmt.Sprintf(`{"URL":%q,"Attempt":"a7"}`, url))
+}
+
+func TestCaptureSessionProcess(t *testing.T) {
+	t.Parallel()
+	w := newCaptureWorld(t)
+	requests := make(chan gate.Record, 32)
+	server := httptest.NewServer(http.HandlerFunc(func(out http.ResponseWriter, req *http.Request) {
+		var body control.Request
+		_ = json.NewDecoder(req.Body).Decode(&body)
+		rec, err := gate.Decode([]byte(body.Body))
+		if err != nil || req.Header.Get("Authorization") != "Bearer "+strings.Repeat("y", 32) {
+			t.Errorf("bad record or wrong credential: %v", err)
+		}
+		requests <- rec
+		_ = json.NewEncoder(out).Encode(control.Response{Gate: &control.StoredGateRun{Run: rec.Run}})
+	}))
+	defer server.Close()
+	w.install(t, server.URL)
+	start := time.Now().UTC().Add(-12 * time.Second)
+	w.execution(t, server.URL, start)
+	w.env = append(w.env, "ENGINE_ATTEMPT_ID=a7", "ENGINE_RUN_DIR="+filepath.Join(w.bin, "run"),
+		"ENGINE_SERVER_TOKEN_FILE="+filepath.Join(w.bin, "run", "server-token"))
+	u := gatewrite.UnsentIn(filepath.Join(w.bin, "data", "engine"))
+	past := start.Add(-time.Minute)
+	id := gatewrite.RunID(past, "mac", w.root)
+	data, err := gate.Encode(timingsRecord(id, past, 1, 70))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := u.Keep(id, w.root, data); err != nil {
+		t.Fatal(err)
+	}
+	w.rejectCaptures(t, start)
+	if len(requests) != 0 {
+		t.Fatalf("rejected captures sent %d requests", len(requests))
+	}
+	if out := w.record(t); len(requests) != 2 || (<-requests).Run.Run != id {
+		t.Fatalf("valid capture did not drain backlog: %s", out)
+	}
+	first := <-requests
+	alias := filepath.Join(t.TempDir(), "alias")
+	if err := os.Symlink(w.root, alias); err != nil {
+		t.Fatal(err)
+	}
+	w.root = alias
+	if out := w.record(t, "PWD="+alias); len(requests) != 1 || (<-requests).Run.Run != first.Run.Run {
+		t.Fatalf("retry through alias changed run identity: %s", out)
+	}
+}
+
+func (w captureWorld) rejectCaptures(t *testing.T, start time.Time) {
+	t.Helper()
+	reject := func(vars ...string) {
+		t.Helper()
+		if out := w.record(t, vars...); !strings.Contains(out, "nothing recorded") {
+			t.Fatalf("unexpected capture: %s", out)
+		}
+	}
+	reject() // No summary.
+	path := filepath.Join(w.root, gate.ResultsDir, gate.SummaryFile)
+	if err := os.Mkdir(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	stamp := start.Format(time.RFC3339Nano)
+	full := "Run started: " + stamp + "\n- PASS unit (8s)\nRun elapsed: 12s\nRun result: PASS\nCapture ID: local\n"
+	for _, bad := range []string{strings.Replace(full, stamp, start.Add(-time.Hour).Format(time.RFC3339Nano), 1),
+		strings.Replace(full, "local", "another", 1), strings.Replace(full, "Run result: PASS\n", "", 1)} {
+		writeFile(t, path, bad)
+		reject()
+	}
+	writeFile(t, path, full)
+	reject("ENGINE_ATTEMPT_ID=a8")
+	reject("ENGINE_SERVER_TOKEN_FILE=" + filepath.Join(w.bin, "token"))
+	// Publish a second gate during the first git probe, after OpenCapture.
+	git, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	captureScript(t, filepath.Join(w.bin, "git"), `#!/bin/sh
+if [ -n "$SWAP" ]; then echo replaced >.test-ai-results/summary.md; fi
+exec "$REAL_GIT" "$@"
+`)
+	reject("SWAP=yes", "REAL_GIT="+git)
+	if w.read(filepath.Join(gate.ResultsDir, gate.SummaryFile)) != "replaced" {
+		t.Fatal("second gate did not publish")
+	}
+	if err := os.Remove(filepath.Join(w.bin, "git")); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, path, full)
 }

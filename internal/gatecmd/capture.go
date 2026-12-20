@@ -15,6 +15,11 @@ import (
 
 // Freeze the entire submission before even the first backlog request.
 func (r *recorder) capture(id string) error {
+	root, err := filepath.EvalSymlinks(r.root)
+	if err != nil {
+		return err
+	}
+	r.root = root
 	c, err := gatewrite.OpenCapture(r.root, id, r.now())
 	if err != nil {
 		return err
