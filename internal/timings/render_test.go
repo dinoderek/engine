@@ -170,9 +170,9 @@ func TestRenderEmptyAndFooter(t *testing.T) {
 		}
 	}
 	rep := control.GateReport{Repo: "r1", View: control.ReportTrend, Key: "test:unit:pkg TestIt's", Host: "my host", Limit: 3, Omitted: 2, Next: "c_1-x"}
-	got := text(t, rep, options{repo: "owner/demo", asJSON: true}, "")
+	got := text(t, rep, options{repo: "owner/demo"}, "")
 	if !strings.HasSuffix(got, "omitted: 2 entries too large for any page\n"+
-		`next page: engine timings owner/demo trend 'test:unit:pkg TestIt'\''s' --limit 3 --host 'my host' --json --cursor c_1-x`+"\n") {
+		`next page: engine timings owner/demo trend 'test:unit:pkg TestIt'\''s' --limit 3 --host 'my host' --cursor c_1-x`+"\n") {
 		t.Errorf("footer:\n%s", got)
 	}
 	rep = control.GateReport{Repo: "r1", View: control.ReportCoverage, DefaultBranch: "release/1.x", Limit: 20, Next: "n"}

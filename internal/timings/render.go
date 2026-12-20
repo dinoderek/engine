@@ -141,9 +141,6 @@ func nextCommand(rep *control.GateReport, opts options) string {
 	if rep.DefaultBranch != "" {
 		args = append(args, "--default-branch", rep.DefaultBranch)
 	}
-	if opts.asJSON {
-		args = append(args, "--json")
-	}
 	args = append(args, "--cursor", rep.Next)
 	for i, a := range args {
 		args[i] = quote(a)
