@@ -68,6 +68,8 @@ func gateReportOps(read func(Request) func() (Response, error), need func(func(R
 		return read(Request{Op: "gate-report", ID: "r1", Report: &sel})
 	}
 	return []operation{
+		{"gate-report coverage", reportTarget, view(GateReportRequest{View: ReportCoverage, DefaultBranch: "trunk"}), need(func(r Response) bool { return r.Report.Detail == NoBaseline })},
+		{"gate-adoption", reportTarget, read(Request{Op: "gate-adoption"}), need(func(r Response) bool { return len(r.Report.Adoption) > 0 })},
 		{"gate-report runs", judgedTarget, view(GateReportRequest{}), need(func(r Response) bool {
 			return len(r.Report.Runs) == GateReportLimit && r.Report.Runs[0].BaselineRuns == gate.Defaults().History
 		})},
