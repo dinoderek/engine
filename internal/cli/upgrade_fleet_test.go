@@ -276,7 +276,7 @@ func (f *upgradeFleet) answer(h *fleetHost, cmd string, out, errOut io.Writer) i
 
 var (
 	stageLine    = regexp.MustCompile(`^rm -rf "\$HOME/\.local/bin/\.engine-stage" && GOBIN="\$HOME/\.local/bin/\.engine-stage" GOTOOLCHAIN=(go[0-9.]+) go install github\.com/dinoderek/engine/cmd/engine@([0-9a-f]{40})$`)
-	activateLine = `mv -f "$HOME/.local/bin/.engine-stage/engine" "$HOME/.local/bin/engine" && rmdir "$HOME/.local/bin/.engine-stage"`
+	activateLine = `mv -f "$HOME/.local/bin/.engine-stage/engine" "$HOME/.local/bin/engine" && { rm -rf "$HOME/.local/bin/.engine-stage" || :; }`
 	backupLine   = regexp.MustCompile(`^mkdir -p "\$HOME/[^"]+" && "\$HOME/\.local/bin/engine" serve --backup "\$HOME/([^"]+)"$`)
 	holdLine     = regexp.MustCompile(`^"\$HOME/\.local/bin/engine" serve --upgrade-hold (\S+) --commit ([0-9a-f]{40}) --hosts (\S+)$`)
 )

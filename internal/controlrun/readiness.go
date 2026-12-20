@@ -85,7 +85,9 @@ func (r *Readiness) Ask(cfg *hosts.Config, repos []control.Item, records map[str
 			key := readyAt{name, repo.ID}
 			e := r.entries[key]
 			if e == nil {
-				e = &readyEntry{}
+				// A first ask needs no --fresh: the host's cache answers only
+				// for the engine build that probed.
+				e = &readyEntry{gen: rec.ReadyGen}
 				r.entries[key] = e
 			}
 			stale := e.gen != rec.ReadyGen

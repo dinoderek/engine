@@ -124,14 +124,24 @@ func TestUpgradeStartsTheServerAfterAFailure(t *testing.T) {
 }
 
 // A hold the new engine cannot write is open, and the run goes on: every
-// host is upgraded, and the report says placement was not guarded.
+// host is upgraded by its full setup, whose readiness sweep probes afresh,
+// and the report says placement was not guarded.
 func TestUpgradeGoesOnPastAFailedHold(t *testing.T) {
 	f := newFleet(t)
 	f.nodes["box"].hold = 1
 	wantOpen(t, f)
 	wantChanges(t, f, fullRun...)
 	wantOutput(t, f, "hold dispatch failed: exit status 1", "lab   d8c1744  2a08a0c  0.9.0   set up  not held",
+		"no hold was written, so it runs as ~/.local/bin/engine setup --host lab, probing every repo afresh",
 		"fleet readiness: not guarded; the coordinator places work on each host as its probes answer")
+	for _, args := range f.setups {
+		if slices.Contains(args, "--upgrade") {
+			t.Errorf("an unheld run's setup deferred its readiness: %q", args)
+		}
+	}
+	if len(f.setups) != 3 {
+		t.Errorf("setups %q; want three", f.setups)
+	}
 }
 
 // A start that fails, or a server that never answers, names the journalctl

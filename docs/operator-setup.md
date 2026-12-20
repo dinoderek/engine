@@ -147,8 +147,7 @@ The server restarts after a failed or interrupted step once stop was tried.
 items pass, and the coordinator probes it afresh (`readiness.md`). The
 report's `dispatch` column says `released`, `held` or `not held` (none
 written); `server offline` is the outage, `upgrade command` the whole run.
-A held host's open item is `engine setup`, which lifts its own commit's
-hold; `engine host resume` lifts one at once.
+A held host's open item is `engine setup`, lifting its own commit's hold; `engine host resume` lifts one at once, with any pause.
 
 Upgrade and setup print `begin` lines as operations start and `end` lines
 with `elapsed` and `outcome`. In a redirected log, match the operation,

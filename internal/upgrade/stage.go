@@ -24,9 +24,10 @@ func (f *fleet) stageCommand() string {
 }
 
 // activateCommand renames the staged engine over ~/.local/bin/engine, which
-// a running process survives (install's note), and removes the staging.
+// a running process survives (install's note). The rename alone decides it:
+// the staging's removal is best effort, and the next staging removes it too.
 func activateCommand() string {
-	return fmt.Sprintf(`mv -f "$HOME/%[1]s/engine" "$HOME/%[2]s" && rmdir "$HOME/%[1]s"`, stageDir, newBinary)
+	return fmt.Sprintf(`mv -f "$HOME/%[1]s/engine" "$HOME/%[2]s" && { rm -rf "$HOME/%[1]s" || :; }`, stageDir, newBinary)
 }
 
 // holdCommand writes the run's hold on every host into the stopped server's

@@ -2,6 +2,8 @@ package cli
 
 import (
 	"context"
+	"encoding/json"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -32,6 +34,32 @@ func (f *opsFleet) holdOffline(run, commit string, names ...string) {
 	f.start()
 }
 
+// probedByOldEngine marks every readiness result cached on h as the old
+// engine's, as on a host whose engine the upgrade swapped.
+func probedByOldEngine(t *testing.T, h *opsHost) {
+	t.Helper()
+	files, err := filepath.Glob(filepath.Join(h.home, ".local/share/engine/readiness/*/*/result.json"))
+	if err != nil || len(files) == 0 {
+		t.Fatalf("no cached readiness on %s: %v", h.name, err)
+	}
+	for _, file := range files {
+		var cached map[string]any
+		data, err := os.ReadFile(file)
+		if err == nil {
+			err = json.Unmarshal(data, &cached)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		cached["engine"] = "engine v0.0.0-20261110131219-d8c1744aa2b3 (d8c1744, go1.27.2)"
+		data, err = json.Marshal(cached)
+		if err != nil {
+			t.Fatal(err)
+		}
+		writeFile(t, file, string(data))
+	}
+}
+
 func (f *opsFleet) hostRecord(name string) control.HostRecord {
 	f.t.Helper()
 	var rec control.HostRecord
@@ -43,9 +71,9 @@ func (f *opsFleet) hostRecord(name string) control.HostRecord {
 
 // A held host takes no work and is not probed across the server's restart;
 // a release by another run lifts nothing; the upgrade's own release lifts
-// its hold and leaves the operator's pause; the coordinator then probes the
-// released host afresh on an unchanged head and places work only once that
-// probe has answered.
+// its hold and leaves the operator's pause. On an unchanged head, the
+// released host's result cached by the old engine does not answer: it is
+// probed again, and takes work only once that probe has answered.
 func TestAnUpgradesHoldGuardsDispatchUntilAFreshProbeAfterItsSetup(t *testing.T) {
 	t.Parallel()
 	f := newOpsFleet(t, "mac", "box")
@@ -56,6 +84,8 @@ func TestAnUpgradesHoldGuardsDispatchUntilAFreshProbeAfterItsSetup(t *testing.T)
 	}
 	commit := strings.Repeat("2a", 20)
 	f.holdOffline("run-a", commit, "box", "mac")
+	probedByOldEngine(t, mac)
+	probedByOldEngine(t, box)
 	before := map[string]int{"mac": probes(mac), "box": probes(box)}
 
 	task := f.task("Add a flag")
@@ -84,7 +114,7 @@ func TestAnUpgradesHoldGuardsDispatchUntilAFreshProbeAfterItsSetup(t *testing.T)
 
 	f.pass()
 	if probes(mac) != before["mac"]+1 {
-		t.Fatalf("released mac was probed %d time(s) on an unchanged head; want one fresh probe", probes(mac)-before["mac"])
+		t.Fatalf("released mac was probed %d time(s) on an unchanged head; want one probe past the old engine's result", probes(mac)-before["mac"])
 	}
 	if got := f.get(task.ID).Attempt; got != "" {
 		t.Fatalf("the task was placed before the fresh probe answered: attempt %s", got)

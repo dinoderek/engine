@@ -48,7 +48,7 @@ func TestUpgradeRunsInOrder(t *testing.T) {
 	wantChanges(t, f, fullRun...)
 	stage := `rm -rf "$HOME/.local/bin/.engine-stage" && GOBIN="$HOME/.local/bin/.engine-stage" GOTOOLCHAIN=go1.27.3 go install github.com/dinoderek/engine/cmd/engine@` + mainSHA
 	backup := `mkdir -p "$HOME/.local/share/engine/server/backups" && "$HOME/.local/bin/engine" serve --backup "$HOME/.local/share/engine/server/backups/20261110T190000Z.db"`
-	activate := `mv -f "$HOME/.local/bin/.engine-stage/engine" "$HOME/.local/bin/engine" && rmdir "$HOME/.local/bin/.engine-stage"`
+	activate := `mv -f "$HOME/.local/bin/.engine-stage/engine" "$HOME/.local/bin/engine" && { rm -rf "$HOME/.local/bin/.engine-stage" || :; }`
 	hold := `"$HOME/.local/bin/engine" serve --upgrade-hold 20261110T190000Z-2a08a0c --commit ` + mainSHA + ` --hosts box,lab,mac`
 	for i, want := range map[int]string{0: "mac: " + stage, 1: "box: " + stage, 4: "box: " + backup, 5: "box: " + activate, 6: "box: " + hold} {
 		if f.log[i] != want {
@@ -280,7 +280,7 @@ func TestUpgradeDryRun(t *testing.T) {
 		"engine now: box d8c1744, lab unreachable (", "mac d8c1744",
 		"1. here: rm -rf \"$HOME/.local/bin/.engine-stage\" && GOBIN=\"$HOME/.local/bin/.engine-stage\" GOTOOLCHAIN=go1.27.3 go install github.com/dinoderek/engine/cmd/engine@"+mainSHA+", then check the staged engine\n2. on box: rm -rf",
 		"3. on lab: rm -rf", "4. on box: mark maintenance, then systemctl --user stop engine-server.service\n5. on box: mkdir -p",
-		"6. on box: mv -f \"$HOME/.local/bin/.engine-stage/engine\" \"$HOME/.local/bin/engine\" && rmdir \"$HOME/.local/bin/.engine-stage\"\n",
+		"6. on box: mv -f \"$HOME/.local/bin/.engine-stage/engine\" \"$HOME/.local/bin/engine\" && { rm -rf \"$HOME/.local/bin/.engine-stage\" || :; }\n",
 		"7. on box: \"$HOME/.local/bin/engine\" serve --upgrade-hold 20261110T190000Z-2a08a0c --commit "+mainSHA+" --hosts box,lab,mac\n"+
 			"8. on box: systemctl --user start engine-server.service, then wait until the server answers and clear the mark\n9. here: mv -f",
 		"10. here: plug refresh\n11. here: plug update\n12. here: ~/.local/bin/engine setup --host box --upgrade 20261110T190000Z-2a08a0c\n"+

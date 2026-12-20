@@ -28,7 +28,7 @@ removed afterwards; one a dead probe left is replaced by the next. No repo
 test runs.
 
 **Cache.** The result stays in the repo's readiness directory, keyed by host,
-repo, head and a digest of `hosts.toml`. It answers until the key changes or
+repo, head, a digest of `hosts.toml` and the probing engine build. It answers until the key changes or
 6 hours pass; `--fresh` probes again.
 
 ## Placement and notes
@@ -45,10 +45,10 @@ nothing. A tmux server whose working directory is gone (`tmux.md`)
 gets one note per server, naming its restart command.
 
 **After an upgrade,** a host `engine upgrade` held is not asked until its
-hold lifts. Every hold set or lifted moves the host's readiness generation;
-an answer, cached or in flight, from another generation never places work,
-and the next ask probes with `--fresh`. `engine host status` shows each probe
-and marks held hosts.
+hold lifts; the new engine's probe ignores the old one's cache. A hold set
+or lifted moves the host's readiness generation: an answer from another
+never places work, and a coordinator that saw it move asks `--fresh`.
+`engine host status` marks held hosts.
 
 **After a fix,** `engine setup --host <name>` probes every repo engine has
 cloned there afresh, replacing the cache, so the coordinator's next ask

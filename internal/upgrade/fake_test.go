@@ -331,7 +331,7 @@ func (f *fakeFleet) change(n *node, cmd string) int {
 			n.staged = cmp.Or(n.installs, mainSHA)
 		}
 		return n.install
-	case cmd == `mv -f "$HOME/.local/bin/.engine-stage/engine" "$HOME/.local/bin/engine" && rmdir "$HOME/.local/bin/.engine-stage"`:
+	case cmd == `mv -f "$HOME/.local/bin/.engine-stage/engine" "$HOME/.local/bin/engine" && { rm -rf "$HOME/.local/bin/.engine-stage" || :; }`:
 		if n.activate != 0 || n.staged == "" {
 			return cmp.Or(n.activate, 1)
 		}

@@ -60,19 +60,24 @@ func listed(set harness.Adapters, h hosts.Host) []harness.Adapter {
 	return out
 }
 
-// setupArgs are the new engine's arguments that set up h as part of this
-// run, which lifts the run's hold on h once its setup passes.
-func (f *fleet) setupArgs(h hosts.Host) []string {
+// setupArgs are the new engine's arguments that set up h. As part of a held
+// run, its setup leaves readiness to the coordinator and lifts the run's
+// hold on h once it passes; unheld, it is the full setup, whose readiness
+// sweep probes every repo afresh.
+func (f *fleet) setupArgs(h hosts.Host, held bool) []string {
 	args := []string{"setup", "--host", h.Name}
 	if f.local(h) {
 		args = []string{"setup"}
 	}
+	if !held {
+		return args
+	}
 	return append(args, "--upgrade", f.run)
 }
 
-// setupLine is h's setup as this run runs it.
+// setupLine is h's setup as a held run runs it.
 func (f *fleet) setupLine(h hosts.Host) string {
-	return "~/" + newBinary + " " + strings.Join(f.setupArgs(h), " ")
+	return "~/" + newBinary + " " + strings.Join(f.setupArgs(h, true), " ")
 }
 
 // manualSetup is h's setup as the operator reruns it: it lifts the hold of
@@ -103,8 +108,11 @@ func (f *fleet) setupHost(h hosts.Host, out io.Writer) {
 		return
 	}
 	r.ran = true
+	if !f.held {
+		fmt.Fprintf(out, "   no hold was written, so it runs as %s, probing every repo afresh\n", f.manualSetup(h))
+	}
 	finish := f.timing(h.Name).Begin("setup host", "")
-	code, err := remote.SetupWithin(f.d.Context, 45*time.Minute, f.d.Exec)(nil, out, out, f.newBinary(), f.setupArgs(h)...)
+	code, err := remote.SetupWithin(f.d.Context, 45*time.Minute, f.d.Exec)(nil, out, out, f.newBinary(), f.setupArgs(h, f.held)...)
 	finish(session.ExitOutcome(code), err)
 	err = session.TimedError("setup host", err)
 	switch {

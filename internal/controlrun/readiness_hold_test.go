@@ -15,9 +15,8 @@ func releaseHold(t *testing.T, c *Coordinator, host, run string) {
 }
 
 // A host an upgrade holds is not probed and takes no task. Once its hold is
-// lifted, the coordinator asks afresh, past the host's cache, and places
-// only after that answer.
-func TestCoordinatorProbesAHeldHostAfreshOnlyOnceReleased(t *testing.T) {
+// lifted, the coordinator asks it, and places only after that answer.
+func TestCoordinatorProbesAHeldHostOnlyOnceReleased(t *testing.T) {
 	t.Parallel()
 	c, h, _, _, _ := readySetup(t)
 	if err := c.Service.HoldForUpgrade("run-a", strings.Repeat("2", 40), []string{"devbox"}); err != nil {
@@ -37,8 +36,8 @@ func TestCoordinatorProbesAHeldHostAfreshOnlyOnceReleased(t *testing.T) {
 	}
 	close(h.gate)
 	c.Ready.Settle()
-	if len(h.asked) != 1 || !h.asked[0].Fresh {
-		t.Fatalf("asked %+v; want one fresh ask", h.asked)
+	if len(h.asked) != 1 {
+		t.Fatalf("asked %+v; want one ask", h.asked)
 	}
 	pass(t, c)
 	if len(h.launches) != 1 {
@@ -112,5 +111,22 @@ func TestReadinessDropsAnAnswerOfAnEarlierGeneration(t *testing.T) {
 	r.Settle()
 	if rows := r.Report("devbox"); len(rows) != 1 || rows[0].State != "unknown" || len(h.asked) != 3 {
 		t.Errorf("report %+v after %d asks; want the held host's answer pending and no ask", rows, len(h.asked))
+	}
+}
+
+// A coordinator that starts on hosts an upgrade once held and released
+// asks without --fresh: the host's cache answers only for its own engine
+// build, so a restart alone probes nothing again.
+func TestARestartAfterAnUpgradeAsksWithoutFresh(t *testing.T) {
+	t.Parallel()
+	c, h, repo, _, _ := readySetup(t)
+	cfg := &hosts.Config{Hosts: map[string]hosts.Host{"devbox": {Name: "devbox"}}}
+	c.Ready.Ask(cfg, []control.Item{repo}, map[string]control.HostRecord{"devbox": {ReadyGen: 4}})
+	c.Ready.Settle()
+	if len(h.asked) != 1 || h.asked[0].Fresh {
+		t.Fatalf("asked %+v; want one ask from the host's cache", h.asked)
+	}
+	if got := c.Ready.For("devbox")[repo.ID]; !got.Known || got.Gen != 4 {
+		t.Errorf("readiness %+v; want known under generation 4", got)
 	}
 }
