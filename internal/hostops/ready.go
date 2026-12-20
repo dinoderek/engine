@@ -1,13 +1,16 @@
 package hostops
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/dinoderek/engine/internal/hosts"
@@ -103,9 +106,24 @@ func Ready(d Deps, r ReadyRequest) (Readiness, error) {
 	if err != nil {
 		return Readiness{}, refuse("%v", err)
 	}
-	repos := session.Repos{Run: d.Run, Probe: d.Probe, Home: d.Home, BaseURL: d.BaseURL, Control: true, RemoteURL: r.Remote}
+	if d.Context == nil {
+		d.Context = context.Background()
+	}
+	ctx, cancel := context.WithTimeout(d.Context, ReadyCallLimit)
+	defer cancel()
+	d.Context = ctx
+	if d.Tmux != nil {
+		tmux := *d.Tmux
+		tmux.Context = ctx
+		d.Tmux = &tmux
+	}
+	timing := session.Timing{Out: d.Progress, Now: d.Now, Host: host.Name, Repo: repo.String()}
+	repos := session.Repos{Run: readyGit(d, timing), Context: ctx, Probe: d.Probe, Home: d.Home, BaseURL: d.BaseURL, Control: true, RemoteURL: r.Remote}
 	if repos.RemoteURL == "" {
 		if repos.RemoteURL, err = repos.Origin(repo); err != nil {
+			if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+				return Readiness{}, err
+			}
 			return Readiness{}, refuse("%v; pass --remote to clone it", err)
 		}
 	}
@@ -118,7 +136,7 @@ func Ready(d Deps, r ReadyRequest) (Readiness, error) {
 		return Readiness{}, err
 	}
 	dir := filepath.Join(d.Home, filepath.FromSlash(readyDir), repo.Owner, repo.Name)
-	unlock, err := session.Lock(dir + ".lock")
+	unlock, err := session.LockContext(ctx, dir+".lock")
 	if err != nil {
 		return Readiness{}, err
 	}
@@ -128,12 +146,48 @@ func Ready(d Deps, r ReadyRequest) (Readiness, error) {
 		cached.Cached = true
 		return cached, nil
 	}
-	checks, noDoctor, err := probeReady(d, host, readyProbe{repos: repos, clone: clone, head: head, dir: dir})
+	checks, noDoctor, err := probeReady(d, host, readyProbe{repos: repos, clone: clone, head: head, dir: dir, timing: timing})
 	if err != nil {
 		return Readiness{}, err
 	}
 	out := Readiness{ProbedOn: host.Name, Repo: repo.String(), Head: head, Config: config, At: d.Now().UTC(), Checks: checks, NoDoctor: noDoctor}
 	return out, writeReadiness(dir, out)
+}
+
+// ReadyCallLimit covers the Git sync, lock waits and probe window together.
+const ReadyCallLimit = 10 * time.Minute
+
+func readyGit(d Deps, timing session.Timing) session.RunFunc {
+	return func(dir string, env []string, name string, args ...string) (string, error) {
+		operation, limit := gitOperation(args)
+		run := d.Run
+		if d.RunWithin != nil {
+			run = d.RunWithin(d.Context, limit)
+		}
+		finish := timing.Begin(operation, "")
+		out, err := run(dir, env, name, args...)
+		finish("ok", err)
+		if d.RunWithin != nil && err != nil &&
+			!errors.Is(err, context.DeadlineExceeded) && !errors.Is(err, context.Canceled) {
+			if detail, _, _ := strings.Cut(strings.TrimSpace(out), "\n"); detail != "" {
+				err = fmt.Errorf("%w: %s", err, detail)
+			}
+		}
+		return out, session.TimedError(operation, err)
+	}
+}
+
+func gitOperation(args []string) (string, time.Duration) {
+	switch args[0] {
+	case "clone":
+		return "git clone", 3 * time.Minute
+	case "fetch":
+		return "git fetch", 2 * time.Minute
+	case "remote", "symbolic-ref":
+		return "git default-branch lookup", 45 * time.Second
+	default:
+		return "git " + args[0], 45 * time.Second
+	}
 }
 
 // configDigest names this host's hosts.toml by its content.

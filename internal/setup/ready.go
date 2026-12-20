@@ -115,7 +115,16 @@ func (r *runner) readiness(out io.Writer) (harness.Outcome, error) {
 	}
 	var unready []string
 	for _, repo := range repos {
+		timing := r.t.timing
+		timing.Repo = repo
+		finish := timing.Begin("readiness probe", "")
 		ok, err := r.d.Ready(repo, out)
+		outcome := "failed"
+		if ok {
+			outcome = "ok"
+		}
+		finish(outcome, err)
+		err = session.TimedError("readiness probe", err)
 		var unreachable *remote.UnreachableError
 		switch {
 		case errors.As(err, &unreachable):

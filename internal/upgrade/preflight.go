@@ -3,12 +3,14 @@ package upgrade
 import (
 	"errors"
 	"fmt"
+	"io"
 	"regexp"
 	"strings"
 
 	"github.com/dinoderek/engine/internal/harness"
 	"github.com/dinoderek/engine/internal/hosts"
 	"github.com/dinoderek/engine/internal/remote"
+	"github.com/dinoderek/engine/internal/session"
 	"github.com/dinoderek/engine/internal/setup"
 	"github.com/dinoderek/engine/internal/version"
 )
@@ -17,7 +19,7 @@ import (
 // the server's host from config.toml, its unit answering is-active, the
 // server answering, and each host's engine as it is. Busy tasks refuse
 // nothing.
-func survey(d Deps) (*fleet, error) {
+func survey(d Deps, out io.Writer) (*fleet, error) {
 	dir := hosts.ConfigDir(d.Home)
 	cfg, caller, err := hosts.Open(dir)
 	if err != nil {
@@ -37,15 +39,15 @@ func survey(d Deps) (*fleet, error) {
 	case !server.Services.Recorded():
 		return nil, refuse("host %s, the server's host, records no [host.%s.services] table, so upgrade cannot stop and start its server; upgrade it by hand", server.Name, server.Name)
 	}
-	f := &fleet{d: d, caller: caller, server: server, results: map[string]*hostResult{}}
+	f := &fleet{d: d, out: out, caller: caller, server: server, results: map[string]*hostResult{}}
 	for _, name := range cfg.HostNames() {
 		f.hosts = append(f.hosts, cfg.Hosts[name])
 	}
 	if err := f.checkServer(); err != nil {
 		return nil, err
 	}
-	if err := f.d.Answers(); err != nil {
-		return nil, refuse("the server does not answer (unit %s is %s): %v", f.server.Services.Server, f.active, err)
+	if err := f.serverCall(f.d.Context, "preflight control server response", f.d.Answers); err != nil {
+		return nil, refuse("the server does not answer (unit %s is %s): %w", f.server.Services.Server, f.active, err)
 	}
 	for _, h := range f.hosts {
 		f.results[h.Name] = f.readBefore(h)
@@ -63,9 +65,9 @@ func (f *fleet) checkServer() error {
 	if err != nil {
 		return refuse("%v", err)
 	}
-	res, err := f.shell(f.server).Sh(line, "")
+	res, err := f.shell(f.server).Timed(f.d.Context, f.timing(f.server.Name), "check server unit").Sh(line, "")
 	if err != nil {
-		return refuse("cannot reach %s, the server's host: %v", f.server.Name, err)
+		return refuse("cannot reach %s, the server's host: %w", f.server.Name, err)
 	}
 	f.active = res.FirstLine()
 	if f.active != "active" {
@@ -92,7 +94,7 @@ func (f *fleet) readBefore(h hosts.Host) *hostResult {
 // engineOn is the short commit of the engine on h's PATH, "-dirty" when
 // built from a modified tree, or "none".
 func (f *fleet) engineOn(h hosts.Host) (string, error) {
-	res, err := f.shell(h).Sh("engine version", "")
+	res, err := f.shell(h).Timed(f.d.Context, f.timing(h.Name), "read engine version").Sh("engine version", "")
 	if err != nil || res.Code != 0 {
 		return "none", err
 	}
@@ -122,17 +124,25 @@ var fullSHA = regexp.MustCompile(`^[0-9a-f]{40}$`)
 
 // resolveTarget reads the head of main once, and the Go its go.mod names.
 func (f *fleet) resolveTarget() error {
+	timing := f.timing(f.caller.Name)
+	timing.Repo = setup.EngineRepo
+	finish := timing.Begin("read main commit", "")
 	out, err := f.d.GH("", nil, "gh", "api", "repos/"+setup.EngineRepo+"/commits/main", "--jq", ".sha")
 	if err != nil {
-		return refuse("could not read the head of main (%s): %v", setup.EngineRepo, err)
+		finish("", err)
+		return refuse("could not read the head of main (%s): %w", setup.EngineRepo, session.TimedError("read main commit", err))
 	}
 	commit := strings.TrimSpace(out)
 	if !fullSHA.MatchString(commit) {
+		finish("failed", nil)
 		return refuse("the head of main (%s) reads as %q, not a commit", setup.EngineRepo, commit)
 	}
+	finish("ok", nil)
+	finish = timing.Begin("read pinned toolchain", "")
 	toolchain, err := setup.ReadToolchain(f.d.GH, commit)
+	finish("ok", err)
 	if err != nil {
-		return refuse("%v", err)
+		return refuse("%w", err)
 	}
 	f.commit, f.toolchain = commit, toolchain
 	return nil

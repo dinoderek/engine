@@ -6,9 +6,11 @@ import (
 	"io"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/dinoderek/engine/internal/harness"
 	"github.com/dinoderek/engine/internal/remote"
+	"github.com/dinoderek/engine/internal/session"
 	"github.com/dinoderek/engine/internal/version"
 )
 
@@ -98,6 +100,9 @@ func (r *runner) hostEngine() (engineBuild, error) {
 	return engineBuild{rev: rev, goVersion: info.Go}, nil
 }
 
+// BuildLimit allows the Go toolchain and modules to be downloaded on a cold host.
+const BuildLimit = 15 * time.Minute
+
 // InstallCommand is the shell command that builds engine at commit with the
 // Go toolchain into ~/.local/bin/engine.
 func InstallCommand(toolchain, commit string) string {
@@ -123,7 +128,7 @@ func (r *runner) installEngine() (harness.Outcome, error) {
 		return r.blocked("go"), nil
 	}
 	install := InstallCommand(want.goVersion, r.want.commit)
-	res, err := r.t.Sh(install, "")
+	res, err := r.t.run("go install", "", BuildLimit, install, "")
 	if err != nil {
 		return harness.Outcome{}, err
 	}
@@ -218,7 +223,14 @@ func (r *runner) checked() []string {
 // session would stop, with the harness's own fix. A host that does not
 // answer is an error.
 func (r *runner) check(name string, out io.Writer) (harness.Outcome, error) {
+	finish := r.t.timing.Begin("unattended preflight "+name, "")
 	clean, err := r.d.Check(name, out)
+	outcome := "failed"
+	if clean {
+		outcome = "ok"
+	}
+	finish(outcome, err)
+	err = session.TimedError("unattended preflight", err)
 	var unreachable *remote.UnreachableError
 	switch {
 	case errors.As(err, &unreachable):

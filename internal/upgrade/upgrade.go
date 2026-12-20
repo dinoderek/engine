@@ -43,9 +43,9 @@ type Deps struct {
 	// host lists.
 	Harnesses harness.Adapters
 	// Answers calls the server; an error is a server that does not answer.
-	Answers func() error
+	Answers func(context.Context) error
 	// Mark records the upgrade's start (end false) or its end on the server.
-	Mark func(end bool) error
+	Mark func(ctx context.Context, end bool) error
 	// Now stamps the backup's file name; Sleep paces the wait for the
 	// server to answer after its start.
 	Now   func() time.Time
@@ -77,7 +77,9 @@ func Run(dryRun bool, d Deps, out io.Writer) (bool, error) {
 	if d.Context == nil {
 		d.Context = context.Background()
 	}
-	f, err := survey(d)
+	preflight := (session.Timing{Out: out, Now: d.Now}).Begin("upgrade preflight", "")
+	f, err := survey(d, out)
+	preflight("ok", err)
 	if err != nil {
 		return false, err
 	}
@@ -104,7 +106,12 @@ func (f *fleet) mark(out io.Writer, end bool) {
 	if end {
 		what = "end"
 	}
-	if err := f.d.Mark(end); err != nil {
+	ctx := f.d.Context
+	if end {
+		ctx = context.WithoutCancel(ctx)
+	}
+	err := f.serverCall(ctx, "record upgrade "+what, func(ctx context.Context) error { return f.d.Mark(ctx, end) })
+	if err != nil {
 		fmt.Fprintf(out, "   note: the server did not record the upgrade's %s: %v\n", what, err)
 	}
 }
@@ -113,6 +120,7 @@ func (f *fleet) mark(out io.Writer, end bool) {
 // step left.
 type fleet struct {
 	d      Deps
+	out    io.Writer
 	caller hosts.Host
 	server hosts.Host
 	// hosts are every host, in name order; results is each one's line in
@@ -163,6 +171,19 @@ func (f *fleet) shell(h hosts.Host) setup.Shell {
 }
 
 // where names h in the steps: "here" for the caller.
+func (f *fleet) timing(host string) session.Timing {
+	return session.Timing{Out: f.out, Now: f.d.Now, Host: host}
+}
+
+func (f *fleet) serverCall(ctx context.Context, operation string, call func(context.Context) error) error {
+	finish := f.timing(f.server.Name).Begin(operation, "")
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	err := call(ctx)
+	finish("ok", err)
+	return session.TimedError(operation, err)
+}
+
 func (f *fleet) where(h hosts.Host) string {
 	if f.local(h) {
 		return "here"

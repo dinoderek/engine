@@ -51,6 +51,12 @@ func restoreCommand(home string) string {
 		` && mkdir -p ` + home + `/plugins && date +%s > ` + installedMark(home)
 }
 
+// recoverKeptCommand restores an interrupted update's copies without changing
+// the prune timestamp when nothing was left aside.
+func recoverKeptCommand(home string) string {
+	return "if [ -d " + keptDir(home) + " ]; then " + restoreCommand(home) + "; fi"
+}
+
 // windowAgesCommand prints the host's clock in Unix seconds, then, one a
 // line, how long each pane of session engine has run its process, as ps's
 // [[dd-]hh:]mm:ss elapsed time (tmux keeps no window start time), or

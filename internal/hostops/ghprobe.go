@@ -85,21 +85,47 @@ func ghStep(gh, out, exit string) string {
 // waitExited polls, looking before it first sleeps, until the window with id
 // has exited or is gone, or timeout. It reports whether the window is gone.
 func waitExited(d Deps, id string, timeout time.Duration) (bool, error) {
-	sleep := d.Sleep
-	if sleep == nil {
-		sleep = time.Sleep
-	}
+	gone, _, err := pollExited(d, id, timeout, func() {})
+	return gone, err
+}
+
+func pollExited(d Deps, id string, timeout time.Duration, observe func()) (gone, expired bool, err error) {
 	for waited := time.Duration(0); ; waited += ghProbePoll {
 		windows, err := d.Tmux.Windows()
 		if err != nil {
-			return false, err
+			return false, false, err
 		}
+		observe()
 		w, listed := find(windows, id)
-		if !listed || w.Dead || waited >= timeout {
-			return !listed, nil
+		if !listed || w.Dead {
+			return !listed, false, nil
 		}
-		sleep(ghProbePoll)
+		if waited >= timeout {
+			return false, true, nil
+		}
+		if err := d.pause(ghProbePoll); err != nil {
+			return false, false, err
+		}
 	}
+}
+
+func (d Deps) pause(delay time.Duration) error {
+	if d.Sleep != nil {
+		d.Sleep(delay)
+	} else if d.Context == nil {
+		time.Sleep(delay)
+	} else {
+		timer := time.NewTimer(delay)
+		defer timer.Stop()
+		select {
+		case <-d.Context.Done():
+		case <-timer.C:
+		}
+	}
+	if d.Context == nil {
+		return nil
+	}
+	return d.Context.Err()
 }
 
 // readGHProbe reads the probe's files. No exit code means gh did not finish.
@@ -112,11 +138,15 @@ func readGHProbe(outPath, exitPath string) GHAuth {
 // that had timeout to run it: what names the step. No exit code means the
 // step did not finish.
 func readStep(outPath, exitPath, what string, timeout time.Duration) (bool, string) {
+	return readStepResult(outPath, exitPath, fmt.Sprintf("%s did not finish within %s", what, timeout), what)
+}
+
+func readStepResult(outPath, exitPath, incomplete, what string) (bool, string) {
 	text, _ := os.ReadFile(outPath)
 	output := strings.TrimRight(string(text), "\n")
 	codeText, err := os.ReadFile(exitPath)
 	if err != nil {
-		return false, strings.TrimLeft(output+"\n"+fmt.Sprintf("%s did not finish within %s", what, timeout), "\n")
+		return false, strings.TrimLeft(output+"\n"+incomplete, "\n")
 	}
 	code, err := strconv.Atoi(strings.TrimSpace(string(codeText)))
 	if err != nil {

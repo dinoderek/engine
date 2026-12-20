@@ -225,7 +225,7 @@ func TestPluginReadsTheUsersVersion(t *testing.T) {
 func TestPluginUpdateCommands(t *testing.T) {
 	got, err := Adapter{}.Setup().PluginUpdate(hosts.Host{Name: "mac"}, "/Users/me")
 	want := []string{"claude plugin marketplace update engine", "claude plugin update engine@engine --scope user"}
-	if err != nil || strings.Join(got, "\n") != strings.Join(want, "\n") {
-		t.Fatalf("PluginUpdate = %q, %v; want %q", got, err, want)
+	if err != nil || len(got) != 2 || got[0].Line != want[0] || got[1].Line != want[1] || got[0].Operation == got[1].Operation {
+		t.Fatalf("PluginUpdate = %v, %v; want %q", got, err, want)
 	}
 }

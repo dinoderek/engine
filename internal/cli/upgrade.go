@@ -2,15 +2,17 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
 	"github.com/dinoderek/engine/internal/control"
 	"github.com/dinoderek/engine/internal/controlcmd"
-	"github.com/dinoderek/engine/internal/remote"
+	"github.com/dinoderek/engine/internal/session"
 	"github.com/dinoderek/engine/internal/upgrade"
 )
 
@@ -41,36 +43,27 @@ func runUpgrade(args []string, env Env) int {
 // upgradeDeps are what the upgrade runs with: env's runners, the server
 // through the operator's client, and env's clock.
 func upgradeDeps(env Env, ctx context.Context) upgrade.Deps {
-	exec := env.SSH
-	if exec == nil {
-		exec = remote.ExecCommand
-	}
-	sleep := env.Sleep
-	if sleep == nil {
-		sleep = time.Sleep
-	}
 	return upgrade.Deps{
-		Home: env.Home, Exec: exec, GH: env.Run, Harnesses: adapters(env), Now: env.Now, Sleep: sleep, Context: ctx,
-		Answers: func() error { return serverAnswers(env) },
-		Mark:    func(end bool) error { return markUpgrade(env, end) },
+		Home: env.Home, Exec: env.SSH, GH: boundedRun(env, ctx, 45*time.Second), Harnesses: adapters(env), Now: env.Now, Sleep: env.Sleep, Context: ctx,
+		Answers: func(ctx context.Context) error { return serverAnswers(ctx, env) },
+		Mark:    func(ctx context.Context, end bool) error { return markUpgrade(ctx, env, end) },
 	}
 }
 
 // serverAnswers lists the server's tasks, a call every server version
-// answers. An interrupt does not cancel it: the wait for the restarted server
-// still needs it.
-func serverAnswers(env Env) error {
+// answers. The caller supplies the deadline for this attempt.
+func serverAnswers(ctx context.Context, env Env) error {
 	client, err := controlcmd.Connect(controlEnv(env))
 	if err != nil {
 		return err
 	}
-	_, err = client.Call(context.Background(), control.Request{Op: "list", State: "task"})
+	_, err = client.Call(ctx, control.Request{Op: "list", State: "task"})
 	return err
 }
 
 // markUpgrade records the upgrade's start, or with end its end, on the
-// server, under a request key of its own. An interrupt does not cancel it.
-func markUpgrade(env Env, end bool) error {
+// server, under a request key of its own.
+func markUpgrade(ctx context.Context, env Env, end bool) error {
 	client, err := controlcmd.Connect(controlEnv(env))
 	if err != nil {
 		return err
@@ -79,6 +72,21 @@ func markUpgrade(env Env, end bool) error {
 	if end {
 		stage = control.UpgradeEnd
 	}
-	_, err = client.Call(context.Background(), control.Request{Op: "upgrade", State: stage, Key: "upgrade-" + stage + "-" + control.Secret()})
+	_, err = client.Call(ctx, control.Request{Op: "upgrade", State: stage, Key: "upgrade-" + stage + "-" + control.Secret()})
 	return err
+}
+
+func boundedRun(env Env, ctx context.Context, limit time.Duration) session.RunFunc {
+	if env.RunWithin == nil {
+		return env.Run
+	}
+	run := env.RunWithin(ctx, limit)
+	return func(dir string, vars []string, name string, args ...string) (string, error) {
+		out, err := run(dir, vars, name, args...)
+		if detail := strings.TrimSpace(out); detail != "" && err != nil &&
+			!errors.Is(err, context.DeadlineExceeded) && !errors.Is(err, context.Canceled) {
+			err = fmt.Errorf("%w\n%s", err, detail)
+		}
+		return out, err
+	}
 }

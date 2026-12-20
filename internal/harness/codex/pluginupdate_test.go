@@ -15,10 +15,10 @@ func TestPluginUpdateCommands(t *testing.T) {
 	h := hosts.Host{Name: "mac", Bin: map[string]string{Name: "~/.local/bin/codex"}}
 	got, err := Adapter{}.Setup().PluginUpdate(h, boxHome)
 	want := []string{boxCodex + " plugin marketplace upgrade engine", boxCodex + " plugin add engine@engine"}
-	if err != nil || strings.Join(got, "\n") != strings.Join(want, "\n") {
-		t.Fatalf("PluginUpdate = %q, %v; want %q", got, err, want)
+	if err != nil || len(got) != 2 || got[0].Line != want[0] || got[1].Line != want[1] || got[0].Operation == got[1].Operation {
+		t.Fatalf("PluginUpdate = %v, %v; want %q", got, err, want)
 	}
 	if got, err := (Adapter{}).Setup().PluginUpdate(hosts.Host{Name: "mac"}, boxHome); err == nil || !strings.Contains(err.Error(), "has no bin") {
-		t.Fatalf("PluginUpdate without a bin = %q, %v; want the missing bin", got, err)
+		t.Fatalf("PluginUpdate without a bin = %v, %v; want the missing bin", got, err)
 	}
 }

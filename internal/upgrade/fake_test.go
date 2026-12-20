@@ -146,7 +146,7 @@ func (f *fakeFleet) record(format string, args ...any) {
 func (f *fakeFleet) deps() Deps {
 	return Deps{
 		Home: f.home, Exec: f.exec, GH: f.gh, Harnesses: harness.NewAdapters(f.adapter),
-		Answers: f.answers, Mark: f.mark, Now: func() time.Time { return time.Date(2026, 11, 10, 19, 0, 0, 0, time.UTC) },
+		Answers: func(context.Context) error { return f.answers() }, Mark: func(_ context.Context, end bool) error { return f.mark(end) }, Now: func() time.Time { return time.Date(2026, 11, 10, 19, 0, 0, 0, time.UTC) },
 		Sleep: func(time.Duration) { f.sleeps++ }, Context: f.ctx,
 	}
 }

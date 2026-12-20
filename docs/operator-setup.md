@@ -137,7 +137,17 @@ in each key home), then enroll and smoke each listed host.
 head of `main`, mid-plan too. It stops the server's unit, backs up the
 database with the old binary, installs engine and your plugins here, sets
 up the server's host and starts the server, then sets up every other host.
-The server restarts even if a step fails. `--dry-run` only prints them.
+The server restarts after a failed or interrupted step once stop was tried.
+`--dry-run` runs the read-only preflight and prints the steps.
+
+Upgrade and setup print `begin` lines as operations start and `end` lines
+with `elapsed` and `outcome`. In a redirected log, match the operation,
+host, repo and profile to find the active wait. Key profiles use stable
+redacted identifiers. Setup's readiness probe shows Git fetch, default
+branch lookup and doctor separately. For `outcome=timeout`, read the named
+step's report and run its suggested command. An SSH connection failure is
+reported separately from a command deadline. Check the server unit's log
+if it fails to start or answer.
 
 Busy tasks carry on; a session that dies meanwhile is an engine bug
 (`session-signals.md`, "Upgrade"; old plugin versions: `harnesses.md`).

@@ -250,15 +250,15 @@ func TestReusable(t *testing.T) {
 func TestReadyStepsThatNeverFinish(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	if got, _ := readReady(dir); len(got) != 1 || got[0].OK || !strings.Contains(got[0].Output, "ended before it entered its scratch worktree") {
+	if got, _ := readReady(dir, true); len(got) != 1 || got[0].OK || !strings.Contains(got[0].Output, "ended before it entered its scratch worktree") {
 		t.Errorf("never started: %+v", got)
 	}
 	write(t, filepath.Join(dir, readyStarted), "", 0o600)
-	if got, _ := readReady(dir); len(got) != 1 || !strings.Contains(got[0].Output, "gh auth status did not finish within 5m0s") {
+	if got, _ := readReady(dir, true); len(got) != 1 || !strings.Contains(got[0].Output, "gh auth status did not finish within 5m0s") {
 		t.Errorf("gh never finished: %+v", got)
 	}
 	write(t, filepath.Join(dir, readyGHExit), "0\n", 0o600)
-	if got, absent := readReady(dir); len(got) != 2 || !got[0].OK || absent || !strings.Contains(got[1].Output, "./dev doctor did not finish") {
+	if got, absent := readReady(dir, true); len(got) != 2 || !got[0].OK || absent || !strings.Contains(got[1].Output, "./dev doctor did not finish") {
 		t.Errorf("doctor never finished: %+v", got)
 	}
 	if lastLines("a\nb\nc", 2) != "b\nc" || lastLines("a", 2) != "a" {

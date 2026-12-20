@@ -189,12 +189,10 @@ func checkHost(d Deps, harness string) (*hosts.Config, hosts.Host, string, error
 // window whose command has exited, as when the harness cannot start, ends the
 // wait at once, as not closed.
 func waitClosed(d Deps, id string) (bool, error) {
-	sleep := d.Sleep
-	if sleep == nil {
-		sleep = time.Sleep
-	}
 	for waited := time.Duration(0); waited < CheckTimeout; waited += checkPoll {
-		sleep(checkPoll)
+		if err := d.pause(checkPoll); err != nil {
+			return false, err
+		}
 		windows, err := d.Tmux.Windows()
 		if err != nil {
 			return false, err

@@ -2,7 +2,9 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -14,6 +16,7 @@ import (
 	"time"
 
 	"github.com/dinoderek/engine/internal/control"
+	"github.com/dinoderek/engine/internal/session"
 )
 
 const upgradeHosts = setupHosts + `
@@ -100,6 +103,66 @@ func TestUpgradeDryRunCommandLine(t *testing.T) {
 	}
 }
 
+func TestUpgradeDryRunReportsSSHTimeoutSeparatelyFromFailedConnection(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, outcome, diagnostic string
+		code                      int
+		err                       error
+	}{
+		{"connection failure", "failed", "unreachable over ssh", 255, nil},
+		{"command deadline", "timeout", "check server unit timed out", -1, context.DeadlineExceeded},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			env, out, stderr, _ := upgradeEnv(t, []control.Item{})
+			config := filepath.Join(env.Home, ".config", "engine")
+			remoteHost := strings.Replace(strings.Replace(upgradeHosts, "[host.mac]", "[host.box]", 1), "[host.mac.services]", "[host.box.services]", 1)
+			localHost := setupHosts[strings.Index(setupHosts, "[host.mac]"):]
+			if err := os.WriteFile(filepath.Join(config, "hosts.toml"), []byte(remoteHost+"\n"+localHost), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(config, "config.toml"), []byte("[server]\nhost = \"box\"\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			env.SSH = func(_ io.Reader, _, stderr io.Writer, program string, args ...string) (int, error) {
+				if program != "ssh" || !strings.Contains(strings.Join(args, " "), "ConnectTimeout=10") ||
+					!strings.Contains(out.String(), `begin "check server unit" host="box"`) {
+					t.Fatalf("bad SSH invocation or missing start: %s %q\n%s", program, args, out)
+				}
+				if tc.err == nil {
+					fmt.Fprint(stderr, "ssh: No route to host")
+				}
+				return tc.code, tc.err
+			}
+			got := Run([]string{"upgrade", "--dry-run"}, env)
+			if got != 1 || !strings.Contains(stderr.String(), tc.diagnostic) ||
+				!strings.Contains(out.String(), `end "check server unit" host="box" elapsed=0s outcome=`+tc.outcome) {
+				t.Fatalf("exit %d, out %s, err %s", got, out, stderr)
+			}
+		})
+	}
+}
+
+func TestUpgradeDryRunTimesTheMainLookup(t *testing.T) {
+	t.Parallel()
+	env, out, stderr, _ := upgradeEnv(t, []control.Item{})
+	now := env.Now()
+	env.Now = func() time.Time { return now }
+	env.Run = func(_ string, _ []string, _ string, _ ...string) (string, error) {
+		if !strings.Contains(out.String(), `begin "read main commit" host="mac" repo="dinoderek/engine"`) {
+			t.Fatal("no progress before GitHub lookup")
+		}
+		now = now.Add(2 * time.Second)
+		return "", errors.Join(context.DeadlineExceeded, errors.New("private environment value"))
+	}
+	got := Run([]string{"upgrade", "--dry-run"}, env)
+	if got != 1 || !strings.Contains(out.String(), `end "read main commit" host="mac" repo="dinoderek/engine" elapsed=2s outcome=timeout`) ||
+		strings.Contains(out.String()+stderr.String(), "private environment value") {
+		t.Fatalf("exit %d, out %s, err %s", got, out, stderr)
+	}
+}
+
 // A server that refuses the preflight's call refuses with exit 1; bad flags
 // exit 2 with the usage.
 func TestUpgradeCommandLineRefusesAndRejectsFlags(t *testing.T) {
@@ -116,5 +179,20 @@ func TestUpgradeCommandLineRefusesAndRejectsFlags(t *testing.T) {
 		if code := Run(append([]string{"upgrade"}, args...), env); code != 2 || !strings.Contains(errOut.String(), upgradeUsage) {
 			t.Errorf("%q: exit %d; err %s", args, code, errOut)
 		}
+	}
+}
+
+func TestUpgradeKeepsGitHubDiagnosisInTheFailureReport(t *testing.T) {
+	t.Parallel()
+	env, out, stderr, _ := upgradeEnv(t, []control.Item{})
+	env.RunWithin = func(context.Context, time.Duration) session.RunFunc {
+		return func(string, []string, string, ...string) (string, error) {
+			return "gh: Not Found (HTTP 404)\n", errors.New("exit status 1")
+		}
+	}
+	if code := Run([]string{"upgrade", "--dry-run"}, env); code != 1 ||
+		!strings.Contains(stderr.String(), "gh: Not Found (HTTP 404)") ||
+		strings.Contains(out.String(), "Not Found") {
+		t.Fatalf("exit %d, out %s, err %s", code, out, stderr)
 	}
 }

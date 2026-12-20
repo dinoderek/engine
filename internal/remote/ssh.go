@@ -34,6 +34,7 @@ func (e *UnreachableError) Error() string {
 type SSH struct {
 	Name, Address string
 	Exec          Exec
+	progress      *readyProgress
 }
 
 var _ Client = SSH{}
@@ -167,7 +168,11 @@ func (s SSH) exchange(op string, args []string, stdin string) ([]byte, int, host
 	}
 	var out, errOut bytes.Buffer
 	command := ShellJoin(append([]string{"engine", "host", op, "--json"}, args...))
-	code, err := s.Run(in, &out, &errOut, command)
+	var stderr io.Writer = &errOut
+	if s.progress != nil {
+		stderr = io.MultiWriter(stderr, s.progress)
+	}
+	code, err := s.Run(in, &out, stderr, command)
 	if err != nil {
 		return nil, 0, hostops.Envelope{}, err
 	}
