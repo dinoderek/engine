@@ -58,9 +58,10 @@ type Deps struct {
 
 // runner is one setup run against one target.
 type runner struct {
-	d    Deps
-	t    target
-	want wanted
+	d      Deps
+	caller string
+	t      target
+	want   wanted
 	// host is the target's entry in hosts.toml, and cfg all of it.
 	host hosts.Host
 	cfg  *hosts.Config
@@ -103,7 +104,7 @@ func Run(host string, d Deps, out io.Writer) (bool, error) {
 		t, h = target{name: other.Name, address: other.Address, exec: d.Exec}, other
 	}
 	t.ctx, t.timing = d.Context, session.Timing{Out: out, Now: d.Now, Host: h.Name}
-	r := &runner{d: d, t: t, host: h, cfg: cfg, defaultHarness: cfg.DefaultHarness, missing: map[string]bool{}}
+	r := &runner{d: d, caller: local.Name, t: t, host: h, cfg: cfg, defaultHarness: cfg.DefaultHarness, missing: map[string]bool{}}
 	r.adapters = hostAdapters(d.Harnesses, h)
 	if r.defaultHarness == "" {
 		if a, ok := lookup(d.Harnesses, ""); ok {

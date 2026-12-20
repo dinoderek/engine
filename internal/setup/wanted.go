@@ -80,7 +80,9 @@ func (r *runner) callerPlugin() (string, error) {
 	if r.d.Harnesses == nil {
 		return "", nil
 	}
-	local := target{name: "this host", exec: r.d.Exec, ctx: r.d.Context}
+	timing := r.t.timing
+	timing.Host = r.caller
+	local := NewShell(r.caller, "", r.d.Exec).Timed(r.d.Context, timing, "read caller plugin version")
 	for _, name := range r.d.Harnesses.Names() {
 		a, _ := r.d.Harnesses.Get(name)
 		version, found, err := a.Setup().Plugin(local)

@@ -3,6 +3,7 @@ package claude
 import (
 	"encoding/json"
 	"fmt"
+	"time"
 
 	"github.com/dinoderek/engine/internal/harness"
 	"github.com/dinoderek/engine/internal/hosts"
@@ -20,7 +21,16 @@ func (setup) Tools() []string { return []string{Name} }
 
 // Plugin is the version of the user's engine plugin that sh's host has.
 func (setup) Plugin(sh harness.Shell) (string, bool, error) {
-	res, err := sh.Sh("claude plugin list --json", "")
+	return pluginVersion(sh.Sh("claude plugin list --json", ""))
+}
+
+func targetPlugin(t harness.Target) (string, bool, error) {
+	return pluginVersion(t.Run(harness.SetupCommand{
+		Operation: Name + " plugin list", Line: "claude plugin list --json", Limit: 45 * time.Second,
+	}))
+}
+
+func pluginVersion(res harness.Result, err error) (string, bool, error) {
 	if err != nil {
 		return "", false, err
 	}
@@ -49,10 +59,7 @@ func (setup) CheckFailed(t harness.Target) (string, string) {
 // PluginUpdate refreshes engine's marketplace, then updates the user's copy
 // of the plugin from it.
 func (setup) PluginUpdate(hosts.Host, string) ([]harness.SetupCommand, error) {
-	return []harness.SetupCommand{
-		{Operation: Name + " marketplace update", Line: "claude plugin marketplace update engine", Limit: harness.MarketplaceLimit},
-		{Operation: Name + " plugin update", Line: "claude plugin update " + harness.PluginID + " --scope user", Limit: harness.MarketplaceLimit},
-	}, nil
+	return pluginCommands(true, true), nil
 }
 
 // blocked is a step that needs claude, which the tools step did not find.
@@ -80,7 +87,7 @@ func userPlugin(listJSON string) (string, bool) {
 
 // hasMarketplace reports whether engine's marketplace is added on the target.
 func hasMarketplace(t harness.Target) (bool, error) {
-	res, err := t.Sh("claude plugin marketplace list --json", "")
+	res, err := t.Run(harness.SetupCommand{Operation: Name + " marketplace list", Line: "claude plugin marketplace list --json", Limit: 45 * time.Second})
 	if err != nil {
 		return false, err
 	}
@@ -98,15 +105,20 @@ func hasMarketplace(t harness.Target) (bool, error) {
 
 // pluginCommands bring the user's engine plugin to the marketplace's latest:
 // add or refresh the marketplace, then install or update the plugin.
-func pluginCommands(marketplace, installed bool) []string {
-	cmds := []string{"claude plugin marketplace add " + harness.PluginRepo}
+func pluginCommands(marketplace, installed bool) []harness.SetupCommand {
+	market := "marketplace add"
+	source := harness.PluginRepo
 	if marketplace {
-		cmds = []string{"claude plugin marketplace update engine"}
+		market, source = "marketplace update", "engine"
 	}
+	plugin := "plugin install"
 	if installed {
-		return append(cmds, "claude plugin update "+harness.PluginID+" --scope user")
+		plugin = "plugin update"
 	}
-	return append(cmds, "claude plugin install "+harness.PluginID+" --scope user")
+	return []harness.SetupCommand{
+		{Operation: Name + " " + market, Line: Name + " plugin " + market + " " + source, Limit: harness.MarketplaceLimit},
+		{Operation: Name + " " + plugin, Line: Name + " " + plugin + " " + harness.PluginID + " --scope user", Limit: harness.MarketplaceLimit},
+	}
 }
 
 // installPlugin brings the user's engine plugin to the caller's version.
@@ -114,7 +126,7 @@ func installPlugin(t harness.Target) (harness.Outcome, error) {
 	if t.Missing(Name) {
 		return blocked(t), nil
 	}
-	have, installed, err := setup{}.Plugin(t)
+	have, installed, err := targetPlugin(t)
 	if err != nil || (installed && have == t.Plugin()) {
 		return harness.Passed(t.Plugin()), err
 	}
@@ -123,15 +135,15 @@ func installPlugin(t harness.Target) (harness.Outcome, error) {
 		return harness.Outcome{}, err
 	}
 	for _, cmd := range pluginCommands(marketplace, installed) {
-		res, err := t.Sh(cmd, "")
+		res, err := t.Run(cmd)
 		if err != nil {
 			return harness.Outcome{}, err
 		}
 		if res.Code != 0 {
-			return harness.Open(cmd+" failed: "+res.Why(), t.OnHost(cmd, false)), nil
+			return harness.Open(cmd.Line+" failed: "+res.Why(), t.OnHost(cmd.Line, false)), nil
 		}
 	}
-	after, _, err := setup{}.Plugin(t)
+	after, _, err := targetPlugin(t)
 	if err != nil {
 		return harness.Outcome{}, err
 	}
@@ -144,7 +156,7 @@ func installPlugin(t harness.Target) (harness.Outcome, error) {
 
 // pluginInstalled checks that the user has the engine plugin on this host.
 func pluginInstalled(t harness.Target) (harness.Outcome, error) {
-	have, found, err := setup{}.Plugin(t)
+	have, found, err := targetPlugin(t)
 	if err != nil {
 		return harness.Outcome{}, err
 	}

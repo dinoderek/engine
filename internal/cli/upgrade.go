@@ -2,9 +2,11 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -78,5 +80,13 @@ func boundedRun(env Env, ctx context.Context, limit time.Duration) session.RunFu
 	if env.RunWithin == nil {
 		return env.Run
 	}
-	return env.RunWithin(ctx, limit)
+	run := env.RunWithin(ctx, limit)
+	return func(dir string, vars []string, name string, args ...string) (string, error) {
+		out, err := run(dir, vars, name, args...)
+		if detail := strings.TrimSpace(out); detail != "" && err != nil &&
+			!errors.Is(err, context.DeadlineExceeded) && !errors.Is(err, context.Canceled) {
+			err = fmt.Errorf("%w\n%s", err, detail)
+		}
+		return out, err
+	}
 }

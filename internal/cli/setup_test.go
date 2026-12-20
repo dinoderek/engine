@@ -2,11 +2,14 @@ package cli
 
 import (
 	"bytes"
+	"context"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/dinoderek/engine/internal/version"
 )
@@ -157,4 +160,65 @@ func TestSetupHostFailsAMissingHarnessBinary(t *testing.T) {
 		!strings.Contains(out.String(), bin+" is not an executable claude binary (hosts.toml, host mac, bin): it does not exist") {
 		t.Errorf("exit %d, stdout:\n%s\nstderr %q", code, out.String(), errOut.String())
 	}
+}
+
+func TestSetupNamesTheStalledPluginOperationAndItsHost(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, program, command, line string
+	}{
+		{"caller lookup", "sh", "claude plugin list --json", `"read caller plugin version" host="mac"`},
+		{"marketplace update", "ssh", "claude plugin marketplace update engine", `"claude marketplace update" host="box"`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			env, out, stderr := remotePluginSetupEnv(t)
+			previous := env.SSH
+			env.SSH = func(in io.Reader, stdout, errOut io.Writer, program string, args ...string) (int, error) {
+				if program == tc.program && args[len(args)-1] == tc.command {
+					if !strings.Contains(out.String(), "begin "+tc.line+"\n") {
+						t.Fatal("no progress before " + tc.name)
+					}
+					return -1, context.DeadlineExceeded
+				}
+				return previous(in, stdout, errOut, program, args...)
+			}
+			if code := Run([]string{"setup", "--host", "box"}, env); code != 1 ||
+				!strings.Contains(out.String(), "end "+tc.line+" elapsed=0s outcome=timeout") || !strings.Contains(stderr.String(), "timed out") {
+				t.Fatalf("exit %d, out %s, err %s", code, out, stderr)
+			}
+		})
+	}
+}
+
+func remotePluginSetupEnv(t *testing.T) (Env, *bytes.Buffer, *bytes.Buffer) {
+	t.Helper()
+	env, out, stderr := setupEnv(t)
+	box := strings.ReplaceAll(strings.ReplaceAll(setupHosts[strings.Index(setupHosts, "[host.mac]"):], "[host.mac]", "[host.box]"), "me@mac", "me@box")
+	if err := os.WriteFile(filepath.Join(env.Home, ".config", "engine", "hosts.toml"), []byte(setupHosts+"\n"+box), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	env.Now = func() time.Time { return time.Time{} }
+	env.Run = func(_ string, _ []string, _ string, args ...string) (string, error) {
+		if strings.Contains(args[len(args)-1], "contents/go.mod") {
+			return "toolchain go1.27.3\n", nil
+		}
+		return "abc1234" + strings.Repeat("0", 33), nil
+	}
+	env.SSH = func(_ io.Reader, stdout, _ io.Writer, program string, args ...string) (int, error) {
+		switch args[len(args)-1] {
+		case "engine version":
+			fmt.Fprint(stdout, "engine v0.0.0-20261110131219-abc123400000 (abc123400000, go1.27.3)")
+		case "claude plugin list --json":
+			version := "0.7.0"
+			if program == "sh" {
+				version = "0.7.1"
+			}
+			fmt.Fprintf(stdout, `[{"id":"engine@engine","version":%q,"scope":"user"}]`, version)
+		case "claude plugin marketplace list --json":
+			fmt.Fprint(stdout, `[{"name":"engine"}]`)
+		}
+		return 0, nil
+	}
+	return env, out, stderr
 }

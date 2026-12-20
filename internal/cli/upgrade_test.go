@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/dinoderek/engine/internal/control"
+	"github.com/dinoderek/engine/internal/session"
 )
 
 const upgradeHosts = setupHosts + `
@@ -178,5 +179,20 @@ func TestUpgradeCommandLineRefusesAndRejectsFlags(t *testing.T) {
 		if code := Run(append([]string{"upgrade"}, args...), env); code != 2 || !strings.Contains(errOut.String(), upgradeUsage) {
 			t.Errorf("%q: exit %d; err %s", args, code, errOut)
 		}
+	}
+}
+
+func TestUpgradeKeepsGitHubDiagnosisInTheFailureReport(t *testing.T) {
+	t.Parallel()
+	env, out, stderr, _ := upgradeEnv(t, []control.Item{})
+	env.RunWithin = func(context.Context, time.Duration) session.RunFunc {
+		return func(string, []string, string, ...string) (string, error) {
+			return "gh: Not Found (HTTP 404)\n", errors.New("exit status 1")
+		}
+	}
+	if code := Run([]string{"upgrade", "--dry-run"}, env); code != 1 ||
+		!strings.Contains(stderr.String(), "gh: Not Found (HTTP 404)") ||
+		strings.Contains(out.String(), "Not Found") {
+		t.Fatalf("exit %d, out %s, err %s", code, out, stderr)
 	}
 }
