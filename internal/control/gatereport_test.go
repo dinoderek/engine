@@ -265,6 +265,7 @@ func TestGateReportRefusesBadSelections(t *testing.T) {
 		"a trend without a key":    {ID: repo.ID, Report: &GateReportRequest{View: ReportTrend}},
 		"a malformed key":          {ID: repo.ID, Report: &GateReportRequest{View: ReportTrend, Key: "file:unit:x"}},
 		"a key too long":           {ID: repo.ID, Report: &GateReportRequest{View: ReportTrend, Key: "lane:" + strings.Repeat("u", maxReportKey)}},
+		"a key too long escaped":   {ID: repo.ID, Report: &GateReportRequest{View: ReportTrend, Key: "lane:" + strings.Repeat("<", maxReportKey/5)}},
 		"a host too long":          {ID: repo.ID, Report: &GateReportRequest{Host: strings.Repeat("h", maxReportHost+1)}},
 		"a limit over 100":         {ID: repo.ID, Limit: MaxGateReportLimit + 1},
 		"a negative limit":         {ID: repo.ID, Limit: -1},

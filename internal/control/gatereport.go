@@ -40,10 +40,10 @@ const (
 	SlowTop = 15
 	// gateReportPage bounds a page's entries, and the scopes they cite, in
 	// encoded bytes; the rest of the reply fits in the remaining 64 KiB of
-	// its 1 MiB, as its key and host are bounded by maxReportKey and
-	// maxReportHost.
+	// its 1 MiB, as its key, JSON-encoded, and its host are bounded by
+	// maxReportKey and maxReportHost; the reply holds each at most twice.
 	gateReportPage = 1<<20 - 64<<10
-	maxReportKey   = 16 << 10
+	maxReportKey   = 8 << 10
 	maxReportHost  = 255
 )
 
@@ -233,8 +233,8 @@ func reportQueryOf(repo Item, r Request) (reportQuery, error) {
 		return q, problem(400, "a gate-report host is at most %d bytes", maxReportHost)
 	case (sel.Key != "") != (q.view == ReportTrend):
 		return q, problem(400, "the trend view, and only it, takes a measurement key")
-	case len(sel.Key) > maxReportKey:
-		return q, problem(400, "a measurement key is at most %d bytes", maxReportKey)
+	case len(Encode(sel.Key)) > maxReportKey:
+		return q, problem(400, "a measurement key is at most %d bytes as a JSON string", maxReportKey)
 	}
 	if q.view == ReportTrend {
 		key, err := gate.ParseKey(sel.Key)

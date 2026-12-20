@@ -23,7 +23,8 @@ numbers, order, labels and reasons, never its own.
 - `cursor` is an earlier page's `next`, sent with the same view, key, host
   and limit.
 
-A bad view, key, host over 255 bytes, limit, or a cursor that is garbled or
+A bad view, key (or one over 8 KiB as a JSON string), host over 255
+bytes, limit, or a cursor that is garbled or
 another repository's, view's or selection's is a 400; an unknown repository
 a 404. Only `gate-report` takes `report`.
 
