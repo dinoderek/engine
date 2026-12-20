@@ -27,6 +27,8 @@ type Item struct {
 	Requires []string `json:"requires,omitempty"`
 	Harness  string   `json:"harness,omitempty"`
 	Tier     string   `json:"tier,omitempty"`
+	// PinReason is the operator’s reason for the current Harness.
+	PinReason string `json:"pin_reason,omitempty"`
 	// APIKeyName is the named API key a task runs on (hosts.toml's
 	// [api_keys]), or empty for its harness's usual sign-in.
 	APIKeyName string `json:"api_key_name,omitempty"`
@@ -230,8 +232,9 @@ type Update struct {
 	ReplyTo       int       `json:"reply_to,omitempty"`
 	RequiresReply bool      `json:"requires_reply,omitempty"`
 	// Task is the task whose session asked a plan question.
-	Task     string `json:"task,omitempty"`
-	Snapshot *Item  `json:"snapshot,omitempty"`
+	Task     string       `json:"task,omitempty"`
+	Snapshot *Item        `json:"snapshot,omitempty"`
+	Pin      *PinDecision `json:"pin,omitempty"`
 	// Merge is a merge request's details; only merge-request updates carry it.
 	Merge *MergeRequest `json:"merge,omitempty"`
 	// Evidence is what an integration request attests, or what the
@@ -318,6 +321,7 @@ type Request struct {
 	ID            string `json:"id,omitempty"`
 	Version       int    `json:"version,omitempty"`
 	Item          Item   `json:"item,omitempty"`
+	PinReason     string `json:"pin_reason,omitempty"`
 	Body          string `json:"body,omitempty"`
 	Recipient     string `json:"recipient,omitempty"`
 	ReplyTo       int    `json:"reply_to,omitempty"`

@@ -66,7 +66,7 @@ visible and can be cleared. Placement uses the next valid layer. Runtime
 weights also apply to unpinned
 planners. Explicit task, plan, move and API-key choices keep their backend.
 Each placement decision uses the active weights. Existing sessions can be moved
-with the task move command.
+with the task move command. For card pin decisions, load [control server](control-server.md).
 
 ## Inbox
 

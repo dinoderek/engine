@@ -42,7 +42,10 @@ Stop when `## Questions` is empty. Then write the final text into the body
 (`engine plan edit <plan> --version <n> --title <text> --body-file <path>`),
 keep the doc link at the bottom, write the cards (`cards.md`, "Breakdown"),
 and tell the operator it is ready to approve. An edit replaces every field:
-resend any harness, tier or requires. Executors read only the body.
+resend any existing harness, tier or requires. Leave the harness unset on
+new plans and tasks for automatic placement. Record a pin only on an
+explicit operator decision using `--harness` and `--pin-reason`.
+Executors read only the body.
 
 Without the Claude Docs connector (for example in Codex), draft in the body
 itself: edit it on each batch and tell the operator what changed.

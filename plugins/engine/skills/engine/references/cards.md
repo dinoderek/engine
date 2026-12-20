@@ -44,7 +44,8 @@ finds fields by them.
 | Overrides | `## Overrides` | Only those this card adds to its plan's. |
 | Depends on | `--depends <id>,<id>` | Tasks that must be `done` first. |
 | Requires | `--requires <cap>,<cap>` | Host capabilities, such as `docker`, beyond the repository's own `requires` (`engine repo show`), which every task adds. |
-| Harness, tier | `--harness`, `--tier` | Optional. Empty means the default harness and `standard`. |
+| Tier | `--tier` | Optional. Empty means `standard`. |
+| Harness pin | `--harness`, `--pin-reason` | Leave unset for automatic placement. Only the operator can add, change or clear a pin, with a reason. |
 
 - **Open:** a product question belongs in the plan's `## Questions`, not
   here. Each open question has one owner card. Another card that depends on

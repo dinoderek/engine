@@ -96,8 +96,9 @@ func TestAMissingHarnessBinaryIsRedispatchedSkippedAndPlacedAgain(t *testing.T) 
 	// With the binary back, box, first by name and with free slots, takes
 	// the next task; its card pins the harness, so its update names `card`.
 	writeExec(t, bin, "#!/bin/sh\nexit 0\n")
-	third := f.create(control.Item{Kind: "task", Repo: f.repo.ID, Plan: f.plan.ID, Title: "Add a mode", Harness: "claude",
-		Body: "## Outcome\n\nAdd a mode.\n\n## Tests\n\n- Unit.\n"})
+	third := *f.call(control.Request{Op: "create", PinReason: "Exercise the recovered backend", Item: control.Item{
+		Kind: "task", Repo: f.repo.ID, Plan: f.plan.ID, Title: "Add a mode", Harness: "claude",
+		Body: "## Outcome\n\nAdd a mode.\n\n## Tests\n\n- Unit.\n"}}).Item
 	f.mustOperator("task", "edit", accept.ID, "--version", fmt.Sprint(f.get(accept.ID).Version), "--title", accept.Title,
 		"--body", accept.Body, "--depends", first.ID+","+second.ID+","+third.ID)
 	f.passes(2)

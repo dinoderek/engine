@@ -24,11 +24,11 @@ Backup: stop the server, run `engine serve --backup <new-path>`, restart it, and
 
 ## Records and commands
 
-IDs are global. Every task belongs to one plan: `--plan` is required.
+Global IDs identify records. Task creation requires `--plan`.
 
 **Dispatch priority.** Operators set `--priority P0|P1|P2` on create or edit. The priority-only `priority` operation preserves approvals, waits and sessions. During a launch it returns 409 until the host answers. Plans default to P2 and tasks inherit. For dispatch order, load `coordinator.md`.
 
-Card edits, approvals and workflow changes require the current `--version`. A plan's edit invalidates its approval; an active execution, children included, prevents an edit. Approve, run and stop take a plan and persist its coordination intent (`coordinator.md`). `engine run <plan> --after <ids>` makes it wait on those plans and tasks, refusing unknown or cancelled IDs and cycles; a run, stop or edit drops the wait. `get`, `list`, `ps` and `plan-view` add a plan's derived, unstored `status` (`execution-protocol.md`), a task’s refused dispatch status, and plan delivery's `progress`, `landed` and `delivery_wait` (`plan-delivery.md`). Keyed task reads show placement waits, hosts and refusals. A provider rejection is recorded on the attempt without its error text.
+Card edits, approvals and workflow changes require the current `--version`. Plan edits invalidate approval. Active executions, children included, block edits. Approve, run and stop persist coordination intent (`coordinator.md`). `engine run <plan> --after <ids>` waits on those items, refusing unknown or cancelled IDs and cycles. A run, stop or edit drops the wait. `get`, `list`, `ps` and `plan-view` derive plan status (`execution-protocol.md`), task refusal status, and `progress`, `landed`, `delivery_wait` (`plan-delivery.md`). Keyed reads show placement waits, hosts and refusals. Attempts record provider rejection without its error text.
 
 `engine lint <plan-id>` checks a plan's tasks before approval, changing nothing, from one snapshot including outside dependencies. For delivery modes, gate contracts and the acceptance rule, load `plan-delivery.md`; for integration and what an integrated task satisfies, `plan-integration.md`; for the finalisation turn and delivery, `plan-finalisation.md`.
 
@@ -42,7 +42,9 @@ Card edits, approvals and workflow changes require the current `--version`. A pl
 
 **A refused launch.** The coordinator's `Refused` op records, on the dispatching attempt, `refused_since` (the first refusal), `refusals` (the count), and the latest `refusal` and `refusal_cause`; against a changed item version, or an attempt no longer dispatching, it is a 409 that writes nothing. For a task's `config` refusal it also ends the attempt `refused` (uncounted: no death, no strike, its window never opened) and returns a running task to `todo`, in the same transaction, with one message on the task, addressed to the operator unless an earlier refusal of the task named the same host, harness and reason. Placement then avoids the attempt's host and harness (`hosts-and-sessions.md`, "Placement").
 
-**Task API keys.** `engine task create|edit --api-key-name <name>` selects a declared key for `--harness` (`hosts-and-sessions.md`, "API keys"). Inactive tasks can change or clear it. Recovery keeps the attempt's snapshot.
+**Harness pins.** Plans and tasks default to automatic placement. Only operators can add, change or clear a pin using `--harness` (empty to clear) and `--pin-reason`. Repeat the harness on ordinary edits to retain the pin. `engine updates` records the decision.
+
+**Task API keys.** `--api-key-name` selects a declared key compatible with the card's harness pin (`hosts-and-sessions.md`, "API keys"). Recovery keeps the attempt's snapshot.
 
 **Recovery incidents.** Only the coordinator writes them, and applies recovery's `recovery-*` restart, move, hold, pause and unpause transitions, in process, but for the watcher's operator-only `outage-report` of a server outage; operator-only `engine recovery status [--json]` reads them with its policy. Policy and lifecycle: `recovery-policy.md`.
 

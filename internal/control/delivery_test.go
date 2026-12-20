@@ -185,7 +185,7 @@ func TestAModeChangeKeepsEveryOtherFieldAndTheApproval(t *testing.T) {
 	other, _ := repoPlanIn(t, s, repo.ID)
 	plan := *call(t, s, op, Request{Op: "create", Item: Item{Kind: "plan", Repo: repo.ID, Title: "Feature", Body: "Agreed", Priority: "P0"}}).Item
 	t1 := taskAfter(t, s, repo.ID, plan.ID)
-	t2 := *call(t, s, op, Request{Op: "create", Item: Item{Kind: "task", Repo: repo.ID, Plan: plan.ID, Title: "Accept", Body: "## Outcome\nx",
+	t2 := *call(t, s, op, Request{Op: "create", PinReason: "Operator selected the test harness", Item: Item{Kind: "task", Repo: repo.ID, Plan: plan.ID, Title: "Accept", Body: "## Outcome\nx",
 		Depends: []string{t1.ID}, Requires: []string{"docker"}, Harness: "codex", Tier: "deep", Priority: "P1"}}).Item
 	plan = approve(t, s, plan)
 	plan = *call(t, s, op, Request{Op: "state", ID: plan.ID, Version: plan.Version, State: "planned"}).Item

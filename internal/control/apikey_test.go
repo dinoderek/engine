@@ -78,7 +78,7 @@ func TestATaskSetsChangesAndClearsItsAPIKey(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "control.db")
 	s := Service{Store: openAt(t, path), CheckAPIKey: keyCheck}
 	repo, plan := repoPlan(t, s)
-	task := *call(t, s, op, Request{Op: "create", Item: keyedTask(repo.ID, plan.ID, "k")}).Item
+	task := *call(t, s, op, Request{Op: "create", PinReason: "Operator selected the test harness", Item: keyedTask(repo.ID, plan.ID, "k")}).Item
 	if task.APIKeyName != "k" {
 		t.Fatalf("created %+v", task)
 	}
@@ -99,7 +99,7 @@ func TestATaskSetsChangesAndClearsItsAPIKey(t *testing.T) {
 	if task.APIKeyName != "" || task.Harness != "codex" {
 		t.Fatalf("cleared %+v", task)
 	}
-	unkeyed := *call(t, s, op, Request{Op: "edit", ID: task.ID, Version: task.Version, Item: Item{Title: "Plain"}}).Item
+	unkeyed := *call(t, s, op, Request{Op: "edit", ID: task.ID, Version: task.Version, PinReason: "Return to automatic placement", Item: Item{Title: "Plain"}}).Item
 	if unkeyed.APIKeyName != "" || unkeyed.Harness != "" {
 		t.Fatalf("unkeyed edit %+v", unkeyed)
 	}
@@ -137,7 +137,7 @@ func TestAnAPIKeySelectionIsRefusedWithItsReason(t *testing.T) {
 	if p := refused(t, s, Request{Op: "create", Item: keyedTask(repo.ID, plan.ID, "k")}); p.Status != 400 || !strings.Contains(p.Message, "reads no api key declarations") {
 		t.Errorf("no check: %v", p)
 	}
-	if got := call(t, s, op, Request{Op: "create", Item: keyedTask(repo.ID, plan.ID, "")}).Item; got.APIKeyName != "" {
+	if got := call(t, s, op, Request{Op: "create", PinReason: "Operator selected the test harness", Item: keyedTask(repo.ID, plan.ID, "")}).Item; got.APIKeyName != "" {
 		t.Errorf("an unkeyed task needs no check: %+v", got)
 	}
 }
@@ -147,7 +147,7 @@ func TestAnAttemptKeepsItsAPIKeySnapshot(t *testing.T) {
 	s := service(t)
 	s.CheckAPIKey = keyCheck
 	repo, plan := repoPlan(t, s)
-	task := *call(t, s, op, Request{Op: "create", Item: keyedTask(repo.ID, plan.ID, "k")}).Item
+	task := *call(t, s, op, Request{Op: "create", PinReason: "Operator selected the test harness", Item: keyedTask(repo.ID, plan.ID, "k")}).Item
 	approve(t, s, plan)
 	out := call(t, s, op, Request{Op: "claim", ID: task.ID, Body: "devbox", State: "codex"})
 	first := *out.Attempt
@@ -188,7 +188,11 @@ func TestTheV1APICarriesTheAPIKeyName(t *testing.T) {
 	token := Secret()
 	h := Handler(s, token, t.Logf)
 	item := `"item":{"kind":"task","repo":"` + repo.ID + `","plan":"` + plan.ID + `","title":"Build","harness":"codex","api_key_name":`
-	code, reply := post(t, h, token, `{"op":"create","key":"c1",`+item+`"k"}}`)
+	code, reply := post(t, h, token, `{"op":"create","key":"missing-reason",`+item+`"k"}}`)
+	if code != 400 || !strings.Contains(reply, "--pin-reason") {
+		t.Fatalf("a keyed task without a pin decision: %d %s", code, reply)
+	}
+	code, reply = post(t, h, token, `{"op":"create","key":"c1","pin_reason":"Operator selected the test harness",`+item+`"k"}}`)
 	if code != 200 || !strings.Contains(reply, `"api_key_name":"k"`) {
 		t.Fatalf("create: %d %s", code, reply)
 	}
