@@ -243,3 +243,34 @@ func seedAdoption(t *testing.T, s Service, now *time.Time) {
 		}
 	})
 }
+
+func TestLatestMatchingZeroTotalStopsBaselineSearch(t *testing.T) {
+	t.Parallel()
+	s, now := retentionClock(t)
+	repo, plan := repoPlan(t, s)
+	task := newTask(t, s, repo.ID, plan.ID)
+	reportWrite(t, s, func(tx *Tx) {
+		for i, name := range []string{"older", "zero", "different", "task"} {
+			rec := gateRecord(name, now.Add(time.Duration(i)*time.Hour))
+			rec.Run.Branch = "trunk"
+			rec.Coverage[0].Covered, rec.Coverage[0].Total = 6, 10
+			id := ""
+			switch name {
+			case "zero", "different":
+				rec.Coverage[0].Covered, rec.Coverage[0].Total = 0, 0
+				if name == "different" {
+					rec.Packages[0].Name = "other"
+				}
+			case "task":
+				rec.Coverage[0].Covered = 8
+				rec.Run.Branch, id = "feature", task.ID
+			}
+			saveReportRun(tx, repo.ID, id, ArrivalSubmitted, rec)
+		}
+	})
+	page := call(t, s, op, Request{Op: "gate-report", ID: repo.ID, Report: &GateReportRequest{View: ReportCoverage, DefaultBranch: "trunk"}}).Report
+	e := page.Coverage[len(page.Coverage)-1]
+	if e.Task != task.ID || e.Baseline == nil || e.Baseline.Run != "zero" || e.Detail != gate.ZeroTotal || e.Points != nil {
+		t.Fatalf("comparison %+v", e)
+	}
+}

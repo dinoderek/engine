@@ -49,10 +49,18 @@ func benchGateRecord(i, n int) gate.Record {
 // putBenchGateRuns writes a benchmark database's gate runs, the older
 // half sealed, as a coordinator pass leaves them.
 func putBenchGateRuns(tx *Tx, z fixtureSize) {
+	items, tasks := benchItems(z)
 	n := benchGateRuns(z)
 	for i := range n {
 		rec := benchGateRecord(i, n)
+		rec.Run.Branch = "trunk"
+		rec.Lanes[1].Level = gate.LevelCoverage
+		rec.Coverage = []gate.Coverage{{Lane: "unit", Scope: gate.ScopeTotal, Unit: gate.UnitStatements, Covered: i, Total: n}}
 		run := StoredGateRun{Run: rec.Run, RepoID: "r1", Arrival: ArrivalSubmitted, Stored: benchAt}
+		if i == n-1 {
+			run.Task = items[tasks[len(tasks)-1]].ID
+			run.Run.Branch = "feature"
+		}
 		tx.PutGateRun(run, rec, benchAt.Add(gateRowRetention))
 		if i < n/2 {
 			run.Sealed, run.Load, run.Judgement = benchAt, &gate.Load{}, &gate.Judgement{Baseline: min(i, 20)}
@@ -68,7 +76,14 @@ func gateReportOps(read func(Request) func() (Response, error), need func(func(R
 		return read(Request{Op: "gate-report", ID: "r1", Report: &sel})
 	}
 	return []operation{
-		{"gate-report coverage", reportTarget, view(GateReportRequest{View: ReportCoverage, DefaultBranch: "trunk"}), need(func(r Response) bool { return r.Report.Detail == NoBaseline })},
+		{"gate-report coverage", reportTarget, view(GateReportRequest{View: ReportCoverage, DefaultBranch: "trunk"}), need(func(r Response) bool {
+			for _, e := range r.Report.Coverage {
+				if e.Task != "" && e.Points != nil && *e.Points > 0 {
+					return true
+				}
+			}
+			return false
+		})},
 		{"gate-adoption", reportTarget, read(Request{Op: "gate-adoption"}), need(func(r Response) bool { return len(r.Report.Adoption) > 0 })},
 		{"gate-report runs", judgedTarget, view(GateReportRequest{}), need(func(r Response) bool {
 			return len(r.Report.Runs) == GateReportLimit && r.Report.Runs[0].BaselineRuns == gate.Defaults().History

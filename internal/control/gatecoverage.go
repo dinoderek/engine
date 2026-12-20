@@ -199,11 +199,12 @@ func (w *coverageWindow) match(base *gate.Observation) {
 		for i := range entries {
 			e := &entries[i]
 			o := e.Measurement
-			if e.Points != nil || o.Gap() != "" || o.Lane != base.Lane || !base.Started.Before(o.Started) {
+			// A matching baseline with no denominator still wins.
+			if e.Points != nil || e.Detail == gate.ZeroTotal || o.Gap() != "" || o.Lane != base.Lane || !base.Started.Before(o.Started) {
 				continue
 			}
 			points, gap := o.Change(*base)
-			if gap == "" || e.Baseline == nil || e.Detail == gate.MixedUnits && gap != gate.MixedUnits {
+			if gap == "" || gap == gate.ZeroTotal || e.Baseline == nil || e.Detail == gate.MixedUnits && gap != gate.MixedUnits {
 				e.Baseline, e.Points, e.Detail = base, points, gap
 			}
 		}

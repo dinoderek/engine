@@ -107,10 +107,12 @@ func (o Observation) Change(base Observation) (*float64, string) {
 		return nil, o.Gap()
 	case o.Unit != base.Unit:
 		return nil, MixedUnits
-	case base.Gap() != "":
-		return nil, base.Gap()
+	case base.Evidence == "":
+		return nil, UnknownScope
 	case o.Evidence != base.Evidence || !slices.Equal(o.names, base.names):
 		return nil, DifferentScope
+	case base.Total == 0:
+		return nil, ZeroTotal
 	}
 	d := *o.Percent - *base.Percent
 	return &d, ""
