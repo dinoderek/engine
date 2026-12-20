@@ -4,8 +4,20 @@ window.engine.gates = function ($, changed) {
   const { el, load, failed } = window.engine.dom;
   const field = name => $("gate-" + name);
   const results = field("results"), note = field("note");
-  const sec = n => n == null ? "" : n.toFixed(1) + "s";
-  const loadText = n => n == null ? "unknown" : n.toFixed(2);
+  // Go rounds exact decimal ties to even. A binary float is a tie at d
+  // places only if scaling by 2^(d+1) gives an odd integer. The remaining
+  // factor 5^d is 1 mod 4, so remainder 1 means the lower digit is even.
+  function fixed(value, digits) {
+    const magnitude = Math.abs(value);
+    const sign = value < 0 || Object.is(value, -0) ? "-" : "";
+    if ((magnitude * 2 ** (digits + 1)) % 4 === 1) {
+      return sign + (magnitude - 0.5 / 10 ** digits).toFixed(digits);
+    }
+    return sign + magnitude.toFixed(digits);
+  }
+
+  const sec = n => n == null ? "" : fixed(n, 1) + "s";
+  const loadText = n => n == null ? "unknown" : fixed(n, 2);
   const loads = r => loadText(r.start_load) + "/" + loadText(r.peak_load);
   const p = (...children) => el("p", {}, ...children);
   let query = "", seq = 0, env, rendered;
@@ -91,7 +103,7 @@ window.engine.gates = function ($, changed) {
       "No lanes recorded.")];
   }
 
-  const percent = m => m.percent == null ? "–" : m.percent.toFixed(2) + "%";
+  const percent = m => m.percent == null ? "–" : fixed(m.percent, 2) + "%";
   const scope = m => [m.lane, m.unit, m.evidence, m.packages + " packages", m.scope?.slice(0, 12)].filter(Boolean).join(" · ");
   function sample(m) {
     if (!m) return "–";
@@ -131,7 +143,7 @@ window.engine.gates = function ($, changed) {
     for (const e of r.coverage) {
       const m = e.measurement;
       if (e.task) {
-        const change = e.points == null ? "–" : (e.points >= 0 ? "+" : "") + e.points.toFixed(2) + " pp";
+        const change = e.points == null ? "–" : (e.points >= 0 && !Object.is(e.points, -0) ? "+" : "") + fixed(e.points, 2) + " pp";
         tasks.push([e.task, change, e.detail, sample(m), sample(e.baseline)]);
       } else {
         defaults.push([sample(m), e.detail]);
@@ -181,8 +193,8 @@ window.engine.gates = function ($, changed) {
     }
   }
 
-  async function refresh() {
-    if (!query) return;
+  async function refresh(explicit = false) {
+    if (!query || (!explicit && new URLSearchParams(query).get("view") === "adoption")) return;
     const n = ++seq;
     let next;
     try {
@@ -210,7 +222,7 @@ window.engine.gates = function ($, changed) {
       note.textContent = query ? "Loading…" : "Choose a repository.";
       changed();
     }
-    refresh();
+    refresh(true);
   }
 
   function select() {

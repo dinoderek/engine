@@ -37,13 +37,14 @@ func seedGatePage(t *testing.T, w *timingsWorld) {
 		broken := timingsRecord("broken", at.Add(time.Minute), 2, 50)
 		broken.Run.Result, broken.Lanes[0].Result, broken.Tests[0].Result = gate.Fail, gate.Fail, gate.Fail
 		put("t12", control.ArrivalArchived, broken)
-		other := timingsRecord("other-scope", at, 1, 90)
+		other := timingsRecord("other-scope", at, 1.25, 90)
 		other.Packages[0].Name = "internal/y"
 		put("t13", control.ArrivalSubmitted, other)
 		put("t14", control.ArrivalSubmitted, timingsRecord("expired", at.Add(-100*24*time.Hour), 1, 75))
 		tx.DeleteExpiredGateRows(at, 100)
 		sealed, _ := tx.GateRunOf("r1", "run-6")
 		sealed.Sealed = at
+		sealed.Load = &gate.Load{Peak: 0.125, End: &gate.Sample{}}
 		sealed.Judgement = &gate.Judgement{Baseline: 7, Drift: []gate.Drift{{Kind: gate.KindTest, Lane: "unit", Name: "internal/x TestA", Seconds: 5, Baseline: 1, Runs: 6}}}
 		tx.UpdateGateRun(sealed)
 		return tx.Err()
@@ -100,10 +101,39 @@ func gateAgreement(b *browser, w *timingsWorld, args, values, raw []string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if report.View == "slow" {
+		checkSlowRows(t, report.Slow, plain, text(b, "#gate-results"))
+	}
 	orderedGateValues(t, string(compact), raw)
 	orderedGateValues(t, plain, values)
 	orderedGateValues(t, text(b, "#gate-results"), values)
 	t.Logf("%s agree in JSON, text and Chromium: %v", args, values)
+}
+
+func checkSlowRows(t *testing.T, rows []control.SlowEntry, plain, page string) {
+	t.Helper()
+	for _, tc := range []struct {
+		median  float64
+		samples int
+		display string
+	}{{1.25, 1, "1.2s"}, {1, 9, "1.0s"}} {
+		found := false
+		for _, row := range rows {
+			if row.Key != "test:unit:internal/x TestA" || row.Median != tc.median || row.Samples != tc.samples {
+				continue
+			}
+			found = true
+			values := fmt.Sprintf("test %s %d mac %s", tc.display, tc.samples, row.Scope)
+			for _, pair := range [][2]string{{plain, values + " " + row.Key}, {page, row.Key + " " + values}} {
+				if !strings.Contains(strings.Join(strings.Fields(pair[0]), " "), pair[1]) {
+					t.Fatalf("missing slow row %q in %s", pair[1], pair[0])
+				}
+			}
+		}
+		if !found {
+			t.Fatalf("missing slow observation %+v in %v", tc, rows)
+		}
+	}
 }
 
 func orderedGateValues(t *testing.T, body string, values []string) {
@@ -124,7 +154,7 @@ func gateTimings(b *browser, w *timingsWorld) {
 	gateReady(b, "provisional")
 	gateJS(b, `document.querySelectorAll("#gate-results details").forEach(e=>e.open=true)`)
 	gateReady(b, "+400%")
-	gateAgreement(b, w, []string{"r1", "runs"}, []string{"broken", "fail", "unknown/0.00", "tie-b", "tie-a", "run-6", "sealed", "TestA", "+400%", "tests-expired"}, []string{"broken", `"result":"fail"`, `"start_load":null`, "tie-b", "tie-a", "run-6", "TestA", `"seconds":5`, `"baseline":1`, "tests-expired"})
+	gateAgreement(b, w, []string{"r1", "runs"}, []string{"broken", "fail", "unknown/0.00", "tie-b", "tie-a", "run-6", "unknown/0.12", "TestA", "+400%", "tests-expired"}, []string{"broken", `"result":"fail"`, `"start_load":null`, "tie-b", "tie-a", "run-6", "TestA", `"seconds":5`, `"baseline":1`, `"peak_load":0.125`, "tests-expired"})
 	chooseGate(b, "view", "slow")
 	key := "test:unit:internal/x TestA"
 	gateReady(b, key)
@@ -149,6 +179,14 @@ func gatePortfolio(b *browser, w *timingsWorld) {
 	gateJS(b, `document.querySelector("#gate-limit").value=20`)
 	chooseGate(b, "view", "adoption")
 	gateReady(b, "p10")
+	b.do("Page.bringToFront", nil)
+	b.waitFor("visible refresh", `document.visibilityState==="visible"`)
+	gateJS(b, `window.savedFetch=fetch; window.gateCalls=[];
+ window.fetch=(url,...opts)=>{gateCalls.push(url);return savedFetch(url,...opts)};`)
+	gateJS(b, `
+ document.dispatchEvent(new Event("visibilitychange")); window.fetch=savedFetch;
+ if(!gateCalls.some(url=>url.startsWith("/api/overview"))||gateCalls.some(url=>url.startsWith("/api/gate-adoption"))) throw new Error("refresh requests "+JSON.stringify(gateCalls));
+ `)
 	gateAgreement(b, w, []string{"r1", "adoption"}, []string{"p10", "submitted 3", "archived 2", "summary 1", "unit", "coverage", "lane summary 1", "coverage submitted 3, archived 2"}, []string{"p10", `"archived":2,"submitted":3,"summary":1`, `"highest":"coverage"`, `"lane":{"summary":1}`})
 	chooseGate(b, "repo", "r2")
 	gateReady(b, "no-completed-plan")

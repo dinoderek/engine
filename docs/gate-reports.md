@@ -217,6 +217,7 @@ evidence and observed scope. The tables include the gaps. A branch
 override works offline.
 
 The page reads only the selected view, following adoption pages until it
-finds the repository. It keeps a failed refresh’s data marked stale only
+finds the repository. Adoption refreshes on demand with Show report.
+The page keeps a failed refresh’s data marked stale only
 for the same selection and ignores superseded replies. A server without
 these reads shows the report as unavailable.
