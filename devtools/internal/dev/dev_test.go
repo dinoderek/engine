@@ -14,7 +14,7 @@ import (
 )
 
 // fakeTool returns a Tool rooted in a temp dir holding go.mod, whose commands
-// go to run and whose output is captured.
+// go to run and whose output is captured. It finds no engine.
 func fakeTool(t *testing.T, run func(name string, args []string) (string, error)) (Tool, *bytes.Buffer, *bytes.Buffer) {
 	t.Helper()
 	root := t.TempDir()
@@ -28,10 +28,15 @@ func fakeTool(t *testing.T, run func(name string, args []string) (string, error)
 			}
 			return run(name, args)
 		},
-		Attach:   func(string, string, ...string) int { return 0 },
-		LookPath: func(name string) (string, error) { return "/bin/" + name, nil },
-		Fetch:    func(string) ([]byte, error) { return nil, errors.New("offline") },
-		Stdout:   &stdout, Stderr: &stderr,
+		Attach: func(string, string, ...string) int { return 0 },
+		LookPath: func(name string) (string, error) {
+			if name == "engine" { // never the installed one: fakeEngine provides one
+				return "", errors.New("not found")
+			}
+			return "/bin/" + name, nil
+		},
+		Fetch:  func(string) ([]byte, error) { return nil, errors.New("offline") },
+		Stdout: &stdout, Stderr: &stderr,
 	}
 	return tool, &stdout, &stderr
 }

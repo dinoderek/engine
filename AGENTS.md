@@ -50,7 +50,7 @@
 | phases, roles, states or protocol principles | `docs/execution-protocol.md` |
 | dispatch, recovery, merges, the merge queue or host ops | `docs/coordinator.md` |
 | the `[recovery]` policy or loop, its classes, incidents or budgets, or `engine recovery status` | `docs/recovery-policy.md`; a class: `docs/recovery-classes.md` (cleanup: `docs/recovery-cleanup.md`; death: `docs/recovery-deaths.md`); decision points, legacy: `docs/recovery-inventory.md`; a diagnosis: `docs/recovery-diagnosis.md` |
-| gate timings or `./dev timings` | `docs/gate-timings.md` |
+| `./dev test`'s gate records, drift flags or CPU budget | `docs/gate-timings.md` |
 | lane or package selection (`./dev test for --diff`), incremental coverage, the `unit` lane's base or `DEV_UNIT_BASE` | `docs/change-gates.md` |
 | the gate record, `engine.toml`, a report reader, `engine gate check`, or how gate runs are stored, judged and read | `docs/gate-records.md` |
 | review records or `engine review` | `docs/review-records.md`; metrics, exports: `docs/review-metrics.md` |
@@ -109,6 +109,6 @@ Build a task with the `build` skill, by default **hands-off**.
   Full `./dev test`; GitHub Actions publishes the required `gates` check.
 - **PR body:** `.github/pull_request_template.md`.
 - **Merge:** squash.
-- **Drift:** root-cause each `./dev timings drift` flag in the PR body.
+- **Drift:** root-cause each `gate run` drift flag in the PR body.
 - **CI failure:** read the run's `test-ai-results-*` artifacts.
 - **Attribution:** commits and reviews name the actual harness and model.
