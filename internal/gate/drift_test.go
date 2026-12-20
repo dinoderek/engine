@@ -136,6 +136,20 @@ func TestMeasures(t *testing.T) {
 	}
 }
 
+// A measured run's own seconds are its run measurement; counting only some
+// lanes takes the longest of them instead.
+func TestMeasuresOfAMeasuredRun(t *testing.T) {
+	t.Parallel()
+	rec := Record{Run: Run{Seconds: 12, Result: Pass},
+		Lanes: []Lane{{Name: "a", Seconds: 8, Result: Pass}, {Name: "b", Seconds: 5, Result: Pass}, {Name: "c", Seconds: 4, Result: Pass}}}
+	if got := Measures(rec, Defaults())[key(runKey)]; got != 12 {
+		t.Errorf("every lane: run %v, want 12", got)
+	}
+	if got := Measures(rec, Rules{Lanes: []string{"b", "c"}}.Limits())[key(runKey)]; got != 5 {
+		t.Errorf("lanes b and c: run %v, want 5", got)
+	}
+}
+
 func TestJudge(t *testing.T) {
 	t.Parallel()
 	rec := Record{Run: judgedRun(), Lanes: []Lane{{Name: "unit", Seconds: 300, Result: Pass}}}

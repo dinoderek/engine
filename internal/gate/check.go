@@ -49,11 +49,19 @@ func notNegative(field string, v float64) problem {
 	return problem{}
 }
 
+// seconds refuses a duration that is negative or over MaxSeconds.
+func seconds(v float64) problem {
+	if v > MaxSeconds {
+		return problem{"seconds", fmt.Sprintf("over %d", MaxSeconds)}
+	}
+	return notNegative("seconds", v)
+}
+
 func result(v string) problem { return oneOf("result", v, Pass, Fail, Skip) }
 
 func (r Run) check() problem {
 	ps := []problem{required("run", r.Run), required("repo", r.Repo), required("host", r.Host), required("writer", r.Writer), result(r.Result),
-		notNegative("seconds", r.Seconds), notNegative("cpus", float64(r.CPUs)), notNegative("load1", r.Load1)}
+		seconds(r.Seconds), notNegative("cpus", float64(r.CPUs)), notNegative("load1", r.Load1)}
 	if r.Started.IsZero() {
 		ps = append(ps, problem{"started", "missing"})
 	}
@@ -92,18 +100,18 @@ func (r Rules) Problem() (key, why string) {
 }
 
 func (l Lane) check() problem {
-	return first(required("name", l.Name), notNegative("seconds", l.Seconds), result(l.Result),
+	return first(required("name", l.Name), seconds(l.Seconds), result(l.Result),
 		oneOf("level", l.Level, LevelLane, LevelTests, LevelCoverage))
 }
 
 func (p Package) check() problem {
-	return first(required("lane", p.Lane), required("name", p.Name), notNegative("seconds", p.Seconds), result(p.Result))
+	return first(required("lane", p.Lane), required("name", p.Name), seconds(p.Seconds), result(p.Result))
 }
 
 func (p Package) key() string { return KindPackage + "\x00" + p.Lane + "\x00" + p.Name }
 
 func (t Test) check() problem {
-	return first(required("lane", t.Lane), required("name", t.Name), notNegative("seconds", t.Seconds), result(t.Result))
+	return first(required("lane", t.Lane), required("name", t.Name), seconds(t.Seconds), result(t.Result))
 }
 
 func (t Test) key() string { return KindTest + "\x00" + t.Lane + "\x00" + t.Name }

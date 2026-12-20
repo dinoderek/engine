@@ -134,6 +134,9 @@ func TestDecodeNamesTheLineAndField(t *testing.T) {
 		{"named total", replace(6, `"name":""`, `"name":"x"`), 6, "name", "a total has no name"},
 		{"unnamed package", replace(7, `"name":"internal/cli"`, `"name":""`), 7, "name", "missing"},
 		{"covered over total", replace(7, `"covered":812`, `"covered":961`), 7, "covered", "961 is more than the total 960"},
+		{"lane over the bound", replace(2, `"seconds":0.4`, `"seconds":604801`), 2, "seconds", "over 604800"},
+		{"run shorter than a lane", replace(1, `"seconds":84.2`, `"seconds":80`), 1, "seconds", `80, shorter than lane "unit"'s 80.1`},
+		{"pass hiding a failed lane", replace(1, `"result":"fail"`, `"result":"pass"`), 1, "result", `pass, but lane "unit" failed`},
 	}
 	data, err := Encode(sample())
 	if err != nil {
@@ -156,6 +159,17 @@ func TestDecodeNamesTheLineAndField(t *testing.T) {
 				t.Errorf("message %q", err)
 			}
 		})
+	}
+}
+
+// A run longer than its lanes, failing though each lane passed, is valid:
+// its own seconds and result are the whole run's.
+func TestDecodeKeepsAnOuterFailureAndWallTime(t *testing.T) {
+	t.Parallel()
+	r := sample()
+	r.Lanes[1].Result, r.Packages[0].Result, r.Run.Seconds = Pass, Pass, 120
+	if err := Validate(r); err != nil {
+		t.Errorf("a failed run of passing lanes, longer than them: %v", err)
 	}
 }
 

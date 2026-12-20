@@ -197,11 +197,42 @@ func TestBuildKeepsTheLastLineOfALaneRunAgain(t *testing.T) {
 	}
 }
 
+// A mixed gate, lanes a and b in parallel then c alone, takes its
+// measured wall time when the summary states it, else its longest lane's;
+// its own FAIL fails it though every lane passed.
+func TestBuildTakesTheRunsElapsedTimeAndResult(t *testing.T) {
+	t.Parallel()
+	lanes := "Run started: 2026-12-19T20:15:00Z\n\n- PASS a (8.0s)\n- PASS b (5.0s)\n- PASS c (4.0s)\n"
+	for name, c := range map[string]struct {
+		extra   string
+		seconds float64
+		result  string
+	}{
+		"measured": {"Run elapsed: 12.0s\nRun result: PASS\n", 12, gate.Pass},
+		"legacy":   {"", 8, gate.Pass},
+		"outer":    {"Run elapsed: 12.0s\nRun result: FAIL\n", 12, gate.Fail},
+	} {
+		got, err := Build(worktree(t, map[string]string{".test-ai-results/summary.md": lanes + c.extra}), facts())
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if run := got.Record.Run; run.Seconds != c.seconds || run.Result != c.result || run.Lanes != "a,b,c" {
+			t.Errorf("%s: run %+v, want %vs %s", name, run, c.seconds, c.result)
+		}
+		for _, l := range got.Record.Lanes {
+			if l.Result != gate.Pass {
+				t.Errorf("%s: lane %+v", name, l)
+			}
+		}
+	}
+}
+
 func TestBuildNeedsASummary(t *testing.T) {
 	t.Parallel()
 	for name, files := range map[string]map[string]string{
 		"none":        {},
 		"unparseable": {".test-ai-results/summary.md": "# Quality gate results\n"},
+		"impossible":  {".test-ai-results/summary.md": summaryText + "Run elapsed: 61.4s\n"},
 	} {
 		if _, err := Build(worktree(t, files), facts()); err == nil || !strings.Contains(err.Error(), ".test-ai-results/summary.md") {
 			t.Errorf("%s: err %v", name, err)

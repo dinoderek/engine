@@ -162,7 +162,8 @@ func (d *decoder) lane(n int, line []byte) error {
 }
 
 // cross checks what spans rows: each row names a lane row, each lane's
-// level matches its rows, and the run's lane set names its lane rows.
+// level matches its rows, the run's lane set names its lane rows, and the
+// run lasts as long as each lane and fails when one does.
 func (d *decoder) cross() error {
 	tests, cov := map[string]int{}, map[string]int{}
 	refs := []struct {
@@ -191,6 +192,20 @@ func (d *decoder) cross() error {
 	}
 	if want := LaneSet(names); d.rec.Run.Lanes != want {
 		return &Error{Line: 1, Field: "lanes", Problem: fmt.Sprintf("%q, but the lane rows are %q", d.rec.Run.Lanes, want)}
+	}
+	return d.outcome()
+}
+
+// outcome refuses a run shorter than one of its lanes, or passing with a
+// failed lane.
+func (d *decoder) outcome() error {
+	for _, l := range d.rec.Lanes {
+		switch {
+		case l.Seconds > d.rec.Run.Seconds:
+			return &Error{Line: 1, Field: "seconds", Problem: fmt.Sprintf("%g, shorter than lane %q's %g", d.rec.Run.Seconds, l.Name, l.Seconds)}
+		case l.Result == Fail && d.rec.Run.Result == Pass:
+			return &Error{Line: 1, Field: "result", Problem: fmt.Sprintf("pass, but lane %q failed", l.Name)}
+		}
 	}
 	return nil
 }
