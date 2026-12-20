@@ -81,7 +81,8 @@ are copied into the run row, and judge that run ("Load and drift").
 A package or test seen twice is one row, its seconds added and its result
 the worst. Go import paths and file names lose the module path
 `go.mod` declares; an lcov source path under the repo root becomes relative
-to it. A malformed report gives no rows, and the run row says where.
+to it. Negative V8 branch counts count as uncovered. A malformed report gives
+no rows, and the run row says where.
 
 ## Levels
 

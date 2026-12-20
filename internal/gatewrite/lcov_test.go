@@ -64,16 +64,18 @@ func TestReadLCOVMergesFiles(t *testing.T) {
 	}
 }
 
-// A record without its counts is counted from the lines it lists.
-func TestReadLCOVCountsListedLinesWithoutCounts(t *testing.T) {
+// A record without totals is counted from the lines and branches it lists.
+func TestReadLCOVCountsListedCoverageWithoutTotals(t *testing.T) {
 	t.Parallel()
-	got, err := readLCOV(strings.NewReader("SF:./a.js\nDA:1,0\nDA:2,5,abc\nBRDA:2,0,0,-\nend_of_record\n"), "unit", trimmer(""))
+	report := "SF:./a.js\nDA:1,0\nDA:2,5,abc\n" +
+		"BRDA:2,0,0,-\nBRDA:2,0,1,-9\nBRDA:2,0,2,0\nBRDA:2,0,3,2\nend_of_record\n"
+	got, err := readLCOV(strings.NewReader(report), "unit", trimmer(""))
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := rows{coverage: []gate.Coverage{
 		cov(gate.UnitLines, gate.ScopeTotal, "", 1, 2), cov(gate.UnitLines, gate.ScopePackage, ".", 1, 2), cov(gate.UnitLines, gate.ScopeFile, "a.js", 1, 2),
-		cov(gate.UnitBranches, gate.ScopeTotal, "", 0, 1), cov(gate.UnitBranches, gate.ScopePackage, ".", 0, 1), cov(gate.UnitBranches, gate.ScopeFile, "a.js", 0, 1),
+		cov(gate.UnitBranches, gate.ScopeTotal, "", 1, 4), cov(gate.UnitBranches, gate.ScopePackage, ".", 1, 4), cov(gate.UnitBranches, gate.ScopeFile, "a.js", 1, 4),
 	}}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("rows\n%+v\nwant\n%+v", got, want)
@@ -92,6 +94,7 @@ func TestReadLCOVRefuses(t *testing.T) {
 		"bad DA":           {"SF:a.js\nDA:1\nend_of_record\n", "line 2: DA is not <line>,<count>"},
 		"negative DA":      {"SF:a.js\nDA:1,-1\nend_of_record\n", "line 2: DA is not <line>,<count>"},
 		"bad BRDA":         {"SF:a.js\nBRDA:1,0,0\nend_of_record\n", "line 2: BRDA is not <line>,<block>,<branch>,<taken>"},
+		"bad BRDA count":   {"SF:a.js\nBRDA:1,0,0,-9x\nend_of_record\n", "line 2: BRDA is not <line>,<block>,<branch>,<taken>"},
 		"bad count":        {"SF:a.js\nLF:many\nend_of_record\n", "line 2: LF is not a count"},
 		"more hit":         {"SF:a.js\nLF:1\nLH:2\nend_of_record\n", "line 4: the record of a.js hits more lines than it found: LH 2, LF 1"},
 		"more branch hits": {"SF:a.js\nBRF:1\nBRH:2\nend_of_record\n", "line 4: the record of a.js hits more branches than it found: BRH 2, BRF 1"},
