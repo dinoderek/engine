@@ -107,6 +107,14 @@ func Ready(client Client, r hostops.ReadyRequest) (hostops.Readiness, error) {
 // RunReady probes the repo on the host afresh, prints the report to out, and
 // reports whether every check passed.
 func RunReady(client Client, repo string, out io.Writer) (bool, error) {
+	switch c := client.(type) {
+	case Local:
+		c.Deps.Progress = out
+		client = c
+	case SSH:
+		c.progress = out
+		client = c
+	}
 	r, err := Ready(client, hostops.ReadyRequest{Repo: repo, Fresh: true})
 	if err != nil {
 		return false, err

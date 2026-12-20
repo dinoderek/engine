@@ -1,6 +1,7 @@
 package codex
 
 import (
+	"crypto/sha256"
 	"fmt"
 	"strings"
 
@@ -13,8 +14,9 @@ import (
 // engine's daemon. Codex's own plugin commands are the only thing that
 // touches either.
 type pluginHome struct {
-	name string                   // how the home reads in a report
-	cmd  func(args string) string // a codex command in this home
+	profile string
+	name    string                   // how the home reads in a report
+	cmd     func(args string) string // a codex command in this home
 	// home is the home as a shell word, where setup keeps the versions an
 	// add removes (retain.go): engine's own and the key homes, never the
 	// operator's, which setup changes only through Codex's commands.
@@ -22,17 +24,17 @@ type pluginHome struct {
 }
 
 func (r *setupRun) engineHomeForPlugin() pluginHome {
-	return pluginHome{name: "engine's Codex home", cmd: r.inEngine, home: hosts.ShellWord(r.engineHome())}
+	return pluginHome{profile: "engine", name: "engine's Codex home", cmd: r.inEngine, home: hosts.ShellWord(r.engineHome())}
 }
 
 func (r *setupRun) operatorHomeForPlugin() pluginHome {
-	return pluginHome{name: "the operator's Codex home", cmd: r.run}
+	return pluginHome{profile: "operator", name: "the operator's Codex home", cmd: r.run}
 }
 
 // plugin is the version of engine's plugin in the home, and whether it is
 // installed and enabled.
 func (r *setupRun) plugin(h pluginHome) (string, bool, error) {
-	res, err := r.t.Sh(h.cmd("plugin list --json"), "")
+	res, err := r.t.Run(pluginCommand("plugin list", h.profile, h.cmd("plugin list --json")))
 	if err != nil {
 		return "", false, err
 	}
@@ -44,7 +46,8 @@ func (r *setupRun) plugin(h pluginHome) (string, bool, error) {
 // on it runs in, made private to the account first when it is missing.
 func (r *setupRun) keyHomeForPlugin(name string) pluginHome {
 	home := hosts.ShellWord(r.home + "/" + KeysDir + "/" + name)
-	return pluginHome{name: "api key " + name + "'s Codex home", home: home, cmd: func(args string) string {
+	digest := sha256.Sum256([]byte(name))
+	return pluginHome{profile: fmt.Sprintf("key-%x", digest[:8]), name: "api key " + name + "'s Codex home", home: home, cmd: func(args string) string {
 		return "umask 077 && mkdir -p " + home + " && CODEX_HOME=" + home + " " + r.word + " " + args
 	}}
 }
@@ -121,8 +124,13 @@ func (r *setupRun) installPlugin(h pluginHome) (harness.Outcome, error) {
 // checks the version they leave, which it returns.
 func (r *setupRun) addPlugin(h pluginHome, have string) (harness.Outcome, string, error) {
 	// Adding the marketplace again is harmless, so no check for it comes first.
-	for _, args := range []string{"plugin marketplace add " + harness.PluginRepo, "plugin marketplace upgrade engine", "plugin add " + harness.PluginID} {
-		res, err := r.t.Sh(h.cmd(args), "")
+	for _, op := range []struct{ label, args string }{
+		{"marketplace add", "plugin marketplace add " + harness.PluginRepo},
+		{"marketplace upgrade", "plugin marketplace upgrade engine"},
+		{"plugin add", "plugin add " + harness.PluginID},
+	} {
+		args := op.args
+		res, err := r.t.Run(pluginCommand(op.label, h.profile, h.cmd(args)))
 		if err != nil {
 			return harness.Outcome{}, "", err
 		}
@@ -140,6 +148,10 @@ func (r *setupRun) addPlugin(h pluginHome, have string) (harness.Outcome, string
 		return harness.Open(fmt.Sprintf("the marketplace gives Codex plugin %s in %s, older than this host's %s; merge the plugin change first", after, h.name, r.t.Plugin()), r.t.Rerun()), "", nil
 	}
 	return harness.Changed(fmt.Sprintf("%s, was %s", after, harness.OrNone(have))), after, nil
+}
+
+func pluginCommand(operation, profile, line string) harness.SetupCommand {
+	return harness.SetupCommand{Operation: Name + " " + operation, Profile: profile, Line: line, Limit: harness.MarketplaceLimit}
 }
 
 // shOpen is a shell command in the home that failed: an error, or an open

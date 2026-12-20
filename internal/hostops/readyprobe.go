@@ -1,6 +1,8 @@
 package hostops
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -35,10 +37,11 @@ const (
 // readyProbe is one probe: the repo's clone and how to reach it, the head
 // to check out, and the readiness directory.
 type readyProbe struct {
-	repos session.Repos
-	clone session.Clone
-	head  string
-	dir   string
+	repos  session.Repos
+	clone  session.Clone
+	head   string
+	dir    string
+	timing session.Timing
 }
 
 // probeReady checks the head out in a scratch worktree of the clone and runs,
@@ -56,7 +59,7 @@ func probeReady(d Deps, host hosts.Host, p readyProbe) (checks []ReadyCheck, noD
 		return nil, false, err
 	}
 	// A failed removal is retried by the next probe's AddScratch.
-	defer func() { _ = p.repos.RemoveScratch(p.clone, wt) }()
+	defer cleanupReadyScratch(d, p, wt)
 	for _, f := range []string{readyStarted, readyGHOut, readyGHExit, usageOut, doctorOut, doctorExit, doctorAbsent} {
 		if err := os.Remove(filepath.Join(p.dir, f)); err != nil && !os.IsNotExist(err) {
 			return nil, false, err
@@ -66,19 +69,91 @@ func probeReady(d Deps, host hosts.Host, p readyProbe) (checks []ReadyCheck, noD
 	if err := closeWindows(d, name); err != nil {
 		return nil, false, err
 	}
-	opened, err := d.Tmux.Open(session.Window{Name: name, Dir: wt, Command: "exec /bin/sh -c " + hosts.ShellWord(readyScript(p.dir, wt, path))})
+	return runReadyWindow(d, p, wt, path)
+}
+
+func cleanupReadyScratch(d Deps, p readyProbe, wt string) {
+	ctx, stop := context.WithTimeout(context.WithoutCancel(d.Context), 15*time.Second)
+	defer stop()
+	d.Context = ctx
+	p.repos.Context, p.repos.Run = ctx, readyGit(d, p.timing)
+	_ = p.repos.RemoveScratch(p.clone, wt)
+}
+
+func runReadyWindow(d Deps, p readyProbe, wt string, path []string) ([]ReadyCheck, bool, error) {
+	progress := readyProgress{p: p, gh: p.timing.Begin(GHCheck, "")}
+	opened, err := d.Tmux.Open(session.Window{Name: readyWindow(p.clone.Repo), Dir: wt, Command: "exec /bin/sh -c " + hosts.ShellWord(readyScript(p.dir, wt, path))})
 	if err != nil {
+		progress.gh("", err)
 		return nil, false, fmt.Errorf("open the readiness probe's window: %w", err)
 	}
-	gone, err := waitExited(d, opened.ID, ReadyTimeout)
+	gone, err := pollExited(d, opened.ID, ReadyTimeout, progress.observe)
 	if !gone {
 		_ = d.Tmux.Kill(opened.ID)
 	}
 	if err != nil {
-		return nil, false, err
+		operation := progress.finish(err)
+		return nil, false, session.TimedError(operation, err)
 	}
-	checks, noDoctor = readReady(p.dir)
+	progress.finish(nil)
+	checks, noDoctor := readReady(p.dir)
 	return checks, noDoctor, nil
+}
+
+// readyProgress observes the probe's files while the tmux window runs.
+// A usage file appears before dev is asked which verbs it supports.
+type readyProgress struct {
+	p          readyProbe
+	gh, doctor func(string, error)
+}
+
+func (r *readyProgress) observe() {
+	if r.gh != nil && r.exists(readyGHExit) {
+		r.gh(session.ExitOutcome(readyExit(r.p.dir, readyGHOut, readyGHExit)), nil)
+		r.gh = nil
+	}
+	if r.doctor == nil && (r.exists(usageOut) || r.exists(doctorOut)) {
+		r.doctor = r.p.timing.Begin(DoctorCheck, "")
+	}
+}
+
+func (r *readyProgress) exists(file string) bool {
+	_, err := os.Stat(filepath.Join(r.p.dir, file))
+	return err == nil
+}
+
+func (r *readyProgress) finish(err error) string {
+	r.observe()
+	switch {
+	case r.doctor != nil:
+		switch {
+		case err != nil:
+			r.doctor("", err)
+		case r.exists(doctorAbsent):
+			r.doctor("skipped", nil)
+		default:
+			r.doctor(session.ExitOutcome(readyExit(r.p.dir, doctorOut, doctorExit)), missingExit(r.p.dir, doctorExit))
+		}
+		return DoctorCheck
+	case r.gh != nil:
+		r.gh("failed", errors.Join(err, missingExit(r.p.dir, readyGHExit)))
+	}
+	return GHCheck
+}
+
+func missingExit(dir, exit string) error {
+	if _, err := os.Stat(filepath.Join(dir, exit)); errors.Is(err, os.ErrNotExist) {
+		return context.DeadlineExceeded
+	}
+	return nil
+}
+
+func readyExit(dir, out, exit string) int {
+	ok, _ := readStep(filepath.Join(dir, out), filepath.Join(dir, exit), "", ReadyTimeout)
+	if ok {
+		return 0
+	}
+	return 1
 }
 
 // readyWindow is the tmux window of a repo's probe. A GitHub owner never

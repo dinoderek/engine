@@ -5,6 +5,7 @@
 package start
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"strings"
@@ -22,7 +23,9 @@ import (
 // and the clock. Tests replace each one.
 type Deps struct {
 	// Run runs git and gh for engine's clone and the worktree.
-	Run session.RunFunc
+	Run       session.RunFunc
+	RunWithin func(context.Context, time.Duration) session.RunFunc
+	Context   context.Context
 	// Probe reads a repo's own `dev` usage under a deadline; nil uses Run.
 	Probe session.RunFunc
 	Tmux  *session.Tmux
@@ -57,7 +60,7 @@ func (d Deps) HostClient(host hosts.Host, remoteHost bool) remote.Client {
 		return remote.SSH{Name: host.Name, Address: host.Address, Exec: run}
 	}
 	return remote.Local{Deps: hostops.Deps{
-		Run: d.Run, Probe: d.Probe, Exec: d.Exec, Tmux: d.Tmux, Home: d.Home, Getenv: d.Getenv, Now: d.Now, BaseURL: d.BaseURL, Sleep: d.Sleep,
+		Run: d.Run, RunWithin: d.RunWithin, Context: d.Context, Probe: d.Probe, Exec: d.Exec, Tmux: d.Tmux, Home: d.Home, Getenv: d.Getenv, Now: d.Now, BaseURL: d.BaseURL, Sleep: d.Sleep,
 		JoinRemote: true,
 		Harnesses:  registry.New(harness.Env{Exec: d.Exec, Home: d.Home, Getenv: d.Getenv, Now: d.Now}),
 	}}

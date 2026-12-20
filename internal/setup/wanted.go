@@ -43,15 +43,23 @@ func (r *runner) resolveWanted() (wanted, error) {
 	case info.Dirty():
 		return wanted{}, refuse("this engine was built from a modified working tree; build it from a pushed commit")
 	}
+	timing := r.t.timing
+	timing.Repo = EngineRepo
+	finish := timing.Begin("confirm upgrade commit", "")
 	out, err := r.d.GH("", nil, "gh", "api", "repos/"+EngineRepo+"/commits/"+commit, "--jq", ".sha")
 	switch {
 	case err != nil:
-		return wanted{}, refuse("could not confirm commit %s is on GitHub (%s): %v", commit, EngineRepo, err)
+		finish("", err)
+		return wanted{}, refuse("could not confirm commit %s is on GitHub (%s): %w", commit, EngineRepo, session.TimedError("confirm upgrade commit", err))
 	case !strings.HasPrefix(strings.TrimSpace(out), commit):
+		finish("failed", nil)
 		return wanted{}, refuse("commit %s is not on GitHub (%s); push it, or build this engine from a pushed commit", commit, EngineRepo)
 	}
+	finish("ok", nil)
+	finish = timing.Begin("read pinned toolchain", "")
 	w := wanted{commit: commit}
 	w.toolchain, w.toolchainErr = ReadToolchain(r.d.GH, strings.TrimSpace(out))
+	finish("ok", w.toolchainErr)
 	if w.files, err = r.configFiles(); err != nil {
 		return wanted{}, err
 	}
@@ -72,7 +80,7 @@ func (r *runner) callerPlugin() (string, error) {
 	if r.d.Harnesses == nil {
 		return "", nil
 	}
-	local := target{name: "this host", exec: r.d.Exec}
+	local := target{name: "this host", exec: r.d.Exec, ctx: r.d.Context}
 	for _, name := range r.d.Harnesses.Names() {
 		a, _ := r.d.Harnesses.Get(name)
 		version, found, err := a.Setup().Plugin(local)
@@ -161,7 +169,7 @@ func ReadToolchain(gh session.RunFunc, commit string) (string, error) {
 	out, err := gh("", nil, "gh", "api", "-H", "Accept: application/vnd.github.raw",
 		"repos/"+EngineRepo+"/contents/go.mod?ref="+commit)
 	if err != nil {
-		return "", fmt.Errorf("could not read go.mod at %s (%s): %w", commit[:shortRev], EngineRepo, err)
+		return "", fmt.Errorf("could not read go.mod at %s (%s): %w", commit[:shortRev], EngineRepo, session.TimedError("read pinned toolchain", err))
 	}
 	m := toolchainLine.FindStringSubmatch(out)
 	switch {

@@ -91,7 +91,8 @@ func (r *runner) watcher() (harness.Outcome, error) {
 // host that does not answer, or a config.toml there that does not parse, is
 // the error.
 func (r *runner) serverTelegram(server hosts.Host) (chat int64, token, why string, err error) {
-	sh := NewShell(server.Name, server.Address, r.d.Exec)
+	sh := NewShell(server.Name, server.Address, r.d.Exec).Timed(r.d.Context, r.t.timing, "read watcher config")
+	sh.t.timing.Host = server.Name
 	config, err := sh.Sh(`cat "$HOME/.config/engine/config.toml"`, "")
 	if err != nil {
 		return 0, "", "", err

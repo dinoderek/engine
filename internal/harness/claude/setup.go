@@ -48,8 +48,11 @@ func (setup) CheckFailed(t harness.Target) (string, string) {
 
 // PluginUpdate refreshes engine's marketplace, then updates the user's copy
 // of the plugin from it.
-func (setup) PluginUpdate(hosts.Host, string) ([]string, error) {
-	return []string{"claude plugin marketplace update engine", "claude plugin update " + harness.PluginID + " --scope user"}, nil
+func (setup) PluginUpdate(hosts.Host, string) ([]harness.SetupCommand, error) {
+	return []harness.SetupCommand{
+		{Operation: Name + " marketplace update", Line: "claude plugin marketplace update engine", Limit: harness.MarketplaceLimit},
+		{Operation: Name + " plugin update", Line: "claude plugin update " + harness.PluginID + " --scope user", Limit: harness.MarketplaceLimit},
+	}, nil
 }
 
 // blocked is a step that needs claude, which the tools step did not find.

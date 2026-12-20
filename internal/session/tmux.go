@@ -5,6 +5,7 @@
 package session
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -80,7 +81,8 @@ func runCmd(cmd *exec.Cmd, name string, args []string) (string, error) {
 
 // Tmux drives one tmux server.
 type Tmux struct {
-	Run Runner
+	Run     Runner
+	Context context.Context
 	// Bin is the tmux binary.
 	Bin string
 	// Socket names a private server (`tmux -L`). Empty is the host's default

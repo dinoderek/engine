@@ -4,11 +4,17 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"os"
+	"os/signal"
 	"strings"
+	"syscall"
+	"time"
 
 	"github.com/dinoderek/engine/internal/harness"
 	"github.com/dinoderek/engine/internal/harness/registry"
+	"github.com/dinoderek/engine/internal/hostops"
 	"github.com/dinoderek/engine/internal/remote"
+	"github.com/dinoderek/engine/internal/session"
 	"github.com/dinoderek/engine/internal/setup"
 	"github.com/dinoderek/engine/internal/start"
 	"github.com/dinoderek/engine/internal/telegram"
@@ -49,24 +55,51 @@ func runSetup(args []string, env Env) int {
 		fmt.Fprintf(env.Err, "engine setup: %v\n%s", err, setupUsage)
 		return 2
 	}
-	exec := env.SSH
-	if exec == nil {
-		exec = remote.ExecCommand
-	}
-	d := setup.Deps{
-		Home: env.Home, Getenv: env.Getenv, Exec: exec, GH: env.Run, Info: env.Build,
-		Harnesses: registry.New(harness.Env{Exec: env.Local, Home: env.Home, Getenv: env.Getenv, Now: env.Now}),
-		Check: func(harness string, out io.Writer) (bool, error) {
-			return start.Check(startDeps(env), host, harness, out)
-		},
-		Ready: func(repo string, out io.Writer) (bool, error) {
-			return start.Ready(startDeps(env), host, repo, out)
-		},
-	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	d := setupDeps(ctx, env, host)
 	closed, err := setup.Run(host, d, env.Out)
 	if err != nil {
 		fmt.Fprintln(env.Err, "engine setup:", err)
 		return 1
 	}
 	return checkCode(closed)
+}
+
+func setupDeps(ctx context.Context, env Env, host string) setup.Deps {
+	return setup.Deps{
+		Home: env.Home, Getenv: env.Getenv, Exec: env.SSH, GH: boundedRun(env, ctx, 45*time.Second), Info: env.Build, Context: ctx, Now: env.Now,
+		Harnesses: registry.New(harness.Env{Exec: env.Local, Home: env.Home, Getenv: env.Getenv, Now: env.Now}),
+		Check: func(harness string, out io.Writer) (bool, error) {
+			check, cancel := context.WithTimeout(ctx, 6*time.Minute)
+			defer cancel()
+			return start.Check(setupProbeDeps(check, env, 6*time.Minute), host, harness, out)
+		},
+		Ready: func(repo string, out io.Writer) (bool, error) {
+			return start.Ready(setupProbeDeps(ctx, env, hostops.ReadyCallLimit+time.Minute), host, repo, out)
+		},
+	}
+}
+
+func setupProbeDeps(ctx context.Context, env Env, limit time.Duration) start.Deps {
+	d := startDeps(env)
+	d.Context, d.RunWithin = ctx, env.RunWithin
+	d.SSH = remote.CommandWithin(ctx, limit, env.SSH)
+	if env.RunWithin != nil {
+		d.Exec = session.ExecContext(context.WithoutCancel(ctx), 15*time.Second)
+		d.Tmux = boundedTmux(env, ctx)
+	}
+	return d
+}
+
+// Bound tmux commands separately so probe cleanup can still reach the window
+// after the probe context ends.
+func boundedTmux(env Env, ctx context.Context) *session.Tmux {
+	if env.Tmux == nil {
+		return nil
+	}
+	t := *env.Tmux
+	t.Run = session.ExecContextIn(context.WithoutCancel(ctx), 10*time.Second, env.Home)
+	t.Context = ctx
+	return &t
 }

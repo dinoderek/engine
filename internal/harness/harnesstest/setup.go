@@ -38,6 +38,8 @@ func (t *Target) Sh(command, stdin string) (harness.Result, error) {
 	return t.Shell(command, stdin)
 }
 
+func (t *Target) Run(op harness.SetupCommand) (harness.Result, error) { return t.Sh(op.Line, "") }
+
 // OnHost is command over ssh, quoted as setup quotes it, for another host.
 func (t *Target) OnHost(command string, tty bool) string {
 	if !t.Remote() {

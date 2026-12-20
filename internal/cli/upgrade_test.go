@@ -2,7 +2,9 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -97,6 +99,66 @@ func TestUpgradeDryRunCommandLine(t *testing.T) {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("output lacks %q:\n%s", want, out)
 		}
+	}
+}
+
+func TestUpgradeDryRunReportsSSHTimeoutSeparatelyFromFailedConnection(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, outcome, diagnostic string
+		code                      int
+		err                       error
+	}{
+		{"connection failure", "failed", "unreachable over ssh", 255, nil},
+		{"command deadline", "timeout", "check server unit timed out", -1, context.DeadlineExceeded},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			env, out, stderr, _ := upgradeEnv(t, []control.Item{})
+			config := filepath.Join(env.Home, ".config", "engine")
+			remoteHost := strings.Replace(strings.Replace(upgradeHosts, "[host.mac]", "[host.box]", 1), "[host.mac.services]", "[host.box.services]", 1)
+			localHost := setupHosts[strings.Index(setupHosts, "[host.mac]"):]
+			if err := os.WriteFile(filepath.Join(config, "hosts.toml"), []byte(remoteHost+"\n"+localHost), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(config, "config.toml"), []byte("[server]\nhost = \"box\"\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			env.SSH = func(_ io.Reader, _, stderr io.Writer, program string, args ...string) (int, error) {
+				if program != "ssh" || !strings.Contains(strings.Join(args, " "), "ConnectTimeout=10") ||
+					!strings.Contains(out.String(), `begin "check server unit" host="box"`) {
+					t.Fatalf("bad SSH invocation or missing start: %s %q\n%s", program, args, out)
+				}
+				if tc.err == nil {
+					fmt.Fprint(stderr, "ssh: No route to host")
+				}
+				return tc.code, tc.err
+			}
+			got := Run([]string{"upgrade", "--dry-run"}, env)
+			if got != 1 || !strings.Contains(stderr.String(), tc.diagnostic) ||
+				!strings.Contains(out.String(), `end "check server unit" host="box" elapsed=0s outcome=`+tc.outcome) {
+				t.Fatalf("exit %d, out %s, err %s", got, out, stderr)
+			}
+		})
+	}
+}
+
+func TestUpgradeDryRunTimesTheMainLookup(t *testing.T) {
+	t.Parallel()
+	env, out, stderr, _ := upgradeEnv(t, []control.Item{})
+	now := env.Now()
+	env.Now = func() time.Time { return now }
+	env.Run = func(_ string, _ []string, _ string, _ ...string) (string, error) {
+		if !strings.Contains(out.String(), `begin "read main commit" host="mac" repo="dinoderek/engine"`) {
+			t.Fatal("no progress before GitHub lookup")
+		}
+		now = now.Add(2 * time.Second)
+		return "", errors.Join(context.DeadlineExceeded, errors.New("private environment value"))
+	}
+	got := Run([]string{"upgrade", "--dry-run"}, env)
+	if got != 1 || !strings.Contains(out.String(), `end "read main commit" host="mac" repo="dinoderek/engine" elapsed=2s outcome=timeout`) ||
+		strings.Contains(out.String()+stderr.String(), "private environment value") {
+		t.Fatalf("exit %d, out %s, err %s", got, out, stderr)
 	}
 }
 

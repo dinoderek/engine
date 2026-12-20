@@ -85,21 +85,43 @@ func ghStep(gh, out, exit string) string {
 // waitExited polls, looking before it first sleeps, until the window with id
 // has exited or is gone, or timeout. It reports whether the window is gone.
 func waitExited(d Deps, id string, timeout time.Duration) (bool, error) {
-	sleep := d.Sleep
-	if sleep == nil {
-		sleep = time.Sleep
-	}
+	return pollExited(d, id, timeout, func() {})
+}
+
+func pollExited(d Deps, id string, timeout time.Duration, observe func()) (bool, error) {
 	for waited := time.Duration(0); ; waited += ghProbePoll {
 		windows, err := d.Tmux.Windows()
 		if err != nil {
 			return false, err
 		}
+		observe()
 		w, listed := find(windows, id)
 		if !listed || w.Dead || waited >= timeout {
 			return !listed, nil
 		}
-		sleep(ghProbePoll)
+		if err := d.pause(ghProbePoll); err != nil {
+			return false, err
+		}
 	}
+}
+
+func (d Deps) pause(delay time.Duration) error {
+	if d.Sleep != nil {
+		d.Sleep(delay)
+	} else if d.Context == nil {
+		time.Sleep(delay)
+	} else {
+		timer := time.NewTimer(delay)
+		defer timer.Stop()
+		select {
+		case <-d.Context.Done():
+		case <-timer.C:
+		}
+	}
+	if d.Context == nil {
+		return nil
+	}
+	return d.Context.Err()
 }
 
 // readGHProbe reads the probe's files. No exit code means gh did not finish.

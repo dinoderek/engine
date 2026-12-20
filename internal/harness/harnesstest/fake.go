@@ -281,8 +281,12 @@ func (s fakeSetup) Steps(t harness.Target) []harness.Step {
 
 func (s fakeSetup) CheckFailed(harness.Target) (string, string) { return s.f.Failed[0], s.f.Failed[1] }
 
-func (s fakeSetup) PluginUpdate(hosts.Host, string) ([]string, error) {
-	return s.f.PluginUpdate, s.f.PluginUpdateErr
+func (s fakeSetup) PluginUpdate(hosts.Host, string) ([]harness.SetupCommand, error) {
+	var ops []harness.SetupCommand
+	for _, cmd := range s.f.PluginUpdate {
+		ops = append(ops, harness.SetupCommand{Operation: cmd, Line: cmd, Limit: harness.MarketplaceLimit})
+	}
+	return ops, s.f.PluginUpdateErr
 }
 
 var _ harness.Adapter = (*Fake)(nil)

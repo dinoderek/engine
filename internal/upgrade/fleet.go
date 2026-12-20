@@ -4,9 +4,12 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"time"
 
 	"github.com/dinoderek/engine/internal/harness"
 	"github.com/dinoderek/engine/internal/hosts"
+	"github.com/dinoderek/engine/internal/remote"
+	"github.com/dinoderek/engine/internal/session"
 	"github.com/dinoderek/engine/internal/setup"
 	"github.com/dinoderek/engine/internal/version"
 )
@@ -22,11 +25,11 @@ import (
 // macOS and Linux the path then names a new inode, and a running process
 // keeps the one it was started from.
 func (f *fleet) install(out io.Writer) bool {
-	if !f.runOn(f.caller, setup.InstallCommand(f.toolchain, f.commit), "go install", out) {
+	if !f.runOn(f.caller, harness.SetupCommand{Line: setup.InstallCommand(f.toolchain, f.commit), Operation: "go install", Limit: setup.BuildLimit}, out) {
 		return false
 	}
 	check := `"$HOME/` + newBinary + `" version`
-	res, err := f.shell(f.caller).Sh(check, "")
+	res, err := f.shell(f.caller).Timed(f.d.Context, f.timing(f.caller.Name), "verify installed engine").Sh(check, "")
 	if err != nil || res.Code != 0 {
 		f.openf(out, check, "the installed engine does not run: %s", whyOf(res, err))
 		return false
@@ -64,8 +67,8 @@ func (f *fleet) pluginActions() []action {
 			continue
 		}
 		for _, cmd := range cmds {
-			acts = append(acts, action{where: "here", show: cmd, do: func(out io.Writer) bool {
-				f.runOn(f.caller, cmd, cmd, out)
+			acts = append(acts, action{where: "here", show: cmd.Line, do: func(out io.Writer) bool {
+				f.runOn(f.caller, cmd, out)
 				return true
 			}})
 		}
@@ -118,7 +121,10 @@ func (f *fleet) setupHost(h hosts.Host, out io.Writer) {
 		return
 	}
 	r.ran = true
-	code, err := f.d.Exec(nil, out, out, f.newBinary(), f.setupArgs(h)...)
+	finish := f.timing(h.Name).Begin("setup host", "")
+	code, err := remote.SetupWithin(f.d.Context, 45*time.Minute, f.d.Exec)(nil, out, out, f.newBinary(), f.setupArgs(h)...)
+	finish(session.ExitOutcome(code), err)
+	err = session.TimedError("setup host", err)
 	switch {
 	case err != nil:
 		r.open = "setup did not run: " + err.Error()
@@ -136,7 +142,7 @@ func (f *fleet) setupHost(h hosts.Host, out io.Writer) {
 // h's harnesses that keeps one, else none.
 func (f *fleet) pluginOn(h hosts.Host) string {
 	for _, a := range listed(f.d.Harnesses, h) {
-		version, found, err := a.Setup().Plugin(f.shell(h))
+		version, found, err := a.Setup().Plugin(f.shell(h).Timed(f.d.Context, f.timing(h.Name), "read plugin version"))
 		switch {
 		case err != nil:
 			return "unknown"

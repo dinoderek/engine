@@ -1,9 +1,12 @@
 package upgrade
 
 import (
+	"context"
 	"fmt"
 	"io"
+	"time"
 
+	"github.com/dinoderek/engine/internal/harness"
 	"github.com/dinoderek/engine/internal/hosts"
 )
 
@@ -19,36 +22,40 @@ func (f *fleet) backupCommand() string {
 
 // runOn runs line on h, and records an open item, closed by running it
 // again, when it fails.
-func (f *fleet) runOn(h hosts.Host, line, what string, out io.Writer) bool {
+func (f *fleet) runOn(h hosts.Host, op harness.SetupCommand, out io.Writer) bool {
 	sh := f.shell(h)
-	res, err := sh.Sh(line, "")
+	res, err := sh.Timed(f.d.Context, f.timing(h.Name), op.Operation).Run(op)
 	switch {
 	case err != nil:
-		f.openf(out, sh.OnHost(line, false), "%s failed: %v", what, err)
+		f.openf(out, sh.OnHost(op.Line, false), "%s failed: %v", op.Operation, err)
 		return false
 	case res.Code != 0:
-		f.openf(out, sh.OnHost(line, false), "%s failed: %s", what, res.Why())
+		f.openf(out, sh.OnHost(op.Line, false), "%s failed: %s", op.Operation, res.Why())
 		return false
 	}
 	return true
+}
+
+func serviceCommand(operation, line string) harness.SetupCommand {
+	return harness.SetupCommand{Operation: operation, Line: line, Limit: 2 * time.Minute}
 }
 
 // stop sets the maintenance mark, which keeps the watcher from starting
 // the server, then stops the server's unit. From the stop on, the start
 // runs on every exit.
 func (f *fleet) stop(out io.Writer) bool {
-	if !f.runOn(f.server, hosts.MarkMaintenanceLine(), "the maintenance mark", out) {
+	if !f.runOn(f.server, serviceCommand("the maintenance mark", hosts.MarkMaintenanceLine()), out) {
 		return false
 	}
 	f.stopped = true
 	line, _ := f.server.ServerShellLine(hosts.ServerStop)
-	return f.runOn(f.server, line, "the server's stop", out)
+	return f.runOn(f.server, serviceCommand("the server's stop", line), out)
 }
 
 // backup writes the database's backup; without one the upgrade goes no
 // further.
 func (f *fleet) backup(out io.Writer) bool {
-	if !f.runOn(f.server, f.backupCommand(), "the backup", out) {
+	if !f.runOn(f.server, harness.SetupCommand{Operation: "the backup", Line: f.backupCommand(), Limit: 5 * time.Minute}, out) {
 		return false
 	}
 	f.backedUp = true
@@ -64,17 +71,18 @@ func (f *fleet) start(out io.Writer) bool {
 		return true
 	}
 	f.started = true
-	defer f.runOn(f.server, hosts.ClearMaintenanceLine(), "clearing the maintenance mark", out)
+	ctx := context.WithoutCancel(f.d.Context)
+	defer f.clearMaintenance(ctx, out)
 	sh := f.shell(f.server)
 	journal := sh.OnHost("journalctl --user -u "+hosts.ShellWord(f.server.Services.Server), false)
 	line, _ := f.server.ServerShellLine(hosts.ServerStart)
-	res, err := sh.Sh(line, "")
+	res, err := sh.Timed(ctx, f.timing(f.server.Name), "start server unit").Sh(line, "")
 	switch {
 	case err != nil:
 		f.openf(out, journal, "the server did not start: %v; read its log", err)
 	case res.Code != 0:
 		f.openf(out, journal, "the server did not start: %s; read its log", res.Why())
-	case !f.answers():
+	case !f.answers(ctx):
 		f.openf(out, journal, "the server started but did not answer within %s; read its log", answerTries*answerPause)
 	default:
 		f.answered = true
@@ -82,17 +90,47 @@ func (f *fleet) start(out io.Writer) bool {
 	return true
 }
 
-// answers waits, a pause between tries, until the server answers.
-func (f *fleet) answers() bool {
-	for i := range answerTries {
-		if i > 0 {
-			f.d.Sleep(answerPause)
-		}
-		if err := f.d.Answers(); err == nil {
+func (f *fleet) clearMaintenance(ctx context.Context, out io.Writer) {
+	sh := f.shell(f.server).Timed(ctx, f.timing(f.server.Name), "clear maintenance mark")
+	line := hosts.ClearMaintenanceLine()
+	res, err := sh.Sh(line, "")
+	if err != nil || res.Code != 0 {
+		f.openf(out, sh.OnHost(line, false), "clearing the maintenance mark failed: %s", whyOf(res, err))
+	}
+}
+
+// answers includes every API call and the pause between tries in one budget.
+func (f *fleet) answers(parent context.Context) bool {
+	finish := f.timing(f.server.Name).Begin("await control server", "")
+	ctx, cancel := context.WithTimeout(parent, answerTries*answerPause)
+	defer cancel()
+	for i := 0; i < answerTries && ctx.Err() == nil; i++ {
+		probe, stop := context.WithTimeout(ctx, 3*time.Second)
+		err := f.d.Answers(probe)
+		stop()
+		if err == nil && ctx.Err() == nil {
+			finish("ok", nil)
 			return true
 		}
+		if i+1 < answerTries && ctx.Err() == nil {
+			if f.d.Sleep != nil {
+				f.d.Sleep(answerPause)
+			} else {
+				pauseForAnswer(ctx)
+			}
+		}
 	}
+	finish("", context.DeadlineExceeded)
 	return false
+}
+
+func pauseForAnswer(ctx context.Context) {
+	timer := time.NewTimer(answerPause)
+	defer timer.Stop()
+	select {
+	case <-timer.C:
+	case <-ctx.Done():
+	}
 }
 
 // restartUI restarts the dashboard's unit, after setup replaced the binary
@@ -100,7 +138,7 @@ func (f *fleet) answers() bool {
 // open and the other hosts are still set up.
 func (f *fleet) restartUI(out io.Writer) bool {
 	line, _ := f.server.UIShellLine(hosts.ServerRestart)
-	f.uiRestarted = f.runOn(f.server, line, "the dashboard's restart", out)
+	f.uiRestarted = f.runOn(f.server, serviceCommand("the dashboard's restart", line), out)
 	return true
 }
 

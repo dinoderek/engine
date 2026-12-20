@@ -155,8 +155,12 @@ func TestAGoodUnitPasses(t *testing.T) {
 	if !mustRun(t, r, "box") {
 		t.Fatalf("items left open:\n%s", r.out.String())
 	}
-	if want := "no suspend: ok (masked)\n5. server unit: ok (engine-server.service enabled, restarts, lingers; the session tmux is outside it)"; !strings.Contains(r.out.String(), want) {
-		t.Errorf("want %q in:\n%s", want, r.out.String())
+	report := r.out.String()
+	first := strings.Index(report, "4. no suspend: ok (masked)")
+	next := strings.Index(report, `begin "server unit" host="box"`)
+	last := strings.Index(report, "5. server unit: ok (engine-server.service enabled, restarts, lingers; the session tmux is outside it)")
+	if first < 0 || next <= first || last <= next {
+		t.Errorf("expected suspend check followed by a timed unit check:\n%s", report)
 	}
 	if len(r.box.mutations) != 0 {
 		t.Errorf("the check changed the host: %q", r.box.mutations)

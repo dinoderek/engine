@@ -48,7 +48,7 @@ func RunCommandContext(parent context.Context, limit time.Duration) RunFunc {
 		cmd.WaitDelay = time.Second
 		out, err := cmd.CombinedOutput()
 		if ctx.Err() != nil {
-			err = fmt.Errorf("%s %s: no answer within %s", name, strings.Join(args, " "), limit)
+			err = fmt.Errorf("%s: no answer within %s: %w", name, limit, ctx.Err())
 		}
 		return string(out), err
 	}
