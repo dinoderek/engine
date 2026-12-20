@@ -55,7 +55,7 @@ func withEngineBlock(config, block string) string {
 	return block + "\n" + rest
 }
 
-// codexPlugin is one entry of `codex plugin list --json`.
+// codexPlugin is one entry of `codex plugin list --json --marketplace engine`.
 type codexPlugin struct {
 	PluginID string `json:"pluginId"`
 	Version  string `json:"version"`
@@ -63,7 +63,8 @@ type codexPlugin struct {
 }
 
 // installedCodexPlugin is the version of engine's plugin in the list, and
-// whether it is installed and enabled.
+// whether it is installed and enabled. Scope the lookup to avoid waiting
+// for unrelated remote marketplaces on every profile.
 func installedCodexPlugin(listJSON string) (string, bool) {
 	var list struct {
 		Installed []codexPlugin `json:"installed"`

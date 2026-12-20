@@ -261,7 +261,7 @@ func (c *codexState) operator(b *box, args string, out, errOut io.Writer) (int, 
 		}
 		fmt.Fprintln(out, "Logged in using ChatGPT")
 		return 0, true
-	case "plugin list --json":
+	case "plugin list --json --marketplace engine":
 		fmt.Fprint(out, codexPluginList(c.userPlugin))
 		return 0, true
 	case "plugin marketplace add dinoderek/engine", "plugin marketplace upgrade engine", "plugin add engine@engine":
@@ -300,7 +300,7 @@ func (c *codexState) inEngine(b *box, args string, out, errOut io.Writer) (int, 
 		}
 		fmt.Fprintln(out, "Logged in using ChatGPT")
 		return 0, true
-	case "plugin list --json":
+	case "plugin list --json --marketplace engine":
 		fmt.Fprint(out, codexPluginList(c.plugin))
 		return 0, true
 	case "plugin marketplace add dinoderek/engine", "plugin marketplace upgrade engine", "plugin add engine@engine":
@@ -339,7 +339,7 @@ func (c *codexState) inAnyKey(b *box, cmd string, out, errOut io.Writer) (int, b
 // inKey answers the plugin commands in the home of the API key called key.
 func (c *codexState) inKey(b *box, key, args string, out, errOut io.Writer) (int, bool) {
 	switch args {
-	case "plugin list --json":
+	case "plugin list --json --marketplace engine":
 		fmt.Fprint(out, codexPluginList(c.keyPlugins[key]))
 		return 0, true
 	case "plugin marketplace add dinoderek/engine", "plugin marketplace upgrade engine", "plugin add engine@engine":

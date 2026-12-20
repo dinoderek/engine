@@ -22,8 +22,8 @@ func (t *timedTarget) Run(op harness.SetupCommand) (harness.Result, error) {
 	if t.run != nil {
 		return t.run(op)
 	}
-	if strings.HasSuffix(op.Line, "plugin list --json") {
-		return harness.Result{Out: `{"plugins":[]}`}, nil
+	if strings.HasSuffix(op.Line, "plugin list --json --marketplace engine") {
+		return harness.Result{Out: `{"installed":[]}`}, nil
 	}
 	return harness.Result{}, nil
 }

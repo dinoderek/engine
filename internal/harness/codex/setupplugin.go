@@ -35,7 +35,7 @@ func (r *setupRun) operatorHomeForPlugin() pluginHome {
 // plugin is the version of engine's plugin in the home, and whether it is
 // installed and enabled.
 func (r *setupRun) plugin(h pluginHome) (string, bool, error) {
-	res, err := r.t.Run(pluginCommand("plugin list", h.profile, h.cmd("plugin list --json")))
+	res, err := r.t.Run(pluginCommand("plugin list", h.profile, h.cmd("plugin list --json --marketplace engine")))
 	if err != nil {
 		return "", false, err
 	}
