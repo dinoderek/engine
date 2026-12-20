@@ -142,7 +142,11 @@ func (s stepTarget) Sh(command, stdin string) (harness.Result, error) {
 	return s.r.t.Sh(command, stdin)
 }
 func (s stepTarget) Run(op harness.SetupCommand) (harness.Result, error) {
-	return s.r.t.run(op.Operation, op.Profile, op.Limit, op.Line, "")
+	t := s.r.t
+	if op.Cleanup && t.ctx != nil {
+		t.ctx = context.WithoutCancel(t.ctx)
+	}
+	return t.run(op.Operation, op.Profile, op.Limit, op.Line, "")
 }
 
 func (s stepTarget) OnHost(command string, tty bool) string { return s.r.t.onHost(command, tty) }

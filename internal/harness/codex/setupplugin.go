@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/dinoderek/engine/internal/harness"
 	"github.com/dinoderek/engine/internal/hosts"
@@ -97,7 +98,7 @@ func (r *setupRun) installPlugin(h pluginHome) (harness.Outcome, error) {
 	case err != nil:
 		return harness.Outcome{}, err
 	case installed && atLeast(have, r.t.Plugin()):
-		return harness.Passed(have), r.prune(h, have)
+		return r.keepInstalled(h, have)
 	case h.home == "":
 		out, _, err := r.addPlugin(h, have)
 		return out, err
@@ -110,7 +111,7 @@ func (r *setupRun) installPlugin(h pluginHome) (harness.Outcome, error) {
 	// The prune keeps the version the add confirmed: Codex lists one version
 	// with several on disk.
 	out, after, err := r.addPlugin(h, have)
-	res, rerr := r.t.Sh(restoreCommand(h.home), "")
+	res, rerr := r.restoreVersions(h, restoreCommand(h.home))
 	switch {
 	case err != nil || out.State == harness.StepOpen:
 		return out, err
@@ -118,6 +119,23 @@ func (r *setupRun) installPlugin(h pluginHome) (harness.Outcome, error) {
 		return r.shOpen(h, "could not put back the plugin's earlier versions", restoreCommand(h.home), res, rerr)
 	}
 	return out, r.prune(h, after)
+}
+
+func (r *setupRun) keepInstalled(h pluginHome, have string) (harness.Outcome, error) {
+	if h.home != "" {
+		line := recoverKeptCommand(h.home)
+		res, err := r.restoreVersions(h, line)
+		if err != nil || res.Code != 0 {
+			return r.shOpen(h, "could not put back the plugin's earlier versions", line, res, err)
+		}
+	}
+	return harness.Passed(have), r.prune(h, have)
+}
+
+func (r *setupRun) restoreVersions(h pluginHome, line string) (harness.Result, error) {
+	return r.t.Run(harness.SetupCommand{
+		Operation: Name + " restore plugin versions", Profile: h.profile, Line: line, Limit: 15 * time.Second, Cleanup: true,
+	})
 }
 
 // addPlugin runs Codex's commands that add the plugin to the home, and

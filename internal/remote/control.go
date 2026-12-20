@@ -112,7 +112,7 @@ func RunReady(client Client, repo string, out io.Writer) (bool, error) {
 		c.Deps.Progress = out
 		client = c
 	case SSH:
-		c.progress = out
+		c.progress = &readyProgress{out: out, host: c.Name, repo: repo}
 		client = c
 	}
 	r, err := Ready(client, hostops.ReadyRequest{Repo: repo, Fresh: true})

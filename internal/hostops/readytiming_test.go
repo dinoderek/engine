@@ -57,12 +57,48 @@ func TestReadyProgressIdentifiesTheActiveDoctorOnTimeout(t *testing.T) {
 		t.Fatalf("doctor did not announce itself while running: %s", &out)
 	}
 	now = now.Add(4 * time.Second)
-	if name := progress.finish(nil); name != DoctorCheck {
+	if name := progress.finish(context.DeadlineExceeded); name != DoctorCheck {
 		t.Fatal(name)
 	}
 	if !strings.Contains(out.String(), `end "./dev doctor" host="mac" repo="o/r" elapsed=4s outcome=timeout`) ||
 		!strings.Contains(out.String(), `end "gh auth status" host="mac" repo="o/r" elapsed=1s outcome=ok`) ||
 		strings.Contains(out.String(), "private tool usage") {
 		t.Fatal(&out)
+	}
+}
+
+func TestReadyWindowReportsEarlyExitCancellationAndTimeoutSeparately(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, job, outcome string
+		cancel             bool
+	}{
+		{"early exit", "@9 %9 1 probe", "failed", false},
+		{"canceled", "@9 %9 0 probe", "interrupted", true},
+		{"deadline", "@9 %9 0 probe", "timeout", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var out bytes.Buffer
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			tm := &tmuxFake{windows: []string{tc.job}}
+			dir := t.TempDir()
+			write(t, filepath.Join(dir, readyStarted), "", 0o600)
+			d := Deps{Context: ctx, Tmux: tm.tmux(), Sleep: func(time.Duration) {
+				if tc.cancel {
+					cancel()
+				}
+			}}
+			p := readyProbe{dir: dir, timing: session.Timing{Out: &out, Now: fixedNow}}
+			checks, _, err := runReadyWindow(d, p, dir, nil)
+			if !strings.HasSuffix(out.String(), "outcome="+tc.outcome+"\n") || errors.Is(err, context.Canceled) != tc.cancel {
+				t.Fatalf("err %v, progress %s", err, &out)
+			}
+			if !tc.cancel && (len(checks) != 1 || checks[0].OK ||
+				strings.Contains(checks[0].Output, "did not finish within") != (tc.outcome == "timeout")) {
+				t.Fatalf("readiness checks %+v", checks)
+			}
+		})
 	}
 }

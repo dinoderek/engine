@@ -34,7 +34,7 @@ func (e *UnreachableError) Error() string {
 type SSH struct {
 	Name, Address string
 	Exec          Exec
-	progress      io.Writer
+	progress      *readyProgress
 }
 
 var _ Client = SSH{}

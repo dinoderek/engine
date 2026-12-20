@@ -42,6 +42,8 @@ type Setup interface {
 type SetupCommand struct {
 	Operation, Profile, Line string
 	Limit                    time.Duration
+	// Cleanup keeps a bounded command usable after the main operation is canceled.
+	Cleanup bool
 }
 
 // MarketplaceLimit allows a cold marketplace update or plugin download.

@@ -2,7 +2,6 @@ package hostops
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -87,7 +86,7 @@ func runReadyWindow(d Deps, p readyProbe, wt string, path []string) ([]ReadyChec
 		progress.gh("", err)
 		return nil, false, fmt.Errorf("open the readiness probe's window: %w", err)
 	}
-	gone, err := pollExited(d, opened.ID, ReadyTimeout, progress.observe)
+	gone, expired, err := pollExited(d, opened.ID, ReadyTimeout, progress.observe)
 	if !gone {
 		_ = d.Tmux.Kill(opened.ID)
 	}
@@ -95,8 +94,12 @@ func runReadyWindow(d Deps, p readyProbe, wt string, path []string) ([]ReadyChec
 		operation := progress.finish(err)
 		return nil, false, session.TimedError(operation, err)
 	}
-	progress.finish(nil)
-	checks, noDoctor := readReady(p.dir)
+	if expired {
+		progress.finish(context.DeadlineExceeded)
+	} else {
+		progress.finish(nil)
+	}
+	checks, noDoctor := readReady(p.dir, expired)
 	return checks, noDoctor, nil
 }
 
@@ -127,25 +130,19 @@ func (r *readyProgress) finish(err error) string {
 	switch {
 	case r.doctor != nil:
 		switch {
-		case err != nil:
-			r.doctor("", err)
 		case r.exists(doctorAbsent):
 			r.doctor("skipped", nil)
+		case r.exists(doctorExit):
+			r.doctor(session.ExitOutcome(readyExit(r.p.dir, doctorOut, doctorExit)), nil)
 		default:
-			r.doctor(session.ExitOutcome(readyExit(r.p.dir, doctorOut, doctorExit)), missingExit(r.p.dir, doctorExit))
+			r.doctor("failed", err)
 		}
 		return DoctorCheck
 	case r.gh != nil:
-		r.gh("failed", errors.Join(err, missingExit(r.p.dir, readyGHExit)))
+		r.gh("failed", err)
+		return GHCheck
 	}
-	return GHCheck
-}
-
-func missingExit(dir, exit string) error {
-	if _, err := os.Stat(filepath.Join(dir, exit)); errors.Is(err, os.ErrNotExist) {
-		return context.DeadlineExceeded
-	}
-	return nil
+	return "readiness window"
 }
 
 func readyExit(dir, out, exit string) int {
@@ -203,12 +200,16 @@ func readyScript(dir, wt string, path []string) string {
 // once gh finished, unless the repo's dev offers none. It reports whether
 // the repo offers no doctor. A probe that never started, or a gh that never
 // finished, is that one failure.
-func readReady(dir string) ([]ReadyCheck, bool) {
+func readReady(dir string, expired bool) ([]ReadyCheck, bool) {
 	if _, err := os.Stat(filepath.Join(dir, readyStarted)); err != nil {
 		return []ReadyCheck{{Name: GHCheck, Output: "the probe's window ended before it entered its scratch worktree"}}, false
 	}
 	step := func(name, out, exit string) ReadyCheck {
-		ok, output := readStep(filepath.Join(dir, out), filepath.Join(dir, exit), name, ReadyTimeout)
+		incomplete := name + " ended without an exit code"
+		if expired {
+			incomplete = fmt.Sprintf("%s did not finish within %s", name, ReadyTimeout)
+		}
+		ok, output := readStepResult(filepath.Join(dir, out), filepath.Join(dir, exit), incomplete, name)
 		return ReadyCheck{Name: name, OK: ok, Output: lastLines(output, readyLines)}
 	}
 	checks := []ReadyCheck{step(GHCheck, readyGHOut, readyGHExit)}

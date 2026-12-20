@@ -34,7 +34,7 @@ func execWithin(parent context.Context, limit time.Duration, graceful bool) Exec
 		cmd.WaitDelay = time.Second
 		if graceful {
 			cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM) }
-			cmd.WaitDelay = 5 * time.Second
+			cmd.WaitDelay = 30 * time.Second
 		}
 		cmd.Stdin, cmd.Stdout, cmd.Stderr = in, out, errOut
 		err := cmd.Run()
