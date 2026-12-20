@@ -194,6 +194,37 @@ func (t *Tx) GateRunsOf(repo string, limit int) []StoredGateRun {
 	return fetchAll[StoredGateRun](t, "SELECT data FROM gate_runs WHERE repo=? ORDER BY started DESC, run DESC LIMIT ?", repo, limit)
 }
 
+// GateRunWindow are up to limit of the repository's runs, newest first by
+// start then run ID, on host unless host is empty, and, unless through is
+// zero, none newer than the run through started at with ID run.
+func (t *Tx) GateRunWindow(repo, host string, through time.Time, run string, limit int) []StoredGateRun {
+	at := "~" // after every stored start: timeLayout begins with a digit
+	if !through.IsZero() {
+		at = through.UTC().Format(timeLayout)
+	}
+	return fetchAll[StoredGateRun](t, `SELECT data FROM gate_runs INDEXED BY gate_runs_started
+ WHERE repo=? AND (started,run)<=(?,?) AND (?='' OR json_extract(data,'$.run.host')=?) ORDER BY started DESC, run DESC LIMIT ?`,
+		repo, at, run, host, host, limit)
+}
+
+// GateRowsNamed are the rows of kind of the repository's runs that measure
+// name, in lane unless kind is lane, by run.
+func (t *Tx) GateRowsNamed(repo string, runs []string, kind, lane, name string) map[string]gate.Record {
+	out := map[string]gate.Record{}
+	if len(runs) == 0 {
+		return out
+	}
+	t.gateRows(func(run, rowKind string, data []byte) error {
+		rec := out[run]
+		err := addGateRow(&rec, rowKind, data)
+		out[run] = rec
+		return err
+	}, `SELECT run, kind, data FROM gate_rows WHERE repo=? AND run IN (SELECT value FROM json_each(?)) AND kind=?
+ AND json_extract(data,'$.name')=? AND (kind='lane' OR json_extract(data,'$.lane')=?) ORDER BY rowid`,
+		repo, idList(runs), kind, name, lane)
+	return out
+}
+
 // GateRecordOf is the record of the repository's run as stored: its rows
 // in their record's order, and no run row, which GateRunOf reads.
 func (t *Tx) GateRecordOf(repo, run string) gate.Record {

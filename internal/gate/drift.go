@@ -82,16 +82,11 @@ func (d Drift) Change() float64 {
 func Drifts(now map[Key]float64, history []map[Key]float64, l Limits) []Drift {
 	var found, hints []Drift
 	for key, v := range now {
-		var values []float64
-		for _, h := range history[:min(len(history), l.History)] {
-			if b, ok := h[key]; ok {
-				values = append(values, b)
-			}
-		}
+		values := prior(key, history, l)
 		if len(values) < max(l.MinHistory, 1) {
 			continue
 		}
-		base := quantile(values, baselineQuantile)
+		base := LowerQuartile(values)
 		moved := math.Abs(v - base)
 		if math.Max(v, base) < l.DriftFloor || moved < l.Drift*base || moved <= l.Spread*mad(values, quantile(values, 0.5)) {
 			continue

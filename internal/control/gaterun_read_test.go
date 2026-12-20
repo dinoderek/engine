@@ -74,6 +74,8 @@ func TestEveryGateAccessorIsAnIndexedQuery(t *testing.T) {
 		"GateRecordOf":      {func() { tx.GateRecordOf("r1", "x") }, "gate_rows_run"},
 		"GateTotalsOf":      {func() { tx.GateTotalsOf("r1", []string{"x", "y"}) }, "gate_rows_run"},
 		"GatePackagesOf":    {func() { tx.GatePackagesOf("r1", []string{"x", "y"}) }, "gate_rows_run"},
+		"GateRunWindow":     {func() { tx.GateRunWindow("r1", "mac", at, "x", 20) }, "gate_runs_started"},
+		"GateRowsNamed":     {func() { tx.GateRowsNamed("r1", []string{"x", "y"}, "test", "unit", "a") }, "gate_rows_run"},
 	} {
 		e.plans = nil
 		c.read()
@@ -129,11 +131,16 @@ func TestASummaryRecordIsValid(t *testing.T) {
 }
 
 // emptyGateReads checks that a store without gate runs reads none for its
-// repository, not an error, and marks the read checked.
+// repository, and an empty report, not an error, and marks the reads
+// checked.
 func emptyGateReads(t *testing.T, s Service, ops map[string]bool) {
 	t.Helper()
 	if got := call(t, s, op, Request{Op: "gate-runs", ID: "owner/demo"}).GateRuns; len(got) != 0 {
 		t.Errorf("the migrated store shows gate runs: %+v", got)
 	}
 	ops["gate-runs"] = true
+	if got := call(t, s, op, Request{Op: "gate-report", ID: "owner/demo", Report: &GateReportRequest{View: ReportSlow}}).Report; got == nil || len(got.Slow) != 0 || got.Window != 0 {
+		t.Errorf("the migrated store shows a gate report: %+v", got)
+	}
+	ops["gate-report"] = true
 }

@@ -368,9 +368,12 @@ type Request struct {
 	Filter *ReviewFilter `json:"filter,omitempty"`
 	// Since is the timeline-floor read's inclusive completion cutoff.
 	Since time.Time `json:"since,omitzero"`
-	// Limit is how many runs a gate-runs read returns; every other
-	// operation refuses it (gateFields).
+	// Limit is how many runs a gate-runs read returns, or a gate-report
+	// selects; every other operation refuses it (gateFields).
 	Limit int `json:"limit,omitempty"`
+	// Report is a gate-report's selection; every other operation refuses
+	// it (reportFields).
+	Report *GateReportRequest `json:"report,omitempty"`
 }
 
 // Response contains one operation's result. Credentials are only returned at dispatch.
@@ -423,6 +426,8 @@ type Response struct {
 	Gate        *StoredGateRun  `json:"gate,omitempty"`
 	GateRuns    []StoredGateRun `json:"gate_runs,omitempty"`
 	GateRunsCut bool            `json:"gate_runs_cut,omitempty"`
+	// Report is a gate-report read's page.
+	Report *GateReport `json:"report,omitempty"`
 }
 
 type receipt struct {

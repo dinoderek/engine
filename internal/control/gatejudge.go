@@ -22,7 +22,7 @@ func (g *gateJudge) judged(run StoredGateRun) StoredGateRun {
 		return run
 	}
 	r := run.Run
-	load := gate.LoadOf(r, samplesOf(g.tx.LoadSamples(r.Host, r.Started.Add(-gate.BaselineAge), gate.End(r))))
+	load := g.load(run)
 	l := r.Rules.Limits()
 	history := g.history(run, l)
 	j := gate.Judgement{Baseline: len(history)}
@@ -33,6 +33,15 @@ func (g *gateJudge) judged(run StoredGateRun) StoredGateRun {
 	}
 	run.Load, run.Judgement = &load, &j
 	return run
+}
+
+// load is the run's load facts: as sealed, else from the host's samples.
+func (g *gateJudge) load(run StoredGateRun) gate.Load {
+	if !run.Sealed.IsZero() && run.Load != nil {
+		return *run.Load
+	}
+	r := run.Run
+	return gate.LoadOf(r, samplesOf(g.tx.LoadSamples(r.Host, r.Started.Add(-gate.BaselineAge), gate.End(r))))
 }
 
 // Page past unrelated lane and package sets until the window is full.
