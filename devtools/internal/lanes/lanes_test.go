@@ -205,6 +205,15 @@ func TestRunWithoutASummary(t *testing.T) {
 	if results, code, summarised := Run(blocker, root, "go", &out); code != 1 || summarised || results != nil {
 		t.Errorf("results not removable: exit code %d, summary written %v, results %v", code, summarised, results)
 	}
+
+	readOnly := t.TempDir()
+	if err := os.Chmod(readOnly, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(readOnly, 0o755) })
+	if results, code, summarised := Run(blocker, readOnly, "go", &out); code != 1 || summarised || results != nil {
+		t.Errorf("results not creatable: exit code %d, summary written %v, results %v", code, summarised, results)
+	}
 }
 
 func TestSummary(t *testing.T) {
