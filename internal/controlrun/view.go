@@ -34,6 +34,7 @@ func TasksOf(items []control.Item, id string) []control.Item {
 func (c *Coordinator) view(tx *control.Tx, id string, fleet reconcile.Fleet) reconcile.View {
 	root, _ := tx.Item(id)
 	fleet.Now, fleet.Limits = c.now(), control.HarnessLimits(tx)
+	fleet = applyBackendBalance(tx, fleet)
 	fleet.Hosts = pausedHosts(tx, fleet.Hosts)
 	v := reconcile.View{Now: fleet.Now, Fleet: fleet, Root: withSession(tx, root, fleet)}
 	c.limitPlacement(tx, &v.Root)
@@ -53,6 +54,17 @@ func (c *Coordinator) view(tx *control.Tx, id string, fleet reconcile.Fleet) rec
 		}
 	}
 	return v
+}
+
+// applyBackendBalance shares the dispatch policy with placement advice.
+func applyBackendBalance(tx *control.Tx, fleet reconcile.Fleet) reconcile.Fleet {
+	balance := tx.BackendBalance(control.BalanceDefaults{
+		Backends: fleet.Caps, Ratio: fleet.HarnessRatio, Default: fleet.DefaultHarness,
+	}, fleet.Now)
+	if balance.EffectiveSource != "hosts.toml" {
+		fleet.HarnessRatio, fleet.PlannerRatio = balance.Effective, true
+	}
+	return fleet
 }
 
 // pausedHosts is hosts with their pauses marked and their records; the

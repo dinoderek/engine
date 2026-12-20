@@ -46,11 +46,12 @@ const msg = (id, kind, extra = {}) => Object.assign({ id, author: "operator", at
 async function page(hash, fx, body) {
   fx.log = [];
   fx.sessions = fx.sessions || DATA();
-  const fetchImpl = async (url) => {
+  const fetchImpl = async (url, init) => {
     const u = new URL(url, "http://127.0.0.1");
     fx.log.push(u.pathname + u.search);
     const reply = (status, data) => ({ ok: status < 300, status, statusText: "x", json: async () => data });
     if (fx.down) throw new TypeError("fetch failed");
+    if (u.pathname === "/api/balance" && fx.balance) return fx.balance(init, reply);
     if (u.pathname === "/api/sessions") return fx.sessions.error && !fx.sessions.data ? reply(502, fx.sessions) : reply(200, fx.sessions);
     if (u.pathname === "/api/plans") return reply(200, PLANS);
     if (u.pathname === "/api/plans/p24") return reply(200, fx.plan || PLAN);
@@ -80,6 +81,122 @@ async function page(hash, fx, body) {
 }
 
 const scenarios = {
+  async "backend balance shows layers and retries a temporary write with the same key"() {
+    const sent = [];
+    let finishRead;
+    let reads = 0;
+    let data = { version: 1, backends: ["claude", "codex"], fixed: { claude: 2, codex: 1 }, effective: { claude: 2, codex: 1 }, fixed_source: "hosts.toml", effective_source: "hosts.toml" };
+    const balance = (init, reply) => {
+      if (init?.method !== "POST") {
+        if (++reads === 2) {
+          const old = data;
+          return new Promise((resolve) => { finishRead = () => resolve(reply(200, { data: old })); });
+        }
+        return reply(200, { data });
+      }
+      sent.push(JSON.parse(init.body));
+      if (sent.length === 1) return reply(502, { error: "no receipt yet" });
+      data = { ...data, version: 2, temporary: { weights: { codex: 1 }, expires_at: AT }, effective: { codex: 1 }, effective_source: "temporary" };
+      return reply(200, { data });
+    };
+    await page("#/sessions", { balance }, async (t) => {
+      const { $, p } = t;
+      $("backend-balance").open = true;
+      $("backend-balance").dispatchEvent(new p.Event("toggle"));
+      await t.flush();
+      assert.match($("balance-summary").textContent, /Fixed .*claude 2, codex 1 .*No temporary override/);
+      await t.refresh();
+      assert.ok(finishRead);
+      $("balance-mode").value = "temporary";
+      $("balance-mode").dispatchEvent(new p.Event("change"));
+      const [claude, codex] = $("balance-weights").querySelectorAll("input");
+      claude.value = "0";
+      codex.value = "1";
+      $("balance-hours").value = "12";
+      $("balance-form").dispatchEvent(new p.Event("submit"));
+      await t.flush();
+      assert.equal($("balance-retry").hidden, false);
+      $("balance-retry").click();
+      await t.flush();
+      assert.deepEqual(sent[0], sent[1]);
+      assert.equal(sent[1].version, 1);
+      assert.deepEqual(sent[1].balance, { mode: "temporary", weights: { claude: "0", codex: "1" }, hours: 12 });
+      assert.match($("balance-summary").textContent, /Fixed .*claude 2, codex 1 .*Temporary · codex 1 until/);
+      finishRead();
+      await t.flush();
+      assert.match($("balance-summary").textContent, /Temporary · codex 1 until/);
+      assert.equal($("balance-status").textContent, "Balance saved.");
+    });
+  },
+
+  async "backend balance edits preserve the exact host-file weights"() {
+    const large = "9007199254740993";
+    const fixed = { claude: large, codex: "1" };
+    const data = { version: 1, backends: ["claude", "codex"], fixed, fixed_source: "hosts.toml",
+      effective: fixed, effective_source: "hosts.toml" };
+    let sent;
+    const balance = (init, reply) => {
+      if (init?.method === "POST") sent = JSON.parse(init.body);
+      return reply(200, { data });
+    };
+    await page("#/sessions", { balance }, async (t) => {
+      const { $, p } = t;
+      $("backend-balance").open = true;
+      $("backend-balance").dispatchEvent(new p.Event("toggle"));
+      await t.flush();
+      const [claude, codex] = $("balance-weights").querySelectorAll("input");
+      assert.equal(claude.getAttribute("value"), large);
+      assert.ok($("balance-summary").textContent.includes(large));
+      claude.value = claude.getAttribute("value");
+      codex.value = "002";
+      $("balance-mode").value = "fixed";
+      $("balance-form").dispatchEvent(new p.Event("submit"));
+      await t.flush();
+      assert.deepEqual(sent.balance.weights, { claude: large, codex: "2" });
+    });
+  },
+
+  async "backend balance updates the expiry summary while preserving draft weights"() {
+    const fixed = { claude: 2, codex: 1 };
+    let data = {
+      version: 2, backends: ["claude", "codex"], fixed, fixed_source: "hosts.toml",
+      temporary: { weights: { codex: 1 }, expires_at: AT }, effective: { codex: 1 }, effective_source: "temporary",
+    };
+    let sent;
+    const balance = (init, reply) => {
+      if (init?.method === "POST") {
+        sent = JSON.parse(init.body);
+        data = { ...data, version: 4, temporary: undefined, temporary_unavailable: undefined };
+      }
+      return reply(200, { data });
+    };
+    await page("#/sessions", { balance }, async (t) => {
+      const { $, p } = t;
+      $("backend-balance").open = true;
+      $("backend-balance").dispatchEvent(new p.Event("toggle"));
+      await t.flush();
+      $("balance-mode").value = "temporary";
+      $("balance-mode").dispatchEvent(new p.Event("change"));
+      const draft = $("balance-weights").querySelector("input");
+      draft.value = "7";
+      assert.match($("balance-summary").textContent, /Temporary · codex 1 until/);
+      data = { ...data, temporary: undefined, effective: fixed, effective_source: "hosts.toml" };
+      await t.refresh();
+      assert.match($("balance-summary").textContent, /No temporary override/);
+      assert.equal($("balance-weights").querySelector("input"), draft);
+      assert.equal(draft.value, "7");
+      data = { ...data, version: 3, backends: ["claude"], fixed: { claude: 1 }, effective: { claude: 1 },
+        temporary: { weights: { codex: 1 }, expires_at: AT }, temporary_unavailable: 'unknown backend "codex"' };
+      await t.refresh();
+      assert.match($("balance-summary").textContent, /unknown backend "codex".*In use/);
+      $("balance-clear").click();
+      await t.flush();
+      assert.equal(sent.version, 3);
+      assert.equal(sent.balance.mode, "clear");
+      assert.match($("balance-summary").textContent, /No temporary override/);
+    });
+  },
+
   async "the fmt helpers name observations and ages"() {
     const sandbox = { window: {}, document: {} };
     vm.createContext(sandbox);

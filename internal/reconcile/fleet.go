@@ -20,6 +20,8 @@ type Fleet struct {
 	Local          string
 	DefaultHarness string
 	HarnessRatio   map[string]int
+	// PlannerRatio applies an operator-set balance to unpinned planners too.
+	PlannerRatio bool
 	// QuotaThresholds is the percent of each usage window, by window name,
 	// at which a harness is near full and goes after those with room.
 	QuotaThresholds map[string]int

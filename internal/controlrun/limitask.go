@@ -21,6 +21,7 @@ func (c *Coordinator) sawLimits(fleet reconcile.Fleet) {
 	var reads []control.LimitRead
 	err := read(c.Service.Store, func(tx *control.Tx) error {
 		f.Now, f.Limits, f.Hosts = c.now(), control.HarnessLimits(tx), pausedHosts(tx, fleet.Hosts)
+		f = applyBackendBalance(tx, f)
 		for _, root := range tx.CoordinatedItems() {
 			if root.Kind == "task" {
 				tasks = append(tasks, c.limitQuestionItem(tx, root, f))

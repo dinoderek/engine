@@ -115,6 +115,13 @@ func TestMigratingTheVersion6FixtureAnswersEveryReadAsBefore(t *testing.T) {
 	reject(t, s, op, Request{Op: "archive-get", ID: "demo-3-a4", Body: "pane.log"}, 404)
 	ops["archive-list"], ops["archive-get"] = true, true
 	emptyGateReads(t, s, ops)
+	s.BalanceDefaults = func() (BalanceDefaults, error) {
+		return BalanceDefaults{Backends: map[string]int{"claude": 1}, Default: "claude"}, nil
+	}
+	if got := call(t, s, op, Request{Op: "balance-show"}).Balance; got.FixedSource != "hosts.toml" || got.Temporary != nil {
+		t.Errorf("the migrated store has a balance override: %+v", got)
+	}
+	ops["balance-show"] = true
 	for _, name := range readOps {
 		if !ops[name] && name != "overview" && name != "plan-detail" && name != "timeline-floor" {
 			t.Errorf("the fixture has no %s read", name)

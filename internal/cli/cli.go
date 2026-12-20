@@ -33,6 +33,8 @@ commands:
   updates, inbox            read durable task updates or operator messages
   ask, reply, ack, resolve  exchange and resolve operator questions
   merge-queue, attempt      a repository's merge queue and execution attempts
+  balance show|set|clear|reset
+                            view or change fixed and temporary backend weights
   recovery status [--json]  the coordinator's recovery policy and the active
                             and recent recovery incidents
   review submit|dispose|list|metrics

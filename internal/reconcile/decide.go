@@ -124,7 +124,26 @@ func plannerStart(v View) []Action {
 	if v.Root.LimitHeld || v.Root.Question > 0 || plannerLimited(v.Root.Current, v.Now) || v.Fleet.LocalFree() < 1 {
 		return nil
 	}
+	p, at := v.Root, v.Root.Current
+	if v.Fleet.PlannerRatio && p.Harness == "" && p.LimitResume.ID == "" && (at.Reason != control.EndMoved || at.MoveHarness == "") {
+		return balancedPlanner(v)
+	}
 	return []Action{plannerDispatch(v)}
+}
+
+// balancedPlanner applies the normal placement checks while keeping the
+// planner on the coordinator's host.
+func balancedPlanner(v View) []Action {
+	p := v.Root
+	seat := v.Fleet.Place([]Want{{ID: p.ID, Repo: p.Repo, Host: v.Fleet.Local, Refused: p.Refused}})[0]
+	if seat.Harness != "" {
+		return []Action{{Kind: Dispatch, Item: p.ID, Host: seat.Host, Harness: seat.Harness, Rule: seat.Rule, Resume: p.Resume, Text: "no tasks yet"}}
+	}
+	if seat.Notify {
+		return []Action{notice(p, fmt.Sprintf("planner-balance/%d", p.Version), control.NoticeOf(control.NoticeHost,
+			"The planner waits: "+seat.Wait+".", "", ""))}
+	}
+	return nil
 }
 
 // plannerLimited reports whether at, a planner's ended attempt, died at a

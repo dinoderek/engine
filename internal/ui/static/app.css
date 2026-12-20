@@ -179,6 +179,11 @@ tr.selected td { background: var(--wash); }
   .panel { position: fixed; inset: 0; z-index: 10; padding: 8px 16px; border-left: 0; overflow: auto; }
 }
 .sessions[hidden], .inbox[hidden], .list[hidden], .pane[hidden] { display: none; }
+#backend-balance { margin: 16px 0; padding: 12px 0; border-top: 1px solid var(--line); }
+#backend-balance summary { cursor: pointer; font-weight: 600; }
+#balance-fields { min-width: 0; border: 1px solid var(--line); }
+#balance-duration[hidden] { display: none; }
+#balance-fields input { width: 6em; }
 .plans.single { grid-template-columns: minmax(0, 1fr); }
 .plans.single.with-panel { grid-template-columns: minmax(0, 1fr) minmax(300px, 420px); }
 .sessions-head { margin: 0 0 8px; padding-bottom: 8px; border-bottom: 2px solid var(--ink); font-size: 12px; line-height: 16px; }
@@ -249,7 +254,7 @@ a.card-title:hover { text-decoration: underline; }
   .filters label { flex: 1 1 140px; }
   .filters select { flex: 1; min-width: 0; }
   .panel button { padding: 8px 14px; }
-  .message-parts summary { padding: 11px 0; min-height: 44px; min-width: 44px; }
+  #backend-balance summary, .message-parts summary { padding: 11px 0; min-height: 44px; min-width: 44px; }
 }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 6px 0; }
 .action-note { flex: 1 1 100%; margin: 0; overflow-wrap: anywhere; }

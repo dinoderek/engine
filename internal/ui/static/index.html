@@ -21,6 +21,7 @@
 <script src="/gates.js" defer></script>
 <script src="/panel.js" defer></script>
 <script src="/sessions.js" defer></script>
+<script src="/balance.js" defer></script>
 <script src="/filters.js" defer></script>
 <script src="/inbox.js" defer></script>
 <script src="/app.js" defer></script>
@@ -58,7 +59,30 @@
     <p class="empty">Select a plan to see its tasks.</p>
   </section>
   <section class="sessions" id="sessions" aria-label="Sessions" tabindex="-1" hidden>
-    <p class="empty">Loading sessions…</p>
+    <div id="session-rows"><p class="empty">Loading sessions…</p></div>
+    <details id="backend-balance">
+      <summary>Backend balance</summary>
+      <p id="balance-summary"></p>
+      <form id="balance-form" hidden>
+        <fieldset id="balance-fields">
+          <legend>Edit backend weights</legend>
+          <div class="filters">
+            <label>Configuration <select id="balance-mode">
+              <option value="fixed">Fixed</option><option value="temporary">Temporary</option>
+            </select></label>
+            <label id="balance-duration" hidden>Hours <input id="balance-hours" type="number" min="1" step="1" value="12" required disabled></label>
+          </div>
+          <div class="filters" id="balance-weights"></div>
+          <div class="filters">
+            <button type="submit">Save balance</button>
+            <button type="button" id="balance-clear">End temporary override</button>
+            <button type="button" id="balance-reset">Use hosts.toml weights</button>
+          </div>
+        </fieldset>
+        <button type="button" id="balance-retry" hidden>Retry save</button>
+      </form>
+      <p id="balance-status" role="status"></p>
+    </details>
   </section>
   <section class="metrics" id="metrics" aria-labelledby="metrics-heading" tabindex="-1" hidden>
     <h1 id="metrics-heading">Review metrics</h1>

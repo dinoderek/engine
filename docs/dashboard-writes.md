@@ -20,6 +20,7 @@ A write is a `POST` of one JSON object, at most 64 KiB, with only the fields its
 | `/api/updates/{n}/reply` | `body` | `reply` |
 | `/api/updates/{n}/ack` | none | `ack` |
 | `/api/updates/{n}/ack-all` | none | `ack-all` before `n + 1` |
+| `/api/balance` | `version`, `balance` | `balance-change` |
 | `/api/items/{id}/priority` | `version`, `priority` | `priority` |
 | `/api/items/{id}/say` | `body` | `say`, as `engine tell` |
 | `/api/plans/{id}/approve` | `version` | `approve` |
@@ -38,6 +39,34 @@ The `Origin` must be `http` or `https` with no path and the same host and port a
 ## Request keys
 
 The server applies a key once: a resend with the same key and body returns the first result, and the same key with another body is `409`. The page's helper (`internal/ui/static/writes.js`) makes one key when a form opens, with `crypto.randomUUID()`, or from `crypto.getRandomValues()` where the page is not a secure context, as over plain http by its `--host` name, and resends it after no answer or a 5xx. A 2xx or 4xx ends the attempt and the next send makes a new key. The control server's status and reason pass through for `400`, `404` and `409`; a server or transport failure is `502`, with the server's message for a server error and no reason.
+
+## Backend balance
+
+In Sessions, open **Backend balance** to read fixed weights and any temporary
+override, including its expiry. Choose **Fixed** to save without an expiry, or
+**Temporary** and enter the number of hours. A zero weight excludes that
+backend from automatic placement. **End temporary override** applies the
+current fixed weights immediately. **Use hosts.toml weights** resets the
+fixed layer.
+
+The CLI reads and writes the same server setting.
+
+```sh
+engine balance show
+engine balance set claude=2 codex=1
+engine balance set codex=1 --for 12h
+engine balance clear
+engine balance reset
+```
+
+Temporary weights take precedence until the server clock reaches the expiry.
+Both layers survive a server restart. Editing the fixed weights during an
+override takes effect once it ends. A layer naming a removed backend stays
+visible and can be cleared. Placement uses the next valid layer. Runtime
+weights also apply to unpinned
+planners. Explicit task, plan, move and API-key choices keep their backend.
+Each placement decision uses the active weights. Existing sessions can be moved
+with the task move command.
 
 ## Inbox
 

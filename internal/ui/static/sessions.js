@@ -112,7 +112,7 @@ window.engine.sessions = function (ctx) {
   // good envelope stays on screen, marked stale, while the server is down.
   function render(env, now = Date.now()) {
     $("tab-sessions").textContent = tabText(env);
-    const box = $("sessions");
+    const box = $("session-rows");
     if (!env || !env.data) {
       keep(() => box.replaceChildren(el("h1", { class: "visually-hidden" }, "Sessions"), el("p", { class: "empty" }, env ? env.error : "Loading sessions…")));
       return;

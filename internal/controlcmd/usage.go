@@ -32,6 +32,7 @@ const Usage = "engine serve\n" +
 	"engine reply|ack|resolve <sequence> [<text>]\n" +
 	"engine ack --all [--repo <id>] [--before <sequence>]\n" +
 	"engine merge-queue <repo-or-plan-id>\n" +
+	balanceUsage + "\n" +
 	"engine host status --all [--json]\n" +
 	"engine host pause|resume <host> [--json]\n" +
 	"engine host move <host> [--harness <harness>] [--yes] [--json]\n" +

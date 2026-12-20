@@ -25,6 +25,7 @@
 
   const { el, label, mark, load, keep, failed } = window.engine.dom;
   const $ = (id) => document.getElementById(id);
+  const balance = window.engine.balance($);
   const metrics = window.engine.metrics($, () => status());
   const gates = window.engine.gates($, () => status());
   const control = window.engine.control({ $, refresh: () => afterWrite(), render: () => { renderPane(); panel.head(); } });
@@ -418,6 +419,7 @@
     if (document.visibilityState === "visible") {
       refreshOverview();
       if (view.page === "plans") refreshPlan(false);
+      if (view.page === "sessions") balance.refresh();
       if (view.page === "metrics") metrics.refresh();
       if (view.page === "gates") gates.refresh();
       panel.refresh();
