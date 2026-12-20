@@ -50,8 +50,7 @@ func TestReviewDashboardInBrowser(t *testing.T) {
 
 	visit(b, "#/plans/"+task.Plan+"?panel="+legacy.ID+"&tab=reviews",
 		"document.querySelector('#view-reviews').innerText.includes('No reviews recorded.')")
-	tap(b, "#tab-timeline")
-	b.waitFor("empty timeline", "document.querySelector('#view-timeline').innerText.includes('No timeline events recorded.')")
+	tapUntil(b, "#tab-timeline", "empty timeline", "document.querySelector('#view-timeline').innerText.includes('No timeline events recorded.')")
 	tap(b, "#panel-close")
 	tap(b, "#tab-metrics")
 	checkReviewMetrics(t, s, b, task)

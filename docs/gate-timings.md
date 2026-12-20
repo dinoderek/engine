@@ -54,12 +54,14 @@ re-applies to all history. `Default` in
 
 - another gate run was in progress on the host at any sample, or samples
   are far apart (the host slept or starved);
-- the baseline sample's load per CPU was already high, unless a quiet run at
-  least as loaded ended within the load average's lag before it;
+- the baseline sample's load per CPU was already high, unless a run at
+  least as loaded, quiet or raised only by its own load (below), ended within
+  the load average's lag before it;
 - its peak load per CPU passed an absolute ceiling, or a multiple of the
-  usual peak of the host's quiet runs with the same lanes and packages. A
-  lasting rise in the suite's own load therefore reads as every run
-  contended: `./dev timings runs` shows it.
+  usual peak of the host's passing runs with the same lanes and packages,
+  quiet or raised only by their own load: contended only by that multiple,
+  and long enough to lift the 1-minute average. A lasting rise in the
+  suite's own load reads as contended until it is most of them.
 
 A measurement's **baseline** is its median over the last quiet, passing runs
 with the same lanes and packages; a failed run is another workload. Too few of those gives

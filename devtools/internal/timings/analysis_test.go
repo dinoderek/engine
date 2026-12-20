@@ -49,7 +49,6 @@ func TestContention(t *testing.T) {
 		"quiet":             {[]Row{{Baseline: true, Load1: 1}, {Load1: 3}}, ""},
 		"other gate run":    {[]Row{{Baseline: true, Load1: 1}, {OtherRuns: 2}}, "2 other gate run(s)"},
 		"busy before":       {[]Row{{Baseline: true, Load1: 4}}, "host busy before the first lane: load 4.0 on 4 CPUs"},
-		"over the ceiling":  {[]Row{{Baseline: true}, {Load1: 8}}, "load peaked at 2.0 per CPU"},
 		"over usual peak":   {[]Row{{Baseline: true}, {Load1: 7}}, "× the usual 0.5"},
 		"high, not unusual": {[]Row{{Baseline: true}, {Load1: 3}}, ""},
 	}
@@ -60,10 +59,14 @@ func TestContention(t *testing.T) {
 			t.Errorf("%s: Contended = %q, want %q", name, got, c.want)
 		}
 	}
-	// Without history the usual peak is unknown: only the ceiling applies.
-	runs := Runs(runRows(0, 10, 1, Row{Baseline: true}, Row{Load1: 7}), Default)
-	if !runs[0].Quiet() {
-		t.Errorf("first run: %q", runs[0].Contended)
+	// Without history the usual peak is unknown: only the ceiling applies. It
+	// sits above the 2.5 per CPU a full parallel run reached by itself on a
+	// 16-CPU Mac.
+	for load, want := range map[float64]string{7: "", 10: "", 12: "load peaked at 3.0 per CPU"} {
+		got := Runs(runRows(0, 10, 1, Row{Baseline: true}, Row{Load1: load}), Default)[0].Contended
+		if got != want {
+			t.Errorf("first run peaking at %.2f per CPU: Contended = %q, want %q", load/4, got, want)
+		}
 	}
 }
 
@@ -189,6 +192,52 @@ func TestABusyStartJustAfterARunIsTheRunsOwnTail(t *testing.T) {
 	} {
 		if runs := Runs(append(prev, busy...), Default); runs[1].Quiet() {
 			t.Errorf("busy start %s was quiet", name)
+		}
+	}
+}
+
+// A lasting rise in the suite's own load reads as contended only until it is
+// most of the history: runs long enough to raise the load themselves and
+// contended by their peak alone count toward the usual peak, and a busy start
+// just after one is its tail. Other contention never does.
+func TestARiseInTheSuitesOwnLoadBecomesTheUsualPeak(t *testing.T) {
+	t.Parallel()
+	var serial []Row // quiet runs peaking at 0.5 per CPU
+	for n := range 5 {
+		serial = append(serial, runRows(n, 10, 1, Row{Baseline: true, Load1: 1}, Row{Load1: 2})...)
+	}
+	// Then the suite peaks at 1.75 per CPU, alone or beside other gates.
+	risen := func(wall float64, other int) []Row {
+		rows := append([]Row(nil), serial...)
+		for n := 5; n < 12; n++ {
+			rows = append(rows, runRows(n, wall, 1, Row{Baseline: true, Load1: 1}, Row{Load1: 7, OtherRuns: other})...)
+		}
+		return append(rows, runRows(12, wall, 1, Row{Baseline: true, Load1: 1}, Row{Load1: 7})...)
+	}
+	runs := Runs(risen(40, 0), Default)
+	for i := 5; i <= 12; i++ {
+		if want := i >= 11; runs[i].Quiet() != want {
+			t.Errorf("run %d: quiet %v, want %v (%q)", i, runs[i].Quiet(), want, runs[i].Contended)
+		}
+	}
+	// Runs beside other gates, or too short to raise the 1-minute average
+	// themselves, never move it.
+	for name, rows := range map[string][]Row{"beside other gates": risen(40, 1), "short": risen(10, 0)} {
+		if got := Runs(rows, Default)[12].Contended; !strings.Contains(got, "× the usual 0.5") {
+			t.Errorf("after runs %s: Contended = %q", name, got)
+		}
+	}
+	// A busy start 30 s after a run contended only by its own peak is that
+	// run's tail; after one contended by other gates, it is not.
+	for name, c := range map[string]struct {
+		peak  Row
+		quiet bool
+	}{"its own peak": {Row{Load1: 7}, true}, "other gates": {Row{Load1: 7, OtherRuns: 1}, false}} {
+		prev := runRows(5, 3570, 1, Row{Baseline: true, Load1: 1}, c.peak)
+		busy := runRows(6, 10, 1, Row{Baseline: true, Load1: 4}, Row{Load1: 2})
+		runs := Runs(append(append(append([]Row(nil), serial...), prev...), busy...), Default)
+		if runs[6].Quiet() != c.quiet {
+			t.Errorf("busy start after a run contended by %s: quiet %v, want %v (%q)", name, runs[6].Quiet(), c.quiet, runs[6].Contended)
 		}
 	}
 }
