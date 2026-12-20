@@ -16,7 +16,6 @@ import (
 	"github.com/dinoderek/engine/devtools/internal/checks"
 	"github.com/dinoderek/engine/devtools/internal/lanes"
 	"github.com/dinoderek/engine/devtools/internal/repo"
-	"github.com/dinoderek/engine/devtools/internal/timings"
 )
 
 const usage = `usage: ./dev <verb>
@@ -33,7 +32,9 @@ const usage = `usage: ./dev <verb>
   worktree create <branch>     worktree on a new branch from the remote's default branch, or on an existing local one
   worktree release <branch>    remove the worktree and delete its merged branch
   deps                         outdated modules, Go releases and govulncheck findings
-  timings <report>             this host's gate timings: runs, slow, trend, stragglers, drift
+
+Off CI, each test run that writes its summary ends with engine gate record,
+when engine is installed (docs/gate-timings.md).
 
 There is no deploy verb: engine has no deploy target yet.
 `
@@ -47,13 +48,11 @@ type Tool struct {
 	Run       repo.Runner
 	RunTest   repo.MeasuredRunner
 	Attach    func(dir, name string, args ...string) int // runs with the terminal attached
-	LookPath  func(string) (string, error)
+	LookPath  func(string) (string, error)               // finds git, brew and engine
 	Fetch     func(url string) ([]byte, error)
 	LookupEnv func(string) (string, bool) // reads the environment for checks
 	Stdout    io.Writer
 	Stderr    io.Writer
-	Timings   timings.Config // where and how test runs are timed; Dir is the host's history
-	Record    bool           // whether test runs are recorded (not in CI)
 }
 
 // Main is the entry point of the dev binary.
@@ -72,7 +71,6 @@ func Main(args []string) int {
 		Run: repo.Exec, RunTest: repo.ExecMeasured, Attach: attach, LookPath: exec.LookPath, Fetch: fetch, LookupEnv: os.LookupEnv,
 		Stdout: os.Stdout, Stderr: os.Stderr,
 	}
-	t.Timings, t.Record = hostTimings(os.Getenv)
 	return t.Main(args)
 }
 
@@ -100,8 +98,6 @@ func (t Tool) Main(args []string) int {
 		return t.Worktree(args[1:])
 	case "deps":
 		return t.Deps()
-	case "timings":
-		return t.TimingsReport(args[1:])
 	case "help", "-h", "--help":
 		fmt.Fprint(t.Stdout, usage)
 		return 0
@@ -120,7 +116,6 @@ func (t Tool) Test(args []string) int {
 		return 1
 	}
 	var selected []lanes.Lane
-	set := "named"
 	switch {
 	case len(args) == 1 && args[0] == "--list":
 		fmt.Fprint(t.Stdout, lanes.List(registry))
@@ -141,22 +136,18 @@ func (t Tool) Test(args []string) int {
 			fmt.Fprintln(t.Stderr, "usage: ./dev test for <path>...")
 			return 2
 		}
-		set = "for"
 		selected = lanes.For(registry, args[1:])
 		if len(selected) == 0 {
 			fmt.Fprintln(t.Stdout, "dev: no lane is triggered by those paths")
 			return 0
 		}
 	default:
-		if len(args) == 0 {
-			set = "full"
-		}
 		if selected, err = lanes.Select(registry, args); err != nil {
 			fmt.Fprintln(t.Stderr, "dev:", err)
 			return 2
 		}
 	}
-	return t.runTimed(selected, set, nil)
+	return t.runLanes(selected)
 }
 
 func attach(dir, name string, args ...string) int {

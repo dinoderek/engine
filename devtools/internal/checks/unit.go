@@ -1,61 +1,60 @@
 package checks
 
 import (
+	"errors"
 	"flag"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"time"
-
-	"github.com/dinoderek/engine/devtools/internal/timings"
 )
 
 // unitFlags are dev check unit's arguments.
 type unitFlags struct {
-	timings, profile, timeout, base string
-	minimum, changedMin             float64
-	changedAllow                    int
-	cpuBudget                       time.Duration
-	skip                            map[string]bool
-	packages                        []string
+	tests, profile, timeout, base string
+	minimum, changedMin           float64
+	changedAllow                  int
+	cpuBudget                     time.Duration
+	skip                          map[string]bool
+	packages                      []string
 }
 
 // Unit runs the test suite once, with statement coverage across every package
 // in the module. From that one run it prints each package's result line and
-// the output of every failed test, writes the packages' and tests' timings to
-// the -timings file and the cover profile to -coverprofile, and fails when the
-// tests fail, when coverage is below -min percent, when the change's
-// incremental coverage fails (judgeChanges), or when a full run exceeds
-// -cpu-budget. Failing to write the timings never fails the lane.
-// The race detector stays off: the race lane runs it.
+// the output of every failed test, writes the run's go test -json result
+// events to the -tests file and the cover profile to -coverprofile, the two
+// reports engine.toml declares, and fails when the tests fail, when coverage
+// is below -min percent, when the change's incremental coverage fails
+// (judgeChanges), or when a full run exceeds -cpu-budget. Both reports are
+// removed first, so a run that writes neither leaves no older one behind.
+// Failing to write the -tests file never fails the lane. The race detector
+// stays off: the race lane runs it.
 func Unit(e Env, args []string) int {
 	const lane = "unit"
 	f, ok := unitArgs(e, args)
 	if !ok {
 		return 2
 	}
-	profile := filepath.Join(e.Root, f.profile)
+	profile, report := filepath.Join(e.Root, f.profile), filepath.Join(e.Root, f.tests)
+	if err := removeReports(profile, report); err != nil {
+		return e.fail(lane, err)
+	}
 	goArgs := []string{"test", "-count=1", "-json", "-covermode=set", "-coverpkg=./...", "-coverprofile=" + profile}
 	if f.timeout != "" {
 		goArgs = append(goArgs, "-timeout", f.timeout)
 	}
 	out, cpu, err := e.RunTest(e.Root, "go", append(goArgs, f.packages...)...)
-	rows, text := timings.ParseGoTest(out)
-	fmt.Fprint(e.Out, text)
+	run := parseGoTest(out)
+	fmt.Fprint(e.Out, run.text)
 	fmt.Fprintf(e.Out, "%s: go test CPU time %s\n", lane, cpu)
-	if werr := os.WriteFile(filepath.Join(e.Root, f.timings), timings.Encode(rows), 0o644); werr != nil {
-		fmt.Fprintf(e.Out, "%s: could not write timings: %v\n", lane, werr)
+	if werr := os.WriteFile(report, []byte(run.report), 0o644); werr != nil {
+		fmt.Fprintf(e.Out, "%s: could not write the test report: %v\n", lane, werr)
 	}
 	if err != nil {
 		return e.fail(lane, err)
-	}
-	packages := 0
-	for _, r := range rows {
-		if r.Kind == timings.KindPackage {
-			packages++
-		}
 	}
 	data, err := os.ReadFile(profile)
 	if err != nil {
@@ -78,7 +77,17 @@ func Unit(e Env, args []string) int {
 		return e.fail(lane, err)
 	}
 	return e.report(lane, append(problems, changed...),
-		fmt.Sprintf("%d packages, none failed; %s; %s", packages, whole, incremental))
+		fmt.Sprintf("%d packages, none failed; %s; %s", run.packages, whole, incremental))
+}
+
+// removeReports deletes the reports an earlier run left, if any.
+func removeReports(paths ...string) error {
+	for _, p := range paths {
+		if err := os.Remove(p); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+	}
+	return nil
 }
 
 // unitArgs parses dev check unit's flags and packages, printing usage when a
@@ -88,7 +97,7 @@ func unitArgs(e Env, args []string) (unitFlags, bool) {
 	var fs *flag.FlagSet
 	if err := e.flags("unit", args, func(s *flag.FlagSet) {
 		fs = s
-		s.StringVar(&f.timings, "timings", "", "file for package and test timings, relative to the root (required)")
+		s.StringVar(&f.tests, "tests", "", "file for the run's go test -json result events, relative to the root (required)")
 		s.StringVar(&f.profile, "coverprofile", "", "file for the cover profile, relative to the root (required)")
 		s.Float64Var(&f.minimum, "min", -1, "minimum statement coverage, in percent (required)")
 		s.StringVar(&f.timeout, "timeout", "", "go test's -timeout")
@@ -105,8 +114,8 @@ func unitArgs(e Env, args []string) (unitFlags, bool) {
 	}); err != nil {
 		return f, false
 	}
-	if f.timings == "" || f.profile == "" || f.minimum < 0 || f.changedMin < 0 || f.cpuBudget < 0 {
-		fmt.Fprintln(e.Out, "usage: dev check unit [-timeout <duration>] [-cpu-budget <duration>] -timings <file> -coverprofile <file> -min <percent>"+
+	if f.tests == "" || f.profile == "" || f.minimum < 0 || f.changedMin < 0 || f.cpuBudget < 0 {
+		fmt.Fprintln(e.Out, "usage: dev check unit [-timeout <duration>] [-cpu-budget <duration>] -tests <file> -coverprofile <file> -min <percent>"+
 			" -changed-min <percent> [-changed-allow <statements>] [-changed-skip <files>] [-base <commit>] [packages]")
 		return f, false
 	}

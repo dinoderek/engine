@@ -8,8 +8,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/dinoderek/engine/devtools/internal/timings"
 )
 
 const unitJSON = `{"Action":"pass","Package":"m/a","Test":"TestOK","Elapsed":0.2}` + "\n" +
@@ -66,7 +64,7 @@ func unitTree(t *testing.T, run func(string, []string) (string, error)) (Env, *b
 	return e, out
 }
 
-var unitArgsOK = []string{"-timeout", "5m", "-min", "80", "-timings", "t.jsonl", "-coverprofile", "cover.out", "-changed-min", "80", "-changed-allow", "3"}
+var unitArgsOK = []string{"-timeout", "5m", "-min", "80", "-tests", "t.jsonl", "-coverprofile", "cover.out", "-changed-min", "80", "-changed-allow", "3"}
 
 func TestUnitRunsOnceWithCoverageAndNoRace(t *testing.T) {
 	var ran string
@@ -83,13 +81,12 @@ func TestUnitRunsOnceWithCoverageAndNoRace(t *testing.T) {
 	if strings.Contains(ran, "-race") {
 		t.Errorf("the unit lane ran the race detector: %q", ran)
 	}
-	data, err := os.ReadFile(filepath.Join(e.Root, "t.jsonl"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	rows, err := timings.Decode(data, "t.jsonl")
-	if err != nil || len(rows) != 2 || rows[0].Name != "m/a TestOK" {
-		t.Errorf("timings = %+v, %v", rows, err)
+	// The report holds the run's result events as go test wrote them, and
+	// not its output.
+	wantReport := `{"Action":"pass","Package":"m/a","Test":"TestOK","Elapsed":0.2}` + "\n" +
+		`{"Action":"pass","Package":"m/a","Elapsed":0.3}` + "\n"
+	if got, err := os.ReadFile(filepath.Join(e.Root, "t.jsonl")); err != nil || string(got) != wantReport {
+		t.Errorf("report = %q, %v\nwant %q", got, err, wantReport)
 	}
 	if got, err := os.ReadFile(filepath.Join(e.Root, "cover.out")); err != nil || string(got) != unitProfile {
 		t.Errorf("profile = %q, %v", got, err)
@@ -109,8 +106,8 @@ func TestUnitFailures(t *testing.T) {
 	var ran string
 	output := `{"Action":"fail","Package":"m/a","Elapsed":0.3}` + "\n"
 	e, out := unitTree(t, fakeGoTest(&ran, output, unitProfile, errors.New("exit status 1")))
-	expect(t, Unit(e, []string{"-min", "80", "-changed-min", "80", "-timings", "missing/dir/t.jsonl", "-coverprofile", "c.out", "./a", "./b"}), 1, out,
-		"FAIL\tm/a", "could not write timings", "unit: exit status 1")
+	expect(t, Unit(e, []string{"-min", "80", "-changed-min", "80", "-tests", "missing/dir/t.jsonl", "-coverprofile", "c.out", "./a", "./b"}), 1, out,
+		"FAIL\tm/a", "could not write the test report", "unit: exit status 1")
 	if strings.Contains(ran, "-timeout") || !strings.HasSuffix(ran, " ./a ./b") {
 		t.Errorf("no -timeout given, packages ./a ./b: ran %q", ran)
 	}
@@ -121,12 +118,47 @@ func TestUnitFailures(t *testing.T) {
 	e, out = unitTree(t, fakeGoTest(&ran, unitJSON, "mode: set\ngarbage\n", nil))
 	expect(t, Unit(e, unitArgsOK), 1, out, "cover profile line 2")
 
-	for _, args := range [][]string{nil, without("-min"), without("-timings"), without("-coverprofile"), without("-changed-min")} {
+	for _, args := range [][]string{nil, without("-min"), without("-tests"), without("-coverprofile"), without("-changed-min")} {
 		out.Reset()
 		expect(t, Unit(e, args), 2, out, "usage: dev check unit")
 	}
 	expect(t, Unit(e, []string{"-bogus"}), 2, out)
 	expect(t, Unit(e, append(unitArgsOK, "-cpu-budget", "-1s")), 2, out, "usage: dev check unit")
+}
+
+// A run that writes no cover profile, such as one that does not build,
+// leaves no earlier report behind for engine to read as its own, and its
+// plain build errors reach the lane's output only.
+func TestUnitLeavesNoStaleReports(t *testing.T) {
+	t.Parallel()
+	var ran string
+	e, out := unitTree(t, fakeGoTest(&ran, "# m/a\na.go:1: syntax error\n", "", errors.New("exit status 1")))
+	for _, name := range []string{"t.jsonl", "cover.out"} {
+		if err := os.WriteFile(filepath.Join(e.Root, name), []byte("stale\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	expect(t, Unit(e, unitArgsOK), 1, out, "# m/a\na.go:1: syntax error\n", "unit: exit status 1")
+	if got, err := os.ReadFile(filepath.Join(e.Root, "t.jsonl")); err != nil || len(got) != 0 {
+		t.Errorf("report = %q, %v; want an empty one", got, err)
+	}
+	if _, err := os.Stat(filepath.Join(e.Root, "cover.out")); !os.IsNotExist(err) {
+		t.Errorf("the stale cover profile survived: %v", err)
+	}
+
+	// An earlier report that cannot be removed fails the lane before go runs.
+	ran = ""
+	if err := os.Remove(filepath.Join(e.Root, "t.jsonl")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(e.Root, "t.jsonl", "x"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	expect(t, Unit(e, unitArgsOK), 1, out, "unit: remove ")
+	if ran != "" {
+		t.Errorf("go ran: %q", ran)
+	}
 }
 
 func TestUnitCPUBudget(t *testing.T) {
