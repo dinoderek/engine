@@ -185,3 +185,20 @@ func TestCaptureBacklogDeadline(t *testing.T) {
 		t.Error("missing frozen sample or wrong retry count")
 	}
 }
+
+func TestCaptureRetryHonoursFractionalSpawn(t *testing.T) {
+	t.Parallel()
+	g := captureRig(t)
+	spawn := g.env.Now().Add(-time.Minute + 500*time.Millisecond)
+	if err := session.WriteRecord(g.vars[session.RunDirVar], session.Record{Worktree: g.root, Spawned: spawn}); err != nil {
+		t.Fatal(err)
+	}
+	before := g.keepRecord(spawn.Add(-time.Nanosecond), "owner/demo", g.root)
+	own := g.keepRecord(spawn, "owner/demo", g.root)
+	if warning := g.capture("local_1-A"); warning != "" {
+		t.Fatal(warning)
+	}
+	if sent, left := g.sentRuns(), g.unsent(); len(sent) != 2 || sent[0] != own || len(left) != 1 || left[0] != before {
+		t.Fatalf("sent %v, left %v", sent, left)
+	}
+}

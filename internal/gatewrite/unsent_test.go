@@ -37,7 +37,8 @@ func TestUnsentKeepsRecordsByWorktree(t *testing.T) {
 	}
 	wt, other := t.TempDir(), t.TempDir()
 	for _, k := range []struct{ run, wt string }{{"20261219T130000Z-b", wt}, {"20261219T120000Z-a", wt + "/."}, {"20261219T125000Z-c", other}} {
-		if err := u.Keep(k.run, k.wt, []byte(k.run+"\n")); err != nil {
+		start, _ := RunStarted(k.run)
+		if err := u.Keep(k.run, k.wt, []byte(`{"started":"`+start.Format(time.RFC3339)+`","run":"`+k.run+`"}`)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -66,7 +67,7 @@ func TestUnsentKeepsRecordsByWorktree(t *testing.T) {
 			t.Errorf("Of(%s, %s) = %v, %v; want %v", c.from, c.until, got, err, c.want)
 		}
 	}
-	if data, err := u.Read("20261219T120000Z-a"); err != nil || string(data) != "20261219T120000Z-a\n" {
+	if data, err := u.Read("20261219T120000Z-a"); err != nil || string(data) != `{"started":"2026-12-19T12:00:00Z","run":"20261219T120000Z-a"}` {
 		t.Errorf("Read = %q, %v", data, err)
 	}
 	if err := u.Delete("20261219T120000Z-a"); err != nil {

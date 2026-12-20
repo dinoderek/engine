@@ -3,8 +3,10 @@ package gatewrite
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -12,6 +14,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/dinoderek/engine/internal/gate"
 )
 
 const (
@@ -180,11 +184,39 @@ func (u Unsent) Of(worktree string, from, until time.Time) ([]string, error) {
 			continue
 		}
 		data, err := os.ReadFile(filepath.Join(u.Dir, run+worktreeExt))
-		if err == nil && strings.TrimSpace(string(data)) == want {
+		if err == nil && strings.TrimSpace(string(data)) == want && u.inWindow(run, started, from, until) {
 			out = append(out, run)
 		}
 	}
 	return out, nil
+}
+
+// inWindow refines the filename filter only in a fractional spawn's
+// boundary second. Decode just the run row. Legacy whole-second starts
+// keep the filename rule, as their subsecond order is unknown.
+func (u Unsent) inWindow(run string, second, from, until time.Time) bool {
+	boundary := func(t time.Time) bool {
+		return t.Nanosecond() != 0 && second.Equal(t.Truncate(time.Second))
+	}
+	if !boundary(from) && !boundary(until) {
+		return true
+	}
+	f, err := os.Open(u.Path(run))
+	if err != nil {
+		return false
+	}
+	defer func() { _ = f.Close() }()
+	var row struct{ Started time.Time }
+	if err := json.NewDecoder(io.LimitReader(f, gate.MaxSize)).Decode(&row); err != nil {
+		return false
+	}
+	if !row.Started.Truncate(time.Second).Equal(second) {
+		return false
+	}
+	if row.Started.Nanosecond() == 0 {
+		return true
+	}
+	return !row.Started.Before(from) && (until.IsZero() || row.Started.Before(until))
 }
 
 // runStartLayout is the UTC start a run ID begins with.
