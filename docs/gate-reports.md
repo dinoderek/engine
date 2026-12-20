@@ -104,8 +104,10 @@ offset, and each page reads the window as it stands.
 
 ## Cost
 
-A page reads only its repository's window: the runs, then each kind of row
-it needs in one query over `gate_rows`. `runs` and `stragglers` also read
-each run's baseline runs, as `gate-runs` judges an unsealed run. The
+A page reads its repository's window: the runs, then each kind of row it
+needs in one query over `gate_rows`. `runs` and `stragglers` also read
+each run's baseline runs, as `gate-runs` judges an unsealed run, and, for
+overlaps as `gate-runs` counts them, the start and seconds of every stored
+run on each window host, across repositories. The
 store's performance gate (`internal/control/bench_test.go`) times one page
 of each view.
