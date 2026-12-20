@@ -159,11 +159,14 @@ linter's, limits nothing.
 
 A page's entries and the scopes they cite stay within 1 MiB less 64 KiB,
 so the whole reply stays within 1 MiB. Every reply holds `repo`, `view`,
-`limit`, `window` (runs selected) and the view's list, present even when
-empty. `next`, when set, is the cursor of the rest. `omitted` counts
-entries too large for any page, left out. A cursor is opaque: it encodes
-the repository, view, key, host, limit, the window's newest run and an
-offset, and each page reads the window as it stands.
+`limit`, `window` and the view's list, present even when empty. The
+window counts selected runs for timing, default runs for coverage and
+repositories for adoption. `next`, when set, is an opaque continuation
+cursor bound to the selection. Timing cursors carry the newest run and
+an entry offset. Coverage and adoption cursors carry batch and entry
+offsets. Each page reads current records. `omitted` counts entries too
+large for any page.
+
 
 ## Cost
 
