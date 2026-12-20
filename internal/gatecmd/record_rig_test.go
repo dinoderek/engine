@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/dinoderek/engine/internal/control"
@@ -150,6 +151,35 @@ func (g *recordRig) submitted() []gate.Record {
 		out = append(out, rec)
 	}
 	return out
+}
+
+// RoundTrip runs the rig's handler inside the caller's synctest bubble.
+// A handler waiting for cancellation advances fake time to the submit
+// deadline, while a healthy request never races a wall-clock timer.
+func (g *recordRig) RoundTrip(r *http.Request) (*http.Response, error) {
+	defer func() { _ = r.Body.Close() }()
+	w := httptest.NewRecorder()
+	g.serve(w, r.Clone(r.Context()))
+	if err := r.Context().Err(); err != nil {
+		return nil, err
+	}
+	return w.Result(), nil
+}
+
+// recordWithTimeouts exercises the real submit deadline without socket I/O.
+func (g *recordRig) recordWithTimeouts() (code int, out, errOut string) {
+	g.t.Helper()
+	connect := g.env.Connect
+	defer func() { g.env.Connect = connect }()
+	g.env.Connect = func() (control.Client, error) {
+		client, err := connect()
+		client.HTTP = &http.Client{Transport: g}
+		return client, err
+	}
+	synctest.Test(g.t, func(t *testing.T) {
+		code, out, errOut = g.record()
+	})
+	return
 }
 
 // record runs engine gate record and returns its exit code and output. It
