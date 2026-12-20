@@ -49,7 +49,6 @@ func TestContention(t *testing.T) {
 		"quiet":             {[]Row{{Baseline: true, Load1: 1}, {Load1: 3}}, ""},
 		"other gate run":    {[]Row{{Baseline: true, Load1: 1}, {OtherRuns: 2}}, "2 other gate run(s)"},
 		"busy before":       {[]Row{{Baseline: true, Load1: 4}}, "host busy before the first lane: load 4.0 on 4 CPUs"},
-		"over the ceiling":  {[]Row{{Baseline: true}, {Load1: 12}}, "load peaked at 3.0 per CPU"},
 		"over usual peak":   {[]Row{{Baseline: true}, {Load1: 7}}, "× the usual 0.5"},
 		"high, not unusual": {[]Row{{Baseline: true}, {Load1: 3}}, ""},
 	}
@@ -61,7 +60,8 @@ func TestContention(t *testing.T) {
 		}
 	}
 	// Without history the usual peak is unknown: only the ceiling applies. It
-	// sits above the 2.5 per CPU a full parallel run reaches by itself.
+	// sits above the 2.5 per CPU a full parallel run reached by itself on a
+	// 16-CPU Mac.
 	for load, want := range map[float64]string{7: "", 10: "", 12: "load peaked at 3.0 per CPU"} {
 		got := Runs(runRows(0, 10, 1, Row{Baseline: true}, Row{Load1: load}), Default)[0].Contended
 		if got != want {
