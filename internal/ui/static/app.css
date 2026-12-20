@@ -286,3 +286,15 @@ a.id:hover { text-decoration: underline; }
 .inbox .filters { margin: 0 0 12px; }
 .card[hidden] { display: none; }
 .act { white-space: nowrap; }
+
+#gate-form label[hidden] { display: none; }
+#gate-form label { flex-basis: 190px; }
+#gate-results { overflow-wrap: anywhere; }
+#gate-results summary { cursor: pointer; color: var(--accent); }
+#gate-results button { overflow-wrap: anywhere; max-width: 30em; }
+.gate-scroll { overflow-x: auto; margin: 8px 0 20px; }
+.gate-scroll table { width: 100%; }
+.gate-scroll thead { display: table-header-group; }
+.gate-scroll td, .gate-scroll th { text-align: left; min-width: 6em; vertical-align: top; }
+.gate-scroll td:first-child { min-width: 12em; }
+#gate-results svg { display: block; width: 100%; max-width: 600px; color: var(--accent); }

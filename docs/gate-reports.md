@@ -206,3 +206,18 @@ overlaps as `gate-runs` counts them, the start and seconds of every stored
 run on each window host, across repositories. The
 store's performance gate (`internal/control/bench_test.go`) times one page
 of each view.
+
+## Gates page
+
+In `engine ui`, choose a repository and view on Gates. Show report applies
+text filters and returns to the first page. Expand Evidence for lane
+results and drift, or choose a slow measurement to follow its trend.
+Coverage charts group this page’s default observations by lane, unit,
+evidence and observed scope. The tables include the gaps. A branch
+override works offline.
+
+The page reads only the selected view, following adoption pages until it
+finds the repository. Adoption refreshes on demand with Show report.
+The page keeps a failed refresh’s data marked stale only
+for the same selection and ignores superseded replies. A server without
+these reads shows the report as unavailable.

@@ -8,7 +8,7 @@ For the records it reads, load `control-server.md`; to change its writes, `dashb
 
 `engine ui` serves a dashboard on `127.0.0.1:7332` and, unless `--local`, that port of the machine's Tailscale addresses; `--listen` takes another loopback address.
 
-Reads forward only `list`, `plan-view`, `attempts`, `get`, `updates`, `session-view`, `inbox`, `overview`, `plan-detail`, `reviews`, `timeline` and `review-metrics`, for GET and HEAD. It sends `Cache-Control: no-store`. When the control server fails, the page keeps its last data, marked stale.
+GET and HEAD forward only `readOps` in `internal/ui/upstream.go`, with `Cache-Control: no-store`. Failed reads leave prior data marked stale. For the Gates page and its reports, load `gate-reports.md`.
 
 Task panels show review reports, findings, attestations, audits and timelines, including phase gaps. The Metrics view filters by repo, plan, reviewer model and UTC dates. To change its counts, load `review-metrics.md`.
 

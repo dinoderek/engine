@@ -18,6 +18,7 @@
 <script src="/delivery.js" defer></script>
 <script src="/history.js" defer></script>
 <script src="/metrics.js" defer></script>
+<script src="/gates.js" defer></script>
 <script src="/panel.js" defer></script>
 <script src="/sessions.js" defer></script>
 <script src="/filters.js" defer></script>
@@ -27,7 +28,7 @@
 <body>
 <header class="bar" id="bar">
   <span class="brand">engine</span>
-  <nav aria-label="Views"><a class="tab" id="tab-inbox" href="#/inbox" aria-current="page">Inbox</a><a class="tab" id="tab-plans" href="#/plans">Plans</a><a class="tab" id="tab-sessions" href="#/sessions">Sessions</a><a class="tab" id="tab-metrics" href="#/metrics">Metrics</a></nav>
+  <nav aria-label="Views"><a class="tab" id="tab-inbox" href="#/inbox" aria-current="page">Inbox</a><a class="tab" id="tab-plans" href="#/plans">Plans</a><a class="tab" id="tab-sessions" href="#/sessions">Sessions</a><a class="tab" id="tab-metrics" href="#/metrics">Metrics</a><a class="tab" id="tab-gates" href="#/gates">Gates</a></nav>
   <div class="bar-end">
     <span class="status" id="status" role="status" aria-live="polite"></span>
     <button type="button" class="theme" id="theme">System</button>
@@ -71,6 +72,24 @@
     </form>
     <p class="empty" id="metrics-note" role="status">Loading review metrics…</p>
     <div id="metrics-results"></div>
+  </section>
+  <section class="metrics" id="gates" aria-labelledby="gates-title" hidden>
+    <h1 id="gates-title">Gates</h1>
+    <form class="filters" id="gate-form">
+      <label>Repository <select id="gate-repo" required><option data-fixed="1" value="">Choose…</option></select></label>
+      <label>View <select id="gate-view">
+        <option value="runs">Recent runs</option><option value="adoption">Adoption</option>
+        <option value="slow">Slow measurements</option><option value="trend">Trend</option>
+        <option value="stragglers">Stragglers</option><option value="coverage">Coverage</option>
+      </select></label>
+      <label>Limit <input id="gate-limit" type="number" min="1" max="100" required value="20"></label>
+      <label>Host <input id="gate-host" placeholder="All"></label>
+      <label hidden>Measurement key <input id="gate-key" value="run" required></label>
+      <label hidden>Default branch override <input id="gate-branch" placeholder="Automatic"></label>
+      <button type="submit">Show report</button>
+    </form>
+    <p id="gate-note" role="status">Choose a repository.</p>
+    <div id="gate-results" tabindex="-1"></div>
   </section>
   <aside class="panel" id="panel" aria-labelledby="panel-title" hidden>
     <div class="panel-top">

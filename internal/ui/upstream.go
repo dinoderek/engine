@@ -9,10 +9,11 @@ import (
 	"time"
 
 	"github.com/dinoderek/engine/internal/control"
+	"github.com/dinoderek/engine/internal/ghrepo"
 )
 
 // readOps is every control operation the dashboard may forward. All are reads.
-var readOps = []string{"list", "plan-view", "attempts", "get", "updates", "session-view", "inbox", "overview", "plan-detail", "reviews", "timeline", "review-metrics"}
+var readOps = []string{"list", "plan-view", "attempts", "get", "updates", "session-view", "inbox", "overview", "plan-detail", "reviews", "timeline", "review-metrics", "gate-report", "gate-adoption"}
 
 // Caller is the control client boundary; control.Client satisfies it.
 type Caller interface {
@@ -30,7 +31,8 @@ type upstream struct {
 	last   map[string]snapshot
 	failed map[string]string // the latest failure of a view that has a snapshot
 
-	agg aggregates
+	agg      aggregates
+	branches *ghrepo.Resolver
 }
 
 // snapshot is the last successful result of one view.
@@ -50,7 +52,7 @@ type Envelope struct {
 }
 
 func newUpstream(client Caller, now func() time.Time, logf func(string, ...any)) *upstream {
-	return &upstream{client: client, timeout: 10 * time.Second, now: now, logf: logf, last: map[string]snapshot{}, failed: map[string]string{}}
+	return &upstream{branches: ghrepo.New(ghrepo.Command("gh"), now), client: client, timeout: 10 * time.Second, now: now, logf: logf, last: map[string]snapshot{}, failed: map[string]string{}}
 }
 
 func (u *upstream) call(ctx context.Context, r control.Request) (control.Response, error) {
