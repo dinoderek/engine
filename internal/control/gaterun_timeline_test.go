@@ -115,3 +115,29 @@ func TestAGateSpanCarriesItsStoredRunsLoadAndDrift(t *testing.T) {
 		t.Errorf("posting again: %d runs, was %d; events\n%q\nwere\n%q", after, before, again, events)
 	}
 }
+
+func TestTimelineReadsLegacyGateDetailsWithoutChangingEvents(t *testing.T) {
+	t.Parallel()
+	s, now := retentionClock(t)
+	repo, plan := repoPlan(t, s)
+	task := newTask(t, s, repo.ID, plan.ID)
+	start := now.Add(-time.Hour)
+	rec := judgedRecord("legacy", start, 100)
+	edit(t, s.Store, func(tx *Tx) {
+		tx.PutGateRun(StoredGateRun{RepoID: repo.ID, Run: rec.Run, Attempt: "a1", Task: task.ID, Stored: *now}, rec, now.Add(time.Hour))
+		for i, detail := range []string{"legacy: quiet, drift: run +50%, lane unit +50%", "legacy: contended (overlaps 1 other gate run(s) on the host), no drift", "gone: unjudged (no load sample), no drift"} {
+			tx.AppendTimeline(TimelineEvent{Task: task.ID, Source: SourceRun, SourceID: fmt.Sprint(i), Kind: EventGate, At: start, End: start.Add(100 * time.Second), Attempt: "a1", Detail: "unit passed; gate run " + detail})
+		}
+	})
+	before := stored(t, s.Store, task.ID)
+	var details []string
+	for _, e := range call(t, s, op, Request{Op: "timeline", ID: task.ID}).Timeline.Events {
+		if e.Kind == EventGate {
+			details = append(details, e.Detail)
+		}
+	}
+	want := []string{"unit passed; gate run legacy: drift: run +50%, lane unit +50%; load 0.10 per CPU at peak", "unit passed; gate run legacy: no drift; load 0.10 per CPU at peak", "unit passed; gate run gone: no drift"}
+	if !slices.Equal(details, want) || !slices.Equal(before, stored(t, s.Store, task.ID)) {
+		t.Errorf("details %q or stored events changed", details)
+	}
+}
