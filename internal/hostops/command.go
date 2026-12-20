@@ -107,6 +107,9 @@ func Main(args []string, d Deps, in io.Reader, out, errOut io.Writer) int {
 		fmt.Fprint(errOut, Usage)
 		return 2
 	}
+	if args[0] == "ready" && slices.Contains(args[1:], "--fresh") {
+		d.Progress = errOut
+	}
 	reply, err := dispatch(args[0], args[1:], d, in)
 	env := Envelope{Protocol: Protocol, Engine: strings.TrimPrefix(version.Current().String(), "engine "), Host: hostName(d.Home)}
 	code := 0

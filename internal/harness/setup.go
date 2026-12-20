@@ -3,6 +3,7 @@ package harness
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/dinoderek/engine/internal/hosts"
 )
@@ -34,8 +35,19 @@ type Setup interface {
 	// user's home directory there. engine upgrade runs them on the caller
 	// before it sets up the other hosts, which setup brings to the caller's
 	// version.
-	PluginUpdate(h hosts.Host, home string) ([]string, error)
+	PluginUpdate(h hosts.Host, home string) ([]SetupCommand, error)
 }
+
+// SetupCommand carries a safe progress label alongside a shell command.
+type SetupCommand struct {
+	Operation, Profile, Line string
+	Limit                    time.Duration
+	// Cleanup keeps a bounded command usable after the main operation is canceled.
+	Cleanup bool
+}
+
+// MarketplaceLimit allows a cold marketplace update or plugin download.
+const MarketplaceLimit = 3 * time.Minute
 
 // Shell runs a command line on a host.
 type Shell interface {
@@ -47,6 +59,7 @@ type Shell interface {
 // Target is the host being set up, as setup's runner reaches it.
 type Target interface {
 	Shell
+	Run(SetupCommand) (Result, error)
 	// OnHost is command as the operator would run it: over ssh for another
 	// host, as it is for this one. A command that asks for input gets a
 	// terminal.

@@ -224,7 +224,8 @@ func TestUpgradeRefusesBeforeChangingAnything(t *testing.T) {
 		if code := Run([]string{"upgrade"}, env); code != 1 || !strings.Contains(errOut.String(), c.want+"; nothing was changed") {
 			t.Errorf("%s: exit %d; want 1 and %q in:\n%s", c.name, code, c.want, errOut)
 		}
-		if len(c.f.log) != 0 || out.Len() != 0 || !c.f.up {
+		if len(c.f.log) != 0 || !strings.HasPrefix(out.String(), "begin \"upgrade preflight\"\n") ||
+			!strings.HasSuffix(out.String(), "outcome=failed\n") || strings.Contains(out.String(), "would take these steps") || !c.f.up {
 			t.Errorf("%s changed %q, printed %q, server up %v", c.name, c.f.log, out, c.f.up)
 		}
 	}

@@ -136,3 +136,27 @@ func TestTypedOnAHostThatPredatesTheOpGoesAhead(t *testing.T) {
 		t.Error("a host that refused to log the text let it be typed")
 	}
 }
+
+func TestRunReadyStreamsOnlyValidatedProgress(t *testing.T) {
+	t.Parallel()
+	var report strings.Builder
+	begin := "begin \"git fetch\" host=\"box\" repo=\"o/r\"\n"
+	end := "end \"git fetch\" host=\"box\" repo=\"o/r\" elapsed=1s outcome=ok\n"
+	client := SSH{Name: "box", Address: "box", Exec: func(_ io.Reader, out, stderr io.Writer, _ string, _ ...string) (int, error) {
+		_, _ = io.WriteString(stderr, "private shell configuration\n"+begin[:12])
+		_, _ = io.WriteString(stderr, begin[12:])
+		if report.String() != begin {
+			t.Fatalf("start was not streamed: %q", report.String())
+		}
+		_, _ = io.WriteString(stderr, strings.Repeat("x", 1024)+"\n"+
+			"begin \"private-operation\" host=\"box\" repo=\"o/r\"\n"+
+			"begin \"git fetch\" host=\"box\" repo=\"private/repo\"\n"+
+			"end \"git fetch\" host=\"box\" repo=\"o/r\" elapsed=1s outcome=private\n"+end)
+		_, err := io.WriteString(out, `{`+envelope+`,"probed_on":"box","repo":"o/r","head":"abc","checks":[{"name":"gh auth status","ok":true}]}`)
+		return 0, err
+	}}
+	if ok, err := RunReady(client, "o/r", &report); !ok || err != nil ||
+		!strings.HasPrefix(report.String(), begin+end+"ok") || strings.Contains(report.String(), "private") {
+		t.Fatalf("ok %v, err %v, report %q", ok, err, report.String())
+	}
+}

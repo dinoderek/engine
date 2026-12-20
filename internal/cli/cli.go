@@ -3,6 +3,7 @@
 package cli
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"net/http"
@@ -104,8 +105,9 @@ type Env struct {
 	// standard output.
 	Local session.Runner
 	// Run runs git and gh for engine's clones.
-	Run  session.RunFunc
-	Tmux *session.Tmux
+	Run       session.RunFunc
+	RunWithin func(context.Context, time.Duration) session.RunFunc
+	Tmux      *session.Tmux
 	// ServerTmux drives the control server's private tmux server, which
 	// engine serve opens its window in; nil is the real one.
 	ServerTmux *session.Tmux
@@ -135,7 +137,7 @@ func System() Env {
 	home, _ := os.UserHomeDir()
 	return Env{
 		In: os.Stdin, Out: os.Stdout, Err: os.Stderr, Stream: StreamExec,
-		Local: session.Exec, Run: session.RunCommand, Tmux: session.New(), Getenv: os.Getenv, Home: home, Now: time.Now, Build: version.Current(),
+		Local: session.Exec, Run: session.RunCommand, RunWithin: session.RunCommandContext, Tmux: session.New(), Getenv: os.Getenv, Home: home, Now: time.Now, Build: version.Current(),
 		Detach: detachSelf,
 	}
 }
@@ -210,11 +212,15 @@ func workDir(env Env) string {
 // runHost runs one of this host's ops for a caller, which may be on another
 // host.
 func runHost(args []string, env Env) int {
-	return hostops.Main(args, hostDeps(env), env.In, env.Out, env.Err)
+	d := hostDeps(env)
+	if len(args) > 0 && args[0] == "ready" && env.RunWithin != nil {
+		d.Tmux = boundedTmux(env, context.Background())
+	}
+	return hostops.Main(args, d, env.In, env.Out, env.Err)
 }
 
 // hostDeps is what this host's ops run with.
 func hostDeps(env Env) hostops.Deps {
-	return hostops.Deps{Run: env.Run, Probe: session.RunCommandWithin(session.ProbeLimit), Teardown: session.RunCommandWithin(session.TeardownLimit), Exec: env.Local, Tmux: env.Tmux, Home: env.Home, Getenv: env.Getenv, Now: env.Now, JoinRemote: true,
+	return hostops.Deps{Run: env.Run, RunWithin: env.RunWithin, Probe: session.RunCommandWithin(session.ProbeLimit), Teardown: session.RunCommandWithin(session.TeardownLimit), Exec: env.Local, Tmux: env.Tmux, Home: env.Home, Getenv: env.Getenv, Now: env.Now, JoinRemote: true,
 		Harnesses: adapters(env)}
 }

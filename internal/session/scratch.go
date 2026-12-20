@@ -1,6 +1,7 @@
 package session
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -30,6 +31,9 @@ func (r Repos) Origin(repo Repo) (string, error) {
 		return "", fmt.Errorf("no clone of %s at %s", repo, path)
 	}
 	url, err := r.git(path, "config", "--get", "remote.origin.url")
+	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+		return "", err
+	}
 	if err != nil || url == "" {
 		return "", fmt.Errorf("the clone of %s at %s has no origin", repo, path)
 	}
@@ -40,7 +44,7 @@ func (r Repos) Origin(repo Repo) (string, error) {
 // dir, replacing whatever an earlier one left there. It takes the clone's
 // lock, as Sync does.
 func (r Repos) AddScratch(clone Clone, dir, commit string) error {
-	unlock, err := lock(clone.Path + ".lock")
+	unlock, err := LockContext(r.Context, clone.Path+".lock")
 	if err != nil {
 		return err
 	}
@@ -60,7 +64,7 @@ func (r Repos) AddScratch(clone Clone, dir, commit string) error {
 // RemoveScratch removes the throwaway worktree at dir, and clone's record of
 // it. It takes the clone's lock.
 func (r Repos) RemoveScratch(clone Clone, dir string) error {
-	unlock, err := lock(clone.Path + ".lock")
+	unlock, err := LockContext(r.Context, clone.Path+".lock")
 	if err != nil {
 		return err
 	}

@@ -14,10 +14,13 @@
 package setup
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"io"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/dinoderek/engine/internal/harness"
 	"github.com/dinoderek/engine/internal/hosts"
@@ -29,8 +32,10 @@ import (
 // Deps are the outside world: the caller's build, the commands it runs, the
 // harness adapters and the preflight check. Tests replace each one.
 type Deps struct {
-	Home   string
-	Getenv func(string) string
+	Home    string
+	Context context.Context
+	Now     func() time.Time
+	Getenv  func(string) string
 	// Exec runs ssh, and sh for this host's own checks.
 	Exec remote.Exec
 	// GH runs gh, to confirm the caller's commit is on GitHub.
@@ -53,9 +58,10 @@ type Deps struct {
 
 // runner is one setup run against one target.
 type runner struct {
-	d    Deps
-	t    target
-	want wanted
+	d      Deps
+	caller string
+	t      target
+	want   wanted
 	// host is the target's entry in hosts.toml, and cfg all of it.
 	host hosts.Host
 	cfg  *hosts.Config
@@ -97,29 +103,44 @@ func Run(host string, d Deps, out io.Writer) (bool, error) {
 		}
 		t, h = target{name: other.Name, address: other.Address, exec: d.Exec}, other
 	}
-	r := &runner{d: d, t: t, host: h, cfg: cfg, defaultHarness: cfg.DefaultHarness, missing: map[string]bool{}}
+	t.ctx, t.timing = d.Context, session.Timing{Out: out, Now: d.Now, Host: h.Name}
+	r := &runner{d: d, caller: local.Name, t: t, host: h, cfg: cfg, defaultHarness: cfg.DefaultHarness, missing: map[string]bool{}}
 	r.adapters = hostAdapters(d.Harnesses, h)
 	if r.defaultHarness == "" {
 		if a, ok := lookup(d.Harnesses, ""); ok {
 			r.defaultHarness = a.Name()
 		}
 	}
+	finish := t.timing.Begin("setup preflight", "")
 	if t.remote() {
 		if r.want, err = r.resolveWanted(); err != nil {
+			finish("", err)
 			return false, err
 		}
 	} else if r.want.plugin, err = r.callerPlugin(); err != nil {
+		finish("", err)
 		// A local check brings a harness's own copies (engine's Codex home)
 		// to the user's plugin; with none installed, the plugin step says so.
 		return false, err
 	}
+	finish("ok", nil)
 	steps := r.steps(out)
 	fmt.Fprintf(out, "engine setup: %s\n", r.t.label())
+	return r.runSteps(steps, out)
+}
+
+func (r *runner) runSteps(steps []harness.Step, out io.Writer) (bool, error) {
 	var opens []string
 	for i, s := range steps {
+		finish := r.t.timing.Begin(s.Name, "")
 		res, err := s.Run()
+		finish(strings.ToLower(string(res.State)), err)
 		if err != nil {
-			return false, err
+			if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+				opens = append(opens, fmt.Sprintf("%d. %s: %s", i+1, s.Name, r.rerun()))
+				report(out, r.t, opens)
+			}
+			return false, session.TimedError(s.Name, err)
 		}
 		line := fmt.Sprintf("%d. %s: %s", i+1, s.Name, res.State)
 		if res.Detail != "" {

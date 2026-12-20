@@ -3,6 +3,7 @@
 package session
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -10,6 +11,7 @@ import (
 	"regexp"
 	"strings"
 	"syscall"
+	"time"
 )
 
 // ReposDir is where this host keeps engine's clones, relative to the home
@@ -55,7 +57,8 @@ type Clone struct {
 
 // Repos syncs engine's clones and creates task worktrees in them.
 type Repos struct {
-	Run RunFunc
+	Run     RunFunc
+	Context context.Context
 	// Home holds the clones: <Home>/.local/share/engine/repos/<owner>/<repo>.
 	Home string
 	// BaseURL is the host that serves "<owner>/<repo>.git"; GitHubURL when empty.
@@ -113,7 +116,7 @@ func (r Repos) Sync(repo Repo) (Clone, error) {
 	if err != nil {
 		return Clone{}, err
 	}
-	unlock, err := lock(path + ".lock")
+	unlock, err := LockContext(r.Context, path+".lock")
 	if err != nil {
 		return Clone{}, err
 	}
@@ -199,6 +202,9 @@ func (r Repos) cloneIfMissing(repo Repo, path, want string) (bool, error) {
 
 func (r Repos) checkRemote(path, want string) error {
 	raw, err := r.git(path, "config", "--get", "remote.origin.url")
+	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+		return err
+	}
 	if err != nil || raw != want {
 		return fmt.Errorf("%s is not a clone of %s (origin is %q)", path, want, raw)
 	}
@@ -229,7 +235,10 @@ func Lock(path string) (func(), error) { return lock(path) }
 // lock takes an exclusive lock on the file at path, waiting for its holder,
 // and returns the function that releases it. The kernel drops a lock with
 // its process, so a crash leaves nothing stale.
-func lock(path string) (func(), error) {
+func lock(path string) (func(), error) { return LockContext(context.Background(), path) }
+
+// LockContext is Lock with a cancelable wait when ctx is supplied.
+func LockContext(ctx context.Context, path string) (func(), error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return nil, err
 	}
@@ -237,7 +246,7 @@ func lock(path string) (func(), error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX); err != nil {
+	if err := waitLock(ctx, int(f.Fd())); err != nil {
 		_ = f.Close()
 		return nil, fmt.Errorf("lock %s: %w", path, err)
 	}
@@ -247,4 +256,22 @@ func lock(path string) (func(), error) {
 		_ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
 		_ = f.Close()
 	}, nil
+}
+
+func waitLock(ctx context.Context, fd int) error {
+	if ctx == nil || ctx.Done() == nil {
+		return syscall.Flock(fd, syscall.LOCK_EX)
+	}
+	poll := time.NewTicker(100 * time.Millisecond)
+	defer poll.Stop()
+	for ctx.Err() == nil {
+		if err := syscall.Flock(fd, syscall.LOCK_EX|syscall.LOCK_NB); !errors.Is(err, syscall.EWOULDBLOCK) {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+		case <-poll.C:
+		}
+	}
+	return ctx.Err()
 }

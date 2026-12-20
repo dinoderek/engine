@@ -6,8 +6,10 @@
 package hostops
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"regexp"
@@ -34,6 +36,10 @@ const (
 type Deps struct {
 	// Run runs git and gh for engine's clones and worktrees.
 	Run session.RunFunc
+	// Readiness can bound its Git subprocesses and stream named progress.
+	RunWithin func(context.Context, time.Duration) session.RunFunc
+	Progress  io.Writer
+	Context   context.Context
 	// Probe reads a repo's own `dev` usage under a deadline; nil uses Run.
 	Probe session.RunFunc
 	// Teardown runs a repo's own `dev worktree release` under a deadline

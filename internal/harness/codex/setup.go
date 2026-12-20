@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/dinoderek/engine/internal/harness"
 	"github.com/dinoderek/engine/internal/hosts"
@@ -62,13 +63,16 @@ func (setup) CheckFailed(t harness.Target) (string, string) {
 
 // PluginUpdate upgrades engine's marketplace in the operator's Codex home,
 // then adds the plugin from it, with the binary hosts.toml pins for h.
-func (setup) PluginUpdate(h hosts.Host, home string) ([]string, error) {
+func (setup) PluginUpdate(h hosts.Host, home string) ([]harness.SetupCommand, error) {
 	bin, err := h.BinPath(Name, home)
 	if err != nil {
 		return nil, err
 	}
 	word := hosts.ShellWord(bin)
-	return []string{word + " plugin marketplace upgrade engine", word + " plugin add " + harness.PluginID}, nil
+	return []harness.SetupCommand{
+		pluginCommand("marketplace upgrade", "operator", word+" plugin marketplace upgrade engine"),
+		pluginCommand("plugin add", "operator", word+" plugin add "+harness.PluginID),
+	}, nil
 }
 
 // engineHome is engine's own Codex home on the host.
@@ -84,6 +88,10 @@ func (r *setupRun) env() string { return "CODEX_HOME=" + hosts.ShellWord(r.engin
 // engine's.
 func (r *setupRun) run(args string) string      { return r.word + " " + args }
 func (r *setupRun) inEngine(args string) string { return r.env() + r.word + " " + args }
+
+func (r *setupRun) profileCommand(operation, profile, line string) (harness.Result, error) {
+	return r.t.Run(harness.SetupCommand{Operation: Name + " " + operation, Profile: profile, Line: line, Limit: 45 * time.Second})
+}
 
 // codexBlocked is a step that needs the binary the codex step did not find.
 func (r *setupRun) codexBlocked() harness.Outcome {
@@ -110,7 +118,7 @@ func (r *setupRun) codexBinary() (harness.Outcome, error) {
 		return harness.Open(err.Error(), r.t.Rerun()), nil
 	}
 	r.bin, r.word = bin, hosts.ShellWord(bin)
-	res, err = r.t.Sh(r.run("--version"), "")
+	res, err = r.profileCommand("version", "operator", r.run("--version"))
 	if err != nil {
 		return harness.Outcome{}, err
 	}
@@ -130,11 +138,11 @@ func (r *setupRun) codexBinary() (harness.Outcome, error) {
 // one, `codex remote-control --json` does not read anything: it runs a server
 // in the foreground, with remote control on, until it is stopped.
 func (r *setupRun) operatorNotes() ([]string, error) {
-	up, err := r.t.Sh(r.run("app-server daemon version"), "")
+	up, err := r.profileCommand("daemon version", "operator", r.run("app-server daemon version"))
 	if err != nil || up.Code != 0 || !strings.Contains(up.Out, `"running"`) {
 		return nil, err
 	}
-	state, err := r.t.Sh(r.run("remote-control --json"), "")
+	state, err := r.profileCommand("remote control status", "operator", r.run("remote-control --json"))
 	return operatorNotes(state), err
 }
 
@@ -158,7 +166,7 @@ func (r *setupRun) codexSignIn() (harness.Outcome, error) {
 	if r.missing {
 		return r.codexBlocked(), nil
 	}
-	res, err := r.t.Sh(r.run("login status"), "")
+	res, err := r.profileCommand("login status", "operator", r.run("login status"))
 	if err != nil {
 		return harness.Outcome{}, err
 	}
@@ -258,7 +266,7 @@ func (r *setupRun) linkCodexLogin() (piece, error) {
 		did = "linked the login"
 	}
 	login := r.inEngine("login")
-	res, err := r.t.Sh(r.inEngine("login status"), "")
+	res, err := r.profileCommand("login status", "engine", r.inEngine("login status"))
 	if err != nil {
 		return piece{}, err
 	}
@@ -302,7 +310,7 @@ func remoteOnCommand(engineHome string) string {
 // daemonState reads engine's daemon: whether it runs, and whether its process
 // was started with remote control on.
 func (r *setupRun) daemonState() (up, remoteOn bool, err error) {
-	res, err := r.t.Sh(r.inEngine("app-server daemon version"), "")
+	res, err := r.profileCommand("daemon version", "engine", r.inEngine("app-server daemon version"))
 	if err != nil || res.Code != 0 || !strings.Contains(res.Out, `"running"`) {
 		return false, false, err
 	}
@@ -357,7 +365,7 @@ func (r *setupRun) codexDaemon() (harness.Outcome, error) {
 	// A start exits 1 when the connection to the apps is errored, though the
 	// daemon runs with remote control on: judge it by what runs afterwards.
 	start := r.daemonStart()
-	res, err := r.t.Sh(start, "")
+	res, err := r.profileCommand("remote control start", "engine", start)
 	if err != nil {
 		return harness.Outcome{}, err
 	}

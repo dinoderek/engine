@@ -93,7 +93,10 @@ func (c *codexState) retainIn(b *box, home, cmd string, out, errOut io.Writer) (
 		}
 		c.disk.kept[home] = slices.Clone(c.versions(home))
 		return 0, true
-	case restoreCommand(word):
+	case restoreCommand(word), recoverKeptCommand(word):
+		if _, ok := c.disk.kept[home]; cmd == recoverKeptCommand(word) && !ok {
+			return 0, true
+		}
 		b.mutate(cmd)
 		if c.disk.restoreFail {
 			fmt.Fprint(errOut, "cp: No space left on device")

@@ -54,7 +54,7 @@ func (t *Tmux) withLock(fn func() error) error {
 	if path == "" {
 		return fn()
 	}
-	release, err := lock(path)
+	release, err := LockContext(t.Context, path)
 	if err != nil {
 		return err
 	}

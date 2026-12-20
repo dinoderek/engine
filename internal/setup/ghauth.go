@@ -3,6 +3,7 @@ package setup
 import (
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/dinoderek/engine/internal/harness"
 )
@@ -77,7 +78,7 @@ func (r *runner) ghAuth() (harness.Outcome, error) {
 		return harness.Outcome{}, err
 	}
 	darwin := len(uname.Lines()) > 0 && uname.Lines()[0] == "Darwin"
-	res, err := r.t.Sh("gh auth status -h github.com", "")
+	res, err := r.t.run("GitHub sign-in check", "", 45*time.Second, "gh auth status -h github.com", "")
 	if err != nil {
 		return harness.Outcome{}, err
 	}
