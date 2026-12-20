@@ -15,6 +15,10 @@ type HostChange struct {
 	Name     string    `json:"name"`
 	Paused   bool      `json:"paused"`
 	PausedAt time.Time `json:"paused_at,omitzero"`
+	// Upgrade is the upgrade hold left on the host, and Released the one an
+	// upgrade release or a resume lifted.
+	Upgrade  *UpgradeHold `json:"upgrade_hold,omitempty"`
+	Released *UpgradeHold `json:"released,omitempty"`
 	// Moved are the tasks moved off the host, in task order. Left are the
 	// ones whose dispatch was still in flight: they have no session to
 	// move yet, and a later host move takes them.
@@ -26,13 +30,19 @@ type HostChange struct {
 // A paused host takes no new session: placement skips it, and a dispatch of
 // a pass that read the record earlier is refused (reserve). Sessions already
 // running there carry on. Pausing a paused host, or resuming one that is not,
-// changes nothing.
+// changes nothing. A resume lifts an upgrade's hold too.
 func (s Service) pauseHost(tx *Tx, a Actor, r Request) (Response, error) {
 	resume := r.Op == "host-resume"
 	if err := s.hostTarget(tx, a, r, resume); err != nil {
 		return Response{}, err
 	}
+	held := tx.Host(r.ID).Upgrade
 	change := s.setPaused(tx, r.ID, !resume, false)
+	if resume && held != nil {
+		liftUpgrade(tx, r.ID)
+		change.Released = held
+	}
+	change.Upgrade = tx.Host(r.ID).Upgrade
 	return Response{Host: &change}, nil
 }
 
@@ -45,7 +55,7 @@ func (s Service) hostTarget(tx *Tx, a Actor, r Request, resume bool) error {
 	if r.ID == "" {
 		return problem(400, "%s names a host", r.Op)
 	}
-	if resume && tx.Host(r.ID).Paused {
+	if rec := tx.Host(r.ID); resume && (rec.Paused || rec.Upgrade != nil) {
 		return nil
 	}
 	return knownHost(s.fleet(), r.ID)

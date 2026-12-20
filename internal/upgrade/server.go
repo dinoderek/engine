@@ -14,8 +14,9 @@ import (
 // the report shows it under ~.
 const backupDir = "$HOME/.local/share/engine/server/backups"
 
-// backupCommand writes a backup with the engine the unit runs, before
-// setup replaces it: a newer engine migrates the database when it opens it.
+// backupCommand writes a backup with the engine the unit runs, before the
+// staged one replaces it: a newer engine migrates the database when it
+// opens it.
 func (f *fleet) backupCommand() string {
 	return fmt.Sprintf(`mkdir -p "%[1]s" && "$HOME/%[2]s" serve --backup "%[1]s/%[3]s.db"`, backupDir, newBinary, f.stamp)
 }
@@ -40,14 +41,17 @@ func serviceCommand(operation, line string) harness.SetupCommand {
 	return harness.SetupCommand{Operation: operation, Line: line, Limit: 2 * time.Minute}
 }
 
-// stop sets the maintenance mark, which keeps the watcher from starting
-// the server, then stops the server's unit. From the stop on, the start
+// stop marks the upgrade's start on the server, sets the maintenance mark,
+// which keeps the watcher from starting the server, then stops the server's
+// unit. From the stop on, the start
 // runs on every exit.
 func (f *fleet) stop(out io.Writer) bool {
+	f.mark(out, false)
+	f.marked = true
 	if !f.runOn(f.server, serviceCommand("the maintenance mark", hosts.MarkMaintenanceLine()), out) {
 		return false
 	}
-	f.stopped = true
+	f.stopped, f.down = true, f.d.Now()
 	line, _ := f.server.ServerShellLine(hosts.ServerStop)
 	return f.runOn(f.server, serviceCommand("the server's stop", line), out)
 }
@@ -85,7 +89,7 @@ func (f *fleet) start(out io.Writer) bool {
 	case !f.answers(ctx):
 		f.openf(out, journal, "the server started but did not answer within %s; read its log", answerTries*answerPause)
 	default:
-		f.answered = true
+		f.answered, f.up = true, f.d.Now()
 	}
 	return true
 }

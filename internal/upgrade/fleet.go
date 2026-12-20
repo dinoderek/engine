@@ -10,37 +10,7 @@ import (
 	"github.com/dinoderek/engine/internal/hosts"
 	"github.com/dinoderek/engine/internal/remote"
 	"github.com/dinoderek/engine/internal/session"
-	"github.com/dinoderek/engine/internal/setup"
-	"github.com/dinoderek/engine/internal/version"
 )
-
-// install builds the target into the caller's ~/.local/bin/engine, the
-// command setup's engine step runs, and checks the result: every setup after
-// it runs that binary.
-//
-// Replacing the binary this process runs from is safe. cmd/go installs a
-// built file by renaming it over the path, or by removing the old file and
-// creating a new one (cmd/go/internal/work's moveOrCopyFile and CopyFile,
-// which calls mayberemovefile first); it never writes into the old file. On
-// macOS and Linux the path then names a new inode, and a running process
-// keeps the one it was started from.
-func (f *fleet) install(out io.Writer) bool {
-	if !f.runOn(f.caller, harness.SetupCommand{Line: setup.InstallCommand(f.toolchain, f.commit), Operation: "go install", Limit: setup.BuildLimit}, out) {
-		return false
-	}
-	check := `"$HOME/` + newBinary + `" version`
-	res, err := f.shell(f.caller).Timed(f.d.Context, f.timing(f.caller.Name), "verify installed engine").Sh(check, "")
-	if err != nil || res.Code != 0 {
-		f.openf(out, check, "the installed engine does not run: %s", whyOf(res, err))
-		return false
-	}
-	got := version.Parse(res.Out).Commit()
-	if len(got) < shortRev || !strings.HasPrefix(f.commit, got) {
-		f.openf(out, "engine upgrade", "~/%s is %s after the install, not %s", newBinary, harness.OrNone(short(got)), short(f.commit))
-		return false
-	}
-	return true
-}
 
 // whyOf is why a command failed: its error, else what it said.
 func whyOf(res harness.Result, err error) string {
@@ -90,22 +60,34 @@ func listed(set harness.Adapters, h hosts.Host) []harness.Adapter {
 	return out
 }
 
-// setupArgs are the new engine's arguments that set up h.
+// setupArgs are the new engine's arguments that set up h as part of this
+// run, which lifts the run's hold on h once its setup passes.
 func (f *fleet) setupArgs(h hosts.Host) []string {
+	args := []string{"setup", "--host", h.Name}
 	if f.local(h) {
-		return []string{"setup"}
+		args = []string{"setup"}
 	}
-	return []string{"setup", "--host", h.Name}
+	return append(args, "--upgrade", f.run)
 }
 
-// setupLine is h's setup as the operator would run it.
+// setupLine is h's setup as this run runs it.
 func (f *fleet) setupLine(h hosts.Host) string {
 	return "~/" + newBinary + " " + strings.Join(f.setupArgs(h), " ")
 }
 
+// manualSetup is h's setup as the operator reruns it: it lifts the hold of
+// this run's commit once it passes.
+func (f *fleet) manualSetup(h hosts.Host) string {
+	if f.local(h) {
+		return "~/" + newBinary + " setup"
+	}
+	return "~/" + newBinary + " setup --host " + h.Name
+}
+
 // setupAction sets up h with the new engine, as a subprocess: setup brings a
 // host to the commit of the binary that runs it, and this process is still
-// the old one. A setup that stays open does not stop the run.
+// the old one. A setup that stays open does not stop the run, and leaves h
+// held.
 func (f *fleet) setupAction(h hosts.Host) action {
 	return action{where: "here", show: f.setupLine(h), do: func(out io.Writer) bool {
 		f.setupHost(h, out)
@@ -130,6 +112,8 @@ func (f *fleet) setupHost(h hosts.Host, out io.Writer) {
 		r.open = "setup did not run: " + err.Error()
 	case code != 0:
 		r.open = "setup ended open; its report is above"
+	default:
+		r.released = true
 	}
 	after, err := f.engineOn(h)
 	if err != nil {

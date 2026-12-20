@@ -1,0 +1,99 @@
+package cli
+
+import (
+	"context"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/dinoderek/engine/internal/control"
+	"github.com/dinoderek/engine/internal/controlcmd"
+)
+
+// The acceptance test of the dispatch an upgrade holds: the real control
+// server and coordinator of opsfleet_test.go, the hold written as engine
+// upgrade writes it, by the new engine on the stopped server's database.
+
+// holdOffline stops the fleet's server, writes the upgrade's hold on its
+// database as `engine serve --upgrade-hold` does there, and starts it
+// again, with a new coordinator and nothing it cached.
+func (f *opsFleet) holdOffline(run, commit string, names ...string) {
+	f.t.Helper()
+	f.stop()
+	home := f.hosts[f.names[0]].home
+	db := filepath.Join(home, controlcmd.ServerDBPath)
+	var out strings.Builder
+	if code := Run([]string{"serve", "--upgrade-hold", run, "--commit", commit, "--hosts", strings.Join(names, ","),
+		"--db", db, "--token-file", f.opFile}, Env{Out: &out, Err: &out, Home: home, Getenv: func(string) string { return "" }}); code != 0 {
+		f.t.Fatalf("the hold exited %d: %s", code, out.String())
+	}
+	// A process a parallel test forked may hold the lock until it execs.
+	awaitUnlocked(f.t, db)
+	f.start()
+}
+
+func (f *opsFleet) hostRecord(name string) control.HostRecord {
+	f.t.Helper()
+	var rec control.HostRecord
+	if err := f.store.Read(context.Background(), func(tx *control.Tx) error { rec = tx.Host(name); return nil }); err != nil {
+		f.t.Fatal(err)
+	}
+	return rec
+}
+
+// A held host takes no work and is not probed across the server's restart;
+// a release by another run lifts nothing; the upgrade's own release lifts
+// its hold and leaves the operator's pause; the coordinator then probes the
+// released host afresh on an unchanged head and places work only once that
+// probe has answered.
+func TestAnUpgradesHoldGuardsDispatchUntilAFreshProbeAfterItsSetup(t *testing.T) {
+	t.Parallel()
+	f := newOpsFleet(t, "mac", "box")
+	mac, box := f.hosts["mac"], f.hosts["box"]
+	f.pass() // readiness, before the upgrade
+	if code, out, errOut := f.engine("host", "pause", "box"); code != 0 {
+		t.Fatalf("pause: %s %s", out, errOut)
+	}
+	commit := strings.Repeat("2a", 20)
+	f.holdOffline("run-a", commit, "box", "mac")
+	before := map[string]int{"mac": probes(mac), "box": probes(box)}
+
+	task := f.task("Add a flag")
+	f.passes(3)
+	if got := f.get(task.ID).Attempt; got != "" {
+		t.Fatalf("a held fleet placed the task: attempt %s", got)
+	}
+	for name, h := range map[string]*opsHost{"mac": mac, "box": box} {
+		if probes(h) != before[name] {
+			t.Errorf("held %s was probed", name)
+		}
+	}
+	_, status, _ := f.engine("host", "status", "--all")
+	wantIn(t, status, "(held until engine upgrade's setup of it passes)")
+
+	stale := f.call(control.Request{Op: "upgrade", State: control.UpgradeRelease, ID: "mac", Upgrade: &control.UpgradeRequest{Run: "run-b"}, Key: control.Secret()})
+	if stale.Host == nil || stale.Host.Released != nil || f.hostRecord("mac").Upgrade == nil {
+		t.Fatalf("another run's release lifted the hold: %+v", stale.Host)
+	}
+	for _, name := range []string{"box", "mac"} {
+		f.call(control.Request{Op: "upgrade", State: control.UpgradeRelease, ID: name, Upgrade: &control.UpgradeRequest{Run: "run-a"}, Key: control.Secret()})
+	}
+	if rec := f.hostRecord("box"); rec.Upgrade != nil || !rec.Paused {
+		t.Fatalf("box after its release: hold %+v, paused %v; want the operator's pause kept", rec.Upgrade, rec.Paused)
+	}
+
+	f.pass()
+	if probes(mac) != before["mac"]+1 {
+		t.Fatalf("released mac was probed %d time(s) on an unchanged head; want one fresh probe", probes(mac)-before["mac"])
+	}
+	if got := f.get(task.ID).Attempt; got != "" {
+		t.Fatalf("the task was placed before the fresh probe answered: attempt %s", got)
+	}
+	f.passes(2)
+	if at := f.current(task); at.Host != "mac" || at.State != "running" {
+		t.Fatalf("the task went to %s (%s); want mac", at.Host, at.State)
+	}
+	if rec := f.hostRecord("box"); !rec.Paused {
+		t.Errorf("the operator's pause of box was lifted")
+	}
+}

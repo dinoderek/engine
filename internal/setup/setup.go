@@ -54,6 +54,14 @@ type Deps struct {
 	// Ready runs the readiness probe of the repo (owner/name) afresh on the
 	// host being set up, prints its report, and reports whether it passed.
 	Ready func(repo string, out io.Writer) (bool, error)
+	// Upgrade is the upgrade run this setup is part of (engine setup
+	// --upgrade <run>): the readiness sweep is left to the coordinator, and
+	// the run's hold on the host is lifted once its required steps pass.
+	Upgrade string
+	// Release lifts host's upgrade hold, the run's when run is set, else
+	// the hold of the engine at commit, and reports whether one was lifted
+	// (hold.go). Nil when no control server answers.
+	Release func(host, run, commit string) (bool, error)
 }
 
 // runner is one setup run against one target.
@@ -75,8 +83,9 @@ type runner struct {
 	// missing are the tools the tools step did not find, which later steps
 	// need.
 	missing map[string]bool
-	// opened counts the steps so far that ended open.
-	opened int
+	// opened counts the steps so far that ended open, and readinessOpen
+	// those of the readiness sweep, which the upgrade hold does not wait on.
+	opened, readinessOpen int
 }
 
 // refuse is a setup that stopped before changing anything.
@@ -196,7 +205,7 @@ func report(out io.Writer, t target, opens []string) bool {
 // adds its steps, in the registry's order. gh's sign-in comes next, then
 // the check, the path suggestion and the readiness probe; a local setup
 // ends with the watcher. The server's host adds a check of its unit after
-// the suspend check.
+// the suspend check. The last step lifts an upgrade's hold on the host.
 func (r *runner) steps(out io.Writer) []harness.Step {
 	steps := []harness.Step{{Name: "tools", Run: r.tools}, {Name: "engine", Run: r.enginePath}, {Name: "no suspend", Run: r.noSuspend}}
 	if r.t.remote() {
@@ -223,6 +232,7 @@ func (r *runner) steps(out io.Writer) []harness.Step {
 		}
 		steps = append(steps, harness.Step{Name: "watcher", Run: r.watcher, Acts: true})
 	}
+	steps = append(steps, harness.Step{Name: "upgrade hold", Run: r.upgradeHold})
 	r.names = make([]string, len(steps))
 	for i, s := range steps {
 		r.names[i] = s.Name

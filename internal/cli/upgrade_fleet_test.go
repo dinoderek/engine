@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -48,13 +49,15 @@ type fleetHost struct {
 	// services is its services table's body; "" writes no table.
 	services string
 	home     string
-	// engine is ~/.local/bin/engine, the engine its PATH finds.
-	engine engineBuild
+	// engine is ~/.local/bin/engine, the engine its PATH finds, and staged
+	// the engine its staging holds, zero when none.
+	engine, staged engineBuild
 	// The operator's plugin copies, and the version each harness's
 	// marketplace catalogue knows until it is refreshed.
 	claude, codex, claudeMarket, codexMarket string
-	// down is ssh failing to connect; setupOpen is a setup that ends open.
-	down, setupOpen bool
+	// down is ssh failing to connect; setupOpen is a setup that ends open;
+	// stageFail a staging whose go install fails.
+	down, setupOpen, stageFail bool
 }
 
 func (h *fleetHost) runs(harness string) bool { return slices.Contains(h.harnesses, harness) }
@@ -84,6 +87,13 @@ type upgradeFleet struct {
 	// marked is whether the maintenance mark was set at each stop and
 	// start of the server's unit, in order.
 	marked []bool
+	// downSetups are the setups and plugin updates run while the server
+	// was down.
+	downSetups []string
+	// clock is every command's clock; each scripted change moves it on by
+	// its delay, so the report's intervals are fixed values.
+	clock *stackClock
+	delay map[string]time.Duration
 }
 
 // newUpgradeFleet is the fleet of names, the caller first and the server's
@@ -91,7 +101,8 @@ type upgradeFleet struct {
 // Claude; the caller and the server's host list Codex too.
 func newUpgradeFleet(t *testing.T, names ...string) *upgradeFleet {
 	t.Helper()
-	f := &upgradeFleet{t: t, hosts: map[string]*fleetHost{}, names: names, caller: names[0], server: names[1], up: true}
+	f := &upgradeFleet{t: t, hosts: map[string]*fleetHost{}, names: names, caller: names[0], server: names[1], up: true,
+		clock: &stackClock{at: time.Date(2026, 11, 10, 19, 0, 0, 0, time.UTC)}, delay: map[string]time.Duration{}}
 	for i, name := range names {
 		h := &fleetHost{name: name, harnesses: []string{"claude"}, home: t.TempDir(), engine: engineBuild{oldCommit, oldGo},
 			claude: oldPlugin, codex: oldPlugin, claudeMarket: oldPlugin, codexMarket: oldPlugin}
@@ -163,7 +174,7 @@ func (f *upgradeFleet) env(on string) (Env, *bytes.Buffer, *bytes.Buffer) {
 	var out, errOut bytes.Buffer
 	env := Env{
 		In: strings.NewReader(""), Out: &out, Err: &errOut, Home: h.home, Getenv: func(k string) string { return vars[k] },
-		Now:   func() time.Time { return time.Date(2026, 11, 10, 19, 0, 0, 0, time.UTC) },
+		Now:   f.clock.now,
 		Sleep: func(time.Duration) {}, SSH: f.execOn(on), Run: f.gh,
 		Local: func(name string, args ...string) (string, error) {
 			f.t.Errorf("ran %s %q on this host outside the fake fleet", name, args)
@@ -190,8 +201,12 @@ func (f *upgradeFleet) gh(_ string, _ []string, _ string, args ...string) (strin
 	}
 }
 
+// record logs one change, and moves the clock on by the delay scripted for
+// its first word.
 func (f *upgradeFleet) record(host, format string, args ...any) {
-	f.log = append(f.log, host+": "+fmt.Sprintf(format, args...))
+	line := fmt.Sprintf(format, args...)
+	f.log = append(f.log, host+": "+line)
+	f.clock.add(f.delay[strings.Fields(line)[0]])
 }
 
 // execOn is Env.SSH for an engine run on the host called on: its own sh and
@@ -239,6 +254,12 @@ func (f *upgradeFleet) answer(h *fleetHost, cmd string, out, errOut io.Writer) i
 	case "engine version", `"$HOME/.local/bin/engine" version`:
 		fmt.Fprint(out, versionLine(h.engine))
 		return 0
+	case `"$HOME/.local/bin/.engine-stage/engine" version`:
+		if h.staged.commit == "" {
+			return 127
+		}
+		fmt.Fprint(out, versionLine(h.staged))
+		return 0
 	case "claude plugin list --json":
 		fmt.Fprintf(out, `[{"id":"engine@engine","version":%q,"scope":"user"}]`, h.claude)
 		return 0
@@ -254,8 +275,10 @@ func (f *upgradeFleet) answer(h *fleetHost, cmd string, out, errOut io.Writer) i
 }
 
 var (
-	installLine = regexp.MustCompile(`^GOBIN="\$HOME/\.local/bin" GOTOOLCHAIN=(go[0-9.]+) go install github\.com/dinoderek/engine/cmd/engine@([0-9a-f]{40})$`)
-	backupLine  = regexp.MustCompile(`^mkdir -p "\$HOME/[^"]+" && "\$HOME/\.local/bin/engine" serve --backup "\$HOME/([^"]+)"$`)
+	stageLine    = regexp.MustCompile(`^rm -rf "\$HOME/\.local/bin/\.engine-stage" && GOBIN="\$HOME/\.local/bin/\.engine-stage" GOTOOLCHAIN=(go[0-9.]+) go install github\.com/dinoderek/engine/cmd/engine@([0-9a-f]{40})$`)
+	activateLine = `mv -f "$HOME/.local/bin/.engine-stage/engine" "$HOME/.local/bin/engine" && rmdir "$HOME/.local/bin/.engine-stage"`
+	backupLine   = regexp.MustCompile(`^mkdir -p "\$HOME/[^"]+" && "\$HOME/\.local/bin/engine" serve --backup "\$HOME/([^"]+)"$`)
+	holdLine     = regexp.MustCompile(`^"\$HOME/\.local/bin/engine" serve --upgrade-hold (\S+) --commit ([0-9a-f]{40}) --hosts (\S+)$`)
 )
 
 // change is h's reply to a command that changes it, logged.
@@ -268,12 +291,23 @@ func (f *upgradeFleet) change(h *fleetHost, cmd string, out, errOut io.Writer) i
 		f.serve(strings.Fields(cmd)[2] == "start")
 	case cmd == hosts.MarkMaintenanceLine(), cmd == hosts.ClearMaintenanceLine():
 		return h.sh(cmd, errOut)
-	case installLine.MatchString(cmd):
-		m := installLine.FindStringSubmatch(cmd)
-		f.record(h.name, "go install %s with %s", m[2][:7], m[1])
-		h.engine = engineBuild{m[2], m[1]}
+	case stageLine.MatchString(cmd):
+		m := stageLine.FindStringSubmatch(cmd)
+		f.record(h.name, "stage %s with %s", m[2][:7], m[1])
+		if h.stageFail {
+			return 1
+		}
+		h.staged = engineBuild{m[2], m[1]}
+	case cmd == activateLine:
+		f.record(h.name, "activate %s", h.staged.commit[:7])
+		h.engine, h.staged = h.staged, engineBuild{}
 	case backupLine.MatchString(cmd):
 		return f.writeBackup(h, backupLine.FindStringSubmatch(cmd)[1], errOut)
+	case holdLine.MatchString(cmd):
+		return f.writeHold(h, holdLine.FindStringSubmatch(cmd)[1:], errOut)
+	case strings.HasPrefix(cmd, "claude plugin") && !f.up, strings.HasPrefix(cmd, codex+" plugin") && !f.up:
+		f.downSetups = append(f.downSetups, cmd)
+		return 1
 	case cmd == "claude plugin marketplace update engine":
 		f.record(h.name, "%s", cmd)
 		h.claudeMarket = marketPlugin
@@ -347,22 +381,42 @@ func (f *upgradeFleet) writeBackup(h *fleetHost, rel string, errOut io.Writer) i
 	return code
 }
 
+// writeHold runs the hold as the engine at h's ~/.local/bin/engine would:
+// the real `engine serve --upgrade-hold` on h's database, which only the
+// target's engine knows.
+func (f *upgradeFleet) writeHold(h *fleetHost, m []string, errOut io.Writer) int {
+	f.record(h.name, "hold %s by %s", m[2], h.engine.commit[:7])
+	if f.up {
+		f.t.Errorf("the hold ran while the server was up")
+	}
+	if h.engine.commit != headCommit {
+		fmt.Fprintln(errOut, "flag provided but not defined: -upgrade-hold")
+		return 2
+	}
+	code := Run([]string{"serve", "--upgrade-hold", m[0], "--commit", m[1], "--hosts", m[2]}, Env{Out: errOut, Err: errOut, Home: h.home, Getenv: func(string) string { return "" }})
+	if f.stack != nil {
+		awaitUnlocked(f.t, f.stack.db)
+	}
+	return code
+}
+
 // newEngine is the engine the caller on installed, run as a subprocess:
 // `setup` there, or `setup --host <name>` for another host. It brings the
 // host to its own build and the caller's plugin version, its Codex copy
 // included on a host that lists Codex, unless that setup ends open.
 func (f *upgradeFleet) newEngine(on string, out io.Writer, args []string) int {
 	caller := f.hosts[on]
-	name := on
-	switch {
-	case len(args) == 3 && args[0] == "setup" && args[1] == "--host":
-		name = args[2]
-	case len(args) != 1 || args[0] != "setup":
+	a, err := parseSetup(args[min(1, len(args)):])
+	if len(args) == 0 || args[0] != "setup" || err != nil || a.upgrade == "" {
 		f.t.Errorf("the new engine ran with %q", args)
 		return 2
 	}
+	name := cmp.Or(a.host, on)
 	h := f.hosts[name]
 	f.record(name, "setup by %s", caller.engine.commit[:7])
+	if !f.up {
+		f.downSetups = append(f.downSetups, "setup "+name)
+	}
 	fmt.Fprintf(out, "engine setup: %s\n", name)
 	if h.setupOpen {
 		fmt.Fprintf(out, "1 open item(s); run each command, then rerun engine setup --host %s:\n  6. gh auth: gh auth login\n", name)
@@ -372,6 +426,15 @@ func (f *upgradeFleet) newEngine(on string, out io.Writer, args []string) int {
 	if h.runs("codex") && name != on {
 		// Setup brings a Codex copy to the caller's plugin version.
 		h.codex = caller.claude
+	}
+	// Its last step lifts the run's hold through the real server.
+	if f.stack != nil {
+		res, err := f.stack.operator().Call(context.Background(), control.Request{Op: "upgrade", State: control.UpgradeRelease, ID: name,
+			Upgrade: &control.UpgradeRequest{Run: a.upgrade}, Key: control.Secret()})
+		if err != nil || res.Host == nil || res.Host.Released == nil {
+			fmt.Fprintf(out, "1 open item(s): the server did not lift the hold: %v\n", err)
+			return 1
+		}
 	}
 	fmt.Fprintf(out, "%s is set up\n", name)
 	return 0

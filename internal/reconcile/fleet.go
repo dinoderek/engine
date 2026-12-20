@@ -79,14 +79,21 @@ type Readiness struct {
 	// Unready says why the host takes no task of the repo: a failed check,
 	// or a probe that could not run.
 	Unready string
+	// Gen is the host's readiness generation the probe was asked under.
+	Gen int
 }
 
-// readiness is the host's readiness for repo.
+// readiness is the host's readiness for repo. An answer asked under an
+// earlier generation, before an upgrade's hold was set or lifted, is no
+// answer: the host waits for a probe of its upgraded setup.
 func (h HostLoad) readiness(repo string) Readiness {
 	if h.Ready == nil {
 		return Readiness{Known: true}
 	}
-	return h.Ready[repo]
+	if r := h.Ready[repo]; r.Gen == h.Record.ReadyGen {
+		return r
+	}
+	return Readiness{}
 }
 
 // Load is a host's load from its status: its free slots, heavy and all, and
@@ -160,9 +167,14 @@ func signedOutText(host, harness string) string {
 // setupCommand is the command that names a host's sign-in fixes.
 func setupCommand(host string) string { return "engine setup --host " + host }
 
+// launchPaused reports whether a pause, or an upgrade's hold, keeps a launch
+// on key off the host.
 func (h HostLoad) launchPaused(key string) bool {
-	return h.Paused && (key == "" || !h.PauseSubscriptionsOnly)
+	return h.held() || h.Paused && (key == "" || !h.PauseSubscriptionsOnly)
 }
+
+// held reports whether an upgrade holds the host until its setup passes.
+func (h HostLoad) held() bool { return h.Record.Upgrade != nil }
 
 // free is how many slots the host has free now, and how many of them a heavy
 // task may take. An unreadable host has no known slots.
@@ -388,6 +400,8 @@ func (f Fleet) verdict(w Want, h HostLoad, harness string, probed map[pair]bool)
 		return verdict{skip: true}
 	case h.Name == w.Avoid:
 		return verdict{lack: "the task was moved off " + h.Name}
+	case h.held():
+		return verdict{wait: h.Name + " is held until engine upgrade's setup of it passes"}
 	case h.launchPaused(w.APIKeyName):
 		return verdict{wait: h.Name + " is paused"}
 	case !slices.Contains(h.Harnesses, harness):

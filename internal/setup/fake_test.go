@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -296,6 +297,12 @@ type rig struct {
 	goMod  string // go.mod at the caller's commit, as GitHub serves it
 	// claude and codex are the fake adapters, in the registry's order.
 	claude, codex *harnesstest.Fake
+	// upgrade is the upgrade run setup is part of; release answers the
+	// server's lift of a hold, nil as when no server answers, and released
+	// records each lift asked, as "host run commit".
+	upgrade  string
+	release  func(host, run, commit string) (bool, error)
+	released []string
 }
 
 // fakeAdapter is an adapter called name whose setup steps all pass, and
@@ -374,6 +381,17 @@ func (r *rig) deps() Deps {
 			r.probed = append(r.probed, repo)
 			return r.ready(repo)
 		},
+		Upgrade: r.upgrade, Release: r.releaseFunc(),
+	}
+}
+
+func (r *rig) releaseFunc() func(host, run, commit string) (bool, error) {
+	if r.release == nil {
+		return nil
+	}
+	return func(host, run, commit string) (bool, error) {
+		r.released = append(r.released, strings.Join(slices.DeleteFunc([]string{host, run, commit}, func(s string) bool { return s == "" }), " "))
+		return r.release(host, run, commit)
 	}
 }
 

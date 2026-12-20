@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/dinoderek/engine/internal/control"
 )
@@ -64,7 +65,7 @@ func TestUpgradeBringsEveryHostToMainsHead(t *testing.T) {
 		if h.runs("codex") && h.codex != marketPlugin {
 			t.Errorf("%s's Codex plugin is %s; want %s", name, h.codex, marketPlugin)
 		}
-		wantRow(t, out.String(), name, oldCommit[:7], headCommit[:7], marketPlugin, "set up")
+		wantRow(t, out.String(), name, oldCommit[:7], headCommit[:7], marketPlugin, "set up", "released")
 	}
 	wantIn(t, out.String(), "engine upgrade: 2a08a0c (go1.27.3), the head of main", "every host is upgraded")
 	if f.tmux != 0 {
@@ -107,9 +108,11 @@ func TestServicesTableLoadsAndBadTablesAreRefused(t *testing.T) {
 	}
 }
 
-// The server's unit is stopped, the backup written by the engine the server
-// ran, the hosts upgraded and the unit started again; with the server
-// host's setup failing, the unit is still started.
+// Every host stages the target while the server serves; the server's unit
+// is then stopped, the backup written by the engine the server ran, the
+// staged engine activated, the hosts held by it and the unit started again;
+// plugins and every setup run once it answers. With the server host's setup
+// failing, the server still answers and that host stays held.
 func TestUpgradeStopsBacksUpAndStartsTheServer(t *testing.T) {
 	t.Parallel()
 	f := newUpgradeFleet(t, "mac", "box", "lab")
@@ -120,17 +123,26 @@ func TestUpgradeStopsBacksUpAndStartsTheServer(t *testing.T) {
 		t.Fatalf("exit %d; err %s\n%s", code, errOut, out)
 	}
 	wantLog(t, f, out.String(),
+		"mac: stage 2a08a0c with go1.27.3",
+		"box: stage 2a08a0c with go1.27.3",
+		"lab: stage 2a08a0c with go1.27.3",
 		"box: systemctl --user stop engine-server.service",
 		"box: backup by d8c1744",
-		"mac: go install 2a08a0c with go1.27.3",
+		"box: activate 2a08a0c",
+		"box: hold box,lab,mac by 2a08a0c",
+		"box: systemctl --user start engine-server.service",
+		"mac: activate 2a08a0c",
 		"mac: claude plugin marketplace update engine",
 		"mac: claude plugin update engine@engine --scope user",
 		"mac: codex plugin marketplace upgrade engine",
 		"mac: codex plugin add engine@engine",
 		"box: setup by 2a08a0c",
-		"box: systemctl --user start engine-server.service",
 		"mac: setup by 2a08a0c",
+		"lab: activate 2a08a0c",
 		"lab: setup by 2a08a0c")
+	if len(f.downSetups) != 0 {
+		t.Errorf("ran %q with the server down", f.downSetups)
+	}
 	wantIn(t, out.String(), "server: engine-server.service on box was backed up to ~/.local/share/engine/server/backups/20261110T190000Z.db, and started and answers")
 	// The watcher's maintenance mark covers the stop and is gone after.
 	if !slices.Equal(f.marked, []bool{true, true}) || f.hosts["box"].marked() {
@@ -157,12 +169,11 @@ func TestUpgradeStopsBacksUpAndStartsTheServer(t *testing.T) {
 	if code := Run([]string{"upgrade"}, env); code != 1 {
 		t.Fatalf("a failed setup on the server's host: exit %d; want 1\n%s", code, out)
 	}
-	at := slices.Index(f.log, "box: setup by 2a08a0c")
-	if at < 0 || at+1 >= len(f.log) || f.log[at+1] != "box: systemctl --user start engine-server.service" {
-		t.Fatalf("the server was not started after the failed setup: %q", f.log)
+	if start, setup := slices.Index(f.log, "box: systemctl --user start engine-server.service"), slices.Index(f.log, "box: setup by 2a08a0c"); start < 0 || setup < start {
+		t.Fatalf("the server host's setup ran before the start: %q", f.log)
 	}
-	wantRow(t, out.String(), "box", oldCommit[:7], oldCommit[:7], oldPlugin, "OPEN")
-	wantRow(t, out.String(), "lab", oldCommit[:7], headCommit[:7], marketPlugin, "set up")
+	wantRow(t, out.String(), "box", oldCommit[:7], headCommit[:7], oldPlugin, "OPEN", "held")
+	wantRow(t, out.String(), "lab", oldCommit[:7], headCommit[:7], marketPlugin, "set up", "released")
 	wantIn(t, out.String(), "and started and answers", "box: setup ended open; its report is above: ~/.local/bin/engine setup --host box")
 	if got := len(f.tasks()); got != 1 {
 		t.Errorf("the restarted server lists %d task(s); want 1", got)
@@ -248,10 +259,10 @@ func TestUpgradeFinishesTheRestPastAnUnreachableOrOpenHost(t *testing.T) {
 		if f.hosts[name].engine.commit != headCommit {
 			t.Errorf("%s was not upgraded", name)
 		}
-		wantRow(t, out.String(), name, oldCommit[:7], headCommit[:7], marketPlugin, "set up")
+		wantRow(t, out.String(), name, oldCommit[:7], headCommit[:7], marketPlugin, "set up", "released")
 	}
-	wantRow(t, out.String(), "lab", "unknown", "-", "-", "OPEN: unreachable")
-	wantRow(t, out.String(), "nas", oldCommit[:7], oldCommit[:7], oldPlugin, "OPEN")
+	wantRow(t, out.String(), "lab", "unknown", "-", "-", "OPEN: unreachable", "held")
+	wantRow(t, out.String(), "nas", oldCommit[:7], headCommit[:7], oldPlugin, "OPEN", "held")
 	wantIn(t, out.String(), "2 open item(s); run each command, then rerun engine upgrade:",
 		"  lab could not be reached (host lab is unreachable over ssh (dev@lab): ssh: connect to host lab port 22: No route to host): ~/.local/bin/engine setup --host lab\n",
 		"  nas: setup ended open; its report is above: ~/.local/bin/engine setup --host nas\n",
@@ -289,5 +300,49 @@ func TestServeStartsTheUnitAndOpensNoTmuxWindow(t *testing.T) {
 	env, _, errOut := f.env("box")
 	if code := Run([]string{"serve"}, env); code != 1 || !strings.Contains(errOut.String(), "no tmux in this test") || f.tmux == 0 || len(f.log) != 0 {
 		t.Errorf("a host with no services table: exit %d, err %q, %d tmux call(s), changes %q", code, errOut, f.tmux, f.log)
+	}
+}
+
+// Every staging takes three minutes, the backup twenty seconds and each
+// setup two: on a server on another host and on the caller alike, the
+// server is offline only from its stop until it answers, the stagings
+// before it and the plugins and setups after it, and the report gives that
+// outage apart from the command's own time and leaves fleet readiness
+// pending on the coordinator, every set-up host released on the server.
+func TestUpgradeKeepsTheOutageToTheBackupAndTheSwap(t *testing.T) {
+	t.Parallel()
+	for _, server := range []string{"box", "mac"} {
+		t.Run("server on "+server, func(t *testing.T) {
+			t.Parallel()
+			f := newUpgradeFleet(t, "mac", "box", "lab")
+			f.hosts[f.server].services, f.server = "", server
+			f.hosts[server].services = fleetServices
+			f.withServer()
+			f.seed()
+			f.delay = map[string]time.Duration{"stage": 3 * time.Minute, "backup": 20 * time.Second, "setup": 2 * time.Minute,
+				"activate": time.Second, "hold": time.Second, "claude": 15 * time.Second}
+			env, out, errOut := f.env("mac")
+			if code := Run([]string{"upgrade"}, env); code != 0 {
+				t.Fatalf("exit %d; err %s\n%s", code, errOut, out)
+			}
+			if len(f.downSetups) != 0 {
+				t.Errorf("ran %q with the server down", f.downSetups)
+			}
+			stop := slices.Index(f.log, server+": systemctl --user stop engine-server.service")
+			start := slices.Index(f.log, server+": systemctl --user start engine-server.service")
+			if stop != 3 || start < 0 || !slices.Equal(f.log[stop+1:start], []string{server + ": backup by d8c1744", server + ": activate 2a08a0c", server + ": hold box,lab,mac by 2a08a0c"}) {
+				t.Fatalf("the outage held more than the backup, the swap and the hold:\n  %s", strings.Join(f.log, "\n  "))
+			}
+			// 20s backup, 1s activation, 1s hold; the command adds the three
+			// stagings, two activations elsewhere, two plugin updates and three
+			// setups.
+			wantIn(t, out.String(), "server offline: 22s, from its stop until it answered\n", "upgrade command: 15m54s\n",
+				"fleet readiness: pending; the coordinator probes each active repo afresh on box, lab, mac before it places work there (engine host status)")
+			for _, name := range f.names {
+				if rec := f.stack.hostRecord(name); rec.Upgrade != nil {
+					t.Errorf("%s is still held after its setup passed: %+v", name, rec.Upgrade)
+				}
+			}
+		})
 	}
 }

@@ -359,6 +359,9 @@ type Request struct {
 	Transition *Transition `json:"transition,omitempty"`
 	// Outage is an outage-report's; every other operation refuses it.
 	Outage *OutageReport `json:"outage,omitempty"`
+	// Upgrade is an upgrade release's run or commit; every other operation
+	// refuses it (upgradeField).
+	Upgrade *UpgradeRequest `json:"upgrade,omitempty"`
 	// Review is a review-submit's round, and Disposition a
 	// review-dispose's; every other operation refuses them (reviewFields).
 	Review      *ReviewSubmission  `json:"review,omitempty"`

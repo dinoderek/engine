@@ -39,7 +39,7 @@ func survey(d Deps, out io.Writer) (*fleet, error) {
 	case !server.Services.Recorded():
 		return nil, refuse("host %s, the server's host, records no [host.%s.services] table, so upgrade cannot stop and start its server; upgrade it by hand", server.Name, server.Name)
 	}
-	f := &fleet{d: d, out: out, caller: caller, server: server, results: map[string]*hostResult{}}
+	f := &fleet{d: d, out: out, caller: caller, server: server, results: map[string]*hostResult{}, staged: map[string]bool{}, activated: map[string]bool{}}
 	for _, name := range cfg.HostNames() {
 		f.hosts = append(f.hosts, cfg.Hosts[name])
 	}

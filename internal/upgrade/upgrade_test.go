@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // wantChanges fails unless the fleet's changes are exactly want, in order.
@@ -27,28 +28,64 @@ func wantOutput(t *testing.T, f *fakeFleet, parts ...string) {
 	}
 }
 
-// The run on a three-host fleet: stop and back up the server with the
-// binary it ran, update the caller, set up the server's host, start the
-// server, then set up the rest; it exits closed with a line per host.
+// fullRun is a three-host run's changes, in order: the staging on every
+// host, the outage on box, then the caller's engine and plugins and every
+// setup, each other host's staging activated just before it.
+var fullRun = []string{"mac: stage", "box: stage", "lab: stage", "box: stop", "box: backup", "box: activate", "box: hold", "box: start",
+	"mac: activate", "mac: plug refresh", "mac: plug update", "setup box", "setup mac", "lab: activate", "setup lab"}
+
+// The run on a three-host fleet: stage and check the target on every host,
+// stop and back up the server with the binary it ran, activate the staged
+// one, hold every host and start the server; then, with it answering,
+// update the caller and set up each host as part of the run, which lifts
+// its hold. It exits closed with a line per host.
 func TestUpgradeRunsInOrder(t *testing.T) {
 	f := newFleet(t)
 	closed, err := f.run(false)
 	if err != nil || !closed {
 		t.Fatalf("Run = %v, %v; want closed:\n%s", closed, err, f.out.String())
 	}
-	wantChanges(t, f, "box: stop", "box: backup", "mac: install", "mac: plug refresh", "mac: plug update",
-		"setup box", "box: start", "setup mac", "setup lab")
+	wantChanges(t, f, fullRun...)
+	stage := `rm -rf "$HOME/.local/bin/.engine-stage" && GOBIN="$HOME/.local/bin/.engine-stage" GOTOOLCHAIN=go1.27.3 go install github.com/dinoderek/engine/cmd/engine@` + mainSHA
 	backup := `mkdir -p "$HOME/.local/share/engine/server/backups" && "$HOME/.local/bin/engine" serve --backup "$HOME/.local/share/engine/server/backups/20261110T190000Z.db"`
-	if f.log[1] != "box: "+backup {
-		t.Errorf("backup = %q; want %q, run with the engine still on box", f.log[1], backup)
+	activate := `mv -f "$HOME/.local/bin/.engine-stage/engine" "$HOME/.local/bin/engine" && rmdir "$HOME/.local/bin/.engine-stage"`
+	hold := `"$HOME/.local/bin/engine" serve --upgrade-hold 20261110T190000Z-2a08a0c --commit ` + mainSHA + ` --hosts box,lab,mac`
+	for i, want := range map[int]string{0: "mac: " + stage, 1: "box: " + stage, 4: "box: " + backup, 5: "box: " + activate, 6: "box: " + hold} {
+		if f.log[i] != want {
+			t.Errorf("change %d = %q; want %q", i, f.log[i], want)
+		}
 	}
-	install := `GOBIN="$HOME/.local/bin" GOTOOLCHAIN=go1.27.3 go install github.com/dinoderek/engine/cmd/engine@` + mainSHA
-	if f.log[2] != "mac: "+install {
-		t.Errorf("install = %q; want %q", f.log[2], install)
+	if f.backupBy != oldSHA || len(f.downSteps) != 0 {
+		t.Errorf("the backup ran with %s; %q ran with the server down", f.backupBy, f.downSteps)
+	}
+	for _, args := range f.setups {
+		if !slices.Equal(args[len(args)-2:], []string{"--upgrade", "20261110T190000Z-2a08a0c"}) {
+			t.Errorf("setup %q is not part of the run", args)
+		}
 	}
 	wantOutput(t, f, "engine upgrade: 2a08a0c (go1.27.3), the head of main",
-		"box   d8c1744  2a08a0c  0.9.0   set up", "lab   d8c1744  2a08a0c  0.9.0   set up", "mac   d8c1744  2a08a0c  0.9.0   set up",
-		"server: engine-server.service on box was backed up to", "every host is upgraded", "engine ui is not restarted: record its unit as ui in [host.box.services]")
+		"host  before   after    plugin  setup   dispatch\n",
+		"box   d8c1744  2a08a0c  0.9.0   set up  released", "lab   d8c1744  2a08a0c  0.9.0   set up  released", "mac   d8c1744  2a08a0c  0.9.0   set up  released",
+		"server: engine-server.service on box was backed up to", "every host is upgraded", "engine ui is not restarted: record its unit as ui in [host.box.services]",
+		"fleet readiness: pending; the coordinator probes each active repo afresh on box, lab, mac before it places work there (engine host status)")
+}
+
+// The report measures the outage, from the stop until the started server
+// answers, apart from the command's whole length, on the run's clock.
+func TestUpgradeReportsTheOutageApartFromTheCommand(t *testing.T) {
+	f := newFleet(t)
+	f.tick = 10 * time.Second
+	if closed, err := f.run(false); err != nil || !closed {
+		t.Fatalf("Run = %v, %v:\n%s", closed, err, f.out.String())
+	}
+	// Three stagings come before the stop; the stop, backup, activation,
+	// hold and start are the outage; seven changes follow.
+	wantOutput(t, f, "server offline: 50s, from its stop until it answered\nupgrade command: 2m30s\n")
+	f = newFleet(t)
+	f.tick = 10 * time.Second
+	f.afterStop = func() { f.downTries = 1000 }
+	wantOpen(t, f)
+	wantOutput(t, f, "server offline: since its stop 2m0s ago, not answering\nupgrade command: 2m30s\n")
 }
 
 // The maintenance mark is set on the server's host before the stop and
@@ -59,7 +96,7 @@ func TestUpgradeHoldsTheMaintenanceMarkWhileTheServerIsStopped(t *testing.T) {
 		t.Fatal(err)
 	}
 	start := slices.Index(f.changes(), "box: start")
-	want := []string{"box: set after 0", fmt.Sprintf("box: clear after %d", start+1)}
+	want := []string{"box: set after 3", fmt.Sprintf("box: clear after %d", start+1)}
 	if !slices.Equal(f.held, want) {
 		t.Errorf("mark %q, want %q", f.held, want)
 	}
@@ -76,15 +113,16 @@ func TestUpgradeWithoutTheMaintenanceMarkStopsNothing(t *testing.T) {
 	f := newFleet(t)
 	f.nodes["box"].mark = 1
 	wantOpen(t, f)
-	wantChanges(t, f)
+	wantChanges(t, f, "mac: stage", "box: stage", "lab: stage")
 	wantOutput(t, f, "the maintenance mark failed: exit status 1")
 	if len(f.held) != 1 {
 		t.Errorf("mark %q, want only its failed set", f.held)
 	}
 }
 
-// The upgrade marks its start on the server before its first change, and
-// its end after its last; a dry run marks nothing.
+// The upgrade marks its start on the server after the staging, before the
+// stop, and its end after its last change; a dry run marks nothing, nor
+// does a run that ends at its staging.
 func TestUpgradeMarksItsStartAndEndOnTheServer(t *testing.T) {
 	f := newFleet(t)
 	if _, err := f.run(true); err != nil || len(f.marks) != 0 {
@@ -93,8 +131,14 @@ func TestUpgradeMarksItsStartAndEndOnTheServer(t *testing.T) {
 	if _, err := f.run(false); err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"start after 0", fmt.Sprintf("end after %d", len(f.log))}; !slices.Equal(f.marks, want) {
+	if want := []string{"start after 3", fmt.Sprintf("end after %d", len(f.log))}; !slices.Equal(f.marks, want) {
 		t.Errorf("marks %q; want %q", f.marks, want)
+	}
+	f = newFleet(t)
+	f.nodes["box"].install = 1
+	wantOpen(t, f)
+	if len(f.marks) != 0 {
+		t.Errorf("a run that ended at its staging marked %q", f.marks)
 	}
 }
 
@@ -137,8 +181,9 @@ func TestUpgradeReadsTheTargetOnceAndSetsUpWithTheNewBinary(t *testing.T) {
 	}
 }
 
-// When the caller is the server's host, its commands run in sh, and its
-// setup still comes first.
+// When the caller is the server's host, its commands run in sh, one
+// staging serves both, activated in the outage, and its setup still comes
+// first.
 func TestUpgradeOnTheServersHost(t *testing.T) {
 	f := newFleet(t)
 	toml := strings.Replace(fleetTOML, "[host.box.services]", "[host.mac.services]", 1)
@@ -151,9 +196,12 @@ func TestUpgradeOnTheServersHost(t *testing.T) {
 	if closed, err := f.run(false); err != nil || !closed {
 		t.Fatalf("Run = %v, %v:\n%s", closed, err, f.out.String())
 	}
-	wantChanges(t, f, "mac: stop", "mac: backup", "mac: install", "mac: plug refresh", "mac: plug update",
-		"setup mac", "mac: start", "setup box", "setup lab")
-	wantOutput(t, f, "1. here: mark maintenance, then systemctl --user stop engine-server.service")
+	wantChanges(t, f, "mac: stage", "box: stage", "lab: stage", "mac: stop", "mac: backup", "mac: activate", "mac: hold", "mac: start",
+		"mac: plug refresh", "mac: plug update", "setup mac", "box: activate", "setup box", "lab: activate", "setup lab")
+	wantOutput(t, f, "4. here: mark maintenance, then systemctl --user stop engine-server.service", "mac   d8c1744  2a08a0c  0.9.0   set up  released")
+	if f.backupBy != oldSHA || len(f.downSteps) != 0 {
+		t.Errorf("the backup ran with %s; %q ran with the server down", f.backupBy, f.downSteps)
+	}
 }
 
 // Each refusal names its cause and changes nothing: no stop, install or
@@ -230,11 +278,17 @@ func TestUpgradeDryRun(t *testing.T) {
 	wantOutput(t, f, "engine upgrade --dry-run: nothing is changed",
 		"target: 2a08a0c (go1.27.3), the head of main", "server: engine-server.service on box, active",
 		"engine now: box d8c1744, lab unreachable (", "mac d8c1744",
-		"1. on box: mark maintenance, then systemctl --user stop engine-server.service\n2. on box: mkdir -p",
-		"3. here: GOBIN=\"$HOME/.local/bin\" GOTOOLCHAIN=go1.27.3 go install github.com/dinoderek/engine/cmd/engine@"+mainSHA,
-		"4. here: plug refresh\n5. here: plug update\n6. here: ~/.local/bin/engine setup --host box\n"+
-			"7. on box: systemctl --user start engine-server.service, then wait until the server answers and clear the mark\n"+
-			"8. here: ~/.local/bin/engine setup\n9. here: ~/.local/bin/engine setup --host lab\n")
+		"1. here: rm -rf \"$HOME/.local/bin/.engine-stage\" && GOBIN=\"$HOME/.local/bin/.engine-stage\" GOTOOLCHAIN=go1.27.3 go install github.com/dinoderek/engine/cmd/engine@"+mainSHA+", then check the staged engine\n2. on box: rm -rf",
+		"3. on lab: rm -rf", "4. on box: mark maintenance, then systemctl --user stop engine-server.service\n5. on box: mkdir -p",
+		"6. on box: mv -f \"$HOME/.local/bin/.engine-stage/engine\" \"$HOME/.local/bin/engine\" && rmdir \"$HOME/.local/bin/.engine-stage\"\n",
+		"7. on box: \"$HOME/.local/bin/engine\" serve --upgrade-hold 20261110T190000Z-2a08a0c --commit "+mainSHA+" --hosts box,lab,mac\n"+
+			"8. on box: systemctl --user start engine-server.service, then wait until the server answers and clear the mark\n9. here: mv -f",
+		"10. here: plug refresh\n11. here: plug update\n12. here: ~/.local/bin/engine setup --host box --upgrade 20261110T190000Z-2a08a0c\n"+
+			"13. here: ~/.local/bin/engine setup --upgrade 20261110T190000Z-2a08a0c\n14. on lab: mv -f",
+		", if it was staged\n15. here: ~/.local/bin/engine setup --host lab --upgrade 20261110T190000Z-2a08a0c\n")
+	if len(f.holds) != 0 || len(f.setups) != 0 {
+		t.Errorf("a dry run held %q and set up %q", f.holds, f.setups)
+	}
 }
 
 // An interrupt after the stop takes no further step but the start.
@@ -247,8 +301,20 @@ func TestUpgradeInterruptedStillStartsTheServer(t *testing.T) {
 	if err != nil || closed {
 		t.Fatalf("Run = %v, %v; want open", closed, err)
 	}
-	wantChanges(t, f, "box: stop", "box: start")
-	wantOutput(t, f, "the upgrade was interrupted before step 2: engine upgrade", "box   d8c1744  -      -       not run")
+	wantChanges(t, f, "mac: stage", "box: stage", "lab: stage", "box: stop", "box: start")
+	wantOutput(t, f, "the upgrade was interrupted before step 5: engine upgrade", "box   d8c1744  -      -       not run  not held")
+	if f.nodes["box"].rev != oldSHA {
+		t.Errorf("an interrupted run activated %s on box", f.nodes["box"].rev)
+	}
+	// The rerun stages afresh over what the interrupted run left, and
+	// completes.
+	f.ctx, f.afterStop = context.Background(), nil
+	if closed, err := f.run(false); err != nil || !closed {
+		t.Fatalf("the rerun: %v, %v:\n%s", closed, err, f.out.String())
+	}
+	if len(f.holds) != 1 {
+		t.Errorf("holds %q; want the rerun's", f.holds)
+	}
 }
 
 // An interrupt before the stop changes nothing, and no start is shown.
@@ -260,7 +326,7 @@ func TestUpgradeInterruptedBeforeTheStop(t *testing.T) {
 	wantOpen(t, f)
 	wantChanges(t, f)
 	wantOutput(t, f, "OPEN: the upgrade was interrupted before step 1", "was not stopped")
-	if strings.Contains(f.out.String(), "7. on box") {
+	if strings.Contains(f.out.String(), "8. on box") {
 		t.Errorf("the start was shown though nothing stopped:\n%s", f.out.String())
 	}
 }

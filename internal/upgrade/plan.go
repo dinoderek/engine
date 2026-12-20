@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"github.com/dinoderek/engine/internal/hosts"
-	"github.com/dinoderek/engine/internal/setup"
 )
 
 // action is one numbered step of the run, as --dry-run prints it.
@@ -21,24 +20,36 @@ type action struct {
 	do func(out io.Writer) bool
 }
 
-// plan lists the run's steps, in order.
+// plan lists the run's steps, in order: the staging, which changes no
+// installed engine; the outage, which is the stop, the backup with the
+// engine the server ran, the staged engine's activation, the dispatch hold
+// and the start; then, with the server answering, the dashboard, the
+// caller's engine and plugins and every host's setup.
 func (f *fleet) plan() []action {
 	f.stamp = f.d.Now().UTC().Format("20060102T150405Z")
+	f.run = f.stamp + "-" + short(f.commit)
 	stop, _ := f.server.ServerShellLine(hosts.ServerStop)
 	start, _ := f.server.ServerShellLine(hosts.ServerStart)
 	on := f.where(f.server)
-	acts := []action{
-		{where: on, show: "mark maintenance, then " + stop, do: f.stop},
-		{where: on, show: f.backupCommand(), do: f.backup},
-		{where: "here", show: setup.InstallCommand(f.toolchain, f.commit), do: f.install},
-	}
-	acts = append(acts, f.pluginActions()...)
-	acts = append(acts, f.setupAction(f.server),
+	acts := f.stageActions()
+	acts = append(acts,
+		action{where: on, show: "mark maintenance, then " + stop, do: f.stop},
+		action{where: on, show: f.backupCommand(), do: f.backup},
+		f.activateAction(f.server),
+		action{where: on, show: f.holdCommand(), do: f.hold},
 		action{where: on, show: start + ", then wait until the server answers and clear the mark", always: true, do: f.start})
 	if ui, err := f.server.UIShellLine(hosts.ServerRestart); err == nil {
 		acts = append(acts, action{where: on, show: ui, do: f.restartUI})
 	}
+	if !f.local(f.server) {
+		acts = append(acts, f.activateAction(f.caller))
+	}
+	acts = append(acts, f.pluginActions()...)
+	acts = append(acts, f.setupAction(f.server))
 	for _, h := range f.rest() {
+		if !f.local(h) {
+			acts = append(acts, f.stagedActivation(h))
+		}
 		acts = append(acts, f.setupAction(h))
 	}
 	return acts

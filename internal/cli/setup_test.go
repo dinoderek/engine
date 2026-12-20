@@ -18,22 +18,26 @@ func TestParseSetup(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
 		args []string
-		want string
+		want setupArgs
 		err  bool
 	}{
-		{nil, "", false},
-		{[]string{"--host", "devbox"}, "devbox", false},
-		{[]string{"--host=devbox"}, "devbox", false},
-		{[]string{"--host"}, "", true},
-		{[]string{"--host", ""}, "", true},
-		{[]string{"--host="}, "", true},
-		{[]string{"devbox"}, "", true},
-		{[]string{"--host", "a", "b"}, "", true},
+		{nil, setupArgs{}, false},
+		{[]string{"--host", "devbox"}, setupArgs{host: "devbox"}, false},
+		{[]string{"--host=devbox"}, setupArgs{host: "devbox"}, false},
+		{[]string{"--host", "devbox", "--upgrade", "run-a"}, setupArgs{host: "devbox", upgrade: "run-a"}, false},
+		{[]string{"--upgrade=run-a"}, setupArgs{upgrade: "run-a"}, false},
+		{[]string{"--host"}, setupArgs{}, true},
+		{[]string{"--host", ""}, setupArgs{}, true},
+		{[]string{"--host="}, setupArgs{}, true},
+		{[]string{"devbox"}, setupArgs{}, true},
+		{[]string{"--host", "a", "b"}, setupArgs{}, true},
+		{[]string{"--host", "a", "--host", "b"}, setupArgs{}, true},
+		{[]string{"--upgrade"}, setupArgs{}, true},
 	}
 	for _, c := range cases {
 		got, err := parseSetup(c.args)
 		if got != c.want || (err != nil) != c.err {
-			t.Errorf("%q: %q, %v; want %q, error %v", c.args, got, err, c.want, c.err)
+			t.Errorf("%q: %+v, %v; want %+v, error %v", c.args, got, err, c.want, c.err)
 		}
 	}
 }

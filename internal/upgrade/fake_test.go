@@ -2,12 +2,14 @@ package upgrade
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -66,14 +68,15 @@ type node struct {
 	rev  string // the engine on its PATH: a full commit, or "" for none
 	down bool   // ssh cannot connect
 	// The exit codes of what changes it: the server's stop, backup and
-	// start, the install, and its setup.
-	stop, backup, start, install, setup int
+	// start, the staging's install, its activation, the hold and its setup.
+	stop, backup, start, install, activate, hold, setup int
 	// ui is the exit code of the dashboard's restart, mark the maintenance
 	// mark's.
 	ui, mark int
-	// installs is what go install leaves at ~/.local/bin/engine; "" is the
-	// commit asked for.
-	installs string
+	// installs is what the staging's go install builds; "" is the commit
+	// asked for, "broken" an engine that does not run. stagedGo is the Go
+	// it reports; "" is the target's. staged is what the staging holds now.
+	installs, stagedGo, staged string
 }
 
 // fleet is the fake world: three hosts, the server, gh, and a log of every
@@ -102,9 +105,20 @@ type fakeFleet struct {
 	sleeps     int
 	// afterStop runs once the server's stop succeeds.
 	afterStop func()
-	ctx       context.Context
-	adapter   *harnesstest.Fake
-	out       bytes.Buffer
+	// holds are the hold commands the server's host ran, and setups the
+	// new engine's arguments for each setup.
+	holds  []string
+	setups [][]string
+	// backupBy is the engine on the server's host when its backup ran, and
+	// downSteps the plugin updates and setups that ran with the server down.
+	backupBy  string
+	downSteps []string
+	// now is the run's clock, which each change moves on by tick.
+	now     time.Time
+	tick    time.Duration
+	ctx     context.Context
+	adapter *harnesstest.Fake
+	out     bytes.Buffer
 }
 
 func newFleet(t *testing.T) *fakeFleet {
@@ -122,7 +136,7 @@ func newFleet(t *testing.T) *fakeFleet {
 	write("hosts.toml", fleetTOML)
 	write("host", "mac\n")
 	write("config.toml", "[server]\nhost = \"box\"\n")
-	f := &fakeFleet{t: t, home: home, active: "active", up: true, pluginFail: map[string]bool{}, ctx: context.Background(),
+	f := &fakeFleet{t: t, home: home, active: "active", up: true, pluginFail: map[string]bool{}, ctx: context.Background(), now: time.Date(2026, 11, 10, 19, 0, 0, 0, time.UTC),
 		nodes: map[string]*node{"mac": {name: "mac", rev: oldSHA}, "box": {name: "box", rev: oldSHA}, "lab": {name: "lab", rev: oldSHA}}}
 	f.adapter = &harnesstest.Fake{Called: "claude", PluginVersion: "0.9.0",
 		PluginUpdate: []string{"plug refresh", "plug update"}}
@@ -141,12 +155,13 @@ func (f *fakeFleet) withUI() *fakeFleet {
 
 func (f *fakeFleet) record(format string, args ...any) {
 	f.log = append(f.log, fmt.Sprintf(format, args...))
+	f.now = f.now.Add(f.tick)
 }
 
 func (f *fakeFleet) deps() Deps {
 	return Deps{
 		Home: f.home, Exec: f.exec, GH: f.gh, Harnesses: harness.NewAdapters(f.adapter),
-		Answers: func(context.Context) error { return f.answers() }, Mark: func(_ context.Context, end bool) error { return f.mark(end) }, Now: func() time.Time { return time.Date(2026, 11, 10, 19, 0, 0, 0, time.UTC) },
+		Answers: func(context.Context) error { return f.answers() }, Mark: func(_ context.Context, end bool) error { return f.mark(end) }, Now: func() time.Time { return f.now },
 		Sleep: func(time.Duration) { f.sleeps++ }, Context: f.ctx,
 	}
 }
@@ -217,11 +232,15 @@ func (f *fakeFleet) exec(_ io.Reader, out, errOut io.Writer, name string, args .
 		}
 		return f.answer(n, args[len(args)-1], out), nil
 	case filepath.Join(f.home, ".local", "bin", "engine"):
+		f.setups = append(f.setups, args)
 		target := f.nodes["mac"]
-		if len(args) == 3 {
-			target = f.nodes[args[2]]
+		if i := slices.Index(args, "--host"); i >= 0 {
+			target = f.nodes[args[i+1]]
 		}
 		f.record("setup %s", target.name)
+		if !f.up {
+			f.downSteps = append(f.downSteps, "setup "+target.name)
+		}
 		fmt.Fprintf(out, "engine setup: %s\n", target.name)
 		if target.setup == 0 {
 			target.rev = mainSHA
@@ -231,8 +250,10 @@ func (f *fakeFleet) exec(_ io.Reader, out, errOut io.Writer, name string, args .
 	return -1, fmt.Errorf("unexpected program %s", name)
 }
 
-func versionLine(rev string) string {
-	return fmt.Sprintf("engine v0.0.0-20261110131219-%s (%s, go1.27.2)\n", rev[:12], rev[:12])
+func versionLine(rev string) string { return versionWith(rev, "go1.27.2") }
+
+func versionWith(rev, goVersion string) string {
+	return fmt.Sprintf("engine v0.0.0-20261110131219-%s (%s, %s)\n", rev[:12], rev[:12], goVersion)
 }
 
 // answer is n's reply to one command line.
@@ -244,15 +265,14 @@ func (f *fakeFleet) answer(n *node, cmd string, out io.Writer) int {
 		}
 		fmt.Fprint(out, versionLine(n.rev))
 		return 0
-	case `"$HOME/.local/bin/engine" version`:
-		installed := n.installs
-		switch installed {
+	case `"$HOME/.local/bin/.engine-stage/engine" version`:
+		switch n.staged {
 		case "":
-			installed = mainSHA
+			return 127
 		case "broken":
 			return 126
 		}
-		fmt.Fprint(out, versionLine(installed))
+		fmt.Fprint(out, versionWith(n.staged, cmp.Or(n.stagedGo, targetGo)))
 		return 0
 	case "systemctl --user is-active " + unit:
 		fmt.Fprintln(out, f.active)
@@ -303,12 +323,32 @@ func (f *fakeFleet) change(n *node, cmd string) int {
 	case cmd == "systemctl --user restart engine-ui.service":
 		return n.ui
 	case strings.Contains(cmd, "serve --backup"):
+		f.backupBy = n.rev
 		return n.backup
-	case strings.HasPrefix(cmd, "GOBIN="):
+	case strings.HasPrefix(cmd, `rm -rf "$HOME/.local/bin/.engine-stage" && GOBIN="$HOME/.local/bin/.engine-stage" `):
+		n.staged = ""
+		if n.install == 0 {
+			n.staged = cmp.Or(n.installs, mainSHA)
+		}
 		return n.install
+	case cmd == `mv -f "$HOME/.local/bin/.engine-stage/engine" "$HOME/.local/bin/engine" && rmdir "$HOME/.local/bin/.engine-stage"`:
+		if n.activate != 0 || n.staged == "" {
+			return cmp.Or(n.activate, 1)
+		}
+		n.rev, n.staged = n.staged, ""
+		return 0
+	case strings.HasPrefix(cmd, `"$HOME/.local/bin/engine" serve --upgrade-hold `):
+		f.holds = append(f.holds, cmd)
+		if f.up {
+			f.t.Errorf("the hold ran while the server was up")
+		}
+		return n.hold
 	case f.pluginFail[cmd]:
 		return 1
 	case strings.HasPrefix(cmd, "plug "):
+		if !f.up {
+			f.downSteps = append(f.downSteps, cmd)
+		}
 		return 0
 	}
 	f.t.Errorf("%s: unexpected command %q", n.name, cmd)
@@ -331,8 +371,12 @@ func (f *fakeFleet) changes() []string {
 			cmd = words[2]
 		case strings.Contains(cmd, "serve --backup"):
 			cmd = "backup"
-		case strings.HasPrefix(cmd, "GOBIN="):
-			cmd = "install"
+		case strings.HasPrefix(cmd, "rm -rf"):
+			cmd = "stage"
+		case strings.HasPrefix(cmd, "mv -f"):
+			cmd = "activate"
+		case strings.Contains(cmd, "serve --upgrade-hold"):
+			cmd = "hold"
 		}
 		out[i] = host + ": " + cmd
 	}

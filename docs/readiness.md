@@ -44,6 +44,12 @@ repo, naming the host, the check, the head and the output; a repeat posts
 nothing. A tmux server whose working directory is gone (`tmux.md`)
 gets one note per server, naming its restart command.
 
+**After an upgrade,** a host `engine upgrade` held is not asked until its
+hold lifts. Every hold set or lifted moves the host's readiness generation;
+an answer, cached or in flight, from another generation never places work,
+and the next ask probes with `--fresh`. `engine host status` shows each probe
+and marks held hosts.
+
 **After a fix,** `engine setup --host <name>` probes every repo engine has
 cloned there afresh, replacing the cache, so the coordinator's next ask
 places work there again. Setup also suggests a `path` for shims the host's

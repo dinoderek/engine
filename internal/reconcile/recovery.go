@@ -133,13 +133,13 @@ type Seat struct {
 }
 
 // DiagnosisSeats are where a diagnosis may run now, outside the worker
-// slots: a host that answered and is not paused, with a harness signed in
+// slots: a host that answered and is neither paused nor held, with a harness signed in
 // there, launchable, at no usage limit and not near full on quota. The
 // default harness comes first, then each host's harnesses in its order.
 func (f Fleet) DiagnosisSeats() []Seat {
 	var first, rest []Seat
 	for _, h := range f.Hosts {
-		if h.Unreachable != "" || h.Paused {
+		if h.Unreachable != "" || h.Paused || h.held() {
 			continue
 		}
 		for _, name := range h.Harnesses {
