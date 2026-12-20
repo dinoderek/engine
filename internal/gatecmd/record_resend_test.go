@@ -102,7 +102,6 @@ func TestRecordKeepsRecordsWhenTheCredentialIsRefused(t *testing.T) {
 func TestRecordGoesOnPastAnUnsentRecordThatTimesOut(t *testing.T) {
 	t.Parallel()
 	g := newRecordRig(t, adopted())
-	g.env.SubmitLimit = 50 * time.Millisecond
 	slow := []string{g.keepRecord(time.Date(2026, 12, 19, 19, 0, 0, 0, time.UTC), "owner/demo", g.root),
 		g.keepRecord(time.Date(2026, 12, 19, 19, 1, 0, 0, time.UTC), "owner/demo", g.root)}
 	later := g.keepRecord(time.Date(2026, 12, 19, 19, 2, 0, 0, time.UTC), "owner/demo", g.root)
@@ -114,7 +113,10 @@ func TestRecordGoesOnPastAnUnsentRecordThatTimesOut(t *testing.T) {
 		}
 		steady(w, r)
 	}
-	code, out, errOut := g.record()
+	code, out, errOut := g.recordWithTimeouts()
+	if sent := g.sentRuns(); len(sent) != 3 || !slices.Equal(sent[:2], slow) || !strings.HasPrefix(sent[2], "20261219T201500Z-") {
+		t.Errorf("want just the two slow runs followed by the current run, sent %v", sent)
+	}
 	if left := g.unsent(); code != 0 || !strings.HasPrefix(out, "gate run 20261219T201500Z-") || !slices.Equal(left, append(slow, later)) ||
 		strings.Count(errOut, "took too long") != 2 {
 		t.Errorf("exit %d, stdout %q, stderr %q, left %v", code, out, errOut, left)

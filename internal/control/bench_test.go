@@ -44,8 +44,24 @@ func buildFixture(tb testing.TB, z fixtureSize) string {
 	if err != nil {
 		tb.Fatal(err)
 	}
-	err = store.Write(context.Background(), func(tx *Tx) error {
-		items, tasks := benchItems(z)
+	defer func() {
+		if err := store.Close(); err != nil {
+			tb.Error(err)
+		}
+	}()
+	// Setup is not a measured operation. Keep each transaction small enough
+	// for the normal writer deadline even under race instrumentation.
+	write := func(put func(*Tx)) {
+		tb.Helper()
+		if err := store.Write(tb.Context(), func(tx *Tx) error {
+			put(tx)
+			return nil
+		}); err != nil {
+			tb.Fatal(err)
+		}
+	}
+	items, tasks := benchItems(z)
+	write(func(tx *Tx) {
 		for i := range z.attempts {
 			id, task := fmt.Sprintf("a%d", i+600), i%len(tasks)
 			if live := i - (z.attempts - liveSessions); live >= 0 {
@@ -62,27 +78,36 @@ func buildFixture(tb testing.TB, z fixtureSize) string {
 		for _, item := range items {
 			tx.PutItem(item)
 		}
-		for _, i := range tasks {
-			benchReviews(tx, items[i])
-			benchTimeline(tx, items[i])
-		}
-		putBenchGateRuns(tx, z)
-		for i := range z.updates {
-			tx.PutUpdate(benchUpdate(items, i))
-			if i%(z.updates/z.receipts) == 0 {
-				item := items[i%len(items)]
-				tx.PutReceipt(fmt.Sprintf("%064d", i), receipt{Digest: "d", Response: Response{Item: &item, Updates: []Update{benchUpdate(items, i)}}}, benchAt)
-			}
-		}
 		tx.exec("UPDATE counters SET value=? WHERE name='next'", z.updates+2000)
-		return nil
 	})
-	if err == nil {
-		err = store.Close()
+	batch := func(n, size int, put func(*Tx, int)) {
+		tb.Helper()
+		for start := 0; start < n; start += size {
+			write(func(tx *Tx) {
+				for i := start; i < min(start+size, n); i++ {
+					put(tx, i)
+				}
+			})
+		}
 	}
-	if err != nil {
-		tb.Fatal(err)
-	}
+	batch(len(tasks), 25, func(tx *Tx, i int) {
+		task := items[tasks[i]]
+		benchReviews(tx, task)
+		benchTimeline(tx, task)
+	})
+	n := benchGateRuns(z)
+	lastTask := items[tasks[len(tasks)-1]].ID
+	batch(n, 5, func(tx *Tx, i int) {
+		putBenchGateRun(tx, i, n, lastTask)
+	})
+	batch(z.updates, 500, func(tx *Tx, i int) {
+		u := benchUpdate(items, i)
+		tx.PutUpdate(u)
+		if i%(z.updates/z.receipts) == 0 {
+			item := items[i%len(items)]
+			tx.PutReceipt(fmt.Sprintf("%064d", i), receipt{Digest: "d", Response: Response{Item: &item, Updates: []Update{u}}}, benchAt)
+		}
+	})
 	return path
 }
 
@@ -318,6 +343,20 @@ func TestStoreAnswersWithinItsPerformanceTargets(t *testing.T) {
 	}
 	store := openAt(t, path)
 	s := Service{Store: store, Now: func() time.Time { return benchAt }}
+	if err := store.Read(t.Context(), func(tx *Tx) error {
+		if _, ok := tx.Update(z.updates); !ok {
+			t.Error("missing final fixture update")
+		}
+		if _, ok := tx.Receipt(fmt.Sprintf("%064d", z.updates-z.updates/z.receipts)); !ok {
+			t.Error("missing final fixture receipt")
+		}
+		if n := benchGateRuns(z); len(tx.GateRunsOf("r1", n+1)) != n {
+			t.Errorf("want %d fixture gate runs", n)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
 	if failures := perfGate(operations(s, z), headroom, timed(), since()); len(failures) > 0 {
 		t.Fatal(strings.Join(failures, "\n"))
 	}

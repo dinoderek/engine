@@ -31,8 +31,8 @@ a fake would assume the behaviour under test.
 - **Race detector where it can find something:** the `race` lane runs
   every package under `-race` nightly on CI; on a host, `./dev test for
   --diff` adds it on a change to concurrent code (`change-gates.md`).
-- **No sleeps or wall-clock assertions.** Test durations by rendering a fixed
-  value. A real-process test may poll, against a deadline, for another
-  process's effect; it never asserts on a duration. One exception: the store's
+- **No sleeps or wall-clock assertions.** Render fixed durations.
+  For HTTP deadlines, prefer `testing/synctest` with an in-process transport.
+  Real-process tests may poll for effects until a deadline. The store's
   performance gate (`internal/control/bench_test.go`) runs serially and fails
   an operation over 10× its target; under `-race` it checks answers only.

@@ -24,10 +24,15 @@ func TestTheDashboardAgreesWithTheCLIThroughTheScenario(t *testing.T) {
 	}
 	sc := newScenario(t)
 	d := startDashboardOn(t, sc.url, sc.token)
-	b := launchBrowser(t, path)
-	b.viewport(1280, 900, false)
+	// The first integration does real Git work. Don't hold an idle
+	// browser or a browser slot until there is a page to check.
+	var b *browser
 	var stages []string
 	sc.observe = func(stage string) {
+		if b == nil {
+			b = launchBrowser(t, path)
+			b.viewport(1280, 900, false)
+		}
 		stages = append(stages, stage)
 		sc.wantDashboardAgrees(b, d.base, stage)
 	}
