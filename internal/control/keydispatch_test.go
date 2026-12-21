@@ -17,7 +17,7 @@ func runningKeyed(t *testing.T) (Service, Response) {
 		return keyCheck(key, harness)
 	}
 	repo, plan := repoPlan(t, s)
-	task := call(t, s, op, Request{Op: "create", Item: keyedTask(repo.ID, plan.ID, "k")}).Item
+	task := call(t, s, op, Request{Op: "create", PinReason: "Operator selected the test harness", Item: keyedTask(repo.ID, plan.ID, "k")}).Item
 	approve(t, s, plan)
 	out := call(t, s, op, Request{Op: "claim", ID: task.ID, Body: "devbox", State: "codex"})
 	launched(t, s, out.Attempt.ID)
@@ -111,13 +111,13 @@ func TestAGroupedSubscriptionMoveLeavesKeyedLaunchesEligible(t *testing.T) {
 	}
 	s.CheckAPIKey = keyCheck
 	item := keyedTask(tasks[0].Repo, tasks[0].Plan, "k")
-	pending := call(t, s, op, Request{Op: "create", Item: item}).Item
+	pending := call(t, s, op, Request{Op: "create", PinReason: "Operator selected the test harness", Item: item}).Item
 	claim := Request{Op: "claim", ID: pending.ID, Body: "devbox", State: "codex"}
 	if at := call(t, s, op, claim).Attempt; at.APIKeyName != "k" {
 		t.Fatalf("reserved %+v", at)
 	}
 	call(t, s, op, Request{Op: "host-pause", ID: "devbox"})
-	pending = call(t, s, op, Request{Op: "create", Item: item}).Item
+	pending = call(t, s, op, Request{Op: "create", PinReason: "Operator selected the test harness", Item: item}).Item
 	claim.ID = pending.ID
 	reject(t, s, op, claim, 409)
 }

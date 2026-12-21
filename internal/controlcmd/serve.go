@@ -150,7 +150,7 @@ func closeStore(store *control.Store, e Env) {
 // wire connects the command service, the coordinator, the session view's
 // observer and the host-status board.
 func wire(store *control.Store, url string, e Env) (control.Service, *controlrun.Coordinator, *controlrun.Observer) {
-	service := control.Service{Store: store, CheckAPIKey: apiKeyCheck(e), CheckAPIKeyHost: apiKeyHostCheck(e),
+	service := control.Service{Store: store, BalanceDefaults: balanceDefaults(e.Home), CheckAPIKey: apiKeyCheck(e), CheckAPIKeyHost: apiKeyHostCheck(e),
 		Logf: func(format string, args ...any) { fmt.Fprintf(e.Err, format+"\n", args...) }}
 	c := newCoordinator(service, url, e)
 	obs := newObserver(store, e)

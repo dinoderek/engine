@@ -10,13 +10,14 @@ const Usage = "engine serve\n" +
 	"  With neither setting, repo edit clears all required capabilities.\n" +
 	"engine repo show <id>\n" +
 	"engine plan|task edit <id> --version <n> --priority P0|P1|P2 (tasks also accept inherit)\n" +
-	"engine plan create --repo <id> --title <text> --body-file <path|-> [--priority P0|P1|P2] [--delivery task|plan]\n" +
+	"engine plan create --repo <id> --title <text> --body-file <path|-> [--priority P0|P1|P2] [--delivery task|plan] [--harness <name> --pin-reason <reason>]\n" +
+	"engine plan|task edit … --harness <name> --pin-reason <reason>   (use --harness= to clear)\n" +
 	"engine plan preview <id>\n" +
 	"engine repo|plan delivery <id> --version <n> --delivery task|plan [--snapshot <hash>]\n" +
 	"engine repo gates <id> --version <n> --focused <command> --full <command> [--check <name>]... [--full-refresh]   (replaces the gate contract)\n" +
-	"engine task create --repo <id> --plan <id> --title <text> --body-file <path|-> [--priority P0|P1|P2] [--harness <harness> [--api-key-name <name>]]\n" +
+	"engine task create --repo <id> --plan <id> --title <text> --body-file <path|-> [--priority P0|P1|P2] [--harness <name> --pin-reason <reason> [--api-key-name <name>]]\n" +
 	"engine plan show|list|edit|approve|cancel|state|stop <id> [--version <n>] [--state <state>]\n" +
-	"engine task show|list|edit|state <id> [--version <n>] [--state <state>] [--harness <harness> [--api-key-name <name>]]\n" +
+	"engine task show|list|edit|state <id> [--version <n>] [--state <state>]\n" +
 	"engine lint <plan-id>\n" +
 	"engine task complete-external <task-id> --version <n> --pr <url>\n" +
 	"engine task merge-extend <task-id> --body <reason>\n" +
@@ -35,6 +36,7 @@ const Usage = "engine serve\n" +
 	"engine reply|ack|resolve <sequence> [<text>]\n" +
 	"engine ack --all [--repo <id>] [--before <sequence>]\n" +
 	"engine merge-queue <repo-or-plan-id>\n" +
+	balanceUsage + "\n" +
 	"engine host status --all [--json]\n" +
 	"engine host pause|resume <host> [--json]\n" +
 	"engine host move <host> [--harness <harness>] [--yes] [--json]\n" +

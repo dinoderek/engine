@@ -151,16 +151,19 @@ func makeClient(e Env) (control.Client, error) {
 
 // Parse converts CLI flags into explicit domain operations.
 func Parse(args []string, e Env) (control.Request, error) {
-	if args[0] == "summary" {
+	if len(args) > 0 && args[0] == "summary" {
 		if len(args) > 2 || len(args) == 2 && args[1] != "--json" {
 			return control.Request{}, fmt.Errorf("usage: engine summary [--json]")
 		}
 		return control.Request{Op: "summary"}, nil
 	}
-	return parseFlags(args, e)
+	if len(args) > 0 && args[0] == "balance" {
+		return parseBalance(args[1:])
+	}
+	return parseCommand(args, e)
 }
 
-func parseFlags(args []string, e Env) (control.Request, error) {
+func parseCommand(args []string, e Env) (control.Request, error) {
 	r, rest, err := operation(args)
 	if err != nil {
 		return r, err
@@ -176,6 +179,7 @@ func parseFlags(args []string, e Env) (control.Request, error) {
 	fs.StringVar(&r.Item.Slug, "slug", "", "")
 	fs.StringVar(&r.Item.Remote, "remote", "", "")
 	fs.StringVar(&r.Item.Harness, "harness", "", "")
+	fs.StringVar(&r.PinReason, "pin-reason", "", "")
 	priorityFlag(fs, &r)
 	fs.StringVar(&r.Item.Tier, "tier", "", "")
 	fs.StringVar(&r.Item.APIKeyName, "api-key-name", "", "")

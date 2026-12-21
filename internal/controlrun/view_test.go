@@ -22,7 +22,7 @@ func TestViewCarriesThePlansTasksAndEdges(t *testing.T) {
 	other := execute(t, c.Service, control.Request{Op: "create", Item: control.Item{Kind: "plan", Repo: repo.ID, Title: "Other"}})
 	external := execute(t, c.Service, control.Request{Op: "create", Item: control.Item{Kind: "task", Repo: repo.ID, Plan: other.ID, Title: "External", Body: task.Body}})
 	external = execute(t, c.Service, control.Request{Op: "complete-external", ID: external.ID, Version: external.Version, Item: control.Item{PR: "https://github.com/" + repo.Slug + "/pull/" + "42"}})
-	task = execute(t, c.Service, control.Request{Op: "edit", ID: task.ID, Version: task.Version, Item: control.Item{Title: task.Title, Body: task.Body, Depends: []string{external.ID}, Requires: []string{"linux"}, Harness: "claude", Tier: "light"}})
+	task = execute(t, c.Service, control.Request{Op: "edit", ID: task.ID, Version: task.Version, PinReason: "Operator selected the test harness", Item: control.Item{Title: task.Title, Body: task.Body, Depends: []string{external.ID}, Requires: []string{"linux"}, Harness: "claude", Tier: "light"}})
 	acceptance := execute(t, c.Service, control.Request{Op: "create", Item: control.Item{Kind: "task", Repo: repo.ID, Plan: plan.ID, Title: "Acceptance", Body: task.Body, Depends: []string{task.ID}}})
 	inTx(t, c.Service.Store, func(tx *control.Tx) {
 		v := c.view(tx, plan.ID, reconcile.Fleet{})

@@ -12,10 +12,11 @@ import (
 
 // Service applies commands within one database transaction.
 type Service struct {
-	CheckWork func(Attempt) BranchStatus
-	BranchTip func(Item, string) string
-	Store     *Store
-	Now       func() time.Time
+	CheckWork       func(Attempt) BranchStatus
+	BranchTip       func(Item, string) string
+	Store           *Store
+	BalanceDefaults func() (BalanceDefaults, error)
+	Now             func() time.Time
 	// Reconcile verifies the host before an operator ends an execution.
 	Reconcile func(string) error
 	// Observe reads an attempt's cached host observation; nil reports unknown.
@@ -54,7 +55,7 @@ func (s Service) now() time.Time {
 }
 
 // readOps change no record: each runs on a view, beside the others.
-var readOps = []string{"conversion-preview", "get", "list", "plan-view", "updates", "inbox", "attempts", "merge-queue", "session-view", "host-status", "recovery-status", "overview", "summary", "plan-detail", "reviews", "timeline", "timeline-floor", "review-metrics", "review-export", "timeline-export", "archive-list", "archive-get", "gate-runs", "gate-report", "gate-adoption"}
+var readOps = []string{"conversion-preview", "get", "list", "plan-view", "updates", "inbox", "attempts", "merge-queue", "session-view", "host-status", "balance-show", "recovery-status", "overview", "summary", "plan-detail", "reviews", "timeline", "timeline-floor", "review-metrics", "review-export", "timeline-export", "archive-list", "archive-get", "gate-runs", "gate-report", "gate-adoption"}
 
 // Execute deduplicates successful writes by actor and caller-supplied request key.
 func (s Service) Execute(a Actor, r Request) (Response, error) {
@@ -181,7 +182,7 @@ func (s Service) apply(tx *Tx, a Actor, r Request) (Response, error) {
 	if err := deliveryFields(a, r); err != nil {
 		return Response{}, err
 	}
-	if err := cmp.Or(instructionField(r), incidentField(a, r), reviewFields(r), filterField(r), floorFields(r), gateFields(r), reportFields(r), upgradeField(r)); err != nil {
+	if err := cmp.Or(instructionField(r), incidentField(a, r), reviewFields(r), filterField(r), floorFields(r), gateFields(r), reportFields(r), upgradeField(r), balanceField(r), pinFields(r)); err != nil {
 		return Response{}, err
 	}
 	if r.Incident != nil {
@@ -204,6 +205,8 @@ func (s Service) apply(tx *Tx, a Actor, r Request) (Response, error) {
 		return s.overview(tx, a)
 	case "plan-detail":
 		return s.planDetail(tx, a, r.ID)
+	case "balance-show", "balance-change":
+		return s.balanceCommand(tx, a, r)
 	case "host-status":
 		return s.hostStatus(tx, a)
 	case "review-submit", "review-dispose", "reviews":

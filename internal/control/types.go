@@ -30,6 +30,8 @@ type Item struct {
 	// Instructions supplement each task kickoff. On a repo edit, nil leaves
 	// them alone and an empty string clears them.
 	Instructions *string `json:"instructions,omitempty"`
+	// PinReason is the operator’s reason for the current Harness.
+	PinReason string `json:"pin_reason,omitempty"`
 	// APIKeyName is the named API key a task runs on (hosts.toml's
 	// [api_keys]), or empty for its harness's usual sign-in.
 	APIKeyName string `json:"api_key_name,omitempty"`
@@ -233,8 +235,9 @@ type Update struct {
 	ReplyTo       int       `json:"reply_to,omitempty"`
 	RequiresReply bool      `json:"requires_reply,omitempty"`
 	// Task is the task whose session asked a plan question.
-	Task     string `json:"task,omitempty"`
-	Snapshot *Item  `json:"snapshot,omitempty"`
+	Task     string       `json:"task,omitempty"`
+	Snapshot *Item        `json:"snapshot,omitempty"`
+	Pin      *PinDecision `json:"pin,omitempty"`
 	// Merge is a merge request's details; only merge-request updates carry it.
 	Merge *MergeRequest `json:"merge,omitempty"`
 	// Evidence is what an integration request attests, or what the
@@ -321,6 +324,7 @@ type Request struct {
 	ID            string `json:"id,omitempty"`
 	Version       int    `json:"version,omitempty"`
 	Item          Item   `json:"item,omitempty"`
+	PinReason     string `json:"pin_reason,omitempty"`
 	Body          string `json:"body,omitempty"`
 	Recipient     string `json:"recipient,omitempty"`
 	ReplyTo       int    `json:"reply_to,omitempty"`
@@ -361,7 +365,8 @@ type Request struct {
 	// operation refuses it.
 	Transition *Transition `json:"transition,omitempty"`
 	// Outage is an outage-report's; every other operation refuses it.
-	Outage *OutageReport `json:"outage,omitempty"`
+	Outage  *OutageReport  `json:"outage,omitempty"`
+	Balance *BalanceChange `json:"balance,omitempty"`
 	// Upgrade is an upgrade release's run or commit; every other operation
 	// refuses it (upgradeField).
 	Upgrade *UpgradeRequest `json:"upgrade,omitempty"`
@@ -401,7 +406,8 @@ type Response struct {
 	Credential string           `json:"credential,omitempty"`
 	Summary    *WorkSummary     `json:"summary,omitempty"`
 	// Fleet is the host-status op's reply.
-	Fleet *HostStatus `json:"fleet,omitempty"`
+	Fleet   *HostStatus     `json:"fleet,omitempty"`
+	Balance *BackendBalance `json:"balance,omitempty"`
 	// Host is a host-pause, host-resume or host-move's reply.
 	Host *HostChange `json:"host,omitempty"`
 	// Incident and Budget are a recovery incident operation's reply: the

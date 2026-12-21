@@ -90,7 +90,7 @@ func TestDeliveryAndOtherCommandsKeepEachOthersFields(t *testing.T) {
 			t.Fatalf("%s lost its delivery: %+v", p.ID, p)
 		}
 	}
-	keyed := *call(t, s, op, Request{Op: "create", Item: keyedTask(repo.ID, plan.ID, "k")}).Item
+	keyed := *call(t, s, op, Request{Op: "create", PinReason: "Operator selected the test harness", Item: keyedTask(repo.ID, plan.ID, "k")}).Item
 	plan = *call(t, s, op, Request{Op: "edit", ID: plan.ID, Version: plan.Version, Item: Item{Title: "Renamed", Body: "Revised"}}).Item
 	frozen(plan)
 	plan = approve(t, s, plan)

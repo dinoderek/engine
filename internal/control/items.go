@@ -18,7 +18,7 @@ func (s Service) create(tx *Tx, a Actor, r Request) (Response, error) {
 	if strings.TrimSpace(item.Title) == "" {
 		return Response{}, problem(400, "title is required")
 	}
-	if item.ID != "" || item.Version != 0 || item.Attempt != "" || item.Coordinating || item.ApprovedVersion != 0 || item.State != "" || readOnly(item) || item.Held || item.HeldBy != "" || len(item.After) > 0 || item.AfterNotice != "" {
+	if item.ID != "" || item.Version != 0 || item.Attempt != "" || item.Coordinating || item.ApprovedVersion != 0 || item.State != "" || readOnly(item) || item.Held || item.HeldBy != "" || item.PinReason != "" || len(item.After) > 0 || item.AfterNotice != "" {
 		return Response{}, problem(400, "server-owned fields cannot be set on creation")
 	}
 	if err := validateCreation(tx, a, item); err != nil {
@@ -27,7 +27,18 @@ func (s Service) create(tx *Tx, a Actor, r Request) (Response, error) {
 	if err := s.checkAPIKey(item); err != nil {
 		return Response{}, err
 	}
-	item.Instructions = nonblankInstructions(item.Instructions)
+	if item.Kind == "repo" {
+		item.Instructions = nonblankInstructions(item.Instructions)
+		if r.PinReason != "" {
+			return Response{}, problem(400, "only plans and tasks take --pin-reason")
+		}
+	} else {
+		reason, err := cardPinReason(a, "", item.Harness, r.PinReason)
+		if err != nil {
+			return Response{}, err
+		}
+		r.PinReason, item.PinReason = reason, reason
+	}
 	item.ID = tx.NextID(map[string]string{"repo": "r", "plan": "p", "task": "t"}[item.Kind])
 	item.Version = 1
 	item.State = map[string]string{"repo": "active", "plan": "prepare", "task": "todo"}[item.Kind]
@@ -60,6 +71,9 @@ func (s Service) edit(tx *Tx, a Actor, r Request) (Response, error) {
 		return Response{}, problem(409, "version is %d", old.Version)
 	}
 	if old.Kind == "repo" {
+		if r.PinReason != "" {
+			return Response{}, problem(400, "only plans and tasks take --pin-reason")
+		}
 		return s.editRepo(tx, a, r, old)
 	}
 	if r.Item.Instructions != nil {
@@ -82,6 +96,17 @@ func (s Service) edit(tx *Tx, a Actor, r Request) (Response, error) {
 			return Response{}, err
 		}
 		old.Priority = p
+	}
+	reason, err := cardPinReason(a, old.Harness, item.Harness, r.PinReason)
+	if err != nil {
+		return Response{}, err
+	}
+	r.PinReason = reason
+	if old.Harness != item.Harness {
+		old.PinReason = ""
+		if item.Harness != "" {
+			old.PinReason = reason
+		}
 	}
 	kept := old.Depends
 	old.Title, old.Body, old.Depends, old.Requires = item.Title, item.Body, item.Depends, item.Requires
