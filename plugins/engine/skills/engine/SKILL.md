@@ -1,7 +1,7 @@
 ---
 name: engine
-description: Engine's server roles. Use when the operator asks you to plan work for engine as a server plan (Prepare), when you are started as a server planner (`server planner p<n>`) or server executor (`server executor t<n>`, or "Use the engine skill's server executor mode for t<n>"). For one task outside engine, use the `build` skill.
-argument-hint: "plan <ask> | server planner <plan> | server executor <task>"
+description: Summarize Engine work and run its server roles. Use for an Engine status update, open questions, stuck work or pending plans, or when the operator asks you to plan work for engine as a server plan (Prepare), when you are started as a server planner (`server planner p<n>`) or server executor (`server executor t<n>`, or "Use the engine skill's server executor mode for t<n>"). For one task outside engine, use the `build` skill.
+argument-hint: "summary | plan <ask> | server planner <plan> | server executor <task>"
 ---
 
 # Engine
@@ -16,6 +16,15 @@ Every plan, task, claim, message, ruling and merge request lives in the engine
 server, read and written with the `engine` CLI. GitHub holds only code, PRs
 and CI. Never record plan state in issues, labels or repo files.
 
+## Summary
+
+For `summary` or an operator check-in, run `engine summary` once. Present
+open questions and other items needing attention first, running tasks grouped
+by plan second, then pending plans and their waits. Keep the question numbers,
+item IDs, recommendations and progress counts. For evidence, run
+`engine inbox --operator --after <cursor>` with the question number minus one. This is a read-only mode. Leave answers,
+acknowledgements and workflow changes to an explicit request.
+
 ## Modes
 
 | Mode | You are | Load |
@@ -29,7 +38,7 @@ mode for `<id>`" and names the "server plan-source reference": that is
 `references/server.md`. A reviewer an executor spawns uses the `build`
 skill's `review` mode.
 
-## Rules in every mode
+## Rules for planning and execution
 
 1. **Work from the target repo.** Read its `AGENTS.md` (or `CLAUDE.md`) and
    what it says to always load before anything else. The repo's rules win,

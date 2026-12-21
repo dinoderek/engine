@@ -27,6 +27,7 @@ const Usage = "engine serve\n" +
 	"engine task cleaned <task-id> [--left <text>]\n" +
 	"engine task stop|resume <task-id>\n" +
 	"engine task move <task-id> [--host <host>] [--harness <harness>] [--yes]\n" +
+	"engine summary [--json]\n" +
 	"engine ps\nengine run <plan-id> [--after <plan-or-task-id>,…]   (waits until they are done)\nengine updates <id> [--after <sequence>]\n" +
 	"engine tell <id> <text> [--operator]   (to the operator: at most 4000 characters)\n" +
 	"engine ask <id> <lead> [--why <text>|--why-file <path|->] [--choice <text>]... [--recommend <index from 0>] [--class <hard-stop class>]\n" +

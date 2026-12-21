@@ -102,6 +102,13 @@ func Main(args []string, e Env) int {
 		fmt.Fprintln(e.Err, "engine:", err)
 		return 1
 	}
+	if req.Op == "summary" {
+		if err := printSummary(e.Out, out.Summary, slices.Contains(args, "--json")); err != nil {
+			fmt.Fprintln(e.Err, "engine summary:", err)
+			return 1
+		}
+		return 0
+	}
 	enc := json.NewEncoder(e.Out)
 	enc.SetIndent("", "  ")
 	if err = enc.Encode(out); err != nil {
@@ -144,6 +151,16 @@ func makeClient(e Env) (control.Client, error) {
 
 // Parse converts CLI flags into explicit domain operations.
 func Parse(args []string, e Env) (control.Request, error) {
+	if args[0] == "summary" {
+		if len(args) > 2 || len(args) == 2 && args[1] != "--json" {
+			return control.Request{}, fmt.Errorf("usage: engine summary [--json]")
+		}
+		return control.Request{Op: "summary"}, nil
+	}
+	return parseFlags(args, e)
+}
+
+func parseFlags(args []string, e Env) (control.Request, error) {
 	r, rest, err := operation(args)
 	if err != nil {
 		return r, err

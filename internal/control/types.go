@@ -399,6 +399,7 @@ type Response struct {
 	// read, which tells a client the server sends statuses.
 	Questions  []QuestionStatus `json:"questions,omitzero"`
 	Credential string           `json:"credential,omitempty"`
+	Summary    *WorkSummary     `json:"summary,omitempty"`
 	// Fleet is the host-status op's reply.
 	Fleet *HostStatus `json:"fleet,omitempty"`
 	// Host is a host-pause, host-resume or host-move's reply.

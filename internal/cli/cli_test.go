@@ -42,6 +42,7 @@ func TestRun(t *testing.T) {
 		{"an unreadable event fails open", []string{"hook", "pre-tool-use", "--harness", "claude"}, "not json", none, 1, "", "unreadable pre-tool-use event"},
 		{"run a GitHub issue", []string{"run", ghIssue}, "", none, 2, "", "usage: engine run <plan-id>"},
 		{"run without an ID", []string{"run"}, "", none, 2, "", "usage: engine run <plan-id>"},
+		{"summary usage", []string{"summary", "bad"}, "", none, 2, "", "usage: engine summary [--json]"},
 		{"ps --github", []string{"ps", "--github"}, "", none, 2, "", "usage: engine ps [--json]"},
 		{"tell by repo and task", []string{"tell", "r-7", "hi"}, "", none, 2, "", "usage: engine tell <task-id>"},
 		{"tell a GitHub issue", []string{"tell", ghIssue, "hi"}, "", none, 2, "", "usage: engine tell <task-id>"},

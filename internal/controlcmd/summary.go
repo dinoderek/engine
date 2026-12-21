@@ -1,0 +1,90 @@
+package controlcmd
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"strings"
+	"unicode"
+
+	"github.com/dinoderek/engine/internal/control"
+)
+
+// summaryText keeps titles and messages on one line and out of the
+// terminal's control sequences.
+func summaryText(text string) string {
+	return strings.Join(strings.FieldsFunc(text, func(r rune) bool {
+		return unicode.IsSpace(r) || unicode.IsControl(r)
+	}), " ")
+}
+
+func printSummary(w io.Writer, s *control.WorkSummary, asJSON bool) error {
+	if s == nil {
+		return fmt.Errorf("server returned no summary")
+	}
+	if asJSON {
+		enc := json.NewEncoder(w)
+		enc.SetIndent("", "  ")
+		return enc.Encode(s)
+	}
+	var b strings.Builder
+	b.WriteString("1. Open questions and items needing attention\n")
+	if len(s.Attention) == 0 {
+		b.WriteString("   None.\n")
+	}
+	for _, a := range s.Attention {
+		prefix := "•"
+		if a.Question != 0 {
+			prefix = fmt.Sprintf("#%d", a.Question)
+		} else if a.Notice != 0 {
+			prefix = fmt.Sprintf("Notice #%d", a.Notice)
+		}
+		fmt.Fprintf(&b, "   %s  %s — %s\n", prefix, summaryText(a.Target), summaryText(a.Reason))
+		if len(a.Choices) > 0 {
+			fmt.Fprintf(&b, "      %s\n", summaryText(strings.Join(a.Choices, " / ")))
+		}
+		if a.Recommend != "" {
+			fmt.Fprintf(&b, "      Recommended — %s\n", summaryText(a.Recommend))
+		}
+		if a.Next != "" {
+			fmt.Fprintf(&b, "      Next — %s\n", summaryText(a.Next))
+		}
+	}
+	if len(s.Attention) > 0 && s.Attention[0].Question > 0 {
+		b.WriteString("   See engine inbox --operator for details. Answer with engine resolve <number> <decision>.\n")
+	}
+	b.WriteString("\n2. Running tasks and plans\n")
+	printPlans(&b, s.Running)
+	b.WriteString("\n3. Pending plans\n")
+	printPlans(&b, s.Pending)
+	_, err := io.WriteString(w, b.String())
+	return err
+}
+
+func printPlans(b *strings.Builder, plans []control.SummaryPlan) {
+	if len(plans) == 0 {
+		b.WriteString("   None.\n")
+	}
+	for _, p := range plans {
+		fmt.Fprintf(b, "   %s  %s · %s — %s", p.ID, summaryText(p.Repo), summaryText(p.Title), p.Status)
+		if !p.Coordinating && len(p.Sessions) > 0 {
+			b.WriteString(" · coordination stopped")
+		}
+		if p.Total > 0 {
+			fmt.Fprintf(b, " · %d/%d tasks done", p.Done, p.Total)
+		}
+		b.WriteByte('\n')
+		if len(p.Waiting) > 0 {
+			fmt.Fprintf(b, "      %s\n", summaryText(strings.Join(p.Waiting, " · ")))
+		}
+		for _, row := range p.Sessions {
+			fmt.Fprintf(b, "      %s  %s — %s · %s on %s · since %s\n", row.ID, summaryText(row.Title), row.State, summaryText(row.Observed), summaryText(row.Host), row.Started.UTC().Format("02 Jan 15:04 UTC"))
+			if row.Progress != "" {
+				fmt.Fprintf(b, "          %s\n", summaryText(row.Progress))
+			}
+			if row.PR != "" {
+				fmt.Fprintf(b, "          %s\n", summaryText(row.PR))
+			}
+		}
+	}
+}
