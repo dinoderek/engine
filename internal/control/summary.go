@@ -215,8 +215,10 @@ func (plan *SummaryPlan) dependencies(tx *Tx, ids []string) bool {
 			state = "awaiting delivery of " + d.Plan
 		case d.Held:
 			state = "held"
-		case d.Kind == "plan" && !d.Coordinating && !Closed(d.State):
-			state += ", not running"
+		case d.Kind == "plan" && len(d.After) > 0:
+			state = "waiting"
+		case d.Kind == "plan" && !d.Coordinating && d.State != "prepare" && !Closed(d.State):
+			state += ", coordination off"
 		}
 		plan.wait("waiting on " + strings.TrimSpace(id+" "+Summary(d.Title)) + " (" + state + ")")
 		waiting = true

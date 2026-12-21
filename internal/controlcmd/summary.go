@@ -51,7 +51,7 @@ func printSummary(w io.Writer, s *control.WorkSummary, asJSON bool) error {
 		}
 	}
 	if len(s.Attention) > 0 && s.Attention[0].Question > 0 {
-		b.WriteString("   See engine inbox --operator for details. Answer with engine resolve <number> <decision>.\n")
+		b.WriteString("   For details run engine inbox --operator --after <number minus one>. Answer with engine resolve <number> <decision>.\n")
 	}
 	b.WriteString("\n2. Running tasks and plans\n")
 	printPlans(&b, s.Running)

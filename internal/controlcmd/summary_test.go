@@ -22,7 +22,7 @@ func TestSummaryCommandReadsButDoesNotAnswer(t *testing.T) {
 		t.Fatalf("summary: %d %s", code, e.Err)
 	}
 	for _, want := range []string{"#" + itoa(q.ID), "Keep existing filters?", "Keep / Drop", "Recommended — Keep",
-		"engine resolve", "team/web · Filter results", "awaiting approval"} {
+		"engine inbox --operator --after", "engine resolve", "team/web · Filter results", "awaiting approval"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("missing %q in %s", want, out)
 		}

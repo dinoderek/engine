@@ -47,6 +47,7 @@ func TestSummaryGroupsStartedSessionsByPlan(t *testing.T) {
 		tx.PutItem(Item{ID: "p2", Kind: "plan", Repo: "r1", State: "planned", Title: "Search", Body: "Long requirements"})
 		tx.PutItem(Item{ID: "p3", Kind: "plan", Repo: "r1", State: "approved", Attempt: "a3", Coordinating: true})
 		tx.PutItem(Item{ID: "p4", Kind: "plan", Repo: "r1", State: "planned", Coordinating: true})
+		tx.PutItem(Item{ID: "p9", Kind: "plan", Repo: "r1", State: "planned", After: []string{"p2"}})
 		tx.PutItem(Item{ID: "t5", Kind: "task", Plan: "p2", State: "running", Attempt: "a1", Title: "Index"})
 		tx.PutItem(Item{ID: "t6", Kind: "task", Plan: "p2", State: "in-review", Attempt: "a2", PR: "review-url"})
 		tx.PutItem(Item{ID: "t7", Kind: "task", Plan: "p2", State: "done"})
@@ -58,7 +59,8 @@ func TestSummaryGroupsStartedSessionsByPlan(t *testing.T) {
 		tx.PutUpdate(Update{ID: 1, Item: "t5", Kind: "say", At: s.now(), Body: "Index built"})
 	})
 	got := call(t, s, op, Request{Op: "summary"}).Summary
-	if len(got.Running) != 2 || len(got.Pending) != 1 || got.Pending[0].ID != "p4" || len(got.Attention) != 2 {
+	if len(got.Running) != 2 || len(got.Pending) != 2 || got.Pending[0].ID != "p4" || len(got.Attention) != 2 ||
+		!slices.Contains(got.Pending[1].Waiting, "waiting on p2 Search (planned, coordination off)") {
 		t.Fatalf("summary: %+v", got)
 	}
 	p := got.Running[0]
@@ -101,7 +103,7 @@ func TestPendingPlansExplainOutstandingWaits(t *testing.T) {
 	}
 	wants := [][]string{
 		{"awaiting approval"},
-		{"waiting on p3 (prepare, not running)", "waiting on t10 (awaiting delivery of p7)", "waiting on t11 (held)"},
+		{"waiting on p3 (prepare)", "waiting on t10 (awaiting delivery of p7)", "waiting on t11 (held)"},
 		{"t11 held", "t12 failed", "waiting on t10 (awaiting delivery of p7)", "t14 no ready host"},
 		{"prerequisites met, awaiting start"}, {"p7 integration branch missing"}, {"awaiting dispatch"},
 	}
@@ -151,7 +153,7 @@ func TestSummarySkipsFinishedPlannerAndShowsCoordinatorNotices(t *testing.T) {
 		got := call(t, s, op, Request{Op: "summary"}).Summary
 		if len(got.Running) != 0 || len(got.Pending) != 3 || len(got.Attention) != 2 ||
 			!strings.Contains(Encode(got.Pending[0]), "check notice") || got.Attention[0].Next != "engine lint p1" || got.Attention[0].Notice == 0 ||
-			!strings.Contains(got.Attention[1].Reason, "will not start") || !strings.Contains(Encode(got.Pending[1]), "not running") {
+			!strings.Contains(got.Attention[1].Reason, "will not start") || !strings.Contains(Encode(got.Pending[1]), "coordination off") {
 			t.Fatalf("planner %s: %+v", state, got)
 		}
 	}
