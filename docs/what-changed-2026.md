@@ -30,7 +30,7 @@ We moved plans, tasks, execution attempts and operator questions to a [private c
 
 ### 9 November · Put the coordinator in charge of merges
 
-We replaced the repository merge lock with [a queue for each repository](https://github.com/dinoderek/engine/commit/3a84d0d705b354967c3b5f0979733d3082ed7c77). An agent submits the commit it reviewed and tested. If its GitHub checks are pending, another ready change can go first. If the branch needs refreshing, the agent updates it and submits the new commit for validation.
+We replaced the repository merge lock with [a queue for each repository](https://github.com/dinoderek/engine/commit/3a84d0d705b354967c3b5f0979733d3082ed7c77). An agent submits the commit it reviewed and tested. If the branch needs refreshing, the agent updates it and submits the new commit for validation. On 18 December, we let [ready changes go first](https://github.com/dinoderek/engine/commit/606583bd058122324f184cd0d881a8ffe56f1f7f) while other branches refresh or wait for GitHub checks.
 
 ### 21 November · Let the operator answer from a phone
 
