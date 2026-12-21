@@ -297,6 +297,14 @@ func dispatchIntent(tx *Tx, item Item) bool {
 // dispatch the operator stopped or moved (Attempt.Ending) is ended instead,
 // and reported as a 409, so it is never launched again.
 func (s Service) CheckDispatch(id, attempt string) (int, error) {
+	version, _, err := s.CheckLaunch(id, attempt)
+	return version, err
+}
+
+// CheckLaunch also reads the task's instructions in the transaction that
+// marks it launching. A placement snapshot may predate a repository edit.
+func (s Service) CheckLaunch(id, attempt string) (int, string, error) {
+	var instructions string
 	version, ending := 0, ""
 	err := s.write(func(tx *Tx) error {
 		item, ok := tx.Item(id)
@@ -314,6 +322,11 @@ func (s Service) CheckDispatch(id, attempt string) (int, error) {
 		if OwnQuestion(tx, item.ID) > 0 {
 			return problem(409, "operator question is unresolved")
 		}
+		if item.Kind == "task" {
+			if text := tx.item(item.Repo).Instructions; text != nil {
+				instructions = *text
+			}
+		}
 		at.Unresolved = at.Unresolved || at.Launching
 		at.Launching, at.ReplayWait = true, ""
 		tx.PutAttempt(at)
@@ -321,9 +334,9 @@ func (s Service) CheckDispatch(id, attempt string) (int, error) {
 		return nil
 	})
 	if err == nil && ending != "" {
-		return 0, problem(409, "the operator %s the task: its refused dispatch ended", ending)
+		return 0, "", problem(409, "the operator %s the task: its refused dispatch ended", ending)
 	}
-	return version, err
+	return version, instructions, err
 }
 
 // endAttempt is the operator's attempt reconcile, after the host read

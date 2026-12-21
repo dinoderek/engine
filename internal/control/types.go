@@ -24,9 +24,12 @@ type Item struct {
 	Remote   string   `json:"remote,omitempty"`
 	State    string   `json:"state"`
 	Depends  []string `json:"depends,omitempty"`
-	Requires []string `json:"requires,omitempty"`
+	Requires []string `json:"requires,omitzero"`
 	Harness  string   `json:"harness,omitempty"`
 	Tier     string   `json:"tier,omitempty"`
+	// Instructions supplement each task kickoff. On a repo edit, nil leaves
+	// them alone and an empty string clears them.
+	Instructions *string `json:"instructions,omitempty"`
 	// PinReason is the operator’s reason for the current Harness.
 	PinReason string `json:"pin_reason,omitempty"`
 	// APIKeyName is the named API key a task runs on (hosts.toml's
@@ -401,6 +404,7 @@ type Response struct {
 	// read, which tells a client the server sends statuses.
 	Questions  []QuestionStatus `json:"questions,omitzero"`
 	Credential string           `json:"credential,omitempty"`
+	Summary    *WorkSummary     `json:"summary,omitempty"`
 	// Fleet is the host-status op's reply.
 	Fleet   *HostStatus     `json:"fleet,omitempty"`
 	Balance *BackendBalance `json:"balance,omitempty"`

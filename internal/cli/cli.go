@@ -30,6 +30,7 @@ const usage = `usage: engine <command>
 commands:
   serve                     run the private control server (engine serve --help)
   repo, plan, task          manage server repositories, plans and tasks
+  summary [--json]          open questions, running tasks and pending plans
   updates, inbox            read durable task updates or operator messages
   ask, reply, ack, resolve  exchange and resolve operator questions
   merge-queue, attempt      a repository's merge queue and execution attempts

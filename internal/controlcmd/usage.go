@@ -5,8 +5,10 @@ const Usage = "engine serve\n" +
 	"engine serve --foreground [--db <path>] [--token-file <path>] [--listen 127.0.0.1:7331] [--advertise <origin>]\n" +
 	"engine serve --backup <path> [--db <path>] [--token-file <path>]\n" +
 	"engine serve --upgrade-hold <run> --commit <sha> --hosts <host>,… [--db <path>] [--token-file <path>]   (engine upgrade's own step)\n" +
-	"engine repo add --title <name> --slug <owner/name> --remote <git-url> [--requires <cap>,…]\n" +
-	"engine repo edit <id> --version <n> --requires <cap>,…   (replaces them)\n" +
+	"engine repo add --title <name> --slug <owner/name> --remote <git-url> [--requires <cap>,…] [--instructions <text> | --instructions-file <path|->]\n" +
+	"engine repo edit <id> --version <n> [--requires <cap>,…] [--instructions <text> | --instructions-file <path|->]\n" +
+	"  With neither setting, repo edit clears all required capabilities.\n" +
+	"engine repo show <id>\n" +
 	"engine plan|task edit <id> --version <n> --priority P0|P1|P2 (tasks also accept inherit)\n" +
 	"engine plan create --repo <id> --title <text> --body-file <path|-> [--priority P0|P1|P2] [--delivery task|plan] [--harness <name> --pin-reason <reason>]\n" +
 	"engine plan|task edit … --harness <name> --pin-reason <reason>   (use --harness= to clear)\n" +
@@ -26,6 +28,7 @@ const Usage = "engine serve\n" +
 	"engine task cleaned <task-id> [--left <text>]\n" +
 	"engine task stop|resume <task-id>\n" +
 	"engine task move <task-id> [--host <host>] [--harness <harness>] [--yes]\n" +
+	"engine summary [--json]\n" +
 	"engine ps\nengine run <plan-id> [--after <plan-or-task-id>,…]   (waits until they are done)\nengine updates <id> [--after <sequence>]\n" +
 	"engine tell <id> <text> [--operator]   (to the operator: at most 4000 characters)\n" +
 	"engine ask <id> <lead> [--why <text>|--why-file <path|->] [--choice <text>]... [--recommend <index from 0>] [--class <hard-stop class>]\n" +

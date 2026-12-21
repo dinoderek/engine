@@ -207,13 +207,13 @@ Setup checks it is enabled and restarts; `engine upgrade` restarts it.
 
 ## Watching a run
 
-After `engine run <plan>`, check in, here or in a browser (`dashboard.md`):
-
-- `engine ps` lists tasks and waiting plans; `engine attach` opens a window.
-- `engine inbox --operator`: hard stops, notices and rulings digests. Answer
-  with `engine reply <sequence> <text>`, settle with `engine resolve`
-  (restoring the task's state), or wake a waiting task with
-  `engine tell <task> <text>` (on the plan, each waiting task in it).
+- `engine summary [--json]` shows alerts, active sessions by plan,
+  then pending plans and waits.
+- `engine ps` lists tasks and waiting plans. `engine attach` opens a window.
+- `engine inbox --operator`: hard stops, notices and rulings. Reply with
+  `engine reply <sequence> <text>`. Settle with `engine resolve` to restore
+  task state. `engine tell <task> <text>` wakes a waiting task (on a plan,
+  each waiting task).
 - `engine updates <plan|task>`, from your read cursor
   (`--after <sequence>`).
 - `engine task stop <task>` ends a session, holding the task in `todo`

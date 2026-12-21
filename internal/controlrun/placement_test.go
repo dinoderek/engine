@@ -1,6 +1,7 @@
 package controlrun
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -160,4 +161,27 @@ func TestConversionInvalidatesPlacementAcrossRestart(t *testing.T) {
 			t.Fatal("stale placement launched", err)
 		}
 	}
+}
+
+func TestLaunchReadsInstructionsEditedAfterPlacement(t *testing.T) {
+	t.Parallel()
+	c, h, repo, _, task := setup(t)
+	pass(t, c)
+	inTx(t, c.Service.Store, func(tx *control.Tx) {
+		// Pin the placement snapshot before the operator changes the rules.
+		tx.Item(repo.ID)
+		text := "Use the local test service."
+		execute(t, c.Service, control.Request{Op: "edit", ID: repo.ID, Version: repo.Version, Item: control.Item{Instructions: &text}})
+		if err := c.dispatch(tx, reconcile.Action{Item: task.ID, Host: "devbox", Harness: "claude"}, c.Config); err != nil {
+			t.Fatal(err)
+		}
+		if len(h.launches) != 1 {
+			t.Fatalf("got %d launches", len(h.launches))
+		}
+		for _, req := range h.launches {
+			if !strings.Contains(req.Spawn.Kickoff, text) {
+				t.Fatalf("kickoff missed the edit: %s", req.Spawn.Kickoff)
+			}
+		}
+	})
 }

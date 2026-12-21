@@ -28,6 +28,7 @@ func (s Service) create(tx *Tx, a Actor, r Request) (Response, error) {
 		return Response{}, err
 	}
 	if item.Kind == "repo" {
+		item.Instructions = nonblankInstructions(item.Instructions)
 		if r.PinReason != "" {
 			return Response{}, problem(400, "only plans and tasks take --pin-reason")
 		}
@@ -74,6 +75,9 @@ func (s Service) edit(tx *Tx, a Actor, r Request) (Response, error) {
 			return Response{}, problem(400, "only plans and tasks take --pin-reason")
 		}
 		return s.editRepo(tx, a, r, old)
+	}
+	if r.Item.Instructions != nil {
+		return Response{}, problem(400, "instructions require a repository")
 	}
 	if active(tx, old) {
 		return Response{}, problem(409, "stop the active execution before editing its card")

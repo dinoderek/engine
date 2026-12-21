@@ -102,6 +102,13 @@ func Main(args []string, e Env) int {
 		fmt.Fprintln(e.Err, "engine:", err)
 		return 1
 	}
+	if req.Op == "summary" {
+		if err := printSummary(e.Out, out.Summary, slices.Contains(args, "--json")); err != nil {
+			fmt.Fprintln(e.Err, "engine summary:", err)
+			return 1
+		}
+		return 0
+	}
 	enc := json.NewEncoder(e.Out)
 	enc.SetIndent("", "  ")
 	if err = enc.Encode(out); err != nil {
@@ -144,6 +151,12 @@ func makeClient(e Env) (control.Client, error) {
 
 // Parse converts CLI flags into explicit domain operations.
 func Parse(args []string, e Env) (control.Request, error) {
+	if len(args) > 0 && args[0] == "summary" {
+		if len(args) > 2 || len(args) == 2 && args[1] != "--json" {
+			return control.Request{}, fmt.Errorf("usage: engine summary [--json]")
+		}
+		return control.Request{Op: "summary"}, nil
+	}
 	if len(args) > 0 && args[0] == "balance" {
 		return parseBalance(args[1:])
 	}
@@ -185,9 +198,9 @@ func parseCommand(args []string, e Env) (control.Request, error) {
 	fs.StringVar(&merge.Verdict, "verdict", "", "")
 	left := ""
 	fs.StringVar(&left, "left", "", "")
-	depends, requires := "", ""
+	depends := ""
 	fs.StringVar(&depends, "depends", "", "")
-	fs.StringVar(&requires, "requires", "", "")
+	repoFlags(fs, &r, e.In)
 	questionFlags(fs, &r)
 	deliveryDone, integrateDone := deliveryFlags(fs, &r), integrateFlags(fs, &r, &merge)
 	var why whyFlags
@@ -227,7 +240,6 @@ func parseCommand(args []string, e Env) (control.Request, error) {
 	}
 	r.Body = cmp.Or(left, r.Body)
 	r.Item.Depends = words(depends)
-	r.Item.Requires = words(requires)
 	if bodyFile != "" {
 		body, readErr := readText(bodyFile, e.In)
 		if readErr != nil {
