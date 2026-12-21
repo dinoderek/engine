@@ -34,7 +34,9 @@
    every verb and lane through `./dev`, which pins it. Docs cite `go.mod`,
    never the version.
 6. **Docs describe the current state.** No history, no "previously", no
-   changelog. Docs and code never cite an issue, a PR, a task or a plan, nor
+   changelog. Sole exception: `docs/what-changed-2026.md` may cover 2026
+   decisions and `README.md` may link to it.
+   Docs and code never cite an issue, a PR, a task or a plan, nor
    a file in `design/`. Commit messages and PR bodies may.
 
 ## Always load
@@ -46,6 +48,7 @@
 
 | If your task changes… | Load |
 | --- | --- |
+| the 2026 retrospective | `docs/what-changed-2026.md` |
 | how agents plan, build or review | `plugins/engine/skills/build/SKILL.md`, `plugins/engine/skills/engine/SKILL.md` and their references |
 | phases, roles, states or protocol principles | `docs/execution-protocol.md` |
 | dispatch, recovery, merges, the merge queue or host ops | `docs/coordinator.md` |
