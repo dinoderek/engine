@@ -11,7 +11,9 @@ import (
 // task keeps its state and merge queue place, and is dispatched again as a
 // resume (Vanished). The coordinator releases the old window once its host
 // answers, pushing the branch's commits first. Moving a task whose attempt
-// already ended moved, before its next dispatch, changes where it goes.
+// already ended moved, before its next dispatch, changes where it goes, and
+// one that ended to wait on another task becomes a moved one, still blocked
+// by that task.
 //
 // A host the latest coordinator pass did not read may still run the old
 // session, which can push though it can no longer write here: the move is
@@ -35,7 +37,7 @@ func (s Service) moveTaskOn(tx *Tx, a Actor, r Request, fleet HostStatus, checke
 	}
 	at, ok := tx.Attempt(item.Attempt)
 	switch {
-	case !ok || item.State == "done" || item.State == "failed" || item.Held || at.State == "ended" && !at.Moved():
+	case !ok || item.State == "done" || item.State == "failed" || item.Held || at.State == "ended" && !at.Moved() && at.Reason != EndWaiting:
 		return Response{}, problem(409, "task %s has no running execution to move", item.ID)
 	case at.State == "dispatching" && !RefusedDispatch(at):
 		return Response{}, inFlight(item, at, "move")
@@ -62,6 +64,10 @@ func (s Service) moveTaskOn(tx *Tx, a Actor, r Request, fleet HostStatus, checke
 	case "running":
 		at.State, at.Ended, at.Reason = "ended", s.now(), EndMoved
 		kind = "execution-ended"
+	case "ended":
+		if at.Reason == EndWaiting {
+			at.Reason = EndMoved
+		}
 	}
 	tx.PutAttempt(at)
 	leaveFinal(tx, a, item, "the operator moved its task", s.now())
@@ -73,15 +79,15 @@ func (s Service) moveTaskOn(tx *Tx, a Actor, r Request, fleet HostStatus, checke
 	return Response{Item: &item, Attempt: &at, Updates: []Update{u}}, nil
 }
 
-// MovedReleased records that the coordinator released moved attempt id's
-// window, so no pass looks for it again, with the branch's head the release
+// MovedReleased records that the coordinator released a moved or waiting
+// attempt id's window, so no pass looks for it again, with the branch's head the release
 // found and what it said origin lacks. It is idempotent: the first release
 // recorded stands.
 func (s Service) MovedReleased(id, head, left string) error {
 	return s.write(func(tx *Tx) error {
 		at, ok := tx.Attempt(id)
-		if !ok || at.Reason != EndMoved {
-			return problem(409, "execution %s did not end moved", id)
+		if !ok || at.Reason != EndMoved && at.Reason != EndWaiting {
+			return problem(409, "execution %s did not end moved or waiting", id)
 		}
 		if !at.MoveReleased {
 			at.MoveReleased, at.MoveHead, at.MoveLeft = true, head, left

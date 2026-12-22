@@ -357,7 +357,7 @@ func (f Fleet) fits(w Want, harness string, probed map[pair]bool) (fits []HostLo
 	if len(lacks) == 0 && len(waits) == 0 {
 		lacks = []string{"hosts.toml has no host"}
 		if w.Host != "" {
-			lacks = []string{"hosts.toml has no host " + w.Host + ", which the task was moved to"}
+			lacks = []string{"hosts.toml has no host " + w.Host + ", which the task must resume on"}
 		}
 	}
 	return nil, strings.Join(append(waits, lacks...), "; "), len(waits) > 0, refusing

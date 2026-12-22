@@ -50,6 +50,10 @@ type Released struct {
 	// failed to send, or uncommitted changes in the worktree.
 	Pushed   bool   `json:"pushed,omitempty"`
 	Unpushed string `json:"unpushed,omitempty"`
+	// OnlyUncommitted is true when Unpushed names uncommitted changes alone.
+	// A host whose engine predates it leaves it false, so its Unpushed may
+	// name commits.
+	OnlyUncommitted bool `json:"only_uncommitted,omitempty"`
 	// Head is a moved run's branch tip once its window closed, when it could
 	// be read: a resume must start from a head that contains it.
 	Head string `json:"head,omitempty"`
@@ -217,6 +221,7 @@ func (r *Released) left(d Deps, m moving) {
 	case n != "0":
 		out = append(out, fmt.Sprintf("%s made on %s after the push", commits(n), m.rec.Branch))
 	}
+	commitsLeft := len(out) > 0
 	if _, err := os.Stat(m.rec.Worktree); m.rec.Worktree != "" && err == nil {
 		status, err := d.Run(m.rec.Worktree, nil, "git", "status", "--porcelain")
 		if err != nil || strings.TrimSpace(status) != "" {
@@ -224,6 +229,7 @@ func (r *Released) left(d Deps, m moving) {
 		}
 	}
 	r.Unpushed = strings.Join(out, "; ")
+	r.OnlyUncommitted = !commitsLeft && len(out) > 0
 }
 
 // note adds err, if any, to the reply's note.

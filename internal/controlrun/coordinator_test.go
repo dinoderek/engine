@@ -30,7 +30,10 @@ type host struct {
 	heads     []string
 	// note is what each release replies with in its note, unpushed what a
 	// moved one says origin lacks, and head the branch head it found.
+	// onlyUncommitted says unpushed names uncommitted changes alone; an older
+	// host never says it.
 	note, unpushed, head string
+	onlyUncommitted      bool
 	// releaseErr fails every release.
 	releaseErr error
 	// refuse, when set, is the reason the host refuses a new dispatch, and
@@ -74,7 +77,7 @@ func (h *host) Release(name string, outcome hostops.Outcome, mergedHead string) 
 			break
 		}
 	}
-	return hostops.Released{Name: name, Note: h.note, Unpushed: h.unpushed, Head: h.head}, nil
+	return hostops.Released{Name: name, Note: h.note, Unpushed: h.unpushed, OnlyUncommitted: h.onlyUncommitted, Head: h.head}, nil
 }
 func (h *host) Status() (hostops.Status, error) {
 	if h.outage {

@@ -157,7 +157,7 @@ Every reader of a dependency or wait uses `control.Satisfies`: an integrated
 task unblocks its own plan's tasks, while another plan's task depending on
 it, and an `--after` wait on it or its plan, wait for delivery. A consumer
 outside the plan of any of its tasks thus waits on the whole plan, and the
-cycle checks of task create and edit, `run --after`, a change to plan
+cycle checks of task create, edit and wait, `run --after`, a change to plan
 delivery count that wait, as does `engine lint` among the plan view's items.
 `plan-view` adds the plan of an integrated dependency the caller can read.
 A new dependency or wait on a cancelled item, or on a task integrated into a

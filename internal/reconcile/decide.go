@@ -249,13 +249,15 @@ func releaseStopped(v View) []Action {
 
 // moveWaits tells the operator, once per move, the operator's or
 // recovery's, that a moved task waits for its old host, which could not be
-// read, to release its old session; or, after recovery's move, for a host
+// read, to release its old session, as a task that waited on another does
+// once nothing else holds it; or, after recovery's move, for a host
 // gone from hosts.toml, or a release that reported no head (noticedWait).
 func moveWaits(v View) []Action {
 	var acts []Action
 	for _, t := range v.Tasks {
 		why := v.MoveWait(t)
-		if !t.open() || len(t.Strays) > 0 || t.Current.Reason != control.EndMoved || !noticedWait(t, why) {
+		if !t.open() || len(t.Strays) > 0 || !noticedWait(t, why) ||
+			t.Current.Reason == control.EndWaiting && (t.Held || len(t.Blocked) > 0) {
 			continue
 		}
 		where, command := "elsewhere", moveCommand(t)
@@ -264,7 +266,7 @@ func moveWaits(v View) []Action {
 			where, command = "there", "engine task move "+t.ID+" --yes"
 		}
 		lead := fmt.Sprintf("%s waits for host %s, which could not be read, to release its old session before it resumes %s.", t.ID, t.Current.Host, where)
-		detail := "Moving it again sends it on without waiting; the old session may then still push."
+		detail := "Moving it sends it on without waiting; the old session may then still push."
 		switch {
 		case why == headlessWait(t.Current):
 			lead, detail = fmt.Sprintf("%s waits before it resumes %s: %s.", t.ID, where, why), "Moving it again resumes it now, from what origin has."
@@ -289,7 +291,7 @@ func moveCommand(t Item) string {
 	return text + " --yes"
 }
 
-// releaseMoved releases each window a moved attempt left on a host that
+// releaseMoved releases each window a moved or waiting attempt left on a host that
 // answered, pushing its branch first and keeping the worktree and branch. It
 // repeats each pass until the release succeeds, so the task's next dispatch
 // waits for it (moveHeld). A done task's is only closed, as Stopped: its
@@ -307,6 +309,9 @@ func releaseMoved(v View) []Action {
 
 // movedText says who moved the task whose attempt at is released.
 func movedText(at control.Attempt) string {
+	if at.Reason == control.EndWaiting {
+		return "its task waits on another"
+	}
 	if at.Recovery == "" {
 		return "the operator moved its task"
 	}

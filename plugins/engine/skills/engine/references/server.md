@@ -62,7 +62,7 @@ Follow the `build` skill, hands-off, with these changes replacing its merge step
   pushed:
   1. Send the rulings digest, if any (below), once. Approval the repo or card requires: `engine ask` before the request.
   2. Request the merge only when `gh pr checks` shows nothing pending
-     or failed and the branch is current. After requesting, never edit the PR body after `merge-ready`: it becomes the merge commit
+     or failed and the branch is current. Then never edit the PR body after `merge-ready`: it becomes the merge commit
      body. `engine task merge-ready <task> --pr <url> --head <full-sha>
      --method <the repo's merge method> --verdict APPROVED`, then end your
      turn. The merge guard refuses `gh pr merge`.
@@ -79,14 +79,14 @@ Follow the `build` skill, hands-off, with these changes replacing its merge step
      - `merge-turn`: others can merge. Fetch and merge the default branch.
        Before pushing, run `engine revalidate <reviewed-sha> <pr-url>` from the
        update for a clean automatic merge. Use the full repository gate for
-       conflicts, extra edits, unsupported gates or a stricter card. Fix failures.
+       conflicts, extra edits, unsupported gates or a stricter card.
        Record the command, scope, SHA and result with `engine tell`. Review
        changes per step 7, push and satisfy every required status on the new
        commit, including the repo's gate reporting rules. Request again for
        the new head by the deadline. If gates or review may overrun, run
        `engine task merge-extend <task> --body "<reason>"` before expiry,
        including before a long blocking command. Each call adds 45 minutes,
-       twice at most per turn. Check the returned deadline. Only the deadline moves.
+       twice at most per turn. Check the returned deadline.
        Rejoin at the back with `merge-ready` once current and green.
      - `merge-refused`: the entry has ended. Act on its reason (a red check, a
        closed PR, a timeout, a branch rule to ask the operator about), then
@@ -94,15 +94,18 @@ Follow the `build` skill, hands-off, with these changes replacing its merge step
        turn, and request again once they say it is fixed.
      - `merge-withdrawn`: read why.
   5. To rework the PR, set the task `running`, which leaves the queue.
-- **After an outage.** A wake saying the server was unavailable from one time
-  to another means engine commands may have failed in that window: retry each
-  with its request key, read `engine updates` for what changed, then carry on
-  from where you were.
+- **Waiting on another task.** When yours needs another task of the repo
+  delivered first, never ask the operator to hold it. Commit everything, push
+  your branch, `engine tell` where you stand, run `engine task wait <task>
+  --after <other> --version <n>` and end your turn: a later session resumes the
+  branch. If the reply says it is already delivered, merge the base and carry on.
+- **After an outage.** A wake naming one means engine commands may have failed
+  then: retry each with its request key and read `engine updates`.
 - **Step 11.** On `merged`, above.
 
-During a server outage, keep your work and wait for the queue. Never bypass
-gates or the queue. Commands retry for 90 seconds. If a write still fails,
-retry with its reported `--request-key <key>`.
+During an outage, keep your work. Never bypass gates or the queue. Commands
+retry for 90 seconds; if a write still fails, retry with its reported
+`--request-key <key>`.
 
 ## Rulings
 

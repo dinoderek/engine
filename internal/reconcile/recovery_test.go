@@ -82,6 +82,9 @@ func TestRecheckRefusesWhatChangedSinceTheDecision(t *testing.T) {
 		{"new attempt", func(v *View, _ *Decision) { v.Tasks[1].Current.ID = "a8" }, "execution changed"},
 		{"new run", func(v *View, _ *Decision) { v.Tasks[1].Current.RunID = "run-8" }, "execution changed"},
 		{"operator stop", func(v *View, _ *Decision) { v.Tasks[1].Stopped = true }, "operator stopped"},
+		{"waits on a task", func(v *View, _ *Decision) {
+			v.Tasks[1].Stopped, v.Tasks[1].Current.Reason = true, control.EndWaiting
+		}, "waits on another task"},
 		{"question", func(v *View, _ *Decision) { v.Tasks[1].Question = 40 }, "waits on the operator"},
 		{"hard stop", func(v *View, _ *Decision) { v.Tasks[1].State = "needs-human" }, "waits on the operator"},
 		{"host gone", func(_ *View, d *Decision) { d.Host = "gone" }, "no longer in hosts.toml"},

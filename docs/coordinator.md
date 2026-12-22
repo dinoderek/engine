@@ -5,7 +5,7 @@
 ## Shape
 
 - **Stateless.** Passes derive from server records and host tmux sessions, observations, run directories and readiness.
-- **At start and every 30 seconds**, start waiting plans, then read each host's `status` (`internal/reconcile`). Queues run first. The session view reuses those reads (`dashboard.md`). For integration, load `plan-integration.md`. Stopping coordination leaves sessions running.
+- **At start and every 30 seconds**, start waiting plans, then read each host's `status` (`internal/reconcile`). Queues run first. For integration, load `plan-integration.md`. Stopping coordination leaves sessions running.
 - For the plans' recovery actions, load `recovery-policy.md`.
 
 Load `hosts-and-sessions.md` ("Placement") for harness scoring and host eligibility; `session-signals.md` for liveness, stalls and limits.
@@ -18,7 +18,7 @@ Dispatch ranks ready work P0 first through P2 across plans. Tasks inherit their 
 
 The host serializes dispatches by run ID, returning the run on replay. A failed launch runs the repo's release under the clone lock when the tip still matches and the original checkout is the branch's only one; otherwise guarded local cleanup reports leftovers, provisioned resources included. A run directory with no `run.json` or window is reused. Spawn uses the host's Git credentials and identity in clones under `~/.local/share/engine/control-repos`.
 
-A moved task (`control-server.md`) waits until its old run's `release --moved` succeeds, window open or gone, and while its old host is unread, unless moved blind, telling the operator once. Releasing work `origin` lacks tells the operator, unless the move stayed on that host. A blind move's old run is released when its host answers, as is a done plan's. Until then, each kickoff warns the old session may still push: before each push, the new session fetches and asks the operator if `origin`'s branch has commits it lacks. Recovery's restart and move never go blind; to change them, load `recovery-classes.md`.
+A moved task (`control-server.md`) waits until its old run's `release --moved` succeeds, and while its old host is unread, unless moved blind, telling the operator once. Releasing work `origin` lacks tells the operator, unless the move stayed on that host. A task waiting on another is released alike, pushing each pass until `origin` has its commits. A blind move's old run is released when its host answers, as is a done plan's. Until then, each kickoff warns the old session may still push: the new session fetches before each push and asks the operator about commits it lacks. Recovery's restart and move never go blind; to change them, load `recovery-classes.md`.
 
 Operator-only `engine attempt reconcile <id> <evidence>` applies the vanish and early-death rules once a successful host read shows a started attempt's window gone with its run recorded, or a `dispatching` task attempt's with no window of its name and no run record (ending it vanished, its task in `todo`, as recovery may). Otherwise it refuses (`control-server.md`); unknown dispatch outcomes stay reserved. A spawn still in flight shows neither, and may open an orphan window that blocks the next dispatch until removed.
 
@@ -54,7 +54,7 @@ A head outstaying its bound or failing `gh` repeatedly ends `merge-refused`, tel
 - `diagnose`: Runs a one-shot diagnosis, no window or slot (`harnesses.md`).
 - `github-times`: Reads a merged task's PR, push and CI times with `gh`, once per task; load `task-timeline.md`.
 - `archive`: Sends a run's files and summary, before release and in a sweep; load `run-archive.md`.
-- `release`: Closes the window and deletes its harness files. For a done task, runs the repo's `dev worktree release <branch>` if provided. Removes the worktree unless the run failed, was stopped or moved, hit a usage limit again, or has changes; a moved run's branch is first pushed, without force, and the reply says what `origin` lacks; deletes the local branch if its tip is the merged head (`--head`) or in `origin`'s default branch after a fetch, else notes the unmerged commits. Other releases keep the branch.
+- `release`: Closes the window and deletes its harness files. For a done task, runs the repo's `dev worktree release <branch>` if provided. Removes the worktree unless the run failed, was stopped or moved, hit a usage limit again, or has changes; a moved or waiting run's branch is first pushed, without force, and the reply says what `origin` lacks; deletes the local branch if its tip is the merged head (`--head`) or in `origin`'s default branch after a fetch, else notes the unmerged commits. Other releases keep the branch.
 
 **The envelope.** Every reply, a failure too, carries `protocol`, `engine` and `host`. A failure is `{"error": …, "refused": true|false}`; `refused` means the op changed nothing. A refusal also carries `cause`: `config` when the host's own setup refuses (its `hosts.toml` entry, harness or pinned binary; `internal/hostops/hostops.go`), `transient` otherwise. An older host's reply without one is `transient`. Over SSH, exit 255 is an unreachable host. A caller refuses a reply on another protocol or from a non-engine host and tells the operator to run `engine setup --host <name>`.
 

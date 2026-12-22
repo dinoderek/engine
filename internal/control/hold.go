@@ -23,8 +23,6 @@ func (s Service) stopTask(tx *Tx, a Actor, r Request) (Response, error) {
 		// record would never name: no pass could release it.
 		return Response{}, inFlight(item, at, "stop")
 	}
-	withdraw(tx, a, item, "the operator stopped the task", s.now())
-	leaveFinal(tx, a, item, "the operator stopped its task", s.now())
 	text := EndStopped + ": the operator stopped the task; it is held until resumed"
 	kind := "execution-ended"
 	if at.State == "dispatching" {
@@ -33,15 +31,26 @@ func (s Service) stopTask(tx *Tx, a Actor, r Request) (Response, error) {
 	} else {
 		at.State, at.Ended, at.Reason = "ended", s.now(), EndStopped
 	}
-	tx.PutAttempt(at)
-	item.State, item.Held, item.HeldBy = "todo", true, ""
-	item.Version++
-	tx.PutItem(item)
+	item.Held, item.HeldBy = true, ""
+	item = s.park(tx, a, item, at, "the operator stopped the task")
 	u := tx.AppendUpdate(a, r, kind, text, s.now())
 	return Response{Item: &item, Attempt: &at, Updates: []Update{u}}, nil
 }
 
-// inFlight is the refusal of the operator's stop or move (verb) of a task
+// park returns item to todo in the transaction that ends its execution, at
+// as ended: it leaves its merge or integration queue and its repository's
+// finalisation turn, each telling why.
+func (s Service) park(tx *Tx, a Actor, item Item, at Attempt, why string) Item {
+	withdraw(tx, a, item, why, s.now())
+	leaveFinal(tx, a, item, why, s.now())
+	tx.PutAttempt(at)
+	item.State = "todo"
+	item.Version++
+	tx.PutItem(item)
+	return item
+}
+
+// inFlight is the refusal of a stop, move or wait (verb) of a task
 // whose attempt is dispatching with no refusal its host has answered since
 // its latest launch: that launch is in flight, or its outcome unresolved.
 func inFlight(item Item, at Attempt, verb string) error {
