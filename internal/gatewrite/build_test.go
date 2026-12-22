@@ -16,7 +16,7 @@ const summaryText = "# Quality gate results\n\nRun started: 2026-12-19T20:15:00Z
 
 // worktree is a repo root in a temporary directory holding files, by path
 // from the root.
-func worktree(t *testing.T, files map[string]string) string {
+func worktree(t testing.TB, files map[string]string) string {
 	t.Helper()
 	root := t.TempDir()
 	for name, text := range files {

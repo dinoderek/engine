@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="example.FooTest" tests="1" time="0.3">
+  <testcase name="works()" classname="example.FooTest" time="0.3"/>
+</testsuite>

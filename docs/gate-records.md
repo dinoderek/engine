@@ -22,8 +22,8 @@ package, test and coverage measurement:
   `package` or `file`; `unit` is `statements`, `lines` or `branches`.
 - The run row requires `run`, `repo`, `host`, `writer`, `started` and
   `result`; `commit`, `branch` and `os` may be empty when unknown.
-- `lanes` is the run's lane names, sorted and comma-joined; `seconds` and
-  `result` are the run's own, as its summary settles them ("The summary").
+- `lanes` is the sorted, comma-joined lane names; `seconds` and `result` are
+  the run's own ("The summary").
 - `unread` names each declared report the record could not use, and why.
 - Decoding refuses an unknown format number, a field a row does not have, and
   every invalid value, naming the line and field. A package, test or coverage
@@ -52,7 +52,7 @@ Run result: FAIL
 
 ## engine.toml
 
-At a target repo's root, the only file that configures gate records:
+The only configuration, at a target repo's root:
 
 ```toml
 [[gate.report]]          # one per lane and kind
@@ -69,7 +69,7 @@ lanes = ["unit"]
 
 A path is relative to the repo root and stays inside it, symlinks included.
 One `*` in its file name reads every matching file as one report. The rules
-are copied into the run row, and judge that run ("Load and drift").
+go into the run row and judge that run ("Load and drift").
 
 | Format | Written by | Gives |
 | --- | --- | --- |
@@ -96,9 +96,9 @@ A repo reaches one level per lane:
 
 ## engine gate check
 
-Validates `engine.toml` and reads reports for lanes that ran, recording
-nothing. Prints each report and exits 0 (also without configuration).
-Problems including unknown rules go to stderr with exit 1.
+Validates `engine.toml` and prints the reports of lanes that ran, recording
+nothing. Exits 0, also without configuration, or 1 with problems, unknown
+rules included, on stderr.
 `load_per_cpu_ceiling` and `peak_multiple` are accepted but ignored.
 
 ## After the gate
@@ -126,7 +126,8 @@ that status. Never fall back to unflagged recording.
 Before retries, capture checks worktree and session, requires a matching
 summary within two minutes of run end and freezes the record, checking
 report times and input identities. Samples over five seconds late are
-omitted. Missing or changed evidence warns without sending.
+omitted. Missing or changed evidence warns without sending. If you change
+how a capture observes single JUnit cases, load `gate-observations.md`.
 
 ## engine gate record
 

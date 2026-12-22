@@ -43,6 +43,7 @@ type recorder struct {
 	warnings []string
 	resent   int
 	repeat   string
+	observed *gatewrite.Observations
 }
 
 // record is engine gate record: it sends the records kept unsent, builds

@@ -1,0 +1,72 @@
+[
+ {
+  "suite": "example.FooTest",
+  "classname": "example.FooTest",
+  "name": "works()",
+  "group": "4b391d7441f2ccfd10f36075d195cdb0",
+  "case": "e267acc9da863972a3816165728f08e0"
+ },
+ {
+  "suite": "example.FooTest",
+  "classname": "",
+  "name": "works()",
+  "group": "4b391d7441f2ccfd10f36075d195cdb0",
+  "case": "bbab9d43a64d924d44fea079e9309730"
+ },
+ {
+  "suite": "example.FooTest",
+  "classname": "example.FooTest",
+  "name": "adds(int, int)[1] 1 + 1 = 2",
+  "group": "4b391d7441f2ccfd10f36075d195cdb0",
+  "case": "7635494477ca3547ef7e1d95763c9310"
+ },
+ {
+  "suite": "example.FooTest",
+  "classname": "example.FooTest",
+  "name": "adds(int, int)[2] 2 + 2 = 4",
+  "group": "4b391d7441f2ccfd10f36075d195cdb0",
+  "case": "ef89f8452b3f9c331296cecbb57e92b1"
+ },
+ {
+  "suite": "a",
+  "classname": "bc",
+  "name": "d",
+  "group": "fcc2d029d4a8b03b8477e060fa8d8de9",
+  "case": "b58873aec2772b71bcc0f737ce36a512"
+ },
+ {
+  "suite": "ab",
+  "classname": "c",
+  "name": "d",
+  "group": "50f38a911ee545056b34f1a4fbe6056e",
+  "case": "8b89b2db1af3bbef3dc8b7da49fc04f8"
+ },
+ {
+  "suite": " padded ",
+  "classname": "c",
+  "name": " padded ",
+  "group": "bcc6a43a05e1b7bb6f9461d9a3cb2997",
+  "case": "39aa69362637613a3c196512b62c1121"
+ },
+ {
+  "suite": "src/\u00fcbung.test.ts",
+  "classname": "src/\u00fcbung.test.ts",
+  "name": "gr\u00f6\u00dfer als > \"0\" & 'ok' \ud83d\ude80 e\u0301",
+  "group": "1da0349e0b99a2a161462460ba7fd4e7",
+  "case": "21a491185ec9ae46df9ba035802cfea8"
+ },
+ {
+  "suite": "src/\u00fcbung.test.ts",
+  "classname": "src/\u00fcbung.test.ts",
+  "name": "gr\u00f6\u00dfer als > \"0\" & 'ok' \ud83d\ude80 \u00e9",
+  "group": "1da0349e0b99a2a161462460ba7fd4e7",
+  "case": "a13efa1a1d065f6b7ee98767c5c85a29"
+ },
+ {
+  "suite": "s",
+  "classname": "c",
+  "name": "line one\nline two\ttab",
+  "group": "9140d22819d0692122caa445947f4f9f",
+  "case": "5d260ecad3a3cb04a2588b91a7e0c51a"
+ }
+]

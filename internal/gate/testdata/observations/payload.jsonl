@@ -1,0 +1,11 @@
+{"kind":"observations","version":1,"run":"20261219T201500Z-4f2a","command":"test-impacted","lanes":["backend","web"]}
+[0,"4b391d7441f2ccfd10f36075d195cdb0","e267acc9da863972a3816165728f08e0",1,0.3,"pass"]
+[0,"4b391d7441f2ccfd10f36075d195cdb0","e267acc9da863972a3816165728f08e0",2,0,"pass"]
+[0,"4b391d7441f2ccfd10f36075d195cdb0","e267acc9da863972a3816165728f08e0",3,0.0125,"fail"]
+[0,"4b391d7441f2ccfd10f36075d195cdb0","e8743858f8d6d0714721c7d41c7ddb7c",1,null,"pass"]
+[0,"4b391d7441f2ccfd10f36075d195cdb0","b4129a676167a68874a9f59ff15c6002",1,1200.25,"fail"]
+[0,"4b391d7441f2ccfd10f36075d195cdb0","b54d061cbf4cd455a0f25634216625d5",1,0,"skip"]
+[0,"4b391d7441f2ccfd10f36075d195cdb0","bbab9d43a64d924d44fea079e9309730",1,null,"pass"]
+[1,"1da0349e0b99a2a161462460ba7fd4e7","689a953f973f28bc8e6e99ec1c701c40",1,0.0021,"pass"]
+[1,"b5f22d876cadd253bb81a8440fd3be1c","457654872bc2547dfb762c2d0d46be98",1,0.1,"pass"]
+{"kind":"end","cases":9,"lanes":[{"name":"backend","reports":2,"cases":7,"pass":4,"fail":2,"skip":1},{"name":"web","reports":1,"cases":2,"pass":2,"fail":0,"skip":0}],"limits":[{"lane":"lint","limit":"summary-only"},{"lane":"tools","limit":"unsupported-format"},{"lane":"web","limit":"suite-failure","count":1}]}

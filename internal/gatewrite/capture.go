@@ -19,10 +19,12 @@ var captureID = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$`)
 // that publication before reusing any report path.
 type Capture struct {
 	root    string
+	id      string
 	summary gate.Summary
 	text    []byte
 	files   map[string]os.FileInfo
 	matches map[string][]string
+	obs     *observing // nil unless Observe found a marker
 }
 
 const summaryPath = gate.ResultsDir + "/" + gate.SummaryFile
@@ -32,7 +34,7 @@ func OpenCapture(root, id string, now time.Time) (*Capture, error) {
 	if !captureID.MatchString(id) {
 		return nil, errors.New("invalid capture ID")
 	}
-	c := &Capture{root: root, files: map[string]os.FileInfo{}, matches: map[string][]string{}}
+	c := &Capture{root: root, id: id, files: map[string]os.FileInfo{}, matches: map[string][]string{}}
 	dir, err := os.OpenRoot(root)
 	if err != nil {
 		return nil, err

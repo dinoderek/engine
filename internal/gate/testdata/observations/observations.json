@@ -1,0 +1,1 @@
+{"version":1,"capture_id":"sample_1","command":"test-impacted","lanes":[{"name":"backend","reports":2},{"name":"web","reports":1}]}

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="SENTINEL-root" time="2">
+  <testsuite name="outer" time="1.5">
+    <testsuite name="src/übung.test.ts">
+      <testcase classname="src/übung.test.ts" name="größer als &gt; &quot;0&quot; &amp; &apos;ok&apos; 🚀" time="0.0021"/>
+    </testsuite>
+    <testcase name=" padded " time="0.1"/>
+  </testsuite>
+  <testsuite name="broken">
+    <error message="Cannot find module '/home/SENTINEL-path/missing'"/>
+  </testsuite>
+</testsuites>

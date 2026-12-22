@@ -35,6 +35,9 @@ func (r *recorder) capture(id string) error {
 	if !c.Recent(r.now(), 5*time.Second) {
 		facts.Load1, facts.CPUs, facts.Top = 0, 0, nil
 	}
+	if r.attemptBound() {
+		c.Observe()
+	}
 	built, err := c.Build(facts)
 	if err != nil {
 		return err
@@ -57,8 +60,35 @@ func (r *recorder) capture(id string) error {
 	if err := c.Verify(); err != nil {
 		return err
 	}
+	r.observe(c)
 	r.send(facts.Run, data, r.resend())
 	return nil
+}
+
+// attemptBound reports whether an engine session runs this capture, as
+// serverOf finds one. Nobody else's capture is observed.
+func (r *recorder) attemptBound() bool {
+	if r.env.Getenv("ENGINE_ATTEMPT_ID") != "" {
+		return true
+	}
+	if r.env.Getenv("ENGINE_SERVER_URL") != "" {
+		return false
+	}
+	_, _, ok := session.FindRun(r.env.Home, r.root)
+	return ok
+}
+
+// observe keeps the verified capture's observations, or warns why a marked
+// capture has none. The record goes on either way.
+func (r *recorder) observe(c *gatewrite.Capture) {
+	if !r.server.session {
+		return
+	}
+	got, err := c.Observations()
+	if err != nil {
+		r.warn("no test observations: %v", err)
+	}
+	r.observed = got
 }
 
 func (r *recorder) ownsCapture(start time.Time) bool {

@@ -1,0 +1,17 @@
+[[gate.report]]
+lane = "web"
+kind = "tests"
+format = "junit-xml"
+path = "reports/web.xml"
+
+[[gate.report]]
+lane = "backend"
+kind = "tests"
+format = "junit-xml"
+path = "reports/backend/TEST-*.xml"
+
+[[gate.report]]
+lane = "tools"
+kind = "tests"
+format = "go-test-json"
+path = "reports/tools.jsonl"
