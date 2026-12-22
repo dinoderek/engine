@@ -83,6 +83,41 @@ func TestAnIntegratedSessionIsReleasedKeepingItsBranch(t *testing.T) {
 	}
 }
 
+// A task that is not the acceptance task merges main into the plan's branch:
+// its waiting session is woken and kept, with no cleanup turn, and its own
+// commit on the new tip then finishes it.
+func TestATasksLandedSyncWakesItsSessionAndKeepsIt(t *testing.T) {
+	t.Parallel()
+	d := newDelivery(t, false)
+	d.started()
+	var wakes []string
+	d.c.Wake = func(s reconcile.Session, text string) error { wakes = append(wakes, s.Name+": "+text); return nil }
+	worker, attempt := d.worker(d.one), d.item(d.one.ID).Attempt
+	fix := d.o.change(d.o.main, "fix.txt", "fix\n", "main")
+	sync := d.requestSync(worker, d.one, fix)
+	sessionWindow(d.h, d.one).State = session.StateWaiting
+	pass(t, d.c)
+	if got := d.item(d.one.ID); got.State != "in-review" || got.Integrated != nil || d.integration().Tip != sync || d.o.tip(d.integration().Branch) != sync {
+		t.Fatalf("one %+v, tip %s; want it open and the tip at its sync %s", got, d.integration().Tip, sync)
+	}
+	for range 3 {
+		later(d.c, 2*reconcile.CleanupCap)
+		pass(t, d.c)
+	}
+	if len(wakes) != 1 || !strings.HasPrefix(wakes[0], windowOf(d.one)+": Read the new task") {
+		t.Fatalf("wakes %q, want one pointing one at its update", wakes)
+	}
+	if got := d.item(d.one.ID); len(d.h.released) != 0 || got.Attempt != attempt || got.State != "in-review" || len(releaseTexts(t, d.c, d.one.ID)) != 0 {
+		t.Fatalf("one %+v, released %v, notices %q; want its session kept", got, d.h.released, releaseTexts(t, d.c, d.one.ID))
+	}
+	d.execute(worker, control.Request{Op: "state", ID: d.one.ID, Version: d.item(d.one.ID).Version, State: "running"})
+	head := d.request(worker, d.one, "one.txt", "one\n")
+	pass(t, d.c)
+	if got := d.item(d.one.ID); got.State != "done" || got.Integrated == nil || got.Integrated.Commit != head || got.Integrated.Base != sync {
+		t.Fatalf("one %+v, want its own commit %s integrated on its sync", got, head)
+	}
+}
+
 // An executor told to refresh by an integrate turn, waiting idle, is woken
 // only when a slot is free, and its turn's clock starts then, as a merge
 // turn's does.

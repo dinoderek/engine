@@ -93,7 +93,6 @@ func TestIntegrationRequestValidation(t *testing.T) {
 		"unknown scope":  {bad(func(e *Evidence) { e.Scope = "smoke" }), 400},
 		"unknown form":   {bad(func(e *Evidence) { e.Form = "squash" }), 400},
 		"not approved":   {bad(func(e *Evidence) { e.Verdict = "CHANGES_REQUESTED" }), 409},
-		"sync by a task": {bad(func(e *Evidence) { e.Form = FormSync }), 409},
 		"another task":   {integrate(d.two.ID, evidence('a', 'b')), 403},
 	} {
 		t.Run(name, func(t *testing.T) { reject(t, d.s, a, c.r, c.status) })

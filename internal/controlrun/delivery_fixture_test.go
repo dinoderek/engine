@@ -318,6 +318,23 @@ func (d *delivery) request(worker control.Actor, task control.Item, file, conten
 	return head
 }
 
+// requestSync has task's executor merge main's commit into the plan's
+// recorded tip, publish it on its task branch and request its integration on
+// the full gate, in-review, as worker. It returns the sync.
+func (d *delivery) requestSync(worker control.Actor, task control.Item, main string) string {
+	d.t.Helper()
+	tip := d.integration().Tip
+	tree := d.o.git(d.o.work, "merge-tree", "--write-tree", tip, main)
+	sync := d.o.git(d.o.work, "commit-tree", tree, "-p", tip, "-p", main, "-m", "sync")
+	d.o.git(d.o.work, "push", "--quiet", d.o.bare, "+"+sync+":refs/heads/"+session.TaskBranchName(control.Number(d.plan.ID), control.Number(task.ID)))
+	d.execute(worker, control.Request{Op: "state", ID: task.ID, Version: d.item(task.ID).Version, State: "in-review"})
+	ev := control.Evidence{Base: tip, Head: sync, Tree: tree, Scope: control.ScopeFull, Form: control.FormSync,
+		Runs: []control.GateRun{{Command: "make test", Result: control.RunPassed}}, Verdict: "APPROVED", Text: "blocked on " + main,
+		Started: gate, Ended: gate.Add(time.Hour)}
+	d.execute(worker, control.Request{Op: control.KindIntegrateRequest, ID: task.ID, Evidence: &ev})
+	return sync
+}
+
 // kinds are the kinds of id's updates the coordinator wrote, in order.
 func (d *delivery) kinds(id string) []string {
 	d.t.Helper()
