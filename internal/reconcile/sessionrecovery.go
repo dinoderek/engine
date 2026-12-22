@@ -218,7 +218,7 @@ func (v View) Wakes(id string) string {
 	case t.AtHardStop():
 		return t.ID + " waits on the operator at a hard stop or question"
 	case t.Stopped:
-		return t.stoppedText()
+		return "the operator stopped " + t.ID
 	case handsOff(*s) != "":
 		return t.ID + "'s session is not woken: " + handsOff(*s)
 	case !s.Idle():

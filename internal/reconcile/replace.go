@@ -18,17 +18,22 @@ import (
 // it leaves hosts.toml; and a move to another host waits for good when that
 // release left work origin lacks, or reported no head to check the resume
 // against, as the resume there could start without that work: there is then
-// one writer, carrying its predecessor's work on.
+// one writer, carrying its predecessor's work on. After a wait on another
+// task it waits for the recorded release alike; work the release left is
+// resumed on its own host (want).
 func (v View) MoveWait(t Item) string {
 	if len(t.Strays) > 0 {
 		return fmt.Sprintf("its old session's window on host %s is not yet released", t.Strays[0].Attempt.Host)
 	}
 	at := t.Current
-	if at.Reason != control.EndMoved {
+	if at.Reason != control.EndMoved && at.Reason != control.EndWaiting {
 		return ""
 	}
 	h, configured := v.Fleet.Host(at.Host)
 	unread := configured && (h.Unreachable != "" || h.Status.RunsError != "")
+	if at.Reason == control.EndWaiting {
+		return releaseWait(at, configured, unread)
+	}
 	if at.Recovery != "" {
 		return recoveryWait(at, configured, unread)
 	}
@@ -47,6 +52,14 @@ func recoveryWait(at control.Attempt, configured, unread bool) string {
 		return fmt.Sprintf("its old session on host %s left work origin lacks (%s), which a resume elsewhere would start without", at.Host, at.MoveLeft)
 	case at.MoveReleased && at.MoveHead == "" && elsewhere:
 		return headlessWait(at)
+	}
+	return releaseWait(at, configured, unread)
+}
+
+// releaseWait is the wait until the release of at's session is recorded, or
+// is empty once it is.
+func releaseWait(at control.Attempt, configured, unread bool) string {
+	switch {
 	case at.MoveReleased:
 		return ""
 	case unread:
@@ -58,7 +71,7 @@ func recoveryWait(at control.Attempt, configured, unread bool) string {
 }
 
 // pendingWait is the wait for a read host to release recovery's moved
-// session.
+// session, or a waiting task's.
 func pendingWait(at control.Attempt) string {
 	return fmt.Sprintf("its old session on host %s is not yet released", at.Host)
 }
@@ -88,7 +101,7 @@ func headlessWait(at control.Attempt) string {
 // run record gone). Work left behind is told as the release finds it.
 func noticedWait(t Item, why string) bool {
 	at := t.Current
-	return why == unreadWait(at) || at.Recovery != "" && slices.Contains([]string{goneWait(at), headlessWait(at), pendingWait(at)}, why)
+	return why == unreadWait(at) || (at.Recovery != "" || at.Reason == control.EndWaiting) && slices.Contains([]string{goneWait(at), headlessWait(at), pendingWait(at)}, why)
 }
 
 // recheckReplace is Recheck's check of a restart, move or hold of item

@@ -259,6 +259,27 @@ func TestAStuckRepairIsToldOnceAndKeepsTheTaskBlocked(t *testing.T) {
 	}
 }
 
+// The operator can send a suspended task elsewhere, as when its old host is
+// lost: it stays blocked, and what stops the repair is still told.
+func TestAMovedSuspendedTaskStaysBlocked(t *testing.T) {
+	t.Parallel()
+	s := service(t)
+	task, worker, repair := repairing(t, s)
+	call(t, s, worker, waitFor(task, repair.ID))
+	move := Request{Op: "task-move", ID: task.ID, Move: &MoveRequest{Confirm: true}}
+	reject(t, s, worker, move, 403)
+	out := call(t, s, op, move)
+	if out.Attempt.Reason != EndMoved || !out.Attempt.MovedBlind || out.Item.State != "todo" || !slices.Equal(out.Item.Depends, []string{repair.ID}) {
+		t.Fatalf("the moved task: %+v, attempt %+v", out.Item, out.Attempt)
+	}
+	reject(t, s, op, Request{Op: "claim", ID: task.ID, Body: "devbox", State: "claude"}, 409)
+	editItem(t, s.Store, repair.ID, func(i *Item) { i.State = "failed" })
+	startWaiting(t, s)
+	if n := afterNotes(t, s, task.ID); len(n) != 1 {
+		t.Fatalf("notices: %+v", n)
+	}
+}
+
 func TestAStoppedPlansSuspendedTaskRaisesNoNotice(t *testing.T) {
 	t.Parallel()
 	s := service(t)

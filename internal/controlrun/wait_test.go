@@ -1,6 +1,8 @@
 package controlrun
 
 import (
+	"errors"
+	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -106,25 +108,166 @@ func TestAWaitingTaskIsReleasedAndResumesOnceItsRepairIsDelivered(t *testing.T) 
 	}
 }
 
-// Work the release could not push is told once, and the resume must start
-// from it: a host that lacks it refuses.
-func TestAWaitThatLeftCommitsUnpushedResumesOnlyFromThem(t *testing.T) {
-	t.Parallel()
-	c, h, _, _, task := setup(t)
-	repair := repairPlan(t, c, task)
-	h.unpushed, h.head = "2 commits, as the push failed", "head1"
-	suspendOn(t, c, task, repair.ID)
-	for range 3 {
-		pass(t, c)
+// parked is a task that waits, its old session on devbox and a repair it
+// waits on, with mac free to take its resume.
+type parked struct {
+	c            *Coordinator
+	devbox, mac  *host
+	task, repair control.Item
+	first        control.Attempt
+}
+
+// newParked has the task's session on devbox suspend it; before runs just
+// ahead of the first pass that could release that session.
+func newParked(t *testing.T, before func(p *parked)) *parked {
+	t.Helper()
+	c, devbox, _, _, task := setup(t)
+	p := &parked{c: c, devbox: devbox, task: task}
+	p.mac = twoHosts(c, devbox)
+	p.mac.status.FreeSlots, p.mac.status.FreeHeavySlots = 0, 0
+	p.repair = repairPlan(t, c, task)
+	p.first = suspendOn(t, c, task, p.repair.ID)
+	if p.first.Host != "devbox" {
+		t.Fatalf("the task ran on %s", p.first.Host)
 	}
-	if n := operatorNotices(t, c, task.ID); len(n) != 1 || !strings.Contains(n[0].Body, h.unpushed) {
-		t.Fatalf("notices %+v, want one naming what origin lacks", n)
-	}
-	finishRepair(t, c, h, repair.ID)
+	before(p)
 	pass(t, c)
-	at := triesOf(t, c, task.ID)
-	if req := h.launches[at[len(at)-1].RunID]; len(at) != 2 || req.Contains != "head1" {
-		t.Fatalf("%d attempts, the last must contain %q, want head1", len(at), req.Contains)
+	return p
+}
+
+// delivered finishes the repair, with only mac's slots free, and passes.
+func (p *parked) delivered(t *testing.T) {
+	t.Helper()
+	finishRepair(t, p.c, p.mac, p.repair.ID)
+	p.mac.status.FreeHeavySlots = 1
+	p.devbox.status.FreeSlots = 0
+	for range 3 {
+		pass(t, p.c)
+	}
+}
+
+// wantResumed fails unless the task was dispatched once more, on h, named.
+func (p *parked) wantResumed(t *testing.T, h *host, name string) {
+	t.Helper()
+	at := triesOf(t, p.c, p.task.ID)
+	last := at[len(at)-1]
+	if len(at) != 2 || last.Host != name || !h.launches[last.RunID].Spawn.Resume || h.launches[last.RunID].Branch != p.first.Branch {
+		t.Fatalf("attempts %+v, want one resume on %s", at, name)
+	}
+}
+
+// wantHeld fails if the task was dispatched again, or unless its operator
+// was told once of a wait for its host, with a command that ends it.
+func (p *parked) wantHeld(t *testing.T) {
+	t.Helper()
+	notes := operatorNotices(t, p.c, p.task.ID)
+	if n := len(triesOf(t, p.c, p.task.ID)); n != 1 || len(notes) != 1 || !strings.Contains(notes[0].Body, "engine task move "+p.task.ID+" --yes") {
+		t.Fatalf("%d attempts, notices %+v; want the task held and its operator told once", n, notes)
+	}
+}
+
+func (p *parked) move(t *testing.T) {
+	t.Helper()
+	execute(t, p.c.Service, control.Request{Op: "task-move", ID: p.task.ID, Move: &control.MoveRequest{Confirm: true}})
+	pass(t, p.c)
+}
+
+// A window already gone, as after a crash or a lost reply, is still
+// released, so the branch is pushed before a resume elsewhere.
+func TestAWaitWhoseWindowIsGoneIsPushedBeforeItResumesElsewhere(t *testing.T) {
+	t.Parallel()
+	p := newParked(t, func(p *parked) { p.devbox.status.Windows = nil })
+	if !slices.Equal(p.devbox.outcomes, []hostops.Outcome{hostops.RunMoved}) {
+		t.Fatalf("devbox released %v with %v", p.devbox.released, p.devbox.outcomes)
+	}
+	p.delivered(t)
+	p.wantResumed(t, p.mac, "mac")
+}
+
+// No resume starts before the old session's release is recorded.
+func TestAWaitWhoseReleaseFailsHoldsItsResume(t *testing.T) {
+	t.Parallel()
+	p := newParked(t, func(p *parked) {
+		p.devbox.releaseErr = errors.New("ssh: exit 255")
+		p.devbox.status.Windows[0].Alive = false
+	})
+	p.delivered(t)
+	if n := len(triesOf(t, p.c, p.task.ID)); n != 1 {
+		t.Fatalf("%d attempts before the release", n)
+	}
+	p.devbox.releaseErr = nil
+	pass(t, p.c)
+	pass(t, p.c)
+	p.wantResumed(t, p.mac, "mac")
+}
+
+// Work the release could not push is told once, and the task resumes only
+// on the host that holds it, though another has room, unless its operator
+// moves it on.
+func TestAWaitThatLeftWorkBehindResumesOnlyWhereItIs(t *testing.T) {
+	t.Parallel()
+	for _, head := range []string{"head1", ""} {
+		for _, moved := range []bool{false, true} {
+			t.Run(fmt.Sprintf("head %q moved %v", head, moved), func(t *testing.T) {
+				t.Parallel()
+				p := newParked(t, func(p *parked) { p.devbox.unpushed, p.devbox.head = "2 commits, as the push failed", head })
+				p.delivered(t)
+				notes := operatorNotices(t, p.c, p.task.ID)
+				if n := len(triesOf(t, p.c, p.task.ID)); n != 1 || len(notes) != 1 || !strings.Contains(notes[0].Body, p.devbox.unpushed) {
+					t.Fatalf("%d attempts, notices %+v; want no resume on mac and one notice", n, notes)
+				}
+				if moved {
+					p.move(t)
+					p.wantResumed(t, p.mac, "mac")
+					return
+				}
+				p.devbox.status.FreeSlots = 1
+				pass(t, p.c)
+				p.wantResumed(t, p.devbox, "devbox")
+				if got := p.devbox.launches[triesOf(t, p.c, p.task.ID)[1].RunID].Contains; got != head {
+					t.Errorf("the resume must contain %q, want %q", got, head)
+				}
+			})
+		}
+	}
+}
+
+// Once released, the task no longer needs its old host to answer.
+func TestAReleasedWaitResumesThoughItsOldHostIsGone(t *testing.T) {
+	t.Parallel()
+	for name, lose := range map[string]func(*parked){
+		"unread":  func(p *parked) { p.devbox.outage = true },
+		"removed": func(p *parked) { delete(p.c.Config.Hosts, "devbox") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			p := newParked(t, func(*parked) {})
+			lose(p)
+			p.delivered(t)
+			p.wantResumed(t, p.mac, "mac")
+		})
+	}
+}
+
+// A host lost before it released the session holds the resume: the operator
+// is told once the repair is delivered, not before, and can move the task on.
+func TestAnUnreleasedWaitOnALostHostIsToldAndCanBeMoved(t *testing.T) {
+	t.Parallel()
+	for name, lose := range map[string]func(*parked){
+		"unread":  func(p *parked) { p.devbox.outage = true },
+		"removed": func(p *parked) { delete(p.c.Config.Hosts, "devbox") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			p := newParked(t, lose)
+			if n := operatorNotices(t, p.c, p.task.ID); len(n) != 0 {
+				t.Fatalf("told while the repair is pending: %+v", n)
+			}
+			p.delivered(t)
+			p.wantHeld(t)
+			p.move(t)
+			p.wantResumed(t, p.mac, "mac")
+		})
 	}
 }
 

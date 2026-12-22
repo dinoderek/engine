@@ -128,7 +128,7 @@ func record(tx *control.Tx, item control.Item) reconcile.Item {
 	refused, predecessor := refusedSince(tx, item, current)
 	t.Refused = refused
 	switch {
-	case predecessor.Moved():
+	case predecessor.Moved(), predecessor.Reason == control.EndWaiting:
 		t.Moved = predecessor
 	case predecessor.Limited && predecessor.Reason == control.EndVanished:
 		t.PriorLimit = predecessor
@@ -183,12 +183,13 @@ func refusedSince(tx *control.Tx, item control.Item, current control.Attempt) ([
 
 // withSession is item's record with its current attempt's session, as the
 // fleet shows it and as the attempt's marks say it was flagged. A vanished
-// attempt has no session to observe.
+// attempt, or one that ended to wait on another task, has no session to
+// observe: what it left is a stray.
 func withSession(tx *control.Tx, item control.Item, fleet reconcile.Fleet) reconcile.Item {
 	t := record(tx, item)
 	t.Strays, t.StrayUnknown = strays(tx, item, fleet)
 	at, ok := tx.Attempt(item.Attempt)
-	if !ok || t.Vanished {
+	if !ok || t.Vanished || at.Reason == control.EndWaiting {
 		return t
 	}
 	repo, _ := tx.Item(item.Repo)
@@ -209,7 +210,7 @@ func withSession(tx *control.Tx, item control.Item, fleet reconcile.Fleet) recon
 	return t
 }
 
-// strays are item's attempts that ended moved, and were not yet released,
+// strays are item's attempts that ended moved or waiting, not yet released,
 // whose run is still their host's newest of its name on a host that
 // answered, oldest first: their window, live, dead or already gone, is
 // released, pushing the branch. Only such a run's window is the attempt's,
@@ -219,7 +220,7 @@ func withSession(tx *control.Tx, item control.Item, fleet reconcile.Fleet) recon
 func strays(tx *control.Tx, item control.Item, fleet reconcile.Fleet) (out []reconcile.Stray, unknown bool) {
 	repo, _ := tx.Item(item.Repo)
 	for _, at := range tx.AttemptsFor(item.ID) {
-		if _, configured := fleet.Host(at.Host); at.Reason != control.EndMoved || at.Window == "" || at.MoveReleased || !configured {
+		if _, configured := fleet.Host(at.Host); at.Reason != control.EndMoved && at.Reason != control.EndWaiting || at.Window == "" || at.MoveReleased || !configured {
 			continue
 		}
 		s := observe(at, fleet, repo.Slug, control.Number(item.ID))

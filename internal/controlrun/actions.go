@@ -279,8 +279,6 @@ func (c *Coordinator) release(a reconcile.Action, cfg *hosts.Config) error {
 	switch {
 	case a.Done:
 		outcome = hostops.RunDone
-	case a.Waiting:
-		outcome = hostops.RunMoved
 	case a.Stopped, a.Keep:
 		outcome = hostops.RunStopped
 	case a.Moved:
@@ -295,7 +293,7 @@ func (c *Coordinator) release(a reconcile.Action, cfg *hosts.Config) error {
 		return err
 	}
 	c.releaseDone(a.Attempt)
-	if a.Moved || a.Waiting {
+	if a.Moved {
 		if err := c.movedLeft(a, reply); err != nil {
 			return err
 		}
@@ -332,10 +330,11 @@ func (c *Coordinator) movedLeft(a reconcile.Action, reply hostops.Released) erro
 	}); err != nil {
 		return err
 	}
-	if a.Waiting {
+	if at.Reason == control.EndWaiting {
 		return c.notice(a.Item, "waiting-left/"+a.Attempt, control.NoticeOf(control.NoticeGeneric,
 			fmt.Sprintf("%s waits on another task, and its session %s on host %s was released, keeping its worktree there.", a.Item, a.Session.Name, a.Session.Host),
-			fmt.Sprintf("What origin lacks: %s. A resume on another host starts without uncommitted changes, and is refused while commits are missing.", reply.Unpushed), ""))
+			fmt.Sprintf("What origin lacks: %s. The task resumes only on that host, with that work; moving it elsewhere starts without it.", reply.Unpushed),
+			"engine task move "+a.Item))
 	}
 	if at.MoveHost == a.Session.Host {
 		return nil

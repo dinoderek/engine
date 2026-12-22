@@ -11,7 +11,9 @@ import (
 // task keeps its state and merge queue place, and is dispatched again as a
 // resume (Vanished). The coordinator releases the old window once its host
 // answers, pushing the branch's commits first. Moving a task whose attempt
-// already ended moved, before its next dispatch, changes where it goes.
+// already ended moved, before its next dispatch, changes where it goes, and
+// one that ended to wait on another task becomes a moved one, still blocked
+// by that task.
 //
 // A host the latest coordinator pass did not read may still run the old
 // session, which can push though it can no longer write here: the move is
@@ -35,7 +37,7 @@ func (s Service) moveTaskOn(tx *Tx, a Actor, r Request, fleet HostStatus, checke
 	}
 	at, ok := tx.Attempt(item.Attempt)
 	switch {
-	case !ok || item.State == "done" || item.State == "failed" || item.Held || at.State == "ended" && !at.Moved():
+	case !ok || item.State == "done" || item.State == "failed" || item.Held || at.State == "ended" && !at.Moved() && at.Reason != EndWaiting:
 		return Response{}, problem(409, "task %s has no running execution to move", item.ID)
 	case at.State == "dispatching" && !RefusedDispatch(at):
 		return Response{}, inFlight(item, at, "move")
@@ -62,6 +64,10 @@ func (s Service) moveTaskOn(tx *Tx, a Actor, r Request, fleet HostStatus, checke
 	case "running":
 		at.State, at.Ended, at.Reason = "ended", s.now(), EndMoved
 		kind = "execution-ended"
+	case "ended":
+		if at.Reason == EndWaiting {
+			at.Reason = EndMoved
+		}
 	}
 	tx.PutAttempt(at)
 	leaveFinal(tx, a, item, "the operator moved its task", s.now())

@@ -46,8 +46,8 @@ type Item struct {
 	LimitResume control.Attempt
 	// PriorLimit is the limit death whose resume a config refusal followed.
 	PriorLimit control.Attempt
-	// Moved is the operator's move the next dispatch still follows when the
-	// current attempt, its dispatch, ended refused (control.EndRefused) or
+	// Moved is the operator's move, or the wait on another task, the next
+	// dispatch still follows when the current attempt, its dispatch, ended refused (control.EndRefused) or
 	// is still reserved; a current attempt the operator or recovery moved
 	// (control.Attempt.Moved) is its own move.
 	Moved control.Attempt
@@ -68,9 +68,10 @@ type Item struct {
 	// their host's own setup, not by the operator's stop or move, whose host
 	// and harness placement avoids for a while (Want.Refused).
 	Refused []control.Attempt
-	// Stopped is true when the operator stopped the current attempt, or it
-	// ended to wait on another task: its window, if any is left, is released
-	// keeping the worktree and branch.
+	// Stopped is true when the operator stopped the current attempt: its
+	// window, if any is left, is released keeping the worktree and branch. It
+	// is true too when the attempt ended to wait on another task, whose
+	// window is released as a moved one's (Strays).
 	Stopped bool
 	// Claimed is true when the current attempt's session claimed its task
 	// (control.Claimed).
@@ -222,9 +223,6 @@ type Action struct {
 	// too.
 	Stopped bool
 	Moved   bool
-	// Waiting is a Release of a session whose task waits on another: as for
-	// a moved one, the host pushes the branch first and keeps both.
-	Waiting bool
 	// Keep is a Release of an integrated task's session: as for a stopped
 	// one, the host keeps its worktree and branch, which its plan's
 	// delivery still needs.
