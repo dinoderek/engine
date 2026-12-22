@@ -206,7 +206,7 @@ func TestAWaitWhoseReleaseFailsHoldsItsResume(t *testing.T) {
 // unless that started nothing and told the operator once.
 func leftBehind(t *testing.T, unpushed string, commits bool) *parked {
 	t.Helper()
-	p := newParked(t, func(p *parked) { p.devbox.unpushed, p.devbox.commitsLeft = unpushed, commits })
+	p := newParked(t, func(p *parked) { p.devbox.unpushed, p.devbox.onlyUncommitted = unpushed, !commits })
 	p.delivered(t)
 	notes := operatorNotices(t, p.c, p.task.ID)
 	if n := len(triesOf(t, p.c, p.task.ID)); n != 1 || len(notes) != 1 || !strings.Contains(notes[0].Body, unpushed) {
@@ -215,7 +215,8 @@ func leftBehind(t *testing.T, unpushed string, commits bool) *parked {
 	return p
 }
 
-// Commits the release could not push hold the resume, on any host, and each
+// Commits the release could not push, or work an older host does not tell
+// apart from them, hold the resume, on any host, and each
 // pass pushes again until origin has them.
 func TestAWaitThatLeftCommitsIsPushedAgainBeforeItResumes(t *testing.T) {
 	t.Parallel()
@@ -226,7 +227,7 @@ func TestAWaitThatLeftCommitsIsPushedAgainBeforeItResumes(t *testing.T) {
 	if len(p.devbox.released) != before+1 || len(triesOf(t, p.c, p.task.ID)) != 1 {
 		t.Fatalf("%d releases, want one more, and no resume: %+v", len(p.devbox.released), triesOf(t, p.c, p.task.ID))
 	}
-	p.devbox.status.FreeSlots, p.devbox.unpushed, p.devbox.commitsLeft = 0, "", false
+	p.devbox.status.FreeSlots, p.devbox.unpushed = 0, ""
 	pass(t, p.c)
 	pass(t, p.c)
 	p.wantResumed(t, p.mac, "mac")

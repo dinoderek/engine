@@ -101,7 +101,7 @@ func TestReleaseMovedSaysWhatOriginLacks(t *testing.T) {
 	}
 	for name, c := range cases {
 		r, worktree, err := movedRelease(t, c.run, &tmuxFake{windows: []string{"@5 %5 1 r-7"}})
-		if err != nil || !r.WindowClosed || !r.WorktreeKept || r.CommitsLeft != c.commits {
+		if err != nil || !r.WindowClosed || !r.WorktreeKept || r.OnlyUncommitted == c.commits {
 			t.Fatalf("%s: released %+v, %v", name, r, err)
 		}
 		for _, want := range c.want {
@@ -127,7 +127,7 @@ func TestReleaseMovedWithNoBranchPushesNothing(t *testing.T) {
 	h := newHome(t, "mac")
 	writeRun(t, h, session.Record{RunID: "r-7-a", Repo: "o/r", Name: "r-7", Worktree: filepath.Join(h.dir, "gone"), Spawned: fixedNow()})
 	r, err := Release(Deps{Run: noGit(t), Tmux: (&tmuxFake{}).tmux(), Home: h.dir}, "r-7", RunMoved, "")
-	if err != nil || r.Pushed || !r.CommitsLeft || !strings.Contains(r.Unpushed, "nothing was pushed") {
+	if err != nil || r.Pushed || r.OnlyUncommitted || !strings.Contains(r.Unpushed, "nothing was pushed") {
 		t.Errorf("released %+v, %v", r, err)
 	}
 }

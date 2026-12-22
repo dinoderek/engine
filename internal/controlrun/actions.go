@@ -335,11 +335,11 @@ func (c *Coordinator) movedLeft(a reconcile.Action, reply hostops.Released) (pus
 	}
 	if at.Reason == control.EndWaiting {
 		key, next := "waiting-left/", "The task resumes only on that host, with that work"
-		if reply.CommitsLeft {
+		if !reply.OnlyUncommitted {
 			key, next = "waiting-push/", "Engine pushes the branch again on each pass, and the task resumes only once origin has those commits: "+
 				"clear what stops the push, or push the branch from its worktree"
 		}
-		return reply.CommitsLeft, c.notice(a.Item, key+a.Attempt, control.NoticeOf(control.NoticeGeneric,
+		return !reply.OnlyUncommitted, c.notice(a.Item, key+a.Attempt, control.NoticeOf(control.NoticeGeneric,
 			fmt.Sprintf("%s waits on another task, and its session %s on host %s was closed, keeping its worktree there.", a.Item, a.Session.Name, a.Session.Host),
 			fmt.Sprintf("What origin lacks: %s. %s. engine task move %s starts it elsewhere without that work.", reply.Unpushed, next, a.Item), ""))
 	}
