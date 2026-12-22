@@ -12,6 +12,8 @@ import (
 
 // Item is a repository, a feature-level plan, or a task. Version protects edits.
 type Item struct {
+	FollowUps bool `json:"follow_ups,omitempty"`
+
 	Priority string   `json:"priority,omitempty"`
 	ID       string   `json:"id"`
 	Kind     string   `json:"kind"`
@@ -319,6 +321,8 @@ type Actor struct {
 
 // Request is the versioned command envelope shared by HTTP and the CLI.
 type Request struct {
+	FollowUp *FollowUpRequest `json:"follow_up,omitempty"`
+
 	PlanVersion   int    `json:"plan_version,omitempty"`
 	Snapshot      string `json:"snapshot,omitempty"`
 	Op            string `json:"op"`
@@ -390,6 +394,7 @@ type Request struct {
 
 // Response contains one operation's result. Credentials are only returned at dispatch.
 type Response struct {
+	Repair     *Repair      `json:"repair,omitempty"`
 	Conversion *Conversion  `json:"conversion,omitempty"`
 	Item       *Item        `json:"item,omitempty"`
 	Items      []Item       `json:"items,omitempty"`

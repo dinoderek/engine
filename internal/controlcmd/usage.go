@@ -5,6 +5,8 @@ const Usage = "engine serve\n" +
 	"engine serve --foreground [--db <path>] [--token-file <path>] [--listen 127.0.0.1:7331] [--advertise <origin>]\n" +
 	"engine serve --backup <path> [--db <path>] [--token-file <path>]\n" +
 	"engine serve --upgrade-hold <run> --commit <sha> --hosts <host>,… [--db <path>] [--token-file <path>]   (engine upgrade's own step)\n" +
+	"engine repo follow-ups <repo> on|off --version <n>\n" +
+	"engine follow-up <task> --version <n> --title <title> --body-file <path|-> --fingerprint <key> [--blocking]\n" +
 	"engine repo add --title <name> --slug <owner/name> --remote <git-url> [--requires <cap>,…] [--instructions <text> | --instructions-file <path|->]\n" +
 	"engine repo edit <id> --version <n> [--requires <cap>,…] [--instructions <text> | --instructions-file <path|->]\n" +
 	"  With neither setting, repo edit clears all required capabilities.\n" +

@@ -151,6 +151,9 @@ func makeClient(e Env) (control.Client, error) {
 
 // Parse converts CLI flags into explicit domain operations.
 func Parse(args []string, e Env) (control.Request, error) {
+	if len(args) > 0 && (args[0] == "follow-up" || len(args) > 1 && args[0] == "repo" && args[1] == "follow-ups") {
+		return parseFollowUp(args, e.In)
+	}
 	if len(args) > 0 && args[0] == "summary" {
 		if len(args) > 2 || len(args) == 2 && args[1] != "--json" {
 			return control.Request{}, fmt.Errorf("usage: engine summary [--json]")

@@ -47,16 +47,16 @@ func TestUpstream(t *testing.T) {
 func TestSectionText(t *testing.T) {
 	body := "## Outcome\nIt works.\n<!-- note -->\n\n### Detail\nx\n## Open\n- a\n## Outcomes\nno\n"
 	// A ### subheading stays inside its section; a comment is dropped.
-	if got, ok := sectionText(body, "Outcome"); !ok || got != "It works.\n\n\n### Detail\nx" {
+	if got, ok := control.CardSection(body, "Outcome"); !ok || got != "It works.\n\n\n### Detail\nx" {
 		t.Errorf("outcome %q %v", got, ok)
 	}
-	if got, ok := sectionText(body, "Open"); !ok || got != "- a" {
+	if got, ok := control.CardSection(body, "Open"); !ok || got != "- a" {
 		t.Errorf("open %q %v", got, ok)
 	}
-	if _, ok := sectionText(body, "Tests"); ok {
+	if _, ok := control.CardSection(body, "Tests"); ok {
 		t.Error("found Tests")
 	}
-	if _, ok := sectionText("##Outcome\nx", "Outcome"); ok {
+	if _, ok := control.CardSection("##Outcome\nx", "Outcome"); ok {
 		t.Error("read ##Outcome as a heading")
 	}
 }
