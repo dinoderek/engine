@@ -157,35 +157,41 @@ func record(tx *control.Tx, item control.Item) reconcile.Item {
 }
 
 // refusedSince is item's attempts that ended refused for their host's own
-// setup, and, when current ended refused or is still a reserved dispatch,
-// the attempt it follows through any config refusals. Its move or limit
-// resume still constrains where the next dispatch can go. A refused dispatch the
-// operator stopped or moved ends that run, and is no refusal of its host's
-// setup: its refusals were transient. One it stopped opened no window, though,
-// so the work an earlier stop or wait set aside (control.Attempt.Shelved)
-// still constrains the next dispatch.
+// setup, and, when current opened no window, the attempt it follows through
+// any config refusals. Its move or limit resume still constrains where the
+// next dispatch can go. A refused dispatch the operator stopped or moved ends
+// that run, and is no refusal of its host's setup: its refusals were
+// transient. Through one it stopped, or one ended unlaunched, only the work
+// an earlier stop or wait set aside (control.Attempt.Shelved) still
+// constrains the next dispatch.
 func refusedSince(tx *control.Tx, item control.Item, current control.Attempt) ([]control.Attempt, control.Attempt) {
 	attempts := tx.AttemptsFor(item.ID)
 	slices.SortFunc(attempts, func(a, b control.Attempt) int { return control.Number(b.ID) - control.Number(a.ID) })
 	var refused []control.Attempt
 	var predecessor control.Attempt
-	following, stopped := current.Reason == control.EndRefused || current.State == "dispatching", false
+	following, broken := current.Reason == control.EndRefused || current.State == "dispatching" || unopened(current), false
 	for _, at := range attempts {
 		earlier := control.Number(at.ID) <= control.Number(current.ID)
 		switch {
 		case at.ID == current.ID && at.State == "dispatching":
 		case at.Reason == control.EndRefused && at.Ending == "":
 			refused = append(refused, at)
-		case following && earlier && at.Reason == control.EndRefused && at.Ending == control.EndStopped:
-			stopped = true
+		case following && earlier && unopened(at):
+			broken = true
 		case following && earlier:
 			predecessor, following = at, false
 		}
 	}
-	if stopped && !predecessor.Shelved() {
+	if broken && !predecessor.Shelved() {
 		predecessor = control.Attempt{}
 	}
 	return refused, predecessor
+}
+
+// unopened reports whether at ended having opened no window, other than by
+// the operator's move, which sends its task on.
+func unopened(at control.Attempt) bool {
+	return at.State == "ended" && at.Window == "" && !at.Moved() && !at.Shelved()
 }
 
 // withSession is item's record with its current attempt's session, as the
@@ -252,8 +258,8 @@ func strays(tx *control.Tx, item control.Item, fleet reconcile.Fleet) (out []rec
 // or ended having opened no window, unless the operator moved it.
 func followed(attempts []control.Attempt, at control.Attempt) bool {
 	return slices.ContainsFunc(attempts, func(o control.Attempt) bool {
-		unopened := control.RefusedDispatch(o) || o.State == "ended" && o.Window == ""
-		return control.Number(o.ID) > control.Number(at.ID) && (!unopened || o.Ending == control.EndMoved)
+		waiting := control.RefusedDispatch(o) && o.Ending != control.EndMoved
+		return control.Number(o.ID) > control.Number(at.ID) && !waiting && !unopened(o)
 	})
 }
 

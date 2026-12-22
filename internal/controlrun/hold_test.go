@@ -227,3 +227,59 @@ func TestAStopIsReleasedOnlyWhileNothingFollowedIt(t *testing.T) {
 		})
 	}
 }
+
+// Through dispatches that opened no window, the work a stop or wait set aside
+// still constrains the next one; an earlier move no longer does.
+func TestOnlyShelvedWorkConstrainsPastAnUnopenedDispatch(t *testing.T) {
+	t.Parallel()
+	ended := func(id, window, reason, ending string) control.Attempt {
+		return control.Attempt{ID: id, Item: "t3", Host: "devbox", Window: window, State: "ended", Reason: reason, Ending: ending}
+	}
+	stop, move := ended("a2", "@1", control.EndStopped, ""), ended("a2", "@1", control.EndMoved, "")
+	refused, lost := ended("a4", "", control.EndRefused, control.EndStopped), ended("a4", "", control.EndVanished, "")
+	for name, c := range map[string]struct {
+		attempts []control.Attempt
+		want     string
+	}{
+		"a stop, then a stopped refusal":   {[]control.Attempt{stop, refused}, "a2"},
+		"a stop, then a lost launch":       {[]control.Attempt{stop, lost}, "a2"},
+		"a wait, then a lost launch":       {[]control.Attempt{ended("a2", "@1", control.EndWaiting, ""), lost}, "a2"},
+		"both, then a config refusal":      {[]control.Attempt{stop, lost, ended("a5", "", control.EndRefused, "")}, "a2"},
+		"a move, then a stopped refusal":   {[]control.Attempt{move, refused}, ""},
+		"a move, then a lost launch":       {[]control.Attempt{move, lost}, ""},
+		"a move, then a config refusal":    {[]control.Attempt{move, ended("a4", "", control.EndRefused, "")}, "a2"},
+		"a stop, then a moved refusal":     {[]control.Attempt{stop, ended("a4", "", control.EndRefused, control.EndMoved)}, "a4"},
+		"a stop, then a session that died": {[]control.Attempt{stop, ended("a4", "@2", control.EndVanished, "")}, ""},
+	} {
+		store := seeded(t, []control.Item{{ID: "r1", Kind: "repo", Slug: "owner/demo"}}, c.attempts)
+		inTx(t, store, func(tx *control.Tx) {
+			item := control.Item{ID: "t3", Kind: "task", Repo: "r1", Attempt: c.attempts[len(c.attempts)-1].ID}
+			if got := record(tx, item).Moved.ID; got != c.want {
+				t.Errorf("%s: constrained by %q, want %q", name, got, c.want)
+			}
+		})
+	}
+}
+
+// A redispatch releases the newest session its host still holds, so a stop
+// after a death there keeps its worktree, and a death after a stop does not.
+func TestARedispatchReleasesTheNewestEndedSessionOfItsHost(t *testing.T) {
+	t.Parallel()
+	for want, reasons := range map[hostops.Outcome][2]string{
+		hostops.RunStopped: {control.EndVanished, control.EndStopped},
+		hostops.RunEnded:   {control.EndStopped, control.EndVanished},
+	} {
+		c, h, _, _, _ := setup(t)
+		item := control.Item{ID: "t3", Kind: "task", Repo: "r1"}
+		store := seeded(t, []control.Item{{ID: "r1", Kind: "repo", Slug: "owner/demo"}}, []control.Attempt{
+			{ID: "a4", Item: "t3", Host: "devbox", Window: "@1", State: "ended", Reason: reasons[0]},
+			{ID: "a5", Item: "t3", Host: "devbox", Window: "@2", State: "ended", Reason: reasons[1]},
+		})
+		inTx(t, store, func(tx *control.Tx) {
+			c.releaseEnded(tx, item, control.Attempt{ID: "a6", Item: "t3", Host: "devbox", RunID: "demo-3-a6"}, h)
+		})
+		if !slices.Equal(h.outcomes, []hostops.Outcome{want}) {
+			t.Errorf("after %v: released as %v, want %s", reasons, h.outcomes, want)
+		}
+	}
+}
