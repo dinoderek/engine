@@ -162,6 +162,28 @@ The cache comes on top of what the server keeps of every run: test rows for
 90 days (`gate-records.md`) and the run archive for good. Neither grows with
 it.
 
+## What it costs
+
+A replayed gate of 63,000 cases in 3,400 files keeps 1.5 MiB, exports 10 MiB
+and adds about 0.2 s and 10 MiB of memory to the capture. Allowing 2.5 MiB for
+less regular reports, ten full runs a day and the impacted ones between them
+settle at 14 days' worth within one repository's share. The run's own rows
+cost the database about ten times as much, for 90 days.
+
+Each submit also reads the runs it is judged against, so a large record with
+a long history can miss its five seconds, go to `gate-unsent` and lose its
+observations.
+
+To measure again, run the replay in
+`internal/cli/observations_acceptance_test.go` with `ENGINE_REPLAY_CASES` set.
+
+## Turning it on
+
+Upgrade the server, then the hosts, then have a repo's gate write markers,
+once the server takes its full runs' records. In any other order the gate works
+as before, without observations: an upgraded host gives the reason, and an
+older one ignores the marker and says nothing.
+
 ## The export
 
 `engine timings <repo> observations <run-id> --json` (`gate-reports.md`)
