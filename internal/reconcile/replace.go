@@ -19,8 +19,8 @@ import (
 // release left work origin lacks, or reported no head to check the resume
 // against, as the resume there could start without that work: there is then
 // one writer, carrying its predecessor's work on. After a wait on another
-// task it waits for the recorded release alike; work the release left is
-// resumed on its own host (want).
+// task it waits for the recorded release alike, which comes only once origin
+// has its commits; uncommitted changes are resumed on their own host (want).
 func (v View) MoveWait(t Item) string {
 	if len(t.Strays) > 0 {
 		return fmt.Sprintf("its old session's window on host %s is not yet released", t.Strays[0].Attempt.Host)

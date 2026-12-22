@@ -90,16 +90,18 @@ func moveGit(push error, ahead, status string) session.RunFunc {
 func TestReleaseMovedSaysWhatOriginLacks(t *testing.T) {
 	t.Parallel()
 	cases := map[string]struct {
-		run  session.RunFunc
-		want []string
+		run     session.RunFunc
+		want    []string
+		commits bool
 	}{
 		"a failed push": {moveGit(errors.New("could not read from remote"), "2", " M main.go\n"),
-			[]string{"2 commits on engine/r-7, as the push failed: could not read from remote", "uncommitted changes in "}},
-		"commits after the push": {moveGit(nil, "1", ""), []string{"1 commit made on engine/r-7 after the push"}},
+			[]string{"2 commits on engine/r-7, as the push failed: could not read from remote", "uncommitted changes in "}, true},
+		"commits after the push":    {moveGit(nil, "1", ""), []string{"1 commit made on engine/r-7 after the push"}, true},
+		"uncommitted changes alone": {moveGit(nil, "0", " M main.go\n"), []string{"uncommitted changes in "}, false},
 	}
 	for name, c := range cases {
 		r, worktree, err := movedRelease(t, c.run, &tmuxFake{windows: []string{"@5 %5 1 r-7"}})
-		if err != nil || !r.WindowClosed || !r.WorktreeKept {
+		if err != nil || !r.WindowClosed || !r.WorktreeKept || r.CommitsLeft != c.commits {
 			t.Fatalf("%s: released %+v, %v", name, r, err)
 		}
 		for _, want := range c.want {
@@ -125,7 +127,7 @@ func TestReleaseMovedWithNoBranchPushesNothing(t *testing.T) {
 	h := newHome(t, "mac")
 	writeRun(t, h, session.Record{RunID: "r-7-a", Repo: "o/r", Name: "r-7", Worktree: filepath.Join(h.dir, "gone"), Spawned: fixedNow()})
 	r, err := Release(Deps{Run: noGit(t), Tmux: (&tmuxFake{}).tmux(), Home: h.dir}, "r-7", RunMoved, "")
-	if err != nil || r.Pushed || !strings.Contains(r.Unpushed, "nothing was pushed") {
+	if err != nil || r.Pushed || !r.CommitsLeft || !strings.Contains(r.Unpushed, "nothing was pushed") {
 		t.Errorf("released %+v, %v", r, err)
 	}
 }

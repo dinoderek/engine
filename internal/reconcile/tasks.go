@@ -42,7 +42,7 @@ func placements(v View) ([]Item, []Placement) {
 // moved goes only where its move sends it, though a dispatch there was
 // refused, and a task avoids the host and harness of each launch refused
 // for the host's own setup. A task that waited on another goes back to its
-// host when it left work there that origin lacks. After a death, recovery's applied restart
+// host when it left uncommitted changes there. After a death, recovery's applied restart
 // keeps the dead session's host and harness, and its move avoids that
 // host, preferring the most available memory after an OOM kill.
 func want(t Item) Want {
@@ -57,7 +57,7 @@ func want(t Item) Want {
 		at = t.Moved
 	}
 	if at.Reason == control.EndWaiting && at.MoveLeft != "" {
-		// Only its own host holds the work its release could not push.
+		// Only its own host holds the uncommitted changes it left.
 		w.Host = at.Host
 	}
 	if at.Moved() {

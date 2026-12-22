@@ -201,34 +201,58 @@ func TestAWaitWhoseReleaseFailsHoldsItsResume(t *testing.T) {
 	p.wantResumed(t, p.mac, "mac")
 }
 
-// Work the release could not push is told once, and the task resumes only
-// on the host that holds it, though another has room, unless its operator
-// moves it on.
-func TestAWaitThatLeftWorkBehindResumesOnlyWhereItIs(t *testing.T) {
+// leftBehind is a parked task whose repair is delivered, its release having
+// left work origin lacks: commits, or uncommitted changes alone. It fails
+// unless that started nothing and told the operator once.
+func leftBehind(t *testing.T, unpushed string, commits bool) *parked {
+	t.Helper()
+	p := newParked(t, func(p *parked) { p.devbox.unpushed, p.devbox.commitsLeft = unpushed, commits })
+	p.delivered(t)
+	notes := operatorNotices(t, p.c, p.task.ID)
+	if n := len(triesOf(t, p.c, p.task.ID)); n != 1 || len(notes) != 1 || !strings.Contains(notes[0].Body, unpushed) {
+		t.Fatalf("%d attempts, notices %+v; want no resume and one notice", n, notes)
+	}
+	return p
+}
+
+// Commits the release could not push hold the resume, on any host, and each
+// pass pushes again until origin has them.
+func TestAWaitThatLeftCommitsIsPushedAgainBeforeItResumes(t *testing.T) {
 	t.Parallel()
-	for _, head := range []string{"head1", ""} {
-		for _, moved := range []bool{false, true} {
-			t.Run(fmt.Sprintf("head %q moved %v", head, moved), func(t *testing.T) {
-				t.Parallel()
-				p := newParked(t, func(p *parked) { p.devbox.unpushed, p.devbox.head = "2 commits, as the push failed", head })
-				p.delivered(t)
-				notes := operatorNotices(t, p.c, p.task.ID)
-				if n := len(triesOf(t, p.c, p.task.ID)); n != 1 || len(notes) != 1 || !strings.Contains(notes[0].Body, p.devbox.unpushed) {
-					t.Fatalf("%d attempts, notices %+v; want no resume on mac and one notice", n, notes)
-				}
-				if moved {
-					p.move(t)
-					p.wantResumed(t, p.mac, "mac")
-					return
-				}
-				p.devbox.status.FreeSlots = 1
-				pass(t, p.c)
-				p.wantResumed(t, p.devbox, "devbox")
-				if got := p.devbox.launches[triesOf(t, p.c, p.task.ID)[1].RunID].Contains; got != head {
-					t.Errorf("the resume must contain %q, want %q", got, head)
-				}
-			})
-		}
+	p := leftBehind(t, "2 commits, as the push failed", true)
+	p.devbox.status.FreeSlots = 1
+	before := len(p.devbox.released)
+	pass(t, p.c)
+	if len(p.devbox.released) != before+1 || len(triesOf(t, p.c, p.task.ID)) != 1 {
+		t.Fatalf("%d releases, want one more, and no resume: %+v", len(p.devbox.released), triesOf(t, p.c, p.task.ID))
+	}
+	p.devbox.status.FreeSlots, p.devbox.unpushed, p.devbox.commitsLeft = 0, "", false
+	pass(t, p.c)
+	pass(t, p.c)
+	p.wantResumed(t, p.mac, "mac")
+}
+
+// Uncommitted changes alone are resumed on the host that has them, though
+// another has room.
+func TestAWaitThatLeftUncommittedChangesResumesOnItsHost(t *testing.T) {
+	t.Parallel()
+	p := leftBehind(t, "uncommitted changes in /wt", false)
+	p.devbox.status.FreeSlots = 1
+	pass(t, p.c)
+	p.wantResumed(t, p.devbox, "devbox")
+}
+
+// The operator can still send either elsewhere, without that work.
+func TestAWaitThatLeftWorkCanBeMovedOnWithoutIt(t *testing.T) {
+	t.Parallel()
+	for _, commits := range []bool{true, false} {
+		t.Run(fmt.Sprintf("commits %v", commits), func(t *testing.T) {
+			t.Parallel()
+			p := leftBehind(t, "work left on devbox", commits)
+			p.move(t)
+			pass(t, p.c)
+			p.wantResumed(t, p.mac, "mac")
+		})
 	}
 }
 

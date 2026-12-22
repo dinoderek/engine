@@ -294,7 +294,8 @@ func (c *Coordinator) release(a reconcile.Action, cfg *hosts.Config) error {
 	}
 	c.releaseDone(a.Attempt)
 	if a.Moved {
-		if err := c.movedLeft(a, reply); err != nil {
+		pushing, err := c.movedLeft(a, reply)
+		if err != nil || pushing {
 			return err
 		}
 		return c.Service.MovedReleased(a.Attempt, reply.Head, reply.Unpushed)
@@ -319,35 +320,41 @@ func (c *Coordinator) release(a reconcile.Action, cfg *hosts.Config) error {
 // movedLeft tells the operator, once per moved or waiting attempt, what
 // releasing its window left that origin lacks. A move back onto the same
 // host is told nothing: its resume opens on the kept worktree and branch.
-func (c *Coordinator) movedLeft(a reconcile.Action, reply hostops.Released) error {
+// pushing is true while origin lacks a waiting attempt's commits: its release
+// is not recorded, so each pass pushes again and no resume starts without them.
+func (c *Coordinator) movedLeft(a reconcile.Action, reply hostops.Released) (pushing bool, err error) {
 	if reply.Unpushed == "" {
-		return nil
+		return false, nil
 	}
 	var at control.Attempt
 	if err := read(c.Service.Store, func(tx *control.Tx) error {
 		at, _ = tx.Attempt(a.Attempt)
 		return nil
 	}); err != nil {
-		return err
+		return false, err
 	}
 	if at.Reason == control.EndWaiting {
-		return c.notice(a.Item, "waiting-left/"+a.Attempt, control.NoticeOf(control.NoticeGeneric,
-			fmt.Sprintf("%s waits on another task, and its session %s on host %s was released, keeping its worktree there.", a.Item, a.Session.Name, a.Session.Host),
-			fmt.Sprintf("What origin lacks: %s. The task resumes only on that host, with that work; moving it elsewhere starts without it.", reply.Unpushed),
-			"engine task move "+a.Item))
+		key, next := "waiting-left/", "The task resumes only on that host, with that work"
+		if reply.CommitsLeft {
+			key, next = "waiting-push/", "Engine pushes the branch again on each pass, and the task resumes only once origin has those commits: "+
+				"clear what stops the push, or push the branch from its worktree"
+		}
+		return reply.CommitsLeft, c.notice(a.Item, key+a.Attempt, control.NoticeOf(control.NoticeGeneric,
+			fmt.Sprintf("%s waits on another task, and its session %s on host %s was closed, keeping its worktree there.", a.Item, a.Session.Name, a.Session.Host),
+			fmt.Sprintf("What origin lacks: %s. %s. engine task move %s starts it elsewhere without that work.", reply.Unpushed, next, a.Item), ""))
 	}
 	if at.MoveHost == a.Session.Host {
-		return nil
+		return false, nil
 	}
 	lead := fmt.Sprintf("The moved task's old session %s on host %s was released, keeping its worktree there.", a.Session.Name, a.Session.Host)
 	if at.Recovery != "" {
 		// Recovery's move waits for good (reconcile.View.MoveWait).
-		return c.notice(a.Item, "moved-left/"+a.Attempt, control.NoticeOf(control.NoticeGeneric, lead,
+		return false, c.notice(a.Item, "moved-left/"+a.Attempt, control.NoticeOf(control.NoticeGeneric, lead,
 			fmt.Sprintf("What origin lacks: %s. Recovery moved the task, so it does not resume elsewhere without that work: "+
 				"move it back to resume there, or move it on, which starts without it.", reply.Unpushed),
 			fmt.Sprintf("engine task move %s --host %s", a.Item, a.Session.Host)))
 	}
-	return c.notice(a.Item, "moved-left/"+a.Attempt, control.NoticeOf(control.NoticeGeneric, lead,
+	return false, c.notice(a.Item, "moved-left/"+a.Attempt, control.NoticeOf(control.NoticeGeneric, lead,
 		fmt.Sprintf("What origin lacks: %s. A resume on another host starts without it.", reply.Unpushed), ""))
 }
 

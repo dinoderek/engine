@@ -46,7 +46,7 @@ acceptance task validate and merge its plan's PR with nothing else merging.
 - **View.** `engine merge-queue <repo>` adds the turn as `final`, its
   holder and waiters, while it has any.
 - **Release,** with one `final-released` update: on delivery; the task's
-  stop, move, hard stop or failure; a refused final merge; `final-release
+  stop, move, wait, hard stop or failure; a refused final merge; `final-release
   --body <outcome>` from the task, optionally with a red gate's evidence;
   and, each coordinator pass, an ended execution, a stopped plan or a passed
   deadline, unless recovery keeps it. A waiter that is no longer ready is
