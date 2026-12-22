@@ -17,7 +17,9 @@ func Items(items []control.Item) []Problem {
 	tasks := tasksOf(items)
 	var problems []Problem
 	for _, t := range tasks {
-		problems = append(problems, sectionProblems(t, serverSections)...)
+		for _, msg := range control.CardProblems(t.body) {
+			problems = append(problems, Problem{t.name, msg})
+		}
 	}
 	return append(problems, planProblems(tasks)...)
 }

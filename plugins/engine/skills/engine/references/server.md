@@ -6,18 +6,9 @@ The session supplies the server endpoint, credential file and attempt ID
 
 ## Read and write
 
-- `engine plan show <id>`, `engine task show <id>`, `engine task list <plan>`
-  and `engine updates <id> [--after <sequence>]`. Updates
-  carry monotonic sequences; keep a read cursor. Follow a task to its plan and
-  repo.
-- Bodies hold agreed requirements and design or task cards. Dependencies,
-  capabilities, harness and tier are JSON fields.
-- `engine task state <id> --version <n> --state <state> [--pr <url>]` changes
-  state; plans use `engine plan state`.
-- `engine tell <id> <text>` posts to your task or plan and wakes waiting
-  sessions. `engine ask <id> <lead> --why <text>` asks the operator there,
-  holding your task in `needs-human`. `tell --operator` notifies the inbox
-  without requiring an answer.
+- Read `engine plan show <id>`, `engine task show <id>`, `engine task list <plan>` and `engine updates <id> [--after <sequence>]`. Keep a cursor. Follow task to plan and repo.
+- `engine task state <id> --version <n> --state <state> [--pr <url>]` or `engine plan state` changes state.
+- `engine tell <id> <text>` wakes waiters. Add `--operator` to notify. `engine ask <id> <lead> --why <text>` holds your task in `needs-human`.
 
 ## Planner
 
@@ -67,9 +58,7 @@ Follow the `build` skill, hands-off, with these changes replacing its merge step
      --method <the repo's merge method> --verdict APPROVED`, then end your
      turn. The merge guard refuses `gh pr merge`.
   3. **Wait by ending your turn**, never in a background job, polling loop or
-     `sleep`. The coordinator types a pointer at its update into your window,
-     as `Read the new task updates: engine updates t7 --after 512`: run it, and
-     act on the update it shows.
+     `sleep`. On wake, run the supplied `engine updates` command and act on it.
   4. The updates on the task:
      - `merged`: the task is `done`. Record the outcome with `engine tell
        <task>`; from the repo's main checkout, tear down what you provisioned
@@ -94,11 +83,9 @@ Follow the `build` skill, hands-off, with these changes replacing its merge step
        turn, and request again once they say it is fixed.
      - `merge-withdrawn`: read why.
   5. To rework the PR, set the task `running`, which leaves the queue.
-- **Waiting on another task.** When yours needs another task of the repo
-  delivered first, never ask the operator to hold it. Commit everything, push
-  your branch, `engine tell` where you stand, run `engine task wait <task>
-  --after <other> --version <n>` and end your turn: a later session resumes the
-  branch. If the reply says it is already delivered, merge the base and carry on.
+- **Dependencies.** For an existing prerequisite use `engine task wait <task> --after <other> --version <n>`. For independent repairs in opted-in repos use `engine follow-up <task> --title <text> --body-file <card> --fingerprint <key> --version <n> [--blocking]`. Supply Outcome and Tests, no overrides, ≤32 KiB. Reuse a stable failure key. Repairs cannot request repairs.
+  When your task must wait, never ask the operator to hold it. Commit everything, push your branch, and `engine tell` progress before waiting or blocking. End your turn on suspension. On resumption or already delivered, merge the base and continue.
+
 - **After an outage.** A wake naming one means engine commands may have failed
   then: retry each with its request key and read `engine updates`.
 - **Step 11.** On `merged`, above.

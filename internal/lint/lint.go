@@ -4,23 +4,13 @@
 package lint
 
 import (
+	"github.com/dinoderek/engine/internal/control"
+
 	"fmt"
 	"regexp"
 	"slices"
 	"strings"
 )
-
-// serverSections are the sections a server task's body must have, and say
-// something in. Its requirements, harness and tier are structured fields, not
-// sections.
-var serverSections = []section{{"Outcome", true}, {"Tests", true}}
-
-// section is a heading a task's body must have, and whether it must say
-// something.
-type section struct {
-	Heading  string
-	Nonempty bool
-}
 
 // Problem is one broken rule.
 type Problem struct {
@@ -50,21 +40,6 @@ func planProblems(tasks []task) []Problem {
 	problems := cycleProblems(tasks)
 	problems = append(problems, acceptanceProblems(tasks)...)
 	return append(problems, sharedQuestions(tasks)...)
-}
-
-// sectionProblems are the required sections t lacks or leaves empty.
-func sectionProblems(t task, sections []section) []Problem {
-	var problems []Problem
-	for _, r := range sections {
-		text, ok := sectionText(t.body, r.Heading)
-		switch {
-		case !ok:
-			problems = append(problems, Problem{t.name, "no ## " + r.Heading + " section"})
-		case r.Nonempty && text == "":
-			problems = append(problems, Problem{t.name, "an empty ## " + r.Heading + " section"})
-		}
-	}
-	return problems
 }
 
 // blockers maps each task to the tasks of the plan it depends on.
@@ -143,7 +118,7 @@ func sharedQuestions(tasks []task) []Problem {
 	owner := map[string]string{}
 	var problems []Problem
 	for _, t := range tasks {
-		text, _ := sectionText(t.body, "Open")
+		text, _ := control.CardSection(t.body, "Open")
 		for _, q := range questions(text) {
 			prev, ok := owner[q]
 			switch {

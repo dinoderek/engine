@@ -173,6 +173,9 @@ func authorizeExecution(tx *Tx, a Actor) error {
 }
 
 func (s Service) apply(tx *Tx, a Actor, r Request) (Response, error) {
+	if r.FollowUp != nil && r.Op != "follow-up" {
+		return Response{}, problem(400, "only follow-up accepts a repair report")
+	}
 	if err := messageFields(a, r); err != nil {
 		return Response{}, err
 	}
@@ -259,6 +262,10 @@ func (s Service) apply(tx *Tx, a Actor, r Request) (Response, error) {
 		return s.endAttempt(tx, a, r)
 	case "task-stop":
 		return s.stopTask(tx, a, r)
+	case "follow-up":
+		return s.followUp(tx, a, r)
+	case "repo-follow-ups":
+		return s.setFollowUps(tx, a, r)
 	case "task-wait":
 		return s.waitTask(tx, a, r)
 	case "task-resume":

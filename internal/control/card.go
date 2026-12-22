@@ -1,4 +1,4 @@
-package lint
+package control
 
 import (
 	"regexp"
@@ -10,10 +10,10 @@ var (
 	nextHeading = regexp.MustCompile(`^#{1,2}[ \t]`)
 )
 
-// sectionText returns the text under the `## <heading>` line of a task body, up
+// CardSection returns the text under the `## <heading>` line of a task body, up
 // to the next heading, without HTML comments, and whether the heading is
 // there.
-func sectionText(body, heading string) (string, bool) {
+func CardSection(body, heading string) (string, bool) {
 	body = htmlComment.ReplaceAllString(strings.ReplaceAll(body, "\r\n", "\n"), "")
 	var section []string
 	in, found := false, false
@@ -33,4 +33,19 @@ func sectionText(body, heading string) (string, bool) {
 func isHeading(line, heading string) bool {
 	rest, ok := strings.CutPrefix(line, "##")
 	return ok && strings.TrimSpace(rest) == heading && (strings.HasPrefix(rest, " ") || strings.HasPrefix(rest, "\t"))
+}
+
+// CardProblems checks the required sections of a single server task.
+func CardProblems(body string) []string {
+	var problems []string
+	for _, name := range []string{"Outcome", "Tests"} {
+		text, ok := CardSection(body, name)
+		switch {
+		case !ok:
+			problems = append(problems, "no ## "+name+" section")
+		case text == "":
+			problems = append(problems, "an empty ## "+name+" section")
+		}
+	}
+	return problems
 }

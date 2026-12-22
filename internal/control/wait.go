@@ -90,11 +90,12 @@ func suspendable(tx *Tx, item Item, at Attempt) error {
 // the one command whose success revokes the credential its retry needs.
 func replayedWait(tx *Tx, a Actor, r Request) (Response, bool) {
 	at, _ := tx.Attempt(a.Attempt)
-	if r.Op != "task-wait" || at.Reason != EndWaiting {
+	if (r.Op != "task-wait" && r.Op != "follow-up") || at.Reason != EndWaiting {
 		return Response{}, false
 	}
 	prev, ok := tx.Receipt(receiptID(a, r))
-	return prev.Response, ok && prev.Digest == fingerprint(digested(r))
+	ended := prev.Response.Attempt
+	return prev.Response, ok && ended != nil && ended.ID == at.ID && ended.Reason == EndWaiting && prev.Digest == fingerprint(digested(r))
 }
 
 // noticeWaits tells the operator when what a suspended task depends on
