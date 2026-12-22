@@ -90,6 +90,9 @@ func (s Service) Execute(a Actor, r Request) (Response, error) {
 func (s Service) executeIn(tx *Tx, a Actor, r Request, checked string) (Response, error) {
 	write := !slices.Contains(readOps, r.Op)
 	if err := authorizeExecution(tx, a); err != nil {
+		if out, ok := replayedWait(tx, a, r); ok {
+			return out, nil
+		}
 		return Response{}, err
 	}
 	if r.Op == "attempt-reconcile" {
@@ -103,7 +106,7 @@ func (s Service) executeIn(tx *Tx, a Actor, r Request, checked string) (Response
 	if write {
 		s.sweep(tx)
 	}
-	key := fingerprint([]string{a.Name, a.Attempt, r.Key})
+	key := receiptID(a, r)
 	hash := fingerprint(digested(r))
 	if prev, ok := tx.Receipt(key); write && ok {
 		if prev.Digest != hash {
@@ -120,6 +123,9 @@ func (s Service) executeIn(tx *Tx, a Actor, r Request, checked string) (Response
 	}
 	return out, nil
 }
+
+// receiptID is where a's receipt for r's request key is stored.
+func receiptID(a Actor, r Request) string { return fingerprint([]string{a.Name, a.Attempt, r.Key}) }
 
 // checkReconcile runs the operator's attempt reconcile's host check and
 // returns the attempt's state as it stood before the check, which the check
@@ -253,6 +259,8 @@ func (s Service) apply(tx *Tx, a Actor, r Request) (Response, error) {
 		return s.endAttempt(tx, a, r)
 	case "task-stop":
 		return s.stopTask(tx, a, r)
+	case "task-wait":
+		return s.waitTask(tx, a, r)
 	case "task-resume":
 		return s.resumeTask(tx, a, r)
 	case "task-move":

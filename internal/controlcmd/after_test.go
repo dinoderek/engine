@@ -41,7 +41,12 @@ func TestCLIAfterIsASequenceForReadsAndIDsForRun(t *testing.T) {
 	if err != nil || r.Op != "run" || !slices.Equal(r.Item.After, []string{"p2", "t3"}) || r.After != 0 {
 		t.Fatalf("run --after: %+v %v", r, err)
 	}
-	for args, want := range map[string]string{"updates t3 --after p2": "update sequence", "run p4 --after=": "names no plan or task"} {
+	r, err = Parse([]string{"task", "wait", "t3", "--after", "t5", "--version", "4", "--request-key", "k"}, e)
+	if err != nil || r.Op != "task-wait" || r.ID != "t3" || r.Version != 4 || r.Key != "k" || !slices.Equal(r.Item.After, []string{"t5"}) {
+		t.Fatalf("task wait --after: %+v %v", r, err)
+	}
+	for args, want := range map[string]string{"updates t3 --after p2": "update sequence", "run p4 --after=": "names no plan or task",
+		"task wait t3 --after=": "names no plan or task", "plan wait p4 --after t3": "wait requires a task"} {
 		if _, err = Parse(strings.Fields(args), e); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: %v, want %q", args, err, want)
 		}

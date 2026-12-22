@@ -250,6 +250,13 @@ func (t *Tx) CoordinatedItems() []Item {
 	return fetchAll[Item](t, "SELECT data FROM items WHERE coordinating=1"+byNumber)
 }
 
+// SuspendedTasks are the todo tasks whose current attempt ended EndWaiting,
+// by ID.
+func (t *Tx) SuspendedTasks() []Item {
+	return fetchAll[Item](t, "SELECT i.data FROM items i CROSS JOIN attempts a ON a.id=i.attempt"+
+		" WHERE i.state='todo' AND a.state='ended' AND json_extract(a.data, '$.reason')='"+EndWaiting+"'"+byNumberOf("i.id"))
+}
+
 // ItemsOfPlan are the tasks of plan, by ID.
 func (t *Tx) ItemsOfPlan(plan string) []Item {
 	return fetchAll[Item](t, "SELECT data FROM items WHERE plan=?"+byNumber, plan)

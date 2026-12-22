@@ -73,15 +73,15 @@ func (s Service) moveTaskOn(tx *Tx, a Actor, r Request, fleet HostStatus, checke
 	return Response{Item: &item, Attempt: &at, Updates: []Update{u}}, nil
 }
 
-// MovedReleased records that the coordinator released moved attempt id's
-// window, so no pass looks for it again, with the branch's head the release
+// MovedReleased records that the coordinator released a moved or waiting
+// attempt id's window, so no pass looks for it again, with the branch's head the release
 // found and what it said origin lacks. It is idempotent: the first release
 // recorded stands.
 func (s Service) MovedReleased(id, head, left string) error {
 	return s.write(func(tx *Tx) error {
 		at, ok := tx.Attempt(id)
-		if !ok || at.Reason != EndMoved {
-			return problem(409, "execution %s did not end moved", id)
+		if !ok || at.Reason != EndMoved && at.Reason != EndWaiting {
+			return problem(409, "execution %s did not end moved or waiting", id)
 		}
 		if !at.MoveReleased {
 			at.MoveReleased, at.MoveHead, at.MoveLeft = true, head, left

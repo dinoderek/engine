@@ -61,7 +61,8 @@ type Item struct {
 	HeldBy string `json:"held_by,omitempty"`
 	// After are the plans and tasks an approved plan waits on: a pass
 	// starts it once every one is done (after.go). AfterNotice is what the
-	// operator was last told stops one of them, so each is told once.
+	// operator was last told stops one of them, or one of a suspended task's
+	// dependencies, so each is told once.
 	After       []string `json:"after,omitempty"`
 	AfterNotice string   `json:"after_notice,omitempty"`
 	// Delivery is a repository's default delivery mode, or the mode a plan
@@ -130,6 +131,7 @@ type Attempt struct {
 	LiveAt time.Time `json:"live_at,omitzero"`
 	// Reason is why the attempt ended: EndVanished, EndEarlyDeath or
 	// EndFailed for a dead window, EndStopped for the operator's stop,
+	// EndWaiting for a wait on another task,
 	// EndMoved for the operator's or recovery's move, EndRefused for a launch its host's
 	// own setup refused or a refused dispatch the operator stopped or moved
 	// (Ending), and empty for a session released once its work was done.
@@ -178,8 +180,8 @@ type Attempt struct {
 	MoveHost    string `json:"move_host,omitempty"`
 	MoveHarness string `json:"move_harness,omitempty"`
 	MovedBlind  bool   `json:"moved_blind,omitempty"`
-	// MoveReleased is set once the coordinator released a moved attempt's
-	// window: nothing of it is left to release. MoveHead is the branch's
+	// MoveReleased is set once the coordinator released a moved or waiting
+	// attempt's window: nothing of it is left to release. MoveHead is the branch's
 	// head the release found, and MoveLeft what it said origin lacks.
 	MoveReleased bool   `json:"move_released,omitempty"`
 	MoveHead     string `json:"move_head,omitempty"`

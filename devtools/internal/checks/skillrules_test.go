@@ -45,6 +45,7 @@ var skillRules = []skillRule{
 	{serverRef, "**except your worktree and branch, which the release removes**"},
 	{serverRef, "When the operator answers in the pane, the hook records it; do not re-post it."},
 	{serverRef, "Post every reviewer verdict, APPROVED or not, with `engine tell <task>`, and list each round in the PR body."},
+	{serverRef, "never ask the operator to hold it. Commit everything, push your branch,"},
 	{reviewRef, "The gate evidence in the PR body matches the CI run on the head."},
 	{reviewRef, "No test is deleted or weakened and no skip is added without a Deviations entry."},
 	{reviewRef, "Every operator attribution cites an update."},

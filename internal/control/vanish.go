@@ -10,7 +10,8 @@ import (
 // before it did any work.
 const ClaimWait = 5 * time.Minute
 
-// The reasons an attempt ends: a confirmed-dead window, or the operator.
+// The reasons an attempt ends: a confirmed-dead window, the operator, or a
+// wait on another task.
 const (
 	// EndVanished leaves the task resumable: its next dispatch is a resume.
 	EndVanished = "vanished"
@@ -24,6 +25,10 @@ const (
 	// EndStopped is the operator's stop: the task is todo and held, and its
 	// worktree and branch are kept for the resume.
 	EndStopped = "stopped"
+	// EndWaiting is a task suspended until another is delivered (suspend): the
+	// task is todo, blocked by that dependency and not held, and its worktree
+	// and branch are kept for the resume.
+	EndWaiting = "waiting"
 	// EndMoved is the operator's or recovery's move: the task keeps its state and merge
 	// queue place, and its next dispatch is a resume where the move names
 	// (Attempt.MoveHost, MoveHarness).

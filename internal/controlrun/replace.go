@@ -55,10 +55,13 @@ func previous(tx *control.Tx, at control.Attempt) (prev, blind control.Attempt) 
 // containing, which its host checks before the window opens: after
 // recovery's restart or move, the head the old session's release found,
 // pushed or kept in its worktree on the same host. Empty when there is none
-// to check, as after the operator's own move.
+// to check, as after the operator's own move. After a wait on another task
+// it is that head when the release left work origin lacks: a host without it
+// would otherwise start the branch afresh.
 func continuity(tx *control.Tx, item control.Item, at control.Attempt) string {
 	prev, _ := previous(tx, at)
-	if item.Kind != "task" || prev.Recovery == "" || prev.Reason != control.EndMoved {
+	waited := prev.Reason == control.EndWaiting && prev.MoveLeft != ""
+	if item.Kind != "task" || !waited && (prev.Recovery == "" || prev.Reason != control.EndMoved) {
 		return ""
 	}
 	return prev.MoveHead

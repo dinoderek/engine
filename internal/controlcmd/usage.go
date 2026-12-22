@@ -27,6 +27,7 @@ const Usage = "engine serve\n" +
 	"engine task final-extend|final-release <task-id> --body <text>   (final-release also takes integrate's evidence flags but --form)\n" +
 	"engine task cleaned <task-id> [--left <text>]\n" +
 	"engine task stop|resume <task-id>\n" +
+	"engine task wait <task-id> --after <task-id> --version <n>   (commit and push first: ends the task's session until the other task is delivered)\n" +
 	"engine task move <task-id> [--host <host>] [--harness <harness>] [--yes]\n" +
 	"engine summary [--json]\n" +
 	"engine ps\nengine run <plan-id> [--after <plan-or-task-id>,…]   (waits until they are done)\nengine updates <id> [--after <sequence>]\n" +

@@ -48,7 +48,8 @@ func setAfter(tx *Tx, plan *Item, after []string) error {
 // (Satisfies: a task integrated into a plan's branch waits for its plan),
 // as engine run would, in one update. A plan still waiting on one that
 // stopped or failed stays waiting, and the operator is told once for each
-// change in what stops it. It returns the plans it started.
+// change in what stops it, as for a suspended task (noticeWaits). It returns
+// the plans it started.
 func (s Service) StartWaiting() (started []string, err error) {
 	err = s.write(func(tx *Tx) error {
 		for _, plan := range tx.WaitingPlans() {
@@ -56,24 +57,18 @@ func (s Service) StartWaiting() (started []string, err error) {
 				started = append(started, plan.ID)
 			}
 		}
+		s.noticeWaits(tx)
 		return nil
 	})
 	return started, err
 }
 
 func (s Service) startWaiting(tx *Tx, plan Item) bool {
-	var stuck []string
-	pending := false
+	var after []Item
 	for _, id := range plan.After {
-		dep := tx.item(id)
-		if satisfied(tx, plan.ID, dep) {
-			continue
-		}
-		pending = true
-		if why := whyStuck(tx, dep); why != "" {
-			stuck = append(stuck, why)
-		}
+		after = append(after, tx.item(id))
 	}
+	pending, stuck := waitingOn(tx, plan.ID, after)
 	if !pending && approved(tx, plan) && plan.State != "done" {
 		body := fmt.Sprintf("started: %s done", strings.Join(plan.After, ", "))
 		plan.After, plan.AfterNotice, plan.Coordinating = nil, "", true
@@ -82,21 +77,43 @@ func (s Service) startWaiting(tx *Tx, plan Item) bool {
 		tx.AppendUpdate(coordinatorActor, Request{ID: plan.ID}, "run", fmt.Sprintf("%s (version %d)", body, plan.Version), s.now())
 		return true
 	}
-	note := strings.Join(stuck, "; ")
-	if note == plan.AfterNotice {
-		return false
-	}
-	// What the operator was told is bookkeeping, not the card or its intent:
-	// it bumps no version, so an edit in flight is not refused for it.
-	plan.AfterNotice = note
-	tx.PutItem(plan)
-	if note != "" {
-		tx.AppendMessage(coordinatorActor, Request{ID: plan.ID, Recipient: "operator"}, "say", NoticeOf(NoticeGeneric,
-			fmt.Sprintf("%s will not start: %d of the %d items it waits on cannot finish without you.", plan.ID, len(stuck), len(plan.After)),
+	if note := strings.Join(stuck, "; "); noted(tx, plan, note) {
+		s.tellStuck(tx, plan, fmt.Sprintf("%s will not start: %d of the %d items it waits on cannot finish without you.", plan.ID, len(stuck), len(plan.After)),
 			fmt.Sprintf("Waiting on %s: %s.\n\nengine run %s --after <ids> changes what it waits on, and engine plan stop %s drops the wait.", strings.Join(plan.After, ", "), note, plan.ID, plan.ID),
-			"engine run "+plan.ID), s.now())
+			"engine run "+plan.ID)
 	}
 	return false
+}
+
+// waitingOn reports whether any of deps still holds back a consumer in plan
+// consumer, and why each that cannot finish without the operator will not.
+func waitingOn(tx *Tx, consumer string, deps []Item) (pending bool, stuck []string) {
+	for _, dep := range deps {
+		if satisfied(tx, consumer, dep) {
+			continue
+		}
+		pending = true
+		if why := whyStuck(tx, dep); why != "" {
+			stuck = append(stuck, why)
+		}
+	}
+	return pending, stuck
+}
+
+// noted records note as what the operator was last told stops item's wait,
+// and reports whether it is news to tell. It is bookkeeping, not the card or
+// its intent: it bumps no version, so an edit in flight is not refused for it.
+func noted(tx *Tx, item Item, note string) bool {
+	if note == item.AfterNotice {
+		return false
+	}
+	item.AfterNotice = note
+	tx.PutItem(item)
+	return note != ""
+}
+
+func (s Service) tellStuck(tx *Tx, item Item, lead, detail, next string) {
+	tx.AppendMessage(coordinatorActor, Request{ID: item.ID, Recipient: "operator"}, "say", NoticeOf(NoticeGeneric, lead, detail, next), s.now())
 }
 
 // whyStuck says why dep, a plan or task not yet done, will not finish

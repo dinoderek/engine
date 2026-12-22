@@ -234,17 +234,27 @@ func deadSessions(v View) []Action {
 	return acts
 }
 
-// releaseStopped releases the window an operator's stop left on a host, keeping the
-// worktree and branch for the resume. It repeats each pass until a read shows
-// the window gone, so a release that failed is retried.
+// releaseStopped releases the window an operator's stop, or a wait on
+// another task, left on a host, keeping the worktree and branch for the
+// resume. It repeats each pass until a read shows the window gone, so a
+// release that failed is retried.
 func releaseStopped(v View) []Action {
 	var acts []Action
 	for _, t := range v.Tasks {
 		if s := t.Session; s != nil && t.Stopped && (s.Live || s.DeadWindow) {
-			acts = append(acts, Action{Kind: Release, Item: t.ID, Attempt: t.Current.ID, Session: *s, Stopped: true, Text: "the operator stopped its task"})
+			acts = append(acts, Action{Kind: Release, Item: t.ID, Attempt: t.Current.ID, Session: *s, Stopped: true,
+				Waiting: t.Current.Reason == control.EndWaiting, Text: t.stoppedText()})
 		}
 	}
 	return acts
+}
+
+// stoppedText says why t's current attempt was stopped (Stopped).
+func (t Item) stoppedText() string {
+	if t.Current.Reason == control.EndWaiting {
+		return t.ID + " waits on another task"
+	}
+	return "the operator stopped " + t.ID
 }
 
 // moveWaits tells the operator, once per move, the operator's or

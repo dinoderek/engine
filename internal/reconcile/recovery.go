@@ -119,7 +119,7 @@ func (v View) recheckItem(d Decision) string {
 	case it.Current.ID != d.Attempt || it.Current.RunID != d.Run:
 		return fmt.Sprintf("%s's execution changed since the decision", d.Item)
 	case it.Stopped:
-		return fmt.Sprintf("the operator stopped %s", d.Item)
+		return it.stoppedText()
 	case it.AtHardStop():
 		return fmt.Sprintf("%s waits on the operator", d.Item)
 	}
@@ -175,7 +175,7 @@ func (v View) Unread(inc control.Incident) bool {
 }
 
 // OperatorHolds reports whether inc's target item waits on the operator, at
-// a question or hard stop, or the operator stopped it: recovery starts no
+// a question or hard stop, or its session was stopped: recovery starts no
 // round on it meanwhile.
 func (v View) OperatorHolds(inc control.Incident) bool {
 	it, ok := v.recoveryItem(inc.Target)
