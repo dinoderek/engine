@@ -120,7 +120,7 @@ func record(tx *control.Tx, item control.Item) reconcile.Item {
 	repo, _ := tx.Item(item.Repo)
 	t := reconcile.Item{Item: item, Current: current, Name: sessionName(repo.Slug, control.Number(item.ID)), RepoRequires: repo.Requires,
 		Vanished: control.Vanished(tx, item), Question: control.OwnQuestion(tx, item.ID), PlanHold: control.NewStartHold(tx, item.ID),
-		Stopped: current.Reason == control.EndStopped || current.Reason == control.EndWaiting, Claimed: control.Claimed(tx, current), Resume: hadEarlierAttempt(tx, item.ID, ""), MergedAt: control.MergedAt(tx, item.ID), MergedHead: control.MergedHead(tx, item.ID),
+		Stopped: current.Shelved(), Claimed: control.Claimed(tx, current), Resume: hadEarlierAttempt(tx, item.ID, ""), MergedAt: control.MergedAt(tx, item.ID), MergedHead: control.MergedHead(tx, item.ID),
 		Crashes: control.Crashes(tx, current)}
 	if current.ID != "" {
 		t.NewestUpdate = tx.NewestBy(current.ID)
@@ -128,7 +128,7 @@ func record(tx *control.Tx, item control.Item) reconcile.Item {
 	refused, predecessor := refusedSince(tx, item, current)
 	t.Refused = refused
 	switch {
-	case predecessor.Moved(), predecessor.Reason == control.EndWaiting:
+	case predecessor.Moved(), predecessor.Shelved():
 		t.Moved = predecessor
 	case predecessor.Limited && predecessor.Reason == control.EndVanished:
 		t.PriorLimit = predecessor
@@ -161,35 +161,42 @@ func record(tx *control.Tx, item control.Item) reconcile.Item {
 // the attempt it follows through any config refusals. Its move or limit
 // resume still constrains where the next dispatch can go. A refused dispatch the
 // operator stopped or moved ends that run, and is no refusal of its host's
-// setup: its refusals were transient.
+// setup: its refusals were transient. One it stopped opened no window, though,
+// so the work an earlier stop or wait set aside (control.Attempt.Shelved)
+// still constrains the next dispatch.
 func refusedSince(tx *control.Tx, item control.Item, current control.Attempt) ([]control.Attempt, control.Attempt) {
 	attempts := tx.AttemptsFor(item.ID)
 	slices.SortFunc(attempts, func(a, b control.Attempt) int { return control.Number(b.ID) - control.Number(a.ID) })
 	var refused []control.Attempt
 	var predecessor control.Attempt
-	following := current.Reason == control.EndRefused || current.State == "dispatching"
+	following, stopped := current.Reason == control.EndRefused || current.State == "dispatching", false
 	for _, at := range attempts {
 		earlier := control.Number(at.ID) <= control.Number(current.ID)
 		switch {
 		case at.ID == current.ID && at.State == "dispatching":
 		case at.Reason == control.EndRefused && at.Ending == "":
 			refused = append(refused, at)
+		case following && earlier && at.Reason == control.EndRefused && at.Ending == control.EndStopped:
+			stopped = true
 		case following && earlier:
 			predecessor, following = at, false
 		}
+	}
+	if stopped && !predecessor.Shelved() {
+		predecessor = control.Attempt{}
 	}
 	return refused, predecessor
 }
 
 // withSession is item's record with its current attempt's session, as the
 // fleet shows it and as the attempt's marks say it was flagged. A vanished
-// attempt, or one that ended to wait on another task, has no session to
+// attempt, or one that was stopped or waits on another task, has no session to
 // observe: what it left is a stray.
 func withSession(tx *control.Tx, item control.Item, fleet reconcile.Fleet) reconcile.Item {
 	t := record(tx, item)
 	t.Strays, t.StrayUnknown = strays(tx, item, fleet)
 	at, ok := tx.Attempt(item.Attempt)
-	if !ok || t.Vanished || at.Reason == control.EndWaiting {
+	if !ok || t.Vanished || at.Shelved() {
 		return t
 	}
 	repo, _ := tx.Item(item.Repo)
@@ -210,17 +217,22 @@ func withSession(tx *control.Tx, item control.Item, fleet reconcile.Fleet) recon
 	return t
 }
 
-// strays are item's attempts that ended moved or waiting, not yet released,
+// strays are item's attempts that ended moved, stopped or waiting, not yet released,
 // whose run is still their host's newest of its name on a host that
 // answered, oldest first: their window, live, dead or already gone, is
 // released, pushing the branch. Only such a run's window is the attempt's,
 // as a later session there may reuse its tmux id. unknown is set when such
 // an attempt's host could not be read; a host gone from hosts.toml has
-// nothing left to release.
+// nothing left to release. A stopped attempt the task has gone on from
+// (followed) is none: pushing it now could race the newer session.
 func strays(tx *control.Tx, item control.Item, fleet reconcile.Fleet) (out []reconcile.Stray, unknown bool) {
 	repo, _ := tx.Item(item.Repo)
-	for _, at := range tx.AttemptsFor(item.ID) {
-		if _, configured := fleet.Host(at.Host); at.Reason != control.EndMoved && at.Reason != control.EndWaiting || at.Window == "" || at.MoveReleased || !configured {
+	attempts := tx.AttemptsFor(item.ID)
+	for _, at := range attempts {
+		if _, configured := fleet.Host(at.Host); at.Reason != control.EndMoved && !at.Shelved() || at.Window == "" || at.MoveReleased || !configured {
+			continue
+		}
+		if at.Reason == control.EndStopped && followed(attempts, at) {
 			continue
 		}
 		s := observe(at, fleet, repo.Slug, control.Number(item.ID))
@@ -233,6 +245,16 @@ func strays(tx *control.Tx, item control.Item, fleet reconcile.Fleet) (out []rec
 	}
 	slices.SortFunc(out, func(a, b reconcile.Stray) int { return control.Number(a.Attempt.ID) - control.Number(b.Attempt.ID) })
 	return out, unknown
+}
+
+// followed reports whether an attempt after at has gone on from its branch,
+// may have, or was sent on without it: any but a dispatch that is refused,
+// or ended having opened no window, unless the operator moved it.
+func followed(attempts []control.Attempt, at control.Attempt) bool {
+	return slices.ContainsFunc(attempts, func(o control.Attempt) bool {
+		unopened := control.RefusedDispatch(o) || o.State == "ended" && o.Window == ""
+		return control.Number(o.ID) > control.Number(at.ID) && (!unopened || o.Ending == control.EndMoved)
+	})
 }
 
 // newestRun reports whether at's host shows at's run as its newest of name.

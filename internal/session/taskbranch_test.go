@@ -350,7 +350,8 @@ func TestTaskRefusesRecordedBranchWithUnpushedCommits(t *testing.T) {
 			mustGit(t, clone.Path, "worktree", "remove", wt.Path)
 		}
 		var refusal *BranchTakenError
-		if _, err := r.CreateTaskWorktree(clone, 12, 34, wt.Branch, ""); !errors.As(err, &refusal) || !strings.Contains(err.Error(), "commits that origin lacks") {
+		if _, err := r.CreateTaskWorktree(clone, 12, 34, wt.Branch, ""); !errors.As(err, &refusal) || !strings.Contains(err.Error(), "commits that origin lacks") ||
+			!strings.HasSuffix(err.Error(), "push them first: git -C "+clone.Path+" push origin "+wt.Branch) {
 			t.Errorf("checked out %t, error %v", checkedOut, err)
 		}
 	}

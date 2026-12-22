@@ -222,7 +222,7 @@ func (r Repos) openRecordedWorktree(clone Clone, branch string) (Worktree, error
 		return Worktree{}, fmt.Errorf("read the tip of %s: %w", branch, err)
 	}
 	if !r.pushed(clone, branch, tip) {
-		return Worktree{}, taken("branch %s in %s has commits that origin lacks; push them first", branch, clone.Path)
+		return Worktree{}, taken("branch %s in %s has commits that origin lacks; push them first: %s", branch, clone.Path, pushCommand(clone, branch))
 	}
 	wt, err := r.openWorktree(clone, branch, true, tip, true)
 	wt.TaskBranch = true
@@ -253,6 +253,12 @@ func (r Repos) resumeCheckedOut(clone Clone, branch, path string) (Worktree, err
 		return Worktree{}, fmt.Errorf("read the head of %s: %w", path, err)
 	}
 	return Worktree{Path: path, Branch: branch, Adopted: true, Head: head, StaleLock: stale}, nil
+}
+
+// pushCommand is the command that gives origin the branch's commits, on the
+// clone's host. It never forces.
+func pushCommand(clone Clone, branch string) string {
+	return "git -C " + clone.Path + " push origin " + branch
 }
 
 // pushed reports whether origin holds all the local branch's commits. If

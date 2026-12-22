@@ -46,7 +46,7 @@ type Item struct {
 	LimitResume control.Attempt
 	// PriorLimit is the limit death whose resume a config refusal followed.
 	PriorLimit control.Attempt
-	// Moved is the operator's move, or the wait on another task, the next
+	// Moved is the operator's move or stop, or the wait on another task, the next
 	// dispatch still follows when the current attempt, its dispatch, ended refused (control.EndRefused) or
 	// is still reserved; a current attempt the operator or recovery moved
 	// (control.Attempt.Moved) is its own move.
@@ -68,10 +68,9 @@ type Item struct {
 	// their host's own setup, not by the operator's stop or move, whose host
 	// and harness placement avoids for a while (Want.Refused).
 	Refused []control.Attempt
-	// Stopped is true when the operator stopped the current attempt: its
-	// window, if any is left, is released keeping the worktree and branch. It
-	// is true too when the attempt ended to wait on another task, whose
-	// window is released as a moved one's (Strays).
+	// Stopped is true when the operator stopped the current attempt, or it
+	// ended to wait on another task: its session is over, and is released as
+	// a moved one's (Strays).
 	Stopped bool
 	// Claimed is true when the current attempt's session claimed its task
 	// (control.Claimed).
@@ -93,8 +92,8 @@ type Item struct {
 	MergedHead string
 	// Cleaned is the task's newest cleanup report, nil when it has none.
 	Cleaned *control.Update
-	// Strays are the windows the task's attempts that ended moved still
-	// have on hosts that answered, oldest first: each is released, pushing
+	// Strays are the windows the task's attempts that ended moved, stopped
+	// or waiting still have on hosts that answered, oldest first: each is released, pushing
 	// its branch first, and the task waits for them. StrayUnknown is set
 	// when such an attempt, not yet released, is on a host that could not be
 	// read, so its window may still be there.
@@ -123,7 +122,7 @@ type Item struct {
 	ReleaseFailed *ReleaseFailure
 }
 
-// Stray is a moved attempt's window, as its host shows it.
+// Stray is a moved, stopped or waiting attempt's window, as its host shows it.
 type Stray struct {
 	Attempt control.Attempt
 	Session Session
@@ -217,10 +216,9 @@ type Action struct {
 	// Done is a Release of a done task's session: the host runs the repo's
 	// own worktree release too, and deletes the branch once it is merged.
 	Done bool
-	// Stopped is a Release of a stopped task's session: the host keeps its
-	// worktree and branch. Moved is a Release of a moved attempt's: the
-	// host pushes its branch first, and keeps both, unless Stopped is set
-	// too.
+	// Moved is a Release of a moved, stopped or waiting attempt's session:
+	// the host pushes its branch first, and keeps its worktree and branch.
+	// Stopped, set beside it, keeps both but pushes nothing.
 	Stopped bool
 	Moved   bool
 	// Keep is a Release of an integrated task's session: as for a stopped

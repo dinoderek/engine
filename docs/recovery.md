@@ -54,7 +54,7 @@ Engine never asks before it resumes a dead task. First, recovery diagnoses: a sh
 
 - **Detected:** a `working` session goes quiet for the hung-session threshold (`session-signals.md`, "Hung session").
 - **Engine does:** in `legacy`, one notice per quiet stretch, naming the task, host and screen. Otherwise recovery waits, restarts or moves it, or hands it back (`recovery-classes.md`, "Session").
-- **Run:** `engine attach <task>` to look; `engine tell <task> <text>` to nudge it; `engine task stop <task>` to hold it in `todo`, keeping its worktree and branch, then `engine task resume <task>` or `engine task move <task>`.
+- **Run:** `engine attach <task>` to look; `engine tell <task> <text>` to nudge it; `engine task stop <task>` to push its branch and hold it in `todo`, keeping its worktree, then `engine task resume <task>`, and `engine task move <task>` to send it elsewhere.
 
 ### 7. A host is unreachable for long
 

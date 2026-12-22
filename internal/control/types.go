@@ -182,8 +182,8 @@ type Attempt struct {
 	MoveHost    string `json:"move_host,omitempty"`
 	MoveHarness string `json:"move_harness,omitempty"`
 	MovedBlind  bool   `json:"moved_blind,omitempty"`
-	// MoveReleased is set once the coordinator released a moved or waiting
-	// attempt's window: nothing of it is left to release. MoveHead is the branch's
+	// MoveReleased is set once the coordinator released a moved, stopped or
+	// waiting attempt's window: nothing of it is left to release. MoveHead is the branch's
 	// head the release found, and MoveLeft what it said origin lacks.
 	MoveReleased bool   `json:"move_released,omitempty"`
 	MoveHead     string `json:"move_head,omitempty"`

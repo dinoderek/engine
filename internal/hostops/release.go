@@ -22,10 +22,11 @@ const (
 	RunEnded Outcome = ""
 	// RunFailed keeps the worktree for the operator.
 	RunFailed Outcome = "failed"
-	// RunStopped is a run the operator stopped: its task is held, and the
-	// worktree stays for the resume.
+	// RunStopped keeps the worktree and branch and pushes nothing: a stopped
+	// task's run about to resume, or one its plan's delivery still needs.
 	RunStopped Outcome = "stopped"
-	// RunMoved is a run the operator or recovery moved or restarts: its
+	// RunMoved is a run the operator or recovery moved or restarts, the
+	// operator stopped, or whose task waits on another: its
 	// branch is pushed to origin before the window closes, and the worktree
 	// and branch stay for a resume on this host.
 	RunMoved Outcome = "moved"

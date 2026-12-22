@@ -28,7 +28,6 @@ func Decide(v View) []Action {
 	dead := deadSessions(v)
 	acts = append(acts, dead...)
 	v.Fleet = v.Fleet.dyingAtLimit(v, dead)
-	acts = append(acts, releaseStopped(v)...)
 	acts = append(acts, releaseMoved(v)...)
 	acts = append(acts, moveWaits(v)...)
 	acts = append(acts, stalls(v)...)
@@ -234,30 +233,17 @@ func deadSessions(v View) []Action {
 	return acts
 }
 
-// releaseStopped releases the window an operator's stop left on a host, keeping the
-// worktree and branch for the resume. It repeats each pass until a read shows
-// the window gone, so a release that failed is retried.
-func releaseStopped(v View) []Action {
-	var acts []Action
-	for _, t := range v.Tasks {
-		if s := t.Session; s != nil && t.Stopped && (s.Live || s.DeadWindow) {
-			acts = append(acts, Action{Kind: Release, Item: t.ID, Attempt: t.Current.ID, Session: *s, Stopped: true, Text: "the operator stopped its task"})
-		}
-	}
-	return acts
-}
-
 // moveWaits tells the operator, once per move, the operator's or
 // recovery's, that a moved task waits for its old host, which could not be
-// read, to release its old session, as a task that waited on another does
-// once nothing else holds it; or, after recovery's move, for a host
+// read, to release its old session, as a task that was stopped, or waited
+// on another, does once nothing else holds it; or, after recovery's move, for a host
 // gone from hosts.toml, or a release that reported no head (noticedWait).
 func moveWaits(v View) []Action {
 	var acts []Action
 	for _, t := range v.Tasks {
 		why := v.MoveWait(t)
 		if !t.open() || len(t.Strays) > 0 || !noticedWait(t, why) ||
-			t.Current.Reason == control.EndWaiting && (t.Held || len(t.Blocked) > 0) {
+			t.Current.Shelved() && (t.Held || len(t.Blocked) > 0) {
 			continue
 		}
 		where, command := "elsewhere", moveCommand(t)
@@ -291,7 +277,7 @@ func moveCommand(t Item) string {
 	return text + " --yes"
 }
 
-// releaseMoved releases each window a moved or waiting attempt left on a host that
+// releaseMoved releases each window a moved, stopped or waiting attempt left on a host that
 // answered, pushing its branch first and keeping the worktree and branch. It
 // repeats each pass until the release succeeds, so the task's next dispatch
 // waits for it (moveHeld). A done task's is only closed, as Stopped: its
@@ -307,15 +293,16 @@ func releaseMoved(v View) []Action {
 	return acts
 }
 
-// movedText says who moved the task whose attempt at is released.
+// movedText says who moved or stopped the task whose attempt at is released.
 func movedText(at control.Attempt) string {
-	if at.Reason == control.EndWaiting {
+	switch {
+	case at.Reason == control.EndWaiting:
 		return "its task waits on another"
-	}
-	if at.Recovery == "" {
+	case at.Reason == control.EndStopped:
+		return "the operator stopped its task"
+	case at.Recovery == "":
 		return "the operator moved its task"
-	}
-	if at.MoveHost == at.Host {
+	case at.MoveHost == at.Host:
 		return "recovery restarts its session"
 	}
 	return "recovery moved its task"

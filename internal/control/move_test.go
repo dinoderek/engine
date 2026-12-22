@@ -195,3 +195,37 @@ func TestMoveRefusesWhatItCannotMove(t *testing.T) {
 	call(t, s, op, Request{Op: "task-stop", ID: idle.ID})
 	reject(t, s, op, move(idle.ID, &MoveRequest{}), 409) // held, its attempt stopped
 }
+
+// A stopped task, once resumed, can be sent on from the host it would wait
+// for, as can one whose refused dispatch the operator stopped.
+func TestAMoveSendsAStoppedAndResumedTaskOn(t *testing.T) {
+	t.Parallel()
+	check := func(s Service, task Item, reason, ending string) {
+		t.Helper()
+		call(t, s, op, Request{Op: "task-resume", ID: task.ID})
+		out := call(t, s, op, Request{Op: "task-move", ID: task.ID, Move: &MoveRequest{Host: "spare", Confirm: true}})
+		if at := out.Attempt; at.Reason != reason || at.Ending != ending || !at.Moved() || at.MoveHost != "spare" {
+			t.Errorf("moved attempt %+v", at)
+		}
+		reject(t, s, op, Request{Op: "claim", ID: task.ID, Version: out.Item.Version, Body: "devbox", State: "claude"}, 409)
+		call(t, s, op, Request{Op: "claim", ID: task.ID, Version: out.Item.Version, Body: "spare", State: "claude"})
+	}
+	s, task, _, at := movable(t)
+	call(t, s, op, Request{Op: "task-stop", ID: task.ID})
+	if err := s.MovedReleased(at.ID, "abc", ""); err != nil {
+		t.Fatal(err)
+	}
+	if got := mustSnapshot(t, s).Attempts[at.ID]; !got.MoveReleased || got.MoveHead != "abc" || got.Reason != EndStopped {
+		t.Errorf("the release of a stopped attempt recorded %+v", got)
+	}
+	check(s, task, EndMoved, "")
+
+	s = service(t)
+	s.Hosts = readFleet
+	task, at = refusedDispatch(t, s, 2)
+	call(t, s, op, Request{Op: "task-stop", ID: task.ID})
+	if _, err := s.CheckDispatch(task.ID, at.ID); err == nil {
+		t.Fatal("the stopped dispatch was launched")
+	}
+	check(s, task, EndRefused, EndMoved)
+}

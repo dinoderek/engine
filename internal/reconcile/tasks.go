@@ -41,8 +41,8 @@ func placements(v View) ([]Item, []Placement) {
 // want is what placement is asked for t: a task the operator or recovery
 // moved goes only where its move sends it, though a dispatch there was
 // refused, and a task avoids the host and harness of each launch refused
-// for the host's own setup. A task that waited on another goes back to its
-// host when it left uncommitted changes there. After a death, recovery's applied restart
+// for the host's own setup. A task that was stopped, or waited on another,
+// goes back to its host when it left uncommitted changes there. After a death, recovery's applied restart
 // keeps the dead session's host and harness, and its move avoids that
 // host, preferring the most available memory after an OOM kill.
 func want(t Item) Want {
@@ -53,10 +53,10 @@ func want(t Item) Want {
 		w.Host, w.Harness, w.Pin = resume.Host, resume.Harness, control.RuleMove
 		return w
 	}
-	if !at.Moved() && at.Reason != control.EndWaiting {
+	if !at.Moved() && !at.Shelved() {
 		at = t.Moved
 	}
-	if at.Reason == control.EndWaiting && at.MoveLeft != "" {
+	if at.Shelved() && at.MoveLeft != "" {
 		// Only its own host holds the uncommitted changes it left.
 		w.Host = at.Host
 	}
@@ -92,7 +92,7 @@ func pin(w *Want, to, key, harness string) {
 // ready, nor is one whose dispatch recovery withholds.
 // A task whose session is live, or unknown, is not ready; nor is one whose
 // window is live on any host that answered, as an earlier attempt's may be,
-// nor a moved or waiting one whose old host has not released it (moveHeld). No task of a plan
+// nor a moved, stopped or waiting one whose old host has not released it (moveHeld). No task of a plan
 // in plan delivery starts while its integration branch is not usable.
 func ready(v View) []Item {
 	var cands []Item
