@@ -1,0 +1,12 @@
+# Quality gate results
+
+Run started: 2026-12-19T20:15:00Z
+
+- FAIL backend (8.5s)
+- PASS lint (3.1s)
+- FAIL web (2s)
+- PASS tools (1s)
+
+Run elapsed: 9s
+Run result: FAIL
+Capture ID: sample_1

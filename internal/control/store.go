@@ -29,6 +29,7 @@ type Store struct {
 	trace func(query string, args []any)
 	// writeTimeout bounds each Store.Write.
 	writeTimeout time.Duration
+	observations *observationCache
 }
 
 // Open creates a private database and refuses a database already owned by a
@@ -54,6 +55,7 @@ func Open(path string) (*Store, error) {
 		return nil, fmt.Errorf("database already owned: %w", err)
 	}
 	s := &Store{path: path, lock: f, commit: (*sql.Tx).Commit, writeTimeout: writeTimeout}
+	s.observations = &observationCache{dir: s.ObservationDir()}
 	if err = s.openDatabases(); err == nil {
 		err = s.initialize()
 	}

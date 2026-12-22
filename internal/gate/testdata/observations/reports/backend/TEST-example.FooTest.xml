@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="example.FooTest" tests="6" skipped="1" failures="2" errors="0" hostname="SENTINEL-host" time="1,200.5">
+  <properties><property name="token" value="SENTINEL-secret"/></properties>
+  <testcase name="works()" classname="example.FooTest" time="0"/>
+  <testcase name="works()" classname="example.FooTest" time="0.0125">
+    <failure message="SENTINEL-message" type="E">at /home/SENTINEL-path/FooTest.java:22</failure>
+  </testcase>
+  <testcase name="adds(int)[1] SENTINEL-parameter" classname="example.FooTest"/>
+  <testcase name="adds(int)[2] SENTINEL-parameter" classname="example.FooTest" time="1,200.25">
+    <error message="SENTINEL-message"/>
+  </testcase>
+  <testcase name="later()" classname="example.FooTest" time="0.0">
+    <skipped message="SENTINEL-message"/>
+  </testcase>
+  <testcase name="works()"/>
+  <system-out><![CDATA[SENTINEL-log]]></system-out>
+</testsuite>

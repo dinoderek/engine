@@ -1,6 +1,6 @@
 # Gate reports
 
-> **Owns:** the operator's `gate-report` and `gate-adoption` reads: its views, selection, page and cursor, measurement keys and missing-data reasons; `engine timings`, which prints them, and how a default branch is resolved. **Not here:** the gate record, how runs arrive, are stored and judged, and `gate-runs` (`gate-records.md`).
+> **Owns:** the operator's `gate-report` and `gate-adoption` reads: its views, selection, page and cursor, measurement keys and missing-data reasons; `engine timings`, which prints them, its export of one run's observations, and how a default branch is resolved. **Not here:** the gate record, how runs arrive, are stored and judged, and `gate-runs` (`gate-records.md`), what observations are and how long they stay (`gate-observations.md`).
 
 `gate-report` is an operator-only read of one repository's stored gate
 runs, named by ID or slug; an execution's credential gets a 403. Its types,
@@ -23,6 +23,22 @@ its text names no limit.
 It exits 0 on success, an empty report included, 2 for a usage error or a
 request the server refuses (400), and 1 for any other failure: an unknown
 repository, a reply without `report` from an older server, or no server.
+
+## Observations export
+
+```sh
+(umask 077; engine timings owner/repo observations <run-id> --json > run.jsonl)
+```
+
+It prints every observed test case of one run, which `runs` lists, as JSON
+Lines; to read or change the rows, load `gate-observations.md`. Nothing
+reaches stdout until the whole payload is checked. Counts, size, expiry and
+the cache's occupancy and oldest run go to stderr.
+
+A run without an export exits 1 with `observations-unavailable` (none kept
+or readable; a cause is named only when known), `observations-invalid`
+(damaged, or another run's) or `observations-unsupported` (an older server,
+or a version it does not know).
 
 ## Default branch
 

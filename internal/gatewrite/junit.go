@@ -14,17 +14,21 @@ import (
 
 // suite is one open testsuite while a JUnit XML report is read: its name,
 // the seconds its time attribute gives (or its cases' sum without one),
-// and its worst result so far.
+// and its worst result so far. reported is its name as the report has it,
+// and key that name's key when the report is observed.
 type suite struct {
-	name    string
-	seconds float64
-	timed   bool
-	result  string
+	name     string
+	seconds  float64
+	timed    bool
+	result   string
+	reported string
+	key      gate.ObservationKey
 }
 
 // junitCase is the part of a testcase element the reader uses.
 type junitCase struct {
 	Name    string    `xml:"name,attr"`
+	Class   string    `xml:"classname,attr"`
 	Time    string    `xml:"time,attr"`
 	Failure *struct{} `xml:"failure"`
 	Error   *struct{} `xml:"error"`
@@ -38,6 +42,7 @@ type junitReader struct {
 	pkgs   map[string]timed
 	tests  map[string]timed
 	inRoot bool
+	watch  *reportObserver
 }
 
 // readJUnitXML reads JUnit XML as Jest, Vitest, pytest, Gradle and their
@@ -48,8 +53,15 @@ type junitReader struct {
 // are read. A suite or case seen more than once is one row, with its
 // seconds added and its worst result. Suite names are kept as written.
 func readJUnitXML(in io.Reader, lane string, _ func(string) string) (rows, error) {
-	jr := &junitReader{d: xml.NewDecoder(in), pkgs: map[string]timed{}, tests: map[string]timed{}}
+	return readJUnit(in, lane, nil)
+}
+
+// readJUnit is readJUnitXML with watch, unless nil, shown each element as
+// it is read.
+func readJUnit(in io.Reader, lane string, watch *reportObserver) (rows, error) {
+	jr := &junitReader{d: xml.NewDecoder(in), pkgs: map[string]timed{}, tests: map[string]timed{}, watch: watch}
 	for {
+		from := jr.d.InputOffset()
 		tok, err := jr.d.Token()
 		if errors.Is(err, io.EOF) {
 			break
@@ -57,13 +69,14 @@ func readJUnitXML(in io.Reader, lane string, _ func(string) string) (rows, error
 		if err != nil {
 			return rows{}, fmt.Errorf("not JUnit XML: %w", err)
 		}
-		if err := jr.token(tok); err != nil {
+		if err := jr.token(tok, from); err != nil {
 			return rows{}, jr.at(err)
 		}
 	}
 	if len(jr.open) > 0 {
 		return rows{}, errors.New("not JUnit XML: a testsuite is not closed")
 	}
+	watch.done()
 	var out rows
 	for _, name := range sortedKeys(jr.pkgs) {
 		out.packages = append(out.packages, gate.Package{Lane: lane, Name: name, Seconds: jr.pkgs[name].seconds, Result: jr.pkgs[name].result})
@@ -88,11 +101,14 @@ func (jr *junitReader) at(err error) error {
 	return fmt.Errorf("line %d: %w", line, err)
 }
 
-func (jr *junitReader) token(tok xml.Token) error {
+// token reads tok, which starts at the input offset from.
+func (jr *junitReader) token(tok xml.Token, from int64) error {
 	switch t := tok.(type) {
 	case xml.StartElement:
-		return jr.start(t)
+		return jr.start(t, from)
 	case xml.EndElement:
+		// Only the ends of the suites start opened get here.
+		jr.watch.close(jr.d.InputOffset())
 		if t.Name.Local == "testsuite" {
 			jr.end()
 		}
@@ -103,17 +119,20 @@ func (jr *junitReader) token(tok xml.Token) error {
 	return nil
 }
 
-func (jr *junitReader) start(t xml.StartElement) error {
+func (jr *junitReader) start(t xml.StartElement, from int64) error {
 	switch name := t.Name.Local; {
 	case name == "testsuite":
+		jr.watch.open(from, jr.d.InputOffset())
 		return jr.begin(t)
 	case name == "testcase":
 		return jr.testcase(t)
 	case name == "testsuites" && len(jr.open) == 0:
+		jr.watch.open(from, jr.d.InputOffset())
 		jr.inRoot = true
 	case len(jr.open) > 0 && (name == "failure" || name == "error"):
 		// A suite-level failure, such as a file that would not load.
 		jr.open[len(jr.open)-1].result = gate.Fail
+		jr.watch.suiteFailure()
 		return jr.d.Skip()
 	case len(jr.open) == 0 && !jr.inRoot:
 		return fmt.Errorf("not JUnit XML: <%s> is not testsuites or testsuite", name)
@@ -125,7 +144,8 @@ func (jr *junitReader) start(t xml.StartElement) error {
 
 // begin opens a testsuite.
 func (jr *junitReader) begin(t xml.StartElement) error {
-	s := &suite{name: strings.TrimSpace(attr(t, "name")), result: gate.Skip}
+	reported := attr(t, "name")
+	s := &suite{name: strings.TrimSpace(reported), result: gate.Skip, reported: reported}
 	if s.name == "" {
 		return errors.New("a testsuite has no name")
 	}
@@ -134,6 +154,7 @@ func (jr *junitReader) begin(t xml.StartElement) error {
 		return fmt.Errorf("testsuite %q: %w", s.name, err)
 	}
 	s.seconds, s.timed = secs, ok
+	jr.watch.suite(s)
 	jr.open = append(jr.open, s)
 	return nil
 }
@@ -175,7 +196,7 @@ func (jr *junitReader) testcase(t xml.StartElement) error {
 	if name == "" {
 		return errors.New("a testcase has no name")
 	}
-	secs, _, err := seconds(c.Time)
+	secs, ok, err := seconds(c.Time)
 	if err != nil {
 		return fmt.Errorf("testcase %q: %w", name, err)
 	}
@@ -188,6 +209,7 @@ func (jr *junitReader) testcase(t xml.StartElement) error {
 	}
 	s := jr.open[len(jr.open)-1]
 	s.add(secs, result)
+	jr.watch.testcase(s, c, gate.CaseObservation{Seconds: secs, Timed: ok, Result: result})
 	fold(jr.tests, s.name+" "+name, secs, result)
 	return nil
 }

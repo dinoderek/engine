@@ -390,6 +390,9 @@ type Request struct {
 	// Report selects gate-report or gate-adoption; every other operation refuses
 	// it (reportFields).
 	Report *GateReportRequest `json:"report,omitempty"`
+	// Observations is a gate-observations-submit's; every other operation
+	// refuses it.
+	Observations *ObservationUpload `json:"observations,omitempty"`
 }
 
 // Response contains one operation's result. Credentials are only returned at dispatch.
@@ -447,6 +450,9 @@ type Response struct {
 	GateRunsCut bool            `json:"gate_runs_cut,omitempty"`
 	// Report is a gate-report or gate-adoption page.
 	Report *GateReport `json:"report,omitempty"`
+	// Observations is a gate-observations-submit's reply, and Observed a get's.
+	Observations *ObservationsKept `json:"observations,omitempty"`
+	Observed     *ObservedRun      `json:"observed,omitempty"`
 }
 
 type receipt struct {

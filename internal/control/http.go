@@ -26,6 +26,7 @@ const (
 
 // Handler exposes one versioned command endpoint. Storage errors stay server-side.
 func Handler(service Service, operatorToken string, logf func(string, ...any)) http.Handler {
+	uploads, reads := make(places, maxObservationUploads), make(places, maxObservationReads)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "no-store")
@@ -44,10 +45,19 @@ func Handler(service Service, operatorToken string, logf func(string, ...any)) h
 			httpFailure(w, err, logf)
 			return
 		}
-		req, err := decodeRequest(w, r)
+		req, leave, err := uploads.decode(w, r)
+		defer leave()
 		if err != nil {
 			httpFailure(w, err, logf)
 			return
+		}
+		if req.Op == OpObservationRead { // its place is kept until the reply is sent
+			done, err := reads.enter()
+			if err != nil {
+				httpFailure(w, err, logf)
+				return
+			}
+			defer done()
 		}
 		out, err := service.Execute(a, req)
 		if err != nil {
@@ -61,10 +71,15 @@ func Handler(service Service, operatorToken string, logf func(string, ...any)) h
 }
 
 // decodeRequest reads one JSON request of at most maxBody bytes, or
-// maxGateBody for a gate-submit; a longer one is a 413.
-func decodeRequest(w http.ResponseWriter, r *http.Request) (Request, error) {
+// maxGateBody for a gate-submit and maxObservationBody for an upload that
+// opens as one; a longer one is a 413.
+func decodeRequest(w http.ResponseWriter, r *http.Request, upload bool) (Request, error) {
 	var req Request
-	body := &counting{r: http.MaxBytesReader(w, r.Body, maxGateBody)}
+	limit := int64(maxGateBody)
+	if upload {
+		limit = maxObservationBody
+	}
+	body := &counting{r: http.MaxBytesReader(w, r.Body, limit)}
 	dec := json.NewDecoder(body)
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&req); err != nil {
@@ -76,7 +91,7 @@ func decodeRequest(w http.ResponseWriter, r *http.Request) (Request, error) {
 		}
 		return req, problem(400, "one JSON request is required")
 	}
-	if body.n > maxBody && req.Op != "gate-submit" {
+	if body.n > maxBody && req.Op != "gate-submit" && (!upload || req.Op != OpObservationSubmit) {
 		return req, problem(413, "a request is at most %d bytes", maxBody)
 	}
 	return req, nil
@@ -152,6 +167,12 @@ func (c Client) Call(ctx context.Context, r Request) (Response, error) {
 }
 
 func (c Client) once(ctx context.Context, body []byte) (Response, bool, error) {
+	return c.post(ctx, body, maxBody)
+}
+
+// post sends body once, reads a reply of at most limit bytes, and reports
+// whether a failure may be worth another try.
+func (c Client) post(ctx context.Context, body []byte, limit int64) (Response, bool, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(c.URL, "/")+"/v1/command", bytes.NewReader(body))
 	if err != nil {
 		return Response{}, false, err
@@ -179,7 +200,7 @@ func (c Client) once(ctx context.Context, body []byte) (Response, bool, error) {
 		return Response{}, resp.StatusCode >= 500, &Problem{Status: resp.StatusCode, Message: failure.Error, Reason: failure.Reason}
 	}
 	var out Response
-	if err = json.NewDecoder(io.LimitReader(resp.Body, maxBody)).Decode(&out); err != nil {
+	if err = json.NewDecoder(io.LimitReader(resp.Body, limit)).Decode(&out); err != nil {
 		return out, true, fmt.Errorf("read control response: %w", err)
 	}
 	return out, false, nil

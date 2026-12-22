@@ -3,6 +3,7 @@ package controlcmd
 import (
 	"bytes"
 	"context"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -45,6 +46,42 @@ func TestServeDefaultsToTheDocumentedPaths(t *testing.T) {
 		if _, err := os.Stat(path); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+// A server started after a crash clears what the crash left in the
+// observation cache, with nothing submitted.
+func TestServeSweepsTheObservationCache(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	e := Env{Context: ctx, Out: io.Discard, Err: io.Discard, Home: t.TempDir(), Getenv: func(string) string { return "" }}
+	dir, token := t.TempDir(), filepath.Join(t.TempDir(), "token")
+	staged := filepath.Join(dir, control.ObservationDirName, ".staged-"+strings.Repeat("a", 32))
+	if err := os.Mkdir(filepath.Dir(staged), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for path, text := range map[string]string{staged: "half", token: control.Secret()} {
+		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	done := make(chan int, 1)
+	go func() {
+		done <- serveMain([]string{"--foreground", "--token-file", token, "--db", filepath.Join(dir, "db"), "--listen", "127.0.0.1:0"}, e)
+	}()
+	for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		if _, err := os.Lstat(staged); os.IsNotExist(err) {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Error("the staged file is still there")
+			break
+		}
+	}
+	cancel()
+	if code := <-done; code != 0 {
+		t.Errorf("exit %d", code)
 	}
 }
 

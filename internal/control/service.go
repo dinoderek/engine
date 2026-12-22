@@ -36,6 +36,11 @@ type Service struct {
 	// Logf logs what the service skips without failing an operation, such
 	// as a gate record it cannot ingest; nil logs nothing.
 	Logf func(string, ...any)
+	// FreeSpace is the free space of a directory's volume, which bounds the
+	// observation cache; nil asks the system.
+	FreeSpace func(dir string) (uint64, error)
+	// observationCaps, when set, replaces the observation cache's limits.
+	observationCaps *observationLimits
 	// exportPage, when set, replaces the export page's byte bound, and
 	// reportPage a gate-report page's.
 	exportPage int
@@ -57,8 +62,18 @@ func (s Service) now() time.Time {
 // readOps change no record: each runs on a view, beside the others.
 var readOps = []string{"conversion-preview", "get", "list", "plan-view", "updates", "inbox", "attempts", "merge-queue", "session-view", "host-status", "balance-show", "recovery-status", "overview", "summary", "plan-detail", "reviews", "timeline", "timeline-floor", "review-metrics", "review-export", "timeline-export", "archive-list", "archive-get", "gate-runs", "gate-report", "gate-adoption"}
 
+// unknownOperation opens the refusal of an operation this server lacks, by
+// which a newer client tells an older server.
+const unknownOperation = "unknown operation"
+
 // Execute deduplicates successful writes by actor and caller-supplied request key.
 func (s Service) Execute(a Actor, r Request) (Response, error) {
+	if r.Op == OpObservationSubmit {
+		return s.keepObservations(a, r)
+	}
+	if r.Op == OpObservationRead {
+		return s.readObservations(a, r)
+	}
 	if a.Role == "operator" && (r.Op == "conversion-preview" || r.Op == "delivery") {
 		s.checkConversion(r)
 	}
@@ -191,7 +206,7 @@ func (s Service) apply(tx *Tx, a Actor, r Request) (Response, error) {
 	if err := deliveryFields(a, r); err != nil {
 		return Response{}, err
 	}
-	if err := cmp.Or(instructionField(r), incidentField(a, r), reviewFields(r), filterField(r), floorFields(r), gateFields(r), reportFields(r), upgradeField(r), balanceField(r), pinFields(r)); err != nil {
+	if err := cmp.Or(observationField(r), instructionField(r), incidentField(a, r), reviewFields(r), filterField(r), floorFields(r), gateFields(r), reportFields(r), upgradeField(r), balanceField(r), pinFields(r)); err != nil {
 		return Response{}, err
 	}
 	if r.Incident != nil {
@@ -301,7 +316,7 @@ func (s Service) apply(tx *Tx, a Actor, r Request) (Response, error) {
 	case "recovery-restart", "recovery-move", "recovery-hold", "recovery-pause", "recovery-unpause":
 		return s.recoveryTransition(tx, a, r)
 	default:
-		return Response{}, problem(400, "unknown operation %q", r.Op)
+		return Response{}, problem(400, unknownOperation+" %q", r.Op)
 	}
 }
 

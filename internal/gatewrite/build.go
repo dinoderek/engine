@@ -45,6 +45,7 @@ func build(root string, facts gate.Run, summary gate.Summary, capture *Capture) 
 	trim := trimmer(modulePath(root))
 	run := facts
 	run.Started, run.Seconds, run.Result, run.Rules, run.Unread = summary.Started, resolved.Seconds, resolved.Result, cfg.Rules, nil
+	capture.expect(run.Run, resolved.Lanes, cfg, problems)
 	rec := gate.Record{}
 	names := make([]string, 0, len(resolved.Lanes))
 	for _, l := range resolved.Lanes {
@@ -147,7 +148,11 @@ func (c *Capture) readReport(root string, r Report, trim func(string) string) (r
 		}
 		readers = append(readers, f, strings.NewReader("\n"))
 	}
-	return read(io.MultiReader(readers...), r.Lane, trim)
+	in := io.MultiReader(readers...)
+	if r.Format == FormatJUnitXML {
+		return readJUnit(in, r.Lane, c.report(dir, r.Lane, paths))
+	}
+	return read(in, r.Lane, trim)
 }
 
 // matches are the files the report path names, inside root: the path

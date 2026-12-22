@@ -303,11 +303,9 @@ func (s Service) readGateReport(tx *Tx, a Actor, r Request) (Response, error) {
 	if r.Op == "gate-adoption" {
 		return s.readPortfolio(tx, Item{}, r)
 	}
-	repo, ok := tx.Item(r.ID)
-	if !ok || repo.Kind != "repo" {
-		if repo, ok = tx.RepoBySlug(r.ID); !ok {
-			return Response{}, problem(404, "no repository %s is registered", r.ID)
-		}
+	repo, err := repoNamed(tx, r.ID)
+	if err != nil {
+		return Response{}, err
 	}
 	if r.Report != nil && r.Report.View == ReportCoverage {
 		return s.readPortfolio(tx, repo, r)
