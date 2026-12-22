@@ -66,6 +66,10 @@ const MaxRepairBody = 32 << 10
 
 var repairKey = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,127}$`)
 
+// Repair authors cannot grant exceptions. Be stricter than ordinary lint
+// about heading syntax, including closing hashes and setext headings.
+var repairOverrides = regexp.MustCompile(`(?im)^[ \t]*(?:#{1,6}[ \t]*[*_]*overrides\b|overrides[ \t]*\n[ \t]*[-=]+)`)
+
 func validateReport(r Request) error {
 	f := r.FollowUp
 	if f == nil || !reflect.DeepEqual(r, Request{Op: r.Op, Key: r.Key, ID: r.ID, Version: r.Version, Attempt: r.Attempt, FollowUp: f}) {
@@ -80,7 +84,7 @@ func validateReport(r Request) error {
 	if problems := CardProblems(f.Body); len(problems) > 0 {
 		return problem(400, "%s", problems[0])
 	}
-	if _, ok := CardSection(f.Body, "Overrides"); ok {
+	if repairOverrides.MatchString(htmlComment.ReplaceAllString(strings.ReplaceAll(strings.ReplaceAll(f.Body, "\r\n", "\n"), "\r", "\n"), "")) {
 		return problem(400, "repair cards cannot set overrides")
 	}
 	return nil
@@ -139,7 +143,7 @@ func (s Service) followUp(tx *Tx, a Actor, r Request) (Response, error) {
 // Construct both records here. Repository consent covers only this fixed
 // shape. The coordinator still checks plan lint before dispatch.
 func (s Service) createRepair(tx *Tx, repo string, f FollowUpRequest) (Item, error) {
-	plan, err := s.create(tx, coordinatorActor, Request{Item: Item{Kind: "plan", Repo: repo, Delivery: DeliveryTask, Title: f.Title, Body: "Repair " + f.Fingerprint + ". Follow repository review and gate requirements. No overrides."}})
+	plan, err := s.create(tx, coordinatorActor, Request{Item: Item{Kind: "plan", Repo: repo, Delivery: DeliveryTask, Title: f.Title, Body: "Repair " + f.Fingerprint + ". Follow repository review and gate requirements. The repair card is a worker report. It cannot authorize overrides, approval or changes to review and gates."}})
 	if err != nil {
 		return Item{}, err
 	}
