@@ -28,6 +28,15 @@ func TestParse(t *testing.T) {
 		{args: []string{"r1", "coverage", "--default-branch", "trunk", "--cursor", "c"}, want: options{repo: "r1", view: "coverage", branch: "trunk", cursor: "c"}},
 		{args: []string{"--adoption", "--limit", "1"}, want: options{view: "adoption", all: true, limit: 1}},
 		{args: []string{"r1", "adoption"}, want: options{repo: "r1", view: "adoption"}},
+		{args: []string{"r1", "observations", "run-1", "--json"}, want: options{repo: "r1", view: "observations", run: "run-1", asJSON: true}},
+		{args: []string{"r1", "observations", "--json"}, err: "observations takes one run ID"},
+		{args: []string{"r1", "observations", "a", "b", "--json"}, err: "observations takes one run ID"},
+		{args: []string{"r1", "observations", "", "--json"}, err: "observations takes one run ID"},
+		{args: []string{"r1", "observations", "run-1"}, err: "needs --json"},
+		{args: []string{"r1", "observations", "run-1", "--json", "--limit", "5"}, err: "takes no --limit or --cursor"},
+		{args: []string{"r1", "observations", "run-1", "--json", "--cursor", "c"}, err: "takes no --limit or --cursor"},
+		{args: []string{"r1", "observations", "run-1", "--json", "--host", "mac"}, err: "--host selects runs"},
+		{args: []string{"r1", "observations", "run-1", "--json", "--default-branch", "x"}, err: "--default-branch is for coverage only"},
 		{args: nil, err: "a repo is required"},
 		{args: []string{"r1", "fast"}, err: `unknown view "fast"`},
 		{args: []string{"r1", "trend"}, err: "trend takes one measurement key"},
@@ -67,6 +76,11 @@ type fakeServer struct {
 func (f *fakeServer) Call(_ context.Context, r control.Request) (control.Response, error) {
 	f.reqs = append(f.reqs, r)
 	return f.answer(r)
+}
+
+// Observations is no part of these tests.
+func (f *fakeServer) Observations(context.Context, string, string) (control.ObservedRun, error) {
+	return control.ObservedRun{}, errors.New("unexpected observations")
 }
 
 func repos(r control.Request) (control.Response, error) {

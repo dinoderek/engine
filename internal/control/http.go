@@ -26,7 +26,7 @@ const (
 
 // Handler exposes one versioned command endpoint. Storage errors stay server-side.
 func Handler(service Service, operatorToken string, logf func(string, ...any)) http.Handler {
-	slots := make(uploads, maxObservationUploads)
+	uploads, reads := make(places, maxObservationUploads), make(places, maxObservationReads)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "no-store")
@@ -45,11 +45,19 @@ func Handler(service Service, operatorToken string, logf func(string, ...any)) h
 			httpFailure(w, err, logf)
 			return
 		}
-		req, leave, err := slots.decode(w, r)
+		req, leave, err := uploads.decode(w, r)
 		defer leave()
 		if err != nil {
 			httpFailure(w, err, logf)
 			return
+		}
+		if req.Op == OpObservationRead { // its place is kept until the reply is sent
+			done, err := reads.enter()
+			if err != nil {
+				httpFailure(w, err, logf)
+				return
+			}
+			defer done()
 		}
 		out, err := service.Execute(a, req)
 		if err != nil {
@@ -159,6 +167,12 @@ func (c Client) Call(ctx context.Context, r Request) (Response, error) {
 }
 
 func (c Client) once(ctx context.Context, body []byte) (Response, bool, error) {
+	return c.post(ctx, body, maxBody)
+}
+
+// post sends body once, reads a reply of at most limit bytes, and reports
+// whether a failure may be worth another try.
+func (c Client) post(ctx context.Context, body []byte, limit int64) (Response, bool, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(c.URL, "/")+"/v1/command", bytes.NewReader(body))
 	if err != nil {
 		return Response{}, false, err
@@ -186,7 +200,7 @@ func (c Client) once(ctx context.Context, body []byte) (Response, bool, error) {
 		return Response{}, resp.StatusCode >= 500, &Problem{Status: resp.StatusCode, Message: failure.Error, Reason: failure.Reason}
 	}
 	var out Response
-	if err = json.NewDecoder(io.LimitReader(resp.Body, maxBody)).Decode(&out); err != nil {
+	if err = json.NewDecoder(io.LimitReader(resp.Body, limit)).Decode(&out); err != nil {
 		return out, true, fmt.Errorf("read control response: %w", err)
 	}
 	return out, false, nil

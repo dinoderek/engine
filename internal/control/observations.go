@@ -115,7 +115,7 @@ func (s Service) keepObservations(a Actor, r Request) (Response, error) {
 // itself within observationWindow, named exactly as stored.
 func (s Service) observedRun(a Actor, up ObservationUpload) (StoredGateRun, string, error) {
 	var run StoredGateRun
-	var lanes []string
+	var lanes string
 	err := s.Store.Read(context.Background(), func(tx *Tx) error {
 		if a.Role != "worker" {
 			return problem(403, "%s requires an execution", OpObservationSubmit)
@@ -138,14 +138,22 @@ func (s Service) observedRun(a Actor, up ObservationUpload) (StoredGateRun, stri
 		if age := s.now().Sub(run.Stored); age < 0 || age > observationWindow {
 			return problem(410, "the gate run was not stored in the last %s", observationWindow)
 		}
-		if rows := tx.GateTotalsOf(repo.ID, []string{up.Run})[up.Run]; rows != nil {
-			for _, l := range rows.Lanes {
-				lanes = append(lanes, l.Name)
-			}
-		}
+		lanes = observedLanes(tx, repo.ID, up.Run)
 		return tx.Err()
 	})
-	return run, laneNames(lanes), err
+	return run, lanes, err
+}
+
+// observedLanes are the lanes of the stored run, for which its payload must
+// account (observationLanes).
+func observedLanes(tx *Tx, repo, run string) string {
+	var names []string
+	if rows := tx.GateTotalsOf(repo, []string{run})[run]; rows != nil {
+		for _, l := range rows.Lanes {
+			names = append(names, l.Name)
+		}
+	}
+	return laneNames(names)
 }
 
 // observationLanes are the lanes a payload accounts for: those it observed,
@@ -217,14 +225,14 @@ func (c Client) SubmitObservations(ctx context.Context, up ObservationUpload) (O
 // before it reads the body, what it is and how long it may be.
 const observationPrefix = `{"op":"` + OpObservationSubmit + `"`
 
-// uploads admits maxObservationUploads requests at a time.
-type uploads chan struct{}
+// places admits as many requests at a time as it has room for.
+type places chan struct{}
 
 // enter takes a place until leave is called, or refuses at once.
-func (u uploads) enter() (leave func(), err error) {
+func (p places) enter() (leave func(), err error) {
 	select {
-	case u <- struct{}{}:
-		return func() { <-u }, nil
+	case p <- struct{}{}:
+		return func() { <-p }, nil
 	default:
 		return nil, problem(http.StatusServiceUnavailable, "the server is busy with other observations")
 	}
@@ -233,12 +241,12 @@ func (u uploads) enter() (leave func(), err error) {
 // decode reads r's request, first taking a place for an upload: before its
 // body when it opens as one, else once its operation is known, when it is no
 // longer than any other request. leave gives the place back.
-func (u uploads) decode(w http.ResponseWriter, r *http.Request) (req Request, leave func(), err error) {
+func (p places) decode(w http.ResponseWriter, r *http.Request) (req Request, leave func(), err error) {
 	body, upload := opensUpload(r.Body)
 	r.Body = body
 	leave = func() {}
 	if upload {
-		if leave, err = u.enter(); err != nil {
+		if leave, err = p.enter(); err != nil {
 			return req, func() {}, err
 		}
 	}
@@ -246,7 +254,7 @@ func (u uploads) decode(w http.ResponseWriter, r *http.Request) (req Request, le
 	if err != nil || upload || req.Op != OpObservationSubmit {
 		return req, leave, err
 	}
-	if leave, err = u.enter(); err != nil {
+	if leave, err = p.enter(); err != nil {
 		leave = func() {}
 	}
 	return req, leave, err

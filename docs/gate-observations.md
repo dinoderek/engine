@@ -1,6 +1,6 @@
 # Gate observations
 
-> **Owns:** the optional marker by which a gate asks for its JUnit cases to be observed one by one, the keys and payload that result, how the payload reaches the server and how long it stays, the limits, and why a run has none. **Not here:** the gate record, `engine.toml` and the capture that carries the marker (`gate-records.md`).
+> **Owns:** the optional marker by which a gate asks for its JUnit cases to be observed one by one, the keys and payload that result, how the payload reaches the server, how long it stays and how it is exported, the limits, and why a run has none. **Not here:** the gate record, `engine.toml` and the capture that carries the marker (`gate-records.md`).
 
 A gate record folds equal test names into one row and drops the fastest rows
 to fit. Observations keep every `testcase` element of the run's JUnit XML
@@ -152,6 +152,7 @@ backups gain nothing.
   files a crash left staged. A link, a directory or a
   name the cache does not make is never followed, counted or deleted.
 
+The operator reads one run back with `engine timings` (`gate-reports.md`).
 A missing file means only that the observations are unavailable: never that
 no test ran or none failed. To stop, stop writing markers: what is kept ages
 out. A server older than the cache ignores the directory, which stays within
@@ -160,6 +161,26 @@ its bounds until a newer one sweeps it or the operator deletes it.
 The cache comes on top of what the server keeps of every run: test rows for
 90 days (`gate-records.md`) and the run archive for good. Neither grows with
 it.
+
+## The export
+
+`engine timings <repo> observations <run-id> --json` (`gate-reports.md`)
+prints a kept payload as rows that need no engine to read:
+
+```
+{"kind":"header","version":1,"repo":"r1","run":"…","task":"t11","attempt":"a12","host":"mac","commit":"…","dirty":false,"started":"2026-12-19T20:15:00Z","command":"test-impacted","lanes":[{"name":"backend","reports":2,"cases":1,"pass":1,"fail":0,"skip":0}],"limits":[{"lane":"lint","limit":"summary-only"}],"seconds":84.2,"result":"pass","stored":"…","expires":"…"}
+{"kind":"test","lane":"backend","group":"4b39…","case":"e267…","ordinal":1,"seconds":0.3,"result":"pass"}
+{"kind":"end","cases":1,"complete":true}
+```
+
+- Use an export only if the command exited 0, its last row is `end` with
+  `complete`, and its rows add up to `cases` and each lane's totals.
+- `complete` covers the files the header counts, not every test. A failed
+  run's export can be complete. `commit` is empty when unknown.
+- `gate-observations-get`, operator-only, takes the repository as `id` and
+  the run as `body`. It reads and checks the file with no transaction open,
+  two at once and the next a 503. Its reply alone may pass the client's
+  ordinary limit, and the dashboard does not forward it.
 
 ## When a run has none
 

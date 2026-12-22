@@ -41,6 +41,7 @@ func timingsRecord(run string, started time.Time, testSeconds float64, covered i
 // calls.
 type timingsWorld struct {
 	store   *control.Store
+	svc     control.Service
 	server  *httptest.Server
 	token   string
 	getenv  func(string) string
@@ -57,7 +58,8 @@ func newTimingsWorld(t *testing.T) *timingsWorld {
 	t.Cleanup(func() { _ = store.Close() })
 	token := control.Secret()
 	now := timingsStart.Add(24 * time.Hour)
-	svc := control.Service{Store: store, Now: func() time.Time { return now }}
+	svc := control.Service{Store: store, Now: func() time.Time { return now },
+		FreeSpace: func(string) (uint64, error) { return 100 << 30, nil }}
 	server := httptest.NewServer(control.Handler(svc, token, t.Logf))
 	t.Cleanup(server.Close)
 	operator := control.Actor{Name: "operator", Role: "operator"}
@@ -93,7 +95,7 @@ func newTimingsWorld(t *testing.T) *timingsWorld {
 	if err = os.WriteFile(tokenFile, []byte(token), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	w := &timingsWorld{store: store, server: server, token: token, ghReply: `{"defaultBranchRef":{"name":"trunk"}}`}
+	w := &timingsWorld{store: store, svc: svc, server: server, token: token, ghReply: `{"defaultBranchRef":{"name":"trunk"}}`}
 	w.getenv = func(k string) string {
 		return map[string]string{"ENGINE_SERVER_URL": server.URL, "ENGINE_SERVER_TOKEN_FILE": tokenFile}[k]
 	}
@@ -250,10 +252,12 @@ func TestTimingsCommandLineErrors(t *testing.T) {
 		t.Errorf("an unreachable server: exit %d, %q", code, errOut)
 	}
 	var help, top bytes.Buffer
-	if Run([]string{"timings", "--help"}, Env{Out: &help}) != 0 || !strings.Contains(help.String(), "trend <key>  one measurement in each run") {
+	if Run([]string{"timings", "--help"}, Env{Out: &help}) != 0 || !strings.Contains(help.String(), "trend <key>  one measurement in each run") ||
+		!strings.Contains(help.String(), "engine timings <repo> observations <run-id> --json\n") {
 		t.Errorf("help:\n%s", help.String())
 	}
-	if Run([]string{"help"}, Env{Out: &top}) != 0 || !strings.Contains(top.String(), "timings <repo> [runs|slow|trend <key>|stragglers|coverage|adoption]") {
+	if Run([]string{"help"}, Env{Out: &top}) != 0 || !strings.Contains(top.String(), "timings <repo> [runs|slow|trend <key>|stragglers|coverage|adoption]") ||
+		!strings.Contains(top.String(), "timings <repo> observations <run-id> --json\n") {
 		t.Errorf("the usage lacks engine timings:\n%s", top.String())
 	}
 }

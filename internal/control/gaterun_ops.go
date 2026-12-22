@@ -122,6 +122,17 @@ func submitter(tx *Tx, a Actor, slug string) (Item, gateOrigin, error) {
 	return Item{}, in, problem(403, "gate-submit requires the operator or an execution")
 }
 
+// repoNamed is the registered repository with ref as its ID or slug.
+func repoNamed(tx *Tx, ref string) (Item, error) {
+	repo, ok := tx.Item(ref)
+	if !ok || repo.Kind != "repo" {
+		if repo, ok = tx.RepoBySlug(ref); !ok {
+			return Item{}, problem(404, "no repository %s is registered", ref)
+		}
+	}
+	return repo, nil
+}
+
 // readGateRuns is gate-runs, the operator's read of a repository's stored
 // runs, newest first, each judged, with its lane rows and total coverage
 // rows. The
@@ -130,11 +141,9 @@ func (s Service) readGateRuns(tx *Tx, a Actor, r Request) (Response, error) {
 	if err := operator(a); err != nil {
 		return Response{}, err
 	}
-	repo, ok := tx.Item(r.ID)
-	if !ok || repo.Kind != "repo" {
-		if repo, ok = tx.RepoBySlug(r.ID); !ok {
-			return Response{}, problem(404, "no repository %s is registered", r.ID)
-		}
+	repo, err := repoNamed(tx, r.ID)
+	if err != nil {
+		return Response{}, err
 	}
 	runs := tx.GateRunsOf(repo.ID, cmp.Or(r.Limit, GateRunsLimit))
 	tx.addOverlaps(runs)

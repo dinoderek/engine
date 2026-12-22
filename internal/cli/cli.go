@@ -59,8 +59,10 @@ commands:
                             a repository's stored gate runs, newest first, with
                             each lane's level, arrival and measurements
   timings <repo> [runs|slow|trend <key>|stragglers|coverage|adoption]
+  timings <repo> observations <run-id> --json
   timings --adoption        a repository's gate timing, coverage and adoption
-                            reports, or every repository's adoption
+                            reports, one run's observed test cases, or every
+                            repository's adoption
                             (engine timings --help)
   version                   print the engine version
   hook <entry> --harness <name> [args]

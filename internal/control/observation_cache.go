@@ -134,17 +134,29 @@ type holding struct {
 // directory or any other name is not the cache's: it is neither counted nor
 // touched.
 func scan(root *os.Root) (holding, error) {
-	var h holding
+	runs, staged, whole, err := list(root)
+	h := holding{runs: runs, whole: whole}
+	for _, f := range staged {
+		if root.Remove(f.name) != nil {
+			h.stuck += f.bytes
+			h.stuckFiles++
+		}
+	}
+	return h, err
+}
+
+// list is what the directory holds, changing nothing: the kept runs, oldest
+// first, the staged files, and whether every entry was looked at.
+func list(root *os.Root) (runs, staged []cachedRun, whole bool, err error) {
 	dir, err := root.Open(".")
 	if err != nil {
-		return h, err
+		return nil, nil, false, err
 	}
 	defer func() { _ = dir.Close() }()
 	names, err := dir.Readdirnames(observationScan + 1)
 	if err != nil && !errors.Is(err, io.EOF) {
-		return h, err
+		return nil, nil, false, err
 	}
-	h.whole = len(names) <= observationScan
 	for _, name := range names {
 		kept := cachedName.FindStringSubmatch(name)
 		if kept == nil && !stagedName.MatchString(name) {
@@ -156,17 +168,14 @@ func scan(root *os.Root) (holding, error) {
 		}
 		bytes := observationCharge(info.Size(), info.Sys().(*syscall.Stat_t).Blocks)
 		if kept == nil {
-			if root.Remove(name) != nil {
-				h.stuck += bytes
-				h.stuckFiles++
-			}
+			staged = append(staged, cachedRun{name: name, bytes: bytes})
 			continue
 		}
 		at, _ := strconv.ParseInt(kept[1], 10, 64) // 19 digits; one too large is far in the future
-		h.runs = append(h.runs, cachedRun{name: name, repo: kept[2], stored: time.Unix(0, at), bytes: bytes})
+		runs = append(runs, cachedRun{name: name, repo: kept[2], stored: time.Unix(0, at), bytes: bytes})
 	}
-	slices.SortFunc(h.runs, func(a, b cachedRun) int { return cmp.Compare(a.name, b.name) })
-	return h, nil
+	slices.SortFunc(runs, func(a, b cachedRun) int { return cmp.Compare(a.name, b.name) })
+	return runs, staged, len(names) <= observationScan, nil
 }
 
 // expire deletes the runs past their retention at now, and any dated so far

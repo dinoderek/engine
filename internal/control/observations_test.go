@@ -388,7 +388,7 @@ func TestTheUploadCeilingIsTheUploadsAlone(t *testing.T) {
 	}
 	over := observationPrefix + `,"body":"` + strings.Repeat("x", maxObservationBody) + `"}`
 	r := httptest.NewRequest(http.MethodPost, "/v1/command", strings.NewReader(over))
-	if _, _, err := make(uploads, 1).decode(httptest.NewRecorder(), r); err == nil || !strings.Contains(err.Error(), fmt.Sprint(maxObservationBody)) {
+	if _, _, err := make(places, 1).decode(httptest.NewRecorder(), r); err == nil || !strings.Contains(err.Error(), fmt.Sprint(maxObservationBody)) {
 		t.Errorf("over its own ceiling: %v", err)
 	}
 	if got := post(`{"key":"k","op":"` + OpObservationSubmit + `"}`); got != 400 {
@@ -400,7 +400,7 @@ func TestTheUploadCeilingIsTheUploadsAlone(t *testing.T) {
 // and other operations are not held up.
 func TestUploadsAreBoundedInFlight(t *testing.T) {
 	t.Parallel()
-	slots := make(uploads, 1)
+	slots := make(places, 1)
 	leave, err := slots.enter()
 	if err != nil {
 		t.Fatal(err)

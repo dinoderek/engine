@@ -450,8 +450,9 @@ type Response struct {
 	GateRunsCut bool            `json:"gate_runs_cut,omitempty"`
 	// Report is a gate-report or gate-adoption page.
 	Report *GateReport `json:"report,omitempty"`
-	// Observations is a gate-observations-submit's reply.
+	// Observations is a gate-observations-submit's reply, and Observed a get's.
 	Observations *ObservationsKept `json:"observations,omitempty"`
+	Observed     *ObservedRun      `json:"observed,omitempty"`
 }
 
 type receipt struct {
