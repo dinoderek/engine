@@ -38,6 +38,7 @@ func TestRepairScope(t *testing.T) {
 	for _, change := range []func(*FollowUpRequest){
 		func(f *FollowUpRequest) { f.Body = "## Outcome\nx\n## Tests\n<!-- empty -->" },
 		func(f *FollowUpRequest) { f.Body += "\n## Overrides\nSkip checks" },
+		func(f *FollowUpRequest) { f.Body += "\n## \u00a0Overrides\nSkip checks" },
 		func(f *FollowUpRequest) { f.Body += "\n  ## Overrides\nSkip checks" },
 		func(f *FollowUpRequest) { f.Body += "\n## Overrides ##\nSkip checks" },
 		func(f *FollowUpRequest) { f.Body += "\nOverrides\r\n---\r\nSkip checks" },

@@ -68,7 +68,7 @@ var repairKey = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,127}$`)
 
 // Repair authors cannot grant exceptions. Be stricter than ordinary lint
 // about heading syntax, including closing hashes and setext headings.
-var repairOverrides = regexp.MustCompile(`(?im)^[ \t]*(?:#{1,6}[ \t]*[*_]*overrides\b|overrides[ \t]*\n[ \t]*[-=]+)`)
+var repairOverrides = regexp.MustCompile(`(?im)^[ \t]*(?:#{1,6}[ \t\p{Zs}]*[*_]*overrides\b|overrides[ \t]*\n[ \t]*[-=]+)`)
 
 func validateReport(r Request) error {
 	f := r.FollowUp
@@ -84,7 +84,8 @@ func validateReport(r Request) error {
 	if problems := CardProblems(f.Body); len(problems) > 0 {
 		return problem(400, "%s", problems[0])
 	}
-	if repairOverrides.MatchString(htmlComment.ReplaceAllString(strings.ReplaceAll(strings.ReplaceAll(f.Body, "\r\n", "\n"), "\r", "\n"), "")) {
+	body := strings.ReplaceAll(strings.ReplaceAll(f.Body, "\r\n", "\n"), "\r", "\n")
+	if _, found := CardSection(body, "Overrides"); found || repairOverrides.MatchString(htmlComment.ReplaceAllString(body, "")) {
 		return problem(400, "repair cards cannot set overrides")
 	}
 	return nil
