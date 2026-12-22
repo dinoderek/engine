@@ -371,26 +371,58 @@ func (c *observationCache) read(run cachedRun) ([]byte, error) {
 	return readCached(root, run.name)
 }
 
+// cacheDir is what readCached asks of the cache's directory, an os.Root.
+type cacheDir interface {
+	Lstat(name string) (fs.FileInfo, error)
+	Open(name string) (*os.File, error)
+}
+
+// cacheLooks bounds how often a read looks again at a name whose file was
+// evicted, and perhaps added again, between two steps of a look.
+const cacheLooks = 10
+
 // readCached reads a kept file only if it is the cache's own: regular, with
-// one name, and closed to other users.
-func readCached(root *os.Root, name string) ([]byte, error) {
-	info, err := root.Lstat(name)
+// one name, and closed to other users. A name whose file changes on every
+// look has none that stays, so it reads as missing.
+func readCached(dir cacheDir, name string) ([]byte, error) {
+	for range cacheLooks {
+		data, settled, err := lookCached(dir, name)
+		if settled || err != nil {
+			return data, err
+		}
+	}
+	return nil, fs.ErrNotExist
+}
+
+// lookCached is one look at name's file. It is not settled when the file
+// was evicted during the look: another may have the name now, and is checked
+// afresh.
+func lookCached(dir cacheDir, name string) (data []byte, settled bool, err error) {
+	info, err := dir.Lstat(name)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	st := info.Sys().(*syscall.Stat_t)
-	if !info.Mode().IsRegular() || info.Mode().Perm()&0o077 != 0 || st.Nlink != 1 || int(st.Uid) != os.Geteuid() || info.Size() > gate.MaxObservationCompressed {
-		return nil, errObservationUnsafe
+	if !info.Mode().IsRegular() || info.Mode().Perm()&0o077 != 0 || st.Nlink > 1 || int(st.Uid) != os.Geteuid() || info.Size() > gate.MaxObservationCompressed {
+		return nil, false, errObservationUnsafe
 	}
-	f, err := root.Open(name)
+	if st.Nlink == 0 {
+		return nil, false, nil
+	}
+	f, err := dir.Open(name)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	defer func() { _ = f.Close() }()
-	if opened, err := f.Stat(); err != nil || !os.SameFile(info, opened) {
-		return nil, errObservationUnsafe
+	opened, err := f.Stat()
+	if err != nil {
+		return nil, false, err
 	}
-	return io.ReadAll(io.LimitReader(f, info.Size()+1))
+	if !os.SameFile(info, opened) {
+		return nil, false, nil
+	}
+	data, err = io.ReadAll(io.LimitReader(f, opened.Size()+1))
+	return data, true, err
 }
 
 // diskSpace is the space dir's volume has left for this user.
