@@ -1,6 +1,6 @@
 # Gate observations
 
-> **Owns:** the optional marker by which a gate asks for its JUnit cases to be observed one by one, the keys and payload that result, their limits, and why a run has none. **Not here:** the gate record, `engine.toml` and the capture that carries the marker (`gate-records.md`).
+> **Owns:** the optional marker by which a gate asks for its JUnit cases to be observed one by one, the keys and payload that result, how the payload reaches the server and how long it stays, the limits, and why a run has none. **Not here:** the gate record, `engine.toml` and the capture that carries the marker (`gate-records.md`).
 
 A gate record folds equal test names into one row and drops the fastest rows
 to fit. Observations keep every `testcase` element of the run's JUnit XML
@@ -8,7 +8,7 @@ reports, without its text. They are read in the record's own pass over the
 reports, before it folds anything, and never change the record.
 
 `engine gate record --capture` builds the payload in memory once the capture
-is verified. Nothing sends or stores it yet.
+is verified, and sends it after the server has taken the run's record.
 
 ## The marker
 
@@ -93,13 +93,82 @@ A run has all its observations or none: at most 150,000 cases, 32 MiB
 expanded and 8 MiB compressed, each label at most 64 KiB and suites nested
 at most 64 deep. A run with no case has none, rather than an empty payload.
 
+## Sending
+
+`gate-observations-submit` attaches the payload to a stored run. Its
+`observations` field names the run's `repo`, `run`, `attempt`, `host` and
+`started`, and holds the `payload` in base64. The request carries nothing
+else but a key, which it does not need: the payload identifies itself.
+
+- **One try,** of at most two seconds, on the record's own connection and
+  credential, once the server has answered the record's submit. Nothing is
+  kept to send again, on the host or in the run's archive: a record that
+  goes to `gate-unsent` loses its observations. Repeating the same capture
+  while it is still fresh sends both again. The server may still keep an
+  upload its sender gave up on.
+- **Who.** Only the active execution whose `gate-submit` stored the run,
+  within ten minutes of that, naming every field as stored. The operator's,
+  another attempt's, an archived and a summary-built run are refused.
+- **What.** The payload must decode, be of that run, and account for each of
+  its lanes. It is checked with no database transaction open, and the claim
+  is checked again just before the file is published.
+- **Again.** The same bytes get the same reply. Other bytes for the run are a
+  409.
+- **In flight.** A request over the ordinary body limit must open with its
+  `op`, so the server knows it before reading on. It reads and checks two
+  uploads at once and refuses the next with a 503.
+
+Nothing here changes the run's record, printed line, exit code, drift or
+status. A server without the operation refuses it, which costs the same as
+any other refusal.
+
+## The server's cache
+
+`observations/`, beside the database, holds one file per run: the payload as
+sent, owner-only, under a name made of the time the run was stored, its
+repository and a hash of both IDs. The directory is the only index, so a
+restart changes nothing, and the database, its receipts, the archive and
+backups gain nothing.
+
+| Bound | Value |
+| --- | --- |
+| Kept from the time the run was stored | 14 days; sending again never extends it |
+| All repositories, one repository | 1 GiB, 512 MiB |
+| Files | 2,048 |
+| Free space left on the volume | 5 GiB |
+
+- **Charge.** A file counts for its allocated size, at least its size rounded
+  up to 4 KiB, plus 4 KiB for its metadata. The file being added counts
+  before anything is written.
+- **Eviction** takes whole runs, oldest first: a repository over its share
+  loses its own, and only the total or the file count takes any
+  repository's. Under load a run may go long before 14 days. A run evicted
+  within its ten minutes may be sent again.
+- **Free space** is read before evicting for a new file and again before
+  publishing it. Low or unknown, the new file is refused. Runs already
+  evicted for a file that a later step refuses stay evicted.
+- **Sweeps** run when the server starts, hourly, and at each admission. They
+  delete expired runs, runs dated over ten minutes ahead of the clock, and
+  files a crash left staged. A link, a directory or a
+  name the cache does not make is never followed, counted or deleted.
+
+A missing file means only that the observations are unavailable: never that
+no test ran or none failed. To stop, stop writing markers: what is kept ages
+out. A server older than the cache ignores the directory, which stays within
+its bounds until a newer one sweeps it or the operator deletes it.
+
+The cache comes on top of what the server keeps of every run: test rows for
+90 days (`gate-records.md`) and the run archive for good. Neither grows with
+it.
+
 ## When a run has none
 
 A marked capture whose marker or files break a rule above, or whose
 `engine.toml` has problems, records its run as usual and adds `no test
 observations: <reason>` to the warning line. Reasons are fixed texts that
 quote no input: `internal/gatewrite/observe.go` and
-`internal/gate/observation.go`.
+`internal/gate/observation.go`. Observations that were built but not kept add
+`test observations dropped: <reason>` instead.
 
 ## The fixture
 

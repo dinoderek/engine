@@ -21,6 +21,10 @@ import (
 const (
 	SubmitLimit = 5 * time.Second
 	MaxResend   = 20
+	// ObservationLimit bounds the one try at sending a run's observations,
+	// and maxDropped the bytes of a refusal the warning line quotes.
+	ObservationLimit = 2 * time.Second
+	maxDropped       = 160
 )
 
 // Fates of a submitted record: the server took it; it did not, and the
@@ -80,22 +84,26 @@ func record(env Env, id *string) int {
 	return 0
 }
 
-func (r *recorder) send(run string, data []byte, stopped bool) {
+// send submits the record of run, or keeps it unsent when stopped, and
+// reports whether the server took it.
+func (r *recorder) send(run string, data []byte, stopped bool) bool {
 	if stopped {
 		r.keep(run, data, errors.New("the server did not take the runs before it"))
-		return
+		return false
 	}
 	resp, err := r.submit(data)
 	switch r.fate(err) {
 	case sent:
 		r.clearRepeat()
 		fmt.Fprintln(r.env.Out, r.line(run, resp.Gate))
+		return true
 	case keep:
 		r.keep(run, data, err)
 	default:
 		r.clearRepeat()
 		r.warn("the server refused run %s for good, so it is dropped: %v", run, err)
 	}
+	return false
 }
 
 // open finds the server and the unsent records, and deletes those kept too

@@ -26,6 +26,7 @@ const (
 
 // Handler exposes one versioned command endpoint. Storage errors stay server-side.
 func Handler(service Service, operatorToken string, logf func(string, ...any)) http.Handler {
+	slots := make(uploads, maxObservationUploads)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "no-store")
@@ -44,7 +45,8 @@ func Handler(service Service, operatorToken string, logf func(string, ...any)) h
 			httpFailure(w, err, logf)
 			return
 		}
-		req, err := decodeRequest(w, r)
+		req, leave, err := slots.decode(w, r)
+		defer leave()
 		if err != nil {
 			httpFailure(w, err, logf)
 			return
@@ -61,10 +63,15 @@ func Handler(service Service, operatorToken string, logf func(string, ...any)) h
 }
 
 // decodeRequest reads one JSON request of at most maxBody bytes, or
-// maxGateBody for a gate-submit; a longer one is a 413.
-func decodeRequest(w http.ResponseWriter, r *http.Request) (Request, error) {
+// maxGateBody for a gate-submit and maxObservationBody for an upload that
+// opens as one; a longer one is a 413.
+func decodeRequest(w http.ResponseWriter, r *http.Request, upload bool) (Request, error) {
 	var req Request
-	body := &counting{r: http.MaxBytesReader(w, r.Body, maxGateBody)}
+	limit := int64(maxGateBody)
+	if upload {
+		limit = maxObservationBody
+	}
+	body := &counting{r: http.MaxBytesReader(w, r.Body, limit)}
 	dec := json.NewDecoder(body)
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&req); err != nil {
@@ -76,7 +83,7 @@ func decodeRequest(w http.ResponseWriter, r *http.Request) (Request, error) {
 		}
 		return req, problem(400, "one JSON request is required")
 	}
-	if body.n > maxBody && req.Op != "gate-submit" {
+	if body.n > maxBody && req.Op != "gate-submit" && (!upload || req.Op != OpObservationSubmit) {
 		return req, problem(413, "a request is at most %d bytes", maxBody)
 	}
 	return req, nil

@@ -40,9 +40,13 @@ type recordRig struct {
 	env              Env
 	vars             map[string]string
 
-	mu      sync.Mutex
-	reply   func(w http.ResponseWriter, r *http.Request)
-	bodies  []string
+	mu     sync.Mutex
+	reply  func(w http.ResponseWriter, r *http.Request)
+	bodies []string
+	// uploads are the observations sent, answered by attach, or kept when
+	// it is nil. Neither shows in bodies or authors.
+	uploads []control.ObservationUpload
+	attach  func(w http.ResponseWriter, r *http.Request)
 	authors []string
 }
 
@@ -123,6 +127,18 @@ func (g *recordRig) serve(w http.ResponseWriter, r *http.Request) {
 	var req control.Request
 	_ = json.Unmarshal(data, &req)
 	g.mu.Lock()
+	if up := req.Observations; up != nil {
+		g.uploads = append(g.uploads, *up)
+		attach := g.attach
+		g.mu.Unlock()
+		if attach == nil {
+			attach = func(w http.ResponseWriter, _ *http.Request) {
+				_ = json.NewEncoder(w).Encode(control.Response{Observations: &control.ObservationsKept{Run: up.Run}})
+			}
+		}
+		attach(w, r)
+		return
+	}
 	g.bodies = append(g.bodies, req.Body)
 	g.authors = append(g.authors, r.Header.Get("Authorization"))
 	reply := g.reply

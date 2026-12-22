@@ -127,7 +127,7 @@ Before retries, capture checks worktree and session, requires a matching
 summary within two minutes of run end and freezes the record, checking
 report times and input identities. Samples over five seconds late are
 omitted. Missing or changed evidence warns without sending. If you change
-how a capture observes single JUnit cases, load `gate-observations.md`.
+how a capture observes single JUnit cases, or sends or stores them, load `gate-observations.md`.
 
 ## engine gate record
 
