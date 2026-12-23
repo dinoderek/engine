@@ -140,6 +140,12 @@ func TestDaemonInstanceIdentifiesOnlyItsOwnProcess(t *testing.T) {
 	if again := read(); again != got {
 		t.Fatalf("the updater or a daemon without remote control changed the instance: %q, want %q", again, got)
 	}
+	operators := filepath.Join(t.TempDir(), ".codex", "packages", "release", "bin", "codex")
+	startProcess(t, operators, "app-server --remote-control")
+	awaitPs(t, operators+" app-server --remote-control")
+	if again := read(); again != got {
+		t.Fatalf("another home's daemon changed the instance: %q, want %q", again, got)
+	}
 	second := filepath.Join(home, "packages", "second", "bin", "codex")
 	startProcess(t, second, "app-server --remote-control")
 	// Wait for the second process to appear before checking ambiguous identity.
