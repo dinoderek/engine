@@ -273,6 +273,11 @@ func TestWhenAnApprovalEnds(t *testing.T) {
 			setState(t, *s, a, task, "running")
 			setState(t, *s, a, task, "in-review")
 		}, false},
+		"set running from a question's hold": {func(t *testing.T, s *Service, task string, a Actor) {
+			q := call(t, *s, a, Request{Op: "ask", ID: task, Body: "Rework it?"}).Updates[0]
+			call(t, *s, op, Request{Op: "resolve", ReplyTo: q.ID, Body: "Yes"})
+			setState(t, *s, a, task, "running")
+		}, false},
 		"stopped": {func(t *testing.T, s *Service, task string, a Actor) {
 			stop(t, *s, task, a)
 		}, false},
@@ -298,7 +303,7 @@ func TestWhenAnApprovalEnds(t *testing.T) {
 }
 
 // An approval given while the task still runs, before it requests its
-// merge, stands once it does.
+// merge, stands once it does, through a question asked meanwhile.
 func TestAnApprovalBeforeTheReviewStateStands(t *testing.T) {
 	t.Parallel()
 	s := service(t)
@@ -306,6 +311,8 @@ func TestAnApprovalBeforeTheReviewStateStands(t *testing.T) {
 	setState(t, s, worker, task.ID, "running")
 	call(t, s, op, approval(task.ID))
 	call(t, s, worker, Request{Op: "say", ID: task.ID, Body: "Still running."})
+	q := call(t, s, worker, Request{Op: "ask", ID: task.ID, Body: "Which name?"}).Updates[0]
+	call(t, s, op, Request{Op: "resolve", ReplyTo: q.ID, Body: "That one"})
 	setState(t, s, worker, task.ID, "in-review")
 	if standing(t, s, task.ID) == 0 {
 		t.Error("the approval ended as the task reached in-review")
