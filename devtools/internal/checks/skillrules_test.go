@@ -58,11 +58,14 @@ var skillRules = []skillRule{
 	// A gate failure the task did not cause: proved, handled, and asked about
 	// only where the fix would cross another hard stop.
 	{buildSkill, "For a failure you did not cause, on the default branch too, load `references/foreign-failures.md` and handle it without asking."},
-	{hardStops, "A gate failure you did not cause is not a stop, on the default branch either: handle it by `foreign-failures.md`."},
+	{hardStops, "Handle a gate failure you did not cause by `foreign-failures.md`, which says when it is a stop."},
 	{foreignRef, "Never merge on a red gate, and never loosen a gate or skip or weaken a test to get past one."},
-	{foreignRef, "Without that proof the failure is yours: fix it."},
-	{foreignRef, "Rerun the failed gate once. If it is green, request a repair that does not block, and carry on."},
-	{foreignRef, "a repair for the same failure was delivered or failed, and it is back."},
+	{foreignRef, "Without proof the failure is yours: fix it."},
+	{foreignRef, "If the failure comes after approval, get the proof reviewed alone before you merge or integrate."},
+	{foreignRef, "Rerun the failed gate once in the whole task. Green: request a repair, do not wait, and carry on. The same failure again is yours unless you now reproduce it without your change."},
+	{foreignRef, "the fix would weaken an assertion or loosen a gate;"},
+	{foreignRef, "it would change product behaviour or a contract, or touch security or data;"},
+	{foreignRef, "its repair has `failed`, or your base already holds a fix and it is back;"},
 	{reviewRef, "A failure called foreign is proved (`foreign-failures.md`)."},
 	// The review records steps: the reviewer submits its round, and the
 	// executor disposes of it and attests, in task and plan delivery.

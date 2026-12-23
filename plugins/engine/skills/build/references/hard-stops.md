@@ -13,8 +13,8 @@ you decide (`SKILL.md`, "Decisions").
 4. **Contract:** a change the design doesn't cover to a public API, schema,
    protocol or CLI surface that others use.
 5. **Gates:** loosening a gate (a threshold, suppression or baseline entry).
-   A gate failure you did not cause is not a stop, on the default branch
-   either: handle it by `foreign-failures.md`.
+   Handle a gate failure you did not cause by `foreign-failures.md`, which
+   says when it is a stop.
 6. **Outward or costly:** deploying, touching hosted environments, store
    releases, paid services, or sending messages.
 7. **Drift:** the default branch has moved in a way invalidating the card.

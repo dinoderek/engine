@@ -6,36 +6,47 @@ skip or weaken a test to get past one.
 
 ## Prove it
 
-Look for an answer first: a fix on the default branch, which you merge in, or
-an open repair for the same failure.
+First look for a fix on the default branch. If there is one, take it (below).
 
 Then run the failing test or lane without your change, in a scratch checkout
-of your base (`git worktree add --detach <scratch> <base>`, removed
-afterwards). If it passes there, show from its output and your diff that your
-change cannot reach it. Without that proof the failure is yours: fix it.
+(`git worktree add --detach <scratch> <commit>`, removed afterwards) of your
+base. In plan delivery also run it on the default branch, which can differ
+from the plan tip. A failure that does not happen there is foreign only if
+its output and your diff show that your change cannot reach it. Passing on a
+rerun, or alone, proves nothing. Without proof the failure is yours: fix it.
 
-Put the commit, command, output and your choice below in the PR body. The
-reviewer checks them.
+Give the reviewer the commit, command, output and your choice below, and put
+them in the PR body, or in `engine tell` and `--evidence` where the task has
+no PR. If the failure comes after approval, get the proof reviewed alone
+before you merge or integrate.
 
 ## Act
 
 | The failure | Do |
 | --- | --- |
 | Has a small fix in test code only | Fix it in your PR, in its own commit. In plan delivery, name it in the message of your one commit. |
-| Needs a larger fix, or product code | Request a blocking repair, end your turn, and carry on from the repaired base when you are resumed. |
-| Does not happen again without your change | Rerun the failed gate once. If it is green, request a repair that does not block, and carry on. If the same failure returns, it needs a fix: use a row above. |
-| Is a host problem | Fix it and rerun, touching only processes and files you own. Otherwise it is the **Environment** hard stop. |
+| Needs a larger fix, or product code | Request a repair and wait for it. |
+| Is only on the plan tip | Fix it in your candidate, whatever its size: a repair starts from the default branch, which does not have it. |
+| Is foreign but does not happen without your change | Rerun the failed gate once in the whole task. Green: request a repair, do not wait, and carry on. The same failure again is yours unless you now reproduce it without your change. |
+| Is a host problem | Name the fault, fix it and rerun, touching only processes and files you own. If you cannot name it, treat it as the row above. If you cannot fix it, it is the **Environment** hard stop. |
 
-An engine server task requests a repair with `engine follow-up`, giving the
-proof and a fingerprint naming the test. Where it is refused because repairs
-are off or you are a repair yourself, ask instead of blocking, and report a
-flake with `engine tell <task> --operator`. Outside the server, make the
-repair a separate PR.
+**Take a fix** by merging the default branch. In plan delivery use the delivery
+workflow's "Blocking sync".
+
+**Request a repair** in an engine server task with `engine follow-up`, without
+`--blocking`. Its card holds the proof. Its fingerprint names the test in at
+most 128 letters, digits or `._:/-`, so other tasks reuse the same repair. Read
+the repair it returns with `engine task show`. To wait, unless that repair has
+`failed`, run `engine task wait <task> --after <repair> --version <n>` and end
+your turn. Outside the server, make the repair a separate PR.
 
 ## Still ask
 
-Ask under the closest class in `hard-stops.md` when:
+Ask under the closest class in `hard-stops.md`, else **Gates**, when:
 
 - the fix would weaken an assertion or loosen a gate;
 - it would change product behaviour or a contract, or touch security or data;
-- a repair for the same failure was delivered or failed, and it is back.
+- its repair has `failed`, or your base already holds a fix and it is back;
+- you must wait for a repair and `engine follow-up` is refused, because
+  repairs are off or you are one. For a flake, report it with `engine tell
+  <task> --operator` instead and carry on.
