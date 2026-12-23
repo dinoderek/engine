@@ -265,10 +265,19 @@ func answerHead(now time.Time, q QueueItem, to control.QueueEntry, r hostops.Mer
 	if to.Overdue != "" {
 		to.Overdue, to.Reason = "", ""
 	}
+	if r.Code != "" {
+		to.PendingRule, to.PendingApproval = 0, 0
+	}
 	healthy := func() []Action { return []Action{step(q, control.QueueStep{To: &to})} }
 	switch r.Code {
 	case hostops.CodeMerged, hostops.CodeMergedElsewhere:
 		return []Action{merged(q, r)}
+	case hostops.CodeStillOpen:
+		// This was a readback, not another merge attempt. A persistent
+		// failure in the merge itself must still reach the retry limit.
+		to.Failures = q.Failures
+		to.CheckedAt = time.Time{}
+		return healthy()
 	case hostops.CodePendingChecks, "":
 		// An empty code is a reply the queue cannot read: it waits no longer
 		// than pending checks do.

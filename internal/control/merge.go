@@ -84,6 +84,9 @@ func (s Service) mergeRequest(tx *Tx, a Actor, r Request) (Response, error) {
 	if !queued || e.Phase == QueueRefresh {
 		e = QueueEntry{Task: item.ID, Repo: item.Repo, Seq: u.ID, Phase: QueueWaiting}
 	}
+	if e.PR != m.PR || e.Head != m.Head {
+		e.PendingRule, e.PendingApproval = 0, 0
+	}
 	e.Request, e.PR, e.Head, e.CheckedAt, e.WaitSince, e.Reason, e.Overdue = u.ID, m.PR, m.Head, time.Time{}, time.Time{}, "", ""
 	tx.PutQueueEntry(e)
 	return Response{Updates: []Update{u}, Queue: []QueueEntry{e}}, nil
@@ -172,6 +175,8 @@ func withdraw(tx *Tx, a Actor, item Item, why string, now time.Time) {
 // question that arrived since the pass read it wins.
 type QueueStep struct {
 	From QueueEntry
+	// RepoVersion guards a policy-dependent host call reservation.
+	RepoVersion int
 	// To replaces the entry; nil ends it.
 	To *QueueEntry
 	// Kind and Text, when Kind is set, are the update on the task that
@@ -191,7 +196,7 @@ func (s Service) QueueStep(q QueueStep) (bool, error) {
 	applied := false
 	err := s.write(func(tx *Tx) error {
 		cur, ok := tx.QueueEntry(q.From.Task)
-		if !ok || fingerprint(cur) != fingerprint(q.From) {
+		if !ok || fingerprint(cur) != fingerprint(q.From) || q.RepoVersion != 0 && tx.item(cur.Repo).Version != q.RepoVersion {
 			return nil
 		}
 		applied = true

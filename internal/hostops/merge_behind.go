@@ -14,6 +14,8 @@ import (
 type MergeBehind struct {
 	Approval int        `json:"approval,omitempty"`
 	Rule     *MergeRule `json:"rule,omitempty"`
+	// Readback only reconstructs an earlier result. It never permits a merge.
+	Readback *LandedBehind `json:"readback,omitempty"`
 }
 
 // LandedBehind is how a PR merged while its head was behind: the base commit
@@ -34,6 +36,10 @@ func checkBehind(r MergeRequest) error {
 		return nil
 	case r.Plan != nil:
 		return refuse("a plan's final PR never merges while behind its base")
+	case r.Behind.Readback != nil:
+		if r.Behind.Approval != 0 || r.Behind.Rule != nil {
+			return refuse("readback cannot grant permission")
+		}
 	case r.Behind.Rule != nil:
 		rule := r.Behind.Rule
 		if r.Behind.Approval != 0 || rule.Version < 1 || len(rule.Paths) == 0 || len(rule.Checks) == 0 {
@@ -84,6 +90,9 @@ func judgeBehind(d Deps, r MergeRequest, p prState) (*LandedBehind, Merged, erro
 }
 
 func (m MergeBehind) record() LandedBehind {
+	if m.Readback != nil {
+		return *m.Readback
+	}
 	if m.Rule != nil {
 		return LandedBehind{Rule: m.Rule.Version}
 	}

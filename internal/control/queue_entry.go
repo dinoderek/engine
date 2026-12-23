@@ -43,6 +43,9 @@ type QueueEntry struct {
 	// instead of refusing it: a merge incident's cause, with Reason saying
 	// why. A new request, or an answer within every bound, clears it.
 	Overdue string `json:"overdue,omitempty"`
+	// A call with no known outcome keeps its permission for readback only.
+	PendingRule     int `json:"pending_rule,omitempty"`
+	PendingApproval int `json:"pending_approval,omitempty"`
 	// Approval is, in a merge queue read, the update of the operator's
 	// standing approval to merge Head while behind. It is never stored.
 	Approval int `json:"approval,omitempty"`

@@ -59,8 +59,8 @@ func ControlMerge(client Client, r hostops.MergeRequest) (hostops.Merged, error)
 		args := []string{"--repo", r.Repo, "--pr", strconv.Itoa(r.PR), "--head", r.Head, "--method", r.Method}
 		if r.Behind != nil {
 			arg := strconv.Itoa(r.Behind.Approval)
-			if r.Behind.Rule != nil {
-				data, err := json.Marshal(r.Behind.Rule)
+			if r.Behind.Rule != nil || r.Behind.Readback != nil {
+				data, err := json.Marshal(r.Behind)
 				if err != nil {
 					return reply, err
 				}

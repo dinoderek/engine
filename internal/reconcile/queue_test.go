@@ -235,3 +235,14 @@ func TestQueueRefusalsTellBoth(t *testing.T) {
 		})
 	}
 }
+
+func TestReadbackDoesNotResetMergeFailures(t *testing.T) {
+	t.Parallel()
+	head := queued(2, 2, control.QueueCheck)
+	head.Failures = GhFailures - 1
+	head.PendingRule = 7
+	next := Answer(t0, head, said(hostops.CodeStillOpen, "open"))[0].Step.To
+	if next.PendingRule != 0 || next.Failures != head.Failures || !next.CheckedAt.IsZero() {
+		t.Fatal(next)
+	}
+}

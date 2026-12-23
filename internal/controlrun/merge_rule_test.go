@@ -97,3 +97,41 @@ func TestRefreshKeepsItsWindowAcrossRestartAndLaterRuns(t *testing.T) {
 		t.Fatal(q)
 	}
 }
+
+func TestLostRelaxedReplyKeepsOriginalRule(t *testing.T) {
+	t.Parallel()
+	for _, mode := range []string{"strict", "replacement"} {
+		t.Run(mode, func(t *testing.T) {
+			b := newBehind(t)
+			repo := relaxRepo(t, b.c, b.task.Repo)
+			b.request()
+			b.loseReply(t)
+			r := control.Request{Op: "repo-behind", ID: repo.ID, Version: repo.Version, State: "strict"}
+			if mode == "replacement" {
+				r.State = "relaxed"
+				r.Item.BehindRule = &control.BehindRule{Paths: map[string][]string{"else/": {"other"}}}
+			}
+			execute(t, b.c.Service, r)
+			b.passes(2)
+			u, _ := lastUpdate(t, b.c, b.task.ID, control.MergeMerged)
+			if len(b.gh.merges) != 1 || b.count(control.MergeMerged) != 1 || u.Behind == nil || u.Behind.Rule != repo.Version || u.Behind.Base != b.base || u.Behind.Commits != 2 {
+				t.Fatalf("merges %v record %+v", b.gh.merges, u.Behind)
+			}
+		})
+	}
+}
+
+func TestUnansweredCallCannotMergeAnOpenPRAfterStrict(t *testing.T) {
+	t.Parallel()
+	b := newBehind(t)
+	repo := relaxRepo(t, b.c, b.task.Repo)
+	b.request()
+	merge := b.m.reply
+	b.m.reply = func(hostops.MergeRequest) (hostops.Merged, error) { return hostops.Merged{}, errGh }
+	b.passes(1)
+	b.m.reply = merge
+	execute(t, b.c.Service, control.Request{Op: "repo-behind", ID: repo.ID, Version: repo.Version, State: "strict"})
+	later(b.c, reconcile.CheckEvery)
+	b.passes(2)
+	b.turned()
+}

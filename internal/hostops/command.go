@@ -237,8 +237,8 @@ func dispatch(op string, args []string, d Deps, in io.Reader) (any, error) {
 		bindPlanFlags(fs, &merge)
 		fs.Func("behind-approval", "", func(v string) error {
 			if strings.HasPrefix(v, "{") {
-				merge.Behind = &MergeBehind{Rule: &MergeRule{}}
-				return json.Unmarshal([]byte(v), merge.Behind.Rule)
+				merge.Behind = &MergeBehind{}
+				return json.Unmarshal([]byte(v), merge.Behind)
 			}
 			n, err := strconv.Atoi(v)
 			merge.Behind = &MergeBehind{Approval: n}

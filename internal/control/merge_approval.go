@@ -170,7 +170,7 @@ func (s Service) grantMerge(tx *Tx, a Actor, task string, approval MergeApproval
 	u.Approval = &approval
 	tx.PutUpdate(u)
 	if e, ok := tx.QueueEntry(task); ok && e.Head == approval.Head {
-		tx.PutQueueEntry(QueueEntry{Task: e.Task, Repo: e.Repo, Request: e.Request, PR: e.PR, Head: e.Head, Seq: e.Seq, Phase: QueueWaiting})
+		tx.PutQueueEntry(QueueEntry{Task: e.Task, Repo: e.Repo, Request: e.Request, PR: e.PR, Head: e.Head, Seq: e.Seq, Phase: QueueWaiting, PendingRule: e.PendingRule, PendingApproval: e.PendingApproval})
 	}
 	return u
 }

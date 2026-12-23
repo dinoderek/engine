@@ -7,6 +7,7 @@ import (
 )
 
 func TestRepoBehindCommands(t *testing.T) {
+	t.Parallel()
 	e, _ := environment(t)
 	repo := command(t, e, "repo", "add", "--title", "Demo", "--slug", "owner/demo", "--remote", "remote").Item
 	if command(t, e, "repo", "show", repo.ID).Item.BehindMode != "strict" {

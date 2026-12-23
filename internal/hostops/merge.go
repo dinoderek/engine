@@ -37,6 +37,7 @@ const (
 
 // The codes that say why a merge has its outcome, for the merge queue.
 const (
+	CodeStillOpen        = "still-open"
 	CodeMerged           = "merged"
 	CodeMergedElsewhere  = "merged-elsewhere"
 	CodeClosed           = "closed"
@@ -149,6 +150,9 @@ func Merge(d Deps, r MergeRequest) (Merged, error) {
 			return recoverBehind(d, r, verdict)
 		}
 		return verdict, nil
+	}
+	if r.Behind != nil && r.Behind.Readback != nil {
+		return Merged{Outcome: MergePending, Code: CodeStillOpen, Reason: "the earlier call did not merge the PR"}, nil
 	}
 	behind, verdict, err := mergeBase(d, r, p)
 	if err != nil || verdict.Code != "" {
