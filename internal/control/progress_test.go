@@ -131,7 +131,7 @@ func TestConsumersWaitForDeliveryAndDeliveryLandsEveryTask(t *testing.T) {
 		t.Fatalf("a task-delivery task: %+v", got)
 	}
 
-	if err := d.s.RecordDelivered(d.acc.ID, req.ID, sha('c'), sha('7')); err != nil {
+	if err := d.s.RecordDelivered(d.acc.ID, req.ID, sha('c'), sha('7'), nil); err != nil {
 		t.Fatal(err)
 	}
 	p := progressOf(t, d.s, d.plan.ID)

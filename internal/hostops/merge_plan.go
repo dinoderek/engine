@@ -199,8 +199,10 @@ func landedCommit(d Deps, repo, commit string) (commitShape, error) {
 // base, the default branch, holds, whatever the merge method. Only then is it
 // merged, with the head and the commit for the coordinator to record. A read
 // that does not show all of that is an error: an unknown outcome, read back
-// again by the next call, never a verdict.
-func landed(d Deps, r MergeRequest, base string) (Merged, error) {
+// again by the next call, never a verdict. behind is what allowed the merge
+// to be made while behind its base, with the base judged when one was; nil
+// allows none.
+func landed(d Deps, r MergeRequest, base string, behind *LandedBehind) (Merged, error) {
 	p, err := readLanded(d, r)
 	if err != nil {
 		return Merged{}, err
@@ -217,6 +219,17 @@ func landed(d Deps, r MergeRequest, base string) (Merged, error) {
 	if n := strings.TrimSpace(ahead); n != "0" {
 		return Merged{}, fmt.Errorf("the merge commit %s is not on %s yet: %s commits of it are not", commit, base, n)
 	}
+	m := Merged{Outcome: MergeDone, Code: CodeMerged, Head: r.Head, Commit: commit,
+		Reason: fmt.Sprintf("merged at %s as %s, which %s holds", r.Head, commit, base)}
+	if behind != nil {
+		if m.Behind, err = planBehind(d, r, commit, *behind); err != nil {
+			return Merged{}, err
+		}
+	}
+	if m.Behind != nil {
+		m.Reason += "; " + m.Behind.landing(base)
+		return m, nil
+	}
 	if r.Plan.Base != "" {
 		why, err := verifyLandedRefresh(d, r, commit)
 		if err != nil {
@@ -226,8 +239,43 @@ func landed(d Deps, r MergeRequest, base string) (Merged, error) {
 			return Merged{Outcome: MergeRefused, Code: CodeMergedOutside, Head: r.Head, Commit: commit, Reason: why}, nil
 		}
 	}
-	return Merged{Outcome: MergeDone, Code: CodeMerged, Head: r.Head, Commit: commit,
-		Reason: fmt.Sprintf("merged at %s as %s, which %s holds", r.Head, commit, base)}, nil
+	return m, nil
+}
+
+// planBehind completes b from the landed commit's first parent, or is nil
+// when the merge was not behind: judged current, it landed on that very
+// base, or, with its judgement lost with its reply, on a commit the head
+// holds. Such a lost judgement records the base it landed on as the one
+// judged.
+func planBehind(d Deps, r MergeRequest, commit string, b LandedBehind) (*LandedBehind, error) {
+	c, err := landedCommit(d, r.Repo, commit)
+	if err != nil {
+		return nil, err
+	}
+	if !fullSHA.MatchString(c.Parent) {
+		return nil, fmt.Errorf("read the landed commit %s: GitHub shows no parent", commit)
+	}
+	b.Parent = c.Parent
+	if b.Base != "" {
+		if b.Commits == 0 && b.Parent == b.Base {
+			return nil, nil
+		}
+		return &b, nil
+	}
+	if b.Commits, err = commitsBehind(d, r, c.Parent); err != nil || b.Commits == 0 {
+		return nil, err
+	}
+	b.Base = c.Parent
+	return &b, nil
+}
+
+// landing says how b, a plan's final PR, merged while behind branch.
+func (b LandedBehind) landing(branch string) string {
+	text := fmt.Sprintf("%d commits behind %s at %s, on %s", b.Commits, branch, b.Base, b.permission())
+	if b.Parent != b.Base {
+		text += fmt.Sprintf("; %s moved in between, and it landed on %s", branch, b.Parent)
+	}
+	return text
 }
 
 // verifyLandedRefresh checks the landed tree and first parent against the

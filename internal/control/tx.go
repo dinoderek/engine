@@ -481,6 +481,7 @@ func (t *Tx) PutQueueEntry(e QueueEntry) {
 
 // DeleteQueueEntry takes task out of its queue.
 func (t *Tx) DeleteQueueEntry(task string) {
+	t.keepUnread(task)
 	t.mustWrite()
 	t.exec("DELETE FROM queue WHERE task=?", task)
 }

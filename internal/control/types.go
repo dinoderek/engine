@@ -261,6 +261,8 @@ type Update struct {
 	Approval *MergeApproval `json:"approval,omitempty"`
 	// Behind is how a merged update's PR merged while behind its base.
 	Behind *MergedBehind `json:"behind,omitempty"`
+	// Refresh is what a merge-turn update's refresh must test.
+	Refresh *MergeRefresh `json:"refresh,omitempty"`
 	// Evidence is what an integration request attests, or what the
 	// coordinator verified when it integrated the request.
 	Evidence *Evidence `json:"evidence,omitempty"`

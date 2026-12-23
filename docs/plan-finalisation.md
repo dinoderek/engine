@@ -22,8 +22,10 @@ verdicts, the host refuses:
 The request's head must be the recorded tip. No checks at all, or a skipped
 or neutral named check, is not green. A missing named check waits only
 while other checks run or none has reported. Then, as for a task, the PR
-must be green, mergeable, unblocked and not behind its base. For a focused
-request the live base must equal the bound commit.
+must be green, mergeable, unblocked and not behind its base; for a focused
+request the live base must equal the bound commit. Behind, it merges as a
+task's does (`merge-behind.md`), except by rebase, whose landed commit
+cannot show its base.
 
 ## Finalisation
 
@@ -63,7 +65,8 @@ integrated focused sync's exact tree, commands, timing and default-branch
 parent (`plan-integration.md`). It is a 409 without the turn, with an
 unfinished prerequisite, a head other than the tip, a gap in recorded
 integration ancestry or invalid gate evidence. Integration or rework voids
-the request. A moved base requires a fresh review and a new gate.
+the request. A base that moved on either merges behind or gets a
+`merge-turn`.
 
 ### Delivery
 
@@ -74,7 +77,7 @@ Only the coordinator, in process, records how a final merge ended
 
 | Record | Effect |
 | --- | --- |
-| `RecordDelivered` | at the requested head, still the recorded tip, the plan's `delivered` record (PR, head, base, merged commit, method, rollback, full gates attested), then the plan and acceptance task `done`, delivering every integrated task; the same again is a no-op. Elsewhere: as `RecordMergedOutside` |
+| `RecordDelivered` | at the requested head, still the recorded tip, the plan's `delivered` record (PR, head, tested base, merged commit, method, rollback, full gates attested and, merged while behind, `behind`), then the plan and acceptance task `done`, delivering every integrated task; the same again is a no-op. Elsewhere: as `RecordMergedOutside` |
 | `RecordMergedOutside` | `merge-refused`, the operator told once, the turn released: never delivered |
 | `RecordFinalRefused` | `merge-refused` and any notice, once, the evidence kept on the request |
 
@@ -94,7 +97,7 @@ operator.
 | --- | --- |
 | `merged`, landed | `RecordDelivered` |
 | pending, a failed or unreachable call | waits, as a task's merge does |
-| `behind`, `conflict`, `head-moved` | a `merge-turn`: merge the default branch into the plan's branch as a sync candidate, validate under the acceptance contract, integrate it and request again; the turn's deadline bounds it, extended by `final-extend`, never `merge-extend` |
+| `behind`, `conflict`, `head-moved` | a `merge-turn`: make a sync candidate, validate it at the scope the turn names, else under the acceptance contract, integrate it and request again; the turn's deadline bounds it, extended by `final-extend`, never `merge-extend` |
 | `red` | `RecordFinalRefused`: the turn is released and the task returns to running |
 | any other refusal | the same, telling the operator |
 | the queue's bounds on failures and hosts | the same, telling the operator, but advising no repair: a merge that landed is read back |
@@ -105,8 +108,10 @@ merge `commit`, only once a read shows the PR merged at the tip and the
 default branch holding that commit, whatever the method. Anything less is
 an error: the next call reads it back, so a merge whose reply was lost is
 recorded once and never made twice. A reply without the commit, from an
-older host, counts as such an error. Focused delivery also verifies the
-landed tree and first parent. Rebase delivery requires the full gate
+older host, counts as such an error. An unanswered call's saved permission outlives its request, so the same
+head's next request reads the outcome back. Focused delivery also verifies the
+landed tree and first parent, or, merged while behind, records the base it
+landed on beside the one judged. Rebase delivery requires the full gate
 because its landed commit does not identify the exact base. A merge
 landing while its request changed is still recorded.
 

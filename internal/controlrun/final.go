@@ -15,7 +15,7 @@ func (c *Coordinator) finals(acts []reconcile.Action) error {
 		switch a.Kind {
 		case reconcile.Deliver:
 			c.log("delivered %s for %s: %s", a.Entry.PR, a.Item, a.Text)
-			err = c.Service.RecordDelivered(a.Item, a.Entry.Request, a.Head, a.Commit)
+			err = c.Service.RecordDelivered(a.Item, a.Entry.Request, a.Head, a.Commit, reconcile.Behind(a.Entry.Head, a.Landed))
 		case reconcile.FinalRefuse:
 			err = c.Service.RecordFinalRefused(a.Item, a.Entry.Request, a.Text, a.Fix, a.Parts)
 		case reconcile.MergedOutside:

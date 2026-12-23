@@ -131,7 +131,7 @@ func TestAMergeOutsideIsRecordedOnceAndNeverDelivers(t *testing.T) {
 	wantStatus(t, d.s.RecordMergedOutside(d.acc.ID, req.ID-1, "x"), 404)
 	d2 := newDelivering(t)
 	_, req2 := d2.requested(t)
-	if err := d2.s.RecordDelivered(d2.acc.ID, req2.ID, sha('c'), sha('7')); err != nil {
+	if err := d2.s.RecordDelivered(d2.acc.ID, req2.ID, sha('c'), sha('7'), nil); err != nil {
 		t.Fatal(err)
 	}
 	if err := d2.s.RecordMergedOutside(d2.acc.ID, req2.ID, "late"); err != nil || len(operatorUpdates(t, d2)) != 0 {
@@ -148,7 +148,7 @@ func TestTheCleanupAfterADeliveryIsRecordedOnce(t *testing.T) {
 	_, req := d.requested(t)
 	wantStatus(t, d.s.RecordTaskReleased(d.one.ID), 409) // not delivered yet
 	wantStatus(t, d.s.RecordBranchDeleted(d.plan.ID, ""), 409)
-	if err := d.s.RecordDelivered(d.acc.ID, req.ID, sha('c'), sha('7')); err != nil {
+	if err := d.s.RecordDelivered(d.acc.ID, req.ID, sha('c'), sha('7'), nil); err != nil {
 		t.Fatal(err)
 	}
 	inTx(t, d.s, func(tx *Tx) {

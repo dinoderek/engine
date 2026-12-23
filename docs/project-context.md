@@ -60,8 +60,7 @@ A repo opts into scoped refresh with the exact line
 task, at the plan tip). Its path registry must cover every input, selecting
 the full suite for unknown or shared ones. Engine passes both sides' paths,
 deletions and both names of a move included. Root files, shared inputs,
-scripts or GitHub configuration force the full gate. For merge eligibility and
-refresh evidence, load `merge-queue.md`.
+scripts or GitHub configuration force the full gate.
 
 The exact line `Engine refresh: retain review` in the plan tip's AGENTS.md
 lets a plan task's refreshed candidate that is Git's automatic merge of the
@@ -92,7 +91,7 @@ reviewed one keep its review (`plan-integration.md`).
   places new code; one runbook for humans covers hosted operations and
   release. The import-rules lane enforces module boundaries; prose does not.
 
-Relaxed task merges require a gate contract naming at least one PR check and an operator-maintained map of path prefixes to areas on the server. For the rule and its limits, load `merge-queue.md`.
+Relaxed merges need a gate contract naming a PR check and the operator's map of paths to areas. The focused command reads `TASK_BASE` and prints `engine: full gate required` when it cannot cover the change since. To adopt it, load `merge-behind.md`.
 
 ### 5. Versions and freshness
 

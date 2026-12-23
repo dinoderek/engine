@@ -103,3 +103,31 @@ func TestRepairNamesOnlyRecentBehindMerges(t *testing.T) {
 		t.Fatal("expired notice")
 	}
 }
+
+// Every area a map names must be one its paths use, no area is both lenient
+// and strict, and a map that uses a new field names its always-full areas.
+func TestTheMapsNewFieldsAreValidated(t *testing.T) {
+	t.Parallel()
+	paths := map[string][]string{"a/": {"api"}, "docs/": {"docs"}, "db/": {"db"}, "go.mod": {"build"}}
+	for name, c := range map[string]struct {
+		rule BehindRule
+		why  string
+	}{
+		"old map":                {BehindRule{Leaf: []string{"docs"}}, ""},
+		"full alone":             {BehindRule{Full: []string{"build"}}, ""},
+		"every field":            {BehindRule{Leaf: []string{"docs"}, Shareable: []string{"docs"}, Exclusive: []string{"db"}, Full: []string{"build"}}, ""},
+		"unknown shareable":      {BehindRule{Shareable: []string{"x"}, Full: []string{"build"}}, `unknown shareable area "x"`},
+		"unknown exclusive":      {BehindRule{Exclusive: []string{"x"}, Full: []string{"build"}}, `unknown exclusive area "x"`},
+		"unknown full":           {BehindRule{Full: []string{"x"}}, `unknown full area "x"`},
+		"leaf and full":          {BehindRule{Leaf: []string{"build"}, Full: []string{"build"}}, `"build" cannot be both`},
+		"shareable, exclusive":   {BehindRule{Shareable: []string{"db"}, Exclusive: []string{"db"}, Full: []string{"build"}}, `"db" cannot be both`},
+		"shareable without full": {BehindRule{Shareable: []string{"docs"}}, "also names its full ones"},
+		"exclusive without full": {BehindRule{Exclusive: []string{"db"}}, "also names its full ones"},
+	} {
+		c.rule.Paths = paths
+		err := c.rule.validate()
+		if (err == nil) != (c.why == "") || err != nil && !strings.Contains(err.Error(), c.why) {
+			t.Errorf("%s: %v, want %q", name, err, c.why)
+		}
+	}
+}

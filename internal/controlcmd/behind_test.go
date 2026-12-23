@@ -30,6 +30,11 @@ func TestRepoBehindCommands(t *testing.T) {
 	if command(t, e, "repo", "behind", repo.ID, "strict", "--version", "3").Item.BehindRule != nil {
 		t.Fatal("strict retained rule")
 	}
+	write("shareable=['docs']\nexclusive=['db']\nfull=['build']\n[paths]\n'docs/'=['docs']\n'db/'=['db']\n'go.mod'=['build']")
+	command(t, e, "repo", "behind", repo.ID, "relaxed", "--version", "4", "--rule-file", path)
+	if rule := command(t, e, "repo", "show", repo.ID).Item.BehindRule; rule.Shareable[0] != "docs" || rule.Exclusive[0] != "db" || rule.Full[0] != "build" {
+		t.Fatal(rule)
+	}
 	write("unknown = true")
 	for _, bad := range [][]string{args, args[:6], args[:3], {"repo", "behind"}, {"repo", "behind", "demo", "strict", "--bad"}} {
 		if _, err := Parse(bad, e); err == nil {

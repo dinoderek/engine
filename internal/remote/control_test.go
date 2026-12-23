@@ -90,6 +90,48 @@ func TestAnApprovedMergeSendsItsApproval(t *testing.T) {
 	}
 }
 
+// What an older engine would misread goes under a flag it refuses: a plan's
+// permission, and a map that says what a refresh must test.
+func TestANewerPermissionIsRefusedByAnOlderHost(t *testing.T) {
+	head := strings.Repeat("a", 40)
+	var command string
+	answer, code := `"outcome":"refused","code":"behind","refresh":{"scope":"focused","base":"b"}`, 0
+	ssh := SSH{Name: "mac", Address: "mac", Exec: func(_ io.Reader, out, _ io.Writer, _ string, args ...string) (int, error) {
+		command = strings.Join(args, " ")
+		_, err := io.WriteString(out, `{`+envelope+`,`+answer+`}`)
+		return code, err
+	}}
+	plan := &hostops.PlanMerge{Branch: "plan/demo", Tip: head, Checks: []string{"test"}}
+	rule := &hostops.MergeRule{Version: 3, Paths: map[string][]string{"a": {"x"}}, Checks: []string{"test"}}
+	scoped := *rule
+	scoped.Full = []string{"x"}
+	requests := map[string]struct {
+		r    hostops.MergeRequest
+		flag string
+	}{
+		"an old map":       {hostops.MergeRequest{Behind: &hostops.MergeBehind{Rule: rule}}, "--behind-approval"},
+		"a new map":        {hostops.MergeRequest{Behind: &hostops.MergeBehind{Rule: &scoped}}, "--behind-permit"},
+		"a plan, approved": {hostops.MergeRequest{Plan: plan, Behind: &hostops.MergeBehind{Approval: 17}}, "--behind-permit"},
+		"a plan, read back": {hostops.MergeRequest{Plan: plan,
+			Behind: &hostops.MergeBehind{Readback: &hostops.LandedBehind{Approval: 17}}}, "--behind-permit"},
+	}
+	for name, c := range requests {
+		c.r.Repo, c.r.PR, c.r.Head, c.r.Method = "o/r", 42, head, "squash"
+		got, err := ControlMerge(ssh, c.r)
+		if err != nil || got.Refresh == nil || got.Refresh.Scope != hostops.RefreshFocused || !strings.Contains(command, c.flag) {
+			t.Errorf("%s: %+v, %v from %q", name, got, err, command)
+		}
+	}
+	answer, code = `"error":"engine host merge: flag provided but not defined: -behind-permit; nothing was changed","refused":true`, 1
+	for name, c := range requests {
+		c.r.Repo, c.r.PR, c.r.Head, c.r.Method = "o/r", 42, head, "squash"
+		var outdated *OutdatedError
+		if got, err := ControlMerge(ssh, c.r); !errors.As(err, &outdated) || got.Outcome != "" {
+			t.Errorf("%s on an older host: %+v, %v", name, got, err)
+		}
+	}
+}
+
 func TestReadyRunsTheHostsReadyOp(t *testing.T) {
 	var command string
 	ssh := SSH{Name: "devbox", Address: "devbox", Exec: func(_ io.Reader, out, _ io.Writer, _ string, args ...string) (int, error) {

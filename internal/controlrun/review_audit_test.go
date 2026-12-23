@@ -145,7 +145,7 @@ func TestPlanIntegrationAndFinalDeliveryRecordDistinctAudits(t *testing.T) {
 
 func testAuditReopens(t *testing.T, d *delivery, a control.ReviewAudit) {
 	t.Helper()
-	if err := d.c.Service.RecordDelivered(a.Task, a.Request, a.DeliveredHead, a.LandedCommit); err != nil {
+	if err := d.c.Service.RecordDelivered(a.Task, a.Request, a.DeliveredHead, a.LandedCommit, nil); err != nil {
 		t.Fatal(err)
 	}
 	reopened := restartStore(t, d.c.Service.Store, d.path)

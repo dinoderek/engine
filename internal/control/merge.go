@@ -188,6 +188,18 @@ type QueueStep struct {
 	Done bool
 	// Behind is how a merge landed when its head was behind its base.
 	Behind *MergedBehind
+	// Refresh is what a merge turn's refresh must test, when the
+	// operator's map says.
+	Refresh *MergeRefresh
+}
+
+// MergeRefresh is what the refresh a merge turn asks for must test: Scope
+// is ScopeFocused, the affected tests, or ScopeFull, and Reason says why.
+// Base is the base commit a focused refresh takes in: the one judged.
+type MergeRefresh struct {
+	Scope  string `json:"scope"`
+	Reason string `json:"reason"`
+	Base   string `json:"base,omitempty"`
 }
 
 // QueueStep applies q in one transaction, and reports whether the entry was
@@ -213,7 +225,12 @@ func (s Service) QueueStep(q QueueStep) (bool, error) {
 			tx.PutItem(item)
 		}
 		if q.Kind != "" {
-			tx.landedBehind(tx.AppendUpdate(a, Request{ID: cur.Task, ReplyTo: cur.Request}, q.Kind, q.Text, now), q.Behind)
+			u := tx.AppendUpdate(a, Request{ID: cur.Task, ReplyTo: cur.Request}, q.Kind, q.Text, now)
+			if q.Refresh != nil {
+				u.Refresh = q.Refresh
+				tx.PutUpdate(u)
+			}
+			tx.landedBehind(u, q.Behind)
 		}
 		if q.Done && q.Kind == MergeMerged {
 			tx.scheduleMergeAudit(cur.Task, cur.Request, now)

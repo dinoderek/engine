@@ -5,7 +5,7 @@
 ## Modes
 
 Task delivery merges one PR per task. Plan delivery integrates tasks on a
-shared branch. Only the acceptance task requests the final merge. It needs a current base even in relaxed mode. For
+shared branch. Only the acceptance task requests the final merge, which may land behind its base as a task's may (`merge-behind.md`). For
 integration requests, coordinator processing or dependency semantics, load
 `plan-integration.md`; for the final merge, `plan-finalisation.md`.
 
@@ -85,11 +85,13 @@ Its tasks, in `task show`, `ps` and the pane, add `landed` and
 
 ## Gate contract
 
-The operator's text, which the server stores and shows but never runs:
+The operator's text, which the server stores and shows but never runs;
+`engine revalidate` runs it on the task's host:
 
-- **focused:** the command a task runs on its candidate;
+- **focused:** the command a task runs on its candidate, and a focused
+  refresh runs with `TASK_BASE` set (`merge-behind.md`);
 - **full:** the unnarrowed command, for acceptance and any other task's sync;
-- **full refresh:** requires a full rerun after a refresh when set with
+- **full refresh:** requires a full rerun after every refresh when set with
   `--full-refresh`. By default clean acceptance syncs can use the focused
   command after a passing acceptance gate on the prior tip
   (`plan-integration.md`).

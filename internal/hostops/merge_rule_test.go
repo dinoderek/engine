@@ -47,7 +47,7 @@ func TestBehindFileAndAreaRule(t *testing.T) {
 		{files("a/x"), nil, "missing"},
 	} {
 		for _, pair := range [][2][]changedFile{{c.pr, c.in}, {c.in, c.pr}} {
-			if got := rule.overlap(pair[0], pair[1]); (c.why == "" && got != "") || !strings.Contains(got, c.why) {
+			if got := rule.overlap(pair[0], pair[1]).why; (c.why == "" && got != "") || !strings.Contains(got, c.why) {
 				t.Errorf("got %q want %q", got, c.why)
 			}
 		}

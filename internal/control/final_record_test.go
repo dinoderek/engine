@@ -99,7 +99,7 @@ func TestDeliveryIsRecordedOnceAndDeliversThePlan(t *testing.T) {
 	_, req := d.requested(t)
 	b := o.accepting(t)
 	call(t, d.s, b, finalTurn(o.acc.ID))
-	if err := d.s.RecordDelivered(d.acc.ID, req.ID, sha('c'), sha('7')); err != nil {
+	if err := d.s.RecordDelivered(d.acc.ID, req.ID, sha('c'), sha('7'), nil); err != nil {
 		t.Fatal(err)
 	}
 	plan := d.item(t, d.plan.ID)
@@ -119,15 +119,15 @@ func TestDeliveryIsRecordedOnceAndDeliversThePlan(t *testing.T) {
 	if d.holder(t) != o.acc.ID || len(kinds(t, d.s, d.acc.ID, KindFinalReleased)) != 1 || len(kinds(t, d.s, d.plan.ID, KindDelivered)) != 1 {
 		t.Fatalf("delivery did not pass the turn on: holder %q", d.holder(t))
 	}
-	if err := d.s.RecordDelivered(d.acc.ID, req.ID, sha('c'), sha('7')); err != nil {
+	if err := d.s.RecordDelivered(d.acc.ID, req.ID, sha('c'), sha('7'), nil); err != nil {
 		t.Fatalf("a repeated record: %v", err)
 	}
 	if got := kinds(t, d.s, d.plan.ID, KindDelivered); len(got) != 1 {
 		t.Fatalf("delivered twice: %+v", got)
 	}
-	wantStatus(t, d.s.RecordDelivered(d.acc.ID, req.ID, sha('c'), sha('8')), 409)
-	wantStatus(t, d.s.RecordDelivered(d.acc.ID, req.ID-1, sha('c'), sha('7')), 404)
-	wantStatus(t, d.s.RecordDelivered(d.acc.ID, req.ID, sha('c'), "abc"), 400)
+	wantStatus(t, d.s.RecordDelivered(d.acc.ID, req.ID, sha('c'), sha('8'), nil), 409)
+	wantStatus(t, d.s.RecordDelivered(d.acc.ID, req.ID-1, sha('c'), sha('7'), nil), 404)
+	wantStatus(t, d.s.RecordDelivered(d.acc.ID, req.ID, sha('c'), "abc", nil), 400)
 }
 
 func mergedHeadOf(t *testing.T, s Service, id string) (head string) {
@@ -141,7 +141,7 @@ func TestAMergeAtAnotherHeadIsNeverDelivered(t *testing.T) {
 	d := newDelivering(t)
 	_, req := d.requested(t)
 	for range 2 {
-		if err := d.s.RecordDelivered(d.acc.ID, req.ID, sha('e'), sha('7')); err != nil {
+		if err := d.s.RecordDelivered(d.acc.ID, req.ID, sha('e'), sha('7'), nil); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -189,7 +189,7 @@ func TestAFailedFinalGateKeepsItsEvidenceAndAllowsAFreshRequest(t *testing.T) {
 	call(t, d.s, a, finalTurn(d.acc.ID))
 	d.inReview(t, a, d.acc.ID)
 	again := call(t, d.s, a, finalRequest(d.acc.ID, 'c', fullGate('c'))).Updates[0]
-	if err := d.s.RecordDelivered(d.acc.ID, again.ID, sha('c'), sha('7')); err != nil {
+	if err := d.s.RecordDelivered(d.acc.ID, again.ID, sha('c'), sha('7'), nil); err != nil {
 		t.Fatal(err)
 	}
 	inTx(t, d.s, func(tx *Tx) {
@@ -253,7 +253,7 @@ func TestAVoidedRequestIsNeverDelivered(t *testing.T) {
 	if err := d.s.RecordIntegrated(d.acc.ID, u.ID, sha('c'), "pushed"); err != nil {
 		t.Fatal(err)
 	}
-	if err := d.s.RecordDelivered(d.acc.ID, req.ID, sha('c'), sha('7')); err != nil {
+	if err := d.s.RecordDelivered(d.acc.ID, req.ID, sha('c'), sha('7'), nil); err != nil {
 		t.Fatal(err)
 	}
 	if plan := d.item(t, d.plan.ID); plan.State == "done" || plan.Delivered != nil {
@@ -279,7 +279,7 @@ func TestARefusalAfterTheTurnLapsedIsStillRecorded(t *testing.T) {
 		t.Fatalf("refusals %+v, task %+v", refused, d.item(t, d.acc.ID))
 	}
 	// A refused request later reported merged elsewhere still tells the operator.
-	if err := d.s.RecordDelivered(d.acc.ID, req.ID, sha('e'), sha('7')); err != nil {
+	if err := d.s.RecordDelivered(d.acc.ID, req.ID, sha('e'), sha('7'), nil); err != nil {
 		t.Fatal(err)
 	}
 	notices := 0
@@ -319,7 +319,7 @@ func TestADeliveryAfterItsTurnLapsedTellsTheOperator(t *testing.T) {
 	at := d.s.now().Add(FinalTurnWait)
 	d.s.Now = func() time.Time { return at }
 	sweep(t, d.s)
-	if err := d.s.RecordDelivered(d.acc.ID, req.ID, sha('c'), sha('7')); err != nil {
+	if err := d.s.RecordDelivered(d.acc.ID, req.ID, sha('c'), sha('7'), nil); err != nil {
 		t.Fatal(err)
 	}
 	var notices []Update

@@ -106,6 +106,14 @@ func (c *Coordinator) call(repo string, a reconcile.Action, cfg *hosts.Config) e
 		return err
 	}
 	p := c.probe(v.Repository.Slug, a, cfg, behind)
+	if a.Bind != nil && noMerge(behind, p) {
+		// Nothing is left to read back, and the permission must not claim a
+		// merge made elsewhere.
+		if err := c.Service.SettleFinal(a.Entry); err != nil {
+			return err
+		}
+		a.Entry.PendingRule, a.Entry.PendingApproval = 0, 0
+	}
 	if v, err = c.queueView(repo); err != nil {
 		return err
 	}
@@ -123,13 +131,24 @@ func (c *Coordinator) call(repo string, a reconcile.Action, cfg *hosts.Config) e
 	return c.finals(acts)
 }
 
+// noMerge reports whether p shows that no call sent with behind merged the
+// PR: the host said how the PR stands, or this call, the first with its
+// permission, was refused or never made. A refused readback says nothing of
+// the call it asks about.
+func noMerge(behind *hostops.MergeBehind, p reconcile.Probe) bool {
+	if p.Reply.Code != "" {
+		return p.Reply.Code != hostops.CodeMerged
+	}
+	return (p.Refused || p.Missing) && behind != nil && behind.Readback == nil
+}
+
 // raced records a merge that landed while its entry changed during the
 // call: a request, rework or withdrawal raced it. A plan's final PR is
 // recorded as its delivery, verified as any other.
 func (c *Coordinator) raced(a reconcile.Action, p reconcile.Probe) error {
 	switch {
 	case a.Bind != nil && p.Reply.Code == hostops.CodeMerged:
-		return c.Service.RecordDelivered(a.Item, a.Entry.Request, p.Reply.Head, p.Reply.Commit)
+		return c.Service.RecordDelivered(a.Item, a.Entry.Request, p.Reply.Head, p.Reply.Commit, reconcile.Behind(a.Entry.Head, p.Reply))
 	case a.Bind != nil && p.Reply.Code == hostops.CodeMergedOutside:
 		return c.Service.RecordMergedOutside(a.Item, a.Entry.Request, p.Reply.Reason)
 	case p.Reply.Code == hostops.CodeMerged:
@@ -157,7 +176,9 @@ func (c *Coordinator) probe(slug string, a reconcile.Action, cfg *hosts.Config, 
 	case errors.As(err, &unreachable):
 		return reconcile.Probe{Unreachable: true}
 	case err != nil:
-		return reconcile.Probe{Err: err.Error()}
+		var outdated *remote.OutdatedError
+		var refused *hostops.RefusedError
+		return reconcile.Probe{Err: err.Error(), Refused: errors.As(err, &outdated) || errors.As(err, &refused)}
 	case a.Bind != nil && got.Code == hostops.CodeMerged && (got.Head != a.Entry.Head || got.Commit == ""):
 		// Only a landed merge commit delivers a plan: a host that does not
 		// verify one is an unknown outcome, read back on the next call.
@@ -190,11 +211,18 @@ func (c *Coordinator) queueView(repo string) (reconcile.QueueView, error) {
 			if u, ok := control.PendingMerge(tx, item.ID); ok {
 				q.Request = u
 			}
+			scoped := r.BehindMode == "relaxed" && r.BehindRule.Scopes()
+			if scoped {
+				q.Gates = r.Gates
+			}
 			if plan := control.Root(tx, item); control.EffectiveDelivery(plan) == control.DeliveryPlan {
 				// Only the request standing on the turn its task holds is
 				// a final request the queue merges, and only bound.
 				q.Bind = bindFinal(plan, holder, e, q.Request.Evidence)
 				q.Unbound = q.Bind == nil
+				if scoped {
+					q.Gates = plan.Gates
+				}
 				// A final request is refused at its bounds, as its turn,
 				// held meanwhile, pauses everyone else's merges.
 				q.Recovers = nil
@@ -225,10 +253,12 @@ func bindFinal(plan control.Item, holder *control.FinalTurn, e control.QueueEntr
 
 // reserveBehind saves the authority before the host can act. An unanswered
 // call first gets a read-only probe. If the PR is still open, the next pass
-// starts afresh with the current policy and approval.
+// starts afresh with the current policy and approval. A plan's rebase
+// delivery gets none: its landed commit cannot show the base it landed on.
+// Nor does a map that names no always-full areas cover a plan's final PR.
 func (c *Coordinator) reserveBehind(repo control.Item, a *reconcile.Action) (*hostops.MergeBehind, bool, error) {
 	e := a.Entry
-	if a.Bind != nil {
+	if a.Bind != nil && a.Request.Merge != nil && a.Request.Merge.Method == "rebase" {
 		return nil, true, nil
 	}
 	if e.PendingRule != 0 || e.PendingApproval != 0 {
@@ -239,8 +269,9 @@ func (c *Coordinator) reserveBehind(repo control.Item, a *reconcile.Action) (*ho
 	case a.Approval > 0:
 		behind.Approval = a.Approval
 		e.PendingApproval = a.Approval
-	case repo.BehindMode == "relaxed" && rule != nil && repo.Gates != nil:
-		behind.Rule = &hostops.MergeRule{Version: rule.Version, Paths: rule.Paths, Leaf: rule.Leaf, Checks: repo.Gates.Checks}
+	case repo.BehindMode == "relaxed" && rule != nil && repo.Gates != nil && (a.Bind == nil || rule.Scopes()):
+		behind.Rule = &hostops.MergeRule{Version: rule.Version, Paths: rule.Paths, Leaf: rule.Leaf,
+			Shareable: rule.Shareable, Exclusive: rule.Exclusive, Full: rule.Full, Checks: repo.Gates.Checks}
 		e.PendingRule = rule.Version
 	default:
 		return nil, true, nil

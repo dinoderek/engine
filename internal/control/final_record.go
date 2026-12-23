@@ -27,6 +27,9 @@ type PlanDelivery struct {
 	Method   string    `json:"method"`
 	Rollback string    `json:"rollback"`
 	At       time.Time `json:"at"`
+	// Behind is how it merged while behind the default branch: the base
+	// judged, the commits behind and what allowed it.
+	Behind *MergedBehind `json:"behind,omitempty"`
 	// FullGates counts the full gates its tasks attested (FullGates).
 	FullGates int `json:"full_gates"`
 	// The cleanup after the delivery (delivery_cleanup.go): the integrated
@@ -70,7 +73,11 @@ func (s Service) finalRequest(tx *Tx, a Actor, r Request, item, plan Item) (Resp
 	// The request joins the repository's merge queue, where only the
 	// turn's holder merges while it holds the turn.
 	if !queued || e.Phase == QueueRefresh {
-		e = QueueEntry{Task: item.ID, Repo: item.Repo, Seq: u.ID, Phase: QueueWaiting}
+		e = QueueEntry{Task: item.ID, Repo: item.Repo, Seq: u.ID, Phase: QueueWaiting, PR: m.PR, Head: m.Head}
+		tx.takeUnread(plan, &e)
+	}
+	if e.PR != m.PR || e.Head != m.Head {
+		e.PendingRule, e.PendingApproval = 0, 0
 	}
 	e.Request, e.PR, e.Head, e.CheckedAt, e.WaitSince, e.Reason, e.Overdue = u.ID, m.PR, m.Head, time.Time{}, time.Time{}, "", ""
 	tx.PutQueueEntry(e)
@@ -194,7 +201,8 @@ func finalRequestOf(tx *Tx, task string, request int) (Item, Update, error) {
 // The same record again is a no-op. A merge at a head other than the
 // request's, or than the plan's recorded tip, as of a request an
 // integration voided, is recorded for the operator and never as a delivery.
-func (s Service) RecordDelivered(task string, request int, head, commit string) error {
+// behind is how it landed when its head was behind its base.
+func (s Service) RecordDelivered(task string, request int, head, commit string, behind *MergedBehind) error {
 	return s.write(func(tx *Tx) error {
 		item, req, err := finalRequestOf(tx, task, request)
 		if err != nil {
@@ -221,16 +229,20 @@ func (s Service) RecordDelivered(task string, request int, head, commit string) 
 		}
 		m := *req.Merge
 		d := PlanDelivery{Task: task, Request: request, PR: m.PR, Head: head, Base: req.Evidence.Base, Commit: commit, Method: m.Method,
-			Rollback: Rollback(m.Method, req.Evidence.Base, commit), At: now, FullGates: FullGates(PlanEvidence(tx, plan.ID))}
+			Rollback: Rollback(m.Method, req.Evidence.Base, commit), At: now, Behind: behind, FullGates: FullGates(PlanEvidence(tx, plan.ID))}
+		how := ""
+		if behind != nil {
+			how = " " + behind.text()
+		}
 		plan.Delivered, plan.State, plan.Version = &d, "done", plan.Version+1
 		tx.PutItem(plan)
 		item.State, item.PR, item.Version = "done", m.PR, item.Version+1
 		tx.PutItem(item)
 		tx.DeleteQueueEntry(task)
-		tx.AppendUpdate(coordinatorActor, Request{ID: task, ReplyTo: request}, MergeMerged,
-			fmt.Sprintf("Merged %s (%s) at %s as %s: %s is delivered.", m.PR, m.Method, head, commit, plan.ID), now)
+		tx.landedBehind(tx.AppendUpdate(coordinatorActor, Request{ID: task, ReplyTo: request}, MergeMerged,
+			fmt.Sprintf("Merged %s (%s) at %s as %s: %s is delivered.%s", m.PR, m.Method, head, commit, plan.ID, how), now), behind)
 		tx.AppendUpdate(coordinatorActor, Request{ID: plan.ID}, KindDelivered, fmt.Sprintf(
-			"Delivered by %s, merged as %s on %s after %d full gates. To roll back: %s", m.PR, commit, d.Base, d.FullGates, d.Rollback), now)
+			"Delivered by %s, merged as %s, tested on %s, after %d full gates.%s To roll back: %s", m.PR, commit, d.Base, d.FullGates, how, d.Rollback), now)
 		tx.scheduleReviewAudit(ReviewAudit{Task: task, Request: request, At: now, Outcome: AuditDelivered,
 			PR: m.PR, Base: d.Base, ValidatedHead: m.Head, DeliveredHead: head, LandedCommit: commit})
 		_, standing := finalHeld(tx, task, request)

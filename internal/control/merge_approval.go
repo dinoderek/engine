@@ -68,14 +68,15 @@ func approvable(tx *Tx, item Item, head string) error {
 		return problem(400, "only a task's PR can be approved to merge while behind")
 	case !headRe.MatchString(head):
 		return problem(400, "the merge head must be the full 40-character commit that was reviewed and gated")
-	case EffectiveDelivery(Root(tx, item)) == DeliveryPlan:
-		return problem(409, "%s is in plan delivery: its plan's final PR never merges while behind", item.ID)
 	case !approvalState(item.State):
 		return problem(409, "%s is %s: only a task under way can have its merge approved", item.ID, item.State)
 	case !completionPR(item.PR, tx.item(item.Repo).Slug):
 		return problem(409, "%s has no PR of its repository; record it with the in-review state first", item.ID)
 	case queued && e.Head != head:
 		return problem(409, "the merge queue holds %s at %s, not %s", item.ID, e.Head, head)
+	}
+	if plan := Root(tx, item); EffectiveDelivery(plan) == DeliveryPlan {
+		return planApprovable(tx, item, plan, head)
 	}
 	return nil
 }
@@ -161,9 +162,12 @@ func (s Service) answerOffer(tx *Tx, a Actor, question Update, answer string) []
 // grantMerge records the approval, and has the merge queue call the task's
 // host again on its next pass when it holds the PR at that head.
 func (s Service) grantMerge(tx *Tx, a Actor, task string, approval MergeApproval, why string) Update {
-	now := s.now()
+	now, request := s.now(), "request it with engine task merge-ready"
+	if EffectiveDelivery(Root(tx, tx.item(task))) == DeliveryPlan {
+		request = "take the finalisation turn with engine task final-turn and " + request
+	}
 	body := fmt.Sprintf("Approved merging %s at %s while it is behind its base, until %s: %s\n\n"+
-		"The merge queue makes the merge once every other check passes. If this head is not in the queue, request it with engine task merge-ready. "+
+		"The merge queue makes the merge once every other check passes. If this head is not in the queue, "+request+". "+
 		"The approval ends if the head changes, or the task is stopped or goes back to running. It never allows gh pr merge.",
 		approval.PR, approval.Head, now.Add(ApprovalLasts).Format(time.RFC3339), cmp.Or(why, "no reason given"))
 	u := tx.AppendUpdate(a, Request{ID: task, ReplyTo: approval.Question}, KindMergeApproved, body, now)
@@ -185,7 +189,7 @@ func (s Service) grantMerge(tx *Tx, a Actor, task string, approval MergeApproval
 func StandingApproval(tx *Tx, task Item, pr, head string, now time.Time) int {
 	u, ok := tx.LatestUpdate(task.ID, KindMergeApproved)
 	if !ok || u.Approval == nil || u.Approval.PR != pr || u.Approval.Head != head || now.Sub(u.At) >= ApprovalLasts ||
-		u.Snapshot == nil || EffectiveDelivery(Root(tx, task)) == DeliveryPlan {
+		u.Snapshot == nil {
 		return 0
 	}
 	state := u.Snapshot.State

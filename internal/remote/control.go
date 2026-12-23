@@ -58,15 +58,11 @@ func ControlMerge(client Client, r hostops.MergeRequest) (hostops.Merged, error)
 		var reply hostops.Merged
 		args := []string{"--repo", r.Repo, "--pr", strconv.Itoa(r.PR), "--head", r.Head, "--method", r.Method}
 		if r.Behind != nil {
-			arg := strconv.Itoa(r.Behind.Approval)
-			if r.Behind.Rule != nil || r.Behind.Readback != nil {
-				data, err := json.Marshal(r.Behind)
-				if err != nil {
-					return reply, err
-				}
-				arg = string(data)
+			behind, err := behindArgs(r)
+			if err != nil {
+				return reply, err
 			}
-			args = append(args, "--behind-approval", arg)
+			args = append(args, behind...)
 		}
 		if r.Plan == nil {
 			// Older hosts may know only the numeric approval form.
@@ -79,9 +75,14 @@ func ControlMerge(client Client, r hostops.MergeRequest) (hostops.Merged, error)
 		for _, name := range r.Plan.Checks {
 			args = append(args, "--check", name)
 		}
-		// An engine that predates plan merges refuses their flags.
-		return reply, c.callNewer("merge", args, "", &reply, newer{"plan binding", func(reason string) bool {
-			return strings.Contains(reason, "flag provided but not defined: -plan-")
+		// An engine that predates plan merges, or their merging while
+		// behind, refuses the flags.
+		feature := "plan binding"
+		if r.Behind != nil {
+			feature = "plan merge while behind"
+		}
+		return reply, c.callNewer("merge", args, "", &reply, newer{feature, func(reason string) bool {
+			return strings.Contains(reason, "flag provided but not defined: -plan-") || strings.Contains(reason, "flag provided but not defined: -behind-")
 		}})
 	default:
 		if c, ok := client.(interface {
@@ -91,6 +92,22 @@ func ControlMerge(client Client, r hostops.MergeRequest) (hostops.Merged, error)
 		}
 		return hostops.Merged{}, fmt.Errorf("host client does not support merges")
 	}
+}
+
+// behindArgs is the flag for r's permission to merge while behind. A plan's,
+// or a map that says what a refresh must test, goes under a flag that an
+// engine predating them refuses, since it would read less than was sent.
+func behindArgs(r hostops.MergeRequest) ([]string, error) {
+	b := r.Behind
+	newer := r.Plan != nil || b.Rule != nil && len(b.Rule.Full) > 0
+	if !newer && b.Rule == nil && b.Readback == nil {
+		return []string{"--behind-approval", strconv.Itoa(b.Approval)}, nil
+	}
+	data, err := json.Marshal(b)
+	if newer {
+		return []string{"--behind-permit", string(data)}, err
+	}
+	return []string{"--behind-approval", string(data)}, err
 }
 
 // Ready asks the host whether the repo's sessions can work there (the ready

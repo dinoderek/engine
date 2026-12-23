@@ -43,6 +43,8 @@ type Integration struct {
 	// fail with no known outcome, zero once one answers.
 	Call      *BranchCall `json:"call,omitempty"`
 	FailSince time.Time   `json:"fail_since,omitzero"`
+	// Unread is a final merge call whose outcome was never read.
+	Unread *UnreadMerge `json:"unread,omitempty"`
 }
 
 // Usable reports whether the plan's tasks can start from the branch and

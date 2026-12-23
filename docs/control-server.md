@@ -60,7 +60,7 @@ Card and workflow changes require the current `--version`. Operators edit cards 
 
 **Cancelling a plan.** Operator-only `engine plan cancel <plan> --version <n>` sets it and its unfinished tasks `cancelled`, which nothing leaves, dropping coordination, waits and queue places. It is a 409 while one runs, merges, asks, holds the finalisation turn or blocks another plan's task. PRs, branches and worktrees are yours to close.
 
-**Merge policy.** For operator-only `engine repo behind` and `engine task merge-approve`, load `merge-queue.md`.
+**Merge policy.** For operator-only `engine repo behind` load `merge-behind.md`, for `engine task merge-approve` `merge-queue.md`.
 
 **Completing outside engine.** Operator-only `engine task complete-external <task-id> --version <n> --pr <url>` marks an inactive todo or failed task done with an unverified PR URL, provided no question is open.
 

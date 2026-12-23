@@ -41,6 +41,8 @@ var skillRules = []skillRule{
 	{serverRef, "**A plan question needs a proved-red default branch:**"},
 	{serverRef, "**Host problems are the coordinator's readiness job, not a question.**"},
 	{serverRef, "at the head the full gate passed, even if the base moved since."},
+	{serverRef, "Before pushing, run its `engine revalidate` command: it names the scope, `focused` or `full`, and the reason."},
+	{deliveryRef, "at the scope and base it names, then request again."},
 	{serverRef, "again by the deadline (45–180 minutes based on passing gates)."},
 	{serverRef, "only if the reason is \"behind\", GitHub does not itself require an up-to-date branch, and either the last gate took over 45 minutes or this is the PR's second turn:"},
 	{serverRef, "Request the merge only when `gh pr checks` shows nothing pending"},

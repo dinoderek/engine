@@ -3,6 +3,7 @@ package revalidate
 
 import (
 	"encoding/json"
+	"flag"
 	"fmt"
 	"io"
 	"regexp"
@@ -29,19 +30,31 @@ type refreshGate struct {
 var refreshSHA = regexp.MustCompile("^[a-f0-9]{40}$")
 var refreshURL = regexp.MustCompile("^https://github.com/([a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+)/pull/[1-9][0-9]*$")
 
-// Env supplies local reads and a streaming gate runner in the current directory.
+// Env supplies local reads and a gate runner in the current directory that
+// streams a command's output and errors to the writers.
 type Env struct {
 	Local    session.Runner
-	Stream   func(string, ...string) (int, error)
+	Stream   func(out, errs io.Writer, name string, args ...string) (int, error)
 	Out, Err io.Writer
 }
 
 // Main runs the local gate and returns its exit code. With a plan tip in
 // place of the PR, it revalidates a plan task's refreshed candidate
-// (planMain).
+// (planMain). With --scope, it runs what a merge turn named (scopedMain).
 func Main(args []string, e Env) int {
-	if len(args) != 2 || !refreshSHA.MatchString(args[0]) || !refreshURL.MatchString(args[1]) && !refreshSHA.MatchString(args[1]) {
-		fmt.Fprintln(e.Err, "usage: engine revalidate <reviewed-sha> <pr-url>|<plan-tip>")
+	fs := flag.NewFlagSet("revalidate", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	var s scopedRefresh
+	fs.StringVar(&s.scope, "scope", "", "")
+	fs.StringVar(&s.base, "base", "", "")
+	fs.StringVar(&s.focused, "focused", "", "")
+	fs.StringVar(&s.full, "full", "", "")
+	err := fs.Parse(args)
+	args = fs.Args()
+	if err != nil || !s.valid() || len(args) != 2 || !refreshSHA.MatchString(args[0]) || !refreshURL.MatchString(args[1]) && (s.scope != "" || !refreshSHA.MatchString(args[1])) {
+		fmt.Fprintln(e.Err, "usage: engine revalidate <reviewed-sha> <pr-url>|<plan-tip>\n"+
+			"       engine revalidate --scope focused --base <sha> --focused <command> [--full <command>] <reviewed-sha> <pr-url>\n"+
+			"       engine revalidate --scope full [--full <command>] <reviewed-sha> <pr-url>")
 		return 2
 	}
 	head, ok := cleanHead(e.Local)
@@ -51,6 +64,9 @@ func Main(args []string, e Env) int {
 	}
 	if refreshSHA.MatchString(args[1]) {
 		return planMain(e, head, args[0], args[1])
+	}
+	if s.scope != "" {
+		return scopedMain(e, s, head, args[0], args[1])
 	}
 	gate := refreshPlan(e.Local, head, args[0], args[1])
 	if code := runGate(e, head, gate); code != 0 {
@@ -68,7 +84,7 @@ func runGate(e Env, head string, gate refreshGate) int {
 		return 1
 	}
 	fmt.Fprintf(e.Out, "Revalidating %s: %s (%s)\n", head, strings.Join(gate.command, " "), gate.why)
-	code, err := e.Stream(gate.command[0], gate.command[1:]...)
+	code, err := e.Stream(e.Out, e.Err, gate.command[0], gate.command[1:]...)
 	if err != nil {
 		fmt.Fprintln(e.Err, "engine:", err)
 		return 1
@@ -99,11 +115,11 @@ func cleanHead(run session.Runner) (string, bool) {
 
 func refreshPlan(run session.Runner, head, old, url string) refreshGate {
 	full := fullGate(run)
-	d, ok := verifiedDiff(run, head, old, url)
+	d, ok := verifiedDiff(run, head, old, url, "")
 	if !ok {
 		return full
 	}
-	if strings.HasPrefix(url, "https://github.com/sophiakyc/OS/pull/") {
+	if strings.HasPrefix(url, osPullPrefix) {
 		return osRefresh(run, d, full)
 	}
 	if gate, ok := devScoped(run, d.base, full, append(slices.Clone(d.pr), d.incoming...)); ok {
@@ -143,7 +159,10 @@ func policyLine(run session.Runner, commit, line string) bool {
 	return err == nil && slices.Contains(strings.Split(policy, "\n"), line)
 }
 
-func verifiedDiff(run session.Runner, head, old, url string) (refreshDiff, bool) {
+// verifiedDiff is both sides of head, when it is Git's clean merge, with no
+// edits, of old, the open PR's head, and base: the PR's live base commit,
+// or, when base names one, a commit that live base holds.
+func verifiedDiff(run session.Runner, head, old, url, base string) (refreshDiff, bool) {
 	var p struct {
 		HeadRefOid, BaseRefOid, State, BaseRefName string
 		Author                                     struct{ Login string }
@@ -153,6 +172,12 @@ func verifiedDiff(run session.Runner, head, old, url string) (refreshDiff, bool)
 		return refreshDiff{}, false
 	}
 	d := refreshDiff{old: old, base: p.BaseRefOid, author: p.Author.Login, main: p.BaseRefName == "main"}
+	if base != "" && base != d.base {
+		if _, err := run("git", "merge-base", "--is-ancestor", base, d.base); err != nil {
+			return d, false
+		}
+		d.base = base
+	}
 	parents, err := run("git", "show", "-s", "--format=%P", head)
 	if err != nil || strings.TrimSpace(parents) != old+" "+d.base {
 		return d, false
