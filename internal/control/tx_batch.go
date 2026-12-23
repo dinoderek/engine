@@ -150,3 +150,8 @@ func (t *Tx) PlanActivity(plans []string) map[string][2]int {
 		" FROM json_each(?) j WHERE EXISTS (SELECT 1 FROM updates u WHERE u.item=j.value)", idList(plans))
 	return out
 }
+
+// singleTasks reads the tasks displayed in place of their managed plans.
+func (t *Tx) singleTasks(plans []string) []Item {
+	return fetchAll[Item](t, "SELECT i.data FROM json_each(?) j CROSS JOIN items i ON i.plan=j.value AND i.kind='task'", idList(plans))
+}

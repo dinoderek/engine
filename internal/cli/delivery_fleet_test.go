@@ -89,7 +89,7 @@ func newScenario(t *testing.T) *scenario {
 	body := filepath.Join(t.TempDir(), "body.md")
 	writeFile(t, body, "## Outcome\n\nDocument the reader.\n")
 	var created control.Response
-	sc.decode(f.mustOperator("plan", "create", "--repo", f.repo.ID, "--title", "Document the reader", "--body-file", body, "--delivery", control.DeliveryTask), &created)
+	sc.decode(f.mustOperator("plan", "create", "--word", "demo", "--repo", f.repo.ID, "--title", "Document the reader", "--body-file", body, "--delivery", control.DeliveryTask), &created)
 	sc.waiter = *created.Item
 	sc.later = f.create(control.Item{Kind: "task", Repo: f.repo.ID, Plan: sc.waiter.ID, Title: "Document the reader", Body: "## Outcome\n\nDocs.\n\n## Tests\n\n- Docs.\n"})
 	f.call(control.Request{Op: "approve", ID: sc.waiter.ID, Version: f.get(sc.waiter.ID).Version})

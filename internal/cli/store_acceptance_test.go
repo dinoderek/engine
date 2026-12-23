@@ -3,7 +3,7 @@ package cli
 import (
 	"bufio"
 	"bytes"
-	"cmp"
+
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -305,32 +305,13 @@ func acceptReads(t *testing.T, p *serverProcess) {
 		for _, it := range got.Items {
 			check(t, it.Kind != "plan" || !it.Created.IsZero() && !it.Updated.IsZero(), "%+v: plan %s carries no creation or last update", r.Request, it.ID)
 		}
+		expectLegacyNames(&r.Response)
 		want := normalized(r.Response)
 		got = normalized(got)
 		if g, w := jsonText(got), jsonText(want); g != w {
 			t.Errorf("%+v through the migrated server:\n got %s\nwant %s", r.Request, g, w)
 		}
 	}
-}
-
-// normalized is r with its snapshots slimmed and its items by ID.
-func normalized(r control.Response) control.Response {
-	for i, u := range r.Updates {
-		if s := u.Snapshot; s != nil {
-			r.Updates[i].Snapshot = &control.Item{ID: s.ID, Kind: s.Kind, Version: s.Version, Title: s.Title, State: s.State}
-		}
-	}
-	slices.SortStableFunc(r.Items, func(a, b control.Item) int { return cmp.Compare(control.Number(a.ID), control.Number(b.ID)) })
-	// A plan's creation and last update came after the recording.
-	for i := range r.Items {
-		r.Items[i].Created, r.Items[i].Updated = time.Time{}, time.Time{}
-	}
-	if r.Item != nil {
-		it := *r.Item
-		it.Created, it.Updated = time.Time{}, time.Time{}
-		r.Item = &it
-	}
-	return r
 }
 
 func jsonText(v any) string { b, _ := json.Marshal(v); return string(b) }
@@ -376,7 +357,7 @@ func acceptSlimSnapshots(t *testing.T, p *serverProcess, db string) {
 					}
 				}
 			})
-			check(t, len(slices.DeleteFunc(slices.Clone(keys), func(k string) bool { return slices.Contains(keptFields, k) })) == 0,
+			check(t, len(slices.DeleteFunc(slices.Clone(keys), func(k string) bool { return name == "returned" && k == "name" || slices.Contains(keptFields, k) })) == 0,
 				"update %d's %s snapshot keeps %v", u.ID, name, keys)
 			check(t, snap["state"] != nil && snap["version"] != nil, "update %d's %s snapshot has no state or version: %v", u.ID, name, snap)
 		}

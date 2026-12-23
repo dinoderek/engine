@@ -47,6 +47,9 @@ func fixtureReads(t *testing.T) []fixtureRead {
 			}
 		}
 	}
+	for i := range reads {
+		expectFixtureNames(&reads[i].Response)
+	}
 	return reads
 }
 
@@ -337,5 +340,26 @@ func TestTheMigrationSlimsEveryUpdatesSnapshot(t *testing.T) {
 	}
 	if snapshots == 0 {
 		t.Fatal("no update kept a snapshot")
+	}
+}
+
+func expectFixtureNames(r *Response) {
+	set := func(i *Item) {
+		if i != nil && (i.Kind == "plan" || i.Kind == "task") {
+			i.Name = "demo-" + i.ID
+		}
+	}
+	set(r.Item)
+	for i := range r.Items {
+		set(&r.Items[i])
+	}
+	for _, u := range r.Updates {
+		set(u.Snapshot)
+	}
+	for i := range r.Sessions {
+		r.Sessions[i].Name = "demo-" + r.Sessions[i].Item
+		if row := r.Sessions[i]; row.Kind == "task" {
+			r.Sessions[i].PlanName = "demo-" + row.Plan
+		}
 	}
 }

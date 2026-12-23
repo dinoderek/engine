@@ -66,8 +66,8 @@ func act(key, target, mode string) control.IncidentRequest {
 func incidentsInEveryState(t *testing.T, e Env, svc control.Service) {
 	t.Helper()
 	repo := command(t, e, "repo", "add", "--title", "Demo", "--slug", "owner/demo", "--remote", "ssh://example.test/demo").Item
-	plan := command(t, e, "plan", "create", "--repo", repo.ID, "--title", "Feature", "--body", "Requirements").Item
-	task := command(t, e, "task", "create", "--repo", repo.ID, "--plan", plan.ID, "--title", "Task", "--body", "## Outcome\nWorks\n").Item
+	plan := command(t, e, "plan", "create", "--word", "demo", "--repo", repo.ID, "--title", "Feature", "--body", "Requirements").Item
+	task := command(t, e, "task", "create", "--word", "demo", "--repo", repo.ID, "--plan", plan.ID, "--title", "Task", "--body", "## Outcome\nWorks\n").Item
 	incidentOn(t, svc, control.IncidentKey{Class: "session", Cause: "idle", Target: task.ID})
 	diagnosing := incidentOn(t, svc, control.IncidentKey{Class: "death", Cause: "crash", Target: task.ID})
 	record(t, svc, "incident-round-start", diagnosing.ID, control.IncidentRequest{Round: &control.RecoveryRound{Key: "r1", Harness: "fake"}})
@@ -178,8 +178,8 @@ func TestRecoveryStatusUsageAndRefusals(t *testing.T) {
 		t.Error("the usage does not show recovery status")
 	}
 	repo := command(t, e, "repo", "add", "--title", "Demo", "--slug", "owner/demo", "--remote", "ssh://example.test/demo").Item
-	plan := command(t, e, "plan", "create", "--repo", repo.ID, "--title", "Feature", "--body", "Requirements").Item
-	task := command(t, e, "task", "create", "--repo", repo.ID, "--plan", plan.ID, "--title", "Task", "--body", "## Outcome\nWorks\n").Item
+	plan := command(t, e, "plan", "create", "--word", "demo", "--repo", repo.ID, "--title", "Feature", "--body", "Requirements").Item
+	task := command(t, e, "task", "create", "--word", "demo", "--repo", repo.ID, "--plan", plan.ID, "--title", "Task", "--body", "## Outcome\nWorks\n").Item
 	command(t, e, "plan", "approve", plan.ID, "--version", "1")
 	operator := control.Actor{Name: "operator", Role: "operator"}
 	out, err := svc.Execute(operator, control.Request{Op: "claim", ID: task.ID, Body: "devbox", State: "claude", Key: "dispatch"})

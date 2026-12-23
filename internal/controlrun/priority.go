@@ -85,6 +85,14 @@ func turns(roots []control.Item, children map[string][]string, ranks map[string]
 			}
 			groups[r][id] = true
 		}
+		// The first turn runs plan lint. A fresh placement turn can then
+		// dispatch the approved card in this same pass, at its task priority.
+		if p.OneShot && p.State == "approved" && len(children[p.ID]) == 1 {
+			id := children[p.ID][0]
+			t := turn{plan: p.ID, rank: ranks[id], allowed: map[string]bool{id: true}}
+			out = append(out, t, t)
+			continue
+		}
 		if len(groups) == 0 || p.State != "planned" {
 			groups = map[int]map[string]bool{ranks[p.ID]: nil}
 		}

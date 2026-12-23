@@ -17,6 +17,9 @@ type Observation struct {
 // SessionRow is one active planner or executor attempt. Its fields are the
 // session view's whole contract: no credential, screen or run file is added.
 type SessionRow struct {
+	PlanName string     `json:"plan_name,omitempty"`
+	OneShot  bool       `json:"one_shot,omitempty"`
+	Name     string     `json:"name,omitempty"`
 	Item     string     `json:"item"`
 	Kind     string     `json:"kind"`
 	Role     string     `json:"role"`
@@ -70,7 +73,7 @@ func (s Service) sessionView(tx *Tx, a Actor) (Response, error) {
 // sessionFacts are what the rows of a session list read beyond their items
 // and attempts, each fetched once for the whole list.
 type sessionFacts struct {
-	repos map[string]Item
+	parents map[string]Item
 	// asked is the open question that holds each item, and latest the
 	// newest message about it.
 	asked, latest map[string]Update
@@ -90,10 +93,10 @@ func (s Service) sessionRows(tx *Tx, attempts []Attempt) []SessionRow {
 		if item := items[at.Item]; at.State != "ended" || Vanished(tx, item) {
 			listed = append(listed, at)
 			shown = append(shown, at.Item)
-			repos = append(repos, item.Repo)
+			repos = append(repos, item.Repo, item.Plan)
 		}
 	}
-	facts := sessionFacts{repos: tx.ItemsByID(repos), latest: tx.LatestMessages(shown, humanKinds), asked: map[string]Update{}}
+	facts := sessionFacts{parents: tx.ItemsByID(repos), latest: tx.LatestMessages(shown, humanKinds), asked: map[string]Update{}}
 	questions := tx.OwnQuestions(shown)
 	byID := make([]int, 0, len(questions))
 	for _, q := range questions {
@@ -116,11 +119,16 @@ func (s Service) sessionRows(tx *Tx, attempts []Attempt) []SessionRow {
 }
 
 func (s Service) sessionRow(item Item, at Attempt, facts sessionFacts) SessionRow {
-	row := SessionRow{Item: item.ID, Kind: item.Kind, Role: "executor", Title: item.Title, Repo: item.Repo,
-		RepoSlug: facts.repos[item.Repo].Slug, Plan: item.Plan, State: item.State, Attempt: at.ID, Host: at.Host,
+	row := SessionRow{Name: WorkName(facts.parents[item.Repo], item), Item: item.ID, Kind: item.Kind, Role: "executor", Title: item.Title, Repo: item.Repo,
+		RepoSlug: facts.parents[item.Repo].Slug, Plan: item.Plan, State: item.State, Attempt: at.ID, Host: at.Host,
 		Harness: at.Harness, Started: at.Started, Observed: "unknown"}
 	if item.Kind == "plan" {
 		row.Role, row.Plan = "planner", item.ID
+	} else if p := facts.parents[item.Plan]; p.ID != "" {
+		row.OneShot = p.OneShot
+		if !p.OneShot {
+			row.PlanName = WorkName(facts.parents[item.Repo], p)
+		}
 	}
 	if s.Observe != nil {
 		obs := s.Observe(at.ID)

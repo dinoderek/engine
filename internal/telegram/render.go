@@ -111,6 +111,12 @@ func about(label string, u control.Update) head {
 		h.who = u.Host
 	}
 	if u.Snapshot != nil {
+		if u.Snapshot.Name != "" {
+			h.who = u.Snapshot.Name
+		}
+		if u.Snapshot.DisplayName != "" {
+			h.who = u.Snapshot.DisplayName
+		}
 		h.title = strings.Join(strings.Fields(u.Snapshot.Title), " ")
 	}
 	return h

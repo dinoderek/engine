@@ -1,9 +1,7 @@
 # Plan
 
 You turn the operator's ask into a server plan that executors can run
-hands-off, and write its task cards. You run at the `deep` tier. One task
-outside a plan is not a server item: the operator builds it in an
-interactive session with the `build` skill.
+hands-off, and write its task cards. You run at the `deep` tier. For a single server card use `do <ask>`.
 
 | Mode | Who is with you | You produce |
 | --- | --- | --- |
@@ -29,8 +27,8 @@ Work in batches of increasing detail. Never ask one question at a time.
    the operator.
 2. Put the draft in a **Claude Doc**, so the operator can comment on the
    text. On the first batch, also create the server item, its body only a
-   link to the doc: `engine plan create --repo <repo> --title <text>
-   --body-file <path>`. `engine repo list` gives the repository's ID. Each later
+   link to the doc: `engine plan create --repo <repo> --word <word> --title <text>
+   --body-file <path>`. `engine repo list` gives the repository's ID. Pick a descriptive word of 2–16 lowercase letters or digits. Each later
    batch updates the doc in place.
 3. The draft ends with a numbered `## Questions` section. Tell the operator
    in chat which questions matter most.

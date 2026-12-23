@@ -145,6 +145,17 @@ func (u *upstream) loadPlans(ctx context.Context, read *overviewRead) (any, erro
 			return nil, err
 		}
 		repos, rest := splitRepos(got.Items)
+		children := map[string]control.Item{}
+		for _, it := range rest {
+			if it.Kind == "task" {
+				children[it.ID] = it
+			}
+		}
+		for i, p := range rest {
+			if t, ok := children[p.DisplayTask]; ok && p.OneShot {
+				rest[i].Name, rest[i].Title, rest[i].Priority = t.Name, t.Title, t.Priority
+			}
+		}
 		return [2][]control.Item{repos, slices.DeleteFunc(rest, func(it control.Item) bool { return it.Kind != "plan" })}, nil
 	}
 	repos, err := u.call(ctx, control.Request{Op: "list", State: "repo"})
@@ -215,6 +226,17 @@ func (u *upstream) item(ctx context.Context, id string) (Envelope, int) {
 		}
 		if got.Item == nil {
 			return nil, errors.New("the control server sent no item")
+		}
+		// A managed plan's thread stays at its original URL and anchor.
+		// The panel presents the task card and only its controls.
+		if got.Item.OneShot && got.Item.DisplayTask != "" {
+			got, err = u.call(ctx, control.Request{Op: "get", ID: got.Item.DisplayTask})
+			if err != nil {
+				return nil, err
+			}
+			if got.Item == nil || got.Item.Plan != id {
+				return nil, errors.New("missing one-shot task")
+			}
 		}
 		var at control.Attempt
 		// A task's controls depend on its current attempt: whether it has

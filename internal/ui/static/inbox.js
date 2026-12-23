@@ -112,17 +112,17 @@ window.engine.inbox = function (ctx) {
     let open = el("span", { class: "card-title" }, c.title || "Engine");
     // The meta line: who asked, the item and its repo, the author and when.
     const meta = el("div", { class: "muted" });
-    if (c.task) meta.append("asked by ", el("span", { class: "id" }, c.task), " · ");
+    if (c.task && !c.one_shot) meta.append("asked by ", el("span", { class: "id" }, c.task_name || c.task), " · ");
     if (c.item) {
       open = el("a", { href: ctx.panelHref(c.item, "communications", c.update), "data-key": key, class: "card-title" }, c.title || c.item);
       open.addEventListener("click", () => ctx.noteOpener(key));
-      meta.append(el("span", { class: "id" }, c.item), " · " + (c.repo_slug || c.repo || "") + " · ");
+      meta.append(el("span", { class: "id" }, c.name || c.item), " · " + (c.repo_slug || c.repo || "") + " · ");
     }
     const when = ago(c.at, Date.now());
     meta.append(c.author + (when ? " · " + when : ""));
     // The task's ID shows only its cards, whatever its plan's state.
     const task = filters.taskOf(c);
-    const only = task ? el("a", { href: ctx.filterHref({ pstate: "all", task }), class: "id", title: "Show only " + task + "'s cards" }, task) : null;
+    const only = task ? el("a", { href: ctx.filterHref({ pstate: "all", task }), class: "id", title: "Show only " + task + "'s cards" }, c.task_name || task) : null;
     const out = [
       el("div", { class: "card-head" },
         el("span", { class: "badge " + c.kind }, question ? "Question" : "Message"),

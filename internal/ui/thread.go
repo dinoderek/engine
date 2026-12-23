@@ -14,6 +14,7 @@ const pageSize = 50
 // ItemDetail is a plan or task for the side panel. DescriptionHTML is its
 // body rendered by RenderMarkdown, empty when it has none.
 type ItemDetail struct {
+	Name            string `json:"name,omitempty"`
 	ID              string `json:"id"`
 	Kind            string `json:"kind"`
 	Repo            string `json:"repo"`
@@ -68,7 +69,7 @@ var messageKinds = []string{"say", "ask", "reply", "acknowledged", "resolved", "
 // state, or its status while its dispatch is refused. at is a task's current
 // attempt, which only its controls use.
 func itemDetail(it control.Item, at control.Attempt) ItemDetail {
-	return ItemDetail{ID: it.ID, Kind: it.Kind, Repo: it.Repo, Plan: it.Plan, Title: it.Title, State: cmp.Or(it.Status, it.State),
+	return ItemDetail{Name: it.Name, ID: it.ID, Kind: it.Kind, Repo: it.Repo, Plan: it.Plan, Title: it.Title, State: cmp.Or(it.Status, it.State),
 		DescriptionHTML: RenderMarkdown(it.Body), Held: it.Held, Controls: itemControls(it, at)}
 }
 

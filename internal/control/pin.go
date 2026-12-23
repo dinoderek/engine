@@ -29,7 +29,7 @@ func cardPinReason(a Actor, before, after, reason string) (string, error) {
 }
 
 func pinFields(r Request) error {
-	if r.PinReason != "" && r.Op != "create" && r.Op != "edit" {
+	if r.PinReason != "" && r.Op != "create" && r.Op != "edit" && r.Op != "do" {
 		return problem(400, "--pin-reason is only for plan and task creation or edits")
 	}
 	return nil

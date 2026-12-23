@@ -31,7 +31,7 @@ func PlanStatus(plan Item, tasks []Item, asked bool) string {
 // readOnly reports whether item carries a field that reads fill in and no
 // write may set.
 func readOnly(item Item) bool {
-	return item.Status != "" || item.Question != nil || !item.Created.IsZero() || !item.Updated.IsZero() ||
+	return item.Managed || item.AfterNames != nil || item.Name != "" || item.DisplayName != "" || item.DisplayTask != "" || item.Status != "" || item.Question != nil || !item.Created.IsZero() || !item.Updated.IsZero() ||
 		item.Progress != nil || item.Landed != "" || item.DeliveryWait != ""
 }
 

@@ -93,6 +93,9 @@ func (s Service) Execute(a Actor, r Request) (Response, error) {
 	err := run(context.Background(), func(tx *Tx) error {
 		var err error
 		out, err = s.executeIn(tx, a, r, checked)
+		if err == nil {
+			nameResponse(tx, &out)
+		}
 		return err
 	})
 	if sup, ok := errors.AsType[*supersession](err); ok {
@@ -105,9 +108,15 @@ func (s Service) Execute(a Actor, r Request) (Response, error) {
 func (s Service) executeIn(tx *Tx, a Actor, r Request, checked string) (Response, error) {
 	write := !slices.Contains(readOps, r.Op)
 	if err := authorizeExecution(tx, a); err != nil {
+		if (r.Op != "task-wait" && r.Op != "follow-up") || resolveNames(tx, a, &r) != nil {
+			return Response{}, err
+		}
 		if out, ok := replayedWait(tx, a, r); ok {
 			return out, nil
 		}
+		return Response{}, err
+	}
+	if err := resolveNames(tx, a, &r); err != nil {
 		return Response{}, err
 	}
 	if r.Op == "attempt-reconcile" {
@@ -259,6 +268,12 @@ func (s Service) apply(tx *Tx, a Actor, r Request) (Response, error) {
 		return s.messages(tx, a, r)
 	case "ack-all":
 		return s.ackAll(tx, a, r)
+	case "do":
+		return s.do(tx, a, r)
+	case "task-cancel":
+		return s.cancelTask(tx, a, r)
+	case "repo-short":
+		return s.setShort(tx, a, r)
 	case "create":
 		return s.create(tx, a, r)
 	case "priority":
@@ -327,6 +342,11 @@ func get(tx *Tx, id string) (Response, error) {
 		return Response{}, problem(404, "unknown item %s", id)
 	}
 	item = withDelivery(tx, []Item{withStatus(tx, item)})[0]
+	if item.OneShot {
+		if tasks := tx.ItemsOfPlan(item.ID); len(tasks) == 1 {
+			item.DisplayTask = tasks[0].ID
+		}
+	}
 	out := Response{Item: &item}
 	if e, queued := tx.QueueEntry(item.ID); queued {
 		out.Queue = []QueueEntry{e}

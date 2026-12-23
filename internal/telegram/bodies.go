@@ -167,7 +167,11 @@ const planLines = 12
 // planLines the rest folded. Its first line, that every task is complete,
 // is the header's to say.
 func planMessage(u control.Update) (head, []section) {
-	h := about("Plan "+u.Item+" complete", u)
+	h := about("", u)
+	h.label = "Plan " + h.who + " complete"
+	if u.Snapshot != nil && u.Snapshot.DisplayTask != "" {
+		h.label = "One-shot " + h.who + " complete"
+	}
 	h.who = ""
 	var tasks []string
 	for _, line := range lines(u.Body)[1:] {

@@ -19,6 +19,14 @@ func progressOf(t *testing.T, s Service, plan string) DeliveryProgress {
 
 func wantWaits(t *testing.T, s Service, plan string, want ...DeliveryWait) {
 	t.Helper()
+	for i, w := range want {
+		if w.Item != "" {
+			want[i].ItemName = itemOf(t, s, w.Item).Name
+		}
+		if w.Task != "" {
+			want[i].TaskName = itemOf(t, s, w.Task).Name
+		}
+	}
 	if got := progressOf(t, s, plan).Waiting; !reflect.DeepEqual(got, want) {
 		t.Fatalf("%s waits %+v, want %+v", plan, got, want)
 	}
@@ -56,6 +64,10 @@ func TestTheIntegrationQueueAndARefreshAreWaits(t *testing.T) {
 	t.Parallel()
 	d := newDelivering(t)
 	oneReq := call(t, d.s, d.review(t, d.one), integrate(d.one.ID, evidence('a', 'b'))).Updates[0]
+	detail := call(t, d.s, op, Request{Op: "plan-detail", ID: d.plan.ID})
+	if w := detail.Items[0].Progress.Waiting[0]; w.Task != d.one.ID || w.TaskName != d.item(t, d.one.ID).Name {
+		t.Fatal(w)
+	}
 	call(t, d.s, d.review(t, d.two), integrate(d.two.ID, evidence('a', 'c')))
 	wantWaits(t, d.s, d.plan.ID, DeliveryWait{Reason: WaitIntegration, Task: d.one.ID}, DeliveryWait{Reason: WaitIntegration, Task: d.two.ID})
 	if got := d.item(t, d.two.ID); got.DeliveryWait != WaitIntegration || got.Landed != "" {

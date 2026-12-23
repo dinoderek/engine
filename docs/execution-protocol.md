@@ -25,10 +25,9 @@ their rules.
 | 2. Plan: the cards, only for a plan approved without them | A planner, alone | Plan lint passes and the plan is `planned`. |
 | 3. Execute: one task, from card to merged PR | One executor per task | The coordinator merges the PR on green. |
 
-Prepare is the only time you are consulted, so every open question is
-answered there or left to the agent. It also settles any target repo rule
-that would stop a hands-off run, such as approving merges: you change the
-rule or override it for the feature. For watching a run, load `operator-setup.md`, "Watching a run".
+For a single card, the operator can enter Execute directly with `engine do` (`control-server.md`). The coordinator checks the card before dispatch.
+
+Prepare settles questions, including any repo overrides, or leaves decisions to the agent. For watching a run, load `operator-setup.md`, "Watching a run".
 
 ## Rulings and hard stops
 

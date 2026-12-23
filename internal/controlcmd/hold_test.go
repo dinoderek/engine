@@ -29,8 +29,8 @@ func TestTaskStopAndResumeParseAsTaskOps(t *testing.T) {
 func TestTaskStopAndResumeAreOperatorOnly(t *testing.T) {
 	e, svc := environment(t)
 	repo := command(t, e, "repo", "add", "--title", "Demo", "--slug", "owner/demo", "--remote", "ssh://example.test/demo").Item
-	plan := command(t, e, "plan", "create", "--repo", repo.ID, "--title", "Feature", "--body", "Requirements").Item
-	task := command(t, e, "task", "create", "--repo", repo.ID, "--plan", plan.ID, "--title", "Task", "--body", "## Outcome\nWorks\n").Item
+	plan := command(t, e, "plan", "create", "--word", "demo", "--repo", repo.ID, "--title", "Feature", "--body", "Requirements").Item
+	task := command(t, e, "task", "create", "--word", "demo", "--repo", repo.ID, "--plan", plan.ID, "--title", "Task", "--body", "## Outcome\nWorks\n").Item
 	command(t, e, "plan", "approve", plan.ID, "--version", "1")
 	// An idle task has no execution to stop.
 	if code := Main([]string{"task", "stop", task.ID}, e); code != 1 || !strings.Contains(e.Err.(*bytes.Buffer).String(), "no running execution to stop") {

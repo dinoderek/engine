@@ -42,7 +42,7 @@ window.engine.panel = function (ctx) {
 
   function renderHead() {
     const d = st.item && st.item.data;
-    $("panel-ref").replaceChildren(el("span", { class: "id" }, st.shown), d ? " · " + ctx.repoName(d.repo) : "");
+    $("panel-ref").replaceChildren(el("span", { class: "id" }, (d && d.name) || st.shown), d ? " · " + ctx.repoName(d.repo) : "");
     $("panel-title").textContent = d ? d.title : st.item ? "Unavailable" : "Loading…";
     $("panel-state").textContent = d ? label(d.state) + (d.held ? " (held)" : "") : "";
     // An item the plan pane lists has its buttons there, not here too.

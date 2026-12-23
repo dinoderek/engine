@@ -44,7 +44,7 @@ func TestBadQuestionFlagsExitWithUsage(t *testing.T) {
 func TestCLIAskWithChoicesAndASecondResolveRefused(t *testing.T) {
 	e, _ := environment(t)
 	repo := command(t, e, "repo", "add", "--title", "Demo", "--slug", "owner/demo", "--remote", "ssh://example.test/demo").Item
-	plan := command(t, e, "plan", "create", "--repo", repo.ID, "--title", "Feature", "--body", "Requirements").Item
+	plan := command(t, e, "plan", "create", "--word", "demo", "--repo", repo.ID, "--title", "Feature", "--body", "Requirements").Item
 	asked := command(t, e, "ask", plan.ID, "Ship it?", "--choice", "Yes", "--choice", "No", "--recommend", "0", "--class", "product").Updates[0]
 	if !slices.Equal(asked.Choices, []string{"Yes", "No"}) || asked.Recommended == nil || *asked.Recommended != 0 || asked.Class != "product" {
 		t.Fatalf("question %+v", asked)
@@ -70,7 +70,7 @@ func TestCLIAskWithChoicesAndASecondResolveRefused(t *testing.T) {
 func TestCLIAskSendsALeadAndAWhy(t *testing.T) {
 	e, _ := environment(t)
 	repo := command(t, e, "repo", "add", "--title", "Demo", "--slug", "owner/demo", "--remote", "ssh://example.test/demo").Item
-	plan := command(t, e, "plan", "create", "--repo", repo.ID, "--title", "Feature", "--body", "Requirements").Item
+	plan := command(t, e, "plan", "create", "--word", "demo", "--repo", repo.ID, "--title", "Feature", "--body", "Requirements").Item
 	asked := command(t, e, "ask", plan.ID, "Drop", "the", "column?", "--why", "Nothing reads it.", "--choice", "Drop it").Updates[0]
 	if asked.Lead != "Drop the column?" || asked.Detail != "Nothing reads it." || asked.Body != "Drop the column?\n\nNothing reads it." {
 		t.Fatalf("question %+v", asked)
@@ -96,7 +96,7 @@ func TestCLIAskSendsALeadAndAWhy(t *testing.T) {
 func TestCLITellToTheOperatorOverTheLimitIsRefused(t *testing.T) {
 	e, _ := environment(t)
 	repo := command(t, e, "repo", "add", "--title", "Demo", "--slug", "owner/demo", "--remote", "ssh://example.test/demo").Item
-	plan := command(t, e, "plan", "create", "--repo", repo.ID, "--title", "Feature", "--body", "Requirements").Item
+	plan := command(t, e, "plan", "create", "--word", "demo", "--repo", repo.ID, "--title", "Feature", "--body", "Requirements").Item
 	full := strings.Repeat("x", control.MessageRunes)
 	if told := command(t, e, "tell", plan.ID, full, "--operator").Updates[0]; told.Body != full {
 		t.Fatalf("a message at the limit: %d characters", len(told.Body))

@@ -84,8 +84,8 @@ func acceptPlans(t *testing.T, d *dashboard, w *world) {
 		check(t, rows[id].Group == want.group && rows[id].Host == want.host, "task %s: %+v, want %+v", id, rows[id], want)
 	}
 	waiting := rows[w.accept.ID].Waiting
-	check(t, len(waiting) == 2 && waiting[0] == ui.Prerequisite{ID: w.sessionsUI.ID, Title: "Sessions UI", State: "running", Plan: w.rollout.ID} &&
-		waiting[1] == ui.Prerequisite{ID: w.audit.ID, Title: "Lock audit", State: "todo", Plan: w.backup.ID},
+	check(t, len(waiting) == 2 && waiting[0] == ui.Prerequisite{Name: w.sessionsUI.Name, ID: w.sessionsUI.ID, Title: "Sessions UI", State: "running", Plan: w.rollout.ID} &&
+		waiting[1] == ui.Prerequisite{Name: w.audit.Name, ID: w.audit.ID, Title: "Lock audit", State: "todo", Plan: w.backup.ID},
 		"acceptance blockers must link both prerequisites, one in another plan: %+v", waiting)
 	check(t, len(rows[w.sessionsUI.ID].Waiting) == 0, "a done prerequisite still blocks: %+v", rows[w.sessionsUI.ID].Waiting)
 	check(t, rows[w.links.ID].Feedback != nil && rows[w.links.ID].Feedback.Update == w.linksQuestion, "links feedback: %+v", rows[w.links.ID].Feedback)

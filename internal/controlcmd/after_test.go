@@ -9,9 +9,9 @@ import (
 func TestCLIRunAfterMakesAPlanWaitAndPsShowsIt(t *testing.T) {
 	e, _ := environment(t)
 	repo := command(t, e, "repo", "add", "--title", "Demo", "--slug", "x/y", "--remote", "remote").Item
-	first := command(t, e, "plan", "create", "--repo", repo.ID, "--title", "First").Item
-	second := command(t, e, "plan", "create", "--repo", repo.ID, "--title", "Second").Item
-	waiter := command(t, e, "plan", "create", "--repo", repo.ID, "--title", "Waiter").Item
+	first := command(t, e, "plan", "create", "--word", "demo", "--repo", repo.ID, "--title", "First").Item
+	second := command(t, e, "plan", "create", "--word", "demo", "--repo", repo.ID, "--title", "Second").Item
+	waiter := command(t, e, "plan", "create", "--word", "demo", "--repo", repo.ID, "--title", "Waiter").Item
 	command(t, e, "plan", "approve", waiter.ID, "--version", "1")
 	waiting := command(t, e, "run", waiter.ID, "--after", first.ID+", "+second.ID).Item
 	if waiting.Coordinating || !slices.Equal(waiting.After, []string{first.ID, second.ID}) {

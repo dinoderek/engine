@@ -14,7 +14,7 @@ Task panels show review reports, findings, attestations, audits and timelines, i
 
 A refresh reads `overview`, `plan-detail` and thread `updates` after its cursor. A 400 or 404 on an aggregate read triggers fallback for ten minutes. Descriptions render as CommonMark plus tables: raw HTML stays text, images show alt text, and only absolute http, https and mailto links act. For message parts, load `operator-messages.md`. The inbox and thread render parts or the full body as text.
 
-The plan list shows coordinated plans, newest change first, until the operator picks any status or order (creation, repository). A plan's creation and last change are its first update and the newest on it or its tasks, acknowledgements aside.
+Rows and panels show names but links keep IDs. One-shots open the task directly. The list defaults to coordinated plans, newest change first. A plan's creation and last change are its first update and the newest on it or its tasks, acknowledgements aside.
 
 The per-plan view lists unfinished prerequisites, other plans' included. A todo task waiting to start has the plan's question as feedback. On Plans and Sessions, "Needs feedback" opens the question's thread at its update over it, on the plan's thread when it asked (`internal/ui/static/sessions.js`).
 

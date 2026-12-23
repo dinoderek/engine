@@ -50,7 +50,7 @@ var removedUsage = map[string]string{
 // which take a plan or task ID (ps takes none), or a host command the server
 // answers: host pause, resume or move, or any host command with --all.
 func serverCommand(args []string) bool {
-	if slices.Contains([]string{"serve", "summary", "follow-up", "repo", "plan", "task", "updates", "inbox", "ask", "reply", "ack", "resolve", "merge-queue", "attempt", "recovery", "balance", "review", "timeline", "export", "archive"}, args[0]) {
+	if slices.Contains([]string{"do", "serve", "summary", "follow-up", "repo", "plan", "task", "updates", "inbox", "ask", "reply", "ack", "resolve", "merge-queue", "attempt", "recovery", "balance", "review", "timeline", "export", "archive"}, args[0]) {
 		return true
 	}
 	if args[0] == "host" {
@@ -59,7 +59,7 @@ func serverCommand(args []string) bool {
 	if args[0] == "ps" {
 		return !slices.Contains(args[1:], "--github")
 	}
-	return len(args) > 1 && slices.Contains([]string{"run", "tell", "attach", "lint"}, args[0]) && control.Number(args[1]) > 0 && (args[1][0] == 'p' || args[1][0] == 't')
+	return len(args) > 1 && slices.Contains([]string{"run", "tell", "attach", "lint"}, args[0]) && control.WorkID(args[1]) != ""
 }
 
 // serverMergeRefusal tells a server executor how its PR merges instead.

@@ -47,12 +47,26 @@ func TestPlanShowGivesTheModeAndGateContractBeforeApproval(t *testing.T) {
 	run(1, "repo", "delivery", "r1", "--version", "7", "--delivery", "plan")
 	run(2, "repo", "gates", "r1", "--version", "1", "--focused", "make x")
 	run(0, "repo", "gates", "r1", "--version", "1", "--focused", "make test-impacted", "--full", "make test", "--check", "ci/tier1")
-	run(1, "plan", "create", "--repo", "r1", "--title", "Feature", "--delivery", "branch")
-	run(0, "plan", "create", "--repo", "r1", "--title", "Feature", "--delivery", "plan")
-	plan := run(0, "plan", "show", "p2")["item"].(map[string]any)
+	run(1, "plan", "create", "--word", "demo", "--repo", "r1", "--title", "Feature", "--delivery", "branch")
+	run(0, "plan", "create", "--word", "demo", "--repo", "r1", "--title", "Feature", "--delivery", "plan")
+	plan := run(0, "plan", "show", "DEMO-DEMO-P2")["item"].(map[string]any)
 	gates := map[string]any{"focused": "make test-impacted", "full": "make test", "checks": []any{"ci/tier1"}}
 	branch, _ := plan["integration"].(map[string]any)["branch"].(string)
 	if plan["state"] != "prepare" || plan["delivery"] != "plan" || !reflect.DeepEqual(plan["gates"], gates) || !strings.HasPrefix(branch, "engine-delivery/p2-") {
 		t.Fatalf("plan show before approval: %v", plan)
+	}
+}
+
+func TestNamedServerRouting(t *testing.T) {
+	t.Parallel()
+	for _, verb := range []string{"run", "tell", "attach", "lint"} {
+		for _, ref := range []string{"P234", "eng-fix-t15", "ENG-P3"} {
+			if !serverCommand([]string{verb, ref}) {
+				t.Errorf("%s %s routed outside server", verb, ref)
+			}
+		}
+	}
+	if !serverCommand([]string{"do"}) {
+		t.Error("do routed outside server")
 	}
 }

@@ -27,6 +27,9 @@ const (
 // unacknowledged message, with what the phone needs to act on it. Its body
 // is plain text.
 type InboxCard struct {
+	TaskName    string             `json:"task_name,omitempty"`
+	OneShot     bool               `json:"one_shot,omitempty"`
+	Name        string             `json:"name,omitempty"`
 	Update      int                `json:"update"`
 	Kind        string             `json:"kind"`
 	Item        string             `json:"item"`
@@ -72,9 +75,13 @@ var inboxKinds = []string{"say", "ask", "reply", "ruling"}
 // inboxList joins the operator's open updates with their items' titles, the
 // repositories' names and the sessions' latest lines.
 func inboxList(updates []control.Update, items, repos []control.Item, rows []control.SessionRow) InboxList {
+	children := map[string]control.Item{}
 	byID := map[string]control.Item{}
 	for _, it := range items {
 		byID[it.ID] = it
+		if it.Kind == "task" {
+			children[it.Plan] = it
+		}
 	}
 	slugs := map[string]string{}
 	for _, r := range repos {
@@ -90,8 +97,11 @@ func inboxList(updates []control.Update, items, repos []control.Item, rows []con
 			continue
 		}
 		it := byID[u.Item]
-		c := InboxCard{Update: u.ID, Kind: cardMessage, Item: u.Item, Title: it.Title, Repo: it.Repo, RepoSlug: slugs[it.Repo],
+		c := InboxCard{Name: it.Name, Update: u.ID, Kind: cardMessage, Item: u.Item, Title: it.Title, Repo: it.Repo, RepoSlug: slugs[it.Repo],
 			State: it.State, Task: u.Task, Author: u.Author, At: u.At, Body: u.Body, Parts: u.Parts}
+		if task, ok := children[it.ID]; ok && it.OneShot {
+			c.Name, c.Title, c.Task = task.Name, task.Title, task.ID
+		}
 		if u.RequiresReply {
 			c.Kind, c.Class, c.Choices, c.Recommended = cardQuestion, u.Class, u.Choices, u.Recommended
 		}
@@ -100,8 +110,8 @@ func inboxList(updates []control.Update, items, repos []control.Item, rows []con
 		}
 		// A plan question a task's session asked belongs to that session.
 		session := u.Item
-		if u.Task != "" {
-			session = u.Task
+		if c.Task != "" {
+			session = c.Task
 		}
 		c.PR = prLink(byID[session].PR)
 		c.Latest = latest[session]
@@ -131,12 +141,14 @@ func inboxList(updates []control.Update, items, repos []control.Item, rows []con
 func placeCard(c *InboxCard, it, session control.Item, byID map[string]control.Item) {
 	if session.Kind == "task" {
 		c.TaskState = session.State
+		c.TaskName = session.Name
 	}
 	plan := it.ID
 	if it.Kind != "plan" {
 		plan = it.Plan
 	}
 	if p, ok := byID[plan]; ok && p.Kind == "plan" {
+		c.OneShot = p.OneShot
 		c.Plan, c.PlanTitle, c.PlanState, c.Running = p.ID, p.Title, cmp.Or(p.Status, p.State), p.Coordinating
 	}
 }
@@ -168,13 +180,13 @@ func (u *upstream) inboxFrom(ctx context.Context, read *overviewRead) (Envelope,
 			repos, rest := splitRepos(got.Items)
 			return inboxList(got.Updates, rest, repos, got.Sessions), nil
 		}
-		return u.inboxPages(ctx)
+		return u.inboxPages(ctx, got)
 	})
 }
 
 // inboxPages reads the inbox 200 updates at a time, then the titles and the
 // session rows its cards need.
-func (u *upstream) inboxPages(ctx context.Context) (any, error) {
+func (u *upstream) inboxPages(ctx context.Context, overview control.Response) (any, error) {
 	var updates []control.Update
 	for cursor, reads := 0, 0; ; reads++ {
 		if reads == maxInboxReads {
@@ -193,6 +205,9 @@ func (u *upstream) inboxPages(ctx context.Context) (any, error) {
 	if len(updates) == 0 {
 		return inboxList(nil, nil, nil, nil), nil
 	}
+	if len(overview.Items) > 0 {
+		return u.joinPages(ctx, updates, overview)
+	}
 	var lists [3][]control.Item
 	for i, kind := range []string{"task", "plan", "repo"} {
 		got, err := u.call(ctx, control.Request{Op: "list", State: kind})
@@ -206,4 +221,30 @@ func (u *upstream) inboxPages(ctx context.Context) (any, error) {
 		return nil, err
 	}
 	return inboxList(updates, append(lists[0], lists[1]...), lists[2], sessions.Sessions), nil
+}
+
+// A full overview already has every managed task. Fetch only missing
+// subjects of later pages, keeping unrelated card bodies out of the reply.
+func (u *upstream) joinPages(ctx context.Context, updates []control.Update, overview control.Response) (any, error) {
+	repos, items := splitRepos(overview.Items)
+	known := map[string]bool{"": true}
+	for _, it := range overview.Items {
+		known[it.ID] = true
+	}
+	for _, update := range updates {
+		for _, id := range []string{update.Item, update.Task} {
+			if known[id] {
+				continue
+			}
+			known[id] = true
+			got, err := u.call(ctx, control.Request{Op: "get", ID: id})
+			if err != nil {
+				return nil, err
+			}
+			if got.Item != nil {
+				items = append(items, *got.Item)
+			}
+		}
+	}
+	return inboxList(updates, items, repos, overview.Sessions), nil
 }

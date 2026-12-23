@@ -116,7 +116,7 @@ func (sc *scenario) wantBlockedConsumers(when string) {
 	if w := sc.get(sc.waiter.ID); w.Status != "waiting" || len(sc.attempts(sc.later.ID)) != 0 || len(sc.attempts(sc.dependant.ID)) != 0 {
 		t.Fatalf("%s: the waiting plan is %s, later has %d attempts, the dependant %d", when, w.Status, len(sc.attempts(sc.later.ID)), len(sc.attempts(sc.dependant.ID)))
 	}
-	want := fmt.Sprint([]control.DeliveryWait{{Reason: control.WaitConsumers, Item: sc.waiter.ID}, {Reason: control.WaitConsumers, Item: sc.dependant.ID}})
+	want := fmt.Sprint([]control.DeliveryWait{{Reason: control.WaitConsumers, Item: sc.waiter.ID, ItemName: sc.waiter.Name}, {Reason: control.WaitConsumers, Item: sc.dependant.ID, ItemName: sc.dependant.Name}})
 	if got := fmt.Sprint(sc.progress().Waiting); !strings.Contains(got, want[1:len(want)-1]) {
 		t.Fatalf("%s: the plan waits %s; want %s", when, got, want)
 	}
@@ -133,7 +133,7 @@ func (sc *scenario) deliver() int {
 		t.Fatalf("the acceptance task started at %s, not the tip %s", start, sc.tip())
 	}
 	s.finalTurn()
-	if w := sc.progress().Waiting; len(w) == 0 || w[0] != (control.DeliveryWait{Reason: control.WaitFullGate, Task: sc.acc.ID}) {
+	if w := sc.progress().Waiting; len(w) == 0 || w[0] != (control.DeliveryWait{Reason: control.WaitFullGate, Task: sc.acc.ID, TaskName: sc.acc.Name}) {
 		t.Fatalf("holding the turn, the plan waits %+v", w)
 	}
 	sc.stage("the turn held")
@@ -141,7 +141,7 @@ func (sc *scenario) deliver() int {
 	if code, errOut := s.requestDelivery(n); code != 0 {
 		t.Fatalf("merge-ready: exit %d: %s", code, errOut)
 	}
-	if w := sc.progress().Waiting; len(w) == 0 || w[0] != (control.DeliveryWait{Reason: control.WaitMerge, Task: sc.acc.ID}) {
+	if w := sc.progress().Waiting; len(w) == 0 || w[0] != (control.DeliveryWait{Reason: control.WaitMerge, Task: sc.acc.ID, TaskName: sc.acc.Name}) {
 		t.Fatalf("with the final request queued, the plan waits %+v", w)
 	}
 	sc.stage("the final request queued")

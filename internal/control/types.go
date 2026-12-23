@@ -6,29 +6,37 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"fmt"
 	"time"
 )
 
 // Item is a repository, a feature-level plan, or a task. Version protects edits.
 type Item struct {
-	FollowUps bool `json:"follow_ups,omitempty"`
-
-	Priority string   `json:"priority,omitempty"`
-	ID       string   `json:"id"`
-	Kind     string   `json:"kind"`
-	Version  int      `json:"version"`
-	Repo     string   `json:"repo,omitempty"`
-	Plan     string   `json:"plan,omitempty"`
-	Title    string   `json:"title"`
-	Body     string   `json:"body,omitempty"`
-	Slug     string   `json:"slug,omitempty"`
-	Remote   string   `json:"remote,omitempty"`
-	State    string   `json:"state"`
-	Depends  []string `json:"depends,omitempty"`
-	Requires []string `json:"requires,omitzero"`
-	Harness  string   `json:"harness,omitempty"`
-	Tier     string   `json:"tier,omitempty"`
+	// Name is derived after receipt storage. A managed plan can also
+	// point readers at its single visible task without changing its ID.
+	AfterNames  []string `json:"after_names,omitempty"`
+	DisplayName string   `json:"display_name,omitempty"`
+	Managed     bool     `json:"managed,omitempty"` // task of a one-shot in a dashboard plan detail
+	DisplayTask string   `json:"display_task,omitempty"`
+	Name        string   `json:"name,omitempty"`
+	Short       string   `json:"short,omitempty"`
+	Word        string   `json:"word,omitempty"`
+	OneShot     bool     `json:"one_shot,omitempty"`
+	FollowUps   bool     `json:"follow_ups,omitempty"`
+	Priority    string   `json:"priority,omitempty"`
+	ID          string   `json:"id"`
+	Kind        string   `json:"kind"`
+	Version     int      `json:"version"`
+	Repo        string   `json:"repo,omitempty"`
+	Plan        string   `json:"plan,omitempty"`
+	Title       string   `json:"title"`
+	Body        string   `json:"body,omitempty"`
+	Slug        string   `json:"slug,omitempty"`
+	Remote      string   `json:"remote,omitempty"`
+	State       string   `json:"state"`
+	Depends     []string `json:"depends,omitempty"`
+	Requires    []string `json:"requires,omitzero"`
+	Harness     string   `json:"harness,omitempty"`
+	Tier        string   `json:"tier,omitempty"`
 	// Instructions supplement each task kickoff. On a repo edit, nil leaves
 	// them alone and an empty string clears them.
 	Instructions *string `json:"instructions,omitempty"`
@@ -471,30 +479,3 @@ func randomBytes() []byte {
 }
 func digest(b []byte) string   { sum := sha256.Sum256(b); return hex.EncodeToString(sum[:]) }
 func fingerprint(v any) string { b, _ := json.Marshal(v); return digest(b) }
-
-// Problem carries a stable HTTP status without exposing storage errors.
-// Reason, when set, is a stable code a caller can tell the refusal by; the
-// response carries it beside the message.
-type Problem struct {
-	Status  int
-	Message string
-	Reason  string
-}
-
-// ReasonReconcileRefused is attempt reconcile's refusal: the host read did
-// not confirm the execution's session gone.
-const ReasonReconcileRefused = "reconcile-refused"
-
-// ReasonMoveUnconfirmed is a task move's refusal while the latest pass could
-// not read the task's host: the operator must confirm it.
-const ReasonMoveUnconfirmed = "move-unconfirmed"
-
-func (e *Problem) Error() string {
-	if e.Reason != "" {
-		return e.Reason + ": " + e.Message
-	}
-	return e.Message
-}
-func problem(status int, format string, args ...any) error {
-	return &Problem{Status: status, Message: fmt.Sprintf(format, args...)}
-}

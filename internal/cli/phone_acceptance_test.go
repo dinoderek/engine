@@ -297,7 +297,7 @@ func (p *phone) telegramAlerts() {
 	alert, digest := sends[0], sends[1]
 	p.firstQ, p.digest = p.tg.message(0), p.tg.message(1)
 	text, _ := alert.Body["text"].(string)
-	for _, want := range []string{"❓ <b>Review</b> · " + p.task.ID + " Docs pass", "Merge the docs pass?", dashboardURL} {
+	for _, want := range []string{"❓ <b>Review</b> · " + p.task.Name + " Docs pass", "Merge the docs pass?", dashboardURL} {
 		check(t, strings.Contains(text, want), "the alert lacks %q: %q", want, text)
 	}
 	q := fmt.Sprintf("q:%d:", p.first)

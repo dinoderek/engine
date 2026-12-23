@@ -188,7 +188,7 @@ func TestQuestionSendsOnceRetriesAndRestarts(t *testing.T) {
 		t.Fatalf("sends %+v", f.calls)
 	}
 	body := f.calls["sendMessage"][1]
-	if body["disable_notification"] != false || !strings.HasPrefix(body["text"].(string), "❓ <b>Product</b> · p2 Plan\nQuestion &lt;plain&gt;") || body["parse_mode"] != "HTML" {
+	if body["disable_notification"] != false || !strings.HasPrefix(body["text"].(string), "❓ <b>Product</b> · b-p2 Plan\nQuestion &lt;plain&gt;") || body["parse_mode"] != "HTML" {
 		t.Fatal(body)
 	}
 	rows, _, _, _ = deliveries(store)
@@ -217,7 +217,7 @@ func TestDigestBatchesRateLimitsAndEditsAcknowledgements(t *testing.T) {
 		t.Fatalf("calls %+v", f.calls)
 	}
 	text := f.calls["editMessageText"][0]["text"].(string)
-	if !strings.Contains(text, "✓ ℹ️ <b>Notice</b> · p2 Plan\none") || !strings.Contains(text, "\n\nℹ️ <b>Notice</b> · p2 Plan\ntwo") {
+	if !strings.Contains(text, "✓ ℹ️ <b>Notice</b> · b-p2 Plan\none") || !strings.Contains(text, "\n\nℹ️ <b>Notice</b> · b-p2 Plan\ntwo") {
 		t.Fatal(text)
 	}
 	pass(t, l, instant.Add(time.Minute))

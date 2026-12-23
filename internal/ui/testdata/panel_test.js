@@ -59,7 +59,7 @@ async function page(hash, fx, body, opts) {
     const reply = (status, data) => ({ ok: status < 300, status, statusText: "x", json: async () => data });
     if (fx.down) throw new TypeError("fetch failed");
     let m;
-    if (u.pathname === "/api/plans") return reply(200, PLANS);
+    if (u.pathname === "/api/plans") return reply(200, fx.plans || PLANS);
     if (u.pathname === "/api/plans/p24") return reply(200, fx.plan);
     if ((m = u.pathname.match(/^\/api\/items\/([pt]\d+)\/thread$/))) {
       return reply(200, { data: fx.thread(m[1], Number(u.searchParams.get("after")), Number(u.searchParams.get("anchor"))), fetched: AT });
@@ -85,6 +85,23 @@ async function page(hash, fx, body, opts) {
 }
 
 const scenarios = {
+  async "one named row opens the one-shot task panel by bare ID"() {
+    const task = item("t30", "task", DESCRIPTION);
+    task.data.name = "eng-ship-t30";
+    const plans = { data: { ...PLANS.data, plans: [{ ...PLANS.data.plans[0], task: "t30", name: task.data.name }] }, fetched: AT };
+    await page("#/plans", { plans, items: { t30: task } }, async (t) => {
+      const rows = t.$("plans").querySelectorAll("a");
+      assert.equal(rows.length, 1);
+      assert.match(rows[0].textContent, /eng-ship-t30 · one-shot/);
+      const href = rows[0].getAttribute("href");
+      assert.match(href, /panel=t30/);
+      await page(href, { plans, items: { t30: task } }, async (opened) => {
+        assert.match(opened.text("panel-ref"), /eng-ship-t30/);
+        assert.equal(opened.text("panel-title"), "Task t30");
+      });
+    });
+  },
+
   async "the page loads the scripts index.html names, in order"() {
     await page("#/plans/p24", {}, async (t) => assert.deepEqual(t.p.scripts, ["/theme.js", "/dom.js", "/writes.js", "/control.js", "/delivery.js", "/history.js", "/metrics.js", "/gates.js", "/panel.js", "/sessions.js", "/balance.js", "/filters.js", "/inbox.js", "/app.js"]));
   },

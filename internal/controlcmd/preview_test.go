@@ -35,7 +35,7 @@ func TestPreviewReadsOriginWithoutSyncingTheControlClone(t *testing.T) {
 	before := git(clone, "show-ref")
 	repo := command(t, e, "repo", "add", "--title", "Demo", "--slug", "owner/demo", "--remote", remote).Item
 	command(t, e, "repo", "gates", repo.ID, "--version", "1", "--focused", "fast", "--full", "all")
-	p := command(t, e, "plan", "create", "--repo", repo.ID, "--title", "Demo", "--delivery", "plan").Item
+	p := command(t, e, "plan", "create", "--word", "demo", "--repo", repo.ID, "--title", "Demo", "--delivery", "plan").Item
 	git(remote, "branch", p.Integration.Branch, base)
 	if err := svc.RecordBranch(p.ID, base, base); err != nil {
 		t.Fatal(err)

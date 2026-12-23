@@ -2,8 +2,6 @@
 
 # Control server
 
-`engine serve` owns plans, tasks, updates, attempts and merge queue entries, and runs the coordinator.
-
 ## Start
 
 The server needs `tmux`. In `~/.config/engine/config.toml`, set `[server] host = "devbox"` to a host from `hosts.toml`.
@@ -24,7 +22,9 @@ Backup: stop the server, run `engine serve --backup <new-path>`, restart it, and
 
 ## Records and commands
 
-Global IDs identify records. Task creation requires `--plan`.
+**Names.** Plan and task creates require CLI `--word` (2–16 lowercase letters or digits, immutable). The API allows omission. Repairs use `repair`. Reads derive `<short>-<word>-<id>` or `<short>-<id>`. Commands accept names and IDs case-insensitively. Prefixes are verified before replay. `--repo` accepts the slug’s first eight lowercased alphanumerics (repository ID if none) or a unique short name from operator-only `engine repo short <repo> <name> --version <n>` (2–8 lowercase letters or digits). Repository IDs reserve `r<digits>`.
+
+**One-shots.** Operator-only `engine do --repo <repo> --word <word> --title <title> --body-file <card>` approves and starts a task with Outcome and Tests under a managed `one_shot` plan. Both share the word. Task delivery always applies. Optional `--after` works like run. Operator-only `engine task cancel <task> --version <n>` cancels both under plan cancellation rules.
 
 **Dispatch priority.** Operators set `--priority P0|P1|P2` on create or edit. The priority-only `priority` operation preserves approvals, waits and sessions. During a launch it returns 409 until the host answers. Plans default to P2 and tasks inherit. For dispatch order, load `coordinator.md`.
 
@@ -42,9 +42,9 @@ Card edits, approvals and workflow changes require the current `--version`. Plan
 
 **Refused dispatch.** Launch checks set `launching`, refusals clear it. Finding it set makes `unresolved` permanent (possible open window). Only a refused dispatch without that ambiguity accepts stop or move during dispatch. Others return 409 naming `engine attempt reconcile`. Both record `ending` (`stopped` or `moved`). No confirmation needed. Before launching, even offline or outside coordination, the next pass ends it `refused`, uncounted, retaining `ending` and the hold or move destination.
 
-**Pausing a host.** Operator-only `engine host pause|resume <host>` sets or lifts its pause (resume: an upgrade's hold too): placement and planners skip it, a dispatch is a 409, sessions carry on; `engine host move <host> [--harness <h>] [--yes]` pauses it and moves its running tasks (or that harness's), as `task move` does. A task whose launch is in flight is left for a repeat. An unread host is one `move-unconfirmed` 409 for all, until `--yes` or a terminal confirms. The operator's pause, resume or move takes over one recovery set; `host status` names whose a pause is.
+**Host controls.** Operator-only `engine host pause|resume <host>` blocks or restores placement without ending sessions. Resume lifts upgrade holds. `host move <host> [--harness <h>] [--yes]` pauses and moves matching tasks, skipping launches in flight until repeated. Unread hosts require confirmation. Operator actions take over recovery holds (`host status`).
 
-**A refused launch.** The coordinator's `Refused` op records, on the dispatching attempt, `refused_since` (the first refusal), `refusals` (the count), and the latest `refusal` and `refusal_cause`; against a changed item version, or an attempt no longer dispatching, it is a 409. For a task's `config` refusal it also ends the attempt `refused`, uncounted, and returns a running task to `todo`, with one message on the task, to the operator unless an earlier one named the same host, harness and reason. Placement then avoids the attempt's host and harness (`hosts-and-sessions.md`, "Placement").
+**Refused launches.** `Refused` records timing, count, reason and cause on a dispatching attempt. Stale versions return 409. Configuration refusals end task attempts uncounted, return running tasks to todo and notify once per host, harness and reason (`hosts-and-sessions.md`, "Placement").
 
 **Harness pins.** Plans and tasks default to automatic placement. Only operators can add, change or clear a pin using `--harness` (empty to clear) and `--pin-reason`. Repeat the harness on ordinary edits to retain the pin. `engine updates` records the decision.
 

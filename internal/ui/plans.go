@@ -28,6 +28,8 @@ type Repo struct {
 // PlanRow is one plan's metadata in the plan list. State is the plan's
 // status (control.PlanStatus), as the server reports it.
 type PlanRow struct {
+	Task     string `json:"task,omitempty"`
+	Name     string `json:"name,omitempty"`
 	Priority string `json:"priority,omitempty"`
 	ID       string `json:"id"`
 	Repo     string `json:"repo"`
@@ -40,7 +42,8 @@ type PlanRow struct {
 	Created time.Time `json:"created,omitzero"`
 	Updated time.Time `json:"updated,omitzero"`
 	// After are the plans and tasks a waiting plan waits on.
-	After []string `json:"after,omitempty"`
+	AfterNames []string `json:"after_names,omitempty"`
+	After      []string `json:"after,omitempty"`
 }
 
 // Filter narrows and orders the plan list. Every set field must match.
@@ -90,14 +93,17 @@ type Counts struct {
 
 // Prerequisite is an unfinished task another task waits for, possibly in another plan.
 type Prerequisite struct {
-	ID    string `json:"id"`
-	Title string `json:"title"`
-	State string `json:"state"`
-	Plan  string `json:"plan,omitempty"`
+	OneShot bool   `json:"one_shot,omitempty"`
+	Name    string `json:"name,omitempty"`
+	ID      string `json:"id"`
+	Title   string `json:"title"`
+	State   string `json:"state"`
+	Plan    string `json:"plan,omitempty"`
 }
 
 // TaskRow is one direct child of the selected plan.
 type TaskRow struct {
+	Name    string         `json:"name,omitempty"`
 	ID      string         `json:"id"`
 	Title   string         `json:"title"`
 	State   string         `json:"state"`
@@ -143,8 +149,8 @@ func planList(repos, plans []control.Item, f Filter) PlanList {
 	byNumber(out.Repos, func(r Repo) string { return r.ID })
 	query := strings.ToLower(strings.TrimSpace(f.Query))
 	for _, p := range plans {
-		row := PlanRow{Priority: p.Priority, ID: p.ID, Repo: p.Repo, Slug: slugs[p.Repo], Title: p.Title, State: cmp.Or(p.Status, p.State),
-			Running: p.Coordinating, Created: p.Created, Updated: p.Updated, After: p.After}
+		row := PlanRow{Name: p.Name, Task: p.DisplayTask, Priority: p.Priority, ID: p.ID, Repo: p.Repo, Slug: slugs[p.Repo], Title: p.Title, State: cmp.Or(p.Status, p.State),
+			Running: p.Coordinating, Created: p.Created, Updated: p.Updated, After: p.After, AfterNames: p.AfterNames}
 		if !slices.Contains(out.States, row.State) {
 			out.States = append(out.States, row.State)
 		}
@@ -168,7 +174,7 @@ func matches(p PlanRow, f Filter, query string) bool {
 	if query == "" {
 		return true
 	}
-	return strings.Contains(strings.ToLower(strings.Join([]string{p.ID, p.Repo, p.Slug, p.Title}, "\n")), query)
+	return strings.Contains(strings.ToLower(strings.Join([]string{p.ID, p.Name, p.Task, p.Repo, p.Slug, p.Title}, "\n")), query)
 }
 
 // stateMatches reports whether a plan passes the state filter.
@@ -191,7 +197,7 @@ func planDetail(id string, view []control.Item, live []control.Attempt, sessions
 		items[it.ID] = it
 	}
 	plan := items[id]
-	out := PlanDetail{Plan: PlanRow{Priority: plan.Priority, ID: plan.ID, Repo: plan.Repo, Slug: items[plan.Repo].Slug, Title: plan.Title, State: cmp.Or(plan.Status, plan.State), After: plan.After}, Tasks: []TaskRow{}, Delivery: plan.Progress, Controls: itemControls(plan, control.Attempt{})}
+	out := PlanDetail{Plan: PlanRow{Name: plan.Name, Priority: plan.Priority, ID: plan.ID, Repo: plan.Repo, Slug: items[plan.Repo].Slug, Title: plan.Title, State: cmp.Or(plan.Status, plan.State), After: plan.After, AfterNames: plan.AfterNames}, Tasks: []TaskRow{}, Delivery: plan.Progress, Controls: itemControls(plan, control.Attempt{})}
 	hosts := activeHosts(live)
 	feedback := feedbackByTask(sessions)
 	asked := plan.Question
@@ -200,7 +206,7 @@ func planDetail(id string, view []control.Item, live []control.Attempt, sessions
 		if t.Kind != "task" || t.Plan != id {
 			continue
 		}
-		row := TaskRow{ID: t.ID, Title: t.Title, State: cmp.Or(t.Status, t.State), Host: hosts[t.Attempt], Waiting: []Prerequisite{}, Feedback: feedback[t.ID],
+		row := TaskRow{Name: t.Name, ID: t.ID, Title: t.Title, State: cmp.Or(t.Status, t.State), Host: hosts[t.Attempt], Waiting: []Prerequisite{}, Feedback: feedback[t.ID],
 			Held: t.Held, Landed: t.Landed, DeliveryWait: t.DeliveryWait, Controls: itemControls(t, currentAttempt(live, t.Attempt))}
 		// The plan's open question holds up every task waiting to start.
 		held := asked != nil && row.Host == "" && t.State == "todo"
@@ -213,7 +219,7 @@ func planDetail(id string, view []control.Item, live []control.Attempt, sessions
 				d = control.Item{ID: dep, State: "unknown"}
 			}
 			if !control.Satisfies(d, items[d.Plan], t.Plan) {
-				row.Waiting = append(row.Waiting, Prerequisite{ID: d.ID, Title: d.Title, State: d.State, Plan: d.Plan})
+				row.Waiting = append(row.Waiting, Prerequisite{OneShot: d.Managed, Name: d.Name, ID: d.ID, Title: d.Title, State: d.State, Plan: d.Plan})
 			}
 		}
 		row.Group = group(t.State, row.Host != "", len(row.Waiting) > 0, held || t.Held, dispatchable)

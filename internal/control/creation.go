@@ -3,6 +3,12 @@ package control
 import "strings"
 
 func validateCreation(tx *Tx, a Actor, item Item) error {
+	if item.Short != "" || item.OneShot {
+		return problem(400, "short and one_shot are server-owned on creation")
+	}
+	if item.Word != "" && (item.Kind == "repo" || !wordPattern.MatchString(item.Word)) {
+		return problem(400, "invalid naming fields: word must be 2–16 lowercase letters or digits")
+	}
 	switch item.Kind {
 	case "repo":
 		if err := operator(a); err != nil {
@@ -34,7 +40,7 @@ func validateWork(tx *Tx, a Actor, item Item) error {
 	}
 	if item.Plan != "" {
 		parent, ok := tx.Item(item.Plan)
-		if !ok || parent.Kind != "plan" || parent.Repo != item.Repo || item.Kind != "task" || Closed(parent.State) {
+		if !ok || parent.Kind != "plan" || parent.Repo != item.Repo || item.Kind != "task" || Closed(parent.State) || parent.OneShot {
 			return problem(400, "invalid parent plan")
 		}
 	}

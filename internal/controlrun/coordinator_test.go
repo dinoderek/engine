@@ -272,7 +272,7 @@ func TestPlannerDispatchAndInvalidPlanBlock(t *testing.T) {
 		t.Fatalf("planner launches: %d", len(h.launches))
 	}
 	for _, req := range h.launches {
-		if req.Spawn.Heavy || req.Spawn.Tier != "deep" || req.Spawn.Task != control.Number(plan.ID) || req.Spawn.Title != plan.ID+" · Feature" {
+		if req.Spawn.Heavy || req.Spawn.Tier != "deep" || req.Spawn.Task != control.Number(plan.ID) || req.Spawn.Title != control.WorkName(repo, plan)+" · Feature" {
 			t.Fatal(req)
 		}
 	}

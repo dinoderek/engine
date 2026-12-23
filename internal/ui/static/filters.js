@@ -58,7 +58,7 @@ window.engine.inboxFilter = (function () {
       const plans = new Map();
       const tasks = new Map();
       for (const c of cards) {
-        if (c.plan && !plans.has(c.plan)) plans.set(c.plan, c.plan_title || "");
+        if (c.plan && !c.one_shot && !plans.has(c.plan)) plans.set(c.plan, c.plan_title || "");
         const t = taskOf(c);
         if (t && !tasks.has(t)) tasks.set(t, c.item === t ? c.title || "" : "");
       }

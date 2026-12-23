@@ -22,10 +22,10 @@ func TestDeliveryCommandsSetTheModeAndTheGateContract(t *testing.T) {
 	if repo.Delivery != control.DeliveryPlan {
 		t.Fatalf("repo delivery: %+v", repo)
 	}
-	if both := command(t, e, "plan", "create", "--repo", repo.ID, "--title", "Urgent", "--priority", "P0", "--delivery", "plan").Item; both.Priority != "P0" || both.Delivery != control.DeliveryPlan {
+	if both := command(t, e, "plan", "create", "--word", "demo", "--repo", repo.ID, "--title", "Urgent", "--priority", "P0", "--delivery", "plan").Item; both.Priority != "P0" || both.Delivery != control.DeliveryPlan {
 		t.Fatalf("plan create --priority --delivery: %+v", both)
 	}
-	plan := command(t, e, "plan", "create", "--repo", repo.ID, "--title", "Feature", "--delivery", "task").Item
+	plan := command(t, e, "plan", "create", "--word", "demo", "--repo", repo.ID, "--title", "Feature", "--delivery", "task").Item
 	if plan.Delivery != control.DeliveryTask || !reflect.DeepEqual(plan.Gates, want) {
 		t.Fatalf("plan create --delivery: %+v", plan)
 	}
@@ -49,12 +49,12 @@ func TestDeliveryFlagsBelongToTheirCommands(t *testing.T) {
 		{"repo", "gates", "r1", "--version", "1", "--focused", "x"},
 		{"repo", "gates", "r1", "--version", "1", "--full", "x"},
 		{"repo", "delivery", "r1", "--version", "1", "--delivery", "plan", "--full", "x"},
-		{"task", "create", "--repo", "r1", "--plan", "p1", "--title", "x", "--delivery", "plan"},
+		{"task", "create", "--word", "demo", "--repo", "r1", "--plan", "p1", "--title", "x", "--delivery", "plan"},
 		{"repo", "add", "--title", "x", "--slug", "o/x", "--remote", "r", "--delivery", "plan"},
 		{"plan", "edit", "p1", "--version", "1", "--title", "x", "--delivery", "plan"},
-		{"plan", "create", "--repo", "r1", "--title", "x", "--check", "ci"},
+		{"plan", "create", "--word", "demo", "--repo", "r1", "--title", "x", "--check", "ci"},
 		{"task", "delivery", "t1", "--version", "1", "--delivery", "plan"},
-		{"plan", "create", "--repo", "r1", "--title", "x", "--full-refresh=false"},
+		{"plan", "create", "--word", "demo", "--repo", "r1", "--title", "x", "--full-refresh=false"},
 		{"plan", "gates", "p1", "--version", "1", "--focused", "x", "--full", "y"},
 	} {
 		e.Err.(*bytes.Buffer).Reset()
@@ -74,9 +74,9 @@ func TestLintNamesPlanDeliverysAcceptanceRule(t *testing.T) {
 	repo := command(t, e, "repo", "add", "--title", "Demo", "--slug", "owner/demo", "--remote", "remote").Item
 	command(t, e, "repo", "gates", repo.ID, "--version", "1", "--focused", "a", "--full", "b")
 	for _, mode := range []string{"task", "plan"} {
-		plan := command(t, e, "plan", "create", "--repo", repo.ID, "--title", "Feature", "--delivery", mode).Item
+		plan := command(t, e, "plan", "create", "--word", "demo", "--repo", repo.ID, "--title", "Feature", "--delivery", mode).Item
 		for range 2 {
-			command(t, e, "task", "create", "--repo", repo.ID, "--plan", plan.ID, "--title", "Task", "--body", "## Outcome\nWorks\n## Tests\nProve it")
+			command(t, e, "task", "create", "--word", "demo", "--repo", repo.ID, "--plan", plan.ID, "--title", "Task", "--body", "## Outcome\nWorks\n## Tests\nProve it")
 		}
 		e.Out.(*bytes.Buffer).Reset()
 		code := Main([]string{"lint", plan.ID}, e)
@@ -91,8 +91,8 @@ func TestConversionCLI(t *testing.T) {
 	e, _ := environment(t)
 	repo := command(t, e, "repo", "add", "--title", "Demo", "--slug", "owner/demo", "--remote", "remote").Item
 	command(t, e, "repo", "gates", repo.ID, "--version", "1", "--focused", "fast", "--full", "all")
-	p := command(t, e, "plan", "create", "--repo", repo.ID, "--title", "Demo").Item
-	task := command(t, e, "task", "create", "--repo", repo.ID, "--plan", p.ID, "--title", "Build").Item
+	p := command(t, e, "plan", "create", "--word", "demo", "--repo", repo.ID, "--title", "Demo").Item
+	task := command(t, e, "task", "create", "--word", "demo", "--repo", repo.ID, "--plan", p.ID, "--title", "Build").Item
 	approved := command(t, e, "plan", "approve", p.ID, "--version", itoa(p.Version)).Item
 	command(t, e, "plan", "edit", p.ID, "--version", itoa(approved.Version), "--title", "Edited", "--body", "Changed")
 	c := command(t, e, "plan", "preview", p.ID).Conversion

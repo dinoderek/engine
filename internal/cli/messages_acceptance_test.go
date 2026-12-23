@@ -42,12 +42,12 @@ func TestAMessageShowsItsLeadAndFoldsItsDetailAndOnlyAnOverlongOneIsCut(t *testi
 	if len(sends) != 2 {
 		t.Fatalf("sent %d messages; want the question alone and a digest", len(sends))
 	}
-	head := "❓ <b>Gates</b> · " + m.task.ID + " Docs pass"
+	head := "❓ <b>Gates</b> · " + m.task.Name + " Docs pass"
 	want := head + "\n" + lead + "\n\n<b>Recommend:</b> Fix it here\n\n<blockquote expandable>" + html.EscapeString(why) + "</blockquote>\n\n" + dashboardURL
 	check(t, textOf(sends[0]) == want, "the question reads\n%q\nwant\n%q", textOf(sends[0]), want)
 
 	got := entries(textOf(sends[1]))
-	wantNotice := "⚠️ <b>Session</b> · " + m.task.ID + " Docs pass\nalpha-2 has waited for input for 20m without asking through the server.\n\n" +
+	wantNotice := "⚠️ <b>Session</b> · " + m.task.Name + " Docs pass\nalpha-2 has waited for input for 20m without asking through the server.\n\n" +
 		"Next: <code>engine task stop " + m.task.ID + "</code>\n\n<blockquote expandable>" + html.EscapeString(detail) + "</blockquote>"
 	check(t, len(got) == 1 && got[0] == wantNotice, "the digest's entries\n%q\nwant\n%q", got, wantNotice)
 	for _, c := range sends {
@@ -64,7 +64,7 @@ func TestAMessageShowsItsLeadAndFoldsItsDetailAndOnlyAnOverlongOneIsCut(t *testi
 		t.Fatalf("sent %d messages; want a second digest", len(sends))
 	}
 	cut := textOf(sends[2])
-	check(t, strings.HasPrefix(cut, "ℹ️ <b>Engine notices</b>\n\n⚠️ <b>Session</b> · "+m.task.ID+" Docs pass\nalpha-2 died with a long tail.\n\n<blockquote expandable>"),
+	check(t, strings.HasPrefix(cut, "ℹ️ <b>Engine notices</b>\n\n⚠️ <b>Session</b> · "+m.task.Name+" Docs pass\nalpha-2 died with a long tail.\n\n<blockquote expandable>"),
 		"the cut digest opens %q", header(cut))
 	pointer := " characters; the whole message is on the dashboard: " + dashboardURL
 	check(t, strings.Contains(cut, "…</blockquote>\n\nCut at ") && strings.HasSuffix(cut, pointer), "the cut digest ends %q", cut[max(0, len(cut)-200):])
@@ -169,7 +169,7 @@ func headers(sends []botCall) []string {
 func TestEveryNoticeKindRendersThroughItsTemplateWithAOneLineHeader(t *testing.T) {
 	t.Parallel()
 	m := newMail(t)
-	task, plan := m.task.ID+" Docs pass", m.plan.ID
+	task, plan := m.task.Name+" Docs pass", m.plan.ID
 	if _, err := m.worker.Call(context.Background(), control.Request{Op: "pane-input", Body: "merge it", Key: control.Secret()}); err != nil {
 		t.Fatal(err)
 	}
@@ -189,7 +189,7 @@ func TestEveryNoticeKindRendersThroughItsTemplateWithAOneLineHeader(t *testing.T
 		control.NoticeFleetQuestion: "🔌 <b>devbox unreachable</b>",
 		control.NoticeRulings:       "ℹ️ <b>Rulings</b> · " + task + " · 1 ruling",
 		control.NoticeSession:       "⚠️ <b>Session</b> · " + task,
-		control.NoticePlanComplete:  "✅ <b>Plan " + plan + " complete</b> · Phone messages · 1 task",
+		control.NoticePlanComplete:  "✅ <b>Plan " + m.plan.Name + " complete</b> · Phone messages · 1 task",
 		control.NoticeHost:          "🔌 <b>Host</b> · devbox",
 		control.NoticeGeneric:       "ℹ️ <b>Notice</b> · " + task,
 	}
@@ -278,7 +278,7 @@ func TestAnAgentsOperatorMessageArrivesAloneWhileNoticesShareADigest(t *testing.
 		t.Fatalf("sent %d messages; want the agent's alone and one digest", len(sends))
 	}
 	alone, digest := sends[0], sends[1]
-	check(t, textOf(alone) == "ℹ️ <b>Notice</b> · "+m.task.ID+" Docs pass\nDocs are green; the PR waits in the merge queue.\n\n"+dashboardURL,
+	check(t, textOf(alone) == "ℹ️ <b>Notice</b> · "+m.task.Name+" Docs pass\nDocs are green; the PR waits in the merge queue.\n\n"+dashboardURL,
 		"the agent's message reads %q", textOf(alone))
 	check(t, alone.Body["disable_notification"] == true && len(buttons(alone)) == 0, "the agent's message is not silent and bare: %v", alone.Body)
 	got := entries(textOf(digest))
