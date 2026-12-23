@@ -22,7 +22,7 @@ Backup: stop the server, run `engine serve --backup <new-path>`, restart it, and
 
 ## Records and commands
 
-**Names.** Plan and task creates require CLI `--word` (2–16 lowercase letters or digits, immutable). The API allows omission. Repairs use `repair`. Reads derive `<short>-<word>-<id>` or `<short>-<id>`. Commands accept names and IDs case-insensitively. Prefixes are verified before replay. `--repo` accepts the slug name’s first eight alphanumerics lowercased, or the unique short name set by operator-only `engine repo short <repo> <name> --version <n>` (2–8 lowercase letters or digits). Repository IDs reserve `r<digits>`.
+**Names.** Plan and task creates require CLI `--word` (2–16 lowercase letters or digits, immutable). The API allows omission. Repairs use `repair`. Reads derive `<short>-<word>-<id>` or `<short>-<id>`. Commands accept names and IDs case-insensitively. Prefixes are verified before replay. `--repo` accepts the slug’s first eight lowercased alphanumerics (repository ID if none) or a unique short name from operator-only `engine repo short <repo> <name> --version <n>` (2–8 lowercase letters or digits). Repository IDs reserve `r<digits>`.
 
 **One-shots.** Operator-only `engine do --repo <repo> --word <word> --title <title> --body-file <card>` approves and starts a task with Outcome and Tests under a managed `one_shot` plan. Both share the word. Task delivery always applies. Optional `--after` works like run. Operator-only `engine task cancel <task> --version <n>` cancels both under plan cancellation rules.
 

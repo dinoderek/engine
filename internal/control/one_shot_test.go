@@ -158,3 +158,13 @@ func TestDashboardReferencesToOneShot(t *testing.T) {
 	}
 	t.Fatal("missing one-shot prerequisite")
 }
+
+func TestPunctuationOnlyRepositoryName(t *testing.T) {
+	t.Parallel()
+	s := service(t)
+	repo := call(t, s, op, Request{Op: "create", Item: Item{Kind: "repo", Title: "Test", Slug: "team/___", Remote: "git@example.test:team/___.git"}}).Item
+	plan := call(t, s, op, Request{Op: "create", Item: Item{Kind: "plan", Repo: repo.ID, Title: "Index", Word: "test", Body: "Agreed"}}).Item
+	if plan.Name != repo.ID+"-test-"+plan.ID || call(t, s, op, Request{Op: "get", ID: plan.Name}).Item.ID != plan.ID {
+		t.Fatal(plan.Name)
+	}
+}

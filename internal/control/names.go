@@ -35,6 +35,9 @@ func (repo Item) shortName() string {
 			break
 		}
 	}
+	if b.Len() == 0 && slug != "" {
+		return repo.ID
+	}
 	return b.String()
 }
 
