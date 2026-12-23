@@ -12,8 +12,9 @@ you decide (`SKILL.md`, "Decisions").
 3. **Security:** auth, permissions, row-level security, or secrets handling.
 4. **Contract:** a change the design doesn't cover to a public API, schema,
    protocol or CLI surface that others use.
-5. **Gates:** loosening a gate (a threshold, suppression or baseline entry),
-   or a required gate that is red on the default branch itself.
+5. **Gates:** loosening a gate (a threshold, suppression or baseline entry).
+   Handle a gate failure you did not cause by `foreign-failures.md`, which
+   says when it is a stop.
 6. **Outward or costly:** deploying, touching hosted environments, store
    releases, paid services, or sending messages.
 7. **Drift:** the default branch has moved in a way invalidating the card.
@@ -54,11 +55,9 @@ One decision per question. Give the class, the question (the lead, at most
 30 words), your recommended answer, the evidence (at most 150 words), and
 choices of at most 4 words.
 
-- **A gate red on the default branch:** prove it first. Run the failing lane
-  in a scratch checkout of the default branch's head (`git worktree add
-  --detach <scratch> origin/<default>`, removed afterwards). Then ask about
-  the default branch, not your diff, quoting the commit and output, so one
-  answer serves every task.
+- **A gate red on the default branch,** where `foreign-failures.md` still has
+  you ask: ask about that branch, not your diff, quoting the commit and
+  output, so one answer serves every task.
 - **A `gh` sign-in, or another host tool, is broken:** name the host (its
   logical name in `~/.config/engine/host`) and the failing output, such as
   `gh auth status`, and point the operator at `engine setup --host <name>`

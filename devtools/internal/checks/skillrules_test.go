@@ -13,6 +13,7 @@ const (
 	serverRef   = "plugins/engine/skills/engine/references/server.md"
 	buildSkill  = "plugins/engine/skills/build/SKILL.md"
 	hardStops   = "plugins/engine/skills/build/references/hard-stops.md"
+	foreignRef  = "plugins/engine/skills/build/references/foreign-failures.md"
 	reviewRef   = "plugins/engine/skills/build/references/review.md"
 	recordsRef  = "plugins/engine/skills/build/references/review-records.md"
 	deliveryRef = "plugins/engine/skills/engine/references/delivery.md"
@@ -54,6 +55,20 @@ var skillRules = []skillRule{
 	{buildSkill, "Repeat until `Verdict: APPROVED`. Stop only for a **Review** hard stop."},
 	{hardStops, "**Review:** a finding you and the reviewer still disagree on after a round, or one that asks for a change against the card or its design."},
 	{serverRef, "**One grade reaches the operator: `review`.**"},
+	// A gate failure the task did not cause: proved, handled, and asked about
+	// only where the fix would cross another hard stop.
+	{buildSkill, "For a failure you did not cause, on the default branch too, load `references/foreign-failures.md` and handle it without asking."},
+	{hardStops, "Handle a gate failure you did not cause by `foreign-failures.md`, which says when it is a stop."},
+	{foreignRef, "Never merge on a red gate, and never loosen a gate or skip or weaken a test to get past one."},
+	{foreignRef, "Without proof the failure is yours: fix it."},
+	{foreignRef, "If the failure comes after approval, get the proof reviewed alone before you merge or integrate."},
+	{foreignRef, "Rerun the failed gate once in the whole task. Green: request a repair, do not wait, and carry on. The same failure again is yours unless you now reproduce it without your change."},
+	{foreignRef, "Name the fault, fix it and rerun once, touching only processes and files your session started or created."},
+	{foreignRef, "Fix it in your candidate, whatever its size: a repair starts from the default branch, which does not have it."},
+	{foreignRef, "the fix would weaken an assertion or loosen a gate;"},
+	{foreignRef, "it would change product behaviour or a contract, or touch security or data;"},
+	{foreignRef, "its repair has `failed`, or your base already holds a fix and it is back;"},
+	{reviewRef, "A failure called foreign is proved (`foreign-failures.md`)."},
 	// The review records steps: the reviewer submits its round, and the
 	// executor disposes of it and attests, in task and plan delivery.
 	{reviewRef, "In a server session, end the report with the fenced `engine-findings` block and submit it yourself with `engine review submit`."},
@@ -109,7 +124,7 @@ func TestSkillRulesFailWhenASentenceIsRemoved(t *testing.T) {
 	for i, r := range skillRules {
 		t.Run(fmt.Sprintf("%d %s", i, r.file), func(t *testing.T) {
 			dir := t.TempDir()
-			for _, f := range []string{engineSkill, serverRef, buildSkill, hardStops, reviewRef, recordsRef, deliveryRef, cardsRef, planRef} {
+			for _, f := range []string{engineSkill, serverRef, buildSkill, hardStops, foreignRef, reviewRef, recordsRef, deliveryRef, cardsRef, planRef} {
 				b, err := os.ReadFile(filepath.Join(root, f))
 				if err != nil {
 					t.Fatal(err)

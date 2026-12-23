@@ -39,9 +39,11 @@ rule or override it for the feature. For watching a run, load `operator-setup.md
   smaller is at most a `low` note in the PR body. More than two `review`
   rulings mean Prepare under-specified the card.
 - **Hard stops are the only interruptions, asked once.** Repeated questions
-  usually share a root cause, such as one red gate on the default branch; only
+  usually share a root cause, such as a red default branch no task may repair; only
   that proved-red gate is asked once, on the plan, and every other question
   on the task.
+- **A gate failure the task did not cause is handled, not asked about.**
+  Waiting costs hours; the answer is nearly always fix, repair or rerun.
 
 ## States
 

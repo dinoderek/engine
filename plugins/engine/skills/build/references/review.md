@@ -33,7 +33,7 @@ it cold.
    operator (the classes in `hard-stops.md`): product, data, security,
    contract, a loosened gate, or anything outward or costly.
 9. **Gate evidence.** The gate evidence in the PR body matches the CI run
-   on the head.
+   on the head. A failure called foreign is proved (`foreign-failures.md`).
 10. **Tests kept.** No test is deleted or weakened and no skip is added
     without a Deviations entry.
 11. **Operator attributions.** Every operator attribution cites an update.

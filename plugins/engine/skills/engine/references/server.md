@@ -126,7 +126,8 @@ The classes and "Ask once" are `build`'s (`hard-stops.md`). Here:
   holds only new dispatches and its asker, not you; if it is your root cause, `engine ask <task>`, citing its sequence in the question and PR body.
 - **Ask on your own task by default:** `engine ask <task> <lead> --why <text>`, then end
   your turn.
-- **A plan question needs a proved-red default branch:** ask it once with
+- **A plan question needs a proved-red default branch:** where
+  `foreign-failures.md` still has you ask, ask it once with
   `engine ask <plan> <question>`. It holds your task and the plan's new
   dispatches; its resolution answers them all.
 - **Host problems are the coordinator's readiness job, not a question.** A tool
