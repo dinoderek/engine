@@ -57,7 +57,8 @@ func TestPendingMessageCountsResolutionsOnlyForTheTasksPlan(t *testing.T) {
 	t.Parallel()
 	task := control.Item{ID: "t3", Kind: "task", Plan: "p2"}
 	planner := control.Item{ID: "p2", Kind: "plan"}
-	at := control.Attempt{ID: "a1", Seen: 1}
+	started := time.Date(2026, 1, 2, 3, 0, 0, 0, time.UTC)
+	at := control.Attempt{ID: "a1", Seen: 1, Started: started}
 	cases := []struct {
 		name string
 		item control.Item
@@ -76,6 +77,10 @@ func TestPendingMessageCountsResolutionsOnlyForTheTasksPlan(t *testing.T) {
 		{"resolution seen", task, control.Update{ID: 1, Item: "p2", Kind: "resolved", Author: "operator"}, 0},
 		{"own author", task, control.Update{ID: 2, Item: "p2", Kind: "say", Author: "a1"}, 0},
 		{"planner own plan", planner, control.Update{ID: 2, Item: "p2", Kind: "say", Author: "operator"}, 2},
+		{"own edit", task, control.Update{ID: 2, Item: "t3", Kind: "edited", Author: "operator", At: started.Add(1)}, 2},
+		{"plan edit", task, control.Update{ID: 2, Item: "p2", Kind: "edited", Author: "operator", At: started.Add(1)}, 2},
+		{"planner plan edit", planner, control.Update{ID: 2, Item: "p2", Kind: "edited", Author: "operator", At: started.Add(1)}, 2},
+		{"edit before dispatch", task, control.Update{ID: 2, Item: "t3", Kind: "edited", Author: "operator", At: started}, 0},
 		{"planner plan state", planner, control.Update{ID: 2, Item: "p2", Kind: "state", Author: "operator"}, 0},
 	}
 	for _, tc := range cases {

@@ -20,8 +20,8 @@ Follow `cards.md`, "Breakdown". On a resumed attempt, reuse the cards
   [--tier <tier>]`. Leave new plans and tasks unpinned for automatic
   placement. Then, with every ID known, set
   dependencies and owner card IDs in **Decided** with `engine task edit <task>
-  --version <n> --depends <id>,<id>`, which replaces every field: resend the
-  title, body file, requires, tier and any existing harness or API key name.
+  --version <n> --depends <id>,<id> --body-file <path>`, which changes only
+  the fields it names.
   An operator changing a pin supplies `--harness` and `--pin-reason`.
 - **Ask** a blocking question with `engine ask <plan> <lead> --why <text>` and wait.
 - **Finish.** When `engine lint <plan>` passes, run `engine plan state
@@ -62,6 +62,7 @@ Follow `build` hands-off with these changes.
   3. **Wait by ending your turn**, never in a background job, polling loop or
      `sleep`. On wake, run the supplied `engine updates` command.
   4. The updates on the task:
+     - `edited`, on the task or its plan: reread the card and follow it.
      - `merged`: the task is `done`. Record the outcome with `engine tell
        <task>`; from the repo's main checkout, tear down what you provisioned
        by its post-merge cleanup rules, **except your worktree and branch,

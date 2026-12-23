@@ -255,7 +255,7 @@ func TestAWaitClosingACycleThroughATaskDependencyIsRefused(t *testing.T) {
 	reject(t, s, op, Request{Op: "create", Item: Item{Kind: "task", Repo: repo.ID, Plan: b.ID, Title: "B2", Body: "x", Depends: []string{ta.ID}}}, 400)
 }
 
-func TestAStopOrAnEditEndsTheWait(t *testing.T) {
+func TestAStopEndsTheWaitAndAnEditKeepsIt(t *testing.T) {
 	t.Parallel()
 	s := service(t)
 	repo, _ := repoPlan(t, s)
@@ -266,12 +266,12 @@ func TestAStopOrAnEditEndsTheWait(t *testing.T) {
 	}
 	waiting := runPlan(t, s, w.ID, a.ID)
 	edited := *call(t, s, op, Request{Op: "edit", ID: w.ID, Version: waiting.Version, Item: Item{Title: "Waiter", Body: "new"}}).Item
-	if edited.After != nil || edited.State != "prepare" {
-		t.Fatalf("edit kept the wait: %+v", edited)
+	if len(edited.After) != 1 || edited.State != "approved" {
+		t.Fatalf("edit dropped the wait: %+v", edited)
 	}
 	finish(t, s, a.ID)
-	if got := startWaiting(t, s); len(got) != 0 {
-		t.Fatalf("started %v after its wait ended", got)
+	if got := startWaiting(t, s); len(got) != 1 {
+		t.Fatalf("started %v after its wait ended, want the edited plan", got)
 	}
 }
 

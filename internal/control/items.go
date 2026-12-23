@@ -71,21 +71,18 @@ func (s Service) edit(tx *Tx, a Actor, r Request) (Response, error) {
 		return Response{}, problem(409, "version is %d", old.Version)
 	}
 	if old.Kind == "repo" {
-		if r.PinReason != "" {
-			return Response{}, problem(400, "only plans and tasks take --pin-reason")
+		if r.PinReason != "" || r.Set != nil {
+			return Response{}, problem(400, "only plans and tasks take --pin-reason or set")
 		}
 		return s.editRepo(tx, a, r, old)
 	}
 	if r.Item.Instructions != nil {
 		return Response{}, problem(400, "instructions require a repository")
 	}
-	if active(tx, old) {
-		return Response{}, problem(409, "stop the active execution before editing its card")
+	if err := editable(tx, a, old); err != nil {
+		return Response{}, err
 	}
-	if old.State == StateCancelled {
-		return Response{}, problem(409, "%s is cancelled", old.ID)
-	}
-	item := r.Item
+	item := editedFields(r, old)
 	if strings.TrimSpace(item.Title) == "" {
 		return Response{}, problem(400, "title is required")
 	}
@@ -115,12 +112,6 @@ func (s Service) edit(tx *Tx, a Actor, r Request) (Response, error) {
 		return Response{}, err
 	}
 	old.Version++
-	if old.Kind == "plan" {
-		old.ApprovedVersion = 0
-		old.State = "prepare"
-		old.Coordinating = false
-		old.After, old.AfterNotice = nil, ""
-	}
 	tx.PutItem(old)
 	if err := validateGraph(tx, old, kept); err != nil {
 		return Response{}, err

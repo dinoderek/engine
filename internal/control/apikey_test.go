@@ -155,13 +155,13 @@ func TestAnAttemptKeepsItsAPIKeySnapshot(t *testing.T) {
 		t.Fatalf("dispatched %+v", first)
 	}
 	task = *out.Item
-	for _, key := range []string{"k2", "", "k"} {
-		reject(t, s, op, Request{Op: "edit", ID: task.ID, Version: task.Version, Item: keyedTask("", "", key)}, 409)
+	// An edit under the running attempt is for the next dispatch.
+	for _, key := range []string{"", "k2"} {
+		task = *call(t, s, op, Request{Op: "edit", ID: task.ID, Version: task.Version, Item: keyedTask("", "", key)}).Item
 	}
 	if err := s.SetAttempt(first.ID, "ended", ""); err != nil {
 		t.Fatal(err)
 	}
-	task = *call(t, s, op, Request{Op: "edit", ID: task.ID, Version: task.Version, Item: keyedTask("", "", "k2")}).Item
 	out = call(t, s, op, Request{Op: "claim", ID: task.ID, Body: "devbox", State: "codex"})
 	attempts := call(t, s, op, Request{Op: "attempts", ID: task.ID}).Attempts
 	if len(attempts) != 2 || attempts[0].APIKeyName != "k" || attempts[1].APIKeyName != "k2" || out.Attempt.APIKeyName != "k2" {

@@ -82,15 +82,23 @@ func TestPlanLifecycleAndVersionedEdits(t *testing.T) {
 	edited := Item{Title: "Updated", Body: "Revised requirements"}
 	reject(t, s, op, Request{Op: "edit", ID: plan.ID, Version: 1, Item: edited}, 409)
 	plan = *call(t, s, op, Request{Op: "edit", ID: plan.ID, Version: plan.Version, Item: edited}).Item
-	if plan.ApprovedVersion != 0 || plan.Coordinating || plan.State != "prepare" {
-		t.Fatalf("edit retained approval: %+v", plan)
+	if plan.ApprovedVersion == 0 || !plan.Coordinating || plan.State != "approved" || plan.Body != edited.Body {
+		t.Fatalf("the operator's edit changed more than the card: %+v", plan)
 	}
-	plan = approve(t, s, plan)
 	plan = *call(t, s, op, Request{Op: "state", ID: plan.ID, Version: plan.Version, State: "planned"}).Item
 	reject(t, s, op, Request{Op: "state", ID: plan.ID, Version: plan.Version, State: "done"}, 409)
 	a, out := dispatch(t, s, task)
 	task = *out.Item
+	// Only the operator edits a card under its running session.
 	reject(t, s, a, Request{Op: "edit", ID: task.ID, Version: task.Version, Item: edited}, 409)
+	task = *call(t, s, op, Request{Op: "edit", ID: task.ID, Version: task.Version, Item: edited}).Item
+	if task.State != "running" || task.Attempt != out.Attempt.ID || task.Body != edited.Body {
+		t.Fatalf("the operator's edit of a running task: %+v", task)
+	}
+	plan = *call(t, s, op, Request{Op: "edit", ID: plan.ID, Version: plan.Version, Item: Item{Title: "Again", Body: "Revised once more"}}).Item
+	if plan.State != "planned" || !plan.Coordinating {
+		t.Fatalf("an edit of a plan with a running task: %+v", plan)
+	}
 	reject(t, s, a, Request{Op: "approve", ID: task.ID, Version: task.Version}, 400)
 	task = *call(t, s, a, Request{Op: "state", ID: task.ID, Version: task.Version, State: "in-review", Item: Item{PR: "https://example.test/pr"}}).Item
 	task = *call(t, s, a, Request{Op: "state", ID: task.ID, Version: task.Version, State: "done"}).Item

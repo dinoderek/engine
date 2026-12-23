@@ -17,7 +17,8 @@ const Usage = "Plans and tasks accept names or IDs, ignoring case. --repo also a
 	"engine repo show <id>\n" +
 	"engine plan|task edit <id> --version <n> --priority P0|P1|P2 (tasks also accept inherit)\n" +
 	"engine plan create --repo <repo> --word <word> --title <text> --body-file <path|-> [--priority P0|P1|P2] [--delivery task|plan] [--harness <name> --pin-reason <reason>]\n" +
-	"engine plan|task edit … --harness <name> --pin-reason <reason>   (use --harness= to clear)\n" +
+	"engine plan|task edit <id> --version <n> [--title <text>] [--body-file <path|->] [--depends <ids>] [--requires <caps>] [--tier <tier>] [--harness <name> --pin-reason <reason>] [--api-key-name <name>]\n" +
+	"  An edit changes only the fields it names; an empty value, as in --harness=, clears one.\n" +
 	"engine plan preview <id>\n" +
 	"engine repo|plan delivery <id> --version <n> --delivery task|plan [--snapshot <hash>]\n" +
 	"engine repo gates <id> --version <n> --focused <command> --full <command> [--check <name>]... [--full-refresh]   (replaces the gate contract)\n" +

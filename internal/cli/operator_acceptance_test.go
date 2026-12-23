@@ -90,8 +90,7 @@ func TestALimitDeathWithAnUnknownResetResumesAfterAProbe(t *testing.T) {
 	f.hosts["mac"].tmux.end(s.name, 1, "API Error: Claude usage limit reached.\n")
 	// Another task becomes ready, and the acceptance task waits on it too.
 	waiting := f.task("Add a switch")
-	f.mustOperator("task", "edit", accept.ID, "--version", fmt.Sprint(f.get(accept.ID).Version), "--title", accept.Title,
-		"--body", accept.Body, "--depends", first.ID+","+waiting.ID)
+	f.mustOperator("task", "edit", accept.ID, "--version", fmt.Sprint(f.get(accept.ID).Version), "--depends", first.ID+","+waiting.ID)
 	f.pass()
 	ended := f.attempts(first.ID)
 	if len(ended) != 1 || ended[0].Reason != control.EndVanished || !ended[0].Limited || ended[0].ResetsAt != 0 {
