@@ -13,6 +13,7 @@ const (
 	serverRef   = "plugins/engine/skills/engine/references/server.md"
 	buildSkill  = "plugins/engine/skills/build/SKILL.md"
 	hardStops   = "plugins/engine/skills/build/references/hard-stops.md"
+	foreignRef  = "plugins/engine/skills/build/references/foreign-failures.md"
 	reviewRef   = "plugins/engine/skills/build/references/review.md"
 	recordsRef  = "plugins/engine/skills/build/references/review-records.md"
 	deliveryRef = "plugins/engine/skills/engine/references/delivery.md"
@@ -54,6 +55,15 @@ var skillRules = []skillRule{
 	{buildSkill, "Repeat until `Verdict: APPROVED`. Stop only for a **Review** hard stop."},
 	{hardStops, "**Review:** a finding you and the reviewer still disagree on after a round, or one that asks for a change against the card or its design."},
 	{serverRef, "**One grade reaches the operator: `review`.**"},
+	// A gate failure the task did not cause: proved, handled, and asked about
+	// only where the fix would cross another hard stop.
+	{buildSkill, "For a failure you did not cause, on the default branch too, load `references/foreign-failures.md` and handle it without asking."},
+	{hardStops, "A gate failure you did not cause is not a stop, on the default branch either: handle it by `foreign-failures.md`."},
+	{foreignRef, "Never merge on a red gate, and never loosen a gate or skip or weaken a test to get past one."},
+	{foreignRef, "Without that proof the failure is yours: fix it."},
+	{foreignRef, "Rerun the failed gate once. If it is green, request a repair that does not block, and carry on."},
+	{foreignRef, "a repair for the same failure was delivered or failed, and it is back."},
+	{reviewRef, "A failure called foreign is proved (`foreign-failures.md`)."},
 	// The review records steps: the reviewer submits its round, and the
 	// executor disposes of it and attests, in task and plan delivery.
 	{reviewRef, "In a server session, end the report with the fenced `engine-findings` block and submit it yourself with `engine review submit`."},
@@ -109,7 +119,7 @@ func TestSkillRulesFailWhenASentenceIsRemoved(t *testing.T) {
 	for i, r := range skillRules {
 		t.Run(fmt.Sprintf("%d %s", i, r.file), func(t *testing.T) {
 			dir := t.TempDir()
-			for _, f := range []string{engineSkill, serverRef, buildSkill, hardStops, reviewRef, recordsRef, deliveryRef, cardsRef, planRef} {
+			for _, f := range []string{engineSkill, serverRef, buildSkill, hardStops, foreignRef, reviewRef, recordsRef, deliveryRef, cardsRef, planRef} {
 				b, err := os.ReadFile(filepath.Join(root, f))
 				if err != nil {
 					t.Fatal(err)

@@ -77,9 +77,8 @@ task-PR, gate and refresh steps.
    **Reruns are scoped** to what a change can break: a docs-only fix reruns
    static; a code fix reruns static, fast tests and the slow lanes whose
    paths it touched. Never rerun a lane only to read its failure: read its
-   result file or log. A lane that fails on the default branch itself,
-   regardless of your diff, is a hard stop asked about the default branch
-   (`references/hard-stops.md`), not something to work around.
+   result file or log. For a failure you did not cause, on the default branch
+   too, load `references/foreign-failures.md` and handle it without asking.
 6. **Review.** Spawn a fresh reviewer that has not seen your work, in `review`
    mode, on the model and effort the kickoff names (`Reviewer model: <id>,
    effort <level>`) where the harness lets you choose them; otherwise it

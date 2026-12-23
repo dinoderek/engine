@@ -42,6 +42,8 @@ rule or override it for the feature. For watching a run, load `operator-setup.md
   usually share a root cause, such as one red gate on the default branch; only
   that proved-red gate is asked once, on the plan, and every other question
   on the task.
+- **A gate failure the task did not cause is handled, not asked about.**
+  Waiting costs hours, and the answer is nearly always to fix, repair or rerun.
 
 ## States
 
