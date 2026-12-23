@@ -57,6 +57,8 @@ func wsText(payload string) string {
 // proxy` command, for the threads it has loaded, and prints all it replied.
 // The daemon drops frames sent before its upgrade reply, so each send waits
 // for the reply before it, in tries of 0.2 seconds.
+// A proxy whose daemon hangs outlives its input, so it is killed at the end; fd 3
+// carries its input, as a background command's own is /dev/null.
 func loadedThreadsCommand(proxy string, tries int) string {
 	return `o=$(mktemp) || exit 1; trap 'rm -f "$o"' EXIT; ` +
 		`await() { n=0; until grep -aq "$1" "$o"; do [ $n -lt ` + strconv.Itoa(tries) + ` ] || return 1; n=$((n+1)); sleep 0.2; done; }; ` +
@@ -64,7 +66,7 @@ func loadedThreadsCommand(proxy string, tries int) string {
 		`await '^HTTP/1.1 101 ' && { ` +
 		wsText(`{"id":1,"method":"initialize","params":{"clientInfo":{"name":"engine","version":"1"}}}`) + "; " +
 		wsText(`{"method":"initialized"}`) + "; " +
-		wsText(loadedRequest) + `; await '` + loadedReply + `.*}'; }; } | ` + proxy + ` > "$o"; cat "$o"`
+		wsText(loadedRequest) + `; await '` + loadedReply + `.*}'; }; } | { exec 3<&0; ` + proxy + ` <&3 > "$o" & p=$!; await '` + loadedReply + `.*}'; kill $p 2>/dev/null; wait $p 2>/dev/null; }; cat "$o"`
 }
 
 const (

@@ -56,7 +56,7 @@ func serveThreads(threads string) {
 
 func TestLoadedThreadsAreReadThroughARealShell(t *testing.T) {
 	t.Parallel()
-	needTools(t, "sh", "grep", "mktemp")
+	needTools(t, "sh", "grep", "mktemp", "sleep")
 	self, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
@@ -72,10 +72,16 @@ func TestLoadedThreadsAreReadThroughARealShell(t *testing.T) {
 		"in use":   {proxyThreadsVar + `='"01a2"' ` + self, 1, true, loadedTries},
 		"many":     {proxyThreadsVar + "='" + many + "' " + self, 200, true, loadedTries},
 		"no proxy": {filepath.Join(t.TempDir(), "absent"), 0, false, 2},
+		"hung":     {"sleep 600", 0, false, 2},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			out, _ := exec.Command("sh", "-c", loadedThreadsCommand(tt.proxy, tt.tries)).Output()
+			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+			defer cancel()
+			out, err := exec.CommandContext(ctx, "sh", "-c", loadedThreadsCommand(tt.proxy, tt.tries)).Output()
+			if err != nil {
+				t.Fatal(err)
+			}
 			if n, known := loadedThreads(string(out)); n != tt.n || known != tt.known {
 				t.Fatalf("%d threads, known %v, from %q", n, known, out)
 			}
