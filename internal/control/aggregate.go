@@ -49,6 +49,7 @@ func (s Service) overview(tx *Tx, a Actor) (Response, error) {
 	if len(singles) > 0 {
 		children := map[string]string{}
 		for _, task := range tx.singleTasks(singles) {
+			task.Body = "" // The panel loads the card with get.
 			shown[task.ID] = true
 			children[task.Plan] = task.ID
 			out.Items = append(out.Items, task)

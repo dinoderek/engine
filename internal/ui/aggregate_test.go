@@ -416,12 +416,13 @@ func TestAFullOverviewInboxFallsBackToItsPages(t *testing.T) {
 		case "overview":
 			got, _ := inner(r)
 			got.Updates = full
+			got.Items = append(got.Items, control.Item{Kind: "plan", ID: "p90", OneShot: true}, control.Item{Kind: "task", ID: "t91", Plan: "p90", Name: "web-ship-t91", State: "needs-human"})
 			return got, nil
 		case "inbox":
 			if r.After == 0 {
 				return control.Response{Updates: full}, nil
 			}
-			return control.Response{Updates: []control.Update{inboxUpdate(inboxPage+1, "ask", "t8", "Last", questioning)}}, nil
+			return control.Response{Updates: []control.Update{inboxUpdate(inboxPage+1, "ask", "p90", "Last", questioning)}}, nil
 		case "list":
 			tasks, repos := inboxItems()
 			if r.State == "repo" {
@@ -437,6 +438,9 @@ func TestAFullOverviewInboxFallsBackToItsPages(t *testing.T) {
 	var env struct{ Data InboxList }
 	if err := json.Unmarshal([]byte(body), &env); err != nil || len(env.Data.Cards) != inboxPage+1 {
 		t.Fatalf("inbox = %d cards (%v), want every page of it", len(env.Data.Cards), err)
+	}
+	if q := env.Data.Cards[0]; q.Name != "web-ship-t91" || q.Task != "t91" || q.TaskState != "needs-human" || q.Item != "p90" || q.Update != inboxPage+1 {
+		t.Fatal(q)
 	}
 }
 

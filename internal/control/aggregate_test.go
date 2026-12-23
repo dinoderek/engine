@@ -4,6 +4,7 @@ import (
 	"net/http/httptest"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -225,5 +226,37 @@ func TestAnUpdatesReadWithoutQuestionsSendsAnEmptyStatusList(t *testing.T) {
 	}
 	if got, err = client.Call(t.Context(), Request{Op: "inbox"}); err != nil || got.Questions != nil {
 		t.Fatalf("an inbox read sent statuses %#v (%v)", got.Questions, err)
+	}
+}
+
+func TestOverviewLeavesLargeOneShotCardsForThePanel(t *testing.T) {
+	t.Parallel()
+	s := service(t)
+	repo, _ := repoPlan(t, s)
+	token := Secret()
+	server := httptest.NewServer(Handler(s, token, t.Logf))
+	defer server.Close()
+	client := Client{URL: server.URL, Token: token}
+	body := "## Outcome\n" + strings.Repeat("x", 1100<<10) + "\n## Tests\nVerify."
+	for range 2 {
+		call(t, s, op, Request{Op: "do", Item: Item{Repo: repo.ID, Title: "Large", Body: body}})
+	}
+	overview, err := client.Call(t.Context(), Request{Op: "overview"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	count := 0
+	for _, item := range overview.Items {
+		if item.Kind != "task" {
+			continue
+		}
+		count++
+		got, err := client.Call(t.Context(), Request{Op: "get", ID: item.ID})
+		if err != nil || item.Body != "" || got.Item.Body != body {
+			t.Fatalf("%s body mismatch: %v", item.ID, err)
+		}
+	}
+	if count != 2 {
+		t.Fatal(count)
 	}
 }
