@@ -179,7 +179,8 @@ func (s Service) grantMerge(tx *Tx, a Actor, task string, approval MergeApproval
 // lost on a restart. The newest approval ends after ApprovalLasts, once a
 // merge is requested at another head, and once the task leaves the states
 // it can stand in or goes back to running. A question's hold is no such
-// change: only the state after it counts.
+// change: only the state after it counts, against the state the approval was
+// given in. One given during a hold ends if the task is released to running.
 func StandingApproval(tx *Tx, task Item, pr, head string, now time.Time) int {
 	u, ok := tx.LatestUpdate(task.ID, KindMergeApproved)
 	if !ok || u.Approval == nil || u.Approval.PR != pr || u.Approval.Head != head || now.Sub(u.At) >= ApprovalLasts ||

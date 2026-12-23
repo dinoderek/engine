@@ -67,13 +67,7 @@ bin = { fake = "~/bin/fake" }
 `,
 		"bin/fake": "#!/bin/sh\necho '{\"action\":\"wait\"}'\n",
 	} {
-		path := filepath.Join(home, name)
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(path, []byte(content), 0o755); err != nil {
-			t.Fatal(err)
-		}
+		writeExec(t, filepath.Join(home, name), content)
 	}
 	fake := &harnesstest.Fake{Called: "fake"}
 	vars := map[string]string{"PATH": os.Getenv("PATH"), "TMPDIR": tmp}

@@ -31,7 +31,7 @@ Workers, the coordinator and recovery get a 403. Text typed in a session's pane 
 
 Both are refused for plan delivery, whose final PR never merges behind, for a task with no PR, and for a head other than the queued one.
 
-It ends 24 hours after it was given, when the task requests another head, and when the task stops, fails, or goes back to `running`. A base that moves again does not end it. Approving the same head again starts a new 24 hours. An entry told to refresh is due again at once.
+It ends 24 hours after it was given, when the task requests another head, and when the task stops, fails, or goes back to `running`. An approval given during a question's hold also ends if the answer returns the task to `running`. A base that moves again does not end it. Approving the same head again starts a new 24 hours. An entry told to refresh is due again at once.
 
 **What is recorded.** The `merged` update names the head, the base commit judged, how many commits behind it was and the approval, in its text and its `behind` field. The base can still move between the check and the merge, so the host then compares the merge commit's first parent with the base it judged and reports a difference. A rebase merge cannot show this, and says so. If the merge's reply was lost, the next call finds the PR merged and takes the base from its first parent.
 
