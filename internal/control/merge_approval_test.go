@@ -232,6 +232,23 @@ func TestAnAnswerThatCanNoLongerApproveSaysSo(t *testing.T) {
 	}
 }
 
+// The question named one PR; the task's is another by the time it is answered.
+func TestAnAnswerApprovesOnlyThePRTheQuestionNamed(t *testing.T) {
+	t.Parallel()
+	s := service(t)
+	task, worker, _ := reviewed(t, s)
+	q := call(t, s, worker, offering(task.ID)).Updates[0]
+	edit(t, s.Store, func(tx *Tx) {
+		item := tx.item(task.ID)
+		item.PR = externalPR("owner/demo") + "3"
+		tx.PutItem(item)
+	})
+	call(t, s, op, Request{Op: "resolve", ReplyTo: q.ID, Body: ChoiceMergeHead})
+	if n := notes(mustSnapshot(t, s), task.ID); latestOf(t, s, task.ID, KindMergeApproved).ID != 0 || len(n) != 1 || !strings.Contains(n[0].Body, "the task's PR is now") {
+		t.Fatalf("notes %+v", n)
+	}
+}
+
 func TestWhenAnApprovalEnds(t *testing.T) {
 	t.Parallel()
 	for name, c := range map[string]struct {
