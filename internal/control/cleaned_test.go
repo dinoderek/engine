@@ -12,7 +12,7 @@ func TestCleanedNeedsTheTasksOwnExecutionAndADoneTask(t *testing.T) {
 	task, a, _ := reviewed(t, s)
 	cleaned := Request{Op: "cleaned", ID: task.ID}
 	reject(t, s, a, cleaned, 409)
-	if err := s.RecordMerged(task.ID, good().PR, "merged", 0); err != nil {
+	if err := s.RecordMerged(task.ID, good().PR, "merged", 0, nil); err != nil {
 		t.Fatal(err)
 	}
 	reject(t, s, op, cleaned, 403)
@@ -48,7 +48,7 @@ func TestWhatCleanupLeftIsOnTheThreadNotInTheInbox(t *testing.T) {
 	t.Parallel()
 	s := service(t)
 	task, a, _ := reviewed(t, s)
-	if err := s.RecordMerged(task.ID, good().PR, "merged", 0); err != nil {
+	if err := s.RecordMerged(task.ID, good().PR, "merged", 0, nil); err != nil {
 		t.Fatal(err)
 	}
 	left := call(t, s, a, Request{Op: "cleaned", ID: task.ID, Body: "the db volume"}).Updates[0]

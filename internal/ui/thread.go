@@ -63,7 +63,7 @@ type Thread struct {
 }
 
 // messageKinds includes ruling, a plan update kind stored records may hold.
-var messageKinds = []string{"say", "ask", "reply", "acknowledged", "resolved", "ruling", control.KindPaneAnswer, control.KindPaneMessage}
+var messageKinds = []string{"say", "ask", "reply", "acknowledged", "resolved", "ruling", control.KindPaneAnswer, control.KindPaneMessage, control.KindPaneRefused, control.KindMergeApproved}
 
 // itemDetail shows a plan's status, as the plan list does, and a task's
 // state, or its status while its dispatch is refused. at is a task's current

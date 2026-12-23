@@ -65,7 +65,6 @@ func keyHome(t *testing.T) (home, log string) {
 	for path, data := range map[string]string{
 		filepath.Join(dir, "hosts.toml"): keyHostsTOML,
 		filepath.Join(dir, "host"):       "devbox\n",
-		filepath.Join(home, "bin/codex"): strings.Replace(keyCodex, "LOGDIR", "'"+log+"'", 1),
 	} {
 		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 			t.Fatal(err)
@@ -74,6 +73,7 @@ func keyHome(t *testing.T) (home, log string) {
 			t.Fatal(err)
 		}
 	}
+	writeExec(t, filepath.Join(home, "bin/codex"), strings.Replace(keyCodex, "LOGDIR", "'"+log+"'", 1))
 	return home, log
 }
 

@@ -1,6 +1,6 @@
 # Plan delivery
 
-> **Owns:** delivery modes, gates, acceptance, integration branch operations. **Not here:** the final PR, finalisation, delivery and cleanup (`plan-finalisation.md`), API and credentials (`control-server.md`), dispatch, queues and host transport (`coordinator.md`).
+> **Owns:** delivery modes, gates, acceptance, integration branch operations. **Not here:** the final PR, finalisation, delivery and cleanup (`plan-finalisation.md`), API and credentials (`control-server.md`), dispatch and host transport (`coordinator.md`), the merge queue (`merge-queue.md`).
 
 ## Modes
 

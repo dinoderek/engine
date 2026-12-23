@@ -1,6 +1,6 @@
 # Session signals
 
-> **Owns:** how a coordinator pass reads whether a session is alive and takes input, stalls, hung sessions, vanishes, early deaths, out-of-memory deaths, deaths during an upgrade, limit recovery, the limit choice and deaths at a limit. **Not here:** dispatch, recovery of other ended attempts and the merge queue (`coordinator.md`), what each harness observes (`harnesses.md`), what a run records (`telemetry.md`).
+> **Owns:** how a coordinator pass reads whether a session is alive and takes input, stalls, hung sessions, vanishes, early deaths, out-of-memory deaths, deaths during an upgrade, limit recovery, the limit choice and deaths at a limit. **Not here:** dispatch, recovery of other ended attempts (`coordinator.md`), the merge queue (`merge-queue.md`), what each harness observes (`harnesses.md`), what a run records (`telemetry.md`).
 
 Two sources show session liveness and input readiness:
 

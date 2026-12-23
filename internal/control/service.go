@@ -308,10 +308,12 @@ func (s Service) apply(tx *Tx, a Actor, r Request) (Response, error) {
 		return s.moveHost(tx, a, r)
 	case "merge-extend":
 		return s.extendMerge(tx, a, r)
+	case "merge-approve":
+		return s.approveMerge(tx, a, r)
 	case "merge-request":
 		return s.mergeRequest(tx, a, r)
 	case "merge-queue":
-		return mergeQueue(tx, a, r.ID)
+		return s.mergeQueue(tx, a, r.ID)
 	case "integrate-request":
 		return s.integrateRequest(tx, a, r)
 	case "final-turn":

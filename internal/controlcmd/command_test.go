@@ -233,3 +233,20 @@ func TestParseMergeExtend(t *testing.T) {
 		t.Fatal("accepted a plan")
 	}
 }
+
+func TestParseMergeApprovalAndItsOffer(t *testing.T) {
+	e := Env{Getenv: func(string) string { return "" }}
+	r, err := Parse([]string{"task", "merge-approve", "t7", "--head", "abc", "--body", "tested for 94 minutes"}, e)
+	if err != nil || r.Op != "merge-approve" || r.ID != "t7" || r.MergeHead != "abc" || r.Body != "tested for 94 minutes" || r.Merge != nil {
+		t.Fatal(r, err)
+	}
+	r, err = Parse([]string{"ask", "t7", "Merge it?", "--choice", "Refresh first", "--merge-head", "abc", "--recommend", "1"}, e)
+	if err != nil || r.MergeHead != "abc" || len(r.Choices) != 1 || *r.Recommended != 1 {
+		t.Fatal(r, err)
+	}
+	for _, args := range [][]string{{"plan", "merge-approve", "p1", "--head", "abc"}, {"tell", "t7", "Merge it", "--merge-head", "abc"}} {
+		if _, err := Parse(args, e); err == nil {
+			t.Errorf("accepted %v", args)
+		}
+	}
+}

@@ -1,6 +1,7 @@
 package controlrun
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -39,6 +40,8 @@ type github struct {
 type pullRequest struct {
 	branch, state, checks string
 	head, commit          string
+	// merge is its mergeStateStatus, CLEAN when empty.
+	merge string
 }
 
 func newGitHub(t *testing.T, bare string) *github {
@@ -116,7 +119,7 @@ func (g *github) view(args []string) (string, error) {
 		return "", err
 	}
 	return encode(map[string]any{"state": pr.state, "headRefOid": head, "baseRefName": "main", "mergeable": "MERGEABLE",
-		"mergeStateStatus": "CLEAN", "statusCheckRollup": checks, "title": "Deliver", "body": "",
+		"mergeStateStatus": cmp.Or(pr.merge, "CLEAN"), "statusCheckRollup": checks, "title": "Deliver", "body": "",
 		"headRefName": pr.branch, "isCrossRepository": false, "headRepository": map[string]string{"name": "demo"},
 		"headRepositoryOwner": map[string]string{"login": "owner"}})
 }
@@ -127,12 +130,20 @@ func encode(v any) (string, error) {
 }
 
 // compare answers repos/<r>/compare/<a>...<b> with the commits b lacks of a
-// (.behind_by) or a lacks of b (.ahead_by).
+// (.behind_by) or a lacks of b (.ahead_by), a's commit, or both of a task's.
 func (g *github) compare(args []string) (string, error) {
 	_, span, _ := strings.Cut(args[1], "/compare/")
 	a, b, _ := strings.Cut(span, "...")
-	if args[len(args)-1] == ".base_commit.sha" {
+	switch args[len(args)-1] {
+	case ".base_commit.sha":
 		return g.git("rev-parse", a)
+	case "{base: .base_commit.sha, behind: .behind_by}":
+		base, err := g.git("rev-parse", a)
+		if err != nil {
+			return "", err
+		}
+		behind, err := g.git("rev-list", "--count", b+".."+a)
+		return `{"base":"` + base + `","behind":` + behind + `}`, err
 	}
 	if args[len(args)-1] == ".behind_by" {
 		a, b = b, a
@@ -158,7 +169,11 @@ func (g *github) merge(args []string) (string, error) {
 	if slices.Contains(args, "--merge") {
 		parents = append(parents, "-p", head)
 	}
-	commit, err := g.git(append([]string{"commit-tree", head + "^{tree}", "-m", "Deliver"}, parents...)...)
+	tree, err := g.git("merge-tree", "--write-tree", main, head)
+	if err != nil {
+		return "", err
+	}
+	commit, err := g.git(append([]string{"commit-tree", tree, "-m", "Deliver"}, parents...)...)
 	if err == nil {
 		_, err = g.git("update-ref", "refs/heads/main", commit, main)
 	}

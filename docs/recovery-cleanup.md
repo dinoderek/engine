@@ -1,6 +1,6 @@
 # Recovery: cleanup
 
-> **Owns:** what the cleanup recovery class observes and does. **Not here:** legacy cleanup after the merge (`coordinator.md`), the other classes (`recovery-classes.md`), the policy, incidents and loop (`recovery-policy.md`), the decision points and legacy handling (`recovery-inventory.md`).
+> **Owns:** what the cleanup recovery class observes and does. **Not here:** legacy cleanup after the merge (`merge-queue.md`), the other classes (`recovery-classes.md`), the policy, incidents and loop (`recovery-policy.md`), the decision points and legacy handling (`recovery-inventory.md`).
 
 The cleanup class (`internal/controlrun/cleanup_class.go`) keys one
 incident per cause, item and attempt: `cleanup-overdue`, a landed task's

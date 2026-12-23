@@ -1,4 +1,4 @@
-> **Owns:** server deployment, records, API, credentials and host status. **Not here:** updates, questions and the inbox (`operator-inbox.md`), dispatch, recovery, the merge queue, host calls (`coordinator.md`), the dashboard and the session view (`dashboard.md`), session signals (`session-signals.md`), host configuration (`hosts-and-sessions.md`), executor practices (the `engine` skill).
+> **Owns:** server deployment, records, API, credentials and host status. **Not here:** updates, questions and the inbox (`operator-inbox.md`), dispatch, recovery, host calls (`coordinator.md`), the merge queue (`merge-queue.md`), the dashboard and the session view (`dashboard.md`), session signals (`session-signals.md`), host configuration (`hosts-and-sessions.md`), executor practices (the `engine` skill).
 
 # Control server
 
@@ -46,7 +46,7 @@ Card edits, approvals and workflow changes require the current `--version`. Plan
 
 **Refused launches.** `Refused` records timing, count, reason and cause on a dispatching attempt. Stale versions return 409. Configuration refusals end task attempts uncounted, return running tasks to todo and notify once per host, harness and reason (`hosts-and-sessions.md`, "Placement").
 
-**Harness pins.** Plans and tasks default to automatic placement. Only operators add, change or clear a pin using `--harness` (empty to clear) and `--pin-reason`. Repeat the harness on ordinary edits to retain it. `engine updates` records the decision.
+**Harness pins.** Plans and tasks default to automatic placement. Only operators add, change or clear (empty) a pin, with `--harness` and `--pin-reason`. Ordinary edits must repeat it. `engine updates` records the decision.
 
 **Task API keys.** `--api-key-name` selects a declared key compatible with the card's harness pin (`hosts-and-sessions.md`, "API keys"). Recovery keeps the attempt's snapshot.
 
@@ -60,13 +60,15 @@ Card edits, approvals and workflow changes require the current `--version`. Plan
 
 **Cancelling a plan.** Operator-only `engine plan cancel <plan> --version <n>` sets it and its unfinished tasks `cancelled`, which nothing leaves, dropping coordination, waits and queue places. It is a 409 while one runs, merges, asks, holds the finalisation turn or blocks another plan's task. PRs, branches and worktrees are yours to close.
 
+**Merge approvals.** Operator-only `engine task merge-approve`: load `merge-queue.md`.
+
 **Completing outside engine.** Operator-only `engine task complete-external <task-id> --version <n> --pr <url>` marks an inactive todo or failed task done with an unverified PR URL, provided no question is open.
 
 ## API and storage
 
 `POST /v1/command` accepts the Request in `internal/control/types.go`. Unknown fields, missing credentials and unknown operations fail; the credential sets authorship. Storage details stay in logs. For message parts, load `operator-messages.md`. A refused `engine attempt reconcile` is a 409, reason `reconcile-refused`.
 
-`gate-observations-submit` stores a file, never a receipt or record, and operator-only `gate-observations-get` reads it (`gate-observations.md`). Other writes require request keys. Using a live key for another command fails. Receipts expire after 7 days, freeing the key. Keep dispatch receipts at least until their attempt ends. Uncertain delivery retries once with the same key. Sessions (`ENGINE_ATTEMPT_ID`) also retry connection errors, timeouts and 5xx for 90 seconds using that key, naming it on stderr at first retry. 4xx never retries. `ENGINE_RETRY_FOR` (Go duration, `0` disables) sets the window, zero by default for operators. An edit invalidates placement before execution is reserved or launched.
+`gate-observations-submit` stores a file, never a receipt or record, and operator-only `gate-observations-get` reads it (`gate-observations.md`). Other writes require request keys. Using a live key for another command fails. Receipts expire after 7 days, freeing the key. Dispatch receipts outlast their attempt. Uncertain delivery retries once with the same key. Sessions (`ENGINE_ATTEMPT_ID`) also retry connection errors, timeouts and 5xx for 90 seconds using that key, naming it on stderr at first retry. 4xx never retries. `ENGINE_RETRY_FOR` (Go duration, `0` disables) sets the window, zero by default for operators. An edit invalidates placement before execution is reserved or launched.
 
 The server alone writes its database, a table per record kind; reads are WAL transactions beside one writer. An older schema is first copied to `<db>.pre-v7`, owner-only (an existing copy stops it), then migrated in one transaction; newer is refused. A table or index added to version 7 is created on open, which older servers of that version ignore.
 

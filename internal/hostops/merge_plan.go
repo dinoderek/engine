@@ -165,6 +165,35 @@ type landedPR struct {
 	} `json:"mergeCommit"`
 }
 
+// readLanded reads r's PR back after its merge.
+func readLanded(d Deps, r MergeRequest) (landedPR, error) {
+	var p landedPR
+	out, err := d.Run(d.Home, nil, "gh", "pr", "view", strconv.Itoa(r.PR), "-R", r.Repo, "--json", "state,headRefOid,mergeCommit")
+	if err == nil {
+		err = json.Unmarshal([]byte(out), &p)
+	}
+	if err != nil {
+		return p, fmt.Errorf("read back merged PR %s#%d: %w", r.Repo, r.PR, err)
+	}
+	return p, nil
+}
+
+// commitShape is a landed commit's tree and first parent.
+type commitShape struct{ Tree, Parent string }
+
+func landedCommit(d Deps, repo, commit string) (commitShape, error) {
+	var c commitShape
+	out, err := d.Run(d.Home, nil, "gh", "api", "repos/"+repo+"/git/commits/"+commit,
+		"--jq", "{tree: .tree.sha, parent: .parents[0].sha}")
+	if err == nil {
+		err = json.Unmarshal([]byte(out), &c)
+	}
+	if err != nil {
+		return c, fmt.Errorf("read the landed commit %s: %w", commit, err)
+	}
+	return c, nil
+}
+
 // landed reads back a plan's final PR that merged, or reads as merged, at
 // its tip: GitHub must show it merged at that head, with a merge commit that
 // base, the default branch, holds, whatever the merge method. Only then is it
@@ -172,13 +201,9 @@ type landedPR struct {
 // that does not show all of that is an error: an unknown outcome, read back
 // again by the next call, never a verdict.
 func landed(d Deps, r MergeRequest, base string) (Merged, error) {
-	out, err := d.Run(d.Home, nil, "gh", "pr", "view", strconv.Itoa(r.PR), "-R", r.Repo, "--json", "state,headRefOid,mergeCommit")
+	p, err := readLanded(d, r)
 	if err != nil {
-		return Merged{}, fmt.Errorf("read back merged PR %s#%d: %w", r.Repo, r.PR, err)
-	}
-	var p landedPR
-	if err := json.Unmarshal([]byte(out), &p); err != nil {
-		return Merged{}, fmt.Errorf("read back merged PR %s#%d: %w", r.Repo, r.PR, err)
+		return Merged{}, err
 	}
 	commit := p.MergeCommit.Oid
 	if p.State != "MERGED" || p.Head != r.Head || !fullSHA.MatchString(commit) {
@@ -208,14 +233,9 @@ func landed(d Deps, r MergeRequest, base string) (Merged, error) {
 // verifyLandedRefresh checks the landed tree and first parent against the
 // tested tree and exact base of a focused squash or merge delivery.
 func verifyLandedRefresh(d Deps, r MergeRequest, commit string) (string, error) {
-	out, err := d.Run(d.Home, nil, "gh", "api", "repos/"+r.Repo+"/git/commits/"+commit,
-		"--jq", "{tree: .tree.sha, parent: .parents[0].sha}")
+	landed, err := landedCommit(d, r.Repo, commit)
 	if err != nil {
-		return "", fmt.Errorf("read the landed focused refresh %s: %w", commit, err)
-	}
-	var landed struct{ Tree, Parent string }
-	if err := json.Unmarshal([]byte(out), &landed); err != nil {
-		return "", fmt.Errorf("read the landed focused refresh %s: %w", commit, err)
+		return "", err
 	}
 	if landed.Tree != r.Plan.Tree || landed.Parent != r.Plan.Base {
 		return fmt.Sprintf("the PR merged as %s outside its focused gate's tested base or tree; tell the operator", commit), nil

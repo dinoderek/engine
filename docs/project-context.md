@@ -61,7 +61,7 @@ task, at the plan tip). Its path registry must cover every input, selecting
 the full suite for unknown or shared ones. Engine passes both sides' paths,
 deletions and both names of a move included. Root files, shared inputs,
 scripts or GitHub configuration force the full gate. For merge eligibility and
-refresh evidence, load `coordinator.md`.
+refresh evidence, load `merge-queue.md`.
 
 The exact line `Engine refresh: retain review` in the plan tip's AGENTS.md
 lets a plan task's refreshed candidate that is Git's automatic merge of the

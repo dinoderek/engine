@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -52,11 +53,17 @@ func newOpsHost(f *opsFleet, name string, pid int) *opsHost {
 	return h
 }
 
+// writeExec writes a file a test will run, holding off every fork in the
+// process until the file is closed: a child forked while it is open for
+// writing would keep it open until that child execs, and running the file
+// meanwhile fails with "text file busy".
 func writeExec(t *testing.T, path, content string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	syscall.ForkLock.RLock()
+	defer syscall.ForkLock.RUnlock()
 	if err := os.WriteFile(path, []byte(content), 0o755); err != nil {
 		t.Fatal(err)
 	}

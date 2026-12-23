@@ -1,6 +1,6 @@
 # Task timeline
 
-> **Owns:** each task's timeline: its events, their sources and keys, when they are derived and stored, the GitHub fetch, phases, the read and the append. **Not here:** the records the events come from (`control-server.md`, `review-records.md`), the merge queue (`coordinator.md`).
+> **Owns:** each task's timeline: its events, their sources and keys, when they are derived and stored, the GitHub fetch, phases, the read and the append. **Not here:** the records the events come from (`control-server.md`, `review-records.md`), the merge queue (`merge-queue.md`).
 
 The server keeps one ordered timeline per task, from its own records, GitHub
 times and what other sources append. Nothing waits on it: a failure to derive

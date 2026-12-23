@@ -51,7 +51,8 @@
 | the 2026 retrospective | `docs/what-changed-2026.md` |
 | how agents plan, build or review | `plugins/engine/skills/build/SKILL.md`, `plugins/engine/skills/engine/SKILL.md` and their references |
 | phases, roles, states or protocol principles | `docs/execution-protocol.md` |
-| dispatch, recovery, merges, the merge queue or host ops | `docs/coordinator.md` |
+| dispatch, recovery or host ops | `docs/coordinator.md` |
+| merges or the merge queue | `docs/merge-queue.md` |
 | the `[recovery]` policy or loop, its classes, incidents or budgets, or `engine recovery status` | `docs/recovery-policy.md`; a class: `docs/recovery-classes.md` (cleanup: `docs/recovery-cleanup.md`; death: `docs/recovery-deaths.md`); decision points, legacy: `docs/recovery-inventory.md`; a diagnosis: `docs/recovery-diagnosis.md` |
 | `./dev test`'s gate records, drift flags or CPU budget | `docs/gate-timings.md` |
 | lane or package selection (`./dev test for --diff`), incremental coverage, the `unit` lane's base or `DEV_UNIT_BASE` | `docs/change-gates.md` |
@@ -60,7 +61,7 @@
 | review records or `engine review` | `docs/review-records.md`; metrics, exports: `docs/review-metrics.md` |
 | the task timeline, events, phases, GitHub fetch or archive | `docs/task-timeline.md`; archive: `docs/run-archive.md` |
 | a failure's response, recovery commands, a planned reboot or upgrade runbook | `docs/recovery.md` |
-| how the coordinator reads session liveness, stalls, early deaths or limit recovery | `docs/session-signals.md` |
+| session liveness, stalls, early deaths or limit recovery | `docs/session-signals.md` |
 | Telegram alerts, callbacks, bot setup or the server watcher | `docs/telegram.md` |
 | server records, API or credentials | `docs/control-server.md` |
 | delivery modes, gate contracts, acceptance rule, integration branch or its host ops | `docs/plan-delivery.md` |
@@ -69,7 +70,7 @@
 | `engine ui` or the session view | `docs/dashboard.md`; its look: `docs/dashboard-style.md` |
 | what `engine ui` writes, the inbox, plan and task control, its `--host`, Origin check or request keys | `docs/dashboard-writes.md` |
 | host config, placement, attempts or session access | `docs/hosts-and-sessions.md` |
-| how a session is started: worktree, window, launch, preflight | `docs/session-start.md` |
+| how a session starts: worktree, window, launch, preflight | `docs/session-start.md` |
 | updates, questions, pane answers or the inbox | `docs/operator-inbox.md` |
 | an operator message's parts, limits or rendering | `docs/operator-messages.md` |
 | a harness adapter or what the core asks of one | `docs/harnesses.md` |

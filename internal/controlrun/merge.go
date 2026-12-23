@@ -96,11 +96,14 @@ func (c *Coordinator) call(repo string, a reconcile.Action, cfg *hosts.Config) e
 	if err != nil {
 		return err
 	}
-	if !slices.ContainsFunc(reconcile.DecideQueue(v), func(b reconcile.Action) bool {
+	fresh := reconcile.DecideQueue(v)
+	at := slices.IndexFunc(fresh, func(b reconcile.Action) bool {
 		return b.Kind == reconcile.Merge && b.Entry == a.Entry
-	}) {
+	})
+	if at < 0 {
 		return nil
 	}
+	a = fresh[at]
 	if refused, err := c.unchecked(a); refused || err != nil {
 		return err
 	}
@@ -132,7 +135,7 @@ func (c *Coordinator) raced(a reconcile.Action, p reconcile.Probe) error {
 	case a.Bind != nil && p.Reply.Code == hostops.CodeMergedOutside:
 		return c.Service.RecordMergedOutside(a.Item, a.Entry.Request, p.Reply.Reason)
 	case p.Reply.Code == hostops.CodeMerged:
-		return c.Service.RecordMerged(a.Item, a.Entry.PR, "Merged "+a.Entry.PR+": "+p.Reply.Reason, a.Entry.Request)
+		return c.Service.RecordMerged(a.Item, a.Entry.PR, "Merged "+a.Entry.PR+": "+p.Reply.Reason, a.Entry.Request, reconcile.Behind(a.Entry.Head, p.Reply))
 	}
 	return nil
 }
@@ -148,8 +151,11 @@ func (c *Coordinator) probe(slug string, a reconcile.Action, cfg *hosts.Config) 
 	if a.Request.Merge != nil {
 		method = a.Request.Merge.Method
 	}
-	got, err := remote.ControlMerge(c.Client(host), hostops.MergeRequest{Repo: slug,
-		PR: control.PRNumber(a.Entry.PR), Head: a.Entry.Head, Method: method, Plan: a.Bind})
+	r := hostops.MergeRequest{Repo: slug, PR: control.PRNumber(a.Entry.PR), Head: a.Entry.Head, Method: method, Plan: a.Bind}
+	if a.Bind == nil && a.Approval > 0 {
+		r.Behind = &hostops.MergeBehind{Approval: a.Approval}
+	}
+	got, err := remote.ControlMerge(c.Client(host), r)
 	var unreachable *remote.UnreachableError
 	switch {
 	case errors.As(err, &unreachable):
@@ -180,7 +186,7 @@ func (c *Coordinator) queueView(repo string) (reconcile.QueueView, error) {
 			at, _ := tx.Attempt(item.Attempt)
 			q := reconcile.QueueItem{QueueEntry: e, State: item.State, Question: control.OwnQuestion(tx, item.ID),
 				Deferred: at.State == "running" && at.DeferredRefresh == e.Request, Stopped: !coordinating(tx, item), Host: at.Host,
-				Recovers: c.queueRecovers(tx, item)}
+				Recovers: c.queueRecovers(tx, item), Approval: control.StandingApproval(tx, item, e.PR, e.Head, v.Now)}
 			if u, ok := control.PendingMerge(tx, item.ID); ok {
 				q.Request = u
 			}

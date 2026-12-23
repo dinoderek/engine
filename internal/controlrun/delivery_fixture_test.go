@@ -78,6 +78,9 @@ func (o *origin) change(parent, file, content, branch string) string {
 	o.t.Helper()
 	o.git(o.work, "fetch", "--quiet", o.bare, "+refs/heads/*:refs/remotes/origin/*")
 	path := filepath.Join(o.work, file)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		o.t.Fatal(err)
+	}
 	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
 		o.t.Fatal(err)
 	}

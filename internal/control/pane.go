@@ -44,7 +44,8 @@ func (s Service) Started(id, window, paneKey, branch string) error {
 // paneInput records the text the operator typed into the pane of the
 // calling session, verbatim, for the session's own item. It resolves the
 // open question it answers (paneQuestion), if any, restoring the held tasks
-// as a resolution does. A post the hook did not vouch for (an absent or invalid
+// as a resolution does; one that offers a merge approval stays open, and the
+// session is told where the operator can answer it. A post the hook did not vouch for (an absent or invalid
 // signature, or text missing from the transcript) is still recorded, and
 // resolves alike, but raises one coordinator note to the operator.
 func (s Service) paneInput(tx *Tx, a Actor, r Request) (Response, error) {
@@ -68,6 +69,12 @@ func (s Service) paneInput(tx *Tx, a Actor, r Request) (Response, error) {
 	if !harnessCommand.MatchString(strings.TrimSpace(r.Body)) {
 		question = paneQuestion(tx, a, item, vouch.At)
 	}
+	// This text arrives on the session's credential, which can forge it, so
+	// it never answers a question that offers a merge approval.
+	offered := 0
+	if tx.update(question).Offers != nil {
+		offered, question = question, 0
+	}
 	if question > 0 {
 		kind, r.ID, r.ReplyTo = KindPaneAnswer, tx.update(question).Item, question
 	}
@@ -75,6 +82,12 @@ func (s Service) paneInput(tx *Tx, a Actor, r Request) (Response, error) {
 	out := Response{Updates: []Update{u}}
 	if question > 0 {
 		out.Updates = append(out.Updates, s.release(tx, a, tx.update(question))...)
+	}
+	if offered > 0 {
+		out.Updates = append(out.Updates, tx.AppendUpdate(coordinatorActor, Request{ID: item, ReplyTo: offered}, KindPaneRefused, fmt.Sprintf(
+			"The text typed in this session's pane (update %d) answered nothing: question %d offers to approve a merge, and only the operator's own credential can answer it. "+
+				"It is still open. Tell the operator to answer it on the dashboard, in Telegram, or with engine resolve %d %q in their own terminal, then end your turn. Never run that yourself.",
+			u.ID, offered, offered, ChoiceMergeHead), s.now()))
 	}
 	if doubts := paneDoubts(at, r.Key, r.Body, vouch); len(doubts) > 0 {
 		outcome := "resolved nothing"

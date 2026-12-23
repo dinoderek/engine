@@ -247,7 +247,7 @@ func TestRecordMergedAnswersTheRequestTheMergeActedOn(t *testing.T) {
 	if second.ID == first.ID || mustSnapshot(t, s).Queue[task.ID].Request != second.ID {
 		t.Fatalf("the entry holds request %d, want the newer %d", mustSnapshot(t, s).Queue[task.ID].Request, second.ID)
 	}
-	if err := s.RecordMerged(task.ID, good().PR, "merged", first.ID); err != nil {
+	if err := s.RecordMerged(task.ID, good().PR, "merged", first.ID, nil); err != nil {
 		t.Fatal(err)
 	}
 	st := mustSnapshot(t, s)

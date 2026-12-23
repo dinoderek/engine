@@ -37,8 +37,12 @@ func questionFields(r Request) error {
 		}
 		return nil
 	}
-	if len(r.Choices) > MaxChoices {
-		return problem(400, "a question takes at most %d choices, not %d", MaxChoices, len(r.Choices))
+	choices := len(r.Choices)
+	if r.MergeHead != "" {
+		choices++ // the server adds ChoiceMergeHead after them
+	}
+	if choices > MaxChoices {
+		return problem(400, "a question takes at most %d choices, not %d", MaxChoices, choices)
 	}
 	for i, c := range r.Choices {
 		if err := validChoice(c); err != nil {
@@ -49,11 +53,11 @@ func questionFields(r Request) error {
 		}
 	}
 	if r.Recommended != nil {
-		if len(r.Choices) == 0 {
+		if choices == 0 {
 			return problem(400, "a recommendation needs choices to recommend from")
 		}
-		if n := *r.Recommended; n < 0 || n >= len(r.Choices) {
-			return problem(400, "recommended %d is not a choice: give an index from 0 to %d", n, len(r.Choices)-1)
+		if n := *r.Recommended; n < 0 || n >= choices {
+			return problem(400, "recommended %d is not a choice: give an index from 0 to %d", n, choices-1)
 		}
 	}
 	if r.Class != "" && !slices.Contains(HardStopClasses, r.Class) {

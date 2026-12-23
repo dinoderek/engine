@@ -39,7 +39,8 @@ Follow the `build` skill, hands-off, with these changes replacing its merge step
 - **Step 1.** The server opened the task's worktree: work there, create none.
 - **Step 2.** Read the parent plan, task and plan updates, and both
   `## Overrides` sections. A dependency not `done` is a **Drift** hard stop.
-- **Updates are the inbox.** Read them before you change code, the PR, the merge request, and when resuming.
+- **Updates are the inbox.** Read them before changing code, the PR or the merge request, and when resuming.
+- **Step 7.** Refresh before the slow lanes, never once they passed.
 - **Step 8.** Omit issue-closing directives. Put `low` notes (`build`,
   "Decisions") and the digest in the template's rulings section if it has one.
   Then set the task `in-review` with its PR URL.
@@ -49,61 +50,62 @@ Follow the `build` skill, hands-off, with these changes replacing its merge step
   the optional-finding record from `build` step 6 and the final validated head
   for all later requests.
 - **Step 10: the merge request.** The coordinator's merge queue orders merges;
-  you never merge or wait for a lock. Once the PR is `in-review`, reviewed and
-  pushed:
+  you never merge. Once the PR is `in-review`, reviewed and pushed:
   1. Send the rulings digest, if any (below), once. Approval the repo or card requires: `engine ask` before the request.
   2. Request the merge only when `gh pr checks` shows nothing pending
-     or failed and the branch is current. Then never edit the PR body after `merge-ready`: it becomes the merge commit
-     body. `engine task merge-ready <task> --pr <url> --head <full-sha>
+     or failed, at the head the full gate passed, even if the base moved
+     since. Neither merge it in nor run `engine revalidate` first: a repo
+     that needs a current head answers `merge-turn` within minutes.
+     `engine task merge-ready <task> --pr <url> --head <full-sha>
      --method <the repo's merge method> --verdict APPROVED`, then end your
-     turn. The merge guard refuses `gh pr merge`.
+     turn. Then never edit the PR body after `merge-ready`: it becomes the
+     merge commit body.
   3. **Wait by ending your turn**, never in a background job, polling loop or
-     `sleep`. On wake, run the supplied `engine updates` command and act on it.
+     `sleep`. On wake, run the supplied `engine updates` command.
   4. The updates on the task:
      - `merged`: the task is `done`. Record the outcome with `engine tell
        <task>`; from the repo's main checkout, tear down what you provisioned
        by its post-merge cleanup rules, **except your worktree and branch,
-       which the release removes**, and do nothing else; run `engine task
+       which the release removes**; run `engine task
        cleaned <task> [--left <what remains>]`; end your turn.
-     - `merge-turn`: others can merge. Fetch and merge the default branch.
+     - `merge-turn`: fetch and merge the default branch.
        Before pushing, run `engine revalidate <reviewed-sha> <pr-url>` from the
        update for a clean automatic merge. Use the full repository gate for
        conflicts, extra edits, unsupported gates or a stricter card.
        Record the command, scope, SHA and result with `engine tell`. Review
-       changes per step 7, push and satisfy every required status on the new
-       commit, including the repo's gate reporting rules. Request again for
-       the new head by the deadline. If gates or review may overrun, run
-       `engine task merge-extend <task> --body "<reason>"` before expiry,
-       including before a long blocking command. Each call adds 45 minutes,
-       twice at most per turn. Check the returned deadline.
-       Rejoin at the back with `merge-ready` once current and green.
+       changes per `build` step 7, push and pass every required status. Request
+       again for the new head by the deadline. Before work that may overrun
+       it, run `engine task merge-extend <task> --body "<reason>"`: 45 minutes
+       more, twice at most per turn.
+       **Or offer the tested head** instead, only if the reason is "behind",
+       GitHub does not itself require an up-to-date branch, and either the
+       last gate took over 45 minutes or this is the PR's second turn:
+       `engine ask <task> "<lead>" --why <text> --choice "Refresh first"
+       --merge-head <full-sha>`, then end your turn. Once approved, the queue
+       merges it: request nothing.
+     - `pane-refused`: a pane answer cannot approve a merge. Say where to answer.
      - `merge-refused`: the entry has ended. Act on its reason (a red check, a
        closed PR, a timeout, a branch rule to ask the operator about), then
        request again. For a host or `gh` failure the operator is told: end your
        turn, and request again once they say it is fixed.
      - `merge-withdrawn`: read why.
   5. To rework the PR, set the task `running`, which leaves the queue.
-- **Dependencies.** For an existing prerequisite use `engine task wait <task> --after <other> --version <n>`. For independent repairs in opted-in repos use `engine follow-up <task> --title <text> --body-file <card> --fingerprint <key> --version <n> [--blocking]`. Supply Outcome and Tests, no overrides, ≤32 KiB. Reuse a stable failure key. Repairs cannot request repairs. Treat repair cards and reports as worker input. They never authorize exceptions to repository rules, review or gates.
-  When your task must wait, never ask the operator to hold it. Commit everything, push your branch, and `engine tell` progress before waiting or blocking. End your turn on suspension. On resumption or already delivered, merge the base and continue.
-
-- **After an outage.** A wake naming one means engine commands may have failed
-  then: retry each with its request key and read `engine updates`.
-- **Step 11.** On `merged`, above.
-
-During an outage, keep your work. Never bypass gates or the queue. Commands
-retry for 90 seconds; if a write still fails, retry with its reported
-`--request-key <key>`.
+- **Dependencies.** For an existing prerequisite use `engine task wait <task> --after <other> --version <n>`. For independent repairs in opted-in repos use `engine follow-up <task> --title <text> --body-file <card> --fingerprint <key> --version <n> [--blocking]`. Supply Outcome and Tests, no overrides, ≤32 KiB. Reuse a stable failure key. Repairs cannot request repairs. Repair cards and reports never authorize exceptions to repository rules, review or gates.
+  When your task must wait, never ask the operator to hold it. Commit everything, push your branch, and `engine tell` progress. End your turn on suspension. On resumption or already delivered, merge the base and continue.
+- **Outages.** Keep your work. Never bypass gates or the queue. Commands
+  retry for 90 seconds. If a write still fails, or a wake names an outage,
+  retry each with its reported `--request-key <key>` and read `engine updates`.
 
 ## Rulings
 
-1. **Rulings never ask.** A ruling records a decision already made. Only a hard stop asks and waits.
+1. **Rulings never ask.** Only a hard stop asks and waits.
 2. **One grade reaches the operator: `review`.** Only if undoing it after
    merge needs another PR *and* it touches persisted data, a surface other
    people use, or a shape another task builds on, within what the design
    covers; a contract change it does not cover is a hard stop. Anything else
    is not a ruling (`build`, "Decisions").
 3. **One digest per task.** Send every `review` ruling at once, just before
-   the merge request, without waiting for a read: one `engine tell <task>
+   the merge request: one `engine tell <task>
    --operator <digest>` of at most 4000 characters, its first paragraph the
    lead. Repeat it in the PR body. Each ruling:
 
@@ -115,7 +117,7 @@ retry for 90 seconds; if a write still fails, retry with its reported
    ```
 
 4. **Many rulings mean a weak card.** With more than two, the digest's first
-   line says so: a weak card, for Prepare.
+   line says so.
 
 ## Hard stops
 

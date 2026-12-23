@@ -9,6 +9,7 @@ import (
 	"io"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/dinoderek/engine/internal/hosts"
@@ -44,11 +45,13 @@ ops, each printing one JSON object:
                                      it is merged
   merge --repo <owner/repo> --pr <n> --head <sha> --method squash|merge|rebase
         [--plan-branch <name> --plan-tip <sha> --check <name>...]
-        [--plan-base <sha> --plan-tree <sha>]
+        [--plan-base <sha> --plan-tree <sha>] [--behind-approval <update>]
                                      merge a green PR pinned to its reviewed
                                      head, with this host's gh; a plan's final
                                      PR only from its branch at its tip, with
-                                     every named check present and green
+                                     every named check present and green;
+                                     --behind-approval, the operator's approval,
+                                     lets a task's head merge behind its base
   ready --repo <owner/repo> [--remote <url>] [--fresh]
                                      whether the repo's sessions can work here:
                                      gh's sign-in and the repo's doctor on its
@@ -232,6 +235,11 @@ func dispatch(op string, args []string, d Deps, in io.Reader) (any, error) {
 		fs.StringVar(&merge.Head, "head", "", "")
 		fs.StringVar(&merge.Method, "method", "", "")
 		bindPlanFlags(fs, &merge)
+		fs.Func("behind-approval", "", func(v string) error {
+			n, err := strconv.Atoi(v)
+			merge.Behind = &MergeBehind{Approval: n}
+			return err
+		})
 	case "ready":
 		fs.StringVar(&ready.Repo, "repo", "", "")
 		fs.StringVar(&ready.Remote, "remote", "", "")

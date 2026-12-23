@@ -231,6 +231,8 @@ type Action struct {
 	Commit string
 	// Bind is a Merge's binding of a plan's final PR.
 	Bind *hostops.PlanMerge
+	// Approval is a Merge's standing approval of its head while behind.
+	Approval int
 	// Fix is a FinalRefuse's advice to the executor, when the refusal is
 	// not the plan's to repair.
 	Fix string
@@ -276,8 +278,12 @@ func (t Item) AtHardStop() bool { return t.State == "needs-human" || t.Question 
 // Wakeable reports whether a pointer at new updates may be typed into the
 // item's session: the session is idle, so typing cuts into no turn, and the
 // item is at no hard stop.
-func (t Item) Wakeable() bool {
-	return t.Session != nil && t.Session.Idle() && !t.AtHardStop() && !t.Stopped
+func (t Item) Wakeable() bool { return t.Listening() && !t.AtHardStop() }
+
+// Listening is Wakeable at a hard stop too: only the answer to what its
+// operator typed in the pane is worth a pointer there.
+func (t Item) Listening() bool {
+	return t.Session != nil && t.Session.Idle() && !t.Stopped
 }
 
 // observed returns the item's session, or a zero one that is neither live

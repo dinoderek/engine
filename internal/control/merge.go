@@ -181,6 +181,8 @@ type QueueStep struct {
 	Notice Parts
 	// Done records the task done with the entry's PR.
 	Done bool
+	// Behind is how a merge landed when its head was behind its base.
+	Behind *MergedBehind
 }
 
 // QueueStep applies q in one transaction, and reports whether the entry was
@@ -206,7 +208,7 @@ func (s Service) QueueStep(q QueueStep) (bool, error) {
 			tx.PutItem(item)
 		}
 		if q.Kind != "" {
-			tx.AppendUpdate(a, Request{ID: cur.Task, ReplyTo: cur.Request}, q.Kind, q.Text, now)
+			tx.landedBehind(tx.AppendUpdate(a, Request{ID: cur.Task, ReplyTo: cur.Request}, q.Kind, q.Text, now), q.Behind)
 		}
 		if q.Done && q.Kind == MergeMerged {
 			tx.scheduleMergeAudit(cur.Task, cur.Request, now)
@@ -224,12 +226,22 @@ func (s Service) QueueStep(q QueueStep) (bool, error) {
 	return applied, err
 }
 
+// landedBehind adds to u, the queue's answer to a merge request, how the
+// merge landed when its head was behind.
+func (t *Tx) landedBehind(u Update, behind *MergedBehind) {
+	if behind != nil {
+		u.Behind = behind
+		t.PutUpdate(u)
+	}
+}
+
 // RecordMerged completes task id, whose PR merged while its queue entry
 // changed during the merge call: a request, rework or withdrawal raced the
 // merge. The task is done with the PR, its entry ends, and the operator is
 // told so the race is seen. request is the merge request the merge acted on,
 // which the merged update answers: the entry may hold a newer one by now.
-func (s Service) RecordMerged(id, pr, body string, request int) error {
+// behind is how it landed when its head was behind its base.
+func (s Service) RecordMerged(id, pr, body string, request int, behind *MergedBehind) error {
 	return s.write(func(tx *Tx) error {
 		item, ok := tx.Item(id)
 		if !ok || item.State == "done" {
@@ -240,7 +252,7 @@ func (s Service) RecordMerged(id, pr, body string, request int) error {
 		item.Version++
 		tx.PutItem(item)
 		tx.DeleteQueueEntry(id)
-		tx.AppendUpdate(a, Request{ID: id, ReplyTo: request}, MergeMerged, body, now)
+		tx.landedBehind(tx.AppendUpdate(a, Request{ID: id, ReplyTo: request}, MergeMerged, body, now), behind)
 		tx.scheduleMergeAudit(id, request, now)
 		tx.AppendMessage(a, Request{ID: id, ReplyTo: request, Recipient: "operator"}, "say", NoticeOf(NoticeGeneric,
 			fmt.Sprintf("%s merged while its merge queue entry was changing; the task is done. Check that the merged commit is the one you expect.", pr), body, ""), now)
@@ -250,7 +262,7 @@ func (s Service) RecordMerged(id, pr, body string, request int) error {
 
 // mergeQueue is a repository's merge queue, with its finalisation turn
 // while one is held or awaited, or a plan's integration queue.
-func mergeQueue(tx *Tx, a Actor, repo string) (Response, error) {
+func (s Service) mergeQueue(tx *Tx, a Actor, repo string) (Response, error) {
 	if kind := tx.item(repo).Kind; kind != "repo" && kind != "plan" {
 		return Response{}, problem(404, "unknown repository or plan %s", repo)
 	}
@@ -258,6 +270,9 @@ func mergeQueue(tx *Tx, a Actor, repo string) (Response, error) {
 		return Response{}, problem(403, "repository is outside this execution's read scope")
 	}
 	out := Response{Queue: tx.QueueOf(repo)}
+	for i, e := range out.Queue {
+		out.Queue[i].Approval = StandingApproval(tx, tx.item(e.Task), e.PR, e.Head, s.now())
+	}
 	if f := tx.item(repo).Final; f != nil {
 		// A held turn pauses the queue: the view says who holds it and who
 		// waits.

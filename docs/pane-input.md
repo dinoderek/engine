@@ -54,5 +54,6 @@ The hook signs the attempt, request key, time, transcript claim and text
 with it. A post unsigned, failing the attempt's key, or missing from the
 transcript is still recorded and resolves, but the server raises one
 coordinator note. A session that runs the hook or reads its run directory
-can avoid the note. `collect`
+can avoid the note, so no pane text, however well vouched, approves a merge
+(`operator-inbox.md`). `collect`
 never lists `pane-key`.

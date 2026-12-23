@@ -1,6 +1,6 @@
 # Plan finalisation
 
-> **Owns:** how a plan's final PR is bound, the finalisation turn, the final request, the coordinator's final merge and how it verifies the landed result, the delivery record and the cleanup after it. **Not here:** delivery modes, the gate contract, the acceptance rule, the integration branch and its host ops (`plan-delivery.md`), integration (`plan-integration.md`), the merge queue's general rules (`coordinator.md`), the operator's recovery steps (`recovery.md`).
+> **Owns:** how a plan's final PR is bound, the finalisation turn, the final request, the coordinator's final merge and how it verifies the landed result, the delivery record and the cleanup after it. **Not here:** delivery modes, the gate contract, the acceptance rule, the integration branch and its host ops (`plan-delivery.md`), integration (`plan-integration.md`), the merge queue's general rules (`merge-queue.md`), the operator's recovery steps (`recovery.md`).
 
 ## The final PR
 

@@ -288,7 +288,7 @@ func TestTheHostsMergeCommandPassesTheMergeGuard(t *testing.T) {
 		case strings.Contains(strings.Join(args, " "), "pr view"):
 			return `{"state":"OPEN","headRefOid":"` + reviewedHead + `","baseRefName":"main","mergeable":"MERGEABLE"}`, nil
 		case args[0] == "api":
-			return "0\n", nil
+			return `{"base":"` + strings.Repeat("a", 40) + `","behind":0}`, nil
 		}
 		line = remote.ShellJoin(append([]string{name}, args...))
 		return "", nil
