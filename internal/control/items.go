@@ -51,12 +51,13 @@ func (s Service) create(tx *Tx, a Actor, r Request) (Response, error) {
 	if err := validateGraph(tx, item, nil); err != nil {
 		return Response{}, err
 	}
-	if err := acceptanceGuard(tx, Root(tx, item)); err != nil {
+	joined, err := s.joinAcceptance(tx, a, item)
+	if err != nil {
 		return Response{}, err
 	}
 	r.ID = item.ID
 	tx.AppendUpdate(a, r, "created", item.Title, s.now())
-	return Response{Item: &item}, nil
+	return Response{Item: &item, Updates: joined}, nil
 }
 
 func (s Service) edit(tx *Tx, a Actor, r Request) (Response, error) {
@@ -83,8 +84,8 @@ func (s Service) edit(tx *Tx, a Actor, r Request) (Response, error) {
 		return Response{}, err
 	}
 	item := editedFields(r, old)
-	if strings.TrimSpace(item.Title) == "" {
-		return Response{}, problem(400, "title is required")
+	if err := editedCard(tx, old, item); err != nil {
+		return Response{}, err
 	}
 	// Identity, approval and execution state cannot be replaced by a card edit.
 	if item.Priority != "" {

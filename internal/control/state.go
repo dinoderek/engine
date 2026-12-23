@@ -219,7 +219,7 @@ func (s Service) reserveAttempt(tx *Tx, a Actor, r Request, item Item) (Response
 
 // DispatchAuthentication returns the selector and harness for a new dispatch.
 // After a keyed attempt has been recorded, recovery keeps its billing route
-// and harness even when an inactive task's card was edited.
+// and harness even when the task's card was edited.
 func DispatchAuthentication(item Item, at Attempt) (key, harness string) {
 	if at.APIKeyName != "" && (at.Window != "" || at.Reason != "") {
 		return at.APIKeyName, at.Harness

@@ -71,3 +71,51 @@ func AcceptanceTask(tasks []Item) (string, error) {
 	}
 	return sinks[0], nil
 }
+
+// joinAcceptance keeps one acceptance task in a planned plan when item, a
+// task just created, is a second terminal one: the operator's addition
+// becomes a dependency of the acceptance task, whose session is told. It is
+// refused while that task delivers the plan, or its launch is in flight.
+func (s Service) joinAcceptance(tx *Tx, a Actor, item Item) ([]Update, error) {
+	plan := Root(tx, item)
+	refused := acceptanceGuard(tx, plan)
+	if refused == nil || a.Role != "operator" {
+		return nil, refused
+	}
+	before := slices.DeleteFunc(tx.ItemsOfPlan(plan.ID), func(t Item) bool { return t.ID == item.ID })
+	id, err := AcceptanceTask(DeliveryTasks(plan, before))
+	if err != nil {
+		return nil, refused
+	}
+	acceptance := tx.item(id)
+	if inDelivery(tx, acceptance) {
+		return nil, problem(409, "%s, the acceptance task, has a merge or integration request or the finalisation turn: add the task once that ends", id)
+	}
+	if err := launchPinned(tx, acceptance, "the task"); err != nil {
+		return nil, err
+	}
+	kept := acceptance.Depends
+	acceptance.Depends = append(slices.Clone(kept), item.ID)
+	acceptance.Version++
+	tx.PutItem(acceptance)
+	if err := validateGraph(tx, acceptance, kept); err != nil {
+		return nil, err
+	}
+	if err := acceptanceGuard(tx, plan); err != nil {
+		return nil, err
+	}
+	u := tx.AppendUpdate(a, Request{ID: id}, "edited", fmt.Sprintf("Now depends on %s, added to the plan. With nothing left to do before it is integrated, "+
+		"push your work and run engine task wait %s --after %s --version %d.", item.ID, id, item.ID, acceptance.Version), s.now())
+	return []Update{u}, nil
+}
+
+// inDelivery reports whether item has a request in its repository's queue,
+// or holds or waits for its finalisation turn.
+func inDelivery(tx *Tx, item Item) bool {
+	if _, queued := tx.QueueEntry(item.ID); queued {
+		return true
+	}
+	f := Final(tx.item(item.Repo))
+	return f.Holder != nil && f.Holder.Task == item.ID ||
+		slices.ContainsFunc(f.Waiting, func(t FinalTurn) bool { return t.Task == item.ID })
+}

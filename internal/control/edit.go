@@ -68,6 +68,22 @@ func editable(tx *Tx, a Actor, item Item) error {
 	return launchPinned(tx, item, "the edit")
 }
 
+// editedCard checks the title and body an edit gives old. A task of a
+// planned plan keeps the sections its card needs: a pass places nothing
+// while a card of the plan fails lint.
+func editedCard(tx *Tx, old, item Item) error {
+	if strings.TrimSpace(item.Title) == "" {
+		return problem(400, "title is required")
+	}
+	if old.Kind != "task" || item.Body == old.Body || Root(tx, old).State != "planned" {
+		return nil
+	}
+	if issues := CardProblems(item.Body); len(issues) > 0 {
+		return problem(400, "the edited card has %s", strings.Join(issues, " and "))
+	}
+	return nil
+}
+
 // launchPinned refuses to change item's version while its host starts its
 // session: CheckDispatch pins it until the host answers.
 func launchPinned(tx *Tx, item Item, what string) error {

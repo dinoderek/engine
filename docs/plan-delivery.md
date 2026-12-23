@@ -141,9 +141,10 @@ the move to `planned`:
 - the move to `planned` is a 409 without the acceptance task;
 - once planned, a task create or edit that would lose it is a 409.
 
-A task added to a planned plan must depend on the acceptance task, and
-becomes the new one. To add any other task, edit the plan: it returns to
-`prepare`, for a new approval and a new move to `planned`.
+A task added to a planned plan that depends on the acceptance task becomes
+the new one. When the operator adds any other, the server makes the
+acceptance task depend on it and wakes its session. That is a 409 while the
+acceptance task has a merge or integration request or the finalisation turn.
 
 ## Integration branch
 

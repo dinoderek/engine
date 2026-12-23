@@ -79,7 +79,7 @@ func TestPlanLifecycleAndVersionedEdits(t *testing.T) {
 	if !plan.Coordinating {
 		t.Fatal("run intent was not persisted")
 	}
-	edited := Item{Title: "Updated", Body: "Revised requirements"}
+	edited := Item{Title: "Updated", Body: "## Outcome\nRevised\n## Tests\nProve it"}
 	reject(t, s, op, Request{Op: "edit", ID: plan.ID, Version: 1, Item: edited}, 409)
 	plan = *call(t, s, op, Request{Op: "edit", ID: plan.ID, Version: plan.Version, Item: edited}).Item
 	if plan.ApprovedVersion == 0 || !plan.Coordinating || plan.State != "approved" || plan.Body != edited.Body {

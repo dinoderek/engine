@@ -9,6 +9,7 @@ The session supplies the server endpoint, credential file and attempt ID
 - Read `engine plan show <id>`, `engine task show <id>`, `engine task list <plan>` and `engine updates <id> [--after <sequence>]`. Keep a cursor. Follow task to plan and repo.
 - `engine task state <id> --version <n> --state <state> [--pr <url>]` or `engine plan state` changes state.
 - `engine tell <id> <text>` wakes waiters. Add `--operator` to notify. `engine ask <id> <lead> --why <text>` holds your task in `needs-human`.
+- On an `edited` update, reread the card and follow it.
 
 ## Planner
 
@@ -62,7 +63,6 @@ Follow `build` hands-off with these changes.
   3. **Wait by ending your turn**, never in a background job, polling loop or
      `sleep`. On wake, run the supplied `engine updates` command.
   4. The updates on the task:
-     - `edited`, on the task or its plan: reread the card and follow it.
      - `merged`: the task is `done`. Record the outcome with `engine tell
        <task>`; from the repo's main checkout, tear down what you provisioned
        by its post-merge cleanup rules, **except your worktree and branch,

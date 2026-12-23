@@ -52,6 +52,14 @@ func TestAnEditKeepsTheFieldsItDoesNotSet(t *testing.T) {
 	edit("Return to automatic placement", Item{}, "api_key_name", "harness")
 
 	reject(t, s, op, Request{Op: "edit", ID: task.ID, Version: task.Version, Set: []string{"title"}}, 400)
+	// Once the plan is planned, an edit that drops a card's sections would
+	// stop every dispatch of the plan.
+	edit("", Item{Body: "Sketch"}, "body")
+	plan = approve(t, s, plan)
+	call(t, s, op, Request{Op: "state", ID: plan.ID, Version: plan.Version, State: "planned"})
+	reject(t, s, op, Request{Op: "edit", ID: task.ID, Version: task.Version, Set: []string{"body"}, Item: Item{Body: "Do X instead"}}, 400)
+	edit("", Item{Title: "Renamed again"}, "title")
+	edit("", Item{Body: "## Outcome\nWorks\n## Tests\nProve it"}, "body")
 	reject(t, s, op, Request{Op: "edit", ID: task.ID, Version: task.Version, Set: []string{"state"}, Item: Item{State: "done"}}, 400)
 	reject(t, s, op, Request{Op: "say", ID: task.ID, Body: "x", Set: []string{"title"}}, 400)
 	reject(t, s, op, Request{Op: "edit", ID: repo.ID, Version: repo.Version, Set: []string{"requires"}}, 400)
