@@ -116,3 +116,14 @@ func compareReply(t *testing.T, name string, compared, behind int, args []string
 	data, err := json.Marshal(comparison{Base: base, Behind: &behind, Files: files})
 	return string(data), err
 }
+
+func TestFreshRuleDoesNotClaimAnExternalMerge(t *testing.T) {
+	t.Parallel()
+	l := &landing{ghFake: ghFake{view: view("MERGED", reviewed, "UNKNOWN", green), behind: "11"}, parent: judgedBase}
+	r := approvedRequest("squash")
+	r.Behind = &MergeBehind{Rule: safetyRule()}
+	m, err := Merge(Deps{Run: l.run}, r)
+	if err != nil || m.Code != CodeMerged || m.Behind != nil || strings.Contains(m.Reason, "rule") || len(l.calls) != 1 {
+		t.Fatalf("already merged: %+v, %v; calls %v", m, err, l.calls)
+	}
+}

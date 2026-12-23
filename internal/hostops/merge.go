@@ -146,7 +146,9 @@ func Merge(d Deps, r MergeRequest) (Merged, error) {
 		case verdict.Code != CodeMerged:
 		case r.Plan != nil:
 			return landed(d, r, p.Base)
-		case r.Behind != nil:
+		// A fresh rule never authorized a merge we found already made.
+		// Numeric approvals also support callers without saved readback.
+		case r.Behind != nil && r.Behind.Rule == nil:
 			return recoverBehind(d, r, verdict)
 		}
 		return verdict, nil
