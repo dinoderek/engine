@@ -28,8 +28,8 @@ approval. Record any repository override needed for intermediate tasks.
    Intermediate tasks never open a PR, publish focused results as
    full-gate statuses, or merge the default branch except as below.
 3. Read the updates. If the task is `running`, set it `in-review`.
-   Intermediate tasks send any `review` ruling digest once, first.
-   Submit the passing evidence:
+   Intermediate tasks send any `review` ruling digest once, before
+   requesting their own candidate. Submit the passing evidence:
 
    ```text
    engine task integrate <task> --base <plan-tip> --head <head> --tree <tree> --scope <focused|full> --ran 'passed <command>' --started <RFC3339> --ended <RFC3339> --verdict APPROVED --evidence <review-and-gate-evidence> --request-key <key>
@@ -66,9 +66,9 @@ pins its base, ask the operator.
   fresh evidence.
 - **`integrate-refused` or `integrate-withdrawn`.** Read the reason before
   repairing and requesting again.
-- **`integrated`.** Report the commit with `engine tell`. An intermediate
+- **`integrated`.** Report it with `engine tell`. An intermediate
   task whose own candidate landed tears down what it provisioned, leaves
-  the worktree and branch, runs `engine task cleaned <task>` and ends the
+  worktree and branch, runs `engine task cleaned <task>` and ends the
   turn. Acceptance continues through the final merge.
 
 ## Final acceptance
@@ -99,7 +99,7 @@ pins its base, ask the operator.
    evidence if delivery must wait.
 4. Open or update the single PR from the shared plan branch to the
    default branch. Verify the recorded tip is the PR head and includes
-   each integrated commit. Unless already `in-review` with this PR URL,
+   each integrated commit. Unless `in-review` with this PR URL,
    set the task `running`, keeping the turn, then `in-review` with
    `--pr <url>`. Check every named status is green on that head, including any a named
    contributor must publish. Send acceptance rulings, then submit
