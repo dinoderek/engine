@@ -63,6 +63,8 @@ var skillRules = []skillRule{
 	{foreignRef, "Without proof the failure is yours: fix it."},
 	{foreignRef, "If the failure comes after approval, get the proof reviewed alone before you merge or integrate."},
 	{foreignRef, "Rerun the failed gate once in the whole task. Green: request a repair, do not wait, and carry on. The same failure again is yours unless you now reproduce it without your change."},
+	{foreignRef, "Name the fault, fix it and rerun once, touching only processes and files your session started or created."},
+	{foreignRef, "Fix it in your candidate, whatever its size: a repair starts from the default branch, which does not have it."},
 	{foreignRef, "the fix would weaken an assertion or loosen a gate;"},
 	{foreignRef, "it would change product behaviour or a contract, or touch security or data;"},
 	{foreignRef, "its repair has `failed`, or your base already holds a fix and it is back;"},
