@@ -358,5 +358,8 @@ func expectFixtureNames(r *Response) {
 	}
 	for i := range r.Sessions {
 		r.Sessions[i].Name = "demo-" + r.Sessions[i].Item
+		if row := r.Sessions[i]; row.Kind == "task" {
+			r.Sessions[i].PlanName = "demo-" + row.Plan
+		}
 	}
 }

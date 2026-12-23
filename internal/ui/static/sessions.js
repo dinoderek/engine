@@ -55,8 +55,8 @@ window.engine.sessions = function (ctx) {
     const open = el("a", { href: ctx.panelHref(r.item, "description"), "data-key": key }, r.title || r.item);
     open.addEventListener("click", () => ctx.noteOpener(key));
     const meta = el("div", { class: "muted" }, el("span", { class: "id" }, r.name || r.item), " · " + (r.repo_slug || r.repo) + " · " + (r.role === "planner" ? "Planner" : "Executor"));
-    if (r.kind === "task") {
-      meta.append(" · ", el("a", { href: ctx.planHref(r.plan, r.item), "data-key": "s-plan-" + r.item }, "in " + r.plan));
+    if (r.kind === "task" && !r.one_shot) {
+      meta.append(" · ", el("a", { href: ctx.planHref(r.plan, r.item), "data-key": "s-plan-" + r.item }, "in " + (r.plan_name || r.plan)));
     }
     return el("td", { "data-label": "Plan or task" }, open, meta);
   }

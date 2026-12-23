@@ -212,7 +212,7 @@
         return el("li", {},
           el("a", { href: p.task ? link("", "", { id: p.task, tab: "description" }) : link(p.id), "data-key": "plan-" + p.id, "aria-current": p.id === view.plan ? "true" : null },
             el("div", {}, el("span", { class: "id" }, p.name || p.id), p.task ? " · one-shot · " : " ", p.title, " · ", p.priority || "P2"),
-            el("div", { class: "meta" }, [p.slug || p.repo, label(p.state) + (p.after ? " on " + p.after.join(", ") : "") + (p.running ? " · running" : ""), when ? "updated " + when : ""].filter(Boolean).join(" · "))));
+            el("div", { class: "meta" }, [p.slug || p.repo, label(p.state) + (p.after ? " on " + (p.after_names || p.after).join(", ") : "") + (p.running ? " · running" : ""), when ? "updated " + when : ""].filter(Boolean).join(" · "))));
       });
       if (!rows.length) {
         const what = data.total ? "No plans match these filters." : "No plans yet.";
@@ -291,7 +291,7 @@
         el("div", { class: "plan-head" },
           el("h2", {}, el("span", { class: "id" }, d.plan.name || d.plan.id), " ", d.plan.title),
           control.bar(control.fromPlan(d), "pane") || ""),
-        el("div", { class: "muted" }, (d.plan.slug || d.plan.repo) + " · " + label(d.plan.state) + (d.plan.after ? " on " + d.plan.after.join(", ") : "") + " · ", opener(d.plan.id, "Plan details")),
+        el("div", { class: "muted" }, (d.plan.slug || d.plan.repo) + " · " + label(d.plan.state) + (d.plan.after ? " on " + (d.plan.after_names || d.plan.after).join(", ") : "") + " · ", opener(d.plan.id, "Plan details")),
         window.engine.delivery.block(d.delivery) || "", counts, body);
     });
   }

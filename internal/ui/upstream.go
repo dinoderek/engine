@@ -227,6 +227,17 @@ func (u *upstream) item(ctx context.Context, id string) (Envelope, int) {
 		if got.Item == nil {
 			return nil, errors.New("the control server sent no item")
 		}
+		// A managed plan's thread stays at its original URL and anchor.
+		// The panel presents the task card and only its controls.
+		if got.Item.OneShot && got.Item.DisplayTask != "" {
+			got, err = u.call(ctx, control.Request{Op: "get", ID: got.Item.DisplayTask})
+			if err != nil {
+				return nil, err
+			}
+			if got.Item == nil || got.Item.Plan != id {
+				return nil, errors.New("missing one-shot task")
+			}
+		}
 		var at control.Attempt
 		// A task's controls depend on its current attempt: whether it has
 		// ended, or its dispatch was refused, which its state does not say.

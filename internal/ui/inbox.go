@@ -27,6 +27,8 @@ const (
 // unacknowledged message, with what the phone needs to act on it. Its body
 // is plain text.
 type InboxCard struct {
+	TaskName    string             `json:"task_name,omitempty"`
+	OneShot     bool               `json:"one_shot,omitempty"`
 	Name        string             `json:"name,omitempty"`
 	Update      int                `json:"update"`
 	Kind        string             `json:"kind"`
@@ -94,7 +96,7 @@ func inboxList(updates []control.Update, items, repos []control.Item, rows []con
 		c := InboxCard{Name: it.Name, Update: u.ID, Kind: cardMessage, Item: u.Item, Title: it.Title, Repo: it.Repo, RepoSlug: slugs[it.Repo],
 			State: it.State, Task: u.Task, Author: u.Author, At: u.At, Body: u.Body, Parts: u.Parts}
 		if task, ok := byID[it.DisplayTask]; ok && it.OneShot {
-			c.Name, c.Title = task.Name, task.Title
+			c.Name, c.Title, c.Task = task.Name, task.Title, task.ID
 		}
 		if u.RequiresReply {
 			c.Kind, c.Class, c.Choices, c.Recommended = cardQuestion, u.Class, u.Choices, u.Recommended
@@ -104,8 +106,8 @@ func inboxList(updates []control.Update, items, repos []control.Item, rows []con
 		}
 		// A plan question a task's session asked belongs to that session.
 		session := u.Item
-		if u.Task != "" {
-			session = u.Task
+		if c.Task != "" {
+			session = c.Task
 		}
 		c.PR = prLink(byID[session].PR)
 		c.Latest = latest[session]
@@ -135,12 +137,14 @@ func inboxList(updates []control.Update, items, repos []control.Item, rows []con
 func placeCard(c *InboxCard, it, session control.Item, byID map[string]control.Item) {
 	if session.Kind == "task" {
 		c.TaskState = session.State
+		c.TaskName = session.Name
 	}
 	plan := it.ID
 	if it.Kind != "plan" {
 		plan = it.Plan
 	}
 	if p, ok := byID[plan]; ok && p.Kind == "plan" {
+		c.OneShot = p.OneShot
 		c.Plan, c.PlanTitle, c.PlanState, c.Running = p.ID, p.Title, cmp.Or(p.Status, p.State), p.Coordinating
 	}
 }

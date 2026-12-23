@@ -20,10 +20,10 @@ const row = (item, extra) => Object.assign({
 
 // The server's order: the oldest request first, then item number.
 const ROWS = [
-  row("t29", { plan: "p24", host: "mac", observed: "exited", state: "in-review", feedback: ref("p24", 12, { author: "p24" }), latest: ref("t29", 77, { kind: "say", summary: "<script>alert(1)</script> done" }) }),
+  row("t29", { plan: "p24", plan_name: "eng-api-p24", host: "mac", observed: "exited", state: "in-review", feedback: ref("p24", 12, { author: "p24" }), latest: ref("t29", 77, { kind: "say", summary: "<script>alert(1)</script> done" }) }),
   row("t28", { plan: "p24", feedback: ref("t28", 40), latest: ref("t28", 41, { kind: "reply", author: "operator", summary: "Yes" }) }),
   row("t5", { plan: "p3", observed: "waiting", harness: "codex", host: "mac" }),
-  row("t9", { plan: "p24", observed: "unknown", last_seen: undefined }),
+  row("t9", { plan: "p24", one_shot: true, observed: "unknown", last_seen: undefined }),
   row("t11", { plan: "p24", observed: "limited", last_seen: undefined, latest: undefined }),
   row("p24", { observed: "waiting", plan: "p24", state: "executing" }),
 ];
@@ -301,6 +301,8 @@ const scenarios = {
       assert.equal(t.key("s-plan-t29").getAttribute("href"), "#/plans/p24/t29");
       assert.equal(t.key("s-plan-t5").getAttribute("href"), "#/plans/p3/t5");
       assert.equal(t.key("s-plan-p24"), null);
+      assert.equal(t.key("s-plan-t29").textContent, "in eng-api-p24");
+      assert.equal(t.key("s-plan-t9"), null);
     });
   },
 

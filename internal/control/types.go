@@ -13,6 +13,7 @@ import (
 type Item struct {
 	// Name is derived after receipt storage. A managed plan can also
 	// point readers at its single visible task without changing its ID.
+	AfterNames  []string `json:"after_names,omitempty"`
 	DisplayName string   `json:"display_name,omitempty"`
 	DisplayTask string   `json:"display_task,omitempty"`
 	Name        string   `json:"name,omitempty"`

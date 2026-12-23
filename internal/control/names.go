@@ -64,6 +64,9 @@ func (s Service) setShort(tx *Tx, a Actor, r Request) (Response, error) {
 	if !shortPattern.MatchString(r.Item.Short) {
 		return Response{}, problem(400, "short name requires 2–8 lowercase letters or digits")
 	}
+	if repoID.MatchString(r.Item.Short) {
+		return Response{}, problem(409, "short name is reserved for repository IDs")
+	}
 	for _, other := range tx.ItemsByKindUnder("repo", "") {
 		if other.ID != repo.ID && (other.shortName() == r.Item.Short || other.ID == r.Item.Short) {
 			return Response{}, problem(409, "short name already in use")
@@ -82,10 +85,10 @@ func resolveRepo(tx *Tx, ref *string) error {
 	}
 	key := strings.ToLower(*ref)
 	if repoID.MatchString(key) {
-		if _, ok := tx.Item(key); ok {
-			*ref = key
-			return nil
-		}
+		// Even an unallocated ID must never resolve to a different
+		// repository before its own record is created.
+		*ref = key
+		return nil
 	}
 	found := ""
 	for _, repo := range tx.ItemsByKindUnder("repo", "") {
@@ -136,8 +139,14 @@ func resolveNames(tx *Tx, a Actor, r *Request) error {
 	refs := []*string{&r.Item.Plan}
 	repos := []*string{&r.Item.Repo}
 	switch r.Op {
-	case "timeline-floor", "gate-report", "gate-runs", "merge-queue", "repo-short", "repo-follow-ups", "gates":
+	case "timeline-floor", "gate-report", "gate-runs", "repo-short", "repo-follow-ups", "gates":
 		repos = append(repos, &r.ID)
+	case "merge-queue":
+		if WorkID(r.ID) != "" {
+			refs = append(refs, &r.ID)
+		} else {
+			repos = append(repos, &r.ID)
+		}
 	case "host-move", "host-pause", "host-resume", "attempt-reconcile", "archive-get":
 	default:
 		refs = append(refs, &r.ID)
@@ -181,6 +190,9 @@ func nameResponse(tx *Tx, out *Response) {
 			repos[i.Repo] = repo
 		}
 		i.Name = WorkName(repo, *i)
+		for _, id := range i.After {
+			i.AfterNames = append(i.AfterNames, summaryName(tx, id))
+		}
 	}
 	name(out.Item)
 	for i := range out.Items {

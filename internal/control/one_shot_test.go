@@ -54,7 +54,7 @@ func TestOneShotWaitAndCancel(t *testing.T) {
 		t.Fatal(replay)
 	}
 	plan := call(t, s, op, Request{Op: "get", ID: task.Plan}).Item
-	if plan.Coordinating || !plan.OneShot || len(plan.After) != 1 || plan.After[0] != p.ID {
+	if plan.Coordinating || !plan.OneShot || len(plan.After) != 1 || plan.After[0] != p.ID || len(plan.AfterNames) != 1 || plan.AfterNames[0] != p.Name {
 		t.Fatal(plan)
 	}
 	reject(t, s, op, Request{Op: "get", ID: "wrong-" + task.ID}, 400)
@@ -113,4 +113,25 @@ func TestOneShotPlanAttentionNamesTheTask(t *testing.T) {
 		}
 	}
 	t.Fatal("missing one-shot task in overview")
+}
+
+func TestReservedRepositoryIDsAndQueuePlanNames(t *testing.T) {
+	t.Parallel()
+	s := service(t)
+	repo, p := repoPlan(t, s)
+	reject(t, s, op, Request{Op: "repo-short", ID: repo.ID, Version: repo.Version, Item: Item{Short: "r3"}}, 409)
+	next := call(t, s, op, Request{Op: "create", Item: Item{Kind: "repo", Slug: "team/r4", Title: "Test", Remote: "remote"}}).Item
+	reject(t, s, op, Request{Op: "create", Item: Item{Kind: "plan", Repo: "r4", Title: "Unknown"}}, 400)
+	other := call(t, s, op, Request{Op: "create", Item: Item{Kind: "repo", Slug: "team/different", Title: "Another", Remote: "remote"}}).Item
+	if other.ID != "r4" || call(t, s, op, Request{Op: "create", Item: Item{Kind: "plan", Repo: "r4", Title: "New"}}).Item.Repo != other.ID {
+		t.Fatal(other)
+	}
+	call(t, s, op, Request{Op: "repo-short", ID: next.ID, Version: next.Version, Item: Item{Short: p.ID}})
+	edit(t, s.Store, func(tx *Tx) { tx.PutQueueEntry(QueueEntry{Task: "t85", Repo: next.ID, Phase: QueueCheck}) })
+	for _, ref := range []string{p.ID, strings.ToUpper(p.ID), strings.ToUpper(p.Name)} {
+		if got := call(t, s, op, Request{Op: "merge-queue", ID: ref}); len(got.Queue) != 0 {
+			t.Fatal(ref, got.Queue)
+		}
+	}
+	reject(t, s, op, Request{Op: "merge-queue", ID: "wrong-" + p.ID}, 400)
 }

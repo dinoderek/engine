@@ -342,6 +342,11 @@ func get(tx *Tx, id string) (Response, error) {
 		return Response{}, problem(404, "unknown item %s", id)
 	}
 	item = withDelivery(tx, []Item{withStatus(tx, item)})[0]
+	if item.OneShot {
+		if tasks := tx.ItemsOfPlan(item.ID); len(tasks) == 1 {
+			item.DisplayTask = tasks[0].ID
+		}
+	}
 	out := Response{Item: &item}
 	if e, queued := tx.QueueEntry(item.ID); queued {
 		out.Queue = []QueueEntry{e}

@@ -13,7 +13,7 @@ const PLANS = {
   repos: [{ id: "r1", slug: "dinoderek/engine" }], states: STATES, total: 2,
   plans: [
     { id: "p24", repo: "r1", slug: "dinoderek/engine", title: "Control server rollout", state: "executing", running: true, updated: AT },
-    { id: "p3", repo: "r1", slug: "dinoderek/engine", title: "Checkout", state: "done" },
+    { id: "p3", repo: "r1", slug: "dinoderek/engine", title: "Checkout", after: ["t8"], after_names: ["eng-api-t8"], state: "done" },
   ],
 };
 const PLAN = {
@@ -53,6 +53,17 @@ async function page(hash, body) {
 }
 
 const scenarios = {
+  async "a one-shot question filters by task and keeps its plan thread anchor"() {
+    CARDS.push(card(18, "question", { item: "p7", task: "t8", task_state: "needs-human", running: true, one_shot: true, name: "eng-api-t8", task_name: "eng-api-t8" }));
+    try {
+      await page("#/inbox?task=t8&tstate=needs-human", async (t) => {
+        assert.deepEqual(t.shown(), ["card-18"]);
+        const link = t.$("card-18").querySelector(".card-title");
+        assert.match(link.getAttribute("href"), /panel=p7.*update=18/);
+      });
+    } finally { CARDS.pop(); }
+  },
+
   async "the plan list shows running plans by last update, and every state can be picked"() {
     await page("#/plans", async (t) => {
       assert.ok(t.seen.includes("/api/overview?state=running&sort=updated"), "the defaults reach the server: " + t.seen);
@@ -62,6 +73,7 @@ const scenarios = {
       const first = t.$("plans").querySelector("a");
       assert.equal(first.querySelector(".id").textContent, "p24");
       assert.ok(first.textContent.startsWith("p24 Control server rollout"));
+      assert.match(t.$("plans").textContent, /on eng-api-t8/);
       await t.pick("sort", "created");
       await t.pick("state", "all");
       assert.ok(t.p.win.location.hash.includes("state=all") && t.p.win.location.hash.includes("sort=created"), t.p.win.location.hash);

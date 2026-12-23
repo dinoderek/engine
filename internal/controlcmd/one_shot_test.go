@@ -59,7 +59,15 @@ func TestDoThroughFirstPass(t *testing.T) {
 	if got.State != "running" || p.Delivery != "task" || p.Gates == nil || p.Gates.Full != "all" || !strings.Contains(host.launch.Spawn.Kickoff, "Reviewer model: reviewer") {
 		t.Fatal(got, host.launch.Spawn.Kickoff)
 	}
-	// O3. Summary presents only the child and its live session.
+	// O3. The session and summary present the child without a parent link.
+	sessions := command(t, e, "ps")
+	if len(sessions.Items) != 1 || sessions.Items[0].Name != task.Name {
+		t.Fatal(sessions.Items)
+	}
+	view, err := svc.Execute(control.Actor{Name: "operator", Role: "operator"}, control.Request{Op: "session-view"})
+	if err != nil || len(view.Sessions) != 1 || !view.Sessions[0].OneShot || view.Sessions[0].PlanName != "" {
+		t.Fatal(err, view.Sessions)
+	}
 	out := e.Out.(*bytes.Buffer)
 	out.Reset()
 	if Main([]string{"summary"}, e) != 0 || strings.Count(out.String(), task.Name) != 1 || !strings.Contains(out.String(), "one-shot") || strings.Contains(out.String(), p.Name) {
@@ -67,6 +75,10 @@ func TestDoThroughFirstPass(t *testing.T) {
 	}
 	// O4 and O6. Only the human title carries the new name.
 	at := command(t, e, "attempt", "list", task.ID).Attempts[0]
+	slug, err := session.ParseRepo(host.launch.Spawn.Repo)
+	if err != nil || session.TaskName(slug, host.launch.Spawn.Task) != "demo-"+task.ID[1:] {
+		t.Fatal(host.launch.Spawn.Repo, host.launch.Spawn.Task, err)
+	}
 	if host.launch.Spawn.Title != task.Name+" · Index" || at.Branch != "engine/"+p.ID+"-"+task.ID || at.RunID != fmt.Sprintf("demo-%d-%s", control.Number(task.ID), at.ID) || at.Window != "@1" {
 		t.Fatal(at, host.launch.Spawn.Title)
 	}

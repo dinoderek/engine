@@ -327,17 +327,30 @@ func TestPlanDetailCarriesTheServersDeliveryFacts(t *testing.T) {
 func TestOneShotPlanListAndInboxUseTaskName(t *testing.T) {
 	t.Parallel()
 	plan := control.Item{ID: "p2", Kind: "plan", Repo: "r1", OneShot: true, DisplayTask: "t3", Name: "eng-go-p2", Coordinating: true}
-	task := control.Item{ID: "t3", Kind: "task", Repo: "r1", Plan: plan.ID, Title: "Run", Name: "eng-go-t3", Priority: "P0"}
-	c := &recorder{aggregates: true, reply: func(control.Request) (control.Response, error) {
+	task := control.Item{ID: "t3", Kind: "task", Repo: "r1", Plan: plan.ID, Title: "Run", Name: "eng-go-t3", Priority: "P0", State: "needs-human"}
+	c := &recorder{aggregates: true, reply: func(r control.Request) (control.Response, error) {
+		if r.Op == "get" {
+			if r.ID == plan.ID {
+				return control.Response{Item: &plan}, nil
+			}
+			if r.ID == task.ID {
+				return control.Response{Item: &task}, nil
+			}
+		}
 		return control.Response{Items: []control.Item{plan, task}, Updates: []control.Update{{ID: 1, Kind: "ask", Item: plan.ID, RequiresReply: true}}}, nil
 	}}
-	got := newUpstream(c, time.Now, t.Logf).overview(t.Context(), Filter{Query: "ENG-GO"})
+	up := newUpstream(c, time.Now, t.Logf)
+	panel, status := up.item(t.Context(), plan.ID)
+	if status != 200 || panel.Data.(ItemDetail).ID != task.ID {
+		t.Fatal(panel)
+	}
+	got := up.overview(t.Context(), Filter{Query: "ENG-GO"})
 	list := got.Plans.Data.(PlanList)
 	if len(list.Plans) != 1 || list.Plans[0].Name != task.Name || list.Plans[0].Task != task.ID || list.Plans[0].Priority != "P0" {
 		t.Fatal(list)
 	}
 	cards := got.Inbox.Data.(InboxList).Cards
-	if len(cards) != 1 || cards[0].Name != task.Name || cards[0].Title != task.Title {
+	if len(cards) != 1 || cards[0].Name != task.Name || cards[0].Title != task.Title || cards[0].Task != task.ID || cards[0].TaskState != task.State || cards[0].Item != plan.ID || cards[0].Update != 1 {
 		t.Fatal(cards)
 	}
 }
