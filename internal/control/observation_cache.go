@@ -381,9 +381,17 @@ type cacheDir interface {
 // evicted, and perhaps added again, between two steps of a look.
 const cacheLooks = 10
 
-// readCached reads a kept file only if it is the cache's own: regular, with
-// one name, and closed to other users. A name whose file changes on every
-// look has none that stays, so it reads as missing.
+// ownFile reports whether info is a file the cache may read: regular, within
+// the size limit, this user's, closed to others, and under no second name.
+// One evicted meanwhile has no name left, and is still the cache's.
+func ownFile(info fs.FileInfo) bool {
+	st := info.Sys().(*syscall.Stat_t)
+	return info.Mode().IsRegular() && info.Mode().Perm()&0o077 == 0 && st.Nlink <= 1 && int(st.Uid) == os.Geteuid() && info.Size() <= gate.MaxObservationCompressed
+}
+
+// readCached reads a kept file only if it is the cache's own (ownFile). A
+// name whose file changes on every look has none that stays, so it reads as
+// missing.
 func readCached(dir cacheDir, name string) ([]byte, error) {
 	for range cacheLooks {
 		data, settled, err := lookCached(dir, name)
@@ -402,12 +410,8 @@ func lookCached(dir cacheDir, name string) (data []byte, settled bool, err error
 	if err != nil {
 		return nil, false, err
 	}
-	st := info.Sys().(*syscall.Stat_t)
-	if !info.Mode().IsRegular() || info.Mode().Perm()&0o077 != 0 || st.Nlink > 1 || int(st.Uid) != os.Geteuid() || info.Size() > gate.MaxObservationCompressed {
+	if !ownFile(info) {
 		return nil, false, errObservationUnsafe
-	}
-	if st.Nlink == 0 {
-		return nil, false, nil
 	}
 	f, err := dir.Open(name)
 	if err != nil {
@@ -420,6 +424,9 @@ func lookCached(dir cacheDir, name string) (data []byte, settled bool, err error
 	}
 	if !os.SameFile(info, opened) {
 		return nil, false, nil
+	}
+	if !ownFile(opened) { // an inode can change, or be used again, since the look
+		return nil, false, errObservationUnsafe
 	}
 	data, err = io.ReadAll(io.LimitReader(f, opened.Size()+1))
 	return data, true, err
