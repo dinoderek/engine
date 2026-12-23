@@ -59,8 +59,8 @@ func TestAMovedExecutorsIntegrationRunsOnItsNewHost(t *testing.T) {
 	}
 }
 
-// An integrated task's session gets its cleanup turn, then is released as a
-// stopped one is: its worktree and branch stay for the plan's delivery.
+// An integrated task's session gets its cleanup turn, then is released
+// pushing nothing: its worktree and branch stay for the plan's delivery.
 func TestAnIntegratedSessionIsReleasedKeepingItsBranch(t *testing.T) {
 	t.Parallel()
 	d := newDelivery(t, false)
@@ -76,7 +76,7 @@ func TestAnIntegratedSessionIsReleasedKeepingItsBranch(t *testing.T) {
 	reportCleaned(t, d.c, worker, d.one.ID, "")
 	pass(t, d.c)
 	if !slices.Equal(d.h.released, []string{windowOf(d.one)}) || !slices.Equal(d.h.outcomes, []hostops.Outcome{hostops.RunStopped}) {
-		t.Fatalf("released %v with %v, want %s kept as a stopped run's", d.h.released, d.h.outcomes, windowOf(d.one))
+		t.Fatalf("released %v with %v, want %s, its worktree and branch kept", d.h.released, d.h.outcomes, windowOf(d.one))
 	}
 	if d.o.tip(session.TaskBranchName(control.Number(d.plan.ID), control.Number(d.one.ID))) == "" {
 		t.Error("the task's branch is gone from origin")
