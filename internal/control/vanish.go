@@ -23,7 +23,7 @@ const (
 	// EndFailed marks the task failed; only the operator moves it to todo.
 	EndFailed = "failed"
 	// EndStopped is the operator's stop: the task is todo and held, and its
-	// worktree and branch are kept for the resume.
+	// worktree and branch are kept for the resume, the branch pushed too.
 	EndStopped = "stopped"
 	// EndWaiting is a task suspended until another is delivered (suspend): the
 	// task is todo, blocked by that dependency and not held, and its worktree
@@ -40,6 +40,12 @@ const (
 	// operator stopped or moved, which avoids nothing.
 	EndRefused = "refused"
 )
+
+// Shelved reports whether the attempt ended with its work set aside for a
+// later resume, by the operator's stop or to wait on another task. Its
+// session is released as a moved one's, pushing its branch, and nothing
+// resumes until that release is recorded (MovedReleased).
+func (at Attempt) Shelved() bool { return at.Reason == EndStopped || at.Reason == EndWaiting }
 
 // DeathCap is how many claimed deaths in a row fail a task, or stop the
 // coordination of a plan whose planner wrote tasks.

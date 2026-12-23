@@ -11,9 +11,10 @@ import (
 // task keeps its state and merge queue place, and is dispatched again as a
 // resume (Vanished). The coordinator releases the old window once its host
 // answers, pushing the branch's commits first. Moving a task whose attempt
-// already ended moved, before its next dispatch, changes where it goes, and
-// one that ended to wait on another task becomes a moved one, still blocked
-// by that task.
+// already ended moved, before its next dispatch, changes where it goes. One
+// that ended to wait on another task becomes a moved one, still blocked by
+// that task, and so does one the operator stopped and has since resumed:
+// either may wait on its old host (redirectable).
 //
 // A host the latest coordinator pass did not read may still run the old
 // session, which can push though it can no longer write here: the move is
@@ -37,7 +38,7 @@ func (s Service) moveTaskOn(tx *Tx, a Actor, r Request, fleet HostStatus, checke
 	}
 	at, ok := tx.Attempt(item.Attempt)
 	switch {
-	case !ok || item.State == "done" || item.State == "failed" || item.Held || at.State == "ended" && !at.Moved() && at.Reason != EndWaiting:
+	case !ok || item.State == "done" || item.State == "failed" || item.Held || at.State == "ended" && !redirectable(at):
 		return Response{}, problem(409, "task %s has no running execution to move", item.ID)
 	case at.State == "dispatching" && !RefusedDispatch(at):
 		return Response{}, inFlight(item, at, "move")
@@ -65,7 +66,9 @@ func (s Service) moveTaskOn(tx *Tx, a Actor, r Request, fleet HostStatus, checke
 		at.State, at.Ended, at.Reason = "ended", s.now(), EndMoved
 		kind = "execution-ended"
 	case "ended":
-		if at.Reason == EndWaiting {
+		if at.Reason == EndRefused {
+			at.Ending = EndMoved
+		} else {
 			at.Reason = EndMoved
 		}
 	}
@@ -79,15 +82,22 @@ func (s Service) moveTaskOn(tx *Tx, a Actor, r Request, fleet HostStatus, checke
 	return Response{Item: &item, Attempt: &at, Updates: []Update{u}}, nil
 }
 
-// MovedReleased records that the coordinator released a moved or waiting
-// attempt id's window, so no pass looks for it again, with the branch's head the release
+// redirectable reports whether a move may still say where the task of ended
+// attempt at goes next: at ended moved, stopped or waiting, or it was a
+// refused dispatch the operator stopped or moved.
+func redirectable(at Attempt) bool {
+	return at.Moved() || at.Shelved() || at.Reason == EndRefused && at.Ending == EndStopped
+}
+
+// MovedReleased records that the coordinator released a moved, stopped or
+// waiting attempt id's window, so no pass looks for it again, with the branch's head the release
 // found and what it said origin lacks. It is idempotent: the first release
 // recorded stands.
 func (s Service) MovedReleased(id, head, left string) error {
 	return s.write(func(tx *Tx) error {
 		at, ok := tx.Attempt(id)
-		if !ok || at.Reason != EndMoved && at.Reason != EndWaiting {
-			return problem(409, "execution %s did not end moved or waiting", id)
+		if !ok || at.Reason != EndMoved && !at.Shelved() {
+			return problem(409, "execution %s did not end moved, stopped or waiting", id)
 		}
 		if !at.MoveReleased {
 			at.MoveReleased, at.MoveHead, at.MoveLeft = true, head, left

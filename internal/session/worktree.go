@@ -347,7 +347,7 @@ func (r Repos) adoptOwnWorktree(clone Clone, branch, path string, requirePushed 
 	}
 	tip := "refs/remotes/origin/" + branch
 	if requirePushed && !r.pushed(clone, branch, "refs/heads/"+branch) {
-		return taken("branch %s already has a worktree at %s with commits that origin lacks; push them first", branch, path)
+		return taken("branch %s already has a worktree at %s with commits that origin lacks; push them first: %s", branch, path, pushCommand(clone, branch))
 	}
 	switch {
 	case !r.exists(path, tip) || r.ancestor(path, tip, "HEAD"):

@@ -2,7 +2,6 @@ package cli
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -76,11 +75,7 @@ func TestAWaitWhosePushIsRejectedResumesOnceOriginHasItsCommits(t *testing.T) {
 	s.h.git(s.worktree, "add", "flag.txt")
 	s.h.git(s.worktree, "commit", "--quiet", "-m", "Add a flag")
 	head := s.headOf()
-	hook := filepath.Join(f.github.origin, "hooks", "pre-receive")
-	writeFile(t, hook, "#!/bin/sh\nexit 1\n")
-	if err := os.Chmod(hook, 0o755); err != nil {
-		t.Fatal(err)
-	}
+	accept := f.rejectPushes()
 	repair := f.task("Repair the parser")
 	s.must("task", "wait", task.ID, "--after", repair.ID, "--version", fmt.Sprint(f.get(task.ID).Version))
 	f.pass()
@@ -92,9 +87,7 @@ func TestAWaitWhosePushIsRejectedResumesOnceOriginHasItsCommits(t *testing.T) {
 	if notes := f.noticesOn(task.ID); len(notes) != 1 || !strings.Contains(notes[0], "1 commit on "+s.branch) {
 		t.Fatalf("notices %q, want one naming the commit", notes)
 	}
-	if err := os.Remove(hook); err != nil {
-		t.Fatal(err)
-	}
+	accept()
 	f.passes(3)
 	if got := f.attempts(task.ID); len(got) != 2 || got[1].State != "running" || f.originAt(s.branch) != head {
 		t.Fatalf("attempts once origin takes the push: %+v\n%s", got, f.logs)

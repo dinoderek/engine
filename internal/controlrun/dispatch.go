@@ -197,10 +197,16 @@ func hadEarlierAttempt(tx *control.Tx, item, current string) bool {
 // acts only on a successful read of the host that shows the task's window
 // dead or absent, and whose newest run under that name is not this
 // execution's own; a live window, or one that cannot be read, is left alone.
-// Release keeps a worktree with uncommitted changes, and the branch.
+// Release keeps a worktree with uncommitted changes, and the branch; a
+// stopped session's worktree stays whatever its state, for the resume.
 func (c *Coordinator) releaseEnded(tx *control.Tx, item control.Item, at control.Attempt, client remote.Client) {
-	if !endedEarlier(tx, item.ID, at) {
+	last, ok := endedEarlier(tx, item.ID, at)
+	if !ok {
 		return
+	}
+	outcome := hostops.RunEnded
+	if last.Reason == control.EndStopped {
+		outcome = hostops.RunStopped
 	}
 	status, err := client.Status()
 	if err != nil || status.RunsError != "" {
@@ -217,20 +223,20 @@ func (c *Coordinator) releaseEnded(tx *control.Tx, item control.Item, at control
 			return
 		}
 	}
-	if _, err := client.Release(name, hostops.RunEnded, ""); err != nil {
+	if _, err := client.Release(name, outcome, ""); err != nil {
 		c.log("release the ended session %s on %s: %v", name, at.Host, err)
 	}
 }
 
-// endedEarlier reports whether an attempt of item other than current ran on
-// current's host and has ended.
-func endedEarlier(tx *control.Tx, item string, current control.Attempt) bool {
+// endedEarlier is the newest attempt of item other than current that ran on
+// current's host and has ended: the one whose session that host still holds.
+func endedEarlier(tx *control.Tx, item string, current control.Attempt) (last control.Attempt, ok bool) {
 	for _, at := range tx.AttemptsFor(item) {
-		if at.ID != current.ID && at.Host == current.Host && at.State == "ended" && at.Window != "" {
-			return true
+		if at.ID != current.ID && at.Host == current.Host && at.State == "ended" && at.Window != "" && control.Number(at.ID) > control.Number(last.ID) {
+			last, ok = at, true
 		}
 	}
-	return false
+	return last, ok
 }
 
 // windowName is the task's tmux window name on a host, <repo>-<task>.

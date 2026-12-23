@@ -267,13 +267,12 @@ func (c *Coordinator) now() time.Time {
 }
 
 // release closes a finished session's window and worktree on its host, and
-// ends its attempt. A stopped task's keeps the worktree and branch, and its
-// attempt has ended already; an integrated task's keeps them too, for its
-// plan's delivery; so does a moved one's, or one's that waits on another
-// task, after pushing its branch. A release with a Key tells the operator,
+// ends its attempt. An integrated task's keeps the worktree and branch, for
+// its plan's delivery; so does a moved, stopped or waiting one's, whose
+// attempt has ended already, after pushing its branch. A release with a Key tells the operator,
 // once, and so does a done task's release whose host replied with a note,
-// such as the repo's own worktree release failing, and a moved or waiting
-// one's that left work origin lacks.
+// such as the repo's own worktree release failing, and a moved,
+// stopped or waiting one's that left work origin lacks.
 func (c *Coordinator) release(a reconcile.Action, cfg *hosts.Config) error {
 	outcome := hostops.RunEnded
 	switch {
@@ -317,10 +316,10 @@ func (c *Coordinator) release(a reconcile.Action, cfg *hosts.Config) error {
 	return c.Service.SetAttempt(a.Attempt, "ended", "")
 }
 
-// movedLeft tells the operator, once per moved or waiting attempt, what
+// movedLeft tells the operator, once per moved, stopped or waiting attempt, what
 // releasing its window left that origin lacks. A move back onto the same
 // host is told nothing: its resume opens on the kept worktree and branch.
-// pushing is true while origin lacks a waiting attempt's commits: its release
+// pushing is true while origin lacks a stopped or waiting attempt's commits: its release
 // is not recorded, so each pass pushes again and no resume starts without them.
 func (c *Coordinator) movedLeft(a reconcile.Action, reply hostops.Released) (pushing bool, err error) {
 	if reply.Unpushed == "" {
@@ -333,15 +332,19 @@ func (c *Coordinator) movedLeft(a reconcile.Action, reply hostops.Released) (pus
 	}); err != nil {
 		return false, err
 	}
-	if at.Reason == control.EndWaiting {
-		key, next := "waiting-left/", "The task resumes only on that host, with that work"
+	if at.Shelved() {
+		lead, kind, move := a.Item+" waits on another task", "waiting", "engine task move "+a.Item
+		if at.Reason == control.EndStopped {
+			lead, kind, move = a.Item+" is stopped", "stopped", "Once it is resumed, "+move
+		}
+		key, next := kind+"-left/", "The task resumes only on that host, with that work"
 		if !reply.OnlyUncommitted {
-			key, next = "waiting-push/", "Engine pushes the branch again on each pass, and the task resumes only once origin has those commits: "+
+			key, next = kind+"-push/", "Engine pushes the branch again on each pass, and the task resumes only once origin has those commits: "+
 				"clear what stops the push, or push the branch from its worktree"
 		}
 		return !reply.OnlyUncommitted, c.notice(a.Item, key+a.Attempt, control.NoticeOf(control.NoticeGeneric,
-			fmt.Sprintf("%s waits on another task, and its session %s on host %s was closed, keeping its worktree there.", a.Item, a.Session.Name, a.Session.Host),
-			fmt.Sprintf("What origin lacks: %s. %s. engine task move %s starts it elsewhere without that work.", reply.Unpushed, next, a.Item), ""))
+			fmt.Sprintf("%s, and its session %s on host %s was closed, keeping its worktree there.", lead, a.Session.Name, a.Session.Host),
+			fmt.Sprintf("What origin lacks: %s. %s. %s starts it elsewhere without that work.", reply.Unpushed, next, move), ""))
 	}
 	if at.MoveHost == a.Session.Host {
 		return false, nil

@@ -116,7 +116,7 @@ An executor waiting idle on its integration is parked as one waiting on a
 merge is: an `integrate-turn`, or its sync landing, wakes it only into a free
 slot. A landed sync leaves its session, worktree and branch in use. An
 integrated task gets a merged task's cleanup turn and release, except that its session
-is released as a stopped one is, keeping its worktree and branch until the
+is released, pushing nothing and keeping its worktree and branch until the
 plan's delivery releases them.
 
 ## A task's start

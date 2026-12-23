@@ -27,8 +27,8 @@ intervention.
 commits origin lacks past the landed head, an open PR, a problem engine
 does not know, or cannot be checked; otherwise it makes the release, and
 sends the notices, legacy makes of the session that pass. `preserve`
-closes a session's window keeping its worktree and branch, as a stop
-does, or records a kept run released without releasing it, then
+closes a session's window keeping its worktree and branch, pushing
+nothing, or records a kept run released without releasing it, then
 escalates, at once if the window will not close; its incident then
 verifies as handed to the operator. Neither is taken while legacy would
 not release the session, so neither cuts short a turn legacy waits out,

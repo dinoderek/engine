@@ -4,7 +4,8 @@ package control
 // transaction: the task is held, its attempt ends EndStopped, and the task
 // returns to todo, leaving the merge queue. The hold is set before the
 // attempt ends, so no pass can place the task in between. The coordinator
-// then closes the window, keeping the worktree and branch. A refused
+// then pushes the branch and closes the window, keeping both the worktree
+// and the branch; nothing resumes until it has (Shelved). A refused
 // dispatch (RefusedDispatch) is stopped alike, except that its attempt is
 // left for the coordinator to end before its next launch (Ending). A task
 // with no execution to end, such as a todo or finished one, or whose
