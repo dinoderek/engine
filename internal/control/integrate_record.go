@@ -258,8 +258,9 @@ func (s Service) RecordBranchMoved(plan, tip, reason string) error {
 // queue, now built on an old tip, gets an integrate turn. note is what the
 // host verified. The same request again is a no-op. A request that left the
 // queue meanwhile is still recorded, and the operator told: the commit is on
-// the branch. The plan's acceptance task is not done by its integration: it
-// goes on to deliver the plan.
+// the branch. A sync does not finish its task, which carries on from the new
+// tip, and nor does any integration of the plan's acceptance task, which goes
+// on to deliver the plan.
 func (s Service) RecordIntegrated(task string, request int, expectedTip, note string) error {
 	return s.write(func(tx *Tx) error {
 		item, req, recorded, err := integrationOf(tx, task, request)
@@ -284,7 +285,18 @@ func (s Service) RecordIntegrated(task string, request int, expectedTip, note st
 			tx.DeleteQueueEntry(task)
 		}
 		text := fmt.Sprintf("Integrated %s into %s; its tip is now %s.", req.Evidence.Head, in.Branch, in.Tip)
-		settleIntegrated(tx, item, plan, TaskIntegration{Commit: req.Evidence.Head, Base: expectedTip, Request: request})
+		acceptance, _ := planAcceptance(tx, plan)
+		outcome := "the task stays open"
+		switch {
+		case task == acceptance:
+		case req.Evidence.sync():
+			text += " This sync does not finish the task: set it running and carry on from the new tip."
+		default:
+			outcome = "the task is done"
+			item.State, item.Version = "done", item.Version+1
+			item.Integrated = &TaskIntegration{Commit: req.Evidence.Head, Base: expectedTip, Request: request}
+			tx.PutItem(item)
+		}
 		now := s.now()
 		u := tx.AppendUpdate(coordinatorActor, Request{ID: task, ReplyTo: request}, KindIntegrated, text, now)
 		u.Evidence = &Evidence{Source: EvidenceMachine, Base: expectedTip, Head: req.Evidence.Head, Form: req.Evidence.Form,
@@ -294,7 +306,7 @@ func (s Service) RecordIntegrated(task string, request int, expectedTip, note st
 			Base: expectedTip, Sync: req.Evidence.sync(), ValidatedHead: req.Evidence.Head, DeliveredHead: req.Evidence.Head, LandedCommit: req.Evidence.Head})
 		if !current {
 			tx.AppendMessage(coordinatorActor, Request{ID: task, ReplyTo: request, Recipient: "operator"}, "say", NoticeOf(NoticeGeneric,
-				fmt.Sprintf("%s integrated %s while its queue entry was changing; the task is done.", task, req.Evidence.Head),
+				fmt.Sprintf("%s integrated %s while its queue entry was changing; %s.", task, req.Evidence.Head, outcome),
 				"Check that the integrated commit is the one you expect.", ""), now)
 		}
 		for _, other := range tx.QueueOf(plan.ID) {
@@ -326,15 +338,6 @@ func integrationOf(tx *Tx, task string, request int) (Item, Update, bool, error)
 		}
 	}
 	return item, req, false, nil
-}
-
-// settleIntegrated records in on item, now on plan's branch: any task but
-// the acceptance task, which goes on to deliver the plan, is done.
-func settleIntegrated(tx *Tx, item, plan Item, in TaskIntegration) {
-	if acceptance, _ := planAcceptance(tx, plan); acceptance != item.ID {
-		item.State, item.Version, item.Integrated = "done", item.Version+1, &in
-		tx.PutItem(item)
-	}
 }
 
 // advanceable refuses to advance plan's tip from expectedTip with ev's head,
@@ -376,18 +379,22 @@ func turn(tx *Tx, e QueueEntry, plan Item, now time.Time) {
 	tx.PutQueueEntry(e)
 	acceptance, _ := planAcceptance(tx, plan)
 	in := plan.Integration
-	gate := "the " + RequiredScope(plan, e.Task == acceptance) + " gate"
+	gate, instead := "the "+RequiredScope(plan, e.Task == acceptance)+" gate", ""
 	rebuild := fmt.Sprintf("Rebuild your change as one commit whose sole parent is %s and check it with engine revalidate <reviewed-sha> %s", in.Tip, in.Tip)
 	if req := tx.update(e.Request); req.Evidence != nil && req.Evidence.sync() {
 		rebuild = fmt.Sprintf("Make your sync again as a merge whose first parent is %s and whose second is on the default branch, and review it afresh", in.Tip)
 		a := acceptanceGate{item: tx.item(e.Task), plan: plan}
-		if a.allowsFocused() && a.gateOn(tx, in.Tip, "") != nil {
+		switch {
+		case e.Task != acceptance:
+			gate = "the full gate"
+			instead = " If that tip already holds the default-branch commit you need, set the task running instead and carry on from it."
+		case a.allowsFocused() && a.gateOn(tx, in.Tip, "") != nil:
 			gate = "the focused gate for an eligible clean sync, otherwise the full gate"
 		}
 	}
 	tx.AppendUpdate(coordinatorActor, Request{ID: e.Task, ReplyTo: e.Request}, KindIntegrateTurn, fmt.Sprintf(
-		"%s moved to %s. %s, then request integration again with --base %s and evidence from %s.",
-		in.Branch, in.Tip, rebuild, in.Tip, gate), now)
+		"%s moved to %s. %s, then request integration again with --base %s and evidence from %s.%s",
+		in.Branch, in.Tip, rebuild, in.Tip, gate, instead), now)
 }
 
 // RecordIntegrateRefused ends task's request with the host's reason, which

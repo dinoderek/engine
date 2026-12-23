@@ -50,7 +50,7 @@ func timelineOf(tx *Tx, task Item, now time.Time) Timeline {
 	}
 	SortEvents(events)
 	finished := Closed(task.State) || task.State == "failed"
-	phases := Phases(events, finished, deliveredAt(events, finished), now)
+	phases := Phases(events, finished, deliveredAt(events, task), now)
 	for i := range events {
 		events[i].Phase = PhaseOf(phases, events[i].At)
 	}
@@ -63,13 +63,13 @@ func timelineOf(tx *Tx, task Item, now time.Time) Timeline {
 	return Timeline{Task: task.ID, Events: events, Phases: phases}
 }
 
-// deliveredAt is when a finished task was delivered: its last merge or
-// integration, in order among events. A task that is not finished has not
-// been.
-func deliveredAt(events []TimelineEvent, finished bool) time.Time {
+// deliveredAt is when a done task was delivered: its last merge or
+// integration, in order among events. A task that is not done has not been,
+// even when it integrated a sync.
+func deliveredAt(events []TimelineEvent, task Item) time.Time {
 	var at time.Time
 	for _, e := range events {
-		if finished && e.Source == SourceUpdate && (e.Kind == MergeMerged || e.Kind == KindIntegrated) {
+		if task.State == "done" && e.Source == SourceUpdate && (e.Kind == MergeMerged || e.Kind == KindIntegrated) {
 			at = e.At
 		}
 	}

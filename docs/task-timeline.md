@@ -53,7 +53,7 @@ Phases are computed on read, never stored. Each span gives one: a question
 `operator`, a limit spell `limited`, a review round or `reviewer` span `reviewing`, a `gate`
 event `gating`, a CI run `ci`, a queue request `queued`, an idle spell
 `idle`, a session `working`. Where spans overlap, the phase is the first in
-that order. A stretch no span covers is a `gap`, and after a finished task's
+that order. A stretch no span covers is a `gap`, and after a `done` task's
 last merge or integration, a covered stretch is `cleanup`.
 
 Phases run from the first span's start to the close: the read's time while

@@ -17,8 +17,8 @@ const (
 	KindIntegrateWithdrawn = "integrate-withdrawn"
 )
 
-// Integration candidate forms: one task commit, or the acceptance task's
-// merge of the default branch.
+// Integration candidate forms: one task commit, or a merge of the default
+// branch.
 const (
 	FormTask = "task"
 	FormSync = "sync"
@@ -210,7 +210,7 @@ func integrable(tx *Tx, item, plan Item, ev *Evidence) error {
 		return problem(409, "plan delivery needs one acceptance task: %v", err)
 	}
 	if ev.sync() && item.ID != acceptance {
-		return problem(409, "only the acceptance task %s integrates a sync candidate", acceptance)
+		return allowTaskSync(item, plan, acceptance, *ev)
 	}
 	if RequiredScope(plan, item.ID == acceptance) == ScopeFull && ev.Scope != ScopeFull {
 		return allowAcceptanceRefresh(tx, item, plan, ev)
@@ -218,8 +218,22 @@ func integrable(tx *Tx, item, plan Item, ev *Evidence) error {
 	return nil
 }
 
-// RequiredScope is a task's integration gate before applying the
-// acceptance sync exception.
+// allowTaskSync refuses a sync from item, which is not plan's acceptance
+// task, without the registered full gate, whatever item's own candidate needs.
+func allowTaskSync(item, plan Item, acceptance string, ev Evidence) error {
+	switch {
+	case ev.Form == FormRefresh:
+		return problem(409, "only the acceptance task %s can use a focused refresh: run the full gate and request %s's sync without refresh-base", acceptance, item.ID)
+	case ev.Scope != ScopeFull:
+		return problem(409, "%s's sync needs the full gate, not the %s one", item.ID, ev.Scope)
+	case plan.Gates == nil || !ranGate(ev, plan.Gates.Full):
+		return problem(409, "%s's sync needs %s's registered full command among its passed runs", item.ID, plan.ID)
+	}
+	return nil
+}
+
+// RequiredScope is the gate a task's own candidate needs. A sync's differs:
+// see allowTaskSync and allowAcceptanceRefresh.
 func RequiredScope(plan Item, acceptance bool) string {
 	if acceptance || plan.Gates == nil || plan.Gates.Focused == "" {
 		return ScopeFull

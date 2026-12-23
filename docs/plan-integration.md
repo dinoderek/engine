@@ -18,7 +18,10 @@ question, and its plan `planned` and running. It is refused when:
 - a run failed or has no result, no command ran, the times are missing or
   reversed, or the verdict is not `APPROVED`;
 - the scope is narrower than the contract allows;
-- the form is `sync` from any task but the acceptance task.
+- the form is `sync`, the task is not the acceptance task, and the scope is
+  not `full`, the registered full command is not among its runs, or it names
+  a `--refresh-base`: that task's sync needs the full gate, whatever its own
+  candidate needs.
 
 An unchanged repeat returns the request it repeats.
 
@@ -63,7 +66,7 @@ The coordinator records each host outcome in process
 | --- | --- |
 | `RecordBranchCall`, `ClearBranchCall` | the call the coordinator is about to make on the branch, cleared with its outcome |
 | `RecordBranch` | a new branch's base and tip; the same again ends a missing or moved branch's hold |
-| `RecordIntegrated` | only from the expected tip, which must be the recorded tip and the request's base: the tip moves to the head, the task, unless it is the acceptance task, is `done` with its integration record, and the queue's other entries get an `integrate-turn` naming the new tip |
+| `RecordIntegrated` | only from the expected tip, which must be the recorded tip and the request's base: the tip moves to the head, the task is `done` with its integration record, and the queue's other entries get an `integrate-turn` naming the new tip. The acceptance task, and any task whose request is a sync, stays open with no integration record |
 | `RecordIntegrateTurn` | an entry built on an older tip: an `integrate-turn` |
 | `RecordIntegrateRefused` | ends the entry with `integrate-refused` and the reason |
 | `RecordBranchMissing`, `RecordBranchMoved` | holds the plan's integrations: the branch is gone, or at a tip engine did not put it at; tells the operator once per tip |
@@ -110,8 +113,9 @@ Branch ops failing with no known outcome for `reconcile.HostWait` tell the
 operator once, until one answers.
 
 An executor waiting idle on its integration is parked as one waiting on a
-merge is: an `integrate-turn` wakes it only into a free slot. An integrated
-task gets a merged task's cleanup turn and release, except that its session
+merge is: an `integrate-turn`, or its sync landing, wakes it only into a free
+slot. A landed sync leaves its session, worktree and branch in use. An
+integrated task gets a merged task's cleanup turn and release, except that its session
 is released as a stopped one is, keeping its worktree and branch until the
 plan's delivery releases them.
 
@@ -149,7 +153,8 @@ passed: a focused pass is never reported as full.
 For the review audit recorded after delivery, load `review-records.md`.
 
 An integrated task is `done` with its integration record: commit, base and
-request. Its plan is delivered only when its verified delivery
+request. One that only landed a sync is not integrated: its own later
+candidate completes it. Its plan is delivered only when its verified delivery
 (`plan-finalisation.md`) sets it `done`, never the all-tasks-done path. Setting
 such a task or plan `done` otherwise, and `complete-external`, are 409s.
 

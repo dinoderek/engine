@@ -89,7 +89,7 @@ Its tasks, in `task show`, `ps` and the pane, add `landed` and
 The operator's text, which the server stores and shows but never runs:
 
 - **focused:** the command a task runs on its candidate;
-- **full:** the unnarrowed acceptance command;
+- **full:** the unnarrowed command, for acceptance and any other task's sync;
 - **full refresh:** requires a full rerun after a refresh when set with
   `--full-refresh`. By default clean acceptance syncs can use the focused
   command after a passing acceptance gate on the prior tip
