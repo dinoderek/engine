@@ -260,3 +260,50 @@ func TestOverviewLeavesLargeOneShotCardsForThePanel(t *testing.T) {
 		t.Fatal(count)
 	}
 }
+
+// Reads that span plans grow with the server's history, so they leave the
+// bodies out and still fit a client's reply limit. A list of one plan, which
+// planners read their sibling cards from, keeps them.
+func TestReadsAcrossPlansLeaveCardsOutAndFitTheClient(t *testing.T) {
+	t.Parallel()
+	s := service(t)
+	repo, _ := repoPlan(t, s)
+	body := "## Outcome\n" + strings.Repeat("x", 800<<10)
+	plans, tasks := make([]Item, 3), make([]Item, 3)
+	for i := range plans {
+		plans[i] = *call(t, s, op, Request{Op: "create", Item: Item{Kind: "plan", Repo: repo.ID, Title: "Large", Body: body}}).Item
+		tasks[i] = *call(t, s, op, Request{Op: "create", Item: Item{Kind: "task", Repo: repo.ID, Plan: plans[i].ID, Title: "Large", Body: body}}).Item
+	}
+	token := Secret()
+	server := httptest.NewServer(Handler(s, token, t.Logf))
+	defer server.Close()
+	client := Client{URL: server.URL, Token: token}
+	for _, tc := range []struct {
+		name string
+		r    Request
+		want []Item
+	}{
+		{"every task", Request{Op: "list", State: "task"}, tasks},
+		{"ps", Request{Op: "list", State: "task", Waiting: true}, tasks},
+		{"a repository's tasks", Request{Op: "list", State: "task", ID: repo.ID}, tasks},
+		{"every plan", Request{Op: "list", State: "plan"}, plans},
+		{"every item", Request{Op: "list"}, append(slices.Clone(plans), tasks...)},
+		{"overview", Request{Op: "overview"}, plans},
+	} {
+		got, err := client.Call(t.Context(), tc.r)
+		if err != nil {
+			t.Errorf("%s: %v", tc.name, err)
+			continue
+		}
+		for _, want := range tc.want {
+			i := slices.IndexFunc(got.Items, func(it Item) bool { return it.ID == want.ID })
+			if i < 0 || got.Items[i].Title != want.Title || got.Items[i].Body != "" {
+				t.Errorf("%s: %s is missing or carries its body", tc.name, want.ID)
+			}
+		}
+	}
+	listed, err := client.Call(t.Context(), Request{Op: "list", State: "task", ID: plans[0].ID})
+	if err != nil || len(listed.Items) != 1 || listed.Items[0].Body != body {
+		t.Errorf("a plan's task list lost its card: %d items, %v", len(listed.Items), err)
+	}
+}

@@ -49,7 +49,6 @@ func (s Service) overview(tx *Tx, a Actor) (Response, error) {
 	if len(singles) > 0 {
 		children := map[string]string{}
 		for _, task := range tx.singleTasks(singles) {
-			task.Body = "" // The panel loads the card with get.
 			shown[task.ID] = true
 			children[task.Plan] = task.ID
 			out.Items = append(out.Items, task)
@@ -70,9 +69,22 @@ func (s Service) overview(tx *Tx, a Actor) (Response, error) {
 	for _, it := range tx.ItemsByID(about) {
 		out.Items = append(out.Items, it)
 	}
+	out.Items = withoutCards(out.Items)
 	slices.SortFunc(out.Items, func(x, y Item) int { return Number(x.ID) - Number(y.ID) })
 	out.Sessions = s.sessionRows(tx, tx.SessionAttempts())
 	return out, nil
+}
+
+// withoutCards drops the plan and task bodies from a read that spans plans.
+// Such a read grows with every plan ever made, and a client refuses a reply
+// over maxBody; get and a list of one plan still carry the bodies.
+func withoutCards(items []Item) []Item {
+	for i := range items {
+		if items[i].Kind != "repo" {
+			items[i].Body = ""
+		}
+	}
+	return items
 }
 
 // planDetail is what the dashboard's plan pane needs in one read

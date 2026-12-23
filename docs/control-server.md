@@ -18,7 +18,7 @@ A `services` host starts through systemd alone. On failure, it exits 1 with its 
 
 `--foreground` runs it in place, behind an SSH tunnel or TLS proxy, with `[server] url` instead of `host`. Without config.toml, the CLI uses `http://devbox:7331`; `ENGINE_SERVER_URL` overrides both. The CLI reads its credential from `~/.config/engine/server-token` or `ENGINE_SERVER_TOKEN_FILE`; workers get the advertised URL.
 
-Backup: stop the server, run `engine serve --backup <new-path>`, restart it, and copy the backup and `<new-path>.archive/` off-machine. Restore with the server stopped, the archive as `archive/` beside the database, keeping the operator credential. Backups hold credentials: keep them private. They leave out the observation cache.
+Backup: stop the server, run `engine serve --backup <new-path>`, restart it, and copy the backup and `<new-path>.archive/` off-machine. Restore with the server stopped, the archive as `archive/` beside the database, keeping the operator credential. Backups hold credentials (keep them private) but no observation cache.
 
 ## Records and commands
 
@@ -28,9 +28,9 @@ Backup: stop the server, run `engine serve --backup <new-path>`, restart it, and
 
 **Dispatch priority.** Operators set `--priority P0|P1|P2` on create or edit. The priority-only `priority` operation preserves approvals, waits and sessions. During a launch it returns 409 until the host answers. Plans default to P2 and tasks inherit. For dispatch order, load `coordinator.md`.
 
-Card edits, approvals and workflow changes require the current `--version`. Plan edits invalidate approval. Active executions, children included, block edits. Approve, run and stop persist coordination intent (`coordinator.md`). `engine run <plan> --after <ids>` waits on those items, refusing unknown or cancelled IDs and cycles. A run, stop or edit drops the wait. `get`, `list`, `ps` and `plan-view` derive plan status (`execution-protocol.md`), task refusal status, and `progress`, `landed`, `delivery_wait` (`plan-delivery.md`). Keyed reads show placement waits, hosts and refusals. Attempts record provider rejection without its error text.
+Card edits, approvals and workflow changes require the current `--version`. Plan edits invalidate approval. Active executions, children included, block edits. Approve, run and stop persist coordination intent (`coordinator.md`). `engine run <plan> --after <ids>` waits on those items, refusing unknown or cancelled IDs and cycles. A run, stop or edit drops the wait. `get`, `list`, `ps` and `plan-view` derive plan status (`execution-protocol.md`), task refusal status, and `progress`, `landed`, `delivery_wait` (`plan-delivery.md`). Lists beyond one plan omit plan and task bodies. Keyed reads show placement waits, hosts and refusals. Attempts record provider rejection without error text.
 
-`engine lint <plan-id>` checks a plan's tasks before approval, changing nothing, from one snapshot including outside dependencies. For delivery modes, gate contracts and the acceptance rule, load `plan-delivery.md`; for integration and what an integrated task satisfies, `plan-integration.md`; for the finalisation turn and delivery, `plan-finalisation.md`.
+`engine lint <plan-id>` checks a plan's tasks before approval, changing nothing, from one snapshot including outside dependencies. For delivery modes, gate contracts and acceptance rule, load `plan-delivery.md`; for integration and what an integrated task satisfies, `plan-integration.md`; for the finalisation turn and delivery, `plan-finalisation.md`.
 
 **Stopping.** Operator-only `engine task stop <task>` atomically holds it, ends its attempt `stopped`, leaves the merge queue and sets `todo`. Placement and claim skip holds. The coordinator then pushes the branch, telling the operator once on failure (`coordinator.md`). `engine task resume <task>` lifts the hold for redispatch once pushed (`session-start.md`).
 
@@ -46,13 +46,13 @@ Card edits, approvals and workflow changes require the current `--version`. Plan
 
 **Refused launches.** `Refused` records timing, count, reason and cause on a dispatching attempt. Stale versions return 409. Configuration refusals end task attempts uncounted, return running tasks to todo and notify once per host, harness and reason (`hosts-and-sessions.md`, "Placement").
 
-**Harness pins.** Plans and tasks default to automatic placement. Only operators can add, change or clear a pin using `--harness` (empty to clear) and `--pin-reason`. Repeat the harness on ordinary edits to retain the pin. `engine updates` records the decision.
+**Harness pins.** Plans and tasks default to automatic placement. Only operators add, change or clear a pin using `--harness` (empty to clear) and `--pin-reason`. Repeat the harness on ordinary edits to retain the pin. `engine updates` records the decision.
 
 **Task API keys.** `--api-key-name` selects a declared key compatible with the card's harness pin (`hosts-and-sessions.md`, "API keys"). Recovery keeps the attempt's snapshot.
 
 **Recovery incidents.** Only the coordinator writes them, and applies recovery's `recovery-*` restart, move, hold, pause and unpause transitions, in process, but for the watcher's operator-only `outage-report` of a server outage; operator-only `engine recovery status [--json]` reads them with its policy. Policy and lifecycle: `recovery-policy.md`.
 
-**Review records.** An execution submits its review rounds and their dispositions with `engine review` (`review-records.md`; metrics and exports: `review-metrics.md`).
+**Review records.** An execution submits review rounds and dispositions with `engine review` (`review-records.md`; metrics and exports: `review-metrics.md`).
 
 **Task timeline.** The `timeline` op reads a task's ordered events and phases (`task-timeline.md`).
 

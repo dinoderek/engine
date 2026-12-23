@@ -281,9 +281,9 @@ func fixtureAnswers(t *testing.T) []struct {
 
 // acceptReads sends every recorded read through the API. Each answer is the
 // version 6 server's, except that a snapshot holds only its kept fields, an
-// item's updates carry its question statuses, a plan view lists its tasks by
-// ID rather than in map order, and the notices this server's coordinator has
-// written since are its own.
+// item's updates carry its question statuses, a list leaves the cards out, a
+// plan view lists its tasks by ID rather than in map order, and the notices
+// this server's coordinator has written since are its own.
 func acceptReads(t *testing.T, p *serverProcess) {
 	reads := fixtureAnswers(t)
 	last := 0
@@ -306,6 +306,11 @@ func acceptReads(t *testing.T, p *serverProcess) {
 			check(t, it.Kind != "plan" || !it.Created.IsZero() && !it.Updated.IsZero(), "%+v: plan %s carries no creation or last update", r.Request, it.ID)
 		}
 		expectLegacyNames(&r.Response)
+		if r.Request.Op == "list" {
+			for i := range r.Response.Items {
+				r.Response.Items[i].Body = ""
+			}
+		}
 		want := normalized(r.Response)
 		got = normalized(got)
 		if g, w := jsonText(got), jsonText(want); g != w {
