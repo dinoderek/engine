@@ -142,7 +142,7 @@ func resolveNames(tx *Tx, a Actor, r *Request) error {
 	refs := []*string{&r.Item.Plan}
 	repos := []*string{&r.Item.Repo}
 	switch r.Op {
-	case "timeline-floor", "gate-report", "gate-runs", "repo-short", "repo-follow-ups", "gates":
+	case "timeline-floor", "gate-report", "gate-runs", "repo-short", "repo-follow-ups", "repo-behind", "gates":
 		repos = append(repos, &r.ID)
 	case "merge-queue":
 		if WorkID(r.ID) != "" {

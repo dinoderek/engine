@@ -79,6 +79,9 @@ type Item struct {
 	// froze at creation: DeliveryTask or DeliveryPlan. A record without
 	// one is task delivery (EffectiveDelivery).
 	Delivery string `json:"delivery,omitempty"`
+	// Only the operator sets a repository rule for heads behind the base.
+	BehindMode string      `json:"behind_mode,omitempty"`
+	BehindRule *BehindRule `json:"behind_rule,omitempty"`
 	// Gates is a repository's gate contract, or the snapshot of it a plan
 	// froze at creation.
 	Gates *GateContract `json:"gates,omitempty"`

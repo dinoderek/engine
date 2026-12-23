@@ -109,6 +109,9 @@ func Main(args []string, e Env) int {
 		}
 		return 0
 	}
+	if req.Op == "get" && out.Item != nil && out.Item.Kind == "repo" && out.Item.BehindMode == "" {
+		out.Item.BehindMode = "strict"
+	}
 	enc := json.NewEncoder(e.Out)
 	enc.SetIndent("", "  ")
 	if err = enc.Encode(out); err != nil {
@@ -151,6 +154,9 @@ func makeClient(e Env) (control.Client, error) {
 
 // Parse converts CLI flags into explicit domain operations.
 func Parse(args []string, e Env) (control.Request, error) {
+	if len(args) > 1 && args[0] == "repo" && args[1] == "behind" {
+		return parseBehind(args[2:])
+	}
 	if len(args) > 0 && (args[0] == "follow-up" || len(args) > 1 && args[0] == "repo" && args[1] == "follow-ups") {
 		return parseFollowUp(args, e.In)
 	}

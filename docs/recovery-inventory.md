@@ -13,8 +13,7 @@ pending, unknown mergeability, an unreachable host, `gh` failures and the
 finalisation turn's deadline (`recovery-classes.md`, "Merge"); a host
 missing from `hosts.toml` is always refused.
 
-- **Refresh deadline** (`TurnWait` 45m, at most `MaxTurnExtensions` (2) 45m
-  extensions): merge-refused, the executor told to refresh; operator noticed.
+- **Refresh deadline** (the gate-based window in `merge-queue.md` plus granted extensions): merge-refused, the executor told to refresh; operator noticed.
 - **Checks pending, or an unreadable reply** (`ChecksWait` 60m): merge-refused.
 - **Mergeability unknown** (`MergeableWait` 10m): merge-refused.
 - **Head's host unreachable** (`HostWait` 15m) **or not in `hosts.toml`**:

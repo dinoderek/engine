@@ -8,6 +8,7 @@ const Usage = "Plans and tasks accept names or IDs, ignoring case. --repo also a
 	"engine serve --upgrade-hold <run> --commit <sha> --hosts <host>,… [--db <path>] [--token-file <path>]   (engine upgrade's own step)\n" +
 	"engine do --repo <repo> --word <word> --title <text> --body-file <path|-> [--tier <tier>] [--requires <caps>] [--priority P0|P1|P2] [--after <ids>] [--harness <name> --pin-reason <reason> [--api-key-name <name>]]\n" +
 	"engine repo short <repo> <name> --version <n>\nengine task cancel <task> --version <n>\n" +
+	"engine repo behind <repo> strict|relaxed [--rule-file <toml>] --version <n>\n" +
 	"engine repo follow-ups <repo> on|off --version <n>\n" +
 	"engine follow-up <task> --version <n> --title <title> --body-file <path|-> --fingerprint <key> [--blocking]\n" +
 	"engine repo add --title <name> --slug <owner/name> --remote <git-url> [--requires <cap>,…] [--instructions <text> | --instructions-file <path|->]\n" +

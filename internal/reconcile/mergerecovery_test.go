@@ -62,6 +62,11 @@ func TestARecoveredGiveUpHoldsTheEntryInPlace(t *testing.T) {
 // so the next entry becomes head.
 func TestARecoveredRefreshIsMarkedOnceAndYields(t *testing.T) {
 	late := recovered(turned(queued(2, 2, control.QueueCheck), TurnWait))
+	late.TurnSeconds = 8815
+	if acts := DecideQueue(QueueView{Now: t0, Entries: []QueueItem{late}}); len(acts) != 0 {
+		t.Fatal("recovery started early", acts)
+	}
+	late.TurnAt = t0.Add(-8815 * time.Second)
 	late.Reason = "the branch is behind its base"
 	acts := DecideQueue(QueueView{Now: t0, Entries: []QueueItem{late, queued(3, 3, control.QueueWaiting)}})
 	if got := shows(acts); got != "queue t2 refresh" || acts[0].Step.To.Overdue != CauseRefresh || !strings.Contains(acts[0].Step.To.Reason, "not refreshed") ||

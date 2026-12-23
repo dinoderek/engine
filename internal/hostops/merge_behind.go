@@ -10,9 +10,12 @@ import (
 
 // MergeBehind is what lets a task's PR merge while its head is behind its
 // base: Approval is the server's update of the operator's approval of this
-// PR at this head. Without one, a behind head is handed back.
+// PR at this head. Rule is the alternative in relaxed mode.
 type MergeBehind struct {
-	Approval int `json:"approval,omitempty"`
+	Approval int        `json:"approval,omitempty"`
+	Rule     *MergeRule `json:"rule,omitempty"`
+	// Readback only reconstructs an earlier result. It never permits a merge.
+	Readback *LandedBehind `json:"readback,omitempty"`
 }
 
 // LandedBehind is how a PR merged while its head was behind: the base commit
@@ -24,6 +27,7 @@ type LandedBehind struct {
 	Commits  int    `json:"commits,omitempty"`
 	Parent   string `json:"parent,omitempty"`
 	Approval int    `json:"approval,omitempty"`
+	Rule     int    `json:"rule,omitempty"`
 }
 
 func checkBehind(r MergeRequest) error {
@@ -32,6 +36,15 @@ func checkBehind(r MergeRequest) error {
 		return nil
 	case r.Plan != nil:
 		return refuse("a plan's final PR never merges while behind its base")
+	case r.Behind.Readback != nil:
+		if r.Behind.Approval != 0 || r.Behind.Rule != nil {
+			return refuse("readback cannot grant permission")
+		}
+	case r.Behind.Rule != nil:
+		rule := r.Behind.Rule
+		if r.Behind.Approval != 0 || rule.Version < 1 || len(rule.Paths) == 0 || len(rule.Checks) == 0 {
+			return refuse("invalid merge rule")
+		}
 	case r.Behind.Approval < 1:
 		return refuse("merging while behind needs the update of the operator's approval")
 	}
@@ -43,19 +56,19 @@ func checkBehind(r MergeRequest) error {
 // carries, and never while GitHub itself wants the branch up to date;
 // anything else hands the PR back.
 func judgeBehind(d Deps, r MergeRequest, p prState) (*LandedBehind, Merged, error) {
-	out, err := d.Run(d.Home, nil, "gh", "api", fmt.Sprintf("repos/%s/compare/%s...%s", r.Repo, p.Base, r.Head),
-		"--jq", "{base: .base_commit.sha, behind: .behind_by}")
+	query := "{base: .base_commit.sha, behind: .behind_by}"
+	if r.Behind != nil && r.Behind.Rule != nil {
+		query = ruleQuery
+	}
+	out, err := d.Run(d.Home, nil, "gh", "api", fmt.Sprintf("repos/%s/compare/%s...%s", r.Repo, p.Base, r.Head), "--jq", query)
 	if err != nil {
 		return nil, Merged{}, fmt.Errorf("compare %s with %s: %w", r.Head, p.Base, err)
 	}
-	var base struct {
-		Base   string `json:"base"`
-		Behind *int   `json:"behind"`
-	}
+	var base comparison
 	if err := json.Unmarshal([]byte(out), &base); err != nil {
 		return nil, Merged{}, fmt.Errorf("compare %s with %s: %w", r.Head, p.Base, err)
 	}
-	if base.Behind == nil || !fullSHA.MatchString(base.Base) {
+	if base.Behind == nil || *base.Behind < 0 || !fullSHA.MatchString(base.Base) {
 		return nil, Merged{}, fmt.Errorf("compare %s with %s: GitHub's answer lacks the base commit or the commits behind: %s", r.Head, p.Base, strings.TrimSpace(out))
 	}
 	switch {
@@ -64,9 +77,33 @@ func judgeBehind(d Deps, r MergeRequest, p prState) (*LandedBehind, Merged, erro
 	case p.MergeState == "BEHIND":
 		return nil, turnBehind(fmt.Sprintf("%s moved: the head is %d commits behind it, and GitHub requires an up-to-date branch, which no approval sets aside", p.Base, *base.Behind)), nil
 	case r.Behind != nil:
-		return &LandedBehind{Base: base.Base, Commits: *base.Behind, Approval: r.Behind.Approval}, Merged{}, nil
+		b := r.Behind.record()
+		b.Base, b.Commits = base.Base, *base.Behind
+		if b.Rule != 0 {
+			if why := ruleFailure(d, r, p, b, base.Files); why != "" {
+				return nil, turnBehind(fmt.Sprintf("%d commits behind %s: %s", b.Commits, p.Base, why)), nil
+			}
+		}
+		return &b, Merged{}, nil
 	}
 	return nil, turnBehind(fmt.Sprintf("%s moved: the head is %d commits behind it", p.Base, *base.Behind)), nil
+}
+
+func (m MergeBehind) record() LandedBehind {
+	if m.Readback != nil {
+		return *m.Readback
+	}
+	if m.Rule != nil {
+		return LandedBehind{Rule: m.Rule.Version}
+	}
+	return LandedBehind{Approval: m.Approval}
+}
+
+func (b LandedBehind) permission() string {
+	if b.Rule != 0 {
+		return fmt.Sprintf("the relaxed rule (repository version %d)", b.Rule)
+	}
+	return fmt.Sprintf("the operator's approval (update %d)", b.Approval)
 }
 
 func turnBehind(why string) Merged {
@@ -98,8 +135,8 @@ func mergedBehind(d Deps, r MergeRequest, branch string, b LandedBehind) Merged 
 			after = branch + " moved in between: the merge commit's first parent is " + parent
 		}
 	}
-	return Merged{Outcome: MergeDone, Code: CodeMerged, Behind: &b, Reason: fmt.Sprintf("merged at %s, %d commits behind %s at %s, on the operator's approval (update %d); %s",
-		r.Head, b.Commits, branch, b.Base, b.Approval, after)}
+	return Merged{Outcome: MergeDone, Code: CodeMerged, Behind: &b, Reason: fmt.Sprintf("merged at %s, %d commits behind %s at %s, on %s; %s",
+		r.Head, b.Commits, branch, b.Base, b.permission(), after)}
 }
 
 // recoverBehind is the reply for a PR found merged at the approved head,
@@ -107,9 +144,9 @@ func mergedBehind(d Deps, r MergeRequest, branch string, b LandedBehind) Merged 
 // commit's first parent, stands for the one judged. An unread one is an
 // error, so the next call reads it again; nothing is merged twice.
 func recoverBehind(d Deps, r MergeRequest, m Merged) (Merged, error) {
-	b := LandedBehind{Approval: r.Behind.Approval}
+	b := r.Behind.record()
 	if r.Method == "rebase" {
-		m.Reason += fmt.Sprintf(", with the operator's approval to merge while behind (update %d); a rebase merge cannot show the base it landed on", b.Approval)
+		m.Reason += fmt.Sprintf(", with %s to merge while behind; a rebase merge cannot show the base it landed on", b.permission())
 		m.Behind = &b
 		return m, nil
 	}
@@ -128,7 +165,7 @@ func recoverBehind(d Deps, r MergeRequest, m Merged) (Merged, error) {
 		return m, nil
 	}
 	b.Base, b.Parent = parent, parent
-	m.Reason += fmt.Sprintf(", %d commits behind the base it landed on, %s, on the operator's approval (update %d)", b.Commits, parent, b.Approval)
+	m.Reason += fmt.Sprintf(", %d commits behind the base it landed on, %s, on %s", b.Commits, parent, b.permission())
 	m.Behind = &b
 	return m, nil
 }

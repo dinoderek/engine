@@ -13,6 +13,7 @@ import (
 func TestAHeldFinalisationTurnHoldsTheRepositorysMerges(t *testing.T) {
 	t.Parallel()
 	c, m, task, _ := requested(t, reply(hostops.CodeMerged, "merged at "+reviewedHead))
+	relaxRepo(t, c, task.Repo)
 	st, _ := snapshotOf(c.Service.Store)
 	item := st.Items[task.ID]
 	deadline := c.now().Add(control.FinalTurnWait)

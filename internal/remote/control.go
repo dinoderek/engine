@@ -58,13 +58,20 @@ func ControlMerge(client Client, r hostops.MergeRequest) (hostops.Merged, error)
 		var reply hostops.Merged
 		args := []string{"--repo", r.Repo, "--pr", strconv.Itoa(r.PR), "--head", r.Head, "--method", r.Method}
 		if r.Behind != nil {
-			args = append(args, "--behind-approval", strconv.Itoa(r.Behind.Approval))
+			arg := strconv.Itoa(r.Behind.Approval)
+			if r.Behind.Rule != nil || r.Behind.Readback != nil {
+				data, err := json.Marshal(r.Behind)
+				if err != nil {
+					return reply, err
+				}
+				arg = string(data)
+			}
+			args = append(args, "--behind-approval", arg)
 		}
 		if r.Plan == nil {
-			// Only an approved merge sends the newer flag, which an older
-			// engine refuses.
+			// Older hosts may know only the numeric approval form.
 			return reply, c.callNewer("merge", args, "", &reply, newer{"merge while behind", func(reason string) bool {
-				return strings.Contains(reason, "flag provided but not defined: -behind-")
+				return strings.Contains(reason, "flag provided but not defined: -behind-") || strings.Contains(reason, "for flag -behind-approval")
 			}})
 		}
 		args = append(args, "--plan-branch", r.Plan.Branch, "--plan-tip", r.Plan.Tip)

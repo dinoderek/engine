@@ -36,10 +36,10 @@ func newBehind(t *testing.T) *behind {
 	b := &behind{t: t, o: newOrigin(t), path: filepath.Join(t.TempDir(), "db")}
 	b.gh = newGitHub(t, b.o.bare)
 	b.tested = b.o.change(b.o.main, "scripts/gate/selection_oracle.py", "ORACLE = 2\n", "work")
-	b.tested = b.o.change(b.tested, "scripts/gate/selection_oracle_test.py", "assert ORACLE == 2\n", "work")
+	b.tested = b.o.change(b.tested, "scripts/gate/test_selection_oracle.py", "assert ORACLE == 2\n", "work")
 	b.gh.open(42, "work")
-	b.advance("docs/one.md")
-	b.advance("docs/two.md")
+	b.base = b.o.changeFiles(b.o.main, "main", incidentFiles[:4], "build")
+	b.advance(incidentFiles[4])
 	c, h, _, _, task := setupAt(t, b.path)
 	b.task = task
 	b.m = &merger{host: h, reply: func(r hostops.MergeRequest) (hostops.Merged, error) {
@@ -143,7 +143,7 @@ func (b *behind) landed(base string, commits int) {
 		}
 	}
 	// Both sides' files are on main: the incoming commits were kept.
-	for _, file := range []string{"scripts/gate/selection_oracle.py", "scripts/gate/selection_oracle_test.py", "docs/one.md", "docs/two.md"} {
+	for _, file := range append([]string{"scripts/gate/selection_oracle.py", "scripts/gate/test_selection_oracle.py"}, incidentFiles...) {
 		b.o.git(b.o.bare, "cat-file", "-e", "main:"+file)
 	}
 }
@@ -257,6 +257,17 @@ func TestARestartBetweenTheMergeAndItsReplyRecordsItOnce(t *testing.T) {
 	b.request()
 	b.passes(1)
 	b.approve()
+	b.loseReply(t)
+	b.passes(1)
+	for range 5 {
+		later(b.c, time.Minute)
+		b.passes(1)
+	}
+	b.landed(b.base, 2)
+}
+
+func (b *behind) loseReply(t *testing.T) {
+	t.Helper()
 	merge, died := b.m.reply, errors.New("the server died")
 	b.m.reply = func(r hostops.MergeRequest) (hostops.Merged, error) {
 		if got, err := merge(r); err != nil || got.Code != hostops.CodeMerged {
@@ -277,12 +288,6 @@ func TestARestartBetweenTheMergeAndItsReplyRecordsItOnce(t *testing.T) {
 	if b.state() != "in-review" || b.count(control.MergeMerged) != 0 {
 		t.Fatalf("task %s was recorded merged before the restart", b.state())
 	}
-	b.passes(1)
-	for range 5 {
-		later(b.c, time.Minute)
-		b.passes(1)
-	}
-	b.landed(b.base, 2)
 }
 
 // A session held at its question is told, once, that text typed in its pane

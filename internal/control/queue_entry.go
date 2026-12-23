@@ -25,6 +25,8 @@ type QueueEntry struct {
 	Phase  string    `json:"phase"`
 	HeadAt time.Time `json:"head_at,omitzero"`
 	TurnAt time.Time `json:"turn_at,omitzero"`
+	// Initial window in seconds, zero uses TurnWait.
+	TurnSeconds int `json:"turn_seconds,omitempty"`
 	// Extensions counts grants for this refresh turn only.
 	Extensions int `json:"extensions,omitempty"`
 	// CheckedAt is the head's last host call; zero calls it at once.
@@ -41,6 +43,9 @@ type QueueEntry struct {
 	// instead of refusing it: a merge incident's cause, with Reason saying
 	// why. A new request, or an answer within every bound, clears it.
 	Overdue string `json:"overdue,omitempty"`
+	// A call with no known outcome keeps its permission for readback only.
+	PendingRule     int `json:"pending_rule,omitempty"`
+	PendingApproval int `json:"pending_approval,omitempty"`
 	// Approval is, in a merge queue read, the update of the operator's
 	// standing approval to merge Head while behind. It is never stored.
 	Approval int `json:"approval,omitempty"`

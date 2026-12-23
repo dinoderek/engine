@@ -65,12 +65,6 @@ func (c *Coordinator) queued(repo string) (n int) {
 	return n
 }
 
-// slug is the owner/name of repository item id, empty when there is none.
-func (c *Coordinator) slug(id string) (slug string) {
-	_ = read(c.Service.Store, func(tx *control.Tx) error { repo, _ := tx.Item(id); slug = repo.Slug; return nil })
-	return slug
-}
-
 // steps applies the queue steps among acts, and reports whether any did.
 func (c *Coordinator) steps(acts []reconcile.Action) (bool, error) {
 	stepped := false
@@ -107,7 +101,11 @@ func (c *Coordinator) call(repo string, a reconcile.Action, cfg *hosts.Config) e
 	if refused, err := c.unchecked(a); refused || err != nil {
 		return err
 	}
-	p := c.probe(c.slug(a.Entry.Repo), a, cfg)
+	behind, ok, err := c.reserveBehind(v.Repository, &a)
+	if !ok || err != nil {
+		return err
+	}
+	p := c.probe(v.Repository.Slug, a, cfg, behind)
 	if v, err = c.queueView(repo); err != nil {
 		return err
 	}
@@ -142,7 +140,7 @@ func (c *Coordinator) raced(a reconcile.Action, p reconcile.Probe) error {
 
 // probe makes the host call: a failure or an unreachable host is what the
 // queue reads, never an error of its own.
-func (c *Coordinator) probe(slug string, a reconcile.Action, cfg *hosts.Config) reconcile.Probe {
+func (c *Coordinator) probe(slug string, a reconcile.Action, cfg *hosts.Config, behind *hostops.MergeBehind) reconcile.Probe {
 	host, ok := cfg.Hosts[a.Host]
 	if !ok {
 		return reconcile.Probe{Missing: true}
@@ -152,9 +150,7 @@ func (c *Coordinator) probe(slug string, a reconcile.Action, cfg *hosts.Config) 
 		method = a.Request.Merge.Method
 	}
 	r := hostops.MergeRequest{Repo: slug, PR: control.PRNumber(a.Entry.PR), Head: a.Entry.Head, Method: method, Plan: a.Bind}
-	if a.Bind == nil && a.Approval > 0 {
-		r.Behind = &hostops.MergeBehind{Approval: a.Approval}
-	}
+	r.Behind = behind
 	got, err := remote.ControlMerge(c.Client(host), r)
 	var unreachable *remote.UnreachableError
 	switch {
@@ -175,6 +171,7 @@ func (c *Coordinator) queueView(repo string) (reconcile.QueueView, error) {
 	v := reconcile.QueueView{Now: c.now()}
 	err := read(c.Service.Store, func(tx *control.Tx) error {
 		r, _ := tx.Item(repo)
+		v.Repository = r
 		holder := control.Final(r).Holder
 		// A turn kept past its deadline for recovery pauses the queue no
 		// longer: other PRs merge while recovery handles it.
@@ -187,6 +184,9 @@ func (c *Coordinator) queueView(repo string) (reconcile.QueueView, error) {
 			q := reconcile.QueueItem{QueueEntry: e, State: item.State, Question: control.OwnQuestion(tx, item.ID),
 				Deferred: at.State == "running" && at.DeferredRefresh == e.Request, Stopped: !coordinating(tx, item), Host: at.Host,
 				Recovers: c.queueRecovers(tx, item), Approval: control.StandingApproval(tx, item, e.PR, e.Head, v.Now)}
+			if e.Phase == control.QueueCheck {
+				q.RefreshWindow = tx.RefreshWindow(item.ID)
+			}
 			if u, ok := control.PendingMerge(tx, item.ID); ok {
 				q.Request = u
 			}
@@ -221,4 +221,31 @@ func bindFinal(plan control.Item, holder *control.FinalTurn, e control.QueueEntr
 		b.Checks = slices.Clone(plan.Gates.Checks)
 	}
 	return b
+}
+
+// reserveBehind saves the authority before the host can act. An unanswered
+// call first gets a read-only probe. If the PR is still open, the next pass
+// starts afresh with the current policy and approval.
+func (c *Coordinator) reserveBehind(repo control.Item, a *reconcile.Action) (*hostops.MergeBehind, bool, error) {
+	e := a.Entry
+	if a.Bind != nil {
+		return nil, true, nil
+	}
+	if e.PendingRule != 0 || e.PendingApproval != 0 {
+		return &hostops.MergeBehind{Readback: &hostops.LandedBehind{Rule: e.PendingRule, Approval: e.PendingApproval}}, true, nil
+	}
+	var behind hostops.MergeBehind
+	switch rule := repo.BehindRule; {
+	case a.Approval > 0:
+		behind.Approval = a.Approval
+		e.PendingApproval = a.Approval
+	case repo.BehindMode == "relaxed" && rule != nil && repo.Gates != nil:
+		behind.Rule = &hostops.MergeRule{Version: rule.Version, Paths: rule.Paths, Leaf: rule.Leaf, Checks: repo.Gates.Checks}
+		e.PendingRule = rule.Version
+	default:
+		return nil, true, nil
+	}
+	ok, err := c.Service.QueueStep(control.QueueStep{From: a.Entry, To: &e, RepoVersion: repo.Version})
+	a.Entry = e
+	return &behind, ok, err
 }
