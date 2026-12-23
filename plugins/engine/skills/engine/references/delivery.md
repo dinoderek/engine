@@ -100,14 +100,13 @@ pins its base, ask the operator.
 4. Open or update the single PR from the shared plan branch to the
    default branch. Verify the recorded tip is the PR head and includes
    each integrated commit. Unless already `in-review` with this PR URL,
-   set the task so with `--pr <url>`, from `running`; the turn is kept.
-   Check every named status is green on that head, including any a named
+   set the task `running`, keeping the turn, then `in-review` with
+   `--pr <url>`. Check every named status is green on that head, including any a named
    contributor must publish. Send acceptance rulings, then submit
    `engine task merge-ready <task> --pr <url> --method <method>` with
    the evidence flags above, using the gate's actual scope,
    `--head <plan-tip>` and `--base <expected-default-branch-sha>`.
-   For focused evidence carry the sync's tree, commands and timestamps
-   through unchanged. Omit `--form` and `--refresh-base`.
+   For focused evidence reuse the sync's tree, commands and timestamps. Omit `--form` and `--refresh-base`.
    End the turn. Engine merges the pinned head.
 5. On `merge-turn`, follow step 2 within the finalisation deadline, then
    request again. On refusal, read the cause and reacquire the turn before
