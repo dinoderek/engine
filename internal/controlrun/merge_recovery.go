@@ -72,7 +72,7 @@ func (c *Coordinator) keepTurn(tx *control.Tx, h control.FinalTurn) bool {
 		return false
 	}
 	repo, _ := tx.Item(item.Repo)
-	return len(control.Final(repo).Waiting) == 0 && c.recovers(tx, mergeKey(reconcile.CauseFinalTurn, h.Task, h.Attempt))
+	return len(tx.FinalByHost(repo)[h.Host].Waiting) == 0 && c.recovers(tx, mergeKey(reconcile.CauseFinalTurn, h.Task, h.Attempt))
 }
 
 // queueRecovers are the causes whose give-up recovery handles for task

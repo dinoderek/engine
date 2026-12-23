@@ -194,9 +194,13 @@ func TestTheTurnIsReleasedOnEveryWayItsHolderStops(t *testing.T) {
 				t.Fatal(err)
 			}
 			call(t, d.s, a, finalTurn(d.acc.ID))
+			remote := d.another(t)
+			b := acceptingOn(t, remote, "spare")
+			call(t, d.s, b, finalTurn(remote.acc.ID))
+			call(t, d.s, b, Request{Op: "final-extend", ID: remote.acc.ID, Body: "slow gate"})
 			stop(t, d, a)
-			if d.holder(t) != "" {
-				t.Fatalf("%s kept the turn", name)
+			if f := Final(d.item(t, d.repo.ID)); f.Holder == nil || f.Holder.Task != remote.acc.ID || len(f.Others) != 0 {
+				t.Fatalf("%s affected the wrong turn: %+v", name, f)
 			}
 			if got := kinds(t, d.s, d.acc.ID, KindFinalReleased); len(got) != 1 {
 				t.Fatalf("%s's releases: %+v", name, got)

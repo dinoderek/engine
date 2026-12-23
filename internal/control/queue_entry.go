@@ -8,8 +8,11 @@ import "time"
 // queue. It belongs to the task, not the attempt, so it outlives a vanished
 // session.
 type QueueEntry struct {
-	Task string `json:"task"`
-	Repo string `json:"repo"`
+	// Host and HeldBy are derived only for merge-queue reads.
+	Host   string `json:"host,omitempty"`
+	HeldBy string `json:"held_by,omitempty"`
+	Task   string `json:"task"`
+	Repo   string `json:"repo"`
 	// Plan is the plan whose integration queue holds the entry; empty in a
 	// repository's merge queue. The queue is keyed by Plan, else Repo.
 	Plan string `json:"plan,omitempty"`

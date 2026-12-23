@@ -18,6 +18,7 @@ func scoped(scope, why string) hostops.Merged {
 // The update an executor reads names the scope, why, and the command that
 // runs it, for a task's PR and a plan's final one.
 func TestAMergeTurnNamesItsRefreshScopeAndReason(t *testing.T) {
+	t.Parallel()
 	gates := &control.GateContract{Focused: "make it's=$TASK_BASE", Full: "make test"}
 	fullGates := &control.GateContract{Focused: "make some", Full: "make test", FullRefresh: true}
 	conflict := hostops.Merged{Code: hostops.CodeConflict, Reason: "the PR conflicts with main"}
@@ -42,6 +43,7 @@ func TestAMergeTurnNamesItsRefreshScopeAndReason(t *testing.T) {
 		{"a plan's rebase", rebase, gates, scoped(hostops.RefreshFocused, "shared"), control.ScopeFull, "a rebase delivery needs the full command"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
 			c.q.Gates = c.gates
 			s := Answer(t0, c.q, Probe{Reply: c.r})[0].Step
 			f := s.Refresh
@@ -57,6 +59,9 @@ func TestAMergeTurnNamesItsRefreshScopeAndReason(t *testing.T) {
 			if f.Base != base || !strings.Contains(s.Text, command) || !strings.Contains(s.Text, "Refresh scope: "+c.scope) {
 				t.Errorf("base %q, text lacks %q:\n%s", f.Base, command, s.Text)
 			}
+			if c.q.Bind != nil && (!strings.Contains(s.Text, "Only other merges on devbox wait") || !strings.Contains(s.Text, "kept for recovery pauses no merges")) {
+				t.Errorf("wrong reservation: %s", s.Text)
+			}
 			if c.q.Bind != nil && strings.Contains(s.Text, "--refresh-base "+judged) != (c.scope == control.ScopeFocused) {
 				t.Errorf("the plan's sync is told the wrong evidence:\n%s", s.Text)
 			}
@@ -67,6 +72,7 @@ func TestAMergeTurnNamesItsRefreshScopeAndReason(t *testing.T) {
 // A strict repository, or a map that says nothing of refreshes, names no
 // scope: the turn reads as it always has.
 func TestAStrictMergeTurnNamesNoScope(t *testing.T) {
+	t.Parallel()
 	for _, q := range []QueueItem{queued(2, 2, control.QueueCheck), final(9, 9, control.QueueCheck)} {
 		s := Answer(t0, q, said(hostops.CodeBehind, "main moved"))[0].Step
 		if s.Refresh != nil || strings.Contains(s.Text, "scope:") || strings.Contains(s.Text, "--scope") {

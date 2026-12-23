@@ -34,9 +34,8 @@ type QueueView struct {
 	Now        time.Time
 	// Entries are in queue order.
 	Entries []QueueItem
-	// Final is the task holding the repository's finalisation turn, or
-	// empty: while one does, no entry merges.
-	Final string
+	// Final maps each reserved host to its holder.
+	Final map[string]string
 }
 
 // QueueItem is one entry with the records it is decided on.
@@ -94,8 +93,8 @@ type Probe struct {
 
 // DecideQueue reserves one host call at a time. Refresh deadlines and retry
 // timers belong to individual entries and never reserve the repository. A
-// held finalisation turn reserves it for the holder's final request: any
-// other head returns to the queue, and nothing else becomes head, until the
+// held finalisation turn reserves its host for the holder's final request: any
+// other head there returns to the queue, and nothing else becomes head, until the
 // turn ends. A final request's refresh has no deadline of its own: its
 // turn's bounds it.
 func DecideQueue(v QueueView) []Action {
@@ -152,13 +151,13 @@ func (v QueueView) refreshOverdue(q QueueItem) []Action {
 // mayHead reports whether waiting q may become the head now: it is due, and
 // no turn is held but its own.
 func (v QueueView) mayHead(q QueueItem) bool {
-	return q.due(v.Now) && (v.Final == "" || q.Task == v.Final)
+	return q.due(v.Now) && (v.Final[q.Host] == "" || q.Task == v.Final[q.Host])
 }
 
 // held reports whether a held finalisation turn keeps q from being the head:
 // q is not the holder's.
 func (v QueueView) held(q QueueItem) bool {
-	return v.Final != "" && q.Phase == control.QueueCheck && q.Task != v.Final
+	return v.Final[q.Host] != "" && q.Phase == control.QueueCheck && q.Task != v.Final[q.Host]
 }
 
 // readyAt orders retries alongside new arrivals so neither can starve.

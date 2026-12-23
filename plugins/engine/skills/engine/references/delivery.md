@@ -73,12 +73,11 @@ pins its base, ask the operator.
 
 ## Final acceptance
 
-1. Run `engine task final-turn <task>` before validation. If queued, end
-   the turn until granted. Extend early with
+1. Run `engine task final-turn <task>` before validation. Only your host’s other merges wait.
+   If queued, yield until granted. Extend with
    `engine task final-extend <task> --body <reason>`.
-2. Fetch the default branch and plan tip. If the tip needs to catch up,
-   make a sync merge on your private branch with the recorded tip first
-   and the current default-branch commit second. Review it afresh. Use
+2. Fetch the default branch and plan tip. If behind, sync privately,
+   recorded tip first and current default branch second. Review it afresh. Use
    the focused command when the prior tip has passing acceptance evidence,
    Git merged cleanly with no edits, and the selector covers the
    tip-to-sync diff. Set `TASK_BASE` to the prior tip and

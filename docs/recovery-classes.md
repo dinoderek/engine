@@ -41,8 +41,8 @@ one-handler rule decides, the queue holds the request instead of refusing
 it: the entry keeps its place and records the bound as `overdue`. A held
 head yields like a pending head, called every `CheckEvery`; a held
 refresh stays out of the merge order. Either way other PRs merge. A plan's
-final request is refused at its bounds, as its turn pauses the queue. A
-turn past its deadline, its task in review and no task waiting for it, is
+final request is refused at its bounds, as its turn pauses other merges on its host. A
+turn past its deadline, its task in review and no local waiter, is
 kept, and pauses the queue no longer: the final PR may fall behind and get
 a merge turn. A new request, a reply within bounds or a question clears
 the bound; a failed call does not. A definitive answer, a moved head

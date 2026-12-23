@@ -10,7 +10,7 @@ import (
 
 // A repository's finalisation turn: the one acceptance task of a plan in
 // plan delivery that may validate and deliver its plan's final PR. While a
-// task holds it, the repository's merge queue merges nothing else.
+// task holds it, only that host's other merges wait.
 
 // The updates of a finalisation turn, each on the task it concerns. A
 // worker writes the request and extensions; a grant and a release wake the
@@ -26,10 +26,12 @@ const (
 // TurnWait, at most MaxTurnExtensions times, as a merge turn's does.
 const FinalTurnWait = 2 * time.Hour
 
-// Finalisation is a repository's finalisation turn: the task holding it,
-// if any, and the tasks waiting for it, in request order. Only the server
-// writes it.
+// Finalisation stores the first holder, other hosts' holders and waiters
+// in request order. A FinalByHost partition has at most one holder and
+// carries its key in host even while vacant.
 type Finalisation struct {
+	host    string
+	Others  []FinalTurn `json:"others,omitempty"`
 	Holder  *FinalTurn  `json:"holder,omitempty"`
 	Waiting []FinalTurn `json:"waiting,omitempty"`
 }
@@ -37,6 +39,8 @@ type Finalisation struct {
 // FinalTurn is one acceptance task's request for its repository's turn,
 // waiting or granted.
 type FinalTurn struct {
+	Kept bool   `json:"kept,omitempty"`
+	Host string `json:"host,omitempty"`
 	Task string `json:"task"`
 	Plan string `json:"plan"`
 	// Attempt is the execution that asked: the turn is its alone.
@@ -58,17 +62,6 @@ func Final(repo Item) Finalisation {
 		return Finalisation{}
 	}
 	return *repo.Final
-}
-
-// putFinal stores repo's turn. A repository's version is the operator's:
-// the turn never moves it.
-func putFinal(tx *Tx, repo Item, f Finalisation) Item {
-	repo.Final = &f
-	if f.Holder == nil && len(f.Waiting) == 0 {
-		repo.Final = nil
-	}
-	tx.PutItem(repo)
-	return repo
 }
 
 // acceptanceOf is the task a's own execution runs, when it is the
@@ -133,24 +126,23 @@ func (s Service) finalTurn(tx *Tx, a Actor, r Request) (Response, error) {
 		return Response{}, err
 	}
 	repo := tx.item(item.Repo)
-	f := Final(repo)
+	repo = discardOldTurn(tx, repo, item, s.now())
+	host := tx.attempt(a.Attempt).Host
+	f := tx.FinalByHost(repo)[host]
+	f.host = host
 	mine := func(t FinalTurn) bool { return t.Task == item.ID && t.Attempt == a.Attempt }
 	if f.Holder != nil && mine(*f.Holder) || slices.ContainsFunc(f.Waiting, mine) {
 		return Response{Item: &repo}, nil
 	}
 	now := s.now()
-	ask := tx.AppendUpdate(a, Request{ID: item.ID}, KindFinalAsk, "Requests "+repo.ID+"'s finalisation turn.", now)
-	f.Waiting = append(f.Waiting, FinalTurn{Task: item.ID, Plan: plan.ID, Attempt: a.Attempt, Asked: ask.ID})
+	ask := tx.AppendUpdate(a, Request{ID: item.ID}, KindFinalAsk, "Requests "+repo.ID+"'s finalisation turn on "+host+". Other merges on this host wait while held.", now)
+	f.Waiting = append(f.Waiting, FinalTurn{Host: host, Task: item.ID, Plan: plan.ID, Attempt: a.Attempt, Asked: ask.ID})
 	repo = putFinal(tx, repo, f)
-	if f.Holder != nil && f.Holder.Task == item.ID {
-		// An earlier execution's turn: that execution has ended.
-		repo, _ = releaseTurn(tx, coordinatorActor, repo, "its execution "+f.Holder.Attempt+" ended", now)
-	}
-	repo = grantNext(tx, repo, now)
+	repo = grantNext(tx, repo, host, now)
 	out := Response{Item: &repo, Updates: []Update{ask}}
 	if u, ok := tx.LatestUpdate(item.ID, KindFinalTurn); ok && u.ReplyTo == ask.ID {
 		out.Updates = append(out.Updates, u)
-	} else if h := Final(repo).Holder; h != nil {
+	} else if h := tx.FinalByHost(repo)[host].Holder; h != nil {
 		out.Updates[0].Body += fmt.Sprintf(" %s holds it until %s.", h.Task, h.Deadline.UTC().Format(time.RFC3339))
 	}
 	return out, nil
@@ -158,8 +150,8 @@ func (s Service) finalTurn(tx *Tx, a Actor, r Request) (Response, error) {
 
 // grantNext grants repo's free turn to the first waiting task still ready
 // for it. A waiter that is not is dropped, and told why.
-func grantNext(tx *Tx, repo Item, now time.Time) Item {
-	f := Final(repo)
+func grantNext(tx *Tx, repo Item, host string, now time.Time) Item {
+	f := tx.FinalByHost(repo)[host]
 	if f.Holder != nil || len(f.Waiting) == 0 {
 		return repo
 	}
@@ -173,14 +165,14 @@ func grantNext(tx *Tx, repo Item, now time.Time) Item {
 		}
 		if err != nil {
 			tx.AppendUpdate(coordinatorActor, Request{ID: next.Task, ReplyTo: next.Asked}, KindFinalReleased,
-				"Not granted "+repo.ID+"'s finalisation turn: "+messageOf(err)+". Request it again once ready.", now)
+				"Not granted "+repo.ID+"'s finalisation turn on "+host+": "+messageOf(err)+". Request it again once ready.", now)
 			continue
 		}
 		next.Granted, next.Deadline = now, now.Add(FinalTurnWait)
 		f.Holder = &next
 		tx.AppendUpdate(coordinatorActor, Request{ID: next.Task, ReplyTo: next.Asked}, KindFinalTurn, fmt.Sprintf(
-			"Granted %s's finalisation turn until %s: the merge queue starts no other merge to its default branch meanwhile, though one already in flight or an outside push can still land and leave your PR behind. Bring %s current with the default branch, validate its tip under the acceptance gate contract and request delivery with engine task merge-ready.",
-			repo.ID, next.Deadline.UTC().Format(time.RFC3339), next.Plan), now)
+			"Granted %s's finalisation turn on %s until %s: only other merges on this host wait. Another host, an in-flight merge or an outside push can still land and leave your PR behind. Bring %s current with the default branch, validate its tip under the acceptance gate contract and request delivery with engine task merge-ready.",
+			repo.ID, host, next.Deadline.UTC().Format(time.RFC3339), next.Plan), now)
 	}
 	return putFinal(tx, repo, f)
 }
@@ -197,20 +189,19 @@ func messageOf(err error) string {
 // releaseTurn ends the turn repo's holder holds, with one update on its
 // task, written by a, saying why, and grants the next waiter. A final
 // request standing on the turn leaves the merge queue with it.
-func releaseTurn(tx *Tx, a Actor, repo Item, why string, now time.Time) (Item, Update) {
-	f := Final(repo)
+func (f Finalisation) releaseTurn(tx *Tx, a Actor, repo Item, why string, now time.Time) (Item, Update) {
 	h := f.Holder
 	if h == nil {
 		return repo, Update{}
 	}
 	f.Holder = nil
 	repo = putFinal(tx, repo, f)
-	text := fmt.Sprintf("Released %s's finalisation turn: %s.", repo.ID, why)
+	text := fmt.Sprintf("Released %s's finalisation turn on %s: %s. Other merges on this host may resume unless another turn starts.", repo.ID, f.host, why)
 	if dropFinalEntry(tx, h.Task, h.Request) {
 		text += " Its final request left the merge queue."
 	}
 	u := tx.AppendUpdate(a, Request{ID: h.Task, ReplyTo: h.Asked}, KindFinalReleased, text, now)
-	return grantNext(tx, repo, now), u
+	return grantNext(tx, repo, f.host, now), u
 }
 
 // finalEntry reports whether e, item's merge queue entry, is the final
@@ -240,18 +231,22 @@ func leaveFinal(tx *Tx, a Actor, item Item, why string, now time.Time) {
 	if !ok || repo.Final == nil {
 		return
 	}
-	f := Final(repo)
+	f := tx.turnOf(repo, item.ID)
+	if f.Holder == nil && len(f.Waiting) == 0 {
+		return
+	}
 	f.Waiting = slices.DeleteFunc(slices.Clone(f.Waiting), func(t FinalTurn) bool {
 		if t.Task != item.ID {
 			return false
 		}
 		tx.AppendUpdate(a, Request{ID: t.Task, ReplyTo: t.Asked}, KindFinalReleased,
-			fmt.Sprintf("Left the wait for %s's finalisation turn: %s. Request it again once ready.", repo.ID, why), now)
+			fmt.Sprintf("Left the wait for %s's finalisation turn on %s: %s. Request it again once ready.", repo.ID, f.host, why), now)
 		return true
 	})
-	repo = putFinal(tx, repo, f)
 	if f.Holder != nil && f.Holder.Task == item.ID {
-		releaseTurn(tx, a, repo, why, now)
+		f.releaseTurn(tx, a, repo, why, now)
+	} else {
+		putFinal(tx, repo, f)
 	}
 }
 
@@ -260,7 +255,7 @@ func leaveFinal(tx *Tx, a Actor, item Item, why string, now time.Time) {
 // candidate it named is changing.
 func voidFinal(tx *Tx, item Item) bool {
 	repo := tx.item(item.Repo)
-	f := Final(repo)
+	f := tx.turnOf(repo, item.ID)
 	if f.Holder == nil || f.Holder.Task != item.ID || f.Holder.Request == 0 {
 		return false
 	}
@@ -283,7 +278,7 @@ func (s Service) extendFinal(tx *Tx, a Actor, r Request) (Response, error) {
 		return Response{}, problem(400, "give the reason for extending the finalisation turn with --body")
 	}
 	repo := tx.item(item.Repo)
-	f := Final(repo)
+	f := tx.turnOf(repo, item.ID)
 	now := s.now()
 	switch h := f.Holder; {
 	case h == nil || h.Task != item.ID || h.Attempt != a.Attempt:
@@ -299,7 +294,7 @@ func (s Service) extendFinal(tx *Tx, a Actor, r Request) (Response, error) {
 	f.Holder = &h
 	repo = putFinal(tx, repo, f)
 	u := tx.AppendUpdate(a, Request{ID: item.ID, ReplyTo: h.Asked}, KindFinalExtended, fmt.Sprintf(
-		"Finalisation turn extended until %s (%d/%d). %s", h.Deadline.UTC().Format(time.RFC3339), h.Extensions, MaxTurnExtensions, why), now)
+		"Finalisation turn extended until %s (%d/%d) on %s. Only other merges there wait. %s", h.Deadline.UTC().Format(time.RFC3339), h.Extensions, MaxTurnExtensions, f.host, why), now)
 	return Response{Item: &repo, Updates: []Update{u}}, nil
 }
 
@@ -324,16 +319,16 @@ func (s Service) releaseFinal(tx *Tx, a Actor, r Request) (Response, error) {
 		ev = &e
 	}
 	repo := tx.item(item.Repo)
-	f := Final(repo)
+	f := tx.turnOf(repo, item.ID)
 	mine := func(t FinalTurn) bool { return t.Task == item.ID && t.Attempt == a.Attempt }
 	now := s.now()
 	var u Update
 	switch i := slices.IndexFunc(f.Waiting, mine); {
 	case f.Holder != nil && mine(*f.Holder):
-		_, u = releaseTurn(tx, a, repo, "its task released it: "+outcome, now)
+		_, u = f.releaseTurn(tx, a, repo, "its task released it: "+outcome, now)
 	case i >= 0:
 		u = tx.AppendUpdate(a, Request{ID: item.ID, ReplyTo: f.Waiting[i].Asked}, KindFinalReleased,
-			fmt.Sprintf("Left the wait for %s's finalisation turn: %s.", repo.ID, outcome), now)
+			fmt.Sprintf("Left the wait for %s's finalisation turn on %s: %s.", repo.ID, f.host, outcome), now)
 		f.Waiting = slices.Delete(slices.Clone(f.Waiting), i, i+1)
 		putFinal(tx, repo, f)
 	default:
@@ -392,13 +387,7 @@ func (s Service) SweepFinalTurns(keep KeepTurn) error {
 			if repo.Final == nil {
 				continue
 			}
-			if h := repo.Final.Holder; h != nil {
-				why, overdue := lapsed(tx, *h, now)
-				if kept := overdue && keep != nil && keep(tx, *h); why != "" && !kept {
-					repo, _ = releaseTurn(tx, coordinatorActor, repo, why, now)
-				}
-			}
-			grantNext(tx, repo, now)
+			sweepRepo(tx, repo, now, keep)
 		}
 		return nil
 	})

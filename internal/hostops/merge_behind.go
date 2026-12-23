@@ -60,20 +60,14 @@ func checkBehind(r MergeRequest) error {
 // refresh must test. A focused final request names the base it tested,
 // which a current head must still be on.
 func judgeBehind(d Deps, r MergeRequest, p prState) (*LandedBehind, Merged, error) {
-	query := "{base: .base_commit.sha, behind: .behind_by}"
-	if r.Behind != nil && r.Behind.Rule != nil {
-		query = ruleQuery
-	}
-	out, err := d.Run(d.Home, nil, "gh", "api", fmt.Sprintf("repos/%s/compare/%s...%s", r.Repo, p.Base, r.Head), "--jq", query)
+	base, err := compareBase(d, r, p)
 	if err != nil {
-		return nil, Merged{}, fmt.Errorf("compare %s with %s: %w", r.Head, p.Base, err)
-	}
-	var base comparison
-	if err := json.Unmarshal([]byte(out), &base); err != nil {
-		return nil, Merged{}, fmt.Errorf("compare %s with %s: %w", r.Head, p.Base, err)
-	}
-	if base.Behind == nil || *base.Behind < 0 || !fullSHA.MatchString(base.Base) {
-		return nil, Merged{}, fmt.Errorf("compare %s with %s: GitHub's answer lacks the base commit or the commits behind: %s", r.Head, p.Base, strings.TrimSpace(out))
+		if r.Behind != nil && r.Behind.Rule.scopes() {
+			m := turnBehind("cannot read the comparison with " + p.Base)
+			m.Refresh = &Refresh{Scope: RefreshFull}
+			return nil, m, nil
+		}
+		return nil, Merged{}, err
 	}
 	if *base.Behind == 0 {
 		if r.Plan != nil && r.Plan.Base != "" && r.Plan.Base != base.Base {
@@ -87,6 +81,25 @@ func judgeBehind(d Deps, r MergeRequest, p prState) (*LandedBehind, Merged, erro
 		return nil, Merged{}, nil
 	}
 	return decideBehind(d, r, p, base)
+}
+
+func compareBase(d Deps, r MergeRequest, p prState) (comparison, error) {
+	query := "{base: .base_commit.sha, behind: .behind_by}"
+	if r.Behind != nil && r.Behind.Rule != nil {
+		query = ruleQuery
+	}
+	out, err := d.Run(d.Home, nil, "gh", "api", fmt.Sprintf("repos/%s/compare/%s...%s", r.Repo, p.Base, r.Head), "--jq", query)
+	if err != nil {
+		return comparison{}, fmt.Errorf("compare %s with %s: %w", r.Head, p.Base, err)
+	}
+	var base comparison
+	if err := json.Unmarshal([]byte(out), &base); err != nil {
+		return comparison{}, fmt.Errorf("compare %s with %s: %w", r.Head, p.Base, err)
+	}
+	if base.Behind == nil || *base.Behind < 0 || !fullSHA.MatchString(base.Base) {
+		return comparison{}, fmt.Errorf("compare %s with %s: GitHub's answer lacks the base commit or the commits behind: %s", r.Head, p.Base, strings.TrimSpace(out))
+	}
+	return base, nil
 }
 
 // decideBehind is judgeBehind's answer for a head base says is behind.

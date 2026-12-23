@@ -56,7 +56,7 @@ func (s Service) finalRequest(tx *Tx, a Actor, r Request, item, plan Item) (Resp
 		return Response{}, err
 	}
 	repo := tx.item(item.Repo)
-	f := Final(repo)
+	f := tx.turnOf(repo, item.ID)
 	h := *f.Holder
 	e, queued := tx.QueueEntry(item.ID)
 	if prior := tx.update(h.Request); queued && e.Phase != QueueRefresh && h.Request != 0 && prior.Merge != nil && prior.Evidence != nil &&
@@ -71,7 +71,7 @@ func (s Service) finalRequest(tx *Tx, a Actor, r Request, item, plan Item) (Resp
 	f.Holder = &h
 	repo = putFinal(tx, repo, f)
 	// The request joins the repository's merge queue, where only the
-	// turn's holder merges while it holds the turn.
+	// turn's holder on that host merges while it holds the turn.
 	if !queued || e.Phase == QueueRefresh {
 		e = QueueEntry{Task: item.ID, Repo: item.Repo, Seq: u.ID, Phase: QueueWaiting, PR: m.PR, Head: m.Head}
 		tx.takeUnread(plan, &e)
@@ -97,7 +97,7 @@ func finalReady(tx *Tx, a Actor, item, plan Item, m MergeRequest) error {
 		return err
 	}
 	repo := tx.item(item.Repo)
-	if h := Final(repo).Holder; h == nil || h.Task != item.ID || h.Attempt != a.Attempt {
+	if h := tx.turnOf(repo, item.ID).Holder; h == nil || h.Task != item.ID || h.Attempt != a.Attempt {
 		return problem(409, "%s does not hold %s's finalisation turn: request it with engine task final-turn", item.ID, repo.ID)
 	}
 	in := plan.Integration
@@ -178,7 +178,7 @@ func missingAncestry(tx *Tx, plan Item) string {
 // final request request, or, for request 0, with any or none.
 func finalHeld(tx *Tx, task string, request int) (Item, bool) {
 	repo := tx.item(tx.item(task).Repo)
-	h := Final(repo).Holder
+	h := tx.turnOf(repo, task).Holder
 	return repo, h != nil && h.Task == task && (request == 0 || h.Request == request)
 }
 
@@ -247,7 +247,7 @@ func (s Service) RecordDelivered(task string, request int, head, commit string, 
 			PR: m.PR, Base: d.Base, ValidatedHead: m.Head, DeliveredHead: head, LandedCommit: commit})
 		_, standing := finalHeld(tx, task, request)
 		if repo, held := finalHeld(tx, task, 0); held {
-			releaseTurn(tx, coordinatorActor, repo, "its plan "+plan.ID+" is delivered", now)
+			tx.turnOf(repo, item.ID).releaseTurn(tx, coordinatorActor, repo, "its plan "+plan.ID+" is delivered", now)
 		}
 		if !standing {
 			tx.AppendMessage(coordinatorActor, Request{ID: task, ReplyTo: request, Recipient: "operator"}, "say", NoticeOf(NoticeGeneric,
@@ -273,7 +273,7 @@ func mergedOutside(tx *Tx, item Item, req Update, why string, now time.Time) {
 	tx.AppendMessage(coordinatorActor, Request{ID: item.ID, ReplyTo: req.ID, Recipient: "operator"}, "say", NoticeOf(NoticeGeneric,
 		fmt.Sprintf("%s merged outside engine's final request; %s is not delivered.", req.Merge.PR, item.Plan), why, ""), now)
 	if repo, held := finalHeld(tx, item.ID, 0); held {
-		releaseTurn(tx, coordinatorActor, repo, why, now)
+		tx.turnOf(repo, item.ID).releaseTurn(tx, coordinatorActor, repo, why, now)
 	}
 }
 
@@ -305,7 +305,7 @@ func (s Service) RecordFinalRefused(task string, request int, reason, fix string
 			tx.AppendMessage(coordinatorActor, Request{ID: task, ReplyTo: request, Recipient: "operator"}, "say", notice, now)
 		}
 		if repo, held := finalHeld(tx, task, request); held {
-			releaseTurn(tx, coordinatorActor, repo, "the final merge was refused: "+reason, now)
+			tx.turnOf(repo, item.ID).releaseTurn(tx, coordinatorActor, repo, "the final merge was refused: "+reason, now)
 			repair(tx, coordinatorActor, &item, now)
 		}
 		return nil

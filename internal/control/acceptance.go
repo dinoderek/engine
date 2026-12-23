@@ -117,7 +117,7 @@ func inDelivery(tx *Tx, item Item) bool {
 	if _, queued := tx.QueueEntry(item.ID); queued {
 		return true
 	}
-	f := Final(tx.item(item.Repo))
+	f := tx.turnOf(tx.item(item.Repo), item.ID)
 	return f.Holder != nil && f.Holder.Task == item.ID ||
 		slices.ContainsFunc(f.Waiting, func(t FinalTurn) bool { return t.Task == item.ID })
 }

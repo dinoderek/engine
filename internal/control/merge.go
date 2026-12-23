@@ -292,14 +292,19 @@ func (s Service) mergeQueue(tx *Tx, a Actor, repo string) (Response, error) {
 		return Response{}, problem(403, "repository is outside this execution's read scope")
 	}
 	out := Response{Queue: tx.QueueOf(repo)}
+	turns := tx.FinalByHost(tx.item(repo))
 	for i, e := range out.Queue {
-		out.Queue[i].Approval = StandingApproval(tx, tx.item(e.Task), e.PR, e.Head, s.now())
+		item := tx.item(e.Task)
+		out.Queue[i].Approval = StandingApproval(tx, item, e.PR, e.Head, s.now())
+		if e.Plan == "" && len(turns) > 0 {
+			host := tx.attempt(item.Attempt).Host
+			out.Queue[i].Host = host
+			if h := turns[host].Holder; h != nil && !h.Kept && h.Task != item.ID {
+				out.Queue[i].HeldBy = h.Task
+			}
+		}
 	}
-	if f := tx.item(repo).Final; f != nil {
-		// A held turn pauses the queue: the view says who holds it and who
-		// waits.
-		out.Final = f
-	}
+	out.Final = combinedTurns(turns)
 	return out, nil
 }
 

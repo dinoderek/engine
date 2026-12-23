@@ -183,6 +183,9 @@ func (g *fakeGitHub) run(args ...string) (string, error) {
 	switch {
 	case len(args) > 4 && args[0] == "pr" && args[1] == "view" && args[3] == "-R" && args[4] == g.slug:
 		return g.view(args[2])
+	case len(args) == 4 && args[0] == "api" && strings.HasPrefix(args[1], "repos/"+g.slug+"/git/commits/"):
+		sha := filepath.Base(args[1])
+		return fmt.Sprintf(`{"tree":%q,"parent":%q}`, g.originGit("rev-parse", sha+"^{tree}"), g.originGit("rev-parse", sha+"^")), nil
 	case len(args) == 4 && args[0] == "api" && strings.HasPrefix(args[1], "repos/"+g.slug+"/compare/"):
 		return g.compare(strings.TrimPrefix(args[1], "repos/"+g.slug+"/compare/"), args[3])
 	case len(args) > 2 && args[0] == "repo" && args[1] == "view" && args[2] == g.slug:
@@ -242,13 +245,20 @@ func (g *fakeGitHub) compare(span, field string) (string, error) {
 	if field == "{base: .base_commit.sha, behind: .behind_by}" {
 		return `{"base":"` + g.originGit("rev-parse", a) + `","behind":` + g.originGit("rev-list", "--count", b+".."+a) + "}\n", nil
 	}
+	if strings.Contains(field, ".files") {
+		files := []string{}
+		for _, path := range strings.Fields(g.originGit("diff", "--name-only", span)) {
+			files = append(files, fmt.Sprintf(`{"filename":%q,"status":"modified"}`, path))
+		}
+		return fmt.Sprintf(`{"base":%q,"behind":%s,"files":[%s]}`, g.originGit("rev-parse", a), g.originGit("rev-list", "--count", b+".."+a), strings.Join(files, ",")), nil
+	}
 	if field == ".behind_by" {
 		a, b = b, a
 	}
 	return g.originGit("rev-list", "--count", a+".."+b) + "\n", nil
 }
 
-// merge squashes the PR's head onto main: a new commit with the head's tree,
+// merge squashes the PR's head onto main: a new commit with the merged tree,
 // main as its parent, and the subject and body as its message.
 func (g *fakeGitHub) merge(args []string) (string, error) {
 	n, _ := strconv.Atoi(args[2])
@@ -266,7 +276,8 @@ func (g *fakeGitHub) merge(args []string) (string, error) {
 	}
 	msg := filepath.Join(g.f.t.TempDir(), "message")
 	writeFile(g.f.t, msg, flag("--subject")+"\n\n"+flag("--body")+"\n")
-	commit := g.originGit("commit-tree", head+"^{tree}", "-p", "main", "-F", msg)
+	tree := g.originGit("merge-tree", "--write-tree", "main", head)
+	commit := g.originGit("commit-tree", tree, "-p", "main", "-F", msg)
 	g.originGit("update-ref", "refs/heads/main", commit)
 	_ = os.Remove(msg)
 	g.mu.Lock()

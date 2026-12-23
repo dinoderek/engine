@@ -82,8 +82,8 @@ func finalTurnText(q QueueItem, r hostops.Merged, f *control.MergeRefresh) strin
 			how += ", or --scope focused --refresh-base " + f.Base + " when the focused command is what passed"
 		}
 	}
-	return fmt.Sprintf("Not delivered yet: %s. Others still cannot merge while you hold the finalisation turn. "+
+	return fmt.Sprintf("Not delivered yet: %s. Only other merges on %s wait for your finalisation turn. An overdue turn kept for recovery pauses no merges. "+
 		"%s, then request delivery again with engine task merge-ready for the new tip. "+
 		"Your finalisation turn's deadline bounds this; extend it with engine task final-extend %s --body <reason>.",
-		reasonOf(r, f), how, q.Task)
+		reasonOf(r, f), q.Host, how, q.Task)
 }

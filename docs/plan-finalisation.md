@@ -29,24 +29,21 @@ cannot show its base.
 
 ## Finalisation
 
-A repository's finalisation turn (`internal/control/final.go`) lets one
-acceptance task validate and merge its plan's PR with nothing else merging.
+Each repository grants one turn per acceptance host (`internal/control/final_hosts.go`).
 
-- **Request.** `engine task final-turn <task>`, from the acceptance task's
-  execution, running or in-review, every other task done, no open question
-  on it or its plan, and its plan running with a recorded tip. A free turn
-  is granted at once, else in request order; the `final-turn` update names
-  its deadline, `control.FinalTurnWait` after the grant. `final-extend
-  --body <reason>` adds 45 minutes, twice per turn.
-- **Hold.** While a turn is held, the repository's merge queue starts no
-  merge but the holder's final request: any other head being checked
-  returns to the queue. Integrations go on. A merge already in flight or an
-  external push can still land: the final PR is then behind. Outside
-  legacy, a turn past its deadline whose task is in review and that no
-  task waits for is kept for merge recovery and pauses the queue no longer
-  (`recovery-classes.md`, "Merge").
-- **View.** `engine merge-queue <repo>` adds the turn as `final`, its
-  holder and waiters, while it has any.
+- **Request.** Run `engine task final-turn <task>` from the acceptance
+  execution, running or in-review, other tasks done, plan running with
+  a recorded tip and neither task nor plan blocked by a question.
+  Grants follow request order per host. The deadline is `control.FinalTurnWait`
+  after grant. Extend twice by 45 minutes with `final-extend --body <reason>`.
+- **Hold.** Only other merges on that host wait. Integrations, other hosts,
+  outside pushes and merges in flight can advance branches. Recovery can
+  keep an overdue holder in review without pausing merges unless another
+  task waits there (`recovery-classes.md`).
+- **Storage.** `final.holder` and `final.others` hold grants. Partition
+  `waiting` by host, deriving missing hosts from requesting attempts.
+  The server upgrades on sweep or write. Older clients see only the
+  first holder and the combined list. Hosts use unchanged turn commands.
 - **Release,** with one `final-released` update: on delivery; the task's
   stop, move, wait, hard stop or failure; a refused final merge; `final-release
   --body <outcome>` from the task, optionally with a red gate's evidence;
@@ -88,8 +85,7 @@ base-to-commit range for a rebase.
 
 The final request joins its repository's merge queue. Every way it or its
 turn ends takes it out: an integration, rework, the turn's release or lapse,
-a refusal. While its task holds the turn it alone may become the head, and
-its call carries the binding: the plan's branch, recorded tip and contract
+a refusal. On its host only the holder may become head. Its call carries the binding: the plan's branch, recorded tip and contract
 checks. A contract with no check is refused without a call, telling the
 operator.
 

@@ -193,12 +193,8 @@ func (c *Coordinator) queueView(repo string) (reconcile.QueueView, error) {
 	err := read(c.Service.Store, func(tx *control.Tx) error {
 		r, _ := tx.Item(repo)
 		v.Repository = r
-		holder := control.Final(r).Holder
-		// A turn kept past its deadline for recovery pauses the queue no
-		// longer: other PRs merge while recovery handles it.
-		if holder != nil && (v.Now.Before(holder.Deadline) || !c.keepTurn(tx, *holder)) {
-			v.Final = holder.Task
-		}
+		turns := tx.FinalByHost(r)
+		v.Final = reservedHosts(turns)
 		for _, e := range tx.QueueOf(repo) {
 			item, _ := tx.Item(e.Task)
 			at, _ := tx.Attempt(item.Attempt)
@@ -218,13 +214,13 @@ func (c *Coordinator) queueView(repo string) (reconcile.QueueView, error) {
 			if plan := control.Root(tx, item); control.EffectiveDelivery(plan) == control.DeliveryPlan {
 				// Only the request standing on the turn its task holds is
 				// a final request the queue merges, and only bound.
-				q.Bind = bindFinal(plan, holder, e, q.Request.Evidence)
+				q.Bind = bindFinal(plan, turns[at.Host].Holder, e, q.Request.Evidence)
 				q.Unbound = q.Bind == nil
 				if scoped {
 					q.Gates = plan.Gates
 				}
 				// A final request is refused at its bounds, as its turn,
-				// held meanwhile, pauses everyone else's merges.
+				// held meanwhile, pauses other merges there.
 				q.Recovers = nil
 			}
 			v.Entries = append(v.Entries, q)
@@ -279,4 +275,14 @@ func (c *Coordinator) reserveBehind(repo control.Item, a *reconcile.Action) (*ho
 	ok, err := c.Service.QueueStep(control.QueueStep{From: a.Entry, To: &e, RepoVersion: repo.Version})
 	a.Entry = e
 	return &behind, ok, err
+}
+
+func reservedHosts(turns map[string]control.Finalisation) map[string]string {
+	held := map[string]string{}
+	for host, f := range turns {
+		if h := f.Holder; h != nil && !h.Kept {
+			held[host] = h.Task
+		}
+	}
+	return held
 }

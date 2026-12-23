@@ -337,3 +337,33 @@ func TestThePermitFlagRefusesWhatItDoesNotKnow(t *testing.T) {
 		}
 	}
 }
+
+func TestUnreadableBaseComparisonRequiresFullRefresh(t *testing.T) {
+	t.Parallel()
+	for _, plan := range []bool{false, true} {
+		for _, answer := range []string{"", "{", `{"behind":2}`, `{"base":"` + judgedBase + `"}`} {
+			t.Run(fmt.Sprintf("plan %v answer %q", plan, answer), func(t *testing.T) {
+				t.Parallel()
+				s := newSides(t, "BEHIND", nil, nil)
+				d := Deps{Run: func(dir string, env []string, name string, args ...string) (string, error) {
+					if strings.Contains(strings.Join(args, " "), "compare/main..."+reviewed) {
+						if answer == "" {
+							return "", errors.New("rate limited")
+						}
+						return answer, nil
+					}
+					return s.run(dir, env, name, args...)
+				}}
+				m, err := Merge(d, ruled(plan, fullMap()))
+				if err != nil || s.merged() || m.Code != CodeBehind || m.Refresh == nil || *m.Refresh != (Refresh{Scope: RefreshFull}) || !strings.Contains(m.Reason, "cannot read the comparison") {
+					t.Fatalf("got %+v refresh %+v error %v", m, m.Refresh, err)
+				}
+				old := fullMap()
+				old.Full, old.Shareable, old.Exclusive = nil, nil, nil
+				if _, err := Merge(d, ruled(plan, old)); err == nil || s.merged() {
+					t.Fatal("legacy comparison failure lost")
+				}
+			})
+		}
+	}
+}

@@ -24,7 +24,7 @@ missing from `hosts.toml` is always refused.
 - **Blocked, closed, red or merged elsewhere:** the normal rules: refused,
   or done with a notice.
 - **Finalisation turn** (`FinalTurnWait` 2h, two 45m extensions): lapses are
-  swept every pass, releasing the turn to the next waiter.
+  swept every pass, granting that host’s next waiter.
 - **Final merge refused, or merged at another head:** turn released; task
   back to running, or the operator decides.
 - **Integration calls** (`GhFailures` unknown outcomes; `HostWait` failing

@@ -88,7 +88,7 @@ Engine never asks before it resumes a dead task. First, recovery diagnoses: a sh
 
 ### 10. A finalisation turn is stuck, or a delivery fails
 
-- **Detected:** `engine merge-queue <repo>` shows the turn as `final`, and the repository's other merges wait, unless merge recovery keeps it past its deadline. The acceptance task's `final-turn`, `final-released` and `merge-refused` updates, and your notices, say why.
+- **Detected:** `engine merge-queue <repo>` shows turns in `final`. Only other merges on the same host wait, unless recovery keeps an overdue turn. The acceptance task's `final-turn`, `final-released` and `merge-refused` updates, and your notices, say why.
 - **Engine does:** it releases a turn whose execution ended, whose plan stopped or whose deadline passed (outside legacy, after merge recovery), and one whose final merge was refused; a refusal returns the task to running, to repair and gate fully again. A merge it cannot verify on the default branch is read back, never made twice. A PR merged at another head is never delivered. Cleanup waits for a verified delivery (`plan-finalisation.md`).
 - **Run:**
   - `engine task stop <task>`, to release a stuck turn now; `engine task resume <task>` lets it ask again.

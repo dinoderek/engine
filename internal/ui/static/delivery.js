@@ -56,6 +56,7 @@ window.engine.delivery = (function () {
       row("Base", sha(p.base)),
       row("Tip", sha(p.tip)),
       row("Progress", p.integrated + " integrated · " + p.delivered + " delivered · " + p.tasks + " tasks"),
+      ...(p.turn ? [row("Finalisation", p.turn)] : []),
       row("Waiting", waits),
       row("Validation", gates(p.validation.focused, "focused") + " · " + gates(p.validation.full, "full")));
   }

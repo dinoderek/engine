@@ -2,7 +2,7 @@
 
 > **Owns:** each repo's merge queue: its order, what must hold for a merge, the operator's approval to merge while behind, refreshes, how an entry ends and what follows a merge. **Not here:** the coordinator's pass and the `merge` host op's transport (`coordinator.md`), the relaxed rule, what a refresh tests and what a merge while behind records (`merge-behind.md`), a plan's final PR and its turn (`plan-finalisation.md`), what an executor does (`plugins/engine/skills/engine/references/server.md`).
 
-Each repo gets one merge call per pass, on the task's host with its GitHub credential. Coordinated in-review tasks with no open question qualify. Fresh `merge-ready` requests for reviewed, gated commits go in order. Pending checks, unknown mergeability and host failures yield. Retries qualify `CheckEvery` after the last call, across restarts. Earliest eligibility wins, then request order. A held finalisation turn admits only its final request. To change this, load `plan-finalisation.md`.
+Each repo gets one merge call per pass, on the task's host with its GitHub credential. Coordinated in-review tasks with no open question qualify. Fresh `merge-ready` requests for reviewed, gated commits go in order. Pending checks, unknown mergeability and host failures yield. Retries qualify `CheckEvery` after the last call, across restarts. Earliest eligibility wins, then request order. Each finalisation turn reserves only its holder’s host. Other hosts remain eligible. During a turn, `engine merge-queue` shows each entry’s `host` and, if paused, the task in `held_by`. To change this, load `plan-finalisation.md`.
 
 ## What the host checks
 
