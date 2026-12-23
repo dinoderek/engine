@@ -22,8 +22,8 @@ type MergeRequest struct {
 	// Plan, for a plan's final PR, binds the merge to the plan's branch,
 	// tip and required checks (PlanMerge); nil is a task's PR.
 	Plan *PlanMerge `json:"plan,omitempty"`
-	// Behind, for a task's PR, lets it merge while behind its base; nil is
-	// today's rule, that only a current head merges.
+	// Behind, for a task's PR, lets it merge while behind its base; nil
+	// merges only a current head.
 	Behind *MergeBehind `json:"behind,omitempty"`
 }
 
@@ -161,13 +161,19 @@ func Merge(d Deps, r MergeRequest) (Merged, error) {
 // head may merge while behind its base.
 func mergeNow(d Deps, r MergeRequest, p prState, behind *LandedBehind) (Merged, error) {
 	pr := strconv.Itoa(r.PR)
-	if _, err := d.Run(d.Home, nil, "gh", "pr", "merge", pr, "-R", r.Repo, "--"+r.Method, "--match-head-commit", r.Head,
+	if out, err := d.Run(d.Home, nil, "gh", "pr", "merge", pr, "-R", r.Repo, "--"+r.Method, "--match-head-commit", r.Head,
 		"--subject", fmt.Sprintf("%s (#%d)", p.Title, r.PR), "--body", p.Body); err != nil {
-		if r.Plan == nil && wantsCurrent(err) {
-			return turnBehind("GitHub requires an up-to-date branch, which no approval sets aside: " + err.Error()), nil
+		// Only what gh printed says why: the error may hold the command
+		// line, the PR's title and body with it, or no more than a status.
+		said := strings.TrimSpace(out)
+		if r.Plan == nil && wantsCurrent(said) {
+			return turnBehind("GitHub requires an up-to-date branch, which no approval sets aside: " + said), nil
 		}
-		if policy(err) {
-			return Merged{Outcome: MergeRefused, Code: CodeBlocked, Reason: "a branch rule blocks the merge: " + err.Error()}, nil
+		if policy(said) {
+			return Merged{Outcome: MergeRefused, Code: CodeBlocked, Reason: "a branch rule blocks the merge: " + said}, nil
+		}
+		if !strings.Contains(err.Error(), said) {
+			err = fmt.Errorf("%w: %s", err, said)
 		}
 		return Merged{}, fmt.Errorf("merge PR %s#%d: %w", r.Repo, r.PR, err)
 	}
@@ -212,10 +218,10 @@ func planBase(d Deps, r MergeRequest, branch string) (Merged, error) {
 	return Merged{}, nil
 }
 
-// policy reports whether a failed gh pr merge was refused by a branch rule,
-// rather than failing.
-func policy(err error) bool {
-	msg := strings.ToLower(err.Error())
+// policy reports whether a failed gh pr merge, by what gh said, was refused
+// by a branch rule, rather than failing.
+func policy(said string) bool {
+	msg := strings.ToLower(said)
 	return slices.ContainsFunc([]string{"base branch policy", "protected branch", "review is required", "approving review"}, func(s string) bool {
 		return strings.Contains(msg, s)
 	})

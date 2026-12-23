@@ -73,10 +73,10 @@ func turnBehind(why string) Merged {
 	return Merged{Outcome: MergeRefused, Code: CodeBehind, Reason: why + "; merge it in and gate again"}
 }
 
-// wantsCurrent reports whether a failed gh pr merge was refused because
-// GitHub requires the branch to be up to date with its base.
-func wantsCurrent(err error) bool {
-	msg := strings.ToLower(err.Error())
+// wantsCurrent reports whether a failed gh pr merge, by what gh said, was
+// refused because GitHub requires the branch to be up to date with its base.
+func wantsCurrent(said string) bool {
+	msg := strings.ToLower(said)
 	return slices.ContainsFunc([]string{"not up to date", "not up-to-date", "out of date", "out-of-date", "must be up to date", "must be up-to-date"},
 		func(s string) bool { return strings.Contains(msg, s) })
 }

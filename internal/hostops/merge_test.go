@@ -33,7 +33,7 @@ func (g *ghFake) run(_ string, _ []string, name string, args ...string) (string,
 	}
 	for key, err := range g.fail {
 		if strings.Contains(line, key) {
-			return "", err
+			return err.Error() + "\n", err // a runner returns what gh printed
 		}
 	}
 	switch {

@@ -5,6 +5,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/dinoderek/engine/internal/session"
 )
 
 const mergedAs = "c0a1000000000000000000000000000000000000"
@@ -24,7 +27,7 @@ func (l *landing) run(dir string, env []string, name string, args ...string) (st
 	out, err := l.ghFake.run(dir, env, name, args...)
 	switch line := strings.Join(args, " "); {
 	case err != nil:
-		return "", err
+		return out, err
 	case strings.Contains(line, "state,headRefOid,mergeCommit"):
 		return `{"state":"MERGED","headRefOid":"` + reviewed + `","mergeCommit":{"oid":"` + mergedAs + `"}}`, nil
 	case strings.Contains(line, "/git/commits/"+mergedAs):
@@ -95,18 +98,49 @@ func TestAnApprovedMergeOfACurrentHeadRecordsNothing(t *testing.T) {
 	}
 }
 
-func TestAMergeGitHubRefusesAsNotUpToDateIsATurn(t *testing.T) {
+// refusing runs commands with run, a real runner, but for reads of a PR
+// titled and described by about, one commit behind its base; gh pr merge is
+// a script that prints said and fails.
+func refusing(run session.RunFunc, about, said string) session.RunFunc {
+	return func(dir string, env []string, name string, args ...string) (string, error) {
+		switch args[0] + " " + args[1] {
+		case "pr view":
+			return `{"state":"OPEN","headRefOid":"` + reviewed + `","baseRefName":"main","mergeable":"MERGEABLE","mergeStateStatus":"CLEAN","title":"T","body":"` + about + `"}`, nil
+		case "pr merge":
+			return run("", env, "sh", append([]string{"-c", `echo "$0" >&2; exit 1`, said}, args...)...)
+		}
+		return `{"base":"` + judgedBase + `","behind":1}`, nil
+	}
+}
+
+// A failed merge is read from what gh printed, whichever runner the host
+// uses: one reports only an exit status, the other the whole command line
+// with the PR's own text in it.
+func TestAFailedMergeIsReadFromWhatGhSaid(t *testing.T) {
 	t.Parallel()
-	for _, refusal := range []string{
-		"Pull request is not mergeable: the head branch is not up to date with the base branch.",
-		"GraphQL: Head branch is out of date (mergePullRequest)",
-	} {
-		for _, behind := range []string{"0", "2"} {
-			l := &landing{ghFake: ghFake{view: gated("CLEAN", ""), behind: behind, fail: map[string]error{"pr merge": errors.New(refusal)}}}
-			m, err := Merge(Deps{Run: l.run}, approvedRequest("squash"))
-			if err != nil || m.Outcome != MergeRefused || m.Code != CodeBehind || !strings.Contains(m.Reason, "GitHub requires an up-to-date branch") || m.Behind != nil {
-				t.Errorf("%s, %s behind: %+v, %v; want a turn", refusal, behind, m, err)
-			}
+	const fresh = "X Pull request is not mergeable: the head branch is not up to date with the base branch."
+	for runner, run := range map[string]session.RunFunc{"bounded": session.RunCommandWithin(time.Minute), "plain": session.RunCommand} {
+		for name, c := range map[string]struct{ about, said, code string }{
+			"not up to date":           {"Ship it.", fresh, CodeBehind},
+			"out of date":              {"Ship it.", "GraphQL: Head branch is out of date (mergePullRequest)", CodeBehind},
+			"a branch rule":            {"The docs were out of date.", "X the base branch policy prohibits the merge.", CodeBlocked},
+			"unrelated, body says so":  {"The docs were out of date.", "HTTP 502: Bad Gateway", ""},
+			"unrelated, body on rules": {"Edits the protected branch docs.", "HTTP 502: Bad Gateway", ""},
+		} {
+			t.Run(runner+"/"+name, func(t *testing.T) {
+				t.Parallel()
+				m, err := Merge(Deps{Run: refusing(run, c.about, c.said)}, approvedRequest("squash"))
+				said := m.Reason
+				if c.code == "" && err != nil {
+					said = err.Error()
+				}
+				if m.Code != c.code || (err != nil) != (c.code == "") || !strings.Contains(said, c.said) || m.Behind != nil {
+					t.Fatalf("merge %+v, %v; want code %q saying %q", m, err, c.code, c.said)
+				}
+				if c.code != "" && strings.Contains(m.Reason, c.about) {
+					t.Errorf("the reason quotes the PR's own text: %s", m.Reason)
+				}
+			})
 		}
 	}
 }
