@@ -72,8 +72,14 @@ func (sd *seeder) plan(repo control.Item, title, body string) control.Item {
 	return sd.create(control.Item{Kind: "plan", Repo: repo.ID, Title: title, Body: body})
 }
 
-// task creates a task of plan, in plan's repository, with its prerequisites.
+// task creates a task of plan, in plan's repository, with its prerequisites
+// and, where body leaves them out, the sections a planned plan's cards need.
 func (sd *seeder) task(plan control.Item, title, body string, depends ...string) control.Item {
+	for _, name := range []string{"Outcome", "Tests"} {
+		if _, ok := control.CardSection(body, name); !ok {
+			body += "\n\n## " + name + "\n\nWorks.\n"
+		}
+	}
 	return sd.create(control.Item{Kind: "task", Repo: plan.Repo, Plan: plan.ID, Title: title, Body: body, Depends: depends})
 }
 

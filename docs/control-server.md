@@ -26,9 +26,9 @@ Backup: stop the server, run `engine serve --backup <new-path>`, restart it, and
 
 **One-shots.** Operator-only `engine do --repo <repo> --word <word> --title <title> --body-file <card>` approves and starts a task with Outcome and Tests under a managed `one_shot` plan. Both share the word. Task delivery always applies. Optional `--after` works like run. Operator-only `engine task cancel <task> --version <n>` cancels both under plan cancellation rules.
 
-**Dispatch priority.** Operators set `--priority P0|P1|P2` on create or edit. The priority-only `priority` operation preserves approvals, waits and sessions. During a launch it returns 409 until the host answers. Plans default to P2 and tasks inherit. For dispatch order, load `coordinator.md`.
+**Dispatch priority.** Operators set `--priority P0|P1|P2` on create or edit. Priority-only edits use `priority`. During launches, `priority` and `edit` return 409. Plans default to P2 and tasks inherit. Dispatch order: `coordinator.md`.
 
-Card edits, approvals and workflow changes require the current `--version`. Plan edits invalidate approval. Active executions, children included, block edits. Approve, run and stop persist coordination intent (`coordinator.md`). `engine run <plan> --after <ids>` waits on those items, refusing unknown or cancelled IDs and cycles. A run, stop or edit drops the wait. `get`, `list`, `ps` and `plan-view` derive plan status (`execution-protocol.md`), task refusal status, and `progress`, `landed`, `delivery_wait` (`plan-delivery.md`). Lists beyond one plan and `overview` omit plan and task bodies. Keyed reads show placement waits, hosts and refusals. Attempts record provider rejection without error text.
+Card and workflow changes require the current `--version`. Operators edit cards at any time, keeping approval, state, waits and sessions. Placement fields and dependencies apply at next dispatch. Workers edit only inactive cards. `set` names changed fields. Approve, run and stop persist coordination intent (`coordinator.md`). `engine run <plan> --after <ids>` waits on those items, refusing unknown or cancelled IDs and cycles. A run or stop drops the wait. `get`, `list`, `ps` and `plan-view` derive plan status (`execution-protocol.md`), task refusal status, and `progress`, `landed`, `delivery_wait` (`plan-delivery.md`). Lists beyond one plan and `overview` omit plan and task bodies. Keyed reads show placement waits, hosts and refusals. Attempts record provider rejection without error text.
 
 `engine lint <plan-id>` checks a plan's tasks before approval, changing nothing, from one snapshot including outside dependencies. For delivery modes, gate contracts and acceptance rule, load `plan-delivery.md`; for integration and what an integrated task satisfies, `plan-integration.md`; for the finalisation turn and delivery, `plan-finalisation.md`.
 
@@ -46,7 +46,7 @@ Card edits, approvals and workflow changes require the current `--version`. Plan
 
 **Refused launches.** `Refused` records timing, count, reason and cause on a dispatching attempt. Stale versions return 409. Configuration refusals end task attempts uncounted, return running tasks to todo and notify once per host, harness and reason (`hosts-and-sessions.md`, "Placement").
 
-**Harness pins.** Plans and tasks default to automatic placement. Only operators add, change or clear (empty) a pin, with `--harness` and `--pin-reason`. Ordinary edits must repeat it. `engine updates` records the decision.
+**Harness pins.** Plans and tasks default to automatic placement. Only operators add, change or clear (empty) a pin, with `--harness` and `--pin-reason`. `engine updates` records the decision.
 
 **Task API keys.** `--api-key-name` selects a declared key compatible with the card's harness pin (`hosts-and-sessions.md`, "API keys"). Recovery keeps the attempt's snapshot.
 

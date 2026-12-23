@@ -1,6 +1,6 @@
 {
   "name": "engine",
-  "version": "0.39.0",
+  "version": "0.40.0",
   "description": "Two skills, with a merge guard: build takes one task to a merged PR in any repo; engine summarizes work and runs the server planner and executor roles.",
   "author": {
     "name": "dinoderek"

@@ -58,7 +58,8 @@ func paneRefused(tx *control.Tx, item control.Item, at control.Attempt) bool {
 
 // pendingMessage is the newest update a session has not been woken for: a
 // message on its own item, or a message or resolution on its task's plan
-// that is addressed to the plan's sessions rather than the operator. A session's
+// that is addressed to the plan's sessions rather than the operator, or an
+// edit of either card since the session was dispatched. A session's
 // own updates and the coordinator's notices never wake it.
 func pendingMessage(tx *control.Tx, item control.Item, at control.Attempt) int {
 	_, last := pendingRange(tx, item, at)
@@ -75,7 +76,7 @@ func pendingRange(tx *control.Tx, item control.Item, at control.Attempt) (first,
 		last = max(last, id)
 	}
 	for u := range tx.UpdatesAfter(at.Seen, item.ID) {
-		if u.Author != at.ID && slices.Contains(itemWakeKinds, u.Kind) {
+		if u.Author != at.ID && (slices.Contains(itemWakeKinds, u.Kind) || editedSince(u, at)) {
 			include(u.ID)
 		}
 	}
@@ -83,11 +84,17 @@ func pendingRange(tx *control.Tx, item control.Item, at control.Attempt) (first,
 		return first, last
 	}
 	for u := range tx.UpdatesAfter(at.Seen, item.Plan) {
-		if u.Author != at.ID && planWake(item, u) {
+		if u.Author != at.ID && (planWake(item, u) || editedSince(u, at)) {
 			include(u.ID)
 		}
 	}
 	return first, last
+}
+
+// editedSince reports whether u is an edit of a card made after at was
+// dispatched. The session read every earlier one with the card.
+func editedSince(u control.Update, at control.Attempt) bool {
+	return u.Kind == "edited" && u.At.After(at.Started)
 }
 
 var itemWakeKinds = []string{"say", "reply", "resolved", control.KindPaneAnswer, control.KindPaneRefused, control.KindMergeApproved, control.MergeMerged, control.MergeRefused,

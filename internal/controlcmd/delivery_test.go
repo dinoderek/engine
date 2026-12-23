@@ -93,8 +93,7 @@ func TestConversionCLI(t *testing.T) {
 	command(t, e, "repo", "gates", repo.ID, "--version", "1", "--focused", "fast", "--full", "all")
 	p := command(t, e, "plan", "create", "--word", "demo", "--repo", repo.ID, "--title", "Demo").Item
 	task := command(t, e, "task", "create", "--word", "demo", "--repo", repo.ID, "--plan", p.ID, "--title", "Build").Item
-	approved := command(t, e, "plan", "approve", p.ID, "--version", itoa(p.Version)).Item
-	command(t, e, "plan", "edit", p.ID, "--version", itoa(approved.Version), "--title", "Edited", "--body", "Changed")
+	command(t, e, "plan", "edit", p.ID, "--version", itoa(p.Version), "--title", "Edited", "--body", "Changed")
 	c := command(t, e, "plan", "preview", p.ID).Conversion
 	if c.Acceptance != task.ID || c.Snapshot == "" || c.Branch == "" {
 		t.Fatal(c)

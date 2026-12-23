@@ -58,10 +58,9 @@ Reservation rechecks the plan version used for placement, so a stale pass
 cannot launch under the old mode after restart.
 
 The delivery update keeps tasks, priority, waits and approval intact.
-An edited plan needs renewed approval before dispatch. Delivered tasks
-remain done and satisfy external consumers. Only remaining tasks, including
-integrated ones, participate in acceptance. Conversion creates no remote
-ref.
+Delivered tasks remain done and satisfy external consumers. Only remaining
+tasks, including integrated ones, participate in acceptance. Conversion
+creates no remote ref.
 
 ## What an operator sees
 
@@ -121,7 +120,7 @@ founder fleet unchanged.
    `policy/guards` and `local-gate/make-test`, with the named contributor
    publishing the required statuses on the actual reviewed final head.
 4. Record any repository override the intermediate workflow requires in
-   the plan before switching it. Obtain renewed approval after plan edits.
+   the plan before switching it.
 5. Preview and convert one eligible pilot using “Changing a plan's mode”
    above. Pick a plan with meaningful unstarted work, prefer one with no
    open PRs, and exclude performance experiments that require independent
@@ -142,9 +141,12 @@ the move to `planned`:
 - the move to `planned` is a 409 without the acceptance task;
 - once planned, a task create or edit that would lose it is a 409.
 
-A task added to a planned plan must depend on the acceptance task, and
-becomes the new one. To add any other task, edit the plan: it returns to
-`prepare`, for a new approval and a new move to `planned`.
+A task added to a planned plan that depends on the acceptance task becomes
+the new one. When the operator adds any other, the server makes the
+acceptance task depend on it and wakes its session. Either is a 409 while
+the acceptance task has a merge or integration request or the finalisation
+turn: stop that task, add the new one, then resume it. The new card needs its
+Outcome and Tests.
 
 ## Integration branch
 

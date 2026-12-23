@@ -2,6 +2,7 @@ package control
 
 import (
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -20,14 +21,53 @@ func TestAPlannedPlanInPlanDeliveryKeepsOneAcceptanceTask(t *testing.T) {
 	}
 	t2 = *call(t, s, op, Request{Op: "edit", ID: t2.ID, Version: t2.Version, Item: Item{Title: t2.Title, Body: t2.Body, Depends: []string{t1.ID}}}).Item
 	plan = *call(t, s, op, moved).Item
-	// From now on no create or edit may lose the acceptance task.
-	reject(t, s, op, Request{Op: "create", Item: Item{Kind: "task", Repo: repo.ID, Plan: plan.ID, Title: "Extra", Body: "x", Depends: []string{t1.ID}}}, 409)
+	// From now on no edit may lose the acceptance task.
 	reject(t, s, op, Request{Op: "edit", ID: t2.ID, Version: t2.Version, Item: Item{Title: t2.Title, Body: t2.Body}}, 409)
 	if tasks := call(t, s, op, Request{Op: "list", State: "task", ID: plan.ID}).Items; len(tasks) != 2 {
-		t.Fatalf("a refused create was kept: %d tasks", len(tasks))
+		t.Fatalf("%d tasks", len(tasks))
 	}
 	t3 := taskAfter(t, s, repo.ID, plan.ID, t2.ID)
 	call(t, s, op, Request{Op: "edit", ID: t3.ID, Version: t3.Version, Item: Item{Title: "Accept", Body: t3.Body, Depends: []string{t1.ID, t2.ID}}})
+}
+
+func TestATaskAddedToAPlannedPlanJoinsItsAcceptanceTask(t *testing.T) {
+	t.Parallel()
+	d := newDelivering(t)
+	add := Request{Op: "create", Item: Item{Kind: "task", Repo: d.repo.ID, Plan: d.plan.ID, Title: "Extra", Body: "## Outcome\nWorks\n## Tests\nProve it", Depends: []string{d.one.ID}}}
+	bare := add
+	bare.Item.Body = "x"
+	reject(t, d.s, op, bare, 400)
+	extra := call(t, d.s, op, add)
+	if acc := d.item(t, d.acc.ID); !slices.Contains(acc.Depends, extra.Item.ID) || acc.Version != d.acc.Version+1 {
+		t.Fatalf("acceptance task = %+v", acc)
+	}
+	if len(extra.Updates) != 1 || extra.Updates[0].Item != d.acc.ID || extra.Updates[0].Kind != "edited" {
+		t.Fatalf("updates = %+v", extra.Updates)
+	}
+	if plan := d.item(t, d.plan.ID); plan.State != "planned" || !plan.Coordinating || plan.ApprovedVersion == 0 {
+		t.Fatalf("plan = %+v", plan)
+	}
+	reject(t, d.s, Actor{Name: "coordinator", Role: "coordinator"}, add, 409)
+
+	o := d.another(t)
+	a := o.accepting(t)
+	call(t, o.s, a, finalTurn(o.acc.ID))
+	add.Item.Plan = o.plan.ID
+	// A new acceptance task would be left behind, as any other would.
+	for _, depends := range [][]string{nil, {o.acc.ID}} {
+		add.Item.Depends = depends
+		if p := refused(t, o.s, add); p.Status != 409 || !strings.Contains(p.Message, "engine task stop "+o.acc.ID) {
+			t.Fatalf("a task after %v added while acceptance delivers: %+v", depends, p)
+		}
+	}
+	if err := o.s.SetAttempt(a.Attempt, "running", ""); err != nil {
+		t.Fatal(err)
+	}
+	call(t, o.s, op, Request{Op: "task-stop", ID: o.acc.ID})
+	added := call(t, o.s, op, add).Item
+	if acc := o.item(t, o.acc.ID); slices.Contains(acc.Depends, added.ID) || !slices.Contains(added.Depends, acc.ID) {
+		t.Fatalf("after the stop: %+v then %+v", acc, added)
+	}
 }
 
 func TestTaskDeliveryKeepsItsGraphRules(t *testing.T) {

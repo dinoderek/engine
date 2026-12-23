@@ -155,8 +155,7 @@ func (f *keyedFleet) stopAndResumeKeyed(task control.Item, host *opsHost, previo
 	}
 	// Clearing the card's key while held must not change the resumed attempt's
 	// billing route.
-	f.mustOperator("task", "edit", task.ID, "--version", fmt.Sprint(stopped.Version), "--title", stopped.Title,
-		"--body", stopped.Body, "--harness", "codex")
+	f.mustOperator("task", "edit", task.ID, "--version", fmt.Sprint(stopped.Version), "--api-key-name=")
 	f.pass()
 	if f.get(task.ID).APIKeyName != "" || host.tmux.window(opsWindow(task)) != nil {
 		f.t.Fatal("the held task retained its old card selection or window")

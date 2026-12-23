@@ -23,7 +23,8 @@ func TestPriorityCLI(t *testing.T) {
 	if updated.Priority != "P0" || !updated.Coordinating || updated.ApprovedVersion != 1 || updated.Version != running.Version+1 {
 		t.Fatal(updated)
 	}
-	if _, err := Parse([]string{"plan", "edit", p.ID, "--priority", "P1", "--body", "lost"}, e); err == nil {
-		t.Fatal("ignored body")
+	edited := command(t, e, "plan", "edit", p.ID, "--version", itoa(updated.Version), "--priority", "P1", "--body", "kept").Item
+	if edited.Priority != "P1" || edited.Body != "kept" || edited.Title != "Feature" || !edited.Coordinating {
+		t.Fatal(edited)
 	}
 }

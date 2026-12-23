@@ -140,15 +140,14 @@ func TestConversionMixedPreviewAndWorker(t *testing.T) {
 	reject(t, s, worker, applyMode(p, c), 403)
 }
 
-func TestEditedPlanNeedsApprovalAfterConversion(t *testing.T) {
+func TestUnapprovedPlanNeedsApprovalAfterConversion(t *testing.T) {
 	t.Parallel()
 	s := service(t)
 	repo := gatedRepo(t, s, "")
 	p, _ := repoPlanIn(t, s, repo.ID)
-	p = approve(t, s, p)
 	p = *call(t, s, op, Request{Op: "edit", ID: p.ID, Version: p.Version, Item: Item{Title: "Edited", Body: "Changed"}}).Item
 	c := previewMode(t, s, p)
-	if !c.ApprovalRequired || len(c.Stale) != 1 {
+	if !c.ApprovalRequired {
 		t.Fatal(c)
 	}
 	got := call(t, s, op, applyMode(p, c))

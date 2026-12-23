@@ -265,7 +265,7 @@ func parseCommand(args []string, e Env) (control.Request, error) {
 		}
 		r.Body = ""
 	}
-	if err = priorityOnly(fs, &r); err != nil {
+	if err = editFlags(fs, &r); err != nil {
 		return r, err
 	}
 	if err = workArgs(&r, position, bodyFile); err != nil {
@@ -396,22 +396,6 @@ func words(s string) []string {
 		out = append(out, strings.TrimSpace(v))
 	}
 	return out
-}
-
-func priorityOnly(fs *flag.FlagSet, r *control.Request) error {
-	if r.Op != "edit" || r.Item.Priority == "" || r.Item.Title != "" {
-		return nil
-	}
-	r.Op = "priority"
-	var err error
-	fs.Visit(func(f *flag.Flag) {
-		switch f.Name {
-		case "version", "request-key", "priority", "server", "json":
-		default:
-			err = fmt.Errorf("priority-only edit cannot include --%s", f.Name)
-		}
-	})
-	return err
 }
 
 func workFlags(fs *flag.FlagSet, r *control.Request) {

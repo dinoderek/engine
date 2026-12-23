@@ -94,12 +94,12 @@ func TestCLITaskSelectsChangesAndClearsAnAPIKey(t *testing.T) {
 	if got := command(t, e, "ps").Items; len(got) != 1 || got[0].APIKeyName != "codex-openai" {
 		t.Fatalf("ps %+v", got)
 	}
-	// Editing the key preserves the explicit harness pin.
-	task = command(t, e, "task", "edit", task.ID, "--version", "1", "--title", "Keyed", "--harness", "codex").Item
+	// Clearing the key preserves the explicit harness pin.
+	task = command(t, e, "task", "edit", task.ID, "--version", "1", "--api-key-name=").Item
 	if task.APIKeyName != "" || task.Harness != "codex" || task.Version != 2 {
 		t.Fatalf("cleared %+v", task)
 	}
-	task = command(t, e, "task", "edit", task.ID, "--version", "2", "--title", "Keyed", "--harness", "codex", "--api-key-name", "codex-openai").Item
+	task = command(t, e, "task", "edit", task.ID, "--version", "2", "--api-key-name", "codex-openai").Item
 	if task.APIKeyName != "codex-openai" {
 		t.Fatalf("set again %+v", task)
 	}
@@ -151,12 +151,12 @@ func TestCLIUnkeyedTasksAreUnchanged(t *testing.T) {
 	repo, plan := keyedPlan(t, e)
 	task := command(t, e, "task", "create", "--word", "demo", "--repo", repo, "--plan", plan, "--title", "Plain", "--body", "x",
 		"--harness", "codex", "--pin-reason", "Operator selected the test harness").Item
-	edit := []string{"task", "edit", task.ID, "--version", "1", "--title", "Plain", "--tier", "light"}
+	edit := []string{"task", "edit", task.ID, "--version", "1", "--harness=", "--tier", "light"}
 	if msg := failing(t, e, edit...); !strings.Contains(msg, "--pin-reason") {
 		t.Fatalf("clearing without a reason: %s", msg)
 	}
 	task = command(t, e, append(edit, "--pin-reason", "Return to automatic placement")...).Item
-	if task.APIKeyName != "" || task.Harness != "" || task.PinReason != "" || task.Tier != "light" {
+	if task.APIKeyName != "" || task.Harness != "" || task.PinReason != "" || task.Tier != "light" || task.Title != "Plain" || task.Body != "x" {
 		t.Fatalf("edited %+v", task)
 	}
 	e.Out.(*bytes.Buffer).Reset()

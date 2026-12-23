@@ -1,6 +1,7 @@
 package control
 
 import (
+	"cmp"
 	"errors"
 	"slices"
 	"strings"
@@ -24,7 +25,7 @@ func (s Service) create(tx *Tx, a Actor, r Request) (Response, error) {
 	if err := validateCreation(tx, a, item); err != nil {
 		return Response{}, err
 	}
-	if err := s.checkAPIKey(item); err != nil {
+	if err := cmp.Or(s.checkAPIKey(item), plannedCard(tx, item)); err != nil {
 		return Response{}, err
 	}
 	if item.Kind == "repo" {
@@ -51,12 +52,13 @@ func (s Service) create(tx *Tx, a Actor, r Request) (Response, error) {
 	if err := validateGraph(tx, item, nil); err != nil {
 		return Response{}, err
 	}
-	if err := acceptanceGuard(tx, Root(tx, item)); err != nil {
+	joined, err := s.joinAcceptance(tx, a, item)
+	if err != nil {
 		return Response{}, err
 	}
 	r.ID = item.ID
 	tx.AppendUpdate(a, r, "created", item.Title, s.now())
-	return Response{Item: &item}, nil
+	return Response{Item: &item, Updates: joined}, nil
 }
 
 func (s Service) edit(tx *Tx, a Actor, r Request) (Response, error) {
@@ -71,23 +73,20 @@ func (s Service) edit(tx *Tx, a Actor, r Request) (Response, error) {
 		return Response{}, problem(409, "version is %d", old.Version)
 	}
 	if old.Kind == "repo" {
-		if r.PinReason != "" {
-			return Response{}, problem(400, "only plans and tasks take --pin-reason")
+		if r.PinReason != "" || r.Set != nil {
+			return Response{}, problem(400, "only plans and tasks take --pin-reason or set")
 		}
 		return s.editRepo(tx, a, r, old)
 	}
 	if r.Item.Instructions != nil {
 		return Response{}, problem(400, "instructions require a repository")
 	}
-	if active(tx, old) {
-		return Response{}, problem(409, "stop the active execution before editing its card")
+	if err := editable(tx, a, old); err != nil {
+		return Response{}, err
 	}
-	if old.State == StateCancelled {
-		return Response{}, problem(409, "%s is cancelled", old.ID)
-	}
-	item := r.Item
-	if strings.TrimSpace(item.Title) == "" {
-		return Response{}, problem(400, "title is required")
+	item := editedFields(r, old)
+	if err := editedCard(tx, old, item); err != nil {
+		return Response{}, err
 	}
 	// Identity, approval and execution state cannot be replaced by a card edit.
 	if item.Priority != "" {
@@ -115,12 +114,6 @@ func (s Service) edit(tx *Tx, a Actor, r Request) (Response, error) {
 		return Response{}, err
 	}
 	old.Version++
-	if old.Kind == "plan" {
-		old.ApprovedVersion = 0
-		old.State = "prepare"
-		old.Coordinating = false
-		old.After, old.AfterNotice = nil, ""
-	}
 	tx.PutItem(old)
 	if err := validateGraph(tx, old, kept); err != nil {
 		return Response{}, err

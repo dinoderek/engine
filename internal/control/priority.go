@@ -41,9 +41,8 @@ func (s Service) prioritize(tx *Tx, a Actor, r Request) (Response, error) {
 	if err != nil {
 		return Response{}, err
 	}
-	// CheckDispatch pins this version until the host answers.
-	if at, _ := tx.Attempt(item.Attempt); at.State == "dispatching" && at.Launching {
-		return Response{}, problem(409, "launch in progress, retry priority after the host answers")
+	if err := launchPinned(tx, item, "priority"); err != nil {
+		return Response{}, err
 	}
 	item.Priority = p
 	item.Version++

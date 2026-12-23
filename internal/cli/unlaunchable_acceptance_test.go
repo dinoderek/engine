@@ -99,8 +99,7 @@ func TestAMissingHarnessBinaryIsRedispatchedSkippedAndPlacedAgain(t *testing.T) 
 	third := *f.call(control.Request{Op: "create", PinReason: "Exercise the recovered backend", Item: control.Item{
 		Kind: "task", Repo: f.repo.ID, Plan: f.plan.ID, Title: "Add a mode", Harness: "claude",
 		Body: "## Outcome\n\nAdd a mode.\n\n## Tests\n\n- Unit.\n"}}).Item
-	f.mustOperator("task", "edit", accept.ID, "--version", fmt.Sprint(f.get(accept.ID).Version), "--title", accept.Title,
-		"--body", accept.Body, "--depends", first.ID+","+second.ID+","+third.ID)
+	f.mustOperator("task", "edit", accept.ID, "--version", fmt.Sprint(f.get(accept.ID).Version), "--depends", first.ID+","+second.ID+","+third.ID)
 	f.passes(2)
 	placed := f.current(third)
 	if placed.Host != "box" || placed.State != "running" || len(unlaunchable(t, box)) != 0 {

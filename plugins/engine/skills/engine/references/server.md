@@ -9,6 +9,7 @@ The session supplies the server endpoint, credential file and attempt ID
 - Read `engine plan show <id>`, `engine task show <id>`, `engine task list <plan>` and `engine updates <id> [--after <sequence>]`. Keep a cursor. Follow task to plan and repo.
 - `engine task state <id> --version <n> --state <state> [--pr <url>]` or `engine plan state` changes state.
 - `engine tell <id> <text>` wakes waiters. Add `--operator` to notify. `engine ask <id> <lead> --why <text>` holds your task in `needs-human`.
+- On an `edited` update, reread the card and follow it.
 
 ## Planner
 
@@ -20,8 +21,8 @@ Follow `cards.md`, "Breakdown". On a resumed attempt, reuse the cards
   [--tier <tier>]`. Leave new plans and tasks unpinned for automatic
   placement. Then, with every ID known, set
   dependencies and owner card IDs in **Decided** with `engine task edit <task>
-  --version <n> --depends <id>,<id>`, which replaces every field: resend the
-  title, body file, requires, tier and any existing harness or API key name.
+  --version <n> --depends <id>,<id> --body-file <path>`, which changes only
+  the fields it names.
   An operator changing a pin supplies `--harness` and `--pin-reason`.
 - **Ask** a blocking question with `engine ask <plan> <lead> --why <text>` and wait.
 - **Finish.** When `engine lint <plan>` passes, run `engine plan state

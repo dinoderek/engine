@@ -106,7 +106,7 @@ func controlOnAPhone(t *testing.T, b *browser, s *controlStack, w *world, shots 
 func moveARefusedDispatch(t *testing.T, b *browser, s *controlStack, w *world, shots string) {
 	op := s.operator()
 	created, err := op.Call(context.Background(), control.Request{Op: "create", Key: control.Secret(),
-		Item: control.Item{Kind: "task", Repo: w.alpha.ID, Plan: w.rollout.ID, Title: "Refused launch", Body: "## Outcome\n\nWorks.\n"}})
+		Item: control.Item{Kind: "task", Repo: w.alpha.ID, Plan: w.rollout.ID, Title: "Refused launch", Body: "## Outcome\n\nWorks.\n\n## Tests\n\n- Unit.\n"}})
 	if err != nil {
 		t.Fatal(err)
 	}

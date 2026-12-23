@@ -305,6 +305,9 @@ type Request struct {
 	ReplyTo       int    `json:"reply_to,omitempty"`
 	RequiresReply bool   `json:"requires_reply,omitempty"`
 	After         int    `json:"after,omitempty"`
+	// Set names the fields an edit of a plan or task changes (EditFields);
+	// the others keep their value. Without it, Item replaces them all.
+	Set []string `json:"set,omitempty"`
 	// Before bounds ack-all to updates numbered below it; 0 is no bound.
 	Before int `json:"before,omitempty"`
 	// Waiting adds the plans that wait to start to a list with no ID: ps.

@@ -111,11 +111,6 @@ func (s Service) conversion(tx *Tx, p Item) Conversion {
 	if p.Integration != nil && p.Integration.Call != nil {
 		c.block("unrecorded branch call outcome")
 	}
-	if c.ApprovalRequired {
-		if _, ok := tx.LatestUpdate(p.ID, "approve"); ok {
-			c.Stale = append(c.Stale, p.ID+" edited since approval")
-		}
-	}
 	for _, it := range append(slices.Clone(tasks), p) {
 		c.Versions[it.ID] = it.Version
 		c.inspect(tx, it, s.CheckWork)

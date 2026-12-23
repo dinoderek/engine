@@ -16,7 +16,7 @@ window.engine.control = function (ctx) {
     priority: { text: "Set priority", path: (id) => "/api/items/" + id + "/priority", versioned: true, confirm: true, done: "Priority saved.",
       effect: "P0 starts first, then P1 and P2. Prerequisites temporarily share the priority they unblock. Waiting does not raise priority. Running sessions keep their slots." },
     approve: { text: "Approve", path: (id) => "/api/plans/" + id + "/approve", versioned: true, confirm: true, done: "Approved.",
-      effect: "Marks this version of the plan approved. Nothing starts until you run it, and an edit to the plan withdraws the approval." },
+      effect: "Marks this version of the plan approved. Nothing starts until you run it. Later edits keep the approval; stop the plan to pause it." },
     run: { text: "Run", path: (id) => "/api/plans/" + id + "/run", done: "Coordination started." },
     stop: { text: "Stop", path: (id) => "/api/plans/" + id + "/stop", confirm: true, danger: true, done: "Coordination stopped.",
       effect: "Stops dispatching this plan's tasks. Sessions already running carry on, and no task fails." },

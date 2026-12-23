@@ -39,10 +39,10 @@ Work in batches of increasing detail. Never ask one question at a time.
 Stop when `## Questions` is empty. Then write the final text into the body
 (`engine plan edit <plan> --version <n> --title <text> --body-file <path>`),
 keep the doc link at the bottom, write the cards (`cards.md`, "Breakdown"),
-and tell the operator it is ready to approve. An edit replaces every field:
-resend any existing harness, tier or requires. Leave the harness unset on
-new plans and tasks for automatic placement. Record a pin only on an
-explicit operator decision using `--harness` and `--pin-reason`.
+and tell the operator it is ready to approve. An edit changes only the
+fields it names. Leave the harness unset on new plans and tasks for automatic
+placement. Record a pin only on an explicit operator decision using
+`--harness` and `--pin-reason`.
 Executors read only the body.
 
 Without the Claude Docs connector (for example in Codex), draft in the body
