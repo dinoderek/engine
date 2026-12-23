@@ -206,6 +206,7 @@ func TestAFinalPRBehindAMovedBaseIsSyncedThenDeliveredOnce(t *testing.T) {
 func deliverWithRefreshedBase(t *testing.T, scope string) {
 	t.Helper()
 	d := newDelivery(t, scope == control.ScopeFocused)
+	relaxRepo(t, d.c, d.acc.Repo)
 	d.integrateAll()
 	w := d.worker(d.acc)
 	d.takeTurn(w)

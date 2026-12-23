@@ -134,6 +134,29 @@ func encode(v any) (string, error) {
 func (g *github) compare(args []string) (string, error) {
 	_, span, _ := strings.Cut(args[1], "/compare/")
 	a, b, _ := strings.Cut(span, "...")
+	if strings.Contains(args[len(args)-1], "files:") {
+		base, err := g.git("rev-parse", a)
+		if err != nil {
+			return "", err
+		}
+		count, err := g.git("rev-list", "--count", b+".."+a)
+		if err != nil {
+			return "", err
+		}
+		behind, err := strconv.Atoi(count)
+		if err != nil {
+			return "", err
+		}
+		paths, err := g.git("diff", "--name-only", span)
+		if err != nil {
+			return "", err
+		}
+		files := []map[string]string{}
+		for path := range strings.SplitSeq(paths, "\n") {
+			files = append(files, map[string]string{"filename": path, "status": "added"})
+		}
+		return encode(map[string]any{"base": base, "behind": behind, "files": files})
+	}
 	switch args[len(args)-1] {
 	case ".base_commit.sha":
 		return g.git("rev-parse", a)

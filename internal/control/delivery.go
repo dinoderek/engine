@@ -211,9 +211,15 @@ func (s Service) setGates(tx *Tx, a Actor, r Request) (Response, error) {
 		return Response{}, err
 	}
 	item.Gates = g
+	text := gatesText(g)
+	if item.BehindRule != nil && len(g.Checks) == 0 {
+		item.BehindRule = nil
+		item.BehindMode = "strict"
+		text += ". Returned to strict mode because no checks are named."
+	}
 	item.Version++
 	tx.PutItem(item)
-	tx.AppendUpdate(a, r, "gates", gatesText(g), s.now())
+	tx.AppendUpdate(a, r, "gates", text, s.now())
 	return Response{Item: &item}, nil
 }
 

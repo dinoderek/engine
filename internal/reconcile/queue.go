@@ -30,7 +30,8 @@ const (
 
 // QueueView is one repository's merge queue as a pass decides on it.
 type QueueView struct {
-	Now time.Time
+	Repository control.Item
+	Now        time.Time
 	// Entries are in queue order.
 	Entries []QueueItem
 	// Final is the task holding the repository's finalisation turn, or
@@ -59,7 +60,8 @@ type QueueItem struct {
 	Unbound bool
 	// Approval is the update of the operator's standing approval to merge
 	// this PR at this head while behind its base, or 0.
-	Approval int
+	Approval      int
+	RefreshWindow time.Duration
 	// Recovers are the causes (QueueCauses) whose give-up recovery handles
 	// now: the entry is held, keeping its place, instead of refused. Empty
 	// in legacy, where every bound refuses as it always has.
@@ -173,7 +175,7 @@ func step(q QueueItem, s control.QueueStep) Action {
 
 // unheaded is e back in the queue, no longer the head.
 func unheaded(e control.QueueEntry) control.QueueEntry {
-	e.Phase, e.Extensions = control.QueueWaiting, 0
+	e.Phase, e.Extensions, e.TurnSeconds = control.QueueWaiting, 0, 0
 	if e.Overdue != "" {
 		e.Overdue, e.Reason = "", ""
 	}
@@ -290,9 +292,10 @@ func answerHead(now time.Time, q QueueItem, to control.QueueEntry, r hostops.Mer
 		if q.Bind != nil {
 			return []Action{step(q, control.QueueStep{To: &to, Kind: control.MergeTurn, Text: finalTurnText(q, r)})}
 		}
+		to.TurnSeconds = int(q.RefreshWindow.Seconds())
 		return []Action{step(q, control.QueueStep{To: &to, Kind: control.MergeTurn, Text: fmt.Sprintf(
 			"Other PRs may merge while you refresh: %s. Merge the default branch in. Before pushing, run engine revalidate %s %s or the full repository gate, then complete review and CI. Run engine task merge-ready for the new head within %s (by %s unless delayed for capacity; check the queue for the current deadline). If needed before expiry, run engine task merge-extend %s --body <reason> up to %d times for %s each.",
-			r.Reason, q.Head, q.PR, TurnWait, now.Add(TurnWait).UTC().Format(time.RFC3339), q.Task, control.MaxTurnExtensions, TurnWait)})}
+			r.Reason, q.Head, q.PR, to.TurnWindow(), now.Add(to.TurnWindow()).UTC().Format(time.RFC3339), q.Task, control.MaxTurnExtensions, TurnWait)})}
 	}
 	return []Action{refused(q, r)}
 }
@@ -323,7 +326,7 @@ func Behind(head string, r hostops.Merged) *control.MergedBehind {
 	if r.Behind == nil {
 		return nil
 	}
-	return &control.MergedBehind{Head: head, Base: r.Behind.Base, Commits: r.Behind.Commits, Parent: r.Behind.Parent, Approval: r.Behind.Approval}
+	return &control.MergedBehind{Head: head, Base: r.Behind.Base, Commits: r.Behind.Commits, Parent: r.Behind.Parent, Approval: r.Behind.Approval, Rule: r.Behind.Rule}
 }
 
 // refused ends q's entry: the executor fixes the PR and requests again. A

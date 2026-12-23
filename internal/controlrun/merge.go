@@ -65,12 +65,6 @@ func (c *Coordinator) queued(repo string) (n int) {
 	return n
 }
 
-// slug is the owner/name of repository item id, empty when there is none.
-func (c *Coordinator) slug(id string) (slug string) {
-	_ = read(c.Service.Store, func(tx *control.Tx) error { repo, _ := tx.Item(id); slug = repo.Slug; return nil })
-	return slug
-}
-
 // steps applies the queue steps among acts, and reports whether any did.
 func (c *Coordinator) steps(acts []reconcile.Action) (bool, error) {
 	stepped := false
@@ -107,7 +101,7 @@ func (c *Coordinator) call(repo string, a reconcile.Action, cfg *hosts.Config) e
 	if refused, err := c.unchecked(a); refused || err != nil {
 		return err
 	}
-	p := c.probe(c.slug(a.Entry.Repo), a, cfg)
+	p := c.probe(v.Repository, a, cfg)
 	if v, err = c.queueView(repo); err != nil {
 		return err
 	}
@@ -142,7 +136,7 @@ func (c *Coordinator) raced(a reconcile.Action, p reconcile.Probe) error {
 
 // probe makes the host call: a failure or an unreachable host is what the
 // queue reads, never an error of its own.
-func (c *Coordinator) probe(slug string, a reconcile.Action, cfg *hosts.Config) reconcile.Probe {
+func (c *Coordinator) probe(repo control.Item, a reconcile.Action, cfg *hosts.Config) reconcile.Probe {
 	host, ok := cfg.Hosts[a.Host]
 	if !ok {
 		return reconcile.Probe{Missing: true}
@@ -151,9 +145,11 @@ func (c *Coordinator) probe(slug string, a reconcile.Action, cfg *hosts.Config) 
 	if a.Request.Merge != nil {
 		method = a.Request.Merge.Method
 	}
-	r := hostops.MergeRequest{Repo: slug, PR: control.PRNumber(a.Entry.PR), Head: a.Entry.Head, Method: method, Plan: a.Bind}
+	r := hostops.MergeRequest{Repo: repo.Slug, PR: control.PRNumber(a.Entry.PR), Head: a.Entry.Head, Method: method, Plan: a.Bind}
 	if a.Bind == nil && a.Approval > 0 {
 		r.Behind = &hostops.MergeBehind{Approval: a.Approval}
+	} else if rule := repo.BehindRule; a.Bind == nil && repo.BehindMode == "relaxed" && rule != nil && repo.Gates != nil {
+		r.Behind = &hostops.MergeBehind{Rule: &hostops.MergeRule{Version: rule.Version, Paths: rule.Paths, Leaf: rule.Leaf, Checks: repo.Gates.Checks}}
 	}
 	got, err := remote.ControlMerge(c.Client(host), r)
 	var unreachable *remote.UnreachableError
@@ -175,6 +171,7 @@ func (c *Coordinator) queueView(repo string) (reconcile.QueueView, error) {
 	v := reconcile.QueueView{Now: c.now()}
 	err := read(c.Service.Store, func(tx *control.Tx) error {
 		r, _ := tx.Item(repo)
+		v.Repository = r
 		holder := control.Final(r).Holder
 		// A turn kept past its deadline for recovery pauses the queue no
 		// longer: other PRs merge while recovery handles it.
@@ -187,6 +184,9 @@ func (c *Coordinator) queueView(repo string) (reconcile.QueueView, error) {
 			q := reconcile.QueueItem{QueueEntry: e, State: item.State, Question: control.OwnQuestion(tx, item.ID),
 				Deferred: at.State == "running" && at.DeferredRefresh == e.Request, Stopped: !coordinating(tx, item), Host: at.Host,
 				Recovers: c.queueRecovers(tx, item), Approval: control.StandingApproval(tx, item, e.PR, e.Head, v.Now)}
+			if e.Phase == control.QueueCheck {
+				q.RefreshWindow = tx.RefreshWindow(item.ID)
+			}
 			if u, ok := control.PendingMerge(tx, item.ID); ok {
 				q.Request = u
 			}

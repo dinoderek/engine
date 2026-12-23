@@ -31,7 +31,7 @@ Operator-only `engine attempt reconcile <id> <evidence>` applies the vanish and 
 - `spawn`: Starts a session; the kickoff arrives on stdin (`session-start.md`).
 - `status`: The host's fleet state (`telemetry.md`, `internal/hostops/status.go`).
 - `collect`: Lists the run directory's index and files without uploading.
-- `merge`: Merges a PR pinned to the reviewed head once open, green (no checks is green), mergeable, unblocked by branch rules and not behind its base, or behind with the operator's approval (`merge-queue.md`); per check name the latest start counts. Pending waits; failure refuses.
+- `merge`: Merges a PR pinned to the reviewed head once open, green (no checks is green), mergeable, unblocked by branch rules and not behind its base, or behind with operator approval or a passing repository rule (`merge-queue.md`); per check name the latest start counts. Pending waits; failure refuses.
 - `ready`: Probes a repo's readiness (`readiness.md`).
 - `check-work`, `plan-branch`, `integrate`: For conversion checks and integration branch operations, load `plan-delivery.md`.
 - `typed`: Logs a text's hash before it is typed (`pane-input.md`).

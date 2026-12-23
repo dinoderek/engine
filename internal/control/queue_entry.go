@@ -25,6 +25,8 @@ type QueueEntry struct {
 	Phase  string    `json:"phase"`
 	HeadAt time.Time `json:"head_at,omitzero"`
 	TurnAt time.Time `json:"turn_at,omitzero"`
+	// Initial window in seconds, zero uses TurnWait.
+	TurnSeconds int `json:"turn_seconds,omitempty"`
 	// Extensions counts grants for this refresh turn only.
 	Extensions int `json:"extensions,omitempty"`
 	// CheckedAt is the head's last host call; zero calls it at once.

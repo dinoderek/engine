@@ -215,7 +215,7 @@ func (s Service) apply(tx *Tx, a Actor, r Request) (Response, error) {
 	if err := deliveryFields(a, r); err != nil {
 		return Response{}, err
 	}
-	if err := cmp.Or(observationField(r), instructionField(r), incidentField(a, r), reviewFields(r), filterField(r), floorFields(r), gateFields(r), reportFields(r), upgradeField(r), balanceField(r), pinFields(r)); err != nil {
+	if err := cmp.Or(behindFields(a, r), observationField(r), instructionField(r), incidentField(a, r), reviewFields(r), filterField(r), floorFields(r), gateFields(r), reportFields(r), upgradeField(r), balanceField(r), pinFields(r)); err != nil {
 		return Response{}, err
 	}
 	if r.Incident != nil {
@@ -294,6 +294,8 @@ func (s Service) apply(tx *Tx, a Actor, r Request) (Response, error) {
 		return s.stopTask(tx, a, r)
 	case "follow-up":
 		return s.followUp(tx, a, r)
+	case "repo-behind":
+		return s.setBehind(tx, a, r)
 	case "repo-follow-ups":
 		return s.setFollowUps(tx, a, r)
 	case "task-wait":

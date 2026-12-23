@@ -5,7 +5,7 @@
 ## Modes
 
 Task delivery merges one PR per task. Plan delivery integrates tasks on a
-shared branch. Only the acceptance task requests the final merge. For
+shared branch. Only the acceptance task requests the final merge. It needs a current base even in relaxed mode. For
 integration requests, coordinator processing or dependency semantics, load
 `plan-integration.md`; for the final merge, `plan-finalisation.md`.
 

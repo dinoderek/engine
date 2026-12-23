@@ -76,20 +76,27 @@ func (o *origin) tip(branch string) string {
 // origin as branch.
 func (o *origin) change(parent, file, content, branch string) string {
 	o.t.Helper()
+	return o.changeFiles(parent, branch, []string{file}, content)
+}
+
+func (o *origin) changeFiles(parent, branch string, files []string, content string) string {
+	o.t.Helper()
 	o.git(o.work, "fetch", "--quiet", o.bare, "+refs/heads/*:refs/remotes/origin/*")
-	path := filepath.Join(o.work, file)
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		o.t.Fatal(err)
-	}
-	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
-		o.t.Fatal(err)
-	}
 	index := []string{"GIT_INDEX_FILE=" + filepath.Join(o.t.TempDir(), "index")}
 	o.gitWith(o.work, index, "read-tree", parent)
-	blob := o.git(o.work, "hash-object", "-w", path)
-	o.gitWith(o.work, index, "update-index", "--add", "--cacheinfo", "100644,"+blob+","+file)
+	for _, file := range files {
+		path := filepath.Join(o.work, file)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			o.t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			o.t.Fatal(err)
+		}
+		blob := o.git(o.work, "hash-object", "-w", path)
+		o.gitWith(o.work, index, "update-index", "--add", "--cacheinfo", "100644,"+blob+","+file)
+	}
 	tree := o.gitWith(o.work, index, "write-tree")
-	commit := o.git(o.work, "commit-tree", tree, "-p", parent, "-m", file)
+	commit := o.git(o.work, "commit-tree", tree, "-p", parent, "-m", files[0])
 	o.git(o.work, "push", "--quiet", o.bare, "+"+commit+":refs/heads/"+branch)
 	return commit
 }

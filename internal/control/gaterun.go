@@ -51,6 +51,7 @@ type StoredGateRun struct {
 const gateRunSchema = `CREATE TABLE IF NOT EXISTS gate_runs (
  repo TEXT NOT NULL, run TEXT NOT NULL, started TEXT NOT NULL, attempt TEXT NOT NULL, data TEXT NOT NULL,
  PRIMARY KEY(repo, run)) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS gate_runs_task ON gate_runs(json_extract(data,'$.task'),json_extract(data,'$.run.seconds')) WHERE json_extract(data,'$.run.result')='pass';
 CREATE INDEX IF NOT EXISTS gate_runs_started ON gate_runs(repo, started, run);
 CREATE INDEX IF NOT EXISTS gate_runs_attempt ON gate_runs(attempt, started);
 CREATE INDEX IF NOT EXISTS gate_runs_host ON gate_runs(json_extract(data, '$.run.host'), started);

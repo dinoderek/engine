@@ -92,6 +92,8 @@ reviewed one keep its review (`plan-integration.md`).
   places new code; one runbook for humans covers hosted operations and
   release. The import-rules lane enforces module boundaries; prose does not.
 
+Relaxed task merges require a gate contract naming at least one PR check and an operator-maintained map of path prefixes to areas on the server. For the rule and its limits, load `merge-queue.md`.
+
 ### 5. Versions and freshness
 
 Every version has one source file (a lockfile, say) that docs cite, never

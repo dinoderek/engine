@@ -34,7 +34,7 @@ type MergeApproval struct {
 
 // MergedBehind is how a PR merged while its head was behind its base: the
 // base commit the host judged, how many commits the head lacked of it, and
-// the approval update that allowed it. Parent is the merge commit's first
+// the approval update or rule version that allowed it. Parent is the merge commit's first
 // parent, empty when GitHub could not show it: another commit than Base
 // means the base moved between the check and the merge.
 type MergedBehind struct {
@@ -43,6 +43,7 @@ type MergedBehind struct {
 	Commits  int    `json:"commits,omitempty"`
 	Parent   string `json:"parent,omitempty"`
 	Approval int    `json:"approval,omitempty"`
+	Rule     int    `json:"rule,omitempty"`
 }
 
 // mergeHeadField refuses a merge head on any operation but the two that

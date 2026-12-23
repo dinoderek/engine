@@ -36,10 +36,10 @@ func newBehind(t *testing.T) *behind {
 	b := &behind{t: t, o: newOrigin(t), path: filepath.Join(t.TempDir(), "db")}
 	b.gh = newGitHub(t, b.o.bare)
 	b.tested = b.o.change(b.o.main, "scripts/gate/selection_oracle.py", "ORACLE = 2\n", "work")
-	b.tested = b.o.change(b.tested, "scripts/gate/selection_oracle_test.py", "assert ORACLE == 2\n", "work")
+	b.tested = b.o.change(b.tested, "scripts/gate/test_selection_oracle.py", "assert ORACLE == 2\n", "work")
 	b.gh.open(42, "work")
-	b.advance("docs/one.md")
-	b.advance("docs/two.md")
+	b.base = b.o.changeFiles(b.o.main, "main", incidentFiles[:4], "build")
+	b.advance(incidentFiles[4])
 	c, h, _, _, task := setupAt(t, b.path)
 	b.task = task
 	b.m = &merger{host: h, reply: func(r hostops.MergeRequest) (hostops.Merged, error) {
@@ -143,7 +143,7 @@ func (b *behind) landed(base string, commits int) {
 		}
 	}
 	// Both sides' files are on main: the incoming commits were kept.
-	for _, file := range []string{"scripts/gate/selection_oracle.py", "scripts/gate/selection_oracle_test.py", "docs/one.md", "docs/two.md"} {
+	for _, file := range append([]string{"scripts/gate/selection_oracle.py", "scripts/gate/test_selection_oracle.py"}, incidentFiles...) {
 		b.o.git(b.o.bare, "cat-file", "-e", "main:"+file)
 	}
 }

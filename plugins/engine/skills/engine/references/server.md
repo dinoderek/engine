@@ -31,12 +31,12 @@ Follow `cards.md`, "Breakdown". On a resumed attempt, reuse the cards
 
 ## Executor
 
-Follow the `build` skill, hands-off, with these changes replacing its merge step.
+Follow `build` hands-off with these changes.
 
 - **Plan delivery.** If the kickoff names an integration branch, or the
   parent plan's `delivery` is `plan`, read [the delivery workflow](delivery.md)
   before working. It supersedes the task PR, refresh and merge steps below.
-- **Step 1.** The server opened the task's worktree: work there, create none.
+- **Step 1.** Use the server's worktree.
 - **Step 2.** Read the parent plan, task and plan updates, and both
   `## Overrides` sections. A dependency not `done` is a **Drift** hard stop.
 - **Updates are the inbox.** Read them before changing code, the PR or the merge request, and when resuming.
@@ -58,8 +58,7 @@ Follow the `build` skill, hands-off, with these changes replacing its merge step
      that needs a current head answers `merge-turn` within minutes.
      `engine task merge-ready <task> --pr <url> --head <full-sha>
      --method <the repo's merge method> --verdict APPROVED`, then end your
-     turn. Then never edit the PR body after `merge-ready`: it becomes the
-     merge commit body.
+     turn. Then never edit the PR body after `merge-ready`: it becomes the merge commit body.
   3. **Wait by ending your turn**, never in a background job, polling loop or
      `sleep`. On wake, run the supplied `engine updates` command.
   4. The updates on the task:
@@ -74,7 +73,7 @@ Follow the `build` skill, hands-off, with these changes replacing its merge step
        conflicts, extra edits, unsupported gates or a stricter card.
        Record the command, scope, SHA and result with `engine tell`. Review
        changes per `build` step 7, push and pass every required status. Request
-       again for the new head by the deadline. Before work that may overrun
+       again by the deadline (45–180 minutes based on passing gates). Before work that may overrun
        it, run `engine task merge-extend <task> --body "<reason>"`: 45 minutes
        more, twice at most per turn.
        **Or offer the tested head** instead, only if the reason is "behind",

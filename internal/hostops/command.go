@@ -45,12 +45,12 @@ ops, each printing one JSON object:
                                      it is merged
   merge --repo <owner/repo> --pr <n> --head <sha> --method squash|merge|rebase
         [--plan-branch <name> --plan-tip <sha> --check <name>...]
-        [--plan-base <sha> --plan-tree <sha>] [--behind-approval <update>]
+        [--plan-base <sha> --plan-tree <sha>] [--behind-approval <update|rule-json>]
                                      merge a green PR pinned to its reviewed
                                      head, with this host's gh; a plan's final
                                      PR only from its branch at its tip, with
                                      every named check present and green;
-                                     --behind-approval, the operator's approval,
+                                     an operator approval or repository rule
                                      lets a task's head merge behind its base
   ready --repo <owner/repo> [--remote <url>] [--fresh]
                                      whether the repo's sessions can work here:
@@ -236,6 +236,10 @@ func dispatch(op string, args []string, d Deps, in io.Reader) (any, error) {
 		fs.StringVar(&merge.Method, "method", "", "")
 		bindPlanFlags(fs, &merge)
 		fs.Func("behind-approval", "", func(v string) error {
+			if strings.HasPrefix(v, "{") {
+				merge.Behind = &MergeBehind{Rule: &MergeRule{}}
+				return json.Unmarshal([]byte(v), merge.Behind.Rule)
+			}
 			n, err := strconv.Atoi(v)
 			merge.Behind = &MergeBehind{Approval: n}
 			return err

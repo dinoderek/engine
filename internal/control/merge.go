@@ -89,13 +89,13 @@ func (s Service) mergeRequest(tx *Tx, a Actor, r Request) (Response, error) {
 	return Response{Updates: []Update{u}, Queue: []QueueEntry{e}}, nil
 }
 
-// TurnWait is the initial refresh window and the length of each extension.
+// TurnWait is the minimum refresh window and the length of each extension.
 const TurnWait = 45 * time.Minute
 const MaxTurnExtensions = 2
 
 // TurnWindow counts from the original turn, even when extended early.
 func (e QueueEntry) TurnWindow() time.Duration {
-	return TurnWait * time.Duration(1+e.Extensions)
+	return max(TurnWait, time.Duration(e.TurnSeconds)*time.Second) + TurnWait*time.Duration(e.Extensions)
 }
 
 func (s Service) extendMerge(tx *Tx, a Actor, r Request) (Response, error) {
