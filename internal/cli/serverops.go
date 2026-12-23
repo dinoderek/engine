@@ -4,7 +4,6 @@ import (
 	"context"
 	"time"
 
-	"github.com/dinoderek/engine/internal/control"
 	"github.com/dinoderek/engine/internal/controlcmd"
 	"github.com/dinoderek/engine/internal/remote"
 	"github.com/dinoderek/engine/internal/serverops"
@@ -38,14 +37,9 @@ func runServerOps(args []string, env Env) int {
 
 // answers makes one bounded authenticated call to the server.
 func answers(env Env) error {
-	client, err := controlcmd.Connect(controlEnv(env))
-	if err != nil {
-		return err
-	}
 	ctx, cancel := context.WithTimeout(context.Background(), answerTimeout)
 	defer cancel()
-	_, err = client.Call(ctx, control.Request{Op: "list", State: "repo"})
-	return err
+	return serverAnswers(ctx, env)
 }
 
 // runWatch runs `engine watch` until it is interrupted.

@@ -50,14 +50,15 @@ func upgradeDeps(env Env, ctx context.Context) upgrade.Deps {
 	}
 }
 
-// serverAnswers lists the server's tasks, a call every server version
-// answers. The caller supplies the deadline for this attempt.
+// serverAnswers lists the server's repositories, a call every server version
+// answers and whose reply stays small however many tasks the server holds.
+// The caller supplies the deadline for this attempt.
 func serverAnswers(ctx context.Context, env Env) error {
 	client, err := controlcmd.Connect(controlEnv(env))
 	if err != nil {
 		return err
 	}
-	_, err = client.Call(ctx, control.Request{Op: "list", State: "task"})
+	_, err = client.Call(ctx, control.Request{Op: "list", State: "repo"})
 	return err
 }
 

@@ -29,7 +29,8 @@ func fixtureDB(t *testing.T) string {
 var fixtureNow = func() time.Time { return time.Date(2026, 11, 7, 9, 0, 0, 0, time.UTC) }
 
 // fixtureReads are the fixture's read requests and the version 6 server's
-// answers to them, every update's item snapshot slimmed.
+// answers to them, every update's item snapshot slimmed and every list, none
+// of which is of one plan, without its cards.
 func fixtureReads(t *testing.T) []fixtureRead {
 	t.Helper()
 	b, err := os.ReadFile("testdata/records-v6-reads.json")
@@ -49,6 +50,11 @@ func fixtureReads(t *testing.T) []fixtureRead {
 	}
 	for i := range reads {
 		expectFixtureNames(&reads[i].Response)
+		if reads[i].Request.Op == "list" {
+			for j := range reads[i].Response.Items {
+				reads[i].Response.Items[j].Body = ""
+			}
+		}
 	}
 	return reads
 }

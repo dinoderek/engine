@@ -379,6 +379,9 @@ func (s Service) readItems(tx *Tx, a Actor, r Request) (Response, error) {
 	if r.Waiting && r.ID == "" {
 		items = append(items, tx.WaitingPlans()...)
 	}
+	if tx.item(r.ID).Kind != "plan" {
+		items = withoutCards(items)
+	}
 	for _, item := range items {
 		if readable(tx, a, item.ID) {
 			item = withStatus(tx, item)

@@ -26,10 +26,10 @@ server = "engine-server.service"
 `
 
 // upgradeEnv is a Mac that runs the server under its unit, a server whose
-// tasks are tasks, or that refuses every call when tasks is nil, and a gh
+// repositories are repos, or that refuses every call when repos is nil, and a gh
 // that knows main's head. ran lists every command line and program the run
 // started.
-func upgradeEnv(t *testing.T, tasks []control.Item) (Env, *bytes.Buffer, *bytes.Buffer, *[]string) {
+func upgradeEnv(t *testing.T, repos []control.Item) (Env, *bytes.Buffer, *bytes.Buffer, *[]string) {
 	t.Helper()
 	env, out, errOut := setupEnv(t)
 	dir := filepath.Join(env.Home, ".config", "engine")
@@ -40,14 +40,14 @@ func upgradeEnv(t *testing.T, tasks []control.Item) (Env, *bytes.Buffer, *bytes.
 	}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var req control.Request
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Op != "list" || req.State != "task" {
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Op != "list" || req.State != "repo" {
 			t.Errorf("unexpected request %+v, %v", req, err)
 		}
-		if tasks == nil {
+		if repos == nil {
 			http.Error(w, `{"error":"operator credential required"}`, http.StatusForbidden)
 			return
 		}
-		_ = json.NewEncoder(w).Encode(control.Response{Items: tasks})
+		_ = json.NewEncoder(w).Encode(control.Response{Items: repos})
 	}))
 	t.Cleanup(server.Close)
 	token := filepath.Join(t.TempDir(), "token")
@@ -86,7 +86,7 @@ func upgradeEnv(t *testing.T, tasks []control.Item) (Env, *bytes.Buffer, *bytes.
 // a host: only the preflight's reads.
 func TestUpgradeDryRunCommandLine(t *testing.T) {
 	t.Parallel()
-	env, out, errOut, ran := upgradeEnv(t, []control.Item{{ID: "t1", Kind: "task", State: "done"}})
+	env, out, errOut, ran := upgradeEnv(t, []control.Item{{ID: "r1", Kind: "repo"}})
 	if code := Run([]string{"upgrade", "--dry-run"}, env); code != 0 {
 		t.Fatalf("exit %d; out %s; err %s", code, out, errOut)
 	}
