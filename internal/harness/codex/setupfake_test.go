@@ -18,6 +18,11 @@ const (
 	secret          = "ghp_secret_token"
 )
 
+// noThreads is the daemon's reply when no session uses it, after the
+// upgrade and the first reply that come before it.
+const noThreads = "HTTP/1.1 101 Switching Protocols\r\n\r\n\x81\x15{\"id\":1,\"result\":{}}\x81\x2f" +
+	`{"id":2,"result":{"data":[],"nextCursor":null}}`
+
 // box is a host's shell as the Codex steps reach it: it records every
 // command, and the ones that changed something.
 type box struct {
@@ -117,6 +122,13 @@ type codexState struct {
 	instance             string
 	environment          string
 	environmentWriteFail bool
+	// threads is what the daemon replies to loadedThreadsCommand; stopFail
+	// leaves it running after a stop. startParent is what
+	// updaterChildCommand prints for the daemon.
+	threads     string
+	stopFail    bool
+	stops       int
+	startParent string
 	// etime is ps's elapsed time for the daemon, and log what sqlite3 prints
 	// for its newest remote-control record; logFail fails the read.
 	etime   string
@@ -134,7 +146,8 @@ func settledCodex(home string) *codexState {
 		operatorRC: harness.Result{Out: `{"status":"connected"}`}, plugin: callerPlugin, userPlugin: callerPlugin, operatorDaemon: true, daemonUp: true, rcOn: true}
 	c.instance = "123 Mon Nov 2 12:00:00 2026"
 	c.etime, c.log = "01:02:03", `[{"body":"connected to app-server remote control websocket server_name=box"}]`
-	c.environment = c.instance
+	c.environment, c.startParent = c.instance, "own"
+	c.threads = noThreads
 	cfg := withEngineBlock("[marketplaces.engine]\nsource_type = \"git\"\n", engineBlock(home))
 	c.config, c.authLink = &cfg, c.userHome+"/auth.json"
 	return c
@@ -211,6 +224,10 @@ func (c *codexState) answer(b *box, cmd, stdin string, out, errOut io.Writer) (i
 			return fail(1, "Error: unable to open database")
 		}
 		return say("%s", c.log)
+	case cmd == updaterChildCommand("123"):
+		return say("%s\n", c.startParent)
+	case cmd == loadedThreadsCommand("CODEX_HOME="+eh+" "+c.bin+" app-server proxy", loadedTries):
+		return say("%s", c.threads)
 	case cmd == remoteOnCommand(eh):
 		if c.rcOn && c.daemonUp {
 			return say("on\n")
@@ -320,6 +337,15 @@ func (c *codexState) inEngine(b *box, args string, out, errOut io.Writer) (int, 
 			return 1, true
 		}
 		fmt.Fprintln(out, `{"status":"running","backend":"pid"}`)
+		return 0, true
+	case "app-server daemon stop":
+		b.mutate(args)
+		c.stops++
+		if c.stopFail {
+			fmt.Fprint(errOut, "Error: the daemon did not stop")
+			return 1, true
+		}
+		c.daemonUp, c.rcOn = false, false
 		return 0, true
 	}
 	return 0, false

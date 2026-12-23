@@ -61,9 +61,9 @@ Codex runs and is signed in, then builds engine's own Codex home. Engine's
 daemon turns on remote control, which connects to OpenAI for the ChatGPT and
 Codex apps. Sign in yourself: setup prints `codex login`, or on
 another host `ssh -t <address> codex login --device-auth`. After a reboot
-rerun setup to start the daemon. A daemon setup did not start leaves the step open, as it
-may hold a session's environment: finish its sessions, run the printed stop
-command, and rerun setup.
+rerun setup to start the daemon. Setup restarts an idle daemon it did not start (after
+a Codex self-update, say). While use continues or is unreadable, the step
+stays open: finish sessions, run the printed command.
 
 **Claude's one-time prompts.** No one answers them in an engine window: when
 the preflight finds one, run `claude --permission-mode auto --remote-control`

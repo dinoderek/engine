@@ -1,6 +1,7 @@
 package codex
 
 import (
+	"encoding/json"
 	"fmt"
 	"strconv"
 	"strings"
@@ -38,13 +39,125 @@ func (r *setupRun) daemonEnvironmentReady() (bool, error) {
 	return err == nil && res.Code == 0 && strings.TrimSpace(res.Out) == instance, err
 }
 
-func (r *setupRun) recordDaemonEnvironment() (harness.Outcome, error) {
+// updaterChildCommand prints updater when Codex's daemon updater launched
+// process pid, else own. The updater relaunches the daemon as its own child,
+// in its own environment, which may be an older setup's or a session's.
+func updaterChildCommand(pid string) string {
+	return fmt.Sprintf(`ps -ww -eo pid=,ppid=,args= | awk -v d=%s '$1 == d { parent = $2 } / app-server daemon pid-update-loop( |$)/ { updater[$1] = 1 } END { if (parent != "") print (parent in updater) ? "updater" : "own" }'`, hosts.ShellWord(pid))
+}
+
+// wsText is the shell command that prints payload, under 126 bytes, as one
+// WebSocket text frame. A client's frame carries a mask; zeros leave the text
+// as it is.
+func wsText(payload string) string {
+	return fmt.Sprintf(`printf '\201\%o\0\0\0\0%%s' %s`, 128+len(payload), hosts.ShellWord(payload))
+}
+
+// loadedThreadsCommand asks the daemon behind proxy, a `codex app-server
+// proxy` command, for the threads it has loaded, and prints all it replied.
+// The daemon drops frames sent before its upgrade reply, so each send waits
+// for the reply before it, in tries of 0.2 seconds.
+// A proxy whose daemon hangs outlives its input, so it is killed at the end; fd 3
+// carries its input, as a background command's own is /dev/null.
+func loadedThreadsCommand(proxy string, tries int) string {
+	return `o=$(mktemp) || exit 1; trap 'rm -f "$o"' EXIT; ` +
+		`await() { n=0; until grep -aq "$1" "$o"; do [ $n -lt ` + strconv.Itoa(tries) + ` ] || return 1; n=$((n+1)); sleep 0.2; done; }; ` +
+		`{ printf 'GET /rpc HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: ZW5naW5lLXNldHVwLWtleQ==\r\n\r\n'; ` +
+		`await '^HTTP/1.1 101 ' && { ` +
+		wsText(`{"id":1,"method":"initialize","params":{"clientInfo":{"name":"engine","version":"1"}}}`) + "; " +
+		wsText(`{"method":"initialized"}`) + "; " +
+		wsText(loadedRequest) + `; await '` + loadedReply + `.*}'; }; } | { exec 3<&0; ` + proxy + ` <&3 > "$o" & p=$!; await '` + loadedReply + `.*}'; kill $p 2>/dev/null; wait $p 2>/dev/null; }; cat "$o"`
+}
+
+const (
+	loadedTries   = 50
+	loadedRequest = `{"id":2,"method":"thread/loaded/list","params":{}}`
+	loadedReply   = `{"id":2,` // opens the reply to loadedRequest
+)
+
+// loadedThreads counts the threads in what loadedThreadsCommand printed.
+// Known is false when it holds no whole reply.
+func loadedThreads(out string) (n int, known bool) {
+	at := strings.Index(out, loadedReply)
+	if at < 0 {
+		return 0, false
+	}
+	var reply struct {
+		Result struct {
+			Data *[]string `json:"data"`
+		} `json:"result"`
+	}
+	if json.NewDecoder(strings.NewReader(out[at:])).Decode(&reply) != nil || reply.Result.Data == nil {
+		return 0, false
+	}
+	return len(*reply.Result.Data), true
+}
+
+// stopUnrecorded stops a daemon whose environment setup did not record, if it
+// has no thread loaded: every session that uses the daemon, from a window or
+// the apps, has one, and an ended session's stays a while. The outcome is the
+// open item when it was not stopped.
+func (r *setupRun) stopUnrecorded() (item harness.Outcome, stopped bool, err error) {
+	stop := r.inEngine("app-server daemon stop")
+	open := func(why string) (harness.Outcome, bool, error) {
+		return harness.Open("engine's daemon must restart to inherit the host environment, but "+why+"; finish its sessions, then stop it and rerun setup",
+			r.t.OnHost(stop, false)+" && "+r.t.Rerun()), false, nil
+	}
+	res, err := r.profileCommand("daemon threads", "engine", loadedThreadsCommand(r.inEngine("app-server proxy"), loadedTries))
+	if err != nil {
+		return harness.Outcome{}, false, err
+	}
+	n, known := loadedThreads(res.Out)
+	switch {
+	case !known:
+		return open("whether a session uses it cannot be read")
+	case n > 0:
+		return open(fmt.Sprintf("it has sessions loaded (%d; an ended one clears in about a minute)", n))
+	}
+	if res, err = r.profileCommand("daemon stop", "engine", stop); err != nil {
+		return harness.Outcome{}, false, err
+	}
+	// A daemon still up would pass for the one the start below launches.
+	up, _, err := r.daemonState()
+	if err != nil {
+		return harness.Outcome{}, false, err
+	}
+	if up {
+		return open("it still runs after a stop (" + res.Why() + ")")
+	}
+	return harness.Outcome{}, true, nil
+}
+
+// daemonPassed is the outcome for the recorded daemon with remote control on.
+func (r *setupRun) daemonPassed() (harness.Outcome, error) {
+	instance, err := r.daemonInstance()
+	if err != nil {
+		return harness.Outcome{}, err
+	}
+	conn, err := r.remoteConnection(instance)
+	if err != nil {
+		return harness.Outcome{}, err
+	}
+	return harness.Passed("running; remote control on, " + conn), nil
+}
+
+// recordDaemonEnvironment records the daemon setup just started; did says how.
+func (r *setupRun) recordDaemonEnvironment(did string) (harness.Outcome, error) {
 	instance, err := r.daemonInstance()
 	if err != nil {
 		return harness.Outcome{}, err
 	}
 	if instance == "" {
 		return harness.Open("could not identify engine's daemon", r.t.Rerun()), nil
+	}
+	// The updater may have launched one between the stop and the start.
+	pid, _, _ := strings.Cut(instance, " ")
+	parent, err := r.t.Sh(updaterChildCommand(pid), "")
+	if err != nil {
+		return harness.Outcome{}, err
+	}
+	if parent.FirstLine() != "own" {
+		return harness.Open("engine's daemon may be one Codex's updater launched, without the host environment", r.t.Rerun()), nil
 	}
 	path := shellPath(r.engineHome(), "daemon-environment")
 	cmd := daemonReceiptCommand(path, instance)
@@ -59,7 +172,7 @@ func (r *setupRun) recordDaemonEnvironment() (harness.Outcome, error) {
 	if err != nil {
 		return harness.Outcome{}, err
 	}
-	return harness.Changed("started; remote control on, " + conn), nil
+	return harness.Changed(did + "; remote control on, " + conn), nil
 }
 
 // remoteConnection is how the daemon of instance (its PID and start)
