@@ -329,7 +329,9 @@ func (r *setupRun) daemonStart() string {
 }
 
 // codexDaemon makes sure engine's own app-server daemon runs from engine's
-// Codex home with remote control on, and starts it when it does not.
+// Codex home with remote control on, and starts it when it does not. A daemon
+// setup did not record, such as the one Codex's updater leaves after a
+// self-update, is restarted when no session uses it.
 func (r *setupRun) codexDaemon() (harness.Outcome, error) {
 	if r.missing {
 		return r.codexBlocked(), nil
@@ -341,25 +343,20 @@ func (r *setupRun) codexDaemon() (harness.Outcome, error) {
 	if err != nil {
 		return harness.Outcome{}, err
 	}
+	did := "started"
 	if up {
 		ready, err := r.daemonEnvironmentReady()
 		if err != nil {
 			return harness.Outcome{}, err
 		}
-		if !ready {
-			stop := r.t.OnHost(r.inEngine("app-server daemon stop"), false)
-			return harness.Open("engine's daemon must restart to inherit the host environment; finish its sessions, then stop it and rerun setup", stop+" && "+r.t.Rerun()), nil
+		if ready && on {
+			return r.daemonPassed()
 		}
-		if on {
-			instance, err := r.daemonInstance()
-			if err != nil {
-				return harness.Outcome{}, err
+		if !ready {
+			if open, stopped, err := r.stopUnrecorded(); err != nil || !stopped {
+				return open, err
 			}
-			conn, err := r.remoteConnection(instance)
-			if err != nil {
-				return harness.Outcome{}, err
-			}
-			return harness.Passed("running; remote control on, " + conn), nil
+			did = "restarted"
 		}
 	}
 	// A start exits 1 when the connection to the apps is errored, though the
@@ -378,5 +375,5 @@ func (r *setupRun) codexDaemon() (harness.Outcome, error) {
 	case !on:
 		return harness.Open("remote control is off after the start: "+res.LastLine(), r.t.OnHost(start, false)), nil
 	}
-	return r.recordDaemonEnvironment()
+	return r.recordDaemonEnvironment(did)
 }

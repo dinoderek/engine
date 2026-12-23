@@ -7,31 +7,77 @@ import (
 	"testing"
 )
 
-func TestSetupRequiresRefreshForUnrecordedOrReplacedDaemon(t *testing.T) {
+// Codex's updater replaces the daemon with a new process, and a daemon
+// started by hand has no receipt: neither matches what setup recorded.
+func TestSetupRestartsAnIdleDaemonItDidNotRecord(t *testing.T) {
 	t.Parallel()
-	for _, receipt := range []string{"", "987 Mon Nov 2 10:00:00 2026"} {
-		t.Run(receipt, func(t *testing.T) {
+	for name, receipt := range map[string]string{"never recorded": "", "replaced": "987 Mon Nov 2 10:00:00 2026"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			c := settledCodex(boxHome)
 			c.environment = receipt
 			r := newCodexRig(t, c)
-			if mustRun(t, r) {
-				t.Fatal("unrecorded environment accepted")
-			}
-			if c.started != 0 || c.environment != receipt {
-				t.Fatal("live daemon changed")
-			}
-			if !strings.Contains(r.out.String(), "finish its sessions") || !strings.Contains(r.out.String(), "app-server daemon stop") {
+			if !mustRun(t, r) || !strings.Contains(r.out.String(), "11. codex daemon: changed (restarted; remote control on, connected)") {
 				t.Fatal(r.out.String())
 			}
-			// Operator stops the old process; setup starts and records a replacement.
-			c.daemonUp, c.rcOn = false, false
-			if !mustRun(t, r) || c.environment != c.instance || c.started != 1 {
-				t.Fatal(r.out.String())
+			if c.stops != 1 || c.started != 1 || c.environment != c.instance {
+				t.Fatalf("%d stops, %d starts, receipt %q", c.stops, c.started, c.environment)
 			}
-			if !mustRun(t, r) || c.started != 1 {
+			if !mustRun(t, r) || c.stops != 1 || c.started != 1 {
 				t.Fatal("settled daemon restarted")
 			}
 		})
+	}
+}
+
+func TestSetupNeverStopsADaemonThatMayBeInUse(t *testing.T) {
+	t.Parallel()
+	for name, tt := range map[string]struct{ threads, why string }{
+		"a session":    {strings.Replace(noThreads, "[]", `["01a2"]`, 1), "it has sessions loaded (1)"},
+		"no reply":     {"", "whether a session uses it cannot be read"},
+		"a cut reply":  {strings.TrimSuffix(noThreads, `],"nextCursor":null}}`), "cannot be read"},
+		"an error":     {`{"id":2,"error":{"code":-32601}}`, "cannot be read"},
+		"no list":      {`{"id":2,"result":{}}`, "cannot be read"},
+		"another type": {`{"id":2,"result":{"data":"none"}}`, "cannot be read"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			c := settledCodex(boxHome)
+			c.environment, c.threads = "987 Mon Nov 2 10:00:00 2026", tt.threads
+			r := newCodexRig(t, c)
+			if mustRun(t, r) || c.stops != 0 || c.started != 0 || len(r.box.mutations) != 0 {
+				t.Fatalf("%d stops, %d starts, mutations %q\n%s", c.stops, c.started, r.box.mutations, &r.out)
+			}
+			for _, want := range []string{"11. codex daemon: OPEN", tt.why, "finish its sessions", "app-server daemon stop"} {
+				if !strings.Contains(r.out.String(), want) {
+					t.Errorf("no %q in\n%s", want, &r.out)
+				}
+			}
+		})
+	}
+}
+
+func TestSetupDoesNotRecordADaemonThatSurvivesTheStop(t *testing.T) {
+	t.Parallel()
+	c := settledCodex(boxHome)
+	c.environment, c.stopFail = "", true
+	r := newCodexRig(t, c)
+	if mustRun(t, r) || c.started != 0 || c.environment != "" || !strings.Contains(r.out.String(), "still runs after a stop (Error: the daemon did not stop)") {
+		t.Fatalf("%d starts, receipt %q\n%s", c.started, c.environment, &r.out)
+	}
+}
+
+// The updater can launch a daemon between setup's stop and its start, which
+// then starts nothing.
+func TestSetupDoesNotRecordADaemonTheUpdaterLaunched(t *testing.T) {
+	t.Parallel()
+	for _, parent := range []string{"updater", ""} {
+		c := freshCodex(boxHome)
+		c.startParent = parent
+		r := newCodexRig(t, c)
+		if mustRun(t, r) || c.environment != "" || !strings.Contains(r.out.String(), "11. codex daemon: OPEN (engine's daemon may be one Codex's updater launched") {
+			t.Fatalf("parent %q: receipt %q\n%s", parent, c.environment, &r.out)
+		}
 	}
 }
 
