@@ -1,6 +1,6 @@
 # Plan integration
 
-> **Owns:** a plan-delivery task's integration request, its evidence, the plan's integration queue, the coordinator's pass over it and its records, where the plan's tasks start, how a refreshed candidate is revalidated, and what an integrated task satisfies. **Not here:** delivery modes, the gate contract, the acceptance rule, the integration branch and its host ops (`plan-delivery.md`), the merge queue (`coordinator.md`), the final merge and delivery (`plan-finalisation.md`).
+> **Owns:** a plan-delivery task's integration request, its evidence, the plan's integration queue, the coordinator's pass over it and its records, where the plan's tasks start, how a refreshed candidate is revalidated, and what an integrated task satisfies. **Not here:** delivery modes, the gate contract, the acceptance rule, the integration branch and its host ops (`plan-delivery.md`), the merge queue (`merge-queue.md`), the final merge and delivery (`plan-finalisation.md`).
 
 ## Requests
 

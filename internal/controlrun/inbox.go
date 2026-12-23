@@ -12,17 +12,21 @@ import (
 
 // wakeMessages points each idle session at the updates it has not been
 // woken for: one waiting for input, or one only a background job keeps
-// busy. A session busy in a turn, limited, or at a hard stop is left alone.
+// busy. A session busy in a turn, limited, or at a hard stop is left alone,
+// but for one whose operator typed an answer in its pane that cannot count.
 func (c *Coordinator) wakeMessages(tx *control.Tx, v reconcile.View, cfg *hosts.Config) error {
 	if c.Wake == nil {
 		return nil
 	}
 	for _, t := range v.Sessions() {
 		sess := *t.Session
-		if !t.Wakeable() || v.Fleet.Parked[t.Current.ID] {
+		if !t.Listening() || v.Fleet.Parked[t.Current.ID] {
 			continue
 		}
 		at := t.Current
+		if t.AtHardStop() && !paneRefused(tx, t.Item, at) {
+			continue
+		}
 		last := pendingMessage(tx, t.Item, at)
 		if last == 0 {
 			continue
@@ -43,6 +47,13 @@ func (c *Coordinator) wakeMessages(tx *control.Tx, v reconcile.View, cfg *hosts.
 		}
 	}
 	return nil
+}
+
+// paneRefused reports whether the session has not yet been told that text
+// typed in its pane answered nothing.
+func paneRefused(tx *control.Tx, item control.Item, at control.Attempt) bool {
+	u, ok := tx.LatestUpdate(item.ID, control.KindPaneRefused)
+	return ok && u.ID > at.Seen
 }
 
 // pendingMessage is the newest update a session has not been woken for: a
@@ -79,7 +90,7 @@ func pendingRange(tx *control.Tx, item control.Item, at control.Attempt) (first,
 	return first, last
 }
 
-var itemWakeKinds = []string{"say", "reply", "resolved", control.KindPaneAnswer, control.MergeMerged, control.MergeRefused,
+var itemWakeKinds = []string{"say", "reply", "resolved", control.KindPaneAnswer, control.KindPaneRefused, control.KindMergeApproved, control.MergeMerged, control.MergeRefused,
 	control.MergeTurn, control.MergeWithdrawn, control.LockRetired,
 	control.KindIntegrated, control.KindIntegrateTurn, control.KindIntegrateRefused, control.KindIntegrateWithdrawn,
 	control.KindFinalTurn, control.KindFinalReleased}

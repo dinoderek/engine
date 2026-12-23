@@ -57,6 +57,9 @@ type QueueItem struct {
 	// Unbound is a final request whose turn has ended: it never merges.
 	Bind    *hostops.PlanMerge
 	Unbound bool
+	// Approval is the update of the operator's standing approval to merge
+	// this PR at this head while behind its base, or 0.
+	Approval int
 	// Recovers are the causes (QueueCauses) whose give-up recovery handles
 	// now: the entry is held, keeping its place, instead of refused. Empty
 	// in legacy, where every bound refuses as it always has.
@@ -105,7 +108,7 @@ func DecideQueue(v QueueView) []Action {
 			}
 		case control.QueueCheck:
 			if q.due(v.Now) {
-				return []Action{{Kind: Merge, Item: q.Task, Host: q.Host, Entry: q.QueueEntry, Request: q.Request, Bind: q.Bind}}
+				return []Action{{Kind: Merge, Item: q.Task, Host: q.Host, Entry: q.QueueEntry, Request: q.Request, Bind: q.Bind, Approval: q.Approval}}
 			}
 			// A persisted check may still be waiting for its retry.
 			to := q.QueueEntry
@@ -307,11 +310,20 @@ func merged(q QueueItem, r hostops.Merged) Action {
 	if q.Request.Merge != nil {
 		method = " (" + q.Request.Merge.Method + ")"
 	}
-	s := control.QueueStep{Done: true, Kind: control.MergeMerged, Text: fmt.Sprintf("Merged %s%s: %s.", q.PR, method, r.Reason)}
+	s := control.QueueStep{Done: true, Kind: control.MergeMerged, Text: fmt.Sprintf("Merged %s%s: %s.", q.PR, method, r.Reason), Behind: Behind(q.Head, r)}
 	if r.Code == hostops.CodeMergedElsewhere {
 		s.Notice = control.NoticeOf(control.NoticeGeneric, q.PR+" merged outside engine. The task is done; check the merged commit.", r.Reason, "")
 	}
 	return step(q, s)
+}
+
+// Behind is the record of a merge r made of head while it was behind its
+// base, or nil.
+func Behind(head string, r hostops.Merged) *control.MergedBehind {
+	if r.Behind == nil {
+		return nil
+	}
+	return &control.MergedBehind{Head: head, Base: r.Behind.Base, Commits: r.Behind.Commits, Parent: r.Behind.Parent, Approval: r.Behind.Approval}
 }
 
 // refused ends q's entry: the executor fixes the PR and requests again. A

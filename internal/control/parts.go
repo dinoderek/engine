@@ -73,9 +73,13 @@ func (p Parts) partLimits() []struct {
 }
 
 // messageFields checks the fields only a message takes: a question's
-// (questionFields) and its parts (partFields).
+// (questionFields), the merge it offers (mergeHeadField) and its parts
+// (partFields).
 func messageFields(a Actor, r Request) error {
 	if err := questionFields(r); err != nil {
+		return err
+	}
+	if err := mergeHeadField(r); err != nil {
 		return err
 	}
 	return partFields(a, r)

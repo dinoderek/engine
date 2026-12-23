@@ -235,9 +235,13 @@ func (g *fakeGitHub) headOf(p *ghPR) string {
 }
 
 // compare answers the compare API's a...b: behind_by is the commits of a
-// that b lacks, ahead_by those of b that a lacks.
+// that b lacks, ahead_by those of b that a lacks. A task's read asks for a's
+// commit too.
 func (g *fakeGitHub) compare(span, field string) (string, error) {
 	a, b, _ := strings.Cut(span, "...")
+	if field == "{base: .base_commit.sha, behind: .behind_by}" {
+		return `{"base":"` + g.originGit("rev-parse", a) + `","behind":` + g.originGit("rev-list", "--count", b+".."+a) + "}\n", nil
+	}
 	if field == ".behind_by" {
 		a, b = b, a
 	}

@@ -108,7 +108,7 @@ func seedDashboardAudit(t *testing.T, sd *seeder, task control.Item, worker cont
 	req := sd.call(worker, control.Request{Op: "merge-request", ID: task.ID,
 		Merge: &control.MergeRequest{PR: pr, Head: sha('e'), Method: "squash", Verdict: "APPROVED"}}).Updates[0]
 	sd.s.clock.add(time.Minute)
-	if err := sd.s.service.RecordMerged(task.ID, pr, "Merged", req.ID); err != nil {
+	if err := sd.s.service.RecordMerged(task.ID, pr, "Merged", req.ID, nil); err != nil {
 		t.Fatal(err)
 	}
 	due := control.ReviewAudit{Task: task.ID, Request: req.ID}

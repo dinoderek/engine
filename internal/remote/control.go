@@ -57,8 +57,15 @@ func ControlMerge(client Client, r hostops.MergeRequest) (hostops.Merged, error)
 	case SSH:
 		var reply hostops.Merged
 		args := []string{"--repo", r.Repo, "--pr", strconv.Itoa(r.PR), "--head", r.Head, "--method", r.Method}
+		if r.Behind != nil {
+			args = append(args, "--behind-approval", strconv.Itoa(r.Behind.Approval))
+		}
 		if r.Plan == nil {
-			return reply, c.call("merge", args, "", &reply)
+			// Only an approved merge sends the newer flag, which an older
+			// engine refuses.
+			return reply, c.callNewer("merge", args, "", &reply, newer{"merge while behind", func(reason string) bool {
+				return strings.Contains(reason, "flag provided but not defined: -behind-")
+			}})
 		}
 		args = append(args, "--plan-branch", r.Plan.Branch, "--plan-tip", r.Plan.Tip)
 		args = withFlag(withFlag(args, "--plan-base", r.Plan.Base), "--plan-tree", r.Plan.Tree)

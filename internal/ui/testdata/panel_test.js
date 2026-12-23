@@ -346,10 +346,13 @@ const scenarios = {
   },
 
   async "pane input shows with its own labels"() {
-    const fx = { thread: (id) => ({ item: id, messages: [msg(9, "pane-answer", { reply_to: 7, body: "Yes" }), msg(10, "pane-message", { body: "Also this" })], questions: [], next: 10, more: false }) };
+    const fx = { thread: (id) => ({ item: id, messages: [msg(9, "pane-answer", { reply_to: 7, body: "Yes" }), msg(10, "pane-message", { body: "Also this" }),
+      msg(11, "pane-refused", { body: "Not an answer" }), msg(12, "merge-approved", { body: "Approved" })], questions: [], next: 12, more: false }) };
     await page("#/plans/p24?panel=p24&tab=communications", fx, async (t) => {
       assert.ok(t.$("update-9").textContent.includes("Pane answer"));
       assert.ok(t.$("update-10").textContent.includes("Pane message"));
+      assert.ok(t.$("update-11").textContent.includes("Pane answer not accepted"));
+      assert.ok(t.$("update-12").textContent.includes("Merge approved"));
     });
   },
 

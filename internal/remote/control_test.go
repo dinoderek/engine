@@ -1,6 +1,7 @@
 package remote
 
 import (
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -60,6 +61,32 @@ func TestControlMergeRunsTheHostsMergeOp(t *testing.T) {
 	}
 	if _, err := ControlMerge(nil, hostops.MergeRequest{}); err == nil {
 		t.Fatal("a client without merges merged")
+	}
+}
+
+// An approval reaches the host as a flag, which only an approved merge
+// sends; a host that predates it is told to run engine setup.
+func TestAnApprovedMergeSendsItsApproval(t *testing.T) {
+	head := strings.Repeat("a", 40)
+	var command string
+	answer, code := `"outcome":"merged","code":"merged","behind":{"base":"b","commits":2,"parent":"p","approval":17}`, 0
+	ssh := SSH{Name: "mac", Address: "mac", Exec: func(_ io.Reader, out, _ io.Writer, _ string, args ...string) (int, error) {
+		command = strings.Join(args, " ")
+		_, err := io.WriteString(out, `{`+envelope+`,`+answer+`}`)
+		return code, err
+	}}
+	r := hostops.MergeRequest{Repo: "o/r", PR: 42, Head: head, Method: "squash", Behind: &hostops.MergeBehind{Approval: 17}}
+	got, err := ControlMerge(ssh, r)
+	if want := (hostops.LandedBehind{Base: "b", Commits: 2, Parent: "p", Approval: 17}); err != nil || got.Behind == nil || *got.Behind != want {
+		t.Fatalf("reply %+v (%+v), %v", got, got.Behind, err)
+	}
+	if !strings.HasSuffix(command, ShellJoin([]string{"--method", "squash", "--behind-approval", "17"})) {
+		t.Errorf("command %q", command)
+	}
+	answer, code = `"error":"engine host merge: flag provided but not defined: -behind-approval; nothing was changed","refused":true`, 1
+	var outdated *OutdatedError
+	if _, err = ControlMerge(ssh, r); !errors.As(err, &outdated) || !strings.Contains(err.Error(), "run: engine setup --host mac") {
+		t.Errorf("an older host: %v", err)
 	}
 }
 

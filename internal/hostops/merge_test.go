@@ -9,7 +9,12 @@ import (
 	"testing"
 )
 
-const reviewed = "0123456789abcdef0123456789abcdef01234567"
+const (
+	reviewed   = "0123456789abcdef0123456789abcdef01234567"
+	judgedBase = "ba5e000000000000000000000000000000000000"
+	// compareQuery reads a task's base and the commits its head lacks of it.
+	compareQuery = "{base: .base_commit.sha, behind: .behind_by}"
+)
 
 // ghFake answers gh pr view with view, the compare with behind, and records
 // every call.
@@ -34,6 +39,8 @@ func (g *ghFake) run(_ string, _ []string, name string, args ...string) (string,
 	switch {
 	case strings.Contains(line, "pr view"):
 		return g.view, nil
+	case strings.Contains(line, "compare") && strings.HasSuffix(line, "--jq "+compareQuery):
+		return `{"base":"` + judgedBase + `","behind":` + g.behind + "}\n", nil
 	case strings.Contains(line, "compare"):
 		return g.behind + "\n", nil
 	}
@@ -63,7 +70,7 @@ func TestMergeMergesAGreenPinnedPR(t *testing.T) {
 		t.Fatalf("merge %+v, %v", m, err)
 	}
 	want := "gh pr merge 42 -R o/r --squash --match-head-commit " + reviewed + fmt.Sprintf(" --subject  (#%d) --body ", 42)
-	if !slices.Contains(g.calls, want) || !slices.Contains(g.calls, "gh api repos/o/r/compare/main..."+reviewed+" --jq .behind_by") {
+	if !slices.Contains(g.calls, want) || !slices.Contains(g.calls, "gh api repos/o/r/compare/main..."+reviewed+" --jq "+compareQuery) {
 		t.Errorf("calls %v", g.calls)
 	}
 }

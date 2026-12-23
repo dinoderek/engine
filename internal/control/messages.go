@@ -18,6 +18,7 @@ func (s Service) messages(tx *Tx, a Actor, r Request) (Response, error) {
 		return Response{}, err
 	}
 	kind, asker := r.Op, ""
+	var offers *MergeApproval
 	switch r.Op {
 	case "ack", "resolve", "reply":
 		var err error
@@ -26,10 +27,8 @@ func (s Service) messages(tx *Tx, a Actor, r Request) (Response, error) {
 			return Response{}, err
 		}
 	case "ask":
-		r.Recipient = "operator"
-		r.RequiresReply = true
 		var err error
-		if asker, err = pauseForQuestion(tx, a, r.ID, s.now()); err != nil {
+		if asker, offers, err = s.askCommand(tx, a, &r); err != nil {
 			return Response{}, err
 		}
 	case "say":
@@ -50,16 +49,30 @@ func (s Service) messages(tx *Tx, a Actor, r Request) (Response, error) {
 		return Response{}, problem(400, "recipient must be operator or task")
 	}
 	u := tx.AppendUpdate(a, r, kind, r.Body, s.now())
-	if asker != "" {
-		u.Task = asker
+	if asker != "" || offers != nil {
+		u.Task, u.Offers = asker, offers
 		tx.PutUpdate(u)
 	}
 	out := Response{Updates: []Update{u}}
 	if kind == "resolved" {
 		question, _ := tx.Update(r.ReplyTo)
 		out.Updates = append(out.Updates, s.release(tx, a, question)...)
+		out.Updates = append(out.Updates, s.answerOffer(tx, a, question, r.Body)...)
 	}
 	return out, nil
+}
+
+// askCommand addresses r to the operator, holds the asking task, which it
+// returns when the question is another item's, and adds the merge approval
+// the question offers.
+func (s Service) askCommand(tx *Tx, a Actor, r *Request) (string, *MergeApproval, error) {
+	r.Recipient, r.RequiresReply = "operator", true
+	asker, err := pauseForQuestion(tx, a, r.ID, s.now())
+	if err != nil {
+		return "", nil, err
+	}
+	offers, err := offerMerge(tx, r)
+	return asker, offers, err
 }
 
 // messageTarget checks the item a message is about and where it may publish.

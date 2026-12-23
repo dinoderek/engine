@@ -1,6 +1,6 @@
 # Coordinator
 
-> **Owns:** the coordinator's pass: what triggers it, dispatch, recovery, the merge queue and how it reaches hosts. **Not here:** the records, API, credentials and inbox it reads and writes (`control-server.md`, `operator-inbox.md`), host config and session access (`hosts-and-sessions.md`), session signals, stalls, vanishes and limit recovery (`session-signals.md`), the protocol it drives (`execution-protocol.md`).
+> **Owns:** the coordinator's pass: what triggers it, dispatch, recovery and how it reaches hosts. **Not here:** the merge queue and what follows a merge (`merge-queue.md`), the records, API, credentials and inbox it reads and writes (`control-server.md`, `operator-inbox.md`), host config and session access (`hosts-and-sessions.md`), session signals, stalls, vanishes and limit recovery (`session-signals.md`), the protocol it drives (`execution-protocol.md`).
 
 ## Shape
 
@@ -22,22 +22,6 @@ A moved task (`control-server.md`) waits until its old run's `release --moved` s
 
 Operator-only `engine attempt reconcile <id> <evidence>` applies the vanish and early-death rules once a successful host read shows a started attempt's window gone with its run recorded, or a `dispatching` task attempt's with no window of its name and no run record (ending it vanished, its task in `todo`, as recovery may). Otherwise it refuses (`control-server.md`). A spawn still in flight shows neither, and may open an orphan window that blocks the next dispatch until removed.
 
-## Merge queue
-
-Each repo gets one merge call per pass on the task host with its GitHub credential. Coordinated in-review tasks with no open question qualify. Fresh `merge-ready` requests for reviewed, gated commits go in order. Pending checks, unknown mergeability and host failures yield. Retries qualify `CheckEvery` after the last call, across restarts. Earliest eligibility wins, then request order. A held finalisation turn admits only its final request. To change this, load `plan-finalisation.md`.
-
-A behind, conflicting or moved head gets `merge-turn`. Other tasks can merge during refresh. A capacity-delayed clock starts on wake. Before expiry, `engine task merge-extend <task> --body <reason>` adds 45 minutes, twice at most, recording `merge-extended`. After refresh, `merge-ready` rejoins at the back. Closed or branch-blocked PRs get `merge-refused` and an operator notice. Red checks refuse silently. External merges complete the task, notifying the operator.
-
-For delivery audit records and retries, load `review-records.md`.
-
-**Refresh validation.** Before pushing, `engine revalidate <reviewed-sha> <pr-url>` checks for a clean checkout and verifies live PR parents and Git's automatic merge tree. It rechecks tree and HEAD after testing. An uncertain refresh runs the full dev or Make gate. A stricter card wins. For opt-in, load `project-context.md`.
-
-Sophia OS uses its diff gate only for a named contributor off the fleet gate box, with the reviewed commit's three required statuses green. Only documentation Markdown and backend or frontend source paths qualify. Incoming docs use the reviewed head as baseline. PR docs can use the new base with green local gate evidence. Others cover both sides from their common ancestor. The repository decides whether tests consume a document. Engine posts no statuses and still checks every new head.
-
-**After the merge**, the `merged` update gives the session a cleanup turn, ending in `engine task cleaned`. Idle after it, it is released (`--left` stays on its thread, unaddressed); uncleaned, once idle `CleanupWait` after the merge or later cleanup wake, at once if its window is gone, telling the operator. Busy at `CleanupCap`, it is released if cleaned, else noticed. Other done sessions go once idle 10 minutes; releasing a background job notices. Outside legacy, recovery handles stalls and failing releases (`recovery-cleanup.md`).
-
-A head outstaying its bound or failing `gh` repeatedly ends `merge-refused`, telling the operator why, unless recovery handles it (`recovery-classes.md`); so does one whose host is not in `hosts.toml`. Leaving in-review except for `needs-human` withdraws the entry (`merge-withdrawn`); a vanished task resumes in-review, keeping its entry. A lost merge result reads merged.
-
 ## Reaching hosts
 
 `engine host <op> --json` returns one JSON object on stdout and exits 0 on success, 1 on failure. The caller supplies model, effort and kickoff. The host reads only its `hosts.toml` launch line, harness binary, `path` and slots. The coordinator calls in-process locally, else over `ssh`. Its `~/.config/engine/host` must name a `hosts.toml` machine (`hosts-and-sessions.md`).
@@ -47,7 +31,7 @@ A head outstaying its bound or failing `gh` repeatedly ends `merge-refused`, tel
 - `spawn`: Starts a session; the kickoff arrives on stdin (`session-start.md`).
 - `status`: The host's fleet state (`telemetry.md`, `internal/hostops/status.go`).
 - `collect`: Lists the run directory's index and files without uploading.
-- `merge`: Merges a PR pinned to the reviewed head once open, green (no checks is green), mergeable, unblocked by branch rules and not behind its base; per check name the latest start counts. Pending waits; failure refuses.
+- `merge`: Merges a PR pinned to the reviewed head once open, green (no checks is green), mergeable, unblocked by branch rules and not behind its base, or behind with the operator's approval (`merge-queue.md`); per check name the latest start counts. Pending waits; failure refuses.
 - `ready`: Probes a repo's readiness (`readiness.md`).
 - `check-work`, `plan-branch`, `integrate`: For conversion checks and integration branch operations, load `plan-delivery.md`.
 - `typed`: Logs a text's hash before it is typed (`pane-input.md`).

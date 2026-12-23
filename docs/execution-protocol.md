@@ -1,6 +1,6 @@
 # Execution protocol
 
-> **Owns:** the principles, the phases at a glance, task and plan states and who moves them, the inbox, merge conflicts, and why rulings and hard stops are shaped as they are. **Not here:** what an agent does (the `build` and `engine` skills, `plugins/engine/skills/`), what each harness's adapter provides (`harnesses.md`), dispatch and merges (`coordinator.md`), records and the inbox's storage (`control-server.md`, `operator-inbox.md`), where sessions run (`hosts-and-sessions.md`), what a repo must provide (`project-context.md`).
+> **Owns:** the principles, the phases at a glance, task and plan states and who moves them, the inbox, merge conflicts, and why rulings and hard stops are shaped as they are. **Not here:** what an agent does (the `build` and `engine` skills, `plugins/engine/skills/`), what each harness's adapter provides (`harnesses.md`), dispatch (`coordinator.md`), merges (`merge-queue.md`), records and the inbox's storage (`control-server.md`, `operator-inbox.md`), where sessions run (`hosts-and-sessions.md`), what a repo must provide (`project-context.md`).
 
 The `build` and `engine` skills hold agent behaviour; this doc never restates
 their rules.
@@ -66,4 +66,4 @@ tells another when its outcome affects it (`engine tell`).
 
 There is no file ownership: parallelism comes only from dependencies, and an
 executor resolves conflicts by merging the default branch. Each repository has
-one merge queue (`coordinator.md`, "Merge queue").
+one merge queue (`merge-queue.md`).

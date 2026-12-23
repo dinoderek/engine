@@ -22,6 +22,9 @@ type MergeRequest struct {
 	// Plan, for a plan's final PR, binds the merge to the plan's branch,
 	// tip and required checks (PlanMerge); nil is a task's PR.
 	Plan *PlanMerge `json:"plan,omitempty"`
+	// Behind, for a task's PR, lets it merge while behind its base; nil is
+	// today's rule, that only a current head merges.
+	Behind *MergeBehind `json:"behind,omitempty"`
 }
 
 // Merge's outcomes. A refusal hands the PR back to its executor; pending
@@ -55,6 +58,8 @@ type Merged struct {
 	Reason  string `json:"reason"`
 	Head    string `json:"head,omitempty"`
 	Commit  string `json:"commit,omitempty"`
+	// Behind is set when the merge was made while the head was behind.
+	Behind *LandedBehind `json:"behind,omitempty"`
 }
 
 var fullSHA = regexp.MustCompile(`^[0-9a-f]{40}$`)
@@ -99,7 +104,8 @@ func (c prCheck) start() time.Time {
 
 // Merge merges a PR with this host's gh, pinned to the reviewed head, once
 // the PR is open at that head, every check is green, it is mergeable, no
-// branch rule blocks it and the base branch is in the head's history. A PR
+// branch rule blocks it and the base branch is in the head's history, or
+// r.Behind lets it merge without (judgeBehind). A PR
 // already merged at that head is reported merged, so a merge whose result
 // was lost is never retried. A plan's final PR must first pass judgePlan,
 // and is reported merged only once landed verifies it.
@@ -109,6 +115,9 @@ func Merge(d Deps, r MergeRequest) (Merged, error) {
 	}
 	if r.PR < 1 || !fullSHA.MatchString(r.Head) || !slices.Contains([]string{"squash", "merge", "rebase"}, r.Method) {
 		return Merged{}, refuse("merge needs a PR number, the full head commit and squash, merge or rebase")
+	}
+	if err := checkBehind(r); err != nil {
+		return Merged{}, err
 	}
 	fields := "state,headRefOid,baseRefName,mergeable,mergeStateStatus,reviewDecision,statusCheckRollup,title,body"
 	if r.Plan != nil {
@@ -132,16 +141,31 @@ func Merge(d Deps, r MergeRequest) (Merged, error) {
 		}
 	}
 	if verdict, done := judge(p, r.Head); done {
-		if r.Plan != nil && verdict.Code == CodeMerged {
+		switch {
+		case verdict.Code != CodeMerged:
+		case r.Plan != nil:
 			return landed(d, r, p.Base)
+		case r.Behind != nil:
+			return recoverBehind(d, r, verdict)
 		}
 		return verdict, nil
 	}
-	if verdict, err := mergeBase(d, r, p.Base); err != nil || verdict.Code != "" {
+	behind, verdict, err := mergeBase(d, r, p)
+	if err != nil || verdict.Code != "" {
 		return verdict, err
 	}
+	return mergeNow(d, r, p, behind)
+}
+
+// mergeNow merges the judged PR, pinned to its head. behind is set when the
+// head may merge while behind its base.
+func mergeNow(d Deps, r MergeRequest, p prState, behind *LandedBehind) (Merged, error) {
+	pr := strconv.Itoa(r.PR)
 	if _, err := d.Run(d.Home, nil, "gh", "pr", "merge", pr, "-R", r.Repo, "--"+r.Method, "--match-head-commit", r.Head,
 		"--subject", fmt.Sprintf("%s (#%d)", p.Title, r.PR), "--body", p.Body); err != nil {
+		if r.Plan == nil && wantsCurrent(err) {
+			return turnBehind("GitHub requires an up-to-date branch, which no approval sets aside: " + err.Error()), nil
+		}
 		if policy(err) {
 			return Merged{Outcome: MergeRefused, Code: CodeBlocked, Reason: "a branch rule blocks the merge: " + err.Error()}, nil
 		}
@@ -150,14 +174,26 @@ func Merge(d Deps, r MergeRequest) (Merged, error) {
 	if r.Plan != nil {
 		return landed(d, r, p.Base)
 	}
+	if behind != nil {
+		return mergedBehind(d, r, p.Base, *behind), nil
+	}
 	return Merged{Outcome: MergeDone, Code: CodeMerged, Reason: "merged at " + r.Head}, nil
 }
 
-// mergeBase checks ancestry, or the exact default branch commit for a
-// focused acceptance sync whose parents have already been verified.
-func mergeBase(d Deps, r MergeRequest, branch string) (Merged, error) {
+// mergeBase checks a task's head against its base (judgeBehind). A plan's
+// must be current, or on the exact default branch commit for a focused
+// acceptance sync whose parents have already been verified.
+func mergeBase(d Deps, r MergeRequest, p prState) (*LandedBehind, Merged, error) {
+	if r.Plan == nil {
+		return judgeBehind(d, r, p)
+	}
+	verdict, err := planBase(d, r, p.Base)
+	return nil, verdict, err
+}
+
+func planBase(d Deps, r MergeRequest, branch string) (Merged, error) {
 	query := ".behind_by"
-	if r.Plan != nil && r.Plan.Base != "" {
+	if r.Plan.Base != "" {
 		query = ".base_commit.sha"
 	}
 	out, err := d.Run(d.Home, nil, "gh", "api", fmt.Sprintf("repos/%s/compare/%s...%s", r.Repo, branch, r.Head), "--jq", query)

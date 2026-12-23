@@ -219,8 +219,8 @@ func parseCommand(args []string, e Env) (control.Request, error) {
 	if err = fs.Parse(flags); err != nil {
 		return r, err
 	}
-	if r.Op != "ask" && (r.Choices != nil || r.Recommended != nil || r.Class != "") {
-		return r, fmt.Errorf("--choice, --recommend and --class are only for ask")
+	if r.Op != "ask" && (r.Choices != nil || r.Recommended != nil || r.Class != "" || r.MergeHead != "") {
+		return r, fmt.Errorf("--choice, --recommend, --class and --merge-head are only for ask")
 	}
 	if err = cmp.Or(deliveryDone(), integrateDone()); err != nil {
 		return r, err
@@ -231,9 +231,12 @@ func parseCommand(args []string, e Env) (control.Request, error) {
 	if *toOperator {
 		r.Recipient = "operator"
 	}
-	if r.Op == "merge-request" {
+	switch r.Op {
+	case "merge-request":
 		merge.PR, r.Item.PR = r.Item.PR, ""
 		r.Merge = &merge
+	case "merge-approve":
+		r.MergeHead = merge.Head
 	}
 	if err = moveFlags(&r, move); err != nil {
 		return r, err
@@ -274,79 +277,7 @@ func parseCommand(args []string, e Env) (control.Request, error) {
 	return r, nil
 }
 
-// taskOps are the operations only a task has: the CLI's name for each, and
-// the request's.
-var taskOps = map[string]string{"complete-external": "complete-external", "merge-ready": "merge-request", "merge-extend": "merge-extend", "cleaned": "cleaned",
-	"integrate": "integrate-request", "final-turn": "final-turn", "final-extend": "final-extend", "final-release": "final-release"}
-
-// lifecycleOps are the request ops of the operator's approve, cancel, stop, resume,
-// move, delivery and gates, by what they act on.
-var lifecycleOps = map[string]string{"task cancel": "task-cancel", "repo short": "repo-short", "plan preview": "conversion-preview", "plan approve": "approve", "plan cancel": "cancel", "plan stop": "stop", "task stop": "task-stop", "task wait": "task-wait", "task resume": "task-resume", "task move": "task-move",
-	"repo delivery": "delivery", "plan delivery": "delivery", "repo gates": "gates"}
-
-func operation(args []string) (control.Request, []string, error) {
-	r := control.Request{}
-	head, rest := args[0], args[1:]
-	switch head {
-	case "repo", "plan", "task", "attempt":
-		if len(rest) == 0 {
-			return r, nil, fmt.Errorf("%s requires an operation", head)
-		}
-		op := rest[0]
-		rest = rest[1:]
-		if head == "attempt" {
-			if op != "list" && op != "reconcile" {
-				return r, nil, fmt.Errorf("attempt supports list or reconcile")
-			}
-			r.Op = "attempts"
-			if op == "reconcile" {
-				r.Op = "attempt-reconcile"
-			}
-			return r, rest, nil
-		}
-		r.Item.Kind = head
-		switch op {
-		case "add", "create":
-			r.Op = "create"
-		case "show":
-			r.Op = "get"
-		case "list":
-			r.Op = "list"
-			r.State = head
-		case "complete-external", "merge-ready", "merge-extend", "cleaned", "integrate", "final-turn", "final-extend", "final-release":
-			if head != "task" {
-				return r, nil, fmt.Errorf("%s requires a task", op)
-			}
-			r.Op = taskOps[op]
-		case "short", "preview", "approve", "cancel", "stop", "wait", "resume", "move", "delivery", "gates":
-			if r.Op = lifecycleOps[head+" "+op]; r.Op == "" {
-				return r, nil, fmt.Errorf("%s requires %s", op, map[string]string{"preview": "a plan", "approve": "a plan", "cancel": "a plan", "stop": "a plan or a task", "wait": "a task", "resume": "a task", "move": "a task",
-					"delivery": "a repository or a plan", "gates": "a repository"}[op])
-			}
-		case "edit", "state":
-			r.Op = op
-		default:
-			return r, nil, fmt.Errorf("unknown %s operation %s", head, op)
-		}
-	case "host":
-		r.Op, rest = "host-"+rest[0], rest[1:]
-	case "do":
-		r.Op, r.Item.Kind = "do", "task"
-	case "tell":
-		r.Op = "say"
-	case "ps":
-		r.Op = "list"
-		r.State = "task"
-		r.Waiting = true
-	case "run", "updates", "ask", "inbox", "reply", "ack", "resolve", "merge-queue":
-		r.Op = head
-	default:
-		return r, nil, fmt.Errorf("unknown server command %s", head)
-	}
-	return r, rest, nil
-}
-
-// questionFlags reads an ask's choices, recommendation and class. Each
+// questionFlags reads an ask's choices, recommendation, class and merge head. Each
 // --choice is one choice, taken verbatim: commas never split it.
 func questionFlags(fs *flag.FlagSet, r *control.Request) {
 	fs.Func("choice", "", func(v string) error {
@@ -362,6 +293,7 @@ func questionFlags(fs *flag.FlagSet, r *control.Request) {
 		return nil
 	})
 	fs.StringVar(&r.Class, "class", "", "")
+	fs.StringVar(&r.MergeHead, "merge-head", "", "")
 }
 
 // ackAll turns ack --all into the bulk acknowledgement; only it takes
