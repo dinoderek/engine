@@ -14,6 +14,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -129,12 +130,10 @@ func (f *opsFleet) start() {
 	if err != nil {
 		f.t.Fatal(err)
 	}
+	f.store = store
 	// A restart serves again where sessions were told to reach it.
-	ln, err := net.Listen("tcp", cmp.Or(strings.TrimPrefix(f.url, "http://"), "127.0.0.1:0"))
-	if err != nil {
-		f.t.Fatal(err)
-	}
-	f.store, f.url = store, "http://"+ln.Addr().String()
+	ln := f.listen(cmp.Or(strings.TrimPrefix(f.url, "http://"), "127.0.0.1:0"))
+	f.url = "http://" + ln.Addr().String()
 	if f.token == "" {
 		f.token = control.Secret()
 	}
@@ -184,6 +183,24 @@ func (f *opsFleet) start() {
 		}
 	}()
 	f.t.Cleanup(f.stop)
+}
+
+// listen listens on addr. A port the fleet just left can be taken for a
+// moment, by another parallel test or by a child forked while it was open,
+// so it waits for the port against a deadline.
+func (f *opsFleet) listen(addr string) net.Listener {
+	f.t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		ln, err := net.Listen("tcp", addr)
+		if err == nil {
+			return ln
+		}
+		if !errors.Is(err, syscall.EADDRINUSE) || time.Now().After(deadline) {
+			f.t.Fatal(err)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 }
 
 type opsReplyWriter struct {
