@@ -1,6 +1,7 @@
 package control
 
 import (
+	"cmp"
 	"errors"
 	"slices"
 	"strings"
@@ -24,7 +25,7 @@ func (s Service) create(tx *Tx, a Actor, r Request) (Response, error) {
 	if err := validateCreation(tx, a, item); err != nil {
 		return Response{}, err
 	}
-	if err := s.checkAPIKey(item); err != nil {
+	if err := cmp.Or(s.checkAPIKey(item), plannedCard(tx, item)); err != nil {
 		return Response{}, err
 	}
 	if item.Kind == "repo" {

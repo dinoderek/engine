@@ -33,7 +33,10 @@ func TestAPlannedPlanInPlanDeliveryKeepsOneAcceptanceTask(t *testing.T) {
 func TestATaskAddedToAPlannedPlanJoinsItsAcceptanceTask(t *testing.T) {
 	t.Parallel()
 	d := newDelivering(t)
-	add := Request{Op: "create", Item: Item{Kind: "task", Repo: d.repo.ID, Plan: d.plan.ID, Title: "Extra", Body: "x", Depends: []string{d.one.ID}}}
+	add := Request{Op: "create", Item: Item{Kind: "task", Repo: d.repo.ID, Plan: d.plan.ID, Title: "Extra", Body: "## Outcome\nWorks\n## Tests\nProve it", Depends: []string{d.one.ID}}}
+	bare := add
+	bare.Item.Body = "x"
+	reject(t, d.s, op, bare, 400)
 	extra := call(t, d.s, op, add)
 	if acc := d.item(t, d.acc.ID); !slices.Contains(acc.Depends, extra.Item.ID) || acc.Version != d.acc.Version+1 {
 		t.Fatalf("acceptance task = %+v", acc)
@@ -49,9 +52,21 @@ func TestATaskAddedToAPlannedPlanJoinsItsAcceptanceTask(t *testing.T) {
 	o := d.another(t)
 	a := o.accepting(t)
 	call(t, o.s, a, finalTurn(o.acc.ID))
-	add.Item.Plan, add.Item.Depends = o.plan.ID, nil
-	if p := refused(t, o.s, add); p.Status != 409 || !strings.Contains(p.Message, "finalisation turn") {
-		t.Fatalf("a task added while acceptance delivers: %+v", p)
+	add.Item.Plan = o.plan.ID
+	// A new acceptance task would be left behind, as any other would.
+	for _, depends := range [][]string{nil, {o.acc.ID}} {
+		add.Item.Depends = depends
+		if p := refused(t, o.s, add); p.Status != 409 || !strings.Contains(p.Message, "engine task stop "+o.acc.ID) {
+			t.Fatalf("a task after %v added while acceptance delivers: %+v", depends, p)
+		}
+	}
+	if err := o.s.SetAttempt(a.Attempt, "running", ""); err != nil {
+		t.Fatal(err)
+	}
+	call(t, o.s, op, Request{Op: "task-stop", ID: o.acc.ID})
+	added := call(t, o.s, op, add).Item
+	if acc := o.item(t, o.acc.ID); slices.Contains(acc.Depends, added.ID) || !slices.Contains(added.Depends, acc.ID) {
+		t.Fatalf("after the stop: %+v then %+v", acc, added)
 	}
 }
 

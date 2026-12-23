@@ -75,21 +75,23 @@ func AcceptanceTask(tasks []Item) (string, error) {
 // joinAcceptance keeps one acceptance task in a planned plan when item, a
 // task just created, is a second terminal one: the operator's addition
 // becomes a dependency of the acceptance task, whose session is told. It is
-// refused while that task delivers the plan, or its launch is in flight.
+// refused while that task's launch is in flight. Any addition is refused
+// while that task delivers the plan, which would leave the new one behind.
 func (s Service) joinAcceptance(tx *Tx, a Actor, item Item) ([]Update, error) {
 	plan := Root(tx, item)
-	refused := acceptanceGuard(tx, plan)
-	if refused == nil || a.Role != "operator" {
-		return nil, refused
+	if plan.State != "planned" || EffectiveDelivery(plan) != DeliveryPlan {
+		return nil, nil
 	}
 	before := slices.DeleteFunc(tx.ItemsOfPlan(plan.ID), func(t Item) bool { return t.ID == item.ID })
 	id, err := AcceptanceTask(DeliveryTasks(plan, before))
-	if err != nil {
-		return nil, refused
-	}
 	acceptance := tx.item(id)
-	if inDelivery(tx, acceptance) {
-		return nil, problem(409, "%s, the acceptance task, has a merge or integration request or the finalisation turn: add the task once that ends", id)
+	if err == nil && inDelivery(tx, acceptance) {
+		return nil, problem(409, "%s, the acceptance task, has a merge or integration request or the finalisation turn: "+
+			"stop it with engine task stop %s, add the task, then resume it", id, id)
+	}
+	refused := acceptanceGuard(tx, plan)
+	if refused == nil || err != nil || a.Role != "operator" {
+		return nil, refused
 	}
 	if err := launchPinned(tx, acceptance, "the task"); err != nil {
 		return nil, err

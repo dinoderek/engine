@@ -143,8 +143,10 @@ the move to `planned`:
 
 A task added to a planned plan that depends on the acceptance task becomes
 the new one. When the operator adds any other, the server makes the
-acceptance task depend on it and wakes its session. That is a 409 while the
-acceptance task has a merge or integration request or the finalisation turn.
+acceptance task depend on it and wakes its session. Either is a 409 while
+the acceptance task has a merge or integration request or the finalisation
+turn: stop that task, add the new one, then resume it. The new card needs its
+Outcome and Tests.
 
 ## Integration branch
 
