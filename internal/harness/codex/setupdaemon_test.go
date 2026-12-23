@@ -33,7 +33,7 @@ func TestSetupRestartsAnIdleDaemonItDidNotRecord(t *testing.T) {
 func TestSetupNeverStopsADaemonThatMayBeInUse(t *testing.T) {
 	t.Parallel()
 	for name, tt := range map[string]struct{ threads, why string }{
-		"a session":    {strings.Replace(noThreads, "[]", `["01a2"]`, 1), "it has sessions loaded (1)"},
+		"a session":    {strings.Replace(noThreads, "[]", `["01a2"]`, 1), "it has sessions loaded (1; an ended one clears in about a minute)"},
 		"no reply":     {"", "whether a session uses it cannot be read"},
 		"a cut reply":  {strings.TrimSuffix(noThreads, `],"nextCursor":null}}`), "cannot be read"},
 		"an error":     {`{"id":2,"error":{"code":-32601}}`, "cannot be read"},

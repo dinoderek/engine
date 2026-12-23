@@ -112,7 +112,7 @@ func (r *setupRun) stopUnrecorded() (item harness.Outcome, stopped bool, err err
 	case !known:
 		return open("whether a session uses it cannot be read")
 	case n > 0:
-		return open(fmt.Sprintf("it has sessions loaded (%d)", n))
+		return open(fmt.Sprintf("it has sessions loaded (%d; an ended one clears in about a minute)", n))
 	}
 	if res, err = r.profileCommand("daemon stop", "engine", stop); err != nil {
 		return harness.Outcome{}, false, err
