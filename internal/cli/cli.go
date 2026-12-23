@@ -48,9 +48,10 @@ commands:
                             serve the dashboard on 127.0.0.1:7332 and, unless
                             --local, the same port of this machine's Tailscale
                             addresses; --host admits a proxy's name
-  revalidate <reviewed-sha> <pr-url>|<plan-tip>
-                            run the local gate after refreshing a PR, or a plan
-                            task's candidate onto its plan's new tip
+  revalidate [--scope focused|full ...] <reviewed-sha> <pr-url>|<plan-tip>
+                            run the local gate after refreshing a PR, at the
+                            scope its merge turn names, or a plan task's
+                            candidate onto its plan's new tip
   gate record               record this worktree's last gate run with the server
                             and print its reference, verdict and drift; exits 0
   gate check                check this repo's engine.toml and read the reports
@@ -167,8 +168,8 @@ func Run(args []string, env Env) int {
 	switch args[0] {
 	case "revalidate":
 		return revalidate.Main(args[1:], revalidate.Env{Local: env.Local, Out: env.Out, Err: env.Err,
-			Stream: func(name string, args ...string) (int, error) {
-				return env.Stream(nil, Streams{In: env.In, Out: env.Out, Err: env.Err}, name, args...)
+			Stream: func(out, errs io.Writer, name string, args ...string) (int, error) {
+				return env.Stream(nil, Streams{In: env.In, Out: out, Err: errs}, name, args...)
 			}})
 	case "gate":
 		return gatecmd.Main(args[1:], gatecmd.Env{Dir: workDir(env), Out: env.Out, Err: env.Err, Connect: func() (control.Client, error) {

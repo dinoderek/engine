@@ -32,7 +32,9 @@ require the full command. For a sync whose only change is Git's clean
 merge of the default branch, the acceptance task can run the registered
 focused command with the prior plan tip as its comparison base. Use the
 full command if the selector cannot cover the full refresh diff, a stricter
-repo or task rule applies, or the contract sets `full_refresh`.
+repo or task rule applies, or the contract sets `full_refresh`. A
+`merge-turn` that names a scope decides this, with the base to merge and the
+`engine revalidate` command that runs it (`merge-behind.md`).
 
 For focused evidence, submit `--form sync --scope focused --refresh-base
 <default-branch-parent>` and cite the registered command verbatim in

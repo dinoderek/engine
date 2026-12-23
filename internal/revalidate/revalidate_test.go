@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"strings"
 	"testing"
 )
@@ -97,7 +98,7 @@ func TestRefreshCLI(t *testing.T) {
 	g := gateFixture{"src/a", "src/b", map[string]string{"git cat-file -e HEAD:dev": "", "git show " + liveBase + ":AGENTS.md": "Engine refresh: ./dev test for"}}
 	var out bytes.Buffer
 	code := 0
-	e := Env{Out: &out, Err: &out, Local: g.run, Stream: func(name string, args ...string) (int, error) {
+	e := Env{Out: &out, Err: &out, Local: g.run, Stream: func(_, _ io.Writer, name string, args ...string) (int, error) {
 		if name != "./dev" || strings.Join(args, " ") != "test for src/a src/b" {
 			t.Fatalf("gate %s %v", name, args)
 		}

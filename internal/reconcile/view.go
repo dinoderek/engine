@@ -229,6 +229,8 @@ type Action struct {
 	// Commit is the merge commit a Deliver landed.
 	Head   string
 	Commit string
+	// Landed is a Deliver's reply, which says how it merged while behind.
+	Landed hostops.Merged
 	// Bind is a Merge's binding of a plan's final PR.
 	Bind *hostops.PlanMerge
 	// Approval is a Merge's standing approval of its head while behind.

@@ -95,26 +95,6 @@ func TestAnApprovalTheQueueWouldNotUseIsRefused(t *testing.T) {
 	reject(t, s, op, approval(started.ID), 409)
 }
 
-func TestPlanDeliveryNeitherOffersNorTakesAnApproval(t *testing.T) {
-	t.Parallel()
-	s := service(t)
-	task, worker, _ := reviewed(t, s)
-	n := call(t, s, op, approval(task.ID)).Updates[0].ID
-	if standing(t, s, task.ID) != n {
-		t.Fatal("the approval does not stand in task delivery")
-	}
-	edit(t, s.Store, func(tx *Tx) {
-		plan := tx.item(tx.item(task.ID).Plan)
-		plan.Delivery = DeliveryPlan
-		tx.PutItem(plan)
-	})
-	reject(t, s, worker, offering(task.ID), 409)
-	reject(t, s, op, approval(task.ID), 409)
-	if standing(t, s, task.ID) != 0 {
-		t.Error("an approval stands on a task in plan delivery")
-	}
-}
-
 func TestTheServerWordsTheOffer(t *testing.T) {
 	t.Parallel()
 	s := service(t)

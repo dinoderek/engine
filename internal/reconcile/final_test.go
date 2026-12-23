@@ -69,7 +69,7 @@ func TestTheHoldersFinalRequestAloneMergesWhileItHoldsTheTurn(t *testing.T) {
 		{"an unbound head returns to the queue", []QueueItem{func() QueueItem { q := unbound; q.Phase = check; return q }(), queued(2, 2, waitingQ)}, "", []string{"queue t9 queued"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			got := showFinals(DecideQueue(QueueView{Now: t0, Entries: c.entries, Final: c.holder}))
+			got := showFinals(DecideQueue(QueueView{Now: t0, Entries: c.entries, Final: map[string]string{"devbox": c.holder}}))
 			if want := strings.Join(c.want, "\n"); got != want {
 				t.Errorf("got\n%s\nwant\n%s", got, want)
 			}

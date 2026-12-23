@@ -64,7 +64,7 @@ func TestAcceptanceRefreshCarriesGateEvidenceAcrossRepeatedSyncs(t *testing.T) {
 			t.Fatalf("counted %d focused runs, want two task gates and two refreshes", got)
 		}
 	})
-	if err := d.s.RecordDelivered(d.acc.ID, u.ID, sha('e'), sha('7')); err != nil {
+	if err := d.s.RecordDelivered(d.acc.ID, u.ID, sha('e'), sha('7'), nil); err != nil {
 		t.Fatal(err)
 	}
 	if got := d.item(t, d.plan.ID).Delivered.FullGates; got != 1 {

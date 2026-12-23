@@ -27,7 +27,7 @@ func TestAHeldFinalisationTurnHoldsTheRepositorysMerges(t *testing.T) {
 		return nil
 	})
 	v, err := c.queueView(item.Repo)
-	if err != nil || v.Final != "t900" {
+	if err != nil || v.Final["devbox"] != "t900" {
 		t.Fatalf("the queue view's holder %q: %v", v.Final, err)
 	}
 	pass(t, c)

@@ -34,9 +34,8 @@ type QueueView struct {
 	Now        time.Time
 	// Entries are in queue order.
 	Entries []QueueItem
-	// Final is the task holding the repository's finalisation turn, or
-	// empty: while one does, no entry merges.
-	Final string
+	// Final maps each reserved host to its holder.
+	Final map[string]string
 }
 
 // QueueItem is one entry with the records it is decided on.
@@ -62,6 +61,10 @@ type QueueItem struct {
 	// this PR at this head while behind its base, or 0.
 	Approval      int
 	RefreshWindow time.Duration
+	// Gates is the contract whose commands a refresh runs, the plan's in
+	// plan delivery, while the repository is relaxed under a map that says
+	// what a refresh must test; else nil.
+	Gates *control.GateContract
 	// Recovers are the causes (QueueCauses) whose give-up recovery handles
 	// now: the entry is held, keeping its place, instead of refused. Empty
 	// in legacy, where every bound refuses as it always has.
@@ -84,12 +87,14 @@ type Probe struct {
 	// Missing is true when the task's host is not in the host config: no
 	// call was made.
 	Missing bool
+	// Refused is true when Err is a refusal: the host changed nothing.
+	Refused bool
 }
 
 // DecideQueue reserves one host call at a time. Refresh deadlines and retry
 // timers belong to individual entries and never reserve the repository. A
-// held finalisation turn reserves it for the holder's final request: any
-// other head returns to the queue, and nothing else becomes head, until the
+// held finalisation turn reserves its host for the holder's final request: any
+// other head there returns to the queue, and nothing else becomes head, until the
 // turn ends. A final request's refresh has no deadline of its own: its
 // turn's bounds it.
 func DecideQueue(v QueueView) []Action {
@@ -146,13 +151,13 @@ func (v QueueView) refreshOverdue(q QueueItem) []Action {
 // mayHead reports whether waiting q may become the head now: it is due, and
 // no turn is held but its own.
 func (v QueueView) mayHead(q QueueItem) bool {
-	return q.due(v.Now) && (v.Final == "" || q.Task == v.Final)
+	return q.due(v.Now) && (v.Final[q.Host] == "" || q.Task == v.Final[q.Host])
 }
 
 // held reports whether a held finalisation turn keeps q from being the head:
 // q is not the holder's.
 func (v QueueView) held(q QueueItem) bool {
-	return v.Final != "" && q.Phase == control.QueueCheck && q.Task != v.Final
+	return v.Final[q.Host] != "" && q.Phase == control.QueueCheck && q.Task != v.Final[q.Host]
 }
 
 // readyAt orders retries alongside new arrivals so neither can starve.
@@ -298,13 +303,15 @@ func answerHead(now time.Time, q QueueItem, to control.QueueEntry, r hostops.Mer
 		return healthy()
 	case hostops.CodeBehind, hostops.CodeConflict, hostops.CodeHeadMoved:
 		to.Phase, to.TurnAt, to.WaitSince, to.Reason = control.QueueRefresh, now, time.Time{}, r.Reason
+		f := q.refresh(r)
+		text := ""
 		if q.Bind != nil {
-			return []Action{step(q, control.QueueStep{To: &to, Kind: control.MergeTurn, Text: finalTurnText(q, r)})}
+			text = finalTurnText(q, r, f)
+		} else {
+			to.TurnSeconds = int(q.RefreshWindow.Seconds())
+			text = taskTurnText(now, q, to, r, f)
 		}
-		to.TurnSeconds = int(q.RefreshWindow.Seconds())
-		return []Action{step(q, control.QueueStep{To: &to, Kind: control.MergeTurn, Text: fmt.Sprintf(
-			"Other PRs may merge while you refresh: %s. Merge the default branch in. Before pushing, run engine revalidate %s %s or the full repository gate, then complete review and CI. Run engine task merge-ready for the new head within %s (by %s unless delayed for capacity; check the queue for the current deadline). If needed before expiry, run engine task merge-extend %s --body <reason> up to %d times for %s each.",
-			r.Reason, q.Head, q.PR, to.TurnWindow(), now.Add(to.TurnWindow()).UTC().Format(time.RFC3339), q.Task, control.MaxTurnExtensions, TurnWait)})}
+		return []Action{step(q, control.QueueStep{To: &to, Kind: control.MergeTurn, Text: text, Refresh: f})}
 	}
 	return []Action{refused(q, r)}
 }
@@ -316,7 +323,7 @@ func merged(q QueueItem, r hostops.Merged) Action {
 		return Action{Kind: MergedOutside, Item: q.Task, Entry: q.QueueEntry, Request: q.Request, Text: r.Reason}
 	}
 	if q.Bind != nil {
-		return Action{Kind: Deliver, Item: q.Task, Entry: q.QueueEntry, Request: q.Request, Head: r.Head, Commit: r.Commit, Text: r.Reason}
+		return Action{Kind: Deliver, Item: q.Task, Entry: q.QueueEntry, Request: q.Request, Head: r.Head, Commit: r.Commit, Landed: r, Text: r.Reason}
 	}
 	method := ""
 	if q.Request.Merge != nil {

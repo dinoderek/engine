@@ -86,7 +86,7 @@ func TestDecideQueue(t *testing.T) {
 	}
 }
 
-// A held finalisation turn holds the whole queue: its head returns to the
+// A held finalisation turn holds its host: another head there returns to the
 // queue, nothing becomes head and nothing merges, while an overdue refresh
 // still ends.
 func TestAHeldFinalisationTurnHoldsTheQueue(t *testing.T) {
@@ -101,7 +101,7 @@ func TestAHeldFinalisationTurnHoldsTheQueue(t *testing.T) {
 		{"an overdue refresh still ends", []QueueItem{turned(queued(2, 2, check), TurnWait)}, []string{"queue t2 end merge-refused notice"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			got := shows(DecideQueue(QueueView{Now: t0, Entries: c.entries, Final: "t9"}))
+			got := shows(DecideQueue(QueueView{Now: t0, Entries: c.entries, Final: map[string]string{"devbox": "t9"}}))
 			if want := strings.Join(c.want, "\n"); got != want {
 				t.Errorf("got\n%s\nwant\n%s", got, want)
 			}

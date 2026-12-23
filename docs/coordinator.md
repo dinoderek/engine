@@ -5,7 +5,7 @@
 ## Shape
 
 - **Stateless.** Passes derive from server records and host tmux sessions, observations, run directories and readiness.
-- **At start and every 30 seconds**, start waiting plans, then read each host's `status` (`internal/reconcile`). Queues run first. For integration, load `plan-integration.md`. Stopping coordination leaves sessions running.
+- **At start and every 30 seconds**, start waiting plans, then read each host's `status` (`internal/reconcile`). Sweep turns per host before queues. Make one merge call per repository per pass. For integration, load `plan-integration.md`. Stopping coordination leaves sessions running.
 - For the plans' recovery actions, load `recovery-policy.md`.
 
 For placement, load `hosts-and-sessions.md`; for liveness, stalls and limits, `session-signals.md`.
@@ -31,7 +31,7 @@ Operator-only `engine attempt reconcile <id> <evidence>` applies the vanish and 
 - `spawn`: Starts a session; the kickoff arrives on stdin (`session-start.md`).
 - `status`: The host's fleet state (`telemetry.md`, `internal/hostops/status.go`).
 - `collect`: Lists the run directory's index and files without uploading.
-- `merge`: Merges a PR pinned to the reviewed head once open, green (no checks is green), mergeable, unblocked by branch rules and not behind its base, or behind with operator approval or a passing repository rule (`merge-queue.md`); per check name the latest start counts. Pending waits; failure refuses.
+- `merge`: Merges a PR pinned to the reviewed head once open, green (no checks is green), mergeable, unblocked by branch rules and not behind its base, or behind with operator approval or a passing repository rule (`merge-behind.md`); per check name the latest start counts. Pending waits; failure refuses.
 - `ready`: Probes a repo's readiness (`readiness.md`).
 - `check-work`, `plan-branch`, `integrate`: For conversion checks and integration branch operations, load `plan-delivery.md`.
 - `typed`: Logs a text's hash before it is typed (`pane-input.md`).

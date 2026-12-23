@@ -44,6 +44,7 @@ const (
 
 // DeliveryProgress is a plan in plan delivery's derived facts.
 type DeliveryProgress struct {
+	Turn string `json:"turn,omitempty"`
 	// Branch, Base and Tip are its integration branch's.
 	Branch string `json:"branch"`
 	Base   string `json:"base,omitempty"`
@@ -135,6 +136,11 @@ func planProgress(tx *Tx, plan Item, tasks []Item) DeliveryProgress {
 	}
 	if plan.Delivered == nil && plan.State == "planned" {
 		out.Waiting = planWaits(tx, plan, tasks)
+		for _, f := range tx.FinalByHost(tx.item(plan.Repo)) {
+			if f.Holder != nil && (f.Holder.Plan == plan.ID || slices.ContainsFunc(f.Waiting, func(w FinalTurn) bool { return w.Plan == plan.ID })) {
+				out.Turn = f.turnSummary()
+			}
+		}
 	}
 	return out
 }
@@ -169,7 +175,7 @@ func planWaits(tx *Tx, plan Item, tasks []Item) []DeliveryWait {
 // repository's finalisation: for another plan's turn, for acceptance
 // validation, or for its final request's merge or refresh.
 func finalWaits(tx *Tx, plan Item, acc string) []DeliveryWait {
-	f := Final(tx.item(plan.Repo))
+	f := tx.turnOf(tx.item(plan.Repo), acc)
 	if f.Holder == nil {
 		return nil
 	}

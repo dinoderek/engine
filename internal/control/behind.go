@@ -3,6 +3,7 @@ package control
 import (
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"time"
 )
@@ -10,10 +11,21 @@ import (
 // BehindRule is the operator's map. The repository version at which it
 // was set identifies the immutable update that contains the map.
 type BehindRule struct {
-	Paths   map[string][]string `json:"paths" toml:"paths"`
-	Leaf    []string            `json:"leaf,omitempty" toml:"leaf"`
-	Version int                 `json:"version,omitempty" toml:"-"`
+	Paths map[string][]string `json:"paths" toml:"paths"`
+	Leaf  []string            `json:"leaf,omitempty" toml:"leaf"`
+	// Shareable areas may change on both sides, even in one file. Exclusive
+	// ones need the full command when both sides touch them, and Full ones
+	// when either does. A map that uses any of the three names Full, and
+	// then also says when affected tests are enough for a refresh.
+	Shareable []string `json:"shareable,omitempty" toml:"shareable"`
+	Exclusive []string `json:"exclusive,omitempty" toml:"exclusive"`
+	Full      []string `json:"full,omitempty" toml:"full"`
+	Version   int      `json:"version,omitempty" toml:"-"`
 }
+
+// Scopes reports whether the map names its always-full areas: only then does
+// it say what a refresh must test, and cover a plan's final PR.
+func (rule *BehindRule) Scopes() bool { return rule != nil && len(rule.Full) > 0 }
 
 func (rule *BehindRule) validate() error {
 	if rule == nil || len(rule.Paths) == 0 || rule.Version != 0 {
@@ -31,10 +43,20 @@ func (rule *BehindRule) validate() error {
 			known[a] = true
 		}
 	}
-	for _, a := range rule.Leaf {
-		if !known[a] {
-			return problem(400, "unknown leaf area %q", a)
+	for kind, areas := range map[string][]string{"leaf": rule.Leaf, "shareable": rule.Shareable, "exclusive": rule.Exclusive, "full": rule.Full} {
+		for _, a := range areas {
+			if !known[a] {
+				return problem(400, "unknown %s area %q", kind, a)
+			}
 		}
+	}
+	for _, a := range slices.Concat(rule.Exclusive, rule.Full) {
+		if slices.Contains(rule.Leaf, a) || slices.Contains(rule.Shareable, a) {
+			return problem(400, "area %q cannot be both leaf or shareable and exclusive or full", a)
+		}
+	}
+	if len(rule.Full) == 0 && len(rule.Shareable)+len(rule.Exclusive) > 0 {
+		return problem(400, "a map with shareable or exclusive areas also names its full ones: the dependencies and build configuration")
 	}
 	return nil
 }

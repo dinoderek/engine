@@ -17,7 +17,7 @@ func osRefresh(run session.Runner, d refreshDiff, full refreshGate) refreshGate 
 			return full
 		}
 	}
-	if !d.main || !osEligible(run, d) || !gateGreen(run, d.old, "ci/tier1", "policy/guards", "local-gate/make-test") {
+	if !osNarrows(run, d) {
 		return full
 	}
 	base := d.ancestor
@@ -34,6 +34,15 @@ func osRefresh(run session.Runner, d refreshDiff, full refreshGate) refreshGate 
 		why = "base green; validate PR documentation on the merged tree"
 	}
 	return refreshGate{command: []string{"make", "gate-diff", "PLAN=", "POST=", "SOPHIA_GATE_BASE=" + base}, why: why}
+}
+
+const osPullPrefix = "https://github.com/sophiakyc/OS/pull/"
+
+// osNarrows reports whether the OS repository lets this session narrow a
+// gate at all, whatever the paths: into main, by a named contributor off the
+// gate box, from a head whose own gates are green.
+func osNarrows(run session.Runner, d refreshDiff) bool {
+	return d.main && osEligible(run, d) && gateGreen(run, d.old, "ci/tier1", "policy/guards", "local-gate/make-test")
 }
 
 var ordinaryPath = regexp.MustCompile(`^[A-Za-z0-9_./-]+$`)

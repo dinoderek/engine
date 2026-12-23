@@ -7,12 +7,55 @@ import (
 	"strings"
 )
 
-// MergeRule travels with the repository's current required checks.
+// MergeRule travels with the repository's current required checks. Only a
+// map that names its Full areas says how much a refresh must test (scopes);
+// without them the rule only allows a merge or not.
 type MergeRule struct {
-	Version int                 `json:"version"`
-	Paths   map[string][]string `json:"paths"`
-	Leaf    []string            `json:"leaf,omitempty"`
-	Checks  []string            `json:"checks"`
+	Version   int                 `json:"version"`
+	Paths     map[string][]string `json:"paths"`
+	Leaf      []string            `json:"leaf,omitempty"`
+	Shareable []string            `json:"shareable,omitempty"`
+	Exclusive []string            `json:"exclusive,omitempty"`
+	Full      []string            `json:"full,omitempty"`
+	Checks    []string            `json:"checks"`
+}
+
+// Refresh's scopes: the affected tests, by the registered focused command,
+// or the full command.
+const (
+	RefreshFocused = "focused"
+	RefreshFull    = "full"
+)
+
+// Refresh is how much a head must test once it takes in Base, the base
+// commit it was judged against.
+type Refresh struct {
+	Scope string `json:"scope"`
+	Base  string `json:"base"`
+}
+
+// need is why a head behind its base must refresh, and the scope of its
+// tests. The zero need merges as it is.
+type need struct{ scope, why string }
+
+func needFull(format string, args ...any) need {
+	return need{RefreshFull, fmt.Sprintf(format, args...)}
+}
+
+func needFocused(format string, args ...any) need {
+	return need{RefreshFocused, fmt.Sprintf(format, args...)}
+}
+
+// scopes reports whether the map says how much a refresh must test.
+func (rule *MergeRule) scopes() bool { return rule != nil && len(rule.Full) > 0 }
+
+// refresh is the reply's refresh for scope onto base, nil when the map does
+// not say.
+func (rule *MergeRule) refresh(scope, base string) *Refresh {
+	if !rule.scopes() {
+		return nil
+	}
+	return &Refresh{Scope: scope, Base: base}
 }
 
 type changedFile struct {
@@ -23,21 +66,24 @@ type changedFile struct {
 
 const ruleQuery = "{base: .base_commit.sha, behind: .behind_by, files: [.files[] | {filename, previous_filename, status}]}"
 
-func ruleFailure(d Deps, r MergeRequest, p prState, b LandedBehind, files []changedFile) string {
+// ruleNeed judges a head b says is behind by the operator's map: files are
+// its own changes, and the incoming ones are read from the same base commit.
+// Whatever cannot be read or judged needs the full command.
+func ruleNeed(d Deps, r MergeRequest, p prState, b LandedBehind, files []changedFile) need {
 	rule := r.Behind.Rule
-	if p.MergeState != "CLEAN" && p.MergeState != "HAS_HOOKS" && p.MergeState != "UNSTABLE" {
-		return "GitHub merge state is uncertain"
+	if !slices.Contains([]string{"CLEAN", "HAS_HOOKS", "UNSTABLE", "BEHIND"}, p.MergeState) {
+		return needFull("GitHub merge state is uncertain")
 	}
 	if b.Commits > 10 {
-		return "the limit is 10 commits"
+		return needFull("the limit is 10 commits")
 	}
 	if failed, done := namedChecks(p, rule.Checks); done {
-		return failed.Reason
+		return needFull("%s", failed.Reason)
 	}
 	out, err := d.Run(d.Home, nil, "gh", "api", fmt.Sprintf("repos/%s/compare/%s...%s", r.Repo, r.Head, b.Base), "--jq", ruleQuery)
 	var incoming comparison
 	if err != nil || json.Unmarshal([]byte(out), &incoming) != nil || incoming.Base != r.Head || incoming.Behind == nil || *incoming.Behind < 0 {
-		return "cannot read incoming changes"
+		return needFull("cannot read incoming changes")
 	}
 	return rule.overlap(files, incoming.Files)
 }
@@ -54,30 +100,48 @@ type changes struct {
 	leavesOnly bool
 }
 
-func (rule *MergeRule) overlap(pr, incoming []changedFile) string {
+// overlap judges the two sides' changes. The rows that need the full
+// command come first, so a related change never hides one.
+func (rule *MergeRule) overlap(pr, incoming []changedFile) need {
 	left, why := rule.classify(pr)
 	if why != "" {
-		return "PR " + why
+		return needFull("PR %s", why)
 	}
 	right, why := rule.classify(incoming)
 	if why != "" {
-		return "incoming " + why
+		return needFull("incoming %s", why)
+	}
+	for _, a := range slices.Concat(left.areas, right.areas) {
+		if slices.Contains(rule.Full, a) {
+			return needFull("always-full area %.160q", a)
+		}
+	}
+	for _, a := range left.areas {
+		if slices.Contains(rule.Exclusive, a) && slices.Contains(right.areas, a) {
+			return needFull("both sides touch exclusive area %.160q", a)
+		}
 	}
 	for _, f := range incoming {
 		for _, name := range []string{f.Name, f.Old} {
-			if left.files[name] {
-				return fmt.Sprintf("shared file %.160q", name)
+			if left.files[name] && !rule.shareable(name) {
+				return needFocused("shared file %.160q", name)
 			}
 		}
 	}
 	if !left.leavesOnly && !right.leavesOnly {
 		for _, a := range left.areas {
-			if slices.Contains(right.areas, a) {
-				return fmt.Sprintf("shared area %.160q", a)
+			if slices.Contains(right.areas, a) && !slices.Contains(rule.Shareable, a) {
+				return needFocused("shared area %.160q", a)
 			}
 		}
 	}
-	return ""
+	return need{}
+}
+
+// shareable reports whether both sides may change path: every area it is in
+// is shareable.
+func (rule *MergeRule) shareable(path string) bool {
+	return !slices.ContainsFunc(rule.areas(path), func(a string) bool { return !slices.Contains(rule.Shareable, a) })
 }
 
 func (rule *MergeRule) classify(files []changedFile) (changes, string) {

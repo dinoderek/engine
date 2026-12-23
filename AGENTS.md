@@ -52,7 +52,7 @@
 | how agents plan, build or review | `plugins/engine/skills/build/SKILL.md`, `plugins/engine/skills/engine/SKILL.md` and their references |
 | phases, roles, states or protocol principles | `docs/execution-protocol.md` |
 | dispatch, recovery or host ops | `docs/coordinator.md` |
-| merges or the merge queue | `docs/merge-queue.md` |
+| merges or the merge queue | `docs/merge-queue.md`; behind: `docs/merge-behind.md` |
 | the `[recovery]` policy or loop, its classes, incidents or budgets, or `engine recovery status` | `docs/recovery-policy.md`; a class: `docs/recovery-classes.md` (cleanup: `docs/recovery-cleanup.md`; death: `docs/recovery-deaths.md`); decision points, legacy: `docs/recovery-inventory.md`; a diagnosis: `docs/recovery-diagnosis.md` |
 | `./dev test`'s gate records, drift flags or CPU budget | `docs/gate-timings.md` |
 | lane or package selection (`./dev test for --diff`), incremental coverage, the `unit` lane's base or `DEV_UNIT_BASE` | `docs/change-gates.md` |
@@ -75,7 +75,7 @@
 | an operator message's parts, limits or rendering | `docs/operator-messages.md` |
 | a harness adapter or what the core asks of one | `docs/harnesses.md` |
 | the prompt hook, typed-text log or how pane answers reach the server | `docs/pane-input.md` |
-| a harness launch line, tier or their rules | `docs/launch-lines.md` |
+| a harness launch line or tier | `docs/launch-lines.md` |
 | how engine drives tmux: windows, scopes, typing, working directory | `docs/tmux.md` |
 | a host's PATH prefix, the readiness probe or its notes | `docs/readiness.md` |
 | what is recorded about sessions, and where | `docs/telemetry.md` |

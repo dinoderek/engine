@@ -188,6 +188,18 @@ type QueueStep struct {
 	Done bool
 	// Behind is how a merge landed when its head was behind its base.
 	Behind *MergedBehind
+	// Refresh is what a merge turn's refresh must test, when the
+	// operator's map says.
+	Refresh *MergeRefresh
+}
+
+// MergeRefresh is what the refresh a merge turn asks for must test: Scope
+// is ScopeFocused, the affected tests, or ScopeFull, and Reason says why.
+// Base is the base commit a focused refresh takes in: the one judged.
+type MergeRefresh struct {
+	Scope  string `json:"scope"`
+	Reason string `json:"reason"`
+	Base   string `json:"base,omitempty"`
 }
 
 // QueueStep applies q in one transaction, and reports whether the entry was
@@ -213,7 +225,12 @@ func (s Service) QueueStep(q QueueStep) (bool, error) {
 			tx.PutItem(item)
 		}
 		if q.Kind != "" {
-			tx.landedBehind(tx.AppendUpdate(a, Request{ID: cur.Task, ReplyTo: cur.Request}, q.Kind, q.Text, now), q.Behind)
+			u := tx.AppendUpdate(a, Request{ID: cur.Task, ReplyTo: cur.Request}, q.Kind, q.Text, now)
+			if q.Refresh != nil {
+				u.Refresh = q.Refresh
+				tx.PutUpdate(u)
+			}
+			tx.landedBehind(u, q.Behind)
 		}
 		if q.Done && q.Kind == MergeMerged {
 			tx.scheduleMergeAudit(cur.Task, cur.Request, now)
@@ -275,14 +292,19 @@ func (s Service) mergeQueue(tx *Tx, a Actor, repo string) (Response, error) {
 		return Response{}, problem(403, "repository is outside this execution's read scope")
 	}
 	out := Response{Queue: tx.QueueOf(repo)}
+	turns := tx.FinalByHost(tx.item(repo))
 	for i, e := range out.Queue {
-		out.Queue[i].Approval = StandingApproval(tx, tx.item(e.Task), e.PR, e.Head, s.now())
+		item := tx.item(e.Task)
+		out.Queue[i].Approval = StandingApproval(tx, item, e.PR, e.Head, s.now())
+		if e.Plan == "" && len(turns) > 0 {
+			host := tx.attempt(item.Attempt).Host
+			out.Queue[i].Host = host
+			if h := turns[host].Holder; h != nil && !h.Kept && h.Task != item.ID {
+				out.Queue[i].HeldBy = h.Task
+			}
+		}
 	}
-	if f := tx.item(repo).Final; f != nil {
-		// A held turn pauses the queue: the view says who holds it and who
-		// waits.
-		out.Final = f
-	}
+	out.Final = combinedTurns(turns)
 	return out, nil
 }
 

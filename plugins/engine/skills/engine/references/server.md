@@ -68,10 +68,10 @@ Follow `build` hands-off with these changes.
        by its post-merge cleanup rules, **except your worktree and branch,
        which the release removes**; run `engine task
        cleaned <task> [--left <what remains>]`; end your turn.
-     - `merge-turn`: fetch and merge the default branch.
-       Before pushing, run `engine revalidate <reviewed-sha> <pr-url>` from the
-       update for a clean automatic merge. Use the full repository gate for
-       conflicts, extra edits, unsupported gates or a stricter card.
+     - `merge-turn`: fetch, merge the base the update names, else the
+       default branch. Before pushing, run its `engine revalidate` command:
+       it names the scope, `focused` or `full`, and the reason. Use the full
+       gate for conflicts, extra edits or a stricter card.
        Record the command, scope, SHA and result with `engine tell`. Review
        changes per `build` step 7, push and pass every required status. Request
        again by the deadline (45–180 minutes based on passing gates). Before work that may overrun

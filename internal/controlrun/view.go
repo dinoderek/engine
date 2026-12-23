@@ -147,7 +147,7 @@ func record(tx *control.Tx, item control.Item) reconcile.Item {
 	if e, ok := tx.QueueEntry(item.ID); ok {
 		t.Queue = &e
 	}
-	if h := control.Final(repo).Holder; h != nil && h.Task == item.ID {
+	if h := tx.FinalByHost(repo)[current.Host].Holder; h != nil && h.Task == item.ID {
 		t.FinalTurn = h
 	}
 	if u, ok := control.CleanedUp(tx, item.ID); ok {

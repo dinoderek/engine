@@ -1,8 +1,8 @@
 # Plan delivery
 
-Follow [the server rules](server.md). Read the frozen gates, integration
-and overrides with `engine plan show <plan>`. Only the coordinator advances
-the shared branch.
+Follow [the server rules](server.md). Read the gates, integration and
+overrides with `engine plan show <plan>`. Only the coordinator advances the
+shared branch.
 
 Follow [the review records workflow](../../build/references/review-records.md)
 for every review. Submit dispositions and attest through the candidate head
@@ -73,41 +73,41 @@ pins its base, ask the operator.
 
 ## Final acceptance
 
-1. Run `engine task final-turn <task>` before validation. If
-   queued, end the turn and resume on the grant. Extend before the
-   deadline with `engine task final-extend <task> --body <reason>`.
-2. Fetch the default branch and plan tip. If the tip needs to catch up,
-   make a sync merge on your private branch with the recorded tip first
-   and the current default-branch commit second. Review it afresh. Use
-   the focused command when the prior tip has recorded passing acceptance
-   evidence, Git merged cleanly with no edits, and the selector covers
-   the entire tip-to-sync diff. Set the comparison base to the prior tip
-   and attest the focused command verbatim with `--ran`. Request integration
+1. Run `engine task final-turn <task>` before validation. Only your host’s other merges wait.
+   If queued, yield until granted. Extend with
+   `engine task final-extend <task> --body <reason>`.
+2. Fetch the default branch and plan tip. If behind, sync privately,
+   recorded tip first and current default branch second. Review it afresh. Use
+   the focused command when the prior tip has passing acceptance evidence,
+   Git merged cleanly with no edits, and the selector covers the
+   tip-to-sync diff. Set `TASK_BASE` to the prior tip and
+   attest the focused command verbatim with `--ran`. Request integration
    with `--form sync --scope focused --refresh-base <default-branch-parent>`.
    Use the full command, without `--refresh-base`, if any condition is
    uncertain, the repo or task requires it, or the contract sets
    `full_refresh`. Wait for integration before using the new plan head.
    Integrate acceptance edits through the task candidate procedure.
-3. Check the full delivery diff against the current default branch and
-   prove every plan objective. Obtain independent review of cross-task
-   behaviour and new changes. Reuse the full gate or the integrated
-   focused sync's evidence at that head and base. Run the full gate for
-   rebase delivery or when neither proof applies. Record the registered
+3. Check the full delivery diff against the default branch and prove every
+   plan objective. Get independent review of cross-task and new behaviour.
+   Reuse the full gate or the integrated focused sync's evidence at that
+   head and base. Run the full gate for rebase delivery or when neither
+   applies. Record the registered
    full command verbatim in gate evidence so later syncs can reuse it.
-   On failure diagnose and repair, releasing the turn with
-   `engine task final-release <task> --body <outcome>` and any gate
-   evidence if delivery must wait.
+   On failure repair, or to wait, release the turn with
+   `engine task final-release <task> --body <outcome>` and gate evidence.
 4. Open or update the single PR from the shared plan branch to the
    default branch. Verify the recorded tip is the PR head and includes
    each integrated commit. Unless `in-review` with this PR URL,
    set the task `running`, keeping the turn, then `in-review` with
-   `--pr <url>`. Check every named status is green on that head, including any a named
-   contributor must publish. Send acceptance rulings, then submit
+   `--pr <url>`. Check every named status is green on that head, including any a
+   named contributor publishes. Send acceptance rulings, then submit
    `engine task merge-ready <task> --pr <url> --method <method>` with
    the evidence flags above, using the gate's actual scope,
    `--head <plan-tip>` and `--base <expected-default-branch-sha>`.
    For focused evidence reuse the sync's tree, commands and timestamps. Omit `--form` and `--refresh-base`.
    End the turn. Engine merges the pinned head.
-5. On `merge-turn`, follow step 2 within the finalisation deadline, then
-   request again. On refusal, read the cause and reacquire the turn before
-   validating again. On `merged`, follow the server cleanup turn.
+5. On `merge-turn`, follow step 2 within the finalisation deadline, at the
+   scope and base it names, then request again. Offering the tested head
+   releases the turn: once approved, reacquire it and request that head. On
+   refusal, read the cause and reacquire the turn first. On `merged`,
+   follow the server cleanup turn.

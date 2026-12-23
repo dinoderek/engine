@@ -1,6 +1,7 @@
 package hostops
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -8,8 +9,8 @@ import (
 	"strings"
 )
 
-// MergeBehind is what lets a task's PR merge while its head is behind its
-// base: Approval is the server's update of the operator's approval of this
+// MergeBehind is what lets a PR, a task's or a plan's final one, merge while
+// its head is behind its base: Approval is the server's update of the operator's approval of this
 // PR at this head. Rule is the alternative in relaxed mode.
 type MergeBehind struct {
 	Approval int        `json:"approval,omitempty"`
@@ -34,8 +35,8 @@ func checkBehind(r MergeRequest) error {
 	switch {
 	case r.Behind == nil:
 		return nil
-	case r.Plan != nil:
-		return refuse("a plan's final PR never merges while behind its base")
+	case r.Plan != nil && r.Method == "rebase":
+		return refuse("a plan's rebase delivery never merges while behind its base: its landed commit cannot show the base it landed on")
 	case r.Behind.Readback != nil:
 		if r.Behind.Approval != 0 || r.Behind.Rule != nil {
 			return refuse("readback cannot grant permission")
@@ -52,41 +53,85 @@ func checkBehind(r MergeRequest) error {
 }
 
 // judgeBehind compares the head with one reading of the base. A current head
-// merges, with nothing to record. A behind one merges only on what r.Behind
+// merges, with nothing to record but, for a plan's, the base it was current
+// with, since the base can still move before the merge. A behind one merges only on what r.Behind
 // carries, and never while GitHub itself wants the branch up to date;
-// anything else hands the PR back.
+// anything else hands the PR back, with what the operator's map says a
+// refresh must test. A focused final request names the base it tested,
+// which a current head must still be on.
 func judgeBehind(d Deps, r MergeRequest, p prState) (*LandedBehind, Merged, error) {
+	base, err := compareBase(d, r, p)
+	if err != nil {
+		if r.Behind != nil && r.Behind.Rule.scopes() {
+			m := turnBehind("cannot read the comparison with " + p.Base)
+			m.Refresh = &Refresh{Scope: RefreshFull}
+			return nil, m, nil
+		}
+		return nil, Merged{}, err
+	}
+	if *base.Behind == 0 {
+		if r.Plan != nil && r.Plan.Base != "" && r.Plan.Base != base.Base {
+			return nil, movedBase(p.Base, r.Plan.Base, base.Base), nil
+		}
+		if r.Plan != nil && r.Behind != nil {
+			b := r.Behind.record()
+			b.Base = base.Base
+			return &b, Merged{}, nil
+		}
+		return nil, Merged{}, nil
+	}
+	return decideBehind(d, r, p, base)
+}
+
+func compareBase(d Deps, r MergeRequest, p prState) (comparison, error) {
 	query := "{base: .base_commit.sha, behind: .behind_by}"
 	if r.Behind != nil && r.Behind.Rule != nil {
 		query = ruleQuery
 	}
 	out, err := d.Run(d.Home, nil, "gh", "api", fmt.Sprintf("repos/%s/compare/%s...%s", r.Repo, p.Base, r.Head), "--jq", query)
 	if err != nil {
-		return nil, Merged{}, fmt.Errorf("compare %s with %s: %w", r.Head, p.Base, err)
+		return comparison{}, fmt.Errorf("compare %s with %s: %w", r.Head, p.Base, err)
 	}
 	var base comparison
 	if err := json.Unmarshal([]byte(out), &base); err != nil {
-		return nil, Merged{}, fmt.Errorf("compare %s with %s: %w", r.Head, p.Base, err)
+		return comparison{}, fmt.Errorf("compare %s with %s: %w", r.Head, p.Base, err)
 	}
 	if base.Behind == nil || *base.Behind < 0 || !fullSHA.MatchString(base.Base) {
-		return nil, Merged{}, fmt.Errorf("compare %s with %s: GitHub's answer lacks the base commit or the commits behind: %s", r.Head, p.Base, strings.TrimSpace(out))
+		return comparison{}, fmt.Errorf("compare %s with %s: GitHub's answer lacks the base commit or the commits behind: %s", r.Head, p.Base, strings.TrimSpace(out))
+	}
+	return base, nil
+}
+
+// decideBehind is judgeBehind's answer for a head base says is behind.
+func decideBehind(d Deps, r MergeRequest, p prState, base comparison) (*LandedBehind, Merged, error) {
+	var b LandedBehind
+	var n need
+	var rule *MergeRule
+	if r.Behind != nil {
+		b, rule = r.Behind.record(), r.Behind.Rule
+		b.Base, b.Commits = base.Base, *base.Behind
+		if rule != nil {
+			n = ruleNeed(d, r, p, b, base.Files)
+		}
+	}
+	turn := func(scope, why string) (*LandedBehind, Merged, error) {
+		m := turnBehind(why)
+		m.Refresh = rule.refresh(scope, base.Base)
+		return nil, m, nil
 	}
 	switch {
-	case *base.Behind == 0:
-		return nil, Merged{}, nil
 	case p.MergeState == "BEHIND":
-		return nil, turnBehind(fmt.Sprintf("%s moved: the head is %d commits behind it, and GitHub requires an up-to-date branch, which no approval sets aside", p.Base, *base.Behind)), nil
-	case r.Behind != nil:
-		b := r.Behind.record()
-		b.Base, b.Commits = base.Base, *base.Behind
-		if b.Rule != 0 {
-			if why := ruleFailure(d, r, p, b, base.Files); why != "" {
-				return nil, turnBehind(fmt.Sprintf("%d commits behind %s: %s", b.Commits, p.Base, why)), nil
-			}
+		why := fmt.Sprintf("%s moved: the head is %d commits behind it, and GitHub requires an up-to-date branch, which no approval sets aside", p.Base, *base.Behind)
+		if rule.scopes() && n.why != "" {
+			why += "; " + n.why
 		}
-		return &b, Merged{}, nil
+		return turn(cmp.Or(n.scope, RefreshFocused), why)
+	case r.Behind == nil:
+		return turn("", fmt.Sprintf("%s moved: the head is %d commits behind it", p.Base, *base.Behind))
+	case n.why != "":
+		return turn(n.scope, fmt.Sprintf("%d commits behind %s: %s", b.Commits, p.Base, n.why))
 	}
-	return nil, turnBehind(fmt.Sprintf("%s moved: the head is %d commits behind it", p.Base, *base.Behind)), nil
+	return &b, Merged{}, nil
 }
 
 func (m MergeBehind) record() LandedBehind {
@@ -139,6 +184,19 @@ func mergedBehind(d Deps, r MergeRequest, branch string, b LandedBehind) Merged 
 		r.Head, b.Commits, branch, b.Base, b.permission(), after)}
 }
 
+// commitsBehind is how many commits of parent r's head lacks.
+func commitsBehind(d Deps, r MergeRequest, parent string) (int, error) {
+	out, err := d.Run(d.Home, nil, "gh", "api", fmt.Sprintf("repos/%s/compare/%s...%s", r.Repo, parent, r.Head), "--jq", ".behind_by")
+	n := 0
+	if err == nil {
+		n, err = strconv.Atoi(strings.TrimSpace(out))
+	}
+	if err != nil {
+		return 0, fmt.Errorf("compare %s with %s: %w", r.Head, parent, err)
+	}
+	return n, nil
+}
+
 // recoverBehind is the reply for a PR found merged at the approved head,
 // whose merge's own reply was lost: the base it landed on, its merge
 // commit's first parent, stands for the one judged. An unread one is an
@@ -154,12 +212,8 @@ func recoverBehind(d Deps, r MergeRequest, m Merged) (Merged, error) {
 	if err != nil {
 		return Merged{}, err
 	}
-	out, err := d.Run(d.Home, nil, "gh", "api", fmt.Sprintf("repos/%s/compare/%s...%s", r.Repo, parent, r.Head), "--jq", ".behind_by")
-	if err != nil {
-		return Merged{}, fmt.Errorf("compare %s with %s: %w", r.Head, parent, err)
-	}
-	if b.Commits, err = strconv.Atoi(strings.TrimSpace(out)); err != nil {
-		return Merged{}, fmt.Errorf("compare %s with %s: %w", r.Head, parent, err)
+	if b.Commits, err = commitsBehind(d, r, parent); err != nil {
+		return Merged{}, err
 	}
 	if b.Commits == 0 {
 		return m, nil

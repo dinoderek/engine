@@ -219,12 +219,12 @@ func TestAnUnreadableBaseNeverMerges(t *testing.T) {
 	}
 }
 
-func TestAnApprovalMustNameItsUpdateAndNeverServesAPlan(t *testing.T) {
+func TestAnApprovalMustNameItsUpdateAndNeverServesAPlansRebase(t *testing.T) {
 	t.Parallel()
 	g := &ghFake{}
 	unnamed := approvedRequest("squash")
 	unnamed.Behind = &MergeBehind{}
-	plan := approvedRequest("squash")
+	plan := approvedRequest("rebase")
 	plan.Plan = &PlanMerge{Branch: "plan/demo", Tip: reviewed, Checks: []string{"gates"}}
 	for _, r := range []MergeRequest{unnamed, plan} {
 		if m, err := Merge(Deps{Run: g.run}, r); !isRefusal(err) {

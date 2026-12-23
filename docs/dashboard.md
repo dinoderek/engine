@@ -18,7 +18,7 @@ Rows and panels show names but links keep IDs. One-shots open the task directly.
 
 The per-plan view lists unfinished prerequisites, other plans' included. A todo task waiting to start has the plan's question as feedback. On Plans and Sessions, "Needs feedback" opens the question's thread at its update over it, on the plan's thread when it asked (`internal/ui/static/sessions.js`).
 
-A plan in plan delivery shows its mode, branch, progress, waits and validation above its tasks, and each task how far it landed and where it waits; for their meaning, load `plan-delivery.md`.
+Plan delivery shows branch, progress, waits, validation and task landings (`plan-delivery.md`). Finalisation names the holder, host and which merges pause (`plan-finalisation.md`).
 
 Each task has one summary: done or cancelled is done; failed and needs-human are blocked; an active attempt, or a running or in-review state, is in progress; an unfinished prerequisite or a held todo task, or one under the plan's open question (its read's `question`), is blocked; todo under an approved plan is ready; anything else is blocked. Coordination does not change it.
 

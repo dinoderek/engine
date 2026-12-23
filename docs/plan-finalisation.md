@@ -22,29 +22,28 @@ verdicts, the host refuses:
 The request's head must be the recorded tip. No checks at all, or a skipped
 or neutral named check, is not green. A missing named check waits only
 while other checks run or none has reported. Then, as for a task, the PR
-must be green, mergeable, unblocked and not behind its base. For a focused
-request the live base must equal the bound commit.
+must be green, mergeable, unblocked and not behind its base; for a focused
+request the live base must equal the bound commit. Behind, it merges as a
+task's does (`merge-behind.md`), except by rebase, whose landed commit
+cannot show its base.
 
 ## Finalisation
 
-A repository's finalisation turn (`internal/control/final.go`) lets one
-acceptance task validate and merge its plan's PR with nothing else merging.
+Each repository grants one turn per acceptance host (`internal/control/final_hosts.go`).
 
-- **Request.** `engine task final-turn <task>`, from the acceptance task's
-  execution, running or in-review, every other task done, no open question
-  on it or its plan, and its plan running with a recorded tip. A free turn
-  is granted at once, else in request order; the `final-turn` update names
-  its deadline, `control.FinalTurnWait` after the grant. `final-extend
-  --body <reason>` adds 45 minutes, twice per turn.
-- **Hold.** While a turn is held, the repository's merge queue starts no
-  merge but the holder's final request: any other head being checked
-  returns to the queue. Integrations go on. A merge already in flight or an
-  external push can still land: the final PR is then behind. Outside
-  legacy, a turn past its deadline whose task is in review and that no
-  task waits for is kept for merge recovery and pauses the queue no longer
-  (`recovery-classes.md`, "Merge").
-- **View.** `engine merge-queue <repo>` adds the turn as `final`, its
-  holder and waiters, while it has any.
+- **Request.** Run `engine task final-turn <task>` from the acceptance
+  execution, running or in-review, other tasks done, plan running with
+  a recorded tip and neither task nor plan blocked by a question.
+  Grants follow request order per host. The deadline is `control.FinalTurnWait`
+  after grant. Extend twice by 45 minutes with `final-extend --body <reason>`.
+- **Hold.** Only other merges on that host wait. Integrations, other hosts,
+  outside pushes and merges in flight can advance branches. Recovery can
+  keep an overdue holder in review without pausing merges unless another
+  task waits there (`recovery-classes.md`).
+- **Storage.** `final.holder` and `final.others` hold grants. Partition
+  `waiting` by host, deriving missing hosts from requesting attempts.
+  The server upgrades on sweep or write. Older clients see only the
+  first holder and the combined list. Hosts use unchanged turn commands.
 - **Release,** with one `final-released` update: on delivery; the task's
   stop, move, wait, hard stop or failure; a refused final merge; `final-release
   --body <outcome>` from the task, optionally with a red gate's evidence;
@@ -63,7 +62,8 @@ integrated focused sync's exact tree, commands, timing and default-branch
 parent (`plan-integration.md`). It is a 409 without the turn, with an
 unfinished prerequisite, a head other than the tip, a gap in recorded
 integration ancestry or invalid gate evidence. Integration or rework voids
-the request. A moved base requires a fresh review and a new gate.
+the request. A base that moved on either merges behind or gets a
+`merge-turn`.
 
 ### Delivery
 
@@ -74,7 +74,7 @@ Only the coordinator, in process, records how a final merge ended
 
 | Record | Effect |
 | --- | --- |
-| `RecordDelivered` | at the requested head, still the recorded tip, the plan's `delivered` record (PR, head, base, merged commit, method, rollback, full gates attested), then the plan and acceptance task `done`, delivering every integrated task; the same again is a no-op. Elsewhere: as `RecordMergedOutside` |
+| `RecordDelivered` | at the requested head, still the recorded tip, the plan's `delivered` record (PR, head, tested base, merged commit, method, rollback, full gates attested and, merged while behind, `behind`), then the plan and acceptance task `done`, delivering every integrated task; the same again is a no-op. Elsewhere: as `RecordMergedOutside` |
 | `RecordMergedOutside` | `merge-refused`, the operator told once, the turn released: never delivered |
 | `RecordFinalRefused` | `merge-refused` and any notice, once, the evidence kept on the request |
 
@@ -85,8 +85,7 @@ base-to-commit range for a rebase.
 
 The final request joins its repository's merge queue. Every way it or its
 turn ends takes it out: an integration, rework, the turn's release or lapse,
-a refusal. While its task holds the turn it alone may become the head, and
-its call carries the binding: the plan's branch, recorded tip and contract
+a refusal. On its host only the holder may become head. Its call carries the binding: the plan's branch, recorded tip and contract
 checks. A contract with no check is refused without a call, telling the
 operator.
 
@@ -94,7 +93,7 @@ operator.
 | --- | --- |
 | `merged`, landed | `RecordDelivered` |
 | pending, a failed or unreachable call | waits, as a task's merge does |
-| `behind`, `conflict`, `head-moved` | a `merge-turn`: merge the default branch into the plan's branch as a sync candidate, validate under the acceptance contract, integrate it and request again; the turn's deadline bounds it, extended by `final-extend`, never `merge-extend` |
+| `behind`, `conflict`, `head-moved` | a `merge-turn`: make a sync candidate, validate it at the scope the turn names, else under the acceptance contract, integrate it and request again; the turn's deadline bounds it, extended by `final-extend`, never `merge-extend` |
 | `red` | `RecordFinalRefused`: the turn is released and the task returns to running |
 | any other refusal | the same, telling the operator |
 | the queue's bounds on failures and hosts | the same, telling the operator, but advising no repair: a merge that landed is read back |
@@ -105,8 +104,10 @@ merge `commit`, only once a read shows the PR merged at the tip and the
 default branch holding that commit, whatever the method. Anything less is
 an error: the next call reads it back, so a merge whose reply was lost is
 recorded once and never made twice. A reply without the commit, from an
-older host, counts as such an error. Focused delivery also verifies the
-landed tree and first parent. Rebase delivery requires the full gate
+older host, counts as such an error. An unanswered call's saved permission outlives its request, so the same
+head's next request reads the outcome back. Focused delivery also verifies the
+landed tree and first parent, or, merged while behind, records the base it
+landed on beside the one judged. Rebase delivery requires the full gate
 because its landed commit does not identify the exact base. A merge
 landing while its request changed is still recorded.
 

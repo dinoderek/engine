@@ -2,6 +2,7 @@ package revalidate
 
 import (
 	"bytes"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -103,7 +104,7 @@ func (p planRepo) revalidate(args ...string) (int, string, []string) {
 func (p planRepo) revalidateGate(gate int, args ...string) (int, string, []string) {
 	var out bytes.Buffer
 	var ran []string
-	e := Env{Local: p.run, Out: &out, Err: &out, Stream: func(name string, args ...string) (int, error) {
+	e := Env{Local: p.run, Out: &out, Err: &out, Stream: func(_, _ io.Writer, name string, args ...string) (int, error) {
 		ran = append([]string{name}, args...)
 		return gate, nil
 	}}

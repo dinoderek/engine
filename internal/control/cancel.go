@@ -69,7 +69,7 @@ func cancellable(tx *Tx, plan Item, tasks []Item) error {
 	if active(tx, plan) {
 		return problem(409, "%s has an execution under way; stop it before cancelling the plan", plan.ID)
 	}
-	holder := Final(tx.item(plan.Repo)).Holder
+	repo := tx.item(plan.Repo)
 	var open []string
 	for _, it := range append([]Item{plan}, tasks...) {
 		if it.Integrated != nil && it.State == "done" {
@@ -85,7 +85,7 @@ func cancellable(tx *Tx, plan Item, tasks []Item) error {
 		if e, ok := tx.QueueEntry(it.ID); ok && e.Phase == QueueCheck {
 			return problem(409, "%s is being merged; let it finish before cancelling the plan", it.ID)
 		}
-		if holder != nil && holder.Task == it.ID {
+		if holder := tx.turnOf(repo, it.ID).Holder; holder != nil && holder.Task == it.ID {
 			return problem(409, "%s holds its repository's finalisation turn; release it before cancelling the plan", it.ID)
 		}
 	}

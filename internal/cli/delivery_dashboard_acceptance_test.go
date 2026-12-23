@@ -51,6 +51,12 @@ func (sc *scenario) wantDashboardAgrees(b *browser, base, stage string) {
 	t.Helper()
 	p := sc.progress()
 	want := dashboardFacts(p)
+	if stage == "the turn held" || stage == "the final request queued" {
+		host := sc.opsFleet.session(sc.acc).h.name
+		if !strings.Contains(p.Turn, sc.acc.ID+" on "+host+" pauses other merges on this host only") {
+			t.Fatalf("%s: wrong host or reservation in %q", stage, p.Turn)
+		}
+	}
 	// A new query loads the page afresh, not only its hash.
 	b.navigate(fmt.Sprintf("%s/?stage=%s#/plans/%s?state=all", base, url.QueryEscape(stage), sc.plan.ID))
 	b.waitFor(stage, fmt.Sprintf("[...document.querySelectorAll('#pane .delivery > div')].some((r) => r.innerText.includes(%q))", want["Progress"]))
@@ -116,12 +122,16 @@ func dashboardFacts(p control.DeliveryProgress) map[string]string {
 		}
 		return fmt.Sprintf("%d %s%s (%s)", g.Count, word, noun, dashboardDuration(g.Seconds))
 	}
-	return map[string]string{
+	facts := map[string]string{
 		"Mode": "Plan delivery", "Branch": p.Branch, "Base": short(p.Base), "Tip": short(p.Tip),
 		"Progress":   fmt.Sprintf("%d integrated · %d delivered · %d tasks", p.Integrated, p.Delivered, p.Tasks),
 		"Waiting":    strings.Join(waits, "\n"),
 		"Validation": gates(p.Validation.Focused, "focused") + " · " + gates(p.Validation.Full, "full"),
 	}
+	if p.Turn != "" {
+		facts["Finalisation"] = p.Turn
+	}
+	return facts
 }
 
 // dashboardDuration is seconds as the dashboard writes them.
