@@ -244,7 +244,7 @@
   function waitingCell(t) {
     const items = t.waiting.map((w) => {
       const name = (w.title ? w.title + " " : "") + "(" + w.state + ")";
-      return el("li", {}, el("a", { href: link(w.plan, w.id), "data-key": "dep-" + t.id + "-" + w.id, title: name, "aria-label": w.id + " " + name }, w.name || w.id));
+      return el("li", {}, el("a", { href: w.one_shot ? link(view.plan, view.task, { id: w.id, tab: "description" }) : link(w.plan, w.id), "data-key": "dep-" + t.id + "-" + w.id, title: name, "aria-label": (w.name || w.id) + " " + name }, w.name || w.id));
     });
     return el("td", { "data-label": "Waiting for" }, items.length ? el("ul", { class: "waiting" }, ...items) : "—");
   }

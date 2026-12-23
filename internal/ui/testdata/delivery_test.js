@@ -20,7 +20,7 @@ const plan = (delivery) => ({
 });
 const PROGRESS = {
   branch: "engine-delivery/p2-0a1b2c3d", base: SHA("a"), tip: SHA("b"), tasks: 2, integrated: 1, delivered: 0,
-  waiting: [{ reason: "integration-queue", task: "t4" }, { reason: "final-turn", task: "t4", item: "p7" }, { reason: "consumers", item: "p9" }],
+  waiting: [{ reason: "integration-queue", task: "t4" }, { reason: "final-turn", task: "t4", item: "p7", item_name: "api-p7", task_name: "api-read-t4" }, { reason: "consumers", item: "p9", item_name: "api-p9" }],
   validation: { focused: { count: 1, seconds: 300 }, full: { count: 2, seconds: 3725 } },
 };
 
@@ -49,7 +49,7 @@ const scenarios = {
         ["Base", "aaaaaaaaaaaa"],
         ["Tip", "bbbbbbbbbbbb"],
         ["Progress", "1 integrated · 0 delivered · 2 tasks"],
-        ["Waiting", "In the integration queue (t4)Finalisation turn held by p7 (t4)Awaited by p9"],
+        ["Waiting", "In the integration queue (t4)Finalisation turn held by api-p7 (api-read-t4)Awaited by api-p9"],
         ["Validation", "1 focused gate (5m) · 2 full gates (1h 2m)"],
       ]);
       assert.equal($("pane").querySelector(".delivery").querySelectorAll("code")[1].getAttribute("title"), SHA("a"));

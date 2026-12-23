@@ -100,7 +100,7 @@ func TestPlanShowAndPsShowPlanDeliveryAndLeaveTaskDeliveryAsItWas(t *testing.T) 
 	if p == nil || p.Branch != w.plan.Integration.Branch || p.Base != w.base || p.Tip != w.tip || p.Tasks != 3 || p.Integrated != 1 || p.Delivered != 0 {
 		t.Fatalf("plan show's progress %+v", p)
 	}
-	waits := []control.DeliveryWait{{Reason: control.WaitRefresh, Task: w.two.ID}, {Reason: control.WaitConsumers, Item: w.waiter.ID}}
+	waits := []control.DeliveryWait{{Reason: control.WaitRefresh, Task: w.two.ID, TaskName: w.two.Name}, {Reason: control.WaitConsumers, Item: w.waiter.ID, ItemName: w.waiter.Name}}
 	if fmt.Sprint(p.Waiting) != fmt.Sprint(waits) {
 		t.Fatalf("plan show's waits %+v, want %+v", p.Waiting, waits)
 	}
@@ -174,7 +174,7 @@ func TestTheDashboardShowsPlanDeliveryAsTheCLIDoes(t *testing.T) {
 		"Base":       p.Base[:12],
 		"Tip":        p.Tip[:12],
 		"Progress":   fmt.Sprintf("%d integrated · %d delivered · %d tasks", p.Integrated, p.Delivered, p.Tasks),
-		"Waiting":    fmt.Sprintf("Refreshing on a new tip (%s)\nAwaited by %s", p.Waiting[0].Task, p.Waiting[1].Item),
+		"Waiting":    fmt.Sprintf("Refreshing on a new tip (%s)\nAwaited by %s", p.Waiting[0].TaskName, p.Waiting[1].ItemName),
 		"Validation": fmt.Sprintf("%d focused gates (10m) · %d full gates (0s)", p.Validation.Focused.Count, p.Validation.Full.Count),
 	}
 	if fmt.Sprint(facts) != fmt.Sprint(want) {

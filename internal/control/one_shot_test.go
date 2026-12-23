@@ -135,3 +135,26 @@ func TestReservedRepositoryIDsAndQueuePlanNames(t *testing.T) {
 	}
 	reject(t, s, op, Request{Op: "merge-queue", ID: "wrong-" + p.ID}, 400)
 }
+
+func TestDashboardReferencesToOneShot(t *testing.T) {
+	t.Parallel()
+	s := service(t)
+	repo, p := repoPlan(t, s)
+	task := newTask(t, s, repo.ID, p.ID)
+	one := call(t, s, op, Request{Op: "do", Item: Item{Repo: repo.ID, Title: "Index", Word: "test", Body: task.Body}}).Item
+	edit(t, s.Store, func(tx *Tx) {
+		it := tx.item(task.ID)
+		it.Depends = []string{one.ID}
+		tx.PutItem(it)
+		tx.PutIncident(Incident{ID: "i1", IncidentKey: IncidentKey{Target: task.ID, Cause: "session-stalled", Class: "session"}})
+	})
+	if got := call(t, s, op, Request{Op: "summary"}).Summary.Attention[0].Target; got != task.Name {
+		t.Fatal(got)
+	}
+	for _, it := range call(t, s, op, Request{Op: "plan-detail", ID: p.ID}).Items {
+		if it.ID == one.ID && it.Managed {
+			return
+		}
+	}
+	t.Fatal("missing one-shot prerequisite")
+}

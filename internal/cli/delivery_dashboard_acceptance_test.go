@@ -99,10 +99,10 @@ func dashboardFacts(p control.DeliveryProgress) map[string]string {
 	for _, w := range p.Waiting {
 		text := waitPhrases[w.Reason]
 		if w.Item != "" {
-			text += " " + w.Item
+			text += " " + w.ItemName
 		}
 		if w.Task != "" {
-			text += " (" + w.Task + ")"
+			text += " (" + w.TaskName + ")"
 		}
 		waits = append(waits, text)
 	}

@@ -190,6 +190,14 @@ func nameResponse(tx *Tx, out *Response) {
 			repos[i.Repo] = repo
 		}
 		i.Name = WorkName(repo, *i)
+		if p := i.Progress; p != nil {
+			for i := range p.Waiting {
+				w := &p.Waiting[i]
+				w.ItemName = summaryName(tx, w.Item)
+				w.TaskName = summaryName(tx, w.Task)
+			}
+		}
+
 		for _, id := range i.After {
 			i.AfterNames = append(i.AfterNames, summaryName(tx, id))
 		}

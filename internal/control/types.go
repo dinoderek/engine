@@ -15,6 +15,7 @@ type Item struct {
 	// point readers at its single visible task without changing its ID.
 	AfterNames  []string `json:"after_names,omitempty"`
 	DisplayName string   `json:"display_name,omitempty"`
+	Managed     bool     `json:"managed,omitempty"` // task of a one-shot in a dashboard plan detail
 	DisplayTask string   `json:"display_task,omitempty"`
 	Name        string   `json:"name,omitempty"`
 	Short       string   `json:"short,omitempty"`

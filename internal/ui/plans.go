@@ -93,11 +93,12 @@ type Counts struct {
 
 // Prerequisite is an unfinished task another task waits for, possibly in another plan.
 type Prerequisite struct {
-	Name  string `json:"name,omitempty"`
-	ID    string `json:"id"`
-	Title string `json:"title"`
-	State string `json:"state"`
-	Plan  string `json:"plan,omitempty"`
+	OneShot bool   `json:"one_shot,omitempty"`
+	Name    string `json:"name,omitempty"`
+	ID      string `json:"id"`
+	Title   string `json:"title"`
+	State   string `json:"state"`
+	Plan    string `json:"plan,omitempty"`
 }
 
 // TaskRow is one direct child of the selected plan.
@@ -218,7 +219,7 @@ func planDetail(id string, view []control.Item, live []control.Attempt, sessions
 				d = control.Item{ID: dep, State: "unknown"}
 			}
 			if !control.Satisfies(d, items[d.Plan], t.Plan) {
-				row.Waiting = append(row.Waiting, Prerequisite{Name: d.Name, ID: d.ID, Title: d.Title, State: d.State, Plan: d.Plan})
+				row.Waiting = append(row.Waiting, Prerequisite{OneShot: d.Managed, Name: d.Name, ID: d.ID, Title: d.Title, State: d.State, Plan: d.Plan})
 			}
 		}
 		row.Group = group(t.State, row.Host != "", len(row.Waiting) > 0, held || t.Held, dispatchable)

@@ -70,7 +70,7 @@ func (s Service) workSummary(tx *Tx, a Actor) (Response, error) {
 		queue: map[string]QueueEntry{}, asked: map[string]int{}, notices: map[string]int{}}
 	out.readInbox(tx, f)
 	for _, incident := range tx.OpenIncidents() {
-		out.Attention = append(out.Attention, Attention{Target: cmp.Or(incident.Target, incident.Host),
+		out.Attention = append(out.Attention, Attention{Target: cmp.Or(summaryName(tx, incident.Target), incident.Host),
 			Reason: fmt.Sprintf("%s (%s, %s)", incident.Cause, incident.State, incident.ID)})
 	}
 	for _, q := range tx.QueueEntries() {

@@ -35,7 +35,7 @@ window.engine.delivery = (function () {
   // waitText names a wait, the item outside the plan it concerns, and the
   // plan's own task in brackets.
   function waitText(w) {
-    return (WAITS[w.reason] || w.reason) + (w.item ? " " + w.item : "") + (w.task ? " (" + w.task + ")" : "");
+    return (WAITS[w.reason] || w.reason) + (w.item ? " " + (w.item_name || w.item) : "") + (w.task ? " (" + (w.task_name || w.task) + ")" : "");
   }
 
   function sha(s) {

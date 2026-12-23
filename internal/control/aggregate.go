@@ -86,6 +86,7 @@ func (s Service) planDetail(tx *Tx, a Actor, id string) (Response, error) {
 	if err != nil {
 		return Response{}, err
 	}
+	dashboardPrerequisites(tx, out.Items)
 	out.Attempts = tx.CurrentAttemptsOfPlan(id)
 	oldestFirst(out.Attempts)
 	out.Sessions = s.sessionRows(tx, out.Attempts)
@@ -96,4 +97,19 @@ func (s Service) planDetail(tx *Tx, a Actor, id string) (Response, error) {
 // their number.
 func oldestFirst(attempts []Attempt) {
 	slices.SortFunc(attempts, func(a, b Attempt) int { return cmp.Or(a.Started.Compare(b.Started), Number(a.ID)-Number(b.ID)) })
+}
+
+// Mark external tasks that should open directly instead of through a plan.
+func dashboardPrerequisites(tx *Tx, items []Item) {
+	plan := items[0]
+	var parents []string
+	for _, it := range items {
+		if it.Kind == "task" && it.Plan != plan.ID {
+			parents = append(parents, it.Plan)
+		}
+	}
+	plans := tx.ItemsByID(parents)
+	for i, it := range items {
+		items[i].Managed = plans[it.Plan].OneShot
+	}
 }

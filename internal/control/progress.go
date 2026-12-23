@@ -61,9 +61,11 @@ type DeliveryProgress struct {
 // DeliveryWait is one place a plan waits: Reason, the plan's own task it
 // concerns, if any, and the item outside the plan it concerns, if any.
 type DeliveryWait struct {
-	Reason string `json:"reason"`
-	Task   string `json:"task,omitempty"`
-	Item   string `json:"item,omitempty"`
+	ItemName string `json:"item_name,omitempty"`
+	TaskName string `json:"task_name,omitempty"`
+	Reason   string `json:"reason"`
+	Task     string `json:"task,omitempty"`
+	Item     string `json:"item,omitempty"`
 }
 
 // Validation tallies the gates a plan's executions attested, focused and
