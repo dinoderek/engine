@@ -1,10 +1,13 @@
 package controlcmd
 
 // Usage is the server commands' usage text.
-const Usage = "engine serve\n" +
+const Usage = "Plans and tasks accept names or IDs, ignoring case. --repo also accepts a short name.\n" +
+	"engine serve\n" +
 	"engine serve --foreground [--db <path>] [--token-file <path>] [--listen 127.0.0.1:7331] [--advertise <origin>]\n" +
 	"engine serve --backup <path> [--db <path>] [--token-file <path>]\n" +
 	"engine serve --upgrade-hold <run> --commit <sha> --hosts <host>,… [--db <path>] [--token-file <path>]   (engine upgrade's own step)\n" +
+	"engine do --repo <repo> --word <word> --title <text> --body-file <path|-> [--tier <tier>] [--requires <caps>] [--priority P0|P1|P2] [--after <ids>] [--harness <name> --pin-reason <reason> [--api-key-name <name>]]\n" +
+	"engine repo short <repo> <name> --version <n>\nengine task cancel <task> --version <n>\n" +
 	"engine repo follow-ups <repo> on|off --version <n>\n" +
 	"engine follow-up <task> --version <n> --title <title> --body-file <path|-> --fingerprint <key> [--blocking]\n" +
 	"engine repo add --title <name> --slug <owner/name> --remote <git-url> [--requires <cap>,…] [--instructions <text> | --instructions-file <path|->]\n" +
@@ -12,12 +15,12 @@ const Usage = "engine serve\n" +
 	"  With neither setting, repo edit clears all required capabilities.\n" +
 	"engine repo show <id>\n" +
 	"engine plan|task edit <id> --version <n> --priority P0|P1|P2 (tasks also accept inherit)\n" +
-	"engine plan create --repo <id> --title <text> --body-file <path|-> [--priority P0|P1|P2] [--delivery task|plan] [--harness <name> --pin-reason <reason>]\n" +
+	"engine plan create --repo <repo> --word <word> --title <text> --body-file <path|-> [--priority P0|P1|P2] [--delivery task|plan] [--harness <name> --pin-reason <reason>]\n" +
 	"engine plan|task edit … --harness <name> --pin-reason <reason>   (use --harness= to clear)\n" +
 	"engine plan preview <id>\n" +
 	"engine repo|plan delivery <id> --version <n> --delivery task|plan [--snapshot <hash>]\n" +
 	"engine repo gates <id> --version <n> --focused <command> --full <command> [--check <name>]... [--full-refresh]   (replaces the gate contract)\n" +
-	"engine task create --repo <id> --plan <id> --title <text> --body-file <path|-> [--priority P0|P1|P2] [--harness <name> --pin-reason <reason> [--api-key-name <name>]]\n" +
+	"engine task create --repo <repo> --word <word> --plan <id> --title <text> --body-file <path|-> [--priority P0|P1|P2] [--harness <name> --pin-reason <reason> [--api-key-name <name>]]\n" +
 	"engine plan show|list|edit|approve|cancel|state|stop <id> [--version <n>] [--state <state>]\n" +
 	"engine task show|list|edit|state <id> [--version <n>] [--state <state>]\n" +
 	"engine lint <plan-id>\n" +

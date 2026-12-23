@@ -149,7 +149,7 @@ func TestSessionViewResponseHoldsOnlyAllowlistedFields(t *testing.T) {
 	if err = json.Unmarshal(b, &out); err != nil || len(out) != 1 || len(out["sessions"]) != 1 {
 		t.Fatalf("top-level fields: %s", b)
 	}
-	rowFields := []string{"item", "kind", "role", "title", "repo", "repo_slug", "plan", "state", "attempt", "host", "harness", "started", "observed", "last_seen", "feedback", "latest"}
+	rowFields := []string{"name", "item", "kind", "role", "title", "repo", "repo_slug", "plan", "state", "attempt", "host", "harness", "started", "observed", "last_seen", "feedback", "latest"}
 	refFields := []string{"item", "update", "kind", "author", "at", "summary"}
 	row := out["sessions"][0]
 	assertFields(t, row, rowFields)

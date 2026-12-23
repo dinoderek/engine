@@ -151,6 +151,9 @@ func (s Service) setDelivery(tx *Tx, a Actor, r Request) (Response, error) {
 	if err := validMode(mode); err != nil {
 		return Response{}, err
 	}
+	if item.OneShot {
+		return Response{}, problem(409, "one-shots use task delivery")
+	}
 	if EffectiveDelivery(item) == mode {
 		return Response{}, problem(409, "%s is already in %s delivery", item.ID, mode)
 	}

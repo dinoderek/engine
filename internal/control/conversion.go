@@ -35,7 +35,10 @@ type BranchStatus struct {
 // checkConversion runs host reads outside the writer. Only an identical attempt
 // can reuse its result inside the transaction. Missing results fail closed.
 func (s *Service) checkConversion(request Request) {
-	id := request.ID
+	id := WorkID(request.ID)
+	if id == "" {
+		id = request.ID
+	}
 	var repo Item
 	var branch, tip string
 	results := map[Attempt]BranchStatus{}

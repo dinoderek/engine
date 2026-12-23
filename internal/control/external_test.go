@@ -20,6 +20,7 @@ func TestExternalCompletionPreservesGraphAndUnblocksDependent(t *testing.T) {
 	done := *call(t, s, op, req).Item
 	retry := *call(t, s, op, req).Item
 	st := mustSnapshot(t, s)
+	plan.Name = "" // Derived only on reads.
 	if !reflect.DeepEqual(done, retry) || done.State != "done" || done.PR != req.Item.PR || done.Version != task.Version+1 || done.Attempt != "" || len(st.Attempts) != 0 {
 		t.Fatalf("invalid completion: %+v, attempts %v", done, st.Attempts)
 	}

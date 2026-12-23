@@ -96,8 +96,8 @@ func browsePlans(t *testing.T, b *browser, w *world, shots string) {
 	if strings.Join(counts, ",") != "1 Done,2 In progress,1 Ready to run,2 Blocked" {
 		t.Errorf("task counts %v", counts)
 	}
-	if got := text(b, "#pane h2"); got != w.rollout.ID+" Dashboard rollout" {
-		t.Errorf("pane heading %q, want the plan's ID before its title", got)
+	if got := text(b, "#pane h2"); got != w.rollout.Name+" Dashboard rollout" {
+		t.Errorf("pane heading %q, want the plan's name before its title", got)
 	}
 	if got := text(b, "#pane .plan-head + .muted"); !strings.HasPrefix(got, "owner/alpha · Blocked") {
 		t.Errorf("pane subheading %q", got)

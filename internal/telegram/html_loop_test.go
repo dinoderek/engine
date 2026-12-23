@@ -57,7 +57,7 @@ func TestAnAgentsMessageIsSentAloneAndSilentWhileNoticesShareADigest(t *testing.
 		t.Fatalf("sent %v", sent)
 	}
 	alone, digest := sent[0], sent[1]
-	if alone["disable_notification"] != true || !strings.HasPrefix(alone["text"].(string), "ℹ️ <b>Rulings</b> · p2 Plan · 1 ruling\n<b>Ruling (risk: review):</b> Keep it.") ||
+	if alone["disable_notification"] != true || !strings.HasPrefix(alone["text"].(string), "ℹ️ <b>Rulings</b> · b-p2 Plan · 1 ruling\n<b>Ruling (risk: review):</b> Keep it.") ||
 		!strings.HasSuffix(alone["text"].(string), "\n\nhttps://dashboard.test") || strings.Contains(alone["text"].(string), "notice.") {
 		t.Fatalf("alone %v", alone)
 	}

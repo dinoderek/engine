@@ -27,6 +27,8 @@ type Attention struct {
 }
 
 type SummaryPlan struct {
+	OneShot      bool             `json:"one_shot,omitempty"`
+	Name         string           `json:"name,omitempty"`
 	ID           string           `json:"id"`
 	Repo         string           `json:"repo"`
 	Title        string           `json:"title"`
@@ -39,6 +41,7 @@ type SummaryPlan struct {
 }
 
 type SummarySession struct {
+	Name     string    `json:"name,omitempty"`
 	Started  time.Time `json:"started"`
 	ID       string    `json:"id"`
 	Title    string    `json:"title"`
@@ -82,11 +85,18 @@ func (s Service) workSummary(tx *Tx, a Actor) (Response, error) {
 	}
 	for _, p := range tx.unfinishedPlans() {
 		tasks := tx.ItemsOfPlan(p.ID)
-		plan := SummaryPlan{ID: p.ID, Repo: tx.item(p.Repo).Slug, Title: Summary(p.Title), Total: len(tasks),
+		repo := tx.item(p.Repo)
+		plan := SummaryPlan{Name: WorkName(repo, p), ID: p.ID, Repo: repo.Slug, Title: Summary(p.Title), Total: len(tasks),
 			Status: PlanStatus(p, tasks, f.asked[p.ID] != 0), Coordinating: p.Coordinating}
+		p.Name = plan.Name
 		out.addPlan(tx, &plan, p, f)
 		for _, task := range tasks {
+			task.Name = WorkName(repo, task)
 			out.addTask(tx, &plan, task, f)
+		}
+		if p.OneShot && len(tasks) == 1 {
+			task := tasks[0]
+			plan.OneShot, plan.ID, plan.Name, plan.Title = true, task.ID, WorkName(repo, task), Summary(task.Title)
 		}
 		if len(plan.Sessions) > 0 {
 			out.Running = append(out.Running, plan)
@@ -114,7 +124,7 @@ func (out *WorkSummary) readInbox(tx *Tx, f summaryFacts) {
 	var notices []Attention
 	for u := range tx.InboxAfter(0, "") {
 		parts := PartsOf(u)
-		entry := Attention{Target: cmp.Or(u.Item, u.Host, "fleet"), Reason: parts.Lead, Next: parts.Next, Recommend: parts.Recommend}
+		entry := Attention{Target: cmp.Or(summaryName(tx, u.Item), u.Host, "fleet"), Reason: parts.Lead, Next: parts.Next, Recommend: parts.Recommend}
 		if !u.RequiresReply {
 			switch parts.Notice {
 			case NoticeWarning, NoticeSession, NoticeHost, NoticeCleanup, NoticeGeneric:
@@ -126,7 +136,9 @@ func (out *WorkSummary) readInbox(tx *Tx, f summaryFacts) {
 		}
 		f.asked[u.Item] = cmp.Or(f.asked[u.Item], u.ID)
 		if u.Task != "" {
-			entry.Target += " / " + u.Task
+			if task := summaryName(tx, u.Task); task != entry.Target {
+				entry.Target += " / " + task
+			}
 			f.asked[u.Task] = cmp.Or(f.asked[u.Task], u.ID)
 		}
 		entry.Question, entry.Choices = u.ID, u.Choices
@@ -150,7 +162,7 @@ func (out *WorkSummary) addPlan(tx *Tx, plan *SummaryPlan, p Item, f summaryFact
 			plan.wait("prerequisites met, awaiting start")
 		}
 	case !p.Coordinating:
-		plan.wait("start with engine run " + p.ID)
+		plan.wait("start with engine run " + p.Name)
 	case p.State == "planned" && EffectiveDelivery(p) == DeliveryPlan:
 		switch in := p.Integration; {
 		case in == nil || in.Tip == "":
@@ -184,7 +196,7 @@ func (out *WorkSummary) addTask(tx *Tx, plan *SummaryPlan, t Item, f summaryFact
 	case t.State == "todo" && plan.Coordinating:
 		if !plan.dependencies(tx, t.Depends) && f.asked[plan.ID] == 0 && f.placementWait != nil {
 			if reason := f.placementWait(t); reason != "" {
-				plan.wait(t.ID + " " + Summary(reason))
+				plan.wait(t.Name + " " + Summary(reason))
 			}
 		}
 	}
@@ -192,8 +204,8 @@ func (out *WorkSummary) addTask(tx *Tx, plan *SummaryPlan, t Item, f summaryFact
 }
 
 func (out *WorkSummary) problem(plan *SummaryPlan, item Item, reason string) {
-	out.Attention = append(out.Attention, Attention{Target: item.ID + " " + Summary(item.Title), Reason: reason})
-	plan.wait(item.ID + " " + reason)
+	out.Attention = append(out.Attention, Attention{Target: item.Name + " " + Summary(item.Title), Reason: reason})
+	plan.wait(item.Name + " " + reason)
 }
 
 func (plan *SummaryPlan) wait(reason string) {
@@ -212,7 +224,7 @@ func (plan *SummaryPlan) dependencies(tx *Tx, ids []string) bool {
 		state := cmp.Or(d.State, "unknown")
 		switch {
 		case d.State == "done" && d.Integrated != nil:
-			state = "awaiting delivery of " + d.Plan
+			state = "awaiting delivery of " + summaryName(tx, d.Plan)
 		case d.Held:
 			state = "held"
 		case d.Kind == "plan" && len(d.After) > 0:
@@ -220,7 +232,7 @@ func (plan *SummaryPlan) dependencies(tx *Tx, ids []string) bool {
 		case d.Kind == "plan" && !d.Coordinating && d.State != "prepare" && !Closed(d.State):
 			state += ", coordination off"
 		}
-		plan.wait("waiting on " + strings.TrimSpace(id+" "+Summary(d.Title)) + " (" + state + ")")
+		plan.wait("waiting on " + strings.TrimSpace(summaryName(tx, id)+" "+Summary(d.Title)) + " (" + state + ")")
 		waiting = true
 	}
 	return waiting
@@ -241,7 +253,7 @@ func (out *WorkSummary) session(plan *SummaryPlan, item Item, f summaryFacts) {
 	case row.Observed == "limited":
 		out.problem(plan, item, "usage limit on "+row.Host)
 	}
-	session := SummarySession{Started: row.Started, ID: item.ID, Title: Summary(item.Title), State: item.State, Host: row.Host, Observed: row.Observed, PR: item.PR}
+	session := SummarySession{Name: row.Name, Started: row.Started, ID: item.ID, Title: Summary(item.Title), State: item.State, Host: row.Host, Observed: row.Observed, PR: item.PR}
 	if item.Kind == "plan" {
 		session.Title, session.State = "Planner", "planning"
 	}
@@ -263,15 +275,31 @@ func (out *WorkSummary) launchWait(plan *SummaryPlan, item Item, at Attempt) {
 	switch status := DispatchStatus(at); {
 	case at.Ending == EndStopped:
 		if !item.Held {
-			plan.wait(item.ID + " awaiting redispatch")
+			plan.wait(item.Name + " awaiting redispatch")
 		}
 	case at.Moved() || at.Ending == EndMoved:
-		plan.wait(item.ID + " awaiting dispatch " + moveWhere(at))
+		plan.wait(item.Name + " awaiting dispatch " + moveWhere(at))
 	case at.Reason == EndRefused:
 		out.problem(plan, item, "launch refused on "+at.Host+": "+Summary(at.Refusal))
 	case status != "":
 		out.problem(plan, item, Summary(status))
 	default:
-		plan.wait(item.ID + " dispatching on " + at.Host)
+		plan.wait(item.Name + " dispatching on " + at.Host)
 	}
+}
+
+func summaryName(tx *Tx, id string) string {
+	if id == "" {
+		return ""
+	}
+	i, ok := tx.Item(id)
+	if !ok {
+		return id
+	}
+	if i.OneShot {
+		if tasks := tx.ItemsOfPlan(id); len(tasks) == 1 {
+			i = tasks[0]
+		}
+	}
+	return WorkName(tx.item(i.Repo), i)
 }

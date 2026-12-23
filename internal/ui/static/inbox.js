@@ -116,7 +116,7 @@ window.engine.inbox = function (ctx) {
     if (c.item) {
       open = el("a", { href: ctx.panelHref(c.item, "communications", c.update), "data-key": key, class: "card-title" }, c.title || c.item);
       open.addEventListener("click", () => ctx.noteOpener(key));
-      meta.append(el("span", { class: "id" }, c.item), " · " + (c.repo_slug || c.repo || "") + " · ");
+      meta.append(el("span", { class: "id" }, c.name || c.item), " · " + (c.repo_slug || c.repo || "") + " · ");
     }
     const when = ago(c.at, Date.now());
     meta.append(c.author + (when ? " · " + when : ""));

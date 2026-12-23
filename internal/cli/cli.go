@@ -29,7 +29,7 @@ const usage = `usage: engine <command>
 
 commands:
   serve                     run the private control server (engine serve --help)
-  repo, plan, task          manage server repositories, plans and tasks
+  do, repo, plan, task      manage server repositories, plans and tasks
   summary [--json]          open questions, running tasks and pending plans
   updates, inbox            read durable task updates or operator messages
   ask, reply, ack, resolve  exchange and resolve operator questions
@@ -75,7 +75,7 @@ commands:
   ps [--json]               list server tasks
   attach <task>             attach to a task's tmux window, here or over SSH
   tell <task> <text>        message a task; a lone - reads the text from stdin
-  run <plan>                run a plan on the server: p<n>
+  run <plan>                run a plan by name or ID
   lint <plan>               check a plan: task sections, cycles, the acceptance
                             task and shared open questions
   start --check [--harness <name>] [--host <name>]

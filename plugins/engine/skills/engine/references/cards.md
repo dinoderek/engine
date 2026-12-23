@@ -30,6 +30,8 @@ sample size. With no finished tasks, say so.
 
 ## Card
 
+On task creation supply `--word <word>` with 2–16 lowercase letters or digits describing the task. Edits keep the word.
+
 A card is a task's body plus fields set by flags. Headings are exact: lint
 finds fields by them.
 

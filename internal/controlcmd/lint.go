@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/dinoderek/engine/internal/control"
 	"github.com/dinoderek/engine/internal/controlrun"
@@ -11,7 +12,7 @@ import (
 )
 
 func lintMain(args []string, e Env) int {
-	if len(args) != 1 || len(args[0]) < 2 || args[0][0] != 'p' || control.Number(args[0]) == 0 {
+	if len(args) != 1 || !strings.HasPrefix(control.WorkID(args[0]), "p") {
 		fmt.Fprintln(e.Err, "usage: engine lint <plan-id>")
 		return 2
 	}
@@ -36,15 +37,16 @@ func lintMain(args []string, e Env) int {
 		fmt.Fprintln(e.Err, "engine lint:", err)
 		return 1
 	}
-	at := slices.IndexFunc(out.Items, func(item control.Item) bool { return item.ID == args[0] && item.Kind == "plan" })
+	id := control.WorkID(args[0])
+	at := slices.IndexFunc(out.Items, func(item control.Item) bool { return item.ID == id && item.Kind == "plan" })
 	if at < 0 {
 		fmt.Fprintln(e.Err, "engine lint: unknown or inaccessible plan", args[0])
 		return 1
 	}
-	tasks := controlrun.TasksOf(out.Items, args[0])
+	tasks := controlrun.TasksOf(out.Items, id)
 	var outside []control.Item
 	for _, it := range out.Items {
-		if it.Kind != "repo" && it.ID != args[0] && it.Plan != args[0] {
+		if it.Kind != "repo" && it.ID != id && it.Plan != id {
 			outside = append(outside, it)
 		}
 	}

@@ -57,8 +57,8 @@ func TestCLIPlanTasksAndOperatorMessages(t *testing.T) {
 	if repo = command(t, e, "repo", "edit", repo.ID, "--version", "1", "--requires", "ios,docker").Item; !reflect.DeepEqual(repo.Requires, []string{"ios", "docker"}) {
 		t.Fatalf("repo edit requires: %v", repo.Requires)
 	}
-	plan := command(t, e, "plan", "create", "--repo", repo.ID, "--title", "Feature", "--body", "Requirements").Item
-	task := command(t, e, "task", "create", "--repo", repo.ID, "--plan", plan.ID, "--title", "Task", "--body", "## Outcome\nWorks\n## Tests\nProve it").Item
+	plan := command(t, e, "plan", "create", "--word", "demo", "--repo", repo.ID, "--title", "Feature", "--body", "Requirements").Item
+	task := command(t, e, "task", "create", "--word", "demo", "--repo", repo.ID, "--plan", plan.ID, "--title", "Task", "--body", "## Outcome\nWorks\n## Tests\nProve it").Item
 	command(t, e, "plan", "approve", plan.ID, "--version", "1")
 	first := command(t, e, "run", plan.ID, "--request-key", "start")
 	retry := command(t, e, "run", plan.ID, "--request-key", "start")
@@ -72,7 +72,7 @@ func TestCLIPlanTasksAndOperatorMessages(t *testing.T) {
 	if r, _, err := operation([]string{"plan", "cancel", plan.ID}); err != nil || r.Op != "cancel" {
 		t.Fatalf("plan cancel: %+v %v", r, err)
 	}
-	if _, _, err := operation([]string{"task", "cancel", task.ID}); err == nil || !strings.Contains(err.Error(), "requires a plan") {
+	if r, _, err := operation([]string{"task", "cancel", task.ID}); err != nil || r.Op != "task-cancel" {
 		t.Fatalf("task cancel: %v", err)
 	}
 	if len(command(t, e, "task", "list", plan.ID).Items) != 1 {
@@ -104,7 +104,7 @@ func itoa(n int) string { return fmt.Sprint(n) }
 func TestCLITasksBelongToAPlan(t *testing.T) {
 	e, _ := environment(t)
 	repo := command(t, e, "repo", "add", "--title", "Demo", "--slug", "x/y", "--remote", "remote").Item
-	if code := Main([]string{"task", "create", "--repo", repo.ID, "--title", "Alone"}, e); code != 1 || !strings.Contains(e.Err.(*bytes.Buffer).String(), "a task requires its plan") {
+	if code := Main([]string{"task", "create", "--word", "demo", "--repo", repo.ID, "--title", "Alone"}, e); code != 1 || !strings.Contains(e.Err.(*bytes.Buffer).String(), "a task requires its plan") {
 		t.Fatalf("a task without a plan exited %d: %s", code, e.Err)
 	}
 	if _, err := Parse([]string{"task", "approve", "t2", "--version", "1"}, e); err == nil || !strings.Contains(err.Error(), "requires a plan") {
@@ -121,10 +121,10 @@ func TestCLITasksBelongToAPlan(t *testing.T) {
 func TestCLIMergeReadyRequestsTheCoordinatorsMerge(t *testing.T) {
 	e, svc := environment(t)
 	repo := command(t, e, "repo", "add", "--title", "Demo", "--slug", "x/y", "--remote", "remote").Item
-	plan := command(t, e, "plan", "create", "--repo", repo.ID, "--title", "Feature").Item
+	plan := command(t, e, "plan", "create", "--word", "demo", "--repo", repo.ID, "--title", "Feature").Item
 	command(t, e, "plan", "approve", plan.ID, "--version", "1")
 	command(t, e, "run", plan.ID)
-	task := command(t, e, "task", "create", "--repo", repo.ID, "--plan", plan.ID, "--title", "Build").Item
+	task := command(t, e, "task", "create", "--word", "demo", "--repo", repo.ID, "--plan", plan.ID, "--title", "Build").Item
 	at, err := svc.Dispatch(*task, "devbox", "claude", "", "dispatch")
 	if err != nil {
 		t.Fatal(err)
@@ -165,7 +165,7 @@ func TestCLIMergeReadyRequestsTheCoordinatorsMerge(t *testing.T) {
 func TestCLIParsingFilesAndFailures(t *testing.T) {
 	e, _ := environment(t)
 	e.In = strings.NewReader("card from stdin")
-	r, err := Parse([]string{"task", "create", "--repo", "r1", "--title", "Task", "--body-file", "-", "--depends", "t2,t3", "--requires", "linux,docker"}, e)
+	r, err := Parse([]string{"task", "create", "--word", "demo", "--repo", "r1", "--title", "Task", "--body-file", "-", "--depends", "t2,t3", "--requires", "linux,docker"}, e)
 	if err != nil || r.Item.Body != "card from stdin" || len(r.Item.Depends) != 2 || len(r.Item.Requires) != 2 {
 		t.Fatal(r, err)
 	}

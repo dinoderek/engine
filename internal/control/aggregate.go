@@ -39,8 +39,23 @@ func (s Service) overview(tx *Tx, a Actor) (Response, error) {
 		out.Items = append(out.Items, withStatuses(tx, tx.ItemsByKindUnder(kind, ""))...)
 	}
 	shown := map[string]bool{"": true}
+	var singles []string
 	for _, it := range out.Items {
 		shown[it.ID] = true
+		if it.OneShot {
+			singles = append(singles, it.ID)
+		}
+	}
+	if len(singles) > 0 {
+		children := map[string]string{}
+		for _, task := range tx.singleTasks(singles) {
+			shown[task.ID] = true
+			children[task.Plan] = task.ID
+			out.Items = append(out.Items, task)
+		}
+		for i := range out.Items {
+			out.Items[i].DisplayTask = children[out.Items[i].ID]
+		}
 	}
 	var about []string
 	for _, u := range out.Updates {

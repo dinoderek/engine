@@ -183,7 +183,7 @@ func parseCommand(args []string, e Env) (control.Request, error) {
 	fs.StringVar(&r.Item.Remote, "remote", "", "")
 	fs.StringVar(&r.Item.Harness, "harness", "", "")
 	fs.StringVar(&r.PinReason, "pin-reason", "", "")
-	priorityFlag(fs, &r)
+	workFlags(fs, &r)
 	fs.StringVar(&r.Item.Tier, "tier", "", "")
 	fs.StringVar(&r.Item.APIKeyName, "api-key-name", "", "")
 	fs.StringVar(&r.Item.PR, "pr", "", "")
@@ -259,7 +259,7 @@ func parseCommand(args []string, e Env) (control.Request, error) {
 	if err = priorityOnly(fs, &r); err != nil {
 		return r, err
 	}
-	if err = positionals(&r, position); err != nil {
+	if err = workArgs(&r, position, bodyFile); err != nil {
 		return r, err
 	}
 	if r.Body, err = stdinBody(r.Body, why, e.In); err != nil {
@@ -281,7 +281,7 @@ var taskOps = map[string]string{"complete-external": "complete-external", "merge
 
 // lifecycleOps are the request ops of the operator's approve, cancel, stop, resume,
 // move, delivery and gates, by what they act on.
-var lifecycleOps = map[string]string{"plan preview": "conversion-preview", "plan approve": "approve", "plan cancel": "cancel", "plan stop": "stop", "task stop": "task-stop", "task wait": "task-wait", "task resume": "task-resume", "task move": "task-move",
+var lifecycleOps = map[string]string{"task cancel": "task-cancel", "repo short": "repo-short", "plan preview": "conversion-preview", "plan approve": "approve", "plan cancel": "cancel", "plan stop": "stop", "task stop": "task-stop", "task wait": "task-wait", "task resume": "task-resume", "task move": "task-move",
 	"repo delivery": "delivery", "plan delivery": "delivery", "repo gates": "gates"}
 
 func operation(args []string) (control.Request, []string, error) {
@@ -318,7 +318,7 @@ func operation(args []string) (control.Request, []string, error) {
 				return r, nil, fmt.Errorf("%s requires a task", op)
 			}
 			r.Op = taskOps[op]
-		case "preview", "approve", "cancel", "stop", "wait", "resume", "move", "delivery", "gates":
+		case "short", "preview", "approve", "cancel", "stop", "wait", "resume", "move", "delivery", "gates":
 			if r.Op = lifecycleOps[head+" "+op]; r.Op == "" {
 				return r, nil, fmt.Errorf("%s requires %s", op, map[string]string{"preview": "a plan", "approve": "a plan", "cancel": "a plan", "stop": "a plan or a task", "wait": "a task", "resume": "a task", "move": "a task",
 					"delivery": "a repository or a plan", "gates": "a repository"}[op])
@@ -330,6 +330,8 @@ func operation(args []string) (control.Request, []string, error) {
 		}
 	case "host":
 		r.Op, rest = "host-"+rest[0], rest[1:]
+	case "do":
+		r.Op, r.Item.Kind = "do", "task"
 	case "tell":
 		r.Op = "say"
 	case "ps":
@@ -342,24 +344,6 @@ func operation(args []string) (control.Request, []string, error) {
 		return r, nil, fmt.Errorf("unknown server command %s", head)
 	}
 	return r, rest, nil
-}
-
-// afterFlag reads --after: for run, the plans and tasks the plan waits on
-// before it starts; for task wait, the task it waits on; for a read, the
-// update sequence it starts after.
-func afterFlag(r *control.Request, v string) error {
-	if r.Op == "run" || r.Op == "task-wait" {
-		if r.Item.After = words(v); len(r.Item.After) == 0 {
-			return fmt.Errorf("--after names no plan or task")
-		}
-		return nil
-	}
-	n, err := strconv.Atoi(v)
-	if err != nil {
-		return fmt.Errorf("--after takes an update sequence")
-	}
-	r.After = n
-	return nil
 }
 
 // questionFlags reads an ask's choices, recommendation and class. Each
@@ -433,7 +417,7 @@ func positionals(r *control.Request, pos []string) error {
 		}
 		r.ReplyTo = n
 		pos = pos[1:]
-	} else if r.Op != "create" && r.Op != "inbox" && r.Op != "ack-all" {
+	} else if r.Op != "do" && r.Op != "create" && r.Op != "inbox" && r.Op != "ack-all" {
 		if len(pos) > 0 {
 			r.ID = pos[0]
 			pos = pos[1:]
@@ -492,8 +476,12 @@ func priorityOnly(fs *flag.FlagSet, r *control.Request) error {
 	return err
 }
 
-func priorityFlag(fs *flag.FlagSet, r *control.Request) {
-	if (r.Op == "create" || r.Op == "edit") && r.Item.Kind != "repo" {
+func workFlags(fs *flag.FlagSet, r *control.Request) {
+	if r.Op == "do" || r.Op == "create" && r.Item.Kind != "repo" {
+		fs.StringVar(&r.Item.Word, "word", "", "")
+	}
+
+	if (r.Op == "do" || r.Op == "create" || r.Op == "edit") && r.Item.Kind != "repo" {
 		fs.StringVar(&r.Item.Priority, "priority", "", "")
 	}
 }

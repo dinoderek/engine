@@ -10,7 +10,7 @@ import (
 func TestCLIAckAllAcknowledgesMessagesInScope(t *testing.T) {
 	e, _ := environment(t)
 	repo := command(t, e, "repo", "add", "--title", "Demo", "--slug", "owner/demo", "--remote", "ssh://example.test/demo").Item
-	plan := command(t, e, "plan", "create", "--repo", repo.ID, "--title", "Feature", "--body", "Requirements").Item
+	plan := command(t, e, "plan", "create", "--word", "demo", "--repo", repo.ID, "--title", "Feature", "--body", "Requirements").Item
 	first := command(t, e, "tell", plan.ID, "first", "--operator").Updates[0]
 	command(t, e, "ask", plan.ID, "Which way?")
 	later := command(t, e, "tell", plan.ID, "later", "--operator").Updates[0]

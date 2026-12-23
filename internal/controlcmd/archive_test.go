@@ -21,10 +21,10 @@ func archived(t *testing.T) (Env, string, []byte) {
 	t.Helper()
 	e, svc := environment(t)
 	repo := command(t, e, "repo", "add", "--title", "Demo", "--slug", "x/y", "--remote", "remote").Item
-	plan := command(t, e, "plan", "create", "--repo", repo.ID, "--title", "Feature").Item
+	plan := command(t, e, "plan", "create", "--word", "demo", "--repo", repo.ID, "--title", "Feature").Item
 	command(t, e, "plan", "approve", plan.ID, "--version", "1")
 	command(t, e, "run", plan.ID)
-	task := command(t, e, "task", "create", "--repo", repo.ID, "--plan", plan.ID, "--title", "Build").Item
+	task := command(t, e, "task", "create", "--word", "demo", "--repo", repo.ID, "--plan", plan.ID, "--title", "Build").Item
 	at, err := svc.Dispatch(*task, "devbox", "claude", "", "dispatch")
 	if err != nil {
 		t.Fatal(err)

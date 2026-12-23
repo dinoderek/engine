@@ -17,6 +17,7 @@ type Observation struct {
 // SessionRow is one active planner or executor attempt. Its fields are the
 // session view's whole contract: no credential, screen or run file is added.
 type SessionRow struct {
+	Name     string     `json:"name,omitempty"`
 	Item     string     `json:"item"`
 	Kind     string     `json:"kind"`
 	Role     string     `json:"role"`
@@ -116,7 +117,7 @@ func (s Service) sessionRows(tx *Tx, attempts []Attempt) []SessionRow {
 }
 
 func (s Service) sessionRow(item Item, at Attempt, facts sessionFacts) SessionRow {
-	row := SessionRow{Item: item.ID, Kind: item.Kind, Role: "executor", Title: item.Title, Repo: item.Repo,
+	row := SessionRow{Name: WorkName(facts.repos[item.Repo], item), Item: item.ID, Kind: item.Kind, Role: "executor", Title: item.Title, Repo: item.Repo,
 		RepoSlug: facts.repos[item.Repo].Slug, Plan: item.Plan, State: item.State, Attempt: at.ID, Host: at.Host,
 		Harness: at.Harness, Started: at.Started, Observed: "unknown"}
 	if item.Kind == "plan" {

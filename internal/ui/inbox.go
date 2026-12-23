@@ -27,6 +27,7 @@ const (
 // unacknowledged message, with what the phone needs to act on it. Its body
 // is plain text.
 type InboxCard struct {
+	Name        string             `json:"name,omitempty"`
 	Update      int                `json:"update"`
 	Kind        string             `json:"kind"`
 	Item        string             `json:"item"`
@@ -90,8 +91,11 @@ func inboxList(updates []control.Update, items, repos []control.Item, rows []con
 			continue
 		}
 		it := byID[u.Item]
-		c := InboxCard{Update: u.ID, Kind: cardMessage, Item: u.Item, Title: it.Title, Repo: it.Repo, RepoSlug: slugs[it.Repo],
+		c := InboxCard{Name: it.Name, Update: u.ID, Kind: cardMessage, Item: u.Item, Title: it.Title, Repo: it.Repo, RepoSlug: slugs[it.Repo],
 			State: it.State, Task: u.Task, Author: u.Author, At: u.At, Body: u.Body, Parts: u.Parts}
+		if task, ok := byID[it.DisplayTask]; ok && it.OneShot {
+			c.Name, c.Title = task.Name, task.Title
+		}
 		if u.RequiresReply {
 			c.Kind, c.Class, c.Choices, c.Recommended = cardQuestion, u.Class, u.Choices, u.Recommended
 		}

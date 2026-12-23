@@ -24,9 +24,9 @@ func TestServerLintBeforeApprovalIsReadOnly(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			e, svc := environment(t)
 			repo := command(t, e, "repo", "add", "--title", "Demo", "--slug", "owner/demo", "--remote", "remote").Item
-			plan := command(t, e, "plan", "create", "--repo", repo.ID, "--title", "Feature").Item
+			plan := command(t, e, "plan", "create", "--word", "demo", "--repo", repo.ID, "--title", "Feature").Item
 			for range tt.tasks {
-				command(t, e, "task", "create", "--repo", repo.ID, "--plan", plan.ID, "--title", "Task", "--body", tt.body)
+				command(t, e, "task", "create", "--word", "demo", "--repo", repo.ID, "--plan", plan.ID, "--title", "Task", "--body", tt.body)
 			}
 			before := records(t, svc.Store)
 			e.Out.(*bytes.Buffer).Reset()
@@ -59,8 +59,8 @@ func TestServerLintErrors(t *testing.T) {
 func TestExternalCompletionCLI(t *testing.T) {
 	e, _ := environment(t)
 	repo := command(t, e, "repo", "add", "--title", "Demo", "--slug", "owner/demo", "--remote", "remote").Item
-	plan := command(t, e, "plan", "create", "--repo", repo.ID, "--title", "Feature").Item
-	task := command(t, e, "task", "create", "--repo", repo.ID, "--plan", plan.ID, "--title", "Done elsewhere").Item
+	plan := command(t, e, "plan", "create", "--word", "demo", "--repo", repo.ID, "--title", "Feature").Item
+	task := command(t, e, "task", "create", "--word", "demo", "--repo", repo.ID, "--plan", plan.ID, "--title", "Done elsewhere").Item
 	pr := "https://github.com/" + repo.Slug + "/pull/" + itoa(42)
 	done := command(t, e, "task", "complete-external", task.ID, "--version", "1", "--pr", pr).Item
 	if done.State != "done" || done.PR != pr || done.Attempt != "" {
@@ -70,7 +70,7 @@ func TestExternalCompletionCLI(t *testing.T) {
 		t.Fatal("accepted plan operation")
 	}
 	// Ordinary workflow transitions are not loosened by this command.
-	task = command(t, e, "task", "create", "--repo", repo.ID, "--plan", plan.ID, "--title", "Still todo").Item
+	task = command(t, e, "task", "create", "--word", "demo", "--repo", repo.ID, "--plan", plan.ID, "--title", "Still todo").Item
 	if code := Main([]string{"task", "state", task.ID, "--version", "1", "--state", "done"}, e); code != 1 {
 		t.Fatal(code)
 	}
@@ -115,12 +115,12 @@ func TestLintFindsACycleThroughATaskOutsideThePlan(t *testing.T) {
 	body := "## Outcome\nWorks\n## Tests\nProve it"
 	repo := command(t, e, "repo", "add", "--title", "Demo", "--slug", "owner/demo", "--remote", "remote").Item
 	command(t, e, "repo", "gates", repo.ID, "--version", "1", "--focused", "a", "--full", "b")
-	plan := command(t, e, "plan", "create", "--repo", repo.ID, "--title", "Feature", "--delivery", "task").Item
-	other := command(t, e, "plan", "create", "--repo", repo.ID, "--title", "Other", "--delivery", "task").Item
-	b := command(t, e, "task", "create", "--repo", repo.ID, "--plan", plan.ID, "--title", "B", "--body", body).Item
-	x := command(t, e, "task", "create", "--repo", repo.ID, "--plan", other.ID, "--title", "X", "--body", body, "--depends", b.ID).Item
-	a := command(t, e, "task", "create", "--repo", repo.ID, "--plan", plan.ID, "--title", "A", "--body", body, "--depends", x.ID).Item
-	command(t, e, "task", "create", "--repo", repo.ID, "--plan", plan.ID, "--title", "Acceptance", "--body", body, "--depends", a.ID+","+b.ID)
+	plan := command(t, e, "plan", "create", "--word", "demo", "--repo", repo.ID, "--title", "Feature", "--delivery", "task").Item
+	other := command(t, e, "plan", "create", "--word", "demo", "--repo", repo.ID, "--title", "Other", "--delivery", "task").Item
+	b := command(t, e, "task", "create", "--word", "demo", "--repo", repo.ID, "--plan", plan.ID, "--title", "B", "--body", body).Item
+	x := command(t, e, "task", "create", "--word", "demo", "--repo", repo.ID, "--plan", other.ID, "--title", "X", "--body", body, "--depends", b.ID).Item
+	a := command(t, e, "task", "create", "--word", "demo", "--repo", repo.ID, "--plan", plan.ID, "--title", "A", "--body", body, "--depends", x.ID).Item
+	command(t, e, "task", "create", "--word", "demo", "--repo", repo.ID, "--plan", plan.ID, "--title", "Acceptance", "--body", body, "--depends", a.ID+","+b.ID)
 	// A record from before the server refused such a change.
 	if err := svc.Store.Write(context.Background(), func(tx *control.Tx) error {
 		p, _ := tx.Item(plan.ID)

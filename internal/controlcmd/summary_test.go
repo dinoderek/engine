@@ -14,7 +14,7 @@ func TestSummaryCommandReadsButDoesNotAnswer(t *testing.T) {
 	t.Parallel()
 	e, _ := environment(t)
 	repo := command(t, e, "repo", "add", "--slug", "team/web", "--title", "Web", "--remote", "remote").Item
-	plan := command(t, e, "plan", "create", "--repo", repo.ID, "--title", "Filter results").Item
+	plan := command(t, e, "plan", "create", "--word", "demo", "--repo", repo.ID, "--title", "Filter results").Item
 	q := command(t, e, "ask", plan.ID, "Keep existing filters?", "--choice", "Keep", "--choice", "Drop", "--recommend", "0").Updates[0]
 	out := e.Out.(*bytes.Buffer)
 	out.Reset()

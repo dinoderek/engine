@@ -9,7 +9,7 @@ func TestCLIPinReasonReachesOperatorDecision(t *testing.T) {
 	t.Parallel()
 	e, _ := environment(t)
 	repo, plan := keyedPlan(t, e)
-	args := []string{"task", "create", "--repo", repo, "--plan", plan, "--title", "Build", "--harness", "codex"}
+	args := []string{"task", "create", "--word", "demo", "--repo", repo, "--plan", plan, "--title", "Build", "--harness", "codex"}
 	if msg := failing(t, e, args...); !strings.Contains(msg, "--pin-reason") {
 		t.Fatalf("missing reason returned %q", msg)
 	}

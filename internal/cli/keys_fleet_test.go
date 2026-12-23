@@ -185,7 +185,7 @@ func (f *keyedFleet) provision(host, key, want string, exit int) {
 
 func (f *keyedFleet) createTask(title, key string) control.Item {
 	f.t.Helper()
-	args := []string{"task", "create", "--repo", f.repo.ID, "--plan", f.plan.ID, "--title", title,
+	args := []string{"task", "create", "--word", "demo", "--repo", f.repo.ID, "--plan", f.plan.ID, "--title", title,
 		"--body", "## Outcome\n\n" + title + ".\n\n## Tests\n\n- Unit.\n", "--harness", "codex", "--pin-reason", "Operator selected the test harness"}
 	if key != "" {
 		args = append(args, "--api-key-name", key)

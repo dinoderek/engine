@@ -74,14 +74,14 @@ func failing(t *testing.T, e Env, args ...string) string {
 func keyedPlan(t *testing.T, e Env) (string, string) {
 	t.Helper()
 	repo := command(t, e, "repo", "add", "--title", "Demo", "--slug", "owner/demo", "--remote", "ssh://example.test/demo").Item
-	plan := command(t, e, "plan", "create", "--repo", repo.ID, "--title", "Feature", "--body", "Requirements").Item
+	plan := command(t, e, "plan", "create", "--word", "demo", "--repo", repo.ID, "--title", "Feature", "--body", "Requirements").Item
 	return repo.ID, plan.ID
 }
 
 func TestCLITaskSelectsChangesAndClearsAnAPIKey(t *testing.T) {
 	e := keyedEnvironment(t, keyedHostsTOML)
 	repo, plan := keyedPlan(t, e)
-	task := command(t, e, "task", "create", "--repo", repo, "--plan", plan, "--title", "Keyed", "--body", "x", "--harness", "codex", "--pin-reason", "Operator selected the test harness", "--api-key-name", "codex-openai").Item
+	task := command(t, e, "task", "create", "--word", "demo", "--repo", repo, "--plan", plan, "--title", "Keyed", "--body", "x", "--harness", "codex", "--pin-reason", "Operator selected the test harness", "--api-key-name", "codex-openai").Item
 	if task.APIKeyName != "codex-openai" || task.Harness != "codex" {
 		t.Fatalf("created %+v", task)
 	}
@@ -111,7 +111,7 @@ func TestCLITaskSelectsChangesAndClearsAnAPIKey(t *testing.T) {
 func TestCLIRefusesAnAPIKeySelectionWithItsReason(t *testing.T) {
 	e := keyedEnvironment(t, keyedHostsTOML)
 	repo, plan := keyedPlan(t, e)
-	create := []string{"task", "create", "--repo", repo, "--plan", plan, "--title", "Keyed", "--body", "x"}
+	create := []string{"task", "create", "--word", "demo", "--repo", repo, "--plan", plan, "--title", "Keyed", "--body", "x"}
 	cases := []struct {
 		args []string
 		want string
@@ -139,7 +139,7 @@ func TestCLIRefusesAKeyTheConfigCannotServe(t *testing.T) {
 	} {
 		e := keyedEnvironment(t, toml)
 		repo, plan := keyedPlan(t, e)
-		msg := failing(t, e, "task", "create", "--repo", repo, "--plan", plan, "--title", "Keyed", "--harness", "codex", "--api-key-name", "codex-openai")
+		msg := failing(t, e, "task", "create", "--word", "demo", "--repo", repo, "--plan", plan, "--title", "Keyed", "--harness", "codex", "--api-key-name", "codex-openai")
 		if !strings.Contains(msg, want) {
 			t.Errorf("%s, want %q", msg, want)
 		}
@@ -149,7 +149,7 @@ func TestCLIRefusesAKeyTheConfigCannotServe(t *testing.T) {
 func TestCLIUnkeyedTasksAreUnchanged(t *testing.T) {
 	e := keyedEnvironment(t, "")
 	repo, plan := keyedPlan(t, e)
-	task := command(t, e, "task", "create", "--repo", repo, "--plan", plan, "--title", "Plain", "--body", "x",
+	task := command(t, e, "task", "create", "--word", "demo", "--repo", repo, "--plan", plan, "--title", "Plain", "--body", "x",
 		"--harness", "codex", "--pin-reason", "Operator selected the test harness").Item
 	edit := []string{"task", "edit", task.ID, "--version", "1", "--title", "Plain", "--tier", "light"}
 	if msg := failing(t, e, edit...); !strings.Contains(msg, "--pin-reason") {
@@ -196,7 +196,7 @@ func TestServeRefusesAKeyForAHarnessThatCannotRunOnOne(t *testing.T) {
 func TestCLITaskAndAttemptReadsShowTheRecordedKeyAndHost(t *testing.T) {
 	e := keyedEnvironment(t, keyedHostsTOML)
 	repo, plan := keyedPlan(t, e)
-	task := command(t, e, "task", "create", "--repo", repo, "--plan", plan, "--title", "Keyed", "--harness", "codex", "--pin-reason", "Operator selected the test harness", "--api-key-name", "codex-openai").Item
+	task := command(t, e, "task", "create", "--word", "demo", "--repo", repo, "--plan", plan, "--title", "Keyed", "--harness", "codex", "--pin-reason", "Operator selected the test harness", "--api-key-name", "codex-openai").Item
 	command(t, e, "plan", "approve", plan, "--version", "1")
 	out, err := e.Client.Call(context.Background(), control.Request{
 		Op: "claim", ID: task.ID, Key: "claim", Body: "devbox", State: "codex",

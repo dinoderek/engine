@@ -1,16 +1,12 @@
 ---
 name: engine
-description: Summarize Engine work and run its server roles. Use for an Engine status update, open questions, stuck work or pending plans, or when the operator asks you to plan work for engine as a server plan (Prepare), when you are started as a server planner (`server planner p<n>`) or server executor (`server executor t<n>`, or "Use the engine skill's server executor mode for t<n>"). For one task outside engine, use the `build` skill.
-argument-hint: "summary | plan <ask> | server planner <plan> | server executor <task>"
+description: Summarize Engine work, start a one-shot task (do), prepare a server plan or run as server planner or server executor. Use build for local work outside Engine.
+argument-hint: "summary | do <ask> | plan <ask> | server planner <plan> | server executor <task>"
 ---
 
 # Engine
 
-Engine builds a plan hands-off. The operator and an agent agree the *what*,
-the *how* and the task split (Prepare), and that agent writes the task
-cards. A planner writes them only for a plan approved without cards. The
-coordinator inside `engine serve` runs each task in its own session through
-to a merged PR. The operator is pulled in only by a hard stop.
+Prepare writes the cards. A planner writes them only for a plan approved without cards. The coordinator runs each card in its own session through merge. Only hard stops interrupt execution.
 
 Every plan, task, claim, message, ruling and merge request lives in the engine
 server, read and written with the `engine` CLI. GitHub holds only code, PRs
@@ -24,6 +20,10 @@ by plan second, then pending plans and their waits. Keep the question numbers,
 item IDs, recommendations and progress counts. For evidence, run
 `engine inbox --operator --after <cursor>` with the question number minus one. This is a read-only mode. Leave answers,
 acknowledgements and workflow changes to an explicit request.
+
+## One-shot
+
+For `do <ask>`, read the affected code and docs. Propose a plan if the work needs multiple PRs. Ask first only about open product questions. Write a full card following `references/cards.md`, including Outcome and Tests. Pick a descriptive word and run `engine do --repo <repo> --word <word> --title <title> --body-file <card> --request-key <key>` as operator. This approves and starts the work. Report the task name and summarize the card.
 
 ## Modes
 

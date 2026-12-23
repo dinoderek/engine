@@ -1,6 +1,7 @@
 package controlcmd
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -66,11 +67,13 @@ func printPlans(b *strings.Builder, plans []control.SummaryPlan) {
 		b.WriteString("   None.\n")
 	}
 	for _, p := range plans {
-		fmt.Fprintf(b, "   %s  %s · %s — %s", p.ID, summaryText(p.Repo), summaryText(p.Title), p.Status)
+		fmt.Fprintf(b, "   %s  %s · %s — %s", cmp.Or(p.Name, p.ID), summaryText(p.Repo), summaryText(p.Title), p.Status)
 		if !p.Coordinating && len(p.Sessions) > 0 {
 			b.WriteString(" · coordination stopped")
 		}
-		if p.Total > 0 {
+		if p.OneShot {
+			b.WriteString(" · one-shot")
+		} else if p.Total > 0 {
 			fmt.Fprintf(b, " · %d/%d tasks done", p.Done, p.Total)
 		}
 		b.WriteByte('\n')
@@ -78,7 +81,11 @@ func printPlans(b *strings.Builder, plans []control.SummaryPlan) {
 			fmt.Fprintf(b, "      %s\n", summaryText(strings.Join(p.Waiting, " · ")))
 		}
 		for _, row := range p.Sessions {
-			fmt.Fprintf(b, "      %s  %s — %s · %s on %s · since %s\n", row.ID, summaryText(row.Title), row.State, summaryText(row.Observed), summaryText(row.Host), row.Started.UTC().Format("02 Jan 15:04 UTC"))
+			label := cmp.Or(row.Name, row.ID) + "  " + summaryText(row.Title) + " — "
+			if p.OneShot {
+				label = ""
+			}
+			fmt.Fprintf(b, "      %s%s · %s on %s · since %s\n", label, row.State, summaryText(row.Observed), summaryText(row.Host), row.Started.UTC().Format("02 Jan 15:04 UTC"))
 			if row.Progress != "" {
 				fmt.Fprintf(b, "          %s\n", summaryText(row.Progress))
 			}

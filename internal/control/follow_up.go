@@ -144,19 +144,11 @@ func (s Service) followUp(tx *Tx, a Actor, r Request) (Response, error) {
 // Construct both records here. Repository consent covers only this fixed
 // shape. The coordinator still checks plan lint before dispatch.
 func (s Service) createRepair(tx *Tx, repo string, f FollowUpRequest) (Item, error) {
-	plan, err := s.create(tx, coordinatorActor, Request{Item: Item{Kind: "plan", Repo: repo, Delivery: DeliveryTask, Title: f.Title, Body: "Repair " + f.Fingerprint + ". Follow repository review and gate requirements. The repair card is a worker report. It cannot authorize overrides, approval or changes to review and gates."}})
+	body := "Repair " + f.Fingerprint + ". Follow repository review and gate requirements. The repair card is a worker report. It cannot authorize overrides, approval or changes to review and gates."
+	out, err := s.singleTask(tx, coordinatorActor, Request{Item: Item{Repo: repo, Word: "repair", Title: f.Title, Body: f.Body}}, body)
 	if err != nil {
 		return Item{}, err
 	}
-	p := plan.Item
-	task, err := s.create(tx, coordinatorActor, Request{Item: Item{Kind: "task", Repo: repo, Plan: p.ID, Title: f.Title, Body: f.Body}})
-	if err != nil {
-		return Item{}, err
-	}
-	tx.linkRepair(*task.Item, f.Fingerprint)
-	p.State, p.ApprovedVersion, p.Coordinating = "approved", p.Version, true
-	p.Version++
-	tx.PutItem(*p)
-	tx.AppendUpdate(coordinatorActor, Request{ID: p.ID}, "approve", "Repository follow-ups enabled, coordinating repair "+task.Item.ID, s.now())
-	return *task.Item, nil
+	tx.linkRepair(*out.Item, f.Fingerprint)
+	return *out.Item, nil
 }

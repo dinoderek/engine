@@ -5,11 +5,11 @@ import "testing"
 func TestPriorityCLI(t *testing.T) {
 	e, _ := environment(t)
 	repo := command(t, e, "repo", "add", "--title", "Demo", "--slug", "owner/demo", "--remote", "ssh://example.test/demo").Item
-	p := command(t, e, "plan", "create", "--repo", repo.ID, "--title", "Feature", "--priority", "p1").Item
+	p := command(t, e, "plan", "create", "--word", "demo", "--repo", repo.ID, "--title", "Feature", "--priority", "p1").Item
 	if p.Priority != "P1" {
 		t.Fatal(p)
 	}
-	task := command(t, e, "task", "create", "--repo", repo.ID, "--plan", p.ID, "--title", "Task", "--priority", "P0").Item
+	task := command(t, e, "task", "create", "--word", "demo", "--repo", repo.ID, "--plan", p.ID, "--title", "Task", "--priority", "P0").Item
 	if task.Priority != "P0" {
 		t.Fatal(task)
 	}

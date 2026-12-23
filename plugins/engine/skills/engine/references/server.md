@@ -15,7 +15,7 @@ The session supplies the server endpoint, credential file and attempt ID
 Follow `cards.md`, "Breakdown". On a resumed attempt, reuse the cards
 `engine task list <plan>` shows.
 
-- **Two passes.** Create every card with `engine task create --repo <repo>
+- **Two passes.** Create every card with `engine task create --repo <repo> --word <word>
   --plan <plan> --title <text> --body-file <path> [--requires <cap>,…]
   [--tier <tier>]`. Leave new plans and tasks unpinned for automatic
   placement. Then, with every ID known, set

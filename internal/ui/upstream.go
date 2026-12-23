@@ -145,6 +145,17 @@ func (u *upstream) loadPlans(ctx context.Context, read *overviewRead) (any, erro
 			return nil, err
 		}
 		repos, rest := splitRepos(got.Items)
+		children := map[string]control.Item{}
+		for _, it := range rest {
+			if it.Kind == "task" {
+				children[it.ID] = it
+			}
+		}
+		for i, p := range rest {
+			if t, ok := children[p.DisplayTask]; ok && p.OneShot {
+				rest[i].Name, rest[i].Title, rest[i].Priority = t.Name, t.Title, t.Priority
+			}
+		}
 		return [2][]control.Item{repos, slices.DeleteFunc(rest, func(it control.Item) bool { return it.Kind != "plan" })}, nil
 	}
 	repos, err := u.call(ctx, control.Request{Op: "list", State: "repo"})

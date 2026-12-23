@@ -26,7 +26,7 @@ func TestSummaryFollowsTheWholeOperatorInbox(t *testing.T) {
 	})
 	got := call(t, w.s, op, Request{Op: "summary"}).Summary
 	if len(got.Attention) != 4 || got.Attention[0].Question != w.question.ID || got.Attention[1].Target != "mac" ||
-		got.Attention[1].Recommend != "Wait" || got.Attention[2].Target != w.plan.ID+" / "+w.running.ID ||
+		got.Attention[1].Recommend != "Wait" || got.Attention[2].Target != w.plan.Name+" / "+w.running.Name ||
 		got.Attention[2].Reason != "Retry?" || got.Attention[3].Reason != "Session stalled" {
 		t.Fatalf("attention: %+v", got.Attention)
 	}
@@ -60,7 +60,7 @@ func TestSummaryGroupsStartedSessionsByPlan(t *testing.T) {
 	})
 	got := call(t, s, op, Request{Op: "summary"}).Summary
 	if len(got.Running) != 2 || len(got.Pending) != 2 || got.Pending[0].ID != "p4" || len(got.Attention) != 2 ||
-		!slices.Contains(got.Pending[1].Waiting, "waiting on p2 Search (planned, coordination off)") {
+		!slices.Contains(got.Pending[1].Waiting, "waiting on app-p2 Search (planned, coordination off)") {
 		t.Fatalf("summary: %+v", got)
 	}
 	p := got.Running[0]
