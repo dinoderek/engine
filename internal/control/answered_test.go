@@ -115,13 +115,28 @@ func TestAnsweredIsForTheSessionsOwnQuestion(t *testing.T) {
 	heldAfter(t, s, task.ID, question.ID, "every refusal")
 }
 
+func TestAReplyThatStartsWithAPathIsChatThatCanBeQuoted(t *testing.T) {
+	t.Parallel()
+	s := service(t)
+	task, worker, question, priv := paneSession(t, s)
+	if u := call(t, s, worker, vouched(priv, worker.Attempt, "/tmp/x is fine", s.now())).Updates[0]; u.Kind != KindPaneMessage || u.ReplyTo != question.ID {
+		t.Fatalf("got %+v, want chat about question %d", u, question.ID)
+	}
+	call(t, s, worker, Request{Op: "answered", ReplyTo: question.ID, Body: "Approve, in /tmp/x", Quote: "/tmp/x is fine"})
+	if got := mustSnapshot(t, s).Items[task.ID].State; got != "running" {
+		t.Errorf("task %s", got)
+	}
+}
+
 func TestAnsweredResolvesTheQuestionTheTaskAskedOnItsPlan(t *testing.T) {
 	t.Parallel()
 	s := service(t)
 	task, worker, first, priv := paneSession(t, s)
 	call(t, s, op, Request{Op: "resolve", ReplyTo: first.ID, Body: "Approve"})
 	question := call(t, s, worker, Request{Op: "ask", ID: task.Plan, Body: "The unit lane is red on main"}).Updates[0]
-	call(t, s, worker, vouched(priv, worker.Attempt, "Merge main, I fixed it", s.now()))
+	if u := call(t, s, worker, vouched(priv, worker.Attempt, "Merge main, I fixed it", s.now())).Updates[0]; u.Item != task.ID || u.ReplyTo != 0 {
+		t.Errorf("chat %+v, want it in the task's thread, replying to nothing there", u)
+	}
 	heldAfter(t, s, task.ID, question.ID, "chat about a question with no choices")
 	out := call(t, s, worker, Request{Op: "answered", ReplyTo: question.ID, Body: "Merge main in", Quote: "Merge main, I fixed it"})
 	if out.Updates[0].Item != task.Plan || mustSnapshot(t, s).Items[task.ID].State != "running" {
@@ -142,6 +157,15 @@ func TestAnExactChoicePicksFromALaterQuestionButABareYesDoesNot(t *testing.T) {
 		t.Errorf("the later question's choice gave %+v, want it to answer %d", u, later.ID)
 	}
 	heldAfter(t, s, task.ID, first.ID, "the later question's answer")
+	for _, choices := range [][]string{{"Yes", "No"}, {"2", "4"}} {
+		call(t, s, worker, Request{Op: "ask", ID: task.ID, Body: "Delete the backups?", Choices: choices})
+	}
+	if u := call(t, s, worker, vouched(priv, worker.Attempt, "4", s.now())).Updates[0]; u.Kind != KindPaneMessage {
+		t.Errorf("a number that is a later question's choice gave %+v, want chat", u)
+	}
+	if u := call(t, s, worker, vouched(priv, worker.Attempt, "yes", s.now())).Updates[0]; u.ReplyTo != first.ID || u.Body != "Approve" {
+		t.Errorf("a bare yes gave %+v, want the first question's recommendation", u)
+	}
 }
 
 func TestPaneTextRecordsWhenTheOperatorLastSpoke(t *testing.T) {
@@ -174,7 +198,7 @@ func TestAnAskTellsItsSessionWhatClosesTheQuestion(t *testing.T) {
 		ask   Request
 		wants []string
 	}{
-		{approveOrReject(task.ID, "Ship it?"), []string{`1 "Approve", 2 "Reject"`, "bare yes", "do not act as if it were answered", "engine answered "}},
+		{approveOrReject(task.ID, "Ship it?"), []string{`1 "Approve", 2 "Reject"`, "a bare yes, go, ok, approved for the recommended one", "do not act as if it were answered", "engine answered "}},
 		{Request{Op: "ask", ID: task.ID, Body: "What now?"}, []string{"has no choices", "engine answered "}},
 	} {
 		out := call(t, s, worker, tc.ask)

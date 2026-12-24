@@ -85,8 +85,8 @@ func quoted(tx *Tx, a Actor, question Update, quote string) int {
 // differ. It starts and ends at word boundaries, so "go" is not in "ago".
 func hasQuote(message, quote string) bool {
 	message, quote = strings.Join(strings.Fields(message), " "), strings.Join(strings.Fields(quote), " ")
-	if quote == "" {
-		return false
+	if !strings.ContainsFunc(quote, inWord) {
+		return false // no words, so no evidence
 	}
 	first, _ := utf8.DecodeRuneInString(quote)
 	last, _ := utf8.DecodeLastRuneInString(quote)
@@ -128,7 +128,7 @@ func askNext(a Actor, question Update) string {
 		}
 		yes := ""
 		if question.Recommended != nil {
-			yes = ", or a bare yes for the recommended one"
+			yes = ", or a bare " + strings.Join(assents, ", ") + " for the recommended one"
 		}
 		picks = fmt.Sprintf("In your pane, only a pick closes this question: a choice's text or number (%s)%s.", strings.Join(named, ", "), yes)
 	}

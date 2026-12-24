@@ -62,4 +62,5 @@ no pane text, however well vouched, approves a merge (`operator-inbox.md`).
 
 The attempt keeps `operator_spoke`, when the operator last typed in the pane,
 harness commands aside, and `session_spoke`, the idle session's last activity
-(`session-signals.md`), both by the host's clock.
+(`session-signals.md`), both by the host's clock. With no
+transcript, that activity is the pane log's, which a redraw advances.

@@ -54,8 +54,8 @@ func (s Service) Started(id, window, paneKey, branch string) error {
 // paneInput records the text the operator typed into the pane of the
 // calling session for the session's own item. A pick (picked) resolves its
 // question, restoring the held tasks as a resolution does, and records the
-// choice; any other text is chat, recorded verbatim as a reply to the open
-// question, which stays open. A pick of a question that offers a merge
+// choice; any other text is chat, recorded verbatim, as a reply to the open
+// question when that is on the same item, and leaves it open. A pick of a question that offers a merge
 // approval leaves it open too, and the session is told where the operator can
 // answer it. A post the hook did not vouch for (an absent or invalid
 // signature, or text missing from the transcript) is still recorded, and
@@ -93,7 +93,11 @@ func (s Service) paneInput(tx *Tx, a Actor, r Request) (Response, error) {
 			text.Typed = r.Body
 		}
 	}
-	u := tx.AppendUpdate(a, Request{ID: about, ReplyTo: question.ID}, kind, body, s.now())
+	replyTo := question.ID
+	if question.Item != about {
+		replyTo = 0 // chat about a question on the plan has nothing to reply to in the task's own thread
+	}
+	u := tx.AppendUpdate(a, Request{ID: about, ReplyTo: replyTo}, kind, body, s.now())
 	u.Pane = &text
 	tx.PutUpdate(u)
 	out := Response{Updates: []Update{u}}
@@ -187,13 +191,15 @@ func paneQuestion(tx *Tx, a Actor, item, text string, at time.Time) (Update, str
 	if len(open) == 0 {
 		return Update{}, ""
 	}
-	for _, q := range open {
+	if choice, ok := picked(open[0], text); ok || ambiguous(text) {
+		return open[0], choice
+	}
+	for _, q := range open[1:] {
 		if choice, ok := pickedText(q, text); ok {
 			return q, choice
 		}
 	}
-	choice, _ := picked(open[0], text)
-	return open[0], choice
+	return open[0], ""
 }
 
 // paneDoubts are the reasons a pane-input post may not have come through

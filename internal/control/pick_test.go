@@ -19,6 +19,9 @@ func TestOnlyAPickAnswersAQuestion(t *testing.T) {
 		{"its number", question, "1", "Refresh first"},
 		{"its number, punctuated", question, "(2).", "Wait for main"},
 		{"the last number", question, "3", "Really?"},
+		{"plus one", question, "+1", ""},
+		{"minus one", question, "-1", ""},
+		{"a dashed list's item", question, "- wait for main", "Wait for main"},
 		{"number zero", question, "0", ""},
 		{"a number past the choices", question, "4", ""},
 		{"Yes", question, "Yes", "Wait for main"},
@@ -66,6 +69,7 @@ func TestAQuoteMatchesWholeWordsWhateverTheWhiteSpace(t *testing.T) {
 		"eep the column":            false,
 		"keep the column":           false, // case counts
 		"Keep the old column":       false,
+		".":                         false,
 		"  ":                        false,
 	} {
 		if got := hasQuote(message, quote); got != want {

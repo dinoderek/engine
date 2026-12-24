@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 // assents are the bare words that pick a question's recommended choice.
@@ -24,7 +25,7 @@ func picked(question Update, text string) (string, bool) {
 	if word == "" || asksBack(text) {
 		return "", false
 	}
-	if n, err := strconv.Atoi(word); err == nil && n >= 1 && n <= len(question.Choices) {
+	if n, err := strconv.ParseUint(word, 10, 8); err == nil && n >= 1 && int(n) <= len(question.Choices) {
 		return question.Choices[n-1], true
 	}
 	if rec := question.Recommended; rec != nil && *rec >= 0 && *rec < len(question.Choices) && slices.Contains(assents, word) {
@@ -51,10 +52,23 @@ func pickedText(question Update, text string) (string, bool) {
 	return found[0], true
 }
 
-// bare is text in lower case on one line, without surrounding punctuation.
+// ambiguous reports whether text is a bare assent or a number, which could
+// pick from any open question.
+func ambiguous(text string) bool {
+	word := bare(text)
+	_, err := strconv.ParseInt(word, 10, 64)
+	return err == nil || slices.Contains(assents, word)
+}
+
+// bare is text in lower case on one line, without surrounding punctuation. A
+// minus sign before a digit is no punctuation: "-1" is not choice 1.
 func bare(text string) string {
-	text = strings.TrimFunc(text, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsPunct(r) })
-	return strings.ToLower(strings.Join(strings.Fields(text), " "))
+	outer := func(r rune) bool { return unicode.IsSpace(r) || unicode.IsPunct(r) }
+	word := strings.TrimLeftFunc(text, outer)
+	if first, _ := utf8.DecodeRuneInString(word); unicode.IsDigit(first) && strings.HasSuffix(text[:len(text)-len(word)], "-") {
+		word = "-" + word
+	}
+	return strings.ToLower(strings.Join(strings.Fields(strings.TrimRightFunc(word, outer)), " "))
 }
 
 // asksBack reports whether text's closing punctuation holds a question mark.

@@ -77,7 +77,8 @@ lower case; for a pick, pass each option as a `--choice`, yours marked with
 ## Chat in the pane
 
 In an engine server task, only a pick typed in your pane closes a question: a
-choice's text, its number from 1, or a bare "yes" for the recommended one.
+choice's text, its number from 1, or a bare "yes", "go", "ok" or "approved"
+for the recommended one.
 **Any other text is chat:** the question stays open. Reply, then end your
 turn; do not act as if it were answered. Once their words settle it, run
 `engine answered <question> "<decision>" --quote "<their words>"`, quoting one
