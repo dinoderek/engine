@@ -269,6 +269,11 @@ func TestWhatIsNotStuck(t *testing.T) {
 		"recovery's incident at a limit that resets": all(escalated, func(tx *Tx) {
 			changeAttempt(tx, "a4", func(at *Attempt) { at.Limited, at.ResetsAt = true, stuckAt.Add(48*time.Hour).Unix() })
 		}),
+		"recovery's proposal at a limit that resets": func(tx *Tx) {
+			tx.PutIncident(Incident{ID: "i1", IncidentKey: IncidentKey{Class: "limit", Cause: "usage-limit", Target: "t3"}, Actions: []RecoveryAction{
+				{Action: "resume", Target: "t3", Mode: ModeAdvise, Status: ActionProposed, Reason: "It resets.", Recorded: stuckAt}}})
+			changeAttempt(tx, "a4", func(at *Attempt) { at.Limited, at.ResetsAt = true, stuckAt.Add(48*time.Hour).Unix() })
+		},
 		"refusals recovery handles":          all(recovering, dispatchingT3(func(at *Attempt) { at.Refusals, at.RefusedSince = 3, stuckAt })),
 		"an unknown launch recovery handles": all(recovering, dispatchingT3(func(at *Attempt) { at.Launching = true })),
 		"a raised hand recovery handles":     all(recovering, item("t3", func(it *Item) { it.State = "needs-human" })),
@@ -372,6 +377,25 @@ func TestStandingCausesKeepTheirStartAndMerge(t *testing.T) {
 			t.Errorf("the sweep left %+v", got)
 		}
 	})
+}
+
+// A question asked about refusals covers the refused start from the first,
+// though a stop of the plan dated the wait it asks about later.
+func TestARefusalsQuestionCoversAnOlderRefusal(t *testing.T) {
+	t.Parallel()
+	s := service(t)
+	edit(t, s.Store, func(tx *Tx) {
+		stuckWorld(tx)
+		dispatchingT3(func(at *Attempt) { at.Refusals, at.RefusedSince, at.Refusal = 3, stuckAt, "no space" })(tx)
+		tx.PutUpdate(Update{ID: 21, Host: "devbox", Kind: "ask", Recipient: "operator", RequiresReply: true, At: stuckAt.Add(25 * time.Minute), Body: "Stop?"})
+		tx.PutHost("devbox", HostRecord{Refusals: map[string]RefusedAsk{"h": {Items: map[string]RefusedWait{"t3": {Since: stuckAt.Add(15 * time.Minute), Question: 21}}}}})
+	})
+	for minutes, want := range map[time.Duration]int{29: 0, 31: 1, 46: 1} {
+		got := readStuck(t, s, stuckAt.Add(minutes*time.Minute))
+		if len(got) != want || want == 1 && (got[0].ID != "t3/refused" || got[0].Question != 21) {
+			t.Errorf("after %d minutes: stuck %+v, want %d entries, question 21's", minutes, got, want)
+		}
+	}
 }
 
 // A delivery that a merge refused for good is stuck until the task asks to

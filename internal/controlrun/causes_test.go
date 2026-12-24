@@ -29,3 +29,25 @@ func wantStuck(t *testing.T, c *Coordinator, when string, want ...string) {
 		t.Errorf("%s: stuck %q, want %q", when, got, want)
 	}
 }
+
+// A task no host can take is stuck whichever priority turn starts it.
+func TestATaskOfALaterTurnThatNoHostCanTakeIsStuck(t *testing.T) {
+	t.Parallel()
+	for _, priority := range []string{"", "P1"} {
+		t.Run("beside one of priority "+priority, func(t *testing.T) {
+			t.Parallel()
+			c, _, _, plan, task := setup(t)
+			other := priorityTask(t, c, plan, priority)
+			priorityTask(t, c, plan, "", task.ID, other.ID)
+			mutate(t, c.Service.Store, func(tx *control.Tx) error {
+				it, _ := tx.Item(task.ID)
+				it.Harness = "absent"
+				tx.PutItem(it)
+				return nil
+			})
+			pass(t, c)
+			pass(t, c)
+			wantStuck(t, c, "nowhere to start", task.ID+"/blocked")
+		})
+	}
+}

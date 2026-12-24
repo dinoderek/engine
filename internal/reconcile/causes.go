@@ -53,8 +53,9 @@ func leftBehind(v View) []control.Cause {
 	return out
 }
 
-// unmarked is v as if the operator had been told nothing: Decide then finds
-// each condition that stands, not only those it has yet to tell.
+// unmarked is v as if the operator had been told nothing, and with every
+// task's turn come (Allowed): Decide then finds each condition that stands,
+// not only those it has yet to tell or tells this turn.
 func (v View) unmarked() View {
 	clear := func(t Item) Item {
 		if t.Session != nil {
@@ -64,7 +65,7 @@ func (v View) unmarked() View {
 		}
 		return t
 	}
-	v.Root, v.Tasks = clear(v.Root), slices.Clone(v.Tasks)
+	v.Allowed, v.Root, v.Tasks = nil, clear(v.Root), slices.Clone(v.Tasks)
 	for i, t := range v.Tasks {
 		v.Tasks[i] = clear(t)
 	}

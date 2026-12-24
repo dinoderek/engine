@@ -30,21 +30,23 @@ func (r *stuckRead) questions() {
 }
 
 // incidents are the items automatic recovery gave up on, and those it only
-// recommends an action for. An incident it still works on marks its item
-// handled. A host's incident is the host's, not an item's.
+// recommends an action for, unless its session is at a usage limit that
+// resets. An incident it still works on marks its item handled. A host's
+// incident is the host's, not an item's.
 func (r *stuckRead) incidents() {
 	for _, inc := range r.tx.OpenIncidents() {
 		id := inc.Target
 		if id == "" || !r.runs(id) {
 			continue
 		}
-		if !inc.Escalated.IsZero() {
-			if !r.resets(id) {
-				r.add(id, StuckRecovery, inc.Escalated, sentence(fmt.Sprintf("Recovery gave up on its %s incident %s (%s): %s", inc.Class, inc.ID, inc.Cause, Summary(inc.Escalation))), "engine recovery status")
-			}
+		r.handled[id] = r.handled[id] || inc.Escalated.IsZero()
+		if r.resets(id) {
 			continue
 		}
-		r.handled[id] = true
+		if !inc.Escalated.IsZero() {
+			r.add(id, StuckRecovery, inc.Escalated, sentence(fmt.Sprintf("Recovery gave up on its %s incident %s (%s): %s", inc.Class, inc.ID, inc.Cause, Summary(inc.Escalation))), "engine recovery status")
+			continue
+		}
 		if i := len(inc.Actions) - 1; i >= 0 && inc.Actions[i].Mode == ModeAdvise && inc.Actions[i].Status == ActionProposed {
 			a := inc.Actions[i]
 			r.add(id, StuckRecovery, r.proposedSince(inc), sentence(fmt.Sprintf("Recovery recommends %s on %s and does nothing itself (%s, %s): %s", a.Action, a.Target, inc.ID, inc.Cause, Summary(a.Reason))), "engine recovery status")
@@ -174,12 +176,16 @@ func (r *stuckRead) launches() {
 	hosts.each(func(host, harness string) {
 		for _, id := range slices.Sorted(maps.Keys(hosts[host][harness].Items)) {
 			w := hosts[host][harness].Items[id]
-			if !due(w.Since) || !waitsToStart(r.tx, id) || r.handled[id] {
+			if !waitsToStart(r.tx, id) || r.handled[id] {
 				continue
 			}
-			at, _ := r.tx.Attempt(r.item(id).Attempt)
-			s := r.add(id, StuckRefused, w.Since, refusingText(host, harness, at.Refusal), "engine setup --host "+host)
-			if w.Question > 0 && r.tx.Resolution(w.Question) == 0 {
+			if due(w.Since) {
+				at, _ := r.tx.Attempt(r.item(id).Attempt)
+				r.add(id, StuckRefused, w.Since, refusingText(host, harness, at.Refusal), "engine setup --host "+host)
+			}
+			// The attempt's refusals may be older than this wait, which a
+			// stop of the plan starts again.
+			if s, ok := r.found[id+"/"+StuckRefused]; ok && w.Question > 0 && r.tx.Resolution(w.Question) == 0 {
 				s.Question = w.Question
 			}
 		}
