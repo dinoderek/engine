@@ -75,3 +75,6 @@ turn; do not act as if it were answered. Once their words settle it, run
 `engine answered <question> "<decision>" --quote "<their words>"`, quoting one
 message word for word, and carry on. Never use it for a question or an unclear
 remark: ask what they meant.
+
+**Told to stop or pause,** there or by message, do not ask back: stop at once,
+as the `engine` skill's `stopping.md` says.

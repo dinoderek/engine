@@ -113,7 +113,7 @@ type TaskRow struct {
 	// Feedback is the unresolved question that applies to the task, its own
 	// or its plan's, as the Sessions tab shows it.
 	Feedback *control.UpdateRef `json:"feedback,omitempty"`
-	// Held is a todo task the operator stopped. Controls are its version
+	// Held is a todo task the operator or its own session stopped. Controls are its version
 	// and the writes its state allows.
 	Held bool `json:"held,omitempty"`
 	// Landed and DeliveryWait are, in plan delivery, how far the task has

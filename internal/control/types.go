@@ -64,8 +64,8 @@ type Item struct {
 	// StoppedAt is when this plan's coordination last stopped: the
 	// operator's stop, or a planner's second death without a task.
 	StoppedAt time.Time `json:"stopped_at,omitzero"`
-	// Held is a todo task the operator stopped, or a task recovery held
-	// (HeldBy HeldByRecovery): no pass places it until the operator resumes
+	// Held is a todo task the operator or its own session stopped, or a task
+	// recovery held (HeldBy HeldByRecovery): no pass places it until the operator resumes
 	// it.
 	Held   bool   `json:"held,omitempty"`
 	HeldBy string `json:"held_by,omitempty"`
@@ -148,8 +148,8 @@ type Attempt struct {
 	// LiveAt is the last coordinator pass that saw the attempt's window live.
 	LiveAt time.Time `json:"live_at,omitzero"`
 	// Reason is why the attempt ended: EndVanished, EndEarlyDeath or
-	// EndFailed for a dead window, EndStopped for the operator's stop,
-	// EndWaiting for a wait on another task,
+	// EndFailed for a dead window, EndStopped for the operator's stop or
+	// the session's own, EndWaiting for a wait on another task,
 	// EndMoved for the operator's or recovery's move, EndRefused for a launch its host's
 	// own setup refused or a refused dispatch the operator stopped or moved
 	// (Ending), and empty for a session released once its work was done.
@@ -402,7 +402,8 @@ type Response struct {
 	Item           *Item             `json:"item,omitempty"`
 	Items          []Item            `json:"items,omitempty"`
 	Updates        []Update          `json:"updates,omitempty"`
-	// Next is, in reply to a session's ask, what closes its question.
+	// Next is, in reply to a session's ask, what closes its question, and,
+	// in reply to its own stop, what it does now and what still runs.
 	Next     string       `json:"next,omitempty"`
 	Attempt  *Attempt     `json:"attempt,omitempty"`
 	Attempts []Attempt    `json:"attempts,omitempty"`

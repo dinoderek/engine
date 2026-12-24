@@ -55,7 +55,7 @@ window.engine.panel = function (ctx) {
   }
 
   function questionText(q) {
-    if (q.state === "resolved") return "Resolved";
+    if (q.state === "resolved") return q.withdrawn ? "Withdrawn" : "Resolved";
     const parts = ["Open"];
     if (q.acknowledged) parts.push("acknowledged");
     if (q.replies) parts.push(q.replies + (q.replies === 1 ? " reply" : " replies"));
@@ -65,7 +65,7 @@ window.engine.panel = function (ctx) {
   function messageNode(m) {
     const head = el("div", { class: "message-head" },
       el("span", { class: m.author === OPERATOR ? "author operator" : "author" }, m.author), " ",
-      el("span", { class: "muted" }, (KINDS[m.kind] || m.kind) + (m.recipient ? " to " + m.recipient : "")), " ",
+      el("span", { class: "muted" }, (m.withdrawn ? "Withdrawn" : KINDS[m.kind] || m.kind) + (m.recipient ? " to " + m.recipient : "")), " ",
       el("time", { datetime: m.at }, new Date(m.at).toLocaleString()));
     if (m.requires_reply) {
       const badge = el("span", { class: "question" });

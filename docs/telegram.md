@@ -57,7 +57,7 @@ A tap is accepted only from the configured chat and the question's recorded bot
 message. It resolves with the choice's exact text. A callback's request key is
 stable, so redelivery records the answer once. The message loses its buttons and
 shows the answer; a question settled elsewhere shows “Already answered” when
-tapped. A question answered through another surface is also edited to show its
+tapped, or “Withdrawn” and why if its task was stopped. A question answered through another surface is also edited to show its
 answer. The coordinator's notices are batched into one silent digest at most
 once per minute. An acknowledged entry, or agent message, gains a leading ✓.
 

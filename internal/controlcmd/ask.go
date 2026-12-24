@@ -8,7 +8,7 @@ import (
 	"github.com/dinoderek/engine/internal/control"
 )
 
-// whyFlags are an ask's --why and --why-file, as given.
+// whyFlags are an ask's or a stop's --why and --why-file, as given.
 type whyFlags struct {
 	given []string
 	value string
@@ -26,15 +26,17 @@ func (w *whyFlags) file(v string) error {
 }
 
 // askParts makes an ask's text its lead and its why, from --why or
-// --why-file, its detail: the server joins them into the body.
+// --why-file, its detail: the server joins them into the body. A stop's why
+// is its body.
 func askParts(r *control.Request, why whyFlags, in io.Reader) error {
-	if len(why.given) > 0 && r.Op != "ask" {
-		return fmt.Errorf("--why and --why-file are only for ask")
+	stop := r.Op == "stop" || r.Op == "task-stop"
+	if len(why.given) > 0 && r.Op != "ask" && !stop {
+		return fmt.Errorf("--why and --why-file are only for ask and stop")
 	}
 	if len(why.given) > 1 {
 		return fmt.Errorf("give the why once: --why or --why-file")
 	}
-	if r.Op != "ask" {
+	if r.Op != "ask" && len(why.given) == 0 {
 		return nil
 	}
 	detail := why.value
@@ -44,6 +46,10 @@ func askParts(r *control.Request, why whyFlags, in io.Reader) error {
 			return err
 		}
 		detail = text
+	}
+	if stop {
+		r.Body = strings.TrimSpace(detail)
+		return nil
 	}
 	r.Lead, r.Detail, r.Body = strings.TrimSpace(r.Body), strings.TrimSpace(detail), ""
 	return nil

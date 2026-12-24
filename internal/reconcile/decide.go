@@ -277,6 +277,10 @@ func moveCommand(t Item) string {
 	return text + " --yes"
 }
 
+// Releases are the releases alone of a pass over v: what a plan whose
+// coordination is stopped still needs.
+func Releases(v View) []Action { return releaseMoved(v) }
+
 // releaseMoved releases each window a moved, stopped or waiting attempt left on a host that
 // answered, pushing its branch first and keeping the worktree and branch. It
 // repeats each pass until the release succeeds, so the task's next dispatch
@@ -299,7 +303,7 @@ func movedText(at control.Attempt) string {
 	case at.Reason == control.EndWaiting:
 		return "its task waits on another"
 	case at.Reason == control.EndStopped:
-		return "the operator stopped its task"
+		return "its task was stopped"
 	case at.Recovery == "":
 		return "the operator moved its task"
 	case at.MoveHost == at.Host:

@@ -23,7 +23,8 @@ const Usage = "Plans and tasks accept names or IDs, ignoring case. --repo also a
 	"engine repo|plan delivery <id> --version <n> --delivery task|plan [--snapshot <hash>]\n" +
 	"engine repo gates <id> --version <n> --focused <command> --full <command> [--check <name>]... [--full-refresh]   (replaces the gate contract)\n" +
 	"engine task create --repo <repo> --word <word> --plan <id> --title <text> --body-file <path|-> [--priority P0|P1|P2] [--harness <name> --pin-reason <reason> [--api-key-name <name>]]\n" +
-	"engine plan show|list|edit|approve|cancel|state|stop <id> [--version <n>] [--state <state>]\n" +
+	"engine plan show|list|edit|approve|cancel|state <id> [--version <n>] [--state <state>]\n" +
+	"engine plan stop <plan-id> [--why <text>]   (a session stops its own task with it, and must say why)\n" +
 	"engine task show|list|edit|state <id> [--version <n>] [--state <state>]\n" +
 	"engine lint <plan-id>\n" +
 	"engine task complete-external <task-id> --version <n> --pr <url>\n" +
@@ -34,7 +35,8 @@ const Usage = "Plans and tasks accept names or IDs, ignoring case. --repo also a
 	"engine task final-turn <task-id>\n" +
 	"engine task final-extend|final-release <task-id> --body <text>   (final-release also takes integrate's evidence flags but --form)\n" +
 	"engine task cleaned <task-id> [--left <text>]\n" +
-	"engine task stop|resume <task-id>\n" +
+	"engine task stop <task-id> [--why <text>]   (a session stops its own task only, and must say why)\n" +
+	"engine task resume <task-id>\n" +
 	"engine task wait <task-id> --after <task-id> --version <n>   (commit and push first: ends the task's session until the other task is delivered)\n" +
 	"engine task move <task-id> [--host <host>] [--harness <harness>] [--yes]\n" +
 	"engine unattended <id> [on|off|inherit [--wait <duration>] [--decider recommendation|agent]]\n" +

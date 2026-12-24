@@ -92,6 +92,35 @@ func alreadyResolved(tx *Tx, id int) error {
 	if by == 0 {
 		return nil
 	}
-	return &Problem{Status: 409, Reason: ReasonAlreadyResolved,
-		Message: fmt.Sprintf("question %d is already resolved, by update %d", id, by)}
+	text := fmt.Sprintf("question %d is already resolved, by update %d", id, by)
+	if why, ok := tx.update(by).Withdrawn(); ok {
+		text = fmt.Sprintf("question %d was withdrawn, by update %d: %s, so nothing waits on its answer", id, by, why)
+	}
+	return &Problem{Status: 409, Reason: ReasonAlreadyResolved, Message: text}
+}
+
+// ResolutionWithdrawn is the first line of the coordinator's resolution of a
+// question whose task was stopped before anyone answered it: no answer and
+// no decision. The rest says who stopped the task.
+const ResolutionWithdrawn = "withdrawn"
+
+// Withdrawn reports whether u withdrew a question instead of answering it,
+// and why.
+func (u Update) Withdrawn() (why string, ok bool) {
+	first, why, _ := strings.Cut(u.Body, "\n")
+	return why, u.Kind == "resolved" && u.Author == coordinatorActor.Name && first == ResolutionWithdrawn
+}
+
+// withdrawQuestions settles the open questions asked on item, a stopped
+// task, or by its session on its plan, as withdrawn, since who says stopped
+// it: from then on no answer, recommendation, decider or timer settles them.
+func (s Service) withdrawQuestions(tx *Tx, item Item, who string) []Update {
+	var out []Update
+	for q := range tx.QuestionsAbout(item.ID) {
+		if tx.Resolution(q.ID) != 0 {
+			continue
+		}
+		out = append(out, tx.AppendUpdate(coordinatorActor, Request{ID: q.Item, ReplyTo: q.ID}, "resolved", ResolutionWithdrawn+"\n"+who, s.now()))
+	}
+	return out
 }

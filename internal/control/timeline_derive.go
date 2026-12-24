@@ -21,6 +21,7 @@ const (
 	EventResume       = "resume"
 	EventQuestion     = "question"
 	EventAnswer       = "answer"
+	EventWithdrawn    = "withdrawn"
 	EventReply        = "reply"
 	EventReview       = "review"
 	EventDisposition  = "disposition"
@@ -192,7 +193,7 @@ func updateEvents(tx *Tx, task string) []TimelineEvent {
 			e.End, e.Open = end.At, !ended
 			if ended && end.Item != task && !seen[end.ID] {
 				// A plan question's answer is about the plan.
-				out = append(out, updateAt(task, end, EventAnswer))
+				out = append(out, updateAt(task, end, settledAs(end)))
 				seen[end.ID] = true
 			}
 		}
@@ -251,7 +252,7 @@ func updateEvent(task string, u Update, questions map[int]bool) (TimelineEvent, 
 	case u.RequiresReply:
 		return updateAt(task, u, EventQuestion), true
 	case questions[u.ReplyTo] && (u.Kind == "decision" || u.Kind == "resolved" || u.Kind == KindPaneAnswer):
-		return updateAt(task, u, EventAnswer), true
+		return updateAt(task, u, settledAs(u)), true
 	case questions[u.ReplyTo] && u.Kind == "reply":
 		return updateAt(task, u, EventReply), true
 	case waits || slices.Contains(pointKinds, u.Kind):
@@ -267,6 +268,15 @@ func updateAt(task string, u Update, kind string) TimelineEvent {
 		detail = strings.ToValidUTF8(detail[:maxDetail], "") + "…"
 	}
 	return TimelineEvent{Task: task, Source: SourceUpdate, SourceID: strconv.Itoa(u.ID), At: u.At, Kind: kind, Detail: detail}
+}
+
+// settledAs is the event kind of end, which settled a question: an answer,
+// or its withdrawal.
+func settledAs(end Update) string {
+	if _, ok := end.Withdrawn(); ok {
+		return EventWithdrawn
+	}
+	return EventAnswer
 }
 
 // endsWait reports whether reply ends the wait of req: a request's in its

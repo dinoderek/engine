@@ -81,7 +81,7 @@ func TestRecheckRefusesWhatChangedSinceTheDecision(t *testing.T) {
 		{"item gone", func(_ *View, d *Decision) { d.Item = "t9" }, "no longer in plan"},
 		{"new attempt", func(v *View, _ *Decision) { v.Tasks[1].Current.ID = "a8" }, "execution changed"},
 		{"new run", func(v *View, _ *Decision) { v.Tasks[1].Current.RunID = "run-8" }, "execution changed"},
-		{"operator stop", func(v *View, _ *Decision) { v.Tasks[1].Stopped = true }, "operator stopped"},
+		{"operator stop", func(v *View, _ *Decision) { v.Tasks[1].Stopped = true }, "was stopped"},
 		{"waits on a task", func(v *View, _ *Decision) {
 			v.Tasks[1].Stopped, v.Tasks[1].Current.Reason = true, control.EndWaiting
 		}, "waits on another task"},

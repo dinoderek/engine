@@ -346,7 +346,7 @@ func TestSlowPassesEndNoWait(t *testing.T) {
 
 // A stop on an in-review task whose session vanished, held back from its
 // resume, takes it out of the merge queue and back to todo, held, as
-// `engine task stop` does.
+// `engine task stop` does, withdrawing its open question.
 func TestAStopOnAVanishedInReviewTaskLeavesTheQueue(t *testing.T) {
 	t.Parallel()
 	s := service(t)
@@ -354,6 +354,7 @@ func TestAStopOnAVanishedInReviewTaskLeavesTheQueue(t *testing.T) {
 	s.Now = func() time.Time { return now }
 	task, a, claimed := reviewed(t, s)
 	call(t, s, a, ready(task.ID, good()))
+	asked := call(t, s, a, Request{Op: "ask", ID: task.Plan, Body: "Which one?"}).Updates[0]
 	runPlan(t, s, task.Plan)
 	editAttempt(t, s.Store, claimed.Attempt.ID, func(at *Attempt) { at.LiveAt = stretch.Add(-time.Hour) })
 	if at, err := s.EndDead(claimed.Attempt.ID, "window gone", ""); err != nil || at.Reason != EndVanished {
@@ -371,6 +372,9 @@ func TestAStopOnAVanishedInReviewTaskLeavesTheQueue(t *testing.T) {
 	got := st.Items[task.ID]
 	if _, ok := st.Queue[task.ID]; ok || got.State != "todo" || !got.Held {
 		t.Fatalf("task %s held %v, queued %v", got.State, got.Held, ok)
+	}
+	if why, ok := st.tx().update(st.tx().Resolution(asked.ID)).Withdrawn(); !ok || why != "the operator stopped the task" {
+		t.Errorf("the held task's question: %v, %q", ok, why)
 	}
 	kinds := map[string]int{}
 	for _, u := range st.Updates {

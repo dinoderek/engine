@@ -225,6 +225,9 @@ func (l *Loop) answer(question control.Update) (string, error) {
 		for _, u := range out.Updates {
 			after = u.ID
 			if u.ReplyTo == question.ID && (u.Kind == "decision" || u.Kind == "resolved" || u.Kind == "pane-answer") {
+				if why, ok := u.Withdrawn(); ok {
+					return "Withdrawn: " + why, nil
+				}
 				return "Answered: " + clip(strings.Join(strings.Fields(u.Body), " "), answerRunes), nil
 			}
 		}
@@ -310,6 +313,11 @@ func (l *Loop) tap(ctx context.Context, c Callback) error {
 			return err
 		}
 		status = "Already answered"
+		if settled, err := l.answer(q); err != nil {
+			return err
+		} else if strings.HasPrefix(settled, "Withdrawn: ") {
+			status = settled
+		}
 	}
 	delivery.Status = status
 	delivery.Settled = false

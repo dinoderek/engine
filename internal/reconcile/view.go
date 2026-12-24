@@ -68,9 +68,9 @@ type Item struct {
 	// their host's own setup, not by the operator's stop or move, whose host
 	// and harness placement avoids for a while (Want.Refused).
 	Refused []control.Attempt
-	// Stopped is true when the operator stopped the current attempt, or it
-	// ended to wait on another task: its session is over, and is released as
-	// a moved one's (Strays).
+	// Stopped is true when the operator or its own session stopped the current
+	// attempt, or it ended to wait on another task: its session is over, and
+	// is released as a moved one's (Strays).
 	Stopped bool
 	// Claimed is true when the current attempt's session claimed its task
 	// (control.Claimed).

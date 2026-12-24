@@ -6,6 +6,7 @@ package controlrun
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sync"
 	"time"
 
@@ -111,6 +112,7 @@ func (c *Coordinator) reconcilePass(ctx context.Context) error {
 	if err = c.endRefusedDispatches(); err != nil {
 		return err
 	}
+	c.releaseUncoordinated()
 	// GitHub times are fetched whether or not anything is coordinated:
 	// the last task of a plan merges as its coordination ends.
 	c.githubTimes()
@@ -166,6 +168,57 @@ func (c *Coordinator) reconcilePass(ctx context.Context) error {
 	}
 	c.recover(cfg)
 	return nil
+}
+
+// releaseUncoordinated releases the windows left by moved, stopped or waiting
+// attempts of tasks whose plan's coordination is stopped, as a coordinated
+// plan's pass does its own (reconcile.Releases): no other step visits such a
+// plan, and the window would keep its host's slot. It reads only those
+// attempts' hosts, and a failed release is tried again on the next pass.
+func (c *Coordinator) releaseUncoordinated() {
+	var left []control.Attempt
+	if err := read(c.Service.Store, func(tx *control.Tx) error { left = tx.UncoordinatedLeft(); return nil }); err != nil {
+		c.log("uncoordinated releases: %v", err)
+		return
+	}
+	if len(left) == 0 {
+		return
+	}
+	cfg, local, err := c.configuration()
+	if err != nil {
+		c.log("uncoordinated releases: %v", err)
+		return
+	}
+	var names, tasks []string
+	for _, at := range left {
+		if _, configured := cfg.Hosts[at.Host]; configured {
+			names, tasks = append(names, at.Host), append(tasks, at.Item)
+		}
+	}
+	if len(names) == 0 {
+		return
+	}
+	slices.Sort(names)
+	fleet := c.readHosts(cfg, local, slices.Compact(names))
+	slices.Sort(tasks)
+	if err = read(c.Service.Store, func(tx *control.Tx) error {
+		v := reconcile.View{Fleet: fleet}
+		for _, id := range slices.Compact(tasks) {
+			item, _ := tx.Item(id)
+			v.Tasks = append(v.Tasks, withSession(tx, item, fleet))
+		}
+		if err := tx.Err(); err != nil {
+			return err
+		}
+		for _, act := range reconcile.Releases(v) {
+			if err := c.apply(tx, act, cfg); err != nil {
+				c.log("%s %s: %v", act.Kind, act.Item, err)
+			}
+		}
+		return nil
+	}); err != nil {
+		c.log("uncoordinated releases: %v", err)
+	}
 }
 
 // sweepTurns releases the finalisation turns that lapsed, even while no
@@ -282,13 +335,17 @@ func (c *Coordinator) fleet(cfg *hosts.Config, local hosts.Host) reconcile.Fleet
 	return f
 }
 
-// readFleet reads every host's status, one call per host, all at once.
+// readFleet is readHosts of every host.
 func (c *Coordinator) readFleet(cfg *hosts.Config, local hosts.Host) reconcile.Fleet {
+	return c.readHosts(cfg, local, cfg.HostNames())
+}
+
+// readHosts reads each named host's status, one call per host, all at once.
+func (c *Coordinator) readHosts(cfg *hosts.Config, local hosts.Host, names []string) reconcile.Fleet {
 	f := reconcile.Fleet{Local: local.Name, DefaultHarness: cfg.DefaultHarness, HarnessRatio: cfg.HarnessRatio, QuotaThresholds: cfg.QuotaThresholds, Caps: map[string]int{}, Heavy: cfg.HeavyCapabilities, CheckKeyHost: cfg.CheckAPIKeyHost}
 	for name, h := range cfg.Harnesses {
 		f.Caps[name] = h.MaxSessions
 	}
-	names := cfg.HostNames()
 	f.Hosts = make([]reconcile.HostLoad, len(names))
 	var wg sync.WaitGroup
 	for i, name := range names {

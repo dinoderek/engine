@@ -93,6 +93,21 @@ func TestQuestionsStayOpenUntilResolved(t *testing.T) {
 	}
 }
 
+// A question its task's stop withdrew reads as withdrawn, with who stopped the
+// task, whether the thread or the server settles it.
+func TestAWithdrawnQuestionIsNoDecision(t *testing.T) {
+	withdrawal := upd(2, "t7", "resolved", control.ResolutionWithdrawn+"\nthe operator stopped the task")
+	withdrawal.ReplyTo, withdrawal.Author = 1, "coordinator"
+	th := threadWindow("t7", []control.Update{ask(1, "t7"), withdrawal}, 0, 0)
+	want := []Question{{ID: 1, State: "resolved", Resolution: 2, Withdrawn: true}}
+	if m := th.Messages[1]; !m.Withdrawn || m.Body != "the operator stopped the task" || !reflect.DeepEqual(th.Questions, want) {
+		t.Errorf("message %+v, questions %+v", m, th.Questions)
+	}
+	if got := statusesOf([]control.QuestionStatus{{ID: 1, State: "resolved", Resolution: 2, Withdrawn: true}}); !reflect.DeepEqual(got, want) {
+		t.Errorf("the server's statuses read %+v", got)
+	}
+}
+
 func TestResolutionOutsideTheWindowStillSettlesEarlierQuestions(t *testing.T) {
 	decision := upd(3, "t7", "resolved", "Go")
 	decision.ReplyTo = 1

@@ -120,10 +120,10 @@ func (s Service) Execute(a Actor, r Request) (Response, error) {
 func (s Service) executeIn(tx *Tx, a Actor, r Request, checked string) (Response, error) {
 	write := !slices.Contains(readOps, r.Op)
 	if err := authorizeExecution(tx, a); err != nil {
-		if (r.Op != "task-wait" && r.Op != "follow-up") || resolveNames(tx, a, &r) != nil {
+		if selfEnding[r.Op] == "" || resolveNames(tx, a, &r) != nil {
 			return Response{}, err
 		}
-		if out, ok := replayedWait(tx, a, r); ok {
+		if out, ok := replayedEnd(tx, a, r); ok {
 			return out, nil
 		}
 		return Response{}, err
@@ -232,6 +232,9 @@ func (s Service) apply(tx *Tx, a Actor, r Request) (Response, error) {
 	}
 	if r.Incident != nil {
 		return s.incident(tx, r)
+	}
+	if a.Role == "worker" && (r.Op == "stop" || r.Op == "task-stop") {
+		return s.stopOwn(tx, a, r)
 	}
 	switch r.Op {
 	case "unattended", "unattended-show":

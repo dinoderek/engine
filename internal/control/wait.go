@@ -77,6 +77,12 @@ func suspendable(tx *Tx, item Item, at Attempt) error {
 	if OwnQuestion(tx, item.ID) > 0 || item.State == "needs-human" {
 		return problem(409, "task %s waits on the operator's answer; it can wait on a task once that is resolved", item.ID)
 	}
+	return underWay(tx, item)
+}
+
+// underWay refuses to end item's execution while its PR is being merged or
+// its candidate integrated: the session must hear the result.
+func underWay(tx *Tx, item Item) error {
 	if e, ok := tx.QueueEntry(item.ID); ok && e.Phase == QueueCheck {
 		return problem(409, "%s is being merged; wait for the result", item.ID)
 	}
@@ -86,16 +92,22 @@ func suspendable(tx *Tx, item Item, at Attempt) error {
 	return nil
 }
 
-// replayedWait is the stored reply to the wait that ended a's own execution:
-// the one command whose success revokes the credential its retry needs.
-func replayedWait(tx *Tx, a Actor, r Request) (Response, bool) {
+// selfEnding are the operations by which a session ends its own execution,
+// with the reason its attempt then ends for.
+var selfEnding = map[string]string{"task-wait": EndWaiting, "follow-up": EndWaiting, "task-stop": EndStopped, "stop": EndStopped}
+
+// replayedEnd is the stored reply to the command by which a ended its own
+// execution: the only ones whose success revokes the credential their retry
+// needs.
+func replayedEnd(tx *Tx, a Actor, r Request) (Response, bool) {
 	at, _ := tx.Attempt(a.Attempt)
-	if (r.Op != "task-wait" && r.Op != "follow-up") || at.Reason != EndWaiting {
+	reason := selfEnding[r.Op]
+	if reason == "" || at.Reason != reason {
 		return Response{}, false
 	}
 	prev, ok := tx.Receipt(receiptID(a, r))
 	ended := prev.Response.Attempt
-	return prev.Response, ok && ended != nil && ended.ID == at.ID && ended.Reason == EndWaiting && prev.Digest == fingerprint(digested(r))
+	return prev.Response, ok && ended != nil && ended.ID == at.ID && ended.Reason == reason && prev.Digest == fingerprint(digested(r))
 }
 
 // noticeWaits tells the operator when what a suspended task depends on

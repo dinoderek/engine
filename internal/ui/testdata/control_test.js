@@ -120,7 +120,7 @@ const scenarios = {
       await t.click(opener);
       assert.equal(t.sheetOpen(), true);
       const s = t.sheetText();
-      assert.ok(s.includes("Stop t30?") && s.includes("t30") && s.includes("Task t30") && s.includes("State: Running") && s.includes("held until you resume it"), s);
+      assert.ok(s.includes("Stop t30?") && s.includes("t30") && s.includes("Task t30") && s.includes("State: Running") && s.includes("held until you resume it") && s.includes("open questions are withdrawn"), s);
       assert.equal(t.fx.posts.length, 0, "nothing is sent by opening the sheet");
       assert.equal(t.p.doc.activeElement, t.$("sheet-cancel"));
       await t.click(t.$("sheet-cancel"));

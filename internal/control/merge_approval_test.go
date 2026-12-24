@@ -205,7 +205,7 @@ func TestAnAnswerThatCanNoLongerApproveSaysSo(t *testing.T) {
 	s := service(t)
 	task, worker, _ := reviewed(t, s)
 	q := call(t, s, worker, offering(task.ID)).Updates[0]
-	stop(t, s, task.ID, worker)
+	setState(t, s, op, task.ID, "failed")
 	call(t, s, op, Request{Op: "resolve", ReplyTo: q.ID, Body: ChoiceMergeHead})
 	if n := notes(mustSnapshot(t, s), task.ID); standing(t, s, task.ID) != 0 || len(n) != 1 || !strings.Contains(n[0].Body, "approved no merge") {
 		t.Fatalf("standing %d, notes %+v", standing(t, s, task.ID), n)

@@ -16,6 +16,7 @@ const (
 	foreignRef  = "plugins/engine/skills/build/references/foreign-failures.md"
 	reviewRef   = "plugins/engine/skills/build/references/review.md"
 	recordsRef  = "plugins/engine/skills/build/references/review-records.md"
+	stoppingRef = "plugins/engine/skills/engine/references/stopping.md"
 	deliveryRef = "plugins/engine/skills/engine/references/delivery.md"
 	cardsRef    = "plugins/engine/skills/engine/references/cards.md"
 	planRef     = "plugins/engine/skills/engine/references/plan.md"
@@ -106,6 +107,11 @@ var skillRules = []skillRule{
 	{cardsRef, "`## Tasks` opens with the repo's **task floor**"},
 	{serverRef, "Leave new plans and tasks unpinned for automatic placement."},
 	{serverRef, "An operator changing a pin supplies `--harness` and `--pin-reason`."},
+	// A session's stop: at once when asked, rarely unasked, never as a way out.
+	{serverRef, "**Stopping.** Asked to stop or pause, do it at once, as [Stopping](stopping.md) says."},
+	{hardStops, "**Told to stop or pause,** there or by message, do not ask back: stop at once,"},
+	{stoppingRef, "do it at once and do not ask back."},
+	{stoppingRef, "only when carrying on would clearly waste work and no question would settle it. Never stop to avoid a red gate, a review finding, a hard card or a reserved question."},
 }
 
 func squash(s string) string { return strings.Join(strings.Fields(s), " ") }
@@ -134,7 +140,7 @@ func TestSkillRulesFailWhenASentenceIsRemoved(t *testing.T) {
 	for i, r := range skillRules {
 		t.Run(fmt.Sprintf("%d %s", i, r.file), func(t *testing.T) {
 			dir := t.TempDir()
-			for _, f := range []string{engineSkill, serverRef, buildSkill, hardStops, foreignRef, reviewRef, recordsRef, deliveryRef, cardsRef, planRef} {
+			for _, f := range []string{engineSkill, serverRef, buildSkill, hardStops, foreignRef, reviewRef, recordsRef, deliveryRef, stoppingRef, cardsRef, planRef} {
 				b, err := os.ReadFile(filepath.Join(root, f))
 				if err != nil {
 					t.Fatal(err)

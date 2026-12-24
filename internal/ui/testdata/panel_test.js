@@ -295,6 +295,16 @@ const scenarios = {
     });
   },
 
+  async "a withdrawn question is shown as withdrawn, never as a decision"() {
+    const fx = { questions: [{ id: 2, state: "resolved", resolution: 5, withdrawn: true }] };
+    fx.thread = (id, after) => ({ item: id, messages: [...BASE, msg(5, "resolved", { author: "coordinator", reply_to: 2, withdrawn: true, body: "the operator stopped the task" })].filter((m) => m.id > after), questions: fx.questions, next: 5, more: false });
+    await page("#/plans/p24?panel=p24&tab=communications", fx, async (t) => {
+      assert.equal(t.$("update-2").querySelector(".question").textContent, "Withdrawn");
+      const text = t.$("update-5").textContent;
+      assert.ok(text.includes("Withdrawn") && text.includes("the operator stopped the task") && !text.includes("Decision"), text);
+    });
+  },
+
   async "a refresh over the plan on Communications makes three reads and takes the item from the plan"() {
     const fx = {};
     await page("#/plans/p24?panel=p24&tab=communications", fx, async (t) => {
