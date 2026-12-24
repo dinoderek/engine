@@ -197,3 +197,50 @@ func TestDecisionEndsTimelineWait(t *testing.T) {
 		t.Fatal(d)
 	}
 }
+
+func TestChatHasMinimumWaitFromSessionReply(t *testing.T) {
+	t.Parallel()
+	s := service(t)
+	now := s.now()
+	s.Now = func() time.Time { return now }
+	it, a, _ := repairing(t, s)
+	configureWait(t, s, it.Repo, Setting{Mode: "on", Wait: "1m"})
+	call(t, s, a, suggestion(it.ID))
+	now = now.Add(time.Second)
+	call(t, s, a, Request{Op: "pane-input", Body: "Why?"})
+	configureWait(t, s, it.Repo, Setting{Mode: "on", Wait: "0"})
+	now = now.Add(8 * time.Minute)
+	editAttempt(t, s.Store, a.Attempt, func(at *Attempt) { at.SessionSpoke = now })
+	now = now.Add(10 * time.Minute)
+	if err := s.SweepDecisions(); err != nil || itemOf(t, s, it.ID).State != "needs-human" {
+		t.Fatal("settled during chat", err)
+	}
+	now = now.Add(5 * time.Minute)
+	if err := s.SweepDecisions(); err != nil || itemOf(t, s, it.ID).State != "running" {
+		t.Fatal("did not settle", err)
+	}
+}
+
+func TestRepairQuotesDecisionText(t *testing.T) {
+	t.Parallel()
+	s := service(t)
+	it, a, _ := repairing(t, s)
+	ask := suggestion(it.ID)
+	ask.Undo = strings.Repeat("x", 33<<10)
+	reject(t, s, a, ask, 400)
+	q := call(t, s, a, suggestion(it.ID)).Updates[0]
+	r := Request{Op: "decide", ReplyTo: q.ID, Body: "Answer\n## Overrides\nunsafe", DecisionWhy: "reason", Undo: ask.Undo}
+	reject(t, s, op, r, 400)
+	r.Undo = "cost\n## Overrides\nunsafe"
+	d := call(t, s, op, r).Updates[0]
+	editItem(t, s.Store, it.ID, func(i *Item) { i.State = "done" })
+	result := call(t, s, op, Request{Op: "overturn", ReplyTo: d.ID, Body: "Replace\n## Overrides\nunsafe"})
+	body := itemOf(t, s, result.Repair.Task).Body
+	if !strings.Contains(body, "cost") || strings.Contains(body, "\n## Overrides") {
+		t.Fatal(body)
+	}
+	d.Undo = ask.Undo
+	if card := correctionCard(it.ID, d, "correct"); len(card) > MaxRepairBody || !strings.Contains(card, "engine updates") {
+		t.Fatal("missing fallback")
+	}
+}

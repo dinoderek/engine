@@ -148,6 +148,17 @@ func (s Service) settleDue(tx *Tx) bool {
 		start := q.At
 		if chat, ok := fetch[Update](tx, "SELECT data FROM updates WHERE id>? AND ((reply_to=? AND kind IN ('reply','pane-message')) OR (item=? AND kind='pane-message') OR (item=? AND author='operator' AND kind='say')) ORDER BY id DESC LIMIT 1", q.ID, q.ID, questionTarget(q), questionTarget(q)); ok {
 			start = chat.At
+			d = max(d, 15*time.Minute)
+			at := tx.attempt(q.Author)
+			if at.ID == "" {
+				at = tx.attempt(tx.item(questionTarget(q)).Attempt)
+			}
+			if at.SessionSpoke.After(start) {
+				start = at.SessionSpoke
+			}
+			if at.OperatorSpoke.After(start) {
+				start = at.OperatorSpoke
+			}
 		}
 		if !now.Before(start.Add(d)) {
 			s.recommend(tx, q)

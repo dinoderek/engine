@@ -327,7 +327,7 @@ type Request struct {
 	// Set names the fields an edit of a plan or task changes (EditFields);
 	// the others keep their value. Without it, Item replaces them all.
 	Set []string `json:"set,omitempty"`
-	// Before bounds ack-all to updates numbered below it; 0 is no bound.
+	// Before bounds decisions and ack-all to updates numbered below it; 0 is no bound.
 	Before int `json:"before,omitempty"`
 	// Waiting adds the plans that wait to start to a list with no ID: ps.
 	// A server without it refuses the field instead of listing too little.
@@ -394,13 +394,14 @@ type Request struct {
 
 // Response contains one operation's result. Credentials are only returned at dispatch.
 type Response struct {
-	Effective  *EffectiveSetting `json:"effective,omitempty"`
-	Decisions  []Decision        `json:"decisions,omitempty"`
-	Repair     *Repair           `json:"repair,omitempty"`
-	Conversion *Conversion       `json:"conversion,omitempty"`
-	Item       *Item             `json:"item,omitempty"`
-	Items      []Item            `json:"items,omitempty"`
-	Updates    []Update          `json:"updates,omitempty"`
+	DecisionBefore int               `json:"decision_before,omitempty"`
+	Effective      *EffectiveSetting `json:"effective,omitempty"`
+	Decisions      []Decision        `json:"decisions,omitempty"`
+	Repair         *Repair           `json:"repair,omitempty"`
+	Conversion     *Conversion       `json:"conversion,omitempty"`
+	Item           *Item             `json:"item,omitempty"`
+	Items          []Item            `json:"items,omitempty"`
+	Updates        []Update          `json:"updates,omitempty"`
 	// Next is, in reply to a session's ask, what closes its question.
 	Next     string       `json:"next,omitempty"`
 	Attempt  *Attempt     `json:"attempt,omitempty"`

@@ -1,7 +1,10 @@
 package control
 
 import (
+	"context"
+	"encoding/json"
 	"fmt"
+	"math"
 	"strings"
 )
 
@@ -19,9 +22,14 @@ func (tx *Tx) unseenDecisions() int {
 	return n
 }
 
-func (tx *Tx) decisions(r Request) []Decision {
-	var result []Decision
-	for _, u := range fetchAll[Update](tx, "SELECT data FROM updates WHERE "+listed+" ORDER BY id DESC") {
+func (tx *Tx) decisions(r Request) Response {
+	var result Response
+	before := r.Before
+	if before == 0 {
+		before = math.MaxInt
+	}
+	size := 0
+	for u := range tx.scan("SELECT data FROM updates WHERE id<? AND "+listed+" ORDER BY id DESC LIMIT ?", before) {
 		if u.At.Before(r.Since) || r.Item.Repo != "" && tx.item(u.Item).Repo != r.Item.Repo {
 			continue
 		}
@@ -34,7 +42,12 @@ func (tx *Tx) decisions(r Request) []Decision {
 			v := tx.update(n)
 			d.Overturn = &v
 		}
-		result = append(result, d)
+		size += len(tx.encode(d)) + 1
+		if size > maxBody/2 && len(result.Decisions) > 0 {
+			result.DecisionBefore = result.Decisions[len(result.Decisions)-1].ID
+			break
+		}
+		result.Decisions = append(result.Decisions, d)
 	}
 	return result
 }
@@ -45,7 +58,7 @@ func (s Service) decisionCommand(tx *Tx, a Actor, r Request) (Response, error) {
 	}
 	switch r.Op {
 	case "decisions":
-		return Response{Decisions: tx.decisions(r)}, nil
+		return tx.decisions(r), nil
 	case "decisions-seen":
 		for _, id := range r.SeenDecisions {
 			tx.exec("INSERT OR IGNORE INTO decision_seen SELECT id FROM updates WHERE id=? AND "+listed, id)
@@ -64,6 +77,9 @@ func (s Service) decisionCommand(tx *Tx, a Actor, r Request) (Response, error) {
 	}
 	if err := alreadyResolved(tx, q.ID); err != nil {
 		return Response{}, err
+	}
+	if len(r.DecisionWhy) > 4000 || len(r.Undo) > 4000 {
+		return Response{}, problem(400, "reason and undo cost each allow 4000 bytes")
 	}
 	if strings.TrimSpace(r.DecisionWhy) == "" || strings.TrimSpace(r.Undo) == "" {
 		return Response{}, problem(400, "give a reason and undo cost")
@@ -86,7 +102,7 @@ func (s Service) overturn(tx *Tx, a Actor, r Request) (Response, error) {
 	out := Response{}
 	if item.State == "done" || item.Integrated != nil {
 		key := fmt.Sprintf("overturn-%d", d.ID)
-		body := fmt.Sprintf("## Outcome\n\nApply the operator's correction to %s.\n\n%s\n\nOriginal decision: %s\n\nUndo cost: %s\n\n## Tests\n\nCover the corrected behaviour and run repository gates.", item.ID, r.Body, d.Body, d.Undo)
+		body := correctionCard(item.ID, d, r.Body)
 		f := FollowUpRequest{Title: fmt.Sprintf("Correct decision %d on %s", d.ID, item.ID), Body: body, Fingerprint: key}
 		if err := validateReport(Request{FollowUp: &f}); err != nil {
 			return Response{}, err
@@ -121,4 +137,35 @@ func (s Service) reopenDecision(tx *Tx, a Actor, item Item) error {
 		tx.PutItem(item)
 	}
 	return nil
+}
+
+// JSON strings keep report text from introducing Markdown sections or overrides.
+func correctionCard(id string, d Update, answer string) string {
+	quote := func(text string) string { b, _ := json.Marshal(text); return string(b) }
+	header := fmt.Sprintf("## Outcome\n\nApply the operator's correction to %s. Read decision %d with engine updates %s --after %d.\n\n", id, d.ID, d.Item, d.ID-1)
+	tests := "\n\n## Tests\n\nCover the corrected behaviour and run repository gates."
+	body := header + "Correction: " + quote(answer) + "\nOriginal decision: " + quote(d.Body) + "\nUndo cost: " + quote(d.Undo) + tests
+	if len(body) > MaxRepairBody {
+		return header + "Correction: " + quote(answer) + "\nRead the original decision and undo cost in the referenced update." + tests
+	}
+	return body
+}
+
+// Both the CLI and dashboard read descending pages through the same client.
+func (c Client) decisionPages(ctx context.Context, r Request) (Response, error) {
+	var result Response
+	for {
+		page, err := c.callPage(ctx, r)
+		if err != nil {
+			return Response{}, err
+		}
+		result.Decisions = append(result.Decisions, page.Decisions...)
+		if page.DecisionBefore == 0 {
+			return result, nil
+		}
+		if r.Before != 0 && page.DecisionBefore >= r.Before {
+			return Response{}, fmt.Errorf("non-advancing decision cursor")
+		}
+		r.Before = page.DecisionBefore
+	}
 }

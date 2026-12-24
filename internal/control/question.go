@@ -37,6 +37,9 @@ func questionFields(r Request) error {
 		}
 		return nil
 	}
+	if len(r.Undo) > 4000 {
+		return problem(400, "undo cost exceeds 4000 bytes")
+	}
 	if r.Reserved != "" && r.Reserved != "hands" && r.Reserved != "red-merge" {
 		return problem(400, "reserve hands or red-merge")
 	}

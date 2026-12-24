@@ -19,9 +19,9 @@ Only the operator can change settings. The CLI reads the version before writing.
 
 Ask with a lower-case class, choices, a recommendation, evidence and `--undo` describing reversal. Mark physical intervention such as signing in or repairing a host with `--reserved hands`, and a red merge with `--reserved red-merge`. These marks and the data, security, permission, objectives and outward or costly classes require direct operator resolution. Unclassified and fleet questions also wait. A green tested-head offer can grant delegated approval under the same head and expiry rules as direct approval. For those checks load `merge-queue.md`.
 
-The asking task's settings apply even when it asks on its plan. With zero wait, a recommendation returns a `decision` alongside the question without holding the task. Otherwise the server measures from the question or latest chat. The coordinator checks outstanding questions each pass, including after downtime. The server also checks before accepting answers and when settings change. An answer after expiry gets a conflict naming the winning update. With no recommendation or with `--decider agent`, the question waits.
+The asking task's settings apply even when it asks on its plan. With zero wait, a recommendation returns a `decision` alongside the question without holding the task. Otherwise the server measures from the question. Chat restarts the wait from the latest message on either side, with a 15-minute minimum even if the setting changes to zero. The coordinator checks outstanding questions each pass, including after downtime. The server also checks before accepting answers and when settings change. An answer after expiry gets a conflict naming the winning update. With no recommendation or with `--decider agent`, the question waits.
 
-An operator's assistant can use `engine decide <question> "<answer>" --why "<reason>" --undo "<cost>"` with the operator credential. It records `operator-assistant` as author. Neither this command nor a recommendation can settle reserved questions.
+An operator's assistant can use `engine decide <question> "<answer>" --why "<reason>" --undo "<cost>"` with the operator credential. It records `operator-assistant` as author. Each reason and undo cost allows 4000 bytes. Neither this command nor a recommendation can settle reserved questions.
 
 ## Review and correct
 
