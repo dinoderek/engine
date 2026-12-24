@@ -228,6 +228,9 @@ func parseCommand(args []string, e Env) (control.Request, error) {
 	if r.Op != "ask" && (r.Choices != nil || r.Recommended != nil || r.Class != "" || r.MergeHead != "") {
 		return r, fmt.Errorf("--choice, --recommend, --class and --merge-head are only for ask")
 	}
+	if (r.Op == "answered") != (r.Quote != "") {
+		return r, fmt.Errorf("answered needs --quote with the operator's words, and only it takes one")
+	}
 	if err = cmp.Or(deliveryDone(), integrateDone()); err != nil {
 		return r, err
 	}
@@ -283,7 +286,8 @@ func parseCommand(args []string, e Env) (control.Request, error) {
 	return r, nil
 }
 
-// questionFlags reads an ask's choices, recommendation, class and merge head. Each
+// questionFlags reads an ask's choices, recommendation, class and merge head, and an
+// answered's quote. Each
 // --choice is one choice, taken verbatim: commas never split it.
 func questionFlags(fs *flag.FlagSet, r *control.Request) {
 	fs.Func("choice", "", func(v string) error {
@@ -300,6 +304,7 @@ func questionFlags(fs *flag.FlagSet, r *control.Request) {
 	})
 	fs.StringVar(&r.Class, "class", "", "")
 	fs.StringVar(&r.MergeHead, "merge-head", "", "")
+	fs.StringVar(&r.Quote, "quote", "", "")
 }
 
 // ackAll turns ack --all into the bulk acknowledgement; only it takes
@@ -345,7 +350,7 @@ func splitFlags(args []string) ([]string, []string) {
 }
 
 func positionals(r *control.Request, pos []string) error {
-	if r.Op == "reply" || r.Op == "ack" || r.Op == "resolve" {
+	if r.Op == "reply" || r.Op == "ack" || r.Op == "resolve" || r.Op == "answered" {
 		if len(pos) < 1 {
 			return fmt.Errorf("update sequence is required")
 		}
@@ -368,7 +373,7 @@ func positionals(r *control.Request, pos []string) error {
 		}
 	}
 	if len(pos) > 0 {
-		if r.Op != "say" && r.Op != "ask" && r.Op != "reply" && r.Op != "resolve" && r.Op != "attempt-reconcile" {
+		if r.Op != "say" && r.Op != "ask" && r.Op != "reply" && r.Op != "resolve" && r.Op != "answered" && r.Op != "attempt-reconcile" {
 			return fmt.Errorf("unexpected arguments")
 		}
 		if r.Op == "attempt-reconcile" && r.Body != "" {

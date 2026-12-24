@@ -44,6 +44,7 @@ const Usage = "Plans and tasks accept names or IDs, ignoring case. --repo also a
 	"  --merge-head adds the choice Merge tested head: picking it approves merging the task's PR at that head while behind.\n" +
 	"engine inbox [--operator]\n" +
 	"engine reply|ack|resolve <sequence> [<text>]\n" +
+	"engine answered <question> <decision> --quote <words>   (a session's own question: the operator's words, as typed in its pane)\n" +
 	"engine ack --all [--repo <id>] [--before <sequence>]\n" +
 	"engine merge-queue <repo-or-plan-id>\n" +
 	balanceUsage + "\n" +

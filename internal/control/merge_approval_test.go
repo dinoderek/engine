@@ -319,6 +319,12 @@ func TestAPaneAnswerNeverApproves(t *testing.T) {
 		!strings.Contains(out[1].Body, "dashboard") || !strings.Contains(out[1].Body, "engine resolve") {
 		t.Fatalf("updates %+v", out)
 	}
+	// Chat about it is no refused pick, and the session's quote of it is no
+	// approval either.
+	if out = call(t, s, worker, vouched(priv, worker.Attempt, "Merge it as it is", s.now())).Updates; len(out) != 1 || out[0].Kind != KindPaneMessage {
+		t.Fatalf("chat gave %+v", out)
+	}
+	reject(t, s, worker, Request{Op: "answered", ReplyTo: q.ID, Body: ChoiceMergeHead, Quote: "Merge it as it is"}, 403)
 	st := mustSnapshot(t, s)
 	if OwnQuestion(st.tx(), task.ID) != q.ID || st.Items[task.ID].State != "needs-human" || standing(t, s, task.ID) != 0 {
 		t.Fatalf("open question %d, task %s, standing %d", OwnQuestion(st.tx(), task.ID), st.Items[task.ID].State, standing(t, s, task.ID))

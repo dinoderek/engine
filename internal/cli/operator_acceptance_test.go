@@ -173,10 +173,10 @@ func TestStopEditAndResumeATaskWithNoDispatchWhileHeld(t *testing.T) {
 
 // askAndHold has the session ask the operator a question, and returns its
 // update's sequence once the task waits on it.
-func askAndHold(t *testing.T, s *opsSession, question string) int {
+func askAndHold(t *testing.T, s *opsSession, question string, flags ...string) int {
 	t.Helper()
 	var asked control.Response
-	if err := json.Unmarshal([]byte(s.must("ask", s.task, question)), &asked); err != nil || len(asked.Updates) == 0 {
+	if err := json.Unmarshal([]byte(s.must(append([]string{"ask", s.task, question}, flags...)...)), &asked); err != nil || len(asked.Updates) == 0 {
 		t.Fatalf("engine ask printed no update: %v", err)
 	}
 	if got := s.f.get(s.task); got.State != "needs-human" {
@@ -202,10 +202,10 @@ func typeIntoPane(s *opsSession, answer string) {
 	s.mustHook(string(event), "hook", "prompt", "--harness", "claude")
 }
 
-// The operator's answer typed into the executor's pane reaches the server
-// through the prompt hook verbatim, resolves the task's open question and
-// lets the task run on, with no note; an answer posted without the hook's
-// signature still resolves its question but raises a coordinator note.
+// A choice the operator types into the executor's pane reaches the server
+// through the prompt hook, resolves the task's open question and lets the
+// task run on, with no note; a pick posted without the hook's signature
+// still resolves its question but raises a coordinator note.
 func TestAPaneAnswerThroughTheHookResolvesTheQuestionAndAnUnsignedOneIsFlagged(t *testing.T) {
 	t.Parallel()
 	f := newOpsFleet(t, "mac")
@@ -214,8 +214,8 @@ func TestAPaneAnswerThroughTheHookResolvesTheQuestionAndAnUnsignedOneIsFlagged(t
 	s := f.session(task)
 	s.must("tell", task.ID, "Started")
 
-	question := askAndHold(t, s, "May the migration drop the legacy column?")
-	const answer = "Yes, drop it; nothing reads it."
+	question := askAndHold(t, s, "May the migration drop the legacy column?", "--choice", "Drop it", "--choice", "Keep it")
+	const answer = "Drop it"
 	typeIntoPane(s, answer)
 	if got := f.get(task.ID); got.State != "running" {
 		t.Fatalf("after the pane answer the task is %s", got.State)
@@ -233,17 +233,43 @@ func TestAPaneAnswerThroughTheHookResolvesTheQuestionAndAnUnsignedOneIsFlagged(t
 		t.Fatalf("a signed pane answer was flagged: %q", notes)
 	}
 
-	askAndHold(t, s, "And the index on it?")
+	askAndHold(t, s, "And the index on it?", "--choice", "Drop it", "--choice", "Keep it")
 	vars := s.runVars()
 	token, _ := os.ReadFile(vars["ENGINE_SERVER_TOKEN_FILE"])
 	worker := control.Client{URL: vars["ENGINE_SERVER_URL"], Token: strings.TrimSpace(string(token))}
-	if _, err := worker.Call(context.Background(), control.Request{Op: "pane-input", ID: task.ID, Key: "forged", Body: "Drop the index too."}); err != nil {
+	if _, err := worker.Call(context.Background(), control.Request{Op: "pane-input", ID: task.ID, Key: "forged", Body: "2"}); err != nil {
 		t.Fatalf("an unsigned pane answer was refused: %v", err)
 	}
 	if got := f.get(task.ID); got.State != "running" {
 		t.Errorf("the unsigned answer left the task %s", got.State)
 	}
 	wantIn(t, strings.Join(f.said(task.ID, "say"), "\n"), "may not be the operator's.", "it is unsigned", "engine task stop "+task.ID)
+}
+
+// Chat typed into the pane leaves the question open and the task held; the
+// session then records the answer the operator gave in other words, on a
+// quote of them, which runs the task on. An invented quote is refused.
+func TestChatInThePaneLeavesTheQuestionOpenUntilTheSessionQuotesTheAnswer(t *testing.T) {
+	t.Parallel()
+	f := newOpsFleet(t, "mac")
+	task := f.task("Drop the column")
+	f.passes(2)
+	s := f.session(task)
+	s.must("tell", task.ID, "Started")
+	question := fmt.Sprint(askAndHold(t, s, "May the migration drop the legacy column?"))
+	for _, chat := range []string{"What machine?", "Fine by me.\nDrop it, but keep a backup."} {
+		typeIntoPane(s, chat)
+		if got := f.get(task.ID); got.State != "needs-human" {
+			t.Fatalf("after the chat %q the task is %s", chat, got.State)
+		}
+	}
+	if code, _, errs := s.engine("answered", question, "Drop it", "--quote", "Drop everything"); code != 1 || !strings.Contains(errs, control.ReasonNoQuote) {
+		t.Fatalf("an invented quote exited %d: %s", code, errs)
+	}
+	s.must("answered", question, "Drop it after a backup", "--quote", "Drop it, but keep a backup.")
+	if got := f.get(task.ID); got.State != "running" {
+		t.Errorf("the recorded answer left the task %s", got.State)
+	}
 }
 
 // engine host status --all shows every host from the coordinator's latest

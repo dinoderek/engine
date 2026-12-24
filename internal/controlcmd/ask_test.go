@@ -126,3 +126,16 @@ func TestBadWhyFlagsExitWithUsage(t *testing.T) {
 		t.Errorf("a missing why file exited %d: %s", code, errs.String())
 	}
 }
+
+func TestAnsweredTakesTheQuestionTheDecisionAndAQuote(t *testing.T) {
+	e := Env{Getenv: func(string) string { return "" }}
+	r, err := Parse([]string{"answered", "41", "Drop", "it", "--quote", "sure, drop it"}, e)
+	if err != nil || r.Op != "answered" || r.ReplyTo != 41 || r.Body != "Drop it" || r.Quote != "sure, drop it" {
+		t.Fatalf("request %+v, %v", r, err)
+	}
+	for _, args := range [][]string{{"answered", "41", "Drop it"}, {"resolve", "41", "Drop it", "--quote", "sure"}, {"answered", "--quote", "sure"}} {
+		if _, err := Parse(args, e); err == nil {
+			t.Errorf("%v parsed", args)
+		}
+	}
+}

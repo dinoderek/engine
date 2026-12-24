@@ -53,7 +53,7 @@ func (s Service) messages(tx *Tx, a Actor, r Request) (Response, error) {
 		u.Task, u.Offers = asker, offers
 		tx.PutUpdate(u)
 	}
-	out := Response{Updates: []Update{u}}
+	out := Response{Updates: []Update{u}, Next: askNext(a, u)}
 	if kind == "resolved" {
 		question, _ := tx.Update(r.ReplyTo)
 		out.Updates = append(out.Updates, s.release(tx, a, question)...)

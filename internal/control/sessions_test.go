@@ -245,7 +245,7 @@ func TestSessionViewShowsPaneInputAsTheLatestMessage(t *testing.T) {
 	t.Parallel()
 	s := service(t)
 	task, worker, _, _ := paneSession(t, s)
-	answer := call(t, s, worker, Request{Op: "pane-input", Body: "Yes, drop the column"}).Updates[0]
+	answer := call(t, s, worker, Request{Op: "pane-input", Body: "yes"}).Updates[0]
 	row := sessionRows(t, s)[task.ID]
 	if row.Feedback != nil || row.Latest == nil || row.Latest.Update != answer.ID || row.Latest.Kind != KindPaneAnswer {
 		t.Fatalf("after a pane answer: %+v", row)
