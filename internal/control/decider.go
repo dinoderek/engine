@@ -3,7 +3,6 @@ package control
 import (
 	"context"
 	"fmt"
-	"time"
 )
 
 // The updates on a question that record the agent decider's runs on it, each
@@ -24,8 +23,6 @@ const deciderKinds = "'" + KindDeciderStarted + "','" + KindDeciderDropped + "',
 // has started on and not ended.
 type DeciderTurn struct {
 	Question Update
-	// Due is since when the agent may answer.
-	Due time.Time
 	// Run is the started update of the run on it, or 0.
 	Run int
 }
@@ -45,10 +42,10 @@ func (tx *Tx) deciderRun(id int) Update {
 	return u
 }
 
-// deciderDue reports whether a run may start on q now, and since when.
-func (s Service) deciderDue(tx *Tx, q Update) (time.Time, bool) {
+// deciderDue reports whether a run may start on q now.
+func (s Service) deciderDue(tx *Tx, q Update) bool {
 	due, by, ok := tx.decided(q)
-	return due, ok && by == DeciderAgent && !s.now().Before(due)
+	return ok && by == DeciderAgent && !s.now().Before(due)
 }
 
 // DeciderTurns are the questions the coordinator starts, or follows, a
@@ -61,8 +58,8 @@ func (s Service) DeciderTurns() ([]DeciderTurn, error) {
 			case KindDeciderStarted:
 				out = append(out, DeciderTurn{Question: q, Run: run.ID})
 			case "", KindDeciderDropped:
-				if due, ok := s.deciderDue(tx, q); ok {
-					out = append(out, DeciderTurn{Question: q, Due: due})
+				if s.deciderDue(tx, q) {
+					out = append(out, DeciderTurn{Question: q})
 				}
 			}
 		}
@@ -77,7 +74,7 @@ func (s Service) StartDecider(question int, where string) (int, error) {
 	run := 0
 	err := s.write(func(tx *Tx) error {
 		q, last := tx.update(question), tx.deciderRun(question)
-		if _, ok := s.deciderDue(tx, q); !ok || tx.Resolution(q.ID) != 0 || last.Kind != "" && last.Kind != KindDeciderDropped {
+		if !s.deciderDue(tx, q) || tx.Resolution(q.ID) != 0 || last.Kind != "" && last.Kind != KindDeciderDropped {
 			return nil
 		}
 		run = s.deciderUpdate(tx, q, KindDeciderStarted, where)
@@ -106,7 +103,7 @@ func (s Service) EndDecider(run int, o DeciderOutcome) error {
 		if q.ID == 0 || tx.Resolution(q.ID) != 0 || tx.deciderRun(q.ID).ID != run {
 			return nil
 		}
-		if _, ok := s.deciderDue(tx, q); !ok && o.Dropped == "" {
+		if !s.deciderDue(tx, q) && o.Dropped == "" {
 			o = DeciderOutcome{Dropped: "The conversation went on or the unattended setting changed while the decider ran."}
 		}
 		switch {

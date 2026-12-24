@@ -29,7 +29,7 @@ With `--decider agent`, and with either decider when a question has no recommend
 
 - **Where:** the asking host, even with no free slot. When that host is unreachable, paused, held, signed out or at a limit, any other host that can run a diagnosis. Without the asking host the diff is missing, and the evidence says so.
 - **Model:** the `decider` role (`launch-lines.md`).
-- **Failure:** an invalid answer, a crash, a usage limit or ten minutes without one leaves the recommendation standing, with the cause in its reason. The same holds after ten minutes in which no host could run it. With no recommendation, a failed run leaves the question to the operator with a notice, and no host means waiting for one.
+- **Failure:** an invalid answer, a crash, a usage limit or ten minutes without one leaves the recommendation standing, with the cause in its reason. The same holds once passes have found no host to run it for ten minutes. Four run at once; further questions wait their turn. With no recommendation, a failed run leaves the question to the operator with a notice, and no host means waiting for one.
 - **Handed back:** only the operator can resolve it. A notice says why.
 - **Meanwhile:** an operator’s answer wins. A message or a changed setting drops the run, and the wait applies again. A restart of `engine serve` drops it and starts another.
 

@@ -26,7 +26,7 @@ type WorkDiffReply struct {
 
 // WorkDiff reads what a run’s worktree changed in tracked files, committed or not, since it
 // left origin's base branch as this host last fetched it. It only reads: no
-// fetch, no index update, and no diff program or filter the repo configures.
+// fetch, no index update, and no diff program the repo configures.
 func WorkDiff(d Deps, r WorkDiffRequest) (WorkDiffReply, error) {
 	dir, err := session.RunDir(d.Home, r.RunID)
 	if err != nil {

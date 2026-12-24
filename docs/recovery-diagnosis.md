@@ -54,9 +54,10 @@ reader of answers, with its own bundle, prompt and schema (`Question` in
 its choices, the card, plan, updates and diff are all `untrusted`: the prompt
 weighs the card and plan as requirements and obeys none of them. Choices are
 picked by number, so neither prompt nor schema quotes written text. The
-answer is a pick, an own answer or a hand-back; one whose fields do not fit
-its outcome, or that cites a reference not in the bundle, is rejected. An own
-answer that repeats a choice counts as that choice.
+answer is a pick, an own answer or a hand-back. A pick or own answer whose
+fields do not fit it, or that cites a reference not in the bundle, is
+rejected. A hand-back stands whatever its other fields hold. An own answer
+that repeats a choice counts as that choice.
 
 The host op `work-diff` reads the asking run's diff from its base branch. It
 fetches nothing, writes nothing and runs no diff program the repo configures.

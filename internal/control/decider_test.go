@@ -55,7 +55,7 @@ func (r *deciderRig) turns() []DeciderTurn {
 func (r *deciderRig) start(q Update) int {
 	r.t.Helper()
 	r.now = r.now.Add(10 * time.Minute)
-	if got := r.turns(); len(got) != 1 || got[0].Question.ID != q.ID || got[0].Run != 0 || !got[0].Due.Equal(r.now) {
+	if got := r.turns(); len(got) != 1 || got[0].Question.ID != q.ID || got[0].Run != 0 {
 		r.t.Fatalf("turns once due: %+v", got)
 	}
 	run, err := r.s.StartDecider(q.ID, "here")

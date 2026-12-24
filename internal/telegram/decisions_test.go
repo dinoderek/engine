@@ -121,6 +121,25 @@ func TestNoDigestWithoutDecisions(t *testing.T) {
 	}
 }
 
+// A first digest with nothing from its day still starts the record there:
+// the next one lists only what is new.
+func TestAnEmptyFirstDigestLeavesOldDecisionsOut(t *testing.T) {
+	t.Parallel()
+	r := newDigestRig(t)
+	r.at(3, 12, 0)
+	r.decide("Too old?", "yes", "edit")
+	r.at(7, 9, 0)
+	if got := r.digests(); len(got) != 0 {
+		t.Fatalf("with only an old one: %q", got)
+	}
+	r.at(7, 12, 0)
+	r.decide("Rename it?", "yes", "edit")
+	r.at(8, 9, 0)
+	if got := r.digests(); len(got) != 1 || !strings.Contains(got[0], "Rename it?") || strings.Contains(got[0], "Too old?") {
+		t.Fatalf("the next day: %q", got)
+	}
+}
+
 func TestADigestOverTheLimitSaysWhatItLeavesOut(t *testing.T) {
 	t.Parallel()
 	r := newDigestRig(t)
@@ -149,11 +168,16 @@ func TestADigestKnownUnsentIsRetried(t *testing.T) {
 	r := newDigestRig(t)
 	r.decide("Keep it?", "no", "edit")
 	r.at(7, 9, 0)
-	r.f.setFailures("sendMessage", 1)
+	base := r.l.Bot.BaseURL
+	busy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusTooManyRequests)
+		_, _ = fmt.Fprint(w, `{"ok":false,"error_code":429}`)
+	}))
+	defer busy.Close()
+	r.l.Bot.BaseURL = busy.URL
 	if err := r.l.Pass(t.Context(), r.now); err == nil {
 		t.Fatal("a refused send passed")
 	}
-	base := r.l.Bot.BaseURL
 	gone := httptest.NewServer(http.NotFoundHandler())
 	gone.Close()
 	r.l.Bot.BaseURL = gone.URL
@@ -161,10 +185,10 @@ func TestADigestKnownUnsentIsRetried(t *testing.T) {
 		t.Fatalf("with Telegram unreachable: %v", err)
 	}
 	r.l.Bot.BaseURL = base
-	if got := r.digests(); len(got) != 2 || got[0] != got[1] || strings.Contains(got[1], "may not have arrived") {
+	if got := r.digests(); len(got) != 1 || strings.Contains(got[0], "may not have arrived") {
 		t.Fatalf("after the retries: %q", got)
 	}
-	if got := r.digests(); len(got) != 2 {
+	if got := r.digests(); len(got) != 1 {
 		t.Fatalf("sent again: %q", got)
 	}
 }
@@ -173,13 +197,31 @@ func TestADigestKnownUnsentIsRetried(t *testing.T) {
 // neither is ever sent again, and the next digest says one may be missing.
 func TestADigestThatMayHaveArrivedIsNotSentTwice(t *testing.T) {
 	t.Parallel()
+	for name, reply := range map[string]http.HandlerFunc{
+		"no reply": func(http.ResponseWriter, *http.Request) { panic(http.ErrAbortHandler) },
+		"a gateway's": func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusBadGateway)
+			_, _ = fmt.Fprint(w, `{"ok":false,"error_code":502}`)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			unknownDigest(t, reply)
+		})
+	}
+}
+
+// unknownDigest sends a digest that gets reply, which does not say whether
+// it arrived, and follows the next days'.
+func unknownDigest(t *testing.T, reply http.HandlerFunc) {
+	t.Helper()
 	r := newDigestRig(t)
 	first := r.decide("Keep it?", "no", "edit")
 	r.at(7, 9, 0)
 	base, lost := r.l.Bot.BaseURL, 0
-	drop := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	drop := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
 		lost++
-		panic(http.ErrAbortHandler)
+		reply(w, q)
 	}))
 	defer drop.Close()
 	r.l.Bot.BaseURL = drop.URL

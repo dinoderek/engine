@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"sync"
@@ -32,6 +33,9 @@ type deciderLoop struct {
 	running map[int]*deciderCall
 	out     int
 	wg      sync.WaitGroup
+	// unhosted is when a pass first found no host to run a decider on a
+	// question, by its ID; only passes use it.
+	unhosted map[int]time.Time
 }
 
 func (c *Coordinator) deciderState() *deciderLoop {
@@ -95,6 +99,9 @@ func (c *Coordinator) decideQuestions(ctx context.Context) {
 		}
 	}
 	l.mu.Unlock()
+	maps.DeleteFunc(l.unhosted, func(id int, _ time.Time) bool {
+		return !slices.ContainsFunc(due, func(t control.DeciderTurn) bool { return t.Question.ID == id })
+	})
 	if len(due) == 0 {
 		return
 	}
@@ -141,9 +148,8 @@ func deciderSeat(fleet reconcile.Fleet, host string) (reconcile.Seat, bool) {
 	return seats[max(0, slices.IndexFunc(seats, func(s reconcile.Seat) bool { return s.Host == host }))], true
 }
 
-// startDecider runs a decider on t's question. While none can run, the
-// question waits for one, but its recommendation, if it has one, for no
-// longer than a run may take.
+// startDecider runs a decider on t's question, which waits while maxDeciders
+// already run, and while no host can run one (noHost).
 func (c *Coordinator) startDecider(t control.DeciderTurn, cfg *hosts.Config, fleet reconcile.Fleet) {
 	q, err := c.asked(t.Question)
 	if err != nil {
@@ -162,12 +168,12 @@ func (c *Coordinator) startDecider(t control.DeciderTurn, cfg *hosts.Config, fle
 			ok = false
 		}
 	}
-	if !ok || !free {
-		if t.Question.Recommended != nil && !c.now().Before(t.Due.Add(deciderLimit)) {
-			if run := c.recordDecider(t, "no host"); run != 0 {
-				c.endDecider(run, control.DeciderOutcome{Failed: fmt.Sprintf("no host could run it within %.0f minutes", deciderLimit.Minutes())})
-			}
-		}
+	if !ok {
+		c.noHost(t)
+		return
+	}
+	delete(l.unhosted, t.Question.ID)
+	if !free {
 		return
 	}
 	run := c.recordDecider(t, fmt.Sprintf("%s on %s: %s %s %s", recovery.DeciderPrompt, at.Host, at.Harness, at.Model, at.Effort))
@@ -176,6 +182,28 @@ func (c *Coordinator) startDecider(t control.DeciderTurn, cfg *hosts.Config, fle
 	}
 	call := &deciderCall{question: c.deciderEvidence(q), due: c.now().Add(deciderLimit + diagnosisGrace)}
 	c.dispatchDecider(run, call, q, at)
+}
+
+// noHost leaves t's question waiting for a host, but its recommendation, if
+// it has one, for no longer than a run may take: counted from the first pass
+// that found none, not from when the question fell due, which may be long
+// past when the server or the setting comes on.
+func (c *Coordinator) noHost(t control.DeciderTurn) {
+	l := c.deciderState()
+	since, ok := l.unhosted[t.Question.ID]
+	if !ok {
+		if l.unhosted == nil {
+			l.unhosted = map[int]time.Time{}
+		}
+		l.unhosted[t.Question.ID] = c.now()
+		return
+	}
+	if t.Question.Recommended == nil || c.now().Before(since.Add(deciderLimit)) {
+		return
+	}
+	if run := c.recordDecider(t, "no host"); run != 0 {
+		c.endDecider(run, control.DeciderOutcome{Failed: fmt.Sprintf("no host could run it within %.0f minutes", deciderLimit.Minutes())})
+	}
 }
 
 // recordDecider records that a decider starts on t's question, and is its

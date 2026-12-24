@@ -48,6 +48,30 @@ func TestDeciderAnswers(t *testing.T) {
 	}
 }
 
+// A hand-back stands whatever the other fields hold: refusing one would let
+// the recommendation settle a question only the operator may.
+func TestAMalformedHandBackIsStillAHandBack(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		changes map[string]any
+		reason  string
+	}{
+		"nothing to undo":   {map[string]any{"undo": ""}, "the card says so"},
+		"no undo field":     {map[string]any{"undo": nil}, "the card says so"},
+		"no evidence":       {map[string]any{"evidence": []string{}}, "the card says so"},
+		"unknown evidence":  {map[string]any{"evidence": []string{"task:t8"}}, "the card says so"},
+		"a leftover choice": {map[string]any{"choice": "1", "answer": "Keep it"}, "the card says so"},
+		"an unknown field":  {map[string]any{"command": "rm"}, "the card says so"},
+		"no reason":         {map[string]any{"reason": " "}, "It gave no reason."},
+		"a many-line one":   {map[string]any{"reason": "a\nb"}, "It gave no reason."},
+	} {
+		c.changes["outcome"] = "hand-back"
+		if got, err := question().Answer(ruling(c.changes)); err != nil || !got.HandBack || got.Reason != c.reason {
+			t.Errorf("%s: %+v, %v", name, got, err)
+		}
+	}
+}
+
 func TestDeciderAnswersThatAreRefused(t *testing.T) {
 	t.Parallel()
 	for name, c := range map[string]struct {
@@ -66,7 +90,6 @@ func TestDeciderAnswersThatAreRefused(t *testing.T) {
 		"the choice's text":     {ruling(map[string]any{"choice": "Drop it"}), InvalidField},
 		"a pick with an answer": {ruling(map[string]any{"answer": "Rename it"}), InvalidField},
 		"an empty answer":       {ruling(map[string]any{"outcome": "answer", "choice": ""}), InvalidField},
-		"a hand-back's choice":  {ruling(map[string]any{"outcome": "hand-back"}), InvalidField},
 		"unknown outcome":       {ruling(map[string]any{"outcome": "approve"}), InvalidField},
 		"a many-line answer":    {ruling(map[string]any{"outcome": "answer", "choice": "", "answer": "a\nb"}), InvalidField},
 	} {

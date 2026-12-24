@@ -188,7 +188,9 @@ type DeciderAnswer struct {
 // Answer reads a decider's answer to q: exactly one JSON object of at most
 // MaxAnswerBytes with every field and no other, each within its bound, whose
 // choice and references are q's own and whose other fields fit its outcome.
-// Its texts come back redacted.
+// Its texts come back redacted. An answer that hands the question back is
+// taken as that whatever its other fields hold: the operator must then
+// answer, which no slip in form may turn into a failed run.
 func (q Question) Answer(raw string) (DeciderAnswer, error) {
 	if len(raw) > MaxAnswerBytes {
 		return DeciderAnswer{}, Reject(Oversized, "the answer is %d bytes, at most %d", len(raw), MaxAnswerBytes)
@@ -196,6 +198,9 @@ func (q Question) Answer(raw string) (DeciderAnswer, error) {
 	fields, err := object(raw)
 	if err != nil {
 		return DeciderAnswer{}, err
+	}
+	if out, ok := handedBack(fields); ok {
+		return out, nil
 	}
 	for _, key := range slices.Sorted(maps.Keys(fields)) {
 		if !slices.Contains(rulingFields, key) {
@@ -227,6 +232,22 @@ func (q Question) Answer(raw string) (DeciderAnswer, error) {
 	return q.ruled(got)
 }
 
+// handedBack reads an answer whose outcome is a hand-back, with a reason of
+// engine's when it gives none that can be recorded.
+func handedBack(fields map[string]json.RawMessage) (DeciderAnswer, bool) {
+	var outcome, reason, undo string
+	if json.Unmarshal(fields["outcome"], &outcome) != nil || outcome != OutcomeHandBack {
+		return DeciderAnswer{}, false
+	}
+	if text(fields["reason"], "reason", &reason, true) != nil {
+		reason = "It gave no reason."
+	}
+	if text(fields["undo"], "undo", &undo, false) != nil {
+		undo = ""
+	}
+	return DeciderAnswer{HandBack: true, Reason: Redact(reason), Undo: Redact(undo)}, true
+}
+
 // ruled checks that the answer's choice and answer fit its outcome. An own
 // answer that repeats a choice is that choice.
 func (q Question) ruled(got map[string]string) (DeciderAnswer, error) {
@@ -242,8 +263,6 @@ func (q Question) ruled(got map[string]string) (DeciderAnswer, error) {
 			out.Own = Redact(own)
 		}
 		out.Pick = max(same, 0)
-	case outcome == OutcomeHandBack && got["choice"] == "" && own == "":
-		out.HandBack = true
 	default:
 		return DeciderAnswer{}, Reject(InvalidField, "outcome %q does not fit choice %q and answer %q", outcome, got["choice"], own)
 	}

@@ -168,6 +168,7 @@ func TestTheDeciderAnswersAQuestion(t *testing.T) {
 		"a pick":           {ruled(nil), "agent", "Drop it", "the card says so"},
 		"its own answer":   {ruled(map[string]any{"outcome": "answer", "choice": "", "answer": "Rename it"}), "agent", "Rename it", "the card says so"},
 		"a hand-back":      {ruled(map[string]any{"outcome": "hand-back", "choice": ""}), "", "", ""},
+		"a bare hand-back": {ruled(map[string]any{"outcome": "hand-back", "undo": "", "evidence": []string{}}), "", "", ""},
 		"an invalid one":   {ruled(map[string]any{"choice": "7"}), "recommendation", "Keep it", "invalid answer"},
 		"prose":            {fails(hostops.Diagnosis{Answer: "Drop it"}, nil), "recommendation", "Keep it", "invalid answer"},
 		"a timeout":        {fails(hostops.Diagnosis{Failed: "timed out", TimedOut: true}, nil), "recommendation", "Keep it", "over 10 minutes"},
@@ -384,11 +385,15 @@ func TestNoHostCanRunTheDecider(t *testing.T) {
 				q.Recommended = nil
 			}
 		})
+		// Long due when a pass first sees it, as after a server's downtime.
+		r.now = r.now.Add(24 * time.Hour)
+		r.pass()
+		r.now = r.now.Add(deciderLimit - time.Second)
 		r.pass()
 		if d, kinds := r.about(q); d.ID != 0 || kinds != "" {
 			t.Fatalf("decided at once: %+v (%s)", d, kinds)
 		}
-		r.now = r.now.Add(deciderLimit)
+		r.now = r.now.Add(time.Second)
 		r.pass()
 		d, kinds := r.about(q)
 		if recommends {
@@ -405,6 +410,46 @@ func TestNoHostCanRunTheDecider(t *testing.T) {
 		r.pass()
 		if d, _ := r.about(q); d.Author != "agent" {
 			t.Errorf("once a host answers: %+v", d)
+		}
+	}
+}
+
+// More questions than deciders may run at once, all long due, wait their turn
+// for the agent instead of falling to their recommendation.
+func TestQuestionsPastTheDeciderLimitWaitTheirTurn(t *testing.T) {
+	t.Parallel()
+	r := newDeciderRig(t)
+	release := hold(r.devbox)
+	defer release()
+	var ids []int
+	for range maxDeciders + 2 {
+		ids = append(ids, r.ask(nil))
+	}
+	r.now = r.now.Add(24 * time.Hour)
+	for range 2 {
+		pass(t, r.c)
+	}
+	for range maxDeciders {
+		r.devbox.await(t)
+	}
+	if n := len(r.devbox.calls()); n != maxDeciders {
+		t.Fatalf("%d calls at once", n)
+	}
+	r.now = r.now.Add(deciderLimit - time.Minute)
+	pass(t, r.c)
+	for _, id := range ids[maxDeciders:] {
+		if d, kinds := r.about(id); d.ID != 0 || kinds != "" {
+			t.Errorf("question %d while it waits: %+v (%s)", id, d, kinds)
+		}
+	}
+	release()
+	for range 3 {
+		r.c.SettleDeciders()
+		r.pass()
+	}
+	for _, id := range ids {
+		if d, kinds := r.about(id); d.Author != "agent" {
+			t.Errorf("question %d: %+v (%s)", id, d, kinds)
 		}
 	}
 }

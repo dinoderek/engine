@@ -51,8 +51,9 @@ func (l *Loop) decisionDigest(ctx context.Context, now time.Time) error {
 		return err
 	}
 	_, err = l.send(ctx, decisionMessage(taken, l.Dashboard, last.Unconfirmed), keyboard{Rows: [][]button{}}, true)
+	// A 5xx may come from in front of Telegram, after it took the message.
 	var refused *apiError
-	if errors.As(err, &refused) || errors.Is(err, errUnreached) {
+	if errors.As(err, &refused) && refused.Code < 500 || errors.Is(err, errUnreached) {
 		return errors.Join(err, l.Service.Store.SaveDecisionDigest(last))
 	}
 	if err != nil {
@@ -67,8 +68,9 @@ func (l *Loop) decisionDigest(ctx context.Context, now time.Time) error {
 // sent, are not among them.
 func (l *Loop) decisionsAfter(last control.DecisionDigest, now time.Time) ([]control.Decision, int, error) {
 	r := control.Request{Op: "decisions"}
+	var since time.Time
 	if last.Day == "" {
-		r.Since = now.AddDate(0, 0, -1)
+		since = now.AddDate(0, 0, -1)
 	}
 	var out []control.Decision
 	newest := last.Cursor
@@ -78,10 +80,10 @@ func (l *Loop) decisionsAfter(last control.DecisionDigest, now time.Time) ([]con
 			return nil, 0, err
 		}
 		for _, d := range page.Decisions {
-			if d.ID <= last.Cursor {
+			newest = max(newest, d.ID)
+			if d.ID <= last.Cursor || d.At.Before(since) {
 				return out, newest, nil
 			}
-			newest = max(newest, d.ID)
 			if d.Kind == "decision" && d.Overturn == nil {
 				out = append(out, d)
 			}

@@ -89,7 +89,7 @@ include these tables; when changing storage or backups, load `control-server.md`
 
 The daily digest is sent at most once: its day and cursor (`marks`) are saved
 before the send, and restored for a retry only when Telegram refused it or was
-never reached. After a lost reply or a restart mid-send it is not repeated;
+never reached. After a 5xx, a lost reply or a restart mid-send it is not repeated;
 the next digest says one may be missing.
 
 A normal restart neither resends recorded deliveries nor skips pending entries.
