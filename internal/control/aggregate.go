@@ -32,13 +32,8 @@ func (s Service) overview(tx *Tx, a Actor) (Response, error) {
 	if err := operator(a); err != nil {
 		return Response{}, err
 	}
-	out := Response{Stuck: StuckItems(tx, s.now())}
-	for u := range tx.OpenQuestions(0, "") {
-		out.Updates = append(out.Updates, u)
-		if len(out.Updates) == overviewInbox {
-			break
-		}
-	}
+	open := slices.Collect(tx.OpenQuestions(0, ""))
+	out := Response{Stuck: stuckItems(tx, s.now(), open), Updates: open[:min(len(open), overviewInbox)]}
 	for _, kind := range []string{"repo", "plan"} {
 		out.Items = append(out.Items, withStatuses(tx, tx.ItemsByKindUnder(kind, ""))...)
 	}

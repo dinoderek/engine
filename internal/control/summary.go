@@ -290,10 +290,16 @@ func summaryName(tx *Tx, id string) string {
 	if !ok {
 		return id
 	}
+	return workName(tx, i, tx.item)
+}
+
+// workName is the name i's work goes by: a one-shot's is its task's. item
+// reads an item, its repository.
+func workName(tx *Tx, i Item, item func(string) Item) string {
 	if i.OneShot {
-		if tasks := tx.ItemsOfPlan(id); len(tasks) == 1 {
+		if tasks := tx.ItemsOfPlan(i.ID); len(tasks) == 1 {
 			i = tasks[0]
 		}
 	}
-	return WorkName(tx.item(i.Repo), i)
+	return WorkName(item(i.Repo), i)
 }

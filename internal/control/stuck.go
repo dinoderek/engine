@@ -169,8 +169,13 @@ func tellBlocked(tx *Tx, item string, request int, p Parts, now time.Time) {
 // at a usage limit that resets, or waits on its merge; recovery handles the
 // cause; or the operator stopped it or its plan.
 func StuckItems(tx *Tx, now time.Time) []Stuck {
+	return stuckItems(tx, now, slices.Collect(tx.OpenQuestions(0, "")))
+}
+
+// stuckItems is StuckItems for a read that already holds the open questions.
+func stuckItems(tx *Tx, now time.Time, open []Update) []Stuck {
 	r := stuckRead{tx: tx, now: now, items: map[string]Item{}, handled: map[string]bool{}, found: map[string]*Stuck{}}
-	r.questions()
+	r.questions(open)
 	r.incidents()
 	r.held()
 	r.planners()
@@ -263,7 +268,7 @@ func (r *stuckRead) settled() []Stuck {
 				continue
 			}
 		}
-		s.Name = summaryName(r.tx, s.Item)
+		s.Name = workName(r.tx, r.item(s.Item), r.item)
 		out = append(out, s)
 	}
 	slices.SortStableFunc(out, func(a, b Stuck) int {

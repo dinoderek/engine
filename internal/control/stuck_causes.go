@@ -1,6 +1,7 @@
 package control
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"slices"
@@ -11,12 +12,14 @@ import (
 
 // questions are the items an open question holds: the task whose session
 // asked, or the item asked about. A fleet question holds none.
-func (r *stuckRead) questions() {
-	for u := range r.tx.OpenQuestions(0, "") {
-		id := u.Item
-		if u.Task != "" {
-			id = u.Task
-		}
+func (r *stuckRead) questions(open []Update) {
+	var held []string
+	for _, u := range open {
+		held = append(held, cmp.Or(u.Task, u.Item))
+	}
+	maps.Copy(r.items, r.tx.ItemsByID(held))
+	for i, u := range open {
+		id := held[i]
 		if id == "" {
 			continue
 		}
