@@ -3,6 +3,7 @@ package control
 import (
 	"cmp"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -122,7 +123,10 @@ func (p *periodReport) updateEvents() []ProgressEvent {
 			}
 			if now && !was {
 				e := p.about(ProgressTaskFailed, u.At, u.Item)
-				e.Update, e.Text = u.ID, PartsOf(u).Lead
+				e.Update = u.ID
+				if u.Kind != "state" { // which says no more than the state
+					e.Text = strings.TrimPrefix(PartsOf(u).Lead, EndFailed+": ")
+				}
 				out = append(out, e)
 			}
 			failed[u.Item] = now

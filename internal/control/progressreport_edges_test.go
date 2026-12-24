@@ -145,6 +145,25 @@ func TestAFailureIsListedOnlyInItsPeriod(t *testing.T) {
 	}
 }
 
+// A failure that a session's death was says why, and only once that it failed.
+func TestAFailureSaysWhatEndedIt(t *testing.T) {
+	t.Parallel()
+	s, now := retentionClock(t)
+	repo, plan := repoPlan(t, s)
+	task := newTask(t, s, repo.ID, plan.ID)
+	edit(t, s.Store, func(tx *Tx) {
+		it := tx.item(task.ID)
+		it.State = "failed"
+		tx.PutItem(it)
+		tx.AppendUpdate(coordinatorActor, Request{ID: task.ID}, "execution-ended", EndFailed+": its window is gone", now.Add(time.Minute))
+	})
+	start := *now
+	*now = start.Add(time.Hour)
+	if e := eventOf(t, reportFor(t, s, start, time.Time{}), ProgressTaskFailed); e.Text != "its window is gone" {
+		t.Errorf("the failure says %q", e.Text)
+	}
+}
+
 // A timeline reads only some kinds of update, and several tasks' at once: both
 // give the events that a task's whole thread gives.
 func TestABatchReadGivesATasksWholeTimeline(t *testing.T) {

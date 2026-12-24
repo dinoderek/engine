@@ -279,7 +279,7 @@ func TestProgressListsAOneShotAFailureAndTheQuestions(t *testing.T) {
 	if e := r.Events[2]; e.Question != "Ship it?" || e.Text != "Yes" || e.Item != task.ID {
 		t.Errorf("the decision %+v", e)
 	}
-	if e := r.Events[4]; e.Item != task.ID || e.Title != task.Title || e.Text == "" {
+	if e := r.Events[4]; e.Item != task.ID || e.Title != task.Title || e.Text != "" {
 		t.Errorf("the failure %+v", e)
 	}
 }
