@@ -70,8 +70,9 @@ ops, each printing one JSON object:
                                      from the expected tip; with neither,
                                      read its tip
   integrate --repo <owner/repo> --branch <name> --expected-tip <sha>
-        --head <sha> --form task|sync|acceptance-refresh [--remote <url>]
-        [--refresh-base <sha> --prior-tree <sha> --tree <sha> --verify-only]
+        --head <sha> --form task|sync|acceptance-refresh|acceptance-edit
+        [--remote <url>] [--refresh-base <sha>] [--prior-tree <sha>
+        --tree <sha> --docs-only --verify-only]
                                      fast-forward a plan's integration branch
                                      to a candidate, with a lease from the
                                      expected tip

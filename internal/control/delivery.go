@@ -20,7 +20,8 @@ type GateContract struct {
 	Focused string `json:"focused"`
 	// Full is the unnarrowed acceptance command.
 	Full string `json:"full"`
-	// FullRefresh requires the full command even for a clean acceptance sync.
+	// FullRefresh requires the full command even for a clean sync or an
+	// acceptance edit after a full pass.
 	FullRefresh bool `json:"full_refresh,omitempty"`
 	// Checks are the PR check names the final merge requires.
 	Checks []string `json:"checks,omitempty"`
