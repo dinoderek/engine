@@ -17,6 +17,7 @@ Every colour in `internal/ui/static/app.css` is a role token. Raw values live on
 | attention, attention-ground | an open question, a needs-feedback row or count, stale data; nothing else |
 | done | done, resolved |
 | danger | blocked, limited, destructive actions, refusals |
+| phase-working, phase-reviewing, phase-gating, phase-ci, phase-operator | that phase's stretches on a slot timeline; never text |
 | scrim | the dimmed page behind a sheet |
 
 Text reaches 4.5:1 on its ground in both themes; status roles, 3:1. A failing dark value moves in lightness, never hue. The `theme-color` metas carry each theme's ground; the manifest, the light ground and accent.
@@ -28,6 +29,8 @@ Title (Inter 600), label (Inter 600, 12px), body (Inter 400, 14/22; 16px under 8
 ## Marks
 
 State never rests on colour: a mark precedes each task summary and session state, drawn in borders, which forced colours keep. Filled dot: done. Thick ring: in progress, working. Thin muted ring: ready, waiting, live. Filled danger square: blocked (its label at medium weight), limited, unknown. Muted dash: exited, its label struck through.
+
+A slot timeline draws each phase in a colour and a pattern: solid for working, hatched for the rest, danger for a usage limit, hollow for a wait to merge. A key names the phases shown, and a table says the same. A bar too narrow to tap reaches 44px on a phone.
 
 ## Theme control
 

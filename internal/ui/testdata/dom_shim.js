@@ -192,6 +192,7 @@ function boot(staticDir, hash, fetchImpl, opts = {}) {
     listeners: {},
     visibilityState: "visible",
     createElement: (tag) => new Element(doc, tag),
+    createElementNS: (_ns, tag) => new Element(doc, tag),
     getElementById: (id) => doc.documentElement.querySelector("#" + id),
     querySelector: (sel) => doc.documentElement.querySelector(sel),
     addEventListener: (type, fn) => (doc.listeners[type] = doc.listeners[type] || []).push(fn),

@@ -136,6 +136,7 @@ func TestMigratingTheVersion6FixtureAnswersEveryReadAsBefore(t *testing.T) {
 	}
 	ops["balance-show"] = true
 	emptyDecisionReads(t, s, ops)
+	emptyProgressRead(t, s, ops)
 	for _, name := range readOps {
 		if !ops[name] && name != "overview" && name != "plan-detail" && name != "timeline-floor" {
 			t.Errorf("the fixture has no %s read", name)
