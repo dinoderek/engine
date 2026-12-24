@@ -118,28 +118,12 @@ func (p *periodReport) updateEvents() []ProgressEvent {
 				out = append(out, p.about(ProgressPlanStarted, u.At, u.Item))
 			}
 		case "state", "execution-ended":
-			// A task's failure may end its session too: that is one event.
-			now := u.Snapshot != nil && u.Snapshot.Kind == "task" && u.Snapshot.State == "failed"
-			was, seen := failed[u.Item]
-			if now && !seen {
-				was = p.tx.failedBefore(u.Item, u.ID)
+			if p.fails(u, failed) {
+				out = append(out, p.failure(u))
 			}
-			if now && !was {
-				e := p.about(ProgressTaskFailed, u.At, u.Item)
-				e.Update = u.ID
-				if u.Kind != "state" { // which says no more than the state
-					e.Text = strings.TrimPrefix(PartsOf(u).Lead, EndFailed+": ")
-				}
-				out = append(out, e)
-			}
-			failed[u.Item] = now
 		case "ask":
 			if u.RequiresReply && u.Recipient == "operator" {
-				e := p.about(ProgressQuestion, u.At, cmp.Or(u.Task, u.Item))
-				e.Update, e.Question, e.Host = u.ID, PartsOf(u).Lead, u.Host
-				end, _ := resolution(p.tx, u.ID)
-				e.Unanswered = end.Kind == "resolved" && end.Author == coordinatorActor.Name && end.At.Before(p.to)
-				out = append(out, p.lasting(e, end.At))
+				out = append(out, p.question(u))
 			}
 		case "decision":
 			if u.Author != "operator" {
@@ -150,6 +134,38 @@ func (p *periodReport) updateEvents() []ProgressEvent {
 		}
 	}
 	return out
+}
+
+// fails reports whether update u is what failed its task, and keeps in failed
+// whether each task has. A task's failure may end its session too: that is one
+// event.
+func (p *periodReport) fails(u Update, failed map[string]bool) bool {
+	now := u.Snapshot != nil && u.Snapshot.Kind == "task" && u.Snapshot.State == "failed"
+	was, seen := failed[u.Item]
+	if now && !seen {
+		was = p.tx.failedBefore(u.Item, u.ID)
+	}
+	failed[u.Item] = now
+	return now && !was
+}
+
+// failure is the failure of a task that update u tells.
+func (p *periodReport) failure(u Update) ProgressEvent {
+	e := p.about(ProgressTaskFailed, u.At, u.Item)
+	e.Update = u.ID
+	if u.Kind != "state" { // which says no more than the state
+		e.Text = strings.TrimPrefix(PartsOf(u).Lead, EndFailed+": ")
+	}
+	return e
+}
+
+// question is the operator's question that update u asks, until its end.
+func (p *periodReport) question(u Update) ProgressEvent {
+	e := p.about(ProgressQuestion, u.At, cmp.Or(u.Task, u.Item))
+	e.Update, e.Question, e.Host = u.ID, PartsOf(u).Lead, u.Host
+	end, _ := resolution(p.tx, u.ID)
+	e.Unanswered = end.Kind == "resolved" && end.Author == coordinatorActor.Name && end.At.Before(p.to)
+	return p.lasting(e, end.At)
 }
 
 // sessionEvents are the sessions that died and were moved. A task its
