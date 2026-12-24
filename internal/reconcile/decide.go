@@ -278,7 +278,7 @@ func moveCommand(t Item) string {
 }
 
 // Releases are the releases alone of a pass over v: what a plan whose
-// coordination is stopped still needs once one of its tasks is stopped too.
+// coordination is stopped still needs.
 func Releases(v View) []Action { return releaseMoved(v) }
 
 // releaseMoved releases each window a moved, stopped or waiting attempt left on a host that

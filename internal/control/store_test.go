@@ -130,9 +130,9 @@ func TestOpenAddsAnIndexAMadeDatabaseLacks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	added := []string{"attempts_limited", "updates_asked_item", "updates_asked_task", "items_waiting"}
+	added := []string{"attempts_limited", "updates_asked_item", "updates_asked_task", "items_waiting", "attempts_unreleased"}
 	indexes := func(s *Store) (n int) {
-		if err := s.writer.QueryRow("SELECT count(*) FROM sqlite_schema WHERE name IN ('attempts_limited','updates_asked_item','updates_asked_task','items_waiting')").Scan(&n); err != nil {
+		if err := s.writer.QueryRow("SELECT count(*) FROM sqlite_schema WHERE name IN ('attempts_limited','updates_asked_item','updates_asked_task','items_waiting','attempts_unreleased')").Scan(&n); err != nil {
 			t.Fatal(err)
 		}
 		return n

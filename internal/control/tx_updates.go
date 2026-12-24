@@ -2,6 +2,7 @@ package control
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"iter"
 	"math"
@@ -161,7 +162,8 @@ func (t *Tx) QuestionStatuses(item string) []QuestionStatus {
 		var id int
 		var kind sql.NullString
 		var reply sql.NullInt64
-		if err := rows.Scan(&id, &kind, &reply); err != nil {
+		var resolution []byte
+		if err := rows.Scan(&id, &kind, &reply, &resolution); err != nil {
 			return err
 		}
 		if len(out) == 0 || out[len(out)-1].ID != id {
@@ -176,12 +178,24 @@ func (t *Tx) QuestionStatuses(item string) []QuestionStatus {
 		case "decision", "resolved", KindPaneAnswer:
 			if q.Resolution == 0 {
 				q.State, q.Resolution = "resolved", int(reply.Int64)
+				q.Withdrawn = withdrawnIn(resolution)
 			}
 		}
 		return nil
-	}, "SELECT q.id, r.kind, r.id FROM updates q LEFT JOIN updates r ON r.reply_to=q.id AND r.kind IN ('reply','acknowledged',"+resolvedKinds+")"+
+	}, "SELECT q.id, r.kind, r.id, CASE r.kind WHEN 'resolved' THEN r.data END FROM updates q LEFT JOIN updates r ON r.reply_to=q.id AND r.kind IN ('reply','acknowledged',"+resolvedKinds+")"+
 		" WHERE q.item=? AND q.requires_reply ORDER BY q.id, r.id", item)
 	return out
+}
+
+// withdrawnIn reports whether data, a stored update or none, withdrew its
+// question.
+func withdrawnIn(data []byte) bool {
+	var u Update
+	if len(data) == 0 || json.Unmarshal(data, &u) != nil {
+		return false
+	}
+	_, ok := u.Withdrawn()
+	return ok
 }
 
 // Wrote reports whether author wrote any update: one indexed lookup.

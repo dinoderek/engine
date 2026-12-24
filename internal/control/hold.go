@@ -150,11 +150,22 @@ func heldTarget(tx *Tx, a Actor, r Request) (Item, error) {
 	return item, nil
 }
 
-// UnreleasedStops are the todo tasks of plans whose coordination is
-// stopped whose current attempt ended EndStopped with a window no release has
-// closed yet, by ID.
-func (t *Tx) UnreleasedStops() []Item {
-	return fetchAll[Item](t, "SELECT i.data FROM items i CROSS JOIN attempts a ON a.id=i.attempt CROSS JOIN items p ON p.id=i.plan"+
-		" WHERE i.state='todo' AND p.coordinating=0 AND a.state='ended' AND json_extract(a.data, '$.reason')='"+EndStopped+"'"+
-		" AND COALESCE(json_extract(a.data, '$.window'), '')<>'' AND NOT COALESCE(json_extract(a.data, '$.move_released'), 0)"+byNumberOf("i.id"))
+// unreleased selects the attempts ended moved, stopped or waiting that opened
+// a window no release has closed yet.
+const unreleased = "json_extract(data, '$.reason') IN ('" + EndMoved + "','" + EndStopped + "','" + EndWaiting + "')" +
+	" AND json_extract(data, '$.window')<>'' AND json_extract(data, '$.move_released') IS NULL"
+
+// unreleasedSchema indexes them: few, whatever the number of attempts.
+const unreleasedSchema = "CREATE INDEX IF NOT EXISTS attempts_unreleased ON attempts(state) WHERE " + unreleased + ";\n"
+
+// UncoordinatedLeft are the unreleased attempts of tasks whose plan's
+// coordination is stopped, whatever state the task is in since, oldest
+// first. One whose window a later attempt took over, or a stopped one that a
+// later attempt went on from, has nothing left to release.
+func (t *Tx) UncoordinatedLeft() []Attempt {
+	return fetchAll[Attempt](t, "SELECT data FROM attempts INDEXED BY attempts_unreleased WHERE state='ended' AND "+unreleased+
+		" AND (SELECT p.coordinating FROM items i CROSS JOIN items p ON p.id=i.plan WHERE i.id=attempts.item)=0"+
+		" AND NOT EXISTS (SELECT 1 FROM attempts n INDEXED BY attempts_item WHERE n.item=attempts.item"+
+		" AND CAST(substr(n.id, 2) AS INTEGER)>CAST(substr(attempts.id, 2) AS INTEGER) AND json_extract(n.data, '$.window')<>''"+
+		" AND (n.host=attempts.host OR json_extract(attempts.data, '$.reason')='"+EndStopped+"'))"+byNumber)
 }

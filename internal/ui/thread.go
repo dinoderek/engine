@@ -37,6 +37,8 @@ type Message struct {
 	Recipient     string    `json:"recipient,omitempty"`
 	ReplyTo       int       `json:"reply_to,omitempty"`
 	RequiresReply bool      `json:"requires_reply,omitempty"`
+	// Withdrawn is a resolution that answers nothing, its body saying why.
+	Withdrawn bool `json:"withdrawn,omitempty"`
 	control.Parts
 }
 
@@ -48,6 +50,7 @@ type Question struct {
 	Acknowledged bool   `json:"acknowledged,omitempty"`
 	Replies      int    `json:"replies,omitempty"`
 	Resolution   int    `json:"resolution,omitempty"`
+	Withdrawn    bool   `json:"withdrawn,omitempty"`
 }
 
 // Thread is a window of one item's messages. Next is the cursor to pass as
@@ -101,8 +104,12 @@ func messagesOf(item string, updates []control.Update) []Message {
 	var out []Message
 	for _, u := range updates {
 		if u.Item == item && slices.Contains(messageKinds, u.Kind) {
-			out = append(out, Message{ID: u.ID, Author: u.Author, At: u.At, Kind: u.Kind, Body: u.Body, Parts: u.Parts,
-				Recipient: u.Recipient, ReplyTo: u.ReplyTo, RequiresReply: u.RequiresReply})
+			m := Message{ID: u.ID, Author: u.Author, At: u.At, Kind: u.Kind, Body: u.Body, Parts: u.Parts,
+				Recipient: u.Recipient, ReplyTo: u.ReplyTo, RequiresReply: u.RequiresReply}
+			if why, ok := u.Withdrawn(); ok {
+				m.Body, m.Withdrawn = why, true
+			}
+			out = append(out, m)
 		}
 	}
 	return out
@@ -112,7 +119,7 @@ func messagesOf(item string, updates []control.Update) []Message {
 func statusesOf(statuses []control.QuestionStatus) []Question {
 	out := make([]Question, 0, len(statuses))
 	for _, q := range statuses {
-		out = append(out, Question{ID: q.ID, State: q.State, Acknowledged: q.Acknowledged, Replies: q.Replies, Resolution: q.Resolution})
+		out = append(out, Question{ID: q.ID, State: q.State, Acknowledged: q.Acknowledged, Replies: q.Replies, Resolution: q.Resolution, Withdrawn: q.Withdrawn})
 	}
 	return out
 }
@@ -150,7 +157,7 @@ func settle(q *Question, m Message) {
 		q.Acknowledged = true
 	case "decision", "resolved", control.KindPaneAnswer:
 		if q.Resolution == 0 {
-			q.State, q.Resolution = "resolved", m.ID
+			q.State, q.Resolution, q.Withdrawn = "resolved", m.ID, m.Withdrawn
 		}
 	}
 }

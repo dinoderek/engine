@@ -270,6 +270,11 @@ func wantWithdrawn(t *testing.T, s Service, q Update) {
 	if reason, ok := u.Withdrawn(); !ok || !strings.HasSuffix(reason, "stopped the task") || u.Item != q.Item {
 		t.Errorf("question %d was settled by %+v", q.ID, u)
 	}
+	for _, status := range call(t, s, op, Request{Op: "updates", ID: q.Item}).Questions {
+		if status.Withdrawn != (status.Resolution == u.ID) && status.ID == q.ID {
+			t.Errorf("its status: %+v", status)
+		}
+	}
 	_, err := s.Execute(op, Request{Op: "resolve", ReplyTo: q.ID, Body: "Two", Key: Secret()})
 	if text := problemText(t, err, 409); !strings.Contains(text, "was withdrawn") || !strings.Contains(text, "stopped the task") {
 		t.Errorf("a late answer hears %q", text)

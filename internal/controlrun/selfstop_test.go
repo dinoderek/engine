@@ -7,7 +7,9 @@ import (
 
 	"github.com/dinoderek/engine/internal/control"
 	"github.com/dinoderek/engine/internal/hostops"
+	"github.com/dinoderek/engine/internal/hosts"
 	"github.com/dinoderek/engine/internal/recovery"
+	"github.com/dinoderek/engine/internal/remote"
 )
 
 // stopItself has task's own session stop id, its task or its plan, with op.
@@ -82,6 +84,65 @@ func TestAStoppedPlansStoppedTaskIsReleased(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A task that left todo, or whose stop was turned into a move, before its
+// window was released in a stopped plan is released all the same: nothing
+// else would, as a cancelled task never runs again.
+func TestAStoppedPlansWindowIsReleasedWhateverItsTaskBecame(t *testing.T) {
+	t.Parallel()
+	for name, tt := range map[string]struct {
+		then    func(*testing.T, *Coordinator, control.Item)
+		outcome hostops.Outcome
+	}{
+		"its plan cancelled": {func(t *testing.T, c *Coordinator, task control.Item) {
+			st, _ := snapshotOf(c.Service.Store)
+			execute(t, c.Service, control.Request{Op: "cancel", ID: task.Plan, Version: st.Items[task.Plan].Version})
+		}, hostops.RunMoved},
+		"completed outside engine": {func(t *testing.T, c *Coordinator, task control.Item) { moveTo(t, c, task.ID, "done") }, hostops.RunStopped},
+		"resumed, then moved": {func(t *testing.T, c *Coordinator, task control.Item) {
+			execute(t, c.Service, control.Request{Op: "task-resume", ID: task.ID})
+			execute(t, c.Service, control.Request{Op: "task-move", ID: task.ID, Move: &control.MoveRequest{Confirm: true}})
+		}, hostops.RunMoved},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			c, h, _, _, task := setup(t)
+			pass(t, c)
+			pass(t, c)
+			claim(t, c, task)
+			stopItself(t, c, task, "stop", task.Plan)
+			tt.then(t, c, task)
+			for range 3 {
+				pass(t, c)
+			}
+			if at := triesOf(t, c, task.ID); !slices.Equal(h.outcomes, []hostops.Outcome{tt.outcome}) || len(at) != 1 || !at[0].MoveReleased {
+				t.Fatalf("released %v with %v, attempts %+v; want its window once, %s", h.released, h.outcomes, at, tt.outcome)
+			}
+		})
+	}
+}
+
+// A window whose host is gone from hosts.toml can never be released: a pass
+// reads no other host for it.
+func TestAWindowOnARemovedHostReadsNoOther(t *testing.T) {
+	t.Parallel()
+	c, _, _, _, task := setup(t)
+	pass(t, c)
+	pass(t, c)
+	claim(t, c, task)
+	stopItself(t, c, task, "stop", task.Plan)
+	mutate(t, c.Service.Store, func(tx *control.Tx) error {
+		at := tx.AttemptsFor(task.ID)[0]
+		at.Host = "gone"
+		tx.PutAttempt(at)
+		return nil
+	})
+	c.Client = func(h hosts.Host) remote.Client {
+		t.Errorf("host %s was read", h.Name)
+		return &host{}
+	}
+	pass(t, c)
 }
 
 // Recovery sees no death and no stall in a session that stopped itself: it

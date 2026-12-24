@@ -18,6 +18,8 @@ type QuestionStatus struct {
 	Replies      int    `json:"replies,omitempty"`
 	// Resolution is the update that resolved it.
 	Resolution int `json:"resolution,omitempty"`
+	// Withdrawn is a resolution that answers nothing (Update.Withdrawn).
+	Withdrawn bool `json:"withdrawn,omitempty"`
 }
 
 // overview is what the dashboard's lists need in one read transaction: the
