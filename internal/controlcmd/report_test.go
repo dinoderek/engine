@@ -62,6 +62,7 @@ func goldenReport() control.ProgressReport {
 			event(control.ProgressTaskFailed, 4, 0, control.ProgressEvent{Name: "demo-t8", Title: "Broken", Text: "it died twice"}),
 			event(control.ProgressQuestion, 5, 5.5, control.ProgressEvent{Name: "demo-t7", Question: "Which one?"}),
 			event(control.ProgressQuestion, 6, -1, control.ProgressEvent{Host: "mac", Question: "mac is unreachable."}),
+			event(control.ProgressQuestion, 6.5, 6.75, control.ProgressEvent{Host: "mac", Question: "mac is unreachable.", Unanswered: true}),
 			event(control.ProgressDecision, 7, 0, control.ProgressEvent{Name: "demo-t7", Question: "Ship it?", Text: "Yes"}),
 			event(control.ProgressUnreachable, 8, 8.005, control.ProgressEvent{Host: "mac"}),
 			event(control.ProgressPaused, 14, -1, control.ProgressEvent{Host: "mac"}),

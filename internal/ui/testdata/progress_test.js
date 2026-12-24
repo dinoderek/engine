@@ -28,6 +28,7 @@ const REPORT = (extra) => Object.assign({
     event("task-failed", 4, { ...ABOUT, text: "it broke" }),
     event("question", 5, { ...ABOUT, update: 40, question: "Which?", end: at(5.5) }),
     event("question", 6, { host: "mac", update: 41, question: "Lost.", open: true }),
+    event("question", 6.5, { host: "mac", update: 43, question: "Back.", end: at(6.75), unanswered: true }),
     event("decision", 7, { ...ABOUT, update: 42, question: "Ship?", text: "Yes" }),
     event("host-unreachable", 8, { host: "mac", end: at(9) }),
     event("host-paused", 10, { host: "mac", open: true }),
@@ -78,7 +79,7 @@ const scenarios = {
     assert.equal(t.$("tab-progress").getAttribute("aria-current"), "page");
     for (const want of ["3 tasks finished: 2 on main, 1 waiting in plan branches", "1 plan and 1 one-shot completed", "eng-p1 Merging", "eng-t2 Merges at once finished earlier", "eng-p6 Slow tests: 1 of 2 done, not on main yet",
       "Engine upgraded, 3 changes, server down 2 min", "and 1 more", "Engine upgrade still running at the end", "Server down for 30 min, since before this period", "Started eng-p6 Slow tests", "Failed eng-t5 <b>Tests</b>: it broke",
-      "Asked on eng-t5: Which? Answered after 30 min", "Asked on mac: Lost. Not answered", "Decided for you on eng-t5: Ship? Yes", "mac unreachable for 1 h", "mac paused for 14 h and still",
+      "Asked on eng-t5: Which? Answered after 30 min", "Asked on mac: Lost. Not answered", "Asked on mac: Back. Closed unanswered after 15 min", "Decided for you on eng-t5: Ship? Yes", "mac unreachable for 1 h", "mac paused for 14 h and still",
       "claude at its usage limit on mac for under 1 min", "Session died on mac, out of memory: eng-t5", "Session moved off mac: eng-t5", "later-kind",
       "Also 2 review rounds, 1 gate run, 2 automatic recoveries, 1 merge queue retry.", "nothing ready 16 h, not recorded 2 h", "is not recorded before "]) {
       assert.ok(t.text().includes(want), want + " is not in " + t.text());

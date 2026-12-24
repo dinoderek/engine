@@ -178,6 +178,9 @@ func (p *progressPage) event(e control.ProgressEvent) string {
 		if e.Open {
 			return text + " Not answered"
 		}
+		if e.Unanswered {
+			return text + " Closed unanswered after " + lasted(e.End.Sub(e.At))
+		}
 		return text + " Answered after " + lasted(e.End.Sub(e.At))
 	case control.ProgressDecision:
 		return "Decided for you" + prefixed(" on ", e.Name) + ": " + summaryText(e.Question) + " " + summaryText(e.Text)

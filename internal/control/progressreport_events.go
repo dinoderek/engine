@@ -45,6 +45,9 @@ type ProgressEvent struct {
 	// Question is a question's lead, or the one a decision answers, and Text
 	// the decision, or why a task failed or a session died.
 	Question string `json:"question,omitempty"`
+	// Unanswered is a question the coordinator closed, as it no longer
+	// mattered, and nobody answered.
+	Unanswered bool `json:"unanswered,omitempty"`
 	Text     string `json:"text,omitempty"`
 	// Upgrade is what an upgrade changed, and Down, in seconds, how long the
 	// server was down for it.
@@ -135,6 +138,7 @@ func (p *periodReport) updateEvents() []ProgressEvent {
 				e := p.about(ProgressQuestion, u.At, cmp.Or(u.Task, u.Item))
 				e.Update, e.Question, e.Host = u.ID, PartsOf(u).Lead, u.Host
 				end, _ := resolution(p.tx, u.ID)
+				e.Unanswered = end.Kind == "resolved" && end.Author == coordinatorActor.Name && end.At.Before(p.to)
 				out = append(out, p.lasting(e, end.At))
 			}
 		case "decision":

@@ -29,6 +29,7 @@ EVENTS
   Sat 24 Oct 16:00  Failed demo-t8 Broken: it died twice
   Sat 24 Oct 17:00  Asked on demo-t7: Which one? Answered after 30 min
   Sat 24 Oct 18:00  Asked on mac: mac is unreachable. Not answered
+  Sat 24 Oct 18:30  Asked on mac: mac is unreachable. Closed unanswered after 15 min
   Sat 24 Oct 19:00  Decided for you on demo-t7: Ship it? Yes
   Sat 24 Oct 20:00  mac unreachable for under 1 min
   Sun 25 Oct 01:00  mac paused for 11 h and still

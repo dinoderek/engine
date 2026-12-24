@@ -164,6 +164,32 @@ func TestAFailureSaysWhatEndedIt(t *testing.T) {
 	}
 }
 
+// A question that the coordinator withdrew was not answered, unless that came
+// after the period.
+func TestAWithdrawnQuestionIsUnanswered(t *testing.T) {
+	t.Parallel()
+	s, now := retentionClock(t)
+	repo, plan := repoPlan(t, s)
+	task := newTask(t, s, repo.ID, plan.ID)
+	start := *now
+	edit(t, s.Store, func(tx *Tx) {
+		for i, by := range []Actor{op, coordinatorActor} {
+			q := tx.AppendUpdate(op, Request{ID: task.ID, RequiresReply: true, Recipient: "operator"}, "ask", "Which?", start.Add(time.Duration(2*i)*time.Hour))
+			tx.AppendUpdate(by, Request{ID: task.ID, ReplyTo: q.ID}, "resolved", ResolutionWithdrawn+"\nstopped", start.Add(time.Duration(2*i+1)*time.Hour))
+		}
+	})
+	*now = start.Add(5 * time.Hour)
+	for until, want := range map[time.Duration][]bool{5 * time.Hour: {false, false, true, false}, 150 * time.Minute: {false, false, false, true}} {
+		var got []bool
+		for _, e := range reportFor(t, s, start, start.Add(until)).Events {
+			got = append(got, e.Unanswered, e.Open)
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("until %v: unanswered and open %v, want %v", until, got, want)
+		}
+	}
+}
+
 // A timeline reads only some kinds of update, and several tasks' at once: both
 // give the events that a task's whole thread gives.
 func TestABatchReadGivesATasksWholeTimeline(t *testing.T) {
