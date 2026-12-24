@@ -379,7 +379,8 @@ func TestProgressReadsThePeriodsSessions(t *testing.T) {
 		put(tx, "a900", "mac", "", -90, -60, nil) // over before the period
 		put(tx, "a901", "mac", EndMoved, -30, 10, nil)
 		put(tx, "a902", "devbox", EndRefused, 10, 12, nil)
-		put(tx, "a903", "devbox", EndVanished, 12, 20, func(at *Attempt) { at.OOM = true })
+		put(tx, "a903", "devbox", EndVanished, 12, 20, func(at *Attempt) { at.OOM, at.Window = true, "@1" })
+		put(tx, "a906", "devbox", EndVanished, 21, 23, nil) // never launched
 		put(tx, "a904", "devbox", "", 20, 0, func(at *Attempt) { at.State, at.Ended = "running", time.Time{} })
 		put(tx, "a905", "devbox", "", 25, 0, func(at *Attempt) { at.State, at.Ended = "dispatching", time.Time{} })
 		it := tx.item(task.ID)

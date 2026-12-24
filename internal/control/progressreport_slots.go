@@ -93,11 +93,11 @@ const (
 var parkingKinds = []string{"merge-request", KindIntegrateRequest}
 
 // sessions are the sessions of the period, by the host they ran on, each in
-// the order they started. A dispatch its host refused never was one.
+// the order they started. A dispatch that never launched was none (everRan).
 func (p *periodReport) sessions() map[string][]ProgressSession {
 	out := map[string][]ProgressSession{}
 	attempts := slices.DeleteFunc(slices.Clone(p.attempts), func(at Attempt) bool {
-		return at.Host == "" || at.State == "dispatching" || at.Reason == EndRefused || at.Started.IsZero() || !at.Started.Before(p.to)
+		return at.Host == "" || !everRan(at) || at.Started.IsZero() || !at.Started.Before(p.to)
 	})
 	p.readTimelines(attempts)
 	for _, at := range attempts {
@@ -124,6 +124,12 @@ func (p *periodReport) sessions() map[string][]ProgressSession {
 		})
 	}
 	return out
+}
+
+// everRan reports whether at had a session: its host neither refused it nor
+// confirmed that it never opened a window.
+func everRan(at Attempt) bool {
+	return at.State != "dispatching" && at.Reason != EndRefused && (at.Reason != EndVanished || at.Window != "")
 }
 
 // mergeWaits are the spans, up to to, in which a task's request to merge

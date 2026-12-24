@@ -47,8 +47,8 @@ type ProgressEvent struct {
 	Question string `json:"question,omitempty"`
 	// Unanswered is a question the coordinator closed, as it no longer
 	// mattered, and nobody answered.
-	Unanswered bool `json:"unanswered,omitempty"`
-	Text     string `json:"text,omitempty"`
+	Unanswered bool   `json:"unanswered,omitempty"`
+	Text       string `json:"text,omitempty"`
 	// Upgrade is what an upgrade changed, and Down, in seconds, how long the
 	// server was down for it.
 	Upgrade *UpgradeRun `json:"upgrade,omitempty"`
@@ -164,7 +164,7 @@ func (p *periodReport) sessionEvents() []ProgressEvent {
 		case at.Reason == EndVanished, at.Reason == EndEarlyDeath, at.Reason == EndFailed && p.item(at.Item).Kind == "plan":
 			kind = ProgressDied
 		}
-		if kind == "" || !p.in(at.Ended) {
+		if kind == "" || !everRan(at) || !p.in(at.Ended) {
 			continue
 		}
 		e := p.about(kind, at.Ended, at.Item)
