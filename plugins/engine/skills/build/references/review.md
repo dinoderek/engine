@@ -1,7 +1,6 @@
 # Review
 
-A builder spawned you to review its task. You did not write the diff. Read
-it cold.
+Review independently. Check every delegated decision’s class and reservation against the server updates.
 
 ## Inputs
 

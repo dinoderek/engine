@@ -11,6 +11,7 @@ import (
 // WorkSummary is the operator's cross-repository snapshot. A plan appears
 // once, grouped by actual sessions rather than coordination intent.
 type WorkSummary struct {
+	Unseen    int           `json:"unseen_decisions,omitempty"`
 	Attention []Attention   `json:"attention"`
 	Running   []SummaryPlan `json:"running"`
 	Pending   []SummaryPlan `json:"pending"`
@@ -68,6 +69,7 @@ func (s Service) workSummary(tx *Tx, a Actor) (Response, error) {
 	out := WorkSummary{Attention: []Attention{}, Running: []SummaryPlan{}, Pending: []SummaryPlan{}}
 	f := summaryFacts{placementWait: s.PlacementWait, sessions: map[string]SessionRow{}, attempts: map[string]Attempt{},
 		queue: map[string]QueueEntry{}, asked: map[string]int{}, notices: map[string]int{}}
+	out.Unseen = tx.unseenDecisions()
 	out.readInbox(tx, f)
 	for _, incident := range tx.OpenIncidents() {
 		out.Attention = append(out.Attention, Attention{Target: cmp.Or(summaryName(tx, incident.Target), incident.Host),

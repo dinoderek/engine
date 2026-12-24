@@ -13,7 +13,7 @@ import (
 )
 
 // readOps is every control operation the dashboard may forward. All are reads.
-var readOps = []string{"list", "plan-view", "attempts", "get", "updates", "session-view", "balance-show", "inbox", "overview", "plan-detail", "reviews", "timeline", "review-metrics", "gate-report", "gate-adoption"}
+var readOps = []string{"decisions", "list", "plan-view", "attempts", "get", "updates", "session-view", "balance-show", "inbox", "overview", "plan-detail", "reviews", "timeline", "review-metrics", "gate-report", "gate-adoption"}
 
 // Caller is the control client boundary; control.Client satisfies it.
 type Caller interface {
@@ -280,7 +280,7 @@ var errNoStatuses = errors.New("the control server sends no question statuses")
 // update. A server with question statuses sends them, an empty list when the
 // item has no question, with every page; one without them sends none.
 func settlesQuestions(u control.Update) bool {
-	return u.RequiresReply || u.ReplyTo > 0 && slices.Contains([]string{"reply", "acknowledged", "resolved", control.KindPaneAnswer}, u.Kind)
+	return u.RequiresReply || u.ReplyTo > 0 && slices.Contains([]string{"reply", "acknowledged", "decision", "resolved", control.KindPaneAnswer}, u.Kind)
 }
 
 // threadFromStart reads every update of the item and settles its questions

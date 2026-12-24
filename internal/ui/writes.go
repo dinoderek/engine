@@ -21,7 +21,7 @@ const writeLimit = 64 << 10
 
 // writeOps is every control operation a dashboard write may forward. The
 // reads in readOps are separate: a write never widens them.
-var writeOps = []string{"balance-change", "priority", "resolve", "reply", "ack", "ack-all", "say", "approve", "run", "stop", "task-stop", "task-resume", "task-move", "state", "complete-external"}
+var writeOps = []string{"overturn", "balance-change", "priority", "resolve", "reply", "ack", "ack-all", "say", "approve", "run", "stop", "task-stop", "task-resume", "task-move", "state", "complete-external"}
 
 // questionRead is the one read a write makes: the updates from a question
 // on, to turn a resolve's choice index into the choice's text. Unlike the
@@ -114,6 +114,7 @@ var writeRoutes = []writeRoute{
 			r.Body = strings.Join(nonEmpty(choice, b.Note), "\n")
 			return r
 		}},
+	{"/api/updates/{n}/overturn", "n", "update", updateNumber, messaging(), reaction("overturn")},
 	{"/api/updates/{n}/reply", "n", "update", updateNumber, messaging(), reaction("reply")},
 	{"/api/updates/{n}/ack", "n", "update", updateNumber, keyOnly(), reaction("ack")},
 	// Every unacknowledged message numbered up to n, the newest the page

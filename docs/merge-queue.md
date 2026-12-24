@@ -20,7 +20,7 @@ The merge is pinned to the head. If GitHub refuses it as not up to date, that is
 
 ## The operator's approval
 
-An approval covers one PR, a task's or a plan's final one, at one full head, to merge while behind its base. It bypasses only step 7 and never permits `gh pr merge`. It is a `merge-approved` update on the task, with no other record, so every pass reads it afresh (`StandingApproval`, `internal/control/merge_approval.go`).
+Delegated decisions can grant the same approval (`unattended.md`). Overturning revokes it. An approval covers one PR, a task's or a plan's final one, at one full head, to merge while behind its base. It bypasses only step 7 and never permits `gh pr merge`. It is a `merge-approved` update on the task, with no other record, so every pass reads it afresh (`StandingApproval`, `internal/control/merge_approval.go`).
 
 The operator gives it in either way, before or after the request:
 

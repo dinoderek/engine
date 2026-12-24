@@ -60,7 +60,7 @@ func (s Service) now() time.Time {
 }
 
 // readOps change no record: each runs on a view, beside the others.
-var readOps = []string{"conversion-preview", "get", "list", "plan-view", "updates", "inbox", "attempts", "merge-queue", "session-view", "host-status", "balance-show", "recovery-status", "overview", "summary", "plan-detail", "reviews", "timeline", "timeline-floor", "review-metrics", "review-export", "timeline-export", "archive-list", "archive-get", "gate-runs", "gate-report", "gate-adoption"}
+var readOps = []string{"unattended-show", "decisions", "conversion-preview", "get", "list", "plan-view", "updates", "inbox", "attempts", "merge-queue", "session-view", "host-status", "balance-show", "recovery-status", "overview", "summary", "plan-detail", "reviews", "timeline", "timeline-floor", "review-metrics", "review-export", "timeline-export", "archive-list", "archive-get", "gate-runs", "gate-report", "gate-adoption"}
 
 // unknownOperation opens the refusal of an operation this server lacks, by
 // which a newer client tells an older server.
@@ -90,14 +90,26 @@ func (s Service) Execute(a Actor, r Request) (Response, error) {
 	if !write {
 		run = s.Store.Read
 	}
+	var refused error
 	err := run(context.Background(), func(tx *Tx) error {
+		// A late answer may fail after the timer won. Commit the decisions
+		// but discard all side effects of the refused command.
+		settled := deadlineSensitive(r.Op) && s.settleDue(tx)
+		if settled {
+			tx.exec("SAVEPOINT command")
+		}
 		var err error
 		out, err = s.executeIn(tx, a, r, checked)
 		if err == nil {
 			nameResponse(tx, &out)
+		} else if settled {
+			tx.exec("ROLLBACK TO command")
+			refused = err
+			return nil
 		}
 		return err
 	})
+	err = cmp.Or(err, refused)
 	if sup, ok := errors.AsType[*supersession](err); ok {
 		return Response{}, s.supersede(sup)
 	}
@@ -222,6 +234,10 @@ func (s Service) apply(tx *Tx, a Actor, r Request) (Response, error) {
 		return s.incident(tx, r)
 	}
 	switch r.Op {
+	case "unattended", "unattended-show":
+		return s.unattended(tx, a, r)
+	case "decide", "decisions", "overturn", "decisions-seen":
+		return s.decisionCommand(tx, a, r)
 	case "conversion-preview":
 		return s.preview(tx, a, r.ID)
 	case "delivery":

@@ -250,7 +250,7 @@ func updateEvent(task string, u Update, questions map[int]bool) (TimelineEvent, 
 		return e, true
 	case u.RequiresReply:
 		return updateAt(task, u, EventQuestion), true
-	case questions[u.ReplyTo] && (u.Kind == "resolved" || u.Kind == KindPaneAnswer):
+	case questions[u.ReplyTo] && (u.Kind == "decision" || u.Kind == "resolved" || u.Kind == KindPaneAnswer):
 		return updateAt(task, u, EventAnswer), true
 	case questions[u.ReplyTo] && u.Kind == "reply":
 		return updateAt(task, u, EventReply), true
@@ -273,7 +273,7 @@ func updateAt(task string, u Update, kind string) TimelineEvent {
 // queue, or a question's once resolved.
 func endsWait(req, reply Update) bool {
 	if req.RequiresReply {
-		return reply.Kind == "resolved" || reply.Kind == KindPaneAnswer
+		return reply.Kind == "decision" || reply.Kind == "resolved" || reply.Kind == KindPaneAnswer
 	}
 	return slices.Contains(queueEnds[req.Kind], reply.Kind)
 }

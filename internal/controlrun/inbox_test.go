@@ -65,6 +65,9 @@ func TestPendingMessageCountsResolutionsOnlyForTheTasksPlan(t *testing.T) {
 		u    control.Update
 		want int
 	}{
+		{"decision", task, control.Update{ID: 2, Item: "p2", Kind: "decision", Author: "recommendation"}, 2},
+		{"sibling correction", task, control.Update{ID: 2, Item: "p2", Kind: "overturned", Author: "operator", Task: "t4"}, 2},
+		{"overturn", task, control.Update{ID: 2, Item: "t3", Kind: "overturned", Author: "operator"}, 2},
 		{"own say", task, control.Update{ID: 2, Item: "t3", Kind: "say", Author: "operator"}, 2},
 		{"plan question", task, control.Update{ID: 2, Item: "p2", Kind: "ask", Author: "a2", Recipient: "operator"}, 0},
 		{"plan resolution", task, control.Update{ID: 2, Item: "p2", Kind: "resolved", Author: "operator"}, 2},

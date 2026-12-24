@@ -63,7 +63,7 @@ type Thread struct {
 }
 
 // messageKinds includes ruling, a plan update kind stored records may hold.
-var messageKinds = []string{"say", "ask", "reply", "acknowledged", "resolved", "ruling", control.KindPaneAnswer, control.KindPaneMessage, control.KindPaneRefused, control.KindMergeApproved}
+var messageKinds = []string{"say", "ask", "reply", "acknowledged", "resolved", "decision", "overturned", "ruling", control.KindPaneAnswer, control.KindPaneMessage, control.KindPaneRefused, control.KindMergeApproved}
 
 // itemDetail shows a plan's status, as the plan list does, and a task's
 // state, or its status while its dispatch is refused. at is a task's current
@@ -148,7 +148,7 @@ func settle(q *Question, m Message) {
 		q.Replies++
 	case "acknowledged":
 		q.Acknowledged = true
-	case "resolved", control.KindPaneAnswer:
+	case "decision", "resolved", control.KindPaneAnswer:
 		if q.Resolution == 0 {
 			q.State, q.Resolution = "resolved", m.ID
 		}

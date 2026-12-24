@@ -106,6 +106,7 @@ func TestEveryWriteBecomesOneControlRequest(t *testing.T) {
 		{"/api/updates/40/resolve", `{"key":"k","choice":1,"note":"soon"}`, control.Request{Op: "resolve", ReplyTo: 40, Body: "drop\nsoon", Key: "k"}, 1},
 		{"/api/updates/40/resolve", `{"key":"k","choice":0}`, control.Request{Op: "resolve", ReplyTo: 40, Body: "keep", Key: "k"}, 1},
 		{"/api/updates/40/resolve", `{"key":"k","note":"just so"}`, control.Request{Op: "resolve", ReplyTo: 40, Body: "just so", Key: "k"}, 0},
+		{"/api/updates/40/overturn", `{"key":"k","body":"change"}`, control.Request{Op: "overturn", ReplyTo: 40, Body: "change", Key: "k"}, 0},
 		{"/api/updates/40/reply", `{"key":"k","body":"why?"}`, control.Request{Op: "reply", ReplyTo: 40, Body: "why?", Key: "k"}, 0},
 		{"/api/updates/40/ack", `{"key":"k"}`, control.Request{Op: "ack", ReplyTo: 40, Key: "k"}, 0},
 		{"/api/updates/40/ack-all", `{"key":"k"}`, control.Request{Op: "ack-all", Before: 41, Key: "k"}, 0},

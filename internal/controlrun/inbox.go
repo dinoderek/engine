@@ -104,11 +104,11 @@ func editedSince(u control.Update, at control.Attempt) bool {
 	return u.Kind == "edited" && u.At.After(at.Started)
 }
 
-var itemWakeKinds = []string{"say", "reply", "resolved", control.KindPaneAnswer, control.KindPaneRefused, control.KindMergeApproved, control.MergeMerged, control.MergeRefused,
+var itemWakeKinds = []string{"say", "decision", "overturned", "reply", "resolved", control.KindPaneAnswer, control.KindPaneRefused, control.KindMergeApproved, control.MergeMerged, control.MergeRefused,
 	control.MergeTurn, control.MergeWithdrawn, control.LockRetired,
 	control.KindIntegrated, control.KindIntegrateTurn, control.KindIntegrateRefused, control.KindIntegrateWithdrawn,
 	control.KindFinalTurn, control.KindFinalReleased}
-var planWakeKinds = []string{"say", "resolved", control.KindPaneAnswer}
+var planWakeKinds = []string{"say", "decision", "overturned", "resolved", control.KindPaneAnswer}
 
 func planWake(item control.Item, u control.Update) bool {
 	return item.Kind == "task" && u.Item == item.Plan &&

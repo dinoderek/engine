@@ -17,6 +17,7 @@ A write is a `POST` of one JSON object, at most 64 KiB, with only the fields its
 | Route | Fields besides `key` | Control operation |
 | --- | --- | --- |
 | `/api/updates/{n}/resolve` | `choice?`, `note?` | `resolve` |
+| `/api/updates/{n}/overturn` | `body` | `overturn` (`unattended.md`) |
 | `/api/updates/{n}/reply` | `body` | `reply` |
 | `/api/updates/{n}/ack` | none | `ack` |
 | `/api/updates/{n}/ack-all` | none | `ack-all` before `n + 1` |

@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"context"
 	"embed"
 	"encoding/json"
 	"io/fs"
@@ -18,22 +19,23 @@ var static embed.FS
 
 // assets are the embedded files the page loads, by route.
 var assets = map[string]struct{ file, kind string }{
-	"/":            {"static/index.html", "text/html; charset=utf-8"},
-	"/app.css":     {"static/app.css", "text/css; charset=utf-8"},
-	"/app.js":      {"static/app.js", "text/javascript; charset=utf-8"},
-	"/dom.js":      {"static/dom.js", "text/javascript; charset=utf-8"},
-	"/delivery.js": {"static/delivery.js", "text/javascript; charset=utf-8"},
-	"/panel.js":    {"static/panel.js", "text/javascript; charset=utf-8"},
-	"/history.js":  {"static/history.js", "text/javascript; charset=utf-8"},
-	"/metrics.js":  {"static/metrics.js", "text/javascript; charset=utf-8"},
-	"/gates.js":    {"static/gates.js", "text/javascript; charset=utf-8"},
-	"/balance.js":  {"static/balance.js", "text/javascript; charset=utf-8"},
-	"/sessions.js": {"static/sessions.js", "text/javascript; charset=utf-8"},
-	"/writes.js":   {"static/writes.js", "text/javascript; charset=utf-8"},
-	"/control.js":  {"static/control.js", "text/javascript; charset=utf-8"},
-	"/inbox.js":    {"static/inbox.js", "text/javascript; charset=utf-8"},
-	"/filters.js":  {"static/filters.js", "text/javascript; charset=utf-8"},
-	"/theme.js":    {"static/theme.js", "text/javascript; charset=utf-8"},
+	"/":             {"static/index.html", "text/html; charset=utf-8"},
+	"/app.css":      {"static/app.css", "text/css; charset=utf-8"},
+	"/app.js":       {"static/app.js", "text/javascript; charset=utf-8"},
+	"/dom.js":       {"static/dom.js", "text/javascript; charset=utf-8"},
+	"/delivery.js":  {"static/delivery.js", "text/javascript; charset=utf-8"},
+	"/panel.js":     {"static/panel.js", "text/javascript; charset=utf-8"},
+	"/history.js":   {"static/history.js", "text/javascript; charset=utf-8"},
+	"/metrics.js":   {"static/metrics.js", "text/javascript; charset=utf-8"},
+	"/gates.js":     {"static/gates.js", "text/javascript; charset=utf-8"},
+	"/balance.js":   {"static/balance.js", "text/javascript; charset=utf-8"},
+	"/sessions.js":  {"static/sessions.js", "text/javascript; charset=utf-8"},
+	"/writes.js":    {"static/writes.js", "text/javascript; charset=utf-8"},
+	"/control.js":   {"static/control.js", "text/javascript; charset=utf-8"},
+	"/decisions.js": {"static/decisions.js", "text/javascript; charset=utf-8"},
+	"/inbox.js":     {"static/inbox.js", "text/javascript; charset=utf-8"},
+	"/filters.js":   {"static/filters.js", "text/javascript; charset=utf-8"},
+	"/theme.js":     {"static/theme.js", "text/javascript; charset=utf-8"},
 
 	"/manifest.webmanifest": {"static/manifest.webmanifest", "application/manifest+json"},
 	"/icon-192.png":         {"static/icon-192.png", "image/png"},
@@ -83,6 +85,13 @@ func handler(up *upstream, names []string) http.Handler {
 	})
 	mux.HandleFunc("GET /api/sessions", func(w http.ResponseWriter, r *http.Request) {
 		env, status := up.sessions(r.Context())
+		reply(w, status, env)
+	})
+	mux.HandleFunc("GET /api/decisions", func(w http.ResponseWriter, r *http.Request) {
+		env, status := up.view(r.Context(), "decisions", func(ctx context.Context) (any, error) {
+			out, err := up.call(ctx, control.Request{Op: "decisions"})
+			return out.Decisions, err
+		})
 		reply(w, status, env)
 	})
 	mux.HandleFunc("GET /api/inbox", func(w http.ResponseWriter, r *http.Request) {

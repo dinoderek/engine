@@ -145,6 +145,12 @@ type Client struct {
 
 // Call retries an uncertain delivery once using the same idempotency key.
 func (c Client) Call(ctx context.Context, r Request) (Response, error) {
+	if r.Op == "decisions" {
+		return c.decisionPages(ctx, r)
+	}
+	return c.callPage(ctx, r)
+}
+func (c Client) callPage(ctx context.Context, r Request) (Response, error) {
 	if _, err := Endpoint(c.URL); err != nil {
 		return Response{}, err
 	}

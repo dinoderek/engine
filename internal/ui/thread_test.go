@@ -283,3 +283,11 @@ func TestAPaneAnswerShowsAndSettlesItsQuestion(t *testing.T) {
 		t.Fatalf("questions = %+v, want %+v", th.Questions, want)
 	}
 }
+
+func TestDecisionSettlesThread(t *testing.T) {
+	t.Parallel()
+	th := threadWindow("t7", []control.Update{ask(1, "t7"), replyTo(2, "t7", "decision", 1), replyTo(3, "t7", "overturned", 2)}, 0, 0)
+	if th.Questions[0].Resolution != 2 || len(th.Messages) != 3 {
+		t.Fatal(th)
+	}
+}

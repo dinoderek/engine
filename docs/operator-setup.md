@@ -21,8 +21,7 @@ storing it in plaintext in `~/.config/gh/hosts.yml`.
 
 For Telegram alerts and pairing, load `telegram.md`.
 
-1. **Hard stops and notices** reach the operator inbox (`engine inbox
-   --operator`, or the dashboard: `dashboard.md`).
+1. Read `engine inbox --operator` or `dashboard.md`. For delegated decisions load `unattended.md`.
 2. **Pull requests and CI:** GitHub Mobile, signed in as you, watching each
    target repo (Custom → Pull requests).
 

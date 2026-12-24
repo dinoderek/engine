@@ -8,7 +8,7 @@ their rules.
 ## Principles
 
 - **Hands-off when dispatched, stops by rule.** An executor decides open
-  questions itself and stops only for a hard-stop class.
+  questions itself. Hard stops may receive delegated decisions (`unattended.md`).
 - **Enforce in code, not prompts.** Engine executors never merge; the
   coordinator merges the reviewed and gated commit once its checks are green.
   The merge guard blocks merges in an engine session and unpinned, auto or

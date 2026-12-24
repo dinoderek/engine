@@ -8,7 +8,7 @@ The session supplies the server endpoint, credential file and attempt ID
 
 - Read `engine plan show <id>`, `engine task show <id>`, `engine task list <plan>` and `engine updates <id> [--after <sequence>]`. Keep a cursor. Follow task to plan and repo.
 - `engine task state <id> --version <n> --state <state> [--pr <url>]` or `engine plan state` changes state.
-- `engine tell <id> <text>` wakes waiters. Add `--operator` to notify. `engine ask <id> <lead> --why <text>` holds your task in `needs-human`.
+- `engine tell <id> <text>` wakes waiters. Add `--operator` to notify. `engine ask <id> <lead> --why <text>` may hold your task.
 - On an `edited` update, reread the card and follow it.
 
 ## Planner
@@ -24,7 +24,7 @@ Follow `cards.md`, "Breakdown". On a resumed attempt, reuse the cards
   --version <n> --depends <id>,<id> --body-file <path>`, which changes only
   the fields it names.
   An operator changing a pin supplies `--harness` and `--pin-reason`.
-- **Ask** a blocking question with `engine ask <plan> <lead> --why <text>` and wait.
+- **Ask** on the plan following `hard-stops.md`, including reservations and immediate decisions.
 - **Finish.** When `engine lint <plan>` passes, run `engine plan state
   <plan> --version <n> --state planned`. Then end the session: inside tmux
   (`$TMUX_PANE`), close your window with `cd "$HOME" && tmux
@@ -40,7 +40,7 @@ Follow `build` hands-off with these changes.
 - **Step 1.** Use the server's worktree.
 - **Step 2.** Read the parent plan, task and plan updates, and both
   `## Overrides` sections. A dependency not `done` is a **Drift** hard stop.
-- **Updates are the inbox.** Read them before changing code, the PR or the merge request, and when resuming.
+- **Updates are the inbox.** Read before each step and on resume. Apply `overturned` corrections.
 - **Step 7.** Refresh before the slow lanes, never once they passed.
 - **Step 8.** Omit issue-closing directives. Put `low` notes (`build`,
   "Decisions") and the digest in the template's rulings section if it has one.
@@ -81,7 +81,7 @@ Follow `build` hands-off with these changes.
        GitHub does not itself require an up-to-date branch, and either the
        last gate took over 45 minutes or this is the PR's second turn:
        `engine ask <task> "<lead>" --why <text> --choice "Refresh first"
-       --merge-head <full-sha>`, then end your turn. Once approved,
+       --class gates --recommend 0 --undo "Repeat refresh" --merge-head <full-sha>`. Follow an immediate decision, otherwise wait. Once approved,
        request nothing.
      - `pane-refused`: pane picks approve no merge. Say where to answer.
      - `merge-refused`: the entry has ended. Act on its reason (a red check, a
@@ -123,11 +123,10 @@ Follow `build` hands-off with these changes.
 
 The classes and "Ask once" are `build`'s (`hard-stops.md`). Here:
 
-- **Look in the server first:** `engine updates` on the task and its plan. A `resolved` update deciding the same root cause covers
+- **Look in the server first:** `engine updates` on the task and its plan. The latest `decision`, `overturned` or `resolved` update for the same cause covers
   you: cite its sequence in the PR body and carry on. An open plan question
   holds only new dispatches and its asker, not you; if it is your root cause, `engine ask <task>`, citing its sequence in the question and PR body.
-- **Ask on your own task by default:** `engine ask <task> <lead> --why <text>`, then end
-  your turn.
+- **Ask on your own task by default:** `engine ask <task> <lead> --why <text>`, following `hard-stops.md`.
 - **A plan question needs a proved-red default branch:** where
   `foreign-failures.md` still has you ask, ask it once with
   `engine ask <plan> <question>`. It holds your task and the plan's new
@@ -137,4 +136,4 @@ The classes and "Ask once" are `build`'s (`hard-stops.md`). Here:
 - **Never say the operator agreed without citing the update that holds it.**
   The hook records a pick typed in the pane; do not re-post it. Other
   text is chat: load `hard-stops.md`, "Chat in the pane".
-- Only the operator ends the stop; resolving its last open question restores your task's state and wakes you.
+- A returned `decision` continues immediately. Otherwise follow `hard-stops.md` before waiting.

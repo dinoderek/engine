@@ -58,7 +58,7 @@ const SummaryRunes = 240
 // humanKinds are the updates a person reads as a message; acknowledgements,
 // lifecycle records and the coordinator's automatic notices are left out of
 // the session preview.
-var humanKinds = []string{"say", "ask", "reply", "resolved", KindPaneAnswer, KindPaneMessage}
+var humanKinds = []string{"say", "ask", "decision", "overturned", "reply", "resolved", KindPaneAnswer, KindPaneMessage}
 
 // sessionView projects every current, unended attempt, and every vanished
 // or early-death one awaiting its dispatch, from one snapshot. Host observations come only

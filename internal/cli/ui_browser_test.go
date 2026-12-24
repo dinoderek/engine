@@ -67,6 +67,7 @@ func TestDashboardInBrowser(t *testing.T) {
 	installable(t, b)
 	controlOnAPhone(t, b, s, w, shots)
 	moveARefusedDispatch(t, b, s, w, shots)
+	decisionsOnPhone(t, b, s, w)
 }
 
 // text is the trimmed text of the first element matching selector.

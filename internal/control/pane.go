@@ -80,6 +80,11 @@ func (s Service) paneInput(tx *Tx, a Actor, r Request) (Response, error) {
 	question, choice := Update{}, ""
 	if !isHarnessCommand(r.Body) {
 		question, choice = paneQuestion(tx, a, item, r.Body, vouch.At)
+		if choice != "" {
+			if err := alreadyResolved(tx, question.ID); err != nil {
+				return Response{}, err
+			}
+		}
 		s.operatorSpoke(tx, at, vouch.At)
 	}
 	// This text arrives on the session's credential, which can forge it, so
@@ -168,6 +173,27 @@ func typedAfter(question Update, at time.Time) bool {
 	return at.IsZero() || !question.At.After(at.Add(clockSkew))
 }
 
+// Keep a question that expired under an incoming pick in its original
+// position. A late pick must lose to its decision, never shift to another
+// question. Chat still belongs to the first open question.
+func (tx *Tx) paneCandidate(q Update, text string, typed time.Time) bool {
+	by := tx.Resolution(q.ID)
+	if by == 0 {
+		return true
+	}
+	if _, ok := picked(q, text); !ok && !ambiguous(text) {
+		return false
+	}
+	if tx.expired[q.ID] {
+		return true
+	}
+	if typed.IsZero() {
+		return false
+	}
+	answer := tx.update(by)
+	return answer.Kind == "decision" && answer.At.After(typed)
+}
+
 // paneQuestion is the open question a pane input submitted at at is about,
 // and the choice text picks of it, empty for chat. The questions are those
 // that hold item and were asked before at, the session's own first, then the
@@ -178,7 +204,7 @@ func typedAfter(question Update, at time.Time) bool {
 func paneQuestion(tx *Tx, a Actor, item, text string, at time.Time) (Update, string) {
 	var own, others []Update
 	for u := range tx.QuestionsAbout(item) {
-		if u.Task != "" && u.Task != item || tx.Resolution(u.ID) > 0 || !typedAfter(u, at) {
+		if u.Task != "" && u.Task != item || !typedAfter(u, at) || !tx.paneCandidate(u, text, at) {
 			continue // a task's question on its plan holds that task, not the plan's planner
 		}
 		if u.Author == a.Name {
