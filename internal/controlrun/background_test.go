@@ -92,3 +92,26 @@ func TestAWaitAfterABackgroundSpellStartsItsOwnClock(t *testing.T) {
 		t.Fatalf("busy in a turn: idle %v, waiting %v; want both cleared", at.IdleSince, at.WaitingSince)
 	}
 }
+
+// The session last spoke at its transcript's last activity once a turn ended,
+// however short the turn; a host that does not know it dates the idle spell.
+func TestAnIdleSessionRecordsWhenItLastSpoke(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 11, 9, 9, 0, 0, 0, time.UTC)
+	idle := func(last time.Time) reconcile.Session {
+		return reconcile.Session{Live: true, Waiting: true, LastActivity: last}
+	}
+	at := kept(control.Attempt{}, reconcile.Session{Live: true, Working: true, LastActivity: now}, now, true)
+	if !at.SessionSpoke.IsZero() {
+		t.Fatalf("a session in a turn spoke at %v", at.SessionSpoke)
+	}
+	first, second := now.Add(time.Minute), now.Add(90*time.Second)
+	for _, tc := range []struct{ last, want time.Time }{{first, first}, {second, second}, {first, second}, {time.Time{}, second}} {
+		if at = kept(at, idle(tc.last), now.Add(2*time.Minute), true); !at.SessionSpoke.Equal(tc.want) {
+			t.Errorf("last active %v: spoke %v, want %v", tc.last, at.SessionSpoke, tc.want)
+		}
+	}
+	if at = kept(control.Attempt{}, idle(time.Time{}), now, true); !at.SessionSpoke.Equal(now) {
+		t.Errorf("activity unknown: spoke %v, want the start of the idle spell", at.SessionSpoke)
+	}
+}

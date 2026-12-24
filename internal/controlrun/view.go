@@ -388,8 +388,22 @@ func keyRejected(previous bool, observed string) bool {
 	return observed == session.KeyAuthRejected || previous && observed != session.KeyAuthAccepted
 }
 
+// spoke is when the idle session last spoke in its pane: its last activity,
+// which catches a turn too short for a pass to see, or, on a host that does
+// not know it, now for an idle spell just begun. It never goes back.
+func spoke(at control.Attempt, sess reconcile.Session, now time.Time) time.Time {
+	last := sess.LastActivity.UTC()
+	if sess.LastActivity.IsZero() && at.IdleSince.IsZero() {
+		last = now
+	}
+	if last.After(at.SessionSpoke) {
+		return last
+	}
+	return at.SessionSpoke
+}
+
 // kept is at with one pass's observation of its session applied: the starts
-// of a wait and of an idle spell, a limit reset, and when it was seen live. A window
+// of a wait and of an idle spell, when it last spoke, a limit reset, and when it was seen live. A window
 // is recorded as seen live only while coordination runs, so a pass that
 // overlaps a stop never dates the sighting after it.
 func kept(at control.Attempt, sess reconcile.Session, now time.Time, coordinating bool) control.Attempt {
@@ -397,6 +411,9 @@ func kept(at control.Attempt, sess reconcile.Session, now time.Time, coordinatin
 		at.APIKeyRejected = keyRejected(at.APIKeyRejected, sess.KeyAuth)
 	}
 	at.WaitingSince = since(at.WaitingSince, (sess.Waiting && sess.Idle() || sess.AtDialog()) && sess.ResetsAt == 0, now)
+	if sess.Idle() {
+		at.SessionSpoke = spoke(at, sess, now)
+	}
 	at.IdleSince = since(at.IdleSince, sess.Idle() && sess.ResetsAt == 0, now)
 	at.LimitedSince = since(at.LimitedSince, sess.Live && sess.Limited, now)
 	if sess.ResetsAt > 0 {

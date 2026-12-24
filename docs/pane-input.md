@@ -1,12 +1,12 @@
 # Pane input
 
-> **Owns:** how the operator's answers typed into a session's pane reach the server: the typed-text log, the prompt hook, its run files and how a fake shows. **Not here:** the `pane-input` op and what it resolves (`operator-inbox.md`), the adapter contract (`harnesses.md`), the host ops (`coordinator.md`).
+> **Owns:** how what the operator types into a session's pane reaches the server: the typed-text log, the prompt hook, its run files and how a fake shows. **Not here:** the `pane-input` op and what it resolves (`operator-inbox.md`), the adapter contract (`harnesses.md`), the host ops (`coordinator.md`).
 
 ## Why
 
-A question holds its task in `needs-human`. An answer typed into the
-session's pane reaches only the session, so the task would stay held and
-its merge blocked. The prompt hook, `engine hook prompt --harness <name>`
+A question holds its task in `needs-human`. What the operator types into the
+session's pane reaches only the session, so a pick would leave the task
+held, and the session could not prove what they said. The prompt hook, `engine hook prompt --harness <name>`
 on every submitted prompt, closes that gap with no command for the
 operator.
 
@@ -52,8 +52,15 @@ A server run's spawn writes an Ed25519 seed to the owner-only `pane-key`
 and returns its public half, which the coordinator stores on the attempt.
 The hook signs the attempt, request key, time, transcript claim and text
 with it. A post unsigned, failing the attempt's key, or missing from the
-transcript is still recorded and resolves, but the server raises one
-coordinator note. A session that runs the hook or reads its run directory
-can avoid the note, so no pane text, however well vouched, approves a merge
-(`operator-inbox.md`). `collect`
-never lists `pane-key`.
+transcript is still recorded, and still picks a choice, but the server
+raises one coordinator note and lets no `engine answered` quote it. A
+session that runs the hook or reads its run directory can avoid the note, so
+no pane text, however well vouched, approves a merge (`operator-inbox.md`).
+`collect` never lists `pane-key`.
+
+## When each side last spoke
+
+The attempt keeps `operator_spoke`, when the operator last typed in the pane,
+harness commands aside, and `session_spoke`, the idle session's last activity
+(`session-signals.md`), both by the host's clock. With no
+transcript, that activity is the pane log's, which a redraw advances.

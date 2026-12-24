@@ -10,9 +10,9 @@ import (
 )
 
 // The update kinds of the operator's pane input, which a session's prompt
-// hook posts with the pane-input op: an answer resolves the open question
-// that holds the session's item; a message, sent while none did, resolves
-// nothing.
+// hook posts with the pane-input op: an answer picks a choice of an open
+// question that holds the session's item, and resolves it; a message is
+// chat, or was sent while no question was open, and resolves nothing.
 const (
 	KindPaneAnswer  = "pane-answer"
 	KindPaneMessage = "pane-message"
@@ -26,6 +26,16 @@ type PaneInput struct {
 	Transcript bool   `json:"transcript,omitempty"`
 	// At is when the session submitted the text, by its host's clock.
 	At time.Time `json:"at,omitzero"`
+}
+
+// PaneText is what a pane answer or message records of its post: when the
+// operator typed it, by the host's clock, and whether the prompt hook vouched
+// for it (paneDoubts found none). Typed is an answer's text as typed, when it
+// is not the choice's own.
+type PaneText struct {
+	At      time.Time `json:"at,omitzero"`
+	Vouched bool      `json:"vouched,omitempty"`
+	Typed   string    `json:"typed,omitempty"`
 }
 
 // PaneMessage is what the prompt hook signs for the operator's text in the
@@ -42,10 +52,12 @@ func (s Service) Started(id, window, paneKey, branch string) error {
 }
 
 // paneInput records the text the operator typed into the pane of the
-// calling session, verbatim, for the session's own item. It resolves the
-// open question it answers (paneQuestion), if any, restoring the held tasks
-// as a resolution does; one that offers a merge approval stays open, and the
-// session is told where the operator can answer it. A post the hook did not vouch for (an absent or invalid
+// calling session for the session's own item. A pick (picked) resolves its
+// question, restoring the held tasks as a resolution does, and records the
+// choice; any other text is chat, recorded verbatim, as a reply to the open
+// question when that is on the same item, and leaves it open. A pick of a question that offers a merge
+// approval leaves it open too, and the session is told where the operator can
+// answer it. A post the hook did not vouch for (an absent or invalid
 // signature, or text missing from the transcript) is still recorded, and
 // resolves alike, but raises one coordinator note to the operator.
 func (s Service) paneInput(tx *Tx, a Actor, r Request) (Response, error) {
@@ -64,79 +76,130 @@ func (s Service) paneInput(tx *Tx, a Actor, r Request) (Response, error) {
 	if r.Pane != nil {
 		vouch = *r.Pane
 	}
-	r.ID, r.Recipient, r.ReplyTo, r.RequiresReply, r.Pane = item, "", 0, false, nil
-	kind, question := KindPaneMessage, 0
-	if !harnessCommand.MatchString(strings.TrimSpace(r.Body)) {
-		question = paneQuestion(tx, a, item, vouch.At)
+	doubts := paneDoubts(at, r.Key, r.Body, vouch)
+	question, choice := Update{}, ""
+	if !isHarnessCommand(r.Body) {
+		question, choice = paneQuestion(tx, a, item, r.Body, vouch.At)
+		s.operatorSpoke(tx, at, vouch.At)
 	}
 	// This text arrives on the session's credential, which can forge it, so
 	// it never answers a question that offers a merge approval.
-	offered := 0
-	if tx.update(question).Offers != nil {
-		offered, question = question, 0
+	answers := choice != "" && question.Offers == nil
+	text := PaneText{At: vouch.At, Vouched: len(doubts) == 0}
+	kind, about, body := KindPaneMessage, item, r.Body
+	if answers {
+		kind, about, body = KindPaneAnswer, question.Item, choice
+		if strings.TrimSpace(r.Body) != choice {
+			text.Typed = r.Body
+		}
 	}
-	if question > 0 {
-		kind, r.ID, r.ReplyTo = KindPaneAnswer, tx.update(question).Item, question
+	replyTo := question.ID
+	if question.Item != about {
+		replyTo = 0 // chat about a question on the plan has nothing to reply to in the task's own thread
 	}
-	u := tx.AppendUpdate(a, r, kind, r.Body, s.now())
+	u := tx.AppendUpdate(a, Request{ID: about, ReplyTo: replyTo}, kind, body, s.now())
+	u.Pane = &text
+	tx.PutUpdate(u)
 	out := Response{Updates: []Update{u}}
-	if question > 0 {
-		out.Updates = append(out.Updates, s.release(tx, a, tx.update(question))...)
+	outcome := "resolved nothing"
+	switch {
+	case answers:
+		outcome = fmt.Sprintf("resolved question %d", question.ID)
+		out.Updates = append(out.Updates, s.release(tx, a, question)...)
+	case choice != "":
+		out.Updates = append(out.Updates, s.refusePane(tx, item, u.ID, question.ID))
 	}
-	if offered > 0 {
-		out.Updates = append(out.Updates, tx.AppendUpdate(coordinatorActor, Request{ID: item, ReplyTo: offered}, KindPaneRefused, fmt.Sprintf(
-			"The text typed in this session's pane (update %d) answered nothing: question %d offers to approve a merge, and only the operator's own credential can answer it. "+
-				"It is still open. Tell the operator to answer it on the dashboard, in Telegram, or with engine resolve %d %q in their own terminal, then end your turn. Never run that yourself.",
-			u.ID, offered, offered, ChoiceMergeHead), s.now()))
-	}
-	if doubts := paneDoubts(at, r.Key, r.Body, vouch); len(doubts) > 0 {
-		outcome := "resolved nothing"
-		if question > 0 {
-			outcome = fmt.Sprintf("resolved question %d", question)
-		}
-		stop := "engine task stop " + item
-		if tx.item(item).Kind == "plan" {
-			stop = "engine plan stop " + item + " --version <n>"
-		}
-		note := NoticeOf(NoticeWarning,
-			fmt.Sprintf("Pane input %d on %s may not be the operator's. It is recorded and %s.", u.ID, item, outcome),
-			fmt.Sprintf("%s. If you did not type it, stop it or tell its session your answer (engine tell %s).", strings.Join(doubts, ", and "), item), stop)
-		out.Updates = append(out.Updates, tx.AppendMessage(Actor{Name: "coordinator", Role: "coordinator"}, Request{ID: item, Recipient: "operator"}, "say", note, s.now()))
+	if len(doubts) > 0 {
+		out.Updates = append(out.Updates, s.doubtPane(tx, item, u.ID, outcome, doubts))
 	}
 	return out, nil
+}
+
+// operatorSpoke records on the calling session's attempt when the operator
+// last typed in its pane: at, by the host's clock, but never after now.
+func (s Service) operatorSpoke(tx *Tx, attempt Attempt, at time.Time) {
+	now := s.now()
+	if at.IsZero() || at.After(now) {
+		at = now
+	}
+	if at.After(attempt.OperatorSpoke) {
+		attempt.OperatorSpoke = at.UTC()
+		tx.PutAttempt(attempt)
+	}
+}
+
+// refusePane tells item's session that pane message id picked a choice of
+// question, which offers a merge approval, and so answered nothing.
+func (s Service) refusePane(tx *Tx, item string, id, question int) Update {
+	return tx.AppendUpdate(coordinatorActor, Request{ID: item, ReplyTo: question}, KindPaneRefused, fmt.Sprintf(
+		"The text typed in this session's pane (update %d) answered nothing: question %d offers to approve a merge, and only the operator's own credential can answer it. "+
+			"It is still open. Tell the operator to answer it on the dashboard, in Telegram, or with engine resolve %d %q in their own terminal, then end your turn. Never run that yourself.",
+		id, question, question, ChoiceMergeHead), s.now())
+}
+
+// doubtPane notes to the operator that pane input id, with its outcome, may
+// not be theirs.
+func (s Service) doubtPane(tx *Tx, item string, id int, outcome string, doubts []string) Update {
+	stop := "engine task stop " + item
+	if tx.item(item).Kind == "plan" {
+		stop = "engine plan stop " + item + " --version <n>"
+	}
+	note := NoticeOf(NoticeWarning,
+		fmt.Sprintf("Pane input %d on %s may not be the operator's. It is recorded and %s.", id, item, outcome),
+		fmt.Sprintf("%s. If you did not type it, stop it or tell its session your answer (engine tell %s).", strings.Join(doubts, ", and "), item), stop)
+	return tx.AppendMessage(coordinatorActor, Request{ID: item, Recipient: "operator"}, "say", note, s.now())
 }
 
 // harnessCommand is a harness's own command, such as /compact or /model x,
 // which answers no question; a path such as /tmp/x is not one.
 var harnessCommand = regexp.MustCompile(`^/[A-Za-z][A-Za-z0-9_:-]*(\s|$)`)
 
+func isHarnessCommand(text string) bool { return harnessCommand.MatchString(strings.TrimSpace(text)) }
+
 // clockSkew is how far a host's clock may run behind the server's: a
 // question asked up to this long after a text's submission time may still
 // be the one it answers.
 const clockSkew = 30 * time.Second
 
-// paneQuestion is the open question a pane input submitted at at answers,
-// or 0: of the open questions that hold item and were asked before at, the
-// oldest the session asked itself, else the oldest. A plan's planner never
-// answers a question one of its tasks asked on the plan. A question asked after
-// the text was typed is not its answer. A zero at bounds nothing.
-func paneQuestion(tx *Tx, a Actor, item string, at time.Time) int {
-	other := 0
+// typedAfter reports whether text submitted at at, by its host's clock, may
+// answer question: it was not typed before the question was asked. A zero at
+// bounds nothing.
+func typedAfter(question Update, at time.Time) bool {
+	return at.IsZero() || !question.At.After(at.Add(clockSkew))
+}
+
+// paneQuestion is the open question a pane input submitted at at is about,
+// and the choice text picks of it, empty for chat. The questions are those
+// that hold item and were asked before at, the session's own first, then the
+// oldest. A choice's text picks from the first question that has it; a number
+// or a bare assent could mean any of them, so it picks only from the first.
+// Chat is about the first; with no open question it is about none. A plan's
+// planner never answers a question one of its tasks asked on the plan.
+func paneQuestion(tx *Tx, a Actor, item, text string, at time.Time) (Update, string) {
+	var own, others []Update
 	for u := range tx.QuestionsAbout(item) {
-		if u.Task != "" && u.Task != item || tx.Resolution(u.ID) > 0 {
+		if u.Task != "" && u.Task != item || tx.Resolution(u.ID) > 0 || !typedAfter(u, at) {
 			continue // a task's question on its plan holds that task, not the plan's planner
 		}
-		if !at.IsZero() && u.At.After(at.Add(clockSkew)) {
-			continue
-		}
 		if u.Author == a.Name {
-			return u.ID
-		}
-		if other == 0 {
-			other = u.ID
+			own = append(own, u)
+		} else {
+			others = append(others, u)
 		}
 	}
-	return other
+	open := append(own, others...)
+	if len(open) == 0 {
+		return Update{}, ""
+	}
+	if choice, ok := picked(open[0], text); ok || ambiguous(text) {
+		return open[0], choice
+	}
+	for _, q := range open[1:] {
+		if choice, ok := pickedText(q, text); ok {
+			return q, choice
+		}
+	}
+	return open[0], ""
 }
 
 // paneDoubts are the reasons a pane-input post may not have come through
