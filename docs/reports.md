@@ -1,6 +1,6 @@
 # Reports
 
-> **Owns:** the records kept for progress reports: steps, results, upgrades, outages, slot use and waits; what each means and how long it is kept. **Not here:** a task's timeline (`task-timeline.md`), how outages and upgrades are handled (`session-signals.md`), placement (`hosts-and-sessions.md`).
+> **Owns:** the records kept for progress reports: steps, results, upgrades, outages, slot use and waits; what each means and how long it is kept; the progress report: what it counts, lists and draws. **Not here:** a task's timeline (`task-timeline.md`), the dashboard's look (`dashboard-style.md`), how outages and upgrades are handled (`session-signals.md`), placement (`hosts-and-sessions.md`).
 
 Nothing waits on a report record, and none changes what a pass decides. The
 server returns them as data, never as formatted text.
@@ -65,3 +65,46 @@ those with the first of `no-heavy-slot`, `usage-limit` and `other`.
 not start the placement reason that `engine task show`, `engine summary` and
 the slot record all use. A task held, blocked or at a question is not ready
 and has none; nor has any task of a plan that is not planned.
+
+## The progress report
+
+The operator-only op `progress` returns what happened in a period:
+`engine report progress` prints it, or its data with `--json`, and the
+dashboard's Progress page shows it. Each surface words and draws the data
+itself, so a new kind of event or reason needs words in `report_text.go`,
+`progress.js` and `slots.js`.
+
+**Period.** From its start, included, to its end, excluded; the last 24 hours
+unless the request says, and at most 31 days. An end in the future is now. An
+age counts real hours, so a day with a change of clock is still 24 of them.
+
+**Finished and delivered.** A task finishes when it becomes `done`, and is on
+main when its repository delivers it: at once in task delivery, with its
+plan's final PR in plan delivery. The totals count what finished in the
+period. A task that finished before it and reached main in it is listed with
+its plan, marked `earlier`, and not counted again.
+
+| Level | Events |
+| --- | --- |
+| Headline | plan or one-shot completed, engine upgraded, server down |
+| Listed | task finished, plan started, task failed, question asked, decision taken for the operator, host unreachable or paused, usage limit reached, session died or moved |
+| Counted only | review rounds, gate runs, merge queue retries, automatic recoveries |
+| Left out | cancellations, pushes, CI runs, routine messages |
+
+What finished is in `delivered`, never in `events`. An outage or a host's
+pause that belongs to an upgrade is part of the upgrade's event.
+
+**Slot rows.** Which slot a session used is not recorded: rows are worked out
+at each read. Each session, in the order they started, takes the first free
+row of its host and keeps it to its end, so the same records give the same
+rows. A session waiting to merge holds no slot, so its stretch is hollow, and
+the session that took its slot may need an `extra` row. Phases are the task
+timeline's.
+
+**Empty stretches.** A slot's row with no session takes its reason from slot
+use, with three codes of its own: `unrecorded`, when no record covers it;
+`in-use`, when every slot was busy, its session being on another row; and
+`no-slot`, when the host had fewer slots.
+
+**Size.** A report too large for one reply folds stretches shorter than
+`coarse` seconds into their neighbours; totals, lists and counts stay exact.

@@ -1,0 +1,52 @@
+25 h · Sat 24 Oct 12:00 BST to Sun 25 Oct 12:00 GMT
+4 tasks finished: 3 on main, 1 waiting in plan branches
+1 plan and 1 one-shot completed
+
+DELIVERED
+Demo
+  ✓ demo-p1  Merge low-risk work
+      ✓ demo-t2  Queue (finished earlier)
+      ✓ demo-t3  Clean heads merge at once
+  ✓ demo-t5  Fix it
+  … demo-p6  Slow tests: 10 of 11 done, not on main yet
+      ✓ demo-t7  Twice as fast
+owner/other
+  … other-p8  Sync: 1 of 2 done
+      ✓ other-t9  One
+
+EVENTS
+  Sat 24 Oct 11:00  Server down for 1 h 30 min, since before this period
+  Sat 24 Oct 13:00  Engine upgraded, 8 changes, server down 2 min
+                      One
+                      Two
+                      Three
+                      Four
+                      Five
+                      and 3 more
+  Sat 24 Oct 14:00  Engine upgrade started, its end not recorded
+  Sat 24 Oct 15:00  Started demo-p6 Slow tests
+  Sat 24 Oct 16:00  Failed demo-t8 Broken: it died twice
+  Sat 24 Oct 17:00  Asked on demo-t7: Which one? Answered after 30 min
+  Sat 24 Oct 18:00  Asked on mac: mac is unreachable. Not answered
+  Sat 24 Oct 19:00  Decided for you on demo-t7: Ship it? Yes
+  Sat 24 Oct 20:00  mac unreachable for under 1 min
+  Sun 25 Oct 01:00  mac paused for 11 h and still
+  Sun 25 Oct 02:00  claude at its usage limit on mac for 2 h 15 min
+  Sun 25 Oct 05:00  Session died on mac, out of memory: demo-t7 Tests
+  Sun 25 Oct 06:00  Session moved off mac: demo-t7 Tests
+
+Also 5 review rounds, 1 gate run, 3 automatic recoveries, 2 merge queue retries
+
+SLOTS     12:00 ──────────────────────────────────────────────── 12:00
+devbox 1  ············████████████····································
+mac 1     ██████████RRGGGGG??!!!CC▒▒▒▒▒▒▒▂▂▂QQQQ░░░░░~~~~~············
+mac 2     ····························································
+mac +     ························█████·······························
+█ working   R reviewing   G gates   C CI
+? waiting for you   ! usage limit   ▒ waiting to merge, no slot   Q waiting for a turn
+░ idle   ▂ cleaning up   ~ nothing recorded   · empty
+
+Empty slots, all rows together
+  devbox: not recorded 20 h
+  mac: nothing ready 2 h, no heavy slot 1 h, usage limit 1 h, paused 1 h, unreachable 1 h 30 min, other 11 h, its slot in use on another row 2 h 30 min
+How some slots were used, and so why they were empty, is not recorded

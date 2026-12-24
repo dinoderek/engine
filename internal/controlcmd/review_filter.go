@@ -4,7 +4,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"strconv"
 	"strings"
 	"time"
 
@@ -53,26 +52,11 @@ func parseFilter(r *control.Request, args []string, e Env) error {
 	return nil
 }
 
-// periodTime is a --since or --until value as a time: a date, an RFC 3339
-// time, or an age before now in days (30d) or hours and minutes (12h, 90m).
-// Empty is no bound.
+// periodTime is a --since or --until value as a time (control.PeriodTime).
 func periodTime(flagName, v string, now time.Time) (time.Time, error) {
-	if v == "" {
-		return time.Time{}, nil
+	t, ok := control.PeriodTime(v, now)
+	if !ok {
+		return t, fmt.Errorf("%s takes a date, an RFC 3339 time or an age such as 30d, not %q", flagName, v)
 	}
-	if t, err := time.Parse(time.DateOnly, v); err == nil {
-		return t, nil
-	}
-	if t, err := time.Parse(time.RFC3339, v); err == nil {
-		return t.UTC(), nil
-	}
-	if days, ok := strings.CutSuffix(v, "d"); ok {
-		if n, err := strconv.Atoi(days); err == nil && n > 0 {
-			return now.UTC().AddDate(0, 0, -n), nil
-		}
-	}
-	if d, err := time.ParseDuration(v); err == nil && d > 0 {
-		return now.UTC().Add(-d), nil
-	}
-	return time.Time{}, fmt.Errorf("%s takes a date, an RFC 3339 time or an age such as 30d, not %q", flagName, v)
+	return t, nil
 }

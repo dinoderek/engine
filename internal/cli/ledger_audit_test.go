@@ -12,9 +12,11 @@ import (
 // checked only for resolving.
 var ledgerRoles = map[string]map[string]string{
 	"light": {"ground": "#ffffff", "wash": "#f3f5f8", "line": "#dfe2e7", "ink": "#14161a", "muted": "#5c6370",
-		"accent": "#1f4fd1", "attention": "#8a5a00", "attention-ground": "#fff3d1", "done": "#1e7a48", "danger": "#b3261e"},
+		"accent": "#1f4fd1", "attention": "#8a5a00", "attention-ground": "#fff3d1", "done": "#1e7a48", "danger": "#b3261e",
+		"phase-working": "#257de0", "phase-reviewing": "#d9581c", "phase-gating": "#009277ff", "phase-ci": "#b57c00", "phase-operator": "#d1437f"},
 	"dark": {"ground": "#111318ff", "wash": "#1a1d24", "line": "#2b303a", "ink": "#e8eaee", "muted": "#9aa1ad",
-		"accent": "#8fb0ff", "attention": "#f0c56a", "attention-ground": "#3a2e10", "done": "#6cc794", "danger": "#f28b7d"},
+		"accent": "#8fb0ff", "attention": "#f0c56a", "attention-ground": "#3a2e10", "done": "#6cc794", "danger": "#f28b7d",
+		"phase-working": "#338ced", "phase-reviewing": "#e76624", "phase-gating": "#00a888", "phase-ci": "#d28e05", "phase-operator": "#e24d8b"},
 }
 
 // rgbOf turns #rrggbb into the rgb() form the browser computes colours in.
