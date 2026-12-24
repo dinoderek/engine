@@ -399,7 +399,7 @@ func positionals(r *control.Request, pos []string) error {
 		}
 	}
 	if len(pos) > 0 {
-		if r.Op != "say" && r.Op != "ask" && r.Op != "reply" && r.Op != "resolve" && r.Op != "answered" && r.Op != "attempt-reconcile" {
+		if r.Op != "say" && r.Op != control.KindStep && r.Op != "ask" && r.Op != "reply" && r.Op != "resolve" && r.Op != "answered" && r.Op != "attempt-reconcile" {
 			return fmt.Errorf("unexpected arguments")
 		}
 		if r.Op == "attempt-reconcile" && r.Body != "" {

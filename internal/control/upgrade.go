@@ -29,19 +29,23 @@ const (
 )
 
 // upgrade is the upgrade op, the operator's only: UpgradeStart begins a run,
-// replacing the record of the last one, UpgradeEnd ends the run that
-// started, once, and UpgradeRelease lifts a host's hold (upgradehold.go).
+// the newest from then on, UpgradeEnd ends the run that started, once, and
+// UpgradeRelease lifts a host's hold (upgradehold.go). Both marks also keep
+// the run for good, with what it changes (UpgradeRun).
 func (s Service) upgrade(tx *Tx, a Actor, r Request) (Response, error) {
 	if err := operator(a); err != nil {
 		return Response{}, err
 	}
 	switch r.State {
 	case UpgradeStart:
-		tx.SetUpgrade(UpgradeRecord{Start: s.now()})
+		u := UpgradeRecord{Start: s.now()}
+		tx.SetUpgrade(u)
+		recordRun(tx, u, r.Upgrade)
 	case UpgradeEnd:
 		if u := tx.Upgrade(); !u.Start.IsZero() && u.End.IsZero() {
 			u.End = s.now()
 			tx.SetUpgrade(u)
+			recordRun(tx, u, r.Upgrade)
 		}
 	case UpgradeRelease:
 		return s.releaseUpgrade(tx, r)
@@ -49,6 +53,14 @@ func (s Service) upgrade(tx *Tx, a Actor, r Request) (Response, error) {
 		return Response{}, problem(400, "upgrade takes state %q, %q or %q", UpgradeStart, UpgradeEnd, UpgradeRelease)
 	}
 	return Response{}, nil
+}
+
+// until is when u ended, or is taken to have.
+func (u UpgradeRecord) until() time.Time {
+	if u.End.IsZero() {
+		return u.Start.Add(UpgradeMax)
+	}
+	return u.End
 }
 
 // duringUpgrade reports whether at, whose window a read at now confirmed
@@ -59,10 +71,7 @@ func (s Service) upgrade(tx *Tx, a Actor, r Request) (Response, error) {
 // protocol is not, is confirmed only later; it still counts as during.
 func duringUpgrade(tx *Tx, at Attempt, now time.Time) bool {
 	u := tx.Upgrade()
-	end := u.End
-	if end.IsZero() {
-		end = u.Start.Add(UpgradeMax)
-	}
+	end := u.until()
 	if u.Start.IsZero() || now.Before(u.Start) || now.After(end.Add(UpgradeLead)) {
 		return false
 	}

@@ -31,7 +31,7 @@ type Service struct {
 	CheckAPIKey func(name, harness string) error
 	// CheckAPIKeyHost validates the current declaration before a keyed move.
 	CheckAPIKeyHost func(name, harness, host string) error
-	// PlacementWait is the latest placement reason for a keyed task.
+	// PlacementWait is why the latest pass did not start a ready task.
 	PlacementWait func(Item) string
 	// Logf logs what the service skips without failing an operation, such
 	// as a gate record it cannot ingest; nil logs nothing.
@@ -227,7 +227,7 @@ func (s Service) apply(tx *Tx, a Actor, r Request) (Response, error) {
 	if err := deliveryFields(a, r); err != nil {
 		return Response{}, err
 	}
-	if err := cmp.Or(behindFields(a, r), quoteField(r), observationField(r), instructionField(r), incidentField(a, r), reviewFields(r), filterField(r), floorFields(r), gateFields(r), reportFields(r), upgradeField(r), balanceField(r), pinFields(r), setField(r)); err != nil {
+	if err := cmp.Or(behindFields(a, r), quoteField(r), observationField(r), instructionField(r), incidentField(a, r), reviewFields(r), filterField(r), floorFields(r), gateFields(r), reportFields(r), upgradeField(r), resultField(r), balanceField(r), pinFields(r), setField(r)); err != nil {
 		return Response{}, err
 	}
 	if r.Incident != nil {
@@ -285,6 +285,8 @@ func (s Service) apply(tx *Tx, a Actor, r Request) (Response, error) {
 		return s.readItems(tx, a, r)
 	case "updates", "inbox", "say", "ask", "reply", "ack", "resolve":
 		return s.messages(tx, a, r)
+	case KindStep:
+		return s.step(tx, a, r)
 	case "ack-all":
 		return s.ackAll(tx, a, r)
 	case "do":
@@ -386,7 +388,7 @@ func (s Service) readItems(tx *Tx, a Actor, r Request) (Response, error) {
 	if r.Op == "get" {
 		out, err := get(tx, r.ID)
 		if err == nil {
-			s.describeKeyedTask(tx, out.Item)
+			s.describeWait(tx, out.Item)
 		}
 		return out, err
 	}
@@ -410,7 +412,7 @@ func (s Service) readItems(tx *Tx, a Actor, r Request) (Response, error) {
 	for _, item := range items {
 		if readable(tx, a, item.ID) {
 			item = withStatus(tx, item)
-			s.describeKeyedTask(tx, &item)
+			s.describeWait(tx, &item)
 			out.Items = append(out.Items, item)
 		}
 	}

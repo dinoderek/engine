@@ -17,10 +17,13 @@ type Quota struct {
 	Windows    map[string]QuotaWindow `json:"windows"`
 }
 
-// QuotaWindow is the percentage used and the time the window resets.
+// QuotaWindow is the percentage used, the time the window resets and its
+// length in minutes, zero when the harness did not report one. The window's
+// key in Quota is its place in the harness's reply and says nothing of it.
 type QuotaWindow struct {
 	Used     float64 `json:"used"`
 	ResetsAt int64   `json:"resets_at"`
+	Minutes  int64   `json:"minutes,omitempty"`
 }
 
 // MergeQuota keeps the newest observation per harness, then clears expired

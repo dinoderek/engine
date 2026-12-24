@@ -29,6 +29,8 @@ func TestPlanUpdatesWakeTheWaitingTaskSession(t *testing.T) {
 		{worker, control.Request{Op: "say", ID: plan.ID, Body: "My own note to the plan"}},
 		{control.Actor{Name: "coordinator", Role: "coordinator"}, control.Request{Op: "say", ID: plan.ID, Body: "Automatic notice"}},
 		{worker, control.Request{Op: "say", ID: plan.ID, Body: "For the operator", Recipient: "operator"}},
+		{control.Actor{Name: "operator", Role: "operator"}, control.Request{Op: control.KindStep, ID: plan.ID, Body: "Reviewing the plan"}},
+		{control.Actor{Name: "operator", Role: "operator"}, control.Request{Op: control.KindStep, ID: task.ID, Body: "Building"}},
 	}
 	for _, q := range quiet {
 		q.req.Key = control.Secret()

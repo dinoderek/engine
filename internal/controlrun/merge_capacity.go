@@ -75,7 +75,7 @@ func parkHost(tx *control.Tx, h *reconcile.HostLoad, attempts []control.Attempt,
 			wakes = append(wakes, p)
 		}
 	}
-	h.FreeSlots = max(0, h.Status.Slots-live)
+	h.FreeSlots, h.Heavy = max(0, h.Status.Slots-live), heavy
 	h.FreeHeavySlots = min(h.FreeSlots, max(0, h.Status.HeavySlots-heavy))
 	return wakes
 }
@@ -122,6 +122,7 @@ func reserveWake(f *reconcile.Fleet, running map[string]int, p mergeSleeper) {
 		h.FreeSlots--
 		if p.heavy {
 			h.FreeHeavySlots--
+			h.Heavy++
 		}
 		h.FreeHeavySlots = min(h.FreeHeavySlots, h.FreeSlots)
 		h.Sessions[at.Harness]++

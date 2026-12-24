@@ -141,6 +141,10 @@ func TestEveryScopedAccessorIsAnIndexedQuery(t *testing.T) {
 		"TimelineHas":           func() { tx.TimelineHas("t3", SourceGitHub, githubFetched) },
 		"GitHubDueBy":           func() { tx.GitHubDueBy(fixtureNow()) },
 		"GitHubDueOf":           func() { tx.GitHubDueOf("t3") },
+		"UpgradeRuns":           func() { tx.UpgradeRuns(fixtureNow(), fixtureNow()) },
+		"Outages":               func() { tx.Outages(fixtureNow(), fixtureNow()) },
+		"SlotsNow":              func() { tx.SlotsNow() },
+		"SlotUses":              func() { tx.SlotUses("devbox", fixtureNow(), fixtureNow()) },
 	} {
 		e.plans = nil
 		read()

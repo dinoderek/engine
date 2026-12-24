@@ -68,17 +68,19 @@ func keyMoveProblem(format string, args ...any) error {
 	return &Problem{Status: 409, Reason: reasonKeyMove, Message: fmt.Sprintf(format, args...)}
 }
 
-func (s Service) describeKeyedTask(tx *Tx, item *Item) {
-	if item.Kind != "task" || (item.Attempt == "" && item.APIKeyName == "") {
+// describeWait sets a task's status to why the latest pass did not start it,
+// else, on a named key, to where that key runs it and how.
+func (s Service) describeWait(tx *Tx, item *Item) {
+	if item.Kind != "task" {
 		return
 	}
-	at := tx.attempt(item.Attempt)
 	if s.PlacementWait != nil {
 		if why := s.PlacementWait(*item); why != "" && Root(tx, *item).Coordinating {
 			item.Status = why
 			return
 		}
 	}
+	at := tx.attempt(item.Attempt)
 	if at.APIKeyName == "" {
 		return
 	}

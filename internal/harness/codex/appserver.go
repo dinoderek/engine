@@ -104,8 +104,9 @@ func codexReply(scan *bufio.Scanner, id int) (json.RawMessage, error) {
 
 func codexQuota(data []byte, at time.Time) session.Quota {
 	type window struct {
-		Used  *float64 `json:"usedPercent"`
-		Reset int64    `json:"resetsAt"`
+		Used    *float64 `json:"usedPercent"`
+		Reset   int64    `json:"resetsAt"`
+		Minutes int64    `json:"windowDurationMins"`
 	}
 	var reply struct {
 		Limits struct {
@@ -117,9 +118,10 @@ func codexQuota(data []byte, at time.Time) session.Quota {
 	if json.Unmarshal(data, &reply) != nil {
 		return q
 	}
+	// The names are placement's, by position: only Minutes tells a length.
 	for name, w := range map[string]*window{"five_hour": reply.Limits.Primary, "seven_day": reply.Limits.Secondary} {
 		if w != nil && w.Used != nil && *w.Used >= 0 && *w.Used <= 100 && w.Reset > 0 {
-			q.Windows[name] = session.QuotaWindow{Used: *w.Used, ResetsAt: w.Reset}
+			q.Windows[name] = session.QuotaWindow{Used: *w.Used, ResetsAt: w.Reset, Minutes: max(0, w.Minutes)}
 		}
 	}
 	return q

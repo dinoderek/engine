@@ -38,7 +38,7 @@ var queueEnds = map[string][]string{
 }
 
 // pointKinds are the other updates a timeline shows, each at its time.
-var pointKinds = []string{"created", "state", "held", "resumed", "complete-external", Cleaned,
+var pointKinds = []string{"created", KindStep, "state", "held", "resumed", "complete-external", Cleaned,
 	MergeTurn, "merge-extended", MergeMerged, MergeRefused, MergeWithdrawn,
 	KindIntegrateTurn, KindIntegrated, KindIntegrateRefused, KindIntegrateWithdrawn,
 	KindFinalTurn, KindFinalExtended, KindFinalReleased}

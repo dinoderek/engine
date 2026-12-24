@@ -188,9 +188,13 @@ func (f *upgradeFleet) env(on string) (Env, *bytes.Buffer, *bytes.Buffer) {
 	return env, &out, &errOut
 }
 
-// gh knows main's head and its go.mod, and nothing else.
+// gh knows main's head, its go.mod and what it changes, and nothing else.
 func (f *upgradeFleet) gh(_ string, _ []string, _ string, args ...string) (string, error) {
-	switch joined := strings.Join(args, " "); joined {
+	joined := strings.Join(args, " ")
+	if strings.HasPrefix(joined, "api repos/dinoderek/engine/compare/") && strings.Contains(joined, "..."+headCommit+" --jq ") {
+		return `{"before":"` + strings.Repeat("d8", 20) + `","total":2,"titles":["Newer change","Older change"]}`, nil
+	}
+	switch joined {
 	case "api repos/dinoderek/engine/commits/main --jq .sha":
 		return headCommit + "\n", nil
 	case "api -H Accept: application/vnd.github.raw repos/dinoderek/engine/contents/go.mod?ref=" + headCommit:

@@ -15,7 +15,7 @@ import (
 // it returns, run after parsing, builds the request's evidence: always for
 // task integrate, and when given for merge-ready (a plan's final request)
 // and task final-release, which take no --form. It refuses each flag on any
-// other command.
+// other command. It also reads --result, the line both requests take.
 func integrateFlags(fs *flag.FlagSet, r *control.Request, merge *control.MergeRequest) func() error {
 	var ev control.Evidence
 	var started, ended string
@@ -36,8 +36,11 @@ func integrateFlags(fs *flag.FlagSet, r *control.Request, merge *control.MergeRe
 		ev.Runs, set = append(ev.Runs, control.GateRun{Command: strings.TrimSpace(command), Result: result}), true
 		return nil
 	})
+	fs.StringVar(&r.Result, "result", "", "")
 	return func() error {
 		switch {
+		case r.Result != "" && r.Op != "integrate-request" && r.Op != "merge-request":
+			return fmt.Errorf("--result is only for task merge-ready and task integrate")
 		case r.Op == "integrate-request":
 		case !set:
 			return nil

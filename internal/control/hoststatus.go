@@ -1,6 +1,9 @@
 package control
 
-import "time"
+import (
+	"fmt"
+	"time"
+)
 
 // HostStatus is the coordinator's latest read of the fleet: what the
 // host-status op returns. At is zero until a pass has read the hosts.
@@ -85,12 +88,34 @@ type HostEnded struct {
 }
 
 // HostQuota is one usage window of one harness: the share used and when it
-// resets, in epoch seconds.
+// resets, in epoch seconds. Window is placement's key for it, not its length:
+// that is Minutes, zero when the harness reported none.
 type HostQuota struct {
 	Harness  string  `json:"harness"`
 	Window   string  `json:"window"`
+	Minutes  int64   `json:"minutes,omitempty"`
 	Used     float64 `json:"used"`
 	ResetsAt int64   `json:"resets_at"`
+}
+
+// Length names the window by the length its harness reported, and is empty
+// when it reported none.
+func (q HostQuota) Length() string {
+	const hour, day = 60, 24 * 60
+	switch m := q.Minutes; {
+	case m <= 0:
+		return ""
+	case m == 7*day:
+		return "weekly"
+	case m == day:
+		return "daily"
+	case m%day == 0:
+		return fmt.Sprintf("%d-day", m/day)
+	case m%hour == 0:
+		return fmt.Sprintf("%d-hour", m/hour)
+	default:
+		return fmt.Sprintf("%d-minute", m)
+	}
 }
 
 // HostReadiness is a host's readiness for one repo. State is ready, unready

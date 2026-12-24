@@ -51,6 +51,10 @@ type Coordinator struct {
 	// set by a pass that could not wake every session it should.
 	outage     *outage
 	keepOutage bool
+	// waiting are the ready tasks this pass has not started, in start order,
+	// and seen the hosts as its latest turn read them.
+	waiting []reconcile.Waiting
+	seen    *reconcile.Fleet
 	// sampled are the hosts whose load sample this pass has stored.
 	sampled map[string]bool
 	// recovery is the effective recovery policy, reloaded with hosts.toml.
@@ -125,6 +129,7 @@ func (c *Coordinator) reconcilePass(ctx context.Context) error {
 	c.beginRecovery()
 	if len(ids) == 0 {
 		// Nothing is coordinated, so nothing is observed.
+		c.sawSlots(nil)
 		c.sweepTurns()
 		c.recover(nil)
 		return nil
@@ -165,6 +170,9 @@ func (c *Coordinator) reconcilePass(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
+	}
+	if c.seen != nil {
+		c.sawSlots(reconcile.SlotUses(*c.seen, c.waiting))
 	}
 	c.recover(cfg)
 	return nil
@@ -297,7 +305,7 @@ func (c *Coordinator) decideAndApply(ctx context.Context, tx *control.Tx, id str
 		return err
 	}
 	v.Allowed = c.allowed
-	c.Board.RecordWaits(v, false)
+	c.sawWaits(v, false)
 	acts := c.observeRecovery(tx, v, reconcile.Decide(v))
 	if err := c.keepObservations(v); err != nil {
 		return err

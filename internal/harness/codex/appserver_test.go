@@ -21,6 +21,8 @@ func TestCodexQuotaMapping(t *testing.T) {
 		windows    map[string]session.QuotaWindow
 	}{
 		{"both", `{"rateLimits":{"primary":{"usedPercent":24,"resetsAt":1793122362},"secondary":{"usedPercent":39,"resetsAt":1793603427}}}`, map[string]session.QuotaWindow{"five_hour": {Used: 24, ResetsAt: 1793122362}, "seven_day": {Used: 39, ResetsAt: 1793603427}}},
+		{"one weekly window", `{"rateLimits":{"primary":{"usedPercent":75,"windowDurationMins":10080,"resetsAt":1793122362},"secondary":null}}`, map[string]session.QuotaWindow{"five_hour": {Used: 75, ResetsAt: 1793122362, Minutes: 10080}}},
+		{"null length", `{"rateLimits":{"primary":{"usedPercent":75,"windowDurationMins":null,"resetsAt":1793122362}}}`, map[string]session.QuotaWindow{"five_hour": {Used: 75, ResetsAt: 1793122362}}},
 		{"partial", `{"rateLimits":{"primary":null,"secondary":{"usedPercent":0,"resetsAt":1793603427}}}`, map[string]session.QuotaWindow{"seven_day": {Used: 0, ResetsAt: 1793603427}}},
 		{"missing percentage", `{"rateLimits":{"primary":{"resetsAt":1793122362}}}`, map[string]session.QuotaWindow{}},
 		{"invalid windows", `{"rateLimits":{"primary":{"usedPercent":101,"resetsAt":1793122362},"secondary":{"usedPercent":-1,"resetsAt":1793603427}}}`, map[string]session.QuotaWindow{}},

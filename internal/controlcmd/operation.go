@@ -66,6 +66,8 @@ func operation(args []string) (control.Request, []string, error) {
 		r.Op, r.Item.Kind = "do", "task"
 	case "tell":
 		r.Op = "say"
+	case "step":
+		r.Op = control.KindStep
 	case "ps":
 		r.Op = "list"
 		r.State = "task"

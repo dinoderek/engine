@@ -32,11 +32,11 @@ approval. Record any repository override needed for intermediate tasks.
    requesting their own candidate. Submit the passing evidence:
 
    ```text
-   engine task integrate <task> --base <plan-tip> --head <head> --tree <tree> --scope <docs|focused|full> --ran 'passed <command>' --started <RFC3339> --ended <RFC3339> --verdict APPROVED --evidence <review-and-gate-evidence> --request-key <key>
+   engine task integrate <task> --base <plan-tip> --head <head> --tree <tree> --scope <docs|focused|full> --ran 'passed <command>' --started <RFC3339> --ended <RFC3339> --verdict APPROVED --evidence <review-and-gate-evidence> --result '<what-it-delivers>' --request-key <key>
    ```
 
    Repeat `--ran` for each command. On a stale-base rejection, follow
-   `integrate-turn` below with a fresh key. Once accepted, end the turn.
+   `integrate-turn` with a fresh key. Once accepted, end the turn.
 
 ## After a full pass
 

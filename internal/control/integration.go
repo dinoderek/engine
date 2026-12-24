@@ -114,6 +114,7 @@ func (s Service) integrateRequest(tx *Tx, a Actor, r Request) (Response, error) 
 		return Response{}, err
 	}
 	ev.PriorTree = ""
+	result := strings.TrimSpace(r.Result)
 	if ev.Form == FormEdit {
 		ev.Form = FormTask // the server decides (allowStep)
 	}
@@ -124,7 +125,7 @@ func (s Service) integrateRequest(tx *Tx, a Actor, r Request) (Response, error) 
 	if queued && e.Plan == "" && !finalEntry(tx, item, e) {
 		return Response{}, problem(409, "%s is in its repository's merge queue", item.ID)
 	}
-	if prior := tx.update(e.Request); queued && e.Plan != "" && e.Phase != QueueRefresh && prior.Evidence != nil && fingerprint(*prior.Evidence) == fingerprint(ev) {
+	if prior := tx.update(e.Request); queued && e.Plan != "" && e.Phase != QueueRefresh && prior.Evidence != nil && fingerprint(*prior.Evidence) == fingerprint(ev) && prior.Result == result {
 		return Response{Updates: []Update{prior}, Queue: []QueueEntry{e}}, nil
 	}
 	text := fmt.Sprintf("Ready to integrate %s on %s (%s gate); review %s.", ev.Head, ev.Base, ev.Scope, ev.Verdict)
@@ -135,7 +136,7 @@ func (s Service) integrateRequest(tx *Tx, a Actor, r Request) (Response, error) 
 		e, queued = tx.QueueEntry(item.ID)
 	}
 	u := tx.AppendUpdate(a, Request{ID: item.ID}, KindIntegrateRequest, text, s.now())
-	u.Evidence = &ev
+	u.Evidence, u.Result = &ev, result
 	tx.PutUpdate(u)
 	if !queued || e.Phase == QueueRefresh {
 		e = QueueEntry{Task: item.ID, Repo: item.Repo, Plan: plan.ID, Seq: u.ID, Phase: QueueWaiting}

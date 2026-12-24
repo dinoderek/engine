@@ -21,10 +21,11 @@ type HostBoard struct {
 
 	mu    sync.Mutex
 	last  control.HostStatus
-	waits map[string]map[string]keyWait
+	waits map[string]map[string]placementWait
 }
 
-type keyWait struct {
+// placementWait is why a pass did not start a task, as of version.
+type placementWait struct {
 	version int
 	reason  string
 }
@@ -54,16 +55,20 @@ func (b *HostBoard) Record(tx *control.Tx, fleet reconcile.Fleet, ready *Readine
 	b.last = snap
 }
 
-// RecordWaits collects a plan's placement reasons across dispatch turns.
-func (b *HostBoard) RecordWaits(v reconcile.View, later bool) {
+// RecordWaits collects why v's ready tasks did not start across the plan's
+// dispatch turns.
+func (b *HostBoard) RecordWaits(v reconcile.View, waiting []reconcile.Waiting, later bool) {
 	if b == nil {
 		return
 	}
-	reasons := reconcile.KeyWaits(v)
-	waits := make(map[string]keyWait, len(reasons))
+	reasons := map[string]string{}
+	for _, w := range waiting {
+		reasons[w.Want.ID] = w.Reason
+	}
+	waits := make(map[string]placementWait, len(reasons))
 	for _, t := range v.Tasks {
 		if reason := reasons[t.ID]; reason != "" {
-			waits[t.ID] = keyWait{version: t.Version, reason: reason}
+			waits[t.ID] = placementWait{version: t.Version, reason: reason}
 		}
 	}
 	b.mu.Lock()
@@ -76,11 +81,13 @@ func (b *HostBoard) RecordWaits(v reconcile.View, later bool) {
 		return
 	}
 	if b.waits == nil {
-		b.waits = map[string]map[string]keyWait{}
+		b.waits = map[string]map[string]placementWait{}
 	}
 	b.waits[v.Root.ID] = waits
 }
 
+// PlacementWait is why the latest pass did not start item, empty when it did,
+// when item is not ready, or when it changed since.
 func (b *HostBoard) PlacementWait(item control.Item) string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -126,7 +133,7 @@ func hostRow(tx *control.Tx, attempts []control.Attempt, h reconcile.HostLoad) c
 	row.Ended = hostEnded(tx, h.Name, s.Runs)
 	for name, q := range s.Quota {
 		for window, u := range q.Windows {
-			row.Quota = append(row.Quota, control.HostQuota{Harness: cmpHarness(name, q.Harness), Window: window, Used: u.Used, ResetsAt: u.ResetsAt})
+			row.Quota = append(row.Quota, control.HostQuota{Harness: cmpHarness(name, q.Harness), Window: window, Minutes: u.Minutes, Used: u.Used, ResetsAt: u.ResetsAt})
 		}
 	}
 	slices.SortFunc(row.Quota, func(x, y control.HostQuota) int {

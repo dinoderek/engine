@@ -94,7 +94,11 @@ type fakeFleet struct {
 	downTries int
 	// marks are the upgrade's marks the server took, each with how many
 	// changes came before it; markFail fails them.
-	marks    []string
+	marks []string
+	// told is what each mark said the upgrade changes, and compare gh's
+	// answer to what is between two commits, or its failure when empty.
+	told     []Changes
+	compare  string
 	markFail bool
 	// held are the maintenance mark's sets and clears, each with how many
 	// changes came before it.
@@ -164,7 +168,7 @@ func (f *fakeFleet) record(format string, args ...any) {
 func (f *fakeFleet) deps() Deps {
 	return Deps{
 		Home: f.home, Exec: f.exec, GH: f.gh, Harnesses: harness.NewAdapters(f.adapter),
-		Answers: func(context.Context) error { return f.answers() }, Mark: func(_ context.Context, end bool) error { return f.mark(end) }, Now: func() time.Time { return f.now },
+		Answers: func(context.Context) error { return f.answers() }, Mark: func(_ context.Context, end bool, c Changes) error { return f.mark(end, c) }, Now: func() time.Time { return f.now },
 		Sleep: func(time.Duration) { f.sleeps++ }, Context: f.ctx,
 	}
 }
@@ -185,7 +189,7 @@ func (f *fakeFleet) answers() error {
 	return nil
 }
 
-func (f *fakeFleet) mark(end bool) error {
+func (f *fakeFleet) mark(end bool, c Changes) error {
 	if f.markFail {
 		return errors.New("unknown operation")
 	}
@@ -197,6 +201,7 @@ func (f *fakeFleet) mark(end bool) error {
 		what = "end"
 	}
 	f.marks = append(f.marks, fmt.Sprintf("%s after %d", what, len(f.log)))
+	f.told = append(f.told, c)
 	return nil
 }
 
@@ -208,6 +213,8 @@ func (f *fakeFleet) gh(_ string, _ []string, _ string, args ...string) (string, 
 	case joined == "api repos/dinoderek/engine/commits/main --jq .sha":
 		f.heads++
 		return mainSHA + "\n", nil
+	case strings.HasPrefix(joined, "api repos/dinoderek/engine/compare/"+oldSHA[:12]+"..."+mainSHA+" --jq ") && f.compare != "":
+		return f.compare, nil
 	}
 	return "", fmt.Errorf("unexpected gh %s", joined)
 }

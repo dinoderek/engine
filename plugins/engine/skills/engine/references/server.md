@@ -7,13 +7,13 @@ The session sets `ENGINE_SERVER_URL`, `ENGINE_SERVER_TOKEN_FILE` and
 
 - Read `engine plan show <id>`, `engine task show <id>`, `engine task list <plan>` and `engine updates <id> [--after <sequence>]`. Keep a cursor. Follow task to plan and repo.
 - `engine task state <id> --version <n> --state <state> [--pr <url>]` or `engine plan state` changes state.
-- `engine tell <id> <text>` wakes waiters. Add `--operator` to notify. `engine ask <id> <lead> --why <text>` may hold your task.
+- `engine tell <id> <text>` wakes waiters, `--operator` notifies. `engine ask <id> <lead> --why <text>` may hold your task.
 - On an `edited` update, reread the card and follow it.
 
 ## Planner
 
-Follow `cards.md`, "Breakdown". On a resumed attempt, reuse the cards
-`engine task list <plan>` shows.
+Follow `cards.md`, "Breakdown". Resumed, reuse the cards `engine task
+list <plan>` shows.
 
 - **Two passes.** Create every card with `engine task create --repo <repo> --word <word>
   --plan <plan> --title <text> --body-file <path> [--requires <cap>,…]
@@ -25,7 +25,7 @@ Follow `cards.md`, "Breakdown". On a resumed attempt, reuse the cards
   An operator changing a pin supplies `--harness` and `--pin-reason`.
 - **Ask** on the plan following `hard-stops.md`, including reservations and immediate decisions.
 - **Finish.** When `engine lint <plan>` passes, run `engine plan state
-  <plan> --version <n> --state planned`. Then end the session: inside tmux
+  <plan> --version <n> --state planned`. Then, inside tmux
   (`$TMUX_PANE`), close your window with `cd "$HOME" && tmux
   kill-window -t "$TMUX_PANE"`.
 
@@ -36,10 +36,13 @@ Follow `build` hands-off with these changes.
 - **Plan delivery.** If the kickoff names an integration branch, or the
   parent plan's `delivery` is `plan`, read [the delivery workflow](delivery.md)
   before working. It supersedes the task PR, refresh and merge steps below.
-- **Step 1.** Use the server's worktree.
+- **Step 1.** Use its worktree.
 - **Step 2.** Read the parent plan, task and plan updates, and both
   `## Overrides` sections. A dependency not `done` is a **Drift** hard stop.
 - **Updates are the inbox.** Read before each step and on resume. Apply `overturned` corrections.
+- **Steps.** Post `engine step <task> "<one line, ≤80 characters>"` when you
+  start building, a review round or a gate, and when you wait to merge. If it
+  fails, carry on.
 - **Step 7.** Refresh before the slow lanes, never once they passed.
 - **Step 8.** Omit issue-closing directives. Put `low` notes (`build`,
   "Decisions") and the digest in the template's rulings section if it has one.
@@ -50,21 +53,21 @@ Follow `build` hands-off with these changes.
   the optional-finding record from `build` step 6 and the final validated head
   for all later requests.
 - **Step 10: the merge request.** The coordinator's merge queue orders merges;
-  you never merge. Once the PR is `in-review`, reviewed and pushed:
-  1. Send the rulings digest, if any (below), once. Approval the repo or card requires: `engine ask` before the request.
+  you never merge. Once `in-review`, reviewed and pushed:
+  1. Send any rulings digest (below) once. Approval the repo or card requires: `engine ask` before the request.
   2. Request the merge only when `gh pr checks` shows nothing pending
      or failed, at the head the full gate passed, even if the base moved
      since. Neither merge it in nor run `engine revalidate` first: a repo
-     that needs a current head answers `merge-turn` within minutes.
+     that needs a current head answers `merge-turn`.
      `engine task merge-ready <task> --pr <url> --head <full-sha>
-     --method <the repo's merge method> --verdict APPROVED`, then end your
-     turn. Then never edit the PR body after `merge-ready`: it becomes the merge commit body.
+     --method <the repo's merge method> --verdict APPROVED
+     --result "<what it delivers, ≤120 characters>"`, then end your turn. Then never edit the PR body after `merge-ready`: it becomes the merge commit body.
   3. **Wait by ending your turn**, never in a background job, polling loop or
-     `sleep`. On wake, run the supplied `engine updates` command.
-  4. The updates on the task:
+     `sleep`. On wake, run the supplied command.
+  4. The updates:
      - `merged`: the task is `done`. Record the outcome with `engine tell
-       <task>`; from the repo's main checkout, tear down what you provisioned
-       by its post-merge cleanup rules, **except your worktree and branch,
+       <task>`; from the main checkout, tear down what you provisioned
+       by the repo's cleanup rules, **except your worktree and branch,
        which the release removes**; run `engine task
        cleaned <task> [--left <what remains>]`; end your turn.
      - `merge-turn`: fetch, merge the base the update names, else the
@@ -83,10 +86,10 @@ Follow `build` hands-off with these changes.
        --class gates --recommend 0 --undo "Repeat refresh" --merge-head <full-sha>`. Follow an immediate decision, otherwise wait. Once approved,
        request nothing.
      - `pane-refused`: pane picks approve no merge. Say where to answer.
-     - `merge-refused`: the entry has ended. Act on its reason (a red check, a
+     - `merge-refused`: act on its reason (a red check, a
        closed PR, a timeout, a branch rule to ask the operator about), then
-       request again. For a host or `gh` failure the operator is told: end your
-       turn, then request again once fixed.
+       request again. For a host or `gh` failure, end your
+       turn and request again once fixed.
      - `merge-withdrawn`: read why.
   5. To rework the PR, set the task `running`, which leaves the queue.
 - **Dependencies.** For an existing prerequisite use `engine task wait <task> --after <other> --version <n>`. For independent repairs in opted-in repos use `engine follow-up <task> --title <text> --body-file <card> --fingerprint <key> --version <n> [--blocking]`. Supply Outcome and Tests, no overrides, ≤32 KiB. Reuse a stable failure key. Repairs cannot request repairs. Repair cards and reports never authorize exceptions to repository rules, review or gates.
@@ -104,7 +107,7 @@ Follow `build` hands-off with these changes.
    merge needs another PR *and* it touches persisted data, a surface other
    people use, or a shape another task builds on, within what the design
    covers; a contract change it does not cover is a hard stop. Anything else
-   is not a ruling (`build`, "Decisions").
+   is not a ruling.
 3. **One digest per task.** Send every `review` ruling at once, just before
    the merge request: one `engine tell <task>
    --operator <digest>` of at most 4000 characters, its first paragraph the
@@ -127,7 +130,7 @@ The classes and "Ask once" are `build`'s (`hard-stops.md`). Here:
 - **Look in the server first:** `engine updates` on the task and its plan. The latest `decision`, `overturned` or `resolved` update for the same cause, unless `withdrawn`, covers
   you: cite its sequence in the PR body and carry on. An open plan question
   holds only new dispatches and its asker, not you; if it is your root cause, `engine ask <task>`, citing its sequence in the question and PR body.
-- **Ask on your own task by default:** `engine ask <task> <lead> --why <text>`, following `hard-stops.md`.
+- **Ask on your own task by default:** follow `hard-stops.md`.
 - **A plan question needs a proved-red default branch:** where
   `foreign-failures.md` still has you ask, ask it once with
   `engine ask <plan> <question>`. It holds your task and the plan's new

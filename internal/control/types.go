@@ -46,7 +46,10 @@ type Item struct {
 	// [api_keys]), or empty for its harness's usual sign-in.
 	APIKeyName string `json:"api_key_name,omitempty"`
 	PR         string `json:"pr,omitempty"`
-	Attempt    string `json:"attempt,omitempty"`
+	// Result is what a done task delivered, in the line its admitted merge or
+	// integration request gave. Only the server writes it.
+	Result  string `json:"result,omitempty"`
+	Attempt string `json:"attempt,omitempty"`
 	// Coordinating and ApprovedVersion are a plan's run intent and the
 	// version the operator approved; a task follows its plan's.
 	Coordinating    bool `json:"coordinating,omitempty"`
@@ -263,6 +266,8 @@ type Update struct {
 	Pin      *PinDecision `json:"pin,omitempty"`
 	// Merge is a merge request's details; only merge-request updates carry it.
 	Merge *MergeRequest `json:"merge,omitempty"`
+	// Result is a merge or integration request's result line.
+	Result string `json:"result,omitempty"`
 	// Offers is the merge approval a question's ChoiceMergeHead grants, and
 	// Approval the one a merge-approved update records (merge_approval.go).
 	Offers   *MergeApproval `json:"offers,omitempty"`
@@ -336,6 +341,8 @@ type Request struct {
 	State   string `json:"state,omitempty"`
 	// Merge is a merge-request's PR, head, method and verdict.
 	Merge *MergeRequest `json:"merge,omitempty"`
+	// Result is a merge-request's or an integrate-request's (resultField).
+	Result string `json:"result,omitempty"`
 	// MergeHead is the head a merge-approve approves, or an ask offers to
 	// (merge_approval.go); every other operation refuses it.
 	MergeHead string `json:"merge_head,omitempty"`
@@ -370,8 +377,8 @@ type Request struct {
 	// Outage is an outage-report's; every other operation refuses it.
 	Outage  *OutageReport  `json:"outage,omitempty"`
 	Balance *BalanceChange `json:"balance,omitempty"`
-	// Upgrade is an upgrade release's run or commit; every other operation
-	// refuses it (upgradeField).
+	// Upgrade is an upgrade op's; every other operation refuses it
+	// (upgradeField).
 	Upgrade *UpgradeRequest `json:"upgrade,omitempty"`
 	// Review is a review-submit's round, and Disposition a
 	// review-dispose's; every other operation refuses them (reviewFields).
