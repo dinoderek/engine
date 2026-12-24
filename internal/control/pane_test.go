@@ -10,8 +10,8 @@ import (
 	"time"
 )
 
-// paneSession is a dispatched task whose session asked a question, and the
-// private half of its run's pane key, recorded as the run started.
+// paneSession is a dispatched task whose session asked a question with two
+// choices, the first recommended, and the private half of its run's pane key, recorded as the run started.
 func paneSession(t *testing.T, s Service) (Item, Actor, Update, ed25519.PrivateKey) {
 	t.Helper()
 	repo, plan := repoPlan(t, s)
@@ -25,8 +25,14 @@ func paneSession(t *testing.T, s Service) (Item, Actor, Update, ed25519.PrivateK
 	if err := s.Started(claimed.Attempt.ID, "@4", hex.EncodeToString(pub), ""); err != nil {
 		t.Fatal(err)
 	}
-	question := call(t, s, worker, Request{Op: "ask", ID: task.ID, Body: "Approve the schema change?"}).Updates[0]
+	question := call(t, s, worker, approveOrReject(task.ID, "Approve the schema change?")).Updates[0]
 	return task, worker, question, priv
+}
+
+// approveOrReject is an ask on item with two choices, the first recommended.
+func approveOrReject(item, text string) Request {
+	first := 0
+	return Request{Op: "ask", ID: item, Body: text, Choices: []string{"Approve", "Reject"}, Recommended: &first}
 }
 
 // vouched is a pane-input of text signed as the prompt hook signs it, under
@@ -52,14 +58,14 @@ func TestASignedPaneAnswerResolvesTheTasksQuestion(t *testing.T) {
 	t.Parallel()
 	s := service(t)
 	task, worker, question, priv := paneSession(t, s)
-	const answer = "Yes, approved.\nDrop the old column too. "
+	const answer = " approve.\n"
 	out := call(t, s, worker, vouched(priv, worker.Attempt, answer, time.Time{}))
 	if len(out.Updates) != 2 {
 		t.Fatalf("updates = %+v, want the answer and the restored state", out.Updates)
 	}
 	got := out.Updates[0]
-	if got.Kind != KindPaneAnswer || got.Body != answer || got.ReplyTo != question.ID || got.Item != task.ID || got.Author != worker.Attempt {
-		t.Errorf("answer = %+v, want the text verbatim replying to %d", got, question.ID)
+	if got.Kind != KindPaneAnswer || got.Body != "Approve" || got.Pane.Typed != answer || !got.Pane.Vouched || got.ReplyTo != question.ID || got.Item != task.ID || got.Author != worker.Attempt {
+		t.Errorf("answer = %+v, want the choice, and the text verbatim, replying to %d", got, question.ID)
 	}
 	st := mustSnapshot(t, s)
 	if st.Items[task.ID].State != "running" || OwnQuestion(st.tx(), task.ID) != 0 {
@@ -121,7 +127,7 @@ func TestAPaneAnswerTheHookDidNotVouchForResolvesWithOneNote(t *testing.T) {
 			s := service(t)
 			task, worker, question, priv := paneSession(t, s)
 			out := call(t, s, worker, tc.post(priv, worker.Attempt))
-			if out.Updates[0].Kind != KindPaneAnswer || out.Updates[0].Body != "Approved" {
+			if out.Updates[0].Kind != KindPaneAnswer || out.Updates[0].Body != "Approve" || out.Updates[0].Pane.Vouched {
 				t.Fatalf("answer = %+v, want it recorded", out.Updates[0])
 			}
 			st := mustSnapshot(t, s)
@@ -163,8 +169,8 @@ func TestAPaneAnswerResolvesAQuestionTheTaskAskedOnItsPlan(t *testing.T) {
 	task := newTask(t, s, repo.ID, plan.ID)
 	approve(t, s, plan)
 	worker, _ := dispatch(t, s, task)
-	question := call(t, s, worker, Request{Op: "ask", ID: plan.ID, Body: "The unit lane is red on main"}).Updates[0]
-	out := call(t, s, worker, Request{Op: "pane-input", Body: "Fixed; merge main in"})
+	question := call(t, s, worker, Request{Op: "ask", ID: plan.ID, Body: "The unit lane is red on main", Choices: []string{"Fixed", "Wait"}}).Updates[0]
+	out := call(t, s, worker, Request{Op: "pane-input", Body: "1"})
 	if out.Updates[0].ReplyTo != question.ID || out.Updates[0].Item != plan.ID {
 		t.Fatalf("answer = %+v, want it on the plan, resolving %d", out.Updates[0], question.ID)
 	}
@@ -240,13 +246,13 @@ func TestAPaneAnswerPrefersTheSessionsOwnQuestion(t *testing.T) {
 	_, plan := repoPlan(t, s)
 	approve(t, s, plan)
 	planner, _ := dispatch(t, s, plan)
-	theirs := call(t, s, op, Request{Op: "ask", ID: plan.ID, Body: "Should the plan change scope?"}).Updates[0]
-	own := call(t, s, planner, Request{Op: "ask", ID: plan.ID, Body: "Split the task?"}).Updates[0]
-	out := call(t, s, planner, Request{Op: "pane-input", Body: "Yes, split it"})
+	theirs := call(t, s, op, approveOrReject(plan.ID, "Should the plan change scope?")).Updates[0]
+	own := call(t, s, planner, approveOrReject(plan.ID, "Split the task?")).Updates[0]
+	out := call(t, s, planner, Request{Op: "pane-input", Body: "Yes"})
 	if out.Updates[0].ReplyTo != own.ID {
 		t.Errorf("the planner's pane answer resolved %d, want its own question %d over the older %d", out.Updates[0].ReplyTo, own.ID, theirs.ID)
 	}
-	if out = call(t, s, planner, Request{Op: "pane-input", Body: "No, keep the scope"}); out.Updates[0].ReplyTo != theirs.ID {
+	if out = call(t, s, planner, Request{Op: "pane-input", Body: "reject"}); out.Updates[0].ReplyTo != theirs.ID {
 		t.Errorf("with its own answered, the pane answer resolved %d, want %d", out.Updates[0].ReplyTo, theirs.ID)
 	}
 }
@@ -262,8 +268,8 @@ func TestAHarnessCommandAnswersNothing(t *testing.T) {
 	if st := mustSnapshot(t, s); st.Items[task.ID].State != "needs-human" {
 		t.Errorf("task %s, want it still held", st.Items[task.ID].State)
 	}
-	if out = call(t, s, worker, Request{Op: "pane-input", Body: "/tmp/x is fine"}); out.Updates[0].Kind != KindPaneAnswer {
-		t.Errorf("an answer starting with a path answered nothing: %+v", out.Updates[0])
+	if out.Updates[0].ReplyTo != 0 {
+		t.Errorf("a slash command is chat about question %d", out.Updates[0].ReplyTo)
 	}
 }
 

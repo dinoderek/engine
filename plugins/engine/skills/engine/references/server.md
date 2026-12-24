@@ -83,7 +83,7 @@ Follow `build` hands-off with these changes.
        `engine ask <task> "<lead>" --why <text> --choice "Refresh first"
        --merge-head <full-sha>`, then end your turn. Once approved, the queue
        merges it: request nothing.
-     - `pane-refused`: a pane answer cannot approve a merge. Say where to answer.
+     - `pane-refused`: a pane pick approves no merge. Say where to answer.
      - `merge-refused`: the entry has ended. Act on its reason (a red check, a
        closed PR, a timeout, a branch rule to ask the operator about), then
        request again. For a host or `gh` failure the operator is told: end your
@@ -132,8 +132,9 @@ The classes and "Ask once" are `build`'s (`hard-stops.md`). Here:
   `foreign-failures.md` still has you ask, ask it once with
   `engine ask <plan> <question>`. It holds your task and the plan's new
   dispatches; its resolution answers them all.
-- **Host problems are the coordinator's readiness job, not a question.** A tool
-  that breaks mid-task is `engine ask <task>`, never on the plan.
+- **Host problems are the coordinator's readiness job, not a question.** For a
+  tool broken mid-task, `engine ask <task>`.
 - **Never say the operator agreed without citing the update that holds it.**
-  When the operator answers in the pane, the hook records it; do not re-post it.
+  The hook records a pick typed in the pane; do not re-post it. Any other
+  pane text is chat: load `hard-stops.md`, "Chat in the pane".
 - Only the operator ends the stop; resolving its last open question restores your task's state and wakes you.

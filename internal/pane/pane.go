@@ -2,7 +2,8 @@
 // of an engine session, through the session's prompt hook. The hook tells
 // the operator's prompts from engine's by the run's typed-text log; it
 // records the operator's verbatim with the pane-input op, which resolves the
-// open question that holds the session's item.
+// open question that holds the session's item when the text picks a choice of
+// it, and is chat otherwise.
 //
 // It detects a fake, it does not prevent one: the hook signs each post with
 // the run's pane key and says whether the text is among the prompts in the

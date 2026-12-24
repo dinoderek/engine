@@ -127,6 +127,11 @@ type Attempt struct {
 	ResetsAt   int64     `json:"resets_at,omitempty"`
 	ResumedFor int64     `json:"resumed_for,omitempty"`
 	ResumeAt   time.Time `json:"resume_at,omitempty"`
+	// OperatorSpoke and SessionSpoke are when each side last spoke in the
+	// session's pane, by its host's clock: the operator's last text
+	// (operatorSpoke), and the session's last activity once a turn ended.
+	OperatorSpoke time.Time `json:"operator_spoke,omitzero"`
+	SessionSpoke  time.Time `json:"session_spoke,omitzero"`
 	// LimitedSince is when the session was first seen limited in its current
 	// spell at a usage limit.
 	LimitedSince time.Time `json:"limited_since,omitzero"`
@@ -259,6 +264,10 @@ type Update struct {
 	// Approval the one a merge-approved update records (merge_approval.go).
 	Offers   *MergeApproval `json:"offers,omitempty"`
 	Approval *MergeApproval `json:"approval,omitempty"`
+	// Pane is a pane answer's or message's post, and Quote the operator's
+	// words a session's answered resolution rests on (answered.go).
+	Pane  *PaneText  `json:"pane,omitempty"`
+	Quote *PaneQuote `json:"quote,omitempty"`
 	// Behind is how a merged update's PR merged while behind its base.
 	Behind *MergedBehind `json:"behind,omitempty"`
 	// Refresh is what a merge-turn update's refresh must test.
@@ -327,6 +336,9 @@ type Request struct {
 	Evidence *Evidence `json:"evidence,omitempty"`
 	// Pane is how a pane-input post's prompt hook vouches for it.
 	Pane *PaneInput `json:"pane,omitempty"`
+	// Quote is the operator's words an answered rests on; every other
+	// operation refuses it.
+	Quote string `json:"quote,omitempty"`
 	// Move is a task-move's destination, or a host-move's harness filter and
 	// confirmation; every other operation refuses it.
 	Move *MoveRequest `json:"move,omitempty"`
@@ -374,14 +386,16 @@ type Request struct {
 
 // Response contains one operation's result. Credentials are only returned at dispatch.
 type Response struct {
-	Repair     *Repair      `json:"repair,omitempty"`
-	Conversion *Conversion  `json:"conversion,omitempty"`
-	Item       *Item        `json:"item,omitempty"`
-	Items      []Item       `json:"items,omitempty"`
-	Updates    []Update     `json:"updates,omitempty"`
-	Attempt    *Attempt     `json:"attempt,omitempty"`
-	Attempts   []Attempt    `json:"attempts,omitempty"`
-	Queue      []QueueEntry `json:"queue,omitempty"`
+	Repair     *Repair     `json:"repair,omitempty"`
+	Conversion *Conversion `json:"conversion,omitempty"`
+	Item       *Item       `json:"item,omitempty"`
+	Items      []Item      `json:"items,omitempty"`
+	Updates    []Update    `json:"updates,omitempty"`
+	// Next is, in reply to a session's ask, what closes its question.
+	Next     string       `json:"next,omitempty"`
+	Attempt  *Attempt     `json:"attempt,omitempty"`
+	Attempts []Attempt    `json:"attempts,omitempty"`
+	Queue    []QueueEntry `json:"queue,omitempty"`
 	// Final is a repository merge queue read's finalisation turn: its
 	// holder and waiters, while it has any.
 	Final    *Finalisation `json:"final,omitempty"`

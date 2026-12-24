@@ -70,6 +70,8 @@ func TestPendingMessageCountsResolutionsOnlyForTheTasksPlan(t *testing.T) {
 		{"plan resolution", task, control.Update{ID: 2, Item: "p2", Kind: "resolved", Author: "operator"}, 2},
 		{"plan pane answer", task, control.Update{ID: 2, Item: "p2", Kind: control.KindPaneAnswer, Author: "a2"}, 2},
 		{"own pane answer", task, control.Update{ID: 2, Item: "t3", Kind: control.KindPaneAnswer, Author: "a1"}, 0},
+		{"own recorded answer", task, control.Update{ID: 2, Item: "t3", Kind: "resolved", Author: "operator", Quote: &control.PaneQuote{Attempt: "a1"}}, 0},
+		{"another session's recorded answer", task, control.Update{ID: 2, Item: "p2", Kind: "resolved", Author: "operator", Quote: &control.PaneQuote{Attempt: "a2"}}, 2},
 		{"plan pane message", task, control.Update{ID: 2, Item: "p2", Kind: control.KindPaneMessage, Author: "a2"}, 0},
 		{"plan reply", task, control.Update{ID: 2, Item: "p2", Kind: "reply", Author: "operator"}, 0},
 		{"plan state", task, control.Update{ID: 2, Item: "p2", Kind: "state", Author: "operator"}, 0},

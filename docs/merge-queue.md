@@ -27,7 +27,7 @@ The operator gives it in either way, before or after the request:
 - `engine task merge-approve <task> --head <sha> --body <why>`. It also answers an open question that offers the same merge.
 - The choice "Merge tested head" on a question. `engine ask <task> … --merge-head <sha>` makes the server add that choice, last, and a line naming the PR and head. No asker can word a choice that way. The answer's first line must be the choice exactly; a note may follow. The approval is recorded with the resolution.
 
-Workers, the coordinator and recovery get a 403. Text typed in a session's pane arrives on the session's credential, so it never approves: the question stays open and a `pane-refused` update tells the session where the operator can answer.
+Workers, the coordinator and recovery get a 403. Text typed in a session's pane arrives on the session's credential, so it never approves: the question stays open, and after a pick a `pane-refused` update tells the session where the operator can answer.
 
 Both are refused for a task with no PR and for a head other than the queued one. In plan delivery only the acceptance task takes one, at the plan's recorded tip, and never for a queued rebase. A question gives up the finalisation turn: once approved, take it again and request the same head.
 

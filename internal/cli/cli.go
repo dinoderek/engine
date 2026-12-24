@@ -33,6 +33,9 @@ commands:
   summary [--json]          open questions, running tasks and pending plans
   updates, inbox            read durable task updates or operator messages
   ask, reply, ack, resolve  exchange and resolve operator questions
+  answered <question> <decision> --quote <words>
+                            record the answer the operator typed in this
+                            session's pane in their own words
   merge-queue, attempt      a repository's merge queue and execution attempts
   balance show|set|clear|reset
                             view or change fixed and temporary backend weights

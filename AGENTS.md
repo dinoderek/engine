@@ -74,7 +74,7 @@
 | updates, questions, pane answers or the inbox | `docs/operator-inbox.md` |
 | an operator message's parts, limits or rendering | `docs/operator-messages.md` |
 | a harness adapter or what the core asks of one | `docs/harnesses.md` |
-| the prompt hook, typed-text log or how pane answers reach the server | `docs/pane-input.md` |
+| the prompt hook, typed-text log or how pane text reaches the server | `docs/pane-input.md` |
 | a harness launch line or tier | `docs/launch-lines.md` |
 | how engine drives tmux: windows, scopes, typing, working directory | `docs/tmux.md` |
 | a host's PATH prefix, the readiness probe or its notes | `docs/readiness.md` |
