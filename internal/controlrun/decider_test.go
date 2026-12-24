@@ -343,7 +343,7 @@ func TestWhereTheDeciderRuns(t *testing.T) {
 		"paused": {change: func(r *deciderRig) {
 			execute(r.t, r.c.Service, control.Request{Op: "host-pause", ID: "devbox"})
 		}, other: true},
-		"unreachable": {change: func(r *deciderRig) { r.devbox.outage, r.devbox.diffErr = true, errors.New("no route") }, other: true, missing: "no route"},
+		"unreachable": {change: func(r *deciderRig) { r.devbox.outage, r.devbox.diffErr = true, errors.New("no route") }, other: true, missing: "could not read it"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -362,7 +362,11 @@ func TestWhereTheDeciderRuns(t *testing.T) {
 			if err := json.Unmarshal(ran.calls()[0].Evidence, &ev); err != nil {
 				t.Fatal(err)
 			}
-			if (ev.Diff.Untrusted == "") != (c.missing != "") || !strings.Contains(ev.Diff.Missing, c.missing) {
+			want := "+a flag"
+			if c.missing != "" {
+				want = "no route"
+			}
+			if ev.Diff.Untrusted != want || (ev.Diff.Missing == "") != (c.missing == "") || !strings.Contains(ev.Diff.Missing, c.missing) {
 				t.Errorf("diff: %+v", ev.Diff)
 			}
 			r.pass()

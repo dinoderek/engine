@@ -331,7 +331,7 @@ func readDiff(asking remote.Client, r hostops.WorkDiffRequest) recovery.DiffEv {
 	got, err := remote.WorkDiff(asking, r)
 	switch {
 	case err != nil:
-		out.Missing = "its host could not read it: " + err.Error()
+		out.Missing, out.Untrusted = "its host could not read it, and said what follows", err.Error()
 	case got.Diff == "":
 		out.Missing = "the session changed nothing yet"
 	default:
