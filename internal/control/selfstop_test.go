@@ -333,3 +333,47 @@ func TestARetriedStopReturnsItsFirstReply(t *testing.T) {
 		}
 	}
 }
+
+// In a stopped plan a stopped attempt's window is left to release only until
+// a later attempt opened one, on whichever host; a moved one's, until a
+// later attempt opened one on its own host.
+func TestAWindowALaterAttemptTookOverIsNotLeft(t *testing.T) {
+	t.Parallel()
+	for name, tt := range map[string]struct {
+		reason, host string
+		left         bool
+	}{
+		"stopped, then on another host": {EndStopped, "mac", false},
+		"stopped, then on its own":      {EndStopped, "devbox", false},
+		"moved, then on another host":   {EndMoved, "mac", true},
+		"moved, then on its own":        {EndMoved, "devbox", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s := service(t)
+			task, _, _ := repairing(t, s)
+			first := task.Attempt
+			editAttempt(t, s.Store, first, func(at *Attempt) { at.State, at.Reason, at.Host = "ended", tt.reason, "devbox" })
+			call(t, s, op, Request{Op: "stop", ID: task.Plan})
+			left := func() (ids []string) {
+				edit(t, s.Store, func(tx *Tx) {
+					for _, at := range tx.UncoordinatedLeft() {
+						ids = append(ids, at.ID)
+					}
+				})
+				return ids
+			}
+			if got := left(); !slices.Equal(got, []string{first}) {
+				t.Fatalf("left %v before a later attempt, want %s", got, first)
+			}
+			edit(t, s.Store, func(tx *Tx) {
+				later := tx.attempt(first)
+				later.ID, later.State, later.Reason, later.Host, later.Window = "a9999", "ended", EndVanished, tt.host, "@9"
+				tx.PutAttempt(later)
+			})
+			if got := left(); slices.Contains(got, first) != tt.left {
+				t.Errorf("left %v after it, want %s in it: %v", got, first, tt.left)
+			}
+		})
+	}
+}

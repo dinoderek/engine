@@ -321,16 +321,24 @@ func (c *Coordinator) release(a reconcile.Action, cfg *hosts.Config) error {
 // host is told nothing: its resume opens on the kept worktree and branch.
 // pushing is true while origin lacks a stopped or waiting attempt's commits: its release
 // is not recorded, so each pass pushes again and no resume starts without them.
+// A cancelled task never resumes, so its release is recorded whatever it left.
 func (c *Coordinator) movedLeft(a reconcile.Action, reply hostops.Released) (pushing bool, err error) {
 	if reply.Unpushed == "" {
 		return false, nil
 	}
 	var at control.Attempt
+	var item control.Item
 	if err := read(c.Service.Store, func(tx *control.Tx) error {
 		at, _ = tx.Attempt(a.Attempt)
+		item, _ = tx.Item(a.Item)
 		return nil
 	}); err != nil {
 		return false, err
+	}
+	if item.State == control.StateCancelled {
+		return false, c.notice(a.Item, "cancelled-left/"+a.Attempt, control.NoticeOf(control.NoticeGeneric,
+			fmt.Sprintf("%s is cancelled, and its session %s on host %s was closed, keeping its worktree there.", a.Item, a.Session.Name, a.Session.Host),
+			fmt.Sprintf("What origin lacks: %s. Engine does not push it again: push the branch from its worktree if you want to keep it.", reply.Unpushed), ""))
 	}
 	if at.Shelved() {
 		lead, kind, move := a.Item+" waits on another task", "waiting", "engine task move "+a.Item

@@ -21,7 +21,7 @@ window.engine.control = function (ctx) {
     stop: { text: "Stop", path: (id) => "/api/plans/" + id + "/stop", confirm: true, danger: true, done: "Coordination stopped.",
       effect: "Stops dispatching this plan's tasks. Sessions already running carry on, and no task fails." },
     "task-stop": { text: "Stop", path: (id) => "/api/tasks/" + id + "/stop", confirm: true, danger: true, done: "Stopped; the task is held.",
-      effect: "Ends the running session without failing the task. Its window closes, its branch and worktree stay, and the task is held until you resume it." },
+      effect: "Ends the running session without failing the task. Its window closes, its branch and worktree stay, and the task is held until you resume it. Its open questions are withdrawn." },
     move: { text: "Move", path: (id) => "/api/tasks/" + id + "/move", confirm: true, done: "Moved; its refused dispatch ends on the next pass.",
       fields: [
         { name: "host", label: "Host", placeholder: "any host but this one" },

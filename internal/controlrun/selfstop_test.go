@@ -177,3 +177,27 @@ func TestRecoveryLeavesASessionThatStoppedItselfAlone(t *testing.T) {
 
 // pastClaim is well past the time a session has to claim its task.
 const pastClaim = 2 * control.ClaimWait
+
+// A cancelled task never resumes, so a push that fails as its window closes
+// is not tried on every pass: the operator hears once what origin lacks.
+func TestACancelledTasksFailedPushIsToldOnceAndNotRetried(t *testing.T) {
+	t.Parallel()
+	c, h, _, _, task := setup(t)
+	pass(t, c)
+	pass(t, c)
+	claim(t, c, task)
+	stopItself(t, c, task, "stop", task.Plan)
+	st, _ := snapshotOf(c.Service.Store)
+	execute(t, c.Service, control.Request{Op: "cancel", ID: task.Plan, Version: st.Items[task.Plan].Version})
+	h.unpushed = "2 commits on its branch"
+	for range 3 {
+		pass(t, c)
+	}
+	if at := triesOf(t, c, task.ID); len(h.released) != 1 || !at[0].MoveReleased {
+		t.Fatalf("released %v, attempts %+v; want one release, recorded", h.released, at)
+	}
+	n := operatorNotices(t, c, task.ID)
+	if len(n) != 1 || !strings.Contains(n[0].Body, "is cancelled") || !strings.Contains(n[0].Body, "2 commits on its branch") || strings.Contains(n[0].Body, "resume") {
+		t.Errorf("notices %+v", n)
+	}
+}
