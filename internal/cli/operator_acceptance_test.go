@@ -296,7 +296,7 @@ func TestHostStatusAllShowsEveryHost(t *testing.T) {
 	out := f.mustOperator("host", "status", "--all")
 	wantIn(t, out, "As of the coordinator's pass at 2026-11-20T09:00:00Z")
 	wantRow(t, out, "lab", "no: host lab is unreachable over ssh (dev@lab): ssh: connect to host dev@lab port 22: No route to host", "-", "-", "-")
-	wantRow(t, out, "mac", "yes", "0 of 2 (heavy 0 of 2)", fmt.Sprintf("claude five_hour 40%% to %s", time.Unix(reset, 0).UTC().Format("01-02 15:04Z")), "ready")
+	wantRow(t, out, "mac", "yes", "0 of 2 (heavy 0 of 2)", fmt.Sprintf("claude 5-hour 40%% to %s", time.Unix(reset, 0).UTC().Format("01-02 15:04Z")), "ready")
 	wantRow(t, out, "box", "yes", "2 of 2 (heavy 2 of 2)", "-", "unready: fleet/app: ./dev doctor failed (the readiness note has the output)")
 	for _, task := range []control.Item{flag, sw} {
 		at := f.get(task.ID).Attempt

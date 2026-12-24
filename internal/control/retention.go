@@ -12,6 +12,10 @@ const (
 	// loadSampleSweepLimit caps the samples one write deletes.
 	loadSampleRetention  = 14 * 24 * time.Hour
 	loadSampleSweepLimit = 500
+	// slotUseRetention is how long a slot record out of force is kept, and
+	// slotUseSweepLimit caps the records one write deletes.
+	slotUseRetention  = 90 * 24 * time.Hour
+	slotUseSweepLimit = 500
 )
 
 // deleteExpiredReceipts deletes the oldest receipts written before its first
@@ -42,10 +46,11 @@ func (t *Tx) DeleteExpiredReceipts(cutoff time.Time, limit int) int {
 
 // sweep is the retention every write op runs before it looks up its
 // request key, so a key whose receipt has expired is a new request. It also
-// deletes expired load samples and gate rows.
+// deletes expired load samples, slot records and gate rows.
 func (s Service) sweep(tx *Tx) {
 	tx.DeleteExpiredReceipts(s.now().Add(-receiptRetention), receiptSweepLimit)
 	s.sweepLoadSamples(tx)
+	s.sweepSlotUse(tx)
 	s.sweepGateRows(tx)
 }
 

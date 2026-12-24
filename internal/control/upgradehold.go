@@ -19,10 +19,16 @@ type UpgradeHold struct {
 
 // UpgradeRequest is an upgrade op's hold or release: the run, the commit,
 // and for a hold the hosts it holds. A release names its run or its commit.
+// On a start or an end it is instead what the run changes (UpgradeRun):
+// Before, Commit as its After, Titles and Changes, each optional.
 type UpgradeRequest struct {
 	Run    string   `json:"run,omitempty"`
 	Commit string   `json:"commit,omitempty"`
 	Hosts  []string `json:"hosts,omitempty"`
+
+	Before  string   `json:"before,omitempty"`
+	Titles  []string `json:"titles,omitempty"`
+	Changes int      `json:"changes,omitempty"`
 }
 
 // UpgradeRelease is the upgrade op's stage that lifts a host's hold.
@@ -88,10 +94,17 @@ func liftUpgrade(tx *Tx, host string) {
 }
 
 // upgradeField refuses an upgrade request on any operation but upgrade, and
-// on its start and end.
+// on it one with another stage's fields.
 func upgradeField(r Request) error {
-	if r.Upgrade != nil && (r.Op != "upgrade" || r.State != UpgradeRelease) {
-		return problem(400, "only the upgrade op's release takes an upgrade request")
+	switch u := r.Upgrade; {
+	case u == nil:
+		return nil
+	case r.Op != "upgrade":
+		return problem(400, "only the upgrade op takes an upgrade request")
+	case r.State != UpgradeRelease:
+		return u.markable()
+	case u.Before != "" || len(u.Titles) > 0 || u.Changes != 0:
+		return problem(400, "an upgrade release takes no changes")
 	}
 	return nil
 }

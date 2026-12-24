@@ -15,7 +15,7 @@ once they end.
 | Source | Events |
 | --- | --- |
 | `attempt` | each session, a span from its dispatch (`dispatch`, `retry`, or `move` after a moved attempt) to its end; `session-end` with its reason; `idle` and `limited` spells; a limit `resume` |
-| `update` | `session-start`; state changes; created, held, resumed, completed outside and cleaned; each `question` a span to its resolution, with its `reply` and `answer` (or `withdrawn`) updates, a plan question's included; each merge, integrate or finalisation-turn request a span to the reply that ends its wait, else the next request of its kind; the queue and delivery replies, a plan's delivery being its acceptance task's final `merged` |
+| `update` | `session-start`; each `step`; state changes; created, held, resumed, completed outside and cleaned; each `question` a span to its resolution, with its `reply` and `answer` (or `withdrawn`) updates, a plan question's included; each merge, integrate or finalisation-turn request a span to the reply that ends its wait, else the next request of its kind; the queue and delivery replies, a plan's delivery being its acceptance task's final `merged` |
 | `review` | each round, a span from its start to its submission; its `disposition` |
 | `review-audit` | delivery audit results and failed attempts. For coverage and retries, load `review-records.md`. |
 | `github` | `pr-opened`, `pr-merged`, each `push`, each `ci` run, and the fetch's own `github-fetched`, `github-failed` and `github-abandoned` |

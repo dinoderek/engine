@@ -79,7 +79,7 @@ func (s Service) mergeRequest(tx *Tx, a Actor, r Request) (Response, error) {
 	m := *r.Merge
 	u := tx.AppendUpdate(a, Request{ID: item.ID}, "merge-request",
 		fmt.Sprintf("Ready to merge %s at %s (%s); review %s.", m.PR, m.Head, m.Method, m.Verdict), s.now())
-	u.Merge = &m
+	u.Merge, u.Result = &m, strings.TrimSpace(r.Result)
 	tx.PutUpdate(u)
 	if !queued || e.Phase == QueueRefresh {
 		e = QueueEntry{Task: item.ID, Repo: item.Repo, Seq: u.ID, Phase: QueueWaiting}
@@ -220,7 +220,7 @@ func (s Service) QueueStep(q QueueStep) (bool, error) {
 		}
 		if q.Done {
 			item := tx.item(cur.Task)
-			item.State, item.PR = "done", cur.PR
+			item.State, item.PR, item.Result = "done", cur.PR, tx.update(cur.Request).Result
 			item.Version++
 			tx.PutItem(item)
 		}
@@ -270,7 +270,7 @@ func (s Service) RecordMerged(id, pr, body string, request int, behind *MergedBe
 			return nil
 		}
 		a, now := Actor{Name: "coordinator", Role: "coordinator"}, s.now()
-		item.State, item.PR = "done", pr
+		item.State, item.PR, item.Result = "done", pr, tx.update(request).Result
 		item.Version++
 		tx.PutItem(item)
 		tx.DeleteQueueEntry(id)

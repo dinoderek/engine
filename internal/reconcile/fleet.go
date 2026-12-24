@@ -55,6 +55,8 @@ type HostLoad struct {
 	PauseSubscriptionsOnly bool
 	// FreeHeavySlots is how many heavy sessions the host can start now.
 	FreeHeavySlots int
+	// Heavy is how many of the host's heavy slots hold a session.
+	Heavy int
 	// Sessions counts the live sessions of each harness on the host.
 	Sessions map[string]int
 	// Live names the host's live windows.
@@ -107,9 +109,9 @@ func Load(name string, harnesses, capabilities []string, st hostops.Status, err 
 		return l
 	}
 	l.FreeSlots, l.FreeHeavySlots, l.Status = st.FreeSlots, st.FreeHeavySlots, st
-	harness := map[string]string{}
+	harness, heavy := map[string]string{}, map[string]bool{}
 	for _, r := range st.Runs {
-		harness[r.Name] = r.Record.Harness
+		harness[r.Name], heavy[r.Name] = r.Record.Harness, r.Record.Heavy
 	}
 	for _, w := range st.Windows {
 		if !w.Alive {
@@ -118,6 +120,9 @@ func Load(name string, harnesses, capabilities []string, st hostops.Status, err 
 		l.Live = append(l.Live, w.Name)
 		if hn := harness[w.Name]; hn != "" {
 			l.Sessions[hn]++
+		}
+		if heavy[w.Name] {
+			l.Heavy++
 		}
 	}
 	return l
@@ -380,7 +385,9 @@ type Refusing struct {
 type verdict struct {
 	skip       bool
 	lack, wait string
-	refusing   *Refusing
+	// limited is set when wait is for a usage limit to pass.
+	limited  bool
+	refusing *Refusing
 }
 
 // verdict is what host h says to item w with harness.
@@ -424,7 +431,7 @@ func (f Fleet) verdict(w Want, h HostLoad, harness string, probed map[pair]bool)
 	case !ready.Known:
 		return verdict{wait: h.Name + " waits for its readiness probe"}
 	}
-	return verdict{wait: limit}
+	return verdict{wait: limit, limited: limit != ""}
 }
 
 // refused is the item's launch on host and harness that the host refused

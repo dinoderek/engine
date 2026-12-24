@@ -31,7 +31,7 @@ func twoHosts() control.HostStatus {
 				{Name: "demo-6", Result: "oom-kill", MemoryPeak: 512 << 20},
 				{Name: "demo-9", Result: "oom-kill"},
 			},
-			Quota: []control.HostQuota{{Harness: "claude", Window: "5h", Used: 40, ResetsAt: 1700000000}},
+			Quota: []control.HostQuota{{Harness: "claude", Window: "five_hour", Minutes: 300, Used: 40, ResetsAt: 1700000000}, {Harness: "codex", Window: "five_hour", Minutes: 10080, Used: 75, ResetsAt: 1700000000}, {Harness: "codex", Window: "seven_day", Used: 5, ResetsAt: 1700000000}},
 			Readiness: []control.HostReadiness{
 				{Repo: "o/a", State: "ready"},
 				{Repo: "o/b", State: "unready", Detail: "gh auth status failed (the readiness note has the output)"},
@@ -49,7 +49,9 @@ func TestRenderHostStatusTable(t *testing.T) {
 	for _, text := range []string{
 		"mac     no: ssh: connect timed out  -                      -",
 		"2 of 4 (heavy 1 of 2)",
-		"claude 5h 40% to 11-14 22:13Z",
+		"claude 5-hour 40% to 11-14 22:13Z",
+		"codex weekly 75% to 11-14 22:13Z",
+		"codex 5% to 11-14 22:13Z",
 		"unready: codex signed out; o/b: gh auth status failed (the readiness note has the output); 1 repo(s) not probed yet",
 		"devbox  demo-7  working  claude   t7 (a9)",
 		"devbox  demo-3  exited   claude   -",

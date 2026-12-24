@@ -125,7 +125,7 @@ func (f *fleet) hold(out io.Writer) bool {
 	if !f.activated[f.server.Name] {
 		// An engine that cannot be read may be the target: the hold is tried,
 		// and an older engine refuses its flag, writing nothing.
-		if rev, err := f.engineAt(ctx, f.server); err == nil && rev != "none" && rev != short(f.commit) {
+		if rev, _, err := f.engineAt(ctx, f.server); err == nil && rev != "none" && rev != short(f.commit) {
 			fmt.Fprintf(out, "   skipped: %s runs engine %s, not the target, and holds nothing\n", f.server.Name, rev)
 			return true
 		}

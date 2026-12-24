@@ -8,7 +8,7 @@ import (
 // StartPass saves now as the start of a coordinator pass and returns the
 // time the coordinator was last known to run, zero when there was none. When
 // that is more than gap before now, the server was unavailable between them: the
-// same transaction clears the wait and idle starts of every attempt not yet
+// same transaction stores the outage and clears the wait and idle starts of every attempt not yet
 // ended, so their stalls count from now, and the start of each host's
 // unreachable stretch not yet asked about.
 func (s *Store) StartPass(now time.Time, gap time.Duration) (prev time.Time, outage bool, err error) {
@@ -19,6 +19,7 @@ func (s *Store) StartPass(now time.Time, gap time.Duration) (prev time.Time, out
 		if !outage {
 			return nil
 		}
+		tx.putOutage(prev, now)
 		for _, at := range tx.UnendedAttempts() {
 			cleared := at
 			cleared.WaitingSince, cleared.IdleSince = time.Time{}, time.Time{}

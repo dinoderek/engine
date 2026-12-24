@@ -1,0 +1,128 @@
+package reconcile
+
+import (
+	"slices"
+
+	"github.com/dinoderek/engine/internal/control"
+)
+
+// Waiting is a ready task placement could not start, and why.
+type Waiting struct {
+	Want   Want
+	Reason string
+}
+
+// Waits are v's ready tasks that placement does not start now, in start
+// order, and v's fleet once it starts the others; none waits while the
+// plan's own step comes first.
+func Waits(v View) ([]Waiting, Fleet) {
+	if _, planning := planStep(v); planning || len(v.Lint) > 0 {
+		return nil, v.Fleet
+	}
+	tasks, placed := placements(v)
+	var out []Waiting
+	after := v.Fleet
+	after.Hosts = slices.Clone(after.Hosts)
+	for i, p := range placed {
+		w := want(tasks[i])
+		if p.Wait != "" {
+			out = append(out, Waiting{Want: w, Reason: p.Wait})
+			continue
+		}
+		at := slices.IndexFunc(after.Hosts, func(h HostLoad) bool { return h.Name == p.Host })
+		after.Hosts[at].start(after.heavy(w))
+	}
+	return out, after
+}
+
+// start takes the slot of a session about to start.
+func (h *HostLoad) start(heavy bool) {
+	left := h.free().take(heavy)
+	h.FreeSlots, h.FreeHeavySlots = left.all, left.heavy
+	if heavy {
+		h.Heavy++
+	}
+}
+
+// SlotUses is how f's hosts use their slots, and why each one's free slot is
+// not used while waits, every plan's in start order, do not start.
+func SlotUses(f Fleet, waits []Waiting) []control.SlotUse {
+	running := f.Running()
+	out := make([]control.SlotUse, 0, len(f.Hosts))
+	for _, h := range f.Hosts {
+		u := control.SlotUse{Host: h.Name, Paused: h.launchPaused("")}
+		if h.Unreachable != "" {
+			u.Unreachable, u.Idle = true, &control.SlotIdle{Code: control.IdleUnreachable, Detail: h.Unreachable}
+			out = append(out, u)
+			continue
+		}
+		free := h.free()
+		u.Slots, u.HeavySlots = h.Status.Slots, h.Status.HeavySlots
+		u.Busy, u.HeavyBusy = max(0, u.Slots-free.all), min(u.HeavySlots, h.Heavy)
+		for _, harness := range h.Harnesses {
+			if f.limitWait(h.Name, harness) != "" {
+				u.Limited = append(u.Limited, harness)
+			}
+		}
+		slices.Sort(u.Limited)
+		if free.all > 0 {
+			idle := f.idle(h, waits, running)
+			u.Idle = &idle
+		}
+		out = append(out, u)
+	}
+	return out
+}
+
+// idleRank orders the reasons waiting tasks leave one slot free, the one a
+// report shows first; between equals the task that starts first gives it.
+var idleRank = []string{control.IdleNoHeavySlot, control.IdleUsageLimit, control.IdleOther}
+
+// idle is why h's free slot is not used.
+func (f Fleet) idle(h HostLoad, waits []Waiting, running map[string]int) control.SlotIdle {
+	switch {
+	case h.held():
+		return control.SlotIdle{Code: control.IdlePaused, Detail: "held until engine upgrade's setup of it passes"}
+	case h.launchPaused(""):
+		return control.SlotIdle{Code: control.IdlePaused}
+	case len(waits) == 0:
+		return control.SlotIdle{Code: control.IdleNothingReady}
+	}
+	var reasons []control.SlotIdle
+	for _, w := range waits {
+		reasons = append(reasons, f.leaves(h, w, running)...)
+	}
+	return slices.MinFunc(reasons, func(a, b control.SlotIdle) int {
+		return slices.Index(idleRank, a.Code) - slices.Index(idleRank, b.Code)
+	})
+}
+
+// leaves is why w leaves h's free slot unused: a reason for each harness it
+// could start with.
+func (f Fleet) leaves(h HostLoad, w Waiting, running map[string]int) []control.SlotIdle {
+	because := func(code, detail string) control.SlotIdle {
+		return control.SlotIdle{Code: code, Detail: w.Want.ID + ": " + detail}
+	}
+	names, _, err := f.harnesses(w.Want, running)
+	if err != nil || len(names) == 0 {
+		return []control.SlotIdle{because(control.IdleOther, w.Reason)}
+	}
+	var out []control.SlotIdle
+	for _, name := range names {
+		v := f.hostVerdict(w.Want, h, name, nil)
+		switch {
+		case v.limited:
+			out = append(out, because(control.IdleUsageLimit, v.wait))
+		case v.skip:
+			out = append(out, because(control.IdleOther, "it can only start on "+w.Want.Host))
+		case v.lack != "" || v.wait != "":
+			out = append(out, because(control.IdleOther, v.lack+v.wait))
+		case f.heavy(w.Want) && h.free().heavy < 1:
+			out = append(out, because(control.IdleNoHeavySlot, "it needs a heavy slot"))
+		default:
+			// Its harness is at its cap, or its slot opened after its turn.
+			out = append(out, because(control.IdleOther, w.Reason))
+		}
+	}
+	return out
+}

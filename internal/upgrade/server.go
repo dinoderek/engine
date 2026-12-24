@@ -46,11 +46,12 @@ func serviceCommand(operation, line string) harness.SetupCommand {
 	return harness.SetupCommand{Operation: operation, Line: line, Limit: 2 * time.Minute}
 }
 
-// stop marks the upgrade's start on the server, sets the maintenance mark,
-// which keeps the watcher from starting the server, then stops the server's
-// unit. From the stop on, the start
-// runs on every exit.
+// stop reads what the upgrade changes and marks its start on the server,
+// sets the maintenance mark, which keeps the watcher from starting the
+// server, then stops the server's unit. From the stop on, the start runs on
+// every exit.
 func (f *fleet) stop(out io.Writer) bool {
+	f.readChanges(out)
 	f.mark(out, false)
 	f.marked = true
 	if !f.runOn(f.server, serviceCommand("the maintenance mark", hosts.MarkMaintenanceLine()), out) {

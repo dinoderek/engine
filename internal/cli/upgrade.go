@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"os/signal"
 	"strings"
@@ -46,7 +47,7 @@ func upgradeDeps(env Env, ctx context.Context) upgrade.Deps {
 	return upgrade.Deps{
 		Home: env.Home, Exec: env.SSH, GH: boundedRun(env, ctx, 45*time.Second), Harnesses: adapters(env), Now: env.Now, Sleep: env.Sleep, Context: ctx,
 		Answers: func(ctx context.Context) error { return serverAnswers(ctx, env) },
-		Mark:    func(ctx context.Context, end bool) error { return markUpgrade(ctx, env, end) },
+		Mark:    func(ctx context.Context, end bool, c upgrade.Changes) error { return markUpgrade(ctx, env, end, c) },
 	}
 }
 
@@ -63,8 +64,10 @@ func serverAnswers(ctx context.Context, env Env) error {
 }
 
 // markUpgrade records the upgrade's start, or with end its end, on the
-// server, under a request key of its own.
-func markUpgrade(ctx context.Context, env Env, end bool) error {
+// server, under a request key of its own, with what it changes. A server that
+// refuses that, as one older than it does, is sent the bare mark, which the
+// deaths during an upgrade are judged by.
+func markUpgrade(ctx context.Context, env Env, end bool, c upgrade.Changes) error {
 	client, err := controlcmd.Connect(controlEnv(env))
 	if err != nil {
 		return err
@@ -73,7 +76,13 @@ func markUpgrade(ctx context.Context, env Env, end bool) error {
 	if end {
 		stage = control.UpgradeEnd
 	}
-	_, err = client.Call(ctx, control.Request{Op: "upgrade", State: stage, Key: "upgrade-" + stage + "-" + control.Secret()})
+	r := control.Request{Op: "upgrade", State: stage, Key: "upgrade-" + stage + "-" + control.Secret(),
+		Upgrade: &control.UpgradeRequest{Before: c.Before, Commit: c.After, Titles: c.Titles, Changes: c.Total}}
+	_, err = client.Call(ctx, r)
+	if p, ok := errors.AsType[*control.Problem](err); ok && p.Status == http.StatusBadRequest {
+		r.Upgrade = nil
+		_, err = client.Call(ctx, r)
+	}
 	return err
 }
 

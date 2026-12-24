@@ -133,6 +133,7 @@ func TestAnUpgradeReleaseIsTheOperatorsAndWellFormed(t *testing.T) {
 		{Op: "upgrade", State: UpgradeRelease, Upgrade: &UpgradeRequest{Run: "r"}},
 		{Op: "upgrade", State: UpgradeRelease, ID: "devbox", Upgrade: &both},
 		{Op: "upgrade", State: UpgradeRelease, ID: "devbox", Upgrade: &UpgradeRequest{Run: "r", Hosts: []string{"devbox"}}},
+		{Op: "upgrade", State: UpgradeRelease, ID: "devbox", Upgrade: &UpgradeRequest{Run: "r", Changes: 1}},
 		{Op: "upgrade", State: UpgradeStart, Upgrade: &UpgradeRequest{Run: "r"}},
 		{Op: "host-resume", ID: "devbox", Upgrade: &UpgradeRequest{Run: "r"}},
 	} {

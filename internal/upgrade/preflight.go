@@ -81,7 +81,7 @@ func (f *fleet) checkServer() error {
 
 // readBefore is h's engine before the upgrade, or why h cannot be reached.
 func (f *fleet) readBefore(h hosts.Host) *hostResult {
-	rev, err := f.engineOn(h)
+	rev, commit, err := f.engineAt(f.d.Context, h)
 	var unreachable *remote.UnreachableError
 	switch {
 	case errors.As(err, &unreachable):
@@ -89,28 +89,31 @@ func (f *fleet) readBefore(h hosts.Host) *hostResult {
 	case err != nil:
 		return &hostResult{before: "unknown", unreachable: err.Error()}
 	}
-	return &hostResult{before: rev}
+	return &hostResult{before: rev, commit: commit}
 }
 
 // engineOn is the short commit of the engine on h's PATH, "-dirty" when
 // built from a modified tree, or "none".
-func (f *fleet) engineOn(h hosts.Host) (string, error) { return f.engineAt(f.d.Context, h) }
+func (f *fleet) engineOn(h hosts.Host) (string, error) {
+	rev, _, err := f.engineAt(f.d.Context, h)
+	return rev, err
+}
 
-// engineAt is engineOn under ctx.
-func (f *fleet) engineAt(ctx context.Context, h hosts.Host) (string, error) {
+// engineAt is engineOn under ctx, with the commit as the build records it.
+func (f *fleet) engineAt(ctx context.Context, h hosts.Host) (rev, commit string, err error) {
 	res, err := f.shell(h).Timed(ctx, f.timing(h.Name), "read engine version").Sh("engine version", "")
 	if err != nil || res.Code != 0 {
-		return "none", err
+		return "none", "", err
 	}
 	info := version.Parse(res.Out)
-	rev := short(info.Commit())
+	rev = short(info.Commit())
 	if rev == "" {
-		return "none", nil
+		return "none", "", nil
 	}
 	if info.Dirty() {
 		rev += "-dirty"
 	}
-	return rev, nil
+	return rev, info.Commit(), nil
 }
 
 // shortRev is how much of a commit the report shows, as setup does.

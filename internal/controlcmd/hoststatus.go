@@ -182,7 +182,11 @@ func attemptText(w control.HostWindow) string {
 func quotaText(h control.HostRow) string {
 	var parts []string
 	for _, q := range h.Quota {
-		parts = append(parts, fmt.Sprintf("%s %s %.0f%% to %s", q.Harness, q.Window, q.Used, time.Unix(q.ResetsAt, 0).UTC().Format("01-02 15:04Z")))
+		window := q.Harness
+		if length := q.Length(); length != "" {
+			window += " " + length
+		}
+		parts = append(parts, fmt.Sprintf("%s %.0f%% to %s", window, q.Used, time.Unix(q.ResetsAt, 0).UTC().Format("01-02 15:04Z")))
 	}
 	return dash(strings.Join(parts, ", "))
 }

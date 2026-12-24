@@ -58,14 +58,14 @@ func TestWaitingNeverChangesPriority(t *testing.T) {
 func TestWaitReasonsAcrossTurns(t *testing.T) {
 	t.Parallel()
 	board := &HostBoard{}
-	board.waits = map[string]map[string]keyWait{"plan": {"first": {version: 1, reason: "busy"}}}
+	board.waits = map[string]map[string]placementWait{"plan": {"first": {version: 1, reason: "busy"}}}
 	v := reconcile.View{Root: reconcile.Item{Item: control.Item{ID: "plan"}}}
 	first := control.Item{ID: "first", Plan: "plan", Version: 1}
-	board.RecordWaits(v, true)
+	board.RecordWaits(v, nil, true)
 	if board.PlacementWait(first) != "busy" {
 		t.Fatal("lost earlier wait")
 	}
-	board.RecordWaits(v, false)
+	board.RecordWaits(v, nil, false)
 	if board.PlacementWait(first) != "" {
 		t.Fatal("kept stale wait")
 	}

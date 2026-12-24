@@ -64,7 +64,7 @@ CREATE TABLE marks (name TEXT PRIMARY KEY, data TEXT NOT NULL);
 const currentAdditions = "CREATE INDEX IF NOT EXISTS attempts_limited ON attempts(host) WHERE json_extract(data, '$.limited')=1;\n" +
 	"CREATE INDEX IF NOT EXISTS updates_asked_item ON updates(item, id) WHERE requires_reply=1;\n" +
 	"CREATE INDEX IF NOT EXISTS updates_asked_task ON updates(task, id) WHERE requires_reply=1;\n" +
-	"CREATE INDEX IF NOT EXISTS items_waiting ON items(id) WHERE " + waiting + ";\n" + incidentSchema + reviewSchema + timelineSchema + reviewAuditSchema + archiveSchema + loadSampleSchema + gateRunSchema + repairSchema + decisionSchema + unreleasedSchema
+	"CREATE INDEX IF NOT EXISTS items_waiting ON items(id) WHERE " + waiting + ";\n" + incidentSchema + reviewSchema + timelineSchema + reviewAuditSchema + archiveSchema + loadSampleSchema + gateRunSchema + repairSchema + decisionSchema + unreleasedSchema + recordsSchema + slotUseSchema
 
 // waiting selects the plans that wait to start: only a plan has an after
 // list. It never parses a row that is not JSON, so such a row stays

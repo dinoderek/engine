@@ -37,8 +37,8 @@ func TestStatuslineRetainsLastValidQuota(t *testing.T) {
 				t.Fatal(err)
 			}
 			want := quotaReading{Harness: "claude", ObservedAt: 1000, Windows: map[string]quotaWindow{
-				"five_hour": {Used: 83, ResetsAt: 2000},
-				"seven_day": {Used: 41, ResetsAt: 3000},
+				"five_hour": {Used: 83, ResetsAt: 2000, Minutes: 300},
+				"seven_day": {Used: 41, ResetsAt: 3000, Minutes: 10080},
 			}}
 			original := assertRetainedQuota(t, dir, want)
 			out.Reset()
@@ -57,7 +57,7 @@ func TestStatuslineRetainsLastValidQuota(t *testing.T) {
 				t.Fatalf("changed quota output = %q", out.String())
 			}
 			want.ObservedAt = 1200
-			want.Windows["five_hour"] = quotaWindow{Used: 84, ResetsAt: 2000}
+			want.Windows["five_hour"] = quotaWindow{Used: 84, ResetsAt: 2000, Minutes: 300}
 			replacement := assertRetainedQuota(t, dir, want)
 			if bytes.Equal(original, replacement) {
 				t.Fatal("changed quota did not replace saved bytes")

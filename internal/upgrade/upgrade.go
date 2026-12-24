@@ -54,8 +54,9 @@ type Deps struct {
 	Harnesses harness.Adapters
 	// Answers calls the server; an error is a server that does not answer.
 	Answers func(context.Context) error
-	// Mark records the upgrade's start (end false) or its end on the server.
-	Mark func(ctx context.Context, end bool) error
+	// Mark records the upgrade's start (end false) or its end on the server,
+	// with what it changes.
+	Mark func(ctx context.Context, end bool, c Changes) error
 	// Now stamps the backup's file name; Sleep paces the wait for the
 	// server to answer after its start.
 	Now   func() time.Time
@@ -123,10 +124,15 @@ func (f *fleet) mark(out io.Writer, end bool) {
 	if end {
 		ctx = context.WithoutCancel(ctx)
 	}
-	err := f.serverCall(ctx, "record upgrade "+what, func(ctx context.Context) error { return f.d.Mark(ctx, end) })
+	err := f.serverCall(ctx, "record upgrade "+what, func(ctx context.Context) error { return f.d.Mark(ctx, end, f.changes) })
 	if err != nil {
-		fmt.Fprintf(out, "   note: the server did not record the upgrade's %s: %v\n", what, err)
+		f.note(out, "the server did not record the upgrade's %s: %v", what, err)
 	}
+}
+
+// note prints what went wrong without leaving anything open.
+func (f *fleet) note(out io.Writer, format string, args ...any) {
+	fmt.Fprintf(out, "   note: "+format+"\n", args...)
 }
 
 // fleet is one upgrade: the hosts, what the preflight found, and what each
@@ -144,6 +150,8 @@ type fleet struct {
 	active string
 	// commit and toolchain are the target: main's head and its go.mod's Go.
 	commit, toolchain string
+	// changes is what the run brings the server, read just before its stop.
+	changes Changes
 	// stamp names the backup: the run's start, in UTC.
 	stamp   string
 	actions []action
@@ -172,6 +180,8 @@ type fleet struct {
 // hostResult is one host's line in the report.
 type hostResult struct {
 	before, after, plugin string
+	// commit is before as its build records it, empty when unknown.
+	commit string
 	// unreachable is why the preflight could not reach the host.
 	unreachable string
 	// ran is set once its setup ran; open says why it is still open, and

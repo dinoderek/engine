@@ -1,7 +1,9 @@
 package control
 
 import (
+	"cmp"
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -47,7 +49,7 @@ type PlanDelivery struct {
 // the expected base as the evidence's base. An unchanged repeat returns the
 // request it repeats.
 func (s Service) finalRequest(tx *Tx, a Actor, r Request, item, plan Item) (Response, error) {
-	m := *r.Merge
+	m, result := *r.Merge, strings.TrimSpace(r.Result)
 	if err := finalReady(tx, a, item, plan, m); err != nil {
 		return Response{}, err
 	}
@@ -60,12 +62,12 @@ func (s Service) finalRequest(tx *Tx, a Actor, r Request, item, plan Item) (Resp
 	h := *f.Holder
 	e, queued := tx.QueueEntry(item.ID)
 	if prior := tx.update(h.Request); queued && e.Phase != QueueRefresh && h.Request != 0 && prior.Merge != nil && prior.Evidence != nil &&
-		*prior.Merge == m && fingerprint(*prior.Evidence) == fingerprint(ev) {
+		*prior.Merge == m && fingerprint(*prior.Evidence) == fingerprint(ev) && prior.Result == result {
 		return Response{Updates: []Update{prior}, Item: &repo, Queue: []QueueEntry{e}}, nil
 	}
 	u := tx.AppendUpdate(a, Request{ID: item.ID, ReplyTo: h.Asked}, "merge-request", fmt.Sprintf(
 		"Ready to deliver %s at %s onto %s (%s, %s gate); review %s.", m.PR, m.Head, ev.Base, m.Method, ev.Scope, m.Verdict), s.now())
-	u.Merge, u.Evidence = &m, &ev
+	u.Merge, u.Evidence, u.Result = &m, &ev, result
 	tx.PutUpdate(u)
 	h.Request = u.ID
 	f.Holder = &h
@@ -238,6 +240,7 @@ func (s Service) RecordDelivered(task string, request int, head, commit string, 
 		plan.Delivered, plan.State, plan.Version = &d, "done", plan.Version+1
 		tx.PutItem(plan)
 		item.State, item.PR, item.Version = "done", m.PR, item.Version+1
+		item.Result = cmp.Or(req.Result, item.Result)
 		tx.PutItem(item)
 		tx.DeleteQueueEntry(task)
 		tx.landedBehind(tx.AppendUpdate(coordinatorActor, Request{ID: task, ReplyTo: request}, MergeMerged,

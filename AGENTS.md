@@ -80,6 +80,7 @@
 | how engine drives tmux: windows, scopes, typing, working directory | `docs/tmux.md` |
 | a host's PATH prefix, the readiness probe or its notes | `docs/readiness.md` |
 | what is recorded about sessions, and where | `docs/telemetry.md` |
+| report records or views: steps, results, stuck, the Now and Progress pages, report settings | `docs/reports.md` |
 | (or sets up) GitHub access, notifications, harness sign-in or a host | `docs/operator-setup.md` |
 | what a target repo must provide, this file's shape or the doc rules | `docs/project-context.md` |
 | a Go, tool or Action version (or handles a Dependabot PR) | `docs/versions.md` |

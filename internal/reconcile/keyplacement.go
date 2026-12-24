@@ -1,11 +1,6 @@
 package reconcile
 
-import (
-	"fmt"
-	"slices"
-
-	"github.com/dinoderek/engine/internal/control"
-)
+import "fmt"
 
 func (f Fleet) hostVerdict(w Want, h HostLoad, harness string, probed map[pair]bool) verdict {
 	if (w.Host != "" && h.Name != w.Host) || h.Name == w.Avoid {
@@ -57,25 +52,4 @@ func (f Fleet) placementLimit(w Want, h HostLoad, harness string, probed map[pai
 		return fmt.Sprintf("%s on %s is being probed after a usage limit", harness, h.Name)
 	}
 	return f.limitWait(h.Name, harness)
-}
-
-// KeyWaits is the current placement reason of each ready keyed task that
-// did not fit, keyed by task ID.
-func KeyWaits(v View) map[string]string {
-	if !slices.ContainsFunc(v.Tasks, func(t Item) bool {
-		key, _ := control.DispatchAuthentication(t.Item, t.Current)
-		return key != ""
-	}) {
-		return nil
-	}
-	tasks, placed := placements(v)
-	reasons := map[string]string{}
-	for i, p := range placed {
-		t := tasks[i]
-		key, _ := control.DispatchAuthentication(t.Item, t.Current)
-		if key != "" && p.Wait != "" {
-			reasons[t.ID] = p.Wait
-		}
-	}
-	return reasons
 }

@@ -19,7 +19,13 @@ type usageWindow struct {
 type quotaWindow struct {
 	Used     float64 `json:"used"`
 	ResetsAt int64   `json:"resets_at"`
+	Minutes  int64   `json:"minutes,omitempty"`
 }
+
+// windowMinutes are the windows Claude reports, by the length each is named
+// for.
+var windowMinutes = map[string]int64{"five_hour": 5 * 60, "seven_day": 7 * 24 * 60}
+
 type quotaReading struct {
 	Harness    string                 `json:"harness"`
 	ObservedAt int64                  `json:"observed_at"`
@@ -49,12 +55,12 @@ func statusline(in io.Reader, out io.Writer, dir string, now time.Time) error {
 		}
 	}
 	q := quotaReading{Harness: Name, ObservedAt: now.Unix(), Windows: map[string]quotaWindow{}}
-	for _, key := range []string{"five_hour", "seven_day"} {
+	for key, minutes := range windowMinutes {
 		w := input.Limits[key]
 		if w == nil || w.Used == nil || *w.Used < 0 || *w.Used > 100 || w.ResetsAt <= 0 {
 			continue
 		}
-		q.Windows[key] = quotaWindow{Used: *w.Used, ResetsAt: w.ResetsAt}
+		q.Windows[key] = quotaWindow{Used: *w.Used, ResetsAt: w.ResetsAt, Minutes: minutes}
 	}
 	line := name
 	if w, ok := q.Windows["five_hour"]; ok {
