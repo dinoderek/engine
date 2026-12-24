@@ -82,6 +82,15 @@ func (t *Tx) slotHosts(from, to time.Time) []string {
 	return slices.Compact(out)
 }
 
+// slotUsesHeard are host's last record before at that a pass read, and the last
+// that its host answered for, oldest first.
+func (t *Tx) slotUsesHeard(host string, at time.Time) []SlotUse {
+	const last = "SELECT at, data FROM slot_use WHERE host=?1 AND at=(SELECT MAX(at) FROM slot_use WHERE host=?1 AND at<?2" +
+		" AND (json_extract(data,'$.unread') IS NULL OR json_extract(data,'$.idle.code')=?3)"
+	return fetchAll[SlotUse](t, "SELECT data FROM ("+last+") UNION "+last+" AND json_extract(data,'$.unreachable') IS NULL)) ORDER BY at",
+		host, at.UTC().Format(timeLayout), IdleOther)
+}
+
 // gateRunsBetween counts the gate runs that started from from until to, in
 // every repository.
 func (t *Tx) gateRunsBetween(from, to time.Time) int {

@@ -191,6 +191,11 @@ func whyDied(at Attempt) string {
 // is coordinated, changes none, unless the host has left hosts.toml. Every
 // upgrade holds its hosts, which is no pause of its own.
 func (p *periodReport) hostEvents(host string, used []SlotUse) []ProgressEvent {
+	if n := len(used); n > 0 {
+		// What held at the period's start may be from before a record that says
+		// nothing of it.
+		used = slices.Concat(p.tx.slotUsesHeard(host, used[0].At), used)
+	}
 	unread := func(u SlotUse) bool { return u.Unread && (u.Idle == nil || u.Idle.Code != IdleOther) }
 	silent := func(u SlotUse) bool { return u.Unreachable || unread(u) }
 	out := p.spells(used, ProgressEvent{Kind: ProgressUnreachable, Host: host}, func(u SlotUse) bool { return u.Unreachable }, unread)

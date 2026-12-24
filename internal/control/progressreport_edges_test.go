@@ -52,6 +52,38 @@ func TestAnUnreadHostEndsNoSpell(t *testing.T) {
 	}
 }
 
+// A spell from before the period is one, though the record in force at its
+// start says nothing of it.
+func TestASpellFromBeforeAnUnreadStartIsKept(t *testing.T) {
+	t.Parallel()
+	s, now := retentionClock(t)
+	start := *now
+	held := SlotUse{Host: "mac", Slots: 2, Paused: true, Limited: []string{"claude"}, Idle: &SlotIdle{Code: IdlePaused}}
+	lost := SlotUse{Host: "mac", Unreachable: true, Paused: true, Idle: &SlotIdle{Code: IdleUnreachable}}
+	for i, uses := range [][]SlotUse{{held}, {lost}, nil, {held}} {
+		*now = start.Add(time.Duration(i) * time.Hour)
+		if err := s.SawSlots(uses); err != nil {
+			t.Fatal(err)
+		}
+	}
+	*now = start.Add(4 * time.Hour)
+	from := start.Add(150 * time.Minute) // the unread record is in force
+	for until, want := range map[time.Time][]string{
+		start.Add(170 * time.Minute): {"host-paused 0s open", "host-unreachable 0s open", "usage-limit 0s open"},
+		*now:                         {"host-paused 0s open", "host-unreachable 0s 30m0s", "usage-limit 0s open"},
+	} {
+		r := reportFor(t, s, from, until)
+		if got := spellsOf(r, from); !reflect.DeepEqual(got, want) {
+			t.Errorf("until %v: %q, want %q", until.Sub(start), got, want)
+		}
+		for _, e := range r.Events {
+			if !e.Earlier {
+				t.Errorf("%s does not say it began before the period", e.Kind)
+			}
+		}
+	}
+}
+
 // A task's timeline stops when it is done or failed. Its session holds its
 // slot until it ends, and is drawn that far.
 func TestASessionIsDrawnPastTheEndOfItsTask(t *testing.T) {
