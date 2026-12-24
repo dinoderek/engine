@@ -197,6 +197,16 @@ func TestAnAcceptanceTasksIntegrationGivesItsResult(t *testing.T) {
 	if i := d.item(t, acc.ID); i.State == "done" || i.Result != r.Result {
 		t.Errorf("the open acceptance task %s holds %q", i.State, i.Result)
 	}
+	call(t, d.s, a, finalTurn(acc.ID))
+	call(t, d.s, a, Request{Op: "state", ID: acc.ID, Version: d.item(t, acc.ID).Version, State: "running"})
+	d.inReview(t, a, acc.ID)
+	final := call(t, d.s, a, finalRequest(acc.ID, 'd', fullGate('d'))).Updates[0]
+	if err := d.s.RecordDelivered(acc.ID, final.ID, sha('d'), sha('7'), nil); err != nil {
+		t.Fatal(err)
+	}
+	if i := d.item(t, acc.ID); i.State != "done" || i.Result != r.Result {
+		t.Errorf("the delivered acceptance task %s holds %q", i.State, i.Result)
+	}
 }
 
 // Steps never enter the kinds that wake a session or that people read as
