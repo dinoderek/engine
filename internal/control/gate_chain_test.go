@@ -172,12 +172,37 @@ func TestAStepWithoutAnUnbrokenChainNeedsTheFullGate(t *testing.T) {
 	}
 }
 
+// A focused turn judged one commit: a sync that took in a later one runs the
+// full gate, or takes in just that commit.
+func TestAFocusedTurnCoversOnlyTheCommitItJudged(t *testing.T) {
+	t.Parallel()
+	d := newDelivering(t)
+	a, _ := d.requested(t)
+	d.turned(t, MergeRefresh{Scope: ScopeFocused, Base: sha('8')})
+	req := integrate(d.acc.ID, focusedSync('c', 'd', '9'))
+	req.Key = Secret()
+	if _, err := d.s.Execute(a, req); err == nil || !strings.Contains(err.Error(), "--refresh-base "+sha('8')) {
+		t.Fatalf("a later commit gave %v, want the one judged named", err)
+	}
+	d.land(t, a, d.acc, focusedSync('c', 'd', '8'))
+	// The turn is answered: it bounds no later sync.
+	next := focusedSync('d', 'e', '9')
+	next.Started, next.Ended = next.Started.Add(time.Hour), next.Ended.Add(time.Hour)
+	d.land(t, a, d.acc, next)
+}
+
 // askFull is the queue's answer that main's changes need the full command.
 func (d *delivering) askFull(t *testing.T) {
 	t.Helper()
+	d.turned(t, MergeRefresh{Scope: ScopeFull})
+}
+
+// turned gives the acceptance task a merge turn that asks for refresh.
+func (d *delivering) turned(t *testing.T, refresh MergeRefresh) {
+	t.Helper()
 	edit(t, d.s.Store, func(tx *Tx) {
-		u := tx.AppendUpdate(coordinatorActor, Request{ID: d.acc.ID}, MergeTurn, "both sides touch an exclusive area", d.s.now())
-		u.Refresh = &MergeRefresh{Scope: ScopeFull}
+		u := tx.AppendUpdate(coordinatorActor, Request{ID: d.acc.ID}, MergeTurn, "behind", d.s.now())
+		u.Refresh = &refresh
 		tx.PutUpdate(u)
 	})
 }

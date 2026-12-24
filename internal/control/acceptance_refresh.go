@@ -45,10 +45,13 @@ func (c gateChain) allowStep(tx *Tx, task string, ev *Evidence) error {
 		return problem(409, "%s needs the full gate, not the %s one: %s's gate contract asks for it", task, ev.Scope, c.plan.ID)
 	case ev.Form == FormSync:
 		return problem(409, "%s's sync needs the full gate, or --refresh-base with the default-branch commit Git merged cleanly", task)
-	case ev.sync() && askedFull(tx, task):
-		return problem(409, "%s's sync needs the full gate, as its merge turn says", task)
 	case ev.Scope == ScopeFocused && !ranGate(*ev, c.plan.Gates.Focused):
 		return problem(409, "%s needs the registered focused command among its passed runs", task)
+	}
+	if ev.sync() {
+		if err := checkTurn(tx, task, *ev); err != nil {
+			return err
+		}
 	}
 	previous, _ := c.proof(tx, ev.Base)
 	if previous == nil || ev.Started.Before(previous.Ended) {
@@ -61,24 +64,39 @@ func (c gateChain) allowStep(tx *Tx, task string, ev *Evidence) error {
 	return nil
 }
 
-// askedFull reports whether the queue's last answer to task, with no sync
-// integrated since, asks for the full command: an exclusive or always-full
-// area, or changes it could not judge.
-func askedFull(tx *Tx, task string) bool {
+// checkTurn refuses a sync on less than the full gate that the queue's last
+// answer to task, with no sync integrated since, does not allow: it asked
+// for the full command, or judged another default-branch commit.
+func checkTurn(tx *Tx, task string, ev Evidence) error {
+	turn := openTurn(tx, task)
+	switch {
+	case turn == nil:
+		return nil
+	case turn.Scope == ScopeFull:
+		return problem(409, "%s's sync needs the full gate, as its merge turn says", task)
+	case turn.Base != ev.RefreshBase:
+		return problem(409, "%s's sync needs --refresh-base %s, the commit its merge turn judged, or the full gate", task, turn.Base)
+	}
+	return nil
+}
+
+// openTurn is what the merge turn that no integrated sync has answered yet
+// asks task to test, or nil.
+func openTurn(tx *Tx, task string) *MergeRefresh {
 	for u := range tx.UpdatesAboutNewestFirst(task) {
 		if u.Item != task {
 			continue
 		}
 		switch u.Kind {
 		case MergeTurn:
-			return u.Refresh != nil && u.Refresh.Scope == ScopeFull
+			return u.Refresh
 		case KindIntegrated:
 			if req := tx.update(u.ReplyTo); req.Evidence != nil && req.Evidence.sync() {
-				return false
+				return nil
 			}
 		}
 	}
-	return false
+	return nil
 }
 
 // proof is head's newest passing evidence, once its chain is read back to a
