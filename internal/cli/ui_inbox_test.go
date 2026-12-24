@@ -17,7 +17,7 @@ import (
 func acceptInbox(t *testing.T, d *dashboard, w *world) {
 	var inbox ui.InboxList
 	status, env := d.get(t, "/api/inbox", &inbox)
-	check(t, status == 200 && !env.Stale && inbox.Questions == 2 && inbox.Messages == 0 && len(inbox.Cards) == 2, "inbox: %d %+v", status, inbox)
+	check(t, status == 200 && !env.Stale && inbox.Questions == 2 && inbox.Stuck == 0 && len(inbox.Cards) == 2, "inbox: %d %+v", status, inbox)
 	if len(inbox.Cards) != 2 {
 		return
 	}
@@ -30,8 +30,8 @@ func acceptInbox(t *testing.T, d *dashboard, w *world) {
 }
 
 // phoneWorld adds what the phone checks need beyond the shared world: a
-// session of the docs task that asked two questions with choices and sent the
-// operator a message.
+// session of the docs task that asked two questions with choices, and a
+// coordinated plan that is stuck.
 func phoneWorld(t *testing.T, s *controlStack, w *world) phoneQuestions {
 	t.Helper()
 	sd := &seeder{t: t, s: s, op: s.operator(), w: w, workers: map[string]control.Client{}}
@@ -43,7 +43,8 @@ func phoneWorld(t *testing.T, s *controlStack, w *world) phoneQuestions {
 		return sd.call(worker, control.Request{Op: "ask", ID: w.docs.ID, Body: body, Choices: choices, Recommended: &rec, Class: "review"}).Updates[0].ID
 	}
 	q := phoneQuestions{first: ask("Merge the docs pass?"), second: ask("Is the wording right?")}
-	sd.call(worker, control.Request{Op: "say", ID: w.docs.ID, Body: "Docs are green and waiting.", Recipient: "operator"})
+	sd.call(sd.op, control.Request{Op: "run", ID: w.hardening.ID})
+	s.holds(w.hardening.ID, s.blockedPlan(w.hardening.ID))
 	return q
 }
 
@@ -176,9 +177,9 @@ func answerOnAPhone(b *browser, s *controlStack, w *world, q phoneQuestions, sho
 	b.do("Runtime.evaluate", map[string]any{"expression": "location.hash = '#/inbox?pstate=all'"})
 	b.waitFor("the inbox", cardsReady)
 	if got := text(b, "#tab-inbox"); got != "Inbox · 5" {
-		t.Errorf("tab %q, want the four questions and the message", got)
+		t.Errorf("tab %q, want the four questions and the stuck plan", got)
 	}
-	if got := text(b, "#inbox-head"); got != "Inbox · 4 questions · 1 message" {
+	if got := text(b, "#inbox-head"); got != "Inbox · 4 questions · 1 stuck" {
 		t.Errorf("heading %q", got)
 	}
 	if got := text(b, "#card-"+fmt.Sprint(first)+" .recommended"); !strings.Contains(got, "Merge now") || !strings.Contains(got, "recommended") {
@@ -217,7 +218,7 @@ func answerOnAPhone(b *browser, s *controlStack, w *world, q phoneQuestions, sho
 	if want := "Merge now\nLooks right to me"; !ok || body != want {
 		t.Errorf("resolution %q (found %t), want %q", body, ok, want)
 	}
-	b.waitFor("the question count", "document.getElementById('inbox-head').innerText === 'Inbox · 2 questions · 1 message' && document.querySelector('"+other+"') !== null")
+	b.waitFor("the question count", "document.getElementById('inbox-head').innerText === 'Inbox · 2 questions · 1 stuck' && document.querySelector('"+other+"') !== null")
 	b.screenshot(shots, "phone-inbox-refused")
 }
 
@@ -245,22 +246,19 @@ func installable(t *testing.T, b *browser) {
 	}
 }
 
-// ackAllOnAPhone clears the inbox's messages in one tap: the message is
-// acknowledged on the server, and both questions stay open.
-func ackAllOnAPhone(b *browser, s *controlStack, shots string) {
-	t := b.t
-	b.waitFor("acknowledge all", "!document.getElementById('inbox-ack-all').hidden")
-	tap(b, "#inbox-ack-all")
-	b.waitFor("the messages to go", "document.getElementById('inbox-head').innerText === 'Inbox · 2 questions · 0 messages' && document.getElementById('inbox-ack-all').hidden")
-	if got := text(b, "#inbox-ack-result"); got != "Acknowledged every message." {
-		t.Errorf("result %q", got)
-	}
-	inbox, err := s.operator().Call(context.Background(), control.Request{Op: "inbox"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(inbox.Updates) != 2 || !inbox.Updates[0].RequiresReply || !inbox.Updates[1].RequiresReply {
-		t.Errorf("after acknowledge all the inbox holds %+v, want the two open questions", inbox.Updates)
-	}
-	b.screenshot(shots, "phone-inbox-acknowledged")
+// stuckClearsOnAPhone types a note on the stuck plan's card, which a refresh
+// keeps, and clears the plan: its card goes, and both questions stay.
+func stuckClearsOnAPhone(b *browser, s *controlStack, w *world, shots string) {
+	card := "#card-" + w.hardening.ID + "-blocked"
+	refresh := map[string]any{"expression": "document.dispatchEvent(new Event('visibilitychange'))"}
+	typeInto(b, card+" textarea", "Use the mac")
+	again := s.blockedPlan(w.hardening.ID)
+	again.Text = "Still no host can run it."
+	s.holds(w.hardening.ID, again)
+	b.do("Runtime.evaluate", refresh)
+	b.waitFor("the card brought up to date with its note kept", "document.querySelector('"+card+" .card-body').innerText.startsWith('Still no host') && document.querySelector('"+card+" textarea').value === 'Use the mac'")
+	b.screenshot(shots, "phone-inbox-stuck")
+	s.holds(w.hardening.ID)
+	b.do("Runtime.evaluate", refresh)
+	b.waitFor("the stuck card to go", "document.getElementById('inbox-head').innerText === 'Inbox · 2 questions · 0 stuck' && document.querySelector('"+card+"') === null")
 }

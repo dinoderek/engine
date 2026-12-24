@@ -7,7 +7,7 @@ The session sets `ENGINE_SERVER_URL`, `ENGINE_SERVER_TOKEN_FILE` and
 
 - Read `engine plan show <id>`, `engine task show <id>`, `engine task list <plan>` and `engine updates <id> [--after <sequence>]`. Keep a cursor. Follow task to plan and repo.
 - `engine task state <id> --version <n> --state <state> [--pr <url>]` or `engine plan state` changes state.
-- `engine tell <id> <text>` wakes waiters, `--operator` notifies. `engine ask <id> <lead> --why <text>` may hold your task.
+- `engine tell <id> <text>` wakes waiters, `--operator` informs without alerting. `engine ask <id> <lead> --why <text>` may hold your task.
 - On an `edited` update, reread the card and follow it.
 
 ## Planner

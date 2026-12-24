@@ -40,55 +40,23 @@ func parseCallback(data string) (int, int, bool) {
 // coordinator is the coordinator's author name on the updates it writes.
 const coordinator = "coordinator"
 
-// fromAgent reports whether a session wrote u, not the coordinator or the
-// operator.
-func fromAgent(u control.Update) bool { return u.Author != coordinator && u.Author != "operator" }
-
-// template is how one notice kind renders: its header's icon, and from the
-// update its header and the sections that follow it.
+// template is how one kind of update renders: its header's icon, and from
+// the update its header and the sections that follow it.
 type template struct {
 	icon   string
 	render func(u control.Update) (head, []section)
 }
 
-// templates holds one template per notice kind (control.NoticeKinds).
-var templates = map[string]template{
-	control.NoticeQuestion:      {iconQuestion, questionMessage},
-	control.NoticeFleetQuestion: {iconHost, fleetMessage},
-	control.NoticeRulings:       {iconInfo, rulingsMessage},
-	control.NoticeWarning:       {iconAttention, labelled("Warning")},
-	control.NoticeSession:       {iconAttention, labelled("Session")},
-	control.NoticePlanComplete:  {iconDone, planMessage},
-	control.NoticeHost:          {iconHost, labelled("Host")},
-	control.NoticeGeneric:       {iconInfo, labelled("Notice")},
-	control.NoticeCleanup:       {iconInfo, labelled("Cleanup")},
-}
-
-// kindOf picks u's template. A question's fields decide it: one about a
-// host, with no item, is a fleet question. Otherwise the notice kind u was
-// written with decides; without one, its author and fields do: an agent's
-// message holding rulings is a ruling digest, the coordinator's note on a
-// host is a host notice, and its note on a plan that opens with
-// control.PlanCompleteLead is the plan's completion.
-func kindOf(u control.Update) string {
+// templateOf picks u's template: a question about a host, with no item, is a
+// fleet question, and what is no question is a plan's completion.
+func templateOf(u control.Update) template {
 	switch {
-	case u.RequiresReply && u.Item == "" && u.Host != "":
-		return control.NoticeFleetQuestion
-	case u.RequiresReply:
-		return control.NoticeQuestion
-	case templates[u.Notice].render != nil:
-		return u.Notice
-	case u.Author != coordinator:
-		if fromAgent(u) && len(rulingStarts(lines(u.Body))) > 0 {
-			return control.NoticeRulings
-		}
-		return control.NoticeGeneric
+	case !u.RequiresReply:
+		return template{iconDone, planMessage}
 	case u.Item == "" && u.Host != "":
-		return control.NoticeHost
-	case u.Snapshot != nil && u.Snapshot.Kind == "plan" && strings.HasPrefix(u.Body, control.PlanCompleteLead):
-		return control.NoticePlanComplete
+		return template{iconHost, fleetMessage}
 	}
-	return control.NoticeGeneric
+	return template{iconQuestion, questionMessage}
 }
 
 // headerLimit is the most characters a header shows; the title is cut to
@@ -149,9 +117,13 @@ func (h head) section(icon string) section {
 // and sections and, for a message sent on its own, the dashboard link. A
 // message over limit is cut and ends with a pointer to the whole text.
 func render(u control.Update, dashboard string, limit int, alone bool) string {
-	t := templates[kindOf(u)]
+	t := templateOf(u)
 	h, body := t.render(u)
-	sections := append([]section{h.section(t.icon)}, body...)
+	return whole(append([]section{h.section(t.icon)}, body...), u, dashboard, limit, alone)
+}
+
+// whole joins a message's sections, ending as render says.
+func whole(sections []section, u control.Update, dashboard string, limit int, alone bool) string {
 	var link []section
 	if alone && dashboard != "" {
 		link = []section{{sep: "\n\n", text: dashboard, code: true}}
@@ -177,13 +149,6 @@ func pointer(u control.Update, dashboard string, limit int) section {
 		where = "the whole message is on the dashboard: " + dashboard
 	}
 	return section{sep: "\n\n", text: "Cut at " + strconv.Itoa(limit) + " characters; " + where}
-}
-
-// labelled is a template that shows a message's parts under a fixed label.
-func labelled(label string) func(control.Update) (head, []section) {
-	return func(u control.Update) (head, []section) {
-		return about(label, u), parts(control.PartsOf(u), "")
-	}
 }
 
 // parts shows a message's lead, recommendation (or recommend, when it has
@@ -251,40 +216,29 @@ func danger(u control.Update, choice string) bool {
 	return u.Author == coordinator && (word == "Stop" || word == "Move")
 }
 
-// info is an informational entry of a digest.
+// info is a plan's completion as an entry of a digest.
 func info(u control.Update, dashboard string) string {
 	return render(u, dashboard, entryLimit, false)
 }
 
-// digestTitle opens a digest; entryLimit keeps one entry, acknowledged, in
-// a digest of its own.
+// digestTitle opens a digest; entryLimit keeps one entry in a digest of its
+// own.
 const digestTitle = iconInfo + " <b>Engine notices</b>"
 
-var entryLimit = MessageLimit - units(plain(digestTitle)) - units("\n\n✓ ")
+var entryLimit = MessageLimit - units(plain(digestTitle)) - units("\n\n")
 
-// digest joins informational entries into one message, each acknowledged
-// one marked with a leading check.
+// digest joins entries into one message.
 func digest(rows []control.TelegramDelivery) string {
 	text := digestTitle
 	for _, d := range rows {
-		text += "\n\n"
-		if d.Settled {
-			text += "✓ "
-		}
-		text += stored(d.Text)
+		text += "\n\n" + d.Text
 	}
 	return text
 }
 
-// digestFits reports whether rows fit one digest once every entry is
-// acknowledged.
+// digestFits reports whether rows fit one digest.
 func digestFits(rows []control.TelegramDelivery) bool {
-	settled := make([]control.TelegramDelivery, len(rows))
-	for i, d := range rows {
-		settled[i] = d
-		settled[i].Settled = true
-	}
-	return units(plain(digest(settled))) <= MessageLimit
+	return units(plain(digest(rows))) <= MessageLimit
 }
 
 // telegramLimit is the most characters Telegram accepts in a message.

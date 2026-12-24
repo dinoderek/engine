@@ -163,11 +163,11 @@ func unready(res hostops.Readiness) string {
 	return strings.Join(names, " and ") + " failed (the readiness note has the output)"
 }
 
-// readyNote is one note for the operator: the item it is on, its key and its
-// parts.
+// readyNote is one note for the operator: the host it is about, the
+// repository it concerns, if one, its key and its parts.
 type readyNote struct {
-	item, key string
-	parts     control.Parts
+	host, item, key string
+	parts           control.Parts
 }
 
 // notes are the notes for every failure seen and not yet noted: one per host,
@@ -187,22 +187,22 @@ func (r *Readiness) notes(fleet reconcile.Fleet) []readyNote {
 	for key, e := range r.entries {
 		switch {
 		case e.err != "":
-			add(readyNote{key.repo, "readiness/" + key.host + "/" + key.repo + "/error/" + digest(e.err), control.NoticeOf(control.NoticeHost,
+			add(readyNote{key.host, key.repo, "readiness/" + key.host + "/" + key.repo + "/error/" + digest(e.err), control.NoticeOf(control.NoticeHost,
 				fmt.Sprintf("The readiness probe of %s could not run on %s, so no task of %s is placed there.", e.slug, key.host, e.slug), e.err, "")})
 		case e.result != nil:
 			for _, c := range e.result.Failed() {
-				add(readyNote{key.repo, "readiness/" + key.host + "/" + key.repo + "/" + digest(c.Name+"\n"+c.Output), failedNote(key.host, *e.result, c)})
+				add(readyNote{key.host, key.repo, "readiness/" + key.host + "/" + key.repo + "/" + digest(c.Name+"\n"+c.Output), failedNote(key.host, *e.result, c)})
 			}
 		}
 	}
 	for _, h := range fleet.Hosts {
 		if gone := h.Status.TmuxCwdGone; gone != nil && h.Unreachable == "" {
-			add(readyNote{"", fmt.Sprintf("readiness/%s/tmux-cwd/%d", h.Name, gone.Pid), control.NoticeOf(control.NoticeHost,
+			add(readyNote{h.Name, "", fmt.Sprintf("readiness/%s/tmux-cwd/%d", h.Name, gone.Pid), control.NoticeOf(control.NoticeHost,
 				"Host "+h.Name+" is unready: its tmux server's directory is gone.", gone.Reason, "")})
 		}
 		for _, harness := range slices.Sorted(maps.Keys(h.Status.Unlaunchable)) {
 			if why := h.Unlaunchable(harness); why != "" {
-				add(readyNote{"", "readiness/" + h.Name + "/unlaunchable/" + harness + "/" + digest(why), unlaunchableNote(h.Name, harness, why)})
+				add(readyNote{h.Name, "", "readiness/" + h.Name + "/unlaunchable/" + harness + "/" + digest(why), unlaunchableNote(h.Name, harness, why)})
 			}
 		}
 	}
@@ -231,7 +231,7 @@ func failedNote(host string, res hostops.Readiness, c hostops.ReadyCheck) contro
 // differ only in the head, which the key leaves out.
 func (c *Coordinator) postNotes(fleet reconcile.Fleet) {
 	for _, n := range c.Ready.notes(fleet) {
-		if err := c.notice(n.item, n.key, n.parts); err != nil && !keyUsed(err) {
+		if err := c.hostNotice(n.host, n.item, n.key, n.parts); err != nil && !keyUsed(err) {
 			c.log("readiness note %s: %v", n.key, err)
 			continue
 		}

@@ -80,11 +80,10 @@ func TestCLIPlanTasksAndOperatorMessages(t *testing.T) {
 	}
 	msg := command(t, e, "tell", task.ID, "Please inspect this", "--operator").Updates[0]
 	command(t, e, "reply", itoa(msg.ID), "Investigating")
-	command(t, e, "ack", itoa(msg.ID))
 	if len(command(t, e, "inbox", "--operator").Updates) != 0 {
 		t.Fatal("inbox")
 	}
-	if len(command(t, e, "updates", task.ID, "--after", itoa(msg.ID)).Updates) != 2 {
+	if len(command(t, e, "updates", task.ID, "--after", itoa(msg.ID)).Updates) != 1 {
 		t.Fatal("cursor")
 	}
 	command(t, e, "attempt", "list", task.ID)

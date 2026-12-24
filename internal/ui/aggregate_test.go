@@ -409,13 +409,14 @@ func TestAFullOverviewInboxFallsBackToItsPages(t *testing.T) {
 	inner := c.reply
 	full := make([]control.Update, inboxPage)
 	for i := range full {
-		full[i] = inboxUpdate(i+1, "say", "t8", "m", nil)
+		full[i] = inboxUpdate(i+1, "ask", "t8", "m", questioning)
 	}
 	c.reply = func(r control.Request) (control.Response, error) {
 		switch r.Op {
 		case "overview":
 			got, _ := inner(r)
 			got.Updates = full
+			got.Stuck = []control.Stuck{{ID: "p90/failed", Item: "p90", Reason: control.StuckFailed, Text: "It failed."}}
 			got.Items = append(got.Items, control.Item{Kind: "plan", ID: "p90", OneShot: true}, control.Item{Kind: "task", ID: "t91", Plan: "p90", Name: "web-ship-t91", State: "needs-human"})
 			return got, nil
 		case "inbox":
@@ -436,10 +437,13 @@ func TestAFullOverviewInboxFallsBackToItsPages(t *testing.T) {
 	}
 	_, body := newDashboard(c).get(t, "GET", "127.0.0.1:7332", "/api/inbox")
 	var env struct{ Data InboxList }
-	if err := json.Unmarshal([]byte(body), &env); err != nil || len(env.Data.Cards) != inboxPage+1 {
-		t.Fatalf("inbox = %d cards (%v), want every page of it", len(env.Data.Cards), err)
+	if err := json.Unmarshal([]byte(body), &env); err != nil || len(env.Data.Cards) != inboxPage+2 {
+		t.Fatalf("inbox = %d cards (%v), want every page of it and what is stuck", len(env.Data.Cards), err)
 	}
-	if q := env.Data.Cards[0]; q.Name != "web-ship-t91" || q.Task != "t91" || q.TaskState != "needs-human" || q.Item != "p90" || q.Update != inboxPage+1 {
+	if s := env.Data.Cards[inboxPage+1]; s.Kind != cardStuck || s.Name != "web-ship-t91" || s.Reason != control.StuckFailed {
+		t.Fatal(s)
+	}
+	if q := env.Data.Cards[inboxPage]; q.Name != "web-ship-t91" || q.Task != "t91" || q.TaskState != "needs-human" || q.Item != "p90" || q.Update != inboxPage+1 {
 		t.Fatal(q)
 	}
 }

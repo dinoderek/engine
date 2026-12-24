@@ -34,7 +34,6 @@ func TestPlanQuestionBlocksOnlyNewDispatches(t *testing.T) {
 	if _, resumed := dispatch(t, s, task); resumed.Item.State != "in-review" {
 		t.Fatalf("recovered task is %s, want it back in-review", resumed.Item.State)
 	}
-	call(t, s, op, Request{Op: "ack", ReplyTo: question.ID})
 	call(t, s, op, Request{Op: "reply", ReplyTo: question.ID, Body: "Investigating"})
 	reject(t, s, op, Request{Op: "claim", ID: other.ID, Body: "devbox", State: "claude"}, 409)
 	call(t, s, op, Request{Op: "resolve", ReplyTo: question.ID, Body: "Approved for the plan revision in the question"})

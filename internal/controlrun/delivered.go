@@ -91,8 +91,12 @@ func (c *Coordinator) releaseKept(plan control.Item, r keptRun, cfg *hosts.Confi
 	case errors.As(err, &unreachable):
 		return nil // the next pass, once the host answers
 	case errors.As(err, &failed):
-		return c.notice(r.task, "delivery-release/"+distinct(failed.err.Error()), control.NoticeOf(control.NoticeCleanup,
-			fmt.Sprintf("Releasing %s's kept worktree and branch on host %s after %s's delivery failed; it is tried again each pass.", r.task, failed.host, plan.ID), failed.err.Error(), ""))
+		p := control.NoticeOf(control.NoticeStuck,
+			fmt.Sprintf("Releasing %s's kept worktree and branch on host %s after %s's delivery failed; it is tried again each pass.", r.task, failed.host, plan.ID), failed.err.Error(), "")
+		key := "delivery-release/" + distinct(failed.err.Error())
+		// The task is done: its plan, which stays coordinated for it, is stuck.
+		c.keepCause(plan.ID, control.Cause{Item: plan.ID, Reason: control.StuckBlocked, Key: key, Next: "engine updates " + r.task}, p)
+		return c.notice(r.task, key, p)
 	}
 	return err
 }
@@ -160,7 +164,7 @@ func (c *Coordinator) deleteBranch(p afterDelivery, local hosts.Host) error {
 	var outdated *remote.OutdatedError
 	switch {
 	case errors.As(err, &refused), errors.As(err, &outdated):
-		return c.notice(p.plan.ID, "delivery-branch/"+distinct(err.Error()), control.NoticeOf(control.NoticeHost,
+		return c.raise(p.plan.ID, control.Cause{Item: p.plan.ID, Reason: control.StuckBlocked, Key: "delivery-branch/" + distinct(err.Error())}, control.NoticeOf(control.NoticeStuck,
 			fmt.Sprintf("Host %s refused to delete %s's integration branch %s after its delivery; it is tried again each pass.", local.Name, p.plan.ID, in.Branch), err.Error(), ""))
 	case err != nil:
 		return err

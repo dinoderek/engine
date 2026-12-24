@@ -179,6 +179,10 @@ type Action struct {
 	// to no one.
 	Parts  control.Parts
 	Thread bool
+	// Stuck is the reason (control.StuckReasons) a NoticeStuck's condition
+	// leaves the item stuck for as long as it lasts (Causes), and Why says
+	// so where the lead, told once, gives the condition's age.
+	Stuck, Why string
 	// Tail is the pane log's end an EndAttempt records.
 	Tail string
 	// OOM is an EndAttempt of a window its host says the kernel's OOM
@@ -191,7 +195,8 @@ type Action struct {
 	AtLimit bool
 	Probe   bool
 	// Host, Harness and Resume are where and how a Dispatch launches, and
-	// Rule the placement rule that picked its harness.
+	// Rule the placement rule that picked its harness. A host's Notice sets
+	// Host to the host it is about.
 	Host    string
 	Harness string
 	Rule    string

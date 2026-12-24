@@ -71,7 +71,7 @@ func Limit(s Session, now time.Time) (LimitStep, control.Parts) {
 	case s.ResumeAt.IsZero() && !now.Before(reset.Add(ResumeDelay)):
 		return LimitResume, resumeNote("continue; " + ResetNote("resumed-for", s))
 	case s.Limited && !s.ResumeAt.IsZero() && now.Sub(s.ResumeAt) >= resumeWait && !s.StuckNoted:
-		return LimitStuck, control.NoticeOf(control.NoticeSession,
+		return LimitStuck, control.NoticeOf(control.NoticeStuck,
 			s.Name+" is still limited 10 minutes after continue.", ResetNote("resumed-for", s), "")
 	}
 	return NoLimitStep, control.Parts{}

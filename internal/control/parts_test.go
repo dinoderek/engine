@@ -173,6 +173,9 @@ func TestMessagePartsRoundTripThroughEveryRead(t *testing.T) {
 			t.Fatal(err)
 		}
 		for id, parts := range want {
+			if read.Op != "updates" && id != asked.ID {
+				continue // the inbox holds only what asks
+			}
 			i := slices.IndexFunc(out.Updates, func(u Update) bool { return u.ID == id })
 			if i < 0 || out.Updates[i].Parts != parts {
 				t.Errorf("%s: update %d has %+v, want %+v", read.Op, id, out.Updates, parts)

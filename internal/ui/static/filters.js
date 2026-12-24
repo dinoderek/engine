@@ -54,7 +54,7 @@ window.engine.inboxFilter = (function () {
       const f = ctx.filter();
       fill(selects.pstate, [["running", "Running"], ["all", "All"], ...ctx.states().map((s) => [s, label(s)])], f.pstate);
       fill(selects.tstate, [["", "All"], ...TASK_STATES.map((s) => [s, label(s)])], f.tstate);
-      fill(selects.type, [["", "All"], ["question", "Questions"], ["message", "Messages"]], f.type);
+      fill(selects.type, [["", "All"], ["question", "Questions"], ["stuck", "Stuck"]], f.type);
       const plans = new Map();
       const tasks = new Map();
       for (const c of cards) {

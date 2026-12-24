@@ -60,7 +60,7 @@ choices of at most 4 words.
 - **Permission:** the tool, its exact input, why you need it, and the
   permission rule allowing it, which the operator adds before you retry.
 
-Only a decision or resolution counts. Chat and acknowledgements grant nothing.
+Only a decision or resolution counts. Chat grants nothing.
 
 An engine server task asks with `engine ask <id> <lead> --why <evidence>`
 instead, as the `engine` skill says. Always pass `--class`, the class in lower case; for a pick, pass each option as a `--choice`, yours marked with `--recommend <index from 0>`. Give `--undo <cost>`. Mark hands-on work `--reserved hands`, red merges `--reserved red-merge`. Continue on a returned decision. Otherwise finish and commit independent work and wait.

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 )
 
 // WaitingPlans are the plans that wait on other plans or tasks before they
@@ -40,7 +41,7 @@ func setAfter(tx *Tx, plan *Item, after []string) error {
 	if waitsOn(tx, *plan, ids) {
 		return problem(400, "dependency cycle: %s would wait on itself", plan.ID)
 	}
-	plan.After, plan.AfterNotice = ids, ""
+	plan.After, plan.AfterNotice, plan.AfterSince = ids, "", time.Time{}
 	return nil
 }
 
@@ -48,8 +49,8 @@ func setAfter(tx *Tx, plan *Item, after []string) error {
 // (Satisfies: a task integrated into a plan's branch waits for its plan),
 // as engine run would, in one update. A plan still waiting on one that
 // stopped or failed stays waiting, and the operator is told once for each
-// change in what stops it, as for a suspended task (noticeWaits). It returns
-// the plans it started.
+// change in what stops it, as for a suspended task (noticeWaits). It sweeps
+// the causes no pass will look at again, and returns the plans it started.
 func (s Service) StartWaiting() (started []string, err error) {
 	err = s.write(func(tx *Tx) error {
 		for _, plan := range tx.WaitingPlans() {
@@ -58,6 +59,7 @@ func (s Service) StartWaiting() (started []string, err error) {
 			}
 		}
 		s.noticeWaits(tx)
+		tx.sweepCauses()
 		return nil
 	})
 	return started, err
@@ -71,13 +73,13 @@ func (s Service) startWaiting(tx *Tx, plan Item) bool {
 	pending, stuck := waitingOn(tx, plan.ID, after)
 	if !pending && approved(tx, plan) && plan.State != "done" {
 		body := fmt.Sprintf("started: %s done", strings.Join(plan.After, ", "))
-		plan.After, plan.AfterNotice, plan.Coordinating = nil, "", true
+		plan.After, plan.AfterNotice, plan.AfterSince, plan.Coordinating = nil, "", time.Time{}, true
 		plan.Version++
 		tx.PutItem(plan)
 		tx.AppendUpdate(coordinatorActor, Request{ID: plan.ID}, "run", fmt.Sprintf("%s (version %d)", body, plan.Version), s.now())
 		return true
 	}
-	if note := strings.Join(stuck, "; "); noted(tx, plan, note) {
+	if note := strings.Join(stuck, "; "); noted(tx, plan, note, s.now()) {
 		s.tellStuck(tx, plan, fmt.Sprintf("%s will not start: %d of the %d items it waits on cannot finish without you.", plan.ID, len(stuck), len(plan.After)),
 			fmt.Sprintf("Waiting on %s: %s.\n\nengine run %s --after <ids> changes what it waits on, and engine plan stop %s drops the wait.", strings.Join(plan.After, ", "), note, plan.ID, plan.ID),
 			"engine run "+plan.ID)
@@ -100,20 +102,27 @@ func waitingOn(tx *Tx, consumer string, deps []Item) (pending bool, stuck []stri
 	return pending, stuck
 }
 
-// noted records note as what the operator was last told stops item's wait,
+// noted records note as what stops item's wait and since when anything has,
 // and reports whether it is news to tell. It is bookkeeping, not the card or
 // its intent: it bumps no version, so an edit in flight is not refused for it.
-func noted(tx *Tx, item Item, note string) bool {
-	if note == item.AfterNotice {
+func noted(tx *Tx, item Item, note string, now time.Time) bool {
+	news := note != item.AfterNotice
+	if !news && (note == "") == item.AfterSince.IsZero() {
 		return false
 	}
 	item.AfterNotice = note
+	switch {
+	case note == "":
+		item.AfterSince = time.Time{}
+	case item.AfterSince.IsZero():
+		item.AfterSince = now
+	}
 	tx.PutItem(item)
-	return note != ""
+	return news && note != ""
 }
 
 func (s Service) tellStuck(tx *Tx, item Item, lead, detail, next string) {
-	tx.AppendMessage(coordinatorActor, Request{ID: item.ID, Recipient: "operator"}, "say", NoticeOf(NoticeGeneric, lead, detail, next), s.now())
+	tx.AppendMessage(coordinatorActor, Request{ID: item.ID, Recipient: "operator"}, "say", NoticeOf(NoticeStuck, lead, detail, next), s.now())
 }
 
 // whyStuck says why dep, a plan or task not yet done, will not finish

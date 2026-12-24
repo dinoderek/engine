@@ -44,7 +44,7 @@ func TestSummaryCommandReadsButDoesNotAnswer(t *testing.T) {
 func TestSummaryRendersSectionsAndProgress(t *testing.T) {
 	t.Parallel()
 	s := &control.WorkSummary{
-		Attention: []control.Attention{{Target: "mac", Reason: "Stalled", Next: "Check the window"}},
+		Attention: []control.Attention{{Target: "mac", Reason: "It waits for input.", Stuck: control.StuckWaiting, Since: time.Date(2026, 11, 7, 8, 0, 0, 0, time.UTC), Next: "engine attach t4"}},
 		Running: []control.SummaryPlan{{ID: "p2", Repo: "example/app", Title: "Search", Status: "executing", Done: 1, Total: 3,
 			Sessions: []control.SummarySession{{ID: "t4", Title: "Build\nindex", Host: "mac", Observed: "working", State: "in-review",
 				Started: time.Date(2026, 11, 7, 9, 0, 0, 0, time.UTC), Progress: "CI pending", PR: "review-url"}}}},
@@ -55,8 +55,8 @@ func TestSummaryRendersSectionsAndProgress(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := `1. Open questions and items needing attention
-   •  mac — Stalled
-      Next — Check the window
+   •  mac — It waits for input. (waiting since 07 Nov 08:00 UTC)
+      Next — engine attach t4
 
 2. Running tasks and plans
    p2  example/app · Search — executing · coordination stopped · 1/3 tasks done

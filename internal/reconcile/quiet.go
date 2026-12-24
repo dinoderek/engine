@@ -35,7 +35,8 @@ func quiet(v View, t Item) []Action {
 		return nil
 	}
 	a := notice(t, fmt.Sprintf("quiet/%s/%d", t.Current.ID, s.LastActivity.Unix()), quietNotice(t, *s, v.Now))
-	a.Attempt, a.Stalled = t.Current.ID, s.LastActivity
+	a.Attempt, a.Stalled, a.Stuck = t.Current.ID, s.LastActivity, control.StuckQuiet
+	a.Why = fmt.Sprintf("%s on %s is working but shows no activity: it may be hung.", s.Name, s.Host)
 	return []Action{a}
 }
 
@@ -53,6 +54,6 @@ func quietNotice(t Item, s Session, now time.Time) control.Parts {
 	if t.Kind == "plan" {
 		ways = "engine plan stop %[1]s"
 	}
-	return control.NoticeOf(control.NoticeSession, lead, control.Paragraphs(screen,
+	return control.NoticeOf(control.NoticeStuck, lead, control.Paragraphs(screen,
 		fmt.Sprintf("Nudge it: engine tell %[1]s <text>. Or "+ways+". Nothing was stopped.", t.ID)), "engine attach "+t.ID)
 }

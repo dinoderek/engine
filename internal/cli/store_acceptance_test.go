@@ -281,9 +281,10 @@ func fixtureAnswers(t *testing.T) []struct {
 
 // acceptReads sends every recorded read through the API. Each answer is the
 // version 6 server's, except that a snapshot holds only its kept fields, an
-// item's updates carry its question statuses, a list leaves the cards out, a
-// plan view lists its tasks by ID rather than in map order, and the notices
-// this server's coordinator has written since are its own.
+// item's updates carry its question statuses, the inbox holds questions
+// only, a list leaves the cards out, a plan view lists its tasks by ID rather
+// than in map order, and the notices this server's coordinator has written
+// since are its own.
 func acceptReads(t *testing.T, p *serverProcess) {
 	reads := fixtureAnswers(t)
 	last := 0
@@ -310,6 +311,9 @@ func acceptReads(t *testing.T, p *serverProcess) {
 			for i := range r.Response.Items {
 				r.Response.Items[i].Body = ""
 			}
+		}
+		if r.Request.Op == "inbox" {
+			r.Response.Updates = slices.DeleteFunc(r.Response.Updates, func(u control.Update) bool { return !u.RequiresReply })
 		}
 		want := normalized(r.Response)
 		got = normalized(got)

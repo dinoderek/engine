@@ -274,7 +274,7 @@ func mergedOutside(tx *Tx, item Item, req Update, why string, now time.Time) {
 	dropFinalEntry(tx, item.ID, req.ID)
 	tx.AppendUpdate(coordinatorActor, Request{ID: item.ID, ReplyTo: req.ID}, MergeRefused,
 		"Not delivered: "+why+". The operator decides what follows.", now)
-	tx.AppendMessage(coordinatorActor, Request{ID: item.ID, ReplyTo: req.ID, Recipient: "operator"}, "say", NoticeOf(NoticeGeneric,
+	tellBlocked(tx, item.ID, req.ID, NoticeOf(NoticeStuck,
 		fmt.Sprintf("%s merged outside engine's final request; %s is not delivered.", req.Merge.PR, item.Plan), why, ""), now)
 	if repo, held := finalHeld(tx, item.ID, 0); held {
 		tx.turnOf(repo, item.ID).releaseTurn(tx, coordinatorActor, repo, why, now)
@@ -306,7 +306,7 @@ func (s Service) RecordFinalRefused(task string, request int, reason, fix string
 		}
 		tx.AppendUpdate(coordinatorActor, Request{ID: task, ReplyTo: request}, MergeRefused, "Not delivered: "+reason+". "+fix, now)
 		if notice.Lead != "" {
-			tx.AppendMessage(coordinatorActor, Request{ID: task, ReplyTo: request, Recipient: "operator"}, "say", notice, now)
+			tellBlocked(tx, task, request, notice, now)
 		}
 		if repo, held := finalHeld(tx, task, request); held {
 			tx.turnOf(repo, item.ID).releaseTurn(tx, coordinatorActor, repo, "the final merge was refused: "+reason, now)

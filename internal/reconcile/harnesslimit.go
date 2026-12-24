@@ -131,9 +131,11 @@ func limitNotes(v View) []Action {
 		if KnownReset(l.ResetsAt, l.Ended) || l.Probes == 0 || v.Now.Sub(l.Since) < ProbeNote {
 			continue
 		}
-		acts = append(acts, notice(Item{}, fmt.Sprintf("limit-probes/%s/%s/%d", l.Host, l.Harness, l.Since.Unix()), control.NoticeOf(control.NoticeHost,
+		a := notice(Item{}, fmt.Sprintf("limit-probes/%s/%s/%d", l.Host, l.Harness, l.Since.Unix()), control.NoticeOf(control.NoticeHost,
 			fmt.Sprintf("%s on %s has been at a usage limit with no known reset since %s.", l.Harness, l.Host, l.Since.UTC().Format(time.RFC3339)),
-			fmt.Sprintf("Every probe since has hit it; its tasks wait, or start on another host or harness with quota. Check that account's usage on %s.", l.Host), "")))
+			fmt.Sprintf("Every probe since has hit it; its tasks wait, or start on another host or harness with quota. Check that account's usage on %s.", l.Host), ""))
+		a.Host = l.Host
+		acts = append(acts, a)
 	}
 	return acts
 }

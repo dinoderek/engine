@@ -46,17 +46,20 @@ func TestBranchReadsThatKeepFailingAreNoticed(t *testing.T) {
 	if n := operatorNotices(t, d.c, d.plan.ID); len(n) != 0 || d.integration().FailSince.IsZero() {
 		t.Fatalf("told %+v at once; failing since %v", n, d.integration().FailSince)
 	}
+	wantStuck(t, d.c, "before HostWait")
 	later(d.c, reconcile.HostWait)
 	pass(t, d.c)
 	pass(t, d.c)
 	if n := operatorNotices(t, d.c, d.plan.ID); len(n) != 1 || !strings.Contains(n[0].Body, "fatal: could not read") || len(d.h.launches) != 0 {
 		t.Fatalf("the operator was told %+v; %d launches", n, len(d.h.launches))
 	}
+	wantStuck(t, d.c, "after HostWait", d.plan.ID+"/blocked")
 	d.g.unread = false
 	d.started()
 	if in := d.integration(); !in.FailSince.IsZero() || in.Tip != d.o.main {
 		t.Fatalf("integration %+v", in)
 	}
+	wantStuck(t, d.c, "once a read answers")
 }
 
 // A host refusing an integrate call changed nothing: the operator is told
@@ -78,8 +81,10 @@ func TestAnIntegrateRefusalIsTheOperators(t *testing.T) {
 	if _, refused := lastUpdate(t, d.c, d.one.ID, control.KindIntegrateRefused); refused {
 		t.Fatal("the executor was refused a request it cannot fix")
 	}
+	wantStuck(t, d.c, "while the host refuses", d.plan.ID+"/blocked")
 	d.g.refusing = ""
 	pass(t, d.c)
+	wantStuck(t, d.c, "once it does not")
 	if d.item(d.one.ID).Integrated == nil {
 		t.Fatal("not integrated once the host stopped refusing")
 	}

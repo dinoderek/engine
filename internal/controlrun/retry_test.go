@@ -142,7 +142,7 @@ func TestATransientRefusalNoticesOnceAfterThirtyMinutes(t *testing.T) {
 		t.Errorf("%d refusal notices after another reason, want 1", n)
 	}
 	for _, u := range operatorNotices(t, c, task.ID) {
-		if strings.Contains(u.Lead, "refused to start this execution") && (u.Notice != control.NoticeHost || u.Detail != "the worktree is locked") {
+		if strings.Contains(u.Lead, "refused to start this execution") && (u.Notice != control.NoticeStuck || u.Detail != "the worktree is locked") {
 			t.Errorf("refusal notice has incorrect parts: %+v", u)
 		}
 	}

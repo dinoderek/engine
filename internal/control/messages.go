@@ -20,7 +20,7 @@ func (s Service) messages(tx *Tx, a Actor, r Request) (Response, error) {
 	kind, asker := r.Op, ""
 	var offers *MergeApproval
 	switch r.Op {
-	case "ack", "resolve", "reply":
+	case "resolve", "reply":
 		var err error
 		r, kind, err = replyCommand(tx, a, r)
 		if err != nil {
@@ -42,13 +42,17 @@ func (s Service) messages(tx *Tx, a Actor, r Request) (Response, error) {
 			return Response{}, err
 		}
 	}
-	if kind != "acknowledged" && r.Body == "" {
+	if r.Body == "" {
 		return Response{}, problem(400, "message body is required")
 	}
 	if r.Recipient != "" && r.Recipient != "operator" && r.Recipient != "task" {
 		return Response{}, problem(400, "recipient must be operator or task")
 	}
 	u := tx.AppendUpdate(a, r, kind, r.Body, s.now())
+	if r.Host != "" {
+		u.Host = r.Host
+		tx.PutUpdate(u)
+	}
 	if kind == "ask" {
 		u.Undo, u.Reserved = r.Undo, r.Reserved
 		u.Task, u.Offers = asker, offers
@@ -101,7 +105,7 @@ func messageListing(tx *Tx, a Actor, r Request) Response {
 	out := Response{}
 	updates := tx.UpdatesAfter(r.After, r.ID)
 	if r.Op == "inbox" {
-		updates = tx.InboxAfter(r.After, r.ID)
+		updates = tx.OpenQuestions(r.After, r.ID)
 	}
 	for u := range updates {
 		if !readableUpdate(tx, a, u) {
@@ -133,9 +137,6 @@ func replyCommand(tx *Tx, a Actor, r Request) (Request, string, error) {
 	}
 	r.ID = parent.Item
 	kind := r.Op
-	if r.Op == "ack" {
-		kind = "acknowledged"
-	}
 	if r.Op == "resolve" {
 		if err := operator(a); err != nil {
 			return r, "", err

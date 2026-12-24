@@ -1,9 +1,9 @@
 "use strict";
-// The Inbox tab: what waits for the operator, as cards that answer, reply,
-// acknowledge and say through the write routes. The server orders the cards;
-// this file builds DOM nodes from them, always as text. Cards are kept across
+// The Inbox tab: open questions and stuck work, as cards that answer, reply
+// and say through the write routes. The server orders the cards; this file
+// builds DOM nodes from them, always as text. Cards are kept across
 // refreshes, so a note being typed and the focus stay where they were. A note
-// is also a draft in localStorage, one per update, until it is sent.
+// is also a draft in localStorage, one per card, until it is sent.
 window.engine = window.engine || {};
 window.engine.inbox = function (ctx) {
   const { el, keep, messageParts } = window.engine.dom;
@@ -11,43 +11,12 @@ window.engine.inbox = function (ctx) {
   const $ = ctx.$;
   const DRAFT = "engine.draft.";
 
-  const entries = new Map(); // update -> its card's nodes and state
+  const entries = new Map(); // card ID -> its card's nodes and state
   const forms = new Map(); // a request's JSON -> the form holding its key
-  const conflicts = new Map(); // update -> the card a 409 left, kept while the server no longer lists it
+  const conflicts = new Map(); // card ID -> the card a 409 left, kept while the server no longer lists it
   let last = null;
-  let bulk = null; // acknowledge all: its route and the form holding its key
   const filters = window.engine.inboxFilter;
   const bar = filters.create(ctx);
-
-  // newestMessage is the highest update among the message cards, or 0.
-  function newestMessage(d) {
-    return d.cards.reduce((n, c) => (c.kind === "message" ? Math.max(n, c.update) : n), 0);
-  }
-
-  // ackAll acknowledges every message up to the newest one shown, never a
-  // question. A resend after no answer or a server error reuses the key.
-  async function ackAll() {
-    const d = last && last.data;
-    const newest = d ? newestMessage(d) : 0;
-    if (!newest) return;
-    const path = "/api/updates/" + newest + "/ack-all";
-    if (!bulk || bulk.path !== path) bulk = { path, form: window.engine.writes.form() };
-    const b = $("inbox-ack-all");
-    const result = $("inbox-ack-result");
-    b.setAttribute("disabled", "");
-    const r = await bulk.form.send(path, {});
-    b.removeAttribute("disabled");
-    if (r.status === 0 || r.status >= 500) {
-      result.textContent = (r.error || "No answer") + " Tap again to retry.";
-      result.className = "bulk-result bad";
-      return;
-    }
-    bulk = null;
-    result.textContent = r.ok ? "Acknowledged every message." : r.error || "The dashboard refused the write.";
-    result.className = r.ok ? "bulk-result" : "bulk-result bad";
-    ctx.refresh();
-  }
-  $("inbox-ack-all").addEventListener("click", ackAll);
 
   function storage() {
     try {
@@ -57,21 +26,21 @@ window.engine.inbox = function (ctx) {
     }
   }
 
-  function draftOf(update) {
+  function draftOf(id) {
     try {
       const s = storage();
-      return (s && s.getItem(DRAFT + update)) || "";
+      return (s && s.getItem(DRAFT + id)) || "";
     } catch (_) {
       return "";
     }
   }
 
-  function keepDraft(update, text) {
+  function keepDraft(id, text) {
     try {
       const s = storage();
       if (!s) return;
-      if (text) s.setItem(DRAFT + update, text);
-      else s.removeItem(DRAFT + update);
+      if (text) s.setItem(DRAFT + id, text);
+      else s.removeItem(DRAFT + id);
     } catch (_) {
       // Without storage a draft lasts as long as the page.
     }
@@ -85,7 +54,7 @@ window.engine.inbox = function (ctx) {
       const stale = [];
       for (let i = 0; i < s.length; i++) {
         const k = s.key(i);
-        if (k && k.startsWith(DRAFT) && !live.has(Number(k.slice(DRAFT.length)))) stale.push(k);
+        if (k && k.startsWith(DRAFT) && !live.has(k.slice(DRAFT.length))) stale.push(k);
       }
       for (const k of stale) s.removeItem(k);
     } catch (_) {
@@ -93,7 +62,7 @@ window.engine.inbox = function (ctx) {
     }
   }
 
-  // badge puts the open-question count on the installed app's icon.
+  // badge puts the count of cards on the installed app's icon.
   function badge(count) {
     const nav = window.navigator;
     if (!nav) return;
@@ -107,29 +76,30 @@ window.engine.inbox = function (ctx) {
 
   function statics(c) {
     const question = c.kind === "question";
-    const key = "i-open-" + c.update;
+    const key = "i-open-" + c.id;
     // A card with no item, such as a question about a host, has no panel to open.
     let open = el("span", { class: "card-title" }, c.title || "Engine");
-    // The meta line: who asked, the item and its repo, the author and when.
+    // The meta line: who asked, the item and its repo, the author and when, or
+    // since when it is stuck.
     const meta = el("div", { class: "muted" });
     if (c.task && !c.one_shot) meta.append("asked by ", el("span", { class: "id" }, c.task_name || c.task), " · ");
     if (c.item) {
-      open = el("a", { href: ctx.panelHref(c.item, "communications", c.update), "data-key": key, class: "card-title" }, c.title || c.item);
+      open = el("a", { href: ctx.panelHref(c.item, "communications", c.update || 0), "data-key": key, class: "card-title" }, c.title || c.item);
       open.addEventListener("click", () => ctx.noteOpener(key));
       meta.append(el("span", { class: "id" }, c.name || c.item), " · " + (c.repo_slug || c.repo || "") + " · ");
     }
     const when = ago(c.at, Date.now());
-    meta.append(c.author + (when ? " · " + when : ""));
+    meta.append(question ? c.author + (when ? " · " + when : "") : "since " + when);
     // The task's ID shows only its cards, whatever its plan's state.
     const task = filters.taskOf(c);
     const only = task ? el("a", { href: ctx.filterHref({ pstate: "all", task }), class: "id", title: "Show only " + task + "'s cards" }, c.task_name || task) : null;
     const out = [
       el("div", { class: "card-head" },
-        el("span", { class: "badge " + c.kind }, question ? "Question" : "Message"),
-        c.class ? el("span", { class: "badge class" }, c.class) : null),
+        el("span", { class: "badge " + c.kind }, question ? "Question" : "Stuck"),
+        c.class || c.reason ? el("span", { class: "badge class" }, c.class || c.reason) : null),
       el("div", {}, only, only ? " " : null, open),
       meta,
-      messageParts(c, "card-body", "i-details-" + c.update) || el("p", { class: "card-body" }, c.body),
+      messageParts(c, "card-body", "i-details-" + c.id) || el("p", { class: "card-body" }, c.body),
     ];
     const links = [];
     if (c.pr) links.push(el("a", { href: c.pr, target: "_blank", rel: "noopener noreferrer", class: "card-pr" }, "Pull request"));
@@ -156,7 +126,7 @@ window.engine.inbox = function (ctx) {
     };
     e.choices.forEach((b) => set(b, off));
     for (const name of ["answer", "reply", "say"]) if (e[name]) set(e[name], off || empty);
-    if (e.ack) set(e.ack, off);
+    if (e.copy) e.copy.hidden = !e.card.next;
     e.dismiss.hidden = !e.gone;
   }
 
@@ -186,11 +156,11 @@ window.engine.inbox = function (ctx) {
   function settle(e, r, sent) {
     if (r.ok) {
       say(e, sent.message, false);
-      // An answered or acknowledged card is spent until the refresh drops it.
+      // An answered card is spent until the refresh drops it.
       if (sent.done) e.done = true;
       if (sent.clear) {
         e.note.value = "";
-        keepDraft(e.card.update, "");
+        keepDraft(e.card.id, "");
       }
       ctx.refresh();
       return;
@@ -199,8 +169,21 @@ window.engine.inbox = function (ctx) {
     // the server's message and reload, keeping the card if it is gone.
     say(e, r.error || "The dashboard refused the write.", true);
     if (r.status === 409) {
-      conflicts.set(e.card.update, e.card);
+      conflicts.set(e.card.id, e.card);
       ctx.refresh();
+    }
+  }
+
+  // copy puts a stuck card's command on the clipboard. A page a browser does
+  // not trust has none: the command is selected instead.
+  async function copy(e) {
+    try {
+      await window.navigator.clipboard.writeText(e.card.next);
+      say(e, "Copied.", false);
+    } catch (_) {
+      const code = e.statics.querySelector("code");
+      if (code && window.getSelection) window.getSelection().selectAllChildren(code);
+      say(e, "This browser blocks copying here; the command is selected.", true);
     }
   }
 
@@ -221,18 +204,19 @@ window.engine.inbox = function (ctx) {
         choices.append(b);
       });
       e.answer = button("Answer", "act primary", () => answer({}));
+      e.reply = button("Reply", "act", () => send(e, "/api/updates/" + c.update + "/reply", { body: note() }, { message: "Reply sent.", clear: true }));
+    } else {
+      e.copy = button("Copy command", "act", () => copy(e));
     }
-    e.reply = button("Reply", "act", () => send(e, "/api/updates/" + c.update + "/reply", { body: note() }, { message: "Reply sent.", clear: true }));
     if (c.item) e.say = button("Say", "act", () => send(e, "/api/items/" + c.item + "/say", { body: note() }, { message: "Sent.", clear: true }));
-    if (c.kind === "message") e.ack = button("Acknowledge", "act primary", () => send(e, "/api/updates/" + c.update + "/ack", {}, { message: "Acknowledged.", clear: false, done: true }));
-    e.dismiss = button("Dismiss", "act", () => dismiss(c.update));
-    row.append(...[e.answer, e.reply, e.say, e.ack, e.dismiss].filter(Boolean));
+    e.dismiss = button("Dismiss", "act", () => dismiss(c.id));
+    row.append(...[e.copy, e.answer, e.reply, e.say, e.dismiss].filter(Boolean));
     return { choices: e.choices.length ? choices : null, row };
   }
 
-  function dismiss(update) {
-    keepDraft(update, "");
-    conflicts.delete(update);
+  function dismiss(id) {
+    keepDraft(id, "");
+    conflicts.delete(id);
     if (last) render(last);
   }
 
@@ -240,14 +224,14 @@ window.engine.inbox = function (ctx) {
     const e = { card: c, json: "", busy: false, gone: false, choices: [] };
     e.statics = el("div", { class: "card-static" });
     e.note = el("textarea", { rows: "3", class: "note", "aria-label": "Note for " + (c.item || c.title), placeholder: c.kind === "question" ? "Note, or an answer" : "Note" });
-    e.note.value = draftOf(c.update);
+    e.note.value = draftOf(c.id);
     e.note.addEventListener("input", () => {
-      keepDraft(c.update, e.note.value);
+      keepDraft(c.id, e.note.value);
       sync(e);
     });
     e.result = el("p", { class: "card-result", role: "status" });
     const controls = actions(e);
-    e.node = el("li", { class: "card " + c.kind, id: "card-" + c.update }, e.statics, controls.choices, e.note, controls.row, e.result);
+    e.node = el("li", { class: "card " + c.kind, id: "card-" + c.id.replaceAll("/", "-") }, e.statics, controls.choices, e.note, controls.row, e.result);
     return e;
   }
 
@@ -281,8 +265,7 @@ window.engine.inbox = function (ctx) {
 
   function counts(d) {
     const q = d.questions + (d.questions === 1 ? " question" : " questions");
-    const m = d.messages + (d.messages === 1 ? " message" : " messages");
-    return q + " · " + m;
+    return q + " · " + d.stuck + " stuck";
   }
 
   // render draws the tab from an envelope. The last good one stays on
@@ -293,13 +276,6 @@ window.engine.inbox = function (ctx) {
     $("tab-inbox").textContent = d ? "Inbox" + (d.cards.length ? " · " + d.cards.length : "") : "Inbox";
     $("inbox-head").textContent = d ? "Inbox · " + counts(d) : "Inbox";
     $("inbox-banner").hidden = !(env && env.stale);
-    // Acknowledging all would reach messages the filters hide, unseen: it is
-    // offered only while every message shows.
-    const unseen = d && d.cards.some((c) => c.kind === "message" && !filters.passes(c, ctx.filter()));
-    const hide = !d || !d.messages || !!env.stale || unseen;
-    // A result belongs to the messages it acted on: new ones clear it.
-    if ($("inbox-ack-all").hidden && !hide) $("inbox-ack-result").textContent = "";
-    $("inbox-ack-all").hidden = hide;
     $("inbox-banner").textContent = "Control server unavailable; showing the last successful view.";
     const empty = $("inbox-empty");
     if (!d) {
@@ -307,27 +283,27 @@ window.engine.inbox = function (ctx) {
       empty.textContent = env ? env.error : "Loading inbox…";
       return;
     }
-    badge(d.questions);
-    const live = new Set(d.cards.map((c) => c.update));
-    for (const update of conflicts.keys()) if (live.has(update)) conflicts.delete(update);
+    badge(d.cards.length);
+    const live = new Set(d.cards.map((c) => c.id));
+    for (const id of conflicts.keys()) if (live.has(id)) conflicts.delete(id);
     const wanted = d.cards.map((c) => [c, false]).concat([...conflicts.values()].map((c) => [c, true]));
-    for (const [update, e] of entries) {
-      if (!wanted.some(([c]) => c.update === update)) {
-        entries.delete(update);
+    for (const [id, e] of entries) {
+      if (!wanted.some(([c]) => c.id === id)) {
+        entries.delete(id);
         e.node.remove();
       }
     }
     for (const [c, gone] of wanted) {
-      if (!entries.has(c.update)) entries.set(c.update, create(c));
-      show(entries.get(c.update), c, gone);
+      if (!entries.has(c.id)) entries.set(c.id, create(c));
+      show(entries.get(c.id), c, gone);
     }
-    reorder($("cards"), wanted.map(([c]) => entries.get(c.update).node));
+    reorder($("cards"), wanted.map(([c]) => entries.get(c.id).node));
     // A filtered-out card stays in the list, hidden, so a note being typed in it survives.
     const f = ctx.filter();
     let hidden = 0;
     for (const [c] of wanted) {
       const out = !filters.passes(c, f);
-      entries.get(c.update).node.hidden = out;
+      entries.get(c.id).node.hidden = out;
       if (out) hidden++;
     }
     bar.render(wanted.map(([c]) => c));
@@ -336,7 +312,7 @@ window.engine.inbox = function (ctx) {
       el("a", { href: ctx.filterHref({ pstate: "all" }), "data-key": "inbox-show-all" }, "Show all"));
     empty.hidden = wanted.length > hidden;
     empty.textContent = wanted.length ? "Nothing here matches the filters." : "Nothing needs you.";
-    if (!env.stale && !env.failed) pruneDrafts(new Set(wanted.map(([c]) => c.update)));
+    if (!env.stale && !env.failed) pruneDrafts(new Set(wanted.map(([c]) => c.id)));
   }
 
   return { render };

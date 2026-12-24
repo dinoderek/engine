@@ -60,7 +60,7 @@ func (s Service) now() time.Time {
 }
 
 // readOps change no record: each runs on a view, beside the others.
-var readOps = []string{"unattended-show", "decisions", "conversion-preview", "get", "list", "plan-view", "updates", "inbox", "attempts", "merge-queue", "session-view", "host-status", "balance-show", "recovery-status", "overview", "summary", "plan-detail", "reviews", "timeline", "timeline-floor", "review-metrics", "review-export", "timeline-export", "archive-list", "archive-get", "gate-runs", "gate-report", "gate-adoption"}
+var readOps = []string{"unattended-show", "decisions", "conversion-preview", "get", "list", "plan-view", "updates", "inbox", "attempts", "merge-queue", "session-view", "host-status", "host-log", "balance-show", "recovery-status", "overview", "summary", "plan-detail", "reviews", "timeline", "timeline-floor", "review-metrics", "review-export", "timeline-export", "archive-list", "archive-get", "gate-runs", "gate-report", "gate-adoption"}
 
 // unknownOperation opens the refusal of an operation this server lacks, by
 // which a newer client tells an older server.
@@ -227,7 +227,7 @@ func (s Service) apply(tx *Tx, a Actor, r Request) (Response, error) {
 	if err := deliveryFields(a, r); err != nil {
 		return Response{}, err
 	}
-	if err := cmp.Or(behindFields(a, r), quoteField(r), observationField(r), instructionField(r), incidentField(a, r), reviewFields(r), filterField(r), floorFields(r), gateFields(r), reportFields(r), upgradeField(r), resultField(r), balanceField(r), pinFields(r), setField(r)); err != nil {
+	if err := cmp.Or(behindFields(a, r), quoteField(r), hostField(a, r), observationField(r), instructionField(r), incidentField(a, r), reviewFields(r), filterField(r), floorFields(r), gateFields(r), reportFields(r), upgradeField(r), resultField(r), balanceField(r), pinFields(r), setField(r)); err != nil {
 		return Response{}, err
 	}
 	if r.Incident != nil {
@@ -261,6 +261,8 @@ func (s Service) apply(tx *Tx, a Actor, r Request) (Response, error) {
 		return s.balanceCommand(tx, a, r)
 	case "host-status":
 		return s.hostStatus(tx, a)
+	case "host-log":
+		return hostLog(tx, a, r)
 	case "review-submit", "review-dispose", "reviews":
 		return s.reviews(tx, a, r)
 	case "timeline":
@@ -283,12 +285,10 @@ func (s Service) apply(tx *Tx, a Actor, r Request) (Response, error) {
 		return s.recoveryStatus(tx, a)
 	case "get", "list", "attempts":
 		return s.readItems(tx, a, r)
-	case "updates", "inbox", "say", "ask", "reply", "ack", "resolve":
+	case "updates", "inbox", "say", "ask", "reply", "resolve":
 		return s.messages(tx, a, r)
 	case KindStep:
 		return s.step(tx, a, r)
-	case "ack-all":
-		return s.ackAll(tx, a, r)
 	case "do":
 		return s.do(tx, a, r)
 	case "task-cancel":

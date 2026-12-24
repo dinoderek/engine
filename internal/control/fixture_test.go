@@ -29,8 +29,8 @@ func fixtureDB(t *testing.T) string {
 var fixtureNow = func() time.Time { return time.Date(2026, 11, 7, 9, 0, 0, 0, time.UTC) }
 
 // fixtureReads are the fixture's read requests and the version 6 server's
-// answers to them, every update's item snapshot slimmed and every list, none
-// of which is of one plan, without its cards.
+// answers to them, every update's item snapshot slimmed, every list, none
+// of which is of one plan, without its cards, and the inbox without notices.
 func fixtureReads(t *testing.T) []fixtureRead {
 	t.Helper()
 	b, err := os.ReadFile("testdata/records-v6-reads.json")
@@ -54,6 +54,10 @@ func fixtureReads(t *testing.T) []fixtureRead {
 			for j := range reads[i].Response.Items {
 				reads[i].Response.Items[j].Body = ""
 			}
+		}
+		if reads[i].Request.Op == "inbox" {
+			// The version 6 server's inbox held notices too.
+			reads[i].Response.Updates = slices.DeleteFunc(reads[i].Response.Updates, func(u Update) bool { return !u.RequiresReply })
 		}
 	}
 	return reads
@@ -144,10 +148,15 @@ func TestMigratingTheVersion6FixtureAnswersEveryReadAsBefore(t *testing.T) {
 	checkAggregates(t, s, reads)
 }
 
-// emptyReviewReads checks that a store without review records reads empty
-// review metrics and exports, not an error, and marks those reads checked.
+// emptyReviewReads checks that a store without host notes or review records
+// reads an empty host log, review metrics and exports, not an error, and
+// marks those reads checked.
 func emptyReviewReads(t *testing.T, s Service, ops map[string]bool) {
 	t.Helper()
+	if got := call(t, s, op, Request{Op: "host-log", ID: "devbox"}).Updates; len(got) != 0 {
+		t.Errorf("the migrated store has a log of a host: %+v", got)
+	}
+	ops["host-log"] = true
 	if m := call(t, s, op, Request{Op: "review-metrics"}).Metrics; m == nil || m.Tasks != 0 || m.Audits != (AuditCounts{}) {
 		t.Errorf("the migrated store's review metrics: %+v", m)
 	}

@@ -107,7 +107,7 @@ func (c *Coordinator) launch(tx *control.Tx, at control.Attempt, credential stri
 		return err
 	}
 	if err != nil {
-		_ = c.notice(item.ID, recoveryKey(at.ID, err), control.NoticeOf(control.NoticeHost,
+		_ = c.notice(item.ID, recoveryKey(at.ID, err), control.NoticeOf(control.NoticeStuck,
 			"Dispatch has an unresolved outcome; its execution stays reserved.", err.Error(), ""))
 		return err
 	}
@@ -378,7 +378,7 @@ func (c *Coordinator) waitForReplay(item control.Item, at control.Attempt, why s
 	if err := c.Service.WaitForReplay(at.ID, why); err != nil {
 		return err
 	}
-	return c.notice(item.ID, refusalKey(at.ID, why), control.NoticeOf(control.NoticeHost, "Dispatch stays reserved.", why, ""))
+	return c.notice(item.ID, refusalKey(at.ID, why), control.NoticeOf(control.NoticeStuck, "Dispatch stays reserved.", why, ""))
 }
 
 // ConfirmEnded checks, for the operator's attempt reconcile, that a host it

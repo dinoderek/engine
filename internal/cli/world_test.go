@@ -154,7 +154,13 @@ func seedWorld(t *testing.T, s *controlStack) *world {
 	}
 	w.plansViewSay = sd.post(w.plansView.ID, "say", "Waiting for the harness to finish a long build", 0)
 	w.linksQuestion = sd.post(w.links.ID, "ask", "Should the task table link the same feedback?", 0)
-	sd.post(w.links.ID, "ack", "", w.linksQuestion)
+	// An acknowledgement stored while the server still took them.
+	if err := s.service.Store.Write(context.Background(), func(tx *control.Tx) error {
+		tx.AppendUpdate(control.Actor{Name: "operator", Role: "operator"}, control.Request{ID: w.links.ID, ReplyTo: w.linksQuestion}, "acknowledged", "", s.clock.now())
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
 	w.linksReply = sd.post(w.links.ID, "reply", "Looking at the mock now", w.linksQuestion)
 	w.hardeningQuestion = sd.post(w.hardening.ID, "ask", "May the lock audit slip a week?", 0)
 	return w

@@ -15,11 +15,11 @@ and CI. Never record plan state in issues, labels or repo files.
 ## Summary
 
 For `summary` or an operator check-in, run `engine summary` once. Present
-open questions and other items needing attention first, running tasks grouped
+open questions and stuck work first, running tasks grouped
 by plan second, then pending plans and their waits. Include unseen decisions. Keep the question numbers,
 item IDs, recommendations and progress counts. For evidence, run
-`engine inbox --operator --after <cursor>` with the question number minus one. This is a read-only mode. Leave answers,
-acknowledgements and workflow changes to an explicit request.
+`engine inbox --operator --after <cursor>` with the question number minus one. This is a read-only mode. Leave answers
+and workflow changes to an explicit request.
 
 ## One-shot
 

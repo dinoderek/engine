@@ -22,7 +22,7 @@ const screenshotsVar = "ENGINE_TEST_SCREENSHOTS"
 // the control server down and up again while an item panel is open, then
 // checks the inbox card and confirm sheet in both themes
 // (ui_card_style_test.go), shows every view at the size of a phone, answers questions and
-// acknowledges every message from the inbox (ui_inbox_test.go) and stops a
+// clears a stuck plan from the inbox (ui_inbox_test.go) and stops a
 // task, and moves a refused dispatch, from the plan view (ui_control_test.go).
 func TestDashboardInBrowser(t *testing.T) {
 	t.Parallel()
@@ -63,7 +63,7 @@ func TestDashboardInBrowser(t *testing.T) {
 	inboxAndSheetLook(t, b, w, questions, shots)
 	phoneViews(t, b, w, shots)
 	answerOnAPhone(b, s, w, questions, shots)
-	ackAllOnAPhone(b, s, shots)
+	stuckClearsOnAPhone(b, s, w, shots)
 	installable(t, b)
 	controlOnAPhone(t, b, s, w, shots)
 	moveARefusedDispatch(t, b, s, w, shots)

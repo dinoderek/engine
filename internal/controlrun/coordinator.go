@@ -55,6 +55,9 @@ type Coordinator struct {
 	// and seen the hosts as its latest turn read them.
 	waiting []reconcile.Waiting
 	seen    *reconcile.Fleet
+	// raised are what this pass's host calls found to leave an item stuck,
+	// by plan, until the plan's own pass records them (decideAndApply).
+	raised map[string][]control.Cause
 	// sampled are the hosts whose load sample this pass has stored.
 	sampled map[string]bool
 	// recovery is the effective recovery policy, reloaded with hosts.toml.
@@ -127,6 +130,7 @@ func (c *Coordinator) reconcilePass(ctx context.Context) error {
 		return err
 	}
 	c.beginRecovery()
+	c.raised = map[string][]control.Cause{}
 	if len(ids) == 0 {
 		// Nothing is coordinated, so nothing is observed.
 		c.sawSlots(nil)
@@ -137,10 +141,9 @@ func (c *Coordinator) reconcilePass(ctx context.Context) error {
 	cfg, local, err := c.configuration()
 	if err != nil {
 		c.sweepTurns()
-		return c.notice("", "configuration", control.NoticeOf(control.NoticeHost,
-			"The host configuration could not be read, so nothing is coordinated.", err.Error(), ""))
+		return c.unconfigured(ids, err)
 	}
-	c.reloadPolicy(cfg)
+	c.reloadPolicy(cfg, local.Name)
 	c.sweepTurns()
 	if c.Ready != nil {
 		var records map[string]control.HostRecord
@@ -306,7 +309,8 @@ func (c *Coordinator) decideAndApply(ctx context.Context, tx *control.Tx, id str
 	}
 	v.Allowed = c.allowed
 	c.sawWaits(v, false)
-	acts := c.observeRecovery(tx, v, reconcile.Decide(v))
+	handled := c.observeRecovery(tx, v)
+	acts := reconcile.Suppress(reconcile.Decide(v), handled)
 	if err := c.keepObservations(v); err != nil {
 		return err
 	}
@@ -331,7 +335,7 @@ func (c *Coordinator) decideAndApply(ctx context.Context, tx *control.Tx, id str
 			released = released && act.Kind != reconcile.Release
 		}
 	}
-	return nil
+	return c.Service.SawCauses(id, append(reconcile.Causes(v, handled, tx.Causes(id)), c.raised[id]...))
 }
 
 // fleet is readFleet, keeping what it saw of each host.
@@ -380,18 +384,24 @@ func (c *Coordinator) configuration() (*hosts.Config, hosts.Host, error) {
 // notice tells the operator p, once per item and key: its parts, whose join
 // is the update's body.
 func (c *Coordinator) notice(id, key string, p control.Parts) error {
-	return c.say(id, key, p, "operator")
+	return c.say(id, key, p, control.Request{Recipient: "operator"})
 }
 
-// thread records p on the item's thread under key, addressed to no one: the
-// operator's inbox and Telegram never carry it.
+// hostNotice is a notice about host, for that host's log; id is a repository
+// it concerns, or empty.
+func (c *Coordinator) hostNotice(host, id, key string, p control.Parts) error {
+	return c.say(id, key, p, control.Request{Recipient: "operator", Host: host})
+}
+
+// thread records p on the item's thread under key, addressed to no one.
 func (c *Coordinator) thread(id, key string, p control.Parts) error {
-	return c.say(id, key, p, "")
+	return c.say(id, key, p, control.Request{})
 }
 
-func (c *Coordinator) say(id, key string, p control.Parts, recipient string) error {
-	_, err := c.Service.Execute(control.Actor{Name: "coordinator", Role: "coordinator"}, control.Request{
-		Op: "say", ID: id, Key: "notice/" + id + "/" + key, Parts: p, Recipient: recipient})
+// say sends p as to, a request that names whom it is addressed to.
+func (c *Coordinator) say(id, key string, p control.Parts, to control.Request) error {
+	to.Op, to.ID, to.Key, to.Parts = "say", id, "notice/"+id+"/"+key, p
+	_, err := c.Service.Execute(control.Actor{Name: "coordinator", Role: "coordinator"}, to)
 	return err
 }
 

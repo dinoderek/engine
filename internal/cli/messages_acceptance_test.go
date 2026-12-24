@@ -11,7 +11,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/dinoderek/engine/internal/control"
-	"github.com/dinoderek/engine/internal/reconcile"
 )
 
 // Each test here proves one objective of operator messages end to end: a
@@ -25,8 +24,8 @@ func evidence(n int) string {
 	return strings.TrimSpace(strings.Repeat(sentence, n/len(sentence)))
 }
 
-// A question and a notice with long detail arrive with their header, lead,
-// recommendation and next step in view and the rest in an expandable
+// A question with long evidence, a stuck plan and a plan's completion
+// arrive with what matters in view and the rest in an expandable
 // blockquote, whole; only a message over the limit is cut, with the
 // dashboard pointer.
 func TestAMessageShowsItsLeadAndFoldsItsDetailAndOnlyAnOverlongOneIsCut(t *testing.T) {
@@ -35,50 +34,36 @@ func TestAMessageShowsItsLeadAndFoldsItsDetailAndOnlyAnOverlongOneIsCut(t *testi
 	why := evidence(1100)
 	lead := "Lint is red on main itself; fix it in this task?"
 	m.must("ask", m.task.ID, lead, "--why", why, "--class", "gates", "--choice", "Fix it here", "--choice", "Wait for main", "--recommend", "0")
-	detail := evidence(1500)
-	m.notice(m.task.ID, control.NoticeOf(control.NoticeSession, "alpha-2 has waited for input for 20m without asking through the server.", detail, "engine task stop "+m.task.ID))
+	m.s.holds(m.plan.ID, m.s.blockedPlan(m.plan.ID))
+	task := m.task.ID + ": Docs <pass> https://example.test/o/r/change/7"
+	m.planDone(strings.TrimSpace(strings.Repeat(task+"\n", 20)))
 	m.pass()
 	sends := m.sends()
-	if len(sends) != 2 {
-		t.Fatalf("sent %d messages; want the question alone and a digest", len(sends))
+	if len(sends) != 3 {
+		t.Fatalf("sent %d messages; want the question, the completion and the stuck plan", len(sends))
 	}
-	head := "❓ <b>Gates</b> · " + m.task.Name + " Docs pass"
-	want := head + "\n" + lead + "\n\n<b>Recommend:</b> Fix it here\n\n<blockquote expandable>" + html.EscapeString(why) + "</blockquote>\n\n" + dashboardURL
+	want := "❓ <b>Gates</b> · " + m.task.Name + " Docs pass\n" + lead + "\n\n<b>Recommend:</b> Fix it here\n\n<blockquote expandable>" + html.EscapeString(why) + "</blockquote>\n\n" + dashboardURL
 	check(t, textOf(sends[0]) == want, "the question reads\n%q\nwant\n%q", textOf(sends[0]), want)
+	shown := html.EscapeString(task)
+	want = "ℹ️ <b>Engine notices</b>\n\n✅ <b>Plan " + m.plan.Name + " complete</b> · Phone messages · 20 tasks" + strings.Repeat("\n"+shown, 12) +
+		"\n\n<blockquote expandable>" + shown + strings.Repeat("\n"+shown, 7) + "</blockquote>"
+	check(t, textOf(sends[1]) == want, "the completion reads\n%q\nwant\n%q", textOf(sends[1]), want)
+	want = "⚠️ <b>Stuck: blocked</b> · " + m.plan.Name + " Phone messages\nNo host can run it.\n\nNext: <code>engine plan show " + m.plan.ID + "</code>\n\n" + dashboardURL
+	check(t, textOf(sends[2]) == want, "the stuck plan reads\n%q\nwant\n%q", textOf(sends[2]), want)
 
-	got := entries(textOf(sends[1]))
-	wantNotice := "⚠️ <b>Session</b> · " + m.task.Name + " Docs pass\nalpha-2 has waited for input for 20m without asking through the server.\n\n" +
-		"Next: <code>engine task stop " + m.task.ID + "</code>\n\n<blockquote expandable>" + html.EscapeString(detail) + "</blockquote>"
-	check(t, len(got) == 1 && got[0] == wantNotice, "the digest's entries\n%q\nwant\n%q", got, wantNotice)
-	for _, c := range sends {
-		check(t, !strings.Contains(textOf(c), "Cut at"), "a message under the limit was cut: %q", textOf(c))
-	}
-
-	// A notice past the whole-message limit is cut at a word inside its
+	// A completion past the whole-message limit is cut inside its
 	// blockquote, and says where the whole text is.
-	long := evidence(6000)
-	m.notice(m.task.ID, control.NoticeOf(control.NoticeSession, "alpha-2 died with a long tail.", long, ""))
+	m.planDone(strings.Repeat(task+"\n", 200))
 	m.pass()
 	sends = m.sends()
-	if len(sends) != 3 {
+	if len(sends) != 4 {
 		t.Fatalf("sent %d messages; want a second digest", len(sends))
 	}
-	cut := textOf(sends[2])
-	check(t, strings.HasPrefix(cut, "ℹ️ <b>Engine notices</b>\n\n⚠️ <b>Session</b> · "+m.task.Name+" Docs pass\nalpha-2 died with a long tail.\n\n<blockquote expandable>"),
-		"the cut digest opens %q", header(cut))
+	long := textOf(sends[3])
 	pointer := " characters; the whole message is on the dashboard: " + dashboardURL
-	check(t, strings.Contains(cut, "…</blockquote>\n\nCut at ") && strings.HasSuffix(cut, pointer), "the cut digest ends %q", cut[max(0, len(cut)-200):])
-	check(t, visibleText(cut) <= 4000 && visibleText(cut) > 3900, "the cut digest shows %d characters; want just under 4000", visibleText(cut))
-	check(t, strings.Count(cut, "<blockquote expandable>") == 1 && strings.Count(cut, "</blockquote>") == 1, "the cut leaves a tag open: %q", cut)
-
-	// A notice just under the limit is sent whole.
-	whole := evidence(3800)
-	m.notice(m.task.ID, control.NoticeOf(control.NoticeSession, "alpha-2 died with a shorter tail.", whole, ""))
-	m.pass()
-	sends = m.sends()
-	last := textOf(sends[len(sends)-1])
-	check(t, len(sends) == 4 && strings.HasSuffix(last, "\n\n<blockquote expandable>"+html.EscapeString(whole)+"</blockquote>") &&
-		!strings.Contains(last, "Cut at") && visibleText(last) > 3800, "a digest of %d characters was cut: %q", visibleText(last), last[max(0, len(last)-200):])
+	check(t, strings.Contains(long, "…</blockquote>\n\nCut at ") && strings.HasSuffix(long, pointer), "the cut digest ends %q", long[max(0, len(long)-200):])
+	check(t, visibleText(long) <= 4000 && visibleText(long) > 3900, "the cut digest shows %d characters; want just under 4000", visibleText(long))
+	check(t, strings.Count(long, "<blockquote expandable>") == 1 && strings.Count(long, "</blockquote>") == 1, "the cut leaves a tag open: %q", long)
 }
 
 // engine ask refuses a lead over its limit, naming the fix, and stores a
@@ -163,47 +148,53 @@ func headers(sends []botCall) []string {
 	return out
 }
 
-// One update of every notice kind that reaches the operator renders through
-// its own template, which opens with its one-line header: icon, kind, item
-// or host, title.
-func TestEveryNoticeKindRendersThroughItsTemplateWithAOneLineHeader(t *testing.T) {
+// Questions, a plan's completion and stuck work reach Telegram, each under
+// its own one-line header; every other notice kind and an agent's message
+// to the operator are commentary, a host's in its log, and send nothing.
+func TestOnlyWhatNeedsTheOperatorOrEndsAPlanReachesTelegram(t *testing.T) {
 	t.Parallel()
 	m := newMail(t)
-	task, plan := m.task.Name+" Docs pass", m.plan.ID
 	if _, err := m.worker.Call(context.Background(), control.Request{Op: "pane-input", Body: "merge it", Key: control.Secret()}); err != nil {
 		t.Fatal(err)
 	}
 	m.must("ask", m.task.ID, "Merge the docs pass?", "--class", "review", "--choice", "Hold", "--choice", "Merge now", "--recommend", "1")
 	m.unreachable()
 	m.must("tell", m.task.ID, "Ruling (risk: review): Keep the old column.\nUser notices: nothing.\nAlternative: drop it.\nIf wrong: a migration.", "--operator")
-	now := m.s.clock.now()
-	m.notice(m.task.ID, reconcile.WaitText(reconcile.Session{Name: "alpha-2", Host: "devbox", WaitingSince: now.Add(-20 * time.Minute)}, "alpha-2", now))
-	m.notice(plan, control.NoticeOf(control.NoticePlanComplete, control.PlanCompleteLead, m.task.ID+": Docs pass https://example.test/o/r/change/7", ""))
 	m.tmuxRestarted()
-	m.notice(m.task.ID, control.NoticeOf(control.NoticeGeneric, "https://example.test/o/r/change/7 left the merge queue.", "A required check failed: test.", ""))
+	m.planDone(m.task.ID + ": Docs pass https://example.test/o/r/change/7")
+	m.s.holds(m.plan.ID, m.s.blockedPlan(m.plan.ID))
+	quiet := 0
+	for _, kind := range control.NoticeKinds {
+		switch {
+		case control.NoticeClass(kind) == control.ClassQuestion, control.NoticeClass(kind) == control.ClassHost, kind == control.NoticePlanComplete:
+		default:
+			m.notice(m.task.ID, control.NoticeOf(kind, "A "+kind+" note.", "", ""))
+			quiet++
+		}
+	}
+	m.pass()
 	m.pass()
 
-	want := map[string]string{
-		control.NoticeWarning:       "⚠️ <b>Warning</b> · " + task,
-		control.NoticeQuestion:      "❓ <b>Review</b> · " + task,
-		control.NoticeFleetQuestion: "🔌 <b>devbox unreachable</b>",
-		control.NoticeRulings:       "ℹ️ <b>Rulings</b> · " + task + " · 1 ruling",
-		control.NoticeSession:       "⚠️ <b>Session</b> · " + task,
-		control.NoticePlanComplete:  "✅ <b>Plan " + m.plan.Name + " complete</b> · Phone messages · 1 task",
-		control.NoticeHost:          "🔌 <b>Host</b> · devbox",
-		control.NoticeGeneric:       "ℹ️ <b>Notice</b> · " + task,
-	}
-	// A cleanup leftover never reaches the operator (the cleanup test), so
-	// every other kind is here, and a new kind fails this test until it is.
-	for _, kind := range control.NoticeKinds {
-		_, ok := want[kind]
-		check(t, ok != (kind == control.NoticeCleanup), "notice kind %q is not covered", kind)
+	want := []string{
+		"❓ <b>Review</b> · " + m.task.Name + " Docs pass",
+		"🔌 <b>devbox unreachable</b>",
+		"✅ <b>Plan " + m.plan.Name + " complete</b> · Phone messages · 1 task",
+		"⚠️ <b>Stuck: blocked</b> · " + m.plan.Name + " Phone messages",
 	}
 	got := headers(m.sends())
-	for kind, h := range want {
-		check(t, slices.Contains(got, h), "no %s message opens %q; the headers sent:\n%s", kind, h, strings.Join(got, "\n"))
+	check(t, slices.Equal(got, want), "the headers sent:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	for _, q := range m.call(control.Request{Op: "inbox"}).Updates {
+		check(t, q.RequiresReply, "the inbox holds update %d: %q", q.ID, q.Body)
 	}
-	check(t, len(got) == len(want), "%d headers sent; want one per kind:\n%s", len(got), strings.Join(got, "\n"))
+	read := 0
+	for _, u := range m.call(control.Request{Op: "updates", ID: m.task.ID}).Updates {
+		if strings.HasSuffix(u.Body, " note.") {
+			read++
+		}
+	}
+	check(t, quiet >= 5 && read == quiet, "the task's thread holds %d of the %d notices", read, quiet)
+	log := m.call(control.Request{Op: "host-log", ID: "devbox"}).Updates
+	check(t, len(log) > 0 && log[0].Notice == control.NoticeHost, "devbox's log: %+v", log)
 }
 
 // The recommended choice's button is styled success, a coordinator choice
@@ -263,38 +254,25 @@ func TestAQuestionAnswersInOneTap(t *testing.T) {
 	check(t, asked == 3, "the coordinator asked %d fleet questions; want 3", asked)
 }
 
-// An agent's message to the operator is its own silent message, sent as
-// soon as it is written, while the coordinator's notices share one digest a
-// minute.
-func TestAnAgentsOperatorMessageArrivesAloneWhileNoticesShareADigest(t *testing.T) {
+// Plans that complete share one silent digest a minute.
+func TestPlanCompletionsShareADigest(t *testing.T) {
 	t.Parallel()
 	m := newMail(t)
-	m.must("tell", m.task.ID, "Docs are green; the PR waits in the merge queue.", "--operator")
-	m.notice(m.task.ID, control.NoticeOf(control.NoticeGeneric, "First notice.", "", ""))
-	m.notice(m.plan.ID, control.NoticeOf(control.NoticeGeneric, "Second notice.", "", ""))
+	m.planDone("t1: First")
+	m.planDone("t2: Second")
 	m.pass()
 	sends := m.sends()
-	if len(sends) != 2 {
-		t.Fatalf("sent %d messages; want the agent's alone and one digest", len(sends))
+	if len(sends) != 1 {
+		t.Fatalf("sent %d messages; want one digest", len(sends))
 	}
-	alone, digest := sends[0], sends[1]
-	check(t, textOf(alone) == "ℹ️ <b>Notice</b> · "+m.task.Name+" Docs pass\nDocs are green; the PR waits in the merge queue.\n\n"+dashboardURL,
-		"the agent's message reads %q", textOf(alone))
-	check(t, alone.Body["disable_notification"] == true && len(buttons(alone)) == 0, "the agent's message is not silent and bare: %v", alone.Body)
-	got := entries(textOf(digest))
-	check(t, digest.Body["disable_notification"] == true && len(got) == 2 &&
-		strings.HasSuffix(got[0], "\nFirst notice.") && strings.HasSuffix(got[1], "\nSecond notice."), "the digest: %q", textOf(digest))
+	got := entries(textOf(sends[0]))
+	check(t, sends[0].Body["disable_notification"] == true && len(buttons(sends[0])) == 0 && len(got) == 2 &&
+		strings.HasSuffix(got[0], "\nt1: First") && strings.HasSuffix(got[1], "\nt2: Second"), "the digest: %q", textOf(sends[0]))
 
-	// Within the minute, the next agent message goes at once and the next
-	// notice waits for the minute to pass.
-	m.must("tell", m.task.ID, "One more thing.", "--operator")
-	m.notice(m.task.ID, control.NoticeOf(control.NoticeGeneric, "Third notice.", "", ""))
+	m.planDone("t3: Third")
+	m.passAfter(30 * time.Second)
+	check(t, len(m.sends()) == 1, "30 seconds on: %d sends", len(m.sends()))
 	m.passAfter(30 * time.Second)
 	sends = m.sends()
-	check(t, len(sends) == 3 && strings.Contains(textOf(sends[2]), "One more thing.") && !strings.Contains(textOf(sends[2]), "Third"),
-		"30 seconds on: %d sends, the last %q", len(sends), textOf(sends[len(sends)-1]))
-	m.passAfter(30 * time.Second)
-	sends = m.sends()
-	check(t, len(sends) == 4 && strings.HasPrefix(textOf(sends[3]), "ℹ️ <b>Engine notices</b>") && strings.HasSuffix(textOf(sends[3]), "\nThird notice."),
-		"a minute on: %d sends, the last %q", len(sends), textOf(sends[len(sends)-1]))
+	check(t, len(sends) == 2 && strings.HasSuffix(textOf(sends[1]), "\nt3: Third"), "a minute on: %d sends, the last %q", len(sends), textOf(sends[len(sends)-1]))
 }

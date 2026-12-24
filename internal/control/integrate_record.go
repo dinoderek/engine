@@ -222,7 +222,7 @@ func (s Service) RecordBranchMissing(plan, reason string) error {
 		lead := fmt.Sprintf("%s's integration branch %s is missing: its integrations are held.", plan, in.Branch)
 		detail := fmt.Sprintf("%s\n\nIts recorded tip is %s. Push that commit back to %s; nothing integrates until the branch is found again.", reason, in.Tip, in.Branch)
 		tx.AppendUpdate(coordinatorActor, Request{ID: plan}, KindIntegrationMissing, lead, s.now())
-		tx.AppendMessage(coordinatorActor, Request{ID: plan, Recipient: "operator"}, "say", NoticeOf(NoticeGeneric, lead, detail, ""), s.now())
+		tx.AppendMessage(coordinatorActor, Request{ID: plan, Recipient: "operator"}, "say", NoticeOf(NoticeStuck, lead, detail, ""), s.now())
 		return nil
 	})
 }
@@ -246,7 +246,7 @@ func (s Service) RecordBranchMoved(plan, tip, reason string) error {
 		lead := fmt.Sprintf("%s's integration branch %s is at %s, which engine did not put there: its integrations are held.", plan, in.Branch, tip)
 		detail := fmt.Sprintf("%s\n\nIts recorded tip is %s. Put the branch back at that commit; nothing integrates until it is.", reason, in.Tip)
 		tx.AppendUpdate(coordinatorActor, Request{ID: plan}, KindIntegrationMissing, lead, s.now())
-		tx.AppendMessage(coordinatorActor, Request{ID: plan, Recipient: "operator"}, "say", NoticeOf(NoticeGeneric, lead, detail, ""), s.now())
+		tx.AppendMessage(coordinatorActor, Request{ID: plan, Recipient: "operator"}, "say", NoticeOf(NoticeStuck, lead, detail, ""), s.now())
 		return nil
 	})
 }

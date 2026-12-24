@@ -41,22 +41,22 @@ func (p *phone) inboxOnAPhone() {
 	if err != nil {
 		t.Fatal(err)
 	}
-	card, msg := fmt.Sprintf("#card-%d", p.second), fmt.Sprintf("#card-%d", p.message)
+	card, stuck := fmt.Sprintf("#card-%d", p.second), "#card-"+p.plan.ID+"-blocked"
 	b.do("Runtime.evaluate", map[string]any{"expression": "document.dispatchEvent(new Event('visibilitychange'))"})
 	b.waitFor("the session's latest line on the card", fmt.Sprintf("(document.querySelector('%s .card-latest') || {}).innerText === 'Session: %s · Rewriting the setup section'",
 		card, progress.Updates[0].Author))
 	var order []string
 	b.value("[...document.querySelectorAll('#cards li')].map((n) => n.id)", &order)
-	check(t, strings.Join(order, " ") == fmt.Sprintf("card-%d card-%d", p.second, p.message), "the inbox lists the question, then the message: %v", order)
+	check(t, strings.Join(order, " ") == fmt.Sprintf("card-%d %s", p.second, stuck[1:]), "the inbox lists the question, then the stuck plan: %v", order)
 	got := text(b, card)
 	for _, want := range []string{"Question", "product", "Docs pass", "Is the wording right?", "Keep it ★ recommended", "Shorten it"} {
 		check(t, strings.Contains(got, want), "the question's card lacks %q: %q", want, got)
 	}
 	check(t, text(b, card+" .choice.recommended") == "Keep it ★ recommended", "the marked choice: %q", text(b, card+" .choice.recommended"))
-	check(t, text(b, msg+" .card-body") == "Docs are green and waiting.", "the message's card: %q", text(b, msg))
+	check(t, text(b, stuck+" .card-body") == "No host can run it.\nengine plan show "+p.plan.ID, "the stuck plan's card: %q", text(b, stuck+" .card-body"))
 	var badge int
 	b.value("window.badge", &badge)
-	check(t, badge == 1, "the app badge shows %d, want the one open question", badge)
+	check(t, badge == 2, "the app badge shows %d, want the question and the stuck plan", badge)
 	fitsAPhone(t, b, "the inbox")
 	b.screenshot(p.shots, "phone-acceptance-inbox")
 
@@ -66,9 +66,15 @@ func (p *phone) inboxOnAPhone() {
 	got2 := p.answers("resolved", p.second)
 	check(t, len(got2) == 1 && got2[0] == "Shorten it\nUse the short form", "the inbox resolved %q", got2)
 
-	tapButton(b, msg, "Acknowledge")
-	b.waitFor("the acknowledged message to go", "document.querySelectorAll('#cards li').length === 0")
-	check(t, len(p.answers("acknowledged", p.message)) == 1, "the message was not acknowledged on the server")
+	// The page has no clipboard over plain HTTP: the command is selected.
+	tapButton(b, stuck, "Copy command")
+	b.waitFor("the command selected", fmt.Sprintf("window.getSelection().toString() === 'engine plan show %s'", p.plan.ID))
+	typeInto(b, stuck+" textarea", "Use the mac")
+	tapButton(b, stuck, "Say")
+	b.waitFor("the note sent", "document.querySelector('"+stuck+" .card-result').innerText === 'Sent.'")
+	p.s.holds(p.plan.ID)
+	b.do("Runtime.evaluate", map[string]any{"expression": "document.dispatchEvent(new Event('visibilitychange'))"})
+	b.waitFor("the card of the plan that is no longer stuck to go", "document.querySelectorAll('#cards li').length === 0")
 	b.waitFor("the badge cleared", "window.badge === 0")
 }
 
@@ -78,9 +84,9 @@ func (p *phone) telegramFollows() {
 		e := p.tg.edits(p.secondQ)
 		return len(e) > 0 && strings.HasSuffix(e[len(e)-1], "\n\n✅ Answered: Shorten it Use the short form")
 	})
-	eventually(t, "the session's message marked acknowledged", func() bool {
-		e := p.tg.edits(p.digest)
-		return len(e) > 0 && strings.HasPrefix(e[len(e)-1], "✓ ") && strings.Contains(e[len(e)-1], "Docs are green and waiting.")
+	eventually(t, "the stuck plan's alert cleared", func() bool {
+		e := p.tg.edits(p.stuckAlert)
+		return len(e) == 1 && strings.HasSuffix(e[0], "\n\n✅ No longer stuck")
 	})
 	// A tap on a question answered elsewhere says so and answers nothing.
 	p.tg.tap("tap-late", operatorChat, p.secondQ, fmt.Sprintf("q:%d:0", p.second))

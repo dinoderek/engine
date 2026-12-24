@@ -84,7 +84,7 @@ func TestAMovedTaskWaitsForItsOldHostUnlessMovedBlind(t *testing.T) {
 	v.Fleet.Hosts[0] = HostLoad{Name: "devbox", Unreachable: "ssh: exit 255"}
 	// The operator is told, once per move (the key), how to send it on.
 	acts := Decide(v)
-	if got := shows(acts); got != "notice t2 move-wait/a2" || acts[0].Parts.Next != "engine task move t2 --host mac --yes" || acts[0].Parts.Notice != control.NoticeHost {
+	if got := shows(acts); got != "notice t2 move-wait/a2" || acts[0].Parts.Next != "engine task move t2 --host mac --yes" || acts[0].Parts.Notice != control.NoticeStuck {
 		t.Errorf("with devbox unreachable: %q, %+v", got, acts)
 	}
 	v.Fleet.Hosts[0] = HostLoad{Name: "devbox", Harnesses: []string{"claude"}, Status: statusWithRunsError()}

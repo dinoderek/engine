@@ -34,7 +34,7 @@ Card and workflow changes require the current `--version`. Operators edit cards 
 
 **Stopping.** `engine task stop <task>` atomically holds it, ends its attempt `stopped`, leaves its queues, withdraws its open questions and sets `todo`. The coordinator then pushes the branch, telling the operator once on failure (`coordinator.md`). Operator-only `engine task resume <task>` lifts the hold for redispatch once pushed (`session-start.md`). A session, never a planner, may stop only its own task, or its plan with that task (`engine plan stop <plan>`). It must give `--why`; a merge or integration under way refuses. The operator gets one notice.
 
-**Waiting.** Operator or current executor: `engine task wait <task> --after <id> --version <n>` atomically adds a same-repository dependency, releases queues and finalisation, ends the attempt `waiting` and sets `todo`. Dispatch resumes its branch after delivery (`plan-integration.md`). Satisfied waits do nothing. Questions and in-flight launches, merges or integrations return 409. Failed, stopped or cancelled dependencies block and notify once.
+**Waiting.** Operator or current executor: `engine task wait <task> --after <id> --version <n>` atomically adds a same-repository dependency, releases queues and finalisation, ends the attempt `waiting` and sets `todo`. Dispatch resumes its branch after delivery (`plan-integration.md`). Satisfied waits do nothing. Questions and in-flight launches, merges or integrations return 409. Failed, stopped or cancelled dependencies leave it stuck.
 
 **Repairs.** Operator-only `engine repo follow-ups <repo> on|off --version <n>` controls automatic repairs (default off). The operator or current executor can report with `engine follow-up` (engine skill). Each repository fingerprint reuses one unfinished repair. A new repair runs independently under task delivery with repository gates and review. Title and fingerprint limits: `internal/control/follow_up.go`.
 
@@ -64,7 +64,7 @@ Card and workflow changes require the current `--version`. Operators edit cards 
 
 `POST /v1/command` accepts the Request in `internal/control/types.go`. Unknown fields, missing credentials and unknown operations fail; the credential sets authorship. Storage details stay in logs. For message parts, load `operator-messages.md`. A refused `engine attempt reconcile` is a 409, reason `reconcile-refused`.
 
-`gate-observations-submit` stores a file, never a receipt or record, and operator-only `gate-observations-get` reads it (`gate-observations.md`). Other writes require request keys. A live key fails for another command; receipts expire after 7 days. Dispatch receipts outlast their attempt. Uncertain delivery retries once with the same key. Sessions (`ENGINE_ATTEMPT_ID`) also retry connection errors, timeouts and 5xx for 90 seconds using that key, naming it on stderr at first retry. 4xx never retries. `ENGINE_RETRY_FOR` (Go duration, `0` disables) sets the window, zero by default for operators. An edit invalidates placement before execution is reserved or launched.
+`gate-observations-submit` stores a file, never a receipt or record, and operator-only `gate-observations-get` reads it (`gate-observations.md`). Other writes require request keys. A live key fails for another command; receipts expire after 7 days. Dispatch receipts outlast their attempt. Uncertain delivery retries once with the same key. Sessions (`ENGINE_ATTEMPT_ID`) also retry connection errors, timeouts and 5xx for 90 seconds using that key, named on stderr. 4xx never retries. `ENGINE_RETRY_FOR` (Go duration, `0` disables) sets the window, zero by default for operators. An edit invalidates placement before execution is reserved or launched.
 
 The server uses one writer and concurrent WAL reads. An older schema is first copied to `<db>.pre-v7`, owner-only (an existing copy stops it), then migrated in one transaction; newer is refused. A table or index added to version 7 is created on open, which older servers of that version ignore.
 
@@ -72,4 +72,4 @@ The operator credential is an owner-only regular file. Each dispatch creates an 
 
 ## Host status
 
-Operator-only `host-status` reads the last pass's in-memory snapshot: reachability, slots, windows with attempts, quota (windows by reported length) and readiness per `hosts.toml` host. The server also persists each host's last tmux start time (`session-signals.md`, "Host-wide loss").
+Operator-only `host-status` reads the last pass's in-memory snapshot: reachability, slots, windows with attempts, quota (windows by reported length) and readiness per `hosts.toml` host. `host-log` reads a host's notes, newest first. The server persists each host's last tmux start time (`session-signals.md`, "Host-wide loss").

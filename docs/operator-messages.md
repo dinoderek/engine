@@ -3,8 +3,8 @@
 > **Owns:** the principles every message to the operator and every renderer of one follow. **Not here:** the parts' names, limits and notice kinds (`internal/control/parts.go`), questions, holds and the inbox (`operator-inbox.md`), Telegram delivery (`telegram.md`), the dashboard (`dashboard.md`).
 
 - **Every message has parts.** A lead (the question, or what happened), a
-  recommendation, a detail (the evidence) and a next step, plus a notice kind
-  that picks its template. Only the lead is required.
+  recommendation, a detail (the evidence) and a next step, plus a notice kind,
+  whose class says where the operator meets it (`reports.md`, "Stuck"). Only the lead is required.
 - **The body is the join of the parts.** A reader that predates the parts
   still sees the whole text, so stored updates are never rewritten.
 - **A message without parts renders from its body.** Renderers that derive

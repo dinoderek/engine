@@ -131,19 +131,19 @@ func (c *Coordinator) beginRecovery() {
 }
 
 // observeRecovery runs the registered triggers on v, keeps what they saw for
-// the pass's recovery step, and drops from acts the legacy actions that
-// recovery's handling replaces: those of each incident whose class is not
-// legacy and that has not escalated.
-func (c *Coordinator) observeRecovery(tx *control.Tx, v reconcile.View, acts []reconcile.Action) []reconcile.Action {
+// the pass's recovery step, and returns the sightings recovery handles now,
+// whose legacy actions and causes it replaces (reconcile.Suppress): those of
+// each incident whose class is not legacy and that has not escalated.
+func (c *Coordinator) observeRecovery(tx *control.Tx, v reconcile.View) []reconcile.Sighting {
 	if len(c.Recovery) == 0 {
-		return acts
+		return nil
 	}
 	c.state().views = append(c.state().views, v)
 	sights := v.Sightings(c.triggers())
 	for _, s := range sights {
 		c.state().sightings = append(c.state().sightings, sighting{Sighting: s, view: v})
 	}
-	return c.suppress(tx, v, sights, acts)
+	return c.handled(tx, v, sights)
 }
 
 // withhold marks the items of v whose dispatch an incident recovery
@@ -166,16 +166,15 @@ func (c *Coordinator) withhold(tx *control.Tx, v *reconcile.View) {
 	}
 }
 
-// suppress drops from acts the legacy actions of the sightings in v
-// recovery handles now (handlesSighting).
-func (c *Coordinator) suppress(tx *control.Tx, v reconcile.View, sights []reconcile.Sighting, acts []reconcile.Action) []reconcile.Action {
+// handled are the sightings in v recovery handles now (handlesSighting).
+func (c *Coordinator) handled(tx *control.Tx, v reconcile.View, sights []reconcile.Sighting) []reconcile.Sighting {
 	var handled []reconcile.Sighting
 	for _, s := range sights {
 		if c.handlesSighting(tx, v, s.Observation) {
 			handled = append(handled, s)
 		}
 	}
-	return reconcile.Suppress(acts, handled)
+	return handled
 }
 
 // handlesSighting keeps the limit question and normal handling in advise

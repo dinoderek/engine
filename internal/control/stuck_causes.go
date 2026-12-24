@@ -1,0 +1,291 @@
+package control
+
+import (
+	"fmt"
+	"maps"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// questions are the items an open question holds: the task whose session
+// asked, or the item asked about. A fleet question holds none.
+func (r *stuckRead) questions() {
+	for u := range r.tx.OpenQuestions(0, "") {
+		id := u.Item
+		if u.Task != "" {
+			id = u.Task
+		}
+		if id == "" {
+			continue
+		}
+		n := strconv.Itoa(u.ID)
+		it := r.item(id)
+		key := id + "/" + StuckQuestion + "/" + n
+		r.found[key] = &Stuck{ID: key, Item: id, Plan: it.Plan, Title: Summary(it.Title), Reason: StuckQuestion, Since: u.At,
+			Text: PartsOf(u).Lead, Next: "engine resolve " + n + " \"<answer>\"", Question: u.ID}
+		r.order = append(r.order, key)
+	}
+}
+
+// incidents are the items automatic recovery gave up on, and those it only
+// recommends an action for. An incident it still works on marks its item
+// handled. A host's incident is the host's, not an item's.
+func (r *stuckRead) incidents() {
+	for _, inc := range r.tx.OpenIncidents() {
+		id := inc.Target
+		if id == "" || !r.runs(id) {
+			continue
+		}
+		if !inc.Escalated.IsZero() {
+			if !r.resets(id) {
+				r.add(id, StuckRecovery, inc.Escalated, sentence(fmt.Sprintf("Recovery gave up on its %s incident %s (%s): %s", inc.Class, inc.ID, inc.Cause, Summary(inc.Escalation))), "engine recovery status")
+			}
+			continue
+		}
+		r.handled[id] = true
+		if i := len(inc.Actions) - 1; i >= 0 && inc.Actions[i].Mode == ModeAdvise && inc.Actions[i].Status == ActionProposed {
+			a := inc.Actions[i]
+			r.add(id, StuckRecovery, r.proposedSince(inc), sentence(fmt.Sprintf("Recovery recommends %s on %s and does nothing itself (%s, %s): %s", a.Action, a.Target, inc.ID, inc.Cause, Summary(a.Reason))), "engine recovery status")
+		}
+	}
+}
+
+// proposedSince is when inc's first proposal was made: a later round's does
+// not start the wait again.
+func (r *stuckRead) proposedSince(inc Incident) time.Time {
+	i := slices.IndexFunc(inc.Actions, func(a RecoveryAction) bool { return a.Status == ActionProposed })
+	return inc.Actions[i].Recorded
+}
+
+// resets reports whether item id's execution is at a usage limit that ends by
+// itself: its reset is known and ahead, and no continue or key failed at it.
+func (r *stuckRead) resets(id string) bool {
+	at, _ := r.tx.Attempt(r.item(id).Attempt)
+	return at.ResetsAt > r.now.Unix() && at.ResumeAt.IsZero() && !at.APIKeyRejected && (at.Limited || !at.LimitedSince.IsZero())
+}
+
+// held are the tasks recovery held, and those their own session stopped
+// without being asked to (HeldBySession), which only the operator resumes.
+func (r *stuckRead) held() {
+	for _, it := range r.tx.heldByEngine() {
+		r.items[it.ID] = it
+		plan := r.root(it.ID)
+		stop, stopped := r.tx.LatestUpdate(plan.ID, "stop")
+		next := "engine task resume " + it.ID
+		if !plan.Coordinating {
+			next = "engine run " + plan.ID + " && " + next
+		}
+		if it.HeldBy == HeldByRecovery {
+			if u, ok := r.tx.LatestUpdate(it.ID, "held"); ok && plan.Coordinating {
+				r.add(it.ID, StuckRecovery, u.At, sentence(capitalized(Summary(u.Body))), next)
+			}
+			continue
+		}
+		u, ok := r.tx.LatestUpdate(it.ID, "execution-ended")
+		if !ok || Closed(plan.State) || stopped && stop.Author == "operator" && !plan.Coordinating {
+			continue
+		}
+		r.add(it.ID, StuckBlocked, u.At, sentence("Its own session stopped it, and only you resume it: "+Summary(strings.TrimPrefix(u.Body, EndStopped+": "))), next)
+	}
+}
+
+// planners are the plans whose planner failed, which stopped their
+// coordination. The operator's stop since then settles it.
+func (r *stuckRead) planners() {
+	for _, row := range r.tx.failedPlanners() {
+		plan, ended := row.Plan, row.Ended
+		if stop, ok := r.tx.LatestUpdate(plan.ID, "stop"); len(plan.After) > 0 || ok && !stop.At.Before(ended) {
+			continue
+		}
+		r.add(plan.ID, StuckFailed, ended, "Its planner failed, so the plan's coordination stopped.", "engine run "+plan.ID)
+	}
+}
+
+// branches are the plans whose integration branch is missing or was moved.
+func (r *stuckRead) branches() {
+	for _, plan := range r.tx.CoordinatedItems() {
+		in := plan.Integration
+		if plan.State != "planned" || in == nil || !in.Missing && in.Moved == "" {
+			continue
+		}
+		r.items[plan.ID] = plan
+		u, _ := r.tx.LatestUpdate(plan.ID, KindIntegrationMissing)
+		push, text := "engine updates "+plan.ID, "Its integration branch "+in.Branch
+		if in.Missing {
+			push = fmt.Sprintf("git push origin %s:refs/heads/%s", in.Tip, in.Branch)
+			text += " is missing on origin, so nothing integrates until it is back at " + in.Tip + "."
+		} else {
+			text += fmt.Sprintf(" is at %s, which engine did not put there, so nothing integrates until it is back at %s.", in.Moved, in.Tip)
+		}
+		r.add(plan.ID, StuckBranch, u.At, text, push)
+	}
+}
+
+// waits are the plans that wait to start, and the suspended tasks, whose
+// wait cannot end without the operator (waitingOn). A pass dates each
+// (noted), so one not yet dated is not told.
+func (r *stuckRead) waits() {
+	check := func(it Item, consumer string, on []string, next string) {
+		if it.AfterSince.IsZero() {
+			return
+		}
+		var deps []Item
+		for _, id := range on {
+			deps = append(deps, r.item(id))
+		}
+		if _, stuck := waitingOn(r.tx, consumer, deps); len(stuck) > 0 {
+			r.items[it.ID] = it
+			r.add(it.ID, StuckBlocked, it.AfterSince, "What it waits on cannot finish without you: "+strings.Join(stuck, "; ")+".", next)
+		}
+	}
+	for _, plan := range r.tx.WaitingPlans() {
+		if !Closed(plan.State) {
+			check(plan, plan.ID, plan.After, "engine plan show "+plan.ID)
+		}
+	}
+	for _, task := range r.tx.SuspendedTasks() {
+		if r.open(task.ID) {
+			check(task, task.Plan, task.Depends, "engine task show "+task.ID)
+		}
+	}
+}
+
+// launches are the items hosts have refused to start for RefusedWaitLimit,
+// and the reserved dispatches that cannot be told started or not.
+func (r *stuckRead) launches() {
+	due := func(since time.Time) bool { return !since.IsZero() && r.now.Sub(since) >= RefusedWaitLimit }
+	for _, at := range r.tx.DispatchingAttempts() {
+		if !r.open(at.Item) || r.handled[at.Item] {
+			continue
+		}
+		reconcile := fmt.Sprintf("engine attempt reconcile %s \"<evidence>\"", at.ID)
+		switch {
+		case at.ReplayWait != "":
+			r.add(at.Item, StuckBlocked, at.Started, sentence("Its dispatch to "+at.Host+" stays reserved: "+Summary(at.ReplayWait)), reconcile)
+		case due(at.RefusedSince):
+			r.add(at.Item, StuckRefused, at.RefusedSince, refusingText(at.Host, at.Harness, at.Refusal), "engine setup --host "+at.Host)
+		case at.Refusals == 0 && (at.Launching || at.Unresolved) && due(at.Started):
+			r.add(at.Item, StuckBlocked, at.Started, "Its launch on "+at.Host+" has no known outcome, so its dispatch stays reserved.", reconcile)
+		}
+	}
+	hosts := loadRefusals(r.tx, r.tx.hostNames())
+	hosts.each(func(host, harness string) {
+		for _, id := range slices.Sorted(maps.Keys(hosts[host][harness].Items)) {
+			w := hosts[host][harness].Items[id]
+			if !due(w.Since) || !waitsToStart(r.tx, id) || r.handled[id] {
+				continue
+			}
+			at, _ := r.tx.Attempt(r.item(id).Attempt)
+			s := r.add(id, StuckRefused, w.Since, refusingText(host, harness, at.Refusal), "engine setup --host "+host)
+			if w.Question > 0 && r.tx.Resolution(w.Question) == 0 {
+				s.Question = w.Question
+			}
+		}
+	})
+}
+
+func refusingText(host, harness, why string) string {
+	text := fmt.Sprintf("Host %s has refused to start it with %s for over %d minutes", host, harness, int(RefusedWaitLimit.Minutes()))
+	if why != "" {
+		text += ": " + Summary(why)
+	}
+	return sentence(text)
+}
+
+// failures are the failed tasks, which only the operator starts again.
+func (r *stuckRead) failures() {
+	for _, it := range r.tx.tasksIn("failed") {
+		r.items[it.ID] = it
+		if !r.open(it.ID) {
+			continue
+		}
+		at, _ := r.tx.Attempt(it.Attempt)
+		since, text := at.Ended, "The task failed after its session died too often."
+		if at.Reason != EndFailed {
+			u, _ := r.tx.LatestUpdate(it.ID, "state")
+			since, text = u.At, "Its session gave the task up as failed."
+		}
+		r.add(it.ID, StuckFailed, since, text, fmt.Sprintf("engine task state %s --version %d --state todo", it.ID, it.Version))
+	}
+}
+
+// causes are the standing causes the coordinator found. A session's ends with
+// its execution, before the next pass. A delivered plan's are of its cleanup.
+func (r *stuckRead) causes() {
+	for _, c := range r.tx.allCauses() {
+		if !r.runs(c.Item) || Closed(r.item(c.Item).State) && r.item(c.Item).Kind == "task" {
+			continue
+		}
+		if c.Attempt != "" {
+			if at, ok := r.tx.Attempt(c.Attempt); !ok || r.item(c.Item).Attempt != c.Attempt || at.State == "ended" {
+				continue
+			}
+		}
+		r.add(c.Item, c.Reason, c.Since, c.Text, c.Next)
+	}
+}
+
+// handsRaised are the tasks left at needs-human with no question open: the
+// session waits on the operator and nothing asks them.
+func (r *stuckRead) handsRaised() {
+	for _, it := range r.tx.tasksIn("needs-human") {
+		r.items[it.ID] = it
+		if !r.open(it.ID) || r.handled[it.ID] || OwnQuestion(r.tx, it.ID) > 0 {
+			continue
+		}
+		since := time.Time{}
+		for _, kind := range []string{"state", "resolved", "decision", KindPaneAnswer} {
+			if u, ok := r.tx.LatestUpdate(it.ID, kind); ok && u.At.After(since) {
+				since = u.At
+			}
+		}
+		if !since.IsZero() && r.now.Sub(since) >= StallWait {
+			r.add(it.ID, StuckWaiting, since, "It is at needs-human with no question open, so nothing says what it needs.", "engine attach "+it.ID)
+		}
+	}
+}
+
+// heldByEngine are the held tasks the operator did not hold themselves.
+func (t *Tx) heldByEngine() []Item {
+	return fetchAll[Item](t, "SELECT data FROM items WHERE state='todo' AND json_extract(data, '$.held_by') IN ('"+HeldByRecovery+"','"+HeldBySession+"')"+byNumber)
+}
+
+func (t *Tx) tasksIn(state string) []Item {
+	return fetchAll[Item](t, "SELECT data FROM items WHERE state=? AND kind='task'"+byNumber, state)
+}
+
+// failedPlanner is an approved plan whose planner failed, and when.
+type failedPlanner struct {
+	Plan  Item      `json:"plan"`
+	Ended time.Time `json:"ended"`
+}
+
+// failedPlanners are the approved plans not coordinated whose current
+// attempt, their planner's, ended failed. The + keeps SQLite off the index of
+// coordination, whose other side is nearly every item.
+func (t *Tx) failedPlanners() []failedPlanner {
+	return fetchAll[failedPlanner](t, "SELECT json_object('plan', json(i.data), 'ended', json_extract(a.data, '$.ended')) FROM items i CROSS JOIN attempts a ON a.id=i.attempt"+
+		" WHERE i.state='approved' AND i.kind='plan' AND +i.coordinating=0 AND json_extract(a.data, '$.reason')='"+EndFailed+"'"+byNumberOf("i.id"))
+}
+
+func (t *Tx) hostNames() []string {
+	return slices.Sorted(maps.Keys(t.HostRecords()))
+}
+
+// sentence is text with a full stop at its end.
+func sentence(text string) string {
+	text = strings.TrimSpace(text)
+	if text == "" || strings.ContainsAny(text[len(text)-1:], ".!?") || strings.HasSuffix(text, "…") {
+		return text
+	}
+	return strings.TrimSuffix(text, ":") + "."
+}
+
+func capitalized(text string) string {
+	if text == "" {
+		return ""
+	}
+	return strings.ToUpper(text[:1]) + text[1:]
+}

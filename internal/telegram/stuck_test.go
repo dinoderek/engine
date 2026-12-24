@@ -1,0 +1,157 @@
+package telegram
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/dinoderek/engine/internal/control"
+)
+
+// stuckLoop is a paired loop with a coordinated plan and its one task, and
+// a function that says what holds the task from now on.
+func stuckLoop(t *testing.T) (*Loop, *botServer, string, func(...control.Cause)) {
+	t.Helper()
+	l, f, plan := testLoop(t)
+	l.Service.Now = func() time.Time { return instant }
+	p := command(t, l.Service, control.Request{Op: "get", ID: plan}).Item
+	task := command(t, l.Service, control.Request{Op: "create", Item: control.Item{Kind: "task", Repo: p.Repo, Plan: plan, Title: "Task", Body: "## Outcome\nWorks"}}).Item
+	p = command(t, l.Service, control.Request{Op: "approve", ID: plan, Version: p.Version}).Item
+	command(t, l.Service, control.Request{Op: "run", ID: plan, Version: p.Version})
+	return l, f, task.ID, func(causes ...control.Cause) {
+		t.Helper()
+		if err := l.Service.SawCauses(plan, causes); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func blocked(task string) control.Cause {
+	return control.Cause{Item: task, Reason: control.StuckBlocked, Key: "placement/1", Since: instant, Text: "No host is <able> to run it.", Next: "engine task move " + task}
+}
+
+// calls is how many messages were sent and edited.
+func (f *botServer) calledWith(t *testing.T, when string, sends, edits int) {
+	t.Helper()
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if s, e := len(f.calls["sendMessage"]), len(f.calls["editMessageText"]); s != sends || e != edits {
+		t.Fatalf("%s: %d sends and %d edits, want %d and %d: %+v", when, s, e, sends, edits, f.calls)
+	}
+}
+
+func TestAStuckItemAlertsOnceAndIsEditedWhenItClears(t *testing.T) {
+	t.Parallel()
+	l, f, task, holds := stuckLoop(t)
+	pass(t, l, instant)
+	f.calledWith(t, "nothing stuck", 0, 0)
+	holds(blocked(task))
+	pass(t, l, instant)
+	pass(t, l, instant.Add(time.Hour))
+	f.calledWith(t, "stuck", 1, 0)
+	sent := f.calls["sendMessage"][0]
+	want := "⚠️ <b>Stuck: blocked</b> · b-" + task + " Task\nNo host is &lt;able&gt; to run it.\n\nNext: <code>engine task move " + task + "</code>"
+	if sent["disable_notification"] != false || sent["text"] != want+"\n\nhttps://dashboard.test" {
+		t.Fatalf("alert %v", sent)
+	}
+	balanced(t, sent["text"].(string))
+	holds()
+	pass(t, l, instant.Add(2*time.Hour))
+	pass(t, l, instant.Add(3*time.Hour))
+	f.calledWith(t, "cleared", 1, 1)
+	if edit := f.calls["editMessageText"][0]; edit["message_id"] != float64(11) || !strings.HasPrefix(edit["text"].(string), want) || !strings.HasSuffix(edit["text"].(string), "\n\n✅ No longer stuck") {
+		t.Fatalf("edit %v", edit)
+	}
+}
+
+// The same item and reason ring at most once in the 30 minutes after an
+// alert cleared; another reason rings at once.
+func TestAFlappingItemRingsOnce(t *testing.T) {
+	t.Parallel()
+	l, f, task, holds := stuckLoop(t)
+	holds(blocked(task))
+	pass(t, l, instant)
+	holds()
+	cleared := instant.Add(time.Minute)
+	pass(t, l, cleared)
+	holds(blocked(task))
+	pass(t, l, cleared.Add(time.Minute))
+	holds()
+	pass(t, l, cleared.Add(2*time.Minute))
+	holds(blocked(task))
+	pass(t, l, cleared.Add(realert-time.Second))
+	f.calledWith(t, "flapping", 1, 1)
+	failed := blocked(task)
+	failed.Reason, failed.Key = control.StuckFailed, "push/1"
+	holds(blocked(task), failed)
+	pass(t, l, cleared.Add(realert-time.Second))
+	f.calledWith(t, "another reason", 2, 1)
+	pass(t, l, cleared.Add(realert))
+	f.calledWith(t, "still stuck after the damping", 3, 1)
+	holds()
+	pass(t, l, cleared.Add(realert+time.Minute))
+	f.calledWith(t, "both cleared", 3, 3)
+	pass(t, l, cleared.Add(3*realert))
+	inStore(t, l, func(tx *control.Tx) {
+		if left := tx.StuckAlerts(); len(left) != 0 {
+			t.Errorf("alerts kept: %+v", left)
+		}
+	})
+}
+
+func inStore(t *testing.T, l *Loop, fn func(*control.Tx)) {
+	t.Helper()
+	if err := l.Service.Store.Read(t.Context(), func(tx *control.Tx) error { fn(tx); return nil }); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A failed send is tried again while the item is stuck, and a failed edit
+// until it succeeds or the message is gone.
+func TestAFailedAlertAndEditAreRetried(t *testing.T) {
+	t.Parallel()
+	l, f, task, holds := stuckLoop(t)
+	holds(blocked(task))
+	f.code = 429
+	f.setFailures("sendMessage", 1)
+	if err := l.Pass(t.Context(), instant); err == nil {
+		t.Fatal("a failed send was not reported")
+	}
+	pass(t, l, instant)
+	pass(t, l, instant)
+	f.calledWith(t, "after a failed send", 2, 0)
+	holds()
+	f.setFailures("editMessageText", 1)
+	if err := l.Pass(t.Context(), instant); err == nil {
+		t.Fatal("a failed edit was not reported")
+	}
+	pass(t, l, instant)
+	pass(t, l, instant)
+	f.calledWith(t, "after a failed edit", 2, 2)
+
+	holds(blocked(task))
+	pass(t, l, instant.Add(time.Hour))
+	holds()
+	f.code = 400
+	f.setFailures("editMessageText", 100)
+	pass(t, l, instant.Add(time.Hour))
+	pass(t, l, instant.Add(time.Hour))
+	f.calledWith(t, "a message that is gone", 3, 3)
+}
+
+// An open question's own message tells of it; no alert joins it.
+func TestAQuestionSendsNoStuckAlert(t *testing.T) {
+	t.Parallel()
+	l, f, task, _ := stuckLoop(t)
+	plan := command(t, l.Service, control.Request{Op: "get", ID: task}).Item.Plan
+	q := ask(t, l, plan)
+	inStore(t, l, func(tx *control.Tx) {
+		if stuck := control.StuckItems(tx, instant); len(stuck) != 1 || stuck[0].Question != q.ID {
+			t.Errorf("stuck %+v, want the question", stuck)
+		}
+	})
+	pass(t, l, instant)
+	command(t, l.Service, control.Request{Op: "resolve", ReplyTo: q.ID, Body: "yes"})
+	pass(t, l, instant)
+	f.calledWith(t, "asked and answered", 1, 1)
+}

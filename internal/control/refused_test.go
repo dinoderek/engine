@@ -198,20 +198,20 @@ func TestTheDispatchUpdateNamesHostHarnessAndRule(t *testing.T) {
 	}
 }
 
-// inbox is the operator inbox's bodies about item.
-func inbox(t *testing.T, s Service, item string) []string {
+// told is the bodies of what item's thread tells the operator.
+func told(t *testing.T, s Service, item string) []string {
 	t.Helper()
-	out := call(t, s, op, Request{Op: "inbox"})
+	out := call(t, s, op, Request{Op: "updates", ID: item})
 	var bodies []string
 	for _, u := range out.Updates {
-		if u.Item == item {
+		if u.Recipient == "operator" {
 			bodies = append(bodies, u.Body)
 		}
 	}
 	return bodies
 }
 
-// A config refusal's update reaches the operator's inbox the first time a
+// A config refusal's update is addressed to the operator the first time a
 // host, harness and reason refuse the task; a repeat of the same refusal on
 // a later attempt is recorded but not sent again, and a new reason is.
 func TestAConfigRefusalTellsTheOperatorOncePerPairAndReason(t *testing.T) {
@@ -219,8 +219,8 @@ func TestAConfigRefusalTellsTheOperatorOncePerPairAndReason(t *testing.T) {
 	s := service(t)
 	task, at := dispatching(t, s)
 	refuse(t, s, Refusal{Attempt: at.ID, Version: task.Version, Reason: "host devbox does not run claude", Cause: "config", End: true})
-	if got := inbox(t, s, task.ID); len(got) != 1 || !strings.Contains(got[0], "devbox cannot launch claude: host devbox does not run claude") {
-		t.Fatalf("inbox %q", got)
+	if got := told(t, s, task.ID); len(got) != 1 || !strings.Contains(got[0], "devbox cannot launch claude: host devbox does not run claude") {
+		t.Fatalf("told %q", got)
 	}
 	for i, reason := range []string{"host devbox does not run claude", "no adapter for claude"} {
 		st, err := s.Store.snapshot()
@@ -229,8 +229,8 @@ func TestAConfigRefusalTellsTheOperatorOncePerPairAndReason(t *testing.T) {
 		}
 		_, out := dispatch(t, s, st.Items[task.ID])
 		refuse(t, s, Refusal{Attempt: out.Attempt.ID, Version: out.Item.Version, Reason: reason, Cause: "config", End: true})
-		if got := inbox(t, s, task.ID); len(got) != i+1 {
-			t.Errorf("refusal %q: inbox %q", reason, got)
+		if got := told(t, s, task.ID); len(got) != i+1 {
+			t.Errorf("refusal %q: told %q", reason, got)
 		}
 	}
 }

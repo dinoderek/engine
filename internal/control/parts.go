@@ -1,6 +1,7 @@
 package control
 
 import (
+	"cmp"
 	"regexp"
 	"slices"
 	"strings"
@@ -45,7 +46,36 @@ const (
 	NoticeHost          = "host"
 	NoticeGeneric       = "generic"
 	NoticeCleanup       = "cleanup"
+	NoticeStuck         = "stuck"
 )
+
+// The classes of notice: where the operator meets one.
+const (
+	// ClassQuestion is asked: it is in the inbox until it is resolved.
+	ClassQuestion = "question"
+	// ClassCommentary is read in the thread of the item it is about.
+	ClassCommentary = "commentary"
+	// ClassStuck is commentary on a condition StuckItems shows for as long as
+	// it lasts, so nothing depends on the notice being read.
+	ClassStuck = "stuck"
+	// ClassHost is read in its host's log.
+	ClassHost = "host"
+)
+
+// NoticeClasses is every notice kind's class. A producer picks its kind by
+// it: a condition that only the operator ends is NoticeStuck and has a stuck
+// reason, and a host's trouble is NoticeHost and names the host.
+var NoticeClasses = map[string]string{
+	NoticeQuestion: ClassQuestion, NoticeFleetQuestion: ClassQuestion,
+	NoticeRulings: ClassCommentary, NoticeWarning: ClassCommentary, NoticeSession: ClassCommentary,
+	NoticePlanComplete: ClassCommentary, NoticeGeneric: ClassCommentary, NoticeCleanup: ClassCommentary,
+	NoticeStuck: ClassStuck,
+	NoticeHost:  ClassHost,
+}
+
+// NoticeClass is the class of a notice of kind; one with no kind, as an
+// agent's message is, is commentary.
+func NoticeClass(kind string) string { return cmp.Or(NoticeClasses[kind], ClassCommentary) }
 
 // PlanCompleteLead opens the coordinator's notice on a plan whose every task
 // is done; each line after it is a task and its PR.
@@ -53,7 +83,7 @@ const PlanCompleteLead = "Every task is complete."
 
 // NoticeKinds are the notice kinds a message may carry, a closed set.
 var NoticeKinds = []string{NoticeQuestion, NoticeFleetQuestion, NoticeRulings, NoticeWarning,
-	NoticeSession, NoticePlanComplete, NoticeHost, NoticeGeneric, NoticeCleanup}
+	NoticeSession, NoticePlanComplete, NoticeHost, NoticeGeneric, NoticeCleanup, NoticeStuck}
 
 // written reports whether p holds any text part.
 func (p Parts) written() bool {

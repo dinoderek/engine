@@ -3,6 +3,7 @@ package control
 import (
 	"fmt"
 	"slices"
+	"time"
 )
 
 // StateCancelled is the state of a plan the operator dropped, and of each of
@@ -50,7 +51,7 @@ func (s Service) cancel(tx *Tx, a Actor, r Request) (Response, error) {
 		tx.PutItem(t)
 		tx.AppendUpdate(a, Request{ID: t.ID}, "cancel", fmt.Sprintf("%s: %s (version %d)", StateCancelled, why, t.Version), now)
 	}
-	plan.State, plan.Coordinating, plan.After, plan.AfterNotice = StateCancelled, false, nil, ""
+	plan.State, plan.Coordinating, plan.After, plan.AfterNotice, plan.AfterSince = StateCancelled, false, nil, "", time.Time{}
 	plan.Version++
 	tx.PutItem(plan)
 	tx.AppendUpdate(a, r, "cancel", fmt.Sprintf("%s (version %d)", StateCancelled, plan.Version), now)

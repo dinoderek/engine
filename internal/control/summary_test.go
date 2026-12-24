@@ -6,13 +6,12 @@ import (
 	"testing"
 )
 
-func TestSummaryFollowsTheWholeOperatorInbox(t *testing.T) {
+func TestSummaryListsEveryOpenQuestionAndNoNotice(t *testing.T) {
 	t.Parallel()
 	w := newAggregateWorld(t)
 	for _, actor := range []Actor{w.worker, w.planner, coordinatorActor} {
 		reject(t, w.s, actor, Request{Op: "summary"}, 403)
 	}
-	call(t, w.s, op, Request{Op: "ack", ReplyTo: w.question.ID})
 	edit(t, w.s.Store, func(tx *Tx) {
 		for i := 100; i < 400; i++ {
 			tx.PutUpdate(Update{ID: i, Kind: "say", Recipient: "operator", Body: "Ordinary update"})
@@ -25,9 +24,9 @@ func TestSummaryFollowsTheWholeOperatorInbox(t *testing.T) {
 			Update{ID: 403, Kind: "reply", ReplyTo: 402, Body: "Checking"})
 	})
 	got := call(t, w.s, op, Request{Op: "summary"}).Summary
-	if len(got.Attention) != 4 || got.Attention[0].Question != w.question.ID || got.Attention[1].Target != "mac" ||
+	if len(got.Attention) != 3 || got.Attention[0].Question != w.question.ID || got.Attention[1].Target != "mac" ||
 		got.Attention[1].Recommend != "Wait" || got.Attention[2].Target != w.plan.Name+" / "+w.running.Name ||
-		got.Attention[2].Reason != "Retry?" || got.Attention[3].Reason != "Session stalled" {
+		got.Attention[2].Reason != "Retry?" {
 		t.Fatalf("attention: %+v", got.Attention)
 	}
 	call(t, w.s, op, Request{Op: "resolve", ReplyTo: w.question.ID, Body: "Yes"})
@@ -59,7 +58,7 @@ func TestSummaryGroupsStartedSessionsByPlan(t *testing.T) {
 		tx.PutUpdate(Update{ID: 1, Item: "t5", Kind: "say", At: s.now(), Body: "Index built"})
 	})
 	got := call(t, s, op, Request{Op: "summary"}).Summary
-	if len(got.Running) != 2 || len(got.Pending) != 2 || got.Pending[0].ID != "p4" || len(got.Attention) != 2 ||
+	if len(got.Running) != 2 || len(got.Pending) != 2 || got.Pending[0].ID != "p4" || len(got.Attention) != 0 ||
 		!slices.Contains(got.Pending[1].Waiting, "waiting on app-p2 Search (planned, coordination off)") {
 		t.Fatalf("summary: %+v", got)
 	}
@@ -98,7 +97,7 @@ func TestPendingPlansExplainOutstandingWaits(t *testing.T) {
 		tx.PutIncident(Incident{ID: "i1", IncidentKey: IncidentKey{Target: "t12", Cause: "session-stalled", Class: "session"}})
 	})
 	got := call(t, s, op, Request{Op: "summary"}).Summary
-	if len(got.Running) != 0 || len(got.Pending) != 6 || len(got.Attention) != 4 || !strings.Contains(got.Attention[0].Reason, "session-stalled") {
+	if len(got.Running) != 0 || len(got.Pending) != 6 || !slices.Equal(stuckIDs(got), []string{"p7 branch", "t12 failed"}) {
 		t.Fatalf("summary: %+v", got)
 	}
 	wants := [][]string{
@@ -131,12 +130,12 @@ func TestSummarySeparatesDispatchFromRunning(t *testing.T) {
 		tx.PutAttempt(at)
 	})
 	after := call(t, s, op, Request{Op: "summary"}).Summary
-	if len(after.Attention) != 1 || !strings.Contains(after.Attention[0].Reason, "missing tool") {
+	if len(after.Attention) != 0 || !strings.Contains(Encode(after.Pending), "missing tool") {
 		t.Fatal(after)
 	}
 }
 
-func TestSummarySkipsFinishedPlannerAndShowsCoordinatorNotices(t *testing.T) {
+func TestSummarySkipsAFinishedPlannerAndListsWhatIsStuck(t *testing.T) {
 	t.Parallel()
 	s := service(t)
 	edit(t, s.Store, func(tx *Tx) {
@@ -145,15 +144,16 @@ func TestSummarySkipsFinishedPlannerAndShowsCoordinatorNotices(t *testing.T) {
 		tx.PutItem(Item{ID: "p2", Kind: "plan", State: "planned", After: []string{"p3"}})
 		tx.PutItem(Item{ID: "p3", Kind: "plan", State: "planned"})
 		tx.AppendMessage(coordinatorActor, Request{ID: "p1", Recipient: "operator"}, "say",
-			NoticeOf(NoticeGeneric, "Plan lint failed.", "details", "engine lint p1"), s.now())
+			NoticeOf(NoticeStuck, "Plan lint failed.", "details", "engine lint p1"), s.now())
+		tx.putCauses("p1", []Cause{{Item: "p1", Reason: StuckFailed, Key: "lint", Text: "Its plan lint failed.", Next: "engine lint p1"}}, s.now())
 	})
 	startWaiting(t, s)
 	for _, state := range []string{"exited", "unknown"} {
 		s.Observe = func(string) Observation { return Observation{State: state} }
 		got := call(t, s, op, Request{Op: "summary"}).Summary
 		if len(got.Running) != 0 || len(got.Pending) != 3 || len(got.Attention) != 2 ||
-			!strings.Contains(Encode(got.Pending[0]), "check notice") || got.Attention[0].Next != "engine lint p1" || got.Attention[0].Notice == 0 ||
-			!strings.Contains(got.Attention[1].Reason, "will not start") || !strings.Contains(Encode(got.Pending[1]), "coordination off") {
+			!strings.Contains(Encode(got.Pending[0]), "needs attention, as above") || got.Attention[0].Next != "engine lint p1" ||
+			got.Attention[0].Stuck != StuckFailed || got.Attention[1].Stuck != StuckBlocked || !strings.Contains(Encode(got.Pending[1]), "coordination off") {
 			t.Fatalf("planner %s: %+v", state, got)
 		}
 	}
@@ -172,9 +172,20 @@ func TestSummaryDistinguishesMovesAndConfigurationRefusalsFromCrashes(t *testing
 		tx.PutAttempt(Attempt{ID: "a4", Item: "t4", State: "ended", Reason: EndRefused, Ending: EndStopped})
 	})
 	got := call(t, s, op, Request{Op: "summary"}).Summary
-	if len(got.Running) != 0 || len(got.Pending) != 1 || len(got.Attention) != 2 || strings.Contains(Encode(got), "exited") ||
-		!strings.Contains(got.Attention[0].Reason, "launch refused on box: missing tool") ||
+	if len(got.Running) != 0 || len(got.Pending) != 1 || len(got.Attention) != 0 || strings.Contains(Encode(got), "exited") ||
+		!slices.Contains(got.Pending[0].Waiting, "t3 launch refused on box: missing tool") ||
 		!slices.Contains(got.Pending[0].Waiting, "t2 awaiting dispatch on host mac") {
 		t.Fatalf("summary: %+v", got)
 	}
+}
+
+// stuckIDs are the item and reason of each stuck entry of got.
+func stuckIDs(got *WorkSummary) []string {
+	var out []string
+	for _, a := range got.Attention {
+		if a.Stuck != "" {
+			out = append(out, strings.TrimSpace(a.Target)+" "+a.Stuck)
+		}
+	}
+	return out
 }

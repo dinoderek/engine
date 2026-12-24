@@ -146,9 +146,12 @@ func TestDashboardReferencesToOneShot(t *testing.T) {
 		it := tx.item(task.ID)
 		it.Depends = []string{one.ID}
 		tx.PutItem(it)
-		tx.PutIncident(Incident{ID: "i1", IncidentKey: IncidentKey{Target: task.ID, Cause: "session-stalled", Class: "session"}})
+		plan := tx.item(p.ID)
+		plan.Coordinating = true
+		tx.PutItem(plan)
+		tx.PutIncident(Incident{ID: "i1", IncidentKey: IncidentKey{Target: task.ID, Cause: "session-stalled", Class: "session"}, Escalated: s.now()})
 	})
-	if got := call(t, s, op, Request{Op: "summary"}).Summary.Attention[0].Target; got != task.Name {
+	if got := call(t, s, op, Request{Op: "summary"}).Summary.Attention[0].Target; got != strings.TrimSpace(task.Name+" "+task.Title) {
 		t.Fatal(got)
 	}
 	for _, it := range call(t, s, op, Request{Op: "plan-detail", ID: p.ID}).Items {

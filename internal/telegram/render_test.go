@@ -39,33 +39,12 @@ var goldens = []struct {
 			"<b>Wait for it:</b> each resumes when the host returns.\n" +
 			"<b>Move its tasks:</b> <code>engine host move mac</code> resumes each task elsewhere.\n" +
 			"<b>Stop its tasks:</b> <code>engine task stop</code> for each.\n\nhttps://dash.test"},
-	{"rulings", control.Update{ID: 7, Item: "t9", Author: "a3", Snapshot: taskT9, Recipient: "operator",
-		Body: "Weak card: two rulings.\n\nRuling (risk: review): Parts are JSON fields.\nUser notices: nothing.\nAlternative: an object.\nIf wrong: a PR.\n\n" +
-			"Ruling (risk: review): Second.\nUser notices: x"},
-		"ℹ️ <b>Rulings</b> · t9 Render Telegram messages · 2 rulings\nWeak card: two rulings.\n\n" +
-			"<b>Ruling (risk: review):</b> Parts are JSON fields.\n<b>User notices:</b> nothing.\n<b>Alternative:</b> an object.\n<b>If wrong:</b> a PR.\n\n" +
-			"<blockquote expandable>Ruling (risk: review): Second.\nUser notices: x</blockquote>\n\nhttps://dash.test"},
-	{"warning", control.Update{ID: 8, Item: "t9", Author: "coordinator", Snapshot: taskT9,
-		Parts: control.Parts{Notice: control.NoticeWarning, Lead: "Pane input may not be yours."}},
-		"⚠️ <b>Warning</b> · t9 Render Telegram messages\nPane input may not be yours.\n\nhttps://dash.test"},
-	{"session", control.Update{ID: 9, Item: "t9", Author: "coordinator", Snapshot: taskT9,
-		Parts: control.Parts{Notice: control.NoticeSession, Lead: "The session died.", Next: "engine task resume t9", Detail: "tail"}},
-		"⚠️ <b>Session</b> · t9 Render Telegram messages\nThe session died.\n\nNext: <code>engine task resume t9</code>\n\n" +
-			"<blockquote expandable>tail</blockquote>\n\nhttps://dash.test"},
 	{"plan complete", control.Update{ID: 10, Item: "p2", Author: "coordinator", Snapshot: &control.Item{Kind: "plan", Title: "Messages", State: "done"},
 		Body: "Every task is complete.\nt1: One https://git.test/one\nt2: Two https://git.test/two"},
 		"✅ <b>Plan p2 complete</b> · Messages · 2 tasks\nt1: One https://git.test/one\nt2: Two https://git.test/two\n\nhttps://dash.test"},
-	{"host", control.Update{ID: 11, Author: "coordinator", Host: "mac", Body: "mac answers again."},
-		"🔌 <b>Host</b> · mac\nmac answers again.\n\nhttps://dash.test"},
-	{"generic", control.Update{ID: 12, Item: "t9", Author: "coordinator", Snapshot: taskT9, Body: "Waited 10m.\n\nPane log tail:\n$ ls"},
-		"ℹ️ <b>Notice</b> · t9 Render Telegram messages\nWaited 10m.\n\n<blockquote expandable>Pane log tail:\n$ ls</blockquote>\n\nhttps://dash.test"},
-	{"cleanup", control.Update{ID: 13, Item: "t9", Author: "coordinator", Snapshot: taskT9,
-		Parts: control.Parts{Notice: control.NoticeCleanup, Lead: "Cleaned up, left a branch."}},
-		"ℹ️ <b>Cleanup</b> · t9 Render Telegram messages\nCleaned up, left a branch.\n\nhttps://dash.test"},
 }
 
 func TestEachTemplateRendersItsGolden(t *testing.T) {
-	seen := map[string]bool{}
 	for _, g := range goldens {
 		t.Run(g.name, func(t *testing.T) {
 			got, _ := question(g.u, "https://dash.test")
@@ -77,12 +56,6 @@ func TestEachTemplateRendersItsGolden(t *testing.T) {
 				t.Errorf("a stored rendering reads as plain text: %q", got)
 			}
 		})
-		seen[kindOf(g.u)] = true
-	}
-	for _, kind := range control.NoticeKinds {
-		if !seen[kind] || templates[kind].render == nil {
-			t.Errorf("notice kind %q has no template or no golden", kind)
-		}
 	}
 }
 
@@ -122,8 +95,6 @@ func TestHostileTextStaysEscapedBalancedAndWithinTheLimit(t *testing.T) {
 	for _, u := range []control.Update{
 		{ID: 1, Item: "t9", Author: "a3", Snapshot: &control.Item{Title: hostile}, RequiresReply: true, Class: "product",
 			Choices: []string{"<b>"}, Recommended: &zero, Parts: control.Parts{Lead: "</blockquote>", Recommend: "&amp;", Next: "`<code>`", Detail: hostile}},
-		{ID: 2, Item: "t9", Author: "coordinator", Snapshot: taskT9, Body: hostile + "\n\n" + hostile},
-		{ID: 3, Item: "t9", Author: "a3", Snapshot: taskT9, Body: "Ruling (risk: review): " + hostile + "\n" + hostile},
 		{ID: 4, Item: "p2", Author: "coordinator", Snapshot: &control.Item{Kind: "plan", State: "done"}, Body: "Every task is complete.\n" + strings.Repeat("t1: <x> & y\n", 400)},
 	} {
 		for _, dashboard := range []string{"", "https://dash.test"} {
@@ -162,12 +133,12 @@ func checkHostile(t *testing.T, u control.Update, dashboard string) {
 	}
 }
 
-func TestAMessageWithoutPartsShowsItsDerivedLeadAndFoldsTheRest(t *testing.T) {
+func TestAQuestionWithoutPartsShowsItsDerivedLeadAndFoldsTheRest(t *testing.T) {
 	long := strings.Repeat("word ", 60)
-	u := control.Update{ID: 3, Item: "t9", Author: "coordinator", Snapshot: taskT9, Body: long + "\n\nThe evidence."}
+	u := control.Update{ID: 3, Item: "t9", Author: "a3", Snapshot: taskT9, RequiresReply: true, Body: long + "\n\nThe evidence."}
 	p := control.PartsOf(u)
-	got := info(u, "")
-	want := "ℹ️ <b>Notice</b> · t9 Render Telegram messages\n" + html.EscapeString(p.Lead) +
+	got, _ := question(u, "")
+	want := "❓ <b>Question</b> · t9 Render Telegram messages\n" + html.EscapeString(p.Lead) +
 		"\n\n<blockquote expandable>" + html.EscapeString(p.Detail) + "</blockquote>"
 	if got != want || !strings.HasSuffix(p.Lead, "…") || !strings.Contains(p.Detail, "The evidence.") {
 		t.Errorf("rendered %q, want %q", got, want)
@@ -204,42 +175,17 @@ func TestButtonsCarryStylesAndTheChoicesUnchanged(t *testing.T) {
 	}
 }
 
-func TestKindOfPicksATemplateFromTheKindTheAuthorAndTheFields(t *testing.T) {
-	plan := &control.Item{Kind: "plan", State: "done"}
-	for _, c := range []struct {
-		u    control.Update
-		want string
-	}{
-		{control.Update{RequiresReply: true, Host: "mac"}, control.NoticeFleetQuestion},
-		{control.Update{RequiresReply: true, Host: "mac", Item: "t1"}, control.NoticeQuestion},
-		{control.Update{RequiresReply: true, Parts: control.Parts{Notice: control.NoticeHost}}, control.NoticeQuestion},
-		{control.Update{Author: "a3", Parts: control.Parts{Notice: control.NoticeSession}}, control.NoticeSession},
-		{control.Update{Author: "coordinator", Parts: control.Parts{Notice: "unknown"}}, control.NoticeGeneric},
-		{control.Update{Author: "a3", Body: "Ruling (risk: review): x"}, control.NoticeRulings},
-		{control.Update{Author: "operator", Body: "Ruling (risk: review): x"}, control.NoticeGeneric},
-		{control.Update{Author: "a3", Host: "mac", Body: "note"}, control.NoticeGeneric},
-		{control.Update{Author: "coordinator", Host: "mac"}, control.NoticeHost},
-		{control.Update{Author: "coordinator", Item: "p1", Snapshot: plan, Body: control.PlanCompleteLead + "\nt1: x"}, control.NoticePlanComplete},
-		{control.Update{Author: "coordinator", Item: "p1", Snapshot: plan, Body: "Released, with a background job still running."}, control.NoticeGeneric},
-		{control.Update{Author: "coordinator", Item: "t1", Snapshot: &control.Item{Kind: "task"}, Body: control.PlanCompleteLead}, control.NoticeGeneric},
-	} {
-		if got := kindOf(c.u); got != c.want {
-			t.Errorf("%+v: %q, want %q", c.u, got, c.want)
-		}
-	}
-}
-
 func TestHeadersFallBackAndCutTheTitle(t *testing.T) {
 	for _, c := range []struct {
 		u    control.Update
 		want string
 	}{
-		{control.Update{Item: "t9", Author: "coordinator", Body: "x"}, "ℹ️ <b>Notice</b> · t9"},
-		{control.Update{Author: "coordinator", Body: "x"}, "ℹ️ <b>Notice</b>"},
-		{control.Update{Item: "t9", Author: "coordinator", Snapshot: &control.Item{Title: strings.Repeat("long ", 30)}, Body: "x"},
-			"ℹ️ <b>Notice</b> · t9 long long long long long long long long long long long long long…"},
-		{control.Update{Item: "t9", Author: "coordinator", Snapshot: &control.Item{Title: strings.Repeat("spaced \n\t ", 30)}, Body: "x"},
-			"ℹ️ <b>Notice</b> · t9 spaced spaced spaced spaced spaced spaced spaced spaced spaced…"},
+		{control.Update{Item: "t9", RequiresReply: true, Body: "x"}, "❓ <b>Question</b> · t9"},
+		{control.Update{RequiresReply: true, Body: "x"}, "❓ <b>Question</b>"},
+		{control.Update{Item: "t9", RequiresReply: true, Snapshot: &control.Item{Title: strings.Repeat("long ", 30)}, Body: "x"},
+			"❓ <b>Question</b> · t9 long long long long long long long long long long long long…"},
+		{control.Update{Item: "t9", RequiresReply: true, Snapshot: &control.Item{Title: strings.Repeat("spaced \n\t ", 30)}, Body: "x"},
+			"❓ <b>Question</b> · t9 spaced spaced spaced spaced spaced spaced spaced spaced spaced…"},
 		{control.Update{Item: "t9", Author: "coordinator", RequiresReply: true, Body: "x"}, "❓ <b>Question</b> · t9"},
 		{control.Update{Host: "mac", Author: "coordinator", RequiresReply: true, Body: "x", Choices: []string{"Other"}}, "🔌 <b>Host mac</b>"},
 	} {
@@ -252,10 +198,9 @@ func TestHeadersFallBackAndCutTheTitle(t *testing.T) {
 }
 
 func TestACutLandsOutsideTagsWithAPointer(t *testing.T) {
-	u := control.Update{ID: 4, Item: "t9", Author: "coordinator", Snapshot: taskT9,
-		Parts: control.Parts{Lead: "Lead.", Detail: strings.Repeat("ab ", 1500)}}
+	u := control.Update{ID: 4, Item: "p9", Author: "coordinator", Body: control.PlanCompleteLead + strings.Repeat("\nt1: ab", 1500)}
 	text := info(u, "")
-	if !strings.HasSuffix(text, "…</blockquote>\n\nCut at "+strconv.Itoa(entryLimit)+" characters; read it whole with <code>engine updates t9</code>") {
+	if !strings.HasSuffix(text, "…</blockquote>\n\nCut at "+strconv.Itoa(entryLimit)+" characters; read it whole with <code>engine updates p9</code>") {
 		t.Errorf("cut %q", text[len(text)-150:])
 	}
 	fleet := control.Update{ID: 6, Author: "coordinator", Host: "mac", RequiresReply: true, Body: strings.Repeat("x", 5000)}
@@ -346,7 +291,7 @@ func TestStoredTextIsEscapedUnlessRenderedAsHTML(t *testing.T) {
 	if got := answered("t1 short", long); !strings.HasSuffix(got, html.EscapeString(long)) {
 		t.Errorf("a short question cut its answer: %q", got)
 	}
-	full := info(control.Update{Item: "t9", Author: "coordinator", Body: strings.Repeat("x ", 3000)}, "")
+	full, _ := question(control.Update{Item: "t9", RequiresReply: true, Body: strings.Repeat("x ", 3000)}, "")
 	if got := answered(full, long); units(plain(got)) > telegramLimit || !strings.HasSuffix(got, "…") {
 		t.Errorf("a full question's answer is not cut to fit: %d", units(plain(got)))
 	}
@@ -372,9 +317,9 @@ func TestCallbacksRoundTrip(t *testing.T) {
 	}
 }
 
-func TestDigestMarksAcknowledgedEntriesAndLeavesThemRoom(t *testing.T) {
-	got := digest([]control.TelegramDelivery{{Text: "one <x>"}, {Text: "ℹ️ <b>Notice</b> · t1", Settled: true}})
-	if got != "ℹ️ <b>Engine notices</b>\n\none &lt;x&gt;\n\n✓ ℹ️ <b>Notice</b> · t1" {
+func TestADigestStaysWithinTheLimit(t *testing.T) {
+	got := digest([]control.TelegramDelivery{{Text: "✅ one"}, {Text: "✅ two"}})
+	if got != "ℹ️ <b>Engine notices</b>\n\n✅ one\n\n✅ two" {
 		t.Fatal(got)
 	}
 	var rows []control.TelegramDelivery
@@ -384,16 +329,7 @@ func TestDigestMarksAcknowledgedEntriesAndLeavesThemRoom(t *testing.T) {
 	if digestFits(rows) {
 		t.Fatal("oversized digest accepted")
 	}
-	for !digestFits(rows) {
-		rows = rows[:len(rows)-1]
-	}
-	for i := range rows {
-		rows[i].Settled = true
-	}
-	if units(plain(digest(rows))) > MessageLimit {
-		t.Fatal("acknowledged digest exceeds the limit")
-	}
-	long := control.Update{Item: "t9", Author: "coordinator", Body: strings.Repeat("x ", 3000)}
+	long := control.Update{Item: "p9", Author: "coordinator", Body: control.PlanCompleteLead + strings.Repeat("\nt1: ab", 3000)}
 	if !digestFits([]control.TelegramDelivery{{Text: info(long, "")}}) {
 		t.Fatal("one long entry does not fit a digest of its own")
 	}

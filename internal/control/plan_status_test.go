@@ -205,7 +205,7 @@ func TestPlanReadsCarryCreationAndLastUpdateThatAreNeverStored(t *testing.T) {
 	said := call(t, s, op, Request{Op: "say", ID: task.ID, Body: "Later", Recipient: "operator"}).Updates[0]
 	last := clock
 	clock = clock.Add(time.Hour)
-	call(t, s, op, Request{Op: "ack", ReplyTo: said.ID}) // an acknowledgement changes nothing
+	call(t, s, op, Request{Op: "updates", ID: said.Item}) // a read changes nothing
 	clock = last
 	for _, got := range []Item{
 		*call(t, s, op, Request{Op: "get", ID: plan.ID}).Item,

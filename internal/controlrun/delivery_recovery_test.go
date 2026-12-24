@@ -185,6 +185,8 @@ func TestARecordedCreationFoundElsewhereIsACollision(t *testing.T) {
 	if in := d.integration(); in.Base != "" || in.Call != nil || len(d.h.launches) != 0 {
 		t.Fatalf("integration %+v, %d launches", in, len(d.h.launches))
 	}
+	pass(t, d.c)
+	wantStuck(t, d.c, "while the name is taken", d.plan.ID+"/branch")
 }
 
 // A candidate the host refuses for its shape ends its request, telling its

@@ -42,6 +42,7 @@ func (s Service) endPlanner(tx *Tx, plan Item, at *Attempt) {
 		plan.Coordinating, plan.StoppedAt = false, s.now()
 		plan.Version++
 		tx.PutItem(plan)
+		tx.dropCauses(plan.ID)
 	}
 }
 

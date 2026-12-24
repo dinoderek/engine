@@ -28,7 +28,7 @@ func (c *Coordinator) plannerStopped(history []control.Attempt, a reconcile.Acti
 	if len(deaths) > 2 {
 		deaths = deaths[len(deaths)-2:]
 	}
-	return c.notice(a.Item, "failed/"+at.ID, control.NoticeOf(control.NoticeSession,
+	return c.notice(a.Item, "failed/"+at.ID, control.NoticeOf(control.NoticeStuck,
 		capital(a.Text)+" without writing any task, for the second time; coordination of the plan stopped.",
 		control.Paragraphs("Run the plan again to start a new planner.", tails(deaths)), "engine run "+a.Item))
 }

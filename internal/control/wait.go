@@ -123,7 +123,7 @@ func (s Service) noticeWaits(tx *Tx) {
 			deps = append(deps, tx.item(id))
 		}
 		_, stuck := waitingOn(tx, task.Plan, deps)
-		if note := strings.Join(stuck, "; "); noted(tx, task, note) {
+		if note := strings.Join(stuck, "; "); noted(tx, task, note, s.now()) {
 			s.tellStuck(tx, task, fmt.Sprintf("%s stays suspended: %d of the %d tasks it depends on cannot finish without you.", task.ID, len(stuck), len(deps)),
 				fmt.Sprintf("Waiting on %s: %s.\n\nIts branch is kept, and it resumes once they are delivered. engine task edit changes what it depends on.", strings.Join(task.Depends, ", "), note),
 				"engine task show "+task.ID)

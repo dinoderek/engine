@@ -227,8 +227,10 @@ func TestAWaitThatLeftCommitsIsPushedAgainBeforeItResumes(t *testing.T) {
 	if len(p.devbox.released) != before+1 || len(triesOf(t, p.c, p.task.ID)) != 1 {
 		t.Fatalf("%d releases, want one more, and no resume: %+v", len(p.devbox.released), triesOf(t, p.c, p.task.ID))
 	}
+	wantStuck(t, p.c, "while the push fails", p.task.ID+"/blocked")
 	p.devbox.status.FreeSlots, p.devbox.unpushed = 0, ""
 	pass(t, p.c)
+	wantStuck(t, p.c, "once it is pushed")
 	pass(t, p.c)
 	p.wantResumed(t, p.mac, "mac")
 }
