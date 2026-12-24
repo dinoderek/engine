@@ -76,6 +76,16 @@ func TestAQuoteMatchesWholeWordsWhateverTheWhiteSpace(t *testing.T) {
 			t.Errorf("quote %q found %t, want %t", quote, got, want)
 		}
 	}
+	for quote, want := range map[string]string{
+		"go ahead":                "…go ahead…",
+		"Do not go":               "Do not go…",
+		"go ahead\nwith it":       "…go ahead with it",
+		"Do not go ahead with it": "Do not go ahead with it",
+	} {
+		if got := cutEnds("Do not  go ahead with it", quote); got != want {
+			t.Errorf("quote %q recorded as %q, want %q", quote, got, want)
+		}
+	}
 	if hasQuote("ago", "go") || !hasQuote("ago go", "go") {
 		t.Error("a quote matched inside a word, or not as one")
 	}

@@ -34,7 +34,7 @@ func TestChatKeepsTheTaskHeldAndAnsweredRestoresItOnce(t *testing.T) {
 	out := call(t, s, worker, record)
 	got := out.Updates[0]
 	if got.Kind != "resolved" || got.Author != "operator" || got.ReplyTo != question.ID || got.Item != task.ID ||
-		!strings.HasPrefix(got.Body, "Approve, on devbox\n") || !strings.Contains(got.Body, "do it, but on devbox.") ||
+		!strings.HasPrefix(got.Body, "Approve, on devbox\n") || !strings.Contains(got.Body, "“…do it, but on devbox.”") ||
 		got.Quote == nil || *got.Quote != (PaneQuote{Text: record.Quote, Message: said.ID, Attempt: worker.Attempt}) {
 		t.Fatalf("resolution %+v, want the operator's, with its quote", got)
 	}

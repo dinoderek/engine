@@ -56,29 +56,42 @@ func (s Service) answered(tx *Tx, a Actor, r Request) (Response, error) {
 		return Response{}, problem(400, "answered takes the decision and, with --quote, the operator's words for it")
 	}
 	message := quoted(tx, a, question, quote)
-	if message == 0 {
+	if message.ID == 0 {
 		return Response{}, &Problem{Status: 409, Reason: ReasonNoQuote, Message: fmt.Sprintf(
 			"no verified message typed in this session's pane after question %d holds that quote; it is still open. "+
 				"Quote the operator word for word, from one message. One typed in the last minute may still be on its way: try again shortly", question.ID)}
 	}
-	body := fmt.Sprintf("%s\n\nThe operator's words, in pane message %d: “%s”", decision, message, quote)
+	body := fmt.Sprintf("%s\n\nThe operator's words, in pane message %d: “%s”", decision, message.ID, cutEnds(message.Body, quote))
 	u := tx.AppendUpdate(operatorActor, Request{ID: question.Item, ReplyTo: question.ID}, "resolved", body, s.now())
-	u.Quote = &PaneQuote{Text: quote, Message: message, Attempt: a.Attempt}
+	u.Quote = &PaneQuote{Text: quote, Message: message.ID, Attempt: a.Attempt}
 	tx.PutUpdate(u)
 	return Response{Updates: append([]Update{u}, s.release(tx, operatorActor, question)...)}, nil
 }
 
 // quoted is the first message typed in the calling session's pane after
-// question that its prompt hook vouched for and that holds quote, or 0. One
+// question that its prompt hook vouched for and that holds quote, or none. One
 // recorded before the question came before it, whatever the clocks say.
-func quoted(tx *Tx, a Actor, question Update, quote string) int {
+func quoted(tx *Tx, a Actor, question Update, quote string) Update {
 	for u := range tx.UpdatesAfter(question.ID, tx.attempt(a.Attempt).Item) {
 		if u.Kind == KindPaneMessage && u.Author == a.Name && u.Pane != nil && u.Pane.Vouched && !u.Pane.At.IsZero() &&
 			typedAfter(question, u.Pane.At) && !isHarnessCommand(u.Body) && hasQuote(u.Body, quote) {
-			return u.ID
+			return u
 		}
 	}
-	return 0
+	return Update{}
+}
+
+// cutEnds is quote with an ellipsis at each end where message goes on, so
+// that "go ahead" cut from "do not go ahead" does not read as all they said.
+func cutEnds(message, quote string) string {
+	message, quote = strings.Join(strings.Fields(message), " "), strings.Join(strings.Fields(quote), " ")
+	if !strings.HasPrefix(message, quote) {
+		quote = "…" + quote
+	}
+	if !strings.HasSuffix(message, strings.TrimPrefix(quote, "…")) {
+		quote += "…"
+	}
+	return quote
 }
 
 // hasQuote reports whether message holds the whole of quote, word for word: any
