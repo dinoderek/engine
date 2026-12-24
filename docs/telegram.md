@@ -61,6 +61,14 @@ tapped. A question answered through another surface is also edited to show its
 answer. The coordinator's notices are batched into one silent digest at most
 once per minute. An acknowledged entry, or agent message, gains a leading ✓.
 
+**Decisions taken for you.** Once a day, at 09:00 in the server host's time
+zone or the first scan after it, one silent message lists the decisions
+(`unattended.md`) recorded since the last: number, item, question, choice, who
+decided and the cost to undo, newest first, and how to overturn one. The first
+covers one day. Overturned decisions are left out, as are review rulings, which
+their tasks send. With nothing to list, nothing is sent until the next morning.
+Decisions that do not fit are counted. Reserved questions alert at once.
+
 Delivery scans run every five seconds. Callback polling waits up to twenty
 seconds, independently of scans and coordinator passes. Failed requests retry
 with exponential backoff capped at one minute; Telegram's longer retry delay is
@@ -79,8 +87,13 @@ entries remain eligible regardless of that cursor; an entry settled before its
 send succeeds is retired. Poll offsets and the digest time persist too. Backups
 include these tables; when changing storage or backups, load `control-server.md`.
 
+The daily digest is sent at most once: its day and cursor (`marks`) are saved
+before the send, and restored for a retry only when Telegram refused it or was
+never reached. After a lost reply or a restart mid-send it is not repeated;
+the next digest says one may be missing.
+
 A normal restart neither resends recorded deliveries nor skips pending entries.
-Delivery is at least once: if Telegram accepted a send but its response or the
+Every other delivery is at least once: if Telegram accepted a send but its response or the
 local commit is lost, retrying can produce a duplicate alert. The Bot API has no
 send idempotency key. This narrow failure window affects notifications;
 question resolution remains exactly once through server request keys. Message

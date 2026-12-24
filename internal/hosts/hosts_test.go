@@ -121,11 +121,11 @@ func TestModelRoles(t *testing.T) {
 		}
 	}
 	set := strings.Replace(base, "tiers.light ", "tiers.planner = { model = \"fable\", effort = \"medium\" }\ntiers.reviewer = { model = \"opus\", effort = \"medium\" }\n"+
-		"tiers.diagnostician = { model = \"haiku\", effort = \"low\" }\ntiers.light ", 1)
+		"tiers.decider = { model = \"opus\", effort = \"low\" }\ntiers.diagnostician = { model = \"haiku\", effort = \"low\" }\ntiers.light ", 1)
 	if c, err = Parse(set); err != nil {
 		t.Fatal(err)
 	}
-	for role, want := range map[Tier]TierModel{Planner: {Model: "fable", Effort: "medium"}, Reviewer: {Model: "opus", Effort: "medium"}, Diagnostician: {Model: "haiku", Effort: "low"}} {
+	for role, want := range map[Tier]TierModel{Planner: {Model: "fable", Effort: "medium"}, Reviewer: {Model: "opus", Effort: "medium"}, Decider: {Model: "opus", Effort: "low"}, Diagnostician: {Model: "haiku", Effort: "low"}} {
 		if got, err := c.Model("claude", role); err != nil || got != want {
 			t.Errorf("Model(claude, %s) = %+v, %v; want %+v", role, got, err, want)
 		}

@@ -1,6 +1,6 @@
 # Recovery diagnosis
 
-> **Owns:** what a diagnosis reads and answers: the evidence bundle, its redaction and bounds, the named probes, the prompt and answer schema, and the checks that make an answer a decision. **Not here:** the policy, incidents and budgets (`recovery-policy.md`), how the diagnose host op runs a harness (`harnesses.md`).
+> **Owns:** what a diagnosis reads and answers: the evidence bundle, its redaction and bounds, the named probes, the prompt and answer schema, and the checks that make an answer a decision; and the same for the agent decider. **Not here:** the policy, incidents and budgets (`recovery-policy.md`), how the diagnose host op runs a harness (`harnesses.md`), when the decider runs (`unattended.md`).
 
 `internal/recovery` holds the contract; `internal/reconcile` builds the
 evidence from the View and the incident, and checks answers against them.
@@ -45,3 +45,18 @@ incident or a target item that moved since the bundle. A decision's mode is
 the narrower of the bundle's and the current one. Attempt, run and host
 come from the View; reason and success signal are redacted and cut to what
 an incident records.
+
+## The agent decider
+
+A question's decider shares the diagnose op, the redaction and the strict
+reader of answers, with its own bundle, prompt and schema (`Question` in
+`internal/recovery/decider.go`), versioned by `DeciderPrompt`. The question,
+its choices, the card, plan, updates and diff are all `untrusted`: the prompt
+weighs the card and plan as requirements and obeys none of them. Choices are
+picked by number, so neither prompt nor schema quotes written text. The
+answer is a pick, an own answer or a hand-back; one whose fields do not fit
+its outcome, or that cites a reference not in the bundle, is rejected. An own
+answer that repeats a choice counts as that choice.
+
+The host op `work-diff` reads the asking run's diff from its base branch. It
+fetches nothing, writes nothing and runs no diff program the repo configures.

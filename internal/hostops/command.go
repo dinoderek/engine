@@ -36,6 +36,9 @@ ops, each printing one JSON object:
                                      lanes and reviewer subagents; --keyed
                                      leaves out its pane log and transcripts
   check-work --run-id <id> --branch <name>  check retained work before conversion
+  work-diff --run-id <id> --branch <name> [--base <branch>]
+                                     what a run's worktree changed since it
+                                     left its base branch, read only
   release --name <repo>-<task> [--failed | --stopped | --done [--head <sha>]]
                                      close a session's window, remove its
                                      worktree, kept when --failed or --stopped,
@@ -155,6 +158,7 @@ func dispatch(op string, args []string, d Deps, in io.Reader) (any, error) {
 	var times TimesRequest
 	var archive ArchiveRequest
 	var audit ReviewAuditRequest
+	var diff WorkDiffRequest
 	run := map[string]func() (any, error){
 		"control-spawn": func() (any, error) {
 			r, err := readControl(in)
@@ -176,6 +180,7 @@ func dispatch(op string, args []string, d Deps, in io.Reader) (any, error) {
 		"collect":      func() (any, error) { return Collect(d, req.RunID) },
 		"archive":      func() (any, error) { return Archive(d, archive) },
 		"check-work":   func() (any, error) { return CheckWork(d, name, branch.Branch) },
+		"work-diff":    func() (any, error) { return WorkDiff(d, diff) },
 		"release":      func() (any, error) { return release(d, name, rel) },
 		"merge":        func() (any, error) { return Merge(d, merge) },
 		"ready":        func() (any, error) { return Ready(d, ready) },
@@ -224,6 +229,10 @@ func dispatch(op string, args []string, d Deps, in io.Reader) (any, error) {
 	case "check-work":
 		fs.StringVar(&name, "run-id", "", "")
 		fs.StringVar(&branch.Branch, "branch", "", "")
+	case "work-diff":
+		fs.StringVar(&diff.RunID, "run-id", "", "")
+		fs.StringVar(&diff.Branch, "branch", "", "")
+		fs.StringVar(&diff.Base, "base", "", "")
 	case "release":
 		fs.StringVar(&name, "name", "", "")
 		fs.BoolVar(&rel.failed, "failed", false, "")

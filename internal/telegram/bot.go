@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"strings"
 	"time"
@@ -26,6 +27,9 @@ type apiError struct {
 	// Unparsed is Telegram refusing a message's HTML.
 	Unparsed bool
 }
+
+// errUnreached is a call that never connected, so Telegram never got it.
+var errUnreached = errors.New("telegram cannot be reached")
 
 func (e *apiError) Error() string { return fmt.Sprintf("Telegram API error %d", e.Code) }
 
@@ -53,6 +57,10 @@ func (b Bot) call(ctx context.Context, method string, payload, result any) error
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	resp, err := client.Do(req)
 	// net/http errors contain the request URL, which contains the token.
+	var dial *net.OpError
+	if errors.As(err, &dial) && dial.Op == "dial" {
+		return errUnreached
+	}
 	if err != nil {
 		return errors.New("telegram request failed")
 	}

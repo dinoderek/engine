@@ -26,9 +26,9 @@ tiers.light    = { model = "gpt-6.2-sol",   effort = "medium" }
 
 Rules for the lines:
 
-- **Tiers and roles:** map every card tier. Left out, the roles `planner`
-  and the kickoff's `reviewer` run at `deep`, `diagnostician` (recovery
-  diagnoses) at `light`.
+- **Tiers and roles:** map every card tier. Left out, the roles `planner`,
+  `reviewer` and `decider` (unattended questions) run at `deep`,
+  `diagnostician` (recovery) at `light`.
 - **Models:** an alias for the latest, else its name.
 - **Effort:** `minimal`, `low`, `medium` or `high`, never above.
 - **Claude:** keep `--permission-mode auto` and
