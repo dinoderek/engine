@@ -20,6 +20,8 @@
 <script src="/decisions.js" defer></script>
 <script src="/metrics.js" defer></script>
 <script src="/gates.js" defer></script>
+<script src="/slots.js" defer></script>
+<script src="/progress.js" defer></script>
 <script src="/panel.js" defer></script>
 <script src="/sessions.js" defer></script>
 <script src="/balance.js" defer></script>
@@ -30,7 +32,7 @@
 <body>
 <header class="bar" id="bar">
   <span class="brand">engine</span>
-  <nav aria-label="Views"><a class="tab" id="tab-inbox" href="#/inbox" aria-current="page">Inbox</a><a class="tab" id="tab-plans" href="#/plans">Plans</a><a class="tab" id="tab-sessions" href="#/sessions">Sessions</a><a class="tab" id="tab-metrics" href="#/metrics">Metrics</a><a class="tab" id="tab-gates" href="#/gates">Gates</a><a class="tab" id="tab-decisions" href="#/decisions">Decisions</a></nav>
+  <nav aria-label="Views"><a class="tab" id="tab-inbox" href="#/inbox" aria-current="page">Inbox</a><a class="tab" id="tab-plans" href="#/plans">Plans</a><a class="tab" id="tab-sessions" href="#/sessions">Sessions</a><a class="tab" id="tab-progress" href="#/progress">Progress</a><a class="tab" id="tab-metrics" href="#/metrics">Metrics</a><a class="tab" id="tab-gates" href="#/gates">Gates</a><a class="tab" id="tab-decisions" href="#/decisions">Decisions</a></nav>
   <div class="bar-end">
     <span class="status" id="status" role="status" aria-live="polite"></span>
     <button type="button" class="theme" id="theme">System</button>
@@ -83,6 +85,21 @@
       </form>
       <p id="balance-status" role="status"></p>
     </details>
+  </section>
+  <section class="metrics" id="progress" aria-labelledby="progress-title" tabindex="-1" hidden>
+    <h1 id="progress-title">Progress</h1>
+    <form class="filters" id="progress-form" aria-label="Period">
+      <label>Period <select id="progress-period">
+        <option value="6h">Last 6 hours</option><option value="12h">Last 12 hours</option><option value="24h">Last 24 hours</option>
+        <option value="7d">Last 7 days</option><option value="custom">Custom</option>
+      </select></label>
+      <label hidden>From <input id="progress-since" type="datetime-local"></label>
+      <label hidden>To <input id="progress-until" type="datetime-local"></label>
+      <button type="submit" id="progress-apply" hidden>Show period</button>
+      <label class="switch"><input id="progress-steps" type="checkbox"> Show steps</label>
+    </form>
+    <p class="empty" id="progress-note" role="status">Loading progress…</p>
+    <div id="progress-results"></div>
   </section>
   <section class="metrics" id="decisions" aria-labelledby="decisions-title" hidden>
     <h1 id="decisions-title">Decisions</h1>

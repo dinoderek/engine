@@ -46,6 +46,8 @@ commands:
                             read a task's rounds, or review metrics
   timeline <task>           a task's timeline: its phases and events
   timeline floor --repo <id>  a repository's task session-time statistics
+  report progress           what was finished and how the hosts' slots were
+                            used, in the last day or a period of up to 31 days
   export reviews|timeline   review rounds or timeline events as JSON Lines
   ui [--listen <addr>] [--host <name>] [--local]
                             serve the dashboard on 127.0.0.1:7332 and, unless

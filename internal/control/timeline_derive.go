@@ -43,6 +43,17 @@ var pointKinds = []string{"created", KindStep, "state", "held", "resumed", "comp
 	KindIntegrateTurn, KindIntegrated, KindIntegrateRefused, KindIntegrateWithdrawn,
 	KindFinalTurn, KindFinalExtended, KindFinalReleased}
 
+// timelineKinds are every kind of update updateEvents reads: of the others,
+// the bulk of a task's thread, it reads only questions.
+var timelineKinds = func() string {
+	kinds := append([]string{"execution", "reply", "decision", "resolved", KindPaneAnswer}, pointKinds...)
+	for request, ends := range queueEnds {
+		kinds = append(append(kinds, request), ends...)
+	}
+	slices.Sort(kinds)
+	return idList(slices.Compact(kinds))
+}()
+
 // maxDetail is the most bytes of an update's body an event's detail keeps.
 const maxDetail = 300
 
@@ -64,14 +75,51 @@ func DeriveTimeline(tx *Tx, task string) int {
 	return n
 }
 
+// timelineRecords are the records that give a task its events.
+type timelineRecords struct {
+	attempts []Attempt
+	updates  []Update
+	reviews  []ReviewRound
+}
+
 // recordEvents are the events the server's records give the task now, open
 // spans included.
 func recordEvents(tx *Tx, task Item) []TimelineEvent {
-	out := attemptEvents(task.ID, tx.AttemptsFor(task.ID))
-	out = append(out, updateEvents(tx, task.ID)...)
-	out = append(out, reviewEvents(tx.ReviewsOf(task.ID))...)
+	return eventsOf(tx, task.ID, *tx.timelineRecords([]string{task.ID})[task.ID])
+}
+
+func eventsOf(tx *Tx, task string, r timelineRecords) []TimelineEvent {
+	out := attemptEvents(task, r.attempts)
+	out = append(out, updateEvents(tx, task, r.updates)...)
+	out = append(out, reviewEvents(r.reviews)...)
 	// A record without a time says nothing of when.
 	return slices.DeleteFunc(out, func(e TimelineEvent) bool { return e.At.IsZero() })
+}
+
+// timelineRecords reads each of tasks' records, by ID, in one query a kind.
+func (t *Tx) timelineRecords(tasks []string) map[string]*timelineRecords {
+	out := map[string]*timelineRecords{}
+	for _, id := range tasks {
+		out[id] = &timelineRecords{}
+	}
+	ids := idList(tasks)
+	for _, at := range fetchAll[Attempt](t, "SELECT a.data FROM json_each(?) j CROSS JOIN attempts a ON a.item=j.value"+byNumberOf("a.id"), ids) {
+		out[at.Item].attempts = append(out[at.Item].attempts, at)
+	}
+	// A question a task asked on its plan is about both.
+	for _, u := range fetchAll[Update](t, "SELECT data FROM updates WHERE id IN ("+
+		"SELECT u.id FROM json_each(?1) j CROSS JOIN updates u ON u.item=j.value UNION SELECT u.id FROM json_each(?1) j CROSS JOIN updates u ON u.task=j.value)"+
+		" AND (requires_reply OR kind IN (SELECT value FROM json_each(?2))) ORDER BY id", ids, timelineKinds) {
+		for _, id := range slices.Compact([]string{u.Item, u.Task}) {
+			if r := out[id]; r != nil {
+				r.updates = append(r.updates, u)
+			}
+		}
+	}
+	for _, r := range fetchAll[ReviewRound](t, "SELECT json_remove(r.data, '$.report') FROM json_each(?) j CROSS JOIN reviews r ON r.task=j.value"+byNumberOf("r.id"), ids) {
+		out[r.Task].reviews = append(out[r.Task].reviews, r)
+	}
+	return out
 }
 
 // attemptEvents are each attempt's session, as a span from its dispatch to
@@ -172,14 +220,10 @@ func endedSpells(task string, before, after Attempt, now time.Time) []TimelineEv
 	return out
 }
 
-// updateEvents are the task's updates a timeline shows: its sessions'
+// updateEvents are, of all, the task's updates a timeline shows: its sessions'
 // starts, state changes, questions and their answers, and its queue and
 // delivery updates, each request a span until the reply that ends its wait.
-func updateEvents(tx *Tx, task string) []TimelineEvent {
-	var all []Update
-	for u := range tx.UpdatesAbout(task) {
-		all = append(all, u)
-	}
+func updateEvents(tx *Tx, task string, all []Update) []TimelineEvent {
 	ends, questions := waitEnds(all)
 	var out []TimelineEvent
 	seen := map[int]bool{}

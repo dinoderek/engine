@@ -15,7 +15,7 @@
   // operator picks otherwise.
   const DEFAULTS = { state: "running", sort: "updated" };
   const PLAN_KEYS = ["repo", "state", "q", "sort"];
-  const PAGES = ["inbox", "plans", "sessions", "metrics", "decisions", "gates"];
+  const PAGES = ["inbox", "plans", "sessions", "progress", "metrics", "decisions", "gates"];
   const view = { page: "inbox", repo: "", state: DEFAULTS.state, q: "", sort: DEFAULTS.sort, plan: "", task: "", panel: "", tab: "description", update: 0, inbox: window.engine.inboxFilter.read(new URLSearchParams()) };
   const fetched = { plans: null, plan: null, sessions: null, inbox: null };
   let pending = 0;
@@ -29,6 +29,10 @@
   const metrics = window.engine.metrics($, () => status());
   const decisions = window.engine.decisions($, status);
   const gates = window.engine.gates($, () => status());
+  const progress = window.engine.progress({
+    $, link: (id, tab, update) => pageLink("progress", { id, tab, update }), noteOpener: (key) => panel.noteOpener(key),
+    moved: () => { writeHash(); chrome(); }, changed: () => status(),
+  });
   const control = window.engine.control({ $, refresh: () => afterWrite(), render: () => { renderPane(); panel.head(); } });
   const panel = window.engine.panel({
     $, view, writeHash, status: () => status(), repoName, control, onPlan: (id) => onPlan(id),
@@ -85,11 +89,12 @@
     return s ? "?" + s : "";
   }
 
-  // pageLink is the Inbox or Sessions tab, with a panel open over it or none.
-  // The Inbox's carries its filters.
+  // pageLink is a tab, with a panel open over it or none. The Inbox's carries
+  // its filters, and Progress's its period.
   function pageLink(page, open = current()) {
     const p = new URLSearchParams();
     if (page === "inbox") inboxParams(p, view.inbox);
+    if (page === "progress") progress.write(p);
     addOpen(p, open);
     const s = p.toString();
     return "#/" + page + (s ? "?" + s : "");
@@ -137,6 +142,7 @@
       view.task = ID.test(parts[2] || "") ? parts[2] : "";
     }
     if (view.page === "inbox") view.inbox = window.engine.inboxFilter.read(p);
+    if (view.page === "progress") progress.read(p);
     const open = p.get("panel") || "";
     view.panel = /^[pt][0-9]+$/.test(open) ? open : "";
     const tabs = ["communications", ...(view.panel.startsWith("t") ? window.engine.history.tabs : [])];
@@ -176,7 +182,7 @@
 
   function status() {
     const node = $("status");
-    const shown = { inbox: [fetched.inbox], sessions: [fetched.sessions], plans: [fetched.plans, fetched.plan], decisions: [decisions.env()], metrics: [metrics.env()], gates: [fetched.plans, gates.env()] }[view.page];
+    const shown = { inbox: [fetched.inbox], sessions: [fetched.sessions], progress: [progress.env()], plans: [fetched.plans, fetched.plan], decisions: [decisions.env()], metrics: [metrics.env()], gates: [fetched.plans, gates.env()] }[view.page];
     const envs = [...shown, ...panel.envs()].filter(Boolean);
     const stale = envs.find((e) => e.stale || e.failed);
     const times = envs.map((e) => e.fetched).filter(Boolean).sort();
@@ -402,6 +408,7 @@
     $("list").hidden = $("pane").hidden = !onPlans;
     $("sessions").hidden = view.page !== "sessions";
     $("inbox").hidden = view.page !== "inbox";
+    $("progress").hidden = view.page !== "progress";
     $("decisions").hidden = view.page !== "decisions";
     $("metrics").hidden = view.page !== "metrics";
     $("gates").hidden = view.page !== "gates";
@@ -409,6 +416,7 @@
     $("tab-inbox").setAttribute("href", pageLink("inbox", null));
     $("tab-plans").setAttribute("href", link(view.plan, view.task, null));
     $("tab-sessions").setAttribute("href", sessionsLink(null));
+    $("tab-progress").setAttribute("href", pageLink("progress", null));
     for (const page of PAGES) {
       if (page === view.page) $("tab-" + page).setAttribute("aria-current", "page");
       else $("tab-" + page).removeAttribute("aria-current");
@@ -422,8 +430,9 @@
       refreshOverview();
       if (view.page === "plans") refreshPlan(false);
       if (view.page === "sessions") balance.refresh();
+      if (view.page === "progress") progress.refresh();
       if (view.page === "decisions") decisions.refresh();
-    if (view.page === "metrics") metrics.refresh();
+      if (view.page === "metrics") metrics.refresh();
       if (view.page === "gates") gates.refresh();
       panel.refresh();
     }
@@ -457,6 +466,7 @@
     panel.sync();
     refreshOverview();
     if (view.page === "plans") refreshPlan(true);
+    if (view.page === "progress") progress.refresh();
     if (view.page === "decisions") decisions.refresh();
     if (view.page === "metrics") metrics.refresh();
     if (view.page === "gates") gates.refresh();
