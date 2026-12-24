@@ -1,17 +1,20 @@
 package control
 
+import (
+	"strings"
+	"unicode/utf8"
+)
+
 // stopTask is the operator's stop of a task's execution, in one
-// transaction: the task is held, its attempt ends EndStopped, and the task
-// returns to todo, leaving the merge queue. The hold is set before the
-// attempt ends, so no pass can place the task in between. The coordinator
-// then pushes the branch and closes the window, keeping both the worktree
-// and the branch; nothing resumes until it has (Shelved). A refused
-// dispatch (RefusedDispatch) is stopped alike, except that its attempt is
-// left for the coordinator to end before its next launch (Ending). A task
-// with no execution to end, such as a todo or finished one, or whose
-// dispatch is in flight or unresolved, is refused.
+// transaction (halt): r.Body, when given, says why. A task with no execution
+// to end, such as a todo or finished one, or whose dispatch is in flight or
+// unresolved, is refused.
 func (s Service) stopTask(tx *Tx, a Actor, r Request) (Response, error) {
 	item, err := heldTarget(tx, a, r)
+	if err != nil {
+		return Response{}, err
+	}
+	why, err := stopWhy(r)
 	if err != nil {
 		return Response{}, err
 	}
@@ -24,18 +27,49 @@ func (s Service) stopTask(tx *Tx, a Actor, r Request) (Response, error) {
 		// record would never name: no pass could release it.
 		return Response{}, inFlight(item, at, "stop")
 	}
-	text := EndStopped + ": the operator stopped the task; it is held until resumed"
-	kind := "execution-ended"
+	return s.halt(tx, a, item, at, cause{"the operator stopped the task", why}), nil
+}
+
+// stopWhy is the reason a stop gives, trimmed, empty when it gives none.
+func stopWhy(r Request) (string, error) {
+	why := strings.TrimSpace(r.Body)
+	if n := utf8.RuneCountInString(why); n > DetailRunes {
+		return "", problem(400, "the reason has %d characters; the limit is %d", n, DetailRunes)
+	}
+	return why, nil
+}
+
+// cause is who stopped a task, as its updates say it, and why, when told.
+type cause struct{ who, why string }
+
+// because is text with why, when there is one, as its reason.
+func because(text, why string) string {
+	if why == "" {
+		return text
+	}
+	return text + ". Why: " + why
+}
+
+// halt stops item, whose execution at is, for by: the task is held, at
+// ends EndStopped, the task returns to todo, leaving its queues, and its
+// open questions are withdrawn. The hold is set before the attempt ends, so
+// no pass can place the task in between. The coordinator then pushes the
+// branch and closes the window, keeping both the worktree and the branch;
+// nothing resumes until it has (Shelved). A refused dispatch
+// (RefusedDispatch) is stopped alike, except that its attempt is left for
+// the coordinator to end before its next launch (Ending).
+func (s Service) halt(tx *Tx, a Actor, item Item, at Attempt, by cause) Response {
+	kind, text := "execution-ended", EndStopped+": "+by.who+"; it is held until resumed"
 	if at.State == "dispatching" {
 		at.Ending = EndStopped
-		kind, text = "stopped", EndStopped+": the operator stopped the task; it is held until resumed, and its refused dispatch ends on the coordinator's next pass"
+		kind, text = "stopped", text+", and its refused dispatch ends on the coordinator's next pass"
 	} else {
 		at.State, at.Ended, at.Reason = "ended", s.now(), EndStopped
 	}
 	item.Held, item.HeldBy = true, ""
-	item = s.park(tx, a, item, at, "the operator stopped the task")
-	u := tx.AppendUpdate(a, r, kind, text, s.now())
-	return Response{Item: &item, Attempt: &at, Updates: []Update{u}}, nil
+	item = s.park(tx, a, item, at, by.who)
+	u := tx.AppendUpdate(a, Request{ID: item.ID}, kind, because(text, by.why), s.now())
+	return Response{Item: &item, Attempt: &at, Updates: append([]Update{u}, s.withdrawQuestions(tx, item, by.who)...)}
 }
 
 // park returns item to todo in the transaction that ends its execution, at
@@ -114,4 +148,13 @@ func heldTarget(tx *Tx, a Actor, r Request) (Item, error) {
 		return Item{}, problem(409, "%s is cancelled", item.ID)
 	}
 	return item, nil
+}
+
+// UnreleasedStops are the todo tasks of plans whose coordination is
+// stopped whose current attempt ended EndStopped with a window no release has
+// closed yet, by ID.
+func (t *Tx) UnreleasedStops() []Item {
+	return fetchAll[Item](t, "SELECT i.data FROM items i CROSS JOIN attempts a ON a.id=i.attempt CROSS JOIN items p ON p.id=i.plan"+
+		" WHERE i.state='todo' AND p.coordinating=0 AND a.state='ended' AND json_extract(a.data, '$.reason')='"+EndStopped+"'"+
+		" AND COALESCE(json_extract(a.data, '$.window'), '')<>'' AND NOT COALESCE(json_extract(a.data, '$.move_released'), 0)"+byNumberOf("i.id"))
 }

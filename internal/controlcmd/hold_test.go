@@ -21,12 +21,29 @@ func TestTaskStopAndResumeParseAsTaskOps(t *testing.T) {
 			t.Errorf("%s parsed", args)
 		}
 	}
-	if !strings.Contains(Usage, "engine task stop|resume <task-id>\n") {
-		t.Error("the usage does not show task stop and resume")
+	for _, line := range []string{"engine task stop <task-id> [--why <text>] ", "engine plan stop <plan-id> [--why <text>] ", "engine task resume <task-id>\n"} {
+		if !strings.Contains(Usage, line) {
+			t.Errorf("the usage does not show %q", line)
+		}
 	}
 }
 
-func TestTaskStopAndResumeAreOperatorOnly(t *testing.T) {
+func TestAStopsReasonIsItsBody(t *testing.T) {
+	e := Env{In: strings.NewReader("From stdin.\n"), Getenv: func(string) string { return "" }}
+	for _, args := range [][]string{{"task", "stop", "t4", "--why", " Pause it "}, {"plan", "stop", "p2", "--why", "Pause it"}} {
+		if r, err := Parse(args, e); err != nil || r.Body != "Pause it" || r.Lead != "" || r.Detail != "" {
+			t.Errorf("%v: %+v, %v", args, r, err)
+		}
+	}
+	if r, err := Parse([]string{"task", "stop", "t4", "--why-file", "-"}, e); err != nil || r.Body != "From stdin." {
+		t.Errorf("a reason from standard input: %+v, %v", r, err)
+	}
+	if _, err := Parse([]string{"task", "resume", "t4", "--why", "x"}, e); err == nil {
+		t.Error("task resume took a reason")
+	}
+}
+
+func TestASessionStopsItsTaskWithAReasonAndNeverResumesIt(t *testing.T) {
 	e, svc := environment(t)
 	repo := command(t, e, "repo", "add", "--title", "Demo", "--slug", "owner/demo", "--remote", "ssh://example.test/demo").Item
 	plan := command(t, e, "plan", "create", "--word", "demo", "--repo", repo.ID, "--title", "Feature", "--body", "Requirements").Item
@@ -47,14 +64,17 @@ func TestTaskStopAndResumeAreOperatorOnly(t *testing.T) {
 	worker := e
 	worker.Client = &control.Client{URL: e.Client.URL, Token: out.Credential}
 	worker.Out, worker.Err = &bytes.Buffer{}, &bytes.Buffer{}
-	for _, verb := range []string{"stop", "resume"} {
-		if code := Main([]string{"task", verb, task.ID}, worker); code != 1 || !strings.Contains(worker.Err.(*bytes.Buffer).String(), "requires the operator") {
+	for verb, want := range map[string]string{"stop": "say why with --why", "resume": "requires the operator"} {
+		if code := Main([]string{"task", verb, task.ID}, worker); code != 1 || !strings.Contains(worker.Err.(*bytes.Buffer).String(), want) {
 			t.Errorf("a worker's task %s exited %d: %s", verb, code, worker.Err)
 		}
 	}
-	stopped := command(t, e, "task", "stop", task.ID)
+	stopped := command(t, worker, "task", "stop", task.ID, "--why", "Paused")
 	if stopped.Item.ID != task.ID || stopped.Item.State != "todo" || !stopped.Item.Held || stopped.Attempt.Reason != control.EndStopped {
 		t.Fatalf("stop printed %+v, attempt %+v", stopped.Item, stopped.Attempt)
+	}
+	if !strings.Contains(stopped.Next, "End your turn") {
+		t.Errorf("the reply does not say what to do next: %q", stopped.Next)
 	}
 	if got := command(t, e, "task", "show", task.ID).Item; !got.Held {
 		t.Fatalf("show lost the hold: %+v", got)

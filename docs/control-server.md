@@ -14,7 +14,7 @@ engine serve
 
 `engine serve` starts on that host, over SSH when remote. Attach with `tmux -L engine-server attach`. Logs go to `~/.local/share/engine/server/serve.log`; the advertised URL uses the host's Tailscale name, port 7331. Close its window and rerun to restart.
 
-A `services` host starts through systemd alone. On failure, it exits 1 with its `journalctl --user -u` command.
+A `services` host starts through systemd alone, exiting 1 with its `journalctl --user -u` command on failure.
 
 `--foreground` runs it in place, behind an SSH tunnel or TLS proxy, with `[server] url` instead of `host`. Without config.toml, the CLI uses `http://devbox:7331`; `ENGINE_SERVER_URL` overrides both. The CLI reads its credential from `~/.config/engine/server-token` or `ENGINE_SERVER_TOKEN_FILE`; workers get the advertised URL.
 
@@ -32,11 +32,11 @@ Card and workflow changes require the current `--version`. Operators edit cards 
 
 `engine lint <plan-id>` checks a plan's tasks before approval, changing nothing, from one snapshot including outside dependencies. For delivery modes, gate contracts and acceptance rule, load `plan-delivery.md`; for integration and what an integrated task satisfies, `plan-integration.md`; for the finalisation turn and delivery, `plan-finalisation.md`.
 
-**Stopping.** Operator-only `engine task stop <task>` atomically holds it, ends its attempt `stopped`, leaves the merge queue and sets `todo`. Placement and claim skip holds. The coordinator then pushes the branch, telling the operator once on failure (`coordinator.md`). `engine task resume <task>` lifts the hold for redispatch once pushed (`session-start.md`).
+**Stopping.** `engine task stop <task>` atomically holds it, ends its attempt `stopped`, leaves its queues, withdraws its open questions and sets `todo`. The coordinator then pushes the branch, telling the operator once on failure (`coordinator.md`). Operator-only `engine task resume <task>` lifts the hold for redispatch once pushed (`session-start.md`). A session, never a planner, may stop only its own task, or its plan with that task (`engine plan stop <plan>`). It must give `--why`; a merge or integration under way refuses. The operator gets one notice.
 
 **Waiting.** Operator or current executor: `engine task wait <task> --after <id> --version <n>` atomically adds a same-repository dependency, releases queues and finalisation, ends the attempt `waiting` and sets `todo`. Dispatch resumes its branch after delivery (`plan-integration.md`). Satisfied waits do nothing. Questions and in-flight launches, merges or integrations return 409. Failed, stopped or cancelled dependencies block and notify once.
 
-**Repairs.** Operator-only `engine repo follow-ups <repo> on|off --version <n>` controls automatic repairs (default off). The operator or current executor can report with `engine follow-up` (engine skill). Each repository fingerprint reuses one unfinished repair. A new repair runs independently under task delivery with repository gates and review. Repairs cannot report recursively. Titles allow 200 bytes on one line. Fingerprints start with an ASCII letter or digit and allow up to 128 ASCII letters, digits or `._:/-` characters.
+**Repairs.** Operator-only `engine repo follow-ups <repo> on|off --version <n>` controls automatic repairs (default off). The operator or current executor can report with `engine follow-up` (engine skill). Each repository fingerprint reuses one unfinished repair. A new repair runs independently under task delivery with repository gates and review. Repairs cannot report recursively. Title and fingerprint limits: `internal/control/follow_up.go`.
 
 **Moving a task.** Operator-only `engine task move <task> [--host <h>] [--harness <h>]` ends a running (or waiting, or stopped and resumed) attempt `moved`, keeping its state and queue place, and resumes it on that host (else off the old one) and harness. Off an unread host, it needs confirmation (`move-unconfirmed`, 409). A keyed move keeps its harness and requires an in-scope destination advertising the key ready. Incompatible moves return 409 before ending attempts.
 
@@ -52,11 +52,7 @@ Card and workflow changes require the current `--version`. Operators edit cards 
 
 **Recovery incidents.** Only the coordinator writes them, and applies recovery's `recovery-*` restart, move, hold, pause and unpause transitions, in process, but for the watcher's operator-only `outage-report` of a server outage; operator-only `engine recovery status [--json]` reads them with its policy. Policy and lifecycle: `recovery-policy.md`.
 
-**Review records.** An execution submits review rounds and dispositions with `engine review` (`review-records.md`; metrics and exports: `review-metrics.md`).
-
-**Task timeline.** The `timeline` op reads a task's ordered events and phases (`task-timeline.md`).
-
-**Run archive.** Operator-only `engine archive list|get` reads archived runs (`run-archive.md`).
+**Other records.** For `engine review` load `review-records.md` (metrics, exports: `review-metrics.md`), for the `timeline` op `task-timeline.md`, for operator-only `engine archive` `run-archive.md`.
 
 **Cancelling a plan.** Operator-only `engine plan cancel <plan> --version <n>` sets it and its unfinished tasks `cancelled`, which nothing leaves, dropping coordination, waits and queue places. It is a 409 while one runs, merges, asks, holds the finalisation turn or blocks another plan's task. PRs, branches and worktrees are yours to close.
 
@@ -72,7 +68,7 @@ Card and workflow changes require the current `--version`. Operators edit cards 
 
 The server uses one writer and concurrent WAL reads. An older schema is first copied to `<db>.pre-v7`, owner-only (an existing copy stops it), then migrated in one transaction; newer is refused. A table or index added to version 7 is created on open, which older servers of that version ignore.
 
-The operator credential is an owner-only regular file. Each dispatch creates an execution credential scoped to its plan or task; workers cannot approve, start coordination or read the operator inbox. Ending an attempt revokes its credential, except exact replay of the wait or blocking report that ended it. Credentials are hashed for lookup; a dispatch receipt keeps its token privately for recovery. A credential reaches its host over SSH stdin, into an owner-only run file the window command exports; hooks recover their connection from the worktree's server-session record. Credential files are never collected.
+The operator credential is an owner-only regular file. Each dispatch creates an execution credential scoped to its plan or task; workers cannot approve, start coordination or read the operator inbox. Ending an attempt revokes its credential, except exact replay of the wait, stop or blocking report that ended it. Credentials are hashed for lookup; a dispatch receipt keeps its token privately for recovery. A credential reaches its host over SSH stdin, into an owner-only run file the window command exports; hooks recover their connection from the worktree's server-session record. Credential files are never collected.
 
 ## Host status
 

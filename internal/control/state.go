@@ -21,6 +21,7 @@ func (s Service) transition(tx *Tx, a Actor, r Request) (Response, error) {
 	if item.Kind != "plan" && r.Op != "state" {
 		return Response{}, problem(400, "only a plan is approved, run or stopped")
 	}
+	why := ""
 	switch r.Op {
 	case "approve":
 		if err := operator(a); err != nil {
@@ -32,7 +33,8 @@ func (s Service) transition(tx *Tx, a Actor, r Request) (Response, error) {
 		item.State = "approved"
 		item.ApprovedVersion = item.Version
 	case "run", "stop":
-		if err := s.coordinate(tx, a, &item, r.Op, r.Item.After); err != nil {
+		var err error
+		if why, err = s.operatorIntent(tx, a, &item, r); err != nil {
 			return Response{}, err
 		}
 	case "state":
@@ -57,17 +59,28 @@ func (s Service) transition(tx *Tx, a Actor, r Request) (Response, error) {
 	if len(item.After) > 0 {
 		state += " (waiting on " + strings.Join(item.After, ", ") + ")"
 	}
-	tx.AppendUpdate(a, r, r.Op, fmt.Sprintf("%s (version %d)", state, item.Version), s.now())
+	tx.AppendUpdate(a, r, r.Op, because(fmt.Sprintf("%s (version %d)", state, item.Version), why), s.now())
 	return Response{Item: &item}, nil
+}
+
+// operatorIntent is the operator's run or stop of a plan (coordinate), and
+// the reason a stop gives, when it gives one.
+func (s Service) operatorIntent(tx *Tx, a Actor, item *Item, r Request) (why string, err error) {
+	if err = operator(a); err != nil {
+		return "", err
+	}
+	if r.Op == "stop" {
+		if why, err = stopWhy(r); err != nil {
+			return "", err
+		}
+	}
+	return why, s.coordinate(tx, item, r.Op, r.Item.After)
 }
 
 // coordinate records a plan's run or stop intent; a stop records when
 // coordination stopped. A run with after makes the plan wait on those
 // plans and tasks instead (setAfter); any other run or stop ends a wait.
-func (s Service) coordinate(tx *Tx, a Actor, item *Item, op string, after []string) error {
-	if err := operator(a); err != nil {
-		return err
-	}
+func (s Service) coordinate(tx *Tx, item *Item, op string, after []string) error {
 	if item.State == StateCancelled {
 		return problem(409, "%s is cancelled", item.ID)
 	}

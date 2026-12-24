@@ -111,6 +111,7 @@ func (c *Coordinator) reconcilePass(ctx context.Context) error {
 	if err = c.endRefusedDispatches(); err != nil {
 		return err
 	}
+	c.releaseStopped()
 	// GitHub times are fetched whether or not anything is coordinated:
 	// the last task of a plan merges as its coordination ends.
 	c.githubTimes()
@@ -166,6 +167,45 @@ func (c *Coordinator) reconcilePass(ctx context.Context) error {
 	}
 	c.recover(cfg)
 	return nil
+}
+
+// releaseStopped releases the window of each stopped task whose plan's
+// coordination is stopped too, as a coordinated plan's pass does its own
+// (reconcile.Releases): no other step visits such a plan, and the window
+// would keep its host's slot. It reads the hosts only when there is one, and
+// a failed release is tried again on the next pass.
+func (c *Coordinator) releaseStopped() {
+	var stopped []control.Item
+	if err := read(c.Service.Store, func(tx *control.Tx) error { stopped = tx.UnreleasedStops(); return nil }); err != nil {
+		c.log("stopped tasks: %v", err)
+		return
+	}
+	if len(stopped) == 0 {
+		return
+	}
+	cfg, local, err := c.configuration()
+	if err != nil {
+		c.log("stopped tasks: %v", err)
+		return
+	}
+	fleet := c.readFleet(cfg, local)
+	if err = read(c.Service.Store, func(tx *control.Tx) error {
+		v := reconcile.View{Fleet: fleet}
+		for _, item := range stopped {
+			v.Tasks = append(v.Tasks, withSession(tx, item, fleet))
+		}
+		if err := tx.Err(); err != nil {
+			return err
+		}
+		for _, act := range reconcile.Releases(v) {
+			if err := c.apply(tx, act, cfg); err != nil {
+				c.log("%s %s: %v", act.Kind, act.Item, err)
+			}
+		}
+		return nil
+	}); err != nil {
+		c.log("stopped tasks: %v", err)
+	}
 }
 
 // sweepTurns releases the finalisation turns that lapsed, even while no

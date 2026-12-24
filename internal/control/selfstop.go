@@ -1,0 +1,86 @@
+package control
+
+import (
+	"fmt"
+	"strings"
+)
+
+// stopOwn is a session's stop of its own task (task-stop), or of its task's
+// plan with that task (stop), in one transaction: the plan's coordination
+// stops as the operator's stop does, and the task is held as theirs is
+// (halt). A session stops nothing else, resumes nothing and must say why. It
+// is refused while a merge or an integration is under way whose result it
+// must hear; an open question refuses nothing, and is withdrawn. The
+// operator gets one notice of what stopped, what still runs and how to
+// resume it.
+func (s Service) stopOwn(tx *Tx, a Actor, r Request) (Response, error) {
+	task, target := executionOwner(tx, a), r.ID
+	switch {
+	case task.Kind != "task":
+		return Response{}, problem(403, "a planner cannot stop its plan: only the operator or a session running one of its tasks can")
+	case r.Op == "task-stop" && target != task.ID, r.Op == "stop" && target != task.Plan:
+		return Response{}, problem(403, "a session stops only its own task, %s, or that task's plan, %s: anything else requires the operator", task.ID, task.Plan)
+	}
+	if v := tx.item(target).Version; r.Version != 0 && r.Version != v {
+		return Response{}, problem(409, "version is %d", v)
+	}
+	why, err := stopWhy(r)
+	if err != nil {
+		return Response{}, err
+	}
+	if why == "" {
+		return Response{}, problem(400, "say why with --why: the operator is told")
+	}
+	at := tx.attempt(a.Attempt)
+	if Closed(task.State) || task.State == "failed" {
+		return Response{}, problem(409, "task %s is %s: it has no work to stop", task.ID, task.State)
+	}
+	if at.State != "running" {
+		return Response{}, inFlight(task, at, "stop")
+	}
+	if err := underWay(tx, task); err != nil {
+		return Response{}, err
+	}
+	plan := tx.item(task.Plan)
+	var updates []Update
+	if r.Op == "stop" {
+		if err := s.coordinate(tx, &plan, r.Op, r.Item.After); err != nil {
+			return Response{}, err
+		}
+		plan.Version++
+		tx.PutItem(plan)
+		updates = append(updates, tx.AppendUpdate(a, Request{ID: plan.ID}, r.Op,
+			because(fmt.Sprintf("%s (version %d): %s's session stopped the plan and its own task", plan.State, plan.Version, task.ID), why), s.now()))
+	}
+	out := s.halt(tx, a, task, at, cause{"its own session stopped the task", why})
+	resume := "engine task resume " + task.ID
+	if !plan.Coordinating {
+		resume = "engine run " + plan.ID + " && " + resume
+	}
+	running := stillRunning(tx, plan.ID)
+	lead := fmt.Sprintf("The session of %s stopped its own task.", task.ID)
+	if r.Op == "stop" {
+		lead = fmt.Sprintf("The session of %s stopped plan %s and its own task.", task.ID, plan.ID)
+		out.Items, out.Item = []Item{*out.Item}, &plan
+	}
+	notice := tx.AppendMessage(coordinatorActor, Request{ID: target, Recipient: "operator"}, "say",
+		NoticeOf(NoticeSession, lead, Paragraphs("Why: "+why, running, "Its work is kept: engine pushes the branch, closes the session and keeps the worktree."), resume), s.now())
+	out.Updates = append(append(updates, out.Updates...), notice)
+	out.Next = Paragraphs(fmt.Sprintf("%s is held and this session's credential has ended. End your turn: the coordinator pushes the branch and closes the window, keeping the worktree. The operator resumes it with `%s`.", task.ID, resume), running)
+	return out, nil
+}
+
+// stillRunning names each task of plan with a session under way, with the
+// command that stops it.
+func stillRunning(tx *Tx, plan string) string {
+	var lines []string
+	for _, t := range tx.ItemsOfPlan(plan) {
+		if (t.State == "running" || t.State == "in-review" || t.State == "needs-human") && active(tx, t) {
+			lines = append(lines, fmt.Sprintf("%s: engine task stop %s", t.ID, t.ID))
+		}
+	}
+	if len(lines) == 0 {
+		return "No other task of the plan is running."
+	}
+	return "Still running, and left to finish:\n" + strings.Join(lines, "\n")
+}

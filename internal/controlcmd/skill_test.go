@@ -50,6 +50,21 @@ func TestTheSkillOffersTheTestedHeadOnlyInStrictMode(t *testing.T) {
 	}
 }
 
+// The skill gives a session both stops as the command takes them.
+func TestTheSkillNamesTheStopsTheCommandTakes(t *testing.T) {
+	t.Parallel()
+	text := skill(t, "stopping.md")
+	for command, op := range map[string]string{"engine task stop <task> --why <text>": "task-stop", "engine plan stop <plan> --why <text>": "stop"} {
+		if !strings.Contains(text, "`"+command+"`") {
+			t.Errorf("the skill does not name %s", command)
+		}
+		r, err := Parse(strings.Fields(command)[1:], Env{Getenv: func(string) string { return "" }})
+		if err != nil || r.Op != op || r.Body != "<text>" {
+			t.Errorf("%s: %+v, %v", command, r, err)
+		}
+	}
+}
+
 // The scopes and flags the skill names are ones the command and the server
 // take, and full is what it asks for where the server takes nothing less.
 func TestTheSkillNamesTheEvidenceTheServerTakes(t *testing.T) {

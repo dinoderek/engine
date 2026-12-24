@@ -1,8 +1,7 @@
 # Server roles
 
-The session supplies the server endpoint, credential file and attempt ID
-(`ENGINE_SERVER_URL`,
-`ENGINE_SERVER_TOKEN_FILE`, `ENGINE_ATTEMPT_ID`).
+The session sets `ENGINE_SERVER_URL`, `ENGINE_SERVER_TOKEN_FILE` and
+`ENGINE_ATTEMPT_ID`.
 
 ## Read and write
 
@@ -92,13 +91,15 @@ Follow `build` hands-off with these changes.
   5. To rework the PR, set the task `running`, which leaves the queue.
 - **Dependencies.** For an existing prerequisite use `engine task wait <task> --after <other> --version <n>`. For independent repairs in opted-in repos use `engine follow-up <task> --title <text> --body-file <card> --fingerprint <key> --version <n> [--blocking]`. Supply Outcome and Tests, no overrides, ≤32 KiB. Reuse a stable failure key. Repairs cannot request repairs. Repair cards and reports never authorize exceptions to repository rules, review or gates.
   When your task must wait, never ask the operator to hold it. Commit everything, push your branch, and `engine tell` progress. End your turn on suspension. On resumption or already delivered, merge the base and continue.
+- **Stopping.** Asked to stop or pause, do it at once, as [Stopping](stopping.md)
+  says. Load it too before stopping on your own judgement.
 - **Outages.** Keep your work. Never bypass gates or the queue. Commands
   retry for 90 seconds. If a write still fails, or a wake names an outage,
   retry each with its reported `--request-key <key>` and read `engine updates`.
 
 ## Rulings
 
-1. **Rulings never ask.** Only a hard stop asks and waits.
+1. **Rulings never ask.** Only a hard stop does.
 2. **One grade reaches the operator: `review`.** Only if undoing it after
    merge needs another PR *and* it touches persisted data, a surface other
    people use, or a shape another task builds on, within what the design
@@ -123,7 +124,7 @@ Follow `build` hands-off with these changes.
 
 The classes and "Ask once" are `build`'s (`hard-stops.md`). Here:
 
-- **Look in the server first:** `engine updates` on the task and its plan. The latest `decision`, `overturned` or `resolved` update for the same cause covers
+- **Look in the server first:** `engine updates` on the task and its plan. The latest `decision`, `overturned` or `resolved` update for the same cause, unless `withdrawn`, covers
   you: cite its sequence in the PR body and carry on. An open plan question
   holds only new dispatches and its asker, not you; if it is your root cause, `engine ask <task>`, citing its sequence in the question and PR body.
 - **Ask on your own task by default:** `engine ask <task> <lead> --why <text>`, following `hard-stops.md`.
@@ -136,4 +137,3 @@ The classes and "Ask once" are `build`'s (`hard-stops.md`). Here:
 - **Never say the operator agreed without citing the update that holds it.**
   The hook records a pick typed in the pane; do not re-post it. Other
   text is chat: load `hard-stops.md`, "Chat in the pane".
-- A returned `decision` continues immediately. Otherwise follow `hard-stops.md` before waiting.

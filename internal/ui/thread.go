@@ -22,7 +22,7 @@ type ItemDetail struct {
 	Title           string `json:"title"`
 	State           string `json:"state"`
 	DescriptionHTML string `json:"description_html"`
-	// Held is a todo task the operator stopped.
+	// Held is a todo task the operator or its own session stopped.
 	Held bool `json:"held,omitempty"`
 	Controls
 }

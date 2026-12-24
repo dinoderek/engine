@@ -11,7 +11,7 @@ import (
 var taskOps = map[string]string{"complete-external": "complete-external", "merge-ready": "merge-request", "merge-extend": "merge-extend", "merge-approve": "merge-approve", "cleaned": "cleaned",
 	"integrate": "integrate-request", "final-turn": "final-turn", "final-extend": "final-extend", "final-release": "final-release"}
 
-// lifecycleOps are the request ops of the operator's approve, cancel, stop, resume,
+// lifecycleOps are the request ops of approve, cancel, stop, resume,
 // move, delivery and gates, by what they act on.
 var lifecycleOps = map[string]string{"task cancel": "task-cancel", "repo short": "repo-short", "plan preview": "conversion-preview", "plan approve": "approve", "plan cancel": "cancel", "plan stop": "stop", "task stop": "task-stop", "task wait": "task-wait", "task resume": "task-resume", "task move": "task-move",
 	"repo delivery": "delivery", "plan delivery": "delivery", "repo gates": "gates"}

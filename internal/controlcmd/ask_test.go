@@ -112,7 +112,7 @@ func TestCLITellToTheOperatorOverTheLimitIsRefused(t *testing.T) {
 func TestBadWhyFlagsExitWithUsage(t *testing.T) {
 	for args, want := range map[string][]string{
 		"give the why once: --why or --why-file":             {"ask", "t7", "Which?", "--why", "a", "--why-file", "b"},
-		"--why and --why-file are only for ask":              {"tell", "t7", "Note", "--why", "a"},
+		"--why and --why-file are only for ask and stop":     {"tell", "t7", "Note", "--why", "a"},
 		"standard input gives the lead or the why, not both": {"ask", "t7", "-", "--why-file", "-"},
 	} {
 		var out, errs bytes.Buffer

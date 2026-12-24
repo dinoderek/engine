@@ -458,5 +458,6 @@ func (s Service) stopWaiting(tx *Tx, as Actor, id string) error {
 	item.Version++
 	tx.PutItem(item)
 	tx.AppendUpdate(as, Request{ID: id}, "held", "the operator stopped the task before it started; it is held until resumed", s.now())
+	s.withdrawQuestions(tx, item, "the operator stopped the task")
 	return nil
 }

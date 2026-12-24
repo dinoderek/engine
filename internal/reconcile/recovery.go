@@ -122,7 +122,7 @@ func (v View) recheckItem(d Decision) string {
 		if it.Current.Reason == control.EndWaiting {
 			return d.Item + " waits on another task"
 		}
-		return fmt.Sprintf("the operator stopped %s", d.Item)
+		return d.Item + " was stopped"
 	case it.AtHardStop():
 		return fmt.Sprintf("%s waits on the operator", d.Item)
 	}
