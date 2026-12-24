@@ -434,6 +434,15 @@ func TestASessionsOwnStopIsStuckUnlessTheOperatorSpoke(t *testing.T) {
 		want  string
 	}{
 		"nobody spoke": {func(*Tx, Item, Attempt, time.Time) {}, HeldBySession},
+		"the operator only ran, approved, edited and resumed": {func(tx *Tx, task Item, _ Attempt, now time.Time) {
+			for _, kind := range []string{"run", "approve", "priority", "edited", "resumed"} {
+				tx.AppendUpdate(op, Request{ID: task.ID}, kind, "", now)
+				tx.AppendUpdate(op, Request{ID: task.Plan}, kind, "", now)
+			}
+		}, HeldBySession},
+		"the operator answered it": {func(tx *Tx, task Item, _ Attempt, now time.Time) {
+			tx.AppendUpdate(op, Request{ID: task.ID}, "resolved", "Stop it.", now)
+		}, ""},
 		"the operator typed": {func(tx *Tx, _ Item, at Attempt, now time.Time) {
 			at.OperatorSpoke = now.Add(-time.Minute)
 			tx.PutAttempt(at)

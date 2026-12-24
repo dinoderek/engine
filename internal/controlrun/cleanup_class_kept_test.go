@@ -28,6 +28,17 @@ func (h *keptHost) Diagnose(r hostops.DiagnoseRequest) (hostops.Diagnosis, error
 
 func (h *keptHost) CheckWork(string, string) (hostops.Work, error) { return hostops.Work{}, nil }
 
+// notStuck fails if item is stuck. Recovery diagnoses one incident at a time
+// here, so it may give up on the others for want of a turn.
+func notStuck(t *testing.T, c *Coordinator, when, item string) {
+	t.Helper()
+	for _, s := range stuckNow(t, c) {
+		if s.Item == item {
+			t.Errorf("%s: %+v", when, s)
+		}
+	}
+}
+
 // After a plan's delivery, an integrated task's kept release that keeps
 // failing is told once, retried by legacy until it has failed for
 // ReleaseFailWait, then taken over by recovery: no more notices, and its
@@ -49,7 +60,10 @@ func TestAKeptReleaseThatKeepsFailingIsRetriedByRecovery(t *testing.T) {
 			d.c.state().wg.Wait()
 		}
 	}
-	step(int(reconcile.ReleaseFailWait/time.Minute) + 2)
+	step(1)
+	wantStuck(t, d.c, "at the first failure")
+	step(int(reconcile.ReleaseFailWait/time.Minute) + 1)
+	notStuck(t, d.c, "while recovery handles it", d.one.ID)
 	var kept []control.Incident
 	_ = read(d.c.Service.Store, func(tx *control.Tx) error { kept = tx.OpenIncidents(); return nil })
 	if len(kept) == 0 || kept[0].Cause != reconcile.CauseKeptRelease {
@@ -76,6 +90,38 @@ func TestAKeptReleaseThatKeepsFailingIsRetriedByRecovery(t *testing.T) {
 	}
 }
 
+// A kept release recovery gave up on is one entry on its task, recovery's,
+// which legacy's failing retry joins, until it succeeds.
+func TestAKeptReleaseRecoveryGaveUpOnIsOneEntry(t *testing.T) {
+	t.Parallel()
+	d, _ := requestedFinal(t)
+	now := d.c.Service.Now()
+	d.c.Service.Now = func() time.Time { return now }
+	h := &keptHost{gitHost: d.g, diag: &diagHost{host: d.h, answer: decide(recovery.Escalate, 5)}}
+	d.c.Client = func(hosts.Host) remote.Client { return h }
+	d.c.Recovery = []RecoveryClass{CleanupRecovery()}
+	d.c.Config.Recovery = recovery.Effective(recovery.Settings{Mode: recovery.Auto})
+	d.h.releaseErr = errors.New("tmux: server exited")
+	for range int(reconcile.ReleaseFailWait/time.Minute) + 8 {
+		now = now.Add(time.Minute)
+		pass(t, d.c)
+		d.c.state().wg.Wait()
+	}
+	wantStuck(t, d.c, "once recovery gave up", d.one.ID+"/recovery", d.two.ID+"/recovery", d.three.ID+"/recovery")
+	for _, s := range stuckNow(t, d.c) {
+		if !strings.Contains(s.Text, "gave up") || !strings.Contains(s.Text, "tried again each pass") {
+			t.Errorf("%s says %q", s.ID, s.Text)
+		}
+	}
+	d.h.releaseErr = nil
+	for range 3 {
+		now = now.Add(time.Minute)
+		pass(t, d.c)
+		d.c.state().wg.Wait()
+	}
+	wantStuck(t, d.c, "once released")
+}
+
 // A kept run recovery preserves is recorded released without releasing
 // it, and its incident escalates: its worktree and branch stay for the
 // operator, and no later pass releases it.
@@ -93,6 +139,7 @@ func TestAPreservedKeptRunIsNeverReleased(t *testing.T) {
 		now = now.Add(time.Minute)
 		pass(t, d.c)
 		d.c.state().wg.Wait()
+		notStuck(t, d.c, "preserved, which holds nothing up", d.one.ID)
 	}
 	if !d.item(d.plan.ID).Delivered.TaskReleased(d.one.ID) {
 		t.Fatalf("one not recorded released: %+v", d.item(d.plan.ID).Delivered)
@@ -136,12 +183,14 @@ func TestALegacyKeptReleaseIsRetriedAsToday(t *testing.T) {
 		now = now.Add(time.Minute)
 		pass(t, d.c)
 	}
+	wantStuck(t, d.c, "failing in legacy", d.one.ID+"/blocked", d.two.ID+"/blocked", d.three.ID+"/blocked")
 	if n := operatorNotices(t, d.c, d.one.ID); len(n) != 1 || !strings.Contains(n[0].Body, "tried again each pass") || diag.calls() != 0 {
 		t.Fatalf("notices %+v, %d diagnoses", n, diag.calls())
 	}
 	d.h.releaseErr = nil
 	before := tries()
 	pass(t, d.c)
+	wantStuck(t, d.c, "released in legacy")
 	if tries() == before || !d.item(d.plan.ID).Delivered.TaskReleased(d.one.ID) {
 		t.Fatalf("legacy did not retry: released %v", d.h.released)
 	}

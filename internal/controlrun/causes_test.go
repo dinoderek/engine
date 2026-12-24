@@ -20,13 +20,14 @@ func stuckNow(t *testing.T, c *Coordinator) []control.Stuck {
 func wantStuck(t *testing.T, c *Coordinator, when string, want ...string) {
 	t.Helper()
 	got := []string{}
-	for _, s := range stuckNow(t, c) {
+	entries := stuckNow(t, c)
+	for _, s := range entries {
 		got = append(got, s.ID)
 	}
 	slices.Sort(got)
 	slices.Sort(want)
 	if !slices.Equal(got, want) {
-		t.Errorf("%s: stuck %q, want %q", when, got, want)
+		t.Errorf("%s: stuck %q, want %q: %+v", when, got, want, entries)
 	}
 }
 

@@ -25,10 +25,11 @@ entry holds the reason, since when, why, and the command to run.
 | `branch` | its integration branch is missing or was moved |
 
 Not stuck: a session at a usage limit that will reset, one whose merge is
-queued, work the operator stopped, and a cause recovery still handles. A wait
-or a quiet spell is left out while another reason explains it, and `recovery`
-takes in the block, refusal or failure it gave up on. Host trouble
-is never stuck: it is in the host's log and `engine host status`.
+queued, work the operator stopped, a done task's worktree that recovery kept,
+and a cause recovery still handles. A wait or a quiet spell is left out while
+another reason explains it, and `recovery` takes in the block, refusal or
+failure it gave up on. Host trouble is never stuck: it is in the host's log
+and `engine host status`.
 
 **Where a cause comes from.** The read finds what the records show. The
 coordinator finds the rest, such as a waiting session, and each pass

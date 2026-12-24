@@ -94,8 +94,11 @@ func (c *Coordinator) releaseKept(plan control.Item, r keptRun, cfg *hosts.Confi
 		p := control.NoticeOf(control.NoticeStuck,
 			fmt.Sprintf("Releasing %s's kept worktree and branch on host %s after %s's delivery failed; it is tried again each pass.", r.task, failed.host, plan.ID), failed.err.Error(), "")
 		key := "delivery-release/" + distinct(failed.err.Error())
-		// The task is done: its plan, which stays coordinated for it, is stuck.
-		c.keepCause(plan.ID, control.Cause{Item: plan.ID, Reason: control.StuckBlocked, Key: key, Next: "engine updates " + r.task}, p)
+		// The next pass's retry mostly clears it: it is stuck once it has
+		// failed for as long as recovery waits, unless recovery takes it.
+		if f := c.releaseFailure(keptKey(r.attempt)); f.Failing() && !c.recoversKept(r) {
+			c.keepCause(plan.ID, control.Cause{Item: r.task, Reason: control.StuckBlocked, Key: "delivery-release", Since: f.Since, Landed: true}, p)
+		}
 		return c.notice(r.task, key, p)
 	}
 	return err

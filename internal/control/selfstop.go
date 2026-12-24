@@ -2,6 +2,7 @@ package control
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 )
@@ -80,6 +81,10 @@ func (s Service) stopOwn(tx *Tx, a Actor, r Request) (Response, error) {
 // to be taken as theirs.
 const askedWithin = 30 * time.Minute
 
+// spoken are the kinds of update that carry the operator's words, which can
+// ask a session to stop: a run, an edit or a new priority does not.
+var spoken = []string{"say", "ask", "reply", "resolved"}
+
 // operatorSpokeOf reports whether the operator lately typed in task's session,
 // or wrote on the task or its plan: a session stops at their word, or on its
 // own judgement, and does not say which.
@@ -93,7 +98,7 @@ func operatorSpokeOf(tx *Tx, task Item, at Attempt, now time.Time) bool {
 			if u.At.Before(from) {
 				break
 			}
-			if u.Author == "operator" || u.Kind == KindPaneMessage || u.Kind == KindPaneAnswer {
+			if u.Author == "operator" && slices.Contains(spoken, u.Kind) || u.Kind == KindPaneMessage || u.Kind == KindPaneAnswer {
 				return true
 			}
 		}

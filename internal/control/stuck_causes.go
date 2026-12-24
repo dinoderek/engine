@@ -35,7 +35,8 @@ func (r *stuckRead) questions(open []Update) {
 // incidents are the items automatic recovery gave up on, and those it only
 // recommends an action for, unless its session is at a usage limit that
 // resets. An incident it still works on marks its item handled. A host's
-// incident is the host's, not an item's.
+// incident is the host's, not an item's, and one that only kept a done task's
+// worktree holds nothing up: its notice says what was left.
 func (r *stuckRead) incidents() {
 	for _, inc := range r.tx.OpenIncidents() {
 		id := inc.Target
@@ -43,7 +44,7 @@ func (r *stuckRead) incidents() {
 			continue
 		}
 		r.handled[id] = r.handled[id] || inc.Escalated.IsZero()
-		if r.resets(id) {
+		if r.resets(id) || inc.preserved() {
 			continue
 		}
 		if !inc.Escalated.IsZero() {
@@ -55,6 +56,13 @@ func (r *stuckRead) incidents() {
 			r.add(id, StuckRecovery, r.proposedSince(inc), sentence(fmt.Sprintf("Recovery recommends %s on %s and does nothing itself (%s, %s): %s", a.Action, a.Target, inc.ID, inc.Cause, Summary(a.Reason))), "engine recovery status")
 		}
 	}
+}
+
+// preserved reports whether inc's last action kept a worktree and branch for
+// the operator (recovery.Preserve), which its next check closes it for.
+func (inc Incident) preserved() bool {
+	i := len(inc.Actions) - 1
+	return i >= 0 && inc.Actions[i].Action == "preserve" && (inc.Actions[i].Status == ActionIntent || inc.Actions[i].Status == ActionApplied || inc.Actions[i].Status == ActionVerified)
 }
 
 // proposedSince is when inc's first proposal was made: a later round's does
