@@ -44,7 +44,7 @@ func TestReportProgressCLI(t *testing.T) {
 		t.Fatal(err)
 	}
 	code, out, errOut := run("progress", "--since", "2d")
-	if code != 0 || errOut != "" || !strings.HasPrefix(out, "48 h · ") || !strings.Contains(out, "1 task finished: 1 on main\n") || !strings.Contains(out, "t103") {
+	if code != 0 || errOut != "" || !strings.HasPrefix(out, "2 days · ") || !strings.Contains(out, "1 task finished: 1 on main\n") || !strings.Contains(out, "t103") {
 		t.Errorf("text: exit %d, stdout %q, stderr %q", code, out, errOut)
 	}
 	from, to := now.Add(-48*time.Hour).Truncate(time.Second), now.Add(-12*time.Hour).Truncate(time.Second)

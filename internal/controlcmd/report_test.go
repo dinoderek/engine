@@ -106,7 +106,7 @@ func TestTheProgressTextMatchesItsGoldenFile(t *testing.T) {
 
 func TestALongDeliveryFoldsItsFinishedPlans(t *testing.T) {
 	t.Parallel()
-	r := control.ProgressReport{From: time.Unix(0, 0), To: time.Unix(7*86400, 0)}
+	r := control.ProgressReport{From: time.Unix(0, 0), To: time.Unix(7*86400, 5e6)}
 	work := control.ProgressWork{Name: "demo-p1", Title: "Done", Completed: r.From, OnMain: true}
 	for i := range longDelivery {
 		work.Tasks = append(work.Tasks, control.ProgressTask{Name: fmt.Sprintf("demo-t%d", i), Title: "One"})

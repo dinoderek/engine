@@ -404,8 +404,10 @@ func number(n int, what string) string {
 	return fmt.Sprintf("%d %s", n, what)
 }
 
-// period is d in whole days, when it is, or as lasted has it.
+// period is d in whole days, when it is to the minute, or as lasted has it: an
+// age starts by the client's clock, and ends by the server's.
 func period(d time.Duration) string {
+	d = d.Round(time.Minute)
 	if day := 24 * time.Hour; d%day == 0 && d > day {
 		return number(int(d/day), "day")
 	}
