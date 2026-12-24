@@ -198,7 +198,11 @@ func TestSlotUseIsStoredOnlyWhenItChanges(t *testing.T) {
 	see(4, mac, SlotUse{Host: "box", Unreachable: true, Idle: &SlotIdle{Code: IdleUnreachable, Detail: "no route"}})
 	see(5)
 	see(6)
-	see(7, box) // mac left the fleet
+	see(7, box) // mac left the fleet, which is recorded once
+	see(8)
+	see(9, box)
+	see(10)
+	see(11, mac, box) // and is back
 
 	store := reopenStore(t, s)
 	show := func(host string, from, to int) string {
@@ -217,8 +221,8 @@ func TestSlotUseIsStoredOnlyWhenItChanges(t *testing.T) {
 		from, to int
 		want     string
 	}{
-		{"mac", 0, 9, "0:2/2  unread=false; 5:0/2 nothing-ready unread=true; 7:0/2 other unread=true"},
-		{"box", 0, 9, "0:1/4 nothing-ready unread=false; 2:1/4 usage-limit unread=false; 3:0/4 unreachable unread=false; 5:0/4 nothing-ready unread=true; 7:1/4 usage-limit unread=false"},
+		{"mac", 0, 12, "0:2/2  unread=false; 5:0/2 nothing-ready unread=true; 7:0/2 other unread=true; 11:2/2  unread=false"},
+		{"box", 0, 7, "0:1/4 nothing-ready unread=false; 2:1/4 usage-limit unread=false; 3:0/4 unreachable unread=false; 5:0/4 nothing-ready unread=true; 7:1/4 usage-limit unread=false"},
 		// The record in force when the window opens is part of it.
 		{"mac", 2, 4, "0:2/2  unread=false"},
 		{"box", 4, 5, "3:0/4 unreachable unread=false; 5:0/4 nothing-ready unread=true"},

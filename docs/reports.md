@@ -44,6 +44,7 @@ newest upgrade run names that run's start: count it as the upgrade's.
 range starts with the record in force at its start, which is kept however old
 it is. A host that is unreachable, or `unread` because nothing is
 coordinated, has no known busy slots, and repeats its last known slot counts.
+A host that leaves `hosts.toml` gets one last `unread` record, code `other`.
 A session parked in the merge queue holds no slot.
 
 A record with a free slot says why it is not used, as a code with a detail:

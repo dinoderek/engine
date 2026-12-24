@@ -55,13 +55,16 @@ CREATE INDEX IF NOT EXISTS slot_use_at ON slot_use(at);
 `
 
 // SawSlots records how one coordinator pass found every host's slots, storing
-// those that changed, and sweeps the expired records. A host the pass did not
-// read, every one when nothing is coordinated, is stored as unread.
+// those that changed, and sweeps the expired records. With nothing
+// coordinated no host is read, and each is stored as unread; a host missing
+// from a pass that read others has left hosts.toml, and gets one last such
+// record.
 func (s Service) SawSlots(uses []SlotUse) error {
 	return s.write(func(tx *Tx) error {
 		current := tx.SlotsNow()
+		changed, gone := false, len(uses) > 0 // gone: what no pass read has left
 		unread := &SlotIdle{Code: IdleNothingReady, Detail: "nothing is coordinated"}
-		if len(uses) > 0 {
+		if gone {
 			unread = &SlotIdle{Code: IdleOther, Detail: "the host is not in hosts.toml"}
 		}
 		read := map[string]bool{}
@@ -73,7 +76,6 @@ func (s Service) SawSlots(uses []SlotUse) error {
 				uses = append(slices.Clip(uses), SlotUse{Host: host, Unread: true, Idle: unread})
 			}
 		}
-		changed := false
 		for _, u := range uses {
 			last, known := current[u.Host]
 			if u.Unreachable || u.Unread {
@@ -86,6 +88,9 @@ func (s Service) SawSlots(uses []SlotUse) error {
 			current[u.Host] = u
 			tx.exec("INSERT OR REPLACE INTO slot_use(host,at,data) VALUES(?,?,?)", u.Host, u.At.Format(timeLayout), tx.encode(u))
 		}
+		if gone {
+			maps.DeleteFunc(current, func(host string, _ SlotUse) bool { return !read[host] })
+		}
 		if changed {
 			tx.exec("INSERT OR REPLACE INTO marks(name,data) VALUES('slots',?)", tx.encode(current))
 		}
@@ -94,7 +99,8 @@ func (s Service) SawSlots(uses []SlotUse) error {
 	})
 }
 
-// SlotsNow is each host's newest slot record, by host.
+// SlotsNow is each host's newest slot record, by host, less those that left
+// hosts.toml.
 func (t *Tx) SlotsNow() map[string]SlotUse {
 	if out, ok := fetch[map[string]SlotUse](t, "SELECT data FROM marks WHERE name='slots'"); ok {
 		return out
