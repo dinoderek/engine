@@ -1,6 +1,9 @@
 package reconcile
 
-import "fmt"
+import (
+	"fmt"
+	"slices"
+)
 
 func (f Fleet) hostVerdict(w Want, h HostLoad, harness string, probed map[pair]bool) verdict {
 	if (w.Host != "" && h.Name != w.Host) || h.Name == w.Avoid {
@@ -25,7 +28,7 @@ func (h HostLoad) KeyProblem(name, harness string, check func(string, string, st
 		return h.Name + ": " + err.Error()
 	}
 	if h.Unreachable != "" {
-		return fmt.Sprintf("%s is unreadable and cannot advertise readiness for api key %q", h.Name, name)
+		return h.unreadKey(name)
 	}
 	for _, k := range h.Status.APIKeys {
 		if k.Name == name && k.Harness == harness {
@@ -36,6 +39,21 @@ func (h HostLoad) KeyProblem(name, harness string, check func(string, string, st
 		}
 	}
 	return fmt.Sprintf("%s does not advertise readiness for api key %q on %s", h.Name, name, harness)
+}
+
+// unreadKey is the KeyProblem of a host the key may run on that could not
+// be read.
+func (h HostLoad) unreadKey(name string) string {
+	return fmt.Sprintf("%s is unreadable and cannot advertise readiness for api key %q", h.Name, name)
+}
+
+// keyUnread reports whether keyed item w may only wait for a host to be
+// read: one it could go to, which its key may run on, was not.
+func (f Fleet) keyUnread(w Want) bool {
+	return w.APIKeyName != "" && slices.ContainsFunc(f.Hosts, func(h HostLoad) bool {
+		return (w.Host == "" || h.Name == w.Host) && h.Name != w.Avoid && slices.Contains(h.Harnesses, w.Harness) &&
+			h.KeyProblem(w.APIKeyName, w.Harness, f.CheckKeyHost) == h.unreadKey(w.APIKeyName)
+	})
 }
 
 func (f Fleet) placementLimit(w Want, h HostLoad, harness string, probed map[pair]bool) string {

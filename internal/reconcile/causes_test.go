@@ -1,6 +1,7 @@
 package reconcile
 
 import (
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -143,6 +144,81 @@ func TestACausesTextDoesNotAge(t *testing.T) {
 		two := Causes(view(plan("planned"), with(task(2, "running"), tc(3*time.Hour))), nil, nil)
 		if len(one) != 1 || len(two) != 1 || one[0].Text != two[0].Text || !strings.Contains(one[0].Text, "demo-2") {
 			t.Errorf("%s: %+v then %+v", name, one, two)
+		}
+	}
+}
+
+// A wait that only an unread host makes is marked, so it counts at its limit
+// and not after one failed read.
+func TestCausesMarkAnUnreadHostsWait(t *testing.T) {
+	t.Parallel()
+	keyed := task(2, "todo")
+	keyed.APIKeyName, keyed.Harness = "k", "claude"
+	unread := func(v View) View {
+		v.Fleet.Hosts = slices.Clone(v.Fleet.Hosts)
+		for i := range v.Fleet.Hosts {
+			v.Fleet.Hosts[i].Unreachable = "timeout"
+		}
+		return v
+	}
+	scoped := func(v View, err error) View {
+		v.Fleet.CheckKeyHost = func(string, string, string) error { return err }
+		return v
+	}
+	gone := recoveredBy(2, "")
+	gone.Current.Host = "elsewhere"
+	for name, c := range map[string]struct {
+		v    View
+		want bool
+	}{
+		"a keyed task's hosts unread":            {scoped(unread(view(plan("planned"), keyed)), nil), true},
+		"a keyed task no host's key declares":    {scoped(unread(view(plan("planned"), keyed)), errors.New("outside the key scope")), false},
+		"a keyed task's hosts read, key unready": {scoped(view(plan("planned"), keyed), nil), false},
+		"a moved task's old host unread":         {unread(view(plan("planned"), moved(2, "todo", "mac", ""))), true},
+		"a moved task's old host removed":        {view(plan("planned"), gone), false},
+	} {
+		got := Causes(c.v, nil, nil)
+		if len(got) != 1 || got[0].Item != "t2" || got[0].Reason != control.StuckBlocked || got[0].Unread != c.want {
+			t.Errorf("%s: causes %+v, want one, unread %v", name, got, c.want)
+		}
+	}
+}
+
+// A merged task's session that is still at its limit after a continue, or
+// hangs in its cleanup turn, keeps a slot until the operator acts; one that
+// still works, or reported its cleanup, does not. Recovery's handling of the
+// cleanup replaces both.
+func TestCausesOfAMergedTasksSession(t *testing.T) {
+	t.Parallel()
+	merged := func(s Session) Item { return mergedAt(with(task(2, "done"), s), 5*time.Hour) }
+	atLimit := waitingFor(0)
+	atLimit.Limited, atLimit.ResetsAt, atLimit.ResumeAt = true, t0.Add(-time.Hour).Unix(), t0.Add(-resumeWait)
+	hung := []string{"t2 quiet quiet/a2/" + itoa(t0.Add(-QuietWait).Unix())}
+	for name, c := range map[string]struct {
+		task Item
+		want []string
+	}{
+		"still limited":       {merged(atLimit), []string{"t2 blocked limit/stuck/a2/" + itoa(t0.Add(-time.Hour).Unix())}},
+		"hung in its turn":    {merged(quietWorking(QuietWait)), hung},
+		"working in its turn": {merged(quietWorking(QuietWait - time.Second)), nil},
+		"cleaned, then hung":  {cleaned(merged(quietWorking(QuietWait)), ""), nil},
+	} {
+		for _, state := range []string{"planned", "done"} {
+			got := Causes(view(plan(state), c.task), nil, nil)
+			got = slices.DeleteFunc(got, func(c control.Cause) bool { return c.Item != "t2" })
+			if !slices.Equal(causeIDs(got), append([]string{}, c.want...)) || len(got) > 0 && !got[0].Landed {
+				t.Errorf("%s, plan %s: causes %+v, want %q", name, state, got, c.want)
+			}
+		}
+	}
+	v := view(plan("done"), merged(quietWorking(QuietWait)))
+	handled := v.Sightings([]Trigger{CleanupTrigger{}})
+	if got := Causes(v, handled, nil); len(handled) != 1 || len(got) != 0 {
+		t.Errorf("recovery handles %+v, yet causes %+v", handled, got)
+	}
+	for _, a := range Decide(v) {
+		if a.Stuck != "" && (!strings.Contains(a.Parts.Detail, "end its turn") || strings.Contains(a.Parts.Detail, "task stop")) {
+			t.Errorf("a done task's ways out: %q", a.Parts.Detail)
 		}
 	}
 }

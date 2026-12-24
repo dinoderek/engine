@@ -22,6 +22,7 @@ func place(v View) []Action {
 		case p.Notify:
 			a := stuck(t, fmt.Sprintf("placement/%d", t.Version),
 				t.ID+" cannot start on any host, even with every slot free.", p.Wait, "engine host status")
+			a.Unread = v.Fleet.keyUnread(want(t))
 			a.Why = "No host can start it, even with every slot free: " + control.Summary(p.Wait)
 			acts = append(acts, a)
 		}

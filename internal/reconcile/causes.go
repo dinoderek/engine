@@ -20,10 +20,13 @@ func Causes(v View, handled []Sighting, had []control.Cause) []control.Cause {
 		if a.Stuck == "" {
 			continue
 		}
-		c := control.Cause{Item: a.Item, Reason: a.Stuck, Key: a.Key, Attempt: a.Attempt, Since: a.Stalled,
+		c := control.Cause{Item: a.Item, Reason: a.Stuck, Key: a.Key, Attempt: a.Attempt, Since: a.Stalled, Unread: a.Unread,
 			Text: cmp.Or(a.Why, a.Parts.Lead), Next: a.Parts.Next}
 		if c.Next == "" {
 			c.Next = "engine attach " + a.Item
+		}
+		if t, ok := v.recoveryItem(a.Item); ok && t.Kind == "task" {
+			c.Landed = !t.open()
 		}
 		out = append(out, c)
 	}

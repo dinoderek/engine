@@ -16,17 +16,18 @@ entry holds the reason, since when, why, and the command to run.
 | Reason | The item is stuck when |
 | --- | --- |
 | `question` | an open question holds it |
-| `waiting` | its session has waited 10 minutes for input without asking |
+| `waiting` | its session has waited 10 minutes for input without asking, or not claimed its task in 5 |
 | `quiet` | its session, in a turn, has shown no activity for 1 hour |
 | `recovery` | recovery gave up, or only recommends an action |
-| `blocked` | it waits on something that cannot finish without the operator |
+| `blocked` | it waits on something that cannot finish without the operator, or for 30 minutes on a host that cannot be read |
 | `failed` | the task or the planner failed, or the plan fails its lint |
 | `refused` | hosts have refused to start it for 30 minutes |
 | `branch` | its integration branch is missing or was moved |
 
 Not stuck: a session at a usage limit that will reset, one whose merge is
 queued, work the operator stopped, and a cause recovery still handles. A wait
-or a quiet spell is left out while another reason explains it. Host trouble
+or a quiet spell is left out while another reason explains it, and `recovery`
+takes in the block, refusal or failure it gave up on. Host trouble
 is never stuck: it is in the host's log and `engine host status`.
 
 **Where a cause comes from.** The read finds what the records show. The

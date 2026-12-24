@@ -114,6 +114,17 @@ const scenarios = {
     });
   },
 
+  async "what is stuck shows whether its plan runs or not"() {
+    CARDS.push(card(19, "stuck", { reason: "failed", item: "p3", title: "Checkout", plan: "p3", plan_title: "Checkout", plan_state: "approved" }));
+    try {
+      await page("#/inbox", async (t) => {
+        assert.deepEqual(t.shown(), ["card-5", "card-7", "card-9", "card-19"]);
+        await t.pick("inbox-pstate", "done");
+        assert.ok(!t.shown().includes("card-19"), "a chosen plan state still filters it");
+      });
+    } finally { CARDS.pop(); }
+  },
+
   async "the inbox filters by task state, plan, kind and task, and a task's ID shows only its cards"() {
     await page("#/inbox?pstate=all&tstate=failed", async (t) => assert.deepEqual(t.shown(), ["card-6"]));
     await page("#/inbox?pstate=done", async (t) => assert.deepEqual(t.shown(), ["card-6", "card-7"]));

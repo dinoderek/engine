@@ -167,7 +167,7 @@ func (r *stuckRead) launches() {
 		}
 		reconcile := fmt.Sprintf("engine attempt reconcile %s \"<evidence>\"", at.ID)
 		switch {
-		case at.ReplayWait != "":
+		case at.ReplayWait != "" && (at.ReplayUnread.IsZero() || due(at.ReplayUnread)):
 			r.add(at.Item, StuckBlocked, at.Started, sentence("Its dispatch to "+at.Host+" stays reserved: "+Summary(at.ReplayWait)), reconcile)
 		case due(at.RefusedSince):
 			r.add(at.Item, StuckRefused, at.RefusedSince, refusingText(at.Host, at.Harness, at.Refusal), "engine setup --host "+at.Host)
@@ -186,10 +186,8 @@ func (r *stuckRead) launches() {
 				at, _ := r.tx.Attempt(r.item(id).Attempt)
 				r.add(id, StuckRefused, w.Since, refusingText(host, harness, at.Refusal), "engine setup --host "+host)
 			}
-			// The attempt's refusals may be older than this wait, which a
-			// stop of the plan starts again.
-			if s, ok := r.found[id+"/"+StuckRefused]; ok && w.Question > 0 && r.tx.Resolution(w.Question) == 0 {
-				s.Question = w.Question
+			if w.Question > 0 && r.tx.Resolution(w.Question) == 0 {
+				r.covered[id] = w.Question
 			}
 		}
 	})
@@ -221,10 +219,12 @@ func (r *stuckRead) failures() {
 }
 
 // causes are the standing causes the coordinator found. A session's ends with
-// its execution, before the next pass. A delivered plan's are of its cleanup.
+// its execution, before the next pass, and a task's with the task, but for a
+// Landed one. A delivered plan's are of its cleanup.
 func (r *stuckRead) causes() {
 	for _, c := range r.tx.allCauses() {
-		if !r.runs(c.Item) || Closed(r.item(c.Item).State) && r.item(c.Item).Kind == "task" {
+		if !r.runs(c.Item) || !c.Landed && Closed(r.item(c.Item).State) && r.item(c.Item).Kind == "task" ||
+			c.Unread && r.now.Sub(c.Since) < RefusedWaitLimit {
 			continue
 		}
 		if c.Attempt != "" {

@@ -68,8 +68,8 @@ type Item struct {
 	// operator's stop, or a planner's second death without a task.
 	StoppedAt time.Time `json:"stopped_at,omitzero"`
 	// Held is a todo task that was stopped, by the operator unless HeldBy is
-	// HeldBySession, or that recovery held (HeldByRecovery): no pass places it until the operator resumes
-	// it.
+	// HeldBySession, or that recovery held (HeldByRecovery): no pass places
+	// it until the operator resumes it.
 	Held   bool   `json:"held,omitempty"`
 	HeldBy string `json:"held_by,omitempty"`
 	// After are the plans and tasks an approved plan waits on: a pass
@@ -225,6 +225,9 @@ type Attempt struct {
 	APIKeyRejected bool `json:"api_key_rejected,omitempty"`
 	// ReplayWait is why a reserved keyed dispatch cannot be replayed now.
 	ReplayWait string `json:"replay_wait,omitempty"`
+	// ReplayUnread is since when that is only for a host that could not be
+	// read; zero for any other wait.
+	ReplayUnread time.Time `json:"replay_unread,omitzero"`
 	// Launching is set while a launch of the dispatching attempt is in
 	// flight, or its outcome unresolved: from CheckDispatch until its host
 	// refuses it (Service.Refused).

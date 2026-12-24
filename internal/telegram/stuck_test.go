@@ -155,3 +155,22 @@ func TestAQuestionSendsNoStuckAlert(t *testing.T) {
 	pass(t, l, instant)
 	f.calledWith(t, "asked and answered", 1, 1)
 }
+
+// What recovery gave up on and its giving up ring once.
+func TestOneConditionRingsOnce(t *testing.T) {
+	t.Parallel()
+	l, f, task, holds := stuckLoop(t)
+	holds(blocked(task))
+	if err := l.Service.Store.Write(t.Context(), func(tx *control.Tx) error {
+		tx.PutIncident(control.Incident{ID: "i1", IncidentKey: control.IncidentKey{Class: "dispatch", Cause: "start-held", Target: task}, Escalated: instant, Escalation: "the budget is spent"})
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	pass(t, l, instant.Add(time.Minute))
+	pass(t, l, instant.Add(time.Hour))
+	f.calledWith(t, "given up", 1, 0)
+	if text := f.calls["sendMessage"][0]["text"].(string); !strings.Contains(text, "to run it.") || !strings.Contains(text, "gave up") {
+		t.Errorf("alert %q", text)
+	}
+}

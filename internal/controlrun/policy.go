@@ -79,8 +79,9 @@ func policyStatus(p recovery.Policy) control.RecoveryPolicyStatus {
 
 // reloadPolicy takes the policy a successful read of hosts.toml states. An
 // invalid [recovery] table keeps the last good policy, or recovery.Off before
-// one, and tells the operator, in the log of local, this host, once per distinct error in each run of
-// errors: fixing the table ends the run, so breaking it again alerts again.
+// one, and says so in the log of local, this host, once per distinct error in
+// each run of errors: fixing the table ends the run, so breaking it again
+// logs again.
 func (c *Coordinator) reloadPolicy(cfg *hosts.Config, local string) {
 	defer c.publishPolicy()
 	p := &c.recovery

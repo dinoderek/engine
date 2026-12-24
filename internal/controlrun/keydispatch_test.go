@@ -190,6 +190,11 @@ func TestKeyedReplayReportsWhenItsReservedHostCannotBeChecked(t *testing.T) {
 	} {
 		step.setup()
 		pass(t, c)
+		if _, configured := c.Config.Hosts["devbox"]; configured {
+			wantStuck(t, c, "one failed read: "+step.want)
+		} else {
+			wantStuck(t, c, step.want, task.ID+"/blocked")
+		}
 		at := currentKeyedAttempt(t, c, task)
 		if at.ID != id || at.State != "dispatching" || !at.Launching || h.calls != 0 {
 			t.Fatalf("reservation changed: %+v, %d launch calls", at, h.calls)

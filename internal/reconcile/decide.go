@@ -283,7 +283,9 @@ func moveWaits(v View) []Action {
 		case why != unreadWait(t.Current):
 			lead = fmt.Sprintf("%s waits before it resumes %s: %s.", t.ID, where, why)
 		}
-		acts = append(acts, stuck(t, "move-wait/"+t.Current.ID, lead, detail, command))
+		a := stuck(t, "move-wait/"+t.Current.ID, lead, detail, command)
+		a.Unread = why == unreadWait(t.Current)
+		acts = append(acts, a)
 	}
 	return acts
 }

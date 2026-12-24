@@ -211,7 +211,7 @@ func (CleanupTrigger) Replaces(o Observation, a Action) bool {
 		return false
 	}
 	return a.Item == o.Target && !a.Moved &&
-		(a.Kind == Release && a.Attempt == o.Attempt || a.Kind == Notice && a.Key == "cleanup-busy/"+o.Attempt)
+		(a.Kind == Release && a.Attempt == o.Attempt || a.Kind == Notice && (a.Key == "cleanup-busy/"+o.Attempt || a.Stuck == control.StuckQuiet && a.Attempt == o.Attempt))
 }
 
 // Verified reports whether incident inc's cleanup is done: its session's

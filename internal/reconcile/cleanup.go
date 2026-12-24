@@ -35,7 +35,8 @@ func reaps(v View) []Action {
 // turn; or, without one, once idle CleanupWait after the merge with no limit
 // reset pending, or at once when its window is gone, telling the operator.
 // One without a report still in a turn CleanupCap after the merge is noticed
-// once and released when it goes idle.
+// once and released when it goes idle; if it shows no activity either, it
+// never will, so it is stuck as an open task's quiet session is.
 //
 // A turn stopped on a usage limit is resumed, or alerted, as an open task's
 // is, and waits for its reset meanwhile.
@@ -65,9 +66,9 @@ func releaseAfterMerge(v View, t Item) ([]Action, bool) {
 	case t.Cleaned == nil && (!s.Live || s.Idle() && s.ResetsAt <= 0 && since >= CleanupWait):
 		return []Action{uncleaned(t, release(t, "its task is "+t.landed()))}, true
 	case busy && since >= CleanupCap:
-		return []Action{notice(t, "cleanup-busy/"+t.Current.ID, control.NoticeOf(control.NoticeSession,
+		return append(quiet(v, t), notice(t, "cleanup-busy/"+t.Current.ID, control.NoticeOf(control.NoticeSession,
 			fmt.Sprintf("%s on host %s is still in a turn %s after %s %s, without confirming cleanup.", s.Name, s.Host, CleanupCap, t.ID, t.landed()),
-			"It is released once it goes idle.", ""))}, false
+			"It is released once it goes idle.", ""))), false
 	}
 	return nil, false
 }
