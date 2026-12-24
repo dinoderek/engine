@@ -63,7 +63,9 @@ func TestAMalformedHandBackIsStillAHandBack(t *testing.T) {
 		"a leftover choice": {map[string]any{"choice": "1", "answer": "Keep it"}, "the card says so"},
 		"an unknown field":  {map[string]any{"command": "rm"}, "the card says so"},
 		"no reason":         {map[string]any{"reason": " "}, "It gave no reason."},
-		"a many-line one":   {map[string]any{"reason": "a\nb"}, "It gave no reason."},
+		"a reason no text":  {map[string]any{"reason": 7}, "It gave no reason."},
+		"a many-line one":   {map[string]any{"reason": "It deletes data.\n\tAsk."}, "It deletes data. Ask."},
+		"a long one":        {map[string]any{"reason": strings.Repeat("y", 2000)}, strings.Repeat("y", MaxAnswerText-len(Cut)) + Cut},
 	} {
 		c.changes["outcome"] = "hand-back"
 		if got, err := question().Answer(ruling(c.changes)); err != nil || !got.HandBack || got.Reason != c.reason {

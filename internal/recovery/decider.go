@@ -1,6 +1,7 @@
 package recovery
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -232,20 +233,30 @@ func (q Question) Answer(raw string) (DeciderAnswer, error) {
 	return q.ruled(got)
 }
 
-// handedBack reads an answer whose outcome is a hand-back, with a reason of
-// engine's when it gives none that can be recorded.
+// handedBack reads an answer whose outcome is a hand-back, its texts put on
+// one line and cut to their bound, with a reason of engine's when it gives
+// none.
 func handedBack(fields map[string]json.RawMessage) (DeciderAnswer, bool) {
 	var outcome, reason, undo string
 	if json.Unmarshal(fields["outcome"], &outcome) != nil || outcome != OutcomeHandBack {
 		return DeciderAnswer{}, false
 	}
-	if text(fields["reason"], "reason", &reason, true) != nil {
-		reason = "It gave no reason."
-	}
-	if text(fields["undo"], "undo", &undo, false) != nil {
-		undo = ""
-	}
-	return DeciderAnswer{HandBack: true, Reason: Redact(reason), Undo: Redact(undo)}, true
+	// A field that is missing or no string leaves its text empty.
+	_ = json.Unmarshal(fields["reason"], &reason)
+	_ = json.Unmarshal(fields["undo"], &undo)
+	return DeciderAnswer{HandBack: true, Reason: cmp.Or(oneLine(reason), "It gave no reason."), Undo: oneLine(undo)}, true
+}
+
+// oneLine is s redacted, on one line without control characters, and cut to
+// an answer's bound.
+func oneLine(s string) string {
+	s = strings.Map(func(r rune) rune {
+		if plain(string(r)) {
+			return r
+		}
+		return ' '
+	}, s)
+	return Clip(strings.Join(strings.Fields(s), " "), MaxAnswerText)
 }
 
 // ruled checks that the answer's choice and answer fit its outcome. An own
