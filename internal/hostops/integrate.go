@@ -19,7 +19,9 @@ type IntegrateRequest struct {
 	RefreshBase string `json:"refresh_base,omitempty"`
 	Tree        string `json:"tree,omitempty"`
 	PriorTree   string `json:"prior_tree,omitempty"`
-	VerifyOnly  bool   `json:"verify_only,omitempty"`
+	// DocsOnly asks for proof that the candidate changes only Markdown.
+	DocsOnly   bool `json:"docs_only,omitempty"`
+	VerifyOnly bool `json:"verify_only,omitempty"`
 }
 
 // A candidate's forms. A task candidate is one commit whose sole parent is
@@ -31,7 +33,31 @@ const (
 	// FormRefresh requires a clean default-branch merge and the tested tree.
 	// A host that only supports task and sync refuses this form before push.
 	FormRefresh = "acceptance-refresh"
+	// FormEdit is a task candidate on a tested tip, and requires the tested
+	// tree. An older host refuses it as it does FormRefresh.
+	FormEdit = "acceptance-edit"
 )
+
+// step reports whether the candidate carries evidence narrower than the full
+// gate, so its trees, and what else it claims, are verified here.
+func (r IntegrateRequest) step() bool { return r.Form == FormRefresh || r.Form == FormEdit }
+
+// malformed is why the request cannot be judged, or "".
+func (r IntegrateRequest) malformed() string {
+	switch {
+	case !fullSHA.MatchString(r.ExpectedTip) || !fullSHA.MatchString(r.Head) || !slices.Contains([]string{FormTask, FormSync, FormRefresh, FormEdit}, r.Form):
+		return "integrate needs the full expected tip and head commits, and the form task, sync, acceptance-refresh or acceptance-edit"
+	case r.Form == FormRefresh && !fullSHA.MatchString(r.RefreshBase):
+		return "acceptance-refresh needs the full default-branch commit"
+	case r.step() && (!fullSHA.MatchString(r.Tree) || !fullSHA.MatchString(r.PriorTree)):
+		return r.Form + " needs both tested trees"
+	case (r.VerifyOnly || r.DocsOnly) && !r.step():
+		return "verify-only and docs-only need an acceptance refresh or edit"
+	case r.Head == r.ExpectedTip:
+		return "the head is the expected tip: there is nothing to integrate"
+	}
+	return ""
+}
 
 // Integrated is integrate's reply: its code, the branch's tip on origin when
 // it has one, and why.
@@ -58,17 +84,8 @@ const (
 // lease from the expected tip, so it never overwrites another tip. A failure
 // whose effect it cannot read back is an error: the outcome is unknown.
 func Integrate(d Deps, r IntegrateRequest) (Integrated, error) {
-	if !fullSHA.MatchString(r.ExpectedTip) || !fullSHA.MatchString(r.Head) || !slices.Contains([]string{FormTask, FormSync, FormRefresh}, r.Form) {
-		return Integrated{}, refuse("integrate needs the full expected tip and head commits, and the form task, sync or acceptance-refresh")
-	}
-	if r.Form == FormRefresh && (!fullSHA.MatchString(r.RefreshBase) || !fullSHA.MatchString(r.Tree) || !fullSHA.MatchString(r.PriorTree)) {
-		return Integrated{}, refuse("acceptance-refresh needs the full default-branch commit and both tested trees")
-	}
-	if r.VerifyOnly && r.Form != FormRefresh {
-		return Integrated{}, refuse("verify-only needs an acceptance refresh")
-	}
-	if r.Head == r.ExpectedTip {
-		return Integrated{}, refuse("the head is the expected tip: there is nothing to integrate")
+	if why := r.malformed(); why != "" {
+		return Integrated{}, refuse("%s", why)
 	}
 	p, unlock, err := openPlanClone(d, r.Repo, r.Remote, r.Branch)
 	if err != nil {
@@ -79,22 +96,22 @@ func Integrate(d Deps, r IntegrateRequest) (Integrated, error) {
 	if err != nil {
 		return Integrated{}, err
 	}
-	atRefresh := r.Form == FormRefresh && tip == r.Head
-	if !atRefresh {
+	landed := r.step() && tip == r.Head
+	if !landed {
 		if verdict, done := p.judgeTip(r, tip); done {
 			return verdict, nil
 		}
 		if r.VerifyOnly {
-			return Integrated{Code: IntegrateStale, Tip: tip, Reason: "the refresh is not on the plan branch"}, nil
+			return Integrated{Code: IntegrateStale, Tip: tip, Reason: "the candidate is not on the plan branch"}, nil
 		}
 	}
 	if verdict, ok, err := p.candidate(r); err != nil || !ok {
-		if atRefresh && verdict.Code == IntegrateInvalid {
+		if landed && verdict.Code == IntegrateInvalid {
 			verdict.Code, verdict.Tip = IntegrateStale, tip
 		}
 		return verdict, err
 	}
-	if atRefresh {
+	if landed {
 		verdict, _ := p.judgeTip(r, tip)
 		return verdict, nil
 	}
@@ -138,17 +155,44 @@ func (p planClone) candidate(r IntegrateRequest) (Integrated, bool, error) {
 		return Integrated{}, false, fmt.Errorf("read the parents of %s: %w", r.Head, err)
 	}
 	parents := strings.Fields(out)
-	switch {
-	case r.Form == FormTask && !slices.Equal(parents, []string{r.ExpectedTip}):
+	if r.Form == FormSync || r.Form == FormRefresh {
+		if verdict, ok, err := p.syncCandidate(r, parents); err != nil || !ok {
+			return verdict, ok, err
+		}
+	} else if !slices.Equal(parents, []string{r.ExpectedTip}) {
 		return invalid("a task candidate is one commit whose sole parent is %s; %s has parents %v", r.ExpectedTip, r.Head, parents), false, nil
-	case r.Form == FormSync || r.Form == FormRefresh:
-		return p.syncCandidate(r, parents)
+	}
+	if r.step() {
+		return p.testedStep(r)
 	}
 	return Integrated{}, true, nil
 }
 
-// syncCandidate checks the sync parents. Scoped acceptance also proves the
-// tested tree is exactly Git's clean merge, without added changes.
+// testedStep proves that a step's evidence is of the tip and head it names,
+// and that a documentation-only one changes only Markdown.
+func (p planClone) testedStep(r IntegrateRequest) (Integrated, bool, error) {
+	trees, err := p.git("rev-parse", r.ExpectedTip+"^{tree}", r.Head+"^{tree}")
+	if err != nil {
+		return Integrated{}, false, err
+	}
+	if !slices.Equal(strings.Fields(trees), []string{r.PriorTree, r.Tree}) {
+		return invalid("the evidence must match the trees of the prior tip and the candidate; run the full gate"), false, nil
+	}
+	if !r.DocsOnly {
+		return Integrated{}, true, nil
+	}
+	paths, err := changedPaths(func(args ...string) (string, error) { return p.d.Run(p.clone.Path, nil, "git", args...) }, r.ExpectedTip, r.Head)
+	if err != nil {
+		return Integrated{}, false, fmt.Errorf("read what %s changes: %w", r.Head, err)
+	}
+	if other := notMarkdown(paths); other != "" {
+		return invalid("a documentation-only candidate changes only Markdown, not %.160q; run the focused gate", other), false, nil
+	}
+	return Integrated{}, true, nil
+}
+
+// syncCandidate checks the sync parents. A narrower gate than the full one
+// also needs exactly Git's clean merge, without added changes.
 func (p planClone) syncCandidate(r IntegrateRequest, parents []string) (Integrated, bool, error) {
 	if len(parents) != 2 || parents[0] != r.ExpectedTip {
 		return invalid("a sync candidate is a merge whose first parent is %s; %s has parents %v", r.ExpectedTip, r.Head, parents), false, nil
@@ -171,13 +215,9 @@ func (p planClone) cleanRefresh(r IntegrateRequest, parent string) (Integrated, 
 	if r.RefreshBase != parent {
 		return invalid("the focused gate names default-branch commit %s; the sync's second parent is %s", r.RefreshBase, parent), false, nil
 	}
-	actual, err := p.git("rev-parse", r.ExpectedTip+"^{tree}", r.Head+"^{tree}")
-	if err != nil {
-		return Integrated{}, false, err
-	}
 	tree, err := p.git("merge-tree", "--write-tree", r.ExpectedTip, parent)
-	if err != nil || strings.TrimSpace(tree) != r.Tree || !slices.Equal(strings.Fields(actual), []string{r.PriorTree, r.Tree}) {
-		return invalid("the acceptance evidence must match the prior tip and the clean automatic merge; run the full gate for this sync"), false, nil
+	if err != nil || tree != r.Tree {
+		return invalid("the tested tree is not the clean automatic merge; run the full gate for this sync"), false, nil
 	}
 	return Integrated{}, true, nil
 }

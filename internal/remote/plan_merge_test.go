@@ -27,6 +27,9 @@ func TestPlanMergeRepliesAlikeOverSSHAndLocally(t *testing.T) {
 		case strings.Contains(line, "repo view"):
 			return "main\n", nil
 		case strings.Contains(line, "compare"):
+			if strings.Contains(line, "behind: .behind_by") {
+				return `{"base":"` + commit + `","behind":0}`, nil
+			}
 			return "0\n", nil
 		}
 		return "", nil
@@ -70,6 +73,18 @@ func TestAnOlderHostRefusingPlanFieldsIsToldToRunSetup(t *testing.T) {
 		Plan: &hostops.PlanMerge{Branch: "plan/demo", Tip: head, Checks: []string{"gates"}}})
 	if !errors.As(err, &outdated) || outdated.Op != "merge" || !strings.Contains(err.Error(), "predates the merge op's plan binding; run: engine setup --host mac") {
 		t.Errorf("an older host's plan merge: %v", err)
+	}
+	// A host that would not check that the head holds the base refuses it.
+	var command string
+	unheld := SSH{Name: "mac", Address: "mac", Exec: func(_ io.Reader, out, _ io.Writer, _ string, args ...string) (int, error) {
+		command = strings.Join(args, " ")
+		_, err := io.WriteString(out, `{`+envelope+`,"error":"engine host merge: flag provided but not defined: -plan-held-base; nothing was changed","refused":true}`)
+		return 1, err
+	}}
+	_, err = ControlMerge(unheld, hostops.MergeRequest{Repo: "o/r", PR: 7, Head: head, Method: "squash",
+		Plan: &hostops.PlanMerge{Branch: "plan/demo", Tip: head, Checks: []string{"gates"}, Base: strings.Repeat("b", 40), Tree: head}})
+	if !errors.As(err, &outdated) || !strings.Contains(command, "--plan-held-base") || strings.Contains(command, "--plan-base") {
+		t.Errorf("a host that does not check the held base: %v from %q", err, command)
 	}
 	var refused *hostops.RefusedError
 	if _, err := ControlMerge(flagged, hostops.MergeRequest{Repo: "o/r", PR: 7, Head: head, Method: "merge"}); !errors.As(err, &refused) || errors.As(err, &outdated) {

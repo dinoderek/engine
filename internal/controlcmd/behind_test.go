@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/dinoderek/engine/internal/control"
 )
 
 func TestRepoBehindCommands(t *testing.T) {
@@ -35,8 +37,18 @@ func TestRepoBehindCommands(t *testing.T) {
 	if rule := command(t, e, "repo", "show", repo.ID).Item.BehindRule; rule.Shareable[0] != "docs" || rule.Exclusive[0] != "db" || rule.Full[0] != "build" {
 		t.Fatal(rule)
 	}
+	write("unlisted='refuse'\ncommit_limit=40\n[paths]\n'src/'=['api']")
+	command(t, e, "repo", "behind", repo.ID, "relaxed", "--version", "5", "--rule-file", path)
+	if rule := command(t, e, "repo", "show", repo.ID).Item.BehindRule; rule.Unlisted != control.UnlistedRefuse || rule.CommitLimit != 40 {
+		t.Fatal(rule)
+	}
+	// Without a file, the map has no exceptions.
+	command(t, e, "repo", "behind", repo.ID, "relaxed", "--version", "6")
+	if rule := command(t, e, "repo", "show", repo.ID).Item.BehindRule; rule.Unlisted != control.UnlistedOrdinary || len(rule.Paths) != 0 || rule.CommitLimit != 0 {
+		t.Fatal(rule)
+	}
 	write("unknown = true")
-	for _, bad := range [][]string{args, args[:6], args[:3], {"repo", "behind"}, {"repo", "behind", "demo", "strict", "--bad"}} {
+	for _, bad := range [][]string{args, append(args[:3:3], "lenient"), args[:3], {"repo", "behind"}, {"repo", "behind", "demo", "strict", "--bad"}} {
 		if _, err := Parse(bad, e); err == nil {
 			t.Errorf("accepted %v", bad)
 		}

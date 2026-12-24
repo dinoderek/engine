@@ -34,7 +34,7 @@ func TestATasksSyncNeedsTheRegisteredFullGate(t *testing.T) {
 		"refresh base": {func(e *Evidence) {
 			e.Scope, e.RefreshBase = ScopeFocused, sha('8')
 			*e = withGateCommand(*e, "make test-impacted")
-		}, "only the acceptance task " + d.acc.ID},
+		}, "no earlier full pass is recorded"},
 		"stale base":   {func(e *Evidence) { e.Base = sha('c') }, "rebuild on it"},
 		"not approved": {func(e *Evidence) { e.Verdict = "CHANGES_REQUESTED" }, "APPROVED"},
 	} {
@@ -165,7 +165,7 @@ func TestATasksSyncIsNoAcceptanceProof(t *testing.T) {
 	a := d.review(t, d.acc)
 	reject(t, d.s, a, integrate(d.acc.ID, focusedSync('d', 'e', '8')), 409)
 	inTx(t, d.s, func(tx *Tx) {
-		acc := acceptanceGate{item: tx.item(d.acc.ID), plan: tx.item(d.plan.ID)}
+		acc := acceptanceChain(tx.item(d.plan.ID), d.acc.ID)
 		for _, tip := range []byte{'c', 'd'} {
 			if got := acc.gateOn(tx, sha(tip), ""); got != nil {
 				t.Errorf("another task's evidence on %c counts as acceptance proof: %+v", tip, got)

@@ -1,6 +1,7 @@
 package control
 
 import (
+	"cmp"
 	"fmt"
 	"math"
 	"slices"
@@ -15,21 +16,48 @@ type BehindRule struct {
 	Leaf  []string            `json:"leaf,omitempty" toml:"leaf"`
 	// Shareable areas may change on both sides, even in one file. Exclusive
 	// ones need the full command when both sides touch them, and Full ones
-	// when either does. A map that uses any of the three names Full, and
-	// then also says when affected tests are enough for a refresh.
+	// when either does.
 	Shareable []string `json:"shareable,omitempty" toml:"shareable"`
 	Exclusive []string `json:"exclusive,omitempty" toml:"exclusive"`
 	Full      []string `json:"full,omitempty" toml:"full"`
-	Version   int      `json:"version,omitempty" toml:"-"`
+	// Unlisted is what a path no prefix matches is: UnlistedOrdinary, which
+	// setBehind fills in, or UnlistedRefuse. A map stored without it predates
+	// it and keeps its meaning until the operator replaces it: it refuses
+	// such a path, and more than ten commits.
+	Unlisted string `json:"unlisted,omitempty" toml:"unlisted"`
+	// CommitLimit is how many commits behind a head may merge; 0 is no limit.
+	CommitLimit int `json:"commit_limit,omitempty" toml:"commit_limit"`
+	Version     int `json:"version,omitempty" toml:"-"`
 }
 
-// Scopes reports whether the map names its always-full areas: only then does
-// it say what a refresh must test, and cover a plan's final PR.
-func (rule *BehindRule) Scopes() bool { return rule != nil && len(rule.Full) > 0 }
+// An unlisted path is ordinary, which both sides may change, or needs the
+// full command.
+const (
+	UnlistedOrdinary = "ordinary"
+	UnlistedRefuse   = "refuse"
+)
+
+// relaxed is the repository's mode in which its map, not the operator,
+// decides whether a head behind its base merges.
+const relaxed = "relaxed"
+
+// Scopes reports whether the map says what a refresh must test, and covers a
+// plan's final PR: any but one stored before Unlisted that names no Full
+// areas.
+func (rule *BehindRule) Scopes() bool {
+	return rule != nil && (rule.Unlisted != "" || len(rule.Full) > 0)
+}
 
 func (rule *BehindRule) validate() error {
-	if rule == nil || len(rule.Paths) == 0 || rule.Version != 0 {
-		return problem(400, "relaxed requires a path map without a version")
+	switch {
+	case rule.Version != 0:
+		return problem(400, "relaxed takes a map without a version")
+	case rule.Unlisted != UnlistedOrdinary && rule.Unlisted != UnlistedRefuse:
+		return problem(400, "unlisted is %s or %s", UnlistedOrdinary, UnlistedRefuse)
+	case rule.Unlisted == UnlistedRefuse && len(rule.Paths) == 0:
+		return problem(400, "a map that refuses unlisted paths lists some")
+	case rule.CommitLimit < 0:
+		return problem(400, "commit_limit is at least 0, for no limit")
 	}
 	known := map[string]bool{}
 	for path, areas := range rule.Paths {
@@ -54,9 +82,6 @@ func (rule *BehindRule) validate() error {
 		if slices.Contains(rule.Leaf, a) || slices.Contains(rule.Shareable, a) {
 			return problem(400, "area %q cannot be both leaf or shareable and exclusive or full", a)
 		}
-	}
-	if len(rule.Full) == 0 && len(rule.Shareable)+len(rule.Exclusive) > 0 {
-		return problem(400, "a map with shareable or exclusive areas also names its full ones: the dependencies and build configuration")
 	}
 	return nil
 }
@@ -89,14 +114,18 @@ func (s Service) setBehind(tx *Tx, a Actor, r Request) (Response, error) {
 			return Response{}, problem(400, "strict takes no rule")
 		}
 		repo.BehindRule = nil
-	case "relaxed":
-		if err := r.Item.BehindRule.validate(); err != nil {
+	case relaxed:
+		if r.Item.BehindRule == nil {
+			return Response{}, problem(400, "relaxed takes a map, which may be empty")
+		}
+		rule := *r.Item.BehindRule
+		rule.Unlisted = cmp.Or(rule.Unlisted, UnlistedOrdinary)
+		if err := rule.validate(); err != nil {
 			return Response{}, err
 		}
 		if repo.Gates == nil || len(repo.Gates.Checks) == 0 {
 			return Response{}, problem(409, "relaxed requires named gate checks")
 		}
-		rule := *r.Item.BehindRule
 		rule.Version = repo.Version
 		repo.BehindRule = &rule
 	default:

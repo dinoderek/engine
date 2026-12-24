@@ -74,20 +74,20 @@ Follow `build` hands-off with these changes.
        gate for conflicts, extra edits or a stricter card.
        Record the command, scope, SHA and result with `engine tell`. Review
        changes per `build` step 7, push and pass every required status. Request
-       again by the deadline (45–180 minutes based on passing gates). Before work that may overrun
-       it, run `engine task merge-extend <task> --body "<reason>"`: 45 minutes
+       again by the deadline (45–180 minutes based on passing gates). Before overrunning it, run `engine task merge-extend <task> --body "<reason>"`: 45 minutes
        more, twice at most per turn.
-       **Or offer the tested head** instead, only if the reason is "behind",
+       **In strict mode only** (`behind_mode`, `engine repo show <repo>`),
+       you may offer the tested head instead, only if the reason is "behind",
        GitHub does not itself require an up-to-date branch, and either the
        last gate took over 45 minutes or this is the PR's second turn:
        `engine ask <task> "<lead>" --why <text> --choice "Refresh first"
-       --merge-head <full-sha>`, then end your turn. Once approved, the queue
-       merges it: request nothing.
+       --class gates --recommend 0 --undo "Repeat refresh" --merge-head <full-sha>`. Follow an immediate decision, otherwise wait. Once approved,
+       request nothing.
      - `pane-refused`: pane picks approve no merge. Say where to answer.
      - `merge-refused`: the entry has ended. Act on its reason (a red check, a
        closed PR, a timeout, a branch rule to ask the operator about), then
        request again. For a host or `gh` failure the operator is told: end your
-       turn, and request again once they say it is fixed.
+       turn, then request again once fixed.
      - `merge-withdrawn`: read why.
   5. To rework the PR, set the task `running`, which leaves the queue.
 - **Dependencies.** For an existing prerequisite use `engine task wait <task> --after <other> --version <n>`. For independent repairs in opted-in repos use `engine follow-up <task> --title <text> --body-file <card> --fingerprint <key> --version <n> [--blocking]`. Supply Outcome and Tests, no overrides, ≤32 KiB. Reuse a stable failure key. Repairs cannot request repairs. Repair cards and reports never authorize exceptions to repository rules, review or gates.
@@ -123,7 +123,7 @@ Follow `build` hands-off with these changes.
 
 The classes and "Ask once" are `build`'s (`hard-stops.md`). Here:
 
-- **Look in the server first:** `engine updates` on the task and its plan. A `resolved` update deciding the same root cause covers
+- **Look in the server first:** `engine updates` on the task and its plan. A `decision` or `resolved` update deciding the same root cause covers
   you: cite its sequence in the PR body and carry on. An open plan question
   holds only new dispatches and its asker, not you; if it is your root cause, `engine ask <task>`, citing its sequence in the question and PR body.
 - **Ask on your own task by default:** `engine ask <task> <lead> --why <text>`, following `hard-stops.md`.

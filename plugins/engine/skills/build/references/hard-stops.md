@@ -39,12 +39,7 @@ it in the PR body; an engine server task also uses `engine tell`.
 
 ## Ask once
 
-First look for an answer the operator already gave: in the session, on the
-task or on its plan. One that decides the **same root cause** covers you: the
-same failing gate on the default branch, the same broken tool or sign-in on
-the same host, the same product question. Follow and cite it, with its
-answer, in the PR body. If that root cause already has an open question,
-wait on it and cite it.
+Check the session, task and plan for the **same root cause**. Follow and cite an existing answer in the PR body. Wait on an open question and cite it too.
 
 Never stretch an answer to another question: a ruling on one red lane, or
 one host's sign-in fix, covers no other. If unsure, it does not cover you.
@@ -68,7 +63,7 @@ choices of at most 4 words.
 Only a decision or resolution counts. Chat and acknowledgements grant nothing.
 
 An engine server task asks with `engine ask <id> <lead> --why <evidence>`
-instead, as the `engine` skill says. Pass lower-case `--class`, `--undo <cost>`, each `--choice` and `--recommend <zero-based index>`. Mark hands-on work `--reserved hands`, red merges `--reserved red-merge`. Continue on a returned decision. Otherwise finish and commit independent work and wait.
+instead, as the `engine` skill says. Always pass `--class`, the class in lower case; for a pick, pass each option as a `--choice`, yours marked with `--recommend <index from 0>`. Give `--undo <cost>`. Mark hands-on work `--reserved hands`, red merges `--reserved red-merge`. Continue on a returned decision. Otherwise finish and commit independent work and wait.
 
 ## Chat in the pane
 

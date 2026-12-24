@@ -58,15 +58,19 @@ func Integrate(client Client, r hostops.IntegrateRequest) (hostops.Integrated, e
 		args := withFlag([]string{"--repo", r.Repo, "--branch", r.Branch, "--expected-tip", r.ExpectedTip,
 			"--head", r.Head, "--form", r.Form}, "--remote", r.Remote)
 		var reply hostops.Integrated
-		if r.Form != hostops.FormRefresh {
+		if r.Form != hostops.FormRefresh && r.Form != hostops.FormEdit {
 			return reply, c.callOp("integrate", args, &reply)
 		}
-		args = append(args, "--refresh-base", r.RefreshBase, "--tree", r.Tree, "--prior-tree", r.PriorTree)
+		args = append(withFlag(args, "--refresh-base", r.RefreshBase), "--tree", r.Tree, "--prior-tree", r.PriorTree)
+		if r.DocsOnly {
+			args = append(args, "--docs-only")
+		}
 		if r.VerifyOnly {
 			args = append(args, "--verify-only")
 		}
-		return reply, c.callNewer("integrate", args, "", &reply, newer{"focused acceptance refresh", func(reason string) bool {
-			return reason == hostops.UnknownOp("integrate") || strings.Contains(reason, "flag provided but not defined: -refresh-base")
+		return reply, c.callNewer("integrate", args, "", &reply, newer{"focused or documentation-only evidence", func(reason string) bool {
+			return reason == hostops.UnknownOp("integrate") || strings.Contains(reason, "flag provided but not defined: -") ||
+				strings.Contains(reason, "the form task, sync or acceptance-refresh")
 		}})
 	default:
 		if c, ok := client.(interface {

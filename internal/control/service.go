@@ -68,11 +68,6 @@ const unknownOperation = "unknown operation"
 
 // Execute deduplicates successful writes by actor and caller-supplied request key.
 func (s Service) Execute(a Actor, r Request) (Response, error) {
-	if deadlineSensitive(r.Op) {
-		if err := s.SweepDecisions(); err != nil {
-			return Response{}, err
-		}
-	}
 	if r.Op == OpObservationSubmit {
 		return s.keepObservations(a, r)
 	}
@@ -95,14 +90,26 @@ func (s Service) Execute(a Actor, r Request) (Response, error) {
 	if !write {
 		run = s.Store.Read
 	}
+	var refused error
 	err := run(context.Background(), func(tx *Tx) error {
+		// A late answer may fail after the timer won. Commit the decisions
+		// but discard all side effects of the refused command.
+		settled := deadlineSensitive(r.Op) && s.settleDue(tx)
+		if settled {
+			tx.exec("SAVEPOINT command")
+		}
 		var err error
 		out, err = s.executeIn(tx, a, r, checked)
 		if err == nil {
 			nameResponse(tx, &out)
+		} else if settled {
+			tx.exec("ROLLBACK TO command")
+			refused = err
+			return nil
 		}
 		return err
 	})
+	err = cmp.Or(err, refused)
 	if sup, ok := errors.AsType[*supersession](err); ok {
 		return Response{}, s.supersede(sup)
 	}

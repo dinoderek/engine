@@ -43,7 +43,7 @@ func newBehind(t *testing.T) *behind {
 	c, h, _, _, task := setupAt(t, b.path)
 	b.task = task
 	b.m = &merger{host: h, reply: func(r hostops.MergeRequest) (hostops.Merged, error) {
-		return hostops.Merge(hostops.Deps{Home: t.TempDir(), Run: b.gh.run}, r)
+		return hostops.Merge(b.gh.deps(), r)
 	}}
 	c.Client = func(hosts.Host) remote.Client { return b.m }
 	b.c = c

@@ -83,7 +83,7 @@ func TestOnlyAnEligibleAcceptanceSyncCanReuseGateEvidence(t *testing.T) {
 
 	call(t, d.s, a, finalRequest(d.acc.ID, 'c', fullGate('c')))
 	plain := sync
-	plain.Form, plain.RefreshBase = FormTask, ""
+	plain.RefreshBase = "" // no default-branch commit to check the merge with
 	reject(t, d.s, a, integrate(d.acc.ID, plain), 409)
 	reject(t, d.s, a, integrate(d.acc.ID, withGateCommand(sync, "make lint")), 409)
 	stale := sync

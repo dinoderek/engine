@@ -27,7 +27,7 @@ func TestTaskIntegrateCarriesItsEvidence(t *testing.T) {
 	if r.Op != "integrate-request" || r.ID != "t7" || r.Merge != nil || !reflect.DeepEqual(r.Evidence, want) {
 		t.Fatalf("task integrate: %+v %+v", r, r.Evidence)
 	}
-	if !strings.Contains(Usage, "engine task integrate <task-id> --base <sha> --head <sha> --tree <sha> --scope focused|full") {
+	if !strings.Contains(Usage, "engine task integrate <task-id> --base <sha> --head <sha> --tree <sha> --scope docs|focused|full") {
 		t.Error("usage lacks task integrate")
 	}
 }
