@@ -72,7 +72,7 @@ func (s Service) decisionCommand(tx *Tx, a Actor, r Request) (Response, error) {
 		return s.overturn(tx, a, r)
 	}
 	q := tx.update(r.ReplyTo)
-	if q.Kind != "ask" || !q.RequiresReply || q.Item == "" || !eligible(q.Class, q.Reserved) {
+	if q.Kind != "ask" || !q.RequiresReply || q.Item == "" || !eligible(q.Class, q.Reserved) || tx.reply(q.ID, "'"+KindDeciderHandBack+"'") != 0 {
 		return Response{}, problem(403, "requires direct operator resolution")
 	}
 	if err := alreadyResolved(tx, q.ID); err != nil {

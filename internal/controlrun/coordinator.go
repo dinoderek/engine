@@ -21,8 +21,8 @@ type Coordinator struct {
 	URL     string
 	Home    string
 	Client  func(hosts.Host) remote.Client
-	// DiagnosisClient reaches a host for a recovery diagnosis, its calls
-	// bounded by DiagnosisLimit; Client when nil.
+	// DiagnosisClient reaches a host for a recovery diagnosis or an agent
+	// decider, its calls bounded by DiagnosisLimit; Client when nil.
 	DiagnosisClient func(hosts.Host) remote.Client
 	Logf            func(string, ...any)
 	// Config is injected by tests; production loads hosts.toml on every pass.
@@ -58,6 +58,8 @@ type Coordinator struct {
 	// and loop its state in this process.
 	Recovery []RecoveryClass
 	loop     *recoveryLoop
+	// deciders are the agent decider's runs in this process.
+	deciders *deciderLoop
 }
 
 // Run reconciles immediately and then periodically until shutdown.
@@ -92,6 +94,7 @@ func (c *Coordinator) Pass(ctx context.Context) error {
 		return err
 	}
 	err := c.reconcilePass(ctx)
+	c.decideQuestions(ctx)
 	c.endPass(err)
 	return err
 }
@@ -270,8 +273,17 @@ func (c *Coordinator) decideAndApply(ctx context.Context, tx *control.Tx, id str
 	return nil
 }
 
-// fleet reads every host's status, one call per host, all at once.
+// fleet is readFleet, keeping what it saw of each host.
 func (c *Coordinator) fleet(cfg *hosts.Config, local hosts.Host) reconcile.Fleet {
+	f := c.readFleet(cfg, local)
+	c.sawTmux(f)
+	c.sawReach(f)
+	c.sawLoad(f)
+	return f
+}
+
+// readFleet reads every host's status, one call per host, all at once.
+func (c *Coordinator) readFleet(cfg *hosts.Config, local hosts.Host) reconcile.Fleet {
 	f := reconcile.Fleet{Local: local.Name, DefaultHarness: cfg.DefaultHarness, HarnessRatio: cfg.HarnessRatio, QuotaThresholds: cfg.QuotaThresholds, Caps: map[string]int{}, Heavy: cfg.HeavyCapabilities, CheckKeyHost: cfg.CheckAPIKeyHost}
 	for name, h := range cfg.Harnesses {
 		f.Caps[name] = h.MaxSessions
@@ -290,9 +302,6 @@ func (c *Coordinator) fleet(cfg *hosts.Config, local hosts.Host) reconcile.Fleet
 		})
 	}
 	wg.Wait()
-	c.sawTmux(f)
-	c.sawReach(f)
-	c.sawLoad(f)
 	return f
 }
 

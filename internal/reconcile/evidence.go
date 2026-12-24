@@ -77,7 +77,7 @@ func (v View) Evidence(inc control.Incident, p recovery.Policy, in EvidenceInput
 		w.Ref = cmp.Or(w.Ref, fmt.Sprintf("window:%d", i+1))
 		b.Windows = append(b.Windows, w)
 	}
-	b.Updates = updatesEv(in.Updates)
+	b.Updates = UpdatesEv(in.Updates)
 	for _, r := range in.Probes {
 		r.Ref = recovery.ProbeRef(r.Name, r.Target)
 		b.Results = append(b.Results, r)
@@ -261,8 +261,8 @@ func (v View) hostResets(h HostLoad, harness string) []recovery.Window {
 	return out
 }
 
-// updatesEv are the updates, oldest first, their bodies untrusted.
-func updatesEv(updates []control.Update) []recovery.UpdateEv {
+// UpdatesEv are the updates, oldest first, their bodies untrusted.
+func UpdatesEv(updates []control.Update) []recovery.UpdateEv {
 	sorted := slices.Clone(updates)
 	slices.SortFunc(sorted, func(a, b control.Update) int { return a.ID - b.ID })
 	out := make([]recovery.UpdateEv, 0, len(sorted))

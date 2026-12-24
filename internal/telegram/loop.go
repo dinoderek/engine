@@ -105,11 +105,17 @@ func (l *Loop) inbox() (map[int]control.Update, []control.Update, error) {
 	}
 }
 
-// Pass stages new inbox entries durably before sending, retries pending sends,
-// and edits settled deliveries. It never holds the store across a network call.
+// Pass delivers the inbox and, once a day, the digest of decisions. It never
+// holds the store across a network call.
 func (l *Loop) Pass(ctx context.Context, now time.Time) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	return errors.Join(l.deliver(ctx, now), l.decisionDigest(ctx, now))
+}
+
+// deliver stages new inbox entries durably before sending, retries pending
+// sends, and edits settled deliveries.
+func (l *Loop) deliver(ctx context.Context, now time.Time) error {
 	rows, _, lastDigest, err := l.Service.Store.TelegramState()
 	if err != nil {
 		return err

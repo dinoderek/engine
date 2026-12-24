@@ -57,7 +57,7 @@ func (s Service) messages(tx *Tx, a Actor, r Request) (Response, error) {
 	out := Response{Updates: []Update{u}, Next: askNext(a, u)}
 	if kind == "ask" && immediate(tx, questionTarget(u), r) {
 		out.Next = ""
-		out.Updates = append(out.Updates, s.recommend(tx, u)...)
+		out.Updates = append(out.Updates, s.recommend(tx, u, "")...)
 	}
 	if kind == "resolved" {
 		question, _ := tx.Update(r.ReplyTo)
