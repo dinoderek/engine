@@ -8,14 +8,15 @@ window.engine.slots = (function () {
   const MINUTE = 60000, HOUR = 60 * MINUTE, DAY = 24 * HOUR;
 
   // Each phase's name, in the key's order. app.css colours fill-<phase>, and
-  // PATTERNS draws over the ones that need one.
+  // PATTERNS draws over every one but the solid working and the hollow wait.
   const PHASES = {
     working: "Working", reviewing: "Reviewing", gating: "Gates", ci: "CI", operator: "Waiting for you", limited: "Usage limit",
     waiting: "Waiting to merge, no slot", queued: "Waiting for a turn", idle: "Idle", cleanup: "Cleaning up", gap: "Nothing recorded",
   };
   const PATTERNS = {
     reviewing: "M-2,2 l4,-4 M0,8 l8,-8 M6,10 l4,-4", gating: "M4,0 v8", ci: "M1,2 h3 M5,6 h3", operator: "M0,4 h8",
-    limited: "M0,0 l8,8 M8,0 l-8,8", queued: "M-2,6 l4,4 M0,0 l8,8 M6,-2 l4,4", gap: "M3,4 h2",
+    limited: "M0,0 l8,8 M8,0 l-8,8", queued: "M-2,6 l4,4 M0,0 l8,8 M6,-2 l4,4", idle: "M1,2 h2 M5,6 h2",
+    cleanup: "M0,6 l4,-4 l4,4", gap: "M3,4 h2",
   };
   const WHY = {
     "nothing-ready": "Nothing ready", "no-heavy-slot": "No heavy slot", "usage-limit": "Usage limit", paused: "Paused", unreachable: "Unreachable",

@@ -197,8 +197,12 @@ func (p *periodReport) readTimelines(attempts []Attempt) {
 	slices.Sort(ids)
 	ids = slices.Compact(ids)
 	maps.Copy(p.items, p.tx.ItemsByID(ids))
+	stored := map[string][]TimelineEvent{}
+	for _, e := range fetchAll[TimelineEvent](p.tx, "SELECT e.data FROM json_each(?) j CROSS JOIN timeline e ON e.task=j.value", idList(ids)) {
+		stored[e.Task] = append(stored[e.Task], e)
+	}
 	for id, r := range p.tx.timelineRecords(ids) {
-		p.timelines[id] = timelineFrom(p.tx, p.item(id), *r, p.now)
+		p.timelines[id] = timelineFrom(p.tx, p.item(id), stored[id], *r, p.now)
 	}
 }
 

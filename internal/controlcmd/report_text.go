@@ -154,7 +154,10 @@ func (p *progressPage) event(e control.ProgressEvent) string {
 	switch e.Kind {
 	case control.ProgressUpgrade:
 		text := "Engine upgraded"
-		if e.End.IsZero() {
+		switch {
+		case e.Open:
+			text = "Engine upgrade still running at the end"
+		case e.End.IsZero():
 			text = "Engine upgrade started, its end not recorded"
 		}
 		if e.Upgrade != nil && e.Upgrade.Changes > 0 {

@@ -57,6 +57,7 @@ func goldenReport() control.ProgressReport {
 			event(control.ProgressServerDown, -1, 0.5, control.ProgressEvent{Earlier: true}),
 			event(control.ProgressUpgrade, 1, 1.2, control.ProgressEvent{Down: 95, Upgrade: &control.UpgradeRun{Changes: 8, Titles: []string{"One", "Two", "Three", "Four", "Five", "Six", "Seven"}}}),
 			event(control.ProgressUpgrade, 2, 0, control.ProgressEvent{Upgrade: &control.UpgradeRun{}}),
+			event(control.ProgressUpgrade, 2.5, -1, control.ProgressEvent{Upgrade: &control.UpgradeRun{}}),
 			event(control.ProgressPlanStarted, 3, 0, control.ProgressEvent{Name: "demo-p6", Title: "Slow tests"}),
 			event(control.ProgressTaskFailed, 4, 0, control.ProgressEvent{Name: "demo-t8", Title: "Broken", Text: "it died twice"}),
 			event(control.ProgressQuestion, 5, 5.5, control.ProgressEvent{Name: "demo-t7", Question: "Which one?"}),

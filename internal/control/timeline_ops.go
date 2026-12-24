@@ -37,12 +37,11 @@ const (
 // its records give that are not stored yet, open spans included, in order
 // and each with its phase.
 func timelineOf(tx *Tx, task Item, now time.Time) Timeline {
-	return timelineFrom(tx, task, *tx.timelineRecords([]string{task.ID})[task.ID], now)
+	return timelineFrom(tx, task, tx.TimelineOf(task.ID), *tx.timelineRecords([]string{task.ID})[task.ID], now)
 }
 
-// timelineFrom is timelineOf from the task's records.
-func timelineFrom(tx *Tx, task Item, r timelineRecords, now time.Time) Timeline {
-	events := r.events
+// timelineFrom is timelineOf from the task's stored events and its records.
+func timelineFrom(tx *Tx, task Item, events []TimelineEvent, r timelineRecords, now time.Time) Timeline {
 	refreshGateDetails(tx, task.Repo, events)
 	stored := map[[2]string]bool{}
 	for _, e := range events {

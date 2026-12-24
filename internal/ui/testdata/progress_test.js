@@ -22,6 +22,7 @@ const REPORT = (extra) => Object.assign({
   ] }],
   events: [
     event("upgrade", 1, { headline: true, end: at(1.1), down: 90, upgrade: { changes: 3, titles: ["One", "Two"] } }),
+    event("upgrade", 1, { headline: true, open: true, upgrade: { changes: 0 } }),
     event("server-down", 2, { headline: true, end: at(2.5), earlier: true }),
     event("plan-started", 3, { item: "p6", name: "eng-p6", title: "Slow tests" }),
     event("task-failed", 4, { ...ABOUT, text: "it broke" }),
@@ -76,7 +77,7 @@ const scenarios = {
     assert.equal(t.$("progress").hidden, false);
     assert.equal(t.$("tab-progress").getAttribute("aria-current"), "page");
     for (const want of ["3 tasks finished: 2 on main, 1 waiting in plan branches", "1 plan and 1 one-shot completed", "eng-p1 Merging", "eng-t2 Merges at once finished earlier", "eng-p6 Slow tests: 1 of 2 done, not on main yet",
-      "Engine upgraded, 3 changes, server down 2 min", "and 1 more", "Server down for 30 min, since before this period", "Started eng-p6 Slow tests", "Failed eng-t5 <b>Tests</b>: it broke",
+      "Engine upgraded, 3 changes, server down 2 min", "and 1 more", "Engine upgrade still running at the end", "Server down for 30 min, since before this period", "Started eng-p6 Slow tests", "Failed eng-t5 <b>Tests</b>: it broke",
       "Asked on eng-t5: Which? Answered after 30 min", "Asked on mac: Lost. Not answered", "Decided for you on eng-t5: Ship? Yes", "mac unreachable for 1 h", "mac paused for 14 h and still",
       "claude at its usage limit on mac for under 1 min", "Session died on mac, out of memory: eng-t5", "Session moved off mac: eng-t5", "later-kind",
       "Also 2 review rounds, 1 gate run, 2 automatic recoveries, 1 merge queue retry.", "nothing ready 16 h, not recorded 2 h", "is not recorded before "]) {
@@ -100,6 +101,19 @@ const scenarios = {
     assert.equal(t.p.win.location.hash, "#/progress?panel=t5");
     assert.equal(t.$("panel").hidden, false);
   }),
+  "every phase but working and the hollow wait has a pattern": () => {
+    const names = ["working", "reviewing", "gating", "ci", "operator", "limited", "queued", "idle", "cleanup", "gap"];
+    const phases = [...names.map((n, i) => phase(n, i, i + 1)), phase("queued", 10, 11, true)];
+    const session = { attempt: "a9", item: "t5", name: "eng-t5", title: "One", harness: "claude", from: at(0), to: at(11), phases };
+    return page("#/progress", { report: REPORT({ hosts: [{ host: "mac", slots: 1, rows: [{ sessions: [session] }] }] }) }, async (t) => {
+      const drawn = new Set(t.all("rect").map((n) => n.getAttribute("fill")).filter(Boolean));
+      const defined = t.all("pattern").map((n) => n.getAttribute("id"));
+      const want = names.slice(1).map((n) => "phase-" + n);
+      assert.deepEqual([...drawn].sort(), want.map((n) => "url(#" + n + ")").sort());
+      assert.deepEqual(defined.sort(), want.sort());
+      assert.equal(new Set(t.all("path").map((n) => n.getAttribute("d"))).size, want.length, "each its own");
+    });
+  },
   "the period is in the link and in every link of the page": () => page("#/progress", {}, async (t) => {
     t.set("progress-period", "7d");
     await t.flush();
@@ -125,9 +139,10 @@ const scenarios = {
   }),
   "a period that has ended is read once, and one that runs again": async () => {
     const ended = "#/progress?since=2026-11-06T09:00:00Z&until=2026-11-07T09:00:00Z";
-    for (const [hash, reads] of [[ended, 1], ["#/progress?period=6h", 2]]) {
+    const ahead = ended.replace("until=2026-11-07T09", "until=2026-11-07T23"); // the server answers to its now
+    for (const [hash, reads] of [[ended, 1], [ahead, 2], ["#/progress?period=6h", 2]]) {
       await page(hash, { fetched: "2026-11-08T09:00:00Z" }, async (t) => {
-        assert.equal(t.$("progress-period").value, hash === ended ? "custom" : "6h");
+        assert.equal(t.$("progress-period").value, hash.includes("until") ? "custom" : "6h");
         t.p.doc.fire("visibilitychange");
         await t.flush();
         assert.equal(t.fx.log.length, reads, hash);

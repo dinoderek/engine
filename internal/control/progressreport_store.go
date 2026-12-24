@@ -113,6 +113,13 @@ func (t *Tx) doneBefore(item string, end int) bool {
 	return ok
 }
 
+// failedBefore reports whether task had already failed, as its last change of
+// state before update id left it.
+func (t *Tx) failedBefore(task string, id int) bool {
+	u, _ := fetch[Update](t, "SELECT data FROM updates WHERE item=? AND id<? AND kind IN ('state','execution-ended') ORDER BY id DESC LIMIT 1", task, id)
+	return u.Snapshot != nil && u.Snapshot.State == "failed"
+}
+
 // startsPlan reports whether u, a plan's run, started it: one that waits on
 // others says so, and starts once they are done.
 func startsPlan(u Update) bool { return !strings.Contains(u.Body, " (waiting on ") }

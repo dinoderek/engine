@@ -101,7 +101,7 @@ window.engine.progress = function (o) {
   const WORDS = {
     upgrade: (e) => {
       const u = e.upgrade || { changes: 0 }, titles = u.titles || [], more = u.changes - titles.length;
-      return [e.end ? "Engine upgraded" : "Engine upgrade started, its end not recorded", u.changes ? ", " + plural(u.changes, "change") : "",
+      return [e.end ? "Engine upgraded" : e.open ? "Engine upgrade still running at the end" : "Engine upgrade started, its end not recorded", u.changes ? ", " + plural(u.changes, "change") : "",
         e.down ? ", server down " + lasted(e.down * 1000) : "",
         titles.length ? el("ul", {}, ...titles.map((t) => el("li", {}, t)), more > 0 ? el("li", {}, "and " + more + " more") : null) : null];
     },
@@ -159,15 +159,15 @@ window.engine.progress = function (o) {
     if (left && o.$("slot-scroll")) o.$("slot-scroll").scrollLeft = left;
   }
 
-  // refresh reads the period on show. One that had ended when it was read
-  // never changes, so it is read once.
+  // refresh reads the period on show. One read to the end it asks for never
+  // changes, so it is read once; the server cuts a later end to its own now.
   async function refresh() {
     const url = "/api/progress" + query();
     if (url !== asked) {
       asked = url;
       env = undefined;
       field("note").textContent = "Loading progress…";
-    } else if (env && env.data && !env.failed && shown.until && Date.parse(env.data.to) < Date.parse(env.fetched)) {
+    } else if (env && env.data && !env.failed && shown.until && Date.parse(shown.until) <= Date.parse(env.data.to)) {
       render();
       return;
     }

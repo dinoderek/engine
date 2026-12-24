@@ -92,14 +92,17 @@ its plan, marked `earlier`, and not counted again.
 | Left out | cancellations, pushes, CI runs, routine messages |
 
 What finished is in `delivered`, never in `events`. An outage or a host's
-pause that belongs to an upgrade is part of the upgrade's event.
+pause that belongs to an upgrade is part of the upgrade's event. While
+nothing is coordinated no host is read, which ends no pause, limit or
+unreachable spell.
 
 **Slot rows.** Which slot a session used is not recorded: rows are worked out
 at each read. Each session, in the order they started, takes the first free
 row of its host and keeps it to its end, so the same records give the same
 rows. A session waiting to merge holds no slot, so its stretch is hollow, and
 the session that took its slot may need an `extra` row. Phases are the task
-timeline's.
+timeline's; a session that outlives its task runs on as `cleanup`, or as
+`gap` when the task failed.
 
 **Empty stretches.** A slot's row with no session takes its reason from slot
 use, with three codes of its own: `unrecorded`, when no record covers it;

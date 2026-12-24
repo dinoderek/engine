@@ -351,7 +351,7 @@ a.id:hover { text-decoration: underline; }
 .slot-step .step-halo { stroke: var(--ground); stroke-width: 5; }
 .slot-step .step-hit { stroke: none; stroke-width: 10; pointer-events: stroke; }
 .hatch { fill: none; stroke: var(--ground); stroke-width: 2; }
-.hatch-queued, .hatch-gap { stroke: var(--muted); }
+.hatch-queued, .hatch-idle, .hatch-gap { stroke: var(--muted); }
 .fill-working { fill: var(--phase-working); }
 .fill-reviewing { fill: var(--phase-reviewing); }
 .fill-gating { fill: var(--phase-gating); }

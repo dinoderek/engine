@@ -18,8 +18,8 @@ type ProgressRepo struct {
 }
 
 // ProgressWork is one plan or one-shot. Completed is when it was, set
-// only when that was in the period; Done and Total count its tasks at the
-// period's end, less the cancelled.
+// only when that was in the period; Done counts its tasks done by the
+// period's end, and Total those it has as of the read, less the cancelled.
 type ProgressWork struct {
 	ID        string    `json:"id"`
 	Name      string    `json:"name"`

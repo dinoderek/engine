@@ -110,7 +110,7 @@ func (p *periodReport) sessions() map[string][]ProgressSession {
 			continue
 		}
 		tl := p.timelines[at.Item]
-		s.Phases = sessionPhases(tl, s.From, s.To)
+		s.Phases = withTail(sessionPhases(tl, s.From, s.To), p.item(at.Item), s.From, s.To)
 		for _, e := range tl.Events {
 			if e.Kind == KindStep && !e.At.Before(s.From) && e.At.Before(s.To) {
 				s.Steps = append(s.Steps, ProgressStep{At: e.At, Text: e.Detail})
@@ -165,6 +165,23 @@ func sessionPhases(tl Timeline, from, to time.Time) []ProgressPhase {
 		}
 	}
 	return join(out, 0)
+}
+
+// withTail is phases, of a session of it from from to to, run on to its end:
+// the timeline of a closed or failed task stops at its last event, though its
+// session may stay, holding its slot.
+func withTail(phases []ProgressPhase, it Item, from, to time.Time) []ProgressPhase {
+	if n := len(phases); n > 0 {
+		from = phases[n-1].To
+	}
+	if !to.After(from) {
+		return phases
+	}
+	tail := ProgressPhase{Phase: PhaseGap, From: from, To: to}
+	if Closed(it.State) {
+		tail.Phase = PhaseCleanup
+	}
+	return join(append(phases, tail), 0)
 }
 
 // cutsAt are start, end and every bound of spans between them, in order.

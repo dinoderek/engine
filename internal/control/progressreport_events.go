@@ -116,7 +116,11 @@ func (p *periodReport) updateEvents() []ProgressEvent {
 		case "state", "execution-ended":
 			// A task's failure may end its session too: that is one event.
 			now := u.Snapshot != nil && u.Snapshot.Kind == "task" && u.Snapshot.State == "failed"
-			if now && !failed[u.Item] {
+			was, seen := failed[u.Item]
+			if now && !seen {
+				was = p.tx.failedBefore(u.Item, u.ID)
+			}
+			if now && !was {
 				e := p.about(ProgressTaskFailed, u.At, u.Item)
 				e.Update, e.Text = u.ID, PartsOf(u).Lead
 				out = append(out, e)
@@ -183,12 +187,14 @@ func whyDied(at Attempt) string {
 }
 
 // hostEvents are host's spells unreachable, paused and at a usage limit, as
-// its slot records show them. Every upgrade holds its hosts, which is no
-// pause of its own.
+// its slot records show them. A record nothing was read for, as while nothing
+// is coordinated, changes none, unless the host has left hosts.toml. Every
+// upgrade holds its hosts, which is no pause of its own.
 func (p *periodReport) hostEvents(host string, used []SlotUse) []ProgressEvent {
-	silent := func(u SlotUse) bool { return u.Unreachable }
-	out := p.spells(used, ProgressEvent{Kind: ProgressUnreachable, Host: host}, func(u SlotUse) bool { return u.Unreachable }, nil)
-	for _, e := range p.spells(used, ProgressEvent{Kind: ProgressPaused, Host: host}, func(u SlotUse) bool { return u.Paused }, nil) {
+	unread := func(u SlotUse) bool { return u.Unread && (u.Idle == nil || u.Idle.Code != IdleOther) }
+	silent := func(u SlotUse) bool { return u.Unreachable || unread(u) }
+	out := p.spells(used, ProgressEvent{Kind: ProgressUnreachable, Host: host}, func(u SlotUse) bool { return u.Unreachable }, unread)
+	for _, e := range p.spells(used, ProgressEvent{Kind: ProgressPaused, Host: host}, func(u SlotUse) bool { return u.Paused }, unread) {
 		if !slices.ContainsFunc(p.upgrades, func(u UpgradeRun) bool { return !e.At.Before(u.Start) && !e.At.After(u.until()) }) {
 			out = append(out, e)
 		}
@@ -206,12 +212,12 @@ func (p *periodReport) hostEvents(host string, used []SlotUse) []ProgressEvent {
 }
 
 // spells are the stretches of used in which on holds, each as e. A record
-// that is silent on it, if silent is set, changes nothing.
+// that is silent on it changes nothing.
 func (p *periodReport) spells(used []SlotUse, e ProgressEvent, on, silent func(SlotUse) bool) []ProgressEvent {
 	var out []ProgressEvent
 	running := false
 	for _, u := range used {
-		if silent != nil && silent(u) || on(u) == running {
+		if silent(u) || on(u) == running {
 			continue
 		}
 		if running = !running; running {

@@ -75,10 +75,8 @@ func DeriveTimeline(tx *Tx, task string) int {
 	return n
 }
 
-// timelineRecords are the stored events of a task and the records that give
-// it more.
+// timelineRecords are the records that give a task its events.
 type timelineRecords struct {
-	events   []TimelineEvent
 	attempts []Attempt
 	updates  []Update
 	reviews  []ReviewRound
@@ -105,9 +103,6 @@ func (t *Tx) timelineRecords(tasks []string) map[string]*timelineRecords {
 		out[id] = &timelineRecords{}
 	}
 	ids := idList(tasks)
-	for _, e := range fetchAll[TimelineEvent](t, "SELECT e.data FROM json_each(?) j CROSS JOIN timeline e ON e.task=j.value", ids) {
-		out[e.Task].events = append(out[e.Task].events, e)
-	}
 	for _, at := range fetchAll[Attempt](t, "SELECT a.data FROM json_each(?) j CROSS JOIN attempts a ON a.item=j.value"+byNumberOf("a.id"), ids) {
 		out[at.Item].attempts = append(out[at.Item].attempts, at)
 	}
