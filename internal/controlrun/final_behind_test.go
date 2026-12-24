@@ -418,21 +418,34 @@ func (m *movingHost) ControlMerge(r hostops.MergeRequest) (hostops.Merged, error
 }
 
 // With no map file nothing is an exception: a plan lands on a base that
-// changed the same unlisted file, however many commits ahead it is.
-func TestAPlanFarBehindIsDeliveredWithoutAMapFile(t *testing.T) {
+// changed the same unlisted file, however many commits ahead it is. A limit
+// the operator set hands it back.
+func TestAPlanFarBehindIsDeliveredUpToTheMapsLimit(t *testing.T) {
 	t.Parallel()
-	d := newDelivery(t, false)
-	d.integrateAll()
-	repo := d.item(d.plan.Repo)
-	repo = execute(t, d.c.Service, control.Request{Op: "repo-behind", ID: repo.ID, Version: repo.Version, State: "relaxed",
-		Item: control.Item{BehindRule: &control.BehindRule{}}})
-	w := d.worker(d.acc)
-	d.takeTurn(w)
-	d.deliver(w, gate)
-	for i := range 12 {
-		d.o.change(d.o.tip("main"), "shared", fmt.Sprintf("%d\n", i), "main")
+	for name, limit := range map[string]int{"no map file": 0, "at the limit": 12, "past the limit": 11} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			d := newDelivery(t, false)
+			d.integrateAll()
+			repo := d.item(d.plan.Repo)
+			repo = execute(t, d.c.Service, control.Request{Op: "repo-behind", ID: repo.ID, Version: repo.Version, State: "relaxed",
+				Item: control.Item{BehindRule: &control.BehindRule{CommitLimit: limit}}})
+			w := d.worker(d.acc)
+			d.takeTurn(w)
+			d.deliver(w, gate)
+			for i := range 12 {
+				d.o.change(d.o.tip("main"), "shared", fmt.Sprintf("%d\n", i), "main")
+			}
+			base := d.o.tip("main")
+			pass(t, d.c)
+			if limit == 11 {
+				d.wantUndelivered(name)
+				if u, _ := lastUpdate(t, d.c, d.acc.ID, control.MergeTurn); u.Refresh == nil || u.Refresh.Scope != control.ScopeFull || !strings.Contains(u.Body, "the limit is 11 commits") {
+					t.Fatalf("turn %+v", u)
+				}
+				return
+			}
+			d.wantDeliveredBehind(control.MergedBehind{Base: base, Commits: 12, Parent: base, Rule: repo.Version})
+		})
 	}
-	base := d.o.tip("main")
-	pass(t, d.c)
-	d.wantDeliveredBehind(control.MergedBehind{Base: base, Commits: 12, Parent: base, Rule: repo.Version})
 }
