@@ -67,7 +67,7 @@ func ControlMerge(client Client, r hostops.MergeRequest) (hostops.Merged, error)
 		if r.Plan == nil {
 			// Older hosts may know only the numeric approval form.
 			return reply, c.callNewer("merge", args, "", &reply, newer{"merge while behind", func(reason string) bool {
-				return strings.Contains(reason, "flag provided but not defined: -behind-") || strings.Contains(reason, "for flag -behind-approval")
+				return strings.Contains(reason, "flag provided but not defined: -behind-") || strings.Contains(reason, "for flag -behind-")
 			}})
 		}
 		args = append(args, "--plan-branch", r.Plan.Branch, "--plan-tip", r.Plan.Tip)
@@ -82,7 +82,8 @@ func ControlMerge(client Client, r hostops.MergeRequest) (hostops.Merged, error)
 			feature = "plan merge while behind"
 		}
 		return reply, c.callNewer("merge", args, "", &reply, newer{feature, func(reason string) bool {
-			return strings.Contains(reason, "flag provided but not defined: -plan-") || strings.Contains(reason, "flag provided but not defined: -behind-")
+			return strings.Contains(reason, "flag provided but not defined: -plan-") || strings.Contains(reason, "flag provided but not defined: -behind-") ||
+				strings.Contains(reason, "for flag -behind-")
 		}})
 	default:
 		if c, ok := client.(interface {
@@ -99,7 +100,7 @@ func ControlMerge(client Client, r hostops.MergeRequest) (hostops.Merged, error)
 // engine predating them refuses, since it would read less than was sent.
 func behindArgs(r hostops.MergeRequest) ([]string, error) {
 	b := r.Behind
-	newer := r.Plan != nil || b.Rule != nil && len(b.Rule.Full) > 0
+	newer := r.Plan != nil || b.Rule != nil && (len(b.Rule.Full) > 0 || b.Rule.Unlisted != "")
 	if !newer && b.Rule == nil && b.Readback == nil {
 		return []string{"--behind-approval", strconv.Itoa(b.Approval)}, nil
 	}

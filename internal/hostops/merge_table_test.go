@@ -4,9 +4,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/dinoderek/engine/internal/session"
 )
 
 // fullMap is safetyRule's map with every kind of area the operator can name.
@@ -17,31 +21,56 @@ func fullMap() *MergeRule {
 		}}
 }
 
-// sides is a GitHub on which pull 42 changes pr and is behind by commits that
-// change incoming, both read from one base commit.
+// anyMap is fullMap as the server stores it now: an unlisted path is
+// ordinary, and there is no limit.
+func anyMap() *MergeRule {
+	rule := fullMap()
+	rule.Unlisted = UnlistedOrdinary
+	return rule
+}
+
+// sharedBase is the commit both sides of a sides started from.
+const sharedBase = "e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1"
+
+// sides is a GitHub on which pull 42 is behind, and the host's clone, whose
+// Git says that the PR changed pr and its base incoming since sharedBase.
 type sides struct {
 	landing
 	t            *testing.T
-	pr, incoming []changedFile
+	home         string
+	pr, incoming []string
 	behind       int
 	// unread fails the read of the incoming changes.
 	unread bool
+	// compared counts the readings of the base branch.
+	compared int
 }
 
 func (s *sides) run(dir string, env []string, name string, args ...string) (string, error) {
 	line := strings.Join(args, " ")
-	encode := func(base string, behind int, files []changedFile) (string, error) {
-		data, err := json.Marshal(comparison{Base: base, Behind: &behind, Files: files})
-		return string(data), err
+	list := func(paths []string) (string, error) {
+		if len(paths) == 0 {
+			return "", nil
+		}
+		return strings.Join(paths, "\x00") + "\x00", nil
 	}
 	switch {
-	case strings.Contains(line, "compare/main..."+reviewed+" --jq "+ruleQuery):
-		return encode(judgedBase, s.behind, s.pr)
-	case strings.Contains(line, "compare/"+reviewed+"..."+judgedBase):
+	case name == "git" && args[0] == "symbolic-ref":
+		return "origin/main\n", nil
+	case name == "git" && args[0] == "merge-base":
+		return sharedBase + "\n", nil
+	case name == "git" && strings.Contains(line, sharedBase+" "+reviewed):
+		return list(s.pr)
+	case name == "git" && strings.Contains(line, sharedBase+" "+judgedBase):
 		if s.unread {
-			return "", errors.New("rate limited")
+			return "", errors.New("unreadable tree")
 		}
-		return encode(reviewed, 1, s.incoming)
+		return list(s.incoming)
+	case strings.Contains(line, "compare/main..."+reviewed+" --jq "+compareQuery):
+		s.compared++
+		if s.ghFake.behind == "" {
+			return fmt.Sprintf(`{"base":%q,"behind":%d}`, judgedBase, s.behind), nil
+		}
 	case strings.Contains(line, "repo view o/r"):
 		return "main\n", nil
 	case strings.Contains(line, "compare/main..."+mergedAs+" --jq .ahead_by"):
@@ -50,17 +79,21 @@ func (s *sides) run(dir string, env []string, name string, args ...string) (stri
 	return s.landing.run(dir, env, name, args...)
 }
 
-func changed(paths ...string) []changedFile {
-	out := []changedFile{}
-	for _, p := range paths {
-		out = append(out, changedFile{Name: p, Status: "modified"})
-	}
-	return out
-}
+func (s *sides) deps() Deps { return Deps{Run: s.run, Home: s.home} }
 
-func newSides(t *testing.T, state string, pr, incoming []changedFile) *sides {
+func changed(paths ...string) []string { return paths }
+
+// moved is a rename, both of whose names count as changed.
+func moved(from, to string) []string { return []string{from, to} }
+
+func newSides(t *testing.T, state string, pr, incoming []string) *sides {
+	t.Helper()
 	v := planPRView(t, "OPEN", reviewed, green, func(p map[string]any) { p["mergeStateStatus"] = state })
-	return &sides{landing: landing{ghFake: ghFake{view: v}, parent: judgedBase}, t: t, pr: pr, incoming: incoming, behind: 2}
+	s := &sides{landing: landing{ghFake: ghFake{view: v}, parent: judgedBase}, t: t, home: t.TempDir(), pr: pr, incoming: incoming, behind: 2}
+	if err := os.MkdirAll(filepath.Join(s.home, filepath.FromSlash(session.ControlReposDir), "o", "r", ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return s
 }
 
 // ruled is the merge of pull 42, a task's or a plan's final one, on rule.
@@ -74,16 +107,27 @@ func ruled(plan bool, rule *MergeRule) MergeRequest {
 }
 
 // The operator's table, a case per row, for a task's PR and a plan's final
-// one alike.
+// one alike. Each row is judged by a map stored before unlisted paths had a
+// meaning and by a map stored now, unless it names its own.
 func TestTheRuleTable(t *testing.T) {
 	t.Parallel()
-	moved := func(from, to string) []changedFile { return []changedFile{{Name: to, Old: from, Status: "renamed"}} }
-	many := make([]changedFile, 300)
+	many := make([]string, 400)
 	for i := range many {
-		many[i] = changedFile{Name: fmt.Sprintf("ui/%d", i), Status: "added"}
+		many[i] = fmt.Sprintf("ui/%d", i)
 	}
+	stored, now := []*MergeRule{fullMap()}, []*MergeRule{anyMap()}
+	set := func(edit func(*MergeRule)) []*MergeRule {
+		rule := anyMap()
+		edit(rule)
+		return []*MergeRule{rule}
+	}
+	refusing := set(func(r *MergeRule) { r.Unlisted = UnlistedRefuse })
+	limited := set(func(r *MergeRule) { r.CommitLimit = 40 })
+	none := set(func(r *MergeRule) { *r = MergeRule{Version: 3, Checks: []string{"test"}, Unlisted: UnlistedOrdinary} })
+	behind := func(n int) func(*sides) { return func(s *sides) { s.behind = n } }
 	for name, c := range map[string]struct {
-		pr, incoming []changedFile
+		rules        []*MergeRule
+		pr, incoming []string
 		edit         func(*sides)
 		scope, why   string
 	}{
@@ -102,28 +146,46 @@ func TestTheRuleTable(t *testing.T) {
 		"an always-full area incoming":       {pr: changed("tests/a"), incoming: changed("go.mod"), scope: RefreshFull, why: `always-full area "build"`},
 		"an always-full area in the PR":      {pr: changed("go.mod"), incoming: changed("ui/a"), scope: RefreshFull, why: `always-full area "build"`},
 		"renamed out of an exclusive area":   {pr: moved("db/1.sql", "ui/a"), incoming: changed("db/2.sql"), scope: RefreshFull, why: "exclusive"},
-		"an unmapped path":                   {pr: changed("api/a"), incoming: changed("other"), scope: RefreshFull, why: `incoming unmapped path "other"`},
-		"a truncated list":                   {pr: many, incoming: changed("api/a"), scope: RefreshFull, why: "PR file list missing or truncated"},
-		"a rename without its old name":      {pr: changed("api/a"), incoming: moved("", "ui/a"), scope: RefreshFull, why: "incomplete"},
-		"an unreadable comparison":           {pr: changed("api/a"), incoming: changed("ui/b"), edit: func(s *sides) { s.unread = true }, scope: RefreshFull, why: "cannot read"},
-		"ten commits behind":                 {pr: changed("api/a"), incoming: changed("ui/b"), edit: func(s *sides) { s.behind = 10 }},
-		"more than ten commits behind":       {pr: changed("api/a"), incoming: changed("ui/b"), edit: func(s *sides) { s.behind = 11 }, scope: RefreshFull, why: "limit is 10"},
+		"a failed Git read":                  {pr: changed("api/a"), incoming: changed("ui/b"), edit: func(s *sides) { s.unread = true }, scope: RefreshFull, why: "cannot read"},
+		"no clone on the host":               {pr: changed("api/a"), incoming: changed("ui/b"), edit: func(s *sides) { s.home = s.t.TempDir() }, scope: RefreshFull, why: "cannot read"},
+		"ten commits behind":                 {pr: changed("api/a"), incoming: changed("ui/b"), edit: behind(10)},
 		"low risk, but GitHub wants current": {pr: changed("api/a"), incoming: changed("ui/b"), edit: wantsFresh, scope: RefreshFocused, why: "GitHub requires"},
 		"full, and GitHub wants current":     {pr: changed("go.mod"), incoming: changed("ui/b"), edit: wantsFresh, scope: RefreshFull, why: "always-full"},
+
+		"stored map, an unlisted path":      {rules: stored, pr: changed("api/a"), incoming: changed("other"), scope: RefreshFull, why: `incoming unlisted path "other"`},
+		"stored map, 400 files":             {rules: stored, pr: many, incoming: changed("api/a"), scope: RefreshFull, why: "300 or more"},
+		"stored map, eleven commits":        {rules: stored, pr: changed("api/a"), incoming: changed("ui/b"), edit: behind(11), scope: RefreshFull, why: "limit is 10"},
+		"an unlisted path":                  {rules: now, pr: changed("api/a"), incoming: changed("other")},
+		"an unlisted file on both sides":    {rules: now, pr: changed("other"), incoming: changed("other")},
+		"unlisted beside always-full":       {rules: now, pr: changed("other"), incoming: changed("go.mod"), scope: RefreshFull, why: "always-full"},
+		"unlisted beside a shared area":     {rules: now, pr: changed("other", "tests/a"), incoming: changed("tests/b", "ui/a"), scope: RefreshFocused, why: `shared area "tests"`},
+		"400 files, 40 commits":             {rules: now, pr: many, incoming: changed("api/a"), edit: behind(40)},
+		"400 files coming in":               {rules: now, pr: changed("api/a"), incoming: many},
+		"refusing, an unlisted path":        {rules: refusing, pr: changed("api/a"), incoming: changed("other"), scope: RefreshFull, why: `unlisted path "other"`},
+		"refusing, only listed paths":       {rules: refusing, pr: changed("api/a"), incoming: changed("ui/b"), edit: behind(40)},
+		"at the map's commit limit":         {rules: limited, pr: changed("api/a"), incoming: changed("ui/b"), edit: behind(40)},
+		"past the map's commit limit":       {rules: limited, pr: changed("api/a"), incoming: changed("ui/b"), edit: behind(41), scope: RefreshFull, why: "limit is 40 commits"},
+		"no map file, the same file":        {rules: none, pr: changed("go.mod"), incoming: changed("go.mod", "api/a"), edit: behind(400)},
+		"no map file, GitHub wants current": {rules: none, pr: changed("a"), incoming: changed("b"), edit: wantsFresh, scope: RefreshFocused, why: "GitHub requires"},
 	} {
-		for _, plan := range []bool{false, true} {
-			t.Run(fmt.Sprintf("%s/plan %v", name, plan), func(t *testing.T) {
-				t.Parallel()
-				s := newSides(t, "CLEAN", c.pr, c.incoming)
-				if c.edit != nil {
-					c.edit(s)
-				}
-				m, err := Merge(Deps{Run: s.run}, ruled(plan, fullMap()))
-				if err != nil {
-					t.Fatal(err)
-				}
-				s.wantAnswer(m, c.scope, c.why)
-			})
+		if c.rules == nil {
+			c.rules = []*MergeRule{fullMap(), anyMap()}
+		}
+		for _, rule := range c.rules {
+			for _, plan := range []bool{false, true} {
+				t.Run(fmt.Sprintf("%s/plan %v/unlisted %q", name, plan, rule.Unlisted), func(t *testing.T) {
+					t.Parallel()
+					s := newSides(t, "CLEAN", c.pr, c.incoming)
+					if c.edit != nil {
+						c.edit(s)
+					}
+					m, err := Merge(s.deps(), ruled(plan, rule))
+					if err != nil {
+						t.Fatal(err)
+					}
+					s.wantAnswer(m, c.scope, c.why)
+				})
+			}
 		}
 	}
 }
@@ -155,7 +217,7 @@ func TestAnOldMapSaysNothingNew(t *testing.T) {
 	old := fullMap()
 	old.Shareable, old.Exclusive, old.Full = nil, nil, nil
 	for name, c := range map[string]struct {
-		pr, incoming []changedFile
+		pr, incoming []string
 		why          string
 	}{
 		"different areas":        {changed("api/a"), changed("ui/b"), ""},
@@ -163,12 +225,12 @@ func TestAnOldMapSaysNothingNew(t *testing.T) {
 		"a file in both docs":    {changed("docs/x.md"), changed("docs/x.md"), "shared file"},
 		"docs on both sides":     {changed("docs/x.md"), changed("docs/y.md"), "shared area"},
 		"migrations both sides":  {changed("db/1.sql"), changed("db/2.sql"), "shared area"},
-		"an unmapped path":       {changed("other"), changed("ui/b"), "unmapped"},
+		"an unlisted path":       {changed("other"), changed("ui/b"), "unlisted"},
 		"leaves beside anything": {changed("tests/a"), changed("tests/b"), ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s := newSides(t, "CLEAN", c.pr, c.incoming)
-			m, err := Merge(Deps{Run: s.run}, ruled(false, old))
+			m, err := Merge(s.deps(), ruled(false, old))
 			if err != nil || s.merged() != (c.why == "") || !strings.Contains(m.Reason, c.why) || m.Refresh != nil {
 				t.Fatalf("merge %+v (%+v), %v; want %q", m, m.Refresh, err, c.why)
 			}
@@ -188,7 +250,7 @@ func TestAMergeGitHubRefusesAsOutOfDateNamesItsRefresh(t *testing.T) {
 			}
 			return s.run(dir, env, name, args...)
 		}
-		m, err := Merge(Deps{Run: run}, ruled(plan, fullMap()))
+		m, err := Merge(Deps{Run: run, Home: s.home}, ruled(plan, fullMap()))
 		if err != nil || m.Code != CodeBehind || m.Refresh == nil || m.Refresh.Scope != RefreshFocused {
 			t.Errorf("plan %v: merge %+v (%+v), %v", plan, m, m.Refresh, err)
 		}
@@ -217,7 +279,7 @@ func TestAPlansFinalPRMergesBehindOnlyWithPermission(t *testing.T) {
 	t.Parallel()
 	for _, focused := range []bool{false, true} {
 		s := behindMain(t, "OPEN", "2", judgedBase)
-		m, err := Merge(Deps{Run: s.run}, planBehindRequest(focused))
+		m, err := Merge(s.deps(), planBehindRequest(focused))
 		want := LandedBehind{Base: judgedBase, Commits: 2, Parent: judgedBase, Approval: 17}
 		if err != nil || m.Code != CodeMerged || m.Head != reviewed || m.Commit != mergedAs || m.Behind == nil || *m.Behind != want {
 			t.Errorf("focused %v: approved %+v (%+v), %v", focused, m, m.Behind, err)
@@ -225,7 +287,7 @@ func TestAPlansFinalPRMergesBehindOnlyWithPermission(t *testing.T) {
 		strict := planBehindRequest(focused)
 		strict.Behind = nil
 		s = behindMain(t, "OPEN", "2", judgedBase)
-		if m, err := Merge(Deps{Run: s.run}, strict); err != nil || m.Code != CodeBehind || s.merged() {
+		if m, err := Merge(s.deps(), strict); err != nil || m.Code != CodeBehind || s.merged() {
 			t.Errorf("focused %v: without a permission %+v, %v", focused, m, err)
 		}
 	}
@@ -237,27 +299,27 @@ func TestAPlansBaseThatMovesDuringTheMergeIsRecorded(t *testing.T) {
 	t.Parallel()
 	later := strings.Repeat("d", 40)
 	s := behindMain(t, "OPEN", "2", later)
-	m, err := Merge(Deps{Run: s.run}, planBehindRequest(true))
+	m, err := Merge(s.deps(), planBehindRequest(true))
 	if err != nil || m.Behind == nil || m.Behind.Base != judgedBase || m.Behind.Parent != later || !strings.Contains(m.Reason, "moved in between") {
 		t.Fatalf("merge %+v (%+v), %v", m, m.Behind, err)
 	}
 	s = behindMain(t, "OPEN", "0", later)
 	r := planBehindRequest(true)
 	r.Plan.Base = judgedBase
-	m, err = Merge(Deps{Run: s.run}, r)
+	m, err = Merge(s.deps(), r)
 	if want := (LandedBehind{Base: judgedBase, Parent: later, Approval: 17}); err != nil || m.Behind == nil || *m.Behind != want {
 		t.Fatalf("a head current when checked: %+v (%+v), %v", m, m.Behind, err)
 	}
 	// Landing on the base it was current with is no merge while behind.
 	s = behindMain(t, "OPEN", "0", judgedBase)
 	r = planBehindRequest(false)
-	if m, err := Merge(Deps{Run: s.run}, r); err != nil || m.Code != CodeMerged || m.Behind != nil {
+	if m, err := Merge(s.deps(), r); err != nil || m.Code != CodeMerged || m.Behind != nil {
 		t.Fatalf("a current head: %+v (%+v), %v", m, m.Behind, err)
 	}
 	r = planBehindRequest(true)
 	r.Plan.Base = offTip
 	s = behindMain(t, "OPEN", "0", judgedBase)
-	if m, err := Merge(Deps{Run: s.run}, r); err != nil || m.Code != CodeBehind || s.merged() || !strings.Contains(m.Reason, "focused gate tested base") {
+	if m, err := Merge(s.deps(), r); err != nil || m.Code != CodeBehind || s.merged() || !strings.Contains(m.Reason, "tested base") {
 		t.Fatalf("a current head off its tested base: %+v, %v", m, err)
 	}
 }
@@ -271,7 +333,7 @@ func TestAPlansLostMergeReplyIsReadBack(t *testing.T) {
 		s := behindMain(t, state, behind, judgedBase)
 		r := planBehindRequest(true)
 		r.Behind = b
-		m, err := Merge(Deps{Run: s.run}, r)
+		m, err := Merge(s.deps(), r)
 		if s.merged() {
 			t.Errorf("merged again: %v", s.calls)
 		}
@@ -293,11 +355,11 @@ func TestAPlansLostMergeReplyIsReadBack(t *testing.T) {
 	}
 	s := behindMain(t, "MERGED", "2", "")
 	r := planBehindRequest(true)
-	if m, err := Merge(Deps{Run: s.run}, r); err == nil || !strings.Contains(err.Error(), "no parent") {
+	if m, err := Merge(s.deps(), r); err == nil || !strings.Contains(err.Error(), "no parent") {
 		t.Errorf("no parent shown: %+v, %v", m, err)
 	}
 	s.fail = map[string]error{"/git/commits/": errors.New("rate limited")}
-	if m, err := Merge(Deps{Run: s.run}, r); err == nil {
+	if m, err := Merge(s.deps(), r); err == nil {
 		t.Errorf("an unread commit gave %+v", m)
 	}
 }
@@ -311,7 +373,7 @@ func TestAPermittedPlanStillNeedsItsNamedChecks(t *testing.T) {
 			s.view = planPRView(t, "OPEN", reviewed, checks, nil)
 			r := ruled(true, nil)
 			r.Behind = b
-			if m, err := Merge(Deps{Run: s.run}, r); err != nil || m.Code != code || s.merged() {
+			if m, err := Merge(s.deps(), r); err != nil || m.Code != code || s.merged() {
 				t.Errorf("%s: %+v, %v", code, m, err)
 			}
 		}
@@ -320,7 +382,6 @@ func TestAPermittedPlanStillNeedsItsNamedChecks(t *testing.T) {
 
 func TestThePermitFlagRefusesWhatItDoesNotKnow(t *testing.T) {
 	t.Parallel()
-	h := newHome(t, "mac")
 	args := []string{"merge", "--json", "--repo", "o/r", "--pr", "42", "--head", reviewed, "--method", "squash",
 		"--plan-branch", "plan/demo", "--plan-tip", reviewed, "--check", "test", "--behind-permit"}
 	s := newSides(t, "CLEAN", changed("api/a"), changed("ui/b"))
@@ -328,11 +389,12 @@ func TestThePermitFlagRefusesWhatItDoesNotKnow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if code, reply, _ := call(t, Deps{Run: s.run, Home: h.dir}, "", append(slices.Clone(args), string(data))...); code != 0 || reply["outcome"] != MergeDone || reply["behind"] == nil {
+	if code, reply, _ := call(t, s.deps(), "", append(slices.Clone(args), string(data))...); code != 0 || reply["outcome"] != MergeDone || reply["behind"] == nil {
 		t.Errorf("exit %d, %v", code, reply)
 	}
-	for _, bad := range []string{"17", "{", `{"rule":{"later":true}}`} {
-		if code, reply, _ := call(t, Deps{Run: s.run, Home: h.dir}, "", append(slices.Clone(args), bad)...); code == 0 || reply["refused"] != true {
+	for _, bad := range []string{"17", "{", `{"rule":{"later":true}}`, `{"rule":{"version":3,"checks":["test"],"unlisted":"other"}}`,
+		`{"rule":{"version":3,"checks":["test"],"unlisted":"refuse"}}`, `{"rule":{"version":0,"checks":["test"],"unlisted":"ordinary"}}`} {
+		if code, reply, _ := call(t, s.deps(), "", append(slices.Clone(args), bad)...); code == 0 || reply["refused"] != true {
 			t.Errorf("%s: exit %d, %v", bad, code, reply)
 		}
 	}
@@ -345,7 +407,7 @@ func TestUnreadableBaseComparisonRequiresFullRefresh(t *testing.T) {
 			t.Run(fmt.Sprintf("plan %v answer %q", plan, answer), func(t *testing.T) {
 				t.Parallel()
 				s := newSides(t, "BEHIND", nil, nil)
-				d := Deps{Run: func(dir string, env []string, name string, args ...string) (string, error) {
+				d := Deps{Home: s.home, Run: func(dir string, env []string, name string, args ...string) (string, error) {
 					if strings.Contains(strings.Join(args, " "), "compare/main..."+reviewed) {
 						if answer == "" {
 							return "", errors.New("rate limited")

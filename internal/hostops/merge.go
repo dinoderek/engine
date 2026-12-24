@@ -205,33 +205,25 @@ func mergeNow(d Deps, r MergeRequest, p prState, behind *LandedBehind) (Merged, 
 }
 
 // mergeBase checks a head against its base (judgeBehind). A plan's with no
-// permission to be behind must be current, or on the exact default branch
-// commit for a focused acceptance sync whose parents have already been
-// verified.
+// permission to be behind must be current, and one whose gate was narrower
+// than the full one also on the exact default branch commit it names.
 func mergeBase(d Deps, r MergeRequest, p prState) (*LandedBehind, Merged, error) {
 	if r.Plan == nil || r.Behind != nil {
 		return judgeBehind(d, r, p)
 	}
-	verdict, err := planBase(d, r, p.Base)
+	verdict, err := planBase(d, r, p)
 	return nil, verdict, err
 }
 
-func planBase(d Deps, r MergeRequest, branch string) (Merged, error) {
-	query := ".behind_by"
-	if r.Plan.Base != "" {
-		query = ".base_commit.sha"
-	}
-	out, err := d.Run(d.Home, nil, "gh", "api", fmt.Sprintf("repos/%s/compare/%s...%s", r.Repo, branch, r.Head), "--jq", query)
-	if err != nil {
-		return Merged{}, fmt.Errorf("compare %s with %s: %w", r.Head, branch, err)
-	}
-	got := strings.TrimSpace(out)
-	if query == ".base_commit.sha" {
-		if got != r.Plan.Base {
-			return movedBase(branch, r.Plan.Base, got), nil
-		}
-	} else if got != "0" {
-		return Merged{Outcome: MergeRefused, Code: CodeBehind, Reason: fmt.Sprintf("%s moved: the head is %s commits behind it; merge it in and gate again", branch, got)}, nil
+func planBase(d Deps, r MergeRequest, p prState) (Merged, error) {
+	base, err := compareBase(d, r, p)
+	switch {
+	case err != nil:
+		return Merged{}, err
+	case r.Plan.Base != "" && base.Base != r.Plan.Base:
+		return movedBase(p.Base, r.Plan.Base, base.Base), nil
+	case *base.Behind != 0:
+		return Merged{Outcome: MergeRefused, Code: CodeBehind, Reason: fmt.Sprintf("%s moved: the head is %d commits behind it; merge it in and gate again", p.Base, *base.Behind)}, nil
 	}
 	return Merged{}, nil
 }

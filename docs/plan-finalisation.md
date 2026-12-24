@@ -6,8 +6,8 @@
 
 `merge` takes a plan's final-PR binding (`--plan-branch`, `--plan-tip`, one
 `--check` per name in its gate contract's `checks`) for the coordinator to
-supply. A focused request also binds the expected default-branch commit
-and tested tree (`--plan-base`, `--plan-tree`). Before the task-mode
+supply. A request on less than the full gate also binds the expected
+default-branch commit and tested tree (`--plan-base`, `--plan-tree`). Before the task-mode
 verdicts, the host refuses:
 
 | Code | When |
@@ -22,8 +22,8 @@ verdicts, the host refuses:
 The request's head must be the recorded tip. No checks at all, or a skipped
 or neutral named check, is not green. A missing named check waits only
 while other checks run or none has reported. Then, as for a task, the PR
-must be green, mergeable, unblocked and not behind its base; for a focused
-request the live base must equal the bound commit. Behind, it merges as a
+must be green, mergeable, unblocked and not behind its base; where a base is
+bound, the live base must be it. Behind, it merges as a
 task's does (`merge-behind.md`), except by rebase, whose landed commit
 cannot show its base.
 
@@ -57,11 +57,11 @@ Each repository grants one turn per acceptance host (`internal/control/final_hos
 In plan delivery `merge-ready` comes only from the acceptance task holding
 the turn: its PR, the recorded tip as `--head`, and its gate evidence
 (integrate's flags except `--form` and `--refresh-base`). Set `--base`
-to the expected default-branch commit. Use full evidence or reuse the
-integrated focused sync's exact tree, commands, timing and default-branch
-parent (`plan-integration.md`). It is a 409 without the turn, with an
+to the expected default-branch commit. Use full evidence, or repeat the exact
+tree, scope, commands and timing the tip was integrated on, with its chain's
+last default-branch parent (`plan-integration.md`). It is a 409 without the turn, with an
 unfinished prerequisite, a head other than the tip, a gap in recorded
-integration ancestry or invalid gate evidence. Integration or rework voids
+integration ancestry, a broken chain or invalid gate evidence. Integration or rework voids
 the request. A base that moved on either merges behind or gets a
 `merge-turn`.
 
@@ -105,7 +105,7 @@ default branch holding that commit, whatever the method. Anything less is
 an error: the next call reads it back, so a merge whose reply was lost is
 recorded once and never made twice. A reply without the commit, from an
 older host, counts as such an error. An unanswered call's saved permission outlives its request, so the same
-head's next request reads the outcome back. Focused delivery also verifies the
+head's next request reads the outcome back. Delivery on less than the full gate also verifies the
 landed tree and first parent, or, merged while behind, records the base it
 landed on beside the one judged. Rebase delivery requires the full gate
 because its landed commit does not identify the exact base. A merge

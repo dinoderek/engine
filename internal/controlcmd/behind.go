@@ -29,10 +29,14 @@ func parseBehind(args []string) (control.Request, error) {
 	if r.State == "strict" && *file == "" {
 		return r, nil
 	}
-	if r.State != "relaxed" || *file == "" {
-		return r, fmt.Errorf("choose strict or relaxed --rule-file <toml>")
+	if r.State != "relaxed" {
+		return r, fmt.Errorf("choose strict, or relaxed [--rule-file <toml>]")
 	}
 	var rule control.BehindRule
+	r.Item.BehindRule = &rule
+	if *file == "" {
+		return r, nil // no exceptions
+	}
 	meta, err := toml.DecodeFile(*file, &rule)
 	if err != nil {
 		return r, err
@@ -40,6 +44,5 @@ func parseBehind(args []string) (control.Request, error) {
 	if keys := meta.Undecoded(); len(keys) > 0 {
 		return r, fmt.Errorf("unknown rule key %s", keys[0])
 	}
-	r.Item.BehindRule = &rule
 	return r, nil
 }

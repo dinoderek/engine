@@ -22,12 +22,17 @@ const (
 const (
 	FormTask = "task"
 	FormSync = "sync"
-	// FormRefresh is the stored form of a sync using focused evidence.
+	// FormRefresh and FormEdit are the stored forms of a sync and of the
+	// acceptance task's own candidate that ran less than the full gate: the
+	// host verifies more of them.
 	FormRefresh = "acceptance-refresh"
+	FormEdit    = "acceptance-edit"
 )
 
-// Gate scopes, narrowest first.
+// Gate scopes, narrowest first. A documentation-only candidate changes only
+// Markdown and ran the repository's static checks, no test command.
 const (
+	ScopeDocs    = "docs"
 	ScopeFocused = "focused"
 	ScopeFull    = "full"
 )
@@ -50,13 +55,14 @@ type Evidence struct {
 	Base string `json:"base,omitempty"`
 	Head string `json:"head"`
 	Tree string `json:"tree,omitempty"`
-	// RefreshBase is the default-branch parent of a focused acceptance sync.
+	// RefreshBase is the default-branch parent of a sync that ran less than
+	// the full gate.
 	RefreshBase string `json:"refresh_base,omitempty"`
-	// PriorTree is the tree of the previous acceptance proof, set by Engine.
+	// PriorTree is the tree tested on Base (gateChain.proof), set by Engine.
 	PriorTree string `json:"prior_tree,omitempty"`
-	// Form is FormTask, FormSync or FormRefresh; empty is FormTask.
+	// Form is FormTask, FormSync, FormRefresh or FormEdit; empty is FormTask.
 	Form string `json:"form,omitempty"`
-	// Scope is the gate's: ScopeFocused or ScopeFull.
+	// Scope is the gate's: ScopeDocs, ScopeFocused or ScopeFull.
 	Scope string `json:"scope,omitempty"`
 	// Runs are the commands the gate ran and their results.
 	Runs    []GateRun `json:"runs,omitempty"`
@@ -108,6 +114,9 @@ func (s Service) integrateRequest(tx *Tx, a Actor, r Request) (Response, error) 
 		return Response{}, err
 	}
 	ev.PriorTree = ""
+	if ev.Form == FormEdit {
+		ev.Form = FormTask // the server decides (allowStep)
+	}
 	if err := integrable(tx, item, plan, &ev); err != nil {
 		return Response{}, err
 	}
@@ -153,14 +162,14 @@ func validEvidence(in *Evidence) (Evidence, error) {
 		return ev, problem(400, "base, head and tree must be full 40-character object names")
 	case ev.Head == ev.Base:
 		return ev, problem(400, "the head is its base: there is nothing to integrate")
-	case ev.Form != FormTask && !ev.sync():
+	case ev.Form != FormTask && ev.Form != FormEdit && !ev.sync():
 		return ev, problem(400, "form is %s or %s", FormTask, FormSync)
-	case ev.Scope != ScopeFocused && ev.Scope != ScopeFull:
-		return ev, problem(400, "scope is %s or %s", ScopeFocused, ScopeFull)
-	case ev.Form == FormRefresh && (ev.Scope != ScopeFocused || !headRe.MatchString(ev.RefreshBase)):
-		return ev, problem(400, "a focused sync needs a full default-branch commit as refresh-base")
-	case ev.Form == FormTask && ev.RefreshBase != "":
-		return ev, problem(400, "refresh-base is only for a focused sync")
+	case ev.Scope != ScopeDocs && ev.Scope != ScopeFocused && ev.Scope != ScopeFull:
+		return ev, problem(400, "scope is %s, %s or %s", ScopeDocs, ScopeFocused, ScopeFull)
+	case ev.Form == FormRefresh && (ev.Scope == ScopeFull || !headRe.MatchString(ev.RefreshBase)):
+		return ev, problem(400, "refresh-base is a full default-branch commit, for a sync that ran less than the full gate")
+	case !ev.sync() && ev.RefreshBase != "":
+		return ev, problem(400, "refresh-base is only for a sync")
 	case ev.Text == "":
 		return ev, problem(400, "an integration request needs its evidence text")
 	case ev.Started.IsZero() || ev.Ended.Before(ev.Started):
@@ -209,31 +218,26 @@ func integrable(tx *Tx, item, plan Item, ev *Evidence) error {
 	if err != nil {
 		return problem(409, "plan delivery needs one acceptance task: %v", err)
 	}
-	if ev.sync() && item.ID != acceptance {
-		return allowTaskSync(item, plan, acceptance, *ev)
-	}
-	if RequiredScope(plan, item.ID == acceptance) == ScopeFull && ev.Scope != ScopeFull {
-		return allowAcceptanceRefresh(tx, item, plan, ev)
-	}
-	return nil
-}
-
-// allowTaskSync refuses a sync from item, which is not plan's acceptance
-// task, without the registered full gate, whatever item's own candidate needs.
-func allowTaskSync(item, plan Item, acceptance string, ev Evidence) error {
+	own := item.ID == acceptance
 	switch {
-	case ev.Form == FormRefresh:
-		return problem(409, "only the acceptance task %s can use a focused refresh: run the full gate and request %s's sync without refresh-base", acceptance, item.ID)
-	case ev.Scope != ScopeFull:
-		return problem(409, "%s's sync needs the full gate, not the %s one", item.ID, ev.Scope)
-	case plan.Gates == nil || !ranGate(ev, plan.Gates.Full):
-		return problem(409, "%s's sync needs %s's registered full command among its passed runs", item.ID, plan.ID)
+	case ev.Scope == ScopeFull && ev.sync() && !own:
+		if plan.Gates == nil || !ranGate(*ev, plan.Gates.Full) {
+			return problem(409, "%s's sync needs %s's registered full command among its passed runs", item.ID, plan.ID)
+		}
+	case ev.Scope == ScopeFull:
+	case own:
+		return acceptanceChain(plan, item.ID).allowStep(tx, item.ID, ev)
+	case ev.sync():
+		return planChain(tx, plan).allowStep(tx, item.ID, ev)
+	case ev.Scope != RequiredScope(plan, false):
+		return problem(409, "%s's candidate needs the %s gate, not the %s one", item.ID, RequiredScope(plan, false), ev.Scope)
 	}
 	return nil
 }
 
-// RequiredScope is the gate a task's own candidate needs. A sync's differs:
-// see allowTaskSync and allowAcceptanceRefresh.
+// RequiredScope is the gate a task's own candidate needs with no recorded
+// full pass. After one, the acceptance task's candidate, and any clean sync,
+// can run less (gateChain.allowStep).
 func RequiredScope(plan Item, acceptance bool) string {
 	if acceptance || plan.Gates == nil || plan.Gates.Focused == "" {
 		return ScopeFull

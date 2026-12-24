@@ -324,3 +324,21 @@ func TestAPaneAnswerNeverApproves(t *testing.T) {
 		t.Fatalf("open question %d, task %s, standing %d", OwnQuestion(st.tx(), task.ID), st.Items[task.ID].State, standing(t, s, task.ID))
 	}
 }
+
+// Relaxed mode never offers the tested head: the map decides, or a refresh
+// does. The operator can still approve it unasked.
+func TestARelaxedRepositoryOffersNoTestedHead(t *testing.T) {
+	t.Parallel()
+	d := newDelivering(t)
+	a, _ := d.requested(t)
+	ask := Request{Op: "ask", ID: d.acc.ID, MergeHead: sha('c'), Parts: Parts{Lead: "Merge the tested head?"}}
+	set := func(r Request) {
+		r.Op, r.ID, r.Version = "repo-behind", d.repo.ID, d.item(t, d.repo.ID).Version
+		call(t, d.s, op, r)
+	}
+	set(Request{State: "relaxed", Item: Item{BehindRule: &BehindRule{}}})
+	reject(t, d.s, a, ask, 409)
+	call(t, d.s, op, approveTip(d.acc.ID, 'c'))
+	set(Request{State: "strict"})
+	call(t, d.s, a, ask)
+}

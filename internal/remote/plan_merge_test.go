@@ -27,6 +27,9 @@ func TestPlanMergeRepliesAlikeOverSSHAndLocally(t *testing.T) {
 		case strings.Contains(line, "repo view"):
 			return "main\n", nil
 		case strings.Contains(line, "compare"):
+			if strings.Contains(line, "behind: .behind_by") {
+				return `{"base":"` + commit + `","behind":0}`, nil
+			}
 			return "0\n", nil
 		}
 		return "", nil

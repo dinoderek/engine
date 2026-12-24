@@ -5,19 +5,25 @@
 ## Modes
 
 Strict is the default: a behind head merges only on the operator's approval.
-Only the operator sets `engine repo behind <repo> relaxed --rule-file <toml>
---version <n>`, or restores `strict` without a file. Relaxed needs a gate
-contract naming a PR check; removing all named checks restores strict. The
-server keeps the map and records changes. Under a map that names its `full`
-areas, the table holds alike for a task's PR and a plan's final PR.
+Only the operator sets `engine repo behind <repo> relaxed [--rule-file <toml>]
+--version <n>`, or `strict`. Relaxed needs a gate contract naming a PR check;
+removing all named checks restores strict. The server keeps the map and
+records changes. In relaxed mode the table decides alike for a task's PR and
+a plan's final PR, however far behind, and a session cannot offer the tested
+head to the operator (`offerMerge`), who can still approve one.
 
 ## The map
+
+The map lists only exceptions. With no file there are none, and every clean,
+green head merges. Every field is optional:
 
 ```toml
 leaf = ["docs", "tests"]
 shareable = ["docs"]
 exclusive = ["migrations"]
 full = ["build"]
+unlisted = "ordinary"
+commit_limit = 0
 [paths]
 "src/" = ["api", "ui"]
 "src/docs/" = ["docs"]
@@ -30,21 +36,32 @@ The longest literal prefix wins. `leaf` areas are ones nothing depends on;
 `shareable` ones may change on both sides, even in one file; `exclusive`
 ones never on both; `full` ones, dependencies and build configuration, on
 neither. An area is not both `leaf` or `shareable` and `exclusive` or
-`full`. A map using `shareable` or `exclusive` must name `full`.
+`full`.
 
-**A map without `full`** only decides whether a task's behind head merges,
-as the table does with those lists empty. Its turns name no scope, and a
-plan's final PR keeps the strict checks, as in strict mode.
+- **`unlisted`** is what a path no prefix matches is: `ordinary`, the
+  default, which both sides may change, or `refuse`, which needs the full
+  command.
+- **`commit_limit`** is how many commits behind a head may merge. The
+  default, 0, is no limit.
+
+**A stored map without `unlisted`** predates the field and keeps its meaning:
+it refuses an unlisted path, more than ten commits and 300 files or more on a
+side. Naming no `full` area either, it decides only whether a task's behind
+head merges: its turns name no scope, and a plan's final PR keeps the strict
+checks. `engine repo show <repo>` shows the map. To replace it, set `relaxed`
+again: with no file, or with a file of the exceptions worth keeping, which
+the server stores as `ordinary` unless it says `refuse`.
 
 ## The table
 
-The host judges the PR's changes against the incoming commits, both from one
-base commit, counting both names of a rename. The first row that holds
-decides (`internal/hostops/merge_rule.go`):
+The host reads both sides' changed files with Git in its clone, from the one
+commit the head and the base share, counting both names of a rename
+(`internal/hostops/changed_paths.go`). The first row that holds decides
+(`internal/hostops/merge_rule.go`):
 
 | Case | Result |
 | --- | --- |
-| a conflict, a moved head, an unmapped path, an incomplete list (300 files included), an unreadable comparison, an uncertain merge state, a named check without outright success, more than ten commits behind | refresh, full |
+| a conflict, a moved head, changes Git cannot read, an unreadable comparison, an uncertain merge state, a named check without outright success, a path or count the map refuses | refresh, full |
 | either side touches a `full` area | refresh, full |
 | both sides touch one `exclusive` area | refresh, full |
 | a shared file with an area that is not `shareable` | refresh, focused |

@@ -274,6 +274,7 @@ func dispatch(op string, args []string, d Deps, in io.Reader) (any, error) {
 		fs.StringVar(&integrate.RefreshBase, "refresh-base", "", "")
 		fs.StringVar(&integrate.Tree, "tree", "", "")
 		fs.StringVar(&integrate.PriorTree, "prior-tree", "", "")
+		fs.BoolVar(&integrate.DocsOnly, "docs-only", false, "")
 		fs.BoolVar(&integrate.VerifyOnly, "verify-only", false, "")
 	case "review-audit":
 		bindReviewAuditFlags(fs, &audit)

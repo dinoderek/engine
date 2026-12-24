@@ -378,18 +378,23 @@ func turn(tx *Tx, e QueueEntry, plan Item, now time.Time) {
 	e.Phase, e.TurnAt, e.Reason = QueueRefresh, now, "built on an old tip"
 	tx.PutQueueEntry(e)
 	acceptance, _ := planAcceptance(tx, plan)
-	in := plan.Integration
-	gate, instead := "the "+RequiredScope(plan, e.Task == acceptance)+" gate", ""
+	in, own := plan.Integration, e.Task == acceptance
+	gate, instead := "the "+RequiredScope(plan, own)+" gate", ""
 	rebuild := fmt.Sprintf("Rebuild your change as one commit whose sole parent is %s and check it with engine revalidate <reviewed-sha> %s", in.Tip, in.Tip)
-	if req := tx.update(e.Request); req.Evidence != nil && req.Evidence.sync() {
+	chain, narrower := acceptanceChain(plan, e.Task), "the focused gate, the static checks alone if only Markdown changed (--scope docs), or the full gate if neither covers the change"
+	req := tx.update(e.Request)
+	sync := req.Evidence != nil && req.Evidence.sync()
+	if sync {
 		rebuild = fmt.Sprintf("Make your sync again as a merge whose first parent is %s and whose second is on the default branch, and review it afresh", in.Tip)
-		a := acceptanceGate{item: tx.item(e.Task), plan: plan}
-		switch {
-		case e.Task != acceptance:
-			gate = "the full gate"
+		gate, narrower = "the full gate", "the focused gate for a clean sync, the static checks alone if it brings in only Markdown (--scope docs), or the full gate if neither covers it"
+		if !own {
+			chain = planChain(tx, plan)
 			instead = " If that tip already holds the default-branch commit you need, set the task running instead and carry on from it."
-		case a.allowsFocused() && a.gateOn(tx, in.Tip, "") != nil:
-			gate = "the focused gate for an eligible clean sync, otherwise the full gate"
+		}
+	}
+	if (own || sync) && chain.narrows() {
+		if proof, _ := chain.proof(tx, in.Tip); proof != nil {
+			gate = narrower
 		}
 	}
 	tx.AppendUpdate(coordinatorActor, Request{ID: e.Task, ReplyTo: e.Request}, KindIntegrateTurn, fmt.Sprintf(

@@ -238,7 +238,7 @@ func bindFinal(plan control.Item, holder *control.FinalTurn, e control.QueueEntr
 		return nil
 	}
 	b := &hostops.PlanMerge{Branch: plan.Integration.Branch, Tip: plan.Integration.Tip}
-	if ev != nil && ev.Scope == control.ScopeFocused {
+	if ev != nil && ev.Scope != control.ScopeFull {
 		b.Base, b.Tree = ev.Base, ev.Tree
 	}
 	if plan.Gates != nil {
@@ -251,7 +251,7 @@ func bindFinal(plan control.Item, holder *control.FinalTurn, e control.QueueEntr
 // call first gets a read-only probe. If the PR is still open, the next pass
 // starts afresh with the current policy and approval. A plan's rebase
 // delivery gets none: its landed commit cannot show the base it landed on.
-// Nor does a map that names no always-full areas cover a plan's final PR.
+// Nor does a map that says nothing of refreshes cover a plan's final PR.
 func (c *Coordinator) reserveBehind(repo control.Item, a *reconcile.Action) (*hostops.MergeBehind, bool, error) {
 	e := a.Entry
 	if a.Bind != nil && a.Request.Merge != nil && a.Request.Merge.Method == "rebase" {
@@ -267,7 +267,8 @@ func (c *Coordinator) reserveBehind(repo control.Item, a *reconcile.Action) (*ho
 		e.PendingApproval = a.Approval
 	case repo.BehindMode == "relaxed" && rule != nil && repo.Gates != nil && (a.Bind == nil || rule.Scopes()):
 		behind.Rule = &hostops.MergeRule{Version: rule.Version, Paths: rule.Paths, Leaf: rule.Leaf,
-			Shareable: rule.Shareable, Exclusive: rule.Exclusive, Full: rule.Full, Checks: repo.Gates.Checks}
+			Shareable: rule.Shareable, Exclusive: rule.Exclusive, Full: rule.Full, Checks: repo.Gates.Checks,
+			Unlisted: rule.Unlisted, CommitLimit: rule.CommitLimit}
 		e.PendingRule = rule.Version
 	default:
 		return nil, true, nil

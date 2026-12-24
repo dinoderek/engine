@@ -51,7 +51,7 @@ func (s Service) finalRequest(tx *Tx, a Actor, r Request, item, plan Item) (Resp
 	if err := finalReady(tx, a, item, plan, m); err != nil {
 		return Response{}, err
 	}
-	ev, err := finalEvidence(tx, r.Evidence, m, acceptanceGate{item: item, plan: plan})
+	ev, err := finalEvidence(tx, r.Evidence, m, acceptanceChain(plan, item.ID))
 	if err != nil {
 		return Response{}, err
 	}
@@ -115,8 +115,9 @@ func finalReady(tx *Tx, a Actor, item, plan Item, m MergeRequest) error {
 
 // finalEvidence is a final request's evidence, as the server stores it: a
 // passing gate and the APPROVED review of the request's own head, on the
-// expected base. A focused run must match the recorded acceptance sync.
-func finalEvidence(tx *Tx, in *Evidence, m MergeRequest, acceptance acceptanceGate) (Evidence, error) {
+// expected base. One narrower than the full gate must repeat the integrated
+// step that made the head, whose chain reads back to a full pass.
+func finalEvidence(tx *Tx, in *Evidence, m MergeRequest, acceptance gateChain) (Evidence, error) {
 	if in == nil {
 		return Evidence{}, problem(400, "a plan's final request needs gate evidence: --base, --tree, --scope, --ran, --started, --ended and --evidence")
 	}
@@ -130,15 +131,15 @@ func finalEvidence(tx *Tx, in *Evidence, m MergeRequest, acceptance acceptanceGa
 	if err != nil {
 		return Evidence{}, err
 	}
-	if ev.Scope == ScopeFocused {
+	if ev.Scope != ScopeFull {
 		if m.Method == "rebase" {
 			return Evidence{}, problem(409, "rebase delivery needs the full gate because its landed base cannot be verified from the merge commit")
 		}
-		sync := acceptance.matchRefresh(tx, ev)
-		if sync == nil {
-			return Evidence{}, problem(409, "a plan's final request needs the full gate or the integrated focused sync's evidence on this head and base")
+		step := acceptance.matchStep(tx, ev)
+		if step == nil {
+			return Evidence{}, problem(409, "a plan's final request needs the full gate, or the evidence this head was integrated on, with this base and an unbroken chain to a full pass")
 		}
-		ev.Started, ev.Ended = sync.Started, sync.Ended
+		ev.Started, ev.Ended = step.Started, step.Ended
 	}
 	ev.Form, ev.PriorTree = "", ""
 	return ev, nil

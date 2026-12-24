@@ -97,6 +97,9 @@ func offerMerge(tx *Tx, r *Request) (*MergeApproval, error) {
 	if err := approvable(tx, item, r.MergeHead); err != nil {
 		return nil, err
 	}
+	if tx.item(item.Repo).BehindMode == relaxed {
+		return nil, problem(409, "%s is relaxed, where a tested head is never offered: request the merge, and the queue makes it or says what a refresh must test", item.Repo)
+	}
 	if strings.TrimSpace(r.Lead) == "" {
 		return nil, problem(400, "a question that offers a merge needs a lead")
 	}

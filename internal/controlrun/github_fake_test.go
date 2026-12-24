@@ -12,6 +12,7 @@ import (
 
 	"github.com/dinoderek/engine/internal/hostops"
 	"github.com/dinoderek/engine/internal/remote"
+	"github.com/dinoderek/engine/internal/session"
 )
 
 // green is a check rollup in which the gate contract's one check, test,
@@ -46,6 +47,17 @@ type pullRequest struct {
 
 func newGitHub(t *testing.T, bare string) *github {
 	return &github{t: t, bare: bare, prs: map[int]*pullRequest{}}
+}
+
+// deps are those of a host that holds engine's clone of the origin.
+func (g *github) deps() hostops.Deps {
+	g.t.Helper()
+	d := hostops.Deps{Home: g.t.TempDir(), Run: g.run}
+	repos := session.Repos{Run: g.run, Home: d.Home, Control: true, RemoteURL: g.bare}
+	if _, err := repos.Sync(session.Repo{Owner: "owner", Name: "demo"}); err != nil {
+		g.t.Fatal(err)
+	}
+	return d
 }
 
 // open opens PR n from branch into main, its checks green.
@@ -130,33 +142,10 @@ func encode(v any) (string, error) {
 }
 
 // compare answers repos/<r>/compare/<a>...<b> with the commits b lacks of a
-// (.behind_by) or a lacks of b (.ahead_by), a's commit, or both of a task's.
+// (.behind_by) or a lacks of b (.ahead_by), a's commit, or both of a head's.
 func (g *github) compare(args []string) (string, error) {
 	_, span, _ := strings.Cut(args[1], "/compare/")
 	a, b, _ := strings.Cut(span, "...")
-	if strings.Contains(args[len(args)-1], "files:") {
-		base, err := g.git("rev-parse", a)
-		if err != nil {
-			return "", err
-		}
-		count, err := g.git("rev-list", "--count", b+".."+a)
-		if err != nil {
-			return "", err
-		}
-		behind, err := strconv.Atoi(count)
-		if err != nil {
-			return "", err
-		}
-		paths, err := g.git("diff", "--name-only", span)
-		if err != nil {
-			return "", err
-		}
-		files := []map[string]string{}
-		for path := range strings.SplitSeq(paths, "\n") {
-			files = append(files, map[string]string{"filename": path, "status": "added"})
-		}
-		return encode(map[string]any{"base": base, "behind": behind, "files": files})
-	}
 	switch args[len(args)-1] {
 	case ".base_commit.sha":
 		return g.git("rev-parse", a)
@@ -225,5 +214,5 @@ func (g *gitHost) ControlMerge(r hostops.MergeRequest) (hostops.Merged, error) {
 	if g.mergeReply != nil {
 		return *g.mergeReply, nil
 	}
-	return hostops.Merge(hostops.Deps{Home: g.t.TempDir(), Run: g.gh.run}, r)
+	return hostops.Merge(g.gh.deps(), r)
 }

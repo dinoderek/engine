@@ -9,7 +9,7 @@ branch through the plan's integration queue; an integration request carries
 no PR.
 
 `engine task integrate <task> --base <sha> --head <sha> --tree <sha> --scope
-focused|full [--form task|sync] --ran '<passed|failed> <command>'...
+docs|focused|full [--form task|sync] [--refresh-base <sha>] --ran '<passed|failed> <command>'...
 --started <time> --ended <time> --verdict APPROVED --evidence <text>` comes
 from the task's own execution, with the task `in-review` and no open
 question, and its plan `planned` and running. It is refused when:
@@ -17,33 +17,43 @@ question, and its plan `planned` and running. It is refused when:
 - the base is not the plan's recorded tip, or the head is the base;
 - a run failed or has no result, no command ran, the times are missing or
   reversed, or the verdict is not `APPROVED`;
-- the scope is narrower than the contract allows;
-- the form is `sync`, the task is not the acceptance task, and the scope is
-  not `full`, the registered full command is not among its runs, or it names
-  a `--refresh-base`: that task's sync needs the full gate, whatever its own
-  candidate needs.
+- the scope is narrower than the contract, or the chain below, allows;
+- a full sync by a task other than the acceptance task lacks the registered
+  full command among its runs.
 
 An unchanged repeat returns the request it repeats.
 
-### Acceptance refresh
+### Less than the full gate
 
-The first acceptance gate, acceptance edits and uncertain refreshes
-require the full command. For a sync whose only change is Git's clean
-merge of the default branch, the acceptance task can run the registered
-focused command with the prior plan tip as its comparison base. Use the
-full command if the selector cannot cover the full refresh diff, a stricter
-repo or task rule applies, or the contract sets `full_refresh`. A
-`merge-turn` that names a scope decides this, with the base to merge and the
-`engine revalidate` command that runs it (`merge-behind.md`).
+A task's own candidate needs the focused gate, and the acceptance task's, or
+any sync, the full one. After a recorded full pass on the tip, two steps need
+only what they can break: an acceptance edit, and a **clean sync**, whose
+only change is Git's merge of the default branch.
 
-For focused evidence, submit `--form sync --scope focused --refresh-base
-<default-branch-parent>` and cite the registered command verbatim in
-`--ran`. The server requires passing acceptance evidence on the prior
-tip, either a full gate or an integrated focused sync in the same chain.
-Before advancing the branch, the host checks both parents and binds the
-recorded trees to the prior tip, the candidate and Git's automatic merge.
-After an interrupted push, a read-only host call repeats these checks
-before Engine records the focused integration.
+- **`--scope focused`** runs the registered focused command, verbatim in
+  `--ran`, with `TASK_BASE` set to the tip. If it cannot cover the change,
+  the full command runs.
+- **`--scope docs`** is for a candidate that changes only Markdown. It needs
+  the repository's static checks, and no test command.
+- **A sync** adds `--form sync --refresh-base <default-branch-parent>`.
+
+A step that landed is a tested tip for the next, so steps form a chain, each
+naming the head it was built on. The server reads it back to a full pass at
+every step and at the final request (`internal/control/acceptance_refresh.go`):
+a gap, a recorded failure since or another command breaks it. Acceptance
+counts only its own evidence. Another task's sync counts every task's in the
+plan, their focused candidates included.
+
+The full command stays for a conflict, a contract that sets `full_refresh`, a
+stricter repo or task rule, and a `merge-turn` that names the scope `full`; one
+that names `focused` gives the base to merge and the command (`merge-behind.md`).
+
+The server stores such a step as the form `acceptance-edit` or
+`acceptance-refresh`, and its host proves the claim before advancing the
+branch: the parents, both recorded trees, Git's own merge for a sync, and for
+`docs` that nothing but Markdown differs. After an interrupted push, a
+read-only host call repeats these checks before Engine records it. A host too
+old for them refuses the request: run `engine setup`, or the full gate.
 
 ## Evidence
 

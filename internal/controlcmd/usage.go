@@ -30,7 +30,7 @@ const Usage = "Plans and tasks accept names or IDs, ignoring case. --repo also a
 	"engine task merge-extend <task-id> --body <reason>\n" +
 	"engine task merge-ready <task-id> --pr <url> --head <sha> --method squash|merge|rebase --verdict APPROVED   (a plan's final request adds integrate's evidence flags but --form, --base the expected base)\n" +
 	"engine task merge-approve <task-id> --head <sha> --body <why>   (operator only: the queue may merge the task's PR at that head while it is behind its base)\n" +
-	"engine task integrate <task-id> --base <sha> --head <sha> --tree <sha> --scope focused|full [--form task|sync] [--refresh-base <sha>] --ran '<passed|failed> <command>'... --started <time> --ended <time> --verdict APPROVED --evidence <text>\n" +
+	"engine task integrate <task-id> --base <sha> --head <sha> --tree <sha> --scope docs|focused|full [--form task|sync] [--refresh-base <sha>] --ran '<passed|failed> <command>'... --started <time> --ended <time> --verdict APPROVED --evidence <text>\n" +
 	"engine task final-turn <task-id>\n" +
 	"engine task final-extend|final-release <task-id> --body <text>   (final-release also takes integrate's evidence flags but --form)\n" +
 	"engine task cleaned <task-id> [--left <text>]\n" +

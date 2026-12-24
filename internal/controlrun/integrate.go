@@ -129,8 +129,8 @@ func (c *Coordinator) settleCall(b planBranch, call control.BranchCall, got host
 	in := b.v.Integration
 	switch {
 	case got.Code == hostops.BranchPresent && got.Tip == call.Head:
-		if call.Form == control.FormRefresh {
-			return c.verifySettledRefresh(b, call, local)
+		if verified(call.Form) {
+			return c.verifySettledStep(b, call, local)
 		}
 		err := c.Service.RecordIntegrated(call.Task, call.Request, call.ExpectedTip,
 			"after a call whose outcome was unknown, origin's "+in.Branch+" was found at the head")
@@ -148,9 +148,13 @@ func (c *Coordinator) settleCall(b planBranch, call control.BranchCall, got host
 	return false, c.Service.RecordBranchMoved(b.v.Plan, got.Tip, "After an integrate call whose outcome was unknown, "+got.Reason+".")
 }
 
-// verifySettledRefresh checks the landed tree after a lost reply without
+// verified reports whether the host verifies the evidence of a candidate of
+// form, which ran less than the full gate.
+func verified(form string) bool { return form == control.FormRefresh || form == control.FormEdit }
+
+// verifySettledStep checks the landed tree after a lost reply without
 // attempting another push if origin moved between reads.
-func (c *Coordinator) verifySettledRefresh(b planBranch, call control.BranchCall, local hosts.Host) (bool, error) {
+func (c *Coordinator) verifySettledStep(b planBranch, call control.BranchCall, local hosts.Host) (bool, error) {
 	var ev *control.Evidence
 	if err := read(c.Service.Store, func(tx *control.Tx) error {
 		u, _ := tx.Update(call.Request)
@@ -159,14 +163,14 @@ func (c *Coordinator) verifySettledRefresh(b planBranch, call control.BranchCall
 	}); err != nil {
 		return false, err
 	}
-	if ev == nil || ev.Form != control.FormRefresh {
-		return false, c.Service.RecordBranchMoved(b.v.Plan, call.Head, "The focused refresh has no recorded gate evidence.")
+	if ev == nil || !verified(ev.Form) {
+		return false, c.Service.RecordBranchMoved(b.v.Plan, call.Head, "The integrated candidate has no recorded gate evidence.")
 	}
 	request := b.integrationRequest(*ev)
 	request.VerifyOnly = true
 	got, err := remote.Integrate(c.Client(local), request)
 	if err != nil {
-		return false, c.hostFailed(b.v.Plan, local.Name, "verify refresh", err)
+		return false, c.hostFailed(b.v.Plan, local.Name, "verify candidate", err)
 	}
 	if got.Code == hostops.IntegrateStale && got.Tip == call.ExpectedTip {
 		return true, c.Service.ClearBranchCall(b.v.Plan, call)
@@ -177,9 +181,9 @@ func (c *Coordinator) verifySettledRefresh(b planBranch, call control.BranchCall
 
 func (b planBranch) integrationRequest(ev control.Evidence) hostops.IntegrateRequest {
 	r := hostops.IntegrateRequest{Repo: b.repo, Remote: b.remote, Branch: b.v.Integration.Branch, ExpectedTip: ev.Base, Head: ev.Head, Form: ev.Form}
-	if ev.Form == control.FormRefresh {
-		r.Form, r.RefreshBase = hostops.FormRefresh, ev.RefreshBase
-		r.Tree, r.PriorTree = ev.Tree, ev.PriorTree
+	if verified(ev.Form) {
+		r.RefreshBase, r.Tree, r.PriorTree = ev.RefreshBase, ev.Tree, ev.PriorTree
+		r.DocsOnly = ev.Scope == control.ScopeDocs
 	}
 	return r
 }
@@ -282,7 +286,7 @@ func (c *Coordinator) integrateHead(b planBranch, q reconcile.QueueItem, cfg *ho
 	var outdated *remote.OutdatedError
 	var unreachable *remote.UnreachableError
 	switch {
-	case errors.As(err, &outdated) && ev.Form == control.FormRefresh:
+	case errors.As(err, &outdated) && verified(ev.Form):
 		return c.Service.RecordIntegrateRefused(q.Task, q.Request.ID, outdated.Error()+". Run the full gate if the host cannot be updated")
 	case errors.As(err, &outdated), errors.As(err, &refused):
 		// The host changed nothing: its setup is the operator's to fix.
