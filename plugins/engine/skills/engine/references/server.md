@@ -123,7 +123,7 @@ Follow `build` hands-off with these changes.
 
 The classes and "Ask once" are `build`'s (`hard-stops.md`). Here:
 
-- **Look in the server first:** `engine updates` on the task and its plan. A `decision` or `resolved` update deciding the same root cause covers
+- **Look in the server first:** `engine updates` on the task and its plan. The latest `decision`, `overturned` or `resolved` update for the same cause covers
   you: cite its sequence in the PR body and carry on. An open plan question
   holds only new dispatches and its asker, not you; if it is your root cause, `engine ask <task>`, citing its sequence in the question and PR body.
 - **Ask on your own task by default:** `engine ask <task> <lead> --why <text>`, following `hard-stops.md`.

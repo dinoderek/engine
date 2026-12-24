@@ -276,3 +276,17 @@ func TestLatePanePickCannotShiftToReservedQuestion(t *testing.T) {
 		}
 	}
 }
+
+func TestSiblingReadsCorrectionOnOriginalPlan(t *testing.T) {
+	t.Parallel()
+	s := service(t)
+	it, a, sibling := repairing(t, s)
+	_, b := working(t, s, sibling)
+	configureWait(t, s, it.Repo, Setting{Mode: "on", Wait: "0"})
+	d := call(t, s, a, suggestion(it.Plan)).Updates[1]
+	call(t, s, op, Request{Op: "overturn", ReplyTo: d.ID, Body: "Two"})
+	updates := call(t, s, b, Request{Op: "updates", ID: it.Plan, After: d.ID}).Updates
+	if len(updates) != 1 || updates[0].Kind != "overturned" || updates[0].Task != it.ID || updates[0].ReplyTo != d.ID || updates[0].Body != "Two" {
+		t.Fatal(updates)
+	}
+}
