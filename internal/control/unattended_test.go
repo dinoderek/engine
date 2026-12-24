@@ -244,3 +244,35 @@ func TestRepairQuotesDecisionText(t *testing.T) {
 		t.Fatal("missing fallback")
 	}
 }
+
+func TestLatePanePickCannotShiftToReservedQuestion(t *testing.T) {
+	t.Parallel()
+	for _, swept := range []bool{false, true} {
+		s := service(t)
+		now := s.now()
+		s.Now = func() time.Time { return now }
+		item, a, initial, key := paneSession(t, s)
+		call(t, s, op, Request{Op: "resolve", ReplyTo: initial.ID, Body: "Reject"})
+		configureWait(t, s, item.Repo, Setting{Mode: "on", Wait: "1m"})
+		first := call(t, s, a, suggestion(item.ID)).Updates[0]
+		reserved := suggestion(item.ID)
+		reserved.Class = "security"
+		second := call(t, s, a, reserved).Updates[0]
+		pick := vouched(key, a.Attempt, "1", now.Add(59*time.Second))
+		now = now.Add(61 * time.Second)
+		if swept {
+			if err := s.SweepDecisions(); err != nil {
+				t.Fatal(err)
+			}
+		}
+		reject(t, s, a, pick, 409)
+		got := call(t, s, op, Request{Op: "decisions"}).Decisions
+		if len(got) != 1 || got[0].ReplyTo != first.ID || OwnQuestion(mustSnapshot(t, s).tx(), item.ID) != second.ID {
+			t.Fatal(got)
+		}
+		call(t, s, a, vouched(key, a.Attempt, "2", now.Add(time.Second)))
+		if itemOf(t, s, item.ID).State != "running" {
+			t.Fatal("fresh answer was blocked")
+		}
+	}
+}

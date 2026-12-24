@@ -135,7 +135,7 @@ func (s Service) SweepDecisions() error {
 }
 
 func (s Service) settleDue(tx *Tx) bool {
-	changed := false
+	tx.expired = nil
 	now := s.now()
 	for q := range tx.scan("SELECT data FROM updates u WHERE id>? AND kind='ask' AND requires_reply=1 AND NOT "+answered(resolvedKinds)+" ORDER BY id LIMIT ?", 0) {
 		if q.Recommended == nil || *q.Recommended < 0 || *q.Recommended >= len(q.Choices) || !eligible(q.Class, q.Reserved) {
@@ -162,10 +162,13 @@ func (s Service) settleDue(tx *Tx) bool {
 		}
 		if !now.Before(start.Add(d)) {
 			s.recommend(tx, q)
-			changed = true
+			if tx.expired == nil {
+				tx.expired = map[int]bool{}
+			}
+			tx.expired[q.ID] = true
 		}
 	}
-	return changed
+	return len(tx.expired) > 0
 }
 
 func (s Service) recommend(tx *Tx, q Update) []Update {

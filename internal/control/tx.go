@@ -19,10 +19,12 @@ import (
 // A failed query leaves the Tx failed: every later accessor returns the zero
 // value, and the Read or Write returns the first error, a Write rolling back.
 type Tx struct {
-	ctx   context.Context
-	q     querier
-	write bool
-	err   error
+	// Retain the pre-sweep targets of incoming pane picks without timestamps.
+	expired map[int]bool
+	ctx     context.Context
+	q       querier
+	write   bool
+	err     error
 }
 
 // querier is what a Tx runs its queries on: a database transaction, or a
