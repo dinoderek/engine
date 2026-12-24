@@ -103,7 +103,11 @@ func TestAnEditAfterASyncKeepsTheSyncsBase(t *testing.T) {
 	d.land(t, a, d.acc, focusedSync('c', 'd', '8'))
 	last := step('d', 'e', ScopeDocs, 2)
 	d.land(t, a, d.acc, last)
-	reject(t, d.s, a, finalRequest(d.acc.ID, 'e', final(last, '9')), 409)
+	req := finalRequest(d.acc.ID, 'e', final(last, '9'))
+	req.Key = Secret()
+	if _, err := d.s.Execute(a, req); err == nil || !strings.Contains(err.Error(), "--base "+sha('8')) {
+		t.Fatalf("another base gave %v, want the commit to name", err)
+	}
 	call(t, d.s, a, finalRequest(d.acc.ID, 'e', final(last, '8')))
 }
 
@@ -222,36 +226,36 @@ func (d *delivering) record(t *testing.T, a Actor, kind string, ev Evidence) {
 }
 
 // An intermediate task's clean blocking sync runs the focused command once
-// some task's full pass leads to the tip: a sync's here, and then a
-// candidate's focused gate on it.
+// a full pass, any task's, leads to the tip by verified steps alone. A
+// task's own focused candidate is no such step.
 func TestATasksCleanSyncUsesTheFocusedCommandAfterAFullPass(t *testing.T) {
 	t.Parallel()
 	d := newDelivering(t)
 	one := d.review(t, d.one)
-	sync := focusedSync('a', 'b', '8')
-	reject(t, d.s, one, integrate(d.one.ID, sync), 409)
+	reject(t, d.s, one, integrate(d.one.ID, focusedSync('a', 'b', '8')), 409)
 	d.land(t, one, d.one, taskSync('a', 'b'))
-	d.setState(t, one, d.one.ID, "running")
-	d.setState(t, one, d.one.ID, "in-review")
-
 	two := d.review(t, d.two)
-	own := step('b', 'c', ScopeFocused, 1)
-	if got := d.land(t, two, d.two, own); got.Form != FormTask {
-		t.Fatalf("a task's own candidate recorded as %+v", got)
+	later := func(base, head, main byte, n int) Evidence {
+		ev := step(base, head, ScopeFocused, n)
+		ev.Form, ev.RefreshBase = FormSync, sha(main)
+		return ev
 	}
-	again := focusedSync('c', 'd', '9')
-	again.Started, again.Ended = again.Started.Add(time.Hour), again.Ended.Add(time.Hour)
-	reject(t, d.s, one, integrate(d.one.ID, withGateCommand(again, "make lint")), 409)
-	u := call(t, d.s, one, integrate(d.one.ID, again)).Updates[0]
-	if u.Evidence.Form != FormRefresh || u.Evidence.RefreshBase != sha('9') || u.Evidence.PriorTree != sha('f') {
-		t.Fatalf("the focused sync recorded as %+v", u.Evidence)
+	reject(t, d.s, two, integrate(d.two.ID, withGateCommand(later('b', 'c', '8', 1), "make lint")), 409)
+	if got := d.land(t, two, d.two, later('b', 'c', '8', 1)); got.Form != FormRefresh || got.PriorTree != sha('f') {
+		t.Fatalf("the focused sync recorded as %+v", got)
 	}
-	if err := d.s.RecordIntegrateTurn(d.one.ID, u.ID); err != nil {
+	u := call(t, d.s, two, integrate(d.two.ID, later('c', 'd', '9', 2))).Updates[0]
+	if err := d.s.RecordIntegrateTurn(d.two.ID, u.ID); err != nil {
 		t.Fatal(err)
 	}
-	if turn := lastUpdate(t, d.s, d.one.ID); !strings.Contains(turn.Body, "the focused gate for a clean sync") {
+	if turn := lastUpdate(t, d.s, d.two.ID); !strings.Contains(turn.Body, "the focused gate for a clean sync") {
 		t.Errorf("the turn %q", turn.Body)
 	}
+	if got := d.land(t, two, d.two, step('c', 'd', ScopeFocused, 3)); got.Form != FormTask {
+		t.Fatalf("a task's own candidate recorded as %+v", got)
+	}
+	reject(t, d.s, one, integrate(d.one.ID, later('d', 'e', '9', 4)), 409)
+	call(t, d.s, one, integrate(d.one.ID, taskSync('d', 'e')))
 }
 
 // Only a sync, or the acceptance task, may run less than the focused gate.

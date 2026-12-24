@@ -135,9 +135,9 @@ func finalEvidence(tx *Tx, in *Evidence, m MergeRequest, acceptance gateChain) (
 		if m.Method == "rebase" {
 			return Evidence{}, problem(409, "rebase delivery needs the full gate because its landed base cannot be verified from the merge commit")
 		}
-		step := acceptance.matchStep(tx, ev)
-		if step == nil {
-			return Evidence{}, problem(409, "a plan's final request needs the full gate, or the evidence this head was integrated on, with this base and an unbroken chain to a full pass")
+		step, err := acceptance.matchStep(tx, ev)
+		if err != nil {
+			return Evidence{}, err
 		}
 		ev.Started, ev.Ended = step.Started, step.Ended
 	}

@@ -46,7 +46,7 @@ neither. An area is not both `leaf` or `shareable` and `exclusive` or
 
 **A stored map without `unlisted`** predates the field and keeps its meaning:
 it refuses an unlisted path, more than ten commits and 300 files or more on a
-side. Naming no `full` area either, it decides only whether a task's behind
+side, a rename counting as two. Naming no `full` area either, it decides only whether a task's behind
 head merges: its turns name no scope, and a plan's final PR keeps the strict
 checks. `engine repo show <repo>` shows the map. To replace it, set `relaxed`
 again: with no file, or with a file of the exceptions worth keeping, which

@@ -71,7 +71,9 @@ func ControlMerge(client Client, r hostops.MergeRequest) (hostops.Merged, error)
 			}})
 		}
 		args = append(args, "--plan-branch", r.Plan.Branch, "--plan-tip", r.Plan.Tip)
-		args = withFlag(withFlag(args, "--plan-base", r.Plan.Base), "--plan-tree", r.Plan.Tree)
+		// An engine that would not check that the head holds the base refuses
+		// this name for it.
+		args = withFlag(withFlag(args, "--plan-held-base", r.Plan.Base), "--plan-tree", r.Plan.Tree)
 		for _, name := range r.Plan.Checks {
 			args = append(args, "--check", name)
 		}

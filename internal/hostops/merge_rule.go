@@ -173,8 +173,8 @@ func (rule *MergeRule) shareable(path string) bool {
 
 func (rule *MergeRule) classify(paths []string) (changes, string) {
 	c := changes{files: map[string]bool{}, leavesOnly: true}
-	if rule.legacy() && (len(paths) == 0 || len(paths) >= legacyFiles) {
-		return c, fmt.Sprintf("changes no file, or %d or more", legacyFiles)
+	if rule.legacy() && len(paths) >= legacyFiles {
+		return c, fmt.Sprintf("changes %d files or more", legacyFiles)
 	}
 	for _, path := range paths {
 		areas := rule.areas(path)

@@ -22,7 +22,7 @@ approval. Record any repository override needed for intermediate tasks.
    required by the repository. Run the full command for unknown impact,
    unsupported selectors, high-risk changes, a missing focused command
    or acceptance, except as "After a full pass" allows.
-2. Get independent review on the candidate relative to its plan tip.
+2. Get independent review of the candidate against its plan tip.
    Record the evidence the request below names; the tree is
    `git rev-parse HEAD^{tree}`. Push only your private branch.
    Intermediate tasks never open a PR, publish focused results as
@@ -36,8 +36,7 @@ approval. Record any repository override needed for intermediate tasks.
    ```
 
    Repeat `--ran` for each command. On a stale-base rejection, follow
-   `integrate-turn` below with a fresh key. Once accepted, end the turn
-   and await a wake.
+   `integrate-turn` below with a fresh key. Once accepted, end the turn.
 
 ## After a full pass
 
@@ -50,7 +49,8 @@ it, an acceptance edit or a clean sync (Git's merge, no edits) needs:
 
 A sync adds `--refresh-base <default-branch-parent>`. Run the full command,
 without that flag, if the focused one cannot cover the diff, the repo, task,
-`merge-turn` or `full_refresh` asks for it, or you are unsure.
+`merge-turn`, `full_refresh` or the map's `full` or `exclusive` areas
+(`behind_rule`) ask for it, or you are unsure.
 
 ## Blocking sync
 
@@ -88,9 +88,10 @@ pins its base, ask the operator.
 1. Run `engine task final-turn <task>` before validation. Only your host’s other merges wait.
    If queued, yield until granted. Extend with
    `engine task final-extend <task> --body <reason>`.
-2. Fetch the default branch and plan tip. If behind, sync privately,
-   recorded tip first and current default branch second. Review it afresh.
-   Gate it, request integration with `--form sync`, and wait for it to land.
+2. Fetch the default branch and plan tip. If behind, sync privately, in
+   relaxed mode only on `merge-turn`: recorded tip first, default branch
+   second. Review it afresh.
+   Gate it, integrate it with `--form sync` and wait for it to land.
    Integrate acceptance edits as task candidates.
 3. Check the full delivery diff against the default branch and prove every
    plan objective. Get independent review of cross-task and new behaviour.
@@ -98,17 +99,16 @@ pins its base, ask the operator.
    delivery or without any, naming the command verbatim in `--ran`.
    On failure repair, or to wait, release the turn with
    `engine task final-release <task> --body <outcome>` and gate evidence.
-4. Open or update the single PR from the shared plan branch to the
-   default branch. Verify its head is the recorded tip, with
-   each integrated commit. Unless `in-review` with this PR URL,
-   set the task `running`, keeping the turn, then `in-review` with
-   `--pr <url>`. Check every named status is green on that head, including any a
-   named contributor publishes. Send acceptance rulings, then submit
-   `engine task merge-ready <task> --pr <url> --method <method>` with
-   the evidence flags above, using the gate's actual scope,
-   `--head <plan-tip>` and `--base <expected-default-branch-sha>`.
-   Below full scope, repeat the last step's evidence. Omit `--form` and
-   `--refresh-base`. End the turn. Engine merges the pinned head.
+4. Open or update the single PR from the plan branch to the default
+   branch. Verify its head is the recorded tip. Unless `in-review` with
+   this PR URL, set the task `running`, keeping the turn, then
+   `in-review` with `--pr <url>`. Check every named status is green on
+   that head, including contributors'. Send acceptance rulings, then
+   submit `engine task merge-ready <task> --pr <url> --method <method>`
+   with the evidence flags above at the gate's scope, `--head
+   <plan-tip>` and `--base <expected-default-branch-sha>`. Below full
+   scope, repeat the last step's evidence; `--base` is the last synced
+   commit, if any. Omit `--form` and `--refresh-base`. End the turn.
 5. On `merge-turn`, follow step 2 within the finalisation deadline, at the
    scope and base it names, then request again. Offering the tested head, in
    strict mode only, releases the turn: once approved, reacquire it for

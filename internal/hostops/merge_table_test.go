@@ -153,7 +153,8 @@ func TestTheRuleTable(t *testing.T) {
 		"full, and GitHub wants current":     {pr: changed("go.mod"), incoming: changed("ui/b"), edit: wantsFresh, scope: RefreshFull, why: "always-full"},
 
 		"stored map, an unlisted path":      {rules: stored, pr: changed("api/a"), incoming: changed("other"), scope: RefreshFull, why: `incoming unlisted path "other"`},
-		"stored map, 400 files":             {rules: stored, pr: many, incoming: changed("api/a"), scope: RefreshFull, why: "300 or more"},
+		"incoming commits that cancel out":  {pr: changed("api/a"), incoming: nil},
+		"stored map, 400 files":             {rules: stored, pr: many, incoming: changed("api/a"), scope: RefreshFull, why: "300 files or more"},
 		"stored map, eleven commits":        {rules: stored, pr: changed("api/a"), incoming: changed("ui/b"), edit: behind(11), scope: RefreshFull, why: "limit is 10"},
 		"an unlisted path":                  {rules: now, pr: changed("api/a"), incoming: changed("other")},
 		"an unlisted file on both sides":    {rules: now, pr: changed("other"), incoming: changed("other")},

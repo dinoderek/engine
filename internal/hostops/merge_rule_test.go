@@ -33,9 +33,9 @@ func TestBehindFileAndAreaRule(t *testing.T) {
 		{changed("a/test/x", "b/x"), changed("d/y"), "docs"},
 		{changed("a/test/x"), changed("a/test/x"), "shared file"},
 		{changed("a/x"), changed("other"), "unlisted path"},
-		{changed("a/x"), many, "300 or more"},
+		{changed("a/x"), many, "300 files or more"},
 		{changed("a/x"), many[:299], ""},
-		{changed("a/x"), nil, "no file"},
+		{changed("a/x"), nil, ""},
 	} {
 		for _, pair := range [][2][]string{{c.pr, c.in}, {c.in, c.pr}} {
 			if got := rule.overlap(pair[0], pair[1]).why; (c.why == "" && got != "") || !strings.Contains(got, c.why) {

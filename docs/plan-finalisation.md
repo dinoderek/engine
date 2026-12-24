@@ -7,7 +7,7 @@
 `merge` takes a plan's final-PR binding (`--plan-branch`, `--plan-tip`, one
 `--check` per name in its gate contract's `checks`) for the coordinator to
 supply. A request on less than the full gate also binds the expected
-default-branch commit and tested tree (`--plan-base`, `--plan-tree`). Before the task-mode
+default-branch commit and tested tree (`--plan-held-base`, `--plan-tree`). Before the task-mode
 verdicts, the host refuses:
 
 | Code | When |

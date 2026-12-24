@@ -43,6 +43,11 @@ func TestTheSkillOffersTheTestedHeadOnlyInStrictMode(t *testing.T) {
 	if !strings.Contains(skill(t, "server.md"), "`behind_mode`, `engine repo show <repo>`") {
 		t.Error("server.md does not say how to read the mode")
 	}
+	// A relaxed plan lands however far behind it is, so it syncs only when
+	// the queue hands it back.
+	if !strings.Contains(skill(t, "delivery.md"), "If behind, sync privately, in relaxed mode only on `merge-turn`") {
+		t.Error("delivery.md has a relaxed plan re-test what the queue would merge")
+	}
 }
 
 // The scopes and flags the skill names are ones the command and the server
@@ -56,7 +61,7 @@ func TestTheSkillNamesTheEvidenceTheServerTakes(t *testing.T) {
 	}
 	_, after, _ := strings.Cut(text, "## After a full pass")
 	section, _, _ := strings.Cut(after, "## ")
-	for _, want := range []string{"`--scope " + control.ScopeFocused + "`", "`--scope " + control.ScopeDocs + "`", "`TASK_BASE`", "--refresh-base", "only Markdown", "`full_refresh`", "full command"} {
+	for _, want := range []string{"`--scope " + control.ScopeFocused + "`", "`--scope " + control.ScopeDocs + "`", "`TASK_BASE`", "--refresh-base", "only Markdown", "`full_refresh`", "`exclusive`", "`behind_rule`", "full command"} {
 		if !strings.Contains(section, want) {
 			t.Errorf("what may run less does not name %s: %s", want, section)
 		}

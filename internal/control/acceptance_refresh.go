@@ -9,9 +9,6 @@ type gateChain struct {
 	plan Item
 	// tasks are those whose evidence counts.
 	tasks []string
-	// candidates counts an integrated task candidate's focused gate as a
-	// step: never for acceptance, whose steps are its own.
-	candidates bool
 }
 
 // acceptanceChain is the chain of plan's acceptance task: its evidence alone
@@ -20,9 +17,11 @@ func acceptanceChain(plan Item, task string) gateChain {
 	return gateChain{plan: plan, tasks: []string{task}}
 }
 
-// planChain is the chain another task's sync builds on: every task's.
+// planChain is the chain another task's sync builds on: the full passes and
+// host-verified steps of every task. A task's own focused candidate is
+// neither, so it breaks the chain.
 func planChain(tx *Tx, plan Item) gateChain {
-	c := gateChain{plan: plan, candidates: true}
+	c := gateChain{plan: plan}
 	for _, t := range tx.ItemsOfPlan(plan.ID) {
 		if t.Kind == "task" {
 			c.tasks = append(c.tasks, t.ID)
@@ -106,26 +105,29 @@ func (c gateChain) proof(tx *Tx, head string) (first *Evidence, main string) {
 	return nil, ""
 }
 
-// matchStep is the integrated step a final request's evidence ev repeats, or
-// nil. Its base must be the default-branch commit the chain last took in;
-// where the chain names none, a strict merge checks the base against the
-// head.
-func (c gateChain) matchStep(tx *Tx, ev Evidence) *Evidence {
+// matchStep is the integrated step a final request's evidence ev repeats.
+// Its base must be the default-branch commit the chain last took in; where
+// the chain names none, a strict merge checks the base against the head.
+func (c gateChain) matchStep(tx *Tx, ev Evidence) (*Evidence, error) {
+	none := problem(409, "a plan's final request needs the full gate, or the evidence this head was integrated on, on an unbroken chain to a full pass")
 	if !c.narrows() {
-		return nil
+		return nil, none
 	}
 	step := c.gateOn(tx, ev.Head, ev.Scope)
 	if step == nil || step.Tree != ev.Tree || !step.Started.Equal(ev.Started) || !step.Ended.Equal(ev.Ended) || !slices.Equal(step.Runs, ev.Runs) {
-		return nil
+		return nil, none
 	}
 	previous, main := c.proof(tx, step.Base)
 	if step.RefreshBase != "" {
 		main = step.RefreshBase
 	}
-	if previous == nil || main != "" && main != ev.Base {
-		return nil
+	switch {
+	case previous == nil:
+		return nil, none
+	case main != "" && main != ev.Base:
+		return nil, problem(409, "a plan's final request on less than the full gate needs --base %s, the default-branch commit its last sync took in", main)
 	}
-	return step
+	return step, nil
 }
 
 // gateOn is the newest passing evidence for this exact head, at scope unless
@@ -193,7 +195,7 @@ func (c gateChain) passed(ev *Evidence) bool {
 	case ScopeFull:
 		return ranGate(*ev, c.plan.Gates.Full)
 	case ScopeFocused:
-		return (verified || c.candidates) && ranGate(*ev, c.plan.Gates.Focused)
+		return verified && ranGate(*ev, c.plan.Gates.Focused)
 	}
 	return verified
 }

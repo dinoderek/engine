@@ -45,7 +45,7 @@ ops, each printing one JSON object:
                                      it is merged
   merge --repo <owner/repo> --pr <n> --head <sha> --method squash|merge|rebase
         [--plan-branch <name> --plan-tip <sha> --check <name>...]
-        [--plan-base <sha> --plan-tree <sha>] [--behind-approval <update|rule-json>]
+        [--plan-held-base <sha> --plan-tree <sha>] [--behind-approval <update|rule-json>]
         [--behind-permit <json>]
                                      merge a green PR pinned to its reviewed
                                      head, with this host's gh; a plan's final
@@ -301,7 +301,10 @@ func bindPlanFlags(fs *flag.FlagSet, m *MergeRequest) {
 	m.Plan = &PlanMerge{}
 	fs.StringVar(&m.Plan.Branch, "plan-branch", "", "")
 	fs.StringVar(&m.Plan.Tip, "plan-tip", "", "")
+	// An older server sends plan-base, whose hosts did not check that the
+	// head holds the base; this one checks it under either name.
 	fs.StringVar(&m.Plan.Base, "plan-base", "", "")
+	fs.StringVar(&m.Plan.Base, "plan-held-base", "", "")
 	fs.StringVar(&m.Plan.Tree, "plan-tree", "", "")
 	fs.Func("check", "", func(name string) error {
 		m.Plan.Checks = append(m.Plan.Checks, name)
@@ -314,7 +317,7 @@ func bindPlanFlags(fs *flag.FlagSet, m *MergeRequest) {
 func planFlagged(fs *flag.FlagSet) bool {
 	set := false
 	fs.Visit(func(f *flag.Flag) {
-		set = set || slices.Contains([]string{"plan-branch", "plan-tip", "plan-base", "plan-tree", "check"}, f.Name)
+		set = set || slices.Contains([]string{"plan-branch", "plan-tip", "plan-base", "plan-held-base", "plan-tree", "check"}, f.Name)
 	})
 	return set
 }

@@ -41,11 +41,13 @@ A step that landed is a tested tip for the next, so steps form a chain, each
 naming the head it was built on. The server reads it back to a full pass at
 every step and at the final request (`internal/control/acceptance_refresh.go`):
 a gap, a recorded failure since or another command breaks it. Acceptance
-counts only its own evidence. Another task's sync counts every task's in the
-plan, their focused candidates included.
+counts only its own evidence; another task's sync, every task's full passes
+and steps. A task's own focused candidate is neither: after one lands, the
+next blocking sync needs the full gate.
 
 The full command stays for a conflict, a contract that sets `full_refresh`, a
-stricter repo or task rule, and a `merge-turn` that names the scope `full`; one
+stricter repo or task rule, an area the relaxed map keeps `full`, or
+`exclusive` when both sides touch it, and a `merge-turn` that names the scope `full`; one
 that names `focused` gives the base to merge and the command (`merge-behind.md`).
 
 The server stores such a step as the form `acceptance-edit` or
