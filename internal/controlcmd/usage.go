@@ -32,6 +32,7 @@ const Usage = "Plans and tasks accept names or IDs, ignoring case. --repo also a
 	"engine task merge-ready <task-id> --pr <url> --head <sha> --method squash|merge|rebase --verdict APPROVED [--result <line>]   (a plan's final request adds integrate's evidence flags but --form, --base the expected base)\n" +
 	"engine task merge-approve <task-id> --head <sha> --body <why>   (operator only: the queue may merge the task's PR at that head while it is behind its base)\n" +
 	"engine task integrate <task-id> --base <sha> --head <sha> --tree <sha> --scope docs|focused|full [--form task|sync] [--refresh-base <sha>] --ran '<passed|failed> <command>'... --started <time> --ended <time> --verdict APPROVED --evidence <text> [--result <line>]\n" +
+	"  --result, as on merge-ready, is one line of at most 120 characters on what the task delivers, kept with it once done.\n" +
 	"engine task final-turn <task-id>\n" +
 	"engine task final-extend|final-release <task-id> --body <text>   (final-release also takes integrate's evidence flags but --form)\n" +
 	"engine task cleaned <task-id> [--left <text>]\n" +
@@ -47,7 +48,6 @@ const Usage = "Plans and tasks accept names or IDs, ignoring case. --repo also a
 	"engine ps\nengine run <plan-id> [--after <plan-or-task-id>,…]   (waits until they are done)\nengine updates <id> [--after <sequence>]\n" +
 	"engine tell <id> <text> [--operator]   (to the operator: at most 4000 characters)\n" +
 	"engine step <id> <text>   (what the session is doing now: one line of at most 80 characters, which wakes no one)\n" +
-	"  --result is one line of at most 120 characters on what the task delivers, kept with it once done.\n" +
 	"engine ask <id> <lead> [--why <text>|--why-file <path|->] [--choice <text>]... [--recommend <index from 0>] [--class <hard-stop class>] [--undo <text>] [--reserved hands|red-merge] [--merge-head <sha>]\n" +
 	"  --merge-head adds the choice Merge tested head: picking it approves merging the task's PR at that head while behind.\n" +
 	"engine inbox [--operator]\n" +
