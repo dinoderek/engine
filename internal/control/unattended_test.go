@@ -290,3 +290,27 @@ func TestSiblingReadsCorrectionOnOriginalPlan(t *testing.T) {
 		t.Fatal(updates)
 	}
 }
+
+func TestRepairWorkerCanReadOversizeDecisionEvidence(t *testing.T) {
+	t.Parallel()
+	s := service(t)
+	it, a, _ := repairing(t, s)
+	q := call(t, s, a, suggestion(it.ID)).Updates[0]
+	answer := strings.Repeat("&", 4000)
+	cost := strings.Repeat("<", 4000)
+	d := call(t, s, op, Request{Op: "decide", ReplyTo: q.ID, Body: answer, Undo: cost, DecisionWhy: "simpler"}).Updates[0]
+	deliver(t, s, it.ID)
+	correction := call(t, s, op, Request{Op: "overturn", ReplyTo: d.ID, Body: "Use the alternative"})
+	repair, worker := working(t, s, itemOf(t, s, correction.Repair.Task))
+	var report string
+	for _, u := range call(t, s, worker, Request{Op: "updates", ID: repair.ID}).Updates {
+		if u.Kind == "report" {
+			report = u.Body
+		}
+	}
+	for _, part := range []string{q.Body, "One", "Two", answer, cost, "simpler", "Use the alternative"} {
+		if !strings.Contains(report, part) {
+			t.Fatalf("missing repair evidence %q", part)
+		}
+	}
+}

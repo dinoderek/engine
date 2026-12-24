@@ -24,7 +24,7 @@ Follow `cards.md`, "Breakdown". On a resumed attempt, reuse the cards
   --version <n> --depends <id>,<id> --body-file <path>`, which changes only
   the fields it names.
   An operator changing a pin supplies `--harness` and `--pin-reason`.
-- **Ask** a blocking question with `engine ask <plan> <lead> --why <text>` and wait.
+- **Ask** on the plan following `hard-stops.md`, including reservations and immediate decisions.
 - **Finish.** When `engine lint <plan>` passes, run `engine plan state
   <plan> --version <n> --state planned`. Then end the session: inside tmux
   (`$TMUX_PANE`), close your window with `cd "$HOME" && tmux
