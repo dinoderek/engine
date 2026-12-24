@@ -96,6 +96,20 @@ func TestAnsweredRefusesAQuoteNoVouchedMessageHolds(t *testing.T) {
 	}
 }
 
+func TestAnsweredRefusesAMessageRecordedJustBeforeTheQuestion(t *testing.T) {
+	t.Parallel()
+	s := service(t)
+	task, worker, first, priv := paneSession(t, s)
+	const words = "Go ahead with it"
+	call(t, s, worker, vouched(priv, worker.Attempt, words, s.now()))
+	call(t, s, op, Request{Op: "resolve", ReplyTo: first.ID, Body: "Approve"})
+	asked := s.now().Add(20 * time.Second) // within the clock skew
+	s.Now = func() time.Time { return asked }
+	question := call(t, s, worker, approveOrReject(task.ID, "Drop the table?")).Updates[0]
+	reject(t, s, worker, Request{Op: "answered", ReplyTo: question.ID, Body: "Approve", Quote: words}, 409)
+	heldAfter(t, s, task.ID, question.ID, "a quote from before the question")
+}
+
 func TestAnsweredIsForTheSessionsOwnQuestion(t *testing.T) {
 	t.Parallel()
 	s := service(t)

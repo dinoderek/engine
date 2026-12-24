@@ -69,9 +69,10 @@ func (s Service) answered(tx *Tx, a Actor, r Request) (Response, error) {
 }
 
 // quoted is the first message typed in the calling session's pane after
-// question that its prompt hook vouched for and that holds quote, or 0.
+// question that its prompt hook vouched for and that holds quote, or 0. One
+// recorded before the question came before it, whatever the clocks say.
 func quoted(tx *Tx, a Actor, question Update, quote string) int {
-	for u := range tx.UpdatesAfter(0, tx.attempt(a.Attempt).Item) {
+	for u := range tx.UpdatesAfter(question.ID, tx.attempt(a.Attempt).Item) {
 		if u.Kind == KindPaneMessage && u.Author == a.Name && u.Pane != nil && u.Pane.Vouched && !u.Pane.At.IsZero() &&
 			typedAfter(question, u.Pane.At) && !isHarnessCommand(u.Body) && hasQuote(u.Body, quote) {
 			return u.ID
