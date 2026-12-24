@@ -37,6 +37,9 @@ func questionFields(r Request) error {
 		}
 		return nil
 	}
+	if r.Reserved != "" && r.Reserved != "hands" && r.Reserved != "red-merge" {
+		return problem(400, "reserve hands or red-merge")
+	}
 	choices := len(r.Choices)
 	if r.MergeHead != "" {
 		choices++ // the server adds ChoiceMergeHead after them

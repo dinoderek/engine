@@ -194,7 +194,7 @@ func StandingApproval(tx *Tx, task Item, pr, head string, now time.Time) int {
 	}
 	state := u.Snapshot.State
 	for next := range tx.UpdatesAfter(u.ID, task.ID) {
-		if next.Merge != nil && next.Merge.Head != head {
+		if next.Kind == "overturned" || next.Merge != nil && next.Merge.Head != head {
 			return 0
 		}
 		if next.Snapshot == nil || next.Snapshot.State == state || next.Snapshot.State == "needs-human" {

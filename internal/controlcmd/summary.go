@@ -30,7 +30,10 @@ func printSummary(w io.Writer, s *control.WorkSummary, asJSON bool) error {
 	}
 	var b strings.Builder
 	b.WriteString("1. Open questions and items needing attention\n")
-	if len(s.Attention) == 0 {
+	if s.Unseen > 0 {
+		fmt.Fprintf(&b, "   %d unseen decisions (engine decisions)\n", s.Unseen)
+	}
+	if len(s.Attention) == 0 && s.Unseen == 0 {
 		b.WriteString("   None.\n")
 	}
 	for _, a := range s.Attention {

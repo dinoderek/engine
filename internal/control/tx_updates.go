@@ -18,7 +18,7 @@ func answered(kinds string) string {
 }
 
 const (
-	resolvedKinds = "'resolved','" + KindPaneAnswer + "'"
+	resolvedKinds = "'decision','resolved','" + KindPaneAnswer + "'"
 	ackedKinds    = "'acknowledged'"
 )
 
@@ -173,7 +173,7 @@ func (t *Tx) QuestionStatuses(item string) []QuestionStatus {
 			q.Replies++
 		case "acknowledged":
 			q.Acknowledged = true
-		case "resolved", KindPaneAnswer:
+		case "decision", "resolved", KindPaneAnswer:
 			if q.Resolution == 0 {
 				q.State, q.Resolution = "resolved", int(reply.Int64)
 			}

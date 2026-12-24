@@ -50,7 +50,7 @@ var removedUsage = map[string]string{
 // which take a plan or task ID (ps takes none), or a host command the server
 // answers: host pause, resume or move, or any host command with --all.
 func serverCommand(args []string) bool {
-	if slices.Contains([]string{"do", "serve", "summary", "follow-up", "repo", "plan", "task", "updates", "inbox", "ask", "reply", "ack", "resolve", "answered", "merge-queue", "attempt", "recovery", "balance", "review", "timeline", "export", "archive"}, args[0]) {
+	if slices.Contains([]string{"unattended", "decisions", "decide", "overturn", "do", "serve", "summary", "follow-up", "repo", "plan", "task", "updates", "inbox", "ask", "reply", "ack", "resolve", "answered", "merge-queue", "attempt", "recovery", "balance", "review", "timeline", "export", "archive"}, args[0]) {
 		return true
 	}
 	if args[0] == "host" {

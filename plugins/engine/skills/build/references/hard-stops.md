@@ -65,14 +65,10 @@ choices of at most 4 words.
 - **Permission:** the tool, its exact input, why you need it, and the
   permission rule allowing it, which the operator adds before you retry.
 
-Then end your turn and wait. Only the operator's answer counts; reading,
-acknowledgement, a conversational reply or an automated `continue` grants
-nothing.
+Only a decision or resolution counts. Chat and acknowledgements grant nothing.
 
 An engine server task asks with `engine ask <id> <lead> --why <evidence>`
-instead, as the `engine` skill says. Always pass `--class`, the class in
-lower case; for a pick, pass each option as a `--choice`, yours marked with
-`--recommend <index from 0>`.
+instead, as the `engine` skill says. Pass lower-case `--class`, `--undo <cost>`, each `--choice` and `--recommend <zero-based index>`. Mark hands-on work `--reserved hands`, red merges `--reserved red-merge`. Continue on a returned decision. Otherwise finish and commit independent work and wait.
 
 ## Chat in the pane
 

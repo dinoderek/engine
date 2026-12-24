@@ -60,7 +60,7 @@ func (s Service) now() time.Time {
 }
 
 // readOps change no record: each runs on a view, beside the others.
-var readOps = []string{"conversion-preview", "get", "list", "plan-view", "updates", "inbox", "attempts", "merge-queue", "session-view", "host-status", "balance-show", "recovery-status", "overview", "summary", "plan-detail", "reviews", "timeline", "timeline-floor", "review-metrics", "review-export", "timeline-export", "archive-list", "archive-get", "gate-runs", "gate-report", "gate-adoption"}
+var readOps = []string{"unattended-show", "decisions", "conversion-preview", "get", "list", "plan-view", "updates", "inbox", "attempts", "merge-queue", "session-view", "host-status", "balance-show", "recovery-status", "overview", "summary", "plan-detail", "reviews", "timeline", "timeline-floor", "review-metrics", "review-export", "timeline-export", "archive-list", "archive-get", "gate-runs", "gate-report", "gate-adoption"}
 
 // unknownOperation opens the refusal of an operation this server lacks, by
 // which a newer client tells an older server.
@@ -68,6 +68,11 @@ const unknownOperation = "unknown operation"
 
 // Execute deduplicates successful writes by actor and caller-supplied request key.
 func (s Service) Execute(a Actor, r Request) (Response, error) {
+	if deadlineSensitive(r.Op) {
+		if err := s.SweepDecisions(); err != nil {
+			return Response{}, err
+		}
+	}
 	if r.Op == OpObservationSubmit {
 		return s.keepObservations(a, r)
 	}
@@ -222,6 +227,10 @@ func (s Service) apply(tx *Tx, a Actor, r Request) (Response, error) {
 		return s.incident(tx, r)
 	}
 	switch r.Op {
+	case "unattended", "unattended-show":
+		return s.unattended(tx, a, r)
+	case "decide", "decisions", "overturn", "decisions-seen":
+		return s.decisionCommand(tx, a, r)
 	case "conversion-preview":
 		return s.preview(tx, a, r.ID)
 	case "delivery":

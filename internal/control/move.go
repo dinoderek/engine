@@ -111,6 +111,9 @@ func (s Service) MovedReleased(id, head, left string) error {
 // confirmation is left out, so repeating a confirmed move under its key,
 // confirmed again or not, returns the first result.
 func digested(r Request) Request {
+	if r.Op == "unattended" {
+		r.Version = 0
+	}
 	if r.Move != nil && r.Move.Confirm {
 		m := *r.Move
 		m.Confirm = false

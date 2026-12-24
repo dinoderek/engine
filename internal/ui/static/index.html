@@ -17,6 +17,7 @@
 <script src="/control.js" defer></script>
 <script src="/delivery.js" defer></script>
 <script src="/history.js" defer></script>
+<script src="/decisions.js" defer></script>
 <script src="/metrics.js" defer></script>
 <script src="/gates.js" defer></script>
 <script src="/panel.js" defer></script>
@@ -29,7 +30,7 @@
 <body>
 <header class="bar" id="bar">
   <span class="brand">engine</span>
-  <nav aria-label="Views"><a class="tab" id="tab-inbox" href="#/inbox" aria-current="page">Inbox</a><a class="tab" id="tab-plans" href="#/plans">Plans</a><a class="tab" id="tab-sessions" href="#/sessions">Sessions</a><a class="tab" id="tab-metrics" href="#/metrics">Metrics</a><a class="tab" id="tab-gates" href="#/gates">Gates</a></nav>
+  <nav aria-label="Views"><a class="tab" id="tab-inbox" href="#/inbox" aria-current="page">Inbox</a><a class="tab" id="tab-plans" href="#/plans">Plans</a><a class="tab" id="tab-sessions" href="#/sessions">Sessions</a><a class="tab" id="tab-metrics" href="#/metrics">Metrics</a><a class="tab" id="tab-gates" href="#/gates">Gates</a><a class="tab" id="tab-decisions" href="#/decisions">Decisions</a></nav>
   <div class="bar-end">
     <span class="status" id="status" role="status" aria-live="polite"></span>
     <button type="button" class="theme" id="theme">System</button>
@@ -83,6 +84,11 @@
       </form>
       <p id="balance-status" role="status"></p>
     </details>
+  </section>
+  <section class="metrics" id="decisions" aria-labelledby="decisions-title" hidden>
+    <h1 id="decisions-title">Decisions</h1>
+    <p id="decision-status" role="status">Loading decisions…</p>
+    <div id="decision-list"></div>
   </section>
   <section class="metrics" id="metrics" aria-labelledby="metrics-heading" tabindex="-1" hidden>
     <h1 id="metrics-heading">Review metrics</h1>

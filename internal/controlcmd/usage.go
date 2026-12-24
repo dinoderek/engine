@@ -37,10 +37,14 @@ const Usage = "Plans and tasks accept names or IDs, ignoring case. --repo also a
 	"engine task stop|resume <task-id>\n" +
 	"engine task wait <task-id> --after <task-id> --version <n>   (commit and push first: ends the task's session until the other task is delivered)\n" +
 	"engine task move <task-id> [--host <host>] [--harness <harness>] [--yes]\n" +
+	"engine unattended <id> [on|off|inherit [--wait <duration>] [--decider recommendation|agent]]\n" +
+	"engine decisions [--repo <repo>] [--since <RFC3339>]\n" +
+	"engine decide <question> <answer> --why <text> --undo <text>\n" +
+	"engine overturn <decision> <answer>\n" +
 	"engine summary [--json]\n" +
 	"engine ps\nengine run <plan-id> [--after <plan-or-task-id>,…]   (waits until they are done)\nengine updates <id> [--after <sequence>]\n" +
 	"engine tell <id> <text> [--operator]   (to the operator: at most 4000 characters)\n" +
-	"engine ask <id> <lead> [--why <text>|--why-file <path|->] [--choice <text>]... [--recommend <index from 0>] [--class <hard-stop class>] [--merge-head <sha>]\n" +
+	"engine ask <id> <lead> [--why <text>|--why-file <path|->] [--choice <text>]... [--recommend <index from 0>] [--class <hard-stop class>] [--undo <text>] [--reserved hands|red-merge] [--merge-head <sha>]\n" +
 	"  --merge-head adds the choice Merge tested head: picking it approves merging the task's PR at that head while behind.\n" +
 	"engine inbox [--operator]\n" +
 	"engine reply|ack|resolve <sequence> [<text>]\n" +

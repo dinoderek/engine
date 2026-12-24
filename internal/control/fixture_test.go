@@ -135,6 +135,7 @@ func TestMigratingTheVersion6FixtureAnswersEveryReadAsBefore(t *testing.T) {
 		t.Errorf("the migrated store has a balance override: %+v", got)
 	}
 	ops["balance-show"] = true
+	emptyDecisionReads(t, s, ops)
 	for _, name := range readOps {
 		if !ops[name] && name != "overview" && name != "plan-detail" && name != "timeline-floor" {
 			t.Errorf("the fixture has no %s read", name)
@@ -368,4 +369,15 @@ func expectFixtureNames(r *Response) {
 			r.Sessions[i].PlanName = "demo-" + row.Plan
 		}
 	}
+}
+
+func emptyDecisionReads(t *testing.T, s Service, ops map[string]bool) {
+	t.Helper()
+	if got := call(t, s, op, Request{Op: "unattended-show", ID: "t3"}).Effective; got.Mode != "off" {
+		t.Fatal(got)
+	}
+	if got := call(t, s, op, Request{Op: "decisions"}).Decisions; len(got) != 0 {
+		t.Fatal(got)
+	}
+	ops["unattended-show"], ops["decisions"] = true, true
 }

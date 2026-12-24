@@ -49,11 +49,16 @@ func (s Service) messages(tx *Tx, a Actor, r Request) (Response, error) {
 		return Response{}, problem(400, "recipient must be operator or task")
 	}
 	u := tx.AppendUpdate(a, r, kind, r.Body, s.now())
-	if asker != "" || offers != nil {
+	if kind == "ask" {
+		u.Undo, u.Reserved = r.Undo, r.Reserved
 		u.Task, u.Offers = asker, offers
 		tx.PutUpdate(u)
 	}
 	out := Response{Updates: []Update{u}, Next: askNext(a, u)}
+	if kind == "ask" && immediate(tx, questionTarget(u), r) {
+		out.Next = ""
+		out.Updates = append(out.Updates, s.recommend(tx, u)...)
+	}
 	if kind == "resolved" {
 		question, _ := tx.Update(r.ReplyTo)
 		out.Updates = append(out.Updates, s.release(tx, a, question)...)
@@ -67,7 +72,7 @@ func (s Service) messages(tx *Tx, a Actor, r Request) (Response, error) {
 // the question offers.
 func (s Service) askCommand(tx *Tx, a Actor, r *Request) (string, *MergeApproval, error) {
 	r.Recipient, r.RequiresReply = "operator", true
-	asker, err := pauseForQuestion(tx, a, r.ID, s.now())
+	asker, err := pauseForQuestion(tx, a, *r, s.now())
 	if err != nil {
 		return "", nil, err
 	}
@@ -149,7 +154,8 @@ func replyCommand(tx *Tx, a Actor, r Request) (Request, string, error) {
 // pauseForQuestion holds the task a question stops in needs-human: the task
 // asked on, or the asking task when a task's session asks on its own plan.
 // It returns that asking task, which the plan question records.
-func pauseForQuestion(tx *Tx, a Actor, id string, now time.Time) (string, error) {
+func pauseForQuestion(tx *Tx, a Actor, r Request, now time.Time) (string, error) {
+	id := r.ID
 	if id == "" {
 		return "", nil
 	}
@@ -166,6 +172,9 @@ func pauseForQuestion(tx *Tx, a Actor, id string, now time.Time) (string, error)
 	}
 	if item.State != "running" && item.State != "in-review" && item.State != "needs-human" {
 		return "", problem(409, "task is not active")
+	}
+	if immediate(tx, held, r) {
+		return asker, nil
 	}
 	item.State = "needs-human"
 	item.Version++

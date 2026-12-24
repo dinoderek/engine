@@ -303,3 +303,4 @@ a.id:hover { text-decoration: underline; }
 .gate-scroll td, .gate-scroll th { text-align: left; min-width: 6em; vertical-align: top; }
 .gate-scroll td:first-child { min-width: 12em; }
 #gate-results svg { display: block; width: 100%; max-width: 600px; color: var(--accent); }
+.decision-text { white-space: pre-wrap; }

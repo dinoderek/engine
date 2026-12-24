@@ -12,7 +12,7 @@ window.engine.panel = function (ctx) {
   const availableTabs = () => st.shown.startsWith("t") ? TABS : TABS.slice(0, 2);
   // The operator's messages stand out by weight; the thread read names them so.
   const OPERATOR = "operator";
-  const KINDS = { say: "Message", ask: "Question", reply: "Reply", acknowledged: "Acknowledged", resolved: "Decision", ruling: "Plan ruling", "pane-answer": "Pane answer", "pane-message": "Pane message", "pane-refused": "Pane answer not accepted", "merge-approved": "Merge approved" };
+  const KINDS = { say: "Message", ask: "Question", reply: "Reply", acknowledged: "Acknowledged", decision: "Delegated decision", overturned: "Overturned", resolved: "Decision", ruling: "Plan ruling", "pane-answer": "Pane answer", "pane-message": "Pane message", "pane-refused": "Pane answer not accepted", "merge-approved": "Merge approved" };
 
   // shown is the open item's ID. item and threadEnv are envelopes in the page's
   // usual shape; thread holds the messages read so far and the cursor.

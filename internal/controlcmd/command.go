@@ -89,9 +89,20 @@ func Main(args []string, e Env) int {
 		fmt.Fprintln(e.Err, "engine:", err)
 		return 1
 	}
+	return sendCommand(args, e, call, client, req)
+}
+func sendCommand(args []string, e Env, call caller, client control.Client, req control.Request) int {
 	ctx := e.Context
 	if ctx == nil {
 		ctx = context.Background()
+	}
+	if req.Op == "unattended" {
+		show, err := call(ctx, client, control.Request{Op: "unattended-show", ID: req.ID})
+		if err != nil || show.Effective == nil {
+			fmt.Fprintln(e.Err, "cannot read setting", err)
+			return 1
+		}
+		req.Version = show.Effective.Version
 	}
 	out, err := call(ctx, client, req)
 	if err != nil {
@@ -114,7 +125,14 @@ func Main(args []string, e Env) int {
 	}
 	enc := json.NewEncoder(e.Out)
 	enc.SetIndent("", "  ")
-	if err = enc.Encode(out); err != nil {
+	if err = enc.Encode(out); err == nil && len(out.Decisions) > 0 {
+		seen := control.Request{Op: "decisions-seen", Key: control.Secret()}
+		for _, d := range out.Decisions {
+			seen.SeenDecisions = append(seen.SeenDecisions, d.ID)
+		}
+		_, err = call(ctx, client, seen)
+	}
+	if err != nil {
 		fmt.Fprintln(e.Err, "engine:", err)
 		return 1
 	}
@@ -168,6 +186,9 @@ func Parse(args []string, e Env) (control.Request, error) {
 	}
 	if len(args) > 0 && args[0] == "balance" {
 		return parseBalance(args[1:])
+	}
+	if len(args) > 0 && slices.Contains([]string{"unattended", "decisions", "decide", "overturn"}, args[0]) {
+		return parseDecision(args)
 	}
 	return parseCommand(args, e)
 }
@@ -290,6 +311,11 @@ func parseCommand(args []string, e Env) (control.Request, error) {
 // answered's quote. Each
 // --choice is one choice, taken verbatim: commas never split it.
 func questionFlags(fs *flag.FlagSet, r *control.Request) {
+	if r.Op == "ask" {
+		fs.StringVar(&r.Undo, "undo", "", "")
+		fs.StringVar(&r.Reserved, "reserved", "", "")
+	}
+
 	fs.Func("choice", "", func(v string) error {
 		r.Choices = append(r.Choices, v)
 		return nil

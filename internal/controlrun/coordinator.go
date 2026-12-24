@@ -170,6 +170,9 @@ func (c *Coordinator) reconcilePass(ctx context.Context) error {
 // runs after the policy's reload, so a turn recovery handles is kept from
 // the first pass after a restart.
 func (c *Coordinator) sweepTurns() {
+	if err := c.Service.SweepDecisions(); err != nil {
+		c.log("decisions: %v", err)
+	}
 	if err := c.Service.SweepFinalTurns(c.keepTurn); err != nil {
 		c.log("finalisation turns: %v", err)
 	}

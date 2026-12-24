@@ -17,7 +17,7 @@ func floorFields(r Request) error {
 	if r.Op == "timeline-floor" && r.ID == "" {
 		return problem(400, "timeline-floor requires a repository ID")
 	}
-	if r.Op != "timeline-floor" && !r.Since.IsZero() {
+	if r.Op != "timeline-floor" && r.Op != "decisions" && !r.Since.IsZero() {
 		return problem(400, "only timeline-floor takes since")
 	}
 	return nil

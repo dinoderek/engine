@@ -10,7 +10,7 @@ For the records it reads, load `control-server.md`; to change its writes, `dashb
 
 GET and HEAD forward only `readOps` in `internal/ui/upstream.go`, with `Cache-Control: no-store`. Failed reads leave prior data marked stale. For the Gates page and its reports, load `gate-reports.md`.
 
-Task panels show review reports, findings, attestations, audits and timelines, including phase gaps. The Metrics view filters by repo, plan, reviewer model and UTC dates. To change its counts, load `review-metrics.md`.
+Decisions shows delegated answers and review rulings (`unattended.md`). Task panels show review reports, findings, attestations, audits and timelines, including phase gaps. The Metrics view filters by repo, plan, reviewer model and UTC dates. To change its counts, load `review-metrics.md`.
 
 A refresh reads `overview`, `plan-detail` and thread `updates` after its cursor. A 400 or 404 on an aggregate read triggers fallback for ten minutes. Descriptions render as CommonMark plus tables: raw HTML stays text, images show alt text, and only absolute http, https and mailto links act. For message parts, load `operator-messages.md`. The inbox and thread render parts or the full body as text.
 

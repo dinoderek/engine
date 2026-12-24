@@ -132,7 +132,7 @@ task-PR, gate and refresh steps.
     worktree-release command from outside the worktree and say what it
     removed. If the PR closed unmerged, a gated run asks before releasing.
 
-Read and act on new operator messages before your next step.
+Read and act on operator messages and overturned decisions before each step. For otherwise equivalent choices recommend the simpler one with less test time.
 
 **Unattended sessions.** With `ENGINE_UNATTENDED=1` in your environment,
 nobody watches your screen. A denied permission request with no route that

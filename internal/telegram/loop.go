@@ -218,7 +218,7 @@ func (l *Loop) answer(question control.Update) (string, error) {
 		}
 		for _, u := range out.Updates {
 			after = u.ID
-			if u.ReplyTo == question.ID && (u.Kind == "resolved" || u.Kind == "pane-answer") {
+			if u.ReplyTo == question.ID && (u.Kind == "decision" || u.Kind == "resolved" || u.Kind == "pane-answer") {
 				return "Answered: " + clip(strings.Join(strings.Fields(u.Body), " "), answerRunes), nil
 			}
 		}

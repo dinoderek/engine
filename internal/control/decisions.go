@@ -1,0 +1,124 @@
+package control
+
+import (
+	"fmt"
+	"strings"
+)
+
+// Include historical review digests without duplicating them in storage.
+const listed = "(kind='decision' OR (kind='say' AND recipient='operator' AND instr(json_extract(data,'$.body'),'Ruling (risk: review):')>0))"
+
+type Decision struct {
+	Update
+	Question *Update `json:"question,omitempty"`
+	Overturn *Update `json:"overturn,omitempty"`
+}
+
+func (tx *Tx) unseenDecisions() int {
+	n, _ := fetch[int](tx, "SELECT CAST(count(*) AS TEXT) FROM updates WHERE "+listed+" AND id NOT IN (SELECT id FROM decision_seen)")
+	return n
+}
+
+func (tx *Tx) decisions(r Request) []Decision {
+	var result []Decision
+	for _, u := range fetchAll[Update](tx, "SELECT data FROM updates WHERE "+listed+" ORDER BY id DESC") {
+		if u.At.Before(r.Since) || r.Item.Repo != "" && tx.item(u.Item).Repo != r.Item.Repo {
+			continue
+		}
+		d := Decision{Update: u}
+		if u.Kind == "decision" {
+			q := tx.update(u.ReplyTo)
+			d.Question = &q
+		}
+		if n := tx.reply(u.ID, "'overturned'"); n != 0 {
+			v := tx.update(n)
+			d.Overturn = &v
+		}
+		result = append(result, d)
+	}
+	return result
+}
+
+func (s Service) decisionCommand(tx *Tx, a Actor, r Request) (Response, error) {
+	if err := operator(a); err != nil {
+		return Response{}, err
+	}
+	switch r.Op {
+	case "decisions":
+		return Response{Decisions: tx.decisions(r)}, nil
+	case "decisions-seen":
+		for _, id := range r.SeenDecisions {
+			tx.exec("INSERT OR IGNORE INTO decision_seen SELECT id FROM updates WHERE id=? AND "+listed, id)
+		}
+		return Response{}, nil
+	}
+	if strings.TrimSpace(r.Body) == "" || len(r.Body) > 4000 {
+		return Response{}, problem(400, "provide a decision of at most 4000 bytes")
+	}
+	if r.Op == "overturn" {
+		return s.overturn(tx, a, r)
+	}
+	q := tx.update(r.ReplyTo)
+	if q.Kind != "ask" || !q.RequiresReply || q.Item == "" || !eligible(q.Class, q.Reserved) {
+		return Response{}, problem(403, "requires direct operator resolution")
+	}
+	if err := alreadyResolved(tx, q.ID); err != nil {
+		return Response{}, err
+	}
+	if strings.TrimSpace(r.DecisionWhy) == "" || strings.TrimSpace(r.Undo) == "" {
+		return Response{}, problem(400, "give a reason and undo cost")
+	}
+	return Response{Updates: s.recordDecision(tx, q, "operator-assistant", r)}, nil
+}
+
+func (s Service) overturn(tx *Tx, a Actor, r Request) (Response, error) {
+	d, ok := fetch[Update](tx, "SELECT data FROM updates WHERE id=? AND "+listed, r.ReplyTo)
+	if !ok {
+		return Response{}, problem(404, "unknown decision")
+	}
+	if tx.reply(d.ID, "'overturned'") != 0 {
+		return Response{}, problem(409, "decision already overturned")
+	}
+	item := tx.item(questionTarget(d))
+	if item.State == StateCancelled {
+		return Response{}, problem(409, "item cancelled")
+	}
+	out := Response{}
+	if item.State == "done" || item.Integrated != nil {
+		key := fmt.Sprintf("overturn-%d", d.ID)
+		body := fmt.Sprintf("## Outcome\n\nApply the operator's correction to %s.\n\n%s\n\nOriginal decision: %s\n\nUndo cost: %s\n\n## Tests\n\nCover the corrected behaviour and run repository gates.", item.ID, r.Body, d.Body, d.Undo)
+		f := FollowUpRequest{Title: fmt.Sprintf("Correct decision %d on %s", d.ID, item.ID), Body: body, Fingerprint: key}
+		if err := validateReport(Request{FollowUp: &f}); err != nil {
+			return Response{}, err
+		}
+		repair, err := s.createRepair(tx, item.Repo, f)
+		if err != nil {
+			return Response{}, err
+		}
+		out.Repair = &Repair{Plan: repair.Plan, Task: repair.ID, Disposition: "created"}
+	} else if item.Kind == "task" {
+		if err := s.reopenDecision(tx, a, item); err != nil {
+			return Response{}, err
+		}
+	}
+	u := tx.AppendUpdate(a, Request{ID: item.ID, ReplyTo: d.ID}, "overturned", r.Body, s.now())
+	out.Updates = []Update{u}
+	return out, nil
+}
+
+func (s Service) reopenDecision(tx *Tx, a Actor, item Item) error {
+	if e, ok := tx.QueueEntry(item.ID); ok && e.Phase == QueueCheck {
+		return problem(409, "merge in progress")
+	}
+	if in := Root(tx, item).Integration; in != nil && in.Call != nil && in.Call.Task == item.ID {
+		return problem(409, "integration in progress")
+	}
+	withdraw(tx, a, item, "operator overturned a decision", s.now())
+	if item.State == "in-review" {
+		finalState(tx, a, item, "running", s.now())
+		item.State = "running"
+		item.Version++
+		tx.PutItem(item)
+	}
+	return nil
+}

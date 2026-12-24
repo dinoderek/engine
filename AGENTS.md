@@ -1,6 +1,6 @@
 # AGENTS.md
 
-> **Owns:** the rules every session in this repo follows, and the index of every doc. **Not here:** the task protocol (`docs/execution-protocol.md`), gate details (`docs/quality-gates.md`).
+> **Owns:** session rules and doc index. **Not here:** the task protocol (`docs/execution-protocol.md`), gate details (`docs/quality-gates.md`).
 
 **Links are for depth, never rules.**
 
@@ -71,6 +71,7 @@
 | what `engine ui` writes, the inbox, plan and task control, its `--host`, Origin check or request keys | `docs/dashboard-writes.md` |
 | host config, placement, attempts or session access | `docs/hosts-and-sessions.md` |
 | how a session starts: worktree, window, launch, preflight | `docs/session-start.md` |
+| unattended decisions or overturns | `docs/unattended.md` |
 | updates, questions, pane answers or the inbox | `docs/operator-inbox.md` |
 | an operator message's parts, limits or rendering | `docs/operator-messages.md` |
 | a harness adapter or what the core asks of one | `docs/harnesses.md` |
