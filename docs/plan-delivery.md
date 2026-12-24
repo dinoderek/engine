@@ -90,11 +90,10 @@ The operator's text, which the server stores and shows but never runs;
 
 - **focused:** the command a task runs on its candidate, and a focused
   refresh runs with `TASK_BASE` set (`merge-behind.md`);
-- **full:** the unnarrowed command, for acceptance and any other task's sync;
-- **full refresh:** requires a full rerun after every refresh when set with
-  `--full-refresh`. By default clean acceptance syncs can use the focused
-  command after a passing acceptance gate on the prior tip
-  (`plan-integration.md`).
+- **full:** the unnarrowed command, for acceptance and syncs;
+- **full refresh:** requires the full command at every such step when set with
+  `--full-refresh`. By default a clean sync or acceptance edit after a full
+  pass can run less (`plan-integration.md`).
 - **checks:** the PR check names the final merge requires.
 
 Each command is one line of at most 1000 characters; check names are

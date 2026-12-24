@@ -1,6 +1,7 @@
 package controlrun
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -14,12 +15,12 @@ import (
 
 // relaxPlan sets a map on the plan's repository. The plan's tasks change
 // the root's file0.txt to file2.txt, in area feature; incoming paths pick
-// their row of the table.
+// their row of the table, and an unlisted one needs the full command.
 func (d *delivery) relaxPlan() control.Item {
 	d.t.Helper()
 	repo := d.item(d.plan.Repo)
 	return execute(d.t, d.c.Service, control.Request{Op: "repo-behind", ID: repo.ID, Version: repo.Version, State: "relaxed",
-		Item: control.Item{BehindRule: &control.BehindRule{Full: []string{"build"}, Exclusive: []string{"db"}, Paths: map[string][]string{
+		Item: control.Item{BehindRule: &control.BehindRule{Unlisted: control.UnlistedRefuse, Full: []string{"build"}, Exclusive: []string{"db"}, Paths: map[string][]string{
 			"file": {"feature"}, "ui/": {"ui"}, "db/": {"db"}, "go.mod": {"build"},
 		}}}})
 }
@@ -79,7 +80,7 @@ func TestAPlanBehindItsBaseIsHandedBackWithItsScope(t *testing.T) {
 	}{
 		"related":     {true, "file9", control.ScopeFocused, `shared area "feature"`},
 		"build":       {true, "go.mod", control.ScopeFull, `always-full area "build"`},
-		"unmapped":    {true, "other", control.ScopeFull, "unmapped path"},
+		"unlisted":    {true, "other", control.ScopeFull, "unlisted path"},
 		"strict mode": {false, "ui/a", "", "commits behind"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -263,8 +264,8 @@ func TestARelaxedPlanStillNeedsItsNamedChecks(t *testing.T) {
 	}
 }
 
-// A map without the new fields lets no plan's final PR merge behind, since
-// it cannot say what is always full: strict checks hold, and the operator's
+// A map stored before maps said what an unlisted path is, naming nothing
+// always full, lets no plan's final PR merge behind: strict checks hold, and the operator's
 // approval still works.
 func TestAnOldMapNeverDeliversAPlanWhileBehind(t *testing.T) {
 	t.Parallel()
@@ -274,6 +275,12 @@ func TestAnOldMapNeverDeliversAPlanWhileBehind(t *testing.T) {
 		repo := d.item(d.plan.Repo)
 		execute(t, d.c.Service, control.Request{Op: "repo-behind", ID: repo.ID, Version: repo.Version, State: "relaxed",
 			Item: control.Item{BehindRule: &control.BehindRule{Paths: map[string][]string{"file": {"feature"}, "ui/": {"ui"}, "go.mod": {"build"}}}}})
+		mutate(t, d.c.Service.Store, func(tx *control.Tx) error {
+			old, _ := tx.Item(repo.ID)
+			old.BehindRule.Unlisted = ""
+			tx.PutItem(old)
+			return nil
+		})
 		w := d.worker(d.acc)
 		d.takeTurn(w)
 		d.deliver(w, gate)
@@ -390,13 +397,14 @@ func TestOnlyAKnownOutcomeSettlesAPermission(t *testing.T) {
 // movingBase is the delivery's host, on whose GitHub main moves just before
 // each merge is made.
 func (d *delivery) movingBase(t *testing.T) func(hosts.Host) remote.Client {
-	run := func(dir string, env []string, name string, args ...string) (string, error) {
+	deps := d.g.gh.deps()
+	deps.Run = func(dir string, env []string, name string, args ...string) (string, error) {
 		if name == "gh" && args[0] == "pr" && args[1] == "merge" {
 			d.o.change(d.o.tip("main"), "ui/during", "moved\n", "main")
 		}
 		return d.g.gh.run(dir, env, name, args...)
 	}
-	moving := &movingHost{gitHost: d.g, deps: hostops.Deps{Home: t.TempDir(), Run: run}}
+	moving := &movingHost{gitHost: d.g, deps: deps}
 	return func(hosts.Host) remote.Client { return moving }
 }
 
@@ -407,4 +415,37 @@ type movingHost struct {
 
 func (m *movingHost) ControlMerge(r hostops.MergeRequest) (hostops.Merged, error) {
 	return hostops.Merge(m.deps, r)
+}
+
+// With no map file nothing is an exception: a plan lands on a base that
+// changed the same unlisted file, however many commits ahead it is. A limit
+// the operator set hands it back.
+func TestAPlanFarBehindIsDeliveredUpToTheMapsLimit(t *testing.T) {
+	t.Parallel()
+	for name, limit := range map[string]int{"no map file": 0, "at the limit": 12, "past the limit": 11} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			d := newDelivery(t, false)
+			d.integrateAll()
+			repo := d.item(d.plan.Repo)
+			repo = execute(t, d.c.Service, control.Request{Op: "repo-behind", ID: repo.ID, Version: repo.Version, State: "relaxed",
+				Item: control.Item{BehindRule: &control.BehindRule{CommitLimit: limit}}})
+			w := d.worker(d.acc)
+			d.takeTurn(w)
+			d.deliver(w, gate)
+			for i := range 12 {
+				d.o.change(d.o.tip("main"), "shared", fmt.Sprintf("%d\n", i), "main")
+			}
+			base := d.o.tip("main")
+			pass(t, d.c)
+			if limit == 11 {
+				d.wantUndelivered(name)
+				if u, _ := lastUpdate(t, d.c, d.acc.ID, control.MergeTurn); u.Refresh == nil || u.Refresh.Scope != control.ScopeFull || !strings.Contains(u.Body, "the limit is 11 commits") {
+					t.Fatalf("turn %+v", u)
+				}
+				return
+			}
+			d.wantDeliveredBehind(control.MergedBehind{Base: base, Commits: 12, Parent: base, Rule: repo.Version})
+		})
+	}
 }

@@ -31,7 +31,7 @@ func TestIncidentMergesOnTheRuleAfterRestart(t *testing.T) {
 	b := newBehind(t)
 	repo := relaxRepo(t, b.c, b.task.Repo)
 	b.request()
-	ssh := remote.SSH{Name: "devbox", Address: "devbox", Exec: inProcess(hostops.Deps{Home: t.TempDir(), Run: b.gh.run})}
+	ssh := remote.SSH{Name: "devbox", Address: "devbox", Exec: inProcess(b.gh.deps())}
 	b.m.reply = func(r hostops.MergeRequest) (hostops.Merged, error) { return remote.ControlMerge(ssh, r) }
 	b.restart()
 	b.passes(2)

@@ -144,6 +144,11 @@ func TestPlanBranchOpsSendTheirFlags(t *testing.T) {
 		"--expected-tip", tip, "--head", head, "--form", "sync"}); command != want {
 		t.Errorf("command %q, want %q", command, want)
 	}
+	_, _ = Integrate(ssh, hostops.IntegrateRequest{Repo: "o/r", Branch: "plan/x", ExpectedTip: tip, Head: head, Form: hostops.FormEdit,
+		Tree: "t1", PriorTree: "t2", DocsOnly: true, VerifyOnly: true})
+	if want := ShellJoin([]string{"--form", hostops.FormEdit, "--tree", "t1", "--prior-tree", "t2", "--docs-only", "--verify-only"}); !strings.HasSuffix(command, want) {
+		t.Errorf("command %q, want suffix %q", command, want)
+	}
 }
 
 // A host whose engine predates the ops is told to run engine setup, whether
@@ -162,8 +167,15 @@ func TestAnOlderHostIsToldToRunSetup(t *testing.T) {
 		t.Errorf("an unknown integrate: %v", err)
 	}
 	noRefresh := older(`{` + envelope + `,"error":"engine host integrate: flag provided but not defined: -refresh-base; nothing was changed","refused":true}`)
-	if _, err := Integrate(noRefresh, hostops.IntegrateRequest{Form: hostops.FormRefresh}); !errors.As(err, &outdated) || outdated.Feature != "focused acceptance refresh" {
+	if _, err := Integrate(noRefresh, hostops.IntegrateRequest{Form: hostops.FormRefresh}); !errors.As(err, &outdated) || outdated.Feature != "focused or documentation-only evidence" {
 		t.Errorf("an older host's focused refresh: %v", err)
+	}
+	for _, reason := range []string{"engine host integrate: flag provided but not defined: -docs-only",
+		"integrate needs the full expected tip and head commits, and the form task, sync or acceptance-refresh"} {
+		noEdit := older(`{` + envelope + `,"error":"` + reason + `; nothing was changed","refused":true}`)
+		if _, err := Integrate(noEdit, hostops.IntegrateRequest{Form: hostops.FormEdit, DocsOnly: true}); !errors.As(err, &outdated) {
+			t.Errorf("an older host's acceptance edit, %s: %v", reason, err)
+		}
 	}
 	unknown = older(`{` + envelope + `,"error":"unknown op \"plan-branch\"; nothing was changed","refused":true}`)
 	if _, err := PlanBranch(unknown, hostops.PlanBranchRequest{}); !errors.As(err, &outdated) || outdated.Op != "plan-branch" {

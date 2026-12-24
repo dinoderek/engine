@@ -18,7 +18,7 @@ func TestBehindIsOperatorOnlyAndRequiresChecks(t *testing.T) {
 		reject(t, s, actor, r, 403)
 		reject(t, s, actor, Request{Op: "edit", ID: repo.ID, Item: Item{BehindMode: "relaxed"}}, 403)
 	}
-	for _, rule := range []*BehindRule{nil, {}, {Paths: map[string][]string{"a": nil}}, {Paths: map[string][]string{"a": {" "}}}, {Paths: map[string][]string{"a": {"one"}}, Leaf: []string{"two"}}} {
+	for _, rule := range []*BehindRule{nil, {Unlisted: "refuse"}, {Unlisted: "other"}, {CommitLimit: -1}, {Version: 2}, {Paths: map[string][]string{"a": nil}}, {Paths: map[string][]string{"a": {" "}}}, {Paths: map[string][]string{"a": {"one"}}, Leaf: []string{"two"}}} {
 		r.Item.BehindRule = rule
 		reject(t, s, op, r, 400)
 	}
@@ -105,7 +105,7 @@ func TestRepairNamesOnlyRecentBehindMerges(t *testing.T) {
 }
 
 // Every area a map names must be one its paths use, no area is both lenient
-// and strict, and a map that uses a new field names its always-full areas.
+// and strict, and a map may name any kind of area without the others.
 func TestTheMapsNewFieldsAreValidated(t *testing.T) {
 	t.Parallel()
 	paths := map[string][]string{"a/": {"api"}, "docs/": {"docs"}, "db/": {"db"}, "go.mod": {"build"}}
@@ -113,7 +113,7 @@ func TestTheMapsNewFieldsAreValidated(t *testing.T) {
 		rule BehindRule
 		why  string
 	}{
-		"old map":                {BehindRule{Leaf: []string{"docs"}}, ""},
+		"leaf alone":             {BehindRule{Leaf: []string{"docs"}}, ""},
 		"full alone":             {BehindRule{Full: []string{"build"}}, ""},
 		"every field":            {BehindRule{Leaf: []string{"docs"}, Shareable: []string{"docs"}, Exclusive: []string{"db"}, Full: []string{"build"}}, ""},
 		"unknown shareable":      {BehindRule{Shareable: []string{"x"}, Full: []string{"build"}}, `unknown shareable area "x"`},
@@ -121,10 +121,10 @@ func TestTheMapsNewFieldsAreValidated(t *testing.T) {
 		"unknown full":           {BehindRule{Full: []string{"x"}}, `unknown full area "x"`},
 		"leaf and full":          {BehindRule{Leaf: []string{"build"}, Full: []string{"build"}}, `"build" cannot be both`},
 		"shareable, exclusive":   {BehindRule{Shareable: []string{"db"}, Exclusive: []string{"db"}, Full: []string{"build"}}, `"db" cannot be both`},
-		"shareable without full": {BehindRule{Shareable: []string{"docs"}}, "also names its full ones"},
-		"exclusive without full": {BehindRule{Exclusive: []string{"db"}}, "also names its full ones"},
+		"shareable without full": {BehindRule{Shareable: []string{"docs"}}, ""},
+		"exclusive without full": {BehindRule{Exclusive: []string{"db"}}, ""},
 	} {
-		c.rule.Paths = paths
+		c.rule.Paths, c.rule.Unlisted = paths, UnlistedOrdinary
 		err := c.rule.validate()
 		if (err == nil) != (c.why == "") || err != nil && !strings.Contains(err.Error(), c.why) {
 			t.Errorf("%s: %v, want %q", name, err, c.why)

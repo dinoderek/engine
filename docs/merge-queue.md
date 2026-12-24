@@ -14,7 +14,7 @@ On each fresh PR read, in order
 4. A head that contains its base merges.
 5. A PR GitHub reports `BEHIND` gets `merge-turn`, whatever the operator approved: that branch rule requires an up-to-date branch.
 6. A head behind its base merges if the operator approved that PR at that head.
-7. In relaxed mode the operator's map can also allow it. Otherwise `merge-turn` says why and, under a map that names its `full` areas, what the refresh must test. To change this, load `merge-behind.md`.
+7. In relaxed mode it merges unless the operator's map makes it an exception. Otherwise `merge-turn` says why and, in relaxed mode, what the refresh must test. To change this, load `merge-behind.md`.
 
 The merge is pinned to the head. If GitHub refuses it as not up to date, that is a `merge-turn` too, not a failure.
 
@@ -25,7 +25,7 @@ An approval covers one PR, a task's or a plan's final one, at one full head, to 
 The operator gives it in either way, before or after the request:
 
 - `engine task merge-approve <task> --head <sha> --body <why>`. It also answers an open question that offers the same merge.
-- The choice "Merge tested head" on a question. `engine ask <task> … --merge-head <sha>` makes the server add that choice, last, and a line naming the PR and head. No asker can word a choice that way. The answer's first line must be the choice exactly; a note may follow. The approval is recorded with the resolution.
+- In strict mode, the choice "Merge tested head" on a question. In relaxed mode the ask is a 409. `engine ask <task> … --merge-head <sha>` makes the server add that choice, last, and a line naming the PR and head. No asker can word a choice that way. The answer's first line must be the choice exactly; a note may follow. The approval is recorded with the resolution.
 
 Workers, the coordinator and recovery get a 403. Text typed in a session's pane arrives on the session's credential, so it never approves: the question stays open, and after a pick a `pane-refused` update tells the session where the operator can answer.
 

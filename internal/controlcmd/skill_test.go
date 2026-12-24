@@ -1,0 +1,84 @@
+package controlcmd
+
+import (
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/dinoderek/engine/internal/control"
+)
+
+// skill is a reference an executor reads, on one line.
+func skill(t *testing.T, name string) string {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join("..", "..", "plugins", "engine", "skills", "engine", "references", name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.Join(strings.Fields(string(data)), " ")
+}
+
+// The server refuses an offered head in relaxed mode, so whatever an
+// executor reads about offering one limits it to strict mode, in the same
+// sentence, and names the field that says which mode holds.
+func TestTheSkillOffersTheTestedHeadOnlyInStrictMode(t *testing.T) {
+	t.Parallel()
+	for _, name := range []string{"server.md", "delivery.md"} {
+		offers := 0
+		for sentence := range strings.SplitSeq(skill(t, name), ". ") {
+			if !strings.Contains(strings.ToLower(sentence), "the tested head") {
+				continue
+			}
+			offers++
+			if !strings.Contains(strings.ToLower(sentence), "strict mode only") {
+				t.Errorf("%s offers the tested head in any mode: %s", name, sentence)
+			}
+		}
+		if offers == 0 {
+			t.Errorf("%s no longer says when a tested head can be offered", name)
+		}
+	}
+	if !strings.Contains(skill(t, "server.md"), "`behind_mode`, `engine repo show <repo>`") {
+		t.Error("server.md does not say how to read the mode")
+	}
+	// A relaxed plan lands however far behind it is, so it syncs only when
+	// the queue hands it back.
+	if !strings.Contains(skill(t, "delivery.md"), "If behind, sync privately, in relaxed mode only on `merge-turn`") {
+		t.Error("delivery.md has a relaxed plan re-test what the queue would merge")
+	}
+}
+
+// The scopes and flags the skill names are ones the command and the server
+// take, and full is what it asks for where the server takes nothing less.
+func TestTheSkillNamesTheEvidenceTheServerTakes(t *testing.T) {
+	t.Parallel()
+	text := skill(t, "delivery.md")
+	scopes := strings.Join([]string{control.ScopeDocs, control.ScopeFocused, control.ScopeFull}, "|")
+	if !strings.Contains(text, "--scope <"+scopes+">") || !strings.Contains(Usage, "--scope "+scopes) {
+		t.Errorf("the skill and the usage do not both name the scopes %s", scopes)
+	}
+	_, after, _ := strings.Cut(text, "## After a full pass")
+	section, _, _ := strings.Cut(after, "## ")
+	for _, want := range []string{"`--scope " + control.ScopeFocused + "`", "`--scope " + control.ScopeDocs + "`", "`TASK_BASE`", "--refresh-base", "only Markdown", "`full_refresh`", "`exclusive`", "`behind_rule`", "full command"} {
+		if !strings.Contains(section, want) {
+			t.Errorf("what may run less does not name %s: %s", want, section)
+		}
+	}
+	line := regexp.MustCompile(`engine task integrate <task> [^\x60]*`).FindString(text)
+	args := regexp.MustCompile(`'[^']*'|\S+`).FindAllString(strings.TrimPrefix(line, "engine "), -1)
+	for i, a := range args {
+		switch a = strings.Trim(a, "'"); a {
+		case "<RFC3339>":
+			a = "2026-12-18T10:00:00Z"
+		case "<" + scopes + ">":
+			a = control.ScopeDocs
+		}
+		args[i] = a
+	}
+	r, err := Parse(args, Env{Getenv: func(string) string { return "" }})
+	if err != nil || r.Evidence == nil || r.Evidence.Scope != control.ScopeDocs {
+		t.Errorf("the skill's command %q: %+v, %v", args, r.Evidence, err)
+	}
+}

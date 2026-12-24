@@ -105,12 +105,14 @@ func TestANewerPermissionIsRefusedByAnOlderHost(t *testing.T) {
 	rule := &hostops.MergeRule{Version: 3, Paths: map[string][]string{"a": {"x"}}, Checks: []string{"test"}}
 	scoped := *rule
 	scoped.Full = []string{"x"}
+	empty := hostops.MergeRule{Version: 3, Unlisted: hostops.UnlistedOrdinary, Checks: []string{"test"}}
 	requests := map[string]struct {
 		r    hostops.MergeRequest
 		flag string
 	}{
 		"an old map":       {hostops.MergeRequest{Behind: &hostops.MergeBehind{Rule: rule}}, "--behind-approval"},
 		"a new map":        {hostops.MergeRequest{Behind: &hostops.MergeBehind{Rule: &scoped}}, "--behind-permit"},
+		"no exceptions":    {hostops.MergeRequest{Behind: &hostops.MergeBehind{Rule: &empty}}, "--behind-permit"},
 		"a plan, approved": {hostops.MergeRequest{Plan: plan, Behind: &hostops.MergeBehind{Approval: 17}}, "--behind-permit"},
 		"a plan, read back": {hostops.MergeRequest{Plan: plan,
 			Behind: &hostops.MergeBehind{Readback: &hostops.LandedBehind{Approval: 17}}}, "--behind-permit"},
@@ -122,12 +124,14 @@ func TestANewerPermissionIsRefusedByAnOlderHost(t *testing.T) {
 			t.Errorf("%s: %+v, %v from %q", name, got, err, command)
 		}
 	}
-	answer, code = `"error":"engine host merge: flag provided but not defined: -behind-permit; nothing was changed","refused":true`, 1
-	for name, c := range requests {
-		c.r.Repo, c.r.PR, c.r.Head, c.r.Method = "o/r", 42, head, "squash"
-		var outdated *OutdatedError
-		if got, err := ControlMerge(ssh, c.r); !errors.As(err, &outdated) || got.Outcome != "" {
-			t.Errorf("%s on an older host: %+v, %v", name, got, err)
+	for _, reason := range []string{"flag provided but not defined: -behind-permit", `invalid value for flag -behind-permit: unknown field \"unlisted\"`} {
+		answer, code = `"error":"engine host merge: `+reason+`; nothing was changed","refused":true`, 1
+		for name, c := range requests {
+			c.r.Repo, c.r.PR, c.r.Head, c.r.Method = "o/r", 42, head, "squash"
+			var outdated *OutdatedError
+			if got, err := ControlMerge(ssh, c.r); !errors.As(err, &outdated) || got.Outcome != "" {
+				t.Errorf("%s on an older host: %+v, %v", name, got, err)
+			}
 		}
 	}
 }

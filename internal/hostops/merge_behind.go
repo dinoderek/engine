@@ -42,8 +42,7 @@ func checkBehind(r MergeRequest) error {
 			return refuse("readback cannot grant permission")
 		}
 	case r.Behind.Rule != nil:
-		rule := r.Behind.Rule
-		if r.Behind.Approval != 0 || rule.Version < 1 || len(rule.Paths) == 0 || len(rule.Checks) == 0 {
+		if r.Behind.Approval != 0 || !r.Behind.Rule.valid() {
 			return refuse("invalid merge rule")
 		}
 	case r.Behind.Approval < 1:
@@ -83,12 +82,16 @@ func judgeBehind(d Deps, r MergeRequest, p prState) (*LandedBehind, Merged, erro
 	return decideBehind(d, r, p, base)
 }
 
+// comparison is one reading of a base branch: its commit, and how many
+// commits of it the head lacks.
+type comparison struct {
+	Base   string `json:"base"`
+	Behind *int   `json:"behind"`
+}
+
 func compareBase(d Deps, r MergeRequest, p prState) (comparison, error) {
-	query := "{base: .base_commit.sha, behind: .behind_by}"
-	if r.Behind != nil && r.Behind.Rule != nil {
-		query = ruleQuery
-	}
-	out, err := d.Run(d.Home, nil, "gh", "api", fmt.Sprintf("repos/%s/compare/%s...%s", r.Repo, p.Base, r.Head), "--jq", query)
+	out, err := d.Run(d.Home, nil, "gh", "api", fmt.Sprintf("repos/%s/compare/%s...%s", r.Repo, p.Base, r.Head),
+		"--jq", "{base: .base_commit.sha, behind: .behind_by}")
 	if err != nil {
 		return comparison{}, fmt.Errorf("compare %s with %s: %w", r.Head, p.Base, err)
 	}
@@ -111,7 +114,7 @@ func decideBehind(d Deps, r MergeRequest, p prState, base comparison) (*LandedBe
 		b, rule = r.Behind.record(), r.Behind.Rule
 		b.Base, b.Commits = base.Base, *base.Behind
 		if rule != nil {
-			n = ruleNeed(d, r, p, b, base.Files)
+			n = ruleNeed(d, r, p, b)
 		}
 	}
 	turn := func(scope, why string) (*LandedBehind, Merged, error) {
