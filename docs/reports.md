@@ -125,16 +125,20 @@ is no timestamp. Now shows the newest page of each host’s log.
 
 `engine report settings` shows them and `engine report settings <setting>
 <value>` changes one. They live on the server, are the operator's alone to
-read or change, and hold from the next Telegram scan, with no restart.
+read or change, and hold from the next Telegram scan, with no restart. The
+dashboard's Now page has a form for them.
 
 | Setting | Values | Default |
 | --- | --- | --- |
 | `plan_messages` | `plan`, `task` or `off`: how Telegram follows plans (`telegram.md`) | `plan` |
 | `quiet` | a daily span such as `22:00-07:00`, in the server host's time zone, in which every message is silent, or `none` | `none` |
+| `progress_times`, `status_times` | when Telegram sends each report: times such as `09:00,18:00`, or `none` | `09:00`; `none` |
+| `pinned_status` | `on` or `off`: a status message kept pinned in Telegram | `on` |
 
 Only changed settings are stored. A new one is a row of `reportSettings` in
-`internal/control/reportsettings.go`, which refuses, with what is accepted, an
-unknown key or value; a refused change changes nothing.
+`internal/control/reportsettings.go` and a field of the form. The server
+refuses, with what is accepted, an unknown key or value; a refused change
+changes nothing.
 
 ## The progress report
 
@@ -142,7 +146,7 @@ The operator-only op `progress` returns what happened in a period:
 `engine report progress` prints it, or its data with `--json`, and the
 dashboard's Progress page shows it. Each surface words and draws the data
 itself, so a new kind of event or reason needs words in `report_text.go`,
-`progress.js` and `slots.js`.
+`progress.js`, `slots.js` and `internal/telegram/progresstext.go`.
 
 **Period.** From its start, included, to its end, excluded; the last 24 hours
 unless the request says, and at most 31 days. An end in the future is now. An

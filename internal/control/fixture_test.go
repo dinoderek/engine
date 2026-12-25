@@ -155,7 +155,7 @@ func TestMigratingTheVersion6FixtureAnswersEveryReadAsBefore(t *testing.T) {
 // their defaults, and marks the read checked.
 func defaultReportSettings(t *testing.T, s Service, ops map[string]bool) {
 	t.Helper()
-	if got := call(t, s, op, Request{Op: OpReportSettings}).ReportSettings; *got != (ReportSettings{PlanMessages: PlanMessagesPlan, Quiet: QuietNone}) {
+	if got := call(t, s, op, Request{Op: OpReportSettings}).ReportSettings; *got != defaultSettings {
 		t.Errorf("the migrated store has report settings: %+v", got)
 	}
 	ops[OpReportSettings] = true

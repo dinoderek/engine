@@ -84,28 +84,10 @@ func (s *Store) SaveTelegram(deliveries []TelegramDelivery, offset int64) error 
 }
 
 // DecisionDigest is where the daily digest of decisions stands: the local
-// day last taken, its newest decision, and whether that day's message is not
+// day it was last due, its newest decision, and whether that day's message is not
 // known to have arrived.
 type DecisionDigest struct {
 	Day         string `json:"day"`
 	Cursor      int    `json:"cursor"`
 	Unconfirmed bool   `json:"unconfirmed,omitempty"`
-}
-
-// DecisionDigest is the stored digest state, zero before the first.
-func (s *Store) DecisionDigest() (DecisionDigest, error) {
-	var d DecisionDigest
-	err := s.Read(context.Background(), func(tx *Tx) error {
-		d, _ = fetch[DecisionDigest](tx, "SELECT data FROM marks WHERE name='decision-digest'")
-		return nil
-	})
-	return d, err
-}
-
-// SaveDecisionDigest stores the digest state.
-func (s *Store) SaveDecisionDigest(d DecisionDigest) error {
-	return s.Write(context.Background(), func(tx *Tx) error {
-		tx.exec("INSERT OR REPLACE INTO marks(name,data) VALUES('decision-digest',?)", tx.encode(d))
-		return nil
-	})
 }

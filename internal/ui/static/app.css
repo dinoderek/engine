@@ -187,6 +187,13 @@ tr.selected td { background: var(--wash); }
 #balance-fields { min-width: 0; border: 1px solid var(--line); }
 #balance-duration[hidden] { display: none; }
 #balance-fields input { width: 6em; }
+#report-settings { margin: 24px 0; padding: 12px 0; border-top: 1px solid var(--line); }
+#report-settings summary { cursor: pointer; font-weight: 600; }
+#settings-fields { min-width: 0; border: 1px solid var(--line); }
+.settings-rows { display: grid; gap: 12px; margin-bottom: 12px; }
+.settings-rows label { display: grid; gap: 4px; }
+.settings-rows p { margin: 0; }
+.settings-rows select, .settings-rows input { width: 100%; max-width: 24em; min-width: 0; }
 .plans.single { grid-template-columns: minmax(0, 1fr); }
 .plans.single.with-panel { grid-template-columns: minmax(0, 1fr) minmax(300px, 420px); }
 .sessions-head { margin: 0 0 8px; padding-bottom: 8px; border-bottom: 2px solid var(--ink); font-size: 12px; line-height: 16px; }
@@ -255,7 +262,7 @@ a.card-title:hover { text-decoration: underline; }
   .filters label { flex: 1 1 140px; }
   .filters select { flex: 1; min-width: 0; }
   .panel button { padding: 8px 14px; }
-  #backend-balance summary, .message-parts summary { padding: 11px 0; min-height: 44px; min-width: 44px; }
+  #backend-balance summary, #report-settings summary, .message-parts summary { padding: 11px 0; min-height: 44px; min-width: 44px; }
 }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 6px 0; }
 .action-note { flex: 1 1 100%; margin: 0; overflow-wrap: anywhere; }

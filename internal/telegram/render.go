@@ -9,14 +9,19 @@ import (
 	"github.com/dinoderek/engine/internal/control"
 )
 
+// button sends Data back when tapped, or opens URL.
 type button struct {
 	Text  string `json:"text"`
-	Data  string `json:"callback_data"`
+	Data  string `json:"callback_data,omitempty"`
+	URL   string `json:"url,omitempty"`
 	Style string `json:"style,omitempty"`
 }
 type keyboard struct {
 	Rows [][]button `json:"inline_keyboard"`
 }
+
+// noKeys is a message without buttons.
+var noKeys = keyboard{Rows: [][]button{}}
 
 func clip(text string, limit int) string {
 	r := []rune(text)

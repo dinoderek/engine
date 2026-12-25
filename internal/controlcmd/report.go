@@ -14,7 +14,12 @@ const reportUsage = "usage: engine report status [--json]\n       engine report 
 	"       engine report settings [<setting> <value>] [--json]\n" +
 	"What was finished, what happened, and how each host's slots were used, in the last 24 hours or the period given, at most 31 days.\n" +
 	"A <when> is a date (midnight UTC), an RFC 3339 time, or an age such as 7d or 12h.\n" +
-	"settings shows how Telegram reports plans, or changes one setting: plan_messages is plan (one message a plan), task (one for each task's start and finish) or off; quiet is a daily span in the server's time zone in which every message is silent, such as 22:00-07:00, or none.\n"
+	"settings shows how the reports reach Telegram, or changes one setting. Times are in the server's time zone:\n" +
+	"  plan_messages   plan (one message a plan), task (one for each task's start and finish) or off\n" +
+	"  quiet           a daily span, such as 22:00-07:00, in which messages are silent and scheduled reports wait, or none\n" +
+	"  progress_times  when the progress report is sent, such as 09:00 or 09:00,18:00, or none\n" +
+	"  status_times    when the status report is sent, or none\n" +
+	"  pinned_status   on (a status message stays pinned and current) or off\n"
 
 // reportMain is engine report, one subcommand a report.
 func reportMain(args []string, e Env) int {

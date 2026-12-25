@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -26,7 +27,17 @@ func newDigestRig(t *testing.T) *digestRig {
 	l, f, plan := testLoop(t)
 	r := &digestRig{t: t, l: l, f: f, plan: plan, now: time.Date(2026, 11, 7, 8, 0, 0, 0, time.FixedZone("server", 5*3600))}
 	r.l.Service.Now = func() time.Time { return r.now }
+	r.l.Service.StatusPass = func() control.StatusPass {
+		return control.StatusPass{Fleet: control.HostStatus{At: r.now}}
+	}
+	r.set("pinned_status", "off")
+	r.set("progress_times", "none")
 	return r
+}
+
+func (r *digestRig) set(key, value string) {
+	r.t.Helper()
+	command(r.t, r.l.Service, control.Request{Op: control.OpReportSettingsChange, ReportSettings: map[string]string{key: value}})
 }
 
 // decide records a decision on a new question and is its number.
@@ -43,7 +54,7 @@ func (r *digestRig) at(day, hour, minute int) {
 // digests runs a pass and returns the digests of decisions sent so far.
 func (r *digestRig) digests() []string {
 	r.t.Helper()
-	if err := r.l.Pass(r.t.Context(), r.now); err != nil {
+	if err := r.l.Reports(r.t.Context(), r.now); err != nil {
 		r.t.Fatal(err)
 	}
 	return r.sent()
@@ -175,13 +186,13 @@ func TestADigestKnownUnsentIsRetried(t *testing.T) {
 	}))
 	defer busy.Close()
 	r.l.Bot.BaseURL = busy.URL
-	if err := r.l.Pass(t.Context(), r.now); err == nil {
+	if err := r.l.Reports(t.Context(), r.now); err == nil {
 		t.Fatal("a refused send passed")
 	}
 	gone := httptest.NewServer(http.NotFoundHandler())
 	gone.Close()
 	r.l.Bot.BaseURL = gone.URL
-	if err := r.l.Pass(t.Context(), r.now); err == nil || strings.Contains(err.Error(), "token") {
+	if err := r.l.Reports(t.Context(), r.now); err == nil || strings.Contains(err.Error(), "token") {
 		t.Fatalf("with Telegram unreachable: %v", err)
 	}
 	r.l.Bot.BaseURL = base
@@ -218,21 +229,22 @@ func unknownDigest(t *testing.T, reply http.HandlerFunc) {
 	r := newDigestRig(t)
 	first := r.decide("Keep it?", "no", "edit")
 	r.at(7, 9, 0)
-	base, lost := r.l.Bot.BaseURL, 0
+	base := r.l.Bot.BaseURL
+	var lost atomic.Int32
 	drop := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
-		lost++
+		lost.Add(1)
 		reply(w, q)
 	}))
 	defer drop.Close()
 	r.l.Bot.BaseURL = drop.URL
-	if err := r.l.Pass(t.Context(), r.now); err == nil {
+	if err := r.l.Reports(t.Context(), r.now); err == nil {
 		t.Fatal("a lost reply passed")
 	}
 	r.l.Bot.BaseURL = base
 	// A new loop on the same store is the server restarted.
 	r.l = &Loop{Service: r.l.Service, Bot: r.l.Bot, Chat: r.l.Chat, Dashboard: r.l.Dashboard}
-	if got := r.digests(); len(got) != 0 || lost != 1 {
-		t.Fatalf("sent again: %q, %d lost", got, lost)
+	if got := r.digests(); len(got) != 0 || lost.Load() != 1 {
+		t.Fatalf("sent again: %q, %d lost", got, lost.Load())
 	}
 	r.at(8, 9, 0)
 	if got := r.digests(); len(got) != 0 {

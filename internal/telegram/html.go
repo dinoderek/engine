@@ -75,16 +75,21 @@ func units(s string) int { return len(utf16.Encode([]rune(s))) }
 // visible is how many characters a section adds to a message.
 func visible(s section) int { return units(plain(s.html())) }
 
+// size is how many characters sections show, in order.
+func size(sections []section) int {
+	total := 0
+	for _, s := range sections {
+		total += visible(s)
+	}
+	return total
+}
+
 // fit keeps a message within limit characters, and reports whether it cut
 // it. A message over it keeps its sections in order until one does not fit;
 // that one's text is cut at a word, with an ellipsis, inside its own tags,
 // and pointer follows it. A section left with no room is dropped.
 func fit(sections []section, limit int, pointer section) ([]section, bool) {
-	total := 0
-	for _, s := range sections {
-		total += visible(s)
-	}
-	if total <= limit {
+	if size(sections) <= limit {
 		return sections, false
 	}
 	budget, used := limit-visible(pointer), 0

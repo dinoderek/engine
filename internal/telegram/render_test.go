@@ -67,7 +67,7 @@ func balanced(t *testing.T, text string) {
 	rest := text
 	for _, m := range htmlTag.FindAllStringSubmatchIndex(text, -1) {
 		name := text[m[4]:m[5]]
-		if !strings.Contains(" b i code blockquote ", " "+name+" ") {
+		if !strings.Contains(" b i code pre blockquote ", " "+name+" ") {
 			t.Fatalf("tag %q in %q", name, text)
 		}
 		if m[2] == m[3] {

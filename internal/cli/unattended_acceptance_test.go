@@ -2,6 +2,7 @@ package cli
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -69,7 +70,7 @@ func TestAnUnattendedTaskIsDecidedForAndReservedQuestionsWait(t *testing.T) {
 	loop := &telegram.Loop{Service: f.coord.Service, Bot: tg.bot(), Chat: operatorChat, Dashboard: dashboardURL, Logf: t.Logf}
 	telegramPass := func() []string {
 		t.Helper()
-		if err := loop.Pass(t.Context(), f.clock.now()); err != nil {
+		if err := errors.Join(loop.Pass(t.Context(), f.clock.now()), loop.Reports(t.Context(), f.clock.now())); err != nil {
 			t.Fatal(err)
 		}
 		var sent []string
@@ -78,6 +79,8 @@ func TestAnUnattendedTaskIsDecidedForAndReservedQuestionsWait(t *testing.T) {
 		}
 		return sent
 	}
+	f.mustOperator("report", "settings", "progress_times", "none")
+	f.mustOperator("report", "settings", "pinned_status", "off")
 	telegramPass() // pairs, and takes the first day's digest, with nothing in it
 	task := f.task("Name the flag")
 	f.passes(2)

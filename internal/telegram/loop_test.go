@@ -30,6 +30,8 @@ type botServer struct {
 	unparsed, plain int
 	// gone are the messages the operator deleted.
 	gone map[float64]bool
+	// badLink refuses each message with a button that opens an address.
+	badLink bool
 }
 
 func (f *botServer) setFailures(method string, count int) {
@@ -76,6 +78,10 @@ func fakeBot(t *testing.T) (Bot, *botServer) {
 		}
 		if id, _ := body["message_id"].(float64); f.gone[id] {
 			_, _ = fmt.Fprint(w, `{"ok":false,"error_code":400,"description":"Bad Request: message to edit not found"}`)
+			return
+		}
+		if keys, _ := json.Marshal(body["reply_markup"]); f.badLink && strings.Contains(string(keys), `"url":`) {
+			_, _ = fmt.Fprint(w, `{"ok":false,"error_code":400,"description":"Bad Request: inline keyboard button URL 'http://box:7332/#/now' is invalid: Wrong HTTP URL"}`)
 			return
 		}
 		if f.failures[method] > 0 {

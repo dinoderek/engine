@@ -8,9 +8,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
+	"net/http/httptrace"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -25,8 +26,9 @@ type apiError struct {
 	Retry     time.Duration
 	Unchanged bool
 	// Unparsed is Telegram refusing a message's HTML, and Gone an edit of a
-	// message that is not there, as when the operator deleted it.
-	Unparsed, Gone bool
+	// message that is not there, as when the operator deleted it. BadLink is
+	// Telegram refusing the address a button opens.
+	Unparsed, Gone, BadLink bool
 }
 
 // errUnreached is a call that never connected, so Telegram never got it.
@@ -56,10 +58,11 @@ func (b Bot) call(ctx context.Context, method string, payload, result any) error
 		}
 	}
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	resp, err := client.Do(req)
+	var connected atomic.Bool
+	trace := &httptrace.ClientTrace{GotConn: func(httptrace.GotConnInfo) { connected.Store(true) }}
+	resp, err := client.Do(req.WithContext(httptrace.WithClientTrace(ctx, trace)))
 	// net/http errors contain the request URL, which contains the token.
-	var dial *net.OpError
-	if errors.As(err, &dial) && dial.Op == "dial" {
+	if err != nil && !connected.Load() {
 		return errUnreached
 	}
 	if err != nil {
@@ -81,7 +84,8 @@ func (b Bot) call(ctx context.Context, method string, payload, result any) error
 	if resp.StatusCode != 200 || !envelope.OK {
 		return &apiError{Code: max(resp.StatusCode, envelope.Code), Retry: time.Duration(envelope.Parameters.Retry) * time.Second, Unchanged: strings.HasPrefix(envelope.Description, "Bad Request: message is not modified"),
 			Unparsed: strings.Contains(envelope.Description, "can't parse entities"),
-			Gone:     strings.Contains(envelope.Description, "message to edit not found")}
+			Gone:     strings.Contains(envelope.Description, "message to edit not found"),
+			BadLink:  strings.Contains(envelope.Description, "button URL") || strings.Contains(envelope.Description, "BUTTON_URL_INVALID")}
 	}
 	if result != nil {
 		if err = json.Unmarshal(envelope.Result, result); err != nil {

@@ -35,6 +35,12 @@ type Loop struct {
 	mu                   sync.Mutex
 	// hushed is whether the pass now running is in the quiet span.
 	hushed bool
+	// asked are the reports the operator asked for, from poll to reportLoop,
+	// and heard what poll last took for one, so a redelivery asks once.
+	asked chan reportAsk
+	heard []string
+	// began is when Reports first ran, and seen when it last read the settings.
+	began, seen time.Time
 }
 
 // period is set, or def when set is zero.
@@ -68,10 +74,13 @@ func (l *Loop) log(err error) {
 	}
 }
 
-// Run keeps delivery scans independent of long polling. Both back off on error.
+// Run keeps delivery scans, long polling and the reports independent of each
+// other. Each backs off on error.
 func (l *Loop) Run(ctx context.Context) {
+	l.asked = make(chan reportAsk, 20)
 	var wg sync.WaitGroup
 	wg.Go(func() { l.poll(ctx) })
+	wg.Go(func() { l.reportLoop(ctx) })
 	every := period(l.ScanEvery, 5*time.Second)
 	delay := every
 	for ctx.Err() == nil {
@@ -146,9 +155,9 @@ func alerted(tx *control.Tx, now time.Time) map[int]bool {
 	return out
 }
 
-// Pass delivers the questions, the alerts on stuck items, the messages on
-// plans and, once a day, the digest of decisions, all silent in the quiet
-// span. It never holds the store across a network call.
+// Pass delivers the questions, the alerts on stuck items and the messages on
+// plans, all silent in the quiet span. It never holds the store across a
+// network call.
 func (l *Loop) Pass(ctx context.Context, now time.Time) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -160,7 +169,7 @@ func (l *Loop) Pass(ctx context.Context, now time.Time) error {
 		return err
 	}
 	l.hushed = settings.QuietAt(now)
-	return errors.Join(l.deliver(ctx, now), l.stuckAlerts(ctx, now), l.planMessages(ctx, settings.PlanMessages), l.decisionDigest(ctx, now))
+	return errors.Join(l.deliver(ctx, now), l.stuckAlerts(ctx, now), l.planMessages(ctx, settings.PlanMessages))
 }
 
 // deliver stages new entries durably before sending, retries pending sends,
@@ -191,6 +200,8 @@ func (l *Loop) deliver(ctx context.Context, now time.Time) error {
 	return settleErr
 }
 
+// send sends text, without a sound when silent or in the quiet span. Only a
+// pass, which holds the lock over hushed, may leave silent to it.
 func (l *Loop) send(ctx context.Context, text string, keys keyboard, silent bool) (int64, error) {
 	var msg Message
 	err := l.Bot.message(ctx, "sendMessage", map[string]any{"chat_id": l.Chat, "text": text, "reply_markup": keys, "disable_notification": silent || l.hushed}, &msg)
@@ -200,7 +211,12 @@ func (l *Loop) send(ctx context.Context, text string, keys keyboard, silent bool
 	return msg.ID, err
 }
 func (l *Loop) edit(ctx context.Context, message int64, text string) error {
-	err := l.Bot.message(ctx, "editMessageText", map[string]any{"chat_id": l.Chat, "message_id": message, "text": text, "reply_markup": keyboard{Rows: [][]button{}}}, nil)
+	return l.editKeys(ctx, message, text, noKeys)
+}
+
+// editKeys is edit, leaving message with the buttons keys.
+func (l *Loop) editKeys(ctx context.Context, message int64, text string, keys keyboard) error {
+	err := l.Bot.message(ctx, "editMessageText", map[string]any{"chat_id": l.Chat, "message_id": message, "text": text, "reply_markup": keys}, nil)
 	var api *apiError
 	if errors.As(err, &api) && api.Unchanged {
 		return nil
@@ -280,7 +296,9 @@ func (l *Loop) poll(ctx context.Context) {
 				if err != nil {
 					break
 				}
-				if u.Callback != nil {
+				if ask, ok := l.reportAsked(u, time.Now()); ok {
+					l.enqueue(ask)
+				} else if u.Callback != nil {
 					err = l.tap(ctx, *u.Callback)
 				}
 				if err == nil {

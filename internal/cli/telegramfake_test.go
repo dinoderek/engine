@@ -67,8 +67,13 @@ func (f *fakeTelegram) serve(w http.ResponseWriter, r *http.Request) {
 // loop runs the Telegram loop engine serve runs, on the server's own
 // service, against this fake, until the returned stop is called. It scans and
 // polls every few milliseconds, so a test polls for its effects instead of
-// waiting out engine serve's periods.
+// waiting out engine serve's periods. It turns the reports off, so that what
+// is sent is what the test's own work causes.
 func (f *fakeTelegram) loop(service control.Service, chat int64, dashboard string) (stop func()) {
+	if _, err := service.Execute(control.Actor{Name: "operator", Role: "operator"}, control.Request{Op: control.OpReportSettingsChange, Key: control.Secret(),
+		ReportSettings: map[string]string{"pinned_status": "off", "progress_times": "none"}}); err != nil {
+		f.t.Fatal(err)
+	}
 	l := &telegram.Loop{Service: service, Chat: chat, Dashboard: dashboard, Logf: f.t.Logf, Bot: f.bot(),
 		ScanEvery: 20 * time.Millisecond, PollEvery: 20 * time.Millisecond}
 	ctx, cancel := context.WithCancel(context.Background())
