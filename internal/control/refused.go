@@ -115,7 +115,8 @@ func endRefused(tx *Tx, item Item, at *Attempt, now time.Time) {
 
 // WaitForReplay records a keyed dispatch's wait without changing its
 // launch markers. A possible launch must stay reserved until resolved.
-// unread is a wait only for its host to be read.
+// unread is a wait only for its host to be read: one that stood before the
+// host went unread goes on as it was.
 func (s Service) WaitForReplay(id, reason string, unread bool) error {
 	return s.write(func(tx *Tx) error {
 		at, ok := tx.Attempt(id)
@@ -125,7 +126,7 @@ func (s Service) WaitForReplay(id, reason string, unread bool) error {
 		switch {
 		case !unread:
 			at.ReplayUnread = time.Time{}
-		case at.ReplayWait == "" || at.ReplayUnread.IsZero():
+		case at.ReplayWait == "":
 			at.ReplayUnread = s.now()
 		}
 		at.ReplayWait = reason

@@ -3,7 +3,8 @@
 // state, their plan, their kind and their task. They live in the hash, so a
 // link can name them; the Inbox shows running plans' cards, and what is stuck
 // whether its plan runs or not, until told otherwise. A card about no plan,
-// such as a host's, passes the plan-state filter. Values from the server are inserted as text.
+// such as a host's, passes the plan-state filter. Values from the server are
+// inserted as text.
 window.engine = window.engine || {};
 window.engine.inboxFilter = (function () {
   const { el, label } = window.engine.dom;

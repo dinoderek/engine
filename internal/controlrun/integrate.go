@@ -273,10 +273,8 @@ func (c *Coordinator) integrateHead(b planBranch, q reconcile.QueueItem, cfg *ho
 	host, ok := cfg.Hosts[q.Host]
 	if !ok {
 		why := fmt.Sprintf("its task's host %q is not in hosts.toml", q.Host)
-		if err := c.notice(q.Task, "integrate-host/"+q.Host, control.NoticeOf(control.NoticeGeneric, q.Task+" left its plan's integration queue.", why, "")); err != nil {
-			return err
-		}
-		return c.Service.RecordIntegrateRefused(q.Task, q.Request.ID, why)
+		return c.Service.RecordIntegrateRefused(q.Task, q.Request.ID, why, control.NoticeOf(control.NoticeStuck,
+			q.Task+" left its plan's integration queue: "+why+".", "", "engine setup"))
 	}
 	if q.Failures >= reconcile.GhFailures {
 		return c.failedHead(q)
@@ -291,7 +289,7 @@ func (c *Coordinator) integrateHead(b planBranch, q reconcile.QueueItem, cfg *ho
 	var unreachable *remote.UnreachableError
 	switch {
 	case errors.As(err, &outdated) && verified(ev.Form):
-		return c.Service.RecordIntegrateRefused(q.Task, q.Request.ID, outdated.Error()+". Run the full gate if the host cannot be updated")
+		return c.Service.RecordIntegrateRefused(q.Task, q.Request.ID, outdated.Error()+". Run the full gate if the host cannot be updated", control.Parts{})
 	case errors.As(err, &outdated), errors.As(err, &refused):
 		// The host changed nothing: its setup is the operator's to fix.
 		if err := c.hostFailed(b.v.Plan, host.Name, "integrate", err); err != nil {
@@ -318,11 +316,9 @@ func (c *Coordinator) integrateHead(b planBranch, q reconcile.QueueItem, cfg *ho
 // told why.
 func (c *Coordinator) failedHead(q reconcile.QueueItem) error {
 	why := fmt.Sprintf("integrating %s failed %d times on host %s with no known outcome: %s", q.Request.Evidence.Head, q.Failures, q.Host, q.Reason)
-	if err := c.notice(q.Task, fmt.Sprintf("integrate-failed/%d", q.Request.ID), control.NoticeOf(control.NoticeGeneric,
-		q.Task+" left its plan's integration queue.", why, "Check engine setup and git access on host "+q.Host+".")); err != nil {
-		return err
-	}
-	return c.Service.RecordIntegrateRefused(q.Task, q.Request.ID, why)
+	return c.Service.RecordIntegrateRefused(q.Task, q.Request.ID, why, control.NoticeOf(control.NoticeStuck,
+		fmt.Sprintf("%s left its plan's integration queue: integrating it failed %d times on host %s.", q.Task, q.Failures, q.Host),
+		why+".", "engine setup --host "+q.Host))
 }
 
 // answered ends the plan's spell of failed host ops, if one is recorded:
@@ -343,7 +339,7 @@ func (c *Coordinator) answerIntegrate(plan string, call control.BranchCall, got 
 	case hostops.IntegrateDone, hostops.IntegrateAlready:
 		return c.Service.RecordIntegrated(call.Task, call.Request, call.ExpectedTip, got.Reason)
 	case hostops.IntegrateInvalid:
-		return c.Service.RecordIntegrateRefused(call.Task, call.Request, got.Reason)
+		return c.Service.RecordIntegrateRefused(call.Task, call.Request, got.Reason, control.Parts{})
 	case hostops.IntegrateStale:
 		err = c.Service.RecordBranchMoved(plan, got.Tip, got.Reason+".")
 	case hostops.IntegrateMissing:

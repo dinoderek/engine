@@ -89,11 +89,10 @@ func (c *Coordinator) releaseKept(plan control.Item, r keptRun, cfg *hosts.Confi
 		return control.NoticeOf(control.NoticeStuck,
 			fmt.Sprintf("Releasing %s's kept worktree and branch on host %s after %s's delivery failed; it is tried again each pass.", r.task, r.host, plan.ID), why, "")
 	}
-	// The next pass's retry mostly clears a failure: the task is stuck once
-	// it has failed for as long as recovery waits, unless recovery takes it.
-	// A host that does not answer leaves it so.
-	if f := c.releaseFailure(keptKey(r.attempt)); err != nil && f.Failing() && !c.recoversKept(r) {
-		c.keepCause(plan.ID, control.Cause{Item: r.task, Reason: control.StuckBlocked, Key: "delivery-release", Since: f.Since, Landed: true}, p(f.Err))
+	if err != nil && !c.recoversKept(r) {
+		if rerr := c.raiseKept(plan.ID, r, p("")); rerr != nil {
+			return errors.Join(err, rerr)
+		}
 	}
 	var unreachable *remote.UnreachableError
 	var failed *keptFailure
@@ -104,6 +103,22 @@ func (c *Coordinator) releaseKept(plan control.Item, r keptRun, cfg *hosts.Confi
 		return c.notice(r.task, "delivery-release/"+distinct(failed.err.Error()), p(failed.err.Error()))
 	}
 	return err
+}
+
+// raiseKept raises the cause that r's release fails. The next pass's retry
+// mostly clears a failure, so the task is stuck once it has failed for as
+// long as recovery waits. From then it stays so until a release succeeds: a
+// host that does not answer, or a restart, which forgets the failures, does
+// not end it.
+func (c *Coordinator) raiseKept(plan string, r keptRun, p control.Parts) error {
+	was := len(c.raised[plan])
+	if err := c.keepFound(plan, func(o control.Cause) bool { return o.Item == r.task && o.Key == "delivery-release" }); err != nil || len(c.raised[plan]) > was {
+		return err
+	}
+	if f := c.releaseFailure(keptKey(r.attempt)); f.Failing() {
+		c.keepCause(plan, control.Cause{Item: r.task, Reason: control.StuckBlocked, Key: "delivery-release", Since: f.Since, Landed: true}, p)
+	}
+	return nil
 }
 
 // keptFailure is a kept run's release its host failed.

@@ -78,7 +78,7 @@ func TestARefusalClearsItsCall(t *testing.T) {
 	if err := d.s.RecordBranchCall(d.plan.ID, BranchCall{Task: d.one.ID, Request: req.ID, ExpectedTip: sha('a'), Head: sha('b')}); err != nil {
 		t.Fatal(err)
 	}
-	if err := d.s.RecordIntegrateRefused(d.one.ID, req.ID, "not a commit"); err != nil {
+	if err := d.s.RecordIntegrateRefused(d.one.ID, req.ID, "not a commit", Parts{}); err != nil {
 		t.Fatal(err)
 	}
 	if got := d.item(t, d.plan.ID).Integration.Call; got != nil {

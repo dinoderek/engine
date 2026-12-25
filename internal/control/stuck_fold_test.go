@@ -109,7 +109,7 @@ func TestAnUnreadHostsWaitCountsAtTheLimit(t *testing.T) {
 	wait(RefusedWaitLimit-time.Second, "records unread", true)
 	wait(RefusedWaitLimit, "records unread", true, both...)
 	wait(RefusedWaitLimit+time.Minute, "another key", false, both...)
-	wait(RefusedWaitLimit+2*time.Minute, "status unread", true, "t5/blocked")
+	wait(RefusedWaitLimit+2*time.Minute, "status unread", true, both...)
 	// A cause with no limit counts, though a read's clock is behind it.
 	wait(RefusedWaitLimit+3*time.Minute, "another key", false, both...)
 	if got := entryIDs(readStuck(t, s, stuckAt.Add(-time.Minute))); !slices.Equal(got, both) {

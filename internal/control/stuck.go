@@ -97,10 +97,11 @@ type Cause struct {
 func PushCause(attempt string) string { return "push/" + attempt }
 
 // causeSchema creates the standing causes' table when absent: one row a
-// scope, a plan's ID or a refused delivery's (deliveryScope).
+// scope, a plan's ID or a refused delivery's (deliveryPrefix).
 const causeSchema = "CREATE TABLE IF NOT EXISTS stuck_causes (scope TEXT PRIMARY KEY, data TEXT NOT NULL) WITHOUT ROWID;\n"
 
-// deliveryPrefix opens the scope of a task whose merge was refused for good.
+// deliveryPrefix opens the scope of a task whose merge or integration only
+// the operator can put right.
 const deliveryPrefix = "delivery/"
 
 // Causes are the standing causes recorded under scope.
@@ -165,7 +166,8 @@ func (s Service) AddCause(plan string, c Cause) error {
 }
 
 // tellBlocked records p on item's thread in answer to request. A NoticeStuck
-// notice also blocks item's delivery until it asks again or closes.
+// notice also blocks item's delivery until it asks again or closes, or the
+// operator moves it.
 func tellBlocked(tx *Tx, item string, request int, p Parts, now time.Time) {
 	tx.AppendMessage(coordinatorActor, Request{ID: item, ReplyTo: request, Recipient: "operator"}, "say", p, now)
 	if NoticeClass(p.Notice) == ClassStuck {
@@ -272,8 +274,8 @@ func (s *Stuck) join(since time.Time, text, next string) {
 // fold makes one entry of those that tell one problem of an item, so it is
 // one card and one alert. Where recovery gave up, what it gave up on joins
 // that entry, with its own command; a refusal joins the placement it leaves
-// with nowhere to go, which the operator then knows of if they do of it. A fleet question about the item's start covers the
-// entry.
+// with nowhere to go, which alerts silently too if the operator chose to wait
+// on the refusal. A fleet question about the item's start covers the entry.
 func (r *stuckRead) fold() {
 	for _, key := range r.order {
 		s := r.found[key]

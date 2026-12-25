@@ -39,7 +39,7 @@ A behind, conflicting or moved head gets `merge-turn`. Other tasks can merge dur
 
 For delivery audit records and retries, load `review-records.md`.
 
-A head outstaying its bound or failing `gh` repeatedly ends `merge-refused`, telling the operator why, unless recovery handles it (`recovery-classes.md`); so does one whose host is not in `hosts.toml`. Leaving in-review except for `needs-human` withdraws the entry (`merge-withdrawn`); a vanished task resumes in-review, keeping its entry. A lost merge result reads merged.
+A head outstaying its bound or failing `gh` repeatedly ends `merge-refused`, telling the operator why, unless recovery handles it (`recovery-classes.md`); so does one whose host is not in `hosts.toml`. After `gh` failures or a missing host the task is stuck (`reports.md`) until it asks again or is moved. Leaving in-review except for `needs-human` withdraws the entry (`merge-withdrawn`); a vanished task resumes in-review, keeping its entry. A lost merge result reads merged.
 
 ## After the merge
 

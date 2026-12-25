@@ -135,6 +135,7 @@ func (s Service) integrateRequest(tx *Tx, a Actor, r Request) (Response, error) 
 		text += " The final request on the old tip is void."
 		e, queued = tx.QueueEntry(item.ID)
 	}
+	tx.dropCauses(deliveryPrefix + item.ID)
 	u := tx.AppendUpdate(a, Request{ID: item.ID}, KindIntegrateRequest, text, s.now())
 	u.Evidence, u.Result = &ev, result
 	tx.PutUpdate(u)
