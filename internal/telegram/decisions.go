@@ -18,15 +18,14 @@ var deciders = map[string]string{
 }
 
 // decisionDigest sends the decisions taken since the last digest in a message
-// of their own, once they are owed and no progress report took them in; the
-// first digest covers one day. With none, or only overturned ones, it sends
+// of their own, once they are owed and no progress report took them in. With none, or only overturned ones, it sends
 // nothing that day.
 func (l *Loop) decisionDigest(ctx context.Context, was control.ReportState, now time.Time) error {
 	day, owed := digestOwed(was, now)
 	if !owed {
 		return nil
 	}
-	taken, newest, err := l.decisionsAfter(was.Digest, now)
+	taken, newest, err := l.decisionsAfter(was.Digest)
 	if err != nil {
 		return err
 	}
@@ -42,33 +41,54 @@ func (l *Loop) decisionDigest(ctx context.Context, was control.ReportState, now 
 	return err
 }
 
+// firstDigest is where the digests start, when none was ever taken: today's is
+// owed, and covers what was decided in the day before now, and since.
+func (l *Loop) firstDigest(now time.Time) (control.DecisionDigest, error) {
+	since := now.AddDate(0, 0, -1)
+	digest := control.DecisionDigest{Day: since.Format(time.DateOnly)}
+	err := l.eachDecision(func(d control.Decision) bool {
+		if d.At.Before(since) {
+			digest.Cursor = d.ID
+		}
+		return digest.Cursor == 0
+	})
+	return digest, err
+}
+
 // decisionsAfter are the standing decisions since the last digest, newest
 // first, and the newest of all. Review rulings, which their tasks already
 // sent, are not among them.
-func (l *Loop) decisionsAfter(last control.DecisionDigest, now time.Time) ([]control.Decision, int, error) {
+func (l *Loop) decisionsAfter(last control.DecisionDigest) (out []control.Decision, newest int, err error) {
+	newest = last.Cursor
+	err = l.eachDecision(func(d control.Decision) bool {
+		if d.ID <= last.Cursor {
+			return false
+		}
+		newest = max(newest, d.ID)
+		if d.Kind == "decision" && d.Overturn == nil {
+			out = append(out, d)
+		}
+		return true
+	})
+	return out, newest, err
+}
+
+// eachDecision calls more with each decision, newest first, while it returns
+// true.
+func (l *Loop) eachDecision(more func(control.Decision) bool) error {
 	r := control.Request{Op: "decisions"}
-	var since time.Time
-	if last.Day == "" {
-		since = now.AddDate(0, 0, -1)
-	}
-	var out []control.Decision
-	newest := last.Cursor
 	for {
 		page, err := l.Service.Execute(operator, r)
 		if err != nil {
-			return nil, 0, err
+			return err
 		}
 		for _, d := range page.Decisions {
-			newest = max(newest, d.ID)
-			if d.ID <= last.Cursor || d.At.Before(since) {
-				return out, newest, nil
-			}
-			if d.Kind == "decision" && d.Overturn == nil {
-				out = append(out, d)
+			if !more(d) {
+				return nil
 			}
 		}
 		if page.DecisionBefore == 0 {
-			return out, newest, nil
+			return nil
 		}
 		r.Before = page.DecisionBefore
 	}

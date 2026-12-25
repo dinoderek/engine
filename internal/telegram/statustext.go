@@ -165,7 +165,7 @@ func (p statusPage) slots() []section {
 }
 
 // hostNote is what a host's row does not say: what its free slots take, what
-// keeps it from work, and its usage.
+// keeps it from work, its sessions by harness, and its usage.
 func hostNote(h control.StatusHost) string {
 	if h.Unreachable != "" {
 		return brief(h.Unreachable)
@@ -190,6 +190,9 @@ func hostNote(h control.StatusHost) string {
 	}
 	for _, name := range slices.Sorted(maps.Keys(h.Unlaunchable)) {
 		say(true, "cannot launch "+name)
+	}
+	for _, name := range slices.Sorted(maps.Keys(h.Sessions)) {
+		say(true, fmt.Sprintf("%s × %d", name, h.Sessions[name]))
 	}
 	say(len(h.SignedOut) > 0, "signed out: "+strings.Join(h.SignedOut, ", "))
 	say(len(h.Limited) > 0, "at a usage limit: "+strings.Join(h.Limited, ", "))

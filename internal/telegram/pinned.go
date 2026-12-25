@@ -40,6 +40,9 @@ func (l *Loop) pinStatus(ctx context.Context, p control.PinnedStatus, on bool, n
 	if err != nil {
 		return err
 	}
+	if p.Message != 0 && l.awaitsHosts(r, now) {
+		return nil // it keeps the slots it shows
+	}
 	content, shown := statusText(r, l.Dashboard, "", false), statusText(r, l.Dashboard, "", true)
 	if p.Message != 0 && content == p.Content && (shown == p.Shown || since < pinAges && since >= 0) {
 		return nil

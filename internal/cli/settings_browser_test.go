@@ -44,6 +44,14 @@ func TestReportSettingsFormInBrowser(t *testing.T) {
 	tapUntil(b, "#report-settings summary", "the form", "!document.getElementById('settings-form').hidden && document.getElementById('report-settings').open")
 	b.waitFor("the defaults", fmt.Sprintf(field+" && "+field+" && "+field, "progress_times", "09:00", "quiet", "none", "pinned_status", "on"))
 
+	again := func(fetch string) {
+		b.do("Runtime.evaluate", map[string]any{"expression": "window.served = window.served || window.fetch; window.fetch = " + fetch + "; document.dispatchEvent(new Event('visibilitychange'))"})
+	}
+	again("() => Promise.reject(new Error('offline'))")
+	b.waitFor("a failed read", "document.getElementById('settings-status').innerText !== ''")
+	again("window.served")
+	b.waitFor("the next read", "document.getElementById('settings-status').innerText === ''")
+
 	set("progress_times", "18:00, 09:00")
 	set("pinned_status", "off")
 	tap(b, "#settings-fields button")

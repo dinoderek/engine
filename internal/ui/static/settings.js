@@ -12,7 +12,7 @@ window.engine.settings = function ($) {
   const status = $("settings-status");
   const path = "/api/report-settings";
   const inputs = [...form.querySelectorAll("select"), ...form.querySelectorAll("input")];
-  let data = null, pending = null, reading = 0, saving = false;
+  let data = null, pending = null, reading = 0, saving = false, unread = false;
 
   const changed = () => Object.fromEntries(inputs.filter((n) => n.value.trim() !== data[n.name]).map((n) => [n.name, n.value.trim()]));
 
@@ -26,14 +26,20 @@ window.engine.settings = function ($) {
   async function refresh() {
     if (!details.open || pending) return;
     const read = ++reading;
-    if (!data) status.textContent = "Loading settings…";
+    if (!data) {
+      status.textContent = "Loading settings…";
+      unread = true;
+    }
     try {
       const env = await load(path);
       if (read !== reading) return;
-      if (!data) status.textContent = "";
+      if (unread) status.textContent = "";
+      unread = false;
       fill(env.data, false);
     } catch (error) {
-      if (read === reading) status.textContent = error.message;
+      if (read !== reading) return;
+      status.textContent = error.message;
+      unread = true; // the line is a read's until one succeeds
     }
   }
 
@@ -52,6 +58,7 @@ window.engine.settings = function ($) {
       return;
     }
     pending = null;
+    unread = false;
     fields.disabled = false;
     if (result.ok) fill(result.data, true);
     status.textContent = result.ok ? "Settings saved." : result.error;

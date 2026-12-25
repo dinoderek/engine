@@ -389,3 +389,53 @@ func change(t *testing.T, l *Loop, fn func(*control.Tx)) {
 		t.Fatal(err)
 	}
 }
+
+// On a store that never sent decisions, a time before midnight in the quiet
+// span is always acted on the next morning, and takes them in all the same.
+// The first reach a day back, however long they wait.
+func TestTheFirstDecisionsGoWithAReportHeldOvernight(t *testing.T) {
+	t.Parallel()
+	r := newDigestRig(t)
+	r.at(5, 7, 0)
+	r.decide("Too old?", "yes", "edit")
+	r.at(6, 9, 0)
+	r.decide("Yesterday?", "yes", "edit")
+	r.at(7, 8, 0)
+	r.set("quiet", "22:00-07:30")
+	r.set("progress_times", "23:00")
+	n := r.expect("the first pass", 0)
+	r.at(7, 12, 0)
+	r.decide("Today?", "yes", "edit")
+	r.at(7, 23, 0)
+	n = r.expect("in the quiet span", n)
+	r.at(8, 7, 30)
+	n = r.expect("at its end", n, "2 decisions taken for you | Today? | Yesterday?")
+	r.at(8, 12, 0)
+	r.decide("Next?", "yes", "edit")
+	r.at(9, 7, 30)
+	n = r.expect("the next morning", n, "1 decision taken for you | Next?")
+	r.expect("again", n)
+}
+
+// Just after a start the hosts are unread: a status owed waits for them, but
+// not for long, and the pinned one keeps what it shows.
+func TestAStatusWaitsForTheHostsAfterAStart(t *testing.T) {
+	t.Parallel()
+	r, step := newPinnedRig(t)
+	r.set("status_times", "09:00")
+	r.pinned("the first pass", 0, calls{1, 0, 1, 0})
+	r.at(7, 9, 30)
+	step("Reading")
+	read := r.l.Service.StatusPass
+	unread := func() control.StatusPass { return control.StatusPass{} }
+	r.restart()
+	r.l.Service.StatusPass = unread
+	r.pinned("before the hosts are read", 0, calls{1, 0, 1, 0})
+	r.l.Service.StatusPass = read
+	r.pinned("once they are", 10*time.Second, calls{2, 1, 1, 0})
+	r.at(8, 9, 30)
+	r.restart()
+	r.l.Service.StatusPass = unread
+	r.pinned("the next day", 0, calls{2, 1, 1, 0})
+	r.pinned("two minutes on, still unread", 2*time.Minute, calls{3, 2, 1, 0})
+}

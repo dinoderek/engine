@@ -20,7 +20,7 @@ box         0/3    heavy 0/1
 lost        unreachable
 held        0/3    heavy 0/1
 keys        3/3    heavy 0/1</pre>
-mac: at a usage limit: one · one weekly 1% · two 74%
+mac: one × 2 · two × 1 · at a usage limit: one · one weekly 1% · two 74%
 devbox-with-a-long-name: 2 free, light work only
 box: 3 free · cannot launch one · signed out: two
 lost: ssh: connection refused

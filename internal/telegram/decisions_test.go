@@ -27,6 +27,9 @@ func newDigestRig(t *testing.T) *digestRig {
 	l, f, plan := testLoop(t)
 	r := &digestRig{t: t, l: l, f: f, plan: plan, now: time.Date(2026, 11, 7, 8, 0, 0, 0, time.FixedZone("server", 5*3600))}
 	r.l.Service.Now = func() time.Time { return r.now }
+	r.l.Service.StatusPass = func() control.StatusPass {
+		return control.StatusPass{Fleet: control.HostStatus{At: r.now}}
+	}
 	r.set("pinned_status", "off")
 	r.set("progress_times", "none")
 	return r

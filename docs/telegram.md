@@ -107,7 +107,8 @@ name: the address then goes in the text.
 **Pinned status.** With `pinned_status` on, one message stays pinned and is
 edited when the status changes, at most once a minute; its ages alone update
 every five minutes. If the operator deletes it, a new one replaces it. Turning
-the setting off unpins it.
+the setting off unpins it. Just after a start, a status waits up to two
+minutes for the first read of the hosts.
 
 **Schedules.** Each time in `progress_times` sends one report on the time since
 the last, and each in `status_times` one status. One with nothing to tell is
@@ -119,7 +120,7 @@ with the decisions (`unattended.md`) recorded since they were last sent: number,
 item, question, choice, who decided and the cost to undo, newest first, and how
 to overturn one. They go in a message of their own when they do not fit, when
 the report has nothing else to tell, or at 09:00 when no progress report is
-scheduled. The first covers one day. Overturned decisions are left out, as are
+scheduled. The first reaches a day back. Overturned decisions are left out, as are
 review rulings, which their tasks send. Decisions that do not fit their own
 message are counted. A scheduled report leaves decisions out of its events; one
 asked for lists them. Reserved questions alert at once.

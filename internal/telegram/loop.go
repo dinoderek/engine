@@ -39,8 +39,8 @@ type Loop struct {
 	// and heard what poll last took for one, so a redelivery asks once.
 	asked chan reportAsk
 	heard []string
-	// seen is when Reports last read the settings.
-	seen time.Time
+	// began is when Reports first ran, and seen when it last read the settings.
+	began, seen time.Time
 }
 
 // period is set, or def when set is zero.

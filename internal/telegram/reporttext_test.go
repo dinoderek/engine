@@ -33,7 +33,7 @@ func goldenStatus() control.StatusReport {
 		Next: []control.StatusWait{{ID: "t5", Title: "Module map", Reason: "needs a heavy slot", Usable: 1}},
 		Hosts: []control.StatusHost{
 			host("mac", func(h *control.StatusHost) {
-				h.HeavyBusy, h.Limited = 1, []string{"one"}
+				h.HeavyBusy, h.Limited, h.Sessions = 1, []string{"one"}, map[string]int{"one": 2, "two": 1}
 				h.Quota = []control.HostQuota{{Harness: "one", Minutes: 10080, Used: 1.4}, {Harness: "two", Used: 74}}
 			}),
 			host("devbox-with-a-long-name", func(h *control.StatusHost) { h.FreeSlots, h.HeavyBusy = 2, 1 }),

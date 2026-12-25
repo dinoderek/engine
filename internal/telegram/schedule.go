@@ -14,6 +14,10 @@ import (
 // scheduled, in the server host's time zone.
 const digestTime = "09:00"
 
+// hostsWait is how long after the loop starts a status may wait for the first
+// read of the hosts, which with no work under way may never come.
+const hostsWait = 2 * time.Minute
+
 // Reports keeps the pinned status and sends what the schedules owe at now, on
 // the server host's clock. The schedules wait out the quiet span.
 func (l *Loop) Reports(ctx context.Context, now time.Time) error {
@@ -26,12 +30,22 @@ func (l *Loop) Reports(ctx context.Context, now time.Time) error {
 	}); err != nil {
 		return err
 	}
+	if l.began.IsZero() {
+		l.began = now
+	}
 	pinErr := l.pinStatus(ctx, pinned, settings.PinnedStatus == control.PinnedOn, now)
 	state := stored
 	seen := cmp.Or(l.seen, now)
 	l.seen = now
 	state.Progress = state.Progress.Follow(settings.ProgressTimes, seen, now)
 	state.Status = state.Status.Follow(settings.StatusTimes, seen, now)
+	if state.Digest.Day == "" {
+		digest, err := l.firstDigest(now)
+		if err != nil {
+			return errors.Join(pinErr, err)
+		}
+		state.Digest = digest
+	}
 	if state != stored {
 		if err := l.saveReports(ctx, state); err != nil {
 			return errors.Join(pinErr, err)
@@ -90,6 +104,12 @@ func judged(s control.ReportSchedule, now time.Time) control.ReportSchedule {
 	return s
 }
 
+// awaitsHosts is whether r was read just after a start, before the hosts were,
+// and so lacks the slots and the work ready to start.
+func (l *Loop) awaitsHosts(r control.StatusReport, now time.Time) bool {
+	return r.HostsAt.IsZero() && now.Sub(l.began) < hostsWait
+}
+
 // scheduledStatus sends the status report when one is due, unless nothing is
 // going on.
 func (l *Loop) scheduledStatus(ctx context.Context, was control.ReportState, now time.Time) (control.ReportState, error) {
@@ -99,6 +119,9 @@ func (l *Loop) scheduledStatus(ctx context.Context, was control.ReportState, now
 	r, err := l.readStatus()
 	if err != nil {
 		return was, err
+	}
+	if l.awaitsHosts(r, now) {
+		return was, nil
 	}
 	next := was
 	next.Status = judged(was.Status, now)
@@ -139,7 +162,7 @@ func (l *Loop) scheduledProgress(ctx context.Context, was control.ReportState, n
 	body := progressSections(r, l.Dashboard, now.Location())
 	o.text = join(body)
 	if day, owed := digestOwed(was, now); owed {
-		taken, newest, err := l.decisionsAfter(was.Digest, now)
+		taken, newest, err := l.decisionsAfter(was.Digest)
 		if err != nil {
 			return was, err
 		}
@@ -170,13 +193,12 @@ func uneventful(r control.ProgressReport) bool {
 
 // digestOwed is the day whose decisions are owed at now, and whether they
 // are: once a day, from its first progress report, or from digestTime when no
-// progress report is scheduled. The first digest waits for a time that comes
-// today.
+// progress report is scheduled.
 func digestOwed(s control.ReportState, now time.Time) (string, bool) {
 	times := s.Progress.Times
 	if times == control.TimesNone {
 		times = digestTime
 	}
 	day := control.LastTime(times, now).Format(time.DateOnly)
-	return day, day > s.Digest.Day && (s.Digest.Day != "" || day == now.Format(time.DateOnly))
+	return day, day > s.Digest.Day
 }
