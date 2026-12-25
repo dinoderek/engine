@@ -51,12 +51,12 @@ const Usage = "Plans and tasks accept names or IDs, ignoring case. --repo also a
 	"engine ask <id> <lead> [--why <text>|--why-file <path|->] [--choice <text>]... [--recommend <index from 0>] [--class <hard-stop class>] [--undo <text>] [--reserved hands|red-merge] [--merge-head <sha>]\n" +
 	"  --merge-head adds the choice Merge tested head: picking it approves merging the task's PR at that head while behind.\n" +
 	"engine inbox [--operator]\n" +
-	"engine reply|ack|resolve <sequence> [<text>]\n" +
+	"engine reply|resolve <sequence> [<text>]\n" +
 	"engine answered <question> <decision> --quote <words>   (a session's own question: the operator's words, as typed in its pane)\n" +
-	"engine ack --all [--repo <id>] [--before <sequence>]\n" +
 	"engine merge-queue <repo-or-plan-id>\n" +
 	balanceUsage + "\n" +
 	"engine host status --all [--json]\n" +
+	"engine host log <host> [--before <sequence>]   (what the coordinator noted about the host, newest first)\n" +
 	"engine host pause|resume <host> [--json]\n" +
 	"engine host move <host> [--harness <harness>] [--yes] [--json]\n" +
 	"engine recovery status [--json]\n" +

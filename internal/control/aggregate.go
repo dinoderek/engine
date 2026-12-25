@@ -5,17 +5,19 @@ import (
 	"slices"
 )
 
-// overviewInbox bounds the inbox entries an overview carries. A full count
+// overviewInbox bounds the open questions an overview carries. A full count
 // means more may follow, which the inbox read pages through.
 const overviewInbox = 200
 
 // QuestionStatus is a question's standing as of the read: open until a
-// resolution is recorded, which an acknowledgement or a reply does not do.
+// resolution is recorded, which a reply does not do.
 type QuestionStatus struct {
-	ID           int    `json:"id"`
-	State        string `json:"state"` // open or resolved
-	Acknowledged bool   `json:"acknowledged,omitempty"`
-	Replies      int    `json:"replies,omitempty"`
+	ID    int    `json:"id"`
+	State string `json:"state"` // open or resolved
+	// Acknowledged is set on a question with an acknowledgement in its
+	// thread: only one stored long ago has any.
+	Acknowledged bool `json:"acknowledged,omitempty"`
+	Replies      int  `json:"replies,omitempty"`
 	// Resolution is the update that resolved it.
 	Resolution int `json:"resolution,omitempty"`
 	// Withdrawn is a resolution that answers nothing (Update.Withdrawn).
@@ -23,20 +25,15 @@ type QuestionStatus struct {
 }
 
 // overview is what the dashboard's lists need in one read transaction: the
-// operator's inbox (Updates, at most overviewInbox of them), every repository
-// and plan with its status, the tasks the inbox is about (Items), and the
-// session rows (Sessions).
+// operator's open questions (Updates, at most overviewInbox of them), what is
+// stuck (Stuck), every repository and plan with its status, the tasks those
+// two are about (Items), and the session rows (Sessions).
 func (s Service) overview(tx *Tx, a Actor) (Response, error) {
 	if err := operator(a); err != nil {
 		return Response{}, err
 	}
-	out := Response{}
-	for u := range tx.InboxAfter(0, "") {
-		out.Updates = append(out.Updates, u)
-		if len(out.Updates) == overviewInbox {
-			break
-		}
-	}
+	open := slices.Collect(tx.OpenQuestions(0, ""))
+	out := Response{Stuck: stuckItems(tx, s.now(), open), Updates: open[:min(len(open), overviewInbox)]}
 	for _, kind := range []string{"repo", "plan"} {
 		out.Items = append(out.Items, withStatuses(tx, tx.ItemsByKindUnder(kind, ""))...)
 	}
@@ -60,13 +57,19 @@ func (s Service) overview(tx *Tx, a Actor) (Response, error) {
 		}
 	}
 	var about []string
-	for _, u := range out.Updates {
-		for _, id := range []string{u.Item, u.Task} {
+	show := func(ids ...string) {
+		for _, id := range ids {
 			if !shown[id] {
 				shown[id] = true
 				about = append(about, id)
 			}
 		}
+	}
+	for _, u := range out.Updates {
+		show(u.Item, u.Task)
+	}
+	for _, st := range out.Stuck {
+		show(st.Item)
 	}
 	for _, it := range tx.ItemsByID(about) {
 		out.Items = append(out.Items, it)

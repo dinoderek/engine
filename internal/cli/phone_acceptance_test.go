@@ -46,10 +46,9 @@ type phone struct {
 	worker           control.Client
 	tokenFile        string
 	first, second    int // the session's questions
-	message          int // the session's message to the operator
 	stopFirstLoop    func()
 	firstQ, secondQ  int64 // their Telegram messages
-	digest           int64 // the session's message to the operator, sent alone
+	stuckAlert       int64 // the alert on the stuck plan
 	recommendedFirst int
 }
 
@@ -240,6 +239,15 @@ func (p *phone) recorded(update int) bool {
 	return false
 }
 
+// alerted reports whether the Telegram loop has stored a stuck alert.
+func (p *phone) alerted() bool {
+	n := 0
+	if err := p.s.service.Store.Read(context.Background(), func(tx *control.Tx) error { n = len(tx.StuckAlerts()); return nil }); err != nil {
+		p.t.Fatal(err)
+	}
+	return n > 0
+}
+
 // eventually polls cond against a deadline: the Telegram loop and the page
 // act on their own schedules.
 func eventually(t *testing.T, what string, cond func() bool) {
@@ -283,19 +291,18 @@ func buttons(c botCall) []string {
 
 func (p *phone) telegramAlerts() {
 	t := p.t
-	// The question was open before pairing, so it goes; a message waiting
-	// then would not, so this one is sent once the integration is up.
+	// The question was open before pairing, so it goes. The session's
+	// message to the operator does not; the plan that gets stuck does.
 	p.stopFirstLoop = p.tg.loop(p.s.service, operatorChat, dashboardURL)
 	eventually(t, "the alert", func() bool { return len(p.tg.sent("sendMessage")) >= 1 })
-	say, err := p.worker.Call(context.Background(), control.Request{Op: "say", ID: p.task.ID, Body: "Docs are green and waiting.", Recipient: "operator"})
-	if err != nil {
+	if _, err := p.worker.Call(context.Background(), control.Request{Op: "say", ID: p.task.ID, Body: "Docs are green and waiting.", Recipient: "operator"}); err != nil {
 		t.Fatal(err)
 	}
-	p.message = say.Updates[0].ID
-	eventually(t, "the session's message", func() bool { return len(p.tg.sent("sendMessage")) >= 2 })
+	p.s.holds(p.plan.ID, p.s.blockedPlan(p.plan.ID))
+	eventually(t, "the stuck plan's alert", func() bool { return len(p.tg.sent("sendMessage")) >= 2 })
 	sends := p.tg.sent("sendMessage")
-	alert, digest := sends[0], sends[1]
-	p.firstQ, p.digest = p.tg.message(0), p.tg.message(1)
+	alert, stuck := sends[0], sends[1]
+	p.firstQ, p.stuckAlert = p.tg.message(0), p.tg.message(1)
 	text, _ := alert.Body["text"].(string)
 	for _, want := range []string{"❓ <b>Review</b> · " + p.task.Name + " Docs pass", "Merge the docs pass?", dashboardURL} {
 		check(t, strings.Contains(text, want), "the alert lacks %q: %q", want, text)
@@ -304,15 +311,14 @@ func (p *phone) telegramAlerts() {
 	check(t, strings.Join(buttons(alert), " ") == "Hold="+q+"0 Merge now="+q+"1 Close the task="+q+"2", "the alert's buttons: %v", buttons(alert))
 	check(t, strings.Join(styles(alert), ",") == ",success,", "the alert's button styles: %v", styles(alert))
 	check(t, alert.Body["disable_notification"] == false && alert.Body["chat_id"] == float64(operatorChat), "the alert is audible, to the chat: %v", alert.Body)
-	dtext, _ := digest.Body["text"].(string)
-	check(t, strings.Contains(dtext, "Docs are green and waiting.") && len(buttons(digest)) == 0 && digest.Body["disable_notification"] == true,
-		"the session's message goes alone and silent: %v", digest.Body)
+	check(t, strings.HasPrefix(textOf(stuck), "⚠️ <b>Stuck: blocked</b> · "+p.plan.Name+" Phone rollout\nNo host can run it.") && len(buttons(stuck)) == 0 &&
+		stuck.Body["disable_notification"] == false, "the stuck plan's alert is audible: %v", stuck.Body)
 
 	// A restart neither resends nor skips: the server reopens its store, and
 	// the question asked before the new loop starts is the only send after it.
 	// The loop stops once it has recorded both sends, as a server that
 	// stops cleanly has.
-	eventually(t, "both sends recorded", func() bool { return p.recorded(p.first) && p.recorded(p.message) })
+	eventually(t, "both sends recorded", func() bool { return p.recorded(p.first) && p.alerted() })
 	p.stopFirstLoop()
 	p.s.stop()
 	p.s.start()

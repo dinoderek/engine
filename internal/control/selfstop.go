@@ -2,7 +2,9 @@ package control
 
 import (
 	"fmt"
+	"slices"
 	"strings"
+	"time"
 )
 
 // stopOwn is a session's stop of its own task (task-stop), or of its task's
@@ -12,7 +14,8 @@ import (
 // is refused while a merge or an integration is under way whose result it
 // must hear; an open question refuses nothing, and is withdrawn. The
 // operator gets one notice of what stopped, what still runs and how to
-// resume it.
+// resume it. A stop they had not just spoken of leaves the task stuck, as
+// nobody else will resume it (HeldBySession).
 func (s Service) stopOwn(tx *Tx, a Actor, r Request) (Response, error) {
 	task, target := executionOwner(tx, a), r.ID
 	switch {
@@ -52,7 +55,11 @@ func (s Service) stopOwn(tx *Tx, a Actor, r Request) (Response, error) {
 		updates = append(updates, tx.AppendUpdate(a, Request{ID: plan.ID}, r.Op,
 			because(fmt.Sprintf("%s (version %d): %s's session stopped the plan and its own task", plan.State, plan.Version, task.ID), why), s.now()))
 	}
-	out := s.halt(tx, a, task, at, cause{"its own session stopped the task", why})
+	kind, heldBy := NoticeSession, ""
+	if !operatorSpokeOf(tx, task, at, s.now()) {
+		kind, heldBy = NoticeStuck, HeldBySession
+	}
+	out := s.halt(tx, a, task, at, cause{who: "its own session stopped the task", why: why, heldBy: heldBy})
 	resume := "engine task resume " + task.ID
 	if !plan.Coordinating {
 		resume = "engine run " + plan.ID + " && " + resume
@@ -64,10 +71,39 @@ func (s Service) stopOwn(tx *Tx, a Actor, r Request) (Response, error) {
 		out.Items, out.Item = []Item{*out.Item}, &plan
 	}
 	notice := tx.AppendMessage(coordinatorActor, Request{ID: target, Recipient: "operator"}, "say",
-		NoticeOf(NoticeSession, lead, Paragraphs("Why: "+why, running, "Its work is kept: engine pushes the branch, closes the session and keeps the worktree."), resume), s.now())
+		NoticeOf(kind, lead, Paragraphs("Why: "+why, running, "Its work is kept: engine pushes the branch, closes the session and keeps the worktree."), resume), s.now())
 	out.Updates = append(append(updates, out.Updates...), notice)
 	out.Next = Paragraphs(fmt.Sprintf("%s is held and this session's credential has ended. End your turn: the coordinator pushes the branch and closes the window, keeping the worktree. The operator resumes it with `%s`.", task.ID, resume), running)
 	return out, nil
+}
+
+// askedWithin is how recent the operator's words must be for a session's stop
+// to be taken as theirs.
+const askedWithin = 30 * time.Minute
+
+// spoken are the kinds of update that carry the operator's words, which can
+// ask a session to stop: a run, an edit or a new priority does not.
+var spoken = []string{"say", "ask", "reply", "resolved"}
+
+// operatorSpokeOf reports whether the operator lately typed in task's session,
+// or wrote on the task or its plan: a session stops at their word, or on its
+// own judgement, and does not say which.
+func operatorSpokeOf(tx *Tx, task Item, at Attempt, now time.Time) bool {
+	from := now.Add(-askedWithin)
+	if at.OperatorSpoke.After(from) {
+		return true
+	}
+	for _, id := range []string{task.ID, task.Plan} {
+		for u := range tx.UpdatesAboutNewestFirst(id) {
+			if u.At.Before(from) {
+				break
+			}
+			if u.Author == "operator" && slices.Contains(spoken, u.Kind) || u.Kind == KindPaneMessage || u.Kind == KindPaneAnswer {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // stillRunning names each task of plan with a session under way, with the

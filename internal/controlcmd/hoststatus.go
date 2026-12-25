@@ -13,7 +13,7 @@ import (
 	"github.com/dinoderek/engine/internal/control"
 )
 
-const hostUsage = "usage: engine host status --all [--json]\n       engine host pause|resume <host>\n       engine host move <host> [--harness <harness>] [--yes]\n"
+const hostUsage = "usage: engine host status --all [--json]\n       engine host log <host> [--before <sequence>]\n       engine host pause|resume <host>\n       engine host move <host> [--harness <harness>] [--yes]\n"
 
 // hostMain is `engine host status --all`: the fleet as the coordinator's
 // latest pass read it, a table or, with --json, the op's reply. It reads the

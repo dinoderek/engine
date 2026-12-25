@@ -1,9 +1,10 @@
 "use strict";
 // The Inbox filters: which cards show, by their plan's state, their task's
 // state, their plan, their kind and their task. They live in the hash, so a
-// link can name them; the Inbox shows running plans' cards until told
-// otherwise. A card about no plan, such as a host's, passes the plan-state
-// filter. Values from the server are inserted as text.
+// link can name them; the Inbox shows running plans' cards, and what is stuck
+// whether its plan runs or not, until told otherwise. A card about no plan,
+// such as a host's, passes the plan-state filter. Values from the server are
+// inserted as text.
 window.engine = window.engine || {};
 window.engine.inboxFilter = (function () {
   const { el, label } = window.engine.dom;
@@ -25,7 +26,7 @@ window.engine.inboxFilter = (function () {
     if ((f.type && c.kind !== f.type) || (f.plan && c.plan !== f.plan) || (f.task && taskOf(c) !== f.task)) return false;
     if (f.tstate && c.task_state !== f.tstate) return false;
     if (!c.plan || !f.pstate || f.pstate === "all") return true;
-    return f.pstate === "running" ? !!c.running : c.plan_state === f.pstate;
+    return f.pstate === "running" ? !!c.running || c.kind === "stuck" : c.plan_state === f.pstate;
   }
 
   // fill replaces a select's options, keeping one for a chosen value the
@@ -54,7 +55,7 @@ window.engine.inboxFilter = (function () {
       const f = ctx.filter();
       fill(selects.pstate, [["running", "Running"], ["all", "All"], ...ctx.states().map((s) => [s, label(s)])], f.pstate);
       fill(selects.tstate, [["", "All"], ...TASK_STATES.map((s) => [s, label(s)])], f.tstate);
-      fill(selects.type, [["", "All"], ["question", "Questions"], ["message", "Messages"]], f.type);
+      fill(selects.type, [["", "All"], ["question", "Questions"], ["stuck", "Stuck"]], f.type);
       const plans = new Map();
       const tasks = new Map();
       for (const c of cards) {

@@ -150,7 +150,7 @@ func resolveNames(tx *Tx, a Actor, r *Request) error {
 		} else {
 			repos = append(repos, &r.ID)
 		}
-	case "host-move", "host-pause", "host-resume", "attempt-reconcile", "archive-get":
+	case "host-log", "host-move", "host-pause", "host-resume", "attempt-reconcile", "archive-get":
 	default:
 		refs = append(refs, &r.ID)
 	}
@@ -212,6 +212,10 @@ func nameResponse(tx *Tx, out *Response) {
 	}
 	nameUpdates(tx, out.Updates, name)
 }
+
+// NameUpdates gives each update's snapshot the display names its item has
+// now, as a response's updates have them.
+func (t *Tx) NameUpdates(updates []Update) { nameResponse(t, &Response{Updates: updates}) }
 
 func nameUpdates(tx *Tx, updates []Update, name func(*Item)) {
 	var ids []string

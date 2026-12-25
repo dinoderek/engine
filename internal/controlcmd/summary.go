@@ -40,10 +40,12 @@ func printSummary(w io.Writer, s *control.WorkSummary, asJSON bool) error {
 		prefix := "•"
 		if a.Question != 0 {
 			prefix = fmt.Sprintf("#%d", a.Question)
-		} else if a.Notice != 0 {
-			prefix = fmt.Sprintf("Notice #%d", a.Notice)
 		}
-		fmt.Fprintf(&b, "   %s  %s — %s\n", prefix, summaryText(a.Target), summaryText(a.Reason))
+		since := ""
+		if a.Stuck != "" && !a.Since.IsZero() {
+			since = fmt.Sprintf(" (%s since %s)", a.Stuck, a.Since.UTC().Format("02 Jan 15:04 UTC"))
+		}
+		fmt.Fprintf(&b, "   %s  %s — %s%s\n", prefix, summaryText(a.Target), summaryText(a.Reason), since)
 		if len(a.Choices) > 0 {
 			fmt.Fprintf(&b, "      %s\n", summaryText(strings.Join(a.Choices, " / ")))
 		}

@@ -167,13 +167,13 @@ func TestARecoveredRefusalPostsNoNoticeUntilRecoveryLetsGo(t *testing.T) {
 	refuse(t, s, Refusal{Attempt: at.ID, Version: task.Version, Reason: "busy", Cause: "transient", Recovered: true})
 	s.Now = func() time.Time { return start.Add(time.Hour) }
 	got := refuse(t, s, Refusal{Attempt: at.ID, Version: task.Version, Reason: "busy", Cause: "transient", Recovered: true})
-	if got.RefusalNoticed || len(inbox(t, s, task.ID)) != 0 {
-		t.Fatalf("a recovered refusal noticed: %+v, inbox %q", got, inbox(t, s, task.ID))
+	if got.RefusalNoticed || len(told(t, s, task.ID)) != 0 {
+		t.Fatalf("a recovered refusal noticed: %+v, inbox %q", got, told(t, s, task.ID))
 	}
 	for range 2 {
 		refuse(t, s, Refusal{Attempt: at.ID, Version: task.Version, Reason: "busy", Cause: "transient"})
 	}
-	if got := inbox(t, s, task.ID); len(got) != 1 || !strings.Contains(got[0], "refused to start this execution for 30 minutes") {
+	if got := told(t, s, task.ID); len(got) != 1 || !strings.Contains(got[0], "refused to start this execution for 30 minutes") {
 		t.Errorf("inbox %q", got)
 	}
 }

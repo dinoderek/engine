@@ -39,8 +39,6 @@ func ruleField(r Request) error {
 // after it, the pair is placed again once status shows it launchable.
 const RefusedHold = 10 * time.Minute
 
-const repeatedRefusalNoticeAfter = 30 * time.Minute
-
 // Refusal is a host's refusal of a dispatching attempt's launch, which the
 // host made no change for.
 type Refusal struct {
@@ -89,9 +87,9 @@ func (s Service) Refused(r Refusal) (Attempt, error) {
 		at.Refusal, at.RefusalCause, at.Launching = r.Reason, r.Cause, false
 		if r.End && item.Kind == "task" {
 			endRefused(tx, item, &at, now)
-		} else if !at.RefusalNoticed && !r.Recovered && now.Sub(at.RefusedSince) >= repeatedRefusalNoticeAfter {
+		} else if !at.RefusalNoticed && !r.Recovered && now.Sub(at.RefusedSince) >= RefusedWaitLimit {
 			at.RefusalNoticed = true
-			note := NoticeOf(NoticeHost, fmt.Sprintf("Host %s has refused to start this execution for 30 minutes and the coordinator will keep retrying.", at.Host), at.Refusal, "")
+			note := NoticeOf(NoticeStuck, fmt.Sprintf("Host %s has refused to start this execution for 30 minutes and the coordinator will keep retrying.", at.Host), at.Refusal, "")
 			tx.AppendMessage(Actor{Name: "coordinator", Role: "coordinator"}, Request{ID: item.ID, Recipient: "operator"}, "say", note, now)
 		}
 		tx.PutAttempt(at)
@@ -117,13 +115,22 @@ func endRefused(tx *Tx, item Item, at *Attempt, now time.Time) {
 
 // WaitForReplay records a keyed dispatch's wait without changing its
 // launch markers. A possible launch must stay reserved until resolved.
-func (s Service) WaitForReplay(id, reason string) error {
+// unread is a wait only for its host to be read: one that stood before the
+// host went unread goes on as it was.
+func (s Service) WaitForReplay(id, reason string, unread bool) error {
 	return s.write(func(tx *Tx) error {
 		at, ok := tx.Attempt(id)
-		if ok && at.State == "dispatching" && at.APIKeyName != "" && at.ReplayWait != reason {
-			at.ReplayWait = reason
-			tx.PutAttempt(at)
+		if !ok || at.State != "dispatching" || at.APIKeyName == "" || at.ReplayWait == reason && at.ReplayUnread.IsZero() != unread {
+			return nil
 		}
+		switch {
+		case !unread:
+			at.ReplayUnread = time.Time{}
+		case at.ReplayWait == "":
+			at.ReplayUnread = s.now()
+		}
+		at.ReplayWait = reason
+		tx.PutAttempt(at)
 		return nil
 	})
 }

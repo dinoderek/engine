@@ -407,7 +407,7 @@ func TestARevivalIsReadOnlyOutsideLegacy(t *testing.T) {
 		t.Fatalf("auto's revival %q", got)
 	}
 	r.policy(recovery.Settings{Mode: recovery.Legacy})
-	r.c.reloadPolicy(r.c.Config)
+	r.c.reloadPolicy(r.c.Config, r.c.Host.Name)
 	if got := revival(); got != "" {
 		t.Errorf("legacy's revival %q", got)
 	}
@@ -451,7 +451,7 @@ func TestADeathInALaterPriorityTurnIsHeldToo(t *testing.T) {
 func TestADeathNoticeNamesRecoveryOnlyForADeathItSees(t *testing.T) {
 	t.Parallel()
 	r := newDeathRig(t, recovery.Auto, true)
-	r.c.reloadPolicy(r.c.Config)
+	r.c.reloadPolicy(r.c.Config, r.c.Host.Name)
 	if got := r.c.nextAfterDeath(r.plan.ID, control.Attempt{ID: "a9", Upgraded: true, Reason: control.EndVanished}, "legacy", "the work"); got != "legacy" {
 		t.Errorf("a planner's upgrade death after its tasks: %q", got)
 	}
@@ -483,7 +483,7 @@ func TestAHeldDeathIsWithheldFromPlacement(t *testing.T) {
 		t.Fatal("a death recovery handles is placed")
 	}
 	r.policy(recovery.Settings{Mode: recovery.Legacy})
-	r.c.reloadPolicy(r.c.Config)
+	r.c.reloadPolicy(r.c.Config, r.c.Host.Name)
 	if withheld() {
 		t.Error("legacy withholds a death")
 	}

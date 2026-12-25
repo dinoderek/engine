@@ -19,8 +19,7 @@ func Decide(v View) []Action {
 	case v.Root.State == "done":
 		return append(acts, cleanup(v)...)
 	case len(v.Lint) > 0 && v.Root.State != "approved":
-		return append(acts, notice(v.Root, fmt.Sprintf("lint/%d", v.Root.Version),
-			control.NoticeOf(control.NoticeGeneric, "Plan lint failed.", fmt.Sprint(v.Lint), "engine lint "+v.Root.ID)))
+		return append(acts, lintFailed(v.Root, "Plan lint failed.", fmt.Sprint(v.Lint)))
 	}
 	if plan, done := planStep(v); done {
 		return append(acts, plan...)
@@ -51,6 +50,22 @@ func notice(t Item, key string, p control.Parts) Action {
 	return Action{Kind: Notice, Item: t.ID, Key: key, Text: control.JoinParts(p), Parts: p}
 }
 
+// stuck is a notice of t for a wait that leaves it stuck while it lasts:
+// the notice is the thread's record of it, and Causes what the operator is
+// shown.
+func stuck(t Item, key, lead, detail, next string) Action {
+	a := notice(t, key, control.NoticeOf(control.NoticeStuck, lead, detail, next))
+	a.Stuck = control.StuckBlocked
+	return a
+}
+
+// lintFailed is the notice of plan p, which is stuck until its lint passes.
+func lintFailed(p Item, lead, detail string) Action {
+	a := stuck(p, fmt.Sprintf("lint/%d", p.Version), lead, detail, "engine lint "+p.ID)
+	a.Stuck = control.StuckFailed
+	return a
+}
+
 // planStep starts the planner, then lints its plan. Until the plan is
 // planned, it is the whole pass. A planner that died without writing a task
 // is ended, and the next pass starts a new one.
@@ -74,7 +89,7 @@ func planStep(v View) ([]Action, bool) {
 			return acts, true
 		}
 		if !p.AtHardStop() && planner.Waited(v.Now, StallWait) && !planner.Flagged(planner.WaitingSince) {
-			return stall(p, planner.WaitingSince, WaitText(*planner, "the planner "+planner.Name, v.Now)), true
+			return stall(p, planner.WaitingSince, waited(*planner, "the planner "+planner.Name, v.Now)), true
 		}
 		return quiet(v, p), true
 	case len(v.Tasks) == 0 && planner != nil:
@@ -82,8 +97,7 @@ func planStep(v View) ([]Action, bool) {
 	case len(v.Tasks) == 0:
 		return plannerStart(v), true
 	case len(v.Lint) > 0:
-		return []Action{notice(p, fmt.Sprintf("lint/%d", p.Version), control.NoticeOf(control.NoticeGeneric,
-			"Plan lint failed, so no tasks were dispatched: fix the cards and restart coordination.", "", "engine lint "+p.ID))}, true
+		return []Action{lintFailed(p, "Plan lint failed, so no tasks were dispatched: fix the cards and restart coordination.", "")}, true
 	}
 	return []Action{{Kind: SetState, Item: p.ID, State: "planned"}}, true
 }
@@ -118,16 +132,23 @@ func plannerEnd(p Item) Action {
 
 // plannerStart starts a planner on a plan with no task, unless the plan has
 // an open question of its own, its last planner died at a usage limit that
-// has not reset, or this host has no free slot.
+// has not reset, or this host is paused or has no free slot. What keeps this
+// host from running it is told with or without a slot.
 func plannerStart(v View) []Action {
-	if v.Root.LimitHeld || v.Root.Question > 0 || plannerLimited(v.Root.Current, v.Now) || v.Fleet.LocalFree() < 1 {
+	if v.Root.LimitHeld || v.Root.Question > 0 || plannerLimited(v.Root.Current, v.Now) {
+		return nil
+	}
+	if local, ok := v.Fleet.Host(v.Fleet.Local); !ok || local.launchPaused("") {
 		return nil
 	}
 	p, at := v.Root, v.Root.Current
 	if v.Fleet.PlannerRatio && p.Harness == "" && p.LimitResume.ID == "" && (at.Reason != control.EndMoved || at.MoveHarness == "") {
 		return balancedPlanner(v)
 	}
-	return []Action{plannerDispatch(v)}
+	if a := plannerDispatch(v); a.Kind != Dispatch || v.Fleet.LocalFree() > 0 {
+		return []Action{a}
+	}
+	return nil
 }
 
 // balancedPlanner applies the normal placement checks while keeping the
@@ -139,8 +160,8 @@ func balancedPlanner(v View) []Action {
 		return []Action{{Kind: Dispatch, Item: p.ID, Host: seat.Host, Harness: seat.Harness, Rule: seat.Rule, Resume: p.Resume, Text: "no tasks yet"}}
 	}
 	if seat.Notify {
-		return []Action{notice(p, fmt.Sprintf("planner-balance/%d", p.Version), control.NoticeOf(control.NoticeHost,
-			"The planner waits: "+seat.Wait+".", "", ""))}
+		return []Action{stuck(p, plannerKey(p, "balance"),
+			"The planner waits: "+seat.Wait+".", "", setupCommand(v.Fleet.Local))}
 	}
 	return nil
 }
@@ -168,8 +189,8 @@ func plannerDispatch(v View) Action {
 	local, _ := v.Fleet.Host(host)
 	if _, ok := v.Fleet.Caps[harness]; ok && slices.Contains(local.Harnesses, harness) {
 		if local.SignedOut(harness) {
-			return notice(p, fmt.Sprintf("planner-signin/%d/%s", p.Version, harness), control.NoticeOf(control.NoticeHost,
-				"The planner waits: "+signedOutIs(host, harness)+".", "It starts once the harness is signed in.", setupCommand(host)))
+			return stuck(p, plannerKey(p, "signin")+"/"+harness,
+				"The planner waits: "+signedOutIs(host, harness)+".", "It starts once the harness is signed in.", setupCommand(host))
 		}
 		rule := control.RuleDefault
 		if p.Harness != "" {
@@ -177,21 +198,28 @@ func plannerDispatch(v View) Action {
 		}
 		return Action{Kind: Dispatch, Item: p.ID, Host: host, Harness: harness, Rule: rule, Resume: p.Resume, Text: "no tasks yet"}
 	}
-	return notice(p, fmt.Sprintf("planner-harness/%d", p.Version), control.NoticeOf(control.NoticeHost,
+	return stuck(p, plannerKey(p, "harness"),
 		fmt.Sprintf("The planner was not started: planner harness %s is not one host %s runs.", harness, host),
-		"Edit the plan's harness or the host config.", ""))
+		"Edit the plan's harness or the host config.", "engine plan show "+p.ID)
 }
 
 // stall flags a session once per start or wait. A task waiting on its merge
 // waits on the coordinator, not outside the protocol, and is not flagged.
-func stall(t Item, at time.Time, p control.Parts) []Action {
+// a holds what to say of it: its parts, and the reason it is stuck, if it is.
+func stall(t Item, at time.Time, a Action) []Action {
 	if t.Merge != nil {
 		return nil
 	}
-	a := notice(t, fmt.Sprintf("stall/%s/%d", t.Current.ID, at.Unix()), p)
-	a.Attempt = t.Current.ID
-	a.Stalled = at
+	reason, why := a.Stuck, a.Why
+	a = notice(t, fmt.Sprintf("stall/%s/%d", t.Current.ID, at.Unix()), a.Parts)
+	a.Attempt, a.Stalled, a.Stuck, a.Why = t.Current.ID, at, reason, why
 	return []Action{a}
+}
+
+// waited is what a stall says of session s, which waits for input: its
+// notice says for how long, and its cause only that it does.
+func waited(s Session, who string, now time.Time) Action {
+	return Action{Parts: WaitText(s, who, now), Stuck: control.StuckWaiting, Why: waitParts(s, who+" waits for input").Lead}
 }
 
 // limit is a limited session's resume or alert, unless it is at a hard
@@ -209,6 +237,9 @@ func limit(v View, t Item) []Action {
 		kind := map[LimitStep]string{LimitFar: "far", LimitStuck: "stuck"}[step]
 		a := notice(t, fmt.Sprintf("limit/%s/%s/%d", kind, t.Current.ID, s.ResetsAt), p)
 		a.Attempt, a.Limit, a.Far = t.Current.ID, s.ResetsAt, step == LimitFar
+		if step == LimitStuck {
+			a.Stuck = control.StuckBlocked
+		}
 		return []Action{a}
 	}
 	return nil
@@ -259,7 +290,9 @@ func moveWaits(v View) []Action {
 		case why != unreadWait(t.Current):
 			lead = fmt.Sprintf("%s waits before it resumes %s: %s.", t.ID, where, why)
 		}
-		acts = append(acts, notice(t, "move-wait/"+t.Current.ID, control.NoticeOf(control.NoticeHost, lead, detail, command)))
+		a := stuck(t, "move-wait/"+t.Current.ID, lead, detail, command)
+		a.Unread = why == unreadWait(t.Current)
+		acts = append(acts, a)
 	}
 	return acts
 }
@@ -331,20 +364,20 @@ func stalls(v View) []Action {
 		}
 		if !s.Live {
 			if !t.taken() && !s.Flagged(s.Spawned) {
-				acts = append(acts, stall(t, s.Spawned, control.NoticeOf(control.NoticeSession,
-					s.Name+" ended before it claimed the task; it will be started again.", "", ""))...)
+				acts = append(acts, stall(t, s.Spawned, Action{Parts: control.NoticeOf(control.NoticeSession,
+					s.Name+" ended before it claimed the task; it will be started again.", "", "")})...)
 			}
 			continue
 		}
 		switch {
 		case !t.claimed() && v.Now.Sub(s.Spawned) >= ClaimWait && !s.Flagged(s.Spawned):
-			p := control.NoticeOf(control.NoticeSession, fmt.Sprintf("%s has not claimed the task %s after it started.", s.Name, ClaimWait), "", "")
+			p := control.NoticeOf(control.NoticeStuck, fmt.Sprintf("%s has not claimed the task %s after it started.", s.Name, ClaimWait), "", "")
 			if s.AtDialog() {
 				p = DialogText(p)
 			}
-			acts = append(acts, stall(t, s.Spawned, p)...)
+			acts = append(acts, stall(t, s.Spawned, Action{Parts: p, Stuck: control.StuckWaiting})...)
 		case t.claimed() && !t.AtHardStop() && s.Waited(v.Now, StallWait) && !s.Flagged(s.WaitingSince):
-			acts = append(acts, stall(t, s.WaitingSince, WaitText(*s, s.Name, v.Now))...)
+			acts = append(acts, stall(t, s.WaitingSince, waited(*s, s.Name, v.Now))...)
 		}
 	}
 	return acts

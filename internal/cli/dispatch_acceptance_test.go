@@ -41,6 +41,15 @@ func (f *opsFleet) noticesOn(id string) []string {
 	return out
 }
 
+// hostLog are the bodies of what the coordinator noted about host.
+func (f *opsFleet) hostLog(host string) []string {
+	var out []string
+	for _, u := range f.call(control.Request{Op: "host-log", ID: host}).Updates {
+		out = append(out, u.Body)
+	}
+	return out
+}
+
 // containing are the bodies that contain part.
 func containing(bodies []string, part string) []string {
 	var out []string
@@ -204,11 +213,11 @@ func TestTmuxRunsFromHomeAndADeadServerDirectoryIsSkipped(t *testing.T) {
 	if live := box.tmux.live(); len(live) != 0 {
 		t.Errorf("box opened %q", live)
 	}
-	_, inbox, _ := f.engine("inbox", "--operator")
-	if n := strings.Count(inbox, `"lead": "Host box is unready: its tmux server's directory is gone."`); n != 1 {
-		t.Errorf("the operator's inbox names the dead server %d time(s):\n%s", n, inbox)
+	noted := f.mustOperator("host", "log", "box")
+	if n := strings.Count(noted, `"lead": "Host box is unready: its tmux server's directory is gone."`); n != 1 {
+		t.Errorf("box's log names the dead server %d time(s):\n%s", n, noted)
 	}
-	wantIn(t, inbox, `"notice": "host"`, "tmux server 4101 runs in "+gone, "tmux kill-server")
+	wantIn(t, noted, `"notice": "host"`, "tmux server 4101 runs in "+gone, "tmux kill-server")
 }
 
 // endEarly ends the task's window on h before its session wrote anything,
@@ -311,12 +320,12 @@ func TestAFailingReadinessProbeSkipsTheHostUntilANewHead(t *testing.T) {
 	if at := f.current(task); at.Host != "mac" || at.State != "running" {
 		t.Fatalf("the task went to %s (%s); want mac", at.Host, at.State)
 	}
-	notes := containing(f.noticesOn(f.repo.ID), "Host box is unready")
+	notes := containing(f.hostLog("box"), "Host box is unready")
 	if len(notes) != 1 {
 		t.Fatalf("readiness notes %q; want one", notes)
 	}
 	wantIn(t, notes[0], "Host box is unready for fleet/app, so none of its tasks is placed there.", "`./dev doctor` failed on the default branch's head", "go: go1.27.2 is not installed")
-	if len(containing(f.noticesOn(f.repo.ID), "Host mac")) != 0 {
+	if len(containing(f.hostLog("mac"), "Host mac")) != 0 {
 		t.Errorf("mac, which is ready, has a note")
 	}
 	export := hosts.PathExport([]string{filepath.Join(mac.home, "fakebin")})

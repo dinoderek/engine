@@ -27,24 +27,25 @@ and leave the server running.
    its scheme and any port, as the phone reaches it. For the tailnet proxy and
    `--host`, load `dashboard-writes.md`. With no URL, alerts and choice answers
    still work, links are omitted, and the server logs how to configure them.
-5. Start `engine serve`. It sends the questions already open, never the messages
-   already waiting. To disable Telegram, remove the chat setting or token
+5. Start `engine serve`. It sends the questions already open and an alert for
+   each stuck item, never the plan completions already waiting. To disable Telegram, remove the chat setting or token
    file and restart the server. To pair a replacement chat, remove the chat
    setting first and repeat setup.
 
-Only the server and the Mac's watcher hold the token. Question text and operator
-messages go to Telegram, so choose a bot and private chat you control.
+Only the server and the Mac's watcher hold the token. Question text and why an
+item is stuck go to Telegram, so choose a bot and private chat you control.
 
 ## Alerts and answers
 
-Messages are HTML, one template per notice kind, each opening with a one-line
+Telegram sends open questions, stuck work and plans that complete. Notices,
+agents' messages to the operator and a host's log never go there
+(`operator-inbox.md`). Messages are HTML, each opening with a one-line
 header: icon, kind, item or host, title. When changing what a message shows,
 folds or cuts, load `operator-messages.md`. Every value is escaped; when
 Telegram refuses a message's HTML, the same message is sent again as plain
 text. Every send and edit turns link previews off.
-Each open question gets its own audible message, and an agent's message to
-the operator its own silent one, both with the configured dashboard link when
-present. Each choice gets a button with the choice's text: the recommendation
+Each open question gets its own audible message, with the configured dashboard
+link when present. Each choice gets a button with the choice's text: the recommendation
 is styled `success`, and a coordinator choice that stops or moves work
 `danger`. An unreachable host's question has three: wait (recommended), move
 its tasks, stop them. A usage limit's has two: wait for the reset, and the
@@ -58,8 +59,15 @@ message. It resolves with the choice's exact text. A callback's request key is
 stable, so redelivery records the answer once. The message loses its buttons and
 shows the answer; a question settled elsewhere shows “Already answered” when
 tapped, or “Withdrawn” and why if its task was stopped. A question answered through another surface is also edited to show its
-answer. The coordinator's notices are batched into one silent digest at most
-once per minute. An acknowledged entry, or agent message, gains a leading ✓.
+answer. Plans that complete share one silent digest at most once per minute.
+
+**Stuck work.** One audible message goes out when an item becomes stuck
+(`reports.md`), naming why and the command to run. The message is edited,
+silently, when why changes and when it clears. An item that is stuck again for
+the same reason within 30 minutes of clearing sends nothing until then. An
+entry that a question covers sends nothing either: the question's message
+tells it, silently if the item's alert has rung. An alert after you chose to
+wait is silent too.
 
 **Decisions taken for you.** Once a day, at 09:00 in the server host's time
 zone or the first scan after it, one silent message lists the decisions
@@ -80,11 +88,13 @@ coordinator pass or an API write across a network request.
 The server database migrates on open to include a delivery table and polling
 state. Pending entries are recorded before sending; successful sends record the
 bot's message ID. The highest recorded update is the delivery cursor. With no deliveries recorded,
-the first scan starts from pairing: it records every informational entry then in
-the inbox as settled and unsent, stages open questions, and records a settled
+the first scan starts from pairing: it records every plan completion then
+stored as settled and unsent, stages open questions, and records a settled
 row for update 0 so a later scan of an empty table still has a cursor. Pending
 entries remain eligible regardless of that cursor; an entry settled before its
-send succeeds is retired. Poll offsets and the digest time persist too. Backups
+send succeeds is retired, as is, with no edit, any entry that is neither a
+question nor a plan completion. Stuck alerts have a table of their own, by item
+and reason, holding the message, its text and when the item cleared. Poll offsets and the digest time persist too. Backups
 include these tables; when changing storage or backups, load `control-server.md`.
 
 The daily digest is sent at most once: its day and cursor (`marks`) are saved

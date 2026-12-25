@@ -37,6 +37,6 @@ func (c *Coordinator) unchecked(a reconcile.Action) (bool, error) {
 	}
 	why := "its plan's gate contract names no PR check, and a plan's final merge requires at least one green"
 	fix := "The operator is told; wait for their decision."
-	return true, c.Service.RecordFinalRefused(a.Item, a.Entry.Request, why, fix, control.NoticeOf(control.NoticeGeneric,
+	return true, c.Service.RecordFinalRefused(a.Item, a.Entry.Request, why, fix, control.NoticeOf(control.NoticeStuck,
 		a.Entry.PR+" cannot deliver its plan.", why+".", "Decide how the plan is delivered: a gate contract's checks are set with engine repo gates, which a new plan snapshots."))
 }

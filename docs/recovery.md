@@ -4,7 +4,7 @@
 
 Engine has three layers. The server (`engine serve`) runs the coordinator. Each host runs one tmux server with one session, `engine`. Each task gets one window in it, running its agent session. A lost window and a lost session look the same to engine; only what killed it differs. A failure ends the work of the layer it hits: one window ends one task, a host's tmux server or reboot ends every task on that host, and a server failure ends nothing but cuts sessions off from their records.
 
-Engine never asks before it resumes a dead task. First, recovery diagnoses: a short-lived agent weighs the evidence, and engine takes the permitted action it picks (`recovery-policy.md`). It asks only when recovery escalates and a choice belongs to you: a host unreachable for long, a session at its usage limit in modes that offer a choice, or a launch a host keeps refusing (`coordinator.md`, "A refused launch is asked about"). A server down is reported by message, and a hung session by a notice; neither is a question. Several recovery commands are operator-only (`control-server.md`), so an agent session that runs them is refused.
+Engine never asks before it resumes a dead task. First, recovery diagnoses: a short-lived agent weighs the evidence, and engine takes the permitted action it picks (`recovery-policy.md`). It asks only when recovery escalates and a choice belongs to you: a host unreachable for long, a session at its usage limit in modes that offer a choice, or a launch a host keeps refusing (`coordinator.md`, "A refused launch is asked about"). A server down is reported by message, a hung session as stuck work (`reports.md`); neither is a question. Several recovery commands are operator-only (`control-server.md`), so an agent session that runs them is refused.
 
 ## The failures
 
@@ -37,7 +37,7 @@ Engine never asks before it resumes a dead task. First, recovery diagnoses: a sh
 ### 4. The tmux server dies, or the host reboots
 
 - **Detected:** the first successful read after the host is back. Its tmux start time differs from the one saved, and every window last seen live is gone; or no tmux server runs at all (`session-signals.md`, "Host-wide loss"). Until then, the host is unreachable (7).
-- **Engine does:** it reads this as one host-wide loss, not one death per task, and sends one notice for the host. The attempts it ends resume or return to `todo` without counting toward a cap or strike. Outside legacy, recovery may pause the host, or choose for it as one (`recovery-classes.md`, "Host"; `recovery-deaths.md`). A stale `.git/index.lock` in a kept worktree is removed before the resume (`session-start.md`). A `tmux kill-session -t engine` that leaves the server running counts each task's death instead.
+- **Engine does:** it reads this as one host-wide loss, not one death per task, and adds one line to `engine host log <host>`. The attempts it ends resume or return to `todo` without counting toward a cap or strike. Outside legacy, recovery may pause the host, or choose for it as one (`recovery-classes.md`, "Host"; `recovery-deaths.md`). A stale `.git/index.lock` in a kept worktree is removed before the resume (`session-start.md`). A `tmux kill-session -t engine` that leaves the server running counts each task's death instead.
 - **Run:** nothing, if the host comes back. For a planned reboot, see "Planned reboot" below.
 
 ### 5. A session reaches its usage limit
@@ -53,7 +53,7 @@ Engine never asks before it resumes a dead task. First, recovery diagnoses: a sh
 ### 6. A session hangs while "working"
 
 - **Detected:** a `working` session goes quiet for the hung-session threshold (`session-signals.md`, "Hung session").
-- **Engine does:** in `legacy`, one notice per quiet stretch, naming the task, host and screen. Otherwise recovery waits, restarts or moves it, or hands it back (`recovery-classes.md`, "Session").
+- **Engine does:** in `legacy`, the task is stuck, with its screen in a notice. Otherwise recovery waits, restarts or moves it, or hands it back (`recovery-classes.md`, "Session").
 - **Run:** `engine attach <task>` to look; `engine tell <task> <text>` to nudge it; `engine task stop <task>` to push its branch and hold it in `todo`, keeping its worktree, then `engine task resume <task>`, and `engine task move <task>` to send it elsewhere.
 
 ### 7. A host is unreachable for long
@@ -80,7 +80,7 @@ Engine never asks before it resumes a dead task. First, recovery diagnoses: a sh
 ### 9. A host refuses to launch a task
 
 - **Detected:** the host's reply to the launch refuses it, saying why. `engine ps` and the dashboard show the task as `dispatching (refused N times since <time>: <reason>)`.
-- **Engine does:** a refusal of the host's own setup (`config`: it does not run the harness, or the harness's binary is missing) ends the dispatch and places the task on another host or harness on the next pass, telling you once; the refused pair is avoided for a while (`hosts-and-sessions.md`, "Placement"). For retries and notices on a `transient` refusal (an existing window or an unusable recorded branch), load `coordinator.md` ("Dispatch and recovery"). A harness whose binary a host's `status` finds missing takes no task there, and you get one note. Outside legacy, recovery first handles a dispatch refused, reserved or of unknown outcome for 10 minutes, and a task nowhere can start: it may reassign it, or end one its host shows nothing of (`recovery-classes.md`, "Dispatch").
+- **Engine does:** a refusal of the host's own setup (`config`: it does not run the harness, or the harness's binary is missing) ends the dispatch and places the task on another host or harness on the next pass, telling you once; the refused pair is avoided for a while (`hosts-and-sessions.md`, "Placement"). For retries and notices on a `transient` refusal (an existing window or an unusable recorded branch), load `coordinator.md` ("Dispatch and recovery"). A harness whose binary a host's `status` finds missing takes no task there, and the host's log says so. Outside legacy, recovery first handles a dispatch refused, reserved or of unknown outcome for 10 minutes, and a task nowhere can start: it may reassign it, or end one its host shows nothing of (`recovery-classes.md`, "Dispatch").
 - **Run:**
   - `engine setup --host <h>`, to fix the host: the next pass launches the task, or places it there again.
   - `engine task stop <task>`, or `engine task move <task> [--host <h>] [--harness <h>]`, or the dashboard's Stop and Move. On a refused dispatch they succeed at once: the stop holds the task, the move records where it goes, and the coordinator's next pass ends the dispatch without launching it again (`control-server.md`, "Stopping or moving a refused dispatch").
@@ -88,7 +88,7 @@ Engine never asks before it resumes a dead task. First, recovery diagnoses: a sh
 
 ### 10. A finalisation turn is stuck, or a delivery fails
 
-- **Detected:** `engine merge-queue <repo>` shows turns in `final`. Only other merges on the same host wait, unless recovery keeps an overdue turn. The acceptance task's `final-turn`, `final-released` and `merge-refused` updates, and your notices, say why.
+- **Detected:** `engine merge-queue <repo>` shows turns in `final`. Only other merges on the same host wait, unless recovery keeps an overdue turn. The acceptance task's `final-turn`, `final-released` and `merge-refused` updates, and its notices, say why.
 - **Engine does:** it releases a turn whose execution ended, whose plan stopped or whose deadline passed (outside legacy, after merge recovery), and one whose final merge was refused; a refusal returns the task to running, to repair and gate fully again. A merge it cannot verify on the default branch is read back, never made twice. A PR merged at another head is never delivered. Cleanup waits for a verified delivery (`plan-finalisation.md`).
 - **Run:**
   - `engine task stop <task>`, to release a stuck turn now; `engine task resume <task>` lets it ask again.

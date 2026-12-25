@@ -9,16 +9,21 @@ const { boot, Event, withOverview } = require("./dom_shim.js");
 const STATIC = path.join(__dirname, "..", "static");
 const AT = "2026-11-07T09:00:00Z";
 const card = (update, kind, extra = {}) => Object.assign({
-  update, kind, item: "t8", title: "API", repo: "r1", repo_slug: "dinoderek/engine", state: "in-review", author: "t8", at: AT,
-  body: kind === "question" ? "Merge it?" : "Build is green",
+  id: String(update), update, kind, item: "t8", title: "API", repo: "r1", repo_slug: "dinoderek/engine", state: "in-review", author: "t8", at: AT,
+  body: "Merge it?",
 }, extra);
 const QUESTION = card(5, "question", {
   class: "review", choices: ["Hold", "Merge", "Close"], recommended: 1, pr: "https://example.test/o/r/change/8",
   latest: { item: "t8", update: 9, author: "t8", kind: "say", at: AT, summary: "Pushing the fix" },
 });
 const PLAIN = card(7, "question", { item: "p3", title: "Rollout", task: "t8", body: "<b>Open?</b>", class: "product" });
-const MESSAGE = card(3, "message", { item: "t9", title: "Docs" });
-const inboxOf = (cards) => ({ data: { cards, questions: cards.filter((c) => c.kind === "question").length, messages: cards.filter((c) => c.kind === "message").length }, fetched: AT });
+// OTHER is a question of another task; STUCK a task that waits for input.
+const OTHER = card(3, "question", { item: "t9", title: "Docs", body: "Which flag?" });
+const STUCK = {
+  id: "t9/waiting", kind: "stuck", reason: "waiting", item: "t9", title: "Docs", repo: "r1", repo_slug: "dinoderek/engine", state: "running", at: AT,
+  body: "Its session waits for input.", lead: "Its session waits for input.", next: "engine attach t9",
+};
+const inboxOf = (cards) => ({ data: { cards, questions: cards.filter((c) => c.kind === "question").length, stuck: cards.filter((c) => c.kind === "stuck").length }, fetched: AT });
 
 // memory is a localStorage; reloading a page hands it the same one.
 function memory() {
@@ -52,14 +57,14 @@ async function page(hash, fx, body) {
     if (u.pathname === "/api/plans") return reply(200, { data: { repos: [], states: [], total: 0, plans: [] }, fetched: AT });
     return reply(404, { error: "not found" });
   };
-  const navigator = { setAppBadge: async (n) => { fx.badge.push(n); }, clearAppBadge: async () => { fx.badge.push(0); } };
+  const navigator = { setAppBadge: async (n) => { fx.badge.push(n); }, clearAppBadge: async () => { fx.badge.push(0); }, clipboard: fx.clipboard };
   const p = boot(STATIC, hash, withOverview(fetchImpl), { localStorage: fx.storage, navigator });
   const $ = (id) => p.doc.getElementById(id);
   const t = {
     p, $, fx,
     flush: async () => { for (let i = 0; i < 8; i++) await new Promise((r) => setImmediate(r)); },
     cards: () => $("cards").querySelectorAll("li"),
-    card: (update) => $("card-" + update),
+    card: (id) => $("card-" + String(id).replace("/", "-")),
     button: (update, text) => t.card(update).querySelectorAll("button").find((b) => b.textContent.startsWith(text)),
     note: (update) => t.card(update).querySelector("textarea"),
     type: (update, text) => { const n = t.note(update); n.value = text; n.dispatchEvent(new Event("input", { bubbles: true })); },
@@ -73,14 +78,14 @@ async function page(hash, fx, body) {
 const ok = () => ({ status: 200, body: { data: { update: 20 } } });
 
 const scenarios = {
-  async "the first tab lists questions then messages, each with what the phone needs"() {
-    await page("", { inbox: inboxOf([QUESTION, PLAIN, MESSAGE]), answer: ok }, async (t) => {
+  async "the first tab lists questions then stuck work, each with what the phone needs"() {
+    await page("", { inbox: inboxOf([QUESTION, PLAIN, STUCK]), answer: ok }, async (t) => {
       assert.equal(t.$("inbox").hidden, false);
       assert.equal(t.$("list").hidden, true);
       assert.equal(t.$("tab-inbox").getAttribute("aria-current"), "page");
-      assert.deepEqual(t.cards().map((c) => c.id), ["card-5", "card-7", "card-3"]);
+      assert.deepEqual(t.cards().map((c) => c.id), ["card-5", "card-7", "card-t9-waiting"]);
       assert.equal(t.$("tab-inbox").textContent, "Inbox · 3");
-      assert.equal(t.$("inbox-head").textContent, "Inbox · 2 questions · 1 message");
+      assert.equal(t.$("inbox-head").textContent, "Inbox · 2 questions · 1 stuck");
       const q = t.card(5);
       assert.ok(q.textContent.includes("API") && q.textContent.includes("t8 · dinoderek/engine") && q.textContent.includes("review") && q.textContent.includes("Merge it?"));
       assert.equal(q.querySelector(".card-title").getAttribute("href"), "#/inbox?panel=t8&tab=communications&update=5");
@@ -90,9 +95,7 @@ const scenarios = {
         "a question's choices are one list of rows, above the note and the buttons");
       assert.equal(q.querySelector(".card-buttons").querySelectorAll(".choice").length, 0);
       assert.equal(t.button(5, "Answer").className, "act primary", "answering is the card's primary action");
-      assert.equal(t.button(3, "Acknowledge").className, "act primary", "acknowledging is a message's primary action");
       assert.equal(t.button(5, "Reply").className, "act");
-      assert.equal(t.card(3).querySelector(".choices"), null, "a message has no choices list");
       assert.equal(q.querySelector(".card-pr").getAttribute("href"), "https://example.test/o/r/change/8");
       assert.ok(q.querySelector(".card-latest").textContent.includes("Pushing the fix"));
       assert.ok(q.querySelector("textarea"), "a note box");
@@ -106,9 +109,58 @@ const scenarios = {
       assert.equal(body.children.length, 0);
       assert.equal(t.card(7).querySelectorAll("b").length, 0);
       assert.equal(t.card(7).querySelector(".card-pr"), null);
-      assert.equal(t.button(3, "Acknowledge") !== undefined, true);
-      assert.equal(t.button(5, "Acknowledge"), undefined, "a question is answered, not acknowledged");
-      assert.deepEqual(t.fx.badge.slice(-1), [2], "the badge counts questions only");
+      assert.deepEqual(t.fx.badge.slice(-1), [3], "the badge counts every card");
+    });
+  },
+
+  async "a stuck card says why and since when, and offers its item, its command and Say"() {
+    const copied = [];
+    const fx = { inbox: inboxOf([STUCK]), answer: ok, clipboard: { writeText: async (text) => { copied.push(text); } } };
+    await page("#/inbox", fx, async (t) => {
+      const c = t.card("t9/waiting");
+      assert.deepEqual(c.querySelectorAll(".badge").map((b) => b.className + " " + b.textContent), ["badge stuck Stuck", "badge class waiting"]);
+      assert.match(c.querySelector(".muted").textContent, /^t9 · dinoderek\/engine · since /);
+      assert.deepEqual(c.querySelector(".card-body").children.map((n) => n.textContent), ["Its session waits for input.", "engine attach t9"]);
+      assert.equal(c.querySelector(".choices"), null);
+      assert.deepEqual(c.querySelector(".card-buttons").children.filter((b) => !b.hidden).map((b) => b.textContent), ["Copy command", "Say"]);
+      assert.equal(c.querySelector(".card-title").getAttribute("href"), "#/inbox?panel=t9&tab=communications");
+      await t.tap("t9/waiting", "Copy");
+      assert.deepEqual([copied, c.querySelector(".card-result").textContent], [["engine attach t9"], "Copied."]);
+      t.type("t9/waiting", "Use the new flag");
+      await t.tap("t9/waiting", "Say");
+      assert.deepEqual([fx.posts[0].path, fx.posts[0].body.body], ["/api/items/t9/say", "Use the new flag"]);
+      assert.equal(t.note("t9/waiting").value, "", "a sent note is cleared");
+    });
+  },
+
+  async "a browser that blocks copying says so, and a card with no command offers no copy"() {
+    const bare = Object.assign({}, STUCK, { id: "t9/failed", reason: "failed", next: undefined });
+    await page("#/inbox", { inbox: inboxOf([STUCK, bare]), answer: ok }, async (t) => {
+      await t.tap("t9/waiting", "Copy");
+      assert.match(t.card("t9/waiting").querySelector(".card-result").textContent, /blocks copying/);
+      assert.equal(t.button("t9/failed", "Copy").hidden, true);
+    });
+  },
+
+  async "a stuck card keeps its note through a refresh and goes once it is not stuck"() {
+    const fx = { inbox: inboxOf([QUESTION, STUCK]), answer: ok };
+    await page("#/inbox", fx, async (t) => {
+      t.type("t9/waiting", "typing");
+      const area = t.note("t9/waiting");
+      area.focus();
+      fx.inbox = inboxOf([Object.assign({}, STUCK, { lead: "It still waits." })]);
+      await t.refresh();
+      assert.equal(t.note("t9/waiting"), area);
+      assert.equal(t.p.doc.activeElement, area);
+      assert.equal(area.value, "typing");
+      assert.equal(fx.storage.getItem("engine.draft.t9/waiting"), "typing");
+      assert.ok(t.card("t9/waiting").textContent.includes("It still waits."));
+      fx.inbox = inboxOf([]);
+      await t.refresh();
+      assert.equal(t.cards().length, 0);
+      assert.equal(fx.storage.getItem("engine.draft.t9/waiting"), null);
+      assert.equal(t.$("tab-inbox").textContent, "Inbox");
+      assert.deepEqual(fx.badge.slice(-1), [0]);
     });
   },
 
@@ -117,7 +169,7 @@ const scenarios = {
     const recommend = "<img src=x onerror=alert(1)>";
     const detail = "</details><script>alert(1)</script>\nMore";
     const next = "<code>./dev test</code>";
-    const structured = card(3, "message", { lead, recommend, detail, next, body: "Joined fallback body" });
+    const structured = card(3, "question", { lead, recommend, detail, next, body: "Joined fallback body" });
     await page("#/inbox", { inbox: inboxOf([structured]), answer: ok }, async (t) => {
       const body = t.card(3).querySelector(".card-body");
       assert.deepEqual(body.children.map((n) => n.localName), ["div", "div", "details", "div"]);
@@ -137,13 +189,13 @@ const scenarios = {
 
   async "a refresh keeps an opened disclosure and its focus"() {
     const parts = { lead: "Lead", detail: "More", next: "./dev test" };
-    const fx = { inbox: inboxOf([card(3, "message", parts)]), answer: ok };
+    const fx = { inbox: inboxOf([card(3, "question", parts)]), answer: ok };
     await page("#/inbox", fx, async (t) => {
       const summary = t.card(3).querySelector("summary");
       t.card(3).querySelector("details").setAttribute("open", "");
       summary.focus();
       assert.equal(t.p.doc.activeElement, summary);
-      fx.inbox = inboxOf([card(3, "message", Object.assign({ latest: { item: "t8", update: 11, author: "t8", summary: "Newer line", at: AT } }, parts))]);
+      fx.inbox = inboxOf([card(3, "question", Object.assign({ latest: { item: "t8", update: 11, author: "t8", summary: "Newer line", at: AT } }, parts))]);
       await t.refresh();
       assert.ok(t.card(3).querySelector(".card-latest"), "the card is brought up to date");
       assert.notEqual(t.card(3).querySelector("details").getAttribute("open"), null, "still open");
@@ -153,9 +205,9 @@ const scenarios = {
 
   async "a refresh leaves a closed disclosure closed"() {
     const parts = { lead: "Lead", detail: "More" };
-    const fx = { inbox: inboxOf([card(3, "message", parts)]), answer: ok };
+    const fx = { inbox: inboxOf([card(3, "question", parts)]), answer: ok };
     await page("#/inbox", fx, async (t) => {
-      fx.inbox = inboxOf([card(3, "message", Object.assign({ author: "t9" }, parts))]);
+      fx.inbox = inboxOf([card(3, "question", Object.assign({ author: "t9" }, parts))]);
       await t.refresh();
       assert.equal(t.card(3).querySelector("details").getAttribute("open"), null);
     });
@@ -171,10 +223,10 @@ const scenarios = {
   },
 
   async "a tap on a choice resolves with its index, the key and the note, and the card goes"() {
-    const fx = { inbox: inboxOf([QUESTION, MESSAGE]), answer: ok };
+    const fx = { inbox: inboxOf([QUESTION, OTHER]), answer: ok };
     await page("#/inbox", fx, async (t) => {
       t.type(5, "  ship it  ");
-      fx.inbox = inboxOf([MESSAGE]);
+      fx.inbox = inboxOf([OTHER]);
       await t.tap(5, "Merge");
       assert.equal(fx.posts.length, 1);
       assert.equal(fx.posts[0].path, "/api/updates/5/resolve");
@@ -184,7 +236,7 @@ const scenarios = {
       assert.equal(t.card(5), null);
       assert.deepEqual(t.cards().map((c) => c.id), ["card-3"]);
       assert.equal(fx.storage.getItem("engine.draft.5"), null);
-      assert.deepEqual(fx.badge.slice(-1), [0]);
+      assert.deepEqual(fx.badge.slice(-1), [1]);
     });
   },
 
@@ -218,8 +270,8 @@ const scenarios = {
     });
   },
 
-  async "reply, say and acknowledge use their routes"() {
-    const fx = { inbox: inboxOf([QUESTION, MESSAGE]), answer: ok };
+  async "reply and say use their routes"() {
+    const fx = { inbox: inboxOf([QUESTION, OTHER]), answer: ok };
     await page("#/inbox", fx, async (t) => {
       t.type(3, "Thanks");
       await t.tap(3, "Reply");
@@ -229,59 +281,12 @@ const scenarios = {
       t.type(3, "Use the new flag");
       await t.tap(3, "Say");
       assert.deepEqual([fx.posts[1].path, fx.posts[1].body.body], ["/api/items/t9/say", "Use the new flag"]);
-      await t.tap(3, "Acknowledge");
-      assert.deepEqual([fx.posts[2].path, Object.keys(fx.posts[2].body)], ["/api/updates/3/ack", ["key"]]);
       assert.notEqual(fx.posts[0].body.key, fx.posts[1].body.key);
     });
   },
 
-  async "acknowledge all acknowledges up to the newest message shown, then refreshes"() {
-    const LATER = card(9, "message", { item: "t9", title: "Docs", body: "Second notice" });
-    const fx = { inbox: inboxOf([QUESTION, MESSAGE, LATER]), answer: ok };
-    await page("#/inbox", fx, async (t) => {
-      const b = t.$("inbox-ack-all");
-      assert.equal(b.hidden, false);
-      fx.inbox = inboxOf([QUESTION]);
-      const loads = fx.loads;
-      b.click();
-      await t.flush();
-      assert.equal(fx.posts.length, 1);
-      assert.deepEqual([fx.posts[0].path, Object.keys(fx.posts[0].body)], ["/api/updates/9/ack-all", ["key"]]);
-      assert.equal(t.$("inbox-ack-result").textContent, "Acknowledged every message.");
-      assert.ok(fx.loads > loads, "the inbox reloads");
-      assert.equal(b.hidden, true, "no messages left to acknowledge");
-      assert.deepEqual(t.cards().map((c) => c.id), ["card-5"], "the question stays");
-      fx.inbox = inboxOf([QUESTION, card(11, "message")]);
-      await t.refresh();
-      assert.equal(b.hidden, false);
-      assert.equal(t.$("inbox-ack-result").textContent, "", "a new message clears the result");
-    });
-  },
-
-  async "acknowledge all is hidden without messages, and a resend after no answer reuses its key"() {
-    await page("#/inbox", { inbox: inboxOf([QUESTION]), answer: ok }, async (t) => {
-      assert.equal(t.$("inbox-ack-all").hidden, true);
-    });
-    let calls = 0;
-    const fx = { inbox: inboxOf([MESSAGE]), answer: () => (++calls === 1 ? new Error("offline") : calls === 2 ? { status: 502, body: { error: "control server unreachable" } } : { status: 409, body: { error: "request key was already used" } }) };
-    await page("#/inbox", fx, async (t) => {
-      const b = t.$("inbox-ack-all");
-      b.click();
-      await t.flush();
-      assert.ok(t.$("inbox-ack-result").textContent.includes("Tap again to retry."));
-      b.click();
-      await t.flush();
-      assert.equal(fx.posts[0].body.key, fx.posts[1].body.key, "a resend reuses the key");
-      b.click();
-      await t.flush();
-      assert.equal(fx.posts[1].body.key, fx.posts[2].body.key);
-      assert.equal(t.$("inbox-ack-result").textContent, "request key was already used");
-      assert.equal(t.$("inbox-ack-result").className, "bulk-result bad");
-    });
-  },
-
   async "a draft survives a reload and goes once it is sent"() {
-    const fx = { inbox: inboxOf([QUESTION, MESSAGE]), answer: ok };
+    const fx = { inbox: inboxOf([QUESTION, OTHER]), answer: ok };
     await page("#/inbox", fx, async (t) => {
       t.type(5, "half a thought");
       t.type(3, "another");
@@ -304,10 +309,10 @@ const scenarios = {
   },
 
   async "a 409 keeps the typed text, shows the server's message and refreshes the card"() {
-    const fx = { inbox: inboxOf([QUESTION, MESSAGE]), answer: () => ({ status: 409, body: { error: "question already resolved by update 12", reason: "already-resolved" } }) };
+    const fx = { inbox: inboxOf([QUESTION, OTHER]), answer: () => ({ status: 409, body: { error: "question already resolved by update 12", reason: "already-resolved" } }) };
     await page("#/inbox", fx, async (t) => {
       t.type(5, "my careful reasoning");
-      fx.inbox = inboxOf([MESSAGE]); // it was settled elsewhere
+      fx.inbox = inboxOf([OTHER]); // it was settled elsewhere
       const loads = fx.loads;
       await t.tap(5, "Close");
       assert.ok(fx.loads > loads, "the card is refreshed");
@@ -359,7 +364,7 @@ const scenarios = {
       t.type(5, "typing");
       const area = t.note(5);
       area.focus();
-      fx.inbox = inboxOf([Object.assign({}, QUESTION, { latest: { item: "t8", update: 11, author: "t8", summary: "Newer line", at: AT } }), MESSAGE]);
+      fx.inbox = inboxOf([Object.assign({}, QUESTION, { latest: { item: "t8", update: 11, author: "t8", summary: "Newer line", at: AT } }), OTHER]);
       await t.refresh();
       assert.equal(t.note(5), area, "the same node");
       assert.equal(t.p.doc.activeElement, area);
@@ -370,29 +375,29 @@ const scenarios = {
   },
 
   async "a new card ahead of the one being typed in leaves the focus alone"() {
-    const fx = { inbox: inboxOf([MESSAGE]), answer: ok };
+    const fx = { inbox: inboxOf([OTHER]), answer: ok };
     await page("#/inbox", fx, async (t) => {
-      t.type(3, "typing in the message");
+      t.type(3, "typing in the note");
       const area = t.note(3);
       area.focus();
-      fx.inbox = inboxOf([QUESTION, PLAIN, MESSAGE]); // questions lead, so both arrive ahead of it
+      fx.inbox = inboxOf([QUESTION, PLAIN, OTHER]); // questions lead, so both arrive ahead of it
       await t.refresh();
       assert.deepEqual(t.cards().map((c) => c.id), ["card-5", "card-7", "card-3"]);
       assert.equal(t.note(3), area);
       assert.equal(t.p.doc.activeElement, area, "focus stays");
-      assert.equal(area.value, "typing in the message");
+      assert.equal(area.value, "typing in the note");
     });
   },
 
   async "a refused card that moves to the end keeps the focus in its note"() {
-    const fx = { inbox: inboxOf([QUESTION, MESSAGE]), answer: () => ({ status: 409, body: { error: "already resolved" } }) };
+    const fx = { inbox: inboxOf([QUESTION, OTHER]), answer: () => ({ status: 409, body: { error: "already resolved" } }) };
     await page("#/inbox", fx, async (t) => {
       t.type(5, "my answer");
-      fx.inbox = inboxOf([MESSAGE]);
+      fx.inbox = inboxOf([OTHER]);
       await t.tap(5, "Hold");
       assert.deepEqual(t.cards().map((c) => c.id), ["card-3", "card-5"], "the card moved behind the live ones");
       t.note(5).focus();
-      fx.inbox = inboxOf([card(8, "message", { item: "t9" }), MESSAGE]);
+      fx.inbox = inboxOf([card(8, "question", { item: "t9" }), OTHER]);
       await t.refresh();
       assert.equal(t.p.doc.activeElement, t.note(5));
       assert.equal(t.note(5).value, "my answer");

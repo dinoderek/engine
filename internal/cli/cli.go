@@ -30,9 +30,9 @@ const usage = `usage: engine <command>
 commands:
   serve                     run the private control server (engine serve --help)
   do, repo, plan, task      manage server repositories, plans and tasks
-  summary [--json]          open questions, running tasks and pending plans
-  updates, inbox            read durable task updates or operator messages
-  ask, reply, ack, resolve  exchange and resolve operator questions
+  summary [--json]          open questions, stuck work, running tasks and pending plans
+  updates, inbox            read durable task updates or open questions
+  ask, reply, resolve       exchange and resolve operator questions
   answered <question> <decision> --quote <words>
                             record the answer the operator typed in this
                             session's pane in their own words
@@ -103,6 +103,7 @@ commands:
   host status --all [--json]
                             every host's reachability, windows, quota and
                             readiness, from the coordinator's latest pass
+  host log <host>           what the coordinator noted about a host
   key provision|status|smoke
                             enroll or rotate a named API key on this host from
                             stdin, check each declared key's readiness, or try

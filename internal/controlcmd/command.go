@@ -74,7 +74,7 @@ func Main(args []string, e Env) int {
 	if args[0] == "export" {
 		return exportMain(args[1:], e)
 	}
-	if args[0] == "host" && (len(args) < 2 || !slices.Contains([]string{"pause", "resume", "move"}, args[1])) {
+	if args[0] == "host" && (len(args) < 2 || !slices.Contains([]string{"pause", "resume", "move", "log"}, args[1])) {
 		return hostMain(args[1:], e)
 	}
 	req, err := Parse(args, e)
@@ -196,6 +196,18 @@ func Parse(args []string, e Env) (control.Request, error) {
 	return parseCommand(args, e)
 }
 
+// beforeFlag reads --before, the entry host log reads back from; the result
+// checks it once the flags are parsed.
+func beforeFlag(fs *flag.FlagSet, r *control.Request) func() error {
+	fs.IntVar(&r.Before, "before", 0, "")
+	return func() error {
+		if r.Before != 0 && (r.Op != "host-log" || r.Before < 0) {
+			return fmt.Errorf("--before takes an entry's number, and only host log takes it")
+		}
+		return nil
+	}
+}
+
 func parseCommand(args []string, e Env) (control.Request, error) {
 	r, rest, err := operation(args)
 	if err != nil {
@@ -235,12 +247,10 @@ func parseCommand(args []string, e Env) (control.Request, error) {
 	fs.StringVar(&depends, "depends", "", "")
 	repoFlags(fs, &r, e.In)
 	questionFlags(fs, &r)
-	deliveryDone, integrateDone := deliveryFlags(fs, &r), integrateFlags(fs, &r, &merge)
+	deliveryDone, integrateDone, beforeDone := deliveryFlags(fs, &r), integrateFlags(fs, &r, &merge), beforeFlag(fs, &r)
 	var why whyFlags
 	fs.Func("why", "", why.text)
 	fs.Func("why-file", "", why.file)
-	all := fs.Bool("all", false, "")
-	fs.IntVar(&r.Before, "before", 0, "")
 	var move control.MoveRequest
 	fs.StringVar(&move.Host, "host", "", "")
 	fs.BoolVar(&move.Confirm, "yes", false, "")
@@ -255,10 +265,7 @@ func parseCommand(args []string, e Env) (control.Request, error) {
 	if (r.Op == "answered") != (r.Quote != "") {
 		return r, fmt.Errorf("answered needs --quote with the operator's words, and only it takes one")
 	}
-	if err = cmp.Or(deliveryDone(), integrateDone()); err != nil {
-		return r, err
-	}
-	if err = ackAll(&r, *all); err != nil {
+	if err = cmp.Or(deliveryDone(), integrateDone(), beforeDone()); err != nil {
 		return r, err
 	}
 	if *toOperator {
@@ -336,24 +343,6 @@ func questionFlags(fs *flag.FlagSet, r *control.Request) {
 	fs.StringVar(&r.Quote, "quote", "", "")
 }
 
-// ackAll turns ack --all into the bulk acknowledgement; only it takes
-// --before.
-func ackAll(r *control.Request, all bool) error {
-	if all {
-		if r.Op != "ack" {
-			return fmt.Errorf("--all is only for ack")
-		}
-		r.Op = "ack-all"
-	}
-	if r.Before != 0 && r.Op != "ack-all" {
-		return fmt.Errorf("--before is only for ack --all")
-	}
-	if r.Before < 0 {
-		return fmt.Errorf("--before takes an update sequence")
-	}
-	return nil
-}
-
 func splitFlags(args []string) ([]string, []string) {
 	var flags, pos []string
 	for i := 0; i < len(args); i++ {
@@ -367,7 +356,7 @@ func splitFlags(args []string) ([]string, []string) {
 			continue
 		}
 		flags = append(flags, a)
-		if strings.Contains(a, "=") || a == "--operator" || a == "--all" || a == "--json" || a == "--server" || a == "--yes" {
+		if strings.Contains(a, "=") || a == "--operator" || a == "--json" || a == "--server" || a == "--yes" {
 			continue
 		}
 		if i+1 < len(args) {
@@ -379,7 +368,7 @@ func splitFlags(args []string) ([]string, []string) {
 }
 
 func positionals(r *control.Request, pos []string) error {
-	if r.Op == "reply" || r.Op == "ack" || r.Op == "resolve" || r.Op == "answered" {
+	if r.Op == "reply" || r.Op == "resolve" || r.Op == "answered" {
 		if len(pos) < 1 {
 			return fmt.Errorf("update sequence is required")
 		}
@@ -389,7 +378,7 @@ func positionals(r *control.Request, pos []string) error {
 		}
 		r.ReplyTo = n
 		pos = pos[1:]
-	} else if r.Op != "do" && r.Op != "create" && r.Op != "inbox" && r.Op != "ack-all" {
+	} else if r.Op != "do" && r.Op != "create" && r.Op != "inbox" {
 		if len(pos) > 0 {
 			r.ID = pos[0]
 			pos = pos[1:]

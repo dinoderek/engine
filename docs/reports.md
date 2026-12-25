@@ -1,9 +1,50 @@
 # Reports
 
-> **Owns:** the records kept for progress reports: steps, results, upgrades, outages, slot use and waits; what each means and how long it is kept; the progress report: what it counts, lists and draws. **Not here:** a task's timeline (`task-timeline.md`), the dashboard's look (`dashboard-style.md`), how outages and upgrades are handled (`session-signals.md`), placement (`hosts-and-sessions.md`).
+> **Owns:** the stuck state: its reasons and limits; the records kept for progress reports: steps, results, upgrades, outages, slot use and waits; what each means and how long it is kept; the progress report: what it counts, lists and draws. **Not here:** a task's timeline (`task-timeline.md`), the dashboard's look (`dashboard-style.md`), how outages and upgrades are handled (`session-signals.md`), placement (`hosts-and-sessions.md`).
 
 Nothing waits on a report record, and none changes what a pass decides. The
 server returns them as data, never as formatted text.
+
+## Stuck
+
+A plan or task is stuck when it goes no further until the operator acts.
+`StuckItems` (`internal/control/stuck.go`) works it out on each read, so an
+entry ends with its cause and is never acknowledged. `engine summary`, the
+dashboard's inbox and Telegram all show its answer; add no second rule. An
+entry holds the reason, since when, why, and the command to run.
+
+| Reason | The item is stuck when |
+| --- | --- |
+| `question` | an open question holds it |
+| `waiting` | its session has waited 10 minutes for input without asking, or not claimed its task in 5 |
+| `quiet` | its session, in a turn, has shown no activity for 1 hour |
+| `recovery` | recovery gave up, or only recommends an action |
+| `blocked` | it waits on something that cannot finish without the operator, or for 30 minutes on a host that cannot be read |
+| `failed` | the task or the planner failed, or the plan fails its lint |
+| `refused` | hosts have refused to start it for 30 minutes |
+| `branch` | its integration branch is missing or was moved |
+
+Not stuck: a session at a usage limit that will reset, one whose merge is
+queued, work the operator stopped, a done task's worktree that recovery kept,
+and a cause recovery still handles. A wait or a quiet spell is left out while
+another reason explains it, and `recovery` takes in the block, refusal or
+failure it gave up on. Host trouble is never stuck: it is in the host's log
+and `engine host status`.
+
+**Where a cause comes from.** The read finds what the records show. The
+coordinator finds the rest, such as a waiting session, and each pass replaces
+the plan's causes (`Service.SawCauses`), so a pass that finds one no longer
+clears it. No answer from a host ends no cause: its sessions', an unpushed
+branch's, or an item's that no host could start. Each limit is one constant
+that decisions and causes share. A cause that mostly ends by itself, such as a
+failed push, counts once it has lasted its limit (`Cause.After`). One of the
+whole fleet, such as an unreadable `hosts.toml`, is told on each running plan.
+
+**Notices.** Every notice kind has a class (`NoticeClasses` in
+`internal/control/parts.go`): a question, commentary on its item's thread, a
+line in its host's log, or `stuck`, commentary on a condition the read shows.
+Nothing alerts on a notice. A new producer whose condition only the operator
+ends must use the `stuck` kind and add a cause, or ask a question.
 
 ## What is recorded
 

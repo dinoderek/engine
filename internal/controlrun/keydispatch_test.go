@@ -1,6 +1,7 @@
 package controlrun
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -190,6 +191,11 @@ func TestKeyedReplayReportsWhenItsReservedHostCannotBeChecked(t *testing.T) {
 	} {
 		step.setup()
 		pass(t, c)
+		if _, configured := c.Config.Hosts["devbox"]; configured {
+			wantStuck(t, c, "one failed read: "+step.want)
+		} else {
+			wantStuck(t, c, step.want, task.ID+"/blocked")
+		}
 		at := currentKeyedAttempt(t, c, task)
 		if at.ID != id || at.State != "dispatching" || !at.Launching || h.calls != 0 {
 			t.Fatalf("reservation changed: %+v, %d launch calls", at, h.calls)
@@ -206,6 +212,27 @@ func TestKeyedReplayReportsWhenItsReservedHostCannotBeChecked(t *testing.T) {
 	pass(t, c)
 	if at := currentKeyedAttempt(t, c, task); at.ID != id || at.State != "running" || at.ReplayWait != "" || h.calls != 1 {
 		t.Fatalf("restored host did not recover the attempt: %+v, %d launch calls", at, h.calls)
+	}
+}
+
+// A keyed dispatch its host was read to refuse stays stuck while that host
+// then goes unread.
+func TestAKeyedDispatchStaysStuckThroughAMissedRead(t *testing.T) {
+	t.Parallel()
+	c, h, task := keyedCoordinator(t)
+	pass(t, c)
+	out, err := c.Service.Dispatch(task, "devbox", "claude", control.RuleCard, "reserved-with-an-unready-key")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Service.CheckDispatch(task.ID, out.Attempt.ID); err != nil {
+		t.Fatal(err)
+	}
+	for _, outage := range []bool{false, true, true, false} {
+		h.outage = outage
+		pass(t, c)
+		wantStuck(t, c, fmt.Sprintf("host unread %v", outage), task.ID+"/blocked")
+		later(c, time.Minute)
 	}
 }
 

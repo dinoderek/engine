@@ -21,7 +21,11 @@ func finalRefusal(q QueueItem, r hostops.Merged) Action {
 	case hostops.CodeRed:
 		return finalRefused(q, r.Reason, control.Parts{})
 	}
-	return finalRefused(q, r.Reason, leftQueue(q, r.Reason))
+	a := finalRefused(q, r.Reason, leftQueue(q, r.Reason))
+	if r.Code == hostops.CodeBlocked {
+		a.Fix = "Ask the operator with engine ask, then request the finalisation turn and delivery again."
+	}
+	return a
 }
 
 // finalRefused ends q's final request with why, telling the operator p

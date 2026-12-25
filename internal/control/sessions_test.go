@@ -91,10 +91,9 @@ func TestSessionViewFeedbackAndLatestItemMessage(t *testing.T) {
 		t.Fatalf("latest message: %+v", l)
 	}
 	question := call(t, s, worker, Request{Op: "ask", ID: task.ID, Body: "Approve the API change?"}).Updates[0]
-	call(t, s, op, Request{Op: "ack", ReplyTo: question.ID})
 	row := sessionRows(t, s)[task.ID]
 	if row.Feedback == nil || row.Feedback.Update != question.ID || row.Feedback.Item != task.ID || row.Latest.Update != question.ID || row.State != "needs-human" {
-		t.Fatalf("acknowledgement closed or replaced the question: %+v", row)
+		t.Fatalf("the question is not the session's open one: %+v", row)
 	}
 	reply := call(t, s, op, Request{Op: "reply", ReplyTo: question.ID, Body: "Investigating"}).Updates[0]
 	row = sessionRows(t, s)[task.ID]

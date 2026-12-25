@@ -1,15 +1,15 @@
 "use strict";
 // Boots the dashboard's real scripts in the DOM shim against a running
 // `engine ui`, its every fetch reaching that server, and prints as JSON what
-// the Inbox card and the thread panel render of each update named.
+// the Inbox card and the thread panel render of each update named; the
+// updates with a card can be named apart.
 //
-//   node message_page.js <dashboard base URL> <item> <update>,<update>...
+//   node message_page.js <dashboard base URL> <item> <update>,... [<update>,...]
 const path = require("node:path");
 const ui = path.join(__dirname, "..", "..", "ui");
 const { boot } = require(path.join(ui, "testdata", "dom_shim.js"));
 
-const [base, item, list] = process.argv.slice(2);
-const updates = list.split(",");
+const [base, item, list, carded = list] = process.argv.slice(2);
 const fetchImpl = (url, init) => fetch(new URL(url, base), init);
 const storage = () => {
   const m = new Map();
@@ -41,7 +41,7 @@ async function until(what, cond) {
 
 // rendered boots the page at hash and returns each update's node, found by
 // id prefix + update, once all of them are there.
-async function rendered(hash, prefix, selector) {
+async function rendered(hash, updates, prefix, selector) {
   const p = boot(path.join(ui, "static"), hash, fetchImpl, { localStorage: storage(), navigator });
   const find = (u) => p.doc.getElementById(prefix + u);
   await until(hash, () => updates.every(find));
@@ -49,8 +49,8 @@ async function rendered(hash, prefix, selector) {
 }
 
 (async () => {
-  const cards = await rendered("#/inbox", "card-", ".card-body");
-  const thread = await rendered("#/inbox?panel=" + item + "&tab=communications", "update-", ".message-body");
+  const cards = await rendered("#/inbox", carded.split(","), "card-", ".card-body");
+  const thread = await rendered("#/inbox?panel=" + item + "&tab=communications", list.split(","), "update-", ".message-body");
   process.stdout.write(JSON.stringify({ cards, thread }));
 })().catch((err) => {
   process.stderr.write(String(err && err.stack || err) + "\n");

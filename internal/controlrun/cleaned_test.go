@@ -4,10 +4,12 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/dinoderek/engine/internal/control"
 	"github.com/dinoderek/engine/internal/hostops"
 	"github.com/dinoderek/engine/internal/reconcile"
+	"github.com/dinoderek/engine/internal/session"
 )
 
 // merged is a task whose PR the coordinator has just merged, its session
@@ -133,4 +135,31 @@ func TestABusySessionIsNoticedAtTheCapThenReleasedWhenIdle(t *testing.T) {
 	if got := releaseTexts(t, c, task.ID); len(got) != 2 || !strings.Contains(got[1], "was released without confirming cleanup") || !slices.Equal(m.released, []string{"demo-3"}) {
 		t.Fatalf("notices %q, released %v", got, m.released)
 	}
+}
+
+// A merged task's session that nothing will release is stuck until it moves:
+// one hung in its cleanup turn, and one still at its limit after a continue.
+func TestAMergedTasksSessionThatNeverEndsIsStuck(t *testing.T) {
+	t.Parallel()
+	c, m, task, _ := merged(t)
+	c.Resume = func(reconcile.Session, func(string) error) error { return nil }
+	w := &m.status.Windows[0]
+	w.State, w.LastActivity = session.StateWorking, c.now().Unix()
+	later(c, reconcile.QuietWait-time.Minute)
+	pass(t, c)
+	wantStuck(t, c, "busy past the cap")
+	later(c, time.Minute)
+	pass(t, c)
+	wantStuck(t, c, "hung", task.ID+"/quiet")
+
+	w.State, w.ResetsAt = session.StateLimited, c.now().Add(-time.Hour).Unix()
+	pass(t, c)
+	wantStuck(t, c, "limited, and told to continue")
+	later(c, 10*time.Minute)
+	pass(t, c)
+	wantStuck(t, c, "still limited after the continue", task.ID+"/blocked")
+
+	w.State, w.ResetsAt = "waiting", 0
+	pass(t, c)
+	wantStuck(t, c, "idle, so released")
 }

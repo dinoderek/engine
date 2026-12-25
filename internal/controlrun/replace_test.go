@@ -224,6 +224,7 @@ func TestRecoveryHoldsAMoveThatLeftWorkBehind(t *testing.T) {
 	if len(notes) != 1 || !strings.Contains(notes[0].Body, "does not resume elsewhere without that work") || !strings.Contains(notes[0].Body, "engine task move "+r.task.ID+" --host devbox") {
 		t.Fatalf("notices %+v", notes)
 	}
+	wantStuck(t, r.c, "while the work is left there", r.task.ID+"/blocked")
 	// The operator's move back onto devbox resumes it there, with that work.
 	execute(t, r.c.Service, control.Request{Op: "task-move", ID: r.task.ID, Move: &control.MoveRequest{Host: "devbox"}})
 	r.until(t, 3, "dispatched on devbox", func() bool { return r.current(t).Host == "devbox" && r.current(t).State == "running" })

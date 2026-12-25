@@ -13,9 +13,8 @@ const schemaVersion = 7
 
 // schema creates version 7's tables. Every row's data column is its whole
 // record as JSON, so a new field needs no schema change; the other columns
-// copy what a query filters, joins or orders by. Resolution, acknowledgement,
-// the inbox and a session's latest message are queries over updates, never
-// stored copies.
+// copy what a query filters, joins or orders by. Resolution, the inbox and a
+// session's latest message are queries over updates, never stored copies.
 const schema = `CREATE TABLE items (
  id TEXT PRIMARY KEY, kind TEXT NOT NULL, repo TEXT NOT NULL DEFAULT '', plan TEXT NOT NULL DEFAULT '',
  state TEXT NOT NULL DEFAULT '', coordinating INTEGER NOT NULL DEFAULT 0, attempt TEXT NOT NULL DEFAULT '',
@@ -64,7 +63,7 @@ CREATE TABLE marks (name TEXT PRIMARY KEY, data TEXT NOT NULL);
 const currentAdditions = "CREATE INDEX IF NOT EXISTS attempts_limited ON attempts(host) WHERE json_extract(data, '$.limited')=1;\n" +
 	"CREATE INDEX IF NOT EXISTS updates_asked_item ON updates(item, id) WHERE requires_reply=1;\n" +
 	"CREATE INDEX IF NOT EXISTS updates_asked_task ON updates(task, id) WHERE requires_reply=1;\n" +
-	"CREATE INDEX IF NOT EXISTS items_waiting ON items(id) WHERE " + waiting + ";\n" + incidentSchema + reviewSchema + timelineSchema + reviewAuditSchema + archiveSchema + loadSampleSchema + gateRunSchema + repairSchema + decisionSchema + unreleasedSchema + recordsSchema + slotUseSchema + attemptEndedSchema
+	"CREATE INDEX IF NOT EXISTS items_waiting ON items(id) WHERE " + waiting + ";\n" + incidentSchema + reviewSchema + timelineSchema + reviewAuditSchema + archiveSchema + loadSampleSchema + gateRunSchema + repairSchema + decisionSchema + unreleasedSchema + recordsSchema + slotUseSchema + attemptEndedSchema + causeSchema + stuckAlertSchema + hostLogSchema
 
 // waiting selects the plans that wait to start: only a plan has an after
 // list. It never parses a row that is not JSON, so such a row stays

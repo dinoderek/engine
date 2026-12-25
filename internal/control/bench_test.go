@@ -78,6 +78,15 @@ func buildFixture(tb testing.TB, z fixtureSize) string {
 		for _, item := range items {
 			tx.PutItem(item)
 		}
+		// The live plan is coordinated and each session under way stuck.
+		var causes []Cause
+		for i := range liveSessions {
+			causes = append(causes, Cause{Item: items[tasks[i]].ID, Reason: StuckWaiting, Text: "Its session waits.", Since: benchAt})
+		}
+		plan := items[1]
+		plan.State, plan.Coordinating = "planned", true
+		tx.PutItem(plan)
+		tx.putCauses(plan.ID, causes, benchAt)
 		tx.exec("UPDATE counters SET value=? WHERE name='next'", z.updates+2000)
 	})
 	batch := func(n, size int, put func(*Tx, int)) {
@@ -150,7 +159,7 @@ func benchUpdate(items []Item, i int) Update {
 	case i%200 == 1 && (i/200)%4 != 0:
 		u.Kind, u.ReplyTo = "resolved", i
 	case i%100 == 0:
-		u.Author, u.Recipient = "coordinator", "operator"
+		u.Author, u.Recipient, u.Host = "coordinator", "operator", "devbox"
 	}
 	return u
 }
@@ -244,6 +253,12 @@ func operations(s Service, z fixtureSize) []operation {
 		})},
 		{"session-view", pointTarget, read(Request{Op: "session-view"}), need(func(r Response) bool { return len(r.Sessions) == liveSessions })},
 		{"inbox", scanTarget, read(Request{Op: "inbox"}), need(func(r Response) bool { return len(r.Updates) > 0 })},
+		{"stuck", scanTarget, func() (r Response, err error) {
+			err = s.Store.Read(context.Background(), func(tx *Tx) error { r.Stuck = StuckItems(tx, s.now()); return nil })
+			return r, err
+		}, need(func(r Response) bool { return len(r.Stuck) > liveSessions })},
+		{"host-log", scanTarget, read(Request{Op: "host-log", ID: "devbox"}), need(func(r Response) bool { return len(r.Updates) > 0 })},
+		{"summary", scanTarget, read(Request{Op: "summary"}), need(func(r Response) bool { return r.Summary != nil && len(r.Summary.Attention) > 0 })},
 		{"overview", scanTarget, read(Request{Op: "overview"}), need(func(r Response) bool {
 			return len(r.Updates) > 0 && len(r.Sessions) == liveSessions && len(r.Items) >= 2
 		})},

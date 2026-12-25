@@ -80,9 +80,8 @@ and fails only the policy:
 
 - **After a good read,** the coordinator keeps the last good policy.
 - **At first read,** the policy is `legacy` everywhere: no autonomous action.
-- Either way coordination carries on, and the operator gets one host notice
-  per distinct error in each run of errors. Fixing the table ends the run, so
-  breaking it again alerts again.
+- Either way coordination carries on, and the server host's log gets one line
+  per distinct error in each run of errors. Fixing the table ends the run.
 
 A file broken elsewhere coordinates nothing that pass and keeps the
 policy. A TOML syntax error anywhere breaks the whole file.

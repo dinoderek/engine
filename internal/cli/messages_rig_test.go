@@ -98,6 +98,27 @@ func (m *mail) notice(item string, p control.Parts) control.Update {
 	return out.Updates[0]
 }
 
+// planDone says the plan is complete, naming tasks, as the coordinator does.
+func (m *mail) planDone(tasks string) control.Update {
+	m.t.Helper()
+	return m.notice(m.plan.ID, control.NoticeOf(control.NoticePlanComplete, control.PlanCompleteLead, tasks, ""))
+}
+
+// holds has the coordinator find the plan held by causes, and by nothing
+// else.
+func (s *controlStack) holds(plan string, causes ...control.Cause) {
+	s.t.Helper()
+	if err := s.service.SawCauses(plan, causes); err != nil {
+		s.t.Fatal(err)
+	}
+}
+
+// blockedPlan is a cause that holds plan until the operator acts.
+func (s *controlStack) blockedPlan(plan string) control.Cause {
+	return control.Cause{Item: plan, Reason: control.StuckBlocked, Key: "placement/1", Since: s.clock.now(),
+		Text: "No host can run it.", Next: "engine plan show " + plan}
+}
+
 // call sends r as the operator, failing the test on an error.
 func (m *mail) call(r control.Request) control.Response {
 	m.t.Helper()

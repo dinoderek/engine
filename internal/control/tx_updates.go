@@ -18,10 +18,7 @@ func answered(kinds string) string {
 	return "EXISTS (SELECT 1 FROM updates r WHERE r.reply_to=u.id AND r.kind IN (" + kinds + "))"
 }
 
-const (
-	resolvedKinds = "'decision','resolved','" + KindPaneAnswer + "'"
-	ackedKinds    = "'acknowledged'"
-)
+const resolvedKinds = "'decision','resolved','" + KindPaneAnswer + "'"
 
 // scan yields the updates query finds, page by page. query's first argument
 // is the cursor, the ID it walks from, and its last the page size.
@@ -92,29 +89,23 @@ func (t *Tx) UpdatesAfter(after int, item string) iter.Seq[Update] {
 	return t.scan("SELECT data FROM updates WHERE id>? AND item=? ORDER BY id LIMIT ?", after, item)
 }
 
-// InboxAfter are the operator's inbox entries numbered above after, oldest
-// first, about item or about any when item is empty: updates to the
-// operator that no resolution answers, and, unless they ask for a reply,
-// no acknowledgement either.
-func (t *Tx) InboxAfter(after int, item string) iter.Seq[Update] {
+// OpenQuestions are the questions to the operator numbered above after that
+// no resolution answers, oldest first, about item or about any, fleet
+// questions included, when item is empty: the operator's inbox.
+func (t *Tx) OpenQuestions(after int, item string) iter.Seq[Update] {
 	about := ""
 	if item != "" {
 		about = " AND u.item=?2"
 	}
-	return t.scan("SELECT data FROM updates u WHERE u.id>?1 AND u.recipient='operator'"+about+
-		" AND NOT "+answered(resolvedKinds)+" AND (u.requires_reply OR NOT "+answered(ackedKinds)+")"+
-		" ORDER BY u.id LIMIT ?3", after, item)
+	return t.scan("SELECT data FROM updates u WHERE u.id>?1 AND u.recipient='operator' AND u.requires_reply"+about+
+		" AND NOT "+answered(resolvedKinds)+" ORDER BY u.id LIMIT ?3", after, item)
 }
 
-// NoticesBefore are the messages to the operator that need no reply and
-// that neither a resolution nor an acknowledgement answered, oldest first,
-// numbered below before; a before of 0 is no bound.
-func (t *Tx) NoticesBefore(before int) iter.Seq[Update] {
-	if before <= 0 {
-		before = math.MaxInt64
-	}
-	return t.scan("SELECT data FROM updates u WHERE u.id>? AND u.id<? AND u.recipient='operator' AND NOT u.requires_reply"+
-		" AND NOT "+answered(resolvedKinds+","+ackedKinds)+" ORDER BY u.id LIMIT ?", 0, before)
+// PlanCompletesAfter are the plan-complete notices numbered above after,
+// oldest first.
+func (t *Tx) PlanCompletesAfter(after int) iter.Seq[Update] {
+	return t.scan("SELECT data FROM updates u WHERE u.id>? AND u.recipient='operator' AND NOT u.requires_reply"+
+		" AND json_extract(u.data, '$.notice')='"+NoticePlanComplete+"' ORDER BY u.id LIMIT ?", after)
 }
 
 // UpdatesAboutNewestFirst are the updates about item, or about a question

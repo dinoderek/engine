@@ -2,7 +2,6 @@ package reconcile
 
 import (
 	"cmp"
-	"fmt"
 	"slices"
 
 	"github.com/dinoderek/engine/internal/control"
@@ -20,8 +19,11 @@ func place(v View) []Action {
 		case p.Wait == "":
 			acts = append(acts, Action{Kind: Dispatch, Item: t.ID, Host: p.Host, Harness: p.Harness, Rule: p.Rule, Resume: t.Resume, Text: "ready, on " + p.Host})
 		case p.Notify:
-			acts = append(acts, notice(t, fmt.Sprintf("placement/%d", t.Version), control.NoticeOf(control.NoticeHost,
-				t.ID+" cannot start on any host, even with every slot free.", p.Wait, "")))
+			a := stuck(t, placementKey(t),
+				t.ID+" cannot start on any host, even with every slot free.", p.Wait, "engine host status")
+			a.Unread = v.Fleet.keyUnread(want(t))
+			a.Why = "No host can start it, even with every slot free: " + control.Summary(p.Wait)
+			acts = append(acts, a)
 		}
 	}
 	return acts

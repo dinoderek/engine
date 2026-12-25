@@ -85,23 +85,44 @@ func (c *Coordinator) releaseKept(plan control.Item, r keptRun, cfg *hosts.Confi
 		return nil
 	}
 	err := c.releaseKeptNow(plan, r, cfg)
+	p := func(why string) control.Parts {
+		return control.NoticeOf(control.NoticeStuck,
+			fmt.Sprintf("Releasing %s's kept worktree and branch on host %s after %s's delivery failed; it is tried again each pass.", r.task, r.host, plan.ID), why, "")
+	}
+	if err != nil && !c.recoversKept(r) {
+		if rerr := c.raiseKept(plan.ID, r, p("")); rerr != nil {
+			return errors.Join(err, rerr)
+		}
+	}
 	var unreachable *remote.UnreachableError
 	var failed *keptFailure
 	switch {
 	case errors.As(err, &unreachable):
 		return nil // the next pass, once the host answers
 	case errors.As(err, &failed):
-		return c.notice(r.task, "delivery-release/"+distinct(failed.err.Error()), control.NoticeOf(control.NoticeCleanup,
-			fmt.Sprintf("Releasing %s's kept worktree and branch on host %s after %s's delivery failed; it is tried again each pass.", r.task, failed.host, plan.ID), failed.err.Error(), ""))
+		return c.notice(r.task, "delivery-release/"+distinct(failed.err.Error()), p(failed.err.Error()))
 	}
 	return err
 }
 
-// keptFailure is a kept run's release its host failed.
-type keptFailure struct {
-	host string
-	err  error
+// raiseKept raises the cause that r's release fails. The next pass's retry
+// mostly clears a failure, so the task is stuck once it has failed for as
+// long as recovery waits. From then it stays so until a release succeeds: a
+// host that does not answer, or a restart, which forgets the failures, does
+// not end it.
+func (c *Coordinator) raiseKept(plan string, r keptRun, p control.Parts) error {
+	was := len(c.raised[plan])
+	if err := c.keepFound(plan, func(o control.Cause) bool { return o.Item == r.task && o.Key == "delivery-release" }); err != nil || len(c.raised[plan]) > was {
+		return err
+	}
+	if f := c.releaseFailure(keptKey(r.attempt)); f.Failing() {
+		c.keepCause(plan, control.Cause{Item: r.task, Reason: control.StuckBlocked, Key: "delivery-release", Since: f.Since, Landed: true}, p)
+	}
+	return nil
 }
+
+// keptFailure is a kept run's release its host failed.
+type keptFailure struct{ err error }
 
 func (f *keptFailure) Error() string { return f.err.Error() }
 func (f *keptFailure) Unwrap() error { return f.err }
@@ -126,7 +147,7 @@ func (c *Coordinator) releaseKeptNow(plan control.Item, r keptRun, cfg *hosts.Co
 		if errors.As(err, &unreachable) {
 			return err
 		}
-		return &keptFailure{host: host.Name, err: err}
+		return &keptFailure{err}
 	}
 	c.releaseDone(keptKey(r.attempt))
 	if got.WorktreeKept || got.Note != "" {
@@ -145,6 +166,8 @@ func (c *Coordinator) releaseKeptNow(plan control.Item, r keptRun, cfg *hosts.Co
 	return c.Service.RecordTaskReleased(r.task)
 }
 
+const refusedDelete = "delivery-branch/"
+
 // deleteBranch deletes the delivered plan's integration branch from origin,
 // from its recorded tip, on the coordinator's own host. A branch already gone
 // is deleted; one at another tip is kept, and the operator told. Any other
@@ -160,10 +183,10 @@ func (c *Coordinator) deleteBranch(p afterDelivery, local hosts.Host) error {
 	var outdated *remote.OutdatedError
 	switch {
 	case errors.As(err, &refused), errors.As(err, &outdated):
-		return c.notice(p.plan.ID, "delivery-branch/"+distinct(err.Error()), control.NoticeOf(control.NoticeHost,
+		return c.raise(p.plan.ID, control.Cause{Item: p.plan.ID, Reason: control.StuckBlocked, Key: refusedDelete + distinct(err.Error())}, control.NoticeOf(control.NoticeStuck,
 			fmt.Sprintf("Host %s refused to delete %s's integration branch %s after its delivery; it is tried again each pass.", local.Name, p.plan.ID, in.Branch), err.Error(), ""))
 	case err != nil:
-		return err
+		return errors.Join(err, c.keepFound(p.plan.ID, func(o control.Cause) bool { return strings.HasPrefix(o.Key, refusedDelete) }))
 	}
 	switch got.Code {
 	case hostops.BranchDeleted, hostops.BranchMissing:

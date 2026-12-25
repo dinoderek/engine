@@ -353,8 +353,8 @@ func TestARefusalOrATurnAppliesOnlyToTheRequestItNames(t *testing.T) {
 		t.Fatalf("a turned entry: %+v", got)
 	}
 	again := call(t, d.s, a, integrate(d.one.ID, evidence('a', 'b'))).Updates[0]
-	wantStatus(t, d.s.RecordIntegrateRefused(d.one.ID, req.ID, "stale"), 409)
-	if err := d.s.RecordIntegrateRefused(d.one.ID, again.ID, "the head is not one commit on the tip"); err != nil {
+	wantStatus(t, d.s.RecordIntegrateRefused(d.one.ID, req.ID, "stale", Parts{}), 409)
+	if err := d.s.RecordIntegrateRefused(d.one.ID, again.ID, "the head is not one commit on the tip", Parts{}); err != nil {
 		t.Fatal(err)
 	}
 	if u := lastUpdate(t, d.s, d.one.ID); u.Kind != KindIntegrateRefused || u.ReplyTo != again.ID || !strings.Contains(u.Body, "not one commit") {

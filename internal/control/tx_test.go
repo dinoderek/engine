@@ -200,25 +200,19 @@ func ids(seq iter.Seq[Update]) []int {
 	return out
 }
 
-func TestInboxAndNoticeQueriesFollowTheirAnswers(t *testing.T) {
+func TestTheInboxIsTheQuestionsNoResolutionAnswers(t *testing.T) {
 	t.Parallel()
 	s := service(t)
 	th := newThread(t, s)
 	err := s.Store.Read(bg, func(tx *Tx) error {
-		if got, want := ids(tx.InboxAfter(0, "")), []int{th.openAsk.ID, th.ackedAsk.ID, th.plain.ID}; !slices.Equal(got, want) {
+		if got, want := ids(tx.OpenQuestions(0, "")), []int{th.openAsk.ID, th.ackedAsk.ID}; !slices.Equal(got, want) {
 			t.Errorf("inbox %v, want %v", got, want)
 		}
-		if got, want := ids(tx.InboxAfter(th.openAsk.ID, "")), []int{th.ackedAsk.ID, th.plain.ID}; !slices.Equal(got, want) {
+		if got, want := ids(tx.OpenQuestions(th.openAsk.ID, "")), []int{th.ackedAsk.ID}; !slices.Equal(got, want) {
 			t.Errorf("inbox after %d: %v, want %v", th.openAsk.ID, got, want)
 		}
-		if got := ids(tx.InboxAfter(0, "t999")); len(got) != 0 {
+		if got := ids(tx.OpenQuestions(0, "t999")); len(got) != 0 {
 			t.Errorf("inbox about another item: %v", got)
-		}
-		if got, want := ids(tx.NoticesBefore(0)), []int{th.plain.ID}; !slices.Equal(got, want) {
-			t.Errorf("notices %v, want %v", got, want)
-		}
-		if got := ids(tx.NoticesBefore(th.plain.ID)); len(got) != 0 {
-			t.Errorf("notices before %d: %v, want none", th.plain.ID, got)
 		}
 		return nil
 	})

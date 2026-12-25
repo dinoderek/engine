@@ -101,64 +101,6 @@ func choiceLines(detail string, choices []string) (string, []section) {
 	return strings.TrimSpace(detail[:first]), out
 }
 
-// rulingStarts is the index of each line that opens a ruling.
-func rulingStarts(all []string) []int {
-	var starts []int
-	for i, line := range all {
-		if strings.HasPrefix(strings.TrimSpace(line), "Ruling (") {
-			starts = append(starts, i)
-		}
-	}
-	return starts
-}
-
-// rulingsMessage is a ruling digest: a short line before the rulings, the
-// first ruling's labelled lines, and the rest folded. A message with no
-// ruling shows as a generic one.
-func rulingsMessage(u control.Update) (head, []section) {
-	all := lines(u.Body)
-	starts := rulingStarts(all)
-	if len(starts) == 0 {
-		return labelled("Rulings")(u)
-	}
-	h := about("Rulings", u)
-	h.tail = []string{plural(len(starts), "ruling")}
-	var body []section
-	var rest []string
-	switch pre := strings.TrimSpace(strings.Join(all[:starts[0]], "\n")); {
-	case pre == "":
-	case units(pre) <= control.LeadRunes:
-		body = append(body, section{sep: "\n", text: pre})
-	default:
-		rest = append(rest, pre)
-	}
-	first, end := len(body), starts[0]
-	for end < len(all) && end < starts[0]+4 && strings.TrimSpace(all[end]) != "" && (end == starts[0] || !strings.HasPrefix(strings.TrimSpace(all[end]), "Ruling (")) {
-		body = append(body, labelledLine(all[end]))
-		end++
-	}
-	if first > 0 {
-		body[first].sep = "\n\n"
-	}
-	rest = append(rest, strings.Join(all[end:], "\n"))
-	return h, append(body, folded(strings.Join(rest, "\n\n"))...)
-}
-
-// labelledLine shows a line's label in bold: up to its first colon, or a
-// ruling's "Ruling (risk: …):" whole.
-func labelledLine(line string) section {
-	line = strings.TrimSpace(line)
-	label, text, ok := strings.Cut(line, ": ")
-	if strings.HasPrefix(line, "Ruling (") {
-		label, text, ok = strings.Cut(line, "): ")
-		label += ")"
-	}
-	if !ok {
-		return section{sep: "\n", text: line}
-	}
-	return section{sep: "\n", open: "<b>" + html.EscapeString(label) + ":</b> ", text: text}
-}
-
 // planLines is how many task lines a plan's completion shows before it
 // folds the rest.
 const planLines = 12

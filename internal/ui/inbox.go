@@ -4,7 +4,7 @@ import (
 	"cmp"
 	"context"
 	"net/url"
-	"slices"
+	"strconv"
 	"time"
 
 	"github.com/dinoderek/engine/internal/control"
@@ -17,20 +17,25 @@ const inboxPage = 200
 // maxInboxReads bounds how many pages one inbox request reads.
 const maxInboxReads = 100
 
-// Card kinds: a question needs an answer, a message only an acknowledgement.
+// Card kinds: a question waits for an answer, a stuck item for whatever
+// clears its reason.
 const (
 	cardQuestion = "question"
-	cardMessage  = "message"
+	cardStuck    = "stuck"
 )
 
-// InboxCard is one thing waiting for the operator: an open question or an
-// unacknowledged message, with what the phone needs to act on it. Its body
-// is plain text.
+// InboxCard is one thing waiting for the operator: an open question or a
+// stuck plan or task, with what the phone needs to act on it. Its text is
+// plain.
 type InboxCard struct {
+	// ID tells the card apart: a question's number, a stuck entry's ID.
+	ID string `json:"id"`
+	// Reason is why a stuck item is stuck; At is since when.
+	Reason      string             `json:"reason,omitempty"`
 	TaskName    string             `json:"task_name,omitempty"`
 	OneShot     bool               `json:"one_shot,omitempty"`
 	Name        string             `json:"name,omitempty"`
-	Update      int                `json:"update"`
+	Update      int                `json:"update,omitempty"`
 	Kind        string             `json:"kind"`
 	Item        string             `json:"item"`
 	Title       string             `json:"title"`
@@ -59,22 +64,18 @@ type InboxCard struct {
 	control.Parts
 }
 
-// InboxList is the Inbox tab: open questions, oldest first, then
-// unacknowledged messages, oldest first, across repositories.
+// InboxList is the Inbox tab: open questions, oldest first, then stuck
+// items, stuck longest first, across repositories.
 type InboxList struct {
 	Cards     []InboxCard `json:"cards"`
 	Questions int         `json:"questions"`
-	Messages  int         `json:"messages"`
+	Stuck     int         `json:"stuck"`
 }
 
-// inboxKinds are the updates a person reads as a message in the inbox.
-// Acknowledgements and resolutions are records of an answer, not something
-// to answer.
-var inboxKinds = []string{"say", "ask", "reply", "ruling"}
-
-// inboxList joins the operator's open updates with their items' titles, the
-// repositories' names and the sessions' latest lines.
-func inboxList(updates []control.Update, items, repos []control.Item, rows []control.SessionRow) InboxList {
+// inboxList joins the open questions and what is stuck with their items'
+// titles, the repositories' names and the sessions' latest lines. A stuck
+// entry a question covers is the question's card.
+func inboxList(updates []control.Update, stuck []control.Stuck, items, repos []control.Item, rows []control.SessionRow) InboxList {
 	children := map[string]control.Item{}
 	byID := map[string]control.Item{}
 	for _, it := range items {
@@ -92,24 +93,15 @@ func inboxList(updates []control.Update, items, repos []control.Item, rows []con
 		latest[r.Item] = r.Latest
 	}
 	out := InboxList{Cards: []InboxCard{}}
-	for _, u := range updates {
-		if !slices.Contains(inboxKinds, u.Kind) {
-			continue
-		}
-		it := byID[u.Item]
-		c := InboxCard{Name: it.Name, Update: u.ID, Kind: cardMessage, Item: u.Item, Title: it.Title, Repo: it.Repo, RepoSlug: slugs[it.Repo],
-			State: it.State, Task: u.Task, Author: u.Author, At: u.At, Body: u.Body, Parts: u.Parts}
+	add := func(c InboxCard) {
+		it := byID[c.Item]
+		c.Name, c.Repo, c.RepoSlug, c.State = it.Name, it.Repo, slugs[it.Repo], it.State
+		c.Title = cmp.Or(c.Title, it.Title)
 		if task, ok := children[it.ID]; ok && it.OneShot {
 			c.Name, c.Title, c.Task = task.Name, task.Title, task.ID
 		}
-		if u.RequiresReply {
-			c.Kind, c.Class, c.Choices, c.Recommended = cardQuestion, u.Class, u.Choices, u.Recommended
-		}
-		if u.Host != "" {
-			c.Host, c.Title = u.Host, "Host "+u.Host
-		}
 		// A plan question a task's session asked belongs to that session.
-		session := u.Item
+		session := c.Item
 		if c.Task != "" {
 			session = c.Task
 		}
@@ -117,22 +109,27 @@ func inboxList(updates []control.Update, items, repos []control.Item, rows []con
 		c.Latest = latest[session]
 		placeCard(&c, it, byID[session], byID)
 		out.Cards = append(out.Cards, c)
-		if c.Kind == cardQuestion {
-			out.Questions++
-		} else {
-			out.Messages++
-		}
 	}
-	// Questions lead; each group keeps the server's order, oldest first.
-	slices.SortStableFunc(out.Cards, func(a, b InboxCard) int {
-		switch {
-		case a.Kind == cardQuestion && b.Kind != cardQuestion:
-			return -1
-		case a.Kind != cardQuestion && b.Kind == cardQuestion:
-			return 1
+	for _, u := range updates {
+		if !u.RequiresReply {
+			continue
 		}
-		return a.Update - b.Update
-	})
+		c := InboxCard{ID: strconv.Itoa(u.ID), Update: u.ID, Kind: cardQuestion, Item: u.Item, Task: u.Task, Author: u.Author, At: u.At,
+			Class: u.Class, Body: u.Body, Choices: u.Choices, Recommended: u.Recommended, Parts: u.Parts}
+		if u.Host != "" {
+			c.Host, c.Title = u.Host, "Host "+u.Host
+		}
+		add(c)
+		out.Questions++
+	}
+	for _, s := range stuck {
+		if s.Question != 0 {
+			continue
+		}
+		add(InboxCard{ID: s.ID, Kind: cardStuck, Item: s.Item, Title: s.Title, Reason: s.Reason, At: s.Since, Body: s.Text,
+			Parts: control.Parts{Lead: s.Text, Next: s.Next}})
+		out.Stuck++
+	}
 	return out
 }
 
@@ -178,7 +175,7 @@ func (u *upstream) inboxFrom(ctx context.Context, read *overviewRead) (Envelope,
 		}
 		if ok && len(got.Updates) < inboxPage {
 			repos, rest := splitRepos(got.Items)
-			return inboxList(got.Updates, rest, repos, got.Sessions), nil
+			return inboxList(got.Updates, got.Stuck, rest, repos, got.Sessions), nil
 		}
 		return u.inboxPages(ctx, got)
 	})
@@ -202,8 +199,8 @@ func (u *upstream) inboxPages(ctx context.Context, overview control.Response) (a
 		}
 		cursor = page.Updates[len(page.Updates)-1].ID
 	}
-	if len(updates) == 0 {
-		return inboxList(nil, nil, nil, nil), nil
+	if len(updates) == 0 && len(overview.Stuck) == 0 {
+		return inboxList(nil, nil, nil, nil, nil), nil
 	}
 	if len(overview.Items) > 0 {
 		return u.joinPages(ctx, updates, overview)
@@ -220,7 +217,7 @@ func (u *upstream) inboxPages(ctx context.Context, overview control.Response) (a
 	if err != nil {
 		return nil, err
 	}
-	return inboxList(updates, append(lists[0], lists[1]...), lists[2], sessions.Sessions), nil
+	return inboxList(updates, overview.Stuck, append(lists[0], lists[1]...), lists[2], sessions.Sessions), nil
 }
 
 // A full overview already has every managed task. Fetch only missing
@@ -246,5 +243,5 @@ func (u *upstream) joinPages(ctx context.Context, updates []control.Update, over
 			}
 		}
 	}
-	return inboxList(updates, items, repos, overview.Sessions), nil
+	return inboxList(updates, overview.Stuck, items, repos, overview.Sessions), nil
 }

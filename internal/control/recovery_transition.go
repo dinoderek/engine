@@ -15,8 +15,12 @@ import (
 // blind, and the operator's stop, move, pause and resume are unchanged.
 var TransitionOps = append([]string{"recovery-restart", "recovery-move", "recovery-hold"}, hostOps...)
 
-// HeldByRecovery is Item.HeldBy for a hold recovery set (recovery-hold).
-const HeldByRecovery = "recovery"
+// HeldByRecovery is Item.HeldBy for a hold recovery set (recovery-hold), and
+// HeldBySession for a stop a session made with no word from the operator.
+const (
+	HeldByRecovery = "recovery"
+	HeldBySession  = "session"
+)
 
 // ReasonUnread refuses a restart or move of a session on a host the latest
 // pass did not read: nothing shows the old session can be stopped, and

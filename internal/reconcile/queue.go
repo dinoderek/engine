@@ -198,7 +198,11 @@ func (q QueueItem) recovers(cause string) bool { return slices.Contains(q.Recove
 // does. Else q gives up.
 func hold(q QueueItem, to control.QueueEntry, cause, why string) []Action {
 	if !q.recovers(cause) {
-		return []Action{giveUp(q, why, mergeFix(cause))}
+		p := leftQueue(q, why)
+		if cause == CauseGh {
+			p = operatorsFix(q, fmt.Sprintf("merging it failed %d times on host %s", GhFailures, q.Host), why, "engine setup --host "+q.Host)
+		}
+		return []Action{giveUp(q, why, mergeFix(cause), p)}
 	}
 	// A refresh has no new reading: GitHub's merge-turn reason, behind or
 	// in conflict, stays its evidence.
@@ -218,19 +222,28 @@ func hold(q QueueItem, to control.QueueEntry, cause, why string) []Action {
 
 // giveUp ends q's entry with a merge-refused answer: the executor is told
 // why and what to do, then requests the merge again; the operator is told
-// why.
-func giveUp(q QueueItem, why, fix string) Action {
+// p.
+func giveUp(q QueueItem, why, fix string, p control.Parts) Action {
 	if q.Bind != nil {
-		a := finalRefused(q, why, leftQueue(q, why))
+		a := finalRefused(q, why, p)
 		a.Fix = fix + ", then request the finalisation turn and delivery again. Nothing needs repair, and a merge that landed meanwhile is read back, never made again."
 		return a
 	}
 	return step(q, control.QueueStep{Kind: control.MergeRefused,
 		Text:   "Not merged: " + why + ". " + fix + ", then request the merge again.",
-		Notice: leftQueue(q, why)})
+		Notice: p})
 }
 
-// leftQueue is the operator's notice that q's PR left the merge queue.
+// operatorsFix is leftQueue where only the operator can fix what made q
+// leave, as why says in full: its task is stuck until it requests the merge
+// again.
+func operatorsFix(q QueueItem, short, why, next string) control.Parts {
+	return control.NoticeOf(control.NoticeStuck, q.PR+" left the merge queue: "+short+".",
+		why+". Once it is fixed, the task requests the merge again; tell its session if it does not.", next)
+}
+
+// leftQueue is the operator's notice that q's PR left the merge queue, for a
+// reason its executor deals with.
 func leftQueue(q QueueItem, why string) control.Parts {
 	return control.NoticeOf(control.NoticeGeneric, q.PR+" left the merge queue.", why, "")
 }
@@ -243,8 +256,8 @@ func Answer(now time.Time, q QueueItem, p Probe) []Action {
 	to.CheckedAt, to.FailSince, to.Failures = now, time.Time{}, 0
 	switch {
 	case p.Missing:
-		return []Action{giveUp(q, fmt.Sprintf("its task's host %q is not in hosts.toml", q.Host),
-			"The operator is told to fix the host config; wait until they have")}
+		why := fmt.Sprintf("its task's host %q is not in hosts.toml", q.Host)
+		return []Action{giveUp(q, why, "The operator is told to fix the host config; wait until they have", operatorsFix(q, why, why, "engine setup"))}
 	case p.Unreachable:
 		to.FailSince, to.Failures = q.FailSince, q.Failures
 		if q.FailSince.IsZero() {
@@ -361,7 +374,7 @@ func refused(q QueueItem, r hostops.Merged) Action {
 	case hostops.CodeMergedOutside:
 		// A plan's final PR merged at another head is never delivered.
 		s.Text = "Not delivered: " + r.Reason + ". The operator decides what follows."
-		s.Notice = control.NoticeOf(control.NoticeGeneric, q.PR+" merged outside engine at another head; the plan is not delivered.", r.Reason, "")
+		s.Notice = control.NoticeOf(control.NoticeStuck, q.PR+" merged outside engine at another head; the plan is not delivered.", r.Reason, "")
 	}
 	return step(q, s)
 }

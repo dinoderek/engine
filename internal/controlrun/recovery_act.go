@@ -228,7 +228,7 @@ func (c *Coordinator) propose(inc control.Incident, round string, dec reconcile.
 	lead := fmt.Sprintf("Recovery recommends %s on %s for its %s incident %s (%s).", dec.Action, dec.Target.ID, inc.Class, inc.ID, inc.Cause)
 	detail := control.Paragraphs("Why: "+recovery.Clip(dec.Reason, 400), "It would work if: "+recovery.Clip(dec.Success, 300),
 		fmt.Sprintf("Class %s is in advise mode, so nothing was done. Recovery looks again at %s.", inc.Class, dec.NextCheck.UTC().Format(time.RFC3339)))
-	if err := c.notice(inc.Target, "recovery/"+act.Key, control.NoticeOf(noticeKind(inc), lead, detail, "engine recovery status")); err != nil && !keyUsed(err) {
+	if err := c.incidentNotice(inc, "recovery/"+act.Key, lead, detail); err != nil && !keyUsed(err) {
 		c.log("recovery: recommend %s: %v", act.Key, err)
 		return
 	}
@@ -261,7 +261,7 @@ func (c *Coordinator) escalateAs(inc control.Incident, why, key string) {
 	detail := control.Paragraphs("Why: "+recovery.Clip(why, 600),
 		fmt.Sprintf("It ran %d diagnoses and recorded %d actions. Engine's usual handling of it resumes, and recovery only watches until it clears.",
 			len(inc.Rounds), len(inc.Actions)))
-	if err := c.notice(inc.Target, key, control.NoticeOf(noticeKind(inc), lead, detail, "engine recovery status")); err != nil && !keyUsed(err) {
+	if err := c.incidentNotice(inc, key, lead, detail); err != nil && !keyUsed(err) {
 		c.log("recovery: escalate %s: %v", inc.ID, err)
 		return
 	}
@@ -270,10 +270,12 @@ func (c *Coordinator) escalateAs(inc control.Incident, why, key string) {
 	}
 }
 
-// noticeKind is the kind of notice about inc: a host's, or a session's.
-func noticeKind(inc control.Incident) string {
+// incidentNotice tells the operator of inc, which waits on them: its item is
+// stuck for as long as the incident stands (control.StuckItems), and one
+// with no item is its host's.
+func (c *Coordinator) incidentNotice(inc control.Incident, key, lead, detail string) error {
 	if inc.Target == "" {
-		return control.NoticeHost
+		return c.hostNotice(inc.Host, "", key, control.NoticeOf(control.NoticeHost, lead, detail, "engine recovery status"))
 	}
-	return control.NoticeSession
+	return c.notice(inc.Target, key, control.NoticeOf(control.NoticeStuck, lead, detail, "engine recovery status"))
 }

@@ -27,7 +27,7 @@ func (s Service) stopTask(tx *Tx, a Actor, r Request) (Response, error) {
 		// record would never name: no pass could release it.
 		return Response{}, inFlight(item, at, "stop")
 	}
-	return s.halt(tx, a, item, at, cause{"the operator stopped the task", why}), nil
+	return s.halt(tx, a, item, at, cause{who: "the operator stopped the task", why: why}), nil
 }
 
 // stopWhy is the reason a stop gives, trimmed, empty when it gives none.
@@ -39,8 +39,9 @@ func stopWhy(r Request) (string, error) {
 	return why, nil
 }
 
-// cause is who stopped a task, as its updates say it, and why, when told.
-type cause struct{ who, why string }
+// cause is who stopped a task, as its updates say it, why, when told, and
+// the hold it leaves (Item.HeldBy).
+type cause struct{ who, why, heldBy string }
 
 // because is text with why, when there is one, as its reason.
 func because(text, why string) string {
@@ -66,7 +67,7 @@ func (s Service) halt(tx *Tx, a Actor, item Item, at Attempt, by cause) Response
 	} else {
 		at.State, at.Ended, at.Reason = "ended", s.now(), EndStopped
 	}
-	item.Held, item.HeldBy = true, ""
+	item.Held, item.HeldBy = true, by.heldBy
 	item = s.park(tx, a, item, at, by.who)
 	u := tx.AppendUpdate(a, Request{ID: item.ID}, kind, because(text, by.why), s.now())
 	return Response{Item: &item, Attempt: &at, Updates: append([]Update{u}, s.withdrawQuestions(tx, item, by.who)...)}
@@ -113,7 +114,7 @@ func (s Service) endRefusedDispatch(tx *Tx, item Item, at Attempt) {
 		EndRefused+": ended the refused dispatch without launching it again, as "+text, s.now())
 }
 
-// resumeTask lifts a task's hold, the operator's or recovery's. Its next dispatch resumes the branch its
+// resumeTask lifts a task's hold, whoever set it. Its next dispatch resumes the branch its
 // earlier attempt left.
 func (s Service) resumeTask(tx *Tx, a Actor, r Request) (Response, error) {
 	item, err := heldTarget(tx, a, r)

@@ -98,6 +98,7 @@ func TestAnswerRoutesAFinalRequestsOutcomes(t *testing.T) {
 		{"a missing check tells the operator", head, said(hostops.CodeMissingCheck, "test has not run"), "final-refuse t9 test has not run notice"},
 		{"a wrong source tells the operator", head, said(hostops.CodeWrongSource, "wrong source"), "final-refuse t9 wrong source notice"},
 		{"a closed PR tells the operator", head, said(hostops.CodeClosed, "the PR is closed"), "final-refuse t9 the PR is closed notice"},
+		{"a branch rule is the operator's to lift", head, said(hostops.CodeBlocked, "review required"), "notice fix: Ask the operator with engine ask"},
 		{"a merge at another head is reported", head, said(hostops.CodeMergedOutside, "merged at f00"), "merged-outside t9 merged at f00"},
 		{"a merge elsewhere is reported too", head, said(hostops.CodeMergedElsewhere, "merged at f00"), "merged-outside t9 merged at f00"},
 		{"pending checks wait", head, said(hostops.CodePendingChecks, "running"), "queue t9 queued"},

@@ -222,7 +222,7 @@ func (s Service) RecordBranchMissing(plan, reason string) error {
 		lead := fmt.Sprintf("%s's integration branch %s is missing: its integrations are held.", plan, in.Branch)
 		detail := fmt.Sprintf("%s\n\nIts recorded tip is %s. Push that commit back to %s; nothing integrates until the branch is found again.", reason, in.Tip, in.Branch)
 		tx.AppendUpdate(coordinatorActor, Request{ID: plan}, KindIntegrationMissing, lead, s.now())
-		tx.AppendMessage(coordinatorActor, Request{ID: plan, Recipient: "operator"}, "say", NoticeOf(NoticeGeneric, lead, detail, ""), s.now())
+		tx.AppendMessage(coordinatorActor, Request{ID: plan, Recipient: "operator"}, "say", NoticeOf(NoticeStuck, lead, detail, ""), s.now())
 		return nil
 	})
 }
@@ -246,7 +246,7 @@ func (s Service) RecordBranchMoved(plan, tip, reason string) error {
 		lead := fmt.Sprintf("%s's integration branch %s is at %s, which engine did not put there: its integrations are held.", plan, in.Branch, tip)
 		detail := fmt.Sprintf("%s\n\nIts recorded tip is %s. Put the branch back at that commit; nothing integrates until it is.", reason, in.Tip)
 		tx.AppendUpdate(coordinatorActor, Request{ID: plan}, KindIntegrationMissing, lead, s.now())
-		tx.AppendMessage(coordinatorActor, Request{ID: plan, Recipient: "operator"}, "say", NoticeOf(NoticeGeneric, lead, detail, ""), s.now())
+		tx.AppendMessage(coordinatorActor, Request{ID: plan, Recipient: "operator"}, "say", NoticeOf(NoticeStuck, lead, detail, ""), s.now())
 		return nil
 	})
 }
@@ -409,7 +409,7 @@ func turn(tx *Tx, e QueueEntry, plan Item, now time.Time) {
 
 // RecordIntegrateRefused ends task's request with the host's reason, which
 // its executor acts on before requesting again.
-func (s Service) RecordIntegrateRefused(task string, request int, reason string) error {
+func (s Service) RecordIntegrateRefused(task string, request int, reason string, notice Parts) error {
 	return s.write(func(tx *Tx) error {
 		e, err := integrationEntry(tx, task, request)
 		if err != nil {
@@ -417,8 +417,15 @@ func (s Service) RecordIntegrateRefused(task string, request int, reason string)
 		}
 		tx.DeleteQueueEntry(task)
 		endCall(tx, e.Plan, request)
+		now, fix := s.now(), "Fix it and request integration again."
+		if notice.Lead != "" {
+			fix = "The operator is told to fix it; wait until they have, then request integration again."
+		}
 		tx.AppendUpdate(coordinatorActor, Request{ID: task, ReplyTo: e.Request}, KindIntegrateRefused,
-			"Not integrated: "+reason+". Fix it and request integration again.", s.now())
+			"Not integrated: "+reason+". "+fix, now)
+		if notice.Lead != "" {
+			tellBlocked(tx, task, e.Request, notice, now)
+		}
 		return nil
 	})
 }

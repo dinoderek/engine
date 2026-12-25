@@ -70,6 +70,7 @@ func (s Service) mergeRequest(tx *Tx, a Actor, r Request) (Response, error) {
 	if queued && e.Plan != "" {
 		return Response{}, problem(409, "%s is in its plan's integration queue", item.ID)
 	}
+	tx.dropCauses(deliveryPrefix + item.ID)
 	if plan := Root(tx, item); EffectiveDelivery(plan) == DeliveryPlan {
 		return s.finalRequest(tx, a, r, item, plan)
 	}
@@ -236,7 +237,7 @@ func (s Service) QueueStep(q QueueStep) (bool, error) {
 			tx.scheduleMergeAudit(cur.Task, cur.Request, now)
 		}
 		if q.Notice.Lead != "" {
-			tx.AppendMessage(a, Request{ID: cur.Task, ReplyTo: cur.Request, Recipient: "operator"}, "say", q.Notice, now)
+			tellBlocked(tx, cur.Task, cur.Request, q.Notice, now)
 		}
 		if next == nil {
 			tx.DeleteQueueEntry(cur.Task)

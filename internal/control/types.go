@@ -67,17 +67,18 @@ type Item struct {
 	// StoppedAt is when this plan's coordination last stopped: the
 	// operator's stop, or a planner's second death without a task.
 	StoppedAt time.Time `json:"stopped_at,omitzero"`
-	// Held is a todo task the operator or its own session stopped, or a task
-	// recovery held (HeldBy HeldByRecovery): no pass places it until the operator resumes
-	// it.
+	// Held is a todo task that was stopped, by the operator unless HeldBy is
+	// HeldBySession, or that recovery held (HeldByRecovery): no pass places
+	// it until the operator resumes it.
 	Held   bool   `json:"held,omitempty"`
 	HeldBy string `json:"held_by,omitempty"`
 	// After are the plans and tasks an approved plan waits on: a pass
-	// starts it once every one is done (after.go). AfterNotice is what the
-	// operator was last told stops one of them, or one of a suspended task's
-	// dependencies, so each is told once.
-	After       []string `json:"after,omitempty"`
-	AfterNotice string   `json:"after_notice,omitempty"`
+	// starts it once every one is done (after.go). AfterNotice is what stops
+	// one of them, or one of a suspended task's dependencies, for good, so
+	// each is told once; AfterSince is when anything first did.
+	After       []string  `json:"after,omitempty"`
+	AfterNotice string    `json:"after_notice,omitempty"`
+	AfterSince  time.Time `json:"after_since,omitzero"`
 	// Delivery is a repository's default delivery mode, or the mode a plan
 	// froze at creation: DeliveryTask or DeliveryPlan. A record without
 	// one is task delivery (EffectiveDelivery).
@@ -224,6 +225,9 @@ type Attempt struct {
 	APIKeyRejected bool `json:"api_key_rejected,omitempty"`
 	// ReplayWait is why a reserved keyed dispatch cannot be replayed now.
 	ReplayWait string `json:"replay_wait,omitempty"`
+	// ReplayUnread is since when that is only for a host that could not be
+	// read; zero for any other wait.
+	ReplayUnread time.Time `json:"replay_unread,omitzero"`
 	// Launching is set while a launch of the dispatching attempt is in
 	// flight, or its outcome unresolved: from CheckDispatch until its host
 	// refuses it (Service.Refused).
@@ -246,7 +250,7 @@ type MoveRequest struct {
 	Confirm bool   `json:"confirm,omitempty"`
 }
 
-// Update is immutable history; acknowledgement and resolution are separate records.
+// Update is immutable history; a resolution is a separate record.
 type Update struct {
 	Undo          string    `json:"undo,omitempty"`
 	Reserved      string    `json:"reserved,omitempty"`
@@ -291,8 +295,8 @@ type Update struct {
 	Choices     []string `json:"choices,omitempty"`
 	Recommended *int     `json:"recommended,omitempty"`
 	Class       string   `json:"class,omitempty"`
-	// Host is the host a fleet question, or the coordinator's note on one,
-	// is about. A fleet question has no item, so it holds no task or plan
+	// Host is the host a fleet question or a host notice (ClassHost) is
+	// about. A fleet question has no item, so it holds no task or plan
 	// (unreachable.go).
 	Host string `json:"host,omitempty"`
 	// Parts are an ask's or a say's message parts, when it was written with
@@ -332,7 +336,7 @@ type Request struct {
 	// Set names the fields an edit of a plan or task changes (EditFields);
 	// the others keep their value. Without it, Item replaces them all.
 	Set []string `json:"set,omitempty"`
-	// Before bounds decisions and ack-all to updates numbered below it; 0 is no bound.
+	// Before bounds decisions and a host's log to updates numbered below it; 0 is no bound.
 	Before int `json:"before,omitempty"`
 	// Waiting adds the plans that wait to start to a list with no ID: ps.
 	// A server without it refuses the field instead of listing too little.
@@ -365,6 +369,8 @@ type Request struct {
 	// Parts are an ask's or a say's message parts, which take the place of
 	// its body; every other operation refuses them (partFields).
 	Parts
+	// Host is the host a coordinator's host notice is about (hostField).
+	Host string `json:"host,omitempty"`
 	// Rule is the placement rule that picked a claim's harness
 	// (DispatchRules); every other operation refuses it.
 	Rule string `json:"rule,omitempty"`
@@ -406,11 +412,13 @@ type Response struct {
 	DecisionBefore int               `json:"decision_before,omitempty"`
 	Effective      *EffectiveSetting `json:"effective,omitempty"`
 	Decisions      []Decision        `json:"decisions,omitempty"`
-	Repair         *Repair           `json:"repair,omitempty"`
-	Conversion     *Conversion       `json:"conversion,omitempty"`
-	Item           *Item             `json:"item,omitempty"`
-	Items          []Item            `json:"items,omitempty"`
-	Updates        []Update          `json:"updates,omitempty"`
+	// Stuck is what an overview shows stuck (StuckItems).
+	Stuck      []Stuck     `json:"stuck,omitempty"`
+	Repair     *Repair     `json:"repair,omitempty"`
+	Conversion *Conversion `json:"conversion,omitempty"`
+	Item       *Item       `json:"item,omitempty"`
+	Items      []Item      `json:"items,omitempty"`
+	Updates    []Update    `json:"updates,omitempty"`
 	// Next is, in reply to a session's ask, what closes its question, and,
 	// in reply to its own stop, what it does now and what still runs.
 	Next     string       `json:"next,omitempty"`

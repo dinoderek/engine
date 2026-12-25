@@ -4,6 +4,7 @@ import (
 	"net/http/httptest"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -62,8 +63,17 @@ func idsOf(items []Item) []string {
 func TestOverviewAnswersWhatTheSeparateReadsAnswer(t *testing.T) {
 	t.Parallel()
 	w := newAggregateWorld(t)
+	edit(t, w.s.Store, func(tx *Tx) {
+		plan := tx.item(w.plan.ID)
+		plan.Coordinating = true
+		tx.PutItem(plan)
+		tx.putCauses(plan.ID, []Cause{{Item: w.idle.ID, Reason: StuckBlocked, Key: "k", Text: "No host can run it."}}, w.s.now())
+	})
 	got := call(t, w.s, op, Request{Op: "overview"})
-	if want := inboxPages(t, w.s); len(want) < 4 || !reflect.DeepEqual(got.Updates, want) {
+	if want := []string{w.running.ID + "/question/" + strconv.Itoa(w.question.ID), w.idle.ID + "/blocked"}; !slices.Equal(entryIDs(got.Stuck), want) {
+		t.Fatalf("stuck %v, want %v", entryIDs(got.Stuck), want)
+	}
+	if want := inboxPages(t, w.s); len(want) != 1 || !reflect.DeepEqual(got.Updates, want) {
 		t.Fatalf("inbox = %+v, want what inbox returns: %+v", got.Updates, want)
 	}
 	if want := call(t, w.s, op, Request{Op: "session-view"}).Sessions; len(want) < 2 || !reflect.DeepEqual(got.Sessions, want) {
@@ -80,7 +90,7 @@ func TestOverviewAnswersWhatTheSeparateReadsAnswer(t *testing.T) {
 		}
 	}
 	if want := []string{w.repo.ID, w.plan.ID, w.running.ID, w.idle.ID}; !slices.Equal(idsOf(got.Items), want) {
-		t.Fatalf("items %v, want the repositories, plans and the tasks the inbox is about, by number: %v", idsOf(got.Items), want)
+		t.Fatalf("items %v, want the repositories, plans and the tasks a question or a stuck entry is about, by number: %v", idsOf(got.Items), want)
 	}
 	if plan := got.Items[1]; plan.Status == "" {
 		t.Fatalf("plan %+v carries no status", plan)
@@ -90,9 +100,11 @@ func TestOverviewAnswersWhatTheSeparateReadsAnswer(t *testing.T) {
 func TestOverviewInboxIsBoundedAndPagesRemain(t *testing.T) {
 	t.Parallel()
 	w := newAggregateWorld(t)
-	for range overviewInbox {
-		call(t, w.s, w.planner, Request{Op: "say", ID: w.plan.ID, Body: "More", Recipient: "operator"})
-	}
+	edit(t, w.s.Store, func(tx *Tx) {
+		for range overviewInbox {
+			tx.AppendUpdate(w.planner, Request{ID: w.plan.ID, Recipient: "operator", RequiresReply: true}, "ask", "More?", w.s.now())
+		}
+	})
 	got := call(t, w.s, op, Request{Op: "overview"})
 	all := inboxPages(t, w.s)
 	if len(got.Updates) != overviewInbox || !reflect.DeepEqual(got.Updates, all[:overviewInbox]) {
@@ -161,7 +173,13 @@ func TestUpdatesCarryQuestionStatuses(t *testing.T) {
 	if got := statuses(w.running.ID, 0); !reflect.DeepEqual(got, want) {
 		t.Fatalf("statuses = %+v, want %+v", got, want)
 	}
-	call(t, w.s, op, Request{Op: "ack", ReplyTo: w.question.ID})
+	// An old store may hold an acknowledgement; its thread still shows it.
+	if err := w.s.Store.Write(bg, func(tx *Tx) error {
+		tx.AppendUpdate(op, Request{ID: w.running.ID, ReplyTo: w.question.ID}, "acknowledged", "", w.s.now())
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
 	call(t, w.s, op, Request{Op: "reply", ReplyTo: w.question.ID, Body: "Looking"})
 	call(t, w.s, op, Request{Op: "reply", ReplyTo: w.question.ID, Body: "Still looking"})
 	decision := call(t, w.s, op, Request{Op: "resolve", ReplyTo: w.question.ID, Body: "Yes"}).Updates[0]

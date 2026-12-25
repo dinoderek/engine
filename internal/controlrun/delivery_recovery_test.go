@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/dinoderek/engine/internal/control"
 	"github.com/dinoderek/engine/internal/hostops"
@@ -184,6 +185,18 @@ func TestARecordedCreationFoundElsewhereIsACollision(t *testing.T) {
 	pass(t, d.c)
 	if in := d.integration(); in.Base != "" || in.Call != nil || len(d.h.launches) != 0 {
 		t.Fatalf("integration %+v, %d launches", in, len(d.h.launches))
+	}
+	pass(t, d.c)
+	wantStuck(t, d.c, "while the name is taken", d.plan.ID+"/branch")
+	since := stuckNow(t, d.c)[0].Since
+	d.g.unread = true
+	later(d.c, time.Minute)
+	pass(t, d.c)
+	wantStuck(t, d.c, "while the branch is not read", d.plan.ID+"/branch")
+	d.g.unread = false
+	pass(t, d.c)
+	if got := stuckNow(t, d.c); len(got) != 1 || !got[0].Since.Equal(since) {
+		t.Errorf("read again: %+v, want it since %s", got, since)
 	}
 }
 

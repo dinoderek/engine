@@ -2,6 +2,7 @@ package controlrun
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"slices"
 	"time"
@@ -81,12 +82,12 @@ func (c *Coordinator) endAttempt(a reconcile.Action) error {
 	case at.Reason == control.EndEarlyDeath:
 		return c.session(a.Item, "early/"+at.ID, capital(a.Text)+" before it claimed the task; "+c.nextAfterDeath(a.Item, at, "the task is dispatched again once", "the task")+".", tails([]control.Attempt{at}))
 	case at.Early:
-		return c.session(a.Item, "failed/"+at.ID, capital(a.Text)+" before it claimed the task, for the second time; the task failed.", tails(earlyAttempts(history)))
+		return c.failed(at, capital(a.Text)+" before it claimed the task, for the second time; the task failed.", tails(earlyAttempts(history)))
 	case at.Crashed:
-		return c.session(a.Item, "failed/"+at.ID, fmt.Sprintf("%s after claiming the task, %d such deaths in a row; the task failed.",
+		return c.failed(at, fmt.Sprintf("%s after claiming the task, %d such deaths in a row; the task failed.",
 			capital(a.Text), control.DeathCap), tails(lastCrashes(history)))
 	}
-	return c.session(a.Item, "failed/"+at.ID, capital(a.Text)+".", "")
+	return c.failed(at, capital(a.Text)+".", "")
 }
 
 // endAtLimit ends the attempt of a session that died at a usage limit,
@@ -173,6 +174,12 @@ func (c *Coordinator) session(item, key, lead, detail string) error {
 	return c.notice(item, key, control.NoticeOf(control.NoticeSession, lead, detail, ""))
 }
 
+// failed tells the operator that at's end failed its task, which then waits
+// for them.
+func (c *Coordinator) failed(at control.Attempt, lead, detail string) error {
+	return c.notice(at.Item, "failed/"+at.ID, control.NoticeOf(control.NoticeStuck, lead, detail, ""))
+}
+
 // capital is text with its first letter upper case, as a lead starts.
 func capital(text string) string {
 	r, n := utf8.DecodeRuneInString(text)
@@ -184,8 +191,11 @@ func capital(text string) string {
 // reset it alerted.
 func (c *Coordinator) mark(a reconcile.Action) error {
 	send := c.notice
-	if a.Thread {
+	switch {
+	case a.Thread:
 		send = c.thread
+	case a.Host != "":
+		send = func(id, key string, p control.Parts) error { return c.hostNotice(a.Host, id, key, p) }
 	}
 	if err := send(a.Item, a.Key, a.Parts); err != nil || a.Attempt == "" {
 		return err
@@ -289,6 +299,9 @@ func (c *Coordinator) release(a reconcile.Action, cfg *hosts.Config) error {
 		if !a.Moved && !a.Stopped {
 			c.releaseFailed(a.Attempt, err)
 		}
+		if a.Moved {
+			err = errors.Join(err, c.keepUnpushed(a))
+		}
 		return err
 	}
 	c.releaseDone(a.Attempt)
@@ -314,6 +327,20 @@ func (c *Coordinator) release(a reconcile.Action, cfg *hosts.Config) error {
 		return nil
 	}
 	return c.Service.SetAttempt(a.Attempt, "ended", "")
+}
+
+// keepUnpushed keeps the cause movedLeft raised for a's attempt when a later
+// release of it fails: its push was not tried.
+func (c *Coordinator) keepUnpushed(a reconcile.Action) error {
+	plan := ""
+	if err := read(c.Service.Store, func(tx *control.Tx) error {
+		item, _ := tx.Item(a.Item)
+		plan = item.Plan
+		return nil
+	}); err != nil {
+		return err
+	}
+	return c.keepFound(plan, func(o control.Cause) bool { return o.Item == a.Item && o.Key == control.PushCause(a.Attempt) })
 }
 
 // movedLeft tells the operator, once per moved, stopped or waiting attempt, what
@@ -350,9 +377,16 @@ func (c *Coordinator) movedLeft(a reconcile.Action, reply hostops.Released) (pus
 			key, next = kind+"-push/", "Engine pushes the branch again on each pass, and the task resumes only once origin has those commits: "+
 				"clear what stops the push, or push the branch from its worktree"
 		}
-		return !reply.OnlyUncommitted, c.notice(a.Item, key+a.Attempt, control.NoticeOf(control.NoticeGeneric,
+		p := control.NoticeOf(control.NoticeGeneric,
 			fmt.Sprintf("%s, and its session %s on host %s was closed, keeping its worktree there.", lead, a.Session.Name, a.Session.Host),
-			fmt.Sprintf("What origin lacks: %s. %s. %s starts it elsewhere without that work.", reply.Unpushed, next, move), ""))
+			fmt.Sprintf("What origin lacks: %s. %s. %s starts it elsewhere without that work.", reply.Unpushed, next, move), "")
+		if !reply.OnlyUncommitted {
+			p.Notice = control.NoticeStuck
+			return true, c.raise(item.Plan, control.Cause{Item: a.Item, Reason: control.StuckBlocked, Key: control.PushCause(a.Attempt), After: reconcile.ReleaseFailWait,
+				Text: fmt.Sprintf("Origin still lacks work its session left on host %s, though engine pushes its branch on each pass, and it resumes only once origin has it: %s.",
+					a.Session.Host, control.Summary(reply.Unpushed))}, p)
+		}
+		return false, c.notice(a.Item, key+a.Attempt, p)
 	}
 	if at.MoveHost == a.Session.Host {
 		return false, nil
@@ -360,7 +394,7 @@ func (c *Coordinator) movedLeft(a reconcile.Action, reply hostops.Released) (pus
 	lead := fmt.Sprintf("The moved task's old session %s on host %s was released, keeping its worktree there.", a.Session.Name, a.Session.Host)
 	if at.Recovery != "" {
 		// Recovery's move waits for good (reconcile.View.MoveWait).
-		return false, c.notice(a.Item, "moved-left/"+a.Attempt, control.NoticeOf(control.NoticeGeneric, lead,
+		return false, c.notice(a.Item, "moved-left/"+a.Attempt, control.NoticeOf(control.NoticeStuck, lead,
 			fmt.Sprintf("What origin lacks: %s. Recovery moved the task, so it does not resume elsewhere without that work: "+
 				"move it back to resume there, or move it on, which starts without it.", reply.Unpushed),
 			fmt.Sprintf("engine task move %s --host %s", a.Item, a.Session.Host)))

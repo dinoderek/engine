@@ -48,13 +48,13 @@ var removedUsage = map[string]string{
 // serverCommand reports whether args are a server command: one of the
 // server's own verbs, run, tell, attach, lint or ps in their server form,
 // which take a plan or task ID (ps takes none), or a host command the server
-// answers: host pause, resume or move, or any host command with --all.
+// answers: host pause, resume, move or log, or any host command with --all.
 func serverCommand(args []string) bool {
-	if slices.Contains([]string{"unattended", "decisions", "decide", "overturn", "do", "serve", "summary", "follow-up", "repo", "plan", "task", "step", "updates", "inbox", "ask", "reply", "ack", "resolve", "answered", "merge-queue", "attempt", "recovery", "balance", "review", "timeline", "report", "export", "archive"}, args[0]) {
+	if slices.Contains([]string{"unattended", "decisions", "decide", "overturn", "do", "serve", "summary", "follow-up", "repo", "plan", "task", "step", "updates", "inbox", "ask", "reply", "resolve", "answered", "merge-queue", "attempt", "recovery", "balance", "review", "timeline", "report", "export", "archive"}, args[0]) {
 		return true
 	}
 	if args[0] == "host" {
-		return len(args) > 1 && (slices.Contains([]string{"pause", "resume", "move"}, args[1]) || slices.Contains(args[1:], "--all"))
+		return len(args) > 1 && (slices.Contains([]string{"pause", "resume", "move", "log"}, args[1]) || slices.Contains(args[1:], "--all"))
 	}
 	if args[0] == "ps" {
 		return !slices.Contains(args[1:], "--github")

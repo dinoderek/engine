@@ -135,7 +135,7 @@ func TestInvalidPolicyAtFirstLoadIsLegacy(t *testing.T) {
 // leaves the policy alone.
 func TestBrokenFileElsewhereKeepsTodaysBehaviour(t *testing.T) {
 	t.Parallel()
-	c, h, _, _, _ := setup(t)
+	c, h, _, plan, _ := setup(t)
 	withPolicy(t, c, c.Config, "[recovery]\nmode = \"advise\"\n")
 	pass(t, c)
 	good := c.RecoveryPolicy()
@@ -160,12 +160,15 @@ func TestBrokenFileElsewhereKeepsTodaysBehaviour(t *testing.T) {
 	st, _ := snapshotOf(c.Service.Store)
 	read := 0
 	for _, u := range st.Updates {
-		if u.Item == "" && strings.Contains(u.Lead, "could not be read, so nothing is coordinated") && strings.Contains(u.Body, "gb_per_session must be at least 1") {
+		if u.Item == plan.ID && strings.Contains(u.Lead, "could not be read, so nothing is coordinated") && strings.Contains(u.Body, "gb_per_session must be at least 1") {
 			read++
 		}
 	}
 	if read != 1 || len(h.launches) != launched {
 		t.Errorf("configuration notices %d, launches %d, was %d", read, len(h.launches), launched)
+	}
+	if got := stuckNow(t, c); len(got) != 1 || got[0].ID != plan.ID+"/blocked" || !strings.Contains(got[0].Text, "gb_per_session must be at least 1") {
+		t.Errorf("stuck %+v, want the plan, on its configuration", got)
 	}
 }
 

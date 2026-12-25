@@ -16,7 +16,7 @@ const (
 	ClaimWait = control.ClaimWait
 	// StallWait is how long a session may wait for input with no hard stop
 	// raised.
-	StallWait = 10 * time.Minute
+	StallWait = control.StallWait
 	// DenialLead is how long before a wait was first seen a permission
 	// denial may have been logged and still be the wait's cause: a session
 	// stops soon after a denial it has no route around, and the coordinator
@@ -170,9 +170,13 @@ func (s Session) Denied() bool {
 // input and why. A signed-out wait leads with the sign-in and names the
 // denial too. A session held at a dialog says so instead.
 func WaitText(s Session, who string, now time.Time) control.Parts {
-	waited := fmt.Sprintf("%s has waited for input for %s", who, waitedFor(now.Sub(s.WaitingSince)))
+	return waitParts(s, fmt.Sprintf("%s has waited for input for %s", who, waitedFor(now.Sub(s.WaitingSince))))
+}
+
+// waitParts is WaitText with waited for how it says that s waits.
+func waitParts(s Session, waited string) control.Parts {
 	if s.AtDialog() {
-		return DialogText(control.NoticeOf(control.NoticeSession, waited+".", "", ""))
+		return DialogText(control.NoticeOf(control.NoticeStuck, waited+".", "", ""))
 	}
 	denial := ""
 	if s.Denied() {
@@ -188,12 +192,12 @@ func WaitText(s Session, who string, now time.Time) control.Parts {
 		if denial != "" {
 			detail += " It also follows a denied permission request, the Permission hard stop (hard-stops.md): " + denial + "."
 		}
-		return control.NoticeOf(control.NoticeSession, fmt.Sprintf("%s, while %s.", waited, signedOutIs(s.Host, s.Harness)), detail, setupCommand(s.Host))
+		return control.NoticeOf(control.NoticeStuck, fmt.Sprintf("%s, while %s.", waited, signedOutIs(s.Host, s.Harness)), detail, setupCommand(s.Host))
 	}
 	if denial == "" {
-		return control.NoticeOf(control.NoticeSession, waited+" without asking through the server.", "It may be waiting on you in its window.", "")
+		return control.NoticeOf(control.NoticeStuck, waited+" without asking through the server.", "It may be waiting on you in its window.", "")
 	}
-	return control.NoticeOf(control.NoticeSession, waited+" after a denied permission request, the Permission hard stop (hard-stops.md).",
+	return control.NoticeOf(control.NoticeStuck, waited+" after a denied permission request, the Permission hard stop (hard-stops.md).",
 		denial+". Allow it with a permission rule in the session, or do it by hand, then tell the session to carry on.", "")
 }
 

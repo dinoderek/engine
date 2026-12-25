@@ -14,6 +14,7 @@ import (
 	"github.com/dinoderek/engine/internal/control"
 	"github.com/dinoderek/engine/internal/hosts"
 	"github.com/dinoderek/engine/internal/telegram"
+	"github.com/dinoderek/engine/internal/ui"
 	"github.com/dinoderek/engine/internal/watch"
 )
 
@@ -63,13 +64,62 @@ func TestACleanupLeftoverStaysOnTheTasksThread(t *testing.T) {
 	for _, u := range f.call(control.Request{Op: "inbox"}).Updates {
 		check(t, !strings.Contains(u.Body, "flag-db"), "the inbox holds update %d: %q", u.ID, u.Body)
 	}
-	sends := tg.sent("sendMessage")
-	said := false
-	for _, c := range sends {
-		check(t, !strings.Contains(textOf(c), "flag-db"), "Telegram was sent %q", textOf(c))
-		said = said || strings.Contains(textOf(c), "Merged; cleaning up.")
+	for _, c := range tg.sent("sendMessage") {
+		check(t, !strings.Contains(textOf(c), "flag-db") && !strings.Contains(textOf(c), "Merged; cleaning up."), "Telegram was sent %q", textOf(c))
 	}
-	check(t, said, "the session's message to the operator never reached Telegram: %d sends", len(sends))
+}
+
+// A session that waits for input is stuck, and every surface says so from
+// the one read, until it works again: engine summary, the dashboard's inbox
+// and one Telegram message, edited then.
+func TestAWaitingSessionIsStuckOnEverySurfaceUntilItWorks(t *testing.T) {
+	t.Parallel()
+	f := newOpsFleet(t, "mac")
+	tg := newFakeTelegram(t)
+	loop := &telegram.Loop{Service: f.coord.Service, Bot: tg.bot(), Chat: operatorChat, Dashboard: dashboardURL, Logf: t.Logf}
+	task := f.task("Add a flag")
+	f.passes(2)
+	s := runningSession(f, task)
+	d := startDashboardOn(t, f.url, f.token)
+	id := task.ID + "/" + control.StuckWaiting
+	step := func(by time.Duration) {
+		t.Helper()
+		f.clock.add(by)
+		f.pass()
+		if err := loop.Pass(context.Background(), f.clock.now()); err != nil {
+			t.Fatalf("telegram pass: %v", err)
+		}
+	}
+	shown := func(want bool) {
+		t.Helper()
+		summary := f.mustOperator("summary")
+		check(t, strings.Contains(summary, "(waiting since ") == want, "stuck %t, and the summary reads:\n%s", want, summary)
+		var inbox ui.InboxList
+		d.get(t, "/api/inbox", &inbox)
+		if !want {
+			check(t, len(inbox.Cards) == 0, "not stuck, and the inbox holds %+v", inbox.Cards)
+			return
+		}
+		check(t, len(inbox.Cards) == 1 && inbox.Cards[0].ID == id && inbox.Cards[0].Next != "", "stuck, and the inbox holds %+v", inbox.Cards)
+	}
+	s.h.setAgent(s.name, "idle")
+	step(time.Minute)
+	step(4 * time.Minute)
+	step(4 * time.Minute)
+	shown(false)
+	check(t, len(tg.sent("sendMessage")) == 0, "alerted early: %v", tg.sent("sendMessage"))
+	step(4 * time.Minute)
+	step(4 * time.Minute)
+	shown(true)
+	sent := tg.sent("sendMessage")
+	if len(sent) != 1 || !strings.HasPrefix(textOf(sent[0]), "⚠️ <b>Stuck: waiting</b> · ") || sent[0].Body["disable_notification"] != false {
+		t.Fatalf("alerts %v; want one, audible", sent)
+	}
+	s.h.setAgent(s.name, "busy")
+	step(time.Minute)
+	shown(false)
+	edits := tg.edits(tg.message(0))
+	check(t, len(edits) == 1 && strings.HasSuffix(edits[0], "\n\n✅ No longer stuck") && len(tg.sent("sendMessage")) == 1, "the alert's edits %q", edits)
 }
 
 // node is a rendered DOM node, as message_page.js prints it.
@@ -88,8 +138,8 @@ func (n node) tags() string {
 	return strings.Join(out, " ")
 }
 
-// The dashboard's inbox card and thread panel, its real scripts reading a
-// real `engine ui`, show a message's lead first, the recommendation marked,
+// The dashboard's thread panel and, for a question, its inbox card, its
+// real scripts reading a real `engine ui`, show a message's lead first, the recommendation marked,
 // the detail folded in a closed Details and the next step as code; a
 // message written without parts renders as its body, as before.
 func TestTheDashboardShowsAMessagesParts(t *testing.T) {
@@ -108,7 +158,7 @@ func TestTheDashboardShowsAMessagesParts(t *testing.T) {
 	why := "Main is red <at> 904b7af too."
 	asked := m.must("ask", m.task.ID, "Fix lint here?", "--why", why, "--class", "gates", "--choice", "Fix it", "--choice", "Wait")
 	old := "Docs are green.\n\nThe PR is <b>open</b>."
-	plain, err := m.worker.Call(context.Background(), control.Request{Op: "say", ID: m.task.ID, Recipient: "operator", Key: control.Secret(), Body: old})
+	plain, err := m.worker.Call(context.Background(), control.Request{Op: "ask", ID: m.task.ID, Key: control.Secret(), Body: old})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,7 +168,7 @@ func TestTheDashboardShowsAMessagesParts(t *testing.T) {
 	for _, id := range ids {
 		list = append(list, fmt.Sprint(id))
 	}
-	cmd := exec.Command(nodePath, filepath.Join("testdata", "message_page.js"), d.base, m.task.ID, strings.Join(list, ","))
+	cmd := exec.Command(nodePath, filepath.Join("testdata", "message_page.js"), d.base, m.task.ID, strings.Join(list, ","), strings.Join(list[1:], ","))
 	var stderr strings.Builder
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
@@ -131,8 +181,14 @@ func TestTheDashboardShowsAMessagesParts(t *testing.T) {
 	}
 	for surface, rendered := range map[string]map[string]*node{"card": got.Cards, "thread": got.Thread} {
 		structured, question, body := rendered[list[0]], rendered[list[1]], rendered[list[2]]
-		if structured == nil || question == nil || body == nil {
+		if question == nil || body == nil || (structured != nil) != (surface == "thread") {
 			t.Fatalf("%s: rendered %s", surface, out)
+		}
+		check(t, question.tags() == "div details" && question.Children[0].Text == "Fix lint here?" && question.Children[1].Children[1].Text == why,
+			"%s: the question renders %+v", surface, *question)
+		check(t, len(body.Children) == 0 && body.Text == old, "%s: the message without parts renders %+v", surface, *body)
+		if structured == nil {
+			continue
 		}
 		check(t, structured.tags() == "div div details div" && structured.Children[0].Text == parts.Lead &&
 			structured.Children[1].Class == "recommended" && structured.Children[1].Text == "Recommend: "+parts.Recommend &&
@@ -141,9 +197,6 @@ func TestTheDashboardShowsAMessagesParts(t *testing.T) {
 		folded := structured.Children[2]
 		check(t, !folded.Open && folded.tags() == "summary div" && folded.Children[0].Text == "Details" && folded.Children[1].Text == parts.Detail,
 			"%s: the detail is not folded in a closed Details: %+v", surface, folded)
-		check(t, question.tags() == "div details" && question.Children[0].Text == "Fix lint here?" && question.Children[1].Children[1].Text == why,
-			"%s: the question renders %+v", surface, *question)
-		check(t, len(body.Children) == 0 && body.Text == old, "%s: the message without parts renders %+v", surface, *body)
 	}
 	check(t, got.Cards[list[2]].Tag == "p" && got.Thread[list[2]].Tag == "div", "a body renders as before: card %s, thread %s",
 		got.Cards[list[2]].Tag, got.Thread[list[2]].Tag)
@@ -233,8 +286,8 @@ func TestEveryTelegramSendAndEditDisablesLinkPreviews(t *testing.T) {
 	stop := m.tg.loop(m.s.service, operatorChat, dashboardURL)
 	tapped := m.must("ask", m.task.ID, "Merge the docs pass?", "--choice", "Hold", "--choice", "Merge now", "--recommend", "1")[0]
 	elsewhere := m.must("ask", m.task.ID, "Keep the old column? See https://example.test/pr/7", "--choice", "Keep", "--choice", "Drop")[0]
-	said := m.must("tell", m.task.ID, "Rulings at https://example.test/pr/7", "--operator")[0]
-	notice := m.notice(m.task.ID, control.NoticeOf(control.NoticeGeneric, "https://example.test/pr/7 left the merge queue.", "", ""))
+	m.planDone(m.task.ID + ": Docs pass https://example.test/pr/7")
+	m.s.holds(m.plan.ID, m.s.blockedPlan(m.plan.ID))
 	eventually(t, "four sends", func() bool { return len(m.sends()) >= 4 })
 	message := func(lead string) int64 {
 		for i, c := range m.sends() {
@@ -247,14 +300,13 @@ func TestEveryTelegramSendAndEditDisablesLinkPreviews(t *testing.T) {
 	}
 	m.tg.tap("tap-1", operatorChat, message("Merge the docs pass?"), fmt.Sprintf("q:%d:1", tapped.ID))
 	m.call(control.Request{Op: "resolve", ReplyTo: elsewhere.ID, Body: "Keep"})
-	m.call(control.Request{Op: "ack", ReplyTo: said.ID})
-	m.call(control.Request{Op: "ack", ReplyTo: notice.ID})
-	eventually(t, "four edits", func() bool { return len(m.tg.sent("editMessageText")) >= 4 })
+	m.s.holds(m.plan.ID)
+	eventually(t, "three edits", func() bool { return len(m.tg.sent("editMessageText")) >= 3 })
 	stop()
 	m.watchOutage()
 
 	calls := append(m.sends(), m.tg.sent("editMessageText")...)
-	check(t, len(calls) >= 10, "the run made %d sends and edits; want at least 10", len(calls))
+	check(t, len(calls) >= 9, "the run made %d sends and edits; want at least 9", len(calls))
 	for _, c := range calls {
 		previews, _ := c.Body["link_preview_options"].(map[string]any)
 		check(t, previews["is_disabled"] == true && c.Body["parse_mode"] == "HTML", "%s shows link previews: %v", c.Method, c.Body)

@@ -56,7 +56,9 @@ func TestAQuietWorkingSessionIsToldOncePerQuietStretch(t *testing.T) {
 	if n := quietNotices(t, c, task.ID); len(n) != 0 {
 		t.Fatalf("notices before an hour: %q", n)
 	}
+	wantStuck(t, c, "before an hour")
 	advance(2 * time.Minute)
+	wantStuck(t, c, "after an hour", task.ID+"/quiet")
 	n := quietNotices(t, c, task.ID)
 	if len(n) != 1 || !strings.Contains(n[0], "engine attach "+task.ID) || !strings.Contains(n[0], "last screen") || !strings.Contains(n[0], "Nothing was stopped") {
 		t.Fatalf("notices after an hour: %q", n)

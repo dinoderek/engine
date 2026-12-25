@@ -49,6 +49,7 @@ func TestAnIdleStalledSessionIsWokenOnceThenVerified(t *testing.T) {
 	if n := r.recoverySays(t, r.task.ID, "Recovery: your session has waited for input"); n != 1 || r.typedPointers() != 1 {
 		t.Fatalf("%d wake messages, typed %q", n, r.woke)
 	}
+	wantStuck(t, r.c, "while recovery handles the wait")
 	// A pass reads the host before it types: the next one sees the echo.
 	r.run(t, time.Minute, nil)
 	if a := r.only(t).Actions; len(a) != 1 || a[0].Action != string(recovery.Wake) || a[0].Status != control.ActionApplied {
@@ -188,6 +189,7 @@ func TestAPermissionDenialStallEscalatesNamingIt(t *testing.T) {
 	if inc.State != control.IncidentEscalated || r.h.calls() != 0 {
 		t.Fatalf("incident %+v", inc)
 	}
+	wantStuck(t, r.c, "once recovery gave up", r.task.ID+"/recovery")
 	notes := r.operatorNotes(t, "Recovery hands its")
 	for _, want := range []string{"Permission hard stop", "Bash", "git push --force", "force push is not allowed"} {
 		if len(notes) != 1 || !strings.Contains(notes[0], want) {

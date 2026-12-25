@@ -83,7 +83,7 @@ func TestQuietNoticeText(t *testing.T) {
 	if a.Kind != Notice || a.Attempt != "a2" || a.Item != "t2" || !a.Stalled.Equal(t0.Add(-90*time.Minute)) {
 		t.Errorf("action %+v", a)
 	}
-	p := parts(t, a, control.NoticeSession)
+	p := parts(t, a, control.NoticeStuck)
 	for _, want := range []string{"demo-2", "t2", "devbox", "1h30m0s"} {
 		if !strings.Contains(p.Lead, want) {
 			t.Errorf("lead lacks %q: %s", want, p.Lead)
@@ -108,7 +108,7 @@ func TestALongScreenIsKeptWholeInTheDetail(t *testing.T) {
 	if len(acts) != 1 {
 		t.Fatalf("actions %v", acts)
 	}
-	p := parts(t, acts[0], control.NoticeSession)
+	p := parts(t, acts[0], control.NoticeStuck)
 	if !strings.Contains(p.Detail, strings.TrimRight(s.Screen, "\n")) || utf8.RuneCountInString(p.Detail) <= control.DetailRunes {
 		t.Errorf("the detail is cut: %d characters", utf8.RuneCountInString(p.Detail))
 	}

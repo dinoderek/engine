@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 )
 
 func (s Service) transition(tx *Tx, a Actor, r Request) (Response, error) {
@@ -96,8 +97,12 @@ func (s Service) coordinate(tx *Tx, item *Item, op string, after []string) error
 	if op == "stop" && item.Coordinating {
 		item.StoppedAt = s.now()
 	}
+	if !item.Coordinating || op == "stop" {
+		// What an earlier run found no longer says anything of this one.
+		tx.dropCauses(item.ID)
+	}
 	item.Coordinating = op == "run"
-	item.After, item.AfterNotice = nil, ""
+	item.After, item.AfterNotice, item.AfterSince = nil, "", time.Time{}
 	return nil
 }
 

@@ -52,13 +52,13 @@ async function scenario(name, fn) {
   await scenario("no answer and a server error resend the same key", async () => {
     const { writes, sent } = boot([new Error("offline"), { status: 502, body: { error: "control server unreachable" } }, { status: 200, body: { data: {} } }]);
     const f = writes.form();
-    const lost = await f.send("/api/updates/4/ack", {});
+    const lost = await f.send("/api/updates/4/resolve", {});
     assert.equal(lost.status, 0);
     assert.equal(lost.ok, false);
-    const bad = await f.send("/api/updates/4/ack", {});
+    const bad = await f.send("/api/updates/4/resolve", {});
     assert.equal(bad.status, 502);
     assert.equal(bad.error, "control server unreachable");
-    assert.equal((await f.send("/api/updates/4/ack", {})).ok, true);
+    assert.equal((await f.send("/api/updates/4/resolve", {})).ok, true);
     assert.deepEqual(sent.map((s) => s.body.key), ["key-1", "key-1", "key-1"]);
   });
   await scenario("a definite answer renews the key, and a refusal passes its reason on", async () => {
@@ -78,9 +78,9 @@ async function scenario(name, fn) {
   await scenario("outside a secure context the key comes from getRandomValues", async () => {
     const { writes, sent } = boot([{ status: 200, body: { data: {} } }, { status: 500, body: {} }, { status: 200, body: {} }], false);
     const f = writes.form();
-    assert.equal((await f.send("/api/updates/4/ack", {})).ok, true);
-    await f.send("/api/updates/4/ack", {});
-    await f.send("/api/updates/4/ack", {});
+    assert.equal((await f.send("/api/updates/4/resolve", {})).ok, true);
+    await f.send("/api/updates/4/resolve", {});
+    await f.send("/api/updates/4/resolve", {});
     assert.deepEqual(sent.map((s) => s.body.key), ["01".repeat(16), "02".repeat(16), "02".repeat(16)]);
   });
   await scenario("each form has its own key", async () => {

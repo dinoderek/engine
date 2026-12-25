@@ -127,6 +127,10 @@ func TestTheIntegrationBranchIsDeletedOnlyFromItsDeliveredTip(t *testing.T) {
 	if n := operatorNotices(t, d.c, d.plan.ID); len(n) != 1 || !strings.Contains(n[0].Body, "engine setup --host devbox") || d.o.tip(in.Branch) != in.Tip {
 		t.Fatalf("notices %+v, branch at %q", n, d.o.tip(in.Branch))
 	}
+	wantStuck(t, d.c, "while its deletion is refused", d.plan.ID+"/blocked")
+	d.g.deleteErr = errors.New("connection reset")
+	pass(t, d.c)
+	wantStuck(t, d.c, "after a call with no answer", d.plan.ID+"/blocked")
 	other := d.o.change(in.Tip, "late.txt", "late\n", "late")
 	d.g.deleteErr, d.g.deleting = nil, func() { d.o.set(in.Branch, other) }
 	pass(t, d.c)

@@ -3,6 +3,7 @@ package controlrun
 import (
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/dinoderek/engine/internal/control"
 	"github.com/dinoderek/engine/internal/hostops"
@@ -108,7 +109,8 @@ func (c *Coordinator) readBranch(b planBranch, local hosts.Host) (bool, error) {
 	in := b.v.Integration
 	got, err := remote.PlanBranch(c.Client(local), hostops.PlanBranchRequest{Repo: b.repo, Remote: b.remote, Branch: in.Branch})
 	if err != nil {
-		return false, c.hostFailed(b.v.Plan, local.Name, "read", err)
+		// Only a read finds a taken name free.
+		return false, errors.Join(c.hostFailed(b.v.Plan, local.Name, "read", err), c.keepFound(b.v.Plan, func(o control.Cause) bool { return strings.HasPrefix(o.Key, collisionKey) }))
 	}
 	if err := c.answered(b); err != nil {
 		return false, err
@@ -239,11 +241,13 @@ func (c *Coordinator) createBranch(b planBranch, base string, local hosts.Host) 
 	return false, c.Service.AnswerBranchCall(b.v.Plan, call)
 }
 
+const collisionKey = "integration-collision/"
+
 // collision tells the operator, once per tip, that the plan's branch name
 // is taken on origin: nothing of the plan starts until it is free.
 func (c *Coordinator) collision(b planBranch, got hostops.Branched) error {
 	in := b.v.Integration
-	return c.notice(b.v.Plan, "integration-collision/"+got.Tip, control.NoticeOf(control.NoticeGeneric,
+	return c.raise(b.v.Plan, control.Cause{Item: b.v.Plan, Reason: control.StuckBranch, Key: collisionKey + got.Tip}, control.NoticeOf(control.NoticeStuck,
 		fmt.Sprintf("%s's integration branch %s is already on origin, at %s, which engine did not create: its tasks are held.", b.v.Plan, in.Branch, got.Tip),
 		got.Reason+". Engine never adopts it. Delete that branch on origin, or change the plan to task delivery; the branch is created once the name is free.", ""))
 }
@@ -269,10 +273,8 @@ func (c *Coordinator) integrateHead(b planBranch, q reconcile.QueueItem, cfg *ho
 	host, ok := cfg.Hosts[q.Host]
 	if !ok {
 		why := fmt.Sprintf("its task's host %q is not in hosts.toml", q.Host)
-		if err := c.notice(q.Task, "integrate-host/"+q.Host, control.NoticeOf(control.NoticeHost, q.Task+" left its plan's integration queue.", why, "")); err != nil {
-			return err
-		}
-		return c.Service.RecordIntegrateRefused(q.Task, q.Request.ID, why)
+		return c.Service.RecordIntegrateRefused(q.Task, q.Request.ID, why, control.NoticeOf(control.NoticeStuck,
+			q.Task+" left its plan's integration queue: "+why+".", "", "engine setup"))
 	}
 	if q.Failures >= reconcile.GhFailures {
 		return c.failedHead(q)
@@ -287,7 +289,7 @@ func (c *Coordinator) integrateHead(b planBranch, q reconcile.QueueItem, cfg *ho
 	var unreachable *remote.UnreachableError
 	switch {
 	case errors.As(err, &outdated) && verified(ev.Form):
-		return c.Service.RecordIntegrateRefused(q.Task, q.Request.ID, outdated.Error()+". Run the full gate if the host cannot be updated")
+		return c.Service.RecordIntegrateRefused(q.Task, q.Request.ID, outdated.Error()+". Run the full gate if the host cannot be updated", control.Parts{})
 	case errors.As(err, &outdated), errors.As(err, &refused):
 		// The host changed nothing: its setup is the operator's to fix.
 		if err := c.hostFailed(b.v.Plan, host.Name, "integrate", err); err != nil {
@@ -314,11 +316,9 @@ func (c *Coordinator) integrateHead(b planBranch, q reconcile.QueueItem, cfg *ho
 // told why.
 func (c *Coordinator) failedHead(q reconcile.QueueItem) error {
 	why := fmt.Sprintf("integrating %s failed %d times on host %s with no known outcome: %s", q.Request.Evidence.Head, q.Failures, q.Host, q.Reason)
-	if err := c.notice(q.Task, fmt.Sprintf("integrate-failed/%d", q.Request.ID), control.NoticeOf(control.NoticeHost,
-		q.Task+" left its plan's integration queue.", why, "Check engine setup and git access on host "+q.Host+".")); err != nil {
-		return err
-	}
-	return c.Service.RecordIntegrateRefused(q.Task, q.Request.ID, why)
+	return c.Service.RecordIntegrateRefused(q.Task, q.Request.ID, why, control.NoticeOf(control.NoticeStuck,
+		fmt.Sprintf("%s left its plan's integration queue: integrating it failed %d times on host %s.", q.Task, q.Failures, q.Host),
+		why+".", "engine setup --host "+q.Host))
 }
 
 // answered ends the plan's spell of failed host ops, if one is recorded:
@@ -339,7 +339,7 @@ func (c *Coordinator) answerIntegrate(plan string, call control.BranchCall, got 
 	case hostops.IntegrateDone, hostops.IntegrateAlready:
 		return c.Service.RecordIntegrated(call.Task, call.Request, call.ExpectedTip, got.Reason)
 	case hostops.IntegrateInvalid:
-		return c.Service.RecordIntegrateRefused(call.Task, call.Request, got.Reason)
+		return c.Service.RecordIntegrateRefused(call.Task, call.Request, got.Reason, control.Parts{})
 	case hostops.IntegrateStale:
 		err = c.Service.RecordBranchMoved(plan, got.Tip, got.Reason+".")
 	case hostops.IntegrateMissing:
@@ -370,13 +370,15 @@ func (c *Coordinator) hostFailed(plan, host, op string, err error) error {
 		c.log("integration %s: %s on %s: outcome unknown: %v", plan, op, host, err)
 		since, ferr := c.Service.RecordBranchFailure(plan)
 		if ferr != nil || c.now().Sub(since) < reconcile.HostWait {
-			return ferr
+			return errors.Join(ferr, c.keepFound(plan, func(o control.Cause) bool { return strings.HasPrefix(o.Key, "integration-host/") }))
 		}
-		return c.notice(plan, fmt.Sprintf("integration-failing/%d", since.Unix()), control.NoticeOf(control.NoticeHost,
+		return c.raise(plan, control.Cause{Item: plan, Reason: control.StuckBlocked, Key: fmt.Sprintf("integration-failing/%d", since.Unix()), Since: since,
+			Next: "engine setup --host " + host}, control.NoticeOf(control.NoticeStuck,
 			fmt.Sprintf("%s's integration branch ops have failed for %s with no known outcome, so its integrations wait.", plan, reconcile.HostWait),
 			fmt.Sprintf("The latest, the %s on host %s: %v", op, host, err), "Check engine setup and git access on host "+host+"."))
 	}
-	return c.notice(plan, "integration-host/"+distinct(err.Error()), control.NoticeOf(control.NoticeHost,
+	return c.raise(plan, control.Cause{Item: plan, Reason: control.StuckBlocked, Key: "integration-host/" + distinct(err.Error()),
+		Next: "engine setup --host " + host}, control.NoticeOf(control.NoticeStuck,
 		fmt.Sprintf("Host %s refused the %s of %s's integration branch, so its integrations wait.", host, op, plan), err.Error(), ""))
 }
 

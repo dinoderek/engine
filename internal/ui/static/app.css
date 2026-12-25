@@ -210,15 +210,13 @@ tr.needs-feedback td { background: var(--attention-ground); }
    recommended one on wash, an underlined note and the buttons, with a
    hairline under it as under a table row. */
 .inbox-head { margin: 0 0 12px; padding-bottom: 8px; border-bottom: 2px solid var(--ink); font-size: 12px; line-height: 16px; }
-.inbox-bulk { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 8px; }
-.inbox-bulk:has(> button[hidden]):has(> .bulk-result:empty) { display: none; }
-.bulk-result.bad { color: var(--danger); }
 .inbox:focus-visible, .card a:focus-visible, .note:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .cards { list-style: none; margin: 0; padding: 0; }
 .card { padding: 16px 0; border-bottom: 1px solid var(--line); min-width: 0; overflow-wrap: anywhere; }
 .card-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-bottom: 8px; font-size: 12px; line-height: 16px; }
 .badge { padding: 2px 8px; border-radius: 4px; font-weight: 600; color: var(--muted); background: var(--wash); }
 .badge.question { color: var(--attention); background: var(--attention-ground); }
+.badge.stuck { color: var(--ink); }
 .badge.class { padding: 0; font-weight: 400; background: none; }
 .card-title { font-size: 18px; line-height: 24px; font-weight: 600; }
 a.card-title { color: var(--ink); text-decoration: none; }

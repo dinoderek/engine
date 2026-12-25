@@ -1,6 +1,7 @@
 package telegram
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -22,6 +23,8 @@ type botServer struct {
 	updates  []Incoming
 	next     int
 	onCall   func(string, map[string]any)
+	// code is the error a failure answers with: 500 when unset.
+	code int
 	// unparsed is how many HTML messages to refuse as unparsable; plain
 	// counts the plain-text messages sent after a refusal.
 	unparsed, plain int
@@ -71,7 +74,7 @@ func fakeBot(t *testing.T) (Bot, *botServer) {
 		}
 		if f.failures[method] > 0 {
 			f.failures[method]--
-			_, _ = fmt.Fprint(w, `{"ok":false,"error_code":500}`)
+			_, _ = fmt.Fprintf(w, `{"ok":false,"error_code":%d}`, cmp.Or(f.code, 500))
 			return
 		}
 		var result any = true
@@ -121,6 +124,20 @@ func command(t *testing.T, s control.Service, r control.Request) control.Respons
 		t.Fatal(err)
 	}
 	return out
+}
+
+// complete has the coordinator say plan is complete, with line on a task.
+func complete(t *testing.T, l *Loop, plan, line string) control.Update {
+	t.Helper()
+	var u control.Update
+	if err := l.Service.Store.Write(t.Context(), func(tx *control.Tx) error {
+		u = tx.AppendUpdate(coordinatorActor, control.Request{ID: plan, Recipient: "operator", Parts: control.Parts{Notice: control.NoticePlanComplete}},
+			"say", control.PlanCompleteLead+"\n"+line, instant)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return u
 }
 func ask(t *testing.T, l *Loop, plan string) control.Update {
 	t.Helper()
@@ -194,35 +211,6 @@ func TestQuestionSendsOnceRetriesAndRestarts(t *testing.T) {
 	rows, _, _, _ = deliveries(store)
 	if rows[0].Update != q.ID || rows[0].Message == 0 || len(rows) != 2 {
 		t.Fatalf("rows %+v", rows)
-	}
-}
-
-func TestDigestBatchesRateLimitsAndEditsAcknowledgements(t *testing.T) {
-	l, f, plan := testLoop(t)
-	first := command(t, l.Service, control.Request{Op: "say", ID: plan, Recipient: "operator", Body: "one"}).Updates[0]
-	command(t, l.Service, control.Request{Op: "say", ID: plan, Recipient: "operator", Body: "two"})
-	pass(t, l, instant)
-	command(t, l.Service, control.Request{Op: "say", ID: plan, Recipient: "operator", Body: "three"})
-	pass(t, l, instant.Add(59*time.Second))
-	if len(f.calls["sendMessage"]) != 1 {
-		t.Fatal("digest sent too early")
-	}
-	body := f.calls["sendMessage"][0]
-	if body["disable_notification"] != true || !strings.Contains(body["text"].(string), "one") || !strings.Contains(body["text"].(string), "two") {
-		t.Fatal(body)
-	}
-	command(t, l.Service, control.Request{Op: "ack", ReplyTo: first.ID})
-	pass(t, l, instant.Add(time.Minute))
-	if len(f.calls["sendMessage"]) != 2 || len(f.calls["editMessageText"]) != 1 {
-		t.Fatalf("calls %+v", f.calls)
-	}
-	text := f.calls["editMessageText"][0]["text"].(string)
-	if !strings.Contains(text, "✓ ℹ️ <b>Notice</b> · b-p2 Plan\none") || !strings.Contains(text, "\n\nℹ️ <b>Notice</b> · b-p2 Plan\ntwo") {
-		t.Fatal(text)
-	}
-	pass(t, l, instant.Add(time.Minute))
-	if len(f.calls["editMessageText"]) != 1 {
-		t.Fatal("repeated settlement")
 	}
 }
 
@@ -300,9 +288,9 @@ func TestPendingQuestionSettledBeforeRetryIsNotSent(t *testing.T) {
 
 func TestPendingSendAndDigestThrottleSurviveReopen(t *testing.T) {
 	l, f, plan := testLoop(t)
-	command(t, l.Service, control.Request{Op: "say", ID: plan, Recipient: "operator", Body: "first digest"})
+	complete(t, l, plan, "first digest")
 	pass(t, l, instant)
-	command(t, l.Service, control.Request{Op: "say", ID: plan, Recipient: "operator", Body: "pending digest"})
+	complete(t, l, plan, "pending digest")
 	q := ask(t, l, plan)
 	f.setFailures("sendMessage", 1)
 	if err := l.Pass(context.Background(), instant.Add(time.Second)); err == nil {
@@ -433,7 +421,7 @@ func TestPermanentEditFailureDoesNotBlockLaterDeliveries(t *testing.T) {
 	command(t, l.Service, control.Request{Op: "resolve", ReplyTo: q.ID, Body: "first answer"})
 	f.setFailures("editMessageText", 1000)
 	ask(t, l, plan)
-	command(t, l.Service, control.Request{Op: "say", ID: plan, Recipient: "operator", Body: "new digest"})
+	complete(t, l, plan, "new digest")
 	if err := l.Pass(context.Background(), instant); err == nil {
 		t.Fatal("failed edit was not reported")
 	}

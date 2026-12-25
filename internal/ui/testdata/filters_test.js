@@ -21,12 +21,12 @@ const PLAN = {
   counts: { done: 0, in_progress: 0, ready: 0, blocked: 1 },
   tasks: [{ id: "t31", title: "Docs", state: "todo", group: "blocked", waiting: [{ id: "t30", title: "API", state: "running", plan: "p24" }, { id: "t33", name: "eng-api-t33", one_shot: true, plan: "p32", state: "running" }], version: 1, actions: [] }],
 };
-const card = (update, kind, extra) => Object.assign({ update, kind, author: "t8", at: AT, body: "Body " + update, title: "Card " + update }, extra);
+const card = (update, kind, extra) => Object.assign({ id: String(update), update, kind, author: "t8", at: AT, body: "Body " + update, title: "Card " + update }, extra);
 const CARDS = [
   card(5, "question", { item: "t8", title: "API", plan: "p24", plan_title: "Control server rollout", plan_state: "executing", running: true, task_state: "in-review" }),
   card(6, "question", { item: "p3", title: "Checkout", plan: "p3", plan_title: "Checkout", plan_state: "done", task: "t2", task_state: "failed" }),
   card(7, "question", { item: "", title: "Host mac", host: "mac" }),
-  card(9, "message", { item: "t9", title: "Docs", plan: "p24", plan_title: "Control server rollout", plan_state: "executing", running: true, task_state: "running" }),
+  card(9, "stuck", { reason: "quiet", item: "t9", title: "Docs", plan: "p24", plan_title: "Control server rollout", plan_state: "executing", running: true, task_state: "running" }),
 ];
 
 async function page(hash, body) {
@@ -36,7 +36,7 @@ async function page(hash, body) {
     const u = new URL(url, "http://127.0.0.1");
     if (u.pathname === "/api/plans") return reply(PLANS);
     if (u.pathname === "/api/plans/p24") return reply(PLAN);
-    if (u.pathname === "/api/inbox") return reply({ cards: CARDS, questions: 3, messages: 1 });
+    if (u.pathname === "/api/inbox") return reply({ cards: CARDS, questions: 3, stuck: 1 });
     if (u.pathname === "/api/sessions") return reply({ sessions: [], feedback: 0 });
     return { ok: false, status: 404, statusText: "x", json: async () => ({ error: "not found" }) };
   };
@@ -114,21 +114,22 @@ const scenarios = {
     });
   },
 
-  async "acknowledge all is offered only while no message is hidden"() {
-    await page("#/inbox", async (t) => {
-      assert.equal(t.$("inbox-ack-all").hidden, false, "only a question is hidden");
-      await t.pick("inbox-type", "question");
-      assert.equal(t.$("inbox-ack-all").hidden, true, "a message is hidden");
-      await t.pick("inbox-type", "");
-      assert.equal(t.$("inbox-ack-all").hidden, false);
-    });
+  async "what is stuck shows whether its plan runs or not"() {
+    CARDS.push(card(19, "stuck", { reason: "failed", item: "p3", title: "Checkout", plan: "p3", plan_title: "Checkout", plan_state: "approved" }));
+    try {
+      await page("#/inbox", async (t) => {
+        assert.deepEqual(t.shown(), ["card-5", "card-7", "card-9", "card-19"]);
+        await t.pick("inbox-pstate", "done");
+        assert.ok(!t.shown().includes("card-19"), "a chosen plan state still filters it");
+      });
+    } finally { CARDS.pop(); }
   },
 
   async "the inbox filters by task state, plan, kind and task, and a task's ID shows only its cards"() {
     await page("#/inbox?pstate=all&tstate=failed", async (t) => assert.deepEqual(t.shown(), ["card-6"]));
     await page("#/inbox?pstate=done", async (t) => assert.deepEqual(t.shown(), ["card-6", "card-7"]));
     await page("#/inbox?plan=p24", async (t) => assert.deepEqual(t.shown(), ["card-5", "card-9"]));
-    await page("#/inbox?type=message", async (t) => assert.deepEqual(t.shown(), ["card-9"]));
+    await page("#/inbox?type=stuck", async (t) => assert.deepEqual(t.shown(), ["card-9"]));
     await page("#/inbox", async (t) => {
       const only = t.$("card-6").querySelector(".id");
       assert.equal(only.textContent, "t2");

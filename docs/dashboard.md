@@ -16,7 +16,7 @@ A refresh reads `overview`, `plan-detail` and thread `updates` after its cursor.
 
 Rows and panels show names but links keep IDs. One-shots open the task directly. The list defaults to coordinated plans, newest change first. A plan's creation and last change are its first update and the newest on it or its tasks, acknowledgements aside.
 
-The per-plan view lists unfinished prerequisites, other plans' included. A todo task waiting to start has the plan's question as feedback. On Plans and Sessions, "Needs feedback" opens the question's thread at its update over it, on the plan's thread when it asked (`internal/ui/static/sessions.js`).
+The per-plan view lists unfinished prerequisites, other plans' included. The inbox shows open questions and stuck work (`reports.md`). A todo task waiting to start has the plan's question as feedback. On Plans and Sessions, "Needs feedback" opens the question's thread at its update over it, on the plan's thread when it asked (`internal/ui/static/sessions.js`).
 
 Plan delivery shows branch, progress, waits, validation and task landings (`plan-delivery.md`). Finalisation names the holder, host and which merges pause (`plan-finalisation.md`).
 

@@ -17,14 +17,19 @@ type WorkSummary struct {
 	Pending   []SummaryPlan `json:"pending"`
 }
 
+// Attention is one thing that waits for the operator: an open question, or
+// an item StuckItems shows.
 type Attention struct {
-	Target    string   `json:"target"`
-	Reason    string   `json:"reason"`
-	Notice    int      `json:"notice,omitempty"`
-	Question  int      `json:"question,omitempty"`
-	Choices   []string `json:"choices,omitempty"`
-	Recommend string   `json:"recommend,omitempty"`
-	Next      string   `json:"next,omitempty"`
+	Target string `json:"target"`
+	// Reason is the question, or why the item is stuck; Stuck is then which
+	// of StuckReasons, and Since when it began.
+	Reason    string    `json:"reason"`
+	Stuck     string    `json:"stuck,omitempty"`
+	Since     time.Time `json:"since,omitzero"`
+	Question  int       `json:"question,omitempty"`
+	Choices   []string  `json:"choices,omitempty"`
+	Recommend string    `json:"recommend,omitempty"`
+	Next      string    `json:"next,omitempty"`
 }
 
 type SummaryPlan struct {
@@ -59,7 +64,7 @@ type summaryFacts struct {
 	attempts      map[string]Attempt
 	queue         map[string]QueueEntry
 	asked         map[string]int
-	notices       map[string]int
+	stuck         map[string]bool
 }
 
 func (s Service) workSummary(tx *Tx, a Actor) (Response, error) {
@@ -68,12 +73,15 @@ func (s Service) workSummary(tx *Tx, a Actor) (Response, error) {
 	}
 	out := WorkSummary{Attention: []Attention{}, Running: []SummaryPlan{}, Pending: []SummaryPlan{}}
 	f := summaryFacts{placementWait: s.PlacementWait, sessions: map[string]SessionRow{}, attempts: map[string]Attempt{},
-		queue: map[string]QueueEntry{}, asked: map[string]int{}, notices: map[string]int{}}
+		queue: map[string]QueueEntry{}, asked: map[string]int{}, stuck: map[string]bool{}}
 	out.Unseen = tx.unseenDecisions()
-	out.readInbox(tx, f)
-	for _, incident := range tx.OpenIncidents() {
-		out.Attention = append(out.Attention, Attention{Target: cmp.Or(summaryName(tx, incident.Target), incident.Host),
-			Reason: fmt.Sprintf("%s (%s, %s)", incident.Cause, incident.State, incident.ID)})
+	out.readQuestions(tx, f)
+	for _, st := range StuckItems(tx, s.now()) {
+		if st.Question != 0 {
+			continue // the question says it
+		}
+		f.stuck[st.Item] = true
+		out.Attention = append(out.Attention, Attention{Target: strings.TrimSpace(st.Name + " " + st.Title), Reason: st.Text, Stuck: st.Reason, Since: st.Since, Next: st.Next})
 	}
 	for _, q := range tx.QueueEntries() {
 		f.queue[q.Task] = q
@@ -91,10 +99,10 @@ func (s Service) workSummary(tx *Tx, a Actor) (Response, error) {
 		plan := SummaryPlan{Name: WorkName(repo, p), ID: p.ID, Repo: repo.Slug, Title: Summary(p.Title), Total: len(tasks),
 			Status: PlanStatus(p, tasks, f.asked[p.ID] != 0), Coordinating: p.Coordinating}
 		p.Name = plan.Name
-		out.addPlan(tx, &plan, p, f)
+		addPlan(tx, &plan, p, f)
 		for _, task := range tasks {
 			task.Name = WorkName(repo, task)
-			out.addTask(tx, &plan, task, f)
+			addTask(tx, &plan, task, f)
 		}
 		if p.OneShot && len(tasks) == 1 {
 			task := tasks[0]
@@ -104,8 +112,8 @@ func (s Service) workSummary(tx *Tx, a Actor) (Response, error) {
 			out.Running = append(out.Running, plan)
 		} else {
 			if len(plan.Waiting) == 0 {
-				if id := f.notices[p.ID]; id != 0 {
-					plan.wait(fmt.Sprintf("check notice #%d", id))
+				if f.stuck[p.ID] {
+					plan.wait("needs attention, as above")
 				} else {
 					plan.wait("awaiting dispatch")
 				}
@@ -120,22 +128,13 @@ func (t *Tx) unfinishedPlans() []Item {
 	return fetchAll[Item](t, "SELECT data FROM items WHERE kind='plan' AND state NOT IN ('done','cancelled')"+byNumber)
 }
 
-// Questions precede notices even when a large backlog puts them beyond
-// the first inbox page. A reply or acknowledgement does not settle one.
-func (out *WorkSummary) readInbox(tx *Tx, f summaryFacts) {
-	var notices []Attention
-	for u := range tx.InboxAfter(0, "") {
+// readQuestions lists every open question, fleet questions included. A reply
+// does not settle one.
+func (out *WorkSummary) readQuestions(tx *Tx, f summaryFacts) {
+	for u := range tx.OpenQuestions(0, "") {
 		parts := PartsOf(u)
-		entry := Attention{Target: cmp.Or(summaryName(tx, u.Item), u.Host, "fleet"), Reason: parts.Lead, Next: parts.Next, Recommend: parts.Recommend}
-		if !u.RequiresReply {
-			switch parts.Notice {
-			case NoticeWarning, NoticeSession, NoticeHost, NoticeCleanup, NoticeGeneric:
-				entry.Notice = u.ID
-				f.notices[u.Item] = u.ID
-				notices = append(notices, entry)
-			}
-			continue
-		}
+		entry := Attention{Target: cmp.Or(summaryName(tx, u.Item), u.Host, "fleet"), Reason: parts.Lead, Next: parts.Next, Recommend: parts.Recommend,
+			Question: u.ID, Choices: u.Choices}
 		f.asked[u.Item] = cmp.Or(f.asked[u.Item], u.ID)
 		if u.Task != "" {
 			if task := summaryName(tx, u.Task); task != entry.Target {
@@ -143,16 +142,14 @@ func (out *WorkSummary) readInbox(tx *Tx, f summaryFacts) {
 			}
 			f.asked[u.Task] = cmp.Or(f.asked[u.Task], u.ID)
 		}
-		entry.Question, entry.Choices = u.ID, u.Choices
 		if i := u.Recommended; i != nil && *i >= 0 && *i < len(u.Choices) {
 			entry.Recommend = cmp.Or(entry.Recommend, u.Choices[*i])
 		}
 		out.Attention = append(out.Attention, entry)
 	}
-	out.Attention = append(out.Attention, notices...)
 }
 
-func (out *WorkSummary) addPlan(tx *Tx, plan *SummaryPlan, p Item, f summaryFacts) {
+func addPlan(tx *Tx, plan *SummaryPlan, p Item, f summaryFacts) {
 	if id := f.asked[p.ID]; id != 0 {
 		plan.wait(fmt.Sprintf("question #%d", id))
 	}
@@ -170,15 +167,15 @@ func (out *WorkSummary) addPlan(tx *Tx, plan *SummaryPlan, p Item, f summaryFact
 		case in == nil || in.Tip == "":
 			plan.wait("integration branch creation")
 		case in.Missing:
-			out.problem(plan, p, "integration branch missing")
+			plan.wait(p.Name + " integration branch missing")
 		case in.Moved != "":
-			out.problem(plan, p, "integration branch moved")
+			plan.wait(p.Name + " integration branch moved")
 		}
 	}
-	out.session(plan, p, f)
+	addSession(plan, p, f)
 }
 
-func (out *WorkSummary) addTask(tx *Tx, plan *SummaryPlan, t Item, f summaryFacts) {
+func addTask(tx *Tx, plan *SummaryPlan, t Item, f summaryFacts) {
 	if t.State == "done" {
 		plan.Done++
 		return
@@ -188,13 +185,13 @@ func (out *WorkSummary) addTask(tx *Tx, plan *SummaryPlan, t Item, f summaryFact
 	}
 	switch {
 	case t.Held:
-		out.problem(plan, t, "held")
+		plan.wait(t.Name + " held")
 	case t.State == "failed":
-		out.problem(plan, t, "failed")
+		plan.wait(t.Name + " failed")
 	case f.asked[t.ID] != 0:
 		plan.wait(fmt.Sprintf("question #%d", f.asked[t.ID]))
 	case t.State == "needs-human":
-		out.problem(plan, t, "needs human input")
+		plan.wait(t.Name + " needs human input")
 	case t.State == "todo" && plan.Coordinating:
 		if !plan.dependencies(tx, t.Depends) && f.asked[plan.ID] == 0 && f.placementWait != nil {
 			if reason := f.placementWait(t); reason != "" {
@@ -202,12 +199,7 @@ func (out *WorkSummary) addTask(tx *Tx, plan *SummaryPlan, t Item, f summaryFact
 			}
 		}
 	}
-	out.session(plan, t, f)
-}
-
-func (out *WorkSummary) problem(plan *SummaryPlan, item Item, reason string) {
-	out.Attention = append(out.Attention, Attention{Target: item.Name + " " + Summary(item.Title), Reason: reason})
-	plan.wait(item.Name + " " + reason)
+	addSession(plan, t, f)
 }
 
 func (plan *SummaryPlan) wait(reason string) {
@@ -240,20 +232,20 @@ func (plan *SummaryPlan) dependencies(tx *Tx, ids []string) bool {
 	return waiting
 }
 
-func (out *WorkSummary) session(plan *SummaryPlan, item Item, f summaryFacts) {
+func addSession(plan *SummaryPlan, item Item, f summaryFacts) {
 	row, ok := f.sessions[item.ID]
 	if !ok || workDone(item) {
 		return
 	}
 	switch at := f.attempts[item.ID]; {
 	case at.State == "dispatching" || at.Moved() || at.Reason == EndRefused:
-		out.launchWait(plan, item, at)
+		launchWait(plan, item, at)
 		return
 	case row.Observed == "exited":
-		out.problem(plan, item, "session exited on "+row.Host)
+		plan.wait(item.Name + " session exited on " + row.Host)
 		return
 	case row.Observed == "limited":
-		out.problem(plan, item, "usage limit on "+row.Host)
+		plan.wait(item.Name + " usage limit on " + row.Host)
 	}
 	session := SummarySession{Name: row.Name, Started: row.Started, ID: item.ID, Title: Summary(item.Title), State: item.State, Host: row.Host, Observed: row.Observed, PR: item.PR}
 	if item.Kind == "plan" {
@@ -273,7 +265,7 @@ func (out *WorkSummary) session(plan *SummaryPlan, item Item, f summaryFacts) {
 
 // A move or refused launch can leave an ended attempt in the session
 // view for redispatch. Its synthetic exited observation is not a crash.
-func (out *WorkSummary) launchWait(plan *SummaryPlan, item Item, at Attempt) {
+func launchWait(plan *SummaryPlan, item Item, at Attempt) {
 	switch status := DispatchStatus(at); {
 	case at.Ending == EndStopped:
 		if !item.Held {
@@ -282,9 +274,9 @@ func (out *WorkSummary) launchWait(plan *SummaryPlan, item Item, at Attempt) {
 	case at.Moved() || at.Ending == EndMoved:
 		plan.wait(item.Name + " awaiting dispatch " + moveWhere(at))
 	case at.Reason == EndRefused:
-		out.problem(plan, item, "launch refused on "+at.Host+": "+Summary(at.Refusal))
+		plan.wait(item.Name + " launch refused on " + at.Host + ": " + Summary(at.Refusal))
 	case status != "":
-		out.problem(plan, item, Summary(status))
+		plan.wait(item.Name + " " + Summary(status))
 	default:
 		plan.wait(item.Name + " dispatching on " + at.Host)
 	}
@@ -298,10 +290,16 @@ func summaryName(tx *Tx, id string) string {
 	if !ok {
 		return id
 	}
+	return workName(tx, i, tx.item)
+}
+
+// workName is the name i's work goes by: a one-shot's is its task's. item
+// reads an item, its repository.
+func workName(tx *Tx, i Item, item func(string) Item) string {
 	if i.OneShot {
-		if tasks := tx.ItemsOfPlan(id); len(tasks) == 1 {
+		if tasks := tx.ItemsOfPlan(i.ID); len(tasks) == 1 {
 			i = tasks[0]
 		}
 	}
-	return WorkName(tx.item(i.Repo), i)
+	return WorkName(item(i.Repo), i)
 }

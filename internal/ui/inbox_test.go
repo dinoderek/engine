@@ -25,10 +25,10 @@ func questioning(u *control.Update) { u.RequiresReply = true }
 func TestInboxAndThreadEncodeMessageParts(t *testing.T) {
 	parts := control.Parts{Lead: "Build is green", Recommend: "Merge", Detail: "All checks passed", Next: "Review the diff", Notice: control.NoticeGeneric}
 	updates := []control.Update{
-		{ID: 1, Kind: "say", Item: "t8", Body: control.JoinParts(parts), Parts: parts},
-		{ID: 2, Kind: "say", Item: "t8", Body: "Legacy\n\nStill one body"},
+		{ID: 1, Kind: "ask", Item: "t8", Body: control.JoinParts(parts), Parts: parts, RequiresReply: true},
+		{ID: 2, Kind: "ask", Item: "t8", Body: "Legacy\n\nStill one body", RequiresReply: true},
 	}
-	cards := inboxList(updates, nil, nil, nil).Cards
+	cards := inboxList(updates, nil, nil, nil, nil).Cards
 	messages := threadWindow("t8", updates, 0, 0).Messages
 	for _, v := range []struct {
 		name   string
@@ -73,7 +73,7 @@ func inboxItems() (items, repos []control.Item) {
 	return items, repos
 }
 
-func TestInboxListOrdersJoinsAndFilters(t *testing.T) {
+func TestInboxListOrdersAndJoins(t *testing.T) {
 	items, repos := inboxItems()
 	rec := 1
 	updates := []control.Update{
@@ -82,45 +82,50 @@ func TestInboxListOrdersJoinsAndFilters(t *testing.T) {
 			questioning(u)
 			u.Class, u.Choices, u.Recommended = "review", []string{"No", "Yes"}, &rec
 		}),
-		inboxUpdate(7, "acknowledged", "t8", "", nil),
 		inboxUpdate(9, "ask", "p3", "Plan question", func(u *control.Update) { questioning(u); u.Task = "t8" }),
-		inboxUpdate(11, "say", "t404", "Orphan", nil),
-		inboxUpdate(12, "merge-request", "t8", "not a message", nil),
+	}
+	since := time.Date(2026, 11, 7, 8, 0, 0, 0, time.UTC)
+	stuck := []control.Stuck{
+		{ID: "t8/question/5", Item: "t8", Reason: control.StuckQuestion, Question: 5, Text: "Merge it?"},
+		{ID: "t9/quiet", Item: "t9", Title: "Docs", Reason: control.StuckQuiet, Since: since, Text: "It shows no activity.", Next: "engine attach t9"},
+		{ID: "t8/recovery", Item: "t8", Reason: control.StuckRecovery, Question: 5, Text: "Recovery proposes."},
+		{ID: "t404/failed", Item: "t404", Reason: control.StuckFailed, Text: "Failed."},
 	}
 	rows := []control.SessionRow{
 		{Item: "t8", Latest: &control.UpdateRef{Item: "t8", Update: 5, Author: "t8", Summary: "Merge it?"}},
 		{Item: "t9", Latest: &control.UpdateRef{Item: "t9", Update: 3, Summary: "Build is green"}},
 		{Item: "p3"},
 	}
-	got := inboxList(updates, items, repos, rows)
+	got := inboxList(updates, stuck, items, repos, rows)
 	var order []string
 	for _, c := range got.Cards {
-		order = append(order, fmt.Sprintf("%s%d", c.Kind[:1], c.Update))
+		order = append(order, c.Kind+" "+c.ID)
 	}
-	if strings.Join(order, " ") != "q5 q9 m3 m11" || got.Questions != 2 || got.Messages != 2 {
-		t.Fatalf("cards %v, counts %d/%d; want questions first, each oldest first, and only messages", order, got.Questions, got.Messages)
+	if strings.Join(order, ", ") != "question 5, question 9, stuck t9/quiet, stuck t404/failed" || got.Questions != 2 || got.Stuck != 2 {
+		t.Fatalf("cards %q, counts %d/%d; want the questions, then what is stuck and no question covers", order, got.Questions, got.Stuck)
 	}
 	q := got.Cards[0]
 	if q.Title != "API" || q.RepoSlug != "o/alpha" || q.Class != "review" || q.Body != "Merge it?" || len(q.Choices) != 2 || q.Recommended == nil || *q.Recommended != 1 ||
-		q.PR != "https://example.test/o/r/change/8" || q.Latest == nil || q.Latest.Update != 5 || q.State != "in-review" {
+		q.PR != "https://example.test/o/r/change/8" || q.Latest == nil || q.Latest.Update != 5 || q.State != "in-review" || q.Update != 5 {
 		t.Errorf("question card = %+v", q)
 	}
 	if p := got.Cards[1]; p.Title != "Rollout" || p.Task != "t8" || p.PR != "https://example.test/o/r/change/8" || p.Latest == nil || p.Latest.Item != "t8" {
 		t.Errorf("a plan question belongs to its asking session: %+v", p)
 	}
-	if m := got.Cards[2]; m.Kind != "message" || m.PR != "" || m.Class != "" || m.Latest == nil || m.RepoSlug != "o/beta" {
-		t.Errorf("a message card keeps an unsafe PR link out and carries no class: %+v", m)
+	if s := got.Cards[2]; s.Title != "Docs" || s.PR != "" || s.Reason != control.StuckQuiet || !s.At.Equal(since) || s.Latest == nil || s.RepoSlug != "o/beta" ||
+		s.Lead != "It shows no activity." || s.Next != "engine attach t9" || s.Update != 0 {
+		t.Errorf("a stuck card says why, since when and what to run, and keeps an unsafe PR link out: %+v", s)
 	}
 	for i, want := range [][3]string{{"p3", "executing", "in-review"}, {"p3", "executing", "in-review"}, {"", "", "running"}, {"", "", ""}} {
 		c := got.Cards[i]
 		if c.Plan != want[0] || (c.PlanTitle == "Rollout") != (want[0] != "") || c.PlanState != want[1] || c.TaskState != want[2] || c.Running != (want[0] != "") {
-			t.Errorf("card %d places plan %q (%q, running %v), task state %q; want %v", c.Update, c.Plan, c.PlanState, c.Running, c.TaskState, want)
+			t.Errorf("card %s places plan %q (%q, running %v), task state %q; want %v", c.ID, c.Plan, c.PlanState, c.Running, c.TaskState, want)
 		}
 	}
 	if o := got.Cards[3]; o.Title != "" || o.Item != "t404" {
 		t.Errorf("an unknown item still shows: %+v", o)
 	}
-	if empty := inboxList(nil, nil, nil, nil); empty.Cards == nil || len(empty.Cards) != 0 {
+	if empty := inboxList(nil, nil, nil, nil, nil); empty.Cards == nil || len(empty.Cards) != 0 {
 		t.Errorf("an empty inbox must encode as [], got %+v", empty)
 	}
 }
@@ -130,7 +135,7 @@ func TestInboxListNamesTheHostOfAFleetQuestion(t *testing.T) {
 	got := inboxList([]control.Update{inboxUpdate(4, "ask", "", "mac has been unreachable", func(u *control.Update) {
 		questioning(u)
 		u.Host, u.Choices = "mac", []string{"Wait, and resume when it returns", "Move its tasks to other hosts", "Stop its tasks"}
-	})}, items, repos, nil)
+	})}, nil, items, repos, nil)
 	if len(got.Cards) != 1 || got.Questions != 1 {
 		t.Fatalf("cards %+v", got)
 	}
@@ -165,14 +170,14 @@ func inboxFake(pages [][]control.Update) *recorder {
 func TestInboxRoutePagesThroughEveryUpdate(t *testing.T) {
 	first := make([]control.Update, inboxPage)
 	for i := range first {
-		first[i] = inboxUpdate(i+1, "say", "t8", "m", nil)
+		first[i] = inboxUpdate(i+1, "ask", "t8", "m", questioning)
 	}
 	c := inboxFake([][]control.Update{first, {inboxUpdate(inboxPage+1, "ask", "t8", "Last", questioning)}})
 	_, body := newDashboard(c).get(t, "GET", "127.0.0.1:7332", "/api/inbox")
 	var env struct {
 		Data InboxList `json:"data"`
 	}
-	if err := json.Unmarshal([]byte(body), &env); err != nil || len(env.Data.Cards) != inboxPage+1 || env.Data.Questions != 1 {
+	if err := json.Unmarshal([]byte(body), &env); err != nil || len(env.Data.Cards) != inboxPage+1 || env.Data.Questions != inboxPage+1 {
 		t.Fatalf("inbox = %d cards, %v; want %d across two pages", len(env.Data.Cards), err, inboxPage+1)
 	}
 	var after []int

@@ -206,10 +206,10 @@ Setup checks it is enabled and restarts; `engine upgrade` restarts it.
 
 ## Watching a run
 
-- `engine summary [--json]` shows alerts, active sessions by plan,
-  then pending plans and waits.
+- `engine summary [--json]` shows questions and stuck work, active sessions by
+  plan, then pending plans and waits.
 - `engine ps` lists tasks and waiting plans. `engine attach` opens a window.
-- `engine inbox --operator`: hard stops, notices and rulings. Reply with
+- `engine inbox --operator`: open questions. Reply with
   `engine reply <sequence> <text>`. Settle with `engine resolve` to restore
   task state. `engine tell <task> <text>` wakes a waiting task (on a plan,
   each waiting task).

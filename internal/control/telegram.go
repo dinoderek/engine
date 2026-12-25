@@ -7,8 +7,8 @@ import (
 	"time"
 )
 
-// TelegramDelivery records one inbox update, including a pending send. Several
-// informational updates can share the same digest message and rendered text.
+// TelegramDelivery records one question or plan-complete notice, including a
+// pending send. Several notices share one digest message.
 type TelegramDelivery struct {
 	Update  int    `json:"update_id"`
 	Message int64  `json:"message_id"`
