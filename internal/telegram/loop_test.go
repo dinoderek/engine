@@ -28,6 +28,8 @@ type botServer struct {
 	// unparsed is how many HTML messages to refuse as unparsable; plain
 	// counts the plain-text messages sent after a refusal.
 	unparsed, plain int
+	// gone are the messages the operator deleted.
+	gone map[float64]bool
 }
 
 func (f *botServer) setFailures(method string, count int) {
@@ -71,6 +73,10 @@ func fakeBot(t *testing.T) (Bot, *botServer) {
 			default:
 				t.Errorf("%s is not HTML: %v", method, body)
 			}
+		}
+		if id, _ := body["message_id"].(float64); f.gone[id] {
+			_, _ = fmt.Fprint(w, `{"ok":false,"error_code":400,"description":"Bad Request: message to edit not found"}`)
+			return
 		}
 		if f.failures[method] > 0 {
 			f.failures[method]--
@@ -126,7 +132,7 @@ func command(t *testing.T, s control.Service, r control.Request) control.Respons
 	return out
 }
 
-// complete has the coordinator say plan is complete, with line on a task.
+// complete has the coordinator write its notice that plan is complete.
 func complete(t *testing.T, l *Loop, plan, line string) control.Update {
 	t.Helper()
 	var u control.Update
@@ -143,16 +149,6 @@ func ask(t *testing.T, l *Loop, plan string) control.Update {
 	t.Helper()
 	zero := 0
 	return command(t, l.Service, control.Request{Op: "ask", ID: plan, Body: "Question <plain>", Choices: []string{"yes", "no"}, Recommended: &zero, Class: "product"}).Updates[0]
-}
-
-// deliveries is the store's Telegram state without the pairing pass's
-// marker row.
-func deliveries(store *control.Store) ([]control.TelegramDelivery, int64, time.Time, error) {
-	rows, offset, at, err := store.TelegramState()
-	if len(rows) > 0 && rows[0].Update == 0 {
-		rows = rows[1:]
-	}
-	return rows, offset, at, err
 }
 
 var instant = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
@@ -182,7 +178,7 @@ func TestQuestionSendsOnceRetriesAndRestarts(t *testing.T) {
 	if err := l.Pass(context.Background(), instant); err == nil {
 		t.Fatal("failed send succeeded")
 	}
-	rows, _, _, err := deliveries(l.Service.Store)
+	rows, _, err := l.Service.Store.TelegramState()
 	if err != nil || len(rows) != 1 || rows[0].Message != 0 {
 		t.Fatalf("pending rows %+v %v", rows, err)
 	}
@@ -208,7 +204,7 @@ func TestQuestionSendsOnceRetriesAndRestarts(t *testing.T) {
 	if body["disable_notification"] != false || !strings.HasPrefix(body["text"].(string), "❓ <b>Product</b> · b-p2 Plan\nQuestion &lt;plain&gt;") || body["parse_mode"] != "HTML" {
 		t.Fatal(body)
 	}
-	rows, _, _, _ = deliveries(store)
+	rows, _, _ = store.TelegramState()
 	if rows[0].Update != q.ID || rows[0].Message == 0 || len(rows) != 2 {
 		t.Fatalf("rows %+v", rows)
 	}
@@ -286,11 +282,8 @@ func TestPendingQuestionSettledBeforeRetryIsNotSent(t *testing.T) {
 	}
 }
 
-func TestPendingSendAndDigestThrottleSurviveReopen(t *testing.T) {
+func TestPendingQuestionSurvivesReopen(t *testing.T) {
 	l, f, plan := testLoop(t)
-	complete(t, l, plan, "first digest")
-	pass(t, l, instant)
-	complete(t, l, plan, "pending digest")
 	q := ask(t, l, plan)
 	f.setFailures("sendMessage", 1)
 	if err := l.Pass(context.Background(), instant.Add(time.Second)); err == nil {
@@ -307,10 +300,10 @@ func TestPendingSendAndDigestThrottleSurviveReopen(t *testing.T) {
 	defer func() { _ = store.Close() }()
 	l.Service.Store = store
 	pass(t, l, instant.Add(2*time.Second))
-	if len(f.calls["sendMessage"]) != 3 {
-		t.Fatal("restart resent first digest or skipped pending question")
+	if len(f.calls["sendMessage"]) != 2 {
+		t.Fatal("restart skipped the pending question")
 	}
-	rows, _, _, err := deliveries(store)
+	rows, _, err := store.TelegramState()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -322,10 +315,6 @@ func TestPendingSendAndDigestThrottleSurviveReopen(t *testing.T) {
 	}
 	if !found {
 		t.Fatal("pending question skipped")
-	}
-	pass(t, l, instant.Add(time.Minute))
-	if len(f.calls["sendMessage"]) != 4 || !strings.Contains(f.calls["sendMessage"][3]["text"].(string), "pending digest") {
-		t.Fatal("pending digest skipped")
 	}
 }
 
@@ -343,7 +332,7 @@ func TestRunPollsAndPersistsOffsetBeforeRestart(t *testing.T) {
 		}
 	}
 	l.Run(ctx)
-	rows, offset, _, err := deliveries(l.Service.Store)
+	rows, offset, err := l.Service.Store.TelegramState()
 	if err != nil || offset != 701 || len(rows) != 1 || !rows[0].Settled {
 		t.Fatalf("poll state %+v %d %v", rows, offset, err)
 	}
@@ -382,7 +371,7 @@ func TestEditFailureRetriesSettlementWithoutResending(t *testing.T) {
 	if err := l.Pass(context.Background(), instant); err == nil {
 		t.Fatal("expected failed edit")
 	}
-	rows, _, _, _ := deliveries(l.Service.Store)
+	rows, _, _ := l.Service.Store.TelegramState()
 	if rows[0].Settled {
 		t.Fatal("failed edit retired delivery")
 	}
@@ -421,12 +410,11 @@ func TestPermanentEditFailureDoesNotBlockLaterDeliveries(t *testing.T) {
 	command(t, l.Service, control.Request{Op: "resolve", ReplyTo: q.ID, Body: "first answer"})
 	f.setFailures("editMessageText", 1000)
 	ask(t, l, plan)
-	complete(t, l, plan, "new digest")
 	if err := l.Pass(context.Background(), instant); err == nil {
 		t.Fatal("failed edit was not reported")
 	}
-	if len(f.calls["sendMessage"]) != 3 {
-		t.Fatalf("old failed edit blocked later question/digest: %+v", f.calls)
+	if len(f.calls["sendMessage"]) != 2 {
+		t.Fatalf("old failed edit blocked later question: %+v", f.calls)
 	}
 	path := filepath.Join(t.TempDir(), "restart.db")
 	if err := l.Service.Store.Backup(path); err != nil {
@@ -442,7 +430,7 @@ func TestPermanentEditFailureDoesNotBlockLaterDeliveries(t *testing.T) {
 	if err = l.Pass(context.Background(), instant); err == nil {
 		t.Fatal("failed edit disappeared")
 	}
-	if len(f.calls["sendMessage"]) != 4 {
+	if len(f.calls["sendMessage"]) != 3 {
 		t.Fatal("restart blocked later question")
 	}
 }
@@ -467,7 +455,7 @@ func TestFailedCallbackEditsDoNotBlockLaterCallbacks(t *testing.T) {
 		}
 	}
 	l.Run(ctx)
-	rows, offset, _, err := deliveries(l.Service.Store)
+	rows, offset, err := l.Service.Store.TelegramState()
 	if err != nil || offset != 702 || len(rows) != 2 {
 		t.Fatalf("state %+v %d %v", rows, offset, err)
 	}
@@ -481,7 +469,7 @@ func TestFailedCallbackEditsDoNotBlockLaterCallbacks(t *testing.T) {
 	}
 	f.setFailures("editMessageText", 0)
 	pass(t, l, instant)
-	rows, _, _, err = deliveries(l.Service.Store)
+	rows, _, err = l.Service.Store.TelegramState()
 	if err != nil || !rows[0].Settled || !rows[1].Settled {
 		t.Fatalf("presentation did not retry %+v %v", rows, err)
 	}

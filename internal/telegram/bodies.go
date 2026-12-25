@@ -8,11 +8,6 @@ import (
 	"github.com/dinoderek/engine/internal/control"
 )
 
-// lines is text's lines, without a carriage return.
-func lines(text string) []string {
-	return strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n")
-}
-
 // fleetSituations name what a fleet question is about, by its first choice.
 var fleetSituations = map[string]string{
 	control.ChoiceWait:      "unreachable",
@@ -99,40 +94,6 @@ func choiceLines(detail string, choices []string) (string, []section) {
 		out[i] = section{open: "<b>" + html.EscapeString(choices[i]) + ":</b> ", text: strings.TrimSpace(detail[f.end:end])}
 	}
 	return strings.TrimSpace(detail[:first]), out
-}
-
-// planLines is how many task lines a plan's completion shows before it
-// folds the rest.
-const planLines = 12
-
-// planMessage is a finished plan: one line per task with its PR, and past
-// planLines the rest folded. Its first line, that every task is complete,
-// is the header's to say.
-func planMessage(u control.Update) (head, []section) {
-	h := about("", u)
-	h.label = "Plan " + h.who + " complete"
-	if u.Snapshot != nil && u.Snapshot.DisplayTask != "" {
-		h.label = "One-shot " + h.who + " complete"
-	}
-	h.who = ""
-	var tasks []string
-	for _, line := range lines(u.Body)[1:] {
-		if line = strings.TrimSpace(line); line != "" {
-			tasks = append(tasks, line)
-		}
-	}
-	if len(tasks) == 0 {
-		return h, parts(control.PartsOf(u), "")
-	}
-	h.tail = []string{plural(len(tasks), "task")}
-	var body []section
-	for _, task := range tasks[:min(len(tasks), planLines)] {
-		body = append(body, section{sep: "\n", text: task})
-	}
-	if len(tasks) > planLines {
-		body = append(body, folded(strings.Join(tasks[planLines:], "\n"))...)
-	}
-	return h, body
 }
 
 func plural(n int, noun string) string {

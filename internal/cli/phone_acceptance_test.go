@@ -227,7 +227,7 @@ func (p *phone) skillsOfferChoices() {
 // recorded reports whether the Telegram loop has stored the message it sent
 // for update.
 func (p *phone) recorded(update int) bool {
-	rows, _, _, err := p.s.service.Store.TelegramState()
+	rows, _, err := p.s.service.Store.TelegramState()
 	if err != nil {
 		p.t.Fatal(err)
 	}

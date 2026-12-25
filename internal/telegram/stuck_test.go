@@ -9,7 +9,7 @@ import (
 )
 
 // stuckLoop is a paired loop with a coordinated plan and its one task, and
-// a function that says what holds the task from now on.
+// a function that says what holds the task from now on. Plan messages are off.
 func stuckLoop(t *testing.T) (*Loop, *botServer, string, func(...control.Cause)) {
 	t.Helper()
 	l, f, plan := testLoop(t)
@@ -18,6 +18,7 @@ func stuckLoop(t *testing.T) (*Loop, *botServer, string, func(...control.Cause))
 	task := command(t, l.Service, control.Request{Op: "create", Item: control.Item{Kind: "task", Repo: p.Repo, Plan: plan, Title: "Task", Body: "## Outcome\nWorks"}}).Item
 	p = command(t, l.Service, control.Request{Op: "approve", ID: plan, Version: p.Version}).Item
 	command(t, l.Service, control.Request{Op: "run", ID: plan, Version: p.Version})
+	command(t, l.Service, control.Request{Op: control.OpReportSettingsChange, ReportSettings: map[string]string{"plan_messages": "off"}})
 	return l, f, task.ID, func(causes ...control.Cause) {
 		t.Helper()
 		if err := l.Service.SawCauses(plan, causes); err != nil {

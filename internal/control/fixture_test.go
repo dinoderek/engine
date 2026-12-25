@@ -141,12 +141,23 @@ func TestMigratingTheVersion6FixtureAnswersEveryReadAsBefore(t *testing.T) {
 	ops["balance-show"] = true
 	emptyDecisionReads(t, s, ops)
 	emptyProgressRead(t, s, ops)
+	defaultReportSettings(t, s, ops)
 	for _, name := range readOps {
 		if !ops[name] && name != "overview" && name != "plan-detail" && name != "timeline-floor" {
 			t.Errorf("the fixture has no %s read", name)
 		}
 	}
 	checkAggregates(t, s, reads)
+}
+
+// defaultReportSettings checks that a store without report settings reads
+// their defaults, and marks the read checked.
+func defaultReportSettings(t *testing.T, s Service, ops map[string]bool) {
+	t.Helper()
+	if got := call(t, s, op, Request{Op: OpReportSettings}).ReportSettings; *got != (ReportSettings{PlanMessages: PlanMessagesPlan, Quiet: QuietNone}) {
+		t.Errorf("the migrated store has report settings: %+v", got)
+	}
+	ops[OpReportSettings] = true
 }
 
 // emptyReviewReads checks that a store without host notes or review records
@@ -291,9 +302,9 @@ func TestMigratingTheVersion6FixtureKeepsEveryRecord(t *testing.T) {
 		t.Errorf("the migration kept %d items, %d attempts, %d updates, %d queue entries, %d credentials, %d receipts and %d hosts of %v",
 			len(st.Items), len(st.Attempts), len(st.Updates), len(st.Queue), len(st.Auth), len(st.Receipts), len(st.Hosts), kinds)
 	}
-	telegram, offset, digest, err := store.TelegramState()
-	if err != nil || len(telegram) != 1 || offset != 12 || digest.IsZero() {
-		t.Errorf("Telegram state %+v %d %v %v", telegram, offset, digest, err)
+	telegram, offset, err := store.TelegramState()
+	if err != nil || len(telegram) != 1 || offset != 12 {
+		t.Errorf("Telegram state %+v %d %v", telegram, offset, err)
 	}
 }
 

@@ -7,8 +7,7 @@ import (
 	"time"
 )
 
-// TelegramDelivery records one question or plan-complete notice, including a
-// pending send. Several notices share one digest message.
+// TelegramDelivery records one question's message, including a pending send.
 type TelegramDelivery struct {
 	Update  int    `json:"update_id"`
 	Message int64  `json:"message_id"`
@@ -17,6 +16,7 @@ type TelegramDelivery struct {
 	Settled bool   `json:"settled"`
 }
 
+// telegram_state's digest_at is unused, and kept for an older server.
 const telegramSchema = `CREATE TABLE IF NOT EXISTS telegram_deliveries (
  update_id INTEGER PRIMARY KEY, message_id INTEGER NOT NULL DEFAULT 0,
  text TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT '', settled INTEGER NOT NULL DEFAULT 0);
@@ -26,53 +26,46 @@ const telegramSchema = `CREATE TABLE IF NOT EXISTS telegram_deliveries (
  INSERT OR IGNORE INTO telegram_state(id) VALUES(1); `
 
 // TelegramState reads delivery state independently of command records.
-func (s *Store) TelegramState() ([]TelegramDelivery, int64, time.Time, error) {
+func (s *Store) TelegramState() ([]TelegramDelivery, int64, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	if s.lock == nil {
-		return nil, 0, time.Time{}, errors.New("store is closed")
+		return nil, 0, errors.New("store is closed")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	tx, err := s.readers.BeginTx(ctx, nil)
 	if err != nil {
-		return nil, 0, time.Time{}, err
+		return nil, 0, err
 	}
 	defer func() { _ = tx.Rollback() }()
 	rows, err := tx.Query("SELECT update_id,message_id,text,status,settled FROM telegram_deliveries ORDER BY update_id")
 	if err != nil {
-		return nil, 0, time.Time{}, err
+		return nil, 0, err
 	}
 	var deliveries []TelegramDelivery
 	for rows.Next() {
 		var d TelegramDelivery
 		if err = rows.Scan(&d.Update, &d.Message, &d.Text, &d.Status, &d.Settled); err != nil {
 			_ = rows.Close()
-			return nil, 0, time.Time{}, err
+			return nil, 0, err
 		}
 		deliveries = append(deliveries, d)
 	}
 	err = errors.Join(rows.Err(), rows.Close())
 	if err != nil {
-		return nil, 0, time.Time{}, err
+		return nil, 0, err
 	}
 	var offset int64
-	var digest string
-	if err = tx.QueryRow("SELECT offset,digest_at FROM telegram_state WHERE id=1").Scan(&offset, &digest); err != nil {
-		return nil, 0, time.Time{}, err
+	if err = tx.QueryRow("SELECT offset FROM telegram_state WHERE id=1").Scan(&offset); err != nil {
+		return nil, 0, err
 	}
-	var at time.Time
-	if digest != "" {
-		if at, err = time.Parse(time.RFC3339Nano, digest); err != nil {
-			return nil, 0, time.Time{}, err
-		}
-	}
-	return deliveries, offset, at, tx.Commit()
+	return deliveries, offset, tx.Commit()
 }
 
-// SaveTelegram atomically records deliveries and, when nonzero, the poll offset
-// and digest time. Offset never moves backwards when the two loops save.
-func (s *Store) SaveTelegram(deliveries []TelegramDelivery, offset int64, digest time.Time) error {
+// SaveTelegram atomically records deliveries and, when nonzero, the poll
+// offset. Offset never moves backwards when the two loops save.
+func (s *Store) SaveTelegram(deliveries []TelegramDelivery, offset int64) error {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	if s.lock == nil {
@@ -85,11 +78,7 @@ func (s *Store) SaveTelegram(deliveries []TelegramDelivery, offset int64, digest
 				return err
 			}
 		}
-		if digest.IsZero() {
-			_, err := tx.Exec("UPDATE telegram_state SET offset=max(offset,?) WHERE id=1", offset)
-			return err
-		}
-		_, err := tx.Exec("UPDATE telegram_state SET offset=max(offset,?),digest_at=? WHERE id=1", offset, digest.UTC().Format(time.RFC3339Nano))
+		_, err := tx.Exec("UPDATE telegram_state SET offset=max(offset,?) WHERE id=1", offset)
 		return err
 	})
 }

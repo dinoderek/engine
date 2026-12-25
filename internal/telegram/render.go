@@ -48,12 +48,9 @@ type template struct {
 }
 
 // templateOf picks u's template: a question about a host, with no item, is a
-// fleet question, and what is no question is a plan's completion.
+// fleet question.
 func templateOf(u control.Update) template {
-	switch {
-	case !u.RequiresReply:
-		return template{iconDone, planMessage}
-	case u.Item == "" && u.Host != "":
+	if u.Item == "" && u.Host != "" {
 		return template{iconHost, fleetMessage}
 	}
 	return template{iconQuestion, questionMessage}
@@ -113,26 +110,26 @@ func (h head) section(icon string) section {
 	return s
 }
 
-// render is u's message, within limit characters: its template's header
-// and sections and, for a message sent on its own, the dashboard link. A
-// message over limit is cut and ends with a pointer to the whole text.
-func render(u control.Update, dashboard string, limit int, alone bool) string {
+// render is question u's message: its template's header and sections and
+// the dashboard link. A message over MessageLimit is cut and ends with a
+// pointer to the whole text.
+func render(u control.Update, dashboard string) string {
 	t := templateOf(u)
 	h, body := t.render(u)
-	return whole(append([]section{h.section(t.icon)}, body...), u, dashboard, limit, alone)
+	return whole(append([]section{h.section(t.icon)}, body...), u, dashboard)
 }
 
 // whole joins a message's sections, ending as render says.
-func whole(sections []section, u control.Update, dashboard string, limit int, alone bool) string {
+func whole(sections []section, u control.Update, dashboard string) string {
 	var link []section
-	if alone && dashboard != "" {
+	if dashboard != "" {
 		link = []section{{sep: "\n\n", text: dashboard, code: true}}
 	}
 	reserve := 0
 	for _, s := range link {
 		reserve += visible(s)
 	}
-	sections, cut := fit(sections, limit-reserve, pointer(u, dashboard, limit))
+	sections, cut := fit(sections, MessageLimit-reserve, pointer(u, dashboard))
 	if !cut {
 		sections = append(sections, link...)
 	}
@@ -140,7 +137,7 @@ func whole(sections []section, u control.Update, dashboard string, limit int, al
 }
 
 // pointer ends a cut message: where the whole text is.
-func pointer(u control.Update, dashboard string, limit int) section {
+func pointer(u control.Update, dashboard string) section {
 	where := "read it whole with `engine inbox`"
 	if u.Item != "" {
 		where = "read it whole with `engine updates " + u.Item + "`"
@@ -148,7 +145,7 @@ func pointer(u control.Update, dashboard string, limit int) section {
 	if dashboard != "" {
 		where = "the whole message is on the dashboard: " + dashboard
 	}
-	return section{sep: "\n\n", text: "Cut at " + strconv.Itoa(limit) + " characters; " + where}
+	return section{sep: "\n\n", text: "Cut at " + strconv.Itoa(MessageLimit) + " characters; " + where}
 }
 
 // parts shows a message's lead, recommendation (or recommend, when it has
@@ -205,7 +202,7 @@ func question(u control.Update, dashboard string) (string, keyboard) {
 		}
 		keys.Rows = append(keys.Rows, []button{b})
 	}
-	return render(u, dashboard, MessageLimit, true), keys
+	return render(u, dashboard), keys
 }
 
 // danger reports whether choice, on a question the coordinator asked, stops
@@ -214,31 +211,6 @@ func question(u control.Update, dashboard string) (string, keyboard) {
 func danger(u control.Update, choice string) bool {
 	word, _, _ := strings.Cut(choice, " ")
 	return u.Author == coordinator && (word == "Stop" || word == "Move")
-}
-
-// info is a plan's completion as an entry of a digest.
-func info(u control.Update, dashboard string) string {
-	return render(u, dashboard, entryLimit, false)
-}
-
-// digestTitle opens a digest; entryLimit keeps one entry in a digest of its
-// own.
-const digestTitle = iconInfo + " <b>Engine notices</b>"
-
-var entryLimit = MessageLimit - units(plain(digestTitle)) - units("\n\n")
-
-// digest joins entries into one message.
-func digest(rows []control.TelegramDelivery) string {
-	text := digestTitle
-	for _, d := range rows {
-		text += "\n\n" + d.Text
-	}
-	return text
-}
-
-// digestFits reports whether rows fit one digest.
-func digestFits(rows []control.TelegramDelivery) bool {
-	return units(plain(digest(rows))) <= MessageLimit
 }
 
 // telegramLimit is the most characters Telegram accepts in a message.

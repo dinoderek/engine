@@ -402,6 +402,9 @@ type Request struct {
 	// Report selects gate-report or gate-adoption; every other operation refuses
 	// it (reportFields).
 	Report *GateReportRequest `json:"report,omitempty"`
+	// ReportSettings are the settings a report-settings-change sets, by key;
+	// every other operation refuses them (settingsField).
+	ReportSettings map[string]string `json:"report_settings,omitempty"`
 	// Observations is a gate-observations-submit's; every other operation
 	// refuses it.
 	Observations *ObservationUpload `json:"observations,omitempty"`
@@ -471,6 +474,8 @@ type Response struct {
 	GateRunsCut bool            `json:"gate_runs_cut,omitempty"`
 	// Report is a gate-report or gate-adoption page.
 	Report *GateReport `json:"report,omitempty"`
+	// ReportSettings are both report-settings operations' reply.
+	ReportSettings *ReportSettings `json:"report_settings,omitempty"`
 	// Observations is a gate-observations-submit's reply, and Observed a get's.
 	Observations *ObservationsKept `json:"observations,omitempty"`
 	Observed     *ObservedRun      `json:"observed,omitempty"`

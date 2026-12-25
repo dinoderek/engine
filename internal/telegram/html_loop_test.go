@@ -25,21 +25,19 @@ func TestAParseRefusalIsResentAsPlainText(t *testing.T) {
 	if !strings.Contains(sent[1]["text"].(string), "Question <plain>") || sent[1]["reply_markup"] == nil {
 		t.Fatalf("plain text %q", sent[1]["text"])
 	}
-	rows, _, _, _ := deliveries(l.Service.Store)
+	rows, _, _ := l.Service.Store.TelegramState()
 	if len(rows) != 1 || rows[0].Message == 0 {
 		t.Fatalf("rows %+v", rows)
 	}
 }
 
-// Commentary stays on its thread: the coordinator's notices of every kind
-// but a plan's completion, and an agent's messages to the operator.
+// Commentary stays on its thread: the coordinator's notices of every kind,
+// and an agent's messages to the operator.
 func TestCommentaryIsNeverSent(t *testing.T) {
 	l, f, plan := testLoop(t)
 	if err := l.Service.Store.Write(t.Context(), func(tx *control.Tx) error {
 		for _, kind := range control.NoticeKinds {
-			if kind != control.NoticePlanComplete {
-				tx.AppendUpdate(coordinatorActor, control.Request{ID: plan, Recipient: "operator", Parts: control.Parts{Notice: kind}}, "say", "Note.", instant)
-			}
+			tx.AppendUpdate(coordinatorActor, control.Request{ID: plan, Recipient: "operator", Parts: control.Parts{Notice: kind}}, "say", "Note.", instant)
 		}
 		return nil
 	}); err != nil {
@@ -47,7 +45,7 @@ func TestCommentaryIsNeverSent(t *testing.T) {
 	}
 	say(t, l, plan, "Ruling (risk: review): Keep it.")
 	pass(t, l, instant)
-	if rows, _, _, _ := deliveries(l.Service.Store); len(f.calls) != 0 || len(rows) != 0 {
+	if rows, _, _ := l.Service.Store.TelegramState(); len(f.calls) != 0 || len(rows) != 0 {
 		t.Fatalf("calls %+v, deliveries %+v", f.calls, rows)
 	}
 }
@@ -59,7 +57,7 @@ func TestAnEditOfAStoredPlainDeliveryStaysValidHTML(t *testing.T) {
 	q := ask(t, l, plan)
 	pass(t, l, instant)
 	old := []control.TelegramDelivery{{Update: q.ID, Message: 11, Text: "p2 Plan\nClass: product\n\nQuestion <plain> & </blockquote>"}}
-	if err := l.Service.Store.SaveTelegram(old, 0, time.Time{}); err != nil {
+	if err := l.Service.Store.SaveTelegram(old, 0); err != nil {
 		t.Fatal(err)
 	}
 	command(t, l.Service, control.Request{Op: "resolve", ReplyTo: q.ID, Body: "a < b"})
@@ -86,16 +84,15 @@ func TestDeliveredNoticesAreRetiredWithoutAnEdit(t *testing.T) {
 	}
 	sent, waiting := complete(t, l, plan, "t1: sent"), complete(t, l, plan, "t2: waiting")
 	old = append(old, control.TelegramDelivery{Update: sent.ID, Message: 8, Text: "t1: sent"}, control.TelegramDelivery{Update: waiting.ID})
-	if err := l.Service.Store.SaveTelegram(old, 0, time.Time{}); err != nil {
+	if err := l.Service.Store.SaveTelegram(old, 0); err != nil {
 		t.Fatal(err)
 	}
 	pass(t, l, instant)
 	pass(t, l, instant.Add(time.Hour))
-	sends := f.calls["sendMessage"]
-	if len(f.calls["editMessageText"]) != 0 || len(sends) != 1 || !strings.Contains(sends[0]["text"].(string), "t2: waiting") || strings.Contains(sends[0]["text"].(string), "note") {
+	if len(f.calls) != 0 {
 		t.Fatalf("calls %+v", f.calls)
 	}
-	rows, _, _, _ := deliveries(l.Service.Store)
+	rows, _, _ := l.Service.Store.TelegramState()
 	for _, d := range rows {
 		if !d.Settled {
 			t.Errorf("left unsettled: %+v", d)
@@ -110,7 +107,12 @@ func TestAMessageOverTheLimitEndsWithTheDashboardPointer(t *testing.T) {
 	l, f, plan := testLoop(t)
 	command(t, l.Service, control.Request{Op: "ask", ID: plan, Choices: []string{"yes"},
 		Parts: control.Parts{Lead: "Ship it?", Detail: strings.Repeat("evidence ", 120)}})
-	complete(t, l, plan, strings.Repeat("t1: <tail>\n", 1000))
+	if err := l.Service.Store.Write(t.Context(), func(tx *control.Tx) error {
+		tx.AppendUpdate(coordinatorActor, control.Request{ID: plan, Recipient: "operator", RequiresReply: true}, "ask", "Why?\n\n"+strings.Repeat("<tail> ", 1000), instant)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
 	pass(t, l, instant)
 	sent := f.calls["sendMessage"]
 	if len(sent) != 2 {
@@ -121,30 +123,8 @@ func TestAMessageOverTheLimitEndsWithTheDashboardPointer(t *testing.T) {
 	}
 	text := sent[1]["text"].(string)
 	balanced(t, text)
-	if !strings.HasSuffix(text, "…</blockquote>\n\nCut at "+strconv.Itoa(entryLimit)+" characters; the whole message is on the dashboard: https://dashboard.test") ||
+	if !strings.HasSuffix(text, "…</blockquote>\n\nCut at "+strconv.Itoa(MessageLimit)+" characters; the whole message is on the dashboard: https://dashboard.test") ||
 		units(plain(text)) > MessageLimit {
-		t.Errorf("cut digest ends %q", text[len(text)-200:])
-	}
-}
-
-func TestPlanCompletionsShareASilentRateLimitedDigest(t *testing.T) {
-	l, f, plan := testLoop(t)
-	complete(t, l, plan, "t1: one")
-	complete(t, l, plan, "t2: two")
-	pass(t, l, instant)
-	complete(t, l, plan, "t3: three")
-	pass(t, l, instant.Add(59*time.Second))
-	if len(f.calls["sendMessage"]) != 1 {
-		t.Fatal("digest sent too early")
-	}
-	body := f.calls["sendMessage"][0]
-	entry := "\n\n✅ <b>Plan b-p2 complete</b> · Plan · 1 task\n"
-	if body["disable_notification"] != true || body["text"] != "ℹ️ <b>Engine notices</b>"+entry+"t1: one"+entry+"t2: two" {
-		t.Fatal(body)
-	}
-	pass(t, l, instant.Add(time.Minute))
-	pass(t, l, instant.Add(2*time.Minute))
-	if len(f.calls["sendMessage"]) != 2 || len(f.calls["editMessageText"]) != 0 {
-		t.Fatalf("calls %+v", f.calls)
+		t.Errorf("cut question ends %q", text[len(text)-200:])
 	}
 }
