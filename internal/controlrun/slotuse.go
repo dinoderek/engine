@@ -18,7 +18,7 @@ func (c *Coordinator) sawWaits(v reconcile.View, later bool) {
 // logged: a report's history never holds up a pass.
 func (c *Coordinator) sawSlots(uses []control.SlotUse) {
 	if c.Board != nil {
-		c.Board.publish(uses, c.waiting)
+		c.Board.publish(uses, c.seen, c.waiting)
 	}
 	if err := c.Service.SawSlots(uses); err != nil {
 		c.log("slot use: %v", err)
@@ -27,7 +27,7 @@ func (c *Coordinator) sawSlots(uses []control.SlotUse) {
 
 // publish freezes the order across all dispatch turns with the capacity
 // remaining after placement. Readers never see a partially assembled pass.
-func (b *HostBoard) publish(uses []control.SlotUse, waits []reconcile.Waiting) {
+func (b *HostBoard) publish(uses []control.SlotUse, fleet *reconcile.Fleet, waits []reconcile.Waiting) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if uses == nil {
@@ -36,7 +36,7 @@ func (b *HostBoard) publish(uses []control.SlotUse, waits []reconcile.Waiting) {
 	}
 	p := control.StatusPass{Fleet: b.last, Uses: uses}
 	for _, w := range waits {
-		p.Waits = append(p.Waits, control.StatusWait{ID: w.Want.ID, Version: w.Version, Reason: w.Reason})
+		p.Waits = append(p.Waits, control.StatusWait{Usable: fleet.UsableSlots(w.Want), ID: w.Want.ID, Version: w.Version, Reason: w.Reason})
 	}
 	b.pass = p
 }

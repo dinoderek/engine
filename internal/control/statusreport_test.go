@@ -66,3 +66,17 @@ func checkStatusRead(t *testing.T, s Service, ops map[string]bool) {
 	}
 	ops[OpStatus] = true
 }
+
+func TestHeavySlotsRequireOrdinaryCapacity(t *testing.T) {
+	t.Parallel()
+	s := service(t)
+	for _, busy := range []int{2, 3} {
+		s.StatusPass = func() StatusPass {
+			return StatusPass{Fleet: HostStatus{Hosts: []HostRow{{Name: "mac", Slots: 3, HeavySlots: 2}}}, Uses: []SlotUse{{Host: "mac", Slots: 3, Busy: busy, HeavySlots: 2}}}
+		}
+		h := call(t, s, op, Request{Op: OpStatus}).Status.Hosts[0]
+		if h.HeavyBusy != 0 || h.FreeHeavySlots != 3-busy {
+			t.Fatal(h)
+		}
+	}
+}

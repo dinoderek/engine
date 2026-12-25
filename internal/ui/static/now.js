@@ -27,7 +27,7 @@ window.engine.now = function (o) {
     if (h.upgrade_hold) parts.push("Upgrade hold");
     if (h.unreachable) return [...parts, "Unreachable — " + h.unreachable];
     parts.push((h.slots - h.free_slots) + " of " + h.slots + " busy, " + h.free_slots + " free",
-      "Heavy " + (h.heavy_slots - h.free_heavy_slots) + " of " + h.heavy_slots + " busy, " + h.free_heavy_slots + " free");
+      "Heavy " + h.heavy_busy + " of " + h.heavy_slots + " busy, " + h.free_heavy_slots + " free");
     if (h.free_slots && !h.paused && !h.upgrade_hold && !h.unready) parts.push(h.free_heavy_slots ? "Light or heavy work" : "Light work only");
     if (h.unready) parts.push("Unready — " + h.unready);
     if (h.runs_error) parts.push("Runs unavailable — " + h.runs_error);
@@ -56,8 +56,10 @@ window.engine.now = function (o) {
     const plan = (p) => el("li", {}, el("h3", {}, link(p.id, p.name, "running-" + p.id), " · " + p.done + " of " + p.total + (p.integrated ? " (" + p.integrated + " on plan branch only)" : "") + " · " + p.title),
       list(p.sessions.map(task)));
     const stuck = r.stuck || [];
+    const usable = r.next.length ? r.next[0].usable : null;
+    const capacity = usable === null ? "" : " · " + usable + (usable === 1 ? " slot" : " slots") + " the next task can use";
     keep(() => o.$("now-results").replaceChildren(
-      el("p", { class: "progress-total" }, r.sessions + (r.sessions === 1 ? " session" : " sessions") + " running · " + stuck.length + " stuck"),
+      el("p", { class: "progress-total" }, r.sessions + (r.sessions === 1 ? " session" : " sessions") + " running" + capacity + " · " + stuck.length + " stuck"),
       list(stuck.map((s) => el("li", {}, mark("blocked"), link(s.item, s.name, "stuck-" + s.id),
         " " + s.title + " — " + s.text, muted(" (" + ago(s.since) + ")"), s.next ? el("div", {}, el("code", {}, s.next)) : null))),
       el("h2", {}, "Slots"), muted(r.hosts_at ? "Hosts read " + moment(r.hosts_at) : "Hosts not read yet"), list(r.hosts.map(host)),

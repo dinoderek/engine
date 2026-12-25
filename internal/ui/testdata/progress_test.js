@@ -50,6 +50,7 @@ async function page(hash, fx, body) {
   const reply = (status, data) => ({ ok: status < 300, status, statusText: "x", json: async () => data });
   const fetchImpl = async (url) => {
     const u = new URL(url, "http://127.0.0.1");
+    if (u.pathname === "/api/status") return reply(200, { data: fx.status, fetched: TO });
     if (u.pathname === "/api/progress") {
       fx.log.push(u.search);
       if (fx.fail) return reply(fx.fail, { error: "refused" });
@@ -73,6 +74,16 @@ async function page(hash, fx, body) {
 }
 
 const scenarios = {
+  "Now distinguishes heavy capacity and shows the host log": () => page("#/now", { status: {
+    at: TO, hosts_at: FROM, sessions: 1, running: [], next: [{ id: "t5", title: "Build", reason: "needs a heavy slot", usable: 0 }],
+    hosts: [{ name: "mac", slots: 3, free_slots: 2, heavy_slots: 1, heavy_busy: 1, free_heavy_slots: 0,
+      log: [{ at: FROM, summary: "Back online" }], quota: [{ harness: "demo", minutes: 10080, used: 74 }] }],
+  } }, async (t) => {
+    const text = t.$("now-results").textContent;
+    for (const want of ["0 slots the next task can use", "needs a heavy slot", "Light work only", "Heavy 1 of 1 busy, 0 free", "Back online", "demo weekly 74%"]) {
+      assert.ok(text.includes(want), want + " missing in " + text);
+    }
+  }),
   "the page reads the last day and says what it holds": () => page("#/progress", {}, async (t) => {
     assert.deepEqual(t.fx.log, ["?since=24h"]);
     assert.equal(t.$("progress").hidden, false);

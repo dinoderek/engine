@@ -50,7 +50,15 @@ func statusText(r control.StatusReport, zone *time.Location) string {
 	if r.Sessions == 1 {
 		sessions = "session"
 	}
-	line("%d %s running · %d stuck", r.Sessions, sessions, len(r.Stuck))
+	capacity := ""
+	if len(r.Next) > 0 {
+		slots := "slots"
+		if r.Next[0].Usable == 1 {
+			slots = "slot"
+		}
+		capacity = fmt.Sprintf(" · %d %s the next task can use", r.Next[0].Usable, slots)
+	}
+	line("%d %s running%s · %d stuck", r.Sessions, sessions, capacity, len(r.Stuck))
 	for _, st := range r.Stuck {
 		line("  %s  %s  %s (%s)  %s", st.Name, st.Title, st.Text, lasted(r.At.Sub(st.Since)), st.Next)
 	}
@@ -107,7 +115,7 @@ func statusHost(h control.StatusHost) string {
 	if h.Unreachable != "" {
 		return strings.Join(append(parts, "unreachable: "+oneLine(h.Unreachable)), "  ")
 	}
-	parts = append(parts, fmt.Sprintf("%d of %d busy, %d free  heavy %d of %d busy, %d free", h.Slots-h.FreeSlots, h.Slots, h.FreeSlots, h.HeavySlots-h.FreeHeavySlots, h.HeavySlots, h.FreeHeavySlots))
+	parts = append(parts, fmt.Sprintf("%d of %d busy, %d free  heavy %d of %d busy, %d free", h.Slots-h.FreeSlots, h.Slots, h.FreeSlots, h.HeavyBusy, h.HeavySlots, h.FreeHeavySlots))
 	if h.FreeSlots > 0 && !h.Paused && h.Upgrade == nil && h.Unready == "" {
 		if h.FreeHeavySlots == 0 {
 			parts = append(parts, "light work only")

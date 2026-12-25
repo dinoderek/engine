@@ -14,6 +14,7 @@ type StatusPass struct {
 }
 
 type StatusWait struct {
+	Usable  int    `json:"usable"`
 	ID      string `json:"id"`
 	Version int    `json:"-"`
 	Title   string `json:"title"`
@@ -32,6 +33,7 @@ type StatusReport struct {
 }
 
 type StatusHost struct {
+	HeavyBusy int `json:"heavy_busy"`
 	HostRow
 	Limited  []string       `json:"limited,omitempty"`
 	Idle     *SlotIdle      `json:"idle,omitempty"`
@@ -89,7 +91,8 @@ func (r *StatusReport) readHosts(tx *Tx, p StatusPass) {
 		h := StatusHost{HostRow: row, Sessions: map[string]int{}}
 		if u, ok := uses[h.Name]; ok && !u.Unreachable {
 			h.FreeSlots = max(0, u.Slots-u.Busy)
-			h.FreeHeavySlots = max(0, u.HeavySlots-u.HeavyBusy)
+			h.HeavyBusy = u.HeavyBusy
+			h.FreeHeavySlots = min(h.FreeSlots, max(0, u.HeavySlots-u.HeavyBusy))
 			h.Idle, h.Limited = u.Idle, u.Limited
 		}
 		for _, w := range row.Windows {

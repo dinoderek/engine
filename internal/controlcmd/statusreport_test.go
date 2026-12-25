@@ -17,7 +17,7 @@ func TestStatusReport(t *testing.T) {
 	now := time.Date(2026, 12, 24, 19, 15, 0, 0, time.UTC)
 	r := control.StatusReport{At: now, HostsAt: now.Add(-time.Minute), Sessions: 1,
 		Hosts: []control.StatusHost{
-			{HostRow: control.HostRow{Name: "mac", Slots: 3, HeavySlots: 1, FreeSlots: 2, Quota: []control.HostQuota{{Harness: "demo", Minutes: 10080, Used: 74, ResetsAt: now.Unix()}}}, Sessions: map[string]int{"demo": 1}},
+			{HeavyBusy: 1, HostRow: control.HostRow{Name: "mac", Slots: 3, HeavySlots: 1, FreeSlots: 2, Quota: []control.HostQuota{{Harness: "demo", Minutes: 10080, Used: 74, ResetsAt: now.Unix()}}}, Sessions: map[string]int{"demo": 1}},
 			{HostRow: control.HostRow{Name: "remote", Unreachable: "offline"}},
 			{HostRow: control.HostRow{Name: "other", Paused: true, Unready: "broken"}},
 		},

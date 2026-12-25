@@ -1,6 +1,7 @@
 package reconcile
 
 import (
+	"maps"
 	"slices"
 
 	"github.com/dinoderek/engine/internal/control"
@@ -31,7 +32,19 @@ func Waits(v View) ([]Waiting, Fleet) {
 			continue
 		}
 		at := slices.IndexFunc(after.Hosts, func(h HostLoad) bool { return h.Name == p.Host })
-		after.Hosts[at].start(after.heavy(w))
+		h := &after.Hosts[at]
+		h.start(after.heavy(w))
+		h.Sessions = maps.Clone(h.Sessions)
+		if h.Sessions == nil {
+			h.Sessions = map[string]int{}
+		}
+		h.Sessions[p.Harness]++
+		if _, one, _ := after.gate(p.Host, p.Harness); one && w.APIKeyName == "" {
+			if after.reservedProbes == nil {
+				after.reservedProbes = map[pair]bool{}
+			}
+			after.reservedProbes[pair{p.Host, p.Harness}] = true
+		}
 	}
 	return out, after
 }
@@ -126,4 +139,29 @@ func (f Fleet) leaves(h HostLoad, w Waiting, running map[string]int) []control.S
 		}
 	}
 	return out
+}
+
+// UsableSlots counts each host's slots once even if multiple harnesses fit.
+// A slot can open between the task's turn and the last read of the pass.
+func (f Fleet) UsableSlots(w Want) int {
+	running := f.Running()
+	names, _, err := f.harnesses(w, running)
+	if err != nil {
+		return 0
+	}
+	seen := map[string]bool{}
+	total := 0
+	for _, name := range names {
+		if running[name] >= f.Caps[name] {
+			continue
+		}
+		fits, _, _, _ := f.fits(w, name, f.reservedProbes)
+		for _, h := range fits {
+			if !seen[h.Name] {
+				total += h.free().left(f.heavy(w))
+				seen[h.Name] = true
+			}
+		}
+	}
+	return total
 }
