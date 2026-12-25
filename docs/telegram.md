@@ -1,4 +1,4 @@
-> **Owns:** Telegram operator alerts, one-tap answers, bot pairing and the server watcher's messages. **Not here:** the operator inbox and question records (`operator-inbox.md`), dashboard access (`dashboard.md`), host setup (`operator-setup.md`).
+> **Owns:** Telegram operator alerts, one-tap answers, commands, scheduled and pinned reports, bot pairing and the server watcher's messages. **Not here:** what the reports hold and their settings (`reports.md`), the operator inbox and question records (`operator-inbox.md`), dashboard access (`dashboard.md`), host setup (`operator-setup.md`).
 
 # Telegram
 
@@ -38,7 +38,7 @@ item is stuck go to Telegram, so choose a bot and private chat you control.
 
 ## Alerts and answers
 
-Telegram sends open questions, stuck work and how plans go. Notices,
+Telegram sends open questions, stuck work, how plans go and reports. Notices,
 agents' messages to the operator and a host's log never go there
 (`operator-inbox.md`). Messages are HTML, each opening with a one-line
 header: icon, kind, item or host, title. When changing what a message shows,
@@ -74,7 +74,8 @@ once it is. A message that nears Telegram's limit drops its oldest finished
 tasks, as a count.
 
 **Quiet hours.** In the setting `quiet`'s span every message is still sent, but
-silently. The watcher (below) does not read it.
+silently, and scheduled reports wait for its end. The watcher (below) does not
+read it.
 
 **Stuck work.** One audible message goes out when an item becomes stuck
 (`reports.md`), naming why and the command to run. The message is edited,
@@ -84,13 +85,46 @@ entry that a question covers sends nothing either: the question's message
 tells it, silently if the item's alert has rung. An alert after you chose to
 wait is silent too.
 
-**Decisions taken for you.** Once a day, at 09:00 in the server host's time
-zone or the first scan after it, one silent message lists the decisions
-(`unattended.md`) recorded since the last: number, item, question, choice, who
-decided and the cost to undo, newest first, and how to overturn one. The first
-covers one day. Overturned decisions are left out, as are review rulings, which
-their tasks send. With nothing to list, nothing is sent until the next morning.
-Decisions that do not fit are counted. Reserved questions alert at once.
+## Reports
+
+Everything here is silent, and in the server host's time zone.
+
+**Commands.** `/status`, `/progress` (the last 24 hours) and `/progress 12h`
+(or `90m`, `7d`; at most 31 days) answer with the reports of `reports.md`; any
+other command gets the list. Buttons refresh the message, switch its period
+and open the dashboard. Refresh keeps the length of time, ending now. Under a
+report that holds decisions the buttons send a new message, so none is lost.
+Commands and taps count from the configured chat alone; anything else gets no
+reply. Other text is ignored, and never answers a question. The server
+registers the commands with the bot when it starts.
+
+Reports are built apart from scans and polling, so a slow one delays no alert
+or answer. A long one drops, in order, steps or results, sessions or tasks,
+names or events, plans and last the slot rows, and says where it is whole.
+Telegram refuses a button to an address it cannot resolve, such as a bare host
+name: the address then goes in the text.
+
+**Pinned status.** With `pinned_status` on, one message stays pinned and is
+edited when the status changes, at most once a minute; its ages alone update
+every five minutes. If the operator deletes it, a new one replaces it. Turning
+the setting off unpins it.
+
+**Schedules.** Each time in `progress_times` sends one report on the time since
+the last, and each in `status_times` one status. One with nothing to tell is
+skipped. Times missed while the server was down, or in quiet hours, make one
+report over the whole gap. A new time already past that day waits for tomorrow.
+
+**Decisions taken for you.** The day's first scheduled progress report ends
+with the decisions (`unattended.md`) recorded since they were last sent: number,
+item, question, choice, who decided and the cost to undo, newest first, and how
+to overturn one. They go in a message of their own when they do not fit, when
+the report has nothing else to tell, or at 09:00 when no progress report is
+scheduled. The first covers one day. Overturned decisions are left out, as are
+review rulings, which their tasks send. Decisions that do not fit their own
+message are counted. A scheduled report leaves decisions out of its events; one
+asked for lists them. Reserved questions alert at once.
+
+## Pace
 
 Delivery scans run every five seconds. Callback polling waits up to twenty
 seconds, independently of scans and coordinator passes. Failed requests retry
@@ -118,10 +152,12 @@ change; if that one is deleted too, none follows.
 Backups include these tables; when changing storage or backups, load
 `control-server.md`.
 
-The daily digest is sent at most once: its day and cursor (`marks`) are saved
-before the send, and restored for a retry only when Telegram refused it or was
-never reached. After a 5xx, a lost reply or a restart mid-send it is not repeated;
-the next digest says one may be missing.
+A scheduled report and the decisions are sent at most once. Their state
+(`marks`) is saved before the send, and restored for a retry only when Telegram
+refused it or was never reached. After a 5xx, a lost reply or a restart
+mid-send neither is repeated: the next report covers that time too, and the
+next decisions say some may be missing. The pinned message's ID is a mark as
+well, so a restart edits the same one.
 
 A normal restart neither resends recorded deliveries nor skips pending entries.
 Every other delivery is at least once: if Telegram accepted a send but its response or the

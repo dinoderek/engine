@@ -32,6 +32,7 @@ var assets = map[string]struct{ file, kind string }{
 	"/now.js":       {"static/now.js", "text/javascript; charset=utf-8"},
 	"/progress.js":  {"static/progress.js", "text/javascript; charset=utf-8"},
 	"/balance.js":   {"static/balance.js", "text/javascript; charset=utf-8"},
+	"/settings.js":  {"static/settings.js", "text/javascript; charset=utf-8"},
 	"/sessions.js":  {"static/sessions.js", "text/javascript; charset=utf-8"},
 	"/writes.js":    {"static/writes.js", "text/javascript; charset=utf-8"},
 	"/control.js":   {"static/control.js", "text/javascript; charset=utf-8"},
@@ -128,6 +129,7 @@ func handler(up *upstream, names []string) http.Handler {
 		reply(w, status, env)
 	})
 	mux.HandleFunc("GET /api/balance", up.readBalance)
+	mux.HandleFunc("GET /api/report-settings", up.reportSettings)
 	registerReviewReads(mux, up)
 	registerWrites(mux, up)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

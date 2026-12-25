@@ -125,7 +125,7 @@ func (l *Loop) tellPlan(ctx context.Context, f followed, mode string) error {
 	}
 	text := f.text(l.Dashboard)
 	if f.state == "done" && !m.Told {
-		if _, err := l.send(ctx, text, keyboard{Rows: [][]button{}}, false); err != nil {
+		if _, err := l.send(ctx, text, noKeys, false); err != nil {
 			return err
 		}
 		m.Told = true
@@ -157,7 +157,7 @@ func (l *Loop) tellPlan(ctx context.Context, f followed, mode string) error {
 func (l *Loop) tellTasks(ctx context.Context, f followed) (control.PlanMessage, error) {
 	m := f.was
 	tell := func(text string, told *[]string, id string) error {
-		if _, err := l.send(ctx, text, keyboard{Rows: [][]button{}}, true); err != nil {
+		if _, err := l.send(ctx, text, noKeys, true); err != nil {
 			return err
 		}
 		*told = append(slices.Clone(*told), id)
@@ -200,7 +200,7 @@ func (l *Loop) showPlan(ctx context.Context, m control.PlanMessage, text string,
 			return m, nil
 		}
 	}
-	message, err := l.send(ctx, text, keyboard{Rows: [][]button{}}, true)
+	message, err := l.send(ctx, text, noKeys, true)
 	if err != nil {
 		return m, err
 	}

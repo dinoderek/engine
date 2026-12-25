@@ -21,7 +21,7 @@ const writeLimit = 64 << 10
 
 // writeOps is every control operation a dashboard write may forward. The
 // reads in readOps are separate: a write never widens them.
-var writeOps = []string{"overturn", "balance-change", "priority", "resolve", "reply", "say", "approve", "run", "stop", "task-stop", "task-resume", "task-move", "state", "complete-external"}
+var writeOps = []string{"overturn", "balance-change", control.OpReportSettingsChange, "priority", "resolve", "reply", "say", "approve", "run", "stop", "task-stop", "task-resume", "task-move", "state", "complete-external"}
 
 // questionRead is the one read a write makes: the updates from a question
 // on, to turn a resolve's choice index into the choice's text. Unlike the
@@ -33,6 +33,7 @@ const questionRead = "updates"
 // subset (writeRoute.fields).
 type writeBody struct {
 	Balance  *control.BalanceChange `json:"balance"`
+	Settings map[string]string      `json:"settings"`
 	Priority string                 `json:"priority"`
 	Key      string                 `json:"key"`
 	Choice   *int                   `json:"choice"`
@@ -104,6 +105,10 @@ var writeRoutes = []writeRoute{
 			return control.Request{Op: "balance-change", Balance: b.Balance, Version: b.Version, Key: b.Key}
 		}},
 
+	{"/api/report-settings", "", "", func(string) bool { return true }, map[string]bool{"key": true, "settings": true},
+		func(_ string, b writeBody, _ string) control.Request {
+			return control.Request{Op: control.OpReportSettingsChange, ReportSettings: b.Settings, Key: b.Key}
+		}},
 	{"/api/items/{id}/priority", "id", "item", panelItem, versioned("priority"), func(id string, b writeBody, _ string) control.Request {
 		return control.Request{Op: "priority", ID: id, Version: b.Version, Key: b.Key, Item: control.Item{Priority: b.Priority}}
 	}},
@@ -265,6 +270,9 @@ func (u *upstream) apply(ctx context.Context, rt writeRoute, subject string, b w
 	}
 	if resp.Balance != nil {
 		return Envelope{Data: resp.Balance, Fetched: u.now().UTC()}, 200
+	}
+	if resp.ReportSettings != nil {
+		return Envelope{Data: resp.ReportSettings, Fetched: u.now().UTC()}, 200
 	}
 	out := Applied{}
 	if resp.Item != nil {

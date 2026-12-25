@@ -1,0 +1,29 @@
+ℹ️ <b>Status</b> · 09:00
+2 sessions running · 1 slot the next task can use · 1 stuck
+
+<b>Stuck</b>
+⚠️ eng-t9 Sync &lt;all&gt; · No activity. · 1 h 5 min
+
+<b>Running</b>
+<b>eng-p1</b> 10 of 12 (2 on the plan branch only) · Cut test time
+● eng-t2 · mac · 29 min · working · Full gate <code>running</code> (4 min ago)
+● t3 · devbox · 2 days 2 h · waiting · Docs &amp; pages
+
+<b>Next</b>
+1. t5 Module map · needs a heavy slot
+and 4 more
+
+<b>Slots in use</b>
+<pre>mac         3/3    heavy 1/1
+devbox-wi…  1/3    heavy 1/1
+box         0/3    heavy 0/1
+lost        unreachable
+held        0/3    heavy 0/1
+keys        3/3    heavy 0/1</pre>
+mac: at a usage limit: one · one weekly 1% · two 74%
+devbox-with-a-long-name: 2 free, light work only
+box: 3 free · cannot launch one · signed out: two
+lost: ssh: connection refused
+held: paused · held by an upgrade · no directory · its sessions cannot be read
+keys: subscriptions paused
+The hosts were last read 6 min ago

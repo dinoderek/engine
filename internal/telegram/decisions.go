@@ -3,17 +3,12 @@ package telegram
 import (
 	"cmp"
 	"context"
-	"errors"
 	"fmt"
 	"strings"
 	"time"
 
 	"github.com/dinoderek/engine/internal/control"
 )
-
-// digestHour is when the daily digest of decisions goes out, in the server
-// host's time zone.
-const digestHour = 9
 
 // deciders says who took a decision, by its author.
 var deciders = map[string]string{
@@ -22,45 +17,29 @@ var deciders = map[string]string{
 	"operator-assistant":          "your assistant",
 }
 
-// decisionDigest sends, once a day at digestHour or at the first pass after
-// it, the decisions taken since the last digest; the first covers one day.
-// With none, or only overturned ones, it sends nothing that day.
-//
-// The day is taken before the send, so a restart never sends it twice. Only
-// a send known to have failed gives it back, for the next pass to retry; one
-// whose outcome is unknown is never repeated, and the next digest says so.
-func (l *Loop) decisionDigest(ctx context.Context, now time.Time) error {
-	day := now.Format(time.DateOnly)
-	if now.Hour() < digestHour {
+// decisionDigest sends the decisions taken since the last digest in a message
+// of their own, once they are owed and no progress report took them in; the
+// first digest covers one day. With none, or only overturned ones, it sends
+// nothing that day.
+func (l *Loop) decisionDigest(ctx context.Context, was control.ReportState, now time.Time) error {
+	day, owed := digestOwed(was, now)
+	if !owed {
 		return nil
 	}
-	last, err := l.Service.Store.DecisionDigest()
-	if err != nil || day <= last.Day {
-		return err
-	}
-	taken, newest, err := l.decisionsAfter(last, now)
+	taken, newest, err := l.decisionsAfter(was.Digest, now)
 	if err != nil {
 		return err
 	}
-	next := control.DecisionDigest{Day: day, Cursor: newest, Unconfirmed: last.Unconfirmed}
+	sending := was
+	sending.Digest = control.DecisionDigest{Day: day, Cursor: newest, Unconfirmed: was.Digest.Unconfirmed}
 	if len(taken) == 0 {
-		return l.Service.Store.SaveDecisionDigest(next)
+		return l.saveReports(ctx, sending)
 	}
-	next.Unconfirmed = true
-	if err = l.Service.Store.SaveDecisionDigest(next); err != nil {
-		return err
-	}
-	_, err = l.send(ctx, decisionMessage(taken, l.Dashboard, last.Unconfirmed), keyboard{Rows: [][]button{}}, true)
-	// A 5xx may come from in front of Telegram, after it took the message.
-	var refused *apiError
-	if errors.As(err, &refused) && refused.Code < 500 || errors.Is(err, errUnreached) {
-		return errors.Join(err, l.Service.Store.SaveDecisionDigest(last))
-	}
-	if err != nil {
-		return err
-	}
-	next.Unconfirmed = false
-	return l.Service.Store.SaveDecisionDigest(next)
+	text, _ := decisionSections(taken, l.Dashboard, was.Digest.Unconfirmed)
+	o := outgoing{was: was, sending: sending, sent: sending, text: join(text), keys: noKeys}
+	o.sending.Digest.Unconfirmed, o.sent.Digest.Unconfirmed = true, false
+	_, err = l.once(ctx, o)
+	return err
 }
 
 // decisionsAfter are the standing decisions since the last digest, newest
@@ -95,15 +74,15 @@ func (l *Loop) decisionsAfter(last control.DecisionDigest, now time.Time) ([]con
 	}
 }
 
-// decisionMessage is the digest of taken: each decision's number, item,
-// question, choice, decider and cost to undo, as many as fit, then how many
-// are left out and how to overturn one.
-func decisionMessage(taken []control.Decision, dashboard string, unconfirmed bool) string {
+// decisionSections is the digest of taken: each decision's number, item,
+// question, choice, decider and cost to undo, as many as fit in one message,
+// then how many are left out and how to overturn one. whole is whether none is.
+func decisionSections(taken []control.Decision, dashboard string, unconfirmed bool) (sections []section, whole bool) {
 	title := "1 decision taken for you"
 	if len(taken) != 1 {
 		title = fmt.Sprintf("%d decisions taken for you", len(taken))
 	}
-	sections := []section{{open: iconInfo + " <b>", text: title, close: "</b>"}}
+	sections = []section{{open: iconInfo + " <b>", text: title, close: "</b>"}}
 	where := ""
 	if dashboard != "" {
 		where = ", or on the dashboard: " + dashboard
@@ -115,22 +94,17 @@ func decisionMessage(taken []control.Decision, dashboard string, unconfirmed boo
 	more := func(n int) section {
 		return section{sep: "\n\n", text: fmt.Sprintf("%d more: `engine decisions` lists them.", n)}
 	}
-	used := visible(more(len(taken)))
-	for _, s := range append(end, sections...) {
-		used += visible(s)
-	}
+	used, whole := visible(more(len(taken)))+size(end)+size(sections), true
 	for i, d := range taken {
 		entry := decisionEntry(d)
-		for _, s := range entry {
-			used += visible(s)
-		}
+		used += size(entry)
 		if used > MessageLimit {
-			sections = append(sections, more(len(taken)-i))
+			sections, whole = append(sections, more(len(taken)-i)), false
 			break
 		}
 		sections = append(sections, entry...)
 	}
-	return join(append(sections, end...))
+	return append(sections, end...), whole
 }
 
 // decisionEntry is one decision of the digest, each text on one line and cut

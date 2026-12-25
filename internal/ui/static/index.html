@@ -26,6 +26,7 @@
 <script src="/panel.js" defer></script>
 <script src="/sessions.js" defer></script>
 <script src="/balance.js" defer></script>
+<script src="/settings.js" defer></script>
 <script src="/filters.js" defer></script>
 <script src="/inbox.js" defer></script>
 <script src="/app.js" defer></script>
@@ -91,6 +92,29 @@
     <h1 id="now-title">Now</h1>
     <p class="empty" id="now-note" role="status">Loading status…</p>
     <div id="now-results"></div>
+    <details id="report-settings">
+      <summary>Report settings</summary>
+      <p>How the reports reach Telegram. Times are in the server's time zone.</p>
+      <form id="settings-form" hidden>
+        <fieldset id="settings-fields">
+          <legend>Edit report settings</legend>
+          <div class="settings-rows">
+            <label>Plan messages <select name="plan_messages">
+              <option value="plan">One message for each plan</option><option value="task">One for each task's start and finish</option><option value="off">Completed plans only</option>
+            </select></label>
+            <label>Progress report at <input name="progress_times" type="text" required autocomplete="off" aria-describedby="settings-times"></label>
+            <label>Status report at <input name="status_times" type="text" required autocomplete="off" aria-describedby="settings-times"></label>
+            <p class="muted" id="settings-times">Times of day, such as 09:00 or 09:00,18:00, or none.</p>
+            <label>Quiet hours <input name="quiet" type="text" required autocomplete="off" aria-describedby="settings-quiet"></label>
+            <p class="muted" id="settings-quiet">A daily span, such as 22:00-07:00, or none. Messages are silent in it, and scheduled reports wait for its end.</p>
+            <label>Pinned status message <select name="pinned_status"><option value="on">On</option><option value="off">Off</option></select></label>
+          </div>
+          <button type="submit">Save settings</button>
+        </fieldset>
+        <button type="button" id="settings-retry" hidden>Retry save</button>
+      </form>
+      <p id="settings-status" role="status"></p>
+    </details>
   </section>
   <section class="metrics" id="progress" aria-labelledby="progress-title" tabindex="-1" hidden>
     <h1 id="progress-title">Progress</h1>

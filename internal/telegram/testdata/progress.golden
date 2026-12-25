@@ -1,0 +1,40 @@
+ℹ️ <b>Last 24 h</b> · to 09:00
+3 tasks finished: 2 on main, 1 waiting in plan branches
+1 plan and 1 one-shot completed
+
+<b>Delivered</b>
+<i>Demo &amp; co</i>
+✓ demo-p1 Merge low-risk work
+    ✓ demo-t2 Queue (finished earlier)
+    ✓ demo-t3 Clean heads merge at once
+✓ demo-t5 Fix it
+… demo-p6 Slow tests: 10 of 11, not on main yet
+    ✓ demo-t7 Twice as fast
+
+<b>Events</b>
+Earlier Server down for 1 h 30 min
+10:00 Engine upgraded, 5 changes, server down 2 min
+    One; Two &lt;b&gt;; Three; and 2 more
+11:00 Engine upgrade started, its end not recorded
+11:30 Engine upgrade still running at the end
+12:00 Started demo-p6 Slow tests
+13:00 Failed demo-t8 Broken: it died twice
+14:00 Asked on demo-t7: Which one? Answered after 30 min
+15:00 Asked on mac: mac is unreachable. Not answered
+15:30 Asked: Lost? Closed unanswered after 15 min
+16:00 Decided for you on demo-t7: Ship it? Yes
+17:00 mac unreachable for under 1 min
+23:00 mac paused for 10 h and still
+00:00 one at its usage limit on mac for 2 h 15 min
+03:00 Session died on mac, out of memory: demo-t7 Tests
+04:00 Session moved off mac: demo-t7 Tests
+05:00 later-kind
+
+Also 5 review rounds, 1 gate run, 3 automatic recoveries, 2 merge queue retries
+
+<b>Slots</b>
+<pre>             09:00 ─────── 09:00
+devbox-wi… 1 ···················
+mac 1        █████▓▓▓▒▒▒········
+mac +        ·········██████████</pre>
+█ working  ▓ review, gates or CI  ▒ waiting  · empty

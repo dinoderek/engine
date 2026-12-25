@@ -25,8 +25,9 @@ type apiError struct {
 	Retry     time.Duration
 	Unchanged bool
 	// Unparsed is Telegram refusing a message's HTML, and Gone an edit of a
-	// message that is not there, as when the operator deleted it.
-	Unparsed, Gone bool
+	// message that is not there, as when the operator deleted it. BadLink is
+	// Telegram refusing the address a button opens.
+	Unparsed, Gone, BadLink bool
 }
 
 // errUnreached is a call that never connected, so Telegram never got it.
@@ -81,7 +82,8 @@ func (b Bot) call(ctx context.Context, method string, payload, result any) error
 	if resp.StatusCode != 200 || !envelope.OK {
 		return &apiError{Code: max(resp.StatusCode, envelope.Code), Retry: time.Duration(envelope.Parameters.Retry) * time.Second, Unchanged: strings.HasPrefix(envelope.Description, "Bad Request: message is not modified"),
 			Unparsed: strings.Contains(envelope.Description, "can't parse entities"),
-			Gone:     strings.Contains(envelope.Description, "message to edit not found")}
+			Gone:     strings.Contains(envelope.Description, "message to edit not found"),
+			BadLink:  strings.Contains(envelope.Description, "button URL") || strings.Contains(envelope.Description, "BUTTON_URL_INVALID")}
 	}
 	if result != nil {
 		if err = json.Unmarshal(envelope.Result, result); err != nil {

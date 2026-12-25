@@ -44,3 +44,14 @@ func (u *upstream) status(w http.ResponseWriter, r *http.Request) {
 	})
 	reply(w, status, env)
 }
+
+func (u *upstream) reportSettings(w http.ResponseWriter, r *http.Request) {
+	env, status := u.fresh(r.Context(), func(ctx context.Context) (any, error) {
+		got, err := u.call(ctx, control.Request{Op: control.OpReportSettings})
+		if err == nil && got.ReportSettings == nil {
+			err = errors.New("the control server sent no report settings")
+		}
+		return got.ReportSettings, err
+	})
+	reply(w, status, env)
+}

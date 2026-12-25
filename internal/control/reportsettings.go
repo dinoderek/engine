@@ -20,8 +20,18 @@ const (
 	PlanMessagesOff  = "off"
 )
 
-// QuietNone is ReportSettings.Quiet with no quiet span.
-const QuietNone = "none"
+// QuietNone is ReportSettings.Quiet with no quiet span, and TimesNone a
+// report's times with none.
+const (
+	QuietNone = "none"
+	TimesNone = "none"
+)
+
+// The values of ReportSettings.PinnedStatus.
+const (
+	PinnedOn  = "on"
+	PinnedOff = "off"
+)
 
 // ReportSettings are how the reports reach the operator. Only what was
 // changed is stored; a read fills in the defaults.
@@ -30,6 +40,13 @@ type ReportSettings struct {
 	// Quiet is a daily span, "22:00-07:00", in the server host's time zone,
 	// in which every message is silent, or QuietNone.
 	Quiet string `json:"quiet"`
+	// ProgressTimes and StatusTimes are the times of day, "09:00,18:00", in
+	// that zone, at which each report is sent, or TimesNone.
+	ProgressTimes string `json:"progress_times"`
+	StatusTimes   string `json:"status_times"`
+	// PinnedStatus is whether a status message stays pinned and current:
+	// PinnedOn or PinnedOff.
+	PinnedStatus string `json:"pinned_status"`
 }
 
 // reportSetting is one setting: its key, the values it takes in words, and
@@ -49,6 +66,57 @@ var reportSettings = []reportSetting{
 		_, _, ok := quietSpan(value)
 		return ok || value == QuietNone
 	}},
+	{"progress_times", timesAccepted, func(s *ReportSettings, value string) (ok bool) {
+		s.ProgressTimes, ok = timesOfDay(value)
+		return ok
+	}},
+	{"status_times", timesAccepted, func(s *ReportSettings, value string) (ok bool) {
+		s.StatusTimes, ok = timesOfDay(value)
+		return ok
+	}},
+	{"pinned_status", "on or off", func(s *ReportSettings, value string) bool {
+		s.PinnedStatus = value
+		return value == PinnedOn || value == PinnedOff
+	}},
+}
+
+const timesAccepted = "times of day such as 09:00 or 09:00,18:00, or none"
+
+// timesOfDay is value's times in order, each once, or TimesNone.
+func timesOfDay(value string) (string, bool) {
+	if value == TimesNone {
+		return value, true
+	}
+	var times []string
+	for at := range strings.SplitSeq(value, ",") {
+		at = strings.TrimSpace(at)
+		if _, ok := minuteOfDay(at); !ok {
+			return "", false
+		}
+		times = append(times, at)
+	}
+	slices.Sort(times)
+	return strings.Join(slices.Compact(times), ","), true
+}
+
+// LastTime is the latest moment, up to now, at which one of times, as a
+// setting holds them, fell on now's clock; zero when times has none. A time
+// the clock skips or repeats as it changes falls once that day.
+func LastTime(times string, now time.Time) time.Time {
+	var last time.Time
+	for at := range strings.SplitSeq(times, ",") {
+		minute, ok := minuteOfDay(at)
+		if !ok {
+			continue
+		}
+		for _, day := range []int{now.Day() - 1, now.Day()} {
+			t := time.Date(now.Year(), now.Month(), day, minute/60, minute%60, 0, 0, now.Location())
+			if !t.After(now) && t.After(last) {
+				last = t
+			}
+		}
+	}
+	return last
 }
 
 // quietSpan is a span's start and end in minutes of the day, which differ.
@@ -80,7 +148,7 @@ func (s ReportSettings) QuietAt(at time.Time) bool {
 
 // ReportSettings are the settings in force.
 func (t *Tx) ReportSettings() ReportSettings {
-	s := ReportSettings{PlanMessages: PlanMessagesPlan, Quiet: QuietNone}
+	s := ReportSettings{PlanMessages: PlanMessagesPlan, Quiet: QuietNone, ProgressTimes: "09:00", StatusTimes: TimesNone, PinnedStatus: PinnedOn}
 	stored, _ := fetch[map[string]string](t, "SELECT data FROM marks WHERE name='report-settings'")
 	for _, setting := range reportSettings {
 		if value, ok := stored[setting.key]; ok {
@@ -135,7 +203,8 @@ func settingsAccepted() string {
 	for _, s := range reportSettings {
 		out = append(out, s.key+" ("+s.accepts+")")
 	}
-	return strings.Join(out, " and ")
+	last := len(out) - 1
+	return strings.Join(out[:last], ", ") + " and " + out[last]
 }
 
 // settingsField refuses report settings on any operation but their change.

@@ -62,7 +62,7 @@
 | the task timeline, events, phases, GitHub fetch or archive | `docs/task-timeline.md`; archive: `docs/run-archive.md` |
 | a failure's response, recovery commands, a planned reboot or upgrade runbook | `docs/recovery.md` |
 | session liveness, stalls, early deaths or limit recovery | `docs/session-signals.md` |
-| Telegram alerts, callbacks, bot setup or the server watcher | `docs/telegram.md` |
+| Telegram alerts, commands, callbacks, bot setup or the server watcher | `docs/telegram.md` |
 | server records, API or credentials | `docs/control-server.md` |
 | delivery modes, gate contracts, acceptance rule, integration branch or its host ops | `docs/plan-delivery.md` |
 | a plan's final PR, finalisation turn, delivery or cleanup | `docs/plan-finalisation.md` |

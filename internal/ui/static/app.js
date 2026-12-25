@@ -26,6 +26,7 @@
   const { el, label, mark, load, keep, failed } = window.engine.dom;
   const $ = (id) => document.getElementById(id);
   const balance = window.engine.balance($);
+  const settings = window.engine.settings($);
   const metrics = window.engine.metrics($, () => status());
   const decisions = window.engine.decisions($, status);
   const gates = window.engine.gates($, () => status());
@@ -425,6 +426,11 @@
     }
   }
 
+  function refreshNow() {
+    now.refresh();
+    settings.refresh();
+  }
+
   // refresh reads the overview, the plan on show and the open thread: three
   // calls to the control server, made together.
   function refresh() {
@@ -432,7 +438,7 @@
       refreshOverview();
       if (view.page === "plans") refreshPlan(false);
       if (view.page === "sessions") balance.refresh();
-      if (view.page === "now") now.refresh();
+      if (view.page === "now") refreshNow();
       if (view.page === "progress") progress.refresh();
       if (view.page === "decisions") decisions.refresh();
       if (view.page === "metrics") metrics.refresh();
@@ -469,7 +475,7 @@
     panel.sync();
     refreshOverview();
     if (view.page === "plans") refreshPlan(true);
-    if (view.page === "now") now.refresh();
+    if (view.page === "now") refreshNow();
     if (view.page === "progress") progress.refresh();
     if (view.page === "decisions") decisions.refresh();
     if (view.page === "metrics") metrics.refresh();

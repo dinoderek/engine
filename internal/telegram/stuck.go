@@ -54,7 +54,7 @@ func (l *Loop) stuckAlerts(ctx context.Context, now time.Time) error {
 		if s.Question != 0 || told && (!a.Settled || now.Sub(a.Cleared) < realert) {
 			continue
 		}
-		message, err := l.send(ctx, text, keyboard{Rows: [][]button{}}, s.Answered)
+		message, err := l.send(ctx, text, noKeys, s.Answered)
 		if err == nil {
 			err = l.saveAlert(ctx, control.StuckAlert{ID: s.ID, Message: message, Text: text})
 		}
