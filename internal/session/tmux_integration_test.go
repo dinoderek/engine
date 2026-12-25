@@ -33,7 +33,7 @@ func privateTmux(t *testing.T) *Tmux {
 	t.Cleanup(func() {
 		path, _ := own.tmux("display-message", "-p", "#{socket_path}")
 		_, _ = own.tmux("kill-server")
-		eventually(t, "the private tmux server to end", func() bool {
+		eventually(t, "the tmux server on "+socket+" to end", func() bool {
 			_, running, err := own.ServerPid()
 			return err == nil && !running
 		})
