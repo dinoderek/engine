@@ -27,16 +27,22 @@ func privateTmux(t *testing.T) *Tmux {
 	isolated := func(name string, args ...string) (string, error) {
 		return Exec(name, append([]string{args[0], args[1], "-f", "/dev/null"}, args[2:]...)...)
 	}
-	tm := &Tmux{Run: isolated, Bin: bin, Socket: socket}
+	// The cleanup has a Tmux of its own: a test may give the returned one a
+	// runner that no longer works once the test's directories are removed.
+	own := &Tmux{Run: isolated, Bin: bin, Socket: socket}
 	t.Cleanup(func() {
-		path, _ := tm.tmux("display-message", "-p", "#{socket_path}")
-		_, _ = tm.tmux("kill-server")
+		path, _ := own.tmux("display-message", "-p", "#{socket_path}")
+		_, _ = own.tmux("kill-server")
+		eventually(t, "the tmux server on "+socket+" to end", func() bool {
+			_, running, err := own.ServerPid()
+			return err == nil && !running
+		})
 		// kill-server leaves the socket file behind.
 		if path = strings.TrimSpace(path); strings.Contains(path, socket) {
 			_ = os.Remove(path)
 		}
 	})
-	return tm
+	return &Tmux{Run: isolated, Bin: bin, Socket: socket}
 }
 
 // eventually polls for something another process does asynchronously, such

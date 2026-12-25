@@ -69,3 +69,29 @@ func TestRealServerStartedByEngineNeverLivesInAWorktree(t *testing.T) {
 		t.Errorf("the host lock file: %v", err)
 	}
 }
+
+// A private server ends with its test even when the test gave its Tmux a
+// runner that no longer works, such as one in a directory already removed.
+func TestAPrivateServerEndsWithItsTest(t *testing.T) {
+	t.Parallel()
+	var after *Tmux
+	t.Run("a runner in a removed directory", func(t *testing.T) {
+		tm := privateTmux(t)
+		after = &Tmux{Run: tm.Run, Bin: tm.Bin, Socket: tm.Socket}
+		if _, err := tm.tmux("new-session", "-d", "-s", "engine"); err != nil {
+			t.Fatal(err)
+		}
+		gone := filepath.Join(t.TempDir(), "gone")
+		tm.Run = ExecIn(gone)
+		if _, err := tm.tmux("kill-server"); err == nil {
+			t.Fatal("a runner in a missing directory ran tmux")
+		}
+	})
+	if after == nil {
+		t.Skip("tmux is not installed")
+	}
+	if pid, running, err := after.ServerPid(); err != nil || running {
+		_, _ = after.tmux("kill-server")
+		t.Errorf("the server outlived its test: pid %d, %v, %v", pid, running, err)
+	}
+}
