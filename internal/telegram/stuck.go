@@ -124,5 +124,5 @@ func (l *Loop) saveAlert(ctx context.Context, a control.StuckAlert) error {
 func stuckMessage(s control.Stuck, dashboard string) string {
 	h := head{label: "Stuck: " + s.Reason, who: cmp.Or(s.Name, s.Item), title: s.Title}
 	body := append([]section{h.section(iconAttention)}, parts(control.Parts{Lead: s.Text, Next: s.Next}, "")...)
-	return whole(body, control.Update{Item: s.Item}, dashboard, MessageLimit, true)
+	return whole(body, control.Update{Item: s.Item}, dashboard)
 }

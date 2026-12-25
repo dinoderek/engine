@@ -77,6 +77,10 @@ func TestAWaitingSessionIsStuckOnEverySurfaceUntilItWorks(t *testing.T) {
 	f := newOpsFleet(t, "mac")
 	tg := newFakeTelegram(t)
 	loop := &telegram.Loop{Service: f.coord.Service, Bot: tg.bot(), Chat: operatorChat, Dashboard: dashboardURL, Logf: t.Logf}
+	if _, err := f.coord.Service.Execute(control.Actor{Name: "operator", Role: "operator"}, control.Request{Op: control.OpReportSettingsChange, Key: control.Secret(),
+		ReportSettings: map[string]string{"plan_messages": "off"}}); err != nil {
+		t.Fatal(err)
+	}
 	task := f.task("Add a flag")
 	f.passes(2)
 	s := runningSession(f, task)
@@ -286,7 +290,7 @@ func TestEveryTelegramSendAndEditDisablesLinkPreviews(t *testing.T) {
 	stop := m.tg.loop(m.s.service, operatorChat, dashboardURL)
 	tapped := m.must("ask", m.task.ID, "Merge the docs pass?", "--choice", "Hold", "--choice", "Merge now", "--recommend", "1")[0]
 	elsewhere := m.must("ask", m.task.ID, "Keep the old column? See https://example.test/pr/7", "--choice", "Keep", "--choice", "Drop")[0]
-	m.planDone(m.task.ID + ": Docs pass https://example.test/pr/7")
+	m.s.planMessages("plan")
 	m.s.holds(m.plan.ID, m.s.blockedPlan(m.plan.ID))
 	eventually(t, "four sends", func() bool { return len(m.sends()) >= 4 })
 	message := func(lead string) int64 {

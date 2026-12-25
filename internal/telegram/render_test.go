@@ -39,9 +39,6 @@ var goldens = []struct {
 			"<b>Wait for it:</b> each resumes when the host returns.\n" +
 			"<b>Move its tasks:</b> <code>engine host move mac</code> resumes each task elsewhere.\n" +
 			"<b>Stop its tasks:</b> <code>engine task stop</code> for each.\n\nhttps://dash.test"},
-	{"plan complete", control.Update{ID: 10, Item: "p2", Author: "coordinator", Snapshot: &control.Item{Kind: "plan", Title: "Messages", State: "done"},
-		Body: "Every task is complete.\nt1: One https://git.test/one\nt2: Two https://git.test/two"},
-		"✅ <b>Plan p2 complete</b> · Messages · 2 tasks\nt1: One https://git.test/one\nt2: Two https://git.test/two\n\nhttps://dash.test"},
 }
 
 func TestEachTemplateRendersItsGolden(t *testing.T) {
@@ -95,14 +92,9 @@ func TestHostileTextStaysEscapedBalancedAndWithinTheLimit(t *testing.T) {
 	for _, u := range []control.Update{
 		{ID: 1, Item: "t9", Author: "a3", Snapshot: &control.Item{Title: hostile}, RequiresReply: true, Class: "product",
 			Choices: []string{"<b>"}, Recommended: &zero, Parts: control.Parts{Lead: "</blockquote>", Recommend: "&amp;", Next: "`<code>`", Detail: hostile}},
-		{ID: 4, Item: "p2", Author: "coordinator", Snapshot: &control.Item{Kind: "plan", State: "done"}, Body: "Every task is complete.\n" + strings.Repeat("t1: <x> & y\n", 400)},
 	} {
 		for _, dashboard := range []string{"", "https://dash.test"} {
 			checkHostile(t, u, dashboard)
-		}
-		balanced(t, info(u, ""))
-		if n := units(plain(info(u, ""))); n > entryLimit {
-			t.Errorf("digest entry %d shows %d characters", u.ID, n)
 		}
 	}
 }
@@ -198,9 +190,8 @@ func TestHeadersFallBackAndCutTheTitle(t *testing.T) {
 }
 
 func TestACutLandsOutsideTagsWithAPointer(t *testing.T) {
-	u := control.Update{ID: 4, Item: "p9", Author: "coordinator", Body: control.PlanCompleteLead + strings.Repeat("\nt1: ab", 1500)}
-	text := info(u, "")
-	if !strings.HasSuffix(text, "…</blockquote>\n\nCut at "+strconv.Itoa(entryLimit)+" characters; read it whole with <code>engine updates p9</code>") {
+	text, _ := question(control.Update{ID: 4, Item: "p9", RequiresReply: true, Body: strings.Repeat("t1: ab ", 1500)}, "")
+	if !strings.HasSuffix(text, "…</blockquote>\n\nCut at "+strconv.Itoa(MessageLimit)+" characters; read it whole with <code>engine updates p9</code>") {
 		t.Errorf("cut %q", text[len(text)-150:])
 	}
 	fleet := control.Update{ID: 6, Author: "coordinator", Host: "mac", RequiresReply: true, Body: strings.Repeat("x", 5000)}
@@ -314,23 +305,5 @@ func TestCallbacksRoundTrip(t *testing.T) {
 	}
 	if clip("short", 1000) != "short" || clip("abcdef", 4) != "abc…" {
 		t.Fatal("clip")
-	}
-}
-
-func TestADigestStaysWithinTheLimit(t *testing.T) {
-	got := digest([]control.TelegramDelivery{{Text: "✅ one"}, {Text: "✅ two"}})
-	if got != "ℹ️ <b>Engine notices</b>\n\n✅ one\n\n✅ two" {
-		t.Fatal(got)
-	}
-	var rows []control.TelegramDelivery
-	for range 400 {
-		rows = append(rows, control.TelegramDelivery{Text: "short message"})
-	}
-	if digestFits(rows) {
-		t.Fatal("oversized digest accepted")
-	}
-	long := control.Update{Item: "p9", Author: "coordinator", Body: control.PlanCompleteLead + strings.Repeat("\nt1: ab", 3000)}
-	if !digestFits([]control.TelegramDelivery{{Text: info(long, "")}}) {
-		t.Fatal("one long entry does not fit a digest of its own")
 	}
 }

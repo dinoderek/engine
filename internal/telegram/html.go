@@ -132,7 +132,7 @@ func cutUnits(s string, room int) string {
 
 // icons open every template's header, so a stored delivery that starts with
 // one followed by a bold tag is HTML. One stored before HTML was plain text.
-var icons = []string{iconQuestion, iconHost, iconAttention, iconDone, iconInfo}
+var icons = []string{iconQuestion, iconHost, iconAttention, iconDone, iconInfo, iconRunning, iconStopped}
 
 const (
 	iconQuestion  = "❓"
@@ -140,6 +140,8 @@ const (
 	iconAttention = "⚠️"
 	iconDone      = "✅"
 	iconInfo      = "ℹ️"
+	iconRunning   = "▶️"
+	iconStopped   = "🚫"
 )
 
 // stored is a stored delivery's text as HTML: as it is when it was rendered

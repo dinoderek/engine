@@ -1,6 +1,6 @@
 # Reports
 
-> **Owns:** the stuck state: its reasons and limits; the records kept for progress reports: steps, results, upgrades, outages, slot use and waits; what each means and how long it is kept; the progress report: what it counts, lists and draws. **Not here:** a task's timeline (`task-timeline.md`), the dashboard's look (`dashboard-style.md`), how outages and upgrades are handled (`session-signals.md`), placement (`hosts-and-sessions.md`).
+> **Owns:** the stuck state: its reasons and limits; the records kept for progress reports: steps, results, upgrades, outages, slot use and waits; what each means and how long it is kept; the progress report: what it counts, lists and draws; the report settings. **Not here:** a task's timeline (`task-timeline.md`), the dashboard's look (`dashboard-style.md`), how outages and upgrades are handled (`session-signals.md`), placement (`hosts-and-sessions.md`).
 
 Nothing waits on a report record, and none changes what a pass decides. The
 server returns them as data, never as formatted text.
@@ -106,6 +106,21 @@ those with the first of `no-heavy-slot`, `usage-limit` and `other`.
 not start the placement reason that `engine task show`, `engine summary` and
 the slot record all use. A task held, blocked or at a question is not ready
 and has none; nor has any task of a plan that is not planned.
+
+## Settings
+
+`engine report settings` shows them and `engine report settings <setting>
+<value>` changes one. They live on the server, are the operator's alone to
+read or change, and hold from the next Telegram scan, with no restart.
+
+| Setting | Values | Default |
+| --- | --- | --- |
+| `plan_messages` | `plan`, `task` or `off`: how Telegram follows plans (`telegram.md`) | `plan` |
+| `quiet` | a daily span such as `22:00-07:00`, in the server host's time zone, in which every message is silent, or `none` | `none` |
+
+Only changed settings are stored. A new one is a row of `reportSettings` in
+`internal/control/reportsettings.go`, which refuses, with what is accepted, an
+unknown key or value; a refused change changes nothing.
 
 ## The progress report
 

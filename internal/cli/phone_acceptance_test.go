@@ -227,7 +227,7 @@ func (p *phone) skillsOfferChoices() {
 // recorded reports whether the Telegram loop has stored the message it sent
 // for update.
 func (p *phone) recorded(update int) bool {
-	rows, _, _, err := p.s.service.Store.TelegramState()
+	rows, _, err := p.s.service.Store.TelegramState()
 	if err != nil {
 		p.t.Fatal(err)
 	}
@@ -293,6 +293,8 @@ func (p *phone) telegramAlerts() {
 	t := p.t
 	// The question was open before pairing, so it goes. The session's
 	// message to the operator does not; the plan that gets stuck does.
+	// Plan messages are off: this is about alerts and answers.
+	p.s.planMessages("off")
 	p.stopFirstLoop = p.tg.loop(p.s.service, operatorChat, dashboardURL)
 	eventually(t, "the alert", func() bool { return len(p.tg.sent("sendMessage")) >= 1 })
 	if _, err := p.worker.Call(context.Background(), control.Request{Op: "say", ID: p.task.ID, Body: "Docs are green and waiting.", Recipient: "operator"}); err != nil {

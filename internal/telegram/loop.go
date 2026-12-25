@@ -33,6 +33,8 @@ type Loop struct {
 	// from them, to a minute at most.
 	ScanEvery, PollEvery time.Duration
 	mu                   sync.Mutex
+	// hushed is whether the pass now running is in the quiet span.
+	hushed bool
 }
 
 // period is set, or def when set is zero.
@@ -87,8 +89,8 @@ func (l *Loop) Run(ctx context.Context) {
 	wg.Wait()
 }
 
-// post is what one pass reads: each open question, and the updates past the
-// cursor or still pending that a delivery is owed for, by number.
+// post is what one pass reads: each open question, those past the cursor,
+// and the updates of the rows still unsettled, by number.
 type post struct {
 	open  map[int]control.Update
 	fresh []control.Update
@@ -97,9 +99,9 @@ type post struct {
 	alerted map[int]bool
 }
 
-// read is the open questions, the questions and plan-complete notices rows
-// does not hold yet, and the updates of the rows still unsettled, all from
-// one read: a later pass misses nothing the cursor has passed.
+// read is the open questions, those rows does not hold yet, and the updates
+// of the rows still unsettled, all from one read: a later pass misses nothing
+// the cursor has passed.
 func (l *Loop) read(ctx context.Context, rows []control.TelegramDelivery, now time.Time) (post, error) {
 	cursor := 0
 	for _, d := range rows {
@@ -113,10 +115,6 @@ func (l *Loop) read(ctx context.Context, rows []control.TelegramDelivery, now ti
 				p.fresh = append(p.fresh, u)
 			}
 		}
-		for u := range tx.PlanCompletesAfter(cursor) {
-			p.about[u.ID] = u
-			p.fresh = append(p.fresh, u)
-		}
 		for _, d := range rows {
 			if _, ok := p.about[d.Update]; !ok && !d.Settled {
 				p.about[d.Update], _ = tx.Update(d.Update)
@@ -128,7 +126,6 @@ func (l *Loop) read(ctx context.Context, rows []control.TelegramDelivery, now ti
 		tx.NameUpdates(slices.Collect(maps.Values(p.about)))
 		return nil
 	})
-	slices.SortFunc(p.fresh, func(a, b control.Update) int { return a.ID - b.ID })
 	return p, err
 }
 
@@ -149,19 +146,27 @@ func alerted(tx *control.Tx, now time.Time) map[int]bool {
 	return out
 }
 
-// Pass delivers the questions and plan-complete notices, the alerts on
-// stuck items and, once a day, the digest of decisions. It never holds the
-// store across a network call.
+// Pass delivers the questions, the alerts on stuck items, the messages on
+// plans and, once a day, the digest of decisions, all silent in the quiet
+// span. It never holds the store across a network call.
 func (l *Loop) Pass(ctx context.Context, now time.Time) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	return errors.Join(l.deliver(ctx, now), l.stuckAlerts(ctx, now), l.decisionDigest(ctx, now))
+	var settings control.ReportSettings
+	if err := l.Service.Store.Read(ctx, func(tx *control.Tx) error {
+		settings = tx.ReportSettings()
+		return nil
+	}); err != nil {
+		return err
+	}
+	l.hushed = settings.QuietAt(now)
+	return errors.Join(l.deliver(ctx, now), l.stuckAlerts(ctx, now), l.planMessages(ctx, settings.PlanMessages), l.decisionDigest(ctx, now))
 }
 
 // deliver stages new entries durably before sending, retries pending sends,
 // and edits a question's message once it is answered.
 func (l *Loop) deliver(ctx context.Context, now time.Time) error {
-	rows, _, lastDigest, err := l.Service.Store.TelegramState()
+	rows, _, err := l.Service.Store.TelegramState()
 	if err != nil {
 		return err
 	}
@@ -173,7 +178,6 @@ func (l *Loop) deliver(ctx context.Context, now time.Time) error {
 		return err
 	}
 	settleErr := l.settle(ctx, rows, p)
-	var done []control.TelegramDelivery
 	for _, d := range rows {
 		if d.Settled || d.Message != 0 {
 			continue
@@ -182,35 +186,14 @@ func (l *Loop) deliver(ctx context.Context, now time.Time) error {
 			if err = l.ask(ctx, u, d, p.alerted[u.ID]); err != nil {
 				return errors.Join(settleErr, err)
 			}
-		} else if u = p.about[d.Update]; planComplete(u) {
-			d.Text, d.Settled = info(u, l.Dashboard), true
-			if digestFits(append(done, d)) {
-				done = append(done, d)
-			}
 		}
 	}
-	if len(done) == 0 || now.Sub(lastDigest) < time.Minute {
-		return settleErr
-	}
-	message, err := l.send(ctx, digest(done), keyboard{Rows: [][]button{}}, true)
-	if err != nil {
-		return errors.Join(settleErr, err)
-	}
-	for i := range done {
-		done[i].Message = message
-	}
-	return errors.Join(settleErr, l.Service.Store.SaveTelegram(done, 0, now))
-}
-
-// planComplete reports whether u says a plan is complete, the one notice
-// Telegram sends.
-func planComplete(u control.Update) bool {
-	return !u.RequiresReply && u.Notice == control.NoticePlanComplete
+	return settleErr
 }
 
 func (l *Loop) send(ctx context.Context, text string, keys keyboard, silent bool) (int64, error) {
 	var msg Message
-	err := l.Bot.message(ctx, "sendMessage", map[string]any{"chat_id": l.Chat, "text": text, "reply_markup": keys, "disable_notification": silent}, &msg)
+	err := l.Bot.message(ctx, "sendMessage", map[string]any{"chat_id": l.Chat, "text": text, "reply_markup": keys, "disable_notification": silent || l.hushed}, &msg)
 	if err == nil && msg.ID == 0 {
 		err = errors.New("telegram send returned no message ID")
 	}
@@ -227,13 +210,13 @@ func (l *Loop) edit(ctx context.Context, message int64, text string) error {
 
 // settle retires each delivery that is owed nothing more: an answered
 // question once its message, if it has one, says so, and at once and with no
-// edit any other entry but a plan-complete notice still to send.
+// edit any other entry, as an older server recorded for notices.
 func (l *Loop) settle(ctx context.Context, rows []control.TelegramDelivery, p post) error {
 	var retired []control.TelegramDelivery
 	var failures []error
 	for _, d := range rows {
 		u := p.about[d.Update]
-		if _, open := p.open[d.Update]; open || d.Settled || planComplete(u) && d.Message == 0 {
+		if _, open := p.open[d.Update]; open || d.Settled {
 			continue
 		}
 		if u.RequiresReply && d.Message != 0 {
@@ -246,7 +229,7 @@ func (l *Loop) settle(ctx context.Context, rows []control.TelegramDelivery, p po
 		retired = append(retired, d)
 	}
 	if len(retired) > 0 {
-		failures = append(failures, l.Service.Store.SaveTelegram(retired, 0, time.Time{}))
+		failures = append(failures, l.Service.Store.SaveTelegram(retired, 0))
 	}
 	return errors.Join(failures...)
 }
@@ -289,7 +272,7 @@ func (l *Loop) poll(ctx context.Context) {
 	every := period(l.PollEvery, time.Second)
 	delay := every
 	for ctx.Err() == nil {
-		_, offset, _, err := l.Service.Store.TelegramState()
+		_, offset, err := l.Service.Store.TelegramState()
 		if err == nil {
 			var updates []Incoming
 			updates, err = l.Bot.Updates(ctx, offset, 20)
@@ -301,7 +284,7 @@ func (l *Loop) poll(ctx context.Context) {
 					err = l.tap(ctx, *u.Callback)
 				}
 				if err == nil {
-					err = l.Service.Store.SaveTelegram(nil, u.ID+1, time.Time{})
+					err = l.Service.Store.SaveTelegram(nil, u.ID+1)
 				}
 			}
 		}
@@ -327,7 +310,7 @@ func (l *Loop) tap(ctx context.Context, c Callback) error {
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	rows, _, _, err := l.Service.Store.TelegramState()
+	rows, _, err := l.Service.Store.TelegramState()
 	if err != nil {
 		return err
 	}
@@ -371,34 +354,26 @@ func (l *Loop) tap(ctx context.Context, c Callback) error {
 	delivery.Settled = false
 	// Persist the presentation intent after the resolution, before a network
 	// edit. A failed edit must not hold up acknowledgement of this callback.
-	if err = l.Service.Store.SaveTelegram([]control.TelegramDelivery{*delivery}, 0, time.Time{}); err != nil {
+	if err = l.Service.Store.SaveTelegram([]control.TelegramDelivery{*delivery}, 0); err != nil {
 		return err
 	}
 	if err = l.edit(ctx, delivery.Message, answered(delivery.Text, status)); err == nil {
 		delivery.Settled = true
-		err = l.Service.Store.SaveTelegram([]control.TelegramDelivery{*delivery}, 0, time.Time{})
+		err = l.Service.Store.SaveTelegram([]control.TelegramDelivery{*delivery}, 0)
 	}
 	l.log(err)
 	l.log(l.Bot.call(ctx, "answerCallbackQuery", map[string]any{"callback_query_id": c.ID, "text": status}, nil))
 	return nil
 }
 
-// stage records a pending delivery for each fresh entry. The first pass,
-// with no deliveries yet, starts from pairing instead: it retires every
-// notice already waiting, unsent, and keeps only open questions pending. Its
-// settled row for update 0 marks that the first pass ran even when nothing
-// waited.
+// stage records a pending delivery for each fresh question.
 func (l *Loop) stage(rows []control.TelegramDelivery, fresh []control.Update) ([]control.TelegramDelivery, error) {
-	first := len(rows) == 0
 	var staged []control.TelegramDelivery
-	if first {
-		staged = append(staged, control.TelegramDelivery{Settled: true})
-	}
 	for _, u := range fresh {
-		staged = append(staged, control.TelegramDelivery{Update: u.ID, Settled: first && !u.RequiresReply})
+		staged = append(staged, control.TelegramDelivery{Update: u.ID})
 	}
 	if len(staged) > 0 {
-		if err := l.Service.Store.SaveTelegram(staged, 0, time.Time{}); err != nil {
+		if err := l.Service.Store.SaveTelegram(staged, 0); err != nil {
 			return nil, err
 		}
 	}
@@ -414,5 +389,5 @@ func (l *Loop) ask(ctx context.Context, u control.Update, d control.TelegramDeli
 		return err
 	}
 	d.Message, d.Text = message, text
-	return l.Service.Store.SaveTelegram([]control.TelegramDelivery{d}, 0, time.Time{})
+	return l.Service.Store.SaveTelegram([]control.TelegramDelivery{d}, 0)
 }

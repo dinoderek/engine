@@ -6,7 +6,6 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 )
 
 func TestTelegramMigrationAndDurableState(t *testing.T) {
@@ -20,12 +19,11 @@ func TestTelegramMigrationAndDurableState(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	at := time.Date(2026, 1, 1, 0, 0, 0, 123, time.UTC)
 	want := []TelegramDelivery{{Update: 10, Message: 99, Text: "quote ' ;\ntext", Status: "Answered: yes", Settled: true}, {Update: 11}}
-	if err = store.SaveTelegram(want, 42, at); err != nil {
+	if err = store.SaveTelegram(want, 42); err != nil {
 		t.Fatal(err)
 	}
-	if err = store.SaveTelegram(nil, 2, time.Time{}); err != nil {
+	if err = store.SaveTelegram(nil, 2); err != nil {
 		t.Fatal(err)
 	}
 	copyPath := filepath.Join(t.TempDir(), "backup.db")
@@ -37,19 +35,19 @@ func TestTelegramMigrationAndDurableState(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, offset, digest, err := store.TelegramState()
-	if err != nil || !reflect.DeepEqual(got, want) || offset != 42 || !digest.Equal(at) {
-		t.Fatalf("state %+v %d %v %v", got, offset, digest, err)
+	got, offset, err := store.TelegramState()
+	if err != nil || !reflect.DeepEqual(got, want) || offset != 42 {
+		t.Fatalf("state %+v %d %v", got, offset, err)
 	}
 	st, err := store.snapshot()
 	if err != nil || len(st.Updates) != 3 {
 		t.Fatalf("migration lost commands: %+v %v", st, err)
 	}
 	_ = store.Close()
-	if _, _, _, err = store.TelegramState(); err == nil {
+	if _, _, err = store.TelegramState(); err == nil {
 		t.Fatal("closed read")
 	}
-	if err = store.SaveTelegram(nil, 0, time.Time{}); err == nil {
+	if err = store.SaveTelegram(nil, 0); err == nil {
 		t.Fatal("closed write")
 	}
 }
@@ -57,12 +55,12 @@ func TestTelegramMigrationAndDurableState(t *testing.T) {
 func TestTelegramRecordsStayOutsideCommandRecords(t *testing.T) {
 	t.Parallel()
 	s := service(t)
-	if err := s.Store.SaveTelegram([]TelegramDelivery{{Update: 7, Text: "private"}}, 0, time.Time{}); err != nil {
+	if err := s.Store.SaveTelegram([]TelegramDelivery{{Update: 7, Text: "private"}}, 0); err != nil {
 		t.Fatal(err)
 	}
 	_, plan := repoPlan(t, s)
 	call(t, s, op, Request{Op: "say", ID: plan.ID, Body: "command"})
-	rows, _, _, err := s.Store.TelegramState()
+	rows, _, err := s.Store.TelegramState()
 	if err != nil || len(rows) != 1 || rows[0].Text != "private" {
 		t.Fatalf("%+v %v", rows, err)
 	}
