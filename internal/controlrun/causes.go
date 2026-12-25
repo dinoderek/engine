@@ -18,12 +18,30 @@ func (c *Coordinator) raise(plan string, cause control.Cause, p control.Parts) e
 // keepCause is raise without the notice. What p leads with is the cause's
 // text, unless it has its own.
 func (c *Coordinator) keepCause(plan string, cause control.Cause, p control.Parts) {
+	cause.Text = cmp.Or(cause.Text, p.Lead)
+	cause.Next = cmp.Or(cause.Next, p.Next, "engine updates "+cause.Item)
+	c.raiseAll(plan, cause)
+}
+
+func (c *Coordinator) raiseAll(plan string, causes ...control.Cause) {
 	if c.raised == nil {
 		c.raised = map[string][]control.Cause{}
 	}
-	cause.Text = cmp.Or(cause.Text, p.Lead)
-	cause.Next = cmp.Or(cause.Next, p.Next, "engine updates "+cause.Item)
-	c.raised[plan] = append(c.raised[plan], cause)
+	c.raised[plan] = append(c.raised[plan], causes...)
+}
+
+// keepFound raises again plan's causes that match, as its last pass recorded
+// them: a host that gave no answer neither ends what it said before nor
+// starts its time again.
+func (c *Coordinator) keepFound(plan string, match func(control.Cause) bool) error {
+	return read(c.Service.Store, func(tx *control.Tx) error {
+		for _, cause := range tx.Causes(plan) {
+			if match(cause) {
+				c.raiseAll(plan, cause)
+			}
+		}
+		return nil
+	})
 }
 
 // unconfigured tells each plan of turns that the host configuration could

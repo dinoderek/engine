@@ -3,6 +3,7 @@ package controlrun
 import (
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/dinoderek/engine/internal/control"
 	"github.com/dinoderek/engine/internal/hostops"
@@ -370,7 +371,7 @@ func (c *Coordinator) hostFailed(plan, host, op string, err error) error {
 		c.log("integration %s: %s on %s: outcome unknown: %v", plan, op, host, err)
 		since, ferr := c.Service.RecordBranchFailure(plan)
 		if ferr != nil || c.now().Sub(since) < reconcile.HostWait {
-			return ferr
+			return errors.Join(ferr, c.keepFound(plan, func(o control.Cause) bool { return strings.HasPrefix(o.Key, "integration-host/") }))
 		}
 		return c.raise(plan, control.Cause{Item: plan, Reason: control.StuckBlocked, Key: fmt.Sprintf("integration-failing/%d", since.Unix()), Since: since,
 			Next: "engine setup --host " + host}, control.NoticeOf(control.NoticeStuck,

@@ -236,11 +236,36 @@ func TestAWaitThatLeftCommitsIsPushedAgainBeforeItResumes(t *testing.T) {
 	later(p.c, time.Second)
 	pass(t, p.c)
 	wantStuck(t, p.c, "at the limit", p.task.ID+"/blocked")
+	since := stuckNow(t, p.c)[0].Since
+	p.devbox.outage = true
+	later(p.c, time.Minute)
+	pass(t, p.c)
+	wantStuck(t, p.c, "while its host is not read", p.task.ID+"/blocked")
+	p.devbox.outage, p.devbox.releaseErr = false, errors.New("tmux: server exited")
+	pass(t, p.c)
+	p.devbox.releaseErr = nil
+	pass(t, p.c)
+	wantStuck(t, p.c, "once the host answers and the push still fails", p.task.ID+"/blocked")
+	if got := stuckNow(t, p.c)[0].Since; !got.Equal(since) {
+		t.Errorf("the outage moved its start from %s to %s", since, got)
+	}
 	p.devbox.status.FreeSlots, p.devbox.unpushed = 0, ""
 	pass(t, p.c)
 	wantStuck(t, p.c, "once it is pushed")
 	pass(t, p.c)
 	p.wantResumed(t, p.mac, "mac")
+}
+
+// A host that now and then misses a read does not start the wait again.
+func TestAnUnpushedBranchIsStuckThoughItsHostMissesReads(t *testing.T) {
+	t.Parallel()
+	p := leftBehind(t, "2 commits, as the push failed", true)
+	for i := range int(reconcile.ReleaseFailWait / time.Minute) {
+		p.devbox.outage = i%4 == 0
+		later(p.c, time.Minute)
+		pass(t, p.c)
+	}
+	wantStuck(t, p.c, "after the limit", p.task.ID+"/blocked")
 }
 
 // Uncommitted changes alone are resumed on the host that has them, though

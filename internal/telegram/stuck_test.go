@@ -174,3 +174,57 @@ func TestOneConditionRingsOnce(t *testing.T) {
 		t.Errorf("alert %q", text)
 	}
 }
+
+// An alert whose item is stuck for something else now says so, without a
+// sound; a message Telegram will not edit is left as it is.
+func TestAnAlertFollowsItsItemsCause(t *testing.T) {
+	t.Parallel()
+	l, f, task, holds := stuckLoop(t)
+	holds(blocked(task))
+	pass(t, l, instant)
+	other := blocked(task)
+	other.Key, other.Text = "push/1", "Origin lacks its work."
+	holds(other)
+	f.setFailures("editMessageText", 1)
+	f.code = 429
+	if err := l.Pass(t.Context(), instant); err == nil {
+		t.Fatal("a failed edit was not reported")
+	}
+	pass(t, l, instant)
+	pass(t, l, instant)
+	f.calledWith(t, "another cause", 1, 2)
+	if text := f.calls["editMessageText"][1]["text"].(string); !strings.Contains(text, "Origin lacks its work.") || strings.Contains(text, "able") {
+		t.Errorf("edited to %q", text)
+	}
+	holds(blocked(task))
+	f.setFailures("editMessageText", 1)
+	f.code = 400
+	pass(t, l, instant)
+	pass(t, l, instant)
+	f.calledWith(t, "a message that is gone", 1, 3)
+}
+
+// A question about an item whose alert has rung comes without a sound.
+func TestAQuestionAfterItsItemsAlertIsSilent(t *testing.T) {
+	t.Parallel()
+	l, f, task, holds := stuckLoop(t)
+	holds(blocked(task))
+	pass(t, l, instant)
+	if err := l.Service.Store.Write(t.Context(), func(tx *control.Tx) error {
+		u := tx.AppendUpdate(control.Actor{Name: "coordinator", Role: "coordinator"}, control.Request{Recipient: "operator", RequiresReply: true}, "ask", "Wait or stop?", instant)
+		u.Host = "devbox"
+		tx.PutUpdate(u)
+		tx.PutHost("devbox", control.HostRecord{Refusals: map[string]control.RefusedAsk{"h": {Question: u.ID, Items: map[string]control.RefusedWait{task: {Since: instant, Question: u.ID}}}}})
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	ask(t, l, command(t, l.Service, control.Request{Op: "get", ID: task}).Item.Plan)
+	pass(t, l, instant)
+	f.calledWith(t, "the alert and both questions", 3, 0)
+	for i, silent := range []bool{false, true, false} {
+		if got := f.calls["sendMessage"][i]["disable_notification"]; got != silent {
+			t.Errorf("message %d silent %v, want %v: %v", i, got, silent, f.calls["sendMessage"][i]["text"])
+		}
+	}
+}

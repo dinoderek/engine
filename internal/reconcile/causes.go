@@ -12,8 +12,8 @@ import (
 // control.Service.SawCauses: the conditions Decide tells as NoticeStuck,
 // each for as long as it lasts rather than once, but those recovery still
 // handles, whose notice one of handled replaces. So a cause and its notice
-// share one test and one limit. A session whose host could not be read
-// keeps the causes of had found on it.
+// share one test and one limit. A host that could not be read keeps the causes
+// of had found on it: a session's, and a branch it could not push.
 func Causes(v View, handled []Sighting, had []control.Cause) []control.Cause {
 	var out []control.Cause
 	for _, a := range Suppress(Decide(v.unmarked()), handled) {
@@ -35,11 +35,19 @@ func Causes(v View, handled []Sighting, had []control.Cause) []control.Cause {
 	}
 	out = append(out, leftBehind(v)...)
 	for _, c := range had {
-		if t, ok := v.recoveryItem(c.Item); ok && c.Attempt != "" && c.Attempt == t.Current.ID && t.observed().Unknown {
+		if t, ok := v.recoveryItem(c.Item); ok && (c.Attempt != "" && c.Attempt == t.Current.ID && t.observed().Unknown || v.unpushed(t, c)) {
 			out = append(out, c)
 		}
 	}
 	return out
+}
+
+// unpushed reports whether c says that t's work set aside is not on origin
+// (control.PushCause), and t's host was not read to push it again.
+func (v View) unpushed(t Item, c control.Cause) bool {
+	h, configured := v.Fleet.Host(t.Current.Host)
+	return c.Key == control.PushCause(t.Current.ID) && t.Current.Shelved() && !t.Current.MoveReleased &&
+		configured && (h.Unreachable != "" || h.Status.RunsError != "")
 }
 
 // leftBehind are the tasks recovery moved whose old session left work

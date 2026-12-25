@@ -89,6 +89,10 @@ type Cause struct {
 	Next  string    `json:"next,omitempty"`
 }
 
+// PushCause is the key of the cause that origin still lacks what attempt left
+// when it was set aside (Attempt.Shelved).
+func PushCause(attempt string) string { return "push/" + attempt }
+
 // causeSchema creates the standing causes' table when absent: one row a
 // scope, a plan's ID or a refused delivery's (deliveryScope).
 const causeSchema = "CREATE TABLE IF NOT EXISTS stuck_causes (scope TEXT PRIMARY KEY, data TEXT NOT NULL) WITHOUT ROWID;\n"

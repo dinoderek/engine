@@ -85,30 +85,29 @@ func (c *Coordinator) releaseKept(plan control.Item, r keptRun, cfg *hosts.Confi
 		return nil
 	}
 	err := c.releaseKeptNow(plan, r, cfg)
+	p := func(why string) control.Parts {
+		return control.NoticeOf(control.NoticeStuck,
+			fmt.Sprintf("Releasing %s's kept worktree and branch on host %s after %s's delivery failed; it is tried again each pass.", r.task, r.host, plan.ID), why, "")
+	}
+	// The next pass's retry mostly clears a failure: the task is stuck once
+	// it has failed for as long as recovery waits, unless recovery takes it.
+	// A host that does not answer leaves it so.
+	if f := c.releaseFailure(keptKey(r.attempt)); err != nil && f.Failing() && !c.recoversKept(r) {
+		c.keepCause(plan.ID, control.Cause{Item: r.task, Reason: control.StuckBlocked, Key: "delivery-release", Since: f.Since, Landed: true}, p(f.Err))
+	}
 	var unreachable *remote.UnreachableError
 	var failed *keptFailure
 	switch {
 	case errors.As(err, &unreachable):
 		return nil // the next pass, once the host answers
 	case errors.As(err, &failed):
-		p := control.NoticeOf(control.NoticeStuck,
-			fmt.Sprintf("Releasing %s's kept worktree and branch on host %s after %s's delivery failed; it is tried again each pass.", r.task, failed.host, plan.ID), failed.err.Error(), "")
-		key := "delivery-release/" + distinct(failed.err.Error())
-		// The next pass's retry mostly clears it: it is stuck once it has
-		// failed for as long as recovery waits, unless recovery takes it.
-		if f := c.releaseFailure(keptKey(r.attempt)); f.Failing() && !c.recoversKept(r) {
-			c.keepCause(plan.ID, control.Cause{Item: r.task, Reason: control.StuckBlocked, Key: "delivery-release", Since: f.Since, Landed: true}, p)
-		}
-		return c.notice(r.task, key, p)
+		return c.notice(r.task, "delivery-release/"+distinct(failed.err.Error()), p(failed.err.Error()))
 	}
 	return err
 }
 
 // keptFailure is a kept run's release its host failed.
-type keptFailure struct {
-	host string
-	err  error
-}
+type keptFailure struct{ err error }
 
 func (f *keptFailure) Error() string { return f.err.Error() }
 func (f *keptFailure) Unwrap() error { return f.err }
@@ -133,7 +132,7 @@ func (c *Coordinator) releaseKeptNow(plan control.Item, r keptRun, cfg *hosts.Co
 		if errors.As(err, &unreachable) {
 			return err
 		}
-		return &keptFailure{host: host.Name, err: err}
+		return &keptFailure{err}
 	}
 	c.releaseDone(keptKey(r.attempt))
 	if got.WorktreeKept || got.Note != "" {

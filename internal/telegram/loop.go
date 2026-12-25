@@ -93,12 +93,14 @@ type post struct {
 	open  map[int]control.Update
 	fresh []control.Update
 	about map[int]control.Update
+	// alerted are the open questions about an item whose stuck alert stands.
+	alerted map[int]bool
 }
 
 // read is the open questions, the questions and plan-complete notices rows
 // does not hold yet, and the updates of the rows still unsettled, all from
 // one read: a later pass misses nothing the cursor has passed.
-func (l *Loop) read(ctx context.Context, rows []control.TelegramDelivery) (post, error) {
+func (l *Loop) read(ctx context.Context, rows []control.TelegramDelivery, now time.Time) (post, error) {
 	cursor := 0
 	for _, d := range rows {
 		cursor = max(cursor, d.Update)
@@ -120,11 +122,31 @@ func (l *Loop) read(ctx context.Context, rows []control.TelegramDelivery) (post,
 				p.about[d.Update], _ = tx.Update(d.Update)
 			}
 		}
+		if len(p.open) > 0 {
+			p.alerted = alerted(tx, now)
+		}
 		tx.NameUpdates(slices.Collect(maps.Values(p.about)))
 		return nil
 	})
 	slices.SortFunc(p.fresh, func(a, b control.Update) int { return a.ID - b.ID })
 	return p, err
+}
+
+// alerted are the questions about an item whose stuck alert stands.
+func alerted(tx *control.Tx, now time.Time) map[int]bool {
+	standing, out := map[string]bool{}, map[int]bool{}
+	for _, a := range tx.StuckAlerts() {
+		standing[a.ID] = a.Cleared.IsZero()
+	}
+	if len(standing) == 0 {
+		return out
+	}
+	for _, s := range control.StuckItems(tx, now) {
+		if standing[s.ID] {
+			out[s.Question] = true
+		}
+	}
+	return out
 }
 
 // Pass delivers the questions and plan-complete notices, the alerts on
@@ -143,7 +165,7 @@ func (l *Loop) deliver(ctx context.Context, now time.Time) error {
 	if err != nil {
 		return err
 	}
-	p, err := l.read(ctx, rows)
+	p, err := l.read(ctx, rows, now)
 	if err != nil {
 		return err
 	}
@@ -157,7 +179,7 @@ func (l *Loop) deliver(ctx context.Context, now time.Time) error {
 			continue
 		}
 		if u, ok := p.open[d.Update]; ok {
-			if err = l.ask(ctx, u, d); err != nil {
+			if err = l.ask(ctx, u, d, p.alerted[u.ID]); err != nil {
 				return errors.Join(settleErr, err)
 			}
 		} else if u = p.about[d.Update]; planComplete(u) {
@@ -383,10 +405,11 @@ func (l *Loop) stage(rows []control.TelegramDelivery, fresh []control.Update) ([
 	return append(rows, staged...), nil
 }
 
-// ask sends question u, audible and with its buttons.
-func (l *Loop) ask(ctx context.Context, u control.Update, d control.TelegramDelivery) error {
+// ask sends question u with its buttons, audible unless the alert on the item
+// it is about has rung already.
+func (l *Loop) ask(ctx context.Context, u control.Update, d control.TelegramDelivery, silent bool) error {
 	text, keys := question(u, l.Dashboard)
-	message, err := l.send(ctx, text, keys, false)
+	message, err := l.send(ctx, text, keys, silent)
 	if err != nil {
 		return err
 	}

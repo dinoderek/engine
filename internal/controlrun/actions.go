@@ -2,6 +2,7 @@ package controlrun
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"slices"
 	"time"
@@ -298,6 +299,9 @@ func (c *Coordinator) release(a reconcile.Action, cfg *hosts.Config) error {
 		if !a.Moved && !a.Stopped {
 			c.releaseFailed(a.Attempt, err)
 		}
+		if a.Moved {
+			err = errors.Join(err, c.keepUnpushed(a))
+		}
 		return err
 	}
 	c.releaseDone(a.Attempt)
@@ -323,6 +327,20 @@ func (c *Coordinator) release(a reconcile.Action, cfg *hosts.Config) error {
 		return nil
 	}
 	return c.Service.SetAttempt(a.Attempt, "ended", "")
+}
+
+// keepUnpushed keeps the cause movedLeft raised for a's attempt when a later
+// release of it fails: its push was not tried.
+func (c *Coordinator) keepUnpushed(a reconcile.Action) error {
+	plan := ""
+	if err := read(c.Service.Store, func(tx *control.Tx) error {
+		item, _ := tx.Item(a.Item)
+		plan = item.Plan
+		return nil
+	}); err != nil {
+		return err
+	}
+	return c.keepFound(plan, func(o control.Cause) bool { return o.Item == a.Item && o.Key == control.PushCause(a.Attempt) })
 }
 
 // movedLeft tells the operator, once per moved, stopped or waiting attempt, what
@@ -364,7 +382,7 @@ func (c *Coordinator) movedLeft(a reconcile.Action, reply hostops.Released) (pus
 			fmt.Sprintf("What origin lacks: %s. %s. %s starts it elsewhere without that work.", reply.Unpushed, next, move), "")
 		if !reply.OnlyUncommitted {
 			p.Notice = control.NoticeStuck
-			return true, c.raise(item.Plan, control.Cause{Item: a.Item, Reason: control.StuckBlocked, Key: key + a.Attempt, After: reconcile.ReleaseFailWait,
+			return true, c.raise(item.Plan, control.Cause{Item: a.Item, Reason: control.StuckBlocked, Key: control.PushCause(a.Attempt), After: reconcile.ReleaseFailWait,
 				Text: fmt.Sprintf("Origin still lacks work its session left on host %s, though engine pushes its branch on each pass, and it resumes only once origin has it: %s.",
 					a.Session.Host, control.Summary(reply.Unpushed))}, p)
 		}

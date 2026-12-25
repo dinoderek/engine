@@ -14,7 +14,7 @@ import (
 const realert = 30 * time.Minute
 
 // stuckAlerts sends one audible message when an item becomes stuck and edits
-// it when it clears. An entry an open question covers sends none: the
+// it when it clears, or when what it says of the item changes. An entry an open question covers sends none: the
 // question's own message tells it. A send that failed is tried again by the
 // next pass, for as long as the entry stands.
 func (l *Loop) stuckAlerts(ctx context.Context, now time.Time) error {
@@ -43,10 +43,16 @@ func (l *Loop) stuckAlerts(ctx context.Context, now time.Time) error {
 	}
 	for _, s := range stuck {
 		a, told := sent[s.ID]
+		text := stuckMessage(s, l.Dashboard)
+		if told && a.Cleared.IsZero() && a.Text != text {
+			if err := l.reword(ctx, a, text); err != nil {
+				failures = append(failures, err)
+			}
+			continue
+		}
 		if s.Question != 0 || told && (!a.Settled || now.Sub(a.Cleared) < realert) {
 			continue
 		}
-		text := stuckMessage(s, l.Dashboard)
 		message, err := l.send(ctx, text, keyboard{Rows: [][]button{}}, false)
 		if err == nil {
 			err = l.saveAlert(ctx, control.StuckAlert{ID: s.ID, Message: message, Text: text})
@@ -56,6 +62,27 @@ func (l *Loop) stuckAlerts(ctx context.Context, now time.Time) error {
 		}
 	}
 	return errors.Join(failures...)
+}
+
+// reword edits a's message to text, without a sound, until an edit succeeds
+// or Telegram refuses it for good.
+func (l *Loop) reword(ctx context.Context, a control.StuckAlert, text string) error {
+	if err := l.editOrLose(ctx, a.Message, text); err != nil {
+		return err
+	}
+	a.Text = text
+	return l.saveAlert(ctx, a)
+}
+
+// editOrLose is edit, taking a message Telegram will never edit as edited.
+func (l *Loop) editOrLose(ctx context.Context, message int64, text string) error {
+	err := l.edit(ctx, message, text)
+	var refused *apiError
+	if err != nil && (!errors.As(err, &refused) || refused.Code != 400) {
+		return err
+	}
+	l.log(err)
+	return nil
 }
 
 // clearAlert marks a's entry cleared once it no longer stands and edits its
@@ -77,12 +104,9 @@ func (l *Loop) clearAlert(ctx context.Context, a control.StuckAlert, stands bool
 			return a, err
 		}
 	}
-	err := l.edit(ctx, a.Message, answered(a.Text, "No longer stuck"))
-	var refused *apiError
-	if err != nil && (!errors.As(err, &refused) || refused.Code != 400) {
+	if err := l.editOrLose(ctx, a.Message, answered(a.Text, "No longer stuck")); err != nil {
 		return a, err
 	}
-	l.log(err)
 	a.Settled = true
 	return a, l.saveAlert(ctx, a)
 }
