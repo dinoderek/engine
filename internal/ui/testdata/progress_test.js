@@ -89,6 +89,7 @@ const scenarios = {
       log: [{ at: FROM, summary: "Back online" }], quota: [{ harness: "demo", minutes: 10080, used: 74 }] }],
   } }, async (t) => {
     const text = t.$("now-results").textContent;
+    assert.ok(t.$("now-results").querySelector(".mark-ready"));
     for (const want of ["0 slots the next task can use", "needs a heavy slot", "Light work only", "Heavy 1 of 1 busy, 0 free", "Back online", "demo weekly 74%"]) {
       assert.ok(text.includes(want), want + " missing in " + text);
     }

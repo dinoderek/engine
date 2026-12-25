@@ -65,7 +65,7 @@ window.engine.now = function (o) {
         " " + s.title + " — " + s.text, muted(" (" + ago(s.since) + ")"), s.next ? el("div", {}, el("code", {}, s.next)) : null))),
       el("h2", {}, "Slots"), muted(r.hosts_at ? "Hosts read " + moment(r.hosts_at) : "Hosts not read yet"), list(r.hosts.map(host)),
       el("h2", {}, "Running"), r.running.length ? list(r.running.map(plan)) : muted("None"),
-      el("h2", {}, "Next"), r.next.length ? el("ol", {}, ...r.next.map((n) => el("li", {}, link(n.id, n.id, "next-" + n.id),
+      el("h2", {}, "Next"), r.next.length ? el("ol", {}, ...r.next.map((n) => el("li", {}, mark("ready"), link(n.id, n.id, "next-" + n.id),
         " " + n.title, el("div", {}, n.reason)))) : muted("None"), muted(r.more ? "and " + r.more + " more" : "")));
   }
 
