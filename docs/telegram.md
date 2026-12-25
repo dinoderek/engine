@@ -27,8 +27,9 @@ and leave the server running.
    its scheme and any port, as the phone reaches it. For the tailnet proxy and
    `--host`, load `dashboard-writes.md`. With no URL, alerts and choice answers
    still work, links are omitted, and the server logs how to configure them.
-5. Start `engine serve`. It sends the questions already open and an alert for
-   each stuck item, never the plan completions already waiting. To disable Telegram, remove the chat setting or token
+5. Start `engine serve`. It sends the questions already open, an alert for
+   each stuck item and a message for each running plan, and nothing on plans
+   that were over before Telegram first saw them. To disable Telegram, remove the chat setting or token
    file and restart the server. To pair a replacement chat, remove the chat
    setting first and repeat setup.
 
@@ -37,7 +38,7 @@ item is stuck go to Telegram, so choose a bot and private chat you control.
 
 ## Alerts and answers
 
-Telegram sends open questions, stuck work and plans that complete. Notices,
+Telegram sends open questions, stuck work and how plans go. Notices,
 agents' messages to the operator and a host's log never go there
 (`operator-inbox.md`). Messages are HTML, each opening with a one-line
 header: icon, kind, item or host, title. When changing what a message shows,
@@ -59,7 +60,21 @@ message. It resolves with the choice's exact text. A callback's request key is
 stable, so redelivery records the answer once. The message loses its buttons and
 shows the answer; a question settled elsewhere shows “Already answered” when
 tapped, or “Withdrawn” and why if its task was stopped. A question answered through another surface is also edited to show its
-answer. Plans that complete share one silent digest at most once per minute.
+answer.
+
+**Plans.** Each plan or one-shot has one silent message from when it starts,
+edited whenever what it shows changes: finished tasks with their result lines,
+running tasks with their host, and how many are left. When it
+completes, a new, audible message lists its tasks and results. A cancelled
+plan only has its message edited. The setting `plan_messages` (`reports.md`)
+replaces the plan's message with one silent message for each task's start and
+finish (`task`), or with nothing (`off`); completions are sent in every mode.
+A live message is left as it is while the mode is not `plan`, and edited again
+once it is. A message that nears Telegram's limit drops its oldest finished
+tasks, as a count.
+
+**Quiet hours.** In the setting `quiet`'s span every message is still sent, but
+silently. The watcher (below) does not read it.
 
 **Stuck work.** One audible message goes out when an item becomes stuck
 (`reports.md`), naming why and the command to run. The message is edited,
@@ -87,15 +102,21 @@ coordinator pass or an API write across a network request.
 
 The server database migrates on open to include a delivery table and polling
 state. Pending entries are recorded before sending; successful sends record the
-bot's message ID. The highest recorded update is the delivery cursor. With no deliveries recorded,
-the first scan starts from pairing: it records every plan completion then
-stored as settled and unsent, stages open questions, and records a settled
-row for update 0 so a later scan of an empty table still has a cursor. Pending
+bot's message ID. The highest recorded update is the delivery cursor. Pending
 entries remain eligible regardless of that cursor; an entry settled before its
-send succeeds is retired, as is, with no edit, any entry that is neither a
-question nor a plan completion. Stuck alerts have a table of their own, by item
-and reason, holding the message, its text and when the item cleared. Poll offsets and the digest time persist too. Backups
-include these tables; when changing storage or backups, load `control-server.md`.
+send succeeds is retired, as is, with no edit, any entry that is no question.
+Poll offsets persist too. Stuck alerts have a table of their own, by item and
+reason, holding the message, its text and when the item cleared.
+
+Followed plans have a table too. A plan's row is written when a scan first
+finds it running and dropped once its end is told. It holds the plan's message
+and which tasks' starts and finishes need telling no more. A plan that is over
+and has no row is never told, so the first scan is silent on every plan over
+by then. A plan message the operator deleted is sent again once, at the next
+change; if that one is deleted too, none follows.
+
+Backups include these tables; when changing storage or backups, load
+`control-server.md`.
 
 The daily digest is sent at most once: its day and cursor (`marks`) are saved
 before the send, and restored for a retry only when Telegram refused it or was

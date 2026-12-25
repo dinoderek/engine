@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 	"unicode/utf8"
 
 	"github.com/dinoderek/engine/internal/control"
@@ -24,10 +23,9 @@ func evidence(n int) string {
 	return strings.TrimSpace(strings.Repeat(sentence, n/len(sentence)))
 }
 
-// A question with long evidence, a stuck plan and a plan's completion
-// arrive with what matters in view and the rest in an expandable
-// blockquote, whole; only a message over the limit is cut, with the
-// dashboard pointer.
+// A question with long evidence and a stuck plan arrive with what matters in
+// view and the rest in an expandable blockquote, whole; only a message over
+// the limit is cut, with the dashboard pointer.
 func TestAMessageShowsItsLeadAndFoldsItsDetailAndOnlyAnOverlongOneIsCut(t *testing.T) {
 	t.Parallel()
 	m := newMail(t)
@@ -35,35 +33,29 @@ func TestAMessageShowsItsLeadAndFoldsItsDetailAndOnlyAnOverlongOneIsCut(t *testi
 	lead := "Lint is red on main itself; fix it in this task?"
 	m.must("ask", m.task.ID, lead, "--why", why, "--class", "gates", "--choice", "Fix it here", "--choice", "Wait for main", "--recommend", "0")
 	m.s.holds(m.plan.ID, m.s.blockedPlan(m.plan.ID))
-	task := m.task.ID + ": Docs <pass> https://example.test/o/r/change/7"
-	m.planDone(strings.TrimSpace(strings.Repeat(task+"\n", 20)))
 	m.pass()
 	sends := m.sends()
-	if len(sends) != 3 {
-		t.Fatalf("sent %d messages; want the question, the completion and the stuck plan", len(sends))
+	if len(sends) != 2 {
+		t.Fatalf("sent %d messages; want the question and the stuck plan", len(sends))
 	}
 	want := "❓ <b>Gates</b> · " + m.task.Name + " Docs pass\n" + lead + "\n\n<b>Recommend:</b> Fix it here\n\n<blockquote expandable>" + html.EscapeString(why) + "</blockquote>\n\n" + dashboardURL
 	check(t, textOf(sends[0]) == want, "the question reads\n%q\nwant\n%q", textOf(sends[0]), want)
-	shown := html.EscapeString(task)
-	want = "ℹ️ <b>Engine notices</b>\n\n✅ <b>Plan " + m.plan.Name + " complete</b> · Phone messages · 20 tasks" + strings.Repeat("\n"+shown, 12) +
-		"\n\n<blockquote expandable>" + shown + strings.Repeat("\n"+shown, 7) + "</blockquote>"
-	check(t, textOf(sends[1]) == want, "the completion reads\n%q\nwant\n%q", textOf(sends[1]), want)
 	want = "⚠️ <b>Stuck: blocked</b> · " + m.plan.Name + " Phone messages\nNo host can run it.\n\nNext: <code>engine plan show " + m.plan.ID + "</code>\n\n" + dashboardURL
-	check(t, textOf(sends[2]) == want, "the stuck plan reads\n%q\nwant\n%q", textOf(sends[2]), want)
+	check(t, textOf(sends[1]) == want, "the stuck plan reads\n%q\nwant\n%q", textOf(sends[1]), want)
 
-	// A completion past the whole-message limit is cut inside its
-	// blockquote, and says where the whole text is.
-	m.planDone(strings.Repeat(task+"\n", 200))
+	// An alert past the whole-message limit is cut, and says where the whole
+	// text is.
+	long := m.s.blockedPlan(m.plan.ID)
+	long.Reason, long.Key, long.Text = control.StuckFailed, "push/1", strings.Repeat("No <host> can run it. ", 300)
+	m.s.holds(m.plan.ID, long)
 	m.pass()
 	sends = m.sends()
-	if len(sends) != 4 {
-		t.Fatalf("sent %d messages; want a second digest", len(sends))
+	if len(sends) != 3 {
+		t.Fatalf("sent %d messages; want a second alert", len(sends))
 	}
-	long := textOf(sends[3])
-	pointer := " characters; the whole message is on the dashboard: " + dashboardURL
-	check(t, strings.Contains(long, "…</blockquote>\n\nCut at ") && strings.HasSuffix(long, pointer), "the cut digest ends %q", long[max(0, len(long)-200):])
-	check(t, visibleText(long) <= 4000 && visibleText(long) > 3900, "the cut digest shows %d characters; want just under 4000", visibleText(long))
-	check(t, strings.Count(long, "<blockquote expandable>") == 1 && strings.Count(long, "</blockquote>") == 1, "the cut leaves a tag open: %q", long)
+	text := textOf(sends[2])
+	check(t, strings.Contains(text, "…\n\nCut at ") && strings.HasSuffix(text, " characters; the whole message is on the dashboard: "+dashboardURL), "the cut alert ends %q", text[max(0, len(text)-200):])
+	check(t, visibleText(text) <= 4000 && visibleText(text) > 3900, "the cut alert shows %d characters; want just under 4000", visibleText(text))
 }
 
 // engine ask refuses a lead over its limit, naming the fix, and stores a
@@ -132,18 +124,11 @@ func (m *mail) tmuxRestarted() {
 	}
 }
 
-// headers are the one-line header of every message sent, and of every
-// entry of a digest.
+// headers are the one-line header of every message sent.
 func headers(sends []botCall) []string {
 	var out []string
 	for _, c := range sends {
-		if t := textOf(c); strings.HasPrefix(t, "ℹ️ <b>Engine notices</b>") {
-			for _, e := range entries(t) {
-				out = append(out, header(e))
-			}
-		} else {
-			out = append(out, header(t))
-		}
+		out = append(out, header(textOf(c)))
 	}
 	return out
 }
@@ -161,12 +146,11 @@ func TestOnlyWhatNeedsTheOperatorOrEndsAPlanReachesTelegram(t *testing.T) {
 	m.unreachable()
 	m.must("tell", m.task.ID, "Ruling (risk: review): Keep the old column.\nUser notices: nothing.\nAlternative: drop it.\nIf wrong: a migration.", "--operator")
 	m.tmuxRestarted()
-	m.planDone(m.task.ID + ": Docs pass https://example.test/o/r/change/7")
 	m.s.holds(m.plan.ID, m.s.blockedPlan(m.plan.ID))
 	quiet := 0
 	for _, kind := range control.NoticeKinds {
 		switch {
-		case control.NoticeClass(kind) == control.ClassQuestion, control.NoticeClass(kind) == control.ClassHost, kind == control.NoticePlanComplete:
+		case control.NoticeClass(kind) == control.ClassQuestion, control.NoticeClass(kind) == control.ClassHost:
 		default:
 			m.notice(m.task.ID, control.NoticeOf(kind, "A "+kind+" note.", "", ""))
 			quiet++
@@ -174,12 +158,16 @@ func TestOnlyWhatNeedsTheOperatorOrEndsAPlanReachesTelegram(t *testing.T) {
 	}
 	m.pass()
 	m.pass()
+	log := m.call(control.Request{Op: "host-log", ID: "devbox"}).Updates
+	m.planDone("")
+	m.pass()
+	m.pass()
 
 	want := []string{
 		"❓ <b>Review</b> · " + m.task.Name + " Docs pass",
 		"🔌 <b>devbox unreachable</b>",
-		"✅ <b>Plan " + m.plan.Name + " complete</b> · Phone messages · 1 task",
 		"⚠️ <b>Stuck: blocked</b> · " + m.plan.Name + " Phone messages",
+		"✅ <b>Plan " + m.plan.Name + " complete</b> · Phone messages · 1 task",
 	}
 	got := headers(m.sends())
 	check(t, slices.Equal(got, want), "the headers sent:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
@@ -193,7 +181,6 @@ func TestOnlyWhatNeedsTheOperatorOrEndsAPlanReachesTelegram(t *testing.T) {
 		}
 	}
 	check(t, quiet >= 5 && read == quiet, "the task's thread holds %d of the %d notices", read, quiet)
-	log := m.call(control.Request{Op: "host-log", ID: "devbox"}).Updates
 	check(t, len(log) > 0 && log[0].Notice == control.NoticeHost, "devbox's log: %+v", log)
 }
 
@@ -254,25 +241,39 @@ func TestAQuestionAnswersInOneTap(t *testing.T) {
 	check(t, asked == 3, "the coordinator asked %d fleet questions; want 3", asked)
 }
 
-// Plans that complete share one silent digest a minute.
-func TestPlanCompletionsShareADigest(t *testing.T) {
+// The operator's settings, changed on the CLI, hold from the next pass: a
+// plan is followed in one silent message, and its completion rings unless
+// it falls in the quiet span. A session may not read or change them.
+func TestReportSettingsSteerThePlansMessages(t *testing.T) {
 	t.Parallel()
-	m := newMail(t)
-	m.planDone("t1: First")
-	m.planDone("t2: Second")
-	m.pass()
-	sends := m.sends()
-	if len(sends) != 1 {
-		t.Fatalf("sent %d messages; want one digest", len(sends))
+	for _, quiet := range []string{"none", "09:00-10:00"} {
+		m := newMail(t)
+		settings := reportCLI(t, m.s, m.s.token)
+		for _, c := range [][2]string{{"plan_messages", "plan"}, {"quiet", quiet}} {
+			code, out, errOut := settings("settings", c[0], c[1])
+			check(t, code == 0 && strings.Contains(out, c[1]) && errOut == "", "settings %v: exit %d, %q, %q", c, code, out, errOut)
+		}
+		m.pass()
+		m.planDone("Docs are <done>")
+		m.pass()
+		sends := m.sends()
+		if len(sends) != 2 {
+			t.Fatalf("sent %d messages; want the plan's and its completion", len(sends))
+		}
+		running := "▶️ <b>Plan " + m.plan.Name + "</b> · Phone messages · 0 of 1 task finished\n● " + m.task.Name + " Docs pass · devbox\n\n" + dashboardURL
+		done := "✅ <b>Plan " + m.plan.Name + " complete</b> · Phone messages · 1 task\n✓ " + m.task.Name + " Docs pass: Docs are &lt;done&gt;\n\n" + dashboardURL
+		check(t, textOf(sends[0]) == running && sends[0].Body["disable_notification"] == true, "the plan's message: %v", sends[0].Body)
+		check(t, textOf(sends[1]) == done && sends[1].Body["disable_notification"] == (quiet != "none"), "quiet %s, the completion: %v", quiet, sends[1].Body)
+		edits := m.tg.edits(m.tg.message(0))
+		check(t, len(edits) == 1 && edits[0] == done, "the plan's message was edited to %q", edits)
 	}
-	got := entries(textOf(sends[0]))
-	check(t, sends[0].Body["disable_notification"] == true && len(buttons(sends[0])) == 0 && len(got) == 2 &&
-		strings.HasSuffix(got[0], "\nt1: First") && strings.HasSuffix(got[1], "\nt2: Second"), "the digest: %q", textOf(sends[0]))
-
-	m.planDone("t3: Third")
-	m.passAfter(30 * time.Second)
-	check(t, len(m.sends()) == 1, "30 seconds on: %d sends", len(m.sends()))
-	m.passAfter(30 * time.Second)
-	sends = m.sends()
-	check(t, len(sends) == 2 && strings.HasSuffix(textOf(sends[1]), "\nt3: Third"), "a minute on: %d sends, the last %q", len(sends), textOf(sends[len(sends)-1]))
+	m := newMail(t)
+	for _, args := range [][]string{{"report", "settings"}, {"report", "settings", "quiet", "none"}} {
+		code, out := m.engine(args...)
+		check(t, code == 1 && strings.Contains(out, "operator"), "a session's %v: exit %d: %s", args, code, out)
+	}
+	code, out, errOut := reportCLI(t, m.s, m.s.token)("settings", "plan_messages", "all")
+	check(t, code == 1 && out == "" && strings.Contains(errOut, "plan, task or off"), "a bad value: exit %d, %q, %q", code, out, errOut)
+	code, out, _ = reportCLI(t, m.s, m.s.token)("settings", "--json")
+	check(t, code == 0 && strings.Contains(out, `"plan_messages": "off"`), "--json: exit %d: %s", code, out)
 }

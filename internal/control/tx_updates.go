@@ -101,13 +101,6 @@ func (t *Tx) OpenQuestions(after int, item string) iter.Seq[Update] {
 		" AND NOT "+answered(resolvedKinds)+" ORDER BY u.id LIMIT ?3", after, item)
 }
 
-// PlanCompletesAfter are the plan-complete notices numbered above after,
-// oldest first.
-func (t *Tx) PlanCompletesAfter(after int) iter.Seq[Update] {
-	return t.scan("SELECT data FROM updates u WHERE u.id>? AND u.recipient='operator' AND NOT u.requires_reply"+
-		" AND json_extract(u.data, '$.notice')='"+NoticePlanComplete+"' ORDER BY u.id LIMIT ?", after)
-}
-
 // UpdatesAboutNewestFirst are the updates about item, or about a question
 // item asked on its plan, newest first.
 func (t *Tx) UpdatesAboutNewestFirst(item string) iter.Seq[Update] {

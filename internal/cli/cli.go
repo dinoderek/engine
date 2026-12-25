@@ -49,6 +49,9 @@ commands:
   report status             running work, stuck items, slots and next starts
   report progress           what was finished and how the hosts' slots were
                             used, in the last day or a period of up to 31 days
+  report settings [<setting> <value>]
+                            show or change how Telegram reports plans, and its
+                            quiet hours
   export reviews|timeline   review rounds or timeline events as JSON Lines
   ui [--listen <addr>] [--host <name>] [--local]
                             serve the dashboard on 127.0.0.1:7332 and, unless

@@ -64,6 +64,7 @@ const Usage = "Plans and tasks accept names or IDs, ignoring case. --repo also a
 	"engine timeline <task-id> [--json]\n" +
 	"engine report status [--json]\n" +
 	"engine report progress [--since <when>] [--until <when>] [--json]\n" +
+	"engine report settings [<setting> <value>] [--json]\n" +
 	"engine export reviews|timeline [--repo|--plan|--task|--model <id>] [--since|--until <when>]   (JSON Lines)\n" +
 	"engine archive list <task-id|run-id> [--json]\n" +
 	"engine archive get <run-id> <file> [--out <path>]\n" +

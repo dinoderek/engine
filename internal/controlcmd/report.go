@@ -11,8 +11,10 @@ import (
 )
 
 const reportUsage = "usage: engine report status [--json]\n       engine report progress [--since <when>] [--until <when>] [--json]\n" +
+	"       engine report settings [<setting> <value>] [--json]\n" +
 	"What was finished, what happened, and how each host's slots were used, in the last 24 hours or the period given, at most 31 days.\n" +
-	"A <when> is a date (midnight UTC), an RFC 3339 time, or an age such as 7d or 12h.\n"
+	"A <when> is a date (midnight UTC), an RFC 3339 time, or an age such as 7d or 12h.\n" +
+	"settings shows how Telegram reports plans, or changes one setting: plan_messages is plan (one message a plan), task (one for each task's start and finish) or off; quiet is a daily span in the server's time zone in which every message is silent, such as 22:00-07:00, or none.\n"
 
 // reportMain is engine report, one subcommand a report.
 func reportMain(args []string, e Env) int {
@@ -21,6 +23,8 @@ func reportMain(args []string, e Env) int {
 		return statusMain(args[1:], e)
 	case len(args) > 0 && args[0] == "progress":
 		return progressMain(args[1:], e)
+	case len(args) > 0 && args[0] == "settings":
+		return settingsMain(args[1:], e)
 	case len(args) == 1 && (args[0] == "--help" || args[0] == "-h"):
 		fmt.Fprint(e.Out, reportUsage)
 		return 0

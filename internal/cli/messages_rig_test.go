@@ -28,7 +28,7 @@ var coordinatorActor = control.Actor{Name: "coordinator", Role: "coordinator"}
 // mail is a control server with one coordinating plan whose task's session
 // runs on devbox, and the Telegram loop engine serve runs beside it, against
 // a fake Bot API. A test drives the loop one pass at a time, a minute apart
-// unless it says otherwise, so the notice digest's pace is the test's.
+// unless it says otherwise.
 type mail struct {
 	t          *testing.T
 	s          *controlStack
@@ -59,7 +59,9 @@ func newMail(t *testing.T) *mail {
 	s.hosts["devbox"].set([]hostops.Window{{Name: fmt.Sprintf("alpha-%d", control.Number(m.task.ID)), ID: "@4", Alive: true, State: session.StateWaiting}}, nil)
 	s.observe()
 	m.loop = &telegram.Loop{Service: s.service, Bot: m.tg.bot(), Chat: operatorChat, Dashboard: dashboardURL, Logf: t.Logf}
-	// The first pass pairs the chat: nothing waits yet, so nothing is sent.
+	// The first pass finds the plan running and, with plan messages off, has
+	// nothing to send.
+	m.s.planMessages("off")
 	m.pass()
 	return m
 }
@@ -98,10 +100,34 @@ func (m *mail) notice(item string, p control.Parts) control.Update {
 	return out.Updates[0]
 }
 
-// planDone says the plan is complete, naming tasks, as the coordinator does.
-func (m *mail) planDone(tasks string) control.Update {
+// planDone finishes the plan's task, with result, and the plan, with the
+// coordinator's notice.
+func (m *mail) planDone(result string) {
 	m.t.Helper()
-	return m.notice(m.plan.ID, control.NoticeOf(control.NoticePlanComplete, control.PlanCompleteLead, tasks, ""))
+	if err := m.s.service.Store.Write(context.Background(), func(tx *control.Tx) error {
+		for _, id := range []string{m.task.ID, m.plan.ID} {
+			it, _ := tx.Item(id)
+			it.State, it.Coordinating = "done", false
+			if it.Kind == "task" {
+				it.Result = result
+			}
+			tx.PutItem(it)
+			tx.AppendUpdate(coordinatorActor, control.Request{ID: id}, "state", "done", m.s.clock.now())
+		}
+		return nil
+	}); err != nil {
+		m.t.Fatal(err)
+	}
+	m.notice(m.plan.ID, control.NoticeOf(control.NoticePlanComplete, control.PlanCompleteLead, m.task.ID+": Docs pass", ""))
+}
+
+// planMessages sets how Telegram follows plans.
+func (s *controlStack) planMessages(mode string) {
+	s.t.Helper()
+	if _, err := s.operator().Call(context.Background(), control.Request{Op: control.OpReportSettingsChange, Key: control.Secret(),
+		ReportSettings: map[string]string{"plan_messages": mode}}); err != nil {
+		s.t.Fatal(err)
+	}
 }
 
 // holds has the coordinator find the plan held by causes, and by nothing
@@ -154,32 +180,6 @@ func textOf(c botCall) string {
 func header(message string) string {
 	first, _, _ := strings.Cut(message, "\n")
 	return first
-}
-
-// entries are a digest's entries, after its title.
-func entries(digest string) []string {
-	parts := strings.Split(digest, "\n\n")
-	var out []string
-	for _, p := range parts[1:] {
-		if startsWithIcon(strings.TrimPrefix(p, "✓ ")) {
-			out = append(out, p)
-			continue
-		}
-		if len(out) > 0 {
-			out[len(out)-1] += "\n\n" + p
-		}
-	}
-	return out
-}
-
-// startsWithIcon reports whether s opens as a template's header does.
-func startsWithIcon(s string) bool {
-	for _, icon := range []string{"❓", "🔌", "⚠️", "✅", "ℹ️"} {
-		if strings.HasPrefix(s, icon+" <b>") {
-			return true
-		}
-	}
-	return false
 }
 
 // visibleText is what a message shows in Telegram, without its tags, as
