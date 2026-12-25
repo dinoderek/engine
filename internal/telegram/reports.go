@@ -182,9 +182,9 @@ func (l *Loop) reportLoop(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case ask := <-l.asked:
-			l.log(l.answerReport(ctx, ask, time.Now()))
+			l.log(l.answerReport(ctx, ask, l.now()))
 		case <-next.C:
-			if err := l.Reports(ctx, time.Now()); err == nil {
+			if err := l.Reports(ctx, l.now()); err == nil {
 				delay = every
 			} else {
 				l.log(err)

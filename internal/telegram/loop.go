@@ -84,7 +84,7 @@ func (l *Loop) Run(ctx context.Context) {
 	every := period(l.ScanEvery, 5*time.Second)
 	delay := every
 	for ctx.Err() == nil {
-		err := l.Pass(ctx, time.Now())
+		err := l.Pass(ctx, l.now())
 		l.log(err)
 		if err == nil {
 			delay = every
@@ -296,7 +296,7 @@ func (l *Loop) poll(ctx context.Context) {
 				if err != nil {
 					break
 				}
-				if ask, ok := l.reportAsked(u, time.Now()); ok {
+				if ask, ok := l.reportAsked(u, l.now()); ok {
 					l.enqueue(ask)
 				} else if u.Callback != nil {
 					err = l.tap(ctx, *u.Callback)
@@ -408,4 +408,12 @@ func (l *Loop) ask(ctx context.Context, u control.Update, d control.TelegramDeli
 	}
 	d.Message, d.Text = message, text
 	return l.Service.Store.SaveTelegram([]control.TelegramDelivery{d}, 0)
+}
+
+// now keeps commands, schedules and the service reads on the same clock.
+func (l *Loop) now() time.Time {
+	if l.Service.Now != nil {
+		return l.Service.Now()
+	}
+	return time.Now()
 }
