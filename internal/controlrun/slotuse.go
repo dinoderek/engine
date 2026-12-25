@@ -34,7 +34,18 @@ func (b *HostBoard) publish(uses []control.SlotUse, fleet *reconcile.Fleet, wait
 		b.pass.Waits = nil
 		return
 	}
-	p := control.StatusPass{Fleet: b.last, Uses: uses}
+	p := control.StatusPass{Fleet: b.last, Uses: uses, Launch: map[string]control.StatusLaunch{}}
+	for _, h := range fleet.Hosts {
+		failed := map[string]string{}
+		for _, name := range h.Harnesses {
+			if why := h.Unlaunchable(name); why != "" {
+				failed[name] = why
+			}
+		}
+		if len(failed) > 0 {
+			p.Launch[h.Name] = control.StatusLaunch{Unlaunchable: failed, Broken: len(failed) == len(h.Harnesses)}
+		}
+	}
 	for _, w := range waits {
 		p.Waits = append(p.Waits, control.StatusWait{Usable: fleet.UsableSlots(w.Want), ID: w.Want.ID, Version: w.Version, Reason: w.Reason})
 	}

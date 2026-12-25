@@ -47,3 +47,11 @@ func TestStatusReport(t *testing.T) {
 		}
 	}
 }
+
+func TestStatusHostCannotLaunch(t *testing.T) {
+	t.Parallel()
+	h := control.StatusHost{HostRow: control.HostRow{Name: "test", Slots: 1, FreeSlots: 1}, StatusLaunch: control.StatusLaunch{Broken: true, Unlaunchable: map[string]string{"demo": "missing"}}}
+	if got := statusHost(h); !strings.Contains(got, "cannot launch demo: missing") || strings.Contains(got, "light work") {
+		t.Fatal(got)
+	}
+}

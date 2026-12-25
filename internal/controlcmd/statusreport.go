@@ -101,6 +101,10 @@ func statusText(r control.StatusReport, zone *time.Location) string {
 	return b.String()
 }
 
+func acceptsWork(h control.StatusHost) bool {
+	return h.FreeSlots > 0 && !h.Paused && h.Upgrade == nil && h.Unready == "" && !h.Broken
+}
+
 func statusHost(h control.StatusHost) string {
 	parts := []string{h.Name}
 	if h.Paused {
@@ -116,7 +120,10 @@ func statusHost(h control.StatusHost) string {
 		return strings.Join(append(parts, "unreachable: "+oneLine(h.Unreachable)), "  ")
 	}
 	parts = append(parts, fmt.Sprintf("%d of %d busy, %d free  heavy %d of %d busy, %d free", h.Slots-h.FreeSlots, h.Slots, h.FreeSlots, h.HeavyBusy, h.HeavySlots, h.FreeHeavySlots))
-	if h.FreeSlots > 0 && !h.Paused && h.Upgrade == nil && h.Unready == "" {
+	for _, name := range slices.Sorted(maps.Keys(h.Unlaunchable)) {
+		parts = append(parts, "cannot launch "+name+": "+oneLine(h.Unlaunchable[name]))
+	}
+	if acceptsWork(h) {
 		if h.FreeHeavySlots == 0 {
 			parts = append(parts, "light work only")
 		} else {

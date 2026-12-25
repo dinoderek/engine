@@ -105,3 +105,23 @@ func TestAHeavyTaskWaitingBesideAFreeSlotIsExplained(t *testing.T) {
 		t.Errorf("history %q", got)
 	}
 }
+
+func TestStatusTracksBrokenHarnessWithoutWaits(t *testing.T) {
+	t.Parallel()
+	c, h, _, _, _ := setup(t)
+	c.Board = &HostBoard{}
+	h.status.Slots = 2
+	pass(t, c)
+	pass(t, c)
+	h.status.Unlaunchable = map[string]string{"claude": "binary missing"}
+	pass(t, c)
+	r := readStatusReport(t, c)
+	if len(r.Next) != 0 || len(r.Hosts) != 1 || !r.Hosts[0].Broken || r.Hosts[0].Unlaunchable["claude"] != "binary missing" || r.Hosts[0].FreeSlots != 1 {
+		t.Fatalf("broken host: %+v", r)
+	}
+	h.status.Unlaunchable = nil
+	pass(t, c)
+	if row := readStatusReport(t, c).Hosts[0]; row.Broken || len(row.Unlaunchable) != 0 {
+		t.Fatal(row)
+	}
+}

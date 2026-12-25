@@ -8,9 +8,10 @@ import (
 const OpStatus = "status"
 
 type StatusPass struct {
-	Fleet HostStatus
-	Uses  []SlotUse
-	Waits []StatusWait
+	Launch map[string]StatusLaunch
+	Fleet  HostStatus
+	Uses   []SlotUse
+	Waits  []StatusWait
 }
 
 type StatusWait struct {
@@ -32,7 +33,14 @@ type StatusReport struct {
 	More     int           `json:"more"`
 }
 
+// StatusLaunch describes the current binaries independently of past notices.
+type StatusLaunch struct {
+	Unlaunchable map[string]string `json:"unlaunchable,omitempty"`
+	Broken       bool              `json:"broken,omitempty"`
+}
+
 type StatusHost struct {
+	StatusLaunch
 	HeavyBusy int `json:"heavy_busy"`
 	HostRow
 	Limited  []string       `json:"limited,omitempty"`
@@ -88,7 +96,7 @@ func (r *StatusReport) readHosts(tx *Tx, p StatusPass) {
 		uses[u.Host] = u
 	}
 	for _, row := range p.Fleet.Hosts {
-		h := StatusHost{HostRow: row, Sessions: map[string]int{}}
+		h := StatusHost{StatusLaunch: p.Launch[row.Name], HostRow: row, Sessions: map[string]int{}}
 		if u, ok := uses[h.Name]; ok && !u.Unreachable {
 			h.FreeSlots = max(0, u.Slots-u.Busy)
 			h.HeavyBusy = u.HeavyBusy

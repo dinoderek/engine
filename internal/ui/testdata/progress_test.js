@@ -74,6 +74,15 @@ async function page(hash, fx, body) {
 }
 
 const scenarios = {
+  "Now does not offer a broken host": () => page("#/now", { status: {
+    at: TO, hosts_at: FROM, sessions: 0, running: [], next: [],
+    hosts: [{ name: "mac", slots: 1, free_slots: 1, heavy_slots: 1, heavy_busy: 0, free_heavy_slots: 1,
+      broken: true, unlaunchable: { demo: "missing binary" } }],
+  } }, async (t) => {
+    const text = t.$("now-results").textContent;
+    assert.ok(text.includes("Cannot launch demo — missing binary"));
+    assert.ok(!text.includes("Light or heavy work"));
+  }),
   "Now distinguishes heavy capacity and shows the host log": () => page("#/now", { status: {
     at: TO, hosts_at: FROM, sessions: 1, running: [], next: [{ id: "t5", title: "Build", reason: "needs a heavy slot", usable: 0 }],
     hosts: [{ name: "mac", slots: 3, free_slots: 2, heavy_slots: 1, heavy_busy: 1, free_heavy_slots: 0,
