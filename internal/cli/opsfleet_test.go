@@ -172,6 +172,7 @@ func (f *opsFleet) start() {
 	board := &controlrun.HostBoard{Now: f.clock.now}
 	service.Reconcile, service.Observe, service.Hosts = c.ConfirmEnded, f.obs.Observation, board.Status
 	service.PlacementWait = board.PlacementWait
+	service.StatusPass = board.StatusPass
 	c.Service, c.Observer, c.Board = service, f.obs, board
 	f.coord = c
 	f.server = &http.Server{Handler: captureOpsReplies(control.Handler(service, f.token, logf), f.httpReplies), ReadHeaderTimeout: 5 * time.Second}

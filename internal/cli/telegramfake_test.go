@@ -56,8 +56,13 @@ func (f *fakeTelegram) serve(w http.ResponseWriter, r *http.Request) {
 		f.nextMsg++
 		result = map[string]any{"message_id": f.nextMsg, "chat": map[string]any{"id": body["chat_id"], "type": "private"}}
 	case "getUpdates":
-		updates := append([]map[string]any{}, f.queued...)
-		f.queued, result = nil, updates
+		// A cancelled long poll may still reach the handler. Only the next
+		// offset confirms that the bot actually received an update.
+		offset, _ := body["offset"].(float64)
+		for len(f.queued) > 0 && f.queued[0]["update_id"].(int64) < int64(offset) {
+			f.queued = f.queued[1:]
+		}
+		result = append([]map[string]any{}, f.queued...)
 	}
 	f.mu.Unlock()
 	w.Header().Set("Content-Type", "application/json")
