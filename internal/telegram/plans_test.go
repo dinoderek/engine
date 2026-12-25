@@ -128,7 +128,7 @@ func (p *followedPlan) records() []control.PlanMessage {
 }
 
 const (
-	unstarted = "▶️ <b>Plan b-p2</b> · Plan · 0 of 3 tasks finished\n3 left to start"
+	unstarted = "▶️ <b>Plan b-p2</b> · Plan · 0 of 3 tasks finished\n3 left"
 	completed = "✅ <b>Plan b-p2 complete</b> · Plan · 3 tasks\n✓ b-t4 Two\n✓ b-t3 One: It &lt;works&gt;\n✓ b-t5 Three"
 )
 
@@ -142,14 +142,14 @@ func TestAPlanIsFollowedInOneMessage(t *testing.T) {
 	p.start("t4", "devbox")
 	p.pass()
 	p.pass()
-	p.shows(1, 11, "▶️ <b>Plan b-p2</b> · Plan · 0 of 3 tasks finished\n● b-t3 One · mac\n● b-t4 Two · devbox\n1 left to start")
+	p.shows(1, 11, "▶️ <b>Plan b-p2</b> · Plan · 0 of 3 tasks finished\n● b-t3 One · mac\n● b-t4 Two · devbox\n1 left")
 	p.set("t3", func(it *control.Item) { it.State = "in-review" })
 	p.finish("t4", "")
 	p.pass()
-	p.shows(2, 11, "▶️ <b>Plan b-p2</b> · Plan · 1 of 3 tasks finished\n✓ b-t4 Two\n● b-t3 One · mac · in review\n1 left to start")
+	p.shows(2, 11, "▶️ <b>Plan b-p2</b> · Plan · 1 of 3 tasks finished\n✓ b-t4 Two\n● b-t3 One · mac · in review\n1 left")
 	p.finish("t3", "It <works>")
 	p.pass()
-	p.shows(3, 11, "▶️ <b>Plan b-p2</b> · Plan · 2 of 3 tasks finished\n✓ b-t4 Two\n✓ b-t3 One: It &lt;works&gt;\n1 left to start")
+	p.shows(3, 11, "▶️ <b>Plan b-p2</b> · Plan · 2 of 3 tasks finished\n✓ b-t4 Two\n✓ b-t3 One: It &lt;works&gt;\n1 left")
 	p.sent("while it runs", unstarted)
 	p.finish("t5", "")
 	p.finish("p2", "")
@@ -226,7 +226,7 @@ func TestAChangedSettingHoldsFromTheNextPass(t *testing.T) {
 	}
 	p.settings("plan_messages", "plan")
 	p.pass()
-	p.shows(1, 11, "▶️ <b>Plan b-p2</b> · Plan · 1 of 3 tasks finished\n✓ b-t3 One\n2 left to start")
+	p.shows(1, 11, "▶️ <b>Plan b-p2</b> · Plan · 1 of 3 tasks finished\n✓ b-t3 One\n2 left")
 }
 
 // Every message in the quiet span is sent, silently.
@@ -311,7 +311,7 @@ func TestAFailedLastEditDoesNotRepeatTheCompletion(t *testing.T) {
 func TestTheFirstPassTellsOnlyWhatRuns(t *testing.T) {
 	t.Parallel()
 	for mode, want := range map[string]string{
-		"plan": "▶️ <b>Plan b-p2</b> · Plan · 1 of 3 tasks finished\n✓ b-t3 One\n● b-t4 Two · devbox\n1 left to start",
+		"plan": "▶️ <b>Plan b-p2</b> · Plan · 1 of 3 tasks finished\n✓ b-t3 One\n● b-t4 Two · devbox\n1 left",
 		"task": "▶️ <b>Started</b> · b-t4 Two · devbox",
 	} {
 		p := newFollowed(t)
@@ -347,11 +347,11 @@ func TestADeletedPlanMessageIsSentAgainOnce(t *testing.T) {
 	}
 	p.restart()
 	p.pass()
-	one := "▶️ <b>Plan b-p2</b> · Plan · 0 of 3 tasks finished\n● b-t3 One · mac\n2 left to start"
+	one := "▶️ <b>Plan b-p2</b> · Plan · 0 of 3 tasks finished\n● b-t3 One · mac\n2 left"
 	p.sent("the next change", unstarted, one, one)
 	p.finish("t3", "")
 	p.pass()
-	p.shows(2, 12, "▶️ <b>Plan b-p2</b> · Plan · 1 of 3 tasks finished\n✓ b-t3 One\n2 left to start")
+	p.shows(2, 12, "▶️ <b>Plan b-p2</b> · Plan · 1 of 3 tasks finished\n✓ b-t3 One\n2 left")
 	p.f.gone[12] = true
 	p.start("t4", "mac")
 	p.pass()
@@ -382,14 +382,14 @@ func TestAOneShotIsFollowedAsItsTask(t *testing.T) {
 	task := command(t, l.Service, control.Request{Op: "do", Item: control.Item{Repo: repo, Title: "Fix it", Body: "## Outcome\nWorks\n## Tests\nCheck it"}}).Item
 	p.pass()
 	head := "▶️ <b>One-shot b-" + task.ID + "</b> · Fix it\n"
-	p.sent("started", head+"1 left to start")
+	p.sent("started", head+"1 left")
 	p.start(task.ID, "mac")
 	p.pass()
 	p.shows(1, 11, head+"● mac")
 	p.finish(task.ID, "Fixed")
 	p.finish(task.Plan, "")
 	p.pass()
-	p.sent("complete", head+"1 left to start", "♪ ✅ <b>One-shot b-"+task.ID+" complete</b> · Fix it\n✓ Fixed")
+	p.sent("complete", head+"1 left", "♪ ✅ <b>One-shot b-"+task.ID+" complete</b> · Fix it\n✓ Fixed")
 }
 
 // A plan's long message drops its oldest finished tasks, as a count, and
@@ -408,7 +408,7 @@ func TestALongPlanMessageDropsItsOldestFinishedTasks(t *testing.T) {
 		if n := units(plain(text)); n > MessageLimit || n < MessageLimit-300 {
 			t.Errorf("shows %d characters", n)
 		}
-		if !strings.Contains(text, " earlier finished tasks\n✓ t") || strings.Contains(text, "✓ tA ") || !strings.Contains(text, "● b-t99 Last · mac · waits for you\n1 left to start") || strings.Contains(text, "Cut at") {
+		if !strings.Contains(text, " earlier finished tasks\n✓ t") || strings.Contains(text, "✓ tA ") || !strings.Contains(text, "● b-t99 Last · mac · waits for you\n1 left") || strings.Contains(text, "Cut at") {
 			t.Errorf("rendered %q", text)
 		}
 	}

@@ -29,7 +29,7 @@ and leave the server running.
    still work, links are omitted, and the server logs how to configure them.
 5. Start `engine serve`. It sends the questions already open, an alert for
    each stuck item and a message for each running plan, and nothing on plans
-   already over. To disable Telegram, remove the chat setting or token
+   that were over before Telegram first saw them. To disable Telegram, remove the chat setting or token
    file and restart the server. To pair a replacement chat, remove the chat
    setting first and repeat setup.
 
@@ -64,7 +64,7 @@ answer.
 
 **Plans.** Each plan or one-shot has one silent message from when it starts,
 edited whenever what it shows changes: finished tasks with their result lines,
-running tasks with their host, and how many are left to start. When it
+running tasks with their host, and how many are left. When it
 completes, a new, audible message lists its tasks and results. A cancelled
 plan only has its message edited. The setting `plan_messages` (`reports.md`)
 replaces the plan's message with one silent message for each task's start and

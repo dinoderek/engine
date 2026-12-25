@@ -99,8 +99,9 @@ type post struct {
 	alerted map[int]bool
 }
 
-// read is the open questions, those rows does not hold yet, and the updates of the rows still unsettled, all from
-// one read: a later pass misses nothing the cursor has passed.
+// read is the open questions, those rows does not hold yet, and the updates
+// of the rows still unsettled, all from one read: a later pass misses nothing
+// the cursor has passed.
 func (l *Loop) read(ctx context.Context, rows []control.TelegramDelivery, now time.Time) (post, error) {
 	cursor := 0
 	for _, d := range rows {

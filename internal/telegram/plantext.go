@@ -111,7 +111,7 @@ func (p plan) text(dashboard string) string {
 		}
 	}
 	if left > 0 {
-		running = append(running, section{sep: "\n", text: fmt.Sprintf("%d left to start", left)})
+		running = append(running, section{sep: "\n", text: fmt.Sprintf("%d left", left)})
 	}
 	return p.fitted(p.head(len(done)), done, running, dashboard)
 }
