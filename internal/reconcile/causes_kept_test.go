@@ -23,6 +23,15 @@ func TestASilentHostKeepsWhatHoldsAStart(t *testing.T) {
 	unprobed := func(f Fleet) Fleet { f.Hosts[0].Ready = map[string]Readiness{}; return f }
 	paused := func(f Fleet) Fleet { f.Hosts[0].Paused = true; return f }
 	second := func(f Fleet, free int) Fleet { f = otherHost(f); f.Hosts[1].FreeSlots = free; return f }
+	// Sent back after its last session ended on the host.
+	retried := func(unknown bool) View {
+		s := gone()
+		s.Unknown = unknown
+		it := with(task(2, "todo"), s)
+		it.Current.State, it.Current.Reason = "ended", control.EndFailed
+		return view(plan("planned"), it)
+	}
+	elsewhere := view(plan("planned"), moved(2, "todo", "mac", ""))
 	planner := view(plan("approved"))
 	ratio := func(f Fleet) Fleet { f.PlannerRatio = true; return f }
 	noPlanner := view(plan("approved"))
@@ -35,6 +44,8 @@ func TestASilentHostKeepsWhatHoldsAStart(t *testing.T) {
 	}{
 		"a task's host unread":                   {had: out(waiting(nil)), now: silent(waiting(nil)), kept: true},
 		"a task's host not probed yet":           {had: out(waiting(nil)), now: withFleet(waiting(nil), unprobed(fleet(2))), kept: true},
+		"the host of its last session unread":    {had: out(retried(false)), now: silent(retried(true)), kept: true},
+		"the host it was moved off unread":       {had: elsewhere, now: silent(elsewhere), kept: true},
 		"a host read, and with no slot":          {had: out(waiting(nil)), now: withFleet(waiting(nil), fleet(0))},
 		"another host read that runs it":         {had: out(waiting(nil)), now: withFleet(waiting(nil), second(unreachable(fleet(2)), 0))},
 		"the unread host paused":                 {had: out(waiting(nil)), now: withFleet(waiting(nil), paused(unreachable(fleet(2))))},
@@ -54,7 +65,7 @@ func TestASilentHostKeepsWhatHoldsAStart(t *testing.T) {
 		if len(had) != 1 {
 			t.Fatalf("%s: causes %+v, want one to keep", name, had)
 		}
-		if got := Causes(c.now, c.handled, had); c.kept != (len(got) == 1 && slices.Equal(causeIDs(got), causeIDs(had))) || !c.kept && len(got) != 0 {
+		if got := Causes(c.now, c.handled, had); c.kept != slices.Contains(causeIDs(got), causeIDs(had)[0]) || !c.kept && len(got) != 0 {
 			t.Errorf("%s: causes %+v, want it kept %v", name, got, c.kept)
 		}
 	}

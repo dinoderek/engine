@@ -272,7 +272,7 @@ func (s *Stuck) join(since time.Time, text, next string) {
 // fold makes one entry of those that tell one problem of an item, so it is
 // one card and one alert. Where recovery gave up, what it gave up on joins
 // that entry, with its own command; a refusal joins the placement it leaves
-// with nowhere to go. A fleet question about the item's start covers the
+// with nowhere to go, which the operator then knows of if they do of it. A fleet question about the item's start covers the
 // entry.
 func (r *stuckRead) fold() {
 	for _, key := range r.order {
@@ -280,6 +280,9 @@ func (r *stuckRead) fold() {
 		into := r.found[s.Item+"/"+StuckRecovery]
 		if into == nil && s.Reason == StuckRefused {
 			into = r.found[s.Item+"/"+StuckBlocked]
+			if into != nil {
+				into.Answered = s.Answered
+			}
 		}
 		if into == nil || !slices.Contains([]string{StuckBlocked, StuckRefused, StuckFailed}, s.Reason) {
 			continue

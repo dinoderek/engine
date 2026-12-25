@@ -13,7 +13,7 @@ import (
 // a cause nor starts its time again. One that recovery handles now, or whose
 // item moved on, is not kept.
 func (v View) kept(found, had []control.Cause, handled []Sighting) []control.Cause {
-	still := v.unmarked()
+	still := v.unmarked().asRead()
 	var out []control.Cause
 	for _, c := range had {
 		t, ok := v.recoveryItem(c.Item)
@@ -22,11 +22,33 @@ func (v View) kept(found, had []control.Cause, handled []Sighting) []control.Cau
 			continue
 		}
 		if c.Attempt != "" && c.Attempt == t.Current.ID && t.observed().Unknown || v.unpushed(t, c) ||
-			still.unplaced(t, c) || still.plannerUnread(c) {
+			v.unplaced(still, t, c) || v.plannerUnread(still, c) {
 			out = append(out, c)
 		}
 	}
 	return out
+}
+
+// asRead is v as if each host that gave no answer had answered that nothing
+// of an ended attempt is left on it: what else keeps an item from starting.
+func (v View) asRead() View {
+	read := func(t Item) Item {
+		t.StrayUnknown = false
+		if t.Session != nil && t.Current.State == "ended" {
+			s := *t.Session
+			s.Unknown = false
+			t.Session = &s
+		}
+		return t
+	}
+	v.Root, v.Tasks, v.Fleet.Hosts = read(v.Root), slices.Clone(v.Tasks), slices.Clone(v.Fleet.Hosts)
+	for i, t := range v.Tasks {
+		v.Tasks[i] = read(t)
+	}
+	for i := range v.Fleet.Hosts {
+		v.Fleet.Hosts[i].Unreachable, v.Fleet.Hosts[i].Status.RunsError = "", ""
+	}
+	return v
 }
 
 func sameCause(a, b control.Cause) bool {
@@ -45,9 +67,9 @@ func (v View) unpushed(t Item, c control.Cause) bool {
 func placementKey(t Item) string { return fmt.Sprintf("placement/%d", t.Version) }
 
 // unplaced reports whether c says that no host could start t, which still
-// waits to start, and none that answered this pass could.
-func (v View) unplaced(t Item, c control.Cause) bool {
-	if c.Key != placementKey(t) || !slices.ContainsFunc(ready(v), func(r Item) bool { return r.ID == t.ID }) {
+// waits to start (still, asRead), and none that answered this pass could.
+func (v View) unplaced(still View, t Item, c control.Cause) bool {
+	if c.Key != placementKey(t) || !slices.ContainsFunc(ready(still), func(r Item) bool { return r.ID == t.ID }) {
 		return false
 	}
 	w := want(t)
@@ -68,8 +90,9 @@ func (h HostLoad) silent(w Want) bool {
 func plannerKey(p Item, kind string) string { return fmt.Sprintf("planner-%s/%d", kind, p.Version) }
 
 // plannerUnread reports whether c keeps the planner from starting, and the
-// pass would start it but that this host did not say whether it can.
-func (v View) plannerUnread(c control.Cause) bool {
+// pass would start it (still, asRead) but that this host did not say whether
+// it can.
+func (v View) plannerUnread(still View, c control.Cause) bool {
 	p := v.Root
 	i := slices.IndexFunc(v.Fleet.Hosts, func(h HostLoad) bool { return h.Name == v.Fleet.Local })
 	if c.Item != p.ID || i < 0 {
@@ -81,10 +104,8 @@ func (v View) plannerUnread(c control.Cause) bool {
 	if !silent || !balance && !strings.HasPrefix(c.Key, plannerKey(p, "signin")+"/") {
 		return false
 	}
-	local.Unreachable, local.Ready = "", nil
-	local.FreeSlots, local.FreeHeavySlots = 1, 1
-	v.Fleet.Hosts = slices.Clone(v.Fleet.Hosts)
-	v.Fleet.Hosts[i] = local
-	acts, _ := planStep(v)
+	h := &still.Fleet.Hosts[i]
+	h.Ready, h.FreeSlots, h.FreeHeavySlots = nil, 1, 1
+	acts, _ := planStep(still)
 	return slices.ContainsFunc(acts, func(a Action) bool { return a.Kind == Dispatch && a.Item == p.ID })
 }
