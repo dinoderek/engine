@@ -458,6 +458,7 @@ type Response struct {
 	Timeline *Timeline `json:"timeline,omitempty"`
 	// TaskFloor is the timeline-floor read's repository summary.
 	TaskFloor *TaskFloor      `json:"task_floor,omitempty"`
+	Status    *StatusReport   `json:"status,omitempty"`
 	Progress  *ProgressReport `json:"progress,omitempty"`
 	// Archive is an archive-list's index rows, and Blob an archive-get's
 	// chunk of one file.

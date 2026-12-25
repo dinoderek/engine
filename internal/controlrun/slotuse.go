@@ -17,7 +17,32 @@ func (c *Coordinator) sawWaits(v reconcile.View, later bool) {
 // sawSlots records how the pass found every host's slots. A failure is
 // logged: a report's history never holds up a pass.
 func (c *Coordinator) sawSlots(uses []control.SlotUse) {
+	if c.Board != nil {
+		c.Board.publish(uses, c.waiting)
+	}
 	if err := c.Service.SawSlots(uses); err != nil {
 		c.log("slot use: %v", err)
 	}
+}
+
+// publish freezes the order across all dispatch turns with the capacity
+// remaining after placement. Readers never see a partially assembled pass.
+func (b *HostBoard) publish(uses []control.SlotUse, waits []reconcile.Waiting) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if uses == nil {
+		b.pass.Waits = nil
+		return
+	}
+	p := control.StatusPass{Fleet: b.last, Uses: uses}
+	for _, w := range waits {
+		p.Waits = append(p.Waits, control.StatusWait{ID: w.Want.ID, Version: w.Version, Reason: w.Reason})
+	}
+	b.pass = p
+}
+
+func (b *HostBoard) StatusPass() control.StatusPass {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.pass
 }

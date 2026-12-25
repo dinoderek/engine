@@ -258,6 +258,7 @@ func operations(s Service, z fixtureSize) []operation {
 			return r, err
 		}, need(func(r Response) bool { return len(r.Stuck) > liveSessions })},
 		{"host-log", scanTarget, read(Request{Op: "host-log", ID: "devbox"}), need(func(r Response) bool { return len(r.Updates) > 0 })},
+		{OpStatus, scanTarget, read(Request{Op: OpStatus}), need(func(r Response) bool { return r.Status != nil && len(r.Status.Stuck) > 0 })},
 		{"summary", scanTarget, read(Request{Op: "summary"}), need(func(r Response) bool { return r.Summary != nil && len(r.Summary.Attention) > 0 })},
 		{"overview", scanTarget, read(Request{Op: "overview"}), need(func(r Response) bool {
 			return len(r.Updates) > 0 && len(r.Sessions) == liveSessions && len(r.Items) >= 2

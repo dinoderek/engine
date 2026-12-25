@@ -1,0 +1,18 @@
+Engine · 19:15
+1 session running · 1 stuck
+  demo-p5  Review  Needs input (1 h)  engine inbox
+
+SLOTS
+Hosts read 24 Dec 19:14:00
+mac  1 of 3 busy, 2 free  heavy 1 of 1 busy, 0 free  light work only  demo × 1  Quota demo weekly 74% to 12-24 19:15Z
+remote  unreachable: offline
+other  paused  0 of 0 busy, 0 free  heavy 0 of 0 busy, 0 free  unready: broken
+
+RUNNING
+demo-p2  1 of 2  Build
+  1 on plan branch only
+  t3  mac  demo  29 min  running · working  Full gate (4 min ago)
+
+NEXT
+1. t4  Map  needs a heavy slot
+and 2 more

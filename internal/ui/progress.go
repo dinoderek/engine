@@ -33,3 +33,14 @@ func (u *upstream) progress(w http.ResponseWriter, r *http.Request) {
 	})
 	reply(w, status, env)
 }
+
+func (u *upstream) status(w http.ResponseWriter, r *http.Request) {
+	env, status := u.fresh(r.Context(), func(ctx context.Context) (any, error) {
+		got, err := u.call(ctx, control.Request{Op: control.OpStatus})
+		if err == nil && got.Status == nil {
+			err = errors.New("the control server sent no status")
+		}
+		return got.Status, err
+	})
+	reply(w, status, env)
+}

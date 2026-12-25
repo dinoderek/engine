@@ -33,6 +33,7 @@ type Service struct {
 	CheckAPIKeyHost func(name, harness, host string) error
 	// PlacementWait is why the latest pass did not start a ready task.
 	PlacementWait func(Item) string
+	StatusPass    func() StatusPass
 	// Logf logs what the service skips without failing an operation, such
 	// as a gate record it cannot ingest; nil logs nothing.
 	Logf func(string, ...any)
@@ -60,7 +61,7 @@ func (s Service) now() time.Time {
 }
 
 // readOps change no record: each runs on a view, beside the others.
-var readOps = []string{"unattended-show", "decisions", "conversion-preview", "get", "list", "plan-view", "updates", "inbox", "attempts", "merge-queue", "session-view", "host-status", "host-log", "balance-show", "recovery-status", "overview", "summary", "plan-detail", "reviews", "timeline", "timeline-floor", "review-metrics", "review-export", "timeline-export", "archive-list", "archive-get", "gate-runs", "gate-report", "gate-adoption", OpProgress}
+var readOps = []string{"unattended-show", "decisions", "conversion-preview", "get", "list", "plan-view", "updates", "inbox", "attempts", "merge-queue", "session-view", "host-status", "host-log", "balance-show", "recovery-status", "overview", "summary", "plan-detail", "reviews", "timeline", "timeline-floor", "review-metrics", "review-export", "timeline-export", "archive-list", "archive-get", "gate-runs", "gate-report", "gate-adoption", OpProgress, OpStatus}
 
 // unknownOperation opens the refusal of an operation this server lacks, by
 // which a newer client tells an older server.
@@ -269,6 +270,8 @@ func (s Service) apply(tx *Tx, a Actor, r Request) (Response, error) {
 		return s.readTimeline(tx, a, r.ID)
 	case "timeline-floor":
 		return s.readTaskFloor(tx, a, r)
+	case OpStatus:
+		return s.readStatus(tx, a)
 	case OpProgress:
 		return s.readProgress(tx, a, r)
 	case "archive-list", "archive-get":

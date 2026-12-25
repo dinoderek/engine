@@ -144,7 +144,7 @@ func TestAnAgeCountsRealHoursAcrossAChangeOfClock(t *testing.T) {
 
 func TestReportUsageAndJSON(t *testing.T) {
 	t.Parallel()
-	for _, args := range [][]string{nil, {"status"}, {"progress", "extra"}, {"progress", "--since", "soon"}, {"progress", "--until", "7"}, {"progress", "--days", "2"}} {
+	for _, args := range [][]string{nil, {"status", "extra"}, {"progress", "extra"}, {"progress", "--since", "soon"}, {"progress", "--until", "7"}, {"progress", "--days", "2"}} {
 		var out, errOut bytes.Buffer
 		if code := reportMain(args, Env{Out: &out, Err: &errOut}); code != 2 || out.Len() > 0 || errOut.Len() == 0 {
 			t.Errorf("%v: exit %d, stdout %q, stderr %q", args, code, &out, &errOut)

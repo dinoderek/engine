@@ -94,6 +94,10 @@ func TestAHeavyTaskWaitingBesideAFreeSlotIsExplained(t *testing.T) {
 	if len(h.launches) != 0 {
 		t.Fatal("the task started without a heavy slot")
 	}
+	r := readStatusReport(t, c)
+	if len(r.Next) != 1 || r.Next[0].ID != task.ID || !strings.Contains(r.Next[0].Reason, "heavy") || len(r.Hosts) != 1 || r.Hosts[0].FreeSlots != 1 || r.Hosts[0].FreeHeavySlots != 0 || r.Hosts[0].Sessions["claude"] != 1 {
+		t.Fatalf("status: %+v", r)
+	}
 	if got := execute(t, c.Service, control.Request{Op: "get", ID: task.ID}).Status; !strings.HasPrefix(got, "no free heavy slot on devbox") {
 		t.Errorf("the task's status is %q", got)
 	}

@@ -33,6 +33,7 @@ type Attention struct {
 }
 
 type SummaryPlan struct {
+	Integrated   int              `json:"integrated,omitempty"`
 	OneShot      bool             `json:"one_shot,omitempty"`
 	Name         string           `json:"name,omitempty"`
 	ID           string           `json:"id"`
@@ -47,15 +48,17 @@ type SummaryPlan struct {
 }
 
 type SummarySession struct {
-	Name     string    `json:"name,omitempty"`
-	Started  time.Time `json:"started"`
-	ID       string    `json:"id"`
-	Title    string    `json:"title"`
-	State    string    `json:"state"`
-	Host     string    `json:"host"`
-	Observed string    `json:"observed"`
-	Progress string    `json:"progress,omitempty"`
-	PR       string    `json:"pr,omitempty"`
+	Harness  string     `json:"harness,omitempty"`
+	Step     *UpdateRef `json:"step,omitempty"`
+	Name     string     `json:"name,omitempty"`
+	Started  time.Time  `json:"started"`
+	ID       string     `json:"id"`
+	Title    string     `json:"title"`
+	State    string     `json:"state"`
+	Host     string     `json:"host"`
+	Observed string     `json:"observed"`
+	Progress string     `json:"progress,omitempty"`
+	PR       string     `json:"pr,omitempty"`
 }
 
 type summaryFacts struct {
@@ -71,12 +74,21 @@ func (s Service) workSummary(tx *Tx, a Actor) (Response, error) {
 	if err := operator(a); err != nil {
 		return Response{}, err
 	}
+	out, _ := s.summary(tx, StuckItems(tx, s.now()), false)
+	return Response{Summary: &out}, nil
+}
+
+func (s Service) summary(tx *Tx, stuck []Stuck, report bool) (WorkSummary, summaryFacts) {
 	out := WorkSummary{Attention: []Attention{}, Running: []SummaryPlan{}, Pending: []SummaryPlan{}}
 	f := summaryFacts{placementWait: s.PlacementWait, sessions: map[string]SessionRow{}, attempts: map[string]Attempt{},
 		queue: map[string]QueueEntry{}, asked: map[string]int{}, stuck: map[string]bool{}}
-	out.Unseen = tx.unseenDecisions()
+	if !report {
+		out.Unseen = tx.unseenDecisions()
+	} else {
+		f.placementWait = nil
+	}
 	out.readQuestions(tx, f)
-	for _, st := range StuckItems(tx, s.now()) {
+	for _, st := range stuck {
 		if st.Question != 0 {
 			continue // the question says it
 		}
@@ -93,6 +105,11 @@ func (s Service) workSummary(tx *Tx, a Actor) (Response, error) {
 	for _, row := range s.sessionRows(tx, attempts) {
 		f.sessions[row.Item] = row
 	}
+	out.readPlans(tx, f, report)
+	return out, f
+}
+
+func (out *WorkSummary) readPlans(tx *Tx, f summaryFacts, report bool) {
 	for _, p := range tx.unfinishedPlans() {
 		tasks := tx.ItemsOfPlan(p.ID)
 		repo := tx.item(p.Repo)
@@ -109,6 +126,9 @@ func (s Service) workSummary(tx *Tx, a Actor) (Response, error) {
 			plan.OneShot, plan.ID, plan.Name, plan.Title = true, task.ID, WorkName(repo, task), Summary(task.Title)
 		}
 		if len(plan.Sessions) > 0 {
+			if report {
+				plan.statusDetails(tx, f, p, tasks)
+			}
 			out.Running = append(out.Running, plan)
 		} else {
 			if len(plan.Waiting) == 0 {
@@ -121,7 +141,7 @@ func (s Service) workSummary(tx *Tx, a Actor) (Response, error) {
 			out.Pending = append(out.Pending, plan)
 		}
 	}
-	return Response{Summary: &out}, nil
+
 }
 
 func (t *Tx) unfinishedPlans() []Item {

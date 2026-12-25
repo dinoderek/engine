@@ -1,6 +1,6 @@
 # Reports
 
-> **Owns:** the stuck state: its reasons and limits; the records kept for progress reports: steps, results, upgrades, outages, slot use and waits; what each means and how long it is kept; the progress report: what it counts, lists and draws. **Not here:** a task's timeline (`task-timeline.md`), the dashboard's look (`dashboard-style.md`), how outages and upgrades are handled (`session-signals.md`), placement (`hosts-and-sessions.md`).
+> **Owns:** the stuck state: its reasons and limits; the records kept for progress reports: steps, results, upgrades, outages, slot use and waits; what each means and how long it is kept; the status and progress reports. **Not here:** a task's timeline (`task-timeline.md`), the dashboard's look (`dashboard-style.md`), how outages and upgrades are handled (`session-signals.md`), placement (`hosts-and-sessions.md`).
 
 Nothing waits on a report record, and none changes what a pass decides. The
 server returns them as data, never as formatted text.
@@ -106,6 +106,20 @@ those with the first of `no-heavy-slot`, `usage-limit` and `other`.
 not start the placement reason that `engine task show`, `engine summary` and
 the slot record all use. A task held, blocked or at a question is not ready
 and has none; nor has any task of a plan that is not planned.
+
+## The status report
+
+The operator-only `status` read serves `engine report status` (data with
+`--json`) and Now. Running work uses the summary’s sessions. A step before
+the session started belongs to another attempt. Done includes tasks on a
+plan branch, counted separately until delivery.
+
+The board publishes a snapshot at the end of dispatch. Next takes the first
+ten waits across turns in placement order and counts the rest. Changed tasks
+drop out until another pass. Slot counts include reservations and exclude
+parked sessions. The harness split counts live windows. While no work is
+coordinated the last host read keeps its timestamp. Before any read there
+is no timestamp. Now shows the newest page of each host’s log.
 
 ## The progress report
 

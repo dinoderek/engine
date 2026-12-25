@@ -8,8 +8,9 @@ import (
 
 // Waiting is a ready task placement could not start, and why.
 type Waiting struct {
-	Want   Want
-	Reason string
+	Version int
+	Want    Want
+	Reason  string
 }
 
 // Waits are v's ready tasks that placement does not start now, in start
@@ -26,7 +27,7 @@ func Waits(v View) ([]Waiting, Fleet) {
 	for i, p := range placed {
 		w := want(tasks[i])
 		if p.Wait != "" {
-			out = append(out, Waiting{Want: w, Reason: p.Wait})
+			out = append(out, Waiting{Version: tasks[i].Version, Want: w, Reason: p.Wait})
 			continue
 		}
 		at := slices.IndexFunc(after.Hosts, func(h HostLoad) bool { return h.Name == p.Host })

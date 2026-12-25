@@ -21,6 +21,7 @@ type HostBoard struct {
 
 	mu    sync.Mutex
 	last  control.HostStatus
+	pass  control.StatusPass
 	waits map[string]map[string]placementWait
 }
 
