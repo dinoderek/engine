@@ -14,9 +14,10 @@ import (
 const realert = 30 * time.Minute
 
 // stuckAlerts sends one audible message when an item becomes stuck and edits
-// it when it clears, or when what it says of the item changes. An entry an open question covers sends none: the
-// question's own message tells it. A send that failed is tried again by the
-// next pass, for as long as the entry stands.
+// it when it clears, or when what it says of the item changes. An entry an
+// open question covers sends none: the question's own message tells it. Once
+// the operator chose to wait, it comes without a sound. A send that failed is
+// tried again by the next pass, for as long as the entry stands.
 func (l *Loop) stuckAlerts(ctx context.Context, now time.Time) error {
 	var stuck []control.Stuck
 	sent := map[string]control.StuckAlert{}
@@ -53,7 +54,7 @@ func (l *Loop) stuckAlerts(ctx context.Context, now time.Time) error {
 		if s.Question != 0 || told && (!a.Settled || now.Sub(a.Cleared) < realert) {
 			continue
 		}
-		message, err := l.send(ctx, text, keyboard{Rows: [][]button{}}, false)
+		message, err := l.send(ctx, text, keyboard{Rows: [][]button{}}, s.Answered)
 		if err == nil {
 			err = l.saveAlert(ctx, control.StuckAlert{ID: s.ID, Message: message, Text: text})
 		}

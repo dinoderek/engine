@@ -194,11 +194,21 @@ func (r *stuckRead) launches() {
 				at, _ := r.tx.Attempt(r.item(id).Attempt)
 				r.add(id, StuckRefused, w.Since, refusingText(host, harness, at.Refusal), "engine setup --host "+host)
 			}
-			if w.Question > 0 && r.tx.Resolution(w.Question) == 0 {
-				r.covered[id] = w.Question
-			}
+			r.asked(id, w.Question)
 		}
 	})
+}
+
+// asked notes the fleet question about the refusals of id, if there is one:
+// open, it covers id's entry; answered, the operator knows of it.
+func (r *stuckRead) asked(id string, question int) {
+	switch s := r.found[id+"/"+StuckRefused]; {
+	case question == 0:
+	case r.tx.Resolution(question) == 0:
+		r.covered[id] = question
+	case s != nil:
+		s.Answered = true
+	}
 }
 
 func refusingText(host, harness, why string) string {

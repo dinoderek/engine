@@ -204,6 +204,25 @@ func TestAnAlertFollowsItsItemsCause(t *testing.T) {
 	f.calledWith(t, "a message that is gone", 1, 3)
 }
 
+// A refusal the operator chose to wait on alerts without a sound.
+func TestARefusalToWaitOnIsSilent(t *testing.T) {
+	t.Parallel()
+	l, f, task, _ := stuckLoop(t)
+	q := ask(t, l, command(t, l.Service, control.Request{Op: "get", ID: task}).Item.Plan)
+	command(t, l.Service, control.Request{Op: "resolve", ReplyTo: q.ID, Body: "Wait for the fix"})
+	if err := l.Service.Store.Write(t.Context(), func(tx *control.Tx) error {
+		tx.PutHost("devbox", control.HostRecord{Refusals: map[string]control.RefusedAsk{"h": {Items: map[string]control.RefusedWait{task: {Since: instant.Add(-time.Hour), Question: q.ID}}}}})
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	pass(t, l, instant)
+	sent := f.calls["sendMessage"]
+	if len(sent) != 1 || sent[0]["disable_notification"] != true || !strings.Contains(sent[0]["text"].(string), "Stuck: refused") {
+		t.Fatalf("messages %+v, want one silent alert", sent)
+	}
+}
+
 // A question about an item whose alert has rung comes without a sound.
 func TestAQuestionAfterItsItemsAlertIsSilent(t *testing.T) {
 	t.Parallel()

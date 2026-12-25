@@ -132,16 +132,23 @@ func plannerEnd(p Item) Action {
 
 // plannerStart starts a planner on a plan with no task, unless the plan has
 // an open question of its own, its last planner died at a usage limit that
-// has not reset, or this host has no free slot.
+// has not reset, or this host is paused or has no free slot. What keeps this
+// host from running it is told with or without a slot.
 func plannerStart(v View) []Action {
-	if v.Root.LimitHeld || v.Root.Question > 0 || plannerLimited(v.Root.Current, v.Now) || v.Fleet.LocalFree() < 1 {
+	if v.Root.LimitHeld || v.Root.Question > 0 || plannerLimited(v.Root.Current, v.Now) {
+		return nil
+	}
+	if local, ok := v.Fleet.Host(v.Fleet.Local); !ok || local.launchPaused("") {
 		return nil
 	}
 	p, at := v.Root, v.Root.Current
 	if v.Fleet.PlannerRatio && p.Harness == "" && p.LimitResume.ID == "" && (at.Reason != control.EndMoved || at.MoveHarness == "") {
 		return balancedPlanner(v)
 	}
-	return []Action{plannerDispatch(v)}
+	if a := plannerDispatch(v); a.Kind != Dispatch || v.Fleet.LocalFree() > 0 {
+		return []Action{a}
+	}
+	return nil
 }
 
 // balancedPlanner applies the normal placement checks while keeping the
@@ -153,7 +160,7 @@ func balancedPlanner(v View) []Action {
 		return []Action{{Kind: Dispatch, Item: p.ID, Host: seat.Host, Harness: seat.Harness, Rule: seat.Rule, Resume: p.Resume, Text: "no tasks yet"}}
 	}
 	if seat.Notify {
-		return []Action{stuck(p, fmt.Sprintf("planner-balance/%d", p.Version),
+		return []Action{stuck(p, plannerKey(p, "balance"),
 			"The planner waits: "+seat.Wait+".", "", setupCommand(v.Fleet.Local))}
 	}
 	return nil
@@ -182,7 +189,7 @@ func plannerDispatch(v View) Action {
 	local, _ := v.Fleet.Host(host)
 	if _, ok := v.Fleet.Caps[harness]; ok && slices.Contains(local.Harnesses, harness) {
 		if local.SignedOut(harness) {
-			return stuck(p, fmt.Sprintf("planner-signin/%d/%s", p.Version, harness),
+			return stuck(p, plannerKey(p, "signin")+"/"+harness,
 				"The planner waits: "+signedOutIs(host, harness)+".", "It starts once the harness is signed in.", setupCommand(host))
 		}
 		rule := control.RuleDefault
@@ -191,7 +198,7 @@ func plannerDispatch(v View) Action {
 		}
 		return Action{Kind: Dispatch, Item: p.ID, Host: host, Harness: harness, Rule: rule, Resume: p.Resume, Text: "no tasks yet"}
 	}
-	return stuck(p, fmt.Sprintf("planner-harness/%d", p.Version),
+	return stuck(p, plannerKey(p, "harness"),
 		fmt.Sprintf("The planner was not started: planner harness %s is not one host %s runs.", harness, host),
 		"Edit the plan's harness or the host config.", "engine plan show "+p.ID)
 }

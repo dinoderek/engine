@@ -62,11 +62,12 @@ tapped, or “Withdrawn” and why if its task was stopped. A question answered 
 answer. Plans that complete share one silent digest at most once per minute.
 
 **Stuck work.** One audible message goes out when an item becomes stuck
-(`reports.md`), naming why and the command to run. The message is edited, silently, when why
-changes and when it clears. An item that is stuck again for the same reason within 30
-minutes of clearing sends nothing until then. An entry that a question covers
-sends nothing either: the question's message tells it, silently if the item's
-alert has rung.
+(`reports.md`), naming why and the command to run. The message is edited,
+silently, when why changes and when it clears. An item that is stuck again for
+the same reason within 30 minutes of clearing sends nothing until then. An
+entry that a question covers sends nothing either: the question's message
+tells it, silently if the item's alert has rung. An alert after you chose to
+wait is silent too.
 
 **Decisions taken for you.** Once a day, at 09:00 in the server host's time
 zone or the first scan after it, one silent message lists the decisions

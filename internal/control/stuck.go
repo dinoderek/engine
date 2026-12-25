@@ -64,6 +64,9 @@ type Stuck struct {
 	// Question is the open question that covers it, or 0: the question tells
 	// the operator, so nothing else needs to.
 	Question int `json:"question,omitempty"`
+	// Answered is whether the operator chose to wait on the question about
+	// it: they know, so it alerts without a sound.
+	Answered bool `json:"answered,omitempty"`
 }
 
 // Cause is a standing cause that a coordinator pass found for an item: what

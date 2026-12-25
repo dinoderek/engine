@@ -151,6 +151,8 @@ func (c *Coordinator) releaseKeptNow(plan control.Item, r keptRun, cfg *hosts.Co
 	return c.Service.RecordTaskReleased(r.task)
 }
 
+const refusedDelete = "delivery-branch/"
+
 // deleteBranch deletes the delivered plan's integration branch from origin,
 // from its recorded tip, on the coordinator's own host. A branch already gone
 // is deleted; one at another tip is kept, and the operator told. Any other
@@ -166,10 +168,10 @@ func (c *Coordinator) deleteBranch(p afterDelivery, local hosts.Host) error {
 	var outdated *remote.OutdatedError
 	switch {
 	case errors.As(err, &refused), errors.As(err, &outdated):
-		return c.raise(p.plan.ID, control.Cause{Item: p.plan.ID, Reason: control.StuckBlocked, Key: "delivery-branch/" + distinct(err.Error())}, control.NoticeOf(control.NoticeStuck,
+		return c.raise(p.plan.ID, control.Cause{Item: p.plan.ID, Reason: control.StuckBlocked, Key: refusedDelete + distinct(err.Error())}, control.NoticeOf(control.NoticeStuck,
 			fmt.Sprintf("Host %s refused to delete %s's integration branch %s after its delivery; it is tried again each pass.", local.Name, p.plan.ID, in.Branch), err.Error(), ""))
 	case err != nil:
-		return err
+		return errors.Join(err, c.keepFound(p.plan.ID, func(o control.Cause) bool { return strings.HasPrefix(o.Key, refusedDelete) }))
 	}
 	switch got.Code {
 	case hostops.BranchDeleted, hostops.BranchMissing:

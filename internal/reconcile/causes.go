@@ -12,8 +12,8 @@ import (
 // control.Service.SawCauses: the conditions Decide tells as NoticeStuck,
 // each for as long as it lasts rather than once, but those recovery still
 // handles, whose notice one of handled replaces. So a cause and its notice
-// share one test and one limit. A host that could not be read keeps the causes
-// of had found on it: a session's, and a branch it could not push.
+// share one test and one limit. had are those the last pass recorded, some of
+// which a host that gave no answer keeps (kept).
 func Causes(v View, handled []Sighting, had []control.Cause) []control.Cause {
 	var out []control.Cause
 	for _, a := range Suppress(Decide(v.unmarked()), handled) {
@@ -26,7 +26,11 @@ func Causes(v View, handled []Sighting, had []control.Cause) []control.Cause {
 			c.Next = "engine attach " + a.Item
 		}
 		if a.Unread {
+			// One that stood before the host went unread still does.
 			c.After = control.RefusedWaitLimit
+			if i := slices.IndexFunc(had, func(o control.Cause) bool { return sameCause(o, c) }); i >= 0 {
+				c.After = had[i].After
+			}
 		}
 		if t, ok := v.recoveryItem(a.Item); ok && t.Kind == "task" {
 			c.Landed = !t.open()
@@ -34,20 +38,7 @@ func Causes(v View, handled []Sighting, had []control.Cause) []control.Cause {
 		out = append(out, c)
 	}
 	out = append(out, leftBehind(v)...)
-	for _, c := range had {
-		if t, ok := v.recoveryItem(c.Item); ok && (c.Attempt != "" && c.Attempt == t.Current.ID && t.observed().Unknown || v.unpushed(t, c)) {
-			out = append(out, c)
-		}
-	}
-	return out
-}
-
-// unpushed reports whether c says that t's work set aside is not on origin
-// (control.PushCause), and t's host was not read to push it again.
-func (v View) unpushed(t Item, c control.Cause) bool {
-	h, configured := v.Fleet.Host(t.Current.Host)
-	return c.Key == control.PushCause(t.Current.ID) && t.Current.Shelved() && !t.Current.MoveReleased &&
-		configured && (h.Unreachable != "" || h.Status.RunsError != "")
+	return append(out, v.kept(out, had, handled)...)
 }
 
 // leftBehind are the tasks recovery moved whose old session left work

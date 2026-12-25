@@ -109,7 +109,8 @@ func (c *Coordinator) readBranch(b planBranch, local hosts.Host) (bool, error) {
 	in := b.v.Integration
 	got, err := remote.PlanBranch(c.Client(local), hostops.PlanBranchRequest{Repo: b.repo, Remote: b.remote, Branch: in.Branch})
 	if err != nil {
-		return false, c.hostFailed(b.v.Plan, local.Name, "read", err)
+		// Only a read finds a taken name free.
+		return false, errors.Join(c.hostFailed(b.v.Plan, local.Name, "read", err), c.keepFound(b.v.Plan, func(o control.Cause) bool { return strings.HasPrefix(o.Key, collisionKey) }))
 	}
 	if err := c.answered(b); err != nil {
 		return false, err
@@ -240,11 +241,13 @@ func (c *Coordinator) createBranch(b planBranch, base string, local hosts.Host) 
 	return false, c.Service.AnswerBranchCall(b.v.Plan, call)
 }
 
+const collisionKey = "integration-collision/"
+
 // collision tells the operator, once per tip, that the plan's branch name
 // is taken on origin: nothing of the plan starts until it is free.
 func (c *Coordinator) collision(b planBranch, got hostops.Branched) error {
 	in := b.v.Integration
-	return c.raise(b.v.Plan, control.Cause{Item: b.v.Plan, Reason: control.StuckBranch, Key: "integration-collision/" + got.Tip}, control.NoticeOf(control.NoticeStuck,
+	return c.raise(b.v.Plan, control.Cause{Item: b.v.Plan, Reason: control.StuckBranch, Key: collisionKey + got.Tip}, control.NoticeOf(control.NoticeStuck,
 		fmt.Sprintf("%s's integration branch %s is already on origin, at %s, which engine did not create: its tasks are held.", b.v.Plan, in.Branch, got.Tip),
 		got.Reason+". Engine never adopts it. Delete that branch on origin, or change the plan to task delivery; the branch is created once the name is free.", ""))
 }

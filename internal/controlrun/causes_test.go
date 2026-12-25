@@ -3,6 +3,7 @@ package controlrun
 import (
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/dinoderek/engine/internal/control"
 )
@@ -51,4 +52,26 @@ func TestATaskOfALaterTurnThatNoHostCanTakeIsStuck(t *testing.T) {
 			wantStuck(t, c, "nowhere to start", task.ID+"/blocked")
 		})
 	}
+}
+
+// A host that misses a read neither ends a task's wait for it nor starts the
+// wait again.
+func TestAMissedReadKeepsAWaitToStart(t *testing.T) {
+	t.Parallel()
+	c, h, _, _, _ := setup(t)
+	h.status.SignedOut = []string{"claude"}
+	pass(t, c) // plans it
+	pass(t, c)
+	before := stuckNow(t, c)
+	for _, outage := range []bool{true, false} {
+		h.outage = outage
+		later(c, time.Minute)
+		pass(t, c)
+		if got := stuckNow(t, c); len(before) != 1 || len(got) != 1 || got[0].ID != before[0].ID || !got[0].Since.Equal(before[0].Since) {
+			t.Errorf("outage %v: stuck %+v, want %+v", outage, got, before)
+		}
+	}
+	h.status.SignedOut = nil
+	pass(t, c)
+	wantStuck(t, c, "once it is signed in")
 }
