@@ -87,6 +87,8 @@ func (l *Loop) once(ctx context.Context, o outgoing) (control.ReportState, error
 		return o.was, err
 	}
 	_, err := l.show(ctx, 0, o.text, o.keys)
+	// What came of it is kept even when the server is stopping.
+	ctx = context.WithoutCancel(ctx)
 	// A 5xx may come from in front of Telegram, after it took the message.
 	var refused *apiError
 	if errors.As(err, &refused) && refused.Code < 500 || errors.Is(err, errUnreached) {

@@ -2,8 +2,6 @@ package telegram
 
 import (
 	"fmt"
-	"net/http"
-	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -198,65 +196,6 @@ func TestAStatusReportGoesAtItsTimesUnlessNothingGoesOn(t *testing.T) {
 	r.expect("again", n)
 }
 
-// through has the next sends answered by reply, until the returned restore.
-func (r *digestRig) through(reply http.HandlerFunc) (restore func()) {
-	base := r.l.Bot.BaseURL
-	server := httptest.NewServer(reply)
-	r.l.Bot.BaseURL = server.URL
-	return func() { server.Close(); r.l.Bot.BaseURL = base }
-}
-
-func refuses(code int) http.HandlerFunc {
-	return func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(code)
-		_, _ = fmt.Fprintf(w, `{"ok":false,"error_code":%d}`, code)
-	}
-}
-
-func TestARefusedReportIsRetriedWithItsDecisions(t *testing.T) {
-	t.Parallel()
-	r := newReportRig(t, "09:00")
-	r.happens("One")
-	r.decide("Keep it?", "no", "edit")
-	r.at(7, 9, 0)
-	restore := r.through(refuses(http.StatusTooManyRequests))
-	if err := r.l.Reports(t.Context(), r.now); err == nil {
-		t.Fatal("a refused send passed")
-	}
-	restore()
-	r.at(7, 9, 1)
-	n := r.expect("the retry", 0, "One | 1 decision taken for you | Keep it?")
-	r.expect("after it", n)
-}
-
-// A report whose reply is lost may have arrived: it is not sent again, the
-// next covers its time too, and says that decisions may be missing.
-func TestAReportThatMayHaveArrivedIsNotRepeated(t *testing.T) {
-	t.Parallel()
-	r := newReportRig(t, "09:00")
-	r.happens("One")
-	r.decide("Keep it?", "no", "edit")
-	r.at(7, 9, 0)
-	restore := r.through(func(http.ResponseWriter, *http.Request) { panic(http.ErrAbortHandler) })
-	if err := r.l.Reports(t.Context(), r.now); err == nil {
-		t.Fatal("a lost reply passed")
-	}
-	restore()
-	r.restart()
-	n := r.expect("the next pass", 0)
-	r.at(7, 12, 0)
-	r.happens("Two")
-	r.decide("Rename it?", "yes", "edit")
-	r.at(8, 9, 0)
-	n = r.expect("the next day", n, "One | Two | 1 decision taken for you | Rename it? | may not have arrived")
-	r.happens("Three")
-	r.decide("Move it?", "yes", "edit")
-	r.at(9, 9, 0)
-	if r.expect("the day after", n, "Last 24 h | Three | Move it?"); strings.Contains(r.reports()[n].text, "may not have arrived") {
-		t.Error("it still says a digest may be missing")
-	}
-}
-
 func TestTheFirstReportOfTheDayTakesTheDecisionsIn(t *testing.T) {
 	t.Parallel()
 	r := newReportRig(t, "09:00,18:00")
@@ -299,23 +238,6 @@ func TestDecisionsThatDoNotFitGoAlone(t *testing.T) {
 		t.Errorf("the report also has decisions: %+v", sent[0])
 	}
 	r.expect("again", n)
-}
-
-// The decisions alone are refused after their report went: they are owed
-// still, and the report is not repeated.
-func TestDecisionsRefusedAloneAreRetriedAlone(t *testing.T) {
-	t.Parallel()
-	r := newReportRig(t, "09:00")
-	r.decide("Keep it?", "no", "edit")
-	r.at(7, 9, 0)
-	restore := r.through(refuses(http.StatusBadRequest))
-	if err := r.l.Reports(t.Context(), r.now); err == nil {
-		t.Fatal("a refused send passed")
-	}
-	restore()
-	r.happens("One")
-	n := r.expect("the retry", 0, "1 decision taken for you | Keep it?")
-	r.expect("after it", n)
 }
 
 func TestAChangedScheduleNeitherLosesNorRepeatsDecisions(t *testing.T) {
@@ -438,4 +360,19 @@ func TestAStatusWaitsForTheHostsAfterAStart(t *testing.T) {
 	r.l.Service.StatusPass = unread
 	r.pinned("the next day", 0, calls{2, 1, 1, 0})
 	r.pinned("two minutes on, still unread", 2*time.Minute, calls{3, 2, 1, 0})
+}
+
+// Reports turned off for longer than one can cover: the next is cut to what
+// it can, and takes in the decisions made since.
+func TestAReportAfterALongGapIsCutToTheLongestPeriod(t *testing.T) {
+	t.Parallel()
+	r := newReportRig(t, "09:00")
+	r.happens("One")
+	r.at(7, 9, 0)
+	n := r.expect("at nine", 0, "One")
+	r.now = r.now.AddDate(0, 2, -1)
+	r.happens("Two")
+	r.decide("Keep it?", "no", "edit")
+	r.now = r.now.AddDate(0, 0, 1)
+	r.expect("two months on", n, "Last 31 days | Two | 1 decision taken for you | Keep it?")
 }

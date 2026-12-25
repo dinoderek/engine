@@ -8,9 +8,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
+	"net/http/httptrace"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -57,10 +58,11 @@ func (b Bot) call(ctx context.Context, method string, payload, result any) error
 		}
 	}
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	resp, err := client.Do(req)
+	var connected atomic.Bool
+	trace := &httptrace.ClientTrace{GotConn: func(httptrace.GotConnInfo) { connected.Store(true) }}
+	resp, err := client.Do(req.WithContext(httptrace.WithClientTrace(ctx, trace)))
 	// net/http errors contain the request URL, which contains the token.
-	var dial *net.OpError
-	if errors.As(err, &dial) && dial.Op == "dial" {
+	if err != nil && !connected.Load() {
 		return errUnreached
 	}
 	if err != nil {

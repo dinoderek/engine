@@ -274,6 +274,12 @@ func TestReportSettingsSteerThePlansMessages(t *testing.T) {
 	}
 	code, out, errOut := reportCLI(t, m.s, m.s.token)("settings", "plan_messages", "all")
 	check(t, code == 1 && out == "" && strings.Contains(errOut, "plan, task or off"), "a bad value: exit %d, %q, %q", code, out, errOut)
+	code, out, _ = reportCLI(t, m.s, m.s.token)("settings")
+	shown := strings.Fields(out)
+	for _, want := range [][2]string{{"plan_messages", "off"}, {"quiet", "none"}, {"progress_times", "09:00"}, {"status_times", "none"}, {"pinned_status", "on"}} {
+		at := slices.Index(shown, want[0])
+		check(t, code == 0 && at >= 0 && at+1 < len(shown) && shown[at+1] == want[1], "%v is not shown: exit %d: %s", want, code, out)
+	}
 	code, out, _ = reportCLI(t, m.s, m.s.token)("settings", "--json")
 	check(t, code == 0 && strings.Contains(out, `"plan_messages": "off"`), "--json: exit %d: %s", code, out)
 }
