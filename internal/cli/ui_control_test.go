@@ -91,7 +91,17 @@ func controlOnAPhone(t *testing.T, b *browser, s *controlStack, w *world, shots 
 	if r := tapTargets(b); r.Wide > r.Inner || len(r.Small) > 0 {
 		t.Errorf("panel actions at 390x844: page %dpx wide in %dpx; controls under 44px: %s", r.Wide, r.Inner, strings.Join(r.Small, "; "))
 	}
-	tap(b, resume)
+	// The overview can replace the panel controls between press and release.
+	// Retry only a swallowed gesture, never a click whose write is pending.
+	b.do("Runtime.evaluate", map[string]any{"expression": fmt.Sprintf(`{
+		const onResume = e => {
+			if (!e.target.closest(%q)) return;
+			document.removeEventListener("click", onResume, true);
+			window.resumeClicked = true;
+		};
+		document.addEventListener("click", onResume, true);
+	}`, resume)})
+	tapUntil(b, resume, "the panel receiving the resume click", "window.resumeClicked")
 	b.waitFor("the resume to land", fmt.Sprintf("document.querySelector('[data-key=\"act-panel-%s-resume\"]') === null", task))
 	if got := readTask(t, s, task); got.State != "todo" || got.Held {
 		t.Errorf("the resume left the task %+v, want todo and not held", got)

@@ -13,7 +13,7 @@ import (
 )
 
 // readOps is every control operation the dashboard may forward. All are reads.
-var readOps = []string{"decisions", "list", "plan-view", "attempts", "get", "updates", "session-view", "balance-show", "inbox", "overview", "plan-detail", "reviews", "timeline", "review-metrics", "gate-report", "gate-adoption", control.OpProgress}
+var readOps = []string{"decisions", "list", "plan-view", "attempts", "get", "updates", "session-view", "balance-show", "inbox", "overview", "plan-detail", "reviews", "timeline", "review-metrics", "gate-report", "gate-adoption", control.OpProgress, control.OpStatus}
 
 // Caller is the control client boundary; control.Client satisfies it.
 type Caller interface {

@@ -111,3 +111,42 @@ func TestBlockingWorkInheritsDispatchRankOnly(t *testing.T) {
 	execute(t, c.Service, control.Request{Op: "stop", ID: waiting.ID})
 	check(2)
 }
+
+func readStatusReport(t *testing.T, c *Coordinator) *control.StatusReport {
+	t.Helper()
+	c.Service.StatusPass = c.Board.StatusPass
+	out, err := c.Service.Execute(control.Actor{Name: "operator", Role: "operator"}, control.Request{Op: control.OpStatus})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out.Status
+}
+
+func TestStatusOrderMatchesDispatchTurns(t *testing.T) {
+	t.Parallel()
+	c, h, repo, first, low := setup(t)
+	c.Board = &HostBoard{}
+	harness := c.Config.Harnesses[c.Config.DefaultHarness]
+	harness.MaxSessions = 3
+	c.Config.Harnesses[c.Config.DefaultHarness] = harness
+	high := priorityTask(t, c, first, "P0")
+	priorityTask(t, c, first, "", low.ID, high.ID)
+	second := priorityPlan(t, c, repo.ID, "P1")
+	mid := priorityTask(t, c, second, "")
+	execute(t, c.Service, control.Request{Op: "run", ID: second.ID})
+	h.status.FreeSlots = 0
+	pass(t, c)
+	pass(t, c)
+	next := readStatusReport(t, c).Next
+	if len(next) != 3 || next[0].ID != high.ID || next[1].ID != mid.ID || next[2].ID != low.ID {
+		t.Fatalf("next %+v", next)
+	}
+	for i, n := range next {
+		h.status.FreeSlots = 1
+		pass(t, c)
+		st, _ := snapshotOf(c.Service.Store)
+		if len(h.launches) != i+1 || st.Items[n.ID].Attempt == "" {
+			t.Fatalf("start %d: want %s, got %+v", i, n.ID, st.Items)
+		}
+	}
+}

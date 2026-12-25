@@ -13,6 +13,8 @@ import (
 
 // Fleet is every host in hosts.toml as placement sees it this pass.
 type Fleet struct {
+	// Probes reserved in the final placement turn, for capacity reporting.
+	reservedProbes map[pair]bool
 	// Parked records idle merge waiters. True defers a wake, false reserves
 	// a slot for delivery. Neither may be reaped during this pass.
 	Parked map[string]bool

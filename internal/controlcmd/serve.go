@@ -159,6 +159,7 @@ func wire(store *control.Store, url string, e Env) (control.Service, *controlrun
 	service.BranchTip = branchTip(e.Home, session.RunCommandWithin(20*time.Second))
 	service.Observe = obs.Observation
 	board := &controlrun.HostBoard{}
+	service.StatusPass = board.StatusPass
 	service.Hosts, service.PlacementWait = board.Status, board.PlacementWait
 	service.RecoveryPolicy = c.RecoveryStatus
 	c.Service = service

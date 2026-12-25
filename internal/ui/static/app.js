@@ -15,7 +15,7 @@
   // operator picks otherwise.
   const DEFAULTS = { state: "running", sort: "updated" };
   const PLAN_KEYS = ["repo", "state", "q", "sort"];
-  const PAGES = ["inbox", "plans", "sessions", "progress", "metrics", "decisions", "gates"];
+  const PAGES = ["inbox", "now", "plans", "sessions", "progress", "metrics", "decisions", "gates"];
   const view = { page: "inbox", repo: "", state: DEFAULTS.state, q: "", sort: DEFAULTS.sort, plan: "", task: "", panel: "", tab: "description", update: 0, inbox: window.engine.inboxFilter.read(new URLSearchParams()) };
   const fetched = { plans: null, plan: null, sessions: null, inbox: null };
   let pending = 0;
@@ -29,6 +29,7 @@
   const metrics = window.engine.metrics($, () => status());
   const decisions = window.engine.decisions($, status);
   const gates = window.engine.gates($, () => status());
+  const now = window.engine.now({ $, link: (id) => pageLink("now", { id }), noteOpener: (key) => panel.noteOpener(key), changed: status });
   const progress = window.engine.progress({
     $, link: (id, tab, update) => pageLink("progress", { id, tab, update }), noteOpener: (key) => panel.noteOpener(key),
     moved: () => { writeHash(); chrome(); }, changed: () => status(),
@@ -182,7 +183,7 @@
 
   function status() {
     const node = $("status");
-    const shown = { inbox: [fetched.inbox], sessions: [fetched.sessions], progress: [progress.env()], plans: [fetched.plans, fetched.plan], decisions: [decisions.env()], metrics: [metrics.env()], gates: [fetched.plans, gates.env()] }[view.page];
+    const shown = { inbox: [fetched.inbox], sessions: [fetched.sessions], now: [now.env()], progress: [progress.env()], plans: [fetched.plans, fetched.plan], decisions: [decisions.env()], metrics: [metrics.env()], gates: [fetched.plans, gates.env()] }[view.page];
     const envs = [...shown, ...panel.envs()].filter(Boolean);
     const stale = envs.find((e) => e.stale || e.failed);
     const times = envs.map((e) => e.fetched).filter(Boolean).sort();
@@ -408,6 +409,7 @@
     $("list").hidden = $("pane").hidden = !onPlans;
     $("sessions").hidden = view.page !== "sessions";
     $("inbox").hidden = view.page !== "inbox";
+    $("now").hidden = view.page !== "now";
     $("progress").hidden = view.page !== "progress";
     $("decisions").hidden = view.page !== "decisions";
     $("metrics").hidden = view.page !== "metrics";
@@ -430,6 +432,7 @@
       refreshOverview();
       if (view.page === "plans") refreshPlan(false);
       if (view.page === "sessions") balance.refresh();
+      if (view.page === "now") now.refresh();
       if (view.page === "progress") progress.refresh();
       if (view.page === "decisions") decisions.refresh();
       if (view.page === "metrics") metrics.refresh();
@@ -466,6 +469,7 @@
     panel.sync();
     refreshOverview();
     if (view.page === "plans") refreshPlan(true);
+    if (view.page === "now") now.refresh();
     if (view.page === "progress") progress.refresh();
     if (view.page === "decisions") decisions.refresh();
     if (view.page === "metrics") metrics.refresh();

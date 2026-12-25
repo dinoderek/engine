@@ -29,6 +29,7 @@ var assets = map[string]struct{ file, kind string }{
 	"/metrics.js":   {"static/metrics.js", "text/javascript; charset=utf-8"},
 	"/gates.js":     {"static/gates.js", "text/javascript; charset=utf-8"},
 	"/slots.js":     {"static/slots.js", "text/javascript; charset=utf-8"},
+	"/now.js":       {"static/now.js", "text/javascript; charset=utf-8"},
 	"/progress.js":  {"static/progress.js", "text/javascript; charset=utf-8"},
 	"/balance.js":   {"static/balance.js", "text/javascript; charset=utf-8"},
 	"/sessions.js":  {"static/sessions.js", "text/javascript; charset=utf-8"},
@@ -60,6 +61,7 @@ func handler(up *upstream, names []string) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/gate-report", up.gateReport)
 	mux.HandleFunc("GET /api/gate-adoption", up.gateReport)
+	mux.HandleFunc("GET /api/status", up.status)
 	mux.HandleFunc("GET /api/progress", up.progress)
 	for route := range assets {
 		pattern := "GET " + route

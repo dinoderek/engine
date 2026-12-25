@@ -139,3 +139,18 @@ func TestAWindowsLengthChangesNoPlacement(t *testing.T) {
 		}
 	}
 }
+
+func TestUsableSlotsAfterPlacement(t *testing.T) {
+	t.Parallel()
+	f := slotFleet(3, 1)
+	if f.UsableSlots(want(heavyTask(1))) != 1 || f.UsableSlots(Want{}) != 3 || f.UsableSlots(Want{Host: "elsewhere"}) != 0 {
+		t.Fatal("wrong capacity")
+	}
+	v := view(plan("planned"), task(1, "todo"))
+	f.Caps[f.DefaultHarness] = 1
+	v.Fleet = f
+	_, after := Waits(v)
+	if after.UsableSlots(Want{}) != 0 || f.UsableSlots(Want{}) != 3 {
+		t.Fatal("the reservation must count against the harness cap only after placement")
+	}
+}

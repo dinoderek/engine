@@ -10,7 +10,7 @@ import (
 	"github.com/dinoderek/engine/internal/control"
 )
 
-const reportUsage = "usage: engine report progress [--since <when>] [--until <when>] [--json]\n" +
+const reportUsage = "usage: engine report status [--json]\n       engine report progress [--since <when>] [--until <when>] [--json]\n" +
 	"       engine report settings [<setting> <value>] [--json]\n" +
 	"What was finished, what happened, and how each host's slots were used, in the last 24 hours or the period given, at most 31 days.\n" +
 	"A <when> is a date (midnight UTC), an RFC 3339 time, or an age such as 7d or 12h.\n" +
@@ -19,6 +19,8 @@ const reportUsage = "usage: engine report progress [--since <when>] [--until <wh
 // reportMain is engine report, one subcommand a report.
 func reportMain(args []string, e Env) int {
 	switch {
+	case len(args) > 0 && args[0] == "status":
+		return statusMain(args[1:], e)
 	case len(args) > 0 && args[0] == "progress":
 		return progressMain(args[1:], e)
 	case len(args) > 0 && args[0] == "settings":
