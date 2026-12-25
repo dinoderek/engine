@@ -13,7 +13,7 @@ import (
 )
 
 // A request the merge queue gives up on for what only the operator can fix
-// leaves its task stuck until it asks again or they move it. One its
+// leaves its task stuck until it asks again or its session ends. One its
 // executor deals with does not.
 func TestAMergeOnlyTheOperatorCanUnblockIsStuck(t *testing.T) {
 	t.Parallel()
@@ -59,16 +59,30 @@ func TestAMergeOnlyTheOperatorCanUnblockIsStuck(t *testing.T) {
 	}
 }
 
-func TestAMovedTasksMergeIsNotStuck(t *testing.T) {
+// The entry is of the session that asked: once the operator moves the task,
+// or stops and resumes it, the next session asks for itself.
+func TestAGivenUpMergeEndsWithItsSession(t *testing.T) {
 	t.Parallel()
-	c, _, task, _ := requested(t, nil)
-	host := c.Config.Hosts["devbox"]
-	delete(c.Config.Hosts, "devbox")
-	pass(t, c)
-	wantStuck(t, c, "its host is gone", task.ID+"/blocked")
-	c.Config.Hosts["devbox"] = host
-	execute(t, c.Service, control.Request{Op: "task-move", ID: task.ID, Move: &control.MoveRequest{Host: "devbox", Confirm: true}})
-	wantStuck(t, c, "once the operator moves it")
+	for name, again := range map[string][]control.Request{
+		"moved":               {{Op: "task-move", Move: &control.MoveRequest{Host: "devbox", Confirm: true}}},
+		"stopped and resumed": {{Op: "task-stop"}, {Op: "task-resume"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			c, _, task, _ := requested(t, nil)
+			host := c.Config.Hosts["devbox"]
+			delete(c.Config.Hosts, "devbox")
+			pass(t, c)
+			wantStuck(t, c, "its host is gone", task.ID+"/blocked")
+			c.Config.Hosts["devbox"] = host
+			for _, r := range again {
+				r.ID = task.ID
+				execute(t, c.Service, r)
+				pass(t, c)
+			}
+			wantStuck(t, c, name)
+		})
+	}
 }
 
 // So does an integration given up on, until it is requested again.

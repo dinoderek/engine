@@ -166,12 +166,12 @@ func (s Service) AddCause(plan string, c Cause) error {
 }
 
 // tellBlocked records p on item's thread in answer to request. A NoticeStuck
-// notice also blocks item's delivery until it asks again or closes, or the
-// operator moves it.
+// notice also blocks item's delivery until it asks again or closes, or this
+// execution ends: the next one asks for itself.
 func tellBlocked(tx *Tx, item string, request int, p Parts, now time.Time) {
 	tx.AppendMessage(coordinatorActor, Request{ID: item, ReplyTo: request, Recipient: "operator"}, "say", p, now)
 	if NoticeClass(p.Notice) == ClassStuck {
-		tx.putCauses(deliveryPrefix+item, []Cause{{Item: item, Reason: StuckBlocked, Key: "delivery", Text: p.Lead, Next: cmp.Or(p.Next, "engine updates "+item)}}, now)
+		tx.putCauses(deliveryPrefix+item, []Cause{{Item: item, Reason: StuckBlocked, Key: "delivery", Attempt: tx.item(item).Attempt, Text: p.Lead, Next: cmp.Or(p.Next, "engine updates "+item)}}, now)
 	}
 }
 
