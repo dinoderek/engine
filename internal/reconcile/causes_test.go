@@ -178,7 +178,7 @@ func TestCausesMarkAnUnreadHostsWait(t *testing.T) {
 		"a moved task's old host removed":        {view(plan("planned"), gone), false},
 	} {
 		got := Causes(c.v, nil, nil)
-		if len(got) != 1 || got[0].Item != "t2" || got[0].Reason != control.StuckBlocked || got[0].Unread != c.want {
+		if len(got) != 1 || got[0].Item != "t2" || got[0].Reason != control.StuckBlocked || (got[0].After == control.RefusedWaitLimit) != c.want {
 			t.Errorf("%s: causes %+v, want one, unread %v", name, got, c.want)
 		}
 	}

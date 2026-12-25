@@ -89,11 +89,15 @@ func TestAnUnreadHostsWaitCountsAtTheLimit(t *testing.T) {
 	edit(t, s.Store, dispatchingT3(func(at *Attempt) { at.APIKeyName, at.Started = "k", stuckAt.Add(-time.Hour) }))
 	wait := func(at time.Duration, reason string, unread bool, want ...string) {
 		t.Helper()
+		after := time.Duration(0)
+		if unread {
+			after = RefusedWaitLimit
+		}
 		clock = stuckAt.Add(at)
 		if err := s.WaitForReplay("a4", reason, unread); err != nil {
 			t.Fatal(err)
 		}
-		if err := s.SawCauses("p2", []Cause{{Item: "t5", Reason: StuckBlocked, Key: "move-wait", Unread: unread, Text: "It waits for host mac."}}); err != nil {
+		if err := s.SawCauses("p2", []Cause{{Item: "t5", Reason: StuckBlocked, Key: "move-wait", After: after, Text: "It waits for host mac."}}); err != nil {
 			t.Fatal(err)
 		}
 		if got := entryIDs(readStuck(t, s, clock)); !slices.Equal(got, append([]string{}, want...)) {
@@ -106,6 +110,11 @@ func TestAnUnreadHostsWaitCountsAtTheLimit(t *testing.T) {
 	wait(RefusedWaitLimit, "records unread", true, both...)
 	wait(RefusedWaitLimit+time.Minute, "another key", false, both...)
 	wait(RefusedWaitLimit+2*time.Minute, "status unread", true, "t5/blocked")
+	// A cause with no limit counts, though a read's clock is behind it.
+	wait(RefusedWaitLimit+3*time.Minute, "another key", false, both...)
+	if got := entryIDs(readStuck(t, s, stuckAt.Add(-time.Minute))); !slices.Equal(got, both) {
+		t.Errorf("read a little early: stuck %q, want %q", got, both)
+	}
 }
 
 // A done task's session that only the operator can end is stuck until its

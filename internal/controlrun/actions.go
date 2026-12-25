@@ -364,8 +364,9 @@ func (c *Coordinator) movedLeft(a reconcile.Action, reply hostops.Released) (pus
 			fmt.Sprintf("What origin lacks: %s. %s. %s starts it elsewhere without that work.", reply.Unpushed, next, move), "")
 		if !reply.OnlyUncommitted {
 			p.Notice = control.NoticeStuck
-			return true, c.raise(item.Plan, control.Cause{Item: a.Item, Reason: control.StuckBlocked, Key: key + a.Attempt,
-				Text: fmt.Sprintf("Pushing its branch from host %s keeps failing, and it resumes only once origin has those commits: %s.", a.Session.Host, control.Summary(reply.Unpushed))}, p)
+			return true, c.raise(item.Plan, control.Cause{Item: a.Item, Reason: control.StuckBlocked, Key: key + a.Attempt, After: reconcile.ReleaseFailWait,
+				Text: fmt.Sprintf("Origin still lacks work its session left on host %s, though engine pushes its branch on each pass, and it resumes only once origin has it: %s.",
+					a.Session.Host, control.Summary(reply.Unpushed))}, p)
 		}
 		return false, c.notice(a.Item, key+a.Attempt, p)
 	}

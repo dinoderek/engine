@@ -78,9 +78,9 @@ type Cause struct {
 	// Attempt is the execution a session's cause was found on: the cause
 	// ends with it.
 	Attempt string `json:"attempt,omitempty"`
-	// Unread is a wait on a host that could not be read, which mostly ends
-	// by itself: it counts once it has lasted RefusedWaitLimit.
-	Unread bool `json:"unread,omitempty"`
+	// After is how long the cause must last before it counts, for one that
+	// mostly ends by itself; zero for one that only the operator ends.
+	After time.Duration `json:"after,omitempty"`
 	// Landed is a cause of a done task's session, which outlives the task.
 	Landed bool `json:"landed,omitempty"`
 	// Since is when the cause began; zero is when it was first recorded.

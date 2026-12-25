@@ -183,7 +183,8 @@ type Action struct {
 	// leaves the item stuck for as long as it lasts (Causes), and Why says
 	// so where the lead, told once, gives the condition's age.
 	Stuck, Why string
-	// Unread is a Stuck that only an unread host makes (control.Cause).
+	// Unread is a Stuck that only an unread host makes: it counts after
+	// control.RefusedWaitLimit.
 	Unread bool
 	// Tail is the pane log's end an EndAttempt records.
 	Tail string

@@ -232,7 +232,7 @@ func (r *stuckRead) failures() {
 func (r *stuckRead) causes() {
 	for _, c := range r.tx.allCauses() {
 		if !r.runs(c.Item) || !c.Landed && Closed(r.item(c.Item).State) && r.item(c.Item).Kind == "task" ||
-			c.Unread && r.now.Sub(c.Since) < RefusedWaitLimit {
+			c.After > 0 && r.now.Sub(c.Since) < c.After {
 			continue
 		}
 		if c.Attempt != "" {

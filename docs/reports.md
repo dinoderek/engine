@@ -35,7 +35,10 @@ and `engine host status`.
 coordinator finds the rest, such as a waiting session, and each pass
 replaces the plan's causes (`Service.SawCauses`), so a pass that finds one no
 longer clears it. A host that does not answer keeps its sessions' causes. Each
-limit is one constant that decisions and causes share.
+limit is one constant that decisions and causes share. A cause that mostly
+ends by itself, such as a failed push, counts once it has lasted its limit
+(`Cause.After`). One of the whole fleet, such as an unreadable `hosts.toml`,
+is told on each running plan.
 
 **Notices.** Every notice kind has a class (`NoticeClasses` in
 `internal/control/parts.go`): a question, commentary on its item's thread, a

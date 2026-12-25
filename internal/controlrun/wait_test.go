@@ -7,9 +7,11 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/dinoderek/engine/internal/control"
 	"github.com/dinoderek/engine/internal/hostops"
+	"github.com/dinoderek/engine/internal/reconcile"
 )
 
 // suspendOn has task's own session suspend it until dep is delivered, and
@@ -227,7 +229,13 @@ func TestAWaitThatLeftCommitsIsPushedAgainBeforeItResumes(t *testing.T) {
 	if len(p.devbox.released) != before+1 || len(triesOf(t, p.c, p.task.ID)) != 1 {
 		t.Fatalf("%d releases, want one more, and no resume: %+v", len(p.devbox.released), triesOf(t, p.c, p.task.ID))
 	}
-	wantStuck(t, p.c, "while the push fails", p.task.ID+"/blocked")
+	wantStuck(t, p.c, "at the first failures")
+	later(p.c, reconcile.ReleaseFailWait-time.Second)
+	pass(t, p.c)
+	wantStuck(t, p.c, "just below the limit")
+	later(p.c, time.Second)
+	pass(t, p.c)
+	wantStuck(t, p.c, "at the limit", p.task.ID+"/blocked")
 	p.devbox.status.FreeSlots, p.devbox.unpushed = 0, ""
 	pass(t, p.c)
 	wantStuck(t, p.c, "once it is pushed")
