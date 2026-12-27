@@ -107,13 +107,16 @@ func namedItems(tx *Tx, a Actor, r Request) []string {
 // one of initiativeOps, so that nothing meant for a plan or a task reaches
 // one, and anything on an initiative by a session but what its plan's link
 // allows. One a session may not read is refused as one there is not
-// (resolveWork).
+// (resolveWork), also where the ID should be a repository's.
 func initiativeField(tx *Tx, a Actor, r Request) error {
 	worker := a.Role == "worker"
 	if worker && (r.Op == "reply" || r.Op == "resolve") && initiativeID(tx, tx.update(r.ReplyTo).Item) {
 		return problem(403, "cannot reply for another execution")
 	}
 	for _, id := range namedItems(tx, a, r) {
+		if worker && initiativeRef.MatchString(id) && !readable(tx, a, id) {
+			return problem(403, "%s is outside this execution's scope", id)
+		}
 		if !initiativeID(tx, id) {
 			continue
 		}

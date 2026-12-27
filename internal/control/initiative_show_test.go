@@ -97,7 +97,8 @@ func TestASessionOfAnotherPlanCannotTellThatThereIsAnInitiative(t *testing.T) {
 	}
 	for _, r := range []Request{{Op: "get"}, {Op: "updates"}, {Op: OpInitiative}, {Op: OpBrief}, {Op: OpFinding, Body: "Slow"}, {Op: OpFindingClose, After: 1},
 		{Op: "edit", Set: []string{"title"}, Item: Item{Title: "Mine"}}, {Op: "say", Body: "Hello"}, {Op: "ask", Body: "May I?"}, {Op: "delete"},
-		{Op: "attempts"}, {Op: KindStep, Body: "Working"}, {Op: OpPlanFinish}, {Op: "runs"}} {
+		{Op: "attempts"}, {Op: KindStep, Body: "Working"}, {Op: OpPlanFinish}, {Op: "runs"},
+		{Op: "gate-runs"}, {Op: "timeline-floor"}, {Op: "gates"}, {Op: "repo-behind"}} {
 		there, missing := r, r
 		there.ID, missing.ID = in.ID, "n99999"
 		if got, want := refusal(there), strings.ReplaceAll(refusal(missing), "n99999", in.ID); got != want {
@@ -112,6 +113,12 @@ func TestASessionOfAnotherPlanCannotTellThatThereIsAnInitiative(t *testing.T) {
 	}
 	if got, want := refusal(Request{Op: "get", ID: "demo-" + wordless.ID}), strings.ReplaceAll(refusal(Request{Op: "get", ID: "demo-n99999"}), "n99999", wordless.ID); got != want {
 		t.Errorf("the name of one without a word tells it apart: %q, and %q without one", got, want)
+	}
+	about := func(id string) Request {
+		return Request{Op: "get", ID: stranger.ID, Incident: &IncidentRequest{Target: id}}
+	}
+	if got, want := refusal(about(in.ID)), strings.ReplaceAll(refusal(about("n99999")), "n99999", in.ID); got != want {
+		t.Errorf("an incident's target tells an initiative apart: %q, and %q without one", got, want)
 	}
 	// The number of one of its updates answers as that of another plan's.
 	foreign := call(t, s, op, Request{Op: "say", ID: drafting.ID, Body: "Elsewhere"}).Updates[0].ID
