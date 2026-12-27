@@ -34,7 +34,8 @@ or followed by another is refused. A new opening needs a new key. Resuming
 keeps the attempt; a new conversation needs a new one.
 
 A window is known by its harness's pane and its tmux server's start time,
-since a new server reuses IDs: the operator may rename, split or move it.
+since a new server reuses IDs: the operator may rename, split or move it. A
+close or a resume ends every pane of a window that kept its name.
 `tmux_lost` says that server has ended.
 
 The address comes from the harness's own record of the session, never from
