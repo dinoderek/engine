@@ -82,8 +82,10 @@ func (c *changing) reopen(item Item, why string) {
 		// A record from before drops were recorded names no plan: its
 		// plan's drop was the only way to it.
 		if d := t.Dropped; d != nil && d.Plan == item.ID || !known && d == nil && t.State == StateCancelled {
-			if err := c.hosted(t); err != nil && t.State == StateCancelled {
-				notes = append(notes, fmt.Sprintf("%s stays dropped: %s.", t.ID, err))
+			// The plan is open, and these were open beside any call still out, so
+			// only a cycle keeps one dropped.
+			if err := validateGraph(c.tx, t, t.Depends); err != nil && t.State == StateCancelled {
+				notes = append(notes, fmt.Sprintf("%s stays dropped: it cannot be open: %s.", t.ID, err))
 				continue
 			}
 			c.reopenTask(t, why)

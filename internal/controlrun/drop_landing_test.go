@@ -40,6 +40,33 @@ func TestADropDuringAnIntegrationThatLands(t *testing.T) {
 	}
 }
 
+// Reopening a plan whose drop waits on an integration calls the drop off: the
+// tasks dropped with the plan are open again, and the integration that lands
+// finishes its task.
+func TestAPlanReopenedDuringAnIntegrationGoesOn(t *testing.T) {
+	t.Parallel()
+	d := newDelivery(t, false)
+	d.started()
+	head := d.request(d.worker(d.one), d.one, "one.txt", "one\n")
+	d.g.duringIntegrate = func() {
+		execute(t, d.c.Service, control.Request{Op: "drop", ID: d.plan.ID})
+		if got := d.item(d.two.ID); got.State != control.StateCancelled {
+			t.Errorf("a sibling is %s once the plan's drop is recorded", got.State)
+		}
+		execute(t, d.c.Service, control.Request{Op: "reopen", ID: d.plan.ID})
+	}
+	pass(t, d.c)
+	pass(t, d.c)
+	if one := d.item(d.one.ID); one.State != "done" || one.Integrated == nil || one.Integrated.Commit != head {
+		t.Errorf("the integrated task %+v", one)
+	}
+	for _, id := range []string{d.two.ID, d.three.ID, d.acc.ID, d.plan.ID} {
+		if got := d.item(id); got.State == control.StateCancelled || got.Dropped != nil {
+			t.Errorf("%s is %s, dropped %+v", id, got.State, got.Dropped)
+		}
+	}
+}
+
 // wantLanded checks that task one, integrated at head by one call, is done
 // though a drop came meanwhile, and that its plan is dropped if planToo.
 func wantLanded(t *testing.T, d *delivery, head string, planToo bool) {
