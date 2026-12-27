@@ -23,9 +23,9 @@ it has no prompt hook either.
 In a server run, the hook logs every submitted prompt in `prompts.jsonl`,
 by hash; elsewhere it does nothing. Each logged hash accounts for one
 prompt, so text the operator retypes later is still theirs.
-A prompt from another session than the run's first, such as a reviewer the
-session started, is ignored, and so is every prompt after Claude Code's
-`/clear`, which starts a new session.
+A prompt from another session than the run's first is ignored: a reviewer
+the session started, or, except in a kept session
+(`initiative-sessions.md`), Claude Code's after `/clear`.
 A prompt the transcript holds only as a turn the harness injected, such
 as a subagent's report, is dropped unposted.
 

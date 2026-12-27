@@ -38,7 +38,7 @@ func (t *Tmux) Type(id, text string) error {
 // passes what it will submit to before, when set; an error sends nothing.
 func (t *Tmux) Submit(id, text string, before func(string) error) error {
 	target := sessionTarget + id
-	screen, err := t.tmux("capture-pane", "-p", "-e", "-t", target)
+	screen, err := t.Screen(id)
 	if err != nil {
 		return err
 	}
@@ -84,10 +84,40 @@ var promptMarks = []string{"❯", ">", "›"}
 // text, such as a placeholder or a suggestion, is not typed text and is
 // dropped. It reports false when no line does.
 func InputLine(screen string) (string, bool) {
+	_, text, ok := inputBox(typedLines(screen))
+	return text, ok
+}
+
+// InputText is all the text in the input box InputLine finds: its first line
+// and those below it, to the rule that closes the box. It reports false when
+// the screen shows no input box, as when a dialog has taken its place.
+func InputText(screen string) (string, bool) {
+	lines := typedLines(screen)
+	at, text, ok := inputBox(lines)
+	if !ok {
+		return "", false
+	}
+	for _, line := range lines[at+1:] {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "─") || strings.HasPrefix(line, "╰") {
+			break
+		}
+		text += "\n" + strings.TrimSpace(strings.Trim(line, "│"))
+	}
+	return strings.TrimSpace(text), true
+}
+
+// typedLines are a captured screen's lines, as typed reads each.
+func typedLines(screen string) []string {
 	lines := strings.Split(strings.TrimRight(screen, "\n"), "\n")
 	for i, line := range lines {
 		lines[i] = typed(line)
 	}
+	return lines
+}
+
+// inputBox finds the input line among lines: its index, and its text.
+func inputBox(lines []string) (int, string, bool) {
 	for i := len(lines) - 1; i > 0; i-- {
 		above := strings.TrimSpace(lines[i-1])
 		if !strings.HasPrefix(above, "─") && !strings.HasPrefix(above, "╭") {
@@ -96,17 +126,23 @@ func InputLine(screen string) (string, bool) {
 		line := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(lines[i]), "│"))
 		for _, mark := range promptMarks {
 			if rest, ok := strings.CutPrefix(line, mark); ok {
-				return strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(rest), "│")), true
+				return i, strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(rest), "│")), true
 			}
 		}
 	}
-	return "", false
+	return 0, "", false
 }
 
 // PaneRunID reads the Engine run identity written on the pane's window.
 func (t *Tmux) PaneRunID(pane string) (string, error) {
 	out, err := t.tmux("display-message", "-p", "-t", pane, "#{@engine-run-id}")
 	return strings.TrimSpace(out), err
+}
+
+// Screen is the visible screen of the window with id, with its escape
+// sequences, as InputLine and InputText read it.
+func (t *Tmux) Screen(id string) (string, error) {
+	return t.tmux("capture-pane", "-p", "-e", "-t", sessionTarget+id)
 }
 
 // Capture returns the last n lines of the screen of the window with id,

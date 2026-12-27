@@ -92,6 +92,9 @@ func Release(d Deps, name string, outcome Outcome, mergedHead string) (Released,
 	if !nameRe.MatchString(name) {
 		return Released{}, refuse("session name %q: use letters, digits, _, . and -, not starting with -", name)
 	}
+	if strings.HasSuffix(name, keptSuffix) {
+		return Released{}, refuse("%s is a kept session's window: close it with session-close", name)
+	}
 	adapters, err := d.adapters()
 	if err != nil {
 		return Released{}, err

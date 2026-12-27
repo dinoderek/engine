@@ -1,0 +1,67 @@
+# Kept sessions
+
+> **Owns:** the session a host keeps open for an initiative: its record, window, conversation, worktree and copies, and the five `session-*` host ops. **Not here:** the adapter contract (`harnesses.md`), the operator's typed text and its signing (`pane-input.md`), a task's session (`session-start.md`).
+
+A kept session is a window on a conversation engine names, so a later window
+resumes it after a death, a reboot or an upgrade. The operator talks to it:
+it is attended, and the merge guard still applies.
+
+## No run
+
+It has no `run.json`, so nothing that counts, releases, archives or recovers
+runs sees it. Its record is `<name>.json` in
+`~/.local/share/engine/kept-sessions/`, beside a run directory for each
+attempt, which the window exports as `ENGINE_RUN_DIR` for the hooks. Its
+window and worktree are `<name>.session`; a task's name ends in its number.
+The window lets the host sleep, since it may stay idle for ever.
+
+## The ops
+
+Each takes one JSON object on standard input (`internal/hostops/kept*.go`)
+and refuses a field it does not know.
+
+| Op | Does |
+| --- | --- |
+| `session-open` | starts, copies or resumes the conversation, on the `initiative` role |
+| `session-read` | reports the window, state, address, conversation, compaction and worktree |
+| `session-type` | types one line, or a harness command such as `/compact` |
+| `session-move` | fetches, then moves the worktree to a commit |
+| `session-close` | closes the window, and removes the worktree when asked |
+
+`session-open` and `session-type` carry a request key: repeating one does
+nothing more, even after its window has ended. A new opening needs a new key.
+Resuming keeps the attempt; a new conversation needs a new one.
+
+A window is known by its ID and its tmux server's start time, since a new
+server reuses IDs. `tmux_lost` says that server has ended.
+
+## The conversation
+
+`conversation.json` in the run directory names the main one. The
+`conversation` hook moves it only when the main conversation ends by the
+operator's `/clear` and another starts by it. A child process inherits the
+window's environment, but its events carry its own ID, so its state, prompts
+and usage limits are ignored. Conversations the operator opens in the window
+another way, as with `/resume`, are not followed: the state then reads
+unknown, and nothing is typed.
+
+One conversation never has two live kept windows.
+
+## Typing
+
+Text is logged as engine's before it is typed. It is refused at a dialog,
+while the input holds unsent text or the state is unknown, and during a
+compaction. A compaction that is refused or cancelled tells no hook, so one
+without an end counts as running only while the screen shows it. Then it is
+reported as neither running nor completed.
+
+## Directories
+
+The worktree is detached, made with plain git and never provisioned. A move
+or removal refuses files git does not ignore and commits origin lacks.
+
+A copy runs in the original conversation's directory, where the harness finds
+it. That directory is the operator's: engine never moves, removes, trusts or
+untrusts it, and opens nothing when it is gone. Its first trust prompt, if
+any, waits for the operator as a dialog. The copy may read the session's own
+worktree, which engine does trust, without a prompt.

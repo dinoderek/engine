@@ -84,6 +84,10 @@ func (a Adapter) Session(name string) harness.Launcher {
 	return launcher{Adapter: a, profile: Profile(name)}
 }
 
+// Conversations is false: Codex gives a new session an ID of its own, so
+// engine cannot name one.
+func (Adapter) Conversations() (harness.Conversations, bool) { return nil, false }
+
 // HookedState is true: only the hooks say what a Codex session does.
 func (Adapter) HookedState() bool { return true }
 

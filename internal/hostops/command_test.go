@@ -124,7 +124,9 @@ func TestNoReplyUsesTheEnvelopesKeys(t *testing.T) {
 	}
 	for _, typ := range []reflect.Type{reflect.TypeFor[Synced](), reflect.TypeFor[Spawned](), reflect.TypeFor[Status](),
 		reflect.TypeFor[Collected](), reflect.TypeFor[Released](), reflect.TypeFor[Merged](), reflect.TypeFor[Failure](),
-		reflect.TypeFor[Branched](), reflect.TypeFor[Integrated]()} {
+		reflect.TypeFor[Branched](), reflect.TypeFor[Integrated](),
+		reflect.TypeFor[OpenedSession](), reflect.TypeFor[SessionReport](), reflect.TypeFor[TypedSession](), reflect.TypeFor[MovedSession](),
+		reflect.TypeFor[ClosedSession]()} {
 		for i := range typ.NumField() {
 			if name := jsonName(typ.Field(i)); envelope[name] {
 				t.Errorf("%s.%s is %q, an envelope key", typ.Name(), typ.Field(i).Name, name)

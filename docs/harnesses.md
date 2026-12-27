@@ -4,8 +4,8 @@
 
 ## The contract
 
-The core knows a harness only through `internal/harness`'s `Adapter`; its
-doc comments are the contract. Each answer drives:
+The doc comments of `internal/harness`'s `Adapter` are the contract. Each
+answer drives:
 
 | An adapter provides | The core |
 | --- | --- |
@@ -13,17 +13,18 @@ doc comments are the contract. Each answer drives:
 | whether a session joins the remote-control daemon | joins only when allowed; a down daemon never refuses a spawn |
 | one observation per `status`: quota, signed out, window state | unknown is never dead (only a window's exit is); a wait at a dialog is never typed into |
 | optionally, a usage limit marker | a window that died with it set ends resumable (`session-signals.md`) |
-| optionally, a diagnosis: a one-shot command with no acting tool or customization, on the usual sign-in, its answer and usage, its sign-in check | `engine host diagnose` refuses (`config`) a signed-out harness, else runs the pinned binary in an empty scratch directory it then removes, on an allowlisted environment (`keptVars` in `internal/hostops/diagnose.go`) and the adapter's own variables, with no window or slot, killing its process group at the timeout; the answer is unchecked |
-| hook events in engine's terms, its denial, its unattended policy | runs the core hooks: `pre-tool-use` is the merge guard, `permission` applies the policy, `state` writes the state file, `prompt` records pane input |
-| a transcript's prompts, marking those the harness injected | lets the prompt hook check a pane input was submitted, and drop one only the harness injected |
+| optionally, a diagnosis: a one-shot command with no acting tool or customization, on the usual sign-in, its answer and usage, its sign-in check | `engine host diagnose` refuses (`config`) a signed-out harness, else runs the pinned binary in an empty scratch directory, on an allowlisted environment (`keptVars` in `internal/hostops/diagnose.go`) and the adapter's variables, killing its process group at the timeout; the answer is unchecked |
+| hook events in engine's terms, its denial, its unattended policy | runs the core hooks: `pre-tool-use` is the merge guard, `permission` applies the policy, `state` writes the state file, `prompt` records pane input, `conversation` a kept session's |
+| a transcript's prompts, marking those the harness injected | lets the prompt hook check a pane input, and drop an injected one |
+| whether it holds conversations engine names | opens kept sessions only then (`initiative-sessions.md`) |
 | optionally, a transcript's subagents | times reviewers in the run summary (`run-archive.md`) |
 | its own hook entries | resolves `engine hook <entry> --harness <name>`; an unknown name or entry exits 1, blocking nothing |
 | `engine setup` steps, preflight failure advice, the user's plugin update | runs them after the host's, on hosts listing the harness; `engine upgrade` updates the caller first |
 | the preflight kickoff, and whether state comes from hooks alone | fails a check whose window stayed open, skipped a step, or wrote no state file |
 | optionally, per named API key: a home, its login from stdin, an offline check, a smoke, an unjoined launch on that login | `engine key` checks each path's mode and owner, and swaps a staged login in; spawn checks the key first |
 
-A session never removes its own worktree, where its hooks run: without it none
-runs, and their last state stays. Release removes it.
+A session never removes its own worktree: without it no hook runs. Release
+removes it.
 
 Each harness today:
 
@@ -34,6 +35,7 @@ Each harness today:
 | a limit's reset | the hook's, the quota reading's, else the stop message's `resets <time>`, the next such time in the host's zone | the state file's, else the quota reading's |
 | a limit marker | the run's `limit.json` | none |
 | folder trust | worktree, clone, plugin directory in `.claude.json`, under its lock | its profile; joined, engine's `config.toml` |
+| named conversations | yes | no |
 | an old plugin version | Claude keeps it while a session runs it | setup keeps it in engine's home while an older window lives |
 
 **Adding a harness:** a package under `internal/harness/` that passes

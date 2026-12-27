@@ -101,7 +101,8 @@ type Tmux struct {
 	// systemd scope (ScopeCommand), so the tmux server it starts outlives
 	// the unit of the process that started it. Empty starts tmux directly.
 	Scope []string
-	// PaneScope runs each session window's command, one with a RunID, in a
+	// PaneScope runs each session window's command, one with a RunID or
+	// ScopeID, in a
 	// systemd scope of its own that outlives an OOM kill of one of its
 	// processes (panescope.go).
 	PaneScope bool
@@ -126,6 +127,9 @@ func New() *Tmux {
 type Window struct {
 	// RunID tags Engine runs before their command can emit output.
 	RunID string
+	// ScopeID names the systemd scope of a window that is no run's, as
+	// RunID does a run's, without tagging the window as a run.
+	ScopeID string
 	// Name is the window's name, `<repo>-<task>`.
 	Name string
 	// Dir is the absolute directory the command runs in.
@@ -135,6 +139,9 @@ type Window struct {
 	// Log is the absolute path of the pane log. Empty means no log. Its
 	// directory is created.
 	Log string
+	// LetSleep is a window that may stay open idle: it does not keep the
+	// host awake.
+	LetSleep bool
 }
 
 // WindowInfo is a window of the session.
@@ -334,7 +341,9 @@ func (t *Tmux) open(w Window) (Opened, error) {
 		t.discard(opened.WindowInfo)
 		return Opened{}, err
 	}
-	opened.AwakeErr = t.keepAwake(opened.PaneID)
+	if !w.LetSleep {
+		opened.AwakeErr = t.keepAwake(opened.PaneID)
+	}
 	return opened, nil
 }
 

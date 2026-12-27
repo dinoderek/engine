@@ -111,11 +111,17 @@ func (l launcher) Env(bool) string {
 }
 
 func (l launcher) Args(s harness.Launch) string {
-	args := " --add-dir " + hosts.ShellWord(PluginDir(l.env.Var, l.env.Home)) + " --allowedTools"
+	args := conversationArgs(s.Conversation) + " --add-dir " + hosts.ShellWord(PluginDir(l.env.Var, l.env.Home)) + " --allowedTools"
 	for _, rule := range tmpReads {
 		args += " " + hosts.ShellWord(rule)
 	}
+	for _, dir := range s.Reads {
+		args += " " + hosts.ShellWord("Read(/"+dir+"/**)")
+	}
 	args += " --settings " + hosts.ShellWord(`{"statusLine":{"type":"command","command":"`+statuslineCommand+`"}}`)
+	if s.Kickoff == "" {
+		return args
+	}
 	return args + " -- " + hosts.ShellWord(s.Kickoff)
 }
 
@@ -163,16 +169,27 @@ const startupDialog = "likely an answer to a dialog: Claude Code has not listed 
 // probe is the state of the window called name, whose newest run is r: the
 // state of the run's session (findAgent), or, when started says the session
 // should be listed by now and it is not, waiting at a dialog; unless a limit
-// marker makes a live, non-busy session limited.
+// marker makes a live, non-busy session limited. A run that names its
+// conversation is that conversation's session and no other, such as the one
+// it was copied from, in the same folder; once started, one that is missing
+// is unknown.
 func probe(name string, r session.Run, agents []Agent, started bool) (harness.State, bool) {
+	c, named, err := session.ReadConversation(r.Dir)
+	if err != nil {
+		return harness.State{}, false
+	}
+	find := func() (Agent, bool) { return findAgent(name, r, agents) }
+	if named {
+		find = func() (Agent, bool) { return agentOn(c.Main(), agents) }
+	}
 	var st harness.State
-	if ag, ok := findAgent(name, r, agents); ok {
+	if ag, ok := find(); ok {
 		st.State = AgentState(ag)
 		if st.State == session.StateWaiting {
 			st.WaitingFor = ag.WaitingFor
 		}
 		st.Background = st.State == session.StateWorking && turnEnded(r.Dir, ag.SessionID)
-	} else if started {
+	} else if started && !c.Started {
 		st = harness.State{State: session.StateWaiting, Dialog: true, WaitingFor: startupDialog}
 	}
 	if l, ok := ReadLimit(r.Dir); ok && st.State != session.StateWorking {
