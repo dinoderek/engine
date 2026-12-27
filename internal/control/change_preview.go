@@ -41,7 +41,11 @@ func (s Service) previewChange(tx *Tx, a Actor, r Request) (Response, error) {
 	if item.State != StateCancelled {
 		out = c.dropEffects(item)
 	}
-	return Response{Effects: append(out, waitEffects(tx, item)...)}, nil
+	waits := append(waitEffects(tx, item), c.planEffects(item, r.State == "delete")...)
+	if len(waits) == 0 {
+		waits = []string{"Nothing else waits on it."}
+	}
+	return Response{Effects: append(out, waits...)}, nil
 }
 
 // dropEffects are what a drop of item, which is open, does to its sessions
@@ -123,8 +127,34 @@ func waitEffects(tx *Tx, item Item) []string {
 			}
 		}
 	}
-	if len(out) == 0 {
-		return []string{"Nothing else waits on it."}
+	return out
+}
+
+// planEffects are what a drop of item, a task, or its delete, leaves its plan
+// with, as the change's own reply says it (incomplete): a new final task, or
+// what the plan then lacks. A change that has to wait leaves nothing yet.
+func (c *changing) planEffects(item Item, deleted bool) (out []string) {
+	if item.Kind != "task" || c.inFlight(item) != "" {
+		return nil
+	}
+	plan := c.tx.item(item.Plan)
+	var left []Item
+	for _, t := range c.tx.ItemsOfPlan(plan.ID) {
+		if t.ID == item.ID {
+			if deleted {
+				continue
+			}
+			t.State = StateCancelled
+		}
+		left = append(left, t)
+	}
+	if was := finalOf(c.tx, plan); was != "" {
+		if now, err := finalTask(plan, left); err == nil && now != was {
+			out = append(out, now+" becomes the final task of "+plan.ID+".")
+		}
+	}
+	if gap := planGap(plan, left); gap != "" {
+		out = append(out, plan.ID+" "+gap+".")
 	}
 	return out
 }

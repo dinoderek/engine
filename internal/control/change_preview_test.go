@@ -205,3 +205,50 @@ func TestAPreviewTellsThePlansPullRequestFromATasksOwn(t *testing.T) {
 		}
 	}
 }
+
+// A preview says what the change leaves the task's plan with as the change's
+// own reply then does, and not that nothing waits.
+func TestAPreviewSaysWhatThePlanIsLeftWith(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		set  func(*testing.T) (Service, string, string)
+		want string
+	}{
+		"the final task": {func(t *testing.T) (Service, string, string) {
+			d := newDelivering(t)
+			return d.s, d.plan.ID, d.acc.ID
+		}, "has no single final task"},
+		"the last open task": {func(t *testing.T) (Service, string, string) {
+			s := service(t)
+			repo, plan := repoPlan(t, s)
+			task := newTask(t, s, repo.ID, plan.ID)
+			approve(t, s, plan)
+			call(t, s, op, Request{Op: "state", ID: plan.ID, Version: itemOf(t, s, plan.ID).Version, State: "planned"})
+			return s, plan.ID, task.ID
+		}, "has "},
+	} {
+		for _, change := range []string{"drop", "delete"} {
+			t.Run(name+", "+change, func(t *testing.T) {
+				t.Parallel()
+				s, plan, task := tc.set(t)
+				got := preview(t, s, change, task)
+				notes := changeOf(t, call(t, s, op, Request{Op: change, ID: task}), task).Notes
+				i := slices.IndexFunc(notes, func(n string) bool { return strings.HasPrefix(n, plan+" "+tc.want) })
+				if i < 0 || !slices.Contains(got, notes[i]) || slices.Contains(got, "Nothing else waits on it.") {
+					t.Errorf("the preview %q, but the %s then says %q", got, change, notes)
+				}
+			})
+		}
+	}
+	t.Run("a new final task", func(t *testing.T) {
+		t.Parallel()
+		d := newDelivering(t)
+		call(t, d.s, op, Request{Op: "drop", ID: d.two.ID})
+		got := preview(t, d.s, "drop", d.acc.ID)
+		notes := changeOf(t, call(t, d.s, op, Request{Op: "drop", ID: d.acc.ID}), d.acc.ID).Notes
+		if !slices.Contains(got, d.one.ID+" becomes the final task of "+d.plan.ID+".") ||
+			!slices.ContainsFunc(notes, func(n string) bool { return strings.HasPrefix(n, d.one.ID+" is now the final task of "+d.plan.ID) }) {
+			t.Errorf("the preview %q, but the drop then says %q", got, notes)
+		}
+	})
+}
