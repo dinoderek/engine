@@ -130,3 +130,23 @@ func TestAReconcileCannotEndASession(t *testing.T) {
 		t.Errorf("reconciled: %v, %+v", err, k.shown())
 	}
 }
+
+// Whatever closes an initiative, the next pass closes its session.
+func TestAPassClosesTheSessionOfAClosedInitiative(t *testing.T) {
+	t.Parallel()
+	k := newKeptLoop(t)
+	k.open()
+	if err := k.c.Service.Store.Write(t.Context(), func(tx *control.Tx) error {
+		item, _ := tx.Item(k.in.ID)
+		item.State = "closed"
+		tx.PutItem(item)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	k.pass()
+	k.pass()
+	if v := k.shown(); v.Open || len(k.dev.closed) != 1 || !k.dev.closed[0].RemoveWorktree || len(v.Left) != 0 {
+		t.Errorf("closed: %+v, %+v", v, k.dev.closed)
+	}
+}
