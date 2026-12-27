@@ -3,6 +3,7 @@ package control
 import (
 	"bytes"
 	"compress/gzip"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -229,12 +230,19 @@ func readBlobRange(dir, hash string, offset, n int) ([]byte, int, error) {
 // copyArchive copies the archive's blobs under dir to to, linking each
 // where it can: a blob never changes once kept. An archive with no blobs
 // copies nothing.
-func copyArchive(dir, to string) error {
+func copyArchive(ctx context.Context, dir, to string) error {
 	if _, err := os.Stat(dir); errors.Is(err, fs.ErrNotExist) {
-		return nil
+		return ctx.Err()
 	}
-	return filepath.WalkDir(dir, func(path string, e fs.DirEntry, err error) error {
+	// Own the destination before removing it on failure.
+	if err := os.Mkdir(to, 0o700); err != nil {
+		return err
+	}
+	err := filepath.WalkDir(dir, func(path string, e fs.DirEntry, err error) error {
 		if err != nil {
+			return err
+		}
+		if err := ctx.Err(); err != nil {
 			return err
 		}
 		rel, err := filepath.Rel(dir, path)
@@ -257,4 +265,11 @@ func copyArchive(dir, to string) error {
 		}
 		return os.WriteFile(target, data, 0o600)
 	})
+	if err == nil {
+		err = ctx.Err()
+	}
+	if err != nil {
+		return errors.Join(err, os.RemoveAll(to))
+	}
+	return nil
 }

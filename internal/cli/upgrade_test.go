@@ -69,6 +69,10 @@ func upgradeEnv(t *testing.T, repos []control.Item) (Env, *bytes.Buffer, *bytes.
 	env.SSH = func(_ io.Reader, o, _ io.Writer, name string, args ...string) (int, error) {
 		command := args[len(args)-1]
 		ran = append(ran, name+" "+command)
+		if strings.HasPrefix(command, "set -e\ncd \"$HOME/.local/share/engine/server\"\n") {
+			fmt.Fprintln(o, "Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/sda 1000 500 500 50% /\n100 control.db")
+			return 0, nil
+		}
 		switch command {
 		case "systemctl --user is-active engine-server.service":
 			fmt.Fprintln(o, "active")
@@ -91,7 +95,8 @@ func TestUpgradeDryRunCommandLine(t *testing.T) {
 		t.Fatalf("exit %d; out %s; err %s", code, out, errOut)
 	}
 	for _, line := range *ran {
-		if line != "sh systemctl --user is-active engine-server.service" && line != "sh engine version" {
+		if line != "sh systemctl --user is-active engine-server.service" && line != "sh engine version" &&
+			!strings.HasPrefix(line, "sh set -e\ncd \"$HOME/.local/share/engine/server\"\n") {
 			t.Errorf("dry run ran %q", line)
 		}
 	}

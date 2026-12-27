@@ -29,6 +29,14 @@ func (f *fleet) report(out io.Writer) bool {
 	}
 	_ = tw.Flush()
 	fmt.Fprintf(out, "server: %s on %s %s\n", f.server.Services.Server, f.server.Name, f.serverState())
+	if f.backedUp {
+		size, err := f.backupSize()
+		if err != nil {
+			fmt.Fprintf(out, "backup: %s, size unavailable (%v)\n", f.backupElapsed, err)
+		} else {
+			fmt.Fprintf(out, "backup: %s, %d KiB including archive\n", f.backupElapsed, size)
+		}
+	}
 	f.intervals(out)
 	if len(opens) == 0 {
 		fmt.Fprintln(out, "every host is upgraded")

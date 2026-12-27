@@ -111,8 +111,8 @@ func (s *Store) Close() error {
 
 // Backup takes a transactionally consistent SQLite copy, then copies the
 // run archive's blobs to path's archive directory (BackupArchive); it never
-// overwrites a file.
-func (s *Store) Backup(path string) error {
+// overwrites a file. The caller bounds both copies.
+func (s *Store) Backup(ctx context.Context, path string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.lock == nil {
@@ -122,10 +122,13 @@ func (s *Store) Backup(path string) error {
 	if _, err := os.Lstat(archive); !errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("backup archive %s already exists", archive)
 	}
-	if err := s.vacuumInto(path); err != nil {
+	if err := vacuumInto(ctx, path, s.writer.ExecContext); err != nil {
 		return err
 	}
-	return copyArchive(s.ArchiveDir(), archive)
+	if err := copyArchive(ctx, s.ArchiveDir(), archive); err != nil {
+		return errors.Join(err, os.Remove(path))
+	}
+	return nil
 }
 
 // BackupArchive is where a backup at path keeps the archive's blobs.
@@ -133,19 +136,20 @@ func BackupArchive(path string) string { return path + "." + ArchiveDirName }
 
 // vacuumInto writes an owner-only copy of the database to path, published
 // whole or not at all, and refuses to replace any existing file.
-func (s *Store) vacuumInto(path string) error {
+func vacuumInto(ctx context.Context, path string, exec func(context.Context, string, ...any) (sql.Result, error)) error {
 	dir, err := os.MkdirTemp(filepath.Dir(path), ".engine-backup-")
 	if err != nil {
 		return err
 	}
 	defer func() { _ = os.RemoveAll(dir) }()
 	tmp := filepath.Join(dir, "control.db")
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-	defer cancel()
-	if _, err = s.writer.ExecContext(ctx, "VACUUM INTO ?", tmp); err != nil {
+	if _, err = exec(ctx, "VACUUM INTO ?", tmp); err != nil {
 		return err
 	}
 	if err = os.Chmod(tmp, 0o600); err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
 		return err
 	}
 	// Linking publishes atomically and refuses to replace any existing target.

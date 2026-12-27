@@ -1,10 +1,111 @@
 package control
 
 import (
+	"context"
+	"database/sql"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
+	"testing/synctest"
+	"time"
 )
+
+func TestVacuumRunsUntilTheCallersDeadline(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "copy.db")
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(t.Context(), 2*time.Hour)
+		defer cancel()
+		slow := func(ctx context.Context, _ string, args ...any) (sql.Result, error) {
+			select {
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			case <-time.After(time.Hour):
+				return nil, os.WriteFile(args[0].(string), []byte("complete"), 0o600)
+			}
+		}
+		if err := vacuumInto(ctx, path, slow); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if data, err := os.ReadFile(path); err != nil || string(data) != "complete" {
+		t.Fatalf("backup %q, %v", data, err)
+	}
+}
+
+func TestCancelledBackupLeavesNoFiles(t *testing.T) {
+	t.Parallel()
+	s := service(t)
+	dir := t.TempDir()
+	path := filepath.Join(dir, "copy.db")
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if err := s.Store.Backup(ctx, path); !errors.Is(err, context.Canceled) {
+		t.Fatalf("backup: %v", err)
+	}
+	if files, err := os.ReadDir(dir); err != nil || len(files) != 0 {
+		t.Fatalf("backup left %v, %v", files, err)
+	}
+}
+
+func TestCancellationDuringVacuumRemovesThePartialFile(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	copy := func(ctx context.Context, _ string, args ...any) (sql.Result, error) {
+		if err := os.WriteFile(args[0].(string), []byte("partial"), 0o600); err != nil {
+			return nil, err
+		}
+		cancel()
+		return nil, ctx.Err()
+	}
+	if err := vacuumInto(ctx, filepath.Join(dir, "copy.db"), copy); !errors.Is(err, context.Canceled) {
+		t.Fatalf("vacuum: %v", err)
+	}
+	if files, err := os.ReadDir(dir); err != nil || len(files) != 0 {
+		t.Fatalf("backup left %v, %v", files, err)
+	}
+}
+
+// Cancel at the first archive checkpoint after a blob has been copied.
+type cancelAfterBlob struct {
+	context.Context
+	cancel context.CancelFunc
+	blob   string
+}
+
+func (c cancelAfterBlob) Err() error {
+	if _, err := os.Stat(c.blob); err == nil {
+		c.cancel()
+	}
+	return c.Context.Err()
+}
+
+func TestCancellationDuringArchiveRemovesBothCopies(t *testing.T) {
+	t.Parallel()
+	s := service(t)
+	if err := os.MkdirAll(s.Store.ArchiveDir(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"a.gz", "b.gz"} {
+		if err := os.WriteFile(filepath.Join(s.Store.ArchiveDir(), name), []byte("blob"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dir := t.TempDir()
+	path := filepath.Join(dir, "copy.db")
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	midCopy := cancelAfterBlob{ctx, cancel, filepath.Join(BackupArchive(path), "a.gz")}
+	if err := s.Store.Backup(midCopy, path); !errors.Is(err, context.Canceled) {
+		t.Fatalf("backup: %v", err)
+	}
+	if files, err := os.ReadDir(dir); err != nil || len(files) != 0 {
+		t.Fatalf("backup left %v, %v", files, err)
+	}
+}
 
 func TestStoreRestartBackupAndExclusiveOwnership(t *testing.T) {
 	t.Parallel()
@@ -16,10 +117,10 @@ func TestStoreRestartBackupAndExclusiveOwnership(t *testing.T) {
 		t.Fatal("second server opened database")
 	}
 	backup := filepath.Join(t.TempDir(), "copy.db")
-	if err := s.Store.Backup(backup); err != nil {
+	if err := s.Store.Backup(t.Context(), backup); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Store.Backup(backup); err == nil {
+	if err := s.Store.Backup(t.Context(), backup); err == nil {
 		t.Fatal("backup overwrote existing file")
 	}
 	if err := s.Store.Close(); err != nil {

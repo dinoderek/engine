@@ -229,7 +229,7 @@ func TestBackupIncludesTheArchive(t *testing.T) {
 		t.Fatal(err)
 	}
 	path := filepath.Join(t.TempDir(), "backup.db")
-	if err := s.Store.Backup(path); err != nil {
+	if err := s.Store.Backup(t.Context(), path); err != nil {
 		t.Fatal(err)
 	}
 	got, err := os.ReadFile(blobPath(BackupArchive(path), f.SHA256))
@@ -239,7 +239,7 @@ func TestBackupIncludesTheArchive(t *testing.T) {
 	if err := os.Remove(path); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Store.Backup(path); err == nil || !strings.Contains(err.Error(), "already exists") {
+	if err := s.Store.Backup(t.Context(), path); err == nil || !strings.Contains(err.Error(), "already exists") {
 		t.Errorf("a backup over an archive: %v", err)
 	}
 }

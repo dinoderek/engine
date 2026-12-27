@@ -191,7 +191,7 @@ func TestQuestionSendsOnceRetriesAndRestarts(t *testing.T) {
 	pass(t, l, instant)
 	pass(t, l, instant)
 	path := filepath.Join(t.TempDir(), "copy.db")
-	if err = l.Service.Store.Backup(path); err != nil {
+	if err = l.Service.Store.Backup(t.Context(), path); err != nil {
 		t.Fatal(err)
 	}
 	store, err := control.Open(path)
@@ -296,7 +296,7 @@ func TestPendingQuestionSurvivesReopen(t *testing.T) {
 		t.Fatal("expected failed send")
 	}
 	path := filepath.Join(t.TempDir(), "restart.db")
-	if err := l.Service.Store.Backup(path); err != nil {
+	if err := l.Service.Store.Backup(t.Context(), path); err != nil {
 		t.Fatal(err)
 	}
 	store, err := control.Open(path)
@@ -346,7 +346,7 @@ func TestRunPollsAndPersistsOffsetBeforeRestart(t *testing.T) {
 		t.Fatalf("first offset %v", got)
 	}
 	path := filepath.Join(t.TempDir(), "restart.db")
-	if err = l.Service.Store.Backup(path); err != nil {
+	if err = l.Service.Store.Backup(t.Context(), path); err != nil {
 		t.Fatal(err)
 	}
 	store, err := control.Open(path)
@@ -423,7 +423,7 @@ func TestPermanentEditFailureDoesNotBlockLaterDeliveries(t *testing.T) {
 		t.Fatalf("old failed edit blocked later question: %+v", f.calls)
 	}
 	path := filepath.Join(t.TempDir(), "restart.db")
-	if err := l.Service.Store.Backup(path); err != nil {
+	if err := l.Service.Store.Backup(t.Context(), path); err != nil {
 		t.Fatal(err)
 	}
 	store, err := control.Open(path)
