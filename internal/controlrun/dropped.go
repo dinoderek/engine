@@ -164,7 +164,7 @@ func (c *Coordinator) closeDroppedPR(d droppedTask, host hosts.Host) control.Dro
 		return control.DropProgress{Failure: fmt.Sprintf("Closing its PR %s from host %s failed: %v.", pr, host.Name, err)}
 	case got.Code == hostops.PRClosed:
 		return control.DropProgress{PRSettled: true, ClosedPR: pr}
-	case slices.Contains([]string{hostops.PRSettled, hostops.PRMissing}, got.Code):
+	case slices.Contains([]string{hostops.PRSettled, hostops.PRMerged, hostops.PRMissing}, got.Code):
 		return control.DropProgress{PRSettled: true}
 	case got.Code == hostops.PROtherBranch:
 		return open(got.Reason)

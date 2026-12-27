@@ -140,6 +140,7 @@ func TestADroppedTasksPR(t *testing.T) {
 		says  string
 	}{
 		"closed already":    {reviewedPR, prIs(hostops.PRSettled, "it was closed already"), 1, ""},
+		"merged already":    {reviewedPR, prIs(hostops.PRMerged, ""), 1, ""},
 		"missing":           {reviewedPR, prIs(hostops.PRMissing, ""), 1, ""},
 		"on another branch": {reviewedPR, prIs(hostops.PROtherBranch, "its head is main"), 1, reviewedPR + " was not closed: its head is main"},
 		"none":              {"", nil, 0, ""},

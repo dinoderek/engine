@@ -32,7 +32,7 @@ func TestClosePR(t *testing.T) {
 		"commented before a reopen": {views: []string{commented("Back to work.")}, code: PRClosed, closes: 1},
 		"open":                      {views: []string{own}, code: PRClosed, closes: 1},
 		"closed":                    {views: []string{settled}, code: PRSettled, reason: "closed already"},
-		"merged":                    {views: []string{strings.Replace(own, "OPEN", "MERGED", 1)}, code: PRSettled, reason: "merged already"},
+		"merged":                    {views: []string{strings.Replace(own, "OPEN", "MERGED", 1)}, code: PRMerged, reason: "merged already"},
 		"missing":                   {views: []string{"!GraphQL: Could not resolve to a PullRequest with the number of 42."}, code: PRMissing},
 		"on another branch":         {views: []string{strings.Replace(own, "p3-t7", "p3", 1)}, code: PROtherBranch, reason: "engine/p3, not the task's own branch"},
 		"from a fork":               {views: []string{strings.Replace(own, "false", "true", 1)}, code: PROtherBranch, reason: "another repository"},
@@ -41,6 +41,7 @@ func TestClosePR(t *testing.T) {
 		"unreadable":                {views: []string{"<html>"}, fails: "read PR o/r"},
 		"the close fails":           {views: []string{own, own}, close: errors.New("HTTP 500"), closes: 1, fails: "HTTP 500"},
 		"the close's reply lost":    {views: []string{own, settled}, close: errors.New("timeout"), closes: 1, code: PRClosed},
+		"merged during the close":   {views: []string{own, strings.Replace(own, "OPEN", "MERGED", 1)}, close: errors.New("already merged"), closes: 1, code: PRMerged},
 		"the close and view fail":   {views: []string{own, "!HTTP 502"}, close: errors.New("timeout"), closes: 1, fails: "timeout"},
 	} {
 		t.Run(name, func(t *testing.T) {

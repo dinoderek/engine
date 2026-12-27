@@ -20,7 +20,8 @@ type ClosePRRequest struct {
 // Close-pr's outcomes. Only PROtherBranch leaves the PR open.
 const (
 	PRClosed      = "closed"
-	PRSettled     = "settled" // it was closed or merged already
+	PRSettled     = "settled" // it was closed already
+	PRMerged      = "merged"
 	PRMissing     = "missing"
 	PROtherBranch = "other-branch"
 )
@@ -57,7 +58,11 @@ func ClosePR(d Deps, r ClosePRRequest) (ClosedPR, error) {
 	}
 	out, err := d.Run(d.Home, nil, "gh", args...)
 	if err != nil {
-		if got, _, rerr := closable(d, r); rerr != nil || got.Code != PRSettled && got.Code != PRClosed {
+		got, _, rerr := closable(d, r)
+		if rerr == nil && got.Code == PRMerged {
+			return got, nil
+		}
+		if rerr != nil || got.Code != PRSettled && got.Code != PRClosed {
 			return ClosedPR{}, fmt.Errorf("close PR %s#%d: %w: %s", r.Repo, r.PR, err, strings.TrimSpace(out))
 		}
 	}
@@ -92,8 +97,10 @@ func closable(d Deps, r ClosePRRequest) (got ClosedPR, commented bool, err error
 	switch {
 	case pr.State == "CLOSED" && own && commented:
 		return ClosedPR{Code: PRClosed, Reason: "a try before this one closed it"}, true, nil
-	case pr.State == "CLOSED" || pr.State == "MERGED":
-		return ClosedPR{Code: PRSettled, Reason: "it was " + strings.ToLower(pr.State) + " already"}, false, nil
+	case pr.State == "CLOSED":
+		return ClosedPR{Code: PRSettled, Reason: "it was closed already"}, false, nil
+	case pr.State == "MERGED":
+		return ClosedPR{Code: PRMerged, Reason: "it was merged already"}, false, nil
 	case pr.State != "OPEN":
 		return ClosedPR{}, false, fmt.Errorf("read PR %s#%d: unknown state %q", r.Repo, r.PR, pr.State)
 	case pr.Fork:
