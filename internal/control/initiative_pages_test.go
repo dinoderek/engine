@@ -18,7 +18,8 @@ func TestInitiativePagesReassembleLargeListsAndShow(t *testing.T) {
 	storeWrite(t, s, func(tx *Tx) {
 		for i := 1; i <= count; i++ {
 			name := fmt.Sprintf("%04d", i) + strings.Repeat("<", 196)
-			tx.addInitiativeFile(id, InitiativeFile{Name: name + strings.Repeat(">", 800), Version: 1, Hash: digest(nil), At: s.now(), By: op.Name})
+			fileName := fmt.Sprintf("%04d", i) + strings.Repeat(">", 1018)
+			tx.addInitiativeFile(id, InitiativeFile{Name: fileName, Version: 1, Hash: digest(nil), At: s.now(), By: op.Name})
 			tx.putMeasure(id, Measurement{Name: name, Sequence: 1, Value: "1", Unit: strings.Repeat(">", 200), At: s.now(), By: op.Name})
 		}
 		tx.putMeasure(id, Measurement{Name: "time", Value: "8", Unit: "ms", At: s.now(), By: op.Name})

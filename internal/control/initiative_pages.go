@@ -32,9 +32,9 @@ func (r Request) RetryKey() string {
 const recordBatch = 512
 
 // Bound the query and the encoded reply separately. Leave room for the
-// envelope and cursor, including a quoted name of up to 1024 bytes.
+// envelope and cursor. A 1024-byte name can take 6144 bytes in JSON.
 func recordPage[T any](tx *Tx, rows []T, budget, batch int, cursor func(T) RecordCursor) ([]T, *RecordCursor) {
-	budget -= 4096
+	budget -= 8192
 	var last RecordCursor
 	for i, row := range rows {
 		budget -= len(tx.encode(row)) + 1
