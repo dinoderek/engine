@@ -62,6 +62,9 @@ type KeptSession struct {
 	Pending  bool      `json:"pending,omitempty"`
 	Resume   bool      `json:"resume,omitempty"`
 	OpenedAt time.Time `json:"opened_at,omitzero"`
+	// Resumed is set while the last window that opened, and has not been
+	// judged since, was a resume.
+	Resumed bool `json:"resumed,omitempty"`
 	// Short counts the resumes in a row that ended early, and Replaced is set
 	// while the conversation is one that took the place of a lost one and has
 	// not lasted yet.

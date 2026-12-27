@@ -83,12 +83,15 @@ type Deps struct {
 const (
 	CauseConfig    = "config"
 	CauseTransient = "transient"
+	// CauseDirGone is a copied conversation whose directory is gone.
+	CauseDirGone = "dir-gone"
 )
 
 // RefusedError is an op that refused before it changed anything, and why.
 type RefusedError struct {
 	Reason string
-	// Cause is CauseConfig or CauseTransient; empty reads as transient.
+	// Cause is CauseConfig, CauseTransient or CauseDirGone; empty reads as
+	// transient.
 	Cause string
 }
 

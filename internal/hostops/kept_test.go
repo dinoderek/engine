@@ -120,6 +120,9 @@ func TestACopyRunsInTheOriginalsDirectoryAndLeavesItAlone(t *testing.T) {
 	r.Request, r.Name = "open-11", "n3"
 	_, err = OpenSession(k.Deps, r)
 	refused(t, "another copy", err, dir+" is gone")
+	if r := (*RefusedError)(nil); !errors.As(err, &r) || r.Cause != CauseDirGone {
+		t.Errorf("its cause: %+v", r)
+	}
 	if k.read("n3").Known {
 		t.Error("a refused copy left a record")
 	}

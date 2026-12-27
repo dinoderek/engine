@@ -58,6 +58,9 @@ func ownSession(tx *Tx, a Actor, own Item, r Request) error {
 			return problem(403, "%s is outside this execution's scope", id)
 		}
 	}
+	if r.Op != "say" && (r.Recipient != "" || r.ReplyTo != 0 || r.RequiresReply || r.Parts != (Parts{})) {
+		return problem(403, "the session of an initiative writes to no one with %s: only say takes a recipient", r.Op)
+	}
 	return check(tx, own, r)
 }
 
@@ -105,6 +108,11 @@ func unapproved(tx *Tx, own Item, id string) error {
 // createsOwn allows a plan or idea of the initiative, and a card of a plan of
 // its that is not approved.
 func createsOwn(tx *Tx, own Item, r Request) error {
+	i := r.Item
+	if card := (Item{Kind: i.Kind, Repo: i.Repo, Plan: i.Plan, Word: i.Word, Title: i.Title, Body: i.Body, Depends: i.Depends, Requires: i.Requires,
+		Tier: i.Tier, Initiative: i.Initiative}); !reflect.DeepEqual(i, card) {
+		return problem(403, "the session of %s sets only what a card says, its place, tier, needs and dependencies", own.ID)
+	}
 	switch link := r.Item.Initiative; {
 	case r.Item.Kind == "plan" && link != nil && link.ID == own.ID && r.Item.Repo == own.Repo:
 		return nil

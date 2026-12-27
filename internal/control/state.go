@@ -35,7 +35,7 @@ func (s Service) transition(tx *Tx, a Actor, r Request) (Response, error) {
 			return Response{}, problem(409, "only a prepared plan can be approved")
 		}
 		item.State = "approved"
-		item.ApprovedVersion = item.Version
+		item.ApprovedVersion, item.SessionStop = item.Version, nil
 		item.Initiative = item.Initiative.plan()
 	case "run", "stop":
 		var err error

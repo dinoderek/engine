@@ -154,7 +154,12 @@ func (s Service) initiative(tx *Tx, a Actor, r Request) (Response, error) {
 	}
 	switch r.Op {
 	case OpInitiative:
-		return s.showInitiative(tx, item), nil
+		out := s.showInitiative(tx, item)
+		if a.Role == "worker" && initiativeSession(tx, a).ID == "" {
+			// It may name a conversation and a directory of the operator's.
+			out.Initiative.Kept = nil
+		}
+		return out, nil
 	case OpBrief:
 		return briefOf(tx, item, r.Version)
 	}

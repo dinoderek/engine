@@ -53,11 +53,12 @@ type Kept struct {
 	// ResetsAt is the end of the usage limit the window ended at, or zero.
 	ResetsAt time.Time
 	// Opened is when its last window opened, zero for none yet, Pending
-	// whether an opening went unanswered, and Resumed whether that opening
-	// was a resume.
-	Opened           time.Time
-	Pending, Resumed bool
-	// Short is how many resumes in a row ended early before this one.
+	// whether an opening went unanswered, Resuming whether that opening is a
+	// resume, and Resumed whether the last window was one that Short does not
+	// count yet.
+	Opened                     time.Time
+	Pending, Resuming, Resumed bool
+	// Short is how many resumes in a row ended early.
 	Short int
 	// Replaced is set for a conversation that took a lost one's place and has
 	// not lasted, and Halted once nothing more opens.
@@ -110,14 +111,17 @@ func decideGone(k Kept) KeptStep {
 		return lose(k, "the conversation's directory is gone")
 	case k.Pending:
 		// The host settles what became of it, under the same request.
-		if k.Resumed {
+		if k.Resuming {
 			return KeptStep{Do: KeptResume, Short: k.Short}
 		}
 		return KeptStep{Do: KeptOpen}
 	}
 	step := KeptStep{Do: KeptResume, Lasted: k.lasted()}
-	if k.Resumed && !step.Lasted {
-		step.Short = k.Short + 1
+	if !step.Lasted {
+		step.Short = k.Short
+		if k.Resumed {
+			step.Short++
+		}
 	}
 	if step.Short >= KeptShortRuns {
 		return lose(k, fmt.Sprintf("the conversation ended within %d minutes of being resumed, %d times in a row", int(KeptShort.Minutes()), step.Short))

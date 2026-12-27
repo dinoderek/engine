@@ -11,12 +11,12 @@ import (
 func openSession(t *testing.T, s Service, in Item) (Actor, Attempt) {
 	t.Helper()
 	call(t, s, op, Request{Op: OpSessionOpen, ID: in.ID})
-	return reserveSession(t, s, in)
+	return reserveOn(t, s, in, "devbox")
 }
 
-func reserveSession(t *testing.T, s Service, in Item) (Actor, Attempt) {
+func reserveOn(t *testing.T, s Service, in Item, host string) (Actor, Attempt) {
 	t.Helper()
-	if err := s.ReserveSession(in.ID, "devbox", "claude", "c1"); err != nil {
+	if err := s.ReserveSession(in.ID, host, "claude", "c1"); err != nil {
 		t.Fatal(err)
 	}
 	id := itemOf(t, s, in.ID).Attempt
@@ -166,7 +166,13 @@ func TestAnInitiativesSessionChangesOnlyItsUnapprovedPlans(t *testing.T) {
 	refuse("approve", Request{Op: "approve", ID: plan.ID, Version: plan.Version})
 	refuse("delete", Request{Op: "delete", ID: plan.ID})
 
+	asked := call(t, s, op, Request{Op: "ask", ID: idea.ID, Body: "Is it worth it?"}).Updates[0]
 	call(t, s, a, Request{Op: "drop", ID: idea.ID})
+	if got := call(t, s, op, Request{Op: "updates", ID: idea.ID}).Updates; !slices.ContainsFunc(got, func(u Update) bool {
+		return u.ReplyTo == asked.ID && strings.Contains(u.Body, "the session of "+in.ID+" dropped the plan")
+	}) {
+		t.Errorf("who dropped it: %+v", got)
+	}
 	if got := itemOf(t, s, idea.ID); got.State != StateCancelled || got.Dropped.By != a.Name {
 		t.Errorf("the dropped idea: %+v", got)
 	}
@@ -234,5 +240,116 @@ func TestAnInitiativesSessionResumesOnlyThePlanItStopped(t *testing.T) {
 	call(t, s, a, run)
 	if got := itemOf(t, s, plan.ID); got.Coordinating || !slices.Equal(got.After, []string{foreign.ID}) {
 		t.Errorf("a plan that waited runs at once: %+v", got)
+	}
+}
+
+// A plan the session stopped is the operator's to start once they dropped or
+// approved it again, whatever they did in between.
+func TestADropEndsTheSessionsRightToRunAPlan(t *testing.T) {
+	t.Parallel()
+	s := service(t)
+	repo, _ := repoPlan(t, s)
+	in := newInitiative(t, s, repo.ID)
+	a, _ := openSession(t, s, in)
+	plan := newPlanIn(t, s, a, in, false)
+	approve(t, s, plan)
+	runPlan(t, s, plan.ID)
+	call(t, s, a, Request{Op: "stop", ID: plan.ID, Body: "Wait"})
+	call(t, s, op, Request{Op: "drop", ID: plan.ID})
+	call(t, s, op, Request{Op: "reopen", ID: plan.ID})
+	if got := itemOf(t, s, plan.ID); got.SessionStop != nil {
+		t.Errorf("reopened: %+v", got.SessionStop)
+	}
+	reject(t, s, a, Request{Op: "run", ID: plan.ID}, 403)
+
+	// A drop called off while it waited for a launch counts as well.
+	task := newTask(t, s, repo.ID, plan.ID)
+	runPlan(t, s, plan.ID)
+	dispatch(t, s, task)
+	call(t, s, a, Request{Op: "stop", ID: plan.ID, Body: "Wait"})
+	call(t, s, op, Request{Op: "drop", ID: plan.ID})
+	if got := itemOf(t, s, plan.ID); got.Dropped == nil || !got.Dropped.Pending {
+		t.Errorf("the drop does not wait: %+v", got)
+	}
+	call(t, s, op, Request{Op: "reopen", ID: plan.ID})
+	reject(t, s, a, Request{Op: "run", ID: plan.ID}, 403)
+}
+
+// ask is refused to the session, and no other operation carries a question or
+// a recipient in its place.
+func TestTheSessionAsksThroughNoOtherOperation(t *testing.T) {
+	t.Parallel()
+	s := service(t)
+	repo, _ := repoPlan(t, s)
+	in := newInitiative(t, s, repo.ID)
+	a, _ := openSession(t, s, in)
+	draft, running := newPlanIn(t, s, a, in, false), newPlanIn(t, s, a, in, false)
+	approve(t, s, running)
+	runPlan(t, s, running.ID)
+	for what, r := range map[string]Request{
+		"create": {Op: "create", Item: Item{Kind: "plan", Repo: repo.ID, Word: "x", Title: "X", Body: "x", Initiative: &InitiativeLink{ID: in.ID}}},
+		"edit":   {Op: "edit", ID: draft.ID, Version: draft.Version, Set: []string{"body"}, Item: Item{Body: "May I?"}},
+		"drop":   {Op: "drop", ID: draft.ID, Body: "x"}, "stop": {Op: "stop", ID: running.ID, Body: "May I?"}, "run": {Op: "run", ID: running.ID},
+		"finding": {Op: OpFinding, ID: in.ID, Body: "x"}, "step": {Op: KindStep, ID: in.ID, Body: "x"},
+	} {
+		t.Log(what)
+		for _, field := range []func(*Request){func(r *Request) { r.Recipient = "operator" }, func(r *Request) { r.RequiresReply = true },
+			func(r *Request) { r.ReplyTo = 1 }, func(r *Request) { r.Parts = Parts{Lead: "x"} }} {
+			q := r
+			field(&q)
+			reject(t, s, a, q, 403)
+		}
+	}
+	if got := call(t, s, op, Request{Op: "inbox"}).Updates; len(got) != 0 {
+		t.Errorf("the inbox: %+v", got)
+	}
+}
+
+func TestCreationTakesNoFieldOfTheServers(t *testing.T) {
+	t.Parallel()
+	s := service(t)
+	repo, _ := repoPlan(t, s)
+	in := newInitiative(t, s, repo.ID)
+	a, _ := openSession(t, s, in)
+	card := Item{Kind: "plan", Repo: repo.ID, Word: "x", Title: "X", Body: "x", Initiative: &InitiativeLink{ID: in.ID}}
+	for what, set := range map[string]func(*Item){
+		"stopped at": func(i *Item) { i.StoppedAt = s.now() }, "PR": func(i *Item) { i.PR = "https://example.test/1" },
+		"slug": func(i *Item) { i.Slug = "o/r" }, "remote": func(i *Item) { i.Remote = "x" },
+	} {
+		i := card
+		set(&i)
+		t.Log(what)
+		reject(t, s, a, Request{Op: "create", Item: i}, 403)
+		reject(t, s, op, Request{Op: "create", Item: i}, 400)
+	}
+	for what, set := range map[string]func(*Item){
+		"priority": func(i *Item) { i.Priority = "P0" }, "harness": func(i *Item) { i.Harness = "claude" }, "key": func(i *Item) { i.APIKeyName = "k" },
+		"delivery": func(i *Item) { i.Delivery = "plan" }, "gates": func(i *Item) { i.Gates = &GateContract{} }, "one-shot": func(i *Item) { i.OneShot = true },
+	} {
+		i := card
+		set(&i)
+		t.Log(what)
+		reject(t, s, a, Request{Op: "create", Item: i}, 403)
+	}
+}
+
+// The sessions of the initiative's plans see it, but not its session: that
+// may name the operator's own conversation.
+func TestAPlansSessionDoesNotSeeTheInitiativesSession(t *testing.T) {
+	t.Parallel()
+	s := service(t)
+	repo, plan := repoPlan(t, s)
+	in := newInitiative(t, s, repo.ID)
+	call(t, s, op, linking(plan.ID, InitiativeLink{ID: in.ID}, fieldInitiative))
+	task := newTask(t, s, repo.ID, plan.ID)
+	approve(t, s, itemOf(t, s, plan.ID))
+	runPlan(t, s, plan.ID)
+	worker, _ := dispatch(t, s, task)
+	own, _ := openSession(t, s, in)
+	if show(t, s, worker, in.ID).Kept != nil {
+		t.Error("a task's session sees the initiative's")
+	}
+	if show(t, s, own, in.ID).Kept == nil || show(t, s, op, in.ID).Kept == nil {
+		t.Error("the session is not shown to itself or the operator")
 	}
 }

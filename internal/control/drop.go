@@ -111,7 +111,11 @@ func (c *changing) dropPlan(plan Item, d Drop) {
 		with = append(with, t.ID)
 	}
 	d.Plan = ""
-	plan = c.tx.item(plan.ID) // a task that left a queue may have changed it
+	plan = c.tx.item(plan.ID)    // a task that left a queue may have changed it
+	if plan.SessionStop != nil { // what its session stopped, the operator now ends
+		plan.SessionStop = nil
+		c.tx.PutItem(plan)
+	}
 	if waits != "" {
 		c.await(plan, d, waits)
 		return
@@ -140,7 +144,7 @@ func (c *changing) endFinished(plan Item, d Drop) (notes []string) {
 		}
 		at.State, at.Ended, at.Reason = "ended", c.now, EndStopped
 		c.tx.PutAttempt(at)
-		c.tx.AppendUpdate(c.a, Request{ID: t.ID}, "execution-ended", d.because(EndStopped+": the operator dropped its plan"), c.now)
+		c.tx.AppendUpdate(c.a, Request{ID: t.ID}, "execution-ended", d.because(EndStopped+": "+c.who()+" dropped its plan"), c.now)
 		notes = append(notes, fmt.Sprintf("Closed the session of %s, which is done, on %s: check there for anything it had yet to clean up.", t.ID, at.Host))
 	}
 	return notes
@@ -173,11 +177,20 @@ func (c *changing) close(item Item, d Drop, notes []string, text string) {
 	}
 }
 
+// who is the actor, as a drop's reasons name it: the operator, or the session
+// of an initiative.
+func (c *changing) who() string {
+	if own := initiativeSession(c.tx, c.a); own.ID != "" {
+		return "the session of " + own.ID
+	}
+	return "the operator"
+}
+
 // halt ends item's session, takes it out of its queues and turn and
 // withdraws its questions, and says what it did. item is as stored, with the
 // state and hold it had.
 func (c *changing) halt(item *Item, d Drop, kind string) (notes []string) {
-	who := "the operator dropped the " + kind
+	who := c.who() + " dropped the " + kind
 	state, held, heldBy := item.State, item.Held, item.HeldBy
 	entry, queued := c.tx.QueueEntry(item.ID)
 	turn := item.Kind == "task" && inTurn(c.tx, *item)

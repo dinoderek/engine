@@ -257,7 +257,8 @@ func (l *Sessions) closeLeft(keeper remote.SessionKeeper, host string, w control
 	if err != nil {
 		return err
 	}
-	return l.Service.LeftClosed(w.Item.ID, host, closed.WorktreeKept)
+	left := slices.DeleteFunc(slices.Clone(w.Kept.Left), func(s control.LeftSession) bool { return s.Host != host })
+	return l.Service.LeftClosed(w.Item.ID, left, closed.WorktreeKept)
 }
 
 // keep reads one session and does what DecideKept says. It reports whether
@@ -270,7 +271,7 @@ func (l *Sessions) keep(keeper remote.SessionKeeper, w control.SessionWork) bool
 	case reconcile.KeptNothing:
 		l.alive(keeper, w, report)
 	case reconcile.KeptOpen, reconcile.KeptResume:
-		l.open(keeper, id, step)
+		return l.open(keeper, id, step)
 	case reconcile.KeptMove:
 		l.logged(l.Service.ReplaceSession(id, step.Why, false, nil))
 		return true
@@ -290,7 +291,7 @@ func (l *Sessions) kept(w control.SessionWork, report hostops.SessionReport, err
 	k := w.Kept
 	out := reconcile.Kept{Now: l.now(), Host: w.Attempt.Host, Want: w.Host, Moves: k.Rehost, Copied: k.Source != nil, Held: w.Held,
 		Known: report.Known && report.Attempt == w.Attempt.ID, Alive: report.Alive, DirGone: report.DirGone,
-		Opened: k.OpenedAt, Pending: k.Pending, Resumed: k.Resume, Short: k.Short, Replaced: k.Replaced, Halted: k.Halted}
+		Opened: k.OpenedAt, Pending: k.Pending, Resuming: k.Resume, Resumed: k.Resumed, Short: k.Short, Replaced: k.Replaced, Halted: k.Halted}
 	if report.ResetsAt > 0 {
 		out.ResetsAt = time.Unix(report.ResetsAt, 0)
 	}
@@ -361,11 +362,12 @@ func (l *Sessions) see(attempt string, r hostops.SessionReport) {
 
 // open asks attempt's host for its window, and records its answer. An answer
 // that never came is asked for again, under the same request, by a later pass.
-func (l *Sessions) open(keeper remote.SessionKeeper, attempt string, step reconcile.KeptStep) {
+// It reports whether the session has an attempt to reserve next.
+func (l *Sessions) open(keeper remote.SessionKeeper, attempt string, step reconcile.KeptStep) bool {
 	o, err := l.Service.BeginOpening(attempt, step.Do == reconcile.KeptResume, step.Short, step.Lasted)
 	if err != nil {
 		l.logged(err)
-		return
+		return false
 	}
 	opened, err := keeper.OpenSession(openRequest(l.URL, o))
 	if err == nil {
@@ -374,15 +376,22 @@ func (l *Sessions) open(keeper remote.SessionKeeper, attempt string, step reconc
 		if opened.Warning != "" {
 			l.log("sessions: %s: %s", o.Item.ID, opened.Warning)
 		}
-		return
+		return false
 	}
 	var refused *hostops.RefusedError
-	if errors.As(err, &refused) {
+	if errors.As(err, &refused) && refused.Cause == hostops.CauseDirGone {
+		// Its host never held the copy, so no read says so.
+		lost := reconcile.KeptStep{Do: reconcile.KeptReplace, Notify: true, Why: refused.Reason}
+		l.logged(l.Service.ReplaceSession(attempt, lost.Why, true, keptNotice(control.SessionWork{Item: o.Item, Kept: o.Kept}, lost, "")))
+		return true
+	}
+	if refused != nil {
 		step.Notify, step.Why = true, refused.Reason
 		l.logged(l.Service.SessionWaits(attempt, refused.Reason, keptNotice(control.SessionWork{Item: o.Item, Kept: o.Kept, Attempt: o.Attempt}, step, "refused"), true))
-		return
+		return false
 	}
 	l.logged(l.Service.SessionWaits(attempt, "cannot open it on "+o.Attempt.Host+": "+err.Error(), nil, false))
+	return false
 }
 
 // openRequest is what o asks the host for. Every part but the credential is

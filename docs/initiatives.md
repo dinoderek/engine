@@ -50,7 +50,8 @@ links again those that did not join another.
 The operator's credential does everything. The initiative's own session
 (`initiative-sessions.md`) has the rights in `sessionRights`, and no other: its
 brief, findings and thread, what of its plans is not approved yet, and a stop of
-an approved one, which it alone may then run again. A session of one of its
+an approved one, which it may then run again. It reads what their cards depend
+on. A session of one of its
 plans reads it, its brief and thread, and records findings. Any other plan's
 sees nothing of it, not even that it exists.
 

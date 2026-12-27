@@ -23,7 +23,7 @@ is worse than none.
 - **Host unreachable, paused, held by an upgrade, or at a usage limit:** wait. A
   host whose engine has no session ops is told once.
 - **Window gone:** resume, in the same attempt.
-- **Two resumes in a row that end within `KeptShort`, a copy's directory gone, or
+- **Two resumes in a row whose windows end within `KeptShort`, a copy's directory gone, or
   a host that forgot it:** a new conversation from the brief, in a new attempt,
   with one notice. If that one is lost before it held, nothing opens until the
   operator runs `session open`.

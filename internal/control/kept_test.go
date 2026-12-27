@@ -1,10 +1,18 @@
 package control
 
 import (
+	"errors"
 	"strings"
 	"testing"
 	"time"
 )
+
+func reject409(t *testing.T, err error, what string) {
+	t.Helper()
+	if p := (*Problem)(nil); !errors.As(err, &p) || p.Status != 409 {
+		t.Errorf("%s: %v, want a 409", what, err)
+	}
+}
 
 func TestTheSessionSettingsAndHost(t *testing.T) {
 	t.Parallel()
@@ -101,19 +109,21 @@ func TestASessionOpensClosesAndIsReplaced(t *testing.T) {
 			t.Errorf("an ended attempt was %s", what)
 		}
 	}
-	_, second := reserveSession(t, s, in)
+	reject409(t, s.ReserveSession(in.ID, "devbox", "claude", "c2"), "a copy away from its conversation")
+	reject409(t, s.ReserveSession(in.ID, "mac", "codex", "c2"), "a copy on another harness")
+	_, second := reserveOn(t, s, in, "mac")
 	call(t, s, op, Request{Op: OpSessionClose, ID: in.ID})
 	v := show(t, s, op, in.ID).Kept
 	if v.Open || v.Source != nil || len(v.Left) != 2 || v.Left[1].Attempt != second.ID {
 		t.Errorf("closed: %+v", v)
 	}
-	if err := s.LeftClosed(in.ID, "devbox", ""); err != nil {
+	if err := s.LeftClosed(in.ID, v.Left, ""); err != nil {
 		t.Fatal(err)
 	}
 	if v = show(t, s, op, in.ID).Kept; len(v.Left) != 0 || v.Worktree != "" {
 		t.Errorf("its windows closed: %+v", v)
 	}
-	if err := s.LeftClosed(plan.ID, "devbox", ""); err == nil {
+	if err := s.LeftClosed(plan.ID, nil, ""); err == nil {
 		t.Error("a plan's session was closed")
 	}
 }

@@ -289,7 +289,7 @@ func (o opening) open(d Deps, prev kept, w keptWindow, c harness.Conversation) (
 	}
 	if k.Copied {
 		if info, err := os.Stat(k.Dir); err != nil || !info.IsDir() {
-			return OpenedSession{}, refuse("the conversation's directory %s is gone", k.Dir)
+			return OpenedSession{}, &RefusedError{Reason: fmt.Sprintf("the conversation's directory %s is gone", k.Dir), Cause: CauseDirGone}
 		}
 	}
 	clone, tree, err := o.tree(k.repos(d))

@@ -184,7 +184,10 @@ func (s Service) checkReconcile(a Actor, r Request) (string, error) {
 	var state string
 	err := s.Store.Read(context.Background(), func(tx *Tx) error {
 		at, _ := tx.Attempt(r.ID)
-		state = at.State
+		if state = at.State; tx.item(at.Item).Kind == KindInitiative {
+			// No run records its window, so the host check would find none.
+			return &Problem{Status: 409, Reason: ReasonReconcileRefused, Message: "end an initiative's session with engine initiative session close " + at.Item}
+		}
 		return nil
 	})
 	if err != nil {

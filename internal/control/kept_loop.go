@@ -47,16 +47,22 @@ func (t *Tx) SessionWork() []SessionWork {
 			w.Attempt = at
 			w.Held = t.Host(at.Host).LaunchPaused("")
 		}
-		w.Host = cmp.Or(w.Item.Host, settings.Host)
-		if k.Source != nil {
-			w.Host = k.Source.Host
-		}
+		w.Host = k.wants(w.Item, settings)
 		if w.Open && w.Attempt.ID != "" {
 			w.Comments = t.comments(k)
 		}
 		out = append(out, w)
 	}
 	return out
+}
+
+// wants is the host a new conversation of item's session k starts on, empty
+// for the server's own: a copy's is where its source is.
+func (k KeptSession) wants(item Item, settings InitiativeSettings) string {
+	if k.Source != nil {
+		return k.Source.Host
+	}
+	return cmp.Or(item.Host, settings.Host)
 }
 
 // comments are the operator's messages on k's initiative that its session
@@ -81,6 +87,11 @@ func (s Service) ReserveSession(initiative, host, harness, conversation string) 
 		item := tx.item(initiative)
 		if !ok || !k.Open || k.Halted || item.Deleted != nil || item.State != InitiativeOpen || active(tx, item) {
 			return problem(409, "%s wants no new conversation now", initiative)
+		}
+		// The caller read what it asks for before: an attach, or a changed
+		// host, may have come since.
+		if want := k.wants(item, tx.InitiativeSettings()); want != "" && want != host || k.Source != nil && k.Source.Harness != harness {
+			return problem(409, "%s wants its conversation elsewhere now", initiative)
 		}
 		_, name, _ := cutSlug(tx.item(item.Repo).Slug)
 		id, secret := tx.NextID("a"), Secret()
@@ -147,6 +158,7 @@ func (s Service) BeginOpening(attempt string, resume bool, short int, lasted boo
 		if !k.Pending {
 			k.Openings++
 			k.Request, k.Pending, k.Resume, k.Short = fmt.Sprintf("%s/%d", at.ID, k.Openings), true, resume, short
+			k.Resumed = false // short counts it now, however often the next one is refused
 			k.Replaced = k.Replaced && !lasted
 		}
 		tokens := tx.DispatchTokens(at.ID)
@@ -169,6 +181,7 @@ func (s Service) SessionOpened(attempt, window, paneKey string) error {
 			text = "resumed on "
 		}
 		tx.AppendUpdate(coordinatorActor, Request{ID: item.ID}, "session", at.ID+": "+text+at.Host, s.now())
+		k.Resumed = k.Resume
 		k.Pending, k.OpenedAt, k.Lost, k.Waiting, k.Told = false, s.now(), false, "", ""
 		return nil
 	})
@@ -239,17 +252,19 @@ func (s Service) PointSession(attempt string, update int) error {
 	})
 }
 
-// LeftClosed records that no window of initiative's ended session is left on
-// host. kept is what its worktree there holds that kept it, or empty: the
+// LeftClosed records that the windows of closed, ended sessions of initiative
+// on one host, are closed. One that was left there since stays to be closed:
+// what is to become of the worktree may have changed. kept is what its worktree there holds that kept it, or empty: the
 // operator is told of that.
-func (s Service) LeftClosed(initiative, host, kept string) error {
+func (s Service) LeftClosed(initiative string, closed []LeftSession, kept string) error {
 	return s.write(func(tx *Tx) error {
 		k, ok := tx.KeptSession(initiative)
 		if !ok {
 			return problem(404, "%s has no session", initiative)
 		}
-		k.Left = slices.DeleteFunc(slices.Clone(k.Left), func(l LeftSession) bool { return l.Host == host })
-		if kept != "" {
+		k.Left = slices.DeleteFunc(slices.Clone(k.Left), func(l LeftSession) bool { return slices.Contains(closed, l) })
+		if kept != "" && len(closed) > 0 {
+			host := closed[0].Host
 			item := tx.item(initiative)
 			k.Worktree = fmt.Sprintf("kept on %s: %s", host, kept)
 			tx.AppendMessage(coordinatorActor, Request{ID: NoticeItem(tx, item), Recipient: "operator"}, "say", NoticeOf(NoticeCleanup,
