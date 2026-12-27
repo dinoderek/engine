@@ -126,28 +126,41 @@ func deletable(tx *Tx, item Item) error {
 	if item.Deleted != nil {
 		return problem(409, "%s is already deleted", item.ID)
 	}
-	if id := landedWork(tx, item); id == item.ID {
-		return problem(409, "%s is done: merged work is not deleted", item.ID)
-	} else if id != "" {
+	switch id := landedWork(tx, item); {
+	case id == "":
+		return nil
+	case id != item.ID:
 		return problem(409, "%s holds merged work, %s: drop it instead", item.ID, id)
+	case item.State == "done":
+		return problem(409, "%s is done: merged work is not deleted", item.ID)
 	}
-	return nil
+	return problem(409, "%s has a commit on its plan's branch: it can be dropped, not deleted", item.ID)
 }
 
-// landedWork is item, or the first of its tasks, that is done or integrated,
-// or "".
+// landedWork is item, or the first of its tasks, that is done or has a commit
+// on its plan's branch, or "". An open task has one after a sync, or as the
+// final task: the branch's recorded history, which a delivery needs, runs
+// through it (missingAncestry).
 func landedWork(tx *Tx, item Item) string {
-	if item.State == "done" || item.Integrated != nil {
-		return item.ID
-	}
+	items := []Item{item}
 	if item.Kind == "plan" {
-		for _, t := range tx.ItemsOfPlan(item.ID) {
-			if t.State == "done" || t.Integrated != nil {
-				return t.ID
-			}
+		items = append(items, tx.ItemsOfPlan(item.ID)...)
+	}
+	for _, i := range items {
+		if _, integrated := tx.LatestUpdate(i.ID, KindIntegrated); integrated || i.State == "done" {
+			return i.ID
 		}
 	}
 	return ""
+}
+
+// unhide shows plan's tasks deleted with it again: work of one landed, and no
+// deleted plan holds any. They stay dropped.
+func (t *Tx) unhide(plan string) {
+	for _, task := range t.deletedWith(plan) {
+		task.Deleted = nil
+		t.PutItem(task)
+	}
 }
 
 // mark marks item, which is dropped, deleted, and a plan's tasks with it.
@@ -167,8 +180,8 @@ func (c *changing) mark(item Item, m Deletion) {
 }
 
 // finishDelete marks item deleted once the drop d, which its delete asked
-// for, applied. A plan that gained merged work while the drop waited stays
-// dropped, and the operator is told.
+// for, applied. An item whose work landed while the drop waited stays dropped,
+// and the operator is told.
 func (c *changing) finishDelete(item Item, d Drop) {
 	id := landedWork(c.tx, item)
 	if id == "" {
@@ -176,7 +189,7 @@ func (c *changing) finishDelete(item Item, d Drop) {
 		return
 	}
 	c.tx.AppendMessage(coordinatorActor, Request{ID: item.ID, Recipient: "operator"}, "say", NoticeOf(NoticeGeneric,
-		fmt.Sprintf("%s is dropped, not deleted: %s merged first.", item.ID, id), "A plan that holds merged work is not deleted.", ""), c.now)
+		fmt.Sprintf("%s is dropped, not deleted: work of %s landed first.", item.ID, id), "Work that is merged, or on a plan's branch, is not deleted. A plan's delivery carries what is on its branch.", ""), c.now)
 }
 
 // restore brings back the deleted plans and tasks r names, each as it was

@@ -1,6 +1,7 @@
 package control
 
 import (
+	"cmp"
 	"fmt"
 	"time"
 )
@@ -286,23 +287,19 @@ func (s Service) RecordIntegrated(task string, request int, expectedTip, note st
 		}
 		text := fmt.Sprintf("Integrated %s into %s; its tip is now %s.", req.Evidence.Head, in.Branch, in.Tip)
 		acceptance := landingAcceptance(tx, plan)
-		outcome := "the task stays open"
+		item.Deleted = nil // its commit is on the branch, so it is shown again
 		switch {
 		case task == acceptance:
 			// Its final request may give no line of its own.
-			if req.Result != "" {
-				item.Result = req.Result
-				tx.PutItem(item)
-			}
+			item.Result = cmp.Or(req.Result, item.Result)
 		case req.Evidence.sync():
 			text += " This sync does not finish the task: set it running and carry on from the new tip."
 		default:
-			outcome = "the task is done"
 			item = undropped(item)
 			item.State, item.Version, item.Result = "done", item.Version+1, req.Result
 			item.Integrated = &TaskIntegration{Commit: req.Evidence.Head, Base: expectedTip, Request: request}
-			tx.PutItem(item)
 		}
+		tx.PutItem(item)
 		now := s.now()
 		u := tx.AppendUpdate(coordinatorActor, Request{ID: task, ReplyTo: request}, KindIntegrated, text, now)
 		u.Evidence = &Evidence{Source: EvidenceMachine, Base: expectedTip, Head: req.Evidence.Head, Form: req.Evidence.Form,
@@ -310,10 +307,8 @@ func (s Service) RecordIntegrated(task string, request int, expectedTip, note st
 		tx.PutUpdate(u)
 		tx.scheduleReviewAudit(ReviewAudit{Task: task, Request: request, At: now, Outcome: AuditIntegrated,
 			Base: expectedTip, Sync: req.Evidence.sync(), ValidatedHead: req.Evidence.Head, DeliveredHead: req.Evidence.Head, LandedCommit: req.Evidence.Head})
-		if !current {
-			tx.AppendMessage(coordinatorActor, Request{ID: task, ReplyTo: request, Recipient: "operator"}, "say", NoticeOf(NoticeGeneric,
-				fmt.Sprintf("%s integrated %s while its queue entry was changing; %s.", task, req.Evidence.Head, outcome),
-				"Check that the integrated commit is the one you expect.", ""), now)
+		if p := racedIntegration(item, req.Evidence.Head, current); p.Lead != "" {
+			tx.AppendMessage(coordinatorActor, Request{ID: task, ReplyTo: request, Recipient: "operator"}, "say", p, now)
 		}
 		for _, other := range tx.QueueOf(plan.ID) {
 			if other.Phase != QueueRefresh {
@@ -322,6 +317,23 @@ func (s Service) RecordIntegrated(task string, request int, expectedTip, note st
 		}
 		return nil
 	})
+}
+
+// racedIntegration is what the operator is told of an integration of item's
+// head, as it left item, that something raced: its entry changed, so it is not
+// current, or a drop was recorded that it does not void. A delete says so
+// itself once it applies (finishDelete), as a void drop does (void).
+func racedIntegration(item Item, head string, current bool) Parts {
+	outcome := map[string]string{"done": "is done", StateCancelled: "stays dropped"}[item.State]
+	switch {
+	case !current:
+		return NoticeOf(NoticeGeneric, fmt.Sprintf("%s integrated %s while its queue entry was changing; the task %s.", item.ID, head, cmp.Or(outcome, "stays open")),
+			"Check that the integrated commit is the one you expect.", "")
+	case item.State != "done" && item.Dropped != nil && !item.Dropped.Delete:
+		return NoticeOf(NoticeGeneric, fmt.Sprintf("%s integrated %s while its drop waited; it is still dropped.", item.ID, head),
+			"The commit stays on the plan's branch, and the plan's delivery carries it.", "")
+	}
+	return Parts{}
 }
 
 // integrationOf is task and its integration request request, and whether

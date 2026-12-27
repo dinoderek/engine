@@ -261,3 +261,30 @@ func TestAnIntegrationThatLandedVoidsTheDropOfItsTask(t *testing.T) {
 		t.Errorf("the integrated task %+v", got)
 	}
 }
+
+// A sync lands without finishing its task. One whose drop waits is dropped all
+// the same, never deleted, and the operator told once that its commit stays.
+func TestASyncThatLandsBeforeADropIsTold(t *testing.T) {
+	t.Parallel()
+	for operation, want := range map[string]string{"drop": "integrated " + sha('b') + " while its drop waited", "delete": "is dropped, not deleted"} {
+		d := newDelivering(t)
+		a := d.review(t, d.one)
+		launched(t, d.s, itemOf(t, d.s, d.one.ID).Attempt)
+		req := call(t, d.s, a, integrate(d.one.ID, taskSync('a', 'b'))).Updates[0]
+		if err := d.s.RecordBranchCall(d.plan.ID, BranchCall{Task: d.one.ID, Request: req.ID, ExpectedTip: sha('a'), Head: sha('b'), Form: FormSync}); err != nil {
+			t.Fatal(err)
+		}
+		call(t, d.s, op, Request{Op: operation, ID: d.one.ID})
+		if err := d.s.RecordIntegrated(d.one.ID, req.ID, sha('a'), "pushed"); err != nil {
+			t.Fatal(err)
+		}
+		applyDrops(t, d.s)
+		applyDrops(t, d.s)
+		if got := d.item(t, d.one.ID); got.State != StateCancelled || got.Deleted != nil {
+			t.Errorf("%s: the task %+v", operation, got)
+		}
+		if told := toOperator(t, d.s, d.one.ID); len(told) != 1 || !strings.Contains(told[0].Body, want) {
+			t.Errorf("%s: told %+v", operation, told)
+		}
+	}
+}

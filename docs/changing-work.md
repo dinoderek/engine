@@ -22,7 +22,7 @@ A drop works on any item not `done`: it ends the session, a planner's too,
 as a stop does, leaves the merge or integration queue and the finalisation
 turn, and withdraws open questions. The coordinator pushes the branch,
 retrying each pass, then closes the window. The worktree stays, and the
-operator is told once of uncommitted changes in it. PRs are left open: close them yourself.
+operator is told once of uncommitted changes in it. PRs stay open.
 
 A plan takes its unfinished tasks with it. Done tasks stay done. Work that
 waits on a dropped item stays waiting, and the reply names it; a new
@@ -32,11 +32,13 @@ dependency on one is refused.
 The drop is recorded (`dropped.pending`), nothing of the item starts, and the
 first coordinator pass after the call ends applies it (`control.ApplyDrops`).
 If the merge or integration landed, the task is done, its drop is void and
-the operator is told once; a plan's drop still takes the rest of the plan. A launch with no known outcome is ended by `engine attempt
-reconcile`, which the reply names. A merge call that ended with no answer
-does not hold the drop, and is not made again, as a retry could merge the
-dropped work: the operator is asked to check the PR. Nor does an integration
-whose branch is missing or moved: the operator is asked to check the branch.
+the operator is told once; a plan's drop still takes the rest of the plan. A
+sync, or an integration of the final task, voids no drop: the operator is told
+that the commit stays on the branch. A launch with no known outcome is ended
+by `engine attempt reconcile`, which the reply names. A merge call with no
+answer does not hold the drop, and is not made again, as it could merge
+dropped work: the operator is asked to check the PR. So too an integration
+whose branch is gone or moved.
 
 **The rest of the plan** goes on. Dropped tasks count for nothing in progress,
 lint and completion, and a plan finishes once its other tasks are done and at
@@ -60,8 +62,9 @@ plan's final task delivers.
 A delete drops the item if it is open, then marks it (`deleted`). Its
 records stay, a read by its ID shows them, and no list, report or message
 names it. The coordinator's notices about it are on its plan, or its
-repository. A plan takes all its tasks. Done or integrated work, and a plan
-holding any, is refused.
+repository. A plan takes all its tasks. A task that is done, or has
+a commit on its plan's branch, which a delivery reads, and a plan holding one,
+is refused.
 
 Every store query that lists items, or records about items, carries the
 `live` condition (`internal/control/delete.go`). A new read operation joins

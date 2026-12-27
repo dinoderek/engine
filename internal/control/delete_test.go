@@ -93,6 +93,48 @@ func TestMergedAndIntegratedWorkIsNotDeleted(t *testing.T) {
 	}
 }
 
+// A task still open may have a commit on its plan's branch, after a sync. The
+// history a delivery needs runs through it, so it is dropped and not deleted,
+// and the plan still delivers.
+func TestATaskWithACommitOnTheBranchIsDroppedNotDeleted(t *testing.T) {
+	t.Parallel()
+	for _, final := range []bool{false, true} {
+		d := newDelivering(t)
+		target, last := d.two, d.acc
+		if final {
+			target = d.acc
+			d.land(t, d.review(t, d.one), d.one, evidence('a', 'b'))
+			d.land(t, d.review(t, d.two), d.two, evidence('b', 'c'))
+			d.land(t, d.review(t, d.acc), d.acc, taskSync('c', 'd'))
+		} else {
+			d.land(t, d.review(t, d.two), d.two, taskSync('a', 'b'))
+			d.land(t, d.review(t, d.one), d.one, evidence('b', 'd'))
+		}
+		for _, id := range []string{target.ID, d.plan.ID} {
+			if p := refused(t, d.s, Request{Op: "delete", ID: id}); p.Status != 409 || !strings.Contains(p.Message, "drop") {
+				t.Errorf("deleting %s: %+v", id, p)
+			}
+		}
+		launched(t, d.s, d.item(t, target.ID).Attempt)
+		call(t, d.s, op, Request{Op: "drop", ID: target.ID})
+		if final {
+			last = taskAfter(t, d.s, d.repo.ID, d.plan.ID, d.one.ID, d.two.ID)
+		} else {
+			last = *call(t, d.s, op, Request{Op: "edit", ID: d.acc.ID, Set: []string{"depends"}, Item: Item{Depends: []string{d.one.ID}}}).Item
+		}
+		a, _ := dispatch(t, d.s, last)
+		call(t, d.s, a, finalTurn(last.ID))
+		d.inReview(t, a, last.ID)
+		req := call(t, d.s, a, finalRequest(last.ID, 'd', fullGate('d'))).Updates[0]
+		if err := d.s.RecordDelivered(last.ID, req.ID, sha('d'), sha('8'), nil); err != nil {
+			t.Fatal(err)
+		}
+		if plan := d.item(t, d.plan.ID); plan.State != "done" || plan.Delivered == nil {
+			t.Errorf("the plan %+v", plan)
+		}
+	}
+}
+
 // A session deletes nothing, but for a planner's own card that never ran.
 func TestAPlannerDeletesOnlyItsOwnUndispatchedCards(t *testing.T) {
 	t.Parallel()

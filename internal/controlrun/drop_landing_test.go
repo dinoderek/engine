@@ -130,3 +130,45 @@ func TestADropLaterInAPassStopsItsMerge(t *testing.T) {
 		}
 	}
 }
+
+// A merge that lands after the operator stopped its task and dropped it, or
+// its plan, voids that for the task and for a one-shot's plan, which
+// completes. Another plan stays dropped; none stays deleted.
+func TestAMergeThatLandsAfterADropApplied(t *testing.T) {
+	t.Parallel()
+	for _, oneShot := range []bool{false, true} {
+		for _, operation := range []string{"drop", "delete"} {
+			c, m, task, _ := requested(t, nil)
+			other := task
+			if oneShot {
+				mutate(t, c.Service.Store, func(tx *control.Tx) error {
+					p, _ := tx.Item(task.Plan)
+					p.OneShot = true
+					tx.PutItem(p)
+					return nil
+				})
+			} else {
+				other = secondTask(t, c, task)
+			}
+			m.reply = func(r hostops.MergeRequest) (hostops.Merged, error) {
+				execute(t, c.Service, control.Request{Op: "task-stop", ID: task.ID})
+				execute(t, c.Service, control.Request{Op: operation, ID: task.Plan})
+				if got := itemNow(t, c, task.Plan); got.State != control.StateCancelled || (got.Deleted != nil) != (operation == "delete") {
+					t.Errorf("%s: the plan during the merge %+v", operation, got)
+				}
+				return reply(hostops.CodeMerged, "squash")(r)
+			}
+			for range 3 {
+				pass(t, c)
+			}
+			done, plan := itemNow(t, c, task.ID), itemNow(t, c, task.Plan)
+			if done.State != "done" || done.Dropped != nil || done.Deleted != nil || len(m.merges()) != 1 {
+				t.Errorf("one-shot %t, %s: the task after %d merge calls %+v", oneShot, operation, len(m.merges()), done)
+			}
+			want := map[bool]string{false: control.StateCancelled, true: "done"}[oneShot]
+			if plan.State != want || plan.Deleted != nil || (plan.Dropped == nil) != oneShot || itemNow(t, c, other.ID).Deleted != nil {
+				t.Errorf("one-shot %t, %s: the plan %+v", oneShot, operation, plan)
+			}
+		}
+	}
+}

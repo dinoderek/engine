@@ -275,6 +275,7 @@ func (s Service) RecordMerged(id, pr, body string, request int, behind *MergedBe
 		item.State, item.PR, item.Result, item.Dropped, item.Deleted = "done", pr, tx.update(request).Result, nil, nil
 		item.Version++
 		tx.PutItem(item)
+		planLanded(tx, tx.item(item.Plan))
 		tx.DeleteQueueEntry(id)
 		tx.landedBehind(tx.AppendUpdate(a, Request{ID: id, ReplyTo: request}, MergeMerged, body, now), behind)
 		tx.scheduleMergeAudit(id, request, now)
@@ -282,6 +283,22 @@ func (s Service) RecordMerged(id, pr, body string, request int, behind *MergedBe
 			fmt.Sprintf("%s merged while its merge queue entry was changing; the task is done. Check that the merged commit is the one you expect.", pr), body, ""), now)
 		return nil
 	})
+}
+
+// planLanded corrects plan, dropped before a merge of one of its tasks was
+// known to have landed: it is not deleted, as it holds merged work, and a
+// one-shot, which is that task, is not dropped either, and completes.
+func planLanded(tx *Tx, plan Item) {
+	if plan.State != StateCancelled || plan.Deleted == nil && !plan.OneShot {
+		return
+	}
+	tx.unhide(plan.ID)
+	plan.Deleted = nil
+	if plan.OneShot {
+		plan.State, plan.Dropped, plan.Coordinating = stateBefore(tx, plan), nil, true
+	}
+	plan.Version++
+	tx.PutItem(plan)
 }
 
 // mergeQueue is a repository's merge queue, with its finalisation turn
