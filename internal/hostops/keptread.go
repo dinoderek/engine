@@ -101,6 +101,7 @@ func ReadSession(d Deps, r ReadSessionRequest) (SessionReport, error) {
 	if !w.found {
 		return out, nil
 	}
+	out.Window = w.Window // where the operator has moved the pane, if they did
 	if w.Dead {
 		out.ExitCode = w.ExitCode
 		out.Screen, _ = d.Tmux.CapturePane(w.ID, ScreenLines)

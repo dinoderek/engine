@@ -23,6 +23,10 @@ func TestTheSessionIsItsHarnesssPane(t *testing.T) {
 	t.Parallel()
 	for name, change := range map[string]func(k *keptHost, window string){
 		"renamed": func(k *keptHost, window string) { k.tmux("rename-window", "-t", window, "mine") },
+		"broken out to a window": func(k *keptHost, window string) {
+			k.tmux("split-window", "-d", "-t", window, "sleep 60")
+			k.tmux("break-pane", "-d", "-s", window, "-n", "mine")
+		},
 		"moved to another session": func(k *keptHost, window string) {
 			k.tmux("new-session", "-d", "-s", "theirs", "-n", "shell", "sleep 60")
 			k.tmux("move-window", "-s", window, "-t", "theirs:")
@@ -47,7 +51,7 @@ func TestTheSessionIsItsHarnesssPane(t *testing.T) {
 				t.Fatal(err)
 			}
 			change(k, opened.Window)
-			if got := k.read("n1"); !got.Alive || got.State != session.StateWaiting {
+			if got := k.read("n1"); !got.Alive || got.State != session.StateWaiting || got.Window != k.tmux("display-message", "-p", "-t", rec.Pane, "#{window_id}") {
 				t.Errorf("report %+v", got)
 			}
 			if panes := k.tmux("list-panes", "-t", opened.Window, "-F", "#{pane_id}"); strings.Contains(panes, "\n") {
