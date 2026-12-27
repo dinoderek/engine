@@ -51,7 +51,7 @@ func listReads(repo, plan string) map[string]Request {
 // oneItemReads are the read operations that answer about the one item, run
 // or setting they name, a deleted one's too, and host-status, which shows the
 // windows a host has open.
-var oneItemReads = []string{"host-status", "unattended-show", "conversion-preview", "get", "reviews", "timeline", "timeline-floor", "archive-list", "archive-get", "balance-show", OpReportSettings, OpChangePreview, OpInitiative, OpBrief}
+var oneItemReads = []string{"host-status", "unattended-show", "conversion-preview", "get", "reviews", "timeline", "timeline-floor", "archive-list", "archive-get", "balance-show", OpReportSettings, OpChangePreview, OpInitiative, OpBrief, OpFileGet, OpFileList, OpMeasureList}
 
 // recorded gives task a record of every kind a list may show.
 func recorded(t *testing.T, s Service, task Item, a Actor, now time.Time) {

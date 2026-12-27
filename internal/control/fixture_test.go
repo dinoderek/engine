@@ -172,7 +172,16 @@ func initiativeReads(t *testing.T, s Service, ops map[string]bool) {
 		t.Errorf("its brief: %+v", got)
 	}
 	call(t, s, op, linking(plan.ID, InitiativeLink{}, fieldInitiative))
-	ops[OpInitiative], ops[OpBrief] = true, true
+	if len(call(t, s, op, Request{Op: OpFileList, ID: in.ID}).Files) != 0 || len(call(t, s, op, Request{Op: OpMeasureList, ID: in.ID}).Measurements) != 0 {
+		t.Error("the migrated initiative has files or measurements")
+	}
+	call(t, s, op, putFileRequest(in.ID, "test", []byte("data")))
+	if got := call(t, s, op, Request{Op: OpFileGet, ID: in.ID, File: &InitiativeFileRequest{Name: "test"}}); got.Blob == nil || got.Blob.Hash != digest([]byte("data")) {
+		t.Error("the migrated store lost a file")
+	}
+	for _, name := range []string{OpInitiative, OpBrief, OpFileList, OpFileGet, OpMeasureList} {
+		ops[name] = true
+	}
 }
 
 // defaultReportSettings checks that a store without report settings reads
