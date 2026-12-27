@@ -105,6 +105,11 @@ func (c *Coordinator) call(repo string, a reconcile.Action, cfg *hosts.Config) e
 	if !ok || err != nil {
 		return err
 	}
+	release, err := c.Service.BeginMerge(a.Entry)
+	if err != nil || release == nil {
+		return err
+	}
+	defer release()
 	p := c.probe(v.Repository.Slug, a, cfg, behind)
 	if a.Bind != nil && noMerge(behind, p) {
 		// Nothing is left to read back, and the permission must not claim a

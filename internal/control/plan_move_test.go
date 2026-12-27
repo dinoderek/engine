@@ -270,3 +270,31 @@ func checkOutstandingMove(t *testing.T, d *delivering, stage string, reservation
 		t.Fatalf("late integration: %+v", got)
 	}
 }
+
+func TestMoveSurvivesInterruptedResume(t *testing.T) {
+	t.Parallel()
+	d := newDelivering(t)
+	a := d.review(t, d.one)
+	launched(t, d.s, a.Attempt)
+	dest := approve(t, d.s, newPlan(t, d.s, d.repo.ID, DeliveryTask))
+	moved := call(t, d.s, op, toPlan(d.one.ID, dest.ID)).Item
+	for range 2 {
+		worker, _ := dispatch(t, d.s, *moved)
+		if err := d.s.Started(worker.Attempt, "@1", "", "own"); err != nil {
+			t.Fatal(err)
+		}
+		call(t, d.s, op, Request{Op: "task-stop", ID: d.one.ID})
+		got := call(t, d.s, op, Request{Op: "task-resume", ID: d.one.ID}).Item
+		if got.PreviousBase != TaskBase(d.item(t, d.plan.ID)) {
+			t.Fatal("lost source", got.PreviousBase)
+		}
+	}
+	again := call(t, d.s, op, toPlan(d.one.ID, approve(t, d.s, newPlan(t, d.s, d.repo.ID, DeliveryTask)).ID)).Item
+	if again.PreviousBase != TaskBase(d.item(t, d.plan.ID)) {
+		t.Fatal("lost original branch base")
+	}
+	queued(t, d.s, *again)
+	if d.item(t, d.one.ID).PreviousBase != "" {
+		t.Fatal("replay instructions survived a reviewed candidate")
+	}
+}

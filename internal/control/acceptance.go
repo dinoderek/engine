@@ -140,6 +140,9 @@ func (s Service) joinAcceptance(tx *Tx, a Actor, item Item) ([]Update, error) {
 		return nil, nil
 	}
 	before := slices.DeleteFunc(tx.ItemsOfPlan(plan.ID), func(t Item) bool { return t.ID == item.ID })
+	if merging := s.mergingFinal(tx, plan, before); merging != "" {
+		return nil, problem(409, "%s is merging the plan", merging)
+	}
 	id, err := finalTask(plan, before)
 	acceptance := tx.item(id)
 	refused := requireAcceptance(tx, plan)
@@ -148,9 +151,6 @@ func (s Service) joinAcceptance(tx *Tx, a Actor, item Item) ([]Update, error) {
 	}
 	if err != nil {
 		return nil, nil
-	}
-	if e, ok := tx.QueueEntry(id); ok && e.Plan == "" && e.Phase == QueueCheck {
-		return nil, problem(409, "%s is merging the plan", id)
 	}
 	delivering := inDelivery(tx, acceptance)
 	if refused == nil && !delivering {

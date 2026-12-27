@@ -203,6 +203,9 @@ func finalRequestOf(tx *Tx, task string, request int) (Item, Update, error) {
 	if !ok || req.Item != task || req.Kind != "merge-request" || req.Merge == nil || req.Evidence == nil {
 		return Item{}, Update{}, problem(404, "%s has no final request %d", task, request)
 	}
+	if moved, _ := tx.LatestUpdate(task, planMoved); moved.ID > request || Root(tx, item).Integration == nil {
+		return item, req, problem(409, "task no longer belongs to the delivering plan")
+	}
 	return item, req, nil
 }
 

@@ -180,6 +180,15 @@ func (c *changing) stopForMove(task *Item, from Item) {
 	task.Version++
 }
 
+// A reviewed candidate on the new base ends the replay instructions.
+// A window opening or a sync alone says nothing about the task edits.
+func finishReplay(tx *Tx, task *Item) {
+	if task.PreviousBase != "" {
+		task.PreviousBase, task.ReplayCommits = "", nil
+		tx.PutItem(*task)
+	}
+}
+
 // TaskBase identifies the upstream whose commits must stay out of a moved task.
 func TaskBase(plan Item) string {
 	if EffectiveDelivery(plan) == DeliveryPlan && plan.Integration != nil {

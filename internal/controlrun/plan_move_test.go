@@ -14,7 +14,7 @@ func TestMovedBranchCarriesOnlyItsOwnCommit(t *testing.T) {
 	head := o.change(old, "own", "my work", "task")
 	task := control.Item{PreviousBase: control.TaskBase(control.Item{Delivery: control.DeliveryPlan, Integration: &control.Integration{Branch: "integration", Tip: old}})}
 	text := planMoveKickoff(task, control.Item{})
-	for _, part := range []string{"origin/integration", old, "origin/HEAD", "git rebase --onto", "only this task's own commits", "Retarget"} {
+	for _, part := range []string{"origin/integration", old, "origin/HEAD", "git rebase --onto", "only this task's own commits", "Retarget", "check whether replay already happened"} {
 		if !strings.Contains(text, part) {
 			t.Fatalf("missing %q in %s", part, text)
 		}
@@ -69,5 +69,28 @@ func TestMoveReplaysCandidateAlreadyOnTheSourceTip(t *testing.T) {
 	o.git(dir, "cherry-pick", own)
 	if files := o.git(dir, "ls-tree", "--name-only", "HEAD"); files != "own" {
 		t.Fatalf("landed %q", files)
+	}
+}
+
+func TestStopDoesNotUnbindAMergingPlan(t *testing.T) {
+	t.Parallel()
+	d, _ := requestedFinal(t)
+	dest := execute(t, d.c.Service, control.Request{Op: "create", Item: control.Item{Kind: "plan", Repo: d.plan.Repo, Title: "Destination", Delivery: control.DeliveryTask}})
+	d.g.duringMerge = func() {
+		d.g.duringMerge = nil
+		execute(t, d.c.Service, control.Request{Op: "task-stop", ID: d.acc.ID})
+		got := execute(t, d.c.Service, control.Request{Op: "edit", ID: d.acc.ID, Set: []string{"plan"}, Item: control.Item{Plan: dest.ID}})
+		if got.PlanMove == nil || got.Plan != d.plan.ID {
+			t.Fatal("move applied during merge")
+		}
+		_, err := d.c.Service.Execute(control.Actor{Name: "operator", Role: "operator"}, control.Request{Op: "create", Key: control.Secret(), Item: control.Item{Kind: "task", Repo: d.plan.Repo, Plan: d.plan.ID, Title: "Late", Body: d.acc.Body}})
+		if err == nil || !strings.Contains(err.Error(), "merging the plan") {
+			t.Errorf("addition: %v", err)
+		}
+	}
+	pass(t, d.c)
+	pass(t, d.c)
+	if got := d.item(d.acc.ID); got.Plan != d.plan.ID || got.State != "done" || got.PlanMove != nil || d.item(d.plan.ID).Delivered == nil || d.item(dest.ID).Delivered != nil {
+		t.Fatalf("late delivery: %+v", got)
 	}
 }

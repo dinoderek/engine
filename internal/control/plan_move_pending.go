@@ -10,6 +10,9 @@ func (t *Tx) pendingChanges() []Item {
 // Only the source plan can settle a branch call, even if it is stopped
 // or its branch is held. Never transfer its unresolved request.
 func (c *changing) moveWait(task Item) string {
+	if c.s.merging(task.ID) {
+		return "its merge"
+	}
 	if in := Root(c.tx, task).Integration; in != nil && in.Call != nil && in.Call.Task == task.ID {
 		return "its integration"
 	}

@@ -47,7 +47,8 @@ integrated tasks and circular waits are refused.
 Moving stops the session as dropping does, keeping any hold, history and
 branch. The next kickoff names both bases. Replay only the task's own
 commits onto the new base and retarget its open PR. Replay listed landed
-edits even if the old tip contains the task head. Exclude syncs. For adding or moving
+edits even if the old tip contains the task head. Until a reviewed candidate,
+retries check for work already replayed. Exclude syncs. For adding or moving
 into a delivering plan, load `plan-delivery.md`, “Acceptance rule”.
 
 ## Reopen

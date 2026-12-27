@@ -171,6 +171,7 @@ func TestAdditionDuringDelivery(t *testing.T) {
 			add := Request{Op: "create", Item: Item{Kind: "task", Repo: d.repo.ID, Plan: d.plan.ID, Title: "Late", Body: d.one.Body}}
 			if stage == "merging" {
 				storeWrite(t, d.s, func(tx *Tx) { e, _ := tx.QueueEntry(d.acc.ID); e.Phase = QueueCheck; tx.PutQueueEntry(e) })
+				call(t, d.s, op, Request{Op: "edit", ID: d.acc.ID, Set: []string{"depends"}})
 				before := fingerprint(mustSnapshot(t, d.s))
 				reject(t, d.s, op, add, 409)
 				if before != fingerprint(mustSnapshot(t, d.s)) {
