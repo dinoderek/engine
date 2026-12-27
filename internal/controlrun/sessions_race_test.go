@@ -94,7 +94,7 @@ func TestACloseWhileAnotherWindowClosesIsNotForgotten(t *testing.T) {
 func TestACopyWhoseDirectoryWentBeforeItOpenedStartsFromTheBrief(t *testing.T) {
 	t.Parallel()
 	k := newKeptLoop(t)
-	k.mac.refuse = &hostops.RefusedError{Reason: "the conversation's directory /work is gone", Cause: hostops.CauseDirGone}
+	k.mac.refuse = &hostops.RefusedError{Reason: "the conversation's directory is gone", Cause: hostops.CauseDirGone}
 	k.do(control.Request{Op: control.OpSessionAttach, Session: &control.SessionSource{Conversation: "theirs", Dir: "/work", Host: "mac", Harness: "claude"}})
 	k.pass()
 	if v := k.shown(); v.Host != "devbox" || v.Source != nil || len(k.dev.opened) != 1 || !strings.Contains(k.dev.opened[0].Kickoff, "lost") {
@@ -104,7 +104,7 @@ func TestACopyWhoseDirectoryWentBeforeItOpenedStartsFromTheBrief(t *testing.T) {
 
 	// Only a copy has a directory to lose: from any other it is a refusal.
 	k = newKeptLoop(t)
-	k.dev.refuse = &hostops.RefusedError{Reason: "the conversation's directory /work is gone", Cause: hostops.CauseDirGone}
+	k.dev.refuse = &hostops.RefusedError{Reason: "the conversation's directory is gone", Cause: hostops.CauseDirGone}
 	k.do(control.Request{Op: control.OpSessionOpen})
 	k.pass()
 	attempt := k.shown().Attempt

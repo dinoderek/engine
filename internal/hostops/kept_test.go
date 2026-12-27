@@ -116,10 +116,10 @@ func TestACopyRunsInTheOriginalsDirectoryAndLeavesItAlone(t *testing.T) {
 	resume := r
 	resume.Request, resume.Resume, resume.From, resume.Dir = "open-10", true, "", ""
 	_, err := OpenSession(k.Deps, resume)
-	refused(t, "resuming the copy", err, dir+" is gone")
+	refused(t, "resuming the copy", err, "directory is gone")
 	r.Request, r.Name = "open-11", "n3"
 	_, err = OpenSession(k.Deps, r)
-	refused(t, "another copy", err, dir+" is gone")
+	refused(t, "another copy", err, "directory is gone")
 	if r := (*RefusedError)(nil); !errors.As(err, &r) || r.Cause != CauseDirGone {
 		t.Errorf("its cause: %+v", r)
 	}
@@ -128,7 +128,10 @@ func TestACopyRunsInTheOriginalsDirectoryAndLeavesItAlone(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err = OpenSession(k.Deps, resume)
-	refused(t, "resuming in a directory that cannot be read", err, "cannot be read")
+	refused(t, "resuming in a directory that cannot be read", err, "directory cannot be read")
+	if strings.Contains(err.Error(), dir) {
+		t.Errorf("it names the operator's directory: %v", err)
+	}
 	if r := (*RefusedError)(nil); !errors.As(err, &r) || r.Cause != CauseTransient {
 		t.Errorf("its cause: %+v", r)
 	}

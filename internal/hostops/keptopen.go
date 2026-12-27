@@ -288,12 +288,14 @@ func (o opening) open(d Deps, prev kept, w keptWindow, c harness.Conversation) (
 		k.Dir, k.Copied = prev.Dir, true
 	}
 	if k.Copied {
+		// Others than the operator read the thread, which shows the reason:
+		// it does not name the directory.
 		info, err := os.Stat(k.Dir)
 		if err != nil && !errors.Is(err, os.ErrNotExist) {
-			return OpenedSession{}, refuse("the conversation's directory %s cannot be read: %v", k.Dir, err)
+			return OpenedSession{}, refuse("the conversation's directory cannot be read: %v", errors.Unwrap(err))
 		}
 		if err != nil || !info.IsDir() {
-			return OpenedSession{}, &RefusedError{Reason: fmt.Sprintf("the conversation's directory %s is gone", k.Dir), Cause: CauseDirGone}
+			return OpenedSession{}, &RefusedError{Reason: "the conversation's directory is gone", Cause: CauseDirGone}
 		}
 	}
 	clone, tree, err := o.tree(k.repos(d))
