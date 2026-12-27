@@ -1,6 +1,6 @@
 # Changing work
 
-> **Owns:** dropping, reopening, deleting and restoring plans and tasks, and what each leaves. **Not here:** stopping work to go on later (`control-server.md`, "Stopping"), editing cards (`control-server.md`), what a plan needs to deliver (`plan-delivery.md`, "Acceptance rule").
+> **Owns:** moving, dropping, reopening, deleting and restoring work. **Not here:** stopping work to go on later (`control-server.md`, "Stopping"), editing cards (`control-server.md`), what a plan needs to deliver (`plan-delivery.md`, "Acceptance rule").
 
 `engine drop|reopen|delete|restore <plan-or-task>...` takes any mix of names
 and IDs, in one transaction: when one is refused, nothing changes. The reply's
@@ -19,25 +19,35 @@ leaves the queues and the finalisation turn, and withdraws open questions. The
 coordinator pushes the branch, then closes the window. The worktree stays, and
 the operator is told once of uncommitted changes in it. PRs stay open.
 
-A plan takes its unfinished tasks with it, and closes the sessions its done
-tasks still have open, cutting their cleanup short. Work that waits on a dropped item
-stays waiting, and the reply names it; a new dependency on one is refused.
+A plan takes unfinished tasks and closes any remaining sessions of done
+tasks. Existing waits remain and the reply names them. New dependencies on
+dropped items are refused.
 
-**In flight.** During a merge, integration or launch, the drop is recorded
-(`dropped.pending`), and the first coordinator pass after the call ends applies
-it (`control.ApplyDrops`). If the merge or integration landed, the task is
-done, its drop is void and the operator is told; a plan's drop still takes the
-rest of the plan. A sync, or an integration of the final task, voids no drop,
-and its commit stays on the branch. `engine attempt reconcile` ends a launch
-with no known outcome. A merge call with no answer does not hold the drop, and
-is not made again, as it could merge dropped work: the operator is asked to
-check the PR. So too an integration whose branch is gone or moved.
+**In flight.** During a merge, integration or launch, the coordinator applies
+the recorded drop (`dropped.pending`) or move (`plan_move`) on the first pass
+afterwards (`control.ApplyDrops`). Landing voids the task change and tells the
+operator. A plan drop still takes the rest. Syncs and final task integrations
+stay on the branch without finishing the task. Use `engine attempt reconcile`
+for an unresolved launch. An unanswered merge cannot safely be retried.
+The operator checks its outcome, or an integration whose branch disappeared
+or moved.
 
-**The rest of the plan** goes on, and finishes once at least one task is done
-and none is open. A plan with every task dropped, or in plan delivery without a
-single final task, does not finish: the reply and `engine summary` say so. A
-drop, delete or edit that makes another task the final one names it in the
-reply and tells its session.
+**Completion.** With no open tasks, at least one must be done. Plan delivery
+also needs one final task. The reply and `engine summary` report gaps.
+Changes that appoint another final task name it and tell its session.
+
+## Move and add
+
+The operator can combine card edits with `engine task edit <task> --plan
+<plan>` for an open plan in the same repository, or `--alone` for a managed
+one-shot. A one-shot needs Outcome and Tests and waits on the task's
+dependencies. Moving it into a plan marks its managed plan deleted. Closed or
+integrated tasks and circular waits are refused.
+
+Moving stops the session as dropping does, keeping any hold, history and
+branch. The next kickoff names both bases. Replay only the task's own
+commits onto the new base and retarget its open PR. For adding or moving
+into a delivering plan, load `plan-delivery.md`, “Acceptance rule”.
 
 ## Reopen
 
@@ -54,8 +64,8 @@ final task delivers, or where that closes a cycle of waits.
 A delete drops the item if it is open, then marks it (`deleted`). A read by its
 ID still shows it, and no list, report or message names it. The coordinator's
 notices about it are on its plan, or its repository. A plan takes all its
-tasks. A task that is done, or has a commit on its plan's branch, which a
-delivery reads, and a plan holding one, is refused. A merge that lands late
+tasks. Deletion excludes done tasks, tasks with commits on the plan branch,
+and plans holding either. A merge that lands late
 brings a deleted plan back as dropped.
 
 Every store query that lists items, or their records, carries the `live`

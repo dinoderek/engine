@@ -84,6 +84,9 @@ func checkTurn(tx *Tx, task string, ev Evidence) error {
 // asks task to test, or nil.
 func openTurn(tx *Tx, task string) *MergeRefresh {
 	for u := range tx.UpdatesAboutNewestFirst(task) {
+		if u.Item == task && u.Kind == planMoved {
+			break
+		}
 		if u.Item != task {
 			continue
 		}
@@ -169,6 +172,9 @@ func (c gateChain) gateOn(tx *Tx, head, scope string) *Evidence {
 func (c gateChain) gateOf(tx *Tx, task, head, scope string) (found *Evidence, failed bool) {
 	landed := make(map[int]string)
 	for u := range tx.UpdatesAboutNewestFirst(task) {
+		if u.Item == task && u.Kind == planMoved {
+			break
+		}
 		ev := u.Evidence
 		if u.Item != task || ev == nil || ev.Head != head {
 			continue

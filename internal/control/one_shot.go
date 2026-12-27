@@ -1,5 +1,7 @@
 package control
 
+const oneShotBody = "One-shot. Follow the operator's task card and repository rules."
+
 func (s Service) do(tx *Tx, a Actor, r Request) (Response, error) {
 	if err := operator(a); err != nil {
 		return Response{}, err
@@ -10,7 +12,7 @@ func (s Service) do(tx *Tx, a Actor, r Request) (Response, error) {
 	if r.Item.Plan != "" || len(r.Item.Depends) > 0 {
 		return Response{}, problem(400, "use --after for one-shot prerequisites")
 	}
-	return s.singleTask(tx, a, r, "One-shot. Follow the operator's task card and repository rules.")
+	return s.singleTask(tx, a, r, oneShotBody)
 }
 
 // singleTask is also the repair path. Only do supplies an operator card.
@@ -27,19 +29,24 @@ func (s Service) singleTask(tx *Tx, a Actor, r Request, body string) (Response, 
 	if err != nil {
 		return Response{}, err
 	}
-	if len(i.After) > 0 {
-		if err := setAfter(tx, p, i.After); err != nil {
-			return Response{}, err
+	p.OneShot = r.Op == "do"
+	return task, s.startSingle(tx, a, p, task.Item.ID, i.After)
+}
+
+func (s Service) startSingle(tx *Tx, a Actor, p *Item, id string, after []string) error {
+	if len(after) > 0 {
+		if err := setAfter(tx, p, after); err != nil {
+			return err
 		}
 	}
 	p.State, p.ApprovedVersion, p.Coordinating = "approved", p.Version, len(p.After) == 0
-	p.OneShot = r.Op == "do"
+
 	note := "Repository follow-ups enabled, coordinating repair "
 	if p.OneShot {
 		note = "Operator approved one-shot "
 	}
 	p.Version++
 	tx.PutItem(*p)
-	tx.AppendUpdate(a, Request{ID: p.ID}, "approve", note+task.Item.ID, s.now())
-	return task, nil
+	tx.AppendUpdate(a, Request{ID: p.ID}, "approve", note+id, s.now())
+	return nil
 }

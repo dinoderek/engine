@@ -1,0 +1,197 @@
+package control
+
+import (
+	"slices"
+	"strings"
+	"testing"
+)
+
+func toPlan(task, plan string) Request {
+	return Request{Op: "edit", ID: task, Set: []string{"plan", "title"}, Item: Item{Plan: plan, Title: "Moved"}}
+}
+
+func TestMoveTaskBetweenPlans(t *testing.T) {
+	t.Parallel()
+	for _, source := range []string{DeliveryTask, DeliveryPlan} {
+		for _, target := range []string{DeliveryTask, DeliveryPlan} {
+			for name, tc := range dropCases() {
+				t.Run(source+"/"+target+"/"+name, func(t *testing.T) {
+					t.Parallel()
+					d := newDelivering(t)
+					targetPlan := d.another(t)
+					to := targetPlan.plan
+					if target == DeliveryTask {
+						to = newPlan(t, d.s, d.repo.ID, target)
+					}
+					task := d.one
+					if source == DeliveryTask {
+						from := newPlan(t, d.s, d.repo.ID, source)
+						task = newTask(t, d.s, d.repo.ID, from.ID)
+						approve(t, d.s, from)
+						runPlan(t, d.s, from.ID)
+					}
+					if name == "queued" && source == DeliveryPlan {
+						a := d.review(t, task)
+						launched(t, d.s, a.Attempt)
+						call(t, d.s, a, integrate(task.ID, evidence('a', 'b')))
+					} else {
+						tc.set(t, d.s, task)
+					}
+					checkTransfer(t, d, task, to, targetPlan.acc)
+				})
+			}
+		}
+	}
+}
+
+func checkTransfer(t *testing.T, d *delivering, task, to, acc Item) {
+	t.Helper()
+	before := d.item(t, task.ID)
+	if before.Attempt != "" {
+		storeWrite(t, d.s, func(tx *Tx) { at := tx.attempt(before.Attempt); at.Branch = "own"; tx.PutAttempt(at) })
+	}
+	moved := call(t, d.s, op, toPlan(task.ID, to.ID)).Item
+	if moved.Plan != to.ID || moved.Attempt != before.Attempt || moved.Title != "Moved" || moved.Body != task.Body || moved.State != "todo" || moved.Held != before.Held {
+		t.Fatalf("moved: %+v", moved)
+	}
+	if EffectiveDelivery(to) == DeliveryPlan && !slices.Contains(d.item(t, acc.ID).Depends, task.ID) {
+		t.Fatal("missing acceptance edge")
+	}
+	if len(kinds(t, d.s, task.ID, "created")) != 1 || len(kinds(t, d.s, task.ID, "edited")) == 0 {
+		t.Fatal("missing history")
+	}
+	storeWrite(t, d.s, func(tx *Tx) {
+		if inDelivery(tx, *moved) || OwnQuestion(tx, task.ID) != 0 {
+			t.Fatal("still delivering or asking")
+		}
+		if at := tx.attempt(before.Attempt); before.Attempt != "" && (at.State != "ended" || at.Branch != "own" || moved.PreviousBase == "") {
+			t.Fatalf("lost branch: %+v", at)
+		}
+	})
+}
+
+func TestMoveAloneAndBack(t *testing.T) {
+	t.Parallel()
+	d := newDelivering(t)
+	alone := Request{Op: "edit", ID: d.acc.ID, Set: []string{"alone"}}
+	out := call(t, d.s, op, alone)
+	p := d.item(t, out.Item.Plan)
+	if !p.OneShot || p.Coordinating || p.State != "approved" || p.ApprovedVersion == 0 || !slices.Equal(p.After, d.acc.Depends) || len(out.Item.Depends) > 0 || !strings.Contains(out.Next, "no single final") {
+		t.Fatalf("%+v %s", p, out.Next)
+	}
+	reject(t, d.s, op, alone, 409)
+	back := call(t, d.s, op, toPlan(d.acc.ID, d.plan.ID)).Item
+	if !slices.Equal(back.Depends, d.acc.Depends) {
+		t.Fatalf("lost dependencies %+v", back)
+	}
+	if old := d.item(t, p.ID); old.Deleted == nil || old.Coordinating || old.State != StateCancelled {
+		t.Fatalf("managed plan still live: %+v", old)
+	}
+	alone.ID = d.one.ID
+	out = call(t, d.s, op, alone)
+	if !d.item(t, out.Item.Plan).Coordinating {
+		t.Fatal("not started")
+	}
+}
+
+func TestMoveRefusalsAreAtomic(t *testing.T) {
+	t.Parallel()
+	d := newDelivering(t)
+	s := d.s
+	other := newPlan(t, s, d.repo.ID, DeliveryTask)
+	foreign := call(t, s, op, Request{Op: "create", Item: Item{Kind: "repo", Title: "Elsewhere", Slug: "else/where", Remote: "local"}}).Item
+	closed := newPlan(t, s, d.repo.ID, DeliveryTask)
+	call(t, s, op, Request{Op: "drop", ID: closed.ID})
+	bad := newTask(t, s, d.repo.ID, other.ID)
+	editItem(t, s.Store, bad.ID, func(i *Item) { i.Body = "bad" })
+	waiting := approve(t, s, newPlan(t, s, d.repo.ID, DeliveryTask))
+	call(t, s, op, Request{Op: "run", ID: waiting.ID, Item: Item{After: []string{d.one.ID}}})
+	cycle := toPlan(d.one.ID, other.ID)
+	cycle.Set = append(cycle.Set, "depends")
+	cycle.Item.Depends = []string{d.acc.ID}
+	for _, r := range []Request{cycle, toPlan(d.one.ID, waiting.ID), toPlan(d.one.ID, closed.ID), toPlan(d.one.ID, newPlan(t, s, foreign.ID, DeliveryTask).ID), toPlan(bad.ID, d.plan.ID), {Op: "edit", ID: bad.ID, Set: []string{"alone"}}} {
+		before := fingerprint(mustSnapshot(t, s))
+		if p := refused(t, s, r); p.Status != 400 && p.Status != 409 {
+			t.Fatal(p)
+		}
+		if before != fingerprint(mustSnapshot(t, s)) {
+			t.Fatal("partial edit", r.ID)
+		}
+	}
+	a := d.accepting(t)
+	reject(t, s, op, toPlan(d.one.ID, other.ID), 409)
+	reject(t, s, a, toPlan(d.acc.ID, other.ID), 403)
+	reject(t, s, coordinatorActor, toPlan(d.acc.ID, other.ID), 403)
+}
+
+func TestMoveAfterHostCall(t *testing.T) {
+	t.Parallel()
+	for _, stage := range []string{"launch", "merge", "landed", "target closed"} {
+		t.Run(stage, func(t *testing.T) {
+			t.Parallel()
+			s := service(t)
+			repo, p := repoPlan(t, s)
+			task := newTask(t, s, repo.ID, p.ID)
+			approve(t, s, p)
+			runPlan(t, s, p.ID)
+			dest := newPlan(t, s, repo.ID, DeliveryTask)
+			if stage == "launch" {
+				dispatch(t, s, task)
+			} else {
+				merging(t, s, task)
+			}
+			task = itemOf(t, s, task.ID)
+			r := toPlan(task.ID, dest.ID)
+			out := call(t, s, op, r)
+			if out.Item.PlanMove == nil || out.Item.Version != task.Version || out.Item.Plan != p.ID {
+				t.Fatalf("not pending: %+v", out.Item)
+			}
+			reject(t, s, op, r, 409)
+			if stage == "launch" {
+				wantIdle(t, s)
+				launched(t, s, task.Attempt)
+			} else {
+				storeWrite(t, s, func(tx *Tx) {
+					e, _ := tx.QueueEntry(task.ID)
+					e.Phase = QueueWaiting
+					tx.PutQueueEntry(e)
+					if stage == "landed" {
+						changeItem(tx, task.ID, func(i *Item) { i.State = "done" })
+						tx.DeleteQueueEntry(task.ID)
+					}
+				})
+			}
+			if stage == "target closed" {
+				call(t, s, op, Request{Op: "drop", ID: dest.ID})
+			}
+			applyDrops(t, s)
+			got := itemOf(t, s, task.ID)
+			success := slices.Contains([]string{"launch", "merge"}, stage)
+			if got.PlanMove != nil || (got.Plan == dest.ID) != success || (got.Title == "Moved") != success || len(toOperator(t, s, task.ID)) != 1 {
+				t.Fatalf("after: %+v", got)
+			}
+			wantIdle(t, s)
+		})
+	}
+}
+
+func TestMoveKeepsSyncAncestryWithItsPlan(t *testing.T) {
+	t.Parallel()
+	d := newDelivering(t)
+	other := d.another(t)
+	a := d.review(t, d.one)
+	launched(t, d.s, a.Attempt)
+	sync := call(t, d.s, a, integrate(d.one.ID, taskSync('a', 'b'))).Updates[0]
+	if err := d.s.RecordIntegrated(d.one.ID, sync.ID, sha('a'), "sync"); err != nil {
+		t.Fatal(err)
+	}
+	call(t, d.s, op, toPlan(d.one.ID, other.plan.ID))
+	storeWrite(t, d.s, func(tx *Tx) {
+		if gap := missingAncestry(tx, tx.item(d.plan.ID)); gap != "" {
+			t.Fatal(gap)
+		}
+		if proof, _ := planChain(tx, other.plan).proof(tx, sha('b')); proof != nil {
+			t.Fatal("used the old plan's evidence")
+		}
+	})
+}

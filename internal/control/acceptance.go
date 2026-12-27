@@ -132,12 +132,8 @@ func AcceptanceTask(tasks []Item) (string, error) {
 	return sinks[0], nil
 }
 
-// joinAcceptance keeps one acceptance task in a planned plan when item, a
-// task just created, is a second terminal one: the operator's addition
-// becomes a dependency of the acceptance task, whose session is told. It is
-// refused while that task's launch is in flight. Any addition is refused
-// while that task delivers the plan, which would leave the new one behind. A
-// plan that already has no single final task takes the operator's addition.
+// joinAcceptance links an operator's addition to the final task and
+// withdraws any delivery that would leave the addition behind.
 func (s Service) joinAcceptance(tx *Tx, a Actor, item Item) ([]Update, error) {
 	plan := Root(tx, item)
 	if plan.State != "planned" || EffectiveDelivery(plan) != DeliveryPlan {
@@ -146,30 +142,39 @@ func (s Service) joinAcceptance(tx *Tx, a Actor, item Item) ([]Update, error) {
 	before := slices.DeleteFunc(tx.ItemsOfPlan(plan.ID), func(t Item) bool { return t.ID == item.ID })
 	id, err := finalTask(plan, before)
 	acceptance := tx.item(id)
-	if err == nil && inDelivery(tx, acceptance) {
-		return nil, problem(409, "%s, the acceptance task, has a merge or integration request or the finalisation turn: "+
-			"stop it with engine task stop %s, add the task, then resume it", id, id)
-	}
 	refused := requireAcceptance(tx, plan)
-	if refused == nil || a.Role != "operator" {
+	if a.Role != "operator" && refused != nil {
 		return nil, refused
 	}
 	if err != nil {
 		return nil, nil
 	}
+	if e, ok := tx.QueueEntry(id); ok && e.Plan == "" && e.Phase == QueueCheck {
+		return nil, problem(409, "%s is merging the plan", id)
+	}
+	delivering := inDelivery(tx, acceptance)
+	if refused == nil && !delivering {
+		return nil, nil
+	}
 	if err := launchPinned(tx, acceptance, "the task"); err != nil {
 		return nil, err
 	}
-	kept := acceptance.Depends
-	acceptance.Depends = append(slices.Clone(kept), item.ID)
+	if refused != nil {
+		kept := acceptance.Depends
+		acceptance.Depends = append(slices.Clone(kept), item.ID)
+		tx.PutItem(acceptance)
+		if err := validateGraph(tx, acceptance, kept); err != nil {
+			return nil, err
+		}
+		if err := requireAcceptance(tx, plan); err != nil {
+			return nil, err
+		}
+	}
+	if delivering {
+		return s.pauseDelivery(tx, a, acceptance, item, refused != nil), nil
+	}
 	acceptance.Version++
 	tx.PutItem(acceptance)
-	if err := validateGraph(tx, acceptance, kept); err != nil {
-		return nil, err
-	}
-	if err := requireAcceptance(tx, plan); err != nil {
-		return nil, err
-	}
 	u := tx.AppendUpdate(a, Request{ID: id}, "edited", fmt.Sprintf("Now depends on %s, added to the plan. With nothing left to do before it is integrated, "+
 		"push your work and run engine task wait %s --after %s --version %d.", item.ID, id, item.ID, acceptance.Version), s.now())
 	return []Update{u}, nil
@@ -189,4 +194,27 @@ func inTurn(tx *Tx, item Item) bool {
 	f := tx.turnOf(tx.item(item.Repo), item.ID)
 	return f.Holder != nil && f.Holder.Task == item.ID ||
 		slices.ContainsFunc(f.Waiting, func(t FinalTurn) bool { return t.Task == item.ID })
+}
+
+// pauseDelivery ends a queued session even if it is waiting for a turn.
+// An explicit dependency on the old final task makes the addition the new
+// final task instead. In that case the old one resumes as ordinary work.
+func (s Service) pauseDelivery(tx *Tx, a Actor, final, added Item, link bool) []Update {
+	why := "Delivery withdrawn. " + added.ID + " now delivers the plan."
+	if link {
+		why = "Delivery withdrawn. Waiting for " + added.ID + " to integrate before resuming."
+	}
+	at := tx.attempt(final.Attempt)
+	if at.ID != "" && at.State != "ended" {
+		at.State, at.Ended, at.Reason = "ended", s.now(), EndWaiting
+		s.park(tx, a, final, at, why)
+	} else {
+		withdraw(tx, a, final, why, s.now())
+		leaveFinal(tx, a, final, why, s.now())
+		final.State = "todo"
+		final.Version++
+		tx.PutItem(final)
+	}
+	u := tx.AppendUpdate(a, Request{ID: final.ID}, "execution-ended", why, s.now())
+	return []Update{u}
 }

@@ -146,12 +146,12 @@ The operator's edit or drop may lose it. The reply and `engine summary` say
 what is missing, the other tasks go on, and only the delivery waits until the
 plan has a single final task again.
 
-A task added to a planned plan that depends on the acceptance task becomes
-the new one. When the operator adds any other, the server makes the
-acceptance task depend on it and wakes its session. Either is a 409 while
-the acceptance task has a merge or integration request or the finalisation
-turn: stop that task, add the new one, then resume it. The new card needs its
-Outcome and Tests.
+Adding or moving a task into a planned plan requires Outcome and Tests.
+A task depending on the acceptance task becomes the new acceptance task.
+Otherwise the operator's addition becomes a prerequisite of the acceptance
+task and its session is told. A queued request or finalisation turn is
+withdrawn and the session ends waiting. Dispatch resumes its branch when
+ready. A final merge in flight refuses the addition.
 
 ## Integration branch
 

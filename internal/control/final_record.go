@@ -153,8 +153,16 @@ func finalEvidence(tx *Tx, in *Evidence, m MergeRequest, acceptance gateChain) (
 func missingAncestry(tx *Tx, plan Item) string {
 	next := map[string]string{}
 	tasks := tx.ItemsOfPlan(plan.ID)
+	for u := range tx.UpdatesAfter(0, plan.ID) {
+		if u.Kind == "retained-integration" {
+			if ev := tx.update(u.ReplyTo).Evidence; ev != nil && ev.Source == EvidenceMachine {
+				next[ev.Base] = ev.Head
+			}
+		}
+	}
 	for _, t := range tasks {
-		for u := range tx.UpdatesAfter(0, t.ID) {
+		moved, _ := tx.LatestUpdate(t.ID, planMoved)
+		for u := range tx.UpdatesAfter(moved.ID, t.ID) {
 			if u.Kind == KindIntegrated && u.Evidence != nil && u.Evidence.Source == EvidenceMachine {
 				next[u.Evidence.Base] = u.Evidence.Head
 			}

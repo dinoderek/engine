@@ -72,6 +72,9 @@ func (c *Coordinator) launch(tx *control.Tx, at control.Attempt, credential stri
 	}
 	req.Spawn.Resume = resume
 	req.Spawn.Kickoff = kickoff(item, at, reviewer, resume) + movedKickoff(tx, at)
+	if resume && item.PreviousBase != "" {
+		req.Spawn.Kickoff += planMoveKickoff(item, control.Root(tx, item))
+	}
 	req.Contains = continuity(tx, item, at)
 	if plan := control.Root(tx, item); item.Kind == "task" && control.EffectiveDelivery(plan) == control.DeliveryPlan {
 		in := plan.Integration
@@ -457,4 +460,8 @@ func dispatchGone(status hostops.Status, name string, at control.Attempt) error 
 
 func refuseReconcile(format string, args ...any) error {
 	return &control.Problem{Status: 409, Reason: control.ReasonReconcileRefused, Message: fmt.Sprintf(format, args...)}
+}
+
+func planMoveKickoff(task, plan control.Item) string {
+	return fmt.Sprintf(" This task changed plans. Old base: %s. New base: %s. Before any refresh, fetch and inspect the branch. Carry over only this task's own commits with git rebase --onto <new-base> <old-base-commit> using the common ancestor with the old base. Exclude other tasks and resolve conflicts as for a refresh. Retarget any open task PR to the new base when resuming.", task.PreviousBase, control.TaskBase(plan))
 }

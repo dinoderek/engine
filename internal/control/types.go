@@ -11,6 +11,8 @@ import (
 
 // Item is a repository, a feature-level plan, or a task. Version protects edits.
 type Item struct {
+	PlanMove     *PlanMove `json:"plan_move,omitempty"`
+	PreviousBase string    `json:"previous_base,omitempty"`
 	// Name is derived after receipt storage. A managed plan can also
 	// point readers at its single visible task without changing its ID.
 	AfterNames  []string `json:"after_names,omitempty"`

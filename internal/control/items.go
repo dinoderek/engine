@@ -69,8 +69,14 @@ func (s Service) edit(tx *Tx, a Actor, r Request) (Response, error) {
 	if !workerItem(tx, a, r.ID) {
 		return Response{}, problem(403, "cannot edit another execution's item")
 	}
+	if slices.Contains(r.Set, "plan") || slices.Contains(r.Set, "alone") {
+		return s.movePlan(tx, a, r, old)
+	}
 	if err := editVersion(a, r, old); err != nil {
 		return Response{}, err
+	}
+	if old.PlanMove != nil {
+		return Response{}, problem(409, "a plan move is pending")
 	}
 	if old.Kind == "repo" {
 		if r.PinReason != "" || r.Set != nil {
@@ -84,33 +90,9 @@ func (s Service) edit(tx *Tx, a Actor, r Request) (Response, error) {
 	if err := editable(tx, a, old); err != nil {
 		return Response{}, err
 	}
-	item := editedFields(r, old)
-	if err := editedCard(tx, old, item); err != nil {
-		return Response{}, err
-	}
-	// Identity, approval and execution state cannot be replaced by a card edit.
-	if item.Priority != "" {
-		p, err := priorityChange(a, old.Kind, item.Priority)
-		if err != nil {
-			return Response{}, err
-		}
-		old.Priority = p
-	}
-	reason, err := cardPinReason(a, old.Harness, item.Harness, r.PinReason)
-	if err != nil {
-		return Response{}, err
-	}
-	r.PinReason = reason
-	if old.Harness != item.Harness {
-		old.PinReason = ""
-		if item.Harness != "" {
-			old.PinReason = reason
-		}
-	}
 	kept := old.Depends
-	old.Title, old.Body, old.Depends, old.Requires = item.Title, item.Body, item.Depends, item.Requires
-	old.Harness, old.Tier, old.APIKeyName = item.Harness, item.Tier, item.APIKeyName
-	if err := s.checkAPIKey(old); err != nil {
+	old, err := s.patchCard(tx, a, &r, old)
+	if err != nil {
 		return Response{}, err
 	}
 	old.Version++
@@ -204,4 +186,37 @@ func validateGraph(tx *Tx, item Item, kept []string) error {
 		return problem(400, "invalid tier")
 	}
 	return nil
+}
+
+func (s Service) patchCard(tx *Tx, a Actor, r *Request, old Item) (Item, error) {
+	item := editedFields(*r, old)
+	if err := editedCard(tx, old, item); err != nil {
+		return Item{}, err
+	}
+	// Identity, approval and execution state cannot be replaced by a card edit.
+	if item.Priority != "" {
+		p, err := priorityChange(a, old.Kind, item.Priority)
+		if err != nil {
+			return Item{}, err
+		}
+		old.Priority = p
+	}
+	reason, err := cardPinReason(a, old.Harness, item.Harness, r.PinReason)
+	if err != nil {
+		return Item{}, err
+	}
+	r.PinReason = reason
+	if old.Harness != item.Harness {
+		old.PinReason = ""
+		if item.Harness != "" {
+			old.PinReason = reason
+		}
+	}
+
+	old.Title, old.Body, old.Depends, old.Requires = item.Title, item.Body, item.Depends, item.Requires
+	old.Harness, old.Tier, old.APIKeyName = item.Harness, item.Tier, item.APIKeyName
+	if err := s.checkAPIKey(old); err != nil {
+		return Item{}, err
+	}
+	return old, nil
 }
