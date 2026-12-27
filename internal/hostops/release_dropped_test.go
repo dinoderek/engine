@@ -215,3 +215,23 @@ func TestRealSaveAfterADroppedReleaseFindsNothingThere(t *testing.T) {
 		t.Errorf("with neither there: %+v", got)
 	}
 }
+
+// A host with no record of the session says so, rather than claim that its
+// worktree went.
+func TestRealDroppedReleaseWithNoRunRecordedSaysSo(t *testing.T) {
+	t.Parallel()
+	r := newDroppedRun(t)
+	run, ok, err := session.LatestRun(r.d.Home, "r-7")
+	if !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	if err := os.RemoveAll(run.Dir); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.release(t); !strings.Contains(got.Note, "no run of r-7 is recorded here") {
+		t.Errorf("released %+v", got)
+	}
+	if kept, _ := r.kept(t); !kept {
+		t.Error("the worktree or its branch is gone")
+	}
+}

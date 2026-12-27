@@ -115,6 +115,9 @@ func Release(d Deps, name string, outcome Outcome, mergedHead string) (Released,
 	// session could be read; otherwise the newest readable one is released,
 	// and the note says what was skipped.
 	if !ok || run.Record.Worktree == "" {
+		if outcome == RunDropped {
+			r.note(fmt.Errorf("no run of %s is recorded here, so any worktree of it was left", name))
+		}
 		return r, err
 	}
 	if err != nil {
