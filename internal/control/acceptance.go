@@ -143,15 +143,46 @@ func (s Service) joinAcceptance(tx *Tx, a Actor, item Item) ([]Update, error) {
 	if merging := s.mergingFinal(tx, plan, before); merging != "" {
 		return nil, problem(409, "%s is merging the plan", merging)
 	}
-	id, err := finalTask(plan, before)
-	acceptance := tx.item(id)
+	id, _ := finalTask(plan, before)
+	joined, err := s.joinFinal(tx, a, item, id)
+	if err != nil {
+		return nil, err
+	}
+	// A dependency edit can change or remove the final task without ending
+	// a standing turn. Such a turn must not deliver over this addition.
+	for _, old := range before {
+		if old.ID == id || !standingDelivery(tx, old) {
+			continue
+		}
+		link := !waitsOn(tx, old, []string{item.ID})
+		if link {
+			kept := old.Depends
+			old.Depends = append(slices.Clone(kept), item.ID)
+			tx.PutItem(old)
+			if err := validateGraph(tx, old, kept); err != nil {
+				return nil, err
+			}
+		}
+		joined = append(joined, s.pauseDelivery(tx, a, old, item, link)...)
+	}
+	return joined, nil
+}
+
+func standingDelivery(tx *Tx, task Item) bool {
+	e, ok := tx.QueueEntry(task.ID)
+	return ok && e.Plan == "" || inTurn(tx, task)
+}
+
+func (s Service) joinFinal(tx *Tx, a Actor, item Item, id string) ([]Update, error) {
+	plan := Root(tx, item)
 	refused := requireAcceptance(tx, plan)
 	if a.Role != "operator" && refused != nil {
 		return nil, refused
 	}
-	if err != nil {
+	if id == "" {
 		return nil, nil
 	}
+	acceptance := tx.item(id)
 	delivering := inDelivery(tx, acceptance)
 	if refused == nil && !delivering {
 		return nil, nil
@@ -200,7 +231,7 @@ func inTurn(tx *Tx, item Item) bool {
 // An explicit dependency on the old final task makes the addition the new
 // final task instead. In that case the old one resumes as ordinary work.
 func (s Service) pauseDelivery(tx *Tx, a Actor, final, added Item, link bool) []Update {
-	why := "Delivery withdrawn. " + added.ID + " now delivers the plan."
+	why := "Delivery withdrawn. Recheck the final task after adding " + added.ID + "."
 	if link {
 		why = "Delivery withdrawn. Waiting for " + added.ID + " to integrate before resuming."
 	}

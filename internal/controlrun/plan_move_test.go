@@ -94,3 +94,14 @@ func TestStopDoesNotUnbindAMergingPlan(t *testing.T) {
 		t.Fatalf("late delivery: %+v", got)
 	}
 }
+
+func TestAdditionWithdrawsDeliveryAfterGraphEdit(t *testing.T) {
+	t.Parallel()
+	d, _ := requestedFinal(t)
+	execute(t, d.c.Service, control.Request{Op: "edit", ID: d.acc.ID, Set: []string{"depends"}})
+	execute(t, d.c.Service, control.Request{Op: "create", Item: control.Item{Kind: "task", Repo: d.plan.Repo, Plan: d.plan.ID, Title: "Late", Body: d.acc.Body}})
+	pass(t, d.c)
+	if d.planMerges() != 0 || d.item(d.plan.ID).Delivered != nil || d.holder() != "" {
+		t.Fatal("obsolete request delivered")
+	}
+}

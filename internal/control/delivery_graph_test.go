@@ -150,15 +150,15 @@ func TestDeliveryAndOtherCommandsKeepEachOthersFields(t *testing.T) {
 
 func TestAdditionDuringDelivery(t *testing.T) {
 	t.Parallel()
-	for _, stage := range []string{"running", "in-review", "turn", "queued", "merging"} {
+	for _, stage := range []string{"running", "in-review", "turn", "queued", "edited turn", "edited queue", "merging"} {
 		t.Run(stage, func(t *testing.T) {
 			t.Parallel()
 			d := newDelivering(t)
 			var a Actor
 			switch stage {
-			case "queued", "merging":
+			case "queued", "edited queue", "merging":
 				a, _ = d.requested(t)
-			case "turn":
+			case "turn", "edited turn":
 				a = d.accepting(t)
 				call(t, d.s, a, finalTurn(d.acc.ID))
 			default:
@@ -179,10 +179,13 @@ func TestAdditionDuringDelivery(t *testing.T) {
 				}
 				return
 			}
+			if strings.HasPrefix(stage, "edited") {
+				call(t, d.s, op, Request{Op: "edit", ID: d.acc.ID, Set: []string{"depends"}})
+			}
 			out := call(t, d.s, op, add)
 			final := d.item(t, d.acc.ID)
 			at := attemptOf(t, d.s, a.Attempt)
-			paused := stage == "queued" || stage == "turn"
+			paused := stage != "running" && stage != "in-review"
 			if !slices.Contains(final.Depends, out.Item.ID) || len(out.Updates) != 1 || out.Updates[0].Item != final.ID || d.holder(t) != "" || (final.State == "todo") != paused || (at.Reason == EndWaiting) != paused || len(call(t, d.s, op, Request{Op: "get", ID: final.ID}).Queue) != 0 {
 				t.Fatalf("%+v %+v", final, at)
 			}
