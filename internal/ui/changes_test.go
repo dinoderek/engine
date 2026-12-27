@@ -74,6 +74,17 @@ func TestLifecycleActionsFollowTheState(t *testing.T) {
 	}
 }
 
+// A plan whose drop waits is not run or stopped, which the server refuses.
+func TestAPlanAboutToBeDroppedIsNeitherRunNorStopped(t *testing.T) {
+	t.Parallel()
+	for _, coordinating := range []bool{true, false} {
+		it := control.Item{ID: "p2", Kind: "plan", State: "planned", Version: 1, ApprovedVersion: 1, Coordinating: coordinating, Dropped: &control.Drop{Pending: true}}
+		if got := itemControls(it, control.Attempt{}, surroundings{}).Actions; !slices.Equal(got, []string{"priority", "reopen", "delete"}) {
+			t.Errorf("coordinating %t: %v", coordinating, got)
+		}
+	}
+}
+
 func TestShownStateSaysWhatIsDeletedOrAboutToGo(t *testing.T) {
 	t.Parallel()
 	for want, it := range map[string]control.Item{

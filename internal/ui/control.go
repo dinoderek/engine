@@ -156,6 +156,10 @@ func itemControls(it control.Item, at control.Attempt, around surroundings) Cont
 		if len(it.After) > 0 && slices.Equal(actions, []string{actRun}) {
 			actions = append(actions, actStop)
 		}
+		if it.Dropped != nil {
+			// It is neither run nor stopped while its drop waits.
+			actions = slices.DeleteFunc(actions, func(a string) bool { return a == actRun || a == actStop })
+		}
 	} else {
 		actions = taskActions(it.State, it.Held, at)
 	}

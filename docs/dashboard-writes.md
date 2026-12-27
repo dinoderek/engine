@@ -86,13 +86,13 @@ Below 800px every view is one column with no page-level horizontal scroll, and e
 
 ## Control
 
-The plan view offers the writes an item's state allows: the plan's at the end of its title line, each task's in its row. The item panel offers them only for an item the plan view is not showing, so no button appears twice. The process decides which (`internal/ui/control.go`) and sends them as `actions`, with the item's `version`, on the plan view and an item read; the page offers exactly those and works out no state rule. The server still decides every write, and a refusal shows its message.
+The plan view offers the writes an item's state allows: the plan's at the end of its title line, each task's in its row. The item panel offers them only for an item the plan view is not showing, so none appears twice. The process decides which (`internal/ui/control.go`) and sends them as `actions`, with the item's `version`, on the plan view and an item read; the page offers exactly those and works out no state rule. The server decides; a refusal shows its message.
 
 | Action | Offered when |
 | --- | --- |
 | `approve` | the plan is in `prepare` |
-| `run` | the plan is approved, not done or dropped, and not coordinating |
-| `stop` | the plan is coordinating, or waits on others to start |
+| `run` | the plan is approved, not done, dropped or to be dropped, and not coordinating |
+| `stop` | the plan is coordinating, or waits on others to start, and is not to be dropped |
 | `task-stop` | the task is `running`, `in-review` or `needs-human`, and its attempt has started or is a refused dispatch (`control-server.md`) |
 | `move` | as `task-stop`, for a refused dispatch only |
 | `resume` | the task is held |
@@ -105,7 +105,7 @@ The plan view offers the writes an item's state allows: the plan's at the end of
 
 An item read finds an unfinished task's attempt through `attempts`: its state does not say whether that ended or its dispatch was refused. A task row and an item show a refused dispatch's `status` line in place of its state.
 
-Approve, plan stop, task stop, move, retry, complete-external, drop and delete open a confirmation sheet first (`internal/ui/static/control.js`): it names the item, its state and the effect, and sends nothing until confirmed. Complete-external, labelled "Mark done", also asks for the pull request URL; move takes an optional host and harness, an empty one left out. Run, resume, reopen and restore go straight through. The sheet sends, for every route that takes one, the version the page read when it opened, so an edit made meanwhile is the server's 409. Cancel and Escape wait while a confirmation is in flight.
+Approve, plan stop, task stop, move, retry, complete-external, drop and delete open a confirmation sheet first (`internal/ui/static/control.js`): it names the item, its state and the effect, and sends nothing until confirmed. Complete-external, labelled "Mark done", also asks for the pull request URL; move takes an optional host and harness, an empty one left out. Run, resume, reopen and restore go straight through. The sheet sends, for every route that takes one, the version the page read when it opened, so an edit meanwhile is a 409. Cancel and Escape wait while a confirmation is in flight.
 
 - A `409` closes the sheet, refreshes the plan view and item, and says what changed: the item's new state, or that someone else changed it. A `400` keeps the sheet and the typed text. No answer, or a server error, keeps the sheet and resends the same request key with the text locked; the page keeps a key only for the version of the item it was made on, so a changed item never replays an old result.
 - A result stays beside the item's buttons across refreshes.
