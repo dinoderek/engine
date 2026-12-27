@@ -17,6 +17,9 @@ func readable(tx *Tx, a Actor, id string) bool {
 		return true
 	}
 	item, _ := tx.Item(id)
+	if item.Kind == KindInitiative {
+		return id == initiativeOf(tx, owner)
+	}
 	if owner.Kind == "plan" && item.Plan == owner.ID {
 		return true
 	}

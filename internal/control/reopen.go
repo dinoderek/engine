@@ -96,6 +96,8 @@ func (c *changing) reopen(item Item, why string) {
 		notes = append(notes, "Reopened with it: "+strings.Join(with, ", ")+".")
 	}
 	switch {
+	case isIdea(c.tx, item):
+		notes = append(notes, "It is an idea again.")
 	case item.State == "prepare":
 		notes = append(notes, "It awaits approval.")
 	case !item.Coordinating:

@@ -6,6 +6,7 @@
 and IDs, in one transaction: when one is refused, nothing changes. The reply's
 `changes` says where each item stands and what was stopped, withdrawn or left
 waiting. A one-shot's task and its managed plan always change together.
+Delete and restore also take an initiative (`initiatives.md`).
 
 Only the operator runs them, but a planner deletes a card of its own plan that
 no session ever ran.

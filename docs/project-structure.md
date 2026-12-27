@@ -24,7 +24,7 @@
   the job, add a `dev check` subcommand in `devtools/internal/checks`, then a
   row in the lane table of `quality-gates.md`.
 - **A `./dev` verb:** a method on `dev.Tool` in `devtools/internal/dev`, plus
-  its line in the usage text.
+  its usage line.
 - **A skill:** `plugins/engine/skills/<name>/SKILL.md`, references in
   `references/`, and a budget row in `scripts/doc-budgets.tsv` per file. Bump
   `version` in both of the plugin's `plugin.json` files: the harnesses see an

@@ -1,0 +1,109 @@
+package control
+
+import (
+	"slices"
+	"strings"
+	"testing"
+)
+
+func TestASessionReadsItsInitiativeAndRecordsAFindingOnly(t *testing.T) {
+	t.Parallel()
+	s := service(t)
+	repo, plan := repoPlan(t, s)
+	in := newInitiative(t, s, repo.ID)
+	said := call(t, s, op, Request{Op: "say", ID: in.ID, Body: "Mind the cost"}).Updates[0]
+	task := newTask(t, s, repo.ID, plan.ID)
+	approve(t, s, plan)
+	link(t, s, plan.ID, InitiativeLink{ID: in.ID}, fieldInitiative)
+	executor, _ := dispatch(t, s, task)
+
+	stranger := approvedPlan(t, s, repo.ID, "Another plan")
+	outsider, _ := dispatch(t, s, newTask(t, s, repo.ID, stranger.ID))
+	drafting := approvedPlan(t, s, repo.ID, "Planned in the initiative")
+	link(t, s, drafting.ID, InitiativeLink{ID: in.ID}, fieldInitiative)
+	planner, _ := dispatch(t, s, drafting)
+
+	allowed := []Request{{Op: OpInitiative}, {Op: OpBrief}, {Op: "get"}, {Op: "updates"}, {Op: OpFinding, Body: "The parser is slow"}}
+	for _, a := range []Actor{executor, planner} {
+		for _, r := range allowed {
+			r.ID = in.ID
+			call(t, s, a, r)
+		}
+		if got := idsOf(call(t, s, a, Request{Op: "list", State: KindInitiative}).Items); !slices.Equal(got, []string{in.ID}) {
+			t.Errorf("a session of the initiative lists %v", got)
+		}
+	}
+	found := show(t, s, executor, in.ID)
+	if len(found.Findings) != 2 || found.Findings[0].Item != task.ID || found.Findings[1].Item != drafting.ID || found.Findings[0].By != executor.Name {
+		t.Errorf("the findings name their sessions: %+v", found.Findings)
+	}
+	denied := []Request{
+		{Op: "edit", Set: []string{"title"}, Item: Item{Title: "Mine"}}, {Op: "edit", Version: 1, Set: []string{"body"}, Item: Item{Body: "Mine"}},
+		{Op: OpFindingClose, After: found.Findings[0].ID}, {Op: "say", Body: "Hello"}, {Op: "ask", Body: "May I?"}, {Op: "delete"}, {Op: "attempts"}, {Op: KindStep, Body: "Working"},
+	}
+	for _, r := range denied {
+		r.ID = in.ID
+		reject(t, s, executor, r, 403)
+		reject(t, s, planner, r, 403)
+	}
+	for _, r := range append(append(denied, allowed...), Request{Op: "reply", Body: "Yes"}) {
+		if r.Op == "reply" {
+			r.ReplyTo = said.ID
+		} else {
+			r.ID = in.ID
+		}
+		reject(t, s, outsider, r, 403)
+	}
+	reject(t, s, executor, Request{Op: "reply", ReplyTo: said.ID, Body: "Yes"}, 403)
+	if got := call(t, s, outsider, Request{Op: "list", State: KindInitiative}).Items; len(got) != 0 {
+		t.Errorf("a session of another plan lists %v", idsOf(got))
+	}
+	for _, u := range call(t, s, outsider, Request{Op: "updates"}).Updates {
+		if u.Item == in.ID {
+			t.Errorf("a session of another plan reads the initiative's thread: %+v", u)
+		}
+	}
+
+	// A session neither links plans nor makes ideas, and the read ends with the link.
+	reject(t, s, planner, linking(drafting.ID, InitiativeLink{Order: 1}, fieldOrder), 403)
+	reject(t, s, outsider, linking(stranger.ID, InitiativeLink{ID: in.ID}, fieldInitiative), 403)
+	reject(t, s, planner, Request{Op: "create", Item: Item{Kind: "plan", Repo: repo.ID, Title: "T", Initiative: &InitiativeLink{ID: in.ID, Idea: true}}}, 400)
+	link(t, s, plan.ID, InitiativeLink{}, fieldInitiative)
+	reject(t, s, executor, Request{Op: OpInitiative, ID: in.ID}, 403)
+	call(t, s, op, Request{Op: "delete", ID: in.ID})
+	reject(t, s, planner, Request{Op: OpInitiative, ID: in.ID}, 403)
+}
+
+func TestShowSaysWhatRunsAndWhatWaits(t *testing.T) {
+	t.Parallel()
+	s := service(t)
+	repo, plan := repoPlan(t, s)
+	in := newInitiative(t, s, repo.ID)
+	task := newTask(t, s, repo.ID, plan.ID)
+	approve(t, s, plan)
+	runPlan(t, s, plan.ID)
+	waits := approvedPlan(t, s, repo.ID, "Next")
+	runPlan(t, s, waits.ID, plan.ID)
+	approvedPlan(t, s, repo.ID, "Of no initiative")
+	for _, p := range []Item{plan, waits} {
+		link(t, s, p.ID, InitiativeLink{ID: in.ID}, fieldInitiative)
+	}
+	_, out := dispatch(t, s, task)
+	launched(t, s, out.Attempt.ID)
+	storeWrite(t, s, func(tx *Tx) {
+		tx.PutAttempt(Attempt{ID: "a91", Item: in.ID, Host: "devbox", Harness: "claude", State: "running", Started: s.now()})
+		it := tx.item(in.ID)
+		it.Attempt = "a91"
+		tx.PutItem(it)
+	})
+	v := show(t, s, op, in.ID)
+	if len(v.Running) != 1 || v.Running[0].ID != plan.ID || len(v.Running[0].Sessions) != 1 {
+		t.Errorf("running: %+v", v.Running)
+	}
+	if len(v.Waiting) != 1 || v.Waiting[0].ID != waits.ID || !strings.Contains(strings.Join(v.Waiting[0].Waiting, " "), "waiting on demo-"+plan.ID) {
+		t.Errorf("waiting: %+v", v.Waiting)
+	}
+	if v.Session == nil || v.Session.Attempt != "a91" || v.Session.Role != KindInitiative {
+		t.Errorf("session: %+v", v.Session)
+	}
+}

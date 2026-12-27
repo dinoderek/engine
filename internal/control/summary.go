@@ -67,7 +67,7 @@ type summaryFacts struct {
 	attempts      map[string]Attempt
 	queue         map[string]QueueEntry
 	asked         map[string]int
-	stuck         map[string]bool
+	stuck         map[string]string // what a plan with nothing else to wait on waits on
 }
 
 func (s Service) workSummary(tx *Tx, a Actor) (Response, error) {
@@ -80,8 +80,7 @@ func (s Service) workSummary(tx *Tx, a Actor) (Response, error) {
 
 func (s Service) summary(tx *Tx, stuck []Stuck, report bool) (WorkSummary, summaryFacts) {
 	out := WorkSummary{Attention: []Attention{}, Running: []SummaryPlan{}, Pending: []SummaryPlan{}}
-	f := summaryFacts{placementWait: s.PlacementWait, sessions: map[string]SessionRow{}, attempts: map[string]Attempt{},
-		queue: map[string]QueueEntry{}, asked: map[string]int{}, stuck: map[string]bool{}}
+	f := s.newFacts()
 	if !report {
 		out.Unseen = tx.unseenDecisions()
 	} else {
@@ -92,9 +91,21 @@ func (s Service) summary(tx *Tx, stuck []Stuck, report bool) (WorkSummary, summa
 		if st.Question != 0 {
 			continue // the question says it
 		}
-		f.stuck[st.Item] = true
+		f.stuck[st.Item] = "needs attention, as above"
 		out.Attention = append(out.Attention, Attention{Target: strings.TrimSpace(st.Name + " " + st.Title), Reason: st.Text, Stuck: st.Reason, Since: st.Since, Next: st.Next})
 	}
+	s.readSessions(tx, f)
+	out.readPlans(tx, f, report, slices.DeleteFunc(tx.unfinishedPlans(), func(p Item) bool { return isIdea(tx, p) }))
+	return out, f
+}
+
+func (s Service) newFacts() summaryFacts {
+	return summaryFacts{placementWait: s.PlacementWait, sessions: map[string]SessionRow{}, attempts: map[string]Attempt{},
+		queue: map[string]QueueEntry{}, asked: map[string]int{}, stuck: map[string]string{}}
+}
+
+// readSessions reads the sessions and the queues they wait in.
+func (s Service) readSessions(tx *Tx, f summaryFacts) {
 	for _, q := range tx.QueueEntries() {
 		f.queue[q.Task] = q
 	}
@@ -105,12 +116,10 @@ func (s Service) summary(tx *Tx, stuck []Stuck, report bool) (WorkSummary, summa
 	for _, row := range s.sessionRows(tx, attempts) {
 		f.sessions[row.Item] = row
 	}
-	out.readPlans(tx, f, report)
-	return out, f
 }
 
-func (out *WorkSummary) readPlans(tx *Tx, f summaryFacts, report bool) {
-	for _, p := range tx.unfinishedPlans() {
+func (out *WorkSummary) readPlans(tx *Tx, f summaryFacts, report bool, plans []Item) {
+	for _, p := range plans {
 		tasks := tx.ItemsOfPlan(p.ID)
 		repo := tx.item(p.Repo)
 		plan := SummaryPlan{Name: WorkName(repo, p), ID: p.ID, Repo: repo.Slug, Title: Summary(p.Title), Total: counted(tasks),
@@ -132,11 +141,7 @@ func (out *WorkSummary) readPlans(tx *Tx, f summaryFacts, report bool) {
 			out.Running = append(out.Running, plan)
 		} else {
 			if len(plan.Waiting) == 0 {
-				if f.stuck[p.ID] {
-					plan.wait("needs attention, as above")
-				} else {
-					plan.wait("awaiting dispatch")
-				}
+				plan.wait(cmp.Or(f.stuck[p.ID], "awaiting dispatch"))
 			}
 			out.Pending = append(out.Pending, plan)
 		}

@@ -122,7 +122,9 @@ func (s Service) sessionRow(item Item, at Attempt, facts sessionFacts) SessionRo
 	row := SessionRow{Name: WorkName(facts.parents[item.Repo], item), Item: item.ID, Kind: item.Kind, Role: "executor", Title: item.Title, Repo: item.Repo,
 		RepoSlug: facts.parents[item.Repo].Slug, Plan: item.Plan, State: item.State, Attempt: at.ID, Host: at.Host,
 		Harness: at.Harness, Started: at.Started, Observed: "unknown"}
-	if item.Kind == "plan" {
+	if item.Kind == KindInitiative {
+		row.Role = KindInitiative
+	} else if item.Kind == "plan" {
 		row.Role, row.Plan = "planner", item.ID
 	} else if p := facts.parents[item.Plan]; p.ID != "" {
 		row.OneShot = p.OneShot

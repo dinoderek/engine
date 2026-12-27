@@ -13,13 +13,13 @@ coordinator runs each task in its own session through a merged PR.
 | Execution protocol | Phases, roles and states from requirements to merge. |
 | Coordinator | `engine serve` starts sessions on local or SSH hosts. |
 | Skills | One Claude Code and Codex plugin: `build` for one task through merge, `engine` for server planning and execution. |
-| Control server | Private API for plans, tasks, attempts, updates, operator inbox and merge queues. |
+| Control server | Private API for initiatives, plans, tasks, attempts, updates, operator inbox and merge queues. |
 | Hosts, telemetry | Host harnesses, slots and capabilities; run records and logs. |
 | Project context guideline | Repo requirements for hands-off execution. |
 
 ## State
 
-The local dashboard reads and supports a fixed set of operator writes.
+The dashboard reads and supports a fixed set of operator writes.
 Recovery acts autonomously by default, within the `[recovery]` policy of
 `hosts.toml`.
 

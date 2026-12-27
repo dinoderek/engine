@@ -178,7 +178,7 @@ const unreleasedSchema = "CREATE INDEX IF NOT EXISTS attempts_unreleased ON atte
 func (t *Tx) UncoordinatedLeft() []Attempt {
 	return fetchAll[Attempt](t, "SELECT data FROM attempts INDEXED BY attempts_unreleased WHERE state='ended' AND "+unreleased+
 		" AND (SELECT CASE i.kind WHEN 'plan' THEN json_extract(attempts.data, '$.reason')='"+EndStopped+"'"+
-		" ELSE p.coordinating=0 OR json_extract(i.data, '$.deleted') IS NOT NULL END"+
+		" WHEN 'task' THEN p.coordinating=0 OR json_extract(i.data, '$.deleted') IS NOT NULL END"+
 		" FROM items i LEFT JOIN items p ON p.id=i.plan WHERE i.id=attempts.item)"+
 		" AND NOT EXISTS (SELECT 1 FROM attempts n INDEXED BY attempts_item WHERE n.item=attempts.item"+
 		" AND CAST(substr(n.id, 2) AS INTEGER)>CAST(substr(attempts.id, 2) AS INTEGER) AND json_extract(n.data, '$.window')<>''"+

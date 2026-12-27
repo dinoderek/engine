@@ -139,6 +139,7 @@ func (c *changing) destination(task *Item, from Item, r Request) error {
 	if err := validateWork(tx, c.a, *task); err != nil {
 		return err
 	}
+	c.s.carded(tx, c.a, task.Plan)
 	if from.OneShot && !slices.Contains(r.Set, "depends") {
 		for _, id := range from.After {
 			if tx.item(id).Kind == "task" && !slices.Contains(task.Depends, id) {
