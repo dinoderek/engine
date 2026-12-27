@@ -97,6 +97,8 @@ func (out *TypedSession) typeLine(d Deps, k kept, w keptWindow, r TypeSessionReq
 		return refuse("session %s is at a dialog", k.Name)
 	case errors.Is(err, session.ErrUnsent):
 		return refuse("the input of session %s holds unsent text", k.Name)
+	case errors.Is(err, session.ErrShared):
+		return refuse("session %s: %v", k.Name, err)
 	}
 	return err
 }

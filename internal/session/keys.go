@@ -39,10 +39,12 @@ func (t *Tmux) wait(d time.Duration) {
 }
 
 // What stops TypeLine: the screen shows no input box, as when a dialog has
-// taken its place, or the box holds text that was not sent.
+// taken its place, the box holds text that was not sent, or the operator has
+// other panes, such as a shell's, take the same keys.
 var (
 	ErrNoInput = errors.New("the window shows no input box")
 	ErrUnsent  = errors.New("the input box holds unsent text")
+	ErrShared  = errors.New("tmux sends the pane's keys to others too (synchronize-panes)")
 )
 
 // inputChecks is how often TypeLine looks for its text in the input box.
@@ -56,6 +58,13 @@ const inputChecks = 10
 // true once any key may have reached the pane.
 func (t *Tmux) TypeLine(pane, text string, before func() error) (typed bool, err error) {
 	if err := t.leaveMode(pane); err != nil {
+		return false, err
+	}
+	shared, err := t.tmux("display-message", "-p", "-t", pane, "#{pane_synchronized}")
+	if err == nil && strings.TrimSpace(shared) == "1" {
+		err = ErrShared
+	}
+	if err != nil {
 		return false, err
 	}
 	for _, step := range []func() error{before, func() error { return nil }} {

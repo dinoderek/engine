@@ -50,6 +50,12 @@ func TestTheSessionIsItsHarnesssPane(t *testing.T) {
 			if got := k.read("n1"); !got.Alive || got.State != session.StateWaiting {
 				t.Errorf("report %+v", got)
 			}
+			if panes := k.tmux("list-panes", "-t", opened.Window, "-F", "#{pane_id}"); strings.Contains(panes, "\n") {
+				k.tmux("set-option", "-w", "-t", opened.Window, "synchronize-panes", "on")
+				_, err := k.typeLine("t0", "touch x")
+				refused(t, "keys that other panes share", err, "synchronize-panes")
+				k.tmux("set-option", "-w", "-t", opened.Window, "synchronize-panes", "off")
+			}
 			resume := k.request()
 			resume.Request, resume.Resume = "open-2", true
 			_, err = OpenSession(k.Deps, resume)
