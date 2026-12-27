@@ -143,6 +143,7 @@ func TestMigratingTheVersion6FixtureAnswersEveryReadAsBefore(t *testing.T) {
 	emptyProgressRead(t, s, ops)
 	checkStatusRead(t, s, ops)
 	defaultReportSettings(t, s, ops)
+	changeReads(t, s, ops)
 	for _, name := range readOps {
 		if !ops[name] && name != "overview" && name != "plan-detail" && name != "timeline-floor" {
 			t.Errorf("the fixture has no %s read", name)
@@ -159,6 +160,20 @@ func defaultReportSettings(t *testing.T, s Service, ops map[string]bool) {
 		t.Errorf("the migrated store has report settings: %+v", got)
 	}
 	ops[OpReportSettings] = true
+}
+
+// changeReads checks that a store from before drops and deletes lists nothing
+// deleted, and previews a drop of an item it holds, and marks those reads
+// checked.
+func changeReads(t *testing.T, s Service, ops map[string]bool) {
+	t.Helper()
+	if got := call(t, s, op, Request{Op: OpDeleted}).Items; len(got) != 0 {
+		t.Errorf("the migrated store lists deleted items: %+v", got)
+	}
+	if got := call(t, s, op, Request{Op: OpChangePreview, ID: "p2", State: "drop"}).Effects; len(got) == 0 {
+		t.Error("a drop of a migrated plan previews nothing")
+	}
+	ops[OpDeleted], ops[OpChangePreview] = true, true
 }
 
 // emptyReviewReads checks that a store without host notes or review records

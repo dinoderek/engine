@@ -119,6 +119,11 @@ func TestEveryWriteBecomesOneControlRequest(t *testing.T) {
 		{"/api/tasks/t5/move", `{"key":"k","host":"mac","harness":"codex"}`,
 			control.Request{Op: "task-move", ID: "t5", Key: "k", Move: &control.MoveRequest{Host: "mac", Harness: "codex"}}, 0},
 		{"/api/items/t5/priority", `{"key":"k","version":4,"priority":"inherit"}`, control.Request{Op: "priority", ID: "t5", Version: 4, Key: "k", Item: control.Item{Priority: "inherit"}}, 0},
+		{"/api/items/t5/drop", `{"key":"k","version":4,"why":"Split"}`, control.Request{Op: "drop", ID: "t5", Version: 4, Body: "Split", Key: "k"}, 0},
+		{"/api/items/p2/drop", `{"key":"k","version":4}`, control.Request{Op: "drop", ID: "p2", Version: 4, Key: "k"}, 0},
+		{"/api/items/p2/delete", `{"key":"k","version":4}`, control.Request{Op: "delete", ID: "p2", Version: 4, Key: "k"}, 0},
+		{"/api/items/t5/reopen", `{"key":"k"}`, control.Request{Op: "reopen", ID: "t5", Key: "k"}, 0},
+		{"/api/items/p2/restore", `{"key":"k"}`, control.Request{Op: "restore", ID: "p2", Key: "k"}, 0},
 		{"/api/tasks/t5/retry", `{"key":"k","version":4}`, control.Request{Op: "state", State: "todo", ID: "t5", Version: 4, Key: "k"}, 0},
 		{"/api/tasks/t5/complete-external", `{"key":"k","version":4,"pr":"https://example.test/change"}`,
 			control.Request{Op: "complete-external", ID: "t5", Version: 4, Key: "k", Item: control.Item{Kind: "task", PR: "https://example.test/change"}}, 0},
@@ -133,7 +138,11 @@ func TestEveryWriteBecomesOneControlRequest(t *testing.T) {
 		if got := sent[len(sent)-1]; !reflect.DeepEqual(got, tc.want) {
 			t.Errorf("POST %s sent %+v, want %+v", tc.path, got, tc.want)
 		}
-		if !reflect.DeepEqual(env.Data, map[string]any{"version": float64(7), "update": float64(91)}) {
+		data := map[string]any{"version": float64(7), "update": float64(91)}
+		if tc.want.Op == "drop" || tc.want.Op == "delete" {
+			data["undo"] = true
+		}
+		if !reflect.DeepEqual(env.Data, data) {
 			t.Errorf("POST %s returned %v, want the new version and update", tc.path, env.Data)
 		}
 	}
@@ -318,6 +327,16 @@ func TestRefusedWritesNeverReachTheControlServer(t *testing.T) {
 		"nor all at once":   {attempt{dashHost, "https://" + dashHost, "application/json"}, "/api/updates/4/ack-all", good, 404},
 		"huge update":       {attempt{dashHost, "https://" + dashHost, "application/json"}, "/api/updates/99999999999/reply", `{"key":"k","body":"x"}`, 404},
 		"other host":        {attempt{"evil.example", "https://evil.example", "application/json"}, "/api/tasks/t5/stop", good, 421},
+		"drop from afar":    {attempt{dashHost, "https://evil.example", "application/json"}, "/api/items/t5/drop", `{"key":"k","version":1}`, 403},
+		"delete from afar":  {attempt{dashHost, "https://evil.example", "application/json"}, "/api/items/t5/delete", `{"key":"k","version":1}`, 403},
+		"reopen, no origin": {attempt{dashHost, "", "application/json"}, "/api/items/t5/reopen", good, 403},
+		"restore as a form": {attempt{dashHost, "https://" + dashHost, "application/x-www-form-urlencoded"}, "/api/items/t5/restore", "key=k", 415},
+		"unversioned drop":  {attempt{dashHost, "https://" + dashHost, "application/json"}, "/api/items/t5/drop", good, 400},
+		"unversioned del.":  {attempt{dashHost, "https://" + dashHost, "application/json"}, "/api/items/t5/delete", good, 400},
+		"a delete's reason": {attempt{dashHost, "https://" + dashHost, "application/json"}, "/api/items/t5/delete", `{"key":"k","version":1,"why":"x"}`, 400},
+		"several to drop":   {attempt{dashHost, "https://" + dashHost, "application/json"}, "/api/items/t5/drop", `{"key":"k","version":1,"ids":["t6"]}`, 400},
+		"versioned reopen":  {attempt{dashHost, "https://" + dashHost, "application/json"}, "/api/items/t5/reopen", `{"key":"k","version":1}`, 400},
+		"repo to delete":    {attempt{dashHost, "https://" + dashHost, "application/json"}, "/api/items/r1/delete", `{"key":"k","version":1}`, 404},
 		"unlisted route":    {attempt{dashHost, "https://" + dashHost, "application/json"}, "/api/tasks/t5/fail", good, 404},
 		"a read as a post":  {attempt{dashHost, "https://" + dashHost, "application/json"}, "/api/plans", good, 405},
 		"the command api":   {attempt{dashHost, "https://" + dashHost, "application/json"}, "/v1/command", `{"op":"edit"}`, 404},

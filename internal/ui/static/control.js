@@ -7,7 +7,7 @@
 // inserted as text.
 window.engine = window.engine || {};
 window.engine.control = function (ctx) {
-  const { el, label } = window.engine.dom;
+  const { el, label, load } = window.engine.dom;
   const $ = ctx.$;
 
   // Every action: its button text, its route, whether it sends the version the
@@ -34,8 +34,16 @@ window.engine.control = function (ctx) {
     "complete-external": { text: "Mark done", heading: "Complete externally", hint: "Complete externally: mark done with a pull request merged outside engine", path: (id) => "/api/tasks/" + id + "/complete-external", versioned: true, confirm: true, done: "Marked done.",
       fields: [{ name: "pr", label: "Pull request URL", type: "url", placeholder: "https://github.com/owner/repo/pull/…", required: "Enter the pull request URL." }],
       effect: "Marks the task done with the pull request below, for work finished outside engine. Nothing checks that it merged, and tasks waiting on it may start." },
+    drop: { text: "Drop", path: (id) => "/api/items/" + id + "/drop", versioned: true, confirm: true, danger: true, preview: true, reports: true,
+      fields: [{ name: "why", label: "Reason", placeholder: "optional" }],
+      effect: "Ends this work without finishing it. You can reopen it later, and it carries on from its branch." },
+    delete: { text: "Delete", path: (id) => "/api/items/" + id + "/delete", versioned: true, confirm: true, danger: true, preview: true, reports: true,
+      effect: "Drops this work if it is open, and hides it from every list. The Deleted state on Plans shows it, to restore." },
+    reopen: { text: "Reopen", path: (id) => "/api/items/" + id + "/reopen", reports: true },
+    restore: { text: "Restore", path: (id) => "/api/items/" + id + "/restore", reports: true },
   };
 
+  const BACK = ["restore", "reopen"]; // the actions that undo a drop or delete
   const forms = new Map(); // item and action -> the form holding its request key
   const notes = new Map(); // item -> the last result, kept across redraws
   let sheet = null; // the open confirmation: what it is for and its nodes
@@ -109,6 +117,16 @@ window.engine.control = function (ctx) {
     if (r.status === 0 || r.status >= 500) return { done: false, retry: true, text: sentence(r.error || "No answer") + " Try again; the same request is resent." };
     forms.delete(slot(f, op));
     if (r.ok) {
+      if (spec.reports) {
+        // An undo still unanswered was of an earlier change: resent, its key
+        // would replay that one's reply.
+        for (const o of BACK) forms.delete(slot(f, o));
+        // The item may leave the page, so the reply shows apart from it.
+        notes.delete(f.id);
+        changes.show(f, r.data || {});
+        await ctx.refreshAll();
+        return { done: true };
+      }
       note(f.id, spec.done, false);
       await ctx.refresh();
       return { done: true };
@@ -122,6 +140,27 @@ window.engine.control = function (ctx) {
     return { done: false, text: r.error || "The dashboard refused the write." };
   }
 
+  const changes = window.engine.changes({ $, undo });
+
+  // undo sends the action that takes f back from the change just made: the one
+  // the item offers now, or the one already sent that got no answer. It
+  // returns why it could not, or "" once the reply shows.
+  async function undo(f) {
+    let op = BACK.find((o) => forms.has(slot(f, o)));
+    if (!op) {
+      try {
+        const { data } = await load("/api/items/" + f.id);
+        op = BACK.find((o) => data.actions.includes(o));
+      } catch (err) {
+        return sentence("Cannot undo it now: " + err.message);
+      }
+      if (!op) return "It cannot be undone from where it now stands.";
+    }
+    const out = await settle(f, op, await formFor(f, op).send(OPS[op].path(f.id), {}));
+    if (out.conflict) return notes.get(f.id).text;
+    return out.done ? "" : out.text;
+  }
+
   async function direct(f, op, button, scope) {
     const was = button.dataset.key;
     button.setAttribute("disabled", "");
@@ -132,7 +171,7 @@ window.engine.control = function (ctx) {
       ctx.render();
     }
     button.removeAttribute("disabled");
-    if (document.activeElement === document.body) refocus([was], scope, f.id);
+    if (document.activeElement === document.body && !refocus([was], scope, f.id)) changes.focus();
   }
 
   // fieldsFor is the body of a write: the version the page read, when the
@@ -186,15 +225,17 @@ window.engine.control = function (ctx) {
 
   // refocus puts focus on the first of the keys that exists, else on the
   // item's buttons, else on its link: an action's button is often gone once
-  // it is done, because the item no longer offers it.
+  // it is done, because the item no longer offers it. It reports whether any
+  // was there.
   function refocus(keys, scope, id) {
     for (const key of [...keys, "acts-" + scope + "-" + id, "open-" + id]) {
       const back = document.querySelector('[data-key="' + CSS.escape(key) + '"]');
       if (back) {
         back.focus();
-        if (document.activeElement === back) return;
+        if (document.activeElement === back) return true;
       }
     }
+    return false;
   }
 
   // close ends the sheet; while a confirm is in flight it stays, so the
@@ -208,7 +249,24 @@ window.engine.control = function (ctx) {
     $("sheet").replaceChildren();
     // The button may be gone: a stopped task offers Resume instead. Focus
     // then goes to the item's buttons, or to its link.
-    refocus([s.opener], s.scope, s.f.id);
+    // A deleted item leaves nothing to go back to but the reply.
+    if (!refocus([s.opener], s.scope, s.f.id) && applied) changes.focus();
+  }
+
+  // preview fills a sheet with what the change would do to the item as it is
+  // now, as the server says it. Until it does, nothing can be confirmed; a
+  // change the server would refuse never can.
+  async function preview(s, list) {
+    try {
+      const env = await load("/api/items/" + s.f.id + "/preview?change=" + s.op);
+      if (sheet !== s) return;
+      list.replaceChildren(...env.data.effects.map((text) => el("li", {}, text)));
+      s.ok.removeAttribute("disabled");
+    } catch (err) {
+      if (sheet !== s) return;
+      list.replaceChildren();
+      say(s, sentence("Cannot " + s.op + " it now: " + err.message), true);
+    }
   }
 
   // open asks before sending: it names the item, its state and the effect.
@@ -230,6 +288,8 @@ window.engine.control = function (ctx) {
     const cancel = el("button", { type: "button", class: "act", id: "sheet-cancel" }, "Cancel");
     const ok = el("button", { type: "button", class: "act primary" + (spec.danger ? " danger" : ""), id: "sheet-ok" }, spec.text);
     const result = el("p", { class: "sheet-result", role: "status" });
+    const effects = spec.preview ? el("ul", { class: "sheet-effects", "aria-live": "polite" }, el("li", {}, "Reading what this will do…")) : null;
+    if (effects) ok.setAttribute("disabled", "");
     cancel.addEventListener("click", () => close(false));
     ok.addEventListener("click", confirm);
     sheet = { f, op, opener, scope, inputs, ok, cancel, result, busy: false };
@@ -238,11 +298,14 @@ window.engine.control = function (ctx) {
       el("p", { class: "sheet-item" }, el("span", { class: "id" }, f.id), " · " + f.title),
       el("p", { class: "sheet-state" }, "State: " + f.state),
       el("p", { id: "sheet-effect", class: "sheet-effect" }, spec.effect),
+      effects || "",
       ...inputs.map((input) => el("label", { class: "sheet-field", for: input.id }, input.getAttribute("aria-label"), input)),
       result,
       el("div", { class: "sheet-buttons" }, cancel, ok));
     $("sheet-back").hidden = false;
-    (inputs[0] || cancel).focus();
+    // An optional reason takes no focus: a phone's keyboard would cover the effects.
+    (spec.preview ? cancel : inputs[0] || cancel).focus();
+    if (effects) preview(sheet, effects);
   }
 
   // trap keeps Tab inside the sheet and lets Escape or a tap outside cancel.

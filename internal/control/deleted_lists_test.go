@@ -51,7 +51,7 @@ func listReads(repo, plan string) map[string]Request {
 // oneItemReads are the read operations that answer about the one item, run
 // or setting they name, a deleted one's too, and host-status, which shows the
 // windows a host has open.
-var oneItemReads = []string{"host-status", "unattended-show", "conversion-preview", "get", "reviews", "timeline", "timeline-floor", "archive-list", "archive-get", "balance-show", OpReportSettings}
+var oneItemReads = []string{"host-status", "unattended-show", "conversion-preview", "get", "reviews", "timeline", "timeline-floor", "archive-list", "archive-get", "balance-show", OpReportSettings, OpChangePreview}
 
 // recorded gives task a record of every kind a list may show.
 func recorded(t *testing.T, s Service, task Item, a Actor, now time.Time) {
@@ -87,7 +87,8 @@ func recorded(t *testing.T, s Service, task Item, a Actor, now time.Time) {
 }
 
 // No list, report or message source names a deleted plan or task, whatever
-// records it left. A new read operation must be listed here.
+// records it left, but the list of deleted ones
+// (TestTheDeletedListShowsWhatCanBeRestored). A new read operation must be listed here.
 func TestNoListShowsADeletedPlanOrTask(t *testing.T) {
 	t.Parallel()
 	s := service(t)
@@ -147,7 +148,7 @@ func TestNoListShowsADeletedPlanOrTask(t *testing.T) {
 	}
 	for _, name := range readOps {
 		covered := func(r Request) bool { return r.Op == name }
-		if !slices.Contains(oneItemReads, name) && !slices.ContainsFunc(slices.Collect(maps.Values(listReads("", ""))), covered) {
+		if name != OpDeleted && !slices.Contains(oneItemReads, name) && !slices.ContainsFunc(slices.Collect(maps.Values(listReads("", ""))), covered) {
 			t.Errorf("the %s read is in neither listReads nor oneItemReads", name)
 		}
 	}

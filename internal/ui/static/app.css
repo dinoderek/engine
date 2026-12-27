@@ -285,6 +285,15 @@ a.card-title:hover { text-decoration: underline; }
   .sheet-buttons .act { flex: 1; }
   .act { padding: 8px 14px; }
 }
+.sheet-effects { margin: 6px 0; padding-left: 20px; }
+/* The reply to a drop, delete, reopen or restore stays at the foot of the
+   page, over the phone's panel and under the sheet, until it is dismissed. */
+.change { position: sticky; bottom: 0; z-index: 15; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px 16px; padding: 8px 16px; background: var(--ground); border-top: 2px solid var(--ink); }
+.change[hidden], .change button[hidden] { display: none; }
+.change-text { flex: 1 1 280px; min-width: 0; max-height: 30vh; overflow: auto; overflow-wrap: anywhere; }
+.change-text p { margin: 0 0 4px; }
+.change-text .bad { color: var(--danger); }
+.change-buttons { display: flex; gap: 8px; }
 /* An item's ID leads its name, set apart by colour, the mono font and space. */
 .id { color: var(--muted); margin-right: 4px; white-space: nowrap; }
 .meta .id, .muted .id, .sheet-item .id { margin-right: 0; }

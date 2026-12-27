@@ -44,20 +44,24 @@ type PlanRow struct {
 	// After are the plans and tasks a waiting plan waits on.
 	AfterNames []string `json:"after_names,omitempty"`
 	After      []string `json:"after,omitempty"`
+	// Kind is "task" for a task deleted by itself, which only the list of
+	// deleted items shows.
+	Kind string `json:"kind,omitempty"`
 }
 
 // Filter narrows and orders the plan list. Every set field must match.
-// State is a plan status, stateRunning, or empty or stateAll for any; Sort
-// is one of sorts, empty for the first.
+// State is a plan status, stateRunning, stateDeleted, or empty or stateAll for
+// any; Sort is one of sorts, empty for the first.
 type Filter struct {
 	Repo, State, Query, Sort string
 }
 
-// The state filter's choices besides a status: plans being coordinated, and
-// every plan.
+// The state filter's choices besides a status: plans being coordinated, every
+// plan not deleted, and the deleted plans and tasks, which no other shows.
 const (
 	stateRunning = "running"
 	stateAll     = "all"
+	stateDeleted = "deleted"
 )
 
 // planStatuses are every status a plan can have, in the order a plan moves
@@ -168,6 +172,36 @@ func planList(repos, plans []control.Item, f Filter) PlanList {
 	return out
 }
 
+// deletedList projects the deleted plans and tasks, and applies the filter's
+// other fields. An item is as new as its delete, and a one-shot is one row.
+func deletedList(repos, items []control.Item, f Filter) PlanList {
+	rows := make([]control.Item, 0, len(items))
+	tasks, shown := map[string]control.Item{}, map[string]bool{}
+	for _, it := range items {
+		tasks[it.ID] = it
+		shown[it.DisplayTask] = true
+	}
+	for _, it := range items {
+		if shown[it.ID] {
+			continue // its one-shot's row shows it
+		}
+		if t, ok := tasks[it.DisplayTask]; ok {
+			it.Name, it.Title, it.Priority = t.Name, t.Title, t.Priority
+		}
+		it.Status, it.Coordinating, it.After, it.AfterNames, it.Updated = stateDeleted, false, nil, nil, it.Deleted.At
+		rows = append(rows, it)
+	}
+	f.State = stateAll
+	out := planList(repos, rows, f)
+	out.States = slices.Clone(planStatuses)
+	for i, row := range out.Plans {
+		if isTask(row.ID) {
+			out.Plans[i].Kind = "task"
+		}
+	}
+	return out
+}
+
 func matches(p PlanRow, f Filter, query string) bool {
 	if f.Repo != "" && p.Repo != f.Repo || !stateMatches(p, f.State) {
 		return false
@@ -198,7 +232,8 @@ func planDetail(id string, view []control.Item, live []control.Attempt, sessions
 		items[it.ID] = it
 	}
 	plan := items[id]
-	out := PlanDetail{Plan: PlanRow{Name: plan.Name, Priority: plan.Priority, ID: plan.ID, Repo: plan.Repo, Slug: items[plan.Repo].Slug, Title: plan.Title, State: cmp.Or(plan.Status, plan.State), After: plan.After, AfterNames: plan.AfterNames}, Tasks: []TaskRow{}, Delivery: plan.Progress, Controls: itemControls(plan, control.Attempt{})}
+	out := PlanDetail{Plan: PlanRow{Name: plan.Name, Priority: plan.Priority, ID: plan.ID, Repo: plan.Repo, Slug: items[plan.Repo].Slug, Title: plan.Title, State: shownState(plan), After: plan.After, AfterNames: plan.AfterNames}, Tasks: []TaskRow{}, Delivery: plan.Progress,
+		Controls: itemControls(plan, control.Attempt{}, surroundings{Merged: holdsMerged(id, view)})}
 	hosts := activeHosts(live)
 	feedback := feedbackByTask(sessions)
 	asked := plan.Question
@@ -207,8 +242,8 @@ func planDetail(id string, view []control.Item, live []control.Attempt, sessions
 		if t.Kind != "task" || t.Plan != id {
 			continue
 		}
-		row := TaskRow{Name: t.Name, ID: t.ID, Title: t.Title, State: cmp.Or(t.Status, t.State), Host: hosts[t.Attempt], Waiting: []Prerequisite{}, Feedback: feedback[t.ID],
-			Held: t.Held, Landed: t.Landed, DeliveryWait: t.DeliveryWait, Controls: itemControls(t, currentAttempt(live, t.Attempt))}
+		row := TaskRow{Name: t.Name, ID: t.ID, Title: t.Title, State: shownState(t), Host: hosts[t.Attempt], Waiting: []Prerequisite{}, Feedback: feedback[t.ID],
+			Held: t.Held, Landed: t.Landed, DeliveryWait: t.DeliveryWait, Controls: itemControls(t, currentAttempt(live, t.Attempt), surroundings{Plan: plan})}
 		// The plan's open question holds up every task waiting to start.
 		held := asked != nil && row.Host == "" && t.State == "todo"
 		if held && row.Feedback == nil {

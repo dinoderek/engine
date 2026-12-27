@@ -51,6 +51,8 @@ type ghPR struct {
 	Base, Merged        string
 	// Opened and MergedAt are when it opened and merged.
 	Opened, MergedAt time.Time
+	// Comments are what was said on it.
+	Comments []string
 }
 
 // ghPush is a push the repository's activity API lists.
@@ -192,6 +194,8 @@ func (g *fakeGitHub) run(args ...string) (string, error) {
 		return "main\n", nil
 	case len(args) > 4 && args[0] == "pr" && args[1] == "merge" && args[4] == g.slug:
 		return g.merge(args)
+	case len(args) > 4 && args[0] == "pr" && args[1] == "close" && args[4] == g.slug:
+		return g.closePR(args)
 	case len(args) > 5 && args[0] == "api" && args[3] == "repos/"+g.slug+"/activity":
 		return g.listed(func() any { return append([]ghPush{}, g.pushes[strings.TrimPrefix(args[5], "ref=refs/heads/")]...) })
 	case len(args) > 5 && args[0] == "api" && args[3] == "repos/"+g.slug+"/actions/runs":
@@ -220,10 +224,14 @@ func (g *fakeGitHub) view(number string) (string, error) {
 		return "", fmt.Errorf("gh pr view %s: no pull request", number)
 	}
 	owner, name, _ := strings.Cut(g.slug, "/")
+	comments := []map[string]string{}
+	for _, body := range p.Comments {
+		comments = append(comments, map[string]string{"body": body})
+	}
 	data, err := json.Marshal(map[string]any{"number": p.Number, "createdAt": p.Opened, "mergedAt": p.MergedAt, "state": p.State, "headRefOid": g.headOf(p), "baseRefName": cmp.Or(p.Base, "main"), "mergeable": "MERGEABLE",
 		"mergeStateStatus": "CLEAN", "reviewDecision": "", "statusCheckRollup": p.Checks, "title": p.Title, "body": p.Body,
 		"headRefName": p.Branch, "isCrossRepository": p.Cross, "headRepository": map[string]string{"name": name},
-		"headRepositoryOwner": map[string]string{"login": owner}, "mergeCommit": map[string]string{"oid": p.Merged}})
+		"headRepositoryOwner": map[string]string{"login": owner}, "mergeCommit": map[string]string{"oid": p.Merged}, "comments": comments})
 	return string(data), err
 }
 
@@ -256,6 +264,22 @@ func (g *fakeGitHub) compare(span, field string) (string, error) {
 		a, b = b, a
 	}
 	return g.originGit("rev-list", "--count", a+".."+b) + "\n", nil
+}
+
+// closePR closes an open PR with the comment it is given. Its branch stays.
+func (g *fakeGitHub) closePR(args []string) (string, error) {
+	n, _ := strconv.Atoi(args[2])
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	p := g.prs[n]
+	if p == nil || p.State != "OPEN" {
+		return "", fmt.Errorf("gh pr close %d: not open", n)
+	}
+	p.State, p.Head = "CLOSED", g.headOf(p)
+	if i := slices.Index(args, "--comment"); i > 0 {
+		p.Comments = append(p.Comments, args[i+1])
+	}
+	return "", nil
 }
 
 // merge squashes the PR's head onto main: a new commit with the merged tree,

@@ -36,11 +36,11 @@ func TestPlanActionsFollowTheStoredState(t *testing.T) {
 
 func TestAWaitingPlanIsRunNowOrStoppedToDropTheWait(t *testing.T) {
 	waiting := control.Item{Kind: "plan", State: "approved", ApprovedVersion: 2, Version: 3, After: []string{"p1"}}
-	if got := itemControls(waiting, control.Attempt{}); !reflect.DeepEqual(got.Actions, []string{"run", "stop", "priority"}) {
+	if got := itemControls(waiting, control.Attempt{}, surroundings{}); !reflect.DeepEqual(got.Actions, []string{"run", "stop", "priority", "drop", "delete"}) {
 		t.Fatalf("waiting plan actions = %v, want run and stop", got.Actions)
 	}
 	waiting.Coordinating = true
-	if got := itemControls(waiting, control.Attempt{}); !reflect.DeepEqual(got.Actions, []string{"stop", "priority"}) {
+	if got := itemControls(waiting, control.Attempt{}, surroundings{}); !reflect.DeepEqual(got.Actions, []string{"stop", "priority", "drop", "delete"}) {
 		t.Fatalf("coordinating plan actions = %v, want stop", got.Actions)
 	}
 }
@@ -84,14 +84,14 @@ func TestTaskActionsFollowTheStateAndTheExecution(t *testing.T) {
 
 func TestItemControlsCarryTheVersionTheWritesSend(t *testing.T) {
 	plan := control.Item{ID: "p1", Kind: "plan", State: "prepare", Version: 4}
-	if got := itemControls(control.Item{Kind: "task", State: "cancelled", Version: 2}, control.Attempt{State: "ended"}); !reflect.DeepEqual(got.Actions, []string{}) {
+	if got := itemControls(control.Item{Kind: "task", State: "cancelled", Version: 2}, control.Attempt{State: "ended"}, surroundings{}); !reflect.DeepEqual(got.Actions, []string{"reopen", "delete"}) {
 		t.Fatalf("a cancelled task's actions: %v", got.Actions)
 	}
-	if got := itemControls(plan, control.Attempt{State: "running"}); got.Version != 4 || !reflect.DeepEqual(got.Actions, []string{"approve", "priority"}) {
+	if got := itemControls(plan, control.Attempt{State: "running"}, surroundings{}); got.Version != 4 || !reflect.DeepEqual(got.Actions, []string{"approve", "priority", "drop", "delete"}) {
 		t.Fatalf("plan controls = %+v", got)
 	}
 	task := control.Item{ID: "t1", Kind: "task", State: "failed", Version: 7}
-	if got := itemControls(task, control.Attempt{}); got.Version != 7 || !reflect.DeepEqual(got.Actions, []string{"retry", "complete-external", "priority"}) {
+	if got := itemControls(task, control.Attempt{}, surroundings{}); got.Version != 7 || !reflect.DeepEqual(got.Actions, []string{"retry", "complete-external", "priority", "drop", "delete"}) {
 		t.Fatalf("task controls = %+v", got)
 	}
 }
@@ -131,13 +131,13 @@ func TestItemRouteOffersControls(t *testing.T) {
 		id   string
 		want offer
 	}{
-		{"t1", offer{3, []string{"retry", "complete-external", "priority"}, false}},
-		{"t2", offer{5, []string{"resume", "complete-external", "priority"}, true}},
-		{"t3", offer{2, []string{"priority"}, false}},
-		{"p5", offer{9, []string{"approve", "priority"}, false}},
-		{"t4", offer{6, []string{"task-stop", "priority"}, false}},
-		{"t7", offer{6, []string{"priority"}, false}},
-		{"t8", offer{8, []string{"retry", "priority"}, false}},
+		{"t1", offer{3, []string{"retry", "complete-external", "priority", "drop", "delete"}, false}},
+		{"t2", offer{5, []string{"resume", "complete-external", "priority", "drop", "delete"}, true}},
+		{"t3", offer{2, []string{"priority", "drop", "delete"}, false}},
+		{"p5", offer{9, []string{"approve", "priority", "drop", "delete"}, false}},
+		{"t4", offer{6, []string{"task-stop", "priority", "drop", "delete"}, false}},
+		{"t7", offer{6, []string{"priority", "drop", "delete"}, false}},
+		{"t8", offer{8, []string{"retry", "priority", "drop", "delete"}, false}},
 		{"t9", offer{8, []string{}, false}},
 	} {
 		id, want := c.id, c.want
@@ -150,8 +150,8 @@ func TestItemRouteOffersControls(t *testing.T) {
 			t.Errorf("%s: version %d, actions %v, held %t; want %+v", id, env.Data.Version, env.Data.Actions, env.Data.Held, want)
 		}
 	}
-	want := "get,attempts,get,attempts,get,attempts,get,get,attempts,get,attempts,get,attempts,get"
+	want := "get,attempts,get,attempts,get,attempts,get,list,get,attempts,get,attempts,get,attempts,get"
 	if got := strings.Join(fc.calls(), ","); got != want {
-		t.Fatalf("calls = %s: attempts are read for each unfinished task that has one", got)
+		t.Fatalf("calls = %s: attempts are read for each unfinished task that has one, and an open plan's tasks", got)
 	}
 }

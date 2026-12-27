@@ -6,15 +6,15 @@ For the records it reads, load `control-server.md`; to change its writes, `dashb
 
 ## Dashboard
 
-`engine ui` serves a dashboard on `127.0.0.1:7332` and, unless `--local`, that port of the machine's Tailscale addresses; `--listen` takes another loopback address.
+`engine ui` serves `127.0.0.1:7332` and, unless `--local`, that port of the machine's Tailscale addresses; `--listen` takes another loopback address.
 
 GET and HEAD forward only `readOps` in `internal/ui/upstream.go`, with `Cache-Control: no-store`. Failed reads leave prior data marked stale. For the Gates page and its reports, load `gate-reports.md`.
 
-Decisions shows delegated answers and review rulings (`unattended.md`). Task panels show review reports, findings, attestations, audits and timelines, including phase gaps. The Metrics view filters by repo, plan, reviewer model and UTC dates. To change its counts, load `review-metrics.md`.
+Decisions shows delegated answers and review rulings (`unattended.md`). Task panels show reviews, attestations, audits and timelines. The Metrics view filters by repo, plan, reviewer model and UTC dates. To change its counts, load `review-metrics.md`.
 
 A refresh reads `overview`, `plan-detail` and thread `updates` after its cursor. A 400 or 404 on an aggregate read triggers fallback for ten minutes. Descriptions render as CommonMark plus tables: raw HTML stays text, images show alt text, and only absolute http, https and mailto links act. For message parts, load `operator-messages.md`. The inbox and thread render parts or the full body as text.
 
-Rows and panels show names but links keep IDs. One-shots open the task directly. The list defaults to coordinated plans, newest change first. A plan's creation and last change are its first update and the newest on it or its tasks, acknowledgements aside.
+Rows and panels show names but links keep IDs. One-shots open the task directly. The list defaults to coordinated plans, newest change first; only its Deleted state lists deleted work (`changing-work.md`). A plan's creation and last change are its first update and the newest on it or its tasks, acknowledgements aside.
 
 The per-plan view lists unfinished prerequisites, other plans' included. Inbox shows questions and stuck work. For Now and Progress, load `reports.md`. A todo task waiting to start has the plan's question as feedback. On Plans and Sessions, "Needs feedback" opens the question's thread at its update over it, on the plan's thread when it asked (`internal/ui/static/sessions.js`).
 

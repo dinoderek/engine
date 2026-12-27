@@ -69,7 +69,7 @@ const scenarios = {
       assert.ok(t.seen.includes("/api/overview?state=running&sort=updated"), "the defaults reach the server: " + t.seen);
       assert.equal(t.$("state").value, "running");
       assert.equal(t.$("sort").value, "updated");
-      assert.deepEqual(t.$("state").querySelectorAll("option").map((o) => o.getAttribute("value")), ["running", "all", ...STATES]);
+      assert.deepEqual(t.$("state").querySelectorAll("option").map((o) => o.getAttribute("value")), ["running", "all", "deleted", ...STATES]);
       const first = t.$("plans").querySelector("a");
       assert.equal(first.querySelector(".id").textContent, "p24");
       assert.ok(first.textContent.startsWith("p24 Control server rollout"));
