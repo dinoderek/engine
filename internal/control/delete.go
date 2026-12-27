@@ -241,11 +241,13 @@ func (c *changing) restore(item Item, why string) {
 		return
 	}
 	if err := c.hosted(item); err != nil {
-		// Its plan's reopening, if it is only dropped, brings it back too.
-		d := *item.Dropped
-		d.Plan = item.Plan
-		item.Dropped = &d
-		c.tx.PutItem(item)
+		if c.tx.item(item.Plan).Dropped != nil {
+			// Its plan's reopening brings it back too.
+			d := *item.Dropped
+			d.Plan = item.Plan
+			item.Dropped = &d
+			c.tx.PutItem(item)
+		}
 		c.set(item.ID, "restored", "It stays dropped: "+err.Error()+".")
 		return
 	}

@@ -114,6 +114,8 @@ func (s Service) edit(tx *Tx, a Actor, r Request) (Response, error) {
 		return Response{}, err
 	}
 	old.Version++
+	c := s.changing(tx, a)
+	c.remember(old)
 	tx.PutItem(old)
 	if err := validateGraph(tx, old, kept); err != nil {
 		return Response{}, err
@@ -124,6 +126,7 @@ func (s Service) edit(tx *Tx, a Actor, r Request) (Response, error) {
 	tx.AppendUpdate(a, r, "edited", old.Body, s.now())
 	out := Response{Item: &old}
 	if plan := Root(tx, old); a.Role == "operator" && old.Kind == "task" && !slices.Equal(kept, old.Depends) {
+		out.Next = c.newFinal(plan)
 		if gap := planGap(plan, tx.ItemsOfPlan(plan.ID)); gap != "" {
 			out.Next = plan.ID + " " + gap + "."
 		}

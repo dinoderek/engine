@@ -38,8 +38,9 @@ func (c *changing) reopenable(item Item) error {
 }
 
 // hosted refuses an open task its plan could not run: the plan is dropped or
-// done, or its final task is delivering it, which would leave the task
-// behind.
+// done, its final task is delivering it, which would leave the task behind, or
+// a wait recorded while the task was deleted, and so in no plan's list, closes
+// a cycle with it.
 func (c *changing) hosted(item Item) error {
 	if item.Kind != "task" {
 		return nil
@@ -50,7 +51,11 @@ func (c *changing) hosted(item Item) error {
 		return problem(409, "%s's plan %s is dropped: reopen the plan", item.ID, plan.ID)
 	case plan.State == "done":
 		return problem(409, "%s's plan %s is done: add the work to another plan", item.ID, plan.ID)
-	case EffectiveDelivery(plan) != DeliveryPlan:
+	}
+	if err := validateGraph(c.tx, item, item.Depends); err != nil {
+		return problem(409, "%s cannot be open: %s", item.ID, err)
+	}
+	if EffectiveDelivery(plan) != DeliveryPlan {
 		return nil
 	}
 	final, err := planAcceptance(c.tx, plan)
@@ -66,7 +71,7 @@ func (c *changing) reopen(item Item, why string) {
 		return
 	}
 	known := item.Dropped != nil
-	var with []string
+	var with, notes []string
 	if item.State == StateCancelled {
 		item.State, item.Dropped = stateBefore(c.tx, item), nil
 		c.put(item, "reopened", because("reopened: "+item.State, why))
@@ -77,11 +82,14 @@ func (c *changing) reopen(item Item, why string) {
 		// A record from before drops were recorded names no plan: its
 		// plan's drop was the only way to it.
 		if d := t.Dropped; d != nil && d.Plan == item.ID || !known && d == nil && t.State == StateCancelled {
+			if err := c.hosted(t); err != nil && t.State == StateCancelled {
+				notes = append(notes, fmt.Sprintf("%s stays dropped: %s.", t.ID, err))
+				continue
+			}
 			c.reopenTask(t, why)
 			with = append(with, t.ID)
 		}
 	}
-	var notes []string
 	if len(with) > 0 {
 		notes = append(notes, "Reopened with it: "+strings.Join(with, ", ")+".")
 	}

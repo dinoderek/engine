@@ -161,14 +161,32 @@ func TestAMergeThatLandsAfterADropApplied(t *testing.T) {
 			for range 3 {
 				pass(t, c)
 			}
-			done, plan := itemNow(t, c, task.ID), itemNow(t, c, task.Plan)
-			if done.State != "done" || done.Dropped != nil || done.Deleted != nil || len(m.merges()) != 1 {
-				t.Errorf("one-shot %t, %s: the task after %d merge calls %+v", oneShot, operation, len(m.merges()), done)
+			if len(m.merges()) != 1 {
+				t.Errorf("one-shot %t, %s: %d merge calls", oneShot, operation, len(m.merges()))
 			}
-			want := map[bool]string{false: control.StateCancelled, true: "done"}[oneShot]
-			if plan.State != want || plan.Deleted != nil || (plan.Dropped == nil) != oneShot || itemNow(t, c, other.ID).Deleted != nil {
-				t.Errorf("one-shot %t, %s: the plan %+v", oneShot, operation, plan)
+			wantMerged(t, c, task, other.ID, oneShot)
+			says := "is dropped, not deleted"
+			if oneShot {
+				says = "is not dropped: its work merged first"
+			}
+			if told := noticesWith(t, c, task.ID, says); (len(told) == 1) != (oneShot || operation == "delete") {
+				t.Errorf("one-shot %t, %s: told %+v", oneShot, operation, told)
 			}
 		}
+	}
+}
+
+// wantMerged checks that task is done, and its plan with it if it is a
+// one-shot, else still dropped, and that neither it, its plan nor other is
+// deleted.
+func wantMerged(t *testing.T, c *Coordinator, task control.Item, other string, oneShot bool) {
+	t.Helper()
+	done, plan := itemNow(t, c, task.ID), itemNow(t, c, task.Plan)
+	if done.State != "done" || done.Dropped != nil || done.Deleted != nil {
+		t.Errorf("one-shot %t: the task %+v", oneShot, done)
+	}
+	want := map[bool]string{false: control.StateCancelled, true: "done"}[oneShot]
+	if plan.State != want || plan.Deleted != nil || (plan.Dropped == nil) != oneShot || itemNow(t, c, other).Deleted != nil {
+		t.Errorf("one-shot %t: the plan %+v", oneShot, plan)
 	}
 }

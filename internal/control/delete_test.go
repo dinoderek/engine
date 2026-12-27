@@ -135,6 +135,79 @@ func TestATaskWithACommitOnTheBranchIsDroppedNotDeleted(t *testing.T) {
 	}
 }
 
+// A task restored while the final task integrates stays dropped, and changes
+// nothing for the final task, which still delivers.
+func TestARestoreLeavesAnIntegratingFinalTaskToDeliver(t *testing.T) {
+	t.Parallel()
+	d := newDelivering(t)
+	call(t, d.s, op, Request{Op: "delete", ID: d.two.ID})
+	call(t, d.s, op, Request{Op: "edit", ID: d.acc.ID, Set: []string{"depends"}, Item: Item{Depends: []string{d.one.ID}}})
+	d.land(t, d.review(t, d.one), d.one, evidence('a', 'b'))
+	a := d.review(t, d.acc)
+	ev := fullGate('c')
+	ev.Base = sha('b')
+	req := call(t, d.s, a, integrate(d.acc.ID, ev)).Updates[0]
+	back := changeOf(t, call(t, d.s, op, Request{Op: "restore", ID: d.two.ID}), d.two.ID)
+	wantNotes(t, back, []string{"It stays dropped: "})
+	if two := d.item(t, d.two.ID); two.State != StateCancelled || two.Dropped.Plan != "" {
+		t.Errorf("the restored task %+v", two)
+	}
+	// A reopened plan may leave a task dropped that had gone with it.
+	storeWrite(t, d.s, func(tx *Tx) {
+		two := tx.item(d.two.ID)
+		two.Dropped.Plan = d.plan.ID
+		tx.PutItem(two)
+	})
+	if err := d.s.RecordIntegrated(d.acc.ID, req.ID, sha('b'), "pushed"); err != nil {
+		t.Fatal(err)
+	}
+	if got := d.item(t, d.acc.ID); got.State != "in-review" || got.Integrated != nil {
+		t.Fatalf("the final task %+v", got)
+	}
+	call(t, d.s, a, finalTurn(d.acc.ID))
+	if got := d.holder(t); got != d.acc.ID {
+		t.Errorf("the turn is %q's", got)
+	}
+}
+
+// While a task is deleted, its plan may come to be waited on by the very work
+// the task waits on. Opening it would then close a cycle, so it stays dropped.
+func TestARestoreOrReopenThatClosesACycleLeavesTheTaskDropped(t *testing.T) {
+	t.Parallel()
+	for _, withPlan := range []bool{false, true} {
+		s := service(t)
+		repo, p := repoPlan(t, s)
+		q := newPlan(t, s, repo.ID, "")
+		far := newTask(t, s, repo.ID, q.ID)
+		newTask(t, s, repo.ID, p.ID)
+		a := taskAfter(t, s, repo.ID, p.ID, far.ID)
+		approve(t, s, p)
+		approve(t, s, q)
+		wait := Request{Op: "run", ID: q.ID, Item: Item{After: []string{p.ID}}}
+		if got := refused(t, s, wait); !strings.Contains(got.Message, "cycle") && !strings.Contains(got.Message, "waits") {
+			t.Fatalf("a cycle: %+v", got)
+		}
+		call(t, s, op, Request{Op: "delete", ID: a.ID})
+		call(t, s, op, wait)
+		var c Change
+		if withPlan {
+			call(t, s, op, Request{Op: "drop", ID: p.ID})
+			call(t, s, op, Request{Op: "restore", ID: a.ID})
+			c = changeOf(t, call(t, s, op, Request{Op: "reopen", ID: p.ID}), p.ID)
+			wantNotes(t, c, []string{a.ID + " stays dropped: "})
+		} else {
+			c = changeOf(t, call(t, s, op, Request{Op: "restore", ID: a.ID}), a.ID)
+		}
+		wantNotes(t, c, []string{"stays dropped: ", "cycle"})
+		if got := itemOf(t, s, a.ID); got.State != StateCancelled || got.Deleted != nil {
+			t.Errorf("the restored task %+v", got)
+		}
+		if got := refused(t, s, Request{Op: "reopen", ID: a.ID}); got.Status != 409 || !strings.Contains(got.Message, "cycle") {
+			t.Errorf("reopened: %+v", got)
+		}
+	}
+}
+
 // A session deletes nothing, but for a planner's own card that never ran.
 func TestAPlannerDeletesOnlyItsOwnUndispatchedCards(t *testing.T) {
 	t.Parallel()

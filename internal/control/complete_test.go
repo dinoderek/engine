@@ -165,6 +165,24 @@ func TestDroppingAChainsFinalTaskTellsTheNewOne(t *testing.T) {
 	}
 }
 
+// An operator's edit that gives a plan a final task again tells that task.
+func TestAnEditThatMakesAFinalTaskTellsIt(t *testing.T) {
+	t.Parallel()
+	d := newDelivering(t)
+	d.review(t, d.two)
+	call(t, d.s, op, Request{Op: "drop", ID: d.acc.ID})
+	edit := func(depends ...string) string {
+		return call(t, d.s, op, Request{Op: "edit", ID: d.two.ID, Set: []string{"depends"}, Item: Item{Depends: depends}}).Next
+	}
+	if next := edit(d.one.ID); !strings.Contains(next, d.two.ID+" is now the final task of "+d.plan.ID) {
+		t.Errorf("the edit replied %q", next)
+	}
+	wantEdited(t, d.s, d.two.ID, "Now the final task of "+d.plan.ID)
+	if next := edit(); !strings.Contains(next, "no single final task") {
+		t.Errorf("the edit back replied %q", next)
+	}
+}
+
 // wantEdited checks that id's newest edit, which wakes its session, says text.
 func wantEdited(t *testing.T, s Service, id, text string) {
 	t.Helper()
