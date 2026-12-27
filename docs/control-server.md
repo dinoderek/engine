@@ -52,7 +52,7 @@ Sessions' card and workflow changes require the current `--version`. Operators m
 
 **Recovery incidents.** Only the coordinator writes them, and applies recovery's `recovery-*` restart, move, hold, pause and unpause transitions, in process, but for the watcher's operator-only `outage-report` of a server outage; operator-only `engine recovery status [--json]` reads them with its policy. Policy and lifecycle: `recovery-policy.md`.
 
-**Other records.** For `engine review` load `review-records.md` (metrics, exports: `review-metrics.md`), for steps, results, upgrades, outages and slot use `reports.md`, for the `timeline` op `task-timeline.md`, for operator-only `engine archive` `run-archive.md`.
+**Other records.** For `engine review` load `review-records.md` (metrics, exports: `review-metrics.md`), for steps, results, upgrades, outages and slot use `reports.md`, for the `timeline` op `task-timeline.md`, for operator-only `engine archive` `run-archive.md`, for `engine initiative` `initiatives.md`.
 
 **Dropping, reopening, deleting, restoring.** Before you change or run `engine drop`, `reopen`, `delete` or `restore`, or what they leave, load `changing-work.md`.
 

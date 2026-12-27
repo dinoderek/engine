@@ -22,6 +22,9 @@ func (s Service) transition(tx *Tx, a Actor, r Request) (Response, error) {
 	if item.Kind != "plan" && r.Op != "state" {
 		return Response{}, problem(400, "only a plan is approved, run or stopped")
 	}
+	if err := noIdea(tx, item, r.Op); err != nil {
+		return Response{}, err
+	}
 	why := ""
 	switch r.Op {
 	case "approve":
@@ -33,6 +36,7 @@ func (s Service) transition(tx *Tx, a Actor, r Request) (Response, error) {
 		}
 		item.State = "approved"
 		item.ApprovedVersion = item.Version
+		item.Initiative = item.Initiative.plan()
 	case "run", "stop":
 		var err error
 		if why, err = s.operatorIntent(tx, a, &item, r); err != nil {
@@ -113,10 +117,13 @@ func approved(tx *Tx, item Item) bool {
 }
 
 // Root is the plan that approves and coordinates item: a task's plan, or a
-// plan itself.
+// plan itself. An initiative, which no one approves or runs, has none.
 func Root(tx *Tx, item Item) Item {
-	if item.Kind == "task" {
+	switch item.Kind {
+	case "task":
 		return tx.item(item.Plan)
+	case KindInitiative:
+		return Item{}
 	}
 	return item
 }

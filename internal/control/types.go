@@ -1,15 +1,9 @@
 // Package control owns engine's server records and transactional operations.
 package control
 
-import (
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/hex"
-	"encoding/json"
-	"time"
-)
+import "time"
 
-// Item is a repository, a feature-level plan, or a task. Version protects edits.
+// Item is a repository, an initiative, a feature-level plan, or a task. Version protects edits.
 type Item struct {
 	ReplayCommits []string  `json:"replay_commits,omitempty"`
 	PlanMove      *PlanMove `json:"plan_move,omitempty"`
@@ -107,6 +101,8 @@ type Item struct {
 	// Deleted its delete. Only the server writes them.
 	Dropped *Drop     `json:"dropped,omitempty"`
 	Deleted *Deletion `json:"deleted,omitempty"`
+	// Initiative is a plan's place in its initiative, when it has one.
+	Initiative *InitiativeLink `json:"initiative,omitempty"`
 	// Progress is a plan in plan delivery's derived facts, and Landed and
 	// DeliveryWait a task's of such a plan, in read responses (withDelivery).
 	// None is ever stored.
@@ -485,16 +481,6 @@ type Response struct {
 	// Observations is a gate-observations-submit's reply, and Observed a get's.
 	Observations *ObservationsKept `json:"observations,omitempty"`
 	Observed     *ObservedRun      `json:"observed,omitempty"`
+	// Initiative is an initiative read's.
+	Initiative *InitiativeView `json:"initiative,omitempty"`
 }
-
-// Secret generates an opaque credential.
-func Secret() string { return hex.EncodeToString(randomBytes()) }
-func randomBytes() []byte {
-	b := make([]byte, 32)
-	if _, err := rand.Read(b); err != nil {
-		panic(err)
-	}
-	return b
-}
-func digest(b []byte) string   { sum := sha256.Sum256(b); return hex.EncodeToString(sum[:]) }
-func fingerprint(v any) string { b, _ := json.Marshal(v); return digest(b) }

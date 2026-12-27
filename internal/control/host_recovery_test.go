@@ -67,6 +67,23 @@ func TestRecoveryPausesAHostAsItsOwnAndLiftsOnlyThatPause(t *testing.T) {
 	}
 }
 
+// A host is no item, though its name may end like one.
+func TestRecoveryPausesAHostNamedLikeAnItem(t *testing.T) {
+	t.Parallel()
+	s := service(t)
+	for _, host := range []string{"box-n1", "box-p1", "n1"} {
+		inc := fleetIncident(t, s, host, "1")
+		call(t, s, coordinator, recoveryPause("recovery-pause", host, inc, "p-"+host))
+		if !hostRecord(t, s, host).Paused {
+			t.Errorf("%s is not paused", host)
+		}
+		call(t, s, coordinator, recoveryPause("recovery-unpause", host, inc, "l-"+host))
+		if hostRecord(t, s, host).Paused {
+			t.Errorf("%s stays paused", host)
+		}
+	}
+}
+
 // Closing a fleet incident lifts the pause it set in the same write, so no
 // pause outlives its incident, and a closed incident pauses nothing.
 func TestClosingAFleetIncidentLiftsItsPause(t *testing.T) {

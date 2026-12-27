@@ -9,7 +9,8 @@ import (
 
 // editFlagFields is the field each flag of a plan or task edit sets.
 var editFlagFields = map[string]string{"title": "title", "body": "body", "body-file": "body", "depends": "depends", "requires": "requires",
-	"harness": "harness", "tier": "tier", "api-key-name": "api_key_name"}
+	"harness": "harness", "tier": "tier", "api-key-name": "api_key_name",
+	"initiative": "initiative", "idea": "idea", "order": "order", "result": "result", "lesson": "lesson"}
 
 // editFlags names the fields a plan or task edit's flags set, so the others
 // keep their value; an empty flag clears its field. A lone --priority is the

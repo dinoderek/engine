@@ -71,6 +71,9 @@ func Main(args []string, e Env) int {
 	if args[0] == "report" {
 		return reportMain(args[1:], e)
 	}
+	if args[0] == "initiative" || args[0] == "init" {
+		return initiativeMain(args[1:], e)
+	}
 	if args[0] == "export" {
 		return exportMain(args[1:], e)
 	}
@@ -248,6 +251,7 @@ func parseCommand(args []string, e Env) (control.Request, error) {
 	fs.StringVar(&depends, "depends", "", "")
 	repoFlags(fs, &r, e.In)
 	questionFlags(fs, &r)
+	linkDone := linkFlags(fs, &r)
 	deliveryDone, integrateDone, beforeDone := deliveryFlags(fs, &r), integrateFlags(fs, &r, &merge), beforeFlag(fs, &r)
 	var why whyFlags
 	fs.Func("why", "", why.text)
@@ -266,7 +270,7 @@ func parseCommand(args []string, e Env) (control.Request, error) {
 	if (r.Op == "answered") != (r.Quote != "") {
 		return r, fmt.Errorf("answered needs --quote with the operator's words, and only it takes one")
 	}
-	if err = cmp.Or(deliveryDone(), integrateDone(), beforeDone()); err != nil {
+	if err = cmp.Or(linkDone(), deliveryDone(), integrateDone(), beforeDone()); err != nil {
 		return r, err
 	}
 	if *toOperator {
@@ -357,7 +361,7 @@ func splitFlags(args []string) ([]string, []string) {
 			continue
 		}
 		flags = append(flags, a)
-		if strings.Contains(a, "=") || a == "--operator" || a == "--json" || a == "--server" || a == "--yes" || a == "--alone" {
+		if strings.Contains(a, "=") || a == "--operator" || a == "--json" || a == "--server" || a == "--yes" || a == "--alone" || a == "--idea" {
 			continue
 		}
 		if i+1 < len(args) {

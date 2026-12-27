@@ -95,8 +95,8 @@ func (c *changing) set(id, state string, notes ...string) {
 // took with it.
 func (c *changing) changed(id string) bool { return c.state[id] != "" }
 
-// targets are the plans and tasks r names, each once, plans first, so that a
-// task named with its plan goes with it. A one-shot's task stands for its
+// targets are the plans, tasks and initiatives r names, each once, plans first,
+// so that a task named with its plan goes with it. A one-shot's task stands for its
 // plan: the two always change together.
 func (c *changing) targets(r Request) ([]Item, error) {
 	ids := r.IDs
@@ -127,8 +127,11 @@ func (c *changing) targets(r Request) ([]Item, error) {
 }
 
 func rankOf(item Item) int {
-	if item.Kind == "plan" {
+	switch item.Kind {
+	case "plan":
 		return 0
+	case KindInitiative:
+		return 2 // after the plans it holds
 	}
 	return 1
 }

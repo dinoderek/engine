@@ -34,6 +34,17 @@ func TestPlanActionsFollowTheStoredState(t *testing.T) {
 	}
 }
 
+func TestAnIdeaIsNotOfferedForApproval(t *testing.T) {
+	idea := control.Item{Kind: "plan", State: "prepare", Version: 1, Initiative: &control.InitiativeLink{ID: "n1", Idea: true}}
+	if got := itemControls(idea, control.Attempt{}, surroundings{}); !reflect.DeepEqual(got.Actions, []string{"priority", "drop", "delete"}) {
+		t.Fatalf("idea actions = %v, want no approve", got.Actions)
+	}
+	idea.Initiative.Idea = false
+	if got := itemControls(idea, control.Attempt{}, surroundings{}); got.Actions[0] != actApprove {
+		t.Fatalf("a prepared plan of an initiative has actions %v, want approve", got.Actions)
+	}
+}
+
 func TestAWaitingPlanIsRunNowOrStoppedToDropTheWait(t *testing.T) {
 	waiting := control.Item{Kind: "plan", State: "approved", ApprovedVersion: 2, Version: 3, After: []string{"p1"}}
 	if got := itemControls(waiting, control.Attempt{}, surroundings{}); !reflect.DeepEqual(got.Actions, []string{"run", "stop", "priority", "drop", "delete"}) {

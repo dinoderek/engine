@@ -45,7 +45,7 @@ func (t *Tx) progressUpdates(first, end int) []Update {
 // attemptsSince are the attempts not ended before from, by ID. Those ended
 // are read a second early: their index rounds its times.
 func (t *Tx) attemptsSince(from time.Time) []Attempt {
-	out := append(t.UnendedAttempts(), fetchAll[Attempt](t, "SELECT data FROM attempts WHERE state='ended' AND "+live("item")+
+	out := append(t.UnendedAttempts(), fetchAll[Attempt](t, "SELECT data FROM attempts WHERE state='ended' AND "+workAttempt+" AND "+live("item")+
 		" AND julianday(json_extract(data,'$.ended'))>=julianday(?)", from.UTC().Add(-time.Second).Format(timeLayout))...)
 	slices.SortFunc(out, func(a, b Attempt) int { return compareIDs(a.ID, b.ID) })
 	return slices.DeleteFunc(out, func(at Attempt) bool { return at.State == "ended" && at.Ended.Before(from) })

@@ -9,7 +9,7 @@ import (
 var (
 	wordPattern  = regexp.MustCompile("^[a-z0-9]{2,16}$")
 	shortPattern = regexp.MustCompile("^[a-z0-9]{2,8}$")
-	workSuffix   = regexp.MustCompile("(?i)(?:^|-)([pt][0-9]+)$")
+	workSuffix   = regexp.MustCompile("(?i)(?:^|-)([ptn][0-9]+)$")
 	repoID       = regexp.MustCompile("(?i)^r[0-9]+$")
 )
 
@@ -113,6 +113,10 @@ func resolveWork(tx *Tx, a Actor, ref *string) error {
 	if id == "" {
 		return nil
 	}
+	if initiativeRef.MatchString(id) && !readable(tx, a, id) {
+		// The same whether there is one, and whether this is its name.
+		return problem(403, "%s is outside this execution's scope", id)
+	}
 	if !strings.EqualFold(id, *ref) {
 		item, ok := tx.Item(id)
 		if !ok {
@@ -130,6 +134,10 @@ func resolveWork(tx *Tx, a Actor, ref *string) error {
 	return nil
 }
 
+// foreignIDs are the operations whose ID names a host, an attempt or a run,
+// never an item.
+var foreignIDs = append([]string{"host-log", "host-move", "host-pause", "host-resume", "attempt-reconcile", "archive-get"}, hostOps...)
+
 // Canonicalize before hashing the request. Do not modify caller-owned slices
 // or filters, which can be reused on retries.
 func resolveNames(tx *Tx, a Actor, r *Request) error {
@@ -140,19 +148,25 @@ func resolveNames(tx *Tx, a Actor, r *Request) error {
 		}
 	}
 	refs := []*string{&r.Item.Plan}
+	if r.Item.Initiative != nil {
+		link := *r.Item.Initiative
+		r.Item.Initiative = &link
+		refs = append(refs, &link.ID)
+	}
 	repos := []*string{&r.Item.Repo}
 	switch r.Op {
 	case "timeline-floor", "gate-report", "gate-runs", "repo-short", "repo-follow-ups", "repo-behind", "gates":
 		repos = append(repos, &r.ID)
-	case "merge-queue", "unattended", "unattended-show":
-		if WorkID(r.ID) != "" {
-			refs = append(refs, &r.ID)
-		} else {
+	case "list", "merge-queue", "unattended", "unattended-show":
+		// A repository's short name may look like an initiative's ID.
+		if id := WorkID(r.ID); id == "" || id == strings.ToLower(r.ID) && strings.HasPrefix(id, initiativePrefix) {
 			repos = append(repos, &r.ID)
 		}
-	case "host-log", "host-move", "host-pause", "host-resume", "attempt-reconcile", "archive-get":
-	default:
 		refs = append(refs, &r.ID)
+	default:
+		if !slices.Contains(foreignIDs, r.Op) {
+			refs = append(refs, &r.ID)
+		}
 	}
 	if r.Filter != nil {
 		f := *r.Filter
@@ -183,8 +197,9 @@ func resolveNames(tx *Tx, a Actor, r *Request) error {
 // snapshots omit the repository and word, even on older records.
 func nameResponse(tx *Tx, out *Response) {
 	repos := map[string]Item{}
+	links := map[string]linkNames{}
 	name := func(i *Item) {
-		if i == nil || i.Kind != "plan" && i.Kind != "task" {
+		if i == nil || i.Kind != "plan" && i.Kind != "task" && i.Kind != KindInitiative {
 			return
 		}
 		repo, ok := repos[i.Repo]
@@ -193,6 +208,7 @@ func nameResponse(tx *Tx, out *Response) {
 			repos[i.Repo] = repo
 		}
 		i.Name = WorkName(repo, *i)
+		nameLink(tx, i, links)
 		if p := i.Progress; p != nil {
 			for i := range p.Waiting {
 				w := &p.Waiting[i]

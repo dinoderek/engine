@@ -61,7 +61,7 @@ func (s Service) now() time.Time {
 }
 
 // readOps change no record: each runs on a view, beside the others.
-var readOps = []string{"unattended-show", "decisions", "conversion-preview", "get", "list", "plan-view", "updates", "inbox", "attempts", "merge-queue", "session-view", "host-status", "host-log", "balance-show", "recovery-status", "overview", "summary", "plan-detail", "reviews", "timeline", "timeline-floor", "review-metrics", "review-export", "timeline-export", "archive-list", "archive-get", "gate-runs", "gate-report", "gate-adoption", OpProgress, OpStatus, OpReportSettings, OpChangePreview, OpDeleted}
+var readOps = []string{"unattended-show", "decisions", "conversion-preview", "get", "list", "plan-view", "updates", "inbox", "attempts", "merge-queue", "session-view", "host-status", "host-log", "balance-show", "recovery-status", "overview", "summary", "plan-detail", "reviews", "timeline", "timeline-floor", "review-metrics", "review-export", "timeline-export", "archive-list", "archive-get", "gate-runs", "gate-report", "gate-adoption", OpProgress, OpStatus, OpReportSettings, OpChangePreview, OpDeleted, OpInitiative, OpBrief}
 
 // unknownOperation opens the refusal of an operation this server lacks, by
 // which a newer client tells an older server.
@@ -210,6 +210,9 @@ func authorizeExecution(tx *Tx, a Actor) error {
 }
 
 func (s Service) apply(tx *Tx, a Actor, r Request) (Response, error) {
+	if err := initiativeField(tx, a, r); err != nil {
+		return Response{}, err
+	}
 	if r.FollowUp != nil && r.Op != "follow-up" {
 		return Response{}, problem(400, "only follow-up accepts a repair report")
 	}
@@ -322,6 +325,10 @@ func (s Service) apply(tx *Tx, a Actor, r Request) (Response, error) {
 		return s.remove(tx, a, r)
 	case "restore":
 		return s.restore(tx, a, r)
+	case OpInitiative, OpBrief, OpFinding, OpFindingClose:
+		return s.initiative(tx, a, r)
+	case OpPlanFinish:
+		return s.finishIdea(tx, a, r)
 	case OpChangePreview:
 		return s.previewChange(tx, a, r)
 	case OpDeleted:
@@ -420,6 +427,9 @@ func (s Service) readItems(tx *Tx, a Actor, r Request) (Response, error) {
 		}
 		oldestFirst(out.Attempts)
 		return out, nil
+	}
+	if r.State == KindInitiative && r.ID != "" && tx.item(r.ID).Kind != "repo" {
+		return Response{}, problem(404, "unknown repository %s", r.ID)
 	}
 	items := tx.ItemsByKindUnder(r.State, r.ID)
 	if r.Waiting && r.ID == "" {

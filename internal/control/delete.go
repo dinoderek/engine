@@ -92,6 +92,10 @@ func (s Service) remove(tx *Tx, a Actor, r Request) (Response, error) {
 		return deletable(tx, item)
 	}
 	err = c.each(r, refuse, func(item Item) {
+		if item.Kind == KindInitiative {
+			c.deleteInitiative(item, Deletion{By: d.By, Why: d.Why, At: d.At})
+			return
+		}
 		if item.State == StateCancelled {
 			c.mark(item, Deletion{By: d.By, Why: d.Why, At: d.At})
 			return
@@ -227,6 +231,10 @@ func (c *changing) restorable(item Item) error {
 }
 
 func (c *changing) restore(item Item, why string) {
+	if item.Kind == KindInitiative {
+		c.restoreInitiative(item, why)
+		return
+	}
 	was := *item.Deleted
 	var with []string
 	if item.Kind == "plan" {
@@ -263,4 +271,7 @@ func (c *changing) restore(item Item, why string) {
 func (c *changing) unmark(item Item, text string) {
 	item.Deleted = nil
 	c.put(item, "restored", text)
+	if item.Kind == "task" {
+		c.s.carded(c.tx, c.a, item.Plan)
+	}
 }

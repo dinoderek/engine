@@ -144,12 +144,35 @@ func TestMigratingTheVersion6FixtureAnswersEveryReadAsBefore(t *testing.T) {
 	checkStatusRead(t, s, ops)
 	defaultReportSettings(t, s, ops)
 	changeReads(t, s, ops)
+	initiativeReads(t, s, ops)
 	for _, name := range readOps {
 		if !ops[name] && name != "overview" && name != "plan-detail" && name != "timeline-floor" {
 			t.Errorf("the fixture has no %s read", name)
 		}
 	}
 	checkAggregates(t, s, reads)
+}
+
+// initiativeReads checks that a store from before initiatives has none, and
+// takes one with a finding and a plan it held.
+func initiativeReads(t *testing.T, s Service, ops map[string]bool) {
+	t.Helper()
+	if got := call(t, s, op, Request{Op: "list", State: KindInitiative}).Items; len(got) != 0 {
+		t.Errorf("the migrated store has initiatives: %v", idsOf(got))
+	}
+	plan := call(t, s, op, Request{Op: "list", State: "plan"}).Items[0]
+	in := newInitiative(t, s, plan.Repo)
+	call(t, s, op, Request{Op: OpFinding, ID: in.ID, Body: "It is slow"})
+	linked := call(t, s, op, linking(plan.ID, InitiativeLink{ID: in.ID}, fieldInitiative)).Item
+	got := call(t, s, op, Request{Op: OpInitiative, ID: in.ID}).Initiative
+	if len(got.Plans) != 1 || got.Plans[0].ID != plan.ID || len(got.Findings) != 1 || linked.Version != plan.Version {
+		t.Errorf("an initiative in the migrated store: %+v", got)
+	}
+	if got := call(t, s, op, Request{Op: OpBrief, ID: in.ID}).Initiative.Brief; got.Body != in.Body {
+		t.Errorf("its brief: %+v", got)
+	}
+	call(t, s, op, linking(plan.ID, InitiativeLink{}, fieldInitiative))
+	ops[OpInitiative], ops[OpBrief] = true, true
 }
 
 // defaultReportSettings checks that a store without report settings reads
