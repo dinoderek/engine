@@ -20,19 +20,20 @@ func (t *Tx) droppingItems() []Item {
 
 // inFlight is what holds item's drop back, or "": its launch, whose window
 // may still open, or its merge or integration, whose outcome is not known.
-// No host call runs while a pass applies drops, so a call still recorded then
-// is one whose reply was lost, and only a coordinated plan reads it back.
+// No host call runs while a pass applies drops. A merge still at its check
+// then holds nothing back: its last call got no answer, and only another call,
+// which could merge, would tell (leftQueue). An integration's outcome is found
+// by a read, which only a coordinated plan makes.
 func (c *changing) inFlight(item Item) string {
 	if at, _ := c.tx.Attempt(item.Attempt); at.State == "dispatching" && !RefusedDispatch(at) {
 		return "its launch " + at.ID
 	}
-	if item.Kind != "task" || c.a.Role == "coordinator" && !Root(c.tx, item).Coordinating {
-		return ""
-	}
-	if e, ok := c.tx.QueueEntry(item.ID); ok && e.Phase == QueueCheck {
+	applying := c.a.Role == "coordinator"
+	if e, ok := c.tx.QueueEntry(item.ID); ok && e.Phase == QueueCheck && !applying {
 		return "its merge"
 	}
-	if in := Root(c.tx, item).Integration; in != nil && in.Call != nil && in.Call.Task == item.ID {
+	plan := Root(c.tx, item)
+	if in := plan.Integration; in != nil && in.Call != nil && in.Call.Task == item.ID && (plan.Coordinating || !applying) {
 		return "its integration"
 	}
 	return ""
@@ -83,8 +84,10 @@ func (s Service) ApplyDrops() (applied []string, err error) {
 		// Tasks first: a plan's drop then finds which still hold it back.
 		slices.SortStableFunc(items, func(x, y Item) int { return rankOf(y) - rankOf(x) })
 		for _, item := range items {
+			c.remember(item)
 			c.apply(tx.item(item.ID))
 		}
+		c.incomplete()
 		for _, id := range c.order {
 			if state := c.state[id]; state == "dropped" || state == "deleted" {
 				applied = append(applied, id)

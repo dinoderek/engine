@@ -70,8 +70,7 @@ func TestADropDuringAMergeAppliesOnceTheMergeEnds(t *testing.T) {
 			if p := refused(t, s, Request{Op: "drop", ID: target}); p.Status != 409 || !strings.Contains(p.Message, "already to be dropped") {
 				t.Errorf("a repeated drop: %+v", p)
 			}
-			wantIdle(t, s)
-			storeWrite(t, s, func(tx *Tx) { // the merge failed; the task is back in the queue
+			storeWrite(t, s, func(tx *Tx) { // the merge was refused; the task is back in the queue
 				e, _ := tx.QueueEntry(task.ID)
 				e.Phase = QueueWaiting
 				tx.PutQueueEntry(e)
@@ -225,9 +224,7 @@ func TestADropDuringAnIntegrationWaitsForIt(t *testing.T) {
 	})
 	c := changeOf(t, call(t, d.s, op, Request{Op: "drop", ID: d.one.ID}), d.one.ID)
 	wantNotes(t, c, []string{"when its integration ends"})
-	if got := applyDrops(t, d.s); len(got) != 0 {
-		t.Fatalf("applied %v", got)
-	}
+	wantIdle(t, d.s)
 	storeWrite(t, d.s, func(tx *Tx) {
 		p := tx.item(d.plan.ID)
 		p.Integration.Call = nil
@@ -235,5 +232,32 @@ func TestADropDuringAnIntegrationWaitsForIt(t *testing.T) {
 	})
 	if got := applyDrops(t, d.s); !slices.Equal(got, []string{d.one.ID}) {
 		t.Fatalf("applied %v", got)
+	}
+}
+
+// A stopped plan's drop applies with an integrate call still recorded. If the
+// call turns out to have landed, the task is done, and shown again.
+func TestAnIntegrationThatLandedVoidsTheDropOfItsTask(t *testing.T) {
+	t.Parallel()
+	d := newDelivering(t)
+	a := d.review(t, d.one)
+	req := call(t, d.s, a, integrate(d.one.ID, evidence('a', 'b'))).Updates[0]
+	launched(t, d.s, itemOf(t, d.s, d.one.ID).Attempt)
+	storeWrite(t, d.s, func(tx *Tx) {
+		p := tx.item(d.plan.ID)
+		p.Integration.Call = &BranchCall{Task: d.one.ID, Request: req.ID, ExpectedTip: sha('a'), Head: sha('b')}
+		tx.PutItem(p)
+	})
+	call(t, d.s, op, Request{Op: "stop", ID: d.plan.ID})
+	call(t, d.s, op, Request{Op: "delete", ID: d.one.ID})
+	applyDrops(t, d.s)
+	if got := d.item(t, d.one.ID); got.State != StateCancelled || got.Deleted == nil {
+		t.Fatalf("the deleted task %+v", got)
+	}
+	if err := d.s.RecordIntegrated(d.one.ID, req.ID, sha('a'), "found at the head"); err != nil {
+		t.Fatal(err)
+	}
+	if got := d.item(t, d.one.ID); got.State != "done" || got.Integrated == nil || got.Dropped != nil || got.Deleted != nil {
+		t.Errorf("the integrated task %+v", got)
 	}
 }

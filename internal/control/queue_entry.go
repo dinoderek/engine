@@ -55,9 +55,9 @@ type QueueEntry struct {
 }
 
 // unanswered reports whether the host's last merge call for e ended with no
-// known outcome.
+// known outcome. One still at its check while no call runs is so too.
 func (e QueueEntry) unanswered() bool {
-	return e.Failures > 0 || !e.FailSince.IsZero() || e.PendingRule != 0 || e.PendingApproval != 0
+	return e.Phase == QueueCheck || e.Failures > 0 || !e.FailSince.IsZero() || e.PendingRule != 0 || e.PendingApproval != 0
 }
 
 // The merge queue's phases.

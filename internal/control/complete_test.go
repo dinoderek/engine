@@ -119,3 +119,82 @@ func TestAPlanStillNeedsOneFinalTaskToBePlanned(t *testing.T) {
 		t.Fatalf("a dropped task still counts as terminal: %+v", got)
 	}
 }
+
+// Dropping the final task of a chain makes the task before it the final one:
+// the reply says so, and its session is told, whether or not it has requested
+// its integration, which then does not finish it. A reopen hands that back.
+func TestDroppingAChainsFinalTaskTellsTheNewOne(t *testing.T) {
+	t.Parallel()
+	for _, queued := range []bool{false, true} {
+		s := service(t)
+		d := &delivering{s: s, repo: gatedRepo(t, s, DeliveryPlan)}
+		d.plan = newPlan(t, s, d.repo.ID, "")
+		d.one = taskAfter(t, s, d.repo.ID, d.plan.ID)
+		d.two = taskAfter(t, s, d.repo.ID, d.plan.ID, d.one.ID)
+		d.acc = taskAfter(t, s, d.repo.ID, d.plan.ID, d.two.ID)
+		d.plan = approve(t, s, d.plan)
+		call(t, s, op, Request{Op: "state", ID: d.plan.ID, Version: d.plan.Version, State: "planned"})
+		call(t, s, op, Request{Op: "run", ID: d.plan.ID})
+		if err := s.RecordBranch(d.plan.ID, sha('a'), sha('a')); err != nil {
+			t.Fatal(err)
+		}
+		d.land(t, d.review(t, d.one), d.one, evidence('a', 'b'))
+		a := d.review(t, d.two)
+		var req Update
+		if queued {
+			req = call(t, s, a, integrate(d.two.ID, evidence('b', 'c'))).Updates[0]
+		}
+		c := changeOf(t, call(t, s, op, Request{Op: "drop", ID: d.acc.ID}), d.acc.ID)
+		wantNotes(t, c, []string{d.two.ID + " is now the final task of " + d.plan.ID})
+		wantEdited(t, s, d.two.ID, "Now the final task of "+d.plan.ID)
+		if queued {
+			if err := s.RecordIntegrated(d.two.ID, req.ID, sha('b'), "pushed"); err != nil {
+				t.Fatal(err)
+			}
+		} else {
+			reject(t, s, a, integrate(d.two.ID, evidence('b', 'c')), 409)
+		}
+		if got := d.item(t, d.two.ID); got.State != "in-review" {
+			t.Errorf("the new final task is %s", got.State)
+		}
+		back := changeOf(t, call(t, s, op, Request{Op: "reopen", ID: d.acc.ID}), d.acc.ID)
+		if len(back.Notes) != 0 {
+			t.Errorf("reopened with %q", back.Notes)
+		}
+		wantEdited(t, s, d.two.ID, "No longer the final task of "+d.plan.ID)
+	}
+}
+
+// wantEdited checks that id's newest edit, which wakes its session, says text.
+func wantEdited(t *testing.T, s Service, id, text string) {
+	t.Helper()
+	inTx(t, s, func(tx *Tx) {
+		if u, ok := tx.LatestUpdate(id, "edited"); !ok || !strings.HasPrefix(u.Body, text) {
+			t.Errorf("%s was told %q, want %q", id, u.Body, text)
+		}
+	})
+}
+
+// A planned plan whose tasks are all deleted cannot finish, in either mode.
+func TestAPlanWithEveryTaskDeletedSaysSo(t *testing.T) {
+	t.Parallel()
+	for _, mode := range []string{DeliveryTask, DeliveryPlan} {
+		s := service(t)
+		repo, plan := repoPlan(t, s)
+		if mode == DeliveryPlan {
+			s = service(t)
+			repo = gatedRepo(t, s, mode)
+			plan = newPlan(t, s, repo.ID, "")
+		}
+		task := taskAfter(t, s, repo.ID, plan.ID)
+		plan = approve(t, s, plan)
+		call(t, s, op, Request{Op: "state", ID: plan.ID, Version: plan.Version, State: "planned"})
+		call(t, s, op, Request{Op: "run", ID: plan.ID})
+		c := changeOf(t, call(t, s, op, Request{Op: "delete", ID: task.ID}), task.ID)
+		wantNotes(t, c, []string{plan.ID + " has no task left"})
+		pending := call(t, s, op, Request{Op: "summary"}).Summary.Pending
+		if len(pending) != 1 || !strings.Contains(strings.Join(pending[0].Waiting, "\n"), "has no task left") {
+			t.Errorf("%s: the summary %+v", mode, pending)
+		}
+	}
+}

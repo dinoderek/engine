@@ -298,7 +298,8 @@ func (s Service) RecordIntegrated(task string, request int, expectedTip, note st
 			text += " This sync does not finish the task: set it running and carry on from the new tip."
 		default:
 			outcome = "the task is done"
-			item.State, item.Version, item.Result = "done", item.Version+1, req.Result
+			// A drop, or a delete, that the integration outran is void.
+			item.State, item.Version, item.Result, item.Dropped, item.Deleted = "done", item.Version+1, req.Result, nil, nil
 			item.Integrated = &TaskIntegration{Commit: req.Evidence.Head, Base: expectedTip, Request: request}
 			tx.PutItem(item)
 		}

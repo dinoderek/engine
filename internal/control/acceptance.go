@@ -51,7 +51,11 @@ func planGap(plan Item, tasks []Item) string {
 		return ""
 	case len(tasks) > 0 && !slices.ContainsFunc(tasks, func(t Item) bool { return t.State != StateCancelled }):
 		return "has every task dropped: add a task, reopen one or drop the plan"
-	case plan.State != "planned" || EffectiveDelivery(plan) != DeliveryPlan || plan.Delivered != nil || len(tasks) == 0:
+	case plan.State == "approved" || plan.Delivered != nil:
+		return ""
+	case len(tasks) == 0:
+		return "has no task left: add one, restore one or drop the plan"
+	case EffectiveDelivery(plan) != DeliveryPlan:
 		return ""
 	}
 	if _, err := finalTask(plan, tasks); err != nil {

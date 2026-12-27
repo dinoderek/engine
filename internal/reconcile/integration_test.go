@@ -38,6 +38,7 @@ func TestDecideIntegration(t *testing.T) {
 		{"an empty queue: nothing", usable, nil, ""},
 		{"the first eligible entry integrates", usable, []QueueItem{integrating("t2", control.QueueRefresh, "old", "in-review"), asked,
 			integrating("t4", control.QueueWaiting, "tip", "running"), integrating("t5", control.QueueWaiting, "tip", "in-review")}, "integrate t5"},
+		{"an entry whose drop waits is passed over", usable, []QueueItem{dropping(integrating("t2", control.QueueWaiting, "tip", "in-review"))}, ""},
 		{"an entry built on another tip is turned", usable, []QueueItem{integrating("t2", control.QueueWaiting, "old", "in-review")}, "turn t2"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

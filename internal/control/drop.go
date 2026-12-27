@@ -169,7 +169,7 @@ func (c *changing) halt(item *Item, d Drop, kind string) (notes []string) {
 	}
 	item.State, item.Held, item.HeldBy = state, held, heldBy
 	if queued {
-		notes = append(notes, c.leftQueue(*item, entry))
+		notes = append(notes, c.leftQueue(*item, entry, d))
 	}
 	if turn {
 		notes = append(notes, "Gave up its finalisation turn.")
@@ -183,7 +183,7 @@ func (c *changing) halt(item *Item, d Drop, kind string) (notes []string) {
 // leftQueue says that item's request, entry, was withdrawn. The host's last
 // call on it may have ended with no known outcome: the operator is then asked
 // to check it, as another call could merge what was dropped.
-func (c *changing) leftQueue(item Item, entry QueueEntry) string {
+func (c *changing) leftQueue(item Item, entry QueueEntry, d Drop) string {
 	request := "merge"
 	if entry.Plan != "" {
 		request = "integration"
@@ -192,10 +192,14 @@ func (c *changing) leftQueue(item Item, entry QueueEntry) string {
 	if entry.Plan != "" || !entry.unanswered() {
 		return text
 	}
-	check := fmt.Sprintf("The last merge call for %s got no answer, so check whether it merged.", entry.PR)
+	check := fmt.Sprintf("The outcome of the last merge call for %s is not known, so check whether it merged.", entry.PR)
 	if c.a.Role != "operator" {
-		c.tx.AppendMessage(c.a, Request{ID: item.ID, Recipient: "operator"}, "say", NoticeOf(NoticeGeneric,
-			fmt.Sprintf("%s is dropped, but its PR may have merged.", item.ID), check, ""), c.now)
+		on, verb := item.ID, "dropped"
+		if d.Delete {
+			on, verb = above(c.tx, item, d.Plan != ""), "deleted"
+		}
+		c.tx.AppendMessage(c.a, Request{ID: on, Recipient: "operator"}, "say", NoticeOf(NoticeGeneric,
+			fmt.Sprintf("%s is %s, but its PR may have merged.", item.ID, verb), check, ""), c.now)
 	}
 	return text + " " + check
 }

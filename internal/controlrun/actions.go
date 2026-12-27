@@ -355,9 +355,11 @@ func (c *Coordinator) movedLeft(a reconcile.Action, reply hostops.Released) (pus
 	}
 	var at control.Attempt
 	var item control.Item
+	var on string
 	if err := read(c.Service.Store, func(tx *control.Tx) error {
 		at, _ = tx.Attempt(a.Attempt)
 		item, _ = tx.Item(a.Item)
+		on = control.NoticeItem(tx, item)
 		return nil
 	}); err != nil {
 		return false, err
@@ -367,7 +369,7 @@ func (c *Coordinator) movedLeft(a reconcile.Action, reply hostops.Released) (pus
 		if !reply.OnlyUncommitted {
 			key, next = "dropped-push/", "Engine pushes the branch again on each pass, until origin has those commits."
 		}
-		return !reply.OnlyUncommitted, c.notice(a.Item, key+a.Attempt, control.NoticeOf(control.NoticeGeneric,
+		return !reply.OnlyUncommitted, c.notice(on, key+a.Attempt, control.NoticeOf(control.NoticeGeneric,
 			fmt.Sprintf("%s is dropped, and its session %s on host %s was closed, keeping its worktree there.", a.Item, a.Session.Name, a.Session.Host),
 			fmt.Sprintf("What origin lacks: %s. %s", reply.Unpushed, next), ""))
 	}

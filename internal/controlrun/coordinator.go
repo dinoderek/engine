@@ -117,7 +117,7 @@ func (c *Coordinator) reconcilePass(ctx context.Context) error {
 		c.log("coordinator: started %s: everything it waited on is done", id)
 	}
 	// No host call is in flight here, so what a drop waited for has ended, or
-	// has an outcome the pass reads back.
+	// has an outcome a later read finds.
 	dropped, err := c.Service.ApplyDrops()
 	if err != nil {
 		return err

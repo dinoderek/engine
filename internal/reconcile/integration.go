@@ -53,7 +53,7 @@ func DecideIntegration(v IntegrationView) (IntegrationStep, bool) {
 		return IntegrationStep{Kind: ReadBranch}, true
 	}
 	for _, q := range v.Entries {
-		if !q.eligible() || q.Phase != control.QueueWaiting || q.Request.Evidence == nil {
+		if q.Dropping || !q.eligible() || q.Phase != control.QueueWaiting || q.Request.Evidence == nil {
 			continue
 		}
 		if q.Request.Evidence.Base != in.Tip {

@@ -73,10 +73,13 @@ type changing struct {
 	notes map[string][]string
 	state map[string]string
 	order []string
+	// finals is the final task each plan of a changed item had before, "" for
+	// none, of the plans it delivers (finalOf).
+	finals map[string]string
 }
 
 func (s Service) changing(tx *Tx, a Actor) *changing {
-	return &changing{s: s, tx: tx, a: a, now: s.now(), notes: map[string][]string{}, state: map[string]string{}}
+	return &changing{s: s, tx: tx, a: a, now: s.now(), notes: map[string][]string{}, state: map[string]string{}, finals: map[string]string{}}
 }
 
 // set records that item id stands at state, and why.
@@ -145,6 +148,7 @@ func (c *changing) each(r Request, refuse func(Item) error, change func(Item)) e
 		if err := refuse(item); err != nil {
 			return err
 		}
+		c.remember(item)
 		change(item)
 	}
 	return nil
@@ -204,8 +208,51 @@ func waitersOn(tx *Tx, item Item) []Item {
 	return out
 }
 
+// finalOf is plan's final task while it is planned and to be delivered by one,
+// or "".
+func finalOf(tx *Tx, plan Item) string {
+	if plan.State != "planned" || plan.Delivered != nil || EffectiveDelivery(plan) != DeliveryPlan {
+		return ""
+	}
+	id, err := planAcceptance(tx, plan)
+	if err != nil {
+		return ""
+	}
+	return id
+}
+
+// remember keeps the final task item's plan has before item changes.
+func (c *changing) remember(item Item) {
+	if _, known := c.finals[item.Plan]; !known && item.Kind == "task" {
+		c.finals[item.Plan] = finalOf(c.tx, c.tx.item(item.Plan))
+	}
+}
+
+// newFinal tells the task that became plan's final one, as the changes left
+// it, what it now has to do, and the one it took over from, if that is still
+// open, that it no longer has to. It returns the reply's note, or "". A task
+// this command changed itself, as a reopen does, needs no telling: its next
+// session starts from its card.
+func (c *changing) newFinal(plan Item) string {
+	was, now := c.finals[plan.ID], finalOf(c.tx, plan)
+	if now == "" || now == was {
+		return ""
+	}
+	tell := func(id, text string) { c.tx.AppendUpdate(c.a, Request{ID: id}, "edited", text, c.now) }
+	if old := c.tx.item(was); was != "" && !Closed(old.State) {
+		tell(was, fmt.Sprintf("No longer the final task of %s: %s delivers it. Request this task's integration as the plan's other tasks do.", plan.ID, now))
+	}
+	if c.changed(now) {
+		return ""
+	}
+	tell(now, fmt.Sprintf("Now the final task of %s, which it delivers. An integration does not finish it: once every other task is integrated, "+
+		"run the full gate, then request the finalisation turn and the delivery.", plan.ID))
+	return now + " is now the final task of " + plan.ID + ", and its session is told that it delivers the plan."
+}
+
 // incomplete notes, once for each open plan whose tasks this command
-// changed, what the plan now lacks (planGap).
+// changed, what the plan now lacks (planGap), or its new final task. A pass
+// has no reply, so it tells the operator what is lacking.
 func (c *changing) incomplete() {
 	told := map[string]bool{}
 	for _, id := range slices.Clone(c.order) {
@@ -214,8 +261,16 @@ func (c *changing) incomplete() {
 			continue
 		}
 		told[plan.ID] = true
-		if gap := planGap(plan, c.tx.ItemsOfPlan(plan.ID)); gap != "" {
-			c.notes[id] = append(c.notes[id], plan.ID+" "+gap+".")
+		if note := c.newFinal(plan); note != "" {
+			c.notes[id] = append(c.notes[id], note)
+		}
+		gap := planGap(plan, c.tx.ItemsOfPlan(plan.ID))
+		if gap == "" {
+			continue
+		}
+		c.notes[id] = append(c.notes[id], plan.ID+" "+gap+".")
+		if c.a.Role != "operator" && c.state[id] != "dropping" && c.state[id] != "deleting" {
+			c.tx.AppendMessage(c.a, Request{ID: plan.ID, Recipient: "operator"}, "say", NoticeOf(NoticeGeneric, plan.ID+" cannot finish as it is.", plan.ID+" "+gap+".", ""), c.now)
 		}
 	}
 }

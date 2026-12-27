@@ -42,6 +42,7 @@ func queued(n, seq int, phase string) QueueItem {
 
 func asked(q QueueItem) QueueItem                    { q.Question = 7; return q }
 func stopped(q QueueItem) QueueItem                  { q.Stopped = true; return q }
+func dropping(q QueueItem) QueueItem                 { q.Dropping = true; return q }
 func checked(q QueueItem, d time.Duration) QueueItem { q.CheckedAt = t0.Add(-d); return q }
 func turned(q QueueItem, d time.Duration) QueueItem {
 	q.Phase, q.TurnAt = control.QueueRefresh, t0.Add(-d)
@@ -74,6 +75,7 @@ func TestDecideQueue(t *testing.T) {
 		{"pending checks yield", []QueueItem{checked(queued(2, 2, waitingQ), time.Second), queued(3, 3, waitingQ), queued(4, 4, waitingQ)}, []string{"queue t3 check"}},
 		{"a head that gets a question gives up the head and keeps its place", []QueueItem{asked(queued(2, 2, check)), queued(3, 3, waitingQ)}, []string{"queue t2 queued"}},
 		{"a head whose root stops gives up the head", []QueueItem{stopped(queued(2, 2, check))}, []string{"queue t2 queued"}},
+		{"an entry whose drop waits is left alone, at its check or not", []QueueItem{dropping(queued(2, 2, check)), dropping(queued(3, 3, waitingQ))}, nil},
 		{"a head refreshing in time is left alone", []QueueItem{turned(queued(2, 2, check), TurnWait-time.Second)}, nil},
 		{"a head that does not refresh in time is refused", []QueueItem{turned(queued(2, 2, check), TurnWait)}, []string{"queue t2 end merge-refused notice"}},
 	} {

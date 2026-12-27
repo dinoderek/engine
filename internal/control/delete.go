@@ -40,6 +40,25 @@ var (
 	liveRun    = live("COALESCE(json_extract(gate_runs.data,'$.task'),'')")
 )
 
+// NoticeItem is the item a notice about item is written on: a deleted item's
+// messages are in no list, so its plan, or its repository once that is deleted
+// too, carries it.
+func NoticeItem(tx *Tx, item Item) string {
+	if item.Deleted == nil {
+		return item.ID
+	}
+	return above(tx, item, false)
+}
+
+// above is the plan of item, unless there is none or it goes too, or else
+// its repository.
+func above(tx *Tx, item Item, planGoes bool) string {
+	if plan := tx.item(item.Plan); !planGoes && plan.ID != "" && plan.Deleted == nil {
+		return plan.ID
+	}
+	return item.Repo
+}
+
 // deletedWith are the tasks deleted with plan, by ID.
 func (t *Tx) deletedWith(plan string) []Item {
 	return fetchAll[Item](t, "SELECT data FROM items WHERE plan=?1 AND "+deleted+

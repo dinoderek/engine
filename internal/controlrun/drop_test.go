@@ -135,7 +135,7 @@ func TestADropDuringTheMergeCallFollowsItsOutcome(t *testing.T) {
 // check: in the reply, or in a message when the drop came during the call.
 func TestADropAfterAnUnansweredMergeAsksToCheckIt(t *testing.T) {
 	t.Parallel()
-	const check = "The last merge call for "
+	const check = "The outcome of the last merge call for "
 	for _, during := range []bool{false, true} {
 		c, m, task, _ := requested(t, nil)
 		var notes string
@@ -167,6 +167,79 @@ func TestADropAfterAnUnansweredMergeAsksToCheckIt(t *testing.T) {
 		if strings.Contains(notes, check) == during || (len(told) == 1) != during {
 			t.Errorf("dropped during the call %t: replied %q, told %+v", during, notes, told)
 		}
+	}
+}
+
+// A merge entry can outlive its call: a restart cut the call short, or a
+// request raced it. A drop recorded then applies without another call, which
+// could merge what was dropped, and the operator is asked to check the PR.
+func TestNoMergeIsCalledAfterADropOnAnEntryLeftAtItsCheck(t *testing.T) {
+	t.Parallel()
+	for _, how := range []string{"restart", "request"} {
+		for _, operation := range []string{"drop", "delete"} {
+			c, m, task, worker := requested(t, nil)
+			calls := 0
+			if how == "request" {
+				m.reply = func(r hostops.MergeRequest) (hostops.Merged, error) {
+					request(t, c, worker, task.ID, reviewedHead[1:]+"0")
+					return reply(hostops.CodePendingChecks, "gates")(r)
+				}
+				pass(t, c)
+				calls = 1
+			} else {
+				mutate(t, c.Service.Store, func(tx *control.Tx) error {
+					e, _ := tx.QueueEntry(task.ID)
+					e.Phase = control.QueueCheck
+					tx.PutQueueEntry(e)
+					return nil
+				})
+			}
+			if e, _ := entry(t, c, task.ID); e.Phase != control.QueueCheck || len(m.merges()) != calls {
+				t.Fatalf("%s: entry %+v after %d calls", how, e, len(m.merges()))
+			}
+			m.reply = reply(hostops.CodeMerged, "squash")
+			execute(t, c.Service, control.Request{Op: operation, ID: task.ID})
+			for range 3 {
+				pass(t, c)
+			}
+			if got := itemNow(t, c, task.ID); got.State != control.StateCancelled || len(m.merges()) != calls {
+				t.Errorf("%s, %s: the task is %s after %d merge calls, want %d", how, operation, got.State, len(m.merges()), calls)
+			}
+			on := map[string]string{"drop": task.ID, "delete": task.Plan}[operation]
+			if told := noticesWith(t, c, on, "its PR may have merged"); len(told) != 1 {
+				t.Errorf("%s, %s: told %+v", how, operation, told)
+			}
+		}
+	}
+}
+
+// An integrate call that did nothing is cleared by a read, and not made
+// again for a task whose drop, or whose plan's, was recorded meanwhile.
+func TestNoIntegrationIsCalledAgainAfterADrop(t *testing.T) {
+	t.Parallel()
+	for _, by := range []string{"task", "plan"} {
+		t.Run(by, func(t *testing.T) {
+			t.Parallel()
+			d := newDelivery(t, false)
+			d.started()
+			d.request(d.worker(d.one), d.one, "one.txt", "one\n")
+			d.g.failNext = true
+			pass(t, d.c)
+			target := map[string]string{"task": d.one.ID, "plan": d.plan.ID}[by]
+			execute(t, d.c.Service, control.Request{Op: "drop", ID: target})
+			if got := d.item(target); got.Dropped == nil || !got.Dropped.Pending {
+				t.Fatalf("the drop did not wait for the call: %+v", got)
+			}
+			for range 3 {
+				pass(t, d.c)
+			}
+			if got := d.item(d.one.ID); got.State != control.StateCancelled || got.Integrated != nil || len(d.g.integrates) != 1 {
+				t.Errorf("the task is %s, integrated %+v, after %d integrate calls", got.State, got.Integrated, len(d.g.integrates))
+			}
+			if got := d.item(target); got.State != control.StateCancelled || d.integration().Call != nil {
+				t.Errorf("%s is %s, call %+v", target, got.State, d.integration().Call)
+			}
+		})
 	}
 }
 
@@ -237,7 +310,7 @@ func TestADroppedPlansPlannerIsReleasedAndResumesWhenReopened(t *testing.T) {
 }
 
 // Uncommitted work is not pushed: its worktree is kept, and the operator told
-// once where it is.
+// once where it is, on the plan, as no list shows a deleted task's messages.
 func TestADroppedTasksUncommittedWorkIsToldOnce(t *testing.T) {
 	t.Parallel()
 	c, h, _, _, task := setup(t)
@@ -252,7 +325,7 @@ func TestADroppedTasksUncommittedWorkIsToldOnce(t *testing.T) {
 	}
 	var told []control.Update
 	inTx(t, c.Service.Store, func(tx *control.Tx) {
-		for u := range tx.UpdatesAbout(task.ID) {
+		for u := range tx.UpdatesAbout(task.Plan) {
 			if u.Recipient == "operator" && strings.Contains(u.Body, "uncommitted changes") {
 				told = append(told, u)
 			}

@@ -48,6 +48,9 @@ type QueueItem struct {
 	Question int
 	// Stopped is true when the task's coordination, or its plan's, is stopped.
 	Stopped bool
+	// Dropping is true while the operator's drop of the task, or its plan,
+	// waits to apply: the entry is left as it is, for the drop to end.
+	Dropping bool
 	// Deferred is true while an idle executor awaits capacity for its refresh.
 	Deferred bool
 	// Host is where the task's latest attempt ran: its PR merges there.
@@ -101,6 +104,9 @@ func DecideQueue(v QueueView) []Action {
 	var candidate *QueueItem
 	for i := range v.Entries {
 		q := &v.Entries[i]
+		if q.Dropping {
+			continue
+		}
 		if !q.eligible() || v.held(*q) {
 			if q.Phase != control.QueueWaiting || !q.CheckedAt.IsZero() {
 				to := unheaded(q.QueueEntry)

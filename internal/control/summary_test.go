@@ -102,7 +102,7 @@ func TestPendingPlansExplainOutstandingWaits(t *testing.T) {
 	}
 	wants := [][]string{
 		{"awaiting approval"},
-		{"waiting on p3 (prepare)", "waiting on t10 (awaiting delivery of p7)", "waiting on t11 (held)"},
+		{"p4 has no task left: add one, restore one or drop the plan", "waiting on p3 (prepare)", "waiting on t10 (awaiting delivery of p7)", "waiting on t11 (held)"},
 		{"t11 held", "t12 failed", "waiting on t10 (awaiting delivery of p7)", "t14 no ready host"},
 		{"prerequisites met, awaiting start"}, {"p7 has no single final task, so its delivery waits: every task left is integrated, and none delivers them", "p7 integration branch missing"}, {"awaiting dispatch"},
 	}
@@ -141,6 +141,7 @@ func TestSummarySkipsAFinishedPlannerAndListsWhatIsStuck(t *testing.T) {
 	edit(t, s.Store, func(tx *Tx) {
 		tx.PutItem(Item{ID: "p1", Kind: "plan", State: "planned", Attempt: "a1", Coordinating: true})
 		tx.PutAttempt(Attempt{ID: "a1", Item: "p1", State: "running"})
+		tx.PutItem(Item{ID: "t4", Kind: "task", Plan: "p1", State: "done"})
 		tx.PutItem(Item{ID: "p2", Kind: "plan", State: "planned", After: []string{"p3"}})
 		tx.PutItem(Item{ID: "p3", Kind: "plan", State: "planned"})
 		tx.AppendMessage(coordinatorActor, Request{ID: "p1", Recipient: "operator"}, "say",

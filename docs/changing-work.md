@@ -34,13 +34,15 @@ first coordinator pass after the call ends applies it (`control.ApplyDrops`).
 If the merge landed, the task is done, the drop is void and the operator is
 told once. A launch with no known outcome is ended by `engine attempt
 reconcile`, which the reply names. A merge call that ended with no answer
-does not hold the drop, as a retry could merge the dropped work: the
-operator is asked to check the PR.
+does not hold the drop, and is not made again, as a retry could merge the
+dropped work: the operator is asked to check the PR.
 
 **The rest of the plan** goes on. Dropped tasks count for nothing in progress,
 lint and completion, and a plan finishes once its other tasks are done and at
 least one is. A plan with every task dropped, or in plan delivery without a single
 final task, says so in the reply and in `engine summary`, and does not finish.
+Where a drop or delete makes another task the final one, the reply names it
+and its session is told that it delivers the plan.
 
 ## Reopen
 
@@ -56,7 +58,8 @@ plan's final task delivers.
 
 A delete drops the item if it is open, then marks it (`deleted`). Its
 records stay, a read by its ID shows them, and no list, report or message
-names it. A plan takes all its tasks. Done or integrated work, and a plan
+names it. The coordinator's notices about it are on its plan, or its
+repository. A plan takes all its tasks. Done or integrated work, and a plan
 holding any, is refused.
 
 Every store query that lists items, or records about items, carries the
