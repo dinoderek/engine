@@ -146,7 +146,7 @@ func whyStuck(tx *Tx, dep Item) string {
 			if task.State == "failed" {
 				return dep.ID + " has a failed task"
 			}
-			if task.Held {
+			if task.Held && task.State != StateCancelled {
 				return dep.ID + " has a stopped task"
 			}
 		}

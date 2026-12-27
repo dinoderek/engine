@@ -19,7 +19,8 @@ leaves the queues and the finalisation turn, and withdraws open questions. The
 coordinator pushes the branch, then closes the window. The worktree stays, and
 the operator is told once of uncommitted changes in it. PRs stay open.
 
-A plan takes its unfinished tasks with it. Work that waits on a dropped item
+A plan takes its unfinished tasks with it, and closes the sessions its done
+tasks still have open, cutting their cleanup short. Work that waits on a dropped item
 stays waiting, and the reply names it; a new dependency on one is refused.
 
 **In flight.** During a merge, integration or launch, the drop is recorded

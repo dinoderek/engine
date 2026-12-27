@@ -178,6 +178,10 @@ func TestAFailedOrStoppedTaskItWaitsOnIsNoticed(t *testing.T) {
 	if got := stoppedReason(t, s, a.ID); got != a.ID+" has a stopped task" {
 		t.Fatalf("a plan with a stopped task: %q", got)
 	}
+	call(t, s, op, Request{Op: "drop", ID: held.ID})
+	if got := stoppedReason(t, s, a.ID); got != "" {
+		t.Fatalf("a plan whose stopped task was dropped: %q", got)
+	}
 }
 
 // stoppedReason is whyStuck's reason for id, read in its own transaction.

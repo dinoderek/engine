@@ -293,6 +293,7 @@ func TestADropAfterALostLaunchInAStoppedPlanApplies(t *testing.T) {
 			for len(triesOf(t, c, target)) == 0 {
 				pass(t, c)
 			}
+			later(c, control.ClaimWait) // the wait counts from the stop: a pass may have launched just before
 			execute(t, c.Service, control.Request{Op: "stop", ID: plan.ID})
 			execute(t, c.Service, control.Request{Op: "drop", ID: plan.ID})
 			calls := h.calls

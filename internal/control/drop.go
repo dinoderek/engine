@@ -114,12 +114,30 @@ func (c *changing) dropPlan(plan Item, d Drop) {
 	if len(with) > 0 {
 		notes = append(notes, "Dropped with it: "+strings.Join(with, ", ")+".")
 	}
+	notes = append(notes, c.endFinished(plan, d)...)
 	if plan.Coordinating {
 		plan.StoppedAt = c.now
 		c.tx.dropCauses(plan.ID)
 	}
 	plan.Coordinating, plan.After = false, nil
 	c.close(plan, d, notes, d.because("dropped"))
+}
+
+// endFinished ends the sessions still open of plan's done tasks, which only a
+// coordinated plan's pass closes after their cleanup, and says so. The tasks
+// stay done.
+func (c *changing) endFinished(plan Item, d Drop) (notes []string) {
+	for _, t := range c.tx.ItemsOfPlan(plan.ID) {
+		at, _ := c.tx.Attempt(t.Attempt)
+		if t.State != "done" || at.State != "running" {
+			continue
+		}
+		at.State, at.Ended, at.Reason = "ended", c.now, EndStopped
+		c.tx.PutAttempt(at)
+		c.tx.AppendUpdate(c.a, Request{ID: t.ID}, "execution-ended", d.because(EndStopped+": the operator dropped its plan"), c.now)
+		notes = append(notes, fmt.Sprintf("Closed the session of %s, which is done, on %s: check there for anything it had yet to clean up.", t.ID, at.Host))
+	}
+	return notes
 }
 
 // dropTask drops task, or, while its merge or launch is in flight, records

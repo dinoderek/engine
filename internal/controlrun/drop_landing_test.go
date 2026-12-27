@@ -1,6 +1,8 @@
 package controlrun
 
 import (
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -78,8 +80,59 @@ func wantLanded(t *testing.T, d *delivery, head string, planToo bool) {
 	if (plan.State == control.StateCancelled) != planToo || plan.Deleted != nil || plan.Dropped != nil && plan.Dropped.Pending {
 		t.Errorf("the plan is %s, dropped %+v, deleted %+v", plan.State, plan.Dropped, plan.Deleted)
 	}
+	if planToo {
+		wantClosed(t, d.c, d.h, d.one)
+	}
 	if told := noticesWith(t, d.c, d.one.ID, "was integrated before it could be"); len(told) != 1 {
 		t.Errorf("told %+v", told)
+	}
+}
+
+// wantClosed checks that task is done, and its session ended and released.
+func wantClosed(t *testing.T, c *Coordinator, h *host, task control.Item) {
+	t.Helper()
+	var name string
+	inTx(t, c.Service.Store, func(tx *control.Tx) { name = windowName(tx, task) })
+	at := triesOf(t, c, task.ID)
+	if got := itemNow(t, c, task.ID); got.State != "done" || len(at) != 1 || at[0].Reason != control.EndStopped || !slices.Contains(h.released, name) {
+		t.Errorf("%s is %s, its attempts %+v, released %v", task.ID, got.State, at, h.released)
+	}
+}
+
+// A plan dropped as its task merges, or just after, closes that task's
+// session: no pass of a dropped plan sees its cleanup through.
+func TestAPlanDroppedAroundAMergeClosesTheMergedTasksSession(t *testing.T) {
+	t.Parallel()
+	for _, during := range []bool{true, false} {
+		c, m, task, _ := requested(t, nil)
+		other := secondTask(t, c, task)
+		drop := func() control.Response {
+			out, err := c.Service.Execute(control.Actor{Name: "operator", Role: "operator"}, control.Request{Op: "drop", ID: task.Plan, Key: control.Secret()})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return out
+		}
+		m.reply = func(r hostops.MergeRequest) (hostops.Merged, error) {
+			if during {
+				drop()
+			}
+			return reply(hostops.CodeMerged, "squash")(r)
+		}
+		for itemNow(t, c, task.ID).State != "done" {
+			pass(t, c)
+		}
+		if !during {
+			if said := fmt.Sprint(drop().Changes); !strings.Contains(said, "Closed the session of "+task.ID) {
+				t.Errorf("the reply says %q", said)
+			}
+		}
+		pass(t, c)
+		pass(t, c)
+		wantClosed(t, c, m.host, task)
+		if plan := itemNow(t, c, task.Plan); plan.State != control.StateCancelled || itemNow(t, c, other.ID).State != control.StateCancelled {
+			t.Errorf("during %t: the plan is %s", during, plan.State)
+		}
 	}
 }
 
