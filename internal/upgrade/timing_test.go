@@ -77,6 +77,27 @@ func TestUpgradeRechecksSpaceAfterStaging(t *testing.T) {
 	}
 }
 
+func TestUpgradePrintsTheRecheckedBackupLimit(t *testing.T) {
+	t.Parallel()
+	f := newFleet(t)
+	d := f.deps()
+	d.Exec = func(in io.Reader, out, stderr io.Writer, name string, args ...string) (int, error) {
+		if args[len(args)-1] == backupSpace && len(f.log) > 0 {
+			f.disk = "header\n/dev/sda 9000000 4000000 5000000 45% /\n3145728 control.db\n1 archive"
+		}
+		return f.exec(in, out, stderr, name, args...)
+	}
+	if closed, err := Run(false, d, &f.out); !closed || err != nil {
+		t.Fatalf("upgrade = %v, %v", closed, err)
+	}
+	wantChanges(t, f, fullRun...)
+	command := strings.TrimPrefix(f.log[4], "box: ")
+	if !strings.Contains(command, "timeout -k 30s 540s") {
+		t.Fatalf("backup command %q", command)
+	}
+	wantOutput(t, f, "5. on box: "+command)
+}
+
 func TestUpgradeWaitsForRemoteBackupCleanupBeforeRestart(t *testing.T) {
 	t.Parallel()
 	f := newFleet(t)

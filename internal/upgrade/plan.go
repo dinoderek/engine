@@ -13,6 +13,8 @@ type action struct {
 	// where is the host it runs on, "here" for the caller; show is what it
 	// runs.
 	where, show string
+	// The backup's deadline can change when space is rechecked.
+	command func() string
 	// always is set on the server's start, which runs after a failure or an
 	// interrupt too; afterSwap on the hold, which runs after them too once
 	// the server host's activation was tried, so the new engine never starts
@@ -20,6 +22,13 @@ type action struct {
 	always, afterSwap bool
 	// do takes the step; false stops every later step but the start.
 	do func(out io.Writer) bool
+}
+
+func (a action) description() string {
+	if a.command != nil {
+		return a.command()
+	}
+	return a.show
 }
 
 // plan lists the run's steps, in order: the staging, which changes no
@@ -36,7 +45,7 @@ func (f *fleet) plan() []action {
 	acts := f.stageActions()
 	acts = append(acts,
 		action{where: on, show: "mark maintenance, then " + stop, do: f.stop},
-		action{where: on, show: f.backupStep().Line, do: f.backup},
+		action{where: on, command: func() string { return f.backupStep().Line }, do: f.backup},
 		f.activateAction(f.server),
 		action{where: on, show: f.holdCommand(), afterSwap: true, do: f.hold},
 		action{where: on, show: start + ", then wait until the server answers and clear the mark", always: true, do: f.start})
@@ -77,7 +86,7 @@ func (f *fleet) execute(out io.Writer) {
 		if halted && !f.dueAfterHalt(a) {
 			continue
 		}
-		fmt.Fprintf(out, "%d. %s: %s\n", i+1, a.where, a.show)
+		fmt.Fprintf(out, "%d. %s: %s\n", i+1, a.where, a.description())
 		if !a.do(out) {
 			halted = true
 		}
@@ -107,7 +116,7 @@ func (f *fleet) printPlan(out io.Writer) {
 	fmt.Fprintf(out, "engine now: %s\n", strings.Join(now, ", "))
 	fmt.Fprintln(out, "the upgrade would take these steps, in order:")
 	for i, a := range f.actions {
-		fmt.Fprintf(out, "%d. %s: %s\n", i+1, a.where, a.show)
+		fmt.Fprintf(out, "%d. %s: %s\n", i+1, a.where, a.description())
 	}
 }
 
