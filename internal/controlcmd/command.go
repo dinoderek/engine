@@ -220,6 +220,7 @@ func parseCommand(args []string, e Env) (control.Request, error) {
 	fs.IntVar(&r.Version, "version", 0, "")
 	fs.StringVar(&r.Item.Repo, "repo", "", "")
 	fs.StringVar(&r.Item.Plan, "plan", "", "")
+
 	fs.StringVar(&r.Item.Title, "title", "", "")
 	fs.StringVar(&r.Item.Slug, "slug", "", "")
 	fs.StringVar(&r.Item.Remote, "remote", "", "")
@@ -356,7 +357,7 @@ func splitFlags(args []string) ([]string, []string) {
 			continue
 		}
 		flags = append(flags, a)
-		if strings.Contains(a, "=") || a == "--operator" || a == "--json" || a == "--server" || a == "--yes" {
+		if strings.Contains(a, "=") || a == "--operator" || a == "--json" || a == "--server" || a == "--yes" || a == "--alone" {
 			continue
 		}
 		if i+1 < len(args) {
@@ -422,6 +423,9 @@ func words(s string) []string {
 }
 
 func workFlags(fs *flag.FlagSet, r *control.Request) {
+	if r.Op == "edit" && r.Item.Kind == "task" {
+		fs.Bool("alone", false, "")
+	}
 	if r.Op == "do" || r.Op == "create" && r.Item.Kind != "repo" {
 		fs.StringVar(&r.Item.Word, "word", "", "")
 	}

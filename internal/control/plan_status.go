@@ -31,7 +31,7 @@ func PlanStatus(plan Item, tasks []Item, asked bool) string {
 // readOnly reports whether item carries a field that reads, or a drop or
 // delete, fill in and no other write may set.
 func readOnly(item Item) bool {
-	return item.Managed || item.AfterNames != nil || item.Name != "" || item.DisplayName != "" || item.DisplayTask != "" || item.Status != "" || item.Question != nil || !item.Created.IsZero() || !item.Updated.IsZero() ||
+	return item.ReplayCommits != nil || item.PlanMove != nil || item.PreviousBases != nil || item.Managed || item.AfterNames != nil || item.Name != "" || item.DisplayName != "" || item.DisplayTask != "" || item.Status != "" || item.Question != nil || !item.Created.IsZero() || !item.Updated.IsZero() ||
 		item.Dropped != nil || item.Deleted != nil || item.Progress != nil || item.Landed != "" || item.DeliveryWait != ""
 }
 

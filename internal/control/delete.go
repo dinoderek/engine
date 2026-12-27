@@ -144,10 +144,15 @@ func deletable(tx *Tx, item Item) error {
 func landedWork(tx *Tx, item Item) string {
 	items := []Item{item}
 	if item.Kind == "plan" {
+		if u, ok := tx.LatestUpdate(item.ID, "retained-integration"); ok {
+			return tx.update(u.ReplyTo).Item
+		}
 		items = append(items, tx.ItemsOfPlan(item.ID)...)
 	}
 	for _, i := range items {
-		if _, integrated := tx.LatestUpdate(i.ID, KindIntegrated); integrated || i.State == "done" {
+		integrated, _ := tx.LatestUpdate(i.ID, KindIntegrated)
+		moved, _ := tx.LatestUpdate(i.ID, planMoved)
+		if integrated.ID > moved.ID || i.State == "done" {
 			return i.ID
 		}
 	}

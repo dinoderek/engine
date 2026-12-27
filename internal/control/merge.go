@@ -70,6 +70,7 @@ func (s Service) mergeRequest(tx *Tx, a Actor, r Request) (Response, error) {
 	if queued && e.Plan != "" {
 		return Response{}, problem(409, "%s is in its plan's integration queue", item.ID)
 	}
+	finishReplay(tx, &item)
 	tx.dropCauses(deliveryPrefix + item.ID)
 	if plan := Root(tx, item); EffectiveDelivery(plan) == DeliveryPlan {
 		return s.finalRequest(tx, a, r, item, plan)

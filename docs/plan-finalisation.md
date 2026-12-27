@@ -83,7 +83,9 @@ base-to-commit range for a rebase.
 
 ## The final merge
 
-The final request joins its repository's merge queue. Every way it or its
+The final request joins its repository's merge queue. A live host call
+keeps the task bound to its plan through the reply, even on withdrawal.
+Additions wait for that result too. Every way it or its
 turn ends takes it out: an integration, rework, the turn's release or lapse,
 a refusal. On its host only the holder may become head. Its call carries the binding: the plan's branch, recorded tip and contract
 checks. A contract with no check is refused without a call, telling the

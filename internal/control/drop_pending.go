@@ -44,7 +44,7 @@ func (c *changing) inFlight(item Item) string {
 // DroppedLaunches are the launches of unknown outcome that hold a drop back
 // while their plan's coordination is stopped, so that no pass replays them.
 func (t *Tx) DroppedLaunches() (out []Attempt) {
-	for _, item := range t.droppingItems() {
+	for _, item := range t.pendingChanges() {
 		at, _ := t.Attempt(item.Attempt)
 		if at.State == "dispatching" && !RefusedDispatch(at) && !Root(t, item).Coordinating {
 			out = append(out, at)
@@ -99,16 +99,19 @@ func pendingOf(d Drop) Drop {
 // returns the items it dropped or deleted.
 func (s Service) ApplyDrops() (applied []string, err error) {
 	var waiting []Item
-	err = s.Store.Read(context.Background(), func(tx *Tx) error { waiting = tx.droppingItems(); return nil })
+	err = s.Store.Read(context.Background(), func(tx *Tx) error { waiting = tx.pendingChanges(); return nil })
 	if err != nil || len(waiting) == 0 {
 		return nil, err
 	}
 	err = s.write(func(tx *Tx) error {
 		c := s.changing(tx, coordinatorActor)
-		items := tx.droppingItems()
+		items := tx.pendingChanges()
 		// Tasks first: a plan's drop then finds which still hold it back.
 		slices.SortStableFunc(items, func(x, y Item) int { return rankOf(y) - rankOf(x) })
 		for _, item := range items {
+			if current := tx.item(item.ID); current.PlanMove != nil {
+				c.applyMove(current)
+			}
 			c.remember(item)
 			c.apply(tx.item(item.ID))
 		}

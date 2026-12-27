@@ -23,6 +23,11 @@ func editFlags(fs *flag.FlagSet, r *control.Request) error {
 	fs.Visit(func(f *flag.Flag) {
 		field, ok := editFlagFields[f.Name]
 		switch {
+		case r.Item.Kind == "task" && (f.Name == "plan" || f.Name == "alone"):
+			if f.Name == "plan" && f.Value.String() == "" || f.Name == "alone" && f.Value.String() != "true" {
+				err = fmt.Errorf("invalid --%s", f.Name)
+			}
+			r.Set = append(r.Set, f.Name)
 		case ok:
 			r.Set = append(r.Set, field)
 		case f.Name == "pin-reason":
@@ -33,6 +38,8 @@ func editFlags(fs *flag.FlagSet, r *control.Request) error {
 		}
 	})
 	switch {
+	case fs.Lookup("alone") != nil && fs.Lookup("alone").Value.String() == "true" && r.Item.Plan != "":
+		return fmt.Errorf("--alone and --plan cannot be combined")
 	case err != nil || len(r.Set) > 0:
 		return err
 	case pin:

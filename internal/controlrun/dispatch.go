@@ -72,6 +72,9 @@ func (c *Coordinator) launch(tx *control.Tx, at control.Attempt, credential stri
 	}
 	req.Spawn.Resume = resume
 	req.Spawn.Kickoff = kickoff(item, at, reviewer, resume) + movedKickoff(tx, at) + droppedKickoff(tx, item)
+	if resume && item.PreviousBases != nil {
+		req.Spawn.Kickoff += planMoveKickoff(item, control.Root(tx, item))
+	}
 	req.Contains = continuity(tx, item, at)
 	if plan := control.Root(tx, item); item.Kind == "task" && control.EffectiveDelivery(plan) == control.DeliveryPlan {
 		in := plan.Integration
@@ -457,4 +460,15 @@ func dispatchGone(status hostops.Status, name string, at control.Attempt) error 
 
 func refuseReconcile(format string, args ...any) error {
 	return &control.Problem{Status: 409, Reason: control.ReasonReconcileRefused, Message: fmt.Sprintf(format, args...)}
+}
+
+func planMoveKickoff(task, plan control.Item) string {
+	text := fmt.Sprintf(" This task changed plans. Possible old bases: %s. New base: %s. Before any refresh, fetch and save the original task head. On a retry, first check whether replay already happened. Never replay completed edits twice. Carry over only this task's own commits. ", strings.Join(task.PreviousBases, ", "), control.TaskBase(plan))
+	text += "Run git merge-base on the saved head against every listed old base (use recorded tips). Choose the most recent common ancestor on the saved branch, checking the log and diff to identify the actual fork. A move may have been interrupted before or after replay. "
+	if len(task.ReplayCommits) > 0 {
+		text += "Start a temporary branch at the new base. Replay the task's landed edits first with git cherry-pick " + strings.Join(task.ReplayCommits, " ") + ". Then cherry-pick only remaining task edits from the actual fork..saved head range, in order. Skip patch-equivalent copies of landed edits. Update the task branch to the result even if the range is empty."
+	} else {
+		text += "Use git rebase --onto <new-base> <old-base-commit> using the common ancestor with the old base."
+	}
+	return text + " Exclude syncs and sibling changes, resolve conflicts as for a refresh and verify the diff. Retarget any open task PR to the new base when resuming."
 }

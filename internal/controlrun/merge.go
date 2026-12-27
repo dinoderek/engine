@@ -105,6 +105,11 @@ func (c *Coordinator) call(repo string, a reconcile.Action, cfg *hosts.Config) e
 	if !ok || err != nil {
 		return err
 	}
+	release, err := c.Service.BeginMerge(a.Entry)
+	if err != nil || release == nil {
+		return err
+	}
+	defer release()
 	p := c.probe(v.Repository.Slug, a, cfg, behind)
 	if a.Bind != nil && noMerge(behind, p) {
 		// Nothing is left to read back, and the permission must not claim a
@@ -233,7 +238,7 @@ func (c *Coordinator) queueView(repo string) (reconcile.QueueView, error) {
 // dropping reports whether a drop of task, or of its plan, waits to apply. No
 // queue calls a host for it: the call could land what was dropped.
 func dropping(tx *control.Tx, task control.Item) bool {
-	return task.Dropped != nil || control.Root(tx, task).Dropped != nil
+	return task.PlanMove != nil || task.Dropped != nil || control.Root(tx, task).Dropped != nil
 }
 
 // bindFinal is the host's binding of plan's final PR for e, while e is the

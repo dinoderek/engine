@@ -68,17 +68,7 @@ func TestATaskAddedToAPlannedPlanJoinsItsAcceptanceTask(t *testing.T) {
 	a := o.accepting(t)
 	call(t, o.s, a, finalTurn(o.acc.ID))
 	add.Item.Plan = o.plan.ID
-	// A new acceptance task would be left behind, as any other would.
-	for _, depends := range [][]string{nil, {o.acc.ID}} {
-		add.Item.Depends = depends
-		if p := refused(t, o.s, add); p.Status != 409 || !strings.Contains(p.Message, "engine task stop "+o.acc.ID) {
-			t.Fatalf("a task after %v added while acceptance delivers: %+v", depends, p)
-		}
-	}
-	if err := o.s.SetAttempt(a.Attempt, "running", ""); err != nil {
-		t.Fatal(err)
-	}
-	call(t, o.s, op, Request{Op: "task-stop", ID: o.acc.ID})
+	add.Item.Depends = []string{o.acc.ID}
 	added := call(t, o.s, op, add).Item
 	if acc := o.item(t, o.acc.ID); slices.Contains(acc.Depends, added.ID) || !slices.Contains(added.Depends, acc.ID) {
 		t.Fatalf("after the stop: %+v then %+v", acc, added)
@@ -155,5 +145,50 @@ func TestDeliveryAndOtherCommandsKeepEachOthersFields(t *testing.T) {
 	plan = *call(t, s, op, Request{Op: "delivery", ID: plan.ID, Version: plan.Version, Item: Item{Delivery: DeliveryTask}}).Item
 	if got := call(t, s, op, Request{Op: "get", ID: keyed.ID}).Item; got.APIKeyName != "k" || got.Harness != "codex" || got.Version != keyed.Version {
 		t.Fatalf("a mode change touched a keyed task: %+v", got)
+	}
+}
+
+func TestAdditionDuringDelivery(t *testing.T) {
+	t.Parallel()
+	for _, stage := range []string{"running", "in-review", "turn", "queued", "edited turn", "edited queue", "merging"} {
+		t.Run(stage, func(t *testing.T) {
+			t.Parallel()
+			d := newDelivering(t)
+			var a Actor
+			switch stage {
+			case "queued", "edited queue", "merging":
+				a, _ = d.requested(t)
+			case "turn", "edited turn":
+				a = d.accepting(t)
+				call(t, d.s, a, finalTurn(d.acc.ID))
+			default:
+				a = d.accepting(t)
+				if stage == "in-review" {
+					d.inReview(t, a, d.acc.ID)
+				}
+			}
+			launched(t, d.s, a.Attempt)
+			add := Request{Op: "create", Item: Item{Kind: "task", Repo: d.repo.ID, Plan: d.plan.ID, Title: "Late", Body: d.one.Body}}
+			if stage == "merging" {
+				storeWrite(t, d.s, func(tx *Tx) { e, _ := tx.QueueEntry(d.acc.ID); e.Phase = QueueCheck; tx.PutQueueEntry(e) })
+				call(t, d.s, op, Request{Op: "edit", ID: d.acc.ID, Set: []string{"depends"}})
+				before := fingerprint(mustSnapshot(t, d.s))
+				reject(t, d.s, op, add, 409)
+				if before != fingerprint(mustSnapshot(t, d.s)) {
+					t.Fatal("partial addition")
+				}
+				return
+			}
+			if strings.HasPrefix(stage, "edited") {
+				call(t, d.s, op, Request{Op: "edit", ID: d.acc.ID, Set: []string{"depends"}})
+			}
+			out := call(t, d.s, op, add)
+			final := d.item(t, d.acc.ID)
+			at := attemptOf(t, d.s, a.Attempt)
+			paused := stage != "running" && stage != "in-review"
+			if !slices.Contains(final.Depends, out.Item.ID) || len(out.Updates) != 1 || out.Updates[0].Item != final.ID || d.holder(t) != "" || (final.State == "todo") != paused || (at.Reason == EndWaiting) != paused || len(call(t, d.s, op, Request{Op: "get", ID: final.ID}).Queue) != 0 {
+				t.Fatalf("%+v %+v", final, at)
+			}
+		})
 	}
 }

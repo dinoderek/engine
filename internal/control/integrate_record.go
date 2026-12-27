@@ -61,12 +61,32 @@ func (s Service) RecordBranchCall(plan string, call BranchCall) error {
 		case !call.Creation() && (call.Task == "" || !headRe.MatchString(call.ExpectedTip) || !headRe.MatchString(call.Head)):
 			return problem(400, "an integration call names its task, request, expected tip and head")
 		}
+		if !call.Creation() {
+			if err := checkIntegrationCall(tx, p, call); err != nil {
+				return err
+			}
+		}
 		call.At = s.now()
 		in.Call = &call
 		p.Integration = &in
 		tx.PutItem(p)
 		return nil
 	})
+}
+
+// Placement may have changed since the coordinator read the queue.
+func checkIntegrationCall(tx *Tx, p Item, call BranchCall) error {
+	task := tx.item(call.Task)
+	e, err := integrationEntry(tx, task.ID, call.Request)
+	if err != nil {
+		return err
+	}
+	req := tx.update(call.Request)
+	if task.Plan != p.ID || task.PlanMove != nil || e.Plan != p.ID || req.Item != task.ID || req.Kind != KindIntegrateRequest || req.Evidence == nil ||
+		req.Evidence.Head != call.Head || req.Evidence.Base != call.ExpectedTip || p.Integration.Tip != call.ExpectedTip {
+		return problem(409, "integration request changed before launch")
+	}
+	return nil
 }
 
 // ClearBranchCall clears plan's recorded call when it is call: its outcome
@@ -349,6 +369,9 @@ func integrationOf(tx *Tx, task string, request int) (Item, Update, bool, error)
 	req, ok := tx.Update(request)
 	if !ok || req.Item != task || req.Kind != KindIntegrateRequest || req.Evidence == nil {
 		return item, req, false, problem(404, "%s has no integration request %d", task, request)
+	}
+	if moved, _ := tx.LatestUpdate(task, planMoved); moved.ID > request {
+		return item, req, false, problem(409, "task moved after its integration request")
 	}
 	for u := range tx.UpdatesAfter(request, task) {
 		if u.Kind == KindIntegrated && u.ReplyTo == request {

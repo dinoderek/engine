@@ -16,6 +16,7 @@ import (
 // lock on a crash. Reads run in WAL read transactions on a small read-only
 // pool, beside the one writer connection (Store.Read, Store.Write).
 type Store struct {
+	mergeCalls sync.Map // task ID to request for the lifetime of a host call
 	// mu guards lock and the handles against a concurrent Close.
 	mu      sync.RWMutex
 	path    string

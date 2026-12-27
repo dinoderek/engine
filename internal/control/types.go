@@ -11,6 +11,9 @@ import (
 
 // Item is a repository, a feature-level plan, or a task. Version protects edits.
 type Item struct {
+	ReplayCommits []string  `json:"replay_commits,omitempty"`
+	PlanMove      *PlanMove `json:"plan_move,omitempty"`
+	PreviousBases []string  `json:"previous_bases,omitempty"`
 	// Name is derived after receipt storage. A managed plan can also
 	// point readers at its single visible task without changing its ID.
 	AfterNames  []string `json:"after_names,omitempty"`

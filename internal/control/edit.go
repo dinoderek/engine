@@ -6,7 +6,7 @@ import (
 )
 
 // EditFields are the plan and task fields an edit's Request.Set may name.
-var EditFields = []string{"title", "body", "depends", "requires", "harness", "tier", "api_key_name"}
+var EditFields = []string{"title", "body", "depends", "requires", "harness", "tier", "api_key_name", "plan", "alone"}
 
 func setField(r Request) error {
 	if r.Set == nil {

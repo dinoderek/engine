@@ -239,7 +239,7 @@ func (c *changing) newFinal(plan Item) string {
 		return ""
 	}
 	tell := func(id, text string) { c.tx.AppendUpdate(c.a, Request{ID: id}, "edited", text, c.now) }
-	if old := c.tx.item(was); was != "" && !Closed(old.State) {
+	if old := c.tx.item(was); was != "" && old.Plan == plan.ID && !Closed(old.State) {
 		tell(was, fmt.Sprintf("No longer the final task of %s: %s delivers it. Request this task's integration as the plan's other tasks do.", plan.ID, now))
 	}
 	if c.changed(now) {
