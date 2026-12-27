@@ -31,6 +31,13 @@ func TestServeDefaultsToTheDocumentedPaths(t *testing.T) {
 		t.Fatal(err)
 	}
 	backup := filepath.Join(t.TempDir(), "backup.db")
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	cancelled := e
+	cancelled.Context = ctx
+	if code := Main([]string{"serve", "--backup", backup}, cancelled); code != 1 || !strings.Contains(e.Err.(*bytes.Buffer).String(), "context canceled") {
+		t.Fatalf("cancelled backup: %d %s", code, e.Err)
+	}
 	if code := Main([]string{"serve", "--backup", backup}, e); code != 0 {
 		t.Fatalf("serve with defaults: %d %s", code, e.Err)
 	}

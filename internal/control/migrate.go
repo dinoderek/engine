@@ -40,7 +40,7 @@ func (s *Store) migrate(version int) error {
 	if _, err := os.Lstat(backup); !errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("control database migration backup %s already exists: move it away to migrate", backup)
 	}
-	if err := s.vacuumInto(backup); err != nil {
+	if err := vacuumInto(context.Background(), backup, s.writer.ExecContext); err != nil {
 		return fmt.Errorf("control database migration backup %s: %w", backup, err)
 	}
 	err := s.transaction(func(tx *sql.Tx) error {

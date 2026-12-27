@@ -8,6 +8,55 @@ import (
 	"time"
 )
 
+func TestBackupLimitIncludesTheWALAndArchive(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		size string
+		want time.Duration
+	}{
+		{"0 control.db", 5 * time.Minute},
+		{"1048576 control.db", 6 * time.Minute},
+		{"1048576 control.db\n1 control.db-wal", 7 * time.Minute},
+		{"2097152 control.db\n1024 control.db-wal\n524288 archive", 8 * time.Minute},
+	} {
+		f := newFleet(t)
+		f.disk = "header\n/dev/sda 9000000 4000000 5000000 45% /\n" + tc.size
+		run, err := survey(f.deps(), &f.out)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := run.backupStep().Limit; got != tc.want {
+			t.Errorf("%s: limit %s, want %s", tc.size, got, tc.want)
+		}
+	}
+}
+
+func TestUpgradeRefusesBeforeStagingWhenTheBackupWillNotFit(t *testing.T) {
+	t.Parallel()
+	f := newFleet(t)
+	f.disk = "header\n/dev/sda 9000000 8000000 1000000 89% /\n900000 control.db\n200000 archive"
+	closed, err := f.run(false)
+	if closed || err == nil || !strings.Contains(err.Error(), "need 1100000 KiB for the database and archive, only 1000000 KiB free") {
+		t.Fatalf("upgrade = %v, %v", closed, err)
+	}
+	wantChanges(t, f)
+	if !f.up || len(f.held) != 0 {
+		t.Fatal("the upgrade touched the server")
+	}
+}
+
+func TestUpgradeRefusesAnUnreadableSpaceCheck(t *testing.T) {
+	t.Parallel()
+	for _, disk := range []string{"", "header\nunknown\n1 control.db", "header\n/dev/sda 10 5 5 50% /\n? control.db"} {
+		f := newFleet(t)
+		f.disk = disk
+		if closed, err := f.run(false); closed || err == nil {
+			t.Errorf("accepted %q", disk)
+		}
+		wantChanges(t, f)
+	}
+}
+
 // A staging that times out names its operation and stops the run before
 // the stop.
 func TestUpgradeTimesAStagingDeadlineBeforeTheOutage(t *testing.T) {

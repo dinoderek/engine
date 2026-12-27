@@ -80,7 +80,7 @@ func TestUpgradeReportsTheOutageApartFromTheCommand(t *testing.T) {
 	}
 	// Three stagings come before the stop; the stop, backup, activation,
 	// hold and start are the outage; seven changes follow.
-	wantOutput(t, f, "server offline: 50s, from its stop until it answered\nupgrade command: 2m30s\n")
+	wantOutput(t, f, "backup: 10s, 1290 KiB including archive", "server offline: 50s, from its stop until it answered\nupgrade command: 2m30s\n")
 	f = newFleet(t)
 	f.tick = 10 * time.Second
 	f.afterStop = func() { f.downTries = 1000 }

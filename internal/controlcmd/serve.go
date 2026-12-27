@@ -101,11 +101,7 @@ func serveMain(args []string, e Env) int {
 		fmt.Fprintln(e.Err, "engine serve:", err)
 		return 1
 	}
-	ctx := e.Context
-	if ctx == nil {
-		ctx = context.Background()
-	}
-	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+	ctx, stop := serveContext(e.Context)
 	defer stop()
 	e.Context = ctx
 	logf := func(format string, args ...any) { fmt.Fprintf(e.Err, format+"\n", args...) }
@@ -116,6 +112,13 @@ func serveMain(args []string, e Env) int {
 		return 1
 	}
 	return 0
+}
+
+func serveContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 }
 
 // serveOffline runs on the stopped server's database: a backup to backup,
@@ -134,7 +137,9 @@ func serveOffline(db, tokenPath, backup string, hold upgradeHold, e Env) int {
 	if backup == "" {
 		return hold.write(store, e)
 	}
-	if err = store.Backup(backup); err != nil {
+	ctx, stop := serveContext(e.Context)
+	defer stop()
+	if err = store.Backup(ctx, backup); err != nil {
 		fmt.Fprintln(e.Err, "engine serve backup:", err)
 		return 1
 	}

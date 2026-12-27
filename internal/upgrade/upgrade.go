@@ -153,8 +153,9 @@ type fleet struct {
 	// changes is what the run brings the server, read just before its stop.
 	changes Changes
 	// stamp names the backup: the run's start, in UTC.
-	stamp   string
-	actions []action
+	stamp                      string
+	backupLimit, backupElapsed time.Duration
+	actions                    []action
 	// opens are the items outside any host's setup still open: a failed
 	// stop, backup, install, plugin update or start.
 	opens []openItem
@@ -200,10 +201,14 @@ func (f *fleet) local(h hosts.Host) bool { return h.Name == f.caller.Name }
 
 // shell is h's shell: this host's sh for the caller, else ssh.
 func (f *fleet) shell(h hosts.Host) setup.Shell {
+	return f.shellWith(h, f.d.Exec)
+}
+
+func (f *fleet) shellWith(h hosts.Host, exec remote.Exec) setup.Shell {
 	if f.local(h) {
-		return setup.NewShell(h.Name, "", f.d.Exec)
+		return setup.NewShell(h.Name, "", exec)
 	}
-	return setup.NewShell(h.Name, h.Address, f.d.Exec)
+	return setup.NewShell(h.Name, h.Address, exec)
 }
 
 // where names h in the steps: "here" for the caller.

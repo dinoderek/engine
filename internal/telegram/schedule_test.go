@@ -54,7 +54,7 @@ func (r *digestRig) happens(title string) {
 func (r *digestRig) restart() {
 	r.t.Helper()
 	path := filepath.Join(r.t.TempDir(), "restart.db")
-	if err := r.l.Service.Store.Backup(path); err != nil {
+	if err := r.l.Service.Store.Backup(r.t.Context(), path); err != nil {
 		r.t.Fatal(err)
 	}
 	store, err := control.Open(path)

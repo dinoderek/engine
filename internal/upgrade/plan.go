@@ -36,7 +36,7 @@ func (f *fleet) plan() []action {
 	acts := f.stageActions()
 	acts = append(acts,
 		action{where: on, show: "mark maintenance, then " + stop, do: f.stop},
-		action{where: on, show: f.backupCommand(), do: f.backup},
+		action{where: on, show: f.backupStep().Line, do: f.backup},
 		f.activateAction(f.server),
 		action{where: on, show: f.holdCommand(), afterSwap: true, do: f.hold},
 		action{where: on, show: start + ", then wait until the server answers and clear the mark", always: true, do: f.start})

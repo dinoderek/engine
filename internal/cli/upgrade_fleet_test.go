@@ -254,6 +254,14 @@ func versionLine(b engineBuild) string {
 // answer is h's reply to one command line: the reads first, then what
 // changes it.
 func (f *upgradeFleet) answer(h *fleetHost, cmd string, out, errOut io.Writer) int {
+	if strings.HasPrefix(cmd, "set -e\ncd \"$HOME/.local/share/engine/server") {
+		c := exec.Command("sh", "-c", cmd)
+		c.Env, c.Stdout, c.Stderr = []string{"HOME=" + h.home, "PATH=/usr/bin:/bin"}, out, errOut
+		if err := c.Run(); err != nil {
+			return 1
+		}
+		return 0
+	}
 	switch cmd {
 	case "engine version", `"$HOME/.local/bin/engine" version`:
 		fmt.Fprint(out, versionLine(h.engine))
