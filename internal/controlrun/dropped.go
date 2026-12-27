@@ -131,7 +131,7 @@ func (c *Coordinator) saveDropped(d droppedTask, at control.Attempt, host hosts.
 	switch {
 	case err != nil:
 		return control.DropProgress{Failure: fmt.Sprintf("Closing its session %s on host %s failed: %v.", d.name, host.Name, err)}
-	case got.Unpushed != "" && !got.OnlyUncommitted:
+	case got.Unpushed != "" && !got.OnlyUncommitted && !got.Gone:
 		return control.DropProgress{Tell: true, Failure: droppedLacks(d.name, host.Name, got.Unpushed)}
 	}
 	return control.DropProgress{Saved: host.Name}

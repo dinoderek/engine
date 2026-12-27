@@ -57,7 +57,7 @@ func ClosePR(d Deps, r ClosePRRequest) (ClosedPR, error) {
 	}
 	out, err := d.Run(d.Home, nil, "gh", args...)
 	if err != nil {
-		if got, _, rerr := closable(d, r); rerr != nil || got.Code != PRSettled {
+		if got, _, rerr := closable(d, r); rerr != nil || got.Code != PRSettled && got.Code != PRClosed {
 			return ClosedPR{}, fmt.Errorf("close PR %s#%d: %w: %s", r.Repo, r.PR, err, strings.TrimSpace(out))
 		}
 	}
@@ -86,7 +86,12 @@ func closable(d Deps, r ClosePRRequest) (got ClosedPR, commented bool, err error
 	if err := json.Unmarshal([]byte(out), &pr); err != nil {
 		return ClosedPR{}, false, fmt.Errorf("read PR %s#%d: %w", r.Repo, r.PR, err)
 	}
+	last := len(pr.Comments) - 1
+	commented = last >= 0 && strings.TrimSpace(pr.Comments[last].Body) == closeComment
+	own := !pr.Fork && pr.Head == r.Branch
 	switch {
+	case pr.State == "CLOSED" && own && commented:
+		return ClosedPR{Code: PRClosed, Reason: "a try before this one closed it"}, true, nil
 	case pr.State == "CLOSED" || pr.State == "MERGED":
 		return ClosedPR{Code: PRSettled, Reason: "it was " + strings.ToLower(pr.State) + " already"}, false, nil
 	case pr.State != "OPEN":
@@ -96,6 +101,5 @@ func closable(d Deps, r ClosePRRequest) (got ClosedPR, commented bool, err error
 	case pr.Head != r.Branch:
 		return ClosedPR{Code: PROtherBranch, Reason: fmt.Sprintf("its head is %s, not the task's own branch %s", pr.Head, r.Branch)}, false, nil
 	}
-	last := len(pr.Comments) - 1
-	return ClosedPR{}, last >= 0 && strings.TrimSpace(pr.Comments[last].Body) == closeComment, nil
+	return ClosedPR{}, commented, nil
 }

@@ -59,6 +59,10 @@ type Released struct {
 	// A host whose engine predates it leaves it false, so its Unpushed may
 	// name commits.
 	OnlyUncommitted bool `json:"only_uncommitted,omitempty"`
+	// Gone is true when the host has neither the branch nor the worktree of a
+	// moved run, as after an earlier drop's cleanup: Unpushed cannot say what
+	// they held, and nothing is left there to push.
+	Gone bool `json:"gone,omitempty"`
 	// Head is a moved run's branch tip once its window closed, when it could
 	// be read: a resume must start from a head that contains it.
 	Head string `json:"head,omitempty"`
@@ -225,6 +229,7 @@ func (r *Released) left(d Deps, m moving) {
 	}
 	switch n := strings.TrimSpace(count); {
 	case err != nil:
+		r.Gone = gone(d, clone, m.rec)
 		out = append(out, fmt.Sprintf("whatever %s holds that it lacks, which could not be checked: %v", m.rec.Branch, errors.Join(m.push, err)))
 	case n != "0" && m.push != nil:
 		out = append(out, fmt.Sprintf("%s on %s, as the push failed: %v", commits(n), m.rec.Branch, m.push))

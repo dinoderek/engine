@@ -70,8 +70,8 @@ func branchLacks(d Deps, clone, branch string) (tip, lacks string, err error) {
 	if branch == "" {
 		return "", "", nil
 	}
-	if tip, err = git("rev-parse", "--verify", "--quiet", ref); err != nil {
-		return "", "", nil
+	if tip, err = git("for-each-ref", "--format=%(objectname)", ref); err != nil || tip == "" {
+		return "", "", err
 	}
 	listed, err := git("ls-remote", "--refs", "origin", ref)
 	if err != nil {
@@ -92,6 +92,19 @@ func branchLacks(d Deps, clone, branch string) (tip, lacks string, err error) {
 		lacks = commits(count) + " on " + branch
 	}
 	return tip, lacks, nil
+}
+
+// gone reports whether clone, which must be readable, has no branch rec
+// names, and rec's worktree is not on disk.
+func gone(d Deps, clone string, rec session.Record) bool {
+	if clone == "" || rec.Branch == "" {
+		return false
+	}
+	if _, err := os.Stat(rec.Worktree); rec.Worktree != "" && !errors.Is(err, fs.ErrNotExist) {
+		return false
+	}
+	out, err := d.Run(clone, nil, "git", "for-each-ref", "refs/heads/"+rec.Branch)
+	return err == nil && strings.TrimSpace(out) == ""
 }
 
 // worktreeLacks is what the worktree at dir alone holds: commits checked out

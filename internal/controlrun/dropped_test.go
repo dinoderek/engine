@@ -26,6 +26,7 @@ type closer struct {
 	removal func() (hostops.Released, error)
 	closes  []hostops.ClosePRRequest
 	did     []string
+	bare    bool // the branch and worktree are gone, as after a cleanup
 }
 
 func (h *closer) ClosePR(r hostops.ClosePRRequest) (hostops.ClosedPR, error) {
@@ -37,8 +38,12 @@ func (h *closer) Release(name string, outcome hostops.Outcome, head string) (hos
 	h.did = append(h.did, string(outcome))
 	got, err := h.host.Release(name, outcome, head)
 	if err != nil || outcome != hostops.RunDropped {
+		if h.bare && outcome == hostops.RunMoved {
+			got.Unpushed, got.Gone = "whatever its branch holds, which could not be checked", true
+		}
 		return got, err
 	}
+	h.bare = true
 	return h.removal()
 }
 
@@ -228,6 +233,30 @@ func TestADroppedTasksRefusedPushKeepsItsPRAndWorktree(t *testing.T) {
 		if !cleaned(t, c, task.ID).Done || len(h.closes) != 1 {
 			t.Errorf("died %t: did %q once origin took the push", died, h.did)
 		}
+	}
+}
+
+// A task that died, was dropped, reopened, and dropped again before it had
+// another session is cleaned up the second time too, though its host has
+// nothing left to push.
+func TestASecondDropIsCleanedUpWithNothingLeftOnTheHost(t *testing.T) {
+	t.Parallel()
+	c, h, task := inReview(t)
+	if _, err := c.Service.EndDead(task.Attempt, "its window died", ""); err != nil {
+		t.Fatal(err)
+	}
+	execute(t, c.Service, control.Request{Op: "stop", ID: task.Plan})
+	for range 2 {
+		dropIt(t, c, task.ID)
+		h.did = nil
+		passes(t, c, 2)
+		if want := []string{"moved", "close-pr", "dropped"}; !slices.Equal(h.did, want) || !cleaned(t, c, task.ID).Done {
+			t.Fatalf("did %q, want %q", h.did, want)
+		}
+		execute(t, c.Service, control.Request{Op: "reopen", ID: task.ID})
+	}
+	if told := noticesWith(t, c, task.ID, "is dropped, but"); len(told) != 0 {
+		t.Errorf("told %+v", told)
 	}
 }
 

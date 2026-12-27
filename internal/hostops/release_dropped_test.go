@@ -188,3 +188,30 @@ func TestRealDroppedReleaseWhoseRepoRemovesTheWorktree(t *testing.T) {
 		t.Errorf("released %+v, %v; branch there %t", r, err, m.branchExists())
 	}
 }
+
+// A second drop saves the session again before it cleans up: with the branch
+// and the worktree gone, the host says so. One that keeps either does not.
+func TestRealSaveAfterADroppedReleaseFindsNothingThere(t *testing.T) {
+	t.Parallel()
+	r := newDroppedRun(t)
+	save := func() Released {
+		t.Helper()
+		got, err := Release(r.d, "r-7", RunMoved, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	if got := save(); got.Gone || !got.Pushed {
+		t.Errorf("with both there: %+v", got)
+	}
+	mustGit(t, r.worktree, "checkout", "--quiet", "--detach")
+	mustGit(t, r.worktree, "branch", "-D", droppedBranch)
+	if got := save(); got.Gone || got.Unpushed == "" {
+		t.Errorf("with only the worktree there: %+v", got)
+	}
+	r.release(t)
+	if got := save(); !got.Gone {
+		t.Errorf("with neither there: %+v", got)
+	}
+}

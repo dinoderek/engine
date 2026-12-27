@@ -27,6 +27,8 @@ func TestClosePR(t *testing.T) {
 		fails  string
 	}{
 		"commented by a try before": {views: []string{commented(closeComment)}, code: PRClosed, closes: 1, silent: true},
+		"closed by a try before":    {views: []string{strings.Replace(commented(closeComment), "OPEN", "CLOSED", 1)}, code: PRClosed},
+		"another's PR so closed":    {views: []string{strings.Replace(strings.Replace(commented(closeComment), "OPEN", "CLOSED", 1), "p3-t7", "p3", 1)}, code: PRSettled},
 		"commented before a reopen": {views: []string{commented("Back to work.")}, code: PRClosed, closes: 1},
 		"open":                      {views: []string{own}, code: PRClosed, closes: 1},
 		"closed":                    {views: []string{settled}, code: PRSettled, reason: "closed already"},

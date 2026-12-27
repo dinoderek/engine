@@ -363,7 +363,7 @@ func (c *Coordinator) movedLeft(a reconcile.Action, reply hostops.Released) (pus
 		return false, err
 	}
 	if item.State == control.StateCancelled {
-		if reply.OnlyUncommitted {
+		if reply.OnlyUncommitted || reply.Gone {
 			return false, nil // the drop's cleanup tells of what it keeps
 		}
 		return true, c.Service.TellDropPush(a.Item, droppedLacks(a.Session.Name, a.Session.Host, reply.Unpushed))
