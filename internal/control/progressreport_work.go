@@ -60,7 +60,8 @@ func (p *periodReport) finishes() map[string]time.Time {
 	return out
 }
 
-// finishKinds are the kinds of update that make an item done.
+// finishKinds are the kinds of update that make an item done in the period.
+// plan-finish is left out: it records work done outside engine, often long ago.
 var finishKinds = []string{"state", MergeMerged, KindIntegrated, "complete-external", KindDelivered}
 
 // work is what was finished and delivered in the period, and its totals.

@@ -64,6 +64,31 @@ func TestASessionReadsItsInitiativeAndRecordsAFindingOnly(t *testing.T) {
 		}
 	}
 
+	// Nor does it learn that there is one: a missing one answers the same.
+	refusal := func(r Request) string {
+		t.Helper()
+		r.Key = Secret()
+		_, err := s.Execute(outsider, r)
+		if err == nil {
+			t.Fatalf("%+v succeeded", r)
+		}
+		return err.Error()
+	}
+	for _, r := range append(append(denied, allowed...), Request{Op: OpPlanFinish}, Request{Op: "runs"}) {
+		there, missing := r, r
+		there.ID, missing.ID = in.ID, "n99999"
+		if got, want := refusal(there), strings.ReplaceAll(refusal(missing), "n99999", in.ID); got != want {
+			t.Errorf("%s tells an initiative apart: %q, and %q without one", r.Op, got, want)
+		}
+		there.ID, missing.ID = in.Name+"x-"+in.ID, "demo-goal-n99999"
+		if got, want := refusal(there), refusal(missing); got != want {
+			t.Errorf("%s by name tells an initiative apart: %q, and %q without one", r.Op, got, want)
+		}
+	}
+	if got := refusal(Request{Op: "reply", ReplyTo: said.ID, Body: "Yes"}); strings.Contains(got, in.ID) {
+		t.Errorf("a reply names the initiative: %q", got)
+	}
+
 	// A session neither links plans nor makes ideas, and the read ends with the link.
 	reject(t, s, planner, linking(drafting.ID, InitiativeLink{Order: 1}, fieldOrder), 403)
 	reject(t, s, outsider, linking(stranger.ID, InitiativeLink{ID: in.ID}, fieldInitiative), 403)

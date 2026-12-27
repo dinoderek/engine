@@ -74,6 +74,7 @@ func (c *changing) reopen(item Item, why string) {
 	var with, notes []string
 	if item.State == StateCancelled {
 		item.State, item.Dropped = stateBefore(c.tx, item), nil
+		item.Initiative = item.Initiative.reopened()
 		c.put(item, "reopened", because("reopened: "+item.State, why))
 	} else {
 		c.callOff(item, why)

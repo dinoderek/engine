@@ -3,6 +3,7 @@ package control
 import (
 	"fmt"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -34,11 +35,13 @@ const (
 	OpFindingClose = "initiative-finding-close"
 )
 
-// BriefWords is the most words a brief holds, and FindingMax the most
-// characters a finding, a result or a lesson does.
+// BriefWords is the most words a brief holds, FindingMax the most characters
+// a finding, a result or a lesson does, and OpenFindings the most findings an
+// initiative has open, so that reading it fits one response.
 const (
-	BriefWords = 1000
-	FindingMax = 2000
+	BriefWords   = 1000
+	FindingMax   = 2000
+	OpenFindings = 100
 )
 
 // Brief is a brief an initiative had from its version Version on.
@@ -72,6 +75,9 @@ var (
 	sessionInitiativeOps = []string{"get", "updates", OpInitiative, OpBrief, OpFinding}
 )
 
+// initiativeRef matches an initiative's ID, whether or not there is one.
+var initiativeRef = regexp.MustCompile(`^` + initiativePrefix + `[0-9]+$`)
+
 // initiativeID reports whether id is an initiative's.
 func initiativeID(tx *Tx, id string) bool {
 	return strings.HasPrefix(id, initiativePrefix) && tx.item(id).Kind == KindInitiative
@@ -98,13 +104,20 @@ func namedItems(tx *Tx, r Request) []string {
 // initiativeField refuses an operation that names an initiative unless it is
 // one of initiativeOps, so that nothing meant for a plan or a task reaches
 // one, and anything on an initiative by a session but what its plan's link
-// allows.
+// allows. One a session may not read is refused as one there is not.
 func initiativeField(tx *Tx, a Actor, r Request) error {
+	worker := a.Role == "worker"
+	if worker && r.ReplyTo != 0 && initiativeID(tx, tx.update(r.ReplyTo).Item) {
+		return problem(403, "cannot reply for another execution")
+	}
 	for _, id := range namedItems(tx, r) {
+		if worker && initiativeRef.MatchString(id) && !readable(tx, a, id) {
+			return problem(403, "%s is outside this execution's scope", id)
+		}
 		if !initiativeID(tx, id) {
 			continue
 		}
-		if a.Role == "worker" && (!readable(tx, a, id) || !slices.Contains(sessionInitiativeOps, r.Op)) {
+		if worker && !slices.Contains(sessionInitiativeOps, r.Op) {
 			return problem(403, "%s is outside this execution's scope", id)
 		}
 		if !slices.Contains(initiativeOps, r.Op) {
@@ -259,13 +272,16 @@ func (s Service) addFinding(tx *Tx, a Actor, item Item, text string) (Response, 
 	if text == "" {
 		return Response{}, problem(400, "a finding says what was found")
 	}
+	if len(tx.InitiativeFindings(item.ID)) >= OpenFindings {
+		return Response{}, problem(409, "%s has %d open findings: the operator closes some first", item.ID, OpenFindings)
+	}
 	f := InitiativeFinding{Initiative: item.ID, Text: text, By: a.Name, At: s.now()}
 	if a.Role == "worker" {
 		f.Item = executionOwner(tx, a).ID
 	}
 	f = tx.AddInitiativeFinding(f)
 	tx.AppendUpdate(a, Request{ID: item.ID}, "finding", fmt.Sprintf("finding %d: %s", f.ID, text), s.now())
-	return Response{Initiative: &InitiativeView{Item: item, Findings: []InitiativeFinding{f}}}, nil
+	return Response{Initiative: &InitiativeView{Item: *slim(item), Findings: []InitiativeFinding{f}}}, nil
 }
 
 func (s Service) closeFinding(tx *Tx, a Actor, item Item, id int) (Response, error) {
@@ -282,7 +298,7 @@ func (s Service) closeFinding(tx *Tx, a Actor, item Item, id int) (Response, err
 	f.Closed = s.now()
 	tx.PutInitiativeFinding(f)
 	tx.AppendUpdate(a, Request{ID: item.ID}, "finding-closed", fmt.Sprintf("finding %d closed", id), s.now())
-	return Response{Initiative: &InitiativeView{Item: item, Findings: []InitiativeFinding{f}}}, nil
+	return Response{Initiative: &InitiativeView{Item: *slim(item), Findings: []InitiativeFinding{f}}}, nil
 }
 
 // deleteInitiative marks item deleted. Its plans keep their place in it,
@@ -297,7 +313,6 @@ func (c *changing) deleteInitiative(item Item, d Deletion) {
 func (c *changing) restoreInitiative(item Item, why string) {
 	item.Deleted = nil
 	c.put(item, "restored", because("restored", why))
-	reorder(c.tx, item.ID)
 	c.set(item.ID, "restored", c.plansStay(item, "Its plans are linked to it again: %s.")...)
 }
 

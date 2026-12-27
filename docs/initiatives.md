@@ -16,7 +16,7 @@ delete and restore with plans. Its body is the brief: Markdown, at most
 the brief it had at any version stays readable.
 
 A finding is one thing learnt that the initiative should take in. It stays
-open until the operator closes it.
+open until the operator closes it; at most `control.OpenFindings` are open.
 
 ## Plans and ideas
 
@@ -29,6 +29,7 @@ plan is an idea, its result and its lesson.
   every state and bump no version, so an approval or a launch in flight stands.
 - **Order** is a number for each plan from 1, renumbered in the transaction
   that changes it. A plan placed at a taken number goes before the one there.
+  A deleted plan keeps its slot for a restore; reads number the others.
 - **An idea** is a plan in `prepare` without cards. It cannot be approved or
   run, and no summary lists it as waiting. `--idea=false` makes it an ordinary
   plan, and so does its first card, however it arrives: created, moved in or
@@ -38,7 +39,7 @@ plan is an idea, its result and its lesson.
 - **Results and lessons** go on a finished or dropped plan only, which may
   join an initiative after it ended. One without both is reported by `show`,
   never refused. A plan dropped before it was approved needs neither: the
-  drop's reason says why.
+  drop's reason says why. A reopen clears both; the plan's thread keeps them.
 
 Deleting an initiative leaves its plans. Their links stay stored but count for
 nothing (`linkOf`), so its ideas are ordinary plans meanwhile, and a restore
@@ -49,7 +50,7 @@ links again those that did not join another.
 The operator's credential does everything. A session of a plan of the
 initiative, planner or executor, reads it, its brief and its thread, and
 records findings; it is refused everything else. A session of any other plan
-sees nothing of it.
+sees nothing of it, not even that it exists.
 
 ## When you add an operation or a list
 

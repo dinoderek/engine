@@ -46,10 +46,10 @@ func (s Service) showInitiative(tx *Tx, item Item) Response {
 	item.Name = WorkName(repo, item)
 	out := InitiativeView{Item: item, Briefs: tx.Briefs(item.ID)}
 	var open []Item
-	for _, p := range withStatuses(tx, tx.PlansOfInitiative(item.ID)) {
+	for i, p := range withStatuses(tx, tx.PlansOfInitiative(item.ID)) {
 		row := InitiativePlan{ID: p.ID, Name: WorkName(repo, p), Title: p.Title, State: p.State, Status: p.Status,
-			Order: p.Initiative.Order, Idea: p.Initiative.Idea && !Closed(p.State), PR: p.PR, Result: p.Initiative.Result, Lesson: p.Initiative.Lesson}
-		if p.Dropped != nil {
+			Order: i + 1, Idea: p.Initiative.Idea && !Closed(p.State), PR: p.PR, Result: p.Initiative.Result, Lesson: p.Initiative.Lesson}
+		if p.State == StateCancelled && p.Dropped != nil {
 			row.Dropped = p.Dropped.Why
 		}
 		out.Plans = append(out.Plans, row)

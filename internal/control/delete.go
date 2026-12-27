@@ -186,9 +186,6 @@ func (c *changing) mark(item Item, m Deletion) {
 	item.Deleted = &m
 	c.put(item, "deleted", because("deleted", m.Why))
 	c.set(item.ID, "deleted")
-	if item.Initiative != nil {
-		reorder(c.tx, item.Initiative.ID)
-	}
 }
 
 // finishDelete marks item deleted once the drop d, which its delete asked
@@ -276,8 +273,5 @@ func (c *changing) unmark(item Item, text string) {
 	c.put(item, "restored", text)
 	if item.Kind == "task" {
 		c.s.carded(c.tx, c.a, item.Plan)
-	}
-	if item.Initiative != nil {
-		place(c.tx, c.tx.item(item.ID))
 	}
 }

@@ -115,6 +115,9 @@ func resolveWork(tx *Tx, a Actor, ref *string) error {
 	}
 	if !strings.EqualFold(id, *ref) {
 		item, ok := tx.Item(id)
+		if !ok && a.Role == "worker" && initiativeRef.MatchString(id) {
+			return problem(403, "item outside execution scope") // as for one there is
+		}
 		if !ok {
 			return problem(404, "unknown item %s", id)
 		}
@@ -132,7 +135,7 @@ func resolveWork(tx *Tx, a Actor, ref *string) error {
 
 // foreignIDs are the operations whose ID names a host, an attempt or a run,
 // never an item.
-var foreignIDs = []string{"host-log", "host-move", "host-pause", "host-resume", "attempt-reconcile", "archive-get"}
+var foreignIDs = append([]string{"host-log", "host-move", "host-pause", "host-resume", "attempt-reconcile", "archive-get"}, hostOps...)
 
 // Canonicalize before hashing the request. Do not modify caller-owned slices
 // or filters, which can be reused on retries.
@@ -193,7 +196,7 @@ func resolveNames(tx *Tx, a Actor, r *Request) error {
 // snapshots omit the repository and word, even on older records.
 func nameResponse(tx *Tx, out *Response) {
 	repos := map[string]Item{}
-	links := map[string]Item{}
+	links := map[string]linkNames{}
 	name := func(i *Item) {
 		if i == nil || i.Kind != "plan" && i.Kind != "task" && i.Kind != KindInitiative {
 			return

@@ -17,7 +17,9 @@ type InitiativeLink struct {
 	ID string `json:"id"`
 	// Name is the initiative's, in responses only.
 	Name string `json:"name,omitempty"`
-	// Order is the plan's place among the initiative's plans, from 1.
+	// Order is the plan's place among the initiative's plans, from 1. As
+	// stored it counts the deleted ones, so that each comes back to its place;
+	// in responses it does not.
 	Order int `json:"order,omitempty"`
 	// Idea is set on a plan in prepare that is only an idea: it is not
 	// approved or run, waits for no one, and holds no card.
@@ -58,6 +60,17 @@ func (l *InitiativeLink) plan() *InitiativeLink {
 	}
 	out := *l
 	out.Idea = false
+	return &out
+}
+
+// reopened is l once its plan, which had ended, is open again: it has no
+// result or lesson until it ends again. The plan's thread keeps the old ones.
+func (l *InitiativeLink) reopened() *InitiativeLink {
+	if l == nil {
+		return nil
+	}
+	out := *l
+	out.Result, out.Lesson = "", ""
 	return &out
 }
 
@@ -195,14 +208,16 @@ func (s Service) link(tx *Tx, a Actor, item Item, fields []string, want Initiati
 		if want.Order < 1 {
 			return item, problem(400, "an order is 1 or more")
 		}
-		link.Order = want.Order
 	}
-	item.Initiative = &link
-	item = place(tx, item)
+	link.Name, item.Initiative = "", &link
+	tx.PutItem(item)
+	if has(fieldOrder) || link.ID != was {
+		item = place(tx, item, want.Order)
+	}
 	if was != "" && was != link.ID {
-		reorder(tx, was)
+		renumber(tx, tx.slotsOf(was))
 	}
-	tx.AppendUpdate(a, Request{ID: item.ID}, "initiative", item.Initiative.text(), s.now())
+	tx.AppendUpdate(a, Request{ID: item.ID}, "initiative", shownLink(tx, item).text(), s.now())
 	return item, nil
 }
 
@@ -212,9 +227,10 @@ func (s Service) unlink(tx *Tx, a Actor, item Item, link InitiativeLink) (Item, 
 	if link.ID == "" {
 		return item, problem(409, "%s belongs to no initiative", item.ID)
 	}
+	link = shownLink(tx, item)
 	item.Initiative = nil
 	tx.PutItem(item)
-	reorder(tx, link.ID)
+	renumber(tx, tx.slotsOf(link.ID))
 	tx.AppendUpdate(a, Request{ID: item.ID}, "initiative", "left: "+link.text(), s.now())
 	return item, nil
 }
@@ -264,26 +280,34 @@ func (l InitiativeLink) text() string {
 	return out
 }
 
-// place stores item at its link's order among its initiative's plans, before
-// the one that has it, or last for 0, and renumbers the others from 1. No
-// plan's version changes.
-func place(tx *Tx, item Item) Item {
-	plans := slices.DeleteFunc(tx.PlansOfInitiative(item.Initiative.ID), func(p Item) bool { return p.ID == item.ID })
-	at := len(plans)
-	if n := item.Initiative.Order; n > 0 {
-		at = min(n-1, at)
+// place puts item, which is stored with its link, at place order among its
+// initiative's plans that are not deleted, before the one that has it, or
+// last for 0, and renumbers the others. No plan's version changes.
+func place(tx *Tx, item Item, order int) Item {
+	slots := slices.DeleteFunc(tx.slotsOf(item.Initiative.ID), func(p Item) bool { return p.ID == item.ID })
+	at, live := len(slots), 0
+	for i, p := range slots {
+		if p.Deleted != nil {
+			continue
+		}
+		if live++; live == order {
+			at = i
+			break
+		}
 	}
-	link := *item.Initiative
-	link.Order, link.Name = at+1, ""
-	item.Initiative = &link
-	tx.PutItem(item)
-	renumber(tx, slices.Insert(plans, at, item))
-	return item
+	renumber(tx, slices.Insert(slots, at, item))
+	return tx.item(item.ID)
 }
 
-// reorder closes the gaps in the order of initiative's plans.
-func reorder(tx *Tx, initiative string) { renumber(tx, tx.PlansOfInitiative(initiative)) }
+// shownLink is item's link as responses show it, its order counting only the
+// plans that are not deleted.
+func shownLink(tx *Tx, item Item) InitiativeLink {
+	link := *item.Initiative
+	link.Order = 1 + slices.IndexFunc(tx.PlansOfInitiative(link.ID), func(p Item) bool { return p.ID == item.ID })
+	return link
+}
 
+// renumber numbers plans, every one of an initiative, from 1.
 func renumber(tx *Tx, plans []Item) {
 	for i, p := range plans {
 		if p.Initiative.Order != i+1 {
@@ -325,26 +349,46 @@ func (s Service) finishIdea(tx *Tx, a Actor, r Request) (Response, error) {
 		return Response{}, err
 	}
 	tx.PutItem(item)
-	tx.AppendUpdate(a, Request{ID: item.ID}, OpPlanFinish, fmt.Sprintf("done outside engine: %s (version %d)\n%s", item.PR, item.Version, item.Initiative.text()), s.now())
+	tx.AppendUpdate(a, Request{ID: item.ID}, OpPlanFinish, fmt.Sprintf("done outside engine: %s (version %d)\n%s", item.PR, item.Version, shownLink(tx, item).text()), s.now())
 	return Response{Item: &item}, nil
 }
 
-// nameLink gives i's link, in a response, its initiative's name, and drops it
-// while that initiative is deleted. links holds the initiatives read so far.
-func nameLink(tx *Tx, i *Item, links map[string]Item) {
+// linkNames is what a response shows of the links to one initiative: its name,
+// "" while it is deleted, and the place of each of its plans.
+type linkNames struct {
+	name  string
+	order map[string]int
+}
+
+func linkNamesOf(tx *Tx, initiative string) linkNames {
+	in := tx.item(initiative)
+	if in.ID == "" || in.Deleted != nil {
+		return linkNames{}
+	}
+	out := linkNames{name: WorkName(tx.item(in.Repo), in), order: map[string]int{}}
+	for i, p := range tx.PlansOfInitiative(initiative) {
+		out.order[p.ID] = i + 1
+	}
+	return out
+}
+
+// nameLink gives i's link, in a response, its initiative's name and its place
+// there (shownLink), and drops it while that initiative is deleted. links
+// holds the initiatives read so far.
+func nameLink(tx *Tx, i *Item, links map[string]linkNames) {
 	if i.Initiative == nil {
 		return
 	}
 	in, ok := links[i.Initiative.ID]
 	if !ok {
-		in = tx.item(i.Initiative.ID)
+		in = linkNamesOf(tx, i.Initiative.ID)
 		links[i.Initiative.ID] = in
 	}
-	if in.ID == "" || in.Deleted != nil {
+	if in.name == "" {
 		i.Initiative = nil
 		return
 	}
 	link := *i.Initiative
-	link.Name = WorkName(tx.item(in.Repo), in)
+	link.Name, link.Order = in.name, in.order[i.ID]
 	i.Initiative = &link
 }

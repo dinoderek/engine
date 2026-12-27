@@ -3,6 +3,7 @@ package control
 import (
 	"cmp"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -127,6 +128,13 @@ func TestFindingsStayOpenUntilTheOperatorClosesThem(t *testing.T) {
 	reject(t, s, op, Request{Op: OpFindingClose, ID: other.ID, After: one.ID}, 404)
 	call(t, s, op, Request{Op: OpFindingClose, ID: in.ID, After: one.ID})
 	reject(t, s, op, Request{Op: OpFindingClose, ID: in.ID, After: one.ID}, 409)
+	for i := range OpenFindings {
+		r := Request{Op: OpFinding, ID: other.ID, Body: fmt.Sprintf("Finding %d", i)}
+		if view := call(t, s, op, r).Initiative; view.Item.ID != other.ID || view.Item.Body != "" {
+			t.Fatalf("a finding answers with the whole initiative: %+v", view.Item)
+		}
+	}
+	reject(t, s, op, Request{Op: OpFinding, ID: other.ID, Body: "One too many"}, 409)
 	got := show(t, s, op, in.ID).Findings
 	if one.Text != "The cache is cold" || len(got) != 1 || got[0] != two {
 		t.Errorf("open findings %+v, want only %+v", got, two)
@@ -250,6 +258,15 @@ func TestEndedPlansJoinAnInitiativeWithTheirResultAndLesson(t *testing.T) {
 	link(t, s, dropped.ID, InitiativeLink{Lesson: "Ask first"}, fieldLesson)
 	if got := show(t, s, op, in.ID); len(got.Unrecorded) != 0 || got.Plans[1].Result != "Nothing" {
 		t.Errorf("unrecorded %v of %+v", got.Unrecorded, got.Plans)
+	}
+	// Reopened, it has none until it ends again.
+	call(t, s, op, Request{Op: "reopen", ID: dropped.ID})
+	if got := show(t, s, op, in.ID).Plans[1]; got.Result != "" || got.Lesson != "" {
+		t.Errorf("a reopened plan keeps its result: %+v", got)
+	}
+	call(t, s, op, Request{Op: "drop", ID: dropped.ID})
+	if got := show(t, s, op, in.ID); !slices.Equal(got.Unrecorded, []string{dropped.ID}) {
+		t.Errorf("dropped again, unrecorded %v", got.Unrecorded)
 	}
 	link(t, s, open.ID, InitiativeLink{ID: in.ID}, fieldInitiative)
 	reject(t, s, op, linking(open.ID, InitiativeLink{Result: "Early"}, fieldResult), 409)
@@ -398,6 +415,32 @@ func TestDeletingAnInitiativeUnlinksItsPlansUntilItIsRestored(t *testing.T) {
 	if order := orderOf(t, s, in.ID); order != inOrder(plan, idea, second) {
 		t.Errorf("order with the restored plan: %q", order)
 	}
+	// Several keep their places too, whatever the order they go and come in.
+	third := newIdea(t, s, in, "Third")
+	all := inOrder(plan, idea, second, third)
+	for _, c := range []struct{ gone, back [][]string }{
+		{[][]string{{plan.ID, idea.ID}}, [][]string{{plan.ID, idea.ID}}},
+		{[][]string{{plan.ID}, {idea.ID}, {second.ID}}, [][]string{{plan.ID}, {idea.ID}, {second.ID}}},
+		{[][]string{{idea.ID}, {second.ID}, {plan.ID}}, [][]string{{second.ID}, {plan.ID}, {idea.ID}}},
+		{[][]string{{plan.ID, idea.ID, second.ID, in.ID}}, [][]string{{in.ID}, {second.ID, idea.ID}, {plan.ID}}},
+	} {
+		for _, ids := range c.gone {
+			call(t, s, op, Request{Op: "delete", IDs: ids})
+		}
+		for _, ids := range c.back {
+			call(t, s, op, Request{Op: "restore", IDs: ids})
+		}
+		if order := orderOf(t, s, in.ID); order != all {
+			t.Errorf("deleted %v and restored %v: order %q, want %q", c.gone, c.back, order, all)
+		}
+	}
+	// A place counts only the plans that are there.
+	call(t, s, op, Request{Op: "delete", ID: plan.ID})
+	if got := link(t, s, third.ID, InitiativeLink{Order: 2}, fieldOrder); got.Initiative.Order != 2 || orderOf(t, s, in.ID) != inOrder(idea, third, second) {
+		t.Errorf("placed second beside a deleted plan: %+v, order %q", got.Initiative, orderOf(t, s, in.ID))
+	}
+	call(t, s, op, Request{Op: "restore", ID: plan.ID})
+	link(t, s, third.ID, InitiativeLink{}, fieldInitiative)
 	// Named together, the plan and its initiative go and come back as one.
 	call(t, s, op, Request{Op: "delete", IDs: []string{in.ID, plan.ID}})
 	call(t, s, op, Request{Op: "restore", IDs: []string{in.ID, plan.ID}})

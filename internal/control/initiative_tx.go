@@ -1,5 +1,7 @@
 package control
 
+import "slices"
+
 // linked is the initiative a plan's row points to, or NULL. It never parses a
 // row that is not JSON, as waiting does not.
 const linked = "CASE WHEN json_valid(data) THEN json_extract(data, '$.initiative.id') END"
@@ -24,7 +26,13 @@ const (
 // PlansOfInitiative are the plans and ideas linked to initiative that are not
 // deleted, in its order.
 func (t *Tx) PlansOfInitiative(initiative string) []Item {
-	return fetchAll[Item](t, "SELECT data FROM items INDEXED BY items_initiative WHERE "+linked+"=? AND "+linked+" IS NOT NULL AND "+live("items.id")+
+	return slices.DeleteFunc(t.slotsOf(initiative), func(p Item) bool { return p.Deleted != nil })
+}
+
+// slotsOf are the plans and ideas linked to initiative in its order, the
+// deleted ones in the places they had.
+func (t *Tx) slotsOf(initiative string) []Item {
+	return fetchAll[Item](t, "SELECT data FROM items INDEXED BY items_initiative WHERE "+linked+"=? AND "+linked+" IS NOT NULL"+
 		" ORDER BY json_extract(data, '$.initiative.order'), CAST(substr(id, 2) AS INTEGER)", initiative)
 }
 
