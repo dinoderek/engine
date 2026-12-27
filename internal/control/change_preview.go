@@ -148,8 +148,8 @@ func (c *changing) planEffects(item Item, deleted bool) (out []string) {
 		}
 		left = append(left, t)
 	}
-	if was := finalOf(c.tx, plan); was != "" {
-		if now, err := finalTask(plan, left); err == nil && now != was {
+	if plan.State == "planned" && plan.Delivered == nil && EffectiveDelivery(plan) == DeliveryPlan {
+		if now, err := finalTask(plan, left); err == nil && now != finalOf(c.tx, plan) {
 			out = append(out, now+" becomes the final task of "+plan.ID+".")
 		}
 	}

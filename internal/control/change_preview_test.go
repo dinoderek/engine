@@ -240,15 +240,22 @@ func TestAPreviewSaysWhatThePlanIsLeftWith(t *testing.T) {
 			})
 		}
 	}
-	t.Run("a new final task", func(t *testing.T) {
-		t.Parallel()
-		d := newDelivering(t)
-		call(t, d.s, op, Request{Op: "drop", ID: d.two.ID})
-		got := preview(t, d.s, "drop", d.acc.ID)
-		notes := changeOf(t, call(t, d.s, op, Request{Op: "drop", ID: d.acc.ID}), d.acc.ID).Notes
-		if !slices.Contains(got, d.one.ID+" becomes the final task of "+d.plan.ID+".") ||
-			!slices.ContainsFunc(notes, func(n string) bool { return strings.HasPrefix(n, d.one.ID+" is now the final task of "+d.plan.ID) }) {
-			t.Errorf("the preview %q, but the drop then says %q", got, notes)
-		}
-	})
+	// The final task goes after another, or before it, which leaves none.
+	for name, second := range map[string]bool{"a new final task": true, "a final task again": false} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			d := newDelivering(t)
+			before, last := d.two.ID, d.acc.ID
+			if !second {
+				before, last = last, before
+			}
+			call(t, d.s, op, Request{Op: "drop", ID: before})
+			got := preview(t, d.s, "drop", last)
+			notes := changeOf(t, call(t, d.s, op, Request{Op: "drop", ID: last}), last).Notes
+			if !slices.Contains(got, d.one.ID+" becomes the final task of "+d.plan.ID+".") ||
+				!slices.ContainsFunc(notes, func(n string) bool { return strings.HasPrefix(n, d.one.ID+" is now the final task of "+d.plan.ID) }) {
+				t.Errorf("the preview %q, but the drop then says %q", got, notes)
+			}
+		})
+	}
 }
