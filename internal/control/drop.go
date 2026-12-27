@@ -22,6 +22,8 @@ type Drop struct {
 	// delete asked for it, and follows it.
 	Pending bool `json:"pending,omitempty"`
 	Delete  bool `json:"delete,omitempty"`
+	// Cleanup is how far a dropped task's cleanup is (RecordDropCleanup).
+	Cleanup *DropCleanup `json:"cleanup,omitempty"`
 }
 
 // because is text with the drop's reason, when it has one.
@@ -29,7 +31,8 @@ func (d Drop) because(text string) string { return because(text, d.Why) }
 
 // drop stops and drops the plans and tasks r names. A plan takes its open
 // tasks with it. Sessions stop as engine task stop stops them (halt), so the
-// coordinator pushes each branch before it closes the window. An item with a
+// coordinator pushes each branch before it closes the window, then cleans up
+// (RecordDropCleanup). An item with a
 // merge or launch in flight is dropped once that ends (ApplyDrops). Work
 // waiting on a dropped item stays waiting.
 func (s Service) drop(tx *Tx, a Actor, r Request) (Response, error) {
@@ -182,7 +185,11 @@ func (c *changing) halt(item *Item, d Drop, kind string) (notes []string) {
 	if at, ok := c.tx.Attempt(item.Attempt); ok && at.State != "ended" && at.Ending != EndStopped {
 		out := c.s.halt(c.tx, c.a, *item, at, cause{who: who, why: d.Why, dropped: true})
 		*item, withdrawn = *out.Item, out.Updates[1:]
-		notes = append(notes, fmt.Sprintf("Stopped its session on %s: the branch is pushed and the worktree kept.", at.Host))
+		next := "the worktree is kept"
+		if kind == "task" {
+			next = "once its branch is pushed, its PR is closed and its worktree removed"
+		}
+		notes = append(notes, fmt.Sprintf("Stopped its session on %s: %s.", at.Host, next))
 	} else {
 		withdraw(c.tx, c.a, *item, who, c.now)
 		leaveFinal(c.tx, c.a, *item, who, c.now)

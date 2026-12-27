@@ -39,13 +39,19 @@ ops, each printing one JSON object:
   work-diff --run-id <id> --branch <name> [--base <branch>]
                                      what a run's worktree changed since it
                                      left its base branch, read only
-  release --name <repo>-<task> [--failed | --stopped | --done [--head <sha>]]
+  release --name <repo>-<task>
+        [--failed | --stopped | --moved | --dropped | --done [--head <sha>]]
                                      close a session's window, remove its
                                      worktree, kept when --failed or --stopped,
                                      and delete the harness's files for it;
                                      --done runs the repo's dev worktree
                                      release first and deletes the branch once
-                                     it is merged
+                                     it is merged; --moved pushes the branch
+                                     first and keeps both; --dropped pushes it
+                                     and removes both once origin has all of it
+  close-pr --repo <owner/repo> --pr <n> --branch <name>
+                                     close a dropped task's open PR, only while
+                                     its head is that branch, which stays
   merge --repo <owner/repo> --pr <n> --head <sha> --method squash|merge|rebase
         [--plan-branch <name> --plan-tip <sha> --check <name>...]
         [--plan-held-base <sha> --plan-tree <sha>] [--behind-approval <update|rule-json>]
@@ -156,6 +162,7 @@ func dispatch(op string, args []string, d Deps, in io.Reader) (any, error) {
 	var branch PlanBranchRequest
 	var integrate IntegrateRequest
 	var times TimesRequest
+	var closing ClosePRRequest
 	var archive ArchiveRequest
 	var audit ReviewAuditRequest
 	var diff WorkDiffRequest
@@ -188,6 +195,7 @@ func dispatch(op string, args []string, d Deps, in io.Reader) (any, error) {
 		"plan-branch":  func() (any, error) { return PlanBranch(d, branch) },
 		"integrate":    func() (any, error) { return Integrate(d, integrate) },
 		"review-audit": func() (any, error) { return ReviewAudit(d, audit) },
+		"close-pr":     func() (any, error) { return ClosePR(d, closing) },
 		"github-times": func() (any, error) {
 			return GitHubTimes(d, times)
 		},
@@ -239,6 +247,7 @@ func dispatch(op string, args []string, d Deps, in io.Reader) (any, error) {
 		fs.BoolVar(&rel.stopped, "stopped", false, "")
 		fs.BoolVar(&rel.moved, "moved", false, "")
 		fs.BoolVar(&rel.done, "done", false, "")
+		fs.BoolVar(&rel.dropped, "dropped", false, "")
 		fs.StringVar(&rel.head, "head", "", "")
 	case "merge":
 		fs.StringVar(&merge.Repo, "repo", "", "")
@@ -286,6 +295,10 @@ func dispatch(op string, args []string, d Deps, in io.Reader) (any, error) {
 		fs.StringVar(&integrate.PriorTree, "prior-tree", "", "")
 		fs.BoolVar(&integrate.DocsOnly, "docs-only", false, "")
 		fs.BoolVar(&integrate.VerifyOnly, "verify-only", false, "")
+	case "close-pr":
+		fs.StringVar(&closing.Repo, "repo", "", "")
+		fs.IntVar(&closing.PR, "pr", 0, "")
+		fs.StringVar(&closing.Branch, "branch", "", "")
 	case "review-audit":
 		bindReviewAuditFlags(fs, &audit)
 	case "github-times":
@@ -334,21 +347,21 @@ func planFlagged(fs *flag.FlagSet) bool {
 
 // releaseFlags are the release op's outcome flags and the head --done merged.
 type releaseFlags struct {
-	failed, stopped, moved, done bool
-	head                         string
+	failed, stopped, moved, done, dropped bool
+	head                                  string
 }
 
 // release runs the release op for its flags: at most one of --failed,
-// --stopped, --moved and --done.
+// --stopped, --moved, --done and --dropped.
 func release(d Deps, name string, f releaseFlags) (Released, error) {
 	outcome, set := RunEnded, 0
-	for o, on := range map[Outcome]bool{RunFailed: f.failed, RunStopped: f.stopped, RunMoved: f.moved, RunDone: f.done} {
+	for o, on := range map[Outcome]bool{RunFailed: f.failed, RunStopped: f.stopped, RunMoved: f.moved, RunDone: f.done, RunDropped: f.dropped} {
 		if on {
 			outcome, set = o, set+1
 		}
 	}
 	if set > 1 {
-		return Released{}, refuse("engine host release: --failed, --stopped, --moved and --done are exclusive")
+		return Released{}, refuse("engine host release: --failed, --stopped, --moved, --done and --dropped are exclusive")
 	}
 	return Release(d, name, outcome, f.head)
 }

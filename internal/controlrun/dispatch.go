@@ -71,7 +71,7 @@ func (c *Coordinator) launch(tx *control.Tx, at control.Attempt, credential stri
 		req.Branch, resume = priorTaskBranch(tx, at)
 	}
 	req.Spawn.Resume = resume
-	req.Spawn.Kickoff = kickoff(item, at, reviewer, resume) + movedKickoff(tx, at)
+	req.Spawn.Kickoff = kickoff(item, at, reviewer, resume) + movedKickoff(tx, at) + droppedKickoff(tx, item)
 	req.Contains = continuity(tx, item, at)
 	if plan := control.Root(tx, item); item.Kind == "task" && control.EffectiveDelivery(plan) == control.DeliveryPlan {
 		in := plan.Integration

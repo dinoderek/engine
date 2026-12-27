@@ -31,9 +31,9 @@ func secondTask(t *testing.T, c *Coordinator, task control.Item) control.Item {
 	return execute(t, c.Service, control.Request{Op: "create", Item: control.Item{Kind: "task", Repo: task.Repo, Plan: task.Plan, Title: "Second", Body: task.Body}})
 }
 
-// A dropped task's window is released once, pushing its branch and keeping
-// the worktree, while the plan goes on and finishes without it. Reopened in
-// time, its next session resumes that branch.
+// A dropped task's window is released once, pushing its branch, and its
+// worktree removed, while the plan goes on and finishes without it. Reopened,
+// its next session resumes that branch.
 func TestADroppedTaskIsReleasedAndItsPlanGoesOn(t *testing.T) {
 	t.Parallel()
 	for _, reopen := range []bool{false, true} {
@@ -48,8 +48,8 @@ func TestADroppedTaskIsReleasedAndItsPlanGoesOn(t *testing.T) {
 			pass(t, c)
 		}
 		at := triesOf(t, c, task.ID)
-		if !slices.Equal(h.outcomes, []hostops.Outcome{hostops.RunMoved}) || len(at) != 1 || !at[0].MoveReleased || at[0].Reason != control.EndStopped {
-			t.Fatalf("released %v with %v, attempts %+v; want its window once, pushed", h.released, h.outcomes, at)
+		if !slices.Equal(h.outcomes, []hostops.Outcome{hostops.RunMoved, hostops.RunDropped}) || len(at) != 1 || !at[0].MoveReleased || at[0].Reason != control.EndStopped {
+			t.Fatalf("released %v with %v, attempts %+v; want its window once, pushed, then its worktree", h.released, h.outcomes, at)
 		}
 		if reopen {
 			execute(t, c.Service, control.Request{Op: "reopen", ID: task.ID})
@@ -308,7 +308,12 @@ func TestADropAfterALostLaunchInAStoppedPlanApplies(t *testing.T) {
 			if itemNow(t, c, target).State != control.StateCancelled || itemNow(t, c, plan.ID).State != control.StateCancelled || len(at) != 1 || at[0].State != "ended" {
 				t.Errorf("planner %t, opened %t: %s, attempts %+v", planner, opened, itemNow(t, c, target).State, at)
 			}
-			if want := map[bool]int{true: 1}[opened]; len(h.released) != want || h.calls != calls {
+			// A task's worktree goes too, after its window.
+			want := map[bool]int{true: 1}[opened]
+			if opened && !planner {
+				want = 2
+			}
+			if len(h.released) != want || h.calls != calls {
 				t.Errorf("planner %t, opened %t: released %v, launched %d times more", planner, opened, h.released, h.calls-calls)
 			}
 		}
@@ -386,7 +391,7 @@ func TestADroppedTasksUncommittedWorkIsToldOnce(t *testing.T) {
 	for range 3 {
 		pass(t, c)
 	}
-	if at := triesOf(t, c, task.ID); len(h.released) != 1 || !at[0].MoveReleased {
+	if at := triesOf(t, c, task.ID); len(h.released) != 2 || !at[0].MoveReleased {
 		t.Fatalf("released %v, attempts %+v", h.released, at)
 	}
 	var told []control.Update
@@ -397,7 +402,7 @@ func TestADroppedTasksUncommittedWorkIsToldOnce(t *testing.T) {
 			}
 		}
 	})
-	if len(told) != 1 || !strings.Contains(told[0].Body, "stays in that worktree only") {
+	if len(told) != 1 || !strings.Contains(told[0].Body, "Engine kept the worktree") {
 		t.Errorf("told %+v", told)
 	}
 }
