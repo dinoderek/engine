@@ -33,18 +33,20 @@ var Tiers = []Tier{Deep, Standard, Light}
 
 // The roles are runs that build no card: a plan's planner, the reviewer a
 // build spawns, the decider, the one-shot process that answers an unattended
-// question, and the diagnostician, the one that diagnoses a recovery
-// decision. A harness may map each to its own model and effort; one it leaves
-// out runs at Deep, the diagnostician at Light. A card never names a role.
+// question, the diagnostician, the one that diagnoses a recovery decision,
+// and the session a host keeps open for an initiative. A harness may map each
+// to its own model and effort; one it leaves out runs at Deep, the
+// diagnostician at Light. A card never names a role.
 const (
 	Planner       Tier = "planner"
 	Reviewer      Tier = "reviewer"
 	Decider       Tier = "decider"
 	Diagnostician Tier = "diagnostician"
+	Initiative    Tier = "initiative"
 )
 
 // Roles lists every role.
-var Roles = []Tier{Planner, Reviewer, Decider, Diagnostician}
+var Roles = []Tier{Planner, Reviewer, Decider, Diagnostician, Initiative}
 
 // Capabilities lists what a host may declare and a card may require.
 var Capabilities = []string{"macos", "linux", "ios", "vm", "docker"}

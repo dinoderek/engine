@@ -41,17 +41,21 @@ func adapterFor(d Deps, name string) (harness.Adapter, error) {
 
 // launch is what a window runs: the expanded launch line, the session's
 // folder, the run directory, the mode, the kickoff, whether the session
-// joins remote control, and the host's directories put first on PATH.
+// joins remote control, the host's directories put first on PATH, and, for a
+// kept session, its conversation and the other directories it reads.
 type launch struct {
 	line, dir, runDir, mode, kickoff string
 	joined                           bool
 	control                          *ControlRequest
 	path                             []string
+	conversation                     harness.Conversation
+	reads                            []string
 }
 
 // harnessLaunch is l as the adapter takes it.
 func (l launch) harnessLaunch() harness.Launch {
-	out := harness.Launch{Line: l.line, Dir: l.dir, RunDir: l.runDir, Kickoff: l.kickoff, Unattended: l.mode == HandsOff, Joined: l.joined, Path: l.path}
+	out := harness.Launch{Line: l.line, Dir: l.dir, RunDir: l.runDir, Kickoff: l.kickoff, Unattended: l.mode == HandsOff, Joined: l.joined, Path: l.path,
+		Conversation: l.conversation, Reads: l.reads}
 	if l.control != nil {
 		out.ServerURL, out.TokenFile, out.Attempt = l.control.URL, filepath.Join(l.runDir, ServerTokenFile), l.control.Attempt
 	}

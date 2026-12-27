@@ -216,7 +216,7 @@ func (f *tmuxFake) tmux() *session.Tmux {
 func (f *tmuxFake) readOnly(t *testing.T) {
 	t.Helper()
 	for _, call := range f.calls {
-		if !strings.HasPrefix(call, "has-session") && !strings.HasPrefix(call, "list-windows") && !strings.HasPrefix(call, "capture-pane") && !strings.HasPrefix(call, "display-message") {
+		if !strings.HasPrefix(call, "has-session") && !strings.HasPrefix(call, "list-") && !strings.HasPrefix(call, "capture-pane") && !strings.HasPrefix(call, "display-message") {
 			t.Errorf("a read ran tmux %s", call)
 		}
 	}

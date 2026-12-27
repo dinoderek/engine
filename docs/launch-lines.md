@@ -27,15 +27,15 @@ tiers.light    = { model = "gpt-6.2-sol",   effort = "medium" }
 Rules for the lines:
 
 - **Tiers and roles:** map every card tier. Left out, the roles `planner`,
-  `reviewer` and `decider` (unattended questions) run at `deep`,
-  `diagnostician` (recovery) at `light`.
+  `reviewer`, `decider` (unattended questions) and `initiative` (kept
+  sessions) run at `deep`, `diagnostician` (recovery) at `light`.
 - **Models:** an alias for the latest, else its name.
 - **Effort:** `minimal`, `low`, `medium` or `high`, never above.
 - **Claude:** keep `--permission-mode auto` and
   `-n {title} --remote-control {title}`.
 - **Codex:** keep the `workspace-write` sandbox with auto-review deciding
-  what crosses it (never `approval_policy = "never"`, which leaves it nothing
-  to review), and keep network access, for `gh` and `git push`. Set no
-  writable root and no `--add-dir`: a joined session refuses both, so such a
-  line keeps sessions embedded, and `spawn` warns.
+  what crosses it (`approval_policy = "never"` leaves it nothing
+  to review), and network access, for `gh` and `git push`. Set no
+  writable root and no `--add-dir`: a joined session refuses both, so such
+  lines keep sessions embedded, and `spawn` warns.
 - **Named API keys:** use embedded Codex and the built-in OpenAI provider.

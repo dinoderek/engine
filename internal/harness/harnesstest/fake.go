@@ -16,7 +16,8 @@ import (
 )
 
 // Fake is an adapter that records what the core asks of it and answers what
-// the test set. Its launch line is " fake-args -- <kickoff>".
+// the test set. Its launch line is " fake-args -- <kickoff>", with the
+// conversation it opens on, when named, before the --.
 type Fake struct {
 	// Called is the harness's name.
 	Called string
@@ -30,6 +31,10 @@ type Fake struct {
 	TrustErr, ReleaseErr error
 	// Hooked is HookedState's answer.
 	Hooked bool
+	// Named is whether it can hold a named conversation (fakeConversations).
+	Named bool
+	// Look, when set, is Observe's answer in place of Snapshot.
+	Look func(runs map[string]session.Run) harness.Snapshot
 	// Keyed is RunsOnAPIKey's answer. Its key homes are under KeyRoot.
 	// EnrollKey writes the key it reads to the key home's "login" file
 	// (0600), unless EnrollErr fails it first; KeyReadyErr and SmokeErr are
@@ -92,6 +97,9 @@ func (f *Fake) Observe(_ context.Context, _ hosts.Host, runs map[string]session.
 	f.mu.Lock()
 	f.Observed = append(f.Observed, runs)
 	f.mu.Unlock()
+	if f.Look != nil {
+		return f.Look(runs)
+	}
 	return f.Snapshot
 }
 
@@ -174,14 +182,18 @@ func (l fakeLauncher) Release(dir string) error {
 func (l fakeLauncher) Env(bool) string { return "export FAKE_HOME=/fake && " }
 
 func (l fakeLauncher) Args(s harness.Launch) string {
-	return " fake-args -- " + hosts.ShellWord(s.Kickoff)
+	args := " fake-args" + fakeConversationArgs(s.Conversation)
+	for _, dir := range s.Reads {
+		args += " --read " + hosts.ShellWord(dir)
+	}
+	return args + " -- " + hosts.ShellWord(s.Kickoff)
 }
 
 func (f *Fake) Hooks() harness.Hooks { return fakeHooks{f} }
 
 // fakeHooks reads an event as {"kind": …, "name": …, "session_id": …,
-// "cwd": …, "command": …, "prompt": …, "transcript": …}, and denies with
-// {"denied": <message>}.
+// "cwd": …, "command": …, "prompt": …, "transcript": …, "cleared": …}, and
+// denies with {"denied": <message>}.
 type fakeHooks struct{ f *Fake }
 
 func (h fakeHooks) Event(raw []byte) (harness.Event, error) {
@@ -192,6 +204,7 @@ func (h fakeHooks) Event(raw []byte) (harness.Event, error) {
 		Cwd       string            `json:"cwd"`
 		Command   string            `json:"command"`
 		Prompt    string            `json:"prompt"`
+		Cleared   bool              `json:"cleared"`
 		// Transcript is a file of the session's prompts, one JSON string
 		// per line.
 		Transcript string `json:"transcript"`
@@ -199,7 +212,7 @@ func (h fakeHooks) Event(raw []byte) (harness.Event, error) {
 	if err := json.Unmarshal(raw, &e); err != nil {
 		return harness.Event{}, err
 	}
-	return harness.Event{Kind: e.Kind, Name: e.Name, SessionID: e.SessionID, Cwd: e.Cwd, Command: e.Command, Prompt: e.Prompt, Transcript: e.Transcript}, nil
+	return harness.Event{Kind: e.Kind, Name: e.Name, SessionID: e.SessionID, Cwd: e.Cwd, Command: e.Command, Prompt: e.Prompt, Transcript: e.Transcript, Cleared: e.Cleared}, nil
 }
 
 // Prompts reads a fake transcript: one JSON string per line, or an object

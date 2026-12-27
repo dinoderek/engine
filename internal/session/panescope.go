@@ -1,14 +1,15 @@
 package session
 
 import (
+	"cmp"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 )
 
-// A session window's command, one with a run ID, on a Linux host with systemd
-// runs in a transient scope
+// A session window's command, one with a run ID or a scope ID, on a Linux host
+// with systemd runs in a transient scope
 // of its own under the user's manager, with OOMPolicy=continue: when the
 // kernel's OOM killer kills one of its processes, such as a runaway gate,
 // systemd leaves the rest of the scope, the harness included, running, where
@@ -95,8 +96,11 @@ func (t *Tmux) writeShellHook() (string, error) {
 }
 
 // scopesPane reports whether w's command runs in its scope: a session
-// window, which carries its run's ID, on a host with t.PaneScope.
-func (t *Tmux) scopesPane(w Window) bool { return t.PaneScope && w.RunID != "" }
+// window, which carries its run's ID or a ScopeID, on a host with
+// t.PaneScope.
+func (t *Tmux) scopesPane(w Window) bool { return t.PaneScope && w.scopeID() != "" }
+
+func (w Window) scopeID() string { return cmp.Or(w.RunID, w.ScopeID) }
 
 // paneCommand is w's command as the window runs it: unchanged unless
 // t.scopesPane(w), else paneScript under /bin/sh, whatever the tmux server's
@@ -124,7 +128,7 @@ func (t *Tmux) paneScript(w Window, hook string) string {
 	probe := `grep -qs '/user@[0-9]*\.service/' /proc/self/cgroup && ` +
 		"systemd-run --user --scope --quiet --collect $engine_expand -p " + PaneScopeProperty + " true >/dev/null 2>&1"
 	run := []string{"systemd-run", "--user", "--scope", "--quiet", "$engine_expand"}
-	if unit := PaneUnit(w.RunID); unit != "" {
+	if unit := PaneUnit(w.scopeID()); unit != "" {
 		run = append(run, "--unit="+unit)
 	}
 	run = append(run, shellQuote("--description=engine session "+w.Name), "-p", PaneScopeProperty)

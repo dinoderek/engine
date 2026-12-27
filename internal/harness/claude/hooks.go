@@ -20,7 +20,13 @@ var kinds = map[string]harness.EventKind{
 	"PermissionDenied":  harness.PermissionDenied,
 	"Stop":              harness.TurnStopped,
 	"SessionEnd":        harness.SessionEnded,
+	"PreCompact":        harness.CompactionStarted,
+	"PostCompact":       harness.CompactionEnded,
 }
+
+// clearCause is a SessionStart's source, and a SessionEnd's reason, when
+// /clear caused it.
+const clearCause = "clear"
 
 // shellTool is the tool Claude Code runs shell commands with.
 const shellTool = "Bash"
@@ -42,6 +48,7 @@ type event struct {
 	Input      json.RawMessage `json:"tool_input"`
 	Mode       string          `json:"permission_mode"`
 	Reason     string          `json:"reason"`
+	Source     string          `json:"source"`
 	Prompt     string          `json:"prompt"`
 	Transcript string          `json:"transcript_path"`
 }
@@ -56,6 +63,7 @@ func (hooks) Event(raw []byte) (harness.Event, error) {
 	if k, ok := kinds[e.Name]; ok {
 		ev.Kind = k
 	}
+	ev.Cleared = ev.Kind == harness.SessionStarted && e.Source == clearCause || ev.Kind == harness.SessionEnded && e.Reason == clearCause
 	if e.Tool == shellTool {
 		var in struct {
 			Command string `json:"command"`

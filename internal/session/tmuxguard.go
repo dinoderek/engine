@@ -97,12 +97,16 @@ func (t *Tmux) serverState() string {
 	return strings.TrimSpace(out)
 }
 
-// noServer reads tmux's complaint when no server answers: none is running or
-// its socket does not exist. Any other failure, such as a permission error on
+// noServer reads tmux's complaint when no server answers: none is running,
+// its socket does not exist, or it ended as it was asked, as it does once its
+// last window has closed. Any other failure, such as a permission error on
 // the socket, is not "no server".
 func noServer(stderr string) bool {
-	return strings.Contains(stderr, "no server running") || strings.Contains(stderr, "No such file or directory")
+	return strings.Contains(stderr, "no server running") || strings.Contains(stderr, "No such file or directory") ||
+		strings.Contains(stderr, serverEnded)
 }
+
+const serverEnded = "server exited unexpectedly"
 
 // ServerPid is the pid of the tmux server, and false when no server runs.
 func (t *Tmux) ServerPid() (int, bool, error) {

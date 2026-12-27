@@ -60,3 +60,19 @@ func TestKeepAwakeEscapesFormatCharactersInThePath(t *testing.T) {
 		t.Errorf("got %s", last)
 	}
 }
+
+// A window that may stay open idle holds nothing awake, though the host
+// would for any other.
+func TestAWindowThatLetsTheHostSleepStartsNoCaffeinate(t *testing.T) {
+	t.Parallel()
+	tm, f := newFake(t)
+	tm.Awake = "/usr/bin/caffeinate"
+	w := window(t)
+	w.LetSleep = true
+	if got, err := tm.Open(w); err != nil || got.AwakeErr != nil {
+		t.Fatalf("got %+v, %v", got, err)
+	}
+	if strings.Contains(f.dump(), "caffeinate") {
+		t.Errorf("caffeinate was started:\n%s", f.dump())
+	}
+}

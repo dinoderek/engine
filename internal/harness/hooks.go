@@ -7,9 +7,11 @@ import (
 
 // CoreEntries are the `engine hook <entry>` commands every harness gets, which
 // the core runs on the adapter's events: the merge guard, the permission log,
-// the state file and the prompt hook, which records the operator's pane input
-// on the server. An adapter's own entries never take these names.
-var CoreEntries = []string{"pre-tool-use", "permission", "state", "prompt"}
+// the state file, the prompt hook, which records the operator's pane input
+// on the server, and the conversation hook, which follows a window's main
+// conversation (session.Conversation). An adapter's own entries never take
+// these names.
+var CoreEntries = []string{"pre-tool-use", "permission", "state", "prompt", "conversation"}
 
 // Hooks translates a harness's hook events into engine's, and engine's
 // replies back. The core owns the merge guard, the permission log and the
@@ -61,6 +63,8 @@ const (
 	TurnStopped         EventKind = "turn-stopped"
 	Interrupted         EventKind = "interrupted"
 	SessionEnded        EventKind = "session-ended"
+	CompactionStarted   EventKind = "compaction-started"
+	CompactionEnded     EventKind = "compaction-ended"
 )
 
 // Event is a hook event in engine's terms.
@@ -70,6 +74,9 @@ type Event struct {
 	// the permission log record as it is.
 	Name                   string
 	SessionID, TurnID, Cwd string
+	// Cleared is true for the SessionEnded of a conversation the operator
+	// cleared, and the SessionStarted of the one that follows it.
+	Cleared bool
 	// Tool is the tool a tool or permission event is about, as the harness
 	// names it; Input is its input, as the harness sent it.
 	Tool  string

@@ -17,7 +17,7 @@ func TestTypeSendsTextThenEnter(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := "tmux display-message -p -t =engine:@4 #{pane_in_mode}\n" +
-		"tmux send-keys -t =engine:@4 -l read it; now\ntmux send-keys -t =engine:@4 Enter"
+		"tmux send-keys -t =engine:@4 -l -- read it; now\ntmux send-keys -t =engine:@4 Enter"
 	if f.dump() != want || slept != enterDelay {
 		t.Errorf("calls\n%s\nslept %v", f.dump(), slept)
 	}
@@ -128,7 +128,7 @@ func TestSubmitTypesIntoAnEmptyInputLine(t *testing.T) {
 		}
 		want := "tmux capture-pane -p -e -t =engine:@4\n" +
 			"tmux display-message -p -t =engine:@4 #{pane_in_mode}\n" +
-			"tmux send-keys -t =engine:@4 -l continue\ntmux send-keys -t =engine:@4 Enter"
+			"tmux send-keys -t =engine:@4 -l -- continue\ntmux send-keys -t =engine:@4 Enter"
 		if f.dump() != want {
 			t.Errorf("screen %q: calls\n%s", screen, f.dump())
 		}

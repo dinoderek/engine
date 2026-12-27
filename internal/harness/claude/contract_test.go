@@ -26,6 +26,8 @@ var events = []harnesstest.Event{
 	{Raw: claudeEvent("PermissionDenied", `,"tool_name":"Bash","tool_input":{"command":"rm -rf /x"},"reason":"[Irreversible Local Destruction]"`), Name: "PermissionDenied", Kind: harness.PermissionDenied},
 	{Raw: claudeEvent("Stop", `,"stop_hook_active":false`), Name: "Stop", Kind: harness.TurnStopped},
 	{Raw: claudeEvent("SessionEnd", `,"reason":"exit"`), Name: "SessionEnd", Kind: harness.SessionEnded},
+	{Raw: claudeEvent("PreCompact", `,"trigger":"manual"`), Name: "PreCompact", Kind: harness.CompactionStarted},
+	{Raw: claudeEvent("PostCompact", `,"trigger":"manual"`), Name: "PostCompact", Kind: harness.CompactionEnded},
 	{Raw: claudeEvent("StopFailure", `,"error":"rate_limit"`), Name: "StopFailure", Kind: harness.Other},
 }
 

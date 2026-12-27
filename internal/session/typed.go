@@ -66,8 +66,9 @@ type Prompt struct {
 	// more often than earlier prompts engine typed used it.
 	Engine bool `json:"engine,omitempty"`
 	// Foreign is true when it came from another session than the run's,
-	// the session of the run's first prompt: such as a reviewer the session
-	// started, which inherits the run's environment.
+	// such as a reviewer the session started, which inherits the run's
+	// environment. The run's is the main conversation it names
+	// (ConversationFile), else the session of its first prompt.
 	Foreign bool `json:"foreign,omitempty"`
 }
 
@@ -103,7 +104,9 @@ func RecordPrompt(dir, sessionID, text string, at time.Time) (Prompt, error) {
 		return Prompt{}, err
 	}
 	p := Prompt{Seq: len(prompts) + 1, At: at.UTC(), Session: sessionID, SHA256: TextHash(text)}
-	p.Foreign = len(prompts) > 0 && prompts[0].Session != "" && sessionID != prompts[0].Session
+	if p.Foreign, err = foreign(dir, sessionID, prompts); err != nil {
+		return Prompt{}, err
+	}
 	used := 0
 	for _, q := range prompts {
 		if q.Engine && q.SHA256 == p.SHA256 {
@@ -119,6 +122,19 @@ func RecordPrompt(dir, sessionID, text string, at time.Time) (Prompt, error) {
 		return Prompt{}, err
 	}
 	return p, nil
+}
+
+// foreign reports whether a prompt from sessionID, after prompts, came from
+// another session than that of the run in dir.
+func foreign(dir, sessionID string, prompts []Prompt) (bool, error) {
+	c, named, err := ReadConversation(dir)
+	if err != nil {
+		return false, err
+	}
+	if named {
+		return sessionID != c.Main(), nil
+	}
+	return len(prompts) > 0 && prompts[0].Session != "" && sessionID != prompts[0].Session, nil
 }
 
 // typedCounts counts each hash in the typed-text log of the run in dir.
