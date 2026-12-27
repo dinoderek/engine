@@ -1,7 +1,5 @@
 package control
 
-import "slices"
-
 // InitiativeView is an initiative as a read shows it. OpInitiative fills in
 // everything a new session needs to carry on; OpBrief only the brief it was
 // asked for, and the versions there are.
@@ -62,7 +60,7 @@ func (s Service) showInitiative(tx *Tx, item Item) Response {
 	}
 	work := s.unfinished(tx, open)
 	out.Running, out.Waiting = work.Running, work.Pending
-	out.Findings = slices.DeleteFunc(tx.InitiativeFindings(item.ID), func(f InitiativeFinding) bool { return !f.Closed.IsZero() })
+	out.Findings = tx.OpenFindingsOf(item.ID)
 	if at, ok := tx.Attempt(item.Attempt); ok {
 		if rows := s.sessionRows(tx, []Attempt{at}); len(rows) > 0 {
 			out.Session = &rows[0]

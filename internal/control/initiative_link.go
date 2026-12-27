@@ -171,6 +171,9 @@ func (s Service) link(tx *Tx, a Actor, item Item, fields []string, want Initiati
 	var link InitiativeLink
 	if l := linkOf(tx, item); l != nil {
 		link = *l
+	} else if l := item.Initiative; l != nil {
+		// Its initiative is deleted; how the plan ended is still true.
+		link.Result, link.Lesson = l.Result, l.Lesson
 	}
 	was := link.ID
 	has := func(f string) bool { return slices.Contains(fields, f) }
@@ -204,10 +207,10 @@ func (s Service) link(tx *Tx, a Actor, item Item, fields []string, want Initiati
 	if err := outcome(&link, item, fields, want); err != nil {
 		return item, err
 	}
-	if has(fieldOrder) {
-		if want.Order < 1 {
-			return item, problem(400, "an order is 1 or more")
-		}
+	if !has(fieldOrder) {
+		want.Order = 0
+	} else if want.Order < 1 {
+		return item, problem(400, "an order is 1 or more")
 	}
 	link.Name, item.Initiative = "", &link
 	tx.PutItem(item)

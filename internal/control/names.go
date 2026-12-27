@@ -113,11 +113,12 @@ func resolveWork(tx *Tx, a Actor, ref *string) error {
 	if id == "" {
 		return nil
 	}
+	if initiativeRef.MatchString(id) && !readable(tx, a, id) {
+		// The same whether there is one, and whether this is its name.
+		return problem(403, "%s is outside this execution's scope", id)
+	}
 	if !strings.EqualFold(id, *ref) {
 		item, ok := tx.Item(id)
-		if !ok && a.Role == "worker" && initiativeRef.MatchString(id) {
-			return problem(403, "item outside execution scope") // as for one there is
-		}
 		if !ok {
 			return problem(404, "unknown item %s", id)
 		}

@@ -83,8 +83,10 @@ func initiativeID(tx *Tx, id string) bool {
 	return strings.HasPrefix(id, initiativePrefix) && tx.item(id).Kind == KindInitiative
 }
 
-// namedItems are the items r names, but a plan's link to its initiative.
-func namedItems(tx *Tx, r Request) []string {
+// namedItems are the items r names, but a plan's link to its initiative. A
+// reply is about the item of the update it answers; elsewhere ReplyTo counts
+// only for the operator and the coordinator, whose operations may act on it.
+func namedItems(tx *Tx, a Actor, r Request) []string {
 	ids := slices.Concat([]string{r.Item.Plan}, r.IDs, r.Item.Depends, r.Item.After)
 	if !slices.Contains(foreignIDs, r.Op) {
 		ids = append(ids, r.ID)
@@ -95,7 +97,7 @@ func namedItems(tx *Tx, r Request) []string {
 	if r.Incident != nil {
 		ids = append(ids, r.Incident.Target)
 	}
-	if r.ReplyTo != 0 {
+	if r.ReplyTo != 0 && a.Role != "worker" {
 		ids = append(ids, tx.update(r.ReplyTo).Item)
 	}
 	return ids
@@ -104,16 +106,14 @@ func namedItems(tx *Tx, r Request) []string {
 // initiativeField refuses an operation that names an initiative unless it is
 // one of initiativeOps, so that nothing meant for a plan or a task reaches
 // one, and anything on an initiative by a session but what its plan's link
-// allows. One a session may not read is refused as one there is not.
+// allows. One a session may not read is refused as one there is not
+// (resolveWork).
 func initiativeField(tx *Tx, a Actor, r Request) error {
 	worker := a.Role == "worker"
-	if worker && r.ReplyTo != 0 && initiativeID(tx, tx.update(r.ReplyTo).Item) {
+	if worker && (r.Op == "reply" || r.Op == "resolve") && initiativeID(tx, tx.update(r.ReplyTo).Item) {
 		return problem(403, "cannot reply for another execution")
 	}
-	for _, id := range namedItems(tx, r) {
-		if worker && initiativeRef.MatchString(id) && !readable(tx, a, id) {
-			return problem(403, "%s is outside this execution's scope", id)
-		}
+	for _, id := range namedItems(tx, a, r) {
 		if !initiativeID(tx, id) {
 			continue
 		}
@@ -272,7 +272,7 @@ func (s Service) addFinding(tx *Tx, a Actor, item Item, text string) (Response, 
 	if text == "" {
 		return Response{}, problem(400, "a finding says what was found")
 	}
-	if len(tx.InitiativeFindings(item.ID)) >= OpenFindings {
+	if len(tx.OpenFindingsOf(item.ID)) >= OpenFindings {
 		return Response{}, problem(409, "%s has %d open findings: the operator closes some first", item.ID, OpenFindings)
 	}
 	f := InitiativeFinding{Initiative: item.ID, Text: text, By: a.Name, At: s.now()}

@@ -2,6 +2,7 @@ package control
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -64,7 +65,27 @@ func TestASessionReadsItsInitiativeAndRecordsAFindingOnly(t *testing.T) {
 		}
 	}
 
-	// Nor does it learn that there is one: a missing one answers the same.
+	// A session neither links plans nor makes ideas, and the read ends with the link.
+	reject(t, s, planner, linking(drafting.ID, InitiativeLink{Order: 1}, fieldOrder), 403)
+	reject(t, s, outsider, linking(stranger.ID, InitiativeLink{ID: in.ID}, fieldInitiative), 403)
+	reject(t, s, planner, Request{Op: "create", Item: Item{Kind: "plan", Repo: repo.ID, Title: "T", Initiative: &InitiativeLink{ID: in.ID, Idea: true}}}, 400)
+	link(t, s, plan.ID, InitiativeLink{}, fieldInitiative)
+	reject(t, s, executor, Request{Op: OpInitiative, ID: in.ID}, 403)
+	call(t, s, op, Request{Op: "delete", ID: in.ID})
+	reject(t, s, planner, Request{Op: OpInitiative, ID: in.ID}, 403)
+}
+
+// A session of another plan does not learn that there is an initiative: one
+// that is not there answers the same.
+func TestASessionOfAnotherPlanCannotTellThatThereIsAnInitiative(t *testing.T) {
+	t.Parallel()
+	s := service(t)
+	repo, drafting := repoPlan(t, s)
+	in := newInitiative(t, s, repo.ID)
+	said := call(t, s, op, Request{Op: "say", ID: in.ID, Body: "Mind the cost"}).Updates[0]
+	wordless := *call(t, s, op, Request{Op: "create", Item: Item{Kind: KindInitiative, Repo: repo.ID, Title: "No word"}}).Item
+	stranger := approvedPlan(t, s, repo.ID, "Another plan")
+	outsider, _ := dispatch(t, s, newTask(t, s, repo.ID, stranger.ID))
 	refusal := func(r Request) string {
 		t.Helper()
 		r.Key = Secret()
@@ -74,29 +95,35 @@ func TestASessionReadsItsInitiativeAndRecordsAFindingOnly(t *testing.T) {
 		}
 		return err.Error()
 	}
-	for _, r := range append(append(denied, allowed...), Request{Op: OpPlanFinish}, Request{Op: "runs"}) {
+	for _, r := range []Request{{Op: "get"}, {Op: "updates"}, {Op: OpInitiative}, {Op: OpBrief}, {Op: OpFinding, Body: "Slow"}, {Op: OpFindingClose, After: 1},
+		{Op: "edit", Set: []string{"title"}, Item: Item{Title: "Mine"}}, {Op: "say", Body: "Hello"}, {Op: "ask", Body: "May I?"}, {Op: "delete"},
+		{Op: "attempts"}, {Op: KindStep, Body: "Working"}, {Op: OpPlanFinish}, {Op: "runs"}} {
 		there, missing := r, r
 		there.ID, missing.ID = in.ID, "n99999"
 		if got, want := refusal(there), strings.ReplaceAll(refusal(missing), "n99999", in.ID); got != want {
 			t.Errorf("%s tells an initiative apart: %q, and %q without one", r.Op, got, want)
 		}
-		there.ID, missing.ID = in.Name+"x-"+in.ID, "demo-goal-n99999"
-		if got, want := refusal(there), refusal(missing); got != want {
-			t.Errorf("%s by name tells an initiative apart: %q, and %q without one", r.Op, got, want)
+		for _, name := range []string{in.Name, "demo-other-" + in.ID, "demo-" + in.ID} {
+			there.ID, missing.ID = name, strings.ReplaceAll(name, in.ID, "n99999")
+			if got, want := refusal(there), strings.ReplaceAll(refusal(missing), "n99999", in.ID); got != want {
+				t.Errorf("%s of %s tells an initiative apart: %q, and %q without one", r.Op, name, got, want)
+			}
 		}
 	}
-	if got := refusal(Request{Op: "reply", ReplyTo: said.ID, Body: "Yes"}); strings.Contains(got, in.ID) {
-		t.Errorf("a reply names the initiative: %q", got)
+	if got, want := refusal(Request{Op: "get", ID: "demo-" + wordless.ID}), strings.ReplaceAll(refusal(Request{Op: "get", ID: "demo-n99999"}), "n99999", wordless.ID); got != want {
+		t.Errorf("the name of one without a word tells it apart: %q, and %q without one", got, want)
 	}
-
-	// A session neither links plans nor makes ideas, and the read ends with the link.
-	reject(t, s, planner, linking(drafting.ID, InitiativeLink{Order: 1}, fieldOrder), 403)
-	reject(t, s, outsider, linking(stranger.ID, InitiativeLink{ID: in.ID}, fieldInitiative), 403)
-	reject(t, s, planner, Request{Op: "create", Item: Item{Kind: "plan", Repo: repo.ID, Title: "T", Initiative: &InitiativeLink{ID: in.ID, Idea: true}}}, 400)
-	link(t, s, plan.ID, InitiativeLink{}, fieldInitiative)
-	reject(t, s, executor, Request{Op: OpInitiative, ID: in.ID}, 403)
-	call(t, s, op, Request{Op: "delete", ID: in.ID})
-	reject(t, s, planner, Request{Op: OpInitiative, ID: in.ID}, 403)
+	// The number of one of its updates answers as that of another plan's.
+	foreign := call(t, s, op, Request{Op: "say", ID: drafting.ID, Body: "Elsewhere"}).Updates[0].ID
+	for _, kind := range []string{"reply", "resolve", "answered"} {
+		got, want := refusal(Request{Op: kind, ReplyTo: said.ID, Body: "Yes"}), refusal(Request{Op: kind, ReplyTo: foreign, Body: "Yes"})
+		if want = strings.ReplaceAll(want, strconv.Itoa(foreign), strconv.Itoa(said.ID)); got != want {
+			t.Errorf("%s to its update answers %q, and %q to another plan's", kind, got, want)
+		}
+	}
+	for _, kind := range []string{"get", "updates", "say"} {
+		call(t, s, outsider, Request{Op: kind, ID: stranger.ID, ReplyTo: said.ID, Body: "Yes"})
+	}
 }
 
 func TestShowSaysWhatRunsAndWhatWaits(t *testing.T) {

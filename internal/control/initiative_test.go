@@ -134,7 +134,11 @@ func TestFindingsStayOpenUntilTheOperatorClosesThem(t *testing.T) {
 			t.Fatalf("a finding answers with the whole initiative: %+v", view.Item)
 		}
 	}
-	reject(t, s, op, Request{Op: OpFinding, ID: other.ID, Body: "One too many"}, 409)
+	more := Request{Op: OpFinding, ID: other.ID, Body: "One too many"}
+	reject(t, s, op, more, 409)
+	call(t, s, op, Request{Op: OpFindingClose, ID: other.ID, After: show(t, s, op, other.ID).Findings[0].ID})
+	call(t, s, op, more)
+	reject(t, s, op, more, 409)
 	got := show(t, s, op, in.ID).Findings
 	if one.Text != "The cache is cold" || len(got) != 1 || got[0] != two {
 		t.Errorf("open findings %+v, want only %+v", got, two)
@@ -268,7 +272,19 @@ func TestEndedPlansJoinAnInitiativeWithTheirResultAndLesson(t *testing.T) {
 	if got := show(t, s, op, in.ID); !slices.Equal(got.Unrecorded, []string{dropped.ID}) {
 		t.Errorf("dropped again, unrecorded %v", got.Unrecorded)
 	}
-	link(t, s, open.ID, InitiativeLink{ID: in.ID}, fieldInitiative)
+	// How a plan ended goes with it, also from a deleted initiative.
+	gone, next := newInitiative(t, s, repo.ID), newInitiative(t, s, repo.ID)
+	link(t, s, dropped.ID, InitiativeLink{ID: gone.ID, Result: "None", Lesson: "Ask first"}, fieldInitiative, fieldResult, fieldLesson)
+	call(t, s, op, Request{Op: "delete", ID: gone.ID})
+	link(t, s, dropped.ID, InitiativeLink{ID: next.ID}, fieldInitiative)
+	if got := show(t, s, op, next.ID).Plans[0]; got.Result != "None" || got.Lesson != "Ask first" {
+		t.Errorf("moved from a deleted initiative: %+v", got)
+	}
+	link(t, s, dropped.ID, InitiativeLink{ID: in.ID}, fieldInitiative)
+	link(t, s, open.ID, InitiativeLink{ID: in.ID, Order: 1}, fieldInitiative) // an order the edit does not name counts for nothing
+	if plans := show(t, s, op, in.ID).Plans; plans[len(plans)-1].ID != open.ID {
+		t.Errorf("an unnamed order placed the plan: %+v", plans)
+	}
 	reject(t, s, op, linking(open.ID, InitiativeLink{Result: "Early"}, fieldResult), 409)
 	reject(t, s, op, linking(done.ID, InitiativeLink{Lesson: strings.Repeat("a", FindingMax+1)}, fieldLesson), 400)
 	// Leaving the initiative keeps both in the plan's thread.

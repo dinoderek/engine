@@ -73,7 +73,8 @@ func (t *Tx) InitiativeFinding(id int) (InitiativeFinding, bool) {
 	return fetch[InitiativeFinding](t, "SELECT data FROM initiative_findings WHERE id=?", id)
 }
 
-// InitiativeFindings are every finding on initiative, oldest first.
-func (t *Tx) InitiativeFindings(initiative string) []InitiativeFinding {
-	return fetchAll[InitiativeFinding](t, "SELECT data FROM initiative_findings WHERE initiative=? ORDER BY id", initiative)
+// OpenFindingsOf are the findings on initiative that are not closed, oldest
+// first.
+func (t *Tx) OpenFindingsOf(initiative string) []InitiativeFinding {
+	return fetchAll[InitiativeFinding](t, "SELECT data FROM initiative_findings WHERE initiative=? AND json_extract(data, '$.closed') IS NULL ORDER BY id", initiative)
 }
