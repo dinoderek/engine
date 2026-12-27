@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"github.com/dinoderek/engine/internal/control"
+	"github.com/dinoderek/engine/internal/harness"
 	"github.com/dinoderek/engine/internal/hosts"
 )
 
@@ -36,6 +37,9 @@ type Env struct {
 	// Terminal reports whether In is a terminal an operator can answer a
 	// confirmation at; nil checks In.
 	Terminal func() bool
+	// Harnesses are the adapters that find a conversation on this host; nil
+	// is the registry's.
+	Harnesses harness.Adapters
 }
 
 // Main executes a server command. Serve owns its own signal lifecycle.

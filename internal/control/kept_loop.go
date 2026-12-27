@@ -1,0 +1,262 @@
+package control
+
+import (
+	"cmp"
+	"fmt"
+	"reflect"
+	"slices"
+	"strings"
+)
+
+// SessionWork is one initiative's session as the session loop finds it.
+type SessionWork struct {
+	Kept KeptSession
+	Item Item
+	// Open is whether it is to be kept open, and Attempt its current
+	// attempt, zero when it has none under way.
+	Open    bool
+	Attempt Attempt
+	// Host is where a new conversation starts: empty is the server's own
+	// host. Held is set while the current attempt's host takes no window,
+	// for its pause or an upgrade's hold.
+	Host string
+	Held bool
+	// Comments are the operator's messages the session was not pointed to.
+	Comments []Update
+}
+
+// SessionOpening is a window to open for a session: what the host is asked.
+type SessionOpening struct {
+	Kept       KeptSession
+	Attempt    Attempt
+	Item, Repo Item
+	Credential string
+}
+
+// SessionWork is every session that is open or has a window left to close.
+func (t *Tx) SessionWork() []SessionWork {
+	var out []SessionWork
+	settings := t.InitiativeSettings()
+	for _, k := range t.KeptSessions() {
+		if !k.Open && len(k.Left) == 0 {
+			continue
+		}
+		w := SessionWork{Kept: k, Item: t.item(k.Initiative)}
+		w.Open = k.Open && w.Item.Deleted == nil && w.Item.State == InitiativeOpen
+		if at, _ := t.Attempt(w.Item.Attempt); at.State != "ended" {
+			w.Attempt = at
+			w.Held = t.Host(at.Host).LaunchPaused("")
+		}
+		w.Host = cmp.Or(w.Item.Host, settings.Host)
+		if k.Source != nil {
+			w.Host = k.Source.Host
+		}
+		if w.Open && w.Attempt.ID != "" {
+			w.Comments = t.comments(k)
+		}
+		out = append(out, w)
+	}
+	return out
+}
+
+// comments are the operator's messages on k's initiative that its session
+// was not pointed to, but those a session is not to act on: its own
+// questions' answers in the pane reached it there.
+func (t *Tx) comments(k KeptSession) []Update {
+	var out []Update
+	for u := range t.UpdatesAfter(k.Pointed, k.Initiative) {
+		if u.Author == "operator" && (u.Kind == "say" || u.Kind == "reply") && u.Recipient != "operator" {
+			out = append(out, u)
+		}
+	}
+	return out
+}
+
+// ReserveSession gives the open session of initiative, which has no attempt
+// under way, one on host for a new conversation. Its credential is recovered
+// from the receipt, as a dispatch's is, for as long as the attempt lasts.
+func (s Service) ReserveSession(initiative, host, harness, conversation string) error {
+	return s.write(func(tx *Tx) error {
+		k, ok := tx.KeptSession(initiative)
+		item := tx.item(initiative)
+		if !ok || !k.Open || k.Halted || item.Deleted != nil || item.State != InitiativeOpen || active(tx, item) {
+			return problem(409, "%s wants no new conversation now", initiative)
+		}
+		_, name, _ := cutSlug(tx.item(item.Repo).Slug)
+		id, secret := tx.NextID("a"), Secret()
+		at := Attempt{ID: id, Item: item.ID, Host: host, Harness: harness, RunID: fmt.Sprintf("%s-%d-%s", name, Number(item.ID), id), State: "dispatching", Started: s.now()}
+		tx.PutCredential(digest([]byte(secret)), Actor{Name: id, Role: "worker", Attempt: id})
+		tx.PutAttempt(at)
+		tx.PutReceipt("session/"+id, receipt{Response: Response{Attempt: &at, Credential: secret}}, s.now())
+		item.Attempt = id
+		tx.PutItem(item)
+		// Its first message has it read the thread.
+		for _, u := range tx.comments(k) {
+			k.Pointed = u.ID
+		}
+		k.Conversation, k.Request, k.Openings, k.Pending, k.Resume, k.Rehost = conversation, "", 0, false, false, false
+		tx.PutKeptSession(k)
+		return nil
+	})
+}
+
+// SessionBlocked records why the open session of initiative, which has no
+// attempt, gets none, and tells the operator once for each reason.
+func (s Service) SessionBlocked(initiative, why string) error {
+	return s.write(func(tx *Tx) error {
+		k, ok := tx.KeptSession(initiative)
+		if !ok || !k.Open || k.Waiting == why && k.Told == why {
+			return nil
+		}
+		k.Waiting = why
+		notice := NoticeOf(NoticeSession, fmt.Sprintf("The session of %s cannot open.", k.Name), "Why: "+why+".", "engine initiative settings host <name>")
+		s.tellKept(tx, tx.item(initiative), &k, why, &notice)
+		tx.PutKeptSession(k)
+		return nil
+	})
+}
+
+// changeKept changes the session whose current attempt is attempt: one that
+// has ended since is a 409, and nothing changes.
+func (s Service) changeKept(attempt string, change func(tx *Tx, item Item, at Attempt, k *KeptSession) error) error {
+	return s.write(func(tx *Tx) error {
+		at, _ := tx.Attempt(attempt)
+		item := tx.item(at.Item)
+		k, ok := tx.KeptSession(item.ID)
+		if !ok || at.ID == "" || at.State == "ended" || item.Attempt != at.ID {
+			return problem(409, "the session of attempt %s has ended", attempt)
+		}
+		was := k
+		if err := change(tx, item, at, &k); err != nil {
+			return err
+		}
+		if !reflect.DeepEqual(was, k) {
+			tx.PutKeptSession(k)
+		}
+		return nil
+	})
+}
+
+// BeginOpening records that attempt's host is about to be asked for a window,
+// and returns what to ask. An opening whose answer never came is asked for
+// again under its own key, whatever resume says. short is how many resumes in
+// a row ended early, and lasted that the conversation held.
+func (s Service) BeginOpening(attempt string, resume bool, short int, lasted bool) (SessionOpening, error) {
+	var out SessionOpening
+	err := s.changeKept(attempt, func(tx *Tx, item Item, at Attempt, k *KeptSession) error {
+		if !k.Pending {
+			k.Openings++
+			k.Request, k.Pending, k.Resume, k.Short = fmt.Sprintf("%s/%d", at.ID, k.Openings), true, resume, short
+			k.Replaced = k.Replaced && !lasted
+		}
+		tokens := tx.DispatchTokens(at.ID)
+		if len(tokens) == 0 {
+			return problem(409, "the credential of attempt %s is gone", at.ID)
+		}
+		out = SessionOpening{Kept: *k, Attempt: at, Item: item, Repo: tx.item(item.Repo), Credential: tokens[0]}
+		return nil
+	})
+	return out, err
+}
+
+// SessionOpened records that attempt's window is open, as its host said.
+func (s Service) SessionOpened(attempt, window, paneKey string) error {
+	return s.changeKept(attempt, func(tx *Tx, item Item, at Attempt, k *KeptSession) error {
+		at.State, at.Window, at.PaneKey = "running", cmp.Or(window, at.Window), cmp.Or(paneKey, at.PaneKey)
+		tx.PutAttempt(at)
+		text := "opened on "
+		if k.Resume {
+			text = "resumed on "
+		}
+		tx.AppendUpdate(coordinatorActor, Request{ID: item.ID}, "session", at.ID+": "+text+at.Host, s.now())
+		k.Pending, k.OpenedAt, k.Lost, k.Waiting, k.Told = false, s.now(), false, "", ""
+		return nil
+	})
+}
+
+// SessionAlive records that attempt's window is alive, so whatever kept it
+// shut is over. settled is set when the pass that saw it also looked for a
+// changed host.
+func (s Service) SessionAlive(attempt string, settled bool) error {
+	return s.changeKept(attempt, func(_ *Tx, _ Item, _ Attempt, k *KeptSession) error {
+		k.Waiting, k.Told, k.Rehost = "", "", k.Rehost && !settled
+		return nil
+	})
+}
+
+// SessionWaits records why attempt's session is not open or not known, and
+// tells the operator notice, when it has one, once for each reason. answered
+// is set when the host refused the opening it was asked for, so the next one
+// is a new one.
+func (s Service) SessionWaits(attempt, why string, notice *Parts, answered bool) error {
+	return s.changeKept(attempt, func(tx *Tx, item Item, _ Attempt, k *KeptSession) error {
+		k.Waiting = why
+		k.Pending = k.Pending && !answered
+		s.tellKept(tx, item, k, why, notice)
+		return nil
+	})
+}
+
+func (s Service) tellKept(tx *Tx, item Item, k *KeptSession, why string, notice *Parts) {
+	if notice == nil || k.Told == why {
+		return
+	}
+	k.Told = why
+	tx.AppendMessage(coordinatorActor, Request{ID: item.ID, Recipient: "operator"}, "say", *notice, s.now())
+}
+
+// ReplaceSession ends attempt's conversation so that a new one starts from
+// the brief. lost is set when it could not be resumed, which the new one says
+// and the operator is told once; otherwise the session moves host.
+func (s Service) ReplaceSession(attempt, why string, lost bool, notice *Parts) error {
+	return s.changeKept(attempt, func(tx *Tx, item Item, _ Attempt, k *KeptSession) error {
+		reason := EndClosed
+		if lost {
+			reason = EndLost
+		}
+		*k = s.endKept(tx, coordinatorActor, *k, reason, why)
+		k.Open, k.Lost, k.Replaced = true, lost, lost
+		s.tellKept(tx, item, k, why, notice)
+		return nil
+	})
+}
+
+// HaltSession stops opening attempt's session until the operator asks again.
+func (s Service) HaltSession(attempt, why string, notice *Parts) error {
+	return s.changeKept(attempt, func(tx *Tx, item Item, _ Attempt, k *KeptSession) error {
+		k.Halted, k.Waiting = true, why
+		s.tellKept(tx, item, k, why, notice)
+		return nil
+	})
+}
+
+// PointSession records that attempt's session was pointed to every comment up
+// to update.
+func (s Service) PointSession(attempt string, update int) error {
+	return s.changeKept(attempt, func(_ *Tx, _ Item, _ Attempt, k *KeptSession) error {
+		k.Pointed = max(k.Pointed, update)
+		return nil
+	})
+}
+
+// LeftClosed records that no window of initiative's ended session is left on
+// host. kept is what its worktree there holds that kept it, or empty: the
+// operator is told of that.
+func (s Service) LeftClosed(initiative, host, kept string) error {
+	return s.write(func(tx *Tx) error {
+		k, ok := tx.KeptSession(initiative)
+		if !ok {
+			return problem(404, "%s has no session", initiative)
+		}
+		k.Left = slices.DeleteFunc(slices.Clone(k.Left), func(l LeftSession) bool { return l.Host == host })
+		if kept != "" {
+			item := tx.item(initiative)
+			k.Worktree = fmt.Sprintf("kept on %s: %s", host, kept)
+			tx.AppendMessage(coordinatorActor, Request{ID: NoticeItem(tx, item), Recipient: "operator"}, "say", NoticeOf(NoticeCleanup,
+				fmt.Sprintf("The closed session of %s left changes in its worktree on %s.", WorkName(tx.item(item.Repo), item), host),
+				"The worktree is kept: "+strings.TrimSpace(kept), ""), s.now())
+		}
+		tx.PutKeptSession(k)
+		return nil
+	})
+}

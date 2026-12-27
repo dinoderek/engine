@@ -16,11 +16,12 @@ import (
 const initiativeUsage = "usage: engine initiative create --repo <repo> --word <word> --title <text> [--brief-file <path|->]\n" +
 	"       engine initiative show <initiative> [--json]\n" +
 	"       engine initiative list [--repo <repo>] [--json]\n" +
-	"       engine initiative edit <initiative> --title <text> [--version <n>]\n" +
+	"       engine initiative edit <initiative> [--title <text>] [--host <host>] [--version <n>]\n" +
 	"       engine initiative brief <initiative> [--version <n>] [--json]   (the brief it has, or had at a version)\n" +
 	"       engine initiative brief <initiative> --file <path|-> --version <n>   (replaces it; the version it was read at)\n" +
 	"       engine initiative finding <initiative> <text...|->\n" +
 	"       engine initiative finding <initiative> --close <finding>\n" +
+	sessionUsage +
 	"init is short for initiative. Every write takes --request-key <key>.\n" +
 	"Link plans with engine plan create|edit --initiative, --idea, --order, --result and --lesson.\n"
 
@@ -36,6 +37,16 @@ func initiativeMain(args []string, e Env) int {
 	if len(args) == 1 && args[0] == "--help" {
 		fmt.Fprint(e.Out, initiativeUsage)
 		return 0
+	}
+	if len(args) > 0 {
+		switch args[0] {
+		case "session":
+			return sessionMain(args[1:], e)
+		case "settings":
+			return initiativeSettings(args[1:], e)
+		case "say":
+			return Main(append([]string{"tell"}, args[1:]...), e)
+		}
 	}
 	c, err := parseInitiative(args, e.In)
 	if err != nil {
@@ -68,14 +79,14 @@ func initiativeMain(args []string, e Env) int {
 // initiativeFlags are the flags each command takes besides --request-key,
 // which only a write does, and --json.
 var initiativeFlags = map[string][]string{
-	"create": {"repo", "word", "title", "brief-file"}, "show": {}, "list": {"repo"}, "edit": {"title", "version"},
+	"create": {"repo", "word", "title", "brief-file"}, "show": {}, "list": {"repo"}, "edit": {"title", "host", "version"},
 	"brief": {"file", "version"}, "finding": {"close"},
 }
 
 func parseInitiative(args []string, in io.Reader) (initiativeCommand, error) {
 	var c initiativeCommand
 	if len(args) == 0 || initiativeFlags[args[0]] == nil {
-		return c, fmt.Errorf("it supports create, show, list, edit, brief or finding")
+		return c, fmt.Errorf("it supports create, show, list, edit, brief, finding, say, session or settings")
 	}
 	verb := args[0]
 	fs := flag.NewFlagSet("engine initiative", flag.ContinueOnError)
@@ -92,6 +103,8 @@ func parseInitiative(args []string, in io.Reader) (initiativeCommand, error) {
 			fs.StringVar(&c.Item.Word, name, "", "")
 		case "title":
 			fs.StringVar(&c.Item.Title, name, "", "")
+		case "host":
+			fs.Func(name, "", func(v string) error { c.Item.Host = v; c.Set = append(c.Set, name); return nil })
 		case "version":
 			fs.Func(name, "", fromOne("version", &c.Version))
 		case "close":
@@ -164,9 +177,12 @@ func (c *initiativeCommand) operation(verb string, replaces bool, pos *[]string,
 	case "list":
 		c.Op, c.State, c.ID, c.Item = "list", control.KindInitiative, c.Item.Repo, control.Item{}
 	case "edit":
-		c.Op, c.Set = "edit", []string{"title"}
-		if c.Item.Title == "" {
-			return fmt.Errorf("edit requires --title; engine initiative brief changes the brief")
+		c.Op = "edit"
+		if c.Item.Title != "" {
+			c.Set = append(c.Set, "title")
+		}
+		if len(c.Set) == 0 {
+			return fmt.Errorf("edit requires --title or --host; engine initiative brief changes the brief")
 		}
 	case "brief":
 		c.Op = control.OpBrief
@@ -317,8 +333,8 @@ func initiativeText(v control.InitiativeView) string {
 	if len(v.Findings) == 0 {
 		b.WriteString("   None.\n")
 	}
-	if s := v.Session; s != nil {
-		fmt.Fprintf(&b, "\nSession\n   %s on %s · %s · since %s\n", s.Attempt, summaryText(s.Host), summaryText(s.Observed), s.Started.UTC().Format("02 Jan 15:04 UTC"))
+	if v.Kept != nil {
+		b.WriteString("\nSession\n" + sessionText(*v.Kept))
 	}
 	return b.String()
 }

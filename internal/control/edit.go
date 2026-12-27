@@ -7,7 +7,10 @@ import (
 
 // EditFields are the plan and task fields an edit's Request.Set may name.
 var EditFields = []string{"title", "body", "depends", "requires", "harness", "tier", "api_key_name", "plan", "alone",
-	fieldInitiative, fieldIdea, fieldOrder, fieldResult, fieldLesson}
+	fieldInitiative, fieldIdea, fieldOrder, fieldResult, fieldLesson, fieldHost}
+
+// fieldHost is the field of an initiative that says where its session is kept.
+const fieldHost = "host"
 
 func setField(r Request) error {
 	if r.Set == nil {
@@ -66,6 +69,14 @@ func editedFields(r Request, old Item) Item {
 		item.APIKeyName = old.APIKeyName
 	}
 	return item
+}
+
+// noHost refuses a session's host on an item that keeps none.
+func noHost(r Request) error {
+	if r.Item.Host != "" || slices.Contains(r.Set, fieldHost) {
+		return problem(400, "only an initiative keeps its session on a host of its own")
+	}
+	return nil
 }
 
 // editable reports whether a may edit item now. The operator may at any

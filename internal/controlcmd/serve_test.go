@@ -125,7 +125,7 @@ func TestObserverReachesHostsThroughTheHostConfig(t *testing.T) {
 	if c, ok := clients(hosts.Host{Name: "mac", Address: "mac.example.test"}).(remote.SSH); !ok || c.Address != "mac.example.test" {
 		t.Fatal("another host is not reached over SSH")
 	}
-	service, c, obs := wire(svc.Store, "http://control.test", e)
+	service, c, obs, _ := wire(svc.Store, "http://control.test", e)
 	if c.Observer != obs || c.Service.Observe == nil || service.Observe == nil || service.Reconcile == nil {
 		t.Fatal("the session view is not wired to the observer")
 	}

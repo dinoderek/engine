@@ -17,12 +17,12 @@ const (
 	ResultMax = 120
 )
 
-// step is the step op: a session's on its own task, or a planner's on its
-// plan or one of its tasks.
+// step is the step op: a session's on its own task or initiative, or a
+// planner's on its plan or one of its tasks.
 func (s Service) step(tx *Tx, a Actor, r Request) (Response, error) {
 	item, ok := tx.Item(r.ID)
-	if !ok || item.Kind != "plan" && item.Kind != "task" {
-		return Response{}, problem(404, "unknown plan or task")
+	if !ok || item.Kind == "repo" {
+		return Response{}, problem(404, "unknown plan, task or initiative")
 	}
 	if !workerItem(tx, a, item.ID) {
 		return Response{}, problem(403, "a session posts steps on its own work only")

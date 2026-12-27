@@ -1,6 +1,7 @@
 package control
 
 import (
+	"cmp"
 	"fmt"
 	"reflect"
 	"regexp"
@@ -54,7 +55,7 @@ type Brief struct {
 }
 
 // InitiativeFinding is something learnt that the initiative should take in.
-// It is open until the operator closes it. Item is the plan or task whose
+// It is open until the operator or the initiative's own session closes it. Item is the plan or task whose
 // session recorded it, if one did.
 type InitiativeFinding struct {
 	ID         int       `json:"id"`
@@ -70,8 +71,8 @@ type InitiativeFinding struct {
 // sessionInitiativeOps those a session of one of its plans may. Every other
 // operation refuses one (initiativeField).
 var (
-	initiativeOps = []string{"get", "updates", "edit", "say", "reply", "delete", "restore",
-		OpInitiative, OpBrief, OpFinding, OpFindingClose}
+	initiativeOps = []string{"get", "updates", "edit", "say", "reply", "delete", "restore", KindStep,
+		OpInitiative, OpBrief, OpFinding, OpFindingClose, OpSessionOpen, OpSessionClose, OpSessionAttach}
 	sessionInitiativeOps = []string{"get", "updates", OpInitiative, OpBrief, OpFinding}
 )
 
@@ -105,10 +106,13 @@ func namedItems(tx *Tx, a Actor, r Request) []string {
 
 // initiativeField refuses an operation that names an initiative unless it is
 // one of initiativeOps, so that nothing meant for a plan or a task reaches
-// one, and anything on an initiative by a session but what its plan's link
-// allows. One a session may not read is refused as one there is not
+// one, anything on an initiative by a plan's session but what the plan's link
+// allows, and anything by an initiative's own but its rights (ownSession). One a session may not read is refused as one there is not
 // (resolveWork), also where the ID should be a repository's.
 func initiativeField(tx *Tx, a Actor, r Request) error {
+	if own := initiativeSession(tx, a); own.ID != "" {
+		return ownSession(tx, a, own, r)
+	}
 	worker := a.Role == "worker"
 	if worker && (r.Op == "reply" || r.Op == "resolve") && initiativeID(tx, tx.update(r.ReplyTo).Item) {
 		return problem(403, "cannot reply for another execution")
@@ -192,16 +196,17 @@ func (s Service) createInitiative(tx *Tx, a Actor, r Request) (Response, error) 
 	return Response{Item: &item}, nil
 }
 
-// editInitiative changes an initiative's title or replaces its brief, which
-// takes the version it was read at. Every brief it had stays readable.
+// editInitiative changes an initiative's title or the host of its session, or
+// replaces its brief, which takes the version it was read at. Every brief it
+// had stays readable.
 func (s Service) editInitiative(tx *Tx, a Actor, r Request, old Item) (Response, error) {
-	if err := operator(a); err != nil {
+	if err := directs(tx, a); err != nil {
 		return Response{}, err
 	}
-	want := Item{Kind: r.Item.Kind, Title: r.Item.Title, Body: r.Item.Body}
-	if len(r.Set) == 0 || slices.ContainsFunc(r.Set, func(f string) bool { return f != "title" && f != "body" }) ||
+	want := Item{Kind: r.Item.Kind, Title: r.Item.Title, Body: r.Item.Body, Host: r.Item.Host}
+	if len(r.Set) == 0 || slices.ContainsFunc(r.Set, func(f string) bool { return f != "title" && f != "body" && f != fieldHost }) ||
 		r.PinReason != "" || !reflect.DeepEqual(r.Item, want) {
-		return Response{}, problem(400, "an edit of an initiative sets its title or its body, the brief")
+		return Response{}, problem(400, "an edit of an initiative sets its title, its host or its body, the brief")
 	}
 	if old.Deleted != nil {
 		return Response{}, problem(409, "%s is deleted", old.ID)
@@ -218,9 +223,18 @@ func (s Service) editInitiative(tx *Tx, a Actor, r Request, old Item) (Response,
 	}
 	item, replaced := old, want.Body != old.Body
 	item.Title, item.Body = want.Title, want.Body
+	if slices.Contains(r.Set, fieldHost) {
+		if err := s.sessionHost(want.Host); err != nil {
+			return Response{}, err
+		}
+		item.Host = want.Host
+	}
 	item.Version++
 	tx.PutItem(item)
 	text := item.Title
+	if item.Host != old.Host {
+		text = "host: " + cmp.Or(item.Host, "the default")
+	}
 	if replaced {
 		words := s.keepBrief(tx, a, item)
 		text = fmt.Sprintf("brief replaced: %d words (version %d)", words, item.Version)
@@ -276,7 +290,7 @@ func (s Service) addFinding(tx *Tx, a Actor, item Item, text string) (Response, 
 		return Response{}, problem(400, "a finding says what was found")
 	}
 	if len(tx.OpenFindingsOf(item.ID)) >= OpenFindings {
-		return Response{}, problem(409, "%s has %d open findings: the operator closes some first", item.ID, OpenFindings)
+		return Response{}, problem(409, "%s has %d open findings: close some first", item.ID, OpenFindings)
 	}
 	f := InitiativeFinding{Initiative: item.ID, Text: text, By: a.Name, At: s.now()}
 	if a.Role == "worker" {
@@ -288,7 +302,7 @@ func (s Service) addFinding(tx *Tx, a Actor, item Item, text string) (Response, 
 }
 
 func (s Service) closeFinding(tx *Tx, a Actor, item Item, id int) (Response, error) {
-	if err := operator(a); err != nil {
+	if err := directs(tx, a); err != nil {
 		return Response{}, err
 	}
 	f, ok := tx.InitiativeFinding(id)
@@ -310,7 +324,12 @@ func (s Service) closeFinding(tx *Tx, a Actor, item Item, id int) (Response, err
 func (c *changing) deleteInitiative(item Item, d Deletion) {
 	item.Deleted = &d
 	c.put(item, "deleted", because("deleted", d.Why))
-	c.set(item.ID, "deleted", c.plansStay(item, "Its plans stay, linked to no initiative: %s.")...)
+	notes := c.plansStay(item, "Its plans stay, linked to no initiative: %s.")
+	if k, ok := c.tx.KeptSession(item.ID); ok && k.Open {
+		c.s.endKept(c.tx, c.a, k, EndClosed, "closed: the initiative was deleted")
+		notes = append(notes, "Its session closes.")
+	}
+	c.set(item.ID, "deleted", notes...)
 }
 
 func (c *changing) restoreInitiative(item Item, why string) {

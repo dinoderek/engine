@@ -172,7 +172,10 @@ func initiativeReads(t *testing.T, s Service, ops map[string]bool) {
 		t.Errorf("its brief: %+v", got)
 	}
 	call(t, s, op, linking(plan.ID, InitiativeLink{}, fieldInitiative))
-	ops[OpInitiative], ops[OpBrief] = true, true
+	if got := call(t, s, op, Request{Op: OpInitiativeSettings}).InitiativeSettings; got == nil || *got != (InitiativeSettings{}) {
+		t.Errorf("the migrated store has initiative settings: %+v", got)
+	}
+	ops[OpInitiative], ops[OpBrief], ops[OpInitiativeSettings] = true, true, true
 }
 
 // defaultReportSettings checks that a store without report settings reads

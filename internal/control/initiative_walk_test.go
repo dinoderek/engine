@@ -22,13 +22,13 @@ import (
 // answer; initiativeOps, the code's own list, take one.
 var (
 	refusedOps = []string{"unattended", "unattended-show", "decide", "overturn", "conversion-preview", "delivery", "gates", "plan-view", "plan-detail",
-		"review-submit", "review-dispose", "reviews", "timeline", "timeline-floor", "attempts", "inbox", "ask", "resolve", KindStep, "do", "task-cancel",
+		"review-submit", "review-dispose", "reviews", "timeline", "timeline-floor", "attempts", "inbox", "ask", "resolve", "do", "task-cancel",
 		"repo-short", "create", "priority", "complete-external", "approve", "run", "stop", "state", "cancel", "drop", "reopen", OpPlanFinish, OpChangePreview,
 		"claim", "task-stop", "follow-up", "repo-behind", "repo-follow-ups", "task-wait", "task-resume", "task-move", "merge-extend",
 		"merge-approve", "merge-request", "merge-queue", "integrate-request", "final-turn", "final-extend", "final-release", "cleaned", "answered",
 		"list", "gate-runs", "gate-report", "review-metrics", "review-export", "timeline-export"}
 	namelessOps = []string{"decisions", "decisions-seen", "session-view", "summary", "overview", "balance-show", "balance-change", "host-status", "host-log",
-		OpStatus, OpProgress, OpReportSettings, OpReportSettingsChange, "archive-list", "archive-get", "gate-submit", "gate-adoption", "recovery-status",
+		OpStatus, OpProgress, OpReportSettings, OpReportSettingsChange, OpInitiativeSettings, OpInitiativeSettingsChange, "archive-list", "archive-get", "gate-submit", "gate-adoption", "recovery-status",
 		OpDeleted, "attempt-reconcile", "host-pause", "host-resume", "host-move", "pane-input", "upgrade", "outage-report",
 		"recovery-restart", "recovery-move", "recovery-hold", "recovery-pause", "recovery-unpause"}
 )

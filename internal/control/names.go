@@ -142,8 +142,12 @@ var foreignIDs = append([]string{"host-log", "host-move", "host-pause", "host-re
 // or filters, which can be reused on retries.
 func resolveNames(tx *Tx, a Actor, r *Request) error {
 	switch r.Op {
-	case "do", "cancel", "task-cancel", "drop", "reopen", "restore", "repo-short":
+	case "do", "cancel", "task-cancel", "reopen", "restore", "repo-short":
 		if err := operator(a); err != nil {
+			return err
+		}
+	case "drop":
+		if err := directs(tx, a); err != nil {
 			return err
 		}
 	}

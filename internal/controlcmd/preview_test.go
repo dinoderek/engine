@@ -40,7 +40,7 @@ func TestPreviewReadsOriginWithoutSyncingTheControlClone(t *testing.T) {
 	if err := svc.RecordBranch(p.ID, base, base); err != nil {
 		t.Fatal(err)
 	}
-	wired, _, _ := wire(svc.Store, "", e)
+	wired, _, _, _ := wire(svc.Store, "", e)
 	preview, err := wired.Execute(control.Actor{Role: "operator", Name: "operator"}, control.Request{Op: "conversion-preview", ID: p.ID})
 	if err != nil || len(preview.Conversion.Blockers) != 0 {
 		t.Fatal(preview.Conversion, err)

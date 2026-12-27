@@ -1,7 +1,7 @@
 ---
 name: engine
-description: Summarize Engine work, start a one-shot task (do), prepare a server plan or run as server planner or server executor. Use build for local work outside Engine.
-argument-hint: "summary | do <ask> | plan <ask> | server planner <plan> | server executor <task>"
+description: Summarize Engine work, start a one-shot task (do), prepare a server plan or run as server planner, server executor or an initiative's session. Use build for local work outside Engine.
+argument-hint: "summary | do <ask> | plan <ask> | server planner <plan> | server executor <task> | initiative <name>"
 ---
 
 # Engine
@@ -32,6 +32,7 @@ For `do <ask>`, read the affected code and docs. Propose a plan if the work need
 | `plan <ask>` | Preparing a plan and its cards with the operator | `references/plan.md`; for the task split and the cards, `references/cards.md` and `references/server.md` ("Read and write", and "Two passes" under "Planner") |
 | `server planner <plan>` | Writing the cards of a plan approved without them, alone | `references/cards.md`, `references/server.md` |
 | `server executor <task>` | The executor of one task | the `build` skill (`../build/SKILL.md`, `../build/references/hard-stops.md`), then `references/server.md` |
+| `initiative <name>` | The initiative's own session | `references/initiative.md` |
 
 The coordinator's kickoff reads "Use the engine skill's server `<role>`
 mode for `<id>`" and names the "server plan-source reference": that is

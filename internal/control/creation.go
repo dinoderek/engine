@@ -9,8 +9,8 @@ func validateCreation(tx *Tx, a Actor, item Item) error {
 	if item.Word != "" && (item.Kind == "repo" || !wordPattern.MatchString(item.Word)) {
 		return problem(400, "invalid naming fields: word must be 2–16 lowercase letters or digits")
 	}
-	if item.Initiative != nil && (item.Kind != "plan" || a.Role != "operator") {
-		return problem(400, "only the operator links to an initiative, and only a plan")
+	if item.Initiative != nil && (item.Kind != "plan" || directs(tx, a) != nil) {
+		return problem(400, "only the operator or its own session links to an initiative, and only a plan")
 	}
 	if item.Initiative != nil && item.Initiative.ID == "" {
 		return problem(400, "a plan's link names its initiative")
@@ -50,7 +50,7 @@ func validateWork(tx *Tx, a Actor, item Item) error {
 			return problem(400, "invalid parent plan")
 		}
 	}
-	if a.Role == "worker" && (item.Kind != "task" || !workerItem(tx, a, item.Plan)) {
+	if a.Role == "worker" && initiativeSession(tx, a).ID == "" && (item.Kind != "task" || !workerItem(tx, a, item.Plan)) {
 		return problem(403, "worker can only create tasks in its own plan")
 	}
 	return nil

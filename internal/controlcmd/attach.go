@@ -11,7 +11,7 @@ import (
 
 func attachMain(args []string, e Env) int {
 	if len(args) != 1 {
-		fmt.Fprintln(e.Err, "usage: engine attach <task-id>")
+		fmt.Fprintln(e.Err, "usage: engine attach <task or initiative>")
 		return 2
 	}
 	client, err := makeClient(e)
@@ -34,6 +34,17 @@ func attachTask(client control.Client, id string, e Env) error {
 	if err != nil {
 		return err
 	}
+	if item.Item.Kind == control.KindInitiative {
+		out, err := client.Call(ctx, control.Request{Op: control.OpInitiative, ID: id})
+		if err != nil {
+			return err
+		}
+		k := keptOf(out)
+		if k == nil || !k.Open || k.Window == "" {
+			return fmt.Errorf("its session is not open: engine initiative session open %s", item.Item.ID)
+		}
+		return attachWindow(e, k.Host, k.Window)
+	}
 	attempts, err := client.Call(ctx, control.Request{Op: "attempts", ID: id})
 	if err != nil {
 		return err
@@ -45,22 +56,27 @@ func attachTask(client control.Client, id string, e Env) error {
 		if at.Window == "" || at.State == "ended" {
 			return fmt.Errorf("execution has no active window")
 		}
-		cfg, local, err := hosts.Open(hosts.ConfigDir(e.Home))
-		if err != nil {
-			return err
-		}
-		h, ok := cfg.Hosts[at.Host]
-		if !ok {
-			return fmt.Errorf("execution host is not configured")
-		}
-		command := []string{"tmux", "attach", "-t", "=engine:" + at.Window}
-		if h.Name != local.Name {
-			command = []string{"ssh", "-t", h.Address, remote.ShellJoin(command)}
-		}
-		if e.Attach == nil {
-			return fmt.Errorf("interactive attach is unavailable")
-		}
-		return e.Attach(command)
+		return attachWindow(e, at.Host, at.Window)
 	}
 	return fmt.Errorf("task has no execution")
+}
+
+// attachWindow attaches the terminal to window on host, here or over ssh.
+func attachWindow(e Env, host, window string) error {
+	cfg, local, err := hosts.Open(hosts.ConfigDir(e.Home))
+	if err != nil {
+		return err
+	}
+	h, ok := cfg.Hosts[host]
+	if !ok {
+		return fmt.Errorf("execution host is not configured")
+	}
+	command := []string{"tmux", "attach", "-t", "=engine:" + window}
+	if h.Name != local.Name {
+		command = []string{"ssh", "-t", h.Address, remote.ShellJoin(command)}
+	}
+	if e.Attach == nil {
+		return fmt.Errorf("interactive attach is unavailable")
+	}
+	return e.Attach(command)
 }

@@ -21,4 +21,10 @@ type Conversations interface {
 	// sequences, shows the conversation being compacted. The conversation's
 	// own text does not count.
 	Compacting(screen string) bool
+	// Calling is the conversation of the session whose shell runs this
+	// process, or "" outside one.
+	Calling() string
+	// Dir is the directory the conversation id was started in, as its record
+	// on this host says, or an error when this host has none.
+	Dir(id string) (string, error)
 }

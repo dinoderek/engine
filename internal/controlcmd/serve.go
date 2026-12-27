@@ -105,9 +105,9 @@ func serveMain(args []string, e Env) int {
 	defer stop()
 	e.Context = ctx
 	logf := func(format string, args ...any) { fmt.Fprintf(e.Err, format+"\n", args...) }
-	service, c, obs := wire(store, *advertise, e)
+	service, c, obs, sessions := wire(store, *advertise, e)
 	fmt.Fprintf(e.Out, "engine server listening on %s\n", ln.Addr())
-	if err = Serve(ctx, ln, control.Handler(service, token, logf), background(c.Run, c.RunReviewAudits, obs.Run, service.RunObservationSweep, telegram.Configured(e.Home, service, logf))); err != nil {
+	if err = Serve(ctx, ln, control.Handler(service, token, logf), background(c.Run, sessions.Run, c.RunReviewAudits, obs.Run, service.RunObservationSweep, telegram.Configured(e.Home, service, logf))); err != nil {
 		fmt.Fprintln(e.Err, "engine serve:", err)
 		return 1
 	}
@@ -153,8 +153,8 @@ func closeStore(store *control.Store, e Env) {
 }
 
 // wire connects the command service, the coordinator, the session view's
-// observer and the host-status board.
-func wire(store *control.Store, url string, e Env) (control.Service, *controlrun.Coordinator, *controlrun.Observer) {
+// observer, the host-status board and the loop of the initiatives' sessions.
+func wire(store *control.Store, url string, e Env) (control.Service, *controlrun.Coordinator, *controlrun.Observer, *controlrun.Sessions) {
 	service := control.Service{Store: store, BalanceDefaults: balanceDefaults(e.Home), CheckAPIKey: apiKeyCheck(e), CheckAPIKeyHost: apiKeyHostCheck(e),
 		Logf: func(format string, args ...any) { fmt.Fprintf(e.Err, format+"\n", args...) }}
 	c := newCoordinator(service, url, e)
@@ -162,14 +162,54 @@ func wire(store *control.Store, url string, e Env) (control.Service, *controlrun
 	service.Reconcile = c.ConfirmEnded
 	service.CheckWork = c.CheckWork
 	service.BranchTip = branchTip(e.Home, session.RunCommandWithin(20*time.Second))
-	service.Observe = obs.Observation
+	sessions := newSessions(url, e)
+	service.Sight, service.SessionChanged = sessions.Sight, sessions.Kick
+	service.Observe = func(attempt string) control.Observation {
+		if s := sessions.Sight(attempt); s.State != "unknown" {
+			return control.Observation{State: s.State, Seen: s.At}
+		}
+		return obs.Observation(attempt)
+	}
 	board := &controlrun.HostBoard{}
 	service.StatusPass = board.StatusPass
 	service.Hosts, service.PlacementWait = board.Status, board.PlacementWait
 	service.RecoveryPolicy = c.RecoveryStatus
 	c.Service = service
 	c.Observer, c.Board = obs, board
-	return service, c, obs
+	sessions.Service = service
+	return service, c, obs, sessions
+}
+
+// newSessions is the loop that keeps the initiatives' sessions.
+func newSessions(url string, e Env) *controlrun.Sessions {
+	ctx := e.Context
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	l := controlrun.NewSessions()
+	l.URL, l.Client = url, hostClients(ctx, e, 7*time.Minute)
+	l.Config = func() (*hosts.Config, hosts.Host, error) { return hosts.Open(hosts.ConfigDir(e.Home)) }
+	l.Harness = func(cfg *hosts.Config, h hosts.Host) string {
+		return conversationHarness(registry.New(harness.Env{}), cfg, h)
+	}
+	l.Logf = func(format string, args ...any) { fmt.Fprintf(e.Err, format+"\n", args...) }
+	return l
+}
+
+// conversationHarness is the harness that h runs and that holds a named
+// conversation: the default one, if it can, or "" when none can.
+func conversationHarness(all harness.Adapters, cfg *hosts.Config, h hosts.Host) string {
+	found := ""
+	for _, name := range all.Names() {
+		a, _ := all.Get(name)
+		if _, ok := a.Conversations(); !ok || !h.Runs(name) {
+			continue
+		}
+		if found == "" || name == cfg.DefaultHarness {
+			found = name
+		}
+	}
+	return found
 }
 
 func newCoordinator(service control.Service, url string, e Env) *controlrun.Coordinator {

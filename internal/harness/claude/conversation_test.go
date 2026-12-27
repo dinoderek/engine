@@ -170,3 +170,50 @@ func TestTheLimitIsTheNamedConversations(t *testing.T) {
 		}
 	}
 }
+
+// A conversation's directory is the one its transcript is filed under,
+// wherever the session, or the command, went since.
+func TestDirIsWhereTheConversationWasStarted(t *testing.T) {
+	t.Parallel()
+	home := t.TempDir()
+	names, _ := New(harness.Env{Home: home, Getenv: func(n string) string { return map[string]string{"CLAUDE_CODE_SESSION_ID": claudeSession}[n] }}).Conversations()
+	if names.Calling() != claudeSession {
+		t.Errorf("the calling conversation is %q", names.Calling())
+	}
+	keep := func(folder, id string, lines ...string) string {
+		t.Helper()
+		dir := filepath.Join(home, ".claude", "projects", folder)
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		file := filepath.Join(dir, id+".jsonl")
+		if err := os.WriteFile(file, []byte(strings.Join(lines, "\n")), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return file
+	}
+	keep("-work-my-app", claudeSession, `{"type":"mode"}`, `not JSON`, `{"cwd":"/work/my.app/docs"}`, `{"cwd":"/work/my.app"}`)
+	if dir, err := names.Dir(claudeSession); err != nil || dir != "/work/my.app" {
+		t.Errorf("the directory is %q, %v", dir, err)
+	}
+	long := "/" + strings.Repeat("d", 220)
+	keep("-"+strings.Repeat("d", 199)+"-1a2b3c", otherSession, `{"cwd":"`+long+`"}`)
+	if dir, err := names.Dir(otherSession); err != nil || dir != long {
+		t.Errorf("the long directory is %q, %v", dir, err)
+	}
+	second := keep("-elsewhere", claudeSession, `{"cwd":"/elsewhere"}`)
+	refused := func(what, id, want string) {
+		t.Helper()
+		if dir, err := names.Dir(id); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %q, %v", what, dir, err)
+		}
+	}
+	refused("two transcripts", claudeSession, "several transcripts")
+	if err := os.Remove(second); err != nil {
+		t.Fatal(err)
+	}
+	keep("-work-my-app", claudeSession, `{"cwd":"/somewhere/else"}`)
+	refused("no record of the directory", claudeSession, "does not say")
+	refused("a pattern", "*", "")
+	refused("another", "00000000-0000-4000-8000-000000000000", "no transcript")
+}

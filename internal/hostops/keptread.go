@@ -44,7 +44,9 @@ type SessionReport struct {
 	Conversation string `json:"conversation,omitempty"`
 	// State, WaitingFor, Dialog, Background and ResetsAt are a live window's,
 	// as in Window: a waiting session that waits for nothing is idle.
-	// StateError says why the state is unknown, when it could not be read.
+	// StateError says why the state is unknown, when it could not be read. A
+	// window that is gone has only ResetsAt, when a usage limit was the last
+	// that was seen of it.
 	State      string `json:"state,omitempty"`
 	WaitingFor string `json:"waiting_for,omitempty"`
 	Dialog     bool   `json:"dialog,omitempty"`
@@ -52,6 +54,8 @@ type SessionReport struct {
 	ResetsAt   int64  `json:"resets_at,omitempty"`
 	StateError string `json:"state_error,omitempty"`
 	SignedOut  bool   `json:"signed_out,omitempty"`
+	// PaneKey is OpenedSession's, for an opening whose reply was lost.
+	PaneKey string `json:"pane_key,omitempty"`
 	// Address is where the operator opens the live window's conversation in
 	// the harness's apps, or empty when the harness gives none.
 	Address string `json:"address,omitempty"`
@@ -98,6 +102,12 @@ func ReadSession(d Deps, r ReadSessionRequest) (SessionReport, error) {
 	}
 	out.Conversation = c.Main()
 	out.readTree(d, k)
+	if out.PaneKey, err = session.PanePublicKey(dir); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return out, err
+	}
+	if !w.alive() {
+		out.ResetsAt = lastLimit(d, k)
+	}
 	if !w.found {
 		return out, nil
 	}
@@ -108,6 +118,21 @@ func ReadSession(d Deps, r ReadSessionRequest) (SessionReport, error) {
 		return out, nil
 	}
 	return out, out.readLive(d, k, w)
+}
+
+// lastLimit is when the usage limit resets that k's harness last marked, in
+// epoch seconds, or zero when there is none or its reset is unknown.
+func lastLimit(d Deps, k kept) int64 {
+	h, err := adapterFor(d, k.Harness)
+	if err != nil {
+		return 0
+	}
+	marker, ok := h.(harness.LimitMarker)
+	if !ok {
+		return 0
+	}
+	reset, _ := marker.RunLimit(k.runDir(d.Home))
+	return reset
 }
 
 func (out *SessionReport) readTree(d Deps, k kept) {

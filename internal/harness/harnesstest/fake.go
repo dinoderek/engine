@@ -33,6 +33,11 @@ type Fake struct {
 	Hooked bool
 	// Named is whether it can hold a named conversation (fakeConversations).
 	Named bool
+	// Current and Dirs are its conversations' Calling and Dir. Marked, when
+	// set, is RunLimit's answer for a run directory.
+	Current string
+	Dirs    map[string]string
+	Marked  func(dir string) (int64, bool)
 	// Look, when set, is Observe's answer in place of Snapshot.
 	Look func(runs map[string]session.Run) harness.Snapshot
 	// Keyed is RunsOnAPIKey's answer. Its key homes are under KeyRoot.

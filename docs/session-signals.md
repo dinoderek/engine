@@ -2,7 +2,7 @@
 
 > **Owns:** how a coordinator pass reads whether a session is alive and takes input, stalls, hung sessions, vanishes, early deaths, out-of-memory deaths, deaths during an upgrade, limit recovery, the limit choice and deaths at a limit. **Not here:** dispatch, recovery of other ended attempts (`coordinator.md`), the merge queue (`merge-queue.md`), what each harness observes (`harnesses.md`), what a run records (`telemetry.md`).
 
-Two sources show session liveness and input readiness:
+None of this applies to an initiative's session (`initiative-sessions.md`). Two sources show session liveness and input readiness:
 
 1. **The harness** gives each window of session `engine` a `state` (`working`, `waiting` or `limited`) from the observation of the harness its newest `run.json` names (`harnesses.md`). Without a run, state is unknown.
 2. **tmux.** A window whose command has not exited is alive; a dead window is dead whatever the harness says.

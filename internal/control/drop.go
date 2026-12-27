@@ -36,7 +36,7 @@ func (d Drop) because(text string) string { return because(text, d.Why) }
 // merge or launch in flight is dropped once that ends (ApplyDrops). Work
 // waiting on a dropped item stays waiting.
 func (s Service) drop(tx *Tx, a Actor, r Request) (Response, error) {
-	if err := operator(a); err != nil {
+	if err := directs(tx, a); err != nil {
 		return Response{}, err
 	}
 	why, err := stopWhy(r)

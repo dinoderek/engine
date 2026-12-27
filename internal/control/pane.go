@@ -149,6 +149,9 @@ func (s Service) doubtPane(tx *Tx, item string, id int, outcome string, doubts [
 	if tx.item(item).Kind == "plan" {
 		stop = "engine plan stop " + item + " --version <n>"
 	}
+	if tx.item(item).Kind == KindInitiative {
+		stop = "engine initiative session close " + item
+	}
 	note := NoticeOf(NoticeWarning,
 		fmt.Sprintf("Pane input %d on %s may not be the operator's. It is recorded and %s.", id, item, outcome),
 		fmt.Sprintf("%s. If you did not type it, stop it or tell its session your answer (engine tell %s).", strings.Join(doubts, ", and "), item), stop)

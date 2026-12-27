@@ -14,9 +14,9 @@ answer drives:
 | one observation per `status`: quota, signed out, window state | unknown is never dead (only a window's exit is); a wait at a dialog is never typed into |
 | optionally, a usage limit marker | a window that died with it set ends resumable (`session-signals.md`) |
 | optionally, a diagnosis: a one-shot command with no acting tool or customization, on the usual sign-in, its answer and usage, its sign-in check | `engine host diagnose` refuses (`config`) a signed-out harness, else runs the pinned binary in an empty scratch directory, on an allowlisted environment (`keptVars` in `internal/hostops/diagnose.go`) and the adapter's variables, killing its process group at the timeout; the answer is unchecked |
-| hook events in engine's terms, its denial, its unattended policy | runs the core hooks: `pre-tool-use` is the merge guard, `permission` applies the policy, `state` writes the state file, `prompt` records pane input, `conversation` a kept session's |
+| hook events in engine's terms, its denial, its unattended policy | runs: `pre-tool-use` is the merge guard, `permission` applies the policy, `state` writes the state file, `prompt` records pane input, `conversation` a kept session's |
 | a transcript's prompts, marking those the harness injected | lets the prompt hook check a pane input, and drop an injected one |
-| whether it holds conversations engine names | opens kept sessions only then (`initiative-sessions.md`) |
+| whether it holds conversations engine names; the calling one's directory | opens kept sessions only then (`initiative-sessions.md`) |
 | optionally, a transcript's subagents | times reviewers in the run summary (`run-archive.md`) |
 | its own hook entries | resolves `engine hook <entry> --harness <name>`; an unknown name or entry exits 1, blocking nothing |
 | `engine setup` steps, preflight failure advice, the user's plugin update | runs them after the host's, on hosts listing the harness; `engine upgrade` updates the caller first |

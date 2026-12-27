@@ -16,7 +16,7 @@ delete and restore with plans. Its body is the brief: Markdown, at most
 the brief it had at any version stays readable.
 
 A finding is one thing learnt that the initiative should take in. It stays
-open until the operator closes it; at most `control.OpenFindings` are open.
+open until the operator or the initiative's session closes it; at most `control.OpenFindings` are open.
 
 ## Plans and ideas
 
@@ -41,15 +41,17 @@ plan is an idea, its result and its lesson.
   never refused. A plan dropped before it was approved needs neither: the
   drop's reason says why. A reopen clears both; the plan's thread keeps them.
 
-Deleting an initiative leaves its plans. Their links stay stored but count for
+Deleting an initiative closes its session and leaves its plans. Their links stay stored but count for
 nothing (`linkOf`), so its ideas are ordinary plans meanwhile, and a restore
 links again those that did not join another.
 
 ## Who may do what
 
-The operator's credential does everything. A session of a plan of the
-initiative, planner or executor, reads it, its brief and its thread, and
-records findings; it is refused everything else. A session of any other plan
+The operator's credential does everything. The initiative's own session
+(`initiative-sessions.md`) has the rights in `sessionRights`, and no other: its
+brief, findings and thread, what of its plans is not approved yet, and a stop of
+an approved one, which it alone may then run again. A session of one of its
+plans reads it, its brief and thread, and records findings. Any other plan's
 sees nothing of it, not even that it exists.
 
 ## When you add an operation or a list
@@ -58,8 +60,9 @@ An initiative is neither a plan nor a task, and no pass coordinates it. By
 default an operation that names one is refused (`initiativeField`), and a list
 of items or attempts leaves it out (the `work` and `workAttempt` conditions).
 
-- An operation that takes an initiative goes in `initiativeOps`, and in
-  `sessionInitiativeOps` if its plans' sessions may run it.
+- An operation that takes an initiative goes in `initiativeOps`, in
+  `sessionRights` if its own session may run it, and in `sessionInitiativeOps`
+  if its plans' may.
 - A new operation is classified in `initiative_walk_test.go`, which fails until
   it is.
 - Test for `plan` or `task`, never for "not a task".
