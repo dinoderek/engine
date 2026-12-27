@@ -91,6 +91,8 @@ func coreHook(entry, name string, hooks harness.Hooks, env Env) int {
 		return permissionHook(env, name, hooks, ev)
 	case promptEntry:
 		return promptHook(env, name, hooks, ev)
+	case "conversation":
+		return conversationHook(env, name, hooks, ev)
 	default:
 		return stateHook(env, name, hooks, ev)
 	}
@@ -156,11 +158,12 @@ func permissionHook(env Env, name string, hooks harness.Hooks, ev harness.Event)
 // session's run, then tells the adapter. Outside an engine run there is
 // none, and it does nothing. It records only a run of its own harness: a
 // reviewer of another harness that a session starts inherits the session's
-// run directory, and its turns are not that run's. A run whose record names
-// no harness, or has none yet, is taken as its own.
+// run directory, and its turns are not that run's. Nor are those of another
+// conversation than the main one of a run that names it. A run whose record
+// names no harness, or has none yet, is taken as its own.
 func stateHook(env Env, name string, hooks harness.Hooks, ev harness.Event) int {
 	run := findHookRun(env, name, hooks, ev)
-	if run.Dir == "" || otherHarness(run.Dir, name) {
+	if run.Dir == "" || otherHarness(run.Dir, name) || session.ForeignConversation(run.Dir, ev.SessionID) {
 		return 0
 	}
 	h := hook.State{Err: env.Err, Unattended: run.Unattended}
@@ -180,12 +183,45 @@ func stateHook(env Env, name string, hooks harness.Hooks, ev harness.Event) int 
 }
 
 // otherHarness reports whether the run in dir is another harness's, by its
-// record: a session of harness name that inherited the run's directory is
-// not the run's session. A run whose record names no harness, or has none
-// yet, is taken as its own.
+// record or the conversation it names: a session of harness name that
+// inherited the run's directory is not the run's session. A run whose record
+// names no harness, or has none yet, is taken as its own.
 func otherHarness(dir, name string) bool {
+	if c, named, err := session.ReadConversation(dir); err == nil && named {
+		return c.Harness != name
+	}
 	rec, err := session.ReadRecord(dir)
 	return err == nil && rec.Harness != "" && rec.Harness != name
+}
+
+// conversationHook follows the main conversation of a run that names one: it
+// has started, the operator cleared it and another follows, or a compaction
+// of it began or ended. It does nothing for any other run, such as a task's.
+func conversationHook(env Env, name string, hooks harness.Hooks, ev harness.Event) int {
+	run := findHookRun(env, name, hooks, ev)
+	if run.Dir == "" || otherHarness(run.Dir, name) {
+		return 0
+	}
+	err := session.UpdateConversation(run.Dir, func(c *session.Conversation) {
+		switch ev.Kind {
+		case harness.SessionStarted:
+			if ev.Cleared {
+				c.Follow(ev.SessionID)
+			}
+			c.Start(ev.SessionID)
+		case harness.SessionEnded:
+			if ev.Cleared {
+				c.Cleared(ev.SessionID)
+			}
+		case harness.CompactionStarted, harness.CompactionEnded:
+			c.Compacted(ev.SessionID, env.Now(), ev.Kind == harness.CompactionEnded)
+		}
+	})
+	if err != nil {
+		fmt.Fprintln(env.Err, "engine hook conversation:", err)
+		return 1
+	}
+	return 0
 }
 
 // detachHook starts `engine hook <entry> --harness <name> <args>` in the

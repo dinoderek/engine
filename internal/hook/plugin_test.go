@@ -243,3 +243,19 @@ func TestPluginsRegisterThePromptHook(t *testing.T) {
 		}
 	}
 }
+
+// The Claude plugin tells the conversation hook of every start and end of a
+// conversation and of a compaction.
+func TestClaudePluginRegistersTheConversationHook(t *testing.T) {
+	var plugin struct{ Hooks hookGroups }
+	readJSON(t, "../../plugins/engine/hooks/hooks.json", &plugin)
+	for event, want := range map[string]harness.EventKind{"SessionStart": harness.SessionStarted, "SessionEnd": harness.SessionEnded,
+		"PreCompact": harness.CompactionStarted, "PostCompact": harness.CompactionEnded} {
+		if got := plugin.Hooks.commands(event)[""]; !slices.Contains(got, "engine hook conversation --harness claude") {
+			t.Errorf("%s runs %q", event, got)
+		}
+		if got := kindOf(t, claudeHooks, event); got != want {
+			t.Errorf("%s is %s, want %s", event, got, want)
+		}
+	}
+}

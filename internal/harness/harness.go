@@ -64,6 +64,9 @@ type Adapter interface {
 	// CheckKickoff is the preflight session's first message; marker is the
 	// file the session writes and reads back.
 	CheckKickoff(marker string) string
+	// Conversations is how the harness holds a conversation engine names,
+	// and false when it cannot: no launch then names one.
+	Conversations() (Conversations, bool)
 	// HookedState is true when the session's state comes from its hooks
 	// alone, so a check whose session wrote no state file fails.
 	HookedState() bool
@@ -106,8 +109,15 @@ type Launch struct {
 	// Line is the host's launch line, expanded; Dir the session's folder;
 	// RunDir its run directory.
 	Line, Dir, RunDir string
-	// Kickoff is the session's first message.
+	// Kickoff is the session's first message. Only a named conversation may
+	// open without one.
 	Kickoff string
+	// Conversation is the named conversation the session opens on, or zero
+	// for one the harness names itself. Only an adapter with Conversations
+	// is given one.
+	Conversation Conversation
+	// Reads are more directories the session may read without a prompt.
+	Reads []string
 	// Unattended is a hands-off session, which nobody watches.
 	Unattended bool
 	// Joined is a session that joins the host's remote-control daemon.
@@ -152,6 +162,10 @@ type State struct {
 	Background bool
 	// ResetsAt is a limited session's reset, in epoch seconds, or zero.
 	ResetsAt int64
+	// Address is where the operator opens a run's named conversation in the
+	// harness's apps, as the harness gives it, or empty. An address in the
+	// conversation's text never counts.
+	Address string
 }
 
 // Adapters is every adapter engine knows, by name.

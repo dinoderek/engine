@@ -1,0 +1,172 @@
+package claude
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/dinoderek/engine/internal/harness"
+	"github.com/dinoderek/engine/internal/hosts"
+	"github.com/dinoderek/engine/internal/session"
+)
+
+const otherSession = "7c1d2e3f-0a1b-4c2d-9e3f-4a5b6c7d8e9f"
+
+func TestConversationArguments(t *testing.T) {
+	t.Parallel()
+	l := New(harness.Env{Home: "/h", Getenv: func(string) string { return "" }}).Session("n1.session")
+	for want, c := range map[string]harness.Conversation{
+		"":                               {},
+		" --session-id " + claudeSession: {ID: claudeSession},
+		" --resume " + claudeSession:     {ID: claudeSession, Resume: true},
+		" --resume " + otherSession + " --fork-session --session-id " + claudeSession: {ID: claudeSession, From: otherSession},
+	} {
+		got := l.Args(harness.Launch{Conversation: c, Reads: []string{"/w/tree"}})
+		if !strings.HasPrefix(got, want+" --add-dir ") || !strings.Contains(got, "'Read(//w/tree/**)' --settings ") || strings.Contains(got, " -- ") {
+			t.Errorf("%+v: arguments %q, want them to start %q", c, got, want)
+		}
+	}
+	names, _ := New(harness.Env{}).Conversations()
+	for _, bad := range []string{strings.ToUpper(claudeSession), claudeSession[1:], "$(id)"} {
+		if names.CheckID(bad) == nil {
+			t.Errorf("took the ID %q", bad)
+		}
+	}
+}
+
+// The address is the one Claude Code keeps for the process on the main
+// conversation, whatever the window shows.
+func TestAddressIsTheRemoteSessionOfTheConversation(t *testing.T) {
+	t.Parallel()
+	home, dir := t.TempDir(), t.TempDir()
+	if err := session.OpenConversation(dir, Name, claudeSession); err != nil {
+		t.Fatal(err)
+	}
+	list := `[{"pid":7,"sessionId":"` + otherSession + `","status":"idle"},{"pid":8,"sessionId":"` + claudeSession + `","status":"idle"}]`
+	host := hosts.Host{Name: "h", Harnesses: []string{Name}, Bin: map[string]string{Name: "/bin/claude"}}
+	a := New(harness.Env{Home: home, Getenv: func(string) string { return "" }, Now: func() time.Time { return time.Unix(9, 0) },
+		Exec: func(_ string, args ...string) (string, error) {
+			if args[0] == "agents" {
+				return list, nil
+			}
+			return "{}", nil
+		}})
+	keep := func(pid, id, remote string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Join(home, ".claude/sessions"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(home, ".claude/sessions", pid+".json"), []byte(`{"sessionId":"`+id+`","bridgeSessionId":"`+remote+`"}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(what, want string) {
+		t.Helper()
+		snap := a.Observe(t.Context(), host, map[string]session.Run{"n1.session": {Dir: dir}, "r-7": {Dir: t.TempDir(), Record: session.Record{Worktree: "/w"}}})
+		if got := snap.Sessions["n1.session"]; got.State != session.StateWaiting || got.Address != want || snap.Sessions["r-7"].Address != "" {
+			t.Errorf("%s: %+v, want address %q", what, snap, want)
+		}
+	}
+	check("missing", "")
+	keep("7", otherSession, "session_01Other")
+	keep("8", claudeSession, "session_01AbC")
+	check("found", "https://claude.ai/code/session_01AbC")
+	keep("8", claudeSession, "session_02XyZ")
+	check("changed", "https://claude.ai/code/session_02XyZ")
+	keep("8", claudeSession, "session_1/../../x")
+	check("not an ID", "")
+	keep("8", otherSession, "session_03")
+	check("another conversation's", "")
+}
+
+func TestCompactingIsReadFromTheStatusLine(t *testing.T) {
+	t.Parallel()
+	names, _ := New(harness.Env{}).Conversations()
+	box := "\n────\n❯ \n────\n"
+	for screen, want := range map[string]bool{
+		"✢ Compacting conversation… (0s · ↓ 3 tokens)" + box:                        true,
+		"\x1b[38;5;174m✻\x1b[39m \x1b[1mCompacting conversation…\x1b[0m (4s)" + box: true,
+		"❯ /compact\n  ⎿  Compaction canceled." + box:                               false,
+		"● Compacting conversation… is what it says" + box:                          false,
+		"  ✻ Compacting conversation… (3s)" + box:                                   false,
+		"  Compacting conversation…" + box:                                          false,
+	} {
+		if got := names.Compacting(screen); got != want {
+			t.Errorf("compacting %v, want %v:\n%s", got, want, screen)
+		}
+	}
+}
+
+func TestClearIsReadFromTheEventsThatItCauses(t *testing.T) {
+	t.Parallel()
+	h := New(harness.Env{}).Hooks()
+	for raw, want := range map[string]bool{
+		claudeEvent("SessionEnd", `,"reason":"clear"`):       true,
+		claudeEvent("SessionStart", `,"source":"clear"`):     true,
+		claudeEvent("SessionEnd", `,"reason":"other"`):       false,
+		claudeEvent("SessionStart", `,"source":"startup"`):   false,
+		claudeEvent("SessionStart", `,"source":"compact"`):   false,
+		claudeEvent("PermissionDenied", `,"reason":"clear"`): false,
+	} {
+		if ev, err := h.Event([]byte(raw)); err != nil || ev.Cleared != want {
+			t.Errorf("%s: cleared %v, %v", raw, ev.Cleared, err)
+		}
+	}
+}
+
+// A run that names its conversation is that conversation's session, not one
+// of its name or folder, such as the original of a copy.
+func TestProbeFollowsTheNamedConversation(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	if err := session.OpenConversation(dir, Name, claudeSession); err != nil {
+		t.Fatal(err)
+	}
+	r := session.Run{Dir: dir, Record: session.Record{Worktree: "/w"}}
+	original := Agent{Name: "n1.session", CWD: "/w", SessionID: otherSession, Status: AgentBusy}
+	own := Agent{CWD: "/w", SessionID: claudeSession, Status: AgentWaiting, WaitingFor: "permission prompt"}
+	if st, ok := probe("n1.session", r, []Agent{original, own}, true); !ok || st.State != session.StateWaiting || st.WaitingFor != own.WaitingFor {
+		t.Errorf("listed: %+v, %v", st, ok)
+	}
+	if st, ok := probe("n1.session", r, []Agent{original}, true); !ok || !st.Dialog {
+		t.Errorf("not listed, never started: %+v, %v", st, ok)
+	}
+	if err := session.UpdateConversation(dir, func(c *session.Conversation) { c.Start(claudeSession) }); err != nil {
+		t.Fatal(err)
+	}
+	if st, ok := probe("n1.session", r, []Agent{original}, true); ok {
+		t.Errorf("not listed, once started: %+v", st)
+	}
+}
+
+// A child process's usage stop is not the window's.
+func TestTheLimitIsTheNamedConversations(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	if err := session.OpenConversation(dir, Name, claudeSession); err != nil {
+		t.Fatal(err)
+	}
+	stop := claudeEvent("StopFailure", `,"error":"rate_limit"`)
+	if err := recordLimit(strings.NewReader(strings.ReplaceAll(stop, claudeSession, otherSession)), dir, time.Unix(1, 0)); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := ReadLimit(dir); ok {
+		t.Error("a child's limit was recorded")
+	}
+	if err := recordLimit(strings.NewReader(stop), dir, time.Unix(1, 0)); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := ReadLimit(dir); !ok {
+		t.Error("the window's limit was not recorded")
+	}
+	// A window opened since, on the same conversation, is not limited by it.
+	idle := []Agent{{SessionID: claudeSession, Status: AgentIdle}}
+	for spawned, want := range map[int64]string{0: session.StateLimited, 1: session.StateLimited, 2: session.StateWaiting} {
+		r := session.Run{Dir: dir, Record: session.Record{Spawned: time.Unix(spawned, 0)}}
+		if st, _ := probe("n1.session", r, idle, true); st.State != want {
+			t.Errorf("a window opened at %d is %s, want %s", spawned, st.State, want)
+		}
+	}
+}

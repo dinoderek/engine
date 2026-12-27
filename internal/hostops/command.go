@@ -92,6 +92,11 @@ ops, each printing one JSON object:
                                      on stdin: harness, prompt, schema,
                                      evidence, timeout_seconds, and model and
                                      effort, else the diagnostician role's
+  session-open, session-read, session-type, session-move, session-close
+                                     open, observe, type into and close a kept
+                                     session, on a named conversation, and move
+                                     its worktree to a commit; the request is a
+                                     JSON object on stdin
 `
 
 // UnknownOp is the refusal of an op this engine does not define, which a
@@ -207,6 +212,9 @@ func dispatch(op string, args []string, d Deps, in io.Reader) (any, error) {
 			return Diagnose(d, r)
 		},
 	}[op]
+	if run == nil {
+		run = keptOp(op, d, in)
+	}
 	if run == nil {
 		return nil, refuse("%s", UnknownOp(op))
 	}

@@ -44,6 +44,7 @@ func Contract(t *testing.T, build New, fx Fixtures) {
 	t.Helper()
 	t.Run("name", func(t *testing.T) { checkName(t, build) })
 	t.Run("launch line", func(t *testing.T) { checkArgs(t, build) })
+	t.Run("conversation", func(t *testing.T) { checkConversations(t, build) })
 	t.Run("release", func(t *testing.T) { checkRelease(t, build) })
 	t.Run("observe unknown", func(t *testing.T) { checkObserve(t, build) })
 	t.Run("check kickoff", func(t *testing.T) { checkKickoff(t, build) })

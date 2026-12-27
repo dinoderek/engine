@@ -18,6 +18,7 @@ type limitEvent struct {
 	ResetsAt     json.RawMessage `json:"resets_at"`
 	Details      json.RawMessage `json:"error_details"`
 	Notification string          `json:"notification_type"`
+	SessionID    string          `json:"session_id"`
 }
 
 // recordLimit is the `limit` entry: it keeps the run's limit marker
@@ -36,6 +37,9 @@ func recordLimit(in io.Reader, dir string, now time.Time) error {
 	var e limitEvent
 	if err := json.Unmarshal(raw, &e); err != nil {
 		return err
+	}
+	if session.ForeignConversation(dir, e.SessionID) {
+		return nil // a child process's limit is not the window's
 	}
 	file := filepath.Join(dir, LimitFile)
 	switch e.Event {

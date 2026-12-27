@@ -355,3 +355,15 @@ func TestShellHookIsSilentUnderXtrace(t *testing.T) {
 		t.Errorf("got %q", got)
 	}
 }
+
+// A window that is no run's gets a scope of its own by its ScopeID, and no
+// run's tag.
+func TestAScopeIDScopesAWindowWithoutTaggingIt(t *testing.T) {
+	t.Parallel()
+	tm := &Tmux{PaneScope: true}
+	w := scopedWindow()
+	w.RunID, w.ScopeID = "", "n1.session-5"
+	if got := tm.paneCommand(w, ""); !strings.Contains(got, "--unit=engine-n1.session-5.scope") {
+		t.Errorf("command %s", got)
+	}
+}

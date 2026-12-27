@@ -72,6 +72,7 @@
 | dropping, reopening, deleting or restoring work | `docs/changing-work.md` |
 | what `engine ui` writes, the inbox, plan and task control, its `--host`, Origin check or request keys | `docs/dashboard-writes.md` |
 | host config, placement, attempts or session access | `docs/hosts-and-sessions.md` |
+| a kept session (`session-*` ops) | `docs/initiative-sessions.md` |
 | a session's worktree, window, launch or preflight | `docs/session-start.md` |
 | unattended decisions or overturns | `docs/unattended.md` |
 | updates, questions, pane answers or the inbox | `docs/operator-inbox.md` |
@@ -93,9 +94,8 @@
 - **The bar.** A persistent doc holds only what (1) the code an agent loads
   anyway does not make obvious; (2) spans code locations an agent is
   unlikely to load; or (3) is a practice to follow. Cut the rest.
-- **Every link is a load trigger** ("if you change X, load Y"), never a
-  bare "see also".
-- **One place per fact.** Cite the registry that is the source, such as
+- **Every link is a load trigger**: "if you change X, load Y".
+- **One place per fact.** Cite the source registry, such as
   `scripts/lanes.tsv` or `go.mod`; never restate it.
 - **Over budget,** split behind a load trigger, or cut what fails the bar.
 - **Keep the docs true.** A change to layout, layers, tests, gates or
