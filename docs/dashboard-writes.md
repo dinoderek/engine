@@ -86,7 +86,7 @@ Below 800px every view is one column with no page-level horizontal scroll, and e
 
 ## Control
 
-The plan view offers the writes an item's state allows: the plan's at the end of its title line, each task's in its row. The item panel offers them only for an item the plan view is not showing, so no button appears twice. The process decides which (`internal/ui/control.go`) and sends them as `actions`, with the item's `version`, on the plan view (the plan and each task row) and on an item read; the page offers exactly those and never works out a state rule itself. The server still decides every write, and a refusal shows its message.
+The plan view offers the writes an item's state allows: the plan's at the end of its title line, each task's in its row. The item panel offers them only for an item the plan view is not showing, so no button appears twice. The process decides which (`internal/ui/control.go`) and sends them as `actions`, with the item's `version`, on the plan view and an item read; the page offers exactly those and works out no state rule. The server still decides every write, and a refusal shows its message.
 
 | Action | Offered when |
 | --- | --- |
@@ -98,12 +98,12 @@ The plan view offers the writes an item's state allows: the plan's at the end of
 | `resume` | the task is held |
 | `retry` | the task is `failed` |
 | `complete-external` | the task is `todo` or `failed` with no unended attempt |
-| `drop` | the item is not done, dropped or deleted, and no drop of it waits |
+| `drop` | the item is not done, dropped or deleted, no drop of it waits, and it is no one-shot whose work merged |
 | `delete` | the item is not done, deleted or to be deleted, and holds no merged or integrated work; one synced onto its plan's branch is offered, then refused |
-| `reopen` | the item is dropped, or its drop waits; not a task whose plan is dropped or done |
+| `reopen` | the item is dropped, or its drop waits; not a task whose plan is dropped or done; refused where `changing-work.md` says |
 | `restore` | the item is deleted; not a task deleted with its plan |
 
-An item read finds an unfinished task's attempt through `attempts`, because its state does not say whether the attempt has ended or its dispatch was refused. A task row and an item show a refused dispatch's `status` line in place of its state.
+An item read finds an unfinished task's attempt through `attempts`: its state does not say whether that ended or its dispatch was refused. A task row and an item show a refused dispatch's `status` line in place of its state.
 
 Approve, plan stop, task stop, move, retry, complete-external, drop and delete open a confirmation sheet first (`internal/ui/static/control.js`): it names the item, its state and the effect, and sends nothing until confirmed. Complete-external, labelled "Mark done", also asks for the pull request URL; move takes an optional host and harness, an empty one left out. Run, resume, reopen and restore go straight through. The sheet sends, for every route that takes one, the version the page read when it opened, so an edit made meanwhile is the server's 409. Cancel and Escape wait while a confirmation is in flight.
 

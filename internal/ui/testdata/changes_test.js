@@ -164,6 +164,20 @@ const scenarios = {
     });
   },
 
+  async "a second drop's undo is a request of its own, though the first undo got no answer"() {
+    const fx = { offers: ["reopen"], plan: planOf(row("t30", "running", ["drop"])), preview: effects("No session is running.") };
+    fx.answer = ({ path: to }) => (to.endsWith("/drop") ? done("dropping", true) : fx.posts.length === 2 ? new Error("lost") : done("reopened", false));
+    await page("#/plans/p24", fx, async (t) => {
+      for (let i = 0; i < 2; i++) {
+        await t.click(t.act("t30", "drop"));
+        await t.click(t.$("sheet-ok"));
+        await t.click(t.$("change-undo"));
+      }
+      assert.deepEqual(fx.posts.map((p) => p.path.split("/").pop()), ["drop", "reopen", "drop", "reopen"]);
+      assert.notEqual(fx.posts[1].body.key, fx.posts[3].body.key);
+    });
+  },
+
   async "an undo the server refuses says why"() {
     const fx = { offers: ["reopen"],  plan: planOf(row("t30", "todo", ["drop"])), preview: effects("No session is running."),
       answer: ({ path: to }) => (to.endsWith("/drop") ? done("dropping", true, "It will be dropped when its launch a5 ends.") : { status: 409, body: { error: "t30 is done, not dropped" } }) };

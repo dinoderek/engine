@@ -73,12 +73,8 @@ func (c *changing) dropEffects(item Item) (out []string) {
 		if at, ok := c.tx.Attempt(i.Attempt); ok && at.State != "ended" && at.Ending != EndStopped {
 			stops = append(stops, fmt.Sprintf("Stops the session of %s on %s.", i.ID, at.Host))
 		}
-		switch {
-		case i.State == "done" || i.PR == "":
-		case EffectiveDelivery(plan) == DeliveryPlan:
-			prs = append(prs, fmt.Sprintf("Leaves the plan's pull request %s open.", i.PR))
-		default:
-			prs = append(prs, fmt.Sprintf("Closes the pull request %s; its branch stays on GitHub.", i.PR))
+		if i.State != "done" && i.PR != "" {
+			prs = append(prs, c.prEffect(plan, i))
 		}
 	}
 	if waits && !item.OneShot {
@@ -91,6 +87,21 @@ func (c *changing) dropEffects(item Item) (out []string) {
 		prs = []string{"No pull request closes."}
 	}
 	return append(append(out, stops...), prs...)
+}
+
+// prEffect is what a drop of task does to its pull request.
+func (c *changing) prEffect(plan, task Item) string {
+	if EffectiveDelivery(plan) == DeliveryPlan && !c.broughtPR(task) {
+		return fmt.Sprintf("Leaves the plan's pull request %s open.", task.PR)
+	}
+	return fmt.Sprintf("Closes the pull request %s; its branch stays on GitHub.", task.PR)
+}
+
+// broughtPR reports whether task's pull request came with it when it was moved
+// to its plan. In plan delivery any other is the plan's, which no drop closes.
+func (c *changing) broughtPR(task Item) bool {
+	moved, ok := c.tx.LatestUpdate(task.ID, planMoved)
+	return ok && strings.Contains(moved.Body, keptPR(task.PR))
 }
 
 // waitEffects names the work that waits on item, or on one of the open tasks

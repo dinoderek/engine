@@ -120,6 +120,8 @@ func lifecycleActions(it control.Item, around surroundings) []string {
 		}
 		// A drop that waits may still become a delete.
 		deletable = deletable && (it.State == control.StateCancelled || !it.Dropped.Delete)
+	case it.OneShot && around.Merged:
+		// Its work is done: a run finishes it.
 	default:
 		out = append(out, actDrop)
 	}

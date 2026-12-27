@@ -62,6 +62,7 @@ func TestLifecycleActionsFollowTheState(t *testing.T) {
 		{"a plan in preparation", plan("prepare"), surroundings{}, []string{"drop", "delete"}},
 		{"a planned plan", plan("planned"), surroundings{}, []string{"drop", "delete"}},
 		{"a plan with merged work is not deleted", plan("planned"), surroundings{Merged: true}, []string{"drop"}},
+		{"a one-shot whose work merged", with(plan("planned"), func(it *control.Item) { it.OneShot = true }), surroundings{Merged: true}, nil},
 		{"a done plan", plan("done"), surroundings{Merged: true}, nil},
 		{"a dropped plan", with(plan("cancelled"), dropped), surroundings{}, []string{"reopen", "delete"}},
 		{"a dropped plan with merged work", with(plan("cancelled"), dropped), surroundings{Merged: true}, []string{"reopen"}},

@@ -163,3 +163,45 @@ func TestTheDeletedListShowsWhatCanBeRestored(t *testing.T) {
 		t.Fatalf("deleted after the restore: %v", idsOf(got))
 	}
 }
+
+// In plan delivery a drop leaves the plan's pull request open, and closes one
+// a task brought with it from a plan that delivers each task by itself.
+func TestAPreviewTellsThePlansPullRequestFromATasksOwn(t *testing.T) {
+	t.Parallel()
+	s := service(t)
+	repo, from := repoPlan(t, s)
+	task := newTask(t, s, repo.ID, from.ID)
+	to := approvedPlan(t, s, repo.ID, "Ship")
+	pr, plans := good().PR, "https://example.test/the-plans"
+	if err := s.Store.Write(t.Context(), func(tx *Tx) error {
+		plan, moved := tx.item(to.ID), tx.item(task.ID)
+		plan.Delivery, moved.State, moved.PR = DeliveryPlan, "in-review", pr
+		tx.PutItem(plan)
+		tx.PutItem(moved)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	final := newTask(t, s, repo.ID, to.ID)
+	if err := s.Store.Write(t.Context(), func(tx *Tx) error {
+		item := tx.item(final.ID)
+		item.PR = plans
+		tx.PutItem(item)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	moved := call(t, s, op, Request{Op: "edit", ID: task.ID, Set: []string{"plan"}, Item: Item{Plan: to.ID}})
+	if !strings.Contains(moved.Next, keptPR(pr)) {
+		t.Errorf("the move says %q, not what became of %s", moved.Next, pr)
+	}
+	closes, leaves := "Closes the pull request "+pr+"; its branch stays on GitHub.", "Leaves the plan's pull request "+plans+" open."
+	for id, want := range map[string][]string{task.ID: {closes}, final.ID: {leaves}, to.ID: {closes, leaves}} {
+		got := preview(t, s, "drop", id)
+		for _, text := range []string{closes, leaves} {
+			if slices.Contains(got, text) != slices.Contains(want, text) {
+				t.Errorf("the preview of %s, %q: want %q of its pull requests", id, got, want)
+			}
+		}
+	}
+}

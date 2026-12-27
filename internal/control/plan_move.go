@@ -89,6 +89,9 @@ func (c *changing) transfer(task Item, r Request) (Response, error) {
 		}
 	}
 	note := fmt.Sprintf("Moved %s from %s to %s.", task.ID, from.ID, to.ID)
+	if patched.PR != "" {
+		note += " " + keptPR(patched.PR)
+	}
 	for _, p := range []Item{from, to} {
 		if p.OneShot {
 			continue
@@ -201,6 +204,10 @@ func TaskBase(plan Item) string {
 }
 
 const planMoved = "plan-moved"
+
+// keptPR is what a move says of a pull request that came with the task: it is
+// of the task's own branch, never the pull request of a plan in plan delivery.
+func keptPR(pr string) string { return "Its pull request " + pr + " came with it." }
 
 // An open task can have advanced its old branch by a sync or a final
 // candidate. Keep those links on that plan. Its gate approvals cannot

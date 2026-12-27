@@ -43,6 +43,7 @@ window.engine.control = function (ctx) {
     restore: { text: "Restore", path: (id) => "/api/items/" + id + "/restore", reports: true },
   };
 
+  const BACK = ["restore", "reopen"]; // the actions that undo a drop or delete
   const forms = new Map(); // item and action -> the form holding its request key
   const notes = new Map(); // item -> the last result, kept across redraws
   let sheet = null; // the open confirmation: what it is for and its nodes
@@ -117,6 +118,9 @@ window.engine.control = function (ctx) {
     forms.delete(slot(f, op));
     if (r.ok) {
       if (spec.reports) {
+        // An undo still unanswered was of an earlier change: resent, its key
+        // would replay that one's reply.
+        for (const o of BACK) forms.delete(slot(f, o));
         // The item may leave the page, so the reply shows apart from it.
         notes.delete(f.id);
         changes.show(f, r.data || {});
@@ -142,12 +146,11 @@ window.engine.control = function (ctx) {
   // the item offers now, or the one already sent that got no answer. It
   // returns why it could not, or "" once the reply shows.
   async function undo(f) {
-    const back = ["restore", "reopen"];
-    let op = back.find((o) => forms.has(slot(f, o)));
+    let op = BACK.find((o) => forms.has(slot(f, o)));
     if (!op) {
       try {
         const { data } = await load("/api/items/" + f.id);
-        op = back.find((o) => data.actions.includes(o));
+        op = BACK.find((o) => data.actions.includes(o));
       } catch (err) {
         return sentence("Cannot undo it now: " + err.message);
       }
