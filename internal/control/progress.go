@@ -122,7 +122,7 @@ func Landed(plan, task Item) string {
 // planProgress is plan's derived facts, without its validation, which
 // costs a scan of its tasks' updates and only a plan's own read needs.
 func planProgress(tx *Tx, plan Item, tasks []Item) DeliveryProgress {
-	out := DeliveryProgress{Tasks: len(tasks)}
+	out := DeliveryProgress{Tasks: counted(tasks)}
 	if in := plan.Integration; in != nil {
 		out.Branch, out.Base, out.Tip = in.Branch, in.Base, in.Tip
 	}
@@ -165,7 +165,7 @@ func planWaits(tx *Tx, plan Item, tasks []Item) []DeliveryWait {
 		}
 		out = append(out, DeliveryWait{Reason: reason, Task: e.Task})
 	}
-	if acc, err := AcceptanceTask(DeliveryTasks(plan, tasks)); err == nil {
+	if acc, err := finalTask(plan, tasks); err == nil {
 		out = append(out, finalWaits(tx, plan, acc)...)
 	}
 	return append(out, consumers(tx, plan, tasks)...)

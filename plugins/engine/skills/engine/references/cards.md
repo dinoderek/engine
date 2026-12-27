@@ -77,9 +77,10 @@ Prepare: the code will move, so its planner writes them.
    split by "Task split". A planner changes the split only where the code
    moved since Prepare, and tells the operator what changed (`engine tell
    <plan> --operator`). Each card stands alone: an executor reads the plan
-   body and its card, never the chat or the doc. A card the split no
-   longer needs cannot be deleted: give it another task's work with
-   `engine task edit`, or, with none to give, ask the operator.
+   body and its card, never the chat or the doc. Give a card the
+   split no longer needs another task's work with `engine task edit`, or
+   remove it with `engine delete <task> --why <text>`. A planner may delete
+   only its own plan's cards that never ran; for another, ask the operator.
 3. The card that carries acceptance is the sole terminal task: every other
    task of the plan is its direct or transitive dependency. In plan
    delivery, omit task PR and merge instructions from intermediate cards.

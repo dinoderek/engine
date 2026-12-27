@@ -229,7 +229,7 @@ func TestAWaitKeepsAHoldAndLeavesTheMergeQueue(t *testing.T) {
 // for each change; the task stays blocked and its version stands.
 func TestAStuckRepairIsToldOnceAndKeepsTheTaskBlocked(t *testing.T) {
 	t.Parallel()
-	for state, why := range map[string]string{"failed": " failed", StateCancelled: " was cancelled"} {
+	for state, why := range map[string]string{"failed": " failed", StateCancelled: " was dropped"} {
 		t.Run(state, func(t *testing.T) {
 			t.Parallel()
 			s := service(t)

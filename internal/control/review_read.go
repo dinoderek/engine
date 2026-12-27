@@ -38,7 +38,7 @@ func (t *Tx) ReviewedTaskIDs() []string {
 		err := rows.Scan(&id)
 		out = append(out, id)
 		return err
-	}, "SELECT task FROM (SELECT task FROM reviews UNION SELECT task FROM review_audits)"+byNumberOf("task"))
+	}, "SELECT task FROM (SELECT task FROM reviews UNION SELECT task FROM review_audits) WHERE "+live("task")+byNumberOf("task"))
 	return out
 }
 

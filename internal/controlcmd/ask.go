@@ -3,12 +3,17 @@ package controlcmd
 import (
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 
 	"github.com/dinoderek/engine/internal/control"
 )
 
-// whyFlags are an ask's or a stop's --why and --why-file, as given.
+// whyOps take a why as their body: the stops, and what drops work, brings it
+// back or hides it.
+var whyOps = []string{"stop", "task-stop", "cancel", "task-cancel", "drop", "reopen", "delete", "restore"}
+
+// whyFlags are the --why and --why-file of an ask or one of whyOps, as given.
 type whyFlags struct {
 	given []string
 	value string
@@ -26,12 +31,12 @@ func (w *whyFlags) file(v string) error {
 }
 
 // askParts makes an ask's text its lead and its why, from --why or
-// --why-file, its detail: the server joins them into the body. A stop's why
-// is its body.
+// --why-file, its detail: the server joins them into the body. The why
+// of whyOps is their body.
 func askParts(r *control.Request, why whyFlags, in io.Reader) error {
-	stop := r.Op == "stop" || r.Op == "task-stop"
-	if len(why.given) > 0 && r.Op != "ask" && !stop {
-		return fmt.Errorf("--why and --why-file are only for ask and stop")
+	reason := slices.Contains(whyOps, r.Op)
+	if len(why.given) > 0 && r.Op != "ask" && !reason {
+		return fmt.Errorf("--why and --why-file are only for ask, stop, drop, reopen, delete and restore")
 	}
 	if len(why.given) > 1 {
 		return fmt.Errorf("give the why once: --why or --why-file")
@@ -47,7 +52,7 @@ func askParts(r *control.Request, why whyFlags, in io.Reader) error {
 		}
 		detail = text
 	}
-	if stop {
+	if reason {
 		r.Body = strings.TrimSpace(detail)
 		return nil
 	}

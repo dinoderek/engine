@@ -192,7 +192,7 @@ func (t *Tx) GateRunsStartedAt(repo string, started time.Time) []StoredGateRun {
 
 // GateRunsOf are the repository's newest limit runs, newest first.
 func (t *Tx) GateRunsOf(repo string, limit int) []StoredGateRun {
-	return fetchAll[StoredGateRun](t, "SELECT data FROM gate_runs WHERE repo=? ORDER BY started DESC, run DESC LIMIT ?", repo, limit)
+	return fetchAll[StoredGateRun](t, "SELECT data FROM gate_runs WHERE repo=? AND "+liveRun+" ORDER BY started DESC, run DESC LIMIT ?", repo, limit)
 }
 
 // GateRunWindow are up to limit of the repository's runs, newest first by
@@ -204,7 +204,7 @@ func (t *Tx) GateRunWindow(repo, host string, through time.Time, run string, lim
 		at = through.UTC().Format(timeLayout)
 	}
 	return fetchAll[StoredGateRun](t, `SELECT data FROM gate_runs INDEXED BY gate_runs_started
- WHERE repo=? AND (started,run)<=(?,?) AND (?='' OR json_extract(data,'$.run.host')=?) ORDER BY started DESC, run DESC LIMIT ?`,
+ WHERE repo=? AND (started,run)<=(?,?) AND (?='' OR json_extract(data,'$.run.host')=?) AND `+liveRun+` ORDER BY started DESC, run DESC LIMIT ?`,
 		repo, at, run, host, host, limit)
 }
 

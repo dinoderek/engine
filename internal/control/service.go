@@ -228,7 +228,7 @@ func (s Service) apply(tx *Tx, a Actor, r Request) (Response, error) {
 	if err := deliveryFields(a, r); err != nil {
 		return Response{}, err
 	}
-	if err := cmp.Or(behindFields(a, r), quoteField(r), hostField(a, r), observationField(r), instructionField(r), incidentField(a, r), reviewFields(r), filterField(r), floorFields(r), progressFields(r), gateFields(r), reportFields(r), upgradeField(r), resultField(r), balanceField(r), settingsField(r), pinFields(r), setField(r)); err != nil {
+	if err := cmp.Or(behindFields(a, r), idsField(r), quoteField(r), hostField(a, r), observationField(r), instructionField(r), incidentField(a, r), reviewFields(r), filterField(r), floorFields(r), progressFields(r), gateFields(r), reportFields(r), upgradeField(r), resultField(r), balanceField(r), settingsField(r), pinFields(r), setField(r)); err != nil {
 		return Response{}, err
 	}
 	if r.Incident != nil {
@@ -299,7 +299,7 @@ func (s Service) apply(tx *Tx, a Actor, r Request) (Response, error) {
 	case "do":
 		return s.do(tx, a, r)
 	case "task-cancel":
-		return s.cancelTask(tx, a, r)
+		return s.cancelOne(tx, a, r, "task")
 	case "repo-short":
 		return s.setShort(tx, a, r)
 	case "create":
@@ -313,7 +313,15 @@ func (s Service) apply(tx *Tx, a Actor, r Request) (Response, error) {
 	case "approve", "run", "stop", "state":
 		return s.transition(tx, a, r)
 	case "cancel":
-		return s.cancel(tx, a, r)
+		return s.cancelOne(tx, a, r, "plan")
+	case "drop":
+		return s.drop(tx, a, r)
+	case "reopen":
+		return s.reopen(tx, a, r)
+	case "delete":
+		return s.remove(tx, a, r)
+	case "restore":
+		return s.restore(tx, a, r)
 	case "claim":
 		return s.reserve(tx, a, r)
 	case "attempt-reconcile":

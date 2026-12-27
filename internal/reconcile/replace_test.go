@@ -266,7 +266,7 @@ func TestAReleaseSaysWhoMovedTheTask(t *testing.T) {
 			t.Errorf("host %q: %+v", host, acts)
 		}
 	}
-	if got := movedText(moved(2, "running", "", "").Current); got != "the operator moved its task" {
+	if got := movedText(Item{}, moved(2, "running", "", "").Current); got != "the operator moved its task" {
 		t.Errorf("operator: %q", got)
 	}
 }

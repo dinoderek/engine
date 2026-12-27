@@ -102,12 +102,12 @@ func turnReady(tx *Tx, item, plan Item) error {
 	return unfinished(tx, item, plan)
 }
 
-// unfinished refuses while a task of plan but item is not done: integrated,
-// or merged before its plan changed mode.
+// unfinished refuses while a task of plan but item is open: neither dropped
+// nor done, by its integration or by a merge before its plan changed mode.
 func unfinished(tx *Tx, item, plan Item) error {
 	for _, t := range tx.ItemsOfPlan(plan.ID) {
-		if t.Kind == "task" && t.ID != item.ID && t.State != "done" {
-			return problem(409, "%s is not integrated yet: it is %s", t.ID, t.State)
+		if t.Kind == "task" && t.ID != item.ID && !Closed(t.State) {
+			return problem(409, "%s is not integrated yet: it is %s", t.ID, StateWord(t.State))
 		}
 	}
 	return nil

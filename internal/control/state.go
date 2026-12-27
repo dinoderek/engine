@@ -12,8 +12,8 @@ func (s Service) transition(tx *Tx, a Actor, r Request) (Response, error) {
 	if !ok {
 		return Response{}, problem(404, "unknown item")
 	}
-	intentOnly := r.Version == 0 && (r.Op == "run" || r.Op == "stop")
-	if r.Version != item.Version && !intentOnly {
+	unversioned := r.Version == 0 && r.Op != "state"
+	if r.Version != item.Version && !unversioned {
 		return Response{}, problem(409, "version is %d", item.Version)
 	}
 	if item.Kind == "repo" {
@@ -82,8 +82,8 @@ func (s Service) operatorIntent(tx *Tx, a Actor, item *Item, r Request) (why str
 // coordination stopped. A run with after makes the plan wait on those
 // plans and tasks instead (setAfter); any other run or stop ends a wait.
 func (s Service) coordinate(tx *Tx, item *Item, op string, after []string) error {
-	if item.State == StateCancelled {
-		return problem(409, "%s is cancelled", item.ID)
+	if item.State == StateCancelled || item.Dropped != nil {
+		return problem(409, "%s is dropped, or about to be", item.ID)
 	}
 	if op == "run" && (!approved(tx, *item) || item.State == "done") {
 		return problem(409, "plan requires approval before coordination")
@@ -135,7 +135,7 @@ func stateChange(tx *Tx, a Actor, item Item, want string) error {
 		"failed":      {"todo"},
 	}
 	if !slices.Contains(allowed[item.State], want) {
-		return problem(409, "cannot move %s to %s", item.State, want)
+		return problem(409, "cannot move %s to %s", StateWord(item.State), want)
 	}
 	if item.State == "failed" && a.Role != "operator" {
 		return problem(403, "only operator can retry a failed task")
@@ -154,12 +154,8 @@ func stateChange(tx *Tx, a Actor, item Item, want string) error {
 	if want == "done" && EffectiveDelivery(Root(tx, item)) == DeliveryPlan {
 		return problem(409, "%s is in plan delivery: only its integration completes a task, and only its verified delivery the plan", Root(tx, item).ID)
 	}
-	if want == "done" && item.Kind == "plan" {
-		for _, t := range tx.ItemsOfPlan(item.ID) {
-			if t.State != "done" {
-				return problem(409, "plan has unfinished tasks")
-			}
-		}
+	if want == "done" && item.Kind == "plan" && (item.Dropped != nil || !tasksDone(tx.ItemsOfPlan(item.ID))) {
+		return problem(409, "plan has unfinished tasks, no finished one, or a drop to apply")
 	}
 	return nil
 }
@@ -183,6 +179,9 @@ func (s Service) reserve(tx *Tx, a Actor, r Request) (Response, error) {
 	}
 	if item.Held {
 		return Response{}, problem(409, "task is held; resume it first")
+	}
+	if item.Dropped != nil || Root(tx, item).Dropped != nil {
+		return Response{}, problem(409, "%s is dropped, or about to be", item.ID)
 	}
 	if !approved(tx, item) {
 		return Response{}, problem(409, "item is not approved")

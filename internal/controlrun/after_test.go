@@ -29,6 +29,10 @@ func TestAWaitingPlanSurvivesARestartAndStartsOnThePassAfterItsWaitIsDone(t *tes
 	}
 	store := restartStore(t, c.Service.Store, path)
 	c, _ = coordinatorOn(t, store)
+	mutate(t, store, func(tx *control.Tx) error {
+		tx.PutItem(control.Item{ID: "t900", Kind: "task", Repo: first.Repo, Plan: first.ID, Title: "Built", State: "done", Version: 1})
+		return nil
+	})
 	for _, state := range []string{"planned", "done"} {
 		st, _ := snapshotOf(store)
 		execute(t, c.Service, control.Request{Op: "state", ID: first.ID, Version: st.Items[first.ID].Version, State: state})

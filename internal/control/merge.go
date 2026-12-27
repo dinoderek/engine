@@ -271,7 +271,8 @@ func (s Service) RecordMerged(id, pr, body string, request int, behind *MergedBe
 			return nil
 		}
 		a, now := Actor{Name: "coordinator", Role: "coordinator"}, s.now()
-		item.State, item.PR, item.Result = "done", pr, tx.update(request).Result
+		// A drop, or a delete, that the merge outran is void.
+		item.State, item.PR, item.Result, item.Dropped, item.Deleted = "done", pr, tx.update(request).Result, nil, nil
 		item.Version++
 		tx.PutItem(item)
 		tx.DeleteQueueEntry(id)

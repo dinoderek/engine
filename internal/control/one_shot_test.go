@@ -25,7 +25,8 @@ func TestOneShotAuthorizationAndRollback(t *testing.T) {
 			reject(t, w.s, a, Request{Op: operation}, 403)
 		}
 	}
-	reject(t, w.s, op, Request{Op: "task-cancel", ID: w.idle.ID, Version: w.idle.Version}, 400)
+	reject(t, w.s, op, Request{Op: "task-cancel", ID: w.plan.ID}, 400)
+	reject(t, w.s, op, Request{Op: "cancel", ID: w.idle.ID}, 400)
 	for _, body := range []string{"## Outcome\nWorks", "## Tests\nCheck it"} {
 		reject(t, w.s, op, Request{Op: "do", Item: Item{Repo: w.repo.ID, Title: "No", Body: body}}, 400)
 	}

@@ -1,7 +1,7 @@
 "use strict";
 window.engine = window.engine || {};
 window.engine.now = function (o) {
-  const { el, mark, keep, load, failed } = window.engine.dom;
+  const { el, word, mark, keep, load, failed } = window.engine.dom;
   const { moment, lasted } = window.engine.slots;
   const list = (rows) => el("ul", { class: "progress-list" }, ...rows);
   const muted = (text) => el("span", { class: "muted" }, text);
@@ -52,7 +52,7 @@ window.engine.now = function (o) {
   function render(r) {
     const ago = (at) => lasted(Math.max(0, Date.parse(r.at) - Date.parse(at)));
     const task = (s) => el("li", {}, mark(s.observed), link(s.id, s.id, "now-" + s.id), " " + s.title,
-      el("div", {}, [s.host, s.harness, ago(s.started), s.state, s.observed].join(" · ")),
+      el("div", {}, [s.host, s.harness, ago(s.started), word(s.state), s.observed].join(" · ")),
       s.step ? el("div", {}, s.step.summary, muted(" (" + ago(s.step.at) + " ago)")) : muted("No step"));
     const plan = (p) => el("li", {}, el("h3", {}, link(p.id, p.name, "running-" + p.id), " · " + p.done + " of " + p.total + (p.integrated ? " (" + p.integrated + " on plan branch only)" : "") + " · " + p.title),
       list(p.sessions.map(task)));

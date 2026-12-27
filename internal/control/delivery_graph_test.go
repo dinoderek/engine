@@ -21,8 +21,23 @@ func TestAPlannedPlanInPlanDeliveryKeepsOneAcceptanceTask(t *testing.T) {
 	}
 	t2 = *call(t, s, op, Request{Op: "edit", ID: t2.ID, Version: t2.Version, Item: Item{Title: t2.Title, Body: t2.Body, Depends: []string{t1.ID}}}).Item
 	plan = *call(t, s, op, moved).Item
-	// From now on no edit may lose the acceptance task.
-	reject(t, s, op, Request{Op: "edit", ID: t2.ID, Version: t2.Version, Item: Item{Title: t2.Title, Body: t2.Body}}, 409)
+	// From now on only the operator may lose the acceptance task, and is told.
+	planner := Actor{Name: "planner", Role: "worker"}
+	storeWrite(t, s, func(tx *Tx) {
+		loose := tx.item(t2.ID)
+		loose.Depends = nil
+		tx.PutItem(loose)
+		if err := acceptanceGuard(tx, planner, tx.item(plan.ID)); err == nil {
+			t.Error("a session's edit may lose the acceptance task")
+		}
+		loose.Depends = t2.Depends
+		tx.PutItem(loose)
+	})
+	lost := call(t, s, op, Request{Op: "edit", ID: t2.ID, Set: []string{"depends"}})
+	if !strings.Contains(lost.Next, plan.ID+" has no single final task, so its delivery waits: 2 tasks are terminal") {
+		t.Fatalf("an edit that loses the acceptance task says %q", lost.Next)
+	}
+	t2 = *call(t, s, op, Request{Op: "edit", ID: t2.ID, Set: []string{"depends"}, Item: Item{Depends: []string{t1.ID}}}).Item
 	if tasks := call(t, s, op, Request{Op: "list", State: "task", ID: plan.ID}).Items; len(tasks) != 2 {
 		t.Fatalf("%d tasks", len(tasks))
 	}

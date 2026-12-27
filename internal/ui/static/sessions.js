@@ -32,7 +32,7 @@ window.engine.fmt = (function () {
 })();
 
 window.engine.sessions = function (ctx) {
-  const { el, mark, keep } = window.engine.dom;
+  const { el, word, mark, keep } = window.engine.dom;
   const { observed, ago, feedbackLabel } = window.engine.fmt;
   const $ = ctx.$;
   const view = ctx.view;
@@ -69,7 +69,7 @@ window.engine.sessions = function (ctx) {
 
   function stateCell(r) {
     const cell = el("td", { "data-label": "Session state" }, observedLabel(r.observed),
-      el("div", { class: "muted" }, "Workflow: " + r.state));
+      el("div", { class: "muted" }, "Workflow: " + word(r.state)));
     if (r.feedback) {
       cell.append(el("div", { class: "feedback" }, threadLink(r.feedback, "s-fb-" + r.item, feedbackLabel(r.feedback, r.item))));
     }

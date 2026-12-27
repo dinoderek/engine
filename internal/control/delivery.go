@@ -192,7 +192,7 @@ func deliveryCycle(tx *Tx, plan Item, versions map[string]int) error {
 		return problem(409, "%s would wait on itself in plan delivery", plan.ID)
 	}
 	for _, t := range tasks {
-		if t.State != "done" && len(t.Depends) > 0 && waitsOn(g, t, t.Depends) {
+		if !Closed(t.State) && len(t.Depends) > 0 && waitsOn(g, t, t.Depends) {
 			return problem(409, "%s would wait on itself in plan delivery: a task outside the plan that waits on one of its tasks waits for the whole plan", t.ID)
 		}
 	}
@@ -266,11 +266,11 @@ func gatesText(g *GateContract) string {
 	return text
 }
 
-// acceptanceGuard refuses a plan in plan delivery whose tasks lack one
-// acceptance task (AcceptanceTask), once it is planned: from then on no
-// graph change may remove it.
-func acceptanceGuard(tx *Tx, plan Item) error {
-	if plan.State != "planned" {
+// acceptanceGuard refuses a session's graph change that leaves a planned plan
+// in plan delivery without one acceptance task (AcceptanceTask). The
+// operator's is taken: the plan's delivery waits, and planGap says so.
+func acceptanceGuard(tx *Tx, a Actor, plan Item) error {
+	if plan.State != "planned" || a.Role == "operator" {
 		return nil
 	}
 	return requireAcceptance(tx, plan)

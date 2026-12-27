@@ -104,7 +104,7 @@ func TestPendingPlansExplainOutstandingWaits(t *testing.T) {
 		{"awaiting approval"},
 		{"waiting on p3 (prepare)", "waiting on t10 (awaiting delivery of p7)", "waiting on t11 (held)"},
 		{"t11 held", "t12 failed", "waiting on t10 (awaiting delivery of p7)", "t14 no ready host"},
-		{"prerequisites met, awaiting start"}, {"p7 integration branch missing"}, {"awaiting dispatch"},
+		{"prerequisites met, awaiting start"}, {"p7 has no single final task, so its delivery waits: every task left is integrated, and none delivers them", "p7 integration branch missing"}, {"awaiting dispatch"},
 	}
 	for i, want := range wants {
 		if p := got.Pending[i]; !slices.Equal(p.Waiting, want) {

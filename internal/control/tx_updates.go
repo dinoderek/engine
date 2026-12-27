@@ -84,7 +84,7 @@ func (t *Tx) PutUpdate(u Update) {
 // item, or about any when item is empty.
 func (t *Tx) UpdatesAfter(after int, item string) iter.Seq[Update] {
 	if item == "" {
-		return t.scan("SELECT data FROM updates WHERE id>? ORDER BY id LIMIT ?", after)
+		return t.scan("SELECT data FROM updates WHERE id>? AND "+liveUpdate+" ORDER BY id LIMIT ?", after)
 	}
 	return t.scan("SELECT data FROM updates WHERE id>? AND item=? ORDER BY id LIMIT ?", after, item)
 }

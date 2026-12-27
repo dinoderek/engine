@@ -18,7 +18,7 @@ func (s Service) cleaned(tx *Tx, a Actor, r Request) (Response, error) {
 		return Response{}, problem(403, "only the task's execution can report its cleanup")
 	}
 	if item.State != "done" {
-		return Response{}, problem(409, "a cleanup report needs the task done, not %s", item.State)
+		return Response{}, problem(409, "a cleanup report needs the task done, not %s", StateWord(item.State))
 	}
 	body := "Cleaned up after the merge."
 	if r.Body != "" {

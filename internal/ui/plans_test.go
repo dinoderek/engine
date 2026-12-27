@@ -218,6 +218,23 @@ func TestPlanDetailShowsAHeldTaskAsBlocked(t *testing.T) {
 	}
 }
 
+// A dropped task keeps its row and counts for nothing.
+func TestPlanDetailCountsNoDroppedTask(t *testing.T) {
+	view := fixtureView()
+	for i := range view {
+		if view[i].ID == "t33" {
+			view[i].State = control.StateCancelled
+		}
+	}
+	got := planDetail("p24", view, fixtureAttempts(), nil)
+	if want := (Counts{Done: 1, InProgress: 2, Ready: 1, Blocked: 2}); got.Counts != want {
+		t.Fatalf("counts = %+v, want %+v", got.Counts, want)
+	}
+	if last := got.Tasks[len(got.Tasks)-1]; last.ID != "t33" || last.Group != groupDone || len(last.Actions) != 0 {
+		t.Fatalf("the dropped task's row %+v", last)
+	}
+}
+
 func TestPlanDetailEdges(t *testing.T) {
 	empty := planDetail("p24", fixtureView()[:2], nil, nil)
 	if empty.Tasks == nil || len(empty.Tasks) != 0 || empty.Counts != (Counts{}) {

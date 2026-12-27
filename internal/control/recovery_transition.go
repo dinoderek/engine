@@ -120,8 +120,8 @@ func (s Service) replaceable(tx *Tx, item Item, r Request) (Attempt, error) {
 	switch {
 	case item.Kind == "plan" && r.Op == "recovery-move":
 		return at, problem(409, "a planner runs on the coordinator's host: it restarts in place, never moves")
-	case item.Kind == "plan" && item.State != "approved", item.State == "done", item.State == "failed":
-		return at, problem(409, "%s is %s: it has no session to replace", item.ID, item.State)
+	case item.Kind == "plan" && item.State != "approved", Closed(item.State), item.State == "failed", item.Dropped != nil:
+		return at, problem(409, "%s is %s: it has no session to replace", item.ID, stands(item))
 	case r.Version != 0 && item.Version != r.Version:
 		return at, problem(409, "%s changed before the recovery transition", item.ID)
 	case item.Held:
@@ -202,8 +202,8 @@ func (s Service) recoveryHold(tx *Tx, a Actor, r Request, item Item) (Response, 
 		return Response{}, problem(409, "only a task is held")
 	case item.Held:
 		return Response{}, problem(409, "%s is held already", item.ID)
-	case item.State == "done" || item.State == "failed":
-		return Response{}, problem(409, "%s is %s", item.ID, item.State)
+	case Closed(item.State), item.State == "failed", item.Dropped != nil:
+		return Response{}, problem(409, "%s is %s", item.ID, stands(item))
 	case operatorsTurn(tx, item) != nil:
 		return Response{}, operatorsTurn(tx, item)
 	case !ok || at.ID != r.Transition.Attempt:

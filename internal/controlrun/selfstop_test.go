@@ -178,9 +178,10 @@ func TestRecoveryLeavesASessionThatStoppedItselfAlone(t *testing.T) {
 // pastClaim is well past the time a session has to claim its task.
 const pastClaim = 2 * control.ClaimWait
 
-// A cancelled task never resumes, so a push that fails as its window closes
-// is not tried on every pass: the operator hears once what origin lacks.
-func TestACancelledTasksFailedPushIsToldOnceAndNotRetried(t *testing.T) {
+// A dropped task may be reopened, so a push that fails as its window closes
+// is tried on every pass until origin has the commits; the operator hears of
+// it once.
+func TestADroppedTasksFailedPushIsToldOnceAndRetried(t *testing.T) {
 	t.Parallel()
 	c, h, _, _, task := setup(t)
 	pass(t, c)
@@ -193,11 +194,16 @@ func TestACancelledTasksFailedPushIsToldOnceAndNotRetried(t *testing.T) {
 	for range 3 {
 		pass(t, c)
 	}
-	if at := triesOf(t, c, task.ID); len(h.released) != 1 || !at[0].MoveReleased {
-		t.Fatalf("released %v, attempts %+v; want one release, recorded", h.released, at)
+	if at := triesOf(t, c, task.ID); len(h.released) != 3 || at[0].MoveReleased {
+		t.Fatalf("released %v, attempts %+v; want a push on each pass", h.released, at)
+	}
+	h.unpushed = ""
+	pass(t, c)
+	if at := triesOf(t, c, task.ID); !at[0].MoveReleased {
+		t.Fatalf("attempts %+v; want the release recorded once origin has the work", at)
 	}
 	n := operatorNotices(t, c, task.ID)
-	if len(n) != 1 || !strings.Contains(n[0].Body, "is cancelled") || !strings.Contains(n[0].Body, "2 commits on its branch") || strings.Contains(n[0].Body, "resume") {
+	if len(n) != 1 || !strings.Contains(n[0].Body, "is dropped") || !strings.Contains(n[0].Body, "2 commits on its branch") || strings.Contains(n[0].Body, "resume") {
 		t.Errorf("notices %+v", n)
 	}
 }

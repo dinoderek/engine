@@ -23,6 +23,18 @@ func setField(r Request) error {
 	return nil
 }
 
+// editVersion checks the version an edit of old names. The operator may leave
+// it out, unless the edit replaces the body: two such edits would lose one.
+func editVersion(a Actor, r Request, old Item) error {
+	if r.Version == 0 && a.Role == "operator" && r.Set != nil && !slices.Contains(r.Set, "body") {
+		return nil
+	}
+	if r.Version != old.Version {
+		return problem(409, "version is %d", old.Version)
+	}
+	return nil
+}
+
 // editedFields is the card r asks for: r.Item, with old's value for every
 // field r.Set leaves out. Without a Set, r.Item replaces every field.
 func editedFields(r Request, old Item) Item {
@@ -63,7 +75,7 @@ func editable(tx *Tx, a Actor, item Item) error {
 		return problem(409, "only the operator edits a card while its execution is active")
 	}
 	if item.State == StateCancelled {
-		return problem(409, "%s is cancelled", item.ID)
+		return problem(409, "%s is dropped", item.ID)
 	}
 	return launchPinned(tx, item, "the edit")
 }

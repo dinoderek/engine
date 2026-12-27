@@ -155,6 +155,8 @@ func (MergeTrigger) Verified(v View, inc control.Incident, _ control.RecoveryAct
 		return false, inc.Target + " is no longer in its plan"
 	case t.State == "done":
 		return true, t.ID + " merged"
+	case !t.open():
+		return true, t.ID + " was dropped"
 	case t.Queue != nil && t.Queue.Plan == "" && strings.HasPrefix(held, "request:") && !strings.HasSuffix(held, "@"+t.Queue.Head):
 		return true, fmt.Sprintf("%s requested the merge again at %s", t.ID, t.Queue.Head)
 	}

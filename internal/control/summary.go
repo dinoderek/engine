@@ -113,10 +113,10 @@ func (out *WorkSummary) readPlans(tx *Tx, f summaryFacts, report bool) {
 	for _, p := range tx.unfinishedPlans() {
 		tasks := tx.ItemsOfPlan(p.ID)
 		repo := tx.item(p.Repo)
-		plan := SummaryPlan{Name: WorkName(repo, p), ID: p.ID, Repo: repo.Slug, Title: Summary(p.Title), Total: len(tasks),
+		plan := SummaryPlan{Name: WorkName(repo, p), ID: p.ID, Repo: repo.Slug, Title: Summary(p.Title), Total: counted(tasks),
 			Status: PlanStatus(p, tasks, f.asked[p.ID] != 0), Coordinating: p.Coordinating}
 		p.Name = plan.Name
-		addPlan(tx, &plan, p, f)
+		addPlan(tx, &plan, p, tasks, f)
 		for _, task := range tasks {
 			task.Name = WorkName(repo, task)
 			addTask(tx, &plan, task, f)
@@ -169,9 +169,15 @@ func (out *WorkSummary) readQuestions(tx *Tx, f summaryFacts) {
 	}
 }
 
-func addPlan(tx *Tx, plan *SummaryPlan, p Item, f summaryFacts) {
+func addPlan(tx *Tx, plan *SummaryPlan, p Item, tasks []Item, f summaryFacts) {
 	if id := f.asked[p.ID]; id != 0 {
 		plan.wait(fmt.Sprintf("question #%d", id))
+	}
+	if p.Dropped != nil {
+		plan.wait("to be dropped once its merge or launch ends")
+	}
+	if gap := planGap(p, tasks); gap != "" {
+		plan.wait(p.Name + " " + gap)
 	}
 	switch {
 	case p.State == "prepare":
@@ -204,6 +210,8 @@ func addTask(tx *Tx, plan *SummaryPlan, t Item, f summaryFacts) {
 		return
 	}
 	switch {
+	case t.Dropped != nil:
+		plan.wait(t.Name + " to be dropped once its merge or launch ends")
 	case t.Held:
 		plan.wait(t.Name + " held")
 	case t.State == "failed":
@@ -235,7 +243,7 @@ func (plan *SummaryPlan) dependencies(tx *Tx, ids []string) bool {
 		if Satisfied(tx, plan.ID, d) {
 			continue
 		}
-		state := cmp.Or(d.State, "unknown")
+		state := cmp.Or(stands(d), "unknown")
 		switch {
 		case d.State == "done" && d.Integrated != nil:
 			state = "awaiting delivery of " + summaryName(tx, d.Plan)
@@ -317,7 +325,7 @@ func summaryName(tx *Tx, id string) string {
 // reads an item, its repository.
 func workName(tx *Tx, i Item, item func(string) Item) string {
 	if i.OneShot {
-		if tasks := tx.ItemsOfPlan(i.ID); len(tasks) == 1 {
+		if tasks := tx.TasksOf(i); len(tasks) == 1 {
 			i = tasks[0]
 		}
 	}

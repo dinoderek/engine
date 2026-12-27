@@ -17,6 +17,9 @@ type Problem struct {
 	// Task names the task the problem is on; empty for the plan as a whole.
 	Task string
 	Text string
+	// Gap is set when the plan only lacks its final task, which the
+	// operator's drops and edits may leave once it runs: its delivery waits.
+	Gap bool
 }
 
 func (p Problem) String() string {
@@ -65,7 +68,7 @@ func cycleProblems(tasks []task) []Problem {
 	var problems []Problem
 	for _, t := range tasks {
 		if slices.Contains(Upstream(edges, t.name), t.name) {
-			problems = append(problems, Problem{t.name, "is in a dependency cycle"})
+			problems = append(problems, Problem{Task: t.name, Text: "is in a dependency cycle"})
 		}
 	}
 	return problems
@@ -100,7 +103,7 @@ func acceptanceProblems(tasks []task) []Problem {
 			return nil
 		}
 	}
-	return []Problem{{Text: "no acceptance task: no task is blocked by every other task"}}
+	return []Problem{{Text: "no acceptance task: no task is blocked by every other task", Gap: true}}
 }
 
 var (
@@ -125,7 +128,7 @@ func sharedQuestions(tasks []task) []Problem {
 			case !ok:
 				owner[q] = t.name
 			case prev != t.name:
-				problems = append(problems, Problem{t.name, fmt.Sprintf("open question %q is also on %s: give it one owner card", q, prev)})
+				problems = append(problems, Problem{Task: t.name, Text: fmt.Sprintf("open question %q is also on %s: give it one owner card", q, prev)})
 			}
 		}
 	}

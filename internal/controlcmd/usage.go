@@ -7,7 +7,7 @@ const Usage = "Plans and tasks accept names or IDs, ignoring case. --repo also a
 	"engine serve --backup <path> [--db <path>] [--token-file <path>]\n" +
 	"engine serve --upgrade-hold <run> --commit <sha> --hosts <host>,… [--db <path>] [--token-file <path>]   (engine upgrade's own step)\n" +
 	"engine do --repo <repo> --word <word> --title <text> --body-file <path|-> [--tier <tier>] [--requires <caps>] [--priority P0|P1|P2] [--after <ids>] [--harness <name> --pin-reason <reason> [--api-key-name <name>]]\n" +
-	"engine repo short <repo> <name> --version <n>\nengine task cancel <task> --version <n>\n" +
+	"engine repo short <repo> <name> --version <n>\n" +
 	"engine repo behind <repo> strict|relaxed [--rule-file <toml>] --version <n>\n" +
 	"engine repo follow-ups <repo> on|off --version <n>\n" +
 	"engine follow-up <task> --version <n> --title <title> --body-file <path|-> --fingerprint <key> [--blocking]\n" +
@@ -15,15 +15,18 @@ const Usage = "Plans and tasks accept names or IDs, ignoring case. --repo also a
 	"engine repo edit <id> --version <n> [--requires <cap>,…] [--instructions <text> | --instructions-file <path|->]\n" +
 	"  With neither setting, repo edit clears all required capabilities.\n" +
 	"engine repo show <id>\n" +
-	"engine plan|task edit <id> --version <n> --priority P0|P1|P2 (tasks also accept inherit)\n" +
+	"engine plan|task edit <id> [--version <n>] --priority P0|P1|P2 (tasks also accept inherit)\n" +
 	"engine plan create --repo <repo> --word <word> --title <text> --body-file <path|-> [--priority P0|P1|P2] [--delivery task|plan] [--harness <name> --pin-reason <reason>]\n" +
-	"engine plan|task edit <id> --version <n> [--title <text>] [--body-file <path|->] [--depends <ids>] [--requires <caps>] [--tier <tier>] [--harness <name> --pin-reason <reason>] [--api-key-name <name>]\n" +
+	"engine plan|task edit <id> [--version <n>] [--title <text>] [--body-file <path|->] [--depends <ids>] [--requires <caps>] [--tier <tier>] [--harness <name> --pin-reason <reason>] [--api-key-name <name>]\n" +
 	"  An edit changes only the fields it names; an empty value, as in --harness=, clears one.\n" +
 	"engine plan preview <id>\n" +
 	"engine repo|plan delivery <id> --version <n> --delivery task|plan [--snapshot <hash>]\n" +
 	"engine repo gates <id> --version <n> --focused <command> --full <command> [--check <name>]... [--full-refresh]   (replaces the gate contract)\n" +
 	"engine task create --repo <repo> --word <word> --plan <id> --title <text> --body-file <path|-> [--priority P0|P1|P2] [--harness <name> --pin-reason <reason> [--api-key-name <name>]]\n" +
-	"engine plan show|list|edit|approve|cancel|state <id> [--version <n>] [--state <state>]\n" +
+	"engine plan show|list|edit|approve|state <id> [--version <n>] [--state <state>]\n" +
+	"engine drop|reopen|delete|restore <plan-or-task-id>... [--why <text>] [--version <n>]   (all or none; a version goes with one)\n" +
+	"  drop ends the work and keeps its branch; reopen brings it back; delete hides it from every list, dropping it first; restore undoes a delete.\n" +
+	"  engine plan cancel <plan-id> and engine task cancel <task-id> drop one.\n" +
 	"engine plan stop <plan-id> [--why <text>]   (a session stops its own task with it, and must say why)\n" +
 	"engine task show|list|edit|state <id> [--version <n>] [--state <state>]\n" +
 	"engine lint <plan-id>\n" +
@@ -70,4 +73,4 @@ const Usage = "Plans and tasks accept names or IDs, ignoring case. --repo also a
 	"engine archive get <run-id> <file> [--out <path>]\n" +
 	"engine attempt list [<task-id>]\n" +
 	"engine attempt reconcile <attempt-id> <evidence> | --body <evidence>\n" +
-	"All writes accept --request-key <key>; edits require --version. Output is JSON unless a command says otherwise.\n"
+	"All writes accept --request-key <key>; a repository's changes, a session's and an edit that replaces a body require --version. Output is JSON unless a command says otherwise.\n"

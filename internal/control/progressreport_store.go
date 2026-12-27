@@ -38,14 +38,14 @@ func (t *Tx) firstUpdateAt(at time.Time) int {
 // progressUpdates are the updates a report reads (progressKinds) numbered
 // from first up to, not including, end, oldest first.
 func (t *Tx) progressUpdates(first, end int) []Update {
-	return fetchAll[Update](t, "SELECT data FROM updates WHERE id>=? AND id<? AND kind IN (SELECT value FROM json_each(?)) ORDER BY id",
+	return fetchAll[Update](t, "SELECT data FROM updates WHERE id>=? AND id<? AND kind IN (SELECT value FROM json_each(?)) AND "+liveUpdate+" ORDER BY id",
 		first, end, idList(progressKinds))
 }
 
 // attemptsSince are the attempts not ended before from, by ID. Those ended
 // are read a second early: their index rounds its times.
 func (t *Tx) attemptsSince(from time.Time) []Attempt {
-	out := append(t.UnendedAttempts(), fetchAll[Attempt](t, "SELECT data FROM attempts WHERE state='ended'"+
+	out := append(t.UnendedAttempts(), fetchAll[Attempt](t, "SELECT data FROM attempts WHERE state='ended' AND "+live("item")+
 		" AND julianday(json_extract(data,'$.ended'))>=julianday(?)", from.UTC().Add(-time.Second).Format(timeLayout))...)
 	slices.SortFunc(out, func(a, b Attempt) int { return compareIDs(a.ID, b.ID) })
 	return slices.DeleteFunc(out, func(at Attempt) bool { return at.State == "ended" && at.Ended.Before(from) })
@@ -101,7 +101,7 @@ func (t *Tx) gateRunsBetween(from, to time.Time) int {
 
 // incidentsActive are the recovery incidents still open or closed since from.
 func (t *Tx) incidentsActive(from time.Time) []Incident {
-	return append(t.OpenIncidents(), fetchAll[Incident](t, "SELECT data FROM incidents WHERE state='closed'"+
+	return append(t.listedIncidents(), fetchAll[Incident](t, "SELECT data FROM incidents WHERE state='closed' AND "+live("target")+
 		" AND julianday(json_extract(data,'$.closed'))>=julianday(?)", from.UTC().Add(-time.Second).Format(timeLayout))...)
 }
 

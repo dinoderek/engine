@@ -7,11 +7,11 @@ import (
 )
 
 // PlanStatus is a plan's state as people read it. Only prepare, approved,
-// planned, done and cancelled are stored. An approved or planned plan is blocked while
+// planned, done and cancelled, which people read as dropped, are stored. An approved or planned plan is blocked while
 // the operator is needed: asked (an unresolved question on the plan), or a
 // task at a hard stop or failed. Otherwise it is waiting while it waits on
 // other plans or tasks to start (its After). A planned plan is executing once
-// any task has left todo.
+// any task has left todo, other than by a drop.
 func PlanStatus(plan Item, tasks []Item, asked bool) string {
 	if plan.State != "approved" && plan.State != "planned" {
 		return plan.State
@@ -22,17 +22,17 @@ func PlanStatus(plan Item, tasks []Item, asked bool) string {
 	if len(plan.After) > 0 {
 		return "waiting"
 	}
-	if plan.State == "planned" && slices.ContainsFunc(tasks, func(t Item) bool { return t.State != "todo" }) {
+	if plan.State == "planned" && slices.ContainsFunc(tasks, func(t Item) bool { return t.State != "todo" && t.State != StateCancelled }) {
 		return "executing"
 	}
 	return plan.State
 }
 
-// readOnly reports whether item carries a field that reads fill in and no
-// write may set.
+// readOnly reports whether item carries a field that reads, or a drop or
+// delete, fill in and no other write may set.
 func readOnly(item Item) bool {
 	return item.Managed || item.AfterNames != nil || item.Name != "" || item.DisplayName != "" || item.DisplayTask != "" || item.Status != "" || item.Question != nil || !item.Created.IsZero() || !item.Updated.IsZero() ||
-		item.Progress != nil || item.Landed != "" || item.DeliveryWait != ""
+		item.Dropped != nil || item.Deleted != nil || item.Progress != nil || item.Landed != "" || item.DeliveryWait != ""
 }
 
 // withStatus returns a read response's copy of item, with a plan's status

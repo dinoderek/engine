@@ -5,6 +5,14 @@ import (
 	"slices"
 )
 
+// MoveRequest is a task move's destination. Confirm is the operator's
+// go-ahead to move off a host the latest pass could not read.
+type MoveRequest struct {
+	Host    string `json:"host,omitempty"`
+	Harness string `json:"harness,omitempty"`
+	Confirm bool   `json:"confirm,omitempty"`
+}
+
 // moveTask is the operator's move of a task's execution to another host or
 // harness, in one transaction: the running attempt ends EndMoved, which
 // revokes its credential, and records where the next dispatch goes. The

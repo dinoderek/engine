@@ -154,6 +154,8 @@ func (DispatchTrigger) Verified(v View, inc control.Incident, _ control.Recovery
 		return false, inc.Target + " is no longer in its plan"
 	case t.State == "done":
 		return true, t.ID + " is done"
+	case !t.open():
+		return true, t.ID + " was dropped"
 	case t.Current.State == "running":
 		return true, fmt.Sprintf("%s started on %s with %s as %s", t.ID, t.Current.Host, t.Current.Harness, t.Current.ID)
 	}

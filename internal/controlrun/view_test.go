@@ -66,13 +66,27 @@ func TestViewLintsAPlanInPlanDeliveryByItsAcceptanceRule(t *testing.T) {
 	gates := &control.GateContract{Focused: "make x", Full: "make test"}
 	execute(t, c.Service, control.Request{Op: "gates", ID: repo.ID, Version: repo.Version, Item: control.Item{Gates: gates}})
 	plan := execute(t, c.Service, control.Request{Op: "create", Item: control.Item{Kind: "plan", Repo: repo.ID, Title: "Delivered", Delivery: control.DeliveryPlan}})
+	mutate(t, c.Service.Store, func(tx *control.Tx) error {
+		root, _ := tx.Item(plan.ID)
+		root.State = "approved"
+		tx.PutItem(root)
+		return nil
+	})
 	for range 2 {
 		execute(t, c.Service, control.Request{Op: "create", Item: control.Item{Kind: "task", Repo: repo.ID, Plan: plan.ID, Title: "Build", Body: task.Body}})
 	}
-	inTx(t, c.Service.Store, func(tx *control.Tx) {
+	mutate(t, c.Service.Store, func(tx *control.Tx) error {
 		v := c.view(tx, plan.ID, reconcile.Fleet{})
 		if !slices.ContainsFunc(v.Lint, func(p string) bool { return strings.HasPrefix(p, "plan delivery: 2 tasks are terminal") }) {
 			t.Fatal("the view's lint lacks the acceptance rule", v.Lint)
 		}
+		// Once it runs, the operator's drops may leave it: only delivery waits.
+		root, _ := tx.Item(plan.ID)
+		root.State = "planned"
+		tx.PutItem(root)
+		if v = c.view(tx, plan.ID, reconcile.Fleet{}); len(v.Lint) != 0 {
+			t.Fatal("a planned plan's pass stops at its missing acceptance task", v.Lint)
+		}
+		return nil
 	})
 }

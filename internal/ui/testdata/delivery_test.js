@@ -41,6 +41,21 @@ async function page(detail, body) {
 }
 
 const scenarios = {
+  async "a cancelled task and prerequisite read as dropped"() {
+    const detail = plan();
+    detail.tasks[1].state = "cancelled";
+    detail.tasks[1].group = "done";
+    Object.assign(detail.tasks[0], { state: "todo", group: "blocked" });
+    detail.tasks[0].waiting = [{ id: "t9", title: "Probe", state: "cancelled", plan: "p2" }];
+    await page(detail, async (p, $) => {
+      const text = $("pane").textContent;
+      const wait = $("task-t3").querySelector('[data-key="dep-t3-t9"]').getAttribute("title");
+      assert.ok(/dropped/i.test($("task-t4").textContent), $("task-t4").textContent);
+      assert.equal(wait, "Probe (dropped)");
+      assert.ok(!/cancelled/i.test(text), text);
+    });
+  },
+
   async "a plan in plan delivery shows its facts above its tasks"() {
     await page(plan(PROGRESS), async (p, $) => {
       const rows = $("pane").querySelector(".delivery").children.map((r) => [r.querySelector("dt").textContent, r.querySelector("dd").textContent]);

@@ -179,5 +179,7 @@ outside the plan of any of its tasks thus waits on the whole plan, and the
 cycle checks of task create, edit and wait, `run --after`, a change to plan
 delivery count that wait, as does `engine lint` among the plan view's items.
 `plan-view` adds the plan of an integrated dependency the caller can read.
-A new dependency or wait on a cancelled item, or on a task integrated into a
-cancelled plan, is refused: it would never be delivered.
+A new dependency or wait on a dropped item, or on a task integrated into a
+dropped plan, is refused: reopen it first. A task may be integrated while its
+plan has no single final task: only the final request needs one
+(`plan-delivery.md`, "Acceptance rule").

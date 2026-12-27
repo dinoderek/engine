@@ -39,7 +39,7 @@ func LimitKey(item, attempt string) control.IncidentKey {
 
 func limitObserved(t Item) bool {
 	s := t.Session
-	if t.State == "done" {
+	if !t.open() {
 		return s != nil && s.Live && !s.Unknown && (liveLimit(*s) || s.APIKeyRejected)
 	}
 	return endedAtLimit(t) || recoveringLimitMove(t.Current) || rejectedKeyDeath(t) || s != nil && !s.Unknown &&

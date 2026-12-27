@@ -22,6 +22,16 @@ func runPlan(t *testing.T, s Service, plan string, after ...string) Item {
 // finish moves a plan with no tasks to done, as the coordinator does.
 func finish(t *testing.T, s Service, plan string) {
 	t.Helper()
+	it := itemOf(t, s, plan)
+	if tasks := call(t, s, op, Request{Op: "list", State: "task", ID: plan}).Items; len(tasks) == 0 {
+		newTask(t, s, it.Repo, plan)
+	}
+	storeWrite(t, s, func(tx *Tx) {
+		for _, task := range tx.ItemsOfPlan(plan) {
+			task.State = "done"
+			tx.PutItem(task)
+		}
+	})
 	for _, state := range []string{"planned", "done"} {
 		it := itemOf(t, s, plan)
 		call(t, s, op, Request{Op: "state", ID: plan, Version: it.Version, State: state})

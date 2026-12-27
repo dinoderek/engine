@@ -50,6 +50,9 @@ func (c *Coordinator) view(tx *control.Tx, id string, fleet reconcile.Fleet) rec
 	c.withhold(tx, &v)
 	if len(tasks) > 0 {
 		for _, p := range lint.Plan(root, tasks, nil) {
+			if p.Gap && root.State != "approved" {
+				continue // the operator's drops left it: only the delivery waits
+			}
 			v.Lint = append(v.Lint, p.String())
 		}
 	}
@@ -114,8 +117,10 @@ func (c *Coordinator) revive(tx *control.Tx, v *reconcile.View) {
 	}
 }
 
-// record is item as a pass reads it, without its session.
+// record is item as a pass reads it, without its session. One whose drop
+// waits to apply reads as held, so nothing of it starts.
 func record(tx *control.Tx, item control.Item) reconcile.Item {
+	item.Held = item.Held || item.Dropped != nil && item.Dropped.Pending
 	current, _ := tx.Attempt(item.Attempt)
 	repo, _ := tx.Item(item.Repo)
 	t := reconcile.Item{Item: item, Current: current, Name: sessionName(repo.Slug, control.Number(item.ID)), RepoRequires: repo.Requires,

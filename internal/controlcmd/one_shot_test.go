@@ -87,7 +87,7 @@ func TestDoThroughFirstPass(t *testing.T) {
 func TestWorkUsage(t *testing.T) {
 	t.Parallel()
 	e, _ := environment(t)
-	for _, args := range [][]string{{"do"}, {"plan", "create", "--repo", "r1"}, {"task", "create", "--repo", "r1"}, {"task", "cancel", "t1"}, {"repo", "short", "r1", "dm"}} {
+	for _, args := range [][]string{{"do"}, {"plan", "create", "--repo", "r1"}, {"task", "create", "--repo", "r1"}, {"task", "cancel"}, {"drop"}, {"drop", "t1,,t2"}, {"reopen", "t1", "t2", "--version", "3"}, {"repo", "short", "r1", "dm"}} {
 		if Main(args, e) != 2 {
 			t.Fatal(args)
 		}

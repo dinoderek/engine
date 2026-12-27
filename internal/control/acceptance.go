@@ -6,16 +6,58 @@ import (
 	"strings"
 )
 
-// DeliveryTasks excludes work already delivered separately. The final
-// task is delivered with the plan and has no individual integration record.
+// DeliveryTasks excludes dropped tasks, and work already delivered
+// separately. The final task is delivered with the plan and has no individual
+// integration record.
 func DeliveryTasks(plan Item, tasks []Item) []Item {
 	return slices.DeleteFunc(slices.Clone(tasks), func(t Item) bool {
-		return t.State == "done" && t.Integrated == nil && (plan.Delivered == nil || plan.Delivered.Task != t.ID)
+		return t.State == StateCancelled || t.State == "done" && t.Integrated == nil && (plan.Delivered == nil || plan.Delivered.Task != t.ID)
 	})
 }
 
 func planAcceptance(tx *Tx, plan Item) (string, error) {
-	return AcceptanceTask(DeliveryTasks(plan, tx.ItemsOfPlan(plan.ID)))
+	return finalTask(plan, tx.ItemsOfPlan(plan.ID))
+}
+
+// finalTask is the acceptance task among a plan's tasks. A plan not yet
+// delivered whose only candidate is integrated has none: a drop took the task
+// that would deliver it.
+func finalTask(plan Item, tasks []Item) (string, error) {
+	id, err := AcceptanceTask(DeliveryTasks(plan, tasks))
+	if err == nil && plan.Delivered == nil && slices.ContainsFunc(tasks, func(t Item) bool { return t.ID == id && t.State == "done" }) {
+		return "", fmt.Errorf("every task left is integrated, and none delivers them")
+	}
+	return id, err
+}
+
+// tasksDone reports whether nothing of tasks is left to do and something was
+// done: dropped tasks do not count.
+func tasksDone(tasks []Item) bool {
+	return !slices.ContainsFunc(tasks, func(t Item) bool { return !Closed(t.State) }) &&
+		slices.ContainsFunc(tasks, func(t Item) bool { return t.State == "done" })
+}
+
+// counted is how many of tasks a plan's totals count: all but the dropped.
+func counted(tasks []Item) int {
+	return len(slices.DeleteFunc(slices.Clone(tasks), func(t Item) bool { return t.State == StateCancelled }))
+}
+
+// planGap says what an open plan with these tasks lacks to finish, which the
+// operator's drops and edits may leave, or "". Everything else of the plan
+// goes on meanwhile.
+func planGap(plan Item, tasks []Item) string {
+	switch {
+	case plan.State != "approved" && plan.State != "planned":
+		return ""
+	case len(tasks) > 0 && !slices.ContainsFunc(tasks, func(t Item) bool { return t.State != StateCancelled }):
+		return "has every task dropped: add a task, reopen one or drop the plan"
+	case plan.State != "planned" || EffectiveDelivery(plan) != DeliveryPlan || plan.Delivered != nil || len(tasks) == 0:
+		return ""
+	}
+	if _, err := finalTask(plan, tasks); err != nil {
+		return "has no single final task, so its delivery waits: " + err.Error()
+	}
+	return ""
 }
 
 // AcceptanceTask returns the acceptance task of a plan's tasks: its sole
@@ -76,22 +118,26 @@ func AcceptanceTask(tasks []Item) (string, error) {
 // task just created, is a second terminal one: the operator's addition
 // becomes a dependency of the acceptance task, whose session is told. It is
 // refused while that task's launch is in flight. Any addition is refused
-// while that task delivers the plan, which would leave the new one behind.
+// while that task delivers the plan, which would leave the new one behind. A
+// plan that already has no single final task takes the operator's addition.
 func (s Service) joinAcceptance(tx *Tx, a Actor, item Item) ([]Update, error) {
 	plan := Root(tx, item)
 	if plan.State != "planned" || EffectiveDelivery(plan) != DeliveryPlan {
 		return nil, nil
 	}
 	before := slices.DeleteFunc(tx.ItemsOfPlan(plan.ID), func(t Item) bool { return t.ID == item.ID })
-	id, err := AcceptanceTask(DeliveryTasks(plan, before))
+	id, err := finalTask(plan, before)
 	acceptance := tx.item(id)
 	if err == nil && inDelivery(tx, acceptance) {
 		return nil, problem(409, "%s, the acceptance task, has a merge or integration request or the finalisation turn: "+
 			"stop it with engine task stop %s, add the task, then resume it", id, id)
 	}
-	refused := acceptanceGuard(tx, plan)
-	if refused == nil || err != nil || a.Role != "operator" {
+	refused := requireAcceptance(tx, plan)
+	if refused == nil || a.Role != "operator" {
 		return nil, refused
+	}
+	if err != nil {
+		return nil, nil
 	}
 	if err := launchPinned(tx, acceptance, "the task"); err != nil {
 		return nil, err
@@ -103,7 +149,7 @@ func (s Service) joinAcceptance(tx *Tx, a Actor, item Item) ([]Update, error) {
 	if err := validateGraph(tx, acceptance, kept); err != nil {
 		return nil, err
 	}
-	if err := acceptanceGuard(tx, plan); err != nil {
+	if err := requireAcceptance(tx, plan); err != nil {
 		return nil, err
 	}
 	u := tx.AppendUpdate(a, Request{ID: id}, "edited", fmt.Sprintf("Now depends on %s, added to the plan. With nothing left to do before it is integrated, "+
@@ -117,6 +163,11 @@ func inDelivery(tx *Tx, item Item) bool {
 	if _, queued := tx.QueueEntry(item.ID); queued {
 		return true
 	}
+	return inTurn(tx, item)
+}
+
+// inTurn reports whether item holds or waits for its finalisation turn.
+func inTurn(tx *Tx, item Item) bool {
 	f := tx.turnOf(tx.item(item.Repo), item.ID)
 	return f.Holder != nil && f.Holder.Task == item.ID ||
 		slices.ContainsFunc(f.Waiting, func(t FinalTurn) bool { return t.Task == item.ID })

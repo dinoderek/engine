@@ -39,9 +39,12 @@ func stopWhy(r Request) (string, error) {
 	return why, nil
 }
 
-// cause is who stopped a task, as its updates say it, why, when told, and
-// the hold it leaves (Item.HeldBy).
-type cause struct{ who, why, heldBy string }
+// cause is who stopped an item, as its updates say it, why, when told, and
+// the hold it leaves (Item.HeldBy). A drop leaves none.
+type cause struct {
+	who, why, heldBy string
+	dropped          bool
+}
 
 // because is text with why, when there is one, as its reason.
 func because(text, why string) string {
@@ -58,29 +61,35 @@ func because(text, why string) string {
 // branch and closes the window, keeping both the worktree and the branch;
 // nothing resumes until it has (Shelved). A refused dispatch
 // (RefusedDispatch) is stopped alike, except that its attempt is left for
-// the coordinator to end before its next launch (Ending).
+// the coordinator to end before its next launch (Ending). A drop stops a
+// plan's planner session this way too.
 func (s Service) halt(tx *Tx, a Actor, item Item, at Attempt, by cause) Response {
-	kind, text := "execution-ended", EndStopped+": "+by.who+"; it is held until resumed"
+	kind, text := "execution-ended", EndStopped+": "+by.who
+	if !by.dropped {
+		text += "; it is held until resumed"
+		item.Held, item.HeldBy = true, by.heldBy
+	}
 	if at.State == "dispatching" {
 		at.Ending = EndStopped
 		kind, text = "stopped", text+", and its refused dispatch ends on the coordinator's next pass"
 	} else {
 		at.State, at.Ended, at.Reason = "ended", s.now(), EndStopped
 	}
-	item.Held, item.HeldBy = true, by.heldBy
 	item = s.park(tx, a, item, at, by.who)
 	u := tx.AppendUpdate(a, Request{ID: item.ID}, kind, because(text, by.why), s.now())
 	return Response{Item: &item, Attempt: &at, Updates: append([]Update{u}, s.withdrawQuestions(tx, item, by.who)...)}
 }
 
-// park returns item to todo in the transaction that ends its execution, at
-// as ended: it leaves its merge or integration queue and its repository's
-// finalisation turn, each telling why.
+// park returns item, a task, to todo in the transaction that ends its
+// execution, at as ended: it leaves its merge or integration queue and its
+// repository's finalisation turn, each telling why. A plan keeps its state.
 func (s Service) park(tx *Tx, a Actor, item Item, at Attempt, why string) Item {
 	withdraw(tx, a, item, why, s.now())
 	leaveFinal(tx, a, item, why, s.now())
 	tx.PutAttempt(at)
-	item.State = "todo"
+	if item.Kind == "task" {
+		item.State = "todo"
+	}
 	item.Version++
 	tx.PutItem(item)
 	return item
@@ -104,10 +113,12 @@ func (s Service) endRefusedDispatch(tx *Tx, item Item, at Attempt) {
 	item.Version++
 	tx.PutItem(item)
 	text := "the operator stopped the task; it is held until resumed"
-	if !item.Held {
+	switch {
+	case item.State == StateCancelled:
+		text = "the operator dropped the " + item.Kind
+	case at.Ending == EndStopped && !item.Held:
 		text = "the operator stopped the task, since resumed"
-	}
-	if at.Ending == EndMoved {
+	case at.Ending == EndMoved:
 		text = "the operator moved the task; it is dispatched again " + moveWhere(at)
 	}
 	tx.AppendUpdate(Actor{Name: "coordinator", Role: "coordinator"}, Request{ID: item.ID}, "execution-ended",
@@ -132,7 +143,7 @@ func (s Service) resumeTask(tx *Tx, a Actor, r Request) (Response, error) {
 }
 
 // heldTarget is the task an operator's stop, resume or move names, checked:
-// a version, when given, must be the task's current one, and a cancelled task
+// a version, when given, must be the task's current one, and a dropped task
 // is refused.
 func heldTarget(tx *Tx, a Actor, r Request) (Item, error) {
 	if err := operator(a); err != nil {
@@ -142,11 +153,11 @@ func heldTarget(tx *Tx, a Actor, r Request) (Item, error) {
 	if !ok || item.Kind != "task" {
 		return Item{}, problem(404, "unknown task")
 	}
-	if r.Version != 0 && r.Version != item.Version {
-		return Item{}, problem(409, "version is %d", item.Version)
+	if err := given(r, item); err != nil {
+		return Item{}, err
 	}
 	if item.State == StateCancelled {
-		return Item{}, problem(409, "%s is cancelled", item.ID)
+		return Item{}, problem(409, "%s is dropped", item.ID)
 	}
 	return item, nil
 }
@@ -159,13 +170,16 @@ const unreleased = "json_extract(data, '$.reason') IN ('" + EndMoved + "','" + E
 // unreleasedSchema indexes them: few, whatever the number of attempts.
 const unreleasedSchema = "CREATE INDEX IF NOT EXISTS attempts_unreleased ON attempts(state) WHERE " + unreleased + ";\n"
 
-// UncoordinatedLeft are the unreleased attempts of tasks whose plan's
-// coordination is stopped, whatever state the task is in since, oldest
-// first. One whose window a later attempt took over, or a stopped one that a
+// UncoordinatedLeft are the unreleased attempts no plan's own pass releases,
+// oldest first: those of tasks whose plan's coordination is stopped, whatever
+// state the task is in since, of deleted tasks, and of planners a drop
+// stopped. One whose window a later attempt took over, or a stopped one that a
 // later attempt went on from, has nothing left to release.
 func (t *Tx) UncoordinatedLeft() []Attempt {
 	return fetchAll[Attempt](t, "SELECT data FROM attempts INDEXED BY attempts_unreleased WHERE state='ended' AND "+unreleased+
-		" AND (SELECT p.coordinating FROM items i CROSS JOIN items p ON p.id=i.plan WHERE i.id=attempts.item)=0"+
+		" AND (SELECT CASE i.kind WHEN 'plan' THEN json_extract(attempts.data, '$.reason')='"+EndStopped+"'"+
+		" ELSE p.coordinating=0 OR json_extract(i.data, '$.deleted') IS NOT NULL END"+
+		" FROM items i LEFT JOIN items p ON p.id=i.plan WHERE i.id=attempts.item)"+
 		" AND NOT EXISTS (SELECT 1 FROM attempts n INDEXED BY attempts_item WHERE n.item=attempts.item"+
 		" AND CAST(substr(n.id, 2) AS INTEGER)>CAST(substr(attempts.id, 2) AS INTEGER) AND json_extract(n.data, '$.window')<>''"+
 		" AND (n.host=attempts.host OR json_extract(attempts.data, '$.reason')='"+EndStopped+"'))"+byNumber)

@@ -60,7 +60,7 @@
 | `gate-report` or `engine timings`: its views, pages, keys, missing-data reasons or default branch | `docs/gate-reports.md` |
 | review records or `engine review` | `docs/review-records.md`; metrics, exports: `docs/review-metrics.md` |
 | the task timeline, events, phases, GitHub fetch or archive | `docs/task-timeline.md`; archive: `docs/run-archive.md` |
-| a failure's response, recovery commands, a planned reboot or upgrade runbook | `docs/recovery.md` |
+| a failure's response, recovery commands, a reboot or upgrade runbook | `docs/recovery.md` |
 | session liveness, stalls, early deaths or limit recovery | `docs/session-signals.md` |
 | Telegram alerts, commands, callbacks, bot setup or the server watcher | `docs/telegram.md` |
 | server records, API or credentials | `docs/control-server.md` |
@@ -68,18 +68,19 @@
 | a plan's final PR, finalisation turn, delivery or cleanup | `docs/plan-finalisation.md` |
 | integration requests, evidence, queue or its coordinator pass, a plan task's start, refresh revalidation or integrated tasks' dependants | `docs/plan-integration.md` |
 | `engine ui` or the session view | `docs/dashboard.md`; its look: `docs/dashboard-style.md` |
+| dropping, reopening, deleting or restoring work | `docs/changing-work.md` |
 | what `engine ui` writes, the inbox, plan and task control, its `--host`, Origin check or request keys | `docs/dashboard-writes.md` |
 | host config, placement, attempts or session access | `docs/hosts-and-sessions.md` |
-| how a session starts: worktree, window, launch, preflight | `docs/session-start.md` |
+| a session's worktree, window, launch or preflight | `docs/session-start.md` |
 | unattended decisions or overturns | `docs/unattended.md` |
 | updates, questions, pane answers or the inbox | `docs/operator-inbox.md` |
 | an operator message's parts, limits or rendering | `docs/operator-messages.md` |
-| a harness adapter or what the core asks of one | `docs/harnesses.md` |
+| a harness adapter or its contract | `docs/harnesses.md` |
 | the prompt hook, typed-text log or how pane text reaches the server | `docs/pane-input.md` |
 | a harness launch line or tier | `docs/launch-lines.md` |
-| how engine drives tmux: windows, scopes, typing, working directory | `docs/tmux.md` |
+| tmux: windows, scopes, typing, working directory | `docs/tmux.md` |
 | a host's PATH prefix, the readiness probe or its notes | `docs/readiness.md` |
-| what is recorded about sessions, and where | `docs/telemetry.md` |
+| what sessions record, and where | `docs/telemetry.md` |
 | report records or views: steps, results, stuck, the Now and Progress pages, report settings | `docs/reports.md` |
 | (or sets up) GitHub access, notifications, harness sign-in or a host | `docs/operator-setup.md` |
 | what a target repo must provide, this file's shape or the doc rules | `docs/project-context.md` |

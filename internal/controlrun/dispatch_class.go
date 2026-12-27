@@ -85,6 +85,6 @@ func (c *Coordinator) recoversWait(tx *control.Tx, r control.RefusedRead) bool {
 		inc, open := tx.OpenIncident(k)
 		return open && inc.Escalated.IsZero() && c.recovers(tx, k)
 	}
-	watched := item.State != "done" && !item.Held && at.Ending == ""
+	watched := !control.Closed(item.State) && item.Dropped == nil && !item.Held && at.Ending == ""
 	return watched && c.recovers(tx, dispatchKey(reconcile.CauseRefused, item.ID, item.Attempt))
 }
