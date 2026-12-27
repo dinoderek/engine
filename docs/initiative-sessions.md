@@ -33,8 +33,9 @@ nothing more, even after its window has ended, and an opening that was closed
 or followed by another is refused. A new opening needs a new key. Resuming
 keeps the attempt; a new conversation needs a new one.
 
-A window is known by its ID and its tmux server's start time, since a new
-server reuses IDs. `tmux_lost` says that server has ended.
+A window is known by its harness's pane and its tmux server's start time,
+since a new server reuses IDs: the operator may rename, split or move it.
+`tmux_lost` says that server has ended.
 
 The address comes from the harness's own record of the session, never from
 the screen, where the conversation's text could forge one.
@@ -57,9 +58,10 @@ turns.
 Text is logged as engine's before it is typed. It is refused at a dialog,
 while the input holds unsent text or the state is unknown, and during a
 compaction. Real permission dialogs open in this window, so Enter is pressed
-only once the input box at the foot of the screen shows the typed text. A line
-a dialog overtakes stays unsent, with an error, and refuses the next one until
-the operator sends or clears it.
+only once the input box at the foot of the screen shows the typed text; only a
+dialog that opens in the instant between that look and the key still gets it.
+A line a dialog overtakes is `unconfirmed`: it stays in the input for the
+operator to send or clear, and is never typed again.
 
 A compaction that is refused or cancelled tells no hook, so one
 without an end counts as running only while the screen shows it. Then it is

@@ -122,11 +122,11 @@ func OpenSession(d Deps, r OpenSessionRequest) (OpenedSession, error) {
 	if again && prev.Digest != o.digest {
 		return OpenedSession{}, refuse("request %s opened session %s otherwise", r.Request, r.Name)
 	}
-	if again && prev.Window != "" {
-		return prev.opened(d, true)
-	}
 	if again && prev.Closed || slices.Contains(prev.Past, r.Request) {
 		return OpenedSession{}, refuse("request %s has ended: session %s was closed or opened again since", r.Request, r.Name)
+	}
+	if again && prev.Pane != "" {
+		return prev.opened(d, true)
 	}
 	if had && (prev.Repo != o.repo.String() || prev.Remote != r.Remote) {
 		return OpenedSession{}, refuse("session %s is of %s at %s", r.Name, prev.Repo, prev.Remote)
@@ -138,14 +138,14 @@ func OpenSession(d Deps, r OpenSessionRequest) (OpenedSession, error) {
 	}
 	if again && w.found {
 		// An earlier call died between opening the window and recording it.
-		prev.Window, prev.TmuxStart = w.ID, w.start
+		prev.Window, prev.Pane, prev.TmuxStart = w.Window, w.ID, w.start
 		if err := prev.write(d.Home); err != nil {
 			return OpenedSession{}, err
 		}
 		return prev.opened(d, true)
 	}
 	if w.alive() {
-		return OpenedSession{}, refuse("session %s already has a live window, %s:%s", r.Name, session.Name, w.ID)
+		return OpenedSession{}, refuse("session %s already has a live window, %s", r.Name, w.Window)
 	}
 	c, err := o.conversation(d, prev, had, again)
 	if err != nil {
@@ -314,7 +314,7 @@ func (o opening) open(d Deps, prev kept, w keptWindow, c harness.Conversation) (
 	if err != nil {
 		return OpenedSession{}, fmt.Errorf("open the tmux window: %w", err)
 	}
-	k.Window = opened.ID
+	k.Window, k.Pane = opened.ID, opened.PaneID
 	if k.TmuxStart, _, err = d.Tmux.ServerStart(); err == nil {
 		err = k.write(d.Home)
 	}
@@ -415,21 +415,30 @@ func (k kept) opened(d Deps, repeated bool) (OpenedSession, error) {
 		Attach: "tmux attach -t '=" + session.Name + ":" + k.Window + "'", Repeated: repeated}, err
 }
 
-// closeKept closes k's window w, if it was found, and any other of k's name.
-// It reports whether there was one.
+// closeKept closes every window of k's name, and the harness's pane w where
+// the operator renamed its window or moved it to one of their own. It
+// reports whether there was any.
 func closeKept(d Deps, k kept, w keptWindow) (bool, error) {
-	windows, err := d.Tmux.Windows()
+	panes, err := d.Tmux.Panes()
 	if err != nil {
 		return false, err
 	}
-	closed := false
-	for _, o := range windows {
-		if o.Name == k.window() || w.found && o.ID == w.ID {
-			if err := d.Tmux.Kill(o.ID); err != nil {
-				return closed, fmt.Errorf("close the window %s: %w", o.Name, err)
+	closed := map[string]bool{}
+	for _, p := range panes {
+		id, kill := p.Window, d.Tmux.KillWindow
+		if p.Name != k.window() {
+			if !w.found || p.ID != w.ID {
+				continue
 			}
-			closed = true
+			id, kill = p.ID, d.Tmux.KillPane
 		}
+		if closed[id] {
+			continue
+		}
+		if err := kill(id); err != nil {
+			return len(closed) > 0, fmt.Errorf("close the window %s: %w", p.Name, err)
+		}
+		closed[id] = true
 	}
-	return closed, nil
+	return len(closed) > 0, nil
 }

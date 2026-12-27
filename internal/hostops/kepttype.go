@@ -19,11 +19,17 @@ type TypeSessionRequest struct {
 	Text    string `json:"text"`
 }
 
-// TypedSession is session-type's reply: the line was typed and sent.
+// TypedSession is session-type's reply: the line was typed and sent, unless
+// Unconfirmed.
 type TypedSession struct {
 	SHA256 string `json:"sha256"`
 	// Repeated is true when an earlier call with the same request typed it.
 	Repeated bool `json:"repeated,omitempty"`
+	// Unconfirmed is true when the line may still be in the input, unsent,
+	// as when a dialog opened over it. Warning says why, in the call that
+	// typed it. The operator sends it or clears it: no call types it again.
+	Unconfirmed bool   `json:"unconfirmed,omitempty"`
+	Warning     string `json:"warning,omitempty"`
 }
 
 // maxTyped bounds a typed line, which the input box must show before it is
@@ -34,7 +40,7 @@ const maxTyped = 500
 // is logged as engine's own. It refuses, typing nothing, when the line could
 // reach anything but an empty input: the input holds unsent text, a dialog
 // is open, the conversation is being compacted, or the session's state is
-// unknown. A line that a dialog overtakes stays unsent, with an error.
+// unknown. A line that a dialog overtakes is left unsent, and Unconfirmed.
 func TypeSession(d Deps, r TypeSessionRequest) (TypedSession, error) {
 	if r.Request == "" || strings.TrimSpace(r.Text) == "" || len(r.Text) > maxTyped || strings.ContainsFunc(r.Text, unicode.IsControl) {
 		return TypedSession{}, refuse("typing requires a request key and one line of at most %d bytes, with no control characters", maxTyped)
@@ -44,8 +50,8 @@ func TypeSession(d Deps, r TypeSessionRequest) (TypedSession, error) {
 	}
 	out := TypedSession{SHA256: session.TextHash(r.Text)}
 	err := changeKept(d, r.Name, func(k kept) error {
-		if slices.Contains(k.Typed, r.Request) {
-			out.Repeated = true
+		if i := slices.IndexFunc(k.Typed, func(l typedLine) bool { return l.Request == r.Request }); i >= 0 {
+			out.Repeated, out.Unconfirmed = true, k.Typed[i].Unconfirmed
 			return nil
 		}
 		w, err := k.see(d)
@@ -58,30 +64,35 @@ func TypeSession(d Deps, r TypeSessionRequest) (TypedSession, error) {
 		if err := k.takesText(d, w); err != nil {
 			return err
 		}
-		return k.typeLine(d, w, r)
+		return out.typeLine(d, k, w, r)
 	})
 	return out, err
 }
 
 // typeLine types r into the live window w. The log and the record come first:
 // a call that dies while it types is not typed twice.
-func (k kept) typeLine(d Deps, w keptWindow, r TypeSessionRequest) error {
-	before, typing := k.Typed, false
-	err := d.Tmux.TypeLine(w.ID, r.Text, func() error {
-		typing = true
+func (out *TypedSession) typeLine(d Deps, k kept, w keptWindow, r TypeSessionRequest) error {
+	before := k.Typed
+	typed, err := d.Tmux.TypeLine(w.ID, r.Text, func() error {
 		if err := session.LogTyped(k.runDir(d.Home), session.TextHash(r.Text)); err != nil {
 			return err
 		}
-		k.Typed = remember(before, r.Request)
+		k.Typed = remember(before, typedLine{Request: r.Request, Unconfirmed: true})
 		return k.write(d.Home)
 	})
+	if typed {
+		if out.Unconfirmed = err != nil; out.Unconfirmed {
+			out.Warning = err.Error()
+			return nil
+		}
+		k.Typed[len(k.Typed)-1].Unconfirmed = false
+		return k.write(d.Home)
+	}
+	k.Typed = before // nothing was typed: the request may come again
+	if werr := k.write(d.Home); werr != nil {
+		return errors.Join(err, werr)
+	}
 	switch {
-	case err == nil:
-		return nil
-	case typing:
-		// What reached the input is unsent text, which refuses a retry.
-		k.Typed = before
-		return errors.Join(err, k.write(d.Home))
 	case errors.Is(err, session.ErrNoInput):
 		return refuse("session %s is at a dialog", k.Name)
 	case errors.Is(err, session.ErrUnsent):

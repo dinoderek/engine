@@ -102,11 +102,8 @@ func ReadSession(d Deps, r ReadSessionRequest) (SessionReport, error) {
 		return out, nil
 	}
 	if w.Dead {
-		codes, err := d.Tmux.ExitCodes()
-		if code, ok := codes[w.ID]; ok && err == nil {
-			out.ExitCode = &code
-		}
-		out.Screen, _ = d.Tmux.Capture(w.ID, ScreenLines)
+		out.ExitCode = w.ExitCode
+		out.Screen, _ = d.Tmux.CapturePane(w.ID, ScreenLines)
 		return out, nil
 	}
 	return out, out.readLive(d, k, w)
@@ -175,7 +172,7 @@ func (k kept) observe(d Deps, w keptWindow) (keptLive, error) {
 	run := session.Run{Dir: k.runDir(d.Home), Record: session.Record{Name: k.window(), Title: k.Title, Repo: k.Repo, Harness: k.Harness, Worktree: k.Dir, Spawned: k.Opened}}
 	snap := h.Observe(context.Background(), host, map[string]session.Run{k.window(): run})
 	out.state, out.stateError, out.signedOut = snap.Sessions[k.window()], snap.Error, snap.SignedOut
-	screen, err := d.Tmux.Screen(w.ID)
+	screen, err := d.Tmux.PaneScreen(w.ID)
 	if err != nil {
 		return keptLive{}, err
 	}

@@ -357,7 +357,13 @@ func (t *Tmux) create(w Window, sessionExists bool) (Opened, error) {
 	format := "#{window_id} #{pane_id}"
 	dir := formatEscape(w.Dir)
 	if !sessionExists {
-		out, scopeErr, err := t.newSession("new-session", "-d", "-P", "-F", format, "-s", Name, "-n", w.Name, "-c", dir, holdCommand)
+		args := []string{"new-session", "-d", "-P", "-F", format, "-s", Name, "-n", w.Name, "-c", dir, holdCommand}
+		out, scopeErr, err := t.newSession(args...)
+		if err != nil && strings.Contains(err.Error(), serverEnded) {
+			// It reached the server before as that ended.
+			t.pause(respawnRetryWait)
+			out, scopeErr, err = t.newSession(args...)
+		}
 		if err == nil {
 			info, err := t.replacePane(out, w)
 			return Opened{WindowInfo: info, ScopeErr: scopeErr}, err

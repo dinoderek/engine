@@ -334,6 +334,7 @@ func TestAResumeFollowsAClear(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	k.launches(1)
 	change(func(c *session.Conversation) { c.Cleared("child"); c.Follow("child") })
 	if got := k.read("n1").Conversation; got != conv1 {
 		t.Errorf("a child moved the conversation to %s", got)

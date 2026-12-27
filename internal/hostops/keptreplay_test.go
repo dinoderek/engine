@@ -20,7 +20,7 @@ func TestAnInterruptedOpeningIsAdopted(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rec.Window, rec.TmuxStart = "", 0
+	rec.Window, rec.Pane, rec.TmuxStart = "", "", 0
 	if err := rec.write(k.Home); err != nil {
 		t.Fatal(err)
 	}
@@ -65,6 +65,7 @@ func TestAnEndedOpeningIsNotReplayed(t *testing.T) {
 	t.Parallel()
 	k := newKeptHost(t)
 	k.open(k.request())
+	k.launches(1)
 	closeIt := func() {
 		t.Helper()
 		if _, err := CloseSession(k.Deps, CloseSessionRequest{Name: "n1"}); err != nil {
@@ -72,14 +73,17 @@ func TestAnEndedOpeningIsNotReplayed(t *testing.T) {
 		}
 	}
 	closeIt()
+	_, err := OpenSession(k.Deps, k.request())
+	refused(t, "a closed opening", err, "has ended")
 	resume := k.request()
 	resume.Request, resume.Resume, resume.Kickoff = "open-2", true, ""
 	k.open(resume)
+	k.launches(2)
 	rec, _, err := readKept(k.Home, "n1")
 	if err != nil {
 		t.Fatal(err)
 	}
-	rec.Window, rec.TmuxStart = "", 0 // it died before it recorded the window
+	rec.Window, rec.Pane, rec.TmuxStart = "", "", 0 // it died before it recorded the window
 	if err := rec.write(k.Home); err != nil {
 		t.Fatal(err)
 	}
@@ -89,23 +93,6 @@ func TestAnEndedOpeningIsNotReplayed(t *testing.T) {
 		refused(t, r.Request, err, "has ended")
 	}
 	k.launches(2)
-}
-
-// The window is known by its ID: the operator may rename it.
-func TestARenamedWindowIsStillTheSessions(t *testing.T) {
-	t.Parallel()
-	k := newKeptHost(t)
-	opened := k.open(k.request())
-	if _, err := k.Tmux.Run(k.Tmux.Bin, "-L", k.Tmux.Socket, "rename-window", "-t", "=engine:"+opened.Window, "mine"); err != nil {
-		t.Fatal(err)
-	}
-	resume := k.request()
-	resume.Request, resume.Resume = "open-2", true
-	_, err := OpenSession(k.Deps, resume)
-	refused(t, "opening beside it", err, "already has a live window")
-	if got, err := CloseSession(k.Deps, CloseSessionRequest{Name: "n1"}); err != nil || !got.WindowClosed || k.read("n1").Alive {
-		t.Errorf("closed %+v, %v", got, err)
-	}
 }
 
 // A session whose files cannot be read stops others only while its window

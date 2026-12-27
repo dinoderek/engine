@@ -55,19 +55,27 @@ type kept struct {
 	Worktree string `json:"worktree"`
 	Copied   bool   `json:"copied,omitempty"`
 	// Request and Digest are the last opening's key and content. Window is
-	// the window it opened, empty until it has, on the tmux server that
-	// started at TmuxStart.
+	// the window it opened and Pane the harness's in it, both empty until it
+	// has, on the tmux server that started at TmuxStart.
 	Request   string    `json:"request"`
 	Digest    string    `json:"digest"`
 	Window    string    `json:"window,omitempty"`
+	Pane      string    `json:"pane,omitempty"`
 	TmuxStart int64     `json:"tmux_start,omitempty"`
 	Opened    time.Time `json:"opened"`
 	// Closed is true once session-close closed it.
 	Closed bool `json:"closed,omitempty"`
 	// Past are the keys of the openings before Request's, the last ones.
 	Past []string `json:"past,omitempty"`
-	// Typed are the keys of the typing requests carried out, the last ones.
-	Typed []string `json:"typed,omitempty"`
+	// Typed are the typing requests carried out, the last ones.
+	Typed []typedLine `json:"typed,omitempty"`
+}
+
+// typedLine is a typing request. It is Unconfirmed from before its first key
+// until Enter: a call that ended between may have left the line in the input.
+type typedLine struct {
+	Request     string `json:"request"`
+	Unconfirmed bool   `json:"unconfirmed,omitempty"`
 }
 
 func (k kept) window() string { return k.Name + keptSuffix }
@@ -156,9 +164,10 @@ func keptNames(home string) ([]string, error) {
 	return files, err
 }
 
-// keptWindow is what tmux has of a kept session's window.
+// keptWindow is what tmux has of a kept session's window: the pane its
+// harness runs in, or ran.
 type keptWindow struct {
-	session.WindowInfo
+	session.Pane
 	found bool
 	// lost is true when the tmux server the window was opened on has ended,
 	// and the window with it, whether or not another server runs now.
@@ -171,7 +180,7 @@ type keptWindow struct {
 
 func (w keptWindow) alive() bool { return w.found && !w.Dead }
 
-// see finds k's window by its recorded ID, whatever it is called now, or by
+// see finds k's pane, wherever the operator has moved it, or by its window's
 // name when none is recorded yet. A restarted server gives its IDs out
 // again, so an ID counts only on the server that gave it.
 func (k kept) see(d Deps) (keptWindow, error) {
@@ -180,22 +189,25 @@ func (k kept) see(d Deps) (keptWindow, error) {
 	if w.start, w.known, err = d.Tmux.ServerStart(); err != nil {
 		return w, err
 	}
-	w.lost = k.Window != "" && !k.Closed && (!w.known || w.start != k.TmuxStart)
-	windows, err := d.Tmux.Windows()
+	w.lost = k.Pane != "" && !k.Closed && (!w.known || w.start != k.TmuxStart)
+	if !w.known || k.Pane != "" && w.start != k.TmuxStart {
+		return w, nil
+	}
+	panes, err := d.Tmux.Panes()
 	if err != nil {
 		return w, err
 	}
-	i := slices.IndexFunc(windows, func(o session.WindowInfo) bool {
-		return o.ID == k.Window || k.Window == "" && o.Name == k.window()
+	i := slices.IndexFunc(panes, func(p session.Pane) bool {
+		return p.ID == k.Pane || k.Pane == "" && p.Name == k.window()
 	})
-	if i >= 0 && (k.Window == "" || w.known && w.start == k.TmuxStart) {
-		w.WindowInfo, w.found = windows[i], true
+	if i >= 0 {
+		w.Pane, w.found = panes[i], true
 	}
 	return w, nil
 }
 
 // remember is list with key added, less its oldest past keptRequests.
-func remember(list []string, key string) []string {
+func remember[T any](list []T, key T) []T {
 	list = append(slices.Clone(list), key)
 	return list[max(len(list)-keptRequests, 0):]
 }

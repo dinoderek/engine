@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 )
 
 // enterDelay is how long Type waits before Enter: an input box can swallow
@@ -47,45 +48,49 @@ var (
 // inputChecks is how often TypeLine looks for its text in the input box.
 const inputChecks = 10
 
-// TypeLine types text into the window's input box and sends it. Unlike Type,
-// it types only into an empty box, after before, and presses Enter only once
+// TypeLine types text into the pane's input box and sends it. Unlike Type, it
+// types only into an empty box, after before, and presses Enter only once
 // that box holds the text: a dialog that opens meanwhile, whose default Enter
-// would take, gets none, and the text stays unsent.
-func (t *Tmux) TypeLine(id, text string, before func() error) error {
-	target := sessionTarget + id
-	if err := t.leaveMode(target); err != nil {
-		return err
+// would take, gets none, and the text stays unsent. A dialog that opens in
+// the moment between a look and the keys after it still gets them. typed is
+// true once any key may have reached the pane.
+func (t *Tmux) TypeLine(pane, text string, before func() error) (typed bool, err error) {
+	if err := t.leaveMode(pane); err != nil {
+		return false, err
 	}
-	box, err := t.input(id)
-	if err == nil && box != "" {
-		err = ErrUnsent
+	for _, step := range []func() error{before, func() error { return nil }} {
+		box, err := t.input(pane)
+		if err == nil && box != "" {
+			err = ErrUnsent
+		}
+		if err == nil {
+			err = step()
+		}
+		if err != nil {
+			return false, err
+		}
 	}
-	if err == nil {
-		err = before()
+	if _, err := t.tmux("send-keys", "-t", pane, "-l", "--", text); err != nil {
+		return true, err
 	}
-	if err != nil {
-		return err
-	}
-	if _, err := t.tmux("send-keys", "-t", target, "-l", "--", text); err != nil {
-		return err
-	}
+	var box string
 	for range inputChecks {
 		t.wait(enterDelay)
-		box, err = t.input(id)
+		box, err = t.input(pane)
 		if err == nil && showsText(box, text) {
-			_, err = t.tmux("send-keys", "-t", target, "Enter")
-			return err
+			_, err = t.tmux("send-keys", "-t", pane, "Enter")
+			return true, err
 		}
 		if err != nil && !errors.Is(err, ErrNoInput) {
-			return err
+			return true, err
 		}
 	}
-	return errors.Join(errors.New("the line was typed but not sent: the input box does not show it"), err)
+	return true, errors.Join(errors.New("the input box does not show the typed line, so it was not sent"), err)
 }
 
-// input is the text in the window's input box, or ErrNoInput.
-func (t *Tmux) input(id string) (string, error) {
-	screen, err := t.Screen(id)
+// input is the text in the pane's input box, or ErrNoInput.
+func (t *Tmux) input(pane string) (string, error) {
+	screen, err := t.PaneScreen(pane)
 	if err != nil {
 		return "", err
 	}
@@ -163,20 +168,21 @@ func InputLine(screen string) (string, bool) {
 // InputText is all the text in the input box InputLine finds: its first line
 // and those below it, to the rule that closes the box. It reports false when
 // the screen does not end in an input box and its footer, as when a dialog
-// has taken its place: a dialog draws a rule or numbered options below any
-// box that the conversation's own text shows.
+// has taken its place. The box is drawn from the first column, where the
+// conversation's own text, which may show another, never starts, and a
+// dialog below it draws a rule or numbered options.
 func InputText(screen string) (string, bool) {
 	lines := typedLines(screen)
 	at, text, ok := inputBox(lines)
-	if !ok {
+	if !ok || indented(lines[at-1]) || indented(lines[at]) {
 		return "", false
 	}
 	closed := false
 	for _, line := range lines[at+1:] {
-		line = strings.TrimSpace(line)
 		rule := strings.HasPrefix(line, "─") || strings.HasPrefix(line, "╰")
+		line = strings.TrimSpace(line)
 		switch {
-		case closed && (rule || strings.HasPrefix(line, "╭") || dialogOption.MatchString(line)):
+		case closed && (strings.HasPrefix(line, "─") || strings.HasPrefix(line, "╭") || dialogOption.MatchString(line)):
 			return "", false
 		case !closed && !rule:
 			text += "\n" + strings.TrimSpace(strings.Trim(line, "│"))
@@ -188,6 +194,8 @@ func InputText(screen string) (string, bool) {
 	}
 	return strings.TrimSpace(text), true
 }
+
+func indented(line string) bool { return strings.TrimLeftFunc(line, unicode.IsSpace) != line }
 
 // dialogOption is the selected one of a dialog's numbered options.
 var dialogOption = regexp.MustCompile(`^│?\s*[❯>›]\s*\d+\.`)
@@ -227,7 +235,7 @@ func (t *Tmux) PaneRunID(pane string) (string, error) {
 // Screen is the visible screen of the window with id, with its escape
 // sequences, as InputLine and InputText read it.
 func (t *Tmux) Screen(id string) (string, error) {
-	return t.tmux("capture-pane", "-p", "-e", "-t", sessionTarget+id)
+	return t.PaneScreen(sessionTarget + id)
 }
 
 // Capture returns the last n lines of the screen of the window with id,
