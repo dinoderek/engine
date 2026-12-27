@@ -30,8 +30,8 @@ const usage = `usage: engine <command>
 commands:
   serve                     run the private control server (engine serve --help)
   do, repo, plan, task      manage server repositories, plans and tasks
-  initiative (or init)      an initiative's brief, ordered plans and ideas, results
-                            and findings (engine initiative --help)
+  initiative (or init)      an initiative's brief, ordered plans and ideas, results,
+                            findings and session (engine initiative --help)
   summary [--json]          open questions, stuck work, running tasks and pending plans
   updates, inbox            read durable task updates or open questions
   ask, reply, resolve       exchange and resolve operator questions
@@ -85,7 +85,8 @@ commands:
                             operator's pane input on the server), or the
                             harness's own
   ps [--json]               list server tasks
-  attach <task>             attach to a task's tmux window, here or over SSH
+  attach <task>             attach to the tmux window of a task or an initiative's
+                            session, here or over SSH
   tell <task> <text>        message a task; a lone - reads the text from stdin
   run <plan>                run a plan by name or ID
   lint <plan>               check a plan: task sections, cycles, the acceptance

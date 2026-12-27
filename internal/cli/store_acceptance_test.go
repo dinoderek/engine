@@ -136,6 +136,12 @@ func engineCommand(ctx context.Context, t *testing.T, home string, args ...strin
 // startServer runs engine serve on db and waits for it to listen.
 func startServer(t *testing.T, home, db string) *serverProcess {
 	t.Helper()
+	return startServerOn(t, home, db, noSQLite3(t))
+}
+
+// startServerOn is startServer with the server's PATH at path.
+func startServerOn(t *testing.T, home, db, path string) *serverProcess {
+	t.Helper()
 	tokenFile := serverToken(home)
 	token, err := control.ReadCredential(tokenFile)
 	if err != nil {
@@ -143,6 +149,7 @@ func startServer(t *testing.T, home, db string) *serverProcess {
 	}
 	p := &serverProcess{t: t, home: home, db: db, token: token, stderr: &syncBuffer{}, client: &http.Client{Transport: &http.Transport{}}}
 	p.cmd = engineCommand(context.Background(), t, home, "serve", "--foreground", "--db", db, "--token-file", tokenFile, "--listen", "127.0.0.1:0")
+	p.cmd.Env = append(p.cmd.Env, "PATH="+path)
 	p.cmd.Stderr = p.stderr
 	stdout, err := p.cmd.StdoutPipe()
 	if err != nil {

@@ -23,7 +23,7 @@ func controlEnv(e Env) controlcmd.Env {
 		}
 		server = &d
 	}
-	return controlcmd.Env{In: e.In, Out: e.Out, Err: e.Err, Home: e.Home, Getenv: e.Getenv, Server: server, Attach: func(args []string) error {
+	return controlcmd.Env{In: e.In, Out: e.Out, Err: e.Err, Home: e.Home, Getenv: e.Getenv, Server: server, Harnesses: adapters(e), Attach: func(args []string) error {
 		code, err := e.Stream(nil, Streams{In: e.In, Out: e.Out, Err: e.Err}, args[0], args[1:]...)
 		if err != nil {
 			return err
@@ -40,7 +40,7 @@ func controlEnv(e Env) controlcmd.Env {
 var removedUsage = map[string]string{
 	"run":    "usage: engine run <plan-id> [--after <plan-or-task-id>,…]  (p<n>)\n",
 	"ps":     "usage: engine ps [--json]  (lists server tasks)\n",
-	"attach": "usage: engine attach <task-id>  (t<n>)\n",
+	"attach": "usage: engine attach <task or initiative>  (t<n> or n<n>)\n",
 	"tell":   "usage: engine tell <task-id> <text...|->  (t<n>)\n",
 	"lint":   "usage: engine lint <plan-id>  (p<n>)\n",
 }

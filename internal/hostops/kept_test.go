@@ -116,14 +116,53 @@ func TestACopyRunsInTheOriginalsDirectoryAndLeavesItAlone(t *testing.T) {
 	resume := r
 	resume.Request, resume.Resume, resume.From, resume.Dir = "open-10", true, "", ""
 	_, err := OpenSession(k.Deps, resume)
-	refused(t, "resuming the copy", err, dir+" is gone")
+	refused(t, "resuming the copy", err, "directory is gone")
 	r.Request, r.Name = "open-11", "n3"
 	_, err = OpenSession(k.Deps, r)
-	refused(t, "another copy", err, dir+" is gone")
+	refused(t, "another copy", err, "directory is gone")
+	if r := (*RefusedError)(nil); !errors.As(err, &r) || r.Cause != CauseDirGone {
+		t.Errorf("its cause: %+v", r)
+	}
+	// One that cannot be read may come back: it is not gone.
+	if err := os.Symlink(dir, dir); err != nil {
+		t.Fatal(err)
+	}
+	_, err = OpenSession(k.Deps, resume)
+	refused(t, "resuming in a directory that cannot be read", err, "directory cannot be read")
+	if strings.Contains(err.Error(), dir) {
+		t.Errorf("it names the operator's directory: %v", err)
+	}
+	if r := (*RefusedError)(nil); !errors.As(err, &r) || r.Cause != CauseTransient {
+		t.Errorf("its cause: %+v", r)
+	}
 	if k.read("n3").Known {
 		t.Error("a refused copy left a record")
 	}
 	k.launches(2)
+}
+
+// Engine makes a session's own worktree again, so its conversation goes on.
+func TestASessionWhoseWorktreeIsMissingResumes(t *testing.T) {
+	t.Parallel()
+	k := newKeptHost(t)
+	first := k.open(k.request())
+	if _, err := CloseSession(k.Deps, CloseSessionRequest{Name: "n1", Request: "open-1"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.RemoveAll(first.Worktree); err != nil {
+		t.Fatal(err)
+	}
+	if got := k.read("n1"); !got.DirGone {
+		t.Errorf("report %+v", got)
+	}
+	resume := k.request()
+	resume.Request, resume.Resume, resume.Conversation, resume.Kickoff = "open-2", true, "", ""
+	if again := k.open(resume); again.Dir != first.Dir || again.Conversation != conv1 {
+		t.Errorf("resumed %+v, opened %+v", again, first)
+	}
+	if got := k.launches(2)[1]; !strings.HasPrefix(got, first.Worktree+"|") || !strings.Contains(got, " resume conv-1 ") {
+		t.Errorf("resumed with %q", got)
+	}
 }
 
 func TestAConversationHasOneLiveWindow(t *testing.T) {

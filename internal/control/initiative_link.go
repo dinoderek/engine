@@ -122,7 +122,7 @@ func (s Service) carded(tx *Tx, a Actor, plan string) {
 // editLink makes an edit that sets fields of a plan's link, with those of its
 // card, if any, checked as an edit of the card alone is.
 func (s Service) editLink(tx *Tx, a Actor, r Request, old Item) (Response, error) {
-	if err := operator(a); err != nil {
+	if err := directs(tx, a); err != nil {
 		return Response{}, err
 	}
 	fields, card := []string{}, []string{}

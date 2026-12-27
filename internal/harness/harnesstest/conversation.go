@@ -52,16 +52,32 @@ func checkConversations(t *testing.T, build New) {
 			t.Errorf("took the conversation ID %q", bad)
 		}
 	}
+	if got := names.Calling(); got != "" {
+		t.Errorf("the calling conversation is %q, outside any", got)
+	}
+	if dir, err := names.Dir(id); err == nil {
+		t.Errorf("a conversation this host never had is in %q", dir)
+	}
 	if names.Compacting("") {
 		t.Error("a compaction, from nothing")
 	}
 }
 
 // fakeConversations are a Fake's when Named: an ID is letters, digits and
-// dashes, and a screen that holds "COMPACTING" shows a compaction.
-type fakeConversations struct{}
+// dashes, and a screen that holds "COMPACTING" shows a compaction. Current is
+// the calling one, and Dirs says where each was started.
+type fakeConversations struct{ f *Fake }
 
-func (f *Fake) Conversations() (harness.Conversations, bool) { return fakeConversations{}, f.Named }
+func (f *Fake) Conversations() (harness.Conversations, bool) { return fakeConversations{f}, f.Named }
+
+func (c fakeConversations) Calling() string { return c.f.Current }
+
+func (c fakeConversations) Dir(id string) (string, error) {
+	if dir, ok := c.f.Dirs[id]; ok {
+		return dir, nil
+	}
+	return "", errors.New("no such fake conversation")
+}
 
 var fakeID = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
 
@@ -88,4 +104,12 @@ func fakeConversationArgs(c harness.Conversation) string {
 		return " copy " + hosts.ShellWord(c.From) + " " + hosts.ShellWord(c.ID)
 	}
 	return " start " + hosts.ShellWord(c.ID)
+}
+
+// RunLimit is what Marked says of the run's usage limit marker.
+func (f *Fake) RunLimit(dir string) (int64, bool) {
+	if f.Marked == nil {
+		return 0, false
+	}
+	return f.Marked(dir)
 }

@@ -23,6 +23,8 @@ type InitiativeView struct {
 	Findings []InitiativeFinding `json:"findings,omitempty"`
 	// Session is its current session, once it has had one.
 	Session *SessionRow `json:"session,omitempty"`
+	// Kept is what is kept of its session, open or not, once it has had one.
+	Kept *SessionView `json:"kept,omitempty"`
 }
 
 // InitiativePlan is one plan or idea of an initiative. Dropped is why it was
@@ -75,6 +77,7 @@ func (s Service) showInitiative(tx *Tx, item Item, after *RecordCursor) Response
 			out.Session = &rows[0]
 		}
 	}
+	out.Kept = s.sessionShown(tx, item)
 	// Only the first page carries the brief, plans, findings and session.
 	var next *RecordCursor
 	out.Measures, next = tx.measureSummaries(item.ID, RecordCursor{}, maxBody-len(tx.encode(out)))

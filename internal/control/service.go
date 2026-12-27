@@ -21,6 +21,10 @@ type Service struct {
 	Reconcile func(string) error
 	// Observe reads an attempt's cached host observation; nil reports unknown.
 	Observe func(attempt string) Observation
+	// Sight reads what the session loop last saw of an initiative's session;
+	// nil reports unknown. SessionChanged has the loop look at once.
+	Sight          func(attempt string) Sight
+	SessionChanged func()
 	// Hosts reads the coordinator's latest pass over the hosts; nil reports none.
 	Hosts func() HostStatus
 	// RecoveryPolicy reads the policy the coordinator holds; nil reports none.
@@ -61,7 +65,7 @@ func (s Service) now() time.Time {
 }
 
 // readOps change no record: each runs on a view, beside the others.
-var readOps = []string{"unattended-show", "decisions", "conversion-preview", "get", "list", "plan-view", "updates", "inbox", "attempts", "merge-queue", "session-view", "host-status", "host-log", "balance-show", "recovery-status", "overview", "summary", "plan-detail", "reviews", "timeline", "timeline-floor", "review-metrics", "review-export", "timeline-export", "archive-list", "archive-get", "gate-runs", "gate-report", "gate-adoption", OpProgress, OpStatus, OpReportSettings, OpChangePreview, OpDeleted, OpInitiative, OpBrief, OpFileGet, OpFileList, OpMeasureList}
+var readOps = []string{"unattended-show", "decisions", "conversion-preview", "get", "list", "plan-view", "updates", "inbox", "attempts", "merge-queue", "session-view", "host-status", "host-log", "balance-show", "recovery-status", "overview", "summary", "plan-detail", "reviews", "timeline", "timeline-floor", "review-metrics", "review-export", "timeline-export", "archive-list", "archive-get", "gate-runs", "gate-report", "gate-adoption", OpProgress, OpStatus, OpReportSettings, OpChangePreview, OpDeleted, OpInitiative, OpBrief, OpFileGet, OpFileList, OpMeasureList, OpInitiativeSettings}
 
 // unknownOperation opens the refusal of an operation this server lacks, by
 // which a newer client tells an older server.
@@ -113,6 +117,9 @@ func (s Service) Execute(a Actor, r Request) (Response, error) {
 	err = cmp.Or(err, refused)
 	if sup, ok := errors.AsType[*supersession](err); ok {
 		return Response{}, s.supersede(sup)
+	}
+	if err == nil && s.SessionChanged != nil && wakesSessions(a, r) {
+		s.SessionChanged()
 	}
 	return out, err
 }
@@ -177,7 +184,10 @@ func (s Service) checkReconcile(a Actor, r Request) (string, error) {
 	var state string
 	err := s.Store.Read(context.Background(), func(tx *Tx) error {
 		at, _ := tx.Attempt(r.ID)
-		state = at.State
+		if state = at.State; tx.item(at.Item).Kind == KindInitiative {
+			// No run records its window, so the host check would find none.
+			return &Problem{Status: 409, Reason: ReasonReconcileRefused, Message: "end an initiative's session with engine initiative session close " + at.Item}
+		}
 		return nil
 	})
 	if err != nil {
@@ -231,13 +241,13 @@ func (s Service) apply(tx *Tx, a Actor, r Request) (Response, error) {
 	if err := deliveryFields(a, r); err != nil {
 		return Response{}, err
 	}
-	if err := cmp.Or(behindFields(a, r), idsField(r), quoteField(r), hostField(a, r), observationField(r), instructionField(r), incidentField(a, r), reviewFields(r), filterField(r), floorFields(r), progressFields(r), gateFields(r), reportFields(r), upgradeField(r), resultField(r), balanceField(r), settingsField(r), pinFields(r), setField(r)); err != nil {
+	if err := cmp.Or(behindFields(a, r), idsField(r), quoteField(r), hostField(a, r), observationField(r), instructionField(r), incidentField(a, r), reviewFields(r), filterField(r), floorFields(r), progressFields(r), gateFields(r), reportFields(r), upgradeField(r), resultField(r), balanceField(r), settingsField(r), pinFields(r), setField(r), sessionField(r)); err != nil {
 		return Response{}, err
 	}
 	if r.Incident != nil {
 		return s.incident(tx, r)
 	}
-	if a.Role == "worker" && (r.Op == "stop" || r.Op == "task-stop") {
+	if a.Role == "worker" && (r.Op == "stop" || r.Op == "task-stop") && initiativeSession(tx, a).ID == "" {
 		return s.stopOwn(tx, a, r)
 	}
 	switch r.Op {
@@ -328,6 +338,10 @@ func (s Service) apply(tx *Tx, a Actor, r Request) (Response, error) {
 	case OpInitiative, OpBrief, OpFinding, OpFindingClose,
 		OpFilePut, OpFileGet, OpFileList, OpFileRemove, OpFileRestore, OpMeasureAdd, OpMeasureList, OpMeasureTarget:
 		return s.initiative(tx, a, r)
+	case OpSessionOpen, OpSessionClose, OpSessionAttach:
+		return s.session(tx, a, r)
+	case OpInitiativeSettings, OpInitiativeSettingsChange:
+		return s.initiativeSettings(tx, a, r)
 	case OpPlanFinish:
 		return s.finishIdea(tx, a, r)
 	case OpChangePreview:
@@ -458,7 +472,7 @@ func workerItem(tx *Tx, a Actor, id string) bool {
 	at := tx.attempt(a.Attempt)
 	owner := tx.item(at.Item)
 	item := tx.item(id)
-	return id == owner.ID || owner.Kind == "plan" && item.Plan == owner.ID
+	return id == owner.ID || owner.Kind == "plan" && item.Plan == owner.ID || owner.Kind == KindInitiative && initiativeOf(tx, item) == owner.ID
 }
 
 // Encode is a JSON value for a CLI or test.

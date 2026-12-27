@@ -129,7 +129,8 @@ func TestAnInitiativeIsShownAsText(t *testing.T) {
 		Waiting:    []control.SummaryPlan{{ID: "p2", Name: "demo-p2", Repo: "owner/demo", Title: "Second", Status: "executing", Coordinating: true, Total: 2, Waiting: []string{"session exited"}}},
 		Unrecorded: []string{"p3"},
 		Findings:   []control.InitiativeFinding{{ID: 7, Text: "It is\nslow", Item: "t9", By: "a8", At: at}, {ID: 8, Text: "It is big", By: "operator", At: at}},
-		Session:    &control.SessionRow{Attempt: "a6", Host: "devbox", Observed: "idle", Started: at},
+		Kept: &control.SessionView{KeptSession: control.KeptSession{Initiative: "n5", Open: true, Name: "demo-goal-n5", OpenedAt: at}, Attempt: "a6", Host: "devbox",
+			Window: "@6", Sight: control.Sight{State: "waiting", Address: "https://apps.example/a6"}},
 	}
 	want := `demo-goal-n5  Reach the goal — open (version 4)
 
@@ -169,7 +170,9 @@ Open findings
    8  It is big (operator, 07 Nov 2026)
 
 Session
-   a6 on devbox · idle · since 07 Nov 09:00 UTC
+   demo-goal-n5 — open on devbox · waiting · since 07 Nov 09:00 UTC
+   Carry on at https://apps.example/a6
+   or here with engine attach n5
 `
 	if got := initiativeText(v); got != want {
 		t.Errorf("show prints\n%s\nwant\n%s", got, want)

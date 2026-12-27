@@ -126,3 +126,21 @@ func TestAnOvertakenLineIsNotTypedTwice(t *testing.T) {
 	}
 	k.screen(opened.Window, "got: next")
 }
+
+// A window that is gone still says when its usage limit resets, and the key
+// that signs its text, for a caller that missed its opening.
+func TestAGoneSessionReportsItsLimitAndKey(t *testing.T) {
+	t.Parallel()
+	k := newKeptHost(t)
+	k.fake.Marked = func(dir string) (int64, bool) { return 1700000000, strings.Contains(dir, "n1") }
+	opened := k.open(k.request())
+	if got := k.read("n1"); got.PaneKey != opened.PaneKey || got.PaneKey == "" || got.ResetsAt != 0 {
+		t.Errorf("alive: %+v, opened with %+v", got, opened)
+	}
+	if err := k.Tmux.KillWindow(opened.Window); err != nil {
+		t.Fatal(err)
+	}
+	if got := k.read("n1"); got.Alive || got.PaneKey != opened.PaneKey || got.ResetsAt != 1700000000 {
+		t.Errorf("gone: %+v", got)
+	}
+}

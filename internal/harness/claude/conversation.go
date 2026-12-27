@@ -1,21 +1,25 @@
 package claude
 
 import (
+	"bufio"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strconv"
+	"strings"
 
 	"github.com/dinoderek/engine/internal/harness"
 	"github.com/dinoderek/engine/internal/hosts"
 )
 
 // Conversations: Claude Code takes a conversation's ID from its launch.
-func (Adapter) Conversations() (harness.Conversations, bool) { return conversations{}, true }
+func (a Adapter) Conversations() (harness.Conversations, bool) { return conversations(a), true }
 
-type conversations struct{}
+type conversations Adapter
 
 // conversationArgs are the options that open the session on c, or none.
 func conversationArgs(c harness.Conversation) string {
@@ -40,16 +44,77 @@ func (conversations) CheckID(id string) error {
 	return nil
 }
 
+// stateDir is where Claude Code keeps its sessions' files.
+func (a Adapter) stateDir() string {
+	if dir := a.env.Var("CLAUDE_CONFIG_DIR"); dir != "" {
+		return dir
+	}
+	return filepath.Join(a.env.Home, ".claude")
+}
+
+// Calling reads what Claude Code sets in the shells of its sessions, in the
+// desktop app as in a terminal.
+func (c conversations) Calling() string { return c.env.Var("CLAUDE_CODE_SESSION_ID") }
+
+// Dir reads the conversation's transcript, which Claude Code keeps in a
+// folder named after the directory it finds the conversation from. Its
+// records say where the session was, which a cd changes: the one that gives
+// the folder its name is the one to resume in.
+func (c conversations) Dir(id string) (string, error) {
+	if err := c.CheckID(id); err != nil {
+		return "", err
+	}
+	files, err := filepath.Glob(filepath.Join(Adapter(c).stateDir(), "projects", "*", id+".jsonl"))
+	if err != nil {
+		return "", err
+	}
+	if len(files) == 0 {
+		return "", fmt.Errorf("this host has no transcript of conversation %s", id)
+	}
+	if len(files) > 1 {
+		return "", fmt.Errorf("this host has several transcripts of conversation %s: %s", id, strings.Join(files, ", "))
+	}
+	f, err := os.Open(files[0])
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = f.Close() }()
+	folder := filepath.Base(filepath.Dir(files[0]))
+	for r := bufio.NewReader(f); ; {
+		line, err := r.ReadBytes('\n')
+		var record struct {
+			CWD string `json:"cwd"`
+		}
+		if json.Unmarshal(line, &record) == nil && filepath.IsAbs(record.CWD) && folderOf(record.CWD, folder) {
+			return record.CWD, nil
+		}
+		if errors.Is(err, io.EOF) {
+			return "", fmt.Errorf("the transcript %s does not say where conversation %s was started", files[0], id)
+		}
+		if err != nil {
+			return "", err
+		}
+	}
+}
+
+// folderOf reports whether folder is the project folder of dir. Claude Code
+// cuts a long name short and ends it otherwise.
+func folderOf(dir, folder string) bool {
+	name := notAlphanumeric.ReplaceAllString(dir, "-")
+	return name == folder || len(name) > longFolder && strings.HasPrefix(folder, name[:longFolder])
+}
+
+const longFolder = 200
+
+// notAlphanumeric is what the name of a project's folder has a dash for.
+var notAlphanumeric = regexp.MustCompile(`[^A-Za-z0-9]`)
+
 // address is where the operator opens the live session ag in Claude's apps,
 // or "" when it has no Remote Control: Claude Code keeps the remote
 // session's ID in its own file for the process. The window shows the address
 // too, but so can text in the conversation.
 func (a Adapter) address(ag Agent) string {
-	dir := a.env.Var("CLAUDE_CONFIG_DIR")
-	if dir == "" {
-		dir = filepath.Join(a.env.Home, ".claude")
-	}
-	data, err := os.ReadFile(filepath.Join(dir, "sessions", strconv.Itoa(ag.PID)+".json"))
+	data, err := os.ReadFile(filepath.Join(a.stateDir(), "sessions", strconv.Itoa(ag.PID)+".json"))
 	var s struct {
 		SessionID string `json:"sessionId"`
 		Remote    string `json:"bridgeSessionId"`

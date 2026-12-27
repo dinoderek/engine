@@ -10,8 +10,8 @@ func planView(tx *Tx, a Actor, id string) (Response, error) {
 	if !ok || item.Kind != "plan" {
 		return Response{}, problem(404, "unknown plan")
 	}
-	if at, _ := tx.Attempt(a.Attempt); a.Role == "worker" && at.Item != id {
-		return Response{}, problem(403, "only the plan execution can read its full plan view")
+	if !workerItem(tx, a, id) {
+		return Response{}, problem(403, "only the plan's execution, or its initiative's session, can read its full plan view")
 	}
 	repo, _ := tx.Item(item.Repo)
 	out := Response{Items: []Item{withStatus(tx, item), repo}}

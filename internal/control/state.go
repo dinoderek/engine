@@ -35,7 +35,7 @@ func (s Service) transition(tx *Tx, a Actor, r Request) (Response, error) {
 			return Response{}, problem(409, "only a prepared plan can be approved")
 		}
 		item.State = "approved"
-		item.ApprovedVersion = item.Version
+		item.ApprovedVersion, item.SessionStop = item.Version, nil
 		item.Initiative = item.Initiative.plan()
 	case "run", "stop":
 		var err error
@@ -68,9 +68,13 @@ func (s Service) transition(tx *Tx, a Actor, r Request) (Response, error) {
 	return Response{Item: &item}, nil
 }
 
-// operatorIntent is the operator's run or stop of a plan (coordinate), and
-// the reason a stop gives, when it gives one.
+// operatorIntent is the operator's run or stop of a plan (coordinate), or its
+// initiative's session's (sessionIntent), and the reason a stop gives, when it
+// gives one.
 func (s Service) operatorIntent(tx *Tx, a Actor, item *Item, r Request) (why string, err error) {
+	if own := initiativeSession(tx, a); own.ID != "" {
+		return s.sessionIntent(tx, a, own, item, r)
+	}
 	if err = operator(a); err != nil {
 		return "", err
 	}
@@ -96,6 +100,7 @@ func (s Service) coordinate(tx *Tx, item *Item, op string, after []string) error
 		if op != "run" {
 			return problem(400, "only run takes --after")
 		}
+		item.SessionStop = nil
 		return setAfter(tx, item, after)
 	}
 	if op == "stop" && item.Coordinating {
@@ -105,7 +110,7 @@ func (s Service) coordinate(tx *Tx, item *Item, op string, after []string) error
 		// What an earlier run found no longer says anything of this one.
 		tx.dropCauses(item.ID)
 	}
-	item.Coordinating = op == "run"
+	item.Coordinating, item.SessionStop = op == "run", nil
 	item.After, item.AfterNotice, item.AfterSince = nil, "", time.Time{}
 	return nil
 }

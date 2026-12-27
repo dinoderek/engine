@@ -1,5 +1,7 @@
 package control
 
+import "slices"
+
 // executionOwner is the item a worker's execution runs: its task, or its
 // plan for a planner.
 func executionOwner(tx *Tx, a Actor) Item {
@@ -16,6 +18,9 @@ func readable(tx *Tx, a Actor, id string) bool {
 	if id == owner.ID || id == owner.Repo || id == owner.Plan {
 		return true
 	}
+	if owner.Kind == KindInitiative {
+		return sessionReads(tx, owner, id)
+	}
 	item, _ := tx.Item(id)
 	if item.Kind == KindInitiative {
 		return id == initiativeOf(tx, owner)
@@ -24,6 +29,15 @@ func readable(tx *Tx, a Actor, id string) bool {
 		return true
 	}
 	return dependencyReadable(tx, owner, id)
+}
+
+// sessionReads reports whether the session of the initiative owner reads id:
+// one of its plans or ideas, a card of one, or what one of them depends on.
+func sessionReads(tx *Tx, owner Item, id string) bool {
+	if initiativeOf(tx, tx.item(id)) == owner.ID {
+		return true
+	}
+	return slices.ContainsFunc(tx.PlansOfInitiative(owner.ID), func(p Item) bool { return dependencyReadable(tx, p, id) })
 }
 
 func dependencyReadable(tx *Tx, owner Item, id string) bool {

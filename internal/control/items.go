@@ -7,6 +7,14 @@ import (
 	"strings"
 )
 
+// serverOwned reports whether item, to be created, sets a field that only the
+// server writes, or one of a repository's on anything else.
+func serverOwned(item Item) bool {
+	return item.FollowUps || item.ID != "" || item.Version != 0 ||
+		item.Attempt != "" || item.Coordinating || item.ApprovedVersion != 0 || item.State != "" || readOnly(item) || item.Held || item.HeldBy != "" || item.PinReason != "" || item.Result != "" || item.SessionStop != nil ||
+		!item.StoppedAt.IsZero() || item.PR != "" || item.Kind != "repo" && (item.Slug != "" || item.Remote != "") || len(item.After) > 0 || item.AfterNotice != "" || !item.AfterSince.IsZero()
+}
+
 func (s Service) create(tx *Tx, a Actor, r Request) (Response, error) {
 	item := r.Item
 	if item.Priority != "" {
@@ -22,7 +30,10 @@ func (s Service) create(tx *Tx, a Actor, r Request) (Response, error) {
 	if item.Kind == KindInitiative {
 		return s.createInitiative(tx, a, r)
 	}
-	if item.FollowUps || item.ID != "" || item.Version != 0 || item.Attempt != "" || item.Coordinating || item.ApprovedVersion != 0 || item.State != "" || readOnly(item) || item.Held || item.HeldBy != "" || item.PinReason != "" || item.Result != "" || len(item.After) > 0 || item.AfterNotice != "" || !item.AfterSince.IsZero() {
+	if err := noHost(r); err != nil {
+		return Response{}, err
+	}
+	if serverOwned(item) {
 		return Response{}, problem(400, "server-owned fields cannot be set on creation")
 	}
 	if err := validateCreation(tx, a, item); err != nil {
@@ -84,6 +95,9 @@ func (s Service) edit(tx *Tx, a Actor, r Request) (Response, error) {
 	}
 	if old.Kind == KindInitiative {
 		return s.editInitiative(tx, a, r, old)
+	}
+	if err := noHost(r); err != nil {
+		return Response{}, err
 	}
 	if r.Item.Initiative != nil || slices.ContainsFunc(r.Set, isLinkField) {
 		return s.editLink(tx, a, r, old)

@@ -103,6 +103,11 @@ type Item struct {
 	Deleted *Deletion `json:"deleted,omitempty"`
 	// Initiative is a plan's place in its initiative, when it has one.
 	Initiative *InitiativeLink `json:"initiative,omitempty"`
+	// Host is where an initiative keeps its session, when not on the host the
+	// server's setting names (InitiativeSettings).
+	Host string `json:"host,omitempty"`
+	// SessionStop is set while a plan is stopped by its initiative's session.
+	SessionStop *SessionStop `json:"session_stop,omitempty"`
 	// Progress is a plan in plan delivery's derived facts, and Landed and
 	// DeliveryWait a task's of such a plan, in read responses (withDelivery).
 	// None is ever stored.
@@ -409,6 +414,8 @@ type Request struct {
 	// Observations is a gate-observations-submit's; every other operation
 	// refuses it.
 	Observations *ObservationUpload `json:"observations,omitempty"`
+	// Session is what an initiative-session-attach copies.
+	Session *SessionSource `json:"session,omitempty"`
 }
 
 // Response contains one operation's result. Credentials are only returned at dispatch.
@@ -488,5 +495,6 @@ type Response struct {
 	Observations *ObservationsKept `json:"observations,omitempty"`
 	Observed     *ObservedRun      `json:"observed,omitempty"`
 	// Initiative is an initiative read's.
-	Initiative *InitiativeView `json:"initiative,omitempty"`
+	Initiative         *InitiativeView     `json:"initiative,omitempty"`
+	InitiativeSettings *InitiativeSettings `json:"initiative_settings,omitempty"`
 }

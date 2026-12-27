@@ -6,12 +6,13 @@ import "slices"
 // row that is not JSON, as waiting does not.
 const linked = "CASE WHEN json_valid(data) THEN json_extract(data, '$.initiative.id') END"
 
-// initiativeSchema keeps every brief an initiative had and its findings, and
-// indexes the plans that point to an initiative.
+// initiativeSchema keeps every brief an initiative had, its findings and what
+// is known of its session, and indexes the plans that point to an initiative.
 const initiativeSchema = recordSchema + `CREATE TABLE IF NOT EXISTS initiative_briefs (initiative TEXT NOT NULL, version INTEGER NOT NULL,
  data TEXT NOT NULL, PRIMARY KEY(initiative, version)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS initiative_findings (id INTEGER PRIMARY KEY, initiative TEXT NOT NULL, data TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS initiative_findings_of ON initiative_findings(initiative, id);
+CREATE TABLE IF NOT EXISTS initiative_sessions (initiative TEXT PRIMARY KEY, data TEXT NOT NULL) WITHOUT ROWID;
 ` + "CREATE INDEX IF NOT EXISTS items_initiative ON items(" + linked + ") WHERE " + linked + " IS NOT NULL;\n"
 
 // work is the condition that a row of items is not an initiative, and
