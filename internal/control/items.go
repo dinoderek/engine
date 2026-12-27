@@ -19,6 +19,9 @@ func (s Service) create(tx *Tx, a Actor, r Request) (Response, error) {
 	if strings.TrimSpace(item.Title) == "" {
 		return Response{}, problem(400, "title is required")
 	}
+	if item.Kind == KindInitiative {
+		return s.createInitiative(tx, a, r)
+	}
 	if item.FollowUps || item.ID != "" || item.Version != 0 || item.Attempt != "" || item.Coordinating || item.ApprovedVersion != 0 || item.State != "" || readOnly(item) || item.Held || item.HeldBy != "" || item.PinReason != "" || item.Result != "" || len(item.After) > 0 || item.AfterNotice != "" || !item.AfterSince.IsZero() {
 		return Response{}, problem(400, "server-owned fields cannot be set on creation")
 	}
@@ -48,6 +51,8 @@ func (s Service) create(tx *Tx, a Actor, r Request) (Response, error) {
 			return Response{}, err
 		}
 	}
+	link := item.Initiative
+	item.Initiative = nil
 	tx.PutItem(item)
 	if err := validateGraph(tx, item, nil); err != nil {
 		return Response{}, err
@@ -58,6 +63,14 @@ func (s Service) create(tx *Tx, a Actor, r Request) (Response, error) {
 	}
 	r.ID = item.ID
 	tx.AppendUpdate(a, r, "created", item.Title, s.now())
+	if item.Kind == "task" {
+		s.carded(tx, a, item.Plan)
+	}
+	if link != nil {
+		if item, err = s.link(tx, a, item, linkFields(*link), *link); err != nil {
+			return Response{}, err
+		}
+	}
 	return Response{Item: &item, Updates: joined}, nil
 }
 
@@ -68,6 +81,12 @@ func (s Service) edit(tx *Tx, a Actor, r Request) (Response, error) {
 	}
 	if !workerItem(tx, a, r.ID) {
 		return Response{}, problem(403, "cannot edit another execution's item")
+	}
+	if old.Kind == KindInitiative {
+		return s.editInitiative(tx, a, r, old)
+	}
+	if r.Item.Initiative != nil || slices.ContainsFunc(r.Set, isLinkField) {
+		return s.editLink(tx, a, r, old)
 	}
 	if slices.Contains(r.Set, "plan") || slices.Contains(r.Set, "alone") {
 		return s.movePlan(tx, a, r, old)

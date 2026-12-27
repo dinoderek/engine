@@ -152,6 +152,9 @@ func itemControls(it control.Item, at control.Attempt, around surroundings) Cont
 	var actions []string
 	if it.Kind == "plan" {
 		actions = planActions(it.State, it.ApprovedVersion > 0, it.Coordinating)
+		if it.Initiative != nil && it.Initiative.Idea {
+			actions = slices.DeleteFunc(actions, func(a string) bool { return a == actApprove })
+		}
 		// A plan waiting on others is run now, or stopped to drop the wait.
 		if len(it.After) > 0 && slices.Equal(actions, []string{actRun}) {
 			actions = append(actions, actStop)

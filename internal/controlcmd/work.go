@@ -39,6 +39,10 @@ func workArgs(r *control.Request, pos []string, bodyFile string) error {
 		}
 		r.Item.Short = pos[1]
 		pos = pos[:1]
+	case control.OpPlanFinish:
+		if l := r.Item.Initiative; r.Item.PR == "" || l == nil || l.Result == "" || l.Lesson == "" {
+			return fmt.Errorf("plan finish requires --pr, --result and --lesson")
+		}
 	case "drop", "reopen", "delete", "restore":
 		return changedItems(r, pos)
 	}
@@ -48,7 +52,7 @@ func workArgs(r *control.Request, pos []string, bodyFile string) error {
 	return positionals(r, pos)
 }
 
-// changedItems are the plans and tasks one drop, reopen, delete or restore
+// changedItems are the plans, tasks and initiatives one drop, reopen, delete or restore
 // names. Commas may separate them too.
 func changedItems(r *control.Request, pos []string) error {
 	ids := words(strings.Join(pos, ","))

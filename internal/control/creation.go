@@ -9,6 +9,12 @@ func validateCreation(tx *Tx, a Actor, item Item) error {
 	if item.Word != "" && (item.Kind == "repo" || !wordPattern.MatchString(item.Word)) {
 		return problem(400, "invalid naming fields: word must be 2–16 lowercase letters or digits")
 	}
+	if item.Initiative != nil && (item.Kind != "plan" || a.Role != "operator") {
+		return problem(400, "only the operator links to an initiative, and only a plan")
+	}
+	if item.Initiative != nil && item.Initiative.ID == "" {
+		return problem(400, "a plan's link names its initiative")
+	}
 	switch item.Kind {
 	case "repo":
 		if err := operator(a); err != nil {
@@ -23,7 +29,7 @@ func validateCreation(tx *Tx, a Actor, item Item) error {
 	case "plan", "task":
 		return validateWork(tx, a, item)
 	default:
-		return problem(400, "kind must be repo, plan or task")
+		return problem(400, "kind must be repo, initiative, plan or task")
 	}
 	return nil
 }

@@ -19,12 +19,15 @@ const Usage = "Plans and tasks accept names or IDs, ignoring case. --repo also a
 	"engine plan create --repo <repo> --word <word> --title <text> --body-file <path|-> [--priority P0|P1|P2] [--delivery task|plan] [--harness <name> --pin-reason <reason>]\n" +
 	"engine plan|task edit <id> [--version <n>] [--title <text>] [--body-file <path|->] [--plan <plan>|--alone (task only)] [--depends <ids>] [--requires <caps>] [--tier <tier>] [--harness <name> --pin-reason <reason>] [--api-key-name <name>]\n" +
 	"  An edit changes only the fields it names; an empty value, as in --harness=, clears one.\n" +
+	"engine initiative …   (alias init; engine initiative --help for its usage)\n" +
+	"engine plan create|edit … [--initiative <initiative>] [--idea[=false]] [--order <n>] [--result <text>] [--lesson <text>]   (the plan's place in an initiative; an empty --initiative= leaves it)\n" +
+	"engine plan finish <idea> --pr <url> --result <text> --lesson <text>   (an idea done outside engine)\n" +
 	"engine plan preview <id>\n" +
 	"engine repo|plan delivery <id> --version <n> --delivery task|plan [--snapshot <hash>]\n" +
 	"engine repo gates <id> --version <n> --focused <command> --full <command> [--check <name>]... [--full-refresh]   (replaces the gate contract)\n" +
 	"engine task create --repo <repo> --word <word> --plan <id> --title <text> --body-file <path|-> [--priority P0|P1|P2] [--harness <name> --pin-reason <reason> [--api-key-name <name>]]\n" +
 	"engine plan show|list|edit|approve|state <id> [--version <n>] [--state <state>]\n" +
-	"engine drop|reopen|delete|restore <plan-or-task-id>... [--why <text>] [--version <n>]   (all or none; a version goes with one)\n" +
+	"engine drop|reopen|delete|restore <plan-or-task-id>... [--why <text>] [--version <n>]   (all or none; a version goes with one; delete and restore take an initiative too)\n" +
 	"  drop ends the work and keeps its branch; reopen brings it back; delete hides it from every list, dropping it first; restore undoes a delete.\n" +
 	"  engine plan cancel <plan-id> and engine task cancel <task-id> drop one.\n" +
 	"engine plan stop <plan-id> [--why <text>]   (a session stops its own task with it, and must say why)\n" +

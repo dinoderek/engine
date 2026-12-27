@@ -182,7 +182,7 @@ func (s Service) listDeleted(tx *Tx, a Actor) (Response, error) {
 	return out, nil
 }
 
-// deletedItems are the deleted plans and tasks, by ID.
+// deletedItems are the deleted plans and tasks, by ID, and no initiative.
 func (t *Tx) deletedItems() []Item {
-	return fetchAll[Item](t, "SELECT data FROM items INDEXED BY items_deleted WHERE "+deleted+byNumber)
+	return fetchAll[Item](t, "SELECT data FROM items INDEXED BY items_deleted WHERE "+deleted+" AND "+work+byNumber)
 }

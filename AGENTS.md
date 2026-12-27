@@ -68,6 +68,7 @@
 | a plan's final PR, finalisation turn, delivery or cleanup | `docs/plan-finalisation.md` |
 | integration requests, evidence, queue or its coordinator pass, a plan task's start, refresh revalidation or integrated tasks' dependants | `docs/plan-integration.md` |
 | `engine ui` or the session view | `docs/dashboard.md`; its look: `docs/dashboard-style.md` |
+| initiatives, their ideas, results or findings | `docs/initiatives.md` |
 | dropping, reopening, deleting or restoring work | `docs/changing-work.md` |
 | what `engine ui` writes, the inbox, plan and task control, its `--host`, Origin check or request keys | `docs/dashboard-writes.md` |
 | host config, placement, attempts or session access | `docs/hosts-and-sessions.md` |
@@ -100,8 +101,8 @@
 - **Keep the docs true.** A change to layout, layers, tests, gates or
   versions updates its owning doc in the same PR.
 
-`./dev test docs-check` enforces the doc rules in `docs/quality-gates.md`;
-the rest here is yours and the reviewer's.
+`./dev test docs-check` enforces the rules in `docs/quality-gates.md`;
+the rest is yours and the reviewer's.
 
 ## Workflow
 
