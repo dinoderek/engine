@@ -58,10 +58,11 @@ the latest for now, and `measure target` for the goal. Units stay fixed.
 
 ## Who may do what
 
-The operator's credential does everything. A session of a plan of the
-initiative, planner or executor, reads it, its brief and its thread, and
-records findings, manages files and records measurements. A session of any other plan
-sees nothing of it, not even that it exists.
+The operator's credential does everything. The initiative's own session
+and its plans' planners and executors can manage files and measurements.
+Only the operator can restore a hidden file. Linked plan sessions can
+also read the initiative, brief and thread and record findings. Other
+plans' sessions see nothing of it, not even that it exists.
 
 ## When you add an operation or a list
 
