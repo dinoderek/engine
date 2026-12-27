@@ -149,6 +149,9 @@ func (c *Conversion) target(tx *Tx, p Item, tasks []Item) {
 var taskInstructions = regexp.MustCompile(`(?i)\b(merge-ready|gh\s+pr\s+(create|merge)|(?:open|create|raise|submit|publish|merge)\s+(?:(?:a|an|the|your|one|its|draft|new)\s+)*(?:pr|pull request)|request\s+(?:(?:a|the)\s+)?merge)\b`)
 
 func (c *Conversion) inspect(tx *Tx, it Item, check func(Attempt) BranchStatus) {
+	if it.State == StateCancelled {
+		return // nothing of it is left to convert
+	}
 	for _, q := range tx.QuestionStatuses(it.ID) {
 		if q.State == "open" {
 			c.block(fmt.Sprintf("%s open question %d", it.ID, q.ID))
@@ -243,7 +246,7 @@ func (g conversionGraph) item(id string) Item {
 func remainingAttempts(tx *Tx, id string) []Attempt {
 	var attempts []Attempt
 	for _, t := range tx.ItemsOfPlan(id) {
-		if t.State != "done" {
+		if !Closed(t.State) {
 			attempts = append(attempts, tx.AttemptsFor(t.ID)...)
 		}
 	}

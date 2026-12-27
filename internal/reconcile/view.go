@@ -254,8 +254,8 @@ type Action struct {
 	Step *control.QueueStep
 }
 
-// open reports whether the item is unfinished.
-func (t Item) open() bool { return t.State != "done" }
+// open reports whether the item is unfinished: neither done nor dropped.
+func (t Item) open() bool { return !control.Closed(t.State) }
 
 // state is the item's state as coordination reads it: a vanished attempt
 // leaves its task ready to dispatch again, unless an operator question

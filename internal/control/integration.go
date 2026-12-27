@@ -216,10 +216,8 @@ func integrable(tx *Tx, item, plan Item, ev *Evidence) error {
 	case ev.Base != plan.Integration.Tip:
 		return problem(409, "the base is not %s's integration tip %s: rebuild on it", plan.ID, plan.Integration.Tip)
 	}
-	acceptance, err := planAcceptance(tx, plan)
-	if err != nil {
-		return problem(409, "plan delivery needs one acceptance task: %v", err)
-	}
+	// A plan with no single final task still takes its other tasks' work.
+	acceptance, _ := planAcceptance(tx, plan)
 	own := item.ID == acceptance
 	switch {
 	case ev.Scope == ScopeFull && ev.sync() && !own:

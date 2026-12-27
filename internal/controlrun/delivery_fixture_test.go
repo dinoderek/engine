@@ -135,9 +135,11 @@ type gitHost struct {
 	// answers it instead. deleting runs before a branch deletion, and
 	// deleteErr fails it before it runs.
 	duringMerge func()
-	mergeReply  *hostops.Merged
-	deleting    func()
-	deleteErr   error
+	// duringIntegrate runs once, while the next integrate call is out.
+	duringIntegrate func()
+	mergeReply      *hostops.Merged
+	deleting        func()
+	deleteErr       error
 }
 
 func newGitHost(t *testing.T, h *host, viaSSH bool) *gitHost {
@@ -173,6 +175,10 @@ func (g *gitHost) PlanBranch(r hostops.PlanBranchRequest) (hostops.Branched, err
 
 func (g *gitHost) Integrate(r hostops.IntegrateRequest) (hostops.Integrated, error) {
 	g.integrates = append(g.integrates, r)
+	if during := g.duringIntegrate; during != nil {
+		g.duringIntegrate = nil
+		during()
+	}
 	if g.refusing != "" {
 		return hostops.Integrated{}, &hostops.RefusedError{Reason: g.refusing, Cause: hostops.CauseTransient}
 	}

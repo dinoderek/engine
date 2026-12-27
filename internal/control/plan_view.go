@@ -18,7 +18,7 @@ func planView(tx *Tx, a Actor, id string) (Response, error) {
 	seen := map[string]bool{}
 	var pending []string
 	own := map[string]Item{}
-	for _, t := range tx.ItemsOfPlan(id) {
+	for _, t := range tx.TasksOf(item) {
 		pending = append(pending, t.ID)
 		own[t.ID] = t
 	}
@@ -35,6 +35,9 @@ func planView(tx *Tx, a Actor, id string) (Response, error) {
 		task, ok := own[next]
 		if !ok {
 			task, _ = tx.Item(next)
+			if task.Deleted != nil {
+				continue
+			}
 		}
 		out.Items = append(out.Items, task)
 		pending = append(pending, task.Depends...)

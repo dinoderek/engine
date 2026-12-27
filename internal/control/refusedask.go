@@ -267,7 +267,7 @@ func (s Service) settleRefused(tx *Tx, all refusals, host, harness string) error
 // task's current attempt, if any, has not launched.
 func waitsToStart(tx *Tx, id string) bool {
 	item, ok := tx.Item(id)
-	if !ok || item.State == "done" || item.State == "failed" || item.Held || !Root(tx, item).Coordinating {
+	if !ok || Closed(item.State) || item.State == "failed" || item.Dropped != nil || item.Held || !Root(tx, item).Coordinating {
 		return false
 	}
 	at, ok := tx.Attempt(item.Attempt)

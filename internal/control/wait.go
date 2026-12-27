@@ -52,7 +52,7 @@ func (s Service) suspend(tx *Tx, a Actor, r Request, item Item, dep string) (Res
 	if err := validateGraph(tx, item, kept); err != nil {
 		return Response{}, err
 	}
-	if err := acceptanceGuard(tx, Root(tx, item)); err != nil {
+	if err := acceptanceGuard(tx, a, Root(tx, item)); err != nil {
 		return Response{}, err
 	}
 	if err := suspendable(tx, item, at); err != nil {

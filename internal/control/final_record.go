@@ -237,6 +237,10 @@ func (s Service) RecordDelivered(task string, request int, head, commit string, 
 		if behind != nil {
 			how = " " + behind.text()
 		}
+		if plan.State == StateCancelled {
+			plan.Coordinating = true // dropped during the merge: its cleanup is still to run
+		}
+		plan, item = undropped(plan), undropped(item)
 		plan.Delivered, plan.State, plan.Version = &d, "done", plan.Version+1
 		tx.PutItem(plan)
 		item.State, item.PR, item.Version = "done", m.PR, item.Version+1

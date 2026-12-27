@@ -70,7 +70,7 @@ func TestEveryScopedAccessorIsAnIndexedQuery(t *testing.T) {
 		"QuestionsAbout": {"updates_item", "updates_task"}, "Resolution": {"updates_reply"}, "LatestUpdate": {"updates_item"},
 		"TaskStatesOfPlans": {"items_plan"}, "OwnQuestions": {"updates_asked_item", "updates_asked_task", "updates_reply"},
 		"LatestMessages": {"updates_item"}, "PlanActivity": {"items_plan", "updates_item"},
-		"WaitingPlans": {"items_waiting"}, "SuspendedTasks": {"items_state"}, "UncoordinatedLeft": {"attempts_unreleased", "attempts_item"},
+		"WaitingPlans": {"items_waiting"}, "droppingItems": {"items_dropping"}, "deletedWith": {"items_plan"}, "SuspendedTasks": {"items_state"}, "UncoordinatedLeft": {"attempts_unreleased", "attempts_item"},
 		"OpenIncident": {"incidents_open"}, "OpenIncidents": {"incidents_state"}, "ClosedIncidents": {"incidents_closed"}, "IncidentsUnder": {"incidents_parent"}, "IncidentKeyed": {"incidents_generation"},
 		"IncidentActingOn": {"incidents_acting"}, "IncidentActingOnHost": {"incidents_acting_host"}, "OperatorAnsweredAfter": {"updates_reply"}, "OperatorWroteAfter": {"updates_item", "updates_task", "updates_reply"},
 		"ReviewKeyed": {"reviews_key"}, "ReviewsOf": {"reviews_key"}, "FindingsOf": {"findings_task"},
@@ -124,6 +124,8 @@ func TestEveryScopedAccessorIsAnIndexedQuery(t *testing.T) {
 		"LatestMessages":          func() { tx.LatestMessages([]string{"t3"}, humanKinds) },
 		"PlanActivity":            func() { tx.PlanActivity([]string{"p2"}) },
 		"WaitingPlans":            func() { tx.WaitingPlans() },
+		"droppingItems":           func() { tx.droppingItems() },
+		"deletedWith":             func() { tx.deletedWith("p2") },
 		"Incident":                func() { tx.Incident("i9") },
 		"OpenIncident":            func() { tx.OpenIncident(IncidentKey{Class: "session", Cause: "idle", Target: "t3", Generation: "a4"}) },
 		"OpenIncidents":           func() { tx.OpenIncidents() },
@@ -172,10 +174,10 @@ func TestEveryScopedAccessorIsAnIndexedQuery(t *testing.T) {
 
 // scansOnlyWhatIsBounded reports whether a scan step walks an index that
 // holds only a bounded part of its table: the attempts that hit a usage limit,
-// the plans that wait to start, or the merges in flight; or a list of IDs the caller passed, which a
+// the plans that wait to start, the drops that wait to apply, or the merges in flight; or a list of IDs the caller passed, which a
 // batched read unpacks with json_each, and the rows of such a query it reads once.
 func scansOnlyWhatIsBounded(step string) bool {
-	for _, ok := range []string{"SCAN CONSTANT ROW", "USING INDEX attempts_limited", "USING INDEX items_waiting", "USING COVERING INDEX queue_repo", " VIRTUAL TABLE INDEX ", "SCAN (subquery-"} {
+	for _, ok := range []string{"SCAN CONSTANT ROW", "USING INDEX attempts_limited", "USING INDEX items_waiting", "USING INDEX items_dropping", "USING COVERING INDEX queue_repo", " VIRTUAL TABLE INDEX ", "SCAN (subquery-"} {
 		if strings.Contains(step, ok) {
 			return true
 		}

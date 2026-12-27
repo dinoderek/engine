@@ -72,7 +72,7 @@ func operation(args []string) (control.Request, []string, error) {
 		r.Op = "list"
 		r.State = "task"
 		r.Waiting = true
-	case "run", "updates", "ask", "inbox", "reply", "resolve", "answered", "merge-queue":
+	case "run", "drop", "reopen", "delete", "restore", "updates", "ask", "inbox", "reply", "resolve", "answered", "merge-queue":
 		r.Op = head
 	default:
 		return r, nil, fmt.Errorf("unknown server command %s", head)

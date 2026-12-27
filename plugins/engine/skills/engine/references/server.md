@@ -20,8 +20,8 @@ list <plan>` shows.
   [--tier <tier>]`. Leave new plans and tasks unpinned for automatic
   placement. Then, with every ID known, set
   dependencies and owner card IDs in **Decided** with `engine task edit <task>
-  --version <n> --depends <id>,<id> --body-file <path>`, which changes only
-  the fields it names.
+  --version <n> --depends <id>,<id> --body-file <path>`.
+  Remove your unrun card: `engine delete <task>`.
   An operator changing a pin supplies `--harness` and `--pin-reason`.
 - **Ask** on the plan following `hard-stops.md`, including reservations and immediate decisions.
 - **Finish.** When `engine lint <plan>` passes, run `engine plan state

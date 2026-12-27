@@ -35,7 +35,7 @@ func (t *Tx) DependantsOf(ids []string) []Item {
 	if len(ids) == 0 {
 		return nil
 	}
-	return fetchAll[Item](t, "SELECT data FROM items WHERE id IN (SELECT item FROM item_deps WHERE depends IN (SELECT value FROM json_each(?)))"+byNumber, idList(ids))
+	return fetchAll[Item](t, "SELECT data FROM items WHERE id IN (SELECT item FROM item_deps WHERE depends IN (SELECT value FROM json_each(?))) AND "+live("items.id")+byNumber, idList(ids))
 }
 
 // UpdatesByID are the updates with these sequences, keyed by sequence.
@@ -64,7 +64,7 @@ func (t *Tx) TaskStatesOfPlans(plans []string) map[string][]Item {
 		}
 		out[plan] = append(out[plan], Item{State: state})
 		return nil
-	}, "SELECT i.plan, i.state FROM json_each(?) j CROSS JOIN items i ON i.plan=j.value AND i.kind='task'", idList(plans))
+	}, "SELECT i.plan, i.state FROM json_each(?) j CROSS JOIN items i ON i.plan=j.value AND i.kind='task' AND "+live("i.id"), idList(plans))
 	return out
 }
 
@@ -153,5 +153,5 @@ func (t *Tx) PlanActivity(plans []string) map[string][2]int {
 
 // singleTasks reads the tasks displayed in place of their managed plans.
 func (t *Tx) singleTasks(plans []string) []Item {
-	return fetchAll[Item](t, "SELECT i.data FROM json_each(?) j CROSS JOIN items i ON i.plan=j.value AND i.kind='task'", idList(plans))
+	return fetchAll[Item](t, "SELECT i.data FROM json_each(?) j CROSS JOIN items i ON i.plan=j.value AND i.kind='task' AND "+live("i.id"), idList(plans))
 }

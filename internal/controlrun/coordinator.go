@@ -116,6 +116,16 @@ func (c *Coordinator) reconcilePass(ctx context.Context) error {
 	for _, id := range started {
 		c.log("coordinator: started %s: everything it waited on is done", id)
 	}
+	c.settleDroppedLaunches()
+	// No host call is in flight here, so what a drop waited for has ended, or
+	// has an outcome a later read finds.
+	dropped, err := c.Service.ApplyDrops()
+	if err != nil {
+		return err
+	}
+	for _, id := range dropped {
+		c.log("coordinator: dropped %s: the merge or launch it waited for has ended", id)
+	}
 	if err = c.endRefusedDispatches(); err != nil {
 		return err
 	}
@@ -182,10 +192,10 @@ func (c *Coordinator) reconcilePass(ctx context.Context) error {
 }
 
 // releaseUncoordinated releases the windows left by moved, stopped or waiting
-// attempts of tasks whose plan's coordination is stopped, as a coordinated
-// plan's pass does its own (reconcile.Releases): no other step visits such a
-// plan, and the window would keep its host's slot. It reads only those
-// attempts' hosts, and a failed release is tried again on the next pass.
+// attempts that no plan's pass visits (control.Tx.UncoordinatedLeft), as a
+// coordinated plan's pass does its own (reconcile.Releases): else the window
+// would keep its host's slot. It reads only those attempts' hosts, and a failed
+// release is tried again on the next pass.
 func (c *Coordinator) releaseUncoordinated() {
 	var left []control.Attempt
 	if err := read(c.Service.Store, func(tx *control.Tx) error { left = tx.UncoordinatedLeft(); return nil }); err != nil {

@@ -65,7 +65,7 @@ answer.
 **Plans.** Each plan or one-shot has one silent message from when it starts,
 edited whenever what it shows changes: finished tasks with their result lines,
 running tasks with their host, and how many are left. When it
-completes, a new, audible message lists its tasks and results. A cancelled
+completes, a new, audible message lists its tasks and results. A dropped
 plan only has its message edited. The setting `plan_messages` (`reports.md`)
 replaces the plan's message with one silent message for each task's start and
 finish (`task`), or with nothing (`off`); completions are sent in every mode.

@@ -83,7 +83,8 @@ type PlanList struct {
 	Total  int       `json:"total"`
 }
 
-// Counts are the four mutually exclusive task summary counts.
+// Counts are the four mutually exclusive summary counts of the tasks not
+// dropped.
 type Counts struct {
 	Done       int `json:"done"`
 	InProgress int `json:"in_progress"`
@@ -223,7 +224,9 @@ func planDetail(id string, view []control.Item, live []control.Attempt, sessions
 			}
 		}
 		row.Group = group(t.State, row.Host != "", len(row.Waiting) > 0, held || t.Held, dispatchable)
-		out.Counts.add(row.Group)
+		if t.State != control.StateCancelled {
+			out.Counts.add(row.Group)
+		}
 		out.Tasks = append(out.Tasks, row)
 	}
 	byNumber(out.Tasks, func(t TaskRow) string { return t.ID })

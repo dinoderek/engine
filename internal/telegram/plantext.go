@@ -10,8 +10,8 @@ import (
 	"github.com/dinoderek/engine/internal/control"
 )
 
-// plan is a plan as its messages show it, less its cancelled tasks unless it
-// was cancelled itself.
+// plan is a plan as its messages show it, less its dropped tasks unless it
+// was dropped itself.
 type plan struct {
 	id, name, title, state string
 	oneShot, coordinated   bool
@@ -29,7 +29,7 @@ type task struct {
 func readPlan(tx *control.Tx, it control.Item) plan {
 	repo, _ := tx.Item(it.Repo)
 	p := plan{id: it.ID, name: control.WorkName(repo, it), title: oneLine(it.Title), state: it.State, oneShot: it.OneShot, coordinated: it.Coordinating}
-	for _, t := range tx.ItemsOfPlan(it.ID) {
+	for _, t := range tx.TasksOf(it) {
 		if t.State == control.StateCancelled && it.State != control.StateCancelled {
 			continue
 		}
@@ -127,7 +127,7 @@ func (p plan) head(done int) section {
 	case p.state == "done":
 		icon, state = iconDone, " complete"
 	case p.state == control.StateCancelled:
-		icon, state = iconStopped, " cancelled"
+		icon, state = iconStopped, " dropped"
 	case !p.coordinated:
 		state = " stopped"
 	}

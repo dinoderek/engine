@@ -18,6 +18,11 @@ const (
 	slotUseSweepLimit = 500
 )
 
+type receipt struct {
+	Digest   string   `json:"digest"`
+	Response Response `json:"response"`
+}
+
 // deleteExpiredReceipts deletes the oldest receipts written before its first
 // argument, up to its second, keeping a dispatch receipt of an unended attempt.
 const deleteExpiredReceipts = `DELETE FROM receipts WHERE key IN (

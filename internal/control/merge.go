@@ -271,16 +271,42 @@ func (s Service) RecordMerged(id, pr, body string, request int, behind *MergedBe
 			return nil
 		}
 		a, now := Actor{Name: "coordinator", Role: "coordinator"}, s.now()
-		item.State, item.PR, item.Result = "done", pr, tx.update(request).Result
+		// A drop, or a delete, that the merge outran is void.
+		item.State, item.PR, item.Result, item.Dropped, item.Deleted = "done", pr, tx.update(request).Result, nil, nil
 		item.Version++
 		tx.PutItem(item)
+		detail := body
+		if note := planLanded(tx, tx.item(item.Plan), now); note != "" {
+			detail += "\n\n" + note
+		}
 		tx.DeleteQueueEntry(id)
 		tx.landedBehind(tx.AppendUpdate(a, Request{ID: id, ReplyTo: request}, MergeMerged, body, now), behind)
 		tx.scheduleMergeAudit(id, request, now)
 		tx.AppendMessage(a, Request{ID: id, ReplyTo: request, Recipient: "operator"}, "say", NoticeOf(NoticeGeneric,
-			fmt.Sprintf("%s merged while its merge queue entry was changing; the task is done. Check that the merged commit is the one you expect.", pr), body, ""), now)
+			fmt.Sprintf("%s merged while its merge queue entry was changing; the task is done. Check that the merged commit is the one you expect.", pr), detail, ""), now)
 		return nil
 	})
+}
+
+// planLanded corrects plan, dropped before a merge of one of its tasks was
+// known to have landed: it is not deleted, as it holds merged work, and a
+// one-shot, which is that task, is not dropped either, and completes. It says
+// so on the plan, and returns that for the operator, or "".
+func planLanded(tx *Tx, plan Item, now time.Time) string {
+	if plan.State != StateCancelled || plan.Deleted == nil && !plan.OneShot {
+		return ""
+	}
+	note := plan.ID + " is dropped, not deleted: it holds merged work."
+	tx.unhide(plan.ID)
+	plan.Deleted = nil
+	if plan.OneShot {
+		plan.State, plan.Dropped, plan.Coordinating = stateBefore(tx, plan), nil, true
+		note = plan.ID + " is not dropped: its work merged first."
+	}
+	plan.Version++
+	tx.PutItem(plan)
+	tx.AppendUpdate(coordinatorActor, Request{ID: plan.ID}, "reopened", note, now)
+	return note
 }
 
 // mergeQueue is a repository's merge queue, with its finalisation turn

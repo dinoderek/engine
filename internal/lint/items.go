@@ -10,7 +10,7 @@ import (
 // none means it passes.
 func Items(items []control.Item) []Problem {
 	if len(items) == 0 {
-		return []Problem{{Text: "the feature has no tasks"}}
+		return []Problem{{Text: "the feature has no tasks", Gap: true}}
 	}
 	items = slices.Clone(items)
 	slices.SortStableFunc(items, func(a, b control.Item) int { return control.Number(a.ID) - control.Number(b.ID) })
@@ -18,7 +18,7 @@ func Items(items []control.Item) []Problem {
 	var problems []Problem
 	for _, t := range tasks {
 		for _, msg := range control.CardProblems(t.body) {
-			problems = append(problems, Problem{t.name, msg})
+			problems = append(problems, Problem{Task: t.name, Text: msg})
 		}
 	}
 	return append(problems, planProblems(tasks)...)
@@ -30,8 +30,9 @@ func Items(items []control.Item) []Problem {
 // (control.DependencyCycles) among plan, its tasks and the items outside
 // it that its tasks wait on (outside). It sees only those items: an outside
 // plan it lacks reads as task delivery. The server's writes refuse every
-// such cycle.
+// such cycle. A dropped task is no part of the plan.
 func Plan(plan control.Item, items, outside []control.Item) []Problem {
+	items = slices.DeleteFunc(slices.Clone(items), func(t control.Item) bool { return t.State == control.StateCancelled })
 	if control.EffectiveDelivery(plan) == control.DeliveryPlan {
 		items = control.DeliveryTasks(plan, items)
 	}
@@ -40,7 +41,7 @@ func Plan(plan control.Item, items, outside []control.Item) []Problem {
 		return problems
 	}
 	if _, err := control.AcceptanceTask(items); err != nil {
-		problems = append(problems, Problem{Text: "plan delivery: " + err.Error()})
+		problems = append(problems, Problem{Text: "plan delivery: " + err.Error(), Gap: true})
 	}
 	local := map[string]bool{}
 	for _, p := range cycleProblems(tasksOf(items)) {
@@ -49,7 +50,7 @@ func Plan(plan control.Item, items, outside []control.Item) []Problem {
 	graph := append(append([]control.Item{plan}, items...), outside...)
 	for _, id := range control.DependencyCycles(graph) {
 		if !local[id] && slices.ContainsFunc(items, func(t control.Item) bool { return t.ID == id }) {
-			problems = append(problems, Problem{id, "plan delivery: is in a dependency cycle through a task outside the plan, which waits for the whole plan"})
+			problems = append(problems, Problem{Task: id, Text: "plan delivery: is in a dependency cycle through a task outside the plan, which waits for the whole plan"})
 		}
 	}
 	return problems

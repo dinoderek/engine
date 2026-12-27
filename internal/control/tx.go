@@ -259,9 +259,10 @@ func (t *Tx) SuspendedTasks() []Item {
 		" WHERE i.state='todo' AND a.state='ended' AND json_extract(a.data, '$.reason') IN ('"+EndWaiting+"','"+EndMoved+"')"+byNumberOf("i.id"))
 }
 
-// ItemsOfPlan are the tasks of plan, by ID.
+// ItemsOfPlan are the tasks of plan, by ID. Like every list here, it leaves
+// deleted items out (live).
 func (t *Tx) ItemsOfPlan(plan string) []Item {
-	return fetchAll[Item](t, "SELECT data FROM items WHERE plan=?"+byNumber, plan)
+	return fetchAll[Item](t, "SELECT data FROM items WHERE plan=? AND "+live("items.id")+byNumber, plan)
 }
 
 // TaskStatesOfPlan are the tasks of plan with only their State filled: what a
@@ -275,22 +276,23 @@ func (t *Tx) TaskStatesOfPlan(plan string) []Item {
 		}
 		out = append(out, Item{State: state})
 		return nil
-	}, "SELECT state FROM items WHERE plan=? AND kind='task'", plan)
+	}, "SELECT state FROM items WHERE plan=? AND kind='task' AND "+live("items.id"), plan)
 	return out
 }
 
 // ItemsByKindUnder are the items of a kind that belong to repo or plan
 // parent, by ID. An empty kind or parent matches every one.
 func (t *Tx) ItemsByKindUnder(kind, parent string) []Item {
+	order := " AND " + live("items.id") + byNumber
 	switch {
 	case parent != "" && kind != "":
-		return fetchAll[Item](t, "SELECT data FROM items WHERE kind=?1 AND (repo=?2 OR plan=?2)"+byNumber, kind, parent)
+		return fetchAll[Item](t, "SELECT data FROM items WHERE kind=?1 AND (repo=?2 OR plan=?2)"+order, kind, parent)
 	case parent != "":
-		return fetchAll[Item](t, "SELECT data FROM items WHERE repo=?1 OR plan=?1"+byNumber, parent)
+		return fetchAll[Item](t, "SELECT data FROM items WHERE (repo=?1 OR plan=?1)"+order, parent)
 	case kind != "":
-		return fetchAll[Item](t, "SELECT data FROM items WHERE kind=?"+byNumber, kind)
+		return fetchAll[Item](t, "SELECT data FROM items WHERE kind=?"+order, kind)
 	}
-	return fetchAll[Item](t, "SELECT data FROM items"+byNumber)
+	return fetchAll[Item](t, "SELECT data FROM items WHERE "+live("items.id")+byNumber)
 }
 
 // RepoBySlug is the repository item with this owner/name slug.
@@ -323,7 +325,7 @@ func (t *Tx) PutAttempt(at Attempt) {
 // attempt.
 func (t *Tx) AttemptsFor(item string) []Attempt {
 	if item == "" {
-		return fetchAll[Attempt](t, "SELECT data FROM attempts"+byNumber)
+		return fetchAll[Attempt](t, "SELECT data FROM attempts WHERE "+live("item")+byNumber)
 	}
 	return fetchAll[Attempt](t, "SELECT data FROM attempts WHERE item=?"+byNumber, item)
 }
@@ -333,7 +335,7 @@ func (t *Tx) AttemptsFor(item string) []Attempt {
 // it ended (the caller keeps the vanished ones). It never reads the ended
 // attempts of finished work, the bulk of a long-lived server's.
 func (t *Tx) SessionAttempts() []Attempt {
-	out := t.ActiveAttempts()
+	out := fetchAll[Attempt](t, activeAttempts+" AND "+live("a.item"))
 	out = append(out, fetchAll[Attempt](t, "SELECT a.data FROM items i CROSS JOIN attempts a ON a.id=i.attempt AND a.item=i.id"+
 		" WHERE i.kind='task' AND i.state NOT IN ('done','cancelled','failed') AND a.state='ended'")...)
 	slices.SortFunc(out, func(x, y Attempt) int { return cmp.Or(Number(x.ID)-Number(y.ID), strings.Compare(x.ID, y.ID)) })
@@ -344,7 +346,7 @@ func (t *Tx) SessionAttempts() []Attempt {
 // or of one of its tasks, by ID, ended or not.
 func (t *Tx) CurrentAttemptsOfPlan(plan string) []Attempt {
 	return fetchAll[Attempt](t, "SELECT a.data FROM attempts a JOIN items i ON i.attempt=a.id AND i.id=a.item"+
-		" WHERE i.plan=?1 OR i.id=?1"+byNumberOf("a.id"), plan)
+		" WHERE (i.plan=?1 OR i.id=?1) AND "+live("i.id")+byNumberOf("a.id"), plan)
 }
 
 // UnendedAttempts are the attempts not yet ended, by ID.
@@ -385,12 +387,15 @@ func (t *Tx) HostedTaskAttemptsOf(host, harness string) []Attempt {
 	return fetchAll[Attempt](t, "SELECT a.data"+hostedTask+" AND a.host=? AND json_extract(a.data, '$.harness')=?"+byNumberOf("a.id"), host, harness)
 }
 
+// activeAttempts selects them by two ranges, not !=, so the state index
+// answers it.
+const activeAttempts = "SELECT a.data FROM attempts a JOIN items i ON i.attempt=a.id AND i.id=a.item" +
+	" WHERE (a.state<'ended' OR a.state>'ended')"
+
 // ActiveAttempts are the attempts that are their item's current one and not
-// ended, by ID: the sessions a pass observes.
+// ended, by ID: the sessions a pass observes, a deleted item's included.
 func (t *Tx) ActiveAttempts() []Attempt {
-	// Two ranges, not !=, so the state index answers it.
-	return fetchAll[Attempt](t, "SELECT a.data FROM attempts a JOIN items i ON i.attempt=a.id AND i.id=a.item"+
-		" WHERE a.state<'ended' OR a.state>'ended'"+byNumberOf("a.id"))
+	return fetchAll[Attempt](t, activeAttempts+byNumberOf("a.id"))
 }
 
 // DispatchingAttempts are the attempts that are their item's current one and

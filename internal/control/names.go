@@ -134,7 +134,7 @@ func resolveWork(tx *Tx, a Actor, ref *string) error {
 // or filters, which can be reused on retries.
 func resolveNames(tx *Tx, a Actor, r *Request) error {
 	switch r.Op {
-	case "do", "task-cancel", "repo-short":
+	case "do", "cancel", "task-cancel", "drop", "reopen", "restore", "repo-short":
 		if err := operator(a); err != nil {
 			return err
 		}
@@ -165,7 +165,7 @@ func resolveNames(tx *Tx, a Actor, r *Request) error {
 			return err
 		}
 	}
-	for _, list := range []*[]string{&r.Item.Depends, &r.Item.After} {
+	for _, list := range []*[]string{&r.Item.Depends, &r.Item.After, &r.IDs} {
 		*list = slices.Clone(*list)
 		for i := range *list {
 			refs = append(refs, &(*list)[i])
@@ -228,7 +228,7 @@ func nameUpdates(tx *Tx, updates []Update, name func(*Item)) {
 	for id, item := range items {
 		name(&item)
 		if item.OneShot {
-			if tasks := tx.ItemsOfPlan(id); len(tasks) == 1 {
+			if tasks := tx.TasksOf(item); len(tasks) == 1 {
 				task := tasks[0]
 				name(&task)
 				item.DisplayTask, item.DisplayName = task.ID, task.Name

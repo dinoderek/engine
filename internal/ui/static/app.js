@@ -23,7 +23,7 @@
   let sessionsPending = 0;
   let inboxPending = 0;
 
-  const { el, label, mark, load, keep, failed } = window.engine.dom;
+  const { el, word, label, mark, load, keep, failed } = window.engine.dom;
   const $ = (id) => document.getElementById(id);
   const balance = window.engine.balance($);
   const settings = window.engine.settings($);
@@ -244,7 +244,7 @@
   function stateCell(t) {
     const text = GROUPS.find(([g]) => g === t.group)[1];
     const note = window.engine.delivery.taskNote(t);
-    const extra = (IMPLIED[t.group] === t.state ? "" : " · " + t.state) + (t.held ? " (held)" : "") + (note ? " · " + note : "");
+    const extra = (IMPLIED[t.group] === t.state ? "" : " · " + word(t.state)) + (t.held ? " (held)" : "") + (note ? " · " + note : "");
     return el("td", { "data-label": "State" }, el("span", { class: "group-" + t.group }, mark(t.group), text), extra, t.feedback ? feedbackLink(t) : null);
   }
 
@@ -252,7 +252,7 @@
   // the link's tooltip.
   function waitingCell(t) {
     const items = t.waiting.map((w) => {
-      const name = (w.title ? w.title + " " : "") + "(" + w.state + ")";
+      const name = (w.title ? w.title + " " : "") + "(" + word(w.state) + ")";
       return el("li", {}, el("a", { href: w.one_shot ? link(view.plan, view.task, { id: w.id, tab: "description" }) : link(w.plan, w.id), "data-key": "dep-" + t.id + "-" + w.id, title: name, "aria-label": (w.name || w.id) + " " + name }, w.name || w.id));
     });
     return el("td", { "data-label": "Waiting for" }, items.length ? el("ul", { class: "waiting" }, ...items) : "—");

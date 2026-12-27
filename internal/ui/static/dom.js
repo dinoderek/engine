@@ -24,10 +24,17 @@ window.engine.dom = (function () {
       next ? el("div", {}, el("code", {}, next)) : null);
   }
 
-  // label is a state word as people read it; a longer status, such as a
+  // word is a stored state in the words people use: a cancelled item's is
+  // dropped.
+  function word(state) {
+    return state === "cancelled" ? "dropped" : state;
+  }
+
+  // label is word with a capital, its dashes as spaces; a longer status, such as a
   // refused dispatch's line, keeps its text after its first letter.
   function label(state) {
     if (!state) return "";
+    state = word(state);
     const rest = /^[a-z-]+$/.test(state) ? state.slice(1).replace(/-/g, " ") : state.slice(1);
     return state.charAt(0).toUpperCase() + rest;
   }
@@ -72,5 +79,5 @@ window.engine.dom = (function () {
     for (const pre of node.querySelectorAll("pre")) pre.setAttribute("tabindex", "0");
   }
 
-  return { el, messageParts, label, mark, load, keep, failed, markdown };
+  return { el, messageParts, word, label, mark, load, keep, failed, markdown };
 })();

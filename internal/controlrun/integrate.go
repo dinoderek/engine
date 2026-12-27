@@ -96,7 +96,7 @@ func (c *Coordinator) planBranch(plan string) (planBranch, error) {
 			at, _ := tx.Attempt(item.Attempt)
 			req, _ := tx.Update(e.Request)
 			b.v.Entries = append(b.v.Entries, reconcile.QueueItem{QueueEntry: e, Request: req, State: item.State,
-				Question: control.OwnQuestion(tx, item.ID), Stopped: !coordinating(tx, item), Host: at.Host})
+				Question: control.OwnQuestion(tx, item.ID), Stopped: !coordinating(tx, item), Dropping: dropping(tx, item), Host: at.Host})
 		}
 		return nil
 	})

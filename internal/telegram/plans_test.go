@@ -358,7 +358,7 @@ func TestADeletedPlanMessageIsSentAgainOnce(t *testing.T) {
 	p.sent("deleted again", unstarted, one, one)
 }
 
-func TestACancelledPlansMessageIsEditedToItsEnd(t *testing.T) {
+func TestADroppedPlansMessageIsEditedToItsEnd(t *testing.T) {
 	t.Parallel()
 	p := newFollowed(t)
 	p.pass()
@@ -367,8 +367,23 @@ func TestACancelledPlansMessageIsEditedToItsEnd(t *testing.T) {
 	command(t, p.l.Service, control.Request{Op: "cancel", ID: p.plan, Version: plan.Version})
 	p.pass()
 	p.pass()
-	p.sent("cancelled", unstarted)
-	p.shows(1, 11, "🚫 <b>Plan b-p2 cancelled</b> · Plan · 1 of 3 tasks finished\n✓ b-t3 One")
+	p.sent("dropped", unstarted)
+	p.shows(1, 11, "🚫 <b>Plan b-p2 dropped</b> · Plan · 1 of 3 tasks finished\n✓ b-t3 One")
+	if left := p.records(); len(left) != 0 {
+		t.Errorf("records kept: %+v", left)
+	}
+}
+
+// A deleted plan's message ends as a dropped one's, and nothing follows it.
+func TestADeletedPlansMessageEnds(t *testing.T) {
+	t.Parallel()
+	p := newFollowed(t)
+	p.pass()
+	command(t, p.l.Service, control.Request{Op: "delete", ID: p.plan})
+	for range 3 {
+		p.pass()
+	}
+	p.sent("deleted", unstarted)
 	if left := p.records(); len(left) != 0 {
 		t.Errorf("records kept: %+v", left)
 	}

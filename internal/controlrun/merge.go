@@ -199,7 +199,7 @@ func (c *Coordinator) queueView(repo string) (reconcile.QueueView, error) {
 			item, _ := tx.Item(e.Task)
 			at, _ := tx.Attempt(item.Attempt)
 			q := reconcile.QueueItem{QueueEntry: e, State: item.State, Question: control.OwnQuestion(tx, item.ID),
-				Deferred: at.State == "running" && at.DeferredRefresh == e.Request, Stopped: !coordinating(tx, item), Host: at.Host,
+				Deferred: at.State == "running" && at.DeferredRefresh == e.Request, Stopped: !coordinating(tx, item), Dropping: dropping(tx, item), Host: at.Host,
 				Recovers: c.queueRecovers(tx, item), Approval: control.StandingApproval(tx, item, e.PR, e.Head, v.Now)}
 			if e.Phase == control.QueueCheck {
 				q.RefreshWindow = tx.RefreshWindow(item.ID)
@@ -228,6 +228,12 @@ func (c *Coordinator) queueView(repo string) (reconcile.QueueView, error) {
 		return nil
 	})
 	return v, err
+}
+
+// dropping reports whether a drop of task, or of its plan, waits to apply. No
+// queue calls a host for it: the call could land what was dropped.
+func dropping(tx *control.Tx, task control.Item) bool {
+	return task.Dropped != nil || control.Root(tx, task).Dropped != nil
 }
 
 // bindFinal is the host's binding of plan's final PR for e, while e is the

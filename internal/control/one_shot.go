@@ -43,24 +43,3 @@ func (s Service) singleTask(tx *Tx, a Actor, r Request, body string) (Response, 
 	tx.AppendUpdate(a, Request{ID: p.ID}, "approve", note+task.Item.ID, s.now())
 	return task, nil
 }
-
-func (s Service) cancelTask(tx *Tx, a Actor, r Request) (Response, error) {
-	if err := operator(a); err != nil {
-		return Response{}, err
-	}
-	t, ok := tx.Item(r.ID)
-	if !ok || t.Kind != "task" {
-		return Response{}, problem(404, "unknown task")
-	}
-	p := tx.item(t.Plan)
-	if !p.OneShot {
-		return Response{}, problem(400, "cancel a planned task through its plan")
-	}
-	if t.Version != r.Version {
-		return Response{}, problem(409, "version is %d", t.Version)
-	}
-	if _, err := s.cancel(tx, a, Request{ID: p.ID, Version: p.Version}); err != nil {
-		return Response{}, err
-	}
-	return get(tx, t.ID)
-}

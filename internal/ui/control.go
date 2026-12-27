@@ -31,7 +31,7 @@ type Controls struct {
 // planActions are the writes a plan's stored state allows (control.Item.State,
 // not the derived status): a prepared plan is approved, an approved one that
 // is not coordinating is run, a coordinating one is stopped, a done or
-// cancelled one has none.
+// dropped one has none.
 func planActions(state string, approved, coordinating bool) []string {
 	switch {
 	case state == "prepare":

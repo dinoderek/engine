@@ -84,7 +84,7 @@ func TestPendingPlansExplainOutstandingWaits(t *testing.T) {
 		tx.PutItem(Item{ID: "p1", Kind: "plan", State: "done"})
 		tx.PutItem(Item{ID: "p2", Kind: "plan", State: StateCancelled})
 		tx.PutItem(Item{ID: "p3", Kind: "plan", State: "prepare"})
-		tx.PutItem(Item{ID: "p4", Kind: "plan", State: "planned", After: []string{"p1", "p3", "t10", "t11"}})
+		tx.PutItem(Item{ID: "p4", Kind: "plan", State: "planned", After: []string{"p1", "p3", "t10", "t11", "t15"}})
 		tx.PutItem(Item{ID: "p5", Kind: "plan", State: "planned", Coordinating: true})
 		tx.PutItem(Item{ID: "p6", Kind: "plan", State: "approved", After: []string{"p1"}})
 		tx.PutItem(Item{ID: "p7", Kind: "plan", State: "planned", Coordinating: true, Delivery: DeliveryPlan, Integration: &Integration{Tip: "tip", Missing: true}})
@@ -94,6 +94,7 @@ func TestPendingPlansExplainOutstandingWaits(t *testing.T) {
 		tx.PutItem(Item{ID: "t12", Kind: "task", State: "failed", Plan: "p5"})
 		tx.PutItem(Item{ID: "t13", Kind: "task", State: "todo", Plan: "p5", Depends: []string{"t10"}})
 		tx.PutItem(Item{ID: "t14", Kind: "task", State: "todo", Plan: "p5", APIKeyName: "key"})
+		tx.PutItem(Item{ID: "t15", Kind: "task", State: StateCancelled, Plan: "p5", Held: true}) // stopped, then dropped
 		tx.PutIncident(Incident{ID: "i1", IncidentKey: IncidentKey{Target: "t12", Cause: "session-stalled", Class: "session"}})
 	})
 	got := call(t, s, op, Request{Op: "summary"}).Summary
@@ -102,9 +103,9 @@ func TestPendingPlansExplainOutstandingWaits(t *testing.T) {
 	}
 	wants := [][]string{
 		{"awaiting approval"},
-		{"waiting on p3 (prepare)", "waiting on t10 (awaiting delivery of p7)", "waiting on t11 (held)"},
+		{"p4 has no task left: add one, restore one or drop the plan", "waiting on p3 (prepare)", "waiting on t10 (awaiting delivery of p7)", "waiting on t11 (held)", "waiting on t15 (dropped)"},
 		{"t11 held", "t12 failed", "waiting on t10 (awaiting delivery of p7)", "t14 no ready host"},
-		{"prerequisites met, awaiting start"}, {"p7 integration branch missing"}, {"awaiting dispatch"},
+		{"prerequisites met, awaiting start"}, {"p7 has no single final task, so its delivery waits: every task left is integrated, and none delivers them", "p7 integration branch missing"}, {"awaiting dispatch"},
 	}
 	for i, want := range wants {
 		if p := got.Pending[i]; !slices.Equal(p.Waiting, want) {
@@ -141,6 +142,7 @@ func TestSummarySkipsAFinishedPlannerAndListsWhatIsStuck(t *testing.T) {
 	edit(t, s.Store, func(tx *Tx) {
 		tx.PutItem(Item{ID: "p1", Kind: "plan", State: "planned", Attempt: "a1", Coordinating: true})
 		tx.PutAttempt(Attempt{ID: "a1", Item: "p1", State: "running"})
+		tx.PutItem(Item{ID: "t4", Kind: "task", Plan: "p1", State: "done"})
 		tx.PutItem(Item{ID: "p2", Kind: "plan", State: "planned", After: []string{"p3"}})
 		tx.PutItem(Item{ID: "p3", Kind: "plan", State: "planned"})
 		tx.AppendMessage(coordinatorActor, Request{ID: "p1", Recipient: "operator"}, "say",

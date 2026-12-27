@@ -96,7 +96,7 @@ func (t *Tx) reportItems(c reportCursor) []string {
 	if c.View == ReportAdoption {
 		t.rows(scan, "SELECT id FROM items INDEXED BY items_kind WHERE kind='repo'"+byNumber+" LIMIT ? OFFSET ?", c.Limit+1, c.Batch)
 	} else {
-		t.rows(scan, `SELECT id FROM items INDEXED BY items_repo WHERE repo=? AND kind='task'
+		t.rows(scan, `SELECT id FROM items INDEXED BY items_repo WHERE repo=? AND kind='task' AND `+live("items.id")+`
  ORDER BY CAST(substr(id,2) AS INTEGER) DESC,id DESC LIMIT ? OFFSET ?`, c.Repo, c.Limit+1, c.Batch)
 	}
 	return ids

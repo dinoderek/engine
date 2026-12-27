@@ -18,6 +18,9 @@ func Decide(v View) []Action {
 	switch {
 	case v.Root.State == "done":
 		return append(acts, cleanup(v)...)
+	case v.Root.Dropped != nil:
+		// Its drop waits for a merge or launch in flight: nothing starts.
+		return append(acts, releaseMoved(v)...)
 	case len(v.Lint) > 0 && v.Root.State != "approved":
 		return append(acts, lintFailed(v.Root, "Plan lint failed.", fmt.Sprint(v.Lint)))
 	}
@@ -37,11 +40,17 @@ func Decide(v View) []Action {
 	acts = append(acts, placed...)
 	// A plan in plan delivery is done only once its delivery is verified,
 	// never because its tasks are.
-	if len(v.Tasks) > 0 && !slices.ContainsFunc(v.Tasks, Item.open) && control.EffectiveDelivery(v.Root.Item) != control.DeliveryPlan {
+	if v.finished() && control.EffectiveDelivery(v.Root.Item) != control.DeliveryPlan {
 		done := summary(v)
 		acts = append(acts, Action{Kind: SetState, Item: v.Root.ID, State: "done", Key: "finished", Text: control.JoinParts(done), Parts: done})
 	}
 	return acts
+}
+
+// finished reports whether every task is done or dropped, and at least one
+// done.
+func (v View) finished() bool {
+	return !slices.ContainsFunc(v.Tasks, Item.open) && slices.ContainsFunc(v.Tasks, func(t Item) bool { return t.State == "done" })
 }
 
 // notice is a Notice of t, told once per key: p says what it tells, and its
@@ -80,7 +89,7 @@ func planStep(v View) ([]Action, bool) {
 		return nil, false
 	case p.State != "approved":
 		return []Action{{Kind: Stop, Item: p.ID, Text: p.ID + " is not approved"}}, true
-	case p.Current.Recovery != "" && p.Current.Reason == control.EndMoved:
+	case p.Current.Recovery != "" && p.Current.Reason == control.EndMoved, p.Current.Reason == control.EndStopped:
 		return plannerRestart(v), true
 	case planner != nil && planner.Unknown:
 		return nil, true
@@ -102,8 +111,8 @@ func planStep(v View) ([]Action, bool) {
 	return []Action{{Kind: SetState, Item: p.ID, State: "planned"}}, true
 }
 
-// plannerRestart is the step of a plan whose planner recovery restarted:
-// the old window is released, keeping its worktree and pushing nothing,
+// plannerRestart is the step of a plan whose planner recovery restarted, or
+// a drop, since reopened, stopped: the old window is released, keeping its worktree and pushing nothing,
 // then, once nothing of it can run (MoveWait), a new planner starts as a
 // resume, whether or not the old one wrote cards: it reuses them.
 func plannerRestart(v View) []Action {
@@ -111,7 +120,7 @@ func plannerRestart(v View) []Action {
 	var acts []Action
 	for _, s := range p.Strays {
 		acts = append(acts, Action{Kind: Release, Item: p.ID, Attempt: s.Attempt.ID, Session: s.Session, Moved: true, Stopped: true,
-			Text: "recovery restarts its planner"})
+			Text: movedText(p, s.Attempt)})
 	}
 	if len(acts) > 0 || v.MoveWait(p) != "" || v.Fleet.LiveAnywhere(p.Name) {
 		return acts
@@ -318,21 +327,28 @@ func Releases(v View) []Action { return releaseMoved(v) }
 // answered, pushing its branch first and keeping the worktree and branch. It
 // repeats each pass until the release succeeds, so the task's next dispatch
 // waits for it (moveHeld). A done task's is only closed, as Stopped: its
-// merged branch is not pushed again.
+// merged branch is not pushed again; nor is a planner's, which has none.
 func releaseMoved(v View) []Action {
 	var acts []Action
 	for _, t := range v.Tasks {
 		for _, s := range t.Strays {
 			acts = append(acts, Action{Kind: Release, Item: t.ID, Attempt: s.Attempt.ID, Session: s.Session, Moved: true,
-				Stopped: t.State == "done", Text: movedText(s.Attempt)})
+				Stopped: t.State == "done" || t.Kind == "plan", Text: movedText(t, s.Attempt)})
 		}
 	}
 	return acts
 }
 
-// movedText says who moved or stopped the task whose attempt at is released.
-func movedText(at control.Attempt) string {
+// movedText says who moved, stopped or dropped t, whose attempt at is
+// released.
+func movedText(t Item, at control.Attempt) string {
 	switch {
+	case t.State == control.StateCancelled:
+		return "the operator dropped it"
+	case t.Kind == "plan" && at.Reason == control.EndStopped:
+		return "the operator dropped its plan, since reopened"
+	case t.Kind == "plan":
+		return "recovery restarts its planner"
 	case at.Reason == control.EndWaiting:
 		return "its task waits on another"
 	case at.Reason == control.EndStopped:
@@ -383,10 +399,13 @@ func stalls(v View) []Action {
 	return acts
 }
 
-// summary is the done plan's notice: each task and its PR, one a line.
+// summary is the done plan's notice: each task done and its PR, one a line.
 func summary(v View) control.Parts {
 	var lines []string
 	for _, t := range v.Tasks {
+		if t.State != "done" {
+			continue
+		}
 		lines = append(lines, fmt.Sprintf("%s: %s %s", t.ID, t.Title, t.PR))
 	}
 	return control.NoticeOf(control.NoticePlanComplete, control.PlanCompleteLead, strings.Join(lines, "\n"), "")

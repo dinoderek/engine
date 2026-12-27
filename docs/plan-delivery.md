@@ -133,14 +133,18 @@ founder fleet unchanged.
 A plan in plan delivery has one acceptance task: its sole terminal task (no
 task of the plan depends on it), blocked, directly or through others, by
 every other task. Dependencies outside the plan do not count
-(`control.AcceptanceTask`).
+(`control.AcceptanceTask`), nor do dropped tasks.
 
 Cards are written before their dependencies, so the rule binds from
 the move to `planned`:
 
 - `engine lint` reports a breach as a `plan delivery:` problem;
 - the move to `planned` is a 409 without the acceptance task;
-- once planned, a task create or edit that would lose it is a 409.
+- once planned, a session's task create or edit that would lose it is a 409.
+
+The operator's edit or drop may lose it. The reply and `engine summary` say
+what is missing, the other tasks go on, and only the delivery waits until the
+plan has a single final task again.
 
 A task added to a planned plan that depends on the acceptance task becomes
 the new one. When the operator adds any other, the server makes the

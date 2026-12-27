@@ -148,7 +148,7 @@ func TestFailedOrCancelledFollowUpKeepsReporterBlocked(t *testing.T) {
 			editItem(t, s.Store, out.Repair.Task, func(i *Item) { i.State = state })
 			startWaiting(t, s)
 			startWaiting(t, s)
-			if notes := afterNotes(t, s, task.ID); len(notes) != 1 || !strings.Contains(notes[0].Body, state) {
+			if notes := afterNotes(t, s, task.ID); len(notes) != 1 || !strings.Contains(notes[0].Body, StateWord(state)) {
 				t.Fatalf("notices %+v", notes)
 			}
 			reject(t, s, op, Request{Op: "claim", ID: task.ID, Body: "devbox", State: "claude"}, 409)

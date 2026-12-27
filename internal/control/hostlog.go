@@ -18,7 +18,7 @@ func (t *Tx) HostLog(host string, before int) []Update {
 		below = " AND id<?2"
 	}
 	return fetchAll[Update](t, "SELECT data FROM updates WHERE "+noticeHost+" IS NOT NULL AND "+noticeHost+"=?1"+below+
-		" AND NOT requires_reply ORDER BY id DESC LIMIT ?3", host, before, hostLogPage)
+		" AND NOT requires_reply AND "+live("item")+" ORDER BY id DESC LIMIT ?3", host, before, hostLogPage)
 }
 
 // hostLog is the host-log op: what the coordinator noted about host r.ID.

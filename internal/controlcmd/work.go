@@ -2,7 +2,9 @@ package controlcmd
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/dinoderek/engine/internal/control"
 )
@@ -37,13 +39,28 @@ func workArgs(r *control.Request, pos []string, bodyFile string) error {
 		}
 		r.Item.Short = pos[1]
 		pos = pos[:1]
-	case "task-cancel":
-		if r.Version < 1 {
-			return fmt.Errorf("task cancel requires --version")
-		}
+	case "drop", "reopen", "delete", "restore":
+		return changedItems(r, pos)
 	}
 	if (r.Op == "do" || r.Op == "create" && r.Item.Kind != "repo") && r.Item.Word == "" {
 		return fmt.Errorf("--word is required")
 	}
 	return positionals(r, pos)
+}
+
+// changedItems are the plans and tasks one drop, reopen, delete or restore
+// names. Commas may separate them too.
+func changedItems(r *control.Request, pos []string) error {
+	ids := words(strings.Join(pos, ","))
+	switch {
+	case len(ids) == 0 || slices.Contains(ids, ""):
+		return fmt.Errorf("%s names one or more plans and tasks", r.Op)
+	case len(ids) > 1 && r.Version != 0:
+		return fmt.Errorf("--version goes with one plan or task")
+	case len(ids) == 1:
+		r.ID = ids[0]
+	default:
+		r.IDs = ids
+	}
+	return nil
 }

@@ -18,7 +18,7 @@ type Decision struct {
 }
 
 func (tx *Tx) unseenDecisions() int {
-	n, _ := fetch[int](tx, "SELECT CAST(count(*) AS TEXT) FROM updates WHERE "+listed+" AND id NOT IN (SELECT id FROM decision_seen)")
+	n, _ := fetch[int](tx, "SELECT CAST(count(*) AS TEXT) FROM updates WHERE "+listed+" AND "+liveUpdate+" AND id NOT IN (SELECT id FROM decision_seen)")
 	return n
 }
 
@@ -29,7 +29,7 @@ func (tx *Tx) decisions(r Request) Response {
 		before = math.MaxInt
 	}
 	size := 0
-	for u := range tx.scan("SELECT data FROM updates WHERE id<? AND "+listed+" ORDER BY id DESC LIMIT ?", before) {
+	for u := range tx.scan("SELECT data FROM updates WHERE id<? AND "+listed+" AND "+liveUpdate+" ORDER BY id DESC LIMIT ?", before) {
 		if u.At.Before(r.Since) || r.Item.Repo != "" && tx.item(u.Item).Repo != r.Item.Repo {
 			continue
 		}
@@ -97,7 +97,7 @@ func (s Service) overturn(tx *Tx, a Actor, r Request) (Response, error) {
 	}
 	item := tx.item(questionTarget(d))
 	if item.State == StateCancelled {
-		return Response{}, problem(409, "item cancelled")
+		return Response{}, problem(409, "item dropped")
 	}
 	out := Response{}
 	if item.State == "done" || item.Integrated != nil {

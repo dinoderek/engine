@@ -48,6 +48,8 @@ func TestItemsAppliesThePlanRulesToServerTasks(t *testing.T) {
 
 func TestPlanAddsTheAcceptanceRuleInPlanDeliveryOnly(t *testing.T) {
 	twoTerminal := []control.Item{item(2, ""), item(3, "")}
+	dropped := item(3, "")
+	dropped.State, dropped.Body = control.StateCancelled, ""
 	for _, tc := range []struct {
 		name  string
 		plan  control.Item
@@ -59,6 +61,7 @@ func TestPlanAddsTheAcceptanceRuleInPlanDeliveryOnly(t *testing.T) {
 		{"plan delivery", control.Item{Delivery: control.DeliveryPlan}, twoTerminal,
 			"no acceptance task: no task is blocked by every other task\nplan delivery: 2 tasks are terminal (t2, t3): one acceptance task must depend, directly or not, on every other"},
 		{"plan delivery, no tasks", control.Item{Delivery: control.DeliveryPlan}, nil, "the feature has no tasks"},
+		{"a dropped task is no part of the plan", control.Item{Delivery: control.DeliveryPlan}, []control.Item{item(2, ""), dropped}, ""},
 		{"plan delivery passes", control.Item{Delivery: control.DeliveryPlan}, []control.Item{item(2, ""), item(3, "", 2)}, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -66,6 +69,21 @@ func TestPlanAddsTheAcceptanceRuleInPlanDeliveryOnly(t *testing.T) {
 				t.Errorf("problems:\n%s\nwant:\n%s", got, tc.want)
 			}
 		})
+	}
+}
+
+// Only what a drop may leave a running plan without is a gap: a card's or a
+// graph's own fault is not.
+func TestOnlyAMissingFinalTaskIsAGap(t *testing.T) {
+	bare := item(4, "", 5)
+	bare.Body = ""
+	for _, p := range Plan(control.Item{Delivery: control.DeliveryPlan}, []control.Item{item(2, ""), item(3, ""), bare, item(5, "", 4)}, nil) {
+		if want := p.Task == ""; p.Gap != want {
+			t.Errorf("%q is a gap: %t, want %t", p, p.Gap, want)
+		}
+	}
+	if p := Plan(control.Item{}, nil, nil); len(p) != 1 || !p[0].Gap {
+		t.Errorf("a plan without tasks: %+v", p)
 	}
 }
 

@@ -69,8 +69,8 @@ func (s Service) edit(tx *Tx, a Actor, r Request) (Response, error) {
 	if !workerItem(tx, a, r.ID) {
 		return Response{}, problem(403, "cannot edit another execution's item")
 	}
-	if r.Version != old.Version {
-		return Response{}, problem(409, "version is %d", old.Version)
+	if err := editVersion(a, r, old); err != nil {
+		return Response{}, err
 	}
 	if old.Kind == "repo" {
 		if r.PinReason != "" || r.Set != nil {
@@ -114,15 +114,24 @@ func (s Service) edit(tx *Tx, a Actor, r Request) (Response, error) {
 		return Response{}, err
 	}
 	old.Version++
+	c := s.changing(tx, a)
+	c.remember(old)
 	tx.PutItem(old)
 	if err := validateGraph(tx, old, kept); err != nil {
 		return Response{}, err
 	}
-	if err := acceptanceGuard(tx, Root(tx, old)); err != nil {
+	if err := acceptanceGuard(tx, a, Root(tx, old)); err != nil {
 		return Response{}, err
 	}
 	tx.AppendUpdate(a, r, "edited", old.Body, s.now())
-	return Response{Item: &old}, nil
+	out := Response{Item: &old}
+	if plan := Root(tx, old); a.Role == "operator" && old.Kind == "task" && !slices.Equal(kept, old.Depends) {
+		out.Next = c.newFinal(plan)
+		if gap := planGap(plan, tx.ItemsOfPlan(plan.ID)); gap != "" {
+			out.Next = plan.ID + " " + gap + "."
+		}
+	}
+	return out, nil
 }
 
 // checkAPIKey checks a task's named API key, when it has one: only a task
@@ -166,7 +175,7 @@ func validateGraph(tx *Tx, item Item, kept []string) error {
 		return problem(400, "only tasks have dependencies")
 	}
 	if id := deadEnd(tx, item.Depends, kept); id != "" {
-		return problem(400, "%s can never be done: its plan was cancelled", id)
+		return problem(400, "%s is dropped, or its plan is: reopen it first", id)
 	}
 	seen := map[string]bool{}
 	stack := slices.Clone(item.Depends)

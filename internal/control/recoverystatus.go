@@ -1,6 +1,9 @@
 package control
 
-import "time"
+import (
+	"slices"
+	"time"
+)
 
 // RecentIncidents is how many closed incidents the recovery-status op
 // returns, the most recently closed first.
@@ -55,10 +58,16 @@ type RecoveryClassPolicy struct {
 // marshals to trims trailing zeros and so does not sort in time order.
 const closedByTime = "julianday(json_extract(data,'$.closed'))"
 
+// listedIncidents are the open incidents as a list shows them: none of a
+// deleted item.
+func (t *Tx) listedIncidents() []Incident {
+	return slices.DeleteFunc(t.OpenIncidents(), func(i Incident) bool { return t.item(i.Target).Deleted != nil })
+}
+
 // ClosedIncidents are the newest limit closed incidents, the most recently
 // closed first.
 func (t *Tx) ClosedIncidents(limit int) []Incident {
-	return fetchAll[Incident](t, "SELECT data FROM incidents WHERE state='closed' ORDER BY "+closedByTime+" DESC LIMIT ?", limit)
+	return fetchAll[Incident](t, "SELECT data FROM incidents WHERE state='closed' AND "+live("target")+" ORDER BY "+closedByTime+" DESC LIMIT ?", limit)
 }
 
 // recoveryStatus is the recovery-status op: an operator-only read, in one
@@ -68,7 +77,7 @@ func (s Service) recoveryStatus(tx *Tx, a Actor) (Response, error) {
 	if err := operator(a); err != nil {
 		return Response{}, err
 	}
-	out := RecoveryStatus{Active: tx.OpenIncidents(), Recent: tx.ClosedIncidents(RecentIncidents), Budgets: []RecoveryBudget{}}
+	out := RecoveryStatus{Active: tx.listedIncidents(), Recent: tx.ClosedIncidents(RecentIncidents), Budgets: []RecoveryBudget{}}
 	if out.Active == nil {
 		out.Active = []Incident{}
 	}

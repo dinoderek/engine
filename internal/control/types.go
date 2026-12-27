@@ -100,6 +100,10 @@ type Item struct {
 	// Delivered is a plan-delivery plan's verified delivery
 	// (RecordDelivered). Only the server writes it.
 	Delivered *PlanDelivery `json:"delivered,omitempty"`
+	// Dropped is a dropped item's drop, or one that waits to apply, and
+	// Deleted its delete. Only the server writes them.
+	Dropped *Drop     `json:"dropped,omitempty"`
+	Deleted *Deletion `json:"deleted,omitempty"`
 	// Progress is a plan in plan delivery's derived facts, and Landed and
 	// DeliveryWait a task's of such a plan, in read responses (withDelivery).
 	// None is ever stored.
@@ -242,14 +246,6 @@ type Attempt struct {
 	Ending string `json:"ending,omitempty"`
 }
 
-// MoveRequest is a task move's destination. Confirm is the operator's
-// go-ahead to move off a host the latest pass could not read.
-type MoveRequest struct {
-	Host    string `json:"host,omitempty"`
-	Harness string `json:"harness,omitempty"`
-	Confirm bool   `json:"confirm,omitempty"`
-}
-
 // Update is immutable history; a resolution is a separate record.
 type Update struct {
 	Undo          string    `json:"undo,omitempty"`
@@ -320,19 +316,22 @@ type Request struct {
 	DecisionWhy   string           `json:"decision_why,omitempty"`
 	FollowUp      *FollowUpRequest `json:"follow_up,omitempty"`
 
-	PlanVersion   int    `json:"plan_version,omitempty"`
-	Snapshot      string `json:"snapshot,omitempty"`
-	Op            string `json:"op"`
-	Key           string `json:"key,omitempty"`
-	ID            string `json:"id,omitempty"`
-	Version       int    `json:"version,omitempty"`
-	Item          Item   `json:"item,omitempty"`
-	PinReason     string `json:"pin_reason,omitempty"`
-	Body          string `json:"body,omitempty"`
-	Recipient     string `json:"recipient,omitempty"`
-	ReplyTo       int    `json:"reply_to,omitempty"`
-	RequiresReply bool   `json:"requires_reply,omitempty"`
-	After         int    `json:"after,omitempty"`
+	PlanVersion int    `json:"plan_version,omitempty"`
+	Snapshot    string `json:"snapshot,omitempty"`
+	Op          string `json:"op"`
+	Key         string `json:"key,omitempty"`
+	ID          string `json:"id,omitempty"`
+	Version     int    `json:"version,omitempty"`
+	// IDs name, in place of ID, the items a drop, reopen, delete or restore
+	// changes together (changeOps).
+	IDs           []string `json:"ids,omitempty"`
+	Item          Item     `json:"item,omitempty"`
+	PinReason     string   `json:"pin_reason,omitempty"`
+	Body          string   `json:"body,omitempty"`
+	Recipient     string   `json:"recipient,omitempty"`
+	ReplyTo       int      `json:"reply_to,omitempty"`
+	RequiresReply bool     `json:"requires_reply,omitempty"`
+	After         int      `json:"after,omitempty"`
 	// Set names the fields an edit of a plan or task changes (EditFields);
 	// the others keep their value. Without it, Item replaces them all.
 	Set []string `json:"set,omitempty"`
@@ -422,6 +421,8 @@ type Response struct {
 	Item       *Item       `json:"item,omitempty"`
 	Items      []Item      `json:"items,omitempty"`
 	Updates    []Update    `json:"updates,omitempty"`
+	// Changes are what a drop, reopen, delete or restore did to each item.
+	Changes []Change `json:"changes,omitempty"`
 	// Next is, in reply to a session's ask, what closes its question, and,
 	// in reply to its own stop, what it does now and what still runs.
 	Next     string       `json:"next,omitempty"`
@@ -480,11 +481,6 @@ type Response struct {
 	// Observations is a gate-observations-submit's reply, and Observed a get's.
 	Observations *ObservationsKept `json:"observations,omitempty"`
 	Observed     *ObservedRun      `json:"observed,omitempty"`
-}
-
-type receipt struct {
-	Digest   string   `json:"digest"`
-	Response Response `json:"response"`
 }
 
 // Secret generates an opaque credential.
