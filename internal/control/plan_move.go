@@ -170,7 +170,7 @@ func (c *changing) stopForMove(task *Item, from Item) {
 		leaveFinal(tx, c.a, old, why, c.now)
 		c.s.withdrawQuestions(tx, old, why)
 	}
-	if task.Attempt != "" {
+	if task.Attempt != "" && slices.ContainsFunc(tx.AttemptsFor(task.ID), func(at Attempt) bool { return at.Branch != "" || at.Window != "" }) {
 		task.PreviousBase = cmp.Or(task.PreviousBase, TaskBase(from))
 	}
 	if EffectiveDelivery(from) == DeliveryPlan {

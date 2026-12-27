@@ -298,3 +298,32 @@ func TestMoveSurvivesInterruptedResume(t *testing.T) {
 		t.Fatal("replay instructions survived a reviewed candidate")
 	}
 }
+
+func TestFirstRefusalHasNoBranchToMove(t *testing.T) {
+	t.Parallel()
+	d := newDelivering(t)
+	source := approve(t, d.s, newPlan(t, d.s, d.repo.ID, DeliveryTask))
+	runPlan(t, d.s, source.ID)
+	task := newTask(t, d.s, d.repo.ID, source.ID)
+	_, out := dispatch(t, d.s, task)
+	at := out.Attempt
+	v, err := d.s.CheckDispatch(task.ID, at.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	refuse(t, d.s, Refusal{Attempt: at.ID, Version: v, Reason: "a window is open", Cause: "transient"})
+	moved := call(t, d.s, op, toPlan(task.ID, d.plan.ID)).Item
+	if moved.PreviousBase != "" {
+		t.Fatalf("refusal supplied a base %s", moved.PreviousBase)
+	}
+	_, err = d.s.CheckDispatch(task.ID, at.ID)
+	wantStatus(t, err, 409)
+	worker, _ := dispatch(t, d.s, *moved)
+	if err := d.s.Started(worker.Attempt, "@1", "", "own"); err != nil {
+		t.Fatal(err)
+	}
+	back := call(t, d.s, op, toPlan(task.ID, source.ID)).Item
+	if back.PreviousBase != TaskBase(d.item(t, d.plan.ID)) {
+		t.Fatalf("wrong old base: %s", back.PreviousBase)
+	}
+}
