@@ -64,7 +64,7 @@ func checkTransfer(t *testing.T, d *delivering, task, to, acc Item) {
 		if inDelivery(tx, *moved) || OwnQuestion(tx, task.ID) != 0 {
 			t.Fatal("still delivering or asking")
 		}
-		if at := tx.attempt(before.Attempt); before.Attempt != "" && (at.State != "ended" || at.Branch != "own" || moved.PreviousBase == "") {
+		if at := tx.attempt(before.Attempt); before.Attempt != "" && (at.State != "ended" || at.Branch != "own" || len(moved.PreviousBases) == 0) {
 			t.Fatalf("lost branch: %+v", at)
 		}
 	})
@@ -290,16 +290,16 @@ func TestMoveSurvivesInterruptedResume(t *testing.T) {
 		}
 		call(t, d.s, op, Request{Op: "task-stop", ID: d.one.ID})
 		got := call(t, d.s, op, Request{Op: "task-resume", ID: d.one.ID}).Item
-		if got.PreviousBase != TaskBase(d.item(t, d.plan.ID)) {
-			t.Fatal("lost source", got.PreviousBase)
+		if !slices.Equal(got.PreviousBases, []string{TaskBase(d.item(t, d.plan.ID))}) {
+			t.Fatal("lost source", got.PreviousBases)
 		}
 	}
 	again := call(t, d.s, op, toPlan(d.one.ID, approve(t, d.s, newPlan(t, d.s, d.repo.ID, DeliveryTask)).ID)).Item
-	if again.PreviousBase != TaskBase(d.item(t, d.plan.ID)) {
+	if !slices.Equal(again.PreviousBases, []string{TaskBase(d.item(t, d.plan.ID)), "origin/HEAD"}) {
 		t.Fatal("lost original branch base")
 	}
 	queued(t, d.s, *again)
-	if d.item(t, d.one.ID).PreviousBase != "" {
+	if d.item(t, d.one.ID).PreviousBases != nil {
 		t.Fatal("replay instructions survived a reviewed candidate")
 	}
 }
@@ -318,8 +318,8 @@ func TestFirstRefusalHasNoBranchToMove(t *testing.T) {
 	}
 	refuse(t, d.s, Refusal{Attempt: at.ID, Version: v, Reason: "a window is open", Cause: "transient"})
 	moved := call(t, d.s, op, toPlan(task.ID, d.plan.ID)).Item
-	if moved.PreviousBase != "" {
-		t.Fatalf("refusal supplied a base %s", moved.PreviousBase)
+	if moved.PreviousBases != nil {
+		t.Fatalf("refusal supplied a base %s", moved.PreviousBases)
 	}
 	_, err = d.s.CheckDispatch(task.ID, at.ID)
 	wantStatus(t, err, 409)
@@ -328,8 +328,8 @@ func TestFirstRefusalHasNoBranchToMove(t *testing.T) {
 		t.Fatal(err)
 	}
 	back := call(t, d.s, op, toPlan(task.ID, source.ID)).Item
-	if back.PreviousBase != TaskBase(d.item(t, d.plan.ID)) {
-		t.Fatalf("wrong old base: %s", back.PreviousBase)
+	if !slices.Equal(back.PreviousBases, []string{TaskBase(d.item(t, d.plan.ID))}) {
+		t.Fatalf("wrong old base: %s", back.PreviousBases)
 	}
 }
 

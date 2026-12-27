@@ -13,7 +13,7 @@ import (
 type Item struct {
 	ReplayCommits []string  `json:"replay_commits,omitempty"`
 	PlanMove      *PlanMove `json:"plan_move,omitempty"`
-	PreviousBase  string    `json:"previous_base,omitempty"`
+	PreviousBases []string  `json:"previous_bases,omitempty"`
 	// Name is derived after receipt storage. A managed plan can also
 	// point readers at its single visible task without changing its ID.
 	AfterNames  []string `json:"after_names,omitempty"`

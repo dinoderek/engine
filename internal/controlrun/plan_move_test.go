@@ -12,7 +12,7 @@ func TestMovedBranchCarriesOnlyItsOwnCommit(t *testing.T) {
 	o := newOrigin(t)
 	old := o.change(o.main, "sibling", "other", "integration")
 	head := o.change(old, "own", "my work", "task")
-	task := control.Item{PreviousBase: control.TaskBase(control.Item{Delivery: control.DeliveryPlan, Integration: &control.Integration{Branch: "integration", Tip: old}})}
+	task := control.Item{PreviousBases: []string{control.TaskBase(control.Item{Delivery: control.DeliveryPlan, Integration: &control.Integration{Branch: "integration", Tip: old}})}}
 	text := planMoveKickoff(task, control.Item{})
 	for _, part := range []string{"origin/integration", old, "origin/HEAD", "git rebase --onto", "only this task's own commits", "Retarget", "check whether replay already happened"} {
 		if !strings.Contains(text, part) {
@@ -56,7 +56,7 @@ func TestMoveReplaysCandidateAlreadyOnTheSourceTip(t *testing.T) {
 	sibling := o.change(o.main, "sibling", "their work", "integration")
 	own := o.change(sibling, "own", "our work", "task")
 	tip := o.change(own, "later", "more work", "integration")
-	text := planMoveKickoff(control.Item{PreviousBase: tip, ReplayCommits: []string{own}}, control.Item{})
+	text := planMoveKickoff(control.Item{PreviousBases: []string{tip}, ReplayCommits: []string{own}}, control.Item{})
 	if !strings.Contains(text, "git cherry-pick "+own) || !strings.Contains(text, "even if the range is empty") {
 		t.Fatal(text)
 	}
@@ -103,5 +103,33 @@ func TestAdditionWithdrawsDeliveryAfterGraphEdit(t *testing.T) {
 	pass(t, d.c)
 	if d.planMerges() != 0 || d.item(d.plan.ID).Delivered != nil || d.holder() != "" {
 		t.Fatal("obsolete request delivered")
+	}
+}
+
+func TestMoveBackBeforeSubmittingCandidate(t *testing.T) {
+	t.Parallel()
+	o := newOrigin(t)
+	sibling := o.change(o.main, "sibling", "their work", "integration")
+	own := o.change(o.main, "own", "our work", "task")
+	text := planMoveKickoff(control.Item{PreviousBases: []string{"origin/HEAD", sibling}}, control.Item{})
+	for _, part := range []string{"origin/HEAD", sibling, "git merge-base", "every listed old base", "most recent common ancestor"} {
+		if !strings.Contains(text, part) {
+			t.Fatal(text)
+		}
+	}
+	for _, replayed := range []bool{false, true} {
+		dir := t.TempDir()
+		o.git("", "clone", "--quiet", o.bare, dir)
+		o.git(dir, "checkout", "-b", "task", own)
+		if replayed {
+			o.git(dir, "rebase", "--onto", sibling, o.main)
+		}
+		mainFork := o.git(dir, "merge-base", "HEAD", "origin/HEAD")
+		planFork := o.git(dir, "merge-base", "HEAD", sibling)
+		fork := o.git(dir, "rev-list", "-1", "--topo-order", mainFork, planFork)
+		o.git(dir, "rebase", "--onto", "origin/HEAD", fork)
+		if files := o.git(dir, "diff", "--name-only", "origin/HEAD", "HEAD"); files != "own" {
+			t.Fatalf("first replay %t, landed %q", replayed, files)
+		}
 	}
 }

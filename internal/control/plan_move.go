@@ -1,7 +1,6 @@
 package control
 
 import (
-	"cmp"
 	"fmt"
 	"slices"
 	"strings"
@@ -173,7 +172,9 @@ func (c *changing) stopForMove(task *Item, old, from Item) {
 		c.s.withdrawQuestions(tx, old, why)
 	}
 	if task.Attempt != "" && slices.ContainsFunc(tx.AttemptsFor(task.ID), func(at Attempt) bool { return at.Branch != "" || at.Window != "" }) {
-		task.PreviousBase = cmp.Or(task.PreviousBase, TaskBase(from))
+		if base := TaskBase(from); !slices.Contains(task.PreviousBases, base) {
+			task.PreviousBases = append(task.PreviousBases, base)
+		}
 	}
 	if EffectiveDelivery(from) == DeliveryPlan {
 		task.PR = ""
@@ -185,8 +186,8 @@ func (c *changing) stopForMove(task *Item, old, from Item) {
 // A reviewed candidate on the new base ends the replay instructions.
 // A window opening or a sync alone says nothing about the task edits.
 func finishReplay(tx *Tx, task *Item) {
-	if task.PreviousBase != "" {
-		task.PreviousBase, task.ReplayCommits = "", nil
+	if task.PreviousBases != nil {
+		task.PreviousBases, task.ReplayCommits = nil, nil
 		tx.PutItem(*task)
 	}
 }

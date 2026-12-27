@@ -45,7 +45,8 @@ dependencies. Moving it into a plan marks its managed plan deleted. Closed or
 integrated tasks and circular waits are refused.
 
 Moving stops the session as dropping does, keeping any hold, history and
-branch. The next kickoff names both bases. Replay only the task's own
+branch. The next kickoff names the new base and every potential old base since
+the last candidate. Check the saved head against each to find its fork. Replay only the task's own
 commits onto the new base and retarget its open PR. Replay listed landed
 edits even if the old tip contains the task head. Until a reviewed candidate,
 retries check for work already replayed. Exclude syncs. For adding or moving
