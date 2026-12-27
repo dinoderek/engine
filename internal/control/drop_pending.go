@@ -40,6 +40,29 @@ func (c *changing) inFlight(item Item) string {
 	return ""
 }
 
+// DroppedLaunches are the launches of unknown outcome that hold a drop back
+// while their plan's coordination is stopped, so that no pass replays them.
+func (t *Tx) DroppedLaunches() (out []Attempt) {
+	for _, item := range t.droppingItems() {
+		at, _ := t.Attempt(item.Attempt)
+		if at.State == "dispatching" && !RefusedDispatch(at) && !Root(t, item).Coordinating {
+			out = append(out, at)
+		}
+	}
+	return out
+}
+
+// EndDroppedLaunch ends attempt id, one of DroppedLaunches, as never launched,
+// after a read of its host showed nothing of it, which evidence says.
+func (s Service) EndDroppedLaunch(id, evidence string) error {
+	return s.write(func(tx *Tx) error {
+		if i := slices.IndexFunc(tx.DroppedLaunches(), func(at Attempt) bool { return at.ID == id }); i >= 0 {
+			s.endUnlaunched(tx, coordinatorActor, tx.attempt(id), evidence)
+		}
+		return nil
+	})
+}
+
 // await records d on item until waits ends. It bumps no version: a launch
 // in flight is answered against the one it began with.
 func (c *changing) await(item Item, d Drop, waits string) {

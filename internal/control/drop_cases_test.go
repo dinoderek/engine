@@ -302,6 +302,9 @@ func TestAOneShotChangesAsOne(t *testing.T) {
 		if got.State != step.state || (got.Deleted != nil) != step.hidden || (plan.Deleted != nil) != step.hidden || (plan.State == StateCancelled) != (step.state == StateCancelled) {
 			t.Fatalf("after %s of %s: task %+v, plan %+v", step.op, step.by, got, plan)
 		}
+		if read := call(t, s, op, Request{Op: "get", ID: task.Plan}).Item; read.DisplayTask != task.ID {
+			t.Errorf("after %s the plan shows task %q", step.op, read.DisplayTask)
+		}
 	}
 }
 

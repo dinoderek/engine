@@ -385,7 +385,7 @@ func get(tx *Tx, id string) (Response, error) {
 	}
 	item = withDelivery(tx, []Item{withStatus(tx, item)})[0]
 	if item.OneShot {
-		if tasks := tx.ItemsOfPlan(item.ID); len(tasks) == 1 {
+		if tasks := tx.TasksOf(item); len(tasks) == 1 {
 			item.DisplayTask = tasks[0].ID
 		}
 	}

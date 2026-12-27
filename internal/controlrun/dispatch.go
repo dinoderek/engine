@@ -386,8 +386,9 @@ func (c *Coordinator) waitForReplay(item control.Item, at control.Attempt, why s
 // from an outage or an unfinished dispatch. A running attempt needs no live
 // window and a recorded run; a task's dispatching one, no window of its name
 // and no run record at all, so no launch of it is in place to adopt. A
-// planner's dispatch is refused: only a retry dispatches a planner again. Its refusals
-// are 409 problems with reason control.ReasonReconcileRefused.
+// planner's dispatch is refused, as only a retry dispatches a planner again,
+// unless its plan is to be dropped. Its refusals are 409 problems with reason
+// control.ReasonReconcileRefused.
 func (c *Coordinator) ConfirmEnded(id string) error {
 	var at control.Attempt
 	var ok, plan bool
@@ -397,7 +398,7 @@ func (c *Coordinator) ConfirmEnded(id string) error {
 			return nil
 		}
 		item, _ := tx.Item(at.Item)
-		plan = item.Kind == "plan"
+		plan = item.Kind == "plan" && item.Dropped == nil
 		if at.State != "ended" {
 			name = windowName(tx, item)
 		}

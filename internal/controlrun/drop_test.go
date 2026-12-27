@@ -273,6 +273,71 @@ func TestADropDuringAnUnresolvedLaunchAppliesOnceReconciled(t *testing.T) {
 	}
 }
 
+// In a stopped plan no pass replays a launch whose reply was lost. A drop still
+// applies: the session its host shows is stopped and released, and a launch
+// that left nothing ends once a late window can no longer open.
+func TestADropAfterALostLaunchInAStoppedPlanApplies(t *testing.T) {
+	t.Parallel()
+	for _, planner := range []bool{false, true} {
+		for _, opened := range []bool{false, true} {
+			c, h, repo, plan, task := setup(t)
+			target := task.ID
+			if planner {
+				execute(t, c.Service, control.Request{Op: "drop", ID: plan.ID}) // it would take the host's slot
+				plan = execute(t, c.Service, control.Request{Op: "create", Item: control.Item{Kind: "plan", Repo: repo.ID, Title: "No cards", Body: "Requirements"}})
+				execute(t, c.Service, control.Request{Op: "approve", ID: plan.ID})
+				execute(t, c.Service, control.Request{Op: "run", ID: plan.ID})
+				target = plan.ID
+			}
+			h.loseReply, h.unresolved = opened, !opened
+			for len(triesOf(t, c, target)) == 0 {
+				pass(t, c)
+			}
+			execute(t, c.Service, control.Request{Op: "stop", ID: plan.ID})
+			execute(t, c.Service, control.Request{Op: "drop", ID: plan.ID})
+			calls := h.calls
+			pass(t, c)
+			if got := itemNow(t, c, target); (got.State == control.StateCancelled) != opened {
+				t.Errorf("planner %t, opened %t: %s after one pass", planner, opened, got.State)
+			}
+			later(c, control.ClaimWait)
+			pass(t, c)
+			pass(t, c)
+			at := triesOf(t, c, target)
+			if itemNow(t, c, target).State != control.StateCancelled || itemNow(t, c, plan.ID).State != control.StateCancelled || len(at) != 1 || at[0].State != "ended" {
+				t.Errorf("planner %t, opened %t: %s, attempts %+v", planner, opened, itemNow(t, c, target).State, at)
+			}
+			if want := map[bool]int{true: 1}[opened]; len(h.released) != want || h.calls != calls {
+				t.Errorf("planner %t, opened %t: released %v, launched %d times more", planner, opened, h.released, h.calls-calls)
+			}
+		}
+	}
+}
+
+// The operator need not wait: their reconcile, which the drop's reply names,
+// ends a planner's launch too once its plan is to be dropped.
+func TestAPlannersLaunchIsReconciledOnceItsPlanIsToBeDropped(t *testing.T) {
+	t.Parallel()
+	c, h, repo, other, _ := setup(t)
+	c.Service.Reconcile = c.ConfirmEnded
+	execute(t, c.Service, control.Request{Op: "drop", ID: other.ID})
+	plan := execute(t, c.Service, control.Request{Op: "create", Item: control.Item{Kind: "plan", Repo: repo.ID, Title: "No cards", Body: "Requirements"}})
+	execute(t, c.Service, control.Request{Op: "approve", ID: plan.ID})
+	execute(t, c.Service, control.Request{Op: "run", ID: plan.ID})
+	h.unresolved = true
+	pass(t, c)
+	at := triesOf(t, c, plan.ID)[0]
+	if err := c.ConfirmEnded(at.ID); err == nil {
+		t.Error("a planner's launch was reconciled with no drop")
+	}
+	execute(t, c.Service, control.Request{Op: "drop", ID: plan.ID})
+	execute(t, c.Service, control.Request{Op: "attempt-reconcile", ID: at.ID, Body: "no window"})
+	pass(t, c)
+	if got := itemNow(t, c, plan.ID); got.State != control.StateCancelled {
+		t.Errorf("the plan is %s", got.State)
+	}
+}
+
 // A dropped plan's planner is closed; once the plan is reopened and run, a
 // new planner goes on from its worktree.
 func TestADroppedPlansPlannerIsReleasedAndResumesWhenReopened(t *testing.T) {
