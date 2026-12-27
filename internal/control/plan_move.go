@@ -67,7 +67,7 @@ func (c *changing) transfer(task Item, r Request) (Response, error) {
 		return Response{}, err
 	}
 	c.remember(patched)
-	c.stopForMove(&patched, from)
+	c.stopForMove(&patched, task, from)
 	c.retainIntegrations(&patched, from)
 	tx.PutItem(patched)
 	if err = validateGraph(tx, patched, task.Depends); err != nil {
@@ -114,15 +114,18 @@ func (c *changing) destination(task *Item, from Item, r Request) error {
 		if issues := CardProblems(task.Body); len(issues) > 0 {
 			return problem(400, "%s", strings.Join(issues, " and "))
 		}
-		if err := validateGraph(tx, *task, nil); err != nil {
-			return err
-		}
 		out, err := c.s.create(tx, c.a, Request{Item: Item{Kind: "plan", Repo: task.Repo, Delivery: DeliveryTask, Title: task.Title, Word: task.Word, Body: oneShotBody}})
 		if err != nil {
 			return err
 		}
 		out.Item.OneShot = true
 		task.Plan = out.Item.ID
+		// The old plan may itself unblock a new prerequisite. Walk waits
+		// with this task already outside it, including for setAfter.
+		tx.PutItem(*task)
+		if err := validateGraph(tx, *task, nil); err != nil {
+			return err
+		}
 		after := task.Depends
 		task.Depends = nil
 		return c.s.startSingle(tx, c.a, out.Item, task.ID, after)
@@ -159,10 +162,9 @@ func (c *changing) removeSingle(from Item, id string) {
 	c.dropPlan(from, Drop{By: c.a.Name, At: c.now, Why: "Its only task moved to another plan", Delete: true})
 }
 
-func (c *changing) stopForMove(task *Item, from Item) {
+func (c *changing) stopForMove(task *Item, old, from Item) {
 	tx := c.tx
 	why := "the operator moved the task to " + task.Plan
-	old := tx.item(task.ID)
 	if at, ok := tx.Attempt(task.Attempt); ok && at.State != "ended" {
 		c.s.halt(tx, c.a, old, at, cause{who: why, dropped: true})
 	} else {

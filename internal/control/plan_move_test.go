@@ -80,7 +80,12 @@ func TestMoveAloneAndBack(t *testing.T) {
 		t.Fatalf("%+v %s", p, out.Next)
 	}
 	reject(t, d.s, op, alone, 409)
+	consumer := approve(t, d.s, newPlan(t, d.s, d.repo.ID, DeliveryTask))
+	call(t, d.s, op, Request{Op: "run", ID: consumer.ID, Item: Item{After: []string{p.ID}}})
 	back := call(t, d.s, op, toPlan(d.acc.ID, d.plan.ID)).Item
+	if got := d.item(t, consumer.ID).After; !slices.Equal(got, []string{back.ID}) {
+		t.Fatalf("consumer waits on %v", got)
+	}
 	if !slices.Equal(back.Depends, d.acc.Depends) {
 		t.Fatalf("lost dependencies %+v", back)
 	}
@@ -325,5 +330,36 @@ func TestFirstRefusalHasNoBranchToMove(t *testing.T) {
 	back := call(t, d.s, op, toPlan(task.ID, source.ID)).Item
 	if back.PreviousBase != TaskBase(d.item(t, d.plan.ID)) {
 		t.Fatalf("wrong old base: %s", back.PreviousBase)
+	}
+}
+
+func TestAloneChecksWaitsAfterLeavingThePlan(t *testing.T) {
+	t.Parallel()
+	for _, cycle := range []bool{false, true} {
+		s := service(t)
+		repo, p := repoPlan(t, s)
+		task := newTask(t, s, repo.ID, p.ID)
+		newTask(t, s, repo.ID, p.ID)
+		approve(t, s, p)
+		q := approve(t, s, newPlan(t, s, repo.ID, DeliveryTask))
+		dep := newTask(t, s, repo.ID, q.ID)
+		wait := p.ID
+		if cycle {
+			wait = task.ID
+		}
+		call(t, s, op, Request{Op: "run", ID: q.ID, Item: Item{After: []string{wait}}})
+		r := Request{Op: "edit", ID: task.ID, Set: []string{"alone", "depends"}, Item: Item{Depends: []string{dep.ID}}}
+		if cycle {
+			before := fingerprint(mustSnapshot(t, s))
+			reject(t, s, op, r, 400)
+			if before != fingerprint(mustSnapshot(t, s)) {
+				t.Fatal("cycle left a one-shot")
+			}
+			continue
+		}
+		moved := call(t, s, op, r).Item
+		if after := itemOf(t, s, moved.Plan).After; !slices.Equal(after, []string{dep.ID}) {
+			t.Fatalf("one-shot waits on %v", after)
+		}
 	}
 }
