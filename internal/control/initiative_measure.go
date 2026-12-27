@@ -42,7 +42,8 @@ func (s Service) measurement(tx *Tx, a Actor, r Request) (Response, error) {
 		}
 	}
 	if r.Op == OpMeasureList {
-		return Response{Measurements: tx.measurements(r.ID, r.Body)}, nil
+		readings, next := tx.measurements(r.ID, r.Body, r.recordCursor())
+		return Response{Measurements: readings, RecordNext: next}, nil
 	}
 	m := *r.Measure
 	if err := checkMeasurement(m); err != nil {

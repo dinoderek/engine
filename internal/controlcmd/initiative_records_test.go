@@ -2,13 +2,57 @@ package controlcmd
 
 import (
 	"bytes"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/dinoderek/engine/internal/control"
 )
+
+func TestFilePutRetryUsesWholeUploadKey(t *testing.T) {
+	t.Parallel()
+	e, svc := environment(t)
+	repo := command(t, e, "repo", "add", "--title", "Demo", "--slug", "owner/demo", "--remote", "remote").Item
+	id := command(t, e, "init", "create", "--repo", repo.ID, "--word", "goal", "--title", "Goal").Item.ID
+	handler := control.Handler(svc, e.Client.Token, t.Logf)
+	var calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if calls.Add(1) <= 2 {
+			rr := httptest.NewRecorder()
+			handler.ServeHTTP(rr, r)
+			if rr.Code != 200 {
+				t.Errorf("first part: %d", rr.Code)
+			}
+			http.Error(w, "lost reply", http.StatusServiceUnavailable)
+			return
+		}
+		handler.ServeHTTP(w, r)
+	}))
+	t.Cleanup(server.Close)
+	e.Client.URL = server.URL
+	data := strings.Repeat("x", control.ArchiveChunkSize+1)
+	e.In = strings.NewReader(data)
+	args := []string{"init", "file", "put", id, "raw"}
+	if code := Main(args, e); code != 1 {
+		t.Fatal(code)
+	}
+	_, message, ok := strings.Cut(e.Err.(*bytes.Buffer).String(), "request key ")
+	key, _, found := strings.Cut(message, "; retry with the same key")
+	if !ok || !found || key == "" {
+		t.Fatal(message)
+	}
+	e.In = strings.NewReader(data)
+	if got := command(t, e, append(args, "--request-key", key)...).Files; len(got) != 1 || got[0].Version != 1 {
+		t.Fatal(got)
+	}
+	if got := command(t, e, "init", "file", "list", id, "--json").Files; len(got) != 1 || got[0].Size != int64(len(data)) {
+		t.Fatal(got)
+	}
+}
 
 func TestInitiativeRecordCommands(t *testing.T) {
 	t.Parallel()

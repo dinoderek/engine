@@ -41,7 +41,13 @@ type InitiativePlan struct {
 	Dropped string `json:"dropped,omitempty"`
 }
 
-func (s Service) showInitiative(tx *Tx, item Item) Response {
+func (s Service) showInitiative(tx *Tx, item Item, after *RecordCursor) Response {
+	if after != nil {
+		out := &InitiativeView{}
+		var next *RecordCursor
+		out.Measures, next = tx.measureSummaries(item.ID, *after, maxBody)
+		return Response{Initiative: out, RecordNext: next}
+	}
 	repo := tx.item(item.Repo)
 	item.Name = WorkName(repo, item)
 	out := InitiativeView{Item: item, Briefs: tx.Briefs(item.ID)}
@@ -64,13 +70,15 @@ func (s Service) showInitiative(tx *Tx, item Item) Response {
 	out.Running, out.Waiting = work.Running, work.Pending
 	out.Findings = tx.OpenFindingsOf(item.ID)
 	out.FileBytes = tx.initiativeBytes(item.ID)
-	out.Measures = tx.measureSummaries(item.ID)
 	if at, ok := tx.Attempt(item.Attempt); ok {
 		if rows := s.sessionRows(tx, []Attempt{at}); len(rows) > 0 {
 			out.Session = &rows[0]
 		}
 	}
-	return Response{Initiative: &out}
+	// Only the first page carries the brief, plans, findings and session.
+	var next *RecordCursor
+	out.Measures, next = tx.measureSummaries(item.ID, RecordCursor{}, maxBody-len(tx.encode(out)))
+	return Response{Initiative: &out, RecordNext: next}
 }
 
 // unrecorded reports whether plan p of an initiative ended without a result

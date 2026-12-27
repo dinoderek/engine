@@ -148,6 +148,9 @@ func (c Client) Call(ctx context.Context, r Request) (Response, error) {
 	if r.Op == "decisions" {
 		return c.decisionPages(ctx, r)
 	}
+	if r.Op == OpFileList || r.Op == OpMeasureList || r.Op == OpInitiative {
+		return c.recordPages(ctx, r)
+	}
 	return c.callPage(ctx, r)
 }
 func (c Client) callPage(ctx context.Context, r Request) (Response, error) {
@@ -169,7 +172,7 @@ func (c Client) callPage(ctx context.Context, r Request) (Response, error) {
 			return out, err
 		}
 	}
-	return out, fmt.Errorf("%w (request key %s; retry with the same key)", err, r.Key)
+	return out, fmt.Errorf("%w (request key %s; retry with the same key)", err, r.RetryKey())
 }
 
 func (c Client) once(ctx context.Context, body []byte) (Response, bool, error) {

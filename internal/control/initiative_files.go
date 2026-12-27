@@ -46,6 +46,9 @@ type InitiativeFileRequest struct {
 }
 
 func recordFields(r Request) error {
+	if r.RecordAfter != nil && r.Op != OpFileList && r.Op != OpMeasureList && r.Op != OpInitiative {
+		return problem(400, "unexpected initiative cursor")
+	}
 	switch r.Op {
 	case OpFilePut, OpFileGet, OpFileRemove, OpFileRestore:
 		if r.File == nil || !validFileName(r.File.Name) {
@@ -85,7 +88,8 @@ func (s Service) initiativeFile(tx *Tx, a Actor, r Request) (Response, error) {
 		}
 	}
 	if r.Op == OpFileList {
-		return Response{Files: tx.initiativeFiles(r.ID)}, nil
+		files, next := tx.initiativeFiles(r.ID, r.recordCursor())
+		return Response{Files: files, RecordNext: next}, nil
 	}
 	name := r.File.Name
 	latest, hidden := tx.initiativeFile(r.ID, name, 0)

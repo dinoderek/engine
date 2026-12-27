@@ -308,6 +308,7 @@ type Actor struct {
 
 // Request is the versioned command envelope shared by HTTP and the CLI.
 type Request struct {
+	RecordAfter   *RecordCursor          `json:"record_after,omitempty"`
 	File          *InitiativeFileRequest `json:"file,omitempty"`
 	Measure       *Measurement           `json:"measure,omitempty"`
 	SeenDecisions []int                  `json:"seen_decisions,omitempty"`
@@ -412,6 +413,7 @@ type Request struct {
 
 // Response contains one operation's result. Credentials are only returned at dispatch.
 type Response struct {
+	RecordNext     *RecordCursor     `json:"record_next,omitempty"`
 	Files          []InitiativeFile  `json:"files,omitempty"`
 	Measurements   []Measurement     `json:"measurements,omitempty"`
 	DecisionBefore int               `json:"decision_before,omitempty"`

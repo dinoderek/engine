@@ -155,7 +155,7 @@ func (s Service) initiative(tx *Tx, a Actor, r Request) (Response, error) {
 	}
 	switch r.Op {
 	case OpInitiative:
-		return s.showInitiative(tx, item), nil
+		return s.showInitiative(tx, item, r.RecordAfter), nil
 	case OpBrief:
 		return briefOf(tx, item, r.Version)
 	}

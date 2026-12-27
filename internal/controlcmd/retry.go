@@ -134,7 +134,7 @@ func callRetrying(ctx context.Context, e Env, client control.Client, req control
 		}
 		last = err
 		if !announced {
-			fmt.Fprintf(e.Err, "engine server unreachable; retrying until %s (request key %s)\n", deadline.Format("15:04:05"), req.Key)
+			fmt.Fprintf(e.Err, "engine server unreachable; retrying until %s (request key %s)\n", deadline.Format("15:04:05"), req.RetryKey())
 		}
 		if err = e.Retry.sleep(ctx, wait); err != nil {
 			return out, last

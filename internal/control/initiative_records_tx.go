@@ -95,8 +95,9 @@ func (t *Tx) initiativeFile(id, name string, version int) (InitiativeFile, bool)
 	return file, hidden
 }
 
-func (t *Tx) initiativeFiles(id string) []InitiativeFile {
-	return fetchAll[InitiativeFile](t, "SELECT data FROM initiative_files WHERE initiative=? AND hidden=0 ORDER BY name,version", id)
+func (t *Tx) initiativeFiles(id string, after RecordCursor) ([]InitiativeFile, *RecordCursor) {
+	rows := fetchAll[InitiativeFile](t, "SELECT data FROM initiative_files WHERE initiative=? AND hidden=0 AND (name,version)>(?,?) ORDER BY name,version LIMIT ?", id, after.Name, after.Sequence, recordBatch)
+	return recordPage(t, rows, maxBody, recordBatch, func(f InitiativeFile) RecordCursor { return RecordCursor{f.Name, f.Version} })
 }
 
 func (t *Tx) hideInitiativeFile(id, name string, hidden bool) {
@@ -115,19 +116,25 @@ func (t *Tx) latestMeasure(id, name string) (Measurement, bool) {
 	return fetch[Measurement](t, "SELECT data FROM initiative_measures WHERE initiative=? AND name=? ORDER BY seq DESC LIMIT 1", id, name)
 }
 
-func (t *Tx) measurements(id, name string) []Measurement {
+func (t *Tx) measurements(id, name string, after RecordCursor) ([]Measurement, *RecordCursor) {
+	const batch = 64
+	query := "SELECT data FROM initiative_measures WHERE initiative=? AND (name,seq)>(?,?) ORDER BY name,seq LIMIT ?"
+	args := []any{id, after.Name, after.Sequence, batch}
 	if name != "" {
-		return fetchAll[Measurement](t, "SELECT data FROM initiative_measures WHERE initiative=? AND name=? ORDER BY seq", id, name)
+		query = "SELECT data FROM initiative_measures WHERE initiative=? AND name=? AND seq>? ORDER BY seq LIMIT ?"
+		args = []any{id, name, after.Sequence, batch}
 	}
-	return fetchAll[Measurement](t, "SELECT data FROM initiative_measures WHERE initiative=? ORDER BY name,seq", id)
+	rows := fetchAll[Measurement](t, query, args...)
+	return recordPage(t, rows, maxBody, batch, func(m Measurement) RecordCursor { return RecordCursor{m.Name, m.Sequence} })
 }
 
-func (t *Tx) measureSummaries(id string) []MeasureSummary {
-	return fetchAll[MeasureSummary](t, `SELECT json_object('name',name,'unit',json_extract(data,'$.unit'),
+func (t *Tx) measureSummaries(id string, after RecordCursor, budget int) ([]MeasureSummary, *RecordCursor) {
+	rows := fetchAll[MeasureSummary](t, `SELECT json_object('name',name,'unit',json_extract(data,'$.unit'),
  'now',case when seq>0 then json_extract(data,'$.value') end,
  'at',case when seq>0 then json_extract(data,'$.at') end,
  'start',(SELECT json_extract(data,'$.value') FROM initiative_measures WHERE initiative=? AND name=m.name AND seq=1),
  'target',(SELECT json_extract(data,'$.value') FROM initiative_measures WHERE initiative=? AND name=m.name AND seq=0))
- FROM initiative_measures m WHERE initiative=? AND seq=(SELECT max(seq) FROM initiative_measures WHERE initiative=? AND name=m.name)
- ORDER BY name`, id, id, id, id)
+ FROM initiative_measures m WHERE initiative=? AND name>? AND seq=(SELECT max(seq) FROM initiative_measures WHERE initiative=? AND name=m.name)
+ ORDER BY name LIMIT ?`, id, id, id, after.Name, id, recordBatch)
+	return recordPage(t, rows, budget, recordBatch, func(m MeasureSummary) RecordCursor { return RecordCursor{Name: m.Name} })
 }
