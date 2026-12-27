@@ -254,6 +254,14 @@ func versionLine(b engineBuild) string {
 // answer is h's reply to one command line: the reads first, then what
 // changes it.
 func (f *upgradeFleet) answer(h *fleetHost, cmd string, out, errOut io.Writer) int {
+	if strings.HasPrefix(cmd, "set -e\ncd \"$HOME/.local/share/engine/server") {
+		c := exec.Command("sh", "-c", cmd)
+		c.Env, c.Stdout, c.Stderr = []string{"HOME=" + h.home, "PATH=/usr/bin:/bin"}, out, errOut
+		if err := c.Run(); err != nil {
+			return 1
+		}
+		return 0
+	}
 	switch cmd {
 	case "engine version", `"$HOME/.local/bin/engine" version`:
 		fmt.Fprint(out, versionLine(h.engine))
@@ -281,7 +289,7 @@ func (f *upgradeFleet) answer(h *fleetHost, cmd string, out, errOut io.Writer) i
 var (
 	stageLine    = regexp.MustCompile(`^rm -rf "\$HOME/\.local/bin/\.engine-stage" && GOBIN="\$HOME/\.local/bin/\.engine-stage" GOTOOLCHAIN=(go[0-9.]+) go install github\.com/dinoderek/engine/cmd/engine@([0-9a-f]{40})$`)
 	activateLine = `mv -f "$HOME/.local/bin/.engine-stage/engine" "$HOME/.local/bin/engine" && { rm -rf "$HOME/.local/bin/.engine-stage" || :; }`
-	backupLine   = regexp.MustCompile(`^mkdir -p "\$HOME/[^"]+" && "\$HOME/\.local/bin/engine" serve --backup "\$HOME/([^"]+)"$`)
+	backupLine   = regexp.MustCompile(`^mkdir -p "\$HOME/[^"]+" && (?:\{\ntimeout -k 30s [0-9]+s )?"\$HOME/\.local/bin/engine" serve --backup "\$HOME/([^"]+)"(?: &\n[\s\S]+)?$`)
 	holdLine     = regexp.MustCompile(`^"\$HOME/\.local/bin/engine" serve --upgrade-hold (\S+) --commit ([0-9a-f]{40}) --hosts (\S+)$`)
 )
 

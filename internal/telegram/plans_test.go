@@ -74,7 +74,7 @@ func (p *followedPlan) pass() { p.Helper(); pass(p.T, p.l, instant) }
 func (p *followedPlan) restart() {
 	p.Helper()
 	path := filepath.Join(p.TempDir(), "restart.db")
-	if err := p.l.Service.Store.Backup(path); err != nil {
+	if err := p.l.Service.Store.Backup(p.Context(), path); err != nil {
 		p.Fatal(err)
 	}
 	store, err := control.Open(path)

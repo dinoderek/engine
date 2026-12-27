@@ -15,7 +15,7 @@ func TestDriverRunsWithoutSQLiteExecutable(t *testing.T) {
 	_, plan := repoPlan(t, s)
 	call(t, s, op, Request{Op: "say", ID: plan.ID, Body: "in process"})
 	backup := filepath.Join(t.TempDir(), "backup.db")
-	if err := s.Store.Backup(backup); err != nil {
+	if err := s.Store.Backup(t.Context(), backup); err != nil {
 		t.Fatal(err)
 	}
 	copy, err := Open(backup)

@@ -8,17 +8,24 @@ import (
 
 	"github.com/dinoderek/engine/internal/harness"
 	"github.com/dinoderek/engine/internal/hosts"
+	"github.com/dinoderek/engine/internal/setup"
 )
 
 // backupDir is where the server's backups go, as the host's shell writes it;
 // the report shows it under ~.
-const backupDir = "$HOME/.local/share/engine/server/backups"
+const serverDir = "$HOME/.local/share/engine/server"
+const backupDir = serverDir + "/backups"
 
-// backupCommand writes a backup with the engine the unit runs, before the
+// backupStep writes a backup with the engine the unit runs, before the
 // staged one replaces it: a newer engine migrates the database when it
 // opens it.
-func (f *fleet) backupCommand() string {
-	return fmt.Sprintf(`mkdir -p "%[1]s" && "$HOME/%[2]s" serve --backup "%[1]s/%[3]s.db"`, backupDir, newBinary, f.stamp)
+func (f *fleet) backupStep() harness.SetupCommand {
+	copy := fmt.Sprintf(`"$HOME/%s" serve --backup "%s/%s.db"`, newBinary, backupDir, f.stamp)
+	if !f.local(f.server) {
+		copy = remoteCopy(copy, f.backupLimit)
+	}
+	line := fmt.Sprintf(`mkdir -p "%s" && %s`, backupDir, copy)
+	return harness.SetupCommand{Operation: "the backup", Line: line, Limit: f.backupLimit}
 }
 
 // runOn runs line on h, and records an open item, closed by running it
@@ -29,8 +36,11 @@ func (f *fleet) runOn(h hosts.Host, op harness.SetupCommand, out io.Writer) bool
 
 // runOnWithin is runOn under ctx.
 func (f *fleet) runOnWithin(ctx context.Context, h hosts.Host, op harness.SetupCommand, out io.Writer) bool {
-	sh := f.shell(h)
-	res, err := sh.Timed(ctx, f.timing(h.Name), op.Operation).Run(op)
+	return f.runCommand(ctx, f.shell(h), h.Name, op, out)
+}
+
+func (f *fleet) runCommand(ctx context.Context, sh setup.Shell, host string, op harness.SetupCommand, out io.Writer) bool {
+	res, err := sh.Timed(ctx, f.timing(host), op.Operation).Run(op)
 	switch {
 	case err != nil:
 		f.openf(out, sh.OnHost(op.Line, false), "%s failed: %v", op.Operation, err)
@@ -51,6 +61,11 @@ func serviceCommand(operation, line string) harness.SetupCommand {
 // server, then stops the server's unit. From the stop on, the start runs on
 // every exit.
 func (f *fleet) stop(out io.Writer) bool {
+	// Staging and the build cache can consume space since preflight.
+	if err := f.checkBackupSpace(); err != nil {
+		f.openf(out, "engine upgrade", "backup on %s: %v", f.server.Name, err)
+		return false
+	}
 	f.readChanges(out)
 	f.mark(out, false)
 	f.marked = true
@@ -65,9 +80,13 @@ func (f *fleet) stop(out io.Writer) bool {
 // backup writes the database's backup; without one the upgrade goes no
 // further.
 func (f *fleet) backup(out io.Writer) bool {
-	if !f.runOn(f.server, harness.SetupCommand{Operation: "the backup", Line: f.backupCommand(), Limit: 5 * time.Minute}, out) {
+	op := f.backupStep()
+	sh := f.shellWith(f.server, f.backupExec(op.Limit))
+	started := f.d.Now()
+	if !f.runCommand(f.d.Context, sh, f.server.Name, op, out) {
 		return false
 	}
+	f.backupElapsed = f.d.Now().Sub(started)
 	f.backedUp = true
 	return true
 }

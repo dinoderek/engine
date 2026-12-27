@@ -27,7 +27,7 @@ func TestTelegramMigrationAndDurableState(t *testing.T) {
 		t.Fatal(err)
 	}
 	copyPath := filepath.Join(t.TempDir(), "backup.db")
-	if err = store.Backup(copyPath); err != nil {
+	if err = store.Backup(t.Context(), copyPath); err != nil {
 		t.Fatal(err)
 	}
 	_ = store.Close()

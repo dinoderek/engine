@@ -153,7 +153,7 @@ func TestObservationsAreKeptBesideTheirRun(t *testing.T) {
 		t.Errorf("the database changed:\n%s\nwant\n%s", got, before)
 	}
 	backup := filepath.Join(t.TempDir(), "backup.db")
-	if err := w.Store.Backup(backup); err != nil {
+	if err := w.Store.Backup(t.Context(), backup); err != nil {
 		t.Fatal(err)
 	}
 	for _, dir := range []string{BackupArchive(backup), w.Store.ArchiveDir(), filepath.Join(filepath.Dir(backup), ObservationDirName)} {

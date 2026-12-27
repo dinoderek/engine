@@ -47,10 +47,14 @@ func TestUpgradeRunsInOrder(t *testing.T) {
 	}
 	wantChanges(t, f, fullRun...)
 	stage := `rm -rf "$HOME/.local/bin/.engine-stage" && GOBIN="$HOME/.local/bin/.engine-stage" GOTOOLCHAIN=go1.27.3 go install github.com/dinoderek/engine/cmd/engine@` + mainSHA
-	backup := `mkdir -p "$HOME/.local/share/engine/server/backups" && "$HOME/.local/bin/engine" serve --backup "$HOME/.local/share/engine/server/backups/20261110T190000Z.db"`
+	backup := `mkdir -p "$HOME/.local/share/engine/server/backups" && {
+timeout -k 30s 480s "$HOME/.local/bin/engine" serve --backup "$HOME/.local/share/engine/server/backups/20261110T190000Z.db" &`
 	activate := `mv -f "$HOME/.local/bin/.engine-stage/engine" "$HOME/.local/bin/engine" && { rm -rf "$HOME/.local/bin/.engine-stage" || :; }`
 	hold := `"$HOME/.local/bin/engine" serve --upgrade-hold 20261110T190000Z-2a08a0c --commit ` + mainSHA + ` --hosts box,lab,mac`
-	for i, want := range map[int]string{0: "mac: " + stage, 1: "box: " + stage, 4: "box: " + backup, 5: "box: " + activate, 6: "box: " + hold} {
+	if !strings.HasPrefix(f.log[4], "box: "+backup) {
+		t.Errorf("backup command %q, want prefix %q", f.log[4], backup)
+	}
+	for i, want := range map[int]string{0: "mac: " + stage, 1: "box: " + stage, 5: "box: " + activate, 6: "box: " + hold} {
 		if f.log[i] != want {
 			t.Errorf("change %d = %q; want %q", i, f.log[i], want)
 		}
@@ -80,7 +84,7 @@ func TestUpgradeReportsTheOutageApartFromTheCommand(t *testing.T) {
 	}
 	// Three stagings come before the stop; the stop, backup, activation,
 	// hold and start are the outage; seven changes follow.
-	wantOutput(t, f, "server offline: 50s, from its stop until it answered\nupgrade command: 2m30s\n")
+	wantOutput(t, f, "backup: 10s, 1290 KiB including archive", "server offline: 50s, from its stop until it answered\nupgrade command: 2m30s\n")
 	f = newFleet(t)
 	f.tick = 10 * time.Second
 	f.afterStop = func() { f.downTries = 1000 }
