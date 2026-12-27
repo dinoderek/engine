@@ -308,12 +308,14 @@ type Actor struct {
 
 // Request is the versioned command envelope shared by HTTP and the CLI.
 type Request struct {
-	SeenDecisions []int            `json:"seen_decisions,omitempty"`
-	Setting       *Setting         `json:"setting,omitempty"`
-	Undo          string           `json:"undo,omitempty"`
-	Reserved      string           `json:"reserved,omitempty"`
-	DecisionWhy   string           `json:"decision_why,omitempty"`
-	FollowUp      *FollowUpRequest `json:"follow_up,omitempty"`
+	File          *InitiativeFileRequest `json:"file,omitempty"`
+	Measure       *Measurement           `json:"measure,omitempty"`
+	SeenDecisions []int                  `json:"seen_decisions,omitempty"`
+	Setting       *Setting               `json:"setting,omitempty"`
+	Undo          string                 `json:"undo,omitempty"`
+	Reserved      string                 `json:"reserved,omitempty"`
+	DecisionWhy   string                 `json:"decision_why,omitempty"`
+	FollowUp      *FollowUpRequest       `json:"follow_up,omitempty"`
 
 	PlanVersion int    `json:"plan_version,omitempty"`
 	Snapshot    string `json:"snapshot,omitempty"`
@@ -410,6 +412,8 @@ type Request struct {
 
 // Response contains one operation's result. Credentials are only returned at dispatch.
 type Response struct {
+	Files          []InitiativeFile  `json:"files,omitempty"`
+	Measurements   []Measurement     `json:"measurements,omitempty"`
 	DecisionBefore int               `json:"decision_before,omitempty"`
 	Effective      *EffectiveSetting `json:"effective,omitempty"`
 	Decisions      []Decision        `json:"decisions,omitempty"`

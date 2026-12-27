@@ -57,6 +57,7 @@ func (s Service) sweep(tx *Tx) {
 	s.sweepLoadSamples(tx)
 	s.sweepSlotUse(tx)
 	s.sweepGateRows(tx)
+	tx.sweepFileParts(s.now().Add(-filePartLifetime))
 }
 
 // sweepLoadSamples deletes the load samples older than loadSampleRetention,

@@ -71,8 +71,10 @@ type InitiativeFinding struct {
 // operation refuses one (initiativeField).
 var (
 	initiativeOps = []string{"get", "updates", "edit", "say", "reply", "delete", "restore",
-		OpInitiative, OpBrief, OpFinding, OpFindingClose}
-	sessionInitiativeOps = []string{"get", "updates", OpInitiative, OpBrief, OpFinding}
+		OpInitiative, OpBrief, OpFinding, OpFindingClose, OpFilePut, OpFileGet, OpFileList, OpFileRemove, OpFileRestore,
+		OpMeasureAdd, OpMeasureList, OpMeasureTarget}
+	sessionInitiativeOps = []string{"get", "updates", OpInitiative, OpBrief, OpFinding, OpFilePut, OpFileGet, OpFileList, OpFileRemove,
+		OpMeasureAdd, OpMeasureList, OpMeasureTarget}
 )
 
 // initiativeRef matches an initiative's ID, whether or not there is one.
@@ -109,6 +111,9 @@ func namedItems(tx *Tx, a Actor, r Request) []string {
 // allows. One a session may not read is refused as one there is not
 // (resolveWork), also where the ID should be a repository's.
 func initiativeField(tx *Tx, a Actor, r Request) error {
+	if err := recordFields(r); err != nil {
+		return err
+	}
 	worker := a.Role == "worker"
 	if worker && (r.Op == "reply" || r.Op == "resolve") && initiativeID(tx, tx.update(r.ReplyTo).Item) {
 		return problem(403, "cannot reply for another execution")
@@ -157,10 +162,16 @@ func (s Service) initiative(tx *Tx, a Actor, r Request) (Response, error) {
 	if item.Deleted != nil {
 		return Response{}, problem(409, "%s is deleted", item.ID)
 	}
-	if r.Op == OpFindingClose {
+	switch r.Op {
+	case OpFilePut, OpFileGet, OpFileList, OpFileRemove, OpFileRestore:
+		return s.initiativeFile(tx, a, r)
+	case OpMeasureAdd, OpMeasureList, OpMeasureTarget:
+		return s.measurement(tx, a, r)
+	case OpFindingClose:
 		return s.closeFinding(tx, a, item, r.After)
+	default:
+		return s.addFinding(tx, a, item, r.Body)
 	}
-	return s.addFinding(tx, a, item, r.Body)
 }
 
 // createInitiative stores a new, open initiative with the brief it is given.
