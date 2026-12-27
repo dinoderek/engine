@@ -1,11 +1,9 @@
 # Initiatives
 
-> **Owns:** an initiative's records: its brief, its plans' and ideas' order, results and lessons, its findings, who may read or write them, and how other operations treat it. **Not here:** plans and tasks themselves (`control-server.md`), dropping and deleting them (`changing-work.md`).
+> **Owns:** initiative records, files, measurements, rights and operation scope. **Not here:** plans and tasks (`control-server.md`), dropping and deleting them (`changing-work.md`).
 
-An initiative is a goal reached through several plans, where later plans
-depend on what earlier ones teach. `engine initiative show <name>` gives a new
-session everything it needs to carry on. `engine initiative --help` lists the
-commands; `init` is an alias.
+An initiative ties plans to a goal. `engine initiative show <name>` gives a
+new session what it needs to carry on. `engine init --help` lists commands.
 
 ## The record
 
@@ -15,50 +13,61 @@ delete and restore with plans. Its body is the brief: Markdown, at most
 `control.BriefWords` words. Replacing it takes the version it was read at, and
 the brief it had at any version stays readable.
 
-A finding is one thing learnt that the initiative should take in. It stays
-open until the operator or the initiative's session closes it; at most `control.OpenFindings` are open.
+A finding is one thing learnt that the initiative should take in, open until
+the operator or the initiative's session closes it. At most
+`control.OpenFindings` are open.
 
 ## Plans and ideas
 
-A plan points to its initiative through its own field, `initiative`
-(`control.InitiativeLink`), never through `plan`: that means a task's plan, and
-`ItemsOfPlan` returns whatever has it. The link holds the order, whether the
-plan is an idea, its result and its lesson.
+A plan's `initiative` link holds order, idea status, result and lesson.
+Reserve `plan` for tasks (`ItemsOfPlan`).
 
-- **It is not part of the card.** Linking, unlinking and reordering work in
-  every state and bump no version, so an approval or a launch in flight stands.
+- Linking, unlinking and reordering work in every state without changing
+  versions, approvals or launches.
 - **Order** is a number for each plan from 1, renumbered in the transaction
   that changes it. A plan placed at a taken number goes before the one there.
   A deleted plan keeps its slot for a restore; reads number the others.
 - **An idea** is a plan in `prepare` without cards. It cannot be approved or
-  run, and no summary lists it as waiting. `--idea=false` makes it an ordinary
-  plan, and so does its first card, however it arrives: created, moved in or
-  restored.
+  run, and no summary lists it as waiting. `--idea=false` or its first card,
+  created, moved in or restored, makes it an ordinary plan.
 - **Work done outside engine** is an idea ended with `engine plan finish`,
-  which needs the pull request, the result and the lesson.
+  which needs its pull request, result and lesson.
 - **Results and lessons** go on a finished or dropped plan only, which may
   join an initiative after it ended. One without both is reported by `show`,
   never refused. A plan dropped before it was approved needs neither: the
   drop's reason says why. A reopen clears both; the plan's thread keeps them.
 
-Deleting an initiative closes its session and leaves its plans. Their links stay stored but count for
-nothing (`linkOf`), so its ideas are ordinary plans meanwhile, and a restore
-links again those that did not join another.
+Deleting an initiative closes its session and leaves its plans. Their links
+stay stored but count for nothing (`linkOf`), so its ideas are ordinary plans
+until a restore, which links again those that did not join another.
+
+## Files and measurements
+
+`file put` adds a version under a relative path without `..`. The server
+checks the whole hash before listing it and sweeps abandoned parts after
+24 hours on writes. `file rm` hides every version until
+the operator runs `file restore`. All versions count towards the initiative
+limit, including hidden ones. See `control.InitiativeFileLimit` and
+`control.InitiativeBytesLimit`. For shared storage and backups load
+`run-archive.md`.
+
+`measure add` records a reading with its conditions and command. A file
+reference pins its version. `show` uses each name's first reading for start,
+the latest for now, and `measure target` for the goal. Units stay fixed.
 
 ## Who may do what
 
-The operator's credential does everything. The initiative's own session
-(`initiative-sessions.md`) has the rights in `sessionRights`, and no other: its
-brief, findings and thread, what of its plans is not approved yet, and a stop of
-an approved one, which it may then run again. It reads what their cards depend
-on. A session of one of its
-plans reads it, its brief and thread, and records findings. Any other plan's
-sees nothing of it, not even that it exists.
+The operator does everything, and alone restores a hidden file. The
+initiative's own session (`initiative-sessions.md`) has the rights in
+`sessionRights`: its records, what of its plans is not approved yet, and a stop
+of an approved one, which it may then run again. It reads what their cards
+depend on. A session of one of its plans reads its brief and thread, records
+findings, and manages files and measurements. Any other plan's session sees
+nothing of it, not even that it exists.
 
 ## When you add an operation or a list
 
-An initiative is neither a plan nor a task, and no pass coordinates it. By
-default an operation that names one is refused (`initiativeField`), and a list
+Operations refuse initiatives by default (`initiativeField`), and a list
 of items or attempts leaves it out (the `work` and `workAttempt` conditions).
 
 - An operation that takes an initiative goes in `initiativeOps`, in

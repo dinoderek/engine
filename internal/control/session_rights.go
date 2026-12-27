@@ -23,6 +23,8 @@ type SessionStop struct {
 var sessionRights = map[string]func(tx *Tx, own Item, r Request) error{
 	"get": unchecked, "list": unchecked, "updates": unchecked, "plan-view": unchecked, OpInitiative: unchecked, OpBrief: unchecked,
 	"say": itself, KindStep: itself, OpFinding: itself, OpFindingClose: itself, "pane-input": inPane,
+	OpFilePut: itself, OpFileGet: itself, OpFileList: itself, OpFileRemove: itself,
+	OpMeasureAdd: itself, OpMeasureList: itself, OpMeasureTarget: itself,
 	"create": createsOwn, "edit": editsOwn, "drop": dropsOwn, "stop": stopsOwn, "run": stopsOwn,
 }
 

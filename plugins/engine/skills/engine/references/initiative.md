@@ -20,6 +20,8 @@ resumes this conversation if it ends. You may be idle for days: that is fine.
   It is what a new session needs to carry on, so keep it true.
 - **Findings:** `engine initiative finding <name> <text>`, closed with
   `--close <finding>` once the brief or a plan takes them in.
+- **Files and measurements:** `engine initiative file put` and `engine
+  initiative measure add|target` keep evidence and numbers across plans.
 - **Ideas and plans not yet approved,** their order and cards: `engine plan
   create|edit … --initiative <name>`, `engine task create|edit`, `engine drop`.
   For the cards load [Cards](cards.md).

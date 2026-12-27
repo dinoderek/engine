@@ -60,7 +60,7 @@ func TestEveryOperationButItsRightsIsRefusedToAnInitiativesSession(t *testing.T)
 			}
 		}
 	}
-	if len(sessionRights) != 16 {
+	if len(sessionRights) != 23 {
 		t.Errorf("it has %d rights: test and document each", len(sessionRights))
 	}
 	for _, name := range slices.Sorted(maps.Keys(sessionRights)) {
@@ -354,5 +354,35 @@ func TestAPlansSessionDoesNotSeeTheInitiativesSession(t *testing.T) {
 	}
 	if show(t, s, own, in.ID).Kept == nil || show(t, s, op, in.ID).Kept == nil {
 		t.Error("the session is not shown to itself or the operator")
+	}
+}
+
+// Files and measurements are its own initiative's: it manages those, but only
+// the operator restores a hidden file.
+func TestAnInitiativesSessionKeepsItsFilesAndMeasurements(t *testing.T) {
+	t.Parallel()
+	s := service(t)
+	repo, _ := repoPlan(t, s)
+	in, other := newInitiative(t, s, repo.ID), newInitiative(t, s, repo.ID)
+	a, _ := openSession(t, s, in)
+	call(t, s, op, putFileRequest(other.ID, "theirs", []byte("x")))
+	call(t, s, op, Request{Op: OpMeasureAdd, ID: other.ID, Measure: &Measurement{Name: "wall", Value: "9", Unit: "s"}})
+	rights := func(id string) []Request {
+		file, wall := &InitiativeFileRequest{Name: "theirs"}, &Measurement{Name: "wall", Value: "9", Unit: "s"}
+		return []Request{putFileRequest(id, "theirs", []byte("y")), {Op: OpFileGet, ID: id, File: file}, {Op: OpFileList, ID: id},
+			{Op: OpMeasureAdd, ID: id, Measure: wall}, {Op: OpMeasureTarget, ID: id, Measure: wall}, {Op: OpMeasureList, ID: id}, {Op: OpFileRemove, ID: id, File: file}}
+	}
+	for _, r := range rights(in.ID) {
+		call(t, s, a, r)
+	}
+	for _, r := range rights(other.ID) {
+		reject(t, s, a, r, 403)
+	}
+	reject(t, s, a, Request{Op: OpFileRestore, ID: in.ID, File: &InitiativeFileRequest{Name: "theirs"}}, 403)
+	if v := show(t, s, a, in.ID); v.FileBytes != 1 || len(v.Measures) != 1 || v.Kept == nil {
+		t.Errorf("it is shown %+v", v)
+	}
+	if v := show(t, s, op, other.ID); v.FileBytes != 1 || len(call(t, s, op, Request{Op: OpFileList, ID: other.ID}).Files) != 1 {
+		t.Errorf("the other's records changed: %+v", v)
 	}
 }

@@ -21,6 +21,7 @@ const initiativeUsage = "usage: engine initiative create --repo <repo> --word <w
 	"       engine initiative brief <initiative> --file <path|-> --version <n>   (replaces it; the version it was read at)\n" +
 	"       engine initiative finding <initiative> <text...|->\n" +
 	"       engine initiative finding <initiative> --close <finding>\n" +
+	recordUsage +
 	sessionUsage +
 	"init is short for initiative. Every write takes --request-key <key>.\n" +
 	"Link plans with engine plan create|edit --initiative, --idea, --order, --result and --lesson.\n"
@@ -44,6 +45,8 @@ func initiativeMain(args []string, e Env) int {
 			return sessionMain(args[1:], e)
 		case "settings":
 			return initiativeSettings(args[1:], e)
+		case "file", "measure":
+			return recordMain(args, e)
 		case "say":
 			return Main(append([]string{"tell"}, args[1:]...), e)
 		}
@@ -86,7 +89,7 @@ var initiativeFlags = map[string][]string{
 func parseInitiative(args []string, in io.Reader) (initiativeCommand, error) {
 	var c initiativeCommand
 	if len(args) == 0 || initiativeFlags[args[0]] == nil {
-		return c, fmt.Errorf("it supports create, show, list, edit, brief, finding, say, session or settings")
+		return c, fmt.Errorf("it supports create, show, list, edit, brief, finding, file, measure, say, session or settings")
 	}
 	verb := args[0]
 	fs := flag.NewFlagSet("engine initiative", flag.ContinueOnError)
@@ -307,6 +310,7 @@ func initiativeText(v control.InitiativeView) string {
 	} else {
 		b.WriteString("\n   None.\n")
 	}
+	printMeasures(&b, v)
 	b.WriteString("\nPlans, in order\n")
 	names := map[string]string{}
 	for _, p := range v.Plans {

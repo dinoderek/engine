@@ -72,8 +72,10 @@ type InitiativeFinding struct {
 // operation refuses one (initiativeField).
 var (
 	initiativeOps = []string{"get", "updates", "edit", "say", "reply", "delete", "restore", KindStep,
-		OpInitiative, OpBrief, OpFinding, OpFindingClose, OpSessionOpen, OpSessionClose, OpSessionAttach}
-	sessionInitiativeOps = []string{"get", "updates", OpInitiative, OpBrief, OpFinding}
+		OpInitiative, OpBrief, OpFinding, OpFindingClose, OpFilePut, OpFileGet, OpFileList, OpFileRemove, OpFileRestore,
+		OpMeasureAdd, OpMeasureList, OpMeasureTarget, OpSessionOpen, OpSessionClose, OpSessionAttach}
+	sessionInitiativeOps = []string{"get", "updates", OpInitiative, OpBrief, OpFinding, OpFilePut, OpFileGet, OpFileList, OpFileRemove,
+		OpMeasureAdd, OpMeasureList, OpMeasureTarget}
 )
 
 // initiativeRef matches an initiative's ID, whether or not there is one.
@@ -110,6 +112,9 @@ func namedItems(tx *Tx, a Actor, r Request) []string {
 // allows, and anything by an initiative's own but its rights (ownSession). One a session may not read is refused as one there is not
 // (resolveWork), also where the ID should be a repository's.
 func initiativeField(tx *Tx, a Actor, r Request) error {
+	if err := recordFields(r); err != nil {
+		return err
+	}
 	if own := initiativeSession(tx, a); own.ID != "" {
 		return ownSession(tx, a, own, r)
 	}
@@ -154,7 +159,7 @@ func (s Service) initiative(tx *Tx, a Actor, r Request) (Response, error) {
 	}
 	switch r.Op {
 	case OpInitiative:
-		out := s.showInitiative(tx, item)
+		out := s.showInitiative(tx, item, r.RecordAfter)
 		if a.Role == "worker" && initiativeSession(tx, a).ID == "" {
 			// It may name a conversation and a directory of the operator's.
 			out.Initiative.Kept = nil
@@ -166,10 +171,16 @@ func (s Service) initiative(tx *Tx, a Actor, r Request) (Response, error) {
 	if item.Deleted != nil {
 		return Response{}, problem(409, "%s is deleted", item.ID)
 	}
-	if r.Op == OpFindingClose {
+	switch r.Op {
+	case OpFilePut, OpFileGet, OpFileList, OpFileRemove, OpFileRestore:
+		return s.initiativeFile(tx, a, r)
+	case OpMeasureAdd, OpMeasureList, OpMeasureTarget:
+		return s.measurement(tx, a, r)
+	case OpFindingClose:
 		return s.closeFinding(tx, a, item, r.After)
+	default:
+		return s.addFinding(tx, a, item, r.Body)
 	}
-	return s.addFinding(tx, a, item, r.Body)
 }
 
 // createInitiative stores a new, open initiative with the brief it is given.

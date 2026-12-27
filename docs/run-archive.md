@@ -74,6 +74,7 @@ claimed size, reading no further, and keeps identical content once. The
 re-upload of the same content changes nothing; new content for a file replaces
 its row. Archives never expire. `engine serve --backup <path>` also copies the
 blobs to `<path>.archive/`.
+Initiative files share blobs and backups, with separate indexes and totals.
 
 ## Reading
 

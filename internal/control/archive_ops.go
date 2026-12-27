@@ -254,14 +254,18 @@ func (s Service) archiveGet(tx *Tx, r Request) (Response, error) {
 	if !ok {
 		return Response{}, problem(404, "run %s has no archived file %s", r.ID, r.Body)
 	}
-	chunk, total, err := readBlobRange(s.Store.ArchiveDir(), f.Hash, r.After, ArchiveChunkSize)
+	return s.blobChunk(f, r.After)
+}
+
+func (s Service) blobChunk(f ArchiveFile, offset int) (Response, error) {
+	chunk, total, err := readBlobRange(s.Store.ArchiveDir(), f.Hash, offset, ArchiveChunkSize)
 	if errors.Is(err, errOffset) {
-		return Response{}, problem(400, "offset %d is outside the blob's %d bytes", r.After, total)
+		return Response{}, problem(400, "offset %d is outside the blob's %d bytes", offset, total)
 	}
 	if err != nil {
 		return Response{}, fmt.Errorf("control: read the blob of %s/%s: %w", f.Run, f.File, err)
 	}
-	return Response{Blob: &ArchiveChunk{ArchiveFile: f, Offset: r.After, Total: total, Gzip: chunk}}, nil
+	return Response{Blob: &ArchiveChunk{ArchiveFile: f, Offset: offset, Total: total, Gzip: chunk}}, nil
 }
 
 // withGateRun is e, a gate span of the attempt's run summary, with the

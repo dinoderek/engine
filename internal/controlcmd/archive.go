@@ -108,12 +108,29 @@ func (a archiveReader) list(id string, asJSON bool) error {
 // get writes one archived file, as it was, to out or standard output, once
 // its size and hash match its index row.
 func (a archiveReader) get(run, file, out string) error {
+	return a.download(control.Request{Op: "archive-get", ID: run, Body: file}, out)
+}
+
+// download pins an initiative file's version on the first reply. Both stores
+// deliver the same compressed chunks and verify the bytes before writing.
+func (a archiveReader) download(req control.Request, out string) error {
+	run, file := req.ID, req.Body
+	if req.File != nil {
+		file = req.File.Name
+	}
 	var gz []byte
 	var row control.ArchiveFile
 	for {
-		resp, err := a.call(a.ctx, a.client, control.Request{Op: "archive-get", ID: run, Body: file, After: len(gz)})
+		req.After = len(gz)
+		resp, err := a.call(a.ctx, a.client, req)
 		if err != nil {
 			return err
+		}
+		if req.File != nil && req.Version == 0 {
+			if len(resp.Files) != 1 || resp.Files[0].Version < 1 {
+				return fmt.Errorf("the server sent no file version")
+			}
+			req.Version = resp.Files[0].Version
 		}
 		if resp.Blob == nil || resp.Blob.Offset != len(gz) || len(resp.Blob.Gzip) == 0 && len(gz) < resp.Blob.Total {
 			return fmt.Errorf("the server sent no part of %s from byte %d", file, len(gz))

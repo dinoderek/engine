@@ -1,8 +1,11 @@
 package cli
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"math/rand/v2"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -10,6 +13,48 @@ import (
 
 	"github.com/dinoderek/engine/internal/control"
 )
+
+func TestInitiativeFileSurvivesBackupAndRestore(t *testing.T) {
+	t.Parallel()
+	home, db := serverHome(t), filepath.Join(t.TempDir(), "control.db")
+	p := startServer(t, home, db)
+	repo := p.made("", "repo", "add", "--title", "Demo", "--slug", "owner/demo", "--remote", "git@example.test:owner/demo.git")
+	id := p.made("", "init", "create", "--repo", repo, "--word", "speed", "--title", "Speed")
+	data := make([]byte, 20<<20)
+	_, _ = rand.NewChaCha8([32]byte{9}).Read(data)
+	p.call(t, control.Request{Op: control.OpFilePut, ID: id, File: &control.InitiativeFileRequest{
+		Name: "unfinished", Size: int64(len(data)), Hash: fmt.Sprintf("%x", sha256.Sum256(data)), Upload: "interrupted", Data: data[:control.ArchiveChunkSize],
+	}})
+	check(t, p.run("", "init", "file", "list", id) == "", "interrupted upload listed")
+	input := filepath.Join(t.TempDir(), "input")
+	if err := os.WriteFile(input, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	p.run("", "init", "file", "put", id, "raw/bench", input)
+	p.run("", "init", "measure", "add", id, "time", "20", "ms", "--file", "raw/bench", "--command", "bench")
+	p.run("", "init", "measure", "target", id, "time", "10", "ms")
+	check(t, strings.Contains(p.run("", "init", "show", id), "start 20  now 20 ("), "reading missing")
+	read := func(p *serverProcess) {
+		t.Helper()
+		check(t, p.run("", "init", "file", "get", id, "raw/bench") == string(data), "file bytes changed")
+		check(t, !strings.Contains(p.run("", "init", "file", "list", id), "unfinished"), "interrupted upload listed")
+	}
+	read(p)
+	p.stop()
+	dir := t.TempDir()
+	backup := filepath.Join(dir, "restored.db")
+	cmd := engineCommand(t.Context(), t, home, "serve", "--backup", backup, "--db", db)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("backup: %v %s", err, out)
+	}
+	if err := os.Rename(control.BackupArchive(backup), filepath.Join(dir, control.ArchiveDirName)); err != nil {
+		t.Fatal(err)
+	}
+	p = startServer(t, home, backup)
+	read(p)
+	check(t, strings.Contains(p.run("", "init", "measure", "list", id), "raw/bench v1"), "measurement lost")
+	p.stop()
+}
 
 // run runs the engine command against p as the operator, with stdin, and
 // returns what it printed.

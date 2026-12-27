@@ -117,8 +117,10 @@ func TestInitiativeUsageAndAServerWithoutInitiatives(t *testing.T) {
 func TestAnInitiativeIsShownAsText(t *testing.T) {
 	at := time.Date(2026, 11, 7, 9, 0, 0, 0, time.UTC)
 	v := control.InitiativeView{
-		Item:   control.Item{ID: "n5", Name: "demo-goal-n5", Title: "Reach\nthe goal", State: "open", Version: 4, Body: "# Goal\n\nBe fast\x1b[31m\n\n"},
-		Briefs: []control.Brief{{Version: 1, Words: 2, At: at}, {Version: 3, Words: 4, At: at}},
+		FileBytes: 1024,
+		Measures:  []control.MeasureSummary{{Name: "latency", Unit: "ms", Start: "20", Now: "12", At: at, Target: "10"}},
+		Item:      control.Item{ID: "n5", Name: "demo-goal-n5", Title: "Reach\nthe goal", State: "open", Version: 4, Body: "# Goal\n\nBe fast\x1b[31m\n\n"},
+		Briefs:    []control.Brief{{Version: 1, Words: 2, At: at}, {Version: 3, Words: 4, At: at}},
 		Plans: []control.InitiativePlan{
 			{ID: "p1", Name: "demo-p1", Title: "First", State: "done", Status: "done", Order: 1, Result: "Half\nthe time", Lesson: "Caches help", PR: "https://example.test/1"},
 			{ID: "p2", Name: "demo-p2", Title: "Second", State: "planned", Status: "executing", Order: 2},
@@ -137,6 +139,11 @@ Brief (4 words, since version 3, 07 Nov 2026 09:00 UTC)
 # Goal
 
 Be fast[31m
+
+Files  1.0 KiB of 2 GiB
+
+Measures
+   latency (ms)  start 20  now 12 (2026-11-07T09:00:00Z)  target 10
 
 Plans, in order
    1. demo-p1  First — done
@@ -171,7 +178,7 @@ Session
 		t.Errorf("show prints\n%s\nwant\n%s", got, want)
 	}
 	empty := initiativeText(control.InitiativeView{Item: control.Item{ID: "n5", State: "open", Version: 1, Deleted: &control.Deletion{}}})
-	if !strings.HasPrefix(empty, "n5   — open, deleted (version 1)\n\nBrief\n   None.\n\nPlans, in order\n   None.\n") {
+	if !strings.HasPrefix(empty, "n5   — open, deleted (version 1)\n\nBrief\n   None.\n\nFiles  0 B of 2 GiB\n\nPlans, in order\n   None.\n") {
 		t.Errorf("an empty one prints\n%s", empty)
 	}
 	list := initiativeList([]control.Item{{ID: "n1", Title: "Old", State: "closed"}, {ID: "n2", Name: "demo-n2", Title: "New", State: "open"}})

@@ -205,7 +205,7 @@ func (s Service) session(tx *Tx, a Actor, r Request) (Response, error) {
 			return Response{}, problem(409, "%s has no session", item.ID)
 		}
 		s.endKept(tx, a, k, EndClosed, "closed by the operator")
-		return s.showInitiative(tx, item), nil
+		return s.showInitiative(tx, item, nil), nil
 	}
 	if item.Deleted != nil || item.State != InitiativeOpen {
 		return Response{}, problem(409, "%s is %s: only an open initiative keeps a session", item.ID, stands(item))
@@ -225,7 +225,7 @@ func (s Service) session(tx *Tx, a Actor, r Request) (Response, error) {
 	k.Rehost = k.Open && r.Op == OpSessionOpen
 	k.Open, k.Halted, k.Short, k.Replaced, k.Waiting, k.Told = true, false, 0, false, "", ""
 	tx.PutKeptSession(k)
-	return s.showInitiative(tx, item), nil
+	return s.showInitiative(tx, item, nil), nil
 }
 
 func (s Service) sourceFits(c SessionSource) error {
