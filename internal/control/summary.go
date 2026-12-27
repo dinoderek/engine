@@ -247,7 +247,7 @@ func (plan *SummaryPlan) dependencies(tx *Tx, ids []string) bool {
 		switch {
 		case d.State == "done" && d.Integrated != nil:
 			state = "awaiting delivery of " + summaryName(tx, d.Plan)
-		case d.Held:
+		case d.Held && !Closed(d.State):
 			state = "held"
 		case d.Kind == "plan" && len(d.After) > 0:
 			state = "waiting"
