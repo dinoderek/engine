@@ -92,18 +92,18 @@ func TestAStoppedPlansStoppedTaskIsReleased(t *testing.T) {
 func TestAStoppedPlansWindowIsReleasedWhateverItsTaskBecame(t *testing.T) {
 	t.Parallel()
 	for name, tt := range map[string]struct {
-		then    func(*testing.T, *Coordinator, control.Item)
-		outcome hostops.Outcome
+		then     func(*testing.T, *Coordinator, control.Item)
+		outcomes []hostops.Outcome
 	}{
 		"its plan cancelled": {func(t *testing.T, c *Coordinator, task control.Item) {
 			st, _ := snapshotOf(c.Service.Store)
 			execute(t, c.Service, control.Request{Op: "cancel", ID: task.Plan, Version: st.Items[task.Plan].Version})
-		}, hostops.RunMoved},
-		"completed outside engine": {func(t *testing.T, c *Coordinator, task control.Item) { moveTo(t, c, task.ID, "done") }, hostops.RunStopped},
+		}, []hostops.Outcome{hostops.RunMoved, hostops.RunDropped}},
+		"completed outside engine": {func(t *testing.T, c *Coordinator, task control.Item) { moveTo(t, c, task.ID, "done") }, []hostops.Outcome{hostops.RunStopped}},
 		"resumed, then moved": {func(t *testing.T, c *Coordinator, task control.Item) {
 			execute(t, c.Service, control.Request{Op: "task-resume", ID: task.ID})
 			execute(t, c.Service, control.Request{Op: "task-move", ID: task.ID, Move: &control.MoveRequest{Confirm: true}})
-		}, hostops.RunMoved},
+		}, []hostops.Outcome{hostops.RunMoved}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -116,8 +116,8 @@ func TestAStoppedPlansWindowIsReleasedWhateverItsTaskBecame(t *testing.T) {
 			for range 3 {
 				pass(t, c)
 			}
-			if at := triesOf(t, c, task.ID); !slices.Equal(h.outcomes, []hostops.Outcome{tt.outcome}) || len(at) != 1 || !at[0].MoveReleased {
-				t.Fatalf("released %v with %v, attempts %+v; want its window once, %s", h.released, h.outcomes, at, tt.outcome)
+			if at := triesOf(t, c, task.ID); !slices.Equal(h.outcomes, tt.outcomes) || len(at) != 1 || !at[0].MoveReleased {
+				t.Fatalf("released %v with %v, attempts %+v; want %s", h.released, h.outcomes, at, tt.outcomes)
 			}
 		})
 	}

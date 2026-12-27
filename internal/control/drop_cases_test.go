@@ -20,7 +20,7 @@ func dropCases() map[string]dropCase {
 			_, out := dispatch(t, s, task)
 			launched(t, s, out.Attempt.ID)
 			return true
-		}, says: []string{"Stopped its session on devbox: the branch is pushed and the worktree kept."}},
+		}, says: []string{"Stopped its session on devbox: once its branch is pushed, its PR is closed and its worktree removed."}},
 		"needs-human": {set: func(t *testing.T, s Service, task Item) bool {
 			worker, out := dispatch(t, s, task)
 			launched(t, s, out.Attempt.ID)

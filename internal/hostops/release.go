@@ -33,6 +33,10 @@ const (
 	// RunDone is a done task's run: the repo's own `worktree release` runs
 	// first.
 	RunDone Outcome = "done"
+	// RunDropped is a dropped task's run: its branch is pushed as a moved
+	// run's is, then its worktree and local branch go, once origin holds
+	// every commit and nothing is uncommitted (removeDropped).
+	RunDropped Outcome = "dropped"
 )
 
 // Released is release's reply.
@@ -46,9 +50,9 @@ type Released struct {
 	WorktreeKept bool   `json:"worktree_kept"`
 	// BranchDeleted is true when a done task's local branch was deleted.
 	BranchDeleted bool `json:"branch_deleted,omitempty"`
-	// Pushed is true when a moved run's branch was pushed to origin;
-	// Unpushed says what a moved run left that origin lacks: commits a push
-	// failed to send, or uncommitted changes in the worktree.
+	// Pushed is true when a moved or dropped run's branch was pushed to
+	// origin; Unpushed says what the run left that origin lacks: commits a
+	// push failed to send, or uncommitted changes in the worktree.
 	Pushed   bool   `json:"pushed,omitempty"`
 	Unpushed string `json:"unpushed,omitempty"`
 	// OnlyUncommitted is true when Unpushed names uncommitted changes alone.
@@ -77,7 +81,9 @@ type Released struct {
 // keeps one with uncommitted changes. For a done task's run, once the
 // worktree is gone, engine deletes the local branch when its tip is
 // mergedHead or an ancestor of origin's default branch, and otherwise keeps
-// it and says so in the note. Any other release never deletes the branch.
+// it and says so in the note. A dropped run's worktree and branch go once
+// origin holds all of it (removeDropped). Any other release never deletes the
+// branch.
 func Release(d Deps, name string, outcome Outcome, mergedHead string) (Released, error) {
 	if !nameRe.MatchString(name) {
 		return Released{}, refuse("session name %q: use letters, digits, _, . and -, not starting with -", name)
@@ -88,7 +94,7 @@ func Release(d Deps, name string, outcome Outcome, mergedHead string) (Released,
 	}
 	r := Released{Name: name}
 	var moved moving
-	if outcome == RunMoved {
+	if outcome == RunMoved || outcome == RunDropped {
 		moved = pushMoved(d, name)
 	}
 	if err := r.closeWindows(d, name); err != nil {
@@ -109,6 +115,9 @@ func Release(d Deps, name string, outcome Outcome, mergedHead string) (Released,
 	}
 	if err != nil {
 		r.note(err)
+	}
+	if outcome == RunDropped {
+		return r, r.removeDropped(d, run.Record, moved.push)
 	}
 	if outcome == RunDone {
 		ran, err := repoRelease(d, run.Record)

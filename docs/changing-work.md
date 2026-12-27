@@ -15,13 +15,22 @@ People read "dropped"; the stored state and the API say `cancelled`.
 ## Drop
 
 A drop works on any item not `done`: it stops the session, a planner's too,
-leaves the queues and the finalisation turn, and withdraws open questions. The
-coordinator pushes the branch, then closes the window. The worktree stays, and
-the operator is told once of uncommitted changes in it. PRs stay open.
+leaves the queues and the finalisation turn, and withdraws open questions.
+A planner's worktree stays.
 
 A plan takes its unfinished tasks with it, and closes the sessions its done
 tasks still have open, cutting their cleanup short. Work that waits on a dropped item
 stays waiting, and the reply names it; a new dependency on one is refused.
+
+**Cleanup** of a dropped task, its plan stopped or not (`reconcile.NextDropStep`):
+
+1. on each host, push its branch and close its window;
+2. close its PR, if on the task's own branch: a plan's final PR stays;
+3. remove its worktree and local branch, if `origin`'s has every commit and
+   nothing is uncommitted.
+
+GitHub keeps every branch. A failed step is retried, endlessly, before the
+next. The operator hears once of a long hold-up and of what is left.
 
 **In flight.** During a merge, integration or launch, the drop is recorded
 (`dropped.pending`), and the first coordinator pass after the call ends applies
@@ -41,8 +50,9 @@ reply and tells its session.
 
 ## Reopen
 
-A task returns to `todo`, still held if it was, and its next session resumes
-its branch. A plan returns to the state and approval it had, with the tasks
+A task returns to `todo`, still held if it was, which ends its cleanup. Its next
+session resumes its branch, from `origin` if need be, and is told of a PR the
+drop closed. A plan returns to the state and approval it had, with the tasks
 dropped with it and none dropped separately, and waits for `engine run`.
 Reopening a drop that still waits calls it off.
 
