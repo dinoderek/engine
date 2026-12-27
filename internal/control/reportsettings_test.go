@@ -28,7 +28,7 @@ func TestReportSettingsDefaultChangeAndPersist(t *testing.T) {
 		t.Fatalf("changed to %+v, then %+v", out.ReportSettings, settingsOf(t, s))
 	}
 	path := filepath.Join(t.TempDir(), "restart.db")
-	if err := s.Store.Backup(path); err != nil {
+	if err := s.Store.Backup(t.Context(), path); err != nil {
 		t.Fatal(err)
 	}
 	if got := settingsOf(t, Service{Store: openAt(t, path)}); got != want {
@@ -191,7 +191,7 @@ func TestReportStateAndThePinnedStatusPersist(t *testing.T) {
 		t.Fatal(err)
 	}
 	path := filepath.Join(t.TempDir(), "restart.db")
-	if err := s.Store.Backup(path); err != nil {
+	if err := s.Store.Backup(t.Context(), path); err != nil {
 		t.Fatal(err)
 	}
 	if err := openAt(t, path).Read(t.Context(), func(tx *Tx) error {

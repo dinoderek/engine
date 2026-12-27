@@ -119,6 +119,7 @@ type fakeFleet struct {
 	// backupBy is the engine on the server's host when its backup ran, and
 	// downSteps the plugin updates and setups that ran with the server down.
 	backupBy  string
+	disk      string
 	downSteps []string
 	// now is the run's clock, which each change moves on by tick.
 	now     time.Time
@@ -144,6 +145,7 @@ func newFleet(t *testing.T) *fakeFleet {
 	write("host", "mac\n")
 	write("config.toml", "[server]\nhost = \"box\"\n")
 	f := &fakeFleet{t: t, home: home, active: "active", up: true, pluginFail: map[string]bool{}, ctx: context.Background(), now: time.Date(2026, 11, 10, 19, 0, 0, 0, time.UTC),
+		disk:  "Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/sda 9000000 4000000 5000000 45% /\n2097152 control.db\n1024 control.db-wal\n524288 archive\n",
 		nodes: map[string]*node{"mac": {name: "mac", rev: oldSHA}, "box": {name: "box", rev: oldSHA}, "lab": {name: "lab", rev: oldSHA}}}
 	f.adapter = &harnesstest.Fake{Called: "claude", PluginVersion: "0.9.0",
 		PluginUpdate: []string{"plug refresh", "plug update"}}
@@ -269,6 +271,11 @@ func versionWith(rev, goVersion string) string {
 // answer is n's reply to one command line.
 func (f *fakeFleet) answer(n *node, cmd string, out io.Writer) int {
 	switch cmd {
+	case `flock -w 45 "$HOME/.local/share/engine/server/control.db.lock" true`:
+		return 0
+	case backupSpace:
+		fmt.Fprint(out, f.disk)
+		return 0
 	case "engine version":
 		if n.rev == "" {
 			return 127
@@ -289,6 +296,10 @@ func (f *fakeFleet) answer(n *node, cmd string, out io.Writer) int {
 		if f.active != "active" {
 			return 3
 		}
+		return 0
+	}
+	if strings.HasPrefix(cmd, "set -e\ncd \""+backupDir+"\"") {
+		fmt.Fprintln(out, "1234 backup.db\n56 backup.db.archive")
 		return 0
 	}
 	if strings.Contains(cmd, hosts.MaintenanceMark) {

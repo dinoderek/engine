@@ -132,15 +132,18 @@ in each key home), then enroll and smoke each listed host.
 
 ## Upgrading
 
-`engine upgrade`, from any host in `hosts.toml`, brings every host to the
-head of `main`, mid-plan too. While the server answers, it builds that
-commit with `go.mod`'s toolchain into `~/.local/bin/.engine-stage` on every
-host and checks it; a failed staging here or on the server's host stops the
-run before the outage. The outage only stops the server's unit, backs up the
-database with the old binary, moves the staged binary in, holds every
-host's dispatch and starts it. Plugins and setups follow.
-The server restarts after a failed or interrupted step once stop was tried.
-`--dry-run` runs the read-only preflight and prints the steps.
+`engine upgrade` brings every host to `main`'s head mid-plan. Run anywhere
+in `hosts.toml`. Preflight requires room for the database, WAL and archive.
+`--dry-run` stops there and prints the steps. Each host builds and checks
+`~/.local/bin/.engine-stage` with `go.mod`'s toolchain. Caller or server
+staging failure prevents the outage.
+
+Engine rechecks space, stops the unit, backs up with the installed binary,
+activates the build, holds dispatch and restarts even after interruption.
+Plugins and setups follow. The report gives backup time and size. The limit
+is five minutes plus one per started GiB. The installed binary must support
+long copies. If it times out, upgrade by hand as below. Cancelling
+`engine serve --backup` removes the partial copy.
 
 **Dispatch after an upgrade.** A held host takes no new work. Its `engine setup --upgrade <run>` lifts the hold once its other
 items pass, and the coordinator probes it again (`readiness.md`). The
@@ -148,14 +151,9 @@ report's `dispatch` column says `released`, `held` or `not held` (none
 written); `server offline` is the outage, `upgrade command` the whole run.
 A held host's open item is `engine setup`, lifting its own commit's hold; `engine host resume` lifts one at once, with any pause.
 
-Upgrade and setup print `begin` lines as operations start and `end` lines
-with `elapsed` and `outcome`. In a redirected log, match the operation,
-host, repo and profile to find the active wait. Key profiles use stable
-redacted identifiers. Setup's readiness probe shows Git fetch, default
-branch lookup and doctor separately. For `outcome=timeout`, read the named
-step's report and run its suggested command. An SSH connection failure is
-reported separately from a command deadline. Check the server unit's log
-if it fails to start or answer.
+Match `begin` and `end` by operation, host, repo and redacted profile.
+Setup times fetch, branch lookup and doctor separately. For `outcome=timeout`
+run the report's command. Check the unit log if the server fails to answer.
 
 Busy tasks carry on; a session that dies meanwhile is an engine bug
 (`session-signals.md`, "Upgrade"; old plugin versions: `harnesses.md`).

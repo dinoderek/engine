@@ -56,6 +56,9 @@ func survey(d Deps, out io.Writer) (*fleet, error) {
 	if r := f.results[server.Name]; r.unreachable != "" {
 		return nil, refuse("cannot read the engine on %s, the server's host: %s", server.Name, r.unreachable)
 	}
+	if err := f.checkBackupSpace(); err != nil {
+		return nil, refuse("backup on %s: %w", server.Name, err)
+	}
 	return f, nil
 }
 
