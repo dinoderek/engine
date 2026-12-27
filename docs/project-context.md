@@ -42,7 +42,8 @@ only that usage, which engine reads. Docs cite verbs, not commands.
   idempotently.
 - Engine runs `dev worktree create <branch>` when an executable `dev` at the
   root lists `worktree create` in its no-verb usage (within three minutes),
-  else `git worktree add`. For a done task it runs `dev worktree release` if
+  else `git worktree add`. For a done task, or a dropped one `origin` has all
+  of, it runs `dev worktree release` if
   listed, `git worktree remove` on any worktree left, and deletes the local
   branch unless it holds commits the PR never got. A launch failing before its
   window opens does the same, then deletes a branch it made.

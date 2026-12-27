@@ -6,10 +6,11 @@ import (
 	"slices"
 )
 
-// dropSchema indexes the items whose drop waits to apply, and the deleted
-// ones: both few, whatever the number of items.
+// dropSchema indexes the items whose drop waits to apply, the deleted ones,
+// and the dropped tasks not yet cleaned up: few, whatever the number of items.
 const dropSchema = "CREATE INDEX IF NOT EXISTS items_dropping ON items(id) WHERE " + dropping + ";\n" +
-	"CREATE INDEX IF NOT EXISTS items_deleted ON items(id) WHERE " + deleted + ";\n"
+	"CREATE INDEX IF NOT EXISTS items_deleted ON items(id) WHERE " + deleted + ";\n" +
+	"CREATE INDEX IF NOT EXISTS items_uncleaned ON items(id) WHERE " + uncleaned + ";\n"
 
 const dropping = "CASE WHEN json_valid(data) THEN json_extract(data, '$.dropped.pending') END IS NOT NULL"
 

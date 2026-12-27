@@ -85,7 +85,10 @@ func (s SSH) Release(name string, outcome hostops.Outcome, mergedHead string) (h
 		args = append(args, "--head", mergedHead)
 	}
 	var reply hostops.Released
-	return reply, s.call("release", args, "", &reply)
+	// An engine that predates cleaning up after a drop refuses its flag.
+	return reply, s.callNewer("release", args, "", &reply, newer{"cleanup after a drop", func(reason string) bool {
+		return strings.Contains(reason, "flag provided but not defined: -dropped")
+	}})
 }
 
 // Diagnose sends the request as JSON on the op's standard input. The call

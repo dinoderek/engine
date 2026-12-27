@@ -102,6 +102,7 @@ func (c *Coordinator) Pass(ctx context.Context) error {
 		return err
 	}
 	err := c.reconcilePass(ctx)
+	c.cleanUpDropped()
 	c.decideQuestions(ctx)
 	c.endPass(err)
 	return err

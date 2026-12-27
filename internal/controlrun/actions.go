@@ -348,30 +348,25 @@ func (c *Coordinator) keepUnpushed(a reconcile.Action) error {
 // host is told nothing: its resume opens on the kept worktree and branch.
 // pushing is true while origin lacks a stopped or waiting attempt's commits: its release
 // is not recorded, so each pass pushes again and no resume starts without them.
-// A dropped task's is alike, as it may be reopened.
+// A dropped task's is alike, as its cleanup waits for them and it may be reopened.
 func (c *Coordinator) movedLeft(a reconcile.Action, reply hostops.Released) (pushing bool, err error) {
 	if reply.Unpushed == "" {
 		return false, nil
 	}
 	var at control.Attempt
 	var item control.Item
-	var on string
 	if err := read(c.Service.Store, func(tx *control.Tx) error {
 		at, _ = tx.Attempt(a.Attempt)
 		item, _ = tx.Item(a.Item)
-		on = control.NoticeItem(tx, item)
 		return nil
 	}); err != nil {
 		return false, err
 	}
 	if item.State == control.StateCancelled {
-		key, next := "dropped-left/", "It stays in that worktree only."
-		if !reply.OnlyUncommitted {
-			key, next = "dropped-push/", "Engine pushes the branch again on each pass, until origin has those commits."
+		if reply.OnlyUncommitted || reply.Gone {
+			return false, nil // the drop's cleanup tells of what it keeps
 		}
-		return !reply.OnlyUncommitted, c.notice(on, key+a.Attempt, control.NoticeOf(control.NoticeGeneric,
-			fmt.Sprintf("%s is dropped, and its session %s on host %s was closed, keeping its worktree there.", a.Item, a.Session.Name, a.Session.Host),
-			fmt.Sprintf("What origin lacks: %s. %s", reply.Unpushed, next), ""))
+		return true, c.Service.TellDropPush(a.Item, droppedLacks(a.Session.Name, a.Session.Host, reply.Unpushed))
 	}
 	if at.Shelved() {
 		lead, kind, move := a.Item+" waits on another task", "waiting", "engine task move "+a.Item

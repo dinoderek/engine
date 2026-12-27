@@ -71,7 +71,7 @@ func (c *Coordinator) launch(tx *control.Tx, at control.Attempt, credential stri
 		req.Branch, resume = priorTaskBranch(tx, at)
 	}
 	req.Spawn.Resume = resume
-	req.Spawn.Kickoff = kickoff(item, at, reviewer, resume) + movedKickoff(tx, at)
+	req.Spawn.Kickoff = kickoff(item, at, reviewer, resume) + movedKickoff(tx, at) + droppedKickoff(tx, item)
 	if resume && item.PreviousBases != nil {
 		req.Spawn.Kickoff += planMoveKickoff(item, control.Root(tx, item))
 	}

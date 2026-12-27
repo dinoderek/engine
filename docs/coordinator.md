@@ -5,7 +5,7 @@
 ## Shape
 
 - **Stateless.** Passes derive from server records and host tmux sessions, observations, run directories and readiness.
-- **At start and every 30 seconds**, start waiting plans, then read each host's `status` (`internal/reconcile`). Sweep turns per host before queues. Make one merge call per repository per pass. For integration, load `plan-integration.md`. Stopping coordination leaves sessions running, but the window a task's stop, move or wait left is released whether or not its plan is coordinated.
+- **At start and every 30 seconds**, start waiting plans, then read each host's `status` (`internal/reconcile`). Sweep turns per host before queues. Make one merge call per repository per pass. For integration, load `plan-integration.md`. Stopping coordination leaves sessions running, but the window a task's stop, move or wait left is released whether or not its plan is coordinated. Each pass ends by cleaning up after drops (`changing-work.md`).
 - For the plans' recovery actions, load `recovery-policy.md`.
 
 For placement, load `hosts-and-sessions.md`; for liveness, stalls and limits, `session-signals.md`.
@@ -34,11 +34,12 @@ Operator-only `engine attempt reconcile <id> <evidence>` applies the vanish and 
 - `merge`: Merges a PR pinned to the reviewed head once open, green (no checks is green), mergeable, unblocked by branch rules and not behind its base, or behind with operator approval or a passing repository rule (`merge-behind.md`); per check name the latest start counts. Pending waits; failure refuses.
 - `ready`: Probes a repo's readiness (`readiness.md`).
 - `check-work`, `plan-branch`, `integrate`: For conversion checks and integration branch operations, load `plan-delivery.md`.
+- `close-pr`: Closes a dropped task's PR, if open on the branch named.
 - `typed`: Logs a text's hash before it is typed (`pane-input.md`).
 - `diagnose`: Runs a one-shot diagnosis, no window or slot (`harnesses.md`).
 - `github-times`: Reads a merged task's PR, push and CI times with `gh`, once per task; load `task-timeline.md`.
 - `archive`: Sends a run's files and summary, before release and in a sweep; load `run-archive.md`.
-- `release`: Closes the window and deletes its harness files. For a done task, runs the repo's `dev worktree release <branch>` if provided. Removes the worktree unless the run failed, was stopped or moved, hit a usage limit again, or has changes; a moved, stopped or waiting run's branch is first pushed, without force, and the reply says what `origin` lacks; deletes the local branch if its tip is the merged head (`--head`) or in `origin`'s default branch after a fetch, else notes the unmerged commits. Other releases keep the branch.
+- `release`: Closes the window and deletes its harness files. For a done task, runs the repo's `dev worktree release <branch>` if provided. Removes the worktree unless the run failed, was stopped or moved, hit a usage limit again, or has changes; a moved, stopped or waiting run's branch is first pushed, without force, and the reply says what `origin` lacks; deletes the local branch if its tip is the merged head (`--head`) or in `origin`'s default branch after a fetch, else notes the unmerged commits. A dropped run's (`--dropped`) branch is pushed, then goes with its worktree once `origin`'s has all of it. Other releases keep the branch.
 
 **The envelope.** Every reply, a failure too, carries `protocol`, `engine` and `host`. A failure is `{"error": …, "refused": true|false}`; `refused` means the op changed nothing. A refusal also carries `cause`: `config` when the host's own setup refuses (its `hosts.toml` entry, harness or pinned binary; `internal/hostops/hostops.go`), `transient` otherwise. An older host's reply without one is `transient`. Over SSH, exit 255 is an unreachable host. A caller refuses a reply on another protocol or from a non-engine host and tells the operator to run `engine setup --host <name>`.
 

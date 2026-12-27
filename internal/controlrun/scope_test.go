@@ -100,7 +100,7 @@ func scans(reads []planRead) []string {
 		for _, step := range r.plan {
 			if strings.HasPrefix(step, "SCAN ") && !strings.Contains(step, "CONSTANT ROW") &&
 				!strings.Contains(step, "INDEX attempts_limited") && !strings.Contains(step, "INDEX queue_repo") &&
-				!strings.Contains(step, "INDEX items_waiting") && !strings.Contains(step, "INDEX items_dropping") &&
+				!strings.Contains(step, "INDEX items_waiting") && !strings.Contains(step, "INDEX items_dropping") && !strings.Contains(step, "INDEX items_uncleaned") &&
 				!strings.Contains(step, " VIRTUAL TABLE INDEX ") && !strings.HasPrefix(step, "SCAN (subquery-") {
 				out = append(out, step+" <- "+r.query)
 			}
