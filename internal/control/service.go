@@ -61,7 +61,7 @@ func (s Service) now() time.Time {
 }
 
 // readOps change no record: each runs on a view, beside the others.
-var readOps = []string{"unattended-show", "decisions", "conversion-preview", "get", "list", "plan-view", "updates", "inbox", "attempts", "merge-queue", "session-view", "host-status", "host-log", "balance-show", "recovery-status", "overview", "summary", "plan-detail", "reviews", "timeline", "timeline-floor", "review-metrics", "review-export", "timeline-export", "archive-list", "archive-get", "gate-runs", "gate-report", "gate-adoption", OpProgress, OpStatus, OpReportSettings}
+var readOps = []string{"unattended-show", "decisions", "conversion-preview", "get", "list", "plan-view", "updates", "inbox", "attempts", "merge-queue", "session-view", "host-status", "host-log", "balance-show", "recovery-status", "overview", "summary", "plan-detail", "reviews", "timeline", "timeline-floor", "review-metrics", "review-export", "timeline-export", "archive-list", "archive-get", "gate-runs", "gate-report", "gate-adoption", OpProgress, OpStatus, OpReportSettings, OpChangePreview, OpDeleted}
 
 // unknownOperation opens the refusal of an operation this server lacks, by
 // which a newer client tells an older server.
@@ -322,6 +322,10 @@ func (s Service) apply(tx *Tx, a Actor, r Request) (Response, error) {
 		return s.remove(tx, a, r)
 	case "restore":
 		return s.restore(tx, a, r)
+	case OpChangePreview:
+		return s.previewChange(tx, a, r)
+	case OpDeleted:
+		return s.listDeleted(tx, a)
 	case "claim":
 		return s.reserve(tx, a, r)
 	case "attempt-reconcile":

@@ -13,7 +13,7 @@ import (
 )
 
 // readOps is every control operation the dashboard may forward. All are reads.
-var readOps = []string{"decisions", "list", "plan-view", "attempts", "get", "updates", "session-view", "balance-show", "inbox", "overview", "plan-detail", "reviews", "timeline", "review-metrics", "gate-report", "gate-adoption", control.OpProgress, control.OpStatus, control.OpReportSettings}
+var readOps = []string{"decisions", "list", "plan-view", "attempts", "get", "updates", "session-view", "balance-show", "inbox", "overview", "plan-detail", "reviews", "timeline", "review-metrics", "gate-report", "gate-adoption", control.OpProgress, control.OpStatus, control.OpReportSettings, control.OpChangePreview, control.OpDeleted}
 
 // Caller is the control client boundary; control.Client satisfies it.
 type Caller interface {
@@ -131,7 +131,11 @@ func (u *upstream) plansFrom(ctx context.Context, read *overviewRead, f Filter, 
 	if !cached || !ok {
 		env, status = u.view(ctx, "plans", func(ctx context.Context) (any, error) { return u.loadPlans(ctx, read) })
 	}
-	if loaded, ok := env.Data.([2][]control.Item); ok {
+	loaded, ok := env.Data.([2][]control.Item)
+	switch {
+	case ok && f.State == stateDeleted:
+		return u.deletedFrom(ctx, loaded[0], f)
+	case ok:
 		env.Data = planList(loaded[0], loaded[1], f)
 	}
 	return env, status
@@ -248,7 +252,11 @@ func (u *upstream) item(ctx context.Context, id string) (Envelope, int) {
 			}
 			at = currentAttempt(attempts.Attempts, got.Item.Attempt)
 		}
-		return itemDetail(*got.Item, at), nil
+		around, err := u.around(ctx, *got.Item)
+		if err != nil {
+			return nil, err
+		}
+		return itemDetail(*got.Item, at, around), nil
 	})
 }
 

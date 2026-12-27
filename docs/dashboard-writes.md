@@ -23,6 +23,9 @@ A write is a `POST` of one JSON object, at most 64 KiB, with only the fields its
 | `/api/report-settings` | `settings`: only those changed | `report-settings-change` |
 | `/api/items/{id}/priority` | `version`, `priority` | `priority` |
 | `/api/items/{id}/say` | `body` | `say`, as `engine tell` |
+| `/api/items/{id}/drop` | `version`, `why?` | `drop` (`changing-work.md`) |
+| `/api/items/{id}/delete` | `version` | `delete` |
+| `/api/items/{id}/reopen`, `/restore` | none | `reopen`, `restore` |
 | `/api/plans/{id}/approve` | `version` | `approve` |
 | `/api/plans/{id}/run`, `/stop` | none | `run`, `stop` |
 | `/api/tasks/{id}/stop`, `/resume` | none | `task-stop`, `task-resume` |
@@ -42,9 +45,9 @@ The server applies a key once: a resend with the same key and body returns the f
 
 ## Backend balance
 
-In Sessions, open **Backend balance** to read fixed weights and any temporary
-override, including its expiry. Choose **Fixed** to save without an expiry, or
-**Temporary** and enter the number of hours. A zero weight excludes that
+In Sessions, **Backend balance** shows the fixed weights and any temporary
+override with its expiry. **Fixed** saves without an expiry, **Temporary** for
+a number of hours. A zero weight excludes that
 backend from automatic placement. **End temporary override** applies the
 current fixed weights immediately. **Use hosts.toml weights** resets the
 fixed layer.
@@ -72,7 +75,7 @@ with the task move command. For card pin decisions, load [control server](contro
 
 `GET /api/inbox` (`internal/ui/inbox.go`) adds no control operation. It reads `overview`, which holds the titles, repositories, pull requests and each session's latest line its cards need; `GET /api/overview` returns that inbox, the sessions and the plan list as one envelope each, which is what a page refresh asks for. An inbox of 200 questions or more, or a server without `overview`, is read as `inbox` pages after a cursor, 200 updates a page until a short one, then `list` and `session-view`; without `overview` it shows no stuck work. It goes through the snapshot cache like the read views: a failed read returns the last inbox marked stale. Cards list open questions, oldest first, then stuck work (`reports.md`), longest first, across repositories; an entry a question covers has no card of its own. A plan question a task's session asked takes that session's pull request and latest line. A fleet question's card is titled by its host (`host`) and opens no item; its choices resolve it like any other. Only an absolute http or https pull request URL becomes a link; bodies are text.
 
-The Inbox tab is the first and the default page (`internal/ui/static/inbox.js`). It shows the cards of coordinated plans, those about no plan and all stuck work until the operator filters by plan state, task state, plan, kind or task (`internal/ui/static/filters.js`); the filters live in the hash. A card's task ID shows only that task's cards. A filtered-out card stays, hidden, so its note survives, and the tab says how many are hidden. A choice button resolves with that choice and the note; Answer sends the note alone; Reply and Say go to their routes. A stuck card opens its item, copies the next command and has Say; it leaves by itself, with its note, once the item is no longer stuck. Over plain http, where a page has no clipboard, the command is selected instead. A refresh keeps the cards on screen, so typing and focus stay.
+The Inbox tab is the first and the default page (`internal/ui/static/inbox.js`). It shows the cards of coordinated plans, those about no plan and all stuck work until the operator filters by plan state, task state, plan, kind or task (`internal/ui/static/filters.js`); the filters live in the hash. A card's task ID shows only that task's cards. A filtered-out card stays, hidden, so its note survives, and the tab says how many are hidden. A choice button resolves with that choice and the note; Answer sends the note alone; Reply and Say go to their routes. A stuck card opens its item, copies the next command and has Say; it leaves by itself, with its note, once the item is no longer stuck. Over plain http, with no clipboard, the command is selected instead. A refresh keeps the cards on screen, so typing and focus stay.
 
 - A 409 keeps the typed text, shows the server's message and reloads. A question the server no longer lists stays, marked, until dismissed.
 - A note is a draft in `localStorage`, `engine.draft.<card>`, from the first keystroke until it is sent. A fresh read drops the drafts of cards it no longer lists.
@@ -95,11 +98,21 @@ The plan view offers the writes an item's state allows: the plan's at the end of
 | `resume` | the task is held |
 | `retry` | the task is `failed` |
 | `complete-external` | the task is `todo` or `failed` with no unended attempt |
+| `drop` | the item is not done, dropped or deleted, and no drop of it waits |
+| `delete` | as `drop`, or the item is dropped, unless it holds merged or integrated work |
+| `reopen` | the item is dropped, or its drop waits; not a task whose plan is dropped or done |
+| `restore` | the item is deleted; not a task deleted with its plan |
 
 An item read finds an unfinished task's attempt through `attempts`, because its state does not say whether the attempt has ended or its dispatch was refused. A task row and an item show a refused dispatch's `status` line in place of its state.
 
-Approve, plan stop, task stop, move, retry and complete-external open a confirmation sheet first (`internal/ui/static/control.js`): it names the item, its state and the effect, and sends nothing until confirmed. Complete-external, labelled "Mark done", also asks for the pull request URL; move takes an optional host and harness, an empty one left out. Run and resume go straight through. The sheet sends, for approve, retry and complete-external, the version the page read when it opened, so an edit made meanwhile is the server's 409. Cancel and Escape wait while a confirmation is in flight.
+Approve, plan stop, task stop, move, retry, complete-external, drop and delete open a confirmation sheet first (`internal/ui/static/control.js`): it names the item, its state and the effect, and sends nothing until confirmed. Complete-external, labelled "Mark done", also asks for the pull request URL; move takes an optional host and harness, an empty one left out. Run, resume, reopen and restore go straight through. The sheet sends, for every route that takes one, the version the page read when it opened, so an edit made meanwhile is the server's 409. Cancel and Escape wait while a confirmation is in flight.
 
 - A `409` closes the sheet, refreshes the plan view and item, and says what changed: the item's new state, or that someone else changed it. A `400` keeps the sheet and the typed text. No answer, or a server error, keeps the sheet and resends the same request key with the text locked; the page keeps a key only for the version of the item it was made on, so a changed item never replays an old result.
 - A result stays beside the item's buttons across refreshes.
 - On a phone the sheet rises from the bottom edge, within the viewport, with 44px targets; the plan table shows each task's actions on its own line.
+
+### Drop, delete and their undo
+
+The sheet lists what the change would do now: the sessions it stops, the pull request it closes, what will wait. `GET /api/items/{id}/preview?change=drop|delete` reads that from the server's `change-preview`, which refuses what the change would; until it answers, nothing can be confirmed.
+
+The write returns the server's `changes` and, for a drop or delete, `undo`: `reopen` or `restore`, whichever takes the item back. The item may be gone, so the reply shows at the foot of every view (`internal/ui/static/changes.js`), with **Undo**, until dismissed or replaced. A waiting drop shows after the item's state.

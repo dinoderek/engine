@@ -1,0 +1,142 @@
+package control
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+)
+
+// OpChangePreview is the operator's read of what a drop or a delete of one
+// item, named by the request's State, would do, before it is made. It is
+// refused as that change would be.
+const OpChangePreview = "change-preview"
+
+// OpDeleted is the one read that lists deleted plans and tasks.
+const OpDeleted = "deleted"
+
+// previewChange says, a sentence each, when the change would apply, what it
+// stops, which pull requests close and what is left waiting. The change
+// itself says what it did (Change.Notes).
+func (s Service) previewChange(tx *Tx, a Actor, r Request) (Response, error) {
+	if err := operator(a); err != nil {
+		return Response{}, err
+	}
+	if r.State != "drop" && r.State != "delete" {
+		return Response{}, problem(400, "a preview is of a drop or a delete, not %q", r.State)
+	}
+	c := s.changing(tx, a)
+	items, err := c.targets(r)
+	if err != nil {
+		return Response{}, err
+	}
+	item := items[0]
+	refuse := c.droppable
+	if r.State == "delete" {
+		refuse = func(item Item) error { return deletable(tx, item) }
+	}
+	if err := refuse(item); err != nil {
+		return Response{}, err
+	}
+	var out []string
+	if item.State != StateCancelled {
+		out = c.dropEffects(item)
+	}
+	return Response{Effects: append(out, waitEffects(tx, item)...)}, nil
+}
+
+// dropEffects are what a drop of item, which is open, does to its sessions
+// and pull requests, a plan's with its open tasks'.
+func (c *changing) dropEffects(item Item) (out []string) {
+	going, plan := []Item{item}, Root(c.tx, item)
+	var with []string
+	if item.Kind == "plan" {
+		for _, t := range c.tx.ItemsOfPlan(item.ID) {
+			if !Closed(t.State) {
+				with = append(with, t.ID)
+			}
+			going = append(going, t)
+		}
+	}
+	if len(with) > 0 && !item.OneShot {
+		out = append(out, "Its open tasks go with it: "+strings.Join(with, ", ")+".")
+	}
+	var stops, prs []string
+	for _, i := range going {
+		if i.State == StateCancelled {
+			continue
+		}
+		if on := c.inFlight(i); on != "" && i.State != "done" {
+			out = append(out, fmt.Sprintf("%s is only dropped once %s ends, and not if its work lands first.", i.ID, on))
+		}
+		if at, ok := c.tx.Attempt(i.Attempt); ok && at.State != "ended" && at.Ending != EndStopped {
+			stops = append(stops, fmt.Sprintf("Stops the session of %s on %s.", i.ID, at.Host))
+		}
+		switch {
+		case i.State == "done" || i.PR == "":
+		case EffectiveDelivery(plan) == DeliveryPlan:
+			prs = append(prs, fmt.Sprintf("Leaves the plan's pull request %s open.", i.PR))
+		default:
+			prs = append(prs, fmt.Sprintf("Closes the pull request %s; its branch stays on GitHub.", i.PR))
+		}
+	}
+	if len(stops) == 0 {
+		stops = []string{"No session is running."}
+	}
+	if len(prs) == 0 {
+		prs = []string{"No pull request closes."}
+	}
+	return append(append(out, stops...), prs...)
+}
+
+// waitEffects names the work that waits on item, or on one of the open tasks
+// that go with it, and stays waiting.
+func waitEffects(tx *Tx, item Item) []string {
+	going := []Item{item}
+	if item.Kind == "plan" {
+		going = append(going, slices.DeleteFunc(tx.ItemsOfPlan(item.ID), func(t Item) bool { return t.State == "done" })...)
+	}
+	var out []string
+	for _, i := range going {
+		for _, w := range waitersOn(tx, i) {
+			text := fmt.Sprintf("%s waits on it, and stays waiting.", w.ID)
+			if i.ID != item.ID {
+				text = fmt.Sprintf("%s waits on %s, and stays waiting.", w.ID, i.ID)
+			}
+			if w.Plan != item.ID && !slices.Contains(out, text) {
+				out = append(out, text)
+			}
+		}
+	}
+	if len(out) == 0 {
+		return []string{"Nothing else waits on it."}
+	}
+	return out
+}
+
+// listDeleted lists the deleted plans and tasks, without their cards: a task
+// deleted with its plan comes with that plan, as a one-shot's task does
+// beside its plan, and any other by itself.
+func (s Service) listDeleted(tx *Tx, a Actor) (Response, error) {
+	if err := operator(a); err != nil {
+		return Response{}, err
+	}
+	var out Response
+	for _, item := range tx.deletedItems() {
+		if item.OneShot {
+			if tasks := tx.TasksOf(item); len(tasks) == 1 {
+				item.DisplayTask = tasks[0].ID
+				out.Items = append(out.Items, tasks[0])
+			}
+		}
+		if item.Deleted.Plan == "" {
+			out.Items = append(out.Items, item)
+		}
+	}
+	out.Items = withoutCards(withStatuses(tx, out.Items))
+	return out, nil
+}
+
+// deletedItems are the deleted plans and tasks, by ID.
+func (t *Tx) deletedItems() []Item {
+	return fetchAll[Item](t, "SELECT data FROM items INDEXED BY items_deleted WHERE "+deleted+byNumber)
+}

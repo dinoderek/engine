@@ -73,7 +73,7 @@ final task delivers, or where that closes a cycle of waits.
 ## Delete
 
 Deletion drops open items and marks them `deleted`. Only direct reads
-by ID show them. The coordinator posts notices about deleted items
+by ID and the `deleted` read show them. The coordinator posts notices about deleted items
 on their plan or repository. A plan takes all its
 tasks. Deletion excludes done tasks, tasks with commits on the plan branch,
 and plans holding either. A merge that lands late

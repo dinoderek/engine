@@ -36,6 +36,7 @@ var assets = map[string]struct{ file, kind string }{
 	"/sessions.js":  {"static/sessions.js", "text/javascript; charset=utf-8"},
 	"/writes.js":    {"static/writes.js", "text/javascript; charset=utf-8"},
 	"/control.js":   {"static/control.js", "text/javascript; charset=utf-8"},
+	"/changes.js":   {"static/changes.js", "text/javascript; charset=utf-8"},
 	"/decisions.js": {"static/decisions.js", "text/javascript; charset=utf-8"},
 	"/inbox.js":     {"static/inbox.js", "text/javascript; charset=utf-8"},
 	"/filters.js":   {"static/filters.js", "text/javascript; charset=utf-8"},
@@ -113,6 +114,7 @@ func handler(up *upstream, names []string) http.Handler {
 		env, status := up.item(r.Context(), id)
 		reply(w, status, env)
 	})
+	mux.HandleFunc("GET /api/items/{id}/preview", up.preview)
 	mux.HandleFunc("GET /api/items/{id}/thread", func(w http.ResponseWriter, r *http.Request) {
 		id := r.PathValue("id")
 		if !panelItem(id) {

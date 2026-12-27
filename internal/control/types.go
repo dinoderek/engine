@@ -426,6 +426,7 @@ type Response struct {
 	Updates    []Update    `json:"updates,omitempty"`
 	// Changes are what a drop, reopen, delete or restore did to each item.
 	Changes []Change `json:"changes,omitempty"`
+	Effects []string `json:"effects,omitempty"` // a change-preview's, a sentence each
 	// Next is, in reply to a session's ask, what closes its question, and,
 	// in reply to its own stop, what it does now and what still runs.
 	Next     string       `json:"next,omitempty"`

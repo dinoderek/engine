@@ -1,0 +1,164 @@
+package control
+
+import (
+	"slices"
+	"strings"
+	"testing"
+)
+
+// preview is what a change of item id would do.
+func preview(t *testing.T, s Service, change, id string) []string {
+	t.Helper()
+	return call(t, s, op, Request{Op: OpChangePreview, ID: id, State: change}).Effects
+}
+
+// A preview names what the drop then stops, and changes nothing itself.
+func TestAPreviewAgreesWithTheDropInEveryState(t *testing.T) {
+	t.Parallel()
+	for name, tc := range dropCases() {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s := service(t)
+			repo, plan := repoPlan(t, s)
+			task := newTask(t, s, repo.ID, plan.ID)
+			approve(t, s, plan)
+			runPlan(t, s, plan.ID)
+			session := tc.set(t, s, task)
+			before := fingerprint(mustSnapshot(t, s))
+			effects := preview(t, s, "drop", task.ID)
+			ofPlan := preview(t, s, "drop", plan.ID)
+			if fingerprint(mustSnapshot(t, s)) != before {
+				t.Error("a preview changed a record")
+			}
+			stops := "Stops the session of " + task.ID + " on devbox."
+			for by, got := range map[string][]string{"task": effects, "plan": ofPlan} {
+				if slices.Contains(got, stops) != session || slices.Contains(got, "No session is running.") == session {
+					t.Errorf("the %s's preview %q, with a session %t", by, got, session)
+				}
+				closes := slices.Contains(got, "Closes the pull request "+good().PR+"; its branch stays on GitHub.")
+				if want := itemOf(t, s, task.ID).PR != ""; closes != want || slices.Contains(got, "No pull request closes.") == want {
+					t.Errorf("the %s's preview %q, with a pull request %t", by, got, want)
+				}
+			}
+			if !slices.Contains(ofPlan, "Its open tasks go with it: "+task.ID+".") {
+				t.Errorf("the plan's preview %q does not name its task", ofPlan)
+			}
+			dropped := changeOf(t, call(t, s, op, Request{Op: "drop", ID: task.ID}), task.ID)
+			if got := strings.Contains(strings.Join(dropped.Notes, " "), "Stopped its session"); got != session {
+				t.Errorf("the drop says %q, after the preview %q", dropped.Notes, effects)
+			}
+		})
+	}
+}
+
+func TestAPreviewNamesWhatWaitsAndWhatIsInFlight(t *testing.T) {
+	t.Parallel()
+	s := service(t)
+	repo, plan := repoPlan(t, s)
+	first := newTask(t, s, repo.ID, plan.ID)
+	inside := taskAfter(t, s, repo.ID, plan.ID, first.ID)
+	other := approvedPlan(t, s, repo.ID, "Other")
+	outside := taskAfter(t, s, repo.ID, other.ID, first.ID)
+	approve(t, s, plan)
+	runPlan(t, s, plan.ID)
+	runPlan(t, s, other.ID, plan.ID)
+	merging(t, s, first)
+
+	got := preview(t, s, "drop", first.ID)
+	for _, want := range []string{
+		first.ID + " is only dropped once its merge ends, and not if its work lands first.",
+		inside.ID + " waits on it, and stays waiting.", outside.ID + " waits on it, and stays waiting.",
+	} {
+		if !slices.Contains(got, want) {
+			t.Errorf("the task's preview %q lacks %q", got, want)
+		}
+	}
+	got = preview(t, s, "delete", plan.ID)
+	for _, want := range []string{
+		other.ID + " waits on it, and stays waiting.", outside.ID + " waits on " + first.ID + ", and stays waiting.",
+	} {
+		if !slices.Contains(got, want) {
+			t.Errorf("the plan's preview %q lacks %q", got, want)
+		}
+	}
+	if slices.ContainsFunc(got, func(e string) bool { return strings.HasPrefix(e, inside.ID+" waits") }) {
+		t.Errorf("the plan's preview %q names a task that goes with it as waiting", got)
+	}
+
+	// A dropped item has nothing left to stop.
+	call(t, s, op, Request{Op: "drop", ID: inside.ID})
+	if got = preview(t, s, "delete", inside.ID); !slices.Equal(got, []string{"Nothing else waits on it."}) {
+		t.Errorf("deleting a dropped task: %q", got)
+	}
+}
+
+// A plan's final pull request is left open by a drop, and the preview says so.
+func TestAPreviewOfPlanDeliveryLeavesTheFinalPROpen(t *testing.T) {
+	t.Parallel()
+	d := newDelivering(t)
+	editItem(t, d.s.Store, d.acc.ID, func(i *Item) { i.PR = good().PR })
+	if got := preview(t, d.s, "drop", d.acc.ID); !slices.Contains(got, "Leaves the plan's pull request "+good().PR+" open.") {
+		t.Errorf("the final task's preview: %q", got)
+	}
+}
+
+func TestAPreviewIsRefusedAsItsChangeWouldBe(t *testing.T) {
+	t.Parallel()
+	s := service(t)
+	repo, plan := repoPlan(t, s)
+	merged, gone := newTask(t, s, repo.ID, plan.ID), newTask(t, s, repo.ID, plan.ID)
+	approve(t, s, plan)
+	complete(t, s, merged.ID, "Built")
+	call(t, s, op, Request{Op: "delete", ID: gone.ID})
+	for _, tc := range []struct {
+		change, id string
+		status     int
+		says       string
+	}{
+		{"drop", merged.ID, 409, "already done"}, {"delete", plan.ID, 409, "holds merged work"}, {"drop", gone.ID, 409, "is deleted"},
+		{"delete", gone.ID, 409, "already deleted"}, {"drop", repo.ID, 400, "is a repository"}, {"drop", "t999", 404, "unknown item"}, {"reopen", merged.ID, 400, "a drop or a delete"},
+	} {
+		if p := refused(t, s, Request{Op: OpChangePreview, ID: tc.id, State: tc.change}); p.Status != tc.status || !strings.Contains(p.Message, tc.says) {
+			t.Errorf("a preview of %s %s: %+v, want %d %q", tc.change, tc.id, p, tc.status, tc.says)
+		}
+	}
+	worker, _ := dispatch(t, s, newTask(t, s, repo.ID, plan.ID))
+	reject(t, s, worker, Request{Op: OpChangePreview, ID: plan.ID, State: "drop"}, 403)
+	reject(t, s, worker, Request{Op: OpDeleted}, 403)
+}
+
+// The deleted list is the one that shows deleted work: each item deleted by
+// itself, a one-shot with its task, and a task deleted with its plan only
+// through that plan.
+func TestTheDeletedListShowsWhatCanBeRestored(t *testing.T) {
+	t.Parallel()
+	s := service(t)
+	repo, plan := repoPlan(t, s)
+	kept, alone := newTask(t, s, repo.ID, plan.ID), newTask(t, s, repo.ID, plan.ID)
+	gone := approvedPlan(t, s, repo.ID, "Gone")
+	within := newTask(t, s, repo.ID, gone.ID)
+	single := *call(t, s, op, Request{Op: "do", Item: Item{Repo: repo.ID, Title: "Fix it", Word: "fix", Body: "## Outcome\nWorks\n## Tests\nProve it"}}).Item
+	if got := call(t, s, op, Request{Op: OpDeleted}).Items; len(got) != 0 {
+		t.Fatalf("deleted before any delete: %v", idsOf(got))
+	}
+	call(t, s, op, Request{Op: "delete", IDs: []string{alone.ID, gone.ID, single.ID}})
+	items := call(t, s, op, Request{Op: OpDeleted}).Items
+	got := idsOf(items)
+	for id, want := range map[string]bool{alone.ID: true, gone.ID: true, single.ID: true, single.Plan: true, kept.ID: false, plan.ID: false, within.ID: false} {
+		if slices.Contains(got, id) != want {
+			t.Errorf("the deleted list %v shows %s: %t, want %t", got, id, !want, want)
+		}
+	}
+	for _, it := range items {
+		if it.Deleted == nil || it.Body != "" || it.Name == "" {
+			t.Errorf("%s in the deleted list: %+v", it.ID, it)
+		}
+		if it.ID == single.Plan && it.DisplayTask != single.ID {
+			t.Errorf("the one-shot shows task %q", it.DisplayTask)
+		}
+	}
+	call(t, s, op, Request{Op: "restore", IDs: []string{alone.ID, gone.ID, single.ID}})
+	if got := call(t, s, op, Request{Op: OpDeleted}).Items; len(got) != 0 {
+		t.Fatalf("deleted after the restore: %v", idsOf(got))
+	}
+}

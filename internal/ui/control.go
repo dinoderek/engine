@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"cmp"
 	"slices"
 
 	"github.com/dinoderek/engine/internal/control"
@@ -17,6 +18,10 @@ const (
 	actResume           = "resume"
 	actRetry            = "retry"
 	actCompleteExternal = "complete-external"
+	actDrop             = "drop"
+	actDelete           = "delete"
+	actReopen           = "reopen"
+	actRestore          = "restore"
 )
 
 // Controls is what the page needs to offer an item's operator actions: the
@@ -75,9 +80,71 @@ func taskActions(state string, held bool, at control.Attempt) []string {
 	return out
 }
 
+// surroundings are what an item's own record does not say of whether it can be
+// dropped, deleted or brought back: a task's Plan, and, of a plan, whether it
+// holds Merged work.
+type surroundings struct {
+	Plan   control.Item
+	Merged bool
+}
+
+// holdsMerged reports whether one of a plan's tasks is done or on its branch.
+func holdsMerged(plan string, items []control.Item) bool {
+	return slices.ContainsFunc(items, func(t control.Item) bool {
+		return t.Kind == "task" && t.Plan == plan && (t.State == "done" || t.Integrated != nil)
+	})
+}
+
+// lifecycleActions are the changes of docs/changing-work.md that it allows. An
+// open item is dropped or deleted, a dropped one, or one whose drop waits,
+// reopened, and a deleted one only restored. Merged work is not deleted, and a
+// task comes back by itself only into a plan that is open: a one-shot's
+// changes with its plan.
+func lifecycleActions(it control.Item, around surroundings) []string {
+	plan := around.Plan
+	alone := it.Kind == "task" && !plan.OneShot
+	deletable := !around.Merged && it.Integrated == nil
+	var out []string
+	switch {
+	case it.Deleted != nil:
+		if !alone || plan.Deleted == nil {
+			out = append(out, actRestore)
+		}
+		return out
+	case it.State == "done":
+		return nil
+	case it.State == control.StateCancelled || it.Dropped != nil:
+		if !alone || !control.Closed(plan.State) && plan.Dropped == nil {
+			out = append(out, actReopen)
+		}
+		deletable = deletable && it.State == control.StateCancelled
+	default:
+		out = append(out, actDrop)
+	}
+	if deletable {
+		out = append(out, actDelete)
+	}
+	return out
+}
+
+// shownState is where an item stands as the page shows it: its state, or its
+// status when it has one, with a drop that waits, or that it is deleted.
+func shownState(it control.Item) string {
+	state := cmp.Or(it.Status, it.State)
+	switch {
+	case it.Deleted != nil:
+		return stateDeleted
+	case it.Dropped != nil && it.Dropped.Pending && it.Dropped.Delete:
+		return state + " (to be deleted)"
+	case it.Dropped != nil && it.Dropped.Pending:
+		return state + " (to be dropped)"
+	}
+	return state
+}
+
 // itemControls is the Controls of a plan or task record. at is a task's
 // current attempt, zero when it has none; a plan ignores it.
-func itemControls(it control.Item, at control.Attempt) Controls {
+func itemControls(it control.Item, at control.Attempt, around surroundings) Controls {
 	var actions []string
 	if it.Kind == "plan" {
 		actions = planActions(it.State, it.ApprovedVersion > 0, it.Coordinating)
@@ -90,6 +157,9 @@ func itemControls(it control.Item, at control.Attempt) Controls {
 	}
 	if !control.Closed(it.State) && it.Version > 0 {
 		actions = append(actions, "priority")
+	}
+	if it.Version > 0 {
+		actions = append(actions, lifecycleActions(it, around)...)
 	}
 	return Controls{Priority: it.Priority, Version: it.Version, Actions: actions}
 }

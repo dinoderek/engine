@@ -1,7 +1,6 @@
 package ui
 
 import (
-	"cmp"
 	"slices"
 	"time"
 
@@ -70,10 +69,10 @@ var messageKinds = []string{"say", "ask", "reply", "acknowledged", "resolved", "
 
 // itemDetail shows a plan's status, as the plan list does, and a task's
 // state, or its status while it waits to start or its dispatch is refused. at is a task's current
-// attempt, which only its controls use.
-func itemDetail(it control.Item, at control.Attempt) ItemDetail {
-	return ItemDetail{Name: it.Name, ID: it.ID, Kind: it.Kind, Repo: it.Repo, Plan: it.Plan, Title: it.Title, State: cmp.Or(it.Status, it.State),
-		DescriptionHTML: RenderMarkdown(it.Body), Held: it.Held, Controls: itemControls(it, at)}
+// attempt, which only its controls use, as they do around.
+func itemDetail(it control.Item, at control.Attempt, around surroundings) ItemDetail {
+	return ItemDetail{Name: it.Name, ID: it.ID, Kind: it.Kind, Repo: it.Repo, Plan: it.Plan, Title: it.Title, State: shownState(it),
+		DescriptionHTML: RenderMarkdown(it.Body), Held: it.Held, Controls: itemControls(it, at, around)}
 }
 
 // threadWindow projects one item's updates, oldest first. It returns the

@@ -21,7 +21,7 @@ const writeLimit = 64 << 10
 
 // writeOps is every control operation a dashboard write may forward. The
 // reads in readOps are separate: a write never widens them.
-var writeOps = []string{"overturn", "balance-change", control.OpReportSettingsChange, "priority", "resolve", "reply", "say", "approve", "run", "stop", "task-stop", "task-resume", "task-move", "state", "complete-external"}
+var writeOps = []string{"overturn", "balance-change", control.OpReportSettingsChange, "priority", "resolve", "reply", "say", "approve", "run", "stop", "task-stop", "task-resume", "task-move", "state", "complete-external", "drop", "delete", "reopen", "restore"}
 
 // questionRead is the one read a write makes: the updates from a question
 // on, to turn a resolve's choice index into the choice's text. Unlike the
@@ -44,6 +44,7 @@ type writeBody struct {
 	// Host and Harness are a move's destination; either may be empty.
 	Host    string `json:"host"`
 	Harness string `json:"harness"`
+	Why     string `json:"why"` // a drop's reason
 }
 
 // writeRoute is one write: its route, what its path names, the fields its
@@ -125,6 +126,16 @@ var writeRoutes = []writeRoute{
 		func(id string, b writeBody, _ string) control.Request {
 			return control.Request{Op: "say", ID: id, Body: b.Body, Key: b.Key}
 		}},
+	{"/api/items/{id}/drop", "id", "item", panelItem, map[string]bool{"key": true, "version": true, "why": false},
+		func(id string, b writeBody, _ string) control.Request {
+			return control.Request{Op: "drop", ID: id, Version: b.Version, Body: b.Why, Key: b.Key}
+		}},
+	{"/api/items/{id}/delete", "id", "item", panelItem, versioned(),
+		func(id string, b writeBody, _ string) control.Request {
+			return control.Request{Op: "delete", ID: id, Version: b.Version, Key: b.Key}
+		}},
+	{"/api/items/{id}/reopen", "id", "item", panelItem, keyOnly(), simple("reopen")},
+	{"/api/items/{id}/restore", "id", "item", panelItem, keyOnly(), simple("restore")},
 	{"/api/plans/{id}/approve", "id", "plan", isPlan, versioned(),
 		func(id string, b writeBody, _ string) control.Request {
 			return control.Request{Op: "approve", ID: id, Version: b.Version, Key: b.Key}
@@ -248,6 +259,24 @@ func readWrite(w http.ResponseWriter, r *http.Request, fields map[string]bool) (
 type Applied struct {
 	Version int `json:"version,omitempty"`
 	Update  int `json:"update,omitempty"`
+	// Changes are the server's reply to a drop, delete, reopen or restore, and
+	// Undo the action that takes the item back to where it was, when there is
+	// one.
+	Changes []control.Change `json:"changes,omitempty"`
+	Undo    string           `json:"undo,omitempty"`
+}
+
+// undoOf is the action that undoes what r did to its item: a delete that
+// waits on work in flight is a drop until it applies.
+func undoOf(r control.Request, changes []control.Change) string {
+	i := slices.IndexFunc(changes, func(c control.Change) bool { return c.Item == r.ID })
+	switch {
+	case i < 0 || r.Op != "drop" && r.Op != "delete":
+		return ""
+	case changes[i].State == stateDeleted:
+		return actRestore
+	}
+	return actReopen
 }
 
 // apply turns one checked write into its control request and sends it. The
@@ -274,7 +303,7 @@ func (u *upstream) apply(ctx context.Context, rt writeRoute, subject string, b w
 	if resp.ReportSettings != nil {
 		return Envelope{Data: resp.ReportSettings, Fetched: u.now().UTC()}, 200
 	}
-	out := Applied{}
+	out := Applied{Changes: resp.Changes, Undo: undoOf(r, resp.Changes)}
 	if resp.Item != nil {
 		out.Version = resp.Item.Version
 	}

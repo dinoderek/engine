@@ -128,6 +128,7 @@ func TestEveryScopedAccessorIsAnIndexedQuery(t *testing.T) {
 		"droppingItems":           func() { tx.droppingItems() },
 		"DropsToClean":            func() { tx.DropsToClean(fixtureNow()) },
 		"deletedWith":             func() { tx.deletedWith("p2") },
+		"deletedItems":            func() { tx.deletedItems() },
 		"Incident":                func() { tx.Incident("i9") },
 		"OpenIncident":            func() { tx.OpenIncident(IncidentKey{Class: "session", Cause: "idle", Target: "t3", Generation: "a4"}) },
 		"OpenIncidents":           func() { tx.OpenIncidents() },
@@ -176,10 +177,10 @@ func TestEveryScopedAccessorIsAnIndexedQuery(t *testing.T) {
 
 // scansOnlyWhatIsBounded reports whether a scan step walks an index that
 // holds only a bounded part of its table: the attempts that hit a usage limit,
-// the plans that wait to start, the drops that wait to apply or to be cleaned up after, or the merges in flight; or a list of IDs the caller passed, which a
+// the plans that wait to start, the drops that wait to apply or to be cleaned up after, the deleted items, or the merges in flight; or a list of IDs the caller passed, which a
 // batched read unpacks with json_each, and the rows of such a query it reads once.
 func scansOnlyWhatIsBounded(step string) bool {
-	for _, ok := range []string{"SCAN CONSTANT ROW", "USING INDEX attempts_limited", "USING INDEX items_waiting", "USING INDEX items_dropping", "USING INDEX items_uncleaned", "USING COVERING INDEX queue_repo", " VIRTUAL TABLE INDEX ", "SCAN (subquery-"} {
+	for _, ok := range []string{"SCAN CONSTANT ROW", "USING INDEX attempts_limited", "USING INDEX items_waiting", "USING INDEX items_dropping", "USING INDEX items_uncleaned", "USING INDEX items_deleted", "USING COVERING INDEX queue_repo", " VIRTUAL TABLE INDEX ", "SCAN (subquery-"} {
 		if strings.Contains(step, ok) {
 			return true
 		}

@@ -14,6 +14,7 @@
 <script src="/theme.js"></script>
 <script src="/dom.js" defer></script>
 <script src="/writes.js" defer></script>
+<script src="/changes.js" defer></script>
 <script src="/control.js" defer></script>
 <script src="/delivery.js" defer></script>
 <script src="/history.js" defer></script>
@@ -54,7 +55,7 @@
     <input id="search" type="search" placeholder="Search repo, title or ID" aria-label="Search repo, title or ID" autocomplete="off">
     <div class="filters">
       <label>Repo <select id="repo"><option value="" data-fixed="1">All</option></select></label>
-      <label>State <select id="state"><option value="running" data-fixed="1">Running</option><option value="all" data-fixed="1">All</option></select></label>
+      <label>State <select id="state"><option value="running" data-fixed="1">Running</option><option value="all" data-fixed="1">All</option><option value="deleted" data-fixed="1">Deleted</option></select></label>
       <label>Sort <select id="sort"><option value="updated">Last update</option><option value="created">Created</option><option value="repo">Repo</option></select></label>
     </div>
     <ul id="plans" class="plan-list"></ul>
@@ -193,6 +194,13 @@
     <div role="tabpanel" id="view-timeline" aria-labelledby="tab-timeline" hidden></div>
   </aside>
 </main>
+<section class="change" id="change" aria-label="Last change" hidden>
+  <div class="change-text" id="change-text" role="status"></div>
+  <div class="change-buttons">
+    <button type="button" class="act" id="change-undo">Undo</button>
+    <button type="button" class="act" id="change-dismiss">Dismiss</button>
+  </div>
+</section>
 <div class="sheet-back" id="sheet-back" hidden>
   <div class="sheet" id="sheet" role="alertdialog" aria-modal="true" aria-labelledby="sheet-title" aria-describedby="sheet-effect"></div>
 </div>

@@ -35,7 +35,7 @@
     $, link: (id, tab, update) => pageLink("progress", { id, tab, update }), noteOpener: (key) => panel.noteOpener(key),
     moved: () => { writeHash(); chrome(); }, changed: () => status(),
   });
-  const control = window.engine.control({ $, refresh: () => afterWrite(), render: () => { renderPane(); panel.head(); } });
+  const control = window.engine.control({ $, refresh: () => afterWrite(), refreshAll: () => Promise.all([refreshOverview(), refreshPlan(false), panel.reload()]), render: () => { renderPane(); panel.head(); } });
   const panel = window.engine.panel({
     $, view, writeHash, status: () => status(), repoName, control, onPlan: (id) => onPlan(id),
     href: (id, tab, update) => here({ id, tab, update }),
@@ -216,15 +216,19 @@
     $("sort").value = view.sort;
     const now = Date.now();
     keep(() => {
+      const deleted = view.state === "deleted";
       const rows = data.plans.map((p) => {
         const when = window.engine.fmt.ago(p.updated, now);
+        // A one-shot, and a task deleted by itself, open in the item panel.
+        const task = p.task || (p.kind === "task" ? p.id : "");
+        const kind = p.task ? " · one-shot · " : task ? " · task · " : " ";
         return el("li", {},
-          el("a", { href: p.task ? link("", "", { id: p.task, tab: "description" }) : link(p.id), "data-key": "plan-" + p.id, "aria-current": p.id === view.plan ? "true" : null },
-            el("div", {}, el("span", { class: "id" }, p.name || p.id), p.task ? " · one-shot · " : " ", p.title, " · ", p.priority || "P2"),
-            el("div", { class: "meta" }, [p.slug || p.repo, label(p.state) + (p.after ? " on " + (p.after_names || p.after).join(", ") : "") + (p.running ? " · running" : ""), when ? "updated " + when : ""].filter(Boolean).join(" · "))));
+          el("a", { href: task ? link("", "", { id: task, tab: "description" }) : link(p.id), "data-key": "plan-" + p.id, "aria-current": p.id === view.plan ? "true" : null },
+            el("div", {}, el("span", { class: "id" }, p.name || p.id), kind, p.title, deleted ? "" : " · " + (p.priority || "P2")),
+            el("div", { class: "meta" }, [p.slug || p.repo, label(p.state) + (p.after ? " on " + (p.after_names || p.after).join(", ") : "") + (p.running ? " · running" : ""), when ? (deleted ? "" : "updated ") + when : ""].filter(Boolean).join(" · "))));
       });
       if (!rows.length) {
-        const what = data.total ? "No plans match these filters." : "No plans yet.";
+        const what = data.total ? "No plans match these filters." : deleted ? "Nothing is deleted." : "No plans yet.";
         rows.push(el("li", { class: "empty" }, what));
       }
       $("plans").replaceChildren(...rows);
