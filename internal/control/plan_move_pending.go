@@ -7,11 +7,20 @@ func (t *Tx) pendingChanges() []Item {
 	return append(t.droppingItems(), t.movingTasks()...)
 }
 
+// Only the source plan can settle a branch call, even if it is stopped
+// or its branch is held. Never transfer its unresolved request.
+func (c *changing) moveWait(task Item) string {
+	if in := Root(c.tx, task).Integration; in != nil && in.Call != nil && in.Call.Task == task.ID {
+		return "its integration"
+	}
+	return c.inFlight(task)
+}
+
 // Recheck the complete edit after the call. A late refusal must leave no
 // partial edit and must not roll back unrelated changes in this pass.
 func (c *changing) applyMove(task Item) {
 	tx := c.tx
-	if c.inFlight(task) != "" {
+	if c.moveWait(task) != "" {
 		return
 	}
 	m := task.PlanMove

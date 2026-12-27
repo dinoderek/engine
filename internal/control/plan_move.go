@@ -31,7 +31,7 @@ func (s Service) movePlan(tx *Tx, a Actor, r Request, task Item) (Response, erro
 		return Response{}, problem(409, "a plan move is pending")
 	}
 	c := s.changing(tx, a)
-	if waits := c.inFlight(task); waits != "" {
+	if waits := c.moveWait(task); waits != "" {
 		// Check even the induced acceptance edges now, without changing a launch's pinned version.
 		tx.exec("SAVEPOINT preview_move")
 		_, err := c.transfer(task, r)
@@ -68,6 +68,7 @@ func (c *changing) transfer(task Item, r Request) (Response, error) {
 	}
 	c.remember(patched)
 	c.stopForMove(&patched, from)
+	c.retainIntegrations(&patched, from)
 	tx.PutItem(patched)
 	if err = validateGraph(tx, patched, task.Depends); err != nil {
 		return Response{}, err
@@ -99,7 +100,7 @@ func (c *changing) transfer(task Item, r Request) (Response, error) {
 			note += " " + change
 		}
 	}
-	c.recordTransfer(task, from, note)
+	c.tx.AppendUpdate(c.a, Request{ID: task.ID}, planMoved, note, c.now)
 	tx.AppendUpdate(c.a, Request{ID: task.ID, PinReason: r.PinReason}, "edited", patched.Body, c.now)
 	return Response{Item: &patched, Updates: joined, Next: note}, nil
 }
@@ -192,19 +193,18 @@ const planMoved = "plan-moved"
 // An open task can have advanced its old branch by a sync or a final
 // candidate. Keep those links on that plan. Its gate approvals cannot
 // authorize delivery in the new plan.
-func (c *changing) recordTransfer(task, from Item, note string) {
-	if EffectiveDelivery(from) == DeliveryPlan {
-		for u := range c.tx.UpdatesAboutNewestFirst(task.ID) {
-			if u.Item != task.ID {
-				continue
-			}
-			if u.Kind == planMoved {
-				break
-			}
-			if u.Kind == KindIntegrated && u.Evidence != nil && u.Evidence.Source == EvidenceMachine {
-				c.tx.AppendUpdate(c.a, Request{ID: from.ID, ReplyTo: u.ID}, "retained-integration", "Retained "+u.Evidence.Head+" on the plan branch.", c.now)
-			}
+func (c *changing) retainIntegrations(task *Item, from Item) {
+	if EffectiveDelivery(from) != DeliveryPlan {
+		return
+	}
+	moved, _ := c.tx.LatestUpdate(task.ID, planMoved)
+	for u := range c.tx.UpdatesAfter(moved.ID, task.ID) {
+		if u.Kind != KindIntegrated || u.Evidence == nil || u.Evidence.Source != EvidenceMachine {
+			continue
+		}
+		c.tx.AppendUpdate(c.a, Request{ID: from.ID, ReplyTo: u.ID}, "retained-integration", "Retained "+u.Evidence.Head+" on the plan branch.", c.now)
+		if !u.Evidence.sync() {
+			task.ReplayCommits = append(task.ReplayCommits, u.Evidence.Head)
 		}
 	}
-	c.tx.AppendUpdate(c.a, Request{ID: task.ID}, planMoved, note, c.now)
 }

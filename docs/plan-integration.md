@@ -180,7 +180,9 @@ cycle checks of task create, edit and wait, `run --after`, a change to plan
 delivery count that wait, as does `engine lint` among the plan view's items.
 `plan-view` adds the plan of an integrated dependency the caller can read.
 When an open task moves, the source plan retains links to its landed
-steps for ancestry. Its gate evidence cannot qualify the destination.
+steps for ancestry and deletion checks. Its gate evidence cannot qualify the destination.
+A pending move blocks new pushes and waits for recorded calls to settle,
+even on a stopped plan or held branch.
 A new dependency or wait on a dropped item, or on a task integrated into a
 dropped plan, is refused: reopen it first. A task may be integrated while its
 plan has no single final task: only the final request needs one

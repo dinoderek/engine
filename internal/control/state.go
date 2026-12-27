@@ -294,7 +294,7 @@ func (s Service) setAttempt(id, state, window, paneKey, branch string) error {
 		if branch != "" {
 			at.Branch = branch
 			if item := tx.item(at.Item); item.PreviousBase != "" && item.Attempt == id {
-				item.PreviousBase = ""
+				item.PreviousBase, item.ReplayCommits = "", nil
 				tx.PutItem(item)
 			}
 		}

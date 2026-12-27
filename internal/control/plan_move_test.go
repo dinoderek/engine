@@ -187,6 +187,9 @@ func TestMoveKeepsSyncAncestryWithItsPlan(t *testing.T) {
 	}
 	call(t, d.s, op, toPlan(d.one.ID, other.plan.ID))
 	storeWrite(t, d.s, func(tx *Tx) {
+		if len(tx.item(d.one.ID).ReplayCommits) != 0 {
+			t.Fatal("would replay a sync")
+		}
 		if gap := missingAncestry(tx, tx.item(d.plan.ID)); gap != "" {
 			t.Fatal(gap)
 		}
@@ -194,4 +197,76 @@ func TestMoveKeepsSyncAncestryWithItsPlan(t *testing.T) {
 			t.Fatal("used the old plan's evidence")
 		}
 	})
+	reject(t, d.s, op, Request{Op: "delete", ID: d.plan.ID}, 409)
+	call(t, d.s, op, Request{Op: "delete", ID: other.plan.ID})
+}
+
+func TestMoveProtectsTheSourceBranchCall(t *testing.T) {
+	t.Parallel()
+	for _, stage := range []string{"stale", "stopped", "missing"} {
+		t.Run(stage, func(t *testing.T) {
+			t.Parallel()
+			d := newDelivering(t)
+			other := d.another(t)
+			a := d.review(t, d.one)
+			launched(t, d.s, a.Attempt)
+			req := call(t, d.s, a, integrate(d.one.ID, evidence('a', 'b'))).Updates[0]
+			reservation := BranchCall{Task: d.one.ID, Request: req.ID, ExpectedTip: sha('a'), Head: sha('b')}
+			move := toPlan(d.one.ID, other.plan.ID)
+			if stage == "stale" {
+				call(t, d.s, op, move)
+				wantStatus(t, d.s.RecordBranchCall(d.plan.ID, reservation), 409)
+				wantStatus(t, d.s.RecordIntegrated(d.one.ID, req.ID, sha('a'), "late"), 409)
+			} else {
+				checkOutstandingMove(t, d, stage, reservation, move)
+			}
+			if other.item(t, other.plan.ID).Integration.Tip != sha('a') {
+				t.Fatal("advanced unrelated plan")
+			}
+		})
+	}
+}
+
+func TestMovingFinalReplaysItsLandedEdits(t *testing.T) {
+	t.Parallel()
+	d := newDelivering(t)
+	a := d.accepting(t)
+	launched(t, d.s, a.Attempt)
+	d.inReview(t, a, d.acc.ID)
+	edit := fullGate('d')
+	edit.Base = sha('c')
+	for _, ev := range []Evidence{edit, taskSync('d', 'e')} {
+		req := call(t, d.s, a, integrate(d.acc.ID, ev)).Updates[0]
+		if err := d.s.RecordIntegrated(d.acc.ID, req.ID, ev.Base, "pushed"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out := call(t, d.s, op, toPlan(d.acc.ID, newPlan(t, d.s, d.repo.ID, DeliveryTask).ID))
+	if !slices.Equal(out.Item.ReplayCommits, []string{sha('d')}) {
+		t.Fatalf("replay %v", out.Item.ReplayCommits)
+	}
+}
+
+func checkOutstandingMove(t *testing.T, d *delivering, stage string, reservation BranchCall, move Request) {
+	t.Helper()
+	if err := d.s.RecordBranchCall(d.plan.ID, reservation); err != nil {
+		t.Fatal(err)
+	}
+	if stage == "stopped" {
+		editItem(t, d.s.Store, d.plan.ID, func(p *Item) { p.Coordinating = false })
+	} else if err := d.s.RecordBranchMissing(d.plan.ID, "missing"); err != nil {
+		t.Fatal(err)
+	}
+	call(t, d.s, op, move)
+	wantIdle(t, d.s)
+	if got := d.item(t, d.one.ID); got.Plan != d.plan.ID || got.PlanMove == nil {
+		t.Fatal("left source with unresolved call")
+	}
+	if err := d.s.RecordIntegrated(d.one.ID, reservation.Request, sha('a'), "late"); err != nil {
+		t.Fatal(err)
+	}
+	applyDrops(t, d.s)
+	if got := d.item(t, d.one.ID); got.Plan != d.plan.ID || got.PlanMove != nil || got.State != "done" {
+		t.Fatalf("late integration: %+v", got)
+	}
 }

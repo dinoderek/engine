@@ -30,3 +30,44 @@ func TestMovedBranchCarriesOnlyItsOwnCommit(t *testing.T) {
 		t.Fatalf("landed %q", files)
 	}
 }
+
+func TestMoveSettlesLostReplyWithoutRetry(t *testing.T) {
+	t.Parallel()
+	d := newDelivery(t, false)
+	d.started()
+	d.request(d.worker(d.one), d.one, "one.txt", "one\n")
+	d.g.failNext = true
+	pass(t, d.c)
+	if d.integration().Call == nil {
+		t.Fatal("no call to settle")
+	}
+	dest := execute(t, d.c.Service, control.Request{Op: "create", Item: control.Item{Kind: "plan", Repo: d.one.Repo, Title: "Destination", Delivery: control.DeliveryTask}})
+	execute(t, d.c.Service, control.Request{Op: "edit", ID: d.one.ID, Set: []string{"plan"}, Item: control.Item{Plan: dest.ID}})
+	pass(t, d.c)
+	pass(t, d.c)
+	if got := d.item(d.one.ID); got.Plan != dest.ID || got.PlanMove != nil || len(d.g.integrates) != 1 || d.integration().Call != nil {
+		t.Fatalf("task %+v, calls %d", got, len(d.g.integrates))
+	}
+}
+
+func TestMoveReplaysCandidateAlreadyOnTheSourceTip(t *testing.T) {
+	t.Parallel()
+	o := newOrigin(t)
+	sibling := o.change(o.main, "sibling", "their work", "integration")
+	own := o.change(sibling, "own", "our work", "task")
+	tip := o.change(own, "later", "more work", "integration")
+	text := planMoveKickoff(control.Item{PreviousBase: tip, ReplayCommits: []string{own}}, control.Item{})
+	if !strings.Contains(text, "git cherry-pick "+own) || !strings.Contains(text, "even if the range is empty") {
+		t.Fatal(text)
+	}
+	dir := t.TempDir()
+	o.git("", "clone", "--quiet", o.bare, dir)
+	if o.git(dir, "merge-base", own, tip) != own {
+		t.Fatal("candidate should be on source")
+	}
+	o.git(dir, "checkout", "-b", "replay", "origin/HEAD")
+	o.git(dir, "cherry-pick", own)
+	if files := o.git(dir, "ls-tree", "--name-only", "HEAD"); files != "own" {
+		t.Fatalf("landed %q", files)
+	}
+}

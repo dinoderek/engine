@@ -463,5 +463,11 @@ func refuseReconcile(format string, args ...any) error {
 }
 
 func planMoveKickoff(task, plan control.Item) string {
-	return fmt.Sprintf(" This task changed plans. Old base: %s. New base: %s. Before any refresh, fetch and inspect the branch. Carry over only this task's own commits with git rebase --onto <new-base> <old-base-commit> using the common ancestor with the old base. Exclude other tasks and resolve conflicts as for a refresh. Retarget any open task PR to the new base when resuming.", task.PreviousBase, control.TaskBase(plan))
+	text := fmt.Sprintf(" This task changed plans. Old base: %s. New base: %s. Before any refresh, fetch and save the original task head. Carry over only this task's own commits. ", task.PreviousBase, control.TaskBase(plan))
+	if len(task.ReplayCommits) > 0 {
+		text += "Start a temporary branch at the new base. Replay the task's landed edits first with git cherry-pick " + strings.Join(task.ReplayCommits, " ") + ". Then cherry-pick any unlanded task edits from the old base..saved head range, in order, onto that result. Update the task branch to the result even if the range is empty."
+	} else {
+		text += "Use git rebase --onto <new-base> <old-base-commit> using the common ancestor with the old base."
+	}
+	return text + " Exclude syncs and sibling changes, resolve conflicts as for a refresh and verify the diff. Retarget any open task PR to the new base when resuming."
 }

@@ -233,7 +233,7 @@ func (c *Coordinator) queueView(repo string) (reconcile.QueueView, error) {
 // dropping reports whether a drop of task, or of its plan, waits to apply. No
 // queue calls a host for it: the call could land what was dropped.
 func dropping(tx *control.Tx, task control.Item) bool {
-	return task.Dropped != nil || control.Root(tx, task).Dropped != nil
+	return task.PlanMove != nil || task.Dropped != nil || control.Root(tx, task).Dropped != nil
 }
 
 // bindFinal is the host's binding of plan's final PR for e, while e is the
