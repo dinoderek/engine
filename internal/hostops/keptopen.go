@@ -288,7 +288,11 @@ func (o opening) open(d Deps, prev kept, w keptWindow, c harness.Conversation) (
 		k.Dir, k.Copied = prev.Dir, true
 	}
 	if k.Copied {
-		if info, err := os.Stat(k.Dir); err != nil || !info.IsDir() {
+		info, err := os.Stat(k.Dir)
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return OpenedSession{}, refuse("the conversation's directory %s cannot be read: %v", k.Dir, err)
+		}
+		if err != nil || !info.IsDir() {
 			return OpenedSession{}, &RefusedError{Reason: fmt.Sprintf("the conversation's directory %s is gone", k.Dir), Cause: CauseDirGone}
 		}
 	}

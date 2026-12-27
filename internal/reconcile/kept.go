@@ -107,7 +107,7 @@ func decideGone(k Kept) KeptStep {
 		return KeptStep{Do: KeptOpen}
 	case !k.Known:
 		return lose(k, k.Host+" no longer knows the conversation")
-	case k.DirGone:
+	case k.DirGone && k.Copied: // a session's own worktree is made again
 		return lose(k, "the conversation's directory is gone")
 	case k.Pending:
 		// The host settles what became of it, under the same request.

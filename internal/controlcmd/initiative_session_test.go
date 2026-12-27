@@ -87,7 +87,7 @@ func holds(t *testing.T, what, text string, want ...string) {
 	}
 }
 
-// opens is what the loop does to open in's session.
+// opens is what the loop of a server on host does to open in's session there.
 func opens(t *testing.T, svc control.Service, in, host string) func() {
 	done := false
 	return func() {
@@ -95,7 +95,7 @@ func opens(t *testing.T, svc control.Service, in, host string) func() {
 			return
 		}
 		done = true
-		if err := svc.ReserveSession(in, host, "fake", "c1"); err != nil {
+		if err := svc.ReserveSession(in, host, host, "fake", "c1"); err != nil {
 			t.Error(err)
 			return
 		}

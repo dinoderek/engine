@@ -16,6 +16,8 @@ type SessionWork struct {
 	// attempt, zero when it has none under way.
 	Open    bool
 	Attempt Attempt
+	// Ends is set when the initiative no longer keeps the open session.
+	Ends bool
 	// Host is where a new conversation starts: empty is the server's own
 	// host. Held is set while the current attempt's host takes no window,
 	// for its pause or an upgrade's hold.
@@ -43,6 +45,7 @@ func (t *Tx) SessionWork() []SessionWork {
 		}
 		w := SessionWork{Kept: k, Item: t.item(k.Initiative)}
 		w.Open = k.Open && w.Item.Deleted == nil && w.Item.State == InitiativeOpen
+		w.Ends = k.Open && !w.Open
 		if at, _ := t.Attempt(w.Item.Attempt); at.State != "ended" {
 			w.Attempt = at
 			w.Held = t.Host(at.Host).LaunchPaused("")
@@ -80,8 +83,9 @@ func (t *Tx) comments(k KeptSession) []Update {
 
 // ReserveSession gives the open session of initiative, which has no attempt
 // under way, one on host for a new conversation. Its credential is recovered
-// from the receipt, as a dispatch's is, for as long as the attempt lasts.
-func (s Service) ReserveSession(initiative, host, harness, conversation string) error {
+// from the receipt, as a dispatch's is, for as long as the attempt lasts. own
+// is the server's own host.
+func (s Service) ReserveSession(initiative, own, host, harness, conversation string) error {
 	return s.write(func(tx *Tx) error {
 		k, ok := tx.KeptSession(initiative)
 		item := tx.item(initiative)
@@ -90,7 +94,7 @@ func (s Service) ReserveSession(initiative, host, harness, conversation string) 
 		}
 		// The caller read what it asks for before: an attach, or a changed
 		// host, may have come since.
-		if want := k.wants(item, tx.InitiativeSettings()); want != "" && want != host || k.Source != nil && k.Source.Harness != harness {
+		if cmp.Or(k.wants(item, tx.InitiativeSettings()), own) != host || k.Source != nil && k.Source.Harness != harness {
 			return problem(409, "%s wants its conversation elsewhere now", initiative)
 		}
 		_, name, _ := cutSlug(tx.item(item.Repo).Slug)
@@ -123,6 +127,17 @@ func (s Service) SessionBlocked(initiative, why string) error {
 		notice := NoticeOf(NoticeSession, fmt.Sprintf("The session of %s cannot open.", k.Name), "Why: "+why+".", "engine initiative settings host <name>")
 		s.tellKept(tx, tx.item(initiative), &k, why, &notice)
 		tx.PutKeptSession(k)
+		return nil
+	})
+}
+
+// EndClosed closes the session of initiative if that is not open any more.
+func (s Service) EndClosed(initiative string) error {
+	return s.write(func(tx *Tx) error {
+		k, ok := tx.KeptSession(initiative)
+		if item := tx.item(initiative); ok && k.Open && (item.State != InitiativeOpen || item.Deleted != nil) {
+			s.endKept(tx, coordinatorActor, k, EndClosed, "closed with the initiative")
+		}
 		return nil
 	})
 }
@@ -188,10 +203,15 @@ func (s Service) SessionOpened(attempt, window, paneKey string) error {
 }
 
 // SessionAlive records that attempt's window is alive, so whatever kept it
-// shut is over. settled is set when the pass that saw it also looked for a
+// shut is over, and which window it is, which the operator may have moved.
+// settled is set when the pass that saw it also looked for a
 // changed host.
-func (s Service) SessionAlive(attempt string, settled bool) error {
-	return s.changeKept(attempt, func(_ *Tx, _ Item, _ Attempt, k *KeptSession) error {
+func (s Service) SessionAlive(attempt, window string, settled bool) error {
+	return s.changeKept(attempt, func(tx *Tx, _ Item, at Attempt, k *KeptSession) error {
+		if window != "" && window != at.Window {
+			at.Window = window
+			tx.PutAttempt(at)
+		}
 		k.Waiting, k.Told, k.Rehost = "", "", k.Rehost && !settled
 		return nil
 	})

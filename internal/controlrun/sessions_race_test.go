@@ -101,6 +101,18 @@ func TestACopyWhoseDirectoryWentBeforeItOpenedStartsFromTheBrief(t *testing.T) {
 		t.Errorf("from the brief: %+v, opened %+v", v, k.dev.opened)
 	}
 	k.wantTold("once", "lost its conversation")
+
+	// Only a copy has a directory to lose: from any other it is a refusal.
+	k = newKeptLoop(t)
+	k.dev.refuse = &hostops.RefusedError{Reason: "the conversation's directory /work is gone", Cause: hostops.CauseDirGone}
+	k.do(control.Request{Op: control.OpSessionOpen})
+	k.pass()
+	attempt := k.shown().Attempt
+	k.pass()
+	if v := k.shown(); v.Attempt != attempt || v.Waiting == "" {
+		t.Errorf("no copy: %+v", v)
+	}
+	k.wantTold("a refusal", "refused to open")
 }
 
 // A session has no run for a reconcile to check: ending it so would leave its

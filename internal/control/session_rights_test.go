@@ -16,7 +16,7 @@ func openSession(t *testing.T, s Service, in Item) (Actor, Attempt) {
 
 func reserveOn(t *testing.T, s Service, in Item, host string) (Actor, Attempt) {
 	t.Helper()
-	if err := s.ReserveSession(in.ID, host, "claude", "c1"); err != nil {
+	if err := s.ReserveSession(in.ID, "devbox", host, "claude", "c1"); err != nil {
 		t.Fatal(err)
 	}
 	id := itemOf(t, s, in.ID).Attempt
@@ -160,6 +160,9 @@ func TestAnInitiativesSessionChangesOnlyItsUnapprovedPlans(t *testing.T) {
 	refuse("a plan of another", Request{Op: "create", Item: Item{Kind: "plan", Repo: repo.ID, Title: "Loose", Body: "x", Initiative: &InitiativeLink{ID: other.ID}}})
 	refuse("a card elsewhere", Request{Op: "create", Item: Item{Kind: "task", Repo: repo.ID, Plan: foreign.ID, Title: "Card", Body: "x"}})
 	refuse("an initiative", Request{Op: "create", Item: Item{Kind: KindInitiative, Repo: repo.ID, Title: "Mine"}})
+	refuse("an API key", Request{Op: "edit", ID: card.ID, Version: card.Version, Set: []string{"api_key_name"}, Item: Item{APIKeyName: "k"}})
+	refuse("an API key, unnamed", Request{Op: "edit", ID: card.ID, Version: card.Version, Item: Item{Title: "Card", APIKeyName: "k"}})
+	refuse("no API key", Request{Op: "edit", ID: card.ID, Version: card.Version, Set: []string{"api_key_name"}})
 	refuse("a pin", Request{Op: "edit", ID: card.ID, Version: card.Version, Set: []string{"harness"}, Item: Item{Harness: "claude"}, PinReason: "I like it"})
 	refuse("a priority", Request{Op: "edit", ID: card.ID, Version: card.Version, Set: []string{}, Item: Item{Priority: "P0"}})
 	refuse("drop elsewhere", Request{Op: "drop", IDs: []string{idea.ID, foreign.ID}})

@@ -134,6 +134,9 @@ func editsOwn(tx *Tx, own Item, r Request) error {
 	if err := unapproved(tx, own, r.ID); err != nil {
 		return err
 	}
+	if r.Item.APIKeyName != "" || slices.Contains(r.Set, "api_key_name") {
+		return problem(403, "only the operator chooses a card's API key")
+	}
 	link := r.Item.Initiative
 	if slices.Contains(r.Set, "plan") || slices.Contains(r.Set, "alone") || (slices.Contains(r.Set, fieldInitiative) || link != nil && link.ID != "") && (link == nil || link.ID != own.ID) {
 		return problem(403, "only the operator moves a plan out of %s, or a card to another plan", own.ID)

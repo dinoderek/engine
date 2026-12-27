@@ -120,6 +120,9 @@ func (l *Sessions) Pass() error {
 		return err
 	}
 	for _, w := range work {
+		if w.Ends {
+			l.logged(l.Service.EndClosed(w.Item.ID))
+		}
 		if w.Open && w.Attempt.ID == "" && !w.Kept.Halted {
 			l.reserve(cfg, local, w)
 		}
@@ -174,7 +177,7 @@ func (l *Sessions) reserve(cfg *hosts.Config, local hosts.Host, w control.Sessio
 		l.logged(l.Service.SessionBlocked(w.Item.ID, fmt.Sprintf("host %s has no harness that can keep a conversation, or is not in hosts.toml", name)))
 		return
 	}
-	l.logged(l.Service.ReserveSession(w.Item.ID, name, harness, conversationID()))
+	l.logged(l.Service.ReserveSession(w.Item.ID, local.Name, name, harness, conversationID()))
 }
 
 // conversationID is a new conversation's: a random UUID, which every harness
@@ -310,7 +313,7 @@ func (l *Sessions) alive(keeper remote.SessionKeeper, w control.SessionWork, rep
 		// The host opened it, and its answer was lost.
 		l.logged(l.Service.SessionOpened(id, report.Window, report.PaneKey))
 	} else {
-		l.logged(l.Service.SessionAlive(id, w.Kept.Rehost))
+		l.logged(l.Service.SessionAlive(id, report.Window, w.Kept.Rehost))
 	}
 	l.see(id, report)
 	if len(w.Comments) == 0 || !idle(report) {
@@ -379,7 +382,7 @@ func (l *Sessions) open(keeper remote.SessionKeeper, attempt string, step reconc
 		return false
 	}
 	var refused *hostops.RefusedError
-	if errors.As(err, &refused) && refused.Cause == hostops.CauseDirGone {
+	if errors.As(err, &refused) && refused.Cause == hostops.CauseDirGone && o.Kept.Source != nil {
 		// Its host never held the copy, so no read says so.
 		lost := reconcile.KeptStep{Do: reconcile.KeptReplace, Notify: true, Why: refused.Reason}
 		l.logged(l.Service.ReplaceSession(attempt, lost.Why, true, keptNotice(control.SessionWork{Item: o.Item, Kept: o.Kept}, lost, "")))

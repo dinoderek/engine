@@ -94,7 +94,7 @@ func TestASessionOpensClosesAndIsReplaced(t *testing.T) {
 	if v := show(t, s, op, in.ID).Kept; v.Window != "@1" || v.Host != "devbox" || v.Sight.State != "unknown" || changed != 1 {
 		t.Errorf("opened: %+v, the loop woke %d times", v, changed)
 	}
-	if err := s.ReserveSession(in.ID, "devbox", "claude", "c2"); err == nil {
+	if err := s.ReserveSession(in.ID, "devbox", "devbox", "claude", "c2"); err == nil {
 		t.Error("a second attempt was reserved")
 	}
 	attached := call(t, s, op, source(func(*SessionSource) {})).Initiative.Kept
@@ -103,15 +103,24 @@ func TestASessionOpensClosesAndIsReplaced(t *testing.T) {
 	}
 	// The one before can do nothing more, nor be brought back.
 	reject(t, s, a, Request{Op: "say", ID: in.ID, Body: "Still here"}, 403)
-	for what, err := range map[string]error{"opened": s.SessionOpened(first.ID, "@1", ""), "alive": s.SessionAlive(first.ID, true),
+	for what, err := range map[string]error{"opened": s.SessionOpened(first.ID, "@1", ""), "alive": s.SessionAlive(first.ID, "", true),
 		"waits": s.SessionWaits(first.ID, "x", nil, false), "halted": s.HaltSession(first.ID, "x", nil), "replaced": s.ReplaceSession(first.ID, "x", false, nil)} {
 		if err == nil {
 			t.Errorf("an ended attempt was %s", what)
 		}
 	}
-	reject409(t, s.ReserveSession(in.ID, "devbox", "claude", "c2"), "a copy away from its conversation")
-	reject409(t, s.ReserveSession(in.ID, "mac", "codex", "c2"), "a copy on another harness")
+	reject409(t, s.ReserveSession(in.ID, "devbox", "devbox", "claude", "c2"), "a copy away from its conversation")
+	reject409(t, s.ReserveSession(in.ID, "devbox", "mac", "codex", "c2"), "a copy on another harness")
 	_, second := reserveOn(t, s, in, "mac")
+	// The operator may move the window's pane: attach follows it.
+	for _, window := range []string{"@9", ""} { // an empty one tells nothing
+		if err := s.SessionAlive(second.ID, window, true); err != nil {
+			t.Fatal(err)
+		}
+		if got := show(t, s, op, in.ID).Kept.Window; got != "@9" {
+			t.Errorf("moved, its window is %q", got)
+		}
+	}
 	call(t, s, op, Request{Op: OpSessionClose, ID: in.ID})
 	v := show(t, s, op, in.ID).Kept
 	if v.Open || v.Source != nil || len(v.Left) != 2 || v.Left[1].Attempt != second.ID {
@@ -166,5 +175,32 @@ func TestAnInitiativesAttemptIsNotAWorkers(t *testing.T) {
 	var out Attempt
 	if err := s.Store.Read(t.Context(), func(tx *Tx) error { out, _ = tx.Attempt(at.ID); return nil }); err != nil || out.State != "dispatching" || strings.Contains(out.Reason, "stop") {
 		t.Errorf("its attempt: %+v, %v", out, err)
+	}
+}
+
+// Whatever closes an initiative, its session closes with it.
+func TestAClosedInitiativeKeepsNoSession(t *testing.T) {
+	t.Parallel()
+	s := service(t)
+	repo, _ := repoPlan(t, s)
+	in := newInitiative(t, s, repo.ID)
+	a, _ := openSession(t, s, in)
+	if err := s.EndClosed(in.ID); err != nil || !show(t, s, op, in.ID).Kept.Open {
+		t.Errorf("an open one's session ended: %v", err)
+	}
+	if err := s.write(func(tx *Tx) error {
+		item := tx.item(in.ID)
+		item.State = "closed"
+		tx.PutItem(item)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.EndClosed(in.ID); err != nil {
+		t.Fatal(err)
+	}
+	reject(t, s, a, Request{Op: "say", ID: in.ID, Body: "Still here"}, 403)
+	if v := show(t, s, op, in.ID).Kept; v.Open || len(v.Left) != 1 {
+		t.Errorf("closed: %+v", v)
 	}
 }
