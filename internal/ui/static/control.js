@@ -138,9 +138,21 @@ window.engine.control = function (ctx) {
 
   const changes = window.engine.changes({ $, undo });
 
-  // undo sends the action that takes f back from the change just made. It
+  // undo sends the action that takes f back from the change just made: the one
+  // the item offers now, or the one already sent that got no answer. It
   // returns why it could not, or "" once the reply shows.
-  async function undo(f, op) {
+  async function undo(f) {
+    const back = ["restore", "reopen"];
+    let op = back.find((o) => forms.has(slot(f, o)));
+    if (!op) {
+      try {
+        const { data } = await load("/api/items/" + f.id);
+        op = back.find((o) => data.actions.includes(o));
+      } catch (err) {
+        return sentence("Cannot undo it now: " + err.message);
+      }
+      if (!op) return "It cannot be undone from where it now stands.";
+    }
     const out = await settle(f, op, await formFor(f, op).send(OPS[op].path(f.id), {}));
     if (out.conflict) return notes.get(f.id).text;
     return out.done ? "" : out.text;

@@ -27,6 +27,7 @@ func TestLifecycleActionsFollowTheState(t *testing.T) {
 		return control.Item{ID: "p2", Kind: "plan", State: state, Version: 1}
 	}
 	pending := func(it *control.Item) { it.Dropped = &control.Drop{Pending: true} }
+	deleting := func(it *control.Item) { it.Dropped = &control.Drop{Pending: true, Delete: true} }
 	dropped := func(it *control.Item) { it.Dropped = &control.Drop{State: "todo"} }
 	deleted := func(it *control.Item) { it.Deleted = &control.Deletion{} }
 	with := func(it control.Item, set func(*control.Item)) control.Item { set(&it); return it }
@@ -45,7 +46,10 @@ func TestLifecycleActionsFollowTheState(t *testing.T) {
 		{"a failed task", task("failed"), open, []string{"drop", "delete"}},
 		{"a done task", task("done"), open, nil},
 		{"an integrated task still open is not deleted", task("in-review", func(it *control.Item) { it.Integrated = &control.TaskIntegration{} }), open, []string{"drop"}},
-		{"a task whose drop waits is called back", task("running", pending), open, []string{"reopen"}},
+		{"a task whose drop waits is called back, or deleted", task("running", pending), open, []string{"reopen", "delete"}},
+		{"a task whose delete waits", task("running", deleting), open, []string{"reopen"}},
+		{"an integrated task whose drop waits", task("running", pending, func(it *control.Item) { it.Integrated = &control.TaskIntegration{} }), open, []string{"reopen"}},
+		{"a plan whose drop waits", with(plan("planned"), pending), surroundings{}, []string{"reopen", "delete"}},
 		{"a dropped task", task("cancelled", dropped), open, []string{"reopen", "delete"}},
 		{"a dropped task of a dropped plan returns with it", task("cancelled", dropped), surroundings{Plan: with(plan("cancelled"), dropped)}, []string{"delete"}},
 		{"a dropped task of a plan about to be dropped", task("cancelled", dropped), surroundings{Plan: with(plan("planned"), pending)}, []string{"delete"}},
@@ -117,16 +121,19 @@ func TestPlanAndItemReadsOfferTheLifecycle(t *testing.T) {
 	}
 }
 
-// A write's reply carries what the server did, and the action that undoes it.
+// A write's reply carries what the server did, and whether it can be undone.
 func TestAChangeReturnsTheReplyAndItsUndo(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct{ op, body, state, undo string }{
-		{"drop", `{"key":"k","version":1}`, "dropped", "reopen"},
-		{"drop", `{"key":"k","version":1}`, "dropping", "reopen"},
-		{"delete", `{"key":"k","version":1}`, "deleted", "restore"},
-		{"delete", `{"key":"k","version":1}`, "deleting", "reopen"},
-		{"reopen", `{"key":"k"}`, "reopened", ""},
-		{"restore", `{"key":"k"}`, "restored", ""},
+	for _, tc := range []struct {
+		op, body, state string
+		undo            bool
+	}{
+		{"drop", `{"key":"k","version":1}`, "dropped", true},
+		{"drop", `{"key":"k","version":1}`, "dropping", true},
+		{"delete", `{"key":"k","version":1}`, "deleted", true},
+		{"delete", `{"key":"k","version":1}`, "deleting", true},
+		{"reopen", `{"key":"k"}`, "reopened", false},
+		{"restore", `{"key":"k"}`, "restored", false},
 	} {
 		changes := []control.Change{{Item: "p2", State: tc.state}, {Item: "t5", Name: "eng-fix-t5", State: tc.state, Notes: []string{"Withdrew question 9."}}}
 		c := &recorder{reply: func(control.Request) (control.Response, error) {
@@ -139,7 +146,7 @@ func TestAChangeReturnsTheReplyAndItsUndo(t *testing.T) {
 		}
 		var got Applied
 		if err := json.Unmarshal(raw, &got); err != nil || got.Undo != tc.undo || !reflect.DeepEqual(got.Changes, changes) {
-			t.Errorf("%s leaving it %s returned %s, want undo %q", tc.op, tc.state, raw, tc.undo)
+			t.Errorf("%s leaving it %s returned %s, want undo %t", tc.op, tc.state, raw, tc.undo)
 		}
 	}
 }

@@ -138,7 +138,11 @@ func TestEveryWriteBecomesOneControlRequest(t *testing.T) {
 		if got := sent[len(sent)-1]; !reflect.DeepEqual(got, tc.want) {
 			t.Errorf("POST %s sent %+v, want %+v", tc.path, got, tc.want)
 		}
-		if !reflect.DeepEqual(env.Data, map[string]any{"version": float64(7), "update": float64(91)}) {
+		data := map[string]any{"version": float64(7), "update": float64(91)}
+		if tc.want.Op == "drop" || tc.want.Op == "delete" {
+			data["undo"] = true
+		}
+		if !reflect.DeepEqual(env.Data, data) {
 			t.Errorf("POST %s returned %v, want the new version and update", tc.path, env.Data)
 		}
 	}

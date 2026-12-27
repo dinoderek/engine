@@ -32,6 +32,7 @@ async function page(hash, fx, body) {
       return reply(r.status, r.body);
     }
     if (u.pathname === "/api/plans") return reply(200, { data: { repos: [], states: [], total: fx.rows.length, plans: fx.rows }, fetched: AT });
+    if (u.pathname === "/api/items/t30") return fx.offers ? reply(200, { data: { id: "t30", actions: fx.offers }, fetched: AT }) : reply(502, { error: "control server unavailable" });
     if (u.pathname === "/api/plans/p24") return reply(200, fx.plan);
     if (u.pathname === "/api/inbox") return reply(200, { data: { cards: [], questions: 0, stuck: 0 }, fetched: AT });
     if (u.pathname === "/api/sessions") return reply(200, { data: { sessions: [], feedback: 0 }, fetched: AT });
@@ -55,7 +56,7 @@ const effects = (...list) => async () => ({ status: 200, body: { data: { effects
 const scenarios = {
   async "a drop says what it will do, takes an optional reason, and shows the reply"() {
     const fx = { plan: planOf(row("t30", "running", ["task-stop", "drop", "delete"])), preview: async (url) => { fx.asked = url; return effects("Stops the session of t30 on devbox.", "t31 waits on it, and stays waiting.")(); } };
-    fx.answer = () => { fx.plan = planOf(row("t30", "cancelled", ["reopen", "delete"])); return done("dropped", "reopen", "Stopped its session on devbox.", "<b>t31</b> waits on it."); };
+    fx.answer = () => { fx.plan = planOf(row("t30", "cancelled", ["reopen", "delete"])); return done("dropped", true, "Stopped its session on devbox.", "<b>t31</b> waits on it."); };
     await page("#/plans/p24", fx, async (t) => {
       await t.click(t.act("t30", "drop"));
       assert.equal(fx.asked, "/api/items/t30/preview?change=drop");
@@ -80,7 +81,7 @@ const scenarios = {
 
   async "a drop with no reason leaves it out, and nothing is sent before the preview is read"() {
     let answer;
-    const fx = { plan: planOf(row("t30", "todo", ["drop"])), preview: () => new Promise((r) => { answer = r; }), answer: () => done("dropped", "reopen") };
+    const fx = { plan: planOf(row("t30", "todo", ["drop"])), preview: () => new Promise((r) => { answer = r; }), answer: () => done("dropped", true) };
     await page("#/plans/p24", fx, async (t) => {
       await t.click(t.act("t30", "drop"));
       assert.equal(t.$("sheet-ok").hasAttribute("disabled"), true);
@@ -95,7 +96,7 @@ const scenarios = {
 
   async "a change the server would refuse cannot be confirmed, and a late preview fills no other sheet"() {
     let late;
-    const fx = { plan: planOf(row("t30", "in-review", ["drop", "delete"])), answer: () => done("dropped"),
+    const fx = { plan: planOf(row("t30", "in-review", ["drop", "delete"])), answer: () => done("dropped", false),
       preview: async (url) => (url.endsWith("delete") ? { status: 409, body: { error: "t30 has a commit on its plan's branch" } } : new Promise((r) => { late = r; })) };
     await page("#/plans/p24", fx, async (t) => {
       await t.click(t.act("t30", "drop"));
@@ -114,10 +115,11 @@ const scenarios = {
     const kept = row("t30", "todo", ["drop", "delete"]);
     const fx = { plan: planOf(kept), preview: effects("No session is running.") };
     fx.answer = ({ path: to }) => {
-      if (to.endsWith("/delete")) { fx.plan = planOf(); return done("deleted", "restore"); }
+      if (to.endsWith("/delete")) { fx.plan = planOf(); fx.offers = ["restore"]; return done("deleted", true); }
+      fx.offers = ["drop", "delete"]; // applied, though its first answer is lost
       if (fx.posts.length === 2) return new Error("lost");
       fx.plan = planOf(kept);
-      return done("restored", undefined, "It starts when you run it.");
+      return done("restored", false, "It starts when you run it.");
     };
     await page("#/plans/p24", fx, async (t) => {
       t.act("t30", "delete").focus();
@@ -142,9 +144,29 @@ const scenarios = {
     });
   },
 
+  async "an undo does what the item then offers: a waiting delete that applied is restored"() {
+    const fx = { plan: planOf(row("t30", "running", ["delete"])), preview: effects("No session is running."),
+      answer: ({ path: to }) => (to.endsWith("/delete") ? done("deleting", true) : done("restored", false)) };
+    await page("#/plans/p24", fx, async (t) => {
+      await t.click(t.act("t30", "delete"));
+      await t.click(t.$("sheet-ok"));
+      assert.match(t.$("change-text").textContent, /is to be deleted\./);
+      await t.click(t.$("change-undo"));
+      assert.match(t.$("change-text").querySelector(".bad").textContent, /^Cannot undo it now: control server unavailable/);
+      fx.offers = [];
+      await t.click(t.$("change-undo"));
+      assert.match(t.$("change-text").querySelector(".bad").textContent, /cannot be undone/);
+      assert.equal(fx.posts.length, 1);
+      fx.offers = ["restore"];
+      await t.click(t.$("change-undo"));
+      assert.equal(fx.posts[1].path, "/api/items/t30/restore");
+      assert.match(t.$("change-text").textContent, /is restored\./);
+    });
+  },
+
   async "an undo the server refuses says why"() {
-    const fx = { plan: planOf(row("t30", "todo", ["drop"])), preview: effects("No session is running."),
-      answer: ({ path: to }) => (to.endsWith("/drop") ? done("dropping", "reopen", "It will be dropped when its launch a5 ends.") : { status: 409, body: { error: "t30 is done, not dropped" } }) };
+    const fx = { offers: ["reopen"],  plan: planOf(row("t30", "todo", ["drop"])), preview: effects("No session is running."),
+      answer: ({ path: to }) => (to.endsWith("/drop") ? done("dropping", true, "It will be dropped when its launch a5 ends.") : { status: 409, body: { error: "t30 is done, not dropped" } }) };
     await page("#/plans/p24", fx, async (t) => {
       await t.click(t.act("t30", "drop"));
       await t.click(t.$("sheet-ok"));
@@ -155,7 +177,7 @@ const scenarios = {
   },
 
   async "reopen and restore go straight through and show the reply without an undo"() {
-    const fx = { plan: planOf(row("t30", "cancelled", ["reopen", "delete"])), answer: () => done("reopened", undefined, "It was held before the drop, and still is.") };
+    const fx = { plan: planOf(row("t30", "cancelled", ["reopen", "delete"])), answer: () => done("reopened", false, "It was held before the drop, and still is.") };
     await page("#/plans/p24", fx, async (t) => {
       await t.click(t.act("t30", "reopen"));
       assert.equal(t.$("sheet-back").hidden, true);

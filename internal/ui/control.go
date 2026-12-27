@@ -97,7 +97,8 @@ func holdsMerged(plan string, items []control.Item) bool {
 
 // lifecycleActions are the changes of docs/changing-work.md that it allows. An
 // open item is dropped or deleted, a dropped one, or one whose drop waits,
-// reopened, and a deleted one only restored. Merged work is not deleted, and a
+// reopened, and a deleted one only restored. Merged work is not deleted (nor
+// work synced onto its plan's branch, which only the server knows), and a
 // task comes back by itself only into a plan that is open: a one-shot's
 // changes with its plan.
 func lifecycleActions(it control.Item, around surroundings) []string {
@@ -117,7 +118,8 @@ func lifecycleActions(it control.Item, around surroundings) []string {
 		if !alone || !control.Closed(plan.State) && plan.Dropped == nil {
 			out = append(out, actReopen)
 		}
-		deletable = deletable && it.State == control.StateCancelled
+		// A drop that waits may still become a delete.
+		deletable = deletable && (it.State == control.StateCancelled || !it.Dropped.Delete)
 	default:
 		out = append(out, actDrop)
 	}

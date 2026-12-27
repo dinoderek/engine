@@ -259,24 +259,12 @@ func readWrite(w http.ResponseWriter, r *http.Request, fields map[string]bool) (
 type Applied struct {
 	Version int `json:"version,omitempty"`
 	Update  int `json:"update,omitempty"`
-	// Changes are the server's reply to a drop, delete, reopen or restore, and
-	// Undo the action that takes the item back to where it was, when there is
-	// one.
+	// Changes are the server's reply to a drop, delete, reopen or restore.
+	// Undo is whether the page offers to undo it; which action does, the
+	// item's own say when it is asked for, as a delete that waits may have
+	// applied by then.
 	Changes []control.Change `json:"changes,omitempty"`
-	Undo    string           `json:"undo,omitempty"`
-}
-
-// undoOf is the action that undoes what r did to its item: a delete that
-// waits on work in flight is a drop until it applies.
-func undoOf(r control.Request, changes []control.Change) string {
-	i := slices.IndexFunc(changes, func(c control.Change) bool { return c.Item == r.ID })
-	switch {
-	case i < 0 || r.Op != "drop" && r.Op != "delete":
-		return ""
-	case changes[i].State == stateDeleted:
-		return actRestore
-	}
-	return actReopen
+	Undo    bool             `json:"undo,omitempty"`
 }
 
 // apply turns one checked write into its control request and sends it. The
@@ -303,7 +291,7 @@ func (u *upstream) apply(ctx context.Context, rt writeRoute, subject string, b w
 	if resp.ReportSettings != nil {
 		return Envelope{Data: resp.ReportSettings, Fetched: u.now().UTC()}, 200
 	}
-	out := Applied{Changes: resp.Changes, Undo: undoOf(r, resp.Changes)}
+	out := Applied{Changes: resp.Changes, Undo: r.Op == "drop" || r.Op == "delete"}
 	if resp.Item != nil {
 		out.Version = resp.Item.Version
 	}

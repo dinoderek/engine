@@ -9,7 +9,7 @@ window.engine.changes = function (ctx) {
   const $ = ctx.$;
   // Where a change left an item, in words: one that waits says so.
   const STANDS = { dropping: "is to be dropped", deleting: "is to be deleted" };
-  let undoing = null; // the item and the action that undoes its change
+  let undoing = null; // the item whose change can be undone
   let busy = false;
 
   function line(c) {
@@ -19,7 +19,7 @@ window.engine.changes = function (ctx) {
 
   // show puts up what the server did, data being the write's reply to f.
   function show(f, data) {
-    undoing = data.undo ? { f, op: data.undo } : null;
+    undoing = data.undo ? f : null;
     $("change-text").replaceChildren(...(data.changes || []).map(line));
     $("change-undo").hidden = !undoing;
     $("change").hidden = false;
@@ -35,8 +35,7 @@ window.engine.changes = function (ctx) {
     if (!undoing || busy) return;
     busy = true;
     $("change-undo").setAttribute("disabled", "");
-    const { f, op } = undoing;
-    const why = await ctx.undo(f, op);
+    const why = await ctx.undo(undoing);
     busy = false;
     $("change-undo").removeAttribute("disabled");
     if (why) fail(why);

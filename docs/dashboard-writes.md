@@ -99,7 +99,7 @@ The plan view offers the writes an item's state allows: the plan's at the end of
 | `retry` | the task is `failed` |
 | `complete-external` | the task is `todo` or `failed` with no unended attempt |
 | `drop` | the item is not done, dropped or deleted, and no drop of it waits |
-| `delete` | as `drop`, or the item is dropped, unless it holds merged or integrated work |
+| `delete` | the item is not done, deleted or to be deleted, and holds no merged or integrated work; one synced onto its plan's branch is offered, then refused |
 | `reopen` | the item is dropped, or its drop waits; not a task whose plan is dropped or done |
 | `restore` | the item is deleted; not a task deleted with its plan |
 
@@ -113,6 +113,6 @@ Approve, plan stop, task stop, move, retry, complete-external, drop and delete o
 
 ### Drop, delete and their undo
 
-The sheet lists what the change would do now: the sessions it stops, the pull request it closes, what will wait. `GET /api/items/{id}/preview?change=drop|delete` reads that from the server's `change-preview`, which refuses what the change would; until it answers, nothing can be confirmed.
+The sheet lists the sessions the change stops, the pull request it closes and what will wait. `GET /api/items/{id}/preview?change=drop|delete` reads that from the server's `change-preview`, which refuses what the change would; until it answers, nothing can be confirmed.
 
-The write returns the server's `changes` and, for a drop or delete, `undo`: `reopen` or `restore`, whichever takes the item back. The item may be gone, so the reply shows at the foot of every view (`internal/ui/static/changes.js`), with **Undo**, until dismissed or replaced. A waiting drop shows after the item's state.
+The write returns `changes`, and `undo` for a drop or delete. **Undo** sends whichever of `reopen` and `restore` the item then offers. The item may be gone, so the reply shows at the foot of every view (`internal/ui/static/changes.js`), until dismissed or replaced.

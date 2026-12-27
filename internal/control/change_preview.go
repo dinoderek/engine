@@ -61,12 +61,14 @@ func (c *changing) dropEffects(item Item) (out []string) {
 		out = append(out, "Its open tasks go with it: "+strings.Join(with, ", ")+".")
 	}
 	var stops, prs []string
+	waits := false
 	for _, i := range going {
 		if i.State == StateCancelled {
 			continue
 		}
 		if on := c.inFlight(i); on != "" && i.State != "done" {
 			out = append(out, fmt.Sprintf("%s is only dropped once %s ends, and not if its work lands first.", i.ID, on))
+			waits = waits || i.ID != item.ID
 		}
 		if at, ok := c.tx.Attempt(i.Attempt); ok && at.State != "ended" && at.Ending != EndStopped {
 			stops = append(stops, fmt.Sprintf("Stops the session of %s on %s.", i.ID, at.Host))
@@ -78,6 +80,9 @@ func (c *changing) dropEffects(item Item) (out []string) {
 		default:
 			prs = append(prs, fmt.Sprintf("Closes the pull request %s; its branch stays on GitHub.", i.PR))
 		}
+	}
+	if waits && !item.OneShot {
+		out = append(out, item.ID+" itself is only dropped once that ends.")
 	}
 	if len(stops) == 0 {
 		stops = []string{"No session is running."}

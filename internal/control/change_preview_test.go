@@ -75,6 +75,7 @@ func TestAPreviewNamesWhatWaitsAndWhatIsInFlight(t *testing.T) {
 	}
 	got = preview(t, s, "delete", plan.ID)
 	for _, want := range []string{
+		plan.ID + " itself is only dropped once that ends.",
 		other.ID + " waits on it, and stays waiting.", outside.ID + " waits on " + first.ID + ", and stays waiting.",
 	} {
 		if !slices.Contains(got, want) {
