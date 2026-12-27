@@ -87,6 +87,11 @@ func withoutCards(items []Item) []Item {
 	for i := range items {
 		if items[i].Kind != "repo" {
 			items[i].Body = ""
+			if m := items[i].PlanMove; m != nil {
+				copyMove := *m
+				copyMove.Card.Body = ""
+				items[i].PlanMove = &copyMove
+			}
 		}
 	}
 	return items

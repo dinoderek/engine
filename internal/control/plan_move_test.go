@@ -363,3 +363,33 @@ func TestAloneChecksWaitsAfterLeavingThePlan(t *testing.T) {
 		}
 	}
 }
+
+func TestPendingMoveBodyStaysOutOfCrossPlanReads(t *testing.T) {
+	t.Parallel()
+	s := service(t)
+	repo, dest := repoPlan(t, s)
+	task := call(t, s, op, Request{Op: "do", Item: Item{Repo: repo.ID, Title: "One-shot", Body: "## Outcome\nWork\n## Tests\nCheck"}}).Item
+	_, out := dispatch(t, s, *task)
+	at := out.Attempt
+	r := toPlan(task.ID, dest.ID)
+	r.Version = itemOf(t, s, task.ID).Version
+	r.Set = append(r.Set, "body")
+	r.Item.Body = "## Outcome\nPending replacement\n## Tests\nCheck it."
+	call(t, s, op, r)
+	for _, request := range []Request{{Op: "list", State: "task"}, {Op: "overview"}} {
+		out := call(t, s, op, request)
+		if !slices.ContainsFunc(out.Items, func(i Item) bool {
+			return i.ID == task.ID && i.PlanMove != nil && i.PlanMove.Card.Body == "" && i.Body == ""
+		}) {
+			t.Fatalf("%s did not return a compact pending task", request.Op)
+		}
+	}
+	if got := itemOf(t, s, task.ID); got.PlanMove.Card.Body != r.Item.Body {
+		t.Fatal("pending body lost")
+	}
+	launched(t, s, at.ID)
+	applyDrops(t, s)
+	if got := itemOf(t, s, task.ID); got.Body != r.Item.Body {
+		t.Fatal("body not applied")
+	}
+}
