@@ -70,7 +70,8 @@ func (t *Tx) DropsToClean(now time.Time) []Item {
 }
 
 // RecordDropCleanup records step p of the cleanup after task's drop made at
-// dropped. A drop that has ended since, as by a reopen, records nothing. A
+// dropped. A drop that has ended since, as by a reopen, records nothing but a
+// PR it closed, for the next session to be told of. A
 // failure is due again after the run archive's waits, without end: the
 // operator is told of it at once with p.Tell, else at the last of the
 // archive's tries, and once in all. When all is done, they are told what is
@@ -78,6 +79,9 @@ func (t *Tx) DropsToClean(now time.Time) []Item {
 func (s Service) RecordDropCleanup(task string, dropped time.Time, p DropProgress) error {
 	return s.write(func(tx *Tx) error {
 		item := tx.item(task)
+		if p.ClosedPR != "" {
+			tx.AppendUpdate(coordinatorActor, Request{ID: item.ID}, KindDropPRClosed, "closed "+p.ClosedPR+", as the task is dropped; its branch is kept on origin", s.now())
+		}
 		if item.State != StateCancelled || item.Dropped == nil || !item.Dropped.At.Equal(dropped) || item.Dropped.CleanedUp().Done {
 			return nil
 		}
@@ -105,9 +109,6 @@ func (s Service) RecordDropCleanup(task string, dropped time.Time, p DropProgres
 		d.Cleanup = &c
 		item.Dropped = &d
 		tx.PutItem(item)
-		if p.ClosedPR != "" {
-			tx.AppendUpdate(coordinatorActor, Request{ID: item.ID}, KindDropPRClosed, "closed "+p.ClosedPR+", as the task is dropped; its branch is kept on origin", s.now())
-		}
 		if p.Done {
 			s.cleanedUp(tx, item, c)
 		}

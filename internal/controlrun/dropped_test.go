@@ -294,8 +294,58 @@ func TestADropCleansUpEveryHostTheTaskRanOn(t *testing.T) {
 		if !slices.Equal(devbox.outcomes, onDevbox) || !slices.Equal(mac.outcomes, []hostops.Outcome{hostops.RunMoved, hostops.RunDropped}) {
 			t.Errorf("gone %t: devbox %v, mac %v", gone, devbox.outcomes, mac.outcomes)
 		}
-		if told := noticesWith(t, c, task.ID, "Host devbox is not in hosts.toml"); (len(told) == 1) != gone {
+		if told := noticesWith(t, c, task.ID, "Host devbox is not in hosts.toml"); (len(told) == 1) != gone || gone && strings.Contains(told[0].Body, "push its branch") {
 			t.Errorf("gone %t: told %+v", gone, told)
+		}
+	}
+}
+
+// The operator is warned that a session whose host left hosts.toml before it
+// was released may hold the only copy of its commits.
+func TestADropWarnsOfUnsavedWorkOnAHostThatIsGone(t *testing.T) {
+	t.Parallel()
+	c, h, task := inReview(t)
+	if _, err := c.Service.EndDead(task.Attempt, "its window died", ""); err != nil {
+		t.Fatal(err)
+	}
+	c.Config.Hosts["mac"] = hosts.Host{Name: "mac"}
+	delete(c.Config.Hosts, "devbox")
+	c.Host = c.Config.Hosts["mac"]
+	dropIt(t, c, task.ID)
+	passes(t, c, 2)
+	told := noticesWith(t, c, task.ID, "Host devbox is not in hosts.toml")
+	if len(told) != 1 || !strings.Contains(told[0].Body, "push its branch, whose commits origin may lack") || !strings.Contains(told[0].Body, "uncommitted changes") || slices.Contains(h.did, "dropped") {
+		t.Errorf("did %q, told %+v", h.did, told)
+	}
+}
+
+// A reopen during a close that succeeds still tells the next session of it,
+// and no session once the task has another PR.
+func TestAReopenDuringTheCloseStillTellsOfIt(t *testing.T) {
+	t.Parallel()
+	for _, another := range []bool{false, true} {
+		c, h, task := inReview(t)
+		h.prReply = func() (hostops.ClosedPR, error) {
+			execute(t, c.Service, control.Request{Op: "reopen", ID: task.ID})
+			return hostops.ClosedPR{Code: hostops.PRClosed}, nil
+		}
+		dropIt(t, c, task.ID)
+		pass(t, c)
+		if another {
+			mutate(t, c.Service.Store, func(tx *control.Tx) error {
+				item, _ := tx.Item(task.ID)
+				item.PR = strings.Replace(reviewedPR, "42", "43", 1)
+				tx.PutItem(item)
+				return nil
+			})
+		}
+		pass(t, c)
+		at := triesOf(t, c, task.ID)
+		if len(at) != 2 || slices.Contains(h.did, "dropped") {
+			t.Fatalf("attempts %+v, did %q", at, h.did)
+		}
+		if kickoff := h.launches[at[1].RunID].Spawn.Kickoff; strings.Contains(kickoff, "closed its PR") == another {
+			t.Errorf("another PR %t: kickoff %s", another, kickoff)
 		}
 	}
 }

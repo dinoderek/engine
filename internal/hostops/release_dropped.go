@@ -48,6 +48,7 @@ func (r *Released) removeDropped(d Deps, rec session.Record, push error) error {
 	ran, err := repoRelease(d, rec)
 	r.RepoReleased = ran
 	r.note(err)
+	r.WorktreeKept = false // the repo's own release may have removed it
 	r.releaseWorktree(d, rec, RunDropped)
 	if !r.WorktreeKept && tip != "" {
 		deleted, err := dropBranch(d, rec, tip)

@@ -104,12 +104,22 @@ func (c *Coordinator) dropStep(d droppedTask, step reconcile.DropStep, cfg *host
 	case reconcile.DropRemove:
 		host, ok := cfg.Hosts[step.Run.Host]
 		if !ok {
-			return control.DropProgress{Removed: step.Run.Host, Left: fmt.Sprintf(
-				"Host %s is not in hosts.toml: remove the worktree of %s there yourself.", step.Run.Host, d.name)}
+			return control.DropProgress{Removed: step.Run.Host, Left: leftOnGoneHost(d, step.Run)}
 		}
 		return c.removeDropped(d, host)
 	}
 	return control.DropProgress{Done: true}
+}
+
+// leftOnGoneHost says what the operator has to do on at's host, which is no
+// longer in hosts.toml. Commits of a session never released there may be on
+// no other machine.
+func leftOnGoneHost(d droppedTask, at control.Attempt) string {
+	first := "check its worktree for uncommitted changes"
+	if !at.MoveReleased && !slices.Contains(d.task.Dropped.CleanedUp().Saved, at.Host) {
+		first = "push its branch, whose commits origin may lack, and " + first
+	}
+	return fmt.Sprintf("Host %s is not in hosts.toml, so engine left its session %s there. Before you remove that worktree yourself, %s.", at.Host, d.name, first)
 }
 
 // saveDropped pushes the branch of the session at left on host, which no stop
@@ -188,9 +198,9 @@ func (c *Coordinator) removeDropped(d droppedTask, host hosts.Host) control.Drop
 }
 
 // droppedKickoff is what the kickoff of a reopened task adds when its drop
-// closed the PR it still records.
+// closed the PR it still records, and not an earlier one.
 func droppedKickoff(tx *control.Tx, item control.Item) string {
-	if _, closed := tx.LatestUpdate(item.ID, control.KindDropPRClosed); !closed || item.PR == "" {
+	if u, closed := tx.LatestUpdate(item.ID, control.KindDropPRClosed); !closed || item.PR == "" || !strings.Contains(u.Body, item.PR+",") {
 		return ""
 	}
 	return " The task was dropped for a while, which closed its PR " + item.PR + ": if it is still closed, reopen it, or open a new one, once the branch is pushed."

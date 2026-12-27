@@ -172,3 +172,19 @@ func TestADroppedReleaseRunsTheReposOwnOnlyWhenOriginHasAll(t *testing.T) {
 		}
 	}
 }
+
+// A repo's own release that removes the worktree itself leaves nothing kept,
+// and the local branch still goes.
+func TestRealDroppedReleaseWhoseRepoRemovesTheWorktree(t *testing.T) {
+	t.Parallel()
+	m := newMergedRun(t)
+	write(t, filepath.Join(m.clone, "dev"), "#!/bin/sh\n", 0o755)
+	m.d.Probe = (&teardown{usage: releaseUsage}).probe
+	m.d.Teardown = func(string, []string, string, ...string) (string, error) {
+		return realGit(m.clone, nil, "git", "worktree", "remove", m.worktree)
+	}
+	r, err := Release(m.d, "r-7", RunDropped, "")
+	if err != nil || !r.RepoReleased || r.WorktreeKept || !r.BranchDeleted || r.Note != "" || m.branchExists() {
+		t.Errorf("released %+v, %v; branch there %t", r, err, m.branchExists())
+	}
+}

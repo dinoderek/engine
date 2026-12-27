@@ -14,26 +14,32 @@ func TestClosePR(t *testing.T) {
 	t.Parallel()
 	const own = `{"state":"OPEN","headRefName":"engine/p3-t7","isCrossRepository":false}`
 	settled := strings.Replace(own, "OPEN", "CLOSED", 1)
+	commented := func(last string) string {
+		return strings.TrimSuffix(own, "}") + `,"comments":[{"body":"` + closeComment + `"},{"body":"` + last + `"}]}`
+	}
 	for name, c := range map[string]struct {
 		views  []string
 		close  error
 		code   string
 		reason string
 		closes int
+		silent bool // the close adds no comment
 		fails  string
 	}{
-		"open":                    {views: []string{own}, code: PRClosed, closes: 1},
-		"closed":                  {views: []string{settled}, code: PRSettled, reason: "closed already"},
-		"merged":                  {views: []string{strings.Replace(own, "OPEN", "MERGED", 1)}, code: PRSettled, reason: "merged already"},
-		"missing":                 {views: []string{"!GraphQL: Could not resolve to a PullRequest with the number of 42."}, code: PRMissing},
-		"on another branch":       {views: []string{strings.Replace(own, "p3-t7", "p3", 1)}, code: PROtherBranch, reason: "engine/p3, not the task's own branch"},
-		"from a fork":             {views: []string{strings.Replace(own, "false", "true", 1)}, code: PROtherBranch, reason: "another repository"},
-		"GitHub failing":          {views: []string{"!HTTP 502"}, fails: "HTTP 502"},
-		"an unknown state":        {views: []string{strings.Replace(own, "OPEN", "", 1)}, fails: "unknown state"},
-		"unreadable":              {views: []string{"<html>"}, fails: "read PR o/r"},
-		"the close fails":         {views: []string{own, own}, close: errors.New("HTTP 500"), closes: 1, fails: "HTTP 500"},
-		"the close's reply lost":  {views: []string{own, settled}, close: errors.New("timeout"), closes: 1, code: PRClosed},
-		"the close and view fail": {views: []string{own, "!HTTP 502"}, close: errors.New("timeout"), closes: 1, fails: "timeout"},
+		"commented by a try before": {views: []string{commented(closeComment)}, code: PRClosed, closes: 1, silent: true},
+		"commented before a reopen": {views: []string{commented("Back to work.")}, code: PRClosed, closes: 1},
+		"open":                      {views: []string{own}, code: PRClosed, closes: 1},
+		"closed":                    {views: []string{settled}, code: PRSettled, reason: "closed already"},
+		"merged":                    {views: []string{strings.Replace(own, "OPEN", "MERGED", 1)}, code: PRSettled, reason: "merged already"},
+		"missing":                   {views: []string{"!GraphQL: Could not resolve to a PullRequest with the number of 42."}, code: PRMissing},
+		"on another branch":         {views: []string{strings.Replace(own, "p3-t7", "p3", 1)}, code: PROtherBranch, reason: "engine/p3, not the task's own branch"},
+		"from a fork":               {views: []string{strings.Replace(own, "false", "true", 1)}, code: PROtherBranch, reason: "another repository"},
+		"GitHub failing":            {views: []string{"!HTTP 502"}, fails: "HTTP 502"},
+		"an unknown state":          {views: []string{strings.Replace(own, "OPEN", "", 1)}, fails: "unknown state"},
+		"unreadable":                {views: []string{"<html>"}, fails: "read PR o/r"},
+		"the close fails":           {views: []string{own, own}, close: errors.New("HTTP 500"), closes: 1, fails: "HTTP 500"},
+		"the close's reply lost":    {views: []string{own, settled}, close: errors.New("timeout"), closes: 1, code: PRClosed},
+		"the close and view fail":   {views: []string{own, "!HTTP 502"}, close: errors.New("timeout"), closes: 1, fails: "timeout"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -46,16 +52,27 @@ func TestClosePR(t *testing.T) {
 			} else if err != nil || got.Code != c.code || !strings.Contains(got.Reason, c.reason) {
 				t.Fatalf("got %+v, %v", got, err)
 			}
-			if len(gh.closes) != c.closes {
-				t.Fatalf("closed %q", gh.closes)
-			}
-			for _, args := range gh.closes {
-				comment := args[slices.Index(args, "--comment")+1]
-				if !strings.Contains(comment, "dropped") || !strings.Contains(comment, "branch is kept") || strings.Contains(comment, "engine") || slices.Contains(args, "--delete-branch") {
-					t.Errorf("closed with %q", args)
-				}
-			}
+			gh.closedAs(c.closes, c.silent)
 		})
+	}
+}
+
+// closedAs fails the test unless the PR was closed n times, each keeping the
+// branch, with a comment that names no engine, or none if silent.
+func (g *prGitHub) closedAs(n int, silent bool) {
+	g.t.Helper()
+	if len(g.closes) != n {
+		g.t.Fatalf("closed %q", g.closes)
+	}
+	for _, args := range g.closes {
+		comment := ""
+		if at := slices.Index(args, "--comment"); at >= 0 {
+			comment = args[at+1]
+		}
+		said := strings.Contains(comment, "dropped") && strings.Contains(comment, "branch is kept") && !strings.Contains(comment, "engine")
+		if said == silent || silent && comment != "" || slices.Contains(args, "--delete-branch") {
+			g.t.Errorf("closed with %q", args)
+		}
 	}
 }
 
