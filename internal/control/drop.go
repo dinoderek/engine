@@ -42,7 +42,7 @@ func (s Service) drop(tx *Tx, a Actor, r Request) (Response, error) {
 	}
 	c := s.changing(tx, a)
 	d := Drop{By: a.Name, Why: why, At: c.now}
-	if err := c.each(r, droppable, func(item Item) { c.drop(item, d) }); err != nil {
+	if err := c.each(r, c.droppable, func(item Item) { c.drop(item, d) }); err != nil {
 		return Response{}, err
 	}
 	c.waiters()
@@ -62,8 +62,9 @@ func (s Service) cancelOne(tx *Tx, a Actor, r Request, kind string) (Response, e
 	return s.drop(tx, a, r)
 }
 
-// droppable refuses to drop an item no longer open, or already on its way.
-func droppable(item Item) error {
+// droppable refuses to drop an item no longer open, or already on its way, and
+// a one-shot whose work merged before its plan could finish.
+func (c *changing) droppable(item Item) error {
 	switch {
 	case item.Deleted != nil:
 		return problem(409, "%s is deleted", item.ID)
@@ -71,6 +72,8 @@ func droppable(item Item) error {
 		return problem(409, "%s is already %s", item.ID, StateWord(item.State))
 	case item.Dropped != nil:
 		return problem(409, "%s is already to be dropped, once its merge or launch ends", item.ID)
+	case item.OneShot && c.completes(item):
+		return problem(409, "%s's work is done: engine run %s finishes it", item.ID, item.ID)
 	}
 	return nil
 }

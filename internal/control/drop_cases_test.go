@@ -308,6 +308,30 @@ func TestAOneShotChangesAsOne(t *testing.T) {
 	}
 }
 
+// A one-shot stopped as its work merged has a done task and an open plan. It is
+// not dropped, by either: a run finishes it.
+func TestAOneShotWhoseWorkMergedIsNotDropped(t *testing.T) {
+	t.Parallel()
+	s := service(t)
+	repo, _ := repoPlan(t, s)
+	task := *call(t, s, op, Request{Op: "do", Item: Item{Repo: repo.ID, Title: "Fix it", Word: "fix", Body: "## Outcome\nWorks\n## Tests\nProve it"}}).Item
+	call(t, s, op, Request{Op: "stop", ID: task.Plan})
+	edit(t, s.Store, func(tx *Tx) {
+		merged := tx.item(task.ID)
+		merged.State = "done"
+		tx.PutItem(merged)
+	})
+	for _, id := range []string{task.ID, task.Plan} {
+		_, err := s.Execute(op, Request{Op: "drop", ID: id, Key: Secret()})
+		if err == nil || !strings.Contains(err.Error(), "engine run "+task.Plan+" finishes it") {
+			t.Errorf("a drop of %s: %v", id, err)
+		}
+	}
+	if plan := itemOf(t, s, task.Plan); Closed(plan.State) {
+		t.Errorf("the plan is %s", plan.State)
+	}
+}
+
 func TestOnlyTheOperatorDropsReopensAndRestores(t *testing.T) {
 	t.Parallel()
 	w := newAggregateWorld(t)
