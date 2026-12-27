@@ -2,9 +2,7 @@ package hostops
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
-	"io"
 	"os"
 	"path/filepath"
 	"time"
@@ -55,7 +53,7 @@ type SessionReport struct {
 	StateError string `json:"state_error,omitempty"`
 	SignedOut  bool   `json:"signed_out,omitempty"`
 	// Address is where the operator opens the live window's conversation in
-	// the harness's apps, or empty when the harness has printed none.
+	// the harness's apps, or empty when the harness gives none.
 	Address string `json:"address,omitempty"`
 	// Compaction is the main conversation's last one in this window, or nil.
 	Compaction   *Compaction `json:"compaction,omitempty"`
@@ -80,8 +78,7 @@ type Compaction struct {
 	Ended     time.Time `json:"ended,omitzero"`
 }
 
-// ReadSession observes a kept session. It changes nothing but its cache of
-// the address.
+// ReadSession observes a kept session. It changes nothing.
 func ReadSession(d Deps, r ReadSessionRequest) (SessionReport, error) {
 	out := SessionReport{Name: r.Name}
 	k, ok, err := readKept(d.Home, r.Name)
@@ -144,32 +141,31 @@ func (out *SessionReport) readLive(d Deps, k kept, w keptWindow) error {
 	}
 	dir := k.runDir(d.Home)
 	out.LastActivity = lastActivity(session.Run{Dir: dir, Record: session.Record{PaneLog: filepath.Join(dir, session.PaneLog)}})
-	out.Address, err = readAddress(dir, live.names)
-	return err
+	out.Address = st.Address
+	return nil
 }
 
 // keptLive is what a kept session's live window shows now.
 type keptLive struct {
-	names        harness.Conversations
 	conversation session.Conversation
 	state        harness.State
 	stateError   string
 	signedOut    bool
-	screen       string
 	compacting   bool
 }
 
 // observe reads the state the harness gives the live window w, then, since
-// that takes a while, its screen and its conversation. A compaction that is refused or cancelled tells no hook, so one
-// that has not completed is under way only while the screen shows it.
+// that takes a while, its screen and its conversation. A compaction that is
+// refused or cancelled tells no hook, so one that has not completed is under
+// way only while the screen shows it.
 func (k kept) observe(d Deps, w keptWindow) (keptLive, error) {
 	h, err := adapterFor(d, k.Harness)
 	if err != nil {
 		return keptLive{}, err
 	}
 	var out keptLive
-	var ok bool
-	if out.names, ok = h.Conversations(); !ok {
+	names, ok := h.Conversations()
+	if !ok {
 		return keptLive{}, refuseConfig("harness %s cannot hold a named conversation", k.Harness)
 	}
 	_, host, err := openHost(d.Home)
@@ -179,7 +175,8 @@ func (k kept) observe(d Deps, w keptWindow) (keptLive, error) {
 	run := session.Run{Dir: k.runDir(d.Home), Record: session.Record{Name: k.window(), Title: k.Title, Repo: k.Repo, Harness: k.Harness, Worktree: k.Dir, Spawned: k.Opened}}
 	snap := h.Observe(context.Background(), host, map[string]session.Run{k.window(): run})
 	out.state, out.stateError, out.signedOut = snap.Sessions[k.window()], snap.Error, snap.SignedOut
-	if out.screen, err = d.Tmux.Screen(w.ID); err != nil {
+	screen, err := d.Tmux.Screen(w.ID)
+	if err != nil {
 		return keptLive{}, err
 	}
 	if out.conversation, _, err = session.ReadConversation(run.Dir); err != nil {
@@ -187,70 +184,11 @@ func (k kept) observe(d Deps, w keptWindow) (keptLive, error) {
 	}
 	c := out.conversation
 	if c.Compacting() {
-		out.compacting = d.Now().Sub(c.CompactionBegan) < compactionGrace || out.names.Compacting(out.screen)
+		out.compacting = d.Now().Sub(c.CompactionBegan) < compactionGrace || names.Compacting(screen)
 	} else {
 		// One a hook did not report, unless the screen has yet to drop one
 		// that just completed.
-		out.compacting = out.names.Compacting(out.screen) && d.Now().Sub(c.CompactionEnded) >= compactionGrace
+		out.compacting = names.Compacting(screen) && d.Now().Sub(c.CompactionEnded) >= compactionGrace
 	}
 	return out, nil
-}
-
-// addressAt is how far the pane log has been read for the address, and the
-// last one in it.
-type addressAt struct {
-	Read    int64  `json:"read"`
-	Address string `json:"address"`
-}
-
-// The pane log is read addressChunk bytes at a time, each starting
-// addressOverlap before the end of the last, so an address across two is
-// found.
-const (
-	addressChunk   = 4 << 20
-	addressOverlap = 4 << 10
-)
-
-// readAddress is the last address in the pane log in dir. It reads only what
-// the log gained since the last read.
-func readAddress(dir string, names harness.Conversations) (string, error) {
-	var at addressAt
-	file := filepath.Join(dir, addressFile)
-	if data, err := os.ReadFile(file); err == nil {
-		_ = json.Unmarshal(data, &at) // unreadable starts over
-	}
-	log, err := os.Open(filepath.Join(dir, session.PaneLog))
-	if errors.Is(err, os.ErrNotExist) {
-		return "", nil
-	}
-	if err != nil {
-		return "", err
-	}
-	defer func() { _ = log.Close() }()
-	was := at
-	buf := make([]byte, addressChunk)
-	for {
-		from := max(at.Read-addressOverlap, 0)
-		n, err := log.ReadAt(buf, from)
-		if err != nil && !errors.Is(err, io.EOF) {
-			return "", err
-		}
-		if found := names.Address(buf[:n]); found != "" {
-			at.Address = found
-		}
-		at.Read = max(from+int64(n), at.Read)
-		if n < len(buf) {
-			break
-		}
-	}
-	if at != was {
-		data, err := json.Marshal(at)
-		if err != nil {
-			return "", err
-		}
-		if err := session.WriteFile(file, data, 0o600); err != nil {
-			return "", err
-		}
-	}
-	return at.Address, nil
 }

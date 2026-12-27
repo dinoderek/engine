@@ -162,6 +162,10 @@ type State struct {
 	Background bool
 	// ResetsAt is a limited session's reset, in epoch seconds, or zero.
 	ResetsAt int64
+	// Address is where the operator opens a run's named conversation in the
+	// harness's apps, as the harness gives it, or empty. An address in the
+	// conversation's text never counts.
+	Address string
 }
 
 // Adapters is every adapter engine knows, by name.

@@ -102,9 +102,8 @@ type Tmux struct {
 	// the unit of the process that started it. Empty starts tmux directly.
 	Scope []string
 	// PaneScope runs each session window's command, one with a RunID or
-	// ScopeID, in a
-	// systemd scope of its own that outlives an OOM kill of one of its
-	// processes (panescope.go).
+	// ScopeID, in a systemd scope of its own that outlives an OOM kill of
+	// one of its processes (panescope.go).
 	PaneScope bool
 	// paneProps are more scope properties for a window's command, for tests.
 	paneProps []string

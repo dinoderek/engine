@@ -29,11 +29,15 @@ and refuses a field it does not know.
 | `session-close` | closes the window, and removes the worktree when asked |
 
 `session-open` and `session-type` carry a request key: repeating one does
-nothing more, even after its window has ended. A new opening needs a new key.
-Resuming keeps the attempt; a new conversation needs a new one.
+nothing more, even after its window has ended, and an opening that was closed
+or followed by another is refused. A new opening needs a new key. Resuming
+keeps the attempt; a new conversation needs a new one.
 
 A window is known by its ID and its tmux server's start time, since a new
 server reuses IDs. `tmux_lost` says that server has ended.
+
+The address comes from the harness's own record of the session, never from
+the screen, where the conversation's text could forge one.
 
 ## The conversation
 
@@ -45,13 +49,19 @@ and usage limits are ignored. Conversations the operator opens in the window
 another way, as with `/resume`, are not followed: the state then reads
 unknown, and nothing is typed.
 
-One conversation never has two live kept windows.
+One conversation never has two live kept windows: openings on a host take
+turns.
 
 ## Typing
 
 Text is logged as engine's before it is typed. It is refused at a dialog,
 while the input holds unsent text or the state is unknown, and during a
-compaction. A compaction that is refused or cancelled tells no hook, so one
+compaction. Real permission dialogs open in this window, so Enter is pressed
+only once the input box at the foot of the screen shows the typed text. A line
+a dialog overtakes stays unsent, with an error, and refuses the next one until
+the operator sends or clears it.
+
+A compaction that is refused or cancelled tells no hook, so one
 without an end counts as running only while the screen shows it. Then it is
 reported as neither running nor completed.
 

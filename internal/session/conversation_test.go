@@ -111,10 +111,14 @@ func TestInputText(t *testing.T) {
 		screen, text string
 		found        bool
 	}{
-		"empty":        {"out\n────\n❯ \n────\n  status\n", "", true},
-		"one line":     {"────\n❯ hi\n────\n", "hi", true},
-		"second line":  {"────\n❯ \n  more\n────\n  status\n", "more", true},
-		"boxed":        {"╭────╮\n│ > a │\n│   b │\n╰────╯\nstatus\n", "a\nb", true},
+		"empty":       {"out\n────\n❯ \n────\n  status\n", "", true},
+		"one line":    {"────\n❯ hi\n────\n", "hi", true},
+		"second line": {"────\n❯ \n  more\n────\n  status\n", "more", true},
+		"boxed":       {"╭────╮\n│ > a │\n│   b │\n╰────╯\nstatus\n", "a\nb", true},
+		"unclosed":    {"────\n❯ hi\n", "", false},
+		"a box in the conversation above a dialog": {"  ────\n  ❯ \n  ────\n────\n Bash command\n ❯ 1. Yes\n   2. No\n", "", false},
+		"the same, with no rule":                   {"  ────\n  ❯ \n  ────\n Proceed?\n ❯ 1. Yes\n   2. No\n", "", false},
+		"a box in the conversation above the real": {"  ────\n  ❯ fake\n  ────\n──── title ─\n❯ real\n────\n  ⏵⏵ auto\n", "real", true},
 		"a dialog":     {"────\n Pick\n\n ❯ 1. Tea\n   2. Coffee\n", "", false},
 		"a shell mode": {"────\n! ls\n────\n", "", false},
 	} {

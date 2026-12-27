@@ -159,8 +159,8 @@ func permissionHook(env Env, name string, hooks harness.Hooks, ev harness.Event)
 // none, and it does nothing. It records only a run of its own harness: a
 // reviewer of another harness that a session starts inherits the session's
 // run directory, and its turns are not that run's. Nor are those of another
-// conversation than the main one of a run that names it. A run whose record names
-// no harness, or has none yet, is taken as its own.
+// conversation than the main one of a run that names it. A run whose record
+// names no harness, or has none yet, is taken as its own.
 func stateHook(env Env, name string, hooks harness.Hooks, ev harness.Event) int {
 	run := findHookRun(env, name, hooks, ev)
 	if run.Dir == "" || otherHarness(run.Dir, name) || session.ForeignConversation(run.Dir, ev.SessionID) {
@@ -183,9 +183,9 @@ func stateHook(env Env, name string, hooks harness.Hooks, ev harness.Event) int 
 }
 
 // otherHarness reports whether the run in dir is another harness's, by its
-// record or the conversation it names: a session of harness name that inherited the run's directory is
-// not the run's session. A run whose record names no harness, or has none
-// yet, is taken as its own.
+// record or the conversation it names: a session of harness name that
+// inherited the run's directory is not the run's session. A run whose record
+// names no harness, or has none yet, is taken as its own.
 func otherHarness(dir, name string) bool {
 	if c, named, err := session.ReadConversation(dir); err == nil && named {
 		return c.Harness != name

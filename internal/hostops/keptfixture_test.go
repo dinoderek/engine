@@ -16,18 +16,18 @@ import (
 )
 
 // keptHarness is a harness on a kept session's terms: it appends its
-// arguments to @LOG@, prints its address, then draws an input box and reads
-// lines. Some lines put it in a state: a dialog, a compaction, or an exit.
+// arguments to @LOG@, then draws an input box and reads lines. Some lines put
+// it in a state: a dialog, a compaction, or an exit.
 const keptHarness = `#!/bin/sh
 printf '%s|%s\n' "$PWD" "$*" >> @LOG@
 [ -z "${ENGINE_UNATTENDED+x}" ] || echo unattended >> @LOG@
-echo "address: https://apps.example/$ENGINE_ATTEMPT_ID"
+echo "on attempt $ENGINE_ATTEMPT_ID"
+box() { printf '──────\n❯ \n──────\033[1A\r\033[2C'; IFS= read -r line || exit 0; printf '\r\033[J'; }
 while :; do
-  printf '──────\n❯ '
-  IFS= read -r line || exit 0
+  box
   case $line in
   dialog) printf '\033[2J\033[HPick one\n  1. Tea\n'; IFS= read -r line;;
-  /compact) echo COMPACTING; printf '──────\n❯ '; IFS= read -r line; printf '\033[2J\033[H';;
+  /compact) echo COMPACTING; box; printf '\033[2J\033[H';;
   bye) exit 3;;
   *) echo "got: $line";;
   esac
@@ -58,7 +58,7 @@ func newKeptHost(t *testing.T) *keptHost {
 	}
 	h := newHome(t, "mac")
 	k := &keptHost{t: t, log: filepath.Join(h.dir, "launched"), remote: "file://" + filepath.Join(bareRemote(t), "o", "r.git"), now: fixedNow(),
-		state: harness.State{State: session.StateWaiting}}
+		state: harness.State{State: session.StateWaiting, Address: "https://apps.example/a7"}}
 	write(t, h.bin, strings.ReplaceAll(keptHarness, "@LOG@", k.log), 0o755)
 	k.fake = &harnesstest.Fake{Called: "claude", Named: true}
 	k.fake.Look = func(runs map[string]session.Run) harness.Snapshot {
@@ -69,7 +69,7 @@ func newKeptHost(t *testing.T) *keptHost {
 		return snap
 	}
 	tm := privateTmux(t)
-	tm.Sleep = func(time.Duration) {}
+	tm.Sleep = func(time.Duration) { time.Sleep(50 * time.Millisecond) } // for the terminal to echo
 	k.Deps = Deps{Run: realGit, Exec: session.Exec, Tmux: tm, Home: h.dir, Getenv: func(string) string { return "" },
 		Now: func() time.Time { return k.now }, Harnesses: harness.NewAdapters(k.fake)}
 	return k

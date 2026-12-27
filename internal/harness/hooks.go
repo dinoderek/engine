@@ -9,7 +9,8 @@ import (
 // the core runs on the adapter's events: the merge guard, the permission log,
 // the state file, the prompt hook, which records the operator's pane input
 // on the server, and the conversation hook, which follows a window's main
-// conversation (session.Conversation). An adapter's own entries never take these names.
+// conversation (session.Conversation). An adapter's own entries never take
+// these names.
 var CoreEntries = []string{"pre-tool-use", "permission", "state", "prompt", "conversation"}
 
 // Hooks translates a harness's hook events into engine's, and engine's

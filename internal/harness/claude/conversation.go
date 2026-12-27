@@ -1,8 +1,12 @@
 package claude
 
 import (
+	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"regexp"
+	"strconv"
 
 	"github.com/dinoderek/engine/internal/harness"
 	"github.com/dinoderek/engine/internal/hosts"
@@ -36,29 +40,32 @@ func (conversations) CheckID(id string) error {
 	return nil
 }
 
-// remoteLink is the session's Remote Control address as Claude Code draws
-// it, in either of two places: the banner's terminal hyperlink whose text is
-// /rc, and the hyperlink after its notice that Remote Control is active. An
-// address in the conversation, such as a commit's trailer, is in neither.
-var remoteLink = regexp.MustCompile(
-	`\x1b\]8;[^;\x07\x1b]*;(` + sessionURL + `)[^\x07\x1b]*(?:\x07|\x1b\\)(?:\x1b\[[0-9;]*m)*/rc(?:\x1b\[[0-9;]*m)*\x1b\]8;;` +
-		`|/remote-control is active[^\x07]{0,400}?\x1b\]8;[^;\x07\x1b]*;(` + sessionURL + `)`)
-
-const sessionURL = `https://claude\.ai/code/session_[A-Za-z0-9]+`
-
-// Address is the last link of remoteLink.
-func (conversations) Address(output []byte) string {
-	all := remoteLink.FindAllSubmatch(output, -1)
-	if len(all) == 0 {
+// address is where the operator opens the live session ag in Claude's apps,
+// or "" when it has no Remote Control: Claude Code keeps the remote
+// session's ID in its own file for the process. The window shows the address
+// too, but so can text in the conversation.
+func (a Adapter) address(ag Agent) string {
+	dir := a.env.Var("CLAUDE_CONFIG_DIR")
+	if dir == "" {
+		dir = filepath.Join(a.env.Home, ".claude")
+	}
+	data, err := os.ReadFile(filepath.Join(dir, "sessions", strconv.Itoa(ag.PID)+".json"))
+	var s struct {
+		SessionID string `json:"sessionId"`
+		Remote    string `json:"bridgeSessionId"`
+	}
+	if err != nil || json.Unmarshal(data, &s) != nil || s.SessionID != ag.SessionID || !remoteID.MatchString(s.Remote) {
 		return ""
 	}
-	last := all[len(all)-1]
-	return string(last[1]) + string(last[2])
+	return "https://claude.ai/code/" + s.Remote
 }
 
+var remoteID = regexp.MustCompile(`^session_[A-Za-z0-9]+$`)
+
 // compactingLine is the status line of a compaction under way: a spinner's
-// mark, then the words. The conversation's own lines start with another mark.
-var compactingLine = regexp.MustCompile(`(?m)^(?:\x1b\[[0-9;]*m|\s)*[·✢✳✶✻✽*](?:\x1b\[[0-9;]*m|\s)*Compacting(?:\x1b\[[0-9;]*m|\s)+conversation`)
+// mark in the first column, then the words. Text in the conversation is
+// indented, or follows another mark.
+var compactingLine = regexp.MustCompile(`(?m)^(?:\x1b\[[0-9;]*m)*[·✢✳✶✻✽*](?:\x1b\[[0-9;]*m|\s)*Compacting(?:\x1b\[[0-9;]*m|\s)+conversation`)
 
 func (conversations) Compacting(screen string) bool { return compactingLine.MatchString(screen) }
 

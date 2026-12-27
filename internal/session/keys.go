@@ -1,6 +1,8 @@
 package session
 
 import (
+	"errors"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -19,16 +21,86 @@ func (t *Tmux) Type(id, text string) error {
 	if err := t.leaveMode(target); err != nil {
 		return err
 	}
-	if _, err := t.tmux("send-keys", "-t", target, "-l", text); err != nil {
+	if _, err := t.tmux("send-keys", "-t", target, "-l", "--", text); err != nil {
 		return err
 	}
-	sleep := t.Sleep
-	if sleep == nil {
-		sleep = time.Sleep
-	}
-	sleep(enterDelay)
+	t.wait(enterDelay)
 	_, err := t.tmux("send-keys", "-t", target, "Enter")
 	return err
+}
+
+func (t *Tmux) wait(d time.Duration) {
+	if t.Sleep != nil {
+		t.Sleep(d)
+		return
+	}
+	time.Sleep(d)
+}
+
+// What stops TypeLine: the screen shows no input box, as when a dialog has
+// taken its place, or the box holds text that was not sent.
+var (
+	ErrNoInput = errors.New("the window shows no input box")
+	ErrUnsent  = errors.New("the input box holds unsent text")
+)
+
+// inputChecks is how often TypeLine looks for its text in the input box.
+const inputChecks = 10
+
+// TypeLine types text into the window's input box and sends it. Unlike Type,
+// it types only into an empty box, after before, and presses Enter only once
+// that box holds the text: a dialog that opens meanwhile, whose default Enter
+// would take, gets none, and the text stays unsent.
+func (t *Tmux) TypeLine(id, text string, before func() error) error {
+	target := sessionTarget + id
+	if err := t.leaveMode(target); err != nil {
+		return err
+	}
+	box, err := t.input(id)
+	if err == nil && box != "" {
+		err = ErrUnsent
+	}
+	if err == nil {
+		err = before()
+	}
+	if err != nil {
+		return err
+	}
+	if _, err := t.tmux("send-keys", "-t", target, "-l", "--", text); err != nil {
+		return err
+	}
+	for range inputChecks {
+		t.wait(enterDelay)
+		box, err = t.input(id)
+		if err == nil && showsText(box, text) {
+			_, err = t.tmux("send-keys", "-t", target, "Enter")
+			return err
+		}
+		if err != nil && !errors.Is(err, ErrNoInput) {
+			return err
+		}
+	}
+	return errors.Join(errors.New("the line was typed but not sent: the input box does not show it"), err)
+}
+
+// input is the text in the window's input box, or ErrNoInput.
+func (t *Tmux) input(id string) (string, error) {
+	screen, err := t.Screen(id)
+	if err != nil {
+		return "", err
+	}
+	text, ok := InputText(screen)
+	if !ok {
+		return "", ErrNoInput
+	}
+	return text, nil
+}
+
+// showsText reports whether box, what an input box shows, is text, wrapped
+// anyhow. A box too small for a long text shows its end.
+func showsText(box, text string) bool {
+	box, text = strings.Join(strings.Fields(box), ""), strings.Join(strings.Fields(text), "")
+	return box == text || len(box) >= 40 && strings.HasSuffix(text, box)
 }
 
 // Submit sends text as Type does, unless the window's input line already
@@ -90,22 +162,35 @@ func InputLine(screen string) (string, bool) {
 
 // InputText is all the text in the input box InputLine finds: its first line
 // and those below it, to the rule that closes the box. It reports false when
-// the screen shows no input box, as when a dialog has taken its place.
+// the screen does not end in an input box and its footer, as when a dialog
+// has taken its place: a dialog draws a rule or numbered options below any
+// box that the conversation's own text shows.
 func InputText(screen string) (string, bool) {
 	lines := typedLines(screen)
 	at, text, ok := inputBox(lines)
 	if !ok {
 		return "", false
 	}
+	closed := false
 	for _, line := range lines[at+1:] {
 		line = strings.TrimSpace(line)
-		if strings.HasPrefix(line, "─") || strings.HasPrefix(line, "╰") {
-			break
+		rule := strings.HasPrefix(line, "─") || strings.HasPrefix(line, "╰")
+		switch {
+		case closed && (rule || strings.HasPrefix(line, "╭") || dialogOption.MatchString(line)):
+			return "", false
+		case !closed && !rule:
+			text += "\n" + strings.TrimSpace(strings.Trim(line, "│"))
 		}
-		text += "\n" + strings.TrimSpace(strings.Trim(line, "│"))
+		closed = closed || rule
+	}
+	if !closed {
+		return "", false
 	}
 	return strings.TrimSpace(text), true
 }
+
+// dialogOption is the selected one of a dialog's numbered options.
+var dialogOption = regexp.MustCompile(`^│?\s*[❯>›]\s*\d+\.`)
 
 // typedLines are a captured screen's lines, as typed reads each.
 func typedLines(screen string) []string {

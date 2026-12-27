@@ -152,7 +152,7 @@ func TestAKeptSessionReportsHowItsWindowEnded(t *testing.T) {
 	}
 	var got SessionReport
 	eventually(t, "the window to die", func() bool { got = k.read("n1"); return !got.Alive && got.ExitCode != nil })
-	if *got.ExitCode != 3 || !strings.Contains(got.Screen, "address:") || got.TmuxLost || got.State != "" {
+	if *got.ExitCode != 3 || !strings.Contains(got.Screen, "on attempt a7") || got.TmuxLost || got.State != "" {
 		t.Errorf("a dead window: %+v", got)
 	}
 	resume := k.request()
@@ -208,6 +208,7 @@ func TestAKeptWorktreeMovesOnlyWithoutChanges(t *testing.T) {
 	}
 	notes := filepath.Join(opened.Worktree, "notes")
 	write(t, notes, "keep", 0o600)
+	mustGit(t, opened.Worktree, "config", "status.showUntrackedFiles", "no")
 	_, err = MoveSession(k.Deps, MoveSessionRequest{Name: "n1", Commit: was})
 	refused(t, "a new file", err, "uncommitted changes: 1")
 	mustGit(t, opened.Worktree, "add", "notes")
@@ -268,6 +269,8 @@ func TestTypingReachesOnlyAnEmptyInput(t *testing.T) {
 		refused(t, "a state "+what, err, what)
 	}
 	k.state = harness.State{State: session.StateWaiting}
+	_, err = k.typeLine("t3", "! rm x")
+	refused(t, "a shell line", err, "run in a shell")
 	for _, bad := range []string{"", " ", "a\nb", "\x1b[A", strings.Repeat("x", maxTyped+1)} {
 		_, err = k.typeLine("t3", bad)
 		refused(t, fmt.Sprintf("%.9q", bad), err, "one line")
@@ -349,43 +352,6 @@ func TestAResumeFollowsAClear(t *testing.T) {
 	}
 }
 
-// The address is the last the harness printed, read once and kept.
-func TestTheAddressIsTheLastPrinted(t *testing.T) {
-	t.Parallel()
-	dir := t.TempDir()
-	names, _ := (&harnesstest.Fake{Named: true}).Conversations()
-	log := filepath.Join(dir, session.PaneLog)
-	check := func(want string) {
-		t.Helper()
-		if got, err := readAddress(dir, names); err != nil || got != want {
-			t.Errorf("address %q, %v; want %q", got, err, want)
-		}
-	}
-	check("")
-	write(t, log, "starting\n", 0o600)
-	check("")
-	add := func(text string) {
-		t.Helper()
-		f, err := os.OpenFile(log, os.O_APPEND|os.O_WRONLY, 0)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := f.WriteString(text); err != nil {
-			t.Fatal(err)
-		}
-		if err := f.Close(); err != nil {
-			t.Fatal(err)
-		}
-	}
-	add("address: https://apps.exam")
-	check("")
-	add("ple/1\n")
-	check("https://apps.example/1")
-	add(strings.Repeat("output\n", addressChunk/7) + "address: https://apps.example/2\n" + strings.Repeat("more\n", addressChunk/5))
-	check("https://apps.example/2")
-	check("https://apps.example/2")
-}
-
 func TestOpeningRefusesWhatItCannotLaunch(t *testing.T) {
 	t.Parallel()
 	h := newHome(t, "mac")
@@ -447,24 +413,4 @@ func TestKeptOpsReadStrictJSON(t *testing.T) {
 	if reply, code := run("session-close", `{"name":"n1"}`); code != 0 || reply["window_closed"] != false {
 		t.Errorf("close: %v", reply)
 	}
-}
-
-// A call that died after its window opened is finished, not repeated, by the
-// same request.
-func TestAnInterruptedOpeningIsAdopted(t *testing.T) {
-	t.Parallel()
-	k := newKeptHost(t)
-	first := k.open(k.request())
-	rec, _, err := readKept(k.Home, "n1")
-	if err != nil {
-		t.Fatal(err)
-	}
-	rec.Window, rec.TmuxStart = "", 0
-	if err := rec.write(k.Home); err != nil {
-		t.Fatal(err)
-	}
-	if got := k.open(k.request()); got.Window != first.Window || !got.Repeated || !k.read("n1").Alive {
-		t.Errorf("adopted %+v, want window %s", got, first.Window)
-	}
-	k.launches(1)
 }

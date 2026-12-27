@@ -12,8 +12,8 @@ import (
 
 // checkConversations: an adapter that holds named conversations opens each
 // kind on its ID, before the kickoff if there is one, refuses an ID an option
-// parser or a shell could read otherwise, and finds no address or compaction
-// in nothing. One that does not leaves its arguments as they are.
+// parser or a shell could read otherwise, and finds no compaction in
+// nothing. One that does not leaves its arguments as they are.
 func checkConversations(t *testing.T, build New) {
 	a := build(env(t, failing))
 	const id, from = "0b6f3a52-94f0-4c0e-8a55-6b0c7a3f1d10", "7c1d2e3f-0a1b-4c2d-9e3f-4a5b6c7d8e9f"
@@ -52,36 +52,24 @@ func checkConversations(t *testing.T, build New) {
 			t.Errorf("took the conversation ID %q", bad)
 		}
 	}
-	if got := names.Address([]byte("https://example.com/session\n")); got != "" || names.Compacting("") {
-		t.Errorf("address %q, or a compaction, from nothing", got)
+	if names.Compacting("") {
+		t.Error("a compaction, from nothing")
 	}
 }
 
 // fakeConversations are a Fake's when Named: an ID is letters, digits and
-// dashes, a line "address: <url>" is its address, and a screen that holds
-// "COMPACTING" shows a compaction.
+// dashes, and a screen that holds "COMPACTING" shows a compaction.
 type fakeConversations struct{}
 
 func (f *Fake) Conversations() (harness.Conversations, bool) { return fakeConversations{}, f.Named }
 
-var (
-	fakeID      = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
-	fakeAddress = regexp.MustCompile(`(?m)^address: (\S+)\r?\n`)
-)
+var fakeID = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
 
 func (fakeConversations) CheckID(id string) error {
 	if !fakeID.MatchString(id) || strings.HasSuffix(id, "\n") {
 		return errors.New("not a fake conversation ID")
 	}
 	return nil
-}
-
-func (fakeConversations) Address(output []byte) string {
-	all := fakeAddress.FindAllSubmatch(output, -1)
-	if len(all) == 0 {
-		return ""
-	}
-	return string(all[len(all)-1][1])
 }
 
 func (fakeConversations) Compacting(screen string) bool {

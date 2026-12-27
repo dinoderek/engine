@@ -153,6 +153,11 @@ func (a Adapter) Observe(_ context.Context, host hosts.Host, runs map[string]ses
 	now := a.env.Time()
 	for name, r := range runs {
 		if st, ok := probe(name, r, agents, listed && now.Sub(r.Record.Spawned) >= StartupWait); ok {
+			if c, named, err := session.ReadConversation(r.Dir); named && err == nil {
+				if ag, ok := agentOn(c.Main(), agents); ok {
+					st.Address = a.address(ag)
+				}
+			}
 			snap.Sessions[name] = st
 		}
 	}
@@ -192,7 +197,10 @@ func probe(name string, r session.Run, agents []Agent, started bool) (harness.St
 	} else if started && !c.Started {
 		st = harness.State{State: session.StateWaiting, Dialog: true, WaitingFor: startupDialog}
 	}
-	if l, ok := ReadLimit(r.Dir); ok && st.State != session.StateWorking {
+	// A named conversation is resumed in the same run directory, which may
+	// hold the limit of the window before.
+	l, ok := ReadLimit(r.Dir)
+	if ok && st.State != session.StateWorking && (!named || l.Since >= r.Record.Spawned.Unix()) {
 		st = harness.State{State: session.StateLimited, ResetsAt: l.ResetsAt}
 	}
 	return st, st.State != ""

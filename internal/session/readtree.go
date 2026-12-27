@@ -139,7 +139,7 @@ func (r Repos) RemoveReadTree(clone Clone, name string) (bool, error) {
 // changed or new, and commits made in it that origin lacks.
 func (r Repos) readTreeChanges(clone Clone, name string) (string, error) {
 	path := ReadTreePath(clone, name)
-	status, err := r.git(path, "status", "--porcelain")
+	status, err := r.git(path, "status", "--porcelain", "--untracked-files=all", "--ignore-submodules=none")
 	if err != nil {
 		return "", fmt.Errorf("read the changes in %s: %w", path, err)
 	}

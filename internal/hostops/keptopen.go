@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/dinoderek/engine/internal/harness"
 	"github.com/dinoderek/engine/internal/hosts"
@@ -106,6 +107,13 @@ func OpenSession(d Deps, r OpenSessionRequest) (OpenedSession, error) {
 		return OpenedSession{}, err
 	}
 	defer unlock()
+	// Openings on this host take turns, so that two never miss each other's
+	// window on one conversation.
+	unlockAll, err := session.LockContext(d.Context, filepath.Join(d.Home, filepath.FromSlash(keptDir), "open.lock"))
+	if err != nil {
+		return OpenedSession{}, err
+	}
+	defer unlockAll()
 	prev, had, err := readKept(d.Home, r.Name)
 	if err != nil {
 		return OpenedSession{}, err
@@ -117,14 +125,14 @@ func OpenSession(d Deps, r OpenSessionRequest) (OpenedSession, error) {
 	if again && prev.Window != "" {
 		return prev.opened(d, true)
 	}
+	if again && prev.Closed || slices.Contains(prev.Past, r.Request) {
+		return OpenedSession{}, refuse("request %s has ended: session %s was closed or opened again since", r.Request, r.Name)
+	}
 	if had && (prev.Repo != o.repo.String() || prev.Remote != r.Remote) {
 		return OpenedSession{}, refuse("session %s is of %s at %s", r.Name, prev.Repo, prev.Remote)
 	}
-	next := kept{Name: r.Name, Attempt: r.Attempt}
-	if had {
-		next.Window, next.TmuxStart, next.Closed = prev.Window, prev.TmuxStart, prev.Closed
-	}
-	w, err := next.see(d)
+	prev.Name = r.Name
+	w, err := prev.see(d)
 	if err != nil {
 		return OpenedSession{}, err
 	}
@@ -139,14 +147,17 @@ func OpenSession(d Deps, r OpenSessionRequest) (OpenedSession, error) {
 	if w.alive() {
 		return OpenedSession{}, refuse("session %s already has a live window, %s:%s", r.Name, session.Name, w.ID)
 	}
-	c, err := o.conversation(d, prev, had && !again)
+	c, err := o.conversation(d, prev, had, again)
 	if err != nil {
 		return OpenedSession{}, err
 	}
 	if err := otherWindow(d, r.Name, c.ID); err != nil {
 		return OpenedSession{}, err
 	}
-	return o.open(d, prev, c)
+	if had && !again {
+		prev.Past = remember(prev.Past, prev.Request)
+	}
+	return o.open(d, prev, w, c)
 }
 
 // checkOpening refuses a request that is malformed, or that this host's
@@ -210,15 +221,15 @@ func (o opening) checkIDs() error {
 }
 
 // conversation is what the window opens on, given the session's record prev.
-// used is true when another request made prev.
-func (o opening) conversation(d Deps, prev kept, used bool) (harness.Conversation, error) {
+// had is true when there is one, and again when this request made it.
+func (o opening) conversation(d Deps, prev kept, had, again bool) (harness.Conversation, error) {
 	if !o.Resume {
-		if used && prev.Attempt == o.Attempt {
+		if had && !again && prev.Attempt == o.Attempt {
 			return harness.Conversation{}, refuse("attempt %s already holds a conversation of session %s: resume it", o.Attempt, o.Name)
 		}
 		return harness.Conversation{ID: o.Conversation, From: o.From}, nil
 	}
-	if prev.Name == "" || prev.Attempt != o.Attempt || prev.Harness != o.h.Name() {
+	if !had || prev.Attempt != o.Attempt || prev.Harness != o.h.Name() {
 		return harness.Conversation{}, refuse("this host has no conversation of session %s, attempt %s, on %s to resume", o.Name, o.Attempt, o.h.Name())
 	}
 	c, ok, err := session.ReadConversation(prev.runDir(d.Home))
@@ -232,39 +243,45 @@ func (o opening) conversation(d Deps, prev kept, used bool) (harness.Conversatio
 }
 
 // otherWindow refuses a conversation that another kept session's live window
-// is on: two windows would write one conversation.
+// is on: two windows would write one conversation. A session whose files
+// cannot be read is in the way only while its window is alive.
 func otherWindow(d Deps, name, id string) error {
-	all, err := listKept(d.Home)
+	names, err := keptNames(d.Home)
 	if err != nil {
 		return err
 	}
-	for _, k := range all {
-		if k.Name == name {
+	for _, other := range names {
+		if other == name {
 			continue
 		}
-		c, ok, err := session.ReadConversation(k.runDir(d.Home))
-		if err != nil {
-			return err
+		k, ok, unreadable := readKept(d.Home, other)
+		var c session.Conversation
+		if ok {
+			c, ok, unreadable = session.ReadConversation(k.runDir(d.Home))
 		}
-		if !ok || !c.Has(id) {
+		if unreadable == nil && (!ok || !c.Has(id)) {
 			continue
 		}
+		k.Name = other
 		w, err := k.see(d)
-		if err != nil {
+		switch {
+		case err != nil:
 			return err
-		}
-		if w.alive() {
-			return refuse("conversation %s is open in the window of session %s", id, k.Name)
+		case w.alive() && unreadable != nil:
+			return fmt.Errorf("the conversation of session %s, whose window is open: %w", other, unreadable)
+		case w.alive():
+			return refuse("conversation %s is open in the window of session %s", id, other)
 		}
 	}
 	return nil
 }
 
-// open launches the conversation c. The record is written before the window
-// opens, so the same request again finds what an interrupted one did.
-func (o opening) open(d Deps, prev kept, c harness.Conversation) (OpenedSession, error) {
+// open launches the conversation c, in place of the dead window w. The record
+// is written once no window of the session is left and before the new one
+// opens, so a window that the same request finds is one it opened.
+func (o opening) open(d Deps, prev kept, w keptWindow, c harness.Conversation) (OpenedSession, error) {
 	k := kept{Name: o.Name, Repo: o.repo.String(), Remote: o.Remote, Harness: o.h.Name(), Attempt: o.Attempt,
-		Title: session.CleanTitle(o.Title), Request: o.Request, Digest: o.digest, Opened: d.Now().UTC(), Typed: prev.Typed}
+		Title: session.CleanTitle(o.Title), Request: o.Request, Digest: o.digest, Opened: d.Now().UTC(), Past: prev.Past, Typed: prev.Typed}
 	if o.From != "" {
 		k.Dir, k.Copied = filepath.Clean(o.Dir), true
 	} else if o.Resume && prev.Copied {
@@ -287,10 +304,10 @@ func (o opening) open(d Deps, prev kept, c harness.Conversation) (OpenedSession,
 	if err != nil {
 		return OpenedSession{}, err
 	}
-	if err := k.write(d.Home); err != nil {
+	if _, err := closeKept(d, k, w); err != nil {
 		return OpenedSession{}, err
 	}
-	if err := closeKept(d, k); err != nil {
+	if err := k.write(d.Home); err != nil {
 		return OpenedSession{}, err
 	}
 	opened, err := d.Tmux.Open(window)
@@ -380,10 +397,8 @@ func prepareKept(dir string, r ControlRequest) error {
 	if err := os.Rename(log, filepath.Join(dir, previousLog)); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	for _, name := range []string{addressFile, session.StateFile} {
-		if err := os.Remove(filepath.Join(dir, name)); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return err
-		}
+	if err := os.Remove(filepath.Join(dir, session.StateFile)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
 	}
 	return nil
 }
@@ -400,18 +415,21 @@ func (k kept) opened(d Deps, repeated bool) (OpenedSession, error) {
 		Attach: "tmux attach -t '=" + session.Name + ":" + k.Window + "'", Repeated: repeated}, err
 }
 
-// closeKept closes every window of k's name.
-func closeKept(d Deps, k kept) error {
+// closeKept closes k's window w, if it was found, and any other of k's name.
+// It reports whether there was one.
+func closeKept(d Deps, k kept, w keptWindow) (bool, error) {
 	windows, err := d.Tmux.Windows()
 	if err != nil {
-		return err
+		return false, err
 	}
-	for _, w := range windows {
-		if w.Name == k.window() {
-			if err := d.Tmux.Kill(w.ID); err != nil {
-				return fmt.Errorf("close the window %s: %w", w.Name, err)
+	closed := false
+	for _, o := range windows {
+		if o.Name == k.window() || w.found && o.ID == w.ID {
+			if err := d.Tmux.Kill(o.ID); err != nil {
+				return closed, fmt.Errorf("close the window %s: %w", o.Name, err)
 			}
+			closed = true
 		}
 	}
-	return nil
+	return closed, nil
 }

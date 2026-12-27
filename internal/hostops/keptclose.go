@@ -94,15 +94,12 @@ func CloseSession(d Deps, r CloseSessionRequest) (ClosedSession, error) {
 	if err != nil {
 		return out, err
 	}
-	open, err := d.Tmux.HasWindow(k.window())
+	w, err := k.see(d)
 	if err != nil {
 		return out, err
 	}
-	if open {
-		if err := closeKept(d, k); err != nil {
-			return out, err
-		}
-		out.WindowClosed = true
+	if out.WindowClosed, err = closeKept(d, k, w); err != nil {
+		return out, err
 	}
 	k.Closed = true
 	if err := k.write(d.Home); err != nil {

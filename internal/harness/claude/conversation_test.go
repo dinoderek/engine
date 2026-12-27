@@ -1,11 +1,14 @@
 package claude
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/dinoderek/engine/internal/harness"
+	"github.com/dinoderek/engine/internal/hosts"
 	"github.com/dinoderek/engine/internal/session"
 )
 
@@ -33,32 +36,49 @@ func TestConversationArguments(t *testing.T) {
 	}
 }
 
-// The banner and the notice as Claude Code prints them, by their addresses.
-func banner(url string) string {
-	return "\x1b]8;id=1a2b;" + url + "?from=cli\x07\x1b[38;5;114m/rc\x1b]8;;\x07 active"
-}
-
-func notice(url string) string {
-	return "/remote-control is active · Continue here, on your phone, or at\r\n  \x1b]8;id=9z;" + url + "\x07" + url + "\x1b]8;;\x07"
-}
-
-func TestAddressIsWhatClaudeDraws(t *testing.T) {
+// The address is the one Claude Code keeps for the process on the main
+// conversation, whatever the window shows.
+func TestAddressIsTheRemoteSessionOfTheConversation(t *testing.T) {
 	t.Parallel()
-	names, _ := New(harness.Env{}).Conversations()
-	const one, two = "https://claude.ai/code/session_01AbC", "https://claude.ai/code/session_02XyZ"
-	for name, tc := range map[string]struct{ log, want string }{
-		"missing":         {"Claude Code\r\n❯ \r\n", ""},
-		"banner":          {"x" + banner(one) + "y", one},
-		"notice":          {notice(one), one},
-		"changed":         {banner(one) + "\r\n" + notice(two), two},
-		"changed back":    {notice(two) + banner(one), one},
-		"in conversation": {banner(one) + "\r\nClaude-Session: " + two + "\r\n\x1b]8;;" + two + "\x07the session\x1b]8;;\x07", one},
-		"another site":    {strings.ReplaceAll(banner(one), "claude.ai", "claude.example"), ""},
-	} {
-		if got := names.Address([]byte(tc.log)); got != tc.want {
-			t.Errorf("%s: address %q, want %q", name, got, tc.want)
+	home, dir := t.TempDir(), t.TempDir()
+	if err := session.OpenConversation(dir, Name, claudeSession); err != nil {
+		t.Fatal(err)
+	}
+	list := `[{"pid":7,"sessionId":"` + otherSession + `","status":"idle"},{"pid":8,"sessionId":"` + claudeSession + `","status":"idle"}]`
+	host := hosts.Host{Name: "h", Harnesses: []string{Name}, Bin: map[string]string{Name: "/bin/claude"}}
+	a := New(harness.Env{Home: home, Getenv: func(string) string { return "" }, Now: func() time.Time { return time.Unix(9, 0) },
+		Exec: func(_ string, args ...string) (string, error) {
+			if args[0] == "agents" {
+				return list, nil
+			}
+			return "{}", nil
+		}})
+	keep := func(pid, id, remote string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Join(home, ".claude/sessions"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(home, ".claude/sessions", pid+".json"), []byte(`{"sessionId":"`+id+`","bridgeSessionId":"`+remote+`"}`), 0o600); err != nil {
+			t.Fatal(err)
 		}
 	}
+	check := func(what, want string) {
+		t.Helper()
+		snap := a.Observe(t.Context(), host, map[string]session.Run{"n1.session": {Dir: dir}, "r-7": {Dir: t.TempDir(), Record: session.Record{Worktree: "/w"}}})
+		if got := snap.Sessions["n1.session"]; got.State != session.StateWaiting || got.Address != want || snap.Sessions["r-7"].Address != "" {
+			t.Errorf("%s: %+v, want address %q", what, snap, want)
+		}
+	}
+	check("missing", "")
+	keep("7", otherSession, "session_01Other")
+	keep("8", claudeSession, "session_01AbC")
+	check("found", "https://claude.ai/code/session_01AbC")
+	keep("8", claudeSession, "session_02XyZ")
+	check("changed", "https://claude.ai/code/session_02XyZ")
+	keep("8", claudeSession, "session_1/../../x")
+	check("not an ID", "")
+	keep("8", otherSession, "session_03")
+	check("another conversation's", "")
 }
 
 func TestCompactingIsReadFromTheStatusLine(t *testing.T) {
@@ -70,6 +90,7 @@ func TestCompactingIsReadFromTheStatusLine(t *testing.T) {
 		"\x1b[38;5;174m✻\x1b[39m \x1b[1mCompacting conversation…\x1b[0m (4s)" + box: true,
 		"❯ /compact\n  ⎿  Compaction canceled." + box:                               false,
 		"● Compacting conversation… is what it says" + box:                          false,
+		"  ✻ Compacting conversation… (3s)" + box:                                   false,
 		"  Compacting conversation…" + box:                                          false,
 	} {
 		if got := names.Compacting(screen); got != want {
@@ -139,5 +160,13 @@ func TestTheLimitIsTheNamedConversations(t *testing.T) {
 	}
 	if _, ok := ReadLimit(dir); !ok {
 		t.Error("the window's limit was not recorded")
+	}
+	// A window opened since, on the same conversation, is not limited by it.
+	idle := []Agent{{SessionID: claudeSession, Status: AgentIdle}}
+	for spawned, want := range map[int64]string{0: session.StateLimited, 1: session.StateLimited, 2: session.StateWaiting} {
+		r := session.Run{Dir: dir, Record: session.Record{Spawned: time.Unix(spawned, 0)}}
+		if st, _ := probe("n1.session", r, idle, true); st.State != want {
+			t.Errorf("a window opened at %d is %s, want %s", spawned, st.State, want)
+		}
 	}
 }

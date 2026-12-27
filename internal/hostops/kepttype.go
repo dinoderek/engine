@@ -26,17 +26,21 @@ type TypedSession struct {
 	Repeated bool `json:"repeated,omitempty"`
 }
 
-// maxTyped bounds a typed line, which travels as one argument.
-const maxTyped = 16 << 10
+// maxTyped bounds a typed line, which the input box must show before it is
+// sent: a harness may show a longer one as a placeholder.
+const maxTyped = 500
 
 // TypeSession types the line into the session's window and sends it, once it
 // is logged as engine's own. It refuses, typing nothing, when the line could
 // reach anything but an empty input: the input holds unsent text, a dialog
 // is open, the conversation is being compacted, or the session's state is
-// unknown.
+// unknown. A line that a dialog overtakes stays unsent, with an error.
 func TypeSession(d Deps, r TypeSessionRequest) (TypedSession, error) {
 	if r.Request == "" || strings.TrimSpace(r.Text) == "" || len(r.Text) > maxTyped || strings.ContainsFunc(r.Text, unicode.IsControl) {
 		return TypedSession{}, refuse("typing requires a request key and one line of at most %d bytes, with no control characters", maxTyped)
+	}
+	if strings.HasPrefix(strings.TrimSpace(r.Text), "!") {
+		return TypedSession{}, refuse("a line that starts with ! would run in a shell")
 	}
 	out := TypedSession{SHA256: session.TextHash(r.Text)}
 	err := changeKept(d, r.Name, func(k kept) error {
@@ -54,44 +58,52 @@ func TypeSession(d Deps, r TypeSessionRequest) (TypedSession, error) {
 		if err := k.takesText(d, w); err != nil {
 			return err
 		}
-		dir := k.runDir(d.Home)
-		if err := session.LogTyped(dir, out.SHA256); err != nil {
-			return err
-		}
-		// Recorded first: a call that dies while it types is not typed twice.
-		before := k.Typed
-		k.Typed = append(slices.Clone(before), r.Request)
-		k.Typed = k.Typed[max(len(k.Typed)-keptTyped, 0):]
-		if err := k.write(d.Home); err != nil {
-			return err
-		}
-		if err := d.Tmux.Type(w.ID, r.Text); err != nil {
-			// What reached the input is unsent text, which refuses a retry.
-			k.Typed = before
-			return errors.Join(err, k.write(d.Home))
-		}
-		return nil
+		return k.typeLine(d, w, r)
 	})
 	return out, err
 }
 
-// takesText refuses a window whose input would not take a line as a message
-// of its own.
+// typeLine types r into the live window w. The log and the record come first:
+// a call that dies while it types is not typed twice.
+func (k kept) typeLine(d Deps, w keptWindow, r TypeSessionRequest) error {
+	before, typing := k.Typed, false
+	err := d.Tmux.TypeLine(w.ID, r.Text, func() error {
+		typing = true
+		if err := session.LogTyped(k.runDir(d.Home), session.TextHash(r.Text)); err != nil {
+			return err
+		}
+		k.Typed = remember(before, r.Request)
+		return k.write(d.Home)
+	})
+	switch {
+	case err == nil:
+		return nil
+	case typing:
+		// What reached the input is unsent text, which refuses a retry.
+		k.Typed = before
+		return errors.Join(err, k.write(d.Home))
+	case errors.Is(err, session.ErrNoInput):
+		return refuse("session %s is at a dialog", k.Name)
+	case errors.Is(err, session.ErrUnsent):
+		return refuse("the input of session %s holds unsent text", k.Name)
+	}
+	return err
+}
+
+// takesText refuses a window whose harness would not take a line as a
+// message of its own.
 func (k kept) takesText(d Deps, w keptWindow) error {
 	live, err := k.observe(d, w)
 	if err != nil {
 		return err
 	}
-	unsent, input := session.InputText(live.screen)
 	switch {
 	case live.compacting:
 		return refuse("the conversation of session %s is being compacted", k.Name)
-	case live.state.Dialog || live.state.WaitingFor != "" || !input:
+	case live.state.Dialog || live.state.WaitingFor != "":
 		return refuse("session %s is at a dialog", k.Name)
 	case live.state.State == "":
 		return refuse("the state of session %s is unknown", k.Name)
-	case unsent != "":
-		return refuse("the input of session %s holds unsent text", k.Name)
 	}
 	return nil
 }

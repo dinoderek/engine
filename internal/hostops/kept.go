@@ -28,15 +28,13 @@ const keptDir = ".local/share/engine/kept-sessions"
 // or a planner's ends in its number, so neither is ever the other's.
 const keptSuffix = ".session"
 
-// keptTyped bounds how many typing requests a record remembers.
-const keptTyped = 100
+// keptRequests bounds how many earlier openings, and how many typing
+// requests, a record remembers.
+const keptRequests = 100
 
-// addressFile caches the address read from the pane log, and previousLog is
-// the pane log of the window before.
-const (
-	addressFile = "address.json"
-	previousLog = "pane.previous.log"
-)
+// previousLog is the pane log of the window before. Older ones go: a session
+// may be kept for months.
+const previousLog = "pane.previous.log"
 
 var (
 	keptName    = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
@@ -66,6 +64,8 @@ type kept struct {
 	Opened    time.Time `json:"opened"`
 	// Closed is true once session-close closed it.
 	Closed bool `json:"closed,omitempty"`
+	// Past are the keys of the openings before Request's, the last ones.
+	Past []string `json:"past,omitempty"`
 	// Typed are the keys of the typing requests carried out, the last ones.
 	Typed []string `json:"typed,omitempty"`
 }
@@ -147,23 +147,13 @@ func changeKept(d Deps, name string, change func(kept) error) error {
 	return change(k)
 }
 
-// listKept reads every record on this host.
-func listKept(home string) ([]kept, error) {
+// keptNames are the sessions this host has a record of.
+func keptNames(home string) ([]string, error) {
 	files, err := filepath.Glob(filepath.Join(home, filepath.FromSlash(keptDir), "*.json"))
-	if err != nil {
-		return nil, err
+	for i, f := range files {
+		files[i] = strings.TrimSuffix(filepath.Base(f), ".json")
 	}
-	var all []kept
-	for _, f := range files {
-		k, ok, err := readKept(home, strings.TrimSuffix(filepath.Base(f), ".json"))
-		if err != nil {
-			return nil, err
-		}
-		if ok {
-			all = append(all, k)
-		}
-	}
-	return all, nil
+	return files, err
 }
 
 // keptWindow is what tmux has of a kept session's window.
@@ -181,8 +171,9 @@ type keptWindow struct {
 
 func (w keptWindow) alive() bool { return w.found && !w.Dead }
 
-// see finds k's window. A restarted server gives its IDs out again, so the
-// recorded ID counts only on the server that gave it.
+// see finds k's window by its recorded ID, whatever it is called now, or by
+// name when none is recorded yet. A restarted server gives its IDs out
+// again, so an ID counts only on the server that gave it.
 func (k kept) see(d Deps) (keptWindow, error) {
 	var w keptWindow
 	var err error
@@ -194,11 +185,19 @@ func (k kept) see(d Deps) (keptWindow, error) {
 	if err != nil {
 		return w, err
 	}
-	i := slices.IndexFunc(windows, func(o session.WindowInfo) bool { return o.Name == k.window() })
-	if i >= 0 && !w.lost && (k.Window == "" || windows[i].ID == k.Window) {
+	i := slices.IndexFunc(windows, func(o session.WindowInfo) bool {
+		return o.ID == k.Window || k.Window == "" && o.Name == k.window()
+	})
+	if i >= 0 && (k.Window == "" || w.known && w.start == k.TmuxStart) {
 		w.WindowInfo, w.found = windows[i], true
 	}
 	return w, nil
+}
+
+// remember is list with key added, less its oldest past keptRequests.
+func remember(list []string, key string) []string {
+	list = append(slices.Clone(list), key)
+	return list[max(len(list)-keptRequests, 0):]
 }
 
 // keptOp is the kept session op called op, or nil for another.

@@ -17,12 +17,8 @@ type Conversation struct {
 type Conversations interface {
 	// CheckID refuses an ID the harness would not take for a conversation.
 	CheckID(id string) error
-	// Address is the last address, in output, the raw bytes of a window's
-	// log, at which the operator opens the conversation in the harness's
-	// apps, or "" when output holds none. Only what the harness itself draws
-	// counts, never an address in the conversation's text.
-	Address(output []byte) string
 	// Compacting reports whether screen, the visible pane with its escape
-	// sequences, shows the conversation being compacted.
+	// sequences, shows the conversation being compacted. The conversation's
+	// own text does not count.
 	Compacting(screen string) bool
 }
