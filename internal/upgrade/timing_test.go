@@ -57,6 +57,59 @@ func TestUpgradeRefusesAnUnreadableSpaceCheck(t *testing.T) {
 	}
 }
 
+func TestUpgradeRechecksSpaceAfterStaging(t *testing.T) {
+	t.Parallel()
+	f := newFleet(t)
+	d := f.deps()
+	d.Exec = func(in io.Reader, out, stderr io.Writer, name string, args ...string) (int, error) {
+		if args[len(args)-1] == backupSpace && len(f.log) > 0 {
+			f.disk = "header\n/dev/sda 9000000 8000000 1000000 89% /\n900000 control.db\n200000 archive"
+		}
+		return f.exec(in, out, stderr, name, args...)
+	}
+	if closed, err := Run(false, d, &f.out); closed || err != nil {
+		t.Fatalf("upgrade = %v, %v", closed, err)
+	}
+	wantChanges(t, f, stagings...)
+	wantOutput(t, f, "need 1100000 KiB for the database and archive, only 1000000 KiB free", "was not stopped")
+	if !f.up || len(f.held) != 0 || len(f.marks) != 0 {
+		t.Fatal("the upgrade touched the server")
+	}
+}
+
+func TestUpgradeWaitsForRemoteBackupCleanupBeforeRestart(t *testing.T) {
+	t.Parallel()
+	f := newFleet(t)
+	d := f.deps()
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	d.Context = ctx
+	copying := false
+	d.Exec = func(in io.Reader, out, stderr io.Writer, name string, args ...string) (int, error) {
+		line := args[len(args)-1]
+		switch {
+		case strings.Contains(line, "serve --backup"):
+			copying = true
+			cancel()
+			if _, err := io.ReadAll(in); err != nil {
+				t.Fatal(err)
+			}
+			// SSH lost the reply while the remote process still owns the store.
+			return 255, nil
+		case strings.HasPrefix(line, "flock -w"):
+			copying = false
+		case strings.Contains(line, "systemctl --user start") && copying:
+			t.Fatal("the backup still owns the store")
+		}
+		return f.exec(in, out, stderr, name, args...)
+	}
+	if closed, err := Run(false, d, &f.out); closed || err != nil {
+		t.Fatalf("upgrade = %v, %v", closed, err)
+	}
+	wantChanges(t, f, after(stagings, "box: stop", "box: start")...)
+	wantOutput(t, f, "wait for backup cleanup", "the backup interrupted", "was not backed up; it started and answers")
+}
+
 // A staging that times out names its operation and stops the run before
 // the stop.
 func TestUpgradeTimesAStagingDeadlineBeforeTheOutage(t *testing.T) {

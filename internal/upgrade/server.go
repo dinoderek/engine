@@ -8,7 +8,6 @@ import (
 
 	"github.com/dinoderek/engine/internal/harness"
 	"github.com/dinoderek/engine/internal/hosts"
-	"github.com/dinoderek/engine/internal/remote"
 	"github.com/dinoderek/engine/internal/setup"
 )
 
@@ -21,7 +20,11 @@ const backupDir = serverDir + "/backups"
 // staged one replaces it: a newer engine migrates the database when it
 // opens it.
 func (f *fleet) backupStep() harness.SetupCommand {
-	line := fmt.Sprintf(`mkdir -p "%[1]s" && "$HOME/%[2]s" serve --backup "%[1]s/%[3]s.db"`, backupDir, newBinary, f.stamp)
+	copy := fmt.Sprintf(`"$HOME/%s" serve --backup "%s/%s.db"`, newBinary, backupDir, f.stamp)
+	if !f.local(f.server) {
+		copy = remoteCopy(copy, f.backupLimit)
+	}
+	line := fmt.Sprintf(`mkdir -p "%s" && %s`, backupDir, copy)
 	return harness.SetupCommand{Operation: "the backup", Line: line, Limit: f.backupLimit}
 }
 
@@ -58,6 +61,11 @@ func serviceCommand(operation, line string) harness.SetupCommand {
 // server, then stops the server's unit. From the stop on, the start runs on
 // every exit.
 func (f *fleet) stop(out io.Writer) bool {
+	// Staging and the build cache can consume space since preflight.
+	if err := f.checkBackupSpace(); err != nil {
+		f.openf(out, "engine upgrade", "backup on %s: %v", f.server.Name, err)
+		return false
+	}
 	f.readChanges(out)
 	f.mark(out, false)
 	f.marked = true
@@ -73,9 +81,7 @@ func (f *fleet) stop(out io.Writer) bool {
 // further.
 func (f *fleet) backup(out io.Writer) bool {
 	op := f.backupStep()
-	// Give the offline command time to clean up on cancellation.
-	exec := remote.SetupWithin(f.d.Context, op.Limit, f.d.Exec)
-	sh := f.shellWith(f.server, exec)
+	sh := f.shellWith(f.server, f.backupExec(op.Limit))
 	started := f.d.Now()
 	if !f.runCommand(f.d.Context, sh, f.server.Name, op, out) {
 		return false

@@ -138,11 +138,12 @@ in `hosts.toml`. Preflight requires room for the database, WAL and archive.
 `~/.local/bin/.engine-stage` with `go.mod`'s toolchain. Caller or server
 staging failure prevents the outage.
 
-Engine stops the unit, backs up with the old binary, activates the build,
-holds dispatch and restarts even after failure or interruption. Plugins
-and setups follow. The report gives backup time and size. Allow five
-minutes plus one per started GiB. Cancelling `engine serve --backup`
-removes the partial copy.
+Engine rechecks space, stops the unit, backs up with the installed binary,
+activates the build, holds dispatch and restarts even after interruption.
+Plugins and setups follow. The report gives backup time and size. The limit
+is five minutes plus one per started GiB. The installed binary must support
+long copies. If it times out, upgrade by hand as below. Cancelling
+`engine serve --backup` removes the partial copy.
 
 **Dispatch after an upgrade.** A held host takes no new work. Its `engine setup --upgrade <run>` lifts the hold once its other
 items pass, and the coordinator probes it again (`readiness.md`). The

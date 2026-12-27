@@ -271,6 +271,8 @@ func versionWith(rev, goVersion string) string {
 // answer is n's reply to one command line.
 func (f *fakeFleet) answer(n *node, cmd string, out io.Writer) int {
 	switch cmd {
+	case `flock -w 45 "$HOME/.local/share/engine/server/control.db.lock" true`:
+		return 0
 	case backupSpace:
 		fmt.Fprint(out, f.disk)
 		return 0
