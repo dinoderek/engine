@@ -169,7 +169,15 @@ func (c *changing) halt(item *Item, d Drop, kind string) (notes []string) {
 	}
 	item.State, item.Held, item.HeldBy = state, held, heldBy
 	if queued {
-		notes = append(notes, c.leftQueue(*item, entry, d))
+		request := "merge"
+		if entry.Plan != "" {
+			request = "integration"
+		}
+		notes = append(notes, "Withdrew its "+request+" request.")
+	}
+	if check := c.unknownOutcome(*item, entry); check != "" {
+		notes = append(notes, check)
+		c.tellCheck(*item, check, d)
 	}
 	if turn {
 		notes = append(notes, "Gave up its finalisation turn.")
@@ -180,26 +188,29 @@ func (c *changing) halt(item *Item, d Drop, kind string) (notes []string) {
 	return notes
 }
 
-// leftQueue says that item's request, entry, was withdrawn. The host's last
-// call on it may have ended with no known outcome: the operator is then asked
-// to check it, as another call could merge what was dropped.
-func (c *changing) leftQueue(item Item, entry QueueEntry, d Drop) string {
-	request := "merge"
-	if entry.Plan != "" {
-		request = "integration"
+// unknownOutcome asks the operator to check the last host call for item, whose
+// queue entry was entry, when how it ended is not known, or is "". No other
+// call is made to find out: it could land what was dropped.
+func (c *changing) unknownOutcome(item Item, entry QueueEntry) string {
+	if entry.Task != "" && entry.Plan == "" && entry.unanswered() {
+		return fmt.Sprintf("The outcome of the last merge call for %s is not known, so check whether it merged.", entry.PR)
 	}
-	text := "Withdrew its " + request + " request."
-	if entry.Plan != "" || !entry.unanswered() {
-		return text
+	if in := Root(c.tx, item).Integration; in != nil && in.Call != nil && in.Call.Task == item.ID {
+		return fmt.Sprintf("The outcome of its last integration call is not known, so check whether %s holds %s.", in.Branch, in.Call.Head)
 	}
-	check := fmt.Sprintf("The outcome of the last merge call for %s is not known, so check whether it merged.", entry.PR)
-	if c.a.Role != "operator" {
-		on, verb := item.ID, "dropped"
-		if d.Delete {
-			on, verb = above(c.tx, item, d.Plan != ""), "deleted"
-		}
-		c.tx.AppendMessage(c.a, Request{ID: on, Recipient: "operator"}, "say", NoticeOf(NoticeGeneric,
-			fmt.Sprintf("%s is %s, but its PR may have merged.", item.ID, verb), check, ""), c.now)
+	return ""
+}
+
+// tellCheck tells the operator check of item, which a pass drops: a command's
+// reply says it.
+func (c *changing) tellCheck(item Item, check string, d Drop) {
+	if c.a.Role == "operator" {
+		return
 	}
-	return text + " " + check
+	on, verb := item.ID, "dropped"
+	if d.Delete {
+		on, verb = above(c.tx, item, d.Plan != ""), "deleted"
+	}
+	c.tx.AppendMessage(c.a, Request{ID: on, Recipient: "operator"}, "say", NoticeOf(NoticeGeneric,
+		fmt.Sprintf("%s is %s, but its work may have landed.", item.ID, verb), check, ""), c.now)
 }

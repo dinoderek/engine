@@ -19,6 +19,20 @@ func planAcceptance(tx *Tx, plan Item) (string, error) {
 	return finalTask(plan, tx.ItemsOfPlan(plan.ID))
 }
 
+// landingAcceptance is planAcceptance as an integration that lands reads it:
+// the tasks that went with a drop of plan still count, as the one landing was
+// requested beside them.
+func landingAcceptance(tx *Tx, plan Item) string {
+	tasks := tx.ItemsOfPlan(plan.ID)
+	for i, t := range tasks {
+		if t.State == StateCancelled && t.Dropped != nil && t.Dropped.Plan == plan.ID {
+			tasks[i].State = t.Dropped.State
+		}
+	}
+	id, _ := finalTask(plan, tasks)
+	return id
+}
+
 // finalTask is the acceptance task among a plan's tasks. A plan not yet
 // delivered whose only candidate is integrated has none: a drop took the task
 // that would deliver it.

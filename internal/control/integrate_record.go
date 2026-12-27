@@ -285,7 +285,7 @@ func (s Service) RecordIntegrated(task string, request int, expectedTip, note st
 			tx.DeleteQueueEntry(task)
 		}
 		text := fmt.Sprintf("Integrated %s into %s; its tip is now %s.", req.Evidence.Head, in.Branch, in.Tip)
-		acceptance, _ := planAcceptance(tx, plan)
+		acceptance := landingAcceptance(tx, plan)
 		outcome := "the task stays open"
 		switch {
 		case task == acceptance:
@@ -298,8 +298,8 @@ func (s Service) RecordIntegrated(task string, request int, expectedTip, note st
 			text += " This sync does not finish the task: set it running and carry on from the new tip."
 		default:
 			outcome = "the task is done"
-			// A drop, or a delete, that the integration outran is void.
-			item.State, item.Version, item.Result, item.Dropped, item.Deleted = "done", item.Version+1, req.Result, nil, nil
+			item = undropped(item)
+			item.State, item.Version, item.Result = "done", item.Version+1, req.Result
 			item.Integrated = &TaskIntegration{Commit: req.Evidence.Head, Base: expectedTip, Request: request}
 			tx.PutItem(item)
 		}

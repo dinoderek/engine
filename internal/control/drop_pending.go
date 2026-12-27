@@ -22,8 +22,9 @@ func (t *Tx) droppingItems() []Item {
 // may still open, or its merge or integration, whose outcome is not known.
 // No host call runs while a pass applies drops. A merge still at its check
 // then holds nothing back: its last call got no answer, and only another call,
-// which could merge, would tell (leftQueue). An integration's outcome is found
-// by a read, which only a coordinated plan makes.
+// which could merge, would tell (unknownOutcome). An integration's outcome is
+// found by a read, which only a coordinated plan makes, and which cannot tell
+// once the branch is missing or was moved.
 func (c *changing) inFlight(item Item) string {
 	if at, _ := c.tx.Attempt(item.Attempt); at.State == "dispatching" && !RefusedDispatch(at) {
 		return "its launch " + at.ID
@@ -33,7 +34,7 @@ func (c *changing) inFlight(item Item) string {
 		return "its merge"
 	}
 	plan := Root(c.tx, item)
-	if in := plan.Integration; in != nil && in.Call != nil && in.Call.Task == item.ID && (plan.Coordinating || !applying) {
+	if in := plan.Integration; in != nil && in.Call != nil && in.Call.Task == item.ID && in.Usable() && (plan.Coordinating || !applying) {
 		return "its integration"
 	}
 	return ""
@@ -117,6 +118,16 @@ func (c *changing) apply(item Item) {
 func (c *changing) completes(item Item) bool {
 	return item.Kind == "plan" && EffectiveDelivery(item) == DeliveryTask && tasksDone(c.tx.ItemsOfPlan(item.ID)) &&
 		!slices.ContainsFunc(c.tx.ItemsOfPlan(item.ID), func(t Item) bool { return t.State == StateCancelled })
+}
+
+// undropped is item, whose work landed, without a drop or delete that applied
+// before that was known. One that still waits stays, for the next pass to void
+// and tell the operator (void).
+func undropped(item Item) Item {
+	if item.Dropped != nil && !item.Dropped.Pending {
+		item.Dropped, item.Deleted = nil, nil
+	}
+	return item
 }
 
 // void ends the drop of item, whose merge landed first, and tells the

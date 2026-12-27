@@ -206,7 +206,7 @@ func TestNoMergeIsCalledAfterADropOnAnEntryLeftAtItsCheck(t *testing.T) {
 				t.Errorf("%s, %s: the task is %s after %d merge calls, want %d", how, operation, got.State, len(m.merges()), calls)
 			}
 			on := map[string]string{"drop": task.ID, "delete": task.Plan}[operation]
-			if told := noticesWith(t, c, on, "its PR may have merged"); len(told) != 1 {
+			if told := noticesWith(t, c, on, "its work may have landed"); len(told) != 1 {
 				t.Errorf("%s, %s: told %+v", how, operation, told)
 			}
 		}

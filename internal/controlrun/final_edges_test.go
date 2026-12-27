@@ -78,6 +78,35 @@ func TestAFinalMergeRacingReworkIsStillDelivered(t *testing.T) {
 	}
 }
 
+// A final merge that lands after the operator stopped its task, then dropped
+// the plan or deleted the task, still delivers: neither stays dropped or
+// deleted, and the delivery's cleanup runs.
+func TestAFinalMergeRacingADropIsStillDelivered(t *testing.T) {
+	t.Parallel()
+	for _, operation := range []string{"drop", "delete"} {
+		d, _ := requestedFinal(t)
+		target := map[string]string{"drop": d.plan.ID, "delete": d.acc.ID}[operation]
+		d.g.duringMerge = func() {
+			d.g.duringMerge = nil
+			execute(t, d.c.Service, control.Request{Op: "task-stop", ID: d.acc.ID})
+			execute(t, d.c.Service, control.Request{Op: operation, ID: target})
+			if got := itemNow(t, d.c, target); got.State != control.StateCancelled {
+				t.Errorf("%s: %s is %s during the merge", operation, target, got.State)
+			}
+		}
+		for range 4 {
+			pass(t, d.c)
+		}
+		acc, plan := d.item(d.acc.ID), d.item(d.plan.ID)
+		if acc.State != "done" || acc.Dropped != nil || acc.Deleted != nil || plan.State != "done" || plan.Dropped != nil {
+			t.Errorf("%s: the final task %+v, the plan %+v", operation, acc, plan)
+		}
+		if plan.Delivered == nil || !plan.Delivered.BranchSettled() {
+			t.Errorf("%s: the cleanup did not run: %+v", operation, plan.Delivered)
+		}
+	}
+}
+
 // What a release leaves is told to the operator; a task whose host left
 // hosts.toml is told and not retried; a failed release is told once and
 // retried, an unreachable host only retried.

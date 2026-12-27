@@ -31,11 +31,12 @@ dependency on one is refused.
 **In flight.** A merge, integration or launch under way is not interrupted.
 The drop is recorded (`dropped.pending`), nothing of the item starts, and the
 first coordinator pass after the call ends applies it (`control.ApplyDrops`).
-If the merge landed, the task is done, the drop is void and the operator is
-told once. A launch with no known outcome is ended by `engine attempt
+If the merge or integration landed, the task is done, its drop is void and
+the operator is told once; a plan's drop still takes the rest of the plan. A launch with no known outcome is ended by `engine attempt
 reconcile`, which the reply names. A merge call that ended with no answer
 does not hold the drop, and is not made again, as a retry could merge the
-dropped work: the operator is asked to check the PR.
+dropped work: the operator is asked to check the PR. Nor does an integration
+whose branch is missing or moved: the operator is asked to check the branch.
 
 **The rest of the plan** goes on. Dropped tasks count for nothing in progress,
 lint and completion, and a plan finishes once its other tasks are done and at
