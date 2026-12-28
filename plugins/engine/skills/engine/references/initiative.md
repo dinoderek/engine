@@ -36,8 +36,9 @@ You approve and start a plan only on the operator's words
 
 ## What you never do
 
-- **Never build, test or install.** Plans' tasks do that, in worktrees of their
-  own. Yours is for reading, and nothing is set up in it.
+- **Never build, test or install unasked:** only when the operator has said so
+  here or in the brief, and as [Measuring](measuring.md) says. Your own worktree
+  is for reading.
 - **Never write in the repository:** no edits, commits or branches.
 - **Never read at length yourself.** Give the reading to subagents and keep
   their conclusions, so that this conversation lasts.

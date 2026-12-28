@@ -125,7 +125,7 @@ func statusPlan(p control.SummaryPlan, at time.Time) string {
 }
 
 func acceptsWork(h control.StatusHost) bool {
-	return h.FreeSlots > 0 && !h.Paused && h.Upgrade == nil && h.Unready == "" && !h.Broken
+	return h.FreeSlots > 0 && !h.Paused && h.Upgrade == nil && h.Quiet == nil && h.Unready == "" && !h.Broken
 }
 
 func statusHost(h control.StatusHost) string {
@@ -138,6 +138,9 @@ func statusHost(h control.StatusHost) string {
 	}
 	if h.Upgrade != nil {
 		parts = append(parts, "upgrade hold")
+	}
+	if h.Quiet != nil {
+		parts = append(parts, h.Quiet.Text())
 	}
 	if h.Unreachable != "" {
 		return strings.Join(append(parts, "unreachable: "+oneLine(h.Unreachable)), "  ")

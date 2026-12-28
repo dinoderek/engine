@@ -8,7 +8,7 @@ For dispatch, Git credentials and run credential files, load `coordinator.md`.
 
 **One file, every host.** `~/.config/engine/hosts.toml` is the same on every host (`engine setup --host <name>` copies it); each host's own name is in `~/.config/engine/host`.
 
-**Names and addresses.** The `[host.<name>]` key names the host. Its `address` goes directly to `ssh`.
+**Addresses** go directly to `ssh`.
 
 **Slots.** `(ram_gb - reserve_gb) / gb_per_session`, rounded down, is a host's sessions; `max_sessions` replaces it. The host counts live windows with same-named runs, so never an initiative's session (`initiative-sessions.md`). The coordinator discounts an executor waiting at the prompt on its own merge request from ordinary, heavy and harness counts. Its window stays live for observation and duplicate prevention. Dialogs, background jobs, limits and uncertain identities keep their slots. Pending wakes reserve capacity on the original host before new placements, oldest message first across plans. The server's host status reports this adjusted capacity.
 
@@ -40,13 +40,13 @@ capabilities = ["linux", "vm", "docker"]
 bin = { claude = "~/.local/bin/claude", codex = "~/.local/bin/codex" }
 ```
 
-**Services.** The optional `services` table names the control server's `systemctl --user` unit on its host, and optionally, as `ui`, the dashboard's (`engine ui`) unit, which must differ from the server's. Another manager, one key without the other, a `ui` without both, or a unit not ending `.service` is refused at load. Only one host may record it: that host is where `engine server status|restart` and the watcher reach the server; each of them refuses a config where several do.
+**Services.** The optional `services` table names the control server's `systemctl --user` unit on its host, and optionally, as `ui`, the dashboard's (`engine ui`) unit, which must differ from the server's. Another manager, one key without the other, a `ui` without both, or a unit not ending `.service` is refused at load. Only one host may record it: that host is where `engine server status|restart` and the watcher reach the server.
 
 Each harness runs through its pinned `bin`, never a `PATH` lookup. For launch lines, tiers and roles such as `decider`, load `launch-lines.md`.
 
 **Recovery.** For the optional `[recovery]` table, load `recovery-policy.md`.
 
-**API keys.** An `[api_keys.<name>]` table declares a named API key a task may select instead of its harness's usual sign-in. It holds metadata only: non-empty `hosts` and `harnesses`, each defined in the file; any other key, a secret or a path included, is refused at load. A name is letters, digits, `-` and `_`, starting with a letter or digit. Setup and `engine serve` refuse a declaration whose harness's adapter cannot run on a named key. Each listed host stores the key itself: to enroll, check or smoke it, load `operator-setup.md`.
+**API keys.** An `[api_keys.<name>]` table declares a named API key a task may select instead of its harness's usual sign-in. It holds metadata only: non-empty `hosts` and `harnesses`, each defined in the file; any other key, a secret or a path included, is refused at load. Setup and `engine serve` refuse a declaration whose harness's adapter cannot run on a named key. Each listed host stores the key itself: to enroll, check or smoke it, load `operator-setup.md`.
 
 ```toml
 [api_keys.codex-openai]
@@ -56,15 +56,17 @@ harnesses = ["codex"]
 
 ## Placement
 
-In start order, each ready task goes to a host with a free slot (a heavy slot for a heavy task), the chosen harness signed in, launchable and under its cap, every capability the task requires, not paused (`engine host pause`) nor held by `engine upgrade` (`readiness.md`), a tmux server whose working directory exists (`tmux.md`), a passed readiness probe for its repo (`readiness.md`), and no usage limit on that host × harness (`session-signals.md`, "Death at a limit"). Among those, most free slots wins, then fewest capabilities, then lowest name.
+In start order, each ready task goes to a host with a free slot (a heavy slot for a heavy task), the chosen harness signed in, launchable and under its cap, every capability the task requires, not paused, held quiet or held by `engine upgrade` (`readiness.md`), a tmux server whose working directory exists (`tmux.md`), a passed readiness probe for its repo (`readiness.md`), and no usage limit on that host × harness (`session-signals.md`, "Death at a limit"). Among those, most free slots wins, then fewest capabilities, then lowest name.
 
-**Paused.** A pause is the operator's (`engine host pause`) or recovery's own; the host record and `engine host status` say whose. The operator's pause, resume or move takes recovery's over, a resume lifts an upgrade's hold too, and recovery lifts only its own: to change that, load `recovery-classes.md`.
+**Paused.** A pause is the operator's (`engine host pause`) or recovery's own; the host record and `engine host status` say whose. The operator's pause, resume or move takes recovery's over, a resume lifts an upgrade's hold and a quiet hold too, and recovery lifts only its own: to change that, load `recovery-classes.md`.
+
+**Quiet.** `engine host quiet` keeps new sessions, keyed ones too, off a host for a measurement. It never sets, lifts or replaces a pause or an upgrade's hold. Its end applies when the record is read (`QuietAt`), so no pass or restart prolongs it. For who holds it and when it ends early, load `initiative-sessions.md`.
 
 **Named API keys.** Keyed tasks keep their harness and require in-scope hosts advertising the key ready. Host status reports local readiness without paths or key bytes. Keyed placement skips subscription sign-in and usage gates.
 
 **Launchable.** Each `status` reports, per harness the host lists, whether its pinned binary is an executable file, by a stat that never runs it. Placement skips an unlaunchable host × harness, and the wait names it; the pair is back on the first `status` that finds the binary. The operator gets one note per host, harness and reason, naming `engine setup --host <h>`.
 
-**Load.** Each `status` carries a load sample: 1-minute load, CPU count and, above 1.5 load per CPU, the five busiest processes. The server keeps one per host per pass for 14 days.
+**Load.** Each `status` carries a load sample. The server keeps one per host per pass for 14 days.
 
 **Refused.** A task whose launch a host refused for its own setup (an attempt ended `refused`, not by the operator's stop or move: `control-server.md`) avoids that host × harness for 10 minutes, as the refusal may have a cause `status` cannot see; after that, the pair is back once `status` shows it launchable. An unpinned card may take another harness on the host, a pinned one only another host, a moved task only where its move sends it. With none, the task waits without a placement notice, the operator having had the refusal's; a refusal `status` cannot see is then tried again every 10 minutes, telling the operator only of a new reason.
 
@@ -76,7 +78,7 @@ An unplaced task stays ready; the operator is notified once if no host could tak
 
 ## Attempts and naming
 
-An attempt is the session registry: the server's record of a task's or plan's session (host, harness, run ID, tmux window, state; `engine attempt list`). `engine ps`, `engine attach` and the dashboard resolve through it.
+An attempt is the session registry: the server's record of a task's or plan's session (`engine attempt list`). `engine ps`, `engine attach` and the dashboard resolve through it.
 
 To change how a session starts, load `session-start.md`.
 

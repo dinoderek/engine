@@ -178,7 +178,7 @@ func (s Service) closeInitiative(tx *Tx, a Actor, item Item, change InitiativeCh
 	s.endRounds(tx, item.ID, "the initiative was closed")
 	var notes []string
 	if k, ok := tx.KeptSession(item.ID); ok && k.Open {
-		s.endKept(tx, a, k, EndClosed, "closed: the initiative was closed")
+		s.closeKept(tx, a, k, "closed: the initiative was closed")
 		notes = append(notes, "Its session closes.")
 	}
 	if page := tx.pageOf(item.ID); page.Kept() {

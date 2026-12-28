@@ -94,6 +94,14 @@ const scenarios = {
       assert.ok(text.includes(want), want + " missing in " + text);
     }
   }),
+  "Now shows a host held quiet, which takes no work": () => page("#/now", { status: {
+    at: TO, hosts_at: FROM, sessions: 0, running: [], next: [],
+    hosts: [{ name: "mac", slots: 3, free_slots: 2, heavy_slots: 1, heavy_busy: 0, free_heavy_slots: 1, quiet_hold: { by: "eng-speed-n9", until: TO } }],
+  } }, async (t) => {
+    const text = t.$("now-results").textContent;
+    assert.ok(text.includes("Held quiet for eng-speed-n9 until "), text);
+    assert.ok(!text.includes("Light or heavy work"), text);
+  }),
   "the page reads the last day and says what it holds": () => page("#/progress", {}, async (t) => {
     assert.deepEqual(t.fx.log, ["?since=24h"]);
     assert.equal(t.$("progress").hidden, false);

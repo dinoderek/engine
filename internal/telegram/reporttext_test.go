@@ -45,6 +45,9 @@ func goldenStatus() control.StatusReport {
 			host("held", func(h *control.StatusHost) {
 				h.FreeSlots, h.Paused, h.Upgrade, h.Unready, h.RunsError = 3, true, &control.UpgradeHold{}, "no directory", "x"
 			}),
+			host("quiet", func(h *control.StatusHost) {
+				h.FreeSlots, h.Quiet = 3, &control.QuietHold{By: "demo-goal-n9", Until: reportTo.Add(time.Hour)}
+			}),
 			host("keys", func(h *control.StatusHost) { h.Paused, h.PauseSubscriptionsOnly = true, true }),
 		},
 	}

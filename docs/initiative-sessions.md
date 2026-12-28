@@ -1,6 +1,6 @@
 # Kept sessions
 
-> **Owns:** the session engine keeps open for an initiative: the server's record and loop, and on its host its window, conversation, worktree and copies, the five `session-*` host ops, and its rounds, their messages and approval in the session. **Not here:** what the session may do on the server (`initiatives.md`), the adapter contract (`harnesses.md`), the operator's typed text and its signing (`pane-input.md`), a task's session (`session-start.md`).
+> **Owns:** the session engine keeps open for an initiative: the server's record and loop, and on its host its window, conversation, worktree and copies, the five `session-*` host ops, and its rounds, their messages and approval in the session, and its quiet hold of a host. **Not here:** what the session may do on the server (`initiatives.md`), the adapter contract (`harnesses.md`), the operator's typed text and its signing (`pane-input.md`), a task's session (`session-start.md`).
 
 A kept session is a window on a conversation engine names, so a later window
 resumes it after a death, a reboot or an upgrade. The operator talks to it:
@@ -20,7 +20,8 @@ model. What it cannot read means wait, since a second window on a conversation
 is worse than none.
 
 - **Alive:** nothing, however long it is idle.
-- **Host unreachable, paused, held by an upgrade, or at a usage limit:** wait. A
+- **Host unreachable, paused, held by an upgrade or for another's quiet hold, or
+  at a usage limit:** wait. A
   host whose engine has no session ops is told once.
 - **Window gone:** resume, in the same attempt.
 - **Two resumes in a row whose windows end within `KeptShort`, a copy's directory gone, or
@@ -113,6 +114,25 @@ Any update on the plan or a card counts as a change unless its kind is in
 leave an update on its plan. The approval is the operator's. It keeps the quote
 and its message, in the plan's thread and for a week in `engine summary`, so that
 they can check it. It never approves a merge.
+
+## Holding a host quiet
+
+`engine host quiet` (`internal/control/quiethold.go`) lets the operator or an
+initiative's session keep new sessions off a host while it measures. A plan's
+task sessions have no right to it.
+
+- **One holder a host,** and a session ends only its own hold. The operator ends
+  any, also with `engine host resume`.
+- **It ends by itself,** at most `QuietLimit` after it began. A repeat by its
+  holder moves the end within that, and tells no one; a session's new hold tells
+  the operator once.
+- **It ends early when the session is closed for good:** by the operator, or with
+  its initiative. A resume, or a new conversation in place of a lost one, keeps
+  it. Whatever closes a session for good must call `closeKept`.
+- **Its holder's own session may resume there,** to go on and to end it.
+- **The reply lists the sessions still running there** by name, state and start,
+  and nothing else of them. Other initiatives' are apart, in `kept`: they never
+  end, so a holder waits until none of them works.
 
 ## No run
 

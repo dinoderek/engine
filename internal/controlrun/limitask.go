@@ -20,7 +20,7 @@ func (c *Coordinator) sawLimits(fleet reconcile.Fleet) {
 	asked := map[string]bool{}
 	var reads []control.LimitRead
 	err := read(c.Service.Store, func(tx *control.Tx) error {
-		f.Now, f.Limits, f.Hosts = c.now(), control.HarnessLimits(tx), pausedHosts(tx, fleet.Hosts)
+		f.Now, f.Limits, f.Hosts = c.now(), control.HarnessLimits(tx), pausedHosts(tx, fleet.Hosts, c.now())
 		f = applyBackendBalance(tx, f)
 		for _, root := range tx.CoordinatedItems() {
 			if root.Kind == "task" {

@@ -13,7 +13,7 @@ import (
 	"github.com/dinoderek/engine/internal/control"
 )
 
-const hostUsage = "usage: engine host status --all [--json]\n       engine host log <host> [--before <sequence>]\n       engine host pause|resume <host>\n       engine host move <host> [--harness <harness>] [--yes]\n"
+const hostUsage = "usage: engine host status --all [--json]\n       engine host log <host> [--before <sequence>]\n       engine host pause|resume <host>\n       " + quietUsage + "\n       engine host move <host> [--harness <harness>] [--yes]\n"
 
 // hostMain is `engine host status --all`: the fleet as the coordinator's
 // latest pass read it, a table or, with --json, the op's reply. It reads the
@@ -85,6 +85,9 @@ func renderHostStatus(w io.Writer, s control.HostStatus, now time.Time) error {
 		}
 		if h.Upgrade != nil {
 			name += " (held until engine upgrade's setup of it passes)"
+		}
+		if h.Quiet != nil {
+			name += " (" + h.Quiet.Text() + ")"
 		}
 		if h.Unreachable != "" {
 			fmt.Fprintf(tw, "%s\tno: %s\t-\t-\t-\n", name, oneLine(h.Unreachable))

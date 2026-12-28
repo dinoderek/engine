@@ -218,9 +218,12 @@ func hostNote(h control.StatusHost) string {
 	say(h.Paused && !h.PauseSubscriptionsOnly, "paused")
 	say(h.PauseSubscriptionsOnly, "subscriptions paused")
 	say(h.Upgrade != nil, "held by an upgrade")
+	if h.Quiet != nil {
+		say(true, h.Quiet.Text())
+	}
 	say(h.Unready != "", h.Unready)
 	say(h.RunsError != "", "its sessions cannot be read")
-	if h.FreeSlots > 0 && !h.Paused && h.Upgrade == nil && h.Unready == "" && !h.Broken {
+	if h.FreeSlots > 0 && !h.Paused && h.Upgrade == nil && h.Quiet == nil && h.Unready == "" && !h.Broken {
 		free := fmt.Sprintf("%d free", h.FreeSlots)
 		if h.FreeHeavySlots == 0 {
 			free += ", light work only"

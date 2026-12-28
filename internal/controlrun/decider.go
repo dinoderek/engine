@@ -121,7 +121,7 @@ func (c *Coordinator) deciderFleet() (*hosts.Config, reconcile.Fleet) {
 	}
 	fleet := c.readFleet(cfg, local)
 	err = read(c.Service.Store, func(tx *control.Tx) error {
-		fleet.Now, fleet.Limits, fleet.Hosts = c.now(), control.HarnessLimits(tx), pausedHosts(tx, fleet.Hosts)
+		fleet.Now, fleet.Limits, fleet.Hosts = c.now(), control.HarnessLimits(tx), pausedHosts(tx, fleet.Hosts, c.now())
 		return nil
 	})
 	if err != nil {

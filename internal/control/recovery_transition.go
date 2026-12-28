@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"slices"
+	"time"
 )
 
 // TransitionOps are recovery's transitions of an item's execution: a
@@ -141,7 +142,7 @@ func (s Service) replaceable(tx *Tx, item Item, r Request) (Attempt, error) {
 			"the coordinator's latest pass did not read host %s: nothing shows %s's session there can be stopped, so recovery does not replace it", at.Host, item.ID)}
 	}
 	if r.Op != "recovery-move" {
-		if why := landing(tx, fleet, at.Host, at); why != "" {
+		if why := landing(tx, fleet, at.Host, at, s.now()); why != "" {
 			return at, problem(409, "%s cannot restart on %s: %s", item.ID, at.Host, why)
 		}
 		return at, nil
@@ -150,13 +151,13 @@ func (s Service) replaceable(tx *Tx, item Item, r Request) (Attempt, error) {
 		if at.APIKeyName != "" || item.APIKeyName != "" || item.Harness != "" || in.Harness == "" || in.Harness == at.Harness {
 			return at, problem(400, "a move to %s's own host %s requires an unpinned subscription task and another harness", item.ID, at.Host)
 		}
-		if why := landing(tx, fleet, in.Host, Attempt{Harness: in.Harness}); why != "" {
+		if why := landing(tx, fleet, in.Host, Attempt{Harness: in.Harness}, s.now()); why != "" {
 			return at, problem(409, "%s cannot move on %s: %s", item.ID, in.Host, why)
 		}
 		return at, nil
 	}
 	if !slices.ContainsFunc(fleet.Hosts, func(h HostRow) bool {
-		return h.Name != at.Host && (in.Host == "" || h.Name == in.Host) && landing(tx, fleet, h.Name, Attempt{APIKeyName: at.APIKeyName}) == ""
+		return h.Name != at.Host && (in.Host == "" || h.Name == in.Host) && landing(tx, fleet, h.Name, Attempt{APIKeyName: at.APIKeyName}, s.now()) == ""
 	}) {
 		return at, problem(409, "%s has no other host to move to that was read, is not paused and is ready", item.ID)
 	}
@@ -171,15 +172,17 @@ func limitMove(at Attempt, op string) bool {
 
 // landing says why a replacement like at, on its key and, when it names
 // one, its harness, could not launch on host as the latest pass saw it, or
-// is empty: it was not read, it is paused for such a launch, it is not
+// is empty: it was not read, it is held quiet or paused for such a launch at now, it is not
 // ready, or, for a launch on no key, the harness is signed out there. Recovery never ends a session
 // that nothing could replace.
-func landing(tx *Tx, fleet HostStatus, host string, at Attempt) string {
+func landing(tx *Tx, fleet HostStatus, host string, at Attempt, now time.Time) string {
 	i := slices.IndexFunc(fleet.Hosts, func(h HostRow) bool { return h.Name == host })
 	switch {
 	case !fleet.read(host):
 		return "its host was not read"
-	case tx.Host(host).LaunchPaused(at.APIKeyName):
+	case tx.Host(host).QuietAt(now) != nil:
+		return "its host is " + tx.Host(host).Quiet.Text()
+	case tx.Host(host).LaunchPaused(at.APIKeyName, now):
 		return "its host is paused"
 	case fleet.Hosts[i].Unready != "":
 		return "its host is not ready"

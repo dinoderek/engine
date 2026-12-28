@@ -127,7 +127,7 @@ func (s Service) takes(tx *Tx, task Item, at Attempt, host string) error {
 		}
 		if fault := row.LaunchFaults[harness]; fault != "" {
 			why = "it cannot launch " + harness + ": " + fault
-		} else if why = landing(tx, fleet, host, Attempt{APIKeyName: next.APIKeyName, Harness: harness}); why == "" {
+		} else if why = landing(tx, fleet, host, Attempt{APIKeyName: next.APIKeyName, Harness: harness}, s.now()); why == "" {
 			return nil
 		}
 	}
