@@ -70,13 +70,10 @@ func overridable(tx *Tx, item Item, r Request) error {
 	if err := noIdea(tx, item, "override"); err != nil {
 		return err
 	}
+	if r.State == StateCancelled || r.State == "dropped" {
+		return dropInstead(tx, item)
+	}
 	switch {
-	case (r.State == StateCancelled || r.State == "dropped") && Root(tx, item).Delivered != nil:
-		return problem(409, "%s is delivered: its work is on the default branch, so it stays done", item.ID)
-	case (r.State == StateCancelled || r.State == "dropped") && item.State == "done":
-		return problem(400, "%s is done: override it to an open status, then engine drop %s", item.ID, item.ID)
-	case r.State == StateCancelled || r.State == "dropped":
-		return problem(400, "engine drop %s drops it", item.ID)
 	case !slices.Contains(states, r.State):
 		return problem(400, "a %s's status is one of %s", item.Kind, strings.Join(states, ", "))
 	case item.Deleted != nil:
@@ -98,6 +95,19 @@ func overridable(tx *Tx, item Item, r Request) error {
 		return overridablePlan(tx, item, r)
 	}
 	return overridableTask(tx, item, r)
+}
+
+// dropInstead refuses to override item to dropped, naming what drops it.
+func dropInstead(tx *Tx, item Item) error {
+	switch {
+	case item.State == StateCancelled:
+		return problem(409, "%s is already dropped", item.ID)
+	case item.State != "done":
+		return problem(400, "engine drop %s drops it", item.ID)
+	case Root(tx, item).Delivered != nil:
+		return problem(409, "%s is delivered: its work is on the default branch, so it stays done", item.ID)
+	}
+	return problem(400, "%s is done: override it to an open status, then engine drop %s", item.ID, item.ID)
 }
 
 // overrideField refuses a force on any operation but an override, which it

@@ -122,15 +122,17 @@ func TestAnOverrideBringsDoneWorkBack(t *testing.T) {
 	}
 }
 
-// A launch whose outcome never comes, and a plan move that never settles,
-// yield to a force, for a task and for a planner.
+// force is overrideTo, ending what never settles.
+func force(id, state string) Request {
+	r := overrideTo(id, state)
+	r.Force = true
+	return r
+}
+
+// A launch whose outcome never comes yields to a force, for a task and for a
+// planner.
 func TestAForcedOverrideEndsWhatNeverSettles(t *testing.T) {
 	t.Parallel()
-	force := func(id, state string) Request {
-		r := overrideTo(id, state)
-		r.Force = true
-		return r
-	}
 	s := service(t)
 	repo, plan := repoPlan(t, s)
 	task := newTask(t, s, repo.ID, plan.ID)
@@ -148,6 +150,14 @@ func TestAForcedOverrideEndsWhatNeverSettles(t *testing.T) {
 		if p := refused(t, s, overrideTo(tt.item.ID, tt.state)); p.Status != 409 || !strings.Contains(p.Message, "--force") {
 			t.Fatalf("%s during its launch: %+v", tt.item.Kind, p)
 		}
+		if tt.item.Kind == "task" {
+			for _, state := range []string{"in-review", "needs-human"} {
+				p := refused(t, s, force(tt.item.ID, state))
+				if at := attemptOf(t, s, a.Attempt); p.Status != 409 || !strings.Contains(p.Message, "todo with --force") || at.State != "dispatching" {
+					t.Fatalf("forced to %s during its launch: %+v, %+v", state, p, at)
+				}
+			}
+		}
 		out := call(t, s, op, force(tt.item.ID, tt.state))
 		if out.Item.State != tt.state || !strings.Contains(strings.Join(out.Changes[0].Notes, " "), "close the window") {
 			t.Fatalf("a forced %s: %+v, %+v", tt.item.Kind, out.Item, out.Changes)
@@ -156,7 +166,12 @@ func TestAForcedOverrideEndsWhatNeverSettles(t *testing.T) {
 			t.Errorf("the forced %s's launch: %+v", tt.item.Kind, at)
 		}
 	}
+}
 
+// A plan move that never settles yields to a force, which no other operation
+// takes.
+func TestAForcedOverrideCallsOffAPlanMove(t *testing.T) {
+	t.Parallel()
 	d := newDelivering(t)
 	edit(t, d.s.Store, func(tx *Tx) {
 		two := tx.item(d.two.ID)
@@ -244,7 +259,7 @@ func TestAnOverrideMovesATaskWithItsSession(t *testing.T) {
 	task := newTask(t, s, repo.ID, plan.ID)
 	plan = approve(t, s, plan)
 	call(t, s, op, Request{Op: "run", ID: plan.ID})
-	for _, state := range sessionStates {
+	for _, state := range []string{"in-review", "needs-human"} {
 		if p := refused(t, s, overrideTo(task.ID, state)); p.Status != 409 || !strings.Contains(p.Message, "override it to todo") {
 			t.Errorf("%s without a session: %+v", state, p)
 		}
@@ -333,6 +348,7 @@ func TestOverrideRefusals(t *testing.T) {
 		"the same state":          {overrideTo(d.two.ID, "todo"), 409, "already todo"},
 		"another repository's PR": {with(d.two.ID, "done", func(r *Request) { r.Item.PR = externalPR("other/demo") }), 400, "for this repository"},
 		"a PR on an open task":    {with(d.two.ID, "failed", func(r *Request) { r.Item.PR = finalPR }), 400, "only done"},
+		"a dropped task again":    {overrideTo(dropped.ID, "dropped"), 409, "already dropped"},
 		"a dropped task to open":  {overrideTo(dropped.ID, "todo"), 409, "engine reopen"},
 		"a deleted task":          {overrideTo(gone.ID, "done"), 409, "engine restore"},
 	} {
@@ -347,5 +363,11 @@ func TestOverrideRefusals(t *testing.T) {
 	})
 	if p := refused(t, d.s, overrideTo(d.plan.ID, "planned")); p.Status != 409 || !strings.Contains(p.Message, "is delivered") {
 		t.Errorf("a delivered plan: %+v", p)
+	}
+	for state, says := range map[string]string{"todo": "engine drop", "done": "stays done"} {
+		edit(t, d.s.Store, func(tx *Tx) { two := tx.item(d.two.ID); two.State = state; tx.PutItem(two) })
+		if p := refused(t, d.s, overrideTo(d.two.ID, StateCancelled)); !strings.Contains(p.Message, says) {
+			t.Errorf("dropping a delivered plan's %s task: %+v, want %q", state, p, says)
+		}
 	}
 }
