@@ -55,7 +55,9 @@ func TestResolveAsksGH(t *testing.T) {
 	} {
 		gh := &fakeGH{reply: c.reply}
 		r := New(gh.run, func() time.Time { return epoch })
-		r.timeout = time.Millisecond
+		if c.name == "a timeout" { // the others must not depend on how fast the machine is
+			r.timeout = time.Millisecond
+		}
 		got, err := r.Resolve(context.Background(), "owner/demo", "")
 		switch {
 		case c.err == "" && (err != nil || got != Branch{Name: c.want, Source: SourceGH}):
