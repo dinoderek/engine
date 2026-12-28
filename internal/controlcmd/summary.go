@@ -34,7 +34,7 @@ func printSummary(w io.Writer, s *control.WorkSummary, asJSON bool) error {
 		fmt.Fprintf(&b, "   %d unseen decisions (engine decisions)\n", s.Unseen)
 	}
 	for _, a := range s.Approved {
-		fmt.Fprintf(&b, "   %s approved on your words in the session of %s, %s: “%s”\n", summaryText(cmp.Or(a.Name, a.Plan)), a.Initiative, a.At.UTC().Format("02 Jan 15:04 UTC"), summaryText(a.Text))
+		fmt.Fprintf(&b, "   %s approved on your words in the session of %s, %s: “%s” (message %d)\n", summaryText(cmp.Or(a.Name, a.Plan)), a.Initiative, a.At.UTC().Format("02 Jan 15:04 UTC"), summaryText(a.Shown), a.Message)
 	}
 	if len(s.Attention) == 0 && s.Unseen == 0 && len(s.Approved) == 0 {
 		b.WriteString("   None.\n")

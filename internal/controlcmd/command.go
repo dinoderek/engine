@@ -371,7 +371,8 @@ func splitFlags(args []string) ([]string, []string) {
 			continue
 		}
 		flags = append(flags, a)
-		if strings.Contains(a, "=") || a == "--operator" || a == "--json" || a == "--server" || a == "--yes" || a == "--alone" || a == "--idea" {
+		if strings.Contains(a, "=") || a == "--operator" || a == "--json" || a == "--server" || a == "--yes" || a == "--alone" || a == "--idea" ||
+			a == "--review" || a == "--unchanged" || a == "--quiet" {
 			continue
 		}
 		if i+1 < len(args) {

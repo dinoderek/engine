@@ -37,6 +37,8 @@ type SessionApproval struct {
 	Title      string    `json:"title,omitempty"`
 	Initiative string    `json:"initiative"`
 	At         time.Time `json:"at"`
+	// Shown is the quote with an ellipsis where the message goes on.
+	Shown string `json:"shown"`
 }
 
 // planChanged is the last update that changed what plan or a card of it says:
@@ -60,11 +62,11 @@ func (s Service) approveQuoted(tx *Tx, a Actor, own, plan Item, r Request) (Resp
 		return Response{}, problem(403, "only the operator approves %s: ask them here, then give their own words with --quote", plan.ID)
 	}
 	changed := tx.planChanged(plan.ID)
-	message := approving(tx, a, own, changed, quote)
+	message, unsure := approving(tx, a, own, changed, quote)
 	if message.ID == 0 {
 		return Response{}, &Problem{Status: 409, Reason: ReasonNoQuote, Message: fmt.Sprintf(
 			"no verified message typed in this session after %s or a card of it last changed, at %s, holds that quote. Show the operator the plan as it is now and ask whether to start it, "+
-				"then quote their answer word for word, from one message. One typed in the last minute may still be on its way: try again shortly", plan.ID, changed.At.Format(time.RFC3339))}
+				"then quote their answer word for word, from one message. One typed in the last minute may still be on its way: try again shortly%s", plan.ID, changed.At.Format(time.RFC3339), unsure)}
 	}
 	plan.State, plan.ApprovedVersion = "approved", plan.Version
 	if err := s.coordinate(tx, &plan, "run", nil); err != nil {
@@ -81,16 +83,26 @@ func (s Service) approveQuoted(tx *Tx, a Actor, own, plan Item, r Request) (Resp
 
 // approving is the first message typed in the session of own after changed
 // that holds quote, or none. Both clocks must say after: the server recorded
-// it later, and the host's clock, when it was typed, reads later too, with
-// nothing allowed for a clock that runs behind.
-func approving(tx *Tx, a Actor, own Item, changed Update, quote string) Update {
+// it later, and the host's clock, when it was entered, reads later too, with
+// nothing allowed for a clock that runs behind. One whose time proves nothing
+// is passed over, and unsure says why.
+func approving(tx *Tx, a Actor, own Item, changed Update, quote string) (message Update, unsure string) {
 	for u := range tx.UpdatesAfter(changed.ID, own.ID) {
-		if u.Kind == KindPaneMessage && u.Author == a.Name && u.Pane != nil && u.Pane.Vouched &&
-			u.At.After(changed.At) && u.Pane.At.After(changed.At) && !isHarnessCommand(u.Body) && hasQuote(u.Body, quote) {
-			return u
+		if u.Kind != KindPaneMessage || u.Author != a.Name || u.Pane == nil || !u.Pane.Vouched || !u.At.After(changed.At) ||
+			isHarnessCommand(u.Body) || !hasQuote(u.Body, quote) {
+			continue
+		}
+		switch {
+		case u.Pane.Entered.IsZero():
+			unsure = fmt.Sprintf(". Message %d has the words, but its host could not tell when they were typed", u.ID)
+		case u.Pane.At.After(u.At):
+			unsure = fmt.Sprintf(". Message %d has the words, but the clock of its host runs ahead of the server's, so it does not tell when they were typed: "+
+				"the operator can set the clock right, or approve the plan with engine plan approve in their own terminal", u.ID)
+		case u.Pane.Entered.After(changed.At):
+			return u, ""
 		}
 	}
-	return Update{}
+	return Update{}, unsure
 }
 
 // sessionApprovals are the approvals in a session of late, newest first.
@@ -101,7 +113,7 @@ func (t *Tx) sessionApprovals(now time.Time) []SessionApproval {
 			break
 		}
 		plan, at := t.item(u.Item), t.attempt(u.Quote.Attempt)
-		out = append(out, SessionApproval{PaneQuote: *u.Quote, Update: u.ID, Plan: plan.ID, Name: WorkName(t.item(plan.Repo), plan), Title: Summary(plan.Title), Initiative: at.Item, At: u.At})
+		out = append(out, SessionApproval{PaneQuote: *u.Quote, Update: u.ID, Plan: plan.ID, Name: WorkName(t.item(plan.Repo), plan), Title: Summary(plan.Title), Initiative: at.Item, At: u.At, Shown: cutEnds(t.update(u.Quote.Message).Body, u.Quote.Text)})
 	}
 	return out
 }

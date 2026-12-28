@@ -3,6 +3,7 @@ package harness
 import (
 	"encoding/json"
 	"io"
+	"time"
 )
 
 // CoreEntries are the `engine hook <entry>` commands every harness gets, which
@@ -46,6 +47,10 @@ type Prompt struct {
 	// harness added, such as a subagent's report or a background task's
 	// notice, rather than one a person typed.
 	Injected bool
+	// Entered is when a person entered it, never later than they did: text
+	// entered during a turn is submitted only after it. It is zero when the
+	// transcript does not tell.
+	Entered time.Time
 }
 
 // EventKind is what a hook event means to engine.

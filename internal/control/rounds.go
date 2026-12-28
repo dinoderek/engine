@@ -416,8 +416,13 @@ func (s Service) checkDocument(harness, address string) error {
 
 // clearInvitations ends the invitations of initiative that still stand.
 func (s Service) clearInvitations(tx *Tx, initiative, why string) {
+	s.clearBefore(tx, initiative, why, s.now())
+}
+
+// clearBefore ends those of initiative that were ready by at.
+func (s Service) clearBefore(tx *Tx, initiative, why string, at time.Time) {
 	for _, r := range tx.Rounds(initiative) {
-		if !r.Ready.IsZero() && r.Cleared.IsZero() {
+		if !r.Ready.IsZero() && !r.Ready.After(at) && r.Cleared.IsZero() {
 			r.Cleared, r.Why = s.now(), why
 			tx.putRound(r)
 		}
@@ -433,12 +438,10 @@ func (s Service) endRounds(tx *Tx, initiative, why string) {
 	}
 }
 
-// invited ends the standing invitation of initiative, if it is one, once the
-// operator types in its session at at: they are there.
+// invited ends the invitations of initiative, if it is one, that stand when
+// the operator types in its session at at: they are there.
 func (s Service) invited(tx *Tx, initiative string, at time.Time) {
-	if r := tx.round(initiative); !r.Ready.IsZero() && at.After(r.Ready) {
-		s.clearInvitations(tx, initiative, "the operator is in the session")
-	}
+	s.clearBefore(tx, initiative, "the operator is in the session", at)
 }
 
 // RoundStep records that engine did step of the open round of attempt's

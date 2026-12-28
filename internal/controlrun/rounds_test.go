@@ -177,6 +177,46 @@ func TestAnUpgradedEngineRestartsTheWindowOnItsConversation(t *testing.T) {
 	k.wantTold("a restart")
 }
 
+// A window that ends while the session prepares is opened again, and the
+// session, which has stopped, is pointed to the round once more.
+func TestAResumedSessionIsPointedToItsRoundAgain(t *testing.T) {
+	t.Parallel()
+	k := newRoundLoop(t)
+	k.as(control.Request{Op: "pane-input", Body: "What about the cache?"})
+	k.wantTyped("talking", "round 1 of")
+	k.kill(k.dev, time.Hour)
+	k.pass()
+	k.wantTyped("opened again", "round 1 of")
+	k.wantTyped("once")
+	if r := k.round(); r.Points != 2 || k.shown().Attempt != k.attempt {
+		t.Errorf("the round: %+v", r)
+	}
+}
+
+// Nothing is done to a window that holds what the operator is writing.
+func TestADraftHoldsUpTheRound(t *testing.T) {
+	t.Parallel()
+	k := newRoundLoop(t)
+	for _, stage := range []string{control.UpgradeStart, control.UpgradeEnd} {
+		if _, err := k.c.Service.Execute(control.Actor{Name: "operator", Role: "operator"}, control.Request{Op: "upgrade", State: stage, Key: control.Secret()}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	k.now = k.now.Add(time.Minute)
+	k.wantTyped("due", "engine initiative saved")
+	k.saved()
+	k.report(func(r *hostops.SessionReport) { r.Unsent = true })
+	k.wantTyped("a draft")
+	if len(k.dev.closed) != 0 {
+		t.Fatalf("closed over a draft: %+v", k.dev.closed)
+	}
+	k.report(func(r *hostops.SessionReport) { r.Unsent = false })
+	k.pass()
+	if len(k.dev.closed) != 1 {
+		t.Errorf("closed %+v", k.dev.closed)
+	}
+}
+
 func TestAWorktreeWithChangesStaysAndIsNamed(t *testing.T) {
 	t.Parallel()
 	k := newRoundLoop(t)

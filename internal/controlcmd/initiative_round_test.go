@@ -12,9 +12,12 @@ import (
 func TestRoundCommandsParse(t *testing.T) {
 	t.Parallel()
 	for args, want := range map[string]control.RoundRequest{
-		"round n5 --review":    {Kind: control.RoundReview},
-		"saved n5":             {},
-		"saved n5 --unchanged": {Unchanged: true},
+		"round n5 --review":                             {Kind: control.RoundReview},
+		"round --review n5":                             {Kind: control.RoundReview},
+		"saved --unchanged n5":                          {Unchanged: true},
+		"ready --quiet n5 --kind next --summary Faster": {Kind: control.RoundNext, Summary: "Faster", Quiet: true},
+		"saved n5":                                      {},
+		"saved n5 --unchanged":                          {Unchanged: true},
 		"ready n5 --kind next --summary Faster --doc https://docs.example/d1": {Kind: control.RoundNext, Summary: "Faster", Document: "https://docs.example/d1"},
 		"ready n5 --kind review --summary Faster --file round.md":             {Kind: control.RoundReview, Summary: "Faster", File: "round.md"},
 		"ready n5 --kind next --summary Faster --quiet":                       {Kind: control.RoundNext, Summary: "Faster", Quiet: true},
@@ -69,8 +72,8 @@ func TestShowTellsTheRound(t *testing.T) {
 func TestTheSummaryTellsApprovalsInASession(t *testing.T) {
 	t.Parallel()
 	var buf bytes.Buffer
-	s := control.WorkSummary{Approved: []control.SessionApproval{{PaneQuote: control.PaneQuote{Text: "go ahead"}, Plan: "p7", Name: "demo-cache-p7", Initiative: "n5", At: time.Date(2026, 11, 7, 9, 0, 0, 0, time.UTC)}}}
-	if err := printSummary(&buf, &s, false); err != nil || !strings.Contains(buf.String(), "demo-cache-p7 approved on your words in the session of n5, 07 Nov 09:00 UTC: “go ahead”") {
+	s := control.WorkSummary{Approved: []control.SessionApproval{{PaneQuote: control.PaneQuote{Text: "go ahead", Message: 41}, Shown: "…go ahead", Plan: "p7", Name: "demo-cache-p7", Initiative: "n5", At: time.Date(2026, 11, 7, 9, 0, 0, 0, time.UTC)}}}
+	if err := printSummary(&buf, &s, false); err != nil || !strings.Contains(buf.String(), "demo-cache-p7 approved on your words in the session of n5, 07 Nov 09:00 UTC: “…go ahead” (message 41)") {
 		t.Errorf("%v: %s", err, buf.String())
 	}
 }

@@ -25,7 +25,7 @@ event() { printf '{"session_id":"%s","hook_event_name":"%s","transcript_path":"%
 case $2 in
 /compact) for e in PreCompact PostCompact; do event "$1" "$e" | engine hook conversation --harness claude; done; exit;;
 esac
-printf '{"type":"user","sessionId":"%s","message":{"role":"user","content":"%s"}}\n' "$1" "$2" >> "$transcript"
+printf '{"type":"user","sessionId":"%s","timestamp":"%s","promptSource":"typed","message":{"role":"user","content":"%s"}}\n' "$1" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$2" >> "$transcript"
 event "$1" UserPromptSubmit "$2" | engine hook prompt --harness claude
 case $2 in
 *"initiative saved"*) engine initiative saved @IN@ --unchanged;;
@@ -104,7 +104,7 @@ func TestARoundLeadsFromAPlansEndToTheNextPlansStart(t *testing.T) {
 	if !p.Coordinating || p.ApprovedVersion == 0 {
 		t.Errorf("the plan: %+v; %s", p, strings.Join(k.lines("reacted"), "\n"))
 	}
-	if text := k.run("", "summary"); !strings.Contains(text, "approved on your words in the session of "+in) || !strings.Contains(text, "“go ahead with it”") {
+	if text := k.run("", "summary"); !strings.Contains(text, "approved on your words in the session of "+in) || !strings.Contains(text, "“…go ahead with it” (message ") {
 		t.Errorf("the summary does not say so:\n%s", text)
 	}
 	if r := k.round(in); r.Cleared.IsZero() {

@@ -87,6 +87,9 @@ func quoted(tx *Tx, a Actor, question Update, quote string) Update {
 // that "go ahead" cut from "do not go ahead" does not read as all they said.
 func cutEnds(message, quote string) string {
 	message, quote = strings.Join(strings.Fields(message), " "), strings.Join(strings.Fields(quote), " ")
+	if message != quote && strings.HasPrefix(message, quote) {
+		return quote + "…" // it may end with the same words too
+	}
 	if !strings.HasPrefix(message, quote) {
 		quote = "…" + quote
 	}

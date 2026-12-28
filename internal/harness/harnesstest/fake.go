@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/dinoderek/engine/internal/harness"
 	"github.com/dinoderek/engine/internal/hosts"
@@ -221,7 +222,8 @@ func (h fakeHooks) Event(raw []byte) (harness.Event, error) {
 }
 
 // Prompts reads a fake transcript: one JSON string per line, or an object
-// {"injected": text} for a turn the harness injected.
+// {"injected": text} for a turn the harness injected and {"typed": text,
+// "entered": time} for one with the time a person entered it.
 func (fakeHooks) Prompts(transcript string) ([]harness.Prompt, error) {
 	data, err := os.ReadFile(transcript)
 	if err != nil {
@@ -230,15 +232,20 @@ func (fakeHooks) Prompts(transcript string) ([]harness.Prompt, error) {
 	var prompts []harness.Prompt
 	for _, line := range strings.Split(strings.TrimSpace(string(data)), "\n") {
 		var p string
-		var injected struct {
-			Text *string `json:"injected"`
+		var turn struct {
+			Injected *string   `json:"injected"`
+			Typed    string    `json:"typed"`
+			Entered  time.Time `json:"entered"`
 		}
 		switch {
 		case line == "":
 		case json.Unmarshal([]byte(line), &p) == nil:
 			prompts = append(prompts, harness.Prompt{Text: p})
-		case json.Unmarshal([]byte(line), &injected) == nil && injected.Text != nil:
-			prompts = append(prompts, harness.Prompt{Text: *injected.Text, Injected: true})
+		case json.Unmarshal([]byte(line), &turn) != nil:
+		case turn.Injected != nil:
+			prompts = append(prompts, harness.Prompt{Text: *turn.Injected, Injected: true})
+		case turn.Typed != "":
+			prompts = append(prompts, harness.Prompt{Text: turn.Typed, Entered: turn.Entered})
 		}
 	}
 	return prompts, nil

@@ -77,8 +77,10 @@ only in an idle session:
 5. Type the pointer to the round.
 
 A step is recorded once it is done and typed under a key, so a restart repeats
-none. A step that fails holds the round up for a time only, and the pointer says
-what was left out. Comments wait until the pointer is typed.
+none. A save, a compaction or a move that fails holds the round up for a time
+only, and the pointer says what was left out; text the operator has not sent
+holds it up until it is gone. Comments wait until the pointer is typed. A window
+that opens again while the session prepares gets the pointer again.
 
 **Ready.** `engine initiative ready` is refused while an ended plan lacks a
 result or a lesson, or when the adapter does not accept the document's address:
@@ -99,9 +101,12 @@ starts.
 `engine plan approve <plan> --quote "<words>"` from the session approves and
 starts a plan of its initiative. The words must be in one message that was typed
 in this very session, that the server verified (`pane-input.md`), and that is
-later, by both the host's clock and the server's, than the last change of the
-plan and of each card. There is no allowance for clock differences, unlike
-`engine answered`.
+later than the last change of the plan and of each card: the server received it
+later, and the operator entered it later by the host's clock, with no allowance
+for one that runs behind, unlike `engine answered`. A message whose time of entry
+the hook could not tell, or that was submitted later than the server received
+it, as by a clock that runs ahead, approves nothing. A lead shorter than the
+post took cannot be seen.
 
 Any update on the plan or a card counts as a change unless its kind is in
 `unchanging`, so a new kind is one until listed; a new way to change a card must

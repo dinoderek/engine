@@ -103,8 +103,8 @@ func (r *roundsLoop) last(method string) map[string]any {
 	return calls[len(calls)-1]
 }
 
-// links are the addresses of a message's buttons, by their text.
-func links(body map[string]any) map[string]string {
+// opens are the addresses of a message's buttons, by their text.
+func opens(body map[string]any) map[string]string {
 	out := map[string]string{}
 	keys, _ := body["reply_markup"].(map[string]any)
 	rows, _ := keys["inline_keyboard"].([]any)
@@ -133,27 +133,41 @@ func TestARoundInvitesOnceWithTwoButtonsAndIsCleared(t *testing.T) {
 		t.Errorf("the invitation: %v", sent)
 	}
 	balanced(t, text)
-	if got := links(sent); len(got) != 2 || got["Open session"] != "https://apps.example/s1" || got["Open document"] != "https://docs.example/d1" {
+	if got := opens(sent); len(got) != 2 || got["Open session"] != "https://apps.example/s1" || got["Open document"] != "https://docs.example/d1" {
 		t.Errorf("its buttons: %v", got)
 	}
 
 	r.ready("It is slower", nil)
 	r.pass()
 	r.f.calledWith(t, "given again", 1, 1)
-	if edit := r.last("editMessageText"); !strings.Contains(edit["text"].(string), "slower") || len(links(edit)) != 2 {
+	if edit := r.last("editMessageText"); !strings.Contains(edit["text"].(string), "slower") || len(opens(edit)) != 2 {
 		t.Errorf("the edit: %v", edit)
+	}
+
+	// The buttons follow the addresses, though the text stays.
+	r.ready("It is slower", func(round *control.RoundRequest) { round.Document = "https://docs.example/d2" })
+	r.pass()
+	r.f.calledWith(t, "another document", 1, 2)
+	if err := r.Service.RoundSeen(r.a.Attempt, "https://apps.example/s2", ""); err != nil {
+		t.Fatal(err)
+	}
+	r.pass()
+	r.pass()
+	r.f.calledWith(t, "the session moved", 1, 3)
+	if got := opens(r.last("editMessageText")); got["Open session"] != "https://apps.example/s2" || got["Open document"] != "https://docs.example/d2" {
+		t.Errorf("its buttons now: %v", got)
 	}
 
 	r.next()
 	r.pass()
 	r.pass()
-	r.f.calledWith(t, "the next one started", 1, 2)
-	if edit := r.last("editMessageText"); !strings.HasSuffix(edit["text"].(string), "✅ Over: the next round started") || len(links(edit)) != 0 {
+	r.f.calledWith(t, "the next one started", 1, 4)
+	if edit := r.last("editMessageText"); !strings.HasSuffix(edit["text"].(string), "✅ Over: the next round started") || len(opens(edit)) != 0 {
 		t.Errorf("cleared: %v", edit)
 	}
 	r.ready("Round two", nil)
 	r.pass()
-	r.f.calledWith(t, "the next is ready", 2, 2)
+	r.f.calledWith(t, "the next is ready", 2, 4)
 }
 
 // A button Telegram refuses takes neither address with it.
@@ -166,7 +180,7 @@ func TestARefusedButtonLeavesBothAddressesAsText(t *testing.T) {
 	r.pass()
 	r.f.calledWith(t, "refused, then sent", 2, 0)
 	sent := r.last("sendMessage")
-	if text := sent["text"].(string); !strings.HasSuffix(text, "\n\nSession: https://apps.example/s1\nDocument: https://docs.example/d1") || len(links(sent)) != 0 {
+	if text := sent["text"].(string); !strings.HasSuffix(text, "\n\nSession: https://apps.example/s1\nDocument: https://docs.example/d1") || len(opens(sent)) != 0 {
 		t.Errorf("sent again: %v", sent)
 	}
 	r.ready("Look again", nil)
@@ -195,7 +209,7 @@ func (r *roundsLoop) invitesWithAFile(dashboard string) {
 	if dashboard != "" {
 		want = dashboard + "/#/initiatives/" + r.in.ID
 	}
-	if got := links(sent); got["Open document"] != want || !strings.Contains(sent["text"].(string), "<code>round.md</code>") {
+	if got := opens(sent); got["Open document"] != want || !strings.Contains(sent["text"].(string), "<code>round.md</code>") {
 		t.Errorf("with the dashboard %q: %v", dashboard, sent)
 	}
 }
@@ -245,7 +259,7 @@ func TestAWaitingPromptAndALateRoundAreToldOnce(t *testing.T) {
 	r.now = r.now.Add(control.RoundLate)
 	r.pass()
 	r.f.calledWith(t, "late", 2, 1)
-	if sent := r.last("sendMessage"); !strings.Contains(sent["text"].(string), "<b>Round late</b>") || links(sent)["Open session"] != "https://apps.example/s1" {
+	if sent := r.last("sendMessage"); !strings.Contains(sent["text"].(string), "<b>Round late</b>") || opens(sent)["Open session"] != "https://apps.example/s1" {
 		t.Errorf("late: %v", sent)
 	}
 	r.do(control.Request{Op: control.OpSessionClose, ID: r.in.ID})

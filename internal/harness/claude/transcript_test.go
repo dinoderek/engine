@@ -1,9 +1,13 @@
 package claude
 
 import (
+	"fmt"
+	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/dinoderek/engine/internal/harness"
 )
@@ -45,6 +49,48 @@ func TestAPeersTurnIsItsAgentMessage(t *testing.T) {
 	} {
 		if got := agentMessage(tc.text); got != tc.want {
 			t.Errorf("%s: agentMessage(%q) = %q, want %q", tc.name, tc.text, got, tc.want)
+		}
+	}
+}
+
+// Text entered during a turn waits in a queue, as an app's always does, and
+// its turn is dated when it left it.
+func TestAPromptIsDatedWhenItWasEntered(t *testing.T) {
+	at := func(minute int) string { return time.Date(2026, 11, 7, 9, minute, 0, 0, time.UTC).Format(time.RFC3339) }
+	user := func(text, source string, minute int) string {
+		return fmt.Sprintf(`{"type":"user","timestamp":%q,"promptSource":%q,"origin":{"kind":"human"},"message":{"role":"user","content":%q}}`, at(minute), source, text)
+	}
+	op := func(what string, minute int) string {
+		return fmt.Sprintf(`{"type":"queue-operation","operation":%q,"timestamp":%q}`, what, at(minute))
+	}
+	lines := []string{
+		user("unknown", "queued", 1),
+		user("at rest", "typed", 2),
+		op("enqueue", 3), op("dequeue", 3), user("from an app", "queued", 3),
+		op("enqueue", 4), op("dequeue", 9), user("after the turn", "queued", 9),
+		// Which of two left first is not said, so both count as the older.
+		op("enqueue", 10), op("enqueue", 12), op("dequeue", 14), user("first", "queued", 14), op("remove", 15),
+		`{"type":"attachment","timestamp":"` + at(15) + `","attachment":{"type":"queued_command","prompt":"in the turn","timestamp":"` + at(12) + `","origin":{"kind":"human"}}}`,
+		op("enqueue", 16), user("at rest, whatever waited", "typed", 17),
+		op("enqueue", 18), op("dequeue", 18), user("again", "queued", 18),
+		`{"type":"user","timestamp":"soon","promptSource":"typed","message":{"role":"user","content":"undated"}}`,
+	}
+	path := filepath.Join(t.TempDir(), "transcript.jsonl")
+	if err := os.WriteFile(path, []byte(strings.Join(lines, "\n")), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, err := New(harness.Env{}).Hooks().Prompts(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]int{"at rest": 2, "from an app": 3, "after the turn": 4, "first": 10, "in the turn": 12, "at rest, whatever waited": 17, "again": 18, "unknown": -1, "undated": -1}
+	if len(got) != len(want) {
+		t.Fatalf("prompts %+v", got)
+	}
+	for _, p := range got {
+		switch minute, ok := want[p.Text]; {
+		case !ok || minute < 0 && !p.Entered.IsZero(), minute >= 0 && (p.Entered.IsZero() || p.Entered.Minute() != minute):
+			t.Errorf("%q was entered at %s, want minute %d", p.Text, p.Entered, minute)
 		}
 	}
 }

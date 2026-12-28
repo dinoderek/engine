@@ -52,10 +52,15 @@ type Hook struct {
 // transcript and when it was submitted, then, once worked out, what the
 // post vouches, so every retry sends the same request.
 type pending struct {
-	Prompt     string             `json:"prompt"`
-	Transcript string             `json:"transcript"`
-	At         time.Time          `json:"at"`
-	Vouch      *control.PaneInput `json:"vouch,omitempty"`
+	Prompt     string    `json:"prompt"`
+	Transcript string    `json:"transcript"`
+	At         time.Time `json:"at"`
+	// Entered asks when the text was entered, in a kept session, whose
+	// operator may approve a plan with it. Repeats is when the same text was
+	// submitted before.
+	Entered bool               `json:"entered,omitempty"`
+	Repeats time.Time          `json:"repeats,omitzero"`
+	Vouch   *control.PaneInput `json:"vouch,omitempty"`
 }
 
 // Submitted handles a submitted prompt. Outside a server run, for an empty
@@ -76,7 +81,14 @@ func (h Hook) Submitted(ev harness.Event) error {
 	if err != nil || !p.Operator() {
 		return err
 	}
-	data, err := json.Marshal(pending{Prompt: ev.Prompt, Transcript: ev.Transcript, At: p.At})
+	q := pending{Prompt: ev.Prompt, Transcript: ev.Transcript, At: p.At}
+	if _, q.Entered, err = session.ReadConversation(h.Dir); err != nil {
+		return err
+	}
+	if q.Entered {
+		q.Repeats = p.Repeats
+	}
+	data, err := json.Marshal(q)
 	if err != nil {
 		return err
 	}
@@ -110,6 +122,18 @@ func (h Hook) retryQueued() {
 
 func pendingFile(dir string, seq int) string {
 	return filepath.Join(dir, fmt.Sprintf("pane-%d.json", seq))
+}
+
+// entered is what the post says of when the text was entered: at, by the
+// transcript, but never after its submission.
+func (q pending) entered(at time.Time) time.Time {
+	switch {
+	case !q.Entered:
+		return time.Time{}
+	case at.After(q.At):
+		return q.At
+	}
+	return at
 }
 
 // Poster posts a queued operator prompt.
@@ -176,12 +200,12 @@ func (p Poster) Post(ctx context.Context, dir string, seq int) error {
 	}
 	key := fmt.Sprintf("pane/%s/%d", conn.Attempt, seq)
 	if q.Vouch == nil {
-		found := p.lookUp(q)
+		found, entered := p.lookUp(q)
 		if found == injected {
 			_ = os.Remove(file) // the harness's turn, never the operator's
 			return p.record(dir, outcome{Seq: seq, Injected: true}, nil)
 		}
-		q.Vouch = &control.PaneInput{Transcript: found == typed, At: q.At}
+		q.Vouch = &control.PaneInput{Transcript: found == typed, At: q.At, Entered: q.entered(entered)}
 		q.Vouch.Signature, _ = session.SignPane(dir, control.PaneMessage(conn.Attempt, key, *q.Vouch, q.Prompt)) // unsigned is flagged, not refused
 		data, err := json.Marshal(q)
 		if err != nil {
@@ -255,35 +279,42 @@ const (
 // lookUp finds q's prompt in the session's transcript, rereading it until
 // Wait has passed while it holds the prompt nowhere. The first read that
 // holds it decides: there, a typed turn with the text outweighs an
-// injected one.
-func (p Poster) lookUp(q pending) found {
+// injected one. One entered before the same text was last submitted is that
+// one's turn, so this one's is still to come. It also returns when the text
+// was entered, zero when the transcript does not tell.
+func (p Poster) lookUp(q pending) (found, time.Time) {
 	want := strings.TrimSpace(q.Prompt)
 	deadline := p.Now().Add(p.Wait)
 	for {
-		if f := p.match(q.Transcript, want); f != missing || !p.Now().Before(deadline) {
-			return f
+		f, entered := p.match(q.Transcript, want)
+		earlier := !entered.IsZero() && entered.Before(q.Repeats.Add(repeatGrace))
+		if f != missing && !earlier || !p.Now().Before(deadline) {
+			return f, entered
 		}
 		p.sleep(pollEvery)
 	}
 }
 
-// match is where the transcript at path holds want, read once.
-func (p Poster) match(path, want string) found {
+// repeatGrace is how long after a submission the harness may date its turn.
+const repeatGrace = 5 * time.Second
+
+// match is where the transcript at path holds want, read once, and when the
+// last typed turn that does was entered.
+func (p Poster) match(path, want string) (f found, entered time.Time) {
 	if path == "" {
-		return missing
+		return missing, entered
 	}
 	prompts, _ := p.Hooks.Prompts(path) // unreadable is not found
-	f := missing
 	for _, got := range prompts {
 		switch {
 		case strings.TrimSpace(got.Text) != want:
 		case !got.Injected:
-			return typed
-		default:
+			f, entered = typed, got.Entered
+		case f == missing:
 			f = injected
 		}
 	}
-	return f
+	return f, entered
 }
 
 // outcome is one line of the run's OutcomeLog.

@@ -3,6 +3,7 @@ package control
 import (
 	"crypto/ed25519"
 	"crypto/rand"
+	"encoding/hex"
 	"strings"
 	"testing"
 	"time"
@@ -15,7 +16,15 @@ func quoting(plan, words string) Request { return Request{Op: "approve", ID: pla
 // say posts text as the operator's, typed in the session at at.
 func (c *roundCase) say(text string, at time.Time) Update {
 	c.t.Helper()
-	return call(c.t, c.s, c.a, vouched(c.key, c.a.Attempt, text, at)).Updates[0]
+	return call(c.t, c.s, c.a, entered(c.key, c.a.Attempt, text, at, at)).Updates[0]
+}
+
+// entered is vouched, with the time when the operator entered the text.
+func entered(priv ed25519.PrivateKey, attempt, text string, submitted, at time.Time) Request {
+	r := vouched(priv, attempt, text, submitted)
+	r.Pane.Entered = at
+	r.Pane.Signature = hex.EncodeToString(ed25519.Sign(priv, PaneMessage(attempt, r.Key, *r.Pane, text)))
+	return r
 }
 
 // The operator's words, typed after all of the plan was as it is, approve it
@@ -46,7 +55,7 @@ func TestTheOperatorsWordsInTheSessionApproveAPlan(t *testing.T) {
 		t.Errorf("the plan's thread ends in %+v", last)
 	}
 	approved := call(t, c.s, op, Request{Op: "summary"}).Summary.Approved
-	if len(approved) != 1 || approved[0].Plan != p.ID || approved[0].Text != goAhead || approved[0].Message != message.ID || approved[0].Initiative != c.in.ID {
+	if len(approved) != 1 || approved[0].Plan != p.ID || approved[0].Text != goAhead || approved[0].Shown != "…"+goAhead+"…" || approved[0].Message != message.ID || approved[0].Initiative != c.in.ID {
 		t.Errorf("the summary: %+v", approved)
 	}
 	c.pass(approvalsShown + time.Hour)
@@ -103,6 +112,42 @@ func TestWordsFromBeforeAChangeApproveNothing(t *testing.T) {
 	}
 }
 
+// Words whose time proves nothing approve nothing either: entered before the
+// change, though submitted after the turn that made it; stamped by a clock that
+// runs ahead; or with no time of entry. The session is told why.
+func TestWordsOfAnUncertainTimeApproveNothing(t *testing.T) {
+	t.Parallel()
+	c := newRoundCase(t)
+	p := newPlanIn(t, c.s, c.a, c.in, false)
+	typed := *c.now
+	c.pass(time.Minute)
+	call(t, c.s, c.a, Request{Op: "edit", ID: p.ID, Version: p.Version, Set: []string{"body"}, Item: Item{Body: "Something else"}})
+	c.pass(time.Minute)
+	now := *c.now
+	for _, x := range []struct {
+		what               string
+		submitted, entered time.Time
+		why                string
+	}{
+		{"queued during the turn", now, typed, "try again shortly"},
+		{"a clock two minutes ahead", now.Add(2 * time.Minute), now.Add(2 * time.Minute), "runs ahead of the server's"},
+		{"no time of entry", now, time.Time{}, "could not tell when they were typed"},
+	} {
+		call(t, c.s, c.a, entered(c.key, c.a.Attempt, goAhead, x.submitted, x.entered))
+		r := quoting(p.ID, goAhead)
+		r.Key = Secret()
+		if _, err := c.s.Execute(c.a, r); err == nil || !strings.Contains(err.Error(), x.why) {
+			t.Errorf("%s: %v", x.what, err)
+		}
+	}
+	altered := entered(c.key, c.a.Attempt, goAhead, now, typed)
+	altered.Pane.Entered = now
+	call(t, c.s, c.a, altered)
+	c.refused("another time than the signed one")
+	c.say(goAhead, now)
+	call(t, c.s, c.a, quoting(p.ID, goAhead))
+}
+
 // refused checks that the words approve no plan of the initiative that is not
 // approved.
 func (c *roundCase) refused(what string) {
@@ -134,9 +179,9 @@ func TestWordsThatAreNotTheOperatorsHereApproveNothing(t *testing.T) {
 	c.refused("nothing typed")
 
 	_, stranger, _ := ed25519.GenerateKey(rand.Reader)
-	call(t, c.s, c.a, vouched(stranger, c.a.Attempt, goAhead, *c.now))
+	call(t, c.s, c.a, entered(stranger, c.a.Attempt, goAhead, *c.now, *c.now))
 	c.refused("signed by another key")
-	unseen := vouched(c.key, c.a.Attempt, goAhead, *c.now)
+	unseen := entered(c.key, c.a.Attempt, goAhead, *c.now, *c.now)
 	unseen.Pane.Transcript = false
 	call(t, c.s, c.a, unseen)
 	c.refused("not in the transcript")

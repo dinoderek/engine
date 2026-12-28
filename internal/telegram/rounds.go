@@ -55,7 +55,7 @@ func (l *Loop) roundAlerts(ctx context.Context, now time.Time) error {
 // text.
 func (l *Loop) tellRound(ctx context.Context, a control.RoundAlert, c control.RoundCall) error {
 	text, keys := roundMessage(c, l.Dashboard, a.Plain)
-	if a.Message != 0 && a.Text == text {
+	if a.Message != 0 && a.Text == text && a.Links == links(keys) {
 		return nil
 	}
 	err := l.putRound(ctx, &a, text, keys)
@@ -68,11 +68,22 @@ func (l *Loop) tellRound(ctx context.Context, a control.RoundAlert, c control.Ro
 	if err != nil {
 		return err
 	}
-	a.Text = text
+	a.Text, a.Links = text, links(keys)
 	return l.Service.Store.Write(ctx, func(tx *control.Tx) error {
 		tx.SaveRoundAlert(a)
 		return nil
 	})
+}
+
+// links are the addresses that keys open, a line each.
+func links(keys keyboard) string {
+	var out []string
+	for _, row := range keys.Rows {
+		for _, b := range row {
+			out = append(out, b.URL)
+		}
+	}
+	return strings.Join(out, "\n")
 }
 
 // putRound sends a's message, or edits the one it has. An edit Telegram will

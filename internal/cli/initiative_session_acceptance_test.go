@@ -80,7 +80,7 @@ func newKeptServer(t *testing.T) *keptServer {
 		}
 		writeExec(t, filepath.Join(k.tools, name), wrapper)
 	}
-	for _, name := range []string{"sleep", "cat", "tail"} { // what engine's windows run
+	for _, name := range []string{"sleep", "cat", "tail", "date"} { // what engine's windows run
 		bin, err := exec.LookPath(name)
 		if err == nil {
 			err = os.Symlink(bin, filepath.Join(k.tools, name))

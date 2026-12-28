@@ -64,8 +64,11 @@ type Round struct {
 func DecideRound(r Round) (do, note string) {
 	round := r.Round
 	begun := round.Step == control.RoundBegun && round.Attempt == r.Attempt
+	// A window that was opened again since holds a session that has stopped
+	// preparing, and nothing else tells it to go on.
+	resumed := begun && r.Opened.After(round.StepAt)
 	switch {
-	case !r.Idle || begun && !round.Again:
+	case !r.Idle || begun && !round.Again && !resumed:
 		return RoundWait, ""
 	case begun || r.Now.Sub(r.Spoke) < RoundQuiet:
 		// The operator is talking to it, or it knows of the round already.

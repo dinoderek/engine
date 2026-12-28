@@ -3,6 +3,7 @@ package control
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 // A prompt that waits while the session prepares, and a round that is late,
@@ -48,4 +49,26 @@ func TestAWaitingPromptAndALateRoundCallTheOperator(t *testing.T) {
 	if got, r := kinds(), c.round(); got != RoundIsLate || r.Address != "https://apps.example/s1" {
 		t.Errorf("late: %q, %+v", got, r)
 	}
+}
+
+// An invitation is over when the operator comes, though the next round is due.
+func TestTheOperatorEndsAnInvitationBeforeTheNextRoundStarts(t *testing.T) {
+	t.Parallel()
+	c := newRoundCase(t)
+	first := c.plan()
+	c.drop(first.ID)
+	c.learn(first.ID)
+	c.step(RoundBegun)
+	call(t, c.s, c.a, readied(c.in.ID, nil))
+	c.pass(time.Minute)
+	c.drop(c.plan().ID)
+	c.say("What now?", *c.now)
+	inTx(t, c.s, func(tx *Tx) {
+		if r := tx.RoundOf(c.in.ID, 1); r.Cleared.IsZero() {
+			t.Errorf("it still stands: %+v", r)
+		}
+		if r := tx.round(c.in.ID); r.Number != 2 || r.Started() || !r.Open() {
+			t.Errorf("the next: %+v", r)
+		}
+	})
 }

@@ -69,6 +69,8 @@ func TestDecideRound(t *testing.T) {
 		"a new conversation, moving":      {r: at(control.RoundMoving, m, fresh), do: RoundMove},
 		"a new conversation, pointing":    {r: at(control.RoundPointing, m, fresh), do: RoundPoint},
 		"begun":                           {r: at(control.RoundBegun, m), do: RoundWait},
+		"begun, opened again":             {r: at(control.RoundBegun, m, func(r *Round) { r.Opened = ago(0) }), do: RoundPoint},
+		"begun, opened again, busy":       {r: at(control.RoundBegun, m, busy, func(r *Round) { r.Opened = ago(0) }), do: RoundWait},
 		"begun, more ended":               {r: at(control.RoundBegun, m, again), do: RoundPoint},
 		"begun, more ended, busy":         {r: at(control.RoundBegun, m, again, busy), do: RoundWait},
 		"begun in a lost conversation":    {r: at(control.RoundBegun, m, another), do: RoundMove},

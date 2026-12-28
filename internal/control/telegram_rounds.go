@@ -76,6 +76,8 @@ type RoundAlert struct {
 	Kind       string `json:"kind"`
 	Message    int64  `json:"message"`
 	Text       string `json:"text"`
+	// Links are the addresses its buttons open.
+	Links string `json:"links,omitempty"`
 	// Plain is set when Telegram refused its buttons: the addresses are in
 	// the text.
 	Plain bool `json:"plain,omitempty"`

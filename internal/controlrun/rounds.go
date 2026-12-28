@@ -43,7 +43,7 @@ func (l *Sessions) round(keeper remote.SessionKeeper, w control.SessionWork, rep
 		return false
 	}
 	known := reconcile.Round{Now: l.now(), Round: r, Attempt: w.Attempt.ID, Began: w.Attempt.Started, Spoke: w.Attempt.OperatorSpoke,
-		Opened: w.Kept.OpenedAt, Upgraded: w.Upgraded, Rehosts: w.Kept.Source == nil && w.Host != w.Attempt.Host, Idle: idle(report)}
+		Opened: w.Kept.OpenedAt, Upgraded: w.Upgraded, Rehosts: w.Kept.Source == nil && w.Host != w.Attempt.Host, Idle: idle(report) && !report.Unsent}
 	compact := l.Compact(w.Attempt.Harness)
 	known.Compacts = compact != ""
 	if report.Compaction != nil {
