@@ -121,7 +121,7 @@ func (f *fleet) prune(out io.Writer) bool {
 }
 
 // prunable are the server's backups, or why none may be removed: something
-// is open other than another host's setup, the server does not answer now,
+// is open other than the setup of a host that is not the server's, the server does not answer now,
 // or the backup just made is not listed.
 func (f *fleet) prunable() ([]string, error) {
 	if !f.backedUp || !f.answered || len(f.opens) > 0 || f.results[f.server.Name].open != "" {

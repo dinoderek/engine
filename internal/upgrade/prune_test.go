@@ -114,6 +114,7 @@ func TestAFailedUpgradeRemovesNoBackup(t *testing.T) {
 		"the caller's plugins":    {func(f *fakeFleet) { f.pluginFail["plug update"] = true }, false, "none removed; the upgrade left an item open"},
 		"the server host's setup": {func(f *fakeFleet) { f.nodes["box"].setup = 1 }, false, "none removed; the upgrade left an item open"},
 		"another host's setup":    {func(f *fakeFleet) { f.nodes["lab"].setup = 1 }, true, "3 removed"},
+		"the caller's setup":      {func(f *fakeFleet) { f.nodes["mac"].setup = 1 }, true, "3 removed"},
 		"another host down":       {func(f *fakeFleet) { f.nodes["lab"].down = true }, true, "3 removed"},
 	} {
 		t.Run(name, func(t *testing.T) {
