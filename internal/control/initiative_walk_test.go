@@ -19,7 +19,7 @@ import (
 // How each operation takes an initiative. A new operation must be listed in
 // one of the three: refusedOps refuse one, however they name it; namelessOps
 // name no plan or task, and a read among them leaves initiatives out of its
-// answer; initiativeOps, the code's own list, take one.
+// answer, but for the list of them; initiativeOps, the code's own list, take one.
 var (
 	refusedOps = []string{"unattended", "unattended-show", "decide", "overturn", "conversion-preview", "delivery", "gates", "plan-view", "plan-detail",
 		"review-submit", "review-dispose", "reviews", "timeline", "timeline-floor", "attempts", "inbox", "ask", "resolve", "do", "task-cancel",
@@ -28,7 +28,7 @@ var (
 		"merge-approve", "merge-request", "merge-queue", "integrate-request", "final-turn", "final-extend", "final-release", "cleaned", "answered",
 		"list", "gate-runs", "gate-report", "review-metrics", "review-export", "timeline-export"}
 	namelessOps = []string{"decisions", "decisions-seen", "session-view", "summary", "overview", "balance-show", "balance-change", "host-status", "host-log",
-		OpStatus, OpProgress, OpReportSettings, OpReportSettingsChange, OpInitiativeSettings, OpInitiativeSettingsChange, "archive-list", "archive-get", "gate-submit", "gate-adoption", "recovery-status",
+		OpStatus, OpProgress, OpReportSettings, OpReportSettingsChange, OpInitiativeSettings, OpInitiativeSettingsChange, OpInitiatives, "archive-list", "archive-get", "gate-submit", "gate-adoption", "recovery-status",
 		OpDeleted, "attempt-reconcile", "host-pause", "host-resume", "host-move", "pane-input", "upgrade", "outage-report",
 		"recovery-restart", "recovery-move", "recovery-hold", "recovery-pause", "recovery-unpause"}
 )

@@ -107,7 +107,8 @@ name: the address then goes in the text.
 **Pinned status.** With `pinned_status` on, one message stays pinned and is
 edited when the status changes, at most once a minute; its ages alone update
 every five minutes. If the operator deletes it, a new one replaces it. Turning
-the setting off unpins it. Just after a start, a status waits up to two
+the setting off unpins it. An initiative's waiting round has its own part.
+Just after a start, a status waits up to two
 minutes for the first read of the hosts.
 
 **Schedules.** Each time in `progress_times` sends one report on the time since

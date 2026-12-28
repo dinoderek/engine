@@ -58,6 +58,16 @@ func TestTheOperatorsWordsInTheSessionApproveAPlan(t *testing.T) {
 	if len(approved) != 1 || approved[0].Plan != p.ID || approved[0].Text != goAhead || approved[0].Shown != "…"+goAhead+"…" || approved[0].Message != message.ID || approved[0].Initiative != c.in.ID {
 		t.Errorf("the summary: %+v", approved)
 	}
+	if a := show(t, c.s, op, c.in.ID).Plans[0].Approval; a == nil || *a != approved[0] {
+		t.Errorf("on the initiative: %+v", a)
+	}
+	if a := call(t, c.s, op, Request{Op: "plan-detail", ID: p.ID}).Approval; a == nil || *a != approved[0] {
+		t.Errorf("on the plan: %+v", a)
+	}
+	byHand := c.plan()
+	if a := call(t, c.s, op, Request{Op: "plan-detail", ID: byHand.ID}).Approval; a != nil {
+		t.Errorf("a plan approved outside a session quotes %+v", a)
+	}
 	c.pass(approvalsShown + time.Hour)
 	if late := call(t, c.s, op, Request{Op: "summary"}).Summary.Approved; len(late) != 0 {
 		t.Errorf("the summary, much later: %+v", late)

@@ -2,37 +2,30 @@
 // The engine dashboard. Every value from the server is inserted as text.
 (function () {
   const REFRESH_MS = 30000;
-  const GROUPS = [
-    ["done", "Done"],
-    ["in-progress", "In progress"],
-    ["ready", "Ready to run"],
-    ["blocked", "Blocked"],
-  ];
-  const IMPLIED = { done: "done", "in-progress": "running", ready: "todo" };
   const ID = /^[prt][0-9]+$/;
 
   // The plan list shows running plans, the latest change first, until the
   // operator picks otherwise.
   const DEFAULTS = { state: "running", sort: "updated" };
   const PLAN_KEYS = ["repo", "state", "q", "sort"];
-  const PAGES = ["inbox", "now", "plans", "sessions", "progress", "metrics", "decisions", "gates"];
-  const view = { page: "inbox", repo: "", state: DEFAULTS.state, q: "", sort: DEFAULTS.sort, plan: "", task: "", panel: "", tab: "description", update: 0, inbox: window.engine.inboxFilter.read(new URLSearchParams()) };
+  const PAGES = ["inbox", "now", "plans", "initiatives", "sessions", "progress", "metrics", "decisions", "gates"];
+  const view = { page: "inbox", repo: "", state: DEFAULTS.state, q: "", sort: DEFAULTS.sort, plan: "", task: "", initiative: "", panel: "", tab: "description", update: 0, inbox: window.engine.inboxFilter.read(new URLSearchParams()) };
   const fetched = { plans: null, plan: null, sessions: null, inbox: null };
   let pending = 0;
   let planPending = 0;
   let sessionsPending = 0;
   let inboxPending = 0;
 
-  const { el, word, label, mark, load, keep, failed } = window.engine.dom;
+  const { load, failed } = window.engine.dom;
   const $ = (id) => document.getElementById(id);
   const balance = window.engine.balance($);
   const settings = window.engine.settings($);
   const metrics = window.engine.metrics($, () => status());
   const decisions = window.engine.decisions($, status);
   const gates = window.engine.gates($, () => status());
-  const now = window.engine.now({ $, link: (id) => pageLink("now", { id }), noteOpener: (key) => panel.noteOpener(key), changed: status });
+  const now = window.engine.now({ $, link: (id) => pageLink("now", { id }), initiative, noteOpener: (key) => panel.noteOpener(key), changed: status });
   const progress = window.engine.progress({
-    $, link: (id, tab, update) => pageLink("progress", { id, tab, update }), noteOpener: (key) => panel.noteOpener(key),
+    $, initiative, link: (id, tab, update) => pageLink("progress", { id, tab, update }), noteOpener: (key) => panel.noteOpener(key),
     moved: () => { writeHash(); chrome(); }, changed: () => status(),
   });
   const control = window.engine.control({ $, refresh: () => afterWrite(), refreshAll: () => Promise.all([refreshOverview(), refreshPlan(false), panel.reload()]), render: () => { renderPane(); panel.head(); } });
@@ -41,6 +34,11 @@
     href: (id, tab, update) => here({ id, tab, update }),
     render: () => { renderPlans(); renderPane(); renderSessions(); renderInbox(); },
   });
+  const plans = window.engine.plans({
+    $, view, link, control, initiative, plans: () => fetched.plans, plan: () => fetched.plan, noteOpener: (key) => panel.noteOpener(key),
+  });
+  const { renderList: renderPlans, renderPane } = plans;
+  const initiatives = window.engine.initiatives({ $, id: () => view.initiative, href: initiative, plan: (id) => link(id, "", null), changed: () => status() });
   const sessions = window.engine.sessions({
     $, view,
     panelHref: (id, tab, update) => sessionsLink({ id, tab, update }),
@@ -91,6 +89,11 @@
     return s ? "?" + s : "";
   }
 
+  // initiative is the page of one, or, for none, their list.
+  function initiative(id) {
+    return "#/initiatives" + (id ? "/" + id : "");
+  }
+
   // pageLink is a tab, with a panel open over it or none. The Inbox's carries
   // its filters, and Progress's its period.
   function pageLink(page, open = current()) {
@@ -99,7 +102,7 @@
     if (page === "progress") progress.write(p);
     addOpen(p, open);
     const s = p.toString();
-    return "#/" + page + (s ? "?" + s : "");
+    return (page === "initiatives" ? initiative(view.initiative) : "#/" + page) + (s ? "?" + s : "");
   }
 
   const sessionsLink = (open) => pageLink("sessions", open);
@@ -143,6 +146,7 @@
       view.plan = ID.test(parts[1] || "") ? parts[1] : "";
       view.task = ID.test(parts[2] || "") ? parts[2] : "";
     }
+    if (view.page === "initiatives") view.initiative = /^n[0-9]+$/.test(parts[1] || "") ? parts[1] : "";
     if (view.page === "inbox") view.inbox = window.engine.inboxFilter.read(p);
     if (view.page === "progress") progress.read(p);
     const open = p.get("panel") || "";
@@ -154,15 +158,6 @@
 
   function writeHash() {
     history.replaceState(null, "", here());
-  }
-
-  // opener is a link that opens the item panel; it remembers itself so
-  // closing the panel can return focus to it.
-  function opener(id, text) {
-    const key = "open-" + id;
-    const a = el("a", { href: link(view.plan, view.task, { id, tab: "description" }), "data-key": key }, text);
-    a.addEventListener("click", () => panel.noteOpener(key));
-    return a;
   }
 
   // onPlan says whether the plan on show, refreshed with the page, holds the
@@ -184,7 +179,7 @@
 
   function status() {
     const node = $("status");
-    const shown = { inbox: [fetched.inbox], sessions: [fetched.sessions], now: [now.env()], progress: [progress.env()], plans: [fetched.plans, fetched.plan], decisions: [decisions.env()], metrics: [metrics.env()], gates: [fetched.plans, gates.env()] }[view.page];
+    const shown = { inbox: [fetched.inbox], sessions: [fetched.sessions], now: [now.env()], progress: [progress.env()], plans: [fetched.plans, fetched.plan], initiatives: initiatives.envs(), decisions: [decisions.env()], metrics: [metrics.env()], gates: [fetched.plans, gates.env()] }[view.page];
     const envs = [...shown, ...panel.envs()].filter(Boolean);
     const stale = envs.find((e) => e.stale || e.failed);
     const times = envs.map((e) => e.fetched).filter(Boolean).sort();
@@ -194,119 +189,11 @@
     else node.textContent = (times.length ? "Stale since " + at + " · " : "") + stale.error;
   }
 
-  // options fills a select after its fixed options (data-fixed="1").
-  function options(select, values, chosen) {
-    select.replaceChildren(...select.querySelectorAll('[data-fixed="1"]'));
-    for (const [value, text] of values) select.append(el("option", { value }, text));
-    const offered = [...select.querySelectorAll("option")].some((o) => o.getAttribute("value") === chosen);
-    if (chosen && !offered) select.append(el("option", { value: chosen }, chosen));
-    select.value = chosen;
-  }
-
-  function renderPlans() {
-    const env = fetched.plans;
-    if (!env || !env.data) {
-      $("plans").replaceChildren(el("li", { class: "empty" }, env ? env.error : "Loading…"));
-      return;
-    }
-    const data = env.data;
-    options($("repo"), data.repos.map((r) => [r.id, r.slug || r.id]), view.repo);
-    options($("gate-repo"), data.repos.map((r) => [r.id, r.slug || r.id]), $("gate-repo").value);
-    options($("state"), data.states.map((s) => [s, label(s)]), view.state);
-    $("sort").value = view.sort;
-    const now = Date.now();
-    keep(() => {
-      const deleted = view.state === "deleted";
-      const rows = data.plans.map((p) => {
-        const when = window.engine.fmt.ago(p.updated, now);
-        // A one-shot, and a task deleted by itself, open in the item panel.
-        const task = p.task || (p.kind === "task" ? p.id : "");
-        const kind = p.task ? " · one-shot · " : task ? " · task · " : " ";
-        return el("li", {},
-          el("a", { href: task ? link("", "", { id: task, tab: "description" }) : link(p.id), "data-key": "plan-" + p.id, "aria-current": p.id === view.plan ? "true" : null },
-            el("div", {}, el("span", { class: "id" }, p.name || p.id), kind, p.title, deleted ? "" : " · " + (p.priority || "P2")),
-            el("div", { class: "meta" }, [p.slug || p.repo, label(p.state) + (p.after ? " on " + (p.after_names || p.after).join(", ") : "") + (p.running ? " · running" : ""), when ? (deleted ? "" : "updated ") + when : ""].filter(Boolean).join(" · "))));
-      });
-      if (!rows.length) {
-        const what = data.total ? "No plans match these filters." : deleted ? "Nothing is deleted." : "No plans yet.";
-        rows.push(el("li", { class: "empty" }, what));
-      }
-      $("plans").replaceChildren(...rows);
-    });
-  }
-
-  // feedbackLink opens the unresolved question that applies to a task: its
-  // own, or its plan's, where the thread lives.
-  function feedbackLink(t) {
-    const fb = t.feedback;
-    const key = "fb-" + t.id;
-    const a = el("a", { href: link(view.plan, view.task, { id: fb.item, tab: "communications", update: fb.update }), "data-key": key }, window.engine.fmt.feedbackLabel(fb, t.id));
-    a.addEventListener("click", () => panel.noteOpener(key));
-    return el("div", { class: "feedback" }, a);
-  }
-
-  function stateCell(t) {
-    const text = GROUPS.find(([g]) => g === t.group)[1];
-    const note = window.engine.delivery.taskNote(t);
-    const extra = (IMPLIED[t.group] === t.state ? "" : " · " + word(t.state)) + (t.held ? " (held)" : "") + (note ? " · " + note : "");
-    return el("td", { "data-label": "State" }, el("span", { class: "group-" + t.group }, mark(t.group), text), extra, t.feedback ? feedbackLink(t) : null);
-  }
-
-  // waitingCell names each prerequisite by its ID; its title and state are
-  // the link's tooltip.
-  function waitingCell(t) {
-    const items = t.waiting.map((w) => {
-      const name = (w.title ? w.title + " " : "") + "(" + word(w.state) + ")";
-      return el("li", {}, el("a", { href: w.one_shot ? link(view.plan, view.task, { id: w.id, tab: "description" }) : link(w.plan, w.id), "data-key": "dep-" + t.id + "-" + w.id, title: name, "aria-label": (w.name || w.id) + " " + name }, w.name || w.id));
-    });
-    return el("td", { "data-label": "Waiting for" }, items.length ? el("ul", { class: "waiting" }, ...items) : "—");
-  }
-
-  function actionsCell(t) {
-    const bar = control.bar(control.fromTask(t), "pane");
-    return el("td", { "data-label": "Actions" }, bar || "—");
-  }
-
   // afterWrite brings every view a write may have changed up to date.
   function afterWrite() {
     const reads = [refreshPlan(false), panel.reload()];
     if (view.page === "plans") reads.push(refreshPlans());
     return Promise.all(reads);
-  }
-
-  function renderPane() {
-    const pane = $("pane");
-    const env = fetched.plan;
-    if (!view.plan) {
-      pane.replaceChildren(el("p", { class: "empty" }, "Select a plan to see its tasks."));
-      return;
-    }
-    if (!env || !env.data) {
-      pane.replaceChildren(el("p", { class: "empty" }, env ? env.error : "Loading " + view.plan + "…"));
-      return;
-    }
-    const d = env.data;
-    keep(() => {
-      const banner = env.stale ? el("p", { class: "banner" }, "Control server unavailable; showing the last successful view.") : null;
-      const counts = el("div", { class: "counts", "aria-label": "Task summary" },
-        ...GROUPS.map(([g, text]) => el("span", { class: "count group-" + g }, mark(g), el("b", {}, String(d.counts[g.replace("-", "_")])), " " + text)));
-      const head = el("tr", {}, ...["Task", "State", "Host", "Waiting for", "Actions"].map((h) => el("th", { scope: "col" }, h)));
-      const rows = d.tasks.map((t) =>
-        el("tr", { id: "task-" + t.id, class: t.id === view.task ? "selected" : null },
-          el("td", { "data-label": "Task" }, el("span", { class: "id" }, t.name || t.id), " ", opener(t.id, t.title)),
-          stateCell(t),
-          el("td", { "data-label": "Host" }, t.host ? el("span", { class: "host" }, t.host) : "—"),
-          waitingCell(t),
-          actionsCell(t)));
-      const body = rows.length ? el("table", {}, el("thead", {}, head), el("tbody", {}, ...rows)) : el("p", { class: "empty" }, "This plan has no tasks yet.");
-      // The plan's buttons sit at the end of its line, as each task's do.
-      pane.replaceChildren(banner || "",
-        el("div", { class: "plan-head" },
-          el("h2", {}, el("span", { class: "id" }, d.plan.name || d.plan.id), " ", d.plan.title),
-          control.bar(control.fromPlan(d), "pane") || ""),
-        el("div", { class: "muted" }, (d.plan.slug || d.plan.repo) + " · " + label(d.plan.state) + (d.plan.after ? " on " + (d.plan.after_names || d.plan.after).join(", ") : "") + " · ", opener(d.plan.id, "Plan details")),
-        window.engine.delivery.block(d.delivery) || "", counts, body);
-    });
   }
 
   // refreshOverview reloads the inbox, the sessions and the plan list with one
@@ -413,6 +300,7 @@
     const onPlans = view.page === "plans";
     $("list").hidden = $("pane").hidden = !onPlans;
     $("sessions").hidden = view.page !== "sessions";
+    $("initiatives").hidden = view.page !== "initiatives";
     $("inbox").hidden = view.page !== "inbox";
     $("now").hidden = view.page !== "now";
     $("progress").hidden = view.page !== "progress";
@@ -422,6 +310,7 @@
     $("workspace").classList.toggle("single", !onPlans);
     $("tab-inbox").setAttribute("href", pageLink("inbox", null));
     $("tab-plans").setAttribute("href", link(view.plan, view.task, null));
+    $("tab-initiatives").setAttribute("href", pageLink("initiatives", null));
     $("tab-sessions").setAttribute("href", sessionsLink(null));
     $("tab-progress").setAttribute("href", pageLink("progress", null));
     for (const page of PAGES) {
@@ -441,6 +330,7 @@
     if (document.visibilityState === "visible") {
       refreshOverview();
       if (view.page === "plans") refreshPlan(false);
+      if (view.page === "initiatives") initiatives.refresh();
       if (view.page === "sessions") balance.refresh();
       if (view.page === "now") refreshNow();
       if (view.page === "progress") progress.refresh();
@@ -479,6 +369,7 @@
     panel.sync();
     refreshOverview();
     if (view.page === "plans") refreshPlan(true);
+    if (view.page === "initiatives") initiatives.refresh();
     if (view.page === "now") refreshNow();
     if (view.page === "progress") progress.refresh();
     if (view.page === "decisions") decisions.refresh();

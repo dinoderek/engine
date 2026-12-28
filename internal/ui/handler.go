@@ -39,8 +39,11 @@ var assets = map[string]struct{ file, kind string }{
 	"/changes.js":   {"static/changes.js", "text/javascript; charset=utf-8"},
 	"/decisions.js": {"static/decisions.js", "text/javascript; charset=utf-8"},
 	"/inbox.js":     {"static/inbox.js", "text/javascript; charset=utf-8"},
+	"/plans.js":     {"static/plans.js", "text/javascript; charset=utf-8"},
 	"/filters.js":   {"static/filters.js", "text/javascript; charset=utf-8"},
 	"/theme.js":     {"static/theme.js", "text/javascript; charset=utf-8"},
+
+	"/initiatives.js": {"static/initiatives.js", "text/javascript; charset=utf-8"},
 
 	"/manifest.webmanifest": {"static/manifest.webmanifest", "application/manifest+json"},
 	"/icon-192.png":         {"static/icon-192.png", "image/png"},
@@ -133,6 +136,7 @@ func handler(up *upstream, names []string) http.Handler {
 	mux.HandleFunc("GET /api/balance", up.readBalance)
 	mux.HandleFunc("GET /api/report-settings", up.reportSettings)
 	registerReviewReads(mux, up)
+	registerInitiatives(mux, up)
 	registerWrites(mux, up)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()

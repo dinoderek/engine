@@ -86,16 +86,23 @@ func (p *progressPage) delivered() {
 	}
 	for _, repo := range p.r.Delivered {
 		p.line("%s", summaryText(cmp.Or(repo.Title, repo.Slug, repo.ID)))
-		for _, w := range repo.Work {
-			p.work(w, tasks > longDelivery)
+		for _, g := range control.GroupPlans(repo.Work, control.ProgressWork.InInitiative) {
+			indent := ""
+			if g.Initiative != nil {
+				p.line("  %s", initiativeHeading(g.Initiative))
+				indent = "  "
+			}
+			for _, w := range g.Plans {
+				p.work(w, tasks > longDelivery, indent)
+			}
 		}
 	}
 }
 
-func (p *progressPage) work(w control.ProgressWork, long bool) {
+func (p *progressPage) work(w control.ProgressWork, long bool, indent string) {
 	done := !w.Completed.IsZero()
 	if w.OneShot && len(w.Tasks) == 1 {
-		p.line("  ✓ %s", taskLine(w.Tasks[0]))
+		p.line("%s  ✓ %s", indent, taskLine(w.Tasks[0]))
 		return
 	}
 	mark, note := "✓", ""
@@ -108,12 +115,12 @@ func (p *progressPage) work(w control.ProgressWork, long bool) {
 	case long:
 		note = " (" + number(len(w.Tasks), "task") + ")"
 	}
-	p.line("  %s %s  %s%s", mark, w.Name, summaryText(w.Title), note)
+	p.line("%s  %s %s  %s%s", indent, mark, w.Name, summaryText(w.Title), note)
 	if done && long {
 		return
 	}
 	for _, t := range w.Tasks {
-		p.line("      ✓ %s", taskLine(t))
+		p.line("%s      ✓ %s", indent, taskLine(t))
 	}
 }
 

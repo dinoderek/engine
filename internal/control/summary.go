@@ -14,10 +14,12 @@ type WorkSummary struct {
 	Unseen int `json:"unseen_decisions,omitempty"`
 	// Approved are the plans that sessions of initiatives approved of late on
 	// the operator's words.
-	Approved  []SessionApproval `json:"approved,omitempty"`
-	Attention []Attention       `json:"attention"`
-	Running   []SummaryPlan     `json:"running"`
-	Pending   []SummaryPlan     `json:"pending"`
+	Approved []SessionApproval `json:"approved,omitempty"`
+	// Waiting are the rounds that wait for the operator.
+	Waiting   []WaitingRound `json:"waiting,omitempty"`
+	Attention []Attention    `json:"attention"`
+	Running   []SummaryPlan  `json:"running"`
+	Pending   []SummaryPlan  `json:"pending"`
 }
 
 // Attention is one thing that waits for the operator: an open question, or
@@ -36,6 +38,7 @@ type Attention struct {
 }
 
 type SummaryPlan struct {
+	Initiative   *InitiativeRef   `json:"initiative,omitempty"`
 	Integrated   int              `json:"integrated,omitempty"`
 	OneShot      bool             `json:"one_shot,omitempty"`
 	Name         string           `json:"name,omitempty"`
@@ -84,6 +87,7 @@ func (s Service) workSummary(tx *Tx, a Actor) (Response, error) {
 func (s Service) summary(tx *Tx, stuck []Stuck, report bool) (WorkSummary, summaryFacts) {
 	out := WorkSummary{Attention: []Attention{}, Running: []SummaryPlan{}, Pending: []SummaryPlan{}}
 	f := s.newFacts()
+	out.Waiting = tx.waitingRounds(s.now())
 	if !report {
 		out.Unseen, out.Approved = tx.unseenDecisions(), tx.sessionApprovals(s.now())
 	} else {
@@ -125,7 +129,7 @@ func (out *WorkSummary) readPlans(tx *Tx, f summaryFacts, report bool, plans []I
 	for _, p := range plans {
 		tasks := tx.ItemsOfPlan(p.ID)
 		repo := tx.item(p.Repo)
-		plan := SummaryPlan{Name: WorkName(repo, p), ID: p.ID, Repo: repo.Slug, Title: Summary(p.Title), Total: counted(tasks),
+		plan := SummaryPlan{Initiative: refOf(tx, p), Name: WorkName(repo, p), ID: p.ID, Repo: repo.Slug, Title: Summary(p.Title), Total: counted(tasks),
 			Status: PlanStatus(p, tasks, f.asked[p.ID] != 0), Coordinating: p.Coordinating}
 		p.Name = plan.Name
 		addPlan(tx, &plan, p, tasks, f)

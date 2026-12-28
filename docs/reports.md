@@ -31,6 +31,11 @@ another reason explains it, and `recovery` takes in the block, refusal or
 failure it gave up on. Host trouble is never stuck: it is in the host's log
 and `engine host status`.
 
+An initiative's round that is ready, late or held by a prompt is not stuck
+either. `Waiting` in the summary and the status report holds it
+(`waitingRounds`), and every surface shows it as waiting for you, apart from
+what is stuck. All group an initiative's plans (`initiatives.md`).
+
 **Where a cause comes from.** The read finds what the records show. The
 coordinator finds the rest, such as a waiting session, and each pass replaces
 the plan's causes (`Service.SawCauses`), so a pass that finds one no longer

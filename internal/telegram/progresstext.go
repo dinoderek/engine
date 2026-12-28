@@ -86,20 +86,26 @@ func (p progressPage) delivered() []section {
 			continue
 		}
 		out = append(out, section{sep: "\n", open: "<i>", text: name, close: "</i>"})
-		for _, w := range repo.Work {
-			out = append(out, p.work(w)...)
+		for _, g := range control.GroupPlans(repo.Work, control.ProgressWork.InInitiative) {
+			indent := ""
+			if g.Initiative != nil {
+				out, indent = append(out, initiativeLine(g.Initiative)), planIndent
+			}
+			for _, w := range g.Plans {
+				out = append(out, p.work(w, indent)...)
+			}
 		}
 	}
 	return out
 }
 
-func (p progressPage) work(w control.ProgressWork) []section {
+func (p progressPage) work(w control.ProgressWork, indent string) []section {
 	if w.OneShot && len(w.Tasks) == 1 {
-		return []section{line("✓ " + p.task(w.Tasks[0]))}
+		return []section{line(indent + "✓ " + p.task(w.Tasks[0]))}
 	}
-	text := "✓ " + w.Name + " " + brief(w.Title)
+	text := indent + "✓ " + w.Name + " " + brief(w.Title)
 	if w.Completed.IsZero() {
-		text = fmt.Sprintf("… %s %s: %d of %d", w.Name, brief(w.Title), w.Done, w.Total)
+		text = fmt.Sprintf("%s… %s %s: %d of %d", indent, w.Name, brief(w.Title), w.Done, w.Total)
 		if !w.OnMain {
 			text += ", not on main yet"
 		}
@@ -109,7 +115,7 @@ func (p progressPage) work(w control.ProgressWork) []section {
 	}
 	out := []section{line(text)}
 	for _, t := range w.Tasks {
-		out = append(out, line("    ✓ "+p.task(t)))
+		out = append(out, line(indent+"    ✓ "+p.task(t)))
 	}
 	return out
 }

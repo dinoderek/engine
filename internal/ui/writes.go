@@ -83,6 +83,11 @@ func versioned(more ...string) map[string]bool {
 	return f
 }
 
+// saying is a route that says its body on the path's item.
+func saying(id string, b writeBody, _ string) control.Request {
+	return control.Request{Op: "say", ID: id, Body: b.Body, Key: b.Key}
+}
+
 func messaging() map[string]bool { return map[string]bool{"key": true, "body": true} }
 
 // simple is a route whose request is its op on the path's item.
@@ -122,10 +127,8 @@ var writeRoutes = []writeRoute{
 		}},
 	{"/api/updates/{n}/overturn", "n", "update", updateNumber, messaging(), reaction("overturn")},
 	{"/api/updates/{n}/reply", "n", "update", updateNumber, messaging(), reaction("reply")},
-	{"/api/items/{id}/say", "id", "item", panelItem, messaging(),
-		func(id string, b writeBody, _ string) control.Request {
-			return control.Request{Op: "say", ID: id, Body: b.Body, Key: b.Key}
-		}},
+	{"/api/items/{id}/say", "id", "item", panelItem, messaging(), saying},
+	{"/api/initiatives/{id}/say", "id", "initiative", isInitiative, messaging(), saying},
 	{"/api/items/{id}/drop", "id", "item", panelItem, map[string]bool{"key": true, "version": true, "why": false},
 		func(id string, b writeBody, _ string) control.Request {
 			return control.Request{Op: "drop", ID: id, Version: b.Version, Body: b.Why, Key: b.Key}

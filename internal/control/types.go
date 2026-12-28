@@ -492,4 +492,9 @@ type Response struct {
 	// Initiative is an initiative read's.
 	Initiative         *InitiativeView     `json:"initiative,omitempty"`
 	InitiativeSettings *InitiativeSettings `json:"initiative_settings,omitempty"`
+	// Initiatives is an initiative-list's.
+	Initiatives []InitiativeRow `json:"initiatives,omitempty"`
+	// Approval is, in a plan-detail, the plan's approval in its initiative's
+	// session.
+	Approval *SessionApproval `json:"approval,omitempty"`
 }

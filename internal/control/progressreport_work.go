@@ -21,13 +21,14 @@ type ProgressRepo struct {
 // only when that was in the period; Done counts its tasks done by the
 // period's end, and Total those it has as of the read, less the cancelled.
 type ProgressWork struct {
-	ID        string    `json:"id"`
-	Name      string    `json:"name"`
-	Title     string    `json:"title"`
-	OneShot   bool      `json:"one_shot,omitempty"`
-	Completed time.Time `json:"completed,omitzero"`
-	Done      int       `json:"done"`
-	Total     int       `json:"total"`
+	Initiative *InitiativeRef `json:"initiative,omitempty"`
+	ID         string         `json:"id"`
+	Name       string         `json:"name"`
+	Title      string         `json:"title"`
+	OneShot    bool           `json:"one_shot,omitempty"`
+	Completed  time.Time      `json:"completed,omitzero"`
+	Done       int            `json:"done"`
+	Total      int            `json:"total"`
 	// OnMain is false while a finished task waits on the plan's branch.
 	OnMain bool           `json:"on_main"`
 	Tasks  []ProgressTask `json:"tasks"`
@@ -133,7 +134,7 @@ func (t *ProgressTotals) add(w ProgressWork, completed bool) {
 
 // planWork is what plan did in the period, given when each item finished in it.
 func (p *periodReport) planWork(plan Item, finished map[string]time.Time) ProgressWork {
-	w := ProgressWork{ID: plan.ID, Name: p.name(plan), Title: plan.Title, OneShot: plan.OneShot, Completed: finished[plan.ID], Tasks: []ProgressTask{}}
+	w := ProgressWork{Initiative: refOf(p.tx, plan), ID: plan.ID, Name: p.name(plan), Title: plan.Title, OneShot: plan.OneShot, Completed: finished[plan.ID], Tasks: []ProgressTask{}}
 	var delivered time.Time // when a plan delivered as one was
 	if plan.Delivered != nil && plan.Delivered.At.Before(p.to) {
 		delivered = plan.Delivered.At
