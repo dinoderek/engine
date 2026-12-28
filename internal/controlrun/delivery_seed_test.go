@@ -99,12 +99,20 @@ func buildIntegrated(t *testing.T) (tree, error) {
 	return d.capture(commits)
 }
 
-// buildApproved creates the plan and its tasks through the service.
 func buildApproved(t *testing.T) (tree, error) {
 	d := deliveryAt(t, originRoot(t), false)
+	d.approve(seedRemote)
+	return d.capture(nil)
+}
+
+// approve creates the plan and its tasks through the service, in a repository
+// at url, on a delivery with no records.
+func (d *delivery) approve(url string) {
+	t := d.t
+	t.Helper()
 	d.h.status.FreeSlots, d.h.status.FreeHeavySlots = 4, 4
 	s := d.c.Service
-	repo := execute(t, s, control.Request{Op: "create", Item: control.Item{Kind: "repo", Title: "Demo", Slug: "owner/demo", Remote: seedRemote}})
+	repo := execute(t, s, control.Request{Op: "create", Item: control.Item{Kind: "repo", Title: "Demo", Slug: "owner/demo", Remote: url}})
 	execute(t, s, control.Request{Op: "gates", ID: repo.ID, Version: repo.Version,
 		Item: control.Item{Gates: &control.GateContract{Focused: "make focused", Full: "make test", Checks: []string{"test"}}}})
 	d.plan = execute(t, s, control.Request{Op: "create", Item: control.Item{Kind: "plan", Title: "Feature", Repo: repo.ID, Body: "Requirements", Delivery: control.DeliveryPlan}})
@@ -116,7 +124,6 @@ func buildApproved(t *testing.T) (tree, error) {
 	d.acc = task(d.one.ID, d.two.ID, d.three.ID)
 	d.plan = execute(t, s, control.Request{Op: "approve", ID: d.plan.ID, Version: d.plan.Version})
 	d.plan = execute(t, s, control.Request{Op: "run", ID: d.plan.ID, Version: d.plan.Version})
-	return d.capture(nil)
 }
 
 // deliveryAt is a delivery over root's origin, host home and database, which

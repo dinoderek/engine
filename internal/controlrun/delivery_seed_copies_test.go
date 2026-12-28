@@ -114,12 +114,17 @@ func (d *delivery) atRest() string {
 	return hashes.ReplaceAllString(strings.NewReplacer(secrets...).Replace(string(out)), "HASH")
 }
 
-// A copy starts where a delivery that made every call and pass itself does.
+// A copy starts where a delivery that made every service call and pass itself,
+// on a copy of the origin alone, does.
 func TestACopiedDeliveryMatchesALiveOne(t *testing.T) {
 	t.Parallel()
-	started := newDelivery(t, false)
+	live := func() *delivery {
+		d := deliveryAt(t, originRoot(t), false)
+		d.approve(d.o.bare)
+		return d
+	}
+	started, integrated := live(), live()
 	started.started()
-	integrated := newDelivery(t, false)
 	integrated.integrateAll()
 	copied, _, commits := integratedDelivery(t, false)
 	for name, c := range map[string][2]*delivery{
