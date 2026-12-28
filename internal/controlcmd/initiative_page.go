@@ -140,11 +140,23 @@ func changedText(op string, v control.InitiativeView) string {
 	if op != control.OpPageEdit {
 		fmt.Fprintf(&b, "%s is %s.\n", cmp.Or(v.Item.Name, v.Item.ID), v.Item.State)
 	}
+	if op == control.OpClose && v.Closed != nil {
+		b.WriteString(spiteText(*v.Closed))
+	}
 	for _, n := range v.Notes {
 		fmt.Fprintln(&b, "   "+summaryText(n))
 	}
 	if op == control.OpClose && v.Rules != nil {
 		fmt.Fprintln(&b, "   Its session says of the lasting rules: "+summaryText(v.Rules.Text))
+	}
+	return b.String()
+}
+
+// spiteText is what stood in the way of c, a line each.
+func spiteText(c control.Closing) string {
+	var b strings.Builder
+	for _, s := range c.Spite {
+		fmt.Fprintln(&b, "   In spite of: "+summaryText(s))
 	}
 	return b.String()
 }
@@ -165,9 +177,7 @@ func pageText(v control.InitiativeView) string {
 	}
 	if c := v.Closed; c != nil {
 		fmt.Fprintf(&b, "\nClosed %s\n", c.At.UTC().Format("02 Jan 2006 15:04 UTC"))
-		for _, s := range c.Spite {
-			fmt.Fprintln(&b, "   In spite of: "+summaryText(s))
-		}
+		b.WriteString(spiteText(*c))
 		if c.Removal != "" {
 			fmt.Fprintf(&b, "   %s removes its page, once you approve and run it\n", c.Removal)
 		}

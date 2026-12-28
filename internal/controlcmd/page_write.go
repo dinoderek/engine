@@ -111,6 +111,12 @@ func (f pageFile) at(commit string) (string, bool, error) {
 // commit holds, and that is no text of the page's, is refused: writing over it
 // would lose it.
 func (f pageFile) worktree(dir *os.Root, held string, committed bool, hashes []string) (string, error) {
+	// git does not look through a link to a directory.
+	for up := path.Dir(f.path); up != "."; up = path.Dir(up) {
+		if info, err := dir.Lstat(up); err == nil && !info.IsDir() {
+			return "", fmt.Errorf("%s is a link or a file, not a directory: engine does not write through it, so give the page another path", up)
+		}
+	}
 	info, err := dir.Lstat(f.path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return "", nil
@@ -135,9 +141,11 @@ func (f pageFile) worktree(dir *os.Root, held string, committed bool, hashes []s
 // lastWritten is the newest version of the page, whose texts hash to hashes,
 // that a commit up to HEAD left in the file, or 0. A merged PR that carried the
 // page is such a commit. The newest version, not the newest commit: someone who
-// brought an earlier text back changed the page too.
+// brought an earlier text back changed the page too. Texts are written in the
+// order of their versions, so one that several versions share is the first of
+// them that is no older than what was written before it.
 func (f pageFile) lastWritten(hashes []string) (int, error) {
-	log, err := f.git("git", "-C", f.root, "log", "--full-history", "--format=%H", "HEAD", "--", f.path)
+	log, err := f.git("git", "-C", f.root, "log", "--full-history", "--topo-order", "--reverse", "--format=%H", "HEAD", "--", f.path)
 	if err != nil {
 		return 0, err
 	}
@@ -150,18 +158,17 @@ func (f pageFile) lastWritten(hashes []string) (int, error) {
 		if !held {
 			continue
 		}
-		// One text may be more than one version's: the last counts.
-		for version := len(hashes); version > newest; version-- {
-			if hashes[version-1] == hashOf(text) {
-				newest = version
-			}
+		from := max(newest-1, 0)
+		if at := slices.Index(hashes[from:], hashOf(text)); at >= 0 {
+			newest = from + at + 1
 		}
 	}
 	return newest, nil
 }
 
 // record adds the finding that someone else changed the page, with what the
-// lines were and are. Running it again for the same file adds none.
+// lines were and are. It adds none that is open already, as when another
+// session of the task recorded it.
 func (f pageFile) record(e Env, v control.InitiativeView, held string, committed bool, written int) error {
 	commit, err := f.git("git", "-C", f.root, "log", "-1", "--format=%h", "HEAD", "--", f.path)
 	if err != nil {
@@ -171,7 +178,7 @@ func (f pageFile) record(e Env, v control.InitiativeView, held string, committed
 	var text string
 	switch {
 	case !committed:
-		text = fmt.Sprintf("Someone removed the page %s in commit %s. It is written again.", f.path, commit)
+		text = fmt.Sprintf("The page %s was removed in commit %s. It is written again.", f.path, commit)
 	case written == 0:
 		text = fmt.Sprintf("%s was there before the page was first written, and the page replaces it. Read it with git show %s:%s.\n%s", f.path, commit, f.path, changedLines("", held))
 	default:
@@ -182,12 +189,23 @@ func (f pageFile) record(e Env, v control.InitiativeView, held string, committed
 		text = fmt.Sprintf("Someone else changed the page %s, last in commit %s, since version %d of it was written. The page is written over that: take in what should stay. Read it with git show %s:%s.\n%s",
 			f.path, commit, written, commit, f.path, changedLines(call.Initiative.Page.Text, held))
 	}
+	text = cut(text, control.FindingMax)
+	shown, code := callServer(e, "engine initiative", control.Request{Op: control.OpInitiative, ID: v.Item.ID})
+	if code != 0 || shown.Initiative == nil {
+		return fmt.Errorf("cannot read the findings, so the page is not written")
+	}
+	for _, open := range shown.Initiative.Findings {
+		if open.Text == text {
+			_, err = fmt.Fprintf(e.Out, "The change to %s is recorded already, as finding %d.\n", f.path, open.ID)
+			return err
+		}
+	}
 	key := "page-changed/" + hashOf(strings.Join([]string{v.Item.ID, f.path, commit, held}, "\x00"))
-	out, code := callServer(e, "engine initiative", control.Request{Op: control.OpFinding, ID: v.Item.ID, Key: key, Body: cut(text, control.FindingMax)})
+	out, code := callServer(e, "engine initiative", control.Request{Op: control.OpFinding, ID: v.Item.ID, Key: key, Body: text})
 	if code != 0 || out.Initiative == nil || len(out.Initiative.Findings) != 1 {
 		return fmt.Errorf("the change to %s is not recorded, so the page is not written", f.path)
 	}
-	_, err = fmt.Fprintf(e.Out, "Someone else had changed %s: recorded as finding %d.\n", f.path, out.Initiative.Findings[0].ID)
+	_, err = fmt.Fprintf(e.Out, "%s had changed since it was written: recorded as finding %d.\n", f.path, out.Initiative.Findings[0].ID)
 	return err
 }
 

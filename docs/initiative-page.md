@@ -30,11 +30,12 @@ next plan writes the page, or the close removes it.
   a merge no one reported still counts, and an unmerged branch does not.
 - **Anything else in the file is someone's change.** It becomes a finding first,
   with the lines that differ and the commit to read. If that fails, nothing is
-  written. Running it again records nothing twice.
-- An uncommitted change, or a path that is or passes through a link out of the
-  repository, is refused.
+  written. A finding still open is not recorded twice.
+- An uncommitted change, or a path that is or passes through a link, is refused.
 
-A change to the path rule must keep it safe in a card and a shell command.
+A change to the path rule must keep it safe in a card and a shell command, and
+keep out a repository's own files, such as agents' instructions: a page
+replaces the file and a close removes it. One path has one page (`pathFree`).
 
 ## Closing
 
@@ -45,8 +46,9 @@ it passed. Ideas are not in the way.
 The statement about lasting rules (`engine initiative rules`) is the session's
 word, not checked. It goes stale when a plan ends after it.
 
-A closed initiative answers `closedReads` and refuses every change, but an ended
-plan may still get its result and lesson. Its session closes and its open round
+A closed initiative answers `closedReads` and refuses every change, and no plan
+of it can be opened (`workable`). An ended one may still get its result and
+lesson. Its session closes and its open round
 is called off. A page is removed by a one-shot that waits for the operator's
 approval, since only the operator starts work.
 

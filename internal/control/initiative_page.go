@@ -231,6 +231,9 @@ func setPagePath(tx *Tx, item Item, to string) (string, error) {
 		if len(to) > 200 || !pagePath.MatchString(to) || !slices.Contains(pageKinds, strings.ToLower(path.Ext(to))) {
 			return "", problem(400, "a page's path is relative to its repository, of letters, digits, dots, dashes and underscores, none of its parts hidden, and ends in %s", strings.Join(pageKinds, ", "))
 		}
+		if name := path.Base(to); strings.ToUpper(strings.TrimSuffix(name, path.Ext(name))) == strings.TrimSuffix(name, path.Ext(name)) {
+			return "", problem(400, "%s has a name in capitals, as a repository's own files for tools, agents and readers have, and closing removes a page: give it a file of its own", name)
+		}
 		if err := pathFree(tx, item, to); err != nil {
 			return "", err
 		}
@@ -248,11 +251,19 @@ func setPagePath(tx *Tx, item Item, to string) (string, error) {
 }
 
 // pathFree refuses the path another open initiative of the repository keeps
-// its page at: each would undo the other's.
+// its page at, and one a closed initiative's page is still to be removed from:
+// each would undo the other's.
 func pathFree(tx *Tx, item Item, path string) error {
 	for _, other := range tx.ItemsByKindUnder(KindInitiative, item.Repo) {
-		if other.ID != item.ID && other.State == InitiativeOpen && other.Deleted == nil && tx.upkeep(other.ID).Path == path {
+		u := tx.upkeep(other.ID)
+		if other.ID == item.ID || u.Path != path {
+			continue
+		}
+		if other.State == InitiativeOpen && other.Deleted == nil {
 			return problem(409, "%s keeps its page at %s", other.ID, path)
+		}
+		if u.Closed != nil && u.Closed.Removal != "" && !Closed(tx.item(u.Closed.Removal).State) {
+			return problem(409, "%s is still to remove the page of %s at %s: finish it, or drop it with engine drop %s", u.Closed.Removal, other.ID, path, u.Closed.Removal)
 		}
 	}
 	return nil

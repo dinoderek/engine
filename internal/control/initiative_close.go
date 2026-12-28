@@ -46,6 +46,15 @@ func stillOpen(item Item) error {
 	return problem(409, "%s is closed: open it again with engine initiative reopen %s", item.ID, item.ID)
 }
 
+// workable refuses to open plan, or work in it, while its initiative is
+// closed: its end would start no round and write no page.
+func workable(tx *Tx, plan Item) error {
+	if link := linkOf(tx, plan); link != nil {
+		return stillOpen(tx.item(link.ID))
+	}
+	return nil
+}
+
 // changeField refuses a page's change and a close's consent on any other
 // operation, and them without one.
 func changeField(r Request) error {

@@ -104,7 +104,7 @@ func TestAPageIsATextFileOfItsRepository(t *testing.T) {
 	repo, plan := repoPlan(t, s)
 	in, other := newInitiative(t, s, repo.ID), newInitiative(t, s, repo.ID)
 	for _, path := range []string{"/etc/page.md", "../page.md", "docs/../page.md", "docs//page.md", "docs/", "-page.md", ".github/page.md", "docs/.page.md",
-		"docs/my page.md", "docs/$(id).md", "docs/page.sh", "docs/page", "docs/é.md", "docs/a\n.md", strings.Repeat("a", 200) + ".md"} {
+		"docs/my page.md", "docs/$(id).md", "docs/page.sh", "docs/page", "docs/é.md", "docs/a\n.md", strings.Repeat("a", 200) + ".md", "AGENTS.md", "docs/README.md", "LICENSE.txt"} {
 		reject(t, s, op, setPage(in.ID, 0, path, ""), 400)
 	}
 	for name, text := range map[string]string{"blank": " \n", "a control character": "a\x1b[31m", "no UTF-8": "a\xff", "too long": strings.Repeat("a", PageBytes)} {

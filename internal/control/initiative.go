@@ -366,7 +366,15 @@ func (c *changing) deleteInitiative(item Item, d Deletion) {
 func (c *changing) restoreInitiative(item Item, why string) {
 	item.Deleted = nil
 	c.put(item, "restored", because("restored", why))
-	c.set(item.ID, "restored", c.plansStay(item, "Its plans are linked to it again: %s.")...)
+	notes := c.plansStay(item, "Its plans are linked to it again: %s.")
+	if u := c.tx.upkeep(item.ID); u.Path != "" && item.State == InitiativeOpen {
+		if err := pathFree(c.tx, item, u.Path); err != nil {
+			u.Path = ""
+			c.tx.putUpkeep(item.ID, u)
+			notes = append(notes, "Its page has no path now: "+err.Error()+".")
+		}
+	}
+	c.set(item.ID, "restored", notes...)
 }
 
 // plansStay is note about item's plans, when it has any.

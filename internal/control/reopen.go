@@ -40,10 +40,10 @@ func (c *changing) reopenable(item Item) error {
 // hosted refuses an open task its plan could not run: the plan is dropped or
 // done, its final task is delivering it, which would leave the task behind, or
 // a wait recorded while the task was deleted, and so in no plan's list, closes
-// a cycle with it.
+// a cycle with it. It refuses a plan of a closed initiative (workable).
 func (c *changing) hosted(item Item) error {
 	if item.Kind != "task" {
-		return nil
+		return workable(c.tx, item)
 	}
 	plan := c.tx.item(item.Plan)
 	switch {

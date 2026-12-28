@@ -49,6 +49,9 @@ func validateWork(tx *Tx, a Actor, item Item) error {
 		if !ok || parent.Kind != "plan" || parent.Repo != item.Repo || item.Kind != "task" || Closed(parent.State) || parent.Dropped != nil || parent.OneShot {
 			return problem(400, "invalid parent plan")
 		}
+		if err := workable(tx, parent); err != nil {
+			return err
+		}
 	}
 	if a.Role == "worker" && initiativeSession(tx, a).ID == "" && (item.Kind != "task" || !workerItem(tx, a, item.Plan)) {
 		return problem(403, "worker can only create tasks in its own plan")

@@ -73,7 +73,8 @@ func TestAnInitiativeIsClosedAndReopenedThroughTheCLI(t *testing.T) {
 	holds(t, "a refused close", says(t, e, 1, "close", in), "has not said that every lasting rule", "--yes")
 	holds(t, "rules", says(t, e, 0, "rules", in, "In docs/caching.md"), "Recorded for "+in)
 	holds(t, "show", says(t, e, 0, "show", in), "Page for people without engine\n   docs/speed.md — version 1, 3 words", "Lasting rules, in the permanent docs (operator", "In docs/caching.md")
-	holds(t, "the close", says(t, e, 0, "close", in), in+" is closed.", "docs/speed.md goes once you approve and run", "Its session says of the lasting rules: In docs/caching.md")
+	command(t, e, "initiative", "finding", in, "It is slow")
+	holds(t, "the close", says(t, e, 0, "close", in, "--yes"), "In spite of: findings still open: 1", in+" is closed.", "docs/speed.md goes once you approve and run", "Its session says of the lasting rules: In docs/caching.md")
 	holds(t, "show", says(t, e, 0, "show", in), "Closed ", "removes its page, once you approve and run it")
 	holds(t, "the reopening", says(t, e, 0, "reopen", in), in+" is open.", "docs/speed.md stays", "engine initiative session open "+in)
 }
@@ -224,13 +225,34 @@ func TestSomeoneElsesChangeIsRecordedBeforeThePageIsWritten(t *testing.T) {
 	c.commit(c.file())
 	c.commit("")
 	c.write("a removal", 4, "recorded as finding")
-	holds(t, "the finding", c.findings()[0], "Someone removed the page docs/speed.md in commit ")
+	holds(t, "the finding", c.findings()[0], "The page docs/speed.md was removed in commit ")
 	c.commit(c.file())
 
 	// Someone who wrote what the page now says changed nothing.
 	c.page(2, "The same\n")
 	c.commit("The same\n")
 	c.write("the same text", 4, "holds the page already")
+}
+
+func TestAPageThatGoesBackToAnEarlierTextIsNoOnesChange(t *testing.T) {
+	c := newPageCase(t)
+	for version, text := range []string{"One\n", "Two\n", "One\n"} {
+		c.page(version+1, text)
+		c.write("the next text", 0, "Wrote")
+		c.commit(c.file())
+	}
+	c.page(4, "Two\n")
+	c.commit("By hand\n")
+	c.write("a change by hand", 1, "recorded as finding")
+	holds(t, "the finding", c.findings()[0], "since version 4", "- One\n+ By hand")
+}
+
+func TestAChangeWhoseFindingIsOpenIsNotRecordedAgain(t *testing.T) {
+	c := newPageCase(t)
+	c.commit("By hand\n")
+	c.write("the first write", 1, "recorded as finding")
+	c.git("checkout", "--quiet", "--", ".")
+	c.write("a write after the first was lost", 1, "is recorded already, as finding 1")
 }
 
 func TestAPageThatCannotBeRecordedOrReplacedIsNotWritten(t *testing.T) {
@@ -269,7 +291,7 @@ func TestAPageThatCannotBeRecordedOrReplacedIsNotWritten(t *testing.T) {
 	if err := os.Symlink(filepath.Dir(outside), filepath.Dir(path)); err != nil {
 		t.Fatal(err)
 	}
-	says(t, c.e, 1, "page", c.in, "--write")
+	holds(t, "a linked directory", says(t, c.e, 1, "page", c.in, "--write"), "docs is a link or a file, not a directory")
 	if entries, err := os.ReadDir(filepath.Dir(outside)); err != nil || len(entries) != 1 {
 		t.Errorf("the write left the repository: %v, %v", entries, err)
 	}

@@ -168,6 +168,20 @@ func (s Service) editLink(tx *Tx, a Actor, r Request, old Item) (Response, error
 	return out, nil
 }
 
+// joinable is the initiative id, which plan item may join.
+func joinable(tx *Tx, item Item, id string) (Item, error) {
+	in, ok := tx.Item(id)
+	switch {
+	case !ok || in.Kind != KindInitiative:
+		return in, problem(404, "unknown initiative %s", id)
+	case in.Deleted != nil:
+		return in, problem(409, "%s is deleted", in.ID)
+	case in.Repo != item.Repo:
+		return in, problem(400, "%s and %s are in different repositories", item.ID, in.ID)
+	}
+	return in, stillOpen(in)
+}
+
 // link sets fields of plan item's link to want's, and returns item as stored.
 func (s Service) link(tx *Tx, a Actor, item Item, fields []string, want InitiativeLink) (Item, error) {
 	var link InitiativeLink
@@ -179,6 +193,12 @@ func (s Service) link(tx *Tx, a Actor, item Item, fields []string, want Initiati
 	}
 	was := link.ID
 	has := func(f string) bool { return slices.Contains(fields, f) }
+	if has(fieldInitiative) || has(fieldIdea) || has(fieldOrder) {
+		// Closed, it still learns how its plans ended.
+		if err := workable(tx, item); err != nil {
+			return item, err
+		}
+	}
 	if has(fieldInitiative) && want.ID == "" {
 		if len(fields) > 1 {
 			return item, problem(400, "a plan that leaves its initiative takes no order, result or lesson, and is no idea")
@@ -186,16 +206,8 @@ func (s Service) link(tx *Tx, a Actor, item Item, fields []string, want Initiati
 		return s.unlink(tx, a, item, link)
 	}
 	if has(fieldInitiative) && want.ID != was {
-		in, ok := tx.Item(want.ID)
-		switch {
-		case !ok || in.Kind != KindInitiative:
-			return item, problem(404, "unknown initiative %s", want.ID)
-		case in.Deleted != nil:
-			return item, problem(409, "%s is deleted", in.ID)
-		case in.Repo != item.Repo:
-			return item, problem(400, "%s and %s are in different repositories", item.ID, in.ID)
-		}
-		if err := stillOpen(in); err != nil {
+		in, err := joinable(tx, item, want.ID)
+		if err != nil {
 			return item, err
 		}
 		link.ID, link.Order = in.ID, 0

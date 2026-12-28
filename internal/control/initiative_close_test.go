@@ -125,6 +125,53 @@ func TestAClosedInitiativeIsReadAndNotChanged(t *testing.T) {
 	c.learn(plan.ID)
 }
 
+func TestAClosedInitiativeTakesNoOpenPlan(t *testing.T) {
+	t.Parallel()
+	c := newRoundCase(t)
+	s, in := c.s, c.in
+	plan, gone, idea := c.plan(), c.plan(), newIdea(t, s, c.in, "Later")
+	c.drop(plan.ID, gone.ID)
+	call(t, s, op, closing(in.ID, true))
+	order := linking(plan.ID, InitiativeLink{Order: 1}, fieldOrder)
+	for name, r := range map[string]Request{
+		"reopen": {Op: "reopen", ID: plan.ID}, "reorder": order, "unlink": linking(plan.ID, InitiativeLink{}, fieldInitiative), "an idea's": linking(idea.ID, InitiativeLink{}, fieldIdea),
+		"an idea's card": {Op: "create", Item: Item{Kind: "task", Repo: c.repo.ID, Plan: idea.ID, Title: "Build", Body: "Build it"}},
+	} {
+		if got := refusal(t, s, r, 409); !strings.Contains(got, "engine initiative reopen "+in.ID) {
+			t.Errorf("%s: %s", name, got)
+		}
+	}
+	call(t, s, op, Request{Op: OpInitiativeReopen, ID: in.ID})
+	call(t, s, op, Request{Op: "delete", ID: gone.ID})
+	call(t, s, op, Request{Op: "reopen", ID: plan.ID})
+	call(t, s, op, Request{Op: "delete", ID: plan.ID}) // drops it too
+	call(t, s, op, closing(in.ID, true))
+	call(t, s, op, Request{Op: "restore", ID: plan.ID})
+	if got := itemOf(t, s, plan.ID); got.State != StateCancelled || got.Deleted != nil {
+		t.Errorf("a plan restored into a closed initiative is %s", got.State)
+	}
+}
+
+func TestOnePageKeepsAPath(t *testing.T) {
+	t.Parallel()
+	c := newRoundCase(t)
+	s, in, other := c.s, c.in, newInitiative(t, c.s, c.repo.ID)
+	call(t, s, op, setPage(in.ID, 0, "docs/speed.md", "Half the time"))
+	removal := call(t, s, op, closing(in.ID, true)).Initiative.Closed.Removal
+	if got := refusal(t, s, setPage(other.ID, 0, "docs/speed.md", ""), 409); !strings.Contains(got, removal+" is still to remove") {
+		t.Errorf("a page whose removal waits: %s", got)
+	}
+	call(t, s, op, Request{Op: OpInitiativeReopen, ID: in.ID})
+
+	// One restored after another took its path has none.
+	call(t, s, op, Request{Op: "delete", ID: in.ID})
+	call(t, s, op, setPage(other.ID, 0, "docs/speed.md", ""))
+	call(t, s, op, Request{Op: "restore", ID: in.ID})
+	if got := show(t, s, op, in.ID).Page; got.Kept() || got.Version != 1 {
+		t.Errorf("the restored one's page: %+v", got)
+	}
+}
+
 func TestClosingAnInitiativeWithAPageAsksToRemoveIt(t *testing.T) {
 	t.Parallel()
 	c := newRoundCase(t)
