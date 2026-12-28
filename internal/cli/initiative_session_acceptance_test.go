@@ -16,7 +16,9 @@ import (
 
 // keptHarnessScript is a harness that holds named conversations: it logs its
 // directory and arguments, lists itself as idle, files a transcript under its
-// conversation, and echoes each line typed to it. It runs without a PATH.
+// conversation, and echoes each line typed to it, in a box with room for a
+// long one. $HOME/react, if there is one,
+// then does what the session does about the line. It runs without a PATH.
 const keptHarnessScript = `#!/bin/sh
 state=$HOME/.claude
 case $1 in
@@ -34,10 +36,11 @@ esac; shift; done
 id=${id:-$copied}
 printf '{"pid":%s,"sessionId":"%s","status":"idle","bridgeSessionId":"session_01%s"}\n' $$ "$id" "${id%%-*}" > "$state/sessions/$$.json"
 while :; do
-  printf '──────\n❯ \n──────\033[1A\r\033[2C'
+  printf '──────\n❯ \n\n\n\n\n\n\n\n──────\033[8A\r\033[2C'
   IFS= read -r line || exit 0
   printf '\r\033[J'
   echo "$line" >> "$HOME/typed"
+  [ ! -x "$HOME/react" ] || "$HOME/react" "$id" "$line" >> "$HOME/reacted" 2>&1
 done
 `
 
@@ -54,7 +57,7 @@ func newKeptServer(t *testing.T) *keptServer {
 	t.Helper()
 	k := &keptServer{tools: t.TempDir()}
 	home := serverHome(t)
-	socket := fmt.Sprintf("engine-cli-kept-%d-%d", os.Getpid(), time.Now().UnixNano())
+	socket := "engine-cli-kept-" + control.Secret()[:16] // two parallel tests may read the same clock
 	for _, name := range []string{"tmux", "git"} {
 		bin, err := exec.LookPath(name)
 		if err != nil {
@@ -77,7 +80,7 @@ func newKeptServer(t *testing.T) *keptServer {
 		}
 		writeExec(t, filepath.Join(k.tools, name), wrapper)
 	}
-	for _, name := range []string{"sleep", "cat", "tail"} { // what engine's windows run
+	for _, name := range []string{"sleep", "cat", "tail", "date"} { // what engine's windows run
 		bin, err := exec.LookPath(name)
 		if err == nil {
 			err = os.Symlink(bin, filepath.Join(k.tools, name))

@@ -70,6 +70,8 @@ type Prompt struct {
 	// environment. The run's is the main conversation it names
 	// (ConversationFile), else the session of its first prompt.
 	Foreign bool `json:"foreign,omitempty"`
+	// Repeats is when the run last submitted the same text before, if it did.
+	Repeats time.Time `json:"-"`
 }
 
 // Operator reports whether the operator typed p into the run's own session.
@@ -109,7 +111,11 @@ func RecordPrompt(dir, sessionID, text string, at time.Time) (Prompt, error) {
 	}
 	used := 0
 	for _, q := range prompts {
-		if q.Engine && q.SHA256 == p.SHA256 {
+		if q.SHA256 != p.SHA256 {
+			continue
+		}
+		p.Repeats = q.At
+		if q.Engine {
 			used++
 		}
 	}

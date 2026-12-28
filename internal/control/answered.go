@@ -14,18 +14,20 @@ const ReasonNoQuote = "quote-not-found"
 var operatorActor = Actor{Name: "operator", Role: "operator"}
 
 // PaneQuote is where a resolution the asking session recorded (the answered
-// op) took the operator's decision from: their words, the pane message that
-// holds them, and the attempt that recorded it.
+// op), or an approval by an initiative's session (approveQuoted), took the
+// operator's decision from: their words, the pane message that holds them,
+// and the attempt that recorded it.
 type PaneQuote struct {
 	Text    string `json:"text"`
 	Message int    `json:"message"`
 	Attempt string `json:"attempt"`
 }
 
-// quoteField refuses a quote on any operation but answered.
-func quoteField(r Request) error {
-	if r.Quote != "" && r.Op != "answered" {
-		return problem(400, "only answered takes a quote")
+// quoteField refuses a quote on any operation but answered and, by a session,
+// approve: the operator's own credential needs none.
+func quoteField(a Actor, r Request) error {
+	if r.Quote != "" && r.Op != "answered" && (r.Op != "approve" || a.Role != "worker") {
+		return problem(400, "only answered, and an approval by an initiative's session, take a quote")
 	}
 	return nil
 }
@@ -85,6 +87,9 @@ func quoted(tx *Tx, a Actor, question Update, quote string) Update {
 // that "go ahead" cut from "do not go ahead" does not read as all they said.
 func cutEnds(message, quote string) string {
 	message, quote = strings.Join(strings.Fields(message), " "), strings.Join(strings.Fields(quote), " ")
+	if message != quote && strings.HasPrefix(message, quote) {
+		return quote + "…" // it may end with the same words too
+	}
 	if !strings.HasPrefix(message, quote) {
 		quote = "…" + quote
 	}

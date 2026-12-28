@@ -21,6 +21,12 @@ type Conversations interface {
 	// sequences, shows the conversation being compacted. The conversation's
 	// own text does not count.
 	Compacting(screen string) bool
+	// Compact is the line that, typed in the session, has the harness compact
+	// the conversation.
+	Compact() string
+	// CheckDocument refuses an address that is no page of the apps where the
+	// harness's sessions keep the documents they write for the operator.
+	CheckDocument(address string) error
 	// Calling is the conversation of the session whose shell runs this
 	// process, or "" outside one.
 	Calling() string

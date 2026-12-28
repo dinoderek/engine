@@ -172,6 +172,7 @@ func (c *changing) close(item Item, d Drop, notes []string, text string) {
 	item.State, item.Dropped, item.AfterNotice, item.AfterSince = StateCancelled, &d, "", time.Time{}
 	c.put(item, "dropped", text)
 	c.set(item.ID, "dropped", notes...)
+	c.s.planEnded(c.tx, c.tx.item(item.ID))
 	if d.Delete && d.Plan == "" {
 		c.finishDelete(c.tx.item(item.ID), d)
 	}

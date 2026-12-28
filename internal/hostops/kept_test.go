@@ -291,8 +291,14 @@ func TestTypingReachesOnlyAnEmptyInput(t *testing.T) {
 	k.screen(opened.Window, "❯ half a line")
 	_, err := k.typeLine("t2", "more")
 	refused(t, "unsent text", err, "unsent text")
+	if got := k.read(opened.Name); !got.Unsent {
+		t.Errorf("unsent text is not reported: %+v", got)
+	}
 	k.typeKeys(opened.Window, "Enter")
 	k.screen(opened.Window, "got: half a line")
+	if got := k.read(opened.Name); got.Unsent {
+		t.Errorf("sent text is reported as unsent: %+v", got)
+	}
 	k.typeKeys(opened.Window, "dialog")
 	k.typeKeys(opened.Window, "Enter")
 	k.screen(opened.Window, "Pick one")

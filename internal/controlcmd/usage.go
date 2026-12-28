@@ -26,6 +26,7 @@ const Usage = "Plans and tasks accept names or IDs, ignoring case. --repo also a
 	"engine repo|plan delivery <id> --version <n> --delivery task|plan [--snapshot <hash>]\n" +
 	"engine repo gates <id> --version <n> --focused <command> --full <command> [--check <name>]... [--full-refresh]   (replaces the gate contract)\n" +
 	"engine task create --repo <repo> --word <word> --plan <id> --title <text> --body-file <path|-> [--priority P0|P1|P2] [--harness <name> --pin-reason <reason> [--api-key-name <name>]]\n" +
+	"engine plan approve <plan> --quote <the operator's words>   (an initiative's session, for a plan of its initiative: approves and starts it)\n" +
 	"engine plan show|list|edit|approve|state <id> [--version <n>] [--state <state>]\n" +
 	"engine drop|reopen|delete|restore <plan-or-task-id>... [--why <text>] [--version <n>]   (all or none; a version goes with one; delete and restore take an initiative too)\n" +
 	"  drop ends the work and keeps its branch; reopen brings it back; delete hides it from every list, dropping it first; restore undoes a delete.\n" +

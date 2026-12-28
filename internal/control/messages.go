@@ -236,6 +236,13 @@ func heldFrom(tx *Tx, id string) string {
 	return ""
 }
 
+// Actor is derived from a credential, never from a request's author field.
+type Actor struct {
+	Name    string `json:"name"`
+	Role    string `json:"role"`
+	Attempt string `json:"attempt,omitempty"`
+}
+
 // Authenticate checks a configured operator credential or an active execution credential.
 func (s Service) Authenticate(token, operatorToken string) (Actor, error) {
 	if token == "" {

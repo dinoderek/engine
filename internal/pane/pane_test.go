@@ -392,3 +392,63 @@ func TestThePromptHooksSynchronousPostIsBoundedWithTheServerDown(t *testing.T) {
 		t.Errorf("the unposted prompt left the queue: %v", err)
 	}
 }
+
+// In a kept session the post also says when the operator entered the text, and
+// signs it. Text submitted before is told from its repeat, which the
+// transcript may not hold yet.
+func TestAKeptSessionsPostSaysWhenTheTextWasEntered(t *testing.T) {
+	var srv server
+	r := newRun(t, srv.start(t))
+	must(t, session.OpenConversation(r.dir, "claude", "s1"))
+	c := &clock{now: start}
+	h := Hook{Dir: r.dir, Post: poster(c, DefaultWait), Detach: func(string, int) error { return nil }}
+	turn := func(at time.Time) { r.write(t, map[string]any{"typed": "go ahead", "entered": at}) }
+
+	// Queued a minute before its turn began.
+	must(t, h.Submitted(r.event("go ahead")))
+	turn(start.Add(-time.Minute))
+	must(t, h.Post.Post(context.Background(), r.dir, 1))
+	c.Sleep(time.Hour)
+	must(t, h.Submitted(r.event("go ahead")))
+	again, entered := h.Post, c.now
+	again.Sleep = func(d time.Duration) { c.Sleep(d); turn(entered) }
+	must(t, again.Post(context.Background(), r.dir, 2))
+	// Its turn never comes, so the time stays that of the last one.
+	c.Sleep(time.Hour)
+	must(t, h.Submitted(r.event("go ahead")))
+	must(t, h.Post.Post(context.Background(), r.dir, 3))
+	// A time after the submission is no time of entry.
+	must(t, h.Submitted(r.event("later")))
+	r.write(t, map[string]any{"typed": "later", "entered": c.now.Add(time.Second)})
+	must(t, h.Post.Post(context.Background(), r.dir, 4))
+	r.say(t, "untimed")
+	must(t, h.Submitted(r.event("untimed")))
+	must(t, h.Post.Post(context.Background(), r.dir, 5))
+
+	key, _ := hex.DecodeString(r.pub)
+	for i, want := range []time.Time{start.Add(-time.Minute), entered, entered, c.now, {}} {
+		got := srv.requests[i]
+		if !got.Pane.Entered.Equal(want) || !got.Pane.Transcript {
+			t.Errorf("post %d: %+v, want entered at %s", i+1, got.Pane, want)
+		}
+		sig, _ := hex.DecodeString(got.Pane.Signature)
+		if !ed25519.Verify(key, control.PaneMessage(attempt, got.Key, *got.Pane, got.Body), sig) {
+			t.Errorf("post %d: the signature does not verify", i+1)
+		}
+	}
+}
+
+// An ordinary run posts nothing of when the text was entered: a server that
+// does not know the field refuses the whole post.
+func TestAnOrdinaryRunsPostHoldsNoTimeOfEntry(t *testing.T) {
+	var srv server
+	r := newRun(t, srv.start(t))
+	c := &clock{now: start}
+	h := Hook{Dir: r.dir, Post: poster(c, DefaultWait), Detach: func(string, int) error { return nil }}
+	must(t, h.Submitted(r.event("go ahead")))
+	r.write(t, map[string]any{"typed": "go ahead", "entered": start})
+	must(t, h.Post.Post(context.Background(), r.dir, 1))
+	if got := srv.requests[0].Pane; !got.Transcript || !got.Entered.IsZero() {
+		t.Errorf("posted %+v", got)
+	}
+}

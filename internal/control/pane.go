@@ -26,6 +26,10 @@ type PaneInput struct {
 	Transcript bool   `json:"transcript,omitempty"`
 	// At is when the session submitted the text, by its host's clock.
 	At time.Time `json:"at,omitzero"`
+	// Entered is when the operator entered it, by that clock too, never later
+	// than they did: before At for text that waited for a turn to end. It is
+	// zero when the hook cannot tell.
+	Entered time.Time `json:"entered,omitzero"`
 }
 
 // PaneText is what a pane answer or message records of its post: when the
@@ -34,6 +38,7 @@ type PaneInput struct {
 // is not the choice's own.
 type PaneText struct {
 	At      time.Time `json:"at,omitzero"`
+	Entered time.Time `json:"entered,omitzero"`
 	Vouched bool      `json:"vouched,omitempty"`
 	Typed   string    `json:"typed,omitempty"`
 }
@@ -42,7 +47,11 @@ type PaneText struct {
 // session of attempt, posted under request key with what vouch says, its
 // signature aside: a resend under another key, time or claim fails.
 func PaneMessage(attempt, key string, vouch PaneInput, text string) []byte {
-	return fmt.Appendf(nil, "engine pane input\n%s\n%s\n%s\n%t\n%s", attempt, key, vouch.At.UTC().Format(time.RFC3339Nano), vouch.Transcript, text)
+	entered := ""
+	if !vouch.Entered.IsZero() {
+		entered = " entered " + vouch.Entered.UTC().Format(time.RFC3339Nano)
+	}
+	return fmt.Appendf(nil, "engine pane input"+entered+"\n%s\n%s\n%s\n%t\n%s", attempt, key, vouch.At.UTC().Format(time.RFC3339Nano), vouch.Transcript, text)
 }
 
 // Started records the opened window and branch, along with the hex-encoded
@@ -86,11 +95,18 @@ func (s Service) paneInput(tx *Tx, a Actor, r Request) (Response, error) {
 			}
 		}
 		s.operatorSpoke(tx, at, vouch.At)
+		if len(doubts) == 0 {
+			entered := vouch.Entered
+			if entered.IsZero() {
+				entered = vouch.At
+			}
+			s.invited(tx, item, entered)
+		}
 	}
 	// This text arrives on the session's credential, which can forge it, so
 	// it never answers a question that offers a merge approval.
 	answers := choice != "" && question.Offers == nil
-	text := PaneText{At: vouch.At, Vouched: len(doubts) == 0}
+	text := PaneText{At: vouch.At, Entered: vouch.Entered, Vouched: len(doubts) == 0}
 	kind, about, body := KindPaneMessage, item, r.Body
 	if answers {
 		kind, about, body = KindPaneAnswer, question.Item, choice

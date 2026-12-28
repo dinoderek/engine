@@ -52,6 +52,8 @@ type SessionReport struct {
 	Dialog     bool   `json:"dialog,omitempty"`
 	Background bool   `json:"background,omitempty"`
 	ResetsAt   int64  `json:"resets_at,omitempty"`
+	// Unsent is true while its input holds text that was not sent.
+	Unsent     bool   `json:"unsent,omitempty"`
 	StateError string `json:"state_error,omitempty"`
 	SignedOut  bool   `json:"signed_out,omitempty"`
 	// PaneKey is OpenedSession's, for an opening whose reply was lost.
@@ -156,7 +158,7 @@ func (out *SessionReport) readLive(d Deps, k kept, w keptWindow) error {
 	st, c := live.state, live.conversation
 	out.Conversation = c.Main()
 	out.State, out.WaitingFor, out.Dialog, out.Background, out.ResetsAt = st.State, st.WaitingFor, st.Dialog, st.Background, st.ResetsAt
-	out.StateError, out.SignedOut = live.stateError, live.signedOut
+	out.StateError, out.SignedOut, out.Unsent = live.stateError, live.signedOut, live.unsent
 	if live.compacting {
 		out.Compaction = &Compaction{Began: c.CompactionBegan, Running: true}
 	} else if !c.CompactionBegan.IsZero() {
@@ -175,6 +177,7 @@ type keptLive struct {
 	stateError   string
 	signedOut    bool
 	compacting   bool
+	unsent       bool
 }
 
 // observe reads the state the harness gives the live window w, then, since
@@ -205,6 +208,8 @@ func (k kept) observe(d Deps, w keptWindow) (keptLive, error) {
 	if out.conversation, _, err = session.ReadConversation(run.Dir); err != nil {
 		return keptLive{}, err
 	}
+	text, _ := session.InputText(screen)
+	out.unsent = text != ""
 	c := out.conversation
 	if c.Compacting() {
 		out.compacting = d.Now().Sub(c.CompactionBegan) < compactionGrace || names.Compacting(screen)

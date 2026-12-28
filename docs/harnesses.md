@@ -1,6 +1,6 @@
 # Harnesses
 
-> **Owns:** the harness adapter contract, and what the core does with an adapter's answers. **Not here:** the `[harness.<name>]` launch lines and tiers (`launch-lines.md`), each harness's quirks (its package's doc comments under `internal/harness/`), host config and placement (`hosts-and-sessions.md`), installing and signing in (`operator-setup.md`).
+> **Owns:** the harness adapter contract, and what the core does with an adapter's answers. **Not here:** launch lines and tiers (`launch-lines.md`), a harness's quirks (its package's doc comments), host config and placement (`hosts-and-sessions.md`), installing and signing in (`operator-setup.md`).
 
 ## The contract
 
@@ -15,15 +15,15 @@ answer drives:
 | optionally, a usage limit marker | a window that died with it set ends resumable (`session-signals.md`) |
 | optionally, a diagnosis: a one-shot command with no acting tool or customization, on the usual sign-in, its answer and usage, its sign-in check | `engine host diagnose` refuses (`config`) a signed-out harness, else runs the pinned binary in an empty scratch directory, on an allowlisted environment (`keptVars` in `internal/hostops/diagnose.go`) and the adapter's variables, killing its process group at the timeout; the answer is unchecked |
 | hook events in engine's terms, its denial, its unattended policy | runs: `pre-tool-use` is the merge guard, `permission` applies the policy, `state` writes the state file, `prompt` records pane input, `conversation` a kept session's |
-| a transcript's prompts, marking those the harness injected | lets the prompt hook check a pane input, and drop an injected one |
-| whether it holds conversations engine names; the calling one's directory | opens kept sessions only then (`initiative-sessions.md`) |
+| a transcript's prompts: which are injected, and when a person entered the rest, never late | lets the prompt hook check, date or drop a pane input |
+| whether it holds conversations engine names; the calling one's directory; compaction; document addresses | then opens kept sessions (`initiative-sessions.md`) |
 | optionally, a transcript's subagents | times reviewers in the run summary (`run-archive.md`) |
 | its own hook entries | resolves `engine hook <entry> --harness <name>`; an unknown name or entry exits 1, blocking nothing |
 | `engine setup` steps, preflight failure advice, the user's plugin update | runs them after the host's, on hosts listing the harness; `engine upgrade` updates the caller first |
 | the preflight kickoff, and whether state comes from hooks alone | fails a check whose window stayed open, skipped a step, or wrote no state file |
 | optionally, per named API key: a home, its login from stdin, an offline check, a smoke, an unjoined launch on that login | `engine key` checks each path's mode and owner, and swaps a staged login in; spawn checks the key first |
 
-A session never removes its own worktree: without it no hook runs. Release
+A session never removes its worktree: without it no hook runs. Release
 removes it.
 
 Each harness today:
@@ -40,6 +40,6 @@ Each harness today:
 
 **Adding a harness:** a package under `internal/harness/` that passes
 `harnesstest`'s contract suite, a registry line, its `scripts/import-rules.tsv`
-row, and its name in the `harness-names` lane. No other package names it.
+row, and its name in the `harness-names` lane. Nothing else names it.
 
-For the prompt hook and the typed-text log, load `pane-input.md`.
+For the prompt hook or typed-text log, load `pane-input.md`.

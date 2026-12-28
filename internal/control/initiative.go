@@ -73,7 +73,7 @@ type InitiativeFinding struct {
 var (
 	initiativeOps = []string{"get", "updates", "edit", "say", "reply", "delete", "restore", KindStep,
 		OpInitiative, OpBrief, OpFinding, OpFindingClose, OpFilePut, OpFileGet, OpFileList, OpFileRemove, OpFileRestore,
-		OpMeasureAdd, OpMeasureList, OpMeasureTarget, OpSessionOpen, OpSessionClose, OpSessionAttach}
+		OpMeasureAdd, OpMeasureList, OpMeasureTarget, OpSessionOpen, OpSessionClose, OpSessionAttach, OpRound, OpRoundSaved, OpRoundReady}
 	sessionInitiativeOps = []string{"get", "updates", OpInitiative, OpBrief, OpFinding, OpFilePut, OpFileGet, OpFileList, OpFileRemove,
 		OpMeasureAdd, OpMeasureList, OpMeasureTarget}
 )
@@ -161,8 +161,9 @@ func (s Service) initiative(tx *Tx, a Actor, r Request) (Response, error) {
 	case OpInitiative:
 		out := s.showInitiative(tx, item, r.RecordAfter)
 		if a.Role == "worker" && initiativeSession(tx, a).ID == "" {
-			// It may name a conversation and a directory of the operator's.
-			out.Initiative.Kept = nil
+			// It may name a conversation and a directory of the operator's, and
+			// where that conversation is open.
+			out.Initiative.Kept, out.Initiative.Round = nil, nil
 		}
 		return out, nil
 	case OpBrief:
@@ -178,6 +179,8 @@ func (s Service) initiative(tx *Tx, a Actor, r Request) (Response, error) {
 		return s.measurement(tx, a, r)
 	case OpFindingClose:
 		return s.closeFinding(tx, a, item, r.After)
+	case OpRound, OpRoundSaved, OpRoundReady:
+		return s.roundOp(tx, a, item, r)
 	default:
 		return s.addFinding(tx, a, item, r.Body)
 	}
@@ -340,6 +343,7 @@ func (s Service) closeFinding(tx *Tx, a Actor, item Item, id int) (Response, err
 func (c *changing) deleteInitiative(item Item, d Deletion) {
 	item.Deleted = &d
 	c.put(item, "deleted", because("deleted", d.Why))
+	c.s.endRounds(c.tx, item.ID, "the initiative was deleted")
 	notes := c.plansStay(item, "Its plans stay, linked to no initiative: %s.")
 	if k, ok := c.tx.KeptSession(item.ID); ok && k.Open {
 		c.s.endKept(c.tx, c.a, k, EndClosed, "closed: the initiative was deleted")

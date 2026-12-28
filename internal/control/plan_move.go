@@ -103,6 +103,10 @@ func (c *changing) transfer(task Item, r Request) (Response, error) {
 		}
 	}
 	c.tx.AppendUpdate(c.a, Request{ID: task.ID}, planMoved, note, c.now)
+	if !from.OneShot && from.ApprovedVersion == 0 {
+		// The card is no longer of from, whose approval has to follow this.
+		c.tx.AppendUpdate(c.a, Request{ID: from.ID}, planLeft, fmt.Sprintf("%s moved to %s", task.ID, to.ID), c.now)
+	}
 	tx.AppendUpdate(c.a, Request{ID: task.ID, PinReason: r.PinReason}, "edited", patched.Body, c.now)
 	return Response{Item: &patched, Updates: joined, Next: note}, nil
 }

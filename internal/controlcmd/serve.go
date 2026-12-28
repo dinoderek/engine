@@ -155,7 +155,7 @@ func closeStore(store *control.Store, e Env) {
 // wire connects the command service, the coordinator, the session view's
 // observer, the host-status board and the loop of the initiatives' sessions.
 func wire(store *control.Store, url string, e Env) (control.Service, *controlrun.Coordinator, *controlrun.Observer, *controlrun.Sessions) {
-	service := control.Service{Store: store, BalanceDefaults: balanceDefaults(e.Home), CheckAPIKey: apiKeyCheck(e), CheckAPIKeyHost: apiKeyHostCheck(e),
+	service := control.Service{Store: store, BalanceDefaults: balanceDefaults(e.Home), CheckAPIKey: apiKeyCheck(e), CheckAPIKeyHost: apiKeyHostCheck(e), CheckDocument: documentCheck,
 		Logf: func(format string, args ...any) { fmt.Fprintf(e.Err, format+"\n", args...) }}
 	c := newCoordinator(service, url, e)
 	obs := newObserver(store, e)
@@ -192,8 +192,33 @@ func newSessions(url string, e Env) *controlrun.Sessions {
 	l.Harness = func(cfg *hosts.Config, h hosts.Host) string {
 		return conversationHarness(registry.New(harness.Env{}), cfg, h)
 	}
+	l.Compact = func(name string) string {
+		if names, ok := conversationsOf(name); ok {
+			return names.Compact()
+		}
+		return ""
+	}
 	l.Logf = func(format string, args ...any) { fmt.Fprintf(e.Err, format+"\n", args...) }
 	return l
+}
+
+// conversationsOf is what the adapter of the harness name knows of named
+// conversations, false when it has none.
+func conversationsOf(name string) (harness.Conversations, bool) {
+	a, ok := registry.New(harness.Env{}).Get(name)
+	if !ok {
+		return nil, false
+	}
+	return a.Conversations()
+}
+
+// documentCheck is the service's CheckDocument, by the harness's adapter.
+func documentCheck(name, address string) error {
+	names, ok := conversationsOf(name)
+	if !ok {
+		return fmt.Errorf("harness %q keeps no documents", name)
+	}
+	return names.CheckDocument(address)
 }
 
 // conversationHarness is the harness that h runs and that holds a named

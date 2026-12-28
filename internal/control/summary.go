@@ -11,10 +11,13 @@ import (
 // WorkSummary is the operator's cross-repository snapshot. A plan appears
 // once, grouped by actual sessions rather than coordination intent.
 type WorkSummary struct {
-	Unseen    int           `json:"unseen_decisions,omitempty"`
-	Attention []Attention   `json:"attention"`
-	Running   []SummaryPlan `json:"running"`
-	Pending   []SummaryPlan `json:"pending"`
+	Unseen int `json:"unseen_decisions,omitempty"`
+	// Approved are the plans that sessions of initiatives approved of late on
+	// the operator's words.
+	Approved  []SessionApproval `json:"approved,omitempty"`
+	Attention []Attention       `json:"attention"`
+	Running   []SummaryPlan     `json:"running"`
+	Pending   []SummaryPlan     `json:"pending"`
 }
 
 // Attention is one thing that waits for the operator: an open question, or
@@ -82,7 +85,7 @@ func (s Service) summary(tx *Tx, stuck []Stuck, report bool) (WorkSummary, summa
 	out := WorkSummary{Attention: []Attention{}, Running: []SummaryPlan{}, Pending: []SummaryPlan{}}
 	f := s.newFacts()
 	if !report {
-		out.Unseen = tx.unseenDecisions()
+		out.Unseen, out.Approved = tx.unseenDecisions(), tx.sessionApprovals(s.now())
 	} else {
 		f.placementWait = nil
 	}

@@ -28,34 +28,20 @@ func (s Service) transition(tx *Tx, a Actor, r Request) (Response, error) {
 	why := ""
 	switch r.Op {
 	case "approve":
-		if err := operator(a); err != nil {
+		if own := initiativeSession(tx, a); own.ID != "" {
+			return s.approveQuoted(tx, a, own, item, r)
+		}
+		if err := approvePlan(a, &item); err != nil {
 			return Response{}, err
 		}
-		if item.State != "prepare" {
-			return Response{}, problem(409, "only a prepared plan can be approved")
-		}
-		item.State = "approved"
-		item.ApprovedVersion, item.SessionStop = item.Version, nil
-		item.Initiative = item.Initiative.plan()
 	case "run", "stop":
 		var err error
 		if why, err = s.operatorIntent(tx, a, &item, r); err != nil {
 			return Response{}, err
 		}
 	case "state":
-		if !workerItem(tx, a, item.ID) {
-			return Response{}, problem(403, "cannot change another execution's state")
-		}
-		if err := stateChange(tx, a, item, r.State); err != nil {
+		if err := moveState(tx, a, &item, r, s.now()); err != nil {
 			return Response{}, err
-		}
-		if r.State != "in-review" && r.State != "needs-human" {
-			withdraw(tx, a, item, "the task moved to "+r.State, s.now())
-		}
-		finalState(tx, a, item, r.State, s.now())
-		item.State = r.State
-		if r.Item.PR != "" {
-			item.PR = r.Item.PR
 		}
 	}
 	item.Version++
@@ -65,7 +51,42 @@ func (s Service) transition(tx *Tx, a Actor, r Request) (Response, error) {
 		state += " (waiting on " + strings.Join(item.After, ", ") + ")"
 	}
 	tx.AppendUpdate(a, r, r.Op, because(fmt.Sprintf("%s (version %d)", state, item.Version), why), s.now())
+	if r.Op == "state" && item.State == "done" {
+		s.planEnded(tx, item)
+	}
 	return Response{Item: &item}, nil
+}
+
+// moveState moves item to the state r gives, and its PR.
+func moveState(tx *Tx, a Actor, item *Item, r Request, now time.Time) error {
+	if !workerItem(tx, a, item.ID) {
+		return problem(403, "cannot change another execution's state")
+	}
+	if err := stateChange(tx, a, *item, r.State); err != nil {
+		return err
+	}
+	if r.State != "in-review" && r.State != "needs-human" {
+		withdraw(tx, a, *item, "the task moved to "+r.State, now)
+	}
+	finalState(tx, a, *item, r.State, now)
+	item.State = r.State
+	if r.Item.PR != "" {
+		item.PR = r.Item.PR
+	}
+	return nil
+}
+
+// approvePlan is the operator's own approval of plan.
+func approvePlan(a Actor, plan *Item) error {
+	if err := operator(a); err != nil {
+		return err
+	}
+	if plan.State != "prepare" {
+		return problem(409, "only a prepared plan can be approved")
+	}
+	plan.State, plan.ApprovedVersion, plan.SessionStop = "approved", plan.Version, nil
+	plan.Initiative = plan.Initiative.plan()
+	return nil
 }
 
 // operatorIntent is the operator's run or stop of a plan (coordinate), or its

@@ -1,6 +1,7 @@
 package controlrun
 
 import (
+	"cmp"
 	"errors"
 	"slices"
 	"strings"
@@ -33,6 +34,11 @@ type keeper struct {
 	opened []hostops.OpenSessionRequest
 	closed []hostops.CloseSessionRequest
 	typed  []hostops.TypeSessionRequest
+	moved  []hostops.MoveSessionRequest
+	// stuck fails every move of a worktree, and unsent refuses every line, as
+	// an input that holds unsent text does.
+	stuck  error
+	unsent bool
 	// left is what a closed session's worktree holds.
 	left string
 	// blocks, when set, holds every read until it is closed.
@@ -100,12 +106,18 @@ func (h *keeper) TypeSession(r hostops.TypeSessionRequest) (hostops.TypedSession
 	if h.err != nil {
 		return hostops.TypedSession{}, h.err
 	}
+	if h.unsent {
+		return hostops.TypedSession{}, &hostops.RefusedError{Reason: "the input holds unsent text"}
+	}
 	h.typed = append(h.typed, r)
 	return hostops.TypedSession{}, nil
 }
 
-func (h *keeper) MoveSession(hostops.MoveSessionRequest) (hostops.MovedSession, error) {
-	return hostops.MovedSession{}, errors.New("unused")
+func (h *keeper) MoveSession(r hostops.MoveSessionRequest) (hostops.MovedSession, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.moved = append(h.moved, r)
+	return hostops.MovedSession{}, cmp.Or(h.err, h.stuck)
 }
 
 func (h *keeper) CloseSession(r hostops.CloseSessionRequest) (hostops.ClosedSession, error) {
@@ -160,6 +172,7 @@ func (k *keptLoop) restart() {
 	k.URL, k.Service, k.Now, k.Logf = "http://control.test", k.c.Service, func() time.Time { return k.now }, k.t.Logf
 	k.Config = func() (*hosts.Config, hosts.Host, error) { return k.c.Config, k.c.Host, nil }
 	k.Harness = func(*hosts.Config, hosts.Host) string { return "claude" }
+	k.Compact = func(string) string { return "/compact" }
 	k.Client = func(h hosts.Host) remote.Client {
 		if h.Name == "mac" {
 			return k.mac

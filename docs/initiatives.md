@@ -59,8 +59,8 @@ the latest for now, and `measure target` for the goal. Units stay fixed.
 
 The operator does everything, and alone restores a hidden file. The
 initiative's own session (`initiative-sessions.md`) has the rights in
-`sessionRights`: its records, what of its plans is not approved yet, and a stop
-of an approved one, which it may then run again. It reads what their cards
+`sessionRights`: its records and rounds, what of its plans is not approved yet,
+how one ended, a stop it may undo, and approval on the operator's words. It reads what their cards
 depend on. A session of one of its plans reads its brief and thread, records
 findings, and manages files and measurements. Any other plan's session sees
 nothing of it, not even that it exists.

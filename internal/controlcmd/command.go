@@ -271,10 +271,7 @@ func parseCommand(args []string, e Env) (control.Request, error) {
 	if r.Op != "ask" && (r.Choices != nil || r.Recommended != nil || r.Class != "" || r.MergeHead != "") {
 		return r, fmt.Errorf("--choice, --recommend, --class and --merge-head are only for ask")
 	}
-	if (r.Op == "answered") != (r.Quote != "") {
-		return r, fmt.Errorf("answered needs --quote with the operator's words, and only it takes one")
-	}
-	if err = cmp.Or(linkDone(), deliveryDone(), integrateDone(), beforeDone()); err != nil {
+	if err = cmp.Or(quoteFlag(r), linkDone(), deliveryDone(), integrateDone(), beforeDone()); err != nil {
 		return r, err
 	}
 	if *toOperator {
@@ -326,6 +323,15 @@ func parseCommand(args []string, e Env) (control.Request, error) {
 	return r, nil
 }
 
+// quoteFlag refuses an answered without the operator's words, and them on what
+// takes none.
+func quoteFlag(r control.Request) error {
+	if r.Op == "answered" && r.Quote == "" || r.Quote != "" && r.Op != "answered" && r.Op != "approve" {
+		return fmt.Errorf("answered needs --quote with the operator's words, and only it and plan approve take one")
+	}
+	return nil
+}
+
 // questionFlags reads an ask's choices, recommendation, class and merge head, and an
 // answered's quote. Each
 // --choice is one choice, taken verbatim: commas never split it.
@@ -365,7 +371,8 @@ func splitFlags(args []string) ([]string, []string) {
 			continue
 		}
 		flags = append(flags, a)
-		if strings.Contains(a, "=") || a == "--operator" || a == "--json" || a == "--server" || a == "--yes" || a == "--alone" || a == "--idea" {
+		if strings.Contains(a, "=") || a == "--operator" || a == "--json" || a == "--server" || a == "--yes" || a == "--alone" || a == "--idea" ||
+			a == "--review" || a == "--unchanged" || a == "--quiet" {
 			continue
 		}
 		if i+1 < len(args) {

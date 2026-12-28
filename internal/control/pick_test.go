@@ -86,6 +86,9 @@ func TestAQuoteMatchesWholeWordsWhateverTheWhiteSpace(t *testing.T) {
 			t.Errorf("quote %q recorded as %q, want %q", quote, got, want)
 		}
 	}
+	if got := cutEnds("go ahead? no, never go ahead", "go ahead"); got != "go ahead…" {
+		t.Errorf("a quote at both ends is recorded as %q", got)
+	}
 	if hasQuote("ago", "go") || !hasQuote("ago go", "go") {
 		t.Error("a quote matched inside a word, or not as one")
 	}

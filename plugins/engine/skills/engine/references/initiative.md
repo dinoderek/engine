@@ -29,8 +29,8 @@ resumes this conversation if it ends. You may be idle for days: that is fine.
   `engine plan stop <plan> --why <text>`. You may run again only what you
   stopped.
 
-You approve nothing, and start no plan: ask the operator. Everything else on
-the server is refused to you.
+You approve and start a plan only on the operator's words
+([Rounds](rounds.md)). Everything else on the server is refused to you.
 
 ## What you never do
 
@@ -45,5 +45,6 @@ the server is refused to you.
 - Answer in this conversation. When they are not here, use `engine tell <id>
   <text> --operator`, sparingly.
 - A line such as "The operator left 2 comments" is engine's: run the command it
-  names, and act on what you read.
+  names, and act on what you read. For one about a round, load
+  [Rounds](rounds.md).
 - `engine step <id> <text>` says what you are doing now.

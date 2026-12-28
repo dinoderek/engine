@@ -139,8 +139,8 @@ func startServer(t *testing.T, home, db string) *serverProcess {
 	return startServerOn(t, home, db, noSQLite3(t))
 }
 
-// startServerOn is startServer with the server's PATH at path.
-func startServerOn(t *testing.T, home, db, path string) *serverProcess {
+// startServerOn is startServer with the server's PATH at path, and more flags.
+func startServerOn(t *testing.T, home, db, path string, flags ...string) *serverProcess {
 	t.Helper()
 	tokenFile := serverToken(home)
 	token, err := control.ReadCredential(tokenFile)
@@ -148,7 +148,7 @@ func startServerOn(t *testing.T, home, db, path string) *serverProcess {
 		t.Fatal(err)
 	}
 	p := &serverProcess{t: t, home: home, db: db, token: token, stderr: &syncBuffer{}, client: &http.Client{Transport: &http.Transport{}}}
-	p.cmd = engineCommand(context.Background(), t, home, "serve", "--foreground", "--db", db, "--token-file", tokenFile, "--listen", "127.0.0.1:0")
+	p.cmd = engineCommand(context.Background(), t, home, append([]string{"serve", "--foreground", "--db", db, "--token-file", tokenFile, "--listen", "127.0.0.1:0"}, flags...)...)
 	p.cmd.Env = append(p.cmd.Env, "PATH="+path)
 	p.cmd.Stderr = p.stderr
 	stdout, err := p.cmd.StdoutPipe()
