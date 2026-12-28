@@ -18,7 +18,10 @@ the plan ID for a planning session. Both own attempts on the initiative.
 Only the main session uses the item’s attempt pointer, receives comment
 pointers and handles rounds and restarts. Each planning record holds its
 own current attempt, clear boundary and worktree name. Quiet holds belong
-to the individual session across resumes and conversation loss.
+to the individual session across resumes and conversation loss. Only the
+session that stopped a plan can undo that stop on its own. A stop without a
+planning ID belongs to the main session. Task and planner credentials see
+neither the kept windows nor their operator notices.
 
 After approval the session can still save findings, documents and the brief.
 `engine plan session close` ends the calling planning session. From outside,

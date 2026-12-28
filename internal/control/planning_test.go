@@ -157,3 +157,39 @@ func TestUpgradeKeepsLegacyAndPlanningSessions(t *testing.T) {
 		t.Fatal(v)
 	}
 }
+
+func TestPlanningEndCannotBeUndoneByImmediateReopen(t *testing.T) {
+	t.Parallel()
+	q := quietOn(t)
+	p := newPlanIn(t, q.Service, q.a, q.in, false)
+	a := startPlanning(t, q.Service, q.a, q.in, p)
+	q.quiet(t, a, quietFor("devbox", time.Hour))
+	call(t, q.Service, op, overrideTo(p.ID, "done"))
+	call(t, q.Service, op, overrideTo(p.ID, "prepare"))
+	reject(t, q.Service, a, Request{Op: OpLoad, ID: q.in.ID}, 403)
+	if v := show(t, q.Service, q.a, q.in.ID); len(v.Planning) != 0 || !v.Kept.Open {
+		t.Fatal(v)
+	}
+	if h := q.quiet(t, op, Request{Op: OpHostQuietShow, ID: "devbox"}); h.Quiet != nil {
+		t.Fatal(h)
+	}
+}
+
+func TestOnlyTheStoppingSessionCanRestartWork(t *testing.T) {
+	t.Parallel()
+	c := newRoundCase(t)
+	p := c.plan()
+	runPlan(t, c.s, p.ID)
+	first := startPlanning(t, c.s, c.a, c.in, newIdea(t, c.s, c.in, "One"))
+	second := startPlanning(t, c.s, c.a, c.in, newIdea(t, c.s, c.in, "Two"))
+	for _, by := range []Actor{c.a, first, second} {
+		call(t, c.s, by, Request{Op: "stop", ID: p.ID, Body: "Pause to measure"})
+		run := Request{Op: "run", ID: p.ID}
+		for _, other := range []Actor{c.a, first, second} {
+			if other != by {
+				reject(t, c.s, other, run, 403)
+			}
+		}
+		call(t, c.s, by, run)
+	}
+}

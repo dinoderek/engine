@@ -87,7 +87,7 @@ func (s Service) planning(tx *Tx, a Actor, r Request) (Response, error) {
 // SessionWork also checks the links on every pass.
 func (s Service) closeInvalidPlanning(tx *Tx, a Actor, r Request) {
 	switch r.Op {
-	case "drop", "delete", "cancel", OpClose, OpPlanFinish, "state", "edit":
+	case "delete", "cancel", OpClose, OpPlanFinish, "edit":
 		s.checkPlanning(tx, a, r.ID)
 		for _, id := range r.IDs {
 			s.checkPlanning(tx, a, id)

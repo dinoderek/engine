@@ -396,6 +396,21 @@ func TestAPlansSessionDoesNotSeeTheInitiativesSession(t *testing.T) {
 	runPlan(t, s, plan.ID)
 	worker, _ := dispatch(t, s, task)
 	own, _ := openSession(t, s, in)
+	planning := startPlanning(t, s, own, in, newIdea(t, s, in, "Sibling"))
+	if err := s.PlanningAddress(planning.Attempt, "https://apps.example/private"); err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range []Actor{op, own, planning, worker} {
+		visible := a != worker
+		v := show(t, s, a, in.ID)
+		if (len(v.Planning) == 1) != visible {
+			t.Fatalf("planning view for %s: %+v", a.Name, v.Planning)
+		}
+		updates := call(t, s, a, Request{Op: "updates", ID: in.ID}).Updates
+		if slices.ContainsFunc(updates, func(u Update) bool { return strings.Contains(u.Body, "https://apps.example/private") }) != visible {
+			t.Errorf("planning notice visibility for %s", a.Name)
+		}
+	}
 	if show(t, s, worker, in.ID).Kept != nil {
 		t.Error("a task's session sees the initiative's")
 	}

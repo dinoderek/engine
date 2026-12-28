@@ -12,6 +12,7 @@ import (
 // alone lets that session run it again. Any other run or stop ends it. After
 // are the plans and tasks the plan then waited on, which it waits on again.
 type SessionStop struct {
+	Planning   string    `json:"planning,omitempty"`
 	Initiative string    `json:"initiative"`
 	At         time.Time `json:"at"`
 	After      []string  `json:"after,omitempty"`
@@ -208,9 +209,10 @@ func stopsOwn(tx *Tx, own Item, r Request) error {
 // itself, which goes on as it was. It never starts a plan that anyone else
 // stopped, or that the operator has not run.
 func (s Service) sessionIntent(tx *Tx, a Actor, own Item, plan *Item, r Request) (string, error) {
+	at := tx.attempt(a.Attempt)
 	if r.Op == "run" {
 		stop := plan.SessionStop
-		if stop == nil || stop.Initiative != own.ID {
+		if stop == nil || stop.Initiative != own.ID || stop.Planning != at.Planning {
 			return "", problem(403, "%s was not stopped by this session: only the operator runs it", plan.ID)
 		}
 		return "", s.coordinate(tx, plan, r.Op, stop.After)
@@ -225,13 +227,13 @@ func (s Service) sessionIntent(tx *Tx, a Actor, own Item, plan *Item, r Request)
 	if !plan.Coordinating && len(plan.After) == 0 {
 		return "", problem(409, "%s is not running", plan.ID)
 	}
-	stop := &SessionStop{Initiative: own.ID, At: s.now(), After: plan.After}
+	stop := &SessionStop{Planning: at.Planning, Initiative: own.ID, At: s.now(), After: plan.After}
 	if err := s.coordinate(tx, plan, r.Op, nil); err != nil {
 		return "", err
 	}
 	plan.SessionStop = stop
 	tx.AppendMessage(coordinatorActor, Request{ID: plan.ID, Recipient: "operator"}, "say", NoticeOf(NoticeSession,
-		fmt.Sprintf("The session of %s stopped plan %s.", WorkName(tx.item(own.Repo), own), plan.ID),
+		fmt.Sprintf("The session of %s stopped plan %s.", WorkName(tx.item(own.Repo), tx.item(at.sessionKey())), plan.ID),
 		Paragraphs("Why: "+strings.TrimSpace(why), stillRunning(tx, plan.ID)), "engine run "+plan.ID), s.now())
 	return why, nil
 }

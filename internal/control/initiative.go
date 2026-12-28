@@ -164,7 +164,7 @@ func (s Service) initiative(tx *Tx, a Actor, r Request) (Response, error) {
 		if a.Role == "worker" && initiativeSession(tx, a).ID == "" {
 			// It may name a conversation and a directory of the operator's, and
 			// where that conversation is open.
-			out.Initiative.Kept, out.Initiative.Round = nil, nil
+			out.Initiative.Kept, out.Initiative.Round, out.Initiative.Planning = nil, nil, nil
 		}
 		return out, nil
 	case OpBrief:
