@@ -46,7 +46,7 @@ func buildFixture(tb testing.TB, z fixtureSize) string {
 	}
 	defer func() {
 		if err := store.Close(); err != nil {
-			tb.Error(err)
+			tb.Fatal(err)
 		}
 	}()
 	// Setup is not a measured operation. Keep each transaction small enough
@@ -353,7 +353,7 @@ func timed() bool { return !raceEnabled }
 // Serial: it times the store, so no parallel test runs meanwhile.
 func TestStoreAnswersWithinItsPerformanceTargets(t *testing.T) {
 	z := fullSize()
-	path := buildFixture(t, z)
+	path := fullFixture(t)
 	if failures := perfGate([]operation{opening(path)}, headroom, timed(), since()); len(failures) > 0 {
 		t.Fatal(strings.Join(failures, "\n"))
 	}
@@ -398,7 +398,7 @@ INSERT INTO updates(id,item,kind,author,data) SELECT i,'t3','say','operator',
 // Serial: it times the store, so no parallel test runs meanwhile.
 func TestOpeningWithTenTimesTheHistoryStaysWithinTheBound(t *testing.T) {
 	z := fullSize()
-	path := buildFixture(t, z)
+	path := fullFixture(t)
 	for _, history := range []int{z.updates, 10 * z.updates} {
 		if failures := perfGate([]operation{opening(path)}, headroom, timed(), since()); len(failures) > 0 {
 			t.Fatalf("with %d updates: %s", history, strings.Join(failures, "\n"))
