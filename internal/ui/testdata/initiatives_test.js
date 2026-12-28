@@ -138,6 +138,14 @@ const scenarios = {
     }
   },
 
+  async "planning links stay separate from the initiative window"() {
+    const planning = [{ ...PAGE().session, name: "eng-p3", address: "https://apps.example/a7" }];
+    await page("#/initiatives/n5", { page: PAGE({ planning }) }, async (t) => {
+      assert.equal(t.key("planning-eng-p3").getAttribute("href"), planning[0].address);
+      assert.equal(t.key("initiative-session").getAttribute("href"), PAGE().session.address);
+    });
+  },
+
   async "the round links the session that is open now, and its own address only while it waits"() {
     const now = "https://apps.example/new", then = "https://apps.example/old";
     const session = (extra) => Object.assign({ name: "x", open: true, host: "mac", state: "waiting", since: AT }, extra);

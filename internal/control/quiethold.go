@@ -1,6 +1,7 @@
 package control
 
 import (
+	"cmp"
 	"fmt"
 	"time"
 )
@@ -22,12 +23,15 @@ const QuietLimit = 3 * time.Hour
 // upgrade's hold, which it never sets or lifts. Initiative is whose session
 // holds the host, empty for the operator, and By names the holder.
 type QuietHold struct {
+	Planning   string    `json:"planning,omitempty"`
 	Initiative string    `json:"initiative,omitempty"`
 	By         string    `json:"by"`
 	Why        string    `json:"why"`
 	Since      time.Time `json:"since"`
 	Until      time.Time `json:"until"`
 }
+
+func (q QuietHold) key() string { return cmp.Or(q.Planning, q.Initiative) }
 
 // Text says who holds the host, and until when, as in "devbox is " + Text.
 func (q QuietHold) Text() string {
@@ -62,6 +66,10 @@ func (s Service) quietHost(tx *Tx, a Actor, r Request) (Response, error) {
 		return Response{}, problem(400, "%s names a host", r.Op)
 	}
 	own, now := initiativeSession(tx, a), s.now()
+	key := own.ID
+	if own.ID != "" {
+		key = tx.attempt(a.Attempt).sessionKey()
+	}
 	held := tx.Host(r.ID).QuietAt(now)
 	if held == nil || r.Op == OpHostQuiet {
 		if err := knownHost(s.fleet(), r.ID); err != nil {
@@ -71,11 +79,11 @@ func (s Service) quietHost(tx *Tx, a Actor, r Request) (Response, error) {
 	change := HostChange{Name: r.ID}
 	switch {
 	case r.Op == OpHostQuiet:
-		if err := s.holdQuiet(tx, own, r, held); err != nil {
+		if err := s.holdQuiet(tx, own, key, r, held); err != nil {
 			return Response{}, err
 		}
 	case r.Op == OpHostQuietEnd && held != nil:
-		if own.ID != "" && held.Initiative != own.ID {
+		if own.ID != "" && held.key() != key {
 			return Response{}, problem(403, "host %s is %s: a session ends only its own hold", r.ID, held.Text())
 		}
 		setQuiet(tx, r.ID, nil)
@@ -83,13 +91,13 @@ func (s Service) quietHost(tx *Tx, a Actor, r Request) (Response, error) {
 	}
 	rec := tx.Host(r.ID)
 	change.Paused, change.PausedAt, change.Upgrade, change.Quiet = rec.Paused, rec.PausedAt, rec.Upgrade, rec.QuietAt(now)
-	change.Running, change.Kept = s.runningOn(tx, r.ID), s.keptOn(tx, r.ID, own)
+	change.Running, change.Kept = s.runningOn(tx, r.ID), s.keptOn(tx, r.ID, key)
 	return Response{Host: &change}, nil
 }
 
 // holdQuiet starts the hold r asks for, or, when held is already its holder's,
 // moves its end. The operator is told of a session's new hold, once.
-func (s Service) holdQuiet(tx *Tx, own Item, r Request, held *QuietHold) error {
+func (s Service) holdQuiet(tx *Tx, own Item, key string, r Request, held *QuietHold) error {
 	why, err := stopWhy(r)
 	if err != nil {
 		return err
@@ -103,10 +111,13 @@ func (s Service) holdQuiet(tx *Tx, own Item, r Request, held *QuietHold) error {
 	now := s.now()
 	hold := QuietHold{Initiative: own.ID, By: "the operator", Why: why, Since: now, Until: now.Add(time.Duration(r.QuietSeconds) * time.Second)}
 	if own.ID != "" {
-		hold.By = WorkName(tx.item(own.Repo), own)
+		hold.By = WorkName(tx.item(own.Repo), tx.item(key))
+		if key != own.ID {
+			hold.Planning = key
+		}
 	}
 	if held != nil {
-		if held.Initiative != own.ID {
+		if held.key() != key {
 			return problem(409, "host %s is already %s", r.ID, held.Text())
 		}
 		if last := held.Since.Add(QuietLimit); hold.Until.After(last) {
@@ -135,7 +146,7 @@ func setQuiet(tx *Tx, host string, q *QuietHold) {
 // for good.
 func endQuietOf(tx *Tx, initiative string) {
 	for host, rec := range tx.HostRecords() {
-		if rec.Quiet != nil && rec.Quiet.Initiative == initiative {
+		if rec.Quiet != nil && rec.Quiet.key() == initiative {
 			setQuiet(tx, host, nil)
 		}
 	}
@@ -162,19 +173,19 @@ func (s Service) runningOn(tx *Tx, host string) []HostSession {
 // keptOn lists the initiatives' sessions on host but own's, apart from the
 // others since they stay open for good: a holder waits until none works, not
 // until none is there.
-func (s Service) keptOn(tx *Tx, host string, own Item) []HostSession {
+func (s Service) keptOn(tx *Tx, host, key string) []HostSession {
 	out := []HostSession{}
 	for _, k := range tx.KeptSessions() {
 		item := tx.item(k.Initiative)
-		at, _ := tx.Attempt(item.Attempt)
-		if item.ID == own.ID || at.ID == "" || at.State == "ended" || at.Host != host {
+		at, _ := tx.Attempt(k.current(item))
+		if k.Key() == key || at.ID == "" || at.State == "ended" || at.Host != host {
 			continue
 		}
 		state := ""
 		if s.Sight != nil {
 			state = s.Sight(at.ID).State
 		}
-		out = append(out, hostSession(tx, item, at, state))
+		out = append(out, hostSession(tx, tx.item(k.Key()), at, state))
 	}
 	return out
 }

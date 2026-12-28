@@ -1,12 +1,12 @@
 ---
 name: engine
-description: Summarize Engine work, start a one-shot task (do), load an initiative, prepare a server plan or run as server planner, server executor or an initiative's session. Use build for local work outside Engine.
-argument-hint: "summary | do <ask> | plan <ask> | server planner <plan> | server executor <task> | initiative <name> | load <name>"
+description: Summarize Engine work, start one task, load initiatives, prepare plans or run server and initiative sessions. Use build for local work outside Engine.
+argument-hint: "summary | do <ask> | plan <ask> | server planner <plan> | server executor <task> | initiative <name> | planning <plan> | load <name>"
 ---
 
 # Engine
 
-Prepare writes the cards. A planner writes them only for a plan approved without cards. The coordinator runs each card in its own session through merge. Only hard stops interrupt execution.
+Prepare writes the cards. A planner writes them only for a plan approved without cards. The coordinator runs each through merge.
 
 Every plan, task, claim, message, ruling and merge request lives in the engine
 server, read and written with the `engine` CLI. GitHub holds only code, PRs
@@ -33,6 +33,7 @@ For `do <ask>`, read the affected code and docs. Propose a plan if the work need
 | `server planner <plan>` | Writing the cards of a plan approved without them, alone | `references/cards.md`, `references/server.md` |
 | `server executor <task>` | The executor of one task | the `build` skill (`../build/SKILL.md`, `../build/references/hard-stops.md`), then `references/server.md` |
 | `initiative <name>` | The initiative's own session | `references/initiative.md` |
+| `planning <plan>` | Plan one idea with the operator | `references/planning.md` |
 | `load <name>` | Any session that needs an initiative's context | `references/documents.md` |
 
 The coordinator's kickoff reads "Use the engine skill's server `<role>`

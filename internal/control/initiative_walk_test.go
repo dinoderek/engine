@@ -21,7 +21,7 @@ import (
 // name no plan or task, and a read among them leaves initiatives out of its
 // answer, but for the list of them; initiativeOps, the code's own list, take one.
 var (
-	refusedOps = []string{"unattended", "unattended-show", "decide", "overturn", "conversion-preview", "delivery", "gates", "plan-view", "plan-detail",
+	refusedOps = []string{OpPlanningOpen, OpPlanningClose, "unattended", "unattended-show", "decide", "overturn", "conversion-preview", "delivery", "gates", "plan-view", "plan-detail",
 		"review-submit", "review-dispose", "reviews", "timeline", "timeline-floor", "attempts", "inbox", "ask", "resolve", "do", "task-cancel",
 		"repo-short", "create", "priority", "complete-external", KindOverride, "approve", "run", "stop", "state", "cancel", "drop", "reopen", OpPlanFinish, OpChangePreview,
 		"claim", "task-stop", "follow-up", "repo-behind", "repo-follow-ups", "task-wait", "task-resume", "task-move", "merge-extend",

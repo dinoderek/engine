@@ -25,7 +25,7 @@ const (
 // to start, go on with or open a session for, or a comment to point one to.
 func wakesSessions(a Actor, r Request) bool {
 	switch r.Op {
-	case OpSessionOpen, OpSessionClose, OpSessionAttach, OpSessionRestart, OpRound, OpRoundSaved, OpClose, "drop", "delete":
+	case OpPlanningOpen, OpPlanningClose, OpSessionOpen, OpSessionClose, OpSessionAttach, OpSessionRestart, OpRound, OpRoundSaved, OpClose, "drop", "delete":
 		return true
 	case "say":
 		return a.Role == "operator" && strings.HasPrefix(WorkID(r.ID), "n")
@@ -45,6 +45,9 @@ const (
 // attempt, which holds the credential, the host and the window. A session is
 // resumed in the same attempt; a new conversation has a new one.
 type KeptSession struct {
+	Plan       string `json:"plan,omitempty"`
+	Current    string `json:"current,omitempty"`
+	Announced  string `json:"announced,omitempty"`
 	Initiative string `json:"initiative"`
 	// Open is set while the operator wants the session open.
 	Open bool `json:"open,omitempty"`
@@ -166,7 +169,7 @@ func (t *Tx) KeptSessions() []KeptSession {
 // PutKeptSession stores k.
 func (t *Tx) PutKeptSession(k KeptSession) {
 	t.mustWrite()
-	t.exec("INSERT OR REPLACE INTO initiative_sessions(initiative,data) VALUES(?,?)", k.Initiative, t.encode(k))
+	t.exec("INSERT OR REPLACE INTO initiative_sessions(initiative,data) VALUES(?,?)", k.Key(), t.encode(k))
 }
 
 // InitiativeSettings are the settings in force.
@@ -279,13 +282,13 @@ func (s Service) sourceFits(c SessionSource) error {
 // The session stays closed until the caller, or the operator, opens it.
 func (s Service) endKept(tx *Tx, a Actor, k KeptSession, reason, text string) KeptSession {
 	item := tx.item(k.Initiative)
-	if at, _ := tx.Attempt(item.Attempt); at.ID != "" && at.State != "ended" {
+	if at, _ := tx.Attempt(k.current(item)); at.ID != "" && at.State != "ended" {
 		at.State, at.Ended, at.Reason = "ended", s.now(), reason
 		tx.PutAttempt(at)
 		k.Left = append(slices.Clone(k.Left), LeftSession{Host: at.Host, Attempt: at.ID})
 		tx.AppendUpdate(a, Request{ID: item.ID}, "session", at.ID+": "+text, s.now())
 	}
-	k = KeptSession{Initiative: k.Initiative, Name: k.Name, Pointed: k.Pointed, Left: k.Left, Halted: k.Halted}
+	k = KeptSession{Plan: k.Plan, Initiative: k.Initiative, Name: k.Name, Pointed: k.Pointed, Left: k.Left, Halted: k.Halted}
 	tx.PutKeptSession(k)
 	return k
 }
@@ -294,7 +297,7 @@ func (s Service) endKept(tx *Tx, a Actor, k KeptSession, reason, text string) Ke
 // conversation takes its place.
 func (s Service) closeKept(tx *Tx, a Actor, k KeptSession, text string) {
 	s.endKept(tx, a, k, EndClosed, text)
-	endQuietOf(tx, k.Initiative)
+	endQuietOf(tx, k.Key())
 }
 
 // sessionShown is item's session as a read shows it, nil when it has had none.
@@ -303,8 +306,12 @@ func (s Service) sessionShown(tx *Tx, item Item) *SessionView {
 	if !ok {
 		return nil
 	}
+	return s.keptView(tx, item, k)
+}
+
+func (s Service) keptView(tx *Tx, item Item, k KeptSession) *SessionView {
 	out := SessionView{KeptSession: k, Sight: Sight{State: "unknown"}}
-	at, _ := tx.Attempt(item.Attempt)
+	at, _ := tx.Attempt(k.current(item))
 	if at.ID == "" || at.State == "ended" {
 		return &out
 	}

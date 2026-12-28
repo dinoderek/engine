@@ -69,6 +69,10 @@ func readableUpdate(tx *Tx, a Actor, u Update) bool {
 		return true
 	}
 	if u.Item != "" {
+		// Session notices can contain a private conversation link.
+		if u.Notice == NoticeSession && u.Recipient == "operator" && initiativeID(tx, u.Item) {
+			return initiativeSession(tx, a).ID == u.Item
+		}
 		return readable(tx, a, u.Item)
 	}
 	for {

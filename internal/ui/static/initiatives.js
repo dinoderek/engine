@@ -110,14 +110,18 @@ window.engine.initiatives = function (o) {
   const finding = (f) => el("li", {}, el("div", { class: "message-body" }, f.text), muted((f.item || f.by) + " · ", time(f.at)));
 
   function session(d) {
-    const s = d.session;
-    if (!s) return section("Session", [], "None yet.");
+    return [...sessionSection(d.session, "Session", "initiative-session"),
+      ...(d.planning || []).flatMap(s => sessionSection(s, "Planning " + s.name, "planning-" + s.name))];
+  }
+
+  function sessionSection(s, title, key) {
+    if (!s) return section(title, [], "None yet.");
     const lines = s.open ? [
       el("p", {}, mark(s.state || "unknown"), observed(s.state || "unknown") + " on ", el("span", { class: "host" }, s.host), " since ", time(s.since)),
       s.waiting_for ? el("p", {}, "It waits for " + s.waiting_for) : "",
-      s.address ? outside(s.address, "initiative-session", "Open the session") : el("p", {}, "Open it in the harness's apps, where it is called " + s.name),
+      s.address ? outside(s.address, key, "Open the session") : el("p", {}, "Open it in the harness's apps, where it is called " + s.name),
     ] : [s.closed ? el("p", { class: "obs-exited" }, mark("exited"), "Closed") : el("p", {}, mark("unknown"), "Not open: " + s.why)];
-    return section("Session", lines);
+    return section(title, lines);
   }
 
   // draw replaces the page only when it changed, so what is open and the

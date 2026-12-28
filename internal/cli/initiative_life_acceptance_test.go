@@ -295,6 +295,13 @@ func (l *life) closes(last string) {
 	t := l.t
 	t.Helper()
 	l.refused([]string{"initiative", "close", l.in}, last+" lacks a result and a lesson", "findings still open", "has not said that every lasting rule", "--yes")
+	// Keep the private tmux session alive across the close. Otherwise the
+	// last window can exit between the removal probe's session lookup and
+	// its option writes. Closing the initiative must spare this window.
+	other := l.tmux("new-window", "-d", "-P", "-F", "#{window_id}", "-t", "=engine:", "-n", "unrelated", "cat")
+	if !strings.HasPrefix(other, "@") {
+		t.Fatalf("open an unrelated window: %s", other)
+	}
 	l.run("", "initiative", "rules", l.in, "All in docs/rules.md")
 	l.says([]string{"initiative", "close", l.in, "--yes"}, "docs/speed.md goes once you approve and run", "All in docs/rules.md")
 	var out control.Response
@@ -303,7 +310,8 @@ func (l *life) closes(last string) {
 	}
 	removal := out.Initiative.Closed.Removal
 	l.eventually("the session to close", func() bool {
-		return !strings.Contains(l.tmux("list-windows", "-a", "-F", "#{window_name}"), "-"+l.in+".session")
+		windows := l.tmux("list-windows", "-a", "-F", "#{window_id} #{window_name} #{pane_dead}")
+		return strings.Contains(windows, other+" unrelated 0") && !strings.Contains(windows, "-"+l.in+".session")
 	})
 	l.says([]string{"initiative", "show", l.in}, "closed", "Lesson: Measure first", "Found by ", "In spite of: ")
 	l.says([]string{"initiative", "brief", l.in}, "Be fast.")

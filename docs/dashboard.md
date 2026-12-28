@@ -2,7 +2,7 @@
 
 > **Owns:** the dashboard's reads (`engine ui`) and the session view it and the CLI read. **Not here:** the records, API and inbox (`control-server.md`, `operator-inbox.md`), the dashboard's writes (`dashboard-writes.md`), how a pass reads a session (`session-signals.md`).
 
-For the records it reads, load `control-server.md`; to change its writes, `dashboard-writes.md`.
+Initiatives lists planning windows and links beside the main session.
 
 ## Dashboard
 

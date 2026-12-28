@@ -28,8 +28,9 @@ type InitiativeView struct {
 	Outcomes []PlanOutcome `json:"outcomes,omitempty"`
 	// Session is its current session, once it has had one.
 	Session *SessionRow `json:"session,omitempty"`
-	// Kept is what is kept of its session, open or not, once it has had one.
-	Kept *SessionView `json:"kept,omitempty"`
+	// Planning lists open planning sessions. Kept is the main session, even when closed.
+	Planning []SessionView `json:"planning,omitempty"`
+	Kept     *SessionView  `json:"kept,omitempty"`
 	// Round is its last round, due, being prepared, ready or over.
 	Round *Round `json:"round,omitempty"`
 	// Page is its page, without the text but in an OpPage's reply, Rules what
@@ -74,6 +75,9 @@ func (s Service) showInitiative(tx *Tx, item Item, after *RecordCursor) Response
 	var open []Item
 	for i, p := range withStatuses(tx, tx.PlansOfInitiative(item.ID)) {
 		row := planRow(tx, repo, p, i+1)
+		if k, ok := tx.KeptSession(p.ID); ok && k.Open && k.Initiative == item.ID {
+			out.Planning = append(out.Planning, *s.keptView(tx, item, k))
+		}
 		out.Plans = append(out.Plans, row)
 		if unrecorded(p) {
 			out.Unrecorded = append(out.Unrecorded, p.ID)

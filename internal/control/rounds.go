@@ -178,6 +178,7 @@ func (s Service) planEnded(tx *Tx, plan Item) {
 	if plan.Kind != "plan" {
 		return
 	}
+	s.checkPlanning(tx, coordinatorActor, plan.ID)
 	link := linkOf(tx, plan)
 	if link == nil || plan.ApprovedVersion == 0 || tx.item(link.ID).State != InitiativeOpen {
 		return

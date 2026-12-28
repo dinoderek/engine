@@ -27,9 +27,7 @@ and leave the server running.
    its scheme and any port, as the phone reaches it. For the tailnet proxy and
    `--host`, load `dashboard-writes.md`. With no URL, alerts and choice answers
    still work, links are omitted, and the server logs how to configure them.
-5. Start `engine serve`. It sends the questions already open, an alert for
-   each stuck item and a message for each running plan, and nothing on plans
-   that were over before Telegram first saw them. To disable Telegram, remove the chat setting or token
+5. Start `engine serve`. It sends the questions already open, alerts for stuck items and messages for running plans. To disable Telegram, remove the chat setting or token
    file and restart the server. To pair a replacement chat, remove the chat
    setting first and repeat setup.
 
@@ -38,8 +36,8 @@ item is stuck go to Telegram, so choose a bot and private chat you control.
 
 ## Alerts and answers
 
-Telegram sends open questions, stuck work, how plans go, reports and an
-initiative's rounds (`initiative-rounds.md`). Notices, agents' messages to
+Telegram sends questions, stuck work, plan progress, reports, rounds
+(`initiative-rounds.md`) and planning links. Closing removes the button. Notices, agents' messages to
 the operator and a host's log never go there (`operator-inbox.md`). Messages are HTML, each opening with a one-line
 header: icon, kind, item or host, title. When changing what a message shows,
 folds or cuts, load `operator-messages.md`. Every value is escaped; when

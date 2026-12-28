@@ -67,11 +67,15 @@ func TestTheInitiativesPageHoldsEverything(t *testing.T) {
 		Running:  []control.SummaryPlan{{ID: "p2"}},
 		Waiting:  []control.SummaryPlan{{ID: "p3", Waiting: []string{"awaiting dispatch"}}},
 		Findings: []control.InitiativeFinding{{ID: 7, Text: "It is slow"}},
+		Planning: []control.SessionView{{KeptSession: control.KeptSession{Name: "eng-p4", Plan: "p4", Open: true}, Attempt: "a7", Window: "@7", Sight: control.Sight{Address: "https://apps.example/a7"}}},
 		Kept: &control.SessionView{KeptSession: control.KeptSession{Name: "eng-goal-n5", Open: true, OpenedAt: noted, Source: &control.SessionSource{Conversation: "private"}}, Attempt: "a6", Window: "@1", Host: "mac",
 			Sight: control.Sight{State: "waiting", WaitingFor: "a dialog", Address: "https://apps.example/a6"}},
 	}
 	files := []control.InitiativeFile{{Name: "b.md", Version: 1, Size: 5}, {Name: "a.md", Version: 1}, {Name: "a.md", Version: 3, By: "a6"}, {Name: "a.md", Version: 2}}
 	got := initiativeDetail(view, files, noted)
+	if len(got.Planning) != 1 || got.Planning[0].Address != "https://apps.example/a7" {
+		t.Fatal(got.Planning)
+	}
 	if !strings.Contains(got.Brief, "Goal</h") || strings.Contains(got.Brief, "<script") || !got.Briefed.Equal(noted) || got.Title != "Reach the goal" || got.State != "open" {
 		t.Errorf("the brief: %+v", got)
 	}

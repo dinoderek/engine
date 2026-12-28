@@ -68,7 +68,7 @@ Sessions' card and workflow changes require the current `--version`. Operators m
 
 The server uses one writer and concurrent WAL reads. An older schema is first copied to `<db>.pre-v7`, owner-only (an existing copy stops it), then migrated in one transaction; newer is refused. Additions to version 7 are created on open. Older version 7 servers ignore them, showing gate runs without packed rows until the upgrade's backup is restored.
 
-The operator credential is an owner-only regular file. Each dispatch creates an execution credential scoped to its plan or task; workers cannot approve, start coordination or read the operator inbox. Ending an attempt revokes its credential, except exact replay of the wait, stop, move or blocking report that ended it. Credentials are hashed for lookup; a dispatch receipt keeps its token privately for recovery. A credential reaches its host over SSH stdin, into an owner-only run file the window command exports; hooks recover their connection from the worktree's server-session record. Credential files are never collected.
+The operator credential is an owner-only regular file. Each dispatch creates an execution credential scoped to its plan or task; workers cannot approve, start coordination or read the operator inbox. Ending an attempt revokes its credential except for exact replay of its ending command (including planning self-close, `selfEnding`). Credentials are hashed for lookup; a dispatch receipt keeps its token privately for recovery. A credential reaches its host over SSH stdin, into an owner-only run file the window command exports; hooks recover their connection from the worktree's server-session record. Credential files are never collected.
 
 ## Host status
 

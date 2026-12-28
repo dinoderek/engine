@@ -39,8 +39,7 @@ type Sessions struct {
 	// Harness is the one a new conversation on a host uses, or "" when none
 	// there can hold it.
 	Harness func(*hosts.Config, hosts.Host) string
-	// Compact is the line that has a harness compact its conversation, or ""
-	// when it has none.
+	// Compact is the line that has a harness compact its conversation, or "" when unavailable.
 	Compact func(harness string) string
 	// Clear is the line that has it start a new one in its place, or "".
 	Clear func(harness string) string
@@ -130,7 +129,7 @@ func (l *Sessions) Pass() error {
 	}
 	for _, w := range work {
 		if w.Ends {
-			l.logged(l.Service.EndClosed(w.Item.ID))
+			l.logged(l.Service.EndClosed(w.Kept.Key()))
 		}
 		if w.Open && w.Attempt.ID == "" && !w.Kept.Halted {
 			l.reserve(cfg, local, w)
@@ -203,10 +202,10 @@ func (l *Sessions) reserve(cfg *hosts.Config, local hosts.Host, w control.Sessio
 		harness = l.Harness(cfg, h)
 	}
 	if harness == "" {
-		l.logged(l.Service.SessionBlocked(w.Item.ID, fmt.Sprintf("host %s has no harness that can keep a conversation, or is not in hosts.toml", name)))
+		l.logged(l.Service.SessionBlocked(w.Kept.Key(), fmt.Sprintf("host %s has no harness that can keep a conversation, or is not in hosts.toml", name)))
 		return
 	}
-	l.logged(l.Service.ReserveSession(w.Item.ID, local.Name, name, harness, conversationID()))
+	l.logged(l.Service.ReserveSession(w.Kept.Key(), local.Name, name, harness, conversationID()))
 }
 
 // conversationID is a new conversation's: a random UUID, which every harness
@@ -290,12 +289,11 @@ func (l *Sessions) closeLeft(keeper remote.SessionKeeper, host string, w control
 		return err
 	}
 	left := slices.DeleteFunc(slices.Clone(w.Kept.Left), func(s control.LeftSession) bool { return s.Host != host })
-	return l.Service.LeftClosed(w.Item.ID, left, closed.WorktreeKept)
+	return l.Service.LeftClosed(w.Kept.Key(), left, closed.WorktreeKept)
 }
 
 // keep reads one session and does what DecideKept says. It reports whether
-// the session has more to do at once: an attempt to reserve, or a window to
-// open again.
+// the session has more to do at once: a reservation or another opening.
 func (l *Sessions) keep(keeper remote.SessionKeeper, w control.SessionWork) bool {
 	report, err := keeper.ReadSession(hostops.ReadSessionRequest{Name: w.Kept.Name})
 	id := w.Attempt.ID
@@ -347,6 +345,12 @@ func (l *Sessions) alive(keeper remote.SessionKeeper, w control.SessionWork, rep
 		l.logged(l.Service.SessionAlive(id, report.Window, report.Conversation, w.Kept.Rehost))
 	}
 	l.see(id, report)
+	if w.Kept.Plan != "" {
+		if report.Address != "" && report.Address != w.Kept.Announced {
+			l.logged(l.Service.PlanningAddress(id, report.Address))
+		}
+		return false
+	}
 	l.seeRound(w, report)
 	if len(w.Comments) == 0 || !idle(report) || w.Kept.Restart != nil || starting(w.Round) {
 		return l.round(keeper, w, report)
@@ -439,8 +443,7 @@ func (l *Sessions) open(keeper remote.SessionKeeper, attempt string, step reconc
 	return false
 }
 
-// openRequest is what o asks the host for. Every part but the credential is
-// the same each time one opening is asked for, as the host requires.
+// openRequest is what o asks the host for. Only the credential may vary across retries.
 func openRequest(url string, o control.SessionOpening) hostops.OpenSessionRequest {
 	k := o.Kept
 	r := hostops.OpenSessionRequest{Request: k.Request, Name: k.Name, Repo: o.Repo.Slug, Remote: o.Repo.Remote, Harness: o.Attempt.Harness, Title: k.Name,
@@ -455,9 +458,11 @@ func openRequest(url string, o control.SessionOpening) hostops.OpenSessionReques
 	return r
 }
 
-// sessionKickoff is the first message of a new conversation.
 func sessionKickoff(k control.KeptSession) string {
 	text := []string{fmt.Sprintf("Use the engine skill's initiative %s mode.", k.Name)}
+	if k.Plan != "" {
+		text[0] = fmt.Sprintf("Use the engine skill’s planning %s mode for initiative %s. Read engine plan show %s.", k.Plan, k.Initiative, k.Plan)
+	}
 	if k.Source != nil {
 		text = append(text, "This conversation is a copy that engine keeps as the initiative's session. The original goes on without it, unchanged.")
 	}
@@ -467,12 +472,14 @@ func sessionKickoff(k control.KeptSession) string {
 	return strings.Join(append(text, fmt.Sprintf("Read engine initiative load %s, and what the operator said with engine updates %s.", k.Initiative, k.Initiative)), " ")
 }
 
-// keptNotice is what the operator is told of step, or nil for nothing.
 func keptNotice(w control.SessionWork, step reconcile.KeptStep, what string) *control.Parts {
 	if !step.Notify {
 		return nil
 	}
 	name, next := w.Kept.Name, "engine initiative session open "+w.Item.ID
+	if w.Kept.Plan != "" {
+		next = "engine plan session open " + w.Kept.Plan
+	}
 	lead := fmt.Sprintf("The session of %s waits: its host cannot keep it.", name)
 	switch {
 	case what == "refused":
