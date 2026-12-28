@@ -14,6 +14,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -356,7 +357,15 @@ func (d *deadlined) SetWriteDeadline(t time.Time) error { d.deadline = t; return
 func TestDownloadsAreFewAndHaveTimeToArrive(t *testing.T) {
 	t.Parallel()
 	asked, answer := make(chan struct{}), make(chan struct{})
-	held := fileServer(t, "a.txt", []byte("words"), 1<<20, func(*control.ArchiveChunk) { asked <- struct{}{}; <-answer })
+	// Only the downloads meant to run at once are held, so one that gets past
+	// a guard is answered and fails the test.
+	var hold atomic.Bool
+	held := fileServer(t, "a.txt", []byte("words"), 1<<20, func(*control.ArchiveChunk) {
+		if hold.Load() {
+			asked <- struct{}{}
+			<-answer
+		}
+	})
 	h := newWriter(held)
 	get := func(site string) *deadlined {
 		req := httptest.NewRequest("GET", "/api/initiatives/n5/file?name=a.txt", nil)
@@ -375,10 +384,12 @@ func TestDownloadsAreFewAndHaveTimeToArrive(t *testing.T) {
 	}
 	start := time.Now()
 	done := make(chan *deadlined, maxDownloads)
+	hold.Store(true)
 	for _, site := range []string{"same-origin", "none"} {
 		go func() { done <- get(site) }()
 		<-asked
 	}
+	hold.Store(false)
 	if w := get(""); w.Code != 503 || len(held.sent()) != maxDownloads {
 		t.Errorf("one download too many = %d, %d reads", w.Code, len(held.sent()))
 	}
@@ -388,7 +399,6 @@ func TestDownloadsAreFewAndHaveTimeToArrive(t *testing.T) {
 			t.Errorf("a download = %d %q, until %s", w.Code, w.Body, w.deadline)
 		}
 	}
-	go func() { <-asked }()
 	if w := get(""); w.Code != 200 {
 		t.Errorf("a download after the others = %d", w.Code)
 	}
