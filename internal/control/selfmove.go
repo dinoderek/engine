@@ -36,7 +36,8 @@ func (s Service) moveOwn(tx *Tx, a Actor, r Request) (Response, error) {
 		return Response{}, err
 	}
 	if since, why := overruled(tx, task, r.Move.Host); why != "" && !operatorAsked(tx, task, latest(since, s.now().Add(-askedWithin))) {
-		return Response{}, problem(409, "%s: ask the operator before moving it, and move it on their answer", why)
+		return Response{}, problem(409, "%s: ask the operator before moving it, and move it on their answer. "+
+			"One typed in the last minute may still be on its way: try again shortly", why)
 	}
 	at.State, at.Ended, at.Reason = "ended", s.now(), EndMoved
 	at.MoveHost, at.MoveHarness, at.MovedBlind, at.Recovery, at.OwnMove = r.Move.Host, "", false, "", s.now()

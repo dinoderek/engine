@@ -43,7 +43,7 @@ func (h *shuttle) says(text string) {
 func (h *shuttle) refused(a Actor, host, want string) {
 	h.t.Helper()
 	_, err := h.s.Execute(a, withKey(moveSelf(h.task.ID, host)))
-	if text := problemText(h.t, err, 409); !strings.Contains(text, want) || !strings.Contains(text, "ask the operator") {
+	if text := problemText(h.t, err, 409); !strings.Contains(text, want) || !strings.Contains(text, "ask the operator") || !strings.Contains(text, "try again shortly") {
 		h.t.Fatalf("the move to %s: %q, want %q", host, text, want)
 	}
 }
