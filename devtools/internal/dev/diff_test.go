@@ -86,28 +86,40 @@ func TestTestForDiffRunsTheReachedPackages(t *testing.T) {
 	}
 }
 
-// A change to concurrent code adds the race lane, on the unit lane's
-// packages; on CI it never does.
-func TestTestForDiffAddsRaceOffCI(t *testing.T) {
+// Neither concurrency syntax nor the CI split opts in to race.
+func TestDiffRaceRequiresExplicitLocalSelection(t *testing.T) {
 	t.Parallel()
 	tool, stdout := diffModule(t)
 	writeFile(t, filepath.Join(tool.Root, "a", "a.go"), "package a\n\nfunc A() int { go A(); return 2 }\n")
-	if code := tool.Main([]string{"test", "for", "--diff", "HEAD"}); code != 0 {
-		t.Fatalf("exit %d\n%s", code, stdout.String())
+	for _, ci := range []bool{false, true} {
+		tool.LookupEnv = func(name string) (string, bool) {
+			if ci && name == "CI" {
+				return "true", true
+			}
+			return "", false
+		}
+		stdout.Reset()
+		want(t, tool.Main([]string{"test", "for", "--diff", "HEAD"}), 0, stdout,
+			"selects lanes: unit, env; packages, 2 of 3: ./a ./b\n", "PASS unit")
+		if _, err := os.Stat(filepath.Join(tool.Root, lanes.Results, "race.txt")); !os.IsNotExist(err) {
+			t.Errorf("CI=%v: unexpected race result, stat error %v", ci, err)
+		}
 	}
-	if want := "selects lanes: unit, env, race; packages, 2 of 3: ./a ./b; race, because a/a.go holds a go statement\n"; !strings.Contains(stdout.String(), want) {
-		t.Errorf("output lacks %q:\n%s", want, stdout.String())
+	stdout.Reset()
+	want(t, tool.Main([]string{"test", "for", "--diff", "HEAD", "--only", "race"}), 0, stdout, "no lane to run")
+}
+
+// Test-only changes and changes to shared state need no particular syntax.
+func TestDiffExplicitRaceUsesAffectedPackages(t *testing.T) {
+	t.Parallel()
+	tool, stdout := diffModule(t)
+	writeFile(t, filepath.Join(tool.Root, "a", "shared_test.go"), "package a\n")
+	want(t, tool.Main([]string{"test", "for", "--diff", "HEAD", "--only", "race"}), 0, stdout, "PASS race")
+	if strings.Contains(stdout.String(), "PASS unit") || strings.Contains(stdout.String(), "PASS env") {
+		t.Errorf("unexpected extra lanes:\n%s", stdout)
 	}
 	if race := laneOutput(t, tool, "race"); !strings.Contains(race, "m/a\nm/b\n") || strings.Contains(race, "m/c") {
 		t.Errorf("race lane ran on:\n%s", race)
-	}
-	stdout.Reset()
-	tool.LookupEnv = func(name string) (string, bool) { return map[string]string{"CI": "true"}[name], name == "CI" }
-	if code := tool.Main([]string{"test", "for", "--diff", "HEAD"}); code != 0 {
-		t.Fatalf("on CI: exit %d\n%s", code, stdout.String())
-	}
-	if want := "selects lanes: unit, env; packages, 2 of 3: ./a ./b\n"; !strings.Contains(stdout.String(), want) {
-		t.Errorf("on CI, output lacks %q:\n%s", want, stdout.String())
 	}
 }
 

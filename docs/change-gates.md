@@ -1,6 +1,6 @@
 # Change gates
 
-> **Owns:** what the gate judges from a change itself: its base, the lanes and packages it selects, its race trigger, and its incremental coverage. **Not here:** the lanes and their thresholds (`scripts/lanes.tsv`), what each lane enforces (`quality-gates.md`).
+> **Owns:** what the gate judges from a change itself: its base, the lanes and packages it selects, local race selection, and its incremental coverage. **Not here:** the lanes and their thresholds (`scripts/lanes.tsv`), what each lane enforces (`quality-gates.md`).
 
 ## Selection
 
@@ -28,20 +28,22 @@ deletions, both sides of a rename, and untracked files that are not ignored.
   package, such as a doc or a skill, does not run when only that file
   changes. The nightly run covers it.
 
-## The race trigger
+## Local race selection
 
-Off CI, `./dev test for --diff` adds the `extra` lane `race`, on the same
-packages as `unit`, when a changed Go file touches concurrent code: it holds
-a `go` statement, imports `sync` or `sync/atomic`, or declares an HTTP
-handler, a function, method or function literal whose parameters include an
-`http.ResponseWriter` and an `*http.Request`.
+Run `./dev test for --diff --only race` in addition to the required gate
+only for concurrency-heavy changes whose correctness is hard to establish
+by inspection. Examples include coordinating cancellation and shutdown
+across workers, changing lock ordering or transferring ownership of shared
+mutable state. Consider the behaviour of callers as well as the edited
+lines. An HTTP handler, goroutine or sync import alone does not warrant it.
 
-- **The files:** every changed non-test Go file outside `testdata/`, as it
-  stands in the working tree, read from its syntax tree, so a comment or a
-  string never fires it. A deleted file never does; one that does not parse
-  does.
-- **Never on CI:** with `CI` set the trigger is skipped; the nightly run
-  covers every package. An unknown base adds no `race` either.
+The author makes this judgement and the reviewer checks it. Include the
+risk and result in the PR when you run race. Ordinary diff runs never
+infer risk from syntax. Off CI, explicitly naming `race` in `--only`
+uses the unit selection, including test-only changes. No unit selection
+means no race work. An all-package selection, including an unknown base,
+runs all packages if requested. CI diff jobs omit race. The nightly
+workflow runs `./dev test race` on all packages.
 
 ## Incremental coverage
 
