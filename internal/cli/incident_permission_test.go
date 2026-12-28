@@ -43,7 +43,7 @@ func TestAWorkerCredentialCannotRecordIncidentsOrRunOperatorCommands(t *testing.
 	tokenFile := filepath.Join(t.TempDir(), "server-token")
 	writeFile(t, tokenFile, worker.Token+"\n")
 	vars := map[string]string{"ENGINE_SERVER_URL": s.url(), "ENGINE_SERVER_TOKEN_FILE": tokenFile}
-	for _, args := range [][]string{{"task", "stop", task.ID}, {"host", "pause", "devbox"}, {"task", "move", task.ID}, {"plan", "stop", plan.ID}} {
+	for _, args := range [][]string{{"task", "stop", task.ID}, {"host", "pause", "devbox"}, {"task", "move", task.ID, "--host", "mac", "--yes"}, {"plan", "stop", plan.ID}} {
 		var out bytes.Buffer
 		code := Run(args, Env{In: strings.NewReader(""), Out: &out, Err: &out, Home: t.TempDir(), Getenv: func(k string) string { return vars[k] }})
 		if code == 0 || !strings.Contains(out.String(), "operator") {

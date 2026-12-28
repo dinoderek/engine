@@ -65,6 +65,19 @@ func TestTheSkillNamesTheStopsTheCommandTakes(t *testing.T) {
 	}
 }
 
+// The skill gives a session its own move as the command takes it.
+func TestTheSkillNamesTheMoveTheCommandTakes(t *testing.T) {
+	t.Parallel()
+	const move = "engine task move <task> --host <host> --why <text>"
+	if !strings.Contains(skill(t, "moving.md"), "`"+move+"`") {
+		t.Fatalf("the skill does not name %s", move)
+	}
+	r, err := Parse(strings.Fields(move)[1:], Env{Getenv: func(string) string { return "" }})
+	if err != nil || r.Op != "task-move" || r.Body != "<text>" || r.Move == nil || *r.Move != (control.MoveRequest{Host: "<host>"}) {
+		t.Errorf("%s: %+v (move %+v), %v", move, r, r.Move, err)
+	}
+}
+
 // The scopes and flags the skill names are ones the command and the server
 // take, and full is what it asks for where the server takes nothing less.
 func TestTheSkillNamesTheEvidenceTheServerTakes(t *testing.T) {

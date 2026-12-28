@@ -9,9 +9,9 @@ import (
 	"github.com/dinoderek/engine/internal/control"
 )
 
-// whyOps take a why as their body: the stops, and what drops work, brings it
+// whyOps take a why as their body: the stops, a task's move, and what drops work, brings it
 // back or hides it.
-var whyOps = []string{"stop", "task-stop", "cancel", "task-cancel", "drop", "reopen", "delete", "restore"}
+var whyOps = []string{"stop", "task-stop", "task-move", "cancel", "task-cancel", "drop", "reopen", "delete", "restore"}
 
 // whyFlags are the --why and --why-file of an ask or one of whyOps, as given.
 type whyFlags struct {
@@ -36,7 +36,7 @@ func (w *whyFlags) file(v string) error {
 func askParts(r *control.Request, why whyFlags, in io.Reader) error {
 	reason := slices.Contains(whyOps, r.Op)
 	if len(why.given) > 0 && r.Op != "ask" && !reason {
-		return fmt.Errorf("--why and --why-file are only for ask, stop, drop, reopen, delete and restore")
+		return fmt.Errorf("--why and --why-file are only for ask, stop, task move, drop, reopen, delete and restore")
 	}
 	if len(why.given) > 1 {
 		return fmt.Errorf("give the why once: --why or --why-file")

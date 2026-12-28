@@ -123,7 +123,7 @@ func TestUnitFailures(t *testing.T) {
 		expect(t, Unit(e, args), 2, out, "usage: dev check unit")
 	}
 	expect(t, Unit(e, []string{"-bogus"}), 2, out)
-	expect(t, Unit(e, append(unitArgsOK, "-cpu-budget", "-1s")), 2, out, "usage: dev check unit")
+	expect(t, Unit(e, append(unitArgsOK, "-cpu-warn", "-1s")), 2, out, "usage: dev check unit")
 }
 
 // A run that writes no cover profile, such as one that does not build,
@@ -161,18 +161,19 @@ func TestUnitLeavesNoStaleReports(t *testing.T) {
 	}
 }
 
-func TestUnitCPUBudget(t *testing.T) {
+// Only a full run above the threshold warns, and the warning never fails it.
+func TestUnitWarnsAboveItsCPUTime(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		name string
 		cpu  time.Duration
 		pkgs []string
-		code int
+		warn bool
 	}{
-		{name: "full above budget", cpu: 3 * time.Second, pkgs: []string{"./..."}, code: 1},
-		{name: "full below budget", cpu: time.Second},
-		{name: "full at budget", cpu: 2 * time.Second},
-		{name: "partial above budget", cpu: 3 * time.Second, pkgs: []string{"./a"}},
+		{name: "full above", cpu: 3 * time.Second, pkgs: []string{"./..."}, warn: true},
+		{name: "full below", cpu: time.Second},
+		{name: "full at", cpu: 2 * time.Second},
+		{name: "partial above", cpu: 3 * time.Second, pkgs: []string{"./a"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -182,10 +183,10 @@ func TestUnitCPUBudget(t *testing.T) {
 				output, err := e.Run(dir, name, args...)
 				return output, tc.cpu, err
 			}
-			args := append(append([]string{}, unitArgsOK...), "-cpu-budget", "2s")
-			expect(t, Unit(e, append(args, tc.pkgs...)), tc.code, out, "go test CPU time "+tc.cpu.String())
-			if exceeded := strings.Contains(out.String(), "go test CPU time 3s exceeds budget 2s"); exceeded != (tc.code == 1) {
-				t.Errorf("CPU budget verdict: %s", out)
+			args := append(append([]string{}, unitArgsOK...), "-cpu-warn", "2s")
+			expect(t, Unit(e, append(args, tc.pkgs...)), 0, out, "go test CPU time "+tc.cpu.String())
+			if warned := strings.Contains(out.String(), "unit: warning: go test CPU time 3s is over 2s\n"); warned != tc.warn {
+				t.Errorf("warned %v, want %v: %s", warned, tc.warn, out)
 			}
 		})
 	}

@@ -156,6 +156,14 @@ func TestTheTurnIsReleasedOnEveryWayItsHolderStops(t *testing.T) {
 		"move": func(t *testing.T, d *delivering, _ Actor) {
 			call(t, d.s, op, Request{Op: "task-move", ID: d.acc.ID, Move: &MoveRequest{Host: "spare"}})
 		},
+		"its session's own move": func(t *testing.T, d *delivering, a Actor) {
+			at := mustSnapshot(t, d.s).Attempts[a.Attempt]
+			d.s.Hosts = func() HostStatus {
+				return HostStatus{At: d.s.now(), Hosts: []HostRow{{Name: at.Host}, {Name: "spare", Harnesses: []string{at.Harness}}}}
+			}
+			editAttempt(t, d.s.Store, at.ID, func(at *Attempt) { at.State, at.Branch = "running", "engine/x" })
+			call(t, d.s, a, moveSelf(d.acc.ID, "spare"))
+		},
 		"recovery move": func(t *testing.T, d *delivering, a Actor) {
 			at := mustSnapshot(t, d.s).Attempts[a.Attempt]
 			call(t, d.s, coordinator, Request{Op: "recovery-move", ID: d.acc.ID, Key: "m", Transition: &Transition{Attempt: at.ID, Run: at.RunID}})

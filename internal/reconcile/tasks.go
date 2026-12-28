@@ -40,11 +40,11 @@ func placements(v View) ([]Item, []Placement) {
 	return cands, v.Fleet.Place(wants)
 }
 
-// want is what placement is asked for t: a task the operator or recovery
-// moved goes only where its move sends it, though a dispatch there was
-// refused, and a task avoids the host and harness of each launch refused
-// for the host's own setup. A task that was stopped, or waited on another,
-// goes back to its host when it left uncommitted changes there. After a death, recovery's applied restart
+// want is what placement is asked for t: a moved task goes only where its
+// move sends it, though a dispatch there was refused, and a task avoids the
+// host and harness of each launch refused for the host's own setup. A task
+// that was stopped, or waited on another, goes back to its host when it left
+// uncommitted changes there. After a death, recovery's applied restart
 // keeps the dead session's host and harness, and its move avoids that
 // host, preferring the most available memory after an OOM kill.
 func want(t Item) Want {

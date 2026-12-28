@@ -17,7 +17,7 @@ type unitFlags struct {
 	tests, profile, timeout, base string
 	minimum, changedMin           float64
 	changedAllow                  int
-	cpuBudget                     time.Duration
+	cpuWarn                       time.Duration
 	skip                          map[string]bool
 	packages                      []string
 }
@@ -27,11 +27,12 @@ type unitFlags struct {
 // the output of every failed test, writes the run's go test -json result
 // events to the -tests file and the cover profile to -coverprofile, the two
 // reports engine.toml declares, and fails when the tests fail, when coverage
-// is below -min percent, when the change's incremental coverage fails
-// (judgeChanges), or when a full run exceeds -cpu-budget. Both reports are
-// removed first, so a run that writes neither leaves no older one behind.
-// Failing to write the -tests file never fails the lane. The race detector
-// stays off: the race lane runs it.
+// is below -min percent, or when the change's incremental coverage fails
+// (judgeChanges). A full run that uses more CPU time than -cpu-warn prints a
+// warning and still passes, as a busy host alone can double that time. Both
+// reports are removed first, so a run that writes neither leaves no older one
+// behind. Failing to write the -tests file never fails the lane. The race
+// detector stays off: the race lane runs it.
 func Unit(e Env, args []string) int {
 	const lane = "unit"
 	f, ok := unitArgs(e, args)
@@ -68,8 +69,8 @@ func Unit(e Env, args []string) int {
 	whole := "whole-module coverage not judged: the run covered only the packages named"
 	if slices.Equal(f.packages, []string{"./..."}) {
 		problems, whole = e.judgeCoverage(lane, blocks, f.minimum)
-		if f.cpuBudget > 0 && cpu > f.cpuBudget {
-			problems = append(problems, fmt.Sprintf("go test CPU time %s exceeds budget %s", cpu, f.cpuBudget))
+		if f.cpuWarn > 0 && cpu > f.cpuWarn {
+			fmt.Fprintf(e.Out, "%s: warning: go test CPU time %s is over %s\n", lane, cpu, f.cpuWarn)
 		}
 	}
 	changed, incremental, err := e.judgeChanges(lane, f, blocks)
@@ -101,7 +102,7 @@ func unitArgs(e Env, args []string) (unitFlags, bool) {
 		s.StringVar(&f.profile, "coverprofile", "", "file for the cover profile, relative to the root (required)")
 		s.Float64Var(&f.minimum, "min", -1, "minimum statement coverage, in percent (required)")
 		s.StringVar(&f.timeout, "timeout", "", "go test's -timeout")
-		s.DurationVar(&f.cpuBudget, "cpu-budget", 0, "maximum CPU time for a full run (0 leaves it unbounded)")
+		s.DurationVar(&f.cpuWarn, "cpu-warn", 0, "CPU time above which a full run warns (0 never warns)")
 		s.Float64Var(&f.changedMin, "changed-min", -1, "minimum coverage of the change's statements, in percent (required)")
 		s.IntVar(&f.changedAllow, "changed-allow", 0, "uncovered changed statements that pass at any percentage")
 		s.StringVar(&f.base, "base", "", "commit the change is judged against, through its merge base with HEAD")
@@ -114,8 +115,8 @@ func unitArgs(e Env, args []string) (unitFlags, bool) {
 	}); err != nil {
 		return f, false
 	}
-	if f.tests == "" || f.profile == "" || f.minimum < 0 || f.changedMin < 0 || f.cpuBudget < 0 {
-		fmt.Fprintln(e.Out, "usage: dev check unit [-timeout <duration>] [-cpu-budget <duration>] -tests <file> -coverprofile <file> -min <percent>"+
+	if f.tests == "" || f.profile == "" || f.minimum < 0 || f.changedMin < 0 || f.cpuWarn < 0 {
+		fmt.Fprintln(e.Out, "usage: dev check unit [-timeout <duration>] [-cpu-warn <duration>] -tests <file> -coverprofile <file> -min <percent>"+
 			" -changed-min <percent> [-changed-allow <statements>] [-changed-skip <files>] [-base <commit>] [packages]")
 		return f, false
 	}

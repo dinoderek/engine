@@ -162,7 +162,7 @@ type Attempt struct {
 	// Reason is why the attempt ended: EndVanished, EndEarlyDeath or
 	// EndFailed for a dead window, EndStopped for the operator's stop or
 	// the session's own, EndWaiting for a wait on another task,
-	// EndMoved for the operator's or recovery's move, EndRefused for a launch its host's
+	// EndMoved for the operator's, recovery's or its session's move, EndRefused for a launch its host's
 	// own setup refused or a refused dispatch the operator stopped or moved
 	// (Ending), and empty for a session released once its work was done.
 	Reason string `json:"reason,omitempty"`
@@ -216,10 +216,10 @@ type Attempt struct {
 	MoveReleased bool   `json:"move_released,omitempty"`
 	MoveHead     string `json:"move_head,omitempty"`
 	MoveLeft     string `json:"move_left,omitempty"`
-	// Recovery is the key of the recovery action that ended the attempt
-	// moved, restarting or moving its session (recovery_transition.go),
-	// until the operator moves the task again.
+	// Recovery is the key of the recovery action that ended the attempt moved, restarting or moving
+	// its session (recovery_transition.go), until the operator moves the task again.
 	Recovery string `json:"recovery,omitempty"`
+	MoveTimes
 	// RefusedSince, Refusals, Refusal and RefusalCause are the attempt's
 	// refused launches (Service.Refused): when its host first refused it,
 	// how many times, and the latest refusal's reason and cause

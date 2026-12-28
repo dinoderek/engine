@@ -97,11 +97,7 @@ func TestARoundLeadsFromAPlansEndToTheNextPlansStart(t *testing.T) {
 	k.tmux("send-keys", "-t", k.window(in), "Enter")
 	k.eventually("the approval", func() bool { return k.item(next).ApprovedVersion != 0 })
 	writeExec(t, filepath.Join(k.tools, "gh"), "#!/bin/sh\n") // it is signed in
-	k.eventually("the first task to start", func() bool {
-		k.restart(func() {}) // a server's first pass is at once
-		time.Sleep(500 * time.Millisecond)
-		return k.item(task).Attempt != ""
-	})
+	k.passes("the first task to start", func() bool { return k.item(task).Attempt != "" })
 	p := k.item(next)
 	if !p.Coordinating || p.ApprovedVersion == 0 {
 		t.Errorf("the plan: %+v; %s", p, strings.Join(k.lines("reacted"), "\n"))
@@ -152,6 +148,31 @@ func (k *keptServer) restart(meanwhile func()) {
 	k.stop()
 	meanwhile()
 	k.serverProcess = startServerOn(k.t, k.home, k.db, k.tools, "--listen", k.addr)
+}
+
+// passes has the server pass over its work until ok. Its first pass is at
+// once, so a restart brings one, but it may read the host before the readiness
+// probe it asked for answers, however often it is restarted. So the fourth
+// server stays up for its second pass, 30 seconds later, which has the answer.
+func (k *keptServer) passes(what string, ok func() bool) {
+	k.t.Helper()
+	servers := 0
+	k.eventually(what, func() bool {
+		if ok() {
+			return true
+		}
+		k.restart(func() {})
+		wait := 700 * time.Millisecond
+		if servers++; servers > 3 {
+			wait = 40 * time.Second
+		}
+		for end := time.Now().Add(wait); time.Now().Before(end); time.Sleep(100 * time.Millisecond) {
+			if ok() {
+				return true
+			}
+		}
+		return ok()
+	})
 }
 
 // invites is what a loop on the stopped server's database sends a fake

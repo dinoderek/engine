@@ -17,6 +17,7 @@ const (
 	reviewRef   = "plugins/engine/skills/build/references/review.md"
 	recordsRef  = "plugins/engine/skills/build/references/review-records.md"
 	stoppingRef = "plugins/engine/skills/engine/references/stopping.md"
+	movingRef   = "plugins/engine/skills/engine/references/moving.md"
 	deliveryRef = "plugins/engine/skills/engine/references/delivery.md"
 	cardsRef    = "plugins/engine/skills/engine/references/cards.md"
 	planRef     = "plugins/engine/skills/engine/references/plan.md"
@@ -112,6 +113,12 @@ var skillRules = []skillRule{
 	{hardStops, "**Told to stop or pause,** there or by message, do not ask back: stop at once,"},
 	{stoppingRef, "do it at once and do not ask back."},
 	{stoppingRef, "only when carrying on would clearly waste work and no question would settle it. Never stop to avoid a red gate, a review finding, a hard card or a reserved question."},
+	// A session's move: its own to make, for what the host lacks, never as a way out.
+	{serverRef, "**Moving.** Needing another host, move yourself as [Moving](moving.md) says."},
+	{hardStops, "An engine server task another host can run moves there instead (the `engine` skill's `moving.md`)."},
+	{movingRef, "Never ask the operator to run the move, or whether you may:"},
+	{movingRef, "Never move to avoid a red gate, a review finding, a busy host or a usage limit."},
+	{movingRef, "Commit everything and push your branch. Uncommitted work stays behind."},
 }
 
 func squash(s string) string { return strings.Join(strings.Fields(s), " ") }
@@ -140,7 +147,7 @@ func TestSkillRulesFailWhenASentenceIsRemoved(t *testing.T) {
 	for i, r := range skillRules {
 		t.Run(fmt.Sprintf("%d %s", i, r.file), func(t *testing.T) {
 			dir := t.TempDir()
-			for _, f := range []string{engineSkill, serverRef, buildSkill, hardStops, foreignRef, reviewRef, recordsRef, deliveryRef, stoppingRef, cardsRef, planRef} {
+			for _, f := range []string{engineSkill, serverRef, buildSkill, hardStops, foreignRef, reviewRef, recordsRef, deliveryRef, stoppingRef, movingRef, cardsRef, planRef} {
 				b, err := os.ReadFile(filepath.Join(root, f))
 				if err != nil {
 					t.Fatal(err)
