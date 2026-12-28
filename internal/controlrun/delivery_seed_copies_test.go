@@ -177,3 +177,16 @@ func TestFixtureGitRunsNoUpkeep(t *testing.T) {
 		}
 	}
 }
+
+// The merging host keeps its home, and so its clone, from one call to the next.
+func TestTheMergingHostKeepsItsClone(t *testing.T) {
+	t.Parallel()
+	gh := newGitHub(t, newOrigin(t).bare)
+	first := gh.deps()
+	if second := gh.deps(); second.Home != first.Home {
+		t.Errorf("the second call is on %s, the first on %s", second.Home, first.Home)
+	}
+	if _, err := os.Stat(filepath.Join(first.Home, ".local", "share", "engine", "control-repos", "owner", "demo", ".git")); err != nil {
+		t.Errorf("the host has no clone: %v", err)
+	}
+}
