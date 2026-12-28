@@ -48,7 +48,7 @@ type Item struct {
 	PriorLimit control.Attempt
 	// Moved is the operator's move or stop, or the wait on another task, the next
 	// dispatch still follows when the current attempt, its dispatch, ended refused (control.EndRefused) or
-	// is still reserved; a current attempt the operator or recovery moved
+	// is still reserved; a current attempt that ended moved
 	// (control.Attempt.Moved) is its own move.
 	Moved control.Attempt
 	// Question is the item's own unresolved operator question, or 0.

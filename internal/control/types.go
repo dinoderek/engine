@@ -216,10 +216,10 @@ type Attempt struct {
 	MoveReleased bool   `json:"move_released,omitempty"`
 	MoveHead     string `json:"move_head,omitempty"`
 	MoveLeft     string `json:"move_left,omitempty"`
-	// Recovery is the key of the recovery action that ended the attempt moved (recovery_transition.go), and
-	// SelfMoved is set when its own session moved it (moveOwn), each until the operator moves the task again.
-	Recovery  string `json:"recovery,omitempty"`
-	SelfMoved bool   `json:"self_moved,omitempty"`
+	// Recovery is the key of the recovery action that ended the attempt moved, restarting or moving
+	// its session (recovery_transition.go), until the operator moves the task again.
+	Recovery string `json:"recovery,omitempty"`
+	MoveTimes
 	// RefusedSince, Refusals, Refusal and RefusalCause are the attempt's
 	// refused launches (Service.Refused): when its host first refused it,
 	// how many times, and the latest refusal's reason and cause

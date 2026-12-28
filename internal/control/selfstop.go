@@ -56,7 +56,7 @@ func (s Service) stopOwn(tx *Tx, a Actor, r Request) (Response, error) {
 			because(fmt.Sprintf("%s (version %d): %s's session stopped the plan and its own task", plan.State, plan.Version, task.ID), why), s.now()))
 	}
 	kind, heldBy := NoticeSession, ""
-	if !operatorSpokeOf(tx, task, at, s.now()) {
+	if !operatorSpokeOf(tx, task, at, s.now().Add(-askedWithin)) {
 		kind, heldBy = NoticeStuck, HeldBySession
 	}
 	out := s.halt(tx, a, task, at, cause{who: "its own session stopped the task", why: why, heldBy: heldBy})
@@ -85,11 +85,10 @@ const askedWithin = 30 * time.Minute
 // ask a session to stop: a run, an edit or a new priority does not.
 var spoken = []string{"say", "ask", "reply", "resolved"}
 
-// operatorSpokeOf reports whether the operator lately typed in task's session,
-// or wrote on the task or its plan: a session stops at their word, or on its
-// own judgement, and does not say which.
-func operatorSpokeOf(tx *Tx, task Item, at Attempt, now time.Time) bool {
-	from := now.Add(-askedWithin)
+// operatorSpokeOf reports whether the operator, since from, typed in task's
+// session at, or wrote on the task or its plan: a session stops at their word,
+// or on its own judgement, and does not say which.
+func operatorSpokeOf(tx *Tx, task Item, at Attempt, from time.Time) bool {
 	if at.OperatorSpoke.After(from) {
 		return true
 	}

@@ -98,15 +98,15 @@ func claimedDeaths(tx *Tx, at Attempt, since time.Time) int {
 // nor resets the count: it never opened a window (a refused launch too,
 // unless the operator stopped it, which resets the count as any stop does),
 // it died at a usage limit, in a host-wide loss or while an upgrade ran, the
-// operator or recovery moved it, or it ended vanished for another reason, such as
+// operator, recovery or its session moved it, or it ended vanished for another reason, such as
 // coordination stopped while it ran.
 func uncounted(o Attempt) bool {
 	return o.Window == "" && o.Ending != EndStopped || o.Limited || o.HostLost || o.Upgraded || o.Reason == EndMoved || o.Reason == EndVanished && !o.Crashed
 }
 
 // Vanished reports whether item is a task not done, cancelled or failed
-// whose current attempt ended vanished, in an early death, by the operator's
-// or recovery's move or refused, so coordination dispatches it again.
+// whose current attempt ended vanished, in an early death, by a
+// move or refused, so coordination dispatches it again.
 func Vanished(tx *Tx, item Item) bool {
 	at, ok := tx.Attempt(item.Attempt)
 	return ok && item.Kind == "task" && at.State == "ended" && slices.Contains([]string{EndVanished, EndEarlyDeath, EndMoved, EndRefused}, at.Reason) &&

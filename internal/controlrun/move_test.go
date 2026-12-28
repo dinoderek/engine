@@ -249,7 +249,7 @@ func TestAKickoffFollowsAMoveOnlyThroughARefusalTheHostMade(t *testing.T) {
 // A kickoff says when the task's own session moved it.
 func TestAKickoffSaysTheTasksOwnSessionMovedIt(t *testing.T) {
 	t.Parallel()
-	moved := control.Attempt{ID: "a2", Item: "t3", Host: "devbox", State: "ended", Reason: control.EndMoved, SelfMoved: true}
+	moved := control.Attempt{ID: "a2", Item: "t3", Host: "devbox", State: "ended", Reason: control.EndMoved, MoveTimes: control.MoveTimes{OwnMove: boardAt}}
 	store := seeded(t, nil, []control.Attempt{moved})
 	inTx(t, store, func(tx *control.Tx) {
 		want := " This task's own session moved it here from host devbox: the task's updates say why."

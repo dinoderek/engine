@@ -16,7 +16,7 @@ type HostStatus struct {
 }
 
 // HostRow is one host of the latest pass, in hosts.toml. An unreachable host
-// carries only its name and why; the rest is unknown.
+// carries only what is declared or saved of it and why; the rest is unknown.
 type HostRow struct {
 	Name string `json:"name"`
 	// Harnesses and Capabilities are what hosts.toml declares of the host.

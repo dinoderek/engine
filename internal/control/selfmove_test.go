@@ -32,7 +32,7 @@ func TestASessionMovesItsOwnTask(t *testing.T) {
 	call(t, s, worker, ready(task.ID, good()))
 	out := call(t, s, worker, moveSelf(task.ID, "mac"))
 	at := out.Attempt
-	if at.State != "ended" || at.Reason != EndMoved || at.MoveHost != "mac" || at.MoveHarness != "" || at.MovedBlind || !at.SelfMoved {
+	if at.State != "ended" || at.Reason != EndMoved || at.MoveHost != "mac" || at.MoveHarness != "" || at.MovedBlind || !at.SelfMoved() {
 		t.Fatalf("the moved attempt: %+v", at)
 	}
 	if out.Item.State != "in-review" || out.Item.Held {
@@ -133,17 +133,29 @@ func TestASessionsMoveIsRefusedWhereItWouldStrandTheTask(t *testing.T) {
 		"its plan stopped": {func(t *testing.T, s Service, _ *HostStatus, task Item, _ Actor) {
 			call(t, s, op, Request{Op: "stop", ID: task.Plan})
 		}, "mac", 409, "nothing would start the task again"},
-		"its own host":     {nil, "devbox", 409, "already runs on host devbox"},
-		"an unknown host":  {nil, "attic", 400, "not in hosts.toml"},
-		"no pass yet":      {fleetIs(func(f *HostStatus) { *f = HostStatus{} }), "mac", 409, "did not read host devbox"},
-		"its host unread":  {fleetIs(func(f *HostStatus) { f.Hosts[0].Unreachable = "ssh" }), "mac", 409, "did not read host devbox"},
-		"mac unreachable":  {fleetIs(func(f *HostStatus) { f.Hosts[1].Unreachable = "ssh" }), "mac", 409, "it is unreachable"},
-		"mac's runs":       {fleetIs(func(f *HostStatus) { f.Hosts[1].RunsError = "denied" }), "mac", 409, "could not be read"},
-		"mac paused":       {fleetIs(func(f *HostStatus) { f.Hosts[1].Paused, f.Hosts[1].PauseSubscriptionsOnly = true, true }), "mac", 409, "it is paused"},
-		"mac upgrading":    {fleetIs(func(f *HostStatus) { f.Hosts[1].Upgrade = &UpgradeHold{} }), "mac", 409, "an upgrade holds it"},
-		"mac unready":      {fleetIs(func(f *HostStatus) { f.Hosts[1].Unready = "no working directory" }), "mac", 409, "no working directory"},
-		"a missing need":   {needs("linux", ""), "mac", 409, "lacks what the task requires: linux"},
-		"a pinned harness": {needs("", "codex"), "mac", 409, "does not run codex"},
+		"its own host":    {nil, "devbox", 409, "already runs on host devbox"},
+		"an unknown host": {nil, "attic", 400, "not in hosts.toml"},
+		"no pass yet":     {fleetIs(func(f *HostStatus) { *f = HostStatus{} }), "mac", 409, "did not read host devbox"},
+		"its host unread": {fleetIs(func(f *HostStatus) { f.Hosts[0].Unreachable = "ssh" }), "mac", 409, "did not read host devbox"},
+		"mac unreachable": {fleetIs(func(f *HostStatus) { f.Hosts[1].Unreachable = "ssh" }), "mac", 409, "its host was not read"},
+		"mac's runs":      {fleetIs(func(f *HostStatus) { f.Hosts[1].RunsError = "denied" }), "mac", 409, "its host was not read"},
+		"mac paused since the pass": {func(t *testing.T, s Service, _ *HostStatus, _ Item, _ Actor) {
+			call(t, s, op, Request{Op: "host-pause", ID: "mac"})
+		}, "mac", 409, "its host is paused"},
+		"mac unready": {fleetIs(func(f *HostStatus) { f.Hosts[1].Unready = "no working directory" }), "mac", 409, "not ready"},
+		"mac unready for the repo": {fleetIs(func(f *HostStatus) {
+			f.Hosts[1].Readiness = []HostReadiness{{Repo: "owner/demo", State: "unready", Detail: "gh is signed out"}}
+		}), "mac", 409, "not ready for owner/demo: gh is signed out"},
+		"mac upgrading": {func(t *testing.T, s Service, _ *HostStatus, _ Item, _ Actor) {
+			edit(t, s.Store, func(tx *Tx) { tx.PutHost("mac", HostRecord{Upgrade: &UpgradeHold{Run: "u1"}}) })
+		}, "mac", 409, "its host is paused"},
+		"no harness on mac": {fleetIs(func(f *HostStatus) { f.Hosts[1].Harnesses = nil }), "mac", 409, "it runs no harness"},
+		"signed out on mac": {fleetIs(func(f *HostStatus) { f.Hosts[1].SignedOut = []string{"claude"} }), "mac", 409, "claude is signed out there"},
+		"a missing need":    {needs("linux", ""), "mac", 409, "lacks what the task requires: linux"},
+		"a pinned harness":  {needs("", "codex"), "mac", 409, "does not run codex"},
+		"a failed task": {func(t *testing.T, s Service, _ *HostStatus, task Item, _ Actor) {
+			editItem(t, s.Store, task.ID, func(i *Item) { i.State = "failed" })
+		}, "mac", 409, "has no work to move"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -176,51 +188,125 @@ func needs(capability, harness string) func(*testing.T, Service, *HostStatus, It
 	}
 }
 
-// A full host is waited for, and a pause that spares named keys takes a
-// session on one.
-func TestAHostThatIsOnlyFullOrPausedForOthersStartsASession(t *testing.T) {
+// A host is refused for what bars this task, not for what a pass knows
+// nothing of yet, another repo's failed check, another harness signed out or
+// having no free slot now.
+func TestAFullHostOrOneUnfitForOthersTakesTheTask(t *testing.T) {
 	t.Parallel()
-	if why := (HostRow{Name: "mac", Slots: 2}).startsNone(false); why != "" {
-		t.Errorf("a full host: %q", why)
+	s, fleet, task, worker := selfMovable(t)
+	mac := &fleet.Hosts[1]
+	mac.Slots, mac.FreeSlots = 2, 0
+	mac.Harnesses, mac.SignedOut = []string{"codex", "claude"}, []string{"codex"}
+	mac.Readiness = []HostReadiness{{Repo: "owner/other", State: "unready"}, {Repo: "owner/demo", State: "unknown"}}
+	call(t, s, worker, moveSelf(task.ID, "mac"))
+}
+
+// A task on a named key moves itself only where that key is ready, a pause
+// that spares named keys or its harness being signed out there aside.
+func TestASessionOnANamedKeyMovesWhereItsKeyIsReady(t *testing.T) {
+	t.Parallel()
+	s, started := runningKeyed(t)
+	key := APIKeyStatus{Name: "k", Harness: "codex"}
+	mac := HostRow{Name: "spare", Harnesses: []string{"codex"}, SignedOut: []string{"codex"}, APIKeys: []APIKeyStatus{key}}
+	s.Hosts = func() HostStatus { return HostStatus{At: s.now(), Hosts: []HostRow{{Name: "devbox"}, mac}} }
+	runPlan(t, s, started.Item.Plan)
+	editAttempt(t, s.Store, started.Attempt.ID, func(at *Attempt) { at.Branch = "engine/x" })
+	worker := Actor{Name: started.Attempt.ID, Role: "worker", Attempt: started.Attempt.ID}
+	_, err := s.Execute(worker, withKey(moveSelf(started.Item.ID, "spare")))
+	if text := problemText(t, err, 409); !strings.Contains(text, "unready") {
+		t.Fatalf("an unready key: %q", text)
 	}
-	paused := HostRow{Name: "mac", Paused: true, PauseSubscriptionsOnly: true}
-	if keyed, plain := paused.startsNone(true), paused.startsNone(false); keyed != "" || plain == "" {
-		t.Errorf("a pause of subscriptions: keyed %q, plain %q", keyed, plain)
+	mac.APIKeys[0].Ready = true
+	edit(t, s.Store, func(tx *Tx) {
+		h := tx.Host("spare")
+		h.Paused, h.PauseSubscriptionsOnly = true, true
+		tx.PutHost("spare", h)
+	})
+	call(t, s, worker, moveSelf(started.Item.ID, "spare"))
+}
+
+// shuttle is a task whose sessions move it between devbox and mac, on a
+// clock that each step advances.
+type shuttle struct {
+	t    *testing.T
+	s    Service
+	task Item
+	now  time.Time
+}
+
+func newShuttle(t *testing.T) (*shuttle, Actor) {
+	t.Helper()
+	s, _, task, worker := selfMovable(t)
+	h := &shuttle{t: t, s: s, task: task, now: s.now()}
+	h.s.Now = func() time.Time { h.now = h.now.Add(time.Second); return h.now }
+	return h, worker
+}
+
+func (h *shuttle) start(host string) Actor {
+	h.t.Helper()
+	out := call(h.t, h.s, op, Request{Op: "claim", ID: h.task.ID, Body: host, State: "claude"})
+	launched(h.t, h.s, out.Attempt.ID)
+	editAttempt(h.t, h.s.Store, out.Attempt.ID, func(at *Attempt) { at.Branch = "engine/" + h.task.ID })
+	return Actor{Name: out.Attempt.ID, Role: "worker", Attempt: out.Attempt.ID}
+}
+
+func (h *shuttle) says(text string) {
+	h.t.Helper()
+	call(h.t, h.s, op, Request{Op: "say", ID: h.task.ID, Body: text})
+}
+
+func (h *shuttle) refused(a Actor, host, want string) {
+	h.t.Helper()
+	_, err := h.s.Execute(a, withKey(moveSelf(h.task.ID, host)))
+	if text := problemText(h.t, err, 409); !strings.Contains(text, want) || !strings.Contains(text, "ask the operator") {
+		h.t.Fatalf("the move to %s: %q, want %q", host, text, want)
 	}
 }
 
 // Two hosts never pass a task back and forth: a move back to one that a
-// session already moved it off needs the operator's recent word. The
-// operator's own move needs none, and takes the session's over.
-func TestASessionMovesBackOnlyAfterTheOperatorsWord(t *testing.T) {
+// session already moved it off needs the operator's word, given after that
+// move and lately. The word that asked for the first move does not count.
+func TestASessionMovesBackOnlyAfterTheOperatorsLaterWord(t *testing.T) {
 	t.Parallel()
-	s, _, task, worker := selfMovable(t)
-	now := s.now()
-	s.Now = func() time.Time { return now }
-	first := call(t, s, worker, moveSelf(task.ID, "mac")).Attempt
-	start := func(host string) Actor {
-		t.Helper()
-		out := call(t, s, op, Request{Op: "claim", ID: task.ID, Body: host, State: "claude"})
-		launched(t, s, out.Attempt.ID)
-		editAttempt(t, s.Store, out.Attempt.ID, func(at *Attempt) { at.Branch = "engine/" + task.ID })
-		return Actor{Name: out.Attempt.ID, Role: "worker", Attempt: out.Attempt.ID}
-	}
-	second := start("mac")
-	_, err := s.Execute(second, withKey(moveSelf(task.ID, "devbox")))
-	if text := problemText(t, err, 409); !strings.Contains(text, "already moved it off host devbox") {
-		t.Fatalf("the move back: %q", text)
-	}
-	call(t, s, op, Request{Op: "say", ID: task.ID, Body: "Go back to devbox"})
-	now = now.Add(askedWithin + time.Minute)
-	reject(t, s, second, moveSelf(task.ID, "devbox"), 409)
-	call(t, s, op, Request{Op: "say", ID: task.ID, Body: "Go back to devbox"})
-	call(t, s, second, moveSelf(task.ID, "devbox"))
-	over := call(t, s, op, Request{Op: "task-move", ID: task.ID, Body: "Mac is right", Move: &MoveRequest{Host: "mac"}})
-	if over.Attempt.SelfMoved || over.Attempt.MoveHost != "mac" || over.Attempt.ID == first.ID {
-		t.Fatalf("the operator's move over the session's: %+v", over.Attempt)
-	}
-	if u := latestOf(t, s, task.ID, "moved"); !strings.Contains(u.Body, "the operator moved the task") || !strings.HasSuffix(u.Body, ". Why: Mac is right") {
-		t.Errorf("its update: %q", u.Body)
+	h, first := newShuttle(t)
+	h.says("Move to the Mac")
+	call(t, h.s, first, moveSelf(h.task.ID, "mac"))
+	second := h.start("mac")
+	const back = "already moved it off host devbox"
+	h.refused(second, "devbox", back)
+	h.says("Go back to devbox")
+	h.now = h.now.Add(askedWithin)
+	h.refused(second, "devbox", back)
+	h.says("Go back to devbox")
+	call(t, h.s, second, moveSelf(h.task.ID, "devbox"))
+	h.refused(h.start("devbox"), "mac", "already moved it off host mac")
+}
+
+// A session never undoes the operator's own move unasked, whether it came
+// before the session's move was dispatched or after.
+func TestASessionDoesNotUndoTheOperatorsMove(t *testing.T) {
+	t.Parallel()
+	for name, dispatched := range map[string]bool{"before its dispatch": false, "after it": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			h, worker := newShuttle(t)
+			h.says("Move to the Mac")
+			call(t, h.s, worker, moveSelf(h.task.ID, "mac"))
+			if dispatched {
+				h.start("mac")
+			}
+			over := call(t, h.s, op, Request{Op: "task-move", ID: h.task.ID, Body: "Stay on devbox", Move: &MoveRequest{Host: "devbox"}})
+			if over.Attempt.SelfMoved() || over.Attempt.MoveHost != "devbox" {
+				t.Fatalf("the operator's move over the session's: %+v", over.Attempt)
+			}
+			if u := over.Updates[0]; !strings.Contains(u.Body, "the operator moved the task") || !strings.HasSuffix(u.Body, ". Why: Stay on devbox") {
+				t.Errorf("its update: %q", u.Body)
+			}
+			again := h.start("devbox")
+			h.refused(again, "mac", "the operator moved "+h.task.ID)
+			h.says("The Mac is fine after all")
+			call(t, h.s, again, moveSelf(h.task.ID, "mac"))
+		})
 	}
 }
 
@@ -249,6 +335,11 @@ func TestARetriedSelfMoveReturnsItsFirstReply(t *testing.T) {
 	}
 	if after := len(mustSnapshot(t, s).Updates); after != before {
 		t.Errorf("the retry wrote %d updates", after-before)
+	}
+	// The operator's undo does not take the lost reply away.
+	call(t, s, op, Request{Op: "task-move", ID: target.ID, Move: &MoveRequest{Host: "devbox"}})
+	if again, err = worker.Call(t.Context(), r); err != nil || again.Next != first.Next {
+		t.Fatalf("the retry after an undo: %+v, %v", again, err)
 	}
 	elsewhere, fresh := moveSelf(target.ID, "spare"), r
 	elsewhere.Key, fresh.Key = r.Key, Secret()

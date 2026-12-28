@@ -261,7 +261,7 @@ func (s Service) Authenticate(token, operatorToken string) (Actor, error) {
 		// The retry of a session's own wait, stop or move must reach its receipt:
 		// Execute refuses that ended execution everything else
 		// (authorizeExecution).
-		if item, _ := tx.Item(at.Item); at.Reason != EndWaiting && at.Reason != EndStopped && !at.SelfMoved && (at.State == "ended" || item.Attempt != at.ID) {
+		if item, _ := tx.Item(at.Item); at.Reason != EndWaiting && at.Reason != EndStopped && at.OwnMove.IsZero() && (at.State == "ended" || item.Attempt != at.ID) {
 			return problem(403, "execution credential has ended")
 		}
 		actor = a

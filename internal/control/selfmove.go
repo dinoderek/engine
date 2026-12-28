@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 )
 
 // moveOwn is a session's move of its own task to another host, in one
@@ -34,11 +35,11 @@ func (s Service) moveOwn(tx *Tx, a Actor, r Request) (Response, error) {
 	if err := s.takes(tx, task, at, r.Move.Host); err != nil {
 		return Response{}, err
 	}
-	if movedItselfOff(tx, task, r.Move.Host) && !operatorSpokeOf(tx, task, at, s.now()) {
-		return Response{}, problem(409, "a session of %s already moved it off host %s: ask the operator before moving it back", task.ID, r.Move.Host)
+	if since, moved := overruled(tx, task, r.Move.Host); moved != "" && !operatorSpokeOf(tx, task, at, latest(since, s.now().Add(-askedWithin))) {
+		return Response{}, problem(409, "%s: ask the operator before moving it, and move it on their answer", moved)
 	}
 	at.State, at.Ended, at.Reason = "ended", s.now(), EndMoved
-	at.MoveHost, at.MoveHarness, at.MovedBlind, at.Recovery, at.SelfMoved = r.Move.Host, "", false, "", true
+	at.MoveHost, at.MoveHarness, at.MovedBlind, at.Recovery, at.OwnMove = r.Move.Host, "", false, "", s.now()
 	tx.PutAttempt(at)
 	leaveFinal(tx, a, task, "its own session moved the task", s.now())
 	task.Version++
@@ -100,37 +101,45 @@ func (s Service) takes(tx *Tx, task Item, at Attempt, host string) error {
 	}
 	// A fleet that was read refuses an unknown host above.
 	row := fleet.Hosts[slices.IndexFunc(fleet.Hosts, func(h HostRow) bool { return h.Name == host })]
-	if why := row.startsNone(at.APIKeyName != ""); why != "" {
-		return problem(409, "host %s takes no session now: %s", host, why)
-	}
-	if _, harness := DispatchAuthentication(task, at); harness != "" && !slices.Contains(row.Harnesses, harness) {
-		return problem(409, "host %s does not run %s, which the task is pinned to", host, harness)
-	}
-	lacks := slices.DeleteFunc(Requires(tx.item(task.Repo), task), func(c string) bool { return slices.Contains(row.Capabilities, c) })
+	repo := tx.item(task.Repo)
+	lacks := slices.DeleteFunc(Requires(repo, task), func(c string) bool { return slices.Contains(row.Capabilities, c) })
 	if len(lacks) > 0 {
 		return problem(409, "host %s lacks what the task requires: %s", host, strings.Join(lacks, ", "))
 	}
-	return nil
-}
-
-// startsNone is why the host starts no session, on a named key when keyed,
-// however many slots are free; empty when it may.
-func (h HostRow) startsNone(keyed bool) string {
-	switch {
-	case h.Unreachable != "":
-		return "it is unreachable"
-	case h.RunsError != "":
-		return "its sessions could not be read"
-	case h.Paused && (!keyed || !h.PauseSubscriptionsOnly):
-		return "it is paused"
-	case h.Upgrade != nil:
-		return "an upgrade holds it"
+	if i := slices.IndexFunc(row.Readiness, func(r HostReadiness) bool { return r.Repo == repo.Slug && r.State == "unready" }); i >= 0 {
+		return problem(409, "host %s is not ready for %s: %s", host, repo.Slug, row.Readiness[i].Detail)
 	}
-	return h.Unready
+	_, pinned := DispatchAuthentication(task, at)
+	why := "it runs no harness"
+	if pinned != "" {
+		why = "it does not run " + pinned + ", which the task is pinned to"
+	}
+	for _, harness := range row.Harnesses {
+		if pinned != "" && harness != pinned {
+			continue
+		}
+		if why = landing(tx, fleet, host, Attempt{APIKeyName: at.APIKeyName, Harness: harness}); why == "" {
+			return nil
+		}
+	}
+	return problem(409, "task %s cannot start on host %s now: %s", task.ID, host, why)
 }
 
-// movedItselfOff reports whether an earlier session of task moved it off
-// host, so that two hosts never pass a task back and forth unasked.
-func movedItselfOff(tx *Tx, task Item, host string) bool {
-	return slices.ContainsFunc(tx.AttemptsFor(task.ID), func(at Attempt) bool { return at.SelfMoved && at.Host == host })
+// overruled is the latest move that a session's move of task to host would
+// reverse or overrule, and what it was, empty when there is none: a session's
+// own off that host, so that two hosts never pass a task back and forth, or
+// the operator's, when the task was not moved again since. Only the
+// operator's later word lifts it.
+func overruled(tx *Tx, task Item, host string) (since time.Time, moved string) {
+	var own, operators time.Time
+	for _, at := range tx.AttemptsFor(task.ID) {
+		own, operators = latest(own, at.OwnMove), latest(operators, at.OperatorMove)
+		if at.Host == host && at.OwnMove.After(since) {
+			since, moved = at.OwnMove, fmt.Sprintf("a session of %s already moved it off host %s", task.ID, host)
+		}
+	}
+	if !operators.IsZero() && !own.After(operators) {
+		return operators, "the operator moved " + task.ID
+	}
+	return since, moved
 }

@@ -78,7 +78,7 @@ func movedKickoff(tx *control.Tx, at control.Attempt) string {
 		text = " Engine's recovery restarted this session on host " + prev.Host + ": the session before it was stopped and released first."
 	case prev.Moved() && prev.Recovery != "":
 		text = " Engine's recovery moved this task here from host " + prev.Host + ": the session there was stopped and released, pushing its commits, first."
-	case prev.Moved() && prev.SelfMoved:
+	case prev.Moved() && prev.SelfMoved():
 		text = " This task's own session moved it here from host " + prev.Host + ": the task's updates say why."
 	case prev.Moved():
 		text = " The operator moved this task here from host " + prev.Host + "."

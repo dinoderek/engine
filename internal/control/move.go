@@ -3,6 +3,7 @@ package control
 import (
 	"fmt"
 	"slices"
+	"time"
 )
 
 // MoveRequest is a task move's destination. Confirm is the operator's
@@ -11,6 +12,19 @@ type MoveRequest struct {
 	Host    string `json:"host,omitempty"`
 	Harness string `json:"harness,omitempty"`
 	Confirm bool   `json:"confirm,omitempty"`
+}
+
+// MoveTimes are when an attempt's own session moved its task (moveOwn), and
+// when the operator last moved it on that attempt, zero for neither. The
+// operator's may follow the session's, and then says where the task goes.
+type MoveTimes struct {
+	OwnMove      time.Time `json:"own_move,omitzero"`
+	OperatorMove time.Time `json:"operator_move,omitzero"`
+}
+
+// SelfMoved reports whether the attempt's latest move is its own session's.
+func (at Attempt) SelfMoved() bool {
+	return !at.OwnMove.IsZero() && at.OperatorMove.IsZero() && at.Recovery == ""
 }
 
 // moveTask is the operator's move of a task's execution to another host or
@@ -73,7 +87,7 @@ func (s Service) moveTaskOn(tx *Tx, a Actor, r Request, fleet HostStatus, checke
 				"though its credential is revoked; confirm to move it anyway", at.Host, item.ID)}
 	}
 	// The operator's move takes over recovery's or the session's own: its rules apply now.
-	at.MoveHost, at.MoveHarness, at.MovedBlind, at.Recovery, at.SelfMoved = r.Move.Host, r.Move.Harness, !read, "", false
+	at.MoveHost, at.MoveHarness, at.MovedBlind, at.Recovery, at.OperatorMove = r.Move.Host, r.Move.Harness, !read, "", s.now()
 	kind, text := "moved", moveText(at)
 	switch at.State {
 	case "dispatching":

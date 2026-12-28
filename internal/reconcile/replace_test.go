@@ -3,6 +3,7 @@ package reconcile
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/dinoderek/engine/internal/control"
 	"github.com/dinoderek/engine/internal/hostops"
@@ -270,7 +271,7 @@ func TestAReleaseSaysWhoMovedTheTask(t *testing.T) {
 		t.Errorf("operator: %q", got)
 	}
 	own := moved(2, "running", "", "").Current
-	own.SelfMoved = true
+	own.OwnMove = time.Unix(1, 0)
 	if got := movedText(Item{}, own); got != "its own session moved its task" {
 		t.Errorf("its session: %q", got)
 	}
