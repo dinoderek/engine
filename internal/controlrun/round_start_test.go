@@ -223,6 +223,11 @@ func TestWhatTheOperatorJustSaidIsNotCleared(t *testing.T) {
 func TestWhatIsSaidAfterTheSaveIsSavedFirst(t *testing.T) {
 	t.Parallel()
 	for name, away := range map[string]func(*roundLoop){
+		// The second ask is typed, and its answer lost: the save it led to counts.
+		"a lost answer": func(k *roundLoop) {
+			k.now = k.now.Add(70 * time.Minute)
+			k.dev.set(func() { k.dev.loseTyped = true })
+		},
 		"a long turn": func(k *roundLoop) {
 			k.report(func(r *hostops.SessionReport) { r.State = session.StateWorking })
 			k.wantTyped("working")
@@ -241,10 +246,9 @@ func TestWhatIsSaidAfterTheSaveIsSavedFirst(t *testing.T) {
 			k := newRoundLoop(t)
 			k.wantTyped("due", "engine initiative saved")
 			k.saved()
-			k.as(control.Request{Op: "pane-input", Body: "One more thing"})
+			k.as(control.Request{Op: "pane-input", Body: "/engine plan the cache"})
 			away(k)
 			k.wantTyped("it saves again", "engine initiative saved")
-			k.wantTyped("once")
 			k.now = k.now.Add(time.Minute)
 			k.saved()
 			k.wantTyped("then it is cleared", "/clear")

@@ -307,7 +307,7 @@ func (s Service) savedRound(tx *Tx, a Actor, item Item, unchanged bool) error {
 		return problem(409, "the brief of %s has not changed since engine asked: save what is worth keeping to it, or say with --unchanged that nothing is", item.ID)
 	}
 	kept := *r
-	kept.Saved = s.now()
+	kept.Saved, kept.Spoken = s.now(), false
 	what := "a new conversation"
 	if k.Restart != nil {
 		k.Restart = &kept

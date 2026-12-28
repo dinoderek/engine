@@ -87,6 +87,7 @@ func (s Service) paneInput(tx *Tx, a Actor, r Request) (Response, error) {
 	}
 	doubts := paneDoubts(at, r.Key, r.Body, vouch)
 	question, choice := Update{}, ""
+	spokenSince(tx, item)
 	if !isHarnessCommand(r.Body) {
 		question, choice = paneQuestion(tx, a, item, r.Body, vouch.At)
 		if choice != "" {
@@ -137,8 +138,7 @@ func (s Service) paneInput(tx *Tx, a Actor, r Request) (Response, error) {
 }
 
 // operatorSpoke records on the calling session's attempt when the operator
-// last typed in its pane: at, by the host's clock, but never after now. A
-// round or a restart that had saved has to save that too.
+// last typed in its pane: at, by the host's clock, but never after now.
 func (s Service) operatorSpoke(tx *Tx, attempt Attempt, at time.Time) {
 	now := s.now()
 	if at.IsZero() || at.After(now) {
@@ -148,11 +148,17 @@ func (s Service) operatorSpoke(tx *Tx, attempt Attempt, at time.Time) {
 		attempt.OperatorSpoke = at.UTC()
 		tx.PutAttempt(attempt)
 	}
-	if k, _ := tx.KeptSession(attempt.Item); k.Restart != nil && !k.Restart.Saved.IsZero() {
+}
+
+// spokenSince has a round or a restart of initiative that had saved save again:
+// the operator typed in its session since. A skill they called by its command
+// starts a turn as other text does, and is lost as easily.
+func spokenSince(tx *Tx, initiative string) {
+	if k, _ := tx.KeptSession(initiative); k.Restart != nil && !k.Restart.Saved.IsZero() {
 		k.Restart.Spoken = true
 		tx.PutKeptSession(k)
 	}
-	if r := tx.OpenRound(attempt.Item); r != nil && !r.Saved.IsZero() {
+	if r := tx.OpenRound(initiative); r != nil && !r.Saved.IsZero() {
 		r.Spoken = true
 		tx.putRound(*r)
 	}

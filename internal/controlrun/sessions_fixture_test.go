@@ -26,6 +26,8 @@ type keeper struct {
 	// err fails every operation, and lose the next open's reply only.
 	err  error
 	lose bool
+	// loseTyped loses the next line's reply only.
+	loseTyped bool
 	// refuse is why the host refuses to open.
 	refuse *hostops.RefusedError
 	// kept are its sessions by name; dies has every window end at once.
@@ -116,6 +118,10 @@ func (h *keeper) TypeSession(r hostops.TypeSessionRequest) (hostops.TypedSession
 		return hostops.TypedSession{}, &hostops.RefusedError{Reason: "the input holds unsent text"}
 	}
 	h.typed = append(h.typed, r)
+	if h.loseTyped {
+		h.loseTyped = false
+		return hostops.TypedSession{}, errors.New("the reply was lost")
+	}
 	return hostops.TypedSession{}, nil
 }
 
