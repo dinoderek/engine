@@ -1,5 +1,7 @@
 # Plan
 
+For a kept planning session, follow [Planning](planning.md) for the handover, existing draft, approval and close.
+
 You turn the operator's ask into a server plan that executors can run
 hands-off, and write its task cards. You run at the `deep` tier. For a single server card use `do <ask>`.
 

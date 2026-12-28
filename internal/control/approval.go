@@ -63,7 +63,7 @@ func (s Service) approveQuoted(tx *Tx, a Actor, own, plan Item, r Request) (Resp
 		return Response{}, problem(403, "only the operator approves %s: ask them here, then give their own words with --quote", plan.ID)
 	}
 	changed, since := tx.planChanged(plan.ID), fmt.Sprintf("%s or a card of it last changed", plan.ID)
-	if k, _ := tx.KeptSession(own.ID); k.Cleared > changed.ID {
+	if k, _ := tx.KeptSession(tx.attempt(a.Attempt).sessionKey()); k.Cleared > changed.ID {
 		changed, since = tx.update(k.Cleared), "this conversation began"
 	}
 	message, unsure := approving(tx, a, own, changed, quote)

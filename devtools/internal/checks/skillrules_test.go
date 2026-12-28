@@ -23,6 +23,7 @@ const (
 	planRef     = "plugins/engine/skills/engine/references/plan.md"
 	documentRef = "plugins/engine/skills/engine/references/documents.md"
 	sessionRef  = "plugins/engine/skills/engine/references/initiative.md"
+	planningRef = "plugins/engine/skills/engine/references/planning.md"
 	roundsRef   = "plugins/engine/skills/engine/references/rounds.md"
 )
 
@@ -133,6 +134,8 @@ var skillRules = []skillRule{
 	{documentRef, "**You cannot merge.** Once its checks are green, give the operator the link,"},
 	{sessionRef, "**Never write code in the repository:** that is a plan's task."},
 	{sessionRef, "`engine initiative load <name>`: the brief, and the index of its documents."},
+	{planningRef, "Never treat another window's answer as approval."},
+	{planningRef, "Run `engine plan session close --request-key <key>` last."},
 	{roundsRef, "Engine may ask you to save first: a new conversation then takes the place of this one, and starts from the brief."},
 }
 
@@ -162,7 +165,7 @@ func TestSkillRulesFailWhenASentenceIsRemoved(t *testing.T) {
 	for i, r := range skillRules {
 		t.Run(fmt.Sprintf("%d %s", i, r.file), func(t *testing.T) {
 			dir := t.TempDir()
-			for _, f := range []string{engineSkill, serverRef, buildSkill, hardStops, foreignRef, reviewRef, recordsRef, deliveryRef, stoppingRef, movingRef, cardsRef, planRef, documentRef, sessionRef, roundsRef} {
+			for _, f := range []string{engineSkill, serverRef, buildSkill, hardStops, foreignRef, reviewRef, recordsRef, deliveryRef, stoppingRef, movingRef, cardsRef, planRef, documentRef, sessionRef, roundsRef, planningRef} {
 				b, err := os.ReadFile(filepath.Join(root, f))
 				if err != nil {
 					t.Fatal(err)

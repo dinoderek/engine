@@ -182,6 +182,9 @@ func makeClient(e Env) (control.Client, error) {
 
 // Parse converts CLI flags into explicit domain operations.
 func Parse(args []string, e Env) (control.Request, error) {
+	if len(args) >= 2 && args[0] == "plan" && args[1] == "session" {
+		return parsePlanning(args[2:])
+	}
 	if len(args) > 1 && args[0] == "repo" && args[1] == "behind" {
 		return parseBehind(args[2:])
 	}

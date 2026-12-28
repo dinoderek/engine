@@ -63,7 +63,7 @@ func TestEveryOperationButItsRightsIsRefusedToAnInitiativesSession(t *testing.T)
 			}
 		}
 	}
-	if len(sessionRights) != 34 {
+	if len(sessionRights) != 36 {
 		t.Errorf("it has %d rights: test and document each", len(sessionRights))
 	}
 	for _, name := range slices.Sorted(maps.Keys(sessionRights)) {

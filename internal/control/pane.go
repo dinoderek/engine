@@ -87,7 +87,9 @@ func (s Service) paneInput(tx *Tx, a Actor, r Request) (Response, error) {
 	}
 	doubts := paneDoubts(at, r.Key, r.Body, vouch)
 	question, choice := Update{}, ""
-	spokenSince(tx, item)
+	if at.Planning == "" {
+		spokenSince(tx, item)
+	}
 	if !isHarnessCommand(r.Body) {
 		question, choice = paneQuestion(tx, a, item, r.Body, vouch.At)
 		if choice != "" {
@@ -96,7 +98,7 @@ func (s Service) paneInput(tx *Tx, a Actor, r Request) (Response, error) {
 			}
 		}
 		s.operatorSpoke(tx, at, vouch.At)
-		if len(doubts) == 0 {
+		if len(doubts) == 0 && at.Planning == "" {
 			entered := vouch.Entered
 			if entered.IsZero() {
 				entered = vouch.At
@@ -132,7 +134,7 @@ func (s Service) paneInput(tx *Tx, a Actor, r Request) (Response, error) {
 		out.Updates = append(out.Updates, s.refusePane(tx, item, u.ID, question.ID))
 	}
 	if len(doubts) > 0 {
-		out.Updates = append(out.Updates, s.doubtPane(tx, item, u.ID, outcome, doubts))
+		out.Updates = append(out.Updates, s.doubtPane(tx, at, u.ID, outcome, doubts))
 	}
 	return out, nil
 }
@@ -175,13 +177,17 @@ func (s Service) refusePane(tx *Tx, item string, id, question int) Update {
 
 // doubtPane notes to the operator that pane input id, with its outcome, may
 // not be theirs.
-func (s Service) doubtPane(tx *Tx, item string, id int, outcome string, doubts []string) Update {
+func (s Service) doubtPane(tx *Tx, at Attempt, id int, outcome string, doubts []string) Update {
+	item := at.Item
 	stop := "engine task stop " + item
 	if tx.item(item).Kind == "plan" {
 		stop = "engine plan stop " + item + " --version <n>"
 	}
 	if tx.item(item).Kind == KindInitiative {
 		stop = "engine initiative session close " + item
+	}
+	if at.Planning != "" {
+		stop = "engine plan session close " + at.Planning
 	}
 	note := NoticeOf(NoticeWarning,
 		fmt.Sprintf("Pane input %d on %s may not be the operator's. It is recorded and %s.", id, item, outcome),

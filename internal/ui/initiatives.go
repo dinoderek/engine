@@ -96,6 +96,7 @@ type InitiativeDetail struct {
 	Plans    []InitiativePlan            `json:"plans"`
 	Findings []control.InitiativeFinding `json:"findings"`
 	Files    []FileRow                   `json:"files"`
+	Planning []SessionNote               `json:"planning,omitempty"`
 	Session  *SessionNote                `json:"session,omitempty"`
 }
 
@@ -202,6 +203,9 @@ func initiativeDetail(v control.InitiativeView, files []control.InitiativeFile, 
 	out := InitiativeDetail{ID: it.ID, Name: it.Name, Title: it.Title, State: shownState(it), Round: roundNote(v.Round, now),
 		Brief: RenderMarkdown(it.Body), Measures: append([]control.MeasureSummary{}, v.Measures...), Plans: []InitiativePlan{},
 		Findings: append([]control.InitiativeFinding{}, v.Findings...), Files: fileRows(files), Session: sessionNote(v.Kept)}
+	for _, k := range v.Planning {
+		out.Planning = append(out.Planning, *sessionNote(&k))
+	}
 	if n := len(v.Briefs); n > 0 {
 		out.Briefed = v.Briefs[n-1].At
 	}

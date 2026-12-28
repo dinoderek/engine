@@ -2,6 +2,7 @@ package controlcmd
 
 // Usage is the server commands' usage text.
 const Usage = "Plans and tasks accept names or IDs, ignoring case. --repo also accepts a short name.\n" +
+	"engine plan session open <idea> | close [<plan>]\n" +
 	"engine serve\n" +
 	"engine serve --foreground [--db <path>] [--token-file <path>] [--listen 127.0.0.1:7331] [--advertise <origin>]\n" +
 	"engine serve --backup <path> [--db <path>] [--token-file <path>]\n" +

@@ -118,12 +118,12 @@ type Item struct {
 
 // Attempt persists a dispatch before the host is contacted.
 type Attempt struct {
-	ID      string `json:"id"`
-	Item    string `json:"item"`
-	Host    string `json:"host"`
-	Harness string `json:"harness"`
-	// APIKeyName is the task's APIKeyName when the attempt was dispatched:
-	// a later edit of the task never changes it.
+	Planning string `json:"planning,omitempty"`
+	ID       string `json:"id"`
+	Item     string `json:"item"`
+	Host     string `json:"host"`
+	Harness  string `json:"harness"`
+	// APIKeyName is fixed at dispatch, even when the task changes.
 	APIKeyName   string    `json:"api_key_name,omitempty"`
 	RunID        string    `json:"run_id"`
 	State        string    `json:"state"`

@@ -6,6 +6,26 @@ A kept session is a window on a conversation engine names, so a later window
 resumes it after a death, a reboot or an upgrade. The operator talks to it:
 it is attended, and the merge guard still applies.
 
+## Planning sessions
+
+The operator or an initiative session runs `engine plan session open <idea>`
+for an idea or unapproved draft. Each plan can have one open. Engine posts
+the app link on the initiative when the host reports it and when it changes.
+`engine initiative show` lists these windows under Planning.
+
+The key in `initiative_sessions` is the initiative ID for its main session,
+the plan ID for a planning session. Both own attempts on the initiative.
+Only the main session uses the item’s attempt pointer, receives comment
+pointers and handles rounds and restarts. Each planning record holds its
+own current attempt, clear boundary and worktree name. Quiet holds belong
+to the individual session across resumes and conversation loss.
+
+After approval the session can still save findings, documents and the brief.
+`engine plan session close` ends the calling planning session. From outside,
+name the plan. Closing keeps the draft. Ending, deleting or unlinking the
+plan or closing or deleting the initiative ends the session with the same
+worktree checks. An approval alone leaves it open to finish saving.
+
 ## Keeping it open
 
 The session is an attempt on the initiative, so it has a credential, hooks and

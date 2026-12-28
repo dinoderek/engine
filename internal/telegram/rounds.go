@@ -134,6 +134,8 @@ func roundMessage(c control.RoundCall, dashboard string, plain bool) (string, ke
 	h, icon, lead := head{who: c.Name, title: c.Title}, iconInfo, ""
 	document := ""
 	switch c.Kind {
+	case control.PlanningInvites:
+		h.label, lead = "Planning session", "The session is open."
 	case control.RoundInvites:
 		h.label, lead, document = "Next step", r.Summary, r.Document
 		if r.Kind == control.RoundReview {

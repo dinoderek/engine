@@ -8,6 +8,7 @@ import (
 
 // The kinds of alerts on a round.
 const (
+	PlanningInvites = "planning"
 	// RoundInvites: it is ready, and waits for the operator.
 	RoundInvites = "invite"
 	// RoundAsks: a prompt in the session's window holds up its preparation.
@@ -35,6 +36,11 @@ func (r Round) Late(now time.Time) bool { return r.Open() && now.Sub(r.Due) >= R
 // for an answer to it.
 func (t *Tx) RoundCalls(now time.Time) []RoundCall {
 	var out []RoundCall
+	for _, k := range fetchAll[KeptSession](t, "SELECT data FROM initiative_sessions WHERE initiative GLOB 'p*' AND json_extract(data,'$.open')=1 ORDER BY initiative") {
+		if k.Plan != "" && k.Open && k.Announced != "" && k.valid(t, t.item(k.Initiative)) {
+			out = append(out, RoundCall{ID: "planning/" + k.Current, Kind: PlanningInvites, Name: k.Name, Title: Summary(t.item(k.Plan).Title), Session: k.Name, Round: Round{Initiative: k.Initiative, Address: k.Announced}})
+		}
+	}
 	for _, r := range fetchAll[Round](t, "SELECT data FROM initiative_rounds WHERE json_extract(data,'$.cleared') IS NULL AND json_extract(data,'$.called_off') IS NULL ORDER BY initiative,number") {
 		c := RoundCall{ID: fmt.Sprintf("%s/%d", r.Initiative, r.Number), Round: r}
 		in := t.item(r.Initiative)

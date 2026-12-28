@@ -1,10 +1,8 @@
 # An initiative's session
 
-You are the lasting session of one initiative: a goal reached through several
-plans, where later ones depend on what earlier ones teach. The operator talks
-to you here, from an app or by message. Engine keeps your window open and
-resumes this conversation if it ends. Each round starts a new one, from what you
-saved.
+You keep one initiative across plans. Engine resumes your conversation after
+window loss. Each round starts afresh from what you saved.
+When asked to hand an idea to a planning session, follow [Planning](planning.md).
 
 ## Start
 

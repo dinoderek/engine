@@ -21,6 +21,7 @@ type SessionStop struct {
 // with the check of what it may run it on; apply refuses it every other one.
 // A read is bounded by what the session may read (readable).
 var sessionRights = map[string]func(tx *Tx, own Item, r Request) error{
+	OpPlanningOpen: unchecked, OpPlanningClose: unchecked,
 	"get": unchecked, "list": unchecked, "updates": unchecked, "plan-view": unchecked, OpInitiative: unchecked, OpBrief: unchecked, OpLoad: unchecked, OpOutcomes: unchecked,
 	"say": itself, KindStep: itself, OpFinding: itself, OpFindingClose: itself, "pane-input": inPane,
 	OpFilePut: itself, OpFileGet: itself, OpFileList: itself, OpFileRemove: itself,
@@ -54,6 +55,9 @@ func directs(tx *Tx, a Actor) error {
 // ownSession refuses the session of the initiative own everything but its
 // rights, before the operation runs.
 func ownSession(tx *Tx, a Actor, own Item, r Request) error {
+	if (r.Op == OpRoundSaved || r.Op == OpRoundReady) && tx.attempt(a.Attempt).Planning != "" {
+		return problem(403, "only the main session prepares rounds")
+	}
 	check := sessionRights[r.Op]
 	if check == nil {
 		return problem(403, "the session of an initiative cannot %s", r.Op)

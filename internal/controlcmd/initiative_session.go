@@ -211,7 +211,11 @@ func sessionText(k control.SessionView) string {
 		} else {
 			line("Carry on in the harness's apps, where it is called %s", k.Name)
 		}
-		line("or here with engine attach %s", k.Initiative)
+		if k.Plan == "" {
+			line("or here with engine attach %s", k.Initiative)
+		} else {
+			line("End with engine plan session close %s", k.Plan)
+		}
 	default:
 		line("%s — not open", k.Name)
 		line("Why: %s", cmp.Or(summaryText(k.Waiting), "it is about to open"))

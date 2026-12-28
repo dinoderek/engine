@@ -52,11 +52,10 @@ list's Deleted.
 ## Who may do what
 
 The operator does everything, and alone restores a hidden file, closes and
-reopens. The
-initiative's own session (`initiative-sessions.md`) has the rights in
-`sessionRights`: its records, page and rounds, what of its plans is not approved yet,
-how one ended, a stop it may undo, approval on the operator's words, and its own quiet hold of a host. It
-reads what their cards depend on. A session of one of its plans reads its brief, index, outcomes, page and thread, records
+reopens. The initiative’s main and planning sessions (`initiative-sessions.md`) have the rights in
+`sessionRights`: its records and page, what of its plans is not approved yet,
+how one ended, a stop it may undo, approval on the operator's words, and a quiet hold per session.
+Only the main session handles rounds. Both read card dependencies and manage planning sessions. A session of one of its plans reads its brief, index, outcomes, page and thread, records
 findings, and manages files and measurements. Any other plan's session sees
 nothing of it.
 

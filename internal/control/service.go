@@ -166,6 +166,7 @@ func (s Service) executeIn(tx *Tx, a Actor, r Request, checked string) (Response
 		return Response{}, err
 	}
 	if write {
+		s.closeInvalidPlanning(tx, a, r)
 		tx.PutReceipt(key, receipt{Digest: hash, Response: out}, s.now())
 	}
 	return out, nil
@@ -216,7 +217,7 @@ func authorizeExecution(tx *Tx, a Actor) error {
 		return nil
 	}
 	at, ok := tx.Attempt(a.Attempt)
-	if item, _ := tx.Item(at.Item); !ok || at.State == "ended" || item.Attempt != at.ID {
+	if item, _ := tx.Item(at.Item); !ok || at.State == "ended" || !tx.currentAttempt(item, at) {
 		return problem(403, "execution credential is no longer active")
 	}
 	return nil
@@ -344,6 +345,8 @@ func (s Service) apply(tx *Tx, a Actor, r Request) (Response, error) {
 		OpFilePut, OpFileGet, OpFileList, OpFileRemove, OpFileRestore, OpMeasureAdd, OpMeasureList, OpMeasureTarget,
 		OpRound, OpRoundSaved, OpRoundReady, OpPage, OpPageEdit, OpRules, OpClose, OpInitiativeReopen:
 		return s.initiative(tx, a, r)
+	case OpPlanningOpen, OpPlanningClose:
+		return s.planning(tx, a, r)
 	case OpSessionOpen, OpSessionClose, OpSessionAttach, OpSessionRestart:
 		return s.session(tx, a, r)
 	case OpInitiativeSettings, OpInitiativeSettingsChange:

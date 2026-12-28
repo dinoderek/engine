@@ -357,6 +357,9 @@ func initiativeText(v control.InitiativeView) string {
 	if v.Round != nil {
 		b.WriteString("\nLast round\n" + roundText(*v.Round))
 	}
+	for _, k := range v.Planning {
+		b.WriteString("\nPlanning " + k.Plan + "\n" + sessionText(k))
+	}
 	if v.Kept != nil {
 		b.WriteString("\nSession\n" + sessionText(*v.Kept))
 	}

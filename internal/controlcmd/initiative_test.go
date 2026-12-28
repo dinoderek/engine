@@ -131,6 +131,7 @@ func TestAnInitiativeIsShownAsText(t *testing.T) {
 		Waiting:    []control.SummaryPlan{{ID: "p2", Name: "demo-p2", Repo: "owner/demo", Title: "Second", Status: "executing", Coordinating: true, Total: 2, Waiting: []string{"session exited"}}},
 		Unrecorded: []string{"p3"},
 		Findings:   []control.InitiativeFinding{{ID: 7, Text: "It is\nslow", Item: "t9", By: "a8", At: at}, {ID: 8, Text: "It is big", By: "operator", At: at}},
+		Planning:   []control.SessionView{{KeptSession: control.KeptSession{Name: "demo-p4", Plan: "p4", Open: true, OpenedAt: at}, Attempt: "a7", Host: "devbox", Window: "@7", Sight: control.Sight{State: "waiting", Address: "https://apps.example/a7"}}},
 		Kept: &control.SessionView{KeptSession: control.KeptSession{Initiative: "n5", Open: true, Name: "demo-goal-n5", OpenedAt: at}, Attempt: "a6", Host: "devbox",
 			Window: "@6", Sight: control.Sight{State: "waiting", Address: "https://apps.example/a6"}},
 	}
@@ -170,6 +171,11 @@ Ended without a result or a lesson
 Open findings
    7  It is slow (t9, 07 Nov 2026)
    8  It is big (operator, 07 Nov 2026)
+
+Planning p4
+   demo-p4 — open on devbox · waiting · since 07 Nov 09:00 UTC
+   Carry on at https://apps.example/a7
+   End with engine plan session close p4
 
 Session
    demo-goal-n5 — open on devbox · waiting · since 07 Nov 09:00 UTC

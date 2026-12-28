@@ -50,18 +50,18 @@ func (t *Tx) SessionWork(now time.Time) []SessionWork {
 			continue
 		}
 		w := SessionWork{Kept: k, Item: t.item(k.Initiative)}
-		w.Open = k.Open && w.Item.Deleted == nil && w.Item.State == InitiativeOpen
+		w.Open = k.Open && k.valid(t, w.Item)
 		w.Ends = k.Open && !w.Open
-		if at, _ := t.Attempt(w.Item.Attempt); at.State != "ended" {
+		if at, _ := t.Attempt(k.current(w.Item)); at.State != "ended" {
 			w.Attempt = at
 			host := t.Host(at.Host)
-			if host.Quiet != nil && host.Quiet.Initiative == k.Initiative {
+			if host.Quiet != nil && host.Quiet.key() == k.Key() {
 				host.Quiet = nil // its holder resumes, to go on and to end it
 			}
 			w.Held = host.LaunchPaused("", now)
 		}
 		w.Host = k.wants(w.Item, settings)
-		if w.Open && w.Attempt.ID != "" {
+		if w.Open && w.Attempt.ID != "" && k.Plan == "" {
 			w.Comments, w.Round = t.comments(k), t.round(k.Initiative)
 			w.Upgraded = !k.OpenedAt.IsZero() && t.Upgrade().End.After(k.OpenedAt)
 		}
@@ -99,8 +99,9 @@ func (t *Tx) comments(k KeptSession) []Update {
 func (s Service) ReserveSession(initiative, own, host, harness, conversation string) error {
 	return s.write(func(tx *Tx) error {
 		k, ok := tx.KeptSession(initiative)
-		item := tx.item(initiative)
-		if !ok || !k.Open || k.Halted || item.Deleted != nil || item.State != InitiativeOpen || active(tx, item) {
+		item := tx.item(k.Initiative)
+		atNow, _ := tx.Attempt(k.current(item))
+		if !ok || !k.Open || k.Halted || !k.valid(tx, item) || atNow.ID != "" && atNow.State != "ended" {
 			return problem(409, "%s wants no new conversation now", initiative)
 		}
 		// The caller read what it asks for before: an attach, or a changed
@@ -110,15 +111,19 @@ func (s Service) ReserveSession(initiative, own, host, harness, conversation str
 		}
 		_, name, _ := cutSlug(tx.item(item.Repo).Slug)
 		id, secret := tx.NextID("a"), Secret()
-		at := Attempt{ID: id, Item: item.ID, Host: host, Harness: harness, RunID: fmt.Sprintf("%s-%d-%s", name, Number(item.ID), id), State: "dispatching", Started: s.now()}
+		at := Attempt{Planning: k.Plan, ID: id, Item: item.ID, Host: host, Harness: harness, RunID: fmt.Sprintf("%s-%d-%s", name, Number(item.ID), id), State: "dispatching", Started: s.now()}
 		tx.PutCredential(digest([]byte(secret)), Actor{Name: id, Role: "worker", Attempt: id})
 		tx.PutAttempt(at)
 		tx.PutReceipt("session/"+id, receipt{Response: Response{Attempt: &at, Credential: secret}}, s.now())
-		item.Attempt = id
-		tx.PutItem(item)
-		// Its first message has it read the thread.
-		for _, u := range tx.comments(k) {
-			k.Pointed = u.ID
+		if k.Plan != "" {
+			k.Current = id
+		} else {
+			item.Attempt = id
+			tx.PutItem(item)
+			// Its first message has it read the thread.
+			for _, u := range tx.comments(k) {
+				k.Pointed = u.ID
+			}
 		}
 		k.Conversation, k.Request, k.Openings, k.Pending, k.Resume, k.Rehost = conversation, "", 0, false, false, false
 		k.Shown, k.Cleared = "", 0
@@ -137,7 +142,7 @@ func (s Service) SessionBlocked(initiative, why string) error {
 		}
 		k.Waiting = why
 		notice := NoticeOf(NoticeSession, fmt.Sprintf("The session of %s cannot open.", k.Name), "Why: "+why+".", "engine initiative settings host <name>")
-		s.tellKept(tx, tx.item(initiative), &k, why, &notice)
+		s.tellKept(tx, tx.item(k.Initiative), &k, why, &notice)
 		tx.PutKeptSession(k)
 		return nil
 	})
@@ -147,7 +152,7 @@ func (s Service) SessionBlocked(initiative, why string) error {
 func (s Service) EndClosed(initiative string) error {
 	return s.write(func(tx *Tx) error {
 		k, ok := tx.KeptSession(initiative)
-		if item := tx.item(initiative); ok && k.Open && (item.State != InitiativeOpen || item.Deleted != nil) {
+		if item := tx.item(k.Initiative); ok && k.Open && !k.valid(tx, item) {
 			s.closeKept(tx, coordinatorActor, k, "closed with the initiative")
 		}
 		return nil
@@ -160,8 +165,8 @@ func (s Service) changeKept(attempt string, change func(tx *Tx, item Item, at At
 	return s.write(func(tx *Tx) error {
 		at, _ := tx.Attempt(attempt)
 		item := tx.item(at.Item)
-		k, ok := tx.KeptSession(item.ID)
-		if !ok || at.ID == "" || at.State == "ended" || item.Attempt != at.ID {
+		k, ok := tx.KeptSession(at.sessionKey())
+		if !ok || at.ID == "" || at.State == "ended" || k.current(item) != at.ID {
 			return problem(409, "the session of attempt %s has ended", attempt)
 		}
 		was := k
@@ -305,10 +310,10 @@ func (s Service) LeftClosed(initiative string, closed []LeftSession, kept string
 		k.Left = slices.DeleteFunc(slices.Clone(k.Left), func(l LeftSession) bool { return slices.Contains(closed, l) })
 		if kept != "" && len(closed) > 0 {
 			host := closed[0].Host
-			item := tx.item(initiative)
+			item := tx.item(k.Initiative)
 			k.Worktree = fmt.Sprintf("kept on %s: %s", host, kept)
 			tx.AppendMessage(coordinatorActor, Request{ID: NoticeItem(tx, item), Recipient: "operator"}, "say", NoticeOf(NoticeCleanup,
-				fmt.Sprintf("The closed session of %s left changes in its worktree on %s.", WorkName(tx.item(item.Repo), item), host),
+				fmt.Sprintf("The closed session of %s left changes in its worktree on %s.", k.Name, host),
 				"The worktree is kept: "+strings.TrimSpace(kept), ""), s.now())
 		}
 		tx.PutKeptSession(k)
