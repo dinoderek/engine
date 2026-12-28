@@ -153,19 +153,6 @@ func (l *life) plan(word, initiative string) (plan, task string) {
 	return plan, l.made("## Outcome\nFaster\n## Tests\nProve it", "task", "create", "--repo", "demo", "--plan", plan, "--word", "build", "--title", "Build "+word, "--body-file", "-")
 }
 
-// passes has the server pass over its work, at once each time, until ok.
-func (l *life) passes(what string, ok func() bool) {
-	l.t.Helper()
-	l.eventually(what, func() bool {
-		if ok() {
-			return true
-		}
-		l.restart(func() {})
-		time.Sleep(700 * time.Millisecond)
-		return ok()
-	})
-}
-
 // builds waits until the task of an approved plan ran, merged and ended it.
 func (l *life) builds(plan, task string) {
 	l.t.Helper()
