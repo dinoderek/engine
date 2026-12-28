@@ -102,6 +102,8 @@ func dropInstead(tx *Tx, item Item) error {
 	switch {
 	case item.State == StateCancelled:
 		return problem(409, "%s is already dropped", item.ID)
+	case item.Dropped != nil && item.Dropped.Pending:
+		return problem(409, "%s is already to be dropped, once its merge or launch ends", item.ID)
 	case item.State != "done":
 		return problem(400, "engine drop %s drops it", item.ID)
 	case Root(tx, item).Delivered != nil:

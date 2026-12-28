@@ -364,6 +364,11 @@ func TestOverrideRefusals(t *testing.T) {
 	if p := refused(t, d.s, overrideTo(d.plan.ID, "planned")); p.Status != 409 || !strings.Contains(p.Message, "is delivered") {
 		t.Errorf("a delivered plan: %+v", p)
 	}
+	edit(t, d.s.Store, func(tx *Tx) { two := tx.item(d.two.ID); two.Dropped = &Drop{Pending: true}; tx.PutItem(two) })
+	if p := refused(t, d.s, overrideTo(d.two.ID, StateCancelled)); !strings.Contains(p.Message, "already to be dropped") {
+		t.Errorf("dropping a task about to be dropped: %+v", p)
+	}
+	edit(t, d.s.Store, func(tx *Tx) { two := tx.item(d.two.ID); two.Dropped = nil; tx.PutItem(two) })
 	for state, says := range map[string]string{"todo": "engine drop", "done": "stays done"} {
 		edit(t, d.s.Store, func(tx *Tx) { two := tx.item(d.two.ID); two.State = state; tx.PutItem(two) })
 		if p := refused(t, d.s, overrideTo(d.two.ID, StateCancelled)); !strings.Contains(p.Message, says) {
