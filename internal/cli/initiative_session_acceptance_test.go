@@ -17,8 +17,9 @@ import (
 // keptHarnessScript is a harness that holds named conversations: it logs its
 // directory and arguments, lists itself as idle, files a transcript under its
 // conversation, and echoes each line typed to it, in a box with room for a
-// long one. $HOME/react, if there is one,
-// then does what the session does about the line. It runs without a PATH.
+// long one. $HOME/begin and $HOME/react, if they are there, do what the session
+// does about its kickoff, which ends it if that fails, and about a line. It
+// runs without a PATH.
 const keptHarnessScript = `#!/bin/sh
 state=$HOME/.claude
 case $1 in
@@ -27,14 +28,15 @@ agents) printf '['; sep=; for f in "$state"/sessions/*.json; do [ -r "$f" ] || c
   read -r line < "$f"; printf '%s%s' "$sep" "$line"; sep=,; done; echo ']'; exit 0;;
 esac
 printf '%s|%s\n' "$PWD" "$*" >> "$HOME/launched"
-id=; copied=
+id=; copied=; kickoff=
 while [ $# -gt 0 ]; do case $1 in
   --session-id) id=$2; shift;;
   --resume) copied=$2; shift;;
-  --) break;;
+  --) kickoff=$2; break;;
 esac; shift; done
 id=${id:-$copied}
 printf '{"pid":%s,"sessionId":"%s","status":"idle","bridgeSessionId":"session_01%s"}\n' $$ "$id" "${id%%-*}" > "$state/sessions/$$.json"
+[ -z "$kickoff" ] || [ ! -x "$HOME/begin" ] || "$HOME/begin" "$kickoff" >> "$HOME/began" 2>&1 || exit 0
 while :; do
   printf '──────\n❯ \n\n\n\n\n\n\n\n──────\033[8A\r\033[2C'
   IFS= read -r line || exit 0
