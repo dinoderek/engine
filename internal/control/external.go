@@ -23,7 +23,7 @@ func (s Service) completeExternal(tx *Tx, a Actor, r Request) (Response, error) 
 		return Response{}, problem(409, "version is %d", item.Version)
 	}
 	if EffectiveDelivery(Root(tx, item)) == DeliveryPlan {
-		return Response{}, problem(409, "%s is in plan delivery: only its integration completes a task", item.Plan)
+		return Response{}, problem(409, "%s is in plan delivery: only its integration completes a task, or the operator's engine task override", item.Plan)
 	}
 	if active(tx, item) || !slices.Contains([]string{"todo", "failed"}, item.State) {
 		return Response{}, problem(409, "external completion requires an inactive, unfinished task without a hard stop")

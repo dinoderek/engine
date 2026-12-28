@@ -170,7 +170,8 @@ An integrated task is `done` with its integration record: commit, base and
 request. One that only landed a sync is not integrated: its own later
 candidate completes it. Its plan is delivered only when its verified delivery
 (`plan-finalisation.md`) sets it `done`, never the all-tasks-done path. Setting
-such a task or plan `done` otherwise, and `complete-external`, are 409s.
+such a task or plan `done` otherwise, and `complete-external`, are 409s, but for
+the operator's override (`changing-work.md`).
 
 Every reader of a dependency or wait uses `control.Satisfies`: an integrated
 task unblocks its own plan's tasks, while another plan's task depending on

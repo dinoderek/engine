@@ -1,6 +1,6 @@
 # Changing work
 
-> **Owns:** moving, dropping, reopening, deleting and restoring work. **Not here:** stopping work (`control-server.md`, "Stopping"), editing cards (`control-server.md`), delivery (`plan-delivery.md`, "Acceptance rule").
+> **Owns:** moving, dropping, reopening, deleting, restoring and overriding work. **Not here:** stopping work (`control-server.md`, "Stopping"), editing cards (`control-server.md`), delivery (`plan-delivery.md`, "Acceptance rule").
 
 `engine drop|reopen|delete|restore <plan-or-task>...` takes any mix of names
 and IDs, in one transaction: when one is refused, nothing changes. The reply's
@@ -29,8 +29,8 @@ dropped items are refused.
 2. Close the task branch's PR. A plan's final PR stays open.
 3. Remove clean worktrees and local branches once `origin` has every commit.
 
-GitHub keeps every branch. Failed steps retry until successful. The operator
-hears once about delays and leftovers.
+GitHub keeps every branch. Failed steps retry. The operator hears once about
+delays and leftovers.
 
 **In flight.** After a merge, integration or launch, the next coordinator
 pass applies recorded drops (`dropped.pending`) and moves (`plan_move`)
@@ -57,13 +57,12 @@ Moves stop sessions and keep holds, history and branches.
 The kickoff lists the new base and possible old bases. Find the saved
 head's fork, replay only task edits (including listed landed commits,
 excluding syncs), and retarget its PR. Check for completed replay on retry.
-For adding or moving
-into a delivering plan, load `plan-delivery.md`, “Acceptance rule”.
+For a delivering plan, load `plan-delivery.md`, “Acceptance rule”.
 
 ## Reopen
 
 Reopening ends cleanup, retains holds and returns the task to `todo`.
-Its session resumes the branch, fetching if necessary, and hears about
+Its session resumes the branch and hears about
 closed PRs. A plan returns to the state and approval it had, with the tasks
 dropped with it and none dropped separately, and waits for `engine run`.
 Reopening a drop that still waits calls it off.
@@ -90,3 +89,10 @@ An item that was open is reopened, unless a reopen would be refused; one
 already dropped stays dropped. A plan brings back the tasks deleted with it,
 and is not started. A task whose plan is deleted returns only with that plan;
 one whose plan is dropped reopens with the plan.
+
+## Override
+
+For work finished outside engine, operator-only `engine plan|task override
+<id> --state <state> --why <text>` sets any status, ending the session, queue
+place and questions. Override tasks before their plan. It records no
+delivery: clean up yourself.

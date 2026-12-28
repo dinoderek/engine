@@ -47,14 +47,15 @@ type ProgressTask struct {
 }
 
 // finishes are the period's first update of each item that became done, by
-// the item's ID. Nothing leaves done, so the first is the only.
+// the item's ID. Only an override leaves done: work it opened again is not
+// finished, and once done again counts at its first.
 func (p *periodReport) finishes() map[string]time.Time {
 	out := map[string]time.Time{}
 	for _, u := range p.updates {
 		if u.Snapshot == nil || u.Snapshot.State != "done" || u.Item != u.Snapshot.ID {
 			continue
 		}
-		if _, seen := out[u.Item]; !seen && slices.Contains(finishKinds, u.Kind) {
+		if _, seen := out[u.Item]; !seen && slices.Contains(finishKinds, u.Kind) && p.item(u.Item).State == "done" {
 			out[u.Item] = u.At
 		}
 	}
@@ -63,7 +64,7 @@ func (p *periodReport) finishes() map[string]time.Time {
 
 // finishKinds are the kinds of update that make an item done in the period.
 // plan-finish is left out: it records work done outside engine, often long ago.
-var finishKinds = []string{"state", MergeMerged, KindIntegrated, "complete-external", KindDelivered}
+var finishKinds = []string{"state", MergeMerged, KindIntegrated, "complete-external", KindOverride, KindDelivered}
 
 // work is what was finished and delivered in the period, and its totals.
 func (p *periodReport) work() (ProgressTotals, []ProgressRepo) {
@@ -138,6 +139,8 @@ func (p *periodReport) planWork(plan Item, finished map[string]time.Time) Progre
 	var delivered time.Time // when a plan delivered as one was
 	if plan.Delivered != nil && plan.Delivered.At.Before(p.to) {
 		delivered = plan.Delivered.At
+	} else if plan.Delivered == nil {
+		delivered = finished[plan.ID] // done by an override, or not yet
 	}
 	w.OnMain = true
 	for _, t := range p.tx.ItemsOfPlan(plan.ID) {

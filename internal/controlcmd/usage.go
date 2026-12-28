@@ -35,6 +35,7 @@ const Usage = "Plans and tasks accept names or IDs, ignoring case. --repo also a
 	"engine task show|list|edit|state <id> [--version <n>] [--state <state>]\n" +
 	"engine lint <plan-id>\n" +
 	"engine task complete-external <task-id> --version <n> --pr <url>\n" +
+	"engine plan|task override <id> --state <state> --why <text> [--pr <url>] [--version <n>]   (operator only: sets the status whatever it is, ending what the old one held; --pr goes with done)\n" +
 	"engine task merge-extend <task-id> --body <reason>\n" +
 	"engine task merge-ready <task-id> --pr <url> --head <sha> --method squash|merge|rebase --verdict APPROVED [--result <line>]   (a plan's final request adds integrate's evidence flags but --form, --base the expected base)\n" +
 	"engine task merge-approve <task-id> --head <sha> --body <why>   (operator only: the queue may merge the task's PR at that head while it is behind its base)\n" +

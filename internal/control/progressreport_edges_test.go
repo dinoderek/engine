@@ -198,7 +198,7 @@ func TestABatchReadGivesATasksWholeTimeline(t *testing.T) {
 	repo, plan := repoPlan(t, s)
 	task := newTask(t, s, repo.ID, plan.ID)
 	kinds := []string{"created", "say", "execution", "execution-ended", "ask", "reply", "decision", "resolved", KindPaneAnswer, KindPaneMessage, KindStep, "state", "held",
-		"complete-external", Cleaned, "merge-request", MergeTurn, MergeMerged, MergeRefused, MergeWithdrawn, KindIntegrateRequest, KindIntegrateTurn, KindIntegrated,
+		"complete-external", KindOverride, Cleaned, "merge-request", MergeTurn, MergeMerged, MergeRefused, MergeWithdrawn, KindIntegrateRequest, KindIntegrateTurn, KindIntegrated,
 		KindIntegrateRefused, KindIntegrateWithdrawn, KindFinalAsk, KindFinalTurn, KindFinalReleased, KindDelivered, "acknowledged", "unknown"}
 	edit(t, s.Store, func(tx *Tx) {
 		var asked []int

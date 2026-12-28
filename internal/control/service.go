@@ -326,6 +326,8 @@ func (s Service) apply(tx *Tx, a Actor, r Request) (Response, error) {
 		return s.edit(tx, a, r)
 	case "complete-external":
 		return s.completeExternal(tx, a, r)
+	case KindOverride:
+		return s.override(tx, a, r)
 	case "approve", "run", "stop", "state":
 		return s.transition(tx, a, r)
 	case "cancel":

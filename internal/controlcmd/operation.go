@@ -57,6 +57,11 @@ func operation(args []string) (control.Request, []string, error) {
 			}
 		case "edit", "state":
 			r.Op = op
+		case control.KindOverride:
+			if head == "repo" {
+				return r, nil, fmt.Errorf("override requires a plan or a task")
+			}
+			r.Op = op
 		default:
 			return r, nil, fmt.Errorf("unknown %s operation %s", head, op)
 		}
