@@ -154,7 +154,7 @@ func (t *Tx) walkCoverage(c reportCursor, ids []string, w *coverageWindow) {
 		for i, r := range runs {
 			names[i] = r.Run.Run
 		}
-		records := t.gateRecords(c.Repo, names, "kind IN ('lane','package') OR scope IN ('total','package')")
+		records := t.gateRecords(c.Repo, names, "kind IN ('lane','package') OR scope IN ('total','package')", "kind='package'")
 		for _, r := range runs {
 			obs := gate.Observations(r.Run, records[r.Run.Run])
 			w.add(c, r, obs)

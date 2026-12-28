@@ -181,7 +181,9 @@ func TestAReplayedGateExportsEveryCase(t *testing.T) {
 	for _, l := range replayLanes {
 		lanes += "- FAIL " + l.name + " (8s)\n"
 	}
+	before := w.databaseSize(t)
 	full, printed := w.replay(t, files, lanes, marker)
+	t.Logf("the run takes %d KiB of the database", (w.databaseSize(t)-before)>>10)
 	if got := w.sent(); got != "gate-submit gate-observations-submit" || strings.Contains(printed, "observations") {
 		t.Errorf("sent %s, printed %s", got, printed)
 	}

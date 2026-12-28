@@ -134,7 +134,8 @@ in each key home), then enroll and smoke each listed host.
 
 `engine upgrade` brings every host to `main`'s head mid-plan. Run anywhere
 in `hosts.toml`. Preflight requires room for the database, WAL and archive.
-`--dry-run` stops there and prints the steps. Each host builds and checks
+`--dry-run` stops there and prints the steps and the backups that would go.
+Each host builds and checks
 `~/.local/bin/.engine-stage` with `go.mod`'s toolchain. Caller or server
 staging failure prevents the outage.
 
@@ -144,6 +145,10 @@ Plugins and setups follow. The report gives backup time and size. The limit
 is five minutes plus one per started GiB. The installed binary must support
 long copies. If it times out, upgrade by hand as below. Cancelling
 `engine serve --backup` removes the partial copy.
+
+**Old backups.** Last, unless anything but another host's setup is open, it
+removes the server's backups except the newest three and the last of each of
+the four most recent ISO weeks (UTC) with one.
 
 **Dispatch after an upgrade.** A held host takes no new work. Its `engine setup --upgrade <run>` lifts the hold once its other
 items pass, and the coordinator probes it again (`readiness.md`). The

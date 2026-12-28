@@ -289,7 +289,7 @@ func TestUpgradeDryRun(t *testing.T) {
 			"8. on box: systemctl --user start engine-server.service, then wait until the server answers and clear the mark\n9. here: mv -f",
 		"10. here: plug refresh\n11. here: plug update\n12. here: ~/.local/bin/engine setup --host box --upgrade 20261110T190000Z-2a08a0c\n"+
 			"13. here: ~/.local/bin/engine setup --upgrade 20261110T190000Z-2a08a0c\n14. on lab: mv -f",
-		", if it was staged\n15. here: ~/.local/bin/engine setup --host lab --upgrade 20261110T190000Z-2a08a0c\n")
+		", if it was staged\n15. here: ~/.local/bin/engine setup --host lab --upgrade 20261110T190000Z-2a08a0c\n16. on box: remove old backups: the newest 3 stay")
 	if len(f.holds) != 0 || len(f.setups) != 0 {
 		t.Errorf("a dry run held %q and set up %q", f.holds, f.setups)
 	}

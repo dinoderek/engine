@@ -35,9 +35,10 @@ func (a action) description() string {
 // installed engine; the outage, which is the stop, the backup with the
 // engine the server ran, the staged engine's activation, the dispatch hold
 // and the start; then, with the server answering, the dashboard, the
-// caller's engine and plugins and every host's setup.
+// caller's engine and plugins and every host's setup, and last the old
+// backups' removal.
 func (f *fleet) plan() []action {
-	f.stamp = f.d.Now().UTC().Format("20060102T150405Z")
+	f.stamp = f.d.Now().UTC().Format(stampLayout)
 	f.run = f.stamp + "-" + short(f.commit)
 	stop, _ := f.server.ServerShellLine(hosts.ServerStop)
 	start, _ := f.server.ServerShellLine(hosts.ServerStart)
@@ -63,7 +64,7 @@ func (f *fleet) plan() []action {
 		}
 		acts = append(acts, f.setupAction(h))
 	}
-	return acts
+	return append(acts, f.pruneAction())
 }
 
 // execute takes the steps in order. After a failed step, or an interrupt,
@@ -118,6 +119,7 @@ func (f *fleet) printPlan(out io.Writer) {
 	for i, a := range f.actions {
 		fmt.Fprintf(out, "%d. %s: %s\n", i+1, a.where, a.description())
 	}
+	f.printPrune(out)
 }
 
 // openf records an item for the operator, and prints it under its step.

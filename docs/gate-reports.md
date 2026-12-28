@@ -216,8 +216,8 @@ large for any page.
 
 ## Cost
 
-A timing page reads its repository's window: the runs, then each kind of row it
-needs in one query over `gate_rows`. `runs` and `stragglers` also read
+A timing page reads its repository's window: the runs, then the kinds of row it
+needs, in one query over `gate_rows` and one over `gate_blocks`. `runs` and `stragglers` also read
 each run's baseline runs, as `gate-runs` judges an unsealed run, and, for
 overlaps as `gate-runs` counts them, the start and seconds of every stored
 run on each window host, across repositories. The

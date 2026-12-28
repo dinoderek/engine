@@ -63,10 +63,13 @@ func storedGate(t *testing.T, s Service, repo, run string) (StoredGateRun, gate.
 	return got, rec, ok
 }
 
+// gateRunCount is how many runs are stored, and how many rows of them, in
+// gate_rows and in blocks.
 func gateRunCount(t *testing.T, s Service) (runs, rows int) {
 	t.Helper()
-	for table, n := range map[string]*int{"gate_runs": &runs, "gate_rows": &rows} {
-		out, err := s.Store.sql("SELECT count(*) AS n FROM " + table)
+	for query, n := range map[string]*int{"SELECT count(*) AS n FROM gate_runs": &runs,
+		"SELECT (SELECT count(*) FROM gate_rows)+(SELECT COALESCE(sum(count),0) FROM gate_blocks) AS n": &rows} {
+		out, err := s.Store.sql(query)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -222,7 +225,8 @@ func TestRetentionDeletesOnlyTestAndFileRowsAfterNinetyDays(t *testing.T) {
 	}
 }
 
-// The sweep deletes at most its limit, soonest expired first.
+// The sweep deletes at most its limit of the rows not in blocks, soonest
+// expired first.
 func TestTheGateRowSweepIsBounded(t *testing.T) {
 	t.Parallel()
 	s, now := retentionClock(t)
@@ -232,6 +236,8 @@ func TestTheGateRowSweepIsBounded(t *testing.T) {
 		for i, id := range []string{"a", "b"} {
 			rec := gateRecord(id, t0)
 			tx.PutGateRun(StoredGateRun{Run: rec.Run, RepoID: repo.ID, Arrival: ArrivalSubmitted, Stored: t0}, rec, t0.Add(time.Duration(i)*time.Hour))
+			storeAsRows(tx, repo.ID, id)
+			tx.exec("UPDATE gate_rows SET expires=? WHERE run=? AND expires IS NOT NULL", t0.Add(time.Duration(i)*time.Hour).Format(timeLayout), id)
 		}
 		if n := tx.DeleteExpiredGateRows(t0.Add(2*time.Hour), 3); n != 3 {
 			t.Errorf("deleted %d, want 3", n)
@@ -260,7 +266,7 @@ func TestADatabaseWithoutGateRunsGainsTheTables(t *testing.T) {
 	if err := s.Store.Close(); err != nil {
 		t.Fatal(err)
 	}
-	rawSQL(t, path, "DROP TABLE gate_runs; DROP TABLE gate_rows")
+	rawSQL(t, path, "DROP TABLE gate_runs; DROP TABLE gate_rows; DROP TABLE gate_blocks")
 	s.Store = openAt(t, path)
 	got := mustSnapshot(t, s)
 	got.store, want.store = nil, nil
