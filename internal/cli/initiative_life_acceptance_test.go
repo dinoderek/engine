@@ -69,16 +69,7 @@ exit 1 # its session ends
 
 // lifeReact is what the initiative's session does about a line. A round's
 // document names its number, and @FIRST@ is the first plan it proposes.
-const lifeReact = `#!/bin/sh
-engine() { ` + engineProcessVar + `=1 '@ENGINE@' "$@"; }
-transcript=$HOME/.claude/projects/$1.jsonl
-event() { printf '{"session_id":"%s","hook_event_name":"%s","transcript_path":"%s","prompt":"%s"}' "$1" "$2" "$transcript" "$3"; }
-[ -z "$ENGINE_ATTEMPT_ID" ] || [ -e "$transcript" ] || : > "$transcript"
-case $2 in
-/compact) for e in PreCompact PostCompact; do event "$1" "$e" | engine hook conversation --harness claude; done; exit;;
-esac
-printf '{"type":"user","sessionId":"%s","timestamp":"%s","promptSource":"typed","message":{"role":"user","content":"%s"}}\n' "$1" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$2" >> "$transcript"
-event "$1" UserPromptSubmit "$2" | engine hook prompt --harness claude
+const lifeReact = reactHead + `
 case $2 in
 *"initiative saved"*) engine initiative saved @IN@ --unchanged;;
 *" is due, "*"review"*)
@@ -271,7 +262,11 @@ func TestAnInitiativeIsCarriedFromItsCreationToItsClose(t *testing.T) {
 
 	// The session's window dies, and the same conversation goes on.
 	launched := l.lines("launched")
-	conversation := flagOf(launched[0], "--session-id")
+	cleared := l.lines("cleared")
+	if len(cleared) == 0 {
+		t.Fatal("no round cleared the conversation")
+	}
+	conversation := cleared[len(cleared)-1]
 	l.tmux("kill-window", "-t", l.window(l.in))
 	l.run("", "tell", l.in, "Still there?")
 	l.eventually("the resume", func() bool { return len(l.lines("launched")) > len(launched) })

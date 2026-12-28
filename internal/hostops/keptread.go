@@ -178,6 +178,7 @@ type keptLive struct {
 	signedOut    bool
 	compacting   bool
 	unsent       bool
+	clears       string // the harness's line that clears a conversation
 }
 
 // observe reads the state the harness gives the live window w, then, since
@@ -201,6 +202,7 @@ func (k kept) observe(d Deps, w keptWindow) (keptLive, error) {
 	run := session.Run{Dir: k.runDir(d.Home), Record: session.Record{Name: k.window(), Title: k.Title, Repo: k.Repo, Harness: k.Harness, Worktree: k.Dir, Spawned: k.Opened}}
 	snap := h.Observe(context.Background(), host, map[string]session.Run{k.window(): run})
 	out.state, out.stateError, out.signedOut = snap.Sessions[k.window()], snap.Error, snap.SignedOut
+	out.clears = names.Clear()
 	screen, err := d.Tmux.PaneScreen(w.ID)
 	if err != nil {
 		return keptLive{}, err

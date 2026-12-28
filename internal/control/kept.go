@@ -9,22 +9,23 @@ import (
 )
 
 // The operations on an initiative's session, all the operator's: open keeps
-// one open, close ends it, and attach keeps a copy of a conversation the
-// operator already has. The settings say where the sessions are kept.
+// one open, close ends it, attach keeps a copy of a conversation the operator
+// already has, and restart has it save and go on in a new conversation. The settings say where the sessions are kept.
 const (
 	OpSessionOpen              = "initiative-session-open"
 	OpSessionClose             = "initiative-session-close"
 	OpSessionAttach            = "initiative-session-attach"
+	OpSessionRestart           = "initiative-session-restart"
 	OpInitiativeSettings       = "initiative-settings"
 	OpInitiativeSettingsChange = "initiative-settings-change"
 )
 
 // wakesSessions reports whether the session loop has work after r, so that it
 // looks at once (Service.SessionChanged): a session to open or close, a round
-// to start or go on with, or a comment to point one to.
+// to start, go on with or open a session for, or a comment to point one to.
 func wakesSessions(a Actor, r Request) bool {
 	switch r.Op {
-	case OpSessionOpen, OpSessionClose, OpSessionAttach, OpRound, OpRoundSaved, OpClose, "delete":
+	case OpSessionOpen, OpSessionClose, OpSessionAttach, OpSessionRestart, OpRound, OpRoundSaved, OpClose, "drop", "delete":
 		return true
 	case "say":
 		return a.Role == "operator" && strings.HasPrefix(WorkID(r.ID), "n")
@@ -71,8 +72,20 @@ type KeptSession struct {
 	Short    int  `json:"short,omitempty"`
 	Replaced bool `json:"replaced,omitempty"`
 	// Halted is set once a conversation that replaced a lost one was lost
-	// too: nothing opens until the operator says so.
+	// too: nothing opens until the operator says so, also when they close it.
 	Halted bool `json:"halted,omitempty"`
+	// ForRound is the round engine opened it for, 0 when the operator did.
+	ForRound int `json:"for_round,omitempty"`
+	// Restart is how far the operator's ask for a new conversation is, taken
+	// through a round's steps, nil when there is none (RoundOfRestart). Fresh is
+	// when the last one began.
+	Restart *Round    `json:"restart,omitempty"`
+	Fresh   time.Time `json:"fresh,omitzero"`
+	// Shown is the harness's ID of the conversation its window last showed, and
+	// Cleared the update that says it is another one than its attempt began
+	// with, 0 when it is not: the operator's words before it approve nothing.
+	Shown   string `json:"shown,omitempty"`
+	Cleared int    `json:"cleared,omitempty"`
 	// Lost has the next conversation's kickoff say the one before was lost.
 	Lost bool `json:"lost,omitempty"`
 	// Rehost applies a changed host to the open session.
@@ -210,10 +223,20 @@ func (s Service) session(tx *Tx, a Actor, r Request) (Response, error) {
 			return Response{}, problem(409, "%s has no session", item.ID)
 		}
 		s.closeKept(tx, a, k, "closed by the operator")
+		if r := tx.OpenRound(item.ID); r != nil {
+			r.Closed = true
+			tx.putRound(*r)
+		}
 		return s.showInitiative(tx, item, nil), nil
 	}
 	if item.Deleted != nil || item.State != InitiativeOpen {
 		return Response{}, problem(409, "%s is %s: only an open initiative keeps a session", item.ID, stands(item))
+	}
+	if r.Op == OpSessionRestart {
+		if err := s.restartSession(tx, a, item, k); err != nil {
+			return Response{}, err
+		}
+		return s.showInitiative(tx, item, nil), nil
 	}
 	if r.Op == OpSessionAttach {
 		if err := s.sourceFits(*r.Session); err != nil {
@@ -226,11 +249,17 @@ func (s Service) session(tx *Tx, a Actor, r Request) (Response, error) {
 		source.Dir = filepath.Clean(source.Dir)
 		k.Source = &source
 	}
-	k.Name = cmp.Or(k.Name, WorkName(tx.item(item.Repo), item))
 	k.Rehost = k.Open && r.Op == OpSessionOpen
-	k.Open, k.Halted, k.Short, k.Replaced, k.Waiting, k.Told = true, false, 0, false, "", ""
-	tx.PutKeptSession(k)
+	keepOpen(tx, item, k, 0)
 	return s.showInitiative(tx, item, nil), nil
+}
+
+// keepOpen has the loop open the session k of item, and keep it open: for the
+// round of that number, or for the operator when it is 0.
+func keepOpen(tx *Tx, item Item, k KeptSession, round int) {
+	k.Name = cmp.Or(k.Name, WorkName(tx.item(item.Repo), item))
+	k.Open, k.Halted, k.Short, k.Replaced, k.Waiting, k.Told, k.ForRound = true, false, 0, false, "", "", round
+	tx.PutKeptSession(k)
 }
 
 func (s Service) sourceFits(c SessionSource) error {
@@ -256,7 +285,7 @@ func (s Service) endKept(tx *Tx, a Actor, k KeptSession, reason, text string) Ke
 		k.Left = append(slices.Clone(k.Left), LeftSession{Host: at.Host, Attempt: at.ID})
 		tx.AppendUpdate(a, Request{ID: item.ID}, "session", at.ID+": "+text, s.now())
 	}
-	k = KeptSession{Initiative: k.Initiative, Name: k.Name, Pointed: k.Pointed, Left: k.Left}
+	k = KeptSession{Initiative: k.Initiative, Name: k.Name, Pointed: k.Pointed, Left: k.Left, Halted: k.Halted}
 	tx.PutKeptSession(k)
 	return k
 }

@@ -103,7 +103,7 @@ func TestASessionOpensClosesAndIsReplaced(t *testing.T) {
 	}
 	// The one before can do nothing more, nor be brought back.
 	reject(t, s, a, Request{Op: "say", ID: in.ID, Body: "Still here"}, 403)
-	for what, err := range map[string]error{"opened": s.SessionOpened(first.ID, "@1", ""), "alive": s.SessionAlive(first.ID, "", true),
+	for what, err := range map[string]error{"opened": s.SessionOpened(first.ID, "@1", ""), "alive": s.SessionAlive(first.ID, "", "", true),
 		"waits": s.SessionWaits(first.ID, "x", nil, false), "halted": s.HaltSession(first.ID, "x", nil), "replaced": s.ReplaceSession(first.ID, "x", false, nil)} {
 		if err == nil {
 			t.Errorf("an ended attempt was %s", what)
@@ -114,7 +114,7 @@ func TestASessionOpensClosesAndIsReplaced(t *testing.T) {
 	_, second := reserveOn(t, s, in, "mac")
 	// The operator may move the window's pane: attach follows it.
 	for _, window := range []string{"@9", ""} { // an empty one tells nothing
-		if err := s.SessionAlive(second.ID, window, true); err != nil {
+		if err := s.SessionAlive(second.ID, window, "", true); err != nil {
 			t.Fatal(err)
 		}
 		if got := show(t, s, op, in.ID).Kept.Window; got != "@9" {

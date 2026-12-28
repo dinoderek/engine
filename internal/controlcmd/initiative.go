@@ -13,7 +13,9 @@ import (
 	"github.com/dinoderek/engine/internal/control"
 )
 
-const initiativeUsage = "usage: engine initiative create --repo <repo> --word <word> --title <text> [--brief-file <path|->]\n" +
+const initiativeUsage = "usage: engine initiative load <initiative> [--json]   (its brief and the index of its documents, for any session that works on it)\n" +
+	"       engine initiative outcomes <initiative> [--json]   (what its plans and their tasks gave)\n" +
+	"       engine initiative create --repo <repo> --word <word> --title <text> [--brief-file <path|->]\n" +
 	"       engine initiative show <initiative> [--json]\n" +
 	"       engine initiative list [--repo <repo>] [--json]\n" +
 	"       engine initiative edit <initiative> [--title <text>] [--host <host>] [--version <n>]\n" +
@@ -73,6 +75,10 @@ func initiativeMain(args []string, e Env) int {
 		_, err = io.WriteString(e.Out, initiativeList(out.Items))
 	case out.Initiative == nil:
 		err = fmt.Errorf("the server sent no initiative")
+	case c.Op == control.OpLoad:
+		_, err = io.WriteString(e.Out, loadText(out))
+	case c.Op == control.OpOutcomes:
+		_, err = io.WriteString(e.Out, outcomesText(*out.Initiative))
 	case c.Op == control.OpBrief:
 		err = printBrief(e.Out, out.Initiative.Brief)
 	default:
@@ -88,14 +94,14 @@ func initiativeMain(args []string, e Env) int {
 // initiativeFlags are the flags each command takes besides --request-key,
 // which only a write does, and --json.
 var initiativeFlags = map[string][]string{
-	"create": {"repo", "word", "title", "brief-file"}, "show": {}, "list": {"repo"}, "edit": {"title", "host", "version"},
+	"create": {"repo", "word", "title", "brief-file"}, "show": {}, "load": {}, "outcomes": {}, "list": {"repo"}, "edit": {"title", "host", "version"},
 	"brief": {"file", "version"}, "finding": {"close"},
 }
 
 func parseInitiative(args []string, in io.Reader) (initiativeCommand, error) {
 	var c initiativeCommand
 	if len(args) == 0 || initiativeFlags[args[0]] == nil {
-		return c, fmt.Errorf("it supports create, show, list, edit, brief, finding, file, measure, say, session, round, saved, ready, page, rules, close, reopen or settings")
+		return c, fmt.Errorf("it supports load, outcomes, create, show, list, edit, brief, finding, file, measure, say, session, round, saved, ready, page, rules, close, reopen or settings")
 	}
 	verb := args[0]
 	fs := flag.NewFlagSet("engine initiative", flag.ContinueOnError)
@@ -162,7 +168,7 @@ func fromOne(name string, into *int) func(string) error {
 
 // key gives a write its request key, and says whether a read prints text.
 func (c *initiativeCommand) key(asJSON bool) error {
-	if !slices.Contains([]string{"list", control.OpInitiative, control.OpBrief}, c.Op) {
+	if !slices.Contains([]string{"list", control.OpInitiative, control.OpBrief, control.OpLoad, control.OpOutcomes}, c.Op) {
 		c.Key = cmp.Or(c.Key, control.Secret())
 		return nil
 	}
@@ -183,6 +189,10 @@ func (c *initiativeCommand) operation(verb string, replaces bool, pos *[]string,
 		}
 	case "show":
 		c.Op, c.Item = control.OpInitiative, control.Item{}
+	case "load":
+		c.Op, c.Item = control.OpLoad, control.Item{}
+	case "outcomes":
+		c.Op, c.Item = control.OpOutcomes, control.Item{}
 	case "list":
 		c.Op, c.State, c.ID, c.Item = "list", control.KindInitiative, c.Item.Repo, control.Item{}
 	case "edit":

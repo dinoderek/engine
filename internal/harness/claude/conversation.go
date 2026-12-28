@@ -138,6 +138,9 @@ func (conversations) Compacting(screen string) bool { return compactingLine.Matc
 
 func (conversations) Compact() string { return "/compact" }
 
+// Clear keeps the window's Remote Control session, and so its address.
+func (conversations) Clear() string { return "/clear" }
+
 // CheckDocument wants a page of Claude's own site, where its documents are.
 func (conversations) CheckDocument(address string) error {
 	u, err := url.Parse(address)

@@ -1,6 +1,6 @@
 # Initiatives
 
-> **Owns:** initiative records, files, measurements, rights, operation scope and dashboard pages. **Not here:** its page for people without engine and closing (`initiative-page.md`), plans and tasks (`control-server.md`), dropping and deleting them (`changing-work.md`).
+> **Owns:** initiative records, rights, operation scope and dashboard pages. **Not here:** its files, index and measurements (`initiative-documents.md`), its page for people without engine and closing (`initiative-page.md`), plans and tasks (`control-server.md`), dropping and deleting them (`changing-work.md`).
 
 ## The record
 
@@ -35,15 +35,6 @@ Deleting an initiative closes its session and leaves its plans. Their links
 stay but count for nothing (`linkOf`), so its ideas are ordinary plans
 until a restore, which links again those that did not join another.
 
-## Files and measurements
-
-`file put` adds a version, listed once the server has checked its whole
-hash. `file rm` hides every version until the operator runs `file restore`.
-Hidden versions count towards the limit too (`control.InitiativeBytesLimit`).
-For shared storage and backups load `run-archive.md`.
-
-A reading (`measure add`) that names a file pins its version.
-
 ## In the dashboard
 
 `#/initiatives` lists them and `#/initiatives/<id>` shows one
@@ -65,7 +56,7 @@ reopens. The
 initiative's own session (`initiative-sessions.md`) has the rights in
 `sessionRights`: its records, page and rounds, what of its plans is not approved yet,
 how one ended, a stop it may undo, approval on the operator's words, and its own quiet hold of a host. It
-reads what their cards depend on. A session of one of its plans reads its brief, page and thread, records
+reads what their cards depend on. A session of one of its plans reads its brief, index, outcomes, page and thread, records
 findings, and manages files and measurements. Any other plan's session sees
 nothing of it.
 

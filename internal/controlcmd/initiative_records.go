@@ -14,7 +14,8 @@ import (
 	"github.com/dinoderek/engine/internal/control"
 )
 
-const recordUsage = "       engine initiative file put <initiative> <name> [<path|->]   (stdin by default)\n" +
+const recordUsage = "       engine initiative file put <initiative> <name> [<path|->] [--about <line>] [--version <n>]   (stdin by default)\n" +
+	"         (--about says what it holds and when to read it, for the index; a later version keeps the line. --version is the one it was read at, to save over it)\n" +
 	"       engine initiative file get <initiative> <name> [--version <n>] [--out <path>]\n" +
 	"       engine initiative file list <initiative> [--json]\n" +
 	"       engine initiative file rm|restore <initiative> <name>\n" +
@@ -105,6 +106,8 @@ func (c *recordCommand) parseFile(fs *flag.FlagSet, verb string, pos []string) e
 		if len(pos) == 2 {
 			c.path = pos[1]
 		}
+		fs.StringVar(&c.req.File.About, "about", "", "")
+		fs.Func("version", "", fromOne("version", &c.req.Version))
 	case "get":
 		c.req.Op = control.OpFileGet
 		fs.Func("version", "", fromOne("version", &c.req.Version))
@@ -148,9 +151,12 @@ func (c *recordCommand) parseMeasure(fs *flag.FlagSet, verb string, pos []string
 func (c recordCommand) run(a archiveReader) error {
 	switch c.req.Op {
 	case control.OpFileGet:
-		return a.download(c.req, c.path)
+		return c.get(a)
 	case control.OpFilePut:
-		return c.upload(a)
+		if err := c.upload(a); err != nil {
+			return c.changedSince(a, err)
+		}
+		return nil
 	}
 	out, err := a.call(a.ctx, a.client, c.req)
 	if err != nil {

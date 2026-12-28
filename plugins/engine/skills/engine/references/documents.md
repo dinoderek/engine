@@ -1,0 +1,46 @@
+# An initiative's brief and documents
+
+## Load one, in any session
+
+`load <name>`: run `engine initiative load <name>`. It prints the brief and the
+index of the initiative's documents, a line for each. Say in a line or two what
+you loaded, then carry on with what you were asked.
+
+- **Read nothing more until the work needs it.** The lines say what each document
+  is for: `engine initiative file get <name> <document>`.
+- **You take nothing over.** The initiative keeps its own session, its plans and
+  its rounds. Change none of them because you loaded it.
+- Refused? Your task is no part of it: carry on without.
+- What its plans gave: `engine initiative outcomes <name>`. Its plans, ideas and
+  open findings: `engine initiative show <name>`.
+
+## Keep them, in the initiative's own session
+
+A new conversation starts from the brief and the index, and knows nothing else.
+
+- **The brief** holds what every session needs: the goal, where it stands, what
+  was decided and why, what is open. It has a word limit, so keep it short.
+- **A document** holds what only some work needs: a design, findings at length,
+  numbers and how they were taken. Which ones there are is yours to decide.
+- **Give each a line:** `engine initiative file put <name> <document> <path>
+  --about "<what it holds, and when to read it>"`. A later version keeps the line
+  until you give another. A file without one, such as raw output, is only
+  counted.
+- **Save over the version you read:** `--version <n>`, which `file get` and `load`
+  tell. When someone saved since, the save is refused and shows what they
+  changed. Take that into your text, then save with the version it names. Never
+  just repeat the save with that number.
+
+## A documentation pull request
+
+What should outlast the initiative belongs in the repository's own docs. The
+initiative's session may open a pull request for it when it sees the need, for
+documentation only: code is a plan's task.
+
+1. Work in a worktree and on a branch made for it, by the repository's own
+   command, never in your reading worktree.
+2. Follow the `build` skill through its review and gate. That gate needs no
+   asking.
+3. Never name a plan, a task or the initiative in it.
+4. **You cannot merge.** Once its checks are green, give the operator the link,
+   and note it in the brief. Remove the worktree once it is merged or closed.

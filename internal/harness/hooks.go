@@ -79,7 +79,7 @@ type Event struct {
 	// the permission log record as it is.
 	Name                   string
 	SessionID, TurnID, Cwd string
-	// Cleared is true for the SessionEnded of a conversation the operator
+	// Cleared is true for the SessionEnded of a conversation that was
 	// cleared, and the SessionStarted of the one that follows it.
 	Cleared bool
 	// Tool is the tool a tool or permission event is about, as the harness

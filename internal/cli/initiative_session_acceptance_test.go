@@ -18,8 +18,9 @@ import (
 // directory and arguments, lists itself as idle, files a transcript under its
 // conversation, and echoes each line typed to it, in a box with room for a
 // long one. $HOME/begin and $HOME/react, if they are there, do what the session
-// does about its kickoff, which ends it if that fails, and about a line. It
-// runs without a PATH.
+// does about its kickoff, which ends it if that fails, and about a line. A
+// /clear gives it another conversation, listed in $HOME/cleared, at the address
+// it had. It runs without a PATH.
 const keptHarnessScript = `#!/bin/sh
 state=$HOME/.claude
 case $1 in
@@ -29,7 +30,7 @@ auth)
   done
   echo '{"loggedIn": true}'; exit 0;;
 agents) printf '['; sep=; for f in "$state"/sessions/*.json; do [ -r "$f" ] || continue
-  read -r line < "$f"; printf '%s%s' "$sep" "$line"; sep=,; done; echo ']'; exit 0;;
+  read -r line < "$f" || continue; printf '%s%s' "$sep" "$line"; sep=,; done; echo ']'; exit 0;;
 esac
 printf '%s|%s\n' "$PWD" "$*" >> "$HOME/launched"
 id=; copied=; kickoff=
@@ -39,14 +40,23 @@ while [ $# -gt 0 ]; do case $1 in
   --) kickoff=$2; break;;
 esac; shift; done
 id=${id:-$copied}
-printf '{"pid":%s,"sessionId":"%s","status":"idle","bridgeSessionId":"session_01%s"}\n' $$ "$id" "${id%%-*}" > "$state/sessions/$$.json"
+address=session_01${id%%-*} clears=0
+file() { printf '{"pid":%s,"sessionId":"%s","status":"idle","bridgeSessionId":"%s"}\n' $$ "$id" "$address" > "$state/sessions/$$.json"; }
+react() { [ ! -x "$HOME/react" ] || "$HOME/react" "$id" "$1" >> "$HOME/reacted" 2>&1; }
+file
 [ -z "$kickoff" ] || [ ! -x "$HOME/begin" ] || "$HOME/begin" "$kickoff" >> "$HOME/began" 2>&1 || exit 0
 while :; do
   printf '──────\n❯ \n\n\n\n\n\n\n\n──────\033[8A\r\033[2C'
   IFS= read -r line || exit 0
   printf '\r\033[J'
   echo "$line" >> "$HOME/typed"
-  [ ! -x "$HOME/react" ] || "$HOME/react" "$id" "$line" >> "$HOME/reacted" 2>&1
+  react "$line"
+  if [ "$line" = /clear ]; then
+    clears=$((clears+1)) id=c1ea4ed0-0000-4000-8000-$(printf '%08d%04d' $$ $((clears+1)))
+    echo "$id" >> "$HOME/cleared"
+    file
+    react /cleared
+  fi
 done
 `
 

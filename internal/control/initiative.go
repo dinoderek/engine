@@ -72,10 +72,10 @@ type InitiativeFinding struct {
 // operation refuses one (initiativeField).
 var (
 	initiativeOps = []string{"get", "updates", "edit", "say", "reply", "delete", "restore", KindStep,
-		OpInitiative, OpBrief, OpFinding, OpFindingClose, OpFilePut, OpFileGet, OpFileList, OpFileRemove, OpFileRestore,
-		OpMeasureAdd, OpMeasureList, OpMeasureTarget, OpSessionOpen, OpSessionClose, OpSessionAttach, OpRound, OpRoundSaved, OpRoundReady,
+		OpInitiative, OpBrief, OpLoad, OpOutcomes, OpFinding, OpFindingClose, OpFilePut, OpFileGet, OpFileList, OpFileRemove, OpFileRestore,
+		OpMeasureAdd, OpMeasureList, OpMeasureTarget, OpSessionOpen, OpSessionClose, OpSessionAttach, OpSessionRestart, OpRound, OpRoundSaved, OpRoundReady,
 		OpPage, OpPageEdit, OpRules, OpClose, OpInitiativeReopen}
-	sessionInitiativeOps = []string{"get", "updates", OpInitiative, OpBrief, OpPage, OpFinding, OpFilePut, OpFileGet, OpFileList, OpFileRemove,
+	sessionInitiativeOps = []string{"get", "updates", OpInitiative, OpBrief, OpLoad, OpOutcomes, OpPage, OpFinding, OpFilePut, OpFileGet, OpFileList, OpFileRemove,
 		OpMeasureAdd, OpMeasureList, OpMeasureTarget}
 )
 
@@ -169,6 +169,10 @@ func (s Service) initiative(tx *Tx, a Actor, r Request) (Response, error) {
 		return out, nil
 	case OpBrief:
 		return briefOf(tx, item, r.Version)
+	case OpLoad:
+		return loadInitiative(tx, item, r), nil
+	case OpOutcomes:
+		return outcomesOf(tx, item), nil
 	}
 	if item.Deleted != nil {
 		return Response{}, problem(409, "%s is deleted", item.ID)

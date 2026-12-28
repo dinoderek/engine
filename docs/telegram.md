@@ -39,7 +39,7 @@ item is stuck go to Telegram, so choose a bot and private chat you control.
 ## Alerts and answers
 
 Telegram sends open questions, stuck work, how plans go, reports and an
-initiative's rounds (`initiative-sessions.md`). Notices, agents' messages to
+initiative's rounds (`initiative-rounds.md`). Notices, agents' messages to
 the operator and a host's log never go there (`operator-inbox.md`). Messages are HTML, each opening with a one-line
 header: icon, kind, item or host, title. When changing what a message shows,
 folds or cuts, load `operator-messages.md`. Every value is escaped; when

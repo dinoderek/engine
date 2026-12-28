@@ -195,7 +195,7 @@ func otherHarness(dir, name string) bool {
 }
 
 // conversationHook follows the main conversation of a run that names one: it
-// has started, the operator cleared it and another follows, or a compaction
+// has started, it was cleared and another follows, or a compaction
 // of it began or ended. It does nothing for any other run, such as a task's.
 func conversationHook(env Env, name string, hooks harness.Hooks, ev harness.Event) int {
 	run := findHookRun(env, name, hooks, ev)

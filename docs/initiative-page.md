@@ -18,7 +18,7 @@ its ID, so it is found by that.
 
 ## Who writes the file
 
-No session but a task's writes in the repository. The kickoff of the task that
+Only a task's session writes the page. The kickoff of the task that
 ends a plan says to (`pageDue`): in plan delivery the acceptance task, in task
 delivery the last task to start. If that last task is dropped afterwards, the
 next plan writes the page, or the close removes it.

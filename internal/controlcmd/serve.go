@@ -198,6 +198,12 @@ func newSessions(url string, e Env) *controlrun.Sessions {
 		}
 		return ""
 	}
+	l.Clear = func(name string) string {
+		if names, ok := conversationsOf(name); ok {
+			return names.Clear()
+		}
+		return ""
+	}
 	l.Logf = func(format string, args ...any) { fmt.Fprintf(e.Err, format+"\n", args...) }
 	return l
 }

@@ -68,14 +68,14 @@ func TestInitiativeRecordCommands(t *testing.T) {
 		}
 		return out.String()
 	}
-	for _, args := range [][]string{{"file"}, {"file", "get"}, {"file", "get", id}, {"file", "oops", id, "x"}, {"file", "list", id, "x"}, {"file", "rm", id, "x", "--json"}, {"measure", "add", id, "x"}, {"measure", "add", id, "x", "2", "ms", "--version", "2"}, {"measure", "target", id, "x", "1", "s", "--host", "bench"}, {"measure", "list", id, "x", "y"}} {
+	for _, args := range [][]string{{"file"}, {"file", "get"}, {"file", "get", id}, {"file", "oops", id, "x"}, {"file", "list", id, "x"}, {"file", "put", id, "x", "--version", "0"}, {"file", "get", id, "x", "--about", "It"}, {"file", "rm", id, "x", "--json"}, {"measure", "add", id, "x"}, {"measure", "add", id, "x", "2", "ms", "--version", "2"}, {"measure", "target", id, "x", "1", "s", "--host", "bench"}, {"measure", "list", id, "x", "y"}} {
 		run(2, args...)
 	}
 	run(1, "file", "put", id, "x", filepath.Join(t.TempDir(), "missing"))
-	for _, data := range []string{"old", "new"} {
-		e.In = strings.NewReader(data)
-		run(0, "file", "put", id, "raw", "--request-key", data)
-	}
+	e.In = strings.NewReader("old")
+	run(0, "file", "put", id, "raw", "--request-key", "old")
+	e.In = strings.NewReader("new")
+	run(0, "file", "put", id, "raw", "--version", "1", "--request-key", "new")
 	if got := run(0, "file", "list", id); !strings.Contains(got, "raw  v1") || !strings.Contains(got, "raw  v2") {
 		t.Fatal(got)
 	}

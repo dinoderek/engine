@@ -121,6 +121,7 @@ func (s Service) ReserveSession(initiative, own, host, harness, conversation str
 			k.Pointed = u.ID
 		}
 		k.Conversation, k.Request, k.Openings, k.Pending, k.Resume, k.Rehost = conversation, "", 0, false, false, false
+		k.Shown, k.Cleared = "", 0
 		tx.PutKeptSession(k)
 		return nil
 	})
@@ -214,14 +215,22 @@ func (s Service) SessionOpened(attempt, window, paneKey string) error {
 }
 
 // SessionAlive records that attempt's window is alive, so whatever kept it
-// shut is over, and which window it is, which the operator may have moved.
+// shut is over, which window it is, which the operator may have moved, and
+// which conversation it shows, which engine or they may have cleared.
 // settled is set when the pass that saw it also looked for a
 // changed host.
-func (s Service) SessionAlive(attempt, window string, settled bool) error {
-	return s.changeKept(attempt, func(tx *Tx, _ Item, at Attempt, k *KeptSession) error {
+func (s Service) SessionAlive(attempt, window, conversation string, settled bool) error {
+	return s.changeKept(attempt, func(tx *Tx, item Item, at Attempt, k *KeptSession) error {
 		if window != "" && window != at.Window {
 			at.Window = window
 			tx.PutAttempt(at)
+		}
+		// An attempt begins with the one that engine named.
+		if was := cmp.Or(k.Shown, k.Conversation); conversation != "" && conversation != k.Shown {
+			if was != "" && was != conversation {
+				k.Cleared = tx.AppendUpdate(coordinatorActor, Request{ID: item.ID}, "session", at.ID+": goes on in a new conversation", s.now()).ID
+			}
+			k.Shown = conversation
 		}
 		k.Waiting, k.Told, k.Rehost = "", "", k.Rehost && !settled
 		return nil
@@ -259,7 +268,7 @@ func (s Service) ReplaceSession(attempt, why string, lost bool, notice *Parts) e
 			reason = EndLost
 		}
 		*k = s.endKept(tx, coordinatorActor, *k, reason, why)
-		k.Open, k.Lost, k.Replaced = true, lost, lost
+		k.Open, k.Halted, k.Lost, k.Replaced = true, false, lost, lost
 		s.tellKept(tx, item, k, why, notice)
 		return nil
 	})

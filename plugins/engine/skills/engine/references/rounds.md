@@ -6,10 +6,12 @@ re-evaluation. It types each step to you as a line that opens with "Engine:".
 
 ## Before it
 
-Engine may ask you to save first, since it then compacts this conversation.
-Write to the brief what only this conversation holds: decisions, and why, open
-questions, what you were doing. Then `engine initiative saved <name>`, with
-`--unchanged` if the brief lacked nothing, and end your turn.
+Engine may ask you to save first: a new conversation then takes the place of this
+one, and starts from the brief. Write to the brief and your
+[documents](documents.md) what only this conversation holds: decisions, and why,
+open questions, what you were doing. Then `engine initiative saved <name>`, with
+`--unchanged` if the brief lacked nothing, and end your turn. The operator may
+ask for the same between rounds.
 
 If the line says the operator is here, tell them a round is due and go on with
 what they want. Prepare it when they say so.
@@ -31,11 +33,14 @@ of the goal has stopped moving. The operator starts it: `engine initiative round
 
 ## Prepare it
 
-1. `engine initiative show <name>`.
+1. `engine initiative load <name>`, then `engine initiative show <name>`: its
+   plans, ideas and open findings. For all they gave, `engine initiative outcomes
+   <name>`.
 2. Record how each ended plan went: `engine plan edit <plan> --version <n>
    --result <text> --lesson <text>`. The round is refused until each has both.
-   Keep a state file from here on, with `engine initiative file put`: what is
-   done, what was found, what is left. A new conversation carries on from it.
+   Keep a state file from here on, with `engine initiative file put` and an
+   `--about` line: what is done, found and left. A new conversation carries on
+   from it. Each later save takes the `--version` the last one printed.
 3. Send subagents to read. Give each one the question, what to read, the limits
    below and one page to answer in.
 4. Judge each result. Is it a net gain, counting what it cost and what it made
@@ -59,7 +64,8 @@ say why in the document, and invite the operator.
 
 One Claude Doc for each initiative, its address kept in the brief. The front
 holds this round; move the last one to a history tab. Without that connector,
-write Markdown, `engine initiative file put` it and pass `--file <name>`.
+write Markdown, `engine initiative file put` it (over the last round's with
+`--version`) and pass `--file <name>`.
 
 - **Next step,** one phone screen: what changed, the plan you suggest next, and
   whether anything makes you doubt the direction.

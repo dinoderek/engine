@@ -54,8 +54,8 @@ func (c Conversation) Compacting() bool {
 	return !c.CompactionBegan.IsZero() && c.CompactionEnded.IsZero()
 }
 
-// Cleared records that the conversation id ended because the operator
-// cleared it. Another conversation's end, such as a child process's, changes
+// Cleared records that the conversation id ended because it was
+// cleared. Another conversation's end, such as a child process's, changes
 // nothing.
 func (c *Conversation) Cleared(id string) {
 	if id == c.Main() {
@@ -150,7 +150,7 @@ func UpdateConversation(dir string, change func(*Conversation)) error {
 }
 
 // ForeignConversation reports whether the run in dir names a main
-// conversation and id is not it: a child process's, or one the operator has
+// conversation and id is not it: a child process's, or one that was
 // cleared. A run whose conversation cannot be read takes no event.
 func ForeignConversation(dir, id string) bool {
 	c, ok, err := ReadConversation(dir)

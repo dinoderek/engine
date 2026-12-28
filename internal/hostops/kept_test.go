@@ -328,6 +328,26 @@ func TestTypingReachesOnlyAnEmptyInput(t *testing.T) {
 	}
 }
 
+// A clear while a turn goes on would lose it. Another line waits its turn.
+func TestAWorkingSessionIsNotCleared(t *testing.T) {
+	t.Parallel()
+	k := newKeptHost(t)
+	opened := k.open(k.request())
+	k.screen(opened.Window, "❯")
+	k.state = harness.State{State: session.StateWorking}
+	_, err := k.typeLine("t1", "/clear")
+	refused(t, "a clear while it works", err, "is working")
+	if _, err := k.typeLine("t2", "a comment"); err != nil {
+		t.Error(err)
+	}
+	k.screen(opened.Window, "got: a comment")
+	// Only a background job is left of its turn.
+	k.state.Background = true
+	if _, err := k.typeLine("t1", "/clear"); err != nil {
+		t.Error(err)
+	}
+}
+
 // A compaction is under way from its first hook until its last, or, when it
 // is refused or cancelled and no hook says so, until the screen drops it.
 func TestACompactionRefusesTypingUntilItEnds(t *testing.T) {

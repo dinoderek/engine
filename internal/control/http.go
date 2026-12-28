@@ -148,7 +148,7 @@ func (c Client) Call(ctx context.Context, r Request) (Response, error) {
 	if r.Op == "decisions" {
 		return c.decisionPages(ctx, r)
 	}
-	if r.Op == OpFileList || r.Op == OpMeasureList || r.Op == OpInitiative {
+	if r.Op == OpFileList || r.Op == OpMeasureList || r.Op == OpInitiative || r.Op == OpLoad {
 		return c.recordPages(ctx, r)
 	}
 	return c.callPage(ctx, r)

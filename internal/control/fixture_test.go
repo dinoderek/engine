@@ -184,6 +184,10 @@ func initiativeReads(t *testing.T, s Service, ops map[string]bool) {
 	if got := call(t, s, op, Request{Op: OpBrief, ID: in.ID}).Initiative.Brief; got.Body != in.Body {
 		t.Errorf("its brief: %+v", got)
 	}
+	if got := call(t, s, op, Request{Op: OpLoad, ID: in.ID}); got.Initiative.Brief == nil || len(got.Files) != 0 {
+		t.Errorf("loaded: %+v", got)
+	}
+	call(t, s, op, Request{Op: OpOutcomes, ID: in.ID})
 	call(t, s, op, linking(plan.ID, InitiativeLink{}, fieldInitiative))
 	if got := call(t, s, op, Request{Op: OpInitiativeSettings}).InitiativeSettings; got == nil || *got != (InitiativeSettings{}) {
 		t.Errorf("the migrated store has initiative settings: %+v", got)
@@ -199,7 +203,7 @@ func initiativeReads(t *testing.T, s Service, ops map[string]bool) {
 	if got := call(t, s, op, Request{Op: OpPage, ID: in.ID}).Initiative.Page; got.Kept() || got.Text != "" || len(got.Hashes) != 0 {
 		t.Errorf("the migrated store has a page: %+v", got)
 	}
-	for _, name := range []string{OpInitiative, OpBrief, OpPage, OpFileList, OpFileGet, OpMeasureList, OpInitiativeSettings, OpInitiatives} {
+	for _, name := range []string{OpInitiative, OpBrief, OpLoad, OpOutcomes, OpPage, OpFileList, OpFileGet, OpMeasureList, OpInitiativeSettings, OpInitiatives} {
 		ops[name] = true
 	}
 }

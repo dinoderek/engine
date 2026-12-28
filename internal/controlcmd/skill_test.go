@@ -110,3 +110,21 @@ func TestTheSkillNamesTheEvidenceTheServerTakes(t *testing.T) {
 		t.Errorf("the skill's command %q: %+v, %v", args, r.Evidence, err)
 	}
 }
+
+// The skill gives an initiative's session its files' commands as they are.
+func TestTheSkillNamesTheDocumentCommands(t *testing.T) {
+	t.Parallel()
+	text := skill(t, "documents.md")
+	for command, op := range map[string]string{"engine initiative load <name>": control.OpLoad, "engine initiative outcomes <name>": control.OpOutcomes, "engine initiative show <name>": control.OpInitiative} {
+		c, err := parseInitiative(strings.Fields(command)[2:], nil)
+		if !strings.Contains(text, "`"+command+"`") || err != nil || c.Op != op {
+			t.Errorf("%s: %+v, %v", command, c, err)
+		}
+	}
+	put := regexp.MustCompile("engine initiative file put [^`]*").FindString(text)
+	args := regexp.MustCompile(`"[^"]*"|\S+`).FindAllString(put, -1)
+	c, err := parseRecord(append(args[2:], "--version", "2"))
+	if err != nil || c.req.Op != control.OpFilePut || c.req.File.Name != "<document>" || c.req.File.About == "" || c.req.Version != 2 || !strings.Contains(text, "`--version <n>`") {
+		t.Errorf("%s: %+v, %v", put, c.req, err)
+	}
+}
