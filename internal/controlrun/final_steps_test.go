@@ -15,8 +15,7 @@ import (
 // full pass on the tip, before the coordinator acts on it.
 func accepted(t *testing.T, viaSSH bool) (*delivery, control.Actor) {
 	t.Helper()
-	d := newDelivery(t, viaSSH)
-	d.integrateAll()
+	d, _, _ := integratedDelivery(t, viaSSH)
 	w := d.worker(d.acc)
 	d.takeTurn(w)
 	d.deliver(w, gate)

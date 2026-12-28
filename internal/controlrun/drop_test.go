@@ -220,8 +220,7 @@ func TestNoIntegrationIsCalledAgainAfterADrop(t *testing.T) {
 	for _, by := range []string{"task", "plan"} {
 		t.Run(by, func(t *testing.T) {
 			t.Parallel()
-			d := newDelivery(t, false)
-			d.started()
+			d := startedDelivery(t, false)
 			d.request(d.worker(d.one), d.one, "one.txt", "one\n")
 			d.g.failNext = true
 			pass(t, d.c)

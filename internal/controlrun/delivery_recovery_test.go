@@ -36,8 +36,7 @@ func (d *delivery) pendingRequest(task control.Item) control.QueueEntry {
 // other candidate is admitted, and calls integrate no more.
 func TestALostIntegrateReplyIsSettledBeforeAnotherCandidate(t *testing.T) {
 	t.Parallel()
-	d := newDelivery(t, false)
-	d.started()
+	d := startedDelivery(t, false)
 	head := d.request(d.worker(d.one), d.one, "one.txt", "one\n")
 	d.request(d.worker(d.two), d.two, "two.txt", "two\n")
 	d.g.loseNext = true
@@ -63,8 +62,7 @@ func TestALostIntegrateReplyIsSettledBeforeAnotherCandidate(t *testing.T) {
 // and neither is called twice.
 func TestARestartMidQueueSettlesTheRecordedCall(t *testing.T) {
 	t.Parallel()
-	d := newDelivery(t, true)
-	d.started()
+	d := startedDelivery(t, true)
 	head1 := d.request(d.worker(d.one), d.one, "one.txt", "one\n")
 	d.g.failNext = true
 	pass(t, d.c)
@@ -98,8 +96,7 @@ func TestARestartMidQueueSettlesTheRecordedCall(t *testing.T) {
 // operator once; found again at its recorded tip, they resume.
 func TestAMissingBranchIsHeldAndNoticedOnce(t *testing.T) {
 	t.Parallel()
-	d := newDelivery(t, false)
-	d.started()
+	d := startedDelivery(t, false)
 	in := d.integration()
 	head := d.request(d.worker(d.one), d.one, "one.txt", "one\n")
 	d.o.git(d.o.bare, "update-ref", "-d", "refs/heads/"+in.Branch)
@@ -123,8 +120,7 @@ func TestAMissingBranchIsHeldAndNoticedOnce(t *testing.T) {
 // one does, and is never integrated past.
 func TestABranchMovedOutsideEngineIsHeld(t *testing.T) {
 	t.Parallel()
-	d := newDelivery(t, false)
-	d.started()
+	d := startedDelivery(t, false)
 	in := d.integration()
 	d.request(d.worker(d.one), d.one, "one.txt", "one\n")
 	foreign := d.o.change(in.Tip, "foreign.txt", "x\n", "elsewhere")
@@ -204,8 +200,7 @@ func TestARecordedCreationFoundElsewhereIsACollision(t *testing.T) {
 // executor why; the branch stays where it was.
 func TestAnInvalidCandidateIsRefused(t *testing.T) {
 	t.Parallel()
-	d := newDelivery(t, false)
-	d.started()
+	d := startedDelivery(t, false)
 	in := d.integration()
 	worker := d.worker(d.one)
 	head := d.request(worker, d.one, "one.txt", "one\n")

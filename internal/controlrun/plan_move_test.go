@@ -33,8 +33,7 @@ func TestMovedBranchCarriesOnlyItsOwnCommit(t *testing.T) {
 
 func TestMoveSettlesLostReplyWithoutRetry(t *testing.T) {
 	t.Parallel()
-	d := newDelivery(t, false)
-	d.started()
+	d := startedDelivery(t, false)
 	d.request(d.worker(d.one), d.one, "one.txt", "one\n")
 	d.g.failNext = true
 	pass(t, d.c)
