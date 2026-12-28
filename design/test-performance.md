@@ -54,9 +54,9 @@ on the same commit. CPU seconds sum work across cores.
   Both test lanes disable Go test result reuse with `-count=1`.
 - Local diff checks can include uncommitted changes and add race on
   concurrency triggers. CI compares with the pull request base or the
-  previous main commit. Two Ubuntu jobs split the same selector with
+  commit before the push to main. Two Ubuntu jobs split the same selector with
   `--only unit` and `--except unit`. A separate nightly runs race everywhere
-  in the module. Its seven-run median was 8m 34s.
+  in the module. The entire nightly workflow took a median 8m 34s over seven runs.
 - Platform and tool checks also change the executed cases. The Linux
   cgroup test `TestRealTmuxUnitReadsAProcessCgroup` skipped on all seven
   Mac runs above and passed on devbox and CI. The Codex key authentication
