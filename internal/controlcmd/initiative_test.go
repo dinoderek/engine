@@ -96,7 +96,7 @@ func TestInitiativeUsageAndAServerWithoutInitiatives(t *testing.T) {
 	if code := Main([]string{"init", "--help"}, e); code != 0 || out.String() != initiativeUsage {
 		t.Errorf("--help: exit %d, %q", code, out.String())
 	}
-	if code := Main([]string{"initiative", "close", "n1"}, e); code != 2 || !strings.Contains(errOut.String(), initiativeUsage) {
+	if code := Main([]string{"initiative", "shut", "n1"}, e); code != 2 || !strings.Contains(errOut.String(), initiativeUsage) {
 		t.Errorf("an unknown verb: exit %d, %q", code, errOut.String())
 	}
 	for _, args := range [][]string{{"show", "n1"}, {"brief", "n1"}} {

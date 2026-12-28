@@ -350,15 +350,24 @@ func dispatchIntent(tx *Tx, item Item) bool {
 // dispatch the operator stopped or moved (Attempt.Ending) is ended instead,
 // and reported as a 409, so it is never launched again.
 func (s Service) CheckDispatch(id, attempt string) (int, error) {
-	version, _, err := s.CheckLaunch(id, attempt)
-	return version, err
+	out, err := s.CheckLaunch(id, attempt)
+	return out.Version, err
 }
 
-// CheckLaunch also reads the task's instructions in the transaction that
-// marks it launching. A placement snapshot may predate a repository edit.
-func (s Service) CheckLaunch(id, attempt string) (int, string, error) {
-	var instructions string
-	version, ending := 0, ""
+// LaunchCheck is what a launch goes on with: the item's version, its
+// repository's instructions, and the initiative whose page the task is to
+// write into its PR (pageDue).
+type LaunchCheck struct {
+	Version            int
+	Instructions, Page string
+}
+
+// CheckLaunch also reads the rest of LaunchCheck in the transaction that marks
+// the task launching. A placement snapshot may predate a repository edit, or
+// the start of the plan's other tasks.
+func (s Service) CheckLaunch(id, attempt string) (LaunchCheck, error) {
+	var out LaunchCheck
+	ending := ""
 	err := s.write(func(tx *Tx) error {
 		item, ok := tx.Item(id)
 		at := tx.attempt(attempt)
@@ -377,19 +386,20 @@ func (s Service) CheckLaunch(id, attempt string) (int, string, error) {
 		}
 		if item.Kind == "task" {
 			if text := tx.item(item.Repo).Instructions; text != nil {
-				instructions = *text
+				out.Instructions = *text
 			}
+			out.Page = pageDue(tx, item)
 		}
 		at.Unresolved = at.Unresolved || at.Launching
 		at.Launching, at.ReplayWait = true, ""
 		tx.PutAttempt(at)
-		version = item.Version
+		out.Version = item.Version
 		return nil
 	})
 	if err == nil && ending != "" {
-		return 0, "", problem(409, "the operator %s the task: its refused dispatch ended", ending)
+		return LaunchCheck{}, problem(409, "the operator %s the task: its refused dispatch ended", ending)
 	}
-	return version, instructions, err
+	return out, err
 }
 
 // endAttempt is the operator's attempt reconcile, after the host read

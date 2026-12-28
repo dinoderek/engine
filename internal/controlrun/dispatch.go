@@ -91,12 +91,13 @@ func (c *Coordinator) launch(tx *control.Tx, at control.Attempt, credential stri
 	}
 	// The check marks the launch in flight (control.Attempt.Launching), so
 	// it comes last: nothing between it and the spawn can fail.
-	version, instructions, err := c.Service.CheckLaunch(item.ID, at.ID)
+	launch, err := c.Service.CheckLaunch(item.ID, at.ID)
 	if err != nil {
 		return err
 	}
-	if instructions != "" {
-		req.Spawn.Kickoff += "\n\nAdditional repository instructions for " + repo.Slug + ":\n" + instructions + "\n"
+	req.Spawn.Kickoff += pageKickoff(launch.Page)
+	if launch.Instructions != "" {
+		req.Spawn.Kickoff += "\n\nAdditional repository instructions for " + repo.Slug + ":\n" + launch.Instructions + "\n"
 	}
 	spawned, err := remote.ControlSpawn(c.Client(cfg.Hosts[at.Host]), req)
 	var refused *hostops.RefusedError
@@ -106,7 +107,7 @@ func (c *Coordinator) launch(tx *control.Tx, at control.Attempt, credential stri
 		err = &hostops.RefusedError{Reason: outdated.Error(), Cause: hostops.CauseConfig}
 	}
 	if errors.As(err, &refused) {
-		c.refused(item, at, version, refused)
+		c.refused(item, at, launch.Version, refused)
 		return err
 	}
 	if err != nil {

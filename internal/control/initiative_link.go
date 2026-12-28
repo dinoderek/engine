@@ -195,6 +195,9 @@ func (s Service) link(tx *Tx, a Actor, item Item, fields []string, want Initiati
 		case in.Repo != item.Repo:
 			return item, problem(400, "%s and %s are in different repositories", item.ID, in.ID)
 		}
+		if err := stillOpen(in); err != nil {
+			return item, err
+		}
 		link.ID, link.Order = in.ID, 0
 	}
 	if link.ID == "" {

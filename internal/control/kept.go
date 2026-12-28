@@ -24,7 +24,7 @@ const (
 // to start or go on with, or a comment to point one to.
 func wakesSessions(a Actor, r Request) bool {
 	switch r.Op {
-	case OpSessionOpen, OpSessionClose, OpSessionAttach, OpRound, OpRoundSaved, "delete":
+	case OpSessionOpen, OpSessionClose, OpSessionAttach, OpRound, OpRoundSaved, OpClose, "delete":
 		return true
 	case "say":
 		return a.Role == "operator" && strings.HasPrefix(WorkID(r.ID), "n")
