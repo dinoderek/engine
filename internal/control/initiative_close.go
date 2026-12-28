@@ -109,17 +109,23 @@ func endedPlans(tx *Tx, initiative string) map[string]int {
 	return out
 }
 
+// openPlans says of each plan of the initiative item that is open, and no
+// idea, what to do about it.
+func openPlans(tx *Tx, item Item) []string {
+	var open []string
+	for _, p := range tx.PlansOfInitiative(item.ID) {
+		if !Closed(p.State) && !isIdea(tx, p) {
+			open = append(open, fmt.Sprintf("%s is open (%s): finish it, or drop it with engine drop %s", WorkName(tx.item(item.Repo), p), p.State, p.ID))
+		}
+	}
+	return open
+}
+
 // inTheWay is what stands in the way of closing the initiative item: the
 // plans that are open, which nothing overrides, and the rest, which the
 // operator may.
 func inTheWay(tx *Tx, item Item, rules *LastingRules) (open, rest []string) {
-	repo := tx.item(item.Repo)
-	for _, p := range tx.PlansOfInitiative(item.ID) {
-		if !Closed(p.State) && !isIdea(tx, p) {
-			open = append(open, fmt.Sprintf("%s is open (%s): finish it, or drop it with engine drop %s", WorkName(repo, p), p.State, p.ID))
-		}
-	}
-	rest = lacking(tx, item)
+	open, rest = openPlans(tx, item), lacking(tx, item)
 	if found := tx.OpenFindingsOf(item.ID); len(found) > 0 {
 		var ids []string
 		for _, f := range found {

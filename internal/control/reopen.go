@@ -46,6 +46,9 @@ func (c *changing) hosted(item Item) error {
 		return workable(c.tx, item)
 	}
 	plan := c.tx.item(item.Plan)
+	if err := workable(c.tx, plan); err != nil {
+		return err
+	}
 	switch {
 	case plan.State == StateCancelled || plan.Dropped != nil:
 		return problem(409, "%s's plan %s is dropped: reopen the plan", item.ID, plan.ID)
@@ -121,6 +124,7 @@ func (c *changing) reopenTask(task Item, why string) {
 	} else {
 		task.State, task.Dropped = "todo", nil
 		c.put(task, "reopened", because("reopened: todo", why))
+		c.s.carded(c.tx, c.a, task.Plan)
 	}
 	if task.Held {
 		notes = append(notes, fmt.Sprintf("It was held before the drop, and still is: engine task resume %s.", task.ID))

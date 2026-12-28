@@ -247,6 +247,37 @@ func TestAPageThatGoesBackToAnEarlierTextIsNoOnesChange(t *testing.T) {
 	holds(t, "the finding", c.findings()[0], "since version 4", "- One\n+ By hand")
 }
 
+// Two plans of an initiative end side by side, and the second takes the first
+// one's file where the two conflict, as its kickoff says.
+func TestAPageAnotherPlanWroteMeanwhileIsNoOnesChange(t *testing.T) {
+	for name, byHand := range map[string]bool{"another plan's text": false, "a change by hand after it": true} {
+		t.Run(name, func(t *testing.T) {
+			c := newPageCase(t)
+			c.write("the first plan", 0, "Wrote")
+			c.commit(c.file())
+			c.git("branch", "second")
+			c.page(1, "The other plan's\n")
+			c.write("the other plan", 0, "Wrote")
+			c.commit(c.file())
+			findings := 0
+			if byHand {
+				findings = 1
+				c.commit("By hand\n")
+			}
+			c.page(2, "The second plan's\n")
+			c.git("checkout", "--quiet", "second")
+			c.write("the second plan", 0, "Wrote")
+			c.commit(c.file())
+			if _, err := session.Exec("git", "-C", c.dir, "merge", "--quiet", "main"); err == nil {
+				t.Fatal("the merge does not conflict")
+			}
+			c.git("checkout", "--quiet", "--theirs", pageFileName)
+			c.git("commit", "--quiet", "-am", "Merge main")
+			c.write("after the merge", findings, "version 3 of the page")
+		})
+	}
+}
+
 func TestAChangeWhoseFindingIsOpenIsNotRecordedAgain(t *testing.T) {
 	c := newPageCase(t)
 	c.commit("By hand\n")

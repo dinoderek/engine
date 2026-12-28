@@ -26,8 +26,9 @@ next plan writes the page, or the close removes it.
 `engine initiative page <id> --write` does it (`page_write.go`):
 
 - **What was written last** is the newest version of the page that a commit up
-  to HEAD left in the file, found by hash. It needs no record on the server, so
-  a merge no one reported still counts, and an unmerged branch does not.
+  to HEAD left in the file, found by hash. A merge that took one side's file
+  leaves the other side out. It needs no record on the server, so a merge no
+  one reported still counts, and an unmerged branch does not.
 - **Anything else in the file is someone's change.** It becomes a finding first,
   with the lines that differ and the commit to read. If that fails, nothing is
   written. A finding still open is not recorded twice.
@@ -47,7 +48,7 @@ The statement about lasting rules (`engine initiative rules`) is the session's
 word, not checked. It goes stale when a plan ends after it.
 
 A closed initiative answers `closedReads` and refuses every change, and no plan
-of it can be opened (`workable`). An ended one may still get its result and
+of it can be opened (`workable`), save while it is deleted: a restore names those. An ended one may still get its result and
 lesson. Its session closes and its open round
 is called off. A page is removed by a one-shot that waits for the operator's
 approval, since only the operator starts work.

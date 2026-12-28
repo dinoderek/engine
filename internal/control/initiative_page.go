@@ -105,6 +105,11 @@ func (t *Tx) pageOf(initiative string) *InitiativePage {
 	return last.page(path)
 }
 
+// pagesAt are the initiatives whose page has path, deleted ones too.
+func (t *Tx) pagesAt(path string) []Item {
+	return fetchAll[Item](t, "SELECT i.data FROM items i JOIN initiative_upkeep u ON u.initiative=i.id WHERE json_extract(u.data, '$.path')=? ORDER BY i.id", path)
+}
+
 func (p pageText) page(path string) *InitiativePage {
 	return &InitiativePage{Path: path, Version: p.Version, Words: len(strings.Fields(p.Text)), By: p.By, At: p.At}
 }
@@ -231,8 +236,8 @@ func setPagePath(tx *Tx, item Item, to string) (string, error) {
 		if len(to) > 200 || !pagePath.MatchString(to) || !slices.Contains(pageKinds, strings.ToLower(path.Ext(to))) {
 			return "", problem(400, "a page's path is relative to its repository, of letters, digits, dots, dashes and underscores, none of its parts hidden, and ends in %s", strings.Join(pageKinds, ", "))
 		}
-		if name := path.Base(to); strings.ToUpper(strings.TrimSuffix(name, path.Ext(name))) == strings.TrimSuffix(name, path.Ext(name)) {
-			return "", problem(400, "%s has a name in capitals, as a repository's own files for tools, agents and readers have, and closing removes a page: give it a file of its own", name)
+		if name, _, _ := strings.Cut(path.Base(to), "."); strings.ToUpper(name) == name && strings.ToLower(name) != name {
+			return "", problem(400, "%s has a name in capitals, as a repository's own files for tools, agents and readers have, and closing removes a page: give it a file of its own", path.Base(to))
 		}
 		if err := pathFree(tx, item, to); err != nil {
 			return "", err
@@ -254,11 +259,11 @@ func setPagePath(tx *Tx, item Item, to string) (string, error) {
 // its page at, and one a closed initiative's page is still to be removed from:
 // each would undo the other's.
 func pathFree(tx *Tx, item Item, path string) error {
-	for _, other := range tx.ItemsByKindUnder(KindInitiative, item.Repo) {
-		u := tx.upkeep(other.ID)
-		if other.ID == item.ID || u.Path != path {
+	for _, other := range tx.pagesAt(path) {
+		if other.ID == item.ID || other.Repo != item.Repo {
 			continue
 		}
+		u := tx.upkeep(other.ID)
 		if other.State == InitiativeOpen && other.Deleted == nil {
 			return problem(409, "%s keeps its page at %s", other.ID, path)
 		}

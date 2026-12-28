@@ -110,10 +110,11 @@ func noIdea(tx *Tx, item Item, op string) error {
 	return problem(409, "%s is an idea, which takes no %s: make it a plan with engine plan edit %s --idea=false, or by adding its first card", item.ID, op, item.ID)
 }
 
-// carded makes plan, which has a card now, no idea.
+// carded makes plan, which has a card now, no idea, unless its initiative is
+// closed: the card, restored there, stays dropped.
 func (s Service) carded(tx *Tx, a Actor, plan string) {
 	item := tx.item(plan)
-	if item.Initiative == nil || !item.Initiative.Idea {
+	if item.Initiative == nil || !item.Initiative.Idea || workable(tx, item) != nil {
 		return
 	}
 	item.Initiative = item.Initiative.plan()

@@ -374,6 +374,9 @@ func (c *changing) restoreInitiative(item Item, why string) {
 			notes = append(notes, "Its page has no path now: "+err.Error()+".")
 		}
 	}
+	if open := openPlans(c.tx, item); len(open) > 0 && item.State == InitiativeClosed {
+		notes = append(notes, "It is closed, yet plans of it are open, reopened while it was deleted: "+strings.Join(open, "; ")+".")
+	}
 	c.set(item.ID, "restored", notes...)
 }
 

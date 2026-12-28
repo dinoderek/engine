@@ -152,6 +152,36 @@ func TestAClosedInitiativeTakesNoOpenPlan(t *testing.T) {
 	}
 }
 
+func TestNoPlanOfAClosedInitiativeOpensUnseen(t *testing.T) {
+	t.Parallel()
+	c := newRoundCase(t)
+	s, in := c.s, c.in
+	// An idea whose deleted card comes back stays an idea.
+	idea := newPlanIn(t, s, op, in, false)
+	card := newTask(t, s, c.repo.ID, idea.ID)
+	call(t, s, op, Request{Op: "delete", ID: card.ID})
+	call(t, s, op, linking(idea.ID, InitiativeLink{Idea: true}, fieldIdea))
+	plan := c.plan()
+	c.drop(plan.ID)
+	call(t, s, op, closing(in.ID, true))
+	call(t, s, op, Request{Op: "restore", ID: card.ID})
+	if got := itemOf(t, s, card.ID); got.State != StateCancelled {
+		t.Errorf("the card of a closed initiative's idea is %s", got.State)
+	}
+	inTx(t, s, func(tx *Tx) {
+		if !isIdea(tx, tx.item(idea.ID)) {
+			t.Error("a closed initiative's idea became a plan")
+		}
+	})
+	// A plan reopened while its initiative is deleted is named on the restore.
+	call(t, s, op, Request{Op: "delete", ID: in.ID})
+	call(t, s, op, Request{Op: "reopen", ID: plan.ID})
+	back := call(t, s, op, Request{Op: "restore", ID: in.ID}).Changes[0]
+	if got := strings.Join(back.Notes, " "); !strings.Contains(got, "It is closed, yet plans of it are open") || !strings.Contains(got, plan.ID+" is open") {
+		t.Errorf("the restore says %q", got)
+	}
+}
+
 func TestOnePageKeepsAPath(t *testing.T) {
 	t.Parallel()
 	c := newRoundCase(t)
@@ -161,6 +191,9 @@ func TestOnePageKeepsAPath(t *testing.T) {
 	if got := refusal(t, s, setPage(other.ID, 0, "docs/speed.md", ""), 409); !strings.Contains(got, removal+" is still to remove") {
 		t.Errorf("a page whose removal waits: %s", got)
 	}
+	call(t, s, op, Request{Op: "delete", ID: in.ID})
+	reject(t, s, op, setPage(other.ID, 0, "docs/speed.md", ""), 409)
+	call(t, s, op, Request{Op: "restore", ID: in.ID})
 	call(t, s, op, Request{Op: OpInitiativeReopen, ID: in.ID})
 
 	// One restored after another took its path has none.

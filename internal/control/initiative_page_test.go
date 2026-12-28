@@ -104,7 +104,7 @@ func TestAPageIsATextFileOfItsRepository(t *testing.T) {
 	repo, plan := repoPlan(t, s)
 	in, other := newInitiative(t, s, repo.ID), newInitiative(t, s, repo.ID)
 	for _, path := range []string{"/etc/page.md", "../page.md", "docs/../page.md", "docs//page.md", "docs/", "-page.md", ".github/page.md", "docs/.page.md",
-		"docs/my page.md", "docs/$(id).md", "docs/page.sh", "docs/page", "docs/é.md", "docs/a\n.md", strings.Repeat("a", 200) + ".md", "AGENTS.md", "docs/README.md", "LICENSE.txt"} {
+		"docs/my page.md", "docs/$(id).md", "docs/page.sh", "docs/page", "docs/é.md", "docs/a\n.md", strings.Repeat("a", 200) + ".md", "AGENTS.md", "AGENTS.override.md", "docs/README.md", "LICENSE.txt"} {
 		reject(t, s, op, setPage(in.ID, 0, path, ""), 400)
 	}
 	for name, text := range map[string]string{"blank": " \n", "a control character": "a\x1b[31m", "no UTF-8": "a\xff", "too long": strings.Repeat("a", PageBytes)} {
@@ -115,6 +115,7 @@ func TestAPageIsATextFileOfItsRepository(t *testing.T) {
 	reject(t, s, op, Request{Op: OpPageEdit, ID: in.ID}, 400)
 	reject(t, s, op, Request{Op: OpPage, ID: in.ID, Change: &InitiativeChange{}}, 400)
 	reject(t, s, op, setPage(plan.ID, 0, "a.md", ""), 404)
+	call(t, s, op, setPage(in.ID, 0, "docs/2026-12.md", ""))
 	call(t, s, op, setPage(in.ID, 0, "docs/Page-1_a.MD", "Text"))
 	reject(t, s, op, setPage(other.ID, 0, "docs/Page-1_a.MD", ""), 409)
 	call(t, s, op, setPage(in.ID, 0, "docs/new.md", ""))

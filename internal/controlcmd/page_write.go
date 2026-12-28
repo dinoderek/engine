@@ -141,11 +141,13 @@ func (f pageFile) worktree(dir *os.Root, held string, committed bool, hashes []s
 // lastWritten is the newest version of the page, whose texts hash to hashes,
 // that a commit up to HEAD left in the file, or 0. A merged PR that carried the
 // page is such a commit. The newest version, not the newest commit: someone who
-// brought an earlier text back changed the page too. Texts are written in the
+// brought an earlier text back changed the page too. Of a merge that took one
+// side's file, only that side counts: what this branch wrote and gave up for
+// the base's is not what the base's was changed from. Texts are written in the
 // order of their versions, so one that several versions share is the first of
 // them that is no older than what was written before it.
 func (f pageFile) lastWritten(hashes []string) (int, error) {
-	log, err := f.git("git", "-C", f.root, "log", "--full-history", "--topo-order", "--reverse", "--format=%H", "HEAD", "--", f.path)
+	log, err := f.git("git", "-C", f.root, "log", "--topo-order", "--reverse", "--format=%H", "HEAD", "--", f.path)
 	if err != nil {
 		return 0, err
 	}
