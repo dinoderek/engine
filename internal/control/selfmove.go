@@ -150,9 +150,9 @@ func (s Service) placeable(tx *Tx, pinned string) (func(harness string) bool, er
 // overruled is why a session's move of task to host needs the operator's word,
 // empty when it does not, and when that word must be later than. It does when
 // the task ran on that host before, however it left, so that two hosts never
-// pass a task back and forth, and when no session moved it since the operator
-// did. The word must follow the dispatch that last changed its
-// host, and the operator's latest move: one word permits one move.
+// pass a task back and forth: the word must then follow the dispatch that last
+// changed its host, so that one permits one move back. It does too when no
+// session moved the task since the operator did, and must then follow that.
 func overruled(tx *Tx, task Item, host string) (since time.Time, why string) {
 	var own, operators, changed time.Time
 	var ran Attempt
@@ -167,13 +167,13 @@ func overruled(tx *Tx, task Item, host string) (since time.Time, why string) {
 		}
 		ran, been = at, been || at.Host == host
 	}
-	switch {
-	case !operators.IsZero() && !own.After(operators):
-		why = "the operator moved " + task.ID
-	case been:
-		why = fmt.Sprintf("%s ran on host %s before and left it", task.ID, host)
+	if been {
+		since, why = changed, fmt.Sprintf("%s ran on host %s before and left it", task.ID, host)
 	}
-	return latest(changed, operators), why
+	if !operators.IsZero() && !own.After(operators) {
+		since, why = latest(since, operators), "the operator moved "+task.ID
+	}
+	return since, why
 }
 
 // operatorMoved is when the operator last moved the task on attempt at, or
@@ -187,22 +187,35 @@ func operatorMoved(at Attempt) time.Time {
 }
 
 // operatorAsked reports whether the operator, after from, wrote on task or its
-// plan, or typed text in its session that the prompt hook vouched for. Text the
-// server doubts, a harness's own command, and an answer to another task's
-// question on the plan are no permission.
+// plan, or typed text in its session that the prompt hook vouched for. An
+// answer to another task's question on the plan is no permission.
 func operatorAsked(tx *Tx, task Item, from time.Time) bool {
 	for _, id := range []string{task.ID, task.Plan} {
 		for u := range tx.UpdatesAboutNewestFirst(id) {
 			if !u.At.After(from) {
 				break
 			}
-			if asker := tx.update(u.ReplyTo).Task; asker != "" && asker != task.ID {
-				continue
-			}
-			if u.Author == "operator" && slices.Contains(spoken, u.Kind) || u.Pane != nil && u.Pane.Vouched && !isHarnessCommand(u.Body) {
+			asker := tx.update(u.ReplyTo).Task
+			if (asker == "" || asker == task.ID) && operatorsWord(u, from) {
 				return true
 			}
 		}
 	}
 	return false
+}
+
+// operatorsWord reports whether u, recorded after from, is the operator's own
+// words given after it. Text typed in a pane counts from when it was typed,
+// give or take the clocks, as it may be recorded much later; an answer a
+// session recorded for them (answered) counts only as the text it quotes.
+// Text the server doubts, or a harness's own command, is none.
+func operatorsWord(u Update, from time.Time) bool {
+	if u.Pane == nil {
+		return u.Author == "operator" && u.Quote == nil && slices.Contains(spoken, u.Kind)
+	}
+	typed := u.Pane.Entered
+	if typed.IsZero() {
+		typed = u.Pane.At
+	}
+	return u.Pane.Vouched && !isHarnessCommand(u.Body) && (typed.IsZero() || typed.Add(clockSkew).After(from))
 }

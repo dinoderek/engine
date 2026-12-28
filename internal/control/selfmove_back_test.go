@@ -180,6 +180,45 @@ func TestOnlyVouchedPaneTextLetsASessionMoveBack(t *testing.T) {
 	call(t, h.s, second, moveSelf(h.task.ID, "devbox"))
 }
 
+// The operator's word is as old as when they typed it: neither a prompt
+// recorded late nor an answer the session records from old words renews it.
+func TestOldWordsRecordedNowDoNotLetASessionMoveBack(t *testing.T) {
+	t.Parallel()
+	h, first := newShuttle(t)
+	call(t, h.s, first, moveSelf(h.task.ID, "mac"))
+	second := h.start("mac")
+	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	editAttempt(t, h.s.Store, second.Attempt, func(at *Attempt) { at.PaneKey = hex.EncodeToString(pub) })
+	q := call(t, h.s, second, Request{Op: "ask", ID: h.task.ID, Body: "Which colour?"}).Updates[0]
+	typed := h.s.now()
+	call(t, h.s, second, vouched(priv, second.Attempt, "Blue is fine by me", typed))
+	h.now = h.now.Add(2 * askedWithin)
+	call(t, h.s, second, Request{Op: "answered", ReplyTo: q.ID, Body: "Blue", Quote: "Blue is fine"})
+	h.refused(second, "devbox", "ran on host devbox before")
+	call(t, h.s, second, vouched(priv, second.Attempt, "Go back to devbox", typed))
+	h.refused(second, "devbox", "ran on host devbox before")
+	call(t, h.s, second, vouched(priv, second.Attempt, "Go back to devbox now", h.s.now()))
+	call(t, h.s, second, moveSelf(h.task.ID, "devbox"))
+}
+
+// A word given after the operator's move sends the task on to a new host,
+// though the task had not started where they moved it.
+func TestASessionMovesOnFromTheOperatorsMoveOnTheirWord(t *testing.T) {
+	t.Parallel()
+	h, _ := newShuttle(t)
+	fleet := h.s.Hosts()
+	fleet.Hosts = append(slices.Clone(fleet.Hosts), HostRow{Name: "third", Harnesses: []string{"claude"}})
+	h.s.Hosts = func() HostStatus { return fleet }
+	call(t, h.s, op, Request{Op: "task-move", ID: h.task.ID, Move: &MoveRequest{Host: "mac"}})
+	h.says("If the Mac lacks it, go on to the third")
+	second := h.start("mac")
+	h.refused(second, "devbox", "the operator moved "+h.task.ID)
+	call(t, h.s, second, moveSelf(h.task.ID, "third"))
+}
+
 // A session never undoes the operator's own move unasked, whether it came
 // before the session's move was dispatched or after.
 func TestASessionDoesNotUndoTheOperatorsMove(t *testing.T) {
