@@ -91,6 +91,8 @@ func TestARoundLeadsFromAPlansEndToTheNextPlansStart(t *testing.T) {
 		t.Fatalf("it started before it was approved: %+v", task)
 	}
 
+	// The fake transcript counts whole seconds, so the words need a later one.
+	time.Sleep(time.Until(k.round(in).Ready.Truncate(time.Second).Add(time.Second)))
 	k.tmux("send-keys", "-t", k.window(in), "-l", "Good. Now go ahead with it")
 	k.tmux("send-keys", "-t", k.window(in), "Enter")
 	k.eventually("the approval", func() bool { return k.item(next).ApprovedVersion != 0 })

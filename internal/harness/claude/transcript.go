@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -57,12 +58,14 @@ func (o origin) human() bool { return o.Kind == "" || o.Kind == humanOrigin }
 type record struct {
 	Type      string `json:"type"`
 	Timestamp string `json:"timestamp"`
-	// Operation is what a queue-operation record did to the queue, and
-	// Source where a user record's text came from.
-	Operation string `json:"operation"`
-	Source    string `json:"promptSource"`
-	Meta      bool   `json:"isMeta"`
-	Origin    origin `json:"origin"`
+	// Operation is what a queue-operation record did to the queue, with the
+	// text in Content if it says, and Source where a user record's text came
+	// from.
+	Operation string          `json:"operation"`
+	Content   json.RawMessage `json:"content"`
+	Source    string          `json:"promptSource"`
+	Meta      bool            `json:"isMeta"`
+	Origin    origin          `json:"origin"`
 	Message   struct {
 		Role    string          `json:"role"`
 		Content json.RawMessage `json:"content"`
@@ -80,24 +83,40 @@ type record struct {
 // once. Any other, an app's included, went through the queue.
 const typedSource = "typed"
 
-// queue follows the text that waits for the turn to end.
-type queue struct {
-	waiting int
-	// since is when it last stopped being empty: whatever has left it since
-	// was entered then or later.
-	since time.Time
+// queue holds when each text of a person's that waits for its turn was
+// entered, oldest first. An entry stays until the record of its turn: between
+// leaving the queue and that record another may enter.
+type queue []time.Time
+
+// notices open the texts that the harness and its agents queue. They leave the
+// queue in ways of their own, some never, so they date nothing.
+var notices = []string{"<task-notification", "<agent-message"}
+
+func (q *queue) changed(rec record) {
+	text, _ := promptText(rec.Content)
+	if slices.ContainsFunc(notices, func(n string) bool { return strings.HasPrefix(text, n) }) {
+		return
+	}
+	switch rec.Operation {
+	case "enqueue":
+		*q = append(*q, stamp(rec.Timestamp))
+	case "remove":
+		// Which one is not said. Without the newest, what stays is dated too
+		// early if anything, never too late.
+		if n := len(*q); n > 0 {
+			*q = (*q)[:n-1]
+		}
+	}
 }
 
-func (q *queue) changed(operation string, at time.Time) {
-	switch {
-	case operation == "enqueue":
-		if q.waiting == 0 {
-			q.since = at
-		}
-		q.waiting++
-	case q.waiting > 0 && (operation == "dequeue" || operation == "remove"):
-		q.waiting--
+// next takes the oldest entry, zero when there is none.
+func (q *queue) next() time.Time {
+	if len(*q) == 0 {
+		return time.Time{}
 	}
+	at := (*q)[0]
+	*q = (*q)[1:]
+	return at
 }
 
 // stamp reads a record's time, zero when it has none.
@@ -117,7 +136,7 @@ func (q *queue) prompt(line []byte) (harness.Prompt, bool) {
 	}
 	switch {
 	case rec.Type == "queue-operation":
-		q.changed(rec.Operation, stamp(rec.Timestamp))
+		q.changed(rec)
 		return harness.Prompt{}, false
 	case rec.Type == "attachment" && rec.Attachment.Type == "queued_command" && rec.Attachment.Prompt != "":
 		if !rec.Attachment.Origin.human() {
@@ -132,13 +151,14 @@ func (q *queue) prompt(line []byte) (harness.Prompt, bool) {
 	if injected {
 		return harness.Prompt{Text: agentMessage(text), Injected: true}, ok
 	}
+	if !ok {
+		return harness.Prompt{}, false
+	}
 	if rec.Source != typedSource {
-		return harness.Prompt{Text: text, Entered: q.since}, ok
+		return harness.Prompt{Text: text, Entered: q.next()}, true
 	}
-	if ok {
-		*q = queue{} // it was at rest, so nothing waited
-	}
-	return harness.Prompt{Text: text, Entered: stamp(rec.Timestamp)}, ok
+	*q = nil // it was at rest, so nothing waited
+	return harness.Prompt{Text: text, Entered: stamp(rec.Timestamp)}, true
 }
 
 // agentMessage is the agent-message element of a peer's turn, which the

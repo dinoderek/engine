@@ -129,7 +129,7 @@ func TestWordsOfAnUncertainTimeApproveNothing(t *testing.T) {
 		submitted, entered time.Time
 		why                string
 	}{
-		{"queued during the turn", now, typed, "try again shortly"},
+		{"queued during the turn", now, typed, "before that change"},
 		{"a clock two minutes ahead", now.Add(2 * time.Minute), now.Add(2 * time.Minute), "runs ahead of the server's"},
 		{"no time of entry", now, time.Time{}, "could not tell when they were typed"},
 	} {

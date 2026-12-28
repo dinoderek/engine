@@ -100,6 +100,9 @@ func approving(tx *Tx, a Actor, own Item, changed Update, quote string) (message
 				"the operator can set the clock right, or approve the plan with engine plan approve in their own terminal", u.ID)
 		case u.Pane.Entered.After(changed.At):
 			return u, ""
+		default:
+			unsure = fmt.Sprintf(". Message %d has the words, but its host has them typed at %s, before that change. "+
+				"If they came after it, ask the operator to type them once more", u.ID, u.Pane.Entered.Format(time.RFC3339))
 		}
 	}
 	return Update{}, unsure

@@ -34,6 +34,8 @@ of the goal has stopped moving. The operator starts it: `engine initiative round
 1. `engine initiative show <name>`.
 2. Record how each ended plan went: `engine plan edit <plan> --version <n>
    --result <text> --lesson <text>`. The round is refused until each has both.
+   Keep a state file from here on, with `engine initiative file put`: what is
+   done, what was found, what is left. A new conversation carries on from it.
 3. Send subagents to read. Give each one the question, what to read, the limits
    below and one page to answer in.
 4. Judge each result. Is it a net gain, counting what it cost and what it made

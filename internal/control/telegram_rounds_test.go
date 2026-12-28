@@ -72,3 +72,26 @@ func TestTheOperatorEndsAnInvitationBeforeTheNextRoundStarts(t *testing.T) {
 		}
 	})
 }
+
+// What the operator typed while the session prepared does not end the
+// invitation, though it is submitted only once the round is ready.
+func TestWordsEnteredBeforeARoundIsReadyLeaveItsInvitation(t *testing.T) {
+	t.Parallel()
+	c := newRoundCase(t)
+	p := c.plan()
+	c.drop(p.ID)
+	c.learn(p.ID)
+	c.step(RoundBegun)
+	typed := *c.now
+	c.pass(time.Minute)
+	call(t, c.s, c.a, readied(c.in.ID, nil))
+	c.pass(time.Minute)
+	call(t, c.s, c.a, entered(c.key, c.a.Attempt, "Look at the cache too", *c.now, typed))
+	if r := c.round(); !r.Cleared.IsZero() {
+		t.Errorf("it is over: %+v", r)
+	}
+	c.say("I am here", *c.now)
+	if r := c.round(); r.Cleared.IsZero() {
+		t.Errorf("it still stands: %+v", r)
+	}
+}

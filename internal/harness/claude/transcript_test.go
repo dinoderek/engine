@@ -63,12 +63,19 @@ func TestAPromptIsDatedWhenItWasEntered(t *testing.T) {
 	op := func(what string, minute int) string {
 		return fmt.Sprintf(`{"type":"queue-operation","operation":%q,"timestamp":%q}`, what, at(minute))
 	}
+	notice := func(what string, minute int) string {
+		return fmt.Sprintf(`{"type":"queue-operation","operation":%q,"timestamp":%q,"content":"<task-notification>done"}`, what, at(minute))
+	}
 	lines := []string{
 		user("unknown", "queued", 1),
 		user("at rest", "typed", 2),
 		op("enqueue", 3), op("dequeue", 3), user("from an app", "queued", 3),
 		op("enqueue", 4), op("dequeue", 9), user("after the turn", "queued", 9),
-		// Which of two left first is not said, so both count as the older.
+		// A notice that never leaves the queue dates no one's text, nor does
+		// what enters between a text's leaving it and its turn's record.
+		notice("enqueue", 5), op("enqueue", 6), op("dequeue", 7), op("enqueue", 8), user("beside a notice", "queued", 8),
+		notice("remove", 9), op("dequeue", 9), user("entered in between", "queued", 9),
+		// Which of two is removed is not said, so the other counts as the older.
 		op("enqueue", 10), op("enqueue", 12), op("dequeue", 14), user("first", "queued", 14), op("remove", 15),
 		`{"type":"attachment","timestamp":"` + at(15) + `","attachment":{"type":"queued_command","prompt":"in the turn","timestamp":"` + at(12) + `","origin":{"kind":"human"}}}`,
 		op("enqueue", 16), user("at rest, whatever waited", "typed", 17),
@@ -83,7 +90,7 @@ func TestAPromptIsDatedWhenItWasEntered(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]int{"at rest": 2, "from an app": 3, "after the turn": 4, "first": 10, "in the turn": 12, "at rest, whatever waited": 17, "again": 18, "unknown": -1, "undated": -1}
+	want := map[string]int{"at rest": 2, "from an app": 3, "after the turn": 4, "beside a notice": 6, "entered in between": 8, "first": 10, "in the turn": 12, "at rest, whatever waited": 17, "again": 18, "unknown": -1, "undated": -1}
 	if len(got) != len(want) {
 		t.Fatalf("prompts %+v", got)
 	}
