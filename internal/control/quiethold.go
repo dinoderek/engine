@@ -2,7 +2,6 @@ package control
 
 import (
 	"fmt"
-	"strings"
 	"time"
 )
 
@@ -84,7 +83,7 @@ func (s Service) quietHost(tx *Tx, a Actor, r Request) (Response, error) {
 	}
 	rec := tx.Host(r.ID)
 	change.Paused, change.PausedAt, change.Quiet = rec.Paused, rec.PausedAt, rec.QuietAt(now)
-	change.Running = s.runningOn(tx, r.ID)
+	change.Running, change.Kept = s.runningOn(tx, r.ID), s.keptOn(tx, r.ID, own)
 	return Response{Host: &change}, nil
 }
 
@@ -142,9 +141,8 @@ func endQuietOf(tx *Tx, initiative string) {
 	}
 }
 
-// runningOn lists the sessions of plans and tasks on host, oldest first, by
-// name, state and start only. An initiative's session is left out: it stays
-// open for good, so no one can wait for its end.
+// runningOn lists the sessions of plans and tasks on host, by name, state and
+// start only.
 func (s Service) runningOn(tx *Tx, host string) []HostSession {
 	out := []HostSession{}
 	for _, at := range tx.AttemptsOnHost(host) {
@@ -152,15 +150,42 @@ func (s Service) runningOn(tx *Tx, host string) []HostSession {
 		if at.State == "ended" || item.Attempt != at.ID {
 			continue
 		}
-		row := HostSession{Name: WorkName(tx.item(item.Repo), item), State: at.State, Since: at.Started}
+		state := ""
 		if s.Observe != nil {
-			if seen := strings.TrimSpace(s.Observe(at.ID).State); seen != "" && seen != "unknown" {
-				row.State = seen
-			}
+			state = s.Observe(at.ID).State
 		}
-		out = append(out, row)
+		out = append(out, hostSession(tx, item, at, state))
 	}
 	return out
+}
+
+// keptOn lists the initiatives' sessions on host but own's, apart from the
+// others since they stay open for good: a holder waits until none works, not
+// until none is there.
+func (s Service) keptOn(tx *Tx, host string, own Item) []HostSession {
+	out := []HostSession{}
+	for _, k := range tx.KeptSessions() {
+		item := tx.item(k.Initiative)
+		at, _ := tx.Attempt(item.Attempt)
+		if item.ID == own.ID || at.ID == "" || at.State == "ended" || at.Host != host {
+			continue
+		}
+		state := ""
+		if s.Sight != nil {
+			state = s.Sight(at.ID).State
+		}
+		out = append(out, hostSession(tx, item, at, state))
+	}
+	return out
+}
+
+// hostSession is at's session of item, with the state its host last showed,
+// else the attempt's.
+func hostSession(tx *Tx, item Item, at Attempt, seen string) HostSession {
+	if seen == "" || seen == "unknown" {
+		seen = at.State
+	}
+	return HostSession{Name: WorkName(tx.item(item.Repo), item), State: seen, Since: at.Started}
 }
 
 // quietField refuses a hold's length on any operation but its start.

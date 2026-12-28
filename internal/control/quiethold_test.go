@@ -423,3 +423,23 @@ func TestNothingMovesToAQuietHost(t *testing.T) {
 		}
 	})
 }
+
+// Other initiatives' sessions may build on the host too, so the reply shows
+// them, apart from those that end; the asker's own is no news to it.
+func TestAQuietHoldListsOtherInitiativesSessionsApart(t *testing.T) {
+	t.Parallel()
+	q := quietOn(t)
+	other, away := newInitiative(t, q.Service, q.tasks[0].Repo), newInitiative(t, q.Service, q.tasks[0].Repo)
+	openSession(t, q.Service, other)
+	call(t, q.Service, op, Request{Op: "edit", ID: away.ID, Version: away.Version, Set: []string{"host"}, Item: Item{Host: "spare"}})
+	call(t, q.Service, op, Request{Op: OpSessionOpen, ID: away.ID})
+	reserveOn(t, q.Service, away, "spare")
+	q.Sight = func(string) Sight { return Sight{State: "working", Dir: "/secret"} }
+	got := q.quiet(t, q.a, quietFor("devbox", time.Hour))
+	if len(got.Running) != 2 || len(got.Kept) != 1 || got.Kept[0].Name != "demo-goal-"+other.ID || got.Kept[0].State != "working" || strings.Contains(Encode(got), "secret") {
+		t.Errorf("the sessions on devbox: %s", Encode(got))
+	}
+	if got := q.quiet(t, op, Request{Op: OpHostQuietShow, ID: "devbox"}); len(got.Kept) != 2 {
+		t.Errorf("the operator sees %+v", got.Kept)
+	}
+}

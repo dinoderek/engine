@@ -20,11 +20,13 @@ type HostChange struct {
 	Upgrade  *UpgradeHold `json:"upgrade_hold,omitempty"`
 	Released *UpgradeHold `json:"released,omitempty"`
 	// Quiet is the quiet hold on the host now, and QuietEnded the one its end
-	// or a resume ended. Running, in a quiet hold's reply only, are the
-	// sessions still running on the host.
+	// or a resume ended. In a quiet hold's reply only, Running are the
+	// sessions of plans and tasks still on the host, and Kept those of
+	// initiatives, less the asker's own.
 	Quiet      *QuietHold    `json:"quiet_hold,omitempty"`
 	QuietEnded *QuietHold    `json:"quiet_ended,omitempty"`
 	Running    []HostSession `json:"running,omitzero"`
+	Kept       []HostSession `json:"kept,omitzero"`
 	// Moved are the tasks moved off the host, in task order. Left are the
 	// ones whose dispatch was still in flight: they have no session to
 	// move yet, and a later host move takes them.

@@ -15,6 +15,10 @@ covers what they named, not more.
 - You still never commit, push or open a pull request. A change worth keeping
   is a plan's task.
 
+- **First run `engine host quiet <host>`,** before any build or test. While
+  another holds the host, wait for the end it shows, or go elsewhere: new tasks
+  stay away by themselves, you do not.
+
 ## Quieting a host
 
 Quiet a host first when other work on it would spoil the numbers: timings, load
@@ -25,12 +29,16 @@ the hold keeps every other task off that host.
    starts there until the end, at most 3 hours after the beginning. The operator
    is told. Refused because another holds the host, wait for that end or measure
    elsewhere.
-2. The reply's `running` lists the sessions still there. They carry on, and are
-   not yours to stop, move or read. Ask again with `engine host quiet <host>`
-   every few minutes, and measure once the list is empty.
+2. The reply's `running` lists the tasks' and planners' sessions still there, and
+   `kept` other initiatives' sessions, which stay open for good. All carry on, and
+   are not yours to stop, move or read. Ask again with `engine host quiet <host>`
+   every few minutes, and measure once `running` is empty and none in `kept` is
+   working.
 3. Need longer? Repeat the first command: `--for` then counts from now, and the
-   end never passes those 3 hours. Discard a reading that ran past the end.
-4. `engine host quiet <host> --end` as soon as the runs are done, or when you
+   end never passes those 3 hours.
+4. After the runs ask once more. Discard the readings if your hold is gone, as
+   when the operator ended it, or began after the runs did.
+5. `engine host quiet <host> --end` as soon as the runs are done, or when you
    give up. Never keep a hold for later.
 
 Keep the numbers with `engine initiative measure add`, and say in the reading

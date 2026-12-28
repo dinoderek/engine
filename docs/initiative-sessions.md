@@ -131,8 +131,8 @@ task sessions have no right to it.
   it. Whatever closes a session for good must call `closeKept`.
 - **Its holder's own session may resume there,** to go on and to end it.
 - **The reply lists the sessions still running there** by name, state and start,
-  and nothing else of them. Kept sessions are left out: they never end, so no one
-  could wait for them.
+  and nothing else of them. Other initiatives' are apart, in `kept`: they never
+  end, so a holder waits until none of them works.
 
 ## No run
 

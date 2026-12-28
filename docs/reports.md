@@ -101,7 +101,7 @@ A record with a free slot says why it is not used, as a code with a detail:
 | `nothing-ready` | no task is ready, or nothing is coordinated |
 | `no-heavy-slot` | the task needs a heavy slot, and only ordinary ones are free |
 | `usage-limit` | the task's harness is at a usage limit on the host |
-| `paused` | the host is paused, or held by an upgrade |
+| `paused` | the host is paused, held by an upgrade, or held quiet |
 | `unreachable` | the host did not answer |
 | `other` | the detail says: a harness's cap, a lacking capability, a task tied to another host |
 
