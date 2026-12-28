@@ -71,6 +71,8 @@ func overridable(tx *Tx, item Item, r Request) error {
 		return err
 	}
 	switch {
+	case (r.State == StateCancelled || r.State == "dropped") && Root(tx, item).Delivered != nil:
+		return problem(409, "%s is delivered: its work is on the default branch, so it stays done", item.ID)
 	case (r.State == StateCancelled || r.State == "dropped") && item.State == "done":
 		return problem(400, "%s is done: override it to an open status, then engine drop %s", item.ID, item.ID)
 	case r.State == StateCancelled || r.State == "dropped":
@@ -132,6 +134,9 @@ func overridablePlan(tx *Tx, plan Item, r Request) error {
 func overridableTask(tx *Tx, task Item, r Request) error {
 	if slices.Contains(sessionStates, r.State) && !active(tx, task) {
 		return problem(409, "%s has no session to be %s: override it to todo, and engine starts one", task.ID, r.State)
+	}
+	if at, ok := unlaunched(tx, task); ok && slices.Contains(sessionStates, r.State) {
+		return problem(409, "%s's session has not started on %s, so it cannot be %s: override it to todo with --force to end the launch", task.ID, at.Host, r.State)
 	}
 	if r.State != "done" {
 		if plan := tx.item(task.Plan); plan.State == "done" && plan.Delivered == nil {
@@ -228,9 +233,15 @@ func (c *changing) keepSession(task Item, want string) {
 func (c *changing) endWork(item Item, want, why string) (Item, []string) {
 	who := fmt.Sprintf("the operator set the %s to %s", item.Kind, want)
 	if at, ok := unlaunched(c.tx, item); ok {
-		at.State, at.Launching = "running", false // so that halt ends it at once
-		out := c.s.halt(c.tx, c.a, item, at, cause{who: who, why: why, dropped: true})
-		return *out.Item, []string{fmt.Sprintf("Ended its launch on %s, whose outcome is unknown: close the window if that host opened one.", at.Host)}
+		// Ended as a launch that never happened, not as a stop: no window is
+		// recorded, so no release would ever let the next dispatch go.
+		at.Launching = false
+		c.s.endUnlaunched(c.tx, c.a, at, because(who, why))
+		item = c.tx.item(item.ID)
+		withdraw(c.tx, c.a, item, who, c.now)
+		leaveFinal(c.tx, c.a, item, who, c.now)
+		c.s.withdrawQuestions(c.tx, item, who)
+		return c.tx.item(item.ID), []string{fmt.Sprintf("Ended its launch on %s, whose outcome is unknown: close the window if that host opened one.", at.Host)}
 	}
 	at, ok := c.tx.Attempt(item.Attempt)
 	if ok && at.State != "ended" && at.Ending != EndStopped {

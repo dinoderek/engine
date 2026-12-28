@@ -100,7 +100,7 @@ func (s Service) overturn(tx *Tx, a Actor, r Request) (Response, error) {
 		return Response{}, problem(409, "item dropped")
 	}
 	out := Response{}
-	if item.State == "done" || item.Integrated != nil {
+	if item.State == "done" {
 		key := fmt.Sprintf("overturn-%d", d.ID)
 		body := correctionCard(item.ID, d, r.Body)
 		f := FollowUpRequest{Title: fmt.Sprintf("Correct decision %d on %s", d.ID, item.ID), Body: body, Fingerprint: key}

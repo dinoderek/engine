@@ -152,7 +152,7 @@ func TestAForcedOverrideEndsWhatNeverSettles(t *testing.T) {
 		if out.Item.State != tt.state || !strings.Contains(strings.Join(out.Changes[0].Notes, " "), "close the window") {
 			t.Fatalf("a forced %s: %+v, %+v", tt.item.Kind, out.Item, out.Changes)
 		}
-		if at := attemptOf(t, s, a.Attempt); at.State != "ended" || at.Reason != EndStopped {
+		if at := attemptOf(t, s, a.Attempt); at.State != "ended" || at.Reason != EndVanished || at.Launching {
 			t.Errorf("the forced %s's launch: %+v", tt.item.Kind, at)
 		}
 	}
