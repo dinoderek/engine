@@ -1,6 +1,7 @@
 package control
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -173,6 +174,16 @@ func TestNoPlanOfAClosedInitiativeOpensUnseen(t *testing.T) {
 			t.Error("a closed initiative's idea became a plan")
 		}
 	})
+	// With the initiative open again, the card makes it a plan, and the reply says so.
+	call(t, s, op, Request{Op: OpInitiativeReopen, ID: in.ID})
+	c.drop(idea.ID)
+	storeWrite(t, s, func(tx *Tx) { it := tx.item(card.ID); it.Dropped.Plan = idea.ID; tx.PutItem(it) })
+	reopened := call(t, s, op, Request{Op: "reopen", ID: idea.ID}).Changes
+	if got := fmt.Sprint(reopened); !strings.Contains(got, "It awaits approval.") || strings.Contains(got, "It is an idea again.") {
+		t.Errorf("reopening an idea with its card says %s", got)
+	}
+	c.drop(idea.ID)
+	call(t, s, op, closing(in.ID, true))
 	// A plan reopened while its initiative is deleted is named on the restore.
 	call(t, s, op, Request{Op: "delete", ID: in.ID})
 	call(t, s, op, Request{Op: "reopen", ID: plan.ID})

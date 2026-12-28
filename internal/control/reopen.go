@@ -99,6 +99,7 @@ func (c *changing) reopen(item Item, why string) {
 			with = append(with, t.ID)
 		}
 	}
+	item = c.tx.item(item.ID) // a card that came back makes an idea a plan
 	if len(with) > 0 {
 		notes = append(notes, "Reopened with it: "+strings.Join(with, ", ")+".")
 	}
