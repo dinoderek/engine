@@ -99,7 +99,7 @@ esac
 // life is one initiative from its creation to its close.
 type life struct {
 	*keptServer
-	in, dir string // dir is the repository the server clones
+	in string
 }
 
 func newLife(t *testing.T) *life {
@@ -107,7 +107,6 @@ func newLife(t *testing.T) *life {
 	k := newKeptServer(t)
 	l := &life{keptServer: k}
 	remote := k.remote()
-	l.dir = strings.TrimPrefix(remote, "file://")
 	k.made("", "repo", "add", "--title", "Demo", "--slug", "o/demo", "--remote", remote)
 	if err := os.MkdirAll(filepath.Join(k.home, "prs"), 0o700); err != nil {
 		t.Fatal(err)
@@ -119,7 +118,7 @@ func newLife(t *testing.T) *life {
 	return l
 }
 
-func (l *life) git(args ...string) string {
+func (l *keptServer) git(args ...string) string {
 	l.t.Helper()
 	cmd := engineCommand(l.t.Context(), l.t, l.home)
 	cmd.Path, cmd.Args = filepath.Join(l.tools, "git"), append([]string{"git", "-C", l.dir}, args...)
@@ -156,13 +155,13 @@ func (l *life) plan(word, initiative string) (plan, task string) {
 // builds waits until the task of an approved plan ran, merged and ended it.
 func (l *life) builds(plan, task string) {
 	l.t.Helper()
-	l.passes("the start of "+task, func() bool { return l.item(task).Attempt != "" })
+	l.passes("the start of "+task, task, func(t control.Item) bool { return t.Attempt != "" })
 	l.eventually("the PR of "+task, func() bool {
 		var out control.Response
 		err := json.Unmarshal([]byte(l.run("", "merge-queue", "demo")), &out)
 		return err == nil && len(out.Queue) == 1
 	})
-	l.passes("the end of "+plan, func() bool { return l.item(plan).State == "done" })
+	l.passes("the end of "+plan, plan, func(p control.Item) bool { return p.State == "done" })
 }
 
 // readied waits until round n invites the operator.
@@ -225,7 +224,7 @@ func TestAnInitiativeIsCarriedFromItsCreationToItsClose(t *testing.T) {
 	l.run("", "task", "complete-external", done, "--version", "1", "--pr", fmt.Sprintf("https://github.com/o/demo/pull/%d", 9000))
 	l.run("", "plan", "approve", old)
 	l.run("", "run", old)
-	l.passes("the end of the first plan", func() bool { return l.item(old).State == "done" })
+	l.passes("the end of the first plan", old, func(p control.Item) bool { return p.State == "done" })
 	l.in = l.made("Be fast.", "init", "create", "--repo", "demo", "--word", "speed", "--title", "Speed", "--brief-file", "-")
 	l.run("", "plan", "edit", old, "--initiative", l.in, "--result", "Reads are slow", "--lesson", "Profile first")
 	first, build := l.plan("index", l.in)
