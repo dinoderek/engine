@@ -175,6 +175,7 @@ func (s Service) closeInitiative(tx *Tx, a Actor, item Item, change InitiativeCh
 	item.State = InitiativeClosed
 	item.Version++
 	tx.PutItem(item)
+	s.checkPlanning(tx, a, item.ID)
 	s.endRounds(tx, item.ID, "the initiative was closed")
 	var notes []string
 	if k, ok := tx.KeptSession(item.ID); ok && k.Open {

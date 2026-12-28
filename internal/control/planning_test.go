@@ -193,3 +193,22 @@ func TestOnlyTheStoppingSessionCanRestartWork(t *testing.T) {
 		call(t, c.s, by, run)
 	}
 }
+
+func TestCloseReplyRetiresPlanningBeforeSavingReceipt(t *testing.T) {
+	t.Parallel()
+	c := newRoundCase(t)
+	p := newIdea(t, c.s, c.in, "Later")
+	a := startPlanning(t, c.s, c.a, c.in, p)
+	r := closing(c.in.ID, true)
+	r.Key = Secret()
+	for range 2 {
+		v := call(t, c.s, op, r).Initiative
+		if len(v.Planning) != 0 || v.Kept.Open || v.Item.State != InitiativeClosed {
+			t.Fatal(v)
+		}
+	}
+	if v := show(t, c.s, op, c.in.ID); len(v.Planning) != 0 || v.Kept.Open {
+		t.Fatal(v)
+	}
+	reject(t, c.s, a, Request{Op: OpLoad, ID: c.in.ID}, 403)
+}
