@@ -269,7 +269,9 @@ func (j *journey) cleared(one control.Item) {
 	b.waitFor("saved", "document.getElementById('settings-status').innerText.includes('Settings saved.')")
 	// Status and clearing share a live inbox. Progress loads independently
 	// after four real merges, which can outlast an idle DevTools pipe.
-	b.do("Runtime.evaluate", map[string]any{"expression": "localStorage.setItem('report-journey', 'status')"})
+	var marker string
+	b.value("localStorage.setItem('report-journey', 'status'); localStorage.getItem('report-journey')", &marker)
+	check(j.t, marker == "status", "status browser did not store the isolation marker")
 	b.finish()
 	if b.cmd.ProcessState == nil {
 		j.t.Fatal("status browser still running before merges")
