@@ -247,8 +247,8 @@ func (r *reporter) runs() []ReportRun {
 }
 
 // measured are the window's passing runs, newest first, each with its
-// lane, package and test rows, read in one query, which also seed the
-// judge's history reads.
+// lane, package and test rows, read together, which also seed the judge's
+// history reads.
 func (r *reporter) measured() ([]StoredGateRun, map[string]gate.Record) {
 	rows := r.tx.GateMeasuresOf(r.q.repo.ID, r.ids())
 	var runs []StoredGateRun
