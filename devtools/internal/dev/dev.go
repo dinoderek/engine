@@ -27,6 +27,7 @@ const usage = `usage: ./dev <verb>
   test for <path>...           run the required lanes those paths trigger
   test for --diff [<base>]     run the required lanes, on the packages, the change since base reaches
     [--only|--except <lane>,...]   only, or all but, those lanes (docs/change-gates.md)
+    --only race                off CI, run race on the affected unit packages for complex concurrency
   test --except <lane>...      run every required lane but the named ones
   test --list                  print the lane registry (scripts/lanes.tsv)
   worktree create <branch>     worktree on a new branch from the remote's default branch, or on an existing local one

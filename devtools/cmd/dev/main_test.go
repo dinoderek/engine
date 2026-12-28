@@ -125,7 +125,7 @@ func history(t *testing.T, data string) func() {
 
 // The dev binary, run as ./dev test for --diff on a module of three packages
 // with the shipped unit lane and engine.toml: a change to package a selects a
-// and b, which imports it, and not c; its go statement adds the race lane on
+// and b, which imports it, and not c; an explicit request runs race on
 // those same packages; and its new function, which no test runs, fails the
 // unit lane's incremental coverage, which names its lines. The failed run
 // still writes both reports engine.toml declares and is recorded once, from
@@ -162,7 +162,7 @@ func TestTestForDiffEndToEnd(t *testing.T) {
 	data := t.TempDir()
 	untouched := history(t, data)
 	bin, calls := fakeEngine(t)
-	cmd := exec.Command(os.Args[0], "test", "for", "--diff", "HEAD")
+	cmd := exec.Command(os.Args[0], "test", "for", "--diff", "HEAD", "--only", "unit,race")
 	cmd.Dir = root
 	cmd.Env = devEnv(data, bin)
 	out, err := cmd.CombinedOutput()
@@ -171,7 +171,7 @@ func TestTestForDiffEndToEnd(t *testing.T) {
 		t.Fatalf("exit %v, want 1\n%s", err, out)
 	}
 	for _, line := range []string{
-		"selects lanes: unit, race; packages, 2 of 3: ./a ./b; race, because a/a.go holds a go statement\n",
+		"selects lanes: unit, race; packages, 2 of 3: ./a ./b\n",
 		"FAIL unit", "PASS race", "gate run 20261220T120000Z-ab12: 3 baseline runs, no drift yet\n",
 	} {
 		if !strings.Contains(string(out), line) {

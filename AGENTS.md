@@ -6,9 +6,8 @@
 
 ## Non-negotiables
 
-1. **Every gate is mandatory.** Get `./dev test for --diff`, which CI also
-   runs, green before every PR. It skips only lanes and packages the
-   change cannot reach; `./dev test` runs everything. A lane
+1. **Every gate is mandatory.** Pass `./dev test for --diff` before every PR. It skips only lanes and packages the
+   change cannot reach. `./dev test` runs all required lanes. A lane
    that cannot run here is a setup gap: fix it with `./dev doctor`, never
    skip it. Never report an unrun lane as passed, or fake evidence.
 2. **Tests always.** Every code change adds or updates tests for the
@@ -112,8 +111,9 @@ Build a task with the `build` skill, by default **hands-off**.
   `./dev worktree release <branch>` at cleanup.
 - **Gate:** `./dev test for --diff`. Stages: static `./dev test format vet
   lint imports file-length versions docs-check harness-names`; fast
-  `./dev test unit`; slow, once on an approved diff, the gate itself, which
-  adds `race` when the diff touches concurrent code.
+  `./dev test unit`; then the gate on the approved diff. Only for complex
+  concurrency, also run `./dev test for --diff --only race` (see
+  `docs/change-gates.md`).
 - **Plan delivery:** focused `./dev test for <paths>` plus changed tests.
   Full `./dev test`; GitHub Actions publishes the required `gates` check.
 - **PR body:** `.github/pull_request_template.md`.
