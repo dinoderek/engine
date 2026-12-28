@@ -6,6 +6,9 @@ covers what they named, not more.
 
 ## Where
 
+- **First run `engine host quiet <host>`,** before any build or test. While
+  another holds the host, wait for the end it shows, or go elsewhere: new tasks
+  stay away by themselves, you do not.
 - **In a worktree made for it,** on the host you measure: use the repository's
   own command for one, else `git worktree add --detach`. Never in your reading
   worktree, and never in a task's.
@@ -14,10 +17,6 @@ covers what they named, not more.
 - **Remove it afterwards,** with whatever you provisioned for it.
 - You still never commit, push or open a pull request. A change worth keeping
   is a plan's task.
-
-- **First run `engine host quiet <host>`,** before any build or test. While
-  another holds the host, wait for the end it shows, or go elsewhere: new tasks
-  stay away by themselves, you do not.
 
 ## Quieting a host
 
