@@ -82,7 +82,7 @@ func (s Service) quietHost(tx *Tx, a Actor, r Request) (Response, error) {
 		change.QuietEnded = held
 	}
 	rec := tx.Host(r.ID)
-	change.Paused, change.PausedAt, change.Quiet = rec.Paused, rec.PausedAt, rec.QuietAt(now)
+	change.Paused, change.PausedAt, change.Upgrade, change.Quiet = rec.Paused, rec.PausedAt, rec.Upgrade, rec.QuietAt(now)
 	change.Running, change.Kept = s.runningOn(tx, r.ID), s.keptOn(tx, r.ID, own)
 	return Response{Host: &change}, nil
 }

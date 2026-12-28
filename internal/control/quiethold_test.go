@@ -246,12 +246,16 @@ func besidesQuiet(t *testing.T, q quietRig) string {
 func (q quietRig) finishes(t *testing.T, how string) {
 	t.Helper()
 	before := besidesQuiet(t, q)
+	shown, rec := q.quiet(t, q.a, Request{Op: OpHostQuietShow, ID: "devbox"}), hostRec(t, q.Service, "devbox")
+	if shown.Paused != rec.Paused || (shown.Upgrade != nil) != (rec.Upgrade != nil) {
+		t.Errorf("the reply shows pause %t and upgrade hold %+v of %s", shown.Paused, shown.Upgrade, before)
+	}
 	if how == "ends" {
 		q.quiet(t, q.a, Request{Op: OpHostQuietEnd, ID: "devbox"})
 	} else {
 		*q.clock = q.clock.Add(time.Hour)
 	}
-	rec := hostRec(t, q.Service, "devbox")
+	rec = hostRec(t, q.Service, "devbox")
 	if got := besidesQuiet(t, q); got != before || rec.QuietAt(*q.clock) != nil || !rec.LaunchPaused("", *q.clock) {
 		t.Errorf("after the hold: %s, was %s", got, before)
 	}

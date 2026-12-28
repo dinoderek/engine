@@ -34,6 +34,7 @@ the hold keeps every other task off that host.
    are not yours to stop, move or read. Ask again with `engine host quiet <host>`
    every few minutes, and measure once `running` is empty and every session in
    `kept` is `waiting` or `limited`. Any other state may be work.
+   While the reply has an `upgrade_hold`, an upgrade is setting the host up: wait.
 3. Need longer? Repeat the first command: `--for` then counts from now, and the
    end never passes those 3 hours.
 4. After the runs ask once more. Discard the readings if your hold is gone, as
