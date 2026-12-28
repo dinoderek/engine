@@ -43,6 +43,7 @@ type deliveryState struct {
 	Released []string
 	Outcomes []hostops.Outcome
 	Heads    []string
+	Typed    []string
 
 	Reads, Creates int
 	Integrates     []hostops.IntegrateRequest
@@ -153,7 +154,7 @@ func (d *delivery) capture(commits map[string]string) (tree, error) {
 		return tree{}, err
 	}
 	state, err := json.Marshal(deliveryState{Plan: d.plan, One: d.one, Two: d.two, Three: d.three, Acc: d.acc,
-		Status: d.h.status, Calls: d.h.calls, Launches: d.h.launches, Released: d.h.released, Outcomes: d.h.outcomes, Heads: d.h.heads,
+		Status: d.h.status, Calls: d.h.calls, Launches: d.h.launches, Released: d.h.released, Outcomes: d.h.outcomes, Heads: d.h.heads, Typed: d.h.typed,
 		Reads: d.g.reads, Creates: d.g.creates, Integrates: d.g.integrates, Commits: commits})
 	if err != nil {
 		return tree{}, err
@@ -180,7 +181,7 @@ func deliveryFrom(t *testing.T, s *seed, build func(*testing.T) (tree, error), v
 	}
 	d := deliveryAt(t, root, viaSSH)
 	d.plan, d.one, d.two, d.three, d.acc = st.Plan, st.One, st.Two, st.Three, st.Acc
-	d.h.status, d.h.calls, d.h.released, d.h.outcomes, d.h.heads = st.Status, st.Calls, st.Released, st.Outcomes, st.Heads
+	d.h.status, d.h.calls, d.h.released, d.h.outcomes, d.h.heads, d.h.typed = st.Status, st.Calls, st.Released, st.Outcomes, st.Heads, st.Typed
 	if st.Launches != nil {
 		d.h.launches = st.Launches
 	}

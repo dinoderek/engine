@@ -103,8 +103,8 @@ func (d *delivery) atRest() string {
 		secrets = append(secrets, l.Credential, "CREDENTIAL")
 	}
 	out, err := json.MarshalIndent([]any{
-		st.Items, st.Attempts, st.Updates, d.plan, d.one, d.two, d.three, d.acc,
-		d.h.status, d.h.calls, d.h.launches, d.h.released, d.h.outcomes, d.h.heads, d.g.reads, d.g.creates, d.g.integrates,
+		st.Items, st.Attempts, st.Updates, st.Queue, st.Hosts, d.plan, d.one, d.two, d.three, d.acc,
+		d.h.status, d.h.calls, d.h.launches, d.h.released, d.h.outcomes, d.h.heads, d.h.typed, d.g.reads, d.g.creates, d.g.integrates,
 		strings.Split(string(config), "\n"), strings.Split(d.o.refs(clone), "\n"), strings.Split(d.o.refs(d.o.bare), "\n"),
 		strings.Split(d.o.git(clone, "status", "--porcelain", "--branch"), "\n"),
 	}, "", " ")
