@@ -112,12 +112,16 @@ func (s Service) takes(tx *Tx, task Item, at Attempt, host string) error {
 	if i := slices.IndexFunc(row.Readiness, func(r HostReadiness) bool { return r.Repo == repo.Slug && r.State == "unready" }); i >= 0 {
 		return problem(409, "host %s is not ready for %s: %s", host, repo.Slug, row.Readiness[i].Detail)
 	}
-	why := "it runs no harness"
+	eligible, err := s.placeable(tx, next.Harness)
+	if err != nil {
+		return err
+	}
+	why := "it runs no harness the balance gives sessions to"
 	if next.Harness != "" {
 		why = "it does not run " + next.Harness + ", which the task is pinned to"
 	}
 	for _, harness := range row.Harnesses {
-		if next.Harness != "" && harness != next.Harness {
+		if !eligible(harness) {
 			continue
 		}
 		if fault := row.LaunchFaults[harness]; fault != "" {
@@ -129,12 +133,26 @@ func (s Service) takes(tx *Tx, task Item, at Attempt, host string) error {
 	return problem(409, "task %s cannot start on host %s now: %s", task.ID, host, why)
 }
 
+// placeable says which harnesses placement may start a task with: the one it
+// is pinned to, or else those the balance in effect gives any weight.
+func (s Service) placeable(tx *Tx, pinned string) (func(harness string) bool, error) {
+	if pinned != "" || s.BalanceDefaults == nil {
+		return func(h string) bool { return pinned == "" || h == pinned }, nil
+	}
+	d, err := s.BalanceDefaults()
+	if err != nil {
+		return nil, fmt.Errorf("read backend configuration: %w", err)
+	}
+	weights := tx.BackendBalance(d, s.now()).Effective
+	return func(h string) bool { return weights[h] > 0 }, nil
+}
+
 // overruled is why a session's move of task to host needs the operator's word,
 // empty when it does not, and when that word must be later than. It does when
 // the task ran on that host before, however it left, so that two hosts never
 // pass a task back and forth, and when no session moved it since the operator
-// did. The word must follow the task's latest change of host and the
-// operator's latest move: one word permits one move.
+// did. The word must follow the dispatch that last changed its
+// host, and the operator's latest move: one word permits one move.
 func overruled(tx *Tx, task Item, host string) (since time.Time, why string) {
 	var own, operators, changed time.Time
 	var ran Attempt
@@ -145,7 +163,7 @@ func overruled(tx *Tx, task Item, host string) (since time.Time, why string) {
 			continue // it never started there
 		}
 		if ran.ID != "" && ran.Host != at.Host {
-			changed = latest(changed, ran.Ended)
+			changed = latest(ran.Ended, at.Started)
 		}
 		ran, been = at, been || at.Host == host
 	}
@@ -169,13 +187,17 @@ func operatorMoved(at Attempt) time.Time {
 }
 
 // operatorAsked reports whether the operator, after from, wrote on task or its
-// plan, or typed text in its session that the prompt hook vouched for: text the server doubts, or a harness's own
-// command, is no permission.
+// plan, or typed text in its session that the prompt hook vouched for. Text the
+// server doubts, a harness's own command, and an answer to another task's
+// question on the plan are no permission.
 func operatorAsked(tx *Tx, task Item, from time.Time) bool {
 	for _, id := range []string{task.ID, task.Plan} {
 		for u := range tx.UpdatesAboutNewestFirst(id) {
 			if !u.At.After(from) {
 				break
+			}
+			if asker := tx.update(u.ReplyTo).Task; asker != "" && asker != task.ID {
+				continue
 			}
 			if u.Author == "operator" && slices.Contains(spoken, u.Kind) || u.Pane != nil && u.Pane.Vouched && !isHarnessCommand(u.Body) {
 				return true
