@@ -23,6 +23,12 @@ var finalPRURL = fmt.Sprintf("https://github.com/owner/demo/pull/%d", finalPRNum
 func (d *delivery) integrateAll() (string, map[string]string) {
 	d.t.Helper()
 	d.started()
+	return d.integrateStarted()
+}
+
+// integrateStarted is integrateAll from a delivery that has started.
+func (d *delivery) integrateStarted() (string, map[string]string) {
+	d.t.Helper()
 	d.c.Wake = func(reconcile.Session, string) error { return nil }
 	commits := map[string]string{}
 	for i, task := range []control.Item{d.one, d.two, d.three} {

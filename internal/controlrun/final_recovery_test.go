@@ -27,8 +27,7 @@ func (d *delivery) wantUndelivered(what string) {
 // request, once the check is green, merge once.
 func TestARedFinalCheckSendsTheAcceptanceTaskToRepair(t *testing.T) {
 	t.Parallel()
-	d := newDelivery(t, false)
-	d.integrateAll()
+	d, _, _ := integratedDelivery(t, false)
 	w := d.worker(d.acc)
 	d.takeTurn(w)
 	d.g.gh.open(finalPRNumber, d.integration().Branch).checks = redRollup
@@ -59,8 +58,7 @@ var taskPR = fmt.Sprintf("https://github.com/owner/demo/pull/%d", 43)
 // repository is not merged; once the plan is delivered, its merge resumes.
 func TestAHeldTurnPausesTaskMergesInTheRepository(t *testing.T) {
 	t.Parallel()
-	d := newDelivery(t, false)
-	d.integrateAll()
+	d, _, _ := integratedDelivery(t, false)
 	s := d.c.Service
 	other := execute(t, s, control.Request{Op: "create", Item: control.Item{Kind: "plan", Title: "Other", Repo: d.plan.Repo, Body: "Requirements"}})
 	task := execute(t, s, control.Request{Op: "create", Item: control.Item{Kind: "task", Title: "Task", Repo: d.plan.Repo, Plan: other.ID,
@@ -104,8 +102,7 @@ func TestAHeldTurnPausesTaskMergesInTheRepository(t *testing.T) {
 // verified on main and delivered once; gh pr merge never runs twice.
 func TestALostFinalMergeReplyIsReadBackAndDeliveredOnce(t *testing.T) {
 	t.Parallel()
-	d := newDelivery(t, false)
-	d.integrateAll()
+	d, _, _ := integratedDelivery(t, false)
 	w := d.worker(d.acc)
 	d.takeTurn(w)
 	d.g.gh.loseMerge = true
@@ -127,8 +124,7 @@ func TestALostFinalMergeReplyIsReadBackAndDeliveredOnce(t *testing.T) {
 // and never delivered; the turn is released.
 func TestAFinalPRMergedAtAnotherHeadIsNotDelivered(t *testing.T) {
 	t.Parallel()
-	d := newDelivery(t, false)
-	tip, _ := d.integrateAll()
+	d, tip, _ := integratedDelivery(t, false)
 	w := d.worker(d.acc)
 	d.takeTurn(w)
 	d.deliver(w, gate)
@@ -149,8 +145,7 @@ func TestAFinalPRMergedAtAnotherHeadIsNotDelivered(t *testing.T) {
 // host wait, releasing the turn and telling the operator.
 func TestALostHostReleasesTheTurn(t *testing.T) {
 	t.Parallel()
-	d := newDelivery(t, false)
-	d.integrateAll()
+	d, _, _ := integratedDelivery(t, false)
 	w := d.worker(d.acc)
 	d.takeTurn(w)
 	d.deliver(w, gate)
@@ -172,8 +167,7 @@ func TestALostHostReleasesTheTurn(t *testing.T) {
 // released on the next pass, and its request with it.
 func TestAStaleOwnerReleasesTheTurn(t *testing.T) {
 	t.Parallel()
-	d := newDelivery(t, false)
-	d.integrateAll()
+	d, _, _ := integratedDelivery(t, false)
 	w := d.worker(d.acc)
 	d.takeTurn(w)
 	d.deliver(w, gate)
@@ -205,8 +199,7 @@ func TestAFinalPRBehindAMovedBaseIsSyncedThenDeliveredOnce(t *testing.T) {
 
 func deliverWithRefreshedBase(t *testing.T, scope string) {
 	t.Helper()
-	d := newDelivery(t, scope == control.ScopeFocused)
-	d.integrateAll()
+	d, _, _ := integratedDelivery(t, scope == control.ScopeFocused)
 	w := d.worker(d.acc)
 	d.takeTurn(w)
 	d.deliver(w, gate)

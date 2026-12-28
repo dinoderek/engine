@@ -14,8 +14,7 @@ import (
 // its request is refused, its executor and the operator told why.
 func TestAnIntegrateCallThatKeepsFailingIsRefused(t *testing.T) {
 	t.Parallel()
-	d := newDelivery(t, false)
-	d.started()
+	d := startedDelivery(t, false)
 	d.request(d.worker(d.one), d.one, "one.txt", "one\n")
 	d.g.failing = true
 	for range reconcile.GhFailures + 1 {
@@ -66,8 +65,7 @@ func TestBranchReadsThatKeepFailingAreNoticed(t *testing.T) {
 // once, the request stays queued, and nothing is recorded as its outcome.
 func TestAnIntegrateRefusalIsTheOperators(t *testing.T) {
 	t.Parallel()
-	d := newDelivery(t, false)
-	d.started()
+	d := startedDelivery(t, false)
 	d.request(d.worker(d.one), d.one, "one.txt", "one\n")
 	d.g.refusing = "origin owner/demo is not cloned here; pass --remote to clone it"
 	pass(t, d.c)
@@ -117,8 +115,7 @@ func TestALandedCreationSurvivesARewrittenDefaultBranch(t *testing.T) {
 // read and counted, so the request is refused past the bound.
 func TestAnUnreadableIntegrateReplyIsCounted(t *testing.T) {
 	t.Parallel()
-	d := newDelivery(t, false)
-	d.started()
+	d := startedDelivery(t, false)
 	d.request(d.worker(d.one), d.one, "one.txt", "one\n")
 	d.g.reply = "queued-elsewhere"
 	for range reconcile.GhFailures + 1 {
@@ -134,8 +131,7 @@ func TestAnUnreadableIntegrateReplyIsCounted(t *testing.T) {
 // host answers resetting the count is proved in package control.)
 func TestANewRequestCountsFailuresAfresh(t *testing.T) {
 	t.Parallel()
-	d := newDelivery(t, false)
-	d.started()
+	d := startedDelivery(t, false)
 	worker := d.worker(d.one)
 	d.request(worker, d.one, "one.txt", "one\n")
 	d.g.failing = true
@@ -165,8 +161,7 @@ func TestANewRequestCountsFailuresAfresh(t *testing.T) {
 // it is back, the call is settled and the request integrated.
 func TestAnUnreachableTaskHostKeepsTheCall(t *testing.T) {
 	t.Parallel()
-	d := newDelivery(t, false)
-	d.started()
+	d := startedDelivery(t, false)
 	d.request(d.worker(d.one), d.one, "one.txt", "one\n")
 	d.g.unreachable = true
 	for range reconcile.GhFailures + 1 {
@@ -187,8 +182,7 @@ func TestAnUnreachableTaskHostKeepsTheCall(t *testing.T) {
 // operator.
 func TestATaskWhoseHostLeftIsRefused(t *testing.T) {
 	t.Parallel()
-	d := newDelivery(t, false)
-	d.started()
+	d := startedDelivery(t, false)
 	d.request(d.worker(d.one), d.one, "one.txt", "one\n")
 	cfg := *d.c.Config
 	cfg.Hosts = map[string]hosts.Host{}

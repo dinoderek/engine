@@ -18,8 +18,7 @@ import (
 // the integration branch deleted from origin, keeping the records.
 func TestAPlanIsDeliveredByOneVerifiedMergeThenCleanedUp(t *testing.T) {
 	t.Parallel()
-	d := newDelivery(t, false)
-	tip, commits := d.integrateAll()
+	d, tip, commits := integratedDelivery(t, false)
 	in := d.integration()
 	if done := d.released(hostops.RunDone); len(done) != 0 || d.o.tip(in.Branch) != tip {
 		t.Fatalf("before delivery: released %v as done, origin's branch at %q", done, d.o.tip(in.Branch))

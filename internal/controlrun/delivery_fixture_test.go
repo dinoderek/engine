@@ -13,16 +13,23 @@ import (
 
 	"github.com/dinoderek/engine/internal/control"
 	"github.com/dinoderek/engine/internal/hostops"
-	"github.com/dinoderek/engine/internal/hosts"
 	"github.com/dinoderek/engine/internal/remote"
 	"github.com/dinoderek/engine/internal/session"
 )
 
-var isolatedGit = []string{
-	"GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1",
-	"GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@example.com",
-	"GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@example.com",
-}
+// isolatedGit reads no configuration but testdata/gitconfig, by its absolute
+// path: Git resolves it from each command's directory.
+var isolatedGit = func() []string {
+	config, err := filepath.Abs(filepath.Join("testdata", "gitconfig"))
+	if err != nil {
+		panic(err)
+	}
+	return []string{
+		"GIT_CONFIG_GLOBAL=" + config, "GIT_CONFIG_NOSYSTEM=1",
+		"GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@example.com",
+		"GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@example.com",
+	}
+}()
 
 func realGit(dir string, env []string, name string, args ...string) (string, error) {
 	return session.RunCommand(dir, append(append([]string{}, env...), isolatedGit...), name, args...)
@@ -35,18 +42,45 @@ type origin struct {
 	bare, work, main string
 }
 
-func newOrigin(t *testing.T) *origin {
+func needGit(t *testing.T) {
 	t.Helper()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git is not installed")
 	}
-	o := &origin{t: t, bare: filepath.Join(t.TempDir(), "demo.git"), work: t.TempDir()}
-	o.git("", "init", "--bare", "--quiet", "--initial-branch=main", o.bare)
-	o.git(o.work, "init", "--quiet", "--initial-branch=main")
+}
+
+func newOrigin(t *testing.T) *origin {
+	t.Helper()
+	return originAt(t, originRoot(t))
+}
+
+// originRoot is a new directory holding a private copy of the origin.
+func originRoot(t *testing.T) string {
+	t.Helper()
+	needGit(t)
+	return originSeed.copyTo(t, buildOrigin)
+}
+
+func originAt(t *testing.T, root string) *origin {
+	t.Helper()
+	commit, err := os.ReadFile(filepath.Join(root, mainFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &origin{t: t, bare: filepath.Join(root, bareDir), work: filepath.Join(root, workDir), main: string(commit)}
+}
+
+func buildOrigin(t *testing.T) (tree, error) {
+	root := t.TempDir()
+	o := &origin{t: t, bare: filepath.Join(root, bareDir), work: filepath.Join(root, workDir)}
+	o.git("", "init", "--bare", "--quiet", "--template=", "--initial-branch=main", o.bare)
+	o.git("", "init", "--quiet", "--template=", "--initial-branch=main", o.work)
 	o.git(o.work, "commit", "--quiet", "--allow-empty", "-m", "init")
 	o.git(o.work, "push", "--quiet", o.bare, "HEAD:refs/heads/main")
-	o.main = o.git(o.work, "rev-parse", "HEAD")
-	return o
+	if err := os.WriteFile(filepath.Join(root, mainFile), []byte(o.git(o.work, "rev-parse", "HEAD")), 0o644); err != nil {
+		return tree{}, err
+	}
+	return captureTree(root, mainFile, bareDir, workDir)
 }
 
 func (o *origin) git(dir string, args ...string) string {
@@ -144,7 +178,12 @@ type gitHost struct {
 
 func newGitHost(t *testing.T, h *host, viaSSH bool) *gitHost {
 	t.Helper()
-	d := hostops.Deps{Home: t.TempDir(), Run: realGit}
+	return gitHostAt(t, h, t.TempDir(), viaSSH)
+}
+
+func gitHostAt(t *testing.T, h *host, home string, viaSSH bool) *gitHost {
+	t.Helper()
+	d := hostops.Deps{Home: home, Run: realGit}
 	if err := os.MkdirAll(filepath.Join(d.Home, ".config", "engine"), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -223,43 +262,12 @@ type delivery struct {
 	h               *host
 	g               *gitHost
 	o               *origin
-	path            string
+	root, path      string
 	plan            control.Item
 	one, two, three control.Item
 	acc             control.Item
 	// others are hosts besides devbox whose launches a worker may hold.
 	others []*host
-}
-
-func newDelivery(t *testing.T, viaSSH bool) *delivery {
-	t.Helper()
-	d := &delivery{t: t, o: newOrigin(t), path: filepath.Join(t.TempDir(), "db")}
-	store, err := control.Open(d.path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = store.Close() })
-	d.c, d.h = coordinatorOn(t, store)
-	d.h.status.FreeSlots, d.h.status.FreeHeavySlots = 4, 4
-	d.c.Config.Harnesses["claude"] = hosts.Harness{MaxSessions: 4, Tiers: d.c.Config.Harnesses["claude"].Tiers}
-	d.c.Config.Hosts["devbox"] = hosts.Host{Name: "devbox", Harnesses: []string{"claude"}, MaxSessions: 4}
-	d.g = newGitHost(t, d.h, viaSSH)
-	d.g.gh = newGitHub(t, d.o.bare)
-	d.c.Client = func(hosts.Host) remote.Client { return d.g }
-	s := d.c.Service
-	repo := execute(t, s, control.Request{Op: "create", Item: control.Item{Kind: "repo", Title: "Demo", Slug: "owner/demo", Remote: d.o.bare}})
-	execute(t, s, control.Request{Op: "gates", ID: repo.ID, Version: repo.Version,
-		Item: control.Item{Gates: &control.GateContract{Focused: "make focused", Full: "make test", Checks: []string{"test"}}}})
-	d.plan = execute(t, s, control.Request{Op: "create", Item: control.Item{Kind: "plan", Title: "Feature", Repo: repo.ID, Body: "Requirements", Delivery: control.DeliveryPlan}})
-	task := func(depends ...string) control.Item {
-		return execute(t, s, control.Request{Op: "create", Item: control.Item{Kind: "task", Title: "Task", Repo: repo.ID, Plan: d.plan.ID,
-			Body: "## Outcome\nWorks\n## Tests\nProve it", Depends: depends}})
-	}
-	d.one, d.two, d.three = task(), task(), task()
-	d.acc = task(d.one.ID, d.two.ID, d.three.ID)
-	d.plan = execute(t, s, control.Request{Op: "approve", ID: d.plan.ID, Version: d.plan.Version})
-	d.plan = execute(t, s, control.Request{Op: "run", ID: d.plan.ID, Version: d.plan.Version})
-	return d
 }
 
 // started passes until the plan is planned, its branch created and its

@@ -361,8 +361,7 @@ func TestAFailedRepairDispatchesNothingAndItsLateDeliveryDoes(t *testing.T) {
 // resumes on the sibling's integration, before the plan is delivered.
 func TestAWaitInsideAPlanResumesOnIntegrationWhileSiblingsRun(t *testing.T) {
 	t.Parallel()
-	d := newDelivery(t, false)
-	d.started()
+	d := startedDelivery(t, false)
 	w := d.worker(d.two)
 	sibling := d.item(d.three.ID).Attempt
 	suspendOn(t, d.c, d.one, d.two.ID)

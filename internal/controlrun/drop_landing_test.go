@@ -21,8 +21,7 @@ func TestADropDuringAnIntegrationThatLands(t *testing.T) {
 	for _, lost := range []bool{false, true} {
 		for _, operation := range []string{"drop", "delete"} {
 			for _, by := range []string{"task", "plan"} {
-				d := newDelivery(t, false)
-				d.started()
+				d := startedDelivery(t, false)
 				head := d.request(d.worker(d.one), d.one, "one.txt", "one\n")
 				target := map[string]string{"task": d.one.ID, "plan": d.plan.ID}[by]
 				drop := func() { execute(t, d.c.Service, control.Request{Op: operation, ID: target}) }
@@ -47,8 +46,7 @@ func TestADropDuringAnIntegrationThatLands(t *testing.T) {
 // finishes its task.
 func TestAPlanReopenedDuringAnIntegrationGoesOn(t *testing.T) {
 	t.Parallel()
-	d := newDelivery(t, false)
-	d.started()
+	d := startedDelivery(t, false)
 	head := d.request(d.worker(d.one), d.one, "one.txt", "one\n")
 	d.g.duringIntegrate = func() {
 		execute(t, d.c.Service, control.Request{Op: "drop", ID: d.plan.ID})
@@ -142,8 +140,7 @@ func TestAPlanDroppedAroundAMergeClosesTheMergedTasksSession(t *testing.T) {
 func TestADropDoesNotWaitOnAMovedBranch(t *testing.T) {
 	t.Parallel()
 	for _, moved := range []bool{false, true} {
-		d := newDelivery(t, false)
-		d.started()
+		d := startedDelivery(t, false)
 		d.request(d.worker(d.one), d.one, "one.txt", "one\n")
 		d.g.failNext = true
 		pass(t, d.c)

@@ -1,0 +1,7 @@
+# The global Git configuration of the tests' own repositories. Each lives for
+# one test, so upkeep after a fetch, commit or push has nothing to do there,
+# and its background process could outlive the test.
+[maintenance]
+	auto = false
+[receive]
+	autogc = false

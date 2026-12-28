@@ -106,8 +106,7 @@ func TestAnIntegrationOnlyTheOperatorCanUnblockIsStuck(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			d := newDelivery(t, false)
-			d.started()
+			d := startedDelivery(t, false)
 			worker := d.worker(d.one)
 			d.request(worker, d.one, "one.txt", "one\n")
 			fail(t, d)
