@@ -35,7 +35,7 @@ type pruning struct {
 	measured bool
 }
 
-var backupName = regexp.MustCompile(`^(?:\./)?([0-9]{8}T[0-9]{6}Z)\.db$`)
+var backupName = regexp.MustCompile(`^(?:backups/)?([0-9]{8}T[0-9]{6}Z)\.db$`)
 
 // backupStamps are the stamps of the backups among names, newest first. Any
 // name the upgrade does not write is left out.
@@ -77,7 +77,9 @@ func applyRule(stamps []string, made string) (keep, remove []string) {
 
 // listBackups prints the files that may be backups; the rule reads their
 // names.
-const listBackups = `if test -d "` + backupDir + `"; then cd "` + backupDir + `" && find . -maxdepth 1 -type f -name '*.db'; fi`
+const listBackups = `set -e
+cd "` + serverDir + `"
+if test -d backups; then find backups -maxdepth 1 -type f -name '*.db'; fi`
 
 // backups are the stamps of the server's backups, newest first.
 func (f *fleet) backups() ([]string, error) {
@@ -143,14 +145,15 @@ func (f *fleet) prunable() ([]string, error) {
 // other backups and the server's own archive by hard link, which du counts
 // once, so the space freed is the difference between two measures of both.
 func pruneLine(stamps []string) string {
-	return fmt.Sprintf(`cd "%s" || exit 1
-measure() { if test -d archive; then du -sk archive backups; else du -sk backups; fi 2>/dev/null; }
+	return fmt.Sprintf(`set -e
+cd "%s"
+measure() { if test -d archive; then du -sk archive backups; else du -sk backups; fi 2>/dev/null || :; }
 measure
 for b in %s; do
 if why=$(rm -rf "backups/$b.db.archive" 2>&1 && rm -f "backups/$b.db" 2>&1); then echo "removed $b"
 else echo "failed $b $(echo "$why" | head -n 1)"; fi
 done
-measure || :`, serverDir, strings.Join(stamps, " "))
+measure`, serverDir, strings.Join(stamps, " "))
 }
 
 // read takes what pruneLine printed of the removal of stamps. A backup it

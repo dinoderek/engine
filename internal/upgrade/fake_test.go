@@ -285,7 +285,7 @@ func (f *fakeFleet) answer(n *node, cmd string, out io.Writer) int {
 			return 1
 		}
 		for _, name := range f.files {
-			fmt.Fprintln(out, "./"+name)
+			fmt.Fprintln(out, "backups/"+name)
 		}
 		return 0
 	case backupSpace:
@@ -320,7 +320,7 @@ func (f *fakeFleet) answer(n *node, cmd string, out io.Writer) int {
 	if strings.Contains(cmd, hosts.MaintenanceMark) {
 		return f.maintain(n, cmd)
 	}
-	if _, list, ok := strings.Cut(cmd, "\nfor b in "); ok && strings.HasPrefix(cmd, `cd "`+serverDir+`"`) {
+	if _, list, ok := strings.Cut(cmd, "\nfor b in "); ok && strings.HasPrefix(cmd, "set -e\ncd \""+serverDir+"\"") {
 		list, _, _ = strings.Cut(list, ";")
 		return f.prune(strings.Fields(list), out)
 	}

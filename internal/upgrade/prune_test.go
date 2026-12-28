@@ -45,7 +45,7 @@ func TestTheRuleKeepsTheNewestAndTheLastOfEachWeek(t *testing.T) {
 		})
 	}
 	others := []string{"backup-20261109T132925Z.db", "20261109T132925Z.db.archive", "20261109T132925Z.db.old", "20261109.db", "20261399T132925Z.db", "20261109T132925Z.DB", "control.db", "x/20261109T132925Z.db"}
-	if got := backupStamps(append(others, "./20261110T000000Z.db", "20261110T000000Z.db")); !slices.Equal(got, []string{"20261110T000000Z"}) {
+	if got := backupStamps(append(others, "backups/20261110T000000Z.db", "20261110T000000Z.db")); !slices.Equal(got, []string{"20261110T000000Z"}) {
 		t.Errorf("read as backups: %q", got)
 	}
 	// A clock set wrong once must not cost the upgrade its own backup.
@@ -216,6 +216,9 @@ func TestTheHostRemovesABackupWithItsArchive(t *testing.T) {
 			t.Fatalf("%v: %s", err, out)
 		}
 		return strings.Split(strings.TrimSpace(string(out)), "\n")
+	}
+	if err := os.MkdirAll(server, 0o700); err != nil {
+		t.Fatal(err)
 	}
 	if got := sh(listBackups); !slices.Equal(got, []string{""}) {
 		t.Errorf("without a folder it lists %q", got)
