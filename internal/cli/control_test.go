@@ -67,11 +67,11 @@ func TestServerCommandsRouteByTheirIDs(t *testing.T) {
 	}
 }
 
-// A host pause, resume or move reaches the server's command layer, not the
+// A host pause, resume, move or quiet reaches the server's command layer, not the
 // host ops that refuse it as an unknown op.
 func TestHostPauseResumeAndMoveAreNotHostOps(t *testing.T) {
 	t.Parallel()
-	for _, verb := range []string{"pause", "resume", "move"} {
+	for _, verb := range []string{"pause", "resume", "move", "quiet"} {
 		var stdout, stderr bytes.Buffer
 		Run([]string{"host", verb, "devbox", "--json"}, Env{Home: t.TempDir(), Out: &stdout, Err: &stderr, Getenv: func(string) string { return "" }})
 		if strings.Contains(stdout.String(), "unknown op") || strings.Contains(stderr.String(), "usage: engine host <op>") {

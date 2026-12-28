@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"time"
 )
 
 // SessionWork is one initiative's session as the session loop finds it.
@@ -20,7 +21,7 @@ type SessionWork struct {
 	Ends bool
 	// Host is where a new conversation starts: empty is the server's own
 	// host. Held is set while the current attempt's host takes no window,
-	// for its pause or an upgrade's hold.
+	// for its pause or a hold, but the session's own quiet hold.
 	Host string
 	Held bool
 	// Comments are the operator's messages the session was not pointed to.
@@ -39,8 +40,9 @@ type SessionOpening struct {
 	Credential string
 }
 
-// SessionWork is every session that is open or has a window left to close.
-func (t *Tx) SessionWork() []SessionWork {
+// SessionWork is every session that is open or has a window left to close, as
+// of now.
+func (t *Tx) SessionWork(now time.Time) []SessionWork {
 	var out []SessionWork
 	settings := t.InitiativeSettings()
 	for _, k := range t.KeptSessions() {
@@ -52,7 +54,11 @@ func (t *Tx) SessionWork() []SessionWork {
 		w.Ends = k.Open && !w.Open
 		if at, _ := t.Attempt(w.Item.Attempt); at.State != "ended" {
 			w.Attempt = at
-			w.Held = t.Host(at.Host).LaunchPaused("")
+			host := t.Host(at.Host)
+			if host.Quiet != nil && host.Quiet.Initiative == k.Initiative {
+				host.Quiet = nil // its holder resumes, to go on and to end it
+			}
+			w.Held = host.LaunchPaused("", now)
 		}
 		w.Host = k.wants(w.Item, settings)
 		if w.Open && w.Attempt.ID != "" {
@@ -141,7 +147,7 @@ func (s Service) EndClosed(initiative string) error {
 	return s.write(func(tx *Tx) error {
 		k, ok := tx.KeptSession(initiative)
 		if item := tx.item(initiative); ok && k.Open && (item.State != InitiativeOpen || item.Deleted != nil) {
-			s.endKept(tx, coordinatorActor, k, EndClosed, "closed with the initiative")
+			s.closeKept(tx, coordinatorActor, k, "closed with the initiative")
 		}
 		return nil
 	})

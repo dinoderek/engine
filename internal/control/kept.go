@@ -209,7 +209,7 @@ func (s Service) session(tx *Tx, a Actor, r Request) (Response, error) {
 		if !had {
 			return Response{}, problem(409, "%s has no session", item.ID)
 		}
-		s.endKept(tx, a, k, EndClosed, "closed by the operator")
+		s.closeKept(tx, a, k, "closed by the operator")
 		return s.showInitiative(tx, item, nil), nil
 	}
 	if item.Deleted != nil || item.State != InitiativeOpen {
@@ -259,6 +259,13 @@ func (s Service) endKept(tx *Tx, a Actor, k KeptSession, reason, text string) Ke
 	k = KeptSession{Initiative: k.Initiative, Name: k.Name, Pointed: k.Pointed, Left: k.Left}
 	tx.PutKeptSession(k)
 	return k
+}
+
+// closeKept ends the session k for good, and with it its quiet holds: no new
+// conversation takes its place.
+func (s Service) closeKept(tx *Tx, a Actor, k KeptSession, text string) {
+	s.endKept(tx, a, k, EndClosed, text)
+	endQuietOf(tx, k.Initiative)
 }
 
 // sessionShown is item's session as a read shows it, nil when it has had none.

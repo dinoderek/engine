@@ -98,6 +98,7 @@ func (r *StatusReport) readHosts(tx *Tx, p StatusPass) {
 		uses[u.Host] = u
 	}
 	for _, row := range p.Fleet.Hosts {
+		row.Quiet = tx.Host(row.Name).QuietAt(r.At)
 		h := StatusHost{StatusLaunch: p.Launch[row.Name], HostRow: row, Sessions: map[string]int{}}
 		if u, ok := uses[h.Name]; ok && !u.Unreachable {
 			h.FreeSlots = max(0, u.Slots-u.Busy)

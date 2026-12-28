@@ -26,6 +26,8 @@ var sessionRights = map[string]func(tx *Tx, own Item, r Request) error{
 	OpFilePut: itself, OpFileGet: itself, OpFileList: itself, OpFileRemove: itself,
 	OpMeasureAdd: itself, OpMeasureList: itself, OpMeasureTarget: itself,
 	OpRoundSaved: itself, OpRoundReady: itself, OpPage: itself, OpPageEdit: itself, OpRules: itself,
+	// The operation itself holds a session to its own hold.
+	OpHostQuiet: unchecked, OpHostQuietEnd: unchecked, OpHostQuietShow: unchecked,
 	"create": createsOwn, "edit": editsOwn, "drop": dropsOwn, "stop": stopsOwn, "run": stopsOwn, "approve": approvesOwn,
 }
 

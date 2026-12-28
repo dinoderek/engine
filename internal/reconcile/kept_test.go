@@ -21,7 +21,7 @@ func TestDecideKept(t *testing.T) {
 		"unread":                         {func(k *Kept) { k.Unread, k.Alive = "no answer", true }, KeptStep{Do: KeptWait, Why: "no answer"}},
 		"unread, never opened":           {func(k *Kept) { k.Unread, k.Known, k.Opened = "no answer", false, time.Time{} }, KeptStep{Do: KeptWait, Why: "no answer"}},
 		"too old an engine":              {func(k *Kept) { k.Outdated, k.Unread = true, "no op" }, KeptStep{Do: KeptWait, Notify: true, Why: "too old"}},
-		"held":                           {func(k *Kept) { k.Held = true }, KeptStep{Do: KeptWait, Why: "paused, or being upgraded"}},
+		"held":                           {func(k *Kept) { k.Held = true }, KeptStep{Do: KeptWait, Why: "paused, held or being upgraded"}},
 		"halted":                         {func(k *Kept) { k.Halted = true }, KeptStep{Do: KeptWait, Why: "keep ending"}},
 		"at a usage limit":               {func(k *Kept) { k.ResetsAt = now.Add(time.Minute) }, KeptStep{Do: KeptWait, Why: "resets at 07 Nov 09:01 UTC"}},
 		"past a usage limit":             {func(k *Kept) { k.ResetsAt = now }, KeptStep{Do: KeptResume, Lasted: true}},

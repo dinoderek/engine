@@ -37,7 +37,7 @@ func TestTheSessionSettingsAndHost(t *testing.T) {
 	call(t, s, op, Request{Op: OpSessionOpen, ID: in.ID})
 	host := func() (at string) {
 		t.Helper()
-		if err := s.Store.Read(t.Context(), func(tx *Tx) error { at = tx.SessionWork()[0].Host; return nil }); err != nil {
+		if err := s.Store.Read(t.Context(), func(tx *Tx) error { at = tx.SessionWork(s.now())[0].Host; return nil }); err != nil {
 			t.Fatal(err)
 		}
 		return at

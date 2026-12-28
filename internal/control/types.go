@@ -365,8 +365,7 @@ type Request struct {
 	Choices     []string `json:"choices,omitempty"`
 	Recommended *int     `json:"recommended,omitempty"`
 	Class       string   `json:"class,omitempty"`
-	// Parts are an ask's or a say's message parts, which take the place of
-	// its body; every other operation refuses them (partFields).
+	// Parts are an ask's or a say's, in place of its body (partFields).
 	Parts
 	// Host is the host a coordinator's host notice is about (hostField).
 	Host string `json:"host,omitempty"`
@@ -397,7 +396,8 @@ type Request struct {
 	Since time.Time `json:"since,omitzero"`
 	Until time.Time `json:"until,omitzero"`
 	// Limit bounds the selected gate runs, coverage batches or repositories.
-	Limit int `json:"limit,omitempty"`
+	Limit        int `json:"limit,omitempty"`
+	QuietSeconds int `json:"quiet_seconds,omitempty"` // how long a host-quiet holds
 	// Report selects gate-report or gate-adoption; every other operation refuses
 	// it (reportFields).
 	Report *GateReportRequest `json:"report,omitempty"`
@@ -450,7 +450,7 @@ type Response struct {
 	// Fleet is the host-status op's reply.
 	Fleet   *HostStatus     `json:"fleet,omitempty"`
 	Balance *BackendBalance `json:"balance,omitempty"`
-	// Host is a host-pause, host-resume or host-move's reply.
+	// Host is a host-pause, host-resume, host-move or quiet hold's reply.
 	Host *HostChange `json:"host,omitempty"`
 	// Incident and Budget are a recovery incident operation's reply: the
 	// incident as written, and its class and subject's budget.

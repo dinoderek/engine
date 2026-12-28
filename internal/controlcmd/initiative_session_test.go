@@ -100,7 +100,7 @@ func opens(t *testing.T, svc control.Service, in, host string) func() {
 			return
 		}
 		var id string
-		if err := svc.Store.Read(t.Context(), func(tx *control.Tx) error { id = tx.SessionWork()[0].Attempt.ID; return tx.Err() }); err != nil {
+		if err := svc.Store.Read(t.Context(), func(tx *control.Tx) error { id = tx.SessionWork(time.Now())[0].Attempt.ID; return tx.Err() }); err != nil {
 			t.Error(err)
 		}
 		if _, err := svc.BeginOpening(id, false, 0, false); err != nil {

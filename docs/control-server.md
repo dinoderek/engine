@@ -42,7 +42,7 @@ Sessions' card and workflow changes require the current `--version`. Operators m
 
 **Refused dispatch.** Launch checks set `launching`, refusals clear it. Finding it set makes `unresolved` permanent (possible open window). Only a refused dispatch without that ambiguity accepts stop or move during dispatch. Others return 409 naming `engine attempt reconcile`. Both record `ending` (`stopped` or `moved`). No confirmation needed. Before launching, even offline or outside coordination, the next pass ends it `refused`, uncounted, retaining `ending` and the hold or move destination.
 
-**Host controls.** Operator-only `engine host pause|resume <host>` blocks or restores placement without ending sessions. Resume lifts upgrade holds. `host move <host> [--harness <h>] [--yes]` pauses and moves matching tasks, skipping launches in flight until repeated. Unread hosts require confirmation. Operator actions take over recovery holds (`host status`).
+**Host controls.** Operator-only `engine host pause|resume <host>` blocks or restores placement without ending sessions. Resume lifts upgrade and quiet holds. `host move <host> [--harness <h>] [--yes]` pauses and moves matching tasks, skipping launches in flight until repeated. Unread hosts require confirmation. Operator actions take over recovery holds.
 
 **Refused launches.** `Refused` records timing, count, reason and cause on a dispatching attempt. Stale versions return 409. Configuration refusals end task attempts uncounted, return running tasks to todo and notify once per host, harness and reason (`hosts-and-sessions.md`, "Placement").
 

@@ -92,7 +92,7 @@ func DecideKept(k Kept) KeptStep {
 	case k.Halted:
 		return wait("its conversations keep ending")
 	case k.Held:
-		return wait(k.Host + " is paused, or being upgraded")
+		return wait(k.Host + " is paused, held or being upgraded")
 	case k.ResetsAt.After(k.Now):
 		return wait("a usage limit resets at " + k.ResetsAt.UTC().Format("02 Jan 15:04 UTC"))
 	}

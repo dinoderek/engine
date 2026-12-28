@@ -88,6 +88,21 @@ func SlotUses(f Fleet, waits []Waiting) []control.SlotUse {
 	return out
 }
 
+// held reports whether an upgrade or a quiet hold keeps every launch off the
+// host. The View's record has a quiet hold only while it is in force.
+func (h HostLoad) held() bool { return h.heldText() != "" }
+
+// heldText says until when the host is held, empty when it is not.
+func (h HostLoad) heldText() string {
+	switch {
+	case h.Record.Upgrade != nil:
+		return "held until engine upgrade's setup of it passes"
+	case h.Record.Quiet != nil:
+		return h.Record.Quiet.Text()
+	}
+	return ""
+}
+
 // idleRank orders the reasons waiting tasks leave one slot free, the one a
 // report shows first; between equals the task that starts first gives it.
 var idleRank = []string{control.IdleNoHeavySlot, control.IdleUsageLimit, control.IdleOther}
@@ -96,7 +111,7 @@ var idleRank = []string{control.IdleNoHeavySlot, control.IdleUsageLimit, control
 func (f Fleet) idle(h HostLoad, waits []Waiting, running map[string]int) control.SlotIdle {
 	switch {
 	case h.held():
-		return control.SlotIdle{Code: control.IdlePaused, Detail: "held until engine upgrade's setup of it passes"}
+		return control.SlotIdle{Code: control.IdlePaused, Detail: h.heldText()}
 	case h.launchPaused(""):
 		return control.SlotIdle{Code: control.IdlePaused}
 	case len(waits) == 0:

@@ -176,14 +176,11 @@ func signedOutText(host, harness string) string {
 // setupCommand is the command that names a host's sign-in fixes.
 func setupCommand(host string) string { return "engine setup --host " + host }
 
-// launchPaused reports whether a pause, or an upgrade's hold, keeps a launch
-// on key off the host.
+// launchPaused reports whether a pause or a hold keeps a launch on key off the
+// host.
 func (h HostLoad) launchPaused(key string) bool {
 	return h.held() || h.Paused && (key == "" || !h.PauseSubscriptionsOnly)
 }
-
-// held reports whether an upgrade holds the host until its setup passes.
-func (h HostLoad) held() bool { return h.Record.Upgrade != nil }
 
 // free is how many slots the host has free now, and how many of them a heavy
 // task may take. An unreadable host has no known slots.
@@ -412,7 +409,7 @@ func (f Fleet) verdict(w Want, h HostLoad, harness string, probed map[pair]bool)
 	case h.Name == w.Avoid:
 		return verdict{lack: "the task was moved off " + h.Name}
 	case h.held():
-		return verdict{wait: h.Name + " is held until engine upgrade's setup of it passes"}
+		return verdict{wait: h.Name + " is " + h.heldText()}
 	case h.launchPaused(w.APIKeyName):
 		return verdict{wait: h.Name + " is paused"}
 	case !slices.Contains(h.Harnesses, harness):

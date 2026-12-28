@@ -81,7 +81,7 @@ func Main(args []string, e Env) int {
 	if args[0] == "export" {
 		return exportMain(args[1:], e)
 	}
-	if args[0] == "host" && (len(args) < 2 || !slices.Contains([]string{"pause", "resume", "move", "log"}, args[1])) {
+	if args[0] == "host" && (len(args) < 2 || !slices.Contains([]string{"pause", "resume", "move", "log", "quiet"}, args[1])) {
 		return hostMain(args[1:], e)
 	}
 	req, err := Parse(args, e)
@@ -184,6 +184,9 @@ func makeClient(e Env) (control.Client, error) {
 func Parse(args []string, e Env) (control.Request, error) {
 	if len(args) > 1 && args[0] == "repo" && args[1] == "behind" {
 		return parseBehind(args[2:])
+	}
+	if len(args) > 1 && args[0] == "host" && args[1] == "quiet" {
+		return parseQuiet(args[2:])
 	}
 	if len(args) > 0 && (args[0] == "follow-up" || len(args) > 1 && args[0] == "repo" && args[1] == "follow-ups") {
 		return parseFollowUp(args, e.In)
@@ -373,7 +376,7 @@ func splitFlags(args []string) ([]string, []string) {
 		}
 		flags = append(flags, a)
 		if strings.Contains(a, "=") || a == "--operator" || a == "--json" || a == "--server" || a == "--yes" || a == "--force" || a == "--alone" || a == "--idea" ||
-			a == "--review" || a == "--unchanged" || a == "--quiet" || a == "--write" {
+			a == "--review" || a == "--unchanged" || a == "--quiet" || a == "--write" || a == "--end" {
 			continue
 		}
 		if i+1 < len(args) {
