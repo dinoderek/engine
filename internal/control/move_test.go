@@ -189,6 +189,7 @@ func TestMoveRefusesWhatItCannotMove(t *testing.T) {
 	reject(t, s, worker, move(idle.ID, &MoveRequest{}), 400) // its own move names the host
 	reject(t, s, op, move(idle.ID, nil), 400)
 	reject(t, s, op, move(idle.ID, &MoveRequest{Host: "elsewhere"}), 400)
+	reject(t, s, op, Request{Op: "task-move", ID: idle.ID, Body: strings.Repeat("x", DetailRunes+1), Move: &MoveRequest{}}, 400)
 	reject(t, s, op, Request{Op: "task-move", ID: idle.ID, Version: 1, Move: &MoveRequest{}}, 409)
 	reject(t, s, op, Request{Op: "task-stop", ID: idle.ID, Move: &MoveRequest{}}, 400)
 	call(t, s, op, Request{Op: "task-stop", ID: idle.ID})

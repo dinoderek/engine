@@ -35,8 +35,8 @@ func (s Service) moveOwn(tx *Tx, a Actor, r Request) (Response, error) {
 	if err := s.takes(tx, task, at, r.Move.Host); err != nil {
 		return Response{}, err
 	}
-	if since, moved := overruled(tx, task, r.Move.Host); moved != "" && !operatorAsked(tx, task, latest(since, s.now().Add(-askedWithin))) {
-		return Response{}, problem(409, "%s: ask the operator before moving it, and move it on their answer", moved)
+	if since, why := overruled(tx, task, r.Move.Host); why != "" && !operatorAsked(tx, task, latest(since, s.now().Add(-askedWithin))) {
+		return Response{}, problem(409, "%s: ask the operator before moving it, and move it on their answer", why)
 	}
 	at.State, at.Ended, at.Reason = "ended", s.now(), EndMoved
 	at.MoveHost, at.MoveHarness, at.MovedBlind, at.Recovery, at.OwnMove = r.Move.Host, "", false, "", s.now()
@@ -129,49 +129,55 @@ func (s Service) takes(tx *Tx, task Item, at Attempt, host string) error {
 	return problem(409, "task %s cannot start on host %s now: %s", task.ID, host, why)
 }
 
-// overruled is the latest move that a session's move of task to host would
-// reverse or overrule, and what it was, empty when there is none: any off that
-// host, whoever made it, so that two hosts never pass a task back and forth,
-// or the operator's, when no session moved the task since. Only the operator's
-// later word lifts it.
-func overruled(tx *Tx, task Item, host string) (since time.Time, moved string) {
-	var own, operators time.Time
+// overruled is why a session's move of task to host needs the operator's word,
+// empty when it does not, and when that word must be later than. It does when
+// the task ran on that host before, however it left, so that two hosts never
+// pass a task back and forth, and when no session moved it since the operator
+// did. The word must follow the task's latest change of host and the
+// operator's latest move: one word permits one move.
+func overruled(tx *Tx, task Item, host string) (since time.Time, why string) {
+	var own, operators, changed time.Time
+	var ran Attempt
+	been := false
 	for _, at := range tx.AttemptsFor(task.ID) {
-		own, operators = latest(own, at.OwnMove), latest(operators, at.OperatorMove)
-		if left := leftHost(at); at.Host == host && left.After(since) {
-			since, moved = left, fmt.Sprintf("%s was already moved off host %s", task.ID, host)
+		own, operators = latest(own, at.OwnMove), latest(operators, operatorMoved(at))
+		if at.Window == "" {
+			continue // it never started there
 		}
+		if ran.ID != "" && ran.Host != at.Host {
+			changed = latest(changed, ran.Ended)
+		}
+		ran, been = at, been || at.Host == host
 	}
-	if !operators.IsZero() && !own.After(operators) {
-		return operators, "the operator moved " + task.ID
+	switch {
+	case !operators.IsZero() && !own.After(operators):
+		why = "the operator moved " + task.ID
+	case been:
+		why = fmt.Sprintf("%s ran on host %s before and left it", task.ID, host)
 	}
-	return since, moved
+	return latest(changed, operators), why
 }
 
-// leftHost is when a move last sent the task of attempt at to another host,
-// zero when none did: a restart in place, a change of harness alone and a move
-// undone before its dispatch do not.
-func leftHost(at Attempt) time.Time {
-	switch {
-	case at.MoveHost == at.Host:
-		return time.Time{}
-	case at.Recovery != "":
+// operatorMoved is when the operator last moved the task on attempt at, or
+// zero. A moved attempt with no such time, and that neither recovery nor its
+// own session moved, was recorded before the time was: it ended then.
+func operatorMoved(at Attempt) time.Time {
+	if at.Moved() && at.Recovery == "" && at.OwnMove.IsZero() && at.OperatorMove.IsZero() {
 		return at.Ended
-	case at.MoveHost == "":
-		return time.Time{}
 	}
-	return latest(at.OwnMove, at.OperatorMove)
+	return at.OperatorMove
 }
 
 // operatorAsked reports whether the operator, after from, wrote on task or its
-// plan, or typed text in its session that the prompt hook vouched for: text the server doubts is no permission.
+// plan, or typed text in its session that the prompt hook vouched for: text the server doubts, or a harness's own
+// command, is no permission.
 func operatorAsked(tx *Tx, task Item, from time.Time) bool {
 	for _, id := range []string{task.ID, task.Plan} {
 		for u := range tx.UpdatesAboutNewestFirst(id) {
 			if !u.At.After(from) {
 				break
 			}
-			if u.Author == "operator" && slices.Contains(spoken, u.Kind) || u.Pane != nil && u.Pane.Vouched {
+			if u.Author == "operator" && slices.Contains(spoken, u.Kind) || u.Pane != nil && u.Pane.Vouched && !isHarnessCommand(u.Body) {
 				return true
 			}
 		}

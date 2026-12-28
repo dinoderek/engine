@@ -273,60 +273,96 @@ func (h *shuttle) refused(a Actor, host, want string) {
 	}
 }
 
-// Two hosts never pass a task back and forth: a move back to one that a
-// session already moved it off needs the operator's word, given after that
-// move and lately. The word that asked for the first move does not count.
+// Two hosts never pass a task back and forth: a move back to one it
+// ran on needs the operator's word, given after it left and lately. The word that asked for the first move does not count.
 func TestASessionMovesBackOnlyAfterTheOperatorsLaterWord(t *testing.T) {
 	t.Parallel()
 	h, first := newShuttle(t)
 	h.says("Move to the Mac")
 	call(t, h.s, first, moveSelf(h.task.ID, "mac"))
 	second := h.start("mac")
-	const back = "already moved off host devbox"
+	const back = "ran on host devbox before"
 	h.refused(second, "devbox", back)
 	h.says("Go back to devbox")
 	h.now = h.now.Add(askedWithin)
 	h.refused(second, "devbox", back)
 	h.says("Go back to devbox")
 	call(t, h.s, second, moveSelf(h.task.ID, "devbox"))
-	h.refused(h.start("devbox"), "mac", "already moved off host mac")
+	h.refused(h.start("devbox"), "mac", "ran on host mac before")
 }
 
-// A move back is barred whoever made the return leg: recovery's move between
-// two of the sessions' own does not open the way again.
-func TestRecoverysMoveDoesNotLetASessionMoveBack(t *testing.T) {
+// A move back is barred however the task came back: moved by recovery, or
+// placed again after a death or a loss that no move records.
+func TestASessionMovesBackOnNoOtherReturnLeg(t *testing.T) {
+	t.Parallel()
+	for name, end := range map[string]func(h *shuttle, on Attempt){
+		"recovery's move": func(h *shuttle, on Attempt) {
+			call(h.t, h.s, coordinator, Request{Op: "recovery-move", ID: h.task.ID, Key: Secret(), Transition: &Transition{Attempt: on.ID, Run: on.RunID}})
+		},
+		"a death": func(h *shuttle, on Attempt) {
+			editAttempt(h.t, h.s.Store, on.ID, func(at *Attempt) { at.State, at.Reason, at.Ended = "ended", EndVanished, h.s.now() })
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			h, first := newShuttle(t)
+			call(t, h.s, first, moveSelf(h.task.ID, "mac"))
+			on := h.start("mac").Attempt
+			h.says("Do try the Mac") // before it left: no word on going back
+			end(h, mustSnapshot(t, h.s).Attempts[on])
+			third := h.start("devbox")
+			h.refused(third, "mac", "ran on host mac before")
+			h.says("Try the Mac again")
+			call(t, h.s, third, moveSelf(h.task.ID, "mac"))
+		})
+	}
+}
+
+// A dispatch that opened no window on a host is no run there.
+func TestASessionMovesWhereItsTaskNeverStarted(t *testing.T) {
 	t.Parallel()
 	h, first := newShuttle(t)
 	call(t, h.s, first, moveSelf(h.task.ID, "mac"))
-	replace := func(op string) Attempt {
-		on := h.start("mac").Attempt
-		at := mustSnapshot(t, h.s).Attempts[on]
-		return *call(t, h.s, coordinator, Request{Op: op, ID: h.task.ID, Key: Secret(), Transition: &Transition{Attempt: on, Run: at.RunID}}).Attempt
-	}
-	if left := leftHost(replace("recovery-restart")); !left.IsZero() {
-		t.Fatalf("a restart in place left its host at %s", left)
-	}
-	replace("recovery-move")
-	third := h.start("devbox")
-	h.refused(third, "mac", "already moved off host mac")
-	h.says("Try the Mac again")
-	call(t, h.s, third, moveSelf(h.task.ID, "mac"))
+	on := h.start("mac").Attempt
+	editAttempt(t, h.s.Store, on, func(at *Attempt) {
+		at.State, at.Reason, at.Ended, at.Window = "ended", EndVanished, h.s.now(), ""
+	})
+	call(t, h.s, h.start("devbox"), moveSelf(h.task.ID, "mac"))
 }
 
-// The operator's move off a host still counts once a session, on their word,
-// moved the task on to a third.
+// The operator's move off a host, naming another or none, still counts once a
+// session, on their word, moved the task on to a third: that word does not
+// also send it back. So does one recorded before its time was.
 func TestASessionDoesNotReturnWhereTheOperatorMovedTheTaskFrom(t *testing.T) {
 	t.Parallel()
-	h, _ := newShuttle(t)
-	fleet := h.s.Hosts()
-	fleet.Hosts = append(slices.Clone(fleet.Hosts), HostRow{Name: "third", Harnesses: []string{"claude"}})
-	h.s.Hosts = func() HostStatus { return fleet }
-	call(t, h.s, op, Request{Op: "task-move", ID: h.task.ID, Move: &MoveRequest{Host: "mac"}})
-	second := h.start("mac")
-	h.says("The third host will do")
-	call(t, h.s, second, moveSelf(h.task.ID, "third"))
-	h.now = h.now.Add(askedWithin)
-	h.refused(h.start("third"), "devbox", "already moved off host devbox")
+	for name, r := range map[string]Request{
+		"to a host":     {Op: "task-move", Move: &MoveRequest{Host: "mac"}},
+		"to any other":  {Op: "task-move", Move: &MoveRequest{}},
+		"with its host": {Op: "host-move", ID: "devbox", Move: &MoveRequest{}},
+		"before times":  {Op: "task-move", Body: "old", Move: &MoveRequest{Host: "mac"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			h, first := newShuttle(t)
+			fleet := h.s.Hosts()
+			fleet.Hosts = append(slices.Clone(fleet.Hosts), HostRow{Name: "third", Harnesses: []string{"claude"}})
+			h.s.Hosts = func() HostStatus { return fleet }
+			if r.ID == "" {
+				r.ID = h.task.ID
+			}
+			call(t, h.s, op, r)
+			if r.Body == "old" {
+				editAttempt(t, h.s.Store, first.Attempt, func(at *Attempt) { at.OperatorMove = time.Time{} })
+			}
+			edit(t, h.s.Store, func(tx *Tx) { tx.PutHost("devbox", HostRecord{}) }) // moving a host's tasks pauses it
+			second := h.start("mac")
+			h.refused(second, "devbox", "the operator moved "+h.task.ID)
+			h.refused(second, "third", "the operator moved "+h.task.ID)
+			h.says("The third host will do")
+			call(t, h.s, second, moveSelf(h.task.ID, "third"))
+			h.refused(h.start("third"), "devbox", "ran on host devbox before")
+		})
+	}
 }
 
 // Text typed in the session's pane is the operator's word only when its
@@ -342,7 +378,8 @@ func TestOnlyVouchedPaneTextLetsASessionMoveBack(t *testing.T) {
 	}
 	editAttempt(t, h.s.Store, second.Attempt, func(at *Attempt) { at.PaneKey = hex.EncodeToString(pub) })
 	call(t, h.s, second, Request{Op: "pane-input", Key: Secret(), Body: "Go back to devbox"})
-	h.refused(second, "devbox", "already moved off host devbox")
+	call(t, h.s, second, vouched(priv, second.Attempt, "/compact", time.Time{}))
+	h.refused(second, "devbox", "ran on host devbox before")
 	call(t, h.s, second, vouched(priv, second.Attempt, "Go back to devbox", time.Time{}))
 	call(t, h.s, second, moveSelf(h.task.ID, "devbox"))
 }
