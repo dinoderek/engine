@@ -29,8 +29,7 @@ func (d *delivery) relaxPlan() control.Item {
 // main changing file, the last while the request was made.
 func behindFinal(t *testing.T, relaxed bool, file string) (*delivery, control.Actor, control.Item) {
 	t.Helper()
-	d := newDelivery(t, false)
-	d.integrateAll()
+	d, _, _ := integratedDelivery(t, false)
 	repo := d.item(d.plan.Repo)
 	if relaxed {
 		repo = d.relaxPlan()
@@ -112,8 +111,7 @@ func TestAPlanBehindItsBaseIsHandedBackWithItsScope(t *testing.T) {
 // Migrations on both sides need the full command.
 func TestAPlanAndMainBothMigratingNeedTheFullCommand(t *testing.T) {
 	t.Parallel()
-	d := newDelivery(t, false)
-	d.integrateAll()
+	d, _, _ := integratedDelivery(t, false)
 	repo := d.item(d.plan.Repo)
 	execute(t, d.c.Service, control.Request{Op: "repo-behind", ID: repo.ID, Version: repo.Version, State: "relaxed",
 		Item: control.Item{BehindRule: &control.BehindRule{Full: []string{"build"}, Exclusive: []string{"db"},
@@ -270,8 +268,7 @@ func TestARelaxedPlanStillNeedsItsNamedChecks(t *testing.T) {
 func TestAnOldMapNeverDeliversAPlanWhileBehind(t *testing.T) {
 	t.Parallel()
 	for _, file := range []string{"ui/a", "go.mod"} {
-		d := newDelivery(t, false)
-		d.integrateAll()
+		d, _, _ := integratedDelivery(t, false)
 		repo := d.item(d.plan.Repo)
 		execute(t, d.c.Service, control.Request{Op: "repo-behind", ID: repo.ID, Version: repo.Version, State: "relaxed",
 			Item: control.Item{BehindRule: &control.BehindRule{Paths: map[string][]string{"file": {"feature"}, "ui/": {"ui"}, "go.mod": {"build"}}}}})
@@ -425,8 +422,7 @@ func TestAPlanFarBehindIsDeliveredUpToTheMapsLimit(t *testing.T) {
 	for name, limit := range map[string]int{"no map file": 0, "at the limit": 12, "past the limit": 11} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			d := newDelivery(t, false)
-			d.integrateAll()
+			d, _, _ := integratedDelivery(t, false)
 			repo := d.item(d.plan.Repo)
 			repo = execute(t, d.c.Service, control.Request{Op: "repo-behind", ID: repo.ID, Version: repo.Version, State: "relaxed",
 				Item: control.Item{BehindRule: &control.BehindRule{CommitLimit: limit}}})

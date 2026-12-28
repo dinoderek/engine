@@ -29,6 +29,8 @@ const (
 type github struct {
 	t    *testing.T
 	bare string
+	// home is the merging host's, empty until its first call (deps).
+	home string
 	prs  map[int]*pullRequest
 	// merges are the PRs gh pr merge merged, in order.
 	merges []int
@@ -49,14 +51,20 @@ func newGitHub(t *testing.T, bare string) *github {
 	return &github{t: t, bare: bare, prs: map[int]*pullRequest{}}
 }
 
-// deps are those of a host that holds engine's clone of the origin.
+// deps are those of the one host that merges here, which holds engine's
+// clone of the origin from the first call on.
 func (g *github) deps() hostops.Deps {
 	g.t.Helper()
-	d := hostops.Deps{Home: g.t.TempDir(), Run: g.run}
+	d := hostops.Deps{Home: g.home, Run: g.run}
+	if d.Home != "" {
+		return d
+	}
+	d.Home = g.t.TempDir()
 	repos := session.Repos{Run: g.run, Home: d.Home, Control: true, RemoteURL: g.bare}
 	if _, err := repos.Sync(session.Repo{Owner: "owner", Name: "demo"}); err != nil {
 		g.t.Fatal(err)
 	}
+	g.home = d.Home
 	return d
 }
 

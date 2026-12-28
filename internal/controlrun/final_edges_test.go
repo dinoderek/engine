@@ -16,8 +16,7 @@ import (
 // requested delivery; it returns the acceptance task's execution.
 func requestedFinal(t *testing.T) (*delivery, control.Actor) {
 	t.Helper()
-	d := newDelivery(t, false)
-	d.integrateAll()
+	d, _, _ := integratedDelivery(t, false)
 	w := d.worker(d.acc)
 	d.takeTurn(w)
 	d.deliver(w, gate)

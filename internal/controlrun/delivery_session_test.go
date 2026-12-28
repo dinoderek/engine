@@ -30,8 +30,7 @@ func windowOf(task control.Item) string { return "demo-" + strings.TrimPrefix(ta
 // to its current host, whose clone fetches the candidate from origin.
 func TestAMovedExecutorsIntegrationRunsOnItsNewHost(t *testing.T) {
 	t.Parallel()
-	d := newDelivery(t, false)
-	d.started()
+	d := startedDelivery(t, false)
 	mac := &host{status: hostops.Status{FreeSlots: 1, FreeHeavySlots: 1}, launches: map[string]hostops.ControlRequest{}}
 	gmac := newGitHost(t, mac, true)
 	d.others = append(d.others, mac)
@@ -63,8 +62,7 @@ func TestAMovedExecutorsIntegrationRunsOnItsNewHost(t *testing.T) {
 // pushing nothing: its worktree and branch stay for the plan's delivery.
 func TestAnIntegratedSessionIsReleasedKeepingItsBranch(t *testing.T) {
 	t.Parallel()
-	d := newDelivery(t, false)
-	d.started()
+	d := startedDelivery(t, false)
 	d.c.Wake = func(reconcile.Session, string) error { return nil }
 	worker := d.worker(d.one)
 	d.request(worker, d.one, "one.txt", "one\n")
@@ -88,8 +86,7 @@ func TestAnIntegratedSessionIsReleasedKeepingItsBranch(t *testing.T) {
 // commit on the new tip then finishes it.
 func TestATasksLandedSyncWakesItsSessionAndKeepsIt(t *testing.T) {
 	t.Parallel()
-	d := newDelivery(t, false)
-	d.started()
+	d := startedDelivery(t, false)
 	var wakes []string
 	d.c.Wake = func(s reconcile.Session, text string) error { wakes = append(wakes, s.Name+": "+text); return nil }
 	worker, attempt := d.worker(d.one), d.item(d.one.ID).Attempt
@@ -123,8 +120,7 @@ func TestATasksLandedSyncWakesItsSessionAndKeepsIt(t *testing.T) {
 // turn's does.
 func TestAnIntegrateTurnWakeWaitsForCapacity(t *testing.T) {
 	t.Parallel()
-	d := newDelivery(t, false)
-	d.started()
+	d := startedDelivery(t, false)
 	wakes := map[string]int{}
 	d.c.Wake = func(s reconcile.Session, _ string) error { wakes[s.Name]++; return nil }
 	d.request(d.worker(d.one), d.one, "one.txt", "one\n")
