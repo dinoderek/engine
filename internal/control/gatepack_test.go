@@ -81,6 +81,39 @@ func TestStoredRunsAreConverted(t *testing.T) {
 	}
 }
 
+// The conversion runs beside submitted runs, deletions and reads: a read
+// sees each run whole throughout, and every run ends stored once.
+func TestTheConversionRunsBesideOtherWork(t *testing.T) {
+	t.Parallel()
+	s, runs, want := unpacked(t, 12)
+	p, logged := packer(s)
+	done := make(chan struct{})
+	go func() { defer close(done); p.run(t.Context()) }()
+	added := 0
+	for converting := true; converting || added < 5; added++ {
+		id := fmt.Sprintf("new-%03d", added)
+		putRun(t, s, "r2", interleaved(id, s.now()), s.now())
+		if added%2 == 1 {
+			writeTx(t, s, func(tx *Tx) { tx.DeleteGateRun("r2", id) })
+		}
+		for name, got := range gateReads(t, s, "r1", runs) {
+			if !reflect.DeepEqual(got, want[name]) {
+				t.Fatalf("%s reads differently while runs are converted", name)
+			}
+		}
+		select {
+		case <-done:
+			converting = false
+		default:
+		}
+	}
+	<-done
+	wantPacked(t, s, runs, want, every)
+	if n, want := rowsWhere(t, s, "gate_blocks", "repo='r2'"), 3*((added+1)/2); n != want || len(logged()) > 0 {
+		t.Errorf("%d blocks of the runs submitted meanwhile, want %d; logged %q", n, want, logged())
+	}
+}
+
 // Stopped between two runs or within one, the conversion leaves each run
 // whole, in rows or in blocks, and a restart ends with every run once.
 func TestAnInterruptedConversionCarriesOn(t *testing.T) {

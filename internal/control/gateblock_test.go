@@ -102,6 +102,15 @@ func generatedGate(run string, started time.Time, n int) gate.Record {
 	return rec
 }
 
+// largeGate is how many tests a large gate has. The race detector slows the
+// store many times over, so a build with it takes a tenth.
+func largeGate() int {
+	if raceEnabled {
+		return 6000
+	}
+	return 60000
+}
+
 // gateReads is what every reader of a run's rows returns for runs.
 func gateReads(t *testing.T, s Service, repo string, runs []string) map[string]any {
 	t.Helper()
@@ -131,8 +140,9 @@ func TestEveryReaderReadsBlocksAsItReadsRows(t *testing.T) {
 	untested, bare := gateRecord("untested", at), laneOnly("bare", at, 5)
 	untested.Tests, untested.Coverage = nil, untested.Coverage[2:]
 	records := map[string]gate.Record{"plain": gateRecord("plain", at), "interleaved": interleaved("interleaved", at), "untested": untested,
-		"bare": bare, "many": generatedGate("many", at, 60000)}
+		"bare": bare, "many": generatedGate("many", at, largeGate())}
 	s := service(t)
+	s.Store.writeTimeout = time.Minute // the race detector slows the rewrite to rows
 	var runs []string
 	for name, rec := range records {
 		runs = append(runs, name)
@@ -342,7 +352,7 @@ func TestARunsBlocksTakeASixthOfItsRows(t *testing.T) {
 	}
 }
 
-// A block's bytes come only from its rows, so packing is repeatable.
+// A block gives back every line in order, the empty places included.
 func TestPackingGivesBackEveryLine(t *testing.T) {
 	t.Parallel()
 	s := service(t)
