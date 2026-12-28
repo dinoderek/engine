@@ -35,7 +35,7 @@ func (c *Coordinator) view(tx *control.Tx, id string, fleet reconcile.Fleet) rec
 	root, _ := tx.Item(id)
 	fleet.Now, fleet.Limits = c.now(), control.HarnessLimits(tx)
 	fleet = applyBackendBalance(tx, fleet)
-	fleet.Hosts = pausedHosts(tx, fleet.Hosts)
+	fleet.Hosts = pausedHosts(tx, fleet.Hosts, fleet.Now)
 	v := reconcile.View{Now: fleet.Now, Fleet: fleet, Root: withSession(tx, root, fleet)}
 	c.limitPlacement(tx, &v.Root)
 	v.Root.ReleaseFailed = c.failureOf(v.Root)
@@ -70,12 +70,13 @@ func applyBackendBalance(tx *control.Tx, fleet reconcile.Fleet) reconcile.Fleet 
 	return fleet
 }
 
-// pausedHosts is hosts with their pauses marked and their records; the
-// pass's own list is left as it was.
-func pausedHosts(tx *control.Tx, hosts []reconcile.HostLoad) []reconcile.HostLoad {
+// pausedHosts is hosts with their pauses marked and their records, less a
+// quiet hold that ended by now; the pass's own list is left as it was.
+func pausedHosts(tx *control.Tx, hosts []reconcile.HostLoad, now time.Time) []reconcile.HostLoad {
 	out := slices.Clone(hosts)
 	for i := range out {
 		host := tx.Host(out[i].Name)
+		host.Quiet = host.QuietAt(now)
 		out[i].Paused, out[i].PauseSubscriptionsOnly, out[i].Record = host.Paused, host.PauseSubscriptionsOnly, host
 	}
 	return out

@@ -2,8 +2,6 @@
 
 > **Owns:** initiative records, files, measurements, rights, operation scope and dashboard pages. **Not here:** its page for people without engine and closing (`initiative-page.md`), plans and tasks (`control-server.md`), dropping and deleting them (`changing-work.md`).
 
-An initiative ties plans to a goal.
-
 ## The record
 
 An initiative is an item of kind `initiative`, ID prefix `n`, state `open` or
@@ -66,7 +64,7 @@ The operator does everything, and alone restores a hidden file, closes and
 reopens. The
 initiative's own session (`initiative-sessions.md`) has the rights in
 `sessionRights`: its records, page and rounds, what of its plans is not approved yet,
-how one ended, a stop it may undo, and approval on the operator's words. It
+how one ended, a stop it may undo, approval on the operator's words, and its own quiet hold of a host. It
 reads what their cards depend on. A session of one of its plans reads its brief, page and thread, records
 findings, and manages files and measurements. Any other plan's session sees
 nothing of it.

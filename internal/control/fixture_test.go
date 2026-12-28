@@ -140,6 +140,7 @@ func TestMigratingTheVersion6FixtureAnswersEveryReadAsBefore(t *testing.T) {
 	}
 	ops["balance-show"] = true
 	emptyDecisionReads(t, s, ops)
+	noQuietHold(t, s, ops)
 	emptyProgressRead(t, s, ops)
 	checkStatusRead(t, s, ops)
 	defaultReportSettings(t, s, ops)
@@ -151,6 +152,15 @@ func TestMigratingTheVersion6FixtureAnswersEveryReadAsBefore(t *testing.T) {
 		}
 	}
 	checkAggregates(t, s, reads)
+}
+
+// noQuietHold checks that a store from before quiet holds has none.
+func noQuietHold(t *testing.T, s Service, ops map[string]bool) {
+	t.Helper()
+	if got := call(t, s, op, Request{Op: OpHostQuietShow, ID: "devbox"}).Host; got.Quiet != nil {
+		t.Errorf("the migrated store holds a host quiet: %+v", got.Quiet)
+	}
+	ops[OpHostQuietShow] = true
 }
 
 // initiativeReads checks that a store from before initiatives has none, and

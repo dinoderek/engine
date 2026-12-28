@@ -8,9 +8,9 @@ import (
 	"time"
 )
 
-// HostChange is what a host-pause, host-resume or host-move did to one host:
-// whether it is paused now and since when, and for a move the tasks it moved
-// and those it could not.
+// HostChange is what a host-pause, host-resume, host-move or quiet hold did to
+// one host: whether it is paused now and since when, and for a move the tasks
+// it moved and those it could not.
 type HostChange struct {
 	Name     string    `json:"name"`
 	Paused   bool      `json:"paused"`
@@ -19,6 +19,12 @@ type HostChange struct {
 	// upgrade release or a resume lifted.
 	Upgrade  *UpgradeHold `json:"upgrade_hold,omitempty"`
 	Released *UpgradeHold `json:"released,omitempty"`
+	// Quiet is the quiet hold on the host now, and QuietEnded the one its end
+	// or a resume ended. Running, in a quiet hold's reply only, are the
+	// sessions still running on the host.
+	Quiet      *QuietHold    `json:"quiet_hold,omitempty"`
+	QuietEnded *QuietHold    `json:"quiet_ended,omitempty"`
+	Running    []HostSession `json:"running,omitzero"`
 	// Moved are the tasks moved off the host, in task order. Left are the
 	// ones whose dispatch was still in flight: they have no session to
 	// move yet, and a later host move takes them.
@@ -30,24 +36,28 @@ type HostChange struct {
 // A paused host takes no new session: placement skips it, and a dispatch of
 // a pass that read the record earlier is refused (reserve). Sessions already
 // running there carry on. Pausing a paused host, or resuming one that is not,
-// changes nothing. A resume lifts an upgrade's hold too.
+// changes nothing. A resume lifts an upgrade's hold and a quiet hold too.
 func (s Service) pauseHost(tx *Tx, a Actor, r Request) (Response, error) {
 	resume := r.Op == "host-resume"
 	if err := s.hostTarget(tx, a, r, resume); err != nil {
 		return Response{}, err
 	}
-	held := tx.Host(r.ID).Upgrade
+	held, quiet := tx.Host(r.ID).Upgrade, tx.Host(r.ID).QuietAt(s.now())
 	change := s.setPaused(tx, r.ID, !resume, false)
 	if resume && held != nil {
 		liftUpgrade(tx, r.ID)
 		change.Released = held
 	}
-	change.Upgrade = tx.Host(r.ID).Upgrade
+	if resume && quiet != nil {
+		setQuiet(tx, r.ID, nil)
+		change.QuietEnded = quiet
+	}
+	change.Upgrade, change.Quiet = tx.Host(r.ID).Upgrade, tx.Host(r.ID).QuietAt(s.now())
 	return Response{Host: &change}, nil
 }
 
 // hostTarget checks that an operator names a host hosts.toml has. A resume
-// also takes a paused host the file no longer has, so its pause can be lifted.
+// also takes a paused or held host the file no longer has, so that can be lifted.
 func (s Service) hostTarget(tx *Tx, a Actor, r Request, resume bool) error {
 	if err := operator(a); err != nil {
 		return err
@@ -55,7 +65,7 @@ func (s Service) hostTarget(tx *Tx, a Actor, r Request, resume bool) error {
 	if r.ID == "" {
 		return problem(400, "%s names a host", r.Op)
 	}
-	if rec := tx.Host(r.ID); resume && (rec.Paused || rec.Upgrade != nil) {
+	if rec := tx.Host(r.ID); resume && (rec.Paused || rec.Upgrade != nil || rec.QuietAt(s.now()) != nil) {
 		return nil
 	}
 	return knownHost(s.fleet(), r.ID)
@@ -84,10 +94,14 @@ func (s Service) setPaused(tx *Tx, host string, paused, subscriptionOnly bool) H
 	return HostChange{Name: host, Paused: rec.Paused, PausedAt: rec.PausedAt}
 }
 
-// dispatchTarget refuses a dispatch of item to a paused host, or anywhere its
-// move does not send it.
-func dispatchTarget(tx *Tx, item Item, host, harness, key string) error {
-	if tx.Host(host).LaunchPaused(key) {
+// dispatchTarget refuses a dispatch of item to a paused or held host, or
+// anywhere its move does not send it.
+func (s Service) dispatchTarget(tx *Tx, item Item, host, harness, key string) error {
+	rec, now := tx.Host(host), s.now()
+	if quiet := rec.QuietAt(now); quiet != nil {
+		return problem(409, "host %s is %s", host, quiet.Text())
+	}
+	if rec.LaunchPaused(key, now) {
 		return problem(409, "host %s is paused", host)
 	}
 	return moveDestination(tx, item, host, harness)

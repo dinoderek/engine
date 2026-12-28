@@ -42,7 +42,7 @@ func TestAnUpgradeHoldSurvivesAReopenAndMovesTheGeneration(t *testing.T) {
 	s.Store = reopened
 	for _, name := range []string{"devbox", "spare"} {
 		rec := hostRec(t, s, name)
-		if rec.Upgrade == nil || *rec.Upgrade != (UpgradeHold{Run: "run-a", Commit: holdCommit, Since: t0}) || rec.ReadyGen != 1 || !rec.LaunchPaused("key") {
+		if rec.Upgrade == nil || *rec.Upgrade != (UpgradeHold{Run: "run-a", Commit: holdCommit, Since: t0}) || rec.ReadyGen != 1 || !rec.LaunchPaused("key", t0) {
 			t.Errorf("%s after reopen: %+v", name, rec)
 		}
 		if rec.Paused || rec.PausedBy() != "" {
@@ -153,7 +153,7 @@ func TestAResumeLiftsAnUpgradeHold(t *testing.T) {
 	if got.Paused || got.Upgrade != nil || got.Released == nil || got.Released.Run != "run-a" {
 		t.Fatalf("resume: %+v", got)
 	}
-	if rec := hostRec(t, s, "spare"); rec.Upgrade != nil || rec.ReadyGen != 2 || rec.LaunchPaused("") {
+	if rec := hostRec(t, s, "spare"); rec.Upgrade != nil || rec.ReadyGen != 2 || rec.LaunchPaused("", s.now()) {
 		t.Errorf("spare after resume: %+v", rec)
 	}
 	if again := pause(t, s, "resume", "spare", ""); again.Released != nil {

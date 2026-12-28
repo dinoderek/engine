@@ -24,6 +24,7 @@ func listReads(repo, plan string) map[string]Request {
 		"list tasks":           {Op: "list", State: "task"},
 		"list a plan's tasks":  {Op: "list", State: "task", ID: plan},
 		"attempts":             {Op: "attempts"},
+		"sessions on a host":   {Op: OpHostQuietShow, ID: "devbox"},
 		"plan-view":            {Op: "plan-view", ID: plan},
 		"plan-detail":          {Op: "plan-detail", ID: plan},
 		"updates":              {Op: "updates"},

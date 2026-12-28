@@ -56,6 +56,9 @@ type HostRecord struct {
 	// ReadyGen moves on with each upgrade hold set or lifted: a readiness
 	// answer asked under another generation places no work on the host.
 	ReadyGen int `json:"ready_gen,omitempty"`
+	// Quiet is the last quiet hold on the host, apart from its pause and an
+	// upgrade's hold. Read it with QuietAt: it may have ended (quiethold.go).
+	Quiet *QuietHold `json:"quiet_hold,omitempty"`
 }
 
 // HostEvent is one attempt a host event took: its item, and when.
@@ -65,10 +68,10 @@ type HostEvent struct {
 	At      time.Time `json:"at"`
 }
 
-// LaunchPaused reports whether this pause, or an upgrade's hold, applies to
-// a launch on key.
-func (h HostRecord) LaunchPaused(key string) bool {
-	return h.Upgrade != nil || h.Paused && (key == "" || !h.PauseSubscriptionsOnly)
+// LaunchPaused reports whether this pause, an upgrade's hold or a quiet hold
+// applies to a launch on key at now.
+func (h HostRecord) LaunchPaused(key string, now time.Time) bool {
+	return h.Upgrade != nil || h.QuietAt(now) != nil || h.Paused && (key == "" || !h.PauseSubscriptionsOnly)
 }
 
 // TmuxRead is what a successful read of a host showed of its tmux server.

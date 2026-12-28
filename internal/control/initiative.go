@@ -357,7 +357,7 @@ func (c *changing) deleteInitiative(item Item, d Deletion) {
 	c.s.endRounds(c.tx, item.ID, "the initiative was deleted")
 	notes := c.plansStay(item, "Its plans stay, linked to no initiative: %s.")
 	if k, ok := c.tx.KeptSession(item.ID); ok && k.Open {
-		c.s.endKept(c.tx, c.a, k, EndClosed, "closed: the initiative was deleted")
+		c.s.closeKept(c.tx, c.a, k, "closed: the initiative was deleted")
 		notes = append(notes, "Its session closes.")
 	}
 	c.set(item.ID, "deleted", notes...)

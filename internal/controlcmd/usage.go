@@ -66,6 +66,7 @@ const Usage = "Plans and tasks accept names or IDs, ignoring case. --repo also a
 	"engine host status --all [--json]\n" +
 	"engine host log <host> [--before <sequence>]   (what the coordinator noted about the host, newest first)\n" +
 	"engine host pause|resume <host> [--json]\n" +
+	quietUsage + "   (starts no new session there, for at most 3 hours; alone, shows the hold and what still runs)\n" +
 	"engine host move <host> [--harness <harness>] [--yes] [--json]\n" +
 	"engine recovery status [--json]\n" +
 	"engine review submit|dispose|list|metrics …   (engine review for its usage)\n" +

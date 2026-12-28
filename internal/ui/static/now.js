@@ -25,11 +25,12 @@ window.engine.now = function (o) {
     const parts = [];
     if (h.paused) parts.push(h.pause_subscriptions_only ? "Subscriptions paused" : "Paused");
     if (h.upgrade_hold) parts.push("Upgrade hold");
+    if (h.quiet_hold) parts.push("Held quiet for " + h.quiet_hold.by + " until " + moment(h.quiet_hold.until));
     if (h.unreachable) return [...parts, "Unreachable — " + h.unreachable];
     parts.push((h.slots - h.free_slots) + " of " + h.slots + " busy, " + h.free_slots + " free",
       "Heavy " + h.heavy_busy + " of " + h.heavy_slots + " busy, " + h.free_heavy_slots + " free");
     for (const [name, why] of Object.entries(h.unlaunchable || {})) parts.push("Cannot launch " + name + " — " + why);
-    if (h.free_slots && !h.broken && !h.paused && !h.upgrade_hold && !h.unready) parts.push(h.free_heavy_slots ? "Light or heavy work" : "Light work only");
+    if (h.free_slots && !h.broken && !h.paused && !h.upgrade_hold && !h.quiet_hold && !h.unready) parts.push(h.free_heavy_slots ? "Light or heavy work" : "Light work only");
     if (h.unready) parts.push("Unready — " + h.unready);
     if (h.runs_error) parts.push("Runs unavailable — " + h.runs_error);
     if (h.signed_out) parts.push("Signed out — " + h.signed_out.join(", "));

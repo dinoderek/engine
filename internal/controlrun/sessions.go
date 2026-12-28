@@ -159,7 +159,7 @@ func (l *Sessions) Pass() error {
 func (l *Sessions) work() ([]control.SessionWork, error) {
 	var work []control.SessionWork
 	err := read(l.Service.Store, func(tx *control.Tx) error {
-		work = tx.SessionWork()
+		work = tx.SessionWork(l.now())
 		return tx.Err()
 	})
 	return work, err

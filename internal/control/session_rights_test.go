@@ -44,6 +44,9 @@ func TestEveryOperationButItsRightsIsRefusedToAnInitiativesSession(t *testing.T)
 	served := append(servedOps(t), OpObservationSubmit, OpObservationRead, "incident-open")
 	// What a right may name is tried one by one in the tests below.
 	allowed := func(name, id string) bool {
+		if slices.Contains([]string{OpHostQuiet, OpHostQuietEnd, OpHostQuietShow}, name) {
+			return true // its ID names a host
+		}
 		return sessionRights[name] != nil && (id != other.ID && id != plan.ID || id == plan.ID && name == "updates")
 	}
 	for _, name := range served {
@@ -60,7 +63,7 @@ func TestEveryOperationButItsRightsIsRefusedToAnInitiativesSession(t *testing.T)
 			}
 		}
 	}
-	if len(sessionRights) != 29 {
+	if len(sessionRights) != 32 {
 		t.Errorf("it has %d rights: test and document each", len(sessionRights))
 	}
 	for _, name := range slices.Sorted(maps.Keys(sessionRights)) {

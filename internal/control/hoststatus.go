@@ -2,6 +2,7 @@ package control
 
 import (
 	"fmt"
+	"slices"
 	"time"
 )
 
@@ -30,8 +31,11 @@ type HostRow struct {
 	PauseSubscriptionsOnly bool `json:"pause_subscriptions_only,omitempty"`
 	// Upgrade is an upgrade's hold: the host takes no new session until the
 	// upgrade's setup of it passes.
-	Upgrade     *UpgradeHold `json:"upgrade_hold,omitempty"`
-	Unreachable string       `json:"unreachable,omitempty"`
+	Upgrade *UpgradeHold `json:"upgrade_hold,omitempty"`
+	// Quiet is the quiet hold in force when the row was asked for, not when
+	// the pass read the host.
+	Quiet       *QuietHold `json:"quiet_hold,omitempty"`
+	Unreachable string     `json:"unreachable,omitempty"`
 	// RunsError says why the host's run records could not be read: its
 	// sessions are unknown.
 	RunsError string `json:"runs_error,omitempty"`
@@ -140,6 +144,10 @@ func (s Service) hostStatus(tx *Tx, a Actor) (Response, error) {
 	out := HostStatus{Hosts: []HostRow{}}
 	if s.Hosts != nil {
 		out = s.Hosts()
+		out.Hosts = slices.Clone(out.Hosts)
+		for i := range out.Hosts {
+			out.Hosts[i].Quiet = tx.Host(out.Hosts[i].Name).QuietAt(s.now())
+		}
 	}
 	if total := tx.ArchiveTotal(); total.Files > 0 {
 		out.Archive = &total

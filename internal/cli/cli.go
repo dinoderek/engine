@@ -110,6 +110,9 @@ commands:
   host status --all [--json]
                             every host's reachability, windows, quota and
                             readiness, from the coordinator's latest pass
+  host quiet <host> --for <duration> --why <text>
+                            start no new session there for a time; alone, show
+                            the hold and what still runs, or --end it
   host log <host>           what the coordinator noted about a host
   key provision|status|smoke
                             enroll or rotate a named API key on this host from
