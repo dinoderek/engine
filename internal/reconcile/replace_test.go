@@ -256,8 +256,8 @@ func TestARestartedPlannerStartsAgainThoughCardsExist(t *testing.T) {
 	}
 }
 
-// A release says who moved the task: the operator, or recovery's restart
-// or move.
+// A release says who moved the task: the operator, its own session, or
+// recovery's restart or move.
 func TestAReleaseSaysWhoMovedTheTask(t *testing.T) {
 	for host, want := range map[string]string{"devbox": "recovery restarts its session", "": "recovery moved its task"} {
 		mv := recoveredBy(2, host)
@@ -268,5 +268,10 @@ func TestAReleaseSaysWhoMovedTheTask(t *testing.T) {
 	}
 	if got := movedText(Item{}, moved(2, "running", "", "").Current); got != "the operator moved its task" {
 		t.Errorf("operator: %q", got)
+	}
+	own := moved(2, "running", "", "").Current
+	own.SelfMoved = true
+	if got := movedText(Item{}, own); got != "its own session moved its task" {
+		t.Errorf("its session: %q", got)
 	}
 }

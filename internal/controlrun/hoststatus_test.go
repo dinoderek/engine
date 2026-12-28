@@ -30,6 +30,9 @@ func TestAPassStoresTheFleetAndTheOpReturnsIt(t *testing.T) {
 	board := &HostBoard{Now: func() time.Time { return boardAt }}
 	c.Board = board
 	c.Service.Hosts = board.Status
+	devbox := c.Config.Hosts["devbox"]
+	devbox.Capabilities = []string{"linux"}
+	c.Config.Hosts["devbox"] = devbox
 	h.status.Slots, h.status.HeavySlots = 2, 1
 	h.status.Quota = map[string]session.Quota{"claude": {Harness: "claude", Windows: map[string]session.QuotaWindow{"5h": {Used: 40, ResetsAt: 1700000000}}}}
 	h.status.SignedOut = []string{"codex"}
@@ -52,6 +55,9 @@ func TestAPassStoresTheFleetAndTheOpReturnsIt(t *testing.T) {
 	row := got.Hosts[0]
 	if row.Name != "devbox" || row.Slots != 2 || row.HeavySlots != 1 || !reflect.DeepEqual(row.SignedOut, []string{"codex"}) {
 		t.Fatalf("host: %+v", row)
+	}
+	if declared := c.Config.Hosts["devbox"]; !reflect.DeepEqual(row.Harnesses, declared.Harnesses) || !reflect.DeepEqual(row.Capabilities, declared.Capabilities) {
+		t.Fatalf("declared: harnesses %v, capabilities %v; want %v, %v", row.Harnesses, row.Capabilities, declared.Harnesses, declared.Capabilities)
 	}
 	if want := []control.HostQuota{{Harness: "claude", Window: "5h", Used: 40, ResetsAt: 1700000000}}; !reflect.DeepEqual(row.Quota, want) {
 		t.Fatalf("quota: %+v", row.Quota)

@@ -353,6 +353,8 @@ func movedText(t Item, at control.Attempt) string {
 		return "its task waits on another"
 	case at.Reason == control.EndStopped:
 		return "its task was stopped"
+	case at.SelfMoved && at.Recovery == "":
+		return "its own session moved its task"
 	case at.Recovery == "":
 		return "the operator moved its task"
 	case at.MoveHost == at.Host:

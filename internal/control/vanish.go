@@ -29,7 +29,7 @@ const (
 	// task is todo, blocked by that dependency and not held, and its worktree
 	// and branch are kept for the resume.
 	EndWaiting = "waiting"
-	// EndMoved is the operator's or recovery's move: the task keeps its state and merge
+	// EndMoved is the operator's, recovery's or the session's own move: the task keeps its state and merge
 	// queue place, and its next dispatch is a resume where the move names
 	// (Attempt.MoveHost, MoveHarness).
 	EndMoved = "moved"

@@ -32,7 +32,12 @@ type MoveRequest struct {
 // A refused dispatch (RefusedDispatch) opened no window: its move is
 // recorded on it (Ending), for the coordinator to end it before its next
 // launch, and needs no confirmation.
+//
+// A task's own session moves it under narrower rules (moveOwn).
 func (s Service) moveTask(tx *Tx, a Actor, r Request) (Response, error) {
+	if a.Role == "worker" && initiativeSession(tx, a).ID == "" {
+		return s.moveOwn(tx, a, r)
+	}
 	return s.moveTaskOn(tx, a, r, s.fleet(), false)
 }
 
@@ -43,6 +48,10 @@ func (s Service) moveTaskOn(tx *Tx, a Actor, r Request, fleet HostStatus, checke
 	}
 	if r.Move == nil {
 		return Response{}, problem(400, "a move names its destination, even if empty")
+	}
+	why, err := stopWhy(r)
+	if err != nil {
+		return Response{}, err
 	}
 	at, ok := tx.Attempt(item.Attempt)
 	switch {
@@ -63,8 +72,8 @@ func (s Service) moveTaskOn(tx *Tx, a Actor, r Request, fleet HostStatus, checke
 			"the coordinator's latest pass did not read host %s: task %s's session there may still be running and pushing to its branch, "+
 				"though its credential is revoked; confirm to move it anyway", at.Host, item.ID)}
 	}
-	// The operator's move takes over a recovery's: its rules apply now.
-	at.MoveHost, at.MoveHarness, at.MovedBlind, at.Recovery = r.Move.Host, r.Move.Harness, !read, ""
+	// The operator's move takes over recovery's or the session's own: its rules apply now.
+	at.MoveHost, at.MoveHarness, at.MovedBlind, at.Recovery, at.SelfMoved = r.Move.Host, r.Move.Harness, !read, "", false
 	kind, text := "moved", moveText(at)
 	switch at.State {
 	case "dispatching":
@@ -86,7 +95,7 @@ func (s Service) moveTaskOn(tx *Tx, a Actor, r Request, fleet HostStatus, checke
 	// nothing.
 	item.Version++
 	tx.PutItem(item)
-	u := tx.AppendUpdate(a, r, kind, EndMoved+": the operator moved the task; "+text, s.now())
+	u := tx.AppendUpdate(a, Request{ID: item.ID}, kind, because(EndMoved+": the operator moved the task; "+text, why), s.now())
 	return Response{Item: &item, Attempt: &at, Updates: []Update{u}}, nil
 }
 
@@ -178,7 +187,7 @@ func moveText(at Attempt) string {
 }
 
 // moveDestination refuses a dispatch of a task whose current attempt ended
-// by the operator's or recovery's move (Moved) anywhere its move does not send it.
+// by a move (Moved) anywhere its move does not send it.
 func moveDestination(tx *Tx, item Item, host, harness string) error {
 	at, ok := tx.Attempt(item.Attempt)
 	if !ok || !at.Moved() {
@@ -195,8 +204,8 @@ func moveDestination(tx *Tx, item Item, host, harness string) error {
 	return nil
 }
 
-// Moved reports whether the attempt ended by the operator's or recovery's
-// move: it ended EndMoved, or it was a refused dispatch the operator moved,
+// Moved reports whether the attempt ended by the operator's, recovery's or
+// its own session's move: it ended EndMoved, or it was a refused dispatch the operator moved,
 // which ended EndRefused. Its MoveHost and MoveHarness say where the task goes next.
 func (at Attempt) Moved() bool {
 	return at.Reason == EndMoved || at.Reason == EndRefused && at.Ending == EndMoved

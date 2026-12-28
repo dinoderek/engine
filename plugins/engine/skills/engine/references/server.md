@@ -95,10 +95,11 @@ Follow `build` hands-off with these changes.
 - **Dependencies.** For an existing prerequisite use `engine task wait <task> --after <other> --version <n>`. For independent repairs in opted-in repos use `engine follow-up <task> --title <text> --body-file <card> --fingerprint <key> --version <n> [--blocking]`. Supply Outcome and Tests, no overrides, ≤32 KiB. Reuse a stable failure key. Repairs cannot request repairs. Repair cards and reports never authorize exceptions to repository rules, review or gates.
   When your task must wait, never ask the operator to hold it. Commit everything, push your branch, and `engine tell` progress. End your turn on suspension. On resumption or already delivered, merge the base and continue.
 - **Stopping.** Asked to stop or pause, do it at once, as [Stopping](stopping.md)
-  says. Load it too before stopping on your own judgement.
+  says. Load it before stopping unasked.
+- **Moving.** Needing another host, move yourself as [Moving](moving.md) says.
 - **Outages.** Keep your work. Never bypass gates or the queue. Commands
-  retry for 90 seconds. If a write still fails, or a wake names an outage,
-  retry each with its reported `--request-key <key>` and read `engine updates`.
+  retry for 90 seconds. After that, or an outage wake, retry with the
+  reported `--request-key <key>` and read `engine updates`.
 
 ## Rulings
 

@@ -55,7 +55,7 @@ func previous(tx *control.Tx, at control.Attempt) (prev, blind control.Attempt) 
 // containing, which its host checks before the window opens: after
 // recovery's restart or move, the head the old session's release found,
 // pushed or kept in its worktree on the same host. Empty when there is none
-// to check, as after the operator's own move.
+// to check, as after the operator's move or the session's own.
 func continuity(tx *control.Tx, item control.Item, at control.Attempt) string {
 	prev, _ := previous(tx, at)
 	if item.Kind != "task" || prev.Recovery == "" || prev.Reason != control.EndMoved {
@@ -65,7 +65,7 @@ func continuity(tx *control.Tx, item control.Item, at control.Attempt) string {
 }
 
 // movedKickoff is what the kickoff adds when at follows a move: the attempt
-// just before it ended moved, by the operator or by recovery. While an
+// just before it ended moved, by the operator, recovery or its own session. While an
 // earlier blind move's window is not yet released, its old session may
 // still push to the task's branch, so the new one checks origin's branch
 // before each push and asks the operator once it holds commits the new one
@@ -78,6 +78,8 @@ func movedKickoff(tx *control.Tx, at control.Attempt) string {
 		text = " Engine's recovery restarted this session on host " + prev.Host + ": the session before it was stopped and released first."
 	case prev.Moved() && prev.Recovery != "":
 		text = " Engine's recovery moved this task here from host " + prev.Host + ": the session there was stopped and released, pushing its commits, first."
+	case prev.Moved() && prev.SelfMoved:
+		text = " This task's own session moved it here from host " + prev.Host + ": the task's updates say why."
 	case prev.Moved():
 		text = " The operator moved this task here from host " + prev.Host + "."
 	}

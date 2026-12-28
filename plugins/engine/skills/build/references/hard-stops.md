@@ -22,7 +22,8 @@ you decide (`SKILL.md`, "Decisions").
 9. **Review:** a finding you and the reviewer still disagree on after a
    round, or one that asks for a change against the card or its design.
 10. **Environment:** a required gate, tool, sign-in or setting this host
-    lacks.
+    lacks. An engine server task another host can run moves there instead
+    (the `engine` skill's `moving.md`).
 11. **Repo rule:** a repo rule tells you to involve the operator, and no
     override on the card covers it.
 12. **Permission:** an unattended session's permission request was denied,

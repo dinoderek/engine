@@ -19,6 +19,9 @@ type HostStatus struct {
 // carries only its name and why; the rest is unknown.
 type HostRow struct {
 	Name string `json:"name"`
+	// Harnesses and Capabilities are what hosts.toml declares of the host.
+	Harnesses    []string `json:"harnesses,omitempty"`
+	Capabilities []string `json:"capabilities,omitempty"`
 	// Paused is a pause: the host takes no new session. PausedBy says whose
 	// it is, PausedByOperator or PausedByRecovery.
 	Paused   bool   `json:"paused,omitempty"`

@@ -258,10 +258,10 @@ func (s Service) Authenticate(token, operatorToken string) (Actor, error) {
 			return problem(401, "invalid credential")
 		}
 		at, _ := tx.Attempt(a.Attempt)
-		// The retry of a session's own wait or stop must reach its receipt:
+		// The retry of a session's own wait, stop or move must reach its receipt:
 		// Execute refuses that ended execution everything else
 		// (authorizeExecution).
-		if item, _ := tx.Item(at.Item); at.Reason != EndWaiting && at.Reason != EndStopped && (at.State == "ended" || item.Attempt != at.ID) {
+		if item, _ := tx.Item(at.Item); at.Reason != EndWaiting && at.Reason != EndStopped && !at.SelfMoved && (at.State == "ended" || item.Attempt != at.ID) {
 			return problem(403, "execution credential has ended")
 		}
 		actor = a
