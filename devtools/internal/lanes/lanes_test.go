@@ -173,6 +173,18 @@ func TestRunWritesEveryLaneWithoutFailFast(t *testing.T) {
 	}
 }
 
+// A lane's own warnings are counted in the summary and leave it passing;
+// another program's are not.
+func TestRunCountsWarnings(t *testing.T) {
+	t.Parallel()
+	var out bytes.Buffer
+	lanes := []Lane{{Name: "slow", Command: []string{"printf", `slow: warning: a\nother: warning: b\nslow: warning: c\n`}}}
+	if results, code, _ := Run(lanes, t.TempDir(), "go", &out); code != 0 || results[0].Warnings != 2 ||
+		!strings.Contains(out.String(), "slow.txt (warnings: 2)\n") {
+		t.Errorf("exit code %d, results %+v\n%s", code, results, out.String())
+	}
+}
+
 // A run that cannot write its summary, or cannot even clear the last run's
 // results, says it wrote none, so nothing reads the last run's as its own.
 func TestRunWithoutASummary(t *testing.T) {
@@ -196,9 +208,11 @@ func TestRunWithoutASummary(t *testing.T) {
 }
 
 func TestSummary(t *testing.T) {
-	got := Summary([]Result{{Lane: Lane{Name: "unit"}, Elapsed: 1500 * time.Millisecond}}, time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC))
+	got := Summary([]Result{{Lane: Lane{Name: "unit"}, Elapsed: 1500 * time.Millisecond},
+		{Lane: Lane{Name: "docs"}, Warnings: 2}}, time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC))
 	want := "# Quality gate results\n\nRun started: 2026-01-02T03:04:05Z\n\n" +
-		"- PASS unit (1.5s) — .test-ai-results/unit.txt\n\nOverall: PASS\n"
+		"- PASS unit (1.5s) — .test-ai-results/unit.txt\n" +
+		"- PASS docs (0.0s) — .test-ai-results/docs.txt (warnings: 2)\n\nOverall: PASS\n"
 	if got != want {
 		t.Errorf("Summary =\n%s\nwant\n%s", got, want)
 	}

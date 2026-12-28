@@ -16,9 +16,12 @@ type HostStatus struct {
 }
 
 // HostRow is one host of the latest pass, in hosts.toml. An unreachable host
-// carries only its name and why; the rest is unknown.
+// carries only what is declared or saved of it and why; the rest is unknown.
 type HostRow struct {
 	Name string `json:"name"`
+	// Harnesses and Capabilities are what hosts.toml declares of the host.
+	Harnesses    []string `json:"harnesses,omitempty"`
+	Capabilities []string `json:"capabilities,omitempty"`
 	// Paused is a pause: the host takes no new session. PausedBy says whose
 	// it is, PausedByOperator or PausedByRecovery.
 	Paused   bool   `json:"paused,omitempty"`
@@ -42,8 +45,10 @@ type HostRow struct {
 	// working directory is gone.
 	Unready string `json:"unready,omitempty"`
 	// SignedOut names the harnesses the host says are signed out.
-	SignedOut []string     `json:"signed_out,omitempty"`
-	Windows   []HostWindow `json:"windows"`
+	SignedOut []string `json:"signed_out,omitempty"`
+	// LaunchFaults says, by harness, why its pinned binary cannot be launched.
+	LaunchFaults map[string]string `json:"launch_faults,omitempty"`
+	Windows      []HostWindow      `json:"windows"`
 	// Ended are the session windows that ended in an out-of-memory kill, as
 	// the host's systemd recorded it.
 	Ended   []HostEnded    `json:"ended,omitempty"`

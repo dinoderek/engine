@@ -68,14 +68,20 @@ func (s Service) suspend(tx *Tx, a Actor, r Request, item Item, dep string) (Res
 // suspendable refuses to end item's execution at while something is under
 // way that it must hear the result of, or with no branch to resume.
 func suspendable(tx *Tx, item Item, at Attempt) error {
+	return endable(tx, item, at, "suspend")
+}
+
+// endable is suspendable's check for a session's end by verb: a suspend, or
+// its own move (moveOwn).
+func endable(tx *Tx, item Item, at Attempt, verb string) error {
 	if at.State != "running" {
-		return inFlight(item, at, "suspend")
+		return inFlight(item, at, verb)
 	}
 	if at.Branch == "" {
 		return problem(409, "task %s's execution has no recorded branch to resume", item.ID)
 	}
 	if OwnQuestion(tx, item.ID) > 0 || item.State == "needs-human" {
-		return problem(409, "task %s waits on the operator's answer; it can wait on a task once that is resolved", item.ID)
+		return problem(409, "task %s waits on the operator's answer; %s it once that is resolved", item.ID, verb)
 	}
 	return underWay(tx, item)
 }
@@ -94,7 +100,7 @@ func underWay(tx *Tx, item Item) error {
 
 // selfEnding are the operations by which a session ends its own execution,
 // with the reason its attempt then ends for.
-var selfEnding = map[string]string{"task-wait": EndWaiting, "follow-up": EndWaiting, "task-stop": EndStopped, "stop": EndStopped}
+var selfEnding = map[string]string{"task-wait": EndWaiting, "follow-up": EndWaiting, "task-stop": EndStopped, "stop": EndStopped, "task-move": EndMoved}
 
 // replayedEnd is the stored reply to the command by which a ended its own
 // execution: the only ones whose success revokes the credential their retry

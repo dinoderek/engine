@@ -185,11 +185,11 @@ func TestMoveRefusesWhatItCannotMove(t *testing.T) {
 	worker, out := dispatch(t, s, idle)
 	reject(t, s, op, move(idle.ID, &MoveRequest{}), 409) // the dispatch is in flight
 	launched(t, s, out.Attempt.ID)
-	for _, a := range []Actor{worker, coordinator} {
-		reject(t, s, a, move(idle.ID, &MoveRequest{}), 403)
-	}
+	reject(t, s, coordinator, move(idle.ID, &MoveRequest{}), 403)
+	reject(t, s, worker, move(idle.ID, &MoveRequest{}), 400) // its own move names the host
 	reject(t, s, op, move(idle.ID, nil), 400)
 	reject(t, s, op, move(idle.ID, &MoveRequest{Host: "elsewhere"}), 400)
+	reject(t, s, op, Request{Op: "task-move", ID: idle.ID, Body: strings.Repeat("x", DetailRunes+1), Move: &MoveRequest{}}, 400)
 	reject(t, s, op, Request{Op: "task-move", ID: idle.ID, Version: 1, Move: &MoveRequest{}}, 409)
 	reject(t, s, op, Request{Op: "task-stop", ID: idle.ID, Move: &MoveRequest{}}, 400)
 	call(t, s, op, Request{Op: "task-stop", ID: idle.ID})

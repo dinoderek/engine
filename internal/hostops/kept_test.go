@@ -146,6 +146,7 @@ func TestASessionWhoseWorktreeIsMissingResumes(t *testing.T) {
 	t.Parallel()
 	k := newKeptHost(t)
 	first := k.open(k.request())
+	k.launches(1) // closed any sooner, it may never have started
 	if _, err := CloseSession(k.Deps, CloseSessionRequest{Name: "n1", Request: "open-1"}); err != nil {
 		t.Fatal(err)
 	}

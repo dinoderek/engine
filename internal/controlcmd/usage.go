@@ -46,7 +46,7 @@ const Usage = "Plans and tasks accept names or IDs, ignoring case. --repo also a
 	"engine task stop <task-id> [--why <text>]   (a session stops its own task only, and must say why)\n" +
 	"engine task resume <task-id>\n" +
 	"engine task wait <task-id> --after <task-id> --version <n>   (commit and push first: ends the task's session until the other task is delivered)\n" +
-	"engine task move <task-id> [--host <host>] [--harness <harness>] [--yes]\n" +
+	"engine task move <task-id> [--host <host>] [--harness <harness>] [--why <text>] [--yes]   (a session moves its own task only, with --host and --why)\n" +
 	"engine unattended <id> [on|off|inherit [--wait <duration>] [--decider recommendation|agent]]\n" +
 	"engine decisions [--repo <repo>] [--since <RFC3339>]\n" +
 	"engine decide <question> <answer> --why <text> --undo <text>\n" +

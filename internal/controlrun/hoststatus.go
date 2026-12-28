@@ -112,7 +112,7 @@ func (b *HostBoard) Status() control.HostStatus {
 
 func hostRow(tx *control.Tx, attempts []control.Attempt, h reconcile.HostLoad) control.HostRow {
 	host := tx.Host(h.Name)
-	row := control.HostRow{Name: h.Name, Paused: host.Paused, PausedBy: host.PausedBy(), PauseSubscriptionsOnly: host.PauseSubscriptionsOnly, Upgrade: host.Upgrade, Windows: []control.HostWindow{}}
+	row := control.HostRow{Name: h.Name, Harnesses: h.Harnesses, Capabilities: h.Capabilities, Paused: host.Paused, PausedBy: host.PausedBy(), PauseSubscriptionsOnly: host.PauseSubscriptionsOnly, Upgrade: host.Upgrade, Windows: []control.HostWindow{}}
 	if h.Unreachable != "" {
 		row.Unreachable = h.Unreachable
 		return row
@@ -123,7 +123,7 @@ func hostRow(tx *control.Tx, attempts []control.Attempt, h reconcile.HostLoad) c
 		row.APIKeys = append(row.APIKeys, control.APIKeyStatus(k))
 	}
 	row.Slots, row.FreeSlots, row.HeavySlots, row.FreeHeavySlots = s.Slots, s.FreeSlots, s.HeavySlots, s.FreeHeavySlots
-	row.Unready, row.SignedOut = h.Unready(), s.SignedOut
+	row.Unready, row.SignedOut, row.LaunchFaults = h.Unready(), s.SignedOut, s.Unlaunchable
 	harness := map[string]string{}
 	for _, r := range s.Runs {
 		harness[r.Name] = r.Record.Harness

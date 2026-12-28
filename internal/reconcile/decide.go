@@ -273,8 +273,7 @@ func deadSessions(v View) []Action {
 	return acts
 }
 
-// moveWaits tells the operator, once per move, the operator's or
-// recovery's, that a moved task waits for its old host, which could not be
+// moveWaits tells the operator, once per move, whoever made it, that a moved task waits for its old host, which could not be
 // read, to release its old session, as a task that was stopped, or waited
 // on another, does once nothing else holds it; or, after recovery's move, for a host
 // gone from hosts.toml, or a release that reported no head (noticedWait).
@@ -353,6 +352,8 @@ func movedText(t Item, at control.Attempt) string {
 		return "its task waits on another"
 	case at.Reason == control.EndStopped:
 		return "its task was stopped"
+	case at.SelfMoved():
+		return "its own session moved its task"
 	case at.Recovery == "":
 		return "the operator moved its task"
 	case at.MoveHost == at.Host:
