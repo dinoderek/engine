@@ -40,12 +40,15 @@ func (c *changing) reopenable(item Item) error {
 // hosted refuses an open task its plan could not run: the plan is dropped or
 // done, its final task is delivering it, which would leave the task behind, or
 // a wait recorded while the task was deleted, and so in no plan's list, closes
-// a cycle with it.
+// a cycle with it. It refuses a plan of a closed initiative (workable).
 func (c *changing) hosted(item Item) error {
 	if item.Kind != "task" {
-		return nil
+		return workable(c.tx, item)
 	}
 	plan := c.tx.item(item.Plan)
+	if err := workable(c.tx, plan); err != nil {
+		return err
+	}
 	switch {
 	case plan.State == StateCancelled || plan.Dropped != nil:
 		return problem(409, "%s's plan %s is dropped: reopen the plan", item.ID, plan.ID)
@@ -96,6 +99,7 @@ func (c *changing) reopen(item Item, why string) {
 			with = append(with, t.ID)
 		}
 	}
+	item = c.tx.item(item.ID) // a card that came back makes an idea a plan
 	if len(with) > 0 {
 		notes = append(notes, "Reopened with it: "+strings.Join(with, ", ")+".")
 	}
@@ -121,6 +125,7 @@ func (c *changing) reopenTask(task Item, why string) {
 	} else {
 		task.State, task.Dropped = "todo", nil
 		c.put(task, "reopened", because("reopened: todo", why))
+		c.s.carded(c.tx, c.a, task.Plan)
 	}
 	if task.Held {
 		notes = append(notes, fmt.Sprintf("It was held before the drop, and still is: engine task resume %s.", task.ID))

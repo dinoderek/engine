@@ -27,6 +27,7 @@ budget	docs/quality-gates.md	930
 budget	docs/control-server.md	1495
 budget	docs/changing-work.md	715
 budget	docs/initiatives.md	635
+budget	docs/initiative-page.md	560
 budget	docs/review-metrics.md	555
 budget	docs/review-records.md	820
 budget	docs/task-timeline.md	910
@@ -69,3 +70,4 @@ budget	plugins/engine/skills/engine/references/delivery.md	910
 budget	plugins/engine/skills/engine/references/stopping.md	245
 budget	plugins/engine/skills/engine/references/initiative.md	420
 budget	plugins/engine/skills/engine/references/rounds.md	820
+budget	plugins/engine/skills/engine/references/page.md	335

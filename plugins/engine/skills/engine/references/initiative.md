@@ -22,6 +22,8 @@ resumes this conversation if it ends. You may be idle for days: that is fine.
   `--close <finding>` once the brief or a plan takes them in.
 - **Files and measurements:** `engine initiative file put` and `engine
   initiative measure add|target` keep evidence and numbers across plans.
+- **The page** for people without engine, and getting ready to close: load
+  [Page](page.md).
 - **Ideas and plans not yet approved,** their order and cards: `engine plan
   create|edit … --initiative <name>`, `engine task create|edit`, `engine drop`.
   For the cards load [Cards](cards.md).

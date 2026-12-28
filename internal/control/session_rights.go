@@ -25,7 +25,7 @@ var sessionRights = map[string]func(tx *Tx, own Item, r Request) error{
 	"say": itself, KindStep: itself, OpFinding: itself, OpFindingClose: itself, "pane-input": inPane,
 	OpFilePut: itself, OpFileGet: itself, OpFileList: itself, OpFileRemove: itself,
 	OpMeasureAdd: itself, OpMeasureList: itself, OpMeasureTarget: itself,
-	OpRoundSaved: itself, OpRoundReady: itself,
+	OpRoundSaved: itself, OpRoundReady: itself, OpPage: itself, OpPageEdit: itself, OpRules: itself,
 	"create": createsOwn, "edit": editsOwn, "drop": dropsOwn, "stop": stopsOwn, "run": stopsOwn, "approve": approvesOwn,
 }
 

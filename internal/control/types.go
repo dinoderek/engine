@@ -407,10 +407,10 @@ type Request struct {
 	// Observations is a gate-observations-submit's; every other operation
 	// refuses it.
 	Observations *ObservationUpload `json:"observations,omitempty"`
-	// Session is what an initiative-session-attach copies.
-	Session *SessionSource `json:"session,omitempty"`
-	// Round is what an operation on an initiative's round takes (roundField).
-	Round *RoundRequest `json:"round,omitempty"`
+	// What an attach copies (sessionField), and an operation on a round (roundField), a page or a close (changeField) takes.
+	Session *SessionSource    `json:"session,omitempty"`
+	Round   *RoundRequest     `json:"round,omitempty"`
+	Change  *InitiativeChange `json:"change,omitempty"`
 }
 
 // Response contains one operation's result. Credentials are only returned at dispatch.

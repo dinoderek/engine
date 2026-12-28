@@ -24,6 +24,7 @@ const initiativeUsage = "usage: engine initiative create --repo <repo> --word <w
 	recordUsage +
 	sessionUsage +
 	roundUsage +
+	pageUsage +
 	"init is short for initiative. Every write takes --request-key <key>.\n" +
 	"Link plans with engine plan create|edit --initiative, --idea, --order, --result and --lesson.\n"
 
@@ -50,6 +51,8 @@ func initiativeMain(args []string, e Env) int {
 			return recordMain(args, e)
 		case "round", "saved", "ready":
 			return roundMain(args, e)
+		case "page", "rules", "close", "reopen":
+			return pageMain(args, e)
 		case "say":
 			return Main(append([]string{"tell"}, args[1:]...), e)
 		}
@@ -92,7 +95,7 @@ var initiativeFlags = map[string][]string{
 func parseInitiative(args []string, in io.Reader) (initiativeCommand, error) {
 	var c initiativeCommand
 	if len(args) == 0 || initiativeFlags[args[0]] == nil {
-		return c, fmt.Errorf("it supports create, show, list, edit, brief, finding, file, measure, say, session, round, saved, ready or settings")
+		return c, fmt.Errorf("it supports create, show, list, edit, brief, finding, file, measure, say, session, round, saved, ready, page, rules, close, reopen or settings")
 	}
 	verb := args[0]
 	fs := flag.NewFlagSet("engine initiative", flag.ContinueOnError)
@@ -340,6 +343,7 @@ func initiativeText(v control.InitiativeView) string {
 	if len(v.Findings) == 0 {
 		b.WriteString("   None.\n")
 	}
+	b.WriteString(pageText(v))
 	if v.Round != nil {
 		b.WriteString("\nLast round\n" + roundText(*v.Round))
 	}

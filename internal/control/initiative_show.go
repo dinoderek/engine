@@ -27,6 +27,14 @@ type InitiativeView struct {
 	Kept *SessionView `json:"kept,omitempty"`
 	// Round is its last round, due, being prepared, ready or over.
 	Round *Round `json:"round,omitempty"`
+	// Page is its page, without the text but in an OpPage's reply, Rules what
+	// its session says of the lasting rules, and Closed its close.
+	Page   *InitiativePage `json:"page,omitempty"`
+	Rules  *LastingRules   `json:"rules,omitempty"`
+	Closed *Closing        `json:"closed,omitempty"`
+	// Notes are what a change to its page, a close or a reopening led to, a
+	// sentence each.
+	Notes []string `json:"notes,omitempty"`
 }
 
 // InitiativePlan is one plan or idea of an initiative. Dropped is why it was
@@ -87,6 +95,8 @@ func (s Service) showInitiative(tx *Tx, item Item, after *RecordCursor) Response
 	if r := tx.round(item.ID); r.Number > 0 {
 		out.Round = &r
 	}
+	u := tx.upkeep(item.ID)
+	out.Page, out.Rules, out.Closed = tx.pageOf(item.ID), u.Rules, u.Closed
 	// Only the first page carries the brief, plans, findings and session.
 	var next *RecordCursor
 	out.Measures, next = tx.measureSummaries(item.ID, RecordCursor{}, maxBody-len(tx.encode(out)))
@@ -98,6 +108,26 @@ func (s Service) showInitiative(tx *Tx, item Item, after *RecordCursor) Response
 // reason is lesson enough.
 func unrecorded(p Item) bool {
 	return ended(p) && (p.Initiative.Result == "" || p.Initiative.Lesson == "")
+}
+
+// lacking says of each ended plan of the initiative item what it lacks, a
+// result, a lesson or both.
+func lacking(tx *Tx, item Item) []string {
+	var out []string
+	for _, p := range tx.PlansOfInitiative(item.ID) {
+		if !unrecorded(p) {
+			continue
+		}
+		what := "a result and a lesson"
+		switch {
+		case p.Initiative.Result != "":
+			what = "a lesson"
+		case p.Initiative.Lesson != "":
+			what = "a result"
+		}
+		out = append(out, p.ID+" lacks "+what)
+	}
+	return out
 }
 
 // ended reports whether plan p was carried out, here or outside engine, or

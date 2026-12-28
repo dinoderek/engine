@@ -110,10 +110,11 @@ func noIdea(tx *Tx, item Item, op string) error {
 	return problem(409, "%s is an idea, which takes no %s: make it a plan with engine plan edit %s --idea=false, or by adding its first card", item.ID, op, item.ID)
 }
 
-// carded makes plan, which has a card now, no idea.
+// carded makes plan, which has a card now, no idea, unless its initiative is
+// closed: the card, restored there, stays dropped.
 func (s Service) carded(tx *Tx, a Actor, plan string) {
 	item := tx.item(plan)
-	if item.Initiative == nil || !item.Initiative.Idea {
+	if item.Initiative == nil || !item.Initiative.Idea || workable(tx, item) != nil {
 		return
 	}
 	item.Initiative = item.Initiative.plan()
@@ -168,6 +169,29 @@ func (s Service) editLink(tx *Tx, a Actor, r Request, old Item) (Response, error
 	return out, nil
 }
 
+// relinkable refuses to set fields of plan item's link while its initiative is
+// closed, but for how the plan ended, which it still learns.
+func relinkable(tx *Tx, item Item, fields []string) error {
+	if slices.ContainsFunc(fields, func(f string) bool { return f == fieldInitiative || f == fieldIdea || f == fieldOrder }) {
+		return workable(tx, item)
+	}
+	return nil
+}
+
+// joinable is the initiative id, which plan item may join.
+func joinable(tx *Tx, item Item, id string) (Item, error) {
+	in, ok := tx.Item(id)
+	switch {
+	case !ok || in.Kind != KindInitiative:
+		return in, problem(404, "unknown initiative %s", id)
+	case in.Deleted != nil:
+		return in, problem(409, "%s is deleted", in.ID)
+	case in.Repo != item.Repo:
+		return in, problem(400, "%s and %s are in different repositories", item.ID, in.ID)
+	}
+	return in, stillOpen(in)
+}
+
 // link sets fields of plan item's link to want's, and returns item as stored.
 func (s Service) link(tx *Tx, a Actor, item Item, fields []string, want InitiativeLink) (Item, error) {
 	var link InitiativeLink
@@ -179,6 +203,9 @@ func (s Service) link(tx *Tx, a Actor, item Item, fields []string, want Initiati
 	}
 	was := link.ID
 	has := func(f string) bool { return slices.Contains(fields, f) }
+	if err := relinkable(tx, item, fields); err != nil {
+		return item, err
+	}
 	if has(fieldInitiative) && want.ID == "" {
 		if len(fields) > 1 {
 			return item, problem(400, "a plan that leaves its initiative takes no order, result or lesson, and is no idea")
@@ -186,14 +213,9 @@ func (s Service) link(tx *Tx, a Actor, item Item, fields []string, want Initiati
 		return s.unlink(tx, a, item, link)
 	}
 	if has(fieldInitiative) && want.ID != was {
-		in, ok := tx.Item(want.ID)
-		switch {
-		case !ok || in.Kind != KindInitiative:
-			return item, problem(404, "unknown initiative %s", want.ID)
-		case in.Deleted != nil:
-			return item, problem(409, "%s is deleted", in.ID)
-		case in.Repo != item.Repo:
-			return item, problem(400, "%s and %s are in different repositories", item.ID, in.ID)
+		in, err := joinable(tx, item, want.ID)
+		if err != nil {
+			return item, err
 		}
 		link.ID, link.Order = in.ID, 0
 	}

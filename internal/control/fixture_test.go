@@ -185,7 +185,11 @@ func initiativeReads(t *testing.T, s Service, ops map[string]bool) {
 	if got := call(t, s, op, Request{Op: OpFileGet, ID: in.ID, File: &InitiativeFileRequest{Name: "test"}}); got.Blob == nil || got.Blob.Hash != digest([]byte("data")) {
 		t.Error("the migrated store lost a file")
 	}
-	for _, name := range []string{OpInitiative, OpBrief, OpFileList, OpFileGet, OpMeasureList, OpInitiativeSettings, OpInitiatives} {
+	reject(t, s, op, Request{Op: OpPage, ID: in.ID, Version: 1}, 404)
+	if got := call(t, s, op, Request{Op: OpPage, ID: in.ID}).Initiative.Page; got.Kept() || got.Text != "" || len(got.Hashes) != 0 {
+		t.Errorf("the migrated store has a page: %+v", got)
+	}
+	for _, name := range []string{OpInitiative, OpBrief, OpPage, OpFileList, OpFileGet, OpMeasureList, OpInitiativeSettings, OpInitiatives} {
 		ops[name] = true
 	}
 }

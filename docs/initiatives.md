@@ -1,19 +1,19 @@
 # Initiatives
 
-> **Owns:** initiative records, files, measurements, rights, operation scope and dashboard pages. **Not here:** plans and tasks (`control-server.md`), dropping and deleting them (`changing-work.md`).
+> **Owns:** initiative records, files, measurements, rights, operation scope and dashboard pages. **Not here:** its page for people without engine and closing (`initiative-page.md`), plans and tasks (`control-server.md`), dropping and deleting them (`changing-work.md`).
 
-An initiative ties plans to a goal. `engine initiative show` reads one.
+An initiative ties plans to a goal.
 
 ## The record
 
 An initiative is an item of kind `initiative`, ID prefix `n`, state `open` or
-`closed`, in one repository. It shares names, versions, updates, `engine tell`,
+`closed` (read only), in one repository. It shares names, versions, updates, `engine tell`,
 delete and restore with plans. Its body is the brief: Markdown, at most
 `control.BriefWords` words. Replacing it takes the version it was read at, and
 the brief it had at any version stays readable.
 
-A finding is one thing learnt that the initiative should take in, open until
-the operator or the initiative's session closes it.
+A finding is one thing learnt, open until the operator or the initiative's
+session closes it.
 
 ## Plans and ideas
 
@@ -30,8 +30,7 @@ Reserve `plan` for tasks (`ItemsOfPlan`).
 - **Work done outside engine** is an idea ended with `engine plan finish`,
   which needs its pull request, result and lesson.
 - **Results and lessons** go on a finished or dropped plan only, which may
-  join an initiative after it ended. One without both is reported by `show`,
-  never refused. A plan dropped before it was approved needs neither: the
+  join an initiative after it ended. `show` reports one without both. A plan dropped before it was approved needs neither: the
   drop's reason says why. A reopen clears both; the plan's thread keeps them.
 
 Deleting an initiative closes its session and leaves its plans. Their links
@@ -63,11 +62,12 @@ list's Deleted.
 
 ## Who may do what
 
-The operator does everything, and alone restores a hidden file. The
+The operator does everything, and alone restores a hidden file, closes and
+reopens. The
 initiative's own session (`initiative-sessions.md`) has the rights in
-`sessionRights`: its records and rounds, what of its plans is not approved yet,
+`sessionRights`: its records, page and rounds, what of its plans is not approved yet,
 how one ended, a stop it may undo, and approval on the operator's words. It
-reads what their cards depend on. A session of one of its plans reads its brief and thread, records
+reads what their cards depend on. A session of one of its plans reads its brief, page and thread, records
 findings, and manages files and measurements. Any other plan's session sees
 nothing of it.
 
@@ -81,4 +81,4 @@ of items or attempts leaves it out (the `work` and `workAttempt` conditions).
   if its plans' may.
 - A new operation is classified in `initiative_walk_test.go`, which fails until
   it is.
-- Test for `plan` or `task`, never for "not a task".
+- Test for `plan` or `task`, never "not a task".

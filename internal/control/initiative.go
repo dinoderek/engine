@@ -73,8 +73,9 @@ type InitiativeFinding struct {
 var (
 	initiativeOps = []string{"get", "updates", "edit", "say", "reply", "delete", "restore", KindStep,
 		OpInitiative, OpBrief, OpFinding, OpFindingClose, OpFilePut, OpFileGet, OpFileList, OpFileRemove, OpFileRestore,
-		OpMeasureAdd, OpMeasureList, OpMeasureTarget, OpSessionOpen, OpSessionClose, OpSessionAttach, OpRound, OpRoundSaved, OpRoundReady}
-	sessionInitiativeOps = []string{"get", "updates", OpInitiative, OpBrief, OpFinding, OpFilePut, OpFileGet, OpFileList, OpFileRemove,
+		OpMeasureAdd, OpMeasureList, OpMeasureTarget, OpSessionOpen, OpSessionClose, OpSessionAttach, OpRound, OpRoundSaved, OpRoundReady,
+		OpPage, OpPageEdit, OpRules, OpClose, OpInitiativeReopen}
+	sessionInitiativeOps = []string{"get", "updates", OpInitiative, OpBrief, OpPage, OpFinding, OpFilePut, OpFileGet, OpFileList, OpFileRemove,
 		OpMeasureAdd, OpMeasureList, OpMeasureTarget}
 )
 
@@ -172,7 +173,14 @@ func (s Service) initiative(tx *Tx, a Actor, r Request) (Response, error) {
 	if item.Deleted != nil {
 		return Response{}, problem(409, "%s is deleted", item.ID)
 	}
+	if !slices.Contains(closedReads, r.Op) && r.Op != OpInitiativeReopen {
+		if err := stillOpen(item); err != nil {
+			return Response{}, err
+		}
+	}
 	switch r.Op {
+	case OpPage, OpPageEdit, OpRules, OpClose, OpInitiativeReopen:
+		return s.upkeepOp(tx, a, item, r)
 	case OpFilePut, OpFileGet, OpFileList, OpFileRemove, OpFileRestore:
 		return s.initiativeFile(tx, a, r)
 	case OpMeasureAdd, OpMeasureList, OpMeasureTarget:
@@ -229,6 +237,9 @@ func (s Service) editInitiative(tx *Tx, a Actor, r Request, old Item) (Response,
 	}
 	if old.Deleted != nil {
 		return Response{}, problem(409, "%s is deleted", old.ID)
+	}
+	if err := stillOpen(old); err != nil {
+		return Response{}, err
 	}
 	if err := editVersion(a, r, old); err != nil {
 		return Response{}, err
@@ -355,7 +366,18 @@ func (c *changing) deleteInitiative(item Item, d Deletion) {
 func (c *changing) restoreInitiative(item Item, why string) {
 	item.Deleted = nil
 	c.put(item, "restored", because("restored", why))
-	c.set(item.ID, "restored", c.plansStay(item, "Its plans are linked to it again: %s.")...)
+	notes := c.plansStay(item, "Its plans are linked to it again: %s.")
+	if u := c.tx.upkeep(item.ID); u.Path != "" && item.State == InitiativeOpen {
+		if err := pathFree(c.tx, item, u.Path); err != nil {
+			u.Path = ""
+			c.tx.putUpkeep(item.ID, u)
+			notes = append(notes, "Its page has no path now: "+err.Error()+".")
+		}
+	}
+	if open := openPlans(c.tx, item); len(open) > 0 && item.State == InitiativeClosed {
+		notes = append(notes, "It is closed, yet plans of it are open, reopened while it was deleted: "+strings.Join(open, "; ")+".")
+	}
+	c.set(item.ID, "restored", notes...)
 }
 
 // plansStay is note about item's plans, when it has any.

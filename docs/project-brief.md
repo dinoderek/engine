@@ -6,11 +6,12 @@
 
 engine runs hands-off feature builds for agent-driven repos. Operator and
 agent agree requirements and design, an agent plans the work, and a
-coordinator runs each task in its own session through a merged PR.
+coordinator runs each task in its own session through a merged PR. Initiatives tie plans
+to a goal.
 
 | Part | What it is |
 | --- | --- |
-| Execution protocol | Phases, roles and states from requirements to merge. |
+| Execution protocol | Phases, roles and states, requirements to merge. |
 | Coordinator | `engine serve` starts sessions on local or SSH hosts. |
 | Skills | One Claude Code and Codex plugin: `build` for one task through merge, `engine` for server planning and execution. |
 | Control server | Private API for initiatives, plans, tasks, attempts, updates, operator inbox and merge queues. |
@@ -19,16 +20,16 @@ coordinator runs each task in its own session through a merged PR.
 
 ## State
 
-The dashboard reads and supports a fixed set of operator writes.
+The dashboard takes a fixed set of operator writes.
 Recovery acts autonomously by default, within the `[recovery]` policy of
 `hosts.toml`.
 
 ## Scope
 
 Plans live exclusively on the control server. GitHub carries code, PRs and CI.
-Engine has no deploy target or `./dev deploy` verb.
+There is no deploy target.
 
 ## Stack
 
-Go, pinned in `go.mod`. External tools: `git`, `gh`,
+Go, pinned in `go.mod`. Tools: `git`, `gh`,
 `tmux`, `ssh`, the harnesses and `sqlite3` for the Codex reader.

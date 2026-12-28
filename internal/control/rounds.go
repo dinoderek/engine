@@ -348,20 +348,7 @@ func (s Service) readyRound(tx *Tx, a Actor, item Item, want RoundRequest) error
 // allRecorded refuses while an ended plan of the initiative item has no result
 // or no lesson, and names each.
 func allRecorded(tx *Tx, item Item) error {
-	var lacking []string
-	for _, p := range tx.PlansOfInitiative(item.ID) {
-		if !unrecorded(p) {
-			continue
-		}
-		what := "a result and a lesson"
-		switch {
-		case p.Initiative.Result != "":
-			what = "a lesson"
-		case p.Initiative.Lesson != "":
-			what = "a result"
-		}
-		lacking = append(lacking, p.ID+" lacks "+what)
-	}
+	lacking := lacking(tx, item)
 	if len(lacking) == 0 {
 		return nil
 	}
