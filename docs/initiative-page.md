@@ -27,8 +27,8 @@ next plan writes the page, or the close removes it.
 
 - **What was written last** is the newest version of the page that a commit up
   to HEAD left in the file, found by hash. A merge that took one side's file
-  leaves the other side out, so a text brought back by hand on the default branch
-  goes unnoticed by a branch from before both. It needs no record on the server, so a merge no
+  leaves the other side out, so a branch older than a text and its revert by hand
+  misses the revert. It needs no record on the server, so a merge no
   one reported still counts, and an unmerged branch does not.
 - **Anything else in the file is someone's change.** It becomes a finding first,
   with the lines that differ and the commit to read. If that fails, nothing is
