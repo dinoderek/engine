@@ -32,8 +32,8 @@ the hold keeps every other task off that host.
 2. The reply's `running` lists the tasks' and planners' sessions still there, and
    `kept` other initiatives' sessions, which stay open for good. All carry on, and
    are not yours to stop, move or read. Ask again with `engine host quiet <host>`
-   every few minutes, and measure once `running` is empty and none in `kept` is
-   working.
+   every few minutes, and measure once `running` is empty and every session in
+   `kept` is `waiting` or `limited`. Any other state may be work.
 3. Need longer? Repeat the first command: `--for` then counts from now, and the
    end never passes those 3 hours.
 4. After the runs ask once more. Discard the readings if your hold is gone, as
