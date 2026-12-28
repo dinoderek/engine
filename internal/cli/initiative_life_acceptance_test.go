@@ -161,7 +161,16 @@ func (l *life) builds(plan, task string) {
 		err := json.Unmarshal([]byte(l.run("", "merge-queue", "demo")), &out)
 		return err == nil && len(out.Queue) == 1
 	})
-	l.passes("the end of "+plan, plan, func(p control.Item) bool { return p.State == "done" })
+	// A queued merge runs at the start of the pass. Restart once to bring
+	// it forward, then leave the host call alone: interrupting it can defer
+	// the next eligible queue check beyond the fixture deadline.
+	l.restart(func() {})
+	l.pollUntil("the end of "+plan, 100*time.Millisecond, func() bool {
+		return l.pollItem(plan).State == "done"
+	})
+	if p := l.item(plan); p.State != "done" {
+		l.t.Fatalf("CLI did not confirm the end of %s: %+v", plan, p)
+	}
 }
 
 // readied waits until round n invites the operator.
