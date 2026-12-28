@@ -136,7 +136,7 @@ func themeControl(t *testing.T, b *browser, shots string) {
 	if look := lookOfTheme(b); look.Label != "System" || look.Theme != "" || look.Ground != light {
 		t.Errorf("before a choice: %+v, want System on the light device", look)
 	}
-	b.tabTo("#theme", 10)
+	b.tabTo("#theme", 11)
 	b.press("Enter")
 	if look := lookOfTheme(b); look.Label != "Light" || look.Theme != "light" || look.Stored != "light" || look.Ground != light {
 		t.Errorf("after one press: %+v, want Light, stored", look)
@@ -151,7 +151,7 @@ func themeControl(t *testing.T, b *browser, shots string) {
 		t.Errorf("the browser's theme colours %v, want the dark ground under both schemes", look.Colours)
 	}
 	b.screenshot(shots, "theme-dark-choice")
-	b.tabTo("#theme", 10)
+	b.tabTo("#theme", 11)
 	b.press("Enter")
 	for _, device := range []string{"dark", "light"} {
 		scheme(b, device)

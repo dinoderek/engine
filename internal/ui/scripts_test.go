@@ -24,13 +24,14 @@ import (
 // theme_test.js the theme control and its stored choice, delivery_test.js a
 // plan in plan delivery's facts on the plan pane, progress_test.js the Progress
 // page's period, lists and timeline, changes_test.js drop, delete, reopen and
-// restore, their reply and its undo.
+// restore, their reply and its undo, initiatives_test.js the Initiatives page,
+// its comment, and plans grouped under their initiative.
 func TestDashboardScripts(t *testing.T) {
 	node, err := exec.LookPath("node")
 	if err != nil {
 		t.Skip("node is not installed")
 	}
-	for _, file := range []string{"panel_test.js", "sessions_test.js", "writes_test.js", "inbox_test.js", "control_test.js", "filters_test.js", "theme_test.js", "delivery_test.js", "progress_test.js", "changes_test.js"} {
+	for _, file := range []string{"panel_test.js", "sessions_test.js", "writes_test.js", "inbox_test.js", "control_test.js", "filters_test.js", "theme_test.js", "delivery_test.js", "progress_test.js", "changes_test.js", "initiatives_test.js"} {
 		t.Run(file, func(t *testing.T) {
 			_, out, err := runScript(node, "testdata/"+file)
 			if err != nil {

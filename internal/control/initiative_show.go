@@ -43,6 +43,9 @@ type InitiativePlan struct {
 	Result  string `json:"result,omitempty"`
 	Lesson  string `json:"lesson,omitempty"`
 	Dropped string `json:"dropped,omitempty"`
+	// Approval is its approval in the initiative's session, if that is how it
+	// was approved.
+	Approval *SessionApproval `json:"approval,omitempty"`
 }
 
 func (s Service) showInitiative(tx *Tx, item Item, after *RecordCursor) Response {
@@ -62,6 +65,7 @@ func (s Service) showInitiative(tx *Tx, item Item, after *RecordCursor) Response
 		if p.State == StateCancelled && p.Dropped != nil {
 			row.Dropped = p.Dropped.Why
 		}
+		row.Approval = tx.sessionApproval(p)
 		out.Plans = append(out.Plans, row)
 		if unrecorded(p) {
 			out.Unrecorded = append(out.Unrecorded, p.ID)

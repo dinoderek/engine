@@ -23,6 +23,7 @@ A write is a `POST` of one JSON object, at most 64 KiB, with only the fields its
 | `/api/report-settings` | `settings`: only those changed | `report-settings-change` |
 | `/api/items/{id}/priority` | `version`, `priority` | `priority` |
 | `/api/items/{id}/say` | `body` | `say`, as `engine tell` |
+| `/api/initiatives/{id}/say` | `body` | `say`: its session is woken (`initiative-sessions.md`) |
 | `/api/items/{id}/drop` | `version`, `why?` | `drop` (`changing-work.md`) |
 | `/api/items/{id}/delete` | `version` | `delete` |
 | `/api/items/{id}/reopen`, `/restore` | none | `reopen`, `restore` |
@@ -52,8 +53,6 @@ backend from automatic placement. **End temporary override** applies the
 current fixed weights immediately. **Use hosts.toml weights** resets the
 fixed layer.
 
-The CLI reads and writes the same server setting.
-
 ```sh
 engine balance show
 engine balance set claude=2 codex=1
@@ -68,8 +67,7 @@ override takes effect once it ends. A layer naming a removed backend stays
 visible and can be cleared. Placement uses the next valid layer. Runtime
 weights also apply to unpinned
 planners. Explicit task, plan, move and API-key choices keep their backend.
-Each placement decision uses the active weights. Existing sessions can be moved
-with the task move command. For card pin decisions, load [control server](control-server.md).
+Each placement decision uses the active weights. For card pin decisions, load [control server](control-server.md).
 
 ## Inbox
 
@@ -78,7 +76,7 @@ with the task move command. For card pin decisions, load [control server](contro
 The Inbox tab is the first and the default page (`internal/ui/static/inbox.js`). It shows the cards of coordinated plans, those about no plan and all stuck work until the operator filters by plan state, task state, plan, kind or task (`internal/ui/static/filters.js`); the filters live in the hash. A card's task ID shows only that task's cards. A filtered-out card stays, hidden, so its note survives, and the tab says how many are hidden. A choice button resolves with that choice and the note; Answer sends the note alone; Reply and Say go to their routes. A stuck card opens its item, copies the next command and has Say; it leaves by itself, with its note, once the item is no longer stuck. Over plain http, with no clipboard, the command is selected instead. A refresh keeps the cards on screen, so typing and focus stay.
 
 - A 409 keeps the typed text, shows the server's message and reloads. A question the server no longer lists stays, marked, until dismissed.
-- A note is a draft in `localStorage`, `engine.draft.<card>`, from the first keystroke until it is sent. A fresh read drops the drafts of cards it no longer lists.
+- A note is a draft in `localStorage`, `engine.draft.<card>`, from the first keystroke until it is sent; an initiative's comment is one too, `engine.comment.<id>`. A fresh read drops the drafts of cards it no longer lists.
 - The app badge, where the browser has one, counts the cards.
 - `/manifest.webmanifest` and its icons let a phone install the page; it starts on the Inbox.
 

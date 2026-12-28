@@ -13,7 +13,7 @@ import (
 )
 
 // readOps is every control operation the dashboard may forward. All are reads.
-var readOps = []string{"decisions", "list", "plan-view", "attempts", "get", "updates", "session-view", "balance-show", "inbox", "overview", "plan-detail", "reviews", "timeline", "review-metrics", "gate-report", "gate-adoption", control.OpProgress, control.OpStatus, control.OpReportSettings, control.OpChangePreview, control.OpDeleted}
+var readOps = []string{"decisions", "list", "plan-view", "attempts", "get", "updates", "session-view", "balance-show", "inbox", "overview", "plan-detail", "reviews", "timeline", "review-metrics", "gate-report", "gate-adoption", control.OpProgress, control.OpStatus, control.OpReportSettings, control.OpChangePreview, control.OpDeleted, control.OpInitiatives, control.OpInitiative, control.OpFileList, control.OpFileGet}
 
 // Caller is the control client boundary; control.Client satisfies it.
 type Caller interface {
@@ -132,11 +132,14 @@ func (u *upstream) plansFrom(ctx context.Context, read *overviewRead, f Filter, 
 		env, status = u.view(ctx, "plans", func(ctx context.Context) (any, error) { return u.loadPlans(ctx, read) })
 	}
 	loaded, ok := env.Data.([2][]control.Item)
+	// An idea shows on its initiative's page alone, and, deleted, where it is
+	// restored.
+	plans := slices.DeleteFunc(slices.Clone(loaded[1]), func(p control.Item) bool { return p.Initiative != nil && p.Initiative.Idea })
 	switch {
 	case ok && f.State == stateDeleted:
 		return u.deletedFrom(ctx, loaded[0], f)
 	case ok:
-		env.Data = planList(loaded[0], loaded[1], f)
+		env.Data = planList(loaded[0], plans, f)
 	}
 	return env, status
 }
@@ -192,7 +195,9 @@ func (u *upstream) plan(ctx context.Context, id string) (Envelope, int) {
 			if err != nil {
 				return nil, err
 			}
-			return planDetail(id, got.Items, got.Attempts, got.Sessions), nil
+			out := planDetail(id, got.Items, got.Attempts, got.Sessions)
+			out.Approval = got.Approval
+			return out, nil
 		}
 		view, err := u.call(ctx, control.Request{Op: "plan-view", ID: id})
 		if err != nil {

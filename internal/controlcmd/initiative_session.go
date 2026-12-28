@@ -152,7 +152,7 @@ func awaitSession(e Env, out control.Response, id string) (control.Response, int
 		if k == nil || k.Waiting != "" || !k.Open {
 			return out, 0
 		}
-		if sessionOpen(*k) {
+		if k.Opened() {
 			if k.Sight.Address != "" {
 				return out, 0
 			}
@@ -175,11 +175,6 @@ func keptOf(out control.Response) *control.SessionView {
 		return nil
 	}
 	return out.Initiative.Kept
-}
-
-// sessionOpen reports whether k's window is open, as far as is known.
-func sessionOpen(k control.SessionView) bool {
-	return k.Attempt != "" && k.Window != "" && !k.Pending && !k.Rehost && k.Waiting == ""
 }
 
 func printSession(w io.Writer, out control.Response, asJSON bool) error {
@@ -205,7 +200,7 @@ func sessionText(k control.SessionView) string {
 	switch {
 	case !k.Open:
 		line("%s — closed", k.Name)
-	case sessionOpen(k):
+	case k.Opened():
 		line("%s — open on %s · %s · since %s", k.Name, summaryText(k.Host), summaryText(k.Sight.State), k.OpenedAt.UTC().Format("02 Jan 15:04 UTC"))
 		if k.Sight.WaitingFor != "" {
 			line("It waits for %s", summaryText(k.Sight.WaitingFor))

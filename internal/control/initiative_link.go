@@ -17,6 +17,8 @@ type InitiativeLink struct {
 	ID string `json:"id"`
 	// Name is the initiative's, in responses only.
 	Name string `json:"name,omitempty"`
+	// Title is the initiative's, in responses only.
+	Title string `json:"title,omitempty"`
 	// Order is the plan's place among the initiative's plans, from 1. As
 	// stored it counts the deleted ones, so that each comes back to its place;
 	// in responses it does not.
@@ -362,6 +364,7 @@ func (s Service) finishIdea(tx *Tx, a Actor, r Request) (Response, error) {
 // "" while it is deleted, and the place of each of its plans.
 type linkNames struct {
 	name  string
+	title string
 	order map[string]int
 }
 
@@ -370,7 +373,7 @@ func linkNamesOf(tx *Tx, initiative string) linkNames {
 	if in.ID == "" || in.Deleted != nil {
 		return linkNames{}
 	}
-	out := linkNames{name: WorkName(tx.item(in.Repo), in), order: map[string]int{}}
+	out := linkNames{name: WorkName(tx.item(in.Repo), in), title: in.Title, order: map[string]int{}}
 	for i, p := range tx.PlansOfInitiative(initiative) {
 		out.order[p.ID] = i + 1
 	}
@@ -394,6 +397,6 @@ func nameLink(tx *Tx, i *Item, links map[string]linkNames) {
 		return
 	}
 	link := *i.Initiative
-	link.Name, link.Order = in.name, in.order[i.ID]
+	link.Name, link.Title, link.Order = in.name, in.title, in.order[i.ID]
 	i.Initiative = &link
 }

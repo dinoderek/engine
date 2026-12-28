@@ -122,6 +122,11 @@ type SessionView struct {
 	Sight   Sight  `json:"sight"`
 }
 
+// Opened reports whether k's window is open, as far as is known.
+func (k SessionView) Opened() bool {
+	return k.Open && k.Attempt != "" && k.Window != "" && !k.Pending && !k.Rehost && k.Waiting == ""
+}
+
 // Sight is what the host last showed of a session.
 type Sight struct {
 	// State is Observation's.

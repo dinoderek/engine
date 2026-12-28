@@ -27,6 +27,9 @@ type RoundCall struct {
 	Name, Title, Session string
 }
 
+// Late reports whether r is not ready long after it was due.
+func (r Round) Late(now time.Time) bool { return r.Open() && now.Sub(r.Due) >= RoundLate }
+
 // RoundCalls is what the operator is to know of the rounds now. It is apart
 // from every list of questions, of stuck work and of decisions: nothing waits
 // for an answer to it.
@@ -54,7 +57,7 @@ func (t *Tx) RoundCalls(now time.Time) []RoundCall {
 		if r.Prompt != "" && now.Sub(r.PromptAt) >= RoundPrompt {
 			add(RoundAsks, fmt.Sprintf("%s/%d", RoundAsks, r.PromptAt.Unix()))
 		}
-		if now.Sub(r.Due) >= RoundLate {
+		if r.Late(now) {
 			add(RoundIsLate, RoundIsLate)
 		}
 	}

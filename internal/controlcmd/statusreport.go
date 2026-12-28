@@ -58,9 +58,19 @@ func statusText(r control.StatusReport, zone *time.Location) string {
 		}
 		capacity = fmt.Sprintf(" · %d %s the next task can use", r.Next[0].Usable, slots)
 	}
-	line("%d %s running%s · %d stuck", r.Sessions, sessions, capacity, len(r.Stuck))
+	waiting := ""
+	if len(r.Waiting) > 0 {
+		waiting = fmt.Sprintf(" · %d waiting for you", len(r.Waiting))
+	}
+	line("%d %s running%s · %d stuck%s", r.Sessions, sessions, capacity, len(r.Stuck), waiting)
 	for _, st := range r.Stuck {
 		line("  %s  %s  %s (%s)  %s", st.Name, st.Title, st.Text, lasted(r.At.Sub(st.Since)), st.Next)
+	}
+	if len(r.Waiting) > 0 {
+		line("\nWAITING FOR YOU")
+	}
+	for _, w := range r.Waiting {
+		line("%s  %s (%s)  %s", roundTarget(w), summaryText(w.Text), lasted(r.At.Sub(w.Since)), w.Next)
 	}
 	line("\nSLOTS")
 	if r.HostsAt.IsZero() {
@@ -75,18 +85,15 @@ func statusText(r control.StatusReport, zone *time.Location) string {
 	if len(r.Running) == 0 {
 		line("None")
 	}
-	for _, p := range r.Running {
-		line("%s  %d of %d  %s", p.Name, p.Done, p.Total, p.Title)
-		if p.Integrated > 0 {
-			line("  %d on plan branch only", p.Integrated)
+	for _, g := range control.GroupPlans(r.Running, control.SummaryPlan.InInitiative) {
+		rows := ""
+		for _, p := range g.Plans {
+			rows += statusPlan(p, r.At)
 		}
-		for _, s := range p.Sessions {
-			step := "No step"
-			if s.Step != nil {
-				step = s.Step.Summary + " (" + lasted(r.At.Sub(s.Step.At)) + " ago)"
-			}
-			line("  %s  %s  %s  %s  %s · %s  %s", s.ID, s.Host, s.Harness, lasted(r.At.Sub(s.Started)), s.State, s.Observed, step)
+		if g.Initiative != nil {
+			rows = initiativeHeading(g.Initiative) + "\n" + indented(rows)
 		}
+		b.WriteString(rows)
 	}
 	line("\nNEXT")
 	if len(r.Next) == 0 {
@@ -97,6 +104,22 @@ func statusText(r control.StatusReport, zone *time.Location) string {
 	}
 	if r.More > 0 {
 		line("and %d more", r.More)
+	}
+	return b.String()
+}
+
+func statusPlan(p control.SummaryPlan, at time.Time) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "%s  %d of %d  %s\n", p.Name, p.Done, p.Total, p.Title)
+	if p.Integrated > 0 {
+		fmt.Fprintf(&b, "  %d on plan branch only\n", p.Integrated)
+	}
+	for _, s := range p.Sessions {
+		step := "No step"
+		if s.Step != nil {
+			step = s.Step.Summary + " (" + lasted(at.Sub(s.Step.At)) + " ago)"
+		}
+		fmt.Fprintf(&b, "  %s  %s  %s  %s  %s · %s  %s\n", s.ID, s.Host, s.Harness, lasted(at.Sub(s.Started)), s.State, s.Observed, step)
 	}
 	return b.String()
 }

@@ -160,6 +160,9 @@ func initiativeReads(t *testing.T, s Service, ops map[string]bool) {
 	if got := call(t, s, op, Request{Op: "list", State: KindInitiative}).Items; len(got) != 0 {
 		t.Errorf("the migrated store has initiatives: %v", idsOf(got))
 	}
+	if got := call(t, s, op, Request{Op: OpInitiatives}).Initiatives; len(got) != 0 {
+		t.Errorf("the migrated store lists initiatives: %+v", got)
+	}
 	plan := call(t, s, op, Request{Op: "list", State: "plan"}).Items[0]
 	in := newInitiative(t, s, plan.Repo)
 	call(t, s, op, Request{Op: OpFinding, ID: in.ID, Body: "It is slow"})
@@ -182,7 +185,7 @@ func initiativeReads(t *testing.T, s Service, ops map[string]bool) {
 	if got := call(t, s, op, Request{Op: OpFileGet, ID: in.ID, File: &InitiativeFileRequest{Name: "test"}}); got.Blob == nil || got.Blob.Hash != digest([]byte("data")) {
 		t.Error("the migrated store lost a file")
 	}
-	for _, name := range []string{OpInitiative, OpBrief, OpFileList, OpFileGet, OpMeasureList, OpInitiativeSettings} {
+	for _, name := range []string{OpInitiative, OpBrief, OpFileList, OpFileGet, OpMeasureList, OpInitiativeSettings, OpInitiatives} {
 		ops[name] = true
 	}
 }

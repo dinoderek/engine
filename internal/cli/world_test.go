@@ -34,6 +34,8 @@ type world struct {
 	schema, sessionsUI, plansView, links, accept, docs control.Item
 	// Backup's and hardening's tasks.
 	audit, rotate, keys control.Item
+	// The initiative of a plan of its own.
+	speed control.Item
 	// Attempts by item ID, with each one's tmux window.
 	attempts map[string]control.Attempt
 	windows  map[string]string

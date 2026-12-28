@@ -324,9 +324,9 @@ func initiativeText(v control.InitiativeView) string {
 		b.WriteString("   None.\n")
 	}
 	b.WriteString("\nRunning\n")
-	printPlans(&b, v.Running)
+	printPlanRows(&b, v.Running)
 	b.WriteString("\nWaiting\n")
-	printPlans(&b, v.Waiting)
+	printPlanRows(&b, v.Waiting)
 	if len(v.Unrecorded) > 0 {
 		b.WriteString("\nEnded without a result or a lesson\n")
 		for _, id := range v.Unrecorded {

@@ -62,7 +62,7 @@ func (c *changer) replied(says string) {
 // Drop, undo, delete and restore from a phone: each sheet says what will
 // happen before anything is sent, the reply offers the way back, a dropped
 // task's question leaves the inbox, and deleted work shows only under its
-// own filter.
+// own filter. First the journey through an initiative.
 func TestWorkIsDroppedDeletedAndBroughtBackFromAPhone(t *testing.T) {
 	t.Parallel()
 	path, ok := findBrowser()
@@ -87,6 +87,7 @@ func TestWorkIsDroppedDeletedAndBroughtBackFromAPhone(t *testing.T) {
 	b.viewport(375, 812, true)
 	b.navigate(d.base + "/#/inbox")
 	b.waitFor("the task's question", "document.body.innerText.includes('Which colour?')")
+	c.initiative()
 
 	c.open("#/plans/" + f.plan.ID)
 	c.sheet("pane", task.ID, "drop", "Drop "+task.ID+"?", "Add a flag", "State: Needs human", "Stops the session", f.github.url(n), waits.ID+" waits on it", "Reason")

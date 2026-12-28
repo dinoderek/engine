@@ -119,6 +119,12 @@ func ledgerWorld(t *testing.T, s *controlStack, w *world) map[string][]hostops.W
 	sd.run(limited, "mac", "@4")
 	sd.run(gone, "devbox", "@5")
 	sd.run(unseen, "offsite", "@1")
+	initiative := sd.create(control.Item{Kind: "initiative", Word: "speed", Repo: w.alpha.ID, Title: "Twice as fast", Body: "# Goal\n\nServe a page in `10 ms`, see [the notes](https://example.test/notes).\n"})
+	sd.create(control.Item{Kind: "plan", Repo: w.alpha.ID, Title: "Measure first", Body: "Draft.", Initiative: &control.InitiativeLink{ID: initiative.ID}})
+	sd.call(sd.op, control.Request{Op: control.OpRound, ID: initiative.ID, Round: &control.RoundRequest{Kind: control.RoundReview}})
+	sd.call(sd.op, control.Request{Op: "say", ID: initiative.ID, Body: "Mind the cost"})
+	sd.create(control.Item{Kind: "initiative", Word: "quiet", Repo: w.beta.ID, Title: "Fewer alerts", Body: "Half as many."})
+	w.speed = initiative
 	windows := map[string][]hostops.Window{"devbox": w.windowsFor("devbox"), "mac": w.windowsFor("mac")}
 	windows["mac"] = append(windows["mac"], hostops.Window{Name: fmt.Sprintf("beta-%d", control.Number(limited.ID)), ID: "@4", Alive: true, State: session.StateLimited})
 	return windows
@@ -127,7 +133,8 @@ func ledgerWorld(t *testing.T, s *controlStack, w *world) map[string][]hostops.W
 // ledgerViews are the views the suite audits: the inbox's open questions;
 // a plan's task pane with every summary, beside a thread holding the
 // operator's and an agent's messages and an open question; the sessions in
-// every state, with feedback requests; and a description with code.
+// every state, with feedback requests; a description with code; and the
+// initiatives, with the page of one.
 func ledgerViews(w *world) []ledgerView {
 	return []ledgerView{
 		{name: "inbox", hash: "#/inbox?pstate=all", ready: "document.querySelectorAll('#cards li').length === 2",
@@ -138,6 +145,8 @@ func ledgerViews(w *world) []ledgerView {
 		{name: "sessions", hash: "#/sessions", ready: "document.querySelectorAll('#sessions tbody tr').length === 9",
 			attention: []string{".sessions-head .need", "tr.needs-feedback td"}, marks: sessionShapes},
 		{name: "description", hash: fmt.Sprintf("#/plans/%s?panel=%s", w.rollout.ID, w.rollout.ID), ready: "document.querySelector('#view-description pre code') !== null"},
+		{name: "initiatives", hash: "#/initiatives", ready: "document.querySelectorAll('#initiative-list li').length === 2"},
+		{name: "initiative", hash: "#/initiatives/" + w.speed.ID, ready: "document.querySelectorAll('#initiative-body h2').length === 6 && document.querySelectorAll('#initiative-messages li').length > 0"},
 	}
 }
 

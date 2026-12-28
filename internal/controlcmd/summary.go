@@ -36,7 +36,7 @@ func printSummary(w io.Writer, s *control.WorkSummary, asJSON bool) error {
 	for _, a := range s.Approved {
 		fmt.Fprintf(&b, "   %s approved on your words in the session of %s, %s: “%s” (message %d)\n", summaryText(cmp.Or(a.Name, a.Plan)), a.Initiative, a.At.UTC().Format("02 Jan 15:04 UTC"), summaryText(a.Shown), a.Message)
 	}
-	if len(s.Attention) == 0 && s.Unseen == 0 && len(s.Approved) == 0 {
+	if len(s.Attention) == 0 && s.Unseen == 0 && len(s.Approved) == 0 && len(s.Waiting) == 0 {
 		b.WriteString("   None.\n")
 	}
 	for _, a := range s.Attention {
@@ -62,6 +62,12 @@ func printSummary(w io.Writer, s *control.WorkSummary, asJSON bool) error {
 	if len(s.Attention) > 0 && s.Attention[0].Question > 0 {
 		b.WriteString("   For details run engine inbox --operator --after <number minus one>. Answer with engine resolve <number> <decision>.\n")
 	}
+	if len(s.Waiting) > 0 {
+		b.WriteString("   Waiting for you\n")
+	}
+	for _, r := range s.Waiting {
+		fmt.Fprintf(&b, "   •  %s — %s (since %s)\n      Next — %s\n", roundTarget(r), summaryText(r.Text), r.Since.UTC().Format("02 Jan 15:04 UTC"), r.Next)
+	}
 	b.WriteString("\n2. Running tasks and plans\n")
 	printPlans(&b, s.Running)
 	b.WriteString("\n3. Pending plans\n")
@@ -70,7 +76,38 @@ func printSummary(w io.Writer, s *control.WorkSummary, asJSON bool) error {
 	return err
 }
 
+// roundTarget names the initiative of a round that waits.
+func roundTarget(r control.WaitingRound) string {
+	return r.Initiative.Name + "  " + summaryText(r.Initiative.Title)
+}
+
+// initiativeHeading is the line over the plans of one initiative.
+func initiativeHeading(in *control.InitiativeRef) string {
+	return "Initiative " + in.Name + "  " + summaryText(in.Title)
+}
+
+// indented is text with every line moved right.
+func indented(text string) string {
+	return "  " + strings.ReplaceAll(strings.TrimSuffix(text, "\n"), "\n", "\n  ") + "\n"
+}
+
+// printPlans lists the plans, those of an initiative together under its name.
 func printPlans(b *strings.Builder, plans []control.SummaryPlan) {
+	if len(plans) == 0 {
+		printPlanRows(b, nil)
+	}
+	for _, g := range control.GroupPlans(plans, control.SummaryPlan.InInitiative) {
+		if g.Initiative == nil {
+			printPlanRows(b, g.Plans)
+			continue
+		}
+		var rows strings.Builder
+		printPlanRows(&rows, g.Plans)
+		fmt.Fprintf(b, "   %s\n%s", initiativeHeading(g.Initiative), indented(rows.String()))
+	}
+}
+
+func printPlanRows(b *strings.Builder, plans []control.SummaryPlan) {
 	if len(plans) == 0 {
 		b.WriteString("   None.\n")
 	}

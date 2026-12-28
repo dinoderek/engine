@@ -115,8 +115,27 @@ func (t *Tx) sessionApprovals(now time.Time) []SessionApproval {
 		if now.Sub(u.At) > approvalsShown {
 			break
 		}
-		plan, at := t.item(u.Item), t.attempt(u.Quote.Attempt)
-		out = append(out, SessionApproval{PaneQuote: *u.Quote, Update: u.ID, Plan: plan.ID, Name: WorkName(t.item(plan.Repo), plan), Title: Summary(plan.Title), Initiative: at.Item, At: u.At, Shown: cutEnds(t.update(u.Quote.Message).Body, u.Quote.Text)})
+		out = append(out, t.approvalIn(u, t.item(u.Item)))
 	}
 	return out
+}
+
+// approvalIn is u, the approval of plan in a session, as a report shows it.
+func (t *Tx) approvalIn(u Update, plan Item) SessionApproval {
+	return SessionApproval{PaneQuote: *u.Quote, Update: u.ID, Plan: plan.ID, Name: WorkName(t.item(plan.Repo), plan), Title: Summary(plan.Title),
+		Initiative: t.attempt(u.Quote.Attempt).Item, At: u.At, Shown: cutEnds(t.update(u.Quote.Message).Body, u.Quote.Text)}
+}
+
+// sessionApproval is the approval plan stands on, nil unless a session of its
+// initiative gave it on the operator's words.
+func (t *Tx) sessionApproval(plan Item) *SessionApproval {
+	if plan.ApprovedVersion == 0 {
+		return nil
+	}
+	u, ok := t.LatestUpdate(plan.ID, "approve")
+	if !ok || u.Quote == nil {
+		return nil
+	}
+	out := t.approvalIn(u, plan)
+	return &out
 }

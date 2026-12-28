@@ -1,7 +1,7 @@
 "use strict";
 window.engine = window.engine || {};
 window.engine.now = function (o) {
-  const { el, word, mark, keep, load, failed } = window.engine.dom;
+  const { el, word, mark, keep, load, failed, grouped } = window.engine.dom;
   const { moment, lasted } = window.engine.slots;
   const list = (rows) => el("ul", { class: "progress-list" }, ...rows);
   const muted = (text) => el("span", { class: "muted" }, text);
@@ -49,6 +49,8 @@ window.engine.now = function (o) {
       h.quota ? el("div", {}, "Quota · " + h.quota.map(quota).join(" · ")) : null, log);
   }
 
+  const initiative = (i, key) => el("a", { href: o.initiative(i.id), "data-key": key }, i.title || i.name);
+
   function render(r) {
     const ago = (at) => lasted(Math.max(0, Date.parse(r.at) - Date.parse(at)));
     const task = (s) => el("li", {}, mark(s.observed), link(s.id, s.id, "now-" + s.id), " " + s.title,
@@ -56,15 +58,17 @@ window.engine.now = function (o) {
       s.step ? el("div", {}, s.step.summary, muted(" (" + ago(s.step.at) + " ago)")) : muted("No step"));
     const plan = (p) => el("li", {}, el("h3", {}, link(p.id, p.name, "running-" + p.id), " · " + p.done + " of " + p.total + (p.integrated ? " (" + p.integrated + " on plan branch only)" : "") + " · " + p.title),
       list(p.sessions.map(task)));
-    const stuck = r.stuck || [];
+    const stuck = r.stuck || [], waiting = r.waiting || [];
     const usable = r.next.length ? r.next[0].usable : null;
     const capacity = usable === null ? "" : " · " + usable + (usable === 1 ? " slot" : " slots") + " the next task can use";
     keep(() => o.$("now-results").replaceChildren(
-      el("p", { class: "progress-total" }, r.sessions + (r.sessions === 1 ? " session" : " sessions") + " running" + capacity + " · " + stuck.length + " stuck"),
+      el("p", { class: "progress-total" }, r.sessions + (r.sessions === 1 ? " session" : " sessions") + " running" + capacity + " · " + stuck.length + " stuck" + (waiting.length ? " · " + waiting.length + " waiting for you" : "")),
       list(stuck.map((s) => el("li", {}, mark("blocked"), link(s.item, s.name, "stuck-" + s.id),
         " " + s.title + " — " + s.text, muted(" (" + ago(s.since) + ")"), s.next ? el("div", {}, el("code", {}, s.next)) : null))),
+      ...(waiting.length ? [el("h2", {}, "Waiting for you"), list(waiting.map((w) => el("li", {}, mark("waiting"), initiative(w.initiative, "waiting-" + w.initiative.id + w.kind),
+        " — " + w.text, muted(" (" + ago(w.since) + ")"), el("div", {}, el("code", {}, w.next)))))] : []),
       el("h2", {}, "Slots"), muted(r.hosts_at ? "Hosts read " + moment(r.hosts_at) : "Hosts not read yet"), list(r.hosts.map(host)),
-      el("h2", {}, "Running"), r.running.length ? list(r.running.map(plan)) : muted("None"),
+      el("h2", {}, "Running"), r.running.length ? list(grouped(r.running, plan, (i, plans) => el("li", {}, el("h3", {}, "Initiative ", initiative(i, "now-" + i.id)), list(plans)))) : muted("None"),
       el("h2", {}, "Next"), r.next.length ? el("ol", {}, ...r.next.map((n) => el("li", {}, mark("ready"), link(n.id, n.id, "next-" + n.id),
         " " + n.title, el("div", {}, n.reason)))) : muted("None"), muted(r.more ? "and " + r.more + " more" : "")));
   }

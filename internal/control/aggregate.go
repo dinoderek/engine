@@ -109,6 +109,7 @@ func (s Service) planDetail(tx *Tx, a Actor, id string) (Response, error) {
 		return Response{}, err
 	}
 	dashboardPrerequisites(tx, out.Items)
+	out.Approval = tx.sessionApproval(tx.item(id))
 	out.Attempts = tx.CurrentAttemptsOfPlan(id)
 	oldestFirst(out.Attempts)
 	out.Sessions = s.sessionRows(tx, out.Attempts)

@@ -8,7 +8,7 @@ For the records it reads, load `control-server.md`; to change its writes, `dashb
 
 `engine ui` serves `127.0.0.1:7332` and, unless `--local`, that port of the machine's Tailscale addresses; `--listen` takes another loopback address.
 
-GET and HEAD forward only `readOps` in `internal/ui/upstream.go`, with `Cache-Control: no-store`. Failed reads leave prior data marked stale. For the Gates page and its reports, load `gate-reports.md`.
+GET and HEAD forward only `readOps` in `internal/ui/upstream.go`, with `Cache-Control: no-store`. Failed reads leave prior data marked stale. For the Gates page, load `gate-reports.md`.
 
 Decisions shows delegated answers and review rulings (`unattended.md`). Task panels show reviews, attestations, audits and timelines. The Metrics view filters by repo, plan, reviewer model and UTC dates. To change its counts, load `review-metrics.md`.
 
@@ -16,7 +16,7 @@ A refresh reads `overview`, `plan-detail` and thread `updates` after its cursor.
 
 Rows and panels show names but links keep IDs. One-shots open the task directly. The list defaults to coordinated plans, newest change first; only its Deleted state lists deleted work (`changing-work.md`). A plan's creation and last change are its first update and the newest on it or its tasks, acknowledgements aside.
 
-The per-plan view lists unfinished prerequisites, other plans' included. Inbox shows questions and stuck work. For Now and Progress, load `reports.md`. A todo task waiting to start has the plan's question as feedback. On Plans and Sessions, "Needs feedback" opens the question's thread at its update over it, on the plan's thread when it asked (`internal/ui/static/sessions.js`).
+The per-plan view lists unfinished prerequisites, other plans' included. Inbox shows questions and stuck work. For Now and Progress, load `reports.md`; for Initiatives, `initiatives.md`. A todo task waiting to start has the plan's question as feedback. On Plans and Sessions, "Needs feedback" opens the question's thread at its update over it, on the plan's thread when it asked (`internal/ui/static/sessions.js`).
 
 Plan delivery shows branch, progress, waits, validation and task landings (`plan-delivery.md`). Finalisation names the holder, host and which merges pause (`plan-finalisation.md`).
 

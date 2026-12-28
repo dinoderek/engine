@@ -28,14 +28,16 @@ type Repo struct {
 // PlanRow is one plan's metadata in the plan list. State is the plan's
 // status (control.PlanStatus), as the server reports it.
 type PlanRow struct {
-	Task     string `json:"task,omitempty"`
-	Name     string `json:"name,omitempty"`
-	Priority string `json:"priority,omitempty"`
-	ID       string `json:"id"`
-	Repo     string `json:"repo"`
-	Slug     string `json:"slug"`
-	Title    string `json:"title"`
-	State    string `json:"state"`
+	// Initiative is the one it belongs to.
+	Initiative *control.InitiativeRef `json:"initiative,omitempty"`
+	Task       string                 `json:"task,omitempty"`
+	Name       string                 `json:"name,omitempty"`
+	Priority   string                 `json:"priority,omitempty"`
+	ID         string                 `json:"id"`
+	Repo       string                 `json:"repo"`
+	Slug       string                 `json:"slug"`
+	Title      string                 `json:"title"`
+	State      string                 `json:"state"`
 	// Running is a plan being coordinated. Created and Updated are when it
 	// was created and last changed, as the server reports them.
 	Running bool      `json:"running,omitempty"`
@@ -136,7 +138,18 @@ type PlanDetail struct {
 	// Delivery is a plan in plan delivery's progress, as the server derives
 	// it for the CLI too; absent in task delivery.
 	Delivery *control.DeliveryProgress `json:"delivery,omitempty"`
+	// Approval is the operator's words that approved it in its initiative's
+	// session.
+	Approval *control.SessionApproval `json:"approval,omitempty"`
 	Controls
+}
+
+// initiativeRef names the initiative p belongs to, nil for none.
+func initiativeRef(p control.Item) *control.InitiativeRef {
+	if p.Initiative == nil {
+		return nil
+	}
+	return &control.InitiativeRef{ID: p.Initiative.ID, Name: p.Initiative.Name, Title: p.Initiative.Title}
 }
 
 func byNumber[T any](items []T, id func(T) string) {
@@ -154,7 +167,7 @@ func planList(repos, plans []control.Item, f Filter) PlanList {
 	byNumber(out.Repos, func(r Repo) string { return r.ID })
 	query := strings.ToLower(strings.TrimSpace(f.Query))
 	for _, p := range plans {
-		row := PlanRow{Name: p.Name, Task: p.DisplayTask, Priority: p.Priority, ID: p.ID, Repo: p.Repo, Slug: slugs[p.Repo], Title: p.Title, State: cmp.Or(p.Status, p.State),
+		row := PlanRow{Initiative: initiativeRef(p), Name: p.Name, Task: p.DisplayTask, Priority: p.Priority, ID: p.ID, Repo: p.Repo, Slug: slugs[p.Repo], Title: p.Title, State: cmp.Or(p.Status, p.State),
 			Running: p.Coordinating, Created: p.Created, Updated: p.Updated, After: p.After, AfterNames: p.AfterNames}
 		if !slices.Contains(out.States, row.State) {
 			out.States = append(out.States, row.State)
@@ -232,7 +245,7 @@ func planDetail(id string, view []control.Item, live []control.Attempt, sessions
 		items[it.ID] = it
 	}
 	plan := items[id]
-	out := PlanDetail{Plan: PlanRow{Name: plan.Name, Priority: plan.Priority, ID: plan.ID, Repo: plan.Repo, Slug: items[plan.Repo].Slug, Title: plan.Title, State: shownState(plan), After: plan.After, AfterNames: plan.AfterNames}, Tasks: []TaskRow{}, Delivery: plan.Progress,
+	out := PlanDetail{Plan: PlanRow{Initiative: initiativeRef(plan), Name: plan.Name, Priority: plan.Priority, ID: plan.ID, Repo: plan.Repo, Slug: items[plan.Repo].Slug, Title: plan.Title, State: shownState(plan), After: plan.After, AfterNames: plan.AfterNames}, Tasks: []TaskRow{}, Delivery: plan.Progress,
 		Controls: itemControls(plan, control.Attempt{}, surroundings{Merged: holdsMerged(id, view)})}
 	hosts := activeHosts(live)
 	feedback := feedbackByTask(sessions)

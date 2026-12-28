@@ -1,9 +1,8 @@
 # Initiatives
 
-> **Owns:** initiative records, files, measurements, rights and operation scope. **Not here:** plans and tasks (`control-server.md`), dropping and deleting them (`changing-work.md`).
+> **Owns:** initiative records, files, measurements, rights, operation scope and dashboard pages. **Not here:** plans and tasks (`control-server.md`), dropping and deleting them (`changing-work.md`).
 
-An initiative ties plans to a goal. `engine initiative show <name>` gives a
-new session what it needs to carry on. `engine init --help` lists commands.
+An initiative ties plans to a goal. `engine initiative show` reads one.
 
 ## The record
 
@@ -14,8 +13,7 @@ delete and restore with plans. Its body is the brief: Markdown, at most
 the brief it had at any version stays readable.
 
 A finding is one thing learnt that the initiative should take in, open until
-the operator or the initiative's session closes it. At most
-`control.OpenFindings` are open.
+the operator or the initiative's session closes it.
 
 ## Plans and ideas
 
@@ -25,8 +23,7 @@ Reserve `plan` for tasks (`ItemsOfPlan`).
 - Linking, unlinking and reordering work in every state without changing
   versions, approvals or launches.
 - **Order** is a number for each plan from 1, renumbered in the transaction
-  that changes it. A plan placed at a taken number goes before the one there.
-  A deleted plan keeps its slot for a restore; reads number the others.
+  that changes it. A deleted plan keeps its slot for a restore.
 - **An idea** is a plan in `prepare` without cards. It cannot be approved or
   run, and no summary lists it as waiting. `--idea=false` or its first card,
   created, moved in or restored, makes it an ordinary plan.
@@ -38,32 +35,41 @@ Reserve `plan` for tasks (`ItemsOfPlan`).
   drop's reason says why. A reopen clears both; the plan's thread keeps them.
 
 Deleting an initiative closes its session and leaves its plans. Their links
-stay stored but count for nothing (`linkOf`), so its ideas are ordinary plans
+stay but count for nothing (`linkOf`), so its ideas are ordinary plans
 until a restore, which links again those that did not join another.
 
 ## Files and measurements
 
-`file put` adds a version under a relative path without `..`. The server
-checks the whole hash before listing it and sweeps abandoned parts after
-24 hours on writes. `file rm` hides every version until
-the operator runs `file restore`. All versions count towards the initiative
-limit, including hidden ones. See `control.InitiativeFileLimit` and
-`control.InitiativeBytesLimit`. For shared storage and backups load
-`run-archive.md`.
+`file put` adds a version, listed once the server has checked its whole
+hash. `file rm` hides every version until the operator runs `file restore`.
+Hidden versions count towards the limit too (`control.InitiativeBytesLimit`).
+For shared storage and backups load `run-archive.md`.
 
-`measure add` records a reading with its conditions and command. A file
-reference pins its version. `show` uses each name's first reading for start,
-the latest for now, and `measure target` for the goal. Units stay fixed.
+A reading (`measure add`) that names a file pins its version.
+
+## In the dashboard
+
+`#/initiatives` lists them and `#/initiatives/<id>` shows one
+(`internal/ui/initiatives.go`). The only write is a comment
+(`dashboard-writes.md`). An idea shows only there or, deleted, under the plan
+list's Deleted.
+
+- A file is only ever a download: checked whole, then sent with headers that
+  stop a browser from showing it (`filePolicy`).
+- Every plan list and report puts an initiative's plans together
+  (`GroupPlans`; in the page, `grouped`).
+- A round that waits for the operator goes in `Waiting`, never among what is
+  stuck (`reports.md`).
 
 ## Who may do what
 
 The operator does everything, and alone restores a hidden file. The
 initiative's own session (`initiative-sessions.md`) has the rights in
 `sessionRights`: its records and rounds, what of its plans is not approved yet,
-how one ended, a stop it may undo, and approval on the operator's words. It reads what their cards
-depend on. A session of one of its plans reads its brief and thread, records
+how one ended, a stop it may undo, and approval on the operator's words. It
+reads what their cards depend on. A session of one of its plans reads its brief and thread, records
 findings, and manages files and measurements. Any other plan's session sees
-nothing of it, not even that it exists.
+nothing of it.
 
 ## When you add an operation or a list
 

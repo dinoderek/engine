@@ -6,7 +6,7 @@
 // of the page's link and o.changed a read.
 window.engine = window.engine || {};
 window.engine.progress = function (o) {
-  const { el, mark, load, failed, keep } = window.engine.dom;
+  const { el, mark, load, failed, keep, grouped } = window.engine.dom;
   const { chart, table, reasons, lasted, moment, DAY } = window.engine.slots;
   const field = (name) => o.$("progress-" + name);
   const PERIODS = ["6h", "12h", "24h", "7d"], DEFAULT = "24h";
@@ -91,7 +91,8 @@ window.engine.progress = function (o) {
   function delivered(r) {
     const tasks = r.delivered.reduce((n, repo) => n + repo.work.reduce((m, w) => m + w.tasks.length, 0), 0);
     return section("Delivered", r.delivered.flatMap((repo) => [el("h3", {}, repo.title || repo.slug || repo.id),
-      el("ul", { class: "progress-list" }, ...repo.work.map((w) => workLine(w, tasks > LONG)))]));
+      el("ul", { class: "progress-list" }, ...grouped(repo.work, (w) => workLine(w, tasks > LONG), (i, work) =>
+        el("li", {}, "Initiative ", el("a", { href: o.initiative(i.id), "data-key": "progress-" + repo.id + i.id }, i.title || i.name), el("ul", { class: "progress-list" }, ...work))))]));
   }
 
   // WORDS say what each kind of event is, as nodes or text.

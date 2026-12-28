@@ -4,15 +4,12 @@
 // file inserts the one and builds the other as text, and owns keyboard focus.
 window.engine = window.engine || {};
 window.engine.panel = function (ctx) {
-  const { el, label, load, keep, failed, messageParts, markdown } = window.engine.dom;
+  const { el, label, load, keep, failed, messageParts, messageHead, markdown } = window.engine.dom;
   const $ = ctx.$;
   const view = ctx.view;
   const history = window.engine.history.taskTabs($, () => { renderHead(); ctx.status(); });
   const TABS = ["description", "communications", ...window.engine.history.tabs];
   const availableTabs = () => st.shown.startsWith("t") ? TABS : TABS.slice(0, 2);
-  // The operator's messages stand out by weight; the thread read names them so.
-  const OPERATOR = "operator";
-  const KINDS = { say: "Message", ask: "Question", reply: "Reply", acknowledged: "Acknowledged", decision: "Delegated decision", overturned: "Overturned", resolved: "Decision", ruling: "Plan ruling", "pane-answer": "Pane answer", "pane-message": "Pane message", "pane-refused": "Pane answer not accepted", "merge-approved": "Merge approved" };
 
   // shown is the open item's ID. item and threadEnv are envelopes in the page's
   // usual shape; thread holds the messages read so far and the cursor.
@@ -63,10 +60,7 @@ window.engine.panel = function (ctx) {
   }
 
   function messageNode(m) {
-    const head = el("div", { class: "message-head" },
-      el("span", { class: m.author === OPERATOR ? "author operator" : "author" }, m.author), " ",
-      el("span", { class: "muted" }, (m.withdrawn ? "Withdrawn" : KINDS[m.kind] || m.kind) + (m.recipient ? " to " + m.recipient : "")), " ",
-      el("time", { datetime: m.at }, new Date(m.at).toLocaleString()));
+    const head = messageHead(m);
     if (m.requires_reply) {
       const badge = el("span", { class: "question" });
       st.badges.set(m.id, badge);
@@ -228,7 +222,7 @@ window.engine.panel = function (ctx) {
   }
 
   function applyInert() {
-    for (const id of ["bar", "inbox", "list", "pane", "sessions", "metrics"]) $(id).inert = mobileOverlay();
+    for (const id of ["bar", "inbox", "list", "pane", "sessions", "metrics", "initiatives"]) $(id).inert = mobileOverlay();
   }
 
   function restoreFocus() {

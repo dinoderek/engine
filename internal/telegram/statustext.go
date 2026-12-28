@@ -37,7 +37,7 @@ func statusMessage(r control.StatusReport, dashboard string, zone *time.Location
 func statusText(r control.StatusReport, dashboard, stamp string, ages bool) string {
 	return join(shorten(statusNoSlots, shortened(page(dashboard, "now"), "engine report status"), func(drop int) []section {
 		p := statusPage{r: r, stamp: stamp, ages: ages, drop: drop}
-		return slices.Concat(p.head(), p.stuck(), p.running(), p.next(), p.slots())
+		return slices.Concat(p.head(), p.stuck(), p.waiting(), p.running(), p.next(), p.slots())
 	}))
 }
 
@@ -57,7 +57,11 @@ func (p statusPage) head() []section {
 	if len(p.r.Next) > 0 {
 		usable = plural(p.r.Next[0].Usable, "slot") + " the next task can use"
 	}
-	return []section{title, line(dotted(plural(p.r.Sessions, "session")+" running", usable, fmt.Sprintf("%d stuck", len(p.r.Stuck))))}
+	waiting := ""
+	if n := len(p.r.Waiting); n > 0 {
+		waiting = fmt.Sprintf("%d waiting for you", n)
+	}
+	return []section{title, line(dotted(plural(p.r.Sessions, "session")+" running", usable, fmt.Sprintf("%d stuck", len(p.r.Stuck)), waiting))}
 }
 
 func (p statusPage) stuck() []section {
@@ -77,6 +81,30 @@ func (p statusPage) stuck() []section {
 	return out
 }
 
+// waiting are the rounds that wait for the operator, which are not stuck.
+func (p statusPage) waiting() []section {
+	if len(p.r.Waiting) == 0 {
+		return nil
+	}
+	out := []section{heading("Waiting for you")}
+	var names []string
+	for _, r := range p.r.Waiting {
+		names = append(names, r.Initiative.Name)
+		out = append(out, line(dotted(r.Initiative.Name+" "+brief(r.Initiative.Title), brief(r.Text), p.age(r.Since))))
+	}
+	if p.drop >= statusNames {
+		return []section{out[0], line(brief(strings.Join(slices.Compact(names), ", ")))}
+	}
+	return out
+}
+
+// initiativeLine heads the plans of one initiative, which are indented.
+func initiativeLine(in *control.InitiativeRef) section {
+	return section{sep: "\n", open: "<i>", text: "Initiative " + in.Name + " · " + brief(in.Title), close: "</i>"}
+}
+
+const planIndent = "    "
+
 func (p statusPage) running() []section {
 	if len(p.r.Running) == 0 {
 		return nil
@@ -85,21 +113,32 @@ func (p statusPage) running() []section {
 		return []section{line(plural(len(p.r.Running), "plan") + " and one-shots at work")}
 	}
 	out := []section{heading("Running")}
-	for _, plan := range p.r.Running {
-		text := fmt.Sprintf(" %d of %d", plan.Done, plan.Total)
-		if plan.Integrated > 0 {
-			text += fmt.Sprintf(" (%d on the plan branch only)", plan.Integrated)
+	for _, g := range control.GroupPlans(p.r.Running, control.SummaryPlan.InInitiative) {
+		indent := ""
+		if g.Initiative != nil {
+			out, indent = append(out, initiativeLine(g.Initiative)), planIndent
 		}
-		if p.drop >= statusNoSessions {
-			text += " · " + plural(len(plan.Sessions), "session")
+		for _, plan := range g.Plans {
+			out = append(out, p.plan(plan, indent)...)
 		}
-		out = append(out, section{sep: "\n", open: "<b>", text: cmp.Or(plan.Name, plan.ID), close: "</b>"}, section{text: text + " · " + brief(plan.Title)})
-		if p.drop >= statusNoSessions {
-			continue
-		}
-		for _, s := range plan.Sessions {
-			out = append(out, line("● "+dotted(cmp.Or(s.Name, s.ID), s.Host, p.age(s.Started), s.Observed, p.doing(s))))
-		}
+	}
+	return out
+}
+
+func (p statusPage) plan(plan control.SummaryPlan, indent string) []section {
+	text := fmt.Sprintf(" %d of %d", plan.Done, plan.Total)
+	if plan.Integrated > 0 {
+		text += fmt.Sprintf(" (%d on the plan branch only)", plan.Integrated)
+	}
+	if p.drop >= statusNoSessions {
+		text += " · " + plural(len(plan.Sessions), "session")
+	}
+	out := []section{{sep: "\n", open: indent + "<b>", text: cmp.Or(plan.Name, plan.ID), close: "</b>"}, {text: text + " · " + brief(plan.Title)}}
+	if p.drop >= statusNoSessions {
+		return out
+	}
+	for _, s := range plan.Sessions {
+		out = append(out, line(indent+"● "+dotted(cmp.Or(s.Name, s.ID), s.Host, p.age(s.Started), s.Observed, p.doing(s))))
 	}
 	return out
 }

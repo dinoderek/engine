@@ -79,3 +79,38 @@ func TestSummaryRendersSectionsAndProgress(t *testing.T) {
 		t.Fatal("reported a missing summary as empty")
 	}
 }
+
+func TestSummaryGroupsAnInitiativesPlansAndSaysWhatWaits(t *testing.T) {
+	t.Parallel()
+	in := &control.InitiativeRef{ID: "n9", Name: "app-goal-n9", Title: "Reach\nthe goal"}
+	s := &control.WorkSummary{
+		Waiting: []control.WaitingRound{{Initiative: *in, Kind: control.RoundInvites, Since: time.Date(2026, 11, 7, 8, 0, 0, 0, time.UTC), Text: "The next step is ready: Pick one", Next: "engine attach n9"}},
+		Pending: []control.SummaryPlan{
+			{ID: "p1", Repo: "example/app", Title: "Sort", Status: "approved", Initiative: in, Waiting: []string{"awaiting dispatch"}},
+			{ID: "p2", Repo: "example/app", Title: "Alone", Status: "approved"},
+			{ID: "p3", Repo: "example/app", Title: "Search", Status: "approved", Initiative: in},
+		},
+	}
+	var buf bytes.Buffer
+	if err := printSummary(&buf, s, false); err != nil {
+		t.Fatal(err)
+	}
+	want := `1. Open questions and items needing attention
+   Waiting for you
+   •  app-goal-n9  Reach the goal — The next step is ready: Pick one (since 07 Nov 08:00 UTC)
+      Next — engine attach n9
+
+2. Running tasks and plans
+   None.
+
+3. Pending plans
+   Initiative app-goal-n9  Reach the goal
+     p1  example/app · Sort — approved
+        awaiting dispatch
+     p3  example/app · Search — approved
+   p2  example/app · Alone — approved
+`
+	if buf.String() != want {
+		t.Fatalf("summary:\n%s\nwant:\n%s", &buf, want)
+	}
+}

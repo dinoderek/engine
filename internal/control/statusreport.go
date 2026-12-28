@@ -29,8 +29,10 @@ type StatusReport struct {
 	Sessions int           `json:"sessions"`
 	Running  []SummaryPlan `json:"running"`
 	Stuck    []Stuck       `json:"stuck"`
-	Next     []StatusWait  `json:"next"`
-	More     int           `json:"more"`
+	// Waiting are the rounds that wait for the operator, never among Stuck.
+	Waiting []WaitingRound `json:"waiting"`
+	Next    []StatusWait   `json:"next"`
+	More    int            `json:"more"`
 }
 
 // StatusLaunch describes the current binaries independently of past notices.
@@ -56,7 +58,7 @@ func (s Service) readStatus(tx *Tx, a Actor) (Response, error) {
 	r := StatusReport{At: s.now(), Next: []StatusWait{}, Hosts: []StatusHost{}}
 	r.Stuck = StuckItems(tx, r.At)
 	summary, f := s.summary(tx, r.Stuck, true)
-	r.Running = summary.Running
+	r.Running, r.Waiting = summary.Running, summary.Waiting
 	for _, p := range r.Running {
 		r.Sessions += len(p.Sessions)
 	}
