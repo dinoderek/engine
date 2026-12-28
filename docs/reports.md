@@ -43,7 +43,8 @@ whole fleet, such as an unreadable `hosts.toml`, is told on each running plan.
 **Notices.** Every notice kind has a class (`NoticeClasses` in
 `internal/control/parts.go`): a question, commentary on its item's thread, a
 line in its host's log, or `stuck`, commentary on a condition the read shows.
-Nothing alerts on a notice. A new producer whose condition only the operator
+Nothing alerts on a notice; an initiative's round has a message of its own
+(`initiative-sessions.md`). A new producer whose condition only the operator
 ends must use the `stuck` kind and add a cause, or ask a question.
 
 ## What is recorded

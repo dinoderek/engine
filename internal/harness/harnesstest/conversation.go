@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"unicode"
 
 	"github.com/dinoderek/engine/internal/harness"
 	"github.com/dinoderek/engine/internal/hosts"
@@ -61,11 +62,26 @@ func checkConversations(t *testing.T, build New) {
 	if names.Compacting("") {
 		t.Error("a compaction, from nothing")
 	}
+	checkKeeping(t, names)
+}
+
+// checkKeeping: an adapter that holds named conversations has a line that
+// compacts one, and takes no document from anywhere.
+func checkKeeping(t *testing.T, names harness.Conversations) {
+	if line := names.Compact(); line == "" || strings.ContainsFunc(line, unicode.IsControl) {
+		t.Errorf("compacts with the line %q", line)
+	}
+	for _, bad := range []string{"", "x", "http://example.test/doc", "https://example.test/doc", "javascript:alert(1)"} {
+		if names.CheckDocument(bad) == nil {
+			t.Errorf("took the document's address %q", bad)
+		}
+	}
 }
 
 // fakeConversations are a Fake's when Named: an ID is letters, digits and
-// dashes, and a screen that holds "COMPACTING" shows a compaction. Current is
-// the calling one, and Dirs says where each was started.
+// dashes, a screen that holds "COMPACTING" shows a compaction, "/compact"
+// starts one, and documents are on https://docs.example/. Current is the
+// calling one, and Dirs says where each was started.
 type fakeConversations struct{ f *Fake }
 
 func (f *Fake) Conversations() (harness.Conversations, bool) { return fakeConversations{f}, f.Named }
@@ -90,6 +106,15 @@ func (fakeConversations) CheckID(id string) error {
 
 func (fakeConversations) Compacting(screen string) bool {
 	return strings.Contains(screen, "COMPACTING")
+}
+
+func (fakeConversations) Compact() string { return "/compact" }
+
+func (fakeConversations) CheckDocument(address string) error {
+	if !strings.HasPrefix(address, "https://docs.example/") {
+		return errors.New("not a fake document")
+	}
+	return nil
 }
 
 // fakeConversationArgs are " start <id>", " resume <id>" or

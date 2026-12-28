@@ -38,9 +38,9 @@ item is stuck go to Telegram, so choose a bot and private chat you control.
 
 ## Alerts and answers
 
-Telegram sends open questions, stuck work, how plans go and reports. Notices,
-agents' messages to the operator and a host's log never go there
-(`operator-inbox.md`). Messages are HTML, each opening with a one-line
+Telegram sends open questions, stuck work, how plans go, reports and an
+initiative's rounds (`initiative-sessions.md`). Notices, agents' messages to
+the operator and a host's log never go there (`operator-inbox.md`). Messages are HTML, each opening with a one-line
 header: icon, kind, item or host, title. When changing what a message shows,
 folds or cuts, load `operator-messages.md`. Every value is escaped; when
 Telegram refuses a message's HTML, the same message is sent again as plain
@@ -140,8 +140,8 @@ state. Pending entries are recorded before sending; successful sends record the
 bot's message ID. The highest recorded update is the delivery cursor. Pending
 entries remain eligible regardless of that cursor; an entry settled before its
 send succeeds is retired, as is, with no edit, any entry that is no question.
-Poll offsets persist too. Stuck alerts have a table of their own, by item and
-reason, holding the message, its text and when the item cleared.
+Poll offsets persist too. Stuck alerts, by item and reason, and rounds have tables of
+their own, holding the message, its text and when it cleared.
 
 Followed plans have a table too. A plan's row is written when a scan first
 finds it running and dropped once its end is told. It holds the plan's message

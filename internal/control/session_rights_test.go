@@ -60,7 +60,7 @@ func TestEveryOperationButItsRightsIsRefusedToAnInitiativesSession(t *testing.T)
 			}
 		}
 	}
-	if len(sessionRights) != 23 {
+	if len(sessionRights) != 26 {
 		t.Errorf("it has %d rights: test and document each", len(sessionRights))
 	}
 	for _, name := range slices.Sorted(maps.Keys(sessionRights)) {
@@ -192,6 +192,47 @@ func TestAnInitiativesSessionChangesOnlyItsUnapprovedPlans(t *testing.T) {
 		refuse(what+" an approved plan", r)
 	}
 	refuse("drop a card of one", Request{Op: "drop", ID: card.ID})
+}
+
+// The session records how a plan of its initiative ended, and changes nothing
+// else of it.
+func TestAnInitiativesSessionRecordsHowItsPlansEnded(t *testing.T) {
+	t.Parallel()
+	s := service(t)
+	repo, foreign := repoPlan(t, s)
+	in, other := newInitiative(t, s, repo.ID), newInitiative(t, s, repo.ID)
+	a, _ := openSession(t, s, in)
+	plan, theirs := newPlanIn(t, s, op, in, false), newPlanIn(t, s, op, other, false)
+	outcome := InitiativeLink{Result: "Twice as fast", Lesson: "Measure first"}
+	record := func(id string) Request {
+		r := linking(id, outcome, fieldResult, fieldLesson)
+		r.Version = itemOf(t, s, id).Version
+		return r
+	}
+	approve(t, s, plan)
+	reject(t, s, a, record(plan.ID), 409) // it has not ended
+	for _, p := range []Item{plan, theirs, foreign} {
+		call(t, s, op, Request{Op: "drop", ID: p.ID, Body: "Done another way"})
+	}
+	for _, id := range []string{theirs.ID, foreign.ID} {
+		reject(t, s, a, record(id), 403)
+	}
+	for what, change := range map[string]func(r *Request){
+		"the body":          func(r *Request) { r.Set, r.Item.Body = append(r.Set, "body"), "x" },
+		"its order":         func(r *Request) { r.Set, r.Item.Initiative.Order = append(r.Set, fieldOrder), 1 },
+		"its initiative":    func(r *Request) { r.Set, r.Item.Initiative.ID = append(r.Set, fieldInitiative), other.ID },
+		"an unnamed field":  func(r *Request) { r.Item.APIKeyName = "k" },
+		"no field by name":  func(r *Request) { r.Set = nil },
+		"a harness, pinned": func(r *Request) { r.PinReason = "I like it" },
+	} {
+		r := record(plan.ID)
+		change(&r)
+		t.Log(what)
+		reject(t, s, a, r, 403)
+	}
+	if got := call(t, s, a, record(plan.ID)).Item.Initiative; got.Result != outcome.Result || got.Lesson != outcome.Lesson {
+		t.Errorf("how it ended: %+v", got)
+	}
 }
 
 // The session stops its approved plans, and runs only one it stopped, which

@@ -219,6 +219,7 @@ func (s Service) link(tx *Tx, a Actor, item Item, fields []string, want Initiati
 	}
 	if was != "" && was != link.ID {
 		renumber(tx, tx.slotsOf(was))
+		s.planBack(tx, was, item.ID)
 	}
 	tx.AppendUpdate(a, Request{ID: item.ID}, "initiative", shownLink(tx, item).text(), s.now())
 	return item, nil
@@ -234,6 +235,7 @@ func (s Service) unlink(tx *Tx, a Actor, item Item, link InitiativeLink) (Item, 
 	item.Initiative = nil
 	tx.PutItem(item)
 	renumber(tx, tx.slotsOf(link.ID))
+	s.planBack(tx, link.ID, item.ID)
 	tx.AppendUpdate(a, Request{ID: item.ID}, "initiative", "left: "+link.text(), s.now())
 	return item, nil
 }

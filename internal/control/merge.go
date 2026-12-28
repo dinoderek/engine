@@ -279,6 +279,11 @@ func (s Service) RecordMerged(id, pr, body string, request int, behind *MergedBe
 		detail := body
 		if note := planLanded(tx, tx.item(item.Plan), now); note != "" {
 			detail += "\n\n" + note
+			if plan := tx.item(item.Plan); Closed(plan.State) {
+				s.planEnded(tx, plan)
+			} else if plan.Initiative != nil {
+				s.planBack(tx, plan.Initiative.ID, plan.ID)
+			}
 		}
 		tx.DeleteQueueEntry(id)
 		tx.landedBehind(tx.AppendUpdate(a, Request{ID: id, ReplyTo: request}, MergeMerged, body, now), behind)

@@ -183,6 +183,9 @@ func (c *changing) mark(item Item, m Deletion) {
 			c.set(t.ID, "deleted")
 		}
 	}
+	if link := item.Initiative; link != nil {
+		c.s.planBack(c.tx, link.ID, item.ID)
+	}
 	item.Deleted = &m
 	c.put(item, "deleted", because("deleted", m.Why))
 	c.set(item.ID, "deleted")

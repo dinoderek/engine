@@ -217,3 +217,25 @@ func TestDirIsWhereTheConversationWasStarted(t *testing.T) {
 	refused("a pattern", "*", "")
 	refused("another", "00000000-0000-4000-8000-000000000000", "no transcript")
 }
+
+func TestADocumentIsAPageOfClaudesSite(t *testing.T) {
+	t.Parallel()
+	names, _ := Adapter{}.Conversations()
+	for address, ok := range map[string]bool{
+		"https://claude.ai/public/artifacts/0b6f": true,
+		"https://claude.ai/":                      false,
+		"https://claude.ai":                       false,
+		"http://claude.ai/doc":                    false,
+		"https://claude.ai.evil.example/doc":      false,
+		"https://claude.ai@evil.example/doc":      false,
+		"https://me@claude.ai/doc":                false,
+		"https://claude.ai:8443/doc":              false,
+		"https://claude.ai/a doc":                 false,
+		"https://claude.ai/doc\n":                 false,
+		"//claude.ai/doc":                         false,
+	} {
+		if err := names.CheckDocument(address); (err == nil) != ok {
+			t.Errorf("%q: %v", address, err)
+		}
+	}
+}

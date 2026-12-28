@@ -25,7 +25,8 @@ var sessionRights = map[string]func(tx *Tx, own Item, r Request) error{
 	"say": itself, KindStep: itself, OpFinding: itself, OpFindingClose: itself, "pane-input": inPane,
 	OpFilePut: itself, OpFileGet: itself, OpFileList: itself, OpFileRemove: itself,
 	OpMeasureAdd: itself, OpMeasureList: itself, OpMeasureTarget: itself,
-	"create": createsOwn, "edit": editsOwn, "drop": dropsOwn, "stop": stopsOwn, "run": stopsOwn,
+	OpRoundSaved: itself, OpRoundReady: itself,
+	"create": createsOwn, "edit": editsOwn, "drop": dropsOwn, "stop": stopsOwn, "run": stopsOwn, "approve": approvesOwn,
 }
 
 // initiativeSession is the initiative whose own session a is, or no item.
@@ -124,14 +125,20 @@ func createsOwn(tx *Tx, own Item, r Request) error {
 	return problem(403, "the session of %s creates only plans and ideas of %s, and their cards", own.ID, own.ID)
 }
 
-// editsOwn allows the initiative's brief, and what a plan not yet approved or
-// a card of one says, and its place, but neither may leave.
+// editsOwn allows the initiative's brief, how a plan of its ended, and what a
+// plan not yet approved or a card of one says, and its place, but neither may
+// leave.
 func editsOwn(tx *Tx, own Item, r Request) error {
 	if r.ID == own.ID {
 		if !slices.Equal(r.Set, []string{"body"}) {
 			return problem(403, "the session of %s edits only its brief", own.ID)
 		}
 		return nil
+	}
+	if recordsOutcome(r) {
+		// link refuses it on a plan that has not ended.
+		_, err := planOf(tx, own, r.ID)
+		return err
 	}
 	if err := unapproved(tx, own, r.ID); err != nil {
 		return err
@@ -146,6 +153,18 @@ func editsOwn(tx *Tx, own Item, r Request) error {
 	return nil
 }
 
+// recordsOutcome reports whether edit r sets a plan's result, its lesson or both, and
+// carries nothing else.
+func recordsOutcome(r Request) bool {
+	if len(r.Set) == 0 || r.Item.Initiative == nil || r.PinReason != "" {
+		return false
+	}
+	link := *r.Item.Initiative
+	link.Result, link.Lesson = "", ""
+	return link == (InitiativeLink{}) && reflect.DeepEqual(r.Item, Item{Kind: r.Item.Kind, Initiative: r.Item.Initiative}) &&
+		!slices.ContainsFunc(r.Set, func(f string) bool { return f != fieldResult && f != fieldLesson })
+}
+
 func dropsOwn(tx *Tx, own Item, r Request) error {
 	for _, id := range append(slices.Clone(r.IDs), r.ID) {
 		if id == "" {
@@ -156,6 +175,15 @@ func dropsOwn(tx *Tx, own Item, r Request) error {
 		}
 	}
 	return nil
+}
+
+// approvesOwn allows a plan of its that is not approved, whose approval rests
+// on the operator's words (approveQuoted).
+func approvesOwn(tx *Tx, own Item, r Request) error {
+	if tx.item(r.ID).Kind != "plan" || !reflect.DeepEqual(r.Item, Item{Kind: r.Item.Kind}) {
+		return problem(403, "the session of %s approves a plan, and nothing else with it", own.ID)
+	}
+	return unapproved(tx, own, r.ID)
 }
 
 func stopsOwn(tx *Tx, own Item, r Request) error {

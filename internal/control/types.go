@@ -304,13 +304,6 @@ type Update struct {
 	Parts
 }
 
-// Actor is derived from a credential, never from a request's author field.
-type Actor struct {
-	Name    string `json:"name"`
-	Role    string `json:"role"`
-	Attempt string `json:"attempt,omitempty"`
-}
-
 // Request is the versioned command envelope shared by HTTP and the CLI.
 type Request struct {
 	RecordAfter   *RecordCursor          `json:"record_after,omitempty"`
@@ -361,8 +354,8 @@ type Request struct {
 	Evidence *Evidence `json:"evidence,omitempty"`
 	// Pane is how a pane-input post's prompt hook vouches for it.
 	Pane *PaneInput `json:"pane,omitempty"`
-	// Quote is the operator's words an answered rests on; every other
-	// operation refuses it.
+	// Quote is the operator's words an answered, or an approve by an
+	// initiative's session, rests on; every other operation refuses it.
 	Quote string `json:"quote,omitempty"`
 	// Move is a task-move's destination, or a host-move's harness filter and
 	// confirmation; every other operation refuses it.
@@ -416,6 +409,8 @@ type Request struct {
 	Observations *ObservationUpload `json:"observations,omitempty"`
 	// Session is what an initiative-session-attach copies.
 	Session *SessionSource `json:"session,omitempty"`
+	// Round is what an operation on an initiative's round takes (roundField).
+	Round *RoundRequest `json:"round,omitempty"`
 }
 
 // Response contains one operation's result. Credentials are only returned at dispatch.

@@ -1,6 +1,6 @@
 # Kept sessions
 
-> **Owns:** the session engine keeps open for an initiative: the server's record and loop, and on its host its window, conversation, worktree and copies, and the five `session-*` host ops. **Not here:** what the session may do on the server (`initiatives.md`), the adapter contract (`harnesses.md`), the operator's typed text and its signing (`pane-input.md`), a task's session (`session-start.md`).
+> **Owns:** the session engine keeps open for an initiative: the server's record and loop, and on its host its window, conversation, worktree and copies, the five `session-*` host ops, and its rounds, their messages and approval in the session. **Not here:** what the session may do on the server (`initiatives.md`), the adapter contract (`harnesses.md`), the operator's typed text and its signing (`pane-input.md`), a task's session (`session-start.md`).
 
 A kept session is a window on a conversation engine names, so a later window
 resumes it after a death, a reboot or an upgrade. The operator talks to it:
@@ -40,8 +40,8 @@ clean; else it is kept and reported. The next open starts from the brief.
 
 A new conversation starts on the initiative's host (`initiative edit --host`),
 else the default one (`initiative settings host`), else the server's own. An open
-session moves only when the operator runs `session open`, and as a new
-conversation. A copy never moves.
+session moves when the operator runs `session open` or at the next round, once
+it has saved, and as a new conversation. A copy never moves.
 
 `session attach` finds the calling session's conversation and its directory
 through the adapter, not from the shell. It replaces the session there is.
@@ -49,6 +49,65 @@ through the adapter, not from the shell. It replaces the session there is.
 **Comments** are the operator's messages on the initiative (`initiative say`,
 `engine tell`). Once the session is idle the loop types a line that says how to
 read them, never their text.
+
+## Rounds
+
+A round is the session preparing what the operator decides next. How it does so
+is in `plugins/engine/skills/engine/references/rounds.md`.
+
+**Due.** `planEnded` is the one function that says a plan ended, and whatever
+ends one must call it. Only a plan that was approved counts. Several ends before
+the round is ready make one round, and a round nobody started is called off when
+its plans are open again. Its kind is `next`, or `review` when the initiative
+already had ended plans and never a round, or the operator asked (`engine
+initiative round <name> --review`). The session can only propose one.
+
+**Starting it.** The loop takes one step a pass, by `reconcile.DecideRound`, and
+only in an idle session:
+
+1. The operator typed within `RoundQuiet`: type the pointer, and nothing else.
+2. Ask it to save, and wait for `engine initiative saved`. Without that within
+   `RoundSaves` nothing is compacted, so that nothing is lost.
+3. Compact, until the host reports the end or `RoundCompacts` has passed. If
+   engine was upgraded since the window opened, restart the window on the same
+   conversation instead, for the current skill; if the host was changed, open a
+   new conversation there.
+4. Move the initiative's own worktree, never a copy's directory, to the default
+   branch.
+5. Type the pointer to the round.
+
+A step is recorded once it is done and typed under a key, so a restart repeats
+none. A step that fails holds the round up for a time only, and the pointer says
+what was left out. Comments wait until the pointer is typed.
+
+**Ready.** `engine initiative ready` is refused while an ended plan lacks a
+result or a lesson, or when the adapter does not accept the document's address:
+the server gets that check injected (`CheckDocument`), since `internal/control`
+names no harness. With `--quiet` a next step invites no one, for when an approved
+plan that is next goes on.
+
+**Its messages** are the invitation, a prompt that has waited in the window while
+the session prepares, and a round not ready after `RoundLate`. Each goes to
+Telegram once, each initiative's on its own, and quiet hours apply. They are
+neither questions nor notices: no count, stuck list, inbox or unattended decision
+holds them. A link that Telegram refuses as a button is sent as text. The
+invitation is over once the operator types in the session or the next round
+starts.
+
+## Approval in the session
+
+`engine plan approve <plan> --quote "<words>"` from the session approves and
+starts a plan of its initiative. The words must be in one message that was typed
+in this very session, that the server verified (`pane-input.md`), and that is
+later, by both the host's clock and the server's, than the last change of the
+plan and of each card. There is no allowance for clock differences, unlike
+`engine answered`.
+
+Any update on the plan or a card counts as a change unless its kind is in
+`unchanging`, so a new kind is one until listed; a new way to change a card must
+leave an update on its plan. The approval is the operator's. It keeps the quote
+and its message, in the plan's thread and for a week in `engine summary`, so that
+they can check it. It never approves a merge.
 
 ## No run
 

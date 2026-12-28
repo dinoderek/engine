@@ -155,8 +155,8 @@ func alerted(tx *control.Tx, now time.Time) map[int]bool {
 	return out
 }
 
-// Pass delivers the questions, the alerts on stuck items and the messages on
-// plans, all silent in the quiet span. It never holds the store across a
+// Pass delivers the questions, the alerts on stuck items and on rounds, and
+// the messages on plans, all silent in the quiet span. It never holds the store across a
 // network call.
 func (l *Loop) Pass(ctx context.Context, now time.Time) error {
 	l.mu.Lock()
@@ -169,7 +169,7 @@ func (l *Loop) Pass(ctx context.Context, now time.Time) error {
 		return err
 	}
 	l.hushed = settings.QuietAt(now)
-	return errors.Join(l.deliver(ctx, now), l.stuckAlerts(ctx, now), l.planMessages(ctx, settings.PlanMessages))
+	return errors.Join(l.deliver(ctx, now), l.stuckAlerts(ctx, now), l.roundAlerts(ctx, now), l.planMessages(ctx, settings.PlanMessages))
 }
 
 // deliver stages new entries durably before sending, retries pending sends,

@@ -25,6 +25,8 @@ type InitiativeView struct {
 	Session *SessionRow `json:"session,omitempty"`
 	// Kept is what is kept of its session, open or not, once it has had one.
 	Kept *SessionView `json:"kept,omitempty"`
+	// Round is its last round, due, being prepared, ready or over.
+	Round *Round `json:"round,omitempty"`
 }
 
 // InitiativePlan is one plan or idea of an initiative. Dropped is why it was
@@ -78,6 +80,9 @@ func (s Service) showInitiative(tx *Tx, item Item, after *RecordCursor) Response
 		}
 	}
 	out.Kept = s.sessionShown(tx, item)
+	if r := tx.round(item.ID); r.Number > 0 {
+		out.Round = &r
+	}
 	// Only the first page carries the brief, plans, findings and session.
 	var next *RecordCursor
 	out.Measures, next = tx.measureSummaries(item.ID, RecordCursor{}, maxBody-len(tx.encode(out)))
@@ -88,10 +93,13 @@ func (s Service) showInitiative(tx *Tx, item Item, after *RecordCursor) Response
 // or a lesson. A plan dropped before it was approved needs none: its drop's
 // reason is lesson enough.
 func unrecorded(p Item) bool {
-	if !Closed(p.State) || p.State == StateCancelled && p.ApprovedVersion == 0 {
-		return false
-	}
-	return p.Initiative.Result == "" || p.Initiative.Lesson == ""
+	return ended(p) && (p.Initiative.Result == "" || p.Initiative.Lesson == "")
+}
+
+// ended reports whether plan p was carried out, here or outside engine, or
+// dropped once it was approved.
+func ended(p Item) bool {
+	return Closed(p.State) && (p.State != StateCancelled || p.ApprovedVersion != 0)
 }
 
 // unfinished is what the summary says of plans, which are not done or

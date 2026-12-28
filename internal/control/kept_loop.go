@@ -25,6 +25,10 @@ type SessionWork struct {
 	Held bool
 	// Comments are the operator's messages the session was not pointed to.
 	Comments []Update
+	// Round is the initiative's last round, zero when it had none, and
+	// Upgraded is set when engine was upgraded since the window opened.
+	Round    Round
+	Upgraded bool
 }
 
 // SessionOpening is a window to open for a session: what the host is asked.
@@ -52,7 +56,8 @@ func (t *Tx) SessionWork() []SessionWork {
 		}
 		w.Host = k.wants(w.Item, settings)
 		if w.Open && w.Attempt.ID != "" {
-			w.Comments = t.comments(k)
+			w.Comments, w.Round = t.comments(k), t.round(k.Initiative)
+			w.Upgraded = !k.OpenedAt.IsZero() && t.Upgrade().End.After(k.OpenedAt)
 		}
 		out = append(out, w)
 	}

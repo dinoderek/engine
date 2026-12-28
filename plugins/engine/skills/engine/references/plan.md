@@ -19,7 +19,9 @@ done. Never keep a polling loop instead.
 
 Work in batches of increasing detail. Never ask one question at a time.
 
-1. Read the code and the docs the ask touches. Draft the **whole** next
+1. Read the code and the docs the ask touches. For a plan of an initiative,
+   first read what its earlier plans gave and taught: `engine initiative show
+   <name>`. Draft the **whole** next
    layer at once: L1 requirements (objectives, scope, surfaces), then L2
    design (approach, risks and answers, API, mocks, what is left to the
    agent), then L3 the task split (`cards.md`, "Task split"). Recommend an

@@ -86,6 +86,9 @@ func (s Service) paneInput(tx *Tx, a Actor, r Request) (Response, error) {
 			}
 		}
 		s.operatorSpoke(tx, at, vouch.At)
+		if len(doubts) == 0 {
+			s.invited(tx, item, vouch.At)
+		}
 	}
 	// This text arrives on the session's credential, which can forge it, so
 	// it never answers a question that offers a merge approval.

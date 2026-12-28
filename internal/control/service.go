@@ -35,6 +35,9 @@ type Service struct {
 	CheckAPIKey func(name, harness string) error
 	// CheckAPIKeyHost validates the current declaration before a keyed move.
 	CheckAPIKeyHost func(name, harness, host string) error
+	// CheckDocument refuses an address that is no document's in the apps of
+	// harness; nil refuses every address.
+	CheckDocument func(harness, address string) error
 	// PlacementWait is why the latest pass did not start a ready task.
 	PlacementWait func(Item) string
 	StatusPass    func() StatusPass
@@ -241,7 +244,7 @@ func (s Service) apply(tx *Tx, a Actor, r Request) (Response, error) {
 	if err := deliveryFields(a, r); err != nil {
 		return Response{}, err
 	}
-	if err := cmp.Or(behindFields(a, r), idsField(r), quoteField(r), hostField(a, r), observationField(r), instructionField(r), incidentField(a, r), reviewFields(r), filterField(r), floorFields(r), progressFields(r), gateFields(r), reportFields(r), upgradeField(r), resultField(r), balanceField(r), settingsField(r), pinFields(r), setField(r), sessionField(r)); err != nil {
+	if err := cmp.Or(behindFields(a, r), idsField(r), quoteField(a, r), hostField(a, r), observationField(r), instructionField(r), incidentField(a, r), reviewFields(r), filterField(r), floorFields(r), progressFields(r), gateFields(r), reportFields(r), upgradeField(r), resultField(r), balanceField(r), settingsField(r), pinFields(r), setField(r), sessionField(r), roundField(r)); err != nil {
 		return Response{}, err
 	}
 	if r.Incident != nil {
@@ -336,7 +339,8 @@ func (s Service) apply(tx *Tx, a Actor, r Request) (Response, error) {
 	case "restore":
 		return s.restore(tx, a, r)
 	case OpInitiative, OpBrief, OpFinding, OpFindingClose,
-		OpFilePut, OpFileGet, OpFileList, OpFileRemove, OpFileRestore, OpMeasureAdd, OpMeasureList, OpMeasureTarget:
+		OpFilePut, OpFileGet, OpFileList, OpFileRemove, OpFileRestore, OpMeasureAdd, OpMeasureList, OpMeasureTarget,
+		OpRound, OpRoundSaved, OpRoundReady:
 		return s.initiative(tx, a, r)
 	case OpSessionOpen, OpSessionClose, OpSessionAttach:
 		return s.session(tx, a, r)

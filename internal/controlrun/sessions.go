@@ -39,6 +39,9 @@ type Sessions struct {
 	// Harness is the one a new conversation on a host uses, or "" when none
 	// there can hold it.
 	Harness func(*hosts.Config, hosts.Host) string
+	// Compact is the line that has a harness compact its conversation, or ""
+	// when it has none.
+	Compact func(harness string) string
 	Now     func() time.Time
 	Logf    func(string, ...any)
 
@@ -265,14 +268,15 @@ func (l *Sessions) closeLeft(keeper remote.SessionKeeper, host string, w control
 }
 
 // keep reads one session and does what DecideKept says. It reports whether
-// the session has an attempt to reserve next.
+// the session has more to do at once: an attempt to reserve, or a window to
+// open again.
 func (l *Sessions) keep(keeper remote.SessionKeeper, w control.SessionWork) bool {
 	report, err := keeper.ReadSession(hostops.ReadSessionRequest{Name: w.Kept.Name})
 	id := w.Attempt.ID
 	step := reconcile.DecideKept(l.kept(w, report, err))
 	switch step.Do {
 	case reconcile.KeptNothing:
-		l.alive(keeper, w, report)
+		return l.alive(keeper, w, report)
 	case reconcile.KeptOpen, reconcile.KeptResume:
 		return l.open(keeper, id, step)
 	case reconcile.KeptMove:
@@ -306,8 +310,9 @@ func (l *Sessions) kept(w control.SessionWork, report hostops.SessionReport, err
 }
 
 // alive records what the live window shows, and points an idle session to the
-// comments it has not seen.
-func (l *Sessions) alive(keeper remote.SessionKeeper, w control.SessionWork, report hostops.SessionReport) {
+// comments it has not seen, or else goes on with its initiative's round. It
+// reports what keep does.
+func (l *Sessions) alive(keeper remote.SessionKeeper, w control.SessionWork, report hostops.SessionReport) bool {
 	id := w.Attempt.ID
 	if w.Kept.Pending || w.Attempt.State == "dispatching" {
 		// The host opened it, and its answer was lost.
@@ -316,21 +321,32 @@ func (l *Sessions) alive(keeper remote.SessionKeeper, w control.SessionWork, rep
 		l.logged(l.Service.SessionAlive(id, report.Window, w.Kept.Rehost))
 	}
 	l.see(id, report)
-	if len(w.Comments) == 0 || !idle(report) {
-		return
+	l.seeRound(w, report)
+	if len(w.Comments) == 0 || !idle(report) || starting(w.Round) {
+		return l.round(keeper, w, report)
 	}
 	last := w.Comments[len(w.Comments)-1].ID
-	typed, err := keeper.TypeSession(hostops.TypeSessionRequest{Name: w.Kept.Name, Request: fmt.Sprintf("comment/%s/%d", id, last), Text: pointer(w)})
+	if l.typed(keeper, w, fmt.Sprintf("comment/%s/%d", id, last), pointer(w)) {
+		l.logged(l.Service.PointSession(id, last))
+	}
+	return false
+}
+
+// typed types text to w's session, once for each request, and reports whether
+// that is done. It is not while the input holds unsent text, or a dialog is
+// open: a later pass tries again.
+func (l *Sessions) typed(keeper remote.SessionKeeper, w control.SessionWork, request, text string) bool {
+	typed, err := keeper.TypeSession(hostops.TypeSessionRequest{Name: w.Kept.Name, Request: request, Text: text})
 	if err != nil {
-		if refused := (*hostops.RefusedError)(nil); !errors.As(err, &refused) { // a refusal waits for its input to be empty
-			l.log("sessions: point %s to a comment: %v", w.Item.ID, err)
+		if refused := (*hostops.RefusedError)(nil); !errors.As(err, &refused) {
+			l.log("sessions: type %s to %s: %v", request, w.Item.ID, err)
 		}
-		return
+		return false
 	}
 	if typed.Unconfirmed {
-		l.log("sessions: the pointer typed to %s may be unsent: %s", w.Item.ID, typed.Warning)
+		l.log("sessions: %s, typed to %s, may be unsent: %s", request, w.Item.ID, typed.Warning)
 	}
-	l.logged(l.Service.PointSession(id, last))
+	return true
 }
 
 // idle reports whether the session's turn is over and nothing is asked of the

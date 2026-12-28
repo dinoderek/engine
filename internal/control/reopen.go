@@ -76,6 +76,9 @@ func (c *changing) reopen(item Item, why string) {
 		item.State, item.Dropped = stateBefore(c.tx, item), nil
 		item.Initiative = item.Initiative.reopened()
 		c.put(item, "reopened", because("reopened: "+item.State, why))
+		if link := item.Initiative; link != nil {
+			c.s.planBack(c.tx, link.ID, item.ID)
+		}
 	} else {
 		c.callOff(item, why)
 	}

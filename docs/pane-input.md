@@ -39,8 +39,7 @@ verbatim with the `pane-input` op, on the run's credential, saying whether
 it was found and when it was submitted. The queue file keeps what it
 vouches, so every retry is the same request under the same key.
 
-An unanswering or failing server is retried for 15 minutes, waits growing
-5 seconds to 2 minutes. An unposted prompt stays queued for the
+An unanswering or failing server is retried for 15 minutes. An unposted prompt stays queued for the
 session's next prompt to post again; a post locks its queue file, so two
 never race. Posted, refused or unpostable, it is dequeued. `pane.jsonl` logs each
 outcome: its update IDs or its error. If the background start fails, the
@@ -53,9 +52,10 @@ and returns its public half, which the coordinator stores on the attempt.
 The hook signs the attempt, request key, time, transcript claim and text
 with it. A post unsigned, failing the attempt's key, or missing from the
 transcript is still recorded, and still picks a choice, but the server
-raises one coordinator note and lets no `engine answered` quote it. A
+raises one coordinator note and lets nothing quote it. A
 session that runs the hook or reads its run directory can avoid the note, so
-no pane text, however well vouched, approves a merge (`operator-inbox.md`).
+pane text, however well vouched, approves at most a plan of the session's
+initiative (`initiative-sessions.md`), never a merge (`operator-inbox.md`).
 `collect` never lists `pane-key`.
 
 ## When each side last spoke

@@ -6,11 +6,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/dinoderek/engine/internal/harness"
 	"github.com/dinoderek/engine/internal/hosts"
@@ -133,6 +135,17 @@ var remoteID = regexp.MustCompile(`^session_[A-Za-z0-9]+$`)
 var compactingLine = regexp.MustCompile(`(?m)^(?:\x1b\[[0-9;]*m)*[·✢✳✶✻✽*](?:\x1b\[[0-9;]*m|\s)*Compacting(?:\x1b\[[0-9;]*m|\s)+conversation`)
 
 func (conversations) Compacting(screen string) bool { return compactingLine.MatchString(screen) }
+
+func (conversations) Compact() string { return "/compact" }
+
+// CheckDocument wants a page of Claude's own site, where its documents are.
+func (conversations) CheckDocument(address string) error {
+	u, err := url.Parse(address)
+	if err != nil || u.Scheme != "https" || u.Host != "claude.ai" || u.User != nil || len(u.Path) < 2 || strings.ContainsFunc(address, unicode.IsSpace) {
+		return fmt.Errorf("a document's address starts with https://claude.ai/, not %q", address)
+	}
+	return nil
+}
 
 // agentOn is the live session on the conversation id.
 func agentOn(id string, agents []Agent) (Agent, bool) {
