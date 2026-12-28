@@ -175,6 +175,8 @@ type Result struct {
 	Code    int
 	Elapsed time.Duration
 	CPU     time.Duration // user and system time of the lane's process and the children it waited for
+	// Warnings counts the output's "<lane>: warning: " lines, which fail nothing.
+	Warnings int
 }
 
 // Run runs lanes in parallel from root, replaces the results directory with
@@ -250,11 +252,12 @@ func runLane(l Lane, root, self, dir string) Result {
 	if err := os.WriteFile(filepath.Join(dir, l.Name+".txt"), append([]byte(header), output...), 0o644); err != nil {
 		code = 1
 	}
-	return Result{Lane: l, Code: code, Elapsed: elapsed, CPU: cpu}
+	warnings := strings.Count("\n"+string(output), "\n"+l.Name+": warning: ")
+	return Result{Lane: l, Code: code, Elapsed: elapsed, CPU: cpu, Warnings: warnings}
 }
 
-// Summary renders summary.md: one PASS or FAIL line per lane and an overall
-// verdict.
+// Summary renders summary.md: one PASS or FAIL line per lane, ending in its
+// count of warnings if it has any, and an overall verdict.
 func Summary(results []Result, started time.Time) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "# Quality gate results\n\nRun started: %s\n\n", started.Format(time.RFC3339))
@@ -264,7 +267,11 @@ func Summary(results []Result, started time.Time) string {
 		if r.Code != 0 {
 			status, overall = "FAIL", "FAIL"
 		}
-		fmt.Fprintf(&b, "- %s %s (%.1fs) — %s/%s.txt\n", status, r.Lane.Name, r.Elapsed.Seconds(), Results, r.Lane.Name)
+		fmt.Fprintf(&b, "- %s %s (%.1fs) — %s/%s.txt", status, r.Lane.Name, r.Elapsed.Seconds(), Results, r.Lane.Name)
+		if r.Warnings > 0 {
+			fmt.Fprintf(&b, " (warnings: %d)", r.Warnings)
+		}
+		b.WriteString("\n")
 	}
 	fmt.Fprintf(&b, "\nOverall: %s\n", overall)
 	return b.String()

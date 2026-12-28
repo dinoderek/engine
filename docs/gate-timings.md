@@ -1,6 +1,6 @@
 # Gate timings
 
-> **Owns:** how this repo's `./dev test` records its gate runs through engine, the unit lane's reports, explaining drift in a PR, and the unit CPU budget. **Not here:** the record, `engine.toml`'s rules and how the server judges load and drift (`gate-records.md`), what each lane enforces (`quality-gates.md`).
+> **Owns:** how this repo's `./dev test` records its gate runs through engine, the unit lane's reports, explaining drift in a PR, and the unit CPU warning. **Not here:** the record, `engine.toml`'s rules and how the server judges load and drift (`gate-records.md`), what each lane enforces (`quality-gates.md`).
 
 ## What a run records
 
@@ -64,11 +64,12 @@ Say so plainly when there is nothing to explain:
 
 None of these calls for another run. A failed run has no drift.
 
-## Unit CPU budget
+## Unit CPU time
 
 The unit lane reports user plus system CPU time for `go test` and the
-children it waited for. A full run fails above the `-cpu-budget` duration
-in `scripts/lanes.tsv`. The limit is 1.5 times the largest median across
-the Mac, devbox and CI, using at least five passing full unit runs on an
-otherwise idle host in each environment. The lane judges it alone: drift
-never changes it, and it never waits for a record.
+children it waited for. A full run above the `-cpu-warn` duration in
+`scripts/lanes.tsv` prints a warning and still passes: other work on a host
+can double the time, so it is a sign, never a verdict. The threshold is
+about twice what a full run uses on CI. If CI itself warns, look for a test
+that burns CPU before raising it. Drift never changes it, and it never waits
+for a record.

@@ -54,7 +54,7 @@
 | dispatch, recovery or host ops | `docs/coordinator.md` |
 | merges or the merge queue | `docs/merge-queue.md`; behind: `docs/merge-behind.md` |
 | the `[recovery]` policy or loop, its classes, incidents or budgets, or `engine recovery status` | `docs/recovery-policy.md`; a class: `docs/recovery-classes.md` (cleanup: `docs/recovery-cleanup.md`; death: `docs/recovery-deaths.md`); decision points, legacy: `docs/recovery-inventory.md`; a diagnosis: `docs/recovery-diagnosis.md` |
-| `./dev test`'s gate records, drift flags or CPU budget | `docs/gate-timings.md` |
+| `./dev test`'s gate records, drift flags or CPU warning | `docs/gate-timings.md` |
 | lane or package selection (`./dev test for --diff`), incremental coverage, the `unit` lane's base or `DEV_UNIT_BASE` | `docs/change-gates.md` |
 | the gate record, `engine.toml`, a report reader, `engine gate check`, or how runs are stored, judged and read | `docs/gate-records.md`; per-case observations, cache, export: `docs/gate-observations.md` |
 | `gate-report` or `engine timings`: its views, pages, keys, missing-data reasons or default branch | `docs/gate-reports.md` |
