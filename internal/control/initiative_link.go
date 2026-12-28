@@ -168,6 +168,15 @@ func (s Service) editLink(tx *Tx, a Actor, r Request, old Item) (Response, error
 	return out, nil
 }
 
+// relinkable refuses to set fields of plan item's link while its initiative is
+// closed, but for how the plan ended, which it still learns.
+func relinkable(tx *Tx, item Item, fields []string) error {
+	if slices.ContainsFunc(fields, func(f string) bool { return f == fieldInitiative || f == fieldIdea || f == fieldOrder }) {
+		return workable(tx, item)
+	}
+	return nil
+}
+
 // joinable is the initiative id, which plan item may join.
 func joinable(tx *Tx, item Item, id string) (Item, error) {
 	in, ok := tx.Item(id)
@@ -193,11 +202,8 @@ func (s Service) link(tx *Tx, a Actor, item Item, fields []string, want Initiati
 	}
 	was := link.ID
 	has := func(f string) bool { return slices.Contains(fields, f) }
-	if has(fieldInitiative) || has(fieldIdea) || has(fieldOrder) {
-		// Closed, it still learns how its plans ended.
-		if err := workable(tx, item); err != nil {
-			return item, err
-		}
+	if err := relinkable(tx, item, fields); err != nil {
+		return item, err
 	}
 	if has(fieldInitiative) && want.ID == "" {
 		if len(fields) > 1 {
