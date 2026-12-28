@@ -3,7 +3,7 @@
 > **Owns:** moving, dropping, reopening, deleting, restoring and overriding work. **Not here:** stopping work (`control-server.md`, "Stopping"), editing cards (`control-server.md`), delivery (`plan-delivery.md`, "Acceptance rule").
 
 `engine drop|reopen|delete|restore <plan-or-task>...` takes any mix of names
-and IDs, in one transaction: when one is refused, nothing changes. The reply's
+and IDs, in one transaction: one refusal changes nothing. The reply's
 `changes` says where each item stands and what was stopped, withdrawn or left
 waiting. A one-shot's task and its managed plan always change together.
 Delete and restore also take an initiative (`initiatives.md`).
@@ -11,7 +11,7 @@ Delete and restore also take an initiative (`initiatives.md`).
 Only the operator runs them, but a planner deletes a card of its own plan that
 no session ever ran.
 
-People read "dropped"; the stored state and the API say `cancelled`.
+People read "dropped"; the store and API say `cancelled`.
 
 ## Drop
 
@@ -29,8 +29,8 @@ dropped items are refused.
 2. Close the task branch's PR. A plan's final PR stays open.
 3. Remove clean worktrees and local branches once `origin` has every commit.
 
-GitHub keeps every branch. Failed steps retry. The operator hears once about
-delays and leftovers.
+GitHub keeps every branch. Failed steps retry until successful. The operator
+hears once about delays and leftovers.
 
 **In flight.** After a merge, integration or launch, the next coordinator
 pass applies recorded drops (`dropped.pending`) and moves (`plan_move`)
@@ -39,10 +39,10 @@ operator. A plan drop takes remaining work. Syncs and final task integrations
 stay on the branch without finishing the task. Resolve uncertain launches
 with `engine attempt reconcile`. For drops, the operator checks unanswered
 merges and integrations on missing or moved branches. Engine cannot safely
-retry those merges.
+retry them.
 
 **Completion.** With no open tasks, at least one must be done. Plan delivery
-also needs one final task. The reply and `engine summary` report gaps.
+also needs one final task. Replies and `engine summary` report gaps.
 Changes that appoint another final task name it and tell its session.
 
 ## Move and add
@@ -56,7 +56,7 @@ integrated tasks and circular waits are refused.
 Moves stop sessions and keep holds, history and branches.
 The kickoff lists the new base and possible old bases. Find the saved
 head's fork, replay only task edits (including listed landed commits,
-excluding syncs), and retarget its PR. Check for completed replay on retry.
+excluding syncs), and retarget its PR. On retry, check for completed replay.
 For a delivering plan, load `plan-delivery.md`, “Acceptance rule”.
 
 ## Reopen
@@ -93,6 +93,6 @@ one whose plan is dropped reopens with the plan.
 ## Override
 
 For work finished outside engine, operator-only `engine plan|task override
-<id> --state <state> --why <text>` sets any status, ending the session, queue
-place and questions. Override tasks before their plan. It records no
-delivery: clean up yourself.
+<id> --state <state> --why <text>` sets any status, ending session, queue
+place and questions; `--force` ends unresolved launches and moves. No delivery
+is recorded: clean up yourself. Delivered plans stay `done`.

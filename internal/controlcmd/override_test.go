@@ -14,7 +14,7 @@ func TestOverrideCLI(t *testing.T) {
 	if got := command(t, e, "task", "override", task.ID, "--state", "done", "--pr", pr, "--why", "Merged by hand.").Item; got.State != "done" || got.PR != pr {
 		t.Fatalf("the task: %+v", got)
 	}
-	if got := command(t, e, "plan", "override", plan.ID, "--state", "done", "--why", "Merged by hand.").Item; got.State != "done" {
+	if got := command(t, e, "plan", "override", "--force", plan.ID, "--state", "done", "--why", "Merged by hand.").Item; got.State != "done" {
 		t.Fatalf("the plan: %+v", got)
 	}
 	for _, args := range []string{"repo override r1 --state done --why x", "task override t1 --why x", "task override --state done --why x"} {

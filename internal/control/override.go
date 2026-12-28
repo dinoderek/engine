@@ -71,6 +71,8 @@ func overridable(tx *Tx, item Item, r Request) error {
 		return err
 	}
 	switch {
+	case (r.State == StateCancelled || r.State == "dropped") && item.State == "done":
+		return problem(400, "%s is done: override it to an open status, then engine drop %s", item.ID, item.ID)
 	case r.State == StateCancelled || r.State == "dropped":
 		return problem(400, "engine drop %s drops it", item.ID)
 	case !slices.Contains(states, r.State):
@@ -79,8 +81,8 @@ func overridable(tx *Tx, item Item, r Request) error {
 		return problem(409, "%s is deleted: bring it back with engine restore %s", item.ID, item.ID)
 	case item.Dropped != nil && item.Dropped.Pending:
 		return problem(409, "%s is about to be dropped: call that off with engine reopen %s", item.ID, item.ID)
-	case item.PlanMove != nil:
-		return problem(409, "%s is moving to another plan: override it once it has", item.ID)
+	case item.PlanMove != nil && !r.Force:
+		return problem(409, "%s is moving to another plan once its merge or integration ends, which engine run %s settles; --force calls the move off", item.ID, item.Plan)
 	case item.State == r.State:
 		return problem(409, "%s is already %s", item.ID, item.State)
 	case item.State == StateCancelled && r.State != "done":
@@ -91,17 +93,29 @@ func overridable(tx *Tx, item Item, r Request) error {
 		return problem(400, "a GitHub PR URL for this repository is required")
 	}
 	if item.Kind == "plan" {
-		return overridablePlan(tx, item, r.State)
+		return overridablePlan(tx, item, r)
 	}
-	return overridableTask(tx, item, r.State)
+	return overridableTask(tx, item, r)
 }
 
-func overridablePlan(tx *Tx, plan Item, want string) error {
-	if want != "done" {
+// overrideField refuses a force on any operation but an override, which it
+// lets end a launch of unknown outcome, or a plan move that never settles.
+func overrideField(r Request) error {
+	if r.Force && r.Op != KindOverride {
+		return problem(400, "only override takes a force")
+	}
+	return nil
+}
+
+func overridablePlan(tx *Tx, plan Item, r Request) error {
+	if r.State != "done" {
 		if plan.Delivered != nil {
 			return problem(409, "%s is delivered: its work is on the default branch, so add more to another plan", plan.ID)
 		}
-		return workable(tx, plan)
+		if err := workable(tx, plan); err != nil {
+			return err
+		}
+		return launching(tx, plan, r)
 	}
 	var open []string
 	for _, t := range tx.ItemsOfPlan(plan.ID) {
@@ -112,37 +126,59 @@ func overridablePlan(tx *Tx, plan Item, want string) error {
 	if len(open) > 0 {
 		return problem(409, "%s has open tasks: override or drop %s first", plan.ID, strings.Join(open, ", "))
 	}
-	return launching(tx, plan)
+	return launching(tx, plan, r)
 }
 
-func overridableTask(tx *Tx, task Item, want string) error {
-	if slices.Contains(sessionStates, want) && !active(tx, task) {
-		return problem(409, "%s has no session to be %s: override it to todo, and engine starts one", task.ID, want)
+func overridableTask(tx *Tx, task Item, r Request) error {
+	if slices.Contains(sessionStates, r.State) && !active(tx, task) {
+		return problem(409, "%s has no session to be %s: override it to todo, and engine starts one", task.ID, r.State)
 	}
-	if want != "done" {
+	if r.State != "done" {
+		if plan := tx.item(task.Plan); plan.State == "done" && plan.Delivered == nil {
+			return problem(409, "%s's plan %s is done: override the plan to planned first", task.ID, plan.ID)
+		}
 		if err := (&changing{tx: tx}).hosted(task); err != nil {
 			return err
 		}
 	}
-	return launching(tx, task)
+	return launching(tx, task, r)
 }
 
 // launching refuses to override item while its launch is in flight: the host
-// may still open a window no record would name.
-func launching(tx *Tx, item Item) error {
-	if at, _ := tx.Attempt(item.Attempt); at.State == "dispatching" && !RefusedDispatch(at) {
-		return inFlight(item, at, "override")
+// may still open a window no record would name, which a force accepts.
+func launching(tx *Tx, item Item, r Request) error {
+	if at, ok := unlaunched(tx, item); ok && !r.Force {
+		return problem(409, "%s's launch on %s is in flight, or its outcome is unresolved: override it once its session has started. "+
+			"If it never does, --force ends the launch, and a window that host may still open is yours to close", item.ID, at.Host)
 	}
 	return nil
+}
+
+// unlaunched is item's launch still in flight, or of unknown outcome.
+func unlaunched(tx *Tx, item Item) (Attempt, bool) {
+	at, _ := tx.Attempt(item.Attempt)
+	return at, at.State == "dispatching" && !RefusedDispatch(at)
 }
 
 func (c *changing) overrideTask(task Item, r Request, why string) {
 	was := task.State
 	var notes []string
+	if r.State != "done" {
+		if on := c.landing(task); on != "" {
+			notes = append(notes, "Its "+on+" is under way: if it lands, the task is done after all.")
+		}
+	}
+	if task.PlanMove != nil {
+		task.PlanMove = nil
+		c.tx.PutItem(task)
+		notes = append(notes, "Its move to another plan is called off.")
+	}
 	if slices.Contains(sessionStates, r.State) {
 		c.keepSession(task, r.State)
 	} else {
-		task, notes = c.endWork(task, r.State, why)
+		var ended []string
+		task, ended = c.endWork(task, r.State, why)
+		notes = append(notes, ended...)
 	}
 	task = undropped(task)
 	if r.State == "done" {
@@ -151,14 +187,26 @@ func (c *changing) overrideTask(task Item, r Request, why string) {
 			task.PR = r.Item.PR
 		}
 	} else if in := task.Integrated; in != nil {
+		// The record stays with the commit: done again, the task still waits
+		// for the plan's delivery, and a new integration replaces it.
 		notes = append(notes, fmt.Sprintf("Its commit %s stays on the plan's branch.", in.Commit))
-		task.Integrated = nil
 	}
 	c.setState(task, was, r.State, why)
 	if r.State == "todo" && task.Held {
 		notes = append(notes, fmt.Sprintf("It is held: engine task resume %s.", task.ID))
 	}
 	c.set(task.ID, r.State, notes...)
+}
+
+// landing is the call under way that could still land task, or "".
+func (c *changing) landing(task Item) string {
+	if in := Root(c.tx, task).Integration; in != nil && in.Call != nil && in.Call.Task == task.ID {
+		return "integration"
+	}
+	if e, ok := c.tx.QueueEntry(task.ID); ok && e.Phase == QueueCheck {
+		return "merge"
+	}
+	return ""
 }
 
 // keepSession ends what task's old state held and want does not, leaving its
@@ -179,6 +227,11 @@ func (c *changing) keepSession(task Item, want string) {
 // keeps the worktree and branch, as after a stop.
 func (c *changing) endWork(item Item, want, why string) (Item, []string) {
 	who := fmt.Sprintf("the operator set the %s to %s", item.Kind, want)
+	if at, ok := unlaunched(c.tx, item); ok {
+		at.State, at.Launching = "running", false // so that halt ends it at once
+		out := c.s.halt(c.tx, c.a, item, at, cause{who: who, why: why, dropped: true})
+		return *out.Item, []string{fmt.Sprintf("Ended its launch on %s, whose outcome is unknown: close the window if that host opened one.", at.Host)}
+	}
 	at, ok := c.tx.Attempt(item.Attempt)
 	if ok && at.State != "ended" && at.Ending != EndStopped {
 		out := c.s.halt(c.tx, c.a, item, at, cause{who: who, why: why, dropped: true})
@@ -204,13 +257,21 @@ func (c *changing) overridePlan(plan Item, r Request, why string) {
 			notes = append(notes, fmt.Sprintf("No delivery is recorded, so engine keeps its branch %s and its tasks' worktrees: remove them yourself.", in.Branch))
 		}
 	} else {
-		plan, notes = c.openPlan(plan, r.State, was)
+		if _, ok := unlaunched(c.tx, plan); ok {
+			plan, notes = c.endWork(plan, r.State, why)
+		}
+		var opened []string
+		plan, opened = c.openPlan(plan, r.State, was)
+		notes = append(notes, opened...)
 	}
 	c.setState(plan, was, r.State, why)
 	if plan = c.tx.item(plan.ID); r.State == "done" && was != StateCancelled {
 		c.s.planEnded(c.tx, plan)
 	} else if link := plan.Initiative; was == "done" && link != nil {
 		c.s.planBack(c.tx, link.ID, plan.ID)
+	}
+	if gap := planGap(plan, c.tx.ItemsOfPlan(plan.ID)); gap != "" {
+		notes = append(notes, plan.ID+" "+gap+".")
 	}
 	c.set(plan.ID, r.State, notes...)
 }
@@ -227,7 +288,8 @@ func (c *changing) openPlan(plan Item, want, was string) (Item, []string) {
 		c.tx.dropCauses(plan.ID)
 	}
 	if want == "prepare" {
-		return plan, []string{"It awaits approval."}
+		plan.After, plan.AfterNotice, plan.AfterSince = nil, "", time.Time{}
+		return plan, []string{"It awaits approval. Sessions already running go on: engine task stop ends one."}
 	}
 	if plan.ApprovedVersion == 0 {
 		plan.ApprovedVersion = plan.Version

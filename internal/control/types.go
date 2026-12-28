@@ -354,11 +354,11 @@ type Request struct {
 	Evidence *Evidence `json:"evidence,omitempty"`
 	// Pane is how a pane-input post's prompt hook vouches for it.
 	Pane *PaneInput `json:"pane,omitempty"`
-	// Quote is the operator's words an answered, or an approve by an
-	// initiative's session, rests on; every other operation refuses it.
+	// Quote is the operator's words an answer or approval rests on (quoteField).
 	Quote string `json:"quote,omitempty"`
-	// Move is a task-move's destination, or a host-move's harness filter and
-	// confirmation; every other operation refuses it.
+	// Force ends what holds an override back (overrideField).
+	Force bool `json:"force,omitempty"`
+	// Move is only a task-move's destination, or a host-move's filter and consent.
 	Move *MoveRequest `json:"move,omitempty"`
 	// Choices, Recommended and Class are an ask's (Update); every other
 	// operation refuses them.

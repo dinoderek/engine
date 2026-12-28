@@ -90,7 +90,7 @@ func TestAnOverrideBringsDoneWorkBack(t *testing.T) {
 	for _, id := range []string{d.acc.ID, d.plan.ID} {
 		call(t, d.s, op, overrideTo(id, "done"))
 	}
-	if p := refused(t, d.s, overrideTo(d.one.ID, "todo")); p.Status != 409 || !strings.Contains(p.Message, "is done") {
+	if p := refused(t, d.s, overrideTo(d.one.ID, "todo")); p.Status != 409 || !strings.Contains(p.Message, "override the plan to planned first") {
 		t.Fatalf("a task opened in a done plan: %+v", p)
 	}
 	plan := call(t, d.s, op, overrideTo(d.plan.ID, "planned"))
@@ -99,11 +99,142 @@ func TestAnOverrideBringsDoneWorkBack(t *testing.T) {
 	}
 	d.launched(t, d.one.ID)
 	one := call(t, d.s, op, overrideTo(d.one.ID, "todo"))
-	if one.Item.State != "todo" || one.Item.Integrated != nil || !strings.Contains(strings.Join(one.Changes[0].Notes, " "), sha('b')+" stays on the plan's branch") {
+	if one.Item.State != "todo" || !strings.Contains(strings.Join(one.Changes[0].Notes, " "), sha('b')+" stays on the plan's branch") {
 		t.Fatalf("the integrated task brought back: %+v, %+v", one.Item, one.Changes)
 	}
+	// Undone, the override leaves the task as it was: on the plan's branch only.
+	undone := call(t, d.s, op, overrideTo(d.one.ID, "done")).Item
+	inTx(t, d.s, func(tx *Tx) {
+		if undone.Integrated == nil || Satisfied(tx, "p999", *undone) || Landed(tx.item(d.plan.ID), *undone) != LandedIntegrated {
+			t.Errorf("the integrated task done again reads as delivered: %+v", undone)
+		}
+	})
+	// Open again, it can integrate new work, which replaces the record.
+	again := *call(t, d.s, op, overrideTo(d.one.ID, "todo")).Item
 	call(t, d.s, op, Request{Op: "run", ID: d.plan.ID})
-	dispatch(t, d.s, *one.Item)
+	a := d.review(t, again)
+	req := call(t, d.s, a, integrate(d.one.ID, evidence('c', 'd'))).Updates[0]
+	if err := d.s.RecordIntegrated(d.one.ID, req.ID, sha('c'), "pushed"); err != nil {
+		t.Fatal(err)
+	}
+	if got := d.item(t, d.one.ID); got.State != "done" || got.Integrated.Commit != sha('d') {
+		t.Errorf("integrated again: %+v", got)
+	}
+}
+
+// A launch whose outcome never comes, and a plan move that never settles,
+// yield to a force, for a task and for a planner.
+func TestAForcedOverrideEndsWhatNeverSettles(t *testing.T) {
+	t.Parallel()
+	force := func(id, state string) Request {
+		r := overrideTo(id, state)
+		r.Force = true
+		return r
+	}
+	s := service(t)
+	repo, plan := repoPlan(t, s)
+	task := newTask(t, s, repo.ID, plan.ID)
+	approve(t, s, plan)
+	runPlan(t, s, plan.ID)
+	for _, tt := range []struct {
+		item  Item
+		state string
+	}{{plan, "prepare"}, {task, "failed"}} {
+		if tt.item.Kind == "task" {
+			call(t, s, op, overrideTo(plan.ID, "planned"))
+			runPlan(t, s, plan.ID)
+		}
+		a, _ := dispatch(t, s, tt.item)
+		if p := refused(t, s, overrideTo(tt.item.ID, tt.state)); p.Status != 409 || !strings.Contains(p.Message, "--force") {
+			t.Fatalf("%s during its launch: %+v", tt.item.Kind, p)
+		}
+		out := call(t, s, op, force(tt.item.ID, tt.state))
+		if out.Item.State != tt.state || !strings.Contains(strings.Join(out.Changes[0].Notes, " "), "close the window") {
+			t.Fatalf("a forced %s: %+v, %+v", tt.item.Kind, out.Item, out.Changes)
+		}
+		if at := attemptOf(t, s, a.Attempt); at.State != "ended" || at.Reason != EndStopped {
+			t.Errorf("the forced %s's launch: %+v", tt.item.Kind, at)
+		}
+	}
+
+	d := newDelivering(t)
+	edit(t, d.s.Store, func(tx *Tx) {
+		two := tx.item(d.two.ID)
+		two.PlanMove = &PlanMove{By: "operator"}
+		tx.PutItem(two)
+	})
+	if p := refused(t, d.s, overrideTo(d.two.ID, "done")); p.Status != 409 || !strings.Contains(p.Message, "engine run "+d.plan.ID) {
+		t.Fatalf("a task about to move: %+v", p)
+	}
+	if got := call(t, d.s, op, force(d.two.ID, "done")).Item; got.State != "done" || got.PlanMove != nil {
+		t.Errorf("a forced move: %+v", got)
+	}
+	r := Request{Op: "drop", ID: d.one.ID, Force: true}
+	if p := refused(t, d.s, r); p.Status != 400 || !strings.Contains(p.Message, "only override") {
+		t.Errorf("a forced drop: %+v", p)
+	}
+}
+
+// An integration under way when its task is overridden may still land: the
+// reply says so, and the record that follows is true.
+func TestAnIntegrationLandsAfterAnOverride(t *testing.T) {
+	t.Parallel()
+	d := newDelivering(t)
+	a := d.review(t, d.one)
+	d.launched(t, d.one.ID)
+	req := call(t, d.s, a, integrate(d.one.ID, evidence('a', 'b'))).Updates[0]
+	edit(t, d.s.Store, func(tx *Tx) {
+		plan := tx.item(d.plan.ID)
+		in := *plan.Integration
+		in.Call = &BranchCall{Task: d.one.ID, Request: req.ID, Head: sha('b')}
+		plan.Integration = &in
+		tx.PutItem(plan)
+	})
+	out := call(t, d.s, op, overrideTo(d.one.ID, "failed"))
+	if !strings.Contains(strings.Join(out.Changes[0].Notes, " "), "Its integration is under way") {
+		t.Errorf("the reply: %+v", out.Changes)
+	}
+	if err := d.s.RecordIntegrated(d.one.ID, req.ID, sha('a'), "pushed"); err != nil {
+		t.Fatal(err)
+	}
+	if got := d.item(t, d.one.ID); got.State != "done" || got.Integrated == nil {
+		t.Errorf("the landed task: %+v", got)
+	}
+}
+
+// Every way through a refusal names works.
+func TestWhatARefusedOverrideNamesWorks(t *testing.T) {
+	t.Parallel()
+	s := service(t)
+	repo, plan := repoPlan(t, s)
+	task := newTask(t, s, repo.ID, plan.ID)
+	call(t, s, op, overrideTo(task.ID, "done"))
+	if p := refused(t, s, overrideTo(task.ID, StateCancelled)); !strings.Contains(p.Message, "override it to an open status") {
+		t.Fatalf("dropping a done task: %+v", p)
+	}
+	call(t, s, op, overrideTo(task.ID, "todo"))
+	call(t, s, op, Request{Op: "drop", ID: task.ID})
+	call(t, s, op, Request{Op: "reopen", ID: task.ID})
+	call(t, s, op, overrideTo(task.ID, "failed"))
+	call(t, s, op, Request{Op: "delete", ID: task.ID})
+	call(t, s, op, Request{Op: "restore", ID: task.ID})
+	call(t, s, op, overrideTo(task.ID, "done"))
+	call(t, s, op, overrideTo(plan.ID, "done"))
+
+	one := *call(t, s, op, Request{Op: "do", Item: Item{Kind: "task", Repo: repo.ID, Title: "Build", Body: "## Outcome\nWorks\n## Tests\nProve it"}}).Item
+	shot := one
+	if one.Kind == "task" {
+		one = itemOf(t, s, one.Plan)
+	} else {
+		inTx(t, s, func(tx *Tx) { shot = tx.ItemsOfPlan(one.ID)[0] })
+	}
+	call(t, s, op, overrideTo(shot.ID, "done"))
+	call(t, s, op, overrideTo(one.ID, "done"))
+	if p := refused(t, s, overrideTo(shot.ID, "todo")); !strings.Contains(p.Message, "override the plan to planned first") {
+		t.Fatalf("a finished one-shot: %+v", p)
+	}
+	call(t, s, op, overrideTo(one.ID, "planned"))
+	call(t, s, op, overrideTo(shot.ID, "todo"))
 }
 
 func TestAnOverrideMovesATaskWithItsSession(t *testing.T) {
@@ -119,7 +250,7 @@ func TestAnOverrideMovesATaskWithItsSession(t *testing.T) {
 		}
 	}
 	a, _ := dispatch(t, s, task)
-	if p := refused(t, s, overrideTo(task.ID, "done")); p.Status != 409 || !strings.Contains(p.Message, "still in flight") {
+	if p := refused(t, s, overrideTo(task.ID, "done")); p.Status != 409 || !strings.Contains(p.Message, "is in flight") {
 		t.Fatalf("an override during its launch: %+v", p)
 	}
 	if err := s.SetAttempt(itemOf(t, s, task.ID).Attempt, "running", "@1"); err != nil {

@@ -244,7 +244,7 @@ func (s Service) apply(tx *Tx, a Actor, r Request) (Response, error) {
 	if err := deliveryFields(a, r); err != nil {
 		return Response{}, err
 	}
-	if err := cmp.Or(behindFields(a, r), idsField(r), quoteField(a, r), hostField(a, r), observationField(r), instructionField(r), incidentField(a, r), reviewFields(r), filterField(r), floorFields(r), progressFields(r), gateFields(r), reportFields(r), upgradeField(r), resultField(r), balanceField(r), settingsField(r), pinFields(r), setField(r), sessionField(r), roundField(r), changeField(r)); err != nil {
+	if err := cmp.Or(behindFields(a, r), overrideField(r), idsField(r), quoteField(a, r), hostField(a, r), observationField(r), instructionField(r), incidentField(a, r), reviewFields(r), filterField(r), floorFields(r), progressFields(r), gateFields(r), reportFields(r), upgradeField(r), resultField(r), balanceField(r), settingsField(r), pinFields(r), setField(r), sessionField(r), roundField(r), changeField(r)); err != nil {
 		return Response{}, err
 	}
 	if r.Incident != nil {

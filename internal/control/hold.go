@@ -95,12 +95,12 @@ func (s Service) park(tx *Tx, a Actor, item Item, at Attempt, why string) Item {
 	return item
 }
 
-// inFlight is the refusal of a stop, move, wait or override (verb) of an item
+// inFlight is the refusal of a stop, move or wait (verb) of a task
 // whose attempt is dispatching with no refusal its host has answered since
 // its latest launch: that launch is in flight, or its outcome unresolved.
 func inFlight(item Item, at Attempt, verb string) error {
-	return problem(409, "%s %s's dispatch is still in flight, or its outcome is unresolved; %s it once its session has started or its host has refused it. "+
-		"If its outcome stays unresolved and its host shows nothing of it, end it with engine attempt reconcile %s <evidence>", item.Kind, item.ID, verb, at.ID)
+	return problem(409, "task %s's dispatch is still in flight, or its outcome is unresolved; %s it once its session has started or its host has refused it. "+
+		"If its outcome stays unresolved and its host shows nothing of it, end it with engine attempt reconcile %s <evidence>", item.ID, verb, at.ID)
 }
 
 // endRefusedDispatch ends at, a refused dispatch the operator stopped or
@@ -117,7 +117,7 @@ func (s Service) endRefusedDispatch(tx *Tx, item Item, at Attempt) {
 	case item.State == StateCancelled:
 		text = "the operator dropped the " + item.Kind
 	case at.Ending == EndStopped && !item.Held:
-		text = "the operator stopped the task, since resumed"
+		text = "the operator stopped the task, since resumed or overridden"
 	case at.Ending == EndMoved:
 		text = "the operator moved the task; it is dispatched again " + moveWhere(at)
 	}

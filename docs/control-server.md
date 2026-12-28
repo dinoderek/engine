@@ -58,7 +58,7 @@ Sessions' card and workflow changes require the current `--version`. Operators m
 
 **Merge policy.** For operator-only `engine repo behind` load `merge-behind.md`, for `engine task merge-approve` `merge-queue.md`.
 
-**Completing outside engine.** Operator-only `engine task complete-external <task-id> --version <n> --pr <url>` marks an inactive todo or failed task done. Any other status: `changing-work.md`, "Override".
+**Completing outside engine.** Operator-only `engine task complete-external <task-id> --version <n> --pr <url>` marks an inactive todo or failed task done with an unverified PR URL. Any other status: `changing-work.md`, "Override".
 
 ## API and storage
 

@@ -242,6 +242,7 @@ func parseCommand(args []string, e Env) (control.Request, error) {
 	fs.StringVar(&bodyFile, "body-file", "", "")
 	fs.StringVar(&r.Attempt, "attempt", e.Getenv("ENGINE_ATTEMPT_ID"), "")
 	fs.Func("after", "", func(v string) error { return afterFlag(&r, v) })
+	fs.BoolVar(&r.Force, "force", false, "")
 	toOperator := fs.Bool("operator", false, "")
 	fs.Bool("json", true, "")
 	fs.Bool("server", true, "")
@@ -371,7 +372,7 @@ func splitFlags(args []string) ([]string, []string) {
 			continue
 		}
 		flags = append(flags, a)
-		if strings.Contains(a, "=") || a == "--operator" || a == "--json" || a == "--server" || a == "--yes" || a == "--alone" || a == "--idea" ||
+		if strings.Contains(a, "=") || a == "--operator" || a == "--json" || a == "--server" || a == "--yes" || a == "--force" || a == "--alone" || a == "--idea" ||
 			a == "--review" || a == "--unchanged" || a == "--quiet" || a == "--write" {
 			continue
 		}

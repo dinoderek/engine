@@ -63,7 +63,7 @@ func (c *changing) hosted(item Item) error {
 	}
 	final, err := planAcceptance(c.tx, plan)
 	if err == nil && final != item.ID && inDelivery(c.tx, c.tx.item(final)) {
-		return problem(409, "%s, the final task, is delivering %s: stop it with engine task stop %s, reopen %s, then resume it", final, plan.ID, final, item.ID)
+		return problem(409, "%s, the final task, is delivering %s: stop it with engine task stop %s, bring %s back, then resume it", final, plan.ID, final, item.ID)
 	}
 	return nil
 }
