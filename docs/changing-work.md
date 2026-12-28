@@ -1,9 +1,9 @@
 # Changing work
 
-> **Owns:** moving, dropping, reopening, deleting and restoring work. **Not here:** stopping work (`control-server.md`, "Stopping"), editing cards (`control-server.md`), delivery (`plan-delivery.md`, "Acceptance rule").
+> **Owns:** moving, dropping, reopening, deleting, restoring and overriding work. **Not here:** stopping work (`control-server.md`, "Stopping"), editing cards (`control-server.md`), delivery (`plan-delivery.md`, "Acceptance rule").
 
 `engine drop|reopen|delete|restore <plan-or-task>...` takes any mix of names
-and IDs, in one transaction: when one is refused, nothing changes. The reply's
+and IDs, in one transaction: one refusal changes nothing. The reply's
 `changes` says where each item stands and what was stopped, withdrawn or left
 waiting. A one-shot's task and its managed plan always change together.
 Delete and restore also take an initiative (`initiatives.md`).
@@ -11,7 +11,7 @@ Delete and restore also take an initiative (`initiatives.md`).
 Only the operator runs them, but a planner deletes a card of its own plan that
 no session ever ran.
 
-People read "dropped"; the stored state and the API say `cancelled`.
+People read "dropped"; the store and API say `cancelled`.
 
 ## Drop
 
@@ -39,10 +39,10 @@ operator. A plan drop takes remaining work. Syncs and final task integrations
 stay on the branch without finishing the task. Resolve uncertain launches
 with `engine attempt reconcile`. For drops, the operator checks unanswered
 merges and integrations on missing or moved branches. Engine cannot safely
-retry those merges.
+retry them.
 
 **Completion.** With no open tasks, at least one must be done. Plan delivery
-also needs one final task. The reply and `engine summary` report gaps.
+also needs one final task. Replies and `engine summary` report gaps.
 Changes that appoint another final task name it and tell its session.
 
 ## Move and add
@@ -56,14 +56,13 @@ integrated tasks and circular waits are refused.
 Moves stop sessions and keep holds, history and branches.
 The kickoff lists the new base and possible old bases. Find the saved
 head's fork, replay only task edits (including listed landed commits,
-excluding syncs), and retarget its PR. Check for completed replay on retry.
-For adding or moving
-into a delivering plan, load `plan-delivery.md`, “Acceptance rule”.
+excluding syncs), and retarget its PR. On retry, check for completed replay.
+For a delivering plan, load `plan-delivery.md`, “Acceptance rule”.
 
 ## Reopen
 
 Reopening ends cleanup, retains holds and returns the task to `todo`.
-Its session resumes the branch, fetching if necessary, and hears about
+Its session resumes the branch and hears about
 closed PRs. A plan returns to the state and approval it had, with the tasks
 dropped with it and none dropped separately, and waits for `engine run`.
 Reopening a drop that still waits calls it off.
@@ -90,3 +89,10 @@ An item that was open is reopened, unless a reopen would be refused; one
 already dropped stays dropped. A plan brings back the tasks deleted with it,
 and is not started. A task whose plan is deleted returns only with that plan;
 one whose plan is dropped reopens with the plan.
+
+## Override
+
+For work finished outside engine, operator-only `engine plan|task override
+<id> --state <state> --why <text>` sets any status, ending session, queue
+place and questions; `--force` ends unresolved launches and moves. No delivery
+is recorded: clean up yourself. Delivered plans stay `done`.

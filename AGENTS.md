@@ -69,7 +69,7 @@
 | integration requests, evidence, queue or its coordinator pass, a plan task's start, refresh revalidation or integrated tasks' dependants | `docs/plan-integration.md` |
 | `engine ui` or the session view | `docs/dashboard.md`; its look: `docs/dashboard-style.md` |
 | initiatives, their ideas or findings | `docs/initiatives.md`; page, closing: `docs/initiative-page.md` |
-| dropping, reopening, deleting or restoring work | `docs/changing-work.md` |
+| dropping, reopening, deleting, restoring, overriding work | `docs/changing-work.md` |
 | what `engine ui` writes, the inbox, plan and task control, its `--host`, Origin check or request keys | `docs/dashboard-writes.md` |
 | host config, placement, attempts or session access | `docs/hosts-and-sessions.md` |
 | an initiative's session, `session-*` ops | `docs/initiative-sessions.md` |

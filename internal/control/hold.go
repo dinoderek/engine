@@ -117,7 +117,7 @@ func (s Service) endRefusedDispatch(tx *Tx, item Item, at Attempt) {
 	case item.State == StateCancelled:
 		text = "the operator dropped the " + item.Kind
 	case at.Ending == EndStopped && !item.Held:
-		text = "the operator stopped the task, since resumed"
+		text = "the operator stopped the task, since resumed or overridden"
 	case at.Ending == EndMoved:
 		text = "the operator moved the task; it is dispatched again " + moveWhere(at)
 	}

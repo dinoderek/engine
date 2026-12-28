@@ -118,7 +118,7 @@ func TestAStopResumedBeforeItsEndSaysSo(t *testing.T) {
 		t.Fatal("the resumed stop's dispatch was launched")
 	}
 	st, _ := s.Store.snapshot()
-	if u := st.Updates[len(st.Updates)-1]; u.Body != "refused: ended the refused dispatch without launching it again, as the operator stopped the task, since resumed" {
+	if u := st.Updates[len(st.Updates)-1]; u.Body != "refused: ended the refused dispatch without launching it again, as the operator stopped the task, since resumed or overridden" {
 		t.Errorf("the end posted %q", u.Body)
 	}
 }

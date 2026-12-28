@@ -92,7 +92,7 @@ Engine never asks before it resumes a dead task. First, recovery diagnoses: a sh
 - **Engine does:** it releases a turn whose execution ended, whose plan stopped or whose deadline passed (outside legacy, after merge recovery), and one whose final merge was refused; a refusal returns the task to running, to repair and gate fully again. A merge it cannot verify on the default branch is read back, never made twice. A PR merged at another head is never delivered. Cleanup waits for a verified delivery (`plan-finalisation.md`).
 - **Run:**
   - `engine task stop <task>`, to release a stuck turn now; `engine task resume <task>` lets it ask again.
-  - After a merge at another head, check what landed and revert it if wrong. The plan stays undelivered: `engine plan stop <plan>` if no verified merge will follow.
+  - After a merge at another head, check what landed and revert it if wrong. If it is right, override the task, then the plan, to `done` (`changing-work.md`, "Override").
   - To undo a delivery, run the rollback its `delivered` update names.
   - Remove what a cleanup notice says it kept.
 

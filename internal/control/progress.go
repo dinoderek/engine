@@ -107,13 +107,14 @@ func Tally(evs []Evidence) Validation {
 }
 
 // Landed is how far task, of plan in plan delivery, has landed: delivered
-// once on the default branch (its plan delivered, or merged before the plan
-// changed mode), integrated while only on the plan's branch, else nothing.
+// once on the default branch (its plan delivered, or overridden to done, or
+// merged before the plan changed mode), integrated while only on the plan's
+// branch, else nothing.
 func Landed(plan, task Item) string {
 	switch {
 	case EffectiveDelivery(plan) != DeliveryPlan || task.State != "done":
 		return ""
-	case task.Integrated != nil && plan.Delivered == nil:
+	case task.Integrated != nil && plan.Delivered == nil && plan.State != "done":
 		return LandedIntegrated
 	}
 	return LandedDelivered

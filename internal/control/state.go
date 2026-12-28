@@ -185,7 +185,7 @@ func stateChange(tx *Tx, a Actor, item Item, want string) error {
 		}
 	}
 	if want == "done" && EffectiveDelivery(Root(tx, item)) == DeliveryPlan {
-		return problem(409, "%s is in plan delivery: only its integration completes a task, and only its verified delivery the plan", Root(tx, item).ID)
+		return problem(409, "%s is in plan delivery: only its integration completes a task, and only its verified delivery the plan, or the operator's override", Root(tx, item).ID)
 	}
 	if want == "done" && item.Kind == "plan" && (item.Dropped != nil || !tasksDone(tx.ItemsOfPlan(item.ID))) {
 		return problem(409, "plan has unfinished tasks, no finished one, or a drop to apply")

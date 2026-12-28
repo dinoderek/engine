@@ -150,7 +150,7 @@ func TestInstantDecisionAndList(t *testing.T) {
 
 func TestOverturnDeliveryStates(t *testing.T) {
 	t.Parallel()
-	for _, state := range []string{"in-review", "queued", "done", "cancelled"} {
+	for _, state := range []string{"in-review", "queued", "done", "cancelled", "reopened"} {
 		s := service(t)
 		it, a, _ := reviewed(t, s)
 		configureWait(t, s, it.Repo, Setting{Mode: "on", Wait: "0"})
@@ -167,6 +167,8 @@ func TestOverturnDeliveryStates(t *testing.T) {
 			call(t, s, a, ready(it.ID, good()))
 		case "done", "cancelled":
 			editItem(t, s.Store, it.ID, func(i *Item) { i.State = state })
+		case "reopened": // its integration stays recorded while it is open again
+			editItem(t, s.Store, it.ID, func(i *Item) { i.Integrated = &TaskIntegration{} })
 		}
 		if state == "cancelled" {
 			reject(t, s, op, r, 409)
@@ -183,7 +185,7 @@ func TestOverturnDeliveryStates(t *testing.T) {
 					t.Fatal(body)
 				}
 			}
-		} else if itemOf(t, s, it.ID).State != "running" || standing(t, s, it.ID) != 0 || len(call(t, s, op, Request{Op: "merge-queue", ID: it.Repo}).Queue) > 0 {
+		} else if out.Repair != nil || itemOf(t, s, it.ID).State != "running" || standing(t, s, it.ID) != 0 || len(call(t, s, op, Request{Op: "merge-queue", ID: it.Repo}).Queue) > 0 {
 			t.Fatal(state)
 		}
 	}

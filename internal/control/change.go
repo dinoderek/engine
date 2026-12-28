@@ -9,7 +9,8 @@ import (
 )
 
 // StateCancelled is the stored state of a dropped plan or task (StateWord).
-// Only reopen or restore moves an item out of it, or its merge landing.
+// Only reopen, restore or an override to done moves an item out of it, or its
+// merge landing.
 const StateCancelled = "cancelled"
 
 // Closed reports whether state is one no work follows: done or dropped.
