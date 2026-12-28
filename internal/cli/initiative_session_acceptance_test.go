@@ -23,7 +23,11 @@ import (
 const keptHarnessScript = `#!/bin/sh
 state=$HOME/.claude
 case $1 in
-auth) echo '{"loggedIn": true}'; exit 0;;
+auth)
+  while [ -x "$HOME/probe-poll" ] && [ ! -f "$HOME/` + keptProbeResult + `" ]; do
+    "$HOME/probe-poll" 0.1 || exit 1
+  done
+  echo '{"loggedIn": true}'; exit 0;;
 agents) printf '['; sep=; for f in "$state"/sessions/*.json; do [ -r "$f" ] || continue
   read -r line < "$f"; printf '%s%s' "$sep" "$line"; sep=,; done; echo ']'; exit 0;;
 esac
@@ -51,6 +55,7 @@ done
 // tmux there is on its PATH.
 type keptServer struct {
 	*serverProcess
+	dir   string // the repository the server clones
 	tools string
 	tmux  func(args ...string) string
 }
@@ -132,6 +137,7 @@ func (k *keptServer) remote() string {
 			k.t.Fatalf("git %v: %v: %s", args, err, out)
 		}
 	}
+	k.dir = dir
 	return "file://" + dir
 }
 
@@ -142,7 +148,12 @@ func (k *keptServer) lines(file string) []string {
 
 func (k *keptServer) eventually(what string, ok func() bool) {
 	k.t.Helper()
-	for deadline := time.Now().Add(60 * time.Second); !ok(); time.Sleep(50 * time.Millisecond) {
+	k.pollUntil(what, 50*time.Millisecond, ok)
+}
+
+func (k *keptServer) pollUntil(what string, interval time.Duration, ok func() bool) {
+	k.t.Helper()
+	for deadline := time.Now().Add(60 * time.Second); !ok(); time.Sleep(interval) {
 		if time.Now().After(deadline) {
 			k.t.Fatalf("gave up waiting for %s; launched %q; stderr %s", what, k.lines("launched"), k.stderr.String())
 		}
@@ -256,5 +267,42 @@ func TestAnAttachNeedsAHostThatKeepsSessions(t *testing.T) {
 	cmd.Env = append(cmd.Env, "ENGINE_SERVER_URL=http://127.0.0.1:1")
 	if out, err := cmd.CombinedOutput(); err == nil || !strings.Contains(string(out), "keeps no sessions") {
 		t.Errorf("attach: %v: %s", err, out)
+	}
+}
+
+// A fake poll publishes the probe result or fails, without using a clock.
+func TestKeptHarnessWaitsForProbe(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, poll  string
+		ready, fail bool
+	}{
+		{"already published", "exit 1", true, false},
+		{"published during status", ": > \"$HOME/" + keptProbeResult + "\"", false, false},
+		{"poll interrupted", "exit 1", false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			home := t.TempDir()
+			result := filepath.Join(home, keptProbeResult)
+			if err := os.MkdirAll(filepath.Dir(result), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if tc.ready {
+				writeFile(t, result, "{}")
+			}
+			bin := filepath.Join(home, "harness")
+			writeExec(t, bin, keptHarnessScript)
+			writeExec(t, filepath.Join(home, "probe-poll"), "#!/bin/sh\n"+tc.poll+"\n")
+			cmd := exec.CommandContext(t.Context(), bin, "auth", "status")
+			cmd.Env = []string{"HOME=" + home}
+			out, err := cmd.CombinedOutput()
+			if (err != nil) != tc.fail || !tc.fail && strings.TrimSpace(string(out)) != `{"loggedIn": true}` {
+				t.Fatalf("auth: %s, %v", out, err)
+			}
+			if _, err := os.Stat(result); !tc.fail && err != nil {
+				t.Fatal(err)
+			}
+		})
 	}
 }

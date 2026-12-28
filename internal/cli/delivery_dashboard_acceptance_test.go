@@ -24,29 +24,23 @@ func TestTheDashboardAgreesWithTheCLIThroughTheScenario(t *testing.T) {
 	}
 	sc := newScenario(t)
 	d := startDashboardOn(t, sc.url, sc.token)
-	// The first integration does real Git work. Don't hold an idle
-	// browser or a browser slot until there is a page to check.
-	var b *browser
 	var stages []string
 	sc.observe = func(stage string) {
-		if b == nil {
-			b = launchBrowser(t, path)
-			b.viewport(1280, 900, false)
-		}
 		stages = append(stages, stage)
-		sc.wantDashboardAgrees(b, d.base, stage)
+		sc.wantDashboardAgrees(path, d.base, stage)
 	}
 	sc.integrateTasks()
 	sc.wantDelivered(sc.deliver())
 	sc.observe("delivered")
-	if len(stages) != 4 {
-		t.Fatalf("compared the dashboard at %q; want four stages", stages)
+	want := []string{"a integrated, b refreshing", "the turn held", "the final request queued", "delivered"}
+	if !slices.Equal(stages, want) {
+		t.Fatalf("compared the dashboard at %q; want %q", stages, want)
 	}
 }
 
 // wantDashboardAgrees loads the plan's pane and fails unless its delivery
 // facts and task notes are the CLI's.
-func (sc *scenario) wantDashboardAgrees(b *browser, base, stage string) {
+func (sc *scenario) wantDashboardAgrees(path, base, stage string) {
 	t := sc.t
 	t.Helper()
 	p := sc.progress()
@@ -57,20 +51,43 @@ func (sc *scenario) wantDashboardAgrees(b *browser, base, stage string) {
 			t.Fatalf("%s: wrong host or reservation in %q", stage, p.Turn)
 		}
 	}
-	// A new query loads the page afresh, not only its hash.
-	b.navigate(fmt.Sprintf("%s/?stage=%s#/plans/%s?state=all", base, url.QueryEscape(stage), sc.plan.ID))
-	b.waitFor(stage, fmt.Sprintf("[...document.querySelectorAll('#pane .delivery > div')].some((r) => r.innerText.includes(%q))", want["Progress"]))
-	var facts map[string]string
-	b.value("Object.fromEntries([...document.querySelectorAll('#pane .delivery > div')].map((r) => [r.querySelector('dt').innerText.trim(), r.querySelector('dd').innerText.trim()]))", &facts)
-	if fmt.Sprint(facts) != fmt.Sprint(want) {
-		t.Errorf("%s: the pane shows\n %v\nwant the CLI's\n %v", stage, facts, want)
-	}
+	notes := make(map[string]string)
 	for _, task := range []control.Item{sc.a, sc.b, sc.c, sc.acc} {
-		note := taskNote(sc.show(task))
-		got := text(b, "#task-"+task.ID+` td[data-label="State"]`)
-		if note != "" && !strings.Contains(got, note) || note == "" && deliveryWords(got) {
-			t.Errorf("%s: %s's state %q, want %q", stage, task.ID, got, note)
+		notes[task.ID] = taskNote(sc.show(task))
+	}
+
+	// Each stage loads a fresh page. Keep the subtest synchronous so it
+	// releases its browser and slot before Git work advances the scenario.
+	// An idle browser can lose its DevTools pipe during that work under load.
+	var b *browser
+	t.Run(stage, func(t *testing.T) {
+		b = launchBrowser(t, path)
+		b.viewport(1280, 900, false)
+		b.navigate(fmt.Sprintf("%s/?stage=%s#/plans/%s?state=all", base, url.QueryEscape(stage), sc.plan.ID))
+		b.waitFor(stage, fmt.Sprintf("[...document.querySelectorAll('#pane .delivery > div')].some((r) => r.innerText.includes(%q))", want["Progress"]))
+		var fresh bool
+		b.value(`(() => {
+			const fresh = localStorage.getItem("delivery-stage") === null;
+			localStorage.setItem("delivery-stage", "seen");
+			return fresh;
+		})()`, &fresh)
+		if !fresh {
+			t.Error("dashboard inherited another stage's profile")
 		}
+		var facts map[string]string
+		b.value("Object.fromEntries([...document.querySelectorAll('#pane .delivery > div')].map((r) => [r.querySelector('dt').innerText.trim(), r.querySelector('dd').innerText.trim()]))", &facts)
+		if fmt.Sprint(facts) != fmt.Sprint(want) {
+			t.Errorf("%s: the pane shows\n %v\nwant the CLI's\n %v", stage, facts, want)
+		}
+		for id, note := range notes {
+			got := text(b, "#task-"+id+` td[data-label="State"]`)
+			if note != "" && !strings.Contains(got, note) || note == "" && deliveryWords(got) {
+				t.Errorf("%s: %s's state %q, want %q", stage, id, got, note)
+			}
+		}
+	})
+	if b != nil && b.cmd.ProcessState == nil {
+		t.Fatalf("%s: browser still running after comparison", stage)
 	}
 }
 
