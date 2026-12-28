@@ -63,6 +63,9 @@ func TestAPromptIsDatedWhenItWasEntered(t *testing.T) {
 	op := func(what string, minute int) string {
 		return fmt.Sprintf(`{"type":"queue-operation","operation":%q,"timestamp":%q}`, what, at(minute))
 	}
+	sourceless := func(text string, minute int) string {
+		return fmt.Sprintf(`{"type":"user","timestamp":%q,"message":{"role":"user","content":%q}}`, at(minute), text)
+	}
 	notice := func(what string, minute int) string {
 		return fmt.Sprintf(`{"type":"queue-operation","operation":%q,"timestamp":%q,"content":"<task-notification>done"}`, what, at(minute))
 	}
@@ -80,6 +83,11 @@ func TestAPromptIsDatedWhenItWasEntered(t *testing.T) {
 		`{"type":"attachment","timestamp":"` + at(15) + `","attachment":{"type":"queued_command","prompt":"in the turn","timestamp":"` + at(12) + `","origin":{"kind":"human"}}}`,
 		op("enqueue", 16), user("at rest, whatever waited", "typed", 17),
 		op("enqueue", 18), op("dequeue", 18), user("again", "queued", 18),
+		// Records of no source did not wait, and take no one's entry.
+		op("enqueue", 20), op("enqueue", 22), op("dequeue", 23), sourceless("a summary", 23), user("across a compaction", "queued", 23),
+		sourceless("[Request interrupted by user]", 24), op("dequeue", 24), user("across an interruption", "sdk", 24),
+		// What enters before a typed turn's record is written still waits.
+		op("enqueue", 26), user("typed, written late", "typed", 25), op("enqueue", 28), user("beside a typed turn", "queued", 29), user("the last", "queued", 29),
 		`{"type":"user","timestamp":"soon","promptSource":"typed","message":{"role":"user","content":"undated"}}`,
 	}
 	path := filepath.Join(t.TempDir(), "transcript.jsonl")
@@ -90,7 +98,7 @@ func TestAPromptIsDatedWhenItWasEntered(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]int{"at rest": 2, "from an app": 3, "after the turn": 4, "beside a notice": 6, "entered in between": 8, "first": 10, "in the turn": 12, "at rest, whatever waited": 17, "again": 18, "unknown": -1, "undated": -1}
+	want := map[string]int{"at rest": 2, "from an app": 3, "after the turn": 4, "beside a notice": 6, "entered in between": 8, "first": 10, "in the turn": 12, "at rest, whatever waited": 17, "again": 18, "a summary": -1, "across a compaction": 20, "[Request interrupted by user]": -1, "across an interruption": 22, "typed, written late": 25, "beside a typed turn": 26, "the last": 28, "unknown": -1, "undated": -1}
 	if len(got) != len(want) {
 		t.Fatalf("prompts %+v", got)
 	}

@@ -79,9 +79,14 @@ type record struct {
 	} `json:"attachment"`
 }
 
-// typedSource is the source of text entered at rest, which is submitted at
-// once. Any other, an app's included, went through the queue.
-const typedSource = "typed"
+// The sources of a person's text: entered at rest, and so submitted at once, or
+// through the queue, an app's always. A record with no source, such as a
+// compaction's summary or an interruption, is no text that waited.
+const (
+	typedSource  = "typed"
+	queuedSource = "queued"
+	sdkSource    = "sdk"
+)
 
 // queue holds when each text of a person's that waits for its turn was
 // entered, oldest first. An entry stays until the record of its turn: between
@@ -107,6 +112,12 @@ func (q *queue) changed(rec record) {
 			*q = (*q)[:n-1]
 		}
 	}
+}
+
+// rest drops what cannot have waited at at, when the harness was at rest. What
+// entered since stays, though the record of the turn at at may follow it.
+func (q *queue) rest(at time.Time) {
+	*q = slices.DeleteFunc(*q, func(entry time.Time) bool { return !entry.After(at) })
 }
 
 // next takes the oldest entry, zero when there is none.
@@ -154,11 +165,15 @@ func (q *queue) prompt(line []byte) (harness.Prompt, bool) {
 	if !ok {
 		return harness.Prompt{}, false
 	}
-	if rec.Source != typedSource {
-		return harness.Prompt{Text: text, Entered: q.next()}, true
+	p := harness.Prompt{Text: text}
+	switch rec.Source {
+	case typedSource:
+		p.Entered = stamp(rec.Timestamp)
+		q.rest(p.Entered)
+	case queuedSource, sdkSource:
+		p.Entered = q.next()
 	}
-	*q = nil // it was at rest, so nothing waited
-	return harness.Prompt{Text: text, Entered: stamp(rec.Timestamp)}, true
+	return p, true
 }
 
 // agentMessage is the agent-message element of a peer's turn, which the
