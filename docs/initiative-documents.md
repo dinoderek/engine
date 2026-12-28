@@ -6,8 +6,8 @@
 
 `engine initiative load` is all a new conversation starts from: the brief, and
 the index, a line for each document. The initiative's own session loads it at
-each round (`initiative-rounds.md`), and any session may with the skill's `load`
-mode. Reading it records nothing and takes nothing over. Nothing checks which
+each round (`initiative-rounds.md`). With the skill's `load` mode the operator's
+sessions and those of its plans may too; another's is refused (`initiatives.md`). Reading it records nothing and takes nothing over. Nothing checks which
 documents are read, nor prescribes which there are.
 
 The index is built from the lines the files carry, so no one keeps a list that

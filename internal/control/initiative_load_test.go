@@ -177,11 +177,14 @@ func TestAnOldSaveDoesNotCountOnceTheOperatorSpoke(t *testing.T) {
 	if c.kept().Restart.Saved.IsZero() {
 		t.Error("a save made just now was forgotten")
 	}
-	c.pass(time.Minute)
-	call(t, c.s, c.a, vouched(c.key, c.a.Attempt, "One more thing", *c.now))
+	// The host's clock may run behind: what counts is that it came later.
+	call(t, c.s, c.a, vouched(c.key, c.a.Attempt, "One more thing", c.now.Add(-time.Minute)))
+	if !c.kept().Restart.Again {
+		t.Error("it is not known that they spoke")
+	}
 	c.restart(RoundSaving)
-	if !c.kept().Restart.Saved.IsZero() {
-		t.Error("the save from before they spoke counts")
+	if r := c.kept().Restart; !r.Saved.IsZero() || r.Again {
+		t.Errorf("the save from before they spoke counts: %+v", r)
 	}
 }
 

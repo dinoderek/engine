@@ -52,13 +52,14 @@ func (s Service) RoundStep(attempt string, was Round, step string, change func(*
 }
 
 // advance has r at step, in the session at. A save from before it was asked
-// for counts only when it was made just now, and the operator said nothing
-// since.
+// for counts only when it was made just now, and, of a restart, the operator
+// said nothing since.
 func (s Service) advance(tx *Tx, item Item, at Attempt, r *Round, step string) {
 	now := s.now()
 	r.Step, r.StepAt, r.Attempt = step, now, at.ID
-	if step == RoundSaving && (now.Sub(r.Saved) > savedEarly || at.OperatorSpoke.After(r.Saved)) {
+	if step == RoundSaving && (now.Sub(r.Saved) > savedEarly || r.Kind == RoundOfRestart && r.Again) {
 		r.Saved, r.Brief = time.Time{}, briefVersion(tx, item)
+		r.Again = r.Again && r.Kind != RoundOfRestart
 	}
 }
 

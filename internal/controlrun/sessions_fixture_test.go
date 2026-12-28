@@ -41,8 +41,10 @@ type keeper struct {
 	unsent bool
 	// left is what a closed session's worktree holds.
 	left string
-	// blocks, when set, holds every read until it is closed.
-	blocks chan struct{}
+	// blocks, when set, holds every read until it is closed, and says so in
+	// reading.
+	blocks  chan struct{}
+	reading chan struct{}
 }
 
 func (h *keeper) OpenSession(r hostops.OpenSessionRequest) (hostops.OpenedSession, error) {
@@ -87,6 +89,10 @@ func (h *keeper) ReadSession(r hostops.ReadSessionRequest) (hostops.SessionRepor
 	blocks := h.blocks
 	h.mu.Unlock()
 	if blocks != nil {
+		select {
+		case h.reading <- struct{}{}:
+		default:
+		}
 		<-blocks
 	}
 	h.mu.Lock()
@@ -134,6 +140,9 @@ func (h *keeper) CloseSession(r hostops.CloseSessionRequest) (hostops.ClosedSess
 	return out, nil
 }
 
+// waitRead waits until a read is held.
+func (h *keeper) waitRead() { <-h.reading }
+
 // set changes the host, or a session of it, between passes.
 func (h *keeper) set(change func()) {
 	h.mu.Lock()
@@ -159,7 +168,7 @@ func newKeptLoop(t *testing.T) *keptLoop {
 	k := &keptLoop{t: t, c: c, now: fixtureTime()}
 	c.Service.Now = func() time.Time { return k.now }
 	c.Config.Hosts["mac"] = hosts.Host{Name: "mac", Harnesses: []string{"claude"}, MaxSessions: 1}
-	k.dev = &keeper{host: h, t: t, kept: map[string]*hostops.SessionReport{}}
+	k.dev = &keeper{host: h, t: t, reading: make(chan struct{}, 1), kept: map[string]*hostops.SessionReport{}}
 	k.mac = &keeper{host: &host{}, t: t, kept: map[string]*hostops.SessionReport{}}
 	k.restart()
 	k.in = execute(t, c.Service, control.Request{Op: "create", Item: control.Item{Kind: control.KindInitiative, Repo: repo.ID, Word: "goal", Title: "Reach the goal", Body: "Be fast"}})

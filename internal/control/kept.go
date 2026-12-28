@@ -81,6 +81,11 @@ type KeptSession struct {
 	// when the last one began.
 	Restart *Round    `json:"restart,omitempty"`
 	Fresh   time.Time `json:"fresh,omitzero"`
+	// Shown is the harness's ID of the conversation its window last showed, and
+	// Cleared the update that says it is another one than its attempt began
+	// with, 0 when it is not: the operator's words before it approve nothing.
+	Shown   string `json:"shown,omitempty"`
+	Cleared int    `json:"cleared,omitempty"`
 	// Lost has the next conversation's kickoff say the one before was lost.
 	Lost bool `json:"lost,omitempty"`
 	// Rehost applies a changed host to the open session.

@@ -10,6 +10,7 @@ you loaded, then carry on with what you were asked.
   is for: `engine initiative file get <name> <document>`.
 - **You take nothing over.** The initiative keeps its own session, its plans and
   its rounds. Change none of them because you loaded it.
+- Refused? Your task is no part of it: carry on without.
 - What its plans gave: `engine initiative outcomes <name>`. Its plans, ideas and
   open findings: `engine initiative show <name>`.
 

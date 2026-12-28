@@ -51,7 +51,8 @@ func (t *Tx) planChanged(plan string) Update {
 // approveQuoted approves plan and starts it, for the session of its
 // initiative own, on the operator's words in r.Quote. They must be in a
 // verified message typed in this very session after the plan and each of its
-// cards last changed. The words arrive on the session's credential, so they
+// cards last changed, and after the conversation began: one that was cleared
+// since took what the words were about with it. The words arrive on the session's credential, so they
 // approve a plan of the initiative and nothing else: never a merge.
 func (s Service) approveQuoted(tx *Tx, a Actor, own, plan Item, r Request) (Response, error) {
 	if plan.State != "prepare" {
@@ -61,12 +62,15 @@ func (s Service) approveQuoted(tx *Tx, a Actor, own, plan Item, r Request) (Resp
 	if quote == "" {
 		return Response{}, problem(403, "only the operator approves %s: ask them here, then give their own words with --quote", plan.ID)
 	}
-	changed := tx.planChanged(plan.ID)
+	changed, since := tx.planChanged(plan.ID), fmt.Sprintf("%s or a card of it last changed", plan.ID)
+	if k, _ := tx.KeptSession(own.ID); k.Cleared > changed.ID {
+		changed, since = tx.update(k.Cleared), "this conversation began"
+	}
 	message, unsure := approving(tx, a, own, changed, quote)
 	if message.ID == 0 {
 		return Response{}, &Problem{Status: 409, Reason: ReasonNoQuote, Message: fmt.Sprintf(
-			"no verified message typed in this session after %s or a card of it last changed, at %s, holds that quote. Show the operator the plan as it is now and ask whether to start it, "+
-				"then quote their answer word for word, from one message. One typed in the last minute may still be on its way: try again shortly%s", plan.ID, changed.At.Format(time.RFC3339), unsure)}
+			"no verified message typed in this session after %s, at %s, holds that quote. Show the operator the plan as it is now and ask whether to start it, "+
+				"then quote their answer word for word, from one message. One typed in the last minute may still be on its way: try again shortly%s", since, changed.At.Format(time.RFC3339), unsure)}
 	}
 	plan.State, plan.ApprovedVersion = "approved", plan.Version
 	if err := s.coordinate(tx, &plan, "run", nil); err != nil {

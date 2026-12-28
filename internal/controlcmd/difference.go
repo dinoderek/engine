@@ -11,6 +11,10 @@ const (
 	// and diffLines the most lines it shows.
 	diffContext = 2
 	diffLines   = 400
+	// diffWidth is how much of a line it shows, and diffBytes the most text
+	// it compares.
+	diffWidth = 300
+	diffBytes = 1 << 20
 	// diffCells bounds the table that finds the lines two texts share. Larger
 	// changes are shown as one block that went and one that came.
 	diffCells = 4 << 20
@@ -27,6 +31,9 @@ type diffLine struct {
 // difference is what is changed since was, by line, with a little around each
 // change.
 func difference(was, is string) string {
+	if len(was)+len(is) > diffBytes {
+		return fmt.Sprintf("Too much to compare: %d bytes then, %d now. Read both versions.\n", len(was), len(is))
+	}
 	lines := diffOf(splitLines(was), splitLines(is))
 	shown := make([]bool, len(lines))
 	changed := false
@@ -55,9 +62,17 @@ func difference(was, is string) string {
 		if i == 0 || !shown[i-1] {
 			fmt.Fprintf(&b, "@@ line %d\n", l.at)
 		}
-		b.WriteString(strings.TrimSuffix(markdownText(string(l.mark)+" "+l.text), "\n") + "\n")
+		b.WriteString(strings.TrimSuffix(markdownText(string(l.mark)+" "+cutLine(l.text)), "\n") + "\n")
 	}
 	return b.String()
+}
+
+// cutLine is the start of a long line.
+func cutLine(line string) string {
+	if runes := []rune(line); len(runes) > diffWidth {
+		return string(runes[:diffWidth]) + "…"
+	}
+	return line
 }
 
 // diffOf turns a into b with the fewest lines gone and new, unless what lies

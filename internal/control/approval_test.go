@@ -245,3 +245,39 @@ func TestWordsThatAreNotTheOperatorsHereApproveNothing(t *testing.T) {
 	}
 	call(t, c.s, c.a, quoting(p.ID, goAhead))
 }
+
+// A conversation that was cleared took what the words were about with it. The
+// attempt stays, so only the clear tells them apart.
+func TestWordsFromBeforeAClearApproveNothing(t *testing.T) {
+	t.Parallel()
+	c := newRoundCase(t)
+	p := newPlanIn(t, c.s, c.a, c.in, false)
+	alive := func(conversation string) {
+		t.Helper()
+		if err := c.s.SessionAlive(c.a.Attempt, "", conversation, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	alive("c1")
+	c.pass(time.Minute)
+	c.say(goAhead, *c.now)
+	typed := *c.now
+	c.pass(time.Minute)
+	alive("c1")
+	alive("") // its host could not tell
+	alive("c2")
+	c.refused("typed before the clear")
+	r := quoting(p.ID, goAhead)
+	r.Key = Secret()
+	if _, err := c.s.Execute(c.a, r); err == nil || !strings.Contains(err.Error(), "after this conversation began") {
+		t.Errorf("the session is not told why: %v", err)
+	}
+	c.pass(time.Minute)
+	alive("c2")
+	c.say(goAhead, typed)
+	c.refused("typed before the clear, and posted after")
+	c.say(goAhead, *c.now)
+	if got := call(t, c.s, c.a, quoting(p.ID, goAhead)).Item; got.State != "approved" {
+		t.Errorf("typed after: %+v", got)
+	}
+}

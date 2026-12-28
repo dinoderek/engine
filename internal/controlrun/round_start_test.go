@@ -171,3 +171,36 @@ func TestARoundThatFallsDueInARestartFollowsIt(t *testing.T) {
 	k.wantTyped("the new conversation is told what it is", "to start again from the brief")
 	k.wantTyped("then of the round", "round 1 of")
 }
+
+// The operator speaks after the loop read what to do, and before it does it:
+// nothing is cleared, for a round or a restart.
+func TestWhatTheOperatorJustSaidIsNotCleared(t *testing.T) {
+	t.Parallel()
+	for name, due := range map[string]func(*roundLoop){
+		"a round":   func(k *roundLoop) { k.end() },
+		"a restart": func(k *roundLoop) { k.do(control.Request{Op: control.OpSessionRestart}) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			k := neverOpened(t)
+			k.attempt = k.open()
+			k.now = k.now.Add(24 * time.Hour)
+			due(k)
+			k.wantTyped("due", "engine initiative saved")
+			k.saved()
+			answers := make(chan struct{})
+			k.dev.set(func() { k.dev.blocks = answers })
+			if err := k.Pass(); err != nil {
+				t.Fatal(err)
+			}
+			k.dev.waitRead()
+			k.as(control.Request{Op: "pane-input", Body: "One more thing"})
+			k.dev.set(func() { k.dev.blocks = nil })
+			close(answers)
+			k.Settle()
+			if got := k.typedNow(); len(got) != 0 {
+				t.Errorf("typed %q over what they said", got)
+			}
+		})
+	}
+}

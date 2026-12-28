@@ -40,7 +40,8 @@ const maxTyped = 500
 // is logged as engine's own. It refuses, typing nothing, when the line could
 // reach anything but an empty input: the input holds unsent text, a dialog
 // is open, the conversation is being compacted, or the session's state is
-// unknown. A line that a dialog overtakes is left unsent, and Unconfirmed.
+// unknown. The line that clears the conversation it refuses while a turn goes
+// on too, since nothing keeps what was just said. A line that a dialog overtakes is left unsent, and Unconfirmed.
 func TypeSession(d Deps, r TypeSessionRequest) (TypedSession, error) {
 	if r.Request == "" || strings.TrimSpace(r.Text) == "" || len(r.Text) > maxTyped || strings.ContainsFunc(r.Text, unicode.IsControl) {
 		return TypedSession{}, refuse("typing requires a request key and one line of at most %d bytes, with no control characters", maxTyped)
@@ -61,7 +62,7 @@ func TypeSession(d Deps, r TypeSessionRequest) (TypedSession, error) {
 		if !w.alive() {
 			return refuse("session %s has no live window", k.Name)
 		}
-		if err := k.takesText(d, w); err != nil {
+		if err := k.takesText(d, w, r.Text); err != nil {
 			return err
 		}
 		return out.typeLine(d, k, w, r)
@@ -103,9 +104,9 @@ func (out *TypedSession) typeLine(d Deps, k kept, w keptWindow, r TypeSessionReq
 	return err
 }
 
-// takesText refuses a window whose harness would not take a line as a
-// message of its own.
-func (k kept) takesText(d Deps, w keptWindow) error {
+// takesText refuses a window whose harness would not take text as a message of
+// its own, or would lose a turn to it.
+func (k kept) takesText(d Deps, w keptWindow, text string) error {
 	live, err := k.observe(d, w)
 	if err != nil {
 		return err
@@ -117,6 +118,8 @@ func (k kept) takesText(d Deps, w keptWindow) error {
 		return refuse("session %s is at a dialog", k.Name)
 	case live.state.State == "":
 		return refuse("the state of session %s is unknown", k.Name)
+	case text == live.clears && live.state.State != session.StateWaiting && !live.state.Background:
+		return refuse("session %s is working: clearing it would lose the turn", k.Name)
 	}
 	return nil
 }

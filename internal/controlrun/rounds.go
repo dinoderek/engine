@@ -3,6 +3,7 @@ package controlrun
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -61,6 +62,12 @@ func (l *Sessions) round(keeper remote.SessionKeeper, w control.SessionWork, rep
 		return fmt.Sprintf("round/%s/%s/%s/%s", r.Initiative, number, what, w.Attempt.ID)
 	}
 	switch do {
+	case reconcile.RoundClear, reconcile.RoundCompact, reconcile.RoundRestart, reconcile.RoundRehost:
+		if l.moved(w) {
+			return false // the next pass decides again
+		}
+	}
+	switch do {
 	case reconcile.RoundAskSave:
 		// A restart asks again when the operator spoke since it saved.
 		if l.typed(keeper, w, key(fmt.Sprintf("save-%d", r.StepAt.Unix())), saveLine(w, known.Clears)) {
@@ -94,6 +101,30 @@ func (l *Sessions) round(keeper remote.SessionKeeper, w control.SessionWork, rep
 		}
 	}
 	return false
+}
+
+// moved reports whether the operator spoke in w's session, or its round went
+// on, since w was read: the hosts' other sessions, handled before it, take
+// their time. What costs the conversation is done only on what holds now.
+func (l *Sessions) moved(w control.SessionWork) bool {
+	work, err := l.work()
+	if err != nil {
+		l.logged(err)
+		return true
+	}
+	i := slices.IndexFunc(work, func(now control.SessionWork) bool { return now.Attempt.ID == w.Attempt.ID })
+	if i < 0 {
+		return true
+	}
+	now, r := work[i], work[i].Round
+	if (now.Kept.Restart != nil) != (w.Kept.Restart != nil) {
+		return true
+	}
+	if now.Kept.Restart != nil {
+		r = *now.Kept.Restart
+	}
+	return !now.Attempt.OperatorSpoke.Equal(w.Attempt.OperatorSpoke) || r.Number != w.Round.Number || r.Step != w.Round.Step ||
+		!r.Saved.Equal(w.Round.Saved) || r.Again != w.Round.Again || r.Open() != w.Round.Open()
 }
 
 // step records that step of w's round was done.

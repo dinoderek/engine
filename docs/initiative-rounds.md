@@ -33,8 +33,9 @@ The steps of the first row:
 1. Ask it to save, and wait for `engine initiative saved`.
 2. Clear the conversation with the harness's own command, until the host reports
    another one or `RoundCompacts` has passed. The window, attempt, credential and
-   the address in the harness's apps stay, so approval there works as before. A
-   harness that cannot clear compacts instead.
+   the address in the harness's apps stay. It is done only on what holds at that
+   moment: not once the operator spoke, nor while a turn goes on. A harness that
+   cannot clear compacts instead.
 3. Move the initiative's own worktree, never a copy's directory, to the default
    branch.
 4. Type the pointer to the round, which tells it to load the initiative

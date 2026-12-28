@@ -137,7 +137,8 @@ func (s Service) paneInput(tx *Tx, a Actor, r Request) (Response, error) {
 }
 
 // operatorSpoke records on the calling session's attempt when the operator
-// last typed in its pane: at, by the host's clock, but never after now.
+// last typed in its pane: at, by the host's clock, but never after now. A
+// restart of the session that had saved has to save that too.
 func (s Service) operatorSpoke(tx *Tx, attempt Attempt, at time.Time) {
 	now := s.now()
 	if at.IsZero() || at.After(now) {
@@ -146,6 +147,10 @@ func (s Service) operatorSpoke(tx *Tx, attempt Attempt, at time.Time) {
 	if at.After(attempt.OperatorSpoke) {
 		attempt.OperatorSpoke = at.UTC()
 		tx.PutAttempt(attempt)
+	}
+	if k, _ := tx.KeptSession(attempt.Item); k.Restart != nil && !k.Restart.Saved.IsZero() {
+		k.Restart.Again = true
+		tx.PutKeptSession(k)
 	}
 }
 

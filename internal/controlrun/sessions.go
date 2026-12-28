@@ -344,7 +344,7 @@ func (l *Sessions) alive(keeper remote.SessionKeeper, w control.SessionWork, rep
 		// The host opened it, and its answer was lost.
 		l.logged(l.Service.SessionOpened(id, report.Window, report.PaneKey))
 	} else {
-		l.logged(l.Service.SessionAlive(id, report.Window, w.Kept.Rehost))
+		l.logged(l.Service.SessionAlive(id, report.Window, report.Conversation, w.Kept.Rehost))
 	}
 	l.see(id, report)
 	l.seeRound(w, report)

@@ -43,4 +43,11 @@ func TestDifferenceIsBounded(t *testing.T) {
 	if n := strings.Count(got, "\n"); n != diffLines+2 || !strings.HasPrefix(got, "@@ line 1\n- a\n- b\n") || !strings.HasSuffix(got, "read both versions.\n") {
 		t.Errorf("%d lines: %.80q … %q", n, got, got[len(got)-60:])
 	}
+	long := strings.Repeat("é", diffWidth+1)
+	if got, want := difference("a\n", long+"\n"), "@@ line 1\n- a\n+ "+strings.Repeat("é", diffWidth)+"…\n"; got != want {
+		t.Errorf("a long line: %q", got)
+	}
+	if got := difference(strings.Repeat("\n", diffBytes), "a\n"); got != "Too much to compare: 1048576 bytes then, 2 now. Read both versions.\n" {
+		t.Errorf("a large text: %.200q", got)
+	}
 }

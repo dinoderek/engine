@@ -127,7 +127,7 @@ func (r Round) restarts() bool { return r.Round.Kind == control.RoundOfRestart }
 // unsaved reports whether the operator, who may be there while a conversation
 // restarts, said something since it was saved.
 func (r Round) unsaved() bool {
-	return r.restarts() && !r.Round.Saved.IsZero() && r.Spoke.After(r.Round.Saved)
+	return r.restarts() && !r.Round.Saved.IsZero() && r.Round.Again
 }
 
 // cleared reports whether another conversation has taken the place of the one
