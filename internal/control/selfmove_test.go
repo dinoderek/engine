@@ -1,7 +1,11 @@
 package control
 
 import (
+	"crypto/ed25519"
+	"crypto/rand"
+	"encoding/hex"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -150,6 +154,12 @@ func TestASessionsMoveIsRefusedWhereItWouldStrandTheTask(t *testing.T) {
 			edit(t, s.Store, func(tx *Tx) { tx.PutHost("mac", HostRecord{Upgrade: &UpgradeHold{Run: "u1"}}) })
 		}, "mac", 409, "its host is paused"},
 		"no harness on mac": {fleetIs(func(f *HostStatus) { f.Hosts[1].Harnesses = nil }), "mac", 409, "it runs no harness"},
+		"no working harness on mac": {fleetIs(func(f *HostStatus) {
+			f.Hosts[1].LaunchFaults = map[string]string{"claude": "exec format error"}
+		}), "mac", 409, "it cannot launch claude: exec format error"},
+		"a key put on the card since": {func(t *testing.T, s Service, _ *HostStatus, task Item, _ Actor) {
+			editItem(t, s.Store, task.ID, func(i *Item) { i.APIKeyName, i.Harness = "k", "claude" })
+		}, "mac", 409, "cannot move api key"},
 		"signed out on mac": {fleetIs(func(f *HostStatus) { f.Hosts[1].SignedOut = []string{"claude"} }), "mac", 409, "claude is signed out there"},
 		"a missing need":    {needs("linux", ""), "mac", 409, "lacks what the task requires: linux"},
 		"a pinned harness":  {needs("", "codex"), "mac", 409, "does not run codex"},
@@ -246,7 +256,7 @@ func (h *shuttle) start(host string) Actor {
 	h.t.Helper()
 	out := call(h.t, h.s, op, Request{Op: "claim", ID: h.task.ID, Body: host, State: "claude"})
 	launched(h.t, h.s, out.Attempt.ID)
-	editAttempt(h.t, h.s.Store, out.Attempt.ID, func(at *Attempt) { at.Branch = "engine/" + h.task.ID })
+	editAttempt(h.t, h.s.Store, out.Attempt.ID, func(at *Attempt) { at.Branch, at.RunID = "engine/"+h.task.ID, "run-"+at.ID })
 	return Actor{Name: out.Attempt.ID, Role: "worker", Attempt: out.Attempt.ID}
 }
 
@@ -272,14 +282,69 @@ func TestASessionMovesBackOnlyAfterTheOperatorsLaterWord(t *testing.T) {
 	h.says("Move to the Mac")
 	call(t, h.s, first, moveSelf(h.task.ID, "mac"))
 	second := h.start("mac")
-	const back = "already moved it off host devbox"
+	const back = "already moved off host devbox"
 	h.refused(second, "devbox", back)
 	h.says("Go back to devbox")
 	h.now = h.now.Add(askedWithin)
 	h.refused(second, "devbox", back)
 	h.says("Go back to devbox")
 	call(t, h.s, second, moveSelf(h.task.ID, "devbox"))
-	h.refused(h.start("devbox"), "mac", "already moved it off host mac")
+	h.refused(h.start("devbox"), "mac", "already moved off host mac")
+}
+
+// A move back is barred whoever made the return leg: recovery's move between
+// two of the sessions' own does not open the way again.
+func TestRecoverysMoveDoesNotLetASessionMoveBack(t *testing.T) {
+	t.Parallel()
+	h, first := newShuttle(t)
+	call(t, h.s, first, moveSelf(h.task.ID, "mac"))
+	replace := func(op string) Attempt {
+		on := h.start("mac").Attempt
+		at := mustSnapshot(t, h.s).Attempts[on]
+		return *call(t, h.s, coordinator, Request{Op: op, ID: h.task.ID, Key: Secret(), Transition: &Transition{Attempt: on, Run: at.RunID}}).Attempt
+	}
+	if left := leftHost(replace("recovery-restart")); !left.IsZero() {
+		t.Fatalf("a restart in place left its host at %s", left)
+	}
+	replace("recovery-move")
+	third := h.start("devbox")
+	h.refused(third, "mac", "already moved off host mac")
+	h.says("Try the Mac again")
+	call(t, h.s, third, moveSelf(h.task.ID, "mac"))
+}
+
+// The operator's move off a host still counts once a session, on their word,
+// moved the task on to a third.
+func TestASessionDoesNotReturnWhereTheOperatorMovedTheTaskFrom(t *testing.T) {
+	t.Parallel()
+	h, _ := newShuttle(t)
+	fleet := h.s.Hosts()
+	fleet.Hosts = append(slices.Clone(fleet.Hosts), HostRow{Name: "third", Harnesses: []string{"claude"}})
+	h.s.Hosts = func() HostStatus { return fleet }
+	call(t, h.s, op, Request{Op: "task-move", ID: h.task.ID, Move: &MoveRequest{Host: "mac"}})
+	second := h.start("mac")
+	h.says("The third host will do")
+	call(t, h.s, second, moveSelf(h.task.ID, "third"))
+	h.now = h.now.Add(askedWithin)
+	h.refused(h.start("third"), "devbox", "already moved off host devbox")
+}
+
+// Text typed in the session's pane is the operator's word only when its
+// prompt hook vouched for it: the session's credential can post any other.
+func TestOnlyVouchedPaneTextLetsASessionMoveBack(t *testing.T) {
+	t.Parallel()
+	h, first := newShuttle(t)
+	call(t, h.s, first, moveSelf(h.task.ID, "mac"))
+	second := h.start("mac")
+	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	editAttempt(t, h.s.Store, second.Attempt, func(at *Attempt) { at.PaneKey = hex.EncodeToString(pub) })
+	call(t, h.s, second, Request{Op: "pane-input", Key: Secret(), Body: "Go back to devbox"})
+	h.refused(second, "devbox", "already moved off host devbox")
+	call(t, h.s, second, vouched(priv, second.Attempt, "Go back to devbox", time.Time{}))
+	call(t, h.s, second, moveSelf(h.task.ID, "devbox"))
 }
 
 // A session never undoes the operator's own move unasked, whether it came

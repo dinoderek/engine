@@ -36,6 +36,7 @@ func TestAPassStoresTheFleetAndTheOpReturnsIt(t *testing.T) {
 	h.status.Slots, h.status.HeavySlots = 2, 1
 	h.status.Quota = map[string]session.Quota{"claude": {Harness: "claude", Windows: map[string]session.QuotaWindow{"5h": {Used: 40, ResetsAt: 1700000000}}}}
 	h.status.SignedOut = []string{"codex"}
+	h.status.Unlaunchable = map[string]string{"codex": "exec format error"}
 
 	if got := operatorRead(t, c.Service); !got.At.IsZero() || got.Hosts == nil || len(got.Hosts) != 0 {
 		t.Fatalf("before any pass: %+v", got)
@@ -55,6 +56,9 @@ func TestAPassStoresTheFleetAndTheOpReturnsIt(t *testing.T) {
 	row := got.Hosts[0]
 	if row.Name != "devbox" || row.Slots != 2 || row.HeavySlots != 1 || !reflect.DeepEqual(row.SignedOut, []string{"codex"}) {
 		t.Fatalf("host: %+v", row)
+	}
+	if !reflect.DeepEqual(row.LaunchFaults, h.status.Unlaunchable) {
+		t.Fatalf("launch faults: %v", row.LaunchFaults)
 	}
 	if declared := c.Config.Hosts["devbox"]; !reflect.DeepEqual(row.Harnesses, declared.Harnesses) || !reflect.DeepEqual(row.Capabilities, declared.Capabilities) {
 		t.Fatalf("declared: harnesses %v, capabilities %v; want %v, %v", row.Harnesses, row.Capabilities, declared.Harnesses, declared.Capabilities)

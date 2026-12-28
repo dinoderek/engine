@@ -123,7 +123,7 @@ func hostRow(tx *control.Tx, attempts []control.Attempt, h reconcile.HostLoad) c
 		row.APIKeys = append(row.APIKeys, control.APIKeyStatus(k))
 	}
 	row.Slots, row.FreeSlots, row.HeavySlots, row.FreeHeavySlots = s.Slots, s.FreeSlots, s.HeavySlots, s.FreeHeavySlots
-	row.Unready, row.SignedOut = h.Unready(), s.SignedOut
+	row.Unready, row.SignedOut, row.LaunchFaults = h.Unready(), s.SignedOut, s.Unlaunchable
 	harness := map[string]string{}
 	for _, r := range s.Runs {
 		harness[r.Name] = r.Record.Harness

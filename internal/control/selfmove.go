@@ -35,7 +35,7 @@ func (s Service) moveOwn(tx *Tx, a Actor, r Request) (Response, error) {
 	if err := s.takes(tx, task, at, r.Move.Host); err != nil {
 		return Response{}, err
 	}
-	if since, moved := overruled(tx, task, r.Move.Host); moved != "" && !operatorSpokeOf(tx, task, at, latest(since, s.now().Add(-askedWithin))) {
+	if since, moved := overruled(tx, task, r.Move.Host); moved != "" && !operatorAsked(tx, task, latest(since, s.now().Add(-askedWithin))) {
 		return Response{}, problem(409, "%s: ask the operator before moving it, and move it on their answer", moved)
 	}
 	at.State, at.Ended, at.Reason = "ended", s.now(), EndMoved
@@ -96,7 +96,10 @@ func (s Service) takes(tx *Tx, task Item, at Attempt, host string) error {
 	if !fleet.read(at.Host) {
 		return problem(409, "the coordinator's latest pass did not read host %s, so it could not release this session: try again after its next pass", at.Host)
 	}
-	if err := s.checkMoveTarget(fleet, at, MoveRequest{Host: host}); err != nil {
+	// The next dispatch may run on another key than this one, or on none.
+	next := at
+	next.APIKeyName, next.Harness = DispatchAuthentication(task, at)
+	if err := s.checkMoveTarget(fleet, next, MoveRequest{Host: host}); err != nil {
 		return err
 	}
 	// A fleet that was read refuses an unknown host above.
@@ -109,16 +112,17 @@ func (s Service) takes(tx *Tx, task Item, at Attempt, host string) error {
 	if i := slices.IndexFunc(row.Readiness, func(r HostReadiness) bool { return r.Repo == repo.Slug && r.State == "unready" }); i >= 0 {
 		return problem(409, "host %s is not ready for %s: %s", host, repo.Slug, row.Readiness[i].Detail)
 	}
-	_, pinned := DispatchAuthentication(task, at)
 	why := "it runs no harness"
-	if pinned != "" {
-		why = "it does not run " + pinned + ", which the task is pinned to"
+	if next.Harness != "" {
+		why = "it does not run " + next.Harness + ", which the task is pinned to"
 	}
 	for _, harness := range row.Harnesses {
-		if pinned != "" && harness != pinned {
+		if next.Harness != "" && harness != next.Harness {
 			continue
 		}
-		if why = landing(tx, fleet, host, Attempt{APIKeyName: at.APIKeyName, Harness: harness}); why == "" {
+		if fault := row.LaunchFaults[harness]; fault != "" {
+			why = "it cannot launch " + harness + ": " + fault
+		} else if why = landing(tx, fleet, host, Attempt{APIKeyName: next.APIKeyName, Harness: harness}); why == "" {
 			return nil
 		}
 	}
@@ -126,20 +130,51 @@ func (s Service) takes(tx *Tx, task Item, at Attempt, host string) error {
 }
 
 // overruled is the latest move that a session's move of task to host would
-// reverse or overrule, and what it was, empty when there is none: a session's
-// own off that host, so that two hosts never pass a task back and forth, or
-// the operator's, when the task was not moved again since. Only the
-// operator's later word lifts it.
+// reverse or overrule, and what it was, empty when there is none: any off that
+// host, whoever made it, so that two hosts never pass a task back and forth,
+// or the operator's, when no session moved the task since. Only the operator's
+// later word lifts it.
 func overruled(tx *Tx, task Item, host string) (since time.Time, moved string) {
 	var own, operators time.Time
 	for _, at := range tx.AttemptsFor(task.ID) {
 		own, operators = latest(own, at.OwnMove), latest(operators, at.OperatorMove)
-		if at.Host == host && at.OwnMove.After(since) {
-			since, moved = at.OwnMove, fmt.Sprintf("a session of %s already moved it off host %s", task.ID, host)
+		if left := leftHost(at); at.Host == host && left.After(since) {
+			since, moved = left, fmt.Sprintf("%s was already moved off host %s", task.ID, host)
 		}
 	}
 	if !operators.IsZero() && !own.After(operators) {
 		return operators, "the operator moved " + task.ID
 	}
 	return since, moved
+}
+
+// leftHost is when a move last sent the task of attempt at to another host,
+// zero when none did: a restart in place, a change of harness alone and a move
+// undone before its dispatch do not.
+func leftHost(at Attempt) time.Time {
+	switch {
+	case at.MoveHost == at.Host:
+		return time.Time{}
+	case at.Recovery != "":
+		return at.Ended
+	case at.MoveHost == "":
+		return time.Time{}
+	}
+	return latest(at.OwnMove, at.OperatorMove)
+}
+
+// operatorAsked reports whether the operator, after from, wrote on task or its
+// plan, or typed text in its session that the prompt hook vouched for: text the server doubts is no permission.
+func operatorAsked(tx *Tx, task Item, from time.Time) bool {
+	for _, id := range []string{task.ID, task.Plan} {
+		for u := range tx.UpdatesAboutNewestFirst(id) {
+			if !u.At.After(from) {
+				break
+			}
+			if u.Author == "operator" && slices.Contains(spoken, u.Kind) || u.Pane != nil && u.Pane.Vouched {
+				return true
+			}
+		}
+	}
+	return false
 }

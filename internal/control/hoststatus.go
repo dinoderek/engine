@@ -45,8 +45,10 @@ type HostRow struct {
 	// working directory is gone.
 	Unready string `json:"unready,omitempty"`
 	// SignedOut names the harnesses the host says are signed out.
-	SignedOut []string     `json:"signed_out,omitempty"`
-	Windows   []HostWindow `json:"windows"`
+	SignedOut []string `json:"signed_out,omitempty"`
+	// LaunchFaults says, by harness, why its pinned binary cannot be launched.
+	LaunchFaults map[string]string `json:"launch_faults,omitempty"`
+	Windows      []HostWindow      `json:"windows"`
 	// Ended are the session windows that ended in an out-of-memory kill, as
 	// the host's systemd recorded it.
 	Ended   []HostEnded    `json:"ended,omitempty"`
