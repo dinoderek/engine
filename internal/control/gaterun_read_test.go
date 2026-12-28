@@ -76,6 +76,8 @@ func TestEveryGateAccessorIsAnIndexedQuery(t *testing.T) {
 		"GatePackagesOf":    {func() { tx.GatePackagesOf("r1", []string{"x", "y"}) }, "gate_rows_run"},
 		"GateRunWindow":     {func() { tx.GateRunWindow("r1", "mac", at, "x", 20) }, "gate_runs_started"},
 		"GateRowsNamed":     {func() { tx.GateRowsNamed("r1", []string{"x", "y"}, "test", "unit", "a") }, "gate_rows_run"},
+		"blocks":            {func() { tx.gateBlocks("r1", []string{"x", "y"}, "kind='test'", nil) }, "sqlite_autoindex_gate_blocks_1"},
+		"unpacked":          {func() { tx.nextUnpackedGateRun(gateRunKey{}) }, "gate_runs_started"},
 	} {
 		e.plans = nil
 		c.read()
@@ -91,17 +93,18 @@ func TestEveryGateAccessorIsAnIndexedQuery(t *testing.T) {
 			t.Errorf("%s does not search %s: %v", name, c.index, e.plans)
 		}
 	}
-	plans := explainExpiry(t, store)
-	if !strings.Contains(plans, "gate_rows_expires") {
-		t.Errorf("the gate row sweep does not search its index: %s", plans)
+	for _, table := range []string{"gate_rows", "gate_blocks"} {
+		if plans := explainExpiry(t, store, table); !strings.Contains(plans, table+"_expires") {
+			t.Errorf("the sweep of %s does not search its index: %s", table, plans)
+		}
 	}
 }
 
-// explainExpiry is the query plan of the gate row sweep's selection.
-func explainExpiry(t *testing.T, store *Store) string {
+// explainExpiry is the query plan of the gate row sweep's selection in table.
+func explainExpiry(t *testing.T, store *Store, table string) string {
 	t.Helper()
 	rows, err := store.readers.QueryContext(context.Background(),
-		"EXPLAIN QUERY PLAN SELECT rowid FROM gate_rows WHERE expires IS NOT NULL AND expires<? ORDER BY expires LIMIT ?", "x", 1)
+		"EXPLAIN QUERY PLAN SELECT rowid FROM "+table+" WHERE expires IS NOT NULL AND expires<? ORDER BY expires LIMIT ?", "x", 1)
 	if err != nil {
 		t.Fatal(err)
 	}

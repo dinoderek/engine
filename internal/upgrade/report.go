@@ -11,9 +11,10 @@ import (
 )
 
 // report prints each host's engine before and after, its plugin, its setup
-// and its dispatch hold; then the server's outage, the command's length and
-// what the fleet's readiness waits on, each apart; then every open item with
-// its command, and reports whether there are none.
+// and its dispatch hold; then the server's backup, the old ones removed,
+// its outage, the command's length and what the fleet's readiness waits on,
+// each apart; then every open item with its command, and reports whether
+// there are none.
 func (f *fleet) report(out io.Writer) bool {
 	fmt.Fprintf(out, "\nengine upgrade: %s, the head of main\n", f.shortTarget())
 	opens := append([]openItem(nil), f.opens...)
@@ -37,6 +38,7 @@ func (f *fleet) report(out io.Writer) bool {
 			fmt.Fprintf(out, "backup: %s, %d KiB including archive\n", f.backupElapsed, size)
 		}
 	}
+	f.pruned.report(out)
 	f.intervals(out)
 	if len(opens) == 0 {
 		fmt.Fprintln(out, "every host is upgraded")

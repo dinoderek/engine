@@ -3,6 +3,7 @@ package controlcmd
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"io"
 	"os"
 	"path/filepath"
@@ -83,6 +84,53 @@ func TestServeSweepsTheObservationCache(t *testing.T) {
 		}
 		if time.Now().After(deadline) {
 			t.Error("the staged file is still there")
+			break
+		}
+	}
+	cancel()
+	if code := <-done; code != 0 {
+		t.Errorf("exit %d", code)
+	}
+}
+
+// A server packs, in the background, a run that an older one stored as rows.
+func TestServePacksStoredGateRuns(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	e := Env{Context: ctx, Out: io.Discard, Err: io.Discard, Home: t.TempDir(), Getenv: func(string) string { return "" }}
+	path, token := filepath.Join(t.TempDir(), "db"), filepath.Join(t.TempDir(), "token")
+	if err := os.WriteFile(token, []byte(control.Secret()), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	store, err := control.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	db, err := sql.Open("sqlite", path+"?_pragma=busy_timeout(5000)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	if _, err = db.Exec(`INSERT INTO gate_runs(repo,run,started,attempt,data) VALUES('r1','old','2026-11-07T08:00:00Z','','{"sealed":"2026-11-07T09:00:00Z"}');
+ INSERT INTO gate_rows(repo,run,kind,scope,data) VALUES('r1','old','package','','{"kind":"package","lane":"unit","name":"a","seconds":1,"result":"pass"}')`); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan int, 1)
+	go func() {
+		done <- serveMain([]string{"--foreground", "--token-file", token, "--db", path, "--listen", "127.0.0.1:0"}, e)
+	}()
+	rows, blocks := 1, 0
+	for deadline := time.Now().Add(30 * time.Second); rows != 0 || blocks != 1; time.Sleep(10 * time.Millisecond) {
+		if err = db.QueryRow("SELECT (SELECT count(*) FROM gate_rows),(SELECT count(*) FROM gate_blocks)").Scan(&rows, &blocks); err != nil {
+			t.Error(err)
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Errorf("%d rows and %d blocks", rows, blocks)
 			break
 		}
 	}

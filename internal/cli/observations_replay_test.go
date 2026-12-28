@@ -192,6 +192,21 @@ func (w *replayed) record(t *testing.T, run string) (rec gate.Record) {
 	return rec
 }
 
+// databaseSize is the size of the server's database, its indexes included
+// and its free pages left out.
+func (w *replayed) databaseSize(t *testing.T) int64 {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "copy.db")
+	if err := w.store.Backup(t.Context(), path); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return info.Size()
+}
+
 // replayLane is one JUnit lane: its report files, its share of the cases in
 // percent, and whether each file is one class, as Gradle writes them, or
 // many suites under one root, as Vitest does.

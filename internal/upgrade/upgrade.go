@@ -14,10 +14,11 @@
 // server ran, the staged engine's activation, the hold, written by that
 // engine, and the server's start; then, with the server answering, the
 // dashboard, the caller's engine and plugins, and setup on every host, the
-// server's first, each of which lifts its host's hold; then the upgrade's
-// end, marked on the server. The start runs on every exit once the stop has
-// been tried. A host that cannot be reached, or whose setup stays open,
-// does not stop the others and stays held.
+// server's first, each of which lifts its host's hold; then the removal of
+// the backups the rule does not keep; then the upgrade's end, marked on the
+// server. The start runs on every exit once the stop has been tried. A host
+// that cannot be reached, or whose setup stays open, does not stop the others
+// and stays held.
 //
 // The readiness of each active repo is left to the coordinator, which
 // probes a host again once its hold is lifted, past the old engine's results: the command's return proves
@@ -176,6 +177,9 @@ type fleet struct {
 	// begun is the run's start, and down and up when the server's stop
 	// began and when the started server answered.
 	begun, down, up time.Time
+	// pruned is what became of the old backups, nil when the run stopped
+	// before their removal.
+	pruned *pruning
 }
 
 // hostResult is one host's line in the report.

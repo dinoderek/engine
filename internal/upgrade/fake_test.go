@@ -118,8 +118,15 @@ type fakeFleet struct {
 	setups [][]string
 	// backupBy is the engine on the server's host when its backup ran, and
 	// downSteps the plugin updates and setups that ran with the server down.
-	backupBy  string
-	disk      string
+	backupBy string
+	disk     string
+	// files are what the server's backups folder holds; listFail and
+	// pruneFail fail its listing and the removal of a stamp. pruned are the
+	// removal's commands.
+	files     []string
+	listFail  bool
+	pruneFail map[string]string
+	pruned    []string
 	downSteps []string
 	// now is the run's clock, which each change moves on by tick.
 	now     time.Time
@@ -273,6 +280,14 @@ func (f *fakeFleet) answer(n *node, cmd string, out io.Writer) int {
 	switch cmd {
 	case `flock -w 45 "$HOME/.local/share/engine/server/control.db.lock" true`:
 		return 0
+	case listBackups:
+		if f.listFail {
+			return 1
+		}
+		for _, name := range f.files {
+			fmt.Fprintln(out, "./"+name)
+		}
+		return 0
 	case backupSpace:
 		fmt.Fprint(out, f.disk)
 		return 0
@@ -305,7 +320,38 @@ func (f *fakeFleet) answer(n *node, cmd string, out io.Writer) int {
 	if strings.Contains(cmd, hosts.MaintenanceMark) {
 		return f.maintain(n, cmd)
 	}
+	if _, list, ok := strings.Cut(cmd, "\nfor b in "); ok && strings.HasPrefix(cmd, `cd "`+serverDir+`"`) {
+		list, _, _ = strings.Cut(list, ";")
+		return f.prune(strings.Fields(list), out)
+	}
 	return f.change(n, cmd)
+}
+
+// backUp is the server's host writing a backup, which adds its file.
+func (f *fakeFleet) backUp(n *node, cmd string) {
+	f.backupBy = n.rev
+	if _, name, ok := strings.Cut(cmd, backupDir+"/"); ok && n.backup == 0 {
+		name, _, _ = strings.Cut(name, `"`)
+		f.files = append(f.files, name)
+	}
+}
+
+// prune is the server's host removing the backups stamps, each of 100 KiB,
+// half of it shared with the archive.
+func (f *fakeFleet) prune(stamps []string, out io.Writer) int {
+	f.record("box: prune")
+	f.pruned = append(f.pruned, stamps...)
+	fmt.Fprintf(out, "500\tarchive\n%d\tbackups\n", 50*len(f.files))
+	for _, stamp := range stamps {
+		if why := f.pruneFail[stamp]; why != "" {
+			fmt.Fprintf(out, "failed %s %s\n", stamp, why)
+			continue
+		}
+		f.files = slices.DeleteFunc(f.files, func(name string) bool { return name == stamp+".db" })
+		fmt.Fprintf(out, "removed %s\n", stamp)
+	}
+	fmt.Fprintf(out, "500\tarchive\n%d\tbackups\n", 50*len(f.files))
+	return 0
 }
 
 // maintain is n's reply to setting or clearing the maintenance mark, noted
@@ -344,7 +390,7 @@ func (f *fakeFleet) change(n *node, cmd string) int {
 	case cmd == "systemctl --user restart engine-ui.service":
 		return n.ui
 	case strings.Contains(cmd, "serve --backup"):
-		f.backupBy = n.rev
+		f.backUp(n, cmd)
 		return n.backup
 	case strings.HasPrefix(cmd, `rm -rf "$HOME/.local/bin/.engine-stage" && GOBIN="$HOME/.local/bin/.engine-stage" `):
 		n.staged = ""

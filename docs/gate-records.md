@@ -2,8 +2,8 @@
 
 > **Owns:** the gate record format, a target repo's `engine.toml`, the levels a repo can adopt, `engine gate record` and `engine gate check`, unsent records, and how the server takes, stores, judges and serves gate runs. **Not here:** what a repo's gates must be (`project-context.md`), this repo's own lanes (`quality-gates.md`).
 
-Engine builds records from native reports in `internal/gatewrite`.
-`internal/gate` defines and validates them.
+`internal/gatewrite` builds records; `internal/gate` defines and validates
+them.
 
 ## The record
 
@@ -11,7 +11,7 @@ JSON lines, format version 1. The first row is the run; then a row per lane,
 package, test and coverage measurement:
 
 ```
-{"kind":"run","format":1,"run":"…","repo":"o/r","host":"mac","os":"darwin","cpus":12,"commit":"…","branch":"feat/x","dirty":false,"lanes":"format,lint,unit","started":"2026-12-19T20:15:00Z","seconds":84.2,"result":"pass","load1":3.1,"top":[],"rules":{},"unread":[{"lane":"lint","path":"lint.json","reason":"no such file or directory"}],"writer":"…"}
+{"kind":"run","format":1,"run":"…","repo":"o/r","host":"mac","os":"darwin","cpus":12,"commit":"…","branch":"feat/x","dirty":false,"lanes":"format,lint,unit","started":"2026-12-19T20:15:00Z","seconds":84.2,"result":"pass","load1":3.1,"top":[],"rules":{},"unread":[{"lane":"lint","path":"lint.json","reason":"…"}],"writer":"…"}
 {"kind":"lane","name":"unit","seconds":80.1,"result":"pass","level":"coverage"}
 {"kind":"package","lane":"unit","name":"internal/cli","seconds":41.0,"result":"pass"}
 {"kind":"test","lane":"unit","name":"internal/cli TestRun/sub","seconds":1.9,"result":"pass"}
@@ -24,7 +24,7 @@ package, test and coverage measurement:
   `result`; `commit`, `branch` and `os` may be empty when unknown.
 - `lanes` is the sorted, comma-joined lane names; `seconds` and `result` are
   the run's own ("The summary").
-- `unread` names each declared report the record could not use, and why.
+- `unread` names each declared report not used, and why.
 - Decoding refuses an unknown format number, a field a row does not have, and
   every invalid value, naming the line and field. A package, test or coverage
   row must name a lane row, and a lane's `level` must match its rows. A run
@@ -82,7 +82,7 @@ A package or test seen twice is one row, its seconds added and its result
 the worst. Go import paths and file names lose the module path
 `go.mod` declares; an lcov source path under the repo root becomes relative
 to it. Negative V8 branch counts count as uncovered. A malformed report gives
-no rows, and the run row says where.
+no rows; the run row says where.
 
 ## Levels
 
@@ -103,16 +103,15 @@ rules included, on stderr.
 
 ## After the gate
 
-Verify installed CLIs on both hosts advertise `record --capture` (usage
-from `engine gate`) before opting in with this exact AGENTS.md line:
+Once both hosts' `engine gate` usage shows `record --capture`, opt in with
+this exact AGENTS.md line:
 
 ```
 Engine capture: after gate
 ```
 
-Replace inline recording with the build skill's `capture.sh`. For explicit
-manual use run `sh <skill-dir>/capture.sh ./dev test`. For every full,
-selected or revalidation command it scopes `ENGINE_GATE_CAPTURE` to a fresh
+Replace inline recording with the build skill's `capture.sh`. By hand,
+run `sh <skill-dir>/capture.sh ./dev test`. For every gate command it scopes `ENGINE_GATE_CAPTURE` to a fresh
 non-secret ID (`[A-Za-z0-9][A-Za-z0-9_-]{0,63}`). CI and ordinary invocations
 request nothing.
 
@@ -126,8 +125,8 @@ that status. Never fall back to unflagged recording.
 Before retries, capture checks worktree and session, requires a matching
 summary within two minutes of run end and freezes the record, checking
 report times and input identities. Samples over five seconds late are
-omitted. Missing or changed evidence warns without sending. If you change
-how a capture observes single JUnit cases, or sends or stores them, load `gate-observations.md`.
+omitted. Missing or changed evidence warns without sending. To change
+how a capture observes, sends or stores single JUnit cases, load `gate-observations.md`.
 
 ## engine gate record
 
@@ -170,12 +169,10 @@ arrived:
 
 - **`submitted`**, by the `gate-submit` op. The operator may submit for any
   registered repository; an execution only for its own task's, and the
-  stored run takes its task and attempt from that credential, never from the
-  request. An invalid record (a 400 naming its line and field), one over
+  stored run takes its task and attempt from that credential. An invalid record (a 400 naming its line and field), one over
   `gate.MaxSize`, or one for an unknown or another repository stores
   nothing. A run row, lane rows and total
-  coverage rows over 64 KiB together are invalid too, so one run always fits
-  a read. The reply is the stored run, whose run ID is the run's reference.
+  coverage rows over 64 KiB together are invalid too. The reply is the stored run.
 - **`archived`**, from a `gate-runs/<run id>.jsonl` file in a run's archive
   upload, with that attempt's task and attempt. It must hold that run, of
   the task's repository. Files are read newest first, up to 64 MiB.
@@ -186,10 +183,23 @@ arrived:
   so posting the summary again stores nothing, and a record of that attempt
   and start replaces it.
 
-A stored run never changes: the same run again, by any route, is ignored,
-unless the stored one was built from a summary. A file or summary the server
-cannot use is logged and skipped; the archive upload goes on. Test rows and
-file coverage rows are deleted 90 days after their run was stored.
+A stored run never changes: the same run again is ignored, unless the stored one
+was built from a summary. An unusable file or summary is logged and skipped;
+the upload goes on.
+
+**Rows and blocks.** Lane rows, total coverage and package coverage, which SQL
+reads into, are a row each in `gate_rows`. A run's package, test and file
+coverage rows are a gzipped block each in `gate_blocks`: their JSON, a line
+each. In the file coverage block an empty line holds each other coverage row's
+place. An unreadable block fails the read, naming its run.
+
+- **Retention.** Test and file coverage rows are deleted 90 days after their
+  run was stored, package rows never.
+- **Conversion.** The server packs runs stored as rows alone in the background,
+  deleting the rows once the blocks read back equal. A run that does not match
+  keeps its rows and is logged.
+- **Space.** The live file never shrinks. SQLite reuses freed pages; a backup
+  leaves them out.
 
 ## Load and drift
 
@@ -199,10 +209,10 @@ own row carries, engine's defaults (`gate.Defaults`) filling the rest.
 
 - **Samples.** The coordinator stores a background sample of each host it
   reads, so only while something is coordinated, under engine's name for
-  the host: a run row's `host` must be that name. The run row's `load1`,
+  the host, which a run row's `host` must be. The run row's `load1`,
   `cpus` and `top` are its end sample; a run built from a summary has none.
-  On Linux, `ps` gives a process's CPU share over its lifetime, so `top`
-  can name long-lived processes.
+  On Linux, `ps` gives CPU share over a process's lifetime, favouring
+  long-lived ones in `top`.
 - **Load facts.** The baseline sample is the newest at or before the start,
   within 90 seconds. The peak is the highest load per CPU of the background
   samples inside the run and its end sample.
@@ -236,4 +246,4 @@ Uploads store runs before adding drift and peak load to matching timeline spans.
 first, 300 unless `--limit` says (at most 500), each with its lane rows and
 total coverage. A reply holds at most 1 MiB of runs; the command says when
 older ones were left out. Without `--json` it prints a line a run. The
-dashboard forwards neither op. For the operator's timing reports, load `gate-reports.md`.
+dashboard forwards neither op. For timing reports, load `gate-reports.md`.

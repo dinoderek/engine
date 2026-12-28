@@ -43,11 +43,13 @@ type StoredGateRun struct {
 }
 
 // gateRunSchema creates the gate runs' tables when absent: a row a run,
-// keyed by repository and run, and a row a measurement (lane, package, test
-// or coverage), in its record's order. A test row or a file coverage row
-// carries the time it expires; no other row does, so retention deletes only
-// those. A run's host, read from its data, keys the runs on a host; the
-// unsealed runs have their own index.
+// keyed by repository and run, and a row a measurement, in its record's
+// order, for lanes, total coverage and package coverage; a block holds the
+// rest (gateBlockSchema). A run stored before blocks has a row for each of
+// those too until it is converted (RunGatePacking). A test row or a file
+// coverage row carries the time it expires; no other row does, so retention
+// deletes only those. A run's host, read from its data, keys the runs on a
+// host; the unsealed runs have their own index.
 const gateRunSchema = `CREATE TABLE IF NOT EXISTS gate_runs (
  repo TEXT NOT NULL, run TEXT NOT NULL, started TEXT NOT NULL, attempt TEXT NOT NULL, data TEXT NOT NULL,
  PRIMARY KEY(repo, run)) WITHOUT ROWID;
@@ -60,11 +62,12 @@ CREATE TABLE IF NOT EXISTS gate_rows (
  repo TEXT NOT NULL, run TEXT NOT NULL, kind TEXT NOT NULL, scope TEXT NOT NULL, expires TEXT, data TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS gate_rows_run ON gate_rows(repo, run);
 CREATE INDEX IF NOT EXISTS gate_rows_expires ON gate_rows(expires) WHERE expires IS NOT NULL;
-`
+` + gateBlockSchema
 
 // PutGateRun stores run and its record's rows, replacing any run of the
-// same repository and run ID. The record's test rows and file coverage
-// rows expire at expires.
+// same repository and run ID. Its package, test and file coverage rows go
+// into a block each. The record's test rows and file coverage rows expire at
+// expires.
 func (t *Tx) PutGateRun(run StoredGateRun, rec gate.Record, expires time.Time) {
 	t.mustWrite()
 	t.DeleteGateRun(run.RepoID, run.Run.Run)
@@ -73,34 +76,41 @@ func (t *Tx) PutGateRun(run StoredGateRun, rec gate.Record, expires time.Time) {
 	t.exec("INSERT INTO gate_runs(repo,run,started,attempt,data) VALUES(?,?,?,?,?)",
 		run.RepoID, run.Run.Run, run.Run.Started.Format(timeLayout), run.Attempt, t.gateData(run))
 	until := expires.UTC().Format(timeLayout)
-	put := func(kind, scope string, expiring bool, row any) {
-		var at any
-		if expiring {
-			at = until
-		}
-		t.exec("INSERT INTO gate_rows(repo,run,kind,scope,expires,data) VALUES(?,?,?,?,?,?)", run.RepoID, run.Run.Run, kind, scope, at, t.encode(row))
+	put := func(kind, scope string, row any) {
+		t.exec("INSERT INTO gate_rows(repo,run,kind,scope,data) VALUES(?,?,?,?,?)", run.RepoID, run.Run.Run, kind, scope, t.encode(row))
 	}
+	packages, tests, files := newGateBlocks(run.RepoID, run.Run.Run)
+	tests.expires, files.expires = until, until
 	for _, l := range rec.Lanes {
 		l.Kind = gate.KindLane
-		put(gate.KindLane, "", false, l)
+		put(gate.KindLane, "", l)
 	}
 	for _, p := range rec.Packages {
 		p.Kind = gate.KindPackage
-		put(gate.KindPackage, "", false, p)
+		packages.add(t.encode(p))
 	}
 	for _, c := range rec.Tests {
 		c.Kind = gate.KindTest
-		put(gate.KindTest, "", true, c)
+		tests.add(t.encode(c))
 	}
 	for _, c := range rec.Coverage {
 		c.Kind = gate.KindCoverage
-		put(gate.KindCoverage, c.Scope, c.Scope == gate.ScopeFile, c)
+		if c.Scope == gate.ScopeFile {
+			files.add(t.encode(c))
+			continue
+		}
+		files.skip()
+		put(gate.KindCoverage, c.Scope, c)
+	}
+	for _, b := range []*gateBlock{packages, tests, files} {
+		t.putGateBlock(b)
 	}
 }
 
-// DeleteGateRun deletes the repository's run and its rows.
+// DeleteGateRun deletes the repository's run, its rows and its blocks.
 func (t *Tx) DeleteGateRun(repo, run string) {
 	t.mustWrite()
+	t.exec("DELETE FROM gate_blocks WHERE repo=? AND run=?", repo, run)
 	t.exec("DELETE FROM gate_rows WHERE repo=? AND run=?", repo, run)
 	t.exec("DELETE FROM gate_runs WHERE repo=? AND run=?", repo, run)
 }
@@ -208,8 +218,8 @@ func (t *Tx) GateRunWindow(repo, host string, through time.Time, run string, lim
 		repo, at, run, host, host, limit)
 }
 
-// GateRowsNamed are the rows of kind of the repository's runs that measure
-// name, in lane unless kind is lane, by run.
+// GateRowsNamed are the lane, package or test rows, as kind says, of the
+// repository's runs that measure name, in lane unless kind is lane, by run.
 func (t *Tx) GateRowsNamed(repo string, runs []string, kind, lane, name string) map[string]gate.Record {
 	out := map[string]gate.Record{}
 	if len(runs) == 0 {
@@ -223,50 +233,73 @@ func (t *Tx) GateRowsNamed(repo string, runs []string, kind, lane, name string) 
 	}, `SELECT run, kind, data FROM gate_rows WHERE repo=? AND run IN (SELECT value FROM json_each(?)) AND kind=?
  AND json_extract(data,'$.name')=? AND (kind='lane' OR json_extract(data,'$.lane')=?) ORDER BY rowid`,
 		repo, idList(runs), kind, name, lane)
+	add := func(b *gateBlock) error {
+		if err := b.named(lane, name); err != nil || len(b.lines) == 0 {
+			return err
+		}
+		rec := out[b.run]
+		err := b.addTo(&rec)
+		out[b.run] = rec
+		return err
+	}
+	switch kind {
+	case gate.KindPackage:
+		t.gateBlocks(repo, runs, "kind='package'", add)
+	case gate.KindTest:
+		t.gateBlocks(repo, runs, "kind='test'", add)
+	}
 	return out
 }
 
 // GateRecordOf is the record of the repository's run as stored: its rows
 // in their record's order, and no run row, which GateRunOf reads.
 func (t *Tx) GateRecordOf(repo, run string) gate.Record {
-	var rec gate.Record
-	t.gateRows(func(_, kind string, data []byte) error { return addGateRow(&rec, kind, data) },
-		"SELECT run, kind, data FROM gate_rows WHERE repo=? AND run=? ORDER BY rowid", repo, run)
-	return rec
+	if rec := t.gateRecords(repo, []string{run}, "TRUE", "TRUE")[run]; rec != nil {
+		return *rec
+	}
+	return gate.Record{}
 }
 
 // GateTotalsOf are the lane rows and total coverage rows of the
 // repository's runs, by run, in their records' order.
 func (t *Tx) GateTotalsOf(repo string, runs []string) map[string]*gate.Record {
-	return t.gateRecords(repo, runs, "kind='lane' OR scope='total'")
+	return t.gateRecords(repo, runs, "kind='lane' OR scope='total'", "")
 }
 
 // GateMeasuresOf are the lane, package and test rows of the repository's
 // runs, by run, in their records' order.
 func (t *Tx) GateMeasuresOf(repo string, runs []string) map[string]*gate.Record {
-	return t.gateRecords(repo, runs, "kind<>'coverage'")
+	return t.gateRecords(repo, runs, "kind<>'coverage'", "kind<>'coverage'")
 }
 
 // GatePackagesOf are the package rows of the repository's runs, by run, in
 // their records' order.
 func (t *Tx) GatePackagesOf(repo string, runs []string) map[string]*gate.Record {
-	return t.gateRecords(repo, runs, "kind='package'")
+	return t.gateRecords(repo, runs, "kind='package'", "kind='package'")
 }
 
-// gateRecords are the rows of the repository's runs that where, a
-// constant condition, keeps, by run, in their records' order.
-func (t *Tx) gateRecords(repo string, runs []string, where string) map[string]*gate.Record {
+// gateRecords are the rows of the repository's runs, by run, in their
+// records' order: those of gate_rows that rows keeps and those of the blocks
+// that blocks keeps, both constant conditions, blocks empty for none. A
+// condition that keeps the file coverage block keeps every coverage row,
+// among which its rows are placed.
+func (t *Tx) gateRecords(repo string, runs []string, rows, blocks string) map[string]*gate.Record {
 	out := map[string]*gate.Record{}
 	if len(runs) == 0 {
 		return out
 	}
-	t.gateRows(func(run, kind string, data []byte) error {
+	of := func(run string) *gate.Record {
 		if out[run] == nil {
 			out[run] = &gate.Record{}
 		}
-		return addGateRow(out[run], kind, data)
-	}, "SELECT run, kind, data FROM gate_rows WHERE repo=? AND run IN (SELECT value FROM json_each(?)) AND ("+where+") ORDER BY rowid",
+		return out[run]
+	}
+	t.gateRows(func(run, kind string, data []byte) error { return addGateRow(of(run), kind, data) },
+		"SELECT run, kind, data FROM gate_rows WHERE repo=? AND run IN (SELECT value FROM json_each(?)) AND ("+rows+") ORDER BY rowid",
 		repo, idList(runs))
+	if blocks != "" {
+		t.gateBlocks(repo, runs, blocks, func(b *gateBlock) error { return b.addTo(of(b.run)) })
+	}
 	return out
 }
 
@@ -305,16 +338,23 @@ func appendRow[T any](rows *[]T, data []byte) error {
 	return nil
 }
 
-// DeleteExpiredGateRows deletes up to limit test and file coverage rows
-// that expired before now, soonest expired first, and returns how many it
-// deleted.
+// DeleteExpiredGateRows deletes the test and file coverage rows that
+// expired before now, soonest expired first: up to limit of those not packed
+// and up to gateBlockSweepLimit blocks. It returns how many rows and blocks
+// it deleted.
 func (t *Tx) DeleteExpiredGateRows(now time.Time, limit int) int {
 	t.mustWrite()
+	at := now.UTC().Format(timeLayout)
+	return t.deleted("DELETE FROM gate_rows WHERE rowid IN (SELECT rowid FROM gate_rows WHERE expires IS NOT NULL AND expires<? ORDER BY expires LIMIT ?)", at, limit) +
+		t.deleted("DELETE FROM gate_blocks WHERE rowid IN (SELECT rowid FROM gate_blocks WHERE expires IS NOT NULL AND expires<? ORDER BY expires LIMIT ?)", at, gateBlockSweepLimit)
+}
+
+// deleted runs the delete query and returns how many rows it deleted.
+func (t *Tx) deleted(query string, args ...any) int {
 	if t.err != nil {
 		return 0
 	}
-	res, err := t.q.ExecContext(t.ctx, "DELETE FROM gate_rows WHERE rowid IN (SELECT rowid FROM gate_rows WHERE expires IS NOT NULL AND expires<? ORDER BY expires LIMIT ?)",
-		now.UTC().Format(timeLayout), limit)
+	res, err := t.q.ExecContext(t.ctx, query, args...)
 	t.fail(err)
 	if err != nil {
 		return 0

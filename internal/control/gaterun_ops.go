@@ -16,9 +16,11 @@ import (
 const (
 	// gateRowRetention is how long a stored run's test rows and file
 	// coverage rows are kept, and gateRowSweepLimit caps the rows one write
-	// deletes.
-	gateRowRetention  = 90 * 24 * time.Hour
-	gateRowSweepLimit = 1000
+	// deletes. gateBlockSweepLimit caps the blocks, each of which can hold a
+	// whole run's.
+	gateRowRetention    = 90 * 24 * time.Hour
+	gateRowSweepLimit   = 1000
+	gateBlockSweepLimit = 10
 	// GateRunsLimit is how many runs a gate-runs read returns unless it
 	// asks for another number, and MaxGateRunsLimit the most it may ask
 	// for. gateRunsReply bounds the runs' encoded bytes in one reply, well
@@ -67,7 +69,8 @@ func (s Service) ingestGate(tx *Tx, repo Item, rec gate.Record, in gateOrigin) S
 }
 
 // sweepGateRows deletes the test and file coverage rows past their
-// retention, at most gateRowSweepLimit of them.
+// retention, at most gateRowSweepLimit of them and gateBlockSweepLimit
+// blocks.
 func (s Service) sweepGateRows(tx *Tx) {
 	tx.DeleteExpiredGateRows(s.now(), gateRowSweepLimit)
 }
