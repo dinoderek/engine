@@ -40,7 +40,8 @@ window.engine.initiatives = function (o) {
       el("div", {}, el("span", { class: "id" }, i.name), " ", i.title, i.state === "open" ? "" : " · " + label(i.state)),
       el("div", { class: "meta" }, i.running.length ? "Running " + i.running.join(", ") : "Nothing running", " · " + i.done + " of " + i.plans + " plans done",
         i.ideas ? " · " + i.ideas + (i.ideas === 1 ? " idea" : " ideas") : "", moved ? " · moved " + moved : ""),
-      el("div", { class: "meta" }, ...(i.round ? roundState(i.round) : ["No round yet"]))));
+      el("div", { class: "meta" }, ...(i.round ? roundState(i.round) : ["No round yet"])),
+      i.round && i.round.prompt ? el("div", { class: "meta" }, mark("waiting"), "Its session waits for you: " + i.round.prompt) : null));
   }
 
   const section = (title, nodes, none) => [el("h2", {}, title), ...(nodes.length ? nodes : [el("p", { class: "empty" }, none)])];
@@ -49,7 +50,9 @@ window.engine.initiatives = function (o) {
     const r = d.round, s = d.session;
     if (!r) return section("Round", [], "None yet. One starts when a plan ends.");
     const links = [];
-    const session = r.session || (s && s.address);
+    // The round keeps the address its invitation had, which a session opened
+    // since has left behind.
+    const session = s && !s.closed ? s.address || (r.state === "ready" ? r.session : "") : "";
     if (session) links.push(outside(session, "round-session", "Open the session"));
     if (r.document) links.push(outside(r.document, "round-document", "Open the document"));
     if (r.file) links.push(download(d, r.file, 0, "round-file", "Download the document"));

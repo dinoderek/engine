@@ -290,6 +290,21 @@ func (u *upstream) conversation(ctx context.Context, id string, after int, all b
 // load and submit nothing, and has no origin.
 const filePolicy = "default-src 'none'; sandbox; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
 
+// Each download is whole in memory until the browser has read it: at most
+// maxDownloads at once, each with downloadTime to arrive, which is a file at
+// the limit over a slow phone link.
+const (
+	maxDownloads = 2
+	downloadTime = 10 * time.Minute
+)
+
+// fromElsewhere reports whether a browser says that another site's page made
+// the request. It could not read the answer, but the work would be done.
+func fromElsewhere(r *http.Request) bool {
+	site := r.Header.Get("Sec-Fetch-Site")
+	return site != "" && site != "same-origin" && site != "none"
+}
+
 // file sends one version of an initiative's file, the last by default, always
 // as a download of plain bytes: a session wrote it, and nothing in it or in
 // its name may become a page of the dashboard's origin.
@@ -298,6 +313,17 @@ func (u *upstream) file(w http.ResponseWriter, r *http.Request, id string) {
 	version, ok := count(r.URL.Query().Get("version"))
 	if name == "" || !ok {
 		reply(w, 400, Envelope{Error: "name a file, and a version from 1"})
+		return
+	}
+	if fromElsewhere(r) {
+		reply(w, 403, Envelope{Error: "a file is downloaded from the dashboard's own page"})
+		return
+	}
+	select {
+	case u.downloads <- struct{}{}:
+		defer func() { <-u.downloads }()
+	default:
+		reply(w, 503, Envelope{Error: "other downloads are running: try again when one ends"})
 		return
 	}
 	data, _, err := control.Download(control.Request{Op: control.OpFileGet, ID: id, Version: version, File: &control.InitiativeFileRequest{Name: name}},
@@ -313,5 +339,7 @@ func (u *upstream) file(w http.ResponseWriter, r *http.Request, id string) {
 	h.Set("Content-Security-Policy", filePolicy)
 	h.Set("Cross-Origin-Resource-Policy", "same-origin")
 	h.Set("Content-Length", strconv.Itoa(len(data)))
+	// The server's own deadline fits a page. A writer without one has none to move.
+	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(downloadTime))
 	_, _ = w.Write(data)
 }

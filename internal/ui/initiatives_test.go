@@ -41,6 +41,7 @@ func TestARoundIsShownWhereItStands(t *testing.T) {
 		"ready":      {ready, 9 * time.Hour, RoundNote{State: roundReady, Since: noted.Add(time.Hour), Summary: "Pick one", Session: "https://apps.example/a6"}},
 		"quiet":      {change(func(r *control.Round) { r.Ready, r.Quiet = noted, true }), time.Hour, RoundNote{State: roundQuiet, Since: noted}},
 		"over":       {change(func(r *control.Round) { r.Ready, r.Cleared, r.Why = noted, noted, "you came" }), time.Hour, RoundNote{State: roundOver, Since: noted, Why: "you came"}},
+		"an address": {change(func(r *control.Round) { r.Address, r.Document = "javascript:alert(1)", "https://doc.example/d" }), time.Hour, RoundNote{State: roundDue, Since: noted, Document: "https://doc.example/d"}},
 		"called off": {change(func(r *control.Round) { r.CalledOff = noted }), time.Hour, RoundNote{State: roundCalledOff, Since: noted}},
 	} {
 		tc.want.Number, tc.want.Kind = 2, control.RoundNext
@@ -95,6 +96,7 @@ func TestTheInitiativesPageHoldsEverything(t *testing.T) {
 		}
 	}
 	for want, k := range map[SessionNote]control.SessionView{
+		{Name: "s", Open: true, Since: noted}:   {KeptSession: control.KeptSession{Name: "s", Open: true, OpenedAt: noted}, Attempt: "a6", Window: "@1", Sight: control.Sight{Address: "javascript:alert(1)"}},
 		{Name: "s", Closed: true}:               {KeptSession: control.KeptSession{Name: "s"}},
 		{Name: "s", Why: "no host"}:             {KeptSession: control.KeptSession{Name: "s", Open: true, Waiting: "no host"}},
 		{Name: "s", Why: "it is about to open"}: {KeptSession: control.KeptSession{Name: "s", Open: true}},
@@ -338,5 +340,56 @@ func TestADamagedOrUnknownFileIsNotSent(t *testing.T) {
 		if res.StatusCode != tc.status || strings.Contains(body, "private") || res.Header.Get("Content-Disposition") != "" || res.Header.Get("Content-Type") != "application/json" {
 			t.Errorf("%s = %d %s %v", name, res.StatusCode, body, res.Header)
 		}
+	}
+}
+
+// deadlined is a writer that keeps the deadline a handler moves.
+type deadlined struct {
+	*httptest.ResponseRecorder
+	deadline time.Time
+}
+
+func (d *deadlined) SetWriteDeadline(t time.Time) error { d.deadline = t; return nil }
+
+// A download outlives the server's deadline for a page, runs beside one other
+// at most, and is started by the dashboard's own page alone.
+func TestDownloadsAreFewAndHaveTimeToArrive(t *testing.T) {
+	t.Parallel()
+	asked, answer := make(chan struct{}), make(chan struct{})
+	held := fileServer(t, "a.txt", []byte("words"), 1<<20, func(*control.ArchiveChunk) { asked <- struct{}{}; <-answer })
+	h := newWriter(held)
+	get := func(site string) *deadlined {
+		req := httptest.NewRequest("GET", "/api/initiatives/n5/file?name=a.txt", nil)
+		req.Host = dashHost
+		if site != "" {
+			req.Header.Set("Sec-Fetch-Site", site)
+		}
+		w := &deadlined{ResponseRecorder: httptest.NewRecorder()}
+		h.ServeHTTP(w, req)
+		return w
+	}
+	for _, site := range []string{"cross-site", "same-site"} {
+		if w := get(site); w.Code != 403 || len(held.sent()) != 0 {
+			t.Errorf("a download for a %s page = %d, %d reads", site, w.Code, len(held.sent()))
+		}
+	}
+	start := time.Now()
+	done := make(chan *deadlined, maxDownloads)
+	for _, site := range []string{"same-origin", "none"} {
+		go func() { done <- get(site) }()
+		<-asked
+	}
+	if w := get(""); w.Code != 503 || len(held.sent()) != maxDownloads {
+		t.Errorf("one download too many = %d, %d reads", w.Code, len(held.sent()))
+	}
+	close(answer)
+	for range maxDownloads {
+		if w := <-done; w.Code != 200 || w.Body.String() != "words" || w.deadline.Before(start.Add(downloadTime)) {
+			t.Errorf("a download = %d %q, until %s", w.Code, w.Body, w.deadline)
+		}
+	}
+	go func() { <-asked }()
+	if w := get(""); w.Code != 200 {
+		t.Errorf("a download after the others = %d", w.Code)
 	}
 }

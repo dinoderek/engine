@@ -124,6 +124,13 @@ func TestReportsListTheRoundsThatWaitApartFromStuckWork(t *testing.T) {
 	if w := read("late", RoundIsLate)[0]; !strings.Contains(w.Text, "Round 1 is late") || !w.Since.Equal(c.round().Due) {
 		t.Errorf("late: %+v", w)
 	}
+	if err := c.s.RoundSeen(c.a.Attempt, "https://apps.example/s1", "a dialog"); err != nil {
+		t.Fatal(err)
+	}
+	c.pass(RoundPrompt)
+	if w := read("late, at a prompt", RoundAsks)[0]; !strings.Contains(w.Text, "waits for a dialog. Round 1 is late") {
+		t.Errorf("late, at a prompt: %+v", w)
+	}
 	call(t, c.s, c.a, readied(c.in.ID, nil))
 	c.pass(3 * 24 * time.Hour)
 	if w := read("ready", RoundInvites)[0]; w.Text != "The next step is ready: It worked" || !w.Since.Equal(c.round().Ready) {

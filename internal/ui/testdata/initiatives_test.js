@@ -138,6 +138,39 @@ const scenarios = {
     }
   },
 
+  async "the round links the session that is open now, and its own address only while it waits"() {
+    const now = "https://apps.example/new", then = "https://apps.example/old";
+    const session = (extra) => Object.assign({ name: "x", open: true, host: "mac", state: "waiting", since: AT }, extra);
+    for (const [what, state, s, want] of [
+      ["another conversation since", "over", session({ address: now }), now],
+      ["another while it waits", "ready", session({ address: now }), now],
+      ["no address seen yet", "ready", session(), then],
+      ["over, and none seen", "over", session(), null],
+      ["closed", "ready", { name: "x", open: false, closed: true }, null],
+      ["no session", "ready", undefined, null],
+    ]) {
+      await page("#/initiatives/n5", { page: PAGE({ round: ROUND({ state, session: then }), session: s }) }, async (t) => {
+        const link = t.key("round-session");
+        assert.equal(link ? link.getAttribute("href") : null, want, what);
+      });
+    }
+  },
+
+  async "the list says that a round's session waits for you"() {
+    await page("#/initiatives", { list: [{ ...LIST[0], round: ROUND({ state: "preparing", prompt: "a dialog" }) }] }, async (t) =>
+      assert.match(t.$("initiative-list").textContent, /Round 2 is being preparedIts session waits for you: a dialog$/));
+  },
+
+  async "a malformed initiative in the address opens the list and asks for nothing else"() {
+    for (const id of ["..\\items\\p7", "p7", "n5%2F..", "n5x", "n"]) {
+      const fx = {};
+      await page("#/initiatives/" + id, fx, async (t) => {
+        assert.equal(t.$("initiatives-title").textContent, "Initiatives", id);
+        assert.deepEqual(fx.reads.filter((r) => r.startsWith("/api/init")), ["/api/initiatives"], id);
+      });
+    }
+  },
+
   async "a session that is not open says why"() {
     await page("#/initiatives/n5", { page: PAGE({ session: { name: "x", open: false, why: "no host is set" } }) }, async (t) => assert.match(t.$("initiative-session").textContent, /Not open: no host is set/));
     await page("#/initiatives/n5", { page: PAGE({ session: { name: "x", open: false, closed: true } }) }, async (t) => assert.match(t.$("initiative-session").textContent, /Closed$/));

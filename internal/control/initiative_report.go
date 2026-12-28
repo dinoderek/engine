@@ -73,7 +73,8 @@ type WaitingRound struct {
 	Next  string    `json:"next"`
 }
 
-// waitingRounds are the calls of rounds on the operator, for a report.
+// waitingRounds are the calls of rounds on the operator, for a report: one for
+// each round, though its session both waits and is late.
 func (t *Tx) waitingRounds(now time.Time) []WaitingRound {
 	out := []WaitingRound{}
 	for _, c := range t.RoundCalls(now) {
@@ -93,6 +94,10 @@ func (t *Tx) waitingRounds(now time.Time) []WaitingRound {
 			w.Since, w.Text = r.PromptAt, "Its session waits for "+Summary(r.Prompt)
 		default:
 			w.Since, w.Text = r.Due, fmt.Sprintf("Round %d is late: it was due %s", r.Number, r.Due.UTC().Format("02 Jan 15:04 UTC"))
+		}
+		if n := len(out); n > 0 && out[n-1].Initiative.ID == r.Initiative && out[n-1].Number == r.Number {
+			out[n-1].Text += ". " + w.Text
+			continue
 		}
 		out = append(out, w)
 	}

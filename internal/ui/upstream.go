@@ -33,6 +33,8 @@ type upstream struct {
 
 	agg      aggregates
 	branches *ghrepo.Resolver
+	// A place for each file download on its way.
+	downloads chan struct{}
 }
 
 // snapshot is the last successful result of one view.
@@ -52,7 +54,7 @@ type Envelope struct {
 }
 
 func newUpstream(client Caller, now func() time.Time, logf func(string, ...any)) *upstream {
-	return &upstream{branches: ghrepo.New(ghrepo.Command("gh"), now), client: client, timeout: 10 * time.Second, now: now, logf: logf, last: map[string]snapshot{}, failed: map[string]string{}}
+	return &upstream{branches: ghrepo.New(ghrepo.Command("gh"), now), client: client, timeout: 10 * time.Second, now: now, logf: logf, last: map[string]snapshot{}, failed: map[string]string{}, downloads: make(chan struct{}, maxDownloads)}
 }
 
 func (u *upstream) call(ctx context.Context, r control.Request) (control.Response, error) {
