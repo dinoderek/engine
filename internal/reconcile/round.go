@@ -124,11 +124,9 @@ func (r Round) since() time.Duration { return r.Now.Sub(r.Round.StepAt) }
 // They may be there, since they wait for it.
 func (r Round) restarts() bool { return r.Round.Kind == control.RoundOfRestart }
 
-// unsaved reports whether the operator, who may be there while a conversation
-// restarts, said something since it was saved.
-func (r Round) unsaved() bool {
-	return r.restarts() && !r.Round.Saved.IsZero() && r.Round.Again
-}
+// unsaved reports whether the operator said something since the session saved,
+// however long ago: RoundQuiet tells only that they are gone.
+func (r Round) unsaved() bool { return !r.Round.Saved.IsZero() && r.Round.Spoken }
 
 // cleared reports whether another conversation has taken the place of the one
 // that was asked to save, whoever cleared it.

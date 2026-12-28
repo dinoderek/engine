@@ -225,8 +225,9 @@ func (s Service) SessionAlive(attempt, window, conversation string, settled bool
 			at.Window = window
 			tx.PutAttempt(at)
 		}
-		if conversation != "" && conversation != k.Shown {
-			if k.Shown != "" {
+		// An attempt begins with the one that engine named.
+		if was := cmp.Or(k.Shown, k.Conversation); conversation != "" && conversation != k.Shown {
+			if was != "" && was != conversation {
 				k.Cleared = tx.AppendUpdate(coordinatorActor, Request{ID: item.ID}, "session", at.ID+": goes on in a new conversation", s.now()).ID
 			}
 			k.Shown = conversation

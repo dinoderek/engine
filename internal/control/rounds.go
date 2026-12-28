@@ -91,6 +91,9 @@ type Round struct {
 	// and Saved when it said that it had.
 	Brief int       `json:"brief,omitempty"`
 	Saved time.Time `json:"saved,omitzero"`
+	// Spoken is set when the operator typed in the session since it saved: what
+	// they said has to be saved too.
+	Spoken bool `json:"spoken,omitempty"`
 	// Conversation is the one that was asked to save, by its harness's ID:
 	// another one is there once it is cleared.
 	Conversation string `json:"conversation,omitempty"`
@@ -265,7 +268,7 @@ func (s Service) roundOp(tx *Tx, a Actor, item Item, r Request) (Response, error
 }
 
 // askRound makes the open round of item a re-evaluation, or a new one due, as
-// the operator asks.
+// the operator asks. Asked again after they closed its session, it opens one.
 func (s Service) askRound(tx *Tx, a Actor, item Item, r RoundRequest) error {
 	if err := operator(a); err != nil {
 		return err
@@ -281,7 +284,7 @@ func (s Service) askRound(tx *Tx, a Actor, item Item, r RoundRequest) error {
 		s.dueRound(tx, a, Round{Initiative: item.ID, Kind: RoundReview, Asked: true}, "the operator asked")
 		return nil
 	}
-	if open.Kind == RoundReview {
+	if open.Kind == RoundReview && !open.Closed {
 		return problem(409, "round %d of %s is a re-evaluation already, and not ready yet", open.Number, item.ID)
 	}
 	open.Kind, open.Asked, open.Again, open.Closed = RoundReview, true, true, false

@@ -69,7 +69,7 @@ func (l *Sessions) round(keeper remote.SessionKeeper, w control.SessionWork, rep
 	}
 	switch do {
 	case reconcile.RoundAskSave:
-		// A restart asks again when the operator spoke since it saved.
+		// It is asked again when the operator spoke since it saved.
 		if l.typed(keeper, w, key(fmt.Sprintf("save-%d", r.StepAt.Unix())), saveLine(w, known.Clears)) {
 			l.step(w, control.RoundSaving, func(r *control.Round) { r.Conversation = known.Conversation })
 		}
@@ -124,7 +124,7 @@ func (l *Sessions) moved(w control.SessionWork) bool {
 		r = *now.Kept.Restart
 	}
 	return !now.Attempt.OperatorSpoke.Equal(w.Attempt.OperatorSpoke) || r.Number != w.Round.Number || r.Step != w.Round.Step ||
-		!r.Saved.Equal(w.Round.Saved) || r.Again != w.Round.Again || r.Open() != w.Round.Open()
+		!r.Saved.Equal(w.Round.Saved) || r.Again != w.Round.Again || r.Spoken != w.Round.Spoken || r.Open() != w.Round.Open()
 }
 
 // step records that step of w's round was done.

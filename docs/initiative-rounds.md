@@ -30,7 +30,8 @@ session:
 
 The steps of the first row:
 
-1. Ask it to save, and wait for `engine initiative saved`.
+1. Ask it to save, and wait for `engine initiative saved`. When the operator typed
+   in the session since (`Round.Spoken`), ask again, however long ago that was.
 2. Clear the conversation with the harness's own command, until the host reports
    another one or `RoundCompacts` has passed. The window, attempt, credential and
    the address in the harness's apps stay. It is done only on what holds at that
@@ -66,8 +67,7 @@ its window is there already.
 steps (`KeptSession.Restart`, a round of the kind `RoundOfRestart`), with these
 differences:
 
-- The operator may be there, since they wait for it. What they say after the save
-  has the session save again.
+- The operator may be there, since they wait for it.
 - A session that never saves keeps its conversation, and they are told.
 - The new conversation is told to load the initiative, and of no round. A round it
   was preparing is pointed to again.

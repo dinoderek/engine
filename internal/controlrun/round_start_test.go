@@ -1,11 +1,13 @@
 package controlrun
 
 import (
+	"errors"
 	"testing"
 	"time"
 
 	"github.com/dinoderek/engine/internal/control"
 	"github.com/dinoderek/engine/internal/hostops"
+	"github.com/dinoderek/engine/internal/session"
 )
 
 // neverOpened is a session loop whose initiative never had a session.
@@ -63,6 +65,17 @@ func TestADueRoundOpensASessionWhereThereIsNone(t *testing.T) {
 		k.pass()
 		if v := k.shown(); !v.Open || v.Attempt == k.attempt {
 			t.Errorf("another plan ended, yet %+v", v)
+		}
+		// So does the operator's ask, also for a re-evaluation it is already.
+		for range 2 {
+			k.do(control.Request{Op: control.OpSessionClose})
+			k.pass()
+			k.do(control.Request{Op: control.OpRound, Round: &control.RoundRequest{Kind: control.RoundReview}})
+			k.now = k.now.Add(time.Minute)
+			k.pass()
+			if v := k.shown(); !v.Open {
+				t.Errorf("they asked, yet %+v", v)
+			}
 		}
 	})
 	t.Run("open", func(t *testing.T) {
@@ -201,6 +214,40 @@ func TestWhatTheOperatorJustSaidIsNotCleared(t *testing.T) {
 			if got := k.typedNow(); len(got) != 0 {
 				t.Errorf("typed %q over what they said", got)
 			}
+		})
+	}
+}
+
+// What the operator says after the save is saved too, however long ago it was
+// once the session is idle again, or its host answers.
+func TestWhatIsSaidAfterTheSaveIsSavedFirst(t *testing.T) {
+	t.Parallel()
+	for name, away := range map[string]func(*roundLoop){
+		"a long turn": func(k *roundLoop) {
+			k.report(func(r *hostops.SessionReport) { r.State = session.StateWorking })
+			k.wantTyped("working")
+			k.now = k.now.Add(70 * time.Minute)
+			k.report(func(r *hostops.SessionReport) { r.State = session.StateWaiting })
+		},
+		"a host out of reach": func(k *roundLoop) {
+			k.dev.set(func() { k.dev.err = errors.New("no route") })
+			k.wantTyped("unreachable")
+			k.now = k.now.Add(70 * time.Minute)
+			k.dev.set(func() { k.dev.err = nil })
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			k := newRoundLoop(t)
+			k.wantTyped("due", "engine initiative saved")
+			k.saved()
+			k.as(control.Request{Op: "pane-input", Body: "One more thing"})
+			away(k)
+			k.wantTyped("it saves again", "engine initiative saved")
+			k.wantTyped("once")
+			k.now = k.now.Add(time.Minute)
+			k.saved()
+			k.wantTyped("then it is cleared", "/clear")
 		})
 	}
 }

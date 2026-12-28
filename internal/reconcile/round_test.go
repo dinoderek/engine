@@ -34,6 +34,7 @@ func TestDecideRound(t *testing.T) {
 	another := func(r *Round) { r.Attempt = "a2" }
 	spoke := func(d time.Duration) func(*Round) { return func(r *Round) { r.Spoke = ago(d) } }
 	compacted := func(r *Round) { r.Compaction = ago(time.Minute) }
+	spoken := func(r *Round) { r.Round.Spoken = true }
 	clearless := func(r *Round) { r.Clears = false }
 	neither := func(r *Round) { r.Clears, r.Compacts = false, false }
 	cleared := func(r *Round) { r.Conversation = "c2" }
@@ -59,6 +60,12 @@ func TestDecideRound(t *testing.T) {
 		"saved, busy":                     {r: at(control.RoundSaving, m, saved, busy), do: RoundWait},
 		"saved":                           {r: at(control.RoundSaving, m, saved), do: RoundClear},
 		"saved, it cannot clear":          {r: at(control.RoundSaving, m, saved, clearless), do: RoundCompact},
+		"saved, then they spoke":          {r: at(control.RoundSaving, 2*time.Hour, saved, spoken), do: RoundAskSave},
+		"saved, then spoken, to compact":  {r: at(control.RoundSaving, 2*time.Hour, saved, spoken, clearless), do: RoundAskSave},
+		"saved, then spoken, upgraded":    {r: at(control.RoundSaving, 2*time.Hour, saved, spoken, upgraded), do: RoundAskSave},
+		"saved, then spoken, rehosted":    {r: at(control.RoundSaving, 2*time.Hour, saved, spoken, rehosts), do: RoundAskSave},
+		"restarted, then spoken":          {r: at(control.RoundRestarting, 2*time.Hour, saved, spoken, opened), do: RoundAskSave},
+		"cleared, then spoken":            {r: at(control.RoundMoving, m, saved, spoken), do: RoundMove},
 		"saved, no command":               {r: at(control.RoundSaving, m, saved, neither), do: RoundMove},
 		"cleared by the operator":         {r: at(control.RoundSaving, m, cleared), do: RoundMove},
 		"clearing":                        {r: at(control.RoundClearing, 14*m), do: RoundWait},
@@ -103,8 +110,8 @@ func TestDecideRound(t *testing.T) {
 		"a restart, saving":                      {r: at(control.RoundSaving, m, restart), do: RoundWait},
 		"a restart, saved":                       {r: at(control.RoundSaving, m, restart, saved), do: RoundClear},
 		"a restart, saved, it cannot clear":      {r: at(control.RoundSaving, m, restart, saved, clearless), do: RoundCompact},
-		"a restart, they spoke since it saved":   {r: at(control.RoundSaving, 3*m, restart, saved, again), do: RoundAskSave},
-		"a restart, they spoke as it was opened": {r: at(control.RoundRestarting, 2*m, restart, opened, saved, again), do: RoundAskSave},
+		"a restart, they spoke since it saved":   {r: at(control.RoundSaving, 3*m, restart, saved, spoken), do: RoundAskSave},
+		"a restart, they spoke as it was opened": {r: at(control.RoundRestarting, 2*m, restart, opened, saved, spoken), do: RoundAskSave},
 		"a restart, never saved":                 {r: at(control.RoundSaving, RoundSaves, restart), do: RoundGiveUp},
 		"a restart, never saved, upgraded":       {r: at(control.RoundSaving, RoundSaves, restart, upgraded), do: RoundGiveUp},
 		"a restart, cleared":                     {r: at(control.RoundClearing, m, restart, cleared), do: RoundMove},

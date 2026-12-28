@@ -61,9 +61,9 @@ later, and the operator entered it later by the host's clock, with no allowance
 for one that runs behind, unlike `engine answered`. A message whose time of entry
 the hook could not tell, or that was submitted later than the server received
 it, as by a clock that runs ahead, approves nothing. A lead shorter than the
-post took cannot be seen. Words from before the conversation was cleared, by
-engine or the operator, approve nothing either (`KeptSession.Cleared`): the new
-one cannot tell what they were about.
+post took cannot be seen. Once the loop has seen that the conversation was
+cleared, by engine or the operator, words from before approve nothing either
+(`KeptSession.Cleared`): the new one cannot tell what they were about.
 
 Any update on the plan or a card counts as a change unless its kind is in
 `unchanging`, so a new kind is one until listed; a new way to change a card must

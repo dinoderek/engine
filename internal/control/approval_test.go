@@ -246,6 +246,25 @@ func TestWordsThatAreNotTheOperatorsHereApproveNothing(t *testing.T) {
 	call(t, c.s, c.a, quoting(p.ID, goAhead))
 }
 
+// A clear before the loop first looked is told by the conversation that engine
+// named.
+func TestAClearBeforeTheFirstLookIsSeen(t *testing.T) {
+	t.Parallel()
+	c := newRoundCase(t)
+	p := newPlanIn(t, c.s, c.a, c.in, false)
+	named := c.kept().Conversation
+	c.pass(time.Minute)
+	c.say(goAhead, *c.now)
+	c.pass(time.Minute)
+	if err := c.s.SessionAlive(c.a.Attempt, "", "after-"+named, true); err != nil {
+		t.Fatal(err)
+	}
+	c.refused("typed before the clear")
+	if k := c.kept(); named == "" || k.Cleared == 0 || itemOf(t, c.s, p.ID).State != "prepare" {
+		t.Errorf("the session: %+v", k)
+	}
+}
+
 // A conversation that was cleared took what the words were about with it. The
 // attempt stays, so only the clear tells them apart.
 func TestWordsFromBeforeAClearApproveNothing(t *testing.T) {
@@ -258,14 +277,18 @@ func TestWordsFromBeforeAClearApproveNothing(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	alive("c1")
+	first := c.kept().Conversation
+	alive(first)
+	if k := c.kept(); k.Cleared != 0 {
+		t.Fatalf("no clear, yet %+v", k)
+	}
 	c.pass(time.Minute)
 	c.say(goAhead, *c.now)
 	typed := *c.now
 	c.pass(time.Minute)
-	alive("c1")
+	alive(first)
 	alive("") // its host could not tell
-	alive("c2")
+	alive("another")
 	c.refused("typed before the clear")
 	r := quoting(p.ID, goAhead)
 	r.Key = Secret()
@@ -273,7 +296,7 @@ func TestWordsFromBeforeAClearApproveNothing(t *testing.T) {
 		t.Errorf("the session is not told why: %v", err)
 	}
 	c.pass(time.Minute)
-	alive("c2")
+	alive("another")
 	c.say(goAhead, typed)
 	c.refused("typed before the clear, and posted after")
 	c.say(goAhead, *c.now)
