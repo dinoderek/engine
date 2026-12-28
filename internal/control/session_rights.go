@@ -21,7 +21,7 @@ type SessionStop struct {
 // with the check of what it may run it on; apply refuses it every other one.
 // A read is bounded by what the session may read (readable).
 var sessionRights = map[string]func(tx *Tx, own Item, r Request) error{
-	"get": unchecked, "list": unchecked, "updates": unchecked, "plan-view": unchecked, OpInitiative: unchecked, OpBrief: unchecked,
+	"get": unchecked, "list": unchecked, "updates": unchecked, "plan-view": unchecked, OpInitiative: unchecked, OpBrief: unchecked, OpLoad: unchecked, OpOutcomes: unchecked,
 	"say": itself, KindStep: itself, OpFinding: itself, OpFindingClose: itself, "pane-input": inPane,
 	OpFilePut: itself, OpFileGet: itself, OpFileList: itself, OpFileRemove: itself,
 	OpMeasureAdd: itself, OpMeasureList: itself, OpMeasureTarget: itself,

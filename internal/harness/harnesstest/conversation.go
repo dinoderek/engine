@@ -9,6 +9,7 @@ import (
 
 	"github.com/dinoderek/engine/internal/harness"
 	"github.com/dinoderek/engine/internal/hosts"
+	"github.com/dinoderek/engine/internal/session"
 )
 
 // checkConversations: an adapter that holds named conversations opens each
@@ -78,9 +79,40 @@ func checkKeeping(t *testing.T, names harness.Conversations) {
 	}
 }
 
+// checkClear: an adapter whose harness can clear a conversation has a line
+// that does, and events that move a window's main conversation to the one that
+// follows; no other event does.
+func checkClear(t *testing.T, build New, fx Fixtures) {
+	a := build(env(t, failing))
+	names, ok := a.Conversations()
+	if !ok || names.Clear() == "" {
+		return
+	}
+	if line := names.Clear(); line == names.Compact() || strings.ContainsFunc(line, unicode.IsControl) {
+		t.Errorf("clears with the line %q", line)
+	}
+	// The fixtures share one session ID, so each stands for its own here.
+	c, plain := session.Conversation{Harness: a.Name(), IDs: []string{"before"}}, 0
+	for _, f := range fx.Events {
+		ev, err := a.Hooks().Event([]byte(f.Raw))
+		switch {
+		case err != nil || ev.Kind != harness.SessionEnded && ev.Kind != harness.SessionStarted:
+		case !ev.Cleared:
+			plain++
+		case ev.Kind == harness.SessionEnded:
+			c.Cleared("before")
+		default:
+			c.Follow("after")
+		}
+	}
+	if c.Main() != "after" || plain == 0 {
+		t.Errorf("after a clear's events the main conversation is %q; %d other starts and ends are told from them", c.Main(), plain)
+	}
+}
+
 // fakeConversations are a Fake's when Named: an ID is letters, digits and
 // dashes, a screen that holds "COMPACTING" shows a compaction, "/compact"
-// starts one, and documents are on https://docs.example/. Current is the
+// starts one, "/clear" a new conversation, and documents are on https://docs.example/. Current is the
 // calling one, and Dirs says where each was started.
 type fakeConversations struct{ f *Fake }
 
@@ -109,6 +141,8 @@ func (fakeConversations) Compacting(screen string) bool {
 }
 
 func (fakeConversations) Compact() string { return "/compact" }
+
+func (fakeConversations) Clear() string { return "/clear" }
 
 func (fakeConversations) CheckDocument(address string) error {
 	if !strings.HasPrefix(address, "https://docs.example/") {

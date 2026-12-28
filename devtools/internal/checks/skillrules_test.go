@@ -21,6 +21,9 @@ const (
 	deliveryRef = "plugins/engine/skills/engine/references/delivery.md"
 	cardsRef    = "plugins/engine/skills/engine/references/cards.md"
 	planRef     = "plugins/engine/skills/engine/references/plan.md"
+	documentRef = "plugins/engine/skills/engine/references/documents.md"
+	sessionRef  = "plugins/engine/skills/engine/references/initiative.md"
+	roundsRef   = "plugins/engine/skills/engine/references/rounds.md"
 )
 
 // skillRule is one rule the skills must state: the file that owns it and the
@@ -119,6 +122,18 @@ var skillRules = []skillRule{
 	{movingRef, "Never ask the operator to run the move, or whether you may:"},
 	{movingRef, "Never move to avoid a red gate, a review finding, a busy host or a usage limit."},
 	{movingRef, "Commit everything and push your branch. Uncommitted work stays behind."},
+	// An initiative's documents: loaded by any session, which takes nothing
+	// over, and saved by its own, which writes docs in the repository, not code.
+	{engineSkill, "| `load <name>` | Any session that needs an initiative's context | `references/documents.md` |"},
+	{documentRef, "**Read nothing more until the work needs it.**"},
+	{documentRef, "**You take nothing over.** The initiative keeps its own session, its plans and its rounds."},
+	{documentRef, "Never just repeat the save with that number."},
+	{documentRef, "for documentation only: code is a plan's task."},
+	{documentRef, "Follow the `build` skill through its review and gate."},
+	{documentRef, "**You cannot merge.** Once its checks are green, give the operator the link,"},
+	{sessionRef, "**Never write code in the repository:** that is a plan's task."},
+	{sessionRef, "`engine initiative load <name>`: the brief, and the index of its documents."},
+	{roundsRef, "Engine may ask you to save first: a new conversation then takes the place of this one, and starts from the brief."},
 }
 
 func squash(s string) string { return strings.Join(strings.Fields(s), " ") }
@@ -147,7 +162,7 @@ func TestSkillRulesFailWhenASentenceIsRemoved(t *testing.T) {
 	for i, r := range skillRules {
 		t.Run(fmt.Sprintf("%d %s", i, r.file), func(t *testing.T) {
 			dir := t.TempDir()
-			for _, f := range []string{engineSkill, serverRef, buildSkill, hardStops, foreignRef, reviewRef, recordsRef, deliveryRef, stoppingRef, movingRef, cardsRef, planRef} {
+			for _, f := range []string{engineSkill, serverRef, buildSkill, hardStops, foreignRef, reviewRef, recordsRef, deliveryRef, stoppingRef, movingRef, cardsRef, planRef, documentRef, sessionRef, roundsRef} {
 				b, err := os.ReadFile(filepath.Join(root, f))
 				if err != nil {
 					t.Fatal(err)

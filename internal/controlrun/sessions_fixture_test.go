@@ -173,6 +173,7 @@ func (k *keptLoop) restart() {
 	k.Config = func() (*hosts.Config, hosts.Host, error) { return k.c.Config, k.c.Host, nil }
 	k.Harness = func(*hosts.Config, hosts.Host) string { return "claude" }
 	k.Compact = func(string) string { return "/compact" }
+	k.Clear = func(string) string { return "/clear" }
 	k.Client = func(h hosts.Host) remote.Client {
 		if h.Name == "mac" {
 			return k.mac

@@ -21,6 +21,11 @@ type InitiativeView struct {
 	Unrecorded []string `json:"unrecorded,omitempty"`
 	// Findings are the open ones, oldest first.
 	Findings []InitiativeFinding `json:"findings,omitempty"`
+	// Unlisted counts the files that have no line in the index, which an
+	// OpLoad's reply holds as the response's files.
+	Unlisted int `json:"unlisted,omitempty"`
+	// Outcomes are an OpOutcomes' reply.
+	Outcomes []PlanOutcome `json:"outcomes,omitempty"`
 	// Session is its current session, once it has had one.
 	Session *SessionRow `json:"session,omitempty"`
 	// Kept is what is kept of its session, open or not, once it has had one.
@@ -68,12 +73,7 @@ func (s Service) showInitiative(tx *Tx, item Item, after *RecordCursor) Response
 	out := InitiativeView{Item: item, Briefs: tx.Briefs(item.ID)}
 	var open []Item
 	for i, p := range withStatuses(tx, tx.PlansOfInitiative(item.ID)) {
-		row := InitiativePlan{ID: p.ID, Name: WorkName(repo, p), Title: p.Title, State: p.State, Status: p.Status,
-			Order: i + 1, Idea: p.Initiative.Idea && !Closed(p.State), PR: p.PR, Result: p.Initiative.Result, Lesson: p.Initiative.Lesson}
-		if p.State == StateCancelled && p.Dropped != nil {
-			row.Dropped = p.Dropped.Why
-		}
-		row.Approval = tx.sessionApproval(p)
+		row := planRow(tx, repo, p, i+1)
 		out.Plans = append(out.Plans, row)
 		if unrecorded(p) {
 			out.Unrecorded = append(out.Unrecorded, p.ID)

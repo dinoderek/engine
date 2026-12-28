@@ -15,19 +15,29 @@ import (
 	"github.com/dinoderek/engine/internal/telegram"
 )
 
-// reactScript is what the fake session does about a line: it runs the
-// harness's hooks on it, then what engine or the operator asks. @ENGINE@, @IN@,
-// @ENDED@ and @NEXT@ stand for the engine binary, the initiative, the plan that
-// ends and the one after it.
-const reactScript = `#!/bin/sh
+// reactHead begins what the fake session does about a line: it runs the
+// harness's hooks on it, and is done with one of the harness's own commands.
+// The harness says /cleared once a /clear gave it the conversation $1.
+// @ENGINE@ stands for the engine binary.
+const reactHead = `#!/bin/sh
 engine() { ` + engineProcessVar + `=1 '@ENGINE@' "$@"; }
 transcript=$HOME/.claude/projects/$1.jsonl
-event() { printf '{"session_id":"%s","hook_event_name":"%s","transcript_path":"%s","prompt":"%s"}' "$1" "$2" "$transcript" "$3"; }
+event() { printf '{"session_id":"%s","hook_event_name":"%s","transcript_path":"%s","prompt":"%s","reason":"clear","source":"clear"}' "$1" "$2" "$transcript" "$3"; }
+moves() { event "$1" "$2" | engine hook conversation --harness claude; }
+[ -z "$ENGINE_ATTEMPT_ID" ] || [ -e "$transcript" ] || : > "$transcript"
 case $2 in
-/compact) for e in PreCompact PostCompact; do event "$1" "$e" | engine hook conversation --harness claude; done; exit;;
+/compact) moves "$1" PreCompact; moves "$1" PostCompact; exit;;
+/clear) moves "$1" SessionEnd; exit;;
+/cleared) moves "$1" SessionStart; exit;;
 esac
 printf '{"type":"user","sessionId":"%s","timestamp":"%s","promptSource":"typed","message":{"role":"user","content":"%s"}}\n' "$1" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$2" >> "$transcript"
 event "$1" UserPromptSubmit "$2" | engine hook prompt --harness claude
+`
+
+// reactScript is what the session then does, as engine or the operator asks.
+// @IN@, @ENDED@ and @NEXT@ stand for the initiative, the plan that ends and the
+// one after it.
+const reactScript = reactHead + `
 case $2 in
 *"initiative saved"*) engine initiative saved @IN@ --unchanged;;
 *" is due, "*)
@@ -43,7 +53,7 @@ case $2 in
 esac
 `
 
-// A plan ends, the session of its initiative saves, is compacted, prepares a
+// A plan ends, the session of its initiative saves, is cleared, prepares a
 // round and invites the operator, who tells it to go ahead with the next plan.
 // That approves it, and its first task starts.
 func TestARoundLeadsFromAPlansEndToTheNextPlansStart(t *testing.T) {
@@ -62,6 +72,7 @@ func TestARoundLeadsFromAPlansEndToTheNextPlansStart(t *testing.T) {
 	}
 	writeExec(t, filepath.Join(k.home, "react"), strings.NewReplacer("@ENGINE@", self, "@IN@", in, "@ENDED@", first, "@NEXT@", next).Replace(reactScript))
 	k.run("", "initiative", "session", "open", in)
+	opened := k.session(in)
 
 	k.run("", "plan", "approve", first)
 	k.run("", "drop", first, "--why", "done another way")
@@ -78,8 +89,11 @@ func TestARoundLeadsFromAPlansEndToTheNextPlansStart(t *testing.T) {
 		return r != nil && !r.Ready.IsZero()
 	})
 	typed, reacted := k.lines("typed"), strings.Join(k.lines("reacted"), "\n")
-	if len(typed) != 3 || !strings.Contains(typed[0], "initiative saved") || typed[1] != "/compact" || !strings.Contains(typed[2], "Ended: "+first) {
+	if len(typed) != 3 || !strings.Contains(typed[0], "initiative saved") || typed[1] != "/clear" || !strings.Contains(typed[2], "Ended: "+first) {
 		t.Errorf("engine typed %q", typed)
+	}
+	if v := k.session(in); v.Attempt != opened.Attempt || v.Window != opened.Window || len(k.lines("launched")) != 1 || len(k.lines("cleared")) != 1 {
+		t.Errorf("the session was %+v, is %+v, cleared %q, launched %q", opened, v, k.lines("cleared"), k.lines("launched"))
 	}
 	if !strings.Contains(reacted, first+" lacks a result and a lesson") {
 		t.Errorf("a round without a result was not refused: %s", reacted)

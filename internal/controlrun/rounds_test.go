@@ -95,7 +95,7 @@ func (k *roundLoop) wantTyped(what string, want ...string) {
 	}
 }
 
-func TestAQuietSessionSavesCompactsMovesAndIsPointed(t *testing.T) {
+func TestAQuietSessionSavesIsClearedMovesAndIsPointed(t *testing.T) {
 	t.Parallel()
 	k := newRoundLoop(t)
 	k.report(func(r *hostops.SessionReport) { r.State = session.StateWorking })
@@ -114,18 +114,16 @@ func TestAQuietSessionSavesCompactsMovesAndIsPointed(t *testing.T) {
 	k.saved()
 	k.wantTyped("saved, but not idle")
 	k.report(func(r *hostops.SessionReport) { r.State = session.StateWaiting })
-	k.wantTyped("saved", "/compact")
-	k.wantTyped("before the compaction begins")
-	began := k.now
-	k.report(func(r *hostops.SessionReport) { r.Compaction = &hostops.Compaction{Began: began, Running: true} })
-	k.wantTyped("compacting")
+	k.wantTyped("saved", "/clear")
+	k.wantTyped("before the new conversation")
 	if len(k.dev.moved) != 0 {
-		t.Fatal("moved before the compaction ended")
+		t.Fatal("moved before the conversation was cleared")
 	}
-	k.report(func(r *hostops.SessionReport) {
-		r.Compaction = &hostops.Compaction{Began: began, Completed: true, Ended: began}
-	})
-	k.wantTyped("compacted", "round 1 of "+k.in.ID+" is due, the next step (--kind next). Ended: ")
+	k.report(func(r *hostops.SessionReport) { r.Conversation = "c-new" })
+	k.wantTyped("cleared", "round 1 of "+k.in.ID+" is due, the next step (--kind next). Ended: ")
+	if v := k.shown(); v.Attempt != k.attempt || len(k.dev.opened) != 1 || len(k.dev.closed) != 0 {
+		t.Errorf("another window or attempt: %+v", v)
+	}
 	if len(k.dev.moved) != 1 || k.dev.moved[0] != (hostops.MoveSessionRequest{Name: k.shown().Name}) {
 		t.Fatalf("moved %+v", k.dev.moved)
 	}
@@ -137,6 +135,27 @@ func TestAQuietSessionSavesCompactsMovesAndIsPointed(t *testing.T) {
 	k.end()
 	k.wantTyped("another plan ended", "Ended: ")
 	k.wantTyped("once")
+}
+
+// A harness that cannot clear compacts.
+func TestAHarnessThatCannotClearCompacts(t *testing.T) {
+	t.Parallel()
+	k := newRoundLoop(t)
+	k.Clear = func(string) string { return "" }
+	k.wantTyped("due", "is about to be compacted")
+	k.saved()
+	k.wantTyped("saved", "/compact")
+	k.wantTyped("before the compaction begins")
+	began := k.now
+	k.report(func(r *hostops.SessionReport) { r.Compaction = &hostops.Compaction{Began: began, Running: true} })
+	k.wantTyped("compacting")
+	if len(k.dev.moved) != 0 {
+		t.Fatal("moved before the compaction ended")
+	}
+	k.report(func(r *hostops.SessionReport) {
+		r.Compaction = &hostops.Compaction{Began: began, Completed: true, Ended: began}
+	})
+	k.wantTyped("compacted", "round 1 of "+k.in.ID+" is due")
 }
 
 func TestAnOperatorWhoTalksIsOnlyTold(t *testing.T) {
@@ -168,7 +187,9 @@ func TestAnUpgradedEngineRestartsTheWindowOnItsConversation(t *testing.T) {
 		t.Fatalf("closed %+v", k.dev.closed)
 	}
 	k.now = k.now.Add(time.Minute)
-	k.wantTyped("restarted, but the worktree cannot move")
+	k.wantTyped("restarted", "/clear")
+	k.report(func(r *hostops.SessionReport) { r.Conversation = "c-new" })
+	k.wantTyped("cleared, but the worktree cannot move")
 	if len(k.dev.opened) != 2 || !k.dev.opened[1].Resume || k.dev.opened[1].Attempt != k.attempt || k.shown().Attempt != k.attempt {
 		t.Fatalf("opened %+v", k.dev.opened)
 	}
@@ -223,8 +244,8 @@ func TestAWorktreeWithChangesStaysAndIsNamed(t *testing.T) {
 	k.dev.set(func() { k.dev.stuck = &hostops.RefusedError{Reason: "the worktree holds changes: a.go"} })
 	k.wantTyped("due", "engine initiative saved")
 	k.now = k.now.Add(31 * time.Minute) // it never says that it saved
-	k.wantTyped("pointed, not compacted", "Note: the conversation was not compacted")
-	if r := k.round(); !strings.Contains(r.Note, "not compacted") || !strings.Contains(r.Note, "holds changes") {
+	k.wantTyped("pointed, not cleared", "Note: nothing was cleared")
+	if r := k.round(); !strings.Contains(r.Note, "nothing was cleared") || !strings.Contains(r.Note, "holds changes") {
 		t.Errorf("the note: %q", r.Note)
 	}
 }
@@ -270,11 +291,14 @@ func TestAPromptWhileItPreparesIsRecorded(t *testing.T) {
 // The longest line a round gives still fits what a host types.
 func TestTheLongestPointerFits(t *testing.T) {
 	t.Parallel()
-	w := control.SessionWork{Item: control.Item{ID: "n12345"}, Round: control.Round{Number: 100, Kind: control.RoundReview, Note: "the conversation was not compacted: it did not say that it had saved"}}
+	w := control.SessionWork{Item: control.Item{ID: "n12345"}, Round: control.Round{Number: 100, Kind: control.RoundReview, Note: "nothing was cleared: it did not say that it had saved"}}
 	for range 30 {
 		w.Round.Plans = append(w.Round.Plans, "p12345")
 	}
-	for _, line := range []string{roundLine(w, "the worktree holds changes, and stays where it was", true), saveLine(w)} {
+	restart := w
+	restart.Round = control.Round{Kind: control.RoundOfRestart, Note: "the conversation could not be cleared; the worktree could not be moved to the default branch"}
+	restart.Kept.Restart = &restart.Round
+	for _, line := range []string{roundLine(w, "the worktree could not be moved to the default branch", true), saveLine(w, true), saveLine(w, false), saveLine(restart, false), restartLine(restart, "")} {
 		if len(line) > 500 {
 			t.Errorf("%d bytes: %q", len(line), line)
 		}

@@ -1,6 +1,6 @@
 # Kept sessions
 
-> **Owns:** the session engine keeps open for an initiative: the server's record and loop, and on its host its window, conversation, worktree and copies, the five `session-*` host ops, and its rounds, their messages and approval in the session, and its quiet hold of a host. **Not here:** what the session may do on the server (`initiatives.md`), the adapter contract (`harnesses.md`), the operator's typed text and its signing (`pane-input.md`), a task's session (`session-start.md`).
+> **Owns:** the session engine keeps open for an initiative: the server's record and loop, and on its host its window, conversation, worktree and copies, the five `session-*` host ops, approval in the session, and its quiet hold of a host. **Not here:** its rounds and `session restart` (`initiative-rounds.md`), what the session may do on the server (`initiatives.md`), the adapter contract (`harnesses.md`), the operator's typed text and its signing (`pane-input.md`), a task's session (`session-start.md`).
 
 A kept session is a window on a conversation engine names, so a later window
 resumes it after a death, a reboot or an upgrade. The operator talks to it:
@@ -26,8 +26,8 @@ is worse than none.
 - **Window gone:** resume, in the same attempt.
 - **Two resumes in a row whose windows end within `KeptShort`, a copy's directory gone, or
   a host that forgot it:** a new conversation from the brief, in a new attempt,
-  with one notice. If that one is lost before it held, nothing opens until the
-  operator runs `session open`.
+  with one notice. If that one is lost before it held, nothing opens, not even
+  for a due round, until the operator runs `session open`.
 
 An opening is recorded before the host is asked, and asked for again under its
 key until it answers. An attempt that ends leaves its window on a list (`Left`),
@@ -35,7 +35,7 @@ which is closed before anything else opens on that host.
 
 ## The operator's commands
 
-`engine initiative session open|close|attach|show`, and `engine attach
+`engine initiative session open|close|attach|restart|show`, and `engine attach
 <initiative>`. A close ends the attempt and removes the worktree when it is
 clean; else it is kept and reported. The next open starts from the brief.
 
@@ -50,52 +50,6 @@ through the adapter, not from the shell. It replaces the session there is.
 **Comments** are the operator's messages on the initiative (`initiative say`,
 `engine tell`). Once the session is idle the loop types a line that says how to
 read them, never their text.
-
-## Rounds
-
-A round is the session preparing what the operator decides next. How it does so
-is in `plugins/engine/skills/engine/references/rounds.md`.
-
-**Due.** `planEnded` is the one function that says a plan ended, and whatever
-ends one must call it. Only a plan that was approved counts. Several ends before
-the round is ready make one round, and a round nobody started is called off when
-its plans are open again. Its kind is `next`, or `review` when the initiative
-already had ended plans and never a round, or the operator asked (`engine
-initiative round <name> --review`). The session can only propose one.
-
-**Starting it.** The loop takes one step a pass, by `reconcile.DecideRound`, and
-only in an idle session:
-
-1. The operator typed within `RoundQuiet`: type the pointer, and nothing else.
-2. Ask it to save, and wait for `engine initiative saved`. Without that within
-   `RoundSaves` nothing is compacted, so that nothing is lost.
-3. Compact, until the host reports the end or `RoundCompacts` has passed. If
-   engine was upgraded since the window opened, restart the window on the same
-   conversation instead, for the current skill; if the host was changed, open a
-   new conversation there.
-4. Move the initiative's own worktree, never a copy's directory, to the default
-   branch.
-5. Type the pointer to the round.
-
-A step is recorded once it is done and typed under a key, so a restart repeats
-none. A save, a compaction or a move that fails holds the round up for a time
-only, and the pointer says what was left out; text the operator has not sent
-holds it up until it is gone. Comments wait until the pointer is typed. A window
-that opens again while the session prepares gets the pointer again.
-
-**Ready.** `engine initiative ready` is refused while an ended plan lacks a
-result or a lesson, or when the adapter does not accept the document's address:
-the server gets that check injected (`CheckDocument`), since `internal/control`
-names no harness. With `--quiet` a next step invites no one, for when an approved
-plan that is next goes on.
-
-**Its messages** are the invitation, a prompt that has waited in the window while
-the session prepares, and a round not ready after `RoundLate`. Each goes to
-Telegram once, each initiative's on its own, and quiet hours apply. They are
-neither questions nor notices: no count, stuck list, inbox or unattended decision
-holds them. A link that Telegram refuses as a button is sent as text. The
-invitation is over once the operator types in the session or the next round
-starts.
 
 ## Approval in the session
 
@@ -152,7 +106,7 @@ and refuses a field it does not know.
 | --- | --- |
 | `session-open` | starts, copies or resumes the conversation, on the `initiative` role |
 | `session-read` | reports the window, state, address, conversation, compaction and worktree |
-| `session-type` | types one line, or a harness command such as `/compact` |
+| `session-type` | types one line, or a harness command such as `/clear` |
 | `session-move` | fetches, then moves the worktree to a commit |
 | `session-close` | closes the window, and removes the worktree when asked |
 
@@ -172,8 +126,8 @@ the screen, where the conversation's text could forge one.
 ## The conversation
 
 `conversation.json` in the run directory names the main one. The
-`conversation` hook moves it only when the main conversation ends by the
-operator's `/clear` and another starts by it. A child process inherits the
+`conversation` hook moves it only when the main conversation ends by a `/clear`,
+the operator's or engine's, and another starts by it. A child process inherits the
 window's environment, but its events carry its own ID, so its state, prompts
 and usage limits are ignored. Conversations the operator opens in the window
 another way, as with `/resume`, are not followed: the state then reads

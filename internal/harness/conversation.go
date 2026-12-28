@@ -24,6 +24,10 @@ type Conversations interface {
 	// Compact is the line that, typed in the session, has the harness compact
 	// the conversation.
 	Compact() string
+	// Clear is the line that, typed in the session, ends the conversation and
+	// starts an empty one in the same window, or "" when the harness has none.
+	// The hook events of both say so (Event.Cleared), under their own IDs.
+	Clear() string
 	// CheckDocument refuses an address that is no page of the apps where the
 	// harness's sessions keep the documents they write for the operator.
 	CheckDocument(address string) error

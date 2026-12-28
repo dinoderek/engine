@@ -1,7 +1,7 @@
 ---
 name: engine
-description: Summarize Engine work, start a one-shot task (do), prepare a server plan or run as server planner, server executor or an initiative's session. Use build for local work outside Engine.
-argument-hint: "summary | do <ask> | plan <ask> | server planner <plan> | server executor <task> | initiative <name>"
+description: Summarize Engine work, start a one-shot task (do), load an initiative, prepare a server plan or run as server planner, server executor or an initiative's session. Use build for local work outside Engine.
+argument-hint: "summary | do <ask> | plan <ask> | server planner <plan> | server executor <task> | initiative <name> | load <name>"
 ---
 
 # Engine
@@ -16,10 +16,10 @@ and CI. Never record plan state in issues, labels or repo files.
 
 For `summary` or an operator check-in, run `engine summary` once. Present
 open questions, waiting rounds and stuck work first, running tasks grouped
-by initiative and plan second, then pending plans and their waits. Include unseen decisions. Keep the question numbers,
-item IDs, recommendations and progress counts. For evidence, run
-`engine inbox --operator --after <cursor>` with the question number minus one. Read only. Leave answers
-and workflow changes to an explicit request.
+by initiative and plan second, then pending plans and their waits. Include unseen decisions. Keep question numbers,
+item IDs, recommendations and progress. For evidence, run
+`engine inbox --operator --after <cursor>` with the question number minus one. Read only: change
+nothing unasked.
 
 ## One-shot
 
@@ -33,6 +33,7 @@ For `do <ask>`, read the affected code and docs. Propose a plan if the work need
 | `server planner <plan>` | Writing the cards of a plan approved without them, alone | `references/cards.md`, `references/server.md` |
 | `server executor <task>` | The executor of one task | the `build` skill (`../build/SKILL.md`, `../build/references/hard-stops.md`), then `references/server.md` |
 | `initiative <name>` | The initiative's own session | `references/initiative.md` |
+| `load <name>` | Any session that needs an initiative's context | `references/documents.md` |
 
 The coordinator's kickoff reads "Use the engine skill's server `<role>`
 mode for `<id>`" and names the "server plan-source reference": that is
@@ -56,12 +57,12 @@ skill's `review` mode.
 
 ## Backend selection
 
-Leave plans and tasks unpinned for automatic placement. For an
-operator-directed pin, load [Cards](references/cards.md).
+Leave plans and tasks unpinned. For an operator's pin, load
+[Cards](references/cards.md).
 
 ## Tiers
 
 Cards name a tier, never a model: `deep`, `standard` or `light`. Host config
 turns a tier into a model and effort level, and the coordinator starts each
 session on it. Planners and reviewers run on their own roles, which host
-config sets too. Never write a model name into a card.
+config sets too.

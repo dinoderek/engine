@@ -11,7 +11,7 @@ import (
 
 // The operations on an initiative's rounds. OpRound is the operator's ask
 // for a re-evaluation. The other two are the initiative's own session's:
-// OpRoundSaved says it kept what matters before engine compacts the
+// OpRoundSaved says it kept what matters before engine clears the
 // conversation, and OpRoundReady that the round is prepared.
 const (
 	OpRound      = "initiative-round"
@@ -31,12 +31,14 @@ const (
 const (
 	// RoundSaving: the session was asked to save.
 	RoundSaving = "saving"
-	// RoundCompacting: its conversation is being compacted, and
-	// RoundRestarting: its window was closed, to open on the current engine.
+	// RoundClearing: its conversation is being cleared for a new one,
+	// RoundCompacting: it is being compacted, where the harness cannot clear,
+	// and RoundRestarting: its window was closed, to open on the current engine.
+	RoundClearing   = "clearing"
 	RoundCompacting = "compacting"
 	RoundRestarting = "restarting"
-	// RoundMoving: what it held is compacted or too fresh to be, and its
-	// worktree is next.
+	// RoundMoving: what it held is saved and gone, or stays, and its worktree
+	// is next.
 	RoundMoving = "moving"
 	// RoundPointing: only the pointer to the round is left to type, and
 	// RoundBegun: the session was pointed to it.
@@ -74,6 +76,9 @@ type Round struct {
 	Plans []string  `json:"plans,omitempty"`
 	Asked bool      `json:"asked,omitempty"`
 	Due   time.Time `json:"due"`
+	// Closed is set when the operator closed the session since the round was
+	// due: none is opened for it until more plans end or they ask again.
+	Closed bool `json:"closed,omitempty"`
 	// CalledOff is when the plans that made it due were open again before it
 	// started.
 	CalledOff time.Time `json:"called_off,omitzero"`
@@ -86,6 +91,9 @@ type Round struct {
 	// and Saved when it said that it had.
 	Brief int       `json:"brief,omitempty"`
 	Saved time.Time `json:"saved,omitzero"`
+	// Conversation is the one that was asked to save, by its harness's ID:
+	// another one is there once it is cleared.
+	Conversation string `json:"conversation,omitempty"`
 	// Compaction is when the last compaction before engine's own began, by
 	// the host's clock.
 	Compaction time.Time `json:"compaction,omitzero"`
@@ -173,7 +181,7 @@ func (s Service) planEnded(tx *Tx, plan Item) {
 	}
 	if r := tx.OpenRound(link.ID); r != nil {
 		if !slices.Contains(r.Plans, plan.ID) {
-			r.Plans, r.Again = append(r.Plans, plan.ID), true
+			r.Plans, r.Again, r.Closed = append(r.Plans, plan.ID), true, false
 			tx.putRound(*r)
 		}
 		return
@@ -222,6 +230,7 @@ func (s Service) planBack(tx *Tx, initiative, plan string) {
 	if len(r.Plans) == 0 && !r.Asked {
 		r.CalledOff = s.now()
 		tx.AppendUpdate(coordinatorActor, Request{ID: initiative}, kindRound, fmt.Sprintf("round %d is called off: %s is open again, or gone", r.Number, plan), r.CalledOff)
+		s.closeUnopened(tx, *r)
 	}
 	tx.putRound(*r)
 }
@@ -275,7 +284,7 @@ func (s Service) askRound(tx *Tx, a Actor, item Item, r RoundRequest) error {
 	if open.Kind == RoundReview {
 		return problem(409, "round %d of %s is a re-evaluation already, and not ready yet", open.Number, item.ID)
 	}
-	open.Kind, open.Asked, open.Again = RoundReview, true, true
+	open.Kind, open.Asked, open.Again, open.Closed = RoundReview, true, true, false
 	tx.putRound(*open)
 	tx.AppendUpdate(a, Request{ID: item.ID}, kindRound, fmt.Sprintf("round %d is a re-evaluation: the operator asked", open.Number), s.now())
 	return nil
@@ -285,7 +294,8 @@ func (s Service) askRound(tx *Tx, a Actor, item Item, r RoundRequest) error {
 // conversation holds. It has to have changed the brief since it was asked, or
 // say that nothing needed it.
 func (s Service) savedRound(tx *Tx, a Actor, item Item, unchanged bool) error {
-	r := tx.OpenRound(item.ID)
+	k, _ := tx.KeptSession(item.ID)
+	r := cmp.Or(k.Restart, tx.OpenRound(item.ID))
 	switch {
 	case r == nil || r.Started() && r.Step != RoundSaving:
 		return problem(409, "engine did not ask %s to save", item.ID)
@@ -293,13 +303,21 @@ func (s Service) savedRound(tx *Tx, a Actor, item Item, unchanged bool) error {
 	case briefVersion(tx, item) <= r.Brief:
 		return problem(409, "the brief of %s has not changed since engine asked: save what is worth keeping to it, or say with --unchanged that nothing is", item.ID)
 	}
-	r.Saved = s.now()
-	tx.putRound(*r)
+	kept := *r
+	kept.Saved = s.now()
+	what := "a new conversation"
+	if k.Restart != nil {
+		k.Restart = &kept
+		tx.PutKeptSession(k)
+	} else {
+		what = fmt.Sprintf("round %d", r.Number)
+		tx.putRound(kept)
+	}
 	text := "saved to the brief"
 	if unchanged {
 		text = "nothing to save"
 	}
-	tx.AppendUpdate(a, Request{ID: item.ID}, kindRound, fmt.Sprintf("round %d: %s", r.Number, text), r.Saved)
+	tx.AppendUpdate(a, Request{ID: item.ID}, kindRound, what+": "+text, kept.Saved)
 	return nil
 }
 
@@ -429,37 +447,6 @@ func (s Service) endRounds(tx *Tx, initiative, why string) {
 // the operator types in its session at at: they are there.
 func (s Service) invited(tx *Tx, initiative string, at time.Time) {
 	s.clearBefore(tx, initiative, "the operator is in the session", at)
-}
-
-// RoundStep records that engine did step of the open round of attempt's
-// session, which was as in was when it did, and with change what else it now
-// knows of it. The round's first step ends the invitation of the one before.
-func (s Service) RoundStep(attempt string, was Round, step string, change func(*Round)) error {
-	return s.changeKept(attempt, func(tx *Tx, item Item, at Attempt, _ *KeptSession) error {
-		r := tx.OpenRound(item.ID)
-		if r == nil || r.Number != was.Number {
-			return problem(409, "round %d of %s is not open", was.Number, item.ID)
-		}
-		if !r.Started() {
-			s.clearInvitations(tx, item.ID, "the next round started")
-		}
-		now := s.now()
-		r.Step, r.StepAt, r.Attempt = step, now, at.ID
-		switch step {
-		case RoundSaving:
-			if now.Sub(r.Saved) > savedEarly {
-				r.Saved, r.Brief = time.Time{}, briefVersion(tx, item)
-			}
-		case RoundBegun:
-			// What changed while the line was typed is told by another.
-			r.Points, r.Again = r.Points+1, r.Kind != was.Kind || len(r.Plans) != len(was.Plans)
-		}
-		if change != nil {
-			change(r)
-		}
-		tx.putRound(*r)
-		return nil
-	})
 }
 
 // RoundSeen records what attempt's window shows while its initiative has a

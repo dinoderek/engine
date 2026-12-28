@@ -42,8 +42,10 @@ type Sessions struct {
 	// Compact is the line that has a harness compact its conversation, or ""
 	// when it has none.
 	Compact func(harness string) string
-	Now     func() time.Time
-	Logf    func(string, ...any)
+	// Clear is the line that has it start a new one in its place, or "".
+	Clear func(harness string) string
+	Now   func() time.Time
+	Logf  func(string, ...any)
 
 	kicked chan struct{}
 	mu     sync.Mutex
@@ -111,9 +113,13 @@ func (l *Sessions) log(format string, args ...any) {
 	}
 }
 
-// Pass gives every open session without an attempt one, and starts the work
-// of each host that has some. It waits for no host.
+// Pass opens a session for each round that has none, gives every open session
+// without an attempt one, and starts the work of each host that has some. It
+// waits for no host.
 func (l *Sessions) Pass() error {
+	if err := l.openForRounds(); err != nil {
+		return err
+	}
 	work, err := l.work()
 	if err != nil || len(work) == 0 {
 		return err
@@ -133,16 +139,7 @@ func (l *Sessions) Pass() error {
 	if work, err = l.work(); err != nil {
 		return err
 	}
-	on := map[string]bool{}
-	for _, w := range work {
-		for _, left := range w.Kept.Left {
-			on[left.Host] = true
-		}
-		if w.Open && w.Attempt.ID != "" {
-			on[w.Attempt.Host] = true
-		}
-	}
-	for name := range on {
+	for name := range hostsOf(work) {
 		if h, ok := cfg.Hosts[name]; ok {
 			l.start(h, local.Name)
 			continue
@@ -152,6 +149,35 @@ func (l *Sessions) Pass() error {
 				l.logged(l.Service.SessionWaits(w.Attempt.ID, "host "+name+" is not in hosts.toml", nil, false))
 			}
 		}
+	}
+	return nil
+}
+
+// hostsOf are the hosts that hold a session of work, or a window it left.
+func hostsOf(work []control.SessionWork) map[string]bool {
+	on := map[string]bool{}
+	for _, w := range work {
+		for _, left := range w.Kept.Left {
+			on[left.Host] = true
+		}
+		if w.Open && w.Attempt.ID != "" {
+			on[w.Attempt.Host] = true
+		}
+	}
+	return on
+}
+
+// openForRounds keeps a session open for each round that is due where none is.
+func (l *Sessions) openForRounds() error {
+	var due []string
+	if err := read(l.Service.Store, func(tx *control.Tx) error {
+		due = tx.RoundsWithoutSession()
+		return tx.Err()
+	}); err != nil {
+		return err
+	}
+	for _, initiative := range due {
+		l.logged(l.Service.OpenForRound(initiative))
 	}
 	return nil
 }
@@ -322,7 +348,7 @@ func (l *Sessions) alive(keeper remote.SessionKeeper, w control.SessionWork, rep
 	}
 	l.see(id, report)
 	l.seeRound(w, report)
-	if len(w.Comments) == 0 || !idle(report) || starting(w.Round) {
+	if len(w.Comments) == 0 || !idle(report) || w.Kept.Restart != nil || starting(w.Round) {
 		return l.round(keeper, w, report)
 	}
 	last := w.Comments[len(w.Comments)-1].ID
@@ -438,7 +464,7 @@ func sessionKickoff(k control.KeptSession) string {
 	if k.Lost {
 		text = append(text, "The initiative's earlier conversation was lost: say so to the operator, and that you start from the brief.")
 	}
-	return strings.Join(append(text, fmt.Sprintf("Read engine initiative show %s, and what the operator said with engine updates %s.", k.Initiative, k.Initiative)), " ")
+	return strings.Join(append(text, fmt.Sprintf("Read engine initiative load %s, and what the operator said with engine updates %s.", k.Initiative, k.Initiative)), " ")
 }
 
 // keptNotice is what the operator is told of step, or nil for nothing.

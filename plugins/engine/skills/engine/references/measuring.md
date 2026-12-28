@@ -2,7 +2,8 @@
 
 You build, test or install only once the operator has said so in this session,
 or the brief records that they did. If neither holds, ask first. Their word
-covers what they named, not more.
+covers what they named, not more. The gate of a documentation pull request is
+not this: see [Documents](documents.md).
 
 ## Where
 
@@ -15,8 +16,8 @@ covers what they named, not more.
 - **Under the repository's own lock** for heavy work, when it has one, as its
   docs say.
 - **Remove it afterwards,** with whatever you provisioned for it.
-- You still never commit, push or open a pull request. A change worth keeping
-  is a plan's task.
+- What you build here is never committed or pushed. A change worth keeping is a
+  plan's task.
 
 ## Quieting a host
 

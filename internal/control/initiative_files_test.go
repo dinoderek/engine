@@ -1,7 +1,10 @@
 package control
 
 import (
+	"errors"
+	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -22,7 +25,7 @@ func TestInitiativeFileVersionsShareBlobsAndHideTogether(t *testing.T) {
 	if again := call(t, s, op, put).Files[0]; again != first || first.Version != 1 || first.By != op.Name || first.At != s.now() {
 		t.Fatal(again)
 	}
-	second := call(t, s, op, putFileRequest(id, "logs/raw", []byte("two"))).Files[0]
+	second := call(t, s, op, saveOver(putFileRequest(id, "logs/raw", []byte("two")), 1)).Files[0]
 	other := call(t, s, op, putFileRequest(id, "copy", []byte("one"))).Files[0]
 	if second.Version != 2 || other.Hash != first.Hash {
 		t.Fatal(second, other)
@@ -69,6 +72,103 @@ func TestInitiativeFileVersionsShareBlobsAndHideTogether(t *testing.T) {
 	entries, err := os.ReadDir(s.Store.ArchiveDir() + "/" + first.Hash[:2])
 	if err != nil || len(entries) != 1 || entries[0].Name() != first.Hash+".gz" {
 		t.Fatal(entries, err)
+	}
+}
+
+// saveOver is the save r over the file as it was read at version.
+func saveOver(r Request, version int) Request {
+	r.Version = version
+	return r
+}
+
+// A save over a file names the version it was made from, so that no one's
+// change goes unseen.
+func TestASaveOverAFileNamesTheVersionItWasReadAt(t *testing.T) {
+	t.Parallel()
+	s := service(t)
+	repo, _ := repoPlan(t, s)
+	id := newInitiative(t, s, repo.ID).ID
+	put := func(text string) Request { return putFileRequest(id, "notes.md", []byte(text)) }
+	refused := func(what string, r Request, reason, says string) {
+		t.Helper()
+		r.Key = Secret()
+		_, err := s.Execute(op, r)
+		if p := (*Problem)(nil); !errors.As(err, &p) || p.Status != 409 || p.Reason != reason || !strings.Contains(p.Message, says) {
+			t.Errorf("%s: %v, want a refusal for %q that says %q", what, err, reason, says)
+		}
+	}
+	refused("a new file, with a version", saveOver(put("one"), 1), "", "without --version")
+	first := put("one")
+	first.Key = Secret()
+	call(t, s, op, first)
+	refused("no version", put("two"), ReasonFileVersion, "save over it with --version 1")
+	if got := call(t, s, op, saveOver(put("two"), 1)).Files[0]; got.Version != 2 {
+		t.Errorf("the latest version: %+v", got)
+	}
+	refused("an old version", saveOver(put("three"), 1), ReasonFileVersion, "at version 2, not 1")
+	refused("a version to come", saveOver(put("three"), 3), ReasonFileVersion, "at version 2, not 3")
+	call(t, s, op, first) // a reply that was lost is asked for again
+	call(t, s, op, saveOver(put("three"), 2))
+
+	// An upload in parts counts when it ends: another save came first.
+	long := saveOver(putFileRequest(id, "notes.md", make([]byte, ArchiveChunkSize+1)), 3)
+	data := long.File.Data
+	long.File.Data = data[:ArchiveChunkSize]
+	call(t, s, op, long)
+	call(t, s, op, saveOver(put("four"), 3))
+	long.After, long.File.Data = ArchiveChunkSize, data[ArchiveChunkSize:]
+	refused("the last part", long, ReasonFileVersion, "at version 4, not 3")
+}
+
+func TestAFileKeepsItsLineUntilItGetsAnother(t *testing.T) {
+	t.Parallel()
+	s := service(t)
+	repo, _ := repoPlan(t, s)
+	in := newInitiative(t, s, repo.ID)
+	put := func(name, about string, version int) InitiativeFile {
+		t.Helper()
+		r := saveOver(putFileRequest(in.ID, name, []byte(about+name)), version)
+		r.File.About = about
+		return call(t, s, op, r).Files[0]
+	}
+	load := func() (out []string, unlisted int) {
+		t.Helper()
+		r := call(t, s, op, Request{Op: OpLoad, ID: in.ID})
+		for _, f := range r.Files {
+			out = append(out, fmt.Sprintf("%s v%d %s", f.Name, f.Version, f.About))
+		}
+		return out, r.Initiative.Unlisted
+	}
+	if files, unlisted := load(); len(files) != 0 || unlisted != 0 {
+		t.Errorf("an empty index: %v and %d", files, unlisted)
+	}
+	put("b.md", " How it is built ", 0)
+	put("a.md", "What was measured", 0)
+	put("raw", "", 0)
+	put("b.md", "", 1)
+	put("a.md", "What was measured, and where", 1)
+	put("gone", "Old", 0)
+	call(t, s, op, Request{Op: OpFileRemove, ID: in.ID, File: &InitiativeFileRequest{Name: "gone"}})
+	want := []string{"a.md v2 What was measured, and where", "b.md v2 How it is built"}
+	if files, unlisted := load(); !slices.Equal(files, want) || unlisted != 1 {
+		t.Errorf("the index: %q and %d, want %q and 1", files, unlisted, want)
+	}
+	for what, about := range map[string]string{"two lines": "a\nb", "a long one": strings.Repeat("é", AboutMax+1)} {
+		r := putFileRequest(in.ID, what, nil)
+		r.File.About = about
+		reject(t, s, op, r, 400)
+	}
+
+	// A record from before there were lines still reads, and is only counted.
+	storeWrite(t, s, func(tx *Tx) {
+		tx.exec("INSERT INTO initiative_files(initiative,name,version,size,data) VALUES(?,?,?,?,?)", in.ID, "old", 1, 3,
+			`{"name":"old","version":1,"size":3,"hash":"x","by":"operator","at":"2026-11-07T09:00:00Z"}`)
+	})
+	if files, unlisted := load(); len(files) != 2 || unlisted != 2 {
+		t.Errorf("with an old record: %v and %d", files, unlisted)
+	}
+	if got := put("old", "Now it has one", 1); got.Version != 2 || got.About != "Now it has one" {
+		t.Errorf("saved over: %+v", got)
 	}
 }
 
@@ -155,6 +255,9 @@ func TestInitiativeFileAndMeasureRights(t *testing.T) {
 		reject(t, s, stranger, r, 403)
 		reject(t, s, coordinatorActor, r, 403)
 		call(t, s, worker, r)
+		if r.Op == OpFilePut {
+			r = saveOver(r, 1)
+		}
 		if r.Op == OpFileRemove {
 			call(t, s, op, Request{Op: OpFileRestore, ID: in.ID, File: f})
 		}
@@ -189,7 +292,7 @@ func TestInitiativeMeasureHistoryAndTargets(t *testing.T) {
 	}
 	call(t, s, op, putFileRequest(id, "raw", nil))
 	first := add("18.0")
-	call(t, s, op, putFileRequest(id, "raw", nil))
+	call(t, s, op, saveOver(putFileRequest(id, "raw", nil), 1))
 	add("14")
 	now = now.Add(time.Hour)
 	last := add("12")

@@ -1,0 +1,173 @@
+package controlrun
+
+import (
+	"testing"
+	"time"
+
+	"github.com/dinoderek/engine/internal/control"
+	"github.com/dinoderek/engine/internal/hostops"
+)
+
+// neverOpened is a session loop whose initiative never had a session.
+func neverOpened(t *testing.T) *roundLoop {
+	t.Helper()
+	return &roundLoop{keptLoop: newKeptLoop(t)}
+}
+
+// opensOne is a session, one however many passes run, that starts the round.
+func (k *roundLoop) opensOne(what string) {
+	k.t.Helper()
+	before := len(k.dev.opened)
+	k.pass()
+	k.attempt = k.shown().Attempt
+	k.wantTyped(what, "round 1 of "+k.in.ID+" is due")
+	k.wantTyped(what + ", once")
+	if v := k.shown(); !v.Open || len(k.dev.opened) != before+1 || k.dev.opened[before].Resume {
+		k.t.Errorf("%s: %+v, opened %+v", what, v, k.dev.opened)
+	}
+	if r := k.round(); r.Step != control.RoundBegun || r.Attempt != k.attempt {
+		k.t.Errorf("%s: the round: %+v", what, r)
+	}
+}
+
+func TestADueRoundOpensASessionWhereThereIsNone(t *testing.T) {
+	t.Parallel()
+	t.Run("never opened", func(t *testing.T) {
+		t.Parallel()
+		k := neverOpened(t)
+		k.pass()
+		if len(k.dev.opened) != 0 {
+			t.Fatalf("opened with no round due: %+v", k.dev.opened)
+		}
+		k.end()
+		k.opensOne("never opened")
+	})
+	t.Run("closed", func(t *testing.T) {
+		t.Parallel()
+		k := neverOpened(t)
+		k.open()
+		k.now = k.now.Add(time.Hour)
+		k.do(control.Request{Op: control.OpSessionClose})
+		k.pass()
+		k.end()
+		k.opensOne("closed before it was due")
+		// They close it with the round due: this round opens no other.
+		k.now = k.now.Add(time.Hour)
+		k.do(control.Request{Op: control.OpSessionClose})
+		k.pass()
+		if v := k.shown(); v.Open {
+			t.Errorf("opened over the operator's close: %+v", v)
+		}
+		k.end()
+		k.now = k.now.Add(time.Minute)
+		k.pass()
+		if v := k.shown(); !v.Open || v.Attempt == k.attempt {
+			t.Errorf("another plan ended, yet %+v", v)
+		}
+	})
+	t.Run("open", func(t *testing.T) {
+		t.Parallel()
+		k := newRoundLoop(t)
+		k.pass()
+		if len(k.dev.opened) != 1 {
+			t.Errorf("opened beside an open one: %+v", k.dev.opened)
+		}
+	})
+}
+
+// A session whose conversations kept ending is the operator's to open, also
+// once they have closed it.
+func TestADueRoundWaitsForASessionEngineGaveUp(t *testing.T) {
+	t.Parallel()
+	k := newRoundLoop(t)
+	k.kill(k.dev, 0)
+	if err := k.c.Service.HaltSession(k.attempt, "it ended three times", nil); err != nil {
+		t.Fatal(err)
+	}
+	k.pass()
+	k.do(control.Request{Op: control.OpSessionClose})
+	k.end()
+	k.pass()
+	if v := k.shown(); v.Open || len(k.dev.opened) != 1 {
+		t.Fatalf("opened though given up: %+v", v)
+	}
+	k.do(control.Request{Op: control.OpSessionOpen})
+	k.opensOne("the operator opened it")
+}
+
+func TestAClosedInitiativeOrARoundCalledOffOpensNone(t *testing.T) {
+	t.Parallel()
+	k := neverOpened(t)
+	k.end()
+	execute(t, k.c.Service, control.Request{Op: control.OpClose, ID: k.in.ID, Change: &control.InitiativeChange{Yes: true}})
+	k.pass()
+	if len(k.dev.opened) != 0 {
+		t.Errorf("a closed initiative opened %+v", k.dev.opened)
+	}
+
+	// The plan is back before the host could be reached.
+	k = neverOpened(t)
+	plan := k.end()
+	k.dev.set(func() { k.dev.refuse = &hostops.RefusedError{Reason: "it is full"} })
+	k.pass()
+	if v := k.shown(); !v.Open {
+		t.Fatalf("the round asked for no session: %+v", v)
+	}
+	execute(t, k.c.Service, control.Request{Op: "reopen", ID: plan})
+	k.dev.set(func() { k.dev.refuse = nil })
+	k.now = k.now.Add(time.Hour)
+	k.pass()
+	if v := k.shown(); v.Open || len(k.dev.opened) != 0 {
+		t.Errorf("the round is called off, yet %+v, opened %+v", v, k.dev.opened)
+	}
+}
+
+func TestARestartGoesOnInANewConversation(t *testing.T) {
+	t.Parallel()
+	k := &roundLoop{keptLoop: newKeptLoop(t)}
+	k.attempt = k.open()
+	k.now = k.now.Add(24 * time.Hour)
+	k.as(control.Request{Op: "pane-input", Body: "Start afresh, please"}) // they are here
+	k.do(control.Request{Op: control.OpSessionRestart})
+	k.wantTyped("asked", "the operator wants a new conversation for "+k.in.ID)
+	k.do(control.Request{Op: "say", Body: "How is it going?"})
+	k.saved()
+	k.wantTyped("saved", "/clear")
+	k.wantTyped("a comment waits for the new one")
+	k.report(func(r *hostops.SessionReport) { r.Conversation = "c-new" })
+	k.wantTyped("cleared", "engine initiative load "+k.in.ID)
+	k.wantTyped("then the comment", "left a comment")
+	if v := k.shown(); v.Restart != nil || v.Attempt != k.attempt || len(k.dev.opened) != 1 {
+		t.Errorf("restarted: %+v", v)
+	}
+	// A round due right after it has nothing to save.
+	k.now = k.now.Add(2 * time.Hour)
+	k.do(control.Request{Op: control.OpSessionRestart})
+	k.wantTyped("again", "a new conversation")
+	k.now = k.now.Add(31 * time.Minute)
+	k.wantTyped("it never saved")
+	k.wantTyped("nothing is cleared")
+	k.wantTold("a restart that never saved", "may not be the operator's", "keeps its conversation")
+	if v := k.shown(); v.Restart != nil {
+		t.Errorf("given up: %+v", v)
+	}
+}
+
+// A plan that ends while the session restarts starts its round in the new
+// conversation, which has nothing to save.
+func TestARoundThatFallsDueInARestartFollowsIt(t *testing.T) {
+	t.Parallel()
+	k := &roundLoop{keptLoop: newKeptLoop(t)}
+	k.attempt = k.open()
+	k.now = k.now.Add(24 * time.Hour)
+	k.do(control.Request{Op: control.OpSessionRestart})
+	k.wantTyped("asked", "a new conversation")
+	k.end()
+	k.wantTyped("the restart goes first")
+	k.saved()
+	k.wantTyped("saved", "/clear")
+	k.now = k.now.Add(time.Minute)
+	k.report(func(r *hostops.SessionReport) { r.Conversation = "c-new" })
+	k.wantTyped("the new conversation is told what it is", "to start again from the brief")
+	k.wantTyped("then of the round", "round 1 of")
+}

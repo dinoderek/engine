@@ -27,7 +27,8 @@ type New func(env harness.Env) harness.Adapter
 // the adapter reads it.
 type Fixtures struct {
 	// Events are hook events as the harness sends them, with the kind each
-	// means; they should cover every kind the adapter reads.
+	// means; they should cover every kind the adapter reads, and of a harness
+	// that can clear a conversation, what it sends for one.
 	Events []Event
 }
 
@@ -49,6 +50,7 @@ func Contract(t *testing.T, build New, fx Fixtures) {
 	t.Run("observe unknown", func(t *testing.T) { checkObserve(t, build) })
 	t.Run("check kickoff", func(t *testing.T) { checkKickoff(t, build) })
 	t.Run("hook events", func(t *testing.T) { checkEvents(t, build, fx) })
+	t.Run("clear", func(t *testing.T) { checkClear(t, build, fx) })
 	t.Run("hook replies", func(t *testing.T) { checkReplies(t, build) })
 	t.Run("hook entries", func(t *testing.T) { checkEntries(t, build) })
 	t.Run("setup", func(t *testing.T) { checkSetup(t, build) })

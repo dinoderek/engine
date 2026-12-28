@@ -21,6 +21,7 @@ import (
 const sessionUsage = "         (--host is where its session is kept; an empty --host= is the default)\n" +
 	"       engine initiative say <initiative> <text...|->   (a comment, which its session is pointed to)\n" +
 	"       engine initiative session open|close|show <initiative>   (open also applies a changed host, as a new conversation)\n" +
+	"       engine initiative session restart <initiative>   (has it save, then go on in a new conversation from the brief)\n" +
 	"       engine initiative session attach <initiative> [<conversation>]   (keeps a copy of a conversation on this host: the calling session's, without one)\n" +
 	"       engine initiative settings [host <host>]   (the default host; an empty one is the server's own)\n"
 
@@ -63,13 +64,13 @@ func sessionMain(args []string, e Env) int {
 }
 
 // sessionOps are the session commands' operations.
-var sessionOps = map[string]string{"open": control.OpSessionOpen, "close": control.OpSessionClose, "attach": control.OpSessionAttach, "show": control.OpInitiative}
+var sessionOps = map[string]string{"open": control.OpSessionOpen, "close": control.OpSessionClose, "attach": control.OpSessionAttach, "restart": control.OpSessionRestart, "show": control.OpInitiative}
 
 // parseSession reads a session command. An attach's conversation, when it
 // names one, is the request's body.
 func parseSession(args []string) (control.Request, bool, error) {
 	if len(args) == 0 || sessionOps[args[0]] == "" {
-		return control.Request{}, false, fmt.Errorf("it supports open, close, attach or show")
+		return control.Request{}, false, fmt.Errorf("it supports open, close, attach, restart or show")
 	}
 	r := control.Request{Op: sessionOps[args[0]]}
 	fs := flag.NewFlagSet("engine initiative session", flag.ContinueOnError)
@@ -214,6 +215,9 @@ func sessionText(k control.SessionView) string {
 	default:
 		line("%s — not open", k.Name)
 		line("Why: %s", cmp.Or(summaryText(k.Waiting), "it is about to open"))
+	}
+	if k.Restart != nil {
+		line("It starts a new conversation once it has saved")
 	}
 	if s := k.Source; s != nil {
 		line("A copy of conversation %s, in %s on %s", summaryText(s.Conversation), summaryText(s.Dir), summaryText(s.Host))

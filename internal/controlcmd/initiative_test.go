@@ -27,6 +27,8 @@ func TestInitiativeCommandsBecomeRequests(t *testing.T) {
 			Item: item(control.Item{Repo: "demo", Word: "goal", Title: "Goal", Body: "The goal\n"})}},
 		"show n1":              {Request: control.Request{Op: control.OpInitiative, ID: "n1"}, text: true},
 		"show n1 --json":       {Request: control.Request{Op: control.OpInitiative, ID: "n1"}},
+		"load n1":              {Request: control.Request{Op: control.OpLoad, ID: "n1"}, text: true},
+		"outcomes n1 --json":   {Request: control.Request{Op: control.OpOutcomes, ID: "n1"}},
 		"list --repo demo":     {Request: control.Request{Op: "list", State: control.KindInitiative, ID: "demo"}, text: true},
 		"brief n1 --version 3": {Request: control.Request{Op: control.OpBrief, ID: "n1", Version: 3}, text: true},
 		"edit n1 --title New --version 2 --request-key k":      {Request: control.Request{Op: "edit", ID: "n1", Version: 2, Set: []string{"title"}, Item: item(control.Item{Title: "New"})}},
@@ -43,7 +45,7 @@ func TestInitiativeCommandsBecomeRequests(t *testing.T) {
 			t.Errorf("%s: %+v, %v; want %+v", line, got, err, want)
 		}
 	}
-	for _, line := range []string{"", "close n1", "create --repo demo --title Goal", "show", "show n1 n2", "show n1 --request-key k", "edit n1", "brief n1 --file " + brief,
+	for _, line := range []string{"", "close n1", "create --repo demo --title Goal", "show", "show n1 n2", "show n1 --request-key k", "load", "load n1 n2", "outcomes", "load n1 --version 2", "edit n1", "brief n1 --file " + brief,
 		"brief n1 --version 0", "brief n1 --version 1 --file " + brief + ".none", "finding n1", "finding n1 --close x", "finding n1 --close 4 text", "list n1", "show n1 --title T"} {
 		if got, err := parseInitiative(strings.Fields(line), strings.NewReader("")); err == nil {
 			t.Errorf("%q parsed as %+v", line, got)

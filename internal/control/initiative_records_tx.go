@@ -100,6 +100,23 @@ func (t *Tx) initiativeFiles(id string, after RecordCursor) ([]InitiativeFile, *
 	return recordPage(t, rows, maxBody, recordBatch, func(f InitiativeFile) RecordCursor { return RecordCursor{f.Name, f.Version} })
 }
 
+// newest limits a query on initiative_files f to the visible files of one
+// initiative, each at its latest version.
+const newest = `initiative=? AND hidden=0 AND version=(SELECT max(version) FROM initiative_files WHERE initiative=f.initiative AND name=f.name)`
+
+// indexedFiles are the files of an initiative that have an About line, each at
+// its latest version, by name, from the one after the cursor.
+func (t *Tx) indexedFiles(id string, after RecordCursor) ([]InitiativeFile, *RecordCursor) {
+	rows := fetchAll[InitiativeFile](t, "SELECT data FROM initiative_files f WHERE "+newest+
+		" AND name>? AND json_extract(data,'$.about') IS NOT NULL ORDER BY name LIMIT ?", id, after.Name, recordBatch)
+	return recordPage(t, rows, maxBody/2, recordBatch, func(f InitiativeFile) RecordCursor { return RecordCursor{f.Name, f.Version} })
+}
+
+// unlistedFiles counts those that have none.
+func (t *Tx) unlistedFiles(id string) int {
+	return int(t.bytesOf("SELECT count(*) FROM initiative_files f WHERE "+newest+" AND json_extract(data,'$.about') IS NULL", id))
+}
+
 func (t *Tx) hideInitiativeFile(id, name string, hidden bool) {
 	t.mustWrite()
 	t.exec("UPDATE initiative_files SET hidden=? WHERE initiative=? AND name=?", hidden, id, name)

@@ -259,7 +259,7 @@ func (s Service) ReplaceSession(attempt, why string, lost bool, notice *Parts) e
 			reason = EndLost
 		}
 		*k = s.endKept(tx, coordinatorActor, *k, reason, why)
-		k.Open, k.Lost, k.Replaced = true, lost, lost
+		k.Open, k.Halted, k.Lost, k.Replaced = true, false, lost, lost
 		s.tellKept(tx, item, k, why, notice)
 		return nil
 	})

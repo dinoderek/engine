@@ -63,7 +63,7 @@ func TestEveryOperationButItsRightsIsRefusedToAnInitiativesSession(t *testing.T)
 			}
 		}
 	}
-	if len(sessionRights) != 32 {
+	if len(sessionRights) != 34 {
 		t.Errorf("it has %d rights: test and document each", len(sessionRights))
 	}
 	for _, name := range slices.Sorted(maps.Keys(sessionRights)) {
@@ -103,6 +103,9 @@ func TestAnInitiativesSessionKeepsItsOwnRecords(t *testing.T) {
 	// It may read every brief, and record, close and say.
 	if got := call(t, s, a, Request{Op: OpBrief, ID: in.ID, Version: 1}).Initiative.Brief.Body; got != in.Body {
 		t.Errorf("the first brief: %q", got)
+	}
+	for _, name := range []string{OpLoad, OpOutcomes} {
+		call(t, s, a, Request{Op: name, ID: in.ID})
 	}
 	f := call(t, s, a, Request{Op: OpFinding, ID: in.ID, Body: "It is slow"}).Initiative.Findings[0]
 	if f.Item != in.ID {

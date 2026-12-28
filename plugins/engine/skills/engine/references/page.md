@@ -25,8 +25,8 @@ Only the operator closes. When the goal is met or given up, get it ready:
 1. Give each ended plan its result and lesson.
 2. Close each finding that the brief or a plan took in.
 3. Check that every lasting rule this work led to is in the repository's
-   permanent docs. You cannot write there: for one that is missing, propose a
-   plan. Then say where they are, or that there are none: `engine initiative
+   permanent docs. Add one that is missing by a documentation pull request
+   ([Documents](documents.md)). Then say where they are, or that there are none: `engine initiative
    rules <name> <text>`. Say it again if a plan ends later.
 4. Tell the operator that `engine initiative close <name>` closes it, that this
    conversation ends with it, and that they approve the removal of the page.

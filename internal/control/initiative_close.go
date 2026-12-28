@@ -36,7 +36,7 @@ type Closing struct {
 
 // closedReads are the operations a closed initiative still answers: every
 // record stays readable, and none changes until it is open again.
-var closedReads = []string{OpInitiative, OpBrief, OpPage, OpFileGet, OpFileList, OpMeasureList}
+var closedReads = []string{OpInitiative, OpBrief, OpLoad, OpOutcomes, OpPage, OpFileGet, OpFileList, OpMeasureList}
 
 // stillOpen refuses a change to the initiative item once it is closed.
 func stillOpen(item Item) error {
