@@ -2,6 +2,7 @@ package cli
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -234,7 +235,7 @@ func TestAnInitiativeIsCarriedFromItsCreationToItsClose(t *testing.T) {
 
 	// A plan done before there was an initiative joins it, with what it taught.
 	old, done := l.plan("profile", "")
-	l.run("", "task", "complete-external", done, "--version", "1", "--pr", "https://github.com/o/demo/pull/9000")
+	l.run("", "task", "complete-external", done, "--version", "1", "--pr", fmt.Sprintf("https://github.com/o/demo/pull/%d", 9000))
 	l.run("", "plan", "approve", old)
 	l.run("", "run", old)
 	l.passes("the end of the first plan", func() bool { return l.item(old).State == "done" })
