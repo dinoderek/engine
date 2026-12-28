@@ -44,8 +44,8 @@ func parseDiffArgs(registry []lanes.Lane, args []string) (diffArgs, error) {
 }
 
 // testDiff runs the required lanes and packages a change since the base can
-// reach (docs/change-gates.md), plus the race lane off CI when the change
-// touches concurrent code: the base is the unit lane's, and the lanes run
+// reach (docs/change-gates.md). Only an explicit local request adds race.
+// The base is the unit lane's, and the lanes run
 // with DEV_UNIT_BASE set to it, so incremental coverage judges the same change.
 func (t Tool) testDiff(registry []lanes.Lane, args []string) int {
 	d, err := parseDiffArgs(registry, args)
@@ -57,6 +57,9 @@ func (t Tool) testDiff(registry []lanes.Lane, args []string) int {
 	if err != nil {
 		fmt.Fprintln(t.Stderr, "dev:", err)
 		return 1
+	}
+	if slices.Contains(d.only, affected.Race) && !t.onCI() {
+		sel = sel.AddRace(registry)
 	}
 	var selected []lanes.Lane
 	for _, l := range sel.Lanes {
@@ -91,17 +94,10 @@ func (t Tool) selectByDiff(registry []lanes.Lane, flagBase string) (affected.Sel
 		return affected.Selection{}, "", err
 	}
 	graph, graphErr := affected.ReadGraph(t.Run, t.Root)
-	sel := affected.Select(registry, files, graph, graphErr)
-	if !t.onCI() {
-		if why := affected.RaceTrigger(t.Root, files); why != "" {
-			sel = sel.AddRace(registry, why)
-		}
-	}
-	return sel, base, nil
+	return affected.Select(registry, files, graph, graphErr), base, nil
 }
 
-// onCI reports whether CI is set, as on CI's runners, which never run the
-// race lane.
+// onCI reports whether CI is set.
 func (t Tool) onCI() bool {
 	if t.LookupEnv == nil {
 		return false

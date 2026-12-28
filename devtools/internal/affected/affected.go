@@ -31,7 +31,6 @@ type Selection struct {
 	Packages []string
 	Total    int    // packages in the module, when the graph was read
 	Why      string // why every required lane runs on every package; empty otherwise
-	RaceWhy  string // why the race lane was added (AddRace); empty otherwise
 }
 
 // Everything selects every required lane on every package, saying why.
@@ -148,9 +147,6 @@ func (s Selection) Describe() string {
 		text = fmt.Sprintf("%s; packages, %d of %d: %s", text, len(s.Packages), s.Total, strings.Join(s.Packages, " "))
 	case slices.ContainsFunc(s.Lanes, func(l lanes.Lane) bool { return slices.Contains(l.Command, All) }):
 		text += "; every package"
-	}
-	if s.RaceWhy != "" {
-		text += "; " + Race + ", because " + s.RaceWhy
 	}
 	return text
 }
