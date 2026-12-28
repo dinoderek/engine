@@ -29,6 +29,7 @@ type journey struct {
 	loop *telegram.Loop
 	b    *browser
 	base string
+	path string
 }
 
 func TestReportJourney(t *testing.T) {
@@ -48,8 +49,7 @@ func TestReportJourney(t *testing.T) {
 					t.Skip("no Chromium-family browser is installed")
 				}
 				j.base = startDashboardOn(t, f.url, f.token).base
-				j.b = launchBrowser(t, path)
-				j.b.viewport(1280, 900, false)
+				j.path = path
 			} else {
 				f.mustOperator("report", "settings", "pinned_status", "off")
 			}
@@ -234,8 +234,10 @@ func (j *journey) status(one control.Item) {
 	reportContains(j.t, cli, "1 of 2 busy", "heavy 1 of 1 busy", "light work only")
 	reportContains(j.t, chat, "mac  1/2", "heavy 1/1", "light work only")
 	reportContains(j.t, j.mustOperator("host", "status", "--all"), "weekly", "92%")
-	if j.b != nil {
+	if j.path != "" {
+		j.b = launchBrowser(j.t, j.path)
 		b := j.b
+		b.viewport(1280, 900, false)
 		b.navigate(j.base + "/#/now")
 		b.waitFor("Now", "document.getElementById('now-results').innerText.includes('Building layers')")
 		now := text(b, "#now-results")
@@ -265,6 +267,16 @@ func (j *journey) cleared(one control.Item) {
 	b.do("Runtime.evaluate", map[string]any{"expression": "document.querySelector('[name=pinned_status]').value='off'"})
 	tap(b, "#settings-fields button")
 	b.waitFor("saved", "document.getElementById('settings-status').innerText.includes('Settings saved.')")
+	// Status and clearing share a live inbox. Progress loads independently
+	// after four real merges, which can outlast an idle DevTools pipe.
+	var marker string
+	b.value("localStorage.setItem('report-journey', 'status'); localStorage.getItem('report-journey')", &marker)
+	check(j.t, marker == "status", "status browser did not store the isolation marker")
+	b.finish()
+	if b.cmd.ProcessState == nil {
+		j.t.Fatal("status browser still running before merges")
+	}
+	j.b = nil
 }
 
 func (j *journey) progress() {
@@ -273,10 +285,15 @@ func (j *journey) progress() {
 	reportContains(j.t, day, "Last 24 h")
 	reportContains(j.t, half, "Last 12 h")
 	views := []string{cli, day, half}
-	if j.b != nil {
-		j.b.navigate(j.base + "/#/progress?since=" + j.clock.now().Add(-24*time.Hour).Format(time.RFC3339))
-		j.b.waitFor("four sessions", "document.querySelectorAll('.slot-bar').length === 4")
-		views = append(views, text(j.b, "#progress-results"))
+	if j.path != "" {
+		b := launchBrowser(j.t, j.path)
+		b.viewport(1280, 900, false)
+		b.navigate(j.base + "/#/progress?since=" + j.clock.now().Add(-24*time.Hour).Format(time.RFC3339))
+		b.waitFor("four sessions", "document.querySelectorAll('.slot-bar').length === 4")
+		var fresh bool
+		b.value("localStorage.getItem('report-journey') === null", &fresh)
+		check(j.t, fresh, "progress browser inherited the status profile")
+		views = append(views, text(b, "#progress-results"))
 	}
 	for _, v := range views {
 		reportContains(j.t, v, "4 tasks finished: 4 on main", "1 plan and 1 one-shot completed", "Built layers", "Verified layers", "Published layers", "Fixed docs", "Speed up builds", "Server down", "10 min", "Keep the image?", "Compress layers?", "mac", "box")

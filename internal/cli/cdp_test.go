@@ -64,6 +64,7 @@ type browser struct {
 	send    io.WriteCloser
 	session string
 	stderr  *syncBuffer
+	finish  func() // close and release the slot early, or at test cleanup
 
 	mu      sync.Mutex
 	next    int
@@ -88,7 +89,8 @@ type cdpMessage struct {
 func launchBrowser(t *testing.T, path string, extra ...string) *browser {
 	t.Helper()
 	browserSlots <- struct{}{}
-	t.Cleanup(func() { <-browserSlots })
+	release := sync.OnceFunc(func() { <-browserSlots })
+	t.Cleanup(release) // also covers a failure before the browser starts
 	toBrowser, fromTest, err := os.Pipe()
 	if err != nil {
 		t.Fatal(err)
@@ -118,7 +120,11 @@ func launchBrowser(t *testing.T, path string, extra ...string) *browser {
 	_ = toBrowser.Close()
 	_ = toTest.Close()
 	go b.read(fromBrowser)
-	t.Cleanup(b.close)
+	b.finish = sync.OnceFunc(func() {
+		b.close()
+		release()
+	})
+	t.Cleanup(b.finish)
 	b.attach()
 	return b
 }

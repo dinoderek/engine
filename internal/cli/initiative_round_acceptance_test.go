@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/dinoderek/engine/internal/control"
+	"github.com/dinoderek/engine/internal/hostops"
 	"github.com/dinoderek/engine/internal/telegram"
 )
 
@@ -97,7 +98,7 @@ func TestARoundLeadsFromAPlansEndToTheNextPlansStart(t *testing.T) {
 	k.tmux("send-keys", "-t", k.window(in), "Enter")
 	k.eventually("the approval", func() bool { return k.item(next).ApprovedVersion != 0 })
 	writeExec(t, filepath.Join(k.tools, "gh"), "#!/bin/sh\n") // it is signed in
-	k.passes("the first task to start", func() bool { return k.item(task).Attempt != "" })
+	k.passes("the first task to start", task, func(t control.Item) bool { return t.Attempt != "" })
 	p := k.item(next)
 	if !p.Coordinating || p.ApprovedVersion == 0 {
 		t.Errorf("the plan: %+v; %s", p, strings.Join(k.lines("reacted"), "\n"))
@@ -150,13 +151,91 @@ func (k *keptServer) restart(meanwhile func()) {
 	k.serverProcess = startServerOn(k.t, k.home, k.db, k.tools, "--listen", k.addr)
 }
 
-// passes has the server pass over its work until ok. Its first pass is at
-// once, so a restart brings one, but it may read the host before the readiness
-// probe it asked for answers, however often it is restarted. So the fourth
-// server stays up for its second pass, 30 seconds later, which has the answer.
-func (k *keptServer) passes(what string, ok func() bool) {
+const keptProbeResult = ".local/share/engine/readiness/o/demo/result.json"
+
+// lintPlan brings forward the pass that lints an approved plan.
+// One-shot plans can dispatch in the same pass. For ordinary plans the
+// next restart is useful as soon as lint and the real readiness probe
+// finish. Restarting earlier can interrupt Git in the scratch worktree.
+// The probe publishes by rename after cleanup, and a cached answer for
+// this head is valid throughout the fixture's unchanged host config.
+func (k *keptServer) lintPlan(item control.Item) int {
 	k.t.Helper()
-	servers := 0
+	target := item.ID
+	if item.Kind == "task" {
+		item = k.pollItem(item.Plan)
+	}
+	if item.State != "approved" {
+		return 0
+	}
+	plan := item.ID
+	head := strings.TrimSpace(k.git("rev-parse", "main"))
+	path := filepath.Join(k.home, keptProbeResult)
+	// The one-shot removal runs after the initiative window closes. Its
+	// host status can outrun even a cached fetch. Hold the fake harness's
+	// auth reply until a fresh result exists, then let both turns finish.
+	poll := filepath.Join(k.home, "probe-poll")
+	k.restart(func() {
+		if !item.OneShot {
+			return
+		}
+		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+			k.t.Fatal(err)
+		}
+		if err := os.Symlink(filepath.Join(k.tools, "sleep"), poll); err != nil {
+			k.t.Fatal(err)
+		}
+	})
+	k.pollUntil("lint and readiness for "+plan, 100*time.Millisecond, func() bool {
+		ready, err := probePublished(path, head)
+		if err != nil {
+			k.t.Fatal(err)
+		}
+		if !ready {
+			return false
+		}
+		if item.OneShot {
+			return k.pollItem(target).Attempt != ""
+		}
+		state := k.pollItem(plan).State
+		return state == "planned" || state == "done"
+	})
+	if item.OneShot {
+		if err := os.Remove(poll); err != nil {
+			k.t.Fatal(err)
+		}
+	}
+	return 1
+}
+
+func probePublished(path, head string) (bool, error) {
+	data, err := os.ReadFile(path)
+	if os.IsNotExist(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	var result hostops.Readiness
+	if err := json.Unmarshal(data, &result); err != nil {
+		return false, err
+	}
+	if result.Head != head {
+		return false, nil
+	}
+	if !result.OK() {
+		return false, fmt.Errorf("readiness for %s: %+v", head, result.Checks)
+	}
+	return true, nil
+}
+
+// passes brings forward a dispatch or completion pass by restarting.
+// A cached probe still races the host read, so leave the fourth server
+// alive for its next scheduled pass.
+func (k *keptServer) passes(what, id string, reached func(control.Item) bool) {
+	k.t.Helper()
+	ok := func() bool { return reached(k.pollItem(id)) }
+	servers := k.lintPlan(k.pollItem(id))
 	k.eventually(what, func() bool {
 		if ok() {
 			return true
@@ -173,6 +252,19 @@ func (k *keptServer) passes(what string, ok func() bool) {
 		}
 		return ok()
 	})
+	// Poll the same server over HTTP, then prove the CLI reports the result.
+	if got := k.item(id); !reached(got) {
+		k.t.Fatalf("CLI did not confirm %s: %+v", what, got)
+	}
+}
+
+func (k *keptServer) pollItem(id string) control.Item {
+	k.t.Helper()
+	out := k.call(k.t, control.Request{Op: "get", ID: id})
+	if out.Item == nil {
+		k.t.Fatalf("no item for %s", id)
+	}
+	return *out.Item
 }
 
 // invites is what a loop on the stopped server's database sends a fake
@@ -194,4 +286,34 @@ func (k *keptServer) invites() []botCall {
 		closeStore(k.t, store, k.db)
 	})
 	return slices.DeleteFunc(bot.sent("sendMessage"), func(c botCall) bool { return !strings.Contains(fmt.Sprint(c.Body), "Next step") })
+}
+
+func TestProbePublication(t *testing.T) {
+	t.Parallel()
+	const ready = `{"head":"tip","checks":[{"ok":true}]}`
+	for _, tc := range []struct {
+		name    string
+		results []string
+		fail    bool
+	}{
+		{"cached", []string{ready}, false},
+		{"missing then stale then current", []string{"", `{"head":"old","checks":[{"ok":true}]}`, ready}, false},
+		{"failed check", []string{`{"head":"tip","checks":[{"ok":false}]}`}, true},
+		{"invalid publication", []string{"{"}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			path := filepath.Join(t.TempDir(), "result.json")
+			for i, data := range tc.results {
+				if data != "" {
+					writeFile(t, path, data)
+				}
+				got, err := probePublished(path, "tip")
+				want := i == len(tc.results)-1 && !tc.fail
+				if got != want || (err != nil) != tc.fail {
+					t.Fatalf("publication %q: ready %t, error %v", data, got, err)
+				}
+			}
+		})
+	}
 }
