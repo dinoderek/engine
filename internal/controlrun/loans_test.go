@@ -390,3 +390,38 @@ func TestUnknownResetProbeNeedsOrdinaryCapacity(t *testing.T) {
 		t.Fatalf("probe replay %s %s", got.ID, got.State)
 	}
 }
+
+func TestLoanReservedBeforeLimitCannotReplayAsProbe(t *testing.T) {
+	t.Parallel()
+	r := waitingCI(t)
+	r.pass(time.Minute)
+	r.h.status.Checkpoints = true
+	r.h.refuse = "temporarily busy"
+	r.pass(time.Minute)
+	b := r.attempt(r.borrower)
+	if b.State != "dispatching" || b.Refusals == 0 || b.Loan.From == "" {
+		t.Fatal(b.State)
+	}
+	r.h.refuse = ""
+	r.now = r.now.Add(time.Minute)
+	mutate(t, r.c.Service.Store, func(tx *control.Tx) error {
+		tx.PutAttempt(control.Attempt{ID: "a999", Item: r.other.ID, Host: b.Host, Harness: b.Harness, State: "ended", Limited: true, Ended: r.now})
+		return tx.Err()
+	})
+	r.restart()
+	r.pass(reconcile.ProbeEvery)
+	if got := r.attempt(r.borrower); got.ID != b.ID || got.State != "dispatching" || got.Launching {
+		t.Fatalf("probe replay %s %s", got.ID, got.State)
+	}
+	f := r.c.fleet(r.c.Config, r.c.Host)
+	inTx(t, r.c.Service.Store, func(tx *control.Tx) { f.Limits = control.HarnessLimits(tx) })
+	h, _ := f.Host(b.Host)
+	w := reconcile.Want{Host: b.Host, Harness: b.Harness, Repo: r.plan.Repo}
+	if f.CanReplayLoan(w, h) {
+		t.Fatal("probe eligible")
+	}
+	w.APIKeyName = "independent"
+	if !f.CanReplayLoan(w, h) {
+		t.Fatal("subscription blocked keyed replay")
+	}
+}

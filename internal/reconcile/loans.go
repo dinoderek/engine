@@ -33,7 +33,7 @@ func (f Fleet) matchCredit(w Want, running map[string]int, probed map[pair]bool,
 			continue
 		}
 		// A subscription probe cannot promise a working checkpoint.
-		if _, one, _ := f.gate(c.Host, c.Harness); one && w.APIKeyName == "" {
+		if f.loanProbe(w, c.Host) {
 			continue
 		}
 		load := maps.Clone(running)
@@ -91,5 +91,10 @@ func (f Fleet) Place(wants []Want) []Placement {
 // The dispatch path handles key readiness immediately before launch.
 func (f Fleet) CanReplayLoan(w Want, h HostLoad) bool {
 	v := f.verdict(w, h, w.Harness, nil)
-	return !v.skip && v.lack == "" && v.wait == ""
+	return !v.skip && v.lack == "" && v.wait == "" && !f.loanProbe(w, h.Name)
+}
+
+func (f Fleet) loanProbe(w Want, host string) bool {
+	_, one, _ := f.gate(host, w.Harness)
+	return one && w.APIKeyName == ""
 }
