@@ -19,7 +19,6 @@ func (c *Coordinator) wakeMessages(tx *control.Tx, v reconcile.View, cfg *hosts.
 		return nil
 	}
 	for _, t := range v.Sessions() {
-		sess := *t.Session
 		if !t.Listening() || v.Fleet.Parked[t.Current.ID] {
 			continue
 		}
@@ -43,10 +42,11 @@ func (c *Coordinator) wakeMessages(tx *control.Tx, v reconcile.View, cfg *hosts.
 			}
 			continue
 		}
-		if err := c.typed(cfg, at, text); err != nil {
-			return err
-		}
-		if err := c.Wake(sess, text); err != nil {
+		if _, err := c.send(cfg, t, text, at.Unsure); err != nil {
+			if at.Unsure { // as above
+				c.log("wake of %s: %v", t.ID, err)
+				continue
+			}
 			return err
 		}
 		if err := c.recordWake(v, t, last); err != nil {
@@ -148,10 +148,11 @@ func (c *Coordinator) recordWake(v reconcile.View, t reconcile.Item, last int) e
 				}
 				current.DeferredRefresh = 0
 			}
-			current.Seen, current.Woke, current.Parked = last, c.now(), false
+			current.Seen, current.Woke, current.Parked, current.Unsure = last, c.now(), false, false
 			if h, ok := tx.PendingTurn(t.Item, current); ok && h.Handoff.Offer <= last {
-				tx.HandTurn(t.ID, current.ID, true, c.now())
-				current.Wait, current.WaitingSince = control.EngineWait{}, c.now()
+				if _, handed := tx.HandTurn(t.ID, current.ID, true, c.now()); handed {
+					current.Wait, current.WaitingSince = control.EngineWait{}, c.now()
+				}
 			}
 			tx.PutAttempt(current)
 		}

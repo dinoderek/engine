@@ -33,7 +33,8 @@ const (
 	WaitIntegration = "integration-queue"
 	WaitRefresh     = "refresh"
 	// WaitFinalTurn is the acceptance task waiting for its repository's
-	// finalisation turn, which another plan (Item) holds.
+	// finalisation turn: another plan (Item) holds or is offered it, or,
+	// without an Item, engine has yet to give it to the task.
 	WaitFinalTurn = "final-turn"
 	// WaitFullGate is the acceptance task holding the turn with no final
 	// request standing; WaitMerge its final request in the merge queue.

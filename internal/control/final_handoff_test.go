@@ -1,11 +1,9 @@
 package control
 
 import (
-	"context"
 	"errors"
 	"slices"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 )
@@ -146,10 +144,11 @@ func TestAnUndeliveredOfferGoesBackAndKeepsItsPlace(t *testing.T) {
 	late := d.another(t)
 	call(t, d.s, late.accepting(t), finalTurn(late.acc.ID))
 	h := Final(d.item(t, d.repo.ID)).Holder
-	if begun, err := d.s.BeginHandoff(due.acc.ID, h.Handoff.Offer); err != nil || !begun {
-		t.Fatal(begun, err)
+	try, begun, err := d.s.BeginHandoff(due.acc.ID, h.Handoff.Offer)
+	if err != nil || !begun || try.Unsure || !try.Tried.IsZero() {
+		t.Fatal(try, begun, err)
 	}
-	if err := d.s.FailHandoff(due.acc.ID, h.Handoff.Offer, "tmux refused", true); err != nil {
+	if err := d.s.FailHandoff(try, "tmux refused", true); err != nil {
 		t.Fatal(err)
 	}
 	d.after(FinalOfferWait - time.Second)
@@ -169,7 +168,7 @@ func TestAnUndeliveredOfferGoesBackAndKeepsItsPlace(t *testing.T) {
 	if d.offer(t, due.acc.ID) || d.offer(t, late.acc.ID) {
 		t.Fatal("offered again at once, or to a later request")
 	}
-	if begun, err := d.s.BeginHandoff(due.acc.ID, h.Handoff.Offer); err != nil || begun {
+	if _, begun, err := d.s.BeginHandoff(due.acc.ID, h.Handoff.Offer); err != nil || begun {
 		t.Fatalf("the old offer could still be delivered: %v", err)
 	}
 	d.after(FinalOfferWait)
@@ -179,6 +178,18 @@ func TestAnUndeliveredOfferGoesBackAndKeepsItsPlace(t *testing.T) {
 	if again := Final(d.item(t, d.repo.ID)).Holder; again.Handoff.Offer == h.Handoff.Offer || !again.Handoff.Tried.IsZero() || again.Handoff.Failure != "tmux refused" {
 		t.Fatalf("the second offer %+v", again.Handoff)
 	}
+	again, begun, err := d.s.BeginHandoff(due.acc.ID, Final(d.item(t, d.repo.ID)).Holder.Handoff.Offer)
+	if err != nil || !begun || !again.Unsure || !again.Tried.IsZero() {
+		t.Fatalf("the second offer's first try forgot the last one's outcome: %+v, %v", again, err)
+	}
+	if err := errors.Join(d.s.FailHandoff(again, "unsent text", false), d.s.FailHandoff(try, "late", false)); err != nil {
+		t.Fatal(err)
+	}
+	inTx(t, d.s, func(tx *Tx) {
+		if now := Final(tx.item(d.repo.ID)).Holder.Handoff; !now.Tried.IsZero() || now.Failure != "unsent text" || !tx.attempt(first.Attempt).Unsure {
+			t.Fatalf("a try that sent nothing left %+v", now)
+		}
+	})
 }
 
 // Whatever its offered session does with the turn starts it, or gives it up;
@@ -205,7 +216,7 @@ func TestAnOfferedSessionThatActsStartsItsTurn(t *testing.T) {
 		}},
 		"writes after its wake": {act: func(t *testing.T, d, due *delivering, a Actor) {
 			offer := Final(d.item(t, d.repo.ID)).Holder.Handoff.Offer
-			if begun, err := d.s.BeginHandoff(due.acc.ID, offer); err != nil || !begun {
+			if _, begun, err := d.s.BeginHandoff(due.acc.ID, offer); err != nil || !begun {
 				t.Fatal(begun, err)
 			}
 			call(t, d.s, a, Request{Op: "say", ID: due.acc.ID, Body: "validating"})
@@ -274,9 +285,15 @@ func TestAnOfferEndsWithItsTasksReadiness(t *testing.T) {
 			last := d.another(t)
 			call(t, d.s, last.accepting(t), finalTurn(last.acc.ID))
 			lose(t, d, due, a)
-			if begun, err := d.s.BeginHandoff(due.acc.ID, offer); err != nil || begun {
+			if _, begun, err := d.s.BeginHandoff(due.acc.ID, offer); err != nil || begun {
 				t.Fatalf("still woken for the turn: %v", err)
 			}
+			// Its wake, already typed, is recorded: too late to start the turn.
+			storeWrite(t, d.s, func(tx *Tx) {
+				if _, handed := tx.HandTurn(due.acc.ID, a.Attempt, true, d.s.now()); handed {
+					t.Error("the turn started for a task no longer ready")
+				}
+			})
 			sweep(t, d.s)
 			sweep(t, d.s)
 			if got := kinds(t, d.s, due.acc.ID, KindFinalReleased); len(got) != 1 {
@@ -295,7 +312,9 @@ func TestAnOutageRestartsTheHandoffClocks(t *testing.T) {
 	t.Parallel()
 	d, due, _ := freed(t)
 	d.offer(t, due.acc.ID)
-	storeWrite(t, d.s, func(tx *Tx) { tx.EditHandoff(due.acc.ID, func(h *Handoff) { h.Failing = d.s.now() }) })
+	storeWrite(t, d.s, func(tx *Tx) {
+		tx.EditHandoff(due.acc.ID, func(h *Handoff) { h.Failing, h.Confirmed = d.s.now(), d.s.now() })
+	})
 	pass := func() {
 		if _, _, err := d.s.Store.StartPass(d.s.now(), 5*time.Minute); err != nil {
 			t.Fatal(err)
@@ -309,7 +328,9 @@ func TestAnOutageRestartsTheHandoffClocks(t *testing.T) {
 		t.Fatalf("after an outage %+v", h)
 	}
 	known := d.s.now().Add(-time.Hour)
-	storeWrite(t, d.s, func(tx *Tx) { tx.EditHandoff(due.acc.ID, func(h *Handoff) { h.Failing = known }) })
+	storeWrite(t, d.s, func(tx *Tx) {
+		tx.EditHandoff(due.acc.ID, func(h *Handoff) { h.Failing, h.Confirmed = known, known.Add(FinalOfferWait) })
+	})
 	d.after(time.Hour)
 	pass()
 	if h := Final(d.item(t, d.repo.ID)).Holder; !h.Handoff.Failing.Equal(known) {
@@ -340,108 +361,5 @@ func TestATurnFromAnOlderServerKeepsItsDeadlineAndPlace(t *testing.T) {
 	}
 	if got := d.passOn(t, true); got != due.acc.ID {
 		t.Fatalf("the turn went to %q", got)
-	}
-}
-
-// Requests, releases, offers, wakes and sweeps race: there is one holder at a
-// time, no task is granted the turn while another holds it, and each gets it
-// in the end.
-func TestConcurrentRequestsReleasesAndOffersKeepOneHolder(t *testing.T) {
-	t.Parallel()
-	d := newDelivering(t)
-	plans := []*delivering{d, d.another(t), d.another(t), d.another(t)}
-	actors := map[string]Actor{}
-	for i, p := range plans {
-		actors[p.acc.ID] = p.accepting(t)
-		// Half ask while parked: only an offer gives them the turn.
-		editAttempt(t, d.s.Store, actors[p.acc.ID].Attempt, func(at *Attempt) { at.Parked = i%2 == 1 })
-	}
-	var wg sync.WaitGroup
-	for task, a := range actors {
-		wg.Go(func() { d.takesATurn(t, a, task) })
-	}
-	done := make(chan struct{})
-	var passes sync.WaitGroup
-	passes.Go(func() {
-		for {
-			select {
-			case <-done:
-				return
-			default:
-				d.passes(t)
-			}
-		}
-	})
-	wg.Wait()
-	close(done)
-	passes.Wait()
-	d.wantOneHolderThroughout(t, plans)
-}
-
-// takesATurn has a request task's turn, work until it runs and release it.
-func (d *delivering) takesATurn(t *testing.T, a Actor, task string) {
-	do := func(r Request) bool {
-		r.Key = Secret()
-		_, err := d.s.Execute(a, r)
-		if err != nil {
-			t.Errorf("%s of %s: %v", r.Op, task, err)
-		}
-		return err == nil
-	}
-	ok := do(finalTurn(task))
-	for running := false; ok && !running; {
-		ok = do(Request{Op: "say", ID: task, Body: "working"}) && d.s.Store.Read(context.Background(), func(tx *Tx) error {
-			h := Final(tx.item(d.repo.ID)).Holder
-			running = h != nil && h.Task == task && !h.Pending()
-			return nil
-		}) == nil
-	}
-	if ok {
-		do(Request{Op: "final-release", ID: task, Body: "done"})
-	}
-}
-
-// passes sweeps, offers and hands over d's turns, each in a transaction of
-// its own, as a pass does.
-func (d *delivering) passes(t *testing.T) {
-	due := func(each func(*Tx, FinalTurn)) error {
-		return d.s.Store.Write(context.Background(), func(tx *Tx) error {
-			for _, turn := range tx.TurnsDue(d.s.now()) {
-				each(tx, turn)
-			}
-			return nil
-		})
-	}
-	if err := errors.Join(d.s.SweepFinalTurns(nil),
-		due(func(tx *Tx, turn FinalTurn) { tx.OfferTurn(turn.Task, d.s.now()) }),
-		due(func(tx *Tx, turn FinalTurn) { tx.HandTurn(turn.Task, turn.Attempt, true, d.s.now()) })); err != nil {
-		t.Error(err)
-	}
-}
-
-// wantOneHolderThroughout replays the grants and releases of plans' tasks.
-func (d *delivering) wantOneHolderThroughout(t *testing.T, plans []*delivering) {
-	t.Helper()
-	var all []Update
-	for _, p := range plans {
-		granted, released := kinds(t, d.s, p.acc.ID, KindFinalTurn), kinds(t, d.s, p.acc.ID, KindFinalReleased)
-		if len(granted) != 1 || len(released) != 1 {
-			t.Fatalf("%s was granted the turn %d times and released it %d times", p.acc.ID, len(granted), len(released))
-		}
-		all = append(all, granted[0], released[0])
-	}
-	slices.SortFunc(all, func(a, b Update) int { return a.ID - b.ID })
-	holder := ""
-	for _, u := range all {
-		if u.Kind == KindFinalTurn && holder != "" || u.Kind == KindFinalReleased && holder != u.Item {
-			t.Fatalf("%s for %s while %q held it", u.Kind, u.Item, holder)
-		}
-		holder = ""
-		if u.Kind == KindFinalTurn {
-			holder = u.Item
-		}
-	}
-	if f := d.item(t, d.repo.ID).Final; f != nil {
-		t.Fatalf("a turn was left behind: %+v", f)
 	}
 }

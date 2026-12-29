@@ -159,6 +159,10 @@ type Attempt struct {
 	// read its host settled before it placed anything. A session not parked
 	// is counted on its host, so it may start work at once.
 	Parked bool `json:"parked,omitempty"`
+	// Unsure is set from before a finalisation turn's wake is typed until a
+	// wake is recorded: text of engine's may stand unsent in the session's
+	// input box, so every wake looks there first.
+	Unsure bool `json:"unsure,omitempty"`
 	// DeferredRefresh is the merge request whose refresh awaits a free slot.
 	DeferredRefresh int `json:"deferred_refresh,omitempty"`
 	// CleanupWake records delivery after a merged session waited for a slot.

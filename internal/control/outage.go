@@ -31,7 +31,7 @@ func (s *Store) StartPass(now time.Time, gap time.Duration) (prev time.Time, out
 		}
 		for _, repo := range tx.ItemsByKindUnder("repo", "") {
 			if repo.Final != nil {
-				restartHandoffs(tx, repo, prev, now)
+				restartHandoffs(tx, repo, now)
 			}
 		}
 		// Nobody read the hosts meanwhile: an unreachable stretch not yet

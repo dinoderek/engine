@@ -34,16 +34,27 @@ type Handoff struct {
 	Tried time.Time `json:"tried,omitzero"`
 	// Again is when an undelivered offer may next be made.
 	Again time.Time `json:"again,omitzero"`
-	// Failing is since when each read of its host shows that the session can
-	// run, and still has no turn; Failure is the last failed delivery.
-	Failing time.Time `json:"failing,omitzero"`
-	Failure string    `json:"failure,omitempty"`
+	// Failing and Confirmed are the first and the latest of the unbroken reads
+	// of its host that show a session that can run and still has no turn;
+	// Failure is the last failed delivery.
+	Failing   time.Time `json:"failing,omitzero"`
+	Confirmed time.Time `json:"confirmed,omitzero"`
+	Failure   string    `json:"failure,omitempty"`
 }
 
-// Overdue reports whether engine has failed to give a turn long enough for
-// the operator to act.
-func (h Handoff) Overdue(now time.Time) bool {
-	return !h.Failing.IsZero() && now.Sub(h.Failing) >= FinalOfferWait
+// Overdue reports whether engine was seen to fail to give a turn for long
+// enough that the operator must act. Only a read that shows it again makes it
+// so, never time alone.
+func (h Handoff) Overdue() bool {
+	return !h.Failing.IsZero() && h.Confirmed.Sub(h.Failing) >= FinalOfferWait
+}
+
+// Unconfirmed ends the count of reads that show engine failing. One that the
+// operator must know of stands until the turn is given.
+func (h *Handoff) Unconfirmed() {
+	if !h.Overdue() {
+		h.Failing, h.Confirmed = time.Time{}, time.Time{}
+	}
 }
 
 // Pending reports whether t is offered and not yet running: it has no
@@ -117,8 +128,9 @@ func (t *Tx) PendingTurn(item Item, at Attempt) (FinalTurn, bool) {
 	return *h, true
 }
 
-// HandTurn starts the turn offered to attempt's task, and reports whether one
-// stood. told is as startTurn's.
+// HandTurn starts the turn offered to attempt's task, and reports whether it
+// did: an offer whose task is no longer ready ends instead. told is as
+// startTurn's.
 func (t *Tx) HandTurn(task, attempt string, told bool, now time.Time) (Update, bool) {
 	item := t.item(task)
 	h, ok := t.PendingTurn(item, t.attempt(attempt))
@@ -126,6 +138,10 @@ func (t *Tx) HandTurn(task, attempt string, told bool, now time.Time) (Update, b
 		return Update{}, false
 	}
 	repo := t.item(item.Repo)
+	if err := waiterReady(t, h); err != nil {
+		t.FinalByHost(repo)[h.Host].releaseTurn(t, coordinatorActor, repo, messageOf(err), now)
+		return Update{}, false
+	}
 	_, u := startTurn(t, repo, h, told, now)
 	return u, true
 }
@@ -154,7 +170,7 @@ func (t *Tx) TurnsDue(now time.Time) []FinalTurn {
 
 // OverdueTurns are the turns that plan's tasks wait for or are offered, and
 // that engine has failed to give them for too long.
-func (t *Tx) OverdueTurns(plan Item, now time.Time) []FinalTurn {
+func (t *Tx) OverdueTurns(plan Item) []FinalTurn {
 	var out []FinalTurn
 	for _, f := range t.FinalByHost(t.item(plan.Repo)) {
 		turns := f.Waiting
@@ -162,7 +178,7 @@ func (t *Tx) OverdueTurns(plan Item, now time.Time) []FinalTurn {
 			turns = append([]FinalTurn{*f.Holder}, turns...)
 		}
 		for _, w := range turns {
-			if w.Plan == plan.ID && w.Handoff.Overdue(now) {
+			if w.Plan == plan.ID && w.Handoff.Overdue() {
 				out = append(out, w)
 			}
 		}
@@ -203,13 +219,13 @@ func (t *Tx) ReturnTurn(task, why string, failed bool, now time.Time) {
 		return
 	}
 	next := *f.Holder
-	h := Handoff{Failing: next.Handoff.Failing, Failure: next.Handoff.Failure}
+	h := Handoff{Failing: next.Handoff.Failing, Confirmed: next.Handoff.Confirmed, Failure: next.Handoff.Failure}
 	when := "once its session can run"
 	switch {
 	case failed:
 		h.Again = now.Add(FinalOfferWait)
 		when = "from " + h.Again.UTC().Format(time.RFC3339)
-	case !h.Overdue(now):
+	case !h.Overdue():
 		h = Handoff{}
 	}
 	next.Handoff = h
@@ -244,34 +260,54 @@ func (t *Tx) EditHandoff(task string, change func(*Handoff)) {
 	}
 }
 
+// Try is one try at typing an offer's wake, with what stood before it.
+type Try struct {
+	Task  string
+	Offer int
+	// Tried and Unsure are the handoff's and the attempt's before the try.
+	Tried  time.Time
+	Unsure bool
+}
+
 // BeginHandoff records, before a key is typed, that offer's wake is about to
 // be. It reports false, and the wake is not typed, unless the offer still
 // stands for a task ready for it.
-func (s Service) BeginHandoff(task string, offer int) (begun bool, err error) {
+func (s Service) BeginHandoff(task string, offer int) (try Try, begun bool, err error) {
 	err = s.write(func(tx *Tx) error {
 		item := tx.item(task)
-		h, ok := tx.PendingTurn(item, tx.attempt(item.Attempt))
+		at := tx.attempt(item.Attempt)
+		h, ok := tx.PendingTurn(item, at)
 		if begun = ok && h.Handoff.Offer == offer && waiterReady(tx, h) == nil; begun {
+			try = Try{Task: task, Offer: offer, Tried: h.Handoff.Tried, Unsure: at.Unsure}
 			tx.EditHandoff(task, func(h *Handoff) { h.Tried = s.now() })
+			at.Unsure = true
+			tx.PutAttempt(at)
 		}
 		return nil
 	})
-	return begun, err
+	return try, begun, err
 }
 
-// FailHandoff records why offer's wake failed. typed is whether a key may
-// have reached the session all the same.
-func (s Service) FailHandoff(task string, offer int, why string, typed bool) error {
+// FailHandoff records why try failed. sent is whether a key of it may have
+// reached the session all the same; if none did, what stood before it stands
+// again.
+func (s Service) FailHandoff(try Try, why string, sent bool) error {
 	return s.write(func(tx *Tx) error {
-		tx.EditHandoff(task, func(h *Handoff) {
-			if h.Offer != offer {
-				return
-			}
+		item := tx.item(try.Task)
+		at := tx.attempt(item.Attempt)
+		if h, ok := tx.PendingTurn(item, at); !ok || h.Handoff.Offer != try.Offer {
+			return nil
+		}
+		tx.EditHandoff(try.Task, func(h *Handoff) {
 			h.Failure = why
-			if !typed {
-				h.Tried = time.Time{}
+			if !sent {
+				h.Tried = try.Tried
 			}
 		})
+		if !sent {
+			at.Unsure = try.Unsure
+			tx.PutAttempt(at)
+		}
 		return nil
 	})
 }
@@ -297,9 +333,9 @@ func sweepOffer(tx *Tx, repo Item, f Finalisation, h FinalTurn, now time.Time) I
 	return tx.item(repo.ID)
 }
 
-// restartHandoffs starts repo's handoff clocks again after an outage that
-// began at from: nobody tried a delivery or read a host meanwhile.
-func restartHandoffs(tx *Tx, repo Item, from, now time.Time) {
+// restartHandoffs starts repo's handoff clocks again after an outage: nobody
+// tried a delivery or read a host meanwhile.
+func restartHandoffs(tx *Tx, repo Item, now time.Time) {
 	for _, f := range tx.FinalByHost(repo) {
 		turns := f.Waiting
 		if f.Holder != nil && f.Holder.Pending() {
@@ -313,9 +349,7 @@ func restartHandoffs(tx *Tx, repo Item, from, now time.Time) {
 				if h.Offer != 0 {
 					h.Offered = now
 				}
-				if !h.Overdue(from) {
-					h.Failing = time.Time{}
-				}
+				h.Unconfirmed()
 			})
 		}
 	}

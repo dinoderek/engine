@@ -35,8 +35,9 @@ type Coordinator struct {
 	Resume func(s reconcile.Session, logged func(text string) error) error
 	Wake   func(reconcile.Session, string) error
 	// Rewake is Wake after one whose outcome is unknown: it first reads the
-	// window, and sends text left unsent there instead of typing it again,
-	// passing what it submits to logged before. Nil types it again.
+	// window, sends text left unsent there instead of typing it again, and
+	// fails with session.ErrUnsent, touching nothing, when the box holds other
+	// text. It calls logged before it sends. Nil types it again.
 	Rewake func(s reconcile.Session, text string, logged func(text string) error) error
 	// Observer, when set, keeps each pass's host reads for the session view.
 	Observer *Observer

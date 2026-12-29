@@ -291,7 +291,6 @@ func TestAHolderIsParkedOnItsFinalMerge(t *testing.T) {
 	r.g.mergeReply = &hostops.Merged{Outcome: hostops.MergePending, Code: hostops.CodePendingChecks, Reason: "pending"}
 	r.deliver(r.holder, gate)
 	r.idle(r.acc)
-	r.pass(time.Minute) // delivers its grant
 	r.pass(time.Minute)
 	if w := r.attempt(r.acc).Wait; w.Reason != control.WaitMerge || r.delivery.holder() != r.acc.ID {
 		t.Fatalf("the holder waits on %+v, the turn held by %q", w, r.delivery.holder())

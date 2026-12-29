@@ -11,6 +11,7 @@ import (
 	"github.com/dinoderek/engine/internal/control"
 	"github.com/dinoderek/engine/internal/reconcile"
 	"github.com/dinoderek/engine/internal/recovery"
+	"github.com/dinoderek/engine/internal/session"
 )
 
 // frees has the holder give up the turn.
@@ -145,6 +146,9 @@ func (r *contention) failsWakes(why error) (typed, again *int) {
 	}
 	r.c.Rewake = func(_ reconcile.Session, text string, logged func(string) error) error {
 		*again++
+		if errors.Is(why, session.ErrUnsent) {
+			return why // it touches nothing
+		}
 		return errors.Join(logged(text), why)
 	}
 	return typed, again
@@ -190,6 +194,9 @@ func TestAnUndeliverableTurnIsRetriedReturnedAndToldOnce(t *testing.T) {
 		t.Fatalf("not offered again: %+v", h)
 	}
 	r.pass(time.Minute)
+	if *typed != 1 {
+		t.Fatalf("typed %d times without a look, want the first alone", *typed)
+	}
 	notices := operatorNotices(t, r.c, r.first.ID)
 	if len(notices) != 1 || !strings.Contains(notices[0].Body, "tmux refused") || r.host.diagnoses.Load() != 0 || len(incidentsOf(t, r.c, recovery.Session)) != 0 {
 		t.Fatalf("%d diagnoses, notices %+v", r.host.diagnoses.Load(), notices)
@@ -229,7 +236,7 @@ func TestAnUncertainWakeIsReadBeforeItIsSentAgain(t *testing.T) {
 				return
 			}
 			// It may have read its thread before the grant was written.
-			r.c.Wake = func(s reconcile.Session, _ string) error { r.woke[s.Name]++; return nil }
+			r.c.Rewake = func(s reconcile.Session, _ string, _ func(string) error) error { r.woke[s.Name]++; return nil }
 			clear(r.woke)
 			r.idle(r.first)
 			r.pass(time.Minute)
@@ -238,6 +245,97 @@ func TestAnUncertainWakeIsReadBeforeItIsSentAgain(t *testing.T) {
 				t.Fatalf("told its deadline %d times", r.woke[windowOf(r.first)])
 			}
 		})
+	}
+}
+
+// Text of somebody else's in the input box is never sent and never taken for
+// the wake: the turn stays unstarted, engine's try no longer counts as in
+// doubt, and once the box is free the wake goes out.
+func TestAnotherDraftInTheBoxStartsNoTurn(t *testing.T) {
+	t.Parallel()
+	r := newContention(t, recovery.Auto)
+	r.failsWakes(errors.New("connection lost"))
+	r.frees()
+	r.pass(time.Minute)
+	r.failsWakes(session.ErrUnsent)
+	r.pass(time.Minute)
+	if h := r.turn().Holder; h == nil || !h.Pending() || !h.Handoff.Tried.IsZero() || !r.attempt(r.first).Unsure {
+		t.Fatalf("with a draft in the box: %+v", h)
+	}
+	// The operator sends the draft: that is no sign of the wake.
+	r.busy(r.first)
+	r.pass(time.Minute)
+	r.wantFree("while it works on the draft")
+	r.idle(r.first)
+	r.c.Rewake = func(s reconcile.Session, _ string, _ func(string) error) error { r.woke[s.Name]++; return nil }
+	r.pass(time.Minute)
+	r.wantTurn("once the box is free", r.first)
+	if r.woke[windowOf(r.first)] != 1 || r.attempt(r.first).Unsure {
+		t.Fatalf("woken %v, unsure %v", r.woke, r.attempt(r.first).Unsure)
+	}
+}
+
+// Ten minutes count only while each read shows that the session could run:
+// anything else on the pass that crosses them is no failure of engine's.
+func TestTheReadThatCrossesTheBoundMustConfirmTheFailure(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		block func(r *contention)
+		told  bool
+	}{
+		"confirmed":     {block: func(*contention) {}, told: true},
+		"unread host":   {block: func(r *contention) { r.h.status.RunsError = "unread" }},
+		"no heavy slot": {block: func(r *contention) { r.h.status.HeavySlots = 0 }},
+		"signed out":    {block: func(r *contention) { r.h.status.SignedOut = []string{"claude"} }},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			r := newContention(t, recovery.Auto)
+			r.failsWakes(errors.New("tmux refused"))
+			r.frees()
+			for range 10 { // the first of them starts the count
+				r.pass(time.Minute)
+			}
+			failed := func() bool {
+				return slices.ContainsFunc(operatorNotices(t, r.c, r.first.ID), func(u control.Update) bool { return strings.Contains(u.Body, "Engine cannot give") })
+			}
+			if failed() {
+				t.Fatal("told early")
+			}
+			c.block(r)
+			r.pass(time.Minute)
+			if failed() != c.told || slices.Contains(entriesOf(r.stuck(), r.first.ID), control.StuckBlocked) != c.told {
+				t.Fatalf("told %v, stuck for %q; want %v", failed(), entriesOf(r.stuck(), r.first.ID), c.told)
+			}
+		})
+	}
+}
+
+// An offer holds only its own host's merges, and only while it stands.
+func TestOnlyAStandingOfferHoldsMerges(t *testing.T) {
+	t.Parallel()
+	r := newContention(t, recovery.Auto)
+	r.failsWakes(errors.New("tmux refused"))
+	held := func() (by map[string]string) {
+		inTx(t, r.c.Service.Store, func(tx *control.Tx) {
+			repo, _ := tx.Item(r.plan.Repo)
+			by = reservedHosts(tx.FinalByHost(repo))
+		})
+		return by
+	}
+	r.frees()
+	if got := held(); len(got) != 0 {
+		t.Fatalf("a freed turn holds %v", got)
+	}
+	r.pass(time.Minute)
+	if got := held(); !maps.Equal(got, map[string]string{"devbox": r.first.ID}) {
+		t.Fatalf("the offer holds %v", got)
+	}
+	for range 5 {
+		r.pass(2 * time.Minute)
+	}
+	if got := held(); len(got) != 0 {
+		t.Fatalf("an offer taken back holds %v", got)
 	}
 }
 

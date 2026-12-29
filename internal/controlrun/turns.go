@@ -2,6 +2,7 @@ package controlrun
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -10,6 +11,7 @@ import (
 	"github.com/dinoderek/engine/internal/control"
 	"github.com/dinoderek/engine/internal/hosts"
 	"github.com/dinoderek/engine/internal/reconcile"
+	"github.com/dinoderek/engine/internal/session"
 )
 
 // settling is one settlement of the fleet's capacity: which sessions hold a
@@ -106,20 +108,23 @@ func (s settling) settle(turn control.FinalTurn) {
 	case why != "":
 		s.unconfirmed(turn)
 		return
-	case turn.Handoff.Failing.IsZero():
-		tx.EditHandoff(turn.Task, func(h *control.Handoff) { h.Failing = now })
 	}
+	tx.EditHandoff(turn.Task, func(h *control.Handoff) {
+		if h.Failing.IsZero() {
+			h.Failing = now
+		}
+		h.Confirmed = now
+	})
 	if !turn.Pending() && due {
 		tx.OfferTurn(turn.Task, now)
 	}
 }
 
-// unconfirmed restarts the count of how long engine has failed to give turn,
-// which only an unbroken run of reads makes: one the operator knows of stands
-// until the turn is given.
+// unconfirmed ends the count of how long engine has failed to give turn, which
+// only an unbroken run of reads makes.
 func (s settling) unconfirmed(turn control.FinalTurn) {
-	if h := turn.Handoff; !h.Failing.IsZero() && !h.Overdue(s.fleet.Now) {
-		s.tx.EditHandoff(turn.Task, func(h *control.Handoff) { h.Failing = time.Time{} })
+	if !turn.Handoff.Failing.IsZero() {
+		s.tx.EditHandoff(turn.Task, (*control.Handoff).Unconfirmed)
 	}
 }
 
@@ -151,29 +156,39 @@ type wake struct {
 // handOver wakes t's session with turn, the finalisation turn it is offered,
 // and starts the turn once the wake is recorded. Each try is recorded before a
 // key is typed: after a crash or a failure, the next pass first reads whether
-// the wake arrived (settle), then sends it again.
+// the wake arrived (settle), then looks at the input box and sends it again.
 func (c *Coordinator) handOver(v reconcile.View, t reconcile.Item, cfg *hosts.Config, w wake, turn control.FinalTurn) error {
-	offer := turn.Handoff.Offer
-	begun, err := c.Service.BeginHandoff(t.ID, offer)
+	try, begun, err := c.Service.BeginHandoff(t.ID, turn.Handoff.Offer)
 	if err != nil || !begun {
 		return err
 	}
-	typed := false
-	logged := func(text string) error {
-		err := c.typed(cfg, t.Current, text)
-		typed = err == nil
-		return err
-	}
-	if !turn.Handoff.Tried.IsZero() && c.Rewake != nil {
-		typed = true // the earlier try may have left keys there
-		err = c.Rewake(*t.Session, w.text, logged)
-	} else if err = logged(w.text); err == nil {
-		err = c.Wake(*t.Session, w.text)
-	}
+	sent, err := c.send(cfg, t, w.text, try.Unsure)
 	if err != nil {
-		return cmp.Or(c.Service.FailHandoff(t.ID, offer, control.Summary(err.Error()), typed), err)
+		if !sent && errors.Is(err, session.ErrUnsent) {
+			try.Tried = time.Time{} // what the box holds is not the wake
+		}
+		return cmp.Or(c.Service.FailHandoff(try, control.Summary(err.Error()), sent), err)
 	}
 	return c.recordWake(v, t, w.last)
+}
+
+// send logs text and types it into t's session. With look, an earlier try may
+// have left text there, so it reads the input box first. sent is whether a key
+// may have reached the session.
+func (c *Coordinator) send(cfg *hosts.Config, t reconcile.Item, text string, look bool) (sent bool, err error) {
+	logged := func(text string) error {
+		err := c.typed(cfg, t.Current, text)
+		sent = err == nil
+		return err
+	}
+	if look && c.Rewake != nil {
+		err = c.Rewake(*t.Session, text, logged)
+		return sent, err
+	}
+	if err = logged(text); err == nil {
+		err = c.Wake(*t.Session, text)
+	}
+	return sent, err
 }
 
 // raiseTurns raises each finalisation turn that engine has failed to give a
@@ -183,13 +198,13 @@ func (c *Coordinator) handOver(v reconcile.View, t reconcile.Item, cfg *hosts.Co
 func (c *Coordinator) raiseTurns(plan control.Item) error {
 	var overdue []control.FinalTurn
 	if err := read(c.Service.Store, func(tx *control.Tx) error {
-		overdue = tx.OverdueTurns(plan, c.now())
+		overdue = tx.OverdueTurns(plan)
 		return nil
 	}); err != nil {
 		return err
 	}
 	for _, t := range overdue {
-		detail := "Its session is idle and could run. Other merges on the host carry on between tries."
+		detail := fmt.Sprintf("Its session could run for %s without it. Other merges on the host carry on between tries.", control.FinalOfferWait)
 		if t.Handoff.Failure != "" {
 			detail = "The last wake failed: " + t.Handoff.Failure + ". " + detail
 		}
