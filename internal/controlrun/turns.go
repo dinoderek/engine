@@ -38,7 +38,7 @@ func (c *Coordinator) settleTurns(seen reconcile.Fleet) error {
 		s.running = s.fleet.Running()
 		for _, p := range sleepers {
 			s.parked[p.at.ID] = p
-			if (p.holds || p.at.CI.Borrower != "") && p.message > 0 {
+			if p.holds && p.message > 0 {
 				if !reserveWake(&s.fleet, s.running, p) && p.at.CI.Borrower != "" {
 					protect(&s.fleet, s.running, p)
 				}

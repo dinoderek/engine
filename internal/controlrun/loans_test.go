@@ -145,8 +145,8 @@ func TestRecallReturnsHoldAndRestoresOnlyUnspentWindow(t *testing.T) {
 	}
 }
 
-func TestQueuedFinalCanLendOnlyOnConfirmedCI(t *testing.T) {
-	t.Parallel()
+func queuedLoan(t *testing.T) *loanRig {
+	t.Helper()
 	r := newContention(t, recovery.Legacy)
 	r.h.status.Checkpoints = true
 	r.h.status.Slots = 1
@@ -160,24 +160,60 @@ func TestQueuedFinalCanLendOnlyOnConfirmedCI(t *testing.T) {
 		t.Fatalf("queued loan %+v %+v", at.Loan, r.attempt(r.acc).CI)
 	}
 	clear(r.woke)
+	return &loanRig{contention: r, borrower: task}
+}
+
+func TestQueuedFinalCanLendOnlyOnConfirmedCI(t *testing.T) {
+	t.Parallel()
+	r := queuedLoan(t)
 	r.g.mergeReply = &hostops.Merged{Outcome: hostops.MergeRefused, Code: hostops.CodeRed, Reason: "failed check"}
 	r.pass(time.Minute)
 	r.pass(time.Minute)
 	if r.turn().Holder != nil || r.item(r.acc.ID).State != "running" {
 		t.Fatalf("expected repair after red: %+v", r.turn())
 	}
-	loan := loanRig{contention: r, borrower: task}
-	loan.checkpoint("yield")
+	r.checkReleaseWake()
+}
+
+func TestExpiredCIWaitRecallsAfterRelease(t *testing.T) {
+	t.Parallel()
+	for _, queued := range []bool{false, true} {
+		var r *loanRig
+		if queued {
+			r = queuedLoan(t)
+		} else {
+			r = waitingCI(t)
+			r.lend()
+		}
+		r.now = r.turn().Holder.Deadline.Add(time.Second)
+		r.c.sweepTurns()
+		if r.turn().Holder != nil || len(r.updatesOf(r.acc.ID, control.KindFinalReleased)) != 1 {
+			t.Fatal("external CI did not expire")
+		}
+		r.restart()
+		r.pass(time.Minute)
+		r.checkReleaseWake()
+	}
+}
+
+func (r *loanRig) checkReleaseWake() {
+	t, task := r.t, r.borrower
+	r.checkpoint("yield")
 	r.pass(time.Minute)
 	if r.woke[windowOf(r.acc)] != 0 {
 		t.Fatal("early repair")
 	}
 	r.idle(task)
 	r.pass(time.Minute)
+	if r.woke[windowOf(r.first)] != 1 || r.woke[windowOf(r.acc)] != 0 || !r.attempt(task).Parked {
+		t.Fatalf("next turn lost priority: %v", r.woke)
+	}
+	r.h.status.Slots = 2
+	r.pass(time.Minute)
 	if r.woke[windowOf(r.acc)] != 1 || !r.attempt(task).Parked {
 		t.Fatal(r.woke)
 	}
-	// Allow both the next turn and the borrower to resume.
+	// The borrower follows the older result wake.
 	r.h.status.Slots = 3
 	r.pass(time.Minute)
 	if r.woke[windowOf(task)] != 1 {

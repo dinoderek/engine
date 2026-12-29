@@ -215,6 +215,9 @@ func (t *Tx) recalling(owner Attempt) bool {
 	if item.Attempt != owner.ID {
 		return false
 	}
+	if u, ok := t.LatestUpdate(item.ID, KindFinalReleased); ok && u.ReplyTo == owner.CI.Turn && u.ID > owner.CI.Request && u.ID > owner.Seen && u.Author != owner.ID {
+		return true
+	}
 	if owner.CI.Queued && t.pendingQueueResult(owner) {
 		return true
 	}
