@@ -205,7 +205,7 @@ func (SessionTrigger) Recheck(v View, d Decision) string {
 // when it may: the session must be live and idle, taking typed input
 // without cutting into a turn, at no dialog, permission denial or signed
 // out harness, its item at no hard stop or question, not stopped, and not
-// waiting on its merge or a cleanup. Whatever a decision says, nothing is
+// waiting on engine or a cleanup. Whatever a decision says, nothing is
 // typed into any other.
 func (v View) Wakes(id string) string {
 	t, ok := v.recoveryItem(id)
@@ -225,8 +225,8 @@ func (v View) Wakes(id string) string {
 		return t.ID + "'s session is not idle: typing would cut into a turn"
 	case t.Merge != nil:
 		return t.ID + " waits on its merge"
-	case v.Fleet.Parked[t.Current.ID]:
-		return t.ID + "'s session is parked for its cleanup"
+	case s.EngineWait.Reason != "" || v.Fleet.Parked[t.Current.ID]:
+		return t.ID + "'s session is parked until engine has the capacity to wake it"
 	}
 	return ""
 }

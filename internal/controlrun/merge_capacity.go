@@ -3,17 +3,28 @@ package controlrun
 import (
 	"cmp"
 	"slices"
+	"time"
 
 	"github.com/dinoderek/engine/internal/control"
+	"github.com/dinoderek/engine/internal/hostops"
 	"github.com/dinoderek/engine/internal/reconcile"
 	"github.com/dinoderek/engine/internal/session"
 )
 
-// A waiting executor keeps its window and credentials. Charge it again
-// before waking it, including across plans that share a host or harness.
-type mergeSleeper struct {
-	at      control.Attempt
-	heavy   bool
+// WakeSettle is how long a woken executor that still waits for its turn stays
+// charged, idle or not: its host's next reads can predate the turn its wake
+// starts.
+const WakeSettle = 2 * time.Minute
+
+// sleeper is an idle executor that waits on engine. A parked one keeps its
+// window and credentials but no capacity: charge it again before waking it,
+// including across plans that share a host or harness.
+type sleeper struct {
+	at     control.Attempt
+	heavy  bool
+	parked bool
+	wait   control.EngineWait
+	// message is the oldest update it must be woken for, or 0.
 	message int
 }
 
@@ -21,17 +32,17 @@ type mergeSleeper struct {
 // Recount windows instead of adding credits to a clamped free-slot count:
 // live windows can outnumber slots after several passes.
 func mergeCapacity(tx *control.Tx, fleet *reconcile.Fleet) {
-	var pending []mergeSleeper
-	fleet.Parked = map[string]bool{}
+	var pending []sleeper
+	fleet.Parked, fleet.Waits = map[string]bool{}, map[string]control.EngineWait{}
 	attempts := tx.ActiveAttempts()
 	for i := range fleet.Hosts {
 		h := &fleet.Hosts[i]
 		if h.Unreachable != "" || h.Status.RunsError != "" || h.Status.Slots <= 0 {
 			continue
 		}
-		pending = append(pending, parkHost(tx, h, attempts, fleet.Parked)...)
+		pending = append(pending, parkHost(tx, fleet, h, attempts)...)
 	}
-	slices.SortStableFunc(pending, func(a, b mergeSleeper) int { return cmp.Compare(a.message, b.message) })
+	slices.SortStableFunc(pending, func(a, b sleeper) int { return cmp.Compare(a.message, b.message) })
 	running := fleet.Running()
 	for _, p := range pending {
 		reserveWake(fleet, running, p)
@@ -42,7 +53,9 @@ func mergeCapacity(tx *control.Tx, fleet *reconcile.Fleet) {
 	}
 }
 
-func parkHost(tx *control.Tx, h *reconcile.HostLoad, attempts []control.Attempt, parked map[string]bool) []mergeSleeper {
+// parkHost records h's sleepers on fleet, discounts the parked ones, and
+// returns those to wake.
+func parkHost(tx *control.Tx, fleet *reconcile.Fleet, h *reconcile.HostLoad, attempts []control.Attempt) []sleeper {
 	runs := map[string]session.Record{}
 	for _, r := range h.Status.Runs {
 		runs[r.Name] = r.Record
@@ -56,16 +69,22 @@ func parkHost(tx *control.Tx, h *reconcile.HostLoad, attempts []control.Attempt,
 			}
 		}
 	}
-	var wakes []mergeSleeper
+	var wakes []sleeper
 	for _, at := range attempts {
 		if at.Host != h.Name || at.State != "running" {
 			continue
 		}
-		p, ok := sleeping(tx, *h, at, runs)
+		p, ok := sleeping(tx, *h, at, runs, fleet.Now)
 		if !ok {
 			continue
 		}
-		parked[at.ID] = true
+		if p.wait.Reason != "" {
+			fleet.Waits[at.ID] = p.wait
+		}
+		if !p.parked {
+			continue
+		}
+		fleet.Parked[at.ID] = true
 		h.Sessions[at.Harness]--
 		live--
 		if p.heavy {
@@ -80,36 +99,72 @@ func parkHost(tx *control.Tx, h *reconcile.HostLoad, attempts []control.Attempt,
 	return wakes
 }
 
-func sleeping(tx *control.Tx, h reconcile.HostLoad, at control.Attempt, runs map[string]session.Record) (mergeSleeper, bool) {
+// sleeping is at as a sleeper, when h shows its own window idle at the prompt
+// and the records show that it waits on engine. Any doubt leaves it charged.
+func sleeping(tx *control.Tx, h reconcile.HostLoad, at control.Attempt, runs map[string]session.Record, now time.Time) (sleeper, bool) {
 	item, _ := tx.Item(at.Item)
-	if item.Kind != "task" || (item.State != "in-review" && item.State != "done") || !coordinating(tx, item) {
-		return mergeSleeper{}, false
+	if item.Kind != "task" || item.Attempt != at.ID || !coordinating(tx, item) {
+		return sleeper{}, false
 	}
 	repo, _ := tx.Item(item.Repo)
 	name := sessionName(repo.Slug, control.Number(item.ID))
 	r, ok := runs[name]
 	if !ok || r.RunID != at.RunID || r.Harness != at.Harness || at.RunID == "" || at.Window == "" {
-		return mergeSleeper{}, false
+		return sleeper{}, false
 	}
 	w, ok := matchWindow(at, h.Status, name)
 	if !ok || !w.Alive || w.State != session.StateWaiting || w.Dialog || w.Background || w.AtLimit() || at.ResetsAt > 0 || at.APIKeyRejected {
-		return mergeSleeper{}, false
+		return sleeper{}, false
 	}
-	req, ok := latestRequest(tx, item.ID)
-	if !ok || req.Author != at.ID || req.ID <= at.Seen {
-		return mergeSleeper{}, false
-	}
-	entry, queued := tx.QueueEntry(item.ID)
-	first, last := pendingRange(tx, item, at)
-	if !queued || entry.Phase == control.QueueRefresh {
-		if last <= req.ID {
-			return mergeSleeper{}, false
+	p := sleeper{at: at, heavy: r.Heavy}
+	var last int
+	p.message, last = pendingRange(tx, item, at)
+	ask, turn := tx.AwaitsTurn(item, at)
+	if turn {
+		if blocked(h, at, w, ask) || now.Sub(at.Woke) < WakeSettle {
+			return sleeper{}, false
 		}
+		p.parked, p.wait = true, control.EngineWait{Reason: control.WaitFinalTurn, Request: ask.ID}
+	} else if ask, ok = p.queue(tx, item, last); !ok {
+		return sleeper{}, false
 	}
-	return mergeSleeper{at: at, heavy: r.Heavy, message: first}, true
+	switch {
+	case !turn && blocked(h, at, w, ask), p.message > 0 && !p.parked:
+		p.wait = control.EngineWait{}
+	case p.message > 0:
+		p.wait = control.EngineWait{Reason: control.WaitCapacity, Request: ask.ID, Message: p.message}
+	}
+	return p, true
 }
 
-func reserveWake(f *reconcile.Fleet, running map[string]int, p mergeSleeper) {
+// queue sets how p waits on its own merge or integration request, which it
+// returns, with last its newest undelivered update. The holder of its host's
+// finalisation turn stays charged while engine integrates its sync.
+func (p *sleeper) queue(tx *control.Tx, item control.Item, last int) (control.Update, bool) {
+	req, ok := latestRequest(tx, item.ID)
+	if item.State != "in-review" && item.State != "done" || !ok || req.Author != p.at.ID {
+		return control.Update{}, false
+	}
+	entry, queued := tx.QueueEntry(item.ID)
+	queued = queued && entry.Phase != control.QueueRefresh
+	if queued {
+		p.wait = control.EngineWait{Reason: control.WaitMerge, Request: entry.Request}
+		if entry.Plan != "" {
+			p.wait.Reason = control.WaitIntegration
+		}
+	}
+	holds := req.Kind == control.KindIntegrateRequest && tx.HoldsTurn(item, p.at)
+	p.parked = !holds && req.ID > p.at.Seen && (queued || last > req.ID)
+	return req, queued || p.parked
+}
+
+// blocked reports whether only the operator can move at's session on: its
+// harness is signed out, or a permission was denied since it made request.
+func blocked(h reconcile.HostLoad, at control.Attempt, w hostops.Window, request control.Update) bool {
+	return at.APIKeyName == "" && h.SignedOut(at.Harness) || w.Denial != nil && !w.Denial.At.Before(request.At)
+}
+
+func reserveWake(f *reconcile.Fleet, running map[string]int, p sleeper) {
 	at := p.at
 	if cap := f.Caps[at.Harness]; cap > 0 && running[at.Harness] >= cap {
 		return
@@ -128,6 +183,7 @@ func reserveWake(f *reconcile.Fleet, running map[string]int, p mergeSleeper) {
 		h.Sessions[at.Harness]++
 		running[at.Harness]++
 		f.Parked[at.ID] = false // reserved for delivery on this pass
+		f.Waits[at.ID] = control.EngineWait{Request: p.wait.Request, Message: p.message}
 		return
 	}
 }

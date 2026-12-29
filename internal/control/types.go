@@ -151,6 +151,10 @@ type Attempt struct {
 	// spell at a usage limit.
 	LimitedSince time.Time `json:"limited_since,omitzero"`
 	Seen         int       `json:"seen,omitempty"`
+	// Woke is when the session was last woken, and Wait what of engine's it
+	// waits on, zero when nothing (EngineWait).
+	Woke time.Time  `json:"woke,omitzero"`
+	Wait EngineWait `json:"wait,omitzero"`
 	// DeferredRefresh is the merge request whose refresh awaits a free slot.
 	DeferredRefresh int `json:"deferred_refresh,omitempty"`
 	// CleanupWake records delivery after a merged session waited for a slot.

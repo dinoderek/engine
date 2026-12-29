@@ -140,7 +140,7 @@ func (c *Coordinator) recordWake(v reconcile.View, t reconcile.Item, last int) e
 				}
 				current.DeferredRefresh = 0
 			}
-			current.Seen = last
+			current.Seen, current.Woke = last, c.now()
 			tx.PutAttempt(current)
 		}
 		return nil

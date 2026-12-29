@@ -90,7 +90,9 @@ The session class (`internal/controlrun/session_class.go`) keys one
 incident per cause, item and attempt, on the legacy rules' own terms
 (`recovery-inventory.md`, "session"): `session-unclaimed`,
 `session-stalled` and `session-quiet`, a planner's stall and quiet too.
-Meanwhile its stall or quiet notice waits.
+Meanwhile its stall or quiet notice waits. A wait on engine is no stall
+(`session-signals.md`): once verified, it closes the incident, escalated or
+not.
 
 A session held at a dialog, waiting after a permission denial or with
 its harness signed out goes to the operator at once, even under its
@@ -99,7 +101,7 @@ naming what holds it; the legacy notice then follows. `wake` posts the
 coordinator's message on the item, which the inbox points the idle
 session at. The applier refuses it, whatever the decision, unless the
 pass shows the session idle, at no dialog, denial, sign-in, hard stop,
-question, merge or cleanup. An incident wakes once: after that its
+question, cleanup or wait on engine. An incident wakes once: after that its
 bundles no longer allow `wake`, so a second is rejected and escalates.
 An update its attempt writes after the wake, the session's or pane input
 typed into it, verifies it, or an unclaimed session's claim; transcript

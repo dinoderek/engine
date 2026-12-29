@@ -220,8 +220,8 @@ func withSession(tx *control.Tx, item control.Item, fleet reconcile.Fleet) recon
 	repo, _ := tx.Item(item.Repo)
 	sess := observe(at, fleet, repo.Slug, control.Number(item.ID))
 	sess.APIKeyRejected = at.APIKeyName != "" && keyRejected(at.APIKeyRejected, sess.KeyAuth)
-	sess.WaitingSince, sess.IdleSince, sess.LimitedSince = at.WaitingSince, at.IdleSince, at.LimitedSince
-	sess.StallNoted = at.Notice
+	sess.StallNoted, sess.EngineWait = at.Notice, fleet.Waits[at.ID]
+	sess.WaitingSince, sess.IdleSince, sess.LimitedSince = waitingSince(at, sess.EngineWait), at.IdleSince, at.LimitedSince
 	if sess.ResetsAt == 0 && sess.Waiting {
 		sess.ResetsAt = at.ResetsAt
 	}
@@ -414,15 +414,29 @@ func spoke(at control.Attempt, sess reconcile.Session, now time.Time) time.Time 
 	return at.SessionSpoke
 }
 
-// kept is at with one pass's observation of its session applied: the starts
-// of a wait and of an idle spell, when it last spoke, a limit reset, and when it was seen live. A window
-// is recorded as seen live only while coordination runs, so a pass that
+// waitingSince is the start of at's wait for input that w, what of engine's
+// it waits on now, leaves standing: none during a wait on engine, nor when a
+// slot is first reserved to deliver w's message. A wake that keeps failing
+// leaves the clock running.
+func waitingSince(at control.Attempt, w control.EngineWait) time.Time {
+	if w.Reason != "" || w.Message != 0 && w.Message != at.Wait.Message {
+		return time.Time{}
+	}
+	return at.WaitingSince
+}
+
+// kept is at with one pass's observation of its session applied: what of
+// engine's it waits on, the starts of any other wait and of an idle spell,
+// when it last spoke, a limit reset, and when it was seen live. A window is
+// recorded as seen live only while coordination runs, so a pass that
 // overlaps a stop never dates the sighting after it.
 func kept(at control.Attempt, sess reconcile.Session, now time.Time, coordinating bool) control.Attempt {
 	if at.APIKeyName != "" {
 		at.APIKeyRejected = keyRejected(at.APIKeyRejected, sess.KeyAuth)
 	}
-	at.WaitingSince = since(at.WaitingSince, (sess.Waiting && sess.Idle() || sess.AtDialog()) && sess.ResetsAt == 0, now)
+	waiting := waitingSince(at, sess.EngineWait)
+	at.Wait = sess.EngineWait
+	at.WaitingSince = since(waiting, (sess.Waiting && sess.Idle() || sess.AtDialog()) && sess.ResetsAt == 0 && at.Wait.Reason == "", now)
 	if sess.Idle() {
 		at.SessionSpoke = spoke(at, sess, now)
 	}

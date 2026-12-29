@@ -90,6 +90,9 @@ type Session struct {
 	// waiting, or working only in a background job.
 	WaitingSince time.Time
 	IdleSince    time.Time
+	// EngineWait is what of engine's the idle session verifiably waits on:
+	// such a wait is no stall, and WaitingSince starts afresh after it.
+	EngineWait control.EngineWait
 	// StallNoted is the start, the wait or the last activity the coordinator
 	// last flagged.
 	StallNoted time.Time
@@ -127,9 +130,10 @@ func (s Session) Flagged(at time.Time) bool {
 	return s.StallNoted.Truncate(time.Second).Equal(at.Truncate(time.Second))
 }
 
-// Waited reports whether the session has waited for input for d by now.
+// Waited reports whether the session has waited for input for d by now, on
+// nothing of engine's.
 func (s Session) Waited(now time.Time, d time.Duration) bool {
-	return (s.Waiting && s.Idle() || s.AtDialog()) && s.ResetsAt <= 0 && !s.WaitingSince.IsZero() && now.Sub(s.WaitingSince) >= d
+	return s.EngineWait.Reason == "" && (s.Waiting && s.Idle() || s.AtDialog()) && s.ResetsAt <= 0 && !s.WaitingSince.IsZero() && now.Sub(s.WaitingSince) >= d
 }
 
 // AtDialog reports whether the live session is held at a dialog.

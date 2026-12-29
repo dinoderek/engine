@@ -48,9 +48,10 @@ func (c *Coordinator) endPass(err error) {
 
 // wakeOutage tells each idle session of a running task, once for this
 // outage, to retry what failed during it. A session waiting on the merge
-// queue, at a hard stop or at a dialog is not woken. A session that cannot be
-// woken is tried again on the next pass; one already woken for this outage is
-// never woken twice, which the attempt records once the wake is sent.
+// queue, parked without the capacity to run, at a hard stop or at a dialog
+// is not woken. A session that cannot be woken is tried again on the next
+// pass; one already woken for this outage is never woken twice, which the
+// attempt records once the wake is sent.
 func (c *Coordinator) wakeOutage(v reconcile.View, cfg *hosts.Config) error {
 	if c.outage == nil || c.Wake == nil {
 		return nil
@@ -61,7 +62,7 @@ func (c *Coordinator) wakeOutage(v reconcile.View, cfg *hosts.Config) error {
 	var errs []error
 	for _, t := range v.Sessions() {
 		at := t.Current
-		if t.Kind != "task" || t.State != "running" || !t.Wakeable() || at.WokenFor == key {
+		if t.Kind != "task" || t.State != "running" || !t.Wakeable() || v.Fleet.Parked[at.ID] || at.WokenFor == key {
 			continue
 		}
 		if err := c.sendOutage(cfg, t, text, key); err != nil {
@@ -82,7 +83,7 @@ func (c *Coordinator) sendOutage(cfg *hosts.Config, t reconcile.Item, text strin
 	}
 	return write(c.Service.Store, func(tx *control.Tx) error {
 		current, _ := tx.Attempt(t.Current.ID)
-		current.WokenFor = key
+		current.WokenFor, current.Woke = key, c.now()
 		tx.PutAttempt(current)
 		return nil
 	})
