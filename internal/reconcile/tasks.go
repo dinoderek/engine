@@ -19,17 +19,20 @@ func place(v View) []Action {
 		case p.Wait == "":
 			acts = append(acts, Action{Kind: Dispatch, Item: t.ID, Host: p.Host, Harness: p.Harness, Rule: p.Rule, Resume: t.Resume, Text: "ready, on " + p.Host})
 		case p.Notify:
-			a := stuck(t, placementKey(t),
-				t.ID+" cannot start on any host, even with every slot free.", p.Wait, "engine host status")
-			a.Unread = v.Fleet.keyUnread(want(t))
-			a.Why = "No host can start it, even with every slot free: " + control.Summary(p.Wait)
-			for _, r := range p.Refused {
-				a.Refused = append(a.Refused, control.RefusedPair(r.Host, r.Harness))
-			}
-			acts = append(acts, a)
+			acts = append(acts, v.unplaceable(t, p))
 		}
 	}
 	return acts
+}
+
+// unplaceable says that no host could start t, as its placement p found.
+func (v View) unplaceable(t Item, p Placement) Action {
+	a := stuck(t, placementKey(t),
+		t.ID+" cannot start on any host, even with every slot free.", p.Wait, "engine host status")
+	a.Unread = v.Fleet.keyUnread(want(t))
+	a.Why = "No host can start it, even with every slot free: " + control.Summary(p.Wait)
+	a.Ways = p.Ways
+	return a
 }
 
 // placements are the ready tasks, in start order, and where placement

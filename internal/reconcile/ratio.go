@@ -71,10 +71,14 @@ func (f Fleet) choose(w Want, free map[string]slots, running map[string]int, pro
 		}
 		reasons = append(reasons, "no free "+slotKind(f.heavy(w))+" on "+slotList(fits, free, f.heavy(w)))
 	}
-	now := slices.DeleteFunc(slices.Clone(refusing), func(r Refusing) bool {
+	refusing = slices.DeleteFunc(refusing, func(r Refusing) bool {
 		return free[r.Host].left(f.heavy(w)) < 1 || running[r.Harness] >= f.Caps[r.Harness]
 	})
-	return Placement{Wait: strings.Join(reasons, "; "), Notify: !possible, Refusing: now, Refused: refusing}
+	p := Placement{Wait: strings.Join(reasons, "; "), Notify: !possible, Refusing: refusing}
+	if p.Notify {
+		p.Ways = f.ways(w, names)
+	}
+	return p
 }
 
 func preference(name, fallback string) int {

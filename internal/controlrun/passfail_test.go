@@ -49,4 +49,15 @@ func TestPassesThatKeepFailingLeaveThePlanStuck(t *testing.T) {
 	if n := failing(); n != 0 {
 		t.Errorf("a pass succeeded and %d plans are still stuck", n)
 	}
+	// The time with no pass, as when the server was down, is no failure.
+	for range 2 {
+		if err := r.c.startPass(); err != nil {
+			t.Fatal(err)
+		}
+		r.c.endPass(errors.New("read items: database disk image is malformed"))
+		if n := failing(); n != 0 {
+			t.Errorf("%d plans stuck by passes that failed on each side of a gap", n)
+		}
+		r.now = r.now.Add(control.SchedulerFailLimit)
+	}
 }

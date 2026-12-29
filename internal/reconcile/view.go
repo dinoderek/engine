@@ -188,9 +188,9 @@ type Action struct {
 	// Unread is a Stuck that only an unread host makes: it counts after
 	// control.RefusedWaitLimit.
 	Unread bool
-	// Refused are the host × harness pairs that a Stuck item would start on
-	// but for their refusal (control.Cause.Refused).
-	Refused []string
+	// Ways are what closes each way to start a Stuck item, or its session's
+	// way on (control.Cause.Ways).
+	Ways []string
 	// Tail is the pane log's end an EndAttempt records.
 	Tail string
 	// OOM is an EndAttempt of a window its host says the kernel's OOM

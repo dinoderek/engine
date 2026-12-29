@@ -73,7 +73,7 @@ type Stuck struct {
 	// both serve Alerts and stay in process.
 	Tried  string `json:"-"`
 	causes []stuckCause
-	// asked is the host × harness that Question and Answered are about.
+	// asked is the way to start it that Question and Answered are about.
 	asked string
 }
 
@@ -87,12 +87,19 @@ type stuckCause struct {
 	fleet  bool
 	// on are the items that stop what the item waits on.
 	on []string
-	// start is set for a start that hosts refuse: the one cause that the
-	// question about the refusals, and its answer, are about. pairs are the
-	// host × harness that refuse it, or none when only recovery says so.
-	start bool
-	pairs []string
+	// ways are Cause.Ways, and start is what says so: causes about one start
+	// are one, told by the last of them.
+	ways  []string
+	start int
 }
+
+// What says that an item cannot start, from what tells least of it now:
+// recovery gave up on its start, a host has refused it, no host can take it.
+const (
+	startGivenUp = iota + 1
+	startRefused
+	startHeld
+)
 
 // Cause is a standing cause that a coordinator pass found for an item: what
 // the records alone do not show. The coordinator leaves out one that
@@ -112,9 +119,14 @@ type Cause struct {
 	// Shared names a cause of the whole fleet, the same one on every item that
 	// has it, as an unreadable configuration is: they are one alert (Alerts).
 	Shared string `json:"shared,omitempty"`
-	// Refused are the host × harness pairs (RefusedPair) whose refusal is all
-	// that keeps the item from starting: items with the same ones are one alert.
-	Refused []string `json:"refused,omitempty"`
+	// Ways are the ways open to the item but for a repair, each as what closes
+	// it, such as a refusal (RefusedWay) or a harness signed out on a host. The
+	// same repair ends the cause on every item with the same ways, so they are
+	// one alert.
+	Ways []string `json:"ways,omitempty"`
+	// Handled is set while recovery handles the cause: it holds the item only
+	// once recovery gave up on it.
+	Handled bool `json:"handled,omitempty"`
 	// Landed is a cause of a done task's session, which outlives the task.
 	Landed bool `json:"landed,omitempty"`
 	// Since is when the cause began; zero is when it was first recorded.
@@ -149,7 +161,7 @@ func (t *Tx) allCauses() []Cause {
 }
 
 // putCauses replaces scope's causes, writing only a change. A cause already
-// there keeps its start.
+// there keeps its start, which is anew once recovery no longer handles it.
 func (t *Tx) putCauses(scope string, causes []Cause, now time.Time) {
 	had := t.Causes(scope)
 	for i, c := range causes {
@@ -157,7 +169,9 @@ func (t *Tx) putCauses(scope string, causes []Cause, now time.Time) {
 			continue
 		}
 		causes[i].Since = now
-		if j := slices.IndexFunc(had, func(o Cause) bool { return o.Item == c.Item && o.Reason == c.Reason && o.Key == c.Key }); j >= 0 {
+		if j := slices.IndexFunc(had, func(o Cause) bool {
+			return o.Item == c.Item && o.Reason == c.Reason && o.Key == c.Key && o.Handled == c.Handled
+		}); j >= 0 {
 			causes[i].Since = had[j].Since
 		}
 	}
@@ -223,7 +237,8 @@ func StuckItems(tx *Tx, now time.Time) []Stuck {
 
 // stuckItems is StuckItems for a read that already holds the open questions.
 func stuckItems(tx *Tx, now time.Time, open []Update) []Stuck {
-	r := stuckRead{tx: tx, now: now, items: map[string]Item{}, handled: map[string]bool{}, covered: map[string]int{}, pair: map[string]string{}, tried: map[string]string{}, found: map[string]*Stuck{}}
+	r := stuckRead{tx: tx, now: now, items: map[string]Item{}, handled: map[string]bool{}, covered: map[string]int{}, askedWay: map[string]string{}, tried: map[string]string{},
+		gaveUp: map[string]time.Time{}, refusals: loadRefusals(tx, tx.hostNames()), found: map[string]*Stuck{}}
 	r.questions(open)
 	r.incidents()
 	r.held()
@@ -246,8 +261,12 @@ type stuckRead struct {
 	handled map[string]bool
 	// covered are the open fleet questions about items that wait to start.
 	covered map[string]int
-	// pair is the host × harness that each item's refused wait is on.
-	pair map[string]string
+	// refusals are the hosts' records of the starts they refuse, and askedWay
+	// the way to start each item that its record is about.
+	refusals refusals
+	askedWay map[string]string
+	// gaveUp is when recovery gave up on the start of each item.
+	gaveUp map[string]time.Time
 	// tried is what recovery did about each item with an open incident.
 	tried map[string]string
 	found map[string]*Stuck
@@ -377,7 +396,7 @@ func (r *stuckRead) settled() []Stuck {
 			}
 		}
 		s.Name, s.Tried = workName(r.tx, r.item(s.Item), r.item), r.tried[s.Item]
-		s.asked = r.pair[s.Item]
+		s.asked = r.askedWay[s.Item]
 		out = append(out, s)
 	}
 	slices.SortStableFunc(out, func(a, b Stuck) int {

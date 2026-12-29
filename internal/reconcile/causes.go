@@ -3,6 +3,7 @@ package reconcile
 import (
 	"cmp"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/dinoderek/engine/internal/control"
@@ -11,17 +12,21 @@ import (
 // Causes are what a pass over v finds that leaves its items stuck, for
 // control.Service.SawCauses: the conditions Decide tells as NoticeStuck,
 // each for as long as it lasts rather than once, but those recovery still
-// handles, whose notice one of handled replaces. So a cause and its notice
+// handles, whose notice one of handled replaces: of these only what holds a
+// task's start is kept, as Handled. So a cause and its notice
 // share one test and one limit. had are those the last pass recorded, some of
 // which a host that gave no answer keeps (kept).
 func Causes(v View, handled []Sighting, had []control.Cause) []control.Cause {
 	var out []control.Cause
-	for _, a := range Suppress(Decide(v.unmarked()), handled) {
-		if a.Stuck == "" {
+	now := v.unmarked()
+	acts := Decide(now)
+	for _, a := range slices.Concat(acts, now.sighted(acts, handled)) {
+		replaced := len(Suppress([]Action{a}, handled)) == 0
+		if a.Stuck == "" || replaced && !startHeld(a) {
 			continue
 		}
 		c := control.Cause{Item: a.Item, Reason: a.Stuck, Key: a.Key, Attempt: a.Attempt, Since: a.Stalled,
-			Text: cmp.Or(a.Why, a.Parts.Lead), Next: a.Parts.Next, Refused: a.Refused}
+			Text: cmp.Or(a.Why, a.Parts.Lead), Next: a.Parts.Next, Ways: a.Ways, Handled: replaced}
 		if c.Next == "" {
 			c.Next = "engine attach " + a.Item
 		}
@@ -40,6 +45,27 @@ func Causes(v View, handled []Sighting, had []control.Cause) []control.Cause {
 	out = append(out, leftBehind(v)...)
 	return append(out, v.kept(out, had, handled)...)
 }
+
+// sighted are the held starts that recovery handles though acts, the pass's own,
+// do not tell them yet, as in the pass that plans the tasks.
+func (v View) sighted(acts []Action, handled []Sighting) []Action {
+	if len(handled) == 0 {
+		return nil
+	}
+	var out []Action
+	cands, placed := placements(v)
+	for i, p := range placed {
+		a := v.unplaceable(cands[i], p)
+		told := slices.ContainsFunc(acts, func(o Action) bool { return o.Item == a.Item && o.Key == a.Key })
+		if p.Notify && !told && len(Suppress([]Action{a}, handled)) == 0 {
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
+// startHeld reports whether a says that no host could start its task.
+func startHeld(a Action) bool { return strings.HasPrefix(a.Key, "placement/") }
 
 // leftBehind are the tasks recovery moved whose old session left work
 // origin lacks: they resume nowhere else until the operator moves them

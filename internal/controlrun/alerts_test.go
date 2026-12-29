@@ -8,6 +8,7 @@ import (
 
 	"github.com/dinoderek/engine/internal/control"
 	"github.com/dinoderek/engine/internal/hostops"
+	"github.com/dinoderek/engine/internal/recovery"
 )
 
 func alertsNow(t *testing.T, c *Coordinator) []control.Alert {
@@ -83,5 +84,45 @@ func TestTasksRefusedForTheHostsSetupAreOneAlert(t *testing.T) {
 	passTo(t, c, now, start, time.Hour)
 	if got := alertsNow(t, c); len(got) != 1 || got[0].ID != "cause/refused/devbox/claude" || len(got[0].Entries) != 2 {
 		t.Errorf("alerts %+v", got)
+	}
+}
+
+// Tasks that one repair would start are in one alert in every mode of recovery,
+// and at every pass: also from when recovery gives up on them until the next
+// one, and while the host is not read.
+func TestTasksThatOneRepairStartsAreOneAlertInEveryMode(t *testing.T) {
+	t.Parallel()
+	for _, mode := range []recovery.Mode{recovery.Legacy, recovery.Auto} {
+		for name, tc := range map[string]struct {
+			breaks func(*host)
+			want   string
+		}{
+			"no binary":  {func(h *host) { h.status.Unlaunchable = map[string]string{"claude": noClaude} }, "cause/refused/devbox/claude"},
+			"signed out": {func(h *host) { h.status.SignedOut = []string{"claude"} }, "cause/signed-out/devbox/claude"},
+			"no tmux directory": {func(h *host) {
+				h.status.TmuxCwdGone = &hostops.TmuxCwdGone{Pid: 7, Dir: "/gone", Reason: "tmux server 7 runs in /gone"}
+			}, "cause/unready/devbox"},
+		} {
+			t.Run(string(mode)+"/"+name, func(t *testing.T) {
+				t.Parallel()
+				c, h, _, plan, task := setup(t)
+				now, start := fixedClock(c)
+				priorityTask(t, c, plan, "", task.ID, priorityTask(t, c, plan, "").ID, priorityTask(t, c, plan, "").ID)
+				c.Recovery = []RecoveryClass{DispatchRecovery()}
+				c.Config.Recovery = recovery.Effective(recovery.Settings{Mode: mode})
+				tc.breaks(h)
+				for i := range 40 {
+					h.outage = i == 30
+					passAt(t, c, now, start, time.Duration(i)*30*time.Second)
+					got := alertsNow(t, c)
+					if len(got) > 1 || len(got) == 1 && got[0].ID != tc.want {
+						t.Fatalf("pass %d: %+v", i, got)
+					}
+				}
+				if got := alertsNow(t, c); len(got) != 1 || len(got[0].Entries) != 3 {
+					t.Errorf("alerts %+v", got)
+				}
+			})
+		}
 	}
 }

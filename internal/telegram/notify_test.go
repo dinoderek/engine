@@ -217,6 +217,29 @@ func TestACauseToldIsNotToldAgainByEntry(t *testing.T) {
 	f.calledWith(t, "another cause", 2, 2)
 }
 
+// A task that one shared cause held and then another is told of both: the alert
+// on the first is no word of the second to the tasks that only it holds.
+func TestAnotherSharedCauseRings(t *testing.T) {
+	t.Parallel()
+	l, f, task, holds := stuckLoop(t)
+	notify(t, l, control.NotifyActions)
+	needs := func(item, way string) control.Cause {
+		c := blocked(item)
+		c.Ways, c.Text = []string{way}, "It needs "+way+"."
+		return c
+	}
+	second := another(t, l, task, "Second")
+	holds(needs(task, "a sign-in"))
+	pass(t, l, instant)
+	holds(needs(task, "a binary"), needs(second, "a binary"))
+	pass(t, l, instant)
+	pass(t, l, instant)
+	f.calledWith(t, "another cause", 2, 1)
+	if got := f.told(t, "sendMessage")[1]; got.silent || !strings.Contains(got.text, "2 items, one cause") || !strings.Contains(got.text, "a binary") {
+		t.Errorf("told %+v", got)
+	}
+}
+
 // What waits only on a failed task is in that task's alert.
 func TestADependentIsToldByItsCause(t *testing.T) {
 	t.Parallel()

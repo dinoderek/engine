@@ -301,9 +301,8 @@ type Placement struct {
 	// with a free slot and the harness under its cap. A wait for slots, a
 	// capability or anything else has none.
 	Refusing []Refusing
-	// Refused are those pairs whatever their slots and caps: with Notify, they
-	// keep the item from starting however many slots come free.
-	Refused []Refusing
+	// Ways are, with Notify, what closes each way to start it (Fleet.ways).
+	Ways []string
 }
 
 // Place walks the wanted items in start order and gives each the eligible

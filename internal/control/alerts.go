@@ -104,34 +104,33 @@ func (s Stuck) only(causes ...stuckCause) Stuck {
 	return s
 }
 
-// sharedBy is the one cause that all of causes name, or empty. A refusal by
-// some of the pairs that another cause names is that cause, and recovery that
-// gave up on a refused start tells no other than the refusal beside it.
+// lastWord is causes, with only the last word on why the item does not start.
+func lastWord(causes []stuckCause) []stuckCause {
+	last := 0
+	for _, c := range causes {
+		last = max(last, c.start)
+	}
+	return slices.DeleteFunc(slices.Clone(causes), func(c stuckCause) bool { return c.start > 0 && c.start < last })
+}
+
+// sharedBy is the one cause that all of causes name, or empty.
 func sharedBy(causes []stuckCause) string {
-	var all stuckCause
-	for _, c := range causes {
-		if c.shared != "" && len(c.pairs) >= len(all.pairs) {
-			all = c
-		}
+	causes = lastWord(causes)
+	if len(causes) == 0 || slices.ContainsFunc(causes, func(c stuckCause) bool { return c.shared != causes[0].shared }) {
+		return ""
 	}
-	for _, c := range causes {
-		part := c.start && len(all.pairs) > 0 && !slices.ContainsFunc(c.pairs, func(p string) bool { return !slices.Contains(all.pairs, p) })
-		if c.shared != all.shared && (!part || c.shared == "" && len(c.pairs) > 0) {
-			return ""
-		}
-	}
-	return all.shared
+	return causes[0].shared
 }
 
 // onlyScheduler reports whether s is stuck only because the scheduler fails.
 func (s Stuck) onlyScheduler() bool { return sharedBy(s.causes) == schedulerScope }
 
 // Covered reports whether the operator was asked about all that holds s, or
-// answered: such a question is about one host × harness's refusal to start it and
-// nothing else.
+// answered: such a question is about one host × harness's refusal to start it
+// and nothing else.
 func (s Stuck) Covered() bool {
-	return (s.Question != 0 || s.Answered) && !slices.ContainsFunc(s.causes, func(c stuckCause) bool {
-		return !c.start || len(c.pairs) > 0 && !slices.Contains(c.pairs, s.asked)
+	return (s.Question != 0 || s.Answered) && !slices.ContainsFunc(lastWord(s.causes), func(c stuckCause) bool {
+		return c.start == 0 || len(c.ways) > 0 && !slices.Contains(c.ways, s.asked)
 	})
 }
 

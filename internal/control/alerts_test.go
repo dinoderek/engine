@@ -67,9 +67,9 @@ func TestAlertsGroupOnlyByAProvenCause(t *testing.T) {
 // it, and only the refusal: an alert is owed for any other entry or cause.
 func TestAQuestionCoversOnlyTheRefusalsItIsAbout(t *testing.T) {
 	t.Parallel()
-	refusal, other := stuckCause{shared: "h", start: true}, stuckCause{text: "Another."}
+	refusal, other := stuckCause{shared: "h", start: startRefused, ways: []string{"h"}}, stuckCause{text: "Another."}
 	entry := func(item string, question int, answered bool, causes ...stuckCause) Stuck {
-		return Stuck{ID: item + "/blocked", Item: item, Reason: StuckBlocked, Question: question, Answered: answered, causes: causes}
+		return Stuck{ID: item + "/blocked", Item: item, Reason: StuckBlocked, Question: question, Answered: answered, asked: "h", causes: causes}
 	}
 	for name, tc := range map[string]struct {
 		stuck []Stuck
@@ -128,42 +128,6 @@ func TestTheStoreProvesSharedCauses(t *testing.T) {
 	})
 	if got := alertsOf(t, s, hour); !slices.Equal(got, []string{"t3/failed: t3/failed | p8/blocked"}) {
 		t.Errorf("a wait on a failed task: %q", got)
-	}
-}
-
-// What the records say of one refusal in several ways is one cause: by one of
-// the pairs that all refuse, and as what recovery gave up on. Work on an API key
-// is refused for that key.
-func TestWhichRefusalsAreOneCause(t *testing.T) {
-	t.Parallel()
-	hour := stuckAt.Add(time.Hour)
-	for name, tc := range map[string]struct {
-		change func(*Tx)
-		want   []string
-	}{
-		"one of the pairs that refuse": {func(*Tx) {}, []string{"cause/refused/box/h+mac/h: t3/blocked t5/blocked | "}},
-		"recovery gave up on one start": {func(tx *Tx) {
-			tx.PutIncident(Incident{ID: "i1", IncidentKey: IncidentKey{Class: classDispatch, Cause: causeHeld, Target: "t5"}, Escalated: stuckAt, Escalation: "spent"})
-		}, []string{"cause/refused/box/h+mac/h: t3/blocked t5/recovery | "}},
-		"one runs on an API key": {func(tx *Tx) {
-			changeItem(tx, "t5", func(it *Item) { it.APIKeyName = "team" })
-		}, []string{"cause/refused/box/h+mac/h: t3/blocked | ", "cause/refused/box/h+mac/h/team: t5/blocked | "}},
-	} {
-		s := service(t)
-		edit(t, s.Store, func(tx *Tx) {
-			stuckWorld(tx)
-			changeAttempt(tx, "a4", func(at *Attempt) { at.State, at.Reason, at.Ended = "ended", EndWaiting, stuckAt })
-			refusedAt("mac", RefusedWait{Since: stuckAt})(tx)
-			var causes []Cause
-			for _, id := range []string{"t3", "t5"} {
-				causes = append(causes, Cause{Item: id, Reason: StuckBlocked, Key: "placement/1", Refused: []string{"mac/h", "box/h"}, Since: stuckAt, Text: "No host."})
-			}
-			tx.putCauses("p2", causes, stuckAt)
-			tc.change(tx)
-		})
-		if got := alertsOf(t, s, hour); !slices.Equal(got, tc.want) {
-			t.Errorf("%s: %q, want %q", name, got, tc.want)
-		}
 	}
 }
 
@@ -409,49 +373,6 @@ func TestWhichRoundCallsNeedTheOperator(t *testing.T) {
 	} {
 		if got := tc.call.Actionable(); got != tc.want {
 			t.Errorf("%s: %v", tc.name, got)
-		}
-	}
-}
-
-// The question about a refused start covers what follows from it: no host left
-// to place the item on, and recovery that gave up on the start.
-func TestAStartsQuestionCoversWhatFollowsFromTheRefusal(t *testing.T) {
-	t.Parallel()
-	for name, tc := range map[string]struct {
-		cause func(*Tx)
-		owed  bool
-	}{
-		"no host to place it on": {func(tx *Tx) {
-			tx.putCauses("p2", []Cause{{Item: "t5", Reason: StuckBlocked, Key: "placement/1", Refused: []string{"box/h", "mac/h"}, Since: stuckAt, Text: "No host."}}, stuckAt)
-		}, false},
-		"no host for another reason": {func(tx *Tx) {
-			tx.putCauses("p2", []Cause{{Item: "t5", Reason: StuckBlocked, Key: "placement/1", Since: stuckAt, Text: "Signed out."}}, stuckAt)
-		}, true},
-		"another pair's refusal": {func(tx *Tx) {
-			tx.putCauses("p2", []Cause{{Item: "t5", Reason: StuckBlocked, Key: "placement/1", Refused: []string{"box/h"}, Since: stuckAt, Text: "No host."}}, stuckAt)
-		}, true},
-		"another block": {func(tx *Tx) {
-			tx.putCauses("p2", []Cause{{Item: "t5", Reason: StuckBlocked, Key: "push/1", Since: stuckAt, Text: "No push."}}, stuckAt)
-		}, true},
-		"recovery gave up on the start": {func(tx *Tx) {
-			tx.PutIncident(Incident{ID: "i1", IncidentKey: IncidentKey{Class: classDispatch, Cause: causeRefused, Target: "t5"}, Escalated: stuckAt, Escalation: "spent"})
-		}, false},
-		"recovery gave up on an unknown launch": {func(tx *Tx) {
-			tx.PutIncident(Incident{ID: "i1", IncidentKey: IncidentKey{Class: classDispatch, Cause: "launch-uncertain", Target: "t5"}, Escalated: stuckAt, Escalation: "spent"})
-		}, true},
-		"recovery gave up on its session": {func(tx *Tx) {
-			tx.PutIncident(Incident{ID: "i1", IncidentKey: IncidentKey{Class: "session", Cause: "idle", Target: "t5"}, Escalated: stuckAt, Escalation: "spent"})
-		}, true},
-	} {
-		s := service(t)
-		edit(t, s.Store, func(tx *Tx) {
-			stuckWorld(tx)
-			tx.PutUpdate(Update{ID: 21, Host: "mac", Kind: "ask", Recipient: "operator", RequiresReply: true, At: stuckAt, Body: "Stop?"})
-			refusedAt("mac", RefusedWait{Since: stuckAt, Question: 21})(tx)
-			tc.cause(tx)
-		})
-		if got := Alerts(readStuck(t, s, stuckAt.Add(time.Hour))); len(got) != 1 || got[0].Owed() != tc.owed {
-			t.Errorf("%s: %+v", name, got)
 		}
 	}
 }

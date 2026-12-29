@@ -178,8 +178,10 @@ func balancedPlanner(v View) []Action {
 		return []Action{{Kind: Dispatch, Item: p.ID, Host: seat.Host, Harness: seat.Harness, Rule: seat.Rule, Resume: p.Resume, Text: "no tasks yet"}}
 	}
 	if seat.Notify {
-		return []Action{stuck(p, plannerKey(p, "balance"),
-			"The planner waits: "+seat.Wait+".", "", setupCommand(v.Fleet.Local))}
+		a := stuck(p, plannerKey(p, "balance"),
+			"The planner waits: "+seat.Wait+".", "", setupCommand(v.Fleet.Local))
+		a.Ways = seat.Ways
+		return []Action{a}
 	}
 	return nil
 }
@@ -207,8 +209,10 @@ func plannerDispatch(v View) Action {
 	local, _ := v.Fleet.Host(host)
 	if _, ok := v.Fleet.Caps[harness]; ok && slices.Contains(local.Harnesses, harness) {
 		if local.SignedOut(harness) {
-			return stuck(p, plannerKey(p, "signin")+"/"+harness,
+			a := stuck(p, plannerKey(p, "signin")+"/"+harness,
 				"The planner waits: "+signedOutIs(host, harness)+".", "It starts once the harness is signed in.", setupCommand(host))
+			a.Ways = []string{signedOutWay(host, harness)}
+			return a
 		}
 		rule := control.RuleDefault
 		if p.Harness != "" {
@@ -228,16 +232,20 @@ func stall(t Item, at time.Time, a Action) []Action {
 	if t.Merge != nil {
 		return nil
 	}
-	reason, why := a.Stuck, a.Why
+	reason, why, ways := a.Stuck, a.Why, a.Ways
 	a = notice(t, fmt.Sprintf("stall/%s/%d", t.Current.ID, at.Unix()), a.Parts)
-	a.Attempt, a.Stalled, a.Stuck, a.Why = t.Current.ID, at, reason, why
+	a.Attempt, a.Stalled, a.Stuck, a.Why, a.Ways = t.Current.ID, at, reason, why, ways
 	return []Action{a}
 }
 
 // waited is what a stall says of session s, which waits for input: its
 // notice says for how long, and its cause only that it does.
 func waited(s Session, who string, now time.Time) Action {
-	return Action{Parts: WaitText(s, who, now), Stuck: control.StuckWaiting, Why: waitParts(s, who+" waits for input").Lead}
+	a := Action{Parts: WaitText(s, who, now), Stuck: control.StuckWaiting, Why: waitParts(s, who+" waits for input").Lead}
+	if s.SignedOut && !s.AtDialog() {
+		a.Ways = []string{signedOutWay(s.Host, s.Harness)}
+	}
+	return a
 }
 
 // limit is a limited session's resume or alert, unless it is at a hard

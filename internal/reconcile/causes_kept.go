@@ -4,22 +4,27 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/dinoderek/engine/internal/control"
 )
 
 // kept are the causes of had, those the last pass recorded, that found, this
 // pass's own, lacks only because a host gave no answer: silence neither ends
-// a cause nor starts its time again. One that recovery handles now, or whose
-// item moved on, is not kept.
+// a cause nor starts its time again. One that recovery handles now, but for
+// a start held (Handled), or whose item moved on, is not kept.
 func (v View) kept(found, had []control.Cause, handled []Sighting) []control.Cause {
 	still := v.unmarked().asRead()
 	var out []control.Cause
 	for _, c := range had {
 		t, ok := v.recoveryItem(c.Item)
-		if !ok || slices.ContainsFunc(found, func(o control.Cause) bool { return sameCause(o, c) }) ||
-			len(Suppress([]Action{{Kind: Notice, Item: c.Item, Key: c.Key, Attempt: c.Attempt, Stuck: c.Reason}}, handled)) == 0 {
+		a := Action{Kind: Notice, Item: c.Item, Key: c.Key, Attempt: c.Attempt, Stuck: c.Reason}
+		replaced := len(Suppress([]Action{a}, handled)) == 0
+		if !ok || slices.ContainsFunc(found, func(o control.Cause) bool { return sameCause(o, c) }) || replaced && !startHeld(a) {
 			continue
+		}
+		if replaced != c.Handled {
+			c.Handled, c.Since = replaced, time.Time{} // as if found
 		}
 		if c.Attempt != "" && c.Attempt == t.Current.ID && t.observed().Unknown || v.unpushed(t, c) ||
 			v.unplaced(still, t, c) || v.plannerUnread(still, c) {
