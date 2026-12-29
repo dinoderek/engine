@@ -69,3 +69,10 @@ func (f Fleet) Place(wants []Want) []Placement {
 	}
 	return out
 }
+
+// CanReplayLoan repeats placement eligibility for a charged reservation.
+// The dispatch path handles key readiness immediately before launch.
+func (f Fleet) CanReplayLoan(w Want, h HostLoad) bool {
+	v := f.verdict(w, h, w.Harness, nil)
+	return !v.skip && v.lack == "" && v.wait == ""
+}

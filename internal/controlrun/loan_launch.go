@@ -48,10 +48,16 @@ func (c *Coordinator) retryLoan(tx *control.Tx, at control.Attempt, item control
 		_, err := c.Service.Reassign(at.ID, at.RunID, item.Version, "the CI loan was recalled before launch")
 		return false, err
 	}
-	f.Hosts = copyLoads(f.Hosts)
+	f.Limits = control.HarnessLimits(tx)
+	f.Hosts = pausedHosts(tx, copyLoads(f.Hosts), f.Now)
 	mergeCapacity(tx, &f)
 	h, ok := f.Host(at.Host)
 	if !ok || !counted(h) || !h.Status.Checkpoints || h.Heavy > h.Status.HeavySlots || f.Running()[at.Harness] > f.Caps[at.Harness] {
+		return false, tx.Err()
+	}
+	repo, _ := tx.Item(item.Repo)
+	w := reconcile.Want{Repo: item.Repo, Host: at.Host, Harness: at.Harness, APIKeyName: at.APIKeyName, Requires: control.Requires(repo, item)}
+	if !f.CanReplayLoan(w, h) {
 		return false, tx.Err()
 	}
 	n := 0

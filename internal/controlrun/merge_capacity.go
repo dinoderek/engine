@@ -101,6 +101,7 @@ func parkHost(tx *control.Tx, fleet *reconcile.Fleet, h *reconcile.HostLoad, att
 		}
 	}
 	var parked []sleeper
+	start := len(fleet.Credits)
 	reserved, weighted := pendingLoans(tx, fleet, h, attempts)
 	live += reserved
 	heavy += weighted
@@ -126,6 +127,10 @@ func parkHost(tx *control.Tx, fleet *reconcile.Fleet, h *reconcile.HostLoad, att
 			heavy--
 		}
 		parked = append(parked, p)
+	}
+	// Replacing a charged holder cannot correct an existing overcommit.
+	if live > h.Status.Slots || heavy > h.Status.HeavySlots {
+		fleet.Credits = fleet.Credits[:start]
 	}
 	h.FreeSlots, h.Heavy = max(0, h.Status.Slots-live), heavy
 	h.FreeHeavySlots = min(h.FreeSlots, max(0, h.Status.HeavySlots-heavy))

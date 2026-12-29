@@ -379,3 +379,66 @@ func TestLoanReplayRespectsHostHolds(t *testing.T) {
 		}
 	}
 }
+
+func TestCIOvercommitSuppressesCredits(t *testing.T) {
+	t.Parallel()
+	for _, heavy := range []bool{false, true} {
+		r := waitingCI(t)
+		r.h.status.Checkpoints = true
+		r.run(r.acc).Record.Heavy = heavy
+		r.cap(5)
+		r.h.status.Slots = 2
+		r.h.status.HeavySlots = 2
+		r.h.status.Windows = append(r.h.status.Windows, hostops.Window{Name: "extra", Alive: true, State: session.StateWorking})
+		r.h.status.Runs = append(r.h.status.Runs, hostops.Run{Name: "extra", Record: session.Record{Harness: "claude", Heavy: heavy}})
+		r.pass(time.Minute)
+		if len(capacity(t, r.c).Credits) != 1 {
+			t.Fatal("missing initial credit")
+		}
+		if heavy {
+			r.h.status.HeavySlots = 1
+		} else {
+			r.h.status.Slots = 1
+		}
+		if len(capacity(t, r.c).Credits) != 0 {
+			t.Fatalf("credit above reduced limit, heavy %v", heavy)
+		}
+		r.pass(time.Minute)
+		if r.attempt(r.borrower).ID != "" {
+			t.Fatal("started above host limit")
+		}
+	}
+}
+
+func TestReplayWaitsForSubscriptionEligibility(t *testing.T) {
+	t.Parallel()
+	r := waitingCI(t)
+	r.pass(time.Minute)
+	r.h.status.Checkpoints = true
+	r.h.refuse = "temporarily busy"
+	r.pass(time.Minute)
+	b := r.attempt(r.borrower)
+	if b.State != "dispatching" || b.Refusals == 0 {
+		t.Fatal(b.State)
+	}
+	r.h.refuse = ""
+	r.h.status.SignedOut = []string{b.Harness}
+	r.pass(time.Minute)
+	if r.attempt(r.borrower).State != "dispatching" {
+		t.Fatal("launched while signed out")
+	}
+	r.h.status.SignedOut = nil
+	mutate(t, r.c.Service.Store, func(tx *control.Tx) error {
+		tx.PutAttempt(control.Attempt{ID: "a999", Item: r.other.ID, Host: b.Host, Harness: b.Harness, State: "ended", Limited: true, Ended: r.now, ResetsAt: r.now.Add(2 * time.Minute).Unix()})
+		return nil
+	})
+	r.restart()
+	r.pass(time.Minute)
+	if r.attempt(r.borrower).State != "dispatching" {
+		t.Fatal("launched during usage hold")
+	}
+	r.pass(time.Minute + reconcile.ResumeDelay)
+	if at := r.attempt(r.borrower); at.ID != b.ID || at.State != "running" {
+		t.Fatalf("after reset %s %s", at.ID, at.State)
+	}
+}
