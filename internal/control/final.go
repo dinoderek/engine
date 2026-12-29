@@ -137,7 +137,7 @@ func (s Service) finalTurn(tx *Tx, a Actor, r Request) (Response, error) {
 	mine := func(t FinalTurn) bool { return t.Task == item.ID && t.Attempt == a.Attempt }
 	var out Response
 	if f.Holder != nil && mine(*f.Holder) {
-		if u, ok := tx.HandTurn(item.ID, a.Attempt, true, now); ok {
+		if u, ok := tx.HandTurn(item.ID, a.Attempt, now); ok {
 			out.Updates = []Update{u}
 		}
 		repo = tx.item(repo.ID)
@@ -154,7 +154,7 @@ func (s Service) finalTurn(tx *Tx, a Actor, r Request) (Response, error) {
 	f = tx.FinalByHost(repo)[host]
 	if f.Holder == nil && mine(f.Waiting[0]) && !at.Parked {
 		var u Update
-		repo, u = startTurn(tx, repo, f.Waiting[0], true, now)
+		repo, u = startTurn(tx, repo, f.Waiting[0], now)
 		out.Updates = append(out.Updates, u)
 	} else if len(out.Updates) > 0 {
 		out.Updates[0].Body += " " + f.ahead(item.ID)
@@ -278,7 +278,7 @@ func (s Service) extendFinal(tx *Tx, a Actor, r Request) (Response, error) {
 		return Response{}, problem(400, "give the reason for extending the finalisation turn with --body")
 	}
 	now := s.now()
-	tx.HandTurn(item.ID, a.Attempt, true, now)
+	tx.HandTurn(item.ID, a.Attempt, now)
 	repo := tx.item(item.Repo)
 	f := tx.turnOf(repo, item.ID)
 	switch h := f.Holder; {

@@ -82,11 +82,6 @@ func (s settling) settle(turn control.FinalTurn) {
 	repo, _ := tx.Item(item.Repo)
 	sess := observe(at, s.fleet, repo.Slug, control.Number(item.ID))
 	tried := turn.Pending() && !turn.Handoff.Tried.IsZero()
-	if tried && sess.Live && sess.Working {
-		// Its wake, whose outcome was unknown, arrived.
-		tx.HandTurn(turn.Task, turn.Attempt, false, now)
-		return
-	}
 	due := turn.Pending() || !now.Before(turn.Handoff.Again)
 	why := s.unable(at, sess)
 	p, sleeps := s.parked[at.ID]
@@ -155,8 +150,9 @@ type wake struct {
 
 // handOver wakes t's session with turn, the finalisation turn it is offered,
 // and starts the turn once the wake is recorded. Each try is recorded before a
-// key is typed: after a crash or a failure, the next pass first reads whether
-// the wake arrived (settle), then looks at the input box and sends it again.
+// key is typed. After a crash or a failure its outcome is unknown, and nothing
+// the session does settles it but its own turn command: once it is at its
+// prompt, the next pass looks at the input box and sends the wake again.
 func (c *Coordinator) handOver(v reconcile.View, t reconcile.Item, cfg *hosts.Config, w wake, turn control.FinalTurn) error {
 	try, begun, err := c.Service.BeginHandoff(t.ID, turn.Handoff.Offer)
 	if err != nil || !begun {

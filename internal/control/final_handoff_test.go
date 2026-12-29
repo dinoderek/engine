@@ -9,8 +9,9 @@ import (
 )
 
 // passOn does what a pass does for the tasks due a turn on d's repository
-// whose sessions can run: it offers each the turn and starts it. told is
-// whether the wake is known to have arrived. It returns the first holder.
+// whose sessions can run: it offers each the turn and starts it. Without told
+// the turn is as an older server granted it, which nobody has told its session.
+// It returns the first holder.
 func (d *delivering) passOn(t *testing.T, told bool) string {
 	t.Helper()
 	storeWrite(t, d.s, func(tx *Tx) {
@@ -18,7 +19,10 @@ func (d *delivering) passOn(t *testing.T, told bool) string {
 			if !tx.OfferTurn(due.Task, d.s.now()) {
 				t.Errorf("%s was not offered its turn: %+v", due.Task, due)
 			}
-			tx.HandTurn(due.Task, due.Attempt, told, d.s.now())
+			if u, handed := tx.HandTurn(due.Task, due.Attempt, d.s.now()); handed && !told {
+				u.Told = false
+				tx.PutUpdate(u)
+			}
 		}
 	})
 	return d.holder(t)
@@ -87,7 +91,7 @@ func TestAFreedTurnStartsOnlyOnceItIsHandedOver(t *testing.T) {
 	})
 	d.after(5 * time.Minute)
 	sweep(t, d.s)
-	storeWrite(t, d.s, func(tx *Tx) { tx.HandTurn(due.acc.ID, h.Attempt, true, d.s.now()) })
+	storeWrite(t, d.s, func(tx *Tx) { tx.HandTurn(due.acc.ID, h.Attempt, d.s.now()) })
 	h = Final(d.item(t, d.repo.ID)).Holder
 	if !h.Granted.Equal(d.s.now()) || !h.Deadline.Equal(d.s.now().Add(FinalTurnWait)) || h.Handoff != (Handoff{}) {
 		t.Fatalf("the running turn %+v", h)
@@ -214,14 +218,6 @@ func TestAnOfferedSessionThatActsStartsItsTurn(t *testing.T) {
 			due.inReview(t, a, due.acc.ID)
 			call(t, d.s, a, finalRequest(due.acc.ID, 'c', fullGate('c')))
 		}},
-		"writes after its wake": {act: func(t *testing.T, d, due *delivering, a Actor) {
-			offer := Final(d.item(t, d.repo.ID)).Holder.Handoff.Offer
-			if _, begun, err := d.s.BeginHandoff(due.acc.ID, offer); err != nil || !begun {
-				t.Fatal(begun, err)
-			}
-			call(t, d.s, a, Request{Op: "say", ID: due.acc.ID, Body: "validating"})
-			sweep(t, d.s)
-		}},
 		"releases": {act: func(t *testing.T, d, due *delivering, a Actor) {
 			call(t, d.s, a, Request{Op: "final-release", ID: due.acc.ID, Body: "not ready"})
 		}, released: true},
@@ -244,6 +240,25 @@ func TestAnOfferedSessionThatActsStartsItsTurn(t *testing.T) {
 				t.Fatalf("the turn %+v, want deadline %s", h, want)
 			}
 		})
+	}
+}
+
+// Nothing but the task's own turn command shows that its session knows of the
+// turn: after a wake of unknown outcome, other work of its starts no window.
+func TestOtherWorkOfTheOfferedSessionStartsNoTurn(t *testing.T) {
+	t.Parallel()
+	d, due, a := freed(t)
+	d.offer(t, due.acc.ID)
+	if _, begun, err := d.s.BeginHandoff(due.acc.ID, Final(d.item(t, d.repo.ID)).Holder.Handoff.Offer); err != nil || !begun {
+		t.Fatal(begun, err)
+	}
+	call(t, d.s, a, Request{Op: "say", ID: due.acc.ID, Body: "my background job ended"})
+	sweep(t, d.s)
+	if h := Final(d.item(t, d.repo.ID)).Holder; h == nil || !h.Pending() || len(kinds(t, d.s, due.acc.ID, KindFinalTurn)) != 0 {
+		t.Fatalf("the turn started untold: %+v", h)
+	}
+	if out := call(t, d.s, a, finalTurn(due.acc.ID)); len(out.Updates) != 1 || out.Updates[0].Kind != KindFinalTurn {
+		t.Fatalf("its own command: %+v", out.Updates)
 	}
 }
 
@@ -290,7 +305,7 @@ func TestAnOfferEndsWithItsTasksReadiness(t *testing.T) {
 			}
 			// Its wake, already typed, is recorded: too late to start the turn.
 			storeWrite(t, d.s, func(tx *Tx) {
-				if _, handed := tx.HandTurn(due.acc.ID, a.Attempt, true, d.s.now()); handed {
+				if _, handed := tx.HandTurn(due.acc.ID, a.Attempt, d.s.now()); handed {
 					t.Error("the turn started for a task no longer ready")
 				}
 			})

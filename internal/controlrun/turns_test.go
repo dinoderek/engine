@@ -210,9 +210,8 @@ func TestAnUndeliverableTurnIsRetriedReturnedAndToldOnce(t *testing.T) {
 }
 
 // A try whose outcome is unknown, as after a crash between the keys and the
-// record, is settled by what the session shows: at work, its turn starts and
-// it is told its deadline, once; at its prompt, engine looks before it sends
-// the wake again.
+// record, starts nothing: engine waits for the session's prompt, looks, and
+// sends the wake again, once.
 func TestAnUncertainWakeIsReadBeforeItIsSentAgain(t *testing.T) {
 	t.Parallel()
 	for name, works := range map[string]bool{"at work": true, "at its prompt": false} {
@@ -226,24 +225,65 @@ func TestAnUncertainWakeIsReadBeforeItIsSentAgain(t *testing.T) {
 			r.restart()
 			if works {
 				r.busy(r.first)
+				r.pass(time.Minute)
+				if h := r.turn().Holder; h == nil || !h.Pending() || *again != 0 {
+					t.Fatalf("while it works, after %d looks: %+v", *again, h)
+				}
+				r.idle(r.first)
 			}
 			r.pass(time.Minute)
-			r.wantTurn("after the restart", r.first)
-			if want := map[bool]int{true: 0, false: 1}[works]; *typed != 1 || *again != want {
-				t.Fatalf("typed %d times blind and %d after a look, want 1 and %d", *typed, *again, want)
-			}
-			if !works {
-				return
-			}
-			// It may have read its thread before the grant was written.
-			r.c.Rewake = func(s reconcile.Session, _ string, _ func(string) error) error { r.woke[s.Name]++; return nil }
-			clear(r.woke)
-			r.idle(r.first)
-			r.pass(time.Minute)
+			r.wantTurn("at its prompt", r.first)
 			r.pass(3 * time.Minute)
-			if r.woke[windowOf(r.first)] != 1 {
-				t.Fatalf("told its deadline %d times", r.woke[windowOf(r.first)])
+			if *typed != 1 || *again != 1 {
+				t.Fatalf("typed %d times blind and %d after a look, want 1 and 1", *typed, *again)
 			}
+		})
+	}
+}
+
+// What the session does for other reasons while its wake is failing is no sign
+// that the wake arrived: its turn starts, whole, only once it is told.
+func TestOtherWorkAfterAFailedWakeStartsNoTurn(t *testing.T) {
+	t.Parallel()
+	for name, act := range map[string]func(r *contention){
+		"its background job ends": func(r *contention) {
+			w := sessionWindow(r.h, r.first)
+			w.State, w.Background = session.StateWorking, false
+			r.execute(r.firstW, control.Request{Op: "say", ID: r.first.ID, Body: "The job ended"})
+			r.pass(time.Minute)
+			r.idle(r.first)
+		},
+		"the server was away": func(r *contention) { r.now = r.now.Add(OutageGap) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			r := newContention(t, recovery.Auto)
+			w := sessionWindow(r.h, r.first)
+			w.State, w.Background = session.StateWorking, true
+			r.failsWakes(errors.New("ssh refused"))
+			var sent []string
+			r.frees()
+			r.pass(time.Minute)
+			if h := r.turn().Holder; h == nil || !h.Pending() || h.Task != r.first.ID {
+				t.Fatalf("the offer %+v", h)
+			}
+			act(r)
+			r.pass(time.Minute)
+			if h := r.turn().Holder; h != nil && !h.Pending() {
+				t.Fatalf("the turn started untold: %+v", h)
+			}
+			r.c.Rewake = func(s reconcile.Session, text string, _ func(string) error) error {
+				if s.Name == windowOf(r.first) {
+					sent = append(sent, text)
+				}
+				return nil
+			}
+			r.pass(time.Minute)
+			r.wantTurn("once told", r.first)
+			if len(sent) == 0 || !strings.Contains(sent[0], "engine updates "+r.first.ID) {
+				t.Fatalf("sent %q, want the turn's wake first", sent)
+			}
+			r.wantCalm("throughout", r.first)
 		})
 	}
 }

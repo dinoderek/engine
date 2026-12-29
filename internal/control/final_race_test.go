@@ -107,7 +107,7 @@ func (r turnRace) passes(t *testing.T) {
 	}
 	if err := errors.Join(s.SweepFinalTurns(nil),
 		due(func(tx *Tx, turn FinalTurn) { tx.OfferTurn(turn.Task, s.now()) }),
-		due(func(tx *Tx, turn FinalTurn) { tx.HandTurn(turn.Task, turn.Attempt, true, s.now()) })); err != nil {
+		due(func(tx *Tx, turn FinalTurn) { tx.HandTurn(turn.Task, turn.Attempt, s.now()) })); err != nil {
 		t.Error(err)
 	}
 }

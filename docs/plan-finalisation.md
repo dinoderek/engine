@@ -43,9 +43,9 @@ Each repository grants one turn per acceptance host (`internal/control/final_hos
   session a slot. That pass writes a `final-offer`, holds other merges and
   wakes it. The recorded wake, or the task's own turn command writes
   `final-turn` and starts the deadline, `control.FinalTurnWait`. An untyped
-  offer goes back once its session stops qualifying. A failed wake is
-  retried under one offer, after reading whether the session is at work
-  and its input box empty. After `control.FinalOfferWait`, `final-returned`
+  offer goes back once its session stops qualifying. Nothing
+  else it does starts a turn. A failed wake is retried under one offer, at
+  the prompt, after reading the input box. After `control.FinalOfferWait`, `final-returned`
   takes the offer back: merges resume for as long, and later waiters stay
   behind it.
 - **Engine's failure.** A first waiter that could run for `FinalOfferWait`

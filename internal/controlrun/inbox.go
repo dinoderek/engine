@@ -150,7 +150,7 @@ func (c *Coordinator) recordWake(v reconcile.View, t reconcile.Item, last int) e
 			}
 			current.Seen, current.Woke, current.Parked, current.Unsure = last, c.now(), false, false
 			if h, ok := tx.PendingTurn(t.Item, current); ok && h.Handoff.Offer <= last {
-				if _, handed := tx.HandTurn(t.ID, current.ID, true, c.now()); handed {
+				if _, handed := tx.HandTurn(t.ID, current.ID, c.now()); handed {
 					current.Wait, current.WaitingSince = control.EngineWait{}, c.now()
 				}
 			}

@@ -100,20 +100,17 @@ func trimWaiting(tx *Tx, repo Item, host string, now time.Time) Item {
 }
 
 // startTurn starts next's turn, waiting for or offered repo's on its host,
-// now. told is whether its session knows: its update then wakes no one.
-func startTurn(tx *Tx, repo Item, next FinalTurn, told bool, now time.Time) (Item, Update) {
+// now. Its session knows, by its own command or a recorded wake, so the update
+// wakes no one.
+func startTurn(tx *Tx, repo Item, next FinalTurn, now time.Time) (Item, Update) {
 	f := tx.FinalByHost(repo)[next.Host]
 	f.Waiting = slices.DeleteFunc(slices.Clone(f.Waiting), func(w FinalTurn) bool { return w.Task == next.Task })
-	tried := next.Handoff.Tried
 	next.Granted, next.Deadline, next.Handoff = now, now.Add(FinalTurnWait), Handoff{}
-	if !told {
-		next.Handoff.Tried = tried
-	}
 	f.Holder = &next
 	u := tx.AppendUpdate(coordinatorActor, Request{ID: next.Task, ReplyTo: next.Asked}, KindFinalTurn, fmt.Sprintf(
 		"Granted %s's finalisation turn on %s until %s: only other merges on this host wait. Another host, an in-flight merge or an outside push can still land and leave your PR behind. Bring %s current with the default branch, validate its tip under the acceptance gate contract and request delivery with engine task merge-ready.",
 		repo.ID, f.host, next.Deadline.UTC().Format(time.RFC3339), next.Plan), now)
-	u.Told = told
+	u.Told = true
 	tx.PutUpdate(u)
 	return putFinal(tx, repo, f), u
 }
@@ -129,9 +126,10 @@ func (t *Tx) PendingTurn(item Item, at Attempt) (FinalTurn, bool) {
 }
 
 // HandTurn starts the turn offered to attempt's task, and reports whether it
-// did: an offer whose task is no longer ready ends instead. told is as
-// startTurn's.
-func (t *Tx) HandTurn(task, attempt string, told bool, now time.Time) (Update, bool) {
+// did: an offer whose task is no longer ready ends instead. Only the task's
+// own turn command and a recorded wake call it: nothing else its session does
+// shows that it knows of the turn.
+func (t *Tx) HandTurn(task, attempt string, now time.Time) (Update, bool) {
 	item := t.item(task)
 	h, ok := t.PendingTurn(item, t.attempt(attempt))
 	if !ok {
@@ -142,7 +140,7 @@ func (t *Tx) HandTurn(task, attempt string, told bool, now time.Time) (Update, b
 		t.FinalByHost(repo)[h.Host].releaseTurn(t, coordinatorActor, repo, messageOf(err), now)
 		return Update{}, false
 	}
-	_, u := startTurn(t, repo, h, told, now)
+	_, u := startTurn(t, repo, h, now)
 	return u, true
 }
 
@@ -313,16 +311,14 @@ func (s Service) FailHandoff(try Try, why string, sent bool) error {
 }
 
 // sweepOffer settles h, the turn offered on f's host, without its host: it
-// ends with its task's readiness, starts if its session has acted since its
-// wake, and goes back once undelivered for FinalOfferWait.
+// ends with its task's readiness, and goes back once undelivered for
+// FinalOfferWait.
 func sweepOffer(tx *Tx, repo Item, f Finalisation, h FinalTurn, now time.Time) Item {
 	err := waiterReady(tx, h)
 	switch {
 	case err != nil:
 		repo, _ = f.releaseTurn(tx, coordinatorActor, repo, messageOf(err), now)
 		return repo
-	case !h.Handoff.Tried.IsZero() && tx.NewestBy(h.Attempt) > h.Handoff.Offer:
-		tx.HandTurn(h.Task, h.Attempt, true, now)
 	case now.Sub(h.Handoff.Offered) >= FinalOfferWait:
 		why := "it could not be delivered within " + FinalOfferWait.String()
 		if h.Handoff.Failure != "" {
@@ -363,14 +359,7 @@ func (t *Tx) Wakes(item Item, at Attempt, u Update) bool {
 		h, ok := t.PendingTurn(item, at)
 		return ok && h.Handoff.Offer == u.ID
 	case KindFinalTurn:
-		return !u.Told && !t.actedOn(item, at, u)
+		return !u.Told
 	}
 	return true
-}
-
-// actedOn reports whether at has worked on since u started the turn it holds
-// on evidence that its wake arrived.
-func (t *Tx) actedOn(item Item, at Attempt, u Update) bool {
-	h := t.FinalByHost(t.item(item.Repo))[at.Host].Holder
-	return h != nil && h.Attempt == at.ID && u.ReplyTo == h.Asked && !h.Handoff.Tried.IsZero() && t.NewestBy(at.ID) > u.ID
 }
