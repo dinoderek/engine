@@ -199,7 +199,7 @@ func TestOnlyAWriteIsBoundedInTime(t *testing.T) {
 	if readBound || !writeBound || writeLeft > writeTimeout {
 		t.Fatalf("read bounded %v; write bounded %v with %v left, want at most %v", readBound, writeBound, writeLeft, writeTimeout)
 	}
-	s.Store.writeTimeout = time.Nanosecond
+	s.Store.writeTimeout = 0 // Expire synchronously, before the write can start.
 	if err := s.Store.Write(context.Background(), func(*Tx) error { return nil }); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("a write past its bound: %v", err)
 	}

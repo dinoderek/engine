@@ -45,6 +45,20 @@ func storeAsRows(tx *Tx, repo, run string) {
 	}
 }
 
+// The race detector slows the thousands of individual INSERTs needed to
+// rebuild a large fixture. Allow extra time only for that rewrite.
+func storeLargeRunsAsRows(t *testing.T, s Service, repo string, runs ...string) {
+	t.Helper()
+	timeout := s.Store.writeTimeout
+	s.Store.writeTimeout = time.Minute
+	defer func() { s.Store.writeTimeout = timeout }()
+	writeTx(t, s, func(tx *Tx) {
+		for _, run := range runs {
+			storeAsRows(tx, repo, run)
+		}
+	})
+}
+
 func writeTx(t *testing.T, s Service, fn func(*Tx)) {
 	t.Helper()
 	if err := s.Store.Write(bg, func(tx *Tx) error { fn(tx); return tx.Err() }); err != nil {
@@ -142,7 +156,6 @@ func TestEveryReaderReadsBlocksAsItReadsRows(t *testing.T) {
 	records := map[string]gate.Record{"plain": gateRecord("plain", at), "interleaved": interleaved("interleaved", at), "untested": untested,
 		"bare": bare, "many": generatedGate("many", at, largeGate())}
 	s := service(t)
-	s.Store.writeTimeout = time.Minute // the race detector slows the rewrite to rows
 	var runs []string
 	for name, rec := range records {
 		runs = append(runs, name)
@@ -162,11 +175,7 @@ func TestEveryReaderReadsBlocksAsItReadsRows(t *testing.T) {
 			t.Errorf("%s reads back changed", name)
 		}
 	}
-	writeTx(t, s, func(tx *Tx) {
-		for _, run := range runs {
-			storeAsRows(tx, "r1", run)
-		}
-	})
+	storeLargeRunsAsRows(t, s, "r1", runs...)
 	if n := rowsWhere(t, s, "gate_blocks", "TRUE"); n != 0 {
 		t.Fatalf("%d blocks left", n)
 	}
@@ -340,7 +349,7 @@ func TestARunsBlocksTakeASixthOfItsRows(t *testing.T) {
 	empty := used()
 	timed("store the run", func() { putRun(t, s, "r1", rec, fixtureNow()) })
 	blocks := used() - empty
-	timed("store its rows instead", func() { writeTx(t, s, func(tx *Tx) { storeAsRows(tx, "r1", "run") }) })
+	timed("store its rows instead", func() { storeLargeRunsAsRows(t, s, "r1", "run") })
 	rows := used() - empty
 	timed("convert them", func() { writeTx(t, s, func(tx *Tx) { tx.fail(tx.packGateRun("r1", "run")) }) })
 	if after := used() - empty; after > blocks+rows/100 {
