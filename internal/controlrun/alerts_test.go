@@ -142,23 +142,7 @@ func TestSessionsThatOneSignInHoldsAreOneAlertInEveryMode(t *testing.T) {
 	for _, mode := range []recovery.Mode{recovery.Legacy, recovery.Advise, recovery.Auto} {
 		t.Run(string(mode), func(t *testing.T) {
 			t.Parallel()
-			c, h, _, plan, task := setup(t)
-			now, start := fixedClock(c)
-			other := priorityTask(t, c, plan, "")
-			priorityTask(t, c, plan, "", task.ID, other.ID)
-			for range 3 {
-				pass(t, c)
-			}
-			for _, it := range []control.Item{task, other} {
-				claim(t, c, it)
-			}
-			c.Recovery = []RecoveryClass{SessionRecovery()}
-			c.Config.Recovery = recovery.Effective(recovery.Settings{Mode: mode})
-			h.status.SignedOut = []string{"claude"}
-			for i := range h.status.Windows {
-				w := &h.status.Windows[i]
-				w.State, w.LastActivity = session.StateWaiting, start.Unix()
-			}
+			c, _, now, start := signedOutSessions(t, mode)
 			for i := range 30 {
 				passAt(t, c, now, start, time.Duration(i)*time.Minute)
 				onlyAlert(t, c, "cause/signed-out/devbox/claude")
@@ -173,5 +157,33 @@ func TestSessionsThatOneSignInHoldsAreOneAlertInEveryMode(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// signedOutSessions is a coordinator with two running sessions that wait since
+// start on a harness signed out on their host, in recovery mode mode.
+func signedOutSessions(t *testing.T, mode recovery.Mode) (c *Coordinator, h *host, now *time.Time, start time.Time) {
+	t.Helper()
+	c, h, _, plan, task := setup(t)
+	now, start = fixedClock(c)
+	other := priorityTask(t, c, plan, "")
+	priorityTask(t, c, plan, "", task.ID, other.ID)
+	for range 3 {
+		pass(t, c)
+	}
+	for _, it := range []control.Item{task, other} {
+		claim(t, c, it)
+	}
+	c.Recovery = []RecoveryClass{SessionRecovery()}
+	c.Config.Recovery = recovery.Effective(recovery.Settings{Mode: mode})
+	h.status.SignedOut = []string{"claude"}
+	h.waitSince(start)
+	return c, h, now, start
+}
+
+// waitSince has every session on h wait for input since at.
+func (h *host) waitSince(at time.Time) {
+	for i := range h.status.Windows {
+		h.status.Windows[i].State, h.status.Windows[i].LastActivity = session.StateWaiting, at.Unix()
 	}
 }

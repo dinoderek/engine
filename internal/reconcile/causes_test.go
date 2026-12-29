@@ -113,14 +113,14 @@ func TestAStuckNoticeHasAReasonAndAnyOtherHasNone(t *testing.T) {
 	}
 }
 
-// A cause recovery handles is left out, one of a session whose host went
+// A cause recovery handles is marked so, one of a session whose host went
 // unread is kept, and one of another execution is not.
 func TestCausesLeaveRecoverysAndKeepAnUnreadHosts(t *testing.T) {
 	t.Parallel()
 	v := view(plan("planned"), with(task(2, "running"), waitingFor(StallWait)))
 	handled := []Sighting{{Trigger: SessionTrigger{}, Observation: Observation{
 		IncidentKey: control.IncidentKey{Target: "t2", Cause: CauseStalled}, Attempt: "a2"}}}
-	if got := Causes(v, handled, nil); len(got) != 0 {
+	if got := Causes(v, handled, nil); len(got) != 1 || !got[0].Handled {
 		t.Errorf("recovery's cause: %+v", got)
 	}
 	had := Causes(v, nil, nil)
@@ -130,7 +130,11 @@ func TestCausesLeaveRecoverysAndKeepAnUnreadHosts(t *testing.T) {
 	if got := Causes(v, nil, had); !slices.Equal(causeIDs(got), causeIDs(had)) || len(got) != 1 {
 		t.Errorf("an unread host's cause: %+v, want %+v", got, had)
 	}
-	had[0].Attempt = "a1"
+	had[0].Ended = true
+	if got := Causes(v, nil, had); len(got) != 0 {
+		t.Errorf("one that ended: %+v", got)
+	}
+	had[0].Ended, had[0].Attempt = false, "a1"
 	if got := Causes(v, nil, had); len(got) != 0 {
 		t.Errorf("another execution's cause: %+v", got)
 	}

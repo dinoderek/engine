@@ -23,7 +23,8 @@ type Alert struct {
 // only where the records prove it: all that holds each is the same shared
 // cause, or one waits on nothing but what others hold up. A cause of the whole
 // fleet is an alert apart from what else holds the item. An open question tells
-// its own, so a StuckQuestion entry is in none.
+// its own, so a StuckQuestion entry is in none, nor is one that only recovery
+// that gave up on what no longer stands makes.
 func Alerts(stuck []Stuck) []Alert {
 	var out []Alert
 	at := map[string]int{}
@@ -70,9 +71,9 @@ func Alerts(stuck []Stuck) []Alert {
 }
 
 // split is s for each of its causes of the whole fleet, which no question about
-// the item covers, and s for the rest, if any is left.
+// the item covers, and s for the rest that still stands, if any is left.
 func (s Stuck) split() (fleet []Stuck, rest Stuck, left bool) {
-	own := slices.DeleteFunc(slices.Clone(s.causes), func(c stuckCause) bool { return c.fleet })
+	own := slices.DeleteFunc(slices.Clone(s.causes), func(c stuckCause) bool { return c.fleet || c.over })
 	for _, c := range s.causes {
 		if !c.fleet {
 			continue
@@ -85,12 +86,12 @@ func (s Stuck) split() (fleet []Stuck, rest Stuck, left bool) {
 		fleet = append(fleet, f)
 	}
 	switch {
-	case len(fleet) == 0:
-		return nil, s, true
 	case len(own) == 0:
-		return fleet, s, false
+		return fleet, s, len(s.causes) == 0
+	case len(own) < len(s.causes) || slices.ContainsFunc(own, func(c stuckCause) bool { return c.repaired }):
+		return fleet, s.only(own...), true
 	}
-	return fleet, s.only(own...), true
+	return nil, s, true
 }
 
 // only is s for causes alone, some of its own.

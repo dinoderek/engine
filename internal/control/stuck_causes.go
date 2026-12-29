@@ -82,14 +82,16 @@ func (r *stuckRead) incidents() {
 			c := stuckCause{since: inc.Escalated, next: "engine recovery status",
 				text: sentence(fmt.Sprintf("Recovery gave up on its %s incident %s (%s): %s", inc.Class, inc.ID, inc.Cause, Summary(inc.Escalation)))}
 			if inc.refusedStart() {
-				r.gaveUp[id], c.start = inc.Escalated, startGivenUp
+				r.gaveUp[id+"/"+StuckBlocked], c.start = inc.Escalated, startGivenUp
 				if host, harness, w, ok := r.refusals.find(id); ok {
 					refusal := r.refusedBy(id, host, harness, w.Since)
 					c.ways, c.shared = refusal.ways, refusal.shared
 				}
 			}
-			if inc.Class == classSession && inc.Cause == causeStalled {
-				r.gaveUp[id], c.wait = inc.Escalated, true
+			if inc.stalled() {
+				at, _ := r.tx.Attempt(inc.Attempt)
+				r.gaveUp[id+"/"+StuckWaiting], c.wait = inc.Escalated, inc.ID
+				c.over = at.State == "ended" // its next execution waits anew
 			}
 			r.addCause(id, StuckRecovery, c)
 			continue
@@ -325,6 +327,10 @@ func (r *stuckRead) failures() {
 // Landed one. A delivered plan's are of its cleanup.
 func (r *stuckRead) causes() {
 	for _, c := range r.tx.allCauses() {
+		if c.Ended {
+			r.ended[c.Item+"/"+c.Reason] = true
+			continue
+		}
 		if !r.runs(c.Item) || !c.Landed && Closed(r.item(c.Item).State) && r.item(c.Item).Kind == "task" ||
 			c.After > 0 && cmp.Or(c.Seen, r.now).Sub(c.Since) < c.After {
 			continue
@@ -334,8 +340,8 @@ func (r *stuckRead) causes() {
 				continue
 			}
 		}
-		found := stuckCause{since: c.Since, text: c.Text, next: c.Next, shared: c.Shared, fleet: c.Shared != "", ways: c.Ways}
-		if gaveUp, ok := r.gaveUp[c.Item]; c.Handled && !ok {
+		found := stuckCause{since: c.Since, text: c.Text, next: c.Next, shared: c.Shared, fleet: c.Shared != "", ways: c.Ways, repaired: c.Repaired}
+		if gaveUp, ok := r.gaveUp[c.Item+"/"+c.Reason]; c.Handled && !ok {
 			continue
 		} else if c.Handled && gaveUp.After(c.Since) {
 			found.since = gaveUp

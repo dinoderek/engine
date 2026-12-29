@@ -91,8 +91,11 @@ type stuckCause struct {
 	// are one, told by the last of them.
 	ways  []string
 	start int
-	// wait is set for recovery that gave up on a session's wait.
-	wait bool
+	// wait is the incident of recovery that gave up on a session's wait.
+	wait string
+	// repaired is Cause.Repaired, and over is set for recovery that gave up on
+	// what no longer stands.
+	repaired, over bool
 }
 
 // What says that an item cannot start, from what tells least of it now:
@@ -129,6 +132,11 @@ type Cause struct {
 	// Handled is set while recovery handles the cause: it holds the item only
 	// once recovery gave up on it.
 	Handled bool `json:"handled,omitempty"`
+	// Ended is set once the cause no longer stands, while the incident of
+	// recovery that gave up on it is still open. Repaired is set on a session's
+	// wait that outlasted the repair it waited for (followCauses).
+	Ended    bool `json:"ended,omitempty"`
+	Repaired bool `json:"repaired,omitempty"`
 	// Landed is a cause of a done task's session, which outlives the task.
 	Landed bool `json:"landed,omitempty"`
 	// Since is when the cause began; zero is when it was first recorded.
@@ -202,7 +210,7 @@ func (t *Tx) sweepCauses() {
 // SawCauses replaces plan's standing causes with those a coordinator pass
 // found. A cause found again keeps when it began.
 func (s Service) SawCauses(plan string, causes []Cause) error {
-	return s.write(func(tx *Tx) error { tx.putCauses(plan, causes, s.now()); return nil })
+	return s.write(func(tx *Tx) error { tx.putCauses(plan, followCauses(tx, plan, causes), s.now()); return nil })
 }
 
 // AddCause adds c to plan's standing causes until its next whole pass: a pass
@@ -240,7 +248,7 @@ func StuckItems(tx *Tx, now time.Time) []Stuck {
 // stuckItems is StuckItems for a read that already holds the open questions.
 func stuckItems(tx *Tx, now time.Time, open []Update) []Stuck {
 	r := stuckRead{tx: tx, now: now, items: map[string]Item{}, handled: map[string]bool{}, covered: map[string]int{}, askedWay: map[string]string{}, tried: map[string]string{},
-		gaveUp: map[string]time.Time{}, refusals: loadRefusals(tx, tx.hostNames()), found: map[string]*Stuck{}}
+		gaveUp: map[string]time.Time{}, ended: map[string]bool{}, refusals: loadRefusals(tx, tx.hostNames()), found: map[string]*Stuck{}}
 	r.questions(open)
 	r.incidents()
 	r.held()
@@ -267,9 +275,11 @@ type stuckRead struct {
 	// the way to start each item that its record is about.
 	refusals refusals
 	askedWay map[string]string
-	// gaveUp is when recovery gave up on the start of each item, or on its
-	// session's wait.
+	// gaveUp is when recovery gave up on the start of an item, or on its
+	// session's wait, by item and reason.
 	gaveUp map[string]time.Time
+	// ended are the causes that no longer stand, as gaveUp.
+	ended map[string]bool
 	// tried is what recovery did about each item with an open incident.
 	tried map[string]string
 	found map[string]*Stuck
@@ -379,31 +389,12 @@ func (r *stuckRead) queued(s Stuck) bool {
 	return queued || s.Reason == StuckWaiting && r.tx.WaitsOnEngine(r.item(s.Item))
 }
 
-// unblocked gives recovery that gave up on a session's wait the repair that
-// would end the wait: the entry that says so stands for the wait (settled).
-func (r *stuckRead) unblocked() {
-	for _, key := range r.order {
-		s, gaveUp := r.found[key], (*Stuck)(nil)
-		if s != nil && s.Reason == StuckWaiting && !r.queued(*s) {
-			gaveUp = r.found[s.Item+"/"+StuckRecovery]
-		}
-		if gaveUp == nil || sharedBy(s.causes) == "" {
-			continue
-		}
-		for i := range gaveUp.causes {
-			if c := &gaveUp.causes[i]; c.wait {
-				c.ways, c.shared, c.next = s.causes[0].ways, s.causes[0].shared, s.causes[0].next
-			}
-		}
-	}
-}
-
 // settled are the entries that stand, longest first. A session's wait or
 // quiet is dropped while the item is stuck for what explains it, or while
 // its merge or integration is queued, and a wait while it is engine's.
 func (r *stuckRead) settled() []Stuck {
 	r.fold()
-	r.unblocked()
+	r.follow()
 	explained := map[string]bool{}
 	for _, s := range r.found {
 		if s.Reason != StuckWaiting && s.Reason != StuckQuiet {

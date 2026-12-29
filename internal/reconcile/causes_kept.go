@@ -11,8 +11,8 @@ import (
 
 // kept are the causes of had, those the last pass recorded, that found, this
 // pass's own, lacks only because a host gave no answer: silence neither ends
-// a cause nor starts its time again. One that recovery handles now, but for
-// one with Ways, or whose item moved on, is not kept.
+// a cause nor starts its time again. One that recovery handles now, unless
+// followed, or whose item moved on, is not kept.
 func (v View) kept(found, had []control.Cause, handled []Sighting) []control.Cause {
 	still := v.unmarked().asRead()
 	var out []control.Cause
@@ -20,7 +20,7 @@ func (v View) kept(found, had []control.Cause, handled []Sighting) []control.Cau
 		t, ok := v.recoveryItem(c.Item)
 		a := Action{Kind: Notice, Item: c.Item, Key: c.Key, Attempt: c.Attempt, Stuck: c.Reason}
 		replaced := len(Suppress([]Action{a}, handled)) == 0
-		if !ok || slices.ContainsFunc(found, func(o control.Cause) bool { return sameCause(o, c) }) || replaced && len(c.Ways) == 0 {
+		if !ok || slices.ContainsFunc(found, func(o control.Cause) bool { return sameCause(o, c) }) || replaced && !followed(a) || c.Ended {
 			continue
 		}
 		if replaced != c.Handled {
