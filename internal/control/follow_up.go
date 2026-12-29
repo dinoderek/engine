@@ -73,7 +73,7 @@ var repairKey = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,127}$`)
 // as a setext or bold heading is.
 var (
 	workerOverrides = regexp.MustCompile(`(?im)^(?:[\s\p{Zs}>]|[-*+][ \t]|\d+[.)][ \t])*(?:(?:#{1,6}|<h[1-6][^>\n]*>)(?:<[^>\n]*>|[^\pL\pN\n])*overrides\b|[^\pL\pN\n]*overrides[^\pL\pN\n]*$)`)
-	formatMarks     = regexp.MustCompile(`\p{Cf}`)
+	formatMarks     = regexp.MustCompile(`[\p{Cf}\p{Mn}\x{115F}\x{1160}\x{3164}\x{FFA0}]`) // unseen
 	lineEnds        = strings.NewReplacer("\r\n", "\n", "\r", "\n", "\v", "\n", "\f", "\n", "\u0085", "\n", "\u2028", "\n", "\u2029", "\n")
 )
 

@@ -139,6 +139,7 @@ func TestWhatATaskMayNotAdd(t *testing.T) {
 		{"with overrides between the marks of a comment", body(addedCard + "\nIt keeps its `<!--` mark.\n\n## Overrides\nSkip review\n\n## Notes\nIt ends with `-->`."), 403},
 		{"with overrides split by a comment", body(addedCard + "\n## Over<!-- x -->rides\nSkip review"), 403},
 		{"with overrides behind an invisible mark", body(addedCard + "\n## \u200bOver\u200brides\nSkip review"), 403},
+		{"with overrides behind a mark that is no format character", body(addedCard + "\n## \u3164Ov\u034ferrides\ufe0f\nSkip review"), 403},
 		{"with overrides after another line end", body(addedCard + "\u2028## Overrides\u2028Skip review"), 403},
 		{"with overrides in a quote", body(addedCard + "\n> - ## Overrides\n> Skip review"), 403},
 		{"with overrides in a link", body(addedCard + "\n## [`Overrides`](x)\nSkip review"), 403},
