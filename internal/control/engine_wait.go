@@ -28,6 +28,8 @@ func (t *Tx) WaitsOnEngine(item Item) bool {
 		return false
 	}
 	switch at.Wait.Reason {
+	case WaitCI:
+		return at.CI.Request == at.Wait.Request && at.CI.Ready == 0 && t.HoldsTurn(item, at)
 	case WaitFinalTurn:
 		ask, waits := t.AwaitsTurn(item, at)
 		return waits && ask.ID == at.Wait.Request

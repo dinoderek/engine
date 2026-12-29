@@ -32,9 +32,7 @@ type Service struct {
 	Hosts func() HostStatus
 	// RecoveryPolicy reads the policy the coordinator holds; nil reports none.
 	RecoveryPolicy func() RecoveryPolicyStatus
-	// CheckAPIKey checks a task's selection of a named API key for its
-	// harness against the fleet config; nil refuses every selection. A
-	// *Problem it returns keeps its status; any other error is a 400.
+	// CheckAPIKey validates the key and harness. Nil refuses all keys.
 	CheckAPIKey func(name, harness string) error
 	// CheckAPIKeyHost validates the current declaration before a keyed move.
 	CheckAPIKeyHost func(name, harness, host string) error
@@ -401,6 +399,8 @@ func (s Service) apply(tx *Tx, a Actor, r Request) (Response, error) {
 		return s.mergeQueue(tx, a, r.ID)
 	case "integrate-request":
 		return s.integrateRequest(tx, a, r)
+	case "checkpoint", "final-wait":
+		return s.cooperate(tx, a, r)
 	case "final-turn":
 		return s.finalTurn(tx, a, r)
 	case "final-extend":

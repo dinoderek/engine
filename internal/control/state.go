@@ -260,6 +260,14 @@ func (s Service) reserveAttempt(tx *Tx, a Actor, r Request, item Item) (Response
 	repo := tx.item(item.Repo)
 	_, name, _ := cutSlug(repo.Slug)
 	at := Attempt{ID: id, Item: item.ID, Host: r.Body, Harness: r.State, APIKeyName: key, RunID: fmt.Sprintf("%s-%d-%s", name, Number(item.ID), id), State: "dispatching", Started: s.now()}
+	if r.Lender != "" {
+		if a.Role != "coordinator" || item.Kind != "task" {
+			return Response{}, problem(403, "only the coordinator lends to executors")
+		}
+		if err := tx.lend(&at, r.Lender, s.now()); err != nil {
+			return Response{}, err
+		}
+	}
 	secret := Secret()
 	tx.PutCredential(digest([]byte(secret)), Actor{Name: id, Role: "worker", Attempt: id})
 	tx.PutAttempt(at)
@@ -390,6 +398,9 @@ func (s Service) CheckLaunch(id, attempt string) (LaunchCheck, error) {
 		}
 		if OwnQuestion(tx, item.ID) > 0 {
 			return problem(409, "operator question is unresolved")
+		}
+		if err := s.checkLoanLaunch(tx, item, at); err != nil {
+			return err
 		}
 		if item.Kind == "task" {
 			if text := tx.item(item.Repo).Instructions; text != nil {

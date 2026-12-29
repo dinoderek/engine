@@ -54,6 +54,8 @@ ops, each printing one JSON object:
   close-pr --repo <owner/repo> --pr <n> --branch <name>
                                      close a dropped task's open PR, only while
                                      its head is that branch, which stays
+  final-ci --repo <owner/repo> --pr <n> --head <sha> --plan-branch <name> --plan-tip <sha> --check <name>...
+                                     read final PR checks without merging
   merge --repo <owner/repo> --pr <n> --head <sha> --method squash|merge|rebase
         [--plan-branch <name> --plan-tip <sha> --check <name>...]
         [--plan-held-base <sha> --plan-tree <sha>] [--behind-approval <update|rule-json>]
@@ -197,6 +199,7 @@ func dispatch(op string, args []string, d Deps, in io.Reader) (any, error) {
 		"unchanged":    func() (any, error) { return Unchanged(d, diff.RunID, diff.Branch, diff.Base) },
 		"work-diff":    func() (any, error) { return WorkDiff(d, diff) },
 		"release":      func() (any, error) { return release(d, name, rel) },
+		"final-ci":     func() (any, error) { pending, err := FinalCI(d, merge); return CIStatus{Pending: pending}, err },
 		"merge":        func() (any, error) { return Merge(d, merge) },
 		"ready":        func() (any, error) { return Ready(d, ready) },
 		"typed":        func() (any, error) { return LogTyped(d, req.RunID, hash) },
@@ -260,7 +263,7 @@ func dispatch(op string, args []string, d Deps, in io.Reader) (any, error) {
 		fs.BoolVar(&rel.done, "done", false, "")
 		fs.BoolVar(&rel.dropped, "dropped", false, "")
 		fs.StringVar(&rel.head, "head", "", "")
-	case "merge":
+	case "merge", "final-ci":
 		fs.StringVar(&merge.Repo, "repo", "", "")
 		fs.IntVar(&merge.PR, "pr", 0, "")
 		fs.StringVar(&merge.Head, "head", "", "")

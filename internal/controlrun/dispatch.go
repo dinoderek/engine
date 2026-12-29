@@ -22,7 +22,7 @@ import (
 // launches it where a places it.
 func (c *Coordinator) dispatch(tx *control.Tx, a reconcile.Action, cfg *hosts.Config) error {
 	item, _ := tx.Item(a.Item)
-	out, err := c.Service.DispatchAt(tx, item, a.Host, a.Harness, a.Rule)
+	out, err := c.Service.DispatchAt(tx, item, control.LaunchSlot{Host: a.Host, Harness: a.Harness, Rule: a.Rule, Lender: a.Lender})
 	if err != nil {
 		return err
 	}
@@ -260,6 +260,9 @@ func kickoff(item control.Item, at control.Attempt, reviewer hosts.TierModel, re
 		"Execution: %s. Reviewer model: %s, effort %s. Reviewer harness: %s. "+
 		"The repository's tests, review and pinned-head merge rules apply. Read the server plan-source reference before working.",
 		role, item.ID, item.Kind, item.ID, at.ID, reviewer.Model, reviewer.Effort, at.Harness)
+	if at.Loan.From != "" {
+		text += " Run engine task checkpoint " + item.ID + " now and before each expensive stage, including gates and reviews. On yield record your next step with engine step and end the turn. Resume there on wake without skipping any gate."
+	}
 	if resume {
 		text += " This is a resume: an earlier attempt already worked on this " + item.Kind + ". Its branch holds the work it pushed; " +
 			"read the updates since it started, check what the branch already has, and continue from there."
@@ -291,7 +294,7 @@ func (c *Coordinator) reconcileDispatches(root string, fleet reconcile.Fleet, cf
 				}
 				continue
 			}
-			if err := c.reconcileDispatch(tx, item, at, h, cfg); err != nil {
+			if err := c.reconcileDispatch(tx, item, at, fleet, cfg); err != nil {
 				return err
 			}
 		}
@@ -337,7 +340,8 @@ func (c *Coordinator) endRefusedDispatches() error {
 	return nil
 }
 
-func (c *Coordinator) reconcileDispatch(tx *control.Tx, item control.Item, at control.Attempt, h reconcile.HostLoad, cfg *hosts.Config) error {
+func (c *Coordinator) reconcileDispatch(tx *control.Tx, item control.Item, at control.Attempt, fleet reconcile.Fleet, cfg *hosts.Config) error {
+	h, _ := fleet.Host(at.Host)
 	for _, r := range h.Status.Runs {
 		if r.Record.RunID == at.RunID {
 			if r.Record.APIKeyName != at.APIKeyName {
@@ -349,6 +353,11 @@ func (c *Coordinator) reconcileDispatch(tx *control.Tx, item control.Item, at co
 				continue
 			}
 			return c.Service.Started(at.ID, window, r.PaneKey, r.Record.Branch)
+		}
+	}
+	if at.Loan.From != "" {
+		if retry, err := c.retryLoan(tx, at, item, fleet); err != nil || !retry {
+			return err
 		}
 	}
 	if why := h.KeyProblem(at.APIKeyName, at.Harness, cfg.CheckAPIKeyHost); why != "" {

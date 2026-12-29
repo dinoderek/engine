@@ -39,10 +39,15 @@ type Finalisation struct {
 // FinalTurn is one acceptance task's request for its repository's turn,
 // waiting, offered (Pending) or granted.
 type FinalTurn struct {
-	Kept bool   `json:"kept,omitempty"`
-	Host string `json:"host,omitempty"`
-	Task string `json:"task"`
-	Plan string `json:"plan"`
+	// Recalled bounds the merge hold even when an external blocker
+	// interrupts the capacity delay credited from Paused.
+	Recalled  time.Time     `json:"recalled,omitzero"`
+	Paused    time.Time     `json:"paused,omitzero"`
+	Remaining time.Duration `json:"remaining,omitempty"`
+	Kept      bool          `json:"kept,omitempty"`
+	Host      string        `json:"host,omitempty"`
+	Task      string        `json:"task"`
+	Plan      string        `json:"plan"`
 	// Attempt is the execution that asked: the turn is its alone.
 	Attempt string `json:"attempt"`
 	// Asked is the request's update, which every later update answers.
@@ -152,7 +157,7 @@ func (s Service) finalTurn(tx *Tx, a Actor, r Request) (Response, error) {
 	}
 	repo = trimWaiting(tx, repo, host, now)
 	f = tx.FinalByHost(repo)[host]
-	if f.Holder == nil && mine(f.Waiting[0]) && !at.Parked {
+	if f.Holder == nil && mine(f.Waiting[0]) && !at.Parked && at.Loan.From == "" {
 		var u Update
 		repo, u = startTurn(tx, repo, f.Waiting[0], now)
 		out.Updates = append(out.Updates, u)
@@ -389,7 +394,7 @@ func (s Service) SweepFinalTurns(keep KeepTurn) error {
 			if repo.Final == nil {
 				continue
 			}
-			sweepRepo(tx, repo, now, keep)
+			s.sweepRepo(tx, repo, now, keep)
 		}
 		return nil
 	})
@@ -405,7 +410,7 @@ func lapsed(tx *Tx, h FinalTurn, now time.Time) (string, bool) {
 		return "its execution " + h.Attempt + " ended", false
 	case !Root(tx, item).Coordinating:
 		return "its plan " + h.Plan + " was stopped", false
-	case !now.Before(h.Deadline):
+	case h.Paused.IsZero() && !now.Before(h.Deadline):
 		return "its deadline " + h.Deadline.UTC().Format(time.RFC3339) + " passed", true
 	}
 	return "", false

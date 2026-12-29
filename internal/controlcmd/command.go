@@ -285,7 +285,7 @@ func parseCommand(args []string, e Env) (control.Request, error) {
 		r.Recipient = "operator"
 	}
 	switch r.Op {
-	case "merge-request":
+	case "merge-request", "final-wait":
 		merge.PR, r.Item.PR = r.Item.PR, ""
 		r.Merge = &merge
 	case "merge-approve":

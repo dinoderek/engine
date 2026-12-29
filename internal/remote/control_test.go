@@ -233,3 +233,22 @@ func TestRunReadyStreamsOnlyValidatedProgress(t *testing.T) {
 		t.Fatalf("ok %v, err %v, report %q", ok, err, report.String())
 	}
 }
+
+func TestFinalCIUsesOnlyTheReadOperation(t *testing.T) {
+	t.Parallel()
+	ssh := SSH{Name: "devbox", Address: "devbox", Exec: func(_ io.Reader, out, _ io.Writer, _ string, args ...string) (int, error) {
+		command := strings.Join(args, " ")
+		for _, arg := range []string{"final-ci", "--head", "--plan-tip", "--plan-branch", "--check", "gates"} {
+			if !strings.Contains(command, arg) || strings.Contains(command, "merge") {
+				t.Fatal(command)
+			}
+		}
+		_, err := io.WriteString(out, `{`+envelope+`,"pending":true}`)
+		return 0, err
+	}}
+	head := strings.Repeat("a", 40)
+	got, err := FinalCI(ssh, hostops.MergeRequest{Repo: "org/repo", PR: 42, Head: head, Plan: &hostops.PlanMerge{Branch: "candidate", Tip: head, Checks: []string{"gates"}}})
+	if !got || err != nil {
+		t.Fatal(got, err)
+	}
+}

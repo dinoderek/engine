@@ -67,7 +67,7 @@ func TestStatus(t *testing.T) {
 		t.Fatal(err)
 	}
 	two := 2
-	want := Status{
+	want := Status{Checkpoints: true,
 		Slots: 2, FreeSlots: 0, HeavySlots: 2, FreeHeavySlots: 0, TmuxStart: 1000, TmuxKnown: true,
 		// Only a session that is not working shows its screen; a signal
 		// leaves no exit code. The newest run picks the probe.
