@@ -325,10 +325,12 @@ func (r *stuckRead) failures() {
 }
 
 // started reports whether item id has an execution that runs, so that nothing
-// keeps it from starting, though its records may say so until the pass ends.
+// keeps it from starting, though its records may say so until the pass ends. A
+// failed task set back to do waits to start, though its execution, which no
+// pass ends, still says that it runs.
 func (r *stuckRead) started(id string) bool {
 	at, _ := r.tx.Attempt(r.item(id).Attempt)
-	return at.State == "running"
+	return at.State == "running" && r.item(id).State != "todo"
 }
 
 // causes are the standing causes the coordinator found. A session's ends with

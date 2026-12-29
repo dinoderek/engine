@@ -95,9 +95,9 @@ type stuckCause struct {
 	start int
 	// wait is the incident of recovery that gave up on a session's wait.
 	wait string
-	// repaired is Cause.Repaired, and over is set for recovery that gave up on
-	// what no longer stands.
-	repaired, over bool
+	// repaired is Cause.Repaired. For recovery that gave up, over is set once
+	// what it gave up on no longer stands, and retold where that tells its text.
+	repaired, over, retold bool
 }
 
 // What says that an item cannot start, from what tells least of it now:

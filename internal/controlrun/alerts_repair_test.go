@@ -233,3 +233,40 @@ func TestALintFailureKeepsWaitingSessionsAlerts(t *testing.T) {
 		}
 	}
 }
+
+// A failed task the operator sets back to do is told once no host can start
+// it, though the execution that gave it up still reads as running.
+func TestARetriedTaskThatNoHostStartsIsTold(t *testing.T) {
+	t.Parallel()
+	for _, mode := range []recovery.Mode{recovery.Legacy, recovery.Advise, recovery.Auto} {
+		t.Run(string(mode), func(t *testing.T) {
+			t.Parallel()
+			c, h, _, _, task := setup(t)
+			now, start := fixedClock(c)
+			for range 3 {
+				pass(t, c)
+			}
+			c.Recovery = []RecoveryClass{DispatchRecovery()}
+			c.Config.Recovery = recovery.Effective(recovery.Settings{Mode: mode})
+			claim(t, c, task)
+			setState := func(state string) {
+				st, _ := snapshotOf(c.Service.Store)
+				execute(t, c.Service, control.Request{Op: "state", ID: task.ID, Version: st.Items[task.ID].Version, State: state})
+			}
+			setState("failed")
+			h.status.Windows, h.status.SignedOut = nil, []string{"claude"}
+			passAt(t, c, now, start, time.Minute)
+			setState("todo")
+			for i := range 10 {
+				passAt(t, c, now, start, time.Duration(2+i)*time.Minute)
+			}
+			st, _ := snapshotOf(c.Service.Store)
+			if at := st.Attempts[st.Items[task.ID].Attempt]; at.State != "running" {
+				t.Fatalf("the attempt is %s", at.State)
+			}
+			if got := onlyAlert(t, c, "cause/signed-out/devbox/claude"); len(got) != 1 || !got[0].Owed() {
+				t.Errorf("alerts %+v", got)
+			}
+		})
+	}
+}

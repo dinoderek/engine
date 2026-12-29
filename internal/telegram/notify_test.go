@@ -2,6 +2,7 @@ package telegram
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -215,6 +216,36 @@ func TestACauseToldIsNotToldAgainByEntry(t *testing.T) {
 	holds(shared(task), blocked(joined))
 	pass(t, l, instant)
 	f.calledWith(t, "another cause", 2, 2)
+}
+
+// A repair after the setting changed rings for none of the items that the alert
+// told of, though recovery closes what it gave up on after the cause ends.
+func TestARepairAfterTheSettingChangedRingsForNone(t *testing.T) {
+	t.Parallel()
+	l, f, task, holds := stuckLoop(t)
+	notify(t, l, control.NotifyActions)
+	other := another(t, l, task, "Second")
+	signedOut := func(id string) control.Cause {
+		c := blocked(id)
+		c.Ways = []string{"signed-out/devbox/h"}
+		return c
+	}
+	holds(signedOut(task), signedOut(other))
+	if err := l.Service.Store.Write(t.Context(), func(tx *control.Tx) error {
+		for i, id := range []string{task, other} {
+			tx.PutIncident(control.Incident{ID: "i" + strconv.Itoa(i+1), IncidentKey: control.IncidentKey{Class: "dispatch", Cause: "start-held", Target: id}, Escalated: instant, Escalation: "the budget is spent"})
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	pass(t, l, instant)
+	notify(t, l, control.NotifyAll)
+	pass(t, l, instant)
+	f.calledWith(t, "every message on", 1, 0)
+	holds()
+	pass(t, l, instant)
+	f.calledWith(t, "repaired", 1, 1)
 }
 
 // A task that one shared cause held and then another is told of both: the alert

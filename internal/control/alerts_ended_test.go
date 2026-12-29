@@ -139,10 +139,17 @@ func TestASessionThatEndsBetweenPassesIsNoAlert(t *testing.T) {
 	if got := alertsOf(t, s, hour); !slices.Equal(got, []string{"cause/w: t3/recovery | "}) {
 		t.Fatalf("as it waits: %q", got)
 	}
+	if e := readStuck(t, s, hour); e[0].Over() {
+		t.Errorf("over as it waits: %+v", e)
+	}
+	// The incident may be of an earlier reason, so the wait tells the alert.
+	if a := Alerts(readStuck(t, s, hour)); a[0].Entries[0].Text != "It waits, signed out. Recovery gave up on it (i1)." {
+		t.Errorf("the alert says %q", a[0].Entries[0].Text)
+	}
 	edit(t, s.Store, func(tx *Tx) {
 		changeAttempt(tx, "a4", func(at *Attempt) { at.State, at.Ended = "ended", hour })
 	})
-	if got := alertsOf(t, s, hour); len(got) != 0 {
-		t.Errorf("once it ended: %q", got)
+	if got, e := alertsOf(t, s, hour), readStuck(t, s, hour); len(got) != 0 || len(e) != 1 || !e[0].Over() {
+		t.Errorf("once it ended: %q of %+v", got, e)
 	}
 }

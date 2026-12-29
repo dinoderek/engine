@@ -120,7 +120,7 @@ func testLoop(t *testing.T) (*Loop, *botServer, string) {
 }
 
 // unpairedLoop is a loop that has never passed: no delivery cursor yet. Every
-// message is on; quietly turns the routine ones off.
+// message is on; notify turns the routine ones off.
 func unpairedLoop(t *testing.T) (*Loop, *botServer, string) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "control.db")

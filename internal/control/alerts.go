@@ -88,7 +88,7 @@ func (s Stuck) split() (fleet []Stuck, rest Stuck, left bool) {
 	switch {
 	case len(own) == 0:
 		return fleet, s, len(s.causes) == 0
-	case len(own) < len(s.causes) || slices.ContainsFunc(own, func(c stuckCause) bool { return c.repaired }):
+	case len(own) < len(s.causes) || slices.ContainsFunc(own, func(c stuckCause) bool { return c.retold }):
 		return fleet, s.only(own...), true
 	}
 	return nil, s, true
@@ -134,6 +134,12 @@ func (s Stuck) Covered() bool {
 	return (s.Question != 0 || s.Answered || s.waited) && !slices.ContainsFunc(lastWord(s.causes), func(c stuckCause) bool {
 		return c.start == 0 || len(c.ways) > 0 && !slices.Contains(c.ways, s.asked)
 	})
+}
+
+// Over reports whether s is only that recovery gave up on what no longer
+// stands: its incident closes with the pass, and nothing is left to do.
+func (s Stuck) Over() bool {
+	return len(s.causes) > 0 && !slices.ContainsFunc(s.causes, func(c stuckCause) bool { return !c.over })
 }
 
 func covers(s Stuck) int {

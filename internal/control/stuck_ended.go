@@ -39,9 +39,9 @@ func (t *Tx) gaveUpOn(c Cause) bool {
 func (inc Incident) stalled() bool { return inc.Class == classSession && inc.Cause == causeStalled }
 
 // follow has recovery that gave up on an item go by what it gave up on, as the
-// last pass found it. A session's wait names its repair, or says what it waits
-// for once it was repaired and still waits: the incident tells the first
-// reason. What no longer stands leaves the incident nothing to tell.
+// last pass found it. A session's wait that has a repair, or outlasted one, says
+// what it waits for now: the incident tells the first reason. What no longer
+// stands leaves the incident nothing to tell.
 func (r *stuckRead) follow() {
 	for _, key := range r.order {
 		s := r.found[key]
@@ -59,11 +59,10 @@ func (r *stuckRead) follow() {
 			case c.wait == "":
 			case wait == nil:
 				c.over = c.over || r.ended[s.Item+"/"+StuckWaiting]
-			case sharedBy(wait.causes) != "":
-				c.ways, c.shared, c.next = wait.causes[0].ways, wait.causes[0].shared, wait.causes[0].next
-			case wait.causes[0].repaired:
-				c.text, c.next = sentence(fmt.Sprintf("%s Recovery gave up on it (%s)", wait.causes[0].text, c.wait)), wait.causes[0].next
-				c.repaired = true
+			case sharedBy(wait.causes) != "" || wait.causes[0].repaired:
+				w := wait.causes[0]
+				c.ways, c.shared, c.next, c.retold = w.ways, w.shared, w.next, true
+				c.text = sentence(fmt.Sprintf("%s Recovery gave up on it (%s)", w.text, c.wait))
 			}
 		}
 	}
