@@ -175,7 +175,7 @@ or done, at least one of them finished without a change, the coordinator sets
 the plan `done` with no pull request, then deletes its unused branch from
 `origin`, kept if someone else moved it. A plan reopened then has it created
 again, and a reopened integrated task that finishes stays integrated. A finish is refused to the acceptance
-task once the branch holds integrated work. Setting
+task, or the plan's last open task, once the branch holds integrated work. Setting
 such a task or plan `done` otherwise, and `complete-external`, are 409s, but for
 the operator's override (`changing-work.md`).
 
