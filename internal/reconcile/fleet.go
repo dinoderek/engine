@@ -13,6 +13,7 @@ import (
 
 // Fleet is every host in hosts.toml as placement sees it this pass.
 type Fleet struct {
+	Credits []Credit
 	// Probes reserved in the final placement turn, for capacity reporting.
 	reservedProbes map[pair]bool
 	// Parked records the attempts whose idle executors gave up their
@@ -257,7 +258,8 @@ func (f Fleet) Running() map[string]int {
 
 // Want is an item placement is asked to start.
 type Want struct {
-	ID string
+	Executor bool
+	ID       string
 	// Repo is the item's repo ID, which readiness is probed for.
 	Repo     string
 	Requires []string
@@ -286,6 +288,7 @@ type Want struct {
 
 // Placement is where one wanted item starts, or why it waits.
 type Placement struct {
+	Lender  string
 	ID      string
 	Host    string
 	Harness string
@@ -301,37 +304,6 @@ type Placement struct {
 	// with a free slot and the harness under its cap. A wait for slots, a
 	// capability or anything else has none.
 	Refusing []Refusing
-}
-
-// Place walks the wanted items in start order and gives each the eligible
-// host with the most free slots, then the fewest capabilities, then the
-// lowest name. A heavy item counts only a host's free heavy slots. An item
-// no host can take now waits, with the reason.
-func (f Fleet) Place(wants []Want) []Placement {
-	free := map[string]slots{}
-	for _, h := range f.Hosts {
-		free[h.Name] = h.free()
-	}
-	running := f.Running()
-	probed := map[pair]bool{}
-	var out []Placement
-	for _, w := range wants {
-		p := f.choose(w, free, running, probed)
-		p.ID = w.ID
-		if p.Wait != "" && w.APIKeyName != "" {
-			p.Wait = fmt.Sprintf("waiting for api key %q: %s", w.APIKeyName, p.Wait)
-		}
-		out = append(out, p)
-		if p.Wait != "" {
-			continue
-		}
-		free[p.Host] = free[p.Host].take(f.heavy(w))
-		if _, one, _ := f.gate(p.Host, p.Harness); one && w.APIKeyName == "" {
-			probed[pair{p.Host, p.Harness}] = true
-		}
-		running[p.Harness]++
-	}
-	return out
 }
 
 // fits returns the hosts that could take the item with this harness if they

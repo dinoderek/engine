@@ -2,6 +2,7 @@ package control
 
 // Response contains one operation's result. Credentials are only returned at dispatch.
 type Response struct {
+	Checkpoint     string            `json:"checkpoint,omitempty"`
 	RecordNext     *RecordCursor     `json:"record_next,omitempty"`
 	Files          []InitiativeFile  `json:"files,omitempty"`
 	Measurements   []Measurement     `json:"measurements,omitempty"`

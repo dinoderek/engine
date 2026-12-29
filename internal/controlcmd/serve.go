@@ -301,7 +301,7 @@ func hostClients(ctx context.Context, e Env, limit time.Duration) func(hosts.Hos
 		if h.Name == name {
 			tm := session.New()
 			tm.Run, tm.Home = session.ExecContextIn(ctx, 30*time.Second, e.Home), e.Home
-			return remote.Local{Deps: hostops.Deps{Home: e.Home, Run: session.RunCommandContext(ctx, limit), Probe: session.RunCommandContext(ctx, min(limit, session.ProbeLimit)),
+			return remote.Local{Deps: hostops.Deps{Home: e.Home, Context: ctx, RunWithin: session.RunCommandContext, Run: session.RunCommandContext(ctx, limit), Probe: session.RunCommandContext(ctx, min(limit, session.ProbeLimit)),
 				Teardown: session.RunCommandContext(ctx, min(limit, session.TeardownLimit)), Exec: hostExec, Tmux: tm, Getenv: e.Getenv, Now: time.Now, JoinRemote: true,
 				Harnesses: registry.New(harness.Env{Exec: hostExec, Home: e.Home, Getenv: e.Getenv, Now: time.Now})}}
 		}

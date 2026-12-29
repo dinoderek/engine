@@ -1,6 +1,6 @@
 # Coordinator
 
-> **Owns:** the coordinator's pass: what triggers it, dispatch, recovery and how it reaches hosts. **Not here:** the merge queue and what follows a merge (`merge-queue.md`), the records, API, credentials and inbox it reads and writes (`control-server.md`, `operator-inbox.md`), host config and session access (`hosts-and-sessions.md`), session signals, stalls, vanishes and limit recovery (`session-signals.md`), the protocol it drives (`execution-protocol.md`).
+> **Owns:** passes, dispatch, recovery and host calls. **Not here:** merges (`merge-queue.md`), records (`control-server.md`), messages (`operator-inbox.md`), placement (`hosts-and-sessions.md`), stalls (`session-signals.md`), protocol (`execution-protocol.md`).
 
 ## Shape
 
@@ -33,6 +33,7 @@ Operator-only `engine attempt reconcile <id> <evidence>` applies the vanish and 
 - `spawn`: Starts a session; the kickoff arrives on stdin (`session-start.md`).
 - `status`: The host's fleet state (`telemetry.md`, `internal/hostops/status.go`).
 - `collect`: Lists the run directory's index and files without uploading.
+- `final-ci` reads the bound PR under a deadline. Missing checks, uncertainty or completion wake the executor. Queued delivery uses merge observations (`plan-finalisation.md`).
 - `merge`: Merges a PR pinned to the reviewed head once open, green (no checks is green), mergeable, unblocked by branch rules and not behind its base, or behind with operator approval or a passing repository rule (`merge-behind.md`); per check name the latest start counts. Pending waits; failure refuses.
 - `ready`: Probes a repo's readiness (`readiness.md`).
 - `check-work`, `plan-branch`, `integrate`: For conversion checks and integration branch operations, load `plan-delivery.md`.

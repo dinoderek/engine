@@ -44,6 +44,8 @@ const Usage = "Plans and tasks accept names or IDs, ignoring case. --repo also a
 	"engine task merge-approve <task-id> --head <sha> --body <why>   (operator only: the queue may merge the task's PR at that head while it is behind its base)\n" +
 	"engine task integrate <task-id> --base <sha> --head <sha> --tree <sha> --scope docs|focused|full [--form task|sync] [--refresh-base <sha>] --ran '<passed|failed> <command>'... --started <time> --ended <time> --verdict APPROVED --evidence <text> [--result <line>]\n" +
 	"  --result, as on merge-ready, is one line of at most 120 characters on what the task delivers, kept with it once done.\n" +
+	"engine task checkpoint <task-id>\n" +
+	"engine task final-wait <task-id> --pr <url> --head <sha>\n" +
 	"engine task final-turn <task-id>\n" +
 	"engine task final-extend|final-release <task-id> --body <text>   (final-release also takes integrate's evidence flags but --form)\n" +
 	"engine task cleaned <task-id> [--left <text>]\n" +

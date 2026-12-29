@@ -33,16 +33,15 @@ list <plan>` shows.
 
 Follow `build` hands-off with these changes.
 
-- **Plan delivery.** If the kickoff names an integration branch, or the
-  parent plan's `delivery` is `plan`, read [the delivery workflow](delivery.md)
-  before working. It supersedes the task PR, refresh and merge steps below.
-- **Step 1.** Use its worktree.
-- **Step 2.** Read the parent plan, task and plan updates, and both
-  `## Overrides` sections. A dependency not `done` is a **Drift** hard stop.
-- **Updates are the inbox.** Read before each step and on resume. Apply `overturned` corrections.
-- **Steps.** Post `engine step <task> "<one line, ≤80 characters>"` when you
-  start building, a review round or a gate, and when you wait to merge. If it
-  fails, carry on.
+- **Plan delivery.** For integration branches or `delivery: plan`, [delivery](delivery.md) supersedes task PR, refresh and merge steps.
+- Use this worktree. Read parent, task, both updates and overrides.
+  Unfinished dependencies are a **Drift** stop.
+- Check updates before every step and on resume. Apply overturns.
+- Post `engine step <task> "<line ≤80 characters>"` starting builds, reviews,
+  gates and merge waits. Continue on failure.
+- When directed by kickoff, run `engine task checkpoint <task>` before
+  expensive stages. On `yield`, record the next step with `engine step`
+  and end the turn. Resume there on wake, keeping every gate.
 - **Step 7.** Refresh before the slow lanes, never once they passed.
 - **Step 8.** Omit issue-closing directives. Put `low` notes (`build`,
   "Decisions") and the digest in the template's rulings section if it has one.

@@ -23,6 +23,9 @@ func (c *Coordinator) wakeMessages(tx *control.Tx, v reconcile.View, cfg *hosts.
 			continue
 		}
 		at := t.Current
+		if !canSend(v, t) {
+			continue
+		}
 		if t.AtHardStop() && !paneRefused(tx, t.Item, at) {
 			continue
 		}
@@ -42,7 +45,7 @@ func (c *Coordinator) wakeMessages(tx *control.Tx, v reconcile.View, cfg *hosts.
 			}
 			continue
 		}
-		if _, err := c.send(cfg, t, text, at.Unsure); err != nil {
+		if err := c.sendMessage(cfg, t, text); err != nil {
 			c.log("wake of %s: %v", t.ID, err) // nor does one that cannot be woken
 			continue
 		}
@@ -111,7 +114,7 @@ func editedSince(u control.Update, at control.Attempt) bool {
 var itemWakeKinds = []string{"say", "decision", "overturned", "reply", "resolved", control.KindPaneAnswer, control.KindPaneRefused, control.KindMergeApproved, control.MergeMerged, control.MergeRefused,
 	control.MergeTurn, control.MergeWithdrawn, control.LockRetired,
 	control.KindIntegrated, control.KindIntegrateTurn, control.KindIntegrateRefused, control.KindIntegrateWithdrawn,
-	control.KindFinalOffer, control.KindFinalTurn, control.KindFinalReleased}
+	control.KindCheckpoint, control.KindResume, control.KindCIReady, control.KindFinalOffer, control.KindFinalTurn, control.KindFinalReleased}
 var planWakeKinds = []string{"say", "decision", "overturned", "resolved", control.KindPaneAnswer}
 
 func planWake(item control.Item, u control.Update) bool {
@@ -145,6 +148,7 @@ func (c *Coordinator) recordWake(v reconcile.View, t reconcile.Item, last int) e
 				}
 				current.DeferredRefresh = 0
 			}
+			tx.ResumeCapacity(&current, last, c.now())
 			current.Seen, current.Woke, current.Parked, current.Unsure = last, c.now(), false, false
 			if h, ok := tx.PendingTurn(t.Item, current); ok && h.Handoff.Offer <= last {
 				if _, handed := tx.HandTurn(t.ID, current.ID, c.now()); handed {
@@ -155,4 +159,39 @@ func (c *Coordinator) recordWake(v reconcile.View, t reconcile.Item, last int) e
 		}
 		return nil
 	})
+}
+
+// For a yield or recall, a background job is never an idle prompt.
+func canSend(v reconcile.View, t reconcile.Item) bool {
+	at := t.Current
+	_, observed := v.Fleet.Parked[at.ID]
+	if at.Loan.Resume > at.Seen || at.CI.Borrower != "" {
+		return observed && !t.Session.SignedOut
+	}
+	if at.Loan.Recall {
+		return !t.Session.Background && !t.Session.AtDialog() && !t.Session.SignedOut
+	}
+	return true
+}
+
+// Remember uncertain delivery across a restart, so a retry checks prompt
+// input before typing. A checkpoint may arrive after the pass's read.
+func (c *Coordinator) sendMessage(cfg *hosts.Config, t reconcile.Item, text string) error {
+	at := t.Current
+	if at.Loan.From != "" || at.CI.Request != 0 {
+		err := write(c.Service.Store, func(tx *control.Tx) error {
+			current, _ := tx.Attempt(at.ID)
+			if current.State != "running" || current.Loan != at.Loan || current.CI != at.CI || current.Parked {
+				return fmt.Errorf("session changed during capacity handoff")
+			}
+			current.Unsure = true
+			tx.PutAttempt(current)
+			return tx.Err()
+		})
+		if err != nil {
+			return err
+		}
+	}
+	_, err := c.send(cfg, t, text, at.Unsure)
+	return err
 }

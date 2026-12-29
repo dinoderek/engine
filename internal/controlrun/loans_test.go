@@ -1,0 +1,229 @@
+package controlrun
+
+import (
+	"context"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/dinoderek/engine/internal/control"
+	"github.com/dinoderek/engine/internal/hostops"
+	"github.com/dinoderek/engine/internal/hosts"
+	"github.com/dinoderek/engine/internal/reconcile"
+	"github.com/dinoderek/engine/internal/recovery"
+	"github.com/dinoderek/engine/internal/remote"
+)
+
+type loanHost struct {
+	*contended
+	pending bool
+	err     error
+	seen    hostops.MergeRequest
+}
+
+func (h *loanHost) FinalCI(r hostops.MergeRequest) (bool, error) {
+	h.seen = r
+	return h.pending, h.err
+}
+
+type loanRig struct {
+	*contention
+	ci              *loanHost
+	borrower, other control.Item
+}
+
+func waitingCI(t *testing.T) *loanRig {
+	t.Helper()
+	r := newContention(t, recovery.Legacy)
+	h := &loanHost{contended: r.host, pending: true}
+	r.c.Client = func(hosts.Host) remote.Client { return h }
+	r.h.status.Slots = 1
+	r.execute(r.holder, control.Request{Op: "state", ID: r.acc.ID, Version: r.item(r.acc.ID).Version, State: "in-review", Item: control.Item{PR: finalPRURL}})
+	r.execute(r.holder, control.Request{Op: "final-wait", ID: r.acc.ID, Merge: &control.MergeRequest{PR: finalPRURL, Head: r.integration().Tip}})
+	r.idle(r.acc)
+	clear(r.woke)
+	return &loanRig{contention: r, ci: h, borrower: r.plan1(""), other: r.plan1("")}
+}
+
+func (r *loanRig) lend() {
+	r.t.Helper()
+	r.pass(time.Minute) // Bring the candidate plans through lint.
+	r.h.status.Checkpoints = true
+	r.pass(time.Minute)
+	at := r.attempt(r.borrower)
+	if at.ID == "" || at.Loan.From != r.holder.Attempt || r.attempt(r.other).ID != "" || !r.attempt(r.acc).Parked {
+		r.t.Fatalf("loan = %+v owner %+v other %q", at.Loan, r.attempt(r.acc).CI, r.attempt(r.other).ID)
+	}
+	if k := r.h.launches[at.RunID].Spawn.Kickoff; !strings.Contains(k, "engine task checkpoint "+r.borrower.ID) || !strings.Contains(k, "without skipping") {
+		r.t.Fatal(k)
+	}
+	r.checkpoint("continue")
+}
+
+func (r *loanRig) checkpoint(want string) {
+	r.t.Helper()
+	got := r.execute(r.worker(r.borrower), control.Request{Op: "checkpoint", ID: r.borrower.ID})
+	if got.Checkpoint != want {
+		r.t.Fatalf("checkpoint %q, want %q", got.Checkpoint, want)
+	}
+}
+
+func TestCIRecallWaitsForIdleThenResumesBeforeCompetition(t *testing.T) {
+	t.Parallel()
+	r := waitingCI(t)
+	r.pass(time.Minute)
+	if r.attempt(r.borrower).ID != "" || r.attempt(r.acc).Parked || r.ci.seen.Head != r.integration().Tip || r.ci.seen.PR != finalPRNumber {
+		t.Fatalf("old host: %+v", r.ci.seen)
+	}
+	r.lend()
+	initial := control.Final(r.item(r.plan.Repo)).Holder.Deadline
+	r.ci.pending = false
+	r.pass(time.Minute)
+	start := r.now
+	r.restart()
+	r.pass(2 * time.Minute)
+	if !r.attempt(r.borrower).Loan.Recall || r.woke[windowOf(r.acc)] != 0 {
+		t.Fatal("gate interrupted or recall lost")
+	}
+	r.checkpoint("yield")
+	r.checkpoint("yield")
+	r.pass(time.Minute)
+	if r.attempt(r.borrower).Parked || r.woke[windowOf(r.acc)] != 0 {
+		t.Fatal("acknowledgement freed capacity")
+	}
+	r.idle(r.borrower)
+	r.pass(time.Minute)
+	h := control.Final(r.item(r.plan.Repo)).Holder
+	if r.woke[windowOf(r.acc)] != 1 || !r.attempt(r.borrower).Parked || !h.Deadline.Equal(initial.Add(r.now.Sub(start))) || !h.Paused.IsZero() {
+		t.Fatalf("wake %v turn %+v", r.woke, h)
+	}
+	r.h.status.Slots = 2
+	r.pass(time.Minute)
+	if r.woke[windowOf(r.borrower)] != 1 || r.attempt(r.other).ID != "" || r.attempt(r.borrower).Loan.From != "" {
+		t.Fatalf("displaced work lost: %v", r.woke)
+	}
+	r.checkpoint("continue")
+}
+
+func TestRecallTakesFreeCapacityAndIgnoresStaleYield(t *testing.T) {
+	t.Parallel()
+	r := waitingCI(t)
+	r.lend()
+	r.ci.err = context.DeadlineExceeded
+	r.pass(time.Minute)
+	r.h.status.Slots = 2
+	r.pass(time.Minute)
+	r.checkpoint("continue")
+	if r.woke[windowOf(r.acc)] != 1 || r.attempt(r.acc).CI.Request != 0 {
+		t.Fatal(r.woke)
+	}
+	if _, ok := entry(t, r.c, r.acc.ID); ok {
+		t.Fatal("probe authorized merge")
+	}
+}
+
+func TestRecallReturnsHoldAndRestoresOnlyUnspentWindow(t *testing.T) {
+	t.Parallel()
+	r := waitingCI(t)
+	r.lend()
+	r.ci.pending = false
+	r.pass(time.Minute)
+	left := control.Final(r.item(r.plan.Repo)).Holder.Deadline.Sub(r.now)
+	r.restart()
+	r.pass(control.FinalOfferWait)
+	f := control.Final(r.item(r.plan.Repo))
+	if f.Holder != nil || f.Waiting[0].Task != r.acc.ID || f.Waiting[0].Remaining != left {
+		t.Fatalf("recalled %+v", f)
+	}
+	r.wantCalm("active gate", r.acc)
+	r.checkpoint("yield")
+	r.idle(r.borrower)
+	r.pass(time.Minute)
+	h := control.Final(r.item(r.plan.Repo)).Holder
+	if h == nil || h.Task != r.acc.ID || h.Deadline.Sub(r.now) != left || r.woke[windowOf(r.acc)] != 1 {
+		t.Fatalf("reacquired %+v wakes %v", h, r.woke)
+	}
+}
+
+func TestQueuedFinalCanLendOnlyOnConfirmedCI(t *testing.T) {
+	t.Parallel()
+	r := newContention(t, recovery.Legacy)
+	r.h.status.Checkpoints = true
+	r.h.status.Slots = 1
+	r.g.mergeReply = &hostops.Merged{Outcome: hostops.MergePending, Code: hostops.CodePendingChecks, Reason: "pending", RunningCI: true}
+	r.deliver(r.holder, gate)
+	r.idle(r.acc)
+	task := r.plan1("")
+	r.pass(time.Minute)
+	r.pass(time.Minute)
+	if at := r.attempt(task); at.Loan.From != r.holder.Attempt || !r.attempt(r.acc).CI.Queued {
+		t.Fatalf("queued loan %+v %+v", at.Loan, r.attempt(r.acc).CI)
+	}
+}
+
+func TestRecallPromptsIdleBorrowerWithoutTakingTheSlot(t *testing.T) {
+	t.Parallel()
+	r := waitingCI(t)
+	r.lend()
+	r.idle(r.borrower)
+	r.ci.pending = false
+	r.pass(time.Minute)
+	r.pass(time.Minute)
+	if r.woke[windowOf(r.borrower)] != 1 || r.woke[windowOf(r.acc)] != 0 || r.attempt(r.borrower).Parked {
+		t.Fatalf("prompt %v", r.woke)
+	}
+	r.busy(r.borrower)
+	r.checkpoint("yield")
+	sessionWindow(r.h, r.borrower).Background = true
+	r.pass(time.Minute)
+	if r.woke[windowOf(r.acc)] != 0 {
+		t.Fatal("background work was interrupted")
+	}
+	sessionWindow(r.h, r.borrower).Background = false
+	r.idle(r.borrower)
+	r.pass(time.Minute)
+	if r.woke[windowOf(r.acc)] != 1 {
+		t.Fatal(r.woke)
+	}
+}
+
+func TestOperatorRecallDuringCINeverAddsTime(t *testing.T) {
+	t.Parallel()
+	r := waitingCI(t)
+	r.lend()
+	deadline := r.turn().Holder.Deadline
+	execute(t, r.c.Service, control.Request{Op: "say", ID: r.acc.ID, Body: "please check"})
+	r.pass(time.Minute)
+	r.checkpoint("yield")
+	r.idle(r.borrower)
+	r.pass(time.Minute)
+	if r.woke[windowOf(r.acc)] != 1 || r.turn().Holder.Deadline != deadline {
+		t.Fatalf("wake %v deadline %v", r.woke, r.turn().Holder)
+	}
+}
+
+func TestEndedBorrowerReturnsChargeWhileCIContinues(t *testing.T) {
+	t.Parallel()
+	r := waitingCI(t)
+	r.lend()
+	r.closes(r.borrower)
+	execute(t, r.c.Service, control.Request{Op: "task-stop", ID: r.borrower.ID})
+	r.h.status.Checkpoints = false
+	r.pass(time.Minute)
+	if at := r.attempt(r.acc); at.CI.Borrower != "" || at.Parked || r.attempt(r.other).ID != "" {
+		t.Fatalf("owner %+v parked %v", at.CI, at.Parked)
+	}
+}
+
+func TestRecallPreservesIndependentHostAndHarnessCapacity(t *testing.T) {
+	t.Parallel()
+	f := reconcile.Fleet{Hosts: []reconcile.HostLoad{{Name: "busy", FreeSlots: 0}, {Name: "other", FreeSlots: 2}}, Caps: map[string]int{"a": 2, "b": 2}}
+	p := sleeper{at: control.Attempt{Host: "busy", Harness: "a"}}
+	running := f.Running()
+	protect(&f, running, p)
+	protect(&f, running, p)
+	blockLoans(&f, nil, running)
+	if f.Caps["a"] != 0 || f.Caps["b"] != 2 || f.Hosts[1].FreeSlots != 2 {
+		t.Fatalf("protected %+v", f)
+	}
+}

@@ -2,6 +2,7 @@ package controlrun
 
 import (
 	"cmp"
+	"maps"
 	"slices"
 	"time"
 
@@ -37,13 +38,15 @@ type sleeper struct {
 // Recount windows instead of adding credits to a clamped free-slot count:
 // live windows can outnumber slots after several passes.
 func mergeCapacity(tx *control.Tx, fleet *reconcile.Fleet) {
+	fleet.Caps = maps.Clone(fleet.Caps)
 	parked := parkFleet(tx, fleet)
 	running := fleet.Running()
 	for _, p := range parked {
-		if p.message > 0 {
-			reserveWake(fleet, running, p)
+		if p.message > 0 && !reserveWake(fleet, running, p) && p.at.CI.Borrower != "" {
+			protect(fleet, running, p)
 		}
 	}
+	blockLoans(fleet, parked, running)
 	for i := range fleet.Hosts {
 		h := &fleet.Hosts[i]
 		h.Status.FreeSlots, h.Status.FreeHeavySlots = h.FreeSlots, h.FreeHeavySlots
@@ -54,6 +57,7 @@ func mergeCapacity(tx *control.Tx, fleet *reconcile.Fleet) {
 // order their wakes are given slots: finalisation turns' holders, then those
 // offered one, then the rest, each by the oldest message.
 func parkFleet(tx *control.Tx, fleet *reconcile.Fleet) []sleeper {
+	fleet.Credits = nil
 	var parked []sleeper
 	fleet.Parked, fleet.Waits = map[string]bool{}, map[string]control.EngineWait{}
 	attempts := tx.ActiveAttempts()
@@ -108,6 +112,7 @@ func parkHost(tx *control.Tx, fleet *reconcile.Fleet, h *reconcile.HostLoad, att
 			fleet.Waits[at.ID] = p.wait
 		}
 		if !p.parked {
+			credit(tx, fleet, *h, p)
 			continue
 		}
 		fleet.Parked[at.ID] = true
@@ -156,8 +161,10 @@ func sleeping(tx *control.Tx, h reconcile.HostLoad, at control.Attempt, runs map
 			return sleeper{}, false
 		}
 		p.parked, p.wait = true, control.EngineWait{Reason: control.WaitFinalTurn, Request: ask.ID}
-	} else if ask, ok = p.queue(tx, item, last); !ok {
-		return sleeper{}, false
+	} else if ask, ok = p.checkpointWait(tx); !ok {
+		if ask, ok = p.queue(tx, item, last); !ok {
+			return sleeper{}, false
+		}
 	}
 	_, p.offered = tx.PendingTurn(item, at)
 	p.holds, p.blocked = tx.HoldsTurn(item, at), blocked(h, at, w, ask)
@@ -186,7 +193,7 @@ func (p *sleeper) queue(tx *control.Tx, item control.Item, last int) (control.Up
 			p.wait.Reason = control.WaitIntegration
 		}
 	}
-	holds := req.Kind == control.KindIntegrateRequest && tx.HoldsTurn(item, p.at)
+	holds := tx.HoldsTurn(item, p.at) && queued
 	p.parked = !holds && req.ID > p.at.Seen && (queued || last > req.ID)
 	return req, queued || p.parked
 }
@@ -239,9 +246,12 @@ func reserveWake(f *reconcile.Fleet, running map[string]int, p sleeper) bool {
 	f.Parked[at.ID] = false // reserved for delivery on this pass
 	if p.wait.Reason != "" {
 		w := control.EngineWait{Request: p.wait.Request, Message: p.message}
-		if p.offered {
+		if p.offered || at.CI.Borrower != "" {
 			// Until its turn is delivered it still waits for that, on engine.
-			w.Reason = control.WaitFinalTurn
+			w.Reason = control.WaitCapacity
+			if p.offered {
+				w.Reason = control.WaitFinalTurn
+			}
 		}
 		f.Waits[at.ID] = w
 	}

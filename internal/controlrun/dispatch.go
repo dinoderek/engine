@@ -22,7 +22,7 @@ import (
 // launches it where a places it.
 func (c *Coordinator) dispatch(tx *control.Tx, a reconcile.Action, cfg *hosts.Config) error {
 	item, _ := tx.Item(a.Item)
-	out, err := c.Service.DispatchAt(tx, item, a.Host, a.Harness, a.Rule)
+	out, err := c.Service.DispatchAt(tx, item, control.LaunchSlot{Host: a.Host, Harness: a.Harness, Rule: a.Rule, Lender: a.Lender})
 	if err != nil {
 		return err
 	}
@@ -260,6 +260,9 @@ func kickoff(item control.Item, at control.Attempt, reviewer hosts.TierModel, re
 		"Execution: %s. Reviewer model: %s, effort %s. Reviewer harness: %s. "+
 		"The repository's tests, review and pinned-head merge rules apply. Read the server plan-source reference before working.",
 		role, item.ID, item.Kind, item.ID, at.ID, reviewer.Model, reviewer.Effort, at.Harness)
+	if at.Loan.From != "" {
+		text += " Run engine task checkpoint " + item.ID + " now and before each expensive stage, including gates and reviews. On yield record your next step with engine step and end the turn. Resume there on wake without skipping any gate."
+	}
 	if resume {
 		text += " This is a resume: an earlier attempt already worked on this " + item.Kind + ". Its branch holds the work it pushed; " +
 			"read the updates since it started, check what the branch already has, and continue from there."

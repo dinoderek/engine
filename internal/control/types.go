@@ -121,6 +121,8 @@ type Item struct {
 
 // Attempt persists a dispatch before the host is contacted.
 type Attempt struct {
+	CI       CIWait `json:"ci_wait,omitzero"`
+	Loan     Loan   `json:"loan,omitzero"`
 	Planning string `json:"planning,omitempty"`
 	ID       string `json:"id"`
 	Item     string `json:"item"`
@@ -322,6 +324,7 @@ type Update struct {
 
 // Request is the versioned command envelope shared by HTTP and the CLI.
 type Request struct {
+	Lender        string                 `json:"lender,omitempty"`
 	RecordAfter   *RecordCursor          `json:"record_after,omitempty"`
 	File          *InitiativeFileRequest `json:"file,omitempty"`
 	Measure       *Measurement           `json:"measure,omitempty"`

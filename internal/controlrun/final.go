@@ -2,7 +2,10 @@ package controlrun
 
 import (
 	"github.com/dinoderek/engine/internal/control"
+	"github.com/dinoderek/engine/internal/hostops"
+	"github.com/dinoderek/engine/internal/hosts"
 	"github.com/dinoderek/engine/internal/reconcile"
+	"github.com/dinoderek/engine/internal/remote"
 )
 
 // finals records how a plan's final request's merge ended, as
@@ -39,4 +42,50 @@ func (c *Coordinator) unchecked(a reconcile.Action) (bool, error) {
 	fix := "The operator is told; wait for their decision."
 	return true, c.Service.RecordFinalRefused(a.Item, a.Entry.Request, why, fix, control.NoticeOf(control.NoticeStuck,
 		a.Entry.PR+" cannot deliver its plan.", why+".", "Decide how the plan is delivered: a gate contract's checks are set with engine repo gates, which a new plan snapshots."))
+}
+
+// checkFinalCI takes a snapshot, probes outside the transaction, and
+// rechecks the exact attempt and wait before accepting the observation.
+func (c *Coordinator) checkFinalCI(cfg *hosts.Config) error {
+	type probe struct {
+		at  control.Attempt
+		req hostops.MergeRequest
+	}
+	var todo []probe
+	err := read(c.Service.Store, func(tx *control.Tx) error {
+		for _, at := range tx.ActiveAttempts() {
+			w := at.CI
+			if w.Request == 0 || w.Queued || w.Ready != 0 {
+				continue
+			}
+			var req hostops.MergeRequest
+			if tx.BoundCI(at) {
+				item, _ := tx.Item(at.Item)
+				plan := control.Root(tx, item)
+				repo, _ := tx.Item(item.Repo)
+				if plan.Gates != nil {
+					req = hostops.MergeRequest{Repo: repo.Slug, PR: control.PRNumber(w.PR), Head: w.Head, Plan: &hostops.PlanMerge{Branch: plan.Integration.Branch, Tip: w.Head, Checks: plan.Gates.Checks}}
+				}
+			}
+			todo = append(todo, probe{at, req})
+		}
+		return tx.Err()
+	})
+	if err != nil {
+		return err
+	}
+	for _, p := range todo {
+		pending := false
+		if host, ok := cfg.Hosts[p.at.Host]; ok && p.req.Plan != nil {
+			running, err := remote.FinalCI(c.Client(host), p.req)
+			pending = err == nil && running
+		}
+		if err := write(c.Service.Store, func(tx *control.Tx) error {
+			tx.ObserveCI(p.at.ID, p.at.CI.Request, pending, c.now())
+			return tx.Err()
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
 }

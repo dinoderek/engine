@@ -1,4 +1,6 @@
-> **Owns:** server deployment, records, API, credentials and host status. **Not here:** updates, questions and the inbox (`operator-inbox.md`), dispatch, recovery, host calls (`coordinator.md`), the merge queue (`merge-queue.md`), the dashboard and the session view (`dashboard.md`), session signals (`session-signals.md`), host configuration (`hosts-and-sessions.md`), executor practices (the `engine` skill).
+> **Owns:** server, records, API, credentials and status. **Not here:** inbox (`operator-inbox.md`), dispatch (`coordinator.md`), merges (`merge-queue.md`), UI (`dashboard.md`), signals (`session-signals.md`), hosts (`hosts-and-sessions.md`).
+
+Current executors alone use `checkpoint` (continue/yield) and `final-wait` (`plan-finalisation.md`).
 
 # Control server
 

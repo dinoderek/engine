@@ -106,7 +106,8 @@ func trimWaiting(tx *Tx, repo Item, host string, now time.Time) Item {
 func startTurn(tx *Tx, repo Item, next FinalTurn, now time.Time) (Item, Update) {
 	f := tx.FinalByHost(repo)[next.Host]
 	f.Waiting = slices.DeleteFunc(slices.Clone(f.Waiting), func(w FinalTurn) bool { return w.Task == next.Task })
-	next.Granted, next.Deadline, next.Handoff = now, now.Add(FinalTurnWait), Handoff{}
+	window := cmp.Or(next.Remaining, FinalTurnWait)
+	next.Granted, next.Deadline, next.Handoff, next.Remaining = now, now.Add(window), Handoff{}, 0
 	f.Holder = &next
 	u := tx.AppendUpdate(coordinatorActor, Request{ID: next.Task, ReplyTo: next.Asked}, KindFinalTurn, fmt.Sprintf(
 		"Granted %s's finalisation turn on %s until %s: only other merges on this host wait. Another host, an in-flight merge or an outside push can still land and leave your PR behind. Bring %s current with the default branch, validate its tip under the acceptance gate contract and request delivery with engine task merge-ready.",
@@ -247,7 +248,7 @@ func (t *Tx) EditHandoff(task string, change func(*Handoff)) {
 	f := t.turnOf(repo, task)
 	if f.Holder != nil && f.Holder.Task == task {
 		h := *f.Holder
-		if !h.Pending() {
+		if !h.Pending() && h.Paused.IsZero() {
 			return
 		}
 		change(&h.Handoff)
@@ -333,7 +334,7 @@ func sweepOffer(tx *Tx, repo Item, f Finalisation, h FinalTurn, now time.Time) I
 func skipHandoffs(tx *Tx, repo Item, away time.Duration) {
 	for _, f := range tx.FinalByHost(repo) {
 		turns := f.Waiting
-		if f.Holder != nil && f.Holder.Pending() {
+		if f.Holder != nil && (f.Holder.Pending() || !f.Holder.Paused.IsZero()) {
 			turns = append([]FinalTurn{*f.Holder}, turns...)
 		}
 		for _, t := range turns {
@@ -356,6 +357,12 @@ func skipHandoffs(tx *Tx, repo Item, away time.Duration) {
 // execution: not a turn it already knows of, nor an offer taken back.
 func (t *Tx) Wakes(item Item, at Attempt, u Update) bool {
 	switch u.Kind {
+	case KindCheckpoint:
+		return at.Loan.Prompt == u.ID && at.Loan.Recall && at.Loan.Resume == 0
+	case KindResume:
+		return at.Loan.Resume == u.ID
+	case KindCIReady:
+		return at.CI.Ready == u.ID
 	case KindFinalOffer:
 		h, ok := t.PendingTurn(item, at)
 		return ok && h.Handoff.Offer == u.ID

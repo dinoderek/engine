@@ -27,8 +27,9 @@ const (
 
 // Status is status's reply: what this host's sessions are doing now.
 type Status struct {
-	Quota   map[string]session.Quota `json:"quota,omitempty"`
-	APIKeys []KeyStatus              `json:"api_keys,omitempty"`
+	Checkpoints bool                     `json:"checkpoints,omitempty"`
+	Quota       map[string]session.Quota `json:"quota,omitempty"`
+	APIKeys     []KeyStatus              `json:"api_keys,omitempty"`
 	// Slots is how many sessions the host runs at once, and FreeSlots how
 	// many more it can start: only a live window with a run recorded under
 	// its name holds one. HeavySlots is how many of them may be heavy, and
@@ -175,7 +176,7 @@ func ReadStatus(d Deps) (Status, error) {
 	if err != nil {
 		return Status{}, err
 	}
-	s := Status{Slots: host.Slots(), HeavySlots: host.HeavySlots(), Windows: []Window{}, Runs: []Run{}, TmuxStart: start, TmuxKnown: known}
+	s := Status{Checkpoints: true, Slots: host.Slots(), HeavySlots: host.HeavySlots(), Windows: []Window{}, Runs: []Run{}, TmuxStart: start, TmuxKnown: known}
 	runs, err := session.LatestRuns(d.Home)
 	if runs == nil {
 		runs = map[string]session.Run{}

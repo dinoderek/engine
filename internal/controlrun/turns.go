@@ -38,7 +38,9 @@ func (c *Coordinator) settleTurns(seen reconcile.Fleet) error {
 		for _, p := range sleepers {
 			s.parked[p.at.ID] = p
 			if p.holds && p.message > 0 {
-				reserveWake(&s.fleet, s.running, p)
+				if !reserveWake(&s.fleet, s.running, p) && p.at.CI.Borrower != "" {
+					protect(&s.fleet, s.running, p)
+				}
 			}
 		}
 		for _, turn := range tx.TurnsDue(s.fleet.Now) {
@@ -49,6 +51,7 @@ func (c *Coordinator) settleTurns(seen reconcile.Fleet) error {
 				reserveWake(&s.fleet, s.running, p)
 			}
 		}
+		s.loans()
 		s.keepParked()
 		return tx.Err()
 	})
@@ -97,6 +100,13 @@ func (s settling) settle(turn control.FinalTurn) {
 		}
 		return
 	case why != "":
+		if turn.Remaining > 0 && sleeps && !p.blocked {
+			b, _ := tx.Attempt(at.CI.Borrower)
+			if s.unresponsive(b) {
+				tx.ObserveRecall(at, true, now)
+				return
+			}
+		}
 		s.unconfirmed(turn)
 		return
 	}
@@ -124,6 +134,8 @@ func (s settling) unconfirmed(turn control.FinalTurn) {
 func (s settling) unable(at control.Attempt, sess reconcile.Session) string {
 	p, sleeps := s.parked[at.ID]
 	switch {
+	case at.Loan.From != "" && !sleeps:
+		return "its borrowed slot has not been returned"
 	case at.APIKeyName == "" && s.fleet.AtLimit(at.Host, at.Harness):
 		return at.Harness + " is at a usage limit there"
 	case sleeps && p.blocked || sess.SignedOut:

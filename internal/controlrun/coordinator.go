@@ -169,6 +169,9 @@ func (c *Coordinator) reconcilePass(ctx context.Context) error {
 		c.Ready.Ask(cfg, repos, records)
 		c.notesDue = true
 	}
+	if err = c.checkFinalCI(cfg); err != nil {
+		return err
+	}
 	if err = c.queues(cfg); err != nil {
 		return err
 	}

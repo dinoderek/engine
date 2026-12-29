@@ -17,7 +17,7 @@ func place(v View) []Action {
 		t := cands[i]
 		switch {
 		case p.Wait == "":
-			acts = append(acts, Action{Kind: Dispatch, Item: t.ID, Host: p.Host, Harness: p.Harness, Rule: p.Rule, Resume: t.Resume, Text: "ready, on " + p.Host})
+			acts = append(acts, Action{Kind: Dispatch, Item: t.ID, Lender: p.Lender, Host: p.Host, Harness: p.Harness, Rule: p.Rule, Resume: t.Resume, Text: "ready, on " + p.Host})
 		case p.Notify:
 			a := stuck(t, placementKey(t),
 				t.ID+" cannot start on any host, even with every slot free.", p.Wait, "engine host status")
@@ -49,7 +49,7 @@ func placements(v View) ([]Item, []Placement) {
 // host, preferring the most available memory after an OOM kill.
 func want(t Item) Want {
 	key, harness := control.DispatchAuthentication(t.Item, t.Current)
-	w := Want{ID: t.ID, Repo: t.Repo, Requires: control.Requires(control.Item{Requires: t.RepoRequires}, t.Item), Harness: harness, APIKeyName: key, Refused: t.Refused}
+	w := Want{Executor: !t.Resume, ID: t.ID, Repo: t.Repo, Requires: control.Requires(control.Item{Requires: t.RepoRequires}, t.Item), Harness: harness, APIKeyName: key, Refused: t.Refused}
 	at := t.Current
 	if resume := t.LimitResume; resume.ID != "" {
 		w.Host, w.Harness, w.Pin = resume.Host, resume.Harness, control.RuleMove

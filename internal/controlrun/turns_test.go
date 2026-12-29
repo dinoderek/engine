@@ -389,13 +389,14 @@ func TestARunningHolderIsWokenBeforeAnOfferedTask(t *testing.T) {
 	r.splits(0)
 	r.deliver(r.holder, gate)
 	r.idle(r.acc)
-	r.h.status.Slots = 1
+	r.h.status.Slots = 2
 	r.failsWakes(errors.New("tmux refused"))
 	r.pass(time.Minute)
 	if f := control.Final(r.item("r900")); f.Holder == nil || !f.Holder.Pending() {
 		t.Fatalf("the other repository's turn %+v", f)
 	}
 	clear(r.woke)
+	r.h.status.Slots = 1 // Only the holder fits when the message arrives.
 	execute(t, r.c.Service, control.Request{Op: "say", ID: r.acc.ID, Body: "news"})
 	r.pass(time.Minute)
 	if f := control.Final(r.item("r900")); r.woke[windowOf(r.acc)] != 1 || f.Holder != nil {

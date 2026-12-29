@@ -1,6 +1,6 @@
 # Hosts and sessions
 
-> **Owns:** host config, task placement, the attempt as the session registry and how sessions are reached. **Not here:** how a session is started (`session-start.md`), dispatch and host ops (`coordinator.md`), session signals (`session-signals.md`), what a session does (the skills, `plugins/engine/skills/`), what it records (`telemetry.md`), each harness's adapter (`harnesses.md`) and launch line and tiers (`launch-lines.md`), how engine drives tmux (`tmux.md`).
+> **Owns:** host config, placement, attempts and access. **Not here:** launch (`session-start.md`), dispatch (`coordinator.md`), signals (`session-signals.md`), skills (`plugins/engine/skills/`), telemetry (`telemetry.md`), adapters (`harnesses.md`), tiers (`launch-lines.md`), tmux (`tmux.md`).
 
 ## Hosts
 
@@ -10,7 +10,9 @@ For dispatch, Git credentials and run credential files, load `coordinator.md`.
 
 **Addresses** go directly to `ssh`.
 
-**Slots.** `(ram_gb - reserve_gb) / gb_per_session`, rounded down, is a host's sessions; `max_sessions` replaces it. The host counts live windows with same-named runs, so never an initiative's session (`initiative-sessions.md`). An executor idle on its merge or integration request, or for a finalisation turn, is parked: ordinary, heavy and harness counts omit it, its window live. A turn's holder keeps its slot while its sync integrates. Dialogs, background jobs, limits and uncertain identities keep theirs. Every wake first reserves capacity there, before placements: a finalisation turn’s holder or next holder, then the oldest message, across plans.
+**Slots.** `(ram_gb - reserve_gb) / gb_per_session`, rounded down, is a host's sessions; `max_sessions` replaces it. The host counts live windows with same-named runs, so never an initiative's session (`initiative-sessions.md`). Idle queue and turn waiters park, freeing ordinary, heavy and harness capacity. Dialogs, background work, limits and uncertain identities stay charged. Reserve wakes before placement, holders then offers then oldest message.
+
+**Loans.** Holders stay charged through sync. Confirmed pending CI can fund one fresh executor on a checkpoint-capable host with matching harness and weight. Reclaim free capacity first. Only observed idle after yield frees the borrower’s slot. Resume in place before competing starts.
 
 **Heavy sessions.** A task is heavy when it requires a top-level `heavy_capabilities` entry; a host's `max_heavy_sessions` caps heavy sessions below its slots.
 
