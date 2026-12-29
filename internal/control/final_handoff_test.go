@@ -149,7 +149,7 @@ func TestAnUndeliveredOfferGoesBackAndKeepsItsPlace(t *testing.T) {
 	call(t, d.s, late.accepting(t), finalTurn(late.acc.ID))
 	h := Final(d.item(t, d.repo.ID)).Holder
 	try, begun, err := d.s.BeginHandoff(due.acc.ID, h.Handoff.Offer)
-	if err != nil || !begun || try.Unsure || !try.Tried.IsZero() {
+	if err != nil || !begun || try.Unsure {
 		t.Fatal(try, begun, err)
 	}
 	if err := d.s.FailHandoff(try, "tmux refused", true); err != nil {
@@ -179,18 +179,18 @@ func TestAnUndeliveredOfferGoesBackAndKeepsItsPlace(t *testing.T) {
 	if !d.offer(t, due.acc.ID) {
 		t.Fatal("never offered again")
 	}
-	if again := Final(d.item(t, d.repo.ID)).Holder; again.Handoff.Offer == h.Handoff.Offer || !again.Handoff.Tried.IsZero() || again.Handoff.Failure != "tmux refused" {
+	if again := Final(d.item(t, d.repo.ID)).Holder; again.Handoff.Offer == h.Handoff.Offer || again.Handoff.Failure != "tmux refused" {
 		t.Fatalf("the second offer %+v", again.Handoff)
 	}
 	again, begun, err := d.s.BeginHandoff(due.acc.ID, Final(d.item(t, d.repo.ID)).Holder.Handoff.Offer)
-	if err != nil || !begun || !again.Unsure || !again.Tried.IsZero() {
+	if err != nil || !begun || !again.Unsure {
 		t.Fatalf("the second offer's first try forgot the last one's outcome: %+v, %v", again, err)
 	}
 	if err := errors.Join(d.s.FailHandoff(again, "unsent text", false), d.s.FailHandoff(try, "late", false)); err != nil {
 		t.Fatal(err)
 	}
 	inTx(t, d.s, func(tx *Tx) {
-		if now := Final(tx.item(d.repo.ID)).Holder.Handoff; !now.Tried.IsZero() || now.Failure != "unsent text" || !tx.attempt(first.Attempt).Unsure {
+		if now := Final(tx.item(d.repo.ID)).Holder.Handoff; now.Failure != "unsent text" || !tx.attempt(first.Attempt).Unsure {
 			t.Fatalf("a try that sent nothing left %+v", now)
 		}
 	})

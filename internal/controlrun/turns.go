@@ -2,16 +2,13 @@ package controlrun
 
 import (
 	"cmp"
-	"errors"
 	"fmt"
 	"maps"
 	"slices"
-	"time"
 
 	"github.com/dinoderek/engine/internal/control"
 	"github.com/dinoderek/engine/internal/hosts"
 	"github.com/dinoderek/engine/internal/reconcile"
-	"github.com/dinoderek/engine/internal/session"
 )
 
 // settling is one settlement of the fleet's capacity: which sessions hold a
@@ -81,7 +78,6 @@ func (s settling) settle(turn control.FinalTurn) {
 	item, _ := tx.Item(turn.Task)
 	repo, _ := tx.Item(item.Repo)
 	sess := observe(at, s.fleet, repo.Slug, control.Number(item.ID))
-	tried := turn.Pending() && !turn.Handoff.Tried.IsZero()
 	due := turn.Pending() || !now.Before(turn.Handoff.Again)
 	why := s.unable(at, sess)
 	p, sleeps := s.parked[at.ID]
@@ -93,7 +89,7 @@ func (s settling) settle(turn control.FinalTurn) {
 		}
 	}
 	switch {
-	case why != "" && turn.Pending() && !tried:
+	case why != "" && turn.Pending():
 		tx.ReturnTurn(turn.Task, why, false, now)
 		if sleeps { // what is left to wake it for
 			p.message, _ = pendingRange(tx, item, at)
@@ -160,9 +156,6 @@ func (c *Coordinator) handOver(v reconcile.View, t reconcile.Item, cfg *hosts.Co
 	}
 	sent, err := c.send(cfg, t, w.text, try.Unsure)
 	if err != nil {
-		if !sent && errors.Is(err, session.ErrUnsent) {
-			try.Tried = time.Time{} // what the box holds is not the wake
-		}
 		return cmp.Or(c.Service.FailHandoff(try, control.Summary(err.Error()), sent), err)
 	}
 	return c.recordWake(v, t, w.last)

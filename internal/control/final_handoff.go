@@ -29,9 +29,6 @@ type Handoff struct {
 	// delivering it shares, and Offered when; zero without a standing offer.
 	Offer   int       `json:"offer,omitempty"`
 	Offered time.Time `json:"offered,omitzero"`
-	// Tried is when engine last began to type the offer's wake. Until the wake
-	// is recorded its outcome is unknown.
-	Tried time.Time `json:"tried,omitzero"`
 	// Again is when an undelivered offer may next be made.
 	Again time.Time `json:"again,omitzero"`
 	// Failing and Confirmed are the first and the latest of the unbroken reads
@@ -201,7 +198,6 @@ func (t *Tx) OfferTurn(task string, now time.Time) bool {
 		"Offers you %s's finalisation turn on %s. Its window starts once you are woken for it: the final-turn update that follows gives the deadline. If none does, run engine task final-turn %s.",
 		repo.ID, f.host, task), now)
 	next.Handoff.Offer, next.Handoff.Offered = u.ID, now
-	next.Handoff.Tried = time.Time{}
 	f.Waiting, f.Holder = slices.Clone(f.Waiting[1:]), &next
 	putFinal(t, repo, f)
 	return true
@@ -258,12 +254,10 @@ func (t *Tx) EditHandoff(task string, change func(*Handoff)) {
 	}
 }
 
-// Try is one try at typing an offer's wake, with what stood before it.
+// Try is one try at typing an offer's wake. Unsure is the attempt's before it.
 type Try struct {
-	Task  string
-	Offer int
-	// Tried and Unsure are the handoff's and the attempt's before the try.
-	Tried  time.Time
+	Task   string
+	Offer  int
 	Unsure bool
 }
 
@@ -276,8 +270,7 @@ func (s Service) BeginHandoff(task string, offer int) (try Try, begun bool, err 
 		at := tx.attempt(item.Attempt)
 		h, ok := tx.PendingTurn(item, at)
 		if begun = ok && h.Handoff.Offer == offer && waiterReady(tx, h) == nil; begun {
-			try = Try{Task: task, Offer: offer, Tried: h.Handoff.Tried, Unsure: at.Unsure}
-			tx.EditHandoff(task, func(h *Handoff) { h.Tried = s.now() })
+			try = Try{Task: task, Offer: offer, Unsure: at.Unsure}
 			at.Unsure = true
 			tx.PutAttempt(at)
 		}
@@ -287,8 +280,8 @@ func (s Service) BeginHandoff(task string, offer int) (try Try, begun bool, err 
 }
 
 // FailHandoff records why try failed. sent is whether a key of it may have
-// reached the session all the same; if none did, what stood before it stands
-// again.
+// reached the session all the same; if none did, the session is as sure as
+// before it.
 func (s Service) FailHandoff(try Try, why string, sent bool) error {
 	return s.write(func(tx *Tx) error {
 		item := tx.item(try.Task)
@@ -296,12 +289,7 @@ func (s Service) FailHandoff(try Try, why string, sent bool) error {
 		if h, ok := tx.PendingTurn(item, at); !ok || h.Handoff.Offer != try.Offer {
 			return nil
 		}
-		tx.EditHandoff(try.Task, func(h *Handoff) {
-			h.Failure = why
-			if !sent {
-				h.Tried = try.Tried
-			}
-		})
+		tx.EditHandoff(try.Task, func(h *Handoff) { h.Failure = why })
 		if !sent {
 			at.Unsure = try.Unsure
 			tx.PutAttempt(at)
