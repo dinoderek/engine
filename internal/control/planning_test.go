@@ -57,7 +57,7 @@ func TestPlanningApprovalUsesOnlyThisWindow(t *testing.T) {
 	if out := call(t, c.s, a, quoting(p.ID, goAhead)); !out.Item.Coordinating || out.Updates[0].Quote.Attempt != a.Attempt {
 		t.Fatalf("approval: %+v", out)
 	}
-	reject(t, c.s, a, Request{Op: "edit", ID: p.ID, Set: []string{"body"}, Item: Item{Body: "No"}}, 403)
+	reject(t, c.s, a, quoting(p.ID, goAhead), 403)
 	call(t, c.s, a, Request{Op: OpFinding, ID: c.in.ID, Body: "Keep this"})
 	closeReq := Request{Op: OpPlanningClose, Key: Secret()}
 	for range 2 {

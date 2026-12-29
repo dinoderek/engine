@@ -50,6 +50,7 @@ func (s Service) drop(tx *Tx, a Actor, r Request) (Response, error) {
 	}
 	c.waiters()
 	c.incomplete()
+	c.tellDropped(why)
 	return c.response(r), nil
 }
 
@@ -144,7 +145,7 @@ func (c *changing) endFinished(plan Item, d Drop) (notes []string) {
 		}
 		at.State, at.Ended, at.Reason = "ended", c.now, EndStopped
 		c.tx.PutAttempt(at)
-		c.tx.AppendUpdate(c.a, Request{ID: t.ID}, "execution-ended", d.because(EndStopped+": "+c.who()+" dropped its plan"), c.now)
+		c.tx.AppendUpdate(c.a, Request{ID: t.ID}, "execution-ended", d.because(EndStopped+": "+d.who(c.tx)+" dropped its plan"), c.now)
 		notes = append(notes, fmt.Sprintf("Closed the session of %s, which is done, on %s: check there for anything it had yet to clean up.", t.ID, at.Host))
 	}
 	return notes
@@ -178,26 +179,20 @@ func (c *changing) close(item Item, d Drop, notes []string, text string) {
 	}
 }
 
-// who is the actor, as a drop's reasons name it: the operator, or the session
-// of an initiative.
-func (c *changing) who() string {
-	if own := initiativeSession(c.tx, c.a); own.ID != "" {
-		return "the session of " + own.ID
-	}
-	return "the operator"
-}
+// who asked for the drop, as its reasons say it, also once a pass applies it.
+func (d Drop) who(tx *Tx) string { return directorText(tx.director(d.By)) }
 
 // halt ends item's session, takes it out of its queues and turn and
 // withdraws its questions, and says what it did. item is as stored, with the
 // state and hold it had.
 func (c *changing) halt(item *Item, d Drop, kind string) (notes []string) {
-	who := c.who() + " dropped the " + kind
+	who := d.who(c.tx) + " dropped the " + kind
 	state, held, heldBy := item.State, item.Held, item.HeldBy
 	entry, queued := c.tx.QueueEntry(item.ID)
 	turn := item.Kind == "task" && inTurn(c.tx, *item)
 	var withdrawn []Update
 	if at, ok := c.tx.Attempt(item.Attempt); ok && at.State != "ended" && at.Ending != EndStopped {
-		out := c.s.halt(c.tx, c.a, *item, at, cause{who: who, why: d.Why, dropped: true})
+		out := c.s.halt(c.tx, c.a, *item, at, cause{who: who, why: d.Why, director: c.tx.director(d.By), dropped: true})
 		*item, withdrawn = *out.Item, out.Updates[1:]
 		next := "the worktree is kept"
 		if kind == "task" {

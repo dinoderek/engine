@@ -24,13 +24,15 @@ type SessionStop struct {
 var sessionRights = map[string]func(tx *Tx, own Item, r Request) error{
 	OpPlanningOpen: unchecked, OpPlanningClose: unchecked,
 	"get": unchecked, "list": unchecked, "updates": unchecked, "plan-view": unchecked, OpInitiative: unchecked, OpBrief: unchecked, OpLoad: unchecked, OpOutcomes: unchecked,
-	"say": itself, KindStep: itself, OpFinding: itself, OpFindingClose: itself, "pane-input": inPane,
+	"attempts": ofWork, "reviews": ofWork, "timeline": ofWork, "timeline-floor": ofWork, "merge-queue": ofWork,
+	"say": tells, KindStep: itself, OpFinding: itself, OpFindingClose: itself, "pane-input": inPane,
 	OpFilePut: itself, OpFileGet: itself, OpFileList: itself, OpFileRemove: itself,
 	OpMeasureAdd: itself, OpMeasureList: itself, OpMeasureTarget: itself,
 	OpRoundSaved: itself, OpRoundReady: itself, OpPage: itself, OpPageEdit: itself, OpRules: itself,
 	// The operation itself holds a session to its own hold.
 	OpHostQuiet: unchecked, OpHostQuietEnd: unchecked, OpHostQuietShow: unchecked,
 	"create": createsOwn, "edit": editsOwn, "drop": dropsOwn, "stop": stopsOwn, "run": stopsOwn, "approve": approvesOwn,
+	"task-stop": tasksOwn, "task-resume": tasksOwn, "task-move": tasksOwn,
 }
 
 // initiativeSession is the initiative whose own session a is, or no item.
@@ -110,13 +112,13 @@ func unapproved(tx *Tx, own Item, id string) error {
 		return err
 	}
 	if plan.State != "prepare" || plan.ApprovedVersion != 0 || plan.Dropped != nil {
-		return problem(403, "%s is %s: the session of an initiative changes only what is not approved yet", plan.ID, stands(plan))
+		return problem(403, "%s is %s: only a plan not approved yet takes this", plan.ID, stands(plan))
 	}
 	return nil
 }
 
-// createsOwn allows a plan or idea of the initiative, and a card of a plan of
-// its that is not approved.
+// createsOwn allows a plan or idea of the initiative, and a card of an open
+// plan of its.
 func createsOwn(tx *Tx, own Item, r Request) error {
 	i := r.Item
 	if card := (Item{Kind: i.Kind, Repo: i.Repo, Plan: i.Plan, Word: i.Word, Title: i.Title, Body: i.Body, Depends: i.Depends, Requires: i.Requires,
@@ -127,14 +129,13 @@ func createsOwn(tx *Tx, own Item, r Request) error {
 	case r.Item.Kind == "plan" && link != nil && link.ID == own.ID && r.Item.Repo == own.Repo:
 		return nil
 	case r.Item.Kind == "task" && link == nil:
-		return unapproved(tx, own, r.Item.Plan)
+		return addsCard(tx, own, r.Item)
 	}
 	return problem(403, "the session of %s creates only plans and ideas of %s, and their cards", own.ID, own.ID)
 }
 
-// editsOwn allows the initiative's brief, how a plan of its ended, and what a
-// plan not yet approved or a card of one says, and its place, but neither may
-// leave.
+// editsOwn allows the initiative's brief, how a plan of its ended, and what an
+// open plan or a card of one says, and its place, but neither may leave.
 func editsOwn(tx *Tx, own Item, r Request) error {
 	if r.ID == own.ID {
 		if !slices.Equal(r.Set, []string{"body"}) {
@@ -147,7 +148,8 @@ func editsOwn(tx *Tx, own Item, r Request) error {
 		_, err := planOf(tx, own, r.ID)
 		return err
 	}
-	if err := unapproved(tx, own, r.ID); err != nil {
+	plan, err := changeable(tx, own, r.ID)
+	if err != nil {
 		return err
 	}
 	if r.Item.APIKeyName != "" || slices.Contains(r.Set, "api_key_name") {
@@ -157,7 +159,10 @@ func editsOwn(tx *Tx, own Item, r Request) error {
 	if slices.Contains(r.Set, "plan") || slices.Contains(r.Set, "alone") || (slices.Contains(r.Set, fieldInitiative) || link != nil && link.ID != "") && (link == nil || link.ID != own.ID) {
 		return problem(403, "only the operator moves a plan out of %s, or a card to another plan", own.ID)
 	}
-	return nil
+	if !begun(plan) {
+		return nil
+	}
+	return keepsOverrides(tx.item(r.ID), r)
 }
 
 // recordsOutcome reports whether edit r sets a plan's result, its lesson or both, and
@@ -172,13 +177,23 @@ func recordsOutcome(r Request) bool {
 		!slices.ContainsFunc(r.Set, func(f string) bool { return f != fieldResult && f != fieldLesson })
 }
 
+// dropsOwn allows what is not approved yet, and, with a reason, a card of an
+// approved plan, but not that plan.
 func dropsOwn(tx *Tx, own Item, r Request) error {
 	for _, id := range append(slices.Clone(r.IDs), r.ID) {
 		if id == "" {
 			continue
 		}
-		if err := unapproved(tx, own, id); err != nil {
+		plan, err := changeable(tx, own, id)
+		switch {
+		case err != nil:
 			return err
+		case !begun(plan):
+			continue
+		case id == plan.ID || plan.OneShot:
+			return problem(403, "%s is %s: only the operator drops an approved plan, and engine plan stop stops it", plan.ID, stands(plan))
+		case strings.TrimSpace(r.Body) == "":
+			return problem(400, "say why with --why: the operator is told")
 		}
 	}
 	return nil
@@ -233,7 +248,7 @@ func (s Service) sessionIntent(tx *Tx, a Actor, own Item, plan *Item, r Request)
 	}
 	plan.SessionStop = stop
 	tx.AppendMessage(coordinatorActor, Request{ID: plan.ID, Recipient: "operator"}, "say", NoticeOf(NoticeSession,
-		fmt.Sprintf("The session of %s stopped plan %s.", WorkName(tx.item(own.Repo), tx.item(at.sessionKey())), plan.ID),
+		fmt.Sprintf("The session of %s stopped plan %s.", sessionName(tx, a), plan.ID),
 		Paragraphs("Why: "+strings.TrimSpace(why), stillRunning(tx, plan.ID)), "engine run "+plan.ID), s.now())
 	return why, nil
 }

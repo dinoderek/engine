@@ -127,7 +127,7 @@ func (s Service) Execute(a Actor, r Request) (Response, error) {
 	if sup, ok := errors.AsType[*supersession](err); ok {
 		return Response{}, s.supersede(sup)
 	}
-	if err == nil && s.SessionChanged != nil && wakesSessions(a, r) {
+	if err == nil && s.SessionChanged != nil && wakesSessions(r) {
 		s.SessionChanged()
 	}
 	return out, err
@@ -444,7 +444,7 @@ func get(tx *Tx, id string) (Response, error) {
 }
 
 func (s Service) readItems(tx *Tx, a Actor, r Request) (Response, error) {
-	if r.ID != "" && !readable(tx, a, r.ID) {
+	if r.ID != "" && (!cardReadable(tx, a, r.ID) || r.Op == "attempts" && !readable(tx, a, r.ID)) {
 		return Response{}, problem(403, "item is outside this execution's read scope")
 	}
 	if r.Op == "get" {
@@ -475,7 +475,7 @@ func (s Service) readItems(tx *Tx, a Actor, r Request) (Response, error) {
 		items = withoutCards(items)
 	}
 	for _, item := range items {
-		if readable(tx, a, item.ID) {
+		if cardReadable(tx, a, item.ID) {
 			item = withStatus(tx, item)
 			s.describeWait(tx, &item)
 			out.Items = append(out.Items, item)

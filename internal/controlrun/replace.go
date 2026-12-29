@@ -65,7 +65,8 @@ func continuity(tx *control.Tx, item control.Item, at control.Attempt) string {
 }
 
 // movedKickoff is what the kickoff adds when at follows a move: the attempt
-// just before it ended moved, by the operator, recovery or its own session. While an
+// just before it ended moved, by the operator, the session of its initiative,
+// recovery or its own session. While an
 // earlier blind move's window is not yet released, its old session may
 // still push to the task's branch, so the new one checks origin's branch
 // before each push and asks the operator once it holds commits the new one
@@ -81,7 +82,7 @@ func movedKickoff(tx *control.Tx, at control.Attempt) string {
 	case prev.Moved() && prev.SelfMoved():
 		text = " This task's own session moved it here from host " + prev.Host + ": the task's updates say why."
 	case prev.Moved():
-		text = " The operator moved this task here from host " + prev.Host + "."
+		text = " " + capital(prev.DirectedBy()) + " moved this task here from host " + prev.Host + "."
 	}
 	if blind.ID != "" {
 		text += " The operator moved it off host " + blind.Host + " while that host could not be reached, so its old session may still be running and pushing to the task's branch. " +

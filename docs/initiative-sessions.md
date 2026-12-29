@@ -70,9 +70,9 @@ it has saved, and as a new conversation. A copy never moves.
 `session attach` finds the calling session's conversation and its directory
 through the adapter, not from the shell. It replaces the session there is.
 
-**Comments** are the operator's messages on the initiative (`initiative say`,
-`engine tell`). Once the session is idle the loop types a line that says how to
-read them, never their text.
+**Comments** are messages on the initiative (`initiative say`, `engine tell`) by
+the operator or a session of one of its plans. Once the session is idle the loop
+types a line that says which of them wrote and how to read it, never the text.
 
 ## Approval in the session
 

@@ -170,8 +170,8 @@ func AcceptanceTask(tasks []Item) (string, error) {
 	return sinks[0], nil
 }
 
-// joinAcceptance links an addition by the operator or a running task of the
-// plan to the final task and
+// joinAcceptance links an addition by the operator, the session of the plan's
+// initiative or a running task of the plan to the final task and
 // withdraws any delivery that would leave the addition behind.
 func (s Service) joinAcceptance(tx *Tx, a Actor, item Item) ([]Update, error) {
 	plan := Root(tx, item)
@@ -218,7 +218,7 @@ func standingDelivery(tx *Tx, task Item) bool {
 func (s Service) joinFinal(tx *Tx, a Actor, item Item, id string) ([]Update, error) {
 	plan := Root(tx, item)
 	refused := requireAcceptance(tx, plan)
-	if _, own := planTask(tx, a, plan.ID); a.Role != "operator" && !own && refused != nil {
+	if _, own := planTask(tx, a, plan.ID); directs(tx, a) != nil && !own && refused != nil {
 		return nil, refused
 	}
 	if id == "" {

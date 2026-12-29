@@ -107,6 +107,18 @@ func overridesLine(body string) string {
 	return strings.TrimSpace(line)
 }
 
+// overridesTail is body from its first Overrides section to its end, or "".
+// Where such a section ends is a matter of rendering, so all of it counts.
+func overridesTail(body string) string {
+	body = lineEnds.Replace(formatMarks.ReplaceAllString(body, ""))
+	for _, text := range []string{body, htmlComment.ReplaceAllString(body, "")} {
+		if at := workerOverrides.FindStringIndex(text); at != nil {
+			return strings.TrimSpace(text[at[0]:])
+		}
+	}
+	return ""
+}
+
 func reportingTask(tx *Tx, a Actor, r Request) (Item, error) {
 	item, ok := tx.Item(r.ID)
 	if !ok || item.Kind != "task" {

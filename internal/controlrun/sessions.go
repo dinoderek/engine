@@ -385,16 +385,6 @@ func idle(r hostops.SessionReport) bool {
 	return (r.State == session.StateWaiting || r.Background) && !r.Dialog && r.WaitingFor == "" && (r.Compaction == nil || !r.Compaction.Running)
 }
 
-// pointer is the line that has w's session read the operator's comments. It
-// never holds their text.
-func pointer(w control.SessionWork) string {
-	n, what := len(w.Comments), "a comment"
-	if n > 1 {
-		what = fmt.Sprintf("%d comments", n)
-	}
-	return fmt.Sprintf("The operator left %s on %s. Read them with: engine updates %s --after %d", what, w.Item.ID, w.Item.ID, w.Comments[0].ID-1)
-}
-
 // see keeps what the host showed of attempt, and forgets what it kept of
 // attempts long gone.
 func (l *Sessions) see(attempt string, r hostops.SessionReport) {

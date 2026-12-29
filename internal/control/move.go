@@ -3,6 +3,7 @@ package control
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -20,6 +21,9 @@ type MoveRequest struct {
 type MoveTimes struct {
 	OwnMove      time.Time `json:"own_move,omitzero"`
 	OperatorMove time.Time `json:"operator_move,omitzero"`
+	// Director is the initiative whose session made the operator's move, or
+	// their stop or drop, in their place (DirectedBy).
+	Director string `json:"director,omitempty"`
 }
 
 // SelfMoved reports whether the attempt's latest move is its own session's.
@@ -27,8 +31,9 @@ func (at Attempt) SelfMoved() bool {
 	return !at.OwnMove.IsZero() && at.OperatorMove.IsZero() && at.Recovery == ""
 }
 
-// moveTask is the operator's move of a task's execution to another host or
-// harness, in one transaction: the running attempt ends EndMoved, which
+// moveTask is the move of a task's execution to another host or harness by the
+// operator, or, without a harness, by the session of its initiative, whom they
+// are told of, in one transaction: the running attempt ends EndMoved, which
 // revokes its credential, and records where the next dispatch goes. The
 // task keeps its state and merge queue place, and is dispatched again as a
 // resume (Vanished). The coordinator releases the old window once its host
@@ -52,7 +57,13 @@ func (s Service) moveTask(tx *Tx, a Actor, r Request) (Response, error) {
 	if a.Role == "worker" && initiativeSession(tx, a).ID == "" {
 		return s.moveOwn(tx, a, r)
 	}
-	return s.moveTaskOn(tx, a, r, s.fleet(), false)
+	out, err := s.moveTaskOn(tx, a, r, s.fleet(), false)
+	if err == nil {
+		s.tellDirected(tx, a, tx.item(out.Item.Plan), Parts{Lead: "moved " + out.Item.ID + " of " + out.Item.Plan,
+			Detail: Paragraphs("Why: "+strings.TrimSpace(r.Body), "It is dispatched again "+moveWhere(*out.Attempt)+"."),
+			Next:   "engine task move " + out.Item.ID + " --host " + out.Attempt.Host})
+	}
+	return out, err
 }
 
 func (s Service) moveTaskOn(tx *Tx, a Actor, r Request, fleet HostStatus, checked bool) (Response, error) {
@@ -81,6 +92,9 @@ func (s Service) moveTaskOn(tx *Tx, a Actor, r Request, fleet HostStatus, checke
 	}
 	// A released window, or none, has no session left to warn about.
 	read := fleet.read(at.Host) || at.MoveReleased || at.State == "dispatching" || at.Reason == EndRefused
+	if !read && initiativeSession(tx, a).ID != "" {
+		return Response{}, problem(409, "the coordinator's latest pass did not read host %s, so the session there may still be running: only the operator moves %s off it", at.Host, item.ID)
+	}
 	if !read && !r.Move.Confirm {
 		return Response{}, &Problem{Status: 409, Reason: ReasonMoveUnconfirmed, Message: fmt.Sprintf(
 			"the coordinator's latest pass did not read host %s: task %s's session there may still be running and pushing to its branch, "+
@@ -88,6 +102,8 @@ func (s Service) moveTaskOn(tx *Tx, a Actor, r Request, fleet HostStatus, checke
 	}
 	// The operator's move takes over recovery's or the session's own: its rules apply now.
 	at.MoveHost, at.MoveHarness, at.MovedBlind, at.Recovery, at.OperatorMove = r.Move.Host, r.Move.Harness, !read, "", s.now()
+	at.Director = tx.director(a.Name)
+	who := at.DirectedBy()
 	kind, text := "moved", moveText(at)
 	switch at.State {
 	case "dispatching":
@@ -104,12 +120,12 @@ func (s Service) moveTaskOn(tx *Tx, a Actor, r Request, fleet HostStatus, checke
 		}
 	}
 	tx.PutAttempt(at)
-	leaveFinal(tx, a, item, "the operator moved its task", s.now())
+	leaveFinal(tx, a, item, who+" moved its task", s.now())
 	// The version moves so that a pass placed on the old record dispatches
 	// nothing.
 	item.Version++
 	tx.PutItem(item)
-	u := tx.AppendUpdate(a, Request{ID: item.ID}, kind, because(EndMoved+": the operator moved the task; "+text, why), s.now())
+	u := tx.AppendUpdate(a, Request{ID: item.ID}, kind, because(EndMoved+": "+who+" moved the task; "+text, why), s.now())
 	return Response{Item: &item, Attempt: &at, Updates: []Update{u}}, nil
 }
 

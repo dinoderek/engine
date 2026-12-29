@@ -62,7 +62,7 @@ func TestARunningTaskAddsATaskToItsOwnPlan(t *testing.T) {
 	}
 	// It stays the operator's plan: the task changes none of its other cards.
 	reject(t, s, worker, Request{Op: "edit", ID: added.ID, Version: added.Version, Item: Item{Title: "Mine", Body: addedCard}}, 403)
-	reject(t, s, worker, Request{Op: "get", ID: other.ID}, 403)
+	reject(t, s, worker, Request{Op: "edit", ID: other.ID, Version: other.Version, Item: Item{Title: "Mine", Body: addedCard}}, 403)
 }
 
 func TestATaskSaysWhichTasksWaitForTheOneItAdds(t *testing.T) {

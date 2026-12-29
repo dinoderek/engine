@@ -143,12 +143,17 @@ func unstarted(tx *Tx, t Item) bool {
 	return (t.State == "todo" || t.State == "failed") && !active(tx, t) && t.Dropped == nil && t.PlanMove == nil
 }
 
-// tellAdded tells the operator that own added a task to their approved plan,
-// on the plan's thread, which its other tasks read too. It returns what the
-// adding session is told: nothing, when own is none.
-func (s Service) tellAdded(tx *Tx, own, added Item) string {
-	if own.ID == "" {
-		return ""
+// tellAdded tells the operator that own, or the session of the plan's
+// initiative, added a task to their approved plan, on the plan's thread, which
+// its other tasks read too. It returns what the adding session is told:
+// nothing, when anyone else added it.
+func (s Service) tellAdded(tx *Tx, a Actor, own, added Item) string {
+	who := own.ID
+	if who == "" {
+		if added.Kind != "task" || initiativeSession(tx, a).ID == "" || !begun(tx.item(added.Plan)) {
+			return ""
+		}
+		who = "The session of " + sessionName(tx, a)
 	}
 	var waiters []string
 	for _, t := range tx.ItemsOfPlan(added.Plan) {
@@ -166,6 +171,6 @@ func (s Service) tellAdded(tx *Tx, own, added Item) string {
 	}
 	detail := starts + ". " + waits
 	tx.AppendMessage(coordinatorActor, Request{ID: added.Plan, Recipient: "operator"}, "say", NoticeOf(NoticeSession,
-		fmt.Sprintf("%s added %s to %s: %s", own.ID, added.ID, added.Plan, added.Title), detail, "engine task show "+added.ID), s.now())
+		fmt.Sprintf("%s added %s to %s: %s", who, added.ID, added.Plan, added.Title), detail, "engine task show "+added.ID), s.now())
 	return detail
 }

@@ -18,9 +18,10 @@ func TestWorkerReadScopeIncludesDependenciesAndExcludesOtherInboxes(t *testing.T
 	call(t, s, op, Request{Op: "say", Body: "Private system message", Recipient: "operator"})
 	mine := call(t, s, a, Request{Op: "say", Body: "My status", Recipient: "operator"}).Updates[0]
 	call(t, s, op, Request{Op: "reply", ReplyTo: mine.ID, Body: "Acknowledged by operator"})
-	reject(t, s, a, Request{Op: "get", ID: other.ID}, 403)
+	stranger := newTask(t, s, repo.ID, approvedPlan(t, s, repo.ID, "Another plan").ID)
+	reject(t, s, a, Request{Op: "get", ID: stranger.ID}, 403)
 	reject(t, s, a, Request{Op: "inbox"}, 403)
-	for _, id := range []string{own.ID, upstream.ID, plan.ID, repo.ID} {
+	for _, id := range []string{own.ID, other.ID, upstream.ID, plan.ID, repo.ID} {
 		call(t, s, a, Request{Op: "get", ID: id})
 	}
 	for _, u := range call(t, s, a, Request{Op: "updates"}).Updates {
@@ -29,8 +30,8 @@ func TestWorkerReadScopeIncludesDependenciesAndExcludesOtherInboxes(t *testing.T
 		}
 	}
 	for _, i := range call(t, s, a, Request{Op: "list"}).Items {
-		if i.ID == other.ID {
-			t.Fatal("worker listed sibling outside scope")
+		if i.ID == stranger.ID {
+			t.Fatal("worker listed another plan's task")
 		}
 	}
 }

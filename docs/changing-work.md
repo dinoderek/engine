@@ -8,8 +8,8 @@ and IDs, in one transaction: one refusal changes nothing. The reply's
 waiting. A one-shot's task and its managed plan always change together.
 Delete and restore also take an initiative (`initiatives.md`).
 
-Only the operator runs them, but a planner deletes a card of its own plan that
-no session ever ran.
+Only the operator runs them, but a planner deletes its cards no session
+ran, and an initiative's session drops cards (`initiatives.md`).
 
 People read "dropped"; the store and API say `cancelled`.
 
@@ -29,8 +29,8 @@ dropped items are refused.
 2. Close the task branch's PR. A plan's final PR stays open.
 3. Remove clean worktrees and local branches once `origin` has every commit.
 
-GitHub keeps every branch. Failed steps retry until successful. The operator
-hears once about delays and leftovers.
+GitHub keeps every branch. Failed steps retry. The operator
+hears once of delays and leftovers.
 
 **In flight.** After a merge, integration or launch, the next coordinator
 pass applies recorded drops (`dropped.pending`) and moves (`plan_move`)

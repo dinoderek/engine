@@ -78,7 +78,7 @@ func (s Service) create(tx *Tx, a Actor, r Request) (Response, error) {
 	}
 	r.ID = item.ID
 	tx.AppendUpdate(a, r, "created", item.Title, s.now())
-	out := Response{Updates: joined, Next: s.tellAdded(tx, own, item)}
+	out := Response{Updates: joined, Next: s.tellAdded(tx, a, own, item)}
 	if item.Kind == "task" {
 		s.carded(tx, a, item.Plan)
 	}
@@ -129,7 +129,7 @@ func (s Service) edit(tx *Tx, a Actor, r Request) (Response, error) {
 	if err := editable(tx, a, old); err != nil {
 		return Response{}, err
 	}
-	kept := old.Depends
+	was, kept := old, old.Depends
 	old, err := s.patchCard(tx, a, &r, old)
 	if err != nil {
 		return Response{}, err
@@ -146,7 +146,8 @@ func (s Service) edit(tx *Tx, a Actor, r Request) (Response, error) {
 	}
 	tx.AppendUpdate(a, r, "edited", old.Body, s.now())
 	out := Response{Item: &old}
-	if plan := Root(tx, old); a.Role == "operator" && old.Kind == "task" && !slices.Equal(kept, old.Depends) {
+	s.tellEdited(tx, a, Root(tx, old), was, old)
+	if plan := Root(tx, old); directs(tx, a) == nil && old.Kind == "task" && !slices.Equal(kept, old.Depends) {
 		out.Next = c.newFinal(plan)
 		if gap := planGap(plan, tx.ItemsOfPlan(plan.ID)); gap != "" {
 			out.Next = plan.ID + " " + gap + "."

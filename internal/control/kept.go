@@ -23,12 +23,12 @@ const (
 // wakesSessions reports whether the session loop has work after r, so that it
 // looks at once (Service.SessionChanged): a session to open or close, a round
 // to start, go on with or open a session for, or a comment to point one to.
-func wakesSessions(a Actor, r Request) bool {
+func wakesSessions(r Request) bool {
 	switch r.Op {
 	case OpPlanningOpen, OpPlanningClose, OpSessionOpen, OpSessionClose, OpSessionAttach, OpSessionRestart, OpRound, OpRoundSaved, OpClose, "drop", "delete":
 		return true
 	case "say":
-		return a.Role == "operator" && strings.HasPrefix(WorkID(r.ID), "n")
+		return strings.HasPrefix(WorkID(r.ID), "n")
 	}
 	return false
 }

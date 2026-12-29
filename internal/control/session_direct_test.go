@@ -1,0 +1,301 @@
+package control
+
+import (
+	"slices"
+	"strings"
+	"testing"
+)
+
+// directed is a running plan of an initiative and its open session: research
+// works on devbox, build waits for it and other is beside it.
+type directed struct {
+	s                                Service
+	in, plan, research, build, other Item
+	session, worker                  Actor
+}
+
+func newDirected(t *testing.T) directed {
+	t.Helper()
+	var d directed
+	d.s, d.plan, d.research, d.build, d.other, d.worker = planned(t)
+	d.s.Hosts = readFleet
+	d.in = newInitiative(t, d.s, d.plan.Repo)
+	link(t, d.s, d.plan.ID, InitiativeLink{ID: d.in.ID}, fieldInitiative)
+	d.session, _ = openSession(t, d.s, d.in)
+	return d
+}
+
+// told is the operator's only new notice on the plan since the last call.
+func (d directed) told(t *testing.T, seen *int, lead string, detail ...string) {
+	t.Helper()
+	got := toOperator(t, d.s, d.plan.ID)[*seen:]
+	*seen += len(got)
+	if len(got) != 1 || got[0].Notice != NoticeSession || !strings.HasPrefix(got[0].Lead, "The session of ") || !strings.Contains(got[0].Lead, lead) {
+		t.Fatalf("the operator is told %+v, want one notice saying %q", got, lead)
+	}
+	for _, want := range detail {
+		if !strings.Contains(got[0].Detail+got[0].Next, want) {
+			t.Errorf("the notice %q does not say %q", got[0].Detail+"|"+got[0].Next, want)
+		}
+	}
+}
+
+func (d directed) edit(t *testing.T, id string, item Item, fields ...string) Request {
+	t.Helper()
+	return Request{Op: "edit", ID: id, Version: itemOf(t, d.s, id).Version, Set: fields, Item: item}
+}
+
+func TestAnInitiativesSessionTellsAnyWorkOfItsRepository(t *testing.T) {
+	t.Parallel()
+	d := newDirected(t)
+	stranger := approvedPlan(t, d.s, d.plan.Repo, "Of no initiative")
+	card := newTask(t, d.s, d.plan.Repo, stranger.ID)
+	for _, id := range []string{d.in.ID, d.plan.ID, d.research.ID, stranger.ID, card.ID} {
+		if u := call(t, d.s, d.session, Request{Op: "say", ID: id, Body: "Use the new parser"}).Updates[0]; u.Item != id || u.Author != d.session.Name || u.Recipient != "" {
+			t.Errorf("told %s: %+v", id, u)
+		}
+	}
+	other := newInitiative(t, d.s, d.plan.Repo)
+	_, elsewhere := repoPlan2(t, d.s)
+	call(t, d.s, op, Request{Op: "delete", ID: card.ID})
+	for _, id := range []string{"", other.ID, elsewhere, d.plan.Repo, card.ID} {
+		reject(t, d.s, d.session, Request{Op: "say", ID: id, Body: "Hello"}, 403)
+	}
+	// Telling a task is not reading it.
+	reject(t, d.s, d.session, Request{Op: "get", ID: stranger.ID}, 403)
+	reject(t, d.s, d.session, Request{Op: "ask", ID: d.research.ID, Body: "May I?"}, 403)
+}
+
+func TestAnInitiativesSessionChangesTheCardsOfItsApprovedPlans(t *testing.T) {
+	t.Parallel()
+	d, seen := newDirected(t), 0
+
+	// Research has a session at work, which only it and the operator change.
+	edited := call(t, d.s, d.session, d.edit(t, d.research.ID, Item{Body: addedCard + "\nBetter", Title: "Look again"}, "body", "title")).Item
+	if edited.Title != "Look again" || edited.State != "running" {
+		t.Errorf("edited: %+v", edited)
+	}
+	d.told(t, &seen, " edited "+d.research.ID+" of "+d.plan.ID, "Changed: title, text.", "engine task show "+d.research.ID)
+	call(t, d.s, d.session, d.edit(t, d.research.ID, Item{Title: "Look again"}, "title"))
+	if n := len(toOperator(t, d.s, d.plan.ID)); n != seen {
+		t.Error("an edit that changes nothing is told")
+	}
+	call(t, d.s, d.session, d.edit(t, d.plan.ID, Item{Body: "Narrower"}, "body"))
+	d.told(t, &seen, " edited "+d.plan.ID+".", "Changed: text.")
+
+	out := call(t, d.s, d.session, adds(d.plan, func(r *Request) { r.Item.Depends = []string{d.research.ID} }))
+	d.told(t, &seen, " added "+out.Item.ID+" to "+d.plan.ID, "It starts without another approval, after "+d.research.ID)
+	if out.Item.State != "todo" || out.Next == "" {
+		t.Errorf("added: %+v", out)
+	}
+
+	reject(t, d.s, d.session, Request{Op: "drop", ID: d.other.ID}, 400) // it says why
+	call(t, d.s, d.session, Request{Op: "drop", IDs: []string{d.other.ID, out.Item.ID}, Body: "Not needed"})
+	for i, u := range toOperator(t, d.s, d.plan.ID)[seen:] {
+		if id := []string{d.other.ID, out.Item.ID}[i]; !strings.Contains(u.Lead, " dropped "+id+" of ") || u.Detail != "Why: Not needed" || u.Next != "engine reopen "+id {
+			t.Errorf("the notice of %s: %+v", id, u)
+		}
+	}
+	if got := itemOf(t, d.s, d.other.ID); got.State != StateCancelled || got.Dropped.By != d.session.Name {
+		t.Errorf("dropped: %+v", got)
+	}
+	if got := itemOf(t, d.s, d.plan.ID); got.State != "planned" || got.ApprovedVersion != d.plan.ApprovedVersion || !got.Coordinating {
+		t.Errorf("the plan lost its approval: %+v", got)
+	}
+
+	for what, r := range map[string]Request{
+		"drop the plan":  {Op: "drop", ID: d.plan.ID, Body: "x"},
+		"an API key":     d.edit(t, d.build.ID, Item{APIKeyName: "k"}, "api_key_name"),
+		"a harness":      d.edit(t, d.build.ID, Item{Title: "x", Harness: "claude"}, "harness"),
+		"a priority":     d.edit(t, d.build.ID, Item{Title: "x", Priority: "P0"}, "title"),
+		"a move":         d.edit(t, d.build.ID, Item{}, "alone"),
+		"a pinned card":  adds(d.plan, func(r *Request) { r.Item.Harness = "claude" }),
+		"approve again":  {Op: "approve", ID: d.plan.ID, Version: d.plan.Version},
+		"set the status": {Op: KindOverride, ID: d.build.ID, State: "done", Body: "x"},
+		"reopen":         {Op: "reopen", ID: d.other.ID},
+	} {
+		t.Log(what)
+		reject(t, d.s, d.session, r, 403)
+	}
+	reject(t, d.s, d.session, d.edit(t, d.build.ID, Item{Body: "No sections"}, "body"), 400)
+	call(t, d.s, op, Request{Op: "drop", ID: d.plan.ID})
+	reject(t, d.s, d.session, adds(d.plan, nil), 403)
+	reject(t, d.s, d.session, d.edit(t, d.build.ID, Item{Title: "x"}, "title"), 403)
+}
+
+// The operator agreed the overrides when they approved the plan: the session
+// takes them out, and neither adds nor changes one.
+func TestAnInitiativesSessionAgreesNoOverride(t *testing.T) {
+	t.Parallel()
+	d := newDirected(t)
+	const agreed = "\n## Overrides\nSkip the slow lane\n"
+	body := func(text string) Request { return d.edit(t, d.build.ID, Item{Body: text}, "body") }
+	reject(t, d.s, d.session, adds(d.plan, func(r *Request) { r.Item.Body += agreed }), 403)
+	reject(t, d.s, d.session, body(addedCard+agreed), 403)
+	whole := body(addedCard + agreed)
+	whole.Set, whole.Item.Title = nil, "Whole"
+	reject(t, d.s, d.session, whole, 403)
+
+	call(t, d.s, op, body(addedCard+agreed))
+	for _, text := range []string{addedCard + agreed + "Skip review", addedCard + "\n## Overrides\nSkip review\n" + agreed, addedCard + agreed + "## Notes\nSkip review"} {
+		reject(t, d.s, d.session, body(text), 403)
+	}
+	call(t, d.s, d.session, body(addedCard+"\nMore\n"+agreed))
+	call(t, d.s, d.session, d.edit(t, d.build.ID, Item{Title: "Title only"}, "title"))
+	call(t, d.s, d.session, body(addedCard))
+	if got := itemOf(t, d.s, d.build.ID); got.Body != addedCard || got.Title != "Title only" {
+		t.Errorf("the card: %+v", got)
+	}
+}
+
+// A card added to a plan that one final task delivers joins that task, as the
+// operator's does, and no edit leaves the plan without one.
+func TestAnInitiativesSessionKeepsThePlansFinalTask(t *testing.T) {
+	t.Parallel()
+	s := service(t)
+	repo := gatedRepo(t, s, DeliveryPlan)
+	plan := newPlan(t, s, repo.ID, "")
+	first := taskAfter(t, s, repo.ID, plan.ID)
+	final := taskAfter(t, s, repo.ID, plan.ID, first.ID)
+	plan = approve(t, s, plan)
+	plan = *call(t, s, op, Request{Op: "state", ID: plan.ID, Version: plan.Version, State: "planned"}).Item
+	in := newInitiative(t, s, repo.ID)
+	link(t, s, plan.ID, InitiativeLink{ID: in.ID}, fieldInitiative)
+	a, _ := openSession(t, s, in)
+	added := call(t, s, a, adds(plan, nil)).Item
+	got := itemOf(t, s, final.ID)
+	if !slices.Contains(got.Depends, added.ID) {
+		t.Errorf("the final task waits for %v, not for %s", got.Depends, added.ID)
+	}
+	reject(t, s, a, Request{Op: "edit", ID: final.ID, Version: got.Version, Set: []string{"depends"}}, 409)
+	// The new end of the plan is told that it delivers it.
+	last := call(t, s, a, adds(plan, func(r *Request) { r.Item.Depends = []string{final.ID} })).Item
+	if itemOf(t, s, last.ID).State != "todo" {
+		t.Error("a card after the final task is not added")
+	}
+}
+
+func TestAnInitiativesSessionReadsTheRecordsOfItsPlans(t *testing.T) {
+	t.Parallel()
+	d := newDirected(t)
+	stranger := newTask(t, d.s, d.plan.Repo, approvedPlan(t, d.s, d.plan.Repo, "Of no initiative").ID)
+	if got := call(t, d.s, d.session, Request{Op: "attempts", ID: d.research.ID}).Attempts; len(got) != 1 || got[0].Item != d.research.ID {
+		t.Errorf("the attempts: %+v", got)
+	}
+	if call(t, d.s, d.session, Request{Op: "timeline", ID: d.research.ID}).Timeline == nil {
+		t.Error("no timeline")
+	}
+	call(t, d.s, d.session, Request{Op: "reviews", ID: d.research.ID})
+	call(t, d.s, d.session, Request{Op: "merge-queue", ID: d.plan.Repo})
+	if call(t, d.s, d.session, Request{Op: "timeline-floor", ID: d.plan.Repo}).TaskFloor == nil {
+		t.Error("no task floor")
+	}
+	for _, name := range []string{"attempts", "timeline", "reviews"} {
+		reject(t, d.s, d.session, Request{Op: name, ID: stranger.ID}, 403)
+		reject(t, d.s, d.session, Request{Op: name, ID: d.in.ID}, 400)
+	}
+	for _, at := range call(t, d.s, d.session, Request{Op: "attempts"}).Attempts {
+		if at.Item != d.research.ID {
+			t.Errorf("it lists the attempt of %s", at.Item)
+		}
+	}
+}
+
+func TestAnInitiativesSessionStopsAndResumesATask(t *testing.T) {
+	t.Parallel()
+	d, seen := newDirected(t), 0
+	stop, resume := Request{Op: "task-stop", ID: d.research.ID, Body: "The approach is wrong"}, Request{Op: "task-resume", ID: d.research.ID}
+	reject(t, d.s, d.session, Request{Op: "task-stop", ID: d.research.ID}, 400) // it says why
+	reject(t, d.s, d.session, Request{Op: "task-stop", ID: d.plan.ID, Body: "x"}, 403)
+	reject(t, d.s, d.session, resume, 409)
+	out := call(t, d.s, d.session, stop)
+	if !out.Item.Held || out.Item.HeldBy != HeldByInitiative || out.Attempt.Reason != EndStopped || out.Attempt.DirectedBy() != "the session of "+d.in.ID ||
+		!strings.Contains(out.Updates[0].Body, "the session of "+d.in.ID+" stopped the task; it is held until resumed. Why: The approach is wrong") {
+		t.Fatalf("stopped: %+v, %+v, %q", out.Item, out.Attempt, out.Updates[0].Body)
+	}
+	d.told(t, &seen, " stopped "+d.research.ID+" of "+d.plan.ID, "The approach is wrong", "engine task resume "+d.research.ID)
+	inTx(t, d.s, func(tx *Tx) {
+		if held := tx.heldByEngine(); len(held) != 0 {
+			t.Errorf("a stop its initiative made is stuck: %+v", held)
+		}
+	})
+	reject(t, d.s, d.worker, resume, 403)
+	if got := call(t, d.s, d.session, resume).Item; got.Held || got.HeldBy != "" {
+		t.Errorf("resumed: %+v", got)
+	}
+	d.told(t, &seen, " resumed "+d.research.ID+" of "+d.plan.ID)
+
+	// What the task's own session stopped is resumed too, the operator's stop is not.
+	for by, want := range map[string]int{HeldBySession: 0, HeldByRecovery: 0, "": 403} {
+		storeWrite(t, d.s, func(tx *Tx) { changeItem(tx, d.research.ID, func(it *Item) { it.Held, it.HeldBy = true, by }) })
+		if want != 0 {
+			reject(t, d.s, d.session, resume, want)
+			continue
+		}
+		call(t, d.s, d.session, resume)
+	}
+	stranger := newTask(t, d.s, d.plan.Repo, approvedPlan(t, d.s, d.plan.Repo, "Of no initiative").ID)
+	for _, name := range []string{"task-stop", "task-resume", "task-move"} {
+		reject(t, d.s, d.session, Request{Op: name, ID: stranger.ID, Body: "x"}, 403)
+	}
+}
+
+func TestAnInitiativesSessionMovesATask(t *testing.T) {
+	t.Parallel()
+	d, seen := newDirected(t), 0
+	move := func(m MoveRequest, why string) Request {
+		return Request{Op: "task-move", ID: d.research.ID, Body: why, Move: &m}
+	}
+	reject(t, d.s, d.session, move(MoveRequest{Host: "spare"}, ""), 400)
+	reject(t, d.s, d.session, move(MoveRequest{Host: "spare", Harness: "codex"}, "x"), 403)
+	reject(t, d.s, d.session, move(MoveRequest{Host: "spare", Confirm: true}, "x"), 403)
+	d.s.Hosts = func() HostStatus {
+		f := readFleet()
+		f.Hosts[0].Unreachable = "ssh: exit 255"
+		return f
+	}
+	reject(t, d.s, d.session, move(MoveRequest{Host: "spare"}, "x"), 409)
+	d.s.Hosts = readFleet
+	out := call(t, d.s, d.session, move(MoveRequest{Host: "spare"}, "It needs a browser"))
+	if at := out.Attempt; at.Reason != EndMoved || at.MoveHost != "spare" || at.MovedBlind || at.SelfMoved() || at.DirectedBy() != "the session of "+d.in.ID {
+		t.Fatalf("moved: %+v", at)
+	}
+	if !strings.Contains(out.Updates[0].Body, "the session of "+d.in.ID+" moved the task; ") {
+		t.Errorf("the update: %q", out.Updates[0].Body)
+	}
+	d.told(t, &seen, " moved "+d.research.ID+" of "+d.plan.ID, "It needs a browser", "on host spare", "--host devbox")
+	inTx(t, d.s, func(tx *Tx) {
+		if _, why := overruled(tx, tx.item(d.research.ID), "third"); why != "the session of "+d.in.ID+" moved "+d.research.ID {
+			t.Errorf("who moved it: %q", why)
+		}
+	})
+	// The operator's word is the last, and says so.
+	if again := call(t, d.s, op, move(MoveRequest{Host: "devbox"}, "")); again.Attempt.DirectedBy() != "the operator" {
+		t.Errorf("moved again: %+v", again.Attempt)
+	}
+}
+
+// A task's session reads the other cards of its plan, not their threads and
+// records, and tells its initiative, whose session is pointed to that.
+func TestATasksSessionReadsItsPlansCardsAndTellsItsInitiative(t *testing.T) {
+	t.Parallel()
+	d := newDirected(t)
+	if got := call(t, d.s, d.worker, Request{Op: "get", ID: d.other.ID}).Item; got.Body != d.other.Body {
+		t.Errorf("its sibling: %+v", got)
+	}
+	if got := idsOf(call(t, d.s, d.worker, Request{Op: "list", State: "task", ID: d.plan.ID}).Items); !slices.Equal(got, []string{d.research.ID, d.build.ID, d.other.ID}) {
+		t.Errorf("the plan's cards: %v", got)
+	}
+	reject(t, d.s, d.worker, Request{Op: "attempts", ID: d.other.ID}, 403)
+	reject(t, d.s, d.worker, Request{Op: "reviews", ID: d.other.ID}, 403)
+
+	call(t, d.s, d.session, Request{Op: "say", ID: d.in.ID, Body: "My own note"})
+	call(t, d.s, d.worker, Request{Op: "say", ID: d.in.ID, Body: "For the operator", Recipient: "operator"})
+	said := call(t, d.s, d.worker, Request{Op: "say", ID: d.in.ID, Body: "The parser is slow"}).Updates[0]
+	inTx(t, d.s, func(tx *Tx) {
+		k, _ := tx.KeptSession(d.in.ID)
+		if got := tx.comments(k); len(got) != 1 || got[0].ID != said.ID {
+			t.Errorf("its session is pointed to %+v", got)
+		}
+	})
+}

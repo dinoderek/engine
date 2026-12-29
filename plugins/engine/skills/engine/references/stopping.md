@@ -20,7 +20,7 @@ You may stop no other task or plan. While your PR is being merged or your
 candidate integrated, a stop is refused: say so, and stop once it has ended.
 A planner, or a session whose task is done, cannot stop the plan: tell the
 operator to run `engine plan stop <plan>`.
-Only the operator resumes the task.
+Only the operator, or your initiative's session, resumes the task.
 
 A stop withdraws the task's open questions. On resuming, a `resolved` update
 that says `withdrawn` is no answer: ask again if the question still matters.

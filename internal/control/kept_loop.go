@@ -24,7 +24,8 @@ type SessionWork struct {
 	// for its pause or a hold, but the session's own quiet hold.
 	Host string
 	Held bool
-	// Comments are the operator's messages the session was not pointed to.
+	// Comments are the messages of the operator, and of the sessions of its
+	// plans, that the session was not pointed to.
 	Comments []Update
 	// Round is the initiative's last round, zero when it had none, and
 	// Upgraded is set when engine was upgraded since the window opened.
@@ -79,13 +80,15 @@ func (k KeptSession) wants(item Item, settings InitiativeSettings) string {
 	return cmp.Or(item.Host, settings.Host)
 }
 
-// comments are the operator's messages on k's initiative that its session
-// was not pointed to, but those a session is not to act on: its own
+// comments are the messages of the operator, and of the sessions of its plans,
+// on k's initiative that its session was not pointed to, but those a session is not to act on: its own
 // questions' answers in the pane reached it there.
 func (t *Tx) comments(k KeptSession) []Update {
 	var out []Update
 	for u := range t.UpdatesAfter(k.Pointed, k.Initiative) {
-		if u.Author == "operator" && (u.Kind == "say" || u.Kind == "reply") && u.Recipient != "operator" {
+		at := t.attempt(u.Author)
+		theirs := at.ID != "" && at.Item != k.Initiative
+		if (u.Author == "operator" || theirs) && (u.Kind == "say" || u.Kind == "reply") && u.Recipient != "operator" {
 			out = append(out, u)
 		}
 	}
