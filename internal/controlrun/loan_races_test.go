@@ -442,3 +442,47 @@ func TestReplayWaitsForSubscriptionEligibility(t *testing.T) {
 		t.Fatalf("after reset %s %s", at.ID, at.State)
 	}
 }
+
+func TestEarlyWakePreservesPendingLoanUntilReconciled(t *testing.T) {
+	t.Parallel()
+	for _, unknown := range []bool{false, true} {
+		r := waitingCI(t)
+		r.pass(time.Minute)
+		r.h.status.Checkpoints = true
+		r.h.refuse = "temporarily busy"
+		r.pass(time.Minute)
+		b := r.attempt(r.borrower)
+		if b.State != "dispatching" || b.Refusals == 0 {
+			t.Fatal(b.State)
+		}
+		r.h.refuse = ""
+		if unknown {
+			if _, err := r.c.Service.CheckLaunch(b.Item, b.ID); err != nil {
+				t.Fatal(err)
+			}
+		}
+		r.h.status.Slots = 2
+		r.ci.pending = false
+		if err := r.c.checkFinalCI(r.c.Config); err != nil {
+			t.Fatal(err)
+		}
+		f := capacity(t, r.c)
+		owner := r.attempt(r.acc)
+		if f.Parked[owner.ID] || owner.CI.Ready == 0 {
+			t.Fatal("no spare wake")
+		}
+		if err := r.c.recordWake(reconcile.View{Fleet: f}, reconcile.Item{Item: r.item(r.acc.ID), Current: owner}, owner.CI.Ready); err != nil {
+			t.Fatal(err)
+		}
+		r.restart()
+		if after := capacity(t, r.c); after.Hosts[0].FreeSlots != 0 || after.Running()[b.Harness] != 2 || r.attempt(r.borrower).Loan.From != owner.ID {
+			t.Fatal("pending reservation lost")
+		}
+		execute(t, r.c.Service, control.Request{Op: "host-pause", ID: b.Host})
+		r.pass(time.Minute)
+		got := r.attempt(r.borrower)
+		if unknown && (got.State != "dispatching" || got.Loan.From != owner.ID) || !unknown && got.State != "ended" || r.attempt(r.other).ID != "" {
+			t.Fatalf("unknown %v: %s %+v", unknown, got.State, got.Loan)
+		}
+	}
+}

@@ -180,7 +180,7 @@ func (t *Tx) ResumeCapacity(at *Attempt, last int, now time.Time) {
 		h.Handoff = Handoff{}
 		putFinal(t, repo, f)
 	}
-	if b, ok := t.Attempt(at.CI.Borrower); ok && b.Loan.From == at.ID && b.Loan.Resume == 0 {
+	if b, ok := t.Attempt(at.CI.Borrower); ok && b.State == "running" && b.Loan.From == at.ID && b.Loan.Resume == 0 {
 		b.Loan = Loan{}
 		t.PutAttempt(b)
 	}
