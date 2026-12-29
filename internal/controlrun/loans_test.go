@@ -359,3 +359,34 @@ func checkMessageBeforeLaunch(t *testing.T, claimed, plan bool) {
 		t.Fatalf("wake %v borrower %s", r.woke, b.State)
 	}
 }
+
+func TestUnknownResetProbeNeedsOrdinaryCapacity(t *testing.T) {
+	t.Parallel()
+	r := waitingCI(t)
+	r.pass(time.Minute)
+	at := r.attempt(r.acc)
+	mutate(t, r.c.Service.Store, func(tx *control.Tx) error {
+		tx.PutAttempt(control.Attempt{ID: "a999", Item: r.other.ID, Host: at.Host, Harness: at.Harness, State: "ended", Limited: true, Ended: r.now})
+		return tx.Err()
+	})
+	r.h.status.Checkpoints = true
+	r.h.refuse = "temporarily busy"
+	r.pass(reconcile.ProbeEvery)
+	r.restart()
+	r.pass(time.Minute)
+	if r.attempt(r.borrower).ID != "" || r.attempt(r.acc).CI.Borrower != "" {
+		t.Fatal("lent to a subscription probe")
+	}
+	r.h.status.Slots = 2
+	r.pass(time.Minute)
+	b := r.attempt(r.borrower)
+	if b.State != "dispatching" || b.Refusals == 0 || b.Loan.From != "" {
+		t.Fatalf("ordinary probe %s %+v", b.State, b.Loan)
+	}
+	r.restart()
+	r.h.refuse = ""
+	r.pass(time.Minute)
+	if got := r.attempt(r.borrower); got.ID != b.ID || got.State != "running" {
+		t.Fatalf("probe replay %s %s", got.ID, got.State)
+	}
+}

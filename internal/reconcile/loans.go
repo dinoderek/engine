@@ -32,6 +32,10 @@ func (f Fleet) matchCredit(w Want, running map[string]int, probed map[pair]bool,
 		if c.Harness != w.Harness || used[c.Attempt] || c.Heavy != f.heavy(w) || running[c.Harness] < 1 {
 			continue
 		}
+		// A subscription probe cannot promise a working checkpoint.
+		if _, one, _ := f.gate(c.Host, c.Harness); one && w.APIKeyName == "" {
+			continue
+		}
 		load := maps.Clone(running)
 		load[c.Harness]--
 		p := f.choose(w, map[string]slots{c.Host: {all: 1, heavy: 1}}, load, probed)

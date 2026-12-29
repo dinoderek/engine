@@ -51,6 +51,13 @@ func TestFinalWaitIsBoundToExecutionTurnAndTip(t *testing.T) {
 
 func TestRecallNeverWithdrawsALiveMerge(t *testing.T) {
 	t.Parallel()
+	for _, credit := range []bool{false, true} {
+		checkLiveRecall(t, credit)
+	}
+}
+
+func checkLiveRecall(t *testing.T, credit bool) {
+	t.Helper()
 	d := newDelivering(t)
 	a, _ := d.requested(t)
 	if err := d.s.Started(a.Attempt, "@1", "", "branch"); err != nil {
@@ -66,7 +73,7 @@ func TestRecallNeverWithdrawsALiveMerge(t *testing.T) {
 		if !tx.BoundCI(at) || !at.CI.Queued {
 			t.Error(at.CI)
 		}
-		tx.TrackRecall(at, now, true)
+		tx.TrackRecall(at, now, credit)
 		return tx.Err()
 	}); err != nil {
 		t.Fatal(err)
@@ -76,10 +83,18 @@ func TestRecallNeverWithdrawsALiveMerge(t *testing.T) {
 		t.Fatal(err)
 	}
 	now = now.Add(FinalOfferWait)
+	if !credit {
+		now = now.Add(3 * time.Hour)
+	}
 	sweep(t, d.s)
 	if d.holder(t) != d.acc.ID {
 		t.Fatal("withdrew live call")
 	}
+	storeWrite(t, d.s, func(tx *Tx) {
+		if got, ok := tx.QueueEntry(e.Task); !ok || got.Request != e.Request {
+			t.Error("withdrew live entry")
+		}
+	})
 	release()
 	sweep(t, d.s)
 	if d.holder(t) != "" {

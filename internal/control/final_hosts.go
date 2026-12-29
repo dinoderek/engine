@@ -80,7 +80,10 @@ func (s Service) sweepRepo(tx *Tx, repo Item, now time.Time, keep KeepTurn) {
 	turns := tx.FinalByHost(repo)
 	for host, f := range turns {
 		h := f.Holder
-		if h != nil && !h.Recalled.IsZero() && now.Sub(h.Recalled) >= FinalOfferWait && !s.merging(h.Task) {
+		if h != nil && s.merging(h.Task) {
+			continue
+		}
+		if h != nil && !h.Recalled.IsZero() && now.Sub(h.Recalled) >= FinalOfferWait {
 			if err := waiterReady(tx, *h); err != nil {
 				repo, _ = f.releaseTurn(tx, coordinatorActor, repo, messageOf(err), now)
 			} else {
