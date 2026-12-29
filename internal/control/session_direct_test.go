@@ -125,7 +125,7 @@ func TestAnInitiativesSessionChangesTheCardsOfItsApprovedPlans(t *testing.T) {
 }
 
 // The operator agreed the overrides when they approved the plan: the session
-// adds none, changes no text that holds them, and may take them out.
+// adds none, and neither changes a text that holds them nor takes them out.
 func TestAnInitiativesSessionAgreesNoOverride(t *testing.T) {
 	t.Parallel()
 	d := newDirected(t)
@@ -152,10 +152,88 @@ func TestAnInitiativesSessionAgreesNoOverride(t *testing.T) {
 			t.Errorf("the card: %q, want %q", got.Body, was)
 		}
 	}
-	call(t, d.s, d.session, body(addedCard))
-	if got := itemOf(t, d.s, d.build.ID); got.Body != addedCard || got.Title != "Title only" {
-		t.Errorf("the card: %+v", got)
+	reject(t, d.s, d.session, body(addedCard), 403)
+}
+
+// The approval covers what the session changes before it, so nothing is told.
+func TestAnInitiativesSessionDropsAnUnapprovedPlanInSilence(t *testing.T) {
+	t.Parallel()
+	d := newDirected(t)
+	draft := *call(t, d.s, d.session, Request{Op: "create", Item: Item{Kind: "plan", Repo: d.plan.Repo, Title: "Draft", Body: "x", Initiative: &InitiativeLink{ID: d.in.ID}}}).Item
+	card := call(t, d.s, d.session, adds(draft, nil)).Item
+	call(t, d.s, d.session, Request{Op: "drop", ID: draft.ID})
+	if got := itemOf(t, d.s, card.ID); got.State != StateCancelled {
+		t.Fatalf("the card: %+v", got)
 	}
+	if got := toOperator(t, d.s, draft.ID); len(got) != 0 {
+		t.Errorf("the operator is told %+v", got)
+	}
+}
+
+// A card that takes effect with no approval keeps lint's rules for a plan.
+func TestAnInitiativesSessionKeepsAnApprovedPlansCardsWellFormed(t *testing.T) {
+	t.Parallel()
+	d := newDirected(t)
+	const asks = addedCard + "\n## Open\n- Which parser?\n"
+	for _, change := range []func(*Request){
+		func(r *Request) { r.Item.Title = "Two\nlines" },
+		func(r *Request) { r.Item.Title = strings.Repeat("a", addedTitle+1) },
+		func(r *Request) { r.Item.Body += strings.Repeat("a", MaxRepairBody) },
+	} {
+		reject(t, d.s, d.session, adds(d.plan, change), 400)
+	}
+	call(t, d.s, d.session, d.edit(t, d.build.ID, Item{Body: asks}, "body"))
+	call(t, d.s, d.session, d.edit(t, d.build.ID, Item{Body: asks + "- And which lexer?\n"}, "body"))
+	reject(t, d.s, d.session, d.edit(t, d.other.ID, Item{Body: asks}, "body"), 400)
+}
+
+// refusedOn dispatches task to host and harness, whose host refuses it.
+func (d directed) refusedOn(t *testing.T, task, host, harness string) Attempt {
+	t.Helper()
+	at := call(t, d.s, op, Request{Op: "claim", ID: task, Body: host, State: harness}).Attempt
+	storeWrite(t, d.s, func(tx *Tx) {
+		changeAttempt(tx, at.ID, func(at *Attempt) {
+			at.State, at.Refusals, at.Refusal, at.RefusedSince = "dispatching", 1, "no disk", d.s.now()
+		})
+	})
+	return *at
+}
+
+// Where the operator sent a task stands until a session starts there.
+func TestAnInitiativesSessionKeepsTheOperatorsPendingMove(t *testing.T) {
+	t.Parallel()
+	d := newDirected(t)
+	move := func(host, harness string) Request {
+		return Request{Op: "task-move", ID: d.other.ID, Body: "x", Move: &MoveRequest{Host: host, Harness: harness}}
+	}
+	stop := Request{Op: "task-stop", ID: d.other.ID, Body: "x"}
+	end := func(at Attempt) {
+		storeWrite(t, d.s, func(tx *Tx) { d.s.endRefusedDispatch(tx, tx.item(at.Item), tx.attempt(at.ID)) })
+	}
+	first := d.refusedOn(t, d.other.ID, "devbox", "claude")
+	call(t, d.s, op, move("spare", "codex"))
+	reject(t, d.s, d.session, stop, 409)
+	end(first)
+	second := d.refusedOn(t, d.other.ID, "spare", "codex")
+	reject(t, d.s, d.session, stop, 409)
+	if at := call(t, d.s, d.session, move("devbox", "")).Attempt; at.ID != second.ID || at.MoveHarness != "codex" || at.MoveHost != "devbox" {
+		t.Errorf("moved on: %+v", at)
+	}
+	reject(t, d.s, d.session, stop, 409)
+	end(second)
+	reject(t, d.s, op, Request{Op: "claim", ID: d.other.ID, Body: "devbox", State: "claude"}, 409)
+
+	// Once a session started, the move is carried out.
+	third := d.refusedOn(t, d.other.ID, "devbox", "codex")
+	storeWrite(t, d.s, func(tx *Tx) {
+		changeAttempt(tx, third.ID, func(at *Attempt) { at.State, at.Window = "running", "w3" })
+	})
+	inTx(t, d.s, func(tx *Tx) {
+		if at := pendingMove(tx, tx.item(d.other.ID)); at.ID != "" {
+			t.Errorf("still pending: %+v", at)
+		}
+	})
+	call(t, d.s, d.session, stop)
 }
 
 // An edit that names no fields replaces them all: one that leaves out the

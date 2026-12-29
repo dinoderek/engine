@@ -85,7 +85,7 @@ func noHost(r Request) error {
 // the item, or of a plan's tasks, is live, so none rewrites its own card.
 func editable(tx *Tx, a Actor, item Item) error {
 	if directs(tx, a) != nil && active(tx, item) {
-		return problem(409, "only the operator edits a card while its execution is active")
+		return problem(409, "only the operator, or its initiative's session, edits a card while its execution is active")
 	}
 	if item.State == StateCancelled {
 		return problem(409, "%s is dropped", item.ID)

@@ -126,7 +126,7 @@ func (s Service) replaceable(tx *Tx, item Item, r Request) (Attempt, error) {
 	case r.Version != 0 && item.Version != r.Version:
 		return at, problem(409, "%s changed before the recovery transition", item.ID)
 	case item.Held:
-		return at, problem(409, "%s is held: only the operator resumes it", item.ID)
+		return at, problem(409, "%s is held until it is resumed", item.ID)
 	case operatorsTurn(tx, item) != nil:
 		return at, operatorsTurn(tx, item)
 	case !ok || at.ID != in.Attempt || at.RunID != in.Run:
@@ -194,7 +194,7 @@ func landing(tx *Tx, fleet HostStatus, host string, at Attempt, now time.Time) s
 
 // recoveryHold holds a task whose execution ended, on the execution r
 // names, as the operator's stop holds one: it returns to todo, leaving the
-// merge queue, and no pass places it until the operator resumes it. It
+// merge queue, and no pass places it until it is resumed. It
 // refuses a task already held, finished, or with an execution still
 // running: a hold never stops a session. Like a restart or move, it
 // refuses an item waiting on the operator or whose plan stopped.
@@ -219,7 +219,7 @@ func (s Service) recoveryHold(tx *Tx, a Actor, r Request, item Item) (Response, 
 	item.State, item.Held, item.HeldBy = "todo", true, HeldByRecovery
 	item.Version++
 	tx.PutItem(item)
-	u := tx.AppendUpdate(a, r, "held", fmt.Sprintf("recovery held the task (%s); it is placed again once the operator resumes it (engine task resume %s)",
+	u := tx.AppendUpdate(a, r, "held", fmt.Sprintf("recovery held the task (%s); it is placed again once it is resumed (engine task resume %s)",
 		cmp.Or(r.Transition.Reason, "no reason given"), item.ID), s.now())
 	return Response{Item: &item, Updates: []Update{u}}, nil
 }

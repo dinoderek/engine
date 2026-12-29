@@ -163,7 +163,12 @@ func editsOwn(tx *Tx, own Item, r Request) error {
 	if !begun(plan) {
 		return nil
 	}
-	return keepsOverrides(tx.item(r.ID), r)
+	old := tx.item(r.ID)
+	body := editedFields(r, old).Body
+	if err := keepsOverrides(old, r); err != nil || old.Kind != "task" || body == old.Body {
+		return err
+	}
+	return soleOwner(tx, Item{ID: old.ID, Plan: old.Plan, Body: body})
 }
 
 // recordsOutcome reports whether edit r sets a plan's result, its lesson or both, and

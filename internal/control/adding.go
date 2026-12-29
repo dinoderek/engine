@@ -75,7 +75,7 @@ func adder(tx *Tx, a Actor, r Request) (Item, error) {
 func soleOwner(tx *Tx, item Item) error {
 	asks := OpenQuestions(item.Body)
 	for _, t := range tx.ItemsOfPlan(item.Plan) {
-		if t.State == StateCancelled {
+		if t.State == StateCancelled || t.ID == item.ID {
 			continue
 		}
 		for _, q := range OpenQuestions(t.Body) {

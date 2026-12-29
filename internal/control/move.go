@@ -79,10 +79,10 @@ func (s Service) moveTaskOn(tx *Tx, a Actor, r Request, fleet HostStatus, checke
 		return Response{}, err
 	}
 	at, ok := tx.Attempt(item.Attempt)
-	if initiativeSession(tx, a).ID != "" && at.MoveHarness != "" {
-		// The harness of a move not yet dispatched stays: it is not the session's to choose.
+	if initiativeSession(tx, a).ID != "" {
+		// The harness of a move not yet started stays: it is not the session's to choose.
 		to := *r.Move
-		to.Harness = at.MoveHarness
+		to.Harness = pendingMove(tx, item).MoveHarness
 		r.Move = &to
 	}
 	switch {

@@ -1,6 +1,7 @@
 package control
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 	"strings"
@@ -56,19 +57,24 @@ func addsCard(tx *Tx, own Item, card Item) error {
 	if line := overridesLine(card.Body); line != "" {
 		return problem(403, "only the operator agrees an override: add the card without the section %q opens", line)
 	}
+	if len(card.Body) > MaxRepairBody || strings.ContainsRune(card.Body, 0) {
+		return problem(400, "a card is at most %d bytes of text", MaxRepairBody)
+	}
+	if err := shortLine("a title", card.Title, addedTitle); err != nil {
+		return err
+	}
 	return soleOwner(tx, card)
 }
 
-// keepsOverrides refuses an edit of what the operator approved that leaves it
-// with an Overrides section, which only they agree, and another text: a comment
-// or a fence anywhere in it can change what that section says. Taking the
-// section out is allowed.
+// keepsOverrides refuses another text for what the operator approved when the
+// old or the new one has an Overrides section, which only they agree: a comment
+// or a fence anywhere in it can change what that section says.
 func keepsOverrides(old Item, r Request) error {
 	if r.Set != nil && !slices.Contains(r.Set, "body") || r.Item.Body == old.Body {
 		return nil
 	}
-	if line := overridesLine(r.Item.Body); line != "" {
-		return problem(403, "only the operator changes a text with overrides, which %q opens: leave it as it is, or take them out", line)
+	if line := cmp.Or(overridesLine(old.Body), overridesLine(r.Item.Body)); line != "" {
+		return problem(403, "only the operator changes, adds or removes overrides, or a text that has them, as %q opens", line)
 	}
 	return nil
 }
@@ -91,8 +97,29 @@ func tasksOwn(tx *Tx, own Item, r Request) error {
 		return problem(403, "the session of %s moves a task with --host and --why only: --harness and --yes require the operator", own.ID)
 	case r.Op != "task-resume" && strings.TrimSpace(r.Body) == "":
 		return problem(400, "say why with --why: the operator is told")
+	case r.Op == "task-stop":
+		if at := pendingMove(tx, task); at.ID != "" && (at.Director == "" || at.MoveHarness != "") {
+			return problem(409, "the operator moved %s, and it has not started there yet: a stop would lose where they sent it", task.ID)
+		}
 	}
 	return nil
+}
+
+// pendingMove is the attempt of task whose move, by the operator or the
+// session of its initiative, no session has started from yet, or none.
+func pendingMove(tx *Tx, task Item) Attempt {
+	for _, at := range slices.Backward(tx.AttemptsFor(task.ID)) {
+		switch {
+		case at.Moved() || at.Ending == EndMoved:
+			if at.Recovery != "" || at.SelfMoved() {
+				return Attempt{}
+			}
+			return at
+		case at.Window != "":
+			return Attempt{}
+		}
+	}
+	return Attempt{}
 }
 
 // director is the initiative whose session the actor named name is, or "".
@@ -159,17 +186,18 @@ func (s Service) tellEdited(tx *Tx, a Actor, plan, old, now Item) {
 }
 
 // tellDropped tells the operator of each card of a begun plan that c, a drop
-// by the session of its initiative, took.
+// by the session of its initiative, took. A plan it dropped was never approved.
 func (c *changing) tellDropped(why string) {
 	for _, id := range c.order {
 		item := c.tx.item(id)
-		if item.Kind != "task" {
+		plan := c.tx.item(item.Plan)
+		if item.Kind != "task" || plan.Dropped != nil {
 			continue
 		}
 		did := "dropped "
 		if c.state[id] == "dropping" {
 			did = "is dropping "
 		}
-		c.s.tellDirected(c.tx, c.a, c.tx.item(item.Plan), Parts{Lead: did + id + " of " + item.Plan, Detail: "Why: " + why, Next: "engine reopen " + id})
+		c.s.tellDirected(c.tx, c.a, plan, Parts{Lead: did + id + " of " + item.Plan, Detail: "Why: " + why, Next: "engine reopen " + id})
 	}
 }
