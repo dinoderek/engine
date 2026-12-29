@@ -90,6 +90,9 @@ type Session struct {
 	// waiting, or working only in a background job.
 	WaitingSince time.Time
 	IdleSince    time.Time
+	// EngineWait is what of engine's the idle session verifiably waits on:
+	// such a wait is no stall, and WaitingSince starts afresh after it.
+	EngineWait control.EngineWait
 	// StallNoted is the start, the wait or the last activity the coordinator
 	// last flagged.
 	StallNoted time.Time
@@ -127,9 +130,10 @@ func (s Session) Flagged(at time.Time) bool {
 	return s.StallNoted.Truncate(time.Second).Equal(at.Truncate(time.Second))
 }
 
-// Waited reports whether the session has waited for input for d by now.
+// Waited reports whether the session has waited for input for d by now, on
+// nothing of engine's.
 func (s Session) Waited(now time.Time, d time.Duration) bool {
-	return (s.Waiting && s.Idle() || s.AtDialog()) && s.ResetsAt <= 0 && !s.WaitingSince.IsZero() && now.Sub(s.WaitingSince) >= d
+	return s.EngineWait.Reason == "" && (s.Waiting && s.Idle() || s.AtDialog()) && s.ResetsAt <= 0 && !s.WaitingSince.IsZero() && now.Sub(s.WaitingSince) >= d
 }
 
 // AtDialog reports whether the live session is held at a dialog.
@@ -157,10 +161,21 @@ func (s Session) IdleFor(now time.Time, d time.Duration) bool {
 }
 
 // Denied reports whether the session's wait follows a permission denial:
-// its newest permission log entry is a denial logged no more than
-// DenialLead before the wait was first seen.
+// its newest permission log entry is a denial that explains it.
 func (s Session) Denied() bool {
-	return s.Denial != nil && !s.WaitingSince.IsZero() && !s.Denial.At.Before(s.WaitingSince.Add(-DenialLead))
+	return s.Denial != nil && !s.WaitingSince.IsZero() && DenialExplains(s.Denial.At, s.WaitingSince, s.LastActivity)
+}
+
+// DenialExplains reports whether a denial explains a session's wait, first
+// seen at since: it was logged no more than DenialLead before the last turn
+// ended, as the session worked past an older one. The turn ended by the
+// earlier of since, which an outage restarts, and activity, as a pane log,
+// unlike a transcript, never goes quiet. With neither known it explains it.
+func DenialExplains(denial, since, activity time.Time) bool {
+	if since.IsZero() || !activity.IsZero() && activity.Before(since) {
+		since = activity
+	}
+	return since.IsZero() || !denial.Before(since.Add(-DenialLead))
 }
 
 // WaitText is a waiting session's stall notice, naming who waits and for how

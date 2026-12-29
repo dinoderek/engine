@@ -48,6 +48,10 @@ func TestSessionTriggerObservesWhatTheLegacyRulesNotice(t *testing.T) {
 	told.StallNoted = told.WaitingSince
 	unknown := waiting(StallWait)
 	unknown.Unknown = true
+	parked, denied, lapsed := waiting(StallWait), waiting(StallWait), waiting(StallWait)
+	parked.EngineWait = control.EngineWait{Reason: control.WaitFinalTurn, Request: 1}
+	denied.Denial = &hostops.Denial{At: denied.WaitingSince}
+	lapsed.EngineWait = control.EngineWait{Request: 1, Message: 2}
 	for _, tc := range []struct {
 		name string
 		v    View
@@ -62,6 +66,9 @@ func TestSessionTriggerObservesWhatTheLegacyRulesNotice(t *testing.T) {
 		{"at a question", view(plan("planned"), asking), nil},
 		{"stopped", view(plan("planned"), stopped), nil},
 		{"waiting on its merge", view(plan("planned"), merging), nil},
+		{"waiting on engine", view(plan("planned"), with(task(2, "running"), parked)), nil},
+		{"charged for its message", view(plan("planned"), with(task(2, "running"), lapsed)), []string{"t2 " + CauseStalled}},
+		{"denied permission", view(plan("planned"), with(task(2, "running"), denied)), []string{"t2 " + CauseStalled}},
 		{"at a usage limit", view(plan("planned"), with(task(2, "running"), limited)), nil},
 		{"key rejected", view(plan("planned"), with(task(2, "running"), rejected)), nil},
 		{"unknown host", view(plan("planned"), with(task(2, "running"), unknown)), nil},

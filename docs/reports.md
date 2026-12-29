@@ -24,8 +24,8 @@ entry holds the reason, since when, why, and the command to run.
 | `refused` | hosts have refused to start it for 30 minutes |
 | `branch` | its integration branch is missing or was moved |
 
-Not stuck: a session at a usage limit that will reset, one whose merge is
-queued, work the operator stopped, a done task's worktree that recovery kept,
+Not stuck: a session at a usage limit that will reset, one that waits on
+engine (`session-signals.md`, "Stalls"), work the operator stopped, a done task's worktree that recovery kept,
 and a cause recovery still handles. A wait or a quiet spell is left out while
 another reason explains it, and `recovery` takes in the block, refusal or
 failure it gave up on. Host trouble is never stuck: it is in the host's log
@@ -92,7 +92,7 @@ range starts with the record in force at its start, which is kept however old
 it is. A host that is unreachable, or `unread` because nothing is
 coordinated, has no known busy slots, and repeats its last known slot counts.
 A host that leaves `hosts.toml` gets one last `unread` record, code `other`.
-A session parked in the merge queue holds no slot.
+A parked session holds no slot (`hosts-and-sessions.md`, "Slots").
 
 A record with a free slot says why it is not used, as a code with a detail:
 
@@ -181,7 +181,8 @@ unreachable spell.
 at each read. Each session, in the order they started, takes the first free
 row of its host and keeps it to its end, so the same records give the same
 rows. A session waiting to merge holds no slot, so its stretch is hollow, and
-the session that took its slot may need an `extra` row. Phases are the task
+the session that took its slot may need an `extra` row. A wait for a
+finalisation turn is drawn filled, parked or not. Phases are the task
 timeline's; a session that outlives its task runs on as `cleanup`, or as
 `gap` when the task failed.
 

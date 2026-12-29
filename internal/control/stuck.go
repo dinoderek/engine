@@ -181,7 +181,7 @@ func tellBlocked(tx *Tx, item string, request int, p Parts, now time.Time) {
 // problem are one entry (fold).
 //
 // An item is left out while something else will move it on: its session is
-// at a usage limit that resets, or waits on its merge; recovery handles the
+// at a usage limit that resets, or waits on engine; recovery handles the
 // cause; or the operator stopped it or its plan.
 func StuckItems(tx *Tx, now time.Time) []Stuck {
 	return stuckItems(tx, now, slices.Collect(tx.OpenQuestions(0, "")))
@@ -304,7 +304,7 @@ func (r *stuckRead) fold() {
 
 // settled are the entries that stand, longest first. A session's wait or
 // quiet is dropped while the item is stuck for what explains it, or while
-// its merge or integration is queued.
+// its merge or integration is queued, and a wait while it is engine's.
 func (r *stuckRead) settled() []Stuck {
 	r.fold()
 	explained := map[string]bool{}
@@ -321,6 +321,9 @@ func (r *stuckRead) settled() []Stuck {
 		s := *r.found[key]
 		if s.Reason == StuckWaiting || s.Reason == StuckQuiet {
 			if _, queued := r.tx.QueueEntry(s.Item); queued || explained[s.Item] {
+				continue
+			}
+			if s.Reason == StuckWaiting && r.tx.WaitsOnEngine(r.item(s.Item)) {
 				continue
 			}
 		}

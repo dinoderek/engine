@@ -123,6 +123,44 @@ func checkRefreshDelivery(t *testing.T, c *Coordinator, id string) {
 	}
 }
 
+// A merge waiter with an answer it cannot be woken for waits on engine, unless
+// only the operator can move it on.
+func TestABlockedMergeWaiterHasNoEngineWait(t *testing.T) {
+	t.Parallel()
+	c, m, task, _ := requested(t, reply(hostops.CodePendingChecks, "pending"))
+	m.status.Slots, m.status.HeavySlots = 1, 1
+	w := &m.status.Windows[0]
+	w.State = session.StateWaiting
+	pass(t, c)
+	m.status.Windows = append(m.status.Windows, hostops.Window{Name: "other", Alive: true, State: session.StateWorking})
+	m.status.Runs = append(m.status.Runs, hostops.Run{Name: "other", Record: session.Record{Harness: "claude"}})
+	w = &m.status.Windows[0]
+	m.reply = reply(hostops.CodeRed, "red")
+	later(c, reconcile.CheckEvery)
+	pass(t, c)
+	request, _ := lastUpdate(t, c, task.ID, "merge-request")
+	for name, tc := range map[string]struct {
+		edit func()
+		want string
+	}{
+		"nothing":    {edit: func() {}, want: control.WaitCapacity},
+		"signed out": {edit: func() { m.status.SignedOut = []string{"claude"} }},
+		"denied":     {edit: func() { w.Denial = &hostops.Denial{At: request.At} }},
+	} {
+		tc.edit()
+		f := capacity(t, c)
+		if len(f.Parked) != 1 {
+			t.Fatalf("%s: parked %v", name, f.Parked)
+		}
+		for id := range f.Parked {
+			if got := f.Waits[id].Reason; got != tc.want {
+				t.Errorf("%s: waits on %q, want %q", name, got, tc.want)
+			}
+		}
+		m.status.SignedOut, w.Denial = nil, nil
+	}
+}
+
 func TestMergeWaitKeepsSlotAcrossMissingLimitReset(t *testing.T) {
 	t.Parallel()
 	c, m, _, _ := requested(t, reply(hostops.CodePendingChecks, "pending"))

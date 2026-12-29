@@ -28,7 +28,8 @@ Reads combine stored events with events derived from records. The
 coordinator stores derived events each pass while a task has a session,
 at limit resume and at GitHub fetch.
 
-An attempt keeps only its current idle and limit starts. The pass that
+An attempt keeps only its current idle and limit starts. A wait on engine
+is idle time too, though no stall. The pass that
 sees a spell end stores it. An outage ends idle spells at the last pass
 before it. An attempt ending closes its open spells. Empty spells are
 omitted.

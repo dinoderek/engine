@@ -15,9 +15,14 @@ import (
 type Fleet struct {
 	// Probes reserved in the final placement turn, for capacity reporting.
 	reservedProbes map[pair]bool
-	// Parked records idle merge waiters. True defers a wake, false reserves
+	// Parked records the attempts whose idle executors gave up their
+	// capacity to wait on engine. True defers a wake, false reserves
 	// a slot for delivery. Neither may be reaped during this pass.
 	Parked map[string]bool
+	// Waits are what idle executors wait on of engine's, by attempt, whether
+	// or not they gave up their capacity. One with a reserved wake has only
+	// the message it is woken for: it waits no more.
+	Waits map[string]control.EngineWait
 	// Local is this host's name: the planner starts here.
 	Local          string
 	DefaultHarness string

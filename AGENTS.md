@@ -70,7 +70,7 @@
 | initiatives, their ideas or findings | `docs/initiatives.md`; files, index: `docs/initiative-documents.md`; page, closing: `docs/initiative-page.md` |
 | dropping, reopening, deleting, restoring, overriding work | `docs/changing-work.md` |
 | what `engine ui` writes, the inbox, plan and task control, its `--host`, Origin check or request keys | `docs/dashboard-writes.md` |
-| host config, placement, attempts or session access | `docs/hosts-and-sessions.md` |
+| host config, placement, parking, attempts or session access | `docs/hosts-and-sessions.md` |
 | an initiative's session, `session-*` ops, quiet holds | `docs/initiative-sessions.md`; rounds: `docs/initiative-rounds.md` |
 | a session's worktree, window, launch or preflight | `docs/session-start.md` |
 | unattended decisions or overturns | `docs/unattended.md` |
