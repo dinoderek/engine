@@ -65,6 +65,12 @@ const scenarios = {
     });
   },
 
+  async "a turn nobody holds names no holder"() {
+    await page(plan(Object.assign({}, PROGRESS, { waiting: [{ reason: "final-turn", task: "t4", task_name: "api-read-t4" }] })), async (p, $) => {
+      assert.equal($("pane").querySelector(".waiting").textContent, "Waiting for the finalisation turn (api-read-t4)");
+    });
+  },
+
   async "a plan in plan delivery shows its facts above its tasks"() {
     await page(plan(PROGRESS), async (p, $) => {
       const rows = $("pane").querySelector(".delivery").children.map((r) => [r.querySelector("dt").textContent, r.querySelector("dd").textContent]);

@@ -88,8 +88,8 @@ Engine never asks before it resumes a dead task. First, recovery diagnoses: a sh
 
 ### 10. A finalisation turn is stuck, or a delivery fails
 
-- **Detected:** `engine merge-queue <repo>` shows turns in `final`. Only other merges on the same host wait, unless recovery keeps an overdue turn. The acceptance task's `final-turn`, `final-released` and `merge-refused` updates, and its notices, say why.
-- **Engine does:** it releases a turn whose execution ended, whose plan stopped or whose deadline passed (outside legacy, after merge recovery), and one whose final merge was refused; a refusal returns the task to running, to repair and gate fully again. A merge it cannot verify on the default branch is read back, never made twice. A PR merged at another head is never delivered. Cleanup waits for a verified delivery (`plan-finalisation.md`).
+- **Detected:** `engine merge-queue <repo>` shows turns in `final`. Only other merges on the same host wait, unless recovery keeps an overdue turn. The acceptance task's `final-offer`, `final-returned`, `final-turn`, `final-released` and `merge-refused` updates, and its notices, say why.
+- **Engine does:** it releases a turn whose execution ended, whose plan stopped or whose deadline passed (outside legacy, after merge recovery), and one whose final merge was refused. It retries an undelivered offer. A refusal returns the task to running, to repair and gate fully again. A merge it cannot verify on the default branch is read back, never made twice. A PR merged at another head is never delivered. Cleanup waits for a verified delivery (`plan-finalisation.md`).
 - **Run:**
   - `engine task stop <task>`, to release a stuck turn now; `engine task resume <task>` lets it ask again.
   - After a merge at another head, check what landed and revert it if wrong. If it is right, override the task, then the plan, to `done` (`changing-work.md`, "Override").

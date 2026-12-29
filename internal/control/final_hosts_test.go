@@ -75,12 +75,14 @@ func TestLegacyTurnSplitsWaitersInOrder(t *testing.T) {
 		tx.PutItem(r)
 	})
 	sweep(t, d.s)
+	d.passOn(t, true)
 	f := Final(d.item(t, d.repo.ID))
 	if f.Holder.Task != d.acc.ID || f.Holder.Host != "devbox" || len(f.Others) != 1 || f.Others[0].Task != remote.acc.ID || len(f.Waiting) != 2 || f.Waiting[0].Task != first.acc.ID || f.Waiting[1].Task != last.acc.ID {
 		t.Fatalf("upgrade %+v", f)
 	}
 	call(t, d.s, op, Request{Op: "stop", ID: first.plan.ID})
 	call(t, d.s, a, Request{Op: "final-release", ID: d.acc.ID, Body: "red"})
+	d.passOn(t, true)
 	inTx(t, d.s, func(tx *Tx) {
 		turns := tx.FinalByHost(tx.item(d.repo.ID))
 		if turns["mac"].Holder.Task != remote.acc.ID || turns["devbox"].Holder.Task != last.acc.ID {

@@ -35,6 +35,7 @@ window.engine.delivery = (function () {
   // waitText names a wait, the item outside the plan it concerns, and the
   // plan's own task in brackets.
   function waitText(w) {
+    if (w.reason === "final-turn" && !w.item) return "Waiting for the finalisation turn" + (w.task ? " (" + (w.task_name || w.task) + ")" : "");
     return (WAITS[w.reason] || w.reason) + (w.item ? " " + (w.item_name || w.item) : "") + (w.task ? " (" + (w.task_name || w.task) + ")" : "");
   }
 

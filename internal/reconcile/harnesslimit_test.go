@@ -32,6 +32,9 @@ func TestAKnownLimitHoldsDispatchUntilTheResetPlusTheMargin(t *testing.T) {
 	if got := shows(Decide(when(v, time.Hour+ResumeDelay-time.Second))); strings.Contains(got, "dispatch") {
 		t.Errorf("dispatched before the reset plus %s:\n%s", ResumeDelay, got)
 	}
+	if at := when(v, 0).Fleet; !at.AtLimit("devbox", "claude") || at.AtLimit("devbox", "codex") || when(v, time.Hour+ResumeDelay).Fleet.AtLimit("devbox", "claude") {
+		t.Error("the limit does not read as standing until its reset, for its harness alone")
+	}
 	if got := shows(Decide(when(v, time.Hour+ResumeDelay))); got != "dispatch t1 devbox claude false" {
 		t.Errorf("after the reset:\n%s", got)
 	}

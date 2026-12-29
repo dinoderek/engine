@@ -326,7 +326,7 @@ func TestAWaitingAcceptanceTaskPassesTheFinalTurnOn(t *testing.T) {
 	editAttempt(t, d.s.Store, acc.Attempt, func(at *Attempt) { at.Branch = "engine/acc" })
 	fix := newTask(t, d.s, d.repo.ID, newPlan(t, d.s, d.repo.ID, DeliveryTask).ID)
 	call(t, d.s, a, waitFor(d.item(t, d.acc.ID), fix.ID))
-	if _, queued := d.queueEntry(t, d.acc.ID); queued || d.holder(t) != o.acc.ID {
+	if _, queued := d.queueEntry(t, d.acc.ID); queued || d.holder(t) != "" || d.passOn(t, true) != o.acc.ID {
 		t.Fatalf("after the wait: queued %v, the turn is %q's", queued, d.holder(t))
 	}
 }

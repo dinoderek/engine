@@ -74,8 +74,8 @@ plan delivery its `progress`:
   before conversion) and `no_change` (finished without one);
 - `waiting`: each `reason`, with the plan's own `task` and the outside
   `item` it concerns: `uncreated-branch`, `missing-branch`,
-  `moved-branch`, `integration-queue`, `refresh`, `final-turn` (another
-  plan holds it), `full-gate` (acceptance validation), `merge`, or
+  `moved-branch`, `integration-queue`, `refresh`, `final-turn` (the
+  plan holding it; none while the task is next), `full-gate` (acceptance validation), `merge`, or
   `consumers` (waiting for delivery);
 - `validation`: the `focused` and `full` gates attested, passed or failed,
   each a `count` and `seconds`, a gate attested again counted once.

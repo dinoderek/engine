@@ -75,15 +75,25 @@ func (c *Coordinator) wakeOutage(v reconcile.View, cfg *hosts.Config) error {
 // sendOutage logs and types text into t's session, then records the outage
 // it was for on the attempt.
 func (c *Coordinator) sendOutage(cfg *hosts.Config, t reconcile.Item, text string, key int64) error {
-	if err := c.typed(cfg, t.Current, text); err != nil {
+	var unsure, offered bool // as this pass's own wakes left it
+	if err := read(c.Service.Store, func(tx *control.Tx) error {
+		at, _ := tx.Attempt(t.Current.ID)
+		_, offered = tx.PendingTurn(t.Item, at)
+		unsure = at.Unsure
+		return nil
+	}); err != nil {
 		return err
 	}
-	if err := c.Wake(*t.Session, text); err != nil {
+	if offered { // its turn's wake comes first
+		c.keepOutage = true
+		return nil
+	}
+	if _, err := c.send(cfg, t, text, unsure); err != nil {
 		return err
 	}
 	return write(c.Service.Store, func(tx *control.Tx) error {
 		current, _ := tx.Attempt(t.Current.ID)
-		current.WokenFor, current.Woke = key, c.now()
+		current.WokenFor, current.Woke, current.Unsure = key, c.now(), false
 		tx.PutAttempt(current)
 		return nil
 	})

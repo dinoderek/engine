@@ -119,7 +119,7 @@ func TestTheTurnGoesToOneAcceptanceTaskAtATime(t *testing.T) {
 		t.Fatalf("the second plan's request: %+v, %+v", f, wait.Updates)
 	}
 	call(t, d.s, a, Request{Op: "final-release", ID: d.acc.ID, Body: "done looking"})
-	if d.holder(t) != o.acc.ID || len(kinds(t, d.s, o.acc.ID, KindFinalTurn)) != 1 || len(kinds(t, d.s, d.acc.ID, KindFinalReleased)) != 1 {
+	if d.holder(t) != "" || d.passOn(t, true) != o.acc.ID || len(kinds(t, d.s, o.acc.ID, KindFinalTurn)) != 1 || len(kinds(t, d.s, d.acc.ID, KindFinalReleased)) != 1 {
 		t.Fatalf("the release did not pass the turn on: holder %q", d.holder(t))
 	}
 }
