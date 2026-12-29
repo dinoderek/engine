@@ -185,6 +185,10 @@ func TestAnInitiativesSessionKeepsAnApprovedPlansCardsWellFormed(t *testing.T) {
 	call(t, d.s, d.session, d.edit(t, d.build.ID, Item{Body: asks}, "body"))
 	call(t, d.s, d.session, d.edit(t, d.build.ID, Item{Body: asks + "- And which lexer?\n"}, "body"))
 	reject(t, d.s, d.session, d.edit(t, d.other.ID, Item{Body: asks}, "body"), 400)
+	reject(t, d.s, d.session, d.edit(t, d.other.ID, Item{Body: addedCard + strings.Repeat("a", MaxRepairBody)}, "body"), 400)
+	for _, id := range []string{d.other.ID, d.plan.ID} {
+		reject(t, d.s, d.session, d.edit(t, id, Item{Title: "Two\nlines"}, "title"), 400)
+	}
 }
 
 // refusedOn dispatches task to host and harness, whose host refuses it.
@@ -207,20 +211,24 @@ func TestAnInitiativesSessionKeepsTheOperatorsPendingMove(t *testing.T) {
 		return Request{Op: "task-move", ID: d.other.ID, Body: "x", Move: &MoveRequest{Host: host, Harness: harness}}
 	}
 	stop := Request{Op: "task-stop", ID: d.other.ID, Body: "x"}
-	end := func(at Attempt) {
-		storeWrite(t, d.s, func(tx *Tx) { d.s.endRefusedDispatch(tx, tx.item(at.Item), tx.attempt(at.ID)) })
+	end := func(at Attempt, by string) {
+		t.Helper()
+		_, err := d.s.CheckDispatch(at.Item, at.ID)
+		if msg := problemText(t, err, 409); msg != by+" moved the task: its refused dispatch ended" {
+			t.Errorf("the check said %q", msg)
+		}
 	}
 	first := d.refusedOn(t, d.other.ID, "devbox", "claude")
 	call(t, d.s, op, move("spare", "codex"))
 	reject(t, d.s, d.session, stop, 409)
-	end(first)
+	end(first, "the operator")
 	second := d.refusedOn(t, d.other.ID, "spare", "codex")
 	reject(t, d.s, d.session, stop, 409)
 	if at := call(t, d.s, d.session, move("devbox", "")).Attempt; at.ID != second.ID || at.MoveHarness != "codex" || at.MoveHost != "devbox" {
 		t.Errorf("moved on: %+v", at)
 	}
 	reject(t, d.s, d.session, stop, 409)
-	end(second)
+	end(second, "the session of "+d.in.ID)
 	reject(t, d.s, op, Request{Op: "claim", ID: d.other.ID, Body: "devbox", State: "claude"}, 409)
 
 	// Once a session started, the move is carried out.
@@ -461,7 +469,16 @@ func TestATasksSessionReadsItsPlansCardsAndTellsItsInitiative(t *testing.T) {
 
 	call(t, d.s, d.session, Request{Op: "say", ID: d.in.ID, Body: "My own note"})
 	call(t, d.s, d.worker, Request{Op: "say", ID: d.in.ID, Body: "For the operator", Recipient: "operator"})
+	woken := false
+	d.s.SessionChanged = func() { woken = true }
+	call(t, d.s, d.worker, Request{Op: "say", ID: d.research.ID, Body: "Halfway"})
+	if woken {
+		t.Error("a message on a task woke the session loop")
+	}
 	said := call(t, d.s, d.worker, Request{Op: "say", ID: d.in.ID, Body: "The parser is slow"}).Updates[0]
+	if !woken {
+		t.Error("the message did not wake the session loop")
+	}
 	inTx(t, d.s, func(tx *Tx) {
 		k, _ := tx.KeptSession(d.in.ID)
 		if got := tx.comments(k); len(got) != 1 || got[0].ID != said.ID {

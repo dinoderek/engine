@@ -57,13 +57,24 @@ func addsCard(tx *Tx, own Item, card Item) error {
 	if line := overridesLine(card.Body); line != "" {
 		return problem(403, "only the operator agrees an override: add the card without the section %q opens", line)
 	}
-	if len(card.Body) > MaxRepairBody || strings.ContainsRune(card.Body, 0) {
+	return wellFormed(tx, Item{Kind: "task", Plan: card.Plan}, card)
+}
+
+// wellFormed checks what of now, the title and text old gets in a begun plan,
+// differs: nobody reads it before it takes effect.
+func wellFormed(tx *Tx, old, now Item) error {
+	if now.Title != old.Title {
+		if err := shortLine("a title", now.Title, addedTitle); err != nil {
+			return err
+		}
+	}
+	if old.Kind != "task" || now.Body == old.Body {
+		return nil
+	}
+	if len(now.Body) > MaxRepairBody || strings.ContainsRune(now.Body, 0) {
 		return problem(400, "a card is at most %d bytes of text", MaxRepairBody)
 	}
-	if err := shortLine("a title", card.Title, addedTitle); err != nil {
-		return err
-	}
-	return soleOwner(tx, card)
+	return soleOwner(tx, Item{ID: old.ID, Plan: old.Plan, Body: now.Body})
 }
 
 // keepsOverrides refuses another text for what the operator approved when the

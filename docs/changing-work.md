@@ -9,7 +9,7 @@ waiting. A one-shot's task and its managed plan always change together.
 Delete and restore also take an initiative (`initiatives.md`).
 
 Only the operator runs them, but a planner deletes its cards no session
-ran, and an initiative's session drops cards (`initiatives.md`).
+ran, and an initiative's session drops some (`initiatives.md`).
 
 People read "dropped"; the store and API say `cancelled`.
 

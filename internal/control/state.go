@@ -380,7 +380,8 @@ func (s Service) CheckLaunch(id, attempt string) (LaunchCheck, error) {
 		if !ok || item.Attempt != attempt || at.State != "dispatching" {
 			return problem(409, "dispatch is no longer current")
 		}
-		if ending = at.Ending; ending != "" {
+		if at.Ending != "" {
+			ending = at.DirectedBy() + " " + at.Ending
 			s.endRefusedDispatch(tx, item, at)
 			return nil
 		}
@@ -403,7 +404,7 @@ func (s Service) CheckLaunch(id, attempt string) (LaunchCheck, error) {
 		return nil
 	})
 	if err == nil && ending != "" {
-		return LaunchCheck{}, problem(409, "the operator %s the task: its refused dispatch ended", ending)
+		return LaunchCheck{}, problem(409, "%s the task: its refused dispatch ended", ending)
 	}
 	return out, err
 }
