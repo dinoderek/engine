@@ -276,6 +276,22 @@ func TestAParkedWaiterIsNotWokenOverItsHarnessCap(t *testing.T) {
 	r.wantUse("once it is woken", 2, 0)
 }
 
+// The turn's holder keeps its slot only while its sync integrates: on its
+// final merge request it is parked as any merge waiter is.
+func TestAHolderIsParkedOnItsFinalMerge(t *testing.T) {
+	t.Parallel()
+	r := newContention(t, recovery.Auto)
+	r.g.mergeReply = &hostops.Merged{Outcome: hostops.MergePending, Code: hostops.CodePendingChecks, Reason: "pending"}
+	r.deliver(r.holder, gate)
+	r.idle(r.acc)
+	r.pass(time.Minute) // delivers its grant
+	r.pass(time.Minute)
+	if w := r.attempt(r.acc).Wait; w.Reason != control.WaitMerge || r.delivery.holder() != r.acc.ID {
+		t.Fatalf("the holder waits on %+v, the turn held by %q", w, r.delivery.holder())
+	}
+	r.wantUse("while its merge waits", 0, 0)
+}
+
 // Trouble only the operator can end shows as a stall, yet earns no slot: what
 // the waiter must hear still waits for one.
 func TestABlockedWaiterStallsButIsNotWokenOnALentSlot(t *testing.T) {
