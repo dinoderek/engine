@@ -311,3 +311,51 @@ func TestOperatorRecallDuringPendingCIReturnsHoldOnTime(t *testing.T) {
 	}
 	r.checkpoint("yield")
 }
+
+func TestHolderMessagePreventsLoanClaimAndLaunch(t *testing.T) {
+	t.Parallel()
+	for _, claimed := range []bool{false, true} {
+		for _, plan := range []bool{false, true} {
+			checkMessageBeforeLaunch(t, claimed, plan)
+		}
+	}
+}
+
+func checkMessageBeforeLaunch(t *testing.T, claimed, plan bool) {
+	t.Helper()
+	r := waitingCI(t)
+	r.pass(time.Minute)
+	r.h.status.Checkpoints = true
+	f := capacity(t, r.c)
+	if len(f.Credits) != 1 {
+		t.Fatal("missing credit")
+	}
+	c := f.Credits[0]
+	target := r.acc.ID
+	if plan {
+		target = r.plan.ID
+	}
+	say := func() { execute(t, r.c.Service, control.Request{Op: "say", ID: target, Body: "please check"}) }
+	inTx(t, r.c.Service.Store, func(tx *control.Tx) {
+		item, _ := tx.Item(r.borrower.ID)
+		if !claimed {
+			say()
+		}
+		out, err := r.c.Service.DispatchAt(tx, item, control.LaunchSlot{Host: c.Host, Harness: c.Harness, Lender: c.Attempt, Rule: control.RuleRatio})
+		if claimed {
+			if err != nil {
+				t.Fatal(err)
+			}
+			say()
+			_, err = r.c.Service.CheckLaunch(item.ID, out.Attempt.ID)
+		}
+		if err == nil || !strings.Contains(err.Error(), "CI loan is no longer available") {
+			t.Fatalf("claimed %v plan %v: %v", claimed, plan, err)
+		}
+	})
+	r.pass(time.Minute)
+	r.pass(time.Minute)
+	if b := r.attempt(r.borrower); r.woke[windowOf(r.acc)] != 1 || b.State == "running" || b.Launching {
+		t.Fatalf("wake %v borrower %s", r.woke, b.State)
+	}
+}

@@ -2,7 +2,6 @@ package controlrun
 
 import (
 	"fmt"
-	"slices"
 
 	"github.com/dinoderek/engine/internal/control"
 	"github.com/dinoderek/engine/internal/hosts"
@@ -74,52 +73,8 @@ func pendingMessage(tx *control.Tx, item control.Item, at control.Attempt) int {
 	return last
 }
 
-// pendingRange prioritizes the first outstanding message while a single
-// successful wake acknowledges everything through the most recent one.
-func pendingRange(tx *control.Tx, item control.Item, at control.Attempt) (first, last int) {
-	include := func(id int) {
-		if first == 0 || id < first {
-			first = id
-		}
-		last = max(last, id)
-	}
-	for u := range tx.UpdatesAfter(at.Seen, item.ID) {
-		if !wroteItself(u, at) && (slices.Contains(itemWakeKinds, u.Kind) && tx.Wakes(item, at, u) || editedSince(u, at)) {
-			include(u.ID)
-		}
-	}
-	if item.Kind != "task" || item.Plan == "" {
-		return first, last
-	}
-	for u := range tx.UpdatesAfter(at.Seen, item.Plan) {
-		if !wroteItself(u, at) && (planWake(item, u) || editedSince(u, at)) {
-			include(u.ID)
-		}
-	}
-	return first, last
-}
-
-// wroteItself reports whether at's session wrote u: as its author, or as the
-// operator's decision it recorded with engine answered.
-func wroteItself(u control.Update, at control.Attempt) bool {
-	return u.Author == at.ID || u.Quote != nil && u.Quote.Attempt == at.ID
-}
-
-// editedSince reports whether u is an edit of a card made after at was
-// dispatched. The session read every earlier one with the card.
-func editedSince(u control.Update, at control.Attempt) bool {
-	return u.Kind == "edited" && u.At.After(at.Started)
-}
-
-var itemWakeKinds = []string{"say", "decision", "overturned", "reply", "resolved", control.KindPaneAnswer, control.KindPaneRefused, control.KindMergeApproved, control.MergeMerged, control.MergeRefused,
-	control.MergeTurn, control.MergeWithdrawn, control.LockRetired,
-	control.KindIntegrated, control.KindIntegrateTurn, control.KindIntegrateRefused, control.KindIntegrateWithdrawn,
-	control.KindCheckpoint, control.KindResume, control.KindCIReady, control.KindFinalOffer, control.KindFinalTurn, control.KindFinalReleased}
-var planWakeKinds = []string{"say", "decision", "overturned", "resolved", control.KindPaneAnswer}
-
-func planWake(item control.Item, u control.Update) bool {
-	return item.Kind == "task" && u.Item == item.Plan &&
-		u.Author != "coordinator" && u.Recipient != "operator" && slices.Contains(planWakeKinds, u.Kind)
+func pendingRange(tx *control.Tx, item control.Item, at control.Attempt) (int, int) {
+	return tx.PendingRange(item, at)
 }
 
 // typed logs text in the typed-text log of at's run, on its host, before it

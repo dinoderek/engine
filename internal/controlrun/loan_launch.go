@@ -43,8 +43,7 @@ func hasLiveRun(h *reconcile.HostLoad, at control.Attempt) bool {
 // reservation until resolved. Recount the entire fleet before replay.
 func (c *Coordinator) retryLoan(tx *control.Tx, at control.Attempt, item control.Item, f reconcile.Fleet) (bool, error) {
 	owner, ok := tx.Attempt(at.Loan.From)
-	ownerItem, _ := tx.Item(owner.Item)
-	if !at.Launching && !at.Unresolved && (!ok || owner.CI.Borrower != at.ID || !owner.CI.Pending(c.now()) || !tx.BoundCI(owner) || pendingMessage(tx, ownerItem, owner) != 0) {
+	if !at.Launching && !at.Unresolved && (!ok || !tx.LoanAvailable(owner, at.ID, c.now())) {
 		_, err := c.Service.Reassign(at.ID, at.RunID, item.Version, "the CI loan was recalled before launch")
 		return false, err
 	}

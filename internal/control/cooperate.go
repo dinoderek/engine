@@ -210,7 +210,7 @@ type LaunchSlot struct{ Host, Harness, Rule, Lender string }
 
 func (t *Tx) lend(at *Attempt, from string, now time.Time) error {
 	owner, ok := t.Attempt(from)
-	if !ok || owner.Host != at.Host || owner.Harness != at.Harness || owner.CI.Borrower != "" || !owner.CI.Pending(now) || !t.BoundCI(owner) {
+	if !ok || owner.Host != at.Host || owner.Harness != at.Harness || !t.LoanAvailable(owner, "", now) {
 		return problem(409, "the CI loan is no longer available")
 	}
 	owner.CI.Borrower = at.ID
@@ -314,4 +314,24 @@ func (t *Tx) RecallingLoan(at Attempt) bool {
 	item := t.item(at.Item)
 	h := t.turnOf(t.item(item.Repo), item.ID).Holder
 	return h != nil && h.Attempt == at.ID && h.Asked == at.CI.Turn && !h.Recalled.IsZero()
+}
+
+// LoanAvailable repeats the holder checks at claim and before a known
+// unsent launch. A task or plan wake can arrive between those writes.
+func (t *Tx) LoanAvailable(owner Attempt, borrower string, now time.Time) bool {
+	if owner.CI.Borrower != borrower || !owner.CI.Pending(now) || !t.BoundCI(owner) {
+		return false
+	}
+	_, last := t.PendingRange(t.item(owner.Item), owner)
+	return last == 0
+}
+
+func (s Service) checkLoanLaunch(tx *Tx, item Item, at Attempt) error {
+	if at.Loan.From == "" {
+		return nil
+	}
+	if !at.Launching && !at.Unresolved && !tx.LoanAvailable(tx.attempt(at.Loan.From), at.ID, s.now()) {
+		return problem(409, "the CI loan is no longer available")
+	}
+	return s.dispatchTarget(tx, item, at.Host, at.Harness, at.APIKeyName)
 }
