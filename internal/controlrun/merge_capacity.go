@@ -101,6 +101,8 @@ func parkHost(tx *control.Tx, fleet *reconcile.Fleet, h *reconcile.HostLoad, att
 
 // sleeping is at as a sleeper, when h shows its own window idle at the prompt
 // and the records show that it waits on engine. Any doubt leaves it charged.
+// One that only the operator can move on stays parked, so that a message still
+// reserves its slot, but has no wait on engine: its stall shows.
 func sleeping(tx *control.Tx, h reconcile.HostLoad, at control.Attempt, runs map[string]session.Record, now time.Time) (sleeper, bool) {
 	item, _ := tx.Item(at.Item)
 	if item.Kind != "task" || item.Attempt != at.ID || !coordinating(tx, item) {
@@ -121,7 +123,7 @@ func sleeping(tx *control.Tx, h reconcile.HostLoad, at control.Attempt, runs map
 	p.message, last = pendingRange(tx, item, at)
 	ask, turn := tx.AwaitsTurn(item, at)
 	if turn {
-		if blocked(h, at, w, ask) || now.Sub(at.Woke) < WakeSettle {
+		if now.Sub(at.Woke) < WakeSettle {
 			return sleeper{}, false
 		}
 		p.parked, p.wait = true, control.EngineWait{Reason: control.WaitFinalTurn, Request: ask.ID}
@@ -129,7 +131,7 @@ func sleeping(tx *control.Tx, h reconcile.HostLoad, at control.Attempt, runs map
 		return sleeper{}, false
 	}
 	switch {
-	case !turn && blocked(h, at, w, ask), p.message > 0 && !p.parked:
+	case blocked(h, at, w, ask), p.message > 0 && !p.parked:
 		p.wait = control.EngineWait{}
 	case p.message > 0:
 		p.wait = control.EngineWait{Reason: control.WaitCapacity, Request: ask.ID, Message: p.message}
@@ -159,9 +161,23 @@ func (p *sleeper) queue(tx *control.Tx, item control.Item, last int) (control.Up
 }
 
 // blocked reports whether only the operator can move at's session on: its
-// harness is signed out, or a permission was denied since it made request.
+// harness is signed out, or its wait follows a permission denial. A denial
+// counts from request on, and only within reconcile.DenialLead of the end of
+// the session's last turn: it has worked past an older one.
 func blocked(h reconcile.HostLoad, at control.Attempt, w hostops.Window, request control.Update) bool {
-	return at.APIKeyName == "" && h.SignedOut(at.Harness) || w.Denial != nil && !w.Denial.At.Before(request.At)
+	if at.APIKeyName == "" && h.SignedOut(at.Harness) {
+		return true
+	}
+	if w.Denial == nil || w.Denial.At.Before(request.At) {
+		return false
+	}
+	// The earlier of the two: an outage restarts IdleSince, and a pane log,
+	// unlike a transcript, never goes quiet.
+	ended := at.IdleSince
+	if last := time.Unix(w.LastActivity, 0); w.LastActivity > 0 && (ended.IsZero() || last.Before(ended)) {
+		ended = last
+	}
+	return ended.IsZero() || !w.Denial.At.Before(ended.Add(-reconcile.DenialLead))
 }
 
 func reserveWake(f *reconcile.Fleet, running map[string]int, p sleeper) {
@@ -183,7 +199,9 @@ func reserveWake(f *reconcile.Fleet, running map[string]int, p sleeper) {
 		h.Sessions[at.Harness]++
 		running[at.Harness]++
 		f.Parked[at.ID] = false // reserved for delivery on this pass
-		f.Waits[at.ID] = control.EngineWait{Request: p.wait.Request, Message: p.message}
+		if p.wait.Reason != "" {
+			f.Waits[at.ID] = control.EngineWait{Request: p.wait.Request, Message: p.message}
+		}
 		return
 	}
 }

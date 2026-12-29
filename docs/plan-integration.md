@@ -127,7 +127,7 @@ Branch ops failing with no known outcome for `reconcile.HostWait` tell the
 operator once, until one answers.
 
 An executor waiting idle on its integration is parked as one waiting on a
-merge is: an `integrate-turn`, or its sync landing, wakes it only into a free
+merge is, unless it holds the finalisation turn: an `integrate-turn`, or its sync landing, wakes it only into a free
 slot. A landed sync leaves its session, worktree and branch in use. An
 integrated task gets a merged task's cleanup turn and release, except that its session
 is released, pushing nothing and keeping its worktree and branch until the
