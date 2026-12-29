@@ -86,9 +86,11 @@ type Item struct {
 	// it, else nil.
 	FinalTurn *control.FinalTurn
 	// MergedAt is when the coordinator recorded the item's merge, or its
-	// integration into its plan's branch, or zero.
+	// integration into its plan's branch, or when it finished without a
+	// change, or zero.
 	MergedAt time.Time
-	// MergedHead is the head commit the PR merged at, or "" when unknown.
+	// MergedHead is the head commit the PR merged at, or the branch had when
+	// the task finished without a change, or "" when unknown.
 	MergedHead string
 	// Cleaned is the task's newest cleanup report, nil when it has none.
 	Cleaned *control.Update

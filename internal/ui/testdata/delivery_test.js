@@ -56,6 +56,15 @@ const scenarios = {
     });
   },
 
+  async "a plan counts and names its tasks that changed nothing"() {
+    const detail = plan(Object.assign({}, PROGRESS, { no_change: 1 }));
+    detail.tasks[1].landed = "no-change";
+    await page(detail, async (p, $) => {
+      assert.ok($("pane").querySelector(".delivery").textContent.includes("0 delivered · 1 without a change · 2 tasks"));
+      assert.ok($("task-t4").textContent.includes("No change"), $("task-t4").textContent);
+    });
+  },
+
   async "a plan in plan delivery shows its facts above its tasks"() {
     await page(plan(PROGRESS), async (p, $) => {
       const rows = $("pane").querySelector(".delivery").children.map((r) => [r.querySelector("dt").textContent, r.querySelector("dd").textContent]);

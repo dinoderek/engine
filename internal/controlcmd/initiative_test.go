@@ -81,7 +81,7 @@ func TestPlanCommandsSetTheirPlaceInAnInitiative(t *testing.T) {
 		}
 	}
 	for _, line := range []string{"plan create --repo demo --word x --title X --idea", "plan edit p1 --order 0", "plan finish p1 --result Faster --lesson Cache",
-		"plan finish p1 --pr https://example.test/1 --result Faster", "task finish t1 --pr x --result a --lesson b", "task edit t1 --initiative n1", "task edit t1 --result Faster",
+		"plan finish p1 --pr https://example.test/1 --result Faster", "task finish t1 --pr x --result a --lesson b", "task finish t1", "task edit t1 --initiative n1", "task edit t1 --result Faster",
 		"plan approve p1 --lesson Cache"} {
 		if got, err := Parse(strings.Fields(line), e); err == nil {
 			t.Errorf("%s parsed as %+v", line, got)

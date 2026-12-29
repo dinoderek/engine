@@ -183,7 +183,7 @@ func resolveNames(tx *Tx, a Actor, r *Request) error {
 			return err
 		}
 	}
-	for _, list := range []*[]string{&r.Item.Depends, &r.Item.After, &r.IDs} {
+	for _, list := range []*[]string{&r.Item.Depends, &r.Item.After, &r.IDs, &r.Waiters} {
 		*list = slices.Clone(*list)
 		for i := range *list {
 			refs = append(refs, &(*list)[i])

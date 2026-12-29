@@ -208,6 +208,9 @@ func (c *changing) overrideTask(task Item, r Request, why string) {
 		// for the plan's delivery, and a new integration replaces it.
 		notes = append(notes, fmt.Sprintf("Its commit %s stays on the plan's branch.", in.Commit))
 	}
+	if r.State != "done" {
+		task.NoChange = nil
+	}
 	c.setState(task, was, r.State, why)
 	if r.State == "todo" && task.Held {
 		notes = append(notes, fmt.Sprintf("It is held: engine task resume %s.", task.ID))
@@ -303,6 +306,7 @@ func (c *changing) overridePlan(plan Item, r Request, why string) {
 // brought back from done, starts nothing until it is run, so that no pass acts
 // on it before the operator has corrected its tasks.
 func (c *changing) openPlan(plan Item, want, was string) (Item, []string) {
+	plan.NoChange = nil
 	if was == "done" {
 		plan.Initiative = plan.Initiative.reopened()
 	}

@@ -67,9 +67,9 @@ const MaxRepairBody = 32 << 10
 
 var repairKey = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,127}$`)
 
-// Repair authors cannot grant exceptions. Be stricter than ordinary lint
+// No worker's card grants an exception. Be stricter than ordinary lint
 // about heading syntax, including closing hashes and setext headings.
-var repairOverrides = regexp.MustCompile(`(?im)^[ \t]*(?:#{1,6}[ \t\p{Zs}]*[*_]*overrides\b|overrides[ \t]*\n[ \t]*[-=]+)`)
+var workerOverrides = regexp.MustCompile(`(?im)^[ \t]*(?:#{1,6}[ \t\p{Zs}]*[*_]*overrides\b|overrides[ \t]*\n[ \t]*[-=]+)`)
 
 func validateReport(r Request) error {
 	f := r.FollowUp
@@ -85,11 +85,18 @@ func validateReport(r Request) error {
 	if problems := CardProblems(f.Body); len(problems) > 0 {
 		return problem(400, "%s", problems[0])
 	}
-	body := strings.ReplaceAll(strings.ReplaceAll(f.Body, "\r\n", "\n"), "\r", "\n")
-	if _, found := CardSection(body, "Overrides"); found || repairOverrides.MatchString(htmlComment.ReplaceAllString(body, "")) {
+	if grantsOverrides(f.Body) {
 		return problem(400, "repair cards cannot set overrides")
 	}
 	return nil
+}
+
+// grantsOverrides reports whether a worker's card has an Overrides section,
+// which only the operator agrees.
+func grantsOverrides(body string) bool {
+	body = strings.ReplaceAll(strings.ReplaceAll(body, "\r\n", "\n"), "\r", "\n")
+	_, found := CardSection(body, "Overrides")
+	return found || workerOverrides.MatchString(htmlComment.ReplaceAllString(body, ""))
 }
 
 func reportingTask(tx *Tx, a Actor, r Request) (Item, error) {

@@ -138,7 +138,7 @@ func seedWorld(t *testing.T, s *controlStack) *world {
 	}
 
 	sd.run(w.schema, "devbox", "@9")
-	sd.state(sd.workers[w.schema.ID], w.schema.ID, "done")
+	sd.state(sd.op, w.schema.ID, "done")
 	if err := s.service.SetAttempt(w.attempts[w.schema.ID].ID, "ended", ""); err != nil {
 		t.Fatal(err)
 	}

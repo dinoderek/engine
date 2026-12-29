@@ -39,8 +39,8 @@ func Decide(v View) []Action {
 	placed := place(v)
 	acts = append(acts, placed...)
 	// A plan in plan delivery is done only once its delivery is verified,
-	// never because its tasks are.
-	if v.finished() && control.EffectiveDelivery(v.Root.Item) != control.DeliveryPlan {
+	// never because its tasks are, unless they left nothing to deliver.
+	if v.finished() && (control.EffectiveDelivery(v.Root.Item) != control.DeliveryPlan || control.EndsUnchanged(v.Root.Item, v.tasks())) {
 		done := summary(v)
 		acts = append(acts, Action{Kind: SetState, Item: v.Root.ID, State: "done", Key: "finished", Text: control.JoinParts(done), Parts: done})
 	}
@@ -51,6 +51,15 @@ func Decide(v View) []Action {
 // done.
 func (v View) finished() bool {
 	return !slices.ContainsFunc(v.Tasks, Item.open) && slices.ContainsFunc(v.Tasks, func(t Item) bool { return t.State == "done" })
+}
+
+// tasks are the plan's tasks as the server records them.
+func (v View) tasks() []control.Item {
+	out := make([]control.Item, len(v.Tasks))
+	for i, t := range v.Tasks {
+		out[i] = t.Item
+	}
+	return out
 }
 
 // notice is a Notice of t, told once per key: p says what it tells, and its
@@ -407,7 +416,11 @@ func summary(v View) control.Parts {
 		if t.State != "done" {
 			continue
 		}
-		lines = append(lines, fmt.Sprintf("%s: %s %s", t.ID, t.Title, t.PR))
+		landed := t.PR
+		if t.NoChange != nil {
+			landed = "(no change: " + t.Result + ")"
+		}
+		lines = append(lines, fmt.Sprintf("%s: %s %s", t.ID, t.Title, landed))
 	}
 	return control.NoticeOf(control.NoticePlanComplete, control.PlanCompleteLead, strings.Join(lines, "\n"), "")
 }

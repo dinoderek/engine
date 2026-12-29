@@ -39,8 +39,8 @@ func integrateFlags(fs *flag.FlagSet, r *control.Request, merge *control.MergeRe
 	fs.StringVar(&r.Result, "result", "", "")
 	return func() error {
 		switch {
-		case r.Result != "" && r.Op != "integrate-request" && r.Op != "merge-request":
-			return fmt.Errorf("--result is only for task merge-ready and task integrate")
+		case r.Result != "" && r.Op != "integrate-request" && r.Op != "merge-request" && r.Op != control.OpTaskFinish:
+			return fmt.Errorf("--result is only for task merge-ready, task integrate and task finish")
 		case r.Op == "integrate-request":
 		case !set:
 			return nil

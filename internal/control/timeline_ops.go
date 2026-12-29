@@ -67,13 +67,13 @@ func timelineFrom(tx *Tx, task Item, events []TimelineEvent, r timelineRecords, 
 	return Timeline{Task: task.ID, Events: events, Phases: phases}
 }
 
-// deliveredAt is when a done task was delivered: its last merge or
-// integration, in order among events. A task that is not done has not been,
+// deliveredAt is when a done task was delivered: its last merge,
+// integration or finish without a change, in order among events. A task that is not done has not been,
 // even when it integrated a sync.
 func deliveredAt(events []TimelineEvent, task Item) time.Time {
 	var at time.Time
 	for _, e := range events {
-		if task.State == "done" && e.Source == SourceUpdate && (e.Kind == MergeMerged || e.Kind == KindIntegrated) {
+		if task.State == "done" && e.Source == SourceUpdate && (e.Kind == MergeMerged || e.Kind == KindIntegrated || e.Kind == KindFinished) {
 			at = e.At
 		}
 	}

@@ -11,9 +11,9 @@ import (
 	"github.com/dinoderek/engine/internal/remote"
 )
 
-// afterDelivery is a delivered plan's cleanup as one pass reads it: its
+// afterDelivery is an ended plan's cleanup as one pass reads it: its
 // integration branch, unless settled, and its integrated tasks still to
-// release.
+// release. A plan that ended with nothing to deliver has no such task.
 type afterDelivery struct {
 	plan         control.Item
 	repo, remote string
@@ -168,14 +168,17 @@ func (c *Coordinator) releaseKeptNow(plan control.Item, r keptRun, cfg *hosts.Co
 
 const refusedDelete = "delivery-branch/"
 
-// deleteBranch deletes the delivered plan's integration branch from origin,
+// deleteBranch deletes the ended plan's integration branch from origin,
 // from its recorded tip, on the coordinator's own host. A branch already gone
 // is deleted; one at another tip is kept, and the operator told. Any other
 // outcome is tried again next pass.
 func (c *Coordinator) deleteBranch(p afterDelivery, local hosts.Host) error {
-	d, in := p.plan.Delivered, p.plan.Integration
+	d, in, after := p.plan.Delivered, p.plan.Integration, "its delivery"
 	if d.BranchSettled() {
 		return nil
+	}
+	if d == nil {
+		after = "it ended with nothing to deliver"
 	}
 	got, err := remote.PlanBranch(c.Client(local), hostops.PlanBranchRequest{Repo: p.repo, Remote: p.remote, Branch: in.Branch,
 		Delete: true, ExpectedTip: in.Tip})
@@ -184,7 +187,7 @@ func (c *Coordinator) deleteBranch(p afterDelivery, local hosts.Host) error {
 	switch {
 	case errors.As(err, &refused), errors.As(err, &outdated):
 		return c.raise(p.plan.ID, control.Cause{Item: p.plan.ID, Reason: control.StuckBlocked, Key: refusedDelete + distinct(err.Error())}, control.NoticeOf(control.NoticeStuck,
-			fmt.Sprintf("Host %s refused to delete %s's integration branch %s after its delivery; it is tried again each pass.", local.Name, p.plan.ID, in.Branch), err.Error(), ""))
+			fmt.Sprintf("Host %s refused to delete %s's integration branch %s after %s; it is tried again each pass.", local.Name, p.plan.ID, in.Branch, after), err.Error(), ""))
 	case err != nil:
 		return errors.Join(err, c.keepFound(p.plan.ID, func(o control.Cause) bool { return strings.HasPrefix(o.Key, refusedDelete) }))
 	}
@@ -193,7 +196,7 @@ func (c *Coordinator) deleteBranch(p afterDelivery, local hosts.Host) error {
 		return c.Service.RecordBranchDeleted(p.plan.ID, "")
 	case hostops.BranchKept:
 		if err := c.notice(p.plan.ID, "delivery-branch-kept", control.NoticeOf(control.NoticeCleanup,
-			fmt.Sprintf("%s's integration branch %s was kept on origin after its delivery.", p.plan.ID, in.Branch),
+			fmt.Sprintf("%s's integration branch %s was kept on origin after %s.", p.plan.ID, in.Branch, after),
 			got.Reason+".", "Delete it yourself once you have checked what is on it.")); err != nil {
 			return err
 		}

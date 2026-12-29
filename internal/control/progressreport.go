@@ -40,11 +40,13 @@ type ProgressReport struct {
 }
 
 // ProgressTotals count the tasks and plans that finished in the period.
-// OnMain and OnPlanBranch split Finished by where the work was at its end.
+// OnMain and OnPlanBranch split Finished by where the work was at its end,
+// and NoChange is what of it had no change to land.
 type ProgressTotals struct {
 	Finished     int `json:"finished"`
 	OnMain       int `json:"on_main"`
 	OnPlanBranch int `json:"on_plan_branch"`
+	NoChange     int `json:"no_change,omitempty"`
 	Plans        int `json:"plans"`
 	OneShots     int `json:"one_shots"`
 }

@@ -160,7 +160,8 @@ age counts real hours, so a day with a change of clock is still 24 of them.
 
 **Finished and delivered.** A task finishes when it becomes `done`, and is on
 main when its repository delivers it: at once in task delivery, with its
-plan's final PR in plan delivery. The totals count what finished in the
+plan's final PR in plan delivery. One finished without a change is counted
+apart, never on main. The totals count what finished in the
 period. A task that finished before it and reached main in it is listed with
 its plan, marked `earlier`, and not counted again.
 

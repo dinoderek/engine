@@ -11,8 +11,8 @@ func TestWorkerReadScopeIncludesDependenciesAndExcludesOtherInboxes(t *testing.T
 	other := newTask(t, s, repo.ID, plan.ID)
 	own = *call(t, s, op, Request{Op: "edit", ID: own.ID, Version: own.Version, Item: Item{Title: "Dependent", Depends: []string{upstream.ID}}}).Item
 	approve(t, s, plan)
-	ua, up := dispatch(t, s, upstream)
-	call(t, s, ua, Request{Op: "state", ID: upstream.ID, Version: up.Item.Version, State: "done"})
+	_, up := dispatch(t, s, upstream)
+	call(t, s, op, Request{Op: "state", ID: upstream.ID, Version: up.Item.Version, State: "done"})
 	a, _ := dispatch(t, s, own)
 	call(t, s, op, Request{Op: "say", ID: other.ID, Body: "Other task's message", Recipient: "operator"})
 	call(t, s, op, Request{Op: "say", Body: "Private system message", Recipient: "operator"})

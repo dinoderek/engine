@@ -174,6 +174,8 @@ type gitHost struct {
 	mergeReply      *hostops.Merged
 	deleting        func()
 	deleteErr       error
+	// checked are the bases its runs were checked against for a change.
+	checked []string
 }
 
 func newGitHost(t *testing.T, h *host, viaSSH bool) *gitHost {

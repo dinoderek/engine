@@ -16,7 +16,7 @@ window.engine.delivery = (function () {
     merge: "Awaiting merge",
     consumers: "Awaited by",
   };
-  const LANDED = { integrated: "Integrated", delivered: "Delivered" };
+  const LANDED = { integrated: "Integrated", delivered: "Delivered", "no-change": "No change" };
 
   // duration is seconds as hours and minutes, or minutes and seconds.
   function duration(s) {
@@ -55,7 +55,7 @@ window.engine.delivery = (function () {
       row("Branch", el("code", {}, p.branch)),
       row("Base", sha(p.base)),
       row("Tip", sha(p.tip)),
-      row("Progress", p.integrated + " integrated · " + p.delivered + " delivered · " + p.tasks + " tasks"),
+      row("Progress", p.integrated + " integrated · " + p.delivered + " delivered · " + (p.no_change ? p.no_change + " without a change · " : "") + p.tasks + " tasks"),
       ...(p.turn ? [row("Finalisation", p.turn)] : []),
       row("Waiting", waits),
       row("Validation", gates(p.validation.focused, "focused") + " · " + gates(p.validation.full, "full")));

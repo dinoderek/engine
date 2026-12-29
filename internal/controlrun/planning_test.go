@@ -52,6 +52,8 @@ func TestPlanningAlongsideTheInitiative(t *testing.T) {
 	}
 }
 
+// planInWindow is the planning session of p, from its one card to its close:
+// the operator approves the plan there.
 func planInWindow(t *testing.T, k *keptLoop, id, token string, p control.Item) {
 	t.Helper()
 	s := k.c.Service
@@ -77,7 +79,7 @@ func planInWindow(t *testing.T, k *keptLoop, id, token string, p control.Item) {
 		}
 		return out
 	}
-	run(control.Request{Op: "create", Item: control.Item{Kind: "task", Title: "Build", Plan: p.ID, Repo: p.Repo, Body: "Build it"}})
+	run(control.Request{Op: "create", Item: control.Item{Kind: "task", Title: "First", Plan: p.ID, Repo: p.Repo, Body: "## Outcome\nThe first step\n## Tests\nProve it"}})
 	k.now = k.now.Add(time.Minute)
 	r := control.Request{Op: "pane-input", Key: control.Secret(), Body: "Yes, go ahead", Pane: &control.PaneInput{At: k.now, Entered: k.now, Transcript: true}}
 	r.Pane.Signature = hex.EncodeToString(ed25519.Sign(priv, control.PaneMessage(id, r.Key, *r.Pane, r.Body)))

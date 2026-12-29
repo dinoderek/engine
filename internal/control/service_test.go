@@ -101,7 +101,8 @@ func TestPlanLifecycleAndVersionedEdits(t *testing.T) {
 	}
 	reject(t, s, a, Request{Op: "approve", ID: task.ID, Version: task.Version}, 400)
 	task = *call(t, s, a, Request{Op: "state", ID: task.ID, Version: task.Version, State: "in-review", Item: Item{PR: "https://example.test/pr"}}).Item
-	task = *call(t, s, a, Request{Op: "state", ID: task.ID, Version: task.Version, State: "done"}).Item
+	reject(t, s, a, Request{Op: "state", ID: task.ID, Version: task.Version, State: "done"}, 409) // its merge or finish does
+	task = *call(t, s, op, Request{Op: "state", ID: task.ID, Version: task.Version, State: "done"}).Item
 	if task.PR == "" {
 		t.Fatal("PR pointer not recorded")
 	}
@@ -137,7 +138,7 @@ func TestDependenciesAndAuthorization(t *testing.T) {
 	a, out := dispatch(t, s, one)
 	reject(t, s, a, Request{Op: "state", ID: two.ID, Version: two.Version, State: "running"}, 403)
 	reject(t, s, a, Request{Op: "create", Item: Item{Kind: "repo", Title: "Repo", Slug: "x/y", Remote: "remote"}}, 403)
-	reject(t, s, a, Request{Op: "create", Item: Item{Kind: "task", Repo: repo.ID, Plan: plan.ID, Title: "Sibling"}}, 403)
+	reject(t, s, a, Request{Op: "create", Item: Item{Kind: "task", Repo: repo.ID, Plan: plan.ID, Title: "Sibling"}}, 409) // only once its session started
 	reject(t, s, op, Request{Op: "claim", ID: one.ID, Body: "devbox", State: "claude"}, 409)
 	call(t, s, a, Request{Op: "state", ID: one.ID, Version: out.Item.Version, State: "failed"})
 	reject(t, s, a, Request{Op: "state", ID: one.ID, Version: out.Item.Version + 1, State: "todo"}, 403)

@@ -61,6 +61,7 @@ itself: edit it on each batch and tell the operator what changed.
 | `## Surfaces` | The APIs, schemas, CLIs and screens it touches. |
 | `## Design` | The approach, and the risks with their answers. Link the mocks. |
 | `## Tasks` | The task floor, then a line per task: title, outcome, dependencies, expected added lines, tier, and why it is its own task. The operator approves this split. |
+| `## Direction` | Only for a plan whose tasks add tasks: load [its rules](self-directed.md) first. |
 | `## Left to the agent` | The questions executors decide themselves. |
 | `## Overrides` | Repo rules this plan waives, each as `<rule> → <instead>`. |
 | `## Questions` | For the operator. Empty when ready to approve. |

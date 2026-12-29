@@ -160,7 +160,7 @@ func wire(store *control.Store, url string, e Env) (control.Service, *controlrun
 	c := newCoordinator(service, url, e)
 	obs := newObserver(store, e)
 	service.Reconcile = c.ConfirmEnded
-	service.CheckWork = c.CheckWork
+	service.CheckWork, service.CheckUnchanged = c.CheckWork, c.CheckUnchanged
 	service.BranchTip = branchTip(e.Home, session.RunCommandWithin(20*time.Second))
 	sessions := newSessions(url, e)
 	service.Sight, service.SessionChanged = sessions.Sight, sessions.Kick

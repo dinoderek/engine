@@ -19,7 +19,8 @@ session. To end it early and keep the draft, use
    rights. Go beyond this plan only when asked or for a good reason you
    explain to the operator. Leave comments, rounds and restarts to the main
    session. Follow [its repository rules](initiative.md).
-3. Follow [Prepare](plan.md) and [Cards](cards.md). Edit this idea in place
+3. Follow [Prepare](plan.md) and [Cards](cards.md). If later tasks depend
+   on what the first find, load [its rules](self-directed.md). Edit this idea in place
    and reuse existing cards. Write the cards in the server with request keys.
    Show the final plan and cards and ask here whether to start.
 4. Only on clear approval typed here after the last edit, run

@@ -43,6 +43,10 @@ func workArgs(r *control.Request, pos []string, bodyFile string) error {
 		if l := r.Item.Initiative; r.Item.PR == "" || l == nil || l.Result == "" || l.Lesson == "" {
 			return fmt.Errorf("plan finish requires --pr, --result and --lesson")
 		}
+	case control.OpTaskFinish:
+		if r.Result == "" {
+			return fmt.Errorf("task finish requires --result, one line on what came of it")
+		}
 	case control.KindOverride:
 		if r.State == "" {
 			return fmt.Errorf("override requires --state and --why")

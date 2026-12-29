@@ -36,10 +36,11 @@ Operator-only `engine attempt reconcile <id> <evidence>` applies the vanish and 
 - `merge`: Merges a PR pinned to the reviewed head once open, green (no checks is green), mergeable, unblocked by branch rules and not behind its base, or behind with operator approval or a passing repository rule (`merge-behind.md`); per check name the latest start counts. Pending waits; failure refuses.
 - `ready`: Probes a repo's readiness (`readiness.md`).
 - `check-work`, `plan-branch`, `integrate`: For conversion checks and integration branch operations, load `plan-delivery.md`.
-- `close-pr`: Closes a dropped task's PR, if open on the branch named.
+- `unchanged`: Confirms a run changed nothing.
+- `close-pr`: Closes a dropped task's open PR on its branch.
 - `typed`: Logs a text's hash before it is typed (`pane-input.md`).
 - `diagnose`: Runs a one-shot diagnosis, no window or slot (`harnesses.md`).
-- `github-times`: Reads a merged task's PR, push and CI times with `gh`, once per task; load `task-timeline.md`.
+- `github-times`: Reads a merged task's PR, push and CI times, once; load `task-timeline.md`.
 - `archive`: Sends a run's files and summary, before release and in a sweep; load `run-archive.md`.
 - `release`: Closes the window and deletes its harness files. For a done task, runs the repo's `dev worktree release <branch>` if provided. Removes the worktree unless the run failed, was stopped or moved, hit a usage limit again, or has changes; a moved, stopped or waiting run's branch is first pushed, without force, and the reply says what `origin` lacks; deletes the local branch if its tip is the merged head (`--head`) or in `origin`'s default branch after a fetch, else notes the unmerged commits. A dropped run's (`--dropped`) branch is pushed, then goes with its worktree once `origin`'s has all of it. Other releases keep the branch.
 

@@ -9,10 +9,48 @@ import (
 // DeliveryTasks excludes dropped tasks, and work already delivered
 // separately. The final task is delivered with the plan and has no individual
 // integration record.
+//
+// A task finished without a change has nothing to deliver either, but what it
+// waited for has: a task that waited for it waits for that in its place.
 func DeliveryTasks(plan Item, tasks []Item) []Item {
-	return slices.DeleteFunc(slices.Clone(tasks), func(t Item) bool {
+	passed := map[string][]string{}
+	for _, t := range tasks {
+		if t.State == "done" && t.NoChange != nil {
+			passed[t.ID] = t.Depends
+		}
+	}
+	out := slices.DeleteFunc(slices.Clone(tasks), func(t Item) bool {
 		return t.State == StateCancelled || t.State == "done" && t.Integrated == nil && (plan.Delivered == nil || plan.Delivered.Task != t.ID)
 	})
+	if len(passed) > 0 {
+		for i := range out {
+			out[i].Depends = through(passed, out[i].Depends)
+		}
+	}
+	return out
+}
+
+// through is depends with each task in passed replaced by what that one
+// depended on.
+func through(passed map[string][]string, depends []string) []string {
+	var out []string
+	seen := map[string]bool{}
+	stack := slices.Clone(depends)
+	slices.Reverse(stack)
+	for len(stack) > 0 {
+		id := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		if seen[id] {
+			continue
+		}
+		seen[id] = true
+		if up, ok := passed[id]; ok {
+			stack = append(stack, up...)
+		} else {
+			out = append(out, id)
+		}
+	}
+	return out
 }
 
 func planAcceptance(tx *Tx, plan Item) (string, error) {
@@ -65,7 +103,7 @@ func planGap(plan Item, tasks []Item) string {
 		return ""
 	case len(tasks) > 0 && !slices.ContainsFunc(tasks, func(t Item) bool { return t.State != StateCancelled }):
 		return "has every task dropped: add a task, reopen one or drop the plan"
-	case plan.State == "approved" || plan.Delivered != nil:
+	case plan.State == "approved" || plan.Delivered != nil || EndsUnchanged(plan, tasks):
 		return ""
 	case len(tasks) == 0:
 		return "has no task left: add one, restore one or drop the plan"
@@ -132,7 +170,8 @@ func AcceptanceTask(tasks []Item) (string, error) {
 	return sinks[0], nil
 }
 
-// joinAcceptance links an operator's addition to the final task and
+// joinAcceptance links an addition by the operator or a running task of the
+// plan to the final task and
 // withdraws any delivery that would leave the addition behind.
 func (s Service) joinAcceptance(tx *Tx, a Actor, item Item) ([]Update, error) {
 	plan := Root(tx, item)
@@ -144,6 +183,9 @@ func (s Service) joinAcceptance(tx *Tx, a Actor, item Item) ([]Update, error) {
 		return nil, problem(409, "%s is merging the plan", merging)
 	}
 	id, _ := finalTask(plan, before)
+	if own, ok := planTask(tx, a, plan.ID); ok && (standingDelivery(tx, own) || own.ID == id && inDelivery(tx, own)) {
+		return nil, problem(409, "%s is delivering the plan: let its integration finish, or leave its finalisation turn with engine task final-release %s, then add the task", own.ID, own.ID)
+	}
 	joined, err := s.joinFinal(tx, a, item, id)
 	if err != nil {
 		return nil, err
@@ -176,7 +218,7 @@ func standingDelivery(tx *Tx, task Item) bool {
 func (s Service) joinFinal(tx *Tx, a Actor, item Item, id string) ([]Update, error) {
 	plan := Root(tx, item)
 	refused := requireAcceptance(tx, plan)
-	if a.Role != "operator" && refused != nil {
+	if _, own := planTask(tx, a, plan.ID); a.Role != "operator" && !own && refused != nil {
 		return nil, refused
 	}
 	if id == "" {

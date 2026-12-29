@@ -142,6 +142,9 @@ func record(tx *control.Tx, item control.Item) reconcile.Item {
 	if u, ok := tx.LatestUpdate(item.ID, control.KindIntegrated); ok && item.Integrated != nil && t.MergedAt.IsZero() {
 		t.MergedAt = u.At
 	}
+	if n := item.NoChange; n != nil && item.Kind == "task" {
+		t.MergedAt, t.MergedHead = n.At, n.Head
+	}
 	for _, id := range item.Depends {
 		if dep, _ := tx.Item(id); !control.Satisfied(tx, item.Plan, dep) {
 			t.Blocked = append(t.Blocked, id)

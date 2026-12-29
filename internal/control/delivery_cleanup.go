@@ -29,11 +29,12 @@ func (d *PlanDelivery) BranchSettled() bool {
 }
 
 // CleanupPending reports whether a delivered plan's cleanup has work left:
-// its branch, or an integrated task among tasks not yet released.
+// its branch, or an integrated task among tasks not yet released. One that
+// ended with nothing to deliver has only its branch, once that was created.
 func CleanupPending(plan Item, tasks []Item) bool {
 	d := plan.Delivered
 	if d == nil {
-		return false
+		return plan.NoChange != nil && !plan.NoChange.branchSettled() && plan.Integration != nil && plan.Integration.Tip != ""
 	}
 	return !d.BranchSettled() || slices.ContainsFunc(tasks, func(t Item) bool { return t.Integrated != nil && !d.TaskReleased(t.ID) })
 }
@@ -62,20 +63,23 @@ func (s Service) RecordTaskReleased(task string) error {
 	})
 }
 
-// RecordBranchDeleted records that the cleanup deleted the delivered plan's
-// integration branch from origin, or found it gone; with kept, that origin
-// holds it at that tip, which engine did not put it at, so it stays. The
-// same again is a no-op.
+// RecordBranchDeleted records that the cleanup deleted the integration branch
+// of a plan that is delivered, or ended with nothing to deliver, from origin,
+// or found it gone; with kept, that origin holds it at that tip, which engine
+// did not put it at, so it stays. The same again is a no-op.
 func (s Service) RecordBranchDeleted(plan, kept string) error {
 	return s.write(func(tx *Tx) error {
 		p, ok := tx.Item(plan)
 		switch {
 		case !ok || p.Kind != "plan":
 			return problem(404, "unknown plan %s", plan)
-		case p.Delivered == nil:
+		case p.Delivered == nil && p.NoChange == nil:
 			return problem(409, "%s is not delivered", plan)
 		case kept != "" && !headRe.MatchString(kept):
 			return problem(400, "a kept branch's tip must be a full 40-character commit")
+		case p.Delivered == nil:
+			s.settleUnused(tx, p, kept)
+			return nil
 		case p.Delivered.BranchSettled():
 			return nil
 		}
@@ -84,6 +88,23 @@ func (s Service) RecordBranchDeleted(plan, kept string) error {
 		s.putCleanup(tx, p, d)
 		return nil
 	})
+}
+
+// settleUnused records what became of the integration branch of plan, which
+// ended with nothing to deliver.
+func (s Service) settleUnused(tx *Tx, plan Item, kept string) {
+	if plan.NoChange.branchSettled() {
+		return
+	}
+	n := *plan.NoChange
+	n.BranchDeleted, n.BranchKept = kept == "", kept
+	plan.NoChange = &n
+	tx.PutItem(plan)
+	what := fmt.Sprintf("deleted %s from origin", plan.Integration.Branch)
+	if kept != "" {
+		what = fmt.Sprintf("kept origin's %s, at %s, which engine did not put there", plan.Integration.Branch, kept)
+	}
+	tx.AppendUpdate(coordinatorActor, Request{ID: plan.ID}, KindDeliveryCleaned, "Cleaned up after ending with nothing to deliver: "+what, s.now())
 }
 
 // putCleanup stores plan's delivery d, and once its cleanup is done, says

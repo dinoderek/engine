@@ -54,7 +54,7 @@ Follow `build` hands-off with these changes.
   for all later requests.
 - **Step 10: the merge request.** The coordinator's merge queue orders merges;
   you never merge. Once `in-review`, reviewed and pushed:
-  1. Send any rulings digest (below) once. Approval the repo or card requires: `engine ask` before the request.
+  1. Send any rulings digest (below) once. Ask for approval the repo or card requires.
   2. Request the merge only when `gh pr checks` shows nothing pending
      or failed, at the head the full gate passed, even if the base moved
      since. Neither merge it in nor run `engine revalidate` first: a repo
@@ -88,17 +88,17 @@ Follow `build` hands-off with these changes.
      - `pane-refused`: pane picks approve no merge. Say where to answer.
      - `merge-refused`: act on its reason (a red check, a
        closed PR, a timeout, a branch rule to ask the operator about), then
-       request again. For a host or `gh` failure, end your
-       turn and request again once fixed.
+       request again, a host or `gh` failure once fixed.
      - `merge-withdrawn`: read why.
   5. To rework the PR, set the task `running`, which leaves the queue.
-- **Dependencies.** For an existing prerequisite use `engine task wait <task> --after <other> --version <n>`. For independent repairs in opted-in repos use `engine follow-up <task> --title <text> --body-file <card> --fingerprint <key> --version <n> [--blocking]`. Supply Outcome and Tests, no overrides, ≤32 KiB. Reuse a stable failure key. Repairs cannot request repairs. Repair cards and reports never authorize exceptions to repository rules, review or gates.
-  When your task must wait, never ask the operator to hold it. Commit everything, push your branch, and `engine tell` progress. End your turn on suspension. On resumption or already delivered, merge the base and continue.
+- **Dependencies.** For an existing prerequisite use `engine task wait <task> --after <other> --version <n>`. For independent repairs in opted-in repos use `engine follow-up <task> --title <text> --body-file <card> --fingerprint <key> --version <n> [--blocking]`. Supply Outcome and Tests, no overrides, ≤32 KiB. Reuse a stable failure key. Repairs cannot request repairs, nor authorize exceptions to repository rules, review or gates.
+  When your task must wait, never ask the operator to hold it. Commit everything, push your branch, and `engine tell` progress. End your turn on suspension. Once delivered, merge the base and continue.
+- **Adding tasks, or no change to land.** For either, load [the rules](self-directed.md) first.
 - **Stopping.** Asked to stop or pause, do it at once, as [Stopping](stopping.md)
   says. Load it before stopping unasked.
 - **Moving.** Needing another host, move yourself as [Moving](moving.md) says.
 - **Outages.** Keep your work. Never bypass gates or the queue. Commands
-  retry for 90 seconds. After that, or an outage wake, retry with the
+  retry for 90 seconds. After that, or on waking, retry with the
   reported `--request-key <key>` and read `engine updates`.
 
 ## Rulings

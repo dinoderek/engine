@@ -22,7 +22,7 @@ func TestParseAStep(t *testing.T) {
 	}
 }
 
-func TestOnlyTheTwoRequestsTakeAResult(t *testing.T) {
+func TestOnlyTheTasksEndTakesAResult(t *testing.T) {
 	t.Parallel()
 	env := Env{Getenv: func(string) string { return "" }}
 	merge := []string{"task", "merge-ready", "t1", "--pr", "u", "--head", "h", "--method", "squash", "--verdict", "APPROVED", "--result", "Adds it"}
@@ -35,7 +35,7 @@ func TestOnlyTheTwoRequestsTakeAResult(t *testing.T) {
 		}
 	}
 	for _, args := range [][]string{{"step", "t1", "Building", "--result", "x"}, {"tell", "t1", "Hi", "--result", "x"}, {"task", "state", "t1", "--version", "1", "--state", "running", "--result", "x"}} {
-		if _, err := Parse(args, env); err == nil || !strings.Contains(err.Error(), "--result is only for task merge-ready and task integrate") {
+		if _, err := Parse(args, env); err == nil || !strings.Contains(err.Error(), "--result is only for task merge-ready, task integrate and task finish") {
 			t.Errorf("%q: %v", args, err)
 		}
 	}

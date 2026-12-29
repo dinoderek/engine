@@ -13,7 +13,7 @@ const attemptEndedSchema = `CREATE INDEX IF NOT EXISTS attempts_ended ON attempt
 `
 
 // progressKinds are the kinds of update a report reads.
-var progressKinds = []string{"state", MergeMerged, KindIntegrated, "complete-external", KindOverride, KindDelivered, "run", "execution-ended",
+var progressKinds = []string{"state", MergeMerged, KindIntegrated, KindFinished, "complete-external", KindOverride, KindDelivered, "run", "execution-ended",
 	"ask", "decision", MergeTurn, MergeRefused, KindIntegrateTurn, KindIntegrateRefused}
 
 // firstUpdateAt is the ID of the first update at or after at, or one past the

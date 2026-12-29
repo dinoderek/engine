@@ -91,7 +91,7 @@ func initiativeID(tx *Tx, id string) bool {
 // reply is about the item of the update it answers; elsewhere ReplyTo counts
 // only for the operator and the coordinator, whose operations may act on it.
 func namedItems(tx *Tx, a Actor, r Request) []string {
-	ids := slices.Concat([]string{r.Item.Plan}, r.IDs, r.Item.Depends, r.Item.After)
+	ids := slices.Concat([]string{r.Item.Plan}, r.IDs, r.Item.Depends, r.Item.After, r.Waiters)
 	if !slices.Contains(foreignIDs, r.Op) {
 		ids = append(ids, r.ID)
 	}

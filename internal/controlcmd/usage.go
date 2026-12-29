@@ -27,6 +27,8 @@ const Usage = "Plans and tasks accept names or IDs, ignoring case. --repo also a
 	"engine repo|plan delivery <id> --version <n> --delivery task|plan [--snapshot <hash>]\n" +
 	"engine repo gates <id> --version <n> --focused <command> --full <command> [--check <name>]... [--full-refresh]   (replaces the gate contract)\n" +
 	"engine task create --repo <repo> --word <word> --plan <id> --title <text> --body-file <path|-> [--priority P0|P1|P2] [--harness <name> --pin-reason <reason> [--api-key-name <name>]]\n" +
+	"  A running task adds tasks to its own plan with it, without a priority, a pin or a key: [--depends <ids>] [--waiters <ids>|none]\n" +
+	"  --waiters names the plan's tasks that wait for the added one: by default each that waits for the task adding it.\n" +
 	"engine plan approve <plan> --quote <the operator's words>   (an initiative's session, for a plan of its initiative: approves and starts it)\n" +
 	"engine plan show|list|edit|approve|state <id> [--version <n>] [--state <state>]\n" +
 	"engine drop|reopen|delete|restore <plan-or-task-id>... [--why <text>] [--version <n>]   (all or none; a version goes with one; delete and restore take an initiative too)\n" +
@@ -45,6 +47,7 @@ const Usage = "Plans and tasks accept names or IDs, ignoring case. --repo also a
 	"engine task final-turn <task-id>\n" +
 	"engine task final-extend|final-release <task-id> --body <text>   (final-release also takes integrate's evidence flags but --form)\n" +
 	"engine task cleaned <task-id> [--left <text>]\n" +
+	"engine task finish <task-id> --result <line>   (its own session: done with nothing to land, which its host confirms: no commit, no uncommitted change, no pull request)\n" +
 	"engine task stop <task-id> [--why <text>]   (a session stops its own task only, and must say why)\n" +
 	"engine task resume <task-id>\n" +
 	"engine task wait <task-id> --after <task-id> --version <n>   (commit and push first: ends the task's session until the other task is delivered)\n" +
