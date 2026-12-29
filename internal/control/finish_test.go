@@ -292,8 +292,6 @@ func TestABranchNotEnginesOwnIsKeptAfterAPlanWithNothingToDeliver(t *testing.T) 
 	}
 }
 
-// A task that finished without a change stays out of the delivery, and what it
-// waited for is delivered all the same.
 // integrated has task integrate the plan's first change.
 func (d *delivering) integrated(t *testing.T, task Item) {
 	t.Helper()
@@ -305,6 +303,8 @@ func (d *delivering) integrated(t *testing.T, task Item) {
 	}
 }
 
+// A task that finished without a change stays out of the delivery, and what it
+// waited for is delivered all the same.
 func TestAFinishedTaskLeavesThePlansDeliveryWhole(t *testing.T) {
 	t.Parallel()
 	d := newDelivering(t)
