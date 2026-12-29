@@ -12,7 +12,10 @@ import (
 
 // Service applies commands within one database transaction.
 type Service struct {
-	CheckWork       func(Attempt) BranchStatus
+	CheckWork func(Attempt) BranchStatus
+	// CheckUnchanged has a run's host confirm that it holds no change to
+	// land, beside its plan's branch when one is named; nil confirms nothing.
+	CheckUnchanged  func(at Attempt, base string) BranchStatus
 	BranchTip       func(Item, string) string
 	Store           *Store
 	BalanceDefaults func() (BalanceDefaults, error)
@@ -84,6 +87,9 @@ func (s Service) Execute(a Actor, r Request) (Response, error) {
 	}
 	if a.Role == "operator" && (r.Op == "conversion-preview" || r.Op == "delivery") {
 		s.checkConversion(r)
+	}
+	if r.Op == OpTaskFinish {
+		s.checkNoChange(a, r)
 	}
 	checked := "" // the attempt's state the host check confirmed
 	if r.Op == "attempt-reconcile" {
@@ -245,7 +251,7 @@ func (s Service) apply(tx *Tx, a Actor, r Request) (Response, error) {
 	if err := deliveryFields(a, r); err != nil {
 		return Response{}, err
 	}
-	if err := cmp.Or(behindFields(a, r), overrideField(r), idsField(r), quoteField(a, r), hostField(a, r), observationField(r), instructionField(r), incidentField(a, r), reviewFields(r), filterField(r), floorFields(r), progressFields(r), gateFields(r), reportFields(r), upgradeField(r), quietField(r), resultField(r), balanceField(r), settingsField(r), pinFields(r), setField(r), sessionField(r), roundField(r), changeField(r)); err != nil {
+	if err := cmp.Or(behindFields(a, r), overrideField(r), idsField(r), quoteField(a, r), hostField(a, r), observationField(r), instructionField(r), incidentField(a, r), reviewFields(r), filterField(r), floorFields(r), progressFields(r), gateFields(r), reportFields(r), upgradeField(r), quietField(r), resultField(r), balanceField(r), settingsField(r), pinFields(r), setField(r), sessionField(r), roundField(r), changeField(r), waitersField(r)); err != nil {
 		return Response{}, err
 	}
 	if r.Incident != nil {
@@ -371,6 +377,8 @@ func (s Service) apply(tx *Tx, a Actor, r Request) (Response, error) {
 		return s.setBehind(tx, a, r)
 	case "repo-follow-ups":
 		return s.setFollowUps(tx, a, r)
+	case OpTaskFinish:
+		return s.finishTask(tx, a, r)
 	case "task-wait":
 		return s.waitTask(tx, a, r)
 	case "task-resume":

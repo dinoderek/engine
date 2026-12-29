@@ -16,7 +16,7 @@ type PlanOutcome struct {
 	Tasks []TaskOutcome `json:"tasks,omitempty"`
 }
 
-// TaskOutcome is a finished task, with the line its merge request gave.
+// TaskOutcome is a finished task, with the line its merge request or its finish gave.
 type TaskOutcome struct {
 	ID     string `json:"id"`
 	Name   string `json:"name"`

@@ -169,11 +169,18 @@ For the review audit recorded after delivery, load `review-records.md`.
 An integrated task is `done` with its integration record: commit, base and
 request. One that only landed a sync is not integrated: its own later
 candidate completes it. Its plan is delivered only when its verified delivery
-(`plan-finalisation.md`) sets it `done`, never the all-tasks-done path. Setting
+(`plan-finalisation.md`) sets it `done`, never the all-tasks-done path. The one
+exception has nothing to deliver: with no integration, and every task dropped
+or done, at least one of them finished without a change, the coordinator sets
+the plan `done` with no pull request, then deletes its unused branch from
+`origin`, kept if someone else moved it. A plan reopened then has it created
+again, and a reopened integrated task that finishes stays integrated. A finish is refused to the acceptance
+task, or the plan's last open task, once the branch holds integrated work. Setting
 such a task or plan `done` otherwise, and `complete-external`, are 409s, but for
 the operator's override (`changing-work.md`).
 
-Every reader of a dependency or wait uses `control.Satisfies`: an integrated
+Every reader of a dependency or wait uses `control.Satisfies`: a task finished
+without a change satisfies all of them, and an integrated
 task unblocks its own plan's tasks, while another plan's task depending on
 it, and an `--after` wait on it or its plan, wait for delivery. A consumer
 outside the plan of any of its tasks thus waits on the whole plan, and the

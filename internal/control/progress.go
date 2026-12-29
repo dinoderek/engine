@@ -15,6 +15,8 @@ import (
 const (
 	LandedIntegrated = "integrated"
 	LandedDelivered  = "delivered"
+	// LandedNoChange is a task finished without a change: nothing to land.
+	LandedNoChange = "no-change"
 )
 
 // Where a plan in plan delivery waits (DeliveryWait.Reason).
@@ -54,6 +56,8 @@ type DeliveryProgress struct {
 	Tasks      int `json:"tasks"`
 	Integrated int `json:"integrated"`
 	Delivered  int `json:"delivered"`
+	// NoChange is how many finished without a change to land.
+	NoChange int `json:"no_change,omitempty"`
 	// Waiting is where it waits, in the order of DeliveryWait's reasons.
 	Waiting    []DeliveryWait `json:"waiting,omitempty"`
 	Validation Validation     `json:"validation"`
@@ -109,11 +113,13 @@ func Tally(evs []Evidence) Validation {
 // Landed is how far task, of plan in plan delivery, has landed: delivered
 // once on the default branch (its plan delivered, or overridden to done, or
 // merged before the plan changed mode), integrated while only on the plan's
-// branch, else nothing.
+// branch, no change when it finished without one, else nothing.
 func Landed(plan, task Item) string {
 	switch {
 	case EffectiveDelivery(plan) != DeliveryPlan || task.State != "done":
 		return ""
+	case task.NoChange != nil:
+		return LandedNoChange
 	case task.Integrated != nil && plan.Delivered == nil && plan.State != "done":
 		return LandedIntegrated
 	}
@@ -133,6 +139,8 @@ func planProgress(tx *Tx, plan Item, tasks []Item) DeliveryProgress {
 			out.Integrated++
 		case LandedDelivered:
 			out.Delivered++
+		case LandedNoChange:
+			out.NoChange++
 		}
 	}
 	if plan.Delivered == nil && plan.State == "planned" {

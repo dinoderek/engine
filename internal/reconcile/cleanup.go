@@ -110,8 +110,11 @@ func where(s Session) string {
 }
 
 // landed is how a done task's change landed: integrated into its plan's
-// branch, or merged.
+// branch, or merged; or finished, with none.
 func (t Item) landed() string {
+	if t.NoChange != nil {
+		return "finished"
+	}
 	if t.Integrated != nil {
 		return "integrated"
 	}
@@ -159,12 +162,10 @@ const StopCleanedUp = "cleaned-up"
 func cleanup(v View) []Action {
 	acts := releaseMoved(v)
 	pending := len(acts) > 0
-	tasks := make([]control.Item, 0, len(v.Tasks))
 	for _, t := range v.Tasks {
 		pending = pending || t.StrayUnknown
-		tasks = append(tasks, t.Item)
 	}
-	pending = pending || control.CleanupPending(v.Root.Item, tasks)
+	pending = pending || control.CleanupPending(v.Root.Item, v.tasks())
 	for _, t := range v.Sessions() {
 		s := *t.Session
 		switch {

@@ -44,7 +44,7 @@ func goldenReport() control.ProgressReport {
 	}
 	return control.ProgressReport{
 		From: from, To: at(25),
-		Totals: control.ProgressTotals{Finished: 4, OnMain: 3, OnPlanBranch: 1, Plans: 1, OneShots: 1},
+		Totals: control.ProgressTotals{Finished: 5, OnMain: 3, OnPlanBranch: 1, NoChange: 1, Plans: 1, OneShots: 1},
 		Counts: control.ProgressCounts{Reviews: 5, Gates: 1, Retries: 2, Recoveries: 3},
 		Delivered: []control.ProgressRepo{{ID: "r1", Slug: "owner/demo", Title: "Demo", Work: []control.ProgressWork{
 			{ID: "p1", Name: "demo-p1", Title: "Merge low-risk work", Completed: at(3), Done: 2, Total: 2, OnMain: true, Tasks: []control.ProgressTask{

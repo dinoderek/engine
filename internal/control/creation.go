@@ -35,7 +35,8 @@ func validateCreation(tx *Tx, a Actor, item Item) error {
 }
 
 // validateWork checks a new plan or task: a task belongs to an unfinished
-// plan in its repository, and a worker creates only its own plan's tasks.
+// plan in its repository, and a worker, its planner or one of its running
+// tasks (adder), creates only its own plan's tasks.
 func validateWork(tx *Tx, a Actor, item Item) error {
 	repo, ok := tx.Item(item.Repo)
 	if !ok || repo.Kind != "repo" {
@@ -53,7 +54,7 @@ func validateWork(tx *Tx, a Actor, item Item) error {
 			return err
 		}
 	}
-	if a.Role == "worker" && initiativeSession(tx, a).ID == "" && (item.Kind != "task" || !workerItem(tx, a, item.Plan)) {
+	if _, own := planTask(tx, a, item.Plan); a.Role == "worker" && initiativeSession(tx, a).ID == "" && (item.Kind != "task" || !own && !workerItem(tx, a, item.Plan)) {
 		return problem(403, "worker can only create tasks in its own plan")
 	}
 	return nil

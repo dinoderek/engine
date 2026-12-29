@@ -54,6 +54,9 @@ func (p progressPage) head() []section {
 		if t.OnPlanBranch > 0 {
 			where += fmt.Sprintf(", %d waiting in plan branches", t.OnPlanBranch)
 		}
+		if t.NoChange > 0 {
+			where += fmt.Sprintf(", %d without a change", t.NoChange)
+		}
 		out = append(out, line(plural(t.Finished, "task")+" finished: "+where))
 	}
 	if done := joined(" and ", some(t.Plans, "plan"), some(t.OneShots, "one-shot")); done != "" {

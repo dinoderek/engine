@@ -23,6 +23,8 @@ sample size. With no finished tasks, say so.
   change in the card that changes the behaviour. A trim goes in the first
   card that grows that doc, and every other card that grows it depends on
   that card.
+- **Later tasks nobody can describe yet** get no card. The first tasks add
+  them: load [the rules for such a plan](self-directed.md).
 - **Acceptance** proves each objective end to end. In task delivery, a plan
   of about four tasks or fewer folds it into its last card; a larger plan,
   a plan whose tasks end in parallel, or a live or expensive proof, gets a

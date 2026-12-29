@@ -2,6 +2,7 @@ package hostops
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -26,17 +27,55 @@ type Work struct {
 	Problem string `json:"problem,omitempty"`
 }
 
-// CheckWork reads the checkout and the actual remote ref without fetching,
-// updating the index or pushing. An absent checkout cannot prove safety.
-func CheckWork(d Deps, runID, branch string) (Work, error) {
+// checkout is a control run's worktree, once verified to be on its branch.
+type checkout struct {
+	rec  session.Record
+	head string
+	git  func(args ...string) (string, error)
+}
+
+// errOffBranch is a worktree that is not on its run's branch.
+var errOffBranch = errors.New("cannot verify checked out branch")
+
+// checkoutOf verifies the run's record and the branch its worktree is on. It
+// only reads. An absent checkout cannot prove anything of the work.
+func checkoutOf(d Deps, runID, branch string) (checkout, error) {
 	dir, err := session.RunDir(d.Home, runID)
 	if err != nil {
-		return Work{}, err
+		return checkout{}, err
 	}
 	rec, err := session.ReadRecord(dir)
 	if err != nil || !rec.Control || rec.RunID != runID || rec.Branch != branch || branch == "" || rec.Worktree == "" {
-		return Work{}, fmt.Errorf("cannot verify run and branch")
+		return checkout{}, fmt.Errorf("cannot verify run and branch")
 	}
+	c := checkout{rec: rec, git: func(args ...string) (string, error) {
+		out, err := d.Run(rec.Worktree, []string{"GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0"}, "git", args...)
+		return strings.TrimSpace(out), err
+	}}
+	if current, err := c.git("symbolic-ref", "HEAD"); err != nil || current != c.ref() {
+		return checkout{}, errOffBranch
+	}
+	c.head, err = c.git("rev-parse", "HEAD")
+	return c, err
+}
+
+func (c checkout) ref() string { return "refs/heads/" + c.rec.Branch }
+
+// dirty reports whether the worktree holds uncommitted changes, untracked
+// files included.
+func (c checkout) dirty() (bool, error) {
+	status, err := c.git("status", "--porcelain", "--untracked-files=all", "--ignore-submodules=none")
+	return status != "", err
+}
+
+// CheckWork reads the checkout and the actual remote ref without fetching,
+// updating the index or pushing.
+func CheckWork(d Deps, runID, branch string) (Work, error) {
+	c, err := checkoutOf(d, runID, branch)
+	if err != nil {
+		return Work{}, err
+	}
+	rec, head, ref := c.rec, c.head, c.ref()
 	windows, err := d.Tmux.Windows()
 	if err != nil {
 		return Work{}, err
@@ -47,26 +86,14 @@ func CheckWork(d Deps, runID, branch string) (Work, error) {
 			issues = append(issues, IssueLive)
 		}
 	}
-	git := func(args ...string) (string, error) {
-		out, err := d.Run(rec.Worktree, []string{"GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0"}, "git", args...)
-		return strings.TrimSpace(out), err
-	}
-	ref := "refs/heads/" + branch
-	if current, err := git("symbolic-ref", "HEAD"); err != nil || current != ref {
-		return Work{}, fmt.Errorf("cannot verify checked out branch")
-	}
-	head, err := git("rev-parse", "HEAD")
+	dirty, err := c.dirty()
 	if err != nil {
 		return Work{}, err
 	}
-	status, err := git("status", "--porcelain", "--untracked-files=all", "--ignore-submodules=none")
-	if err != nil {
-		return Work{}, err
-	}
-	if status != "" {
+	if dirty {
 		issues = append(issues, IssueDirty)
 	}
-	remote, err := git("ls-remote", "--refs", "origin", ref)
+	remote, err := c.git("ls-remote", "--refs", "origin", ref)
 	switch {
 	case err != nil:
 		issues = append(issues, IssueOriginUnread)

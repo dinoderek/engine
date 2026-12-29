@@ -69,6 +69,9 @@ func moveState(tx *Tx, a Actor, item *Item, r Request, now time.Time) error {
 		withdraw(tx, a, *item, "the task moved to "+r.State, now)
 	}
 	finalState(tx, a, *item, r.State, now)
+	if item.Kind == "plan" && r.State == "done" && EffectiveDelivery(*item) == DeliveryPlan {
+		item.NoChange = &NoChange{At: now}
+	}
 	item.State = r.State
 	if r.Item.PR != "" {
 		item.PR = r.Item.PR
@@ -184,7 +187,10 @@ func stateChange(tx *Tx, a Actor, item Item, want string) error {
 			return err
 		}
 	}
-	if want == "done" && EffectiveDelivery(Root(tx, item)) == DeliveryPlan {
+	if want == "done" && item.Kind == "task" && a.Role == "worker" {
+		return problem(409, "a session does not call its task done: request its merge or integration, or, with no change to land, run engine task finish %s", item.ID)
+	}
+	if ends := item.Kind == "plan" && a.Role == "coordinator" && EndsUnchanged(item, tx.ItemsOfPlan(item.ID)); want == "done" && !ends && EffectiveDelivery(Root(tx, item)) == DeliveryPlan {
 		return problem(409, "%s is in plan delivery: only its integration completes a task, and only its verified delivery the plan, or the operator's override", Root(tx, item).ID)
 	}
 	if want == "done" && item.Kind == "plan" && (item.Dropped != nil || !tasksDone(tx.ItemsOfPlan(item.ID))) {

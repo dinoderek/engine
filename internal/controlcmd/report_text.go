@@ -58,6 +58,9 @@ func (p *progressPage) totals() {
 		if t.OnPlanBranch > 0 {
 			where += fmt.Sprintf(", %d waiting in plan branches", t.OnPlanBranch)
 		}
+		if t.NoChange > 0 {
+			where += fmt.Sprintf(", %d without a change", t.NoChange)
+		}
 		p.line("%s finished: %s", number(t.Finished, "task"), where)
 	}
 	var done []string

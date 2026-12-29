@@ -4,15 +4,16 @@ Follow [the server rules](server.md). Read the gates, integration and
 overrides with `engine plan show <plan>`. Only the coordinator advances the
 shared branch.
 
+With no change to land, load [finishing](self-directed.md).
+
 Follow [the review records workflow](../../build/references/review-records.md)
 for every review. Submit dispositions and attest through the candidate head
 before each `integrate` or final `merge-ready` request.
 
 ## Planning
 
-Use [the breakdown](cards.md#breakdown). Give the sole terminal
-task acceptance and delivery. Every other task must be its direct or
-transitive prerequisite. Check the effective gate contract before plan
+Use [the breakdown](cards.md#breakdown). The sole terminal
+task, which every other precedes, has acceptance and delivery. Check the effective gate contract before plan
 approval. Record any repository override needed for intermediate tasks.
 
 ## Task candidate
@@ -69,7 +70,7 @@ pins its base, ask the operator.
 ## Integration updates
 
 - **`integrate-turn`.** Preserve prior work. For a sync, repeat its
-  procedure. For a task refresh, rebuild as one commit on the new plan tip
+  procedure. For a task refresh, rebuild as one commit on the new tip
   and validate the combined impact since the old base. Run
   `engine revalidate <reviewed-sha> <new-tip>` for a clean task refresh
   when its scope can satisfy the contract. Exit 3 asks for a fresh
@@ -107,7 +108,7 @@ pins its base, ask the operator.
    submit `engine task merge-ready <task> --pr <url> --method <method>`
    with the evidence flags above at the gate's scope, `--head
    <plan-tip>` and `--base <expected-default-branch-sha>`. Below full
-   scope, repeat the last step's evidence; `--base` is the last synced
+   scope, repeat the last evidence; `--base` is the last synced
    commit, if any. Omit `--form` and `--refresh-base`. End the turn.
 5. On `merge-turn`, follow step 2 within the finalisation deadline, at the
    scope and base it names, then request again. Offering the tested head, in

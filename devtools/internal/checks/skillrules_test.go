@@ -25,6 +25,7 @@ const (
 	sessionRef  = "plugins/engine/skills/engine/references/initiative.md"
 	planningRef = "plugins/engine/skills/engine/references/planning.md"
 	roundsRef   = "plugins/engine/skills/engine/references/rounds.md"
+	directedRef = "plugins/engine/skills/engine/references/self-directed.md"
 )
 
 // skillRule is one rule the skills must state: the file that owns it and the
@@ -136,6 +137,21 @@ var skillRules = []skillRule{
 	{sessionRef, "`engine initiative load <name>`: the brief, and the index of its documents."},
 	{planningRef, "Never treat another window's answer as approval."},
 	{planningRef, "Run `engine plan session close --request-key <key>` last."},
+	// A plan whose tasks add tasks: what the operator settles while planning, and
+	// what a task then does alone.
+	{planRef, "Only for a plan whose tasks add tasks: load [its rules](self-directed.md) first."},
+	{planningRef, "If later tasks depend on what the first find, load [its rules](self-directed.md)."},
+	{cardsRef, "**Later tasks nobody can describe yet** get no card."},
+	{serverRef, "**Adding tasks, or no change to land.** For either, load [the rules](self-directed.md) first."},
+	{deliveryRef, "With no change to land, load [finishing](self-directed.md)."},
+	{directedRef, "ask the operator for all three, with your recommendation. They go in the body's `## Direction`:"},
+	{directedRef, "Or write `No limits.` Never leave it unsaid."},
+	{directedRef, "**Inside the limits, add it and carry on.** Do not ask."},
+	{directedRef, "**Outside them, ask first** with `engine ask <your task>`, then follow the answer."},
+	{directedRef, "**A plan that says nothing about adding tasks has none to give: ask before you add any.**"},
+	{directedRef, "Never split one step into several, or word a card loosely, to stay inside a limit."},
+	{directedRef, "Never throw away work the card asked for to finish this way."},
+	{directedRef, "A final task whose plan branch holds integrated work delivers it instead."},
 	{roundsRef, "Engine may ask you to save first: a new conversation then takes the place of this one, and starts from the brief."},
 }
 
@@ -165,7 +181,7 @@ func TestSkillRulesFailWhenASentenceIsRemoved(t *testing.T) {
 	for i, r := range skillRules {
 		t.Run(fmt.Sprintf("%d %s", i, r.file), func(t *testing.T) {
 			dir := t.TempDir()
-			for _, f := range []string{engineSkill, serverRef, buildSkill, hardStops, foreignRef, reviewRef, recordsRef, deliveryRef, stoppingRef, movingRef, cardsRef, planRef, documentRef, sessionRef, roundsRef, planningRef} {
+			for _, f := range []string{engineSkill, serverRef, buildSkill, hardStops, foreignRef, reviewRef, recordsRef, deliveryRef, stoppingRef, movingRef, cardsRef, planRef, documentRef, sessionRef, roundsRef, planningRef, directedRef} {
 				b, err := os.ReadFile(filepath.Join(root, f))
 				if err != nil {
 					t.Fatal(err)

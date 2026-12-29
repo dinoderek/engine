@@ -7,9 +7,7 @@ import (
 	"github.com/dinoderek/engine/internal/control"
 
 	"fmt"
-	"regexp"
 	"slices"
-	"strings"
 )
 
 // Problem is one broken rule.
@@ -106,23 +104,14 @@ func acceptanceProblems(tasks []task) []Problem {
 	return []Problem{{Text: "no acceptance task: no task is blocked by every other task", Gap: true}}
 }
 
-var (
-	listMark = regexp.MustCompile(`^\s*(?:[-*+]|\d+[.)])\s+`)
-	// grade is a trailing risk grade, such as "(`low`)" or "(risk: med)".
-	grade    = regexp.MustCompile("\\s*\\((?:risk:\\s*)?`?(?:low|med|high)`?\\)\\s*$")
-	space    = regexp.MustCompile(`\s+`)
-	noneItem = regexp.MustCompile(`^none\b`)
-)
-
 // sharedQuestions finds an open question on more than one card, by its text
-// with case, spacing and a trailing grade ignored. Each question has one
+// as control.OpenQuestions reads it. Each question has one
 // owner card.
 func sharedQuestions(tasks []task) []Problem {
 	owner := map[string]string{}
 	var problems []Problem
 	for _, t := range tasks {
-		text, _ := control.CardSection(t.body, "Open")
-		for _, q := range questions(text) {
+		for _, q := range control.OpenQuestions(t.body) {
 			prev, ok := owner[q]
 			switch {
 			case !ok:
@@ -133,29 +122,4 @@ func sharedQuestions(tasks []task) []Problem {
 		}
 	}
 	return problems
-}
-
-// questions returns the section's list items, normalised. A line with no
-// list marker continues the item before it. An item starting with "none"
-// is no question.
-func questions(section string) []string {
-	var items []string
-	for _, line := range strings.Split(section, "\n") {
-		item := strings.TrimSpace(listMark.ReplaceAllString(line, ""))
-		switch {
-		case item == "":
-		case !listMark.MatchString(line) && len(items) > 0:
-			items[len(items)-1] += " " + item
-		default:
-			items = append(items, item)
-		}
-	}
-	var qs []string
-	for _, item := range items {
-		q := strings.ToLower(grade.ReplaceAllString(space.ReplaceAllString(item, " "), ""))
-		if !noneItem.MatchString(q) {
-			qs = append(qs, q)
-		}
-	}
-	return qs
 }

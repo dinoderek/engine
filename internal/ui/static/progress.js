@@ -70,7 +70,8 @@ window.engine.progress = function (o) {
     const done = [[t.plans, "plan"], [t.one_shots, "one-shot"]].filter(([n]) => n).map(([n, what]) => plural(n, what)).join(" and ");
     return [
       el("p", { class: "progress-total" }, t.finished ? plural(t.finished, "task") + " finished: " + t.on_main + " on main" +
-        (t.on_plan_branch ? ", " + t.on_plan_branch + " waiting in plan branches" : "") : "No tasks finished"),
+        (t.on_plan_branch ? ", " + t.on_plan_branch + " waiting in plan branches" : "") +
+        (t.no_change ? ", " + t.no_change + " without a change" : "") : "No tasks finished"),
       done ? el("p", { class: "progress-total" }, done + " completed") : null,
       el("p", { class: "muted" }, moment(r.from) + " to " + moment(r.to)),
     ];

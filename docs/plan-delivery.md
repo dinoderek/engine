@@ -69,9 +69,9 @@ them. `plan show`, `plan-view` and the dashboard's plan pane give a plan in
 plan delivery its `progress`:
 
 - `branch`, `base`, `tip`: its integration branch;
-- `tasks`, `integrated` (on the branch only) and `delivered` (on the
+- `tasks`, `integrated` (on the branch only), `delivered` (on the
   default branch: every task once the plan is delivered, and any merged
-  before conversion);
+  before conversion) and `no_change` (finished without one);
 - `waiting`: each `reason`, with the plan's own `task` and the outside
   `item` it concerns: `uncreated-branch`, `missing-branch`,
   `moved-branch`, `integration-queue`, `refresh`, `final-turn` (another
@@ -148,10 +148,15 @@ plan has a single final task again.
 
 Adding or moving a task into a planned plan requires Outcome and Tests.
 A task depending on the acceptance task becomes the new acceptance task.
-Otherwise the operator's addition becomes a prerequisite of the acceptance
-task and its session is told. A queued request or finalisation turn is
+Otherwise an addition by the operator, or by a running task of the plan,
+becomes a prerequisite of the acceptance task and its session is told. A queued request or finalisation turn is
 withdrawn and the session ends waiting. Dispatch resumes its branch when
-ready. A final merge in flight refuses the addition.
+ready. A final merge in flight refuses the addition, and the acceptance task
+adds none while it delivers.
+
+A task finished without a change leaves this graph, and those that waited for
+it wait for its prerequisites in its place. If none is left and nothing was
+integrated, the plan ends without delivery (`plan-integration.md`).
 
 ## Integration branch
 

@@ -36,6 +36,8 @@ ops, each printing one JSON object:
                                      lanes and reviewer subagents; --keyed
                                      leaves out its pane log and transcripts
   check-work --run-id <id> --branch <name>  check retained work before conversion
+  unchanged --run-id <id> --branch <name> [--base <branch>]
+                                     whether a run holds no change to land
   work-diff --run-id <id> --branch <name> [--base <branch>]
                                      what a run's worktree changed since it
                                      left its base branch, read only
@@ -192,6 +194,7 @@ func dispatch(op string, args []string, d Deps, in io.Reader) (any, error) {
 		"collect":      func() (any, error) { return Collect(d, req.RunID) },
 		"archive":      func() (any, error) { return Archive(d, archive) },
 		"check-work":   func() (any, error) { return CheckWork(d, name, branch.Branch) },
+		"unchanged":    func() (any, error) { return Unchanged(d, diff.RunID, diff.Branch, diff.Base) },
 		"work-diff":    func() (any, error) { return WorkDiff(d, diff) },
 		"release":      func() (any, error) { return release(d, name, rel) },
 		"merge":        func() (any, error) { return Merge(d, merge) },
@@ -245,7 +248,7 @@ func dispatch(op string, args []string, d Deps, in io.Reader) (any, error) {
 	case "check-work":
 		fs.StringVar(&name, "run-id", "", "")
 		fs.StringVar(&branch.Branch, "branch", "", "")
-	case "work-diff":
+	case "work-diff", "unchanged":
 		fs.StringVar(&diff.RunID, "run-id", "", "")
 		fs.StringVar(&diff.Branch, "branch", "", "")
 		fs.StringVar(&diff.Base, "base", "", "")

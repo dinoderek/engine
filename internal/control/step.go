@@ -43,8 +43,8 @@ func resultField(r Request) error {
 	if r.Result == "" {
 		return nil
 	}
-	if r.Op != "merge-request" && r.Op != KindIntegrateRequest {
-		return problem(400, "only merge-request and integrate-request take a result")
+	if r.Op != "merge-request" && r.Op != KindIntegrateRequest && r.Op != OpTaskFinish {
+		return problem(400, "only merge-request, integrate-request and task-finish take a result")
 	}
 	return shortLine("a result", strings.TrimSpace(r.Result), ResultMax)
 }

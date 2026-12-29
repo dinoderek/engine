@@ -39,6 +39,10 @@ func (s Service) create(tx *Tx, a Actor, r Request) (Response, error) {
 	if err := validateCreation(tx, a, item); err != nil {
 		return Response{}, err
 	}
+	own, err := adder(tx, a, r)
+	if err != nil {
+		return Response{}, err
+	}
 	if err := cmp.Or(s.checkAPIKey(item), plannedCard(tx, item)); err != nil {
 		return Response{}, err
 	}
@@ -65,7 +69,7 @@ func (s Service) create(tx *Tx, a Actor, r Request) (Response, error) {
 	link := item.Initiative
 	item.Initiative = nil
 	tx.PutItem(item)
-	if err := validateGraph(tx, item, nil); err != nil {
+	if err := s.linkAdded(tx, a, own, item, r.Waiters); err != nil {
 		return Response{}, err
 	}
 	joined, err := s.joinAcceptance(tx, a, item)
@@ -74,6 +78,7 @@ func (s Service) create(tx *Tx, a Actor, r Request) (Response, error) {
 	}
 	r.ID = item.ID
 	tx.AppendUpdate(a, r, "created", item.Title, s.now())
+	out := Response{Updates: joined, Next: s.tellAdded(tx, own, item)}
 	if item.Kind == "task" {
 		s.carded(tx, a, item.Plan)
 	}
@@ -82,7 +87,8 @@ func (s Service) create(tx *Tx, a Actor, r Request) (Response, error) {
 			return Response{}, err
 		}
 	}
-	return Response{Item: &item, Updates: joined}, nil
+	out.Item = &item
+	return out, nil
 }
 
 func (s Service) edit(tx *Tx, a Actor, r Request) (Response, error) {

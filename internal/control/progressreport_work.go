@@ -42,8 +42,11 @@ type ProgressTask struct {
 	Title    string    `json:"title"`
 	Result   string    `json:"result,omitempty"`
 	Finished time.Time `json:"finished,omitzero"`
-	OnMain   bool      `json:"on_main"`
-	Earlier  bool      `json:"earlier,omitempty"`
+	// OnMain is false while the work waits on its plan's branch, and NoChange
+	// is true of a task that had none to land.
+	OnMain   bool `json:"on_main"`
+	NoChange bool `json:"no_change,omitempty"`
+	Earlier  bool `json:"earlier,omitempty"`
 }
 
 // finishes are the period's first update of each item that became done, by
@@ -64,7 +67,7 @@ func (p *periodReport) finishes() map[string]time.Time {
 
 // finishKinds are the kinds of update that make an item done in the period.
 // plan-finish is left out: it records work done outside engine, often long ago.
-var finishKinds = []string{"state", MergeMerged, KindIntegrated, "complete-external", KindOverride, KindDelivered}
+var finishKinds = []string{"state", MergeMerged, KindIntegrated, KindFinished, "complete-external", KindOverride, KindDelivered}
 
 // work is what was finished and delivered in the period, and its totals.
 func (p *periodReport) work() (ProgressTotals, []ProgressRepo) {
@@ -117,6 +120,9 @@ func (t *ProgressTotals) add(w ProgressWork, completed bool) {
 	for _, task := range w.Tasks {
 		switch {
 		case task.Earlier:
+		case task.NoChange:
+			t.Finished++
+			t.NoChange++
 		case task.OnMain:
 			t.Finished++
 			t.OnMain++
@@ -157,7 +163,7 @@ func (p *periodReport) planWork(plan Item, finished map[string]time.Time) Progre
 		landed := !onBranch || !delivered.IsZero()
 		w.OnMain = w.OnMain && landed
 		if now || onBranch && landed && p.in(delivered) {
-			w.Tasks = append(w.Tasks, ProgressTask{ID: t.ID, Name: p.name(t), Title: t.Title, Result: t.Result, Finished: at, OnMain: landed, Earlier: !now})
+			w.Tasks = append(w.Tasks, ProgressTask{ID: t.ID, Name: p.name(t), Title: t.Title, Result: t.Result, Finished: at, OnMain: landed, NoChange: t.NoChange != nil, Earlier: !now})
 		}
 	}
 	slices.SortStableFunc(w.Tasks, func(a, b ProgressTask) int { return a.Finished.Compare(b.Finished) })

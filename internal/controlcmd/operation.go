@@ -13,7 +13,7 @@ var taskOps = map[string]string{"complete-external": "complete-external", "merge
 
 // lifecycleOps are the request ops of approve, cancel, stop, resume,
 // move, delivery and gates, by what they act on.
-var lifecycleOps = map[string]string{"task cancel": "task-cancel", "repo short": "repo-short", "plan preview": "conversion-preview", "plan approve": "approve", "plan cancel": "cancel", "plan stop": "stop", "plan finish": control.OpPlanFinish, "task stop": "task-stop", "task wait": "task-wait", "task resume": "task-resume", "task move": "task-move",
+var lifecycleOps = map[string]string{"task cancel": "task-cancel", "repo short": "repo-short", "plan preview": "conversion-preview", "plan approve": "approve", "plan cancel": "cancel", "plan stop": "stop", "plan finish": control.OpPlanFinish, "task finish": control.OpTaskFinish, "task stop": "task-stop", "task wait": "task-wait", "task resume": "task-resume", "task move": "task-move",
 	"repo delivery": "delivery", "plan delivery": "delivery", "repo gates": "gates"}
 
 func operation(args []string) (control.Request, []string, error) {
@@ -52,7 +52,7 @@ func operation(args []string) (control.Request, []string, error) {
 			r.Op = taskOps[op]
 		case "short", "preview", "approve", "cancel", "stop", "wait", "resume", "move", "delivery", "gates", "finish":
 			if r.Op = lifecycleOps[head+" "+op]; r.Op == "" {
-				return r, nil, fmt.Errorf("%s requires %s", op, map[string]string{"preview": "a plan", "approve": "a plan", "cancel": "a plan", "stop": "a plan or a task", "finish": "a plan", "wait": "a task", "resume": "a task", "move": "a task",
+				return r, nil, fmt.Errorf("%s requires %s", op, map[string]string{"preview": "a plan", "approve": "a plan", "cancel": "a plan", "stop": "a plan or a task", "finish": "a plan or a task", "wait": "a task", "resume": "a task", "move": "a task",
 					"delivery": "a repository or a plan", "gates": "a repository"}[op])
 			}
 		case "edit", "state":

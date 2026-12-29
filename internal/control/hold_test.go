@@ -112,7 +112,7 @@ func TestStopOfADispatchInFlightIsRefused(t *testing.T) {
 func TestStopOfAFinishedTaskIsRefused(t *testing.T) {
 	t.Parallel()
 	s := service(t)
-	task, worker, _ := running(t, s)
-	call(t, s, worker, Request{Op: "state", ID: task.ID, Version: 2, State: "done"})
+	task, _, _ := running(t, s)
+	call(t, s, op, Request{Op: "state", ID: task.ID, Version: 2, State: "done"})
 	reject(t, s, op, Request{Op: "task-stop", ID: task.ID}, 409)
 }

@@ -452,6 +452,18 @@ func workFlags(fs *flag.FlagSet, r *control.Request) {
 		fs.StringVar(&r.Item.Word, "word", "", "")
 	}
 
+	if r.Op == "create" && r.Item.Kind == "task" {
+		fs.Func("waiters", "", func(v string) error {
+			if r.Waiters = words(v); v == "none" {
+				r.Waiters = []string{}
+			}
+			if slices.Contains(r.Waiters, "") || r.Waiters == nil {
+				return fmt.Errorf("--waiters names tasks, or none")
+			}
+			return nil
+		})
+	}
+
 	if (r.Op == "do" || r.Op == "create" || r.Op == "edit") && r.Item.Kind != "repo" {
 		fs.StringVar(&r.Item.Priority, "priority", "", "")
 	}

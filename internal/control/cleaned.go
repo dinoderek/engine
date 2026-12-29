@@ -1,7 +1,7 @@
 package control
 
 // Cleaned is the update kind of an executor's report that it has torn down
-// what it provisioned for its merged task. The task stays done; the report
+// what it provisioned for its done task. The task stays done; the report
 // lets the coordinator release the session at once.
 const Cleaned = "cleaned"
 
@@ -20,9 +20,14 @@ func (s Service) cleaned(tx *Tx, a Actor, r Request) (Response, error) {
 	if item.State != "done" {
 		return Response{}, problem(409, "a cleanup report needs the task done, not %s", StateWord(item.State))
 	}
-	body := "Cleaned up after the merge."
+	body := "Cleaned up after the merge"
+	if item.NoChange != nil {
+		body = "Cleaned up after the finish"
+	}
 	if r.Body != "" {
-		body = "Cleaned up after the merge, but left: " + r.Body
+		body += ", but left: " + r.Body
+	} else {
+		body += "."
 	}
 	u := tx.AppendUpdate(a, Request{ID: item.ID, Parts: Parts{Notice: NoticeCleanup}}, Cleaned, body, s.now())
 	u.Left = r.Body

@@ -14,7 +14,7 @@ const event = (kind, from, extra) => Object.assign({ kind, at: at(from) }, extra
 const ABOUT = { item: "t5", name: "eng-t5", title: "<b>Tests</b>" };
 
 const REPORT = (extra) => Object.assign({
-  from: FROM, to: TO, totals: { finished: 3, on_main: 2, on_plan_branch: 1, plans: 1, one_shots: 1 }, counts: { reviews: 2, gates: 1, retries: 1, recoveries: 2 },
+  from: FROM, to: TO, totals: { finished: 4, on_main: 2, on_plan_branch: 1, no_change: 1, plans: 1, one_shots: 1 }, counts: { reviews: 2, gates: 1, retries: 1, recoveries: 2 },
   delivered: [{ id: "r1", slug: "owner/demo", title: "Demo", work: [
     { id: "p1", name: "eng-p1", title: "Merging", completed: at(2), done: 1, total: 1, on_main: true, tasks: [{ id: "t2", name: "eng-t2", title: "Queue", result: "Merges at once", on_main: true, earlier: true }] },
     { id: "p3", name: "eng-p3", title: "Fix", one_shot: true, completed: at(3), done: 1, total: 1, on_main: true, tasks: [{ id: "t4", name: "eng-t4", title: "Fix", on_main: true }] },
@@ -106,7 +106,7 @@ const scenarios = {
     assert.deepEqual(t.fx.log, ["?since=24h"]);
     assert.equal(t.$("progress").hidden, false);
     assert.equal(t.$("tab-progress").getAttribute("aria-current"), "page");
-    for (const want of ["3 tasks finished: 2 on main, 1 waiting in plan branches", "1 plan and 1 one-shot completed", "eng-p1 Merging", "eng-t2 Merges at once finished earlier", "eng-p6 Slow tests: 1 of 2 done, not on main yet",
+    for (const want of ["4 tasks finished: 2 on main, 1 waiting in plan branches, 1 without a change", "1 plan and 1 one-shot completed", "eng-p1 Merging", "eng-t2 Merges at once finished earlier", "eng-p6 Slow tests: 1 of 2 done, not on main yet",
       "Engine upgraded, 3 changes, server down 2 min", "and 1 more", "Engine upgrade still running at the end", "Server down for 30 min, since before this period", "Started eng-p6 Slow tests", "Failed eng-t5 <b>Tests</b>: it broke",
       "Asked on eng-t5: Which? Answered after 30 min", "Asked on mac: Lost. Not answered", "Asked on mac: Back. Closed unanswered after 15 min", "Decided for you on eng-t5: Ship? Yes", "mac unreachable for 1 h", "mac paused for 14 h and still",
       "claude at its usage limit on mac for under 1 min", "Session died on mac, out of memory: eng-t5", "Session moved off mac: eng-t5", "later-kind",
@@ -217,7 +217,7 @@ const scenarios = {
     t.p.doc.fire("visibilitychange");
     await t.flush();
     assert.equal(t.$("progress-note").textContent, "Stale: refused");
-    assert.ok(t.text().includes("3 tasks finished"));
+    assert.ok(t.text().includes("4 tasks finished"));
     assert.match(t.$("status").className, /stale/);
     t.fx.fail = 400;
     t.set("progress-period", "7d");
