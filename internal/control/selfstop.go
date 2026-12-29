@@ -15,7 +15,7 @@ import (
 // must hear; an open question refuses nothing, and is withdrawn. The
 // operator gets one notice of what stopped, what still runs and how to
 // resume it. A stop they had not just spoken of leaves the task stuck, as
-// nobody else will resume it (HeldBySession).
+// no pass will resume it (HeldBySession).
 func (s Service) stopOwn(tx *Tx, a Actor, r Request) (Response, error) {
 	task, target := executionOwner(tx, a), r.ID
 	switch {
@@ -73,7 +73,7 @@ func (s Service) stopOwn(tx *Tx, a Actor, r Request) (Response, error) {
 	notice := tx.AppendMessage(coordinatorActor, Request{ID: target, Recipient: "operator"}, "say",
 		NoticeOf(kind, lead, Paragraphs("Why: "+why, running, "Its work is kept: engine pushes the branch, closes the session and keeps the worktree."), resume), s.now())
 	out.Updates = append(append(updates, out.Updates...), notice)
-	out.Next = Paragraphs(fmt.Sprintf("%s is held and this session's credential has ended. End your turn: the coordinator pushes the branch and closes the window, keeping the worktree. The operator resumes it with `%s`.", task.ID, resume), running)
+	out.Next = Paragraphs(fmt.Sprintf("%s is held and this session's credential has ended. End your turn: the coordinator pushes the branch and closes the window, keeping the worktree. The operator, or its initiative's session, resumes it with `%s`.", task.ID, resume), running)
 	return out, nil
 }
 

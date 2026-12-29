@@ -352,9 +352,9 @@ func releaseMoved(v View) []Action {
 func movedText(t Item, at control.Attempt) string {
 	switch {
 	case t.State == control.StateCancelled:
-		return "the operator dropped it"
+		return t.Dropped.DirectedBy() + " dropped it"
 	case t.Kind == "plan" && at.Reason == control.EndStopped:
-		return "the operator dropped its plan, since reopened"
+		return at.DirectedBy() + " dropped its plan, since reopened"
 	case t.Kind == "plan":
 		return "recovery restarts its planner"
 	case at.Reason == control.EndWaiting:
@@ -364,7 +364,7 @@ func movedText(t Item, at control.Attempt) string {
 	case at.SelfMoved():
 		return "its own session moved its task"
 	case at.Recovery == "":
-		return "the operator moved its task"
+		return at.DirectedBy() + " moved its task"
 	case at.MoveHost == at.Host:
 		return "recovery restarts its session"
 	}

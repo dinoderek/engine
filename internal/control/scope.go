@@ -31,6 +31,16 @@ func readable(tx *Tx, a Actor, id string) bool {
 	return dependencyReadable(tx, owner, id)
 }
 
+// cardReadable reports whether a reads the card id: whatever it reads, and, for
+// a task, the other cards of its plan, but not their threads and records.
+func cardReadable(tx *Tx, a Actor, id string) bool {
+	if readable(tx, a, id) {
+		return true
+	}
+	_, sibling := planTask(tx, a, tx.item(id).Plan)
+	return sibling
+}
+
 // sessionReads reports whether the session of the initiative owner reads id:
 // one of its plans or ideas, a card of one, or what one of them depends on.
 func sessionReads(tx *Tx, owner Item, id string) bool {

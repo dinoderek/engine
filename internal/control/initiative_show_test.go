@@ -24,7 +24,7 @@ func TestASessionReadsItsInitiativeAndRecordsAFindingOnly(t *testing.T) {
 	link(t, s, drafting.ID, InitiativeLink{ID: in.ID}, fieldInitiative)
 	planner, _ := dispatch(t, s, drafting)
 
-	allowed := []Request{{Op: OpInitiative}, {Op: OpBrief}, {Op: "get"}, {Op: "updates"}, {Op: OpFinding, Body: "The parser is slow"}}
+	allowed := []Request{{Op: OpInitiative}, {Op: OpBrief}, {Op: "get"}, {Op: "updates"}, {Op: "say", Body: "Hello"}, {Op: OpFinding, Body: "The parser is slow"}}
 	for _, a := range []Actor{executor, planner} {
 		for _, r := range allowed {
 			r.ID = in.ID
@@ -40,7 +40,7 @@ func TestASessionReadsItsInitiativeAndRecordsAFindingOnly(t *testing.T) {
 	}
 	denied := []Request{
 		{Op: "edit", Set: []string{"title"}, Item: Item{Title: "Mine"}}, {Op: "edit", Version: 1, Set: []string{"body"}, Item: Item{Body: "Mine"}},
-		{Op: OpFindingClose, After: found.Findings[0].ID}, {Op: "say", Body: "Hello"}, {Op: "ask", Body: "May I?"}, {Op: "delete"}, {Op: "attempts"}, {Op: KindStep, Body: "Working"},
+		{Op: OpFindingClose, After: found.Findings[0].ID}, {Op: "ask", Body: "May I?"}, {Op: "delete"}, {Op: "attempts"}, {Op: KindStep, Body: "Working"},
 	}
 	for _, r := range denied {
 		r.ID = in.ID

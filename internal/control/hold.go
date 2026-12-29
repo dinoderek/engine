@@ -5,7 +5,8 @@ import (
 	"unicode/utf8"
 )
 
-// stopTask is the operator's stop of a task's execution, in one
+// stopTask is the stop of a task's execution by the operator, or by the
+// session of its initiative, whom they are told of, in one
 // transaction (halt): r.Body, when given, says why. A task with no execution
 // to end, such as a todo or finished one, or whose dispatch is in flight or
 // unresolved, is refused.
@@ -27,7 +28,14 @@ func (s Service) stopTask(tx *Tx, a Actor, r Request) (Response, error) {
 		// record would never name: no pass could release it.
 		return Response{}, inFlight(item, at, "stop")
 	}
-	return s.halt(tx, a, item, at, cause{who: "the operator stopped the task", why: why}), nil
+	by := cause{director: tx.director(a.Name), why: why}
+	by.who = directorText(by.director) + " stopped the task"
+	if by.director != "" {
+		by.heldBy = HeldByInitiative
+	}
+	out := s.halt(tx, a, item, at, by)
+	s.tellDirected(tx, a, tx.item(item.Plan), Parts{Lead: "stopped " + item.ID + " of " + item.Plan, Detail: "Why: " + why, Next: "engine task resume " + item.ID})
+	return out, nil
 }
 
 // stopWhy is the reason a stop gives, trimmed, empty when it gives none.
@@ -40,10 +48,11 @@ func stopWhy(r Request) (string, error) {
 }
 
 // cause is who stopped an item, as its updates say it, why, when told, and
-// the hold it leaves (Item.HeldBy). A drop leaves none.
+// the hold it leaves (Item.HeldBy). A drop leaves none. director is the
+// initiative whose session it was (Attempt.Director).
 type cause struct {
-	who, why, heldBy string
-	dropped          bool
+	who, why, heldBy, director string
+	dropped                    bool
 }
 
 // because is text with why, when there is one, as its reason.
@@ -65,6 +74,7 @@ func because(text, why string) string {
 // plan's planner session this way too.
 func (s Service) halt(tx *Tx, a Actor, item Item, at Attempt, by cause) Response {
 	kind, text := "execution-ended", EndStopped+": "+by.who
+	at.Director = by.director
 	if !by.dropped {
 		text += "; it is held until resumed"
 		item.Held, item.HeldBy = true, by.heldBy
@@ -103,7 +113,7 @@ func inFlight(item Item, at Attempt, verb string) error {
 		"If its outcome stays unresolved and its host shows nothing of it, end it with engine attempt reconcile %s <evidence>", item.ID, verb, at.ID)
 }
 
-// endRefusedDispatch ends at, a refused dispatch the operator stopped or
+// endRefusedDispatch ends at, a refused dispatch that was stopped or
 // moved (Ending), EndRefused, instead of launching it again: the
 // coordinator's own step before each launch (CheckDispatch). A stop has
 // already held the task; a move's next dispatch goes where it says.
@@ -112,14 +122,15 @@ func (s Service) endRefusedDispatch(tx *Tx, item Item, at Attempt) {
 	tx.PutAttempt(at)
 	item.Version++
 	tx.PutItem(item)
-	text := "the operator stopped the task; it is held until resumed"
+	who := at.DirectedBy()
+	text := who + " stopped the task; it is held until resumed"
 	switch {
 	case item.State == StateCancelled:
-		text = "the operator dropped the " + item.Kind
+		text = item.Dropped.DirectedBy() + " dropped the " + item.Kind
 	case at.Ending == EndStopped && !item.Held:
-		text = "the operator stopped the task, since resumed or overridden"
+		text = who + " stopped the task, since resumed or overridden"
 	case at.Ending == EndMoved:
-		text = "the operator moved the task; it is dispatched again " + moveWhere(at)
+		text = who + " moved the task; it is dispatched again " + moveWhere(at)
 	}
 	tx.AppendUpdate(Actor{Name: "coordinator", Role: "coordinator"}, Request{ID: item.ID}, "execution-ended",
 		EndRefused+": ended the refused dispatch without launching it again, as "+text, s.now())
@@ -139,14 +150,16 @@ func (s Service) resumeTask(tx *Tx, a Actor, r Request) (Response, error) {
 	item.Version++
 	tx.PutItem(item)
 	tx.AppendUpdate(a, r, "resumed", "the hold was lifted; the task is dispatched again as a resume", s.now())
+	s.tellDirected(tx, a, tx.item(item.Plan), Parts{Lead: "resumed " + item.ID + " of " + item.Plan, Next: "engine task stop " + item.ID})
 	return Response{Item: &item}, nil
 }
 
-// heldTarget is the task an operator's stop, resume or move names, checked:
+// heldTarget is the task that a stop, resume or move by the operator or the
+// session of its initiative names, checked:
 // a version, when given, must be the task's current one, and a dropped task
 // is refused.
 func heldTarget(tx *Tx, a Actor, r Request) (Item, error) {
-	if err := operator(a); err != nil {
+	if err := directs(tx, a); err != nil {
 		return Item{}, err
 	}
 	item, ok := tx.Item(r.ID)

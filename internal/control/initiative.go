@@ -75,7 +75,7 @@ var (
 		OpInitiative, OpBrief, OpLoad, OpOutcomes, OpFinding, OpFindingClose, OpFilePut, OpFileGet, OpFileList, OpFileRemove, OpFileRestore,
 		OpMeasureAdd, OpMeasureList, OpMeasureTarget, OpSessionOpen, OpSessionClose, OpSessionAttach, OpSessionRestart, OpRound, OpRoundSaved, OpRoundReady,
 		OpPage, OpPageEdit, OpRules, OpClose, OpInitiativeReopen}
-	sessionInitiativeOps = []string{"get", "updates", OpInitiative, OpBrief, OpLoad, OpOutcomes, OpPage, OpFinding, OpFilePut, OpFileGet, OpFileList, OpFileRemove,
+	sessionInitiativeOps = []string{"get", "updates", "say", OpInitiative, OpBrief, OpLoad, OpOutcomes, OpPage, OpFinding, OpFilePut, OpFileGet, OpFileList, OpFileRemove,
 		OpMeasureAdd, OpMeasureList, OpMeasureTarget}
 )
 

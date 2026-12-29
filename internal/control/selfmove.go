@@ -153,13 +153,18 @@ func (s Service) placeable(tx *Tx, pinned string) (func(harness string) bool, er
 // the task ran on that host before, however it left, so that two hosts never
 // pass a task back and forth: the word must then follow the dispatch that last
 // changed its host, so that one permits one move back. It does too when no
-// session moved the task since the operator did, and must then follow that.
+// session moved the task since the operator, or its initiative's session, did,
+// and must then follow that.
 func overruled(tx *Tx, task Item, host string) (since time.Time, why string) {
 	var own, operators, changed time.Time
+	mover := ""
 	var ran Attempt
 	been := false
 	for _, at := range tx.AttemptsFor(task.ID) {
-		own, operators = latest(own, at.OwnMove), latest(operators, operatorMoved(at))
+		own = latest(own, at.OwnMove)
+		if moved := operatorMoved(at); moved.After(operators) {
+			operators, mover = moved, at.DirectedBy()
+		}
 		if at.Window == "" {
 			continue // it never started there
 		}
@@ -172,7 +177,7 @@ func overruled(tx *Tx, task Item, host string) (since time.Time, why string) {
 		since, why = changed, fmt.Sprintf("%s ran on host %s before and left it", task.ID, host)
 	}
 	if !operators.IsZero() && !own.After(operators) {
-		since, why = latest(since, operators), "the operator moved "+task.ID
+		since, why = latest(since, operators), mover+" moved "+task.ID
 	}
 	return since, why
 }

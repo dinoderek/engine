@@ -270,8 +270,17 @@ func TestAReleaseSaysWhoMovedTheTask(t *testing.T) {
 	if got := movedText(Item{}, moved(2, "running", "", "").Current); got != "the operator moved its task" {
 		t.Errorf("operator: %q", got)
 	}
+	theirs := moved(2, "running", "", "").Current
+	theirs.Director = "n3"
+	if got := movedText(Item{}, theirs); got != "the session of n3 moved its task" {
+		t.Errorf("its initiative's session: %q", got)
+	}
 	own := moved(2, "running", "", "").Current
 	own.OwnMove = time.Unix(1, 0)
+	dropped := Item{State: control.StateCancelled, Dropped: &control.Drop{Director: "n3"}}
+	if got := movedText(dropped, moved(2, "running", "", "").Current); got != "the session of n3 dropped it" {
+		t.Errorf("a drop by the initiative's session: %q", got)
+	}
 	if got := movedText(Item{}, own); got != "its own session moved its task" {
 		t.Errorf("its session: %q", got)
 	}

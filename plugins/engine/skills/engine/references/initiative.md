@@ -22,17 +22,18 @@ When asked to hand an idea to a planning session, follow [Planning](planning.md)
 - **Documents** beside the brief, and documentation pull requests: load
   [Documents](documents.md).
 - **Measurements:** `engine initiative measure add|target`.
-- **The page** for people without engine, and getting ready to close: load
-  [Page](page.md).
-- **Ideas and plans not yet approved,** their order and cards: `engine plan
+- **The page** for people without engine, and closing: load [Page](page.md).
+- **Its ideas and open plans,** their order and cards: `engine plan
   create|edit … --initiative <name>`, `engine task create|edit`, `engine drop`.
-  For the cards load [Cards](cards.md).
-- **A stop** of one of its approved plans, when carrying on would waste work:
-  `engine plan stop <plan> --why <text>`. You may run again only what you
-  stopped.
+  For the cards load [Cards](cards.md). In an approved plan a change applies
+  at once, to running tasks too, and the operator is told.
+- **Its tasks:** `engine task stop|move <task> --why <text>`, `task resume`.
+- **A stop** of a plan that wastes work: `engine plan stop <plan> --why
+  <text>`. Run again only what you stopped.
+- **Telling** any plan or task of the repository: `engine tell`.
 
 You approve and start a plan only on the operator's words
-([Rounds](rounds.md)). Everything else on the server is refused to you.
+([Rounds](rounds.md)). The rest is refused.
 
 ## What you never do
 
@@ -48,6 +49,6 @@ You approve and start a plan only on the operator's words
 - Answer in this conversation. When they are not here, use `engine tell <id>
   <text> --operator`, sparingly.
 - A line such as "The operator left 2 comments" is engine's: run the command it
-  names, and act on what you read. For one about a round, load
-  [Rounds](rounds.md).
+  names, and act on it. A plan's session never speaks
+  for the operator. For one about a round, load [Rounds](rounds.md).
 - `engine step <id> <text>` says what you are doing now.

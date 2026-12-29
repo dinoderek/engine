@@ -21,7 +21,7 @@ func TestTaskStopAndResumeParseAsTaskOps(t *testing.T) {
 			t.Errorf("%s parsed", args)
 		}
 	}
-	for _, line := range []string{"engine task stop <task-id> [--why <text>] ", "engine plan stop <plan-id> [--why <text>] ", "engine task resume <task-id>\n"} {
+	for _, line := range []string{"engine task stop <task-id> [--why <text>] ", "engine plan stop <plan-id> [--why <text>] ", "engine task resume <task-id> "} {
 		if !strings.Contains(Usage, line) {
 			t.Errorf("the usage does not show %q", line)
 		}

@@ -246,6 +246,19 @@ func TestAKickoffFollowsAMoveOnlyThroughARefusalTheHostMade(t *testing.T) {
 	}
 }
 
+// A kickoff says when the session of the task's initiative moved it.
+func TestAKickoffSaysTheInitiativesSessionMovedTheTask(t *testing.T) {
+	t.Parallel()
+	moved := control.Attempt{ID: "a2", Item: "t3", Host: "devbox", State: "ended", Reason: control.EndMoved,
+		MoveTimes: control.MoveTimes{OperatorMove: boardAt, Director: "n3"}}
+	inTx(t, seeded(t, nil, []control.Attempt{moved}), func(tx *control.Tx) {
+		want := " The session of n3 moved this task here from host devbox."
+		if text := movedKickoff(tx, control.Attempt{ID: "a4", Item: "t3"}); text != want {
+			t.Errorf("the kickoff adds %q", text)
+		}
+	})
+}
+
 // A kickoff says when the task's own session moved it.
 func TestAKickoffSaysTheTasksOwnSessionMovedIt(t *testing.T) {
 	t.Parallel()

@@ -47,7 +47,7 @@ func TestEveryOperationButItsRightsIsRefusedToAnInitiativesSession(t *testing.T)
 		if slices.Contains([]string{OpHostQuiet, OpHostQuietEnd, OpHostQuietShow}, name) {
 			return true // its ID names a host
 		}
-		return sessionRights[name] != nil && (id != other.ID && id != plan.ID || id == plan.ID && name == "updates")
+		return sessionRights[name] != nil && (id != other.ID && id != plan.ID || id == plan.ID && (name == "updates" || name == "say"))
 	}
 	for _, name := range served {
 		for _, id := range []string{"", in.ID, other.ID, plan.ID, mine.ID, repo.ID} {
@@ -63,7 +63,7 @@ func TestEveryOperationButItsRightsIsRefusedToAnInitiativesSession(t *testing.T)
 			}
 		}
 	}
-	if len(sessionRights) != 36 {
+	if len(sessionRights) != 44 {
 		t.Errorf("it has %d rights: test and document each", len(sessionRights))
 	}
 	for _, name := range slices.Sorted(maps.Keys(sessionRights)) {
@@ -127,7 +127,7 @@ func newPlanIn(t *testing.T, s Service, a Actor, in Item, idea bool) Item {
 	return *call(t, s, a, Request{Op: "create", Item: Item{Kind: "plan", Repo: in.Repo, Word: "next", Title: "Next", Body: "What it does", Initiative: &InitiativeLink{ID: in.ID, Idea: idea}}}).Item
 }
 
-func TestAnInitiativesSessionChangesOnlyItsUnapprovedPlans(t *testing.T) {
+func TestAnInitiativesSessionChangesOnlyItsOwnPlans(t *testing.T) {
 	t.Parallel()
 	s := service(t)
 	repo, foreign := repoPlan(t, s)
@@ -187,17 +187,9 @@ func TestAnInitiativesSessionChangesOnlyItsUnapprovedPlans(t *testing.T) {
 	}
 	refuse("reopen", Request{Op: "reopen", ID: idea.ID})
 
-	approve(t, s, itemOf(t, s, plan.ID))
-	for what, r := range map[string]Request{
-		"edit": {Op: "edit", Set: []string{"body"}, Item: Item{Body: "x"}}, "drop": {Op: "drop"},
-		"card": {Op: "create", Item: Item{Kind: "task", Repo: repo.ID, Plan: plan.ID, Title: "Card", Body: "x"}},
-	} {
-		if r.Op != "create" {
-			r.ID, r.Version = plan.ID, itemOf(t, s, plan.ID).Version
-		}
-		refuse(what+" an approved plan", r)
+	if got := toOperator(t, s, plan.ID); len(got) != 0 {
+		t.Errorf("the operator is told of what they have yet to approve: %+v", got)
 	}
-	refuse("drop a card of one", Request{Op: "drop", ID: card.ID})
 }
 
 // The session records how a plan of its initiative ended, and changes nothing

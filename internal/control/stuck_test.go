@@ -122,7 +122,7 @@ func TestEachReasonStartsAtItsLimitAndEndsWithItsCause(t *testing.T) {
 				tx.PutUpdate(Update{ID: 20, Item: "t5", Kind: "execution-ended", At: stuckAt, Body: "stopped: the card is wrong"})
 			},
 			ends: func(tx *Tx) { changeItem(tx, "t5", func(it *Item) { it.Held, it.HeldBy = false, "" }) },
-			want: Stuck{ID: "t5/blocked", Text: "Its own session stopped it, and only you resume it: the card is wrong.", Next: "engine task resume t5"},
+			want: Stuck{ID: "t5/blocked", Text: "Its own session stopped it, and no pass resumes it: the card is wrong.", Next: "engine task resume t5"},
 		},
 		"a failed task": {
 			cause: func(tx *Tx) {
