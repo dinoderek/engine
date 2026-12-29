@@ -1,6 +1,7 @@
 package control
 
 import (
+	"cmp"
 	"fmt"
 	"reflect"
 	"regexp"
@@ -70,9 +71,9 @@ var repairKey = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,127}$`)
 // No worker's card grants an exception. Its reader sees the raw text, so this
 // is stricter than ordinary lint: a heading in a quote or a list, with marks,
 // a link or HTML around the word, counts, and so does the word alone on a line,
-// as a setext or bold heading is.
+// as a setext or bold heading is, unless it ends a sentence or opens an object.
 var (
-	workerOverrides = regexp.MustCompile(`(?im)^(?:[\s\p{Zs}>]|[-*+][ \t]|\d+[.)][ \t])*(?:(?:#{1,6}|<h[1-6][^>\n]*>)(?:<[^>\n]*>|[^\pL\pN\n])*overrides\b|[^\pL\pN\n]*overrides[^\pL\pN\n]*$)`)
+	workerOverrides = regexp.MustCompile(`(?im)^(?:[\s\p{Zs}>]|[-*+][ \t]|\d+[.)][ \t])*(?:(?:#{1,6}|<h[1-6][^>\n]*>)(?:<[^>\n]*>|[^\pL\pN\n])*overrides\b|[^\pL\pN\n]*overrides[^\pL\pN\n.,;{]*$)`)
 	formatMarks     = regexp.MustCompile(`[\p{Cf}\p{Mn}\x{115F}\x{1160}\x{3164}\x{FFA0}]`) // unseen
 	lineEnds        = strings.NewReplacer("\r\n", "\n", "\r", "\n", "\v", "\n", "\f", "\n", "\u0085", "\n", "\u2028", "\n", "\u2029", "\n")
 )
@@ -91,18 +92,19 @@ func validateReport(r Request) error {
 	if problems := CardProblems(f.Body); len(problems) > 0 {
 		return problem(400, "%s", problems[0])
 	}
-	if grantsOverrides(f.Body) {
-		return problem(400, "repair cards cannot set overrides")
+	if line := overridesLine(f.Body); line != "" {
+		return problem(400, "repair cards cannot set overrides: %q opens a section of them", line)
 	}
 	return nil
 }
 
-// grantsOverrides reports whether a worker's card has an Overrides section,
-// which only the operator agrees: as it is written, or once its comments are
-// taken out.
-func grantsOverrides(body string) bool {
+// overridesLine is the line that opens an Overrides section in a worker's card,
+// which only the operator agrees, or "": as it is written, or once its comments
+// are taken out.
+func overridesLine(body string) string {
 	body = lineEnds.Replace(formatMarks.ReplaceAllString(body, ""))
-	return workerOverrides.MatchString(body) || workerOverrides.MatchString(htmlComment.ReplaceAllString(body, ""))
+	line := cmp.Or(workerOverrides.FindString(body), workerOverrides.FindString(htmlComment.ReplaceAllString(body, "")))
+	return strings.TrimSpace(line)
 }
 
 func reportingTask(tx *Tx, a Actor, r Request) (Item, error) {

@@ -257,3 +257,20 @@ func TestAnAdditionLeavesADeliveryUnderWayAlone(t *testing.T) {
 		t.Fatalf("an addition while the plan is being merged: %v", err)
 	}
 }
+
+// The word is no section where it ends a sentence or names a field, and a
+// refusal quotes the line that opened one.
+func TestAWordAloneOnItsLineIsNotAlwaysOverrides(t *testing.T) {
+	t.Parallel()
+	for body, want := range map[string]string{
+		"It keeps the plan's\noverrides.":       "",
+		"```json\n  \"overrides\": {\n  }\n```": "",
+		"Read `## Overrides` first":             "",
+		"Built\n\n> ## Overrides\n> none":       "> ## Overrides",
+		"Built\n\nOverrides\n---\n":             "Overrides",
+	} {
+		if got := overridesLine(body); got != want {
+			t.Errorf("%q: %q, want %q", body, got, want)
+		}
+	}
+}

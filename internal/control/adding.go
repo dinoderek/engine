@@ -58,8 +58,8 @@ func adder(tx *Tx, a Actor, r Request) (Item, error) {
 		return Item{}, problem(400, "a new task carries no message: ask or tell on %s", own.ID)
 	case len(item.Body) > MaxRepairBody || strings.ContainsRune(item.Body, 0):
 		return Item{}, problem(400, "a card is at most %d bytes of text", MaxRepairBody)
-	case grantsOverrides(item.Body):
-		return Item{}, problem(403, "only the operator agrees an override: add the card without its Overrides section")
+	case overridesLine(item.Body) != "":
+		return Item{}, problem(403, "only the operator agrees an override: add the card without the section %q opens", overridesLine(item.Body))
 	}
 	if err := shortLine("a title", item.Title, addedTitle); err != nil {
 		return Item{}, err
