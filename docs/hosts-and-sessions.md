@@ -10,7 +10,7 @@ For dispatch, Git credentials and run credential files, load `coordinator.md`.
 
 **Addresses** go directly to `ssh`.
 
-**Slots.** `(ram_gb - reserve_gb) / gb_per_session`, rounded down, is a host's sessions; `max_sessions` replaces it. The host counts live windows with same-named runs, so never an initiative's session (`initiative-sessions.md`). An executor waiting at the prompt on its merge or integration request, or for a finalisation turn, is parked: ordinary, heavy and harness counts omit it, though its window stays live. The turn's holder keeps its slot while its sync integrates. Dialogs, background jobs, limits and uncertain identities keep theirs. Every wake first reserves capacity on that host, before placements, oldest message first across plans.
+**Slots.** `(ram_gb - reserve_gb) / gb_per_session`, rounded down, is a host's sessions; `max_sessions` replaces it. The host counts live windows with same-named runs, so never an initiative's session (`initiative-sessions.md`). An executor idle on its merge or integration request, or for a finalisation turn, is parked: ordinary, heavy and harness counts omit it, its window live. A turn's holder keeps its slot while its sync integrates. Dialogs, background jobs, limits and uncertain identities keep theirs. Every wake first reserves capacity there, before placements: a finalisation turn’s holder or next holder, then the oldest message, across plans.
 
 **Heavy sessions.** A task is heavy when it requires a top-level `heavy_capabilities` entry; a host's `max_heavy_sessions` caps heavy sessions below its slots.
 

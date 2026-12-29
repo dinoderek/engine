@@ -34,6 +34,10 @@ type Coordinator struct {
 	// before it sends it.
 	Resume func(s reconcile.Session, logged func(text string) error) error
 	Wake   func(reconcile.Session, string) error
+	// Rewake is Wake after one whose outcome is unknown: it first reads the
+	// window, and sends text left unsent there instead of typing it again,
+	// passing what it submits to logged before. Nil types it again.
+	Rewake func(s reconcile.Session, text string, logged func(text string) error) error
 	// Observer, when set, keeps each pass's host reads for the session view.
 	Observer *Observer
 	// Board, when set, keeps each pass's fleet for the host-status op.
@@ -293,6 +297,9 @@ func (c *Coordinator) passItem(ctx context.Context, id string, cfg *hosts.Config
 		c.sawRefusals(fleet)
 		c.limitsDue = false
 	}
+	if err := c.settleTurns(fleet); err != nil {
+		return err
+	}
 	// The pass decides and applies on one view of the records, as of after
 	// the merge queue ran; each write inside it commits on its own.
 	return read(c.Service.Store, func(tx *control.Tx) error { return c.decideAndApply(ctx, tx, id, fleet, cfg) })
@@ -345,6 +352,9 @@ func (c *Coordinator) decideAndApply(ctx context.Context, tx *control.Tx, id str
 			c.log("%s %s: %v", act.Kind, act.Item, err)
 			released = released && act.Kind != reconcile.Release
 		}
+	}
+	if err := c.raiseTurns(root); err != nil {
+		return err
 	}
 	return c.Service.SawCauses(id, append(reconcile.Causes(v, handled, tx.Causes(id)), c.raised[id]...))
 }

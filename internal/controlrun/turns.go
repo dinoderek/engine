@@ -1,0 +1,204 @@
+package controlrun
+
+import (
+	"cmp"
+	"fmt"
+	"maps"
+	"slices"
+	"time"
+
+	"github.com/dinoderek/engine/internal/control"
+	"github.com/dinoderek/engine/internal/hosts"
+	"github.com/dinoderek/engine/internal/reconcile"
+)
+
+// settling is one settlement of the fleet's capacity: which sessions hold a
+// slot, and which finalisation turns can be given on what is left.
+type settling struct {
+	tx      *control.Tx
+	fleet   reconcile.Fleet
+	running map[string]int
+	parked  map[string]sleeper
+}
+
+// settleTurns offers each host's free finalisation turn to the first task
+// waiting for it, once its session can run, and stores which sessions hold a
+// slot. It runs before each placement turn, on that turn's own read of the
+// hosts, and in one transaction: a request, a release and an offer each see
+// the others' outcome. The wake that delivers an offer keeps its slot in every
+// later turn (parkFleet), so nothing starts on it meanwhile.
+func (c *Coordinator) settleTurns(seen reconcile.Fleet) error {
+	return write(c.Service.Store, func(tx *control.Tx) error {
+		s := settling{tx: tx, fleet: seen, parked: map[string]sleeper{}}
+		s.fleet.Now, s.fleet.Limits, s.fleet.Hosts = c.now(), control.HarnessLimits(tx), slices.Clone(seen.Hosts)
+		for i := range s.fleet.Hosts {
+			s.fleet.Hosts[i].Sessions = maps.Clone(s.fleet.Hosts[i].Sessions)
+		}
+		sleepers := parkFleet(tx, &s.fleet)
+		s.running = s.fleet.Running()
+		for _, p := range sleepers {
+			s.parked[p.at.ID] = p
+			if p.holds && p.message > 0 {
+				reserveWake(&s.fleet, s.running, p)
+			}
+		}
+		for _, turn := range tx.TurnsDue(s.fleet.Now) {
+			s.settle(turn)
+		}
+		for _, p := range sleepers {
+			if p = s.parked[p.at.ID]; s.fleet.Parked[p.at.ID] && p.message > 0 {
+				reserveWake(&s.fleet, s.running, p)
+			}
+		}
+		s.keepParked()
+		return tx.Err()
+	})
+}
+
+// keepParked stores which sessions of the hosts read hold no slot.
+func (s settling) keepParked() {
+	for _, at := range s.tx.ActiveAttempts() {
+		h, ok := s.fleet.Host(at.Host)
+		if !ok || !counted(h) || at.Parked == s.fleet.Parked[at.ID] {
+			continue
+		}
+		at.Parked = s.fleet.Parked[at.ID]
+		s.tx.PutAttempt(at)
+	}
+}
+
+// settle offers turn, the next its host owes, takes it back or leaves it, by
+// what its session's host shows.
+func (s settling) settle(turn control.FinalTurn) {
+	tx, now := s.tx, s.fleet.Now
+	at, _ := tx.Attempt(turn.Attempt)
+	if h, ok := s.fleet.Host(turn.Host); !ok || !counted(h) {
+		s.unconfirmed(turn) // silence says nothing of its session
+		return
+	}
+	item, _ := tx.Item(turn.Task)
+	repo, _ := tx.Item(item.Repo)
+	sess := observe(at, s.fleet, repo.Slug, control.Number(item.ID))
+	tried := turn.Pending() && !turn.Handoff.Tried.IsZero()
+	if tried && sess.Live && sess.Working {
+		// Its wake, whose outcome was unknown, arrived.
+		tx.HandTurn(turn.Task, turn.Attempt, false, now)
+		return
+	}
+	due := turn.Pending() || !now.Before(turn.Handoff.Again)
+	why := s.unable(at, sess)
+	p, sleeps := s.parked[at.ID]
+	if why == "" && s.fleet.Parked[at.ID] {
+		if roomFor(&s.fleet, s.running, p) == nil {
+			why = "its host has no slot free for it"
+		} else if due {
+			reserveWake(&s.fleet, s.running, p)
+		}
+	}
+	switch {
+	case why != "" && turn.Pending() && !tried:
+		tx.ReturnTurn(turn.Task, why, false, now)
+		if sleeps { // what is left to wake it for
+			p.message, _ = pendingRange(tx, item, at)
+			s.parked[at.ID] = p
+		}
+		return
+	case why != "":
+		s.unconfirmed(turn)
+		return
+	case turn.Handoff.Failing.IsZero():
+		tx.EditHandoff(turn.Task, func(h *control.Handoff) { h.Failing = now })
+	}
+	if !turn.Pending() && due {
+		tx.OfferTurn(turn.Task, now)
+	}
+}
+
+// unconfirmed restarts the count of how long engine has failed to give turn,
+// which only an unbroken run of reads makes: one the operator knows of stands
+// until the turn is given.
+func (s settling) unconfirmed(turn control.FinalTurn) {
+	if h := turn.Handoff; !h.Failing.IsZero() && !h.Overdue(s.fleet.Now) {
+		s.tx.EditHandoff(turn.Task, func(h *control.Handoff) { h.Failing = time.Time{} })
+	}
+}
+
+// unable says why at's session cannot take its turn now, whatever slots are
+// free, or is empty.
+func (s settling) unable(at control.Attempt, sess reconcile.Session) string {
+	p, sleeps := s.parked[at.ID]
+	switch {
+	case at.APIKeyName == "" && s.fleet.AtLimit(at.Host, at.Harness):
+		return at.Harness + " is at a usage limit there"
+	case sleeps && p.blocked || sess.SignedOut:
+		return "only the operator can move its session on"
+	case sleeps:
+		return ""
+	case !sess.Idle() || !sess.Background || sess.ResetsAt > 0:
+		// Its slot is its own, but typing would cut into its turn, or a wake
+		// has only just reached it.
+		return "its session is not at its prompt"
+	}
+	return ""
+}
+
+// wake is the text that points a session at its updates up to last.
+type wake struct {
+	text string
+	last int
+}
+
+// handOver wakes t's session with turn, the finalisation turn it is offered,
+// and starts the turn once the wake is recorded. Each try is recorded before a
+// key is typed: after a crash or a failure, the next pass first reads whether
+// the wake arrived (settle), then sends it again.
+func (c *Coordinator) handOver(v reconcile.View, t reconcile.Item, cfg *hosts.Config, w wake, turn control.FinalTurn) error {
+	offer := turn.Handoff.Offer
+	begun, err := c.Service.BeginHandoff(t.ID, offer)
+	if err != nil || !begun {
+		return err
+	}
+	typed := false
+	logged := func(text string) error {
+		err := c.typed(cfg, t.Current, text)
+		typed = err == nil
+		return err
+	}
+	if !turn.Handoff.Tried.IsZero() && c.Rewake != nil {
+		typed = true // the earlier try may have left keys there
+		err = c.Rewake(*t.Session, w.text, logged)
+	} else if err = logged(w.text); err == nil {
+		err = c.Wake(*t.Session, w.text)
+	}
+	if err != nil {
+		return cmp.Or(c.Service.FailHandoff(t.ID, offer, control.Summary(err.Error()), typed), err)
+	}
+	return c.recordWake(v, t, w.last)
+}
+
+// raiseTurns raises each finalisation turn that engine has failed to give a
+// task of plan although its session could run. It is engine's own accounting,
+// so no recovery class diagnoses it. It reads the turns as this pass's wakes
+// left them.
+func (c *Coordinator) raiseTurns(plan control.Item) error {
+	var overdue []control.FinalTurn
+	if err := read(c.Service.Store, func(tx *control.Tx) error {
+		overdue = tx.OverdueTurns(plan, c.now())
+		return nil
+	}); err != nil {
+		return err
+	}
+	for _, t := range overdue {
+		detail := "Its session is idle and could run. Other merges on the host carry on between tries."
+		if t.Handoff.Failure != "" {
+			detail = "The last wake failed: " + t.Handoff.Failure + ". " + detail
+		}
+		p := control.NoticeOf(control.NoticeStuck, fmt.Sprintf("Engine cannot give %s the finalisation turn on %s.", t.Task, t.Host), detail, "engine attach "+t.Task)
+		cause := control.Cause{Item: t.Task, Reason: control.StuckBlocked, Key: fmt.Sprintf("turn/%d/%d", t.Asked, t.Handoff.Failing.Unix()),
+			Attempt: t.Attempt, Since: t.Handoff.Failing}
+		if err := c.raise(plan.ID, cause, p); err != nil && !keyUsed(err) {
+			return err
+		}
+	}
+	return nil
+}

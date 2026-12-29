@@ -198,7 +198,7 @@ func TestASessionsStopLeavesTheMergeQueueAndTheFinalTurn(t *testing.T) {
 	call(t, d.s, b, finalTurn(o.acc.ID))
 	launched(t, d.s, d.item(t, d.acc.ID).Attempt)
 	call(t, d.s, a, stopPlan(d.plan.ID))
-	if _, queued := d.queueEntry(t, d.acc.ID); queued || d.holder(t) != o.acc.ID {
+	if _, queued := d.queueEntry(t, d.acc.ID); queued || d.holder(t) != "" || d.passOn(t, true) != o.acc.ID {
 		t.Fatalf("after the stop: queued %v, the turn is %q's", queued, d.holder(t))
 	}
 }

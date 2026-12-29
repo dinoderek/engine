@@ -99,12 +99,15 @@ type wakeCause struct {
 	kind  string
 	// waits is whether it still waits for the turn once told.
 	waits bool
+	// offered is whether it hears nothing until it has a slot: the turn is
+	// not even offered before.
+	offered bool
 }
 
 var wakeCauses = map[string]wakeCause{
 	"a late grant": {cause: func(r *contention) {
 		r.execute(r.holder, control.Request{Op: "final-release", ID: r.acc.ID, Body: "red"})
-	}, kind: control.KindFinalTurn},
+	}, kind: control.KindFinalOffer, offered: true},
 	"unsolicited mail": {cause: func(r *contention) {
 		execute(r.t, r.c.Service, control.Request{Op: "say", ID: r.first.ID, Body: "Mind the docs"})
 	}, kind: "say", waits: true},
@@ -179,7 +182,11 @@ func (r *contention) wakesOnceHeavyFrees(c wakeCause) {
 		r.pass(4 * time.Minute)
 		r.wantUse("on a full host", 3, 1)
 	}
-	if w := r.attempt(r.first).Wait; len(r.woke) != 0 || w.Reason != control.WaitCapacity {
+	want := control.WaitCapacity
+	if c.offered {
+		want = control.WaitFinalTurn
+	}
+	if w := r.attempt(r.first).Wait; len(r.woke) != 0 || w.Reason != want {
 		r.t.Fatalf("woken %v on a full host, waiting on %+v", r.woke, w)
 	}
 	r.wantCalm("while it waits for capacity", r.first)

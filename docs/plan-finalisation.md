@@ -4,11 +4,11 @@
 
 ## The final PR
 
-`merge` takes a plan's final-PR binding (`--plan-branch`, `--plan-tip`, one
-`--check` per name in its gate contract's `checks`) for the coordinator to
-supply. A request on less than the full gate also binds the expected
-default-branch commit and tested tree (`--plan-held-base`, `--plan-tree`). Before the task-mode
-verdicts, the host refuses:
+The coordinator gives `merge` the plan's binding (`--plan-branch`,
+`--plan-tip`, one `--check` per contract check). A request on less than the
+full gate also binds the expected default-branch commit and tested tree
+(`--plan-held-base`, `--plan-tree`). Before the task-mode verdicts, the host
+refuses:
 
 | Code | When |
 | --- | --- |
@@ -19,8 +19,7 @@ verdicts, the host refuses:
 | `head-moved` | its head holds the tip and more |
 | `missing-check`, `red` | a named check has no run on the head, or its newest did not succeed |
 
-The request's head must be the recorded tip. No checks at all, or a skipped
-or neutral named check, is not green. A missing named check waits only
+No checks at all, or a skipped or neutral named check, is not green. A missing named check waits only
 while other checks run or none has reported. Then, as for a task, the PR
 must be green, mergeable, unblocked and not behind its base; where a base is
 bound, the live base must be it. Behind, it merges as a
@@ -33,17 +32,32 @@ Each repository grants one turn per acceptance host (`internal/control/final_hos
 
 - **Request.** Run `engine task final-turn <task>` from the acceptance
   execution, running or in-review, other tasks done, plan running with
-  a recorded tip and neither task nor plan blocked by a question.
-  Grants follow request order per host. The deadline is `control.FinalTurnWait`
-  after grant. Extend twice by 45 minutes with `final-extend --body <reason>`.
+  a recorded tip and no question blocking either.
+  Request order per host decides. The reply grants a free turn only to the
+  first in line, and only if its session holds a slot
+  (`hosts-and-sessions.md`, "Slots"). Extend twice by 45 minutes with
+  `final-extend --body <reason>`.
+- **Handoff** (`internal/control/final_handoff.go`,
+  `internal/controlrun/turns.go`). Otherwise the first ready waiter keeps its
+  place, with no holder and no merge held, until a pass can reserve its
+  session a slot. That pass writes a `final-offer`, holds other merges and
+  wakes it. The recorded wake, or the task's own turn command writes
+  `final-turn` and starts the deadline, `control.FinalTurnWait`. An untyped
+  offer goes back once its session stops qualifying. A failed wake is
+  retried under one offer, after reading whether the session is at work
+  and its input box empty. After `control.FinalOfferWait`, `final-returned`
+  takes the offer back: merges resume for as long, and later waiters stay
+  behind it.
+- **Engine's failure.** A first waiter that could run for `FinalOfferWait`
+  of unbroken reads without its turn is stuck, with one notice and no
+  diagnosis. Capacity, limits, unread hosts and sessions only the
+  operator can move never count.
 - **Hold.** Only other merges on that host wait. Integrations, other hosts,
-  outside pushes and merges in flight can advance branches. Recovery can
+  outside pushes and merges in flight still land. Recovery can
   keep an overdue holder in review without pausing merges unless another
   task waits there (`recovery-classes.md`).
-- **Storage.** `final.holder` and `final.others` hold grants. Partition
-  `waiting` by host, deriving missing hosts from requesting attempts.
-  The server upgrades on sweep or write. Older clients see only the
-  first holder and the combined list. Hosts use unchanged turn commands.
+- **Storage.** `final.holder` and `final.others` hold grants and offers, an
+  offer without a deadline; `waiting` spans hosts.
 - **Release,** with one `final-released` update: on delivery; the task's
   stop, move, wait, hard stop or failure; a refused final merge; `final-release
   --body <outcome>` from the task, optionally with a red gate's evidence;
@@ -62,12 +76,9 @@ tree, scope, commands and timing the tip was integrated on, with its chain's
 last default-branch parent (`plan-integration.md`). It is a 409 without the turn, with an
 unfinished prerequisite, a head other than the tip, a gap in recorded
 integration ancestry, a broken chain or invalid gate evidence. Integration or rework voids
-the request. A base that moved on either merges behind or gets a
-`merge-turn`.
+the request.
 
 ### Delivery
-
-For the review audit recorded after delivery, load `review-records.md`.
 
 Only the coordinator, in process, records how a final merge ended
 (`internal/control/final_record.go`):
@@ -78,18 +89,13 @@ Only the coordinator, in process, records how a final merge ended
 | `RecordMergedOutside` | `merge-refused`, the operator told once, the turn released: never delivered |
 | `RecordFinalRefused` | `merge-refused` and any notice, once, the evidence kept on the request |
 
-The rollback reverts the merged commit: `-m 1` for a merge commit, the
-base-to-commit range for a rebase.
-
 ## The final merge
 
 The final request joins its repository's merge queue. A live host call
 keeps the task bound to its plan through the reply, even on withdrawal.
 Additions wait for that result too. Every way it or its
-turn ends takes it out: an integration, rework, the turn's release or lapse,
-a refusal. On its host only the holder may become head. Its call carries the binding: the plan's branch, recorded tip and contract
-checks. A contract with no check is refused without a call, telling the
-operator.
+turn ends takes it out. On its host only the holder may become head. A
+contract with no check is refused without a call, telling the operator.
 
 | Reply | Then |
 | --- | --- |
@@ -103,15 +109,13 @@ operator.
 
 **Landed.** For a plan's PR, `merge` replies `merged`, with its `head` and
 merge `commit`, only once a read shows the PR merged at the tip and the
-default branch holding that commit, whatever the method. Anything less is
-an error: the next call reads it back, so a merge whose reply was lost is
-recorded once and never made twice. A reply without the commit, from an
-older host, counts as such an error. An unanswered call's saved permission outlives its request, so the same
+default branch holding that commit. Anything less is an error: the next
+call reads it back, so a merge whose reply was lost is recorded once and
+never made twice. An unanswered call's saved permission outlives its request, so the same
 head's next request reads the outcome back. Delivery on less than the full gate also verifies the
 landed tree and first parent, or, merged while behind, records the base it
-landed on beside the one judged. Rebase delivery requires the full gate
-because its landed commit does not identify the exact base. A merge
-landing while its request changed is still recorded.
+landed on beside the one judged. Rebase delivery requires the full gate. A
+merge landing while its request changed is still recorded.
 
 ## After delivery
 
@@ -126,10 +130,9 @@ Each pass, the coordinator cleans up after every delivered plan
   the coordinator's host. At another tip, it is kept.
 - **Records.** Each is recorded once (`internal/control/delivery_cleanup.go`).
   The plan stays coordinated until both are done; one `delivery-cleaned`
-  update then names what was released, and what stays: the delivery, each
-  task's integration and evidence, the PR and the rollback.
+  update then names what was released and what stays.
 - **The operator is told** what a release left, a task host gone from
-  `hosts.toml` (not retried), a failed release or refused deletion (retried
-  each pass), and a kept branch. An unreachable host is retried silently.
+  `hosts.toml` (not retried), a failed release or refused deletion
+  (retried), and a kept branch. An unreachable host is retried silently.
 
 The acceptance session gets a merged task's cleanup turn.

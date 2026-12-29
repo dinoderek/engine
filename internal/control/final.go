@@ -37,7 +37,7 @@ type Finalisation struct {
 }
 
 // FinalTurn is one acceptance task's request for its repository's turn,
-// waiting or granted.
+// waiting, offered (Pending) or granted.
 type FinalTurn struct {
 	Kept bool   `json:"kept,omitempty"`
 	Host string `json:"host,omitempty"`
@@ -47,6 +47,8 @@ type FinalTurn struct {
 	Attempt string `json:"attempt"`
 	// Asked is the request's update, which every later update answers.
 	Asked int `json:"asked"`
+	// Handoff is how far engine is with giving it the turn.
+	Handoff Handoff `json:"handoff,omitzero"`
 	// Granted and Deadline bound a held turn; Extensions counts its grants.
 	Granted    time.Time `json:"granted,omitzero"`
 	Deadline   time.Time `json:"deadline,omitzero"`
@@ -114,9 +116,10 @@ func unfinished(tx *Tx, item, plan Item) error {
 }
 
 // finalTurn records an acceptance task's request for its repository's
-// finalisation turn. It is granted at once when no task holds it, else when
-// the tasks before it are done with it. A repeat by the same execution
-// returns the turn or its place.
+// finalisation turn. It is granted at once when no task holds it or waits
+// ahead, and the requester has a slot to run on. Otherwise it waits its turn,
+// which the coordinator offers it (final_handoff.go). A repeat by the same
+// execution returns the turn or its place, and starts a turn it is due.
 func (s Service) finalTurn(tx *Tx, a Actor, r Request) (Response, error) {
 	item, plan, err := acceptanceOf(tx, a, r.ID, "request the finalisation turn")
 	if err != nil {
@@ -127,54 +130,50 @@ func (s Service) finalTurn(tx *Tx, a Actor, r Request) (Response, error) {
 	}
 	repo := tx.item(item.Repo)
 	repo = discardOldTurn(tx, repo, item, s.now())
-	host := tx.attempt(a.Attempt).Host
+	at := tx.attempt(a.Attempt)
+	host, now := at.Host, s.now()
 	f := tx.FinalByHost(repo)[host]
 	f.host = host
 	mine := func(t FinalTurn) bool { return t.Task == item.ID && t.Attempt == a.Attempt }
-	if f.Holder != nil && mine(*f.Holder) || slices.ContainsFunc(f.Waiting, mine) {
-		return Response{Item: &repo}, nil
+	var out Response
+	if f.Holder != nil && mine(*f.Holder) {
+		if u, ok := tx.HandTurn(item.ID, a.Attempt, true, now); ok {
+			out.Updates = []Update{u}
+		}
+		repo = tx.item(repo.ID)
+		out.Item = &repo
+		return out, nil
 	}
-	now := s.now()
-	ask := tx.AppendUpdate(a, Request{ID: item.ID}, KindFinalAsk, "Requests "+repo.ID+"'s finalisation turn on "+host+". Other merges on this host wait while held.", now)
-	f.Waiting = append(f.Waiting, FinalTurn{Host: host, Task: item.ID, Plan: plan.ID, Attempt: a.Attempt, Asked: ask.ID})
-	repo = putFinal(tx, repo, f)
-	repo = grantNext(tx, repo, host, now)
-	out := Response{Item: &repo, Updates: []Update{ask}}
-	if u, ok := tx.LatestUpdate(item.ID, KindFinalTurn); ok && u.ReplyTo == ask.ID {
+	if !slices.ContainsFunc(f.Waiting, mine) {
+		ask := tx.AppendUpdate(a, Request{ID: item.ID}, KindFinalAsk, "Requests "+repo.ID+"'s finalisation turn on "+host+". Other merges on this host wait while held.", now)
+		f.Waiting = append(f.Waiting, FinalTurn{Host: host, Task: item.ID, Plan: plan.ID, Attempt: a.Attempt, Asked: ask.ID})
+		repo = putFinal(tx, repo, f)
+		out.Updates = []Update{ask}
+	}
+	repo = trimWaiting(tx, repo, host, now)
+	f = tx.FinalByHost(repo)[host]
+	if f.Holder == nil && mine(f.Waiting[0]) && !at.Parked {
+		var u Update
+		repo, u = startTurn(tx, repo, f.Waiting[0], true, now)
 		out.Updates = append(out.Updates, u)
-	} else if h := tx.FinalByHost(repo)[host].Holder; h != nil {
-		out.Updates[0].Body += fmt.Sprintf(" %s holds it until %s.", h.Task, h.Deadline.UTC().Format(time.RFC3339))
+	} else if len(out.Updates) > 0 {
+		out.Updates[0].Body += " " + f.ahead(item.ID)
 	}
+	out.Item = &repo
 	return out, nil
 }
 
-// grantNext grants repo's free turn to the first waiting task still ready
-// for it. A waiter that is not is dropped, and told why.
-func grantNext(tx *Tx, repo Item, host string, now time.Time) Item {
-	f := tx.FinalByHost(repo)[host]
-	if f.Holder != nil || len(f.Waiting) == 0 {
-		return repo
+// ahead says what task, waiting for f's turn, waits on.
+func (f Finalisation) ahead(task string) string {
+	switch h := f.Holder; {
+	case h != nil && h.Pending():
+		return h.Task + " is being given it."
+	case h != nil:
+		return fmt.Sprintf("%s holds it until %s.", h.Task, h.Deadline.UTC().Format(time.RFC3339))
+	case f.Waiting[0].Task != task:
+		return f.Waiting[0].Task + " is first in line for it."
 	}
-	for f.Holder == nil && len(f.Waiting) > 0 {
-		next := f.Waiting[0]
-		f.Waiting = f.Waiting[1:]
-		item := tx.item(next.Task)
-		err := turnReady(tx, item, Root(tx, item))
-		if err == nil && item.Attempt != next.Attempt {
-			err = problem(409, "its execution %s ended", next.Attempt)
-		}
-		if err != nil {
-			tx.AppendUpdate(coordinatorActor, Request{ID: next.Task, ReplyTo: next.Asked}, KindFinalReleased,
-				"Not granted "+repo.ID+"'s finalisation turn on "+host+": "+messageOf(err)+". Request it again once ready.", now)
-			continue
-		}
-		next.Granted, next.Deadline = now, now.Add(FinalTurnWait)
-		f.Holder = &next
-		tx.AppendUpdate(coordinatorActor, Request{ID: next.Task, ReplyTo: next.Asked}, KindFinalTurn, fmt.Sprintf(
-			"Granted %s's finalisation turn on %s until %s: only other merges on this host wait. Another host, an in-flight merge or an outside push can still land and leave your PR behind. Bring %s current with the default branch, validate its tip under the acceptance gate contract and request delivery with engine task merge-ready.",
-			repo.ID, host, next.Deadline.UTC().Format(time.RFC3339), next.Plan), now)
-	}
-	return putFinal(tx, repo, f)
+	return "You are first in line: engine wakes you with it once your session has a slot."
 }
 
 // messageOf is err's message without its status.
@@ -187,8 +186,9 @@ func messageOf(err error) string {
 }
 
 // releaseTurn ends the turn repo's holder holds, with one update on its
-// task, written by a, saying why, and grants the next waiter. A final
-// request standing on the turn leaves the merge queue with it.
+// task, written by a, saying why. The next waiter is offered it once its
+// session can run; until then merges resume. A final request standing on the
+// turn leaves the merge queue with it.
 func (f Finalisation) releaseTurn(tx *Tx, a Actor, repo Item, why string, now time.Time) (Item, Update) {
 	h := f.Holder
 	if h == nil {
@@ -201,7 +201,7 @@ func (f Finalisation) releaseTurn(tx *Tx, a Actor, repo Item, why string, now ti
 		text += " Its final request left the merge queue."
 	}
 	u := tx.AppendUpdate(a, Request{ID: h.Task, ReplyTo: h.Asked}, KindFinalReleased, text, now)
-	return grantNext(tx, repo, f.host, now), u
+	return trimWaiting(tx, repo, f.host, now), u
 }
 
 // finalEntry reports whether e, item's merge queue entry, is the final
@@ -277,9 +277,10 @@ func (s Service) extendFinal(tx *Tx, a Actor, r Request) (Response, error) {
 	if why == "" {
 		return Response{}, problem(400, "give the reason for extending the finalisation turn with --body")
 	}
+	now := s.now()
+	tx.HandTurn(item.ID, a.Attempt, true, now)
 	repo := tx.item(item.Repo)
 	f := tx.turnOf(repo, item.ID)
-	now := s.now()
 	switch h := f.Holder; {
 	case h == nil || h.Task != item.ID || h.Attempt != a.Attempt:
 		return Response{}, problem(409, "%s does not hold %s's finalisation turn", item.ID, repo.ID)
@@ -378,8 +379,9 @@ type KeepTurn func(tx *Tx, h FinalTurn) bool
 
 // SweepFinalTurns releases each repository's turn whose holder's execution
 // ended, whose plan stopped, or whose deadline passed unless keep keeps it,
-// and grants each free turn to the next task waiting. The coordinator runs
-// it every pass. A nil keep keeps none.
+// takes back each offer that went undelivered too long, and drops the waiters
+// no longer ready. It grants nothing. The coordinator runs it every pass. A
+// nil keep keeps none.
 func (s Service) SweepFinalTurns(keep KeepTurn) error {
 	return s.write(func(tx *Tx) error {
 		now := s.now()

@@ -26,26 +26,23 @@ type sleeper struct {
 	wait   control.EngineWait
 	// message is the oldest update it must be woken for, or 0.
 	message int
+	// holds is whether it holds its host's finalisation turn, or is offered
+	// it: it is woken before the rest, as other merges wait for it. offered
+	// is the second alone, and blocked whether only the operator can move it
+	// on.
+	holds, offered, blocked bool
 }
 
 // mergeCapacity adjusts a fresh fleet snapshot once, before placement.
 // Recount windows instead of adding credits to a clamped free-slot count:
 // live windows can outnumber slots after several passes.
 func mergeCapacity(tx *control.Tx, fleet *reconcile.Fleet) {
-	var pending []sleeper
-	fleet.Parked, fleet.Waits = map[string]bool{}, map[string]control.EngineWait{}
-	attempts := tx.ActiveAttempts()
-	for i := range fleet.Hosts {
-		h := &fleet.Hosts[i]
-		if h.Unreachable != "" || h.Status.RunsError != "" || h.Status.Slots <= 0 {
-			continue
-		}
-		pending = append(pending, parkHost(tx, fleet, h, attempts)...)
-	}
-	slices.SortStableFunc(pending, func(a, b sleeper) int { return cmp.Compare(a.message, b.message) })
+	parked := parkFleet(tx, fleet)
 	running := fleet.Running()
-	for _, p := range pending {
-		reserveWake(fleet, running, p)
+	for _, p := range parked {
+		if p.message > 0 {
+			reserveWake(fleet, running, p)
+		}
 	}
 	for i := range fleet.Hosts {
 		h := &fleet.Hosts[i]
@@ -53,8 +50,34 @@ func mergeCapacity(tx *control.Tx, fleet *reconcile.Fleet) {
 	}
 }
 
-// parkHost records h's sleepers on fleet, discounts the parked ones, and
-// returns those to wake.
+// parkFleet discounts every parked session from fleet and returns them in the
+// order their wakes are given slots: a finalisation turn's holder or next
+// holder first, then the oldest message.
+func parkFleet(tx *control.Tx, fleet *reconcile.Fleet) []sleeper {
+	var parked []sleeper
+	fleet.Parked, fleet.Waits = map[string]bool{}, map[string]control.EngineWait{}
+	attempts := tx.ActiveAttempts()
+	for i := range fleet.Hosts {
+		h := &fleet.Hosts[i]
+		if !counted(*h) {
+			continue
+		}
+		parked = append(parked, parkHost(tx, fleet, h, attempts)...)
+	}
+	rank := func(p sleeper) int {
+		if p.holds {
+			return 0
+		}
+		return 1
+	}
+	slices.SortStableFunc(parked, func(a, b sleeper) int {
+		return cmp.Or(rank(a)-rank(b), cmp.Compare(a.message, b.message))
+	})
+	return parked
+}
+
+// parkHost records h's sleepers on fleet, and discounts and returns the
+// parked ones.
 func parkHost(tx *control.Tx, fleet *reconcile.Fleet, h *reconcile.HostLoad, attempts []control.Attempt) []sleeper {
 	runs := map[string]session.Record{}
 	for _, r := range h.Status.Runs {
@@ -69,7 +92,7 @@ func parkHost(tx *control.Tx, fleet *reconcile.Fleet, h *reconcile.HostLoad, att
 			}
 		}
 	}
-	var wakes []sleeper
+	var parked []sleeper
 	for _, at := range attempts {
 		if at.Host != h.Name || at.State != "running" {
 			continue
@@ -90,13 +113,16 @@ func parkHost(tx *control.Tx, fleet *reconcile.Fleet, h *reconcile.HostLoad, att
 		if p.heavy {
 			heavy--
 		}
-		if p.message > 0 {
-			wakes = append(wakes, p)
-		}
+		parked = append(parked, p)
 	}
 	h.FreeSlots, h.Heavy = max(0, h.Status.Slots-live), heavy
 	h.FreeHeavySlots = min(h.FreeSlots, max(0, h.Status.HeavySlots-heavy))
-	return wakes
+	return parked
+}
+
+// counted reports whether h's reply shows which sessions hold its slots.
+func counted(h reconcile.HostLoad) bool {
+	return h.Unreachable == "" && h.Status.RunsError == "" && h.Status.Slots > 0
 }
 
 // sleeping is at as a sleeper, when h shows its own window idle at the prompt
@@ -130,8 +156,10 @@ func sleeping(tx *control.Tx, h reconcile.HostLoad, at control.Attempt, runs map
 	} else if ask, ok = p.queue(tx, item, last); !ok {
 		return sleeper{}, false
 	}
+	_, p.offered = tx.PendingTurn(item, at)
+	p.holds, p.blocked = tx.HoldsTurn(item, at), blocked(h, at, w, ask)
 	switch {
-	case blocked(h, at, w, ask), p.message > 0 && !p.parked:
+	case p.blocked, p.message > 0 && !p.parked:
 		p.wait = control.EngineWait{}
 	case p.message > 0:
 		p.wait = control.EngineWait{Reason: control.WaitCapacity, Request: ask.ID, Message: p.message}
@@ -177,30 +205,44 @@ func blocked(h reconcile.HostLoad, at control.Attempt, w hostops.Window, request
 	return reconcile.DenialExplains(w.Denial.At, at.IdleSince, activity)
 }
 
-func reserveWake(f *reconcile.Fleet, running map[string]int, p sleeper) {
-	at := p.at
-	if cap := f.Caps[at.Harness]; cap > 0 && running[at.Harness] >= cap {
-		return
+// roomFor is p's host when it has a slot p can run on, its harness under its
+// cap across the fleet, or nil.
+func roomFor(f *reconcile.Fleet, running map[string]int, p sleeper) *reconcile.HostLoad {
+	if cap := f.Caps[p.at.Harness]; cap > 0 && running[p.at.Harness] >= cap {
+		return nil
 	}
-	for i := range f.Hosts {
-		h := &f.Hosts[i]
-		if h.Name != at.Host || h.FreeSlots == 0 || p.heavy && h.FreeHeavySlots == 0 {
-			continue
-		}
-		h.FreeSlots--
-		if p.heavy {
-			h.FreeHeavySlots--
-			h.Heavy++
-		}
-		h.FreeHeavySlots = min(h.FreeHeavySlots, h.FreeSlots)
-		h.Sessions[at.Harness]++
-		running[at.Harness]++
-		f.Parked[at.ID] = false // reserved for delivery on this pass
-		if p.wait.Reason != "" {
-			f.Waits[at.ID] = control.EngineWait{Request: p.wait.Request, Message: p.message}
-		}
-		return
+	i := slices.IndexFunc(f.Hosts, func(h reconcile.HostLoad) bool { return h.Name == p.at.Host })
+	if i < 0 || f.Hosts[i].FreeSlots == 0 || p.heavy && f.Hosts[i].FreeHeavySlots == 0 {
+		return nil
 	}
+	return &f.Hosts[i]
+}
+
+// reserveWake charges p again, for its wake on this pass, and reports whether
+// it had the room.
+func reserveWake(f *reconcile.Fleet, running map[string]int, p sleeper) bool {
+	h, at := roomFor(f, running, p), p.at
+	if h == nil {
+		return false
+	}
+	h.FreeSlots--
+	if p.heavy {
+		h.FreeHeavySlots--
+		h.Heavy++
+	}
+	h.FreeHeavySlots = min(h.FreeHeavySlots, h.FreeSlots)
+	h.Sessions[at.Harness]++
+	running[at.Harness]++
+	f.Parked[at.ID] = false // reserved for delivery on this pass
+	if p.wait.Reason != "" {
+		w := control.EngineWait{Request: p.wait.Request, Message: p.message}
+		if p.offered {
+			// Until its turn is delivered it still waits for that, on engine.
+			w.Reason = control.WaitFinalTurn
+		}
+		f.Waits[at.ID] = w
+	}
+	return true
 }
 
 // latestRequest is task's newest merge or integration request.

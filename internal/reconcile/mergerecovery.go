@@ -115,7 +115,7 @@ func overdueEntry(t Item) (Observation, bool) {
 // past its deadline while in review.
 func overdueTurn(now time.Time, t Item) (Observation, bool) {
 	h := t.FinalTurn
-	if h == nil || now.Before(h.Deadline) || t.State != "in-review" || h.Attempt != t.Current.ID {
+	if h == nil || h.Pending() || now.Before(h.Deadline) || t.State != "in-review" || h.Attempt != t.Current.ID {
 		return Observation{}, false
 	}
 	return mergeObservation(t, CauseFinalTurn, turnRef(h.Asked), fmt.Sprintf("the finalisation turn of %s, granted %s, passed its deadline %s after %d extensions",

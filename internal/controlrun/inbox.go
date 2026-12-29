@@ -36,6 +36,13 @@ func (c *Coordinator) wakeMessages(tx *control.Tx, v reconcile.View, cfg *hosts.
 			text = fmt.Sprintf("Read the new task and plan updates: engine updates %s --after %d; engine updates %s --after %d",
 				t.ID, at.Seen, t.Plan, at.Seen)
 		}
+		if turn, ok := tx.PendingTurn(t.Item, at); ok {
+			// One turn that cannot be delivered keeps no other session waiting.
+			if err := c.handOver(v, t, cfg, wake{text: text, last: last}, turn); err != nil {
+				c.log("finalisation turn of %s: %v", t.ID, err)
+			}
+			continue
+		}
 		if err := c.typed(cfg, at, text); err != nil {
 			return err
 		}
@@ -77,7 +84,7 @@ func pendingRange(tx *control.Tx, item control.Item, at control.Attempt) (first,
 		last = max(last, id)
 	}
 	for u := range tx.UpdatesAfter(at.Seen, item.ID) {
-		if !wroteItself(u, at) && (slices.Contains(itemWakeKinds, u.Kind) || editedSince(u, at)) {
+		if !wroteItself(u, at) && (slices.Contains(itemWakeKinds, u.Kind) && tx.Wakes(item, at, u) || editedSince(u, at)) {
 			include(u.ID)
 		}
 	}
@@ -107,7 +114,7 @@ func editedSince(u control.Update, at control.Attempt) bool {
 var itemWakeKinds = []string{"say", "decision", "overturned", "reply", "resolved", control.KindPaneAnswer, control.KindPaneRefused, control.KindMergeApproved, control.MergeMerged, control.MergeRefused,
 	control.MergeTurn, control.MergeWithdrawn, control.LockRetired,
 	control.KindIntegrated, control.KindIntegrateTurn, control.KindIntegrateRefused, control.KindIntegrateWithdrawn,
-	control.KindFinalTurn, control.KindFinalReleased}
+	control.KindFinalOffer, control.KindFinalTurn, control.KindFinalReleased}
 var planWakeKinds = []string{"say", "decision", "overturned", "resolved", control.KindPaneAnswer}
 
 func planWake(item control.Item, u control.Update) bool {
@@ -125,7 +132,8 @@ func (c *Coordinator) typed(cfg *hosts.Config, at control.Attempt, text string) 
 	return nil
 }
 
-// recordWake starts deferred clocks in the same transaction that marks delivery.
+// recordWake starts deferred clocks in the same transaction that marks
+// delivery: a refresh's, and an offered finalisation turn's.
 func (c *Coordinator) recordWake(v reconcile.View, t reconcile.Item, last int) error {
 	return write(c.Service.Store, func(tx *control.Tx) error {
 		current, _ := tx.Attempt(t.Current.ID)
@@ -140,7 +148,11 @@ func (c *Coordinator) recordWake(v reconcile.View, t reconcile.Item, last int) e
 				}
 				current.DeferredRefresh = 0
 			}
-			current.Seen, current.Woke = last, c.now()
+			current.Seen, current.Woke, current.Parked = last, c.now(), false
+			if h, ok := tx.PendingTurn(t.Item, current); ok && h.Handoff.Offer <= last {
+				tx.HandTurn(t.ID, current.ID, true, c.now())
+				current.Wait, current.WaitingSince = control.EngineWait{}, c.now()
+			}
 			tx.PutAttempt(current)
 		}
 		return nil

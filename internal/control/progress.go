@@ -181,17 +181,16 @@ func planWaits(tx *Tx, plan Item, tasks []Item) []DeliveryWait {
 }
 
 // finalWaits is where acc, plan's acceptance task, waits in its
-// repository's finalisation: for another plan's turn, for acceptance
-// validation, or for its final request's merge or refresh.
+// repository's finalisation: for the turn, which another plan may hold, for
+// acceptance validation, or for its final request's merge or refresh.
 func finalWaits(tx *Tx, plan Item, acc string) []DeliveryWait {
 	f := tx.turnOf(tx.item(plan.Repo), acc)
-	if f.Holder == nil {
-		return nil
-	}
-	if f.Holder.Task != acc {
-		if slices.ContainsFunc(f.Waiting, func(w FinalTurn) bool { return w.Task == acc }) {
-			return []DeliveryWait{{Reason: WaitFinalTurn, Task: acc, Item: f.Holder.Plan}}
-		}
+	switch waits := slices.ContainsFunc(f.Waiting, func(w FinalTurn) bool { return w.Task == acc }); {
+	case waits && f.Holder != nil:
+		return []DeliveryWait{{Reason: WaitFinalTurn, Task: acc, Item: f.Holder.Plan}}
+	case waits, f.Holder != nil && f.Holder.Pending():
+		return []DeliveryWait{{Reason: WaitFinalTurn, Task: acc}}
+	case f.Holder == nil:
 		return nil
 	}
 	e, queued := tx.QueueEntry(acc)

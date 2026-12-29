@@ -5,7 +5,7 @@
 ## Shape
 
 - **Stateless.** Passes derive from server records and host tmux sessions, observations, run directories and readiness.
-- **At start and every 30 seconds**, start waiting plans, then read each host's `status` (`internal/reconcile`). Sweep turns per host before queues. Make one merge call per repository per pass. For integration, load `plan-integration.md`. Stopping coordination leaves sessions running, but the window a task's stop, move or wait left is released whether or not its plan is coordinated. Each pass ends by cleaning up after drops (`changing-work.md`).
+- **At start and every 30 seconds**, start waiting plans, then read each host's `status` (`internal/reconcile`). Sweep turns before queues; offer them before placements. Make one merge call per repository per pass. For integration, load `plan-integration.md`. Stopping coordination leaves sessions running, but the window a task's stop, move or wait left is released whether or not its plan is coordinated. Each pass ends by cleaning up after drops (`changing-work.md`).
 - For the plans' recovery actions, load `recovery-policy.md`.
 
 For placement, load `hosts-and-sessions.md`; for liveness, stalls and limits, `session-signals.md`.

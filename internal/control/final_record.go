@@ -50,6 +50,7 @@ type PlanDelivery struct {
 // request it repeats.
 func (s Service) finalRequest(tx *Tx, a Actor, r Request, item, plan Item) (Response, error) {
 	m, result := *r.Merge, strings.TrimSpace(r.Result)
+	tx.HandTurn(item.ID, a.Attempt, true, s.now())
 	if err := finalReady(tx, a, item, plan, m); err != nil {
 		return Response{}, err
 	}

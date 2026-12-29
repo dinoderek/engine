@@ -155,6 +155,10 @@ type Attempt struct {
 	// waits on, zero when nothing (EngineWait).
 	Woke time.Time  `json:"woke,omitzero"`
 	Wait EngineWait `json:"wait,omitzero"`
+	// Parked is set while the session holds no slot, as the latest pass that
+	// read its host settled before it placed anything. A session not parked
+	// is counted on its host, so it may start work at once.
+	Parked bool `json:"parked,omitempty"`
 	// DeferredRefresh is the merge request whose refresh awaits a free slot.
 	DeferredRefresh int `json:"deferred_refresh,omitempty"`
 	// CleanupWake records delivery after a merged session waited for a slot.
@@ -262,6 +266,7 @@ type Update struct {
 	Undo          string    `json:"undo,omitempty"`
 	Reserved      string    `json:"reserved,omitempty"`
 	Reason        string    `json:"reason,omitempty"`
+	Told          bool      `json:"told,omitempty"` // the session it is for knew when it was written, so it wakes no one
 	ID            int       `json:"id"`
 	Item          string    `json:"item,omitempty"`
 	Author        string    `json:"author"`

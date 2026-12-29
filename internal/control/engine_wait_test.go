@@ -55,16 +55,30 @@ func TestAnExecutionAwaitsTheTurnUntilItLearnsTheAnswer(t *testing.T) {
 		}, waits: true},
 		"granted late, not told": {do: func(t *testing.T, d, _ *delivering, holder, _ Actor) {
 			call(t, d.s, holder, Request{Op: "final-release", ID: d.acc.ID, Body: "red"})
+			d.passOn(t, false)
 		}, waits: true, holds: true},
 		"granted late, told": {do: func(t *testing.T, d, o *delivering, holder, _ Actor) {
 			call(t, d.s, holder, Request{Op: "final-release", ID: d.acc.ID, Body: "red"})
+			d.passOn(t, false)
 			grant := kinds(t, d.s, o.acc.ID, KindFinalTurn)[0]
 			storeWrite(t, d.s, func(tx *Tx) { seen(tx, o.acc.ID, grant.ID) })
 		}, holds: true},
 		"granted late, at work since": {do: func(t *testing.T, d, o *delivering, holder, waiter Actor) {
 			call(t, d.s, holder, Request{Op: "final-release", ID: d.acc.ID, Body: "red"})
+			d.passOn(t, false)
 			call(t, d.s, waiter, Request{Op: "say", ID: o.acc.ID, Body: "validating"})
 		}, holds: true},
+		"offered, not woken": {do: func(t *testing.T, d, o *delivering, holder, _ Actor) {
+			call(t, d.s, holder, Request{Op: "final-release", ID: d.acc.ID, Body: "red"})
+			storeWrite(t, d.s, func(tx *Tx) { tx.OfferTurn(o.acc.ID, d.s.now()) })
+		}, waits: true, holds: true},
+		"woken with it": {do: func(t *testing.T, d, _ *delivering, holder, _ Actor) {
+			call(t, d.s, holder, Request{Op: "final-release", ID: d.acc.ID, Body: "red"})
+			d.passOn(t, true)
+		}, holds: true},
+		"first in line": {do: func(t *testing.T, d, _ *delivering, holder, _ Actor) {
+			call(t, d.s, holder, Request{Op: "final-release", ID: d.acc.ID, Body: "red"})
+		}, waits: true},
 		"released, not told": {do: func(t *testing.T, d, o *delivering, _, _ Actor) {
 			storeWrite(t, d.s, func(tx *Tx) { leaveFinal(tx, coordinatorActor, tx.item(o.acc.ID), "no longer ready", d.s.now()) })
 		}, waits: true},

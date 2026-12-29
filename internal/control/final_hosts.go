@@ -79,7 +79,9 @@ func combinedTurns(turns map[string]Finalisation) *Finalisation {
 func sweepRepo(tx *Tx, repo Item, now time.Time, keep KeepTurn) {
 	turns := tx.FinalByHost(repo)
 	for host, f := range turns {
-		if h := f.Holder; h != nil {
+		if h := f.Holder; h != nil && h.Pending() {
+			repo = sweepOffer(tx, repo, f, *h, now)
+		} else if h != nil {
 			why, overdue := lapsed(tx, *h, now)
 			kept := overdue && keep != nil && keep(tx, *h)
 			if why != "" && !kept {
@@ -89,7 +91,7 @@ func sweepRepo(tx *Tx, repo Item, now time.Time, keep KeepTurn) {
 				repo = putFinal(tx, repo, f)
 			}
 		} else {
-			repo = grantNext(tx, repo, host, now)
+			repo = trimWaiting(tx, repo, host, now)
 		}
 	}
 }
@@ -101,6 +103,9 @@ func (f Finalisation) turnSummary() string {
 	}
 	if f.Holder.Kept {
 		return f.host + " holds " + f.Holder.Task + " for recovery. No merges paused there."
+	}
+	if f.Holder.Pending() {
+		return f.Holder.Task + " on " + f.host + " is being given the turn. Other merges on this host wait up to " + FinalOfferWait.String() + "."
 	}
 	return f.Holder.Task + " on " + f.host + " pauses other merges on this host only."
 }
