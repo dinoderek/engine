@@ -83,7 +83,7 @@ func (r *stuckRead) incidents() {
 				text: sentence(fmt.Sprintf("Recovery gave up on its %s incident %s (%s): %s", inc.Class, inc.ID, inc.Cause, Summary(inc.Escalation)))}
 			if inc.refusedStart() {
 				r.gaveUp[id+"/"+StuckBlocked], c.start = inc.Escalated, startGivenUp
-				c.over = inc.Attempt != r.item(id).Attempt // it was dispatched since
+				c.over = inc.Attempt != r.item(id).Attempt || r.started(id) // it was dispatched since
 				if host, harness, w, ok := r.refusals.find(id); ok {
 					refusal := r.refusedBy(id, host, harness, w.Since)
 					c.ways, c.shared = refusal.ways, refusal.shared
@@ -324,6 +324,13 @@ func (r *stuckRead) failures() {
 	}
 }
 
+// started reports whether item id has an execution that runs, so that nothing
+// keeps it from starting, though its records may say so until the pass ends.
+func (r *stuckRead) started(id string) bool {
+	at, _ := r.tx.Attempt(r.item(id).Attempt)
+	return at.State == "running"
+}
+
 // causes are the standing causes the coordinator found. A session's ends with
 // its execution, before the next pass, and a task's with the task, but for a
 // Landed one. A delivered plan's are of its cleanup.
@@ -334,7 +341,7 @@ func (r *stuckRead) causes() {
 			continue
 		}
 		if !r.runs(c.Item) || !c.Landed && Closed(r.item(c.Item).State) && r.item(c.Item).Kind == "task" ||
-			c.After > 0 && cmp.Or(c.Seen, r.now).Sub(c.Since) < c.After {
+			c.Reason == StuckBlocked && len(c.Ways) > 0 && r.started(c.Item) || c.After > 0 && cmp.Or(c.Seen, r.now).Sub(c.Since) < c.After {
 			continue
 		}
 		if c.Attempt != "" {

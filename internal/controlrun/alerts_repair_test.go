@@ -85,13 +85,17 @@ func TestARepairRaisesNoAlertOnItsWay(t *testing.T) {
 	signedOut := func(h *host) { h.status.SignedOut = []string{"claude"} }
 	noBinary := func(h *host) { h.status.Unlaunchable = map[string]string{"claude": noClaude} }
 	noSetup := func(h *host) { h.refuse, h.refuseCause = "it has no claude", hostops.CauseConfig }
+	busy := func(h *host) { h.refuse, h.refuseCause = "try again", hostops.CauseTransient }
 	for name, broken := range map[string]repairCase{
 		"signed out":                   {signedOut, "cause/signed-out/devbox/claude", false, 5},
 		"no binary":                    {noBinary, "cause/refused/devbox/claude", false, 5},
+		"no binary, asked about":       {noBinary, "cause/refused/devbox/claude", false, 35},
 		"no binary beside a full host": {noBinary, "cause/refused/devbox/claude", true, 35},
 		"no binary, repaired early":    {noBinary, "cause/refused/devbox/claude", true, 12},
 		"refused for its setup":        {noSetup, "cause/refused/devbox/claude", false, 35},
 		"no setup, repaired early":     {noSetup, "cause/refused/devbox/claude", false, 12},
+		"refused for a while":          {busy, "", false, 35},
+		"refused for less":             {busy, "", false, 14},
 	} {
 		for _, mode := range []recovery.Mode{recovery.Legacy, recovery.Advise, recovery.Auto} {
 			t.Run(name+"/"+string(mode), func(t *testing.T) {
@@ -103,7 +107,8 @@ func TestARepairRaisesNoAlertOnItsWay(t *testing.T) {
 }
 
 // repairCase is what keeps every task from starting, the one alert that tells
-// it, whether another host has no slot, and the minutes until the repair.
+// it, or empty where each task has its own, whether another host has no slot,
+// and the minutes until the repair.
 type repairCase struct {
 	breaks  func(*host)
 	id      string
@@ -128,12 +133,23 @@ func (r repairCase) repair(t *testing.T, mode recovery.Mode) {
 	for i := range r.minutes {
 		passAt(t, c, now, start, time.Duration(i)*time.Minute)
 	}
-	if got := onlyAlert(t, c, r.id); r.minutes != 12 && (len(got) != 1 || len(got[0].Entries) != 4) {
-		t.Fatalf("alerts %+v", got)
+	owed := map[string]bool{}
+	if r.id != "" {
+		if got := onlyAlert(t, c, r.id); r.minutes != 12 && (len(got) != 1 || len(got[0].Entries) != 4) {
+			t.Fatalf("alerts %+v", got)
+		}
+	}
+	for _, a := range alertsNow(t, c) {
+		owed[a.ID] = a.Owed()
+	}
+	if r.id == "" && len(owed) == 0 && mode != recovery.Legacy { // which tells it after half an hour
+		t.Fatal("no task has an alert")
 	}
 	scans := scanned(t, c, func(got []control.Alert) {
-		if len(got) > 1 || len(got) == 1 && got[0].ID != r.id {
-			t.Errorf("on the way: %+v", got)
+		for _, a := range got {
+			if a.Owed() && !owed[a.ID] || r.id != "" && a.ID != r.id {
+				t.Errorf("on the way: %+v", a)
+			}
 		}
 	})
 	h.status.SignedOut, h.status.Unlaunchable, h.refuse = nil, nil, ""

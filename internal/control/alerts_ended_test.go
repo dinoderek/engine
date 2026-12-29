@@ -47,10 +47,8 @@ func TestWhatEndedIsNoAlertWhileItsIncidentIsOpen(t *testing.T) {
 			edit(t, s.Store, func(tx *Tx) {
 				stuckWorld(tx)
 				tx.PutIncident(inc)
+				settleT3(tx, tc.class == classSession, tc.queued)
 			})
-			if tc.queued {
-				edit(t, s.Store, func(tx *Tx) { tx.PutQueueEntry(QueueEntry{Task: "t3", Repo: "r1", Phase: QueueCheck}) })
-			}
 			hour := stuckAt.Add(time.Hour)
 			for i, causes := range [][]Cause{tc.first, tc.second, tc.second} {
 				now = now.Add(time.Minute)
@@ -72,6 +70,17 @@ func TestWhatEndedIsNoAlertWhileItsIncidentIsOpen(t *testing.T) {
 			sawCauses(t, s, nil)
 			noCauses(t, s)
 		})
+	}
+}
+
+// settleT3 has t3's session run, or be ended as what does not start has none,
+// and its merge queued or not.
+func settleT3(tx *Tx, runs, queued bool) {
+	if !runs {
+		changeAttempt(tx, "a4", func(at *Attempt) { at.State, at.Ended = "ended", stuckAt })
+	}
+	if queued {
+		tx.PutQueueEntry(QueueEntry{Task: "t3", Repo: "r1", Phase: QueueCheck})
 	}
 }
 
