@@ -247,6 +247,35 @@ func TestOnlyAVerifiedFinalisationWaitIsParked(t *testing.T) {
 	}
 }
 
+// A free slot is not enough where the harness is at its cap: the waiter is
+// woken only once a session of the harness ends.
+func TestAParkedWaiterIsNotWokenOverItsHarnessCap(t *testing.T) {
+	t.Parallel()
+	r := newContention(t, recovery.Auto)
+	claude := r.c.Config.Harnesses["claude"]
+	claude.MaxSessions = 2
+	r.c.Config.Harnesses["claude"] = claude
+	other := r.plan1("")
+	r.pass(time.Minute)
+	r.pass(time.Minute)
+	r.pass(time.Minute)
+	r.wantUse("at the cap", 2, 0)
+	clear(r.woke)
+	execute(t, r.c.Service, control.Request{Op: "say", ID: r.second.ID, Body: "Mind the docs"})
+	r.pass(time.Minute)
+	if w := r.attempt(r.second).Wait; len(r.woke) != 0 || w.Reason != control.WaitCapacity {
+		t.Fatalf("woken %v at the harness's cap, waiting on %+v", r.woke, w)
+	}
+	r.wantUse("still at the cap", 2, 0)
+	setState(t, r.c, other.ID, "done")
+	r.closes(other)
+	r.pass(time.Minute)
+	if !maps.Equal(r.woke, map[string]int{windowOf(r.second): 1}) {
+		t.Fatalf("woken %v under the cap, want the waiter once", r.woke)
+	}
+	r.wantUse("once it is woken", 2, 0)
+}
+
 // Trouble only the operator can end shows as a stall, yet earns no slot: what
 // the waiter must hear still waits for one.
 func TestABlockedWaiterStallsButIsNotWokenOnALentSlot(t *testing.T) {
