@@ -5,9 +5,9 @@ The session sets `ENGINE_SERVER_URL`, `ENGINE_SERVER_TOKEN_FILE` and
 
 ## Read and write
 
-- Read `engine plan show <id>`, `engine task show <id>`, `engine task list <plan>` and `engine updates <id> [--after <sequence>]`. Keep a cursor. Follow task to plan and repo. You may read your plan's other cards.
+- Read `engine plan show <id>`, `engine task show <id>`, `engine task list <plan>` and `engine updates <id> [--after <sequence>]`. Keep a cursor. Follow task to plan, siblings and repo.
 - `engine task state <id> --version <n> --state <state> [--pr <url>]` or `engine plan state` changes state.
-- `engine tell <id> <text>` wakes waiters, `--operator` informs without alerting. Tell your plan's initiative what matters beyond the plan. `engine ask <id> <lead> --why <text>` may hold your task.
+- `engine tell <id> <text>` wakes waiters, your initiative too, `--operator` informs without alerting. `engine ask <id> <lead> --why <text>` may hold your task.
 - On an `edited` update, reread the card and follow it.
 
 ## Planner
@@ -22,6 +22,7 @@ list <plan>` shows.
   dependencies and owner card IDs in **Decided** with `engine task edit <task>
   --version <n> --depends <id>,<id> --body-file <path>`.
   Remove your unrun card: `engine delete <task>`.
+  An operator changing a pin supplies `--harness` and `--pin-reason`.
 - **Ask** on the plan following `hard-stops.md`, including reservations and immediate decisions.
 - **Finish.** When `engine lint <plan>` passes, run `engine plan state
   <plan> --version <n> --state planned`. Then, inside tmux
@@ -38,7 +39,7 @@ Follow `build` hands-off with these changes.
 - **Step 1.** Use its worktree.
 - **Step 2.** Read the parent plan, task and plan updates, and both
   `## Overrides` sections. A dependency not `done` is a **Drift** hard stop.
-- **Updates are the inbox.** Read before each step. Apply `overturned` corrections.
+- **Updates are the inbox.** Read before each step and on resume. Apply `overturned` corrections.
 - **Steps.** Post `engine step <task> "<one line, ≤80 characters>"` when you
   start building, a review round or a gate, and when you wait to merge. If it
   fails, carry on.

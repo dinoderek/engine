@@ -66,7 +66,7 @@ type Item struct {
 	StoppedAt time.Time `json:"stopped_at,omitzero"`
 	// Held is a todo task that was stopped, by the operator unless HeldBy is
 	// HeldBySession or HeldByInitiative, or that recovery held (HeldByRecovery): no pass places
-	// it until the operator resumes it.
+	// it until the operator, or its initiative's session, resumes it.
 	Held   bool   `json:"held,omitempty"`
 	HeldBy string `json:"held_by,omitempty"`
 	// After are the plans and tasks an approved plan waits on: a pass

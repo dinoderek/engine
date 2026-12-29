@@ -352,7 +352,7 @@ func releaseMoved(v View) []Action {
 func movedText(t Item, at control.Attempt) string {
 	switch {
 	case t.State == control.StateCancelled:
-		return at.DirectedBy() + " dropped it"
+		return t.Dropped.DirectedBy() + " dropped it"
 	case t.Kind == "plan" && at.Reason == control.EndStopped:
 		return at.DirectedBy() + " dropped its plan, since reopened"
 	case t.Kind == "plan":

@@ -126,7 +126,7 @@ func (s Service) endRefusedDispatch(tx *Tx, item Item, at Attempt) {
 	text := who + " stopped the task; it is held until resumed"
 	switch {
 	case item.State == StateCancelled:
-		text = who + " dropped the " + item.Kind
+		text = item.Dropped.DirectedBy() + " dropped the " + item.Kind
 	case at.Ending == EndStopped && !item.Held:
 		text = who + " stopped the task, since resumed or overridden"
 	case at.Ending == EndMoved:

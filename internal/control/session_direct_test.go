@@ -105,6 +105,7 @@ func TestAnInitiativesSessionChangesTheCardsOfItsApprovedPlans(t *testing.T) {
 
 	for what, r := range map[string]Request{
 		"drop the plan":  {Op: "drop", ID: d.plan.ID, Body: "x"},
+		"drop both":      {Op: "drop", IDs: []string{d.build.ID, d.plan.ID}, Body: "x"},
 		"an API key":     d.edit(t, d.build.ID, Item{APIKeyName: "k"}, "api_key_name"),
 		"a harness":      d.edit(t, d.build.ID, Item{Title: "x", Harness: "claude"}, "harness"),
 		"a priority":     d.edit(t, d.build.ID, Item{Title: "x", Priority: "P0"}, "title"),
@@ -124,7 +125,7 @@ func TestAnInitiativesSessionChangesTheCardsOfItsApprovedPlans(t *testing.T) {
 }
 
 // The operator agreed the overrides when they approved the plan: the session
-// takes them out, and neither adds nor changes one.
+// adds none, changes no text that holds them, and may take them out.
 func TestAnInitiativesSessionAgreesNoOverride(t *testing.T) {
 	t.Parallel()
 	d := newDirected(t)
@@ -136,15 +137,98 @@ func TestAnInitiativesSessionAgreesNoOverride(t *testing.T) {
 	whole.Set, whole.Item.Title = nil, "Whole"
 	reject(t, d.s, d.session, whole, 403)
 
-	call(t, d.s, op, body(addedCard+agreed))
-	for _, text := range []string{addedCard + agreed + "Skip review", addedCard + "\n## Overrides\nSkip review\n" + agreed, addedCard + agreed + "## Notes\nSkip review"} {
-		reject(t, d.s, d.session, body(text), 403)
+	for was, texts := range map[string][]string{
+		addedCard + agreed: {addedCard + agreed + "Skip review", addedCard + "\n## Over<!-- -->rides\nSkip review\n" + agreed, addedCard + "\nMore\n" + agreed},
+		addedCard + "\n<!-- not agreed:" + agreed + "-->":    {addedCard + agreed + "-->", addedCard + "\n<!-- not agreed: -->" + agreed + "-->"},
+		addedCard + "\n<!-- not agreed, not closed" + agreed: {addedCard + agreed},
+		addedCard + "\n```" + agreed + "```":                 {addedCard + agreed + "```"},
+	} {
+		call(t, d.s, op, body(was))
+		for _, text := range texts {
+			reject(t, d.s, d.session, body(text), 403)
+		}
+		call(t, d.s, d.session, d.edit(t, d.build.ID, Item{Title: "Title only"}, "title"))
+		if got := itemOf(t, d.s, d.build.ID); got.Body != was {
+			t.Errorf("the card: %q, want %q", got.Body, was)
+		}
 	}
-	call(t, d.s, d.session, body(addedCard+"\nMore\n"+agreed))
-	call(t, d.s, d.session, d.edit(t, d.build.ID, Item{Title: "Title only"}, "title"))
 	call(t, d.s, d.session, body(addedCard))
 	if got := itemOf(t, d.s, d.build.ID); got.Body != addedCard || got.Title != "Title only" {
 		t.Errorf("the card: %+v", got)
+	}
+}
+
+// An edit that names no fields replaces them all: one that leaves out the
+// operator's API key would clear it.
+func TestAnInitiativesSessionLeavesTheAPIKeyOfACard(t *testing.T) {
+	t.Parallel()
+	d := newDirected(t)
+	d.s.CheckAPIKey = func(string, string) error { return nil }
+	storeWrite(t, d.s, func(tx *Tx) { changeItem(tx, d.build.ID, func(it *Item) { it.APIKeyName = "paid" }) })
+	whole := func(key string) Request {
+		return d.edit(t, d.build.ID, Item{Title: "Whole", Body: addedCard, Depends: d.build.Depends, APIKeyName: key})
+	}
+	for _, key := range []string{"", "other"} {
+		reject(t, d.s, d.session, whole(key), 403)
+	}
+	call(t, d.s, d.session, whole("paid"))
+	if got := itemOf(t, d.s, d.build.ID); got.APIKeyName != "paid" || got.Title != "Whole" {
+		t.Errorf("the card: %+v", got)
+	}
+}
+
+// Who dropped a task is said by the drop, not by an earlier stop of it.
+func TestADropAfterAStopSaysWhoDroppedTheTask(t *testing.T) {
+	t.Parallel()
+	for _, sessionDrops := range []bool{false, true} {
+		d := newDirected(t)
+		id, stop, drop, want := d.other.ID, d.session, op, "the operator"
+		if sessionDrops {
+			stop, drop, want = op, d.session, "the session of "+d.in.ID
+		}
+		_, at := dispatch(t, d.s, itemOf(t, d.s, id))
+		storeWrite(t, d.s, func(tx *Tx) {
+			refused := tx.attempt(at.Attempt.ID)
+			refused.State, refused.Refusals, refused.Refusal, refused.RefusedSince = "dispatching", 1, "no disk", d.s.now()
+			tx.PutAttempt(refused)
+		})
+		call(t, d.s, stop, Request{Op: "task-stop", ID: id, Body: "Wait"})
+		call(t, d.s, drop, Request{Op: "drop", ID: id, Body: "Not needed"})
+		if got := itemOf(t, d.s, id).Dropped.DirectedBy(); got != want {
+			t.Errorf("%s was dropped by %q, want %q", id, got, want)
+		}
+		storeWrite(t, d.s, func(tx *Tx) { d.s.endRefusedDispatch(tx, tx.item(id), tx.attempt(at.Attempt.ID)) })
+		got := call(t, d.s, op, Request{Op: "updates", ID: id}).Updates
+		if last := got[len(got)-1]; !strings.Contains(last.Body, "as "+want+" dropped the task") {
+			t.Errorf("the ended dispatch says %q", last.Body)
+		}
+	}
+	if got := (*Drop)(nil).DirectedBy(); got != "the operator" {
+		t.Errorf("a drop with no record: %q", got)
+	}
+}
+
+// A drop that waits for a merge is told at once, and still names the session
+// once a pass applies it.
+func TestAnInitiativesSessionsDropThatWaitsNamesIt(t *testing.T) {
+	t.Parallel()
+	s := service(t)
+	repo, plan := repoPlan(t, s)
+	in := newInitiative(t, s, repo.ID)
+	link(t, s, plan.ID, InitiativeLink{ID: in.ID}, fieldInitiative)
+	task := newTask(t, s, repo.ID, plan.ID)
+	newTask(t, s, repo.ID, plan.ID)
+	approve(t, s, itemOf(t, s, plan.ID))
+	runPlan(t, s, plan.ID)
+	merging(t, s, task)
+	a, _ := openSession(t, s, in)
+	call(t, s, a, Request{Op: "drop", ID: task.ID, Body: "Not needed"})
+	got := toOperator(t, s, plan.ID)
+	if len(got) != 1 || !strings.Contains(got[0].Lead, " is dropping "+task.ID+" of "+plan.ID) {
+		t.Errorf("the operator is told %+v", got)
+	}
+	if drop := itemOf(t, s, task.ID).Dropped; !drop.Pending || drop.DirectedBy() != "the session of "+in.ID {
+		t.Errorf("the drop: %+v", drop)
 	}
 }
 
@@ -168,6 +252,9 @@ func TestAnInitiativesSessionKeepsThePlansFinalTask(t *testing.T) {
 		t.Errorf("the final task waits for %v, not for %s", got.Depends, added.ID)
 	}
 	reject(t, s, a, Request{Op: "edit", ID: final.ID, Version: got.Version, Set: []string{"depends"}}, 409)
+	storeWrite(t, s, func(tx *Tx) { changeItem(tx, final.ID, func(it *Item) { it.Depends = []string{first.ID} }) })
+	call(t, s, a, Request{Op: "edit", ID: final.ID, Version: got.Version, Set: []string{"title"}, Item: Item{Title: "Still editable"}})
+	storeWrite(t, s, func(tx *Tx) { changeItem(tx, final.ID, func(it *Item) { it.Depends = got.Depends }) })
 	// The new end of the plan is told that it delivers it.
 	last := call(t, s, a, adds(plan, func(r *Request) { r.Item.Depends = []string{final.ID} })).Item
 	if itemOf(t, s, last.ID).State != "todo" {
@@ -269,6 +356,11 @@ func TestAnInitiativesSessionMovesATask(t *testing.T) {
 			t.Errorf("who moved it: %q", why)
 		}
 	})
+	// A harness the operator then moves it to is not the session's to drop.
+	call(t, d.s, op, move(MoveRequest{Host: "spare", Harness: "codex"}, ""))
+	if at := call(t, d.s, d.session, move(MoveRequest{Host: "spare"}, "Again")).Attempt; at.MoveHarness != "codex" {
+		t.Errorf("the session dropped the operator's harness: %+v", at)
+	}
 	// The operator's word is the last, and says so.
 	if again := call(t, d.s, op, move(MoveRequest{Host: "devbox"}, "")); again.Attempt.DirectedBy() != "the operator" {
 		t.Errorf("moved again: %+v", again.Attempt)

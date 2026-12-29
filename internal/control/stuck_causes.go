@@ -80,7 +80,7 @@ func (r *stuckRead) resets(id string) bool {
 }
 
 // held are the tasks recovery held, and those their own session stopped
-// without being asked to (HeldBySession), which only the operator resumes.
+// without being asked to (HeldBySession), which no pass resumes.
 func (r *stuckRead) held() {
 	for _, it := range r.tx.heldByEngine() {
 		r.items[it.ID] = it
@@ -100,7 +100,7 @@ func (r *stuckRead) held() {
 		if !ok || Closed(plan.State) || stopped && stop.Author == "operator" && !plan.Coordinating {
 			continue
 		}
-		r.add(it.ID, StuckBlocked, u.At, sentence("Its own session stopped it, and only you resume it: "+Summary(strings.TrimPrefix(u.Body, EndStopped+": "))), next)
+		r.add(it.ID, StuckBlocked, u.At, sentence("Its own session stopped it, and no pass resumes it: "+Summary(strings.TrimPrefix(u.Body, EndStopped+": "))), next)
 	}
 }
 

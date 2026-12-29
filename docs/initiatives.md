@@ -57,7 +57,7 @@ reopens. The initiative’s main and planning sessions (`initiative-sessions.md`
 records, how one ended, a plan stop it may undo, its tasks' stop, resume and move,
 approval on the operator's words, and a quiet hold per session. It tells any plan or
 task of its repository. What it does to an approved plan needs no approval: the
-operator gets a notice (`tellDirected`). Theirs alone: dropping that plan, overrides,
+operator gets a notice (`tellDirected`). Theirs alone: dropping that plan, a text with overrides,
 pins, keys, priorities, resuming what they stopped.
 Only the main session handles rounds. A session of one of its plans reads its brief,
 index, outcomes, page and thread, tells it, records findings, and manages files and

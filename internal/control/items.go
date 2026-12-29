@@ -141,8 +141,10 @@ func (s Service) edit(tx *Tx, a Actor, r Request) (Response, error) {
 	if err := validateGraph(tx, old, kept); err != nil {
 		return Response{}, err
 	}
-	if err := acceptanceGuard(tx, a, Root(tx, old)); err != nil {
-		return Response{}, err
+	if !slices.Equal(kept, old.Depends) {
+		if err := acceptanceGuard(tx, a, Root(tx, old)); err != nil {
+			return Response{}, err
+		}
 	}
 	tx.AppendUpdate(a, r, "edited", old.Body, s.now())
 	out := Response{Item: &old}

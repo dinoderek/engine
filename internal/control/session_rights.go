@@ -152,7 +152,8 @@ func editsOwn(tx *Tx, own Item, r Request) error {
 	if err != nil {
 		return err
 	}
-	if r.Item.APIKeyName != "" || slices.Contains(r.Set, "api_key_name") {
+	// An edit that names no fields replaces them all, the key too.
+	if old := tx.item(r.ID); slices.Contains(r.Set, "api_key_name") || editedFields(r, old).APIKeyName != old.APIKeyName {
 		return problem(403, "only the operator chooses a card's API key")
 	}
 	link := r.Item.Initiative

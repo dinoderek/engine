@@ -59,14 +59,16 @@ func addsCard(tx *Tx, own Item, card Item) error {
 	return soleOwner(tx, card)
 }
 
-// keepsOverrides refuses an edit of what the operator approved that adds an
-// override or changes one, which only they agree. Taking them out is allowed.
+// keepsOverrides refuses an edit of what the operator approved that leaves it
+// with an Overrides section, which only they agree, and another text: a comment
+// or a fence anywhere in it can change what that section says. Taking the
+// section out is allowed.
 func keepsOverrides(old Item, r Request) error {
-	if r.Set != nil && !slices.Contains(r.Set, "body") {
+	if r.Set != nil && !slices.Contains(r.Set, "body") || r.Item.Body == old.Body {
 		return nil
 	}
-	if now := overridesTail(r.Item.Body); now != "" && now != overridesTail(old.Body) {
-		return problem(403, "only the operator agrees an override: leave the card as it is from the line %q on", overridesLine(r.Item.Body))
+	if line := overridesLine(r.Item.Body); line != "" {
+		return problem(403, "only the operator changes a text with overrides, which %q opens: leave it as it is, or take them out", line)
 	}
 	return nil
 }

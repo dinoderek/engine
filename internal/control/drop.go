@@ -11,10 +11,12 @@ import (
 type Drop struct {
 	// State is the item's state before the drop, which a reopened plan
 	// returns to.
-	State string    `json:"state,omitempty"`
-	By    string    `json:"by"`
-	Why   string    `json:"why,omitempty"`
-	At    time.Time `json:"at"`
+	State string `json:"state,omitempty"`
+	By    string `json:"by"`
+	// Director is the initiative whose session asked for it (DirectedBy).
+	Director string    `json:"director,omitempty"`
+	Why      string    `json:"why,omitempty"`
+	At       time.Time `json:"at"`
 	// Plan is the plan a task was dropped with: reopening that plan brings
 	// the task back, and no task dropped by itself.
 	Plan string `json:"plan,omitempty"`
@@ -44,7 +46,7 @@ func (s Service) drop(tx *Tx, a Actor, r Request) (Response, error) {
 		return Response{}, err
 	}
 	c := s.changing(tx, a)
-	d := Drop{By: a.Name, Why: why, At: c.now}
+	d := Drop{By: a.Name, Director: tx.director(a.Name), Why: why, At: c.now}
 	if err := c.each(r, c.droppable, func(item Item) { c.drop(item, d) }); err != nil {
 		return Response{}, err
 	}
@@ -145,7 +147,7 @@ func (c *changing) endFinished(plan Item, d Drop) (notes []string) {
 		}
 		at.State, at.Ended, at.Reason = "ended", c.now, EndStopped
 		c.tx.PutAttempt(at)
-		c.tx.AppendUpdate(c.a, Request{ID: t.ID}, "execution-ended", d.because(EndStopped+": "+d.who(c.tx)+" dropped its plan"), c.now)
+		c.tx.AppendUpdate(c.a, Request{ID: t.ID}, "execution-ended", d.because(EndStopped+": "+d.DirectedBy()+" dropped its plan"), c.now)
 		notes = append(notes, fmt.Sprintf("Closed the session of %s, which is done, on %s: check there for anything it had yet to clean up.", t.ID, at.Host))
 	}
 	return notes
@@ -179,20 +181,26 @@ func (c *changing) close(item Item, d Drop, notes []string, text string) {
 	}
 }
 
-// who asked for the drop, as its reasons say it, also once a pass applies it.
-func (d Drop) who(tx *Tx) string { return directorText(tx.director(d.By)) }
+// DirectedBy is who asked for the drop, as its reasons say it, also once a pass
+// applies it: the operator, too, where no record says.
+func (d *Drop) DirectedBy() string {
+	if d == nil {
+		return directorText("")
+	}
+	return directorText(d.Director)
+}
 
 // halt ends item's session, takes it out of its queues and turn and
 // withdraws its questions, and says what it did. item is as stored, with the
 // state and hold it had.
 func (c *changing) halt(item *Item, d Drop, kind string) (notes []string) {
-	who := d.who(c.tx) + " dropped the " + kind
+	who := d.DirectedBy() + " dropped the " + kind
 	state, held, heldBy := item.State, item.Held, item.HeldBy
 	entry, queued := c.tx.QueueEntry(item.ID)
 	turn := item.Kind == "task" && inTurn(c.tx, *item)
 	var withdrawn []Update
 	if at, ok := c.tx.Attempt(item.Attempt); ok && at.State != "ended" && at.Ending != EndStopped {
-		out := c.s.halt(c.tx, c.a, *item, at, cause{who: who, why: d.Why, director: c.tx.director(d.By), dropped: true})
+		out := c.s.halt(c.tx, c.a, *item, at, cause{who: who, why: d.Why, director: d.Director, dropped: true})
 		*item, withdrawn = *out.Item, out.Updates[1:]
 		next := "the worktree is kept"
 		if kind == "task" {

@@ -79,6 +79,12 @@ func (s Service) moveTaskOn(tx *Tx, a Actor, r Request, fleet HostStatus, checke
 		return Response{}, err
 	}
 	at, ok := tx.Attempt(item.Attempt)
+	if initiativeSession(tx, a).ID != "" && at.MoveHarness != "" {
+		// The harness of a move not yet dispatched stays: it is not the session's to choose.
+		to := *r.Move
+		to.Harness = at.MoveHarness
+		r.Move = &to
+	}
 	switch {
 	case !ok || item.State == "done" || item.State == "failed" || item.Held || at.State == "ended" && !redirectable(at):
 		return Response{}, problem(409, "task %s has no running execution to move", item.ID)
