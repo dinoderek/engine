@@ -203,10 +203,81 @@ func TestAPlanInPlanDeliveryEndsWithNothingToDeliver(t *testing.T) {
 	if plan = d.item(t, plan.ID); CleanupPending(plan, nil) || !plan.NoChange.BranchDeleted || len(kinds(t, d.s, plan.ID, KindDeliveryCleaned)) != 1 {
 		t.Fatalf("the branch's cleanup: %+v", plan.NoChange)
 	}
+	// Reopened, its branch is created again, as a new plan's is.
 	call(t, d.s, op, Request{Op: KindOverride, ID: plan.ID, State: "planned", Body: "more to do"})
-	if got := d.item(t, plan.ID); got.NoChange != nil {
-		t.Fatalf("reopened: %+v", got.NoChange)
+	if got := d.item(t, plan.ID); got.NoChange != nil || *got.Integration != (Integration{Branch: branch.Branch}) {
+		t.Fatalf("reopened: %+v, %+v", got.NoChange, got.Integration)
 	}
+}
+
+// The operator reopens the plan while its unused branch is being deleted: the
+// record of that still leaves it to be created again, but never takes a branch
+// that holds work, or has a call under way.
+func TestAPlanReopenedWhileItsBranchIsDeletedGetsANewOne(t *testing.T) {
+	t.Parallel()
+	for name, in := range map[string]struct {
+		change func(*Integration)
+		reset  bool
+	}{
+		"unused":           {func(*Integration) {}, true},
+		"holding work":     {func(in *Integration) { in.Tip = sha('8') }, false},
+		"a call under way": {func(in *Integration) { in.Call = &BranchCall{} }, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			d := newDelivering(t)
+			editItem(t, d.s.Store, d.plan.ID, func(i *Item) {
+				now := *i.Integration
+				in.change(&now)
+				i.Integration = &now
+			})
+			before := d.item(t, d.plan.ID).Integration
+			err := d.s.RecordBranchDeleted(d.plan.ID, "")
+			after := d.item(t, d.plan.ID).Integration
+			if (err == nil) != in.reset || in.reset && *after != (Integration{Branch: before.Branch}) || !in.reset && after.Tip != before.Tip {
+				t.Fatalf("%v; the branch was %+v, now %+v", err, before, after)
+			}
+		})
+	}
+}
+
+// A task the operator reopened after its integration, which finds nothing to
+// add, is integrated as before, and the plan's final task delivers.
+func TestAReopenedIntegratedTaskFinishesAsIntegrated(t *testing.T) {
+	t.Parallel()
+	d := newDelivering(t)
+	noChangeOn(&d.s)
+	d.integrated(t, d.one)
+	_, w := working(t, d.s, d.two)
+	call(t, d.s, w, finishes(d.two.ID, "Nothing"))
+	was := d.item(t, d.one.ID)
+	if err := d.s.SetAttempt(was.Attempt, "ended", ""); err != nil {
+		t.Fatal(err)
+	}
+	call(t, d.s, op, Request{Op: KindOverride, ID: d.one.ID, State: "todo", Body: "look again"})
+	_, w = working(t, d.s, d.one)
+	call(t, d.s, w, finishes(d.one.ID, "Nothing to add"))
+	got := d.item(t, d.one.ID)
+	if got.State != "done" || got.NoChange != nil || got.Integrated == nil || got.Integrated.Commit != was.Integrated.Commit || got.Landed != LandedIntegrated {
+		t.Fatalf("finished again: %+v", got)
+	}
+	_, final := working(t, d.s, d.acc)
+	reject(t, d.s, final, finishes(d.acc.ID, "Nothing"), 409)
+	call(t, d.s, final, Request{Op: "final-turn", ID: d.acc.ID})
+}
+
+// With no single final task, the last one open may not leave integrated work
+// behind either.
+func TestTheLastOpenTaskLeavesNoWorkUndelivered(t *testing.T) {
+	t.Parallel()
+	d := newDelivering(t)
+	noChangeOn(&d.s)
+	d.integrated(t, d.one)
+	editItem(t, d.s.Store, d.acc.ID, func(i *Item) { i.Depends = []string{d.two.ID} })
+	_, w := working(t, d.s, d.two)
+	call(t, d.s, w, finishes(d.two.ID, "Nothing"))
+	_, w = working(t, d.s, d.acc)
+	reject(t, d.s, w, finishes(d.acc.ID, "Nothing"), 409)
 }
 
 func TestABranchNotEnginesOwnIsKeptAfterAPlanWithNothingToDeliver(t *testing.T) {
@@ -223,18 +294,24 @@ func TestABranchNotEnginesOwnIsKeptAfterAPlanWithNothingToDeliver(t *testing.T) 
 
 // A task that finished without a change stays out of the delivery, and what it
 // waited for is delivered all the same.
+// integrated has task integrate the plan's first change.
+func (d *delivering) integrated(t *testing.T, task Item) {
+	t.Helper()
+	w := d.review(t, task)
+	ev := evidence('a', 'b')
+	req := call(t, d.s, w, integrate(task.ID, ev)).Updates[0]
+	if err := d.s.RecordIntegrated(task.ID, req.ID, ev.Base, "pushed"); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestAFinishedTaskLeavesThePlansDeliveryWhole(t *testing.T) {
 	t.Parallel()
 	d := newDelivering(t)
 	noChangeOn(&d.s)
 	middle := taskAfter(t, d.s, d.repo.ID, d.plan.ID, d.one.ID)
 	editItem(t, d.s.Store, d.acc.ID, func(i *Item) { i.Depends = []string{middle.ID, d.two.ID} })
-	w := d.review(t, d.one)
-	ev := evidence('a', 'b')
-	req := call(t, d.s, w, integrate(d.one.ID, ev)).Updates[0]
-	if err := d.s.RecordIntegrated(d.one.ID, req.ID, ev.Base, "pushed"); err != nil {
-		t.Fatal(err)
-	}
+	d.integrated(t, d.one)
 	for _, task := range []Item{middle, d.two} {
 		_, w := working(t, d.s, task)
 		call(t, d.s, w, finishes(task.ID, "Nothing to do"))

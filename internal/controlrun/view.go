@@ -145,6 +145,9 @@ func record(tx *control.Tx, item control.Item) reconcile.Item {
 	if n := item.NoChange; n != nil && item.Kind == "task" {
 		t.MergedAt, t.MergedHead = n.At, n.Head
 	}
+	if u, ok := tx.LatestUpdate(item.ID, control.KindFinished); ok && item.Integrated != nil && u.At.After(t.MergedAt) {
+		t.MergedAt = u.At // reopened, and finished with nothing to add
+	}
 	for _, id := range item.Depends {
 		if dep, _ := tx.Item(id); !control.Satisfied(tx, item.Plan, dep) {
 			t.Blocked = append(t.Blocked, id)
@@ -159,7 +162,7 @@ func record(tx *control.Tx, item control.Item) reconcile.Item {
 	if h := tx.FinalByHost(repo)[current.Host].Holder; h != nil && h.Task == item.ID {
 		t.FinalTurn = h
 	}
-	if u, ok := control.CleanedUp(tx, item.ID); ok {
+	if u, ok := control.CleanedUp(tx, item.ID); ok && !u.At.Before(t.MergedAt) { // not one from before it was reopened
 		t.Cleaned = &u
 	}
 	return t

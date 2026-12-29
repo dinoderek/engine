@@ -66,13 +66,18 @@ func (s Service) RecordTaskReleased(task string) error {
 // RecordBranchDeleted records that the cleanup deleted the integration branch
 // of a plan that is delivered, or ended with nothing to deliver, from origin,
 // or found it gone; with kept, that origin holds it at that tip, which engine
-// did not put it at, so it stays. The same again is a no-op.
+// did not put it at, so it stays. The same again is a no-op. A plan reopened
+// while its unused branch was being deleted needs a new one.
 func (s Service) RecordBranchDeleted(plan, kept string) error {
 	return s.write(func(tx *Tx) error {
 		p, ok := tx.Item(plan)
 		switch {
 		case !ok || p.Kind != "plan":
 			return problem(404, "unknown plan %s", plan)
+		case kept == "" && unusedReopened(p):
+			p.Integration = &Integration{Branch: p.Integration.Branch}
+			tx.PutItem(p)
+			return nil
 		case p.Delivered == nil && p.NoChange == nil:
 			return problem(409, "%s is not delivered", plan)
 		case kept != "" && !headRe.MatchString(kept):
@@ -90,8 +95,17 @@ func (s Service) RecordBranchDeleted(plan, kept string) error {
 	})
 }
 
+// unusedReopened reports whether plan is open again with a branch nothing was
+// integrated into, and no call on it under way: once deleted, it may be created
+// afresh.
+func unusedReopened(plan Item) bool {
+	in := plan.Integration
+	return plan.State != "done" && plan.Delivered == nil && plan.NoChange == nil && in.Usable() && !in.Integrated() && in.Call == nil
+}
+
 // settleUnused records what became of the integration branch of plan, which
-// ended with nothing to deliver.
+// ended with nothing to deliver. Deleted, only its name is kept, so the plan,
+// if reopened, has it created again.
 func (s Service) settleUnused(tx *Tx, plan Item, kept string) {
 	if plan.NoChange.branchSettled() {
 		return
@@ -99,6 +113,9 @@ func (s Service) settleUnused(tx *Tx, plan Item, kept string) {
 	n := *plan.NoChange
 	n.BranchDeleted, n.BranchKept = kept == "", kept
 	plan.NoChange = &n
+	if kept == "" {
+		plan.Integration = &Integration{Branch: plan.Integration.Branch}
+	}
 	tx.PutItem(plan)
 	what := fmt.Sprintf("deleted %s from origin", plan.Integration.Branch)
 	if kept != "" {

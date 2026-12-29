@@ -1,6 +1,7 @@
 package hostops
 
 import (
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
@@ -9,13 +10,17 @@ import (
 var countRe = regexp.MustCompile(`^[0-9]+$`)
 
 // Unchanged confirms that a live control run holds no change to land, or says
-// what it holds: anything uncommitted, a commit of its branch, here or on
-// origin, that neither origin's default branch nor base, when given, has, or a
-// pull request, open or merged. It reads both bases as the worktree last
+// what it holds: anything uncommitted, or stashed on its branch, a commit of
+// its branch, here or on origin, that neither origin's default branch nor base,
+// when given, has, or a pull request, open or merged. Another branch the run
+// made is not looked at. It reads both bases as the worktree last
 // fetched them, so one behind origin can only refuse. It never fetches or
 // writes. Head is the commit the branch is at.
 func Unchanged(d Deps, runID, branch, base string) (Work, error) {
 	c, err := checkoutOf(d, runID, branch)
+	if errors.Is(err, errOffBranch) {
+		return Work{Problem: "its worktree is not on its branch " + branch + ": check it out"}, nil
+	}
 	if err != nil {
 		return Work{}, err
 	}
@@ -26,6 +31,13 @@ func Unchanged(d Deps, runID, branch, base string) (Work, error) {
 	}
 	if dirty {
 		issues = append(issues, IssueDirty)
+	}
+	stashed, err := c.stashed()
+	if err != nil {
+		return Work{}, err
+	}
+	if stashed {
+		issues = append(issues, "changes stashed on its branch")
 	}
 	bases := []string{"refs/remotes/origin/HEAD"}
 	if base != "" {
@@ -63,4 +75,16 @@ func Unchanged(d Deps, runID, branch, base string) (Work, error) {
 		issues = append(issues, issue)
 	}
 	return Work{Head: c.head, Problem: strings.Join(issues, ", ")}, nil
+}
+
+// stashed reports whether the stash, which every worktree of the clone shares,
+// has an entry made on c's branch.
+func (c checkout) stashed() (bool, error) {
+	list, err := c.git("stash", "list", "--format=%gs")
+	for line := range strings.Lines(list) {
+		if strings.HasPrefix(line, "WIP on "+c.rec.Branch+":") || strings.HasPrefix(line, "On "+c.rec.Branch+":") {
+			return true, err
+		}
+	}
+	return false, err
 }

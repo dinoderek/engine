@@ -67,9 +67,15 @@ const MaxRepairBody = 32 << 10
 
 var repairKey = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,127}$`)
 
-// No worker's card grants an exception. Be stricter than ordinary lint
-// about heading syntax, including closing hashes and setext headings.
-var workerOverrides = regexp.MustCompile(`(?im)^[ \t]*(?:#{1,6}[ \t\p{Zs}]*[*_]*overrides\b|overrides[ \t]*\n[ \t]*[-=]+)`)
+// No worker's card grants an exception. Its reader sees the raw text, so this
+// is stricter than ordinary lint: a heading in a quote or a list, with marks,
+// a link or HTML around the word, counts, and so does the word alone on a line,
+// as a setext or bold heading is.
+var (
+	workerOverrides = regexp.MustCompile(`(?im)^(?:[\s\p{Zs}>]|[-*+][ \t]|\d+[.)][ \t])*(?:(?:#{1,6}|<h[1-6][^>\n]*>)(?:<[^>\n]*>|[^\pL\pN\n])*overrides\b|[^\pL\pN\n]*overrides[^\pL\pN\n]*$)`)
+	formatMarks     = regexp.MustCompile(`\p{Cf}`)
+	lineEnds        = strings.NewReplacer("\r\n", "\n", "\r", "\n", "\v", "\n", "\f", "\n", "\u0085", "\n", "\u2028", "\n", "\u2029", "\n")
+)
 
 func validateReport(r Request) error {
 	f := r.FollowUp
@@ -92,11 +98,11 @@ func validateReport(r Request) error {
 }
 
 // grantsOverrides reports whether a worker's card has an Overrides section,
-// which only the operator agrees.
+// which only the operator agrees: as it is written, or once its comments are
+// taken out.
 func grantsOverrides(body string) bool {
-	body = strings.ReplaceAll(strings.ReplaceAll(body, "\r\n", "\n"), "\r", "\n")
-	_, found := CardSection(body, "Overrides")
-	return found || workerOverrides.MatchString(htmlComment.ReplaceAllString(body, ""))
+	body = lineEnds.Replace(formatMarks.ReplaceAllString(body, ""))
+	return workerOverrides.MatchString(body) || workerOverrides.MatchString(htmlComment.ReplaceAllString(body, ""))
 }
 
 func reportingTask(tx *Tx, a Actor, r Request) (Item, error) {

@@ -2,6 +2,7 @@ package hostops
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -33,6 +34,9 @@ type checkout struct {
 	git  func(args ...string) (string, error)
 }
 
+// errOffBranch is a worktree that is not on its run's branch.
+var errOffBranch = errors.New("cannot verify checked out branch")
+
 // checkoutOf verifies the run's record and the branch its worktree is on. It
 // only reads. An absent checkout cannot prove anything of the work.
 func checkoutOf(d Deps, runID, branch string) (checkout, error) {
@@ -49,7 +53,7 @@ func checkoutOf(d Deps, runID, branch string) (checkout, error) {
 		return strings.TrimSpace(out), err
 	}}
 	if current, err := c.git("symbolic-ref", "HEAD"); err != nil || current != c.ref() {
-		return checkout{}, fmt.Errorf("cannot verify checked out branch")
+		return checkout{}, errOffBranch
 	}
 	c.head, err = c.git("rev-parse", "HEAD")
 	return c, err

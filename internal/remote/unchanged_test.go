@@ -40,6 +40,22 @@ func TestUnchangedOverSSHAndLocally(t *testing.T) {
 	check("the plan's commits are its own beside the default branch alone", "", "1 commit of its own on its branch")
 	put("new", "mine\n")
 	check("an untracked file", "integration", hostops.IssueDirty)
+	gitOut(t, work, "stash", "push", "--quiet", "-u")
+	check("a stash", "integration", "changes stashed on its branch")
+	gitOut(t, work, "stash", "pop", "--quiet")
+	gitOut(t, work, "stash", "push", "--quiet", "-u", "-m", "later")
+	check("a named stash", "integration", "changes stashed on its branch")
+	gitOut(t, work, "stash", "pop", "--quiet")
+	gitOut(t, work, "switch", "--quiet", "integration")
+	for _, client := range []Client{Local{Deps: d}, SSH{Name: "devbox", Address: "devbox", Exec: inProcess(d)}} {
+		if got, err := Unchanged(client, "demo-run", "task", "integration"); err != nil || got.Problem != "its worktree is not on its branch task: check it out" {
+			t.Fatalf("on another branch, %T: %+v %v", client, got, err)
+		}
+	}
+	gitOut(t, work, "stash", "push", "--quiet", "-u")
+	gitOut(t, work, "switch", "--quiet", "task")
+	check("another branch's stash", "integration", "")
+	gitOut(t, work, "stash", "pop", "--quiet")
 	gitOut(t, work, "add", ".")
 	gitOut(t, work, "commit", "--quiet", "-m", "mine")
 	check("a commit", "integration", "1 commit of its own on its branch")

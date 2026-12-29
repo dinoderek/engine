@@ -41,7 +41,8 @@ the answer.
    limit.
 3. Write a full card as [Cards](cards.md) says: it stands alone, with what you
    found and where it is kept. Leave out a pin, an API key, a priority and an
-   `## Overrides` section: those are the operator's.
+   `## Overrides` section: those are the operator's, and no card a task adds
+   grants an exception to a rule, a review or a gate.
 4. Run `engine task create --repo <repo> --word <word> --plan <plan> --title
    <title> --body-file <card> [--depends <ids>] [--waiters <ids>|none]
    --request-key <key>`. The tasks that wait for yours now wait for the new
@@ -61,7 +62,7 @@ A task whose worktree holds no change and that has no pull request ends with
 
 1. Save the answer first, where the card says. Add the tasks that follow from
    it.
-2. Remove scratch files and commits. Never throw away work the card asked for
+2. Remove scratch files, stashes and commits. Never throw away work the card asked for
    to finish this way.
 3. Finish. On a refusal, read what the worktree still holds, or what the
    server says is open.

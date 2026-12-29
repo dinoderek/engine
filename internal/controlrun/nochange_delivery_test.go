@@ -1,8 +1,10 @@
 package controlrun
 
 import (
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/dinoderek/engine/internal/control"
 	"github.com/dinoderek/engine/internal/hostops"
@@ -63,6 +65,33 @@ func TestAPlanWithNoChangeEndsWithoutAPullRequest(t *testing.T) {
 	}
 }
 
+// The operator reopens such a plan with one more task: the plan's branch is
+// created again before that task starts from it.
+func TestAReopenedPlanWithNoChangeGetsItsBranchBack(t *testing.T) {
+	t.Parallel()
+	d := startedDelivery(t, false)
+	in := d.integration()
+	for _, task := range []control.Item{d.one, d.two, d.three, d.acc} {
+		d.finish(task)
+	}
+	pass(t, d.c)
+	d.h.status.FreeSlots, d.h.status.FreeHeavySlots = 4, 4
+	if d.o.tip(in.Branch) != "" {
+		t.Fatal("its branch was not deleted")
+	}
+	s := d.c.Service
+	execute(t, s, control.Request{Op: control.KindOverride, ID: d.plan.ID, State: "planned", Body: "more to do"})
+	more := execute(t, s, control.Request{Op: "create", Item: control.Item{Kind: "task", Title: "More", Plan: d.plan.ID, Repo: d.plan.Repo, Body: card}})
+	execute(t, s, control.Request{Op: "run", ID: d.plan.ID})
+	pass(t, d.c)
+	pass(t, d.c)
+	st, _ := snapshotOf(s.Store)
+	launch, started := d.h.launches[st.Attempts[st.Items[more.ID].Attempt].RunID]
+	if tip := d.o.tip(in.Branch); !started || tip == "" || launch.BaseTip != tip || d.integration().Tip != tip {
+		t.Fatalf("the task started %v from %q; origin's branch is at %q, recorded %+v", started, launch.BaseTip, tip, d.integration())
+	}
+}
+
 // A branch another writer moved is not engine's to delete: it stays, and the
 // operator is told.
 func TestAnUnusedBranchThatMovedIsKept(t *testing.T) {
@@ -88,6 +117,41 @@ func TestAnUnusedBranchThatMovedIsKept(t *testing.T) {
 	}
 	if kept != 1 {
 		t.Errorf("the operator was told %d times that the branch stays", kept)
+	}
+}
+
+// A task reopened long after its integration, which finishes with nothing to
+// add, gets a cleanup turn of its own, and its branch is still kept for the
+// plan's delivery.
+func TestAReopenedIntegratedTaskGetsItsCleanupTurn(t *testing.T) {
+	t.Parallel()
+	d := startedDelivery(t, false)
+	d.c.Service.CheckUnchanged = d.c.CheckUnchanged
+	d.c.Wake = func(reconcile.Session, string) error { return nil }
+	w := d.worker(d.one)
+	commit := d.request(w, d.one, "one.txt", "change\n")
+	sessionWindow(d.h, d.one).State = session.StateWaiting
+	pass(t, d.c)
+	reportCleaned(t, d.c, w, d.one.ID, "")
+	pass(t, d.c)
+	later(d.c, 24*time.Hour)
+	execute(t, d.c.Service, control.Request{Op: control.KindOverride, ID: d.one.ID, State: "todo", Body: "look again"})
+	d.h.status.FreeSlots, d.h.status.FreeHeavySlots = 4, 4
+	d.h.status.Windows = slices.DeleteFunc(d.h.status.Windows, func(w hostops.Window) bool { return w.Name == windowOf(d.one) })
+	pass(t, d.c)
+	pass(t, d.c)
+	before := len(d.h.released)
+	w = d.worker(d.one)
+	d.execute(w, control.Request{Op: control.OpTaskFinish, ID: d.one.ID, Result: "Nothing to add"})
+	sessionWindow(d.h, d.one).State = session.StateWaiting
+	pass(t, d.c)
+	if got := d.item(d.one.ID); got.State != "done" || got.Integrated == nil || got.Integrated.Commit != commit || got.NoChange != nil || len(d.h.released) != before {
+		t.Fatalf("finished again: %+v; released %v before its cleanup", got, d.h.outcomes[before:])
+	}
+	reportCleaned(t, d.c, w, d.one.ID, "")
+	pass(t, d.c)
+	if len(d.h.released) != before+1 || d.h.outcomes[before] == hostops.RunDone {
+		t.Fatalf("released %v as %v, want once, its branch kept", d.h.released[before:], d.h.outcomes[before:])
 	}
 }
 

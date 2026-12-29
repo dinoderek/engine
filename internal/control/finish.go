@@ -92,7 +92,12 @@ func (s Service) finishTask(tx *Tx, a Actor, r Request) (Response, error) {
 	}
 	now := s.now()
 	leaveFinal(tx, a, item, "its task finished without a change", now)
-	item.State, item.Result, item.NoChange = "done", result, &NoChange{At: now, Head: status.Head}
+	if item.Integrated != nil {
+		// Reopened with nothing to add: what it integrated stands.
+		item.State, item.Result = "done", cmp.Or(item.Result, result)
+	} else {
+		item.State, item.Result, item.NoChange = "done", result, &NoChange{At: now, Head: status.Head}
+	}
 	item.PreviousBases, item.ReplayCommits = nil, nil
 	item.Version++
 	tx.PutItem(item)
@@ -135,21 +140,21 @@ func finishing(tx *Tx, a Actor, id string) (Item, Attempt, error) {
 	case waits >= 0:
 		err = problem(409, "%s waits for %s: run engine task wait %s --after %s", item.ID, item.Depends[waits], item.ID, item.Depends[waits])
 	case leavesUndelivered(tx, plan, item):
-		err = problem(409, "%s is the final task of %s, whose branch holds work to deliver: deliver it", item.ID, plan.ID)
+		err = problem(409, "%s's branch holds work, and no task is left to deliver it once %s finishes: deliver it", plan.ID, item.ID)
 	default:
 		err = underWay(tx, item)
 	}
 	return item, at, err
 }
 
-// leavesUndelivered reports whether item is to deliver what plan's branch
-// already holds.
+// leavesUndelivered reports whether plan's branch holds work that item is to
+// deliver, as its final task or the last one open.
 func leavesUndelivered(tx *Tx, plan, item Item) bool {
 	if EffectiveDelivery(plan) != DeliveryPlan || !plan.Integration.Integrated() {
 		return false
 	}
 	final, _ := planAcceptance(tx, plan)
-	return final == item.ID
+	return final == item.ID || !slices.ContainsFunc(tx.ItemsOfPlan(plan.ID), func(t Item) bool { return t.ID != item.ID && !Closed(t.State) })
 }
 
 // EndsUnchanged reports whether plan, in plan delivery, is over with nothing
