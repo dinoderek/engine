@@ -133,6 +133,14 @@ func (c *Coordinator) call(repo string, a reconcile.Action, cfg *hosts.Config) e
 	if _, err = c.steps(acts); err != nil {
 		return err
 	}
+	if a.Bind != nil {
+		if err = write(c.Service.Store, func(tx *control.Tx) error {
+			tx.QueueCI(a.Entry, p.Reply.RunningCI && p.Reply.Code == hostops.CodePendingChecks, c.now())
+			return tx.Err()
+		}); err != nil {
+			return err
+		}
+	}
 	return c.finals(acts)
 }
 

@@ -29,16 +29,19 @@ type settling struct {
 func (c *Coordinator) settleTurns(seen reconcile.Fleet) error {
 	return write(c.Service.Store, func(tx *control.Tx) error {
 		s := settling{tx: tx, fleet: seen, parked: map[string]sleeper{}}
-		s.fleet.Now, s.fleet.Limits, s.fleet.Hosts = c.now(), control.HarnessLimits(tx), slices.Clone(seen.Hosts)
-		for i := range s.fleet.Hosts {
-			s.fleet.Hosts[i].Sessions = maps.Clone(s.fleet.Hosts[i].Sessions)
-		}
+		s.fleet.Now, s.fleet.Limits, s.fleet.Hosts = c.now(), control.HarnessLimits(tx), copyLoads(seen.Hosts)
 		sleepers := parkFleet(tx, &s.fleet)
+		if s.returnWaitingLoans(sleepers) {
+			s.fleet.Hosts = copyLoads(seen.Hosts)
+			sleepers = parkFleet(tx, &s.fleet)
+		}
 		s.running = s.fleet.Running()
 		for _, p := range sleepers {
 			s.parked[p.at.ID] = p
 			if p.holds && p.message > 0 {
-				reserveWake(&s.fleet, s.running, p)
+				if !reserveWake(&s.fleet, s.running, p) && p.at.CI.Borrower != "" {
+					protect(&s.fleet, s.running, p)
+				}
 			}
 		}
 		for _, turn := range tx.TurnsDue(s.fleet.Now) {
@@ -49,6 +52,8 @@ func (c *Coordinator) settleTurns(seen reconcile.Fleet) error {
 				reserveWake(&s.fleet, s.running, p)
 			}
 		}
+		s.matchRecalls(sleepers)
+		s.loans()
 		s.keepParked()
 		return tx.Err()
 	})
@@ -97,6 +102,13 @@ func (s settling) settle(turn control.FinalTurn) {
 		}
 		return
 	case why != "":
+		if turn.Remaining > 0 && sleeps && !p.blocked {
+			b, _ := tx.Attempt(at.CI.Borrower)
+			if s.unresponsive(b) {
+				tx.ObserveRecall(at, true, now)
+				return
+			}
+		}
 		s.unconfirmed(turn)
 		return
 	}
@@ -124,7 +136,9 @@ func (s settling) unconfirmed(turn control.FinalTurn) {
 func (s settling) unable(at control.Attempt, sess reconcile.Session) string {
 	p, sleeps := s.parked[at.ID]
 	switch {
-	case at.APIKeyName == "" && s.fleet.AtLimit(at.Host, at.Harness):
+	case at.Loan.From != "":
+		return "its borrowed slot has not been returned"
+	case subscriptionLimited(&s.fleet, at):
 		return at.Harness + " is at a usage limit there"
 	case sleeps && p.blocked || sess.SignedOut:
 		return "only the operator can move its session on"
@@ -205,4 +219,12 @@ func (c *Coordinator) raiseTurns(plan control.Item) error {
 		}
 	}
 	return nil
+}
+
+func copyLoads(in []reconcile.HostLoad) []reconcile.HostLoad {
+	out := slices.Clone(in)
+	for i := range out {
+		out[i].Sessions = maps.Clone(in[i].Sessions)
+	}
+	return out
 }

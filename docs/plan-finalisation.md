@@ -1,6 +1,6 @@
 # Plan finalisation
 
-> **Owns:** how a plan's final PR is bound, the finalisation turn, the final request, the coordinator's final merge and how it verifies the landed result, the delivery record and the cleanup after it. **Not here:** delivery modes, the gate contract, the acceptance rule, the integration branch and its host ops (`plan-delivery.md`), integration (`plan-integration.md`), the merge queue's general rules (`merge-queue.md`), the operator's recovery steps (`recovery.md`).
+> **Owns:** turns, final PR binding, delivery and cleanup. **Not here:** contracts (`plan-delivery.md`), integration (`plan-integration.md`), queue rules (`merge-queue.md`), recovery (`recovery.md`).
 
 ## The final PR
 
@@ -30,24 +30,22 @@ cannot show its base.
 
 Each repository grants one turn per acceptance host (`internal/control/final_hosts.go`).
 
-- **Request.** Run `engine task final-turn <task>` from the acceptance
-  execution, running or in-review, other tasks done, plan running with
-  a recorded tip and no question blocking either.
-  Request order per host decides. The reply grants a free turn only to the
-  first in line, and only if its session holds a slot
-  (`hosts-and-sessions.md`, "Slots"). Extend twice by 45 minutes with
-  `final-extend --body <reason>`.
-- **Handoff** (`internal/control/final_handoff.go`,
-  `internal/controlrun/turns.go`). Otherwise the first ready waiter keeps its
-  place, with no holder and no merge held, until a pass can reserve its
-  session a slot. That pass writes a `final-offer`, holds other merges and
-  wakes it. The recorded wake, or the task's own turn command writes
-  `final-turn` and starts the deadline, `control.FinalTurnWait`. Nothing
-  else the session does starts a turn. An offer goes back once its session
-  stops qualifying. A failed wake is retried at
-  the prompt, after reading the input box. Once offers held merges for
-  `control.FinalOfferWait`, `final-returned` takes the last
-  back: merges resume for as long, and later waiters stay behind.
+- **Request.** Run `engine task final-turn <task>` as the active acceptance
+  executor, running or in-review, other tasks done, plan running with
+  a recorded tip and no blocking question. FIFO per host. Extend twice
+  by 45 minutes with `final-extend --body <reason>`.
+- **Handoff.** Only a charged requester starts immediately. Otherwise
+  reserve capacity before `final-offer` holds merges. A recorded wake
+  or the executor's turn command starts `control.FinalTurnWait`.
+  Retry uncertain wakes after checking prompt input. Return ineligible
+  offers. After `control.FinalOfferWait` spent holding merges undelivered,
+  let merges run as long, preserving FIFO (`internal/control/final_handoff.go`).
+- **CI.** On the bound in-review PR, `engine task final-wait <task> --pr
+  <url> --head <tip>` requests observation only. Revalidate on wake.
+  CI spends the deadline. Capacity recall pauses it until delivery.
+  After ten minutes without resumption, absent a live merge call, return
+  the hold, keeping first place, extensions and remaining time.
+  Recheck the base on reacquisition. For lending load `hosts-and-sessions.md`.
 - **Engine's failure.** A first waiter that could run for `FinalOfferWait`
   of unbroken reads without its turn is stuck, with one notice and no
   diagnosis. Capacity, limits, unread hosts and sessions only the

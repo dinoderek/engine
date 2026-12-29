@@ -1,30 +1,23 @@
 # Plan delivery
 
-Follow [the server rules](server.md). Read the gates, integration and
-overrides with `engine plan show <plan>`. Only the coordinator advances the
-shared branch.
-
+Follow [server](server.md). Read gates, integration and overrides via
+`engine plan show <plan>`. Only the coordinator advances the shared branch.
 With no change to land, load [finishing](self-directed.md).
-
-Follow [the review records workflow](../../build/references/review-records.md)
-for every review. Submit dispositions and attest through the candidate head
-before each `integrate` or final `merge-ready` request.
+Follow [review records](../../build/references/review-records.md) every round. Submit dispositions and attest through the candidate head before each `integrate` or final `merge-ready` request.
 
 ## Planning
 
-Use [the breakdown](cards.md#breakdown). The sole terminal
-task, which every other precedes, has acceptance and delivery. Check the effective gate contract before plan
-approval. Record any repository override needed for intermediate tasks.
+Follow [breakdown](cards.md#breakdown). The sole terminal task accepts and delivers.
+Check effective gates before approval and record intermediate overrides.
 
 ## Task candidate
 
-1. Build on the recorded plan tip. Make one clean commit whose sole
-   parent is that tip. Run the focused command, changed tests and checks
-   required by the repository. Run the full command for unknown impact,
+1. Commit once with the recorded tip as sole parent.
+   Run focused gates, changed tests and repository checks. Run the full command for unknown impact,
    unsupported selectors, high-risk changes, a missing focused command
    or acceptance, except as "After a full pass" allows.
-2. Get independent review of the candidate against its plan tip.
-   Record the evidence the request below names; the tree is
+2. Get independent review against the plan tip.
+   Record evidence including
    `git rev-parse HEAD^{tree}`. Push only your private branch.
    Intermediate tasks never open a PR, publish focused results as
    full-gate statuses, or merge the default branch except as below.
@@ -103,8 +96,11 @@ pins its base, ask the operator.
 4. Open or update the single PR from the plan branch to the default
    branch. Verify its head is the recorded tip. Unless `in-review` with
    this PR URL, set the task `running`, keeping the turn, then
-   `in-review` with `--pr <url>`. Check every named status is green on
-   that head, including contributors'. Send acceptance rulings, then
+   `in-review` with `--pr <url>`. For pending checks run
+   `engine task final-wait <task> --pr <url> --head <plan-tip>` and end
+   the turn on success. On wake verify the turn and repeat from step 2.
+   Require every named status green at that head, including contributors’.
+   Send acceptance rulings, then
    submit `engine task merge-ready <task> --pr <url> --method <method>`
    with the evidence flags above at the gate's scope, `--head
    <plan-tip>` and `--base <expected-default-branch-sha>`. Below full

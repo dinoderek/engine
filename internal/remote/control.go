@@ -186,3 +186,24 @@ func Typed(client Client, runID, text string) error {
 		return fmt.Errorf("host client does not log typed text")
 	}
 }
+
+// FinalCI never falls back to the merge operation on older hosts.
+func FinalCI(client Client, r hostops.MergeRequest) (bool, error) {
+	switch c := client.(type) {
+	case Local:
+		return hostops.FinalCI(c.Deps, r)
+	case SSH:
+		args := []string{"--repo", r.Repo, "--pr", strconv.Itoa(r.PR), "--head", r.Head, "--plan-branch", r.Plan.Branch, "--plan-tip", r.Plan.Tip}
+		for _, name := range r.Plan.Checks {
+			args = append(args, "--check", name)
+		}
+		var reply hostops.CIStatus
+		err := c.callOp("final-ci", args, &reply)
+		return reply.Pending, err
+	case interface {
+		FinalCI(hostops.MergeRequest) (bool, error)
+	}:
+		return c.FinalCI(r)
+	}
+	return false, fmt.Errorf("host cannot observe final checks")
+}

@@ -9,7 +9,7 @@ import (
 // taskOps are the operations only a task has: the CLI's name for each, and
 // the request's.
 var taskOps = map[string]string{"complete-external": "complete-external", "merge-ready": "merge-request", "merge-extend": "merge-extend", "merge-approve": "merge-approve", "cleaned": "cleaned",
-	"integrate": "integrate-request", "final-turn": "final-turn", "final-extend": "final-extend", "final-release": "final-release"}
+	"integrate": "integrate-request", "checkpoint": "checkpoint", "final-wait": "final-wait", "final-turn": "final-turn", "final-extend": "final-extend", "final-release": "final-release"}
 
 // lifecycleOps are the request ops of approve, cancel, stop, resume,
 // move, delivery and gates, by what they act on.
@@ -45,7 +45,7 @@ func operation(args []string) (control.Request, []string, error) {
 		case "list":
 			r.Op = "list"
 			r.State = head
-		case "complete-external", "merge-ready", "merge-extend", "merge-approve", "cleaned", "integrate", "final-turn", "final-extend", "final-release":
+		case "complete-external", "merge-ready", "merge-extend", "merge-approve", "cleaned", "integrate", "checkpoint", "final-wait", "final-turn", "final-extend", "final-release":
 			if head != "task" {
 				return r, nil, fmt.Errorf("%s requires a task", op)
 			}

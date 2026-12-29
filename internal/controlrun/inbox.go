@@ -2,7 +2,6 @@ package controlrun
 
 import (
 	"fmt"
-	"slices"
 
 	"github.com/dinoderek/engine/internal/control"
 	"github.com/dinoderek/engine/internal/hosts"
@@ -23,6 +22,9 @@ func (c *Coordinator) wakeMessages(tx *control.Tx, v reconcile.View, cfg *hosts.
 			continue
 		}
 		at := t.Current
+		if !canSend(tx, v, t) {
+			continue
+		}
 		if t.AtHardStop() && !paneRefused(tx, t.Item, at) {
 			continue
 		}
@@ -42,7 +44,7 @@ func (c *Coordinator) wakeMessages(tx *control.Tx, v reconcile.View, cfg *hosts.
 			}
 			continue
 		}
-		if _, err := c.send(cfg, t, text, at.Unsure); err != nil {
+		if err := c.sendMessage(cfg, t, text); err != nil {
 			c.log("wake of %s: %v", t.ID, err) // nor does one that cannot be woken
 			continue
 		}
@@ -71,52 +73,8 @@ func pendingMessage(tx *control.Tx, item control.Item, at control.Attempt) int {
 	return last
 }
 
-// pendingRange prioritizes the first outstanding message while a single
-// successful wake acknowledges everything through the most recent one.
-func pendingRange(tx *control.Tx, item control.Item, at control.Attempt) (first, last int) {
-	include := func(id int) {
-		if first == 0 || id < first {
-			first = id
-		}
-		last = max(last, id)
-	}
-	for u := range tx.UpdatesAfter(at.Seen, item.ID) {
-		if !wroteItself(u, at) && (slices.Contains(itemWakeKinds, u.Kind) && tx.Wakes(item, at, u) || editedSince(u, at)) {
-			include(u.ID)
-		}
-	}
-	if item.Kind != "task" || item.Plan == "" {
-		return first, last
-	}
-	for u := range tx.UpdatesAfter(at.Seen, item.Plan) {
-		if !wroteItself(u, at) && (planWake(item, u) || editedSince(u, at)) {
-			include(u.ID)
-		}
-	}
-	return first, last
-}
-
-// wroteItself reports whether at's session wrote u: as its author, or as the
-// operator's decision it recorded with engine answered.
-func wroteItself(u control.Update, at control.Attempt) bool {
-	return u.Author == at.ID || u.Quote != nil && u.Quote.Attempt == at.ID
-}
-
-// editedSince reports whether u is an edit of a card made after at was
-// dispatched. The session read every earlier one with the card.
-func editedSince(u control.Update, at control.Attempt) bool {
-	return u.Kind == "edited" && u.At.After(at.Started)
-}
-
-var itemWakeKinds = []string{"say", "decision", "overturned", "reply", "resolved", control.KindPaneAnswer, control.KindPaneRefused, control.KindMergeApproved, control.MergeMerged, control.MergeRefused,
-	control.MergeTurn, control.MergeWithdrawn, control.LockRetired,
-	control.KindIntegrated, control.KindIntegrateTurn, control.KindIntegrateRefused, control.KindIntegrateWithdrawn,
-	control.KindFinalOffer, control.KindFinalTurn, control.KindFinalReleased}
-var planWakeKinds = []string{"say", "decision", "overturned", "resolved", control.KindPaneAnswer}
-
-func planWake(item control.Item, u control.Update) bool {
-	return item.Kind == "task" && u.Item == item.Plan &&
-		u.Author != "coordinator" && u.Recipient != "operator" && slices.Contains(planWakeKinds, u.Kind)
+func pendingRange(tx *control.Tx, item control.Item, at control.Attempt) (int, int) {
+	return tx.PendingRange(item, at)
 }
 
 // typed logs text in the typed-text log of at's run, on its host, before it
@@ -145,6 +103,7 @@ func (c *Coordinator) recordWake(v reconcile.View, t reconcile.Item, last int) e
 				}
 				current.DeferredRefresh = 0
 			}
+			tx.ResumeCapacity(&current, last, c.now())
 			current.Seen, current.Woke, current.Parked, current.Unsure = last, c.now(), false, false
 			if h, ok := tx.PendingTurn(t.Item, current); ok && h.Handoff.Offer <= last {
 				if _, handed := tx.HandTurn(t.ID, current.ID, c.now()); handed {
@@ -155,4 +114,39 @@ func (c *Coordinator) recordWake(v reconcile.View, t reconcile.Item, last int) e
 		}
 		return nil
 	})
+}
+
+// For a yield or recall, a background job is never an idle prompt.
+func canSend(tx *control.Tx, v reconcile.View, t reconcile.Item) bool {
+	at := t.Current
+	_, observed := v.Fleet.Parked[at.ID]
+	if at.Loan.Resume > at.Seen || tx.RecallingLoan(at) {
+		return observed && !t.Session.SignedOut && !subscriptionLimited(&v.Fleet, at)
+	}
+	if at.Loan.Recall {
+		return !t.Session.Background && !t.Session.AtDialog() && !t.Session.SignedOut
+	}
+	return true
+}
+
+// Remember uncertain delivery across a restart, so a retry checks prompt
+// input before typing. A checkpoint may arrive after the pass's read.
+func (c *Coordinator) sendMessage(cfg *hosts.Config, t reconcile.Item, text string) error {
+	at := t.Current
+	if at.Loan.From != "" || at.CI.Request != 0 {
+		err := write(c.Service.Store, func(tx *control.Tx) error {
+			current, _ := tx.Attempt(at.ID)
+			if current.State != "running" || current.Loan != at.Loan || current.CI != at.CI || current.Parked {
+				return fmt.Errorf("session changed during capacity handoff")
+			}
+			current.Unsure = true
+			tx.PutAttempt(current)
+			return tx.Err()
+		})
+		if err != nil {
+			return err
+		}
+	}
+	_, err := c.send(cfg, t, text, at.Unsure)
+	return err
 }

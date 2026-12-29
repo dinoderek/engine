@@ -54,11 +54,12 @@ const (
 // Merged is merge's reply. A plan's final PR's merge also gives the head
 // it merged at and, once landed, the merge commit its default branch holds.
 type Merged struct {
-	Outcome string `json:"outcome"`
-	Code    string `json:"code"`
-	Reason  string `json:"reason"`
-	Head    string `json:"head,omitempty"`
-	Commit  string `json:"commit,omitempty"`
+	RunningCI bool   `json:"running_ci,omitempty"`
+	Outcome   string `json:"outcome"`
+	Code      string `json:"code"`
+	Reason    string `json:"reason"`
+	Head      string `json:"head,omitempty"`
+	Commit    string `json:"commit,omitempty"`
 	// Behind is set when the merge was made while the head was behind.
 	Behind *LandedBehind `json:"behind,omitempty"`
 	// Refresh, on a head handed back as behind, is what the operator's map
@@ -141,10 +142,12 @@ func Merge(d Deps, r MergeRequest) (Merged, error) {
 	}
 	if r.Plan != nil {
 		if verdict, done, err := judgePlan(d, r, out, p); err != nil || done {
+			verdict.RunningCI = verdict.Code == CodePendingChecks && runningCI(p, r.Plan.Checks)
 			return verdict, err
 		}
 	}
 	if verdict, done := judge(p, r.Head); done {
+		verdict.RunningCI = r.Plan != nil && verdict.Code == CodePendingChecks && runningCI(p, r.Plan.Checks)
 		// A fresh rule never authorized a merge we found already made.
 		// Numeric approvals also support callers without saved readback.
 		permitted := r.Behind != nil && r.Behind.Rule == nil

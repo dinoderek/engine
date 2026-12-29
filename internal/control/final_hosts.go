@@ -76,10 +76,22 @@ func combinedTurns(turns map[string]Finalisation) *Finalisation {
 	return nil
 }
 
-func sweepRepo(tx *Tx, repo Item, now time.Time, keep KeepTurn) {
+func (s Service) sweepRepo(tx *Tx, repo Item, now time.Time, keep KeepTurn) {
 	turns := tx.FinalByHost(repo)
 	for host, f := range turns {
-		if h := f.Holder; h != nil && h.Pending() {
+		h := f.Holder
+		if h != nil && s.merging(h.Task) {
+			continue
+		}
+		if h != nil && !h.Recalled.IsZero() && now.Sub(h.Recalled) >= FinalOfferWait {
+			if err := waiterReady(tx, *h); err != nil {
+				repo, _ = f.releaseTurn(tx, coordinatorActor, repo, messageOf(err), now)
+			} else {
+				repo = returnRecall(tx, repo, f, now)
+			}
+			continue
+		}
+		if h != nil && h.Pending() {
 			repo = sweepOffer(tx, repo, f, *h, now)
 		} else if h != nil {
 			why, overdue := lapsed(tx, *h, now)
