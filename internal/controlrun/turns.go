@@ -29,11 +29,12 @@ type settling struct {
 func (c *Coordinator) settleTurns(seen reconcile.Fleet) error {
 	return write(c.Service.Store, func(tx *control.Tx) error {
 		s := settling{tx: tx, fleet: seen, parked: map[string]sleeper{}}
-		s.fleet.Now, s.fleet.Limits, s.fleet.Hosts = c.now(), control.HarnessLimits(tx), slices.Clone(seen.Hosts)
-		for i := range s.fleet.Hosts {
-			s.fleet.Hosts[i].Sessions = maps.Clone(s.fleet.Hosts[i].Sessions)
-		}
+		s.fleet.Now, s.fleet.Limits, s.fleet.Hosts = c.now(), control.HarnessLimits(tx), copyLoads(seen.Hosts)
 		sleepers := parkFleet(tx, &s.fleet)
+		if s.returnWaitingLoans(sleepers) {
+			s.fleet.Hosts = copyLoads(seen.Hosts)
+			sleepers = parkFleet(tx, &s.fleet)
+		}
 		s.running = s.fleet.Running()
 		for _, p := range sleepers {
 			s.parked[p.at.ID] = p
@@ -135,7 +136,7 @@ func (s settling) unconfirmed(turn control.FinalTurn) {
 func (s settling) unable(at control.Attempt, sess reconcile.Session) string {
 	p, sleeps := s.parked[at.ID]
 	switch {
-	case at.Loan.From != "" && !sleeps:
+	case at.Loan.From != "":
 		return "its borrowed slot has not been returned"
 	case at.APIKeyName == "" && s.fleet.AtLimit(at.Host, at.Harness):
 		return at.Harness + " is at a usage limit there"
@@ -218,4 +219,12 @@ func (c *Coordinator) raiseTurns(plan control.Item) error {
 		}
 	}
 	return nil
+}
+
+func copyLoads(in []reconcile.HostLoad) []reconcile.HostLoad {
+	out := slices.Clone(in)
+	for i := range out {
+		out[i].Sessions = maps.Clone(in[i].Sessions)
+	}
+	return out
 }

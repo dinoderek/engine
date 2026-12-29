@@ -39,6 +39,9 @@ type Finalisation struct {
 // FinalTurn is one acceptance task's request for its repository's turn,
 // waiting, offered (Pending) or granted.
 type FinalTurn struct {
+	// Recalled bounds the merge hold even when an external blocker
+	// interrupts the capacity delay credited from Paused.
+	Recalled  time.Time     `json:"recalled,omitzero"`
 	Paused    time.Time     `json:"paused,omitzero"`
 	Remaining time.Duration `json:"remaining,omitempty"`
 	Kept      bool          `json:"kept,omitempty"`

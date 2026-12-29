@@ -97,7 +97,7 @@ func (s settling) owner(at control.Attempt) {
 	now := s.fleet.Now
 	h, ok := s.fleet.Host(at.Host)
 	if !ok || !counted(h) {
-		s.tx.ObserveRecall(at, false, now)
+		s.tx.InterruptRecall(at, now)
 		return
 	}
 	p, sleeps := s.parked[at.ID]
@@ -106,7 +106,7 @@ func (s settling) owner(at control.Attempt) {
 			s.tx.ResumeCapacity(&at, at.CI.Request, now)
 			s.tx.PutAttempt(at)
 		} else {
-			s.tx.ObserveRecall(at, false, now)
+			s.tx.InterruptRecall(at, now)
 		}
 		return
 	}
@@ -124,7 +124,7 @@ func (s settling) owner(at control.Attempt) {
 	// An operator message can recall the slot while CI is still running.
 	// Charge that time until the external wait actually ends.
 	if p.blocked || s.fleet.AtLimit(at.Host, at.Harness) || s.tx.BoundCI(at) && at.CI.Ready == 0 {
-		s.tx.ObserveRecall(at, false, now)
+		s.tx.InterruptRecall(at, now)
 		return
 	}
 	s.tx.PauseRecall(at, now)
@@ -180,10 +180,10 @@ func (s settling) matchRecalls(sleepers []sleeper) {
 			continue
 		}
 		for _, q := range sleepers {
-			if q.message == 0 || s.fleet.Parked[q.at.ID] || q.at.CI.Borrower == "" || p.at.Harness != q.at.Harness || p.heavy != q.heavy {
+			if q.message == 0 || s.fleet.Parked[q.at.ID] || q.at.CI.Borrower == "" {
 				continue
 			}
-			if p.at.Host != q.at.Host && s.running[p.at.Harness] < s.fleet.Caps[p.at.Harness] {
+			if p.at.Host != q.at.Host && (p.at.Harness != q.at.Harness || s.running[p.at.Harness] < s.fleet.Caps[p.at.Harness]) {
 				continue
 			}
 			if s.transfer(owner, q.at.ID, b) {
@@ -209,4 +209,25 @@ func (s settling) transfer(owner control.Attempt, from string, b control.Attempt
 	s.tx.PutAttempt(owner)
 	s.tx.PutAttempt(donor)
 	return true
+}
+
+// A borrower that has parked for its own turn or queue has returned
+// its loan. Restore the holder's charge before deciding any offers.
+// A checkpoint yield instead retains the pending resume until delivery.
+func (s settling) returnWaitingLoans(sleepers []sleeper) bool {
+	changed := false
+	for _, p := range sleepers {
+		b := p.at
+		if b.Loan.From == "" || b.Loan.Resume != 0 || p.blocked {
+			continue
+		}
+		if owner, ok := s.tx.Attempt(b.Loan.From); ok && owner.CI.Borrower == b.ID {
+			owner.CI.Borrower = ""
+			s.tx.PutAttempt(owner)
+		}
+		b.Loan = control.Loan{}
+		s.tx.PutAttempt(b)
+		changed = true
+	}
+	return changed
 }

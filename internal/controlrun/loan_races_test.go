@@ -103,6 +103,12 @@ func (r *loanRig) cap(n int) {
 // not bypass the fleet cap, and the older yield resumes first.
 func TestTwoRecallsShareCapacityInAgeOrder(t *testing.T) {
 	t.Parallel()
+	for name, mixed := range map[string]bool{"same harness": false, "mixed weight and harness": true} {
+		t.Run(name, func(t *testing.T) { t.Parallel(); twoRecalls(t, mixed) })
+	}
+}
+
+func twoRecalls(t *testing.T, mixed bool) {
 	r := waitingCI(t)
 	r.splits(0)
 	r.run(r.first).Record.Heavy = false
@@ -119,6 +125,22 @@ func TestTwoRecallsShareCapacityInAgeOrder(t *testing.T) {
 	if r.attempt(r.other).Loan.From != r.firstW.Attempt || r.attempt(r.borrower).Loan.From != r.holder.Attempt {
 		t.Fatal("missing paired loans")
 	}
+	if mixed {
+		// Give the second pair a different live harness and heavy charge.
+		r.cap(4)
+		r.c.Config.Harnesses["codex"] = r.c.Config.Harnesses["claude"]
+		for _, task := range []control.Item{r.first, r.other} {
+			run := r.run(task)
+			run.Record.Heavy, run.Record.Harness = true, "codex"
+			mutate(t, r.c.Service.Store, func(tx *control.Tx) error {
+				it, _ := tx.Item(task.ID)
+				at, _ := tx.Attempt(it.Attempt)
+				at.Harness = "codex"
+				tx.PutAttempt(at)
+				return nil
+			})
+		}
+	}
 	clear(r.woke)
 	r.ci.pending = false
 	r.pass(time.Minute)
@@ -130,7 +152,9 @@ func TestTwoRecallsShareCapacityInAgeOrder(t *testing.T) {
 		t.Fatal(out)
 	}
 	r.idle(r.other)
-	r.h.status.Slots = 5
+	if !mixed {
+		r.h.status.Slots = 5
+	}
 	r.pass(time.Minute)
 	if r.woke[windowOf(r.acc)] != 1 || r.woke[windowOf(r.first)] != 0 || r.attempt(competing).ID != "" {
 		t.Fatalf("first opening %v", r.woke)
@@ -141,15 +165,89 @@ func TestTwoRecallsShareCapacityInAgeOrder(t *testing.T) {
 	if r.woke[windowOf(r.first)] != 1 || r.attempt(competing).ID != "" {
 		t.Fatalf("second opening %v", r.woke)
 	}
-	r.cap(3)
+	if mixed {
+		r.h.status.Slots, r.h.status.HeavySlots = 3, 2
+	} else {
+		r.cap(3)
+	}
 	r.pass(time.Minute)
 	if r.woke[windowOf(r.other)] != 1 || r.woke[windowOf(r.borrower)] != 0 {
 		t.Fatalf("older yield %v", r.woke)
 	}
-	r.cap(4)
+	if mixed {
+		r.h.status.Slots = 4
+	} else {
+		r.cap(4)
+	}
 	r.pass(time.Minute)
 	r.pass(time.Minute)
 	if r.woke[windowOf(r.borrower)] != 1 || r.woke[windowOf(r.other)] != 1 || r.attempt(competing).ID != "" {
 		t.Fatalf("resumes %v", r.woke)
+	}
+}
+
+func TestSignOutInterruptsCreditWithoutResettingRecall(t *testing.T) {
+	t.Parallel()
+	r := waitingCI(t)
+	r.lend()
+	deadline := r.turn().Holder.Deadline
+	r.ci.pending = false
+	r.pass(time.Minute)
+	recall := r.now
+	r.h.status.SignedOut = []string{"claude"}
+	r.pass(2 * time.Minute)
+	if h := r.turn().Holder; !h.Paused.IsZero() || !h.Recalled.Equal(recall) {
+		t.Fatalf("blocked %+v", h)
+	}
+	r.restart()
+	r.h.status.SignedOut = nil
+	r.pass(3 * time.Minute)
+	if h := r.turn().Holder; !h.Paused.Equal(r.now) || !h.Recalled.Equal(recall) {
+		t.Fatalf("recovered %+v", h)
+	}
+	r.pass(5 * time.Minute)
+	f := r.turn()
+	if f.Holder != nil || f.Waiting[0].Remaining != deadline.Sub(recall)-3*time.Minute {
+		t.Fatalf("wrong balance %+v", f)
+	}
+}
+
+func TestBorrowedAcceptanceWaitsForIndependentCapacity(t *testing.T) {
+	t.Parallel()
+	r := waitingCI(t)
+	r.lend()
+	// Move the fixture's single task plan into its own repository with
+	// an integrated tip, as a second acceptance session.
+	mutate(t, r.c.Service.Store, func(tx *control.Tx) error {
+		repo, _ := tx.Item(r.plan.Repo)
+		repo.ID, repo.Final = "r901", nil
+		tx.PutItem(repo)
+		it, _ := tx.Item(r.borrower.ID)
+		p, _ := tx.Item(it.Plan)
+		source, _ := tx.Item(r.plan.ID)
+		p.Repo, it.Repo = repo.ID, repo.ID
+		p.Delivery, p.Integration, p.Gates = source.Delivery, source.Integration, source.Gates
+		tx.PutItem(it)
+		tx.PutItem(p)
+		return nil
+	})
+	r.execute(r.worker(r.borrower), control.Request{Op: "final-turn", ID: r.borrower.ID})
+	r.idle(r.borrower)
+	r.h.status.Checkpoints = false
+	settle := func() {
+		if err := r.c.settleTurns(r.c.fleet(r.c.Config, r.c.Host)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	settle()
+	r.restart()
+	settle()
+	if control.Final(r.item("r901")).Holder != nil || r.attempt(r.acc).Parked || r.attempt(r.borrower).Loan.From != "" {
+		t.Fatal("borrower took its own loan as a grant")
+	}
+	r.h.status.Slots = 2
+	settle()
+	if h := control.Final(r.item("r901")).Holder; h == nil || !h.Pending() {
+		t.Fatalf("no independent offer %+v", h)
 	}
 }

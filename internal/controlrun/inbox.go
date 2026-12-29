@@ -166,7 +166,7 @@ func canSend(v reconcile.View, t reconcile.Item) bool {
 	at := t.Current
 	_, observed := v.Fleet.Parked[at.ID]
 	if at.Loan.Resume > at.Seen || at.CI.Borrower != "" {
-		return observed && !t.Session.SignedOut
+		return observed && !t.Session.SignedOut && !v.Fleet.AtLimit(at.Host, at.Harness)
 	}
 	if at.Loan.Recall {
 		return !t.Session.Background && !t.Session.AtDialog() && !t.Session.SignedOut

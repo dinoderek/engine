@@ -146,6 +146,9 @@ func (t *Tx) PauseRecall(at Attempt, now time.Time) {
 	f := t.turnOf(repo, item.ID)
 	h := f.Holder
 	if h != nil && h.Attempt == at.ID && h.Paused.IsZero() && now.Before(h.Deadline) {
+		if h.Recalled.IsZero() {
+			h.Recalled = now
+		}
 		h.Paused = now
 		putFinal(t, repo, f)
 	}
@@ -161,9 +164,9 @@ func (t *Tx) ResumeCapacity(at *Attempt, last int, now time.Time) {
 	item := t.item(at.Item)
 	repo := t.item(item.Repo)
 	f := t.turnOf(repo, item.ID)
-	if h := f.Holder; h != nil && h.Attempt == at.ID && !h.Paused.IsZero() {
-		h.Deadline = h.Deadline.Add(now.Sub(h.Paused))
-		h.Paused = time.Time{}
+	if h := f.Holder; h != nil && h.Attempt == at.ID && !h.Recalled.IsZero() {
+		h.creditPause(now)
+		h.Recalled = time.Time{}
 		h.Handoff = Handoff{}
 		putFinal(t, repo, f)
 	}
@@ -178,8 +181,14 @@ func (t *Tx) ResumeCapacity(at *Attempt, last int, now time.Time) {
 // reuses the bounded handoff and starts only the unspent window.
 func returnRecall(tx *Tx, repo Item, f Finalisation, now time.Time) Item {
 	h := *f.Holder
+	h.creditPause(now)
+	if !now.Before(h.Deadline) {
+		released, _ := f.releaseTurn(tx, coordinatorActor, repo, "its deadline passed during recall", now)
+		return released
+	}
+	h.Recalled = time.Time{}
 	dropFinalEntry(tx, h.Task, h.Request)
-	h.Remaining = h.Deadline.Sub(h.Paused)
+	h.Remaining = h.Deadline.Sub(now)
 	h.Request, h.Granted, h.Deadline, h.Paused = 0, time.Time{}, time.Time{}, time.Time{}
 	f.Holder, f.Waiting = nil, append([]FinalTurn{h}, f.Waiting...)
 	tx.AppendUpdate(coordinatorActor, Request{ID: h.Task, ReplyTo: h.Asked}, KindFinalReturned, "Capacity recall is still waiting. First place and remaining time retained. Revalidate the base after reacquiring the turn.", now)
@@ -235,4 +244,24 @@ func (t *Tx) ObserveRecall(at Attempt, failed bool, now time.Time) {
 		h.Confirmed = now
 		h.Failure = "the capacity handoff has not completed"
 	})
+}
+
+func (h *FinalTurn) creditPause(now time.Time) {
+	if !h.Paused.IsZero() {
+		h.Deadline = h.Deadline.Add(now.Sub(h.Paused))
+		h.Paused = time.Time{}
+	}
+}
+
+// InterruptRecall charges external holds normally without resetting the
+// elapsed ten-minute recall limit.
+func (t *Tx) InterruptRecall(at Attempt, now time.Time) {
+	item := t.item(at.Item)
+	repo := t.item(item.Repo)
+	f := t.turnOf(repo, item.ID)
+	if h := f.Holder; h != nil && h.Attempt == at.ID && !h.Paused.IsZero() {
+		h.creditPause(now)
+		h.Handoff.Unconfirmed()
+		putFinal(t, repo, f)
+	}
 }

@@ -1,7 +1,6 @@
 package controlrun
 
 import (
-	"maps"
 	"slices"
 
 	"github.com/dinoderek/engine/internal/control"
@@ -49,10 +48,7 @@ func (c *Coordinator) retryLoan(tx *control.Tx, at control.Attempt, item control
 		_, err := c.Service.Reassign(at.ID, at.RunID, item.Version, "the CI loan was recalled before launch")
 		return false, err
 	}
-	f.Hosts = slices.Clone(f.Hosts)
-	for i := range f.Hosts {
-		f.Hosts[i].Sessions = maps.Clone(f.Hosts[i].Sessions)
-	}
+	f.Hosts = copyLoads(f.Hosts)
 	mergeCapacity(tx, &f)
 	h, ok := f.Host(at.Host)
 	if !ok || !counted(h) || !h.Status.Checkpoints || h.Heavy > h.Status.HeavySlots || f.Running()[at.Harness] > f.Caps[at.Harness] {
