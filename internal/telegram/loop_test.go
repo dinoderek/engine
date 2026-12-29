@@ -40,6 +40,14 @@ func (f *botServer) setFailures(method string, count int) {
 	f.failures[method] = count
 }
 
+// offset is the offset of the bot's ith poll. A cancelled poll's handler can
+// outlive the loop that made it, so the calls are read under the lock.
+func (f *botServer) offset(i int) float64 {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.calls["getUpdates"][i]["offset"].(float64)
+}
+
 func fakeBot(t *testing.T) (Bot, *botServer) {
 	t.Helper()
 	f := &botServer{calls: map[string][]map[string]any{}, failures: map[string]int{}, next: 10}
@@ -344,7 +352,7 @@ func TestRunPollsAndPersistsOffsetBeforeRestart(t *testing.T) {
 	if err != nil || offset != 701 || len(rows) != 1 || !rows[0].Settled {
 		t.Fatalf("poll state %+v %d %v", rows, offset, err)
 	}
-	if got := f.calls["getUpdates"][0]["offset"].(float64); got != 0 {
+	if got := f.offset(0); got != 0 {
 		t.Fatalf("first offset %v", got)
 	}
 	path := filepath.Join(t.TempDir(), "restart.db")
@@ -365,7 +373,7 @@ func TestRunPollsAndPersistsOffsetBeforeRestart(t *testing.T) {
 		}
 	}
 	l.poll(ctx2)
-	if got := f.calls["getUpdates"][1]["offset"].(float64); got != 701 {
+	if got := f.offset(1); got != 701 {
 		t.Fatalf("restart offset %v", got)
 	}
 }

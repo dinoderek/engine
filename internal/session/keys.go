@@ -148,6 +148,37 @@ func (t *Tmux) Submit(id, text string, before func(string) error) error {
 	return err
 }
 
+// Resend sends text again after a try whose outcome is unknown. It looks at the
+// input box first: one that still holds text gets Enter alone, an empty one,
+// or a screen with none it can find, is typed into as Type does, and one that
+// holds anything else is left alone, with ErrUnsent. Before it sends, it calls
+// before; an error sends nothing.
+func (t *Tmux) Resend(id, text string, before func(string) error) error {
+	screen, err := t.Screen(id)
+	if err != nil {
+		return err
+	}
+	box, _ := InputLine(screen)
+	if whole, ok := InputText(screen); ok {
+		box = whole
+	}
+	if box != "" && !showsText(box, text) {
+		return ErrUnsent
+	}
+	if err := before(text); err != nil {
+		return err
+	}
+	if box == "" {
+		return t.Type(id, text)
+	}
+	target := sessionTarget + id
+	if err := t.leaveMode(target); err != nil {
+		return err
+	}
+	_, err = t.tmux("send-keys", "-t", target, "Enter")
+	return err
+}
+
 // leaveMode takes the pane out of copy or view mode, if it is in one.
 func (t *Tmux) leaveMode(target string) error {
 	mode, err := t.tmux("display-message", "-p", "-t", target, "#{pane_in_mode}")

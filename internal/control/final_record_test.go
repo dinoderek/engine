@@ -116,7 +116,7 @@ func TestDeliveryIsRecordedOnceAndDeliversThePlan(t *testing.T) {
 			t.Fatal("an integrated task of the delivered plan still blocks another plan")
 		}
 	})
-	if d.holder(t) != o.acc.ID || len(kinds(t, d.s, d.acc.ID, KindFinalReleased)) != 1 || len(kinds(t, d.s, d.plan.ID, KindDelivered)) != 1 {
+	if d.holder(t) != "" || d.passOn(t, true) != o.acc.ID || len(kinds(t, d.s, d.acc.ID, KindFinalReleased)) != 1 || len(kinds(t, d.s, d.plan.ID, KindDelivered)) != 1 {
 		t.Fatalf("delivery did not pass the turn on: holder %q", d.holder(t))
 	}
 	if err := d.s.RecordDelivered(d.acc.ID, req.ID, sha('c'), sha('7'), nil); err != nil {

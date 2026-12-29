@@ -1,6 +1,7 @@
 package controlrun
 
 import (
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -139,6 +140,29 @@ func TestAnIntegrateTurnWakeWaitsForCapacity(t *testing.T) {
 	pass(t, d.c)
 	if e := d.pendingRequest(d.two); wakes[windowOf(d.two)] != 1 || !e.TurnAt.Equal(d.c.now()) {
 		t.Fatalf("two woken %d times, turn at %v; want once, its clock started at %v", wakes[windowOf(d.two)], e.TurnAt, d.c.now())
+	}
+}
+
+// A session that cannot be woken keeps none of its plan's others waiting.
+func TestAFailedWakeKeepsNoOtherSessionWaiting(t *testing.T) {
+	t.Parallel()
+	d := startedDelivery(t, false)
+	wakes := map[string]int{}
+	d.c.Wake = func(s reconcile.Session, _ string) error {
+		wakes[s.Name]++
+		if s.Name == windowOf(d.one) {
+			return errors.New("tmux refused")
+		}
+		return nil
+	}
+	for _, task := range []control.Item{d.one, d.two} {
+		sessionWindow(d.h, task).State = session.StateWaiting
+		execute(t, d.c.Service, control.Request{Op: "say", ID: task.ID, Body: "news"})
+	}
+	pass(t, d.c)
+	pass(t, d.c)
+	if one, two := wakes[windowOf(d.one)], wakes[windowOf(d.two)]; one != 2 || two != 1 {
+		t.Fatalf("typed %d times into the one that refuses and %d into the other, want 2 and 1", one, two)
 	}
 }
 

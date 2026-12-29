@@ -62,6 +62,13 @@ func (f Fleet) gate(host, harness string) (open, one bool, why string) {
 	return true, true, ""
 }
 
+// AtLimit reports whether a usage limit keeps harness from running on host
+// now.
+func (f Fleet) AtLimit(host, harness string) bool {
+	open, _, _ := f.gate(host, harness)
+	return !open
+}
+
 // KnownReset reports whether resetsAt, a limit's reset in epoch seconds,
 // is known: later than ended, when the limit ended its attempt. Zero, a stale
 // reset or a skewed clock's is unknown.

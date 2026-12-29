@@ -128,6 +128,10 @@ func TestMergeTriggerSeesHeldRequestsAndOverdueTurns(t *testing.T) {
 	if got := (MergeTrigger{}).Observe(turn); len(got) != 1 || got[0].Cause != CauseFinalTurn {
 		t.Fatalf("turn %+v", got)
 	}
+	turn.Tasks[0].FinalTurn = &control.FinalTurn{Task: "t7", Plan: "p1", Attempt: "a7", Handoff: control.Handoff{Offer: 9}}
+	if got := (MergeTrigger{}).Observe(turn); len(got) != 0 {
+		t.Fatalf("a turn only offered is overdue: %+v", got)
+	}
 	turn.Tasks[0].FinalTurn.Deadline = t0.Add(time.Second)
 	running := overdueView(CauseChecks)
 	running.Tasks[0].State = "running"

@@ -114,6 +114,9 @@ func turns(roots []control.Item, children map[string][]string, ranks map[string]
 
 func (c *Coordinator) laterTurn(ctx context.Context, t turn, cfg *hosts.Config, local hosts.Host) error {
 	fleet := c.fleet(cfg, local)
+	if err := c.settleTurns(fleet); err != nil {
+		return err
+	}
 	return read(c.Service.Store, func(tx *control.Tx) error {
 		mergeCapacity(tx, &fleet)
 		v := c.view(tx, t.plan, fleet)

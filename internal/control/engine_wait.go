@@ -13,8 +13,9 @@ type EngineWait struct {
 	Reason string `json:"reason,omitempty"`
 	// Request is the update the session waits on an answer to.
 	Request int `json:"request,omitempty"`
-	// Message is the oldest update not yet delivered: for WaitCapacity, and,
-	// with no reason, once a slot is reserved to deliver it.
+	// Message is the oldest update not yet delivered: for WaitCapacity, for a
+	// turn on offer, and, with no reason, once a slot is reserved to deliver
+	// it.
 	Message int `json:"message,omitempty"`
 }
 
@@ -41,10 +42,14 @@ func (t *Tx) WaitsOnEngine(item Item) bool {
 
 // AwaitsTurn is at's request for its repository's finalisation turn while at,
 // item's current execution, waits on it: the request stands in its host's
-// wait list, or was answered after a wait and at has not learned of it.
+// wait list or is offered the turn, or was answered after a wait and at has
+// not learned of it.
 func (t *Tx) AwaitsTurn(item Item, at Attempt) (Update, bool) {
 	if item.Attempt != at.ID || !turnState(item) {
 		return Update{}, false
+	}
+	if h, ok := t.PendingTurn(item, at); ok {
+		return t.update(h.Asked), true
 	}
 	for _, w := range t.FinalByHost(t.item(item.Repo))[at.Host].Waiting {
 		if w.Task == item.ID && w.Attempt == at.ID {
@@ -61,7 +66,7 @@ func (t *Tx) AwaitsTurn(item Item, at Attempt) (Update, bool) {
 		}
 		// A turn granted in the request's own transaction was in its reply,
 		// and an execution that wrote since the answer was at work.
-		told := u.ID <= at.Seen || u.At.Equal(ask.At) || t.NewestBy(at.ID) >= u.ID
+		told := u.Told || u.ID <= at.Seen || u.At.Equal(ask.At) || t.NewestBy(at.ID) >= u.ID
 		return ask, !told
 	}
 	return Update{}, false
