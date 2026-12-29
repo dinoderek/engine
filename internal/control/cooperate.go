@@ -139,19 +139,29 @@ func (t *Tx) QueueCI(e QueueEntry, pending bool, now time.Time) {
 	t.PutAttempt(at)
 }
 
-// PauseRecall freezes only a runnable holder's capacity delay.
-func (t *Tx) PauseRecall(at Attempt, now time.Time) {
+// TrackRecall bounds every recall, including those during external CI.
+// Only a runnable holder waiting on capacity receives deadline credit.
+func (t *Tx) TrackRecall(at Attempt, now time.Time, credit bool) {
 	item := t.item(at.Item)
 	repo := t.item(item.Repo)
 	f := t.turnOf(repo, item.ID)
 	h := f.Holder
-	if h != nil && h.Attempt == at.ID && h.Paused.IsZero() && now.Before(h.Deadline) {
-		if h.Recalled.IsZero() {
-			h.Recalled = now
-		}
-		h.Paused = now
-		putFinal(t, repo, f)
+	if h == nil || h.Attempt != at.ID || h.Pending() || h.Paused.IsZero() && !now.Before(h.Deadline) {
+		return
 	}
+	if !h.Recalled.IsZero() && credit == !h.Paused.IsZero() {
+		return
+	}
+	if h.Recalled.IsZero() {
+		h.Recalled = now
+	}
+	if credit {
+		h.Paused = now
+	} else {
+		h.creditPause(now)
+		h.Handoff.Unconfirmed()
+	}
+	putFinal(t, repo, f)
 }
 
 func (t *Tx) ResumeCapacity(at *Attempt, last int, now time.Time) {

@@ -1,6 +1,10 @@
 package reconcile
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/dinoderek/engine/internal/control"
+)
 
 func TestCreditsReplaceOnlyCompatibleExecutorsAfterOrdinaryPlacement(t *testing.T) {
 	t.Parallel()
@@ -29,5 +33,24 @@ func TestCreditsReplaceOnlyCompatibleExecutorsAfterOrdinaryPlacement(t *testing.
 		if p := g.Place([]Want{w})[0]; p.Wait == "" {
 			t.Errorf("incompatible %+v", p)
 		}
+	}
+}
+
+func TestCreditUsesOnlyItsOwnEligibleHarness(t *testing.T) {
+	t.Parallel()
+	f := fleet(0)
+	f.Hosts[0].Harnesses = []string{"claude", "codex"}
+	f.Hosts[0].Sessions = map[string]int{"codex": 1}
+	f.Caps["codex"] = 2
+	f.HarnessRatio["codex"] = 1
+	f.HarnessRatio["claude"] = 9
+	f.Credits = []Credit{{Attempt: "a1", Host: "devbox", Harness: "codex"}}
+	got := f.Place([]Want{{Executor: true, Harness: "claude"}, {Executor: true}})
+	if got[0].Wait == "" || got[1].Harness != "codex" || got[1].Lender != "a1" || got[1].Rule != control.RuleRatio {
+		t.Fatal(got)
+	}
+	delete(f.HarnessRatio, "codex")
+	if f.Place([]Want{{Executor: true}})[0].Wait == "" {
+		t.Fatal("ignored ratio exclusion")
 	}
 }

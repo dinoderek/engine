@@ -15,8 +15,21 @@ type Credit struct {
 // borrow runs the ordinary eligibility and placement rules again with
 // only this credit available. The fleet totals already charge the owner.
 func (f Fleet) borrow(w Want, running map[string]int, probed map[pair]bool, used map[string]bool) Placement {
+	names, rule, err := f.harnesses(w, running)
+	if err == nil {
+		for _, name := range names {
+			w.Harness, w.Pin = name, rule
+			if p := f.matchCredit(w, running, probed, used); p.Lender != "" {
+				return p
+			}
+		}
+	}
+	return Placement{Wait: "no compatible loan"}
+}
+
+func (f Fleet) matchCredit(w Want, running map[string]int, probed map[pair]bool, used map[string]bool) Placement {
 	for _, c := range f.Credits {
-		if used[c.Attempt] || c.Heavy != f.heavy(w) || running[c.Harness] < 1 {
+		if c.Harness != w.Harness || used[c.Attempt] || c.Heavy != f.heavy(w) || running[c.Harness] < 1 {
 			continue
 		}
 		load := maps.Clone(running)
@@ -28,7 +41,7 @@ func (f Fleet) borrow(w Want, running map[string]int, probed map[pair]bool, used
 			return p
 		}
 	}
-	return Placement{Wait: "no compatible loan"}
+	return Placement{}
 }
 
 // Place walks the wanted items in start order and gives each the eligible

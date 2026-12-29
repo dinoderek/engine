@@ -122,11 +122,11 @@ func (s settling) owner(at control.Attempt) {
 	}
 	// An operator message can recall the slot while CI is still running.
 	// Charge that time until the external wait actually ends.
-	if p.blocked || subscriptionLimited(&s.fleet, at) || s.tx.BoundCI(at) && at.CI.Ready == 0 {
-		s.tx.InterruptRecall(at, now)
+	external := p.blocked || subscriptionLimited(&s.fleet, at) || s.tx.BoundCI(at) && at.CI.Ready == 0
+	s.tx.TrackRecall(at, now, !external)
+	if external {
 		return
 	}
-	s.tx.PauseRecall(at, now)
 	s.tx.ObserveRecall(at, !s.fleet.Parked[at.ID] || s.unresponsive(b), now)
 }
 

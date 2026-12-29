@@ -287,3 +287,27 @@ func TestRecallPreservesIndependentHostAndHarnessCapacity(t *testing.T) {
 		t.Fatalf("protected %+v", f)
 	}
 }
+
+func TestOperatorRecallDuringPendingCIReturnsHoldOnTime(t *testing.T) {
+	t.Parallel()
+	r := waitingCI(t)
+	r.lend()
+	deadline := r.turn().Holder.Deadline
+	execute(t, r.c.Service, control.Request{Op: "say", ID: r.acc.ID, Body: "please check"})
+	r.pass(time.Minute)
+	start := r.now
+	if h := r.turn().Holder; !h.Recalled.Equal(start) || !h.Paused.IsZero() {
+		t.Fatalf("recall %+v", h)
+	}
+	r.restart()
+	r.pass(control.FinalOfferWait - time.Second)
+	if h := r.turn().Holder; h == nil || h.Deadline != deadline || !h.Paused.IsZero() {
+		t.Fatalf("before return %+v", h)
+	}
+	r.pass(time.Second)
+	f := r.turn()
+	if f.Holder != nil || len(f.Waiting) < 2 || f.Waiting[0].Task != r.acc.ID || f.Waiting[0].Remaining != deadline.Sub(r.now) {
+		t.Fatalf("after return %+v", f)
+	}
+	r.checkpoint("yield")
+}

@@ -66,7 +66,7 @@ func TestRecallNeverWithdrawsALiveMerge(t *testing.T) {
 		if !tx.BoundCI(at) || !at.CI.Queued {
 			t.Error(at.CI)
 		}
-		tx.PauseRecall(at, now)
+		tx.TrackRecall(at, now, true)
 		return tx.Err()
 	}); err != nil {
 		t.Fatal(err)
