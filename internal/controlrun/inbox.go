@@ -43,11 +43,8 @@ func (c *Coordinator) wakeMessages(tx *control.Tx, v reconcile.View, cfg *hosts.
 			continue
 		}
 		if _, err := c.send(cfg, t, text, at.Unsure); err != nil {
-			if at.Unsure { // as above
-				c.log("wake of %s: %v", t.ID, err)
-				continue
-			}
-			return err
+			c.log("wake of %s: %v", t.ID, err) // nor does one that cannot be woken
+			continue
 		}
 		if err := c.recordWake(v, t, last); err != nil {
 			return err
