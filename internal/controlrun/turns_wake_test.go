@@ -95,6 +95,63 @@ func TestARetryStartsNoTurnForASessionThatCannotRun(t *testing.T) {
 	}
 }
 
+// holds runs 80 passes of 30 seconds and counts those whose merge step finds
+// merges held, and the most in a row. One pass in every finds first at work:
+// all of it, or with within only its first read.
+func (r *contention) holds(every int, within bool) (held, longest int) {
+	r.t.Helper()
+	run := 0
+	for i := 1; i <= 80; i++ {
+		r.now = r.now.Add(30 * time.Second)
+		if err := r.c.Service.SweepFinalTurns(nil); err != nil {
+			r.t.Fatal(err)
+		}
+		if r.turn().Holder == nil {
+			run = 0
+		} else {
+			held, run = held+1, run+1
+		}
+		longest = max(longest, run)
+		if i%every == 0 {
+			r.busy(r.first)
+			if err := r.c.settleTurns(r.c.fleet(r.c.Config, r.c.Host)); err != nil {
+				r.t.Fatal(err)
+			}
+		}
+		if within {
+			r.idle(r.first)
+		}
+		r.pass(0)
+		r.idle(r.first)
+	}
+	return held, longest
+}
+
+// While its wake keeps failing, a session that is at work now and then wins its
+// offers no more time: merges run as much as if it had stayed at its prompt.
+func TestInterruptionsDoNotProlongAFailingOffersHold(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		every  int
+		within bool // one pass: a read shows it at work, the next does not
+	}{
+		"never": {every: 1000}, "every other pass": {every: 2}, "now and then": {every: 6}, "rarely": {every: 19},
+		"within a pass": {every: 10, within: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			r := newContention(t, recovery.Auto)
+			r.failsWakes(errors.New("tmux refused"))
+			r.frees()
+			r.pass(30 * time.Second)
+			held, longest := r.holds(c.every, c.within)
+			if held > 42 || longest > 20 {
+				t.Fatalf("held merges on %d of 80 passes, %d in a row", held, longest)
+			}
+		})
+	}
+}
+
 // What the session does for other reasons while its wake is failing is no sign
 // that the wake arrived: its turn starts, whole, only once it is told.
 func TestOtherWorkAfterAFailedWakeStartsNoTurn(t *testing.T) {

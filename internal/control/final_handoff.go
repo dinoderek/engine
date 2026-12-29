@@ -26,9 +26,13 @@ const (
 // Handoff is where engine stands with giving a waiting execution its turn.
 type Handoff struct {
 	// Offer is the update that offers the turn, the identity every try at
-	// delivering it shares, and Offered when; zero without a standing offer.
-	Offer   int       `json:"offer,omitempty"`
-	Offered time.Time `json:"offered,omitzero"`
+	// delivering it shares; zero without a standing offer.
+	Offer int `json:"offer,omitempty"`
+	// Offered is when it began to pause merges, set back by what earlier offers
+	// spent on that. Returned is when one was taken back with time left, which
+	// the next has unless merges have run for FinalOfferWait since.
+	Offered  time.Time `json:"offered,omitzero"`
+	Returned time.Time `json:"returned,omitzero"`
 	// Again is when an undelivered offer may next be made.
 	Again time.Time `json:"again,omitzero"`
 	// Failing and Confirmed are the first and the latest of the unbroken reads
@@ -197,7 +201,12 @@ func (t *Tx) OfferTurn(task string, now time.Time) bool {
 	u := t.AppendUpdate(coordinatorActor, Request{ID: task, ReplyTo: next.Asked}, KindFinalOffer, fmt.Sprintf(
 		"Offers you %s's finalisation turn on %s. Its window starts once you are woken for it: the final-turn update that follows gives the deadline. If none does, run engine task final-turn %s.",
 		repo.ID, f.host, task), now)
-	next.Handoff.Offer, next.Handoff.Offered = u.ID, now
+	h := &next.Handoff
+	spent := h.Returned.Sub(h.Offered)
+	if now.Sub(h.Returned) >= FinalOfferWait {
+		spent = 0
+	}
+	h.Offer, h.Offered, h.Returned = u.ID, now.Add(-spent), time.Time{}
 	f.Waiting, f.Holder = slices.Clone(f.Waiting[1:]), &next
 	putFinal(t, repo, f)
 	return true
@@ -205,7 +214,9 @@ func (t *Tx) OfferTurn(task string, now time.Time) bool {
 
 // ReturnTurn takes back the turn offered to task, for why: other merges on
 // its host resume and it keeps its place. failed is whether engine could not
-// deliver it, and so waits FinalOfferWait before it offers it again.
+// deliver it, and so waits FinalOfferWait before it offers it again. If not,
+// what is left of the offer's own FinalOfferWait is kept for the next: a
+// session that comes and goes holds merges no longer than one that stays.
 func (t *Tx) ReturnTurn(task, why string, failed bool, now time.Time) {
 	repo := t.item(t.item(task).Repo)
 	f := t.turnOf(repo, task)
@@ -215,12 +226,12 @@ func (t *Tx) ReturnTurn(task, why string, failed bool, now time.Time) {
 	next := *f.Holder
 	h := Handoff{Failing: next.Handoff.Failing, Confirmed: next.Handoff.Confirmed, Failure: next.Handoff.Failure}
 	when := "once its session can run"
-	switch {
-	case failed:
+	if failed {
 		h.Again = now.Add(FinalOfferWait)
 		when = "from " + h.Again.UTC().Format(time.RFC3339)
-	case !h.Overdue():
-		h = Handoff{}
+	} else {
+		h.Offered, h.Returned = next.Handoff.Offered, now
+		h.Unconfirmed()
 	}
 	next.Handoff = h
 	f.Holder, f.Waiting = nil, append([]FinalTurn{next}, f.Waiting...)

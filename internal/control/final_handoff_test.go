@@ -262,6 +262,43 @@ func TestOtherWorkOfTheOfferedSessionStartsNoTurn(t *testing.T) {
 	}
 }
 
+// An offer taken back because its session could not run leaves the next one what
+// is left of its ten minutes, unless merges have run for as long since.
+func TestOffersShareTenMinutesOfHeldMerges(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct{ free, left time.Duration }{
+		"at once":           {0, 4 * time.Minute},
+		"soon after":        {9 * time.Minute, 4 * time.Minute},
+		"ten minutes after": {FinalOfferWait, FinalOfferWait},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			d, due, _ := freed(t)
+			d.offer(t, due.acc.ID)
+			d.after(6 * time.Minute)
+			storeWrite(t, d.s, func(tx *Tx) { tx.ReturnTurn(due.acc.ID, "it is at work", false, d.s.now()) })
+			d.after(c.free)
+			if !d.offer(t, due.acc.ID) {
+				t.Fatal("not offered again")
+			}
+			d.after(c.left - time.Second)
+			sweep(t, d.s)
+			if h := Final(d.item(t, d.repo.ID)).Holder; h == nil || !h.Pending() {
+				t.Fatalf("taken back early: %+v", h)
+			}
+			d.after(time.Second)
+			sweep(t, d.s)
+			if h := Final(d.item(t, d.repo.ID)).Holder; h != nil || d.offer(t, due.acc.ID) {
+				t.Fatalf("still holds merges: %+v", h)
+			}
+			d.after(FinalOfferWait)
+			if !d.offer(t, due.acc.ID) {
+				t.Fatal("not offered after the pause")
+			}
+		})
+	}
+}
+
 // An offer ends with its task's readiness, and the next in line follows; the
 // task is told once, whatever ended it.
 func TestAnOfferEndsWithItsTasksReadiness(t *testing.T) {
