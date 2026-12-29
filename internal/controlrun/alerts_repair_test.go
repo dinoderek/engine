@@ -1,11 +1,13 @@
 package controlrun
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/dinoderek/engine/internal/control"
+	"github.com/dinoderek/engine/internal/hostops"
 	"github.com/dinoderek/engine/internal/hosts"
 	"github.com/dinoderek/engine/internal/recovery"
 	"github.com/dinoderek/engine/internal/remote"
@@ -77,49 +79,141 @@ func scanned(t *testing.T, c *Coordinator, see func([]control.Alert)) *int {
 }
 
 // A repair that starts the tasks of several plans raises no alert on the way,
-// before recovery closes what it gave up on.
+// before recovery closes what it gave up on, however long they waited.
 func TestARepairRaisesNoAlertOnItsWay(t *testing.T) {
 	t.Parallel()
-	for _, mode := range []recovery.Mode{recovery.Legacy, recovery.Advise, recovery.Auto} {
-		for name, broken := range map[string]struct {
-			breaks func(*host)
-			id     string
-		}{
-			"signed out": {func(h *host) { h.status.SignedOut = []string{"claude"} }, "cause/signed-out/devbox/claude"},
-			"no binary":  {func(h *host) { h.status.Unlaunchable = map[string]string{"claude": noClaude} }, "cause/refused/devbox/claude"},
-		} {
-			t.Run(string(mode)+"/"+name, func(t *testing.T) {
+	signedOut := func(h *host) { h.status.SignedOut = []string{"claude"} }
+	noBinary := func(h *host) { h.status.Unlaunchable = map[string]string{"claude": noClaude} }
+	noSetup := func(h *host) { h.refuse, h.refuseCause = "it has no claude", hostops.CauseConfig }
+	for name, broken := range map[string]repairCase{
+		"signed out":                   {signedOut, "cause/signed-out/devbox/claude", false, 5},
+		"no binary":                    {noBinary, "cause/refused/devbox/claude", false, 5},
+		"no binary beside a full host": {noBinary, "cause/refused/devbox/claude", true, 35},
+		"no binary, repaired early":    {noBinary, "cause/refused/devbox/claude", true, 12},
+		"refused for its setup":        {noSetup, "cause/refused/devbox/claude", false, 35},
+		"no setup, repaired early":     {noSetup, "cause/refused/devbox/claude", false, 12},
+	} {
+		for _, mode := range []recovery.Mode{recovery.Legacy, recovery.Advise, recovery.Auto} {
+			t.Run(name+"/"+string(mode), func(t *testing.T) {
 				t.Parallel()
-				c, h, repo, plan, task := setup(t)
-				now, start := fixedClock(c)
-				priorityTask(t, c, plan, "", task.ID, priorityTask(t, c, plan, "").ID)
-				second := priorityPlan(t, c, repo.ID, "")
-				one := priorityTask(t, c, second, "")
-				priorityTask(t, c, second, "", one.ID, priorityTask(t, c, second, "").ID)
-				execute(t, c.Service, control.Request{Op: "run", ID: second.ID})
-				c.Recovery = []RecoveryClass{DispatchRecovery()}
-				c.Config.Recovery = recovery.Effective(recovery.Settings{Mode: mode})
-				broken.breaks(h)
-				passes := func(from, to int) {
-					for i := from; i < to; i++ {
-						passAt(t, c, now, start, time.Duration(i)*30*time.Second)
-					}
-				}
-				passes(0, 10)
-				if got := onlyAlert(t, c, broken.id); len(got) != 1 || len(got[0].Entries) != 4 {
-					t.Fatalf("alerts %+v", got)
-				}
-				scans := scanned(t, c, func(got []control.Alert) {
-					if len(got) > 1 || len(got) == 1 && got[0].ID != broken.id {
-						t.Errorf("on the way: %+v", got)
-					}
-				})
-				h.status.SignedOut, h.status.Unlaunchable = nil, nil
-				passes(10, 13)
-				if got := alertsNow(t, c); len(got) != 0 || *scans < 4 || len(h.launches) == 0 {
-					t.Errorf("repaired: %+v after %d scans and %d launches", got, *scans, len(h.launches))
+				broken.repair(t, mode)
+			})
+		}
+	}
+}
+
+// repairCase is what keeps every task from starting, the one alert that tells
+// it, whether another host has no slot, and the minutes until the repair.
+type repairCase struct {
+	breaks  func(*host)
+	id      string
+	full    bool
+	minutes int
+}
+
+func (r repairCase) repair(t *testing.T, mode recovery.Mode) {
+	c, h, repo, plan, task := setup(t)
+	now, start := fixedClock(c)
+	priorityTask(t, c, plan, "", task.ID, priorityTask(t, c, plan, "").ID)
+	second := priorityPlan(t, c, repo.ID, "")
+	one := priorityTask(t, c, second, "")
+	priorityTask(t, c, second, "", one.ID, priorityTask(t, c, second, "").ID)
+	execute(t, c.Service, control.Request{Op: "run", ID: second.ID})
+	c.Recovery = []RecoveryClass{DispatchRecovery()}
+	c.Config.Recovery = recovery.Effective(recovery.Settings{Mode: mode})
+	r.breaks(h)
+	if r.full {
+		besideAFullHost(c)
+	}
+	for i := range r.minutes {
+		passAt(t, c, now, start, time.Duration(i)*time.Minute)
+	}
+	if got := onlyAlert(t, c, r.id); r.minutes != 12 && (len(got) != 1 || len(got[0].Entries) != 4) {
+		t.Fatalf("alerts %+v", got)
+	}
+	scans := scanned(t, c, func(got []control.Alert) {
+		if len(got) > 1 || len(got) == 1 && got[0].ID != r.id {
+			t.Errorf("on the way: %+v", got)
+		}
+	})
+	h.status.SignedOut, h.status.Unlaunchable, h.refuse = nil, nil, ""
+	for i := range 13 {
+		passAt(t, c, now, start, time.Duration(r.minutes+i)*time.Minute)
+	}
+	if got := alertsNow(t, c); slices.ContainsFunc(got, control.Alert.Owed) || *scans < 4 || len(h.launches) == 0 {
+		t.Errorf("repaired: %+v after %d scans and %d launches", got, *scans, len(h.launches))
+	}
+}
+
+// besideAFullHost adds a host with no free slot, which could run every task.
+func besideAFullHost(c *Coordinator) {
+	full := &host{launches: map[string]hostops.ControlRequest{}}
+	c.Config.Hosts["mac"] = hosts.Host{Name: "mac", Harnesses: []string{"claude"}, MaxSessions: 1}
+	client := c.Client
+	c.Client = func(h hosts.Host) remote.Client {
+		if h.Name == "mac" {
+			return full
+		}
+		return client(h)
+	}
+}
+
+// The operator who chose to wait on a refusal hears no more of it while the
+// host goes on refusing, whatever recovery makes of each retry.
+func TestAnAnsweredRefusalStaysQuiet(t *testing.T) {
+	t.Parallel()
+	for _, mode := range []recovery.Mode{recovery.Legacy, recovery.Advise, recovery.Auto} {
+		t.Run(string(mode), func(t *testing.T) {
+			t.Parallel()
+			c, h, _, plan, task := setup(t)
+			now, start := fixedClock(c)
+			priorityTask(t, c, plan, "", task.ID, priorityTask(t, c, plan, "").ID)
+			c.Recovery = []RecoveryClass{DispatchRecovery()}
+			c.Config.Recovery = recovery.Effective(recovery.Settings{Mode: mode})
+			h.refuse, h.refuseCause = "it has no claude", hostops.CauseConfig
+			for i := range 35 {
+				passAt(t, c, now, start, time.Duration(i)*time.Minute)
+			}
+			qs := refusedAsks(c)
+			if len(qs) != 1 {
+				t.Fatalf("questions %+v", qs)
+			}
+			execute(t, c.Service, control.Request{Op: "resolve", ReplyTo: qs[0].ID, Body: control.ChoiceWaitFix})
+			calls := h.calls
+			scanned(t, c, func(got []control.Alert) {
+				if slices.ContainsFunc(got, control.Alert.Owed) {
+					t.Errorf("at %s: %+v", c.now(), got)
 				}
 			})
+			for i := range 40 {
+				passAt(t, c, now, start, time.Duration(35+i)*time.Minute)
+			}
+			if got := alertsNow(t, c); len(got) != 1 || got[0].Owed() || h.calls < calls+4 {
+				t.Errorf("after %d retries: %+v", h.calls-calls, got)
+			}
+		})
+	}
+}
+
+// A plan whose cards stop linting keeps the alerts of the sessions that wait
+// on, which its passes no longer look at.
+func TestALintFailureKeepsWaitingSessionsAlerts(t *testing.T) {
+	t.Parallel()
+	c, _, now, start := signedOutSessions(t, recovery.Auto)
+	for i := range 30 {
+		passAt(t, c, now, start, time.Duration(i)*time.Minute)
+	}
+	held := onlyAlert(t, c, "cause/signed-out/devbox/claude")
+	for range 2 { // one open question is to be on one card
+		execute(t, c.Service, control.Request{Op: "create", Item: control.Item{Kind: "task", Repo: "r1", Plan: held[0].Entries[0].Plan, Title: "Rank",
+			Body: "## Outcome\nWorks\n## Open\n- Which index?\n## Tests\nCheck"}})
+	}
+	for i := range 3 {
+		passAt(t, c, now, start, time.Duration(30+i)*time.Minute)
+		got := alertsNow(t, c)
+		at := slices.IndexFunc(got, func(a control.Alert) bool { return a.ID == "cause/signed-out/devbox/claude" })
+		if len(got) != 2 || at < 0 || len(got[at].Entries) != 2 {
+			t.Fatalf("not linted: %+v", got)
 		}
 	}
 }

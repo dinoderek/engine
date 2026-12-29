@@ -73,8 +73,10 @@ type Stuck struct {
 	// both serve Alerts and stay in process.
 	Tried  string `json:"-"`
 	causes []stuckCause
-	// asked is the way to start it that Question and Answered are about.
-	asked string
+	// asked is the way to start it that Question and Answered are about, and
+	// waited is Answered on whatever entry the refusal joined.
+	asked  string
+	waited bool
 }
 
 // stuckCause is one cause of a Stuck entry.
@@ -369,6 +371,7 @@ func (r *stuckRead) fold() {
 		if into == nil || !slices.Contains([]string{StuckBlocked, StuckRefused, StuckFailed}, s.Reason) {
 			continue
 		}
+		into.waited = into.waited || s.waited
 		causes := slices.Concat(into.causes, s.causes)
 		into.join(stuckCause{since: s.Since, text: s.Text, next: s.Next})
 		into.Next, into.causes = cmp.Or(s.Next, into.Next), causes

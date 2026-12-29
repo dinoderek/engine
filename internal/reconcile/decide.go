@@ -21,7 +21,7 @@ func Decide(v View) []Action {
 	case v.Root.Dropped != nil:
 		// Its drop waits for a merge or launch in flight: nothing starts.
 		return append(acts, releaseMoved(v)...)
-	case len(v.Lint) > 0 && v.Root.State != "approved":
+	case v.unlinted():
 		return append(acts, lintFailed(v.Root, "Plan lint failed.", fmt.Sprint(v.Lint)))
 	}
 	if plan, done := planStep(v); done {
@@ -46,6 +46,9 @@ func Decide(v View) []Action {
 	}
 	return acts
 }
+
+// unlinted reports whether v's lint stops the pass before it looks at the tasks.
+func (v View) unlinted() bool { return len(v.Lint) > 0 && v.Root.State != "approved" }
 
 // finished reports whether every task is done or dropped, and at least one
 // done.

@@ -83,6 +83,7 @@ func (r *stuckRead) incidents() {
 				text: sentence(fmt.Sprintf("Recovery gave up on its %s incident %s (%s): %s", inc.Class, inc.ID, inc.Cause, Summary(inc.Escalation)))}
 			if inc.refusedStart() {
 				r.gaveUp[id+"/"+StuckBlocked], c.start = inc.Escalated, startGivenUp
+				c.over = inc.Attempt != r.item(id).Attempt // it was dispatched since
 				if host, harness, w, ok := r.refusals.find(id); ok {
 					refusal := r.refusedBy(id, host, harness, w.Since)
 					c.ways, c.shared = refusal.ways, refusal.shared
@@ -280,14 +281,15 @@ func (r *stuckRead) asked(id string, question int) {
 	case r.tx.Resolution(question) == 0:
 		r.covered[id] = question
 	case s != nil:
-		s.Answered = true
+		s.Answered, s.waited = true, true
 	}
 }
 
 // refusedBy is the cause that host has refused to start item id with harness.
 // It is one cause on every item when it is the host's own setup: the item's
-// execution was refused for that, or none is dispatched and placement holds
-// the item back, which it does for nothing else (reconcile.Refusing).
+// execution was refused for that, or none is dispatched, or its launch has no
+// answer yet, and placement held the item back, which it does for nothing else
+// (reconcile.Refusing).
 func (r *stuckRead) refusedBy(id, host, harness string, since time.Time) stuckCause {
 	at, _ := r.tx.Attempt(r.item(id).Attempt)
 	text := fmt.Sprintf("Host %s has refused to start it with %s for over %d minutes", host, harness, int(RefusedWaitLimit.Minutes()))
@@ -299,7 +301,7 @@ func (r *stuckRead) refusedBy(id, host, harness string, since time.Time) stuckCa
 		key = at.APIKeyName
 	}
 	c := stuckCause{since: since, text: sentence(text), next: "engine setup --host " + host, start: startRefused, ways: []string{RefusedWay(host, harness, key)}}
-	if at.State != "dispatching" || at.RefusalCause == refusedForSetup {
+	if at.State != "dispatching" || at.Refusals == 0 || at.RefusalCause == refusedForSetup {
 		c.shared = c.ways[0]
 	}
 	return c

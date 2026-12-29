@@ -79,7 +79,7 @@ func (s Stuck) split() (fleet []Stuck, rest Stuck, left bool) {
 			continue
 		}
 		f := s.only(c)
-		f.Question, f.Answered = 0, false
+		f.Question, f.Answered, f.waited = 0, false, false
 		if len(own) > 0 {
 			f.ID += "/" + c.shared // it does not stand for s
 		}
@@ -131,7 +131,7 @@ func (s Stuck) onlyScheduler() bool { return sharedBy(s.causes) == schedulerScop
 // answered: such a question is about one host × harness's refusal to start it
 // and nothing else.
 func (s Stuck) Covered() bool {
-	return (s.Question != 0 || s.Answered) && !slices.ContainsFunc(lastWord(s.causes), func(c stuckCause) bool {
+	return (s.Question != 0 || s.Answered || s.waited) && !slices.ContainsFunc(lastWord(s.causes), func(c stuckCause) bool {
 		return c.start == 0 || len(c.ways) > 0 && !slices.Contains(c.ways, s.asked)
 	})
 }

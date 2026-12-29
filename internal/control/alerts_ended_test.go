@@ -93,6 +93,29 @@ func noCauses(t *testing.T, s Service) {
 	}
 }
 
+// A start that was refused and is dispatched anew leaves recovery that gave up
+// on it nothing to tell, though the host's record of the refusal is gone first.
+func TestAStartDispatchedAnewIsNoAlert(t *testing.T) {
+	t.Parallel()
+	s := service(t)
+	edit(t, s.Store, func(tx *Tx) {
+		stuckWorld(tx)
+		changeAttempt(tx, "a4", func(at *Attempt) { at.State, at.Ended = "ended", stuckAt })
+		tx.PutIncident(Incident{ID: "i1", IncidentKey: IncidentKey{Class: classDispatch, Cause: causeHeld, Target: "t3"}, Attempt: "a4", Escalated: stuckAt, Escalation: "spent"})
+	})
+	hour := stuckAt.Add(time.Hour)
+	if got := alertsOf(t, s, hour); !slices.Equal(got, []string{"t3/recovery: t3/recovery | "}) {
+		t.Fatalf("as it is held: %q", got)
+	}
+	edit(t, s.Store, func(tx *Tx) {
+		tx.PutAttempt(Attempt{ID: "a10", Item: "t3", State: "dispatching", Host: "devbox", Harness: "h", Started: hour})
+		changeItem(tx, "t3", func(it *Item) { it.Attempt = "a10" })
+	})
+	if got := alertsOf(t, s, hour); len(got) != 0 {
+		t.Errorf("dispatched anew: %q", got)
+	}
+}
+
 // A session that ends between two passes leaves recovery that gave up on its
 // wait nothing to tell, though no pass found the wait ended.
 func TestASessionThatEndsBetweenPassesIsNoAlert(t *testing.T) {

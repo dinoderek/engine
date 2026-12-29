@@ -15,7 +15,7 @@ func TestWhatOneStartWaitsOnIsOneCause(t *testing.T) {
 	hour := stuckAt.Add(time.Hour)
 	gaveUp := func(tx *Tx, items ...string) {
 		for _, id := range items {
-			tx.PutIncident(Incident{ID: "i" + id, IncidentKey: IncidentKey{Class: classDispatch, Cause: causeHeld, Target: id}, Escalated: stuckAt, Escalation: "spent"})
+			tx.PutIncident(Incident{ID: "i" + id, IncidentKey: IncidentKey{Class: classDispatch, Cause: causeHeld, Target: id}, Attempt: tx.item(id).Attempt, Escalated: stuckAt, Escalation: "spent"})
 		}
 	}
 	held := func(tx *Tx, handled bool, ways ...string) {

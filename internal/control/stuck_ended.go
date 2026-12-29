@@ -55,7 +55,7 @@ func (r *stuckRead) follow() {
 		for i := range s.causes {
 			switch c := &s.causes[i]; {
 			case c.start == startGivenUp:
-				c.over = r.ended[s.Item+"/"+StuckBlocked]
+				c.over = c.over || r.ended[s.Item+"/"+StuckBlocked]
 			case c.wait == "":
 			case wait == nil:
 				c.over = c.over || r.ended[s.Item+"/"+StuckWaiting]
