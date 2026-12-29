@@ -124,6 +124,11 @@ func TestDecisionsWaitForAReportWhileRoutineIsOff(t *testing.T) {
 	if last := got[len(got)-1].text; strings.Contains(last, "Keep it?") {
 		t.Errorf("seen, and listed again: %s", last)
 	}
+	r.ask(message(5, 99, "/progress 7d"))
+	got = r.f.told(t, "sendMessage")
+	if last := got[len(got)-1].text; !strings.Contains(last, "Decided for you on") {
+		t.Errorf("seen, and gone from what happened: %s", last)
+	}
 
 	r.set("progress_times", "none")
 	second := r.decide("Drop it?", "yes", "revert")
@@ -174,13 +179,47 @@ func TestManyUnseenDecisionsTakeASecondMessage(t *testing.T) {
 	for i := range 15 {
 		r.decide(fmt.Sprintf("Question %d %s?", i, strings.Repeat("long ", 60)), "yes", "revert")
 	}
-	r.ask(message(1, 99, "/progress 1h"))
-	got := r.f.told(t, "sendMessage")
+	// Until both arrive, none is seen.
+	r.f.mu.Lock()
+	calls := 0
+	r.f.onCall = func(string, map[string]any) {
+		if calls++; calls == 2 {
+			r.f.failures["sendMessage"] = 1
+		}
+	}
+	r.f.mu.Unlock()
+	ask, _ := r.l.reportAsked(message(1, 99, "/progress 1h"), r.now)
+	if err := r.l.answerReport(t.Context(), ask, r.now); err == nil {
+		t.Fatal("a failed second message was not reported")
+	}
+	sent := r.f.count("sendMessage")
+	r.ask(message(2, 99, "/progress 1h"))
+	got := r.f.told(t, "sendMessage")[sent:]
 	if len(got) != 2 || strings.Contains(got[0].text, "Question 3") || !strings.Contains(got[1].text, "taken for you") {
 		t.Fatalf("%d messages: %+v", len(got), got)
 	}
-	r.ask(message(2, 99, "/progress 1h"))
-	if n := r.f.count("sendMessage"); n != 3 {
+	r.ask(message(3, 99, "/progress 1h"))
+	if n := r.f.count("sendMessage") - sent; n != 3 {
 		t.Errorf("the decisions were sent again: %d messages", n)
+	}
+}
+
+// With every message on the digest tells decisions, so a report asked for does
+// not, and leaves them to it.
+func TestADigestKeepsItsDecisionsFromReportsAskedFor(t *testing.T) {
+	t.Parallel()
+	r := newDigestRig(t)
+	r.at(7, 10, 0)
+	r.decide("Keep it?", "no", "revert")
+	r.ask(message(1, 99, "/status"))
+	r.ask(message(2, 99, "/progress 1h"))
+	for _, m := range r.f.told(t, "sendMessage") {
+		if strings.Contains(m.text, "taken for you") {
+			t.Errorf("told: %s", m.text)
+		}
+	}
+	r.at(8, 9, 0)
+	if got := r.digests(); len(got) != 1 || !strings.Contains(got[0], "Keep it?") {
+		t.Errorf("the digest: %q", got)
 	}
 }

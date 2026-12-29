@@ -151,7 +151,7 @@ func TestSiblingIncidentsAreAlertsOfTheirOwn(t *testing.T) {
 		stuckWorld(tx)
 		for i, id := range []string{"t3", "t5"} {
 			tx.PutIncident(Incident{ID: []string{"i1", "i2"}[i], IncidentKey: IncidentKey{Class: "session", Cause: "idle", Target: id}, Parent: "i9", Escalated: stuckAt, Escalation: "spent",
-				Rounds: make([]RecoveryRound, i+1), Actions: []RecoveryAction{{Action: "resume", Status: ActionVerified}, {Action: "restart", Status: ActionProposed}}})
+				Rounds: append(make([]RecoveryRound, i+1), RecoveryRound{Outcome: "unavailable: no host"}), Actions: []RecoveryAction{{Action: "resume", Status: ActionVerified}, {Action: "restart", Status: ActionProposed}}})
 		}
 	})
 	hour := stuckAt.Add(time.Hour)

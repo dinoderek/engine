@@ -9,11 +9,22 @@ import (
 	"github.com/dinoderek/engine/internal/control"
 	"github.com/dinoderek/engine/internal/hostops"
 	"github.com/dinoderek/engine/internal/recovery"
+	"github.com/dinoderek/engine/internal/session"
 )
 
 func alertsNow(t *testing.T, c *Coordinator) []control.Alert {
 	t.Helper()
 	return control.Alerts(stuckNow(t, c))
+}
+
+// onlyAlert are the alerts as of c's clock: none, or the one with ID id.
+func onlyAlert(t *testing.T, c *Coordinator, id string) []control.Alert {
+	t.Helper()
+	got := alertsNow(t, c)
+	if len(got) > 1 || len(got) == 1 && got[0].ID != id {
+		t.Fatalf("at %s: alerts %+v, want at most %s", c.now(), got, id)
+	}
+	return got
 }
 
 // Every task that one host cannot start with a harness is in one alert, from
@@ -92,7 +103,7 @@ func TestTasksRefusedForTheHostsSetupAreOneAlert(t *testing.T) {
 // one, and while the host is not read.
 func TestTasksThatOneRepairStartsAreOneAlertInEveryMode(t *testing.T) {
 	t.Parallel()
-	for _, mode := range []recovery.Mode{recovery.Legacy, recovery.Auto} {
+	for _, mode := range []recovery.Mode{recovery.Legacy, recovery.Advise, recovery.Auto} {
 		for name, tc := range map[string]struct {
 			breaks func(*host)
 			want   string
@@ -114,15 +125,53 @@ func TestTasksThatOneRepairStartsAreOneAlertInEveryMode(t *testing.T) {
 				for i := range 40 {
 					h.outage = i == 30
 					passAt(t, c, now, start, time.Duration(i)*30*time.Second)
-					got := alertsNow(t, c)
-					if len(got) > 1 || len(got) == 1 && got[0].ID != tc.want {
-						t.Fatalf("pass %d: %+v", i, got)
-					}
+					onlyAlert(t, c, tc.want)
 				}
 				if got := alertsNow(t, c); len(got) != 1 || len(got[0].Entries) != 3 {
 					t.Errorf("alerts %+v", got)
 				}
 			})
 		}
+	}
+}
+
+// Running sessions whose harness is signed out are one alert in every mode of
+// recovery, which hands each to the operator, and it names the sign-in.
+func TestSessionsThatOneSignInHoldsAreOneAlertInEveryMode(t *testing.T) {
+	t.Parallel()
+	for _, mode := range []recovery.Mode{recovery.Legacy, recovery.Advise, recovery.Auto} {
+		t.Run(string(mode), func(t *testing.T) {
+			t.Parallel()
+			c, h, _, plan, task := setup(t)
+			now, start := fixedClock(c)
+			other := priorityTask(t, c, plan, "")
+			priorityTask(t, c, plan, "", task.ID, other.ID)
+			for range 3 {
+				pass(t, c)
+			}
+			for _, it := range []control.Item{task, other} {
+				claim(t, c, it)
+			}
+			c.Recovery = []RecoveryClass{SessionRecovery()}
+			c.Config.Recovery = recovery.Effective(recovery.Settings{Mode: mode})
+			h.status.SignedOut = []string{"claude"}
+			for i := range h.status.Windows {
+				w := &h.status.Windows[i]
+				w.State, w.LastActivity = session.StateWaiting, start.Unix()
+			}
+			for i := range 30 {
+				passAt(t, c, now, start, time.Duration(i)*time.Minute)
+				onlyAlert(t, c, "cause/signed-out/devbox/claude")
+			}
+			got := onlyAlert(t, c, "cause/signed-out/devbox/claude")
+			if len(got) != 1 || len(got[0].Entries) != 2 {
+				t.Fatalf("alerts %+v", got)
+			}
+			for _, e := range got[0].Entries {
+				if e.Next != "engine setup --host devbox" || !strings.Contains(e.Text, "signed out on devbox") {
+					t.Errorf("entry %+v", e)
+				}
+			}
+		})
 	}
 }

@@ -35,12 +35,15 @@ func (r *stuckRead) questions(open []Update) {
 // The words of other packages that a cause is told apart by: a refusal's cause
 // for the host's own setup (hostops.CauseConfig), and the class and causes of an
 // incident on a start that hosts refuse or placement holds back
-// (recovery.Dispatch, reconcile.CauseRefused and CauseHeld).
+// (recovery.Dispatch, reconcile.CauseRefused and CauseHeld), or on a session's
+// wait (recovery.Session, reconcile.CauseStalled).
 const (
 	refusedForSetup = "config"
 	classDispatch   = "dispatch"
 	causeRefused    = "dispatch-refused"
 	causeHeld       = "start-held"
+	classSession    = "session"
+	causeStalled    = "session-stalled"
 )
 
 // RefusedWay is the way to start an item, on API key key if any, that host's
@@ -85,6 +88,9 @@ func (r *stuckRead) incidents() {
 					c.ways, c.shared = refusal.ways, refusal.shared
 				}
 			}
+			if inc.Class == classSession && inc.Cause == causeStalled {
+				r.gaveUp[id], c.wait = inc.Escalated, true
+			}
 			r.addCause(id, StuckRecovery, c)
 			continue
 		}
@@ -97,10 +103,11 @@ func (r *stuckRead) incidents() {
 }
 
 // tried is what recovery did about inc, each action with how it ended: not
-// what it only proposed or never ran.
+// what it only proposed or never ran, as a diagnosis that was unavailable.
 func (inc Incident) tried() string {
 	out := ""
-	if n := len(inc.Rounds); n == 1 {
+	rounds := slices.DeleteFunc(slices.Clone(inc.Rounds), func(r RecoveryRound) bool { return strings.HasPrefix(r.Outcome, "unavailable") })
+	if n := len(rounds); n == 1 {
 		out = "1 diagnosis"
 	} else if n > 1 {
 		out = fmt.Sprintf("%d diagnoses", n)

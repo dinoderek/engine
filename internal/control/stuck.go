@@ -91,6 +91,8 @@ type stuckCause struct {
 	// are one, told by the last of them.
 	ways  []string
 	start int
+	// wait is set for recovery that gave up on a session's wait.
+	wait bool
 }
 
 // What says that an item cannot start, from what tells least of it now:
@@ -265,7 +267,8 @@ type stuckRead struct {
 	// the way to start each item that its record is about.
 	refusals refusals
 	askedWay map[string]string
-	// gaveUp is when recovery gave up on the start of each item.
+	// gaveUp is when recovery gave up on the start of each item, or on its
+	// session's wait.
 	gaveUp map[string]time.Time
 	// tried is what recovery did about each item with an open incident.
 	tried map[string]string
@@ -370,11 +373,37 @@ func (r *stuckRead) fold() {
 	}
 }
 
+// queued reports whether s, a session's wait or quiet, is engine's to end.
+func (r *stuckRead) queued(s Stuck) bool {
+	_, queued := r.tx.QueueEntry(s.Item)
+	return queued || s.Reason == StuckWaiting && r.tx.WaitsOnEngine(r.item(s.Item))
+}
+
+// unblocked gives recovery that gave up on a session's wait the repair that
+// would end the wait: the entry that says so stands for the wait (settled).
+func (r *stuckRead) unblocked() {
+	for _, key := range r.order {
+		s, gaveUp := r.found[key], (*Stuck)(nil)
+		if s != nil && s.Reason == StuckWaiting && !r.queued(*s) {
+			gaveUp = r.found[s.Item+"/"+StuckRecovery]
+		}
+		if gaveUp == nil || sharedBy(s.causes) == "" {
+			continue
+		}
+		for i := range gaveUp.causes {
+			if c := &gaveUp.causes[i]; c.wait {
+				c.ways, c.shared, c.next = s.causes[0].ways, s.causes[0].shared, s.causes[0].next
+			}
+		}
+	}
+}
+
 // settled are the entries that stand, longest first. A session's wait or
 // quiet is dropped while the item is stuck for what explains it, or while
 // its merge or integration is queued, and a wait while it is engine's.
 func (r *stuckRead) settled() []Stuck {
 	r.fold()
+	r.unblocked()
 	explained := map[string]bool{}
 	for _, s := range r.found {
 		if s.Reason != StuckWaiting && s.Reason != StuckQuiet {
@@ -388,10 +417,7 @@ func (r *stuckRead) settled() []Stuck {
 		}
 		s := *r.found[key]
 		if s.Reason == StuckWaiting || s.Reason == StuckQuiet {
-			if _, queued := r.tx.QueueEntry(s.Item); queued || explained[s.Item] {
-				continue
-			}
-			if s.Reason == StuckWaiting && r.tx.WaitsOnEngine(r.item(s.Item)) {
+			if explained[s.Item] || r.queued(s) {
 				continue
 			}
 		}

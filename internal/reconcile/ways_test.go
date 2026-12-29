@@ -44,14 +44,15 @@ func TestTheWaysToStartAreThoseARepairOpens(t *testing.T) {
 		"another host that does not run it": {other(signedOut(fleet(2), "claude"), func(h *HostLoad) { h.Harnesses = nil }), Want{}, []string{"signed-out/devbox/claude"}},
 		"each of two hosts": {other(signedOut(fleet(2), "claude"), func(h *HostLoad) { h.Status.SignedOut = []string{"claude"} }),
 			Want{}, []string{"signed-out/devbox/claude", "signed-out/laptop/claude"}},
-		"a capability no host has": {fleet(2), Want{Requires: []string{"gpu"}}, []string{"lacks/devbox/gpu"}},
-		"a harness no host runs":   {other(fleet(2), func(h *HostLoad) { h.Harnesses = nil }), Want{Host: "laptop"}, []string{"not-run/laptop/claude"}},
-		"a harness with no entry":  {fleet(2), Want{Harness: "absent"}, []string{"undefined/absent"}},
-		"moved off the only host":  {fleet(2), Want{Avoid: "devbox"}, []string{"moved-off/devbox/t2"}},
-		"a host with no entry":     {fleet(2), Want{Host: "gone"}, []string{"no-host/gone"}},
-		"a key's refusal":          {broken(keyed(fleet(2), nil)), onKey, []string{control.RefusedWay("devbox", "claude", "k")}},
-		"a key the host lacks":     {keyed(fleet(2), errors.New("not declared")), onKey, []string{"api-key/devbox/claude/k"}},
-		"an invalid card":          {fleet(2), Want{Invalid: errors.New("bad")}, nil},
+		"a capability no host has":          {fleet(2), Want{Requires: []string{"gpu"}}, []string{"lacks/devbox/gpu"}},
+		"a harness no host runs":            {other(fleet(2), func(h *HostLoad) { h.Harnesses = nil }), Want{Host: "laptop"}, []string{"not-run/laptop/claude"}},
+		"a harness with no entry":           {fleet(2), Want{Harness: "absent"}, []string{"undefined/absent"}},
+		"moved off the only host":           {fleet(2), Want{Avoid: "devbox"}, []string{"moved-off/devbox/t2"}},
+		"a host with no entry":              {fleet(2), Want{Host: "gone"}, []string{"no-host/gone"}},
+		"a key's refusal":                   {broken(keyed(fleet(2), nil)), onKey, []string{control.RefusedWay("devbox", "claude", "k")}},
+		"signed out, of no matter to a key": {broken(keyed(signedOut(fleet(2), "claude"), nil)), onKey, []string{control.RefusedWay("devbox", "claude", "k")}},
+		"a key the host lacks":              {keyed(fleet(2), errors.New("not declared")), onKey, []string{"api-key/devbox/claude/k"}},
+		"an invalid card":                   {fleet(2), Want{Invalid: errors.New("bad")}, nil},
 	} {
 		tc.want.ID, tc.want.Repo = "t2", "r1"
 		if p := tc.fleet.Place([]Want{tc.want})[0]; !p.Notify || !slices.Equal(p.Ways, tc.ways) {
@@ -76,6 +77,15 @@ func TestASignInHoldsPlannersAndSessionsAsItHoldsTasks(t *testing.T) {
 	for name, v := range map[string]View{"a planner": planner, "a balanced planner": balanced, "a session": session,
 		"a task": withFleet(view(plan("planned"), task(2, "todo")), signedOut(fleet(2), "claude"))} {
 		if got := Causes(v, nil, nil); len(got) != 1 || !slices.Equal(got[0].Ways, want) {
+			t.Errorf("%s: causes %+v", name, got)
+		}
+	}
+	// What only its own window ends is not the sign-in's.
+	dialog, denied := s, s
+	dialog.Dialog = true
+	denied.Denial = &hostops.Denial{Tool: "Bash", Decision: "denied", At: s.WaitingSince}
+	for name, s := range map[string]Session{"at a dialog": dialog, "denied": denied} {
+		if got := Causes(view(plan("planned"), with(task(2, "running"), s)), nil, nil); len(got) != 1 || got[0].Ways != nil {
 			t.Errorf("%s: causes %+v", name, got)
 		}
 	}

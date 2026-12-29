@@ -47,6 +47,7 @@ func Alerts(stuck []Stuck) []Alert {
 		case len(s.causes) == 1 && len(s.causes[0].on) > 0:
 			waiting = append(waiting, s)
 		case shared != "":
+			s.Next = cmp.Or(lastWord(s.causes)[0].next, s.Next) // what ends it for all
 			add("cause/"+shared, s)
 		default:
 			add(s.ID, s)

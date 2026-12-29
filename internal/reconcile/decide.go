@@ -242,7 +242,7 @@ func stall(t Item, at time.Time, a Action) []Action {
 // notice says for how long, and its cause only that it does.
 func waited(s Session, who string, now time.Time) Action {
 	a := Action{Parts: WaitText(s, who, now), Stuck: control.StuckWaiting, Why: waitParts(s, who+" waits for input").Lead}
-	if s.SignedOut && !s.AtDialog() {
+	if s.SignedOut && !s.AtDialog() && !s.Denied() { // the sign-in is all it waits for
 		a.Ways = []string{signedOutWay(s.Host, s.Harness)}
 	}
 	return a
