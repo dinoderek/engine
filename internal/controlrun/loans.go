@@ -146,7 +146,7 @@ func (s settling) unresponsive(b control.Attempt) bool {
 }
 
 func (s settling) borrower(b control.Attempt) {
-	if b.Loan.Resume != 0 {
+	if b.State == "dispatching" || b.Loan.Resume != 0 {
 		return
 	}
 	owner, ok := s.tx.Attempt(b.Loan.From)
@@ -164,4 +164,49 @@ func (s settling) borrower(b control.Attempt) {
 	if before != b.Loan {
 		s.tx.PutAttempt(b)
 	}
+}
+
+// A yield can fund an older recall first. Transfer the remaining active
+// loan to the still-blocked holder before delivering the older wake.
+// The queued borrower keeps its own attempt and resume message.
+func (s settling) matchRecalls(sleepers []sleeper) {
+	for _, p := range sleepers {
+		if p.message == 0 || !s.fleet.Parked[p.at.ID] || p.at.CI.Borrower == "" {
+			continue
+		}
+		owner, _ := s.tx.Attempt(p.at.ID)
+		b, _ := s.tx.Attempt(owner.CI.Borrower)
+		if b.State != "ended" && !s.fleet.Parked[b.ID] {
+			continue
+		}
+		for _, q := range sleepers {
+			if q.message == 0 || s.fleet.Parked[q.at.ID] || q.at.CI.Borrower == "" || p.at.Harness != q.at.Harness || p.heavy != q.heavy {
+				continue
+			}
+			if p.at.Host != q.at.Host && s.running[p.at.Harness] < s.fleet.Caps[p.at.Harness] {
+				continue
+			}
+			if s.transfer(owner, q.at.ID, b) {
+				break
+			}
+		}
+	}
+}
+
+func (s settling) transfer(owner control.Attempt, from string, b control.Attempt) bool {
+	donor, _ := s.tx.Attempt(from)
+	active, ok := s.tx.Attempt(donor.CI.Borrower)
+	if !ok || active.State != "running" || active.Loan.From != donor.ID || active.Loan.Resume != 0 || s.fleet.Parked[active.ID] {
+		return false
+	}
+	owner.CI.Borrower, donor.CI.Borrower = active.ID, b.ID
+	active.Loan.From = owner.ID
+	if b.State == "running" && b.Loan.From == owner.ID {
+		b.Loan.From = donor.ID
+		s.tx.PutAttempt(b)
+	}
+	s.tx.PutAttempt(active)
+	s.tx.PutAttempt(owner)
+	s.tx.PutAttempt(donor)
+	return true
 }

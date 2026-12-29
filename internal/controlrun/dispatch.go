@@ -294,7 +294,7 @@ func (c *Coordinator) reconcileDispatches(root string, fleet reconcile.Fleet, cf
 				}
 				continue
 			}
-			if err := c.reconcileDispatch(tx, item, at, h, cfg); err != nil {
+			if err := c.reconcileDispatch(tx, item, at, fleet, cfg); err != nil {
 				return err
 			}
 		}
@@ -340,7 +340,8 @@ func (c *Coordinator) endRefusedDispatches() error {
 	return nil
 }
 
-func (c *Coordinator) reconcileDispatch(tx *control.Tx, item control.Item, at control.Attempt, h reconcile.HostLoad, cfg *hosts.Config) error {
+func (c *Coordinator) reconcileDispatch(tx *control.Tx, item control.Item, at control.Attempt, fleet reconcile.Fleet, cfg *hosts.Config) error {
+	h, _ := fleet.Host(at.Host)
 	for _, r := range h.Status.Runs {
 		if r.Record.RunID == at.RunID {
 			if r.Record.APIKeyName != at.APIKeyName {
@@ -352,6 +353,11 @@ func (c *Coordinator) reconcileDispatch(tx *control.Tx, item control.Item, at co
 				continue
 			}
 			return c.Service.Started(at.ID, window, r.PaneKey, r.Record.Branch)
+		}
+	}
+	if at.Loan.From != "" {
+		if retry, err := c.retryLoan(tx, at, item, fleet); err != nil || !retry {
+			return err
 		}
 	}
 	if why := h.KeyProblem(at.APIKeyName, at.Harness, cfg.CheckAPIKeyHost); why != "" {

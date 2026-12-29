@@ -380,6 +380,11 @@ func (c *Coordinator) readFleet(cfg *hosts.Config, local hosts.Host) reconcile.F
 // readHosts reads each named host's status, one call per host, all at once.
 func (c *Coordinator) readHosts(cfg *hosts.Config, local hosts.Host, names []string) reconcile.Fleet {
 	f := reconcile.Fleet{Now: c.now(), Local: local.Name, DefaultHarness: cfg.DefaultHarness, HarnessRatio: cfg.HarnessRatio, QuotaThresholds: cfg.QuotaThresholds, Caps: map[string]int{}, Heavy: cfg.HeavyCapabilities, CheckKeyHost: cfg.CheckAPIKeyHost}
+	if c.Service.Store != nil {
+		if err := read(c.Service.Store, func(tx *control.Tx) error { f.BeforePoll = tx.NewestUpdate(); return tx.Err() }); err != nil {
+			f.BeforePoll = 0
+		}
+	}
 	for name, h := range cfg.Harnesses {
 		f.Caps[name] = h.MaxSessions
 	}

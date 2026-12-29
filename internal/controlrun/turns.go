@@ -51,6 +51,7 @@ func (c *Coordinator) settleTurns(seen reconcile.Fleet) error {
 				reserveWake(&s.fleet, s.running, p)
 			}
 		}
+		s.matchRecalls(sleepers)
 		s.loans()
 		s.keepParked()
 		return tx.Err()

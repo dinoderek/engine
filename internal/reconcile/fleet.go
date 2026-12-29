@@ -13,7 +13,9 @@ import (
 
 // Fleet is every host in hosts.toml as placement sees it this pass.
 type Fleet struct {
-	Credits []Credit
+	// BeforePoll is the newest committed update before the host reads began.
+	BeforePoll int
+	Credits    []Credit
 	// Probes reserved in the final placement turn, for capacity reporting.
 	reservedProbes map[pair]bool
 	// Parked records the attempts whose idle executors gave up their

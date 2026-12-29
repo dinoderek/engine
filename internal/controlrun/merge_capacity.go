@@ -64,6 +64,7 @@ func parkFleet(tx *control.Tx, fleet *reconcile.Fleet) []sleeper {
 	for i := range fleet.Hosts {
 		h := &fleet.Hosts[i]
 		if !counted(*h) {
+			pendingLoans(tx, fleet, h, attempts)
 			continue
 		}
 		parked = append(parked, parkHost(tx, fleet, h, attempts)...)
@@ -100,8 +101,11 @@ func parkHost(tx *control.Tx, fleet *reconcile.Fleet, h *reconcile.HostLoad, att
 		}
 	}
 	var parked []sleeper
+	reserved, weighted := pendingLoans(tx, fleet, h, attempts)
+	live += reserved
+	heavy += weighted
 	for _, at := range attempts {
-		if at.Host != h.Name || at.State != "running" {
+		if at.Host != h.Name || at.State != "running" || at.Loan.Resume > fleet.BeforePoll || at.CI.Request > fleet.BeforePoll {
 			continue
 		}
 		p, ok := sleeping(tx, *h, at, runs, fleet.Now)

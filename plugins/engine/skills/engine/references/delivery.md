@@ -3,7 +3,7 @@
 Follow [server](server.md). Read gates, integration and overrides via
 `engine plan show <plan>`. Only the coordinator advances the shared branch.
 With no change to land, load [finishing](self-directed.md).
-[Record reviews](../../build/references/review-records.md), every round. Submit dispositions and attest through the candidate head before each `integrate` or final `merge-ready` request.
+Follow [review records](../../build/references/review-records.md) every round. Submit dispositions and attest through the candidate head before each `integrate` or final `merge-ready` request.
 
 ## Planning
 
