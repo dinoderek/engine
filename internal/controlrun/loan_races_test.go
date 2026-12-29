@@ -352,3 +352,30 @@ func TestRefusedLoanNeedsFreshQueuedCIForReplay(t *testing.T) {
 		t.Fatalf("reservation not returned: %+v, parked %v", got.CI, got.Parked)
 	}
 }
+
+func TestLoanReplayRespectsHostHolds(t *testing.T) {
+	t.Parallel()
+	for _, hold := range []control.Request{{Op: "host-pause", ID: "devbox"}, {Op: control.OpHostQuiet, ID: "devbox", Body: "measure", QuietSeconds: 600}} {
+		r := waitingCI(t)
+		r.pass(time.Minute)
+		r.h.status.Checkpoints = true
+		r.h.refuse = "temporarily busy"
+		r.pass(time.Minute)
+		b := r.attempt(r.borrower)
+		if b.State != "dispatching" || b.Refusals == 0 || b.Loan.From == "" {
+			t.Fatal(b.State)
+		}
+		r.h.refuse = ""
+		execute(t, r.c.Service, hold)
+		r.restart()
+		r.pass(time.Minute)
+		if at := r.attempt(r.borrower); at.ID != b.ID || at.State != "dispatching" || at.Launching || at.Refusals != b.Refusals {
+			t.Fatalf("%s: %s %s", hold.Op, at.ID, at.State)
+		}
+		execute(t, r.c.Service, control.Request{Op: "host-resume", ID: "devbox"})
+		r.pass(time.Minute)
+		if at := r.attempt(r.borrower); at.ID != b.ID || at.State != "running" {
+			t.Fatalf("after %s: %s %s", hold.Op, at.ID, at.State)
+		}
+	}
+}

@@ -399,6 +399,11 @@ func (s Service) CheckLaunch(id, attempt string) (LaunchCheck, error) {
 		if OwnQuestion(tx, item.ID) > 0 {
 			return problem(409, "operator question is unresolved")
 		}
+		if at.Loan.From != "" {
+			if err := s.dispatchTarget(tx, item, at.Host, at.Harness, at.APIKeyName); err != nil {
+				return err
+			}
+		}
 		if item.Kind == "task" {
 			if text := tx.item(item.Repo).Instructions; text != nil {
 				out.Instructions = *text
