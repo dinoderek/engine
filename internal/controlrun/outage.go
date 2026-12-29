@@ -29,6 +29,7 @@ func (c *Coordinator) startPass() error {
 		return err
 	}
 	c.keepOutage, c.sampled, c.waiting, c.seen = false, nil, nil, nil
+	c.gap = gap
 	if gap {
 		c.outage = &outage{from: prev, to: now}
 	}
@@ -52,7 +53,7 @@ func (c *Coordinator) endPass(err error) {
 	case err == nil:
 		err = c.Service.PassSucceeded()
 	default:
-		err = c.Service.PassFailed(err)
+		err = c.Service.PassFailed(err, c.gap)
 	}
 	if err != nil {
 		c.log("record how the pass ended: %v", err)

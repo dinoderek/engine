@@ -23,6 +23,9 @@ func place(v View) []Action {
 				t.ID+" cannot start on any host, even with every slot free.", p.Wait, "engine host status")
 			a.Unread = v.Fleet.keyUnread(want(t))
 			a.Why = "No host can start it, even with every slot free: " + control.Summary(p.Wait)
+			for _, r := range p.Refused {
+				a.Refused = append(a.Refused, control.RefusedPair(r.Host, r.Harness))
+			}
 			acts = append(acts, a)
 		}
 	}

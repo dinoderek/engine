@@ -108,7 +108,7 @@ func TestWhatEachSettingSends(t *testing.T) {
 }
 
 // Reports at the times set before the setting existed go only with every message
-// on.
+// on, and one passed over is not sent once it is.
 func TestSchedulesGoOnlyWithEveryMessageOn(t *testing.T) {
 	t.Parallel()
 	for _, key := range []string{"progress_times", "status_times"} {
@@ -127,6 +127,10 @@ func TestSchedulesGoOnlyWithEveryMessageOn(t *testing.T) {
 			r.at(8, 8, 0)
 			if got := r.reports(); len(got) != want {
 				t.Errorf("%s with %s: sent %q, want %d", key, value, said(got), want)
+			}
+			r.set("notifications", control.NotifyAll)
+			if got := r.reports(); len(got) != want {
+				t.Errorf("%s after %s: sent %q, want %d", key, value, said(got), want)
 			}
 		}
 	}
@@ -237,6 +241,10 @@ func TestADependentIsToldByItsCause(t *testing.T) {
 	if len(got) != 1 || !strings.Contains(got[0], "Stuck: failed · b-"+task) || !strings.Contains(got[0], "Also held up: b-"+held+" Held") {
 		t.Errorf("sent %q", got)
 	}
+	notify(t, l, control.NotifyAll)
+	pass(t, l, instant)
+	pass(t, l, instant)
+	f.calledWith(t, "every message on", 1, 0)
 }
 
 // A failure that stops an item already told of rings, and takes no message from

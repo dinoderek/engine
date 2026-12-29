@@ -73,6 +73,8 @@ type Stuck struct {
 	// both serve Alerts and stay in process.
 	Tried  string `json:"-"`
 	causes []stuckCause
+	// asked is the host × harness that Question and Answered are about.
+	asked string
 }
 
 // stuckCause is one cause of a Stuck entry.
@@ -86,8 +88,10 @@ type stuckCause struct {
 	// on are the items that stop what the item waits on.
 	on []string
 	// start is set for a start that hosts refuse: the one cause that the
-	// question about the refusals, and its answer, are about.
+	// question about the refusals, and its answer, are about. pairs are the
+	// host × harness that refuse it, or none when only recovery says so.
 	start bool
+	pairs []string
 }
 
 // Cause is a standing cause that a coordinator pass found for an item: what
@@ -108,6 +112,9 @@ type Cause struct {
 	// Shared names a cause of the whole fleet, the same one on every item that
 	// has it, as an unreadable configuration is: they are one alert (Alerts).
 	Shared string `json:"shared,omitempty"`
+	// Refused are the host × harness pairs (RefusedPair) whose refusal is all
+	// that keeps the item from starting: items with the same ones are one alert.
+	Refused []string `json:"refused,omitempty"`
 	// Landed is a cause of a done task's session, which outlives the task.
 	Landed bool `json:"landed,omitempty"`
 	// Since is when the cause began; zero is when it was first recorded.
@@ -216,7 +223,7 @@ func StuckItems(tx *Tx, now time.Time) []Stuck {
 
 // stuckItems is StuckItems for a read that already holds the open questions.
 func stuckItems(tx *Tx, now time.Time, open []Update) []Stuck {
-	r := stuckRead{tx: tx, now: now, items: map[string]Item{}, handled: map[string]bool{}, covered: map[string]int{}, tried: map[string]string{}, found: map[string]*Stuck{}}
+	r := stuckRead{tx: tx, now: now, items: map[string]Item{}, handled: map[string]bool{}, covered: map[string]int{}, pair: map[string]string{}, tried: map[string]string{}, found: map[string]*Stuck{}}
 	r.questions(open)
 	r.incidents()
 	r.held()
@@ -239,6 +246,8 @@ type stuckRead struct {
 	handled map[string]bool
 	// covered are the open fleet questions about items that wait to start.
 	covered map[string]int
+	// pair is the host × harness that each item's refused wait is on.
+	pair map[string]string
 	// tried is what recovery did about each item with an open incident.
 	tried map[string]string
 	found map[string]*Stuck
@@ -368,6 +377,7 @@ func (r *stuckRead) settled() []Stuck {
 			}
 		}
 		s.Name, s.Tried = workName(r.tx, r.item(s.Item), r.item), r.tried[s.Item]
+		s.asked = r.pair[s.Item]
 		out = append(out, s)
 	}
 	slices.SortStableFunc(out, func(a, b Stuck) int {

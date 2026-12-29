@@ -33,11 +33,12 @@ func TestPassesThatKeepFailingLeaveThePlanStuck(t *testing.T) {
 	if n := failing(); n != 0 {
 		t.Fatalf("a cancelled pass left %d plans stuck", n)
 	}
+	// The spell begins with the first real failure, not with the cancelled pass.
 	r.c.endPass(errors.New("read items: database disk image is malformed"))
-	if n := failing(); n != 0 {
-		t.Fatalf("one failed pass left %d plans stuck", n)
-	}
 	for range 2 {
+		if n := failing(); n != 0 {
+			t.Fatalf("%d plans stuck before passes failed for ten minutes", n)
+		}
 		r.now = r.now.Add(control.SchedulerFailLimit / 2)
 		r.c.endPass(errors.New("read items: database disk image is malformed"))
 	}

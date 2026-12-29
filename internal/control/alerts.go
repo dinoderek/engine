@@ -104,21 +104,35 @@ func (s Stuck) only(causes ...stuckCause) Stuck {
 	return s
 }
 
-// sharedBy is the one cause that all of causes name, or empty.
+// sharedBy is the one cause that all of causes name, or empty. A refusal by
+// some of the pairs that another cause names is that cause, and recovery that
+// gave up on a refused start tells no other than the refusal beside it.
 func sharedBy(causes []stuckCause) string {
-	if len(causes) == 0 || slices.ContainsFunc(causes, func(c stuckCause) bool { return c.shared != causes[0].shared }) {
-		return ""
+	var all stuckCause
+	for _, c := range causes {
+		if c.shared != "" && len(c.pairs) >= len(all.pairs) {
+			all = c
+		}
 	}
-	return causes[0].shared
+	for _, c := range causes {
+		part := c.start && len(all.pairs) > 0 && !slices.ContainsFunc(c.pairs, func(p string) bool { return !slices.Contains(all.pairs, p) })
+		if c.shared != all.shared && (!part || c.shared == "" && len(c.pairs) > 0) {
+			return ""
+		}
+	}
+	return all.shared
 }
 
 // onlyScheduler reports whether s is stuck only because the scheduler fails.
 func (s Stuck) onlyScheduler() bool { return sharedBy(s.causes) == schedulerScope }
 
 // Covered reports whether the operator was asked about all that holds s, or
-// answered: such a question is about the refusal to start it and nothing else.
+// answered: such a question is about one host × harness's refusal to start it and
+// nothing else.
 func (s Stuck) Covered() bool {
-	return (s.Question != 0 || s.Answered) && !slices.ContainsFunc(s.causes, func(c stuckCause) bool { return !c.start })
+	return (s.Question != 0 || s.Answered) && !slices.ContainsFunc(s.causes, func(c stuckCause) bool {
+		return !c.start || len(c.pairs) > 0 && !slices.Contains(c.pairs, s.asked)
+	})
 }
 
 func covers(s Stuck) int {
@@ -166,13 +180,14 @@ func (a Alert) IDs() []string {
 const schedulerScope = "scheduler"
 
 // PassFailed records that a coordinator pass failed for why: every plan it
-// coordinates is stuck once passes have failed for SchedulerFailLimit. A time
-// that long without a pass, as when the server is down, starts it again.
-func (s Service) PassFailed(why error) error {
+// coordinates is stuck once passes have failed for SchedulerFailLimit. With gap
+// none ran for a while before this one, as when the server was down: the time
+// starts again, unless the plans are stuck by then.
+func (s Service) PassFailed(why error, gap bool) error {
 	return s.write(func(tx *Tx) error {
 		now := s.now()
 		since := now
-		if had := tx.Causes(schedulerScope); len(had) > 0 && now.Sub(had[0].Seen) < SchedulerFailLimit {
+		if had := tx.Causes(schedulerScope); len(had) > 0 && (!gap || had[0].Seen.Sub(had[0].Since) >= SchedulerFailLimit) {
 			since = had[0].Since
 		}
 		var causes []Cause

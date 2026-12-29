@@ -33,14 +33,24 @@ func (r *stuckRead) questions(open []Update) {
 }
 
 // The words of other packages that a cause is told apart by: a refusal's cause
-// for the host's own setup (hostops.CauseConfig), the class of an incident on a
-// refused start (recovery.Dispatch), and how the key of the cause that no host
-// could start an item begins (reconcile).
+// for the host's own setup (hostops.CauseConfig), and the class and causes of an
+// incident on a start that hosts refuse or placement holds back
+// (recovery.Dispatch, reconcile.CauseRefused and CauseHeld).
 const (
 	refusedForSetup = "config"
 	classDispatch   = "dispatch"
-	placementPrefix = "placement/"
+	causeRefused    = "dispatch-refused"
+	causeHeld       = "start-held"
 )
+
+// RefusedPair names a host × harness in Cause.Refused.
+func RefusedPair(host, harness string) string { return host + "/" + harness }
+
+// refusedStart reports whether inc is about a start that hosts refuse, not one
+// whose outcome is unknown.
+func (inc Incident) refusedStart() bool {
+	return inc.Class == classDispatch && (inc.Cause == causeRefused || inc.Cause == causeHeld)
+}
 
 // incidents are the items automatic recovery gave up on, and those it only
 // recommends an action for, unless its session is at a usage limit that
@@ -59,13 +69,13 @@ func (r *stuckRead) incidents() {
 			continue
 		}
 		if !inc.Escalated.IsZero() {
-			r.addCause(id, StuckRecovery, stuckCause{since: inc.Escalated, next: "engine recovery status", start: inc.Class == classDispatch,
+			r.addCause(id, StuckRecovery, stuckCause{since: inc.Escalated, next: "engine recovery status", start: inc.refusedStart(),
 				text: sentence(fmt.Sprintf("Recovery gave up on its %s incident %s (%s): %s", inc.Class, inc.ID, inc.Cause, Summary(inc.Escalation)))})
 			continue
 		}
 		if i := len(inc.Actions) - 1; i >= 0 && inc.Actions[i].Mode == ModeAdvise && inc.Actions[i].Status == ActionProposed {
 			a := inc.Actions[i]
-			r.addCause(id, StuckRecovery, stuckCause{since: r.proposedSince(inc), next: "engine recovery status", start: inc.Class == classDispatch,
+			r.addCause(id, StuckRecovery, stuckCause{since: r.proposedSince(inc), next: "engine recovery status",
 				text: sentence(fmt.Sprintf("Recovery recommends %s on %s and does nothing itself (%s, %s): %s", a.Action, a.Target, inc.ID, inc.Cause, Summary(a.Reason)))})
 		}
 	}
@@ -217,7 +227,7 @@ func (r *stuckRead) launches() {
 		case at.ReplayWait != "" && (at.ReplayUnread.IsZero() || due(at.ReplayUnread)):
 			r.add(at.Item, StuckBlocked, at.Started, sentence("Its dispatch to "+at.Host+" stays reserved: "+Summary(at.ReplayWait)), reconcile)
 		case due(at.RefusedSince):
-			r.addCause(at.Item, StuckRefused, refusedBy(at.Host, at.Harness, at, at.RefusedSince))
+			r.addCause(at.Item, StuckRefused, r.refusedBy(at.Host, at.Harness, at, at.RefusedSince))
 		case at.Refusals == 0 && (at.Launching || at.Unresolved) && due(at.Started):
 			r.add(at.Item, StuckBlocked, at.Started, "Its launch on "+at.Host+" has no known outcome, so its dispatch stays reserved.", reconcile)
 		}
@@ -231,8 +241,9 @@ func (r *stuckRead) launches() {
 			}
 			if due(w.Since) {
 				at, _ := r.tx.Attempt(r.item(id).Attempt)
-				r.addCause(id, StuckRefused, refusedBy(host, harness, at, w.Since))
+				r.addCause(id, StuckRefused, r.refusedBy(host, harness, at, w.Since))
 			}
+			r.pair[id] = RefusedPair(host, harness)
 			r.asked(id, w.Question)
 		}
 	})
@@ -250,23 +261,36 @@ func (r *stuckRead) asked(id string, question int) {
 	}
 }
 
-// refusedBy is the cause that host has refused to start an item with harness.
+// refusedBy is the cause that host has refused to start at's item with harness.
 // It is one cause on every item when it is the host's own setup: at, the item's
 // execution, was refused for that, or none is dispatched and placement holds
 // the item back, which it does for nothing else (reconcile.Refusing).
-func refusedBy(host, harness string, at Attempt, since time.Time) stuckCause {
+func (r *stuckRead) refusedBy(host, harness string, at Attempt, since time.Time) stuckCause {
 	text := fmt.Sprintf("Host %s has refused to start it with %s for over %d minutes", host, harness, int(RefusedWaitLimit.Minutes()))
 	if at.Refusal != "" {
 		text += ": " + Summary(at.Refusal)
 	}
-	c := stuckCause{since: since, text: sentence(text), next: "engine setup --host " + host, start: true}
+	c := stuckCause{since: since, text: sentence(text), next: "engine setup --host " + host, start: true, pairs: []string{RefusedPair(host, harness)}}
 	if at.State != "dispatching" || at.RefusalCause == refusedForSetup {
-		c.shared = "refused/" + host + "/" + harness
-		if at.APIKeyName != "" {
-			c.shared += "/" + at.APIKeyName
-		}
+		c.shared = r.sharedRefusal(at.Item, c.pairs)
 	}
 	return c
+}
+
+// sharedRefusal names the refusal of item id by the setup of pairs: the same on
+// every item that they keep from starting on the same API key.
+func (r *stuckRead) sharedRefusal(id string, pairs []string) string {
+	it := r.item(id)
+	at, _ := r.tx.Attempt(it.Attempt)
+	key, _ := DispatchAuthentication(it, at)
+	if at.State == "dispatching" {
+		key = at.APIKeyName
+	}
+	shared := "refused/" + strings.Join(slices.Sorted(slices.Values(pairs)), "+")
+	if key != "" {
+		shared += "/" + key
+	}
+	return shared
 }
 
 // failures are the failed tasks, which only the operator starts again.
@@ -300,7 +324,11 @@ func (r *stuckRead) causes() {
 				continue
 			}
 		}
-		r.addCause(c.Item, c.Reason, stuckCause{since: c.Since, text: c.Text, next: c.Next, shared: c.Shared, fleet: c.Shared != "", start: strings.HasPrefix(c.Key, placementPrefix)})
+		found := stuckCause{since: c.Since, text: c.Text, next: c.Next, shared: c.Shared, fleet: c.Shared != ""}
+		if len(c.Refused) > 0 {
+			found.start, found.pairs, found.shared = true, c.Refused, r.sharedRefusal(c.Item, c.Refused)
+		}
+		r.addCause(c.Item, c.Reason, found)
 	}
 }
 

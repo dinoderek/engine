@@ -49,7 +49,9 @@ type Coordinator struct {
 	limitsDue bool
 	// outage is a server outage whose wake is not yet done; keepOutage is
 	// set by a pass that could not wake every session it should.
-	outage     *outage
+	outage *outage
+	// gap is whether no pass ran for a while before this one.
+	gap        bool
 	keepOutage bool
 	// waiting are the ready tasks this pass has not started, in start order,
 	// and seen the hosts as its latest turn read them.

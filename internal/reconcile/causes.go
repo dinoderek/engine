@@ -21,7 +21,7 @@ func Causes(v View, handled []Sighting, had []control.Cause) []control.Cause {
 			continue
 		}
 		c := control.Cause{Item: a.Item, Reason: a.Stuck, Key: a.Key, Attempt: a.Attempt, Since: a.Stalled,
-			Text: cmp.Or(a.Why, a.Parts.Lead), Next: a.Parts.Next}
+			Text: cmp.Or(a.Why, a.Parts.Lead), Next: a.Parts.Next, Refused: a.Refused}
 		if c.Next == "" {
 			c.Next = "engine attach " + a.Item
 		}

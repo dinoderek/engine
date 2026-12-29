@@ -46,7 +46,8 @@ An entry with a second cause of its own is in no other's alert. A cause of the
 whole fleet rings apart from the item's own. A question about refused starts, or
 its answer, covers only the entries it names and only that refusal. The alert
 says what is held up, what recovery tried and one command. A new cause of the
-whole fleet must set `Cause.Shared`, or each item rings.
+whole fleet must set `Cause.Shared`, and one that refusals alone make
+`Cause.Refused`, or each item rings.
 
 **When the setting changes** nothing is sent again, but a cause of the whole
 fleet that was told only beside an item's own. An alert takes over the

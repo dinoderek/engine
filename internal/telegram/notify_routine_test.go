@@ -126,9 +126,10 @@ func TestDecisionsWaitForAReportWhileRoutineIsOff(t *testing.T) {
 	}
 
 	r.set("progress_times", "none")
-	r.set("status_times", "none")
 	second := r.decide("Drop it?", "yes", "revert")
 	r.at(10, 9, 30)
+	r.digests()
+	r.set("progress_times", "09:00")
 	r.digests()
 	sent := r.f.count("sendMessage")
 	r.set("notifications", control.NotifyAll)
