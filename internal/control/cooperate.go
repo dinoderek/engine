@@ -215,6 +215,9 @@ func (t *Tx) recalling(owner Attempt) bool {
 	if item.Attempt != owner.ID {
 		return false
 	}
+	if owner.CI.Queued && t.pendingQueueResult(owner) {
+		return true
+	}
 	f := t.turnOf(t.item(item.Repo), item.ID)
 	if h := f.Holder; h != nil {
 		return h.Asked == owner.CI.Turn
@@ -264,4 +267,19 @@ func (t *Tx) InterruptRecall(at Attempt, now time.Time) {
 		h.Handoff.Unconfirmed()
 		putFinal(t, repo, f)
 	}
+}
+
+// Queue results can outlive the hold. The wake must still answer this
+// executor's latest request and must not already have been delivered.
+func (t *Tx) pendingQueueResult(owner Attempt) bool {
+	req, ok := t.LatestUpdate(owner.Item, "merge-request")
+	if !ok || req.Author != owner.ID || req.ID != owner.CI.Request {
+		return false
+	}
+	for _, kind := range []string{MergeRefused, MergeMerged, MergeTurn} {
+		if u, ok := t.LatestUpdate(owner.Item, kind); ok && u.ReplyTo == req.ID && u.ID > owner.Seen {
+			return true
+		}
+	}
+	return false
 }

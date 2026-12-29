@@ -38,7 +38,7 @@ func (c *Coordinator) settleTurns(seen reconcile.Fleet) error {
 		s.running = s.fleet.Running()
 		for _, p := range sleepers {
 			s.parked[p.at.ID] = p
-			if p.holds && p.message > 0 {
+			if (p.holds || p.at.CI.Borrower != "") && p.message > 0 {
 				if !reserveWake(&s.fleet, s.running, p) && p.at.CI.Borrower != "" {
 					protect(&s.fleet, s.running, p)
 				}
@@ -138,7 +138,7 @@ func (s settling) unable(at control.Attempt, sess reconcile.Session) string {
 	switch {
 	case at.Loan.From != "":
 		return "its borrowed slot has not been returned"
-	case at.APIKeyName == "" && s.fleet.AtLimit(at.Host, at.Harness):
+	case subscriptionLimited(&s.fleet, at):
 		return at.Harness + " is at a usage limit there"
 	case sleeps && p.blocked || sess.SignedOut:
 		return "only the operator can move its session on"

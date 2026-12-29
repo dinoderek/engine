@@ -35,7 +35,7 @@ func (p *sleeper) checkpointWait(tx *control.Tx) (control.Update, bool) {
 // explicit checkpoint kickoff can replace this charge.
 func credit(tx *control.Tx, f *reconcile.Fleet, h reconcile.HostLoad, p sleeper) {
 	at := p.at
-	if !h.Status.Checkpoints || !p.holds || p.blocked || p.message != 0 || at.CI.Request == 0 || at.CI.Borrower != "" || at.CI.Ready != 0 || at.CI.Checked.IsZero() || f.Now.Sub(at.CI.Checked) > 3*time.Minute || !tx.BoundCI(at) || f.AtLimit(at.Host, at.Harness) {
+	if !h.Status.Checkpoints || !p.holds || p.blocked || p.message != 0 || at.CI.Request == 0 || at.CI.Borrower != "" || at.CI.Ready != 0 || at.CI.Checked.IsZero() || f.Now.Sub(at.CI.Checked) > 3*time.Minute || !tx.BoundCI(at) || subscriptionLimited(f, at) {
 		return
 	}
 	f.Credits = append(f.Credits, reconcile.Credit{Host: at.Host, Harness: at.Harness, Heavy: p.heavy, Attempt: at.ID})
@@ -123,7 +123,7 @@ func (s settling) owner(at control.Attempt) {
 	}
 	// An operator message can recall the slot while CI is still running.
 	// Charge that time until the external wait actually ends.
-	if p.blocked || s.fleet.AtLimit(at.Host, at.Harness) || s.tx.BoundCI(at) && at.CI.Ready == 0 {
+	if p.blocked || subscriptionLimited(&s.fleet, at) || s.tx.BoundCI(at) && at.CI.Ready == 0 {
 		s.tx.InterruptRecall(at, now)
 		return
 	}
@@ -138,7 +138,7 @@ func (s settling) session(at control.Attempt) reconcile.Session {
 }
 
 func (s settling) unresponsive(b control.Attempt) bool {
-	if b.State != "running" || b.Loan.Resume != 0 || b.Parked || s.fleet.AtLimit(b.Host, b.Harness) {
+	if b.State != "running" || b.Loan.Resume != 0 || b.Parked || subscriptionLimited(&s.fleet, b) {
 		return false
 	}
 	sess := s.session(b)
@@ -230,4 +230,8 @@ func (s settling) returnWaitingLoans(sleepers []sleeper) bool {
 		changed = true
 	}
 	return changed
+}
+
+func subscriptionLimited(f *reconcile.Fleet, at control.Attempt) bool {
+	return at.APIKeyName == "" && f.AtLimit(at.Host, at.Harness)
 }

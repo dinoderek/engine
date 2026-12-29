@@ -251,3 +251,38 @@ func TestBorrowedAcceptanceWaitsForIndependentCapacity(t *testing.T) {
 		t.Fatalf("no independent offer %+v", h)
 	}
 }
+
+func TestKeyedLoanSurvivesSubscriptionLimit(t *testing.T) {
+	t.Parallel()
+	r := waitingCI(t)
+	r.lend()
+	b := r.attempt(r.borrower)
+	mutate(t, r.c.Service.Store, func(tx *control.Tx) error {
+		for _, id := range []string{r.holder.Attempt, b.ID} {
+			at, _ := tx.Attempt(id)
+			at.APIKeyName = "independent"
+			tx.PutAttempt(at)
+		}
+		tx.PutAttempt(control.Attempt{ID: "a999", Item: r.other.ID, Host: b.Host, Harness: b.Harness, State: "ended", Limited: true, Ended: r.now, ResetsAt: r.now.Add(time.Hour).Unix()})
+		if len(control.HarnessLimits(tx)) == 0 {
+			t.Fatal("missing subscription limit")
+		}
+		return nil
+	})
+	r.ci.pending = false
+	r.pass(time.Minute)
+	if r.turn().Holder.Paused.IsZero() {
+		t.Fatal("keyed recall clock kept running")
+	}
+	r.checkpoint("yield")
+	r.idle(r.borrower)
+	r.pass(time.Minute)
+	if r.woke[windowOf(r.acc)] != 1 {
+		t.Fatal(r.woke)
+	}
+	r.h.status.Slots = 2
+	r.pass(time.Minute)
+	if r.woke[windowOf(r.borrower)] != 1 {
+		t.Fatal(r.woke)
+	}
+}

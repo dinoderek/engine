@@ -71,7 +71,7 @@ func parkFleet(tx *control.Tx, fleet *reconcile.Fleet) []sleeper {
 	}
 	rank := func(p sleeper) int {
 		switch {
-		case !p.holds:
+		case !p.holds && p.at.CI.Borrower == "":
 			return 2
 		case p.offered:
 			return 1

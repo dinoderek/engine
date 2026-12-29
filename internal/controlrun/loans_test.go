@@ -159,6 +159,30 @@ func TestQueuedFinalCanLendOnlyOnConfirmedCI(t *testing.T) {
 	if at := r.attempt(task); at.Loan.From != r.holder.Attempt || !r.attempt(r.acc).CI.Queued {
 		t.Fatalf("queued loan %+v %+v", at.Loan, r.attempt(r.acc).CI)
 	}
+	clear(r.woke)
+	r.g.mergeReply = &hostops.Merged{Outcome: hostops.MergeRefused, Code: hostops.CodeRed, Reason: "failed check"}
+	r.pass(time.Minute)
+	r.pass(time.Minute)
+	if r.turn().Holder != nil || r.item(r.acc.ID).State != "running" {
+		t.Fatalf("expected repair after red: %+v", r.turn())
+	}
+	loan := loanRig{contention: r, borrower: task}
+	loan.checkpoint("yield")
+	r.pass(time.Minute)
+	if r.woke[windowOf(r.acc)] != 0 {
+		t.Fatal("early repair")
+	}
+	r.idle(task)
+	r.pass(time.Minute)
+	if r.woke[windowOf(r.acc)] != 1 || !r.attempt(task).Parked {
+		t.Fatal(r.woke)
+	}
+	// Allow both the next turn and the borrower to resume.
+	r.h.status.Slots = 3
+	r.pass(time.Minute)
+	if r.woke[windowOf(task)] != 1 {
+		t.Fatal(r.woke)
+	}
 }
 
 func TestRecallPromptsIdleBorrowerWithoutTakingTheSlot(t *testing.T) {
