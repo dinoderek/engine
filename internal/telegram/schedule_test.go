@@ -41,7 +41,7 @@ func (r *digestRig) reports() []told {
 func (r *digestRig) happens(title string) {
 	r.t.Helper()
 	repo := command(r.t, r.l.Service, control.Request{Op: "get", ID: r.plan}).Item.Repo
-	task := command(r.t, r.l.Service, control.Request{Op: "create", Item: control.Item{Kind: "task", Repo: repo, Plan: r.plan, Title: title, Body: "## Outcome\nWorks"}}).Item.ID
+	task := command(r.t, r.l.Service, control.Request{Op: "create", Item: control.Item{Kind: "task", Repo: repo, Plan: r.plan, Title: title, Body: "## Outcome\nWorks\n\n## Tests\nOne"}}).Item.ID
 	change(r.t, r.l, func(tx *control.Tx) {
 		it, _ := tx.Item(task)
 		it.State = "done"

@@ -111,7 +111,8 @@ func testLoop(t *testing.T) (*Loop, *botServer, string) {
 	return l, f, plan
 }
 
-// unpairedLoop is a loop that has never passed: no delivery cursor yet.
+// unpairedLoop is a loop that has never passed: no delivery cursor yet. Every
+// message is on; quietly turns the routine ones off.
 func unpairedLoop(t *testing.T) (*Loop, *botServer, string) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "control.db")
@@ -123,6 +124,7 @@ func unpairedLoop(t *testing.T) (*Loop, *botServer, string) {
 	svc := control.Service{Store: store}
 	repo := command(t, svc, control.Request{Op: "create", Item: control.Item{Kind: "repo", Title: "Repo", Slug: "a/b", Remote: "https://example.test/a/b"}}).Item
 	plan := command(t, svc, control.Request{Op: "create", Item: control.Item{Kind: "plan", Repo: repo.ID, Title: "Plan", Body: "requirements"}}).Item
+	command(t, svc, control.Request{Op: control.OpReportSettingsChange, ReportSettings: map[string]string{"notifications": control.NotifyAll}})
 	bot, f := fakeBot(t)
 	return &Loop{Service: svc, Bot: bot, Chat: 99, Dashboard: "https://dashboard.test"}, f, plan.ID
 }

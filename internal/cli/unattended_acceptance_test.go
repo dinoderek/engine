@@ -79,6 +79,7 @@ func TestAnUnattendedTaskIsDecidedForAndReservedQuestionsWait(t *testing.T) {
 		}
 		return sent
 	}
+	f.mustOperator("report", "settings", "notifications", "all")
 	f.mustOperator("report", "settings", "progress_times", "none")
 	f.mustOperator("report", "settings", "pinned_status", "off")
 	telegramPass() // pairs, and takes the first day's digest, with nothing in it

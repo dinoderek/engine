@@ -8,7 +8,7 @@ import (
 )
 
 // defaultSettings are the settings of a store that has none.
-var defaultSettings = ReportSettings{PlanMessages: "plan", Quiet: "none", ProgressTimes: "09:00", StatusTimes: "none", PinnedStatus: "on"}
+var defaultSettings = ReportSettings{Notifications: "actions", PlanMessages: "plan", Quiet: "none", ProgressTimes: "09:00", StatusTimes: "none", PinnedStatus: "on"}
 
 func settingsOf(t *testing.T, s Service) ReportSettings {
 	t.Helper()
@@ -22,8 +22,8 @@ func TestReportSettingsDefaultChangeAndPersist(t *testing.T) {
 		t.Fatalf("defaults %+v", got)
 	}
 	out := call(t, s, op, Request{Op: OpReportSettingsChange, ReportSettings: map[string]string{"quiet": "22:00-07:00"}})
-	call(t, s, op, Request{Op: OpReportSettingsChange, ReportSettings: map[string]string{"plan_messages": "task", "progress_times": "18:00, 09:00,18:00", "status_times": "07:30", "pinned_status": "off"}})
-	want := ReportSettings{PlanMessages: "task", Quiet: "22:00-07:00", ProgressTimes: "09:00,18:00", StatusTimes: "07:30", PinnedStatus: "off"}
+	call(t, s, op, Request{Op: OpReportSettingsChange, ReportSettings: map[string]string{"notifications": "all", "plan_messages": "task", "progress_times": "18:00, 09:00,18:00", "status_times": "07:30", "pinned_status": "off"}})
+	want := ReportSettings{Notifications: "all", PlanMessages: "task", Quiet: "22:00-07:00", ProgressTimes: "09:00,18:00", StatusTimes: "07:30", PinnedStatus: "off"}
 	if out.ReportSettings.Quiet != want.Quiet || settingsOf(t, s) != want {
 		t.Fatalf("changed to %+v, then %+v", out.ReportSettings, settingsOf(t, s))
 	}
@@ -43,10 +43,11 @@ func TestReportSettingsRefuseWhatTheyDoNotTake(t *testing.T) {
 		settings map[string]string
 		says     string
 	}{
-		{nil, "plan_messages (plan, task or off), quiet (a daily span such as 22:00-07:00, or none), progress_times ("},
+		{nil, "notifications (actions or all), plan_messages (plan, task or off), quiet (a daily span such as 22:00-07:00, or none), progress_times ("},
 		{nil, "and pinned_status (on or off)"},
-		{map[string]string{"loud": "on"}, `unknown report setting "loud"; the settings are plan_messages (plan, task or off), quiet`},
+		{map[string]string{"loud": "on"}, `unknown report setting "loud"; the settings are notifications (actions or all), plan_messages (plan, task or off), quiet`},
 		{map[string]string{"plan_messages": "all"}, `plan_messages is plan, task or off, not "all"`},
+		{map[string]string{"notifications": "off"}, `notifications is actions or all, not "off"`},
 		{map[string]string{"plan_messages": ""}, "plan_messages is plan, task or off"},
 		{map[string]string{"quiet": "22:00"}, "quiet is a daily span such as 22:00-07:00, or none"},
 		{map[string]string{"quiet": "22:00-24:00"}, "quiet is"},

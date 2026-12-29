@@ -12,6 +12,13 @@ const (
 	OpReportSettingsChange = "report-settings-change"
 )
 
+// The values of ReportSettings.Notifications: only what the operator has to
+// act on, or every message.
+const (
+	NotifyActions = "actions"
+	NotifyAll     = "all"
+)
+
 // The values of ReportSettings.PlanMessages: one message a plan, one for
 // each task's start and finish, or neither.
 const (
@@ -36,7 +43,10 @@ const (
 // ReportSettings are how the reports reach the operator. Only what was
 // changed is stored; a read fills in the defaults.
 type ReportSettings struct {
-	PlanMessages string `json:"plan_messages"`
+	// Notifications is what Telegram sends unasked: NotifyActions or
+	// NotifyAll. The other settings steer what NotifyAll sends.
+	Notifications string `json:"notifications"`
+	PlanMessages  string `json:"plan_messages"`
 	// Quiet is a daily span, "22:00-07:00", in the server host's time zone,
 	// in which every message is silent, or QuietNone.
 	Quiet string `json:"quiet"`
@@ -49,6 +59,10 @@ type ReportSettings struct {
 	PinnedStatus string `json:"pinned_status"`
 }
 
+// Routine reports whether the messages that ask nothing of the operator are
+// sent: on plans, tasks and rounds under way, and the scheduled reports.
+func (s ReportSettings) Routine() bool { return s.Notifications == NotifyAll }
+
 // reportSetting is one setting: its key, the values it takes in words, and
 // how a value is stored; set reports a value it does not take.
 type reportSetting struct {
@@ -57,6 +71,10 @@ type reportSetting struct {
 }
 
 var reportSettings = []reportSetting{
+	{"notifications", "actions or all", func(s *ReportSettings, value string) bool {
+		s.Notifications = value
+		return value == NotifyActions || value == NotifyAll
+	}},
 	{"plan_messages", "plan, task or off", func(s *ReportSettings, value string) bool {
 		s.PlanMessages = value
 		return slices.Contains([]string{PlanMessagesPlan, PlanMessagesTask, PlanMessagesOff}, value)
@@ -148,7 +166,7 @@ func (s ReportSettings) QuietAt(at time.Time) bool {
 
 // ReportSettings are the settings in force.
 func (t *Tx) ReportSettings() ReportSettings {
-	s := ReportSettings{PlanMessages: PlanMessagesPlan, Quiet: QuietNone, ProgressTimes: "09:00", StatusTimes: TimesNone, PinnedStatus: PinnedOn}
+	s := ReportSettings{Notifications: NotifyActions, PlanMessages: PlanMessagesPlan, Quiet: QuietNone, ProgressTimes: "09:00", StatusTimes: TimesNone, PinnedStatus: PinnedOn}
 	stored, _ := fetch[map[string]string](t, "SELECT data FROM marks WHERE name='report-settings'")
 	for _, setting := range reportSettings {
 		if value, ok := stored[setting.key]; ok {

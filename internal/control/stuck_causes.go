@@ -44,11 +44,13 @@ func (r *stuckRead) incidents() {
 			continue
 		}
 		r.handled[id] = r.handled[id] || inc.Escalated.IsZero()
+		r.tried[id] = joinWords(r.tried[id], inc.tried())
 		if r.resets(id) || inc.preserved() {
 			continue
 		}
 		if !inc.Escalated.IsZero() {
-			r.add(id, StuckRecovery, inc.Escalated, sentence(fmt.Sprintf("Recovery gave up on its %s incident %s (%s): %s", inc.Class, inc.ID, inc.Cause, Summary(inc.Escalation))), "engine recovery status")
+			r.addShared(id, StuckRecovery, Stuck{Since: inc.Escalated, Next: "engine recovery status", Shared: inc.shared(),
+				Text: sentence(fmt.Sprintf("Recovery gave up on its %s incident %s (%s): %s", inc.Class, inc.ID, inc.Cause, Summary(inc.Escalation)))})
 			continue
 		}
 		if i := len(inc.Actions) - 1; i >= 0 && inc.Actions[i].Mode == ModeAdvise && inc.Actions[i].Status == ActionProposed {
@@ -56,6 +58,40 @@ func (r *stuckRead) incidents() {
 			r.add(id, StuckRecovery, r.proposedSince(inc), sentence(fmt.Sprintf("Recovery recommends %s on %s and does nothing itself (%s, %s): %s", a.Action, a.Target, inc.ID, inc.Cause, Summary(a.Reason))), "engine recovery status")
 		}
 	}
+}
+
+// shared names the host incident inc is correlated under, which its siblings
+// share, or is empty.
+func (inc Incident) shared() string {
+	if inc.Parent == "" {
+		return ""
+	}
+	return "incident/" + inc.Parent
+}
+
+// tried is what recovery did about inc, each action with how it ended: not
+// what it only proposed or never ran.
+func (inc Incident) tried() string {
+	out := ""
+	if n := len(inc.Rounds); n == 1 {
+		out = "1 diagnosis"
+	} else if n > 1 {
+		out = fmt.Sprintf("%d diagnoses", n)
+	}
+	for _, a := range inc.Actions {
+		if a.Status != ActionProposed && a.Status != ActionSuperseded {
+			out = joinWords(out, a.Action+" ("+a.Status+")")
+		}
+	}
+	return out
+}
+
+// joinWords is a and b with a comma between, or the one that says something.
+func joinWords(a, b string) string {
+	if a == "" || b == "" {
+		return a + b
+	}
+	return a + ", " + b
 }
 
 // preserved reports whether inc's last action kept a worktree and branch for
@@ -148,9 +184,10 @@ func (r *stuckRead) waits() {
 		for _, id := range on {
 			deps = append(deps, r.item(id))
 		}
-		if _, stuck := waitingOn(r.tx, consumer, deps); len(stuck) > 0 {
+		if _, stuck, by := waitingOn(r.tx, consumer, deps); len(stuck) > 0 {
 			r.items[it.ID] = it
-			r.add(it.ID, StuckBlocked, it.AfterSince, "What it waits on cannot finish without you: "+strings.Join(stuck, "; ")+".", next)
+			r.addShared(it.ID, StuckBlocked, Stuck{Since: it.AfterSince, Next: next, On: by,
+				Text: "What it waits on cannot finish without you: " + strings.Join(stuck, "; ") + "."})
 		}
 	}
 	for _, plan := range r.tx.WaitingPlans() {
@@ -178,7 +215,7 @@ func (r *stuckRead) launches() {
 		case at.ReplayWait != "" && (at.ReplayUnread.IsZero() || due(at.ReplayUnread)):
 			r.add(at.Item, StuckBlocked, at.Started, sentence("Its dispatch to "+at.Host+" stays reserved: "+Summary(at.ReplayWait)), reconcile)
 		case due(at.RefusedSince):
-			r.add(at.Item, StuckRefused, at.RefusedSince, refusingText(at.Host, at.Harness, at.Refusal), "engine setup --host "+at.Host)
+			r.addShared(at.Item, StuckRefused, refusedBy(at.Host, at.Harness, at.Refusal, at.RefusedSince))
 		case at.Refusals == 0 && (at.Launching || at.Unresolved) && due(at.Started):
 			r.add(at.Item, StuckBlocked, at.Started, "Its launch on "+at.Host+" has no known outcome, so its dispatch stays reserved.", reconcile)
 		}
@@ -192,7 +229,7 @@ func (r *stuckRead) launches() {
 			}
 			if due(w.Since) {
 				at, _ := r.tx.Attempt(r.item(id).Attempt)
-				r.add(id, StuckRefused, w.Since, refusingText(host, harness, at.Refusal), "engine setup --host "+host)
+				r.addShared(id, StuckRefused, refusedBy(host, harness, at.Refusal, w.Since))
 			}
 			r.asked(id, w.Question)
 		}
@@ -211,12 +248,14 @@ func (r *stuckRead) asked(id string, question int) {
 	}
 }
 
-func refusingText(host, harness, why string) string {
+// refusedBy is the cause that host refuses every launch of harness, as the
+// coordinator asks about them together (RefusedAsk).
+func refusedBy(host, harness, why string, since time.Time) Stuck {
 	text := fmt.Sprintf("Host %s has refused to start it with %s for over %d minutes", host, harness, int(RefusedWaitLimit.Minutes()))
 	if why != "" {
 		text += ": " + Summary(why)
 	}
-	return sentence(text)
+	return Stuck{Since: since, Text: sentence(text), Next: "engine setup --host " + host, Shared: "refused/" + host + "/" + harness}
 }
 
 // failures are the failed tasks, which only the operator starts again.
@@ -250,7 +289,7 @@ func (r *stuckRead) causes() {
 				continue
 			}
 		}
-		r.add(c.Item, c.Reason, c.Since, c.Text, c.Next)
+		r.addShared(c.Item, c.Reason, Stuck{Since: c.Since, Text: c.Text, Next: c.Next, Shared: c.Shared})
 	}
 }
 

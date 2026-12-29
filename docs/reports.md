@@ -43,7 +43,8 @@ clears it. No answer from a host ends no cause: its sessions', an unpushed
 branch's, or an item's that no host could start. Each limit is one constant
 that decisions and causes share. A cause that mostly ends by itself, such as a
 failed push, counts once it has lasted its limit (`Cause.After`). One of the
-whole fleet, such as an unreadable `hosts.toml`, is told on each running plan.
+whole fleet is told on each running plan: an unreadable `hosts.toml`, or a
+scheduler whose passes all failed for 10 minutes.
 
 **Notices.** Every notice kind has a class (`NoticeClasses` in
 `internal/control/parts.go`): a question, commentary on its item's thread, a
@@ -130,21 +131,21 @@ is no timestamp. Now shows the newest page of each host’s log.
 ## Settings
 
 `engine report settings` shows them and `engine report settings <setting>
-<value>` changes one. They live on the server, are the operator's alone to
-read or change, and hold from the next Telegram scan, with no restart. The
-dashboard's Now page has a form for them.
+<value>` changes one. They are the operator's alone to read or
+change, and hold from the next Telegram scan. The dashboard's Now page has a
+form for them.
 
 | Setting | Values | Default |
 | --- | --- | --- |
-| `plan_messages` | `plan`, `task` or `off`: how Telegram follows plans (`telegram.md`) | `plan` |
+| `notifications` | `actions` or `all`: what Telegram sends unasked (`notifications.md`) | `actions` |
+| `plan_messages` | `plan`, `task` or `off`: how Telegram follows plans | `plan` |
 | `quiet` | a daily span such as `22:00-07:00`, in the server host's time zone, in which every message is silent, or `none` | `none` |
 | `progress_times`, `status_times` | when Telegram sends each report: times such as `09:00,18:00`, or `none` | `09:00`; `none` |
 | `pinned_status` | `on` or `off`: a status message kept pinned in Telegram | `on` |
 
 Only changed settings are stored. A new one is a row of `reportSettings` in
 `internal/control/reportsettings.go` and a field of the form. The server
-refuses, with what is accepted, an unknown key or value; a refused change
-changes nothing.
+refuses an unknown key or value, saying what it accepts.
 
 ## The progress report
 
@@ -156,7 +157,7 @@ itself, so a new kind of event or reason needs words in `report_text.go`,
 
 **Period.** From its start, included, to its end, excluded; the last 24 hours
 unless the request says, and at most 31 days. An end in the future is now. An
-age counts real hours, so a day with a change of clock is still 24 of them.
+age counts real hours, through a change of clock.
 
 **Finished and delivered.** A task finishes when it becomes `done`, and is on
 main when its repository delivers it: at once in task delivery, with its

@@ -25,7 +25,9 @@ type server struct {
 	revision string
 	// failing is a [recovery] table in error on the server.
 	failing string
-	reqs    []control.Request
+	// notify is the operator's notifications setting.
+	notify string
+	reqs   []control.Request
 }
 
 func (s *server) Call(_ context.Context, r control.Request) (control.Response, error) {
@@ -37,6 +39,9 @@ func (s *server) Call(_ context.Context, r control.Request) (control.Response, e
 	}
 	if r.Op == "recovery-status" {
 		return control.Response{Recovery: &control.RecoveryStatus{Policy: &control.RecoveryPolicyStatus{Read: true, Revision: s.revision, Error: s.failing}}}, nil
+	}
+	if r.Op == control.OpReportSettings {
+		return control.Response{ReportSettings: &control.ReportSettings{Notifications: s.notify}}, nil
 	}
 	return control.Response{}, nil
 }
@@ -91,7 +96,7 @@ func TestWatchRecoversAFailedServerThroughItsBoundary(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := &server{revision: cfg.Recovery.Revision}
+	srv := &server{revision: cfg.Recovery.Revision, notify: control.NotifyAll}
 	unit := &unitService{srv: srv}
 	bot, sent := bot(t)
 	var errOut strings.Builder

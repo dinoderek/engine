@@ -1,6 +1,7 @@
 package controlrun
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"time"
@@ -36,13 +37,25 @@ func (c *Coordinator) startPass() error {
 
 // endPass saves the end of the pass, so a pass that ran longer than
 // OutageGap is not taken for an outage by the next, and drops the outage once
-// every session was offered its wake.
+// every session was offered its wake. Passes that keep failing leave the plans
+// stuck.
 func (c *Coordinator) endPass(err error) {
 	if saveErr := c.Service.Store.EndPass(c.now()); saveErr != nil {
 		c.log("save the end of the pass: %v", saveErr)
 	}
 	if err == nil && !c.keepOutage {
 		c.outage = nil
+	}
+	switch {
+	case errors.Is(err, context.Canceled):
+		return // the server is stopping
+	case err == nil:
+		err = c.Service.PassSucceeded()
+	default:
+		err = c.Service.PassFailed(err)
+	}
+	if err != nil {
+		c.log("record how the pass ended: %v", err)
 	}
 }
 

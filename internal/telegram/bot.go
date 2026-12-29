@@ -148,11 +148,11 @@ func (b Bot) message(ctx context.Context, method string, payload map[string]any,
 	return err
 }
 
-// Send sends HTML text to chat as an audible message with no buttons, for a
-// caller that never polls the bot.
-func (b Bot) Send(ctx context.Context, chat int64, text string) error {
+// Send sends HTML text to chat as a message with no buttons, without a sound
+// when silent, for a caller that never polls the bot.
+func (b Bot) Send(ctx context.Context, chat int64, text string, silent bool) error {
 	var msg Message
-	err := b.message(ctx, "sendMessage", map[string]any{"chat_id": chat, "text": text}, &msg)
+	err := b.message(ctx, "sendMessage", map[string]any{"chat_id": chat, "text": text, "disable_notification": silent}, &msg)
 	if err == nil && msg.ID == 0 {
 		err = errors.New("telegram send returned no message ID")
 	}

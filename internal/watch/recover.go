@@ -226,7 +226,7 @@ func (s *step) startService(a control.RecoveryAction, cost *float64) error {
 		return nil
 	}
 	rec.Status, rec.Applied = control.ActionApplied, s.w.Now()
-	s.st.Notices = append(s.st.Notices, StartedMessage(s.o.Host, unit.Name, a.Reason))
+	s.st.tellRoutine(StartedMessage(s.o.Host, unit.Name, a.Reason))
 	return nil
 }
 

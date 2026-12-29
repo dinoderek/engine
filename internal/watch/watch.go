@@ -13,6 +13,8 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/dinoderek/engine/internal/control"
 )
 
 // Interval is the time between calls; ProbeTimeout bounds one call; Strikes
@@ -37,16 +39,19 @@ type State struct {
 	Since    time.Time `json:"since,omitzero"`
 	Last     time.Time `json:"last,omitzero"`
 	Alerted  bool      `json:"alerted"`
-	Policy   string    `json:"policy,omitempty"`
-	Outage   *Outage   `json:"outage,omitempty"`
-	Reports  []Outage  `json:"reports,omitempty"`
-	Notices  []string  `json:"notices,omitempty"`
+	// Routine is whether the server, when it last answered, had every message
+	// sent (control.ReportSettings.Routine), not only what needs the operator.
+	Routine bool     `json:"routine,omitempty"`
+	Policy  string   `json:"policy,omitempty"`
+	Outage  *Outage  `json:"outage,omitempty"`
+	Reports []Outage `json:"reports,omitempty"`
+	Notices []string `json:"notices,omitempty"`
 }
 
 // ended is the state once the streak ends at now: a fresh streak, the
 // outage's recovery queued for its report.
 func (st State) ended(now time.Time) State {
-	next := State{Policy: st.Policy, Reports: st.Reports, Notices: st.Notices}
+	next := State{Routine: st.Routine, Policy: st.Policy, Reports: st.Reports, Notices: st.Notices}
 	if o := st.Outage; o != nil {
 		o.end(now)
 		next.Reports = append(next.Reports, *o)
@@ -69,8 +74,12 @@ type Watcher struct {
 	// Probe makes one authenticated call to the server; an error is a
 	// failure.
 	Probe func(context.Context) error
-	// Send sends one Telegram message, in HTML, to the operator's chat.
-	Send func(context.Context, string) error
+	// Settings reads the server's report settings while it answers; nil is a
+	// watcher that sends only what needs the operator.
+	Settings func(context.Context) (control.ReportSettings, error)
+	// Send sends one Telegram message, in HTML, to the operator's chat,
+	// without a sound when silent.
+	Send func(ctx context.Context, text string, silent bool) error
 	Now  func() time.Time
 	// StatePath is the state file.
 	StatePath string
@@ -103,10 +112,14 @@ func (w *Watcher) Pass(ctx context.Context) error {
 	probeCtx, cancel := context.WithTimeout(ctx, ProbeTimeout)
 	down := w.Probe(probeCtx)
 	cancel()
-	var sendErr error
+	var sendErr, setErr error
+	if down == nil {
+		setErr = w.readSettings(ctx, &st)
+	}
 	switch {
 	case down == nil && st.Alerted:
-		if sendErr = w.Send(ctx, UpMessage(w.Host, st.Since)); sendErr != nil {
+		// It asks nothing of the operator, so it rings only with every message on.
+		if sendErr = w.Send(ctx, UpMessage(w.Host, st.Since), !st.Routine); sendErr != nil {
 			st.Failures = 0
 			break
 		}
@@ -128,7 +141,7 @@ func (w *Watcher) Pass(ctx context.Context) error {
 		st.Failures++
 		st.Last = now
 		if st.Failures >= Strikes && !st.Alerted {
-			sendErr = w.Send(ctx, DownMessage(w.Host, st.Since))
+			sendErr = w.Send(ctx, DownMessage(w.Host, st.Since), false)
 			st.Alerted = sendErr == nil
 		}
 	}
@@ -140,7 +153,23 @@ func (w *Watcher) Pass(ctx context.Context) error {
 	if w.Recovery != nil {
 		recErr = w.recover(ctx, &st, down == nil)
 	}
-	return errors.Join(loadErr, sendErr, recErr, w.save(st))
+	return errors.Join(loadErr, setErr, sendErr, recErr, w.save(st))
+}
+
+// readSettings keeps what the operator wants sent, for the next outage. A read
+// that fails keeps the last answer.
+func (w *Watcher) readSettings(ctx context.Context, st *State) error {
+	if w.Settings == nil {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, ProbeTimeout)
+	defer cancel()
+	s, err := w.Settings(ctx)
+	if err != nil {
+		return fmt.Errorf("read the report settings: %w", err)
+	}
+	st.Routine = s.Routine()
+	return nil
 }
 
 // Run calls Pass every Interval until ctx ends, logging each error. Wait

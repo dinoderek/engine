@@ -43,6 +43,8 @@ const (
 	// RefusedWaitLimit is how long hosts may refuse to start an item, leave
 	// its launch with no known outcome, or go unread while it waits on them.
 	RefusedWaitLimit = 30 * time.Minute
+	// SchedulerFailLimit is how long every coordinator pass may fail.
+	SchedulerFailLimit = 10 * time.Minute
 )
 
 // Stuck is one plan or task that is stuck for one reason. It is worked out on
@@ -67,6 +69,14 @@ type Stuck struct {
 	// Answered is whether the operator chose to wait on the question about
 	// it: they know, so it alerts without a sound.
 	Answered bool `json:"answered,omitempty"`
+	// Shared names the one cause this entry is proven to share with every
+	// other that names it, and On the items that stop what it waits on, when
+	// it is stuck for nothing else. Folded are the entries it took in, and
+	// Tried what recovery did about it. They serve Alerts and stay in process.
+	Shared string   `json:"-"`
+	On     []string `json:"-"`
+	Folded []string `json:"-"`
+	Tried  string   `json:"-"`
 }
 
 // Cause is a standing cause that a coordinator pass found for an item: what
@@ -86,6 +96,9 @@ type Cause struct {
 	After time.Duration `json:"after,omitempty"`
 	// Landed is a cause of a done task's session, which outlives the task.
 	Landed bool `json:"landed,omitempty"`
+	// Shared names a cause that is the same one on every item that has it,
+	// as an unreadable configuration is: they are one alert (Alerts).
+	Shared string `json:"shared,omitempty"`
 	// Since is when the cause began; zero is when it was first recorded.
 	Since time.Time `json:"since,omitzero"`
 	Text  string    `json:"text"`
@@ -189,7 +202,7 @@ func StuckItems(tx *Tx, now time.Time) []Stuck {
 
 // stuckItems is StuckItems for a read that already holds the open questions.
 func stuckItems(tx *Tx, now time.Time, open []Update) []Stuck {
-	r := stuckRead{tx: tx, now: now, items: map[string]Item{}, handled: map[string]bool{}, covered: map[string]int{}, found: map[string]*Stuck{}}
+	r := stuckRead{tx: tx, now: now, items: map[string]Item{}, handled: map[string]bool{}, covered: map[string]int{}, tried: map[string]string{}, found: map[string]*Stuck{}}
 	r.questions(open)
 	r.incidents()
 	r.held()
@@ -212,8 +225,10 @@ type stuckRead struct {
 	handled map[string]bool
 	// covered are the open fleet questions about items that wait to start.
 	covered map[string]int
-	found   map[string]*Stuck
-	order   []string
+	// tried is what recovery did about each item with an open incident.
+	tried map[string]string
+	found map[string]*Stuck
+	order []string
 }
 
 func (r *stuckRead) item(id string) Item {
@@ -243,22 +258,33 @@ func (r *stuckRead) runs(id string) bool {
 // open is runs for an item that is not finished either.
 func (r *stuckRead) open(id string) bool { return r.runs(id) && !Closed(r.item(id).State) }
 
-// add records that id is stuck for reason. Causes of one item and reason are
-// one entry: it began with the oldest, and says each.
+// add is addShared for a cause that is id's alone.
 func (r *stuckRead) add(id, reason string, since time.Time, text, next string) {
-	key := id + "/" + reason
-	s, ok := r.found[key]
-	if !ok {
-		it := r.item(id)
-		s = &Stuck{ID: key, Item: id, Plan: it.Plan, Title: Summary(it.Title), Reason: reason, Since: since, Text: text, Next: next}
-		r.found[key], r.order = s, append(r.order, key)
-		return
-	}
-	s.join(since, text, next)
+	r.addShared(id, reason, Stuck{Since: since, Text: text, Next: next})
 }
 
-// join adds a cause to s: the oldest comes first, and its command stands.
-func (s *Stuck) join(since time.Time, text, next string) {
+// addShared records that id is stuck for reason, by the cause c: its Since,
+// Text, Next, Shared and On. Causes of one item and reason are one entry: it
+// began with the oldest, and says each.
+func (r *stuckRead) addShared(id, reason string, c Stuck) {
+	key := id + "/" + reason
+	if s, ok := r.found[key]; ok {
+		s.join(c)
+		return
+	}
+	it := r.item(id)
+	c.ID, c.Item, c.Plan, c.Title, c.Reason = key, id, it.Plan, Summary(it.Title), reason
+	r.found[key], r.order = &c, append(r.order, key)
+}
+
+// join adds the cause c to s: the oldest comes first, and its command stands.
+// Two causes that are not the same one prove nothing shared.
+func (s *Stuck) join(c Stuck) {
+	since, text, next := c.Since, c.Text, c.Next
+	if s.Shared != c.Shared {
+		s.Shared = ""
+	}
+	s.On = nil
 	switch {
 	case strings.Contains(s.Text, text):
 	case since.Before(s.Since):
@@ -289,8 +315,9 @@ func (r *stuckRead) fold() {
 		if into == nil || !slices.Contains([]string{StuckBlocked, StuckRefused, StuckFailed}, s.Reason) {
 			continue
 		}
-		into.join(s.Since, s.Text, s.Next)
+		into.join(*s)
 		into.Next = cmp.Or(s.Next, into.Next)
+		into.Folded = append(into.Folded, s.ID)
 		delete(r.found, key)
 	}
 	for id, question := range r.covered {
@@ -327,7 +354,7 @@ func (r *stuckRead) settled() []Stuck {
 				continue
 			}
 		}
-		s.Name = workName(r.tx, r.item(s.Item), r.item)
+		s.Name, s.Tried = workName(r.tx, r.item(s.Item), r.item), r.tried[s.Item]
 		out = append(out, s)
 	}
 	slices.SortStableFunc(out, func(a, b Stuck) int {

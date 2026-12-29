@@ -41,6 +41,7 @@ func TestReportJourney(t *testing.T) {
 			j := &journey{opsFleet: f, bot: newFakeTelegram(t)}
 			j.loop = &telegram.Loop{Service: f.coord.Service, Chat: operatorChat, Bot: j.bot.bot(), Logf: t.Logf, PollEvery: 10 * time.Millisecond}
 			j.configure()
+			f.mustOperator("report", "settings", "notifications", "all")
 			f.mustOperator("report", "settings", "plan_messages", mode)
 			f.mustOperator("report", "settings", "progress_times", "10:00")
 			if mode == "plan" {
@@ -377,11 +378,23 @@ func TestReportJourneyLegacy(t *testing.T) {
 	s.clock.set(time.Date(2026, 12, 10, 11, 0, 0, 0, time.UTC))
 	bot := newFakeTelegram(t)
 	loop := telegram.Loop{Service: s.service, Bot: bot.bot(), Chat: operatorChat}
-	for range 2 {
-		if err := loop.Pass(t.Context(), s.clock.now()); err != nil {
-			t.Fatal(err)
+	passes := func() {
+		t.Helper()
+		for range 2 {
+			if err := loop.Pass(t.Context(), s.clock.now()); err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
+	// A store from before the setting sends only what needs the operator.
+	passes()
+	if sent := bot.sent("sendMessage"); len(sent) != 0 {
+		t.Fatalf("first scans by default: %v", sent)
+	}
+	if code, _, errOut := reportCLI(t, s, s.token)("settings", "notifications", "all"); code != 0 {
+		t.Fatal(errOut)
+	}
+	passes()
 	sent := bot.sent("sendMessage")
 	if len(sent) != 1 || sent[0].Body["disable_notification"] != true || len(bot.sent("editMessageText")) != 0 {
 		t.Fatalf("first scans: %v", sent)

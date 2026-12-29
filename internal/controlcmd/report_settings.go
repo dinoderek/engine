@@ -45,7 +45,7 @@ func printSettings(w io.Writer, s *control.ReportSettings, asJSON bool) error {
 	case asJSON:
 		return writeJSON(w, s)
 	}
-	_, err := fmt.Fprintf(w, "plan_messages   %s\nquiet           %s\nprogress_times  %s\nstatus_times    %s\npinned_status   %s\n",
-		s.PlanMessages, s.Quiet, s.ProgressTimes, s.StatusTimes, s.PinnedStatus)
+	_, err := fmt.Fprintf(w, "notifications   %s\nplan_messages   %s\nquiet           %s\nprogress_times  %s\nstatus_times    %s\npinned_status   %s\n",
+		s.Notifications, s.PlanMessages, s.Quiet, s.ProgressTimes, s.StatusTimes, s.PinnedStatus)
 	return err
 }

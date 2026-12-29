@@ -198,7 +198,7 @@ func (l *Loop) reportLoop(ctx context.Context) {
 // answerReport sends, or puts in the message tapped, the report asked for as
 // of now. One that fails is not tried again: the operator can ask again.
 func (l *Loop) answerReport(ctx context.Context, ask reportAsk, now time.Time) error {
-	text, keys, err := l.buildReport(ask, now)
+	out, err := l.buildReport(ctx, ask, now)
 	said := ""
 	if err != nil {
 		said = "The report could not be read. Try again."
@@ -206,7 +206,7 @@ func (l *Loop) answerReport(ctx context.Context, ask reportAsk, now time.Time) e
 			_, sendErr := l.show(ctx, 0, html.EscapeString(said), noKeys)
 			return errors.Join(err, sendErr)
 		}
-	} else if _, err = l.show(ctx, ask.message, text, keys); err != nil {
+	} else if err = l.showAnswer(ctx, ask.message, out); err != nil {
 		said = "Telegram did not take the report. Try again."
 	}
 	if ask.callback != "" {
@@ -215,22 +215,70 @@ func (l *Loop) answerReport(ctx context.Context, ask reportAsk, now time.Time) e
 	return err
 }
 
-func (l *Loop) buildReport(ask reportAsk, now time.Time) (string, keyboard, error) {
-	switch ask.kind {
-	case askStatus:
+// reportAnswer is a report asked for: its message, the one more that the decisions
+// need when they do not fit in it, and those that the two tell.
+type reportAnswer struct {
+	text, more string
+	keys       keyboard
+	tells      unseen
+}
+
+// showAnswer sends out, and then records that its decisions were seen. Until
+// both messages arrive the next report tells them again.
+func (l *Loop) showAnswer(ctx context.Context, message int64, out reportAnswer) error {
+	if _, err := l.show(ctx, message, out.text, out.keys); err != nil {
+		return err
+	}
+	if out.more != "" {
+		if _, err := l.show(ctx, 0, out.more, noKeys); err != nil {
+			return err
+		}
+	}
+	return l.seenDecisions(ctx, out.tells)
+}
+
+func (l *Loop) buildReport(ctx context.Context, ask reportAsk, now time.Time) (reportAnswer, error) {
+	if ask.kind == "" {
+		return reportAnswer{text: html.EscapeString(ask.note), keys: noKeys}, nil
+	}
+	decisions, err := l.unseenDecisions(ctx, now)
+	if err != nil {
+		return reportAnswer{}, err
+	}
+	if ask.kind == askStatus {
 		r, err := l.readStatus()
 		if err != nil {
-			return "", noKeys, err
+			return reportAnswer{}, err
 		}
-		return statusMessage(r, l.Dashboard, now.Location()), statusKeys(l.Dashboard), nil
-	case askProgress:
-		r, err := l.readProgress(now.Add(-ask.length))
-		if err != nil {
-			return "", noKeys, err
-		}
-		return join(progressSections(r, l.Dashboard, now.Location())), progressKeys(r, l.Dashboard, tapProgress), nil
+		return reportAnswer{text: statusMessage(r, l.Dashboard, now.Location()) + join(decisions.line()), keys: statusKeys(l.Dashboard)}, nil
 	}
-	return html.EscapeString(ask.note), noKeys, nil
+	r, err := l.readProgress(now.Add(-ask.length))
+	if err != nil {
+		return reportAnswer{}, err
+	}
+	return l.progressAnswer(r, decisions, now.Location()), nil
+}
+
+// progressAnswer is r with the decisions not seen yet, which it then leaves out
+// of its events.
+func (l *Loop) progressAnswer(r control.ProgressReport, decisions unseen, zone *time.Location) reportAnswer {
+	told := map[int]bool{}
+	for _, d := range decisions.taken {
+		told[d.ID] = true
+	}
+	r.Events = slices.DeleteFunc(r.Events, func(e control.ProgressEvent) bool { return e.Kind == control.ProgressDecision && told[e.Update] })
+	body := progressSections(r, l.Dashboard, zone)
+	out := reportAnswer{text: join(body), keys: progressKeys(r, l.Dashboard, tapProgress), tells: decisions}
+	if len(decisions.taken) == 0 {
+		return out
+	}
+	list, whole := decisionSections(decisions.taken, l.Dashboard, decisions.last.Unconfirmed)
+	if both := slices.Concat(body, []section{{text: "\n\n"}}, list); whole && size(both) <= MessageLimit {
+		out.text, out.keys = join(both), progressKeys(r, l.Dashboard, tapNew)
+		return out
+	}
+	out.more = join(list)
+	return out
 }
 
 func (l *Loop) readStatus() (control.StatusReport, error) {

@@ -147,13 +147,21 @@ func (w *Watcher) sendReports(ctx context.Context, st *State) error {
 // fails waits for the next pass with the rest.
 func (w *Watcher) sendNotices(ctx context.Context, st *State) error {
 	for len(st.Notices) > 0 {
-		if err := w.Send(ctx, st.Notices[0]); err != nil {
+		if err := w.Send(ctx, st.Notices[0], false); err != nil {
 			return fmt.Errorf("send the recovery message: %w", err)
 		}
 		st.Notices = st.Notices[1:]
 	}
 	st.Notices = nil
 	return nil
+}
+
+// tellRoutine queues what recovery did or recommends, which the down message
+// and an escalation leave nothing to add to: only with every message on.
+func (st *State) tellRoutine(text string) {
+	if st.Routine {
+		st.Notices = append(st.Notices, text)
+	}
 }
 
 func (w *Watcher) logf(format string, args ...any) {

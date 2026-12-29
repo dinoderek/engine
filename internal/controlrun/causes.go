@@ -56,7 +56,7 @@ func (c *Coordinator) unconfigured(turns []turn, why error) error {
 			continue
 		}
 		seen[t.plan] = true
-		cause := control.Cause{Item: t.plan, Reason: control.StuckBlocked, Key: "configuration",
+		cause := control.Cause{Item: t.plan, Reason: control.StuckBlocked, Key: "configuration", Shared: "configuration",
 			Text: p.Lead + " " + control.Summary(p.Detail), Next: p.Next}
 		if err := c.notice(t.plan, "configuration/"+digest(p.Detail), p); err != nil && !keyUsed(err) {
 			errs = append(errs, err)

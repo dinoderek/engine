@@ -81,7 +81,7 @@ func (s *step) decided(b recovery.Bundle, text string, cost *float64) error {
 		s.o.Actions = append(s.o.Actions, act)
 		s.o.endRound(s.now, "advise: "+string(a.Action), cost, next)
 		s.o.Next = next
-		s.st.Notices = append(s.st.Notices, AdviseMessage(s.o.Host, act.Reason))
+		s.st.tellRoutine(AdviseMessage(s.o.Host, act.Reason))
 	default:
 		return s.startService(act, cost)
 	}
