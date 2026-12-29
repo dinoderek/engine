@@ -19,20 +19,13 @@ type Alert struct {
 
 // Alerts groups stuck, as StuckItems gives it, by cause. Entries are one alert
 // only where the records prove it: they name the same Shared cause, or one
-// waits on nothing but what others hold up. An open question tells its own, so
-// a StuckQuestion entry is in none.
+// waits on nothing but what others hold up. A cause the fleet shares is an alert
+// apart from what else holds the item, which no question about the item covers.
+// An open question tells its own, so a StuckQuestion entry is in none.
 func Alerts(stuck []Stuck) []Alert {
 	var out []Alert
 	at := map[string]int{}
-	var waiting []Stuck
-	for _, s := range stuck {
-		switch {
-		case s.Reason == StuckQuestion:
-			continue
-		case len(s.On) > 0:
-			waiting = append(waiting, s)
-			continue
-		}
+	add := func(s Stuck) {
 		id := s.ID
 		if s.Shared != "" {
 			id = "cause/" + s.Shared
@@ -43,6 +36,21 @@ func Alerts(stuck []Stuck) []Alert {
 			at[id] = i
 		}
 		out[i].Entries = append(out[i].Entries, s)
+	}
+	var waiting []Stuck
+	for _, s := range stuck {
+		alone := false // whether a fleet cause is all that holds it
+		for _, cause := range s.Fleet {
+			alone = s.Shared == cause.Shared
+			add(s.fleet(cause))
+		}
+		switch {
+		case s.Reason == StuckQuestion || alone:
+		case len(s.On) > 0:
+			waiting = append(waiting, s)
+		default:
+			add(s)
+		}
 	}
 	roots := len(out)
 	for _, s := range waiting {
@@ -55,6 +63,17 @@ func Alerts(stuck []Stuck) []Alert {
 		out = append(out, Alert{ID: s.ID, Entries: []Stuck{s}})
 	}
 	return out
+}
+
+// fleet is s for cause alone, one of its Fleet. Where s has another cause too
+// it has an ID of its own, so that it does not stand for s.
+func (s Stuck) fleet(cause Stuck) Stuck {
+	if s.Shared != cause.Shared {
+		s.ID += "/" + cause.Shared
+	}
+	s.Since, s.Text, s.Next, s.Shared = cause.Since, cause.Text, cause.Next, cause.Shared
+	s.Question, s.Answered, s.On, s.Fleet = 0, false, nil, nil
+	return s
 }
 
 // stoppers are the alerts that tell why each of items goes no further, and
@@ -76,7 +95,8 @@ func stoppers(alerts []Alert, items []string) (on []int, all bool) {
 	return on, true
 }
 
-// Question is the open question that covers a's cause, or 0.
+// Question is the open question that covers a's cause, or 0. The entries of one
+// refusal share a question, which the others join.
 func (a Alert) Question() int {
 	for _, s := range a.Entries {
 		if s.Question != 0 {
@@ -91,11 +111,11 @@ func (a Alert) Answered() bool {
 	return slices.ContainsFunc(a.Entries, func(s Stuck) bool { return s.Answered })
 }
 
-// IDs are the entries a tells itself, with those they took in.
+// IDs are the entries a tells itself.
 func (a Alert) IDs() []string {
 	var out []string
 	for _, s := range a.Entries {
-		out = append(append(out, s.ID), s.Folded...)
+		out = append(out, s.ID)
 	}
 	return out
 }

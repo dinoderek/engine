@@ -40,7 +40,7 @@ func TestAlertsGroupOnlyByAProvenCause(t *testing.T) {
 		return Stuck{ID: id, Item: item, Reason: reason, Shared: shared, On: on}
 	}
 	covered, waited := entry("t1/refused", "h"), entry("t2/refused", "h")
-	covered.Question, waited.Answered, waited.Folded = 7, true, []string{"t2/blocked"}
+	covered.Question, waited.Answered = 7, true
 	for name, tc := range map[string]struct {
 		stuck []Stuck
 		want  string
@@ -64,13 +64,13 @@ func TestAlertsGroupOnlyByAProvenCause(t *testing.T) {
 		}
 	}
 	a := Alerts([]Stuck{waited, covered})[0]
-	if a.Question() != 7 || !a.Answered() || !slices.Equal(a.IDs(), []string{"t2/refused", "t2/blocked", "t1/refused"}) {
+	if a.Question() != 7 || !a.Answered() || !slices.Equal(a.IDs(), []string{"t2/refused", "t1/refused"}) {
 		t.Errorf("a shared cause with a question: %d, answered %v, tells %v", a.Question(), a.Answered(), a.IDs())
 	}
 }
 
-// The records name the shared causes: a host that refuses a harness, a parent
-// incident, and an item whose failure stops those after it.
+// The records name the shared causes: a host that refuses a harness, and an item
+// whose failure stops those after it.
 func TestTheStoreProvesSharedCauses(t *testing.T) {
 	t.Parallel()
 	s := service(t)
@@ -84,22 +84,120 @@ func TestTheStoreProvesSharedCauses(t *testing.T) {
 		t.Errorf("one host's refusals: %q", got)
 	}
 
+	// A failed task holds up the plan that waits on its plan.
 	s = service(t)
+	edit(t, s.Store, func(tx *Tx) {
+		waitsOnAFailure(tx)
+	})
+	if got := alertsOf(t, s, hour); !slices.Equal(got, []string{"t3/failed: t3/failed | p8/blocked"}) {
+		t.Errorf("a wait on a failed task: %q", got)
+	}
+}
+
+func waitsOnAFailure(tx *Tx) {
+	stuckWorld(tx)
+	changeItem(tx, "t3", func(it *Item) { it.State = "failed" })
+	changeAttempt(tx, "a4", func(at *Attempt) { at.State, at.Reason, at.Ended = "ended", EndFailed, stuckAt })
+	tx.PutItem(Item{ID: "p8", Kind: "plan", Repo: "r1", State: "planned", Title: "Later", After: []string{"p2"}, AfterNotice: "n", AfterSince: stuckAt})
+}
+
+// Incidents under one parent escalate each for its own reason: the parent says
+// only which host incident was open when they began.
+func TestSiblingIncidentsAreAlertsOfTheirOwn(t *testing.T) {
+	t.Parallel()
+	s := service(t)
 	edit(t, s.Store, func(tx *Tx) {
 		stuckWorld(tx)
 		for i, id := range []string{"t3", "t5"} {
 			tx.PutIncident(Incident{ID: []string{"i1", "i2"}[i], IncidentKey: IncidentKey{Class: "session", Cause: "idle", Target: id}, Parent: "i9", Escalated: stuckAt, Escalation: "spent",
 				Rounds: make([]RecoveryRound, i+1), Actions: []RecoveryAction{{Action: "resume", Status: ActionVerified}, {Action: "restart", Status: ActionProposed}}})
 		}
-		tx.PutItem(Item{ID: "p8", Kind: "plan", Repo: "r1", State: "planned", Title: "Later", After: []string{"t5"}, AfterNotice: "n", AfterSince: stuckAt})
 	})
-	got := readStuck(t, s, hour)
-	alerts := Alerts(got)
-	if len(alerts) == 0 || alerts[0].ID != "cause/incident/i9" || len(alerts[0].Entries) != 2 {
-		t.Fatalf("one parent incident: %+v", got)
+	hour := stuckAt.Add(time.Hour)
+	if got := alertsOf(t, s, hour); !slices.Equal(got, []string{"t3/recovery: t3/recovery | ", "t5/recovery: t5/recovery | "}) {
+		t.Fatalf("siblings: %q", got)
 	}
-	if a, b := alerts[0].Entries[0].Tried, alerts[0].Entries[1].Tried; a != "1 diagnosis, resume (verified)" || b != "2 diagnoses, resume (verified)" {
+	got := readStuck(t, s, hour)
+	if a, b := got[0].Tried, got[1].Tried; a != "1 diagnosis, resume (verified)" || b != "2 diagnoses, resume (verified)" {
 		t.Errorf("recovery tried %q and %q", a, b)
+	}
+}
+
+// A cause of the item's own is never told by the alert of another item: it
+// takes the entry out of a refusal's alert and out of the one it waits on.
+func TestASecondCauseIsAnAlertOfItsOwn(t *testing.T) {
+	t.Parallel()
+	own := func(tx *Tx, reason string) {
+		tx.putCauses("p2", []Cause{{Item: "t5", Reason: reason, Key: "k", Since: stuckAt, Text: "Its own trouble.", Next: "engine updates t5"}}, stuckAt)
+	}
+	waits := func(tx *Tx) {
+		stuckWorld(tx)
+		changeItem(tx, "t3", func(it *Item) { it.State = "failed" })
+		tx.PutAttempt(Attempt{ID: "a5", Item: "t5", State: "ended", Reason: EndWaiting, Ended: stuckAt})
+		changeItem(tx, "t5", func(it *Item) {
+			it.Attempt, it.Depends, it.AfterNotice, it.AfterSince = "a5", []string{"t3"}, "n", stuckAt
+		})
+	}
+	for name, tc := range map[string]struct {
+		cause func(*Tx)
+		want  []string
+	}{
+		"beside a refusal": {func(tx *Tx) {
+			stuckWorld(tx)
+			dispatchingT3(func(at *Attempt) { at.Refusals, at.RefusedSince, at.Host = 3, stuckAt, "mac" })(tx)
+			refusedAt("mac", RefusedWait{Since: stuckAt})(tx)
+			own(tx, StuckRefused)
+		}, []string{"cause/refused/mac/h: t3/refused | ", "t5/refused: t5/refused | "}},
+		"a wait alone":  {waits, []string{"t3/failed: t3/failed | t5/blocked"}},
+		"beside a wait": {func(tx *Tx) { waits(tx); own(tx, StuckBlocked) }, []string{"t3/failed: t3/failed | ", "t5/blocked: t5/blocked | "}},
+	} {
+		s := service(t)
+		edit(t, s.Store, tc.cause)
+		got := alertsOf(t, s, stuckAt.Add(time.Hour))
+		slices.Sort(got)
+		slices.Sort(tc.want)
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("%s: %q, want %q", name, got, tc.want)
+		}
+	}
+}
+
+// A cause of the whole fleet rings apart from what else holds the item, and a
+// question about the item's start does not cover it.
+func TestAFleetCauseIsAnAlertBesideTheItemsOwn(t *testing.T) {
+	t.Parallel()
+	s := service(t)
+	s.Now = func() time.Time { return stuckAt }
+	hour := stuckAt.Add(time.Hour)
+	edit(t, s.Store, func(tx *Tx) {
+		stuckWorld(tx)
+		changeAttempt(tx, "a9", func(at *Attempt) { at.State = "dispatching" })
+		tx.PutUpdate(Update{ID: 21, Host: "mac", Kind: "ask", Recipient: "operator", RequiresReply: true, At: stuckAt, Body: "Stop?"})
+		tx.PutHost("mac", HostRecord{Refusals: map[string]RefusedAsk{"h": {Items: map[string]RefusedWait{"p2": {Since: hour, Question: 21}}}}})
+	})
+	if err := s.PassFailed(errors.New("disk full")); err != nil {
+		t.Fatal(err)
+	}
+	if entry := readStuck(t, s, hour)[0]; entry.Question != 0 {
+		t.Errorf("the question covers the entry: %+v", entry)
+	}
+	alone := Alerts(readStuck(t, s, hour))
+	if len(alone) != 1 || alone[0].ID != "cause/scheduler" || alone[0].Question() != 0 || alone[0].Entries[0].ID != "p2/blocked" {
+		t.Fatalf("beside a question about its start: %+v", alone)
+	}
+	edit(t, s.Store, func(tx *Tx) {
+		tx.putCauses("p2", []Cause{{Item: "p2", Reason: StuckBlocked, Key: "k", Since: stuckAt.Add(-time.Hour), Text: "Its own trouble.", Next: "engine updates p2"}}, stuckAt)
+	})
+	both := Alerts(readStuck(t, s, hour))
+	if len(both) != 2 {
+		t.Fatalf("beside a cause of its own: %+v", both)
+	}
+	fleet, own := both[0], both[1]
+	if fleet.ID != "cause/scheduler" || fleet.Entries[0].Next != "engine server status" || strings.Contains(fleet.Entries[0].Text, "own trouble") || slices.Contains(fleet.IDs(), "p2/blocked") {
+		t.Errorf("the fleet's: %+v", fleet)
+	}
+	if own.ID != "p2/blocked" || own.Entries[0].Next != "engine updates p2" || own.Question() != 21 {
+		t.Errorf("its own: %+v", own)
 	}
 }
 

@@ -71,11 +71,12 @@ type Stuck struct {
 	Answered bool `json:"answered,omitempty"`
 	// Shared names the one cause this entry is proven to share with every
 	// other that names it, and On the items that stop what it waits on, when
-	// it is stuck for nothing else. Folded are the entries it took in, and
-	// Tried what recovery did about it. They serve Alerts and stay in process.
+	// it is stuck for nothing else. Fleet are its causes that name a shared one
+	// (Cause.Shared), kept whole when others join them, and Tried what recovery
+	// did about it. They serve Alerts and stay in process.
 	Shared string   `json:"-"`
 	On     []string `json:"-"`
-	Folded []string `json:"-"`
+	Fleet  []Stuck  `json:"-"`
 	Tried  string   `json:"-"`
 }
 
@@ -202,7 +203,7 @@ func StuckItems(tx *Tx, now time.Time) []Stuck {
 
 // stuckItems is StuckItems for a read that already holds the open questions.
 func stuckItems(tx *Tx, now time.Time, open []Update) []Stuck {
-	r := stuckRead{tx: tx, now: now, items: map[string]Item{}, handled: map[string]bool{}, covered: map[string]int{}, tried: map[string]string{}, found: map[string]*Stuck{}}
+	r := stuckRead{tx: tx, now: now, items: map[string]Item{}, handled: map[string]bool{}, covered: map[string]int{}, tried: map[string]string{}, fleet: map[string][]Stuck{}, found: map[string]*Stuck{}}
 	r.questions(open)
 	r.incidents()
 	r.held()
@@ -227,6 +228,8 @@ type stuckRead struct {
 	covered map[string]int
 	// tried is what recovery did about each item with an open incident.
 	tried map[string]string
+	// fleet is each item's causes that name a shared one.
+	fleet map[string][]Stuck
 	found map[string]*Stuck
 	order []string
 }
@@ -301,7 +304,8 @@ func (s *Stuck) join(c Stuck) {
 // one card and one alert. Where recovery gave up, what it gave up on joins
 // that entry, with its own command; a refusal joins the placement it leaves
 // with nowhere to go, which alerts silently too if the operator chose to wait
-// on the refusal. A fleet question about the item's start covers the entry.
+// on the refusal. A fleet question about the item's start covers the entry,
+// unless the entry is only that the scheduler fails.
 func (r *stuckRead) fold() {
 	for _, key := range r.order {
 		s := r.found[key]
@@ -317,12 +321,11 @@ func (r *stuckRead) fold() {
 		}
 		into.join(*s)
 		into.Next = cmp.Or(s.Next, into.Next)
-		into.Folded = append(into.Folded, s.ID)
 		delete(r.found, key)
 	}
 	for id, question := range r.covered {
 		for _, reason := range []string{StuckRecovery, StuckBlocked, StuckRefused} {
-			if s := r.found[id+"/"+reason]; s != nil {
+			if s := r.found[id+"/"+reason]; s != nil && s.Shared != schedulerScope {
 				s.Question = question
 			}
 		}
@@ -355,6 +358,9 @@ func (r *stuckRead) settled() []Stuck {
 			}
 		}
 		s.Name, s.Tried = workName(r.tx, r.item(s.Item), r.item), r.tried[s.Item]
+		if s.Reason == StuckBlocked || s.Reason == StuckRecovery {
+			s.Fleet = r.fleet[s.Item]
+		}
 		out = append(out, s)
 	}
 	slices.SortStableFunc(out, func(a, b Stuck) int {

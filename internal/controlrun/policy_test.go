@@ -3,10 +3,12 @@ package controlrun
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/dinoderek/engine/internal/control"
 	"github.com/dinoderek/engine/internal/hostops"
 	"github.com/dinoderek/engine/internal/hosts"
 	"github.com/dinoderek/engine/internal/recovery"
@@ -166,6 +168,15 @@ func TestBrokenFileElsewhereKeepsTodaysBehaviour(t *testing.T) {
 	}
 	if read != 1 || len(h.launches) != launched {
 		t.Errorf("configuration notices %d, launches %d, was %d", read, len(h.launches), launched)
+	}
+	if err := c.Service.Store.Read(t.Context(), func(tx *control.Tx) error {
+		alerts := control.Alerts(control.StuckItems(tx, c.Service.Now()))
+		if !slices.ContainsFunc(alerts, func(a control.Alert) bool { return a.ID == "cause/configuration" }) {
+			t.Errorf("no alert on the one cause: %+v", alerts)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
 	}
 	if got := stuckNow(t, c); len(got) != 1 || got[0].ID != plan.ID+"/blocked" || !strings.Contains(got[0].Text, "gb_per_session must be at least 1") {
 		t.Errorf("stuck %+v, want the plan, on its configuration", got)

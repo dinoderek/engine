@@ -100,7 +100,7 @@ func (l *Loop) stuckAlerts(ctx context.Context, now time.Time, routine bool) err
 		a, err := l.keepAlert(ctx, a, is, stands, now)
 		failures = append(failures, err)
 		sent[id] = a
-		for _, covered := range a.Covers {
+		for _, covered := range is.covers {
 			told[covered] = told[covered] || stands && a.Cleared.IsZero()
 		}
 	}

@@ -36,18 +36,21 @@ silently if the alert has rung.
 **One cause, one alert.** At `actions` entries are one alert only where the
 records prove one cause (`control.Alerts`), never because they look alike:
 
-- They name the same `Shared` cause: one host refusing one harness, sibling
-  incidents of one parent, an unreadable `hosts.toml`, a failing scheduler.
+- They name the same `Shared` cause: one host refusing one harness, an
+  unreadable `hosts.toml`, a failing scheduler. Incidents under one parent do
+  not: the parent was only open when they began.
 - An item waits only on items that failed, were stopped or are blocked, and
   each of those has an alert, which then names it as held up.
 
-An entry that has a second cause of its own proves nothing shared. The alert
+An entry with a second cause of its own is not in the refusal's alert or the
+other item's. A cause of the whole fleet rings apart from the item's own, and no
+question about the item's start covers it. The alert
 says what is held up, what recovery tried and one command. A new cause the
 whole fleet or a host shares must set `Cause.Shared`, or each item rings.
 
 **When the setting changes** nothing is sent again. An alert takes over the
 standing message of one of its entries, and the others' stay until they clear. At
-`all`, an entry that a standing alert covers sends none of its own.
+`all`, an entry that a standing alert covers, or takes in, sends none of its own.
 
 ## Plans
 

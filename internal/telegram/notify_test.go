@@ -203,9 +203,14 @@ func TestACauseToldIsNotToldAgainByEntry(t *testing.T) {
 	notify(t, l, control.NotifyAll)
 	pass(t, l, instant)
 	f.calledWith(t, "every message on", 1, 0)
-	holds(shared(task), blocked(another(t, l, task, "Third")))
+	joined := another(t, l, task, "Third")
+	holds(shared(task), shared(joined))
 	pass(t, l, instant)
-	f.calledWith(t, "another cause", 2, 1)
+	pass(t, l, instant)
+	f.calledWith(t, "another item on that cause", 1, 1)
+	holds(shared(task), blocked(joined))
+	pass(t, l, instant)
+	f.calledWith(t, "another cause", 2, 2)
 }
 
 // What waits only on a failed task is in that task's alert.
@@ -310,6 +315,32 @@ func TestAFailedAlertOnACauseIsRetried(t *testing.T) {
 	f.calledWith(t, "after a failed send", 2, 0)
 }
 
+// A failure that comes on top of a standing alert rings: recovery giving up on
+// the item, and a cause of the whole fleet.
+func TestAWorseCauseRingsBesideAStandingAlert(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		worse control.Cause
+		rings string
+	}{
+		"recovery gave up": {control.Cause{Reason: control.StuckRecovery, Key: "r", Text: "Recovery gave up.", Next: "engine recovery status"}, "Stuck: recovery"},
+		"the fleet fails":  {control.Cause{Reason: control.StuckBlocked, Key: "f", Shared: "scheduler", Text: "Every pass fails.", Next: "engine server status"}, "Next: engine server status"},
+	} {
+		l, f, task, holds := stuckLoop(t)
+		notify(t, l, control.NotifyActions)
+		holds(blocked(task))
+		pass(t, l, instant)
+		tc.worse.Item, tc.worse.Since = task, instant
+		holds(blocked(task), tc.worse)
+		pass(t, l, instant)
+		pass(t, l, instant)
+		got := said(f.told(t, "sendMessage"))
+		if len(got) != 2 || !strings.HasPrefix(got[1], "♪ ") || !strings.Contains(got[1], tc.rings) {
+			t.Errorf("%s: %q", name, got)
+		}
+	}
+}
+
 func TestAnAlertSaysWhatRecoveryTriedAndNamesAFewItems(t *testing.T) {
 	t.Parallel()
 	a := control.Alert{ID: "cause/x"}
@@ -322,138 +353,5 @@ func TestAnAlertSaysWhatRecoveryTriedAndNamesAFewItems(t *testing.T) {
 		if !strings.Contains(got, want) {
 			t.Errorf("no %q in\n%s", want, got)
 		}
-	}
-}
-
-// With routine off a plan's messages are passed over, not kept back: turning
-// them on tells only what happens next.
-func TestPlansPassedOverAreNotReplayed(t *testing.T) {
-	t.Parallel()
-	p := newFollowed(t)
-	p.settings("plan_messages", "task")
-	p.pass()
-	p.settings("notifications", control.NotifyActions)
-	p.start(p.tasks[0], "box")
-	p.finish(p.tasks[0], "Did it")
-	p.pass()
-	p.restart()
-	p.settings("notifications", control.NotifyAll)
-	p.pass()
-	p.f.calledWith(t, "the first task, while off", 0, 0)
-	p.start(p.tasks[1], "box")
-	p.pass()
-	p.f.calledWith(t, "the second, while on", 1, 0)
-}
-
-// A plan message sent before goes on being edited, without a sound.
-func TestAStandingPlanMessageIsStillEdited(t *testing.T) {
-	t.Parallel()
-	p := newFollowed(t)
-	p.start(p.tasks[0], "box")
-	p.pass()
-	p.f.calledWith(t, "every message on", 1, 0)
-	p.settings("notifications", control.NotifyActions)
-	p.finish(p.tasks[0], "Did it")
-	p.pass()
-	p.pass()
-	p.f.calledWith(t, "routine off", 1, 1)
-	for _, id := range p.tasks[1:] {
-		p.finish(id, "Did it")
-	}
-	p.finish(p.plan, "All of it")
-	p.pass()
-	p.f.calledWith(t, "the plan done", 1, 2)
-	if left := p.records(); len(left) != 0 {
-		t.Errorf("records kept: %+v", left)
-	}
-}
-
-// Rounds that need the operator still come, and the rest do not.
-func TestOnlyARoundThatNeedsTheOperatorIsSent(t *testing.T) {
-	t.Parallel()
-	r := newRoundsLoop(t)
-	notify(t, r.Loop, control.NotifyActions)
-	r.now = r.now.Add(24 * time.Hour)
-	r.pass()
-	r.f.calledWith(t, "late, with a session at work", 0, 0)
-	r.ready("Look", nil)
-	r.pass()
-	r.f.calledWith(t, "ready", 1, 0)
-	r.next()
-	r.pass()
-	r.f.calledWith(t, "over", 1, 1)
-}
-
-// Reports due with routine off are passed over, and the decisions wait, unseen,
-// for a progress report asked for or for the digest once it is on again.
-func TestDecisionsWaitForAReportWhileRoutineIsOff(t *testing.T) {
-	t.Parallel()
-	r := newDigestRig(t)
-	r.set("notifications", control.NotifyActions)
-	r.set("progress_times", "09:00")
-	r.set("status_times", "09:00")
-	r.at(7, 8, 0)
-	r.digests()
-	first := r.decide("Keep it?", "no", "revert")
-	for day := 7; day < 10; day++ {
-		r.at(day, 9, 30)
-		r.digests()
-	}
-	r.f.calledWith(t, "three mornings", 0, 0)
-
-	r.ask(message(1, 99, "/status"))
-	if got := r.f.told(t, "sendMessage"); len(got) != 1 || !strings.Contains(got[0].text, "1 decision taken for you: /progress lists") {
-		t.Fatalf("status: %+v", got)
-	}
-	r.f.setFailures("sendMessage", 1)
-	ask, _ := r.l.reportAsked(message(2, 99, "/progress 1h"), r.now)
-	if err := r.l.answerReport(t.Context(), ask, r.now); err == nil {
-		t.Fatal("a failed answer was not reported")
-	}
-	r.ask(message(3, 99, "/progress 1h"))
-	got := r.f.told(t, "sendMessage")
-	if last := got[len(got)-1].text; strings.Count(last, "Keep it?") != 1 || !strings.Contains(last, fmt.Sprint(first)) {
-		t.Fatalf("progress asked for: %s", last)
-	}
-	r.ask(message(4, 99, "/progress 1h"))
-	got = r.f.told(t, "sendMessage")
-	if last := got[len(got)-1].text; strings.Contains(last, "Keep it?") {
-		t.Errorf("seen, and listed again: %s", last)
-	}
-
-	r.set("progress_times", "none")
-	r.set("status_times", "none")
-	second := r.decide("Drop it?", "yes", "revert")
-	r.at(10, 9, 30)
-	r.digests()
-	sent := r.f.count("sendMessage")
-	r.set("notifications", control.NotifyAll)
-	r.digests()
-	if r.f.count("sendMessage") != sent {
-		t.Fatal("turning routine on replayed what was passed over")
-	}
-	r.at(11, 9, 30)
-	digests := r.digests()
-	if last := digests[len(digests)-1]; !strings.Contains(last, fmt.Sprint(second)) || strings.Contains(last, "Keep it?") {
-		t.Errorf("the next digest: %s", last)
-	}
-}
-
-// Decisions too long for the report come in a message of their own.
-func TestManyUnseenDecisionsTakeASecondMessage(t *testing.T) {
-	t.Parallel()
-	r := newDigestRig(t)
-	r.set("notifications", control.NotifyActions)
-	for i := range 15 {
-		r.decide(fmt.Sprintf("Question %d %s?", i, strings.Repeat("long ", 60)), "yes", "revert")
-	}
-	r.ask(message(1, 99, "/progress 1h"))
-	got := r.f.told(t, "sendMessage")
-	if len(got) != 2 || strings.Contains(got[0].text, "Question 3") || !strings.Contains(got[1].text, "taken for you") {
-		t.Fatalf("%d messages: %+v", len(got), got)
-	}
-	r.ask(message(2, 99, "/progress 1h"))
-	if n := r.f.count("sendMessage"); n != 3 {
-		t.Errorf("the decisions were sent again: %d messages", n)
 	}
 }

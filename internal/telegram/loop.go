@@ -148,10 +148,12 @@ func alerted(tx *control.Tx, now time.Time) map[int]bool {
 	if len(standing) == 0 {
 		return out
 	}
-	for _, a := range control.Alerts(control.StuckItems(tx, now)) {
-		if q := a.Question(); q != 0 {
-			out[q] = out[q] || standing[a.ID] || slices.ContainsFunc(a.Entries, func(s control.Stuck) bool { return standing[s.ID] })
-		}
+	stuck := control.StuckItems(tx, now)
+	for _, s := range stuck {
+		out[s.Question] = out[s.Question] || standing[s.ID]
+	}
+	for _, a := range control.Alerts(stuck) {
+		out[a.Question()] = out[a.Question()] || standing[a.ID]
 	}
 	return out
 }

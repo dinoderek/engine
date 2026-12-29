@@ -49,7 +49,7 @@ func (r *stuckRead) incidents() {
 			continue
 		}
 		if !inc.Escalated.IsZero() {
-			r.addShared(id, StuckRecovery, Stuck{Since: inc.Escalated, Next: "engine recovery status", Shared: inc.shared(),
+			r.addShared(id, StuckRecovery, Stuck{Since: inc.Escalated, Next: "engine recovery status",
 				Text: sentence(fmt.Sprintf("Recovery gave up on its %s incident %s (%s): %s", inc.Class, inc.ID, inc.Cause, Summary(inc.Escalation)))})
 			continue
 		}
@@ -58,15 +58,6 @@ func (r *stuckRead) incidents() {
 			r.add(id, StuckRecovery, r.proposedSince(inc), sentence(fmt.Sprintf("Recovery recommends %s on %s and does nothing itself (%s, %s): %s", a.Action, a.Target, inc.ID, inc.Cause, Summary(a.Reason))), "engine recovery status")
 		}
 	}
-}
-
-// shared names the host incident inc is correlated under, which its siblings
-// share, or is empty.
-func (inc Incident) shared() string {
-	if inc.Parent == "" {
-		return ""
-	}
-	return "incident/" + inc.Parent
 }
 
 // tried is what recovery did about inc, each action with how it ended: not
@@ -289,7 +280,11 @@ func (r *stuckRead) causes() {
 				continue
 			}
 		}
-		r.addShared(c.Item, c.Reason, Stuck{Since: c.Since, Text: c.Text, Next: c.Next, Shared: c.Shared})
+		s := Stuck{Since: c.Since, Text: c.Text, Next: c.Next, Shared: c.Shared}
+		if c.Shared != "" {
+			r.fleet[c.Item] = append(r.fleet[c.Item], s)
+		}
+		r.addShared(c.Item, c.Reason, s)
 	}
 }
 
