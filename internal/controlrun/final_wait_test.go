@@ -297,6 +297,25 @@ func TestADenialAWaiterWorkedPastIsNoStall(t *testing.T) {
 	r.wantCalm("idle again", r.first)
 }
 
+// An outage restarts the session's clocks, not its denial: the waiter still
+// goes to the operator as denied, with no diagnosis.
+func TestADeniedWaiterIsStillDeniedAfterAnOutage(t *testing.T) {
+	t.Parallel()
+	r := newContention(t, recovery.Auto)
+	r.pass(time.Minute)
+	w := sessionWindow(r.h, r.first)
+	w.Denial, w.LastActivity = &hostops.Denial{At: r.now, Tool: "Bash", Decision: "denied"}, r.now.Unix()
+	r.pass(30 * time.Minute)
+	for range 4 {
+		r.pass(4 * time.Minute)
+	}
+	got := incidentsOf(t, r.c, recovery.Session)
+	i := slices.IndexFunc(got, func(inc control.Incident) bool { return inc.Target == r.first.ID })
+	if i < 0 || !strings.Contains(got[i].Escalation, "denied permission") || len(got[i].Rounds) != 0 {
+		t.Fatalf("the denied waiter's incident after an outage: %+v", got)
+	}
+}
+
 // A stall found before the wait was verified ends with it: its incident
 // closes by the usual rule, and a denial inside the wait is told.
 func TestAnEngineWaitSettlesAStaleStallButHidesNoDenial(t *testing.T) {

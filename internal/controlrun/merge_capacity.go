@@ -162,8 +162,7 @@ func (p *sleeper) queue(tx *control.Tx, item control.Item, last int) (control.Up
 
 // blocked reports whether only the operator can move at's session on: its
 // harness is signed out, or its wait follows a permission denial. A denial
-// counts from request on, and only within reconcile.DenialLead of the end of
-// the session's last turn: it has worked past an older one.
+// counts from request on, and only while it explains the wait.
 func blocked(h reconcile.HostLoad, at control.Attempt, w hostops.Window, request control.Update) bool {
 	if at.APIKeyName == "" && h.SignedOut(at.Harness) {
 		return true
@@ -171,13 +170,11 @@ func blocked(h reconcile.HostLoad, at control.Attempt, w hostops.Window, request
 	if w.Denial == nil || w.Denial.At.Before(request.At) {
 		return false
 	}
-	// The earlier of the two: an outage restarts IdleSince, and a pane log,
-	// unlike a transcript, never goes quiet.
-	ended := at.IdleSince
-	if last := time.Unix(w.LastActivity, 0); w.LastActivity > 0 && (ended.IsZero() || last.Before(ended)) {
-		ended = last
+	var activity time.Time
+	if w.LastActivity > 0 {
+		activity = time.Unix(w.LastActivity, 0)
 	}
-	return ended.IsZero() || !w.Denial.At.Before(ended.Add(-reconcile.DenialLead))
+	return reconcile.DenialExplains(w.Denial.At, at.IdleSince, activity)
 }
 
 func reserveWake(f *reconcile.Fleet, running map[string]int, p sleeper) {
