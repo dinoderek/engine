@@ -44,7 +44,7 @@ func readAlarms(stuck []control.Stuck, routine bool, dashboard string) (alarms, 
 		all.entries[s.ID], entries = a, append(entries, a)
 	}
 	for _, c := range control.Alerts(stuck) {
-		a := alarm{id: c.ID, text: alertMessage(c, dashboard), covers: c.IDs(), own: c.IDs(), owed: c.Question() == 0 && !c.Answered()}
+		a := alarm{id: c.ID, text: alertMessage(c, dashboard), covers: c.IDs(), own: c.IDs(), owed: c.Owed()}
 		for _, s := range c.Held {
 			a.covers = append(a.covers, s.ID)
 		}

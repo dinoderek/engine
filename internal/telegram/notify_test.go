@@ -239,36 +239,58 @@ func TestADependentIsToldByItsCause(t *testing.T) {
 	}
 }
 
-// A question about one item of a shared cause tells it, in place of an alert,
-// and comes silently when the alert rang before it.
+// A failure that stops an item already told of rings, and takes no message from
+// it: neither what waits on the failure nor an entry with an alert of its own.
+func TestACauseTakesNoMessageOfWhatWaitsOnIt(t *testing.T) {
+	t.Parallel()
+	l := &Loop{}
+	sent := map[string]control.StuckAlert{"t2/blocked": {ID: "t2/blocked"}, "t1/failed": {ID: "t1/failed"}}
+	due := []alarm{{id: "cause/x", covers: []string{"t2/blocked", "t1/failed"}, own: []string{"t1/failed"}}, {id: "t1/failed"}}
+	if err := l.takeOver(t.Context(), sent, due); err != nil || len(sent) != 2 {
+		t.Errorf("taken over: %+v, %v", sent, err)
+	}
+}
+
+// A question about the items of a shared cause tells it, in place of an alert,
+// and comes silently when the alert rang before it. An item it leaves out rings.
 func TestAQuestionCoversItsSharedCause(t *testing.T) {
 	t.Parallel()
 	for _, alertedFirst := range []bool{false, true} {
 		l, f, task, _ := stuckLoop(t)
 		notify(t, l, control.NotifyActions)
 		plan, second := command(t, l.Service, control.Request{Op: "get", ID: task}).Item.Plan, another(t, l, task, "Second")
-		refused := func(question int) {
+		refused := func(question, seconds int) {
 			t.Helper()
 			if err := l.Service.Store.Write(t.Context(), func(tx *control.Tx) error {
 				since := instant.Add(-time.Hour)
 				tx.PutHost("box", control.HostRecord{Refusals: map[string]control.RefusedAsk{"h": {Items: map[string]control.RefusedWait{
-					task: {Since: since, Question: question}, second: {Since: since}}}}})
+					task: {Since: since, Question: question}, second: {Since: since, Question: seconds}}}}})
 				return nil
 			}); err != nil {
 				t.Fatal(err)
 			}
 		}
 		if alertedFirst {
-			refused(0)
+			refused(0, 0)
 			pass(t, l, instant)
 			f.calledWith(t, "the alert", 1, 0)
 		}
-		refused(command(t, l.Service, control.Request{Op: "ask", ID: plan, Body: "Stop them?"}).Updates[0].ID)
+		q := command(t, l.Service, control.Request{Op: "ask", ID: plan, Body: "Stop them?"}).Updates[0].ID
+		refused(q, q)
 		pass(t, l, instant)
 		pass(t, l, instant)
 		got := f.told(t, "sendMessage")
 		if last := got[len(got)-1]; !strings.Contains(last.text, "Stop them?") || last.silent != alertedFirst || len(got) != map[bool]int{false: 1, true: 2}[alertedFirst] {
 			t.Errorf("alerted first %v: %+v", alertedFirst, got)
+		}
+		if alertedFirst {
+			continue
+		}
+		refused(q, 0)
+		pass(t, l, instant)
+		pass(t, l, instant)
+		if got = f.told(t, "sendMessage"); len(got) != 2 || got[1].silent || !strings.Contains(got[1].text, "Second") {
+			t.Errorf("one the question leaves out: %+v", got)
 		}
 	}
 }

@@ -159,12 +159,12 @@ func TestEachReasonStartsAtItsLimitAndEndsWithItsCause(t *testing.T) {
 		"refused starts": {
 			cause: dispatchingT3(func(at *Attempt) { at.Refusals, at.RefusedSince, at.Refusal = 3, stuckAt, "no space" }), limit: RefusedWaitLimit,
 			ends: func(tx *Tx) { changeAttempt(tx, "a4", func(at *Attempt) { at.State = "running" }) },
-			want: Stuck{ID: "t3/refused", Text: "Host devbox has refused to start it with h for over 30 minutes: no space.", Next: "engine setup --host devbox", Shared: "refused/devbox/h"},
+			want: Stuck{ID: "t3/refused", Text: "Host devbox has refused to start it with h for over 30 minutes: no space.", Next: "engine setup --host devbox"},
 		},
 		"starts refused before placement": {
 			cause: refusedAt("mac", RefusedWait{Since: stuckAt}), limit: RefusedWaitLimit,
 			ends: func(tx *Tx) { tx.PutHost("mac", HostRecord{}) },
-			want: Stuck{ID: "t5/refused", Text: "Host mac has refused to start it with h for over 30 minutes.", Next: "engine setup --host mac", Shared: "refused/mac/h"},
+			want: Stuck{ID: "t5/refused", Text: "Host mac has refused to start it with h for over 30 minutes.", Next: "engine setup --host mac"},
 		},
 		"a launch with no known outcome": {
 			cause: dispatchingT3(func(at *Attempt) { at.Launching = true }), limit: RefusedWaitLimit,
@@ -182,7 +182,7 @@ func TestEachReasonStartsAtItsLimitAndEndsWithItsCause(t *testing.T) {
 				tx.PutItem(Item{ID: "p8", Kind: "plan", Repo: "r1", State: "planned", After: []string{"p7"}, AfterNotice: "n", AfterSince: stuckAt})
 			},
 			ends: func(tx *Tx) { changeItem(tx, "p7", func(it *Item) { it.Coordinating = true }) },
-			want: Stuck{ID: "p8/blocked", Text: "What it waits on cannot finish without you: p7 is not running.", Next: "engine plan show p8", On: []string{"p7"}},
+			want: Stuck{ID: "p8/blocked", Text: "What it waits on cannot finish without you: p7 is not running.", Next: "engine plan show p8"},
 		},
 		"a suspended task's wait": {
 			cause: func(tx *Tx) {
@@ -193,7 +193,7 @@ func TestEachReasonStartsAtItsLimitAndEndsWithItsCause(t *testing.T) {
 				changeAttempt(tx, "a4", func(at *Attempt) { at.State, at.Reason = "ended", EndWaiting })
 			},
 			ends: func(tx *Tx) { changeItem(tx, "p7", func(it *Item) { it.State = "done" }) },
-			want: Stuck{ID: "t3/blocked", Text: "What it waits on cannot finish without you: p7 is not running.", Next: "engine task show t3", On: []string{"p7"}},
+			want: Stuck{ID: "t3/blocked", Text: "What it waits on cannot finish without you: p7 is not running.", Next: "engine task show t3"},
 		},
 		"a missing integration branch": {
 			cause: func(tx *Tx) {
@@ -235,7 +235,7 @@ func TestEachReasonStartsAtItsLimitAndEndsWithItsCause(t *testing.T) {
 			if !slices.Contains(StuckReasons, want.Reason) || got[0].Name != "demo-"+want.Item {
 				t.Errorf("entry %+v", got[0])
 			}
-			got[0].Name, got[0].Title, got[0].Plan = "", "", ""
+			got[0].Name, got[0].Title, got[0].Plan, got[0].causes = "", "", "", nil
 			if want.Since = stuckAt; !reflect.DeepEqual(got[0], want) {
 				t.Errorf("entry\n%+v, want\n%+v", got[0], want)
 			}

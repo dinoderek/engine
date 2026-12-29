@@ -1,6 +1,7 @@
 package control
 
 import (
+	"cmp"
 	"context"
 	"slices"
 	"time"
@@ -12,24 +13,21 @@ type Alert struct {
 	// ID is the entry's, or the shared cause's, and the same for as long as
 	// the problem lasts.
 	ID string
-	// Entries are those the cause itself holds, longest first, and Held those
-	// that only wait on one of them.
+	// Entries are those the cause itself holds, each telling only that cause:
+	// first those the operator does not know of (Covered), longest first. Held
+	// are those that only wait on one of them.
 	Entries, Held []Stuck
 }
 
 // Alerts groups stuck, as StuckItems gives it, by cause. Entries are one alert
-// only where the records prove it: they name the same Shared cause, or one
-// waits on nothing but what others hold up. A cause the fleet shares is an alert
-// apart from what else holds the item, which no question about the item covers.
-// An open question tells its own, so a StuckQuestion entry is in none.
+// only where the records prove it: all that holds each is the same shared
+// cause, or one waits on nothing but what others hold up. A cause of the whole
+// fleet is an alert apart from what else holds the item. An open question tells
+// its own, so a StuckQuestion entry is in none.
 func Alerts(stuck []Stuck) []Alert {
 	var out []Alert
 	at := map[string]int{}
-	add := func(s Stuck) {
-		id := s.ID
-		if s.Shared != "" {
-			id = "cause/" + s.Shared
-		}
+	add := func(id string, s Stuck) {
 		i, ok := at[id]
 		if !ok {
 			i, out = len(out), append(out, Alert{ID: id})
@@ -39,41 +37,95 @@ func Alerts(stuck []Stuck) []Alert {
 	}
 	var waiting []Stuck
 	for _, s := range stuck {
-		alone := false // whether a fleet cause is all that holds it
-		for _, cause := range s.Fleet {
-			alone = s.Shared == cause.Shared
-			add(s.fleet(cause))
+		fleet, s, left := s.split()
+		for _, f := range fleet {
+			add("cause/"+f.causes[0].shared, f)
 		}
+		shared := sharedBy(s.causes)
 		switch {
-		case s.Reason == StuckQuestion || alone:
-		case len(s.On) > 0:
+		case s.Reason == StuckQuestion || !left:
+		case len(s.causes) == 1 && len(s.causes[0].on) > 0:
 			waiting = append(waiting, s)
+		case shared != "":
+			add("cause/"+shared, s)
 		default:
-			add(s)
+			add(s.ID, s)
 		}
 	}
 	roots := len(out)
 	for _, s := range waiting {
-		if on, all := stoppers(out[:roots], s.On); all {
+		if on, all := stoppers(out[:roots], s.causes[0].on); all {
 			for _, i := range on {
 				out[i].Held = append(out[i].Held, s)
 			}
 			continue
 		}
-		out = append(out, Alert{ID: s.ID, Entries: []Stuck{s}})
+		add(s.ID, s)
+	}
+	for _, a := range out {
+		slices.SortStableFunc(a.Entries, func(a, b Stuck) int { return covers(a) - covers(b) })
 	}
 	return out
 }
 
-// fleet is s for cause alone, one of its Fleet. Where s has another cause too
-// it has an ID of its own, so that it does not stand for s.
-func (s Stuck) fleet(cause Stuck) Stuck {
-	if s.Shared != cause.Shared {
-		s.ID += "/" + cause.Shared
+// split is s for each of its causes of the whole fleet, which no question about
+// the item covers, and s for the rest, if any is left.
+func (s Stuck) split() (fleet []Stuck, rest Stuck, left bool) {
+	own := slices.DeleteFunc(slices.Clone(s.causes), func(c stuckCause) bool { return c.fleet })
+	for _, c := range s.causes {
+		if !c.fleet {
+			continue
+		}
+		f := s.only(c)
+		f.Question, f.Answered = 0, false
+		if len(own) > 0 {
+			f.ID += "/" + c.shared // it does not stand for s
+		}
+		fleet = append(fleet, f)
 	}
-	s.Since, s.Text, s.Next, s.Shared = cause.Since, cause.Text, cause.Next, cause.Shared
-	s.Question, s.Answered, s.On, s.Fleet = 0, false, nil, nil
+	switch {
+	case len(fleet) == 0:
+		return nil, s, true
+	case len(own) == 0:
+		return fleet, s, false
+	}
+	return fleet, s.only(own...), true
+}
+
+// only is s for causes alone, some of its own.
+func (s Stuck) only(causes ...stuckCause) Stuck {
+	s.causes = nil
+	for _, c := range causes {
+		s.join(c)
+	}
+	if n := len(causes); s.Reason == StuckRecovery && n > 1 {
+		s.Next = cmp.Or(causes[1].next, s.Next) // as fold has it
+	}
 	return s
+}
+
+// sharedBy is the one cause that all of causes name, or empty.
+func sharedBy(causes []stuckCause) string {
+	if len(causes) == 0 || slices.ContainsFunc(causes, func(c stuckCause) bool { return c.shared != causes[0].shared }) {
+		return ""
+	}
+	return causes[0].shared
+}
+
+// onlyScheduler reports whether s is stuck only because the scheduler fails.
+func (s Stuck) onlyScheduler() bool { return sharedBy(s.causes) == schedulerScope }
+
+// Covered reports whether the operator was asked about all that holds s, or
+// answered: such a question is about the refusal to start it and nothing else.
+func (s Stuck) Covered() bool {
+	return (s.Question != 0 || s.Answered) && !slices.ContainsFunc(s.causes, func(c stuckCause) bool { return !c.start })
+}
+
+func covers(s Stuck) int {
+	if s.Covered() {
+		return 1
+	}
+	return 0
 }
 
 // stoppers are the alerts that tell why each of items goes no further, and
@@ -95,20 +147,9 @@ func stoppers(alerts []Alert, items []string) (on []int, all bool) {
 	return on, true
 }
 
-// Question is the open question that covers a's cause, or 0. The entries of one
-// refusal share a question, which the others join.
-func (a Alert) Question() int {
-	for _, s := range a.Entries {
-		if s.Question != 0 {
-			return s.Question
-		}
-	}
-	return 0
-}
-
-// Answered reports whether the operator chose to wait on a's cause.
-func (a Alert) Answered() bool {
-	return slices.ContainsFunc(a.Entries, func(s Stuck) bool { return s.Answered })
+// Owed reports whether a holds an entry that the operator does not know of.
+func (a Alert) Owed() bool {
+	return slices.ContainsFunc(a.Entries, func(s Stuck) bool { return !s.Covered() })
 }
 
 // IDs are the entries a tells itself.
@@ -125,17 +166,18 @@ func (a Alert) IDs() []string {
 const schedulerScope = "scheduler"
 
 // PassFailed records that a coordinator pass failed for why: every plan it
-// coordinates is stuck once passes have failed for SchedulerFailLimit.
+// coordinates is stuck once passes have failed for SchedulerFailLimit. A time
+// that long without a pass, as when the server is down, starts it again.
 func (s Service) PassFailed(why error) error {
 	return s.write(func(tx *Tx) error {
 		now := s.now()
 		since := now
-		if had := tx.Causes(schedulerScope); len(had) > 0 {
+		if had := tx.Causes(schedulerScope); len(had) > 0 && now.Sub(had[0].Seen) < SchedulerFailLimit {
 			since = had[0].Since
 		}
 		var causes []Cause
 		for _, plan := range tx.CoordinatedItems() {
-			causes = append(causes, Cause{Item: plan.ID, Reason: StuckBlocked, Key: schedulerScope, Shared: schedulerScope, After: SchedulerFailLimit, Since: since,
+			causes = append(causes, Cause{Item: plan.ID, Reason: StuckBlocked, Key: schedulerScope, Shared: schedulerScope, After: SchedulerFailLimit, Since: since, Seen: now,
 				Text: sentence("Every pass of engine's scheduler fails, so work may not start, resume or merge: " + Summary(why.Error())), Next: "engine server status"})
 		}
 		tx.putCauses(schedulerScope, causes, now)

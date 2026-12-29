@@ -153,7 +153,9 @@ func alerted(tx *control.Tx, now time.Time) map[int]bool {
 		out[s.Question] = out[s.Question] || standing[s.ID]
 	}
 	for _, a := range control.Alerts(stuck) {
-		out[a.Question()] = out[a.Question()] || standing[a.ID]
+		for _, s := range a.Entries {
+			out[s.Question] = out[s.Question] || standing[a.ID]
+		}
 	}
 	return out
 }

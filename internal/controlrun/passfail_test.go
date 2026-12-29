@@ -37,8 +37,10 @@ func TestPassesThatKeepFailingLeaveThePlanStuck(t *testing.T) {
 	if n := failing(); n != 0 {
 		t.Fatalf("one failed pass left %d plans stuck", n)
 	}
-	r.now = r.now.Add(control.SchedulerFailLimit)
-	r.c.endPass(errors.New("read items: database disk image is malformed"))
+	for range 2 {
+		r.now = r.now.Add(control.SchedulerFailLimit / 2)
+		r.c.endPass(errors.New("read items: database disk image is malformed"))
+	}
 	if n := failing(); n != 1 {
 		t.Fatalf("%d plans stuck while every pass fails, want 1", n)
 	}
