@@ -328,9 +328,9 @@ func sweepOffer(tx *Tx, repo Item, f Finalisation, h FinalTurn, now time.Time) I
 	return tx.item(repo.ID)
 }
 
-// restartHandoffs starts repo's handoff clocks again after an outage: nobody
-// tried a delivery or read a host meanwhile.
-func restartHandoffs(tx *Tx, repo Item, now time.Time) {
+// skipHandoffs leaves away, for which no coordinator ran, out of repo's handoff
+// clocks: nobody tried a delivery, merged or read a host meanwhile.
+func skipHandoffs(tx *Tx, repo Item, away time.Duration) {
 	for _, f := range tx.FinalByHost(repo) {
 		turns := f.Waiting
 		if f.Holder != nil && f.Holder.Pending() {
@@ -341,8 +341,10 @@ func restartHandoffs(tx *Tx, repo Item, now time.Time) {
 				continue
 			}
 			tx.EditHandoff(t.Task, func(h *Handoff) {
-				if h.Offer != 0 {
-					h.Offered = now
+				for _, clock := range []*time.Time{&h.Offered, &h.Returned, &h.Again} {
+					if !clock.IsZero() {
+						*clock = clock.Add(away)
+					}
 				}
 				h.Unconfirmed()
 			})

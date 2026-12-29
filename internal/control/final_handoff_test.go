@@ -360,7 +360,7 @@ func TestAnOfferEndsWithItsTasksReadiness(t *testing.T) {
 
 // A server outage spends no offer, and is no time in which engine failed to
 // give a turn, unless it had failed long enough before.
-func TestAnOutageRestartsTheHandoffClocks(t *testing.T) {
+func TestAnOutageIsLeftOutOfTheHandoffClocks(t *testing.T) {
 	t.Parallel()
 	d, due, _ := freed(t)
 	d.offer(t, due.acc.ID)
@@ -372,11 +372,12 @@ func TestAnOutageRestartsTheHandoffClocks(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	d.after(4 * time.Minute)
 	pass()
 	d.after(time.Hour)
 	pass()
 	sweep(t, d.s)
-	if h := Final(d.item(t, d.repo.ID)).Holder; h == nil || !h.Handoff.Offered.Equal(d.s.now()) || !h.Handoff.Failing.IsZero() {
+	if h := Final(d.item(t, d.repo.ID)).Holder; h == nil || !h.Handoff.Offered.Equal(d.s.now().Add(-4*time.Minute)) || !h.Handoff.Failing.IsZero() {
 		t.Fatalf("after an outage %+v", h)
 	}
 	known := d.s.now().Add(-time.Hour)
@@ -387,6 +388,20 @@ func TestAnOutageRestartsTheHandoffClocks(t *testing.T) {
 	pass()
 	if h := Final(d.item(t, d.repo.ID)).Holder; !h.Handoff.Failing.Equal(known) {
 		t.Fatalf("a failure the operator was told of was forgotten: %+v", h)
+	}
+	// Nor is it time in which merges ran, between two offers.
+	for _, failed := range []bool{false, true} {
+		storeWrite(t, d.s, func(tx *Tx) { tx.ReturnTurn(due.acc.ID, "why", failed, d.s.now()) })
+		was := Final(d.item(t, d.repo.ID)).Waiting[0].Handoff
+		d.after(time.Hour)
+		pass()
+		is := Final(d.item(t, d.repo.ID)).Waiting[0].Handoff
+		if failed && !is.Again.Equal(was.Again.Add(time.Hour)) || !failed && !is.Returned.Equal(d.s.now()) {
+			t.Fatalf("returned as failed %v: %+v became %+v", failed, was, is)
+		}
+		if !failed && !d.offer(t, due.acc.ID) {
+			t.Fatal("not offered again")
+		}
 	}
 }
 

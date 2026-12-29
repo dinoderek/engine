@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/dinoderek/engine/internal/control"
+	"github.com/dinoderek/engine/internal/hostops"
 	"github.com/dinoderek/engine/internal/reconcile"
 	"github.com/dinoderek/engine/internal/recovery"
 	"github.com/dinoderek/engine/internal/session"
@@ -357,28 +358,57 @@ func TestAnUntypedOfferGoesBackWithItsSlot(t *testing.T) {
 	r.wantTurn("once it has its slot", r.first)
 }
 
+// splits moves the waiting tasks from the n-th on to a repository of their own.
+func (r *contention) splits(n int) {
+	r.t.Helper()
+	mutate(r.t, r.c.Service.Store, func(tx *control.Tx) error {
+		repo, _ := tx.Item(r.plan.Repo)
+		other, final := repo, *repo.Final
+		other.ID, other.Final = "r900", &control.Finalisation{Waiting: slices.Clone(final.Waiting[n:])}
+		final.Waiting = slices.Clone(final.Waiting[:n])
+		repo.Final = &final
+		tx.PutItem(repo)
+		tx.PutItem(other)
+		for _, w := range other.Final.Waiting {
+			task, _ := tx.Item(w.Task)
+			plan, _ := tx.Item(task.Plan)
+			task.Repo, plan.Repo = other.ID, other.ID
+			tx.PutItem(task)
+			tx.PutItem(plan)
+		}
+		return nil
+	})
+}
+
+// A running turn's holder has the first claim on a slot, ahead of a task that
+// another repository has offered a turn it cannot be woken for.
+func TestARunningHolderIsWokenBeforeAnOfferedTask(t *testing.T) {
+	t.Parallel()
+	r := newContention(t, recovery.Auto)
+	r.g.mergeReply = &hostops.Merged{Outcome: hostops.MergePending, Code: hostops.CodePendingChecks, Reason: "pending"}
+	r.splits(0)
+	r.deliver(r.holder, gate)
+	r.idle(r.acc)
+	r.h.status.Slots = 1
+	r.failsWakes(errors.New("tmux refused"))
+	r.pass(time.Minute)
+	if f := control.Final(r.item("r900")); f.Holder == nil || !f.Holder.Pending() {
+		t.Fatalf("the other repository's turn %+v", f)
+	}
+	clear(r.woke)
+	execute(t, r.c.Service, control.Request{Op: "say", ID: r.acc.ID, Body: "news"})
+	r.pass(time.Minute)
+	if f := control.Final(r.item("r900")); r.woke[windowOf(r.acc)] != 1 || f.Holder != nil {
+		t.Fatalf("the holder was woken %d times; the other repository's turn %+v", r.woke[windowOf(r.acc)], f)
+	}
+}
+
 // Turns of two repositories on one host are independent, but share its slots:
 // the older request is given the only one.
 func TestTwoRepositoriesTurnsShareAHostsSlots(t *testing.T) {
 	t.Parallel()
 	r := newContention(t, recovery.Auto)
-	mutate(t, r.c.Service.Store, func(tx *control.Tx) error {
-		repo, _ := tx.Item(r.plan.Repo)
-		other := repo
-		other.ID = "r900"
-		final := *repo.Final
-		other.Final = &control.Finalisation{Waiting: slices.Clone(final.Waiting[1:])}
-		final.Waiting = slices.Clone(final.Waiting[:1])
-		repo.Final = &final
-		tx.PutItem(repo)
-		tx.PutItem(other)
-		task, _ := tx.Item(r.second.ID)
-		plan, _ := tx.Item(task.Plan)
-		task.Repo, plan.Repo = other.ID, other.ID
-		tx.PutItem(task)
-		tx.PutItem(plan)
-		return nil
-	})
+	r.splits(1)
 	r.h.status.Slots = 2 // one for the holder, one for either waiter
 	r.frees()
 	r.pass(time.Minute)

@@ -9,9 +9,9 @@ import (
 // time the coordinator was last known to run, zero when there was none. When
 // that is more than gap before now, the server was unavailable between them: the
 // same transaction stores the outage and clears the wait and idle starts of every attempt not yet
-// ended, so their stalls count from now, the clocks of the finalisation turns
-// on offer, and the start of each host's unreachable stretch not yet asked
-// about.
+// ended, so their stalls count from now, and the start of each host's
+// unreachable stretch not yet asked about, and leaves the time between them out
+// of the handoffs of finalisation turns.
 func (s *Store) StartPass(now time.Time, gap time.Duration) (prev time.Time, outage bool, err error) {
 	err = s.Write(context.Background(), func(tx *Tx) error {
 		prev = tx.PassAt()
@@ -31,7 +31,7 @@ func (s *Store) StartPass(now time.Time, gap time.Duration) (prev time.Time, out
 		}
 		for _, repo := range tx.ItemsByKindUnder("repo", "") {
 			if repo.Final != nil {
-				restartHandoffs(tx, repo, now)
+				skipHandoffs(tx, repo, now.Sub(prev))
 			}
 		}
 		// Nobody read the hosts meanwhile: an unreachable stretch not yet

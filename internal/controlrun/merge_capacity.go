@@ -51,8 +51,8 @@ func mergeCapacity(tx *control.Tx, fleet *reconcile.Fleet) {
 }
 
 // parkFleet discounts every parked session from fleet and returns them in the
-// order their wakes are given slots: a finalisation turn's holder or next
-// holder first, then the oldest message.
+// order their wakes are given slots: finalisation turns' holders, then those
+// offered one, then the rest, each by the oldest message.
 func parkFleet(tx *control.Tx, fleet *reconcile.Fleet) []sleeper {
 	var parked []sleeper
 	fleet.Parked, fleet.Waits = map[string]bool{}, map[string]control.EngineWait{}
@@ -65,10 +65,13 @@ func parkFleet(tx *control.Tx, fleet *reconcile.Fleet) []sleeper {
 		parked = append(parked, parkHost(tx, fleet, h, attempts)...)
 	}
 	rank := func(p sleeper) int {
-		if p.holds {
-			return 0
+		switch {
+		case !p.holds:
+			return 2
+		case p.offered:
+			return 1
 		}
-		return 1
+		return 0
 	}
 	slices.SortStableFunc(parked, func(a, b sleeper) int {
 		return cmp.Or(rank(a)-rank(b), cmp.Compare(a.message, b.message))

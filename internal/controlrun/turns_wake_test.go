@@ -152,6 +152,37 @@ func TestInterruptionsDoNotProlongAFailingOffersHold(t *testing.T) {
 	}
 }
 
+// Nor does a server that comes and goes prolong it: its time away counts
+// neither as a hold nor as time in which merges ran.
+func TestOutagesDoNotProlongAFailingOffersHold(t *testing.T) {
+	t.Parallel()
+	const step = 30 * time.Second
+	for name, every := range map[string]int{"once": 1000, "within each offer": 18, "at each return": 20} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			r := newContention(t, recovery.Auto)
+			r.failsWakes(errors.New("tmux refused"))
+			r.frees()
+			r.pass(step)
+			free, longest, run := 0, 0, 0
+			for i := 1; i <= 80; i++ {
+				if i == 18 || i%every == 0 {
+					r.pass(OutageGap + step)
+				} else {
+					r.pass(step)
+				}
+				if run++; r.turn().Holder == nil {
+					free, run = free+1, 0
+				}
+				longest = max(longest, run)
+			}
+			if free < 35 || longest > 21 {
+				t.Fatalf("merges ran after %d of 80 passes and were held for %d in a row", free, longest)
+			}
+		})
+	}
+}
+
 // What the session does for other reasons while its wake is failing is no sign
 // that the wake arrived: its turn starts, whole, only once it is told.
 func TestOtherWorkAfterAFailedWakeStartsNoTurn(t *testing.T) {
