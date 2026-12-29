@@ -1,11 +1,14 @@
 package controlrun
 
 import (
+	"errors"
 	"testing"
 	"time"
 
 	"github.com/dinoderek/engine/internal/control"
 	"github.com/dinoderek/engine/internal/hostops"
+	"github.com/dinoderek/engine/internal/reconcile"
+	"github.com/dinoderek/engine/internal/recovery"
 	"github.com/dinoderek/engine/internal/session"
 )
 
@@ -216,6 +219,27 @@ func TestBorrowedAcceptanceWaitsForIndependentCapacity(t *testing.T) {
 	t.Parallel()
 	r := waitingCI(t)
 	r.lend()
+	r.awaitIndependentTurn()
+	settle := func() {
+		if err := r.c.settleTurns(r.c.fleet(r.c.Config, r.c.Host)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	settle()
+	r.restart()
+	settle()
+	if control.Final(r.item("r901")).Holder != nil || r.attempt(r.acc).Parked || r.attempt(r.borrower).Loan.From != "" {
+		t.Fatal("borrower took its own loan as a grant")
+	}
+	r.h.status.Slots = 2
+	settle()
+	if h := control.Final(r.item("r901")).Holder; h == nil || !h.Pending() {
+		t.Fatalf("no independent offer %+v", h)
+	}
+}
+
+func (r *loanRig) awaitIndependentTurn() {
+	t := r.t
 	// Move the fixture's single task plan into its own repository with
 	// an integrated tip, as a second acceptance session.
 	mutate(t, r.c.Service.Store, func(tx *control.Tx) error {
@@ -234,22 +258,6 @@ func TestBorrowedAcceptanceWaitsForIndependentCapacity(t *testing.T) {
 	r.execute(r.worker(r.borrower), control.Request{Op: "final-turn", ID: r.borrower.ID})
 	r.idle(r.borrower)
 	r.h.status.Checkpoints = false
-	settle := func() {
-		if err := r.c.settleTurns(r.c.fleet(r.c.Config, r.c.Host)); err != nil {
-			t.Fatal(err)
-		}
-	}
-	settle()
-	r.restart()
-	settle()
-	if control.Final(r.item("r901")).Holder != nil || r.attempt(r.acc).Parked || r.attempt(r.borrower).Loan.From != "" {
-		t.Fatal("borrower took its own loan as a grant")
-	}
-	r.h.status.Slots = 2
-	settle()
-	if h := control.Final(r.item("r901")).Holder; h == nil || !h.Pending() {
-		t.Fatalf("no independent offer %+v", h)
-	}
 }
 
 func TestKeyedLoanSurvivesSubscriptionLimit(t *testing.T) {
@@ -284,5 +292,63 @@ func TestKeyedLoanSurvivesSubscriptionLimit(t *testing.T) {
 	r.pass(time.Minute)
 	if r.woke[windowOf(r.borrower)] != 1 {
 		t.Fatal(r.woke)
+	}
+}
+
+func TestReturnedLoanTracksFailedWakeAndSignOut(t *testing.T) {
+	t.Parallel()
+	r := waitingCI(t)
+	r.lend()
+	deadline := r.turn().Holder.Deadline
+	r.ci.pending = false
+	r.pass(time.Minute)
+	start := r.now
+	r.awaitIndependentTurn()
+	r.c.Wake = func(reconcile.Session, string) error { return errors.New("wake failed") }
+	r.pass(time.Minute)
+	if at := r.attempt(r.acc); at.CI.Borrower != "" || !at.Unsure {
+		t.Fatalf("wake %+v %v", at.CI, at.Unsure)
+	}
+	r.restart()
+	r.h.status.SignedOut = []string{"claude"}
+	r.pass(time.Minute)
+	if h := r.turn().Holder; !h.Paused.IsZero() || !h.Recalled.Equal(start) {
+		t.Fatalf("blocked %+v", h)
+	}
+	r.now = start.Add(control.FinalOfferWait)
+	r.c.sweepTurns()
+	if f := r.turn(); f.Holder != nil || f.Waiting[0].Remaining != deadline.Sub(start)-8*time.Minute {
+		t.Fatalf("returned %+v", f)
+	}
+}
+
+func TestRefusedLoanNeedsFreshQueuedCIForReplay(t *testing.T) {
+	t.Parallel()
+	r := newContention(t, recovery.Legacy)
+	r.h.status.Checkpoints = true
+	r.h.status.Slots = 1
+	r.g.mergeReply = &hostops.Merged{Outcome: hostops.MergePending, Code: hostops.CodePendingChecks, Reason: "pending", RunningCI: true}
+	r.deliver(r.holder, gate)
+	r.idle(r.acc)
+	task := r.plan1("")
+	r.h.refuse = "temporarily busy"
+	r.pass(time.Minute)
+	r.pass(time.Minute)
+	b := r.attempt(task)
+	if b.State != "dispatching" || b.Refusals == 0 {
+		t.Fatal(b.State)
+	}
+	e, _ := entry(t, r.c, r.acc.ID)
+	mutate(t, r.c.Service.Store, func(tx *control.Tx) error { tx.QueueCI(e, false, r.now); return tx.Err() })
+	r.g.mergeReply = &hostops.Merged{Outcome: hostops.MergePending, Code: hostops.CodePendingMergeable, Reason: "unknown"}
+	r.h.refuse = ""
+	r.restart()
+	r.pass(time.Minute)
+	if got := r.attempt(task); got.State != "ended" || got.ID != b.ID {
+		t.Fatalf("replayed without confirmed CI: %s %s", got.ID, got.State)
+	}
+	r.pass(time.Minute)
+	if got := r.attempt(r.acc); got.Parked || got.CI.Borrower != "" || r.attempt(task).State != "ended" {
+		t.Fatalf("reservation not returned: %+v, parked %v", got.CI, got.Parked)
 	}
 }

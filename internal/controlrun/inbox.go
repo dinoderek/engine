@@ -23,7 +23,7 @@ func (c *Coordinator) wakeMessages(tx *control.Tx, v reconcile.View, cfg *hosts.
 			continue
 		}
 		at := t.Current
-		if !canSend(v, t) {
+		if !canSend(tx, v, t) {
 			continue
 		}
 		if t.AtHardStop() && !paneRefused(tx, t.Item, at) {
@@ -162,10 +162,10 @@ func (c *Coordinator) recordWake(v reconcile.View, t reconcile.Item, last int) e
 }
 
 // For a yield or recall, a background job is never an idle prompt.
-func canSend(v reconcile.View, t reconcile.Item) bool {
+func canSend(tx *control.Tx, v reconcile.View, t reconcile.Item) bool {
 	at := t.Current
 	_, observed := v.Fleet.Parked[at.ID]
-	if at.Loan.Resume > at.Seen || at.CI.Borrower != "" {
+	if at.Loan.Resume > at.Seen || tx.RecallingLoan(at) {
 		return observed && !t.Session.SignedOut && !subscriptionLimited(&v.Fleet, at)
 	}
 	if at.Loan.Recall {

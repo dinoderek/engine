@@ -2,7 +2,6 @@ package controlrun
 
 import (
 	"slices"
-	"time"
 
 	"github.com/dinoderek/engine/internal/control"
 	"github.com/dinoderek/engine/internal/reconcile"
@@ -23,7 +22,7 @@ func (p *sleeper) checkpointWait(tx *control.Tx) (control.Update, bool) {
 	if c.Queued && !tx.BoundCI(at) && p.message == 0 {
 		return control.Update{}, false
 	}
-	p.parked = c.Borrower != ""
+	p.parked = tx.RecallingLoan(at)
 	p.wait = control.EngineWait{Reason: control.WaitCI, Request: c.Request}
 	if c.Queued {
 		p.wait.Reason = control.WaitMerge
@@ -35,7 +34,7 @@ func (p *sleeper) checkpointWait(tx *control.Tx) (control.Update, bool) {
 // explicit checkpoint kickoff can replace this charge.
 func credit(tx *control.Tx, f *reconcile.Fleet, h reconcile.HostLoad, p sleeper) {
 	at := p.at
-	if !h.Status.Checkpoints || !p.holds || p.blocked || p.message != 0 || at.CI.Request == 0 || at.CI.Borrower != "" || at.CI.Ready != 0 || at.CI.Checked.IsZero() || f.Now.Sub(at.CI.Checked) > 3*time.Minute || !tx.BoundCI(at) || subscriptionLimited(f, at) {
+	if !h.Status.Checkpoints || !p.holds || p.blocked || p.message != 0 || at.CI.Request == 0 || at.CI.Borrower != "" || !at.CI.Pending(f.Now) || !tx.BoundCI(at) || subscriptionLimited(f, at) {
 		return
 	}
 	f.Credits = append(f.Credits, reconcile.Credit{Host: at.Host, Harness: at.Harness, Heavy: p.heavy, Attempt: at.ID})
@@ -87,7 +86,7 @@ func (s settling) loans() {
 		if at.Loan.From != "" {
 			s.borrower(at)
 		}
-		if at.CI.Borrower != "" {
+		if s.tx.RecallingLoan(at) {
 			s.owner(at)
 		}
 	}

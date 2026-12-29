@@ -200,7 +200,7 @@ type LaunchSlot struct{ Host, Harness, Rule, Lender string }
 
 func (t *Tx) lend(at *Attempt, from string, now time.Time) error {
 	owner, ok := t.Attempt(from)
-	if !ok || owner.Host != at.Host || owner.Harness != at.Harness || owner.CI.Borrower != "" || owner.CI.Ready != 0 || owner.CI.Checked.IsZero() || now.Sub(owner.CI.Checked) > 3*time.Minute || !t.BoundCI(owner) {
+	if !ok || owner.Host != at.Host || owner.Harness != at.Harness || owner.CI.Borrower != "" || !owner.CI.Pending(now) || !t.BoundCI(owner) {
 		return problem(409, "the CI loan is no longer available")
 	}
 	owner.CI.Borrower = at.ID
@@ -282,4 +282,23 @@ func (t *Tx) pendingQueueResult(owner Attempt) bool {
 		}
 	}
 	return false
+}
+
+// Pending reports whether a positive observation is still fresh.
+func (c CIWait) Pending(now time.Time) bool {
+	return c.Ready == 0 && !c.Checked.IsZero() && now.Sub(c.Checked) <= 3*time.Minute
+}
+
+// RecallingLoan includes an outstanding wake after the borrower has
+// returned its slot by parking independently.
+func (t *Tx) RecallingLoan(at Attempt) bool {
+	if at.CI.Borrower != "" {
+		return true
+	}
+	if at.CI.Request == 0 {
+		return false
+	}
+	item := t.item(at.Item)
+	h := t.turnOf(t.item(item.Repo), item.ID).Holder
+	return h != nil && h.Attempt == at.ID && h.Asked == at.CI.Turn && !h.Recalled.IsZero()
 }
