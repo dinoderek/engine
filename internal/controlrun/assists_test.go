@@ -241,6 +241,11 @@ func TestWhereAHelperOpens(t *testing.T) {
 				if h := l.want(id, c.state, name); !strings.Contains(h.Waiting+h.Why, c.why) || len(l.dev.opened)+len(l.mac.opened) != 0 {
 					t.Errorf("it says %q %q, and opened %d", h.Waiting, h.Why, len(l.dev.opened)+len(l.mac.opened))
 				}
+				if l.dev.refuse != nil {
+					if h := l.want(id, control.AssistRunning, "on the next pass"); h.Host != "mac" {
+						t.Errorf("it opened on %s", h.Host)
+					}
+				}
 				return
 			}
 			if h := l.want(id, control.AssistRunning, name); h.Host != c.host {

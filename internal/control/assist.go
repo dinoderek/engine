@@ -73,7 +73,9 @@ type Assist struct {
 	Pending      bool      `json:"pending,omitempty"`
 	// Skipped are the hosts that can not take it, for good.
 	Skipped []AssistSkip `json:"skipped,omitempty"`
-	Opened  time.Time    `json:"opened,omitzero"`
+	// Avoid is the host that last refused it for now: any other goes first.
+	Avoid  string    `json:"avoid,omitempty"`
+	Opened time.Time `json:"opened,omitzero"`
 	// Window, Dir and Address are what the host last showed: its tmux window,
 	// its own worktree, and where the harness's apps open it, or empty.
 	Window  string `json:"window,omitempty"`

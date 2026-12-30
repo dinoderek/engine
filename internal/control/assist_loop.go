@@ -104,7 +104,7 @@ func (s Service) AssistRefused(o AssistOpening, why string, config bool) error {
 			h.Asked = o.Asked
 			return
 		}
-		if config {
+		if h.Avoid = h.Host; config {
 			h.skip(h.Host, why)
 		}
 		h.Host, h.Harness, h.Conversation, h.Kickoff, h.Pending, h.Asked = "", "", "", "", false, time.Time{}

@@ -346,6 +346,30 @@ func TestIdleWorkIsToldOnce(t *testing.T) {
 	}
 }
 
+// Work that is deleted needs no one: its helper opens no more.
+func TestDeletedWorkGetsNoHelper(t *testing.T) {
+	t.Parallel()
+	s, _ := assistWorld(t)
+	a := startAssist(t, s, t3Stuck, "")
+	mutate(t, s, func(tx *Tx) { changeAttempt(tx, "a4", func(at *Attempt) { at.State = "ended" }) })
+	call(t, s, op, Request{Op: "delete", IDs: []string{"p2"}})
+	ok(t, s.SawInterventions())
+	if got := assistOf(t, s, a.ID); got.State != AssistClosed || got.Name != "" || got.Item != "" {
+		t.Errorf("the helper of deleted work: %+v", got)
+	}
+	reject(t, s, op, Request{Op: OpAssistStart, Assist: &AssistRequest{Intervention: t3Stuck}}, 409)
+}
+
+// The host whose repair ends a problem is the one it is about.
+func TestAProblemIsAboutTheHostToRepair(t *testing.T) {
+	t.Parallel()
+	for way, want := range map[string]string{"refused/mac/h": "mac", "signed-out/mac/h": "mac", "unready/mac": "mac", "slots": "", "capability/gpu": ""} {
+		if got := (Stuck{causes: []stuckCause{{}, {ways: []string{way}}}}).host(); got != want {
+			t.Errorf("%s: %q, want %q", way, got, want)
+		}
+	}
+}
+
 // Questions and hosts that recovery gave up on need the operator too.
 func TestWhatStands(t *testing.T) {
 	t.Parallel()

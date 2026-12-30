@@ -71,19 +71,23 @@ type AssistPlacement struct {
 }
 
 // PlaceAssist picks h's host: the one its problem is about when that can take
-// it, else the one with the most free slots. It takes no slot from work that
+// it, else the one with the most free slots, and last the one that just refused
+// it. It takes no slot from work that
 // runs, and starts no probe of an account at its usage limit. harnessOf is
 // what a host would run it on, or "" for nothing that can.
 func (f Fleet) PlaceAssist(h control.Assist, harnessOf func(host string) string) AssistPlacement {
 	hosts := slices.Clone(f.Hosts)
 	slices.SortStableFunc(hosts, func(a, b HostLoad) int {
-		first := func(l HostLoad) int {
-			if l.Name == h.Affected {
+		rank := func(l HostLoad) int {
+			switch l.Name {
+			case h.Avoid:
+				return 2
+			case h.Affected:
 				return 0
 			}
 			return 1
 		}
-		return cmp.Or(first(a)-first(b), cmp.Compare(b.FreeSlots, a.FreeSlots), cmp.Compare(a.Name, b.Name))
+		return cmp.Or(rank(a)-rank(b), cmp.Compare(b.FreeSlots, a.FreeSlots), cmp.Compare(a.Name, b.Name))
 	})
 	running := f.Running()
 	var lacks, waits []string
