@@ -12,6 +12,14 @@ type StatusPass struct {
 	Fleet  HostStatus
 	Uses   []SlotUse
 	Waits  []StatusWait
+	// HeldBack are the tasks the pass kept from placement, each with why.
+	HeldBack []StatusWait
+	// Capacity is how the pass charged the fleet's slots, and Seen what each
+	// host's last successful read showed of them. Idle is set while nothing is
+	// coordinated: no host has been read since.
+	Capacity PassCapacity
+	Seen     map[string]HostSeen
+	Idle     bool
 }
 
 type StatusWait struct {
@@ -20,6 +28,8 @@ type StatusWait struct {
 	Version int    `json:"-"`
 	Title   string `json:"title"`
 	Reason  string `json:"reason"`
+	// Hosts is what each host said to the task, for the fleet queue.
+	Hosts []HostReason `json:"-"`
 }
 
 type StatusReport struct {

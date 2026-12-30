@@ -67,6 +67,7 @@ const Usage = "Plans and tasks accept names or IDs, ignoring case. --repo also a
 	"engine inbox [--operator]\n" +
 	"engine reply|resolve <sequence> [<text>]\n" +
 	"engine answered <question> <decision> --quote <words>   (a session's own question: the operator's words, as typed in its pane)\n" +
+	"engine queue [--host <host>] [--json] [--watch]   (what holds the fleet's slots and what waits for them)\n" +
 	"engine merge-queue <repo-or-plan-id>\n" +
 	balanceUsage + "\n" +
 	"engine host status --all [--json]\n" +

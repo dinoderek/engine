@@ -72,6 +72,9 @@ func Main(args []string, e Env) int {
 	if args[0] == "timeline" {
 		return timelineMain(args[1:], e)
 	}
+	if args[0] == "queue" {
+		return queueMain(args[1:], e)
+	}
 	if args[0] == "report" {
 		return reportMain(args[1:], e)
 	}

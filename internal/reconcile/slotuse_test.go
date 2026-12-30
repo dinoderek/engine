@@ -154,3 +154,23 @@ func TestUsableSlotsAfterPlacement(t *testing.T) {
 		t.Fatal("the reservation must count against the harness cap only after placement")
 	}
 }
+
+// A task placed on a lent slot takes none of its own: its lender's slot,
+// heavy or not, and session are charged already.
+func TestWaitsChargeALoanToItsLenderAlone(t *testing.T) {
+	t.Parallel()
+	for name, it := range map[string]Item{"ordinary": task(1, "todo"), "heavy": heavyTask(1)} {
+		heavy := name == "heavy"
+		v := view(plan("planned"), it)
+		v.Fleet = slotFleet(2, 1)
+		h := &v.Fleet.Hosts[0]
+		h.Sessions, h.Heavy = map[string]int{"claude": 1}, 1
+		v.Fleet.Caps = map[string]int{"claude": 1}
+		v.Fleet.Credits = []Credit{{Attempt: "a9", Host: "devbox", Harness: "claude", Heavy: heavy}}
+		waits, after := Waits(v)
+		got := after.Hosts[0]
+		if len(waits) != 0 || got.Lending != 1 || got.FreeSlots != 2 || got.FreeHeavySlots != 1 || got.Heavy != 1 || got.Sessions["claude"] != 1 {
+			t.Errorf("%s: waits %+v, %+v", name, waits, got)
+		}
+	}
+}

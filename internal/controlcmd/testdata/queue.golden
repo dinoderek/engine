@@ -1,0 +1,39 @@
+Queue · 19:15:00 · hosts read under 1 min ago
+Session caps, on the hosts read: demo 3/4 (1 held for a wake) · other 0/2
+Tests: unavailable, as nothing reports running tests reliably
+
+DEVBOX · unreachable · last read 24 Dec 18:15:00 · 1/3 busy · 2 free · heavy 1/1 busy
+  ! unreachable: ssh: timed out
+
+MAC · 3/4 busy (1 running, 1 reserved, 1 lent) · 1 free · 2 parked
+  ! held for an upgrade
+  demo-p2  held · demo · planning · window working · 1 h
+  demo-t3  parked · demo · in-review · window idle · 2 h · waits on engine: ci · slot lent to t4 · checks running on PR N, seen under 1 min ago
+  demo-t4  borrowed · demo · running · window working · 10 min · borrows the slot of t3 · test full for 5 min, seen under 1 min ago by gate
+    NEEDS YOU: Which way? (1 min)  engine answer 7
+  o/one
+    Turn       demo-t3 paused · 47 min left · clock stopped 2 min ago · its clock is stopped
+    Turn       1. demo-t5 waiting · asked 30 min ago · behind demo-t3
+    Merge      1. PR N demo-t6 at aaaaaaaa · merge call in progress for under 1 min · requested 1 min ago
+    Merge      2. PR N demo-t7 at aaaaaaaa · checking · its checks had not finished · an earlier call's outcome is not known · checked 1 min ago · requested 5 min ago
+    Merge      PR N demo-t9 at aaaaaaaa · merge call in progress for under 1 min · detached
+  o/two
+    Integrate  1. demo-t10 at aaaaaaaa · held · its plan's integration branch is missing
+
+NEW · unread · slots unknown
+
+NO HOST
+  o/one
+    Merge      3. PR N demo-t8 at aaaaaaaa · refreshing · until 24 Dec 20:15:00
+
+READY
+1. demo-t11  Task t11
+   devbox (cannot run it): lacks docker
+   mac: no free slot
+2. demo-t12  Task t12
+   no placement has looked at it
+
+BLOCKED
+demo-t13  Task t13
+   waiting on demo-t12
+and 3 more in blocked

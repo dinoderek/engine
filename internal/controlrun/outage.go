@@ -28,7 +28,7 @@ func (c *Coordinator) startPass() error {
 	if err != nil {
 		return err
 	}
-	c.keepOutage, c.sampled, c.waiting, c.seen = false, nil, nil, nil
+	c.keepOutage, c.sampled, c.waiting, c.heldBack, c.seen = false, nil, nil, nil, nil
 	c.gap = gap
 	if gap {
 		c.outage = &outage{from: prev, to: now}

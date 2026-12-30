@@ -68,9 +68,6 @@ func (s Service) now() time.Time {
 	return time.Now().UTC()
 }
 
-// readOps change no record: each runs on a view, beside the others.
-var readOps = []string{"unattended-show", "decisions", "conversion-preview", "get", "list", "plan-view", "updates", "inbox", "attempts", "merge-queue", "session-view", "host-status", "host-log", OpHostQuietShow, "balance-show", "recovery-status", "overview", "summary", "plan-detail", "reviews", "timeline", "timeline-floor", "review-metrics", "review-export", "timeline-export", "archive-list", "archive-get", "gate-runs", "gate-report", "gate-adoption", OpProgress, OpStatus, OpReportSettings, OpChangePreview, OpDeleted, OpInitiative, OpInitiatives, OpBrief, OpLoad, OpOutcomes, OpPage, OpFileGet, OpFileList, OpMeasureList, OpInitiativeSettings}
-
 // unknownOperation opens the refusal of an operation this server lacks, by
 // which a newer client tells an older server.
 const unknownOperation = "unknown operation"
@@ -293,6 +290,8 @@ func (s Service) apply(tx *Tx, a Actor, r Request) (Response, error) {
 		return s.readTaskFloor(tx, a, r)
 	case OpStatus:
 		return s.readStatus(tx, a)
+	case OpFleetQueue:
+		return s.fleetQueue(tx, a, r.ID)
 	case OpProgress:
 		return s.readProgress(tx, a, r)
 	case OpReportSettings, OpReportSettingsChange:

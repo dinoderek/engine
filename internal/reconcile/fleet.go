@@ -35,8 +35,10 @@ type Fleet struct {
 	// QuotaThresholds is the percent of each usage window, by window name,
 	// at which a harness is near full and goes after those with room.
 	QuotaThresholds map[string]int
-	// Caps is each harness's max_sessions, across all hosts.
+	// Caps is each harness's max_sessions, across all hosts, less what Held
+	// keeps back of it for sessions about to be woken.
 	Caps map[string]int
+	Held map[string]int
 	// Heavy are the capabilities that make a task heavy.
 	Heavy []string
 	// Hosts are sorted by name.
@@ -67,6 +69,8 @@ type HostLoad struct {
 	FreeHeavySlots int
 	// Heavy is how many of the host's heavy slots hold a session.
 	Heavy int
+	// Lending are the sessions whose slot Waits lends to a task it places.
+	Lending int
 	// Sessions counts the live sessions of each harness on the host.
 	Sessions map[string]int
 	// Live names the host's live windows.

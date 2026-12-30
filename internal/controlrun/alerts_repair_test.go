@@ -3,6 +3,7 @@ package controlrun
 import (
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -71,7 +72,10 @@ func waitForInput(t *testing.T, got []control.Alert) {
 func scanned(t *testing.T, c *Coordinator, see func([]control.Alert)) *int {
 	t.Helper()
 	n, client := new(int), c.Client
+	var mu sync.Mutex // a pass reads its hosts all at once
 	c.Client = func(h hosts.Host) remote.Client {
+		mu.Lock()
+		defer mu.Unlock()
 		*n++
 		see(alertsNow(t, c))
 		return client(h)

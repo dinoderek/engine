@@ -78,7 +78,7 @@ func checkLiveRecall(t *testing.T, credit bool) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	release, err := d.s.BeginMerge(e)
+	release, err := d.s.BeginMerge(e, false)
 	if err != nil || release == nil {
 		t.Fatal(err)
 	}

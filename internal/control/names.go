@@ -136,7 +136,7 @@ func resolveWork(tx *Tx, a Actor, ref *string) error {
 
 // foreignIDs are the operations whose ID names a host, an attempt or a run,
 // never an item.
-var foreignIDs = append([]string{"host-log", "host-move", "host-pause", "host-resume", OpHostQuiet, OpHostQuietEnd, OpHostQuietShow, "attempt-reconcile", "archive-get"}, hostOps...)
+var foreignIDs = append([]string{"host-log", OpFleetQueue, "host-move", "host-pause", "host-resume", OpHostQuiet, OpHostQuietEnd, OpHostQuietShow, "attempt-reconcile", "archive-get"}, hostOps...)
 
 // Canonicalize before hashing the request. Do not modify caller-owned slices
 // or filters, which can be reused on retries.

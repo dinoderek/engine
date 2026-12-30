@@ -33,6 +33,10 @@ func Waits(v View) ([]Waiting, Fleet) {
 		}
 		at := slices.IndexFunc(after.Hosts, func(h HostLoad) bool { return h.Name == p.Host })
 		h := &after.Hosts[at]
+		if p.Lender != "" {
+			h.Lending++ // its lender's slot and session are charged already
+			continue
+		}
 		h.start(after.heavy(w))
 		h.Sessions = maps.Clone(h.Sessions)
 		if h.Sessions == nil {
@@ -47,6 +51,40 @@ func Waits(v View) ([]Waiting, Fleet) {
 		}
 	}
 	return out, after
+}
+
+// HeldBack are the tasks of v that nothing on their own records holds up and
+// that placement leaves out all the same, each with what it waits for.
+func HeldBack(v View) []Waiting {
+	var out []Waiting
+	for _, t := range v.Tasks {
+		if !t.open() || t.Held || len(t.Blocked) > 0 || t.PlanHold != 0 || t.taken() || v.branchHeld() {
+			continue
+		}
+		if why := v.heldBack(t); why != "" {
+			out = append(out, Waiting{Version: t.Version, Want: Want{ID: t.ID}, Reason: why})
+		}
+	}
+	return out
+}
+
+func (v View) heldBack(t Item) string {
+	s := t.observed()
+	switch wait := v.MoveWait(t); {
+	case len(v.Lint) > 0:
+		return "its plan fails its lint"
+	case wait != "":
+		return wait
+	case t.LimitHeld:
+		return "it is held after a usage limit or a rejected API key"
+	case t.Withheld:
+		return "recovery holds its next start"
+	case s.Unknown:
+		return "its last session's host could not be read"
+	case s.Live, v.Fleet.LiveAnywhere(t.Name):
+		return "a window under its name is still open"
+	}
+	return ""
 }
 
 // start takes the slot of a session about to start.
