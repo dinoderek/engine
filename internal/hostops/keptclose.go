@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"syscall"
 
 	"github.com/dinoderek/engine/internal/session"
 )
@@ -83,13 +85,20 @@ type ClosedSession struct {
 func CloseSession(d Deps, r CloseSessionRequest) (ClosedSession, error) {
 	var out ClosedSession
 	unlock, err := lockKept(d, r.Name)
+	if cannotWrite(err) {
+		if _, ok, unread := readKept(d.Home, r.Name); !ok && unread == nil {
+			return out, nil
+		}
+	}
 	if err != nil {
 		return out, err
 	}
 	defer unlock()
 	k, ok, err := readKept(d.Home, r.Name)
 	if err == nil && !ok && r.Request != "" {
-		err = endUnopened(d.Home, r)
+		if err = endUnopened(d.Home, r); cannotWrite(err) {
+			err = nil
+		}
 	}
 	if err != nil || !ok {
 		return out, err
@@ -122,6 +131,13 @@ func CloseSession(d Deps, r CloseSessionRequest) (ClosedSession, error) {
 		}
 	}
 	return out, h.Session(k.window()).Release(owned)
+}
+
+// cannotWrite reports whether err says that this host cannot write its records.
+// It can then not open a session that has none either: an opening locks the
+// session and records it before it opens a window.
+func cannotWrite(err error) bool {
+	return slices.ContainsFunc([]error{syscall.ENOSPC, syscall.EDQUOT, syscall.EROFS, syscall.EACCES}, func(why error) bool { return errors.Is(err, why) })
 }
 
 // unopenedFile holds the key of the last opening of the session called name that

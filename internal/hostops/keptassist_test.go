@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/dinoderek/engine/internal/harness"
 	"github.com/dinoderek/engine/internal/session"
 )
 
@@ -123,5 +124,70 @@ func TestACloseEndsAnOpeningThatIsNotDone(t *testing.T) {
 	r.Request = "assist/h6/2"
 	if got := k.open(r); got.Repeated || !k.read(r.Name).Alive {
 		t.Errorf("a new request: %+v", got)
+	}
+}
+
+// A host that cannot write its records opens nothing later, so a close there of
+// a session it does not know is done.
+func TestACloseOnAHostThatCannotWrite(t *testing.T) {
+	t.Parallel()
+	if os.Getuid() == 0 {
+		t.Skip("root writes anywhere")
+	}
+	k := newKeptHost(t)
+	dir := filepath.Join(k.Home, filepath.FromSlash(keptDir))
+	readOnly := func(yes bool) {
+		mode := os.FileMode(0o700)
+		if yes {
+			mode = 0o500
+		}
+		if err := os.Chmod(dir, mode); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r := k.assistRequest()
+	k.open(r)
+	t.Cleanup(func() { readOnly(false) })
+	for name, locked := range map[string]bool{"assist-h6": false, "assist-h7": true} {
+		if locked { // its opening came as far as the lock
+			write(t, filepath.Join(dir, name+".json.lock"), "", 0o600)
+		}
+		readOnly(true)
+		late := r
+		late.Name, late.Attempt, late.Request = name, name, "assist/"+name+"/1"
+		if _, err := OpenSession(k.Deps, late); err == nil {
+			t.Errorf("%s opened", name)
+		}
+		if out, err := CloseSession(k.Deps, CloseSessionRequest{Name: name, Request: late.Request, RemoveWorktree: true}); err != nil || out != (ClosedSession{}) {
+			t.Errorf("%s closed %+v, %v", name, out, err)
+		}
+		readOnly(false)
+	}
+	readOnly(true)
+	if _, err := CloseSession(k.Deps, CloseSessionRequest{Name: r.Name}); err == nil || !k.read(r.Name).Known {
+		t.Errorf("the close of a session it knows was not recorded, and says %v", err)
+	}
+}
+
+// Another conversation that the operator resumed in the window writes another
+// transcript: the window's own output says that it is in use.
+func TestAWindowOnAnotherConversationShowsItsActivity(t *testing.T) {
+	t.Parallel()
+	k := newKeptHost(t)
+	r := k.assistRequest()
+	helper := k.open(r)
+	k.screen(helper.Window, "on attempt assist-h5")
+	old := time.Now().Add(-25 * time.Hour)
+	transcript := filepath.Join(t.TempDir(), "transcript.jsonl")
+	touch(t, transcript, old)
+	if err := session.WriteHarnessState(helper.RunDir, session.HarnessState{State: session.StateWorking, Event: "PreToolUse", At: old, Transcript: transcript}); err != nil {
+		t.Fatal(err)
+	}
+	if got := k.read(r.Name).LastActivity; got != old.Unix() {
+		t.Errorf("on its own conversation: %d, want %d", got, old.Unix())
+	}
+	k.state = harness.State{}
+	if got := k.read(r.Name); got.State != "" || time.Since(time.Unix(got.LastActivity, 0)) > time.Minute {
+		t.Errorf("on another: state %q, active at %d", got.State, got.LastActivity)
 	}
 }
