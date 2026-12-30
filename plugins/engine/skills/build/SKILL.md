@@ -46,7 +46,7 @@ task-PR, gate and refresh steps.
 6. **Never fake evidence.** A lane you did not run is not passed.
 7. **Task and plan delivery.** With `Engine capture: after gate` in AGENTS.md, prefix
    every local gate (full, selected and `engine revalidate` included) with
-   `sh <this skill directory>/capture.sh` from the worktree root. Never
+   `sh <this skill directory>/capture.sh --full` (or `--focused`) from the worktree root. Never
    retry recording unflagged. For the contract load Engine's
    `docs/gate-records.md` (“After the gate”).
 

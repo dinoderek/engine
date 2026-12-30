@@ -183,8 +183,12 @@ type Result struct {
 // one <lane>.txt per lane and summary.md, prints the summary and returns each
 // lane's result, 0 only if every lane passed, and whether this run wrote
 // summary.md, failed lanes or not. self is the path of this tool, which a
-// leading "dev" runs.
-func Run(lanes []Lane, root, self string, out io.Writer) ([]Result, int, bool) {
+// leading "dev" runs. watch, unless nil, hears each lane start and end, from
+// several goroutines at once.
+func Run(lanes []Lane, root, self string, out io.Writer, watch func(lane string, running bool)) ([]Result, int, bool) {
+	if watch == nil {
+		watch = func(string, bool) {}
+	}
 	dir := filepath.Join(root, Results)
 	if err := os.RemoveAll(dir); err != nil {
 		fmt.Fprintln(out, err)
@@ -201,6 +205,8 @@ func Run(lanes []Lane, root, self string, out io.Writer) ([]Result, int, bool) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
+			watch(l.Name, true)
+			defer watch(l.Name, false)
 			results[i] = runLane(l, root, self, dir)
 		}()
 	}

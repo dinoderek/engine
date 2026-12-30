@@ -117,6 +117,7 @@ func (t Tool) Test(args []string) int {
 		return 1
 	}
 	var selected []lanes.Lane
+	stage := stageFocus
 	switch {
 	case len(args) == 1 && args[0] == "--list":
 		fmt.Fprint(t.Stdout, lanes.List(registry))
@@ -143,12 +144,15 @@ func (t Tool) Test(args []string) int {
 			return 0
 		}
 	default:
+		if len(args) == 0 {
+			stage = stageFull
+		}
 		if selected, err = lanes.Select(registry, args); err != nil {
 			fmt.Fprintln(t.Stderr, "dev:", err)
 			return 2
 		}
 	}
-	return t.runLanes(selected)
+	return t.runLanes(stage, selected)
 }
 
 func attach(dir, name string, args ...string) int {

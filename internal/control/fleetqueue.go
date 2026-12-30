@@ -26,8 +26,8 @@ type FleetQueue struct {
 	At   time.Time `json:"at"`
 	Host string    `json:"host,omitempty"` // the host it is narrowed to
 	Pass QueuePass `json:"pass"`
-	// Tests says whether any trustworthy signal of running tests exists:
-	// QueueUnavailable while none does, whatever the sessions run.
+	// Tests says how much of the fleet reports the local gates its sessions
+	// run: TestsReported, TestsPartial, or QueueUnavailable while no host does.
 	Tests string `json:"tests"`
 	// Every list is empty, never missing, when there is nothing to show.
 	// Harnesses are the fleet's session caps; the rest is in the order things
@@ -59,6 +59,15 @@ const (
 	QueueUnreachable = "unreachable"
 	// QueueUnavailable is a signal nothing gives.
 	QueueUnavailable = "unavailable"
+)
+
+// How far a host, or the fleet, reports the gates its sessions run. A host
+// that no read has shown is QueueUnavailable.
+const (
+	TestsReported = "reported"
+	TestsPartial  = "partial"
+	// TestsUnsupported is a host whose engine is too old to.
+	TestsUnsupported = "unsupported"
 )
 
 // QueuePass is how fresh the coordinator's part of a snapshot is.
@@ -111,10 +120,13 @@ type PassCapacity struct {
 	Waking    map[string]bool
 }
 
-// HostSeen is a host's capacity as its last successful read showed it.
+// HostSeen is a host as its last successful read showed it: its capacity,
+// whether it reports its sessions' gates, and those it did, by run.
 type HostSeen struct {
 	At       time.Time
 	Capacity HostCapacity
+	Reports  bool
+	Tests    map[string][]QueueTesting
 }
 
 // HostReason is what one host said to a task that did not start. Compatible is
@@ -135,6 +147,8 @@ type QueueHost struct {
 	// showed it.
 	Read     time.Time     `json:"read,omitzero"`
 	Capacity *HostCapacity `json:"capacity,omitempty"`
+	// Tests is TestsReported, TestsUnsupported or QueueUnavailable, as of Read.
+	Tests string `json:"tests"`
 	// Constraints are what keeps work off the host, or some of it.
 	Constraints []string `json:"constraints"`
 }
@@ -195,7 +209,7 @@ func (s Service) fleetQueue(tx *Tx, a Actor, host string) (Response, error) {
 			return Response{}, problem(404, "unknown host %s: hosts.toml does not have it and no work names it", host)
 		}
 		// Before any read, no one can say that the host does not exist.
-		q.out.Hosts = append(q.out.Hosts, QueueHost{Name: host, State: QueueUnread, Constraints: []string{}})
+		q.out.Hosts = append(q.out.Hosts, QueueHost{Name: host, State: QueueUnread, Tests: QueueUnavailable, Constraints: []string{}})
 	}
 	q.bound()
 	return Response{FleetQueue: q.out}, nil
@@ -240,7 +254,7 @@ func (q *queueRead) hosts() {
 	addHosts(names, q.out.Integrations)
 	for name := range names {
 		if _, ok := rows[name]; !ok && name != "" {
-			rows[name] = QueueHost{Name: name, State: QueueUnread}
+			rows[name] = QueueHost{Name: name, State: QueueUnread, Tests: QueueUnavailable}
 		}
 	}
 	q.out.Hosts = []QueueHost{}
@@ -257,16 +271,25 @@ func addHosts[T interface{ on() string }](names map[string]bool, rows []T) {
 	}
 }
 
+func (q *queueRead) hostState(h HostRow) string {
+	if h.Unreachable != "" {
+		return QueueUnreachable
+	}
+	return q.freshness(q.pass.Fleet.At)
+}
+
 // seenHost is h as the last pass saw it. An unreachable host keeps what its
 // last successful read showed.
 func (q *queueRead) seenHost(h HostRow) QueueHost {
-	out := QueueHost{Name: h.Name, State: q.freshness(q.pass.Fleet.At)}
+	out := QueueHost{Name: h.Name, State: q.hostState(h), Tests: QueueUnavailable}
 	if seen, ok := q.pass.Seen[h.Name]; ok {
-		out.Read, out.Capacity = seen.At, &seen.Capacity
+		out.Read, out.Capacity, out.Tests = seen.At, &seen.Capacity, TestsUnsupported
+		if seen.Reports {
+			out.Tests = TestsReported
+		}
 	}
 	add := func(why string) { out.Constraints = append(out.Constraints, Summary(why)) }
 	if h.Unreachable != "" {
-		out.State = QueueUnreachable
 		add("unreachable: " + h.Unreachable)
 		return out
 	}
@@ -320,6 +343,7 @@ func (q *queueRead) bound() {
 		o.Hosts = slices.DeleteFunc(o.Hosts, func(h QueueHost) bool { return h.Name != o.Host })
 		o.Ready = slices.DeleteFunc(o.Ready, func(r QueueReady) bool { return !r.couldRunOn(o.Host) })
 	}
+	o.Tests = testCoverage(o.Hosts)
 	o.Hosts = cut(o, "hosts", o.Hosts)
 	o.Sessions = cut(o, "sessions", onHost(o, o.Sessions))
 	o.Turns = cut(o, "turns", onHost(o, o.Turns))

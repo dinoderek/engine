@@ -2,6 +2,8 @@ package controlrun
 
 import (
 	"errors"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -336,5 +338,43 @@ func TestTheFleetQueueFollowsAnAnswerToADeadSession(t *testing.T) {
 	passes(2)
 	if q := readFleetQueue(t, c); len(q.Ready) != 1 || q.Ready[0].ID != task.ID || !q.Ready[0].Assessed || len(q.Blocked) != 0 {
 		t.Fatalf("answered: ready %+v, blocked %+v", q.Ready, q.Blocked)
+	}
+}
+
+// Passes carry a session's gates from its host to the queue, keep an
+// unreachable host's as old evidence, and forget them once they are gone.
+func TestTheFleetQueueCarriesGatesFromTheHost(t *testing.T) {
+	t.Parallel()
+	r := waitingCI(t)
+	r.lend()
+	r.pass(time.Minute)
+	run := r.attempt(r.borrower).RunID
+	at := slices.IndexFunc(r.h.status.Runs, func(o hostops.Run) bool { return o.Record.RunID == run })
+	if run == "" || at < 0 {
+		t.Fatalf("no run %q in %+v", run, r.h.status.Runs)
+	}
+	if q := readFleetQueue(t, r.c); q.Tests != control.QueueUnavailable || q.Hosts[0].Tests != control.TestsUnsupported {
+		t.Fatalf("an old host: %q, %+v", q.Tests, q.Hosts)
+	}
+	gate := session.TestStage{ID: "g", Source: "dev", Stage: "full", Lanes: []string{"unit"}, State: session.StageRunning, Started: r.now, LastSeen: r.now.Add(time.Minute)}
+	r.h.status.TestStages, r.h.status.Runs[at].Tests = true, []session.TestStage{gate}
+	r.pass(time.Minute)
+	q := readFleetQueue(t, r.c)
+	want := control.QueueTesting{State: control.TestRunning, Stage: "full", Lanes: []string{"unit"}, Source: "dev", Started: gate.Started, LastSeen: gate.LastSeen, Elapsed: 60}
+	if got := queued(t, q, r.borrower.ID).Tests; q.Tests != control.TestsReported || len(got) != 1 || !reflect.DeepEqual(got[0], want) {
+		t.Fatalf("%q, gates %+v, want %+v", q.Tests, got, want)
+	}
+	if got := queued(t, q, r.acc.ID).Tests; got != nil {
+		t.Fatalf("another session has the gate: %+v", got)
+	}
+	r.h.outage = true
+	r.pass(time.Minute)
+	if got := queued(t, readFleetQueue(t, r.c), r.borrower.ID).Tests; len(got) != 1 || got[0].State != control.TestStale || got[0].Elapsed != 60 {
+		t.Fatalf("on a host that does not answer: %+v", got)
+	}
+	r.h.outage, r.h.status.Runs[at].Tests = false, nil
+	r.pass(time.Minute)
+	if got := queued(t, readFleetQueue(t, r.c), r.borrower.ID).Tests; got != nil {
+		t.Fatalf("once gone: %+v", got)
 	}
 }

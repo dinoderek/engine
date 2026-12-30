@@ -187,7 +187,7 @@ func TestTheFleetQueueShowsSessionsLoansAndChecks(t *testing.T) {
 		if s.Loan != nil {
 			loan = *s.Loan
 		}
-		if s.Slot != want[i].slot || loan.State != want[i].loan || loan.With != want[i].with || s.Wait != want[i].wait || s.Test != nil || s.Repo != "owner/demo" {
+		if s.Slot != want[i].slot || loan.State != want[i].loan || loan.With != want[i].with || s.Wait != want[i].wait || s.Tests != nil || s.Repo != "owner/demo" {
 			t.Errorf("%s: %+v, loan %+v; want %+v", s.ID, s, loan, want[i])
 		}
 	}
@@ -209,16 +209,47 @@ func TestTheFleetQueueDatesAFinalPRsChecks(t *testing.T) {
 		e, _ := tx.QueueEntry(d.acc.ID)
 		tx.QueueCI(e, true, d.s.now())
 	})
+	since := d.s.now()
 	state := func() string {
+		t.Helper()
 		rows := call(t, d.s, op, Request{Op: OpFleetQueue}).FleetQueue.Sessions
 		s := find(t, rows, d.acc.ID, func(s QueueSession) bool { return s.ID == d.acc.ID })
 		if s.Checks == nil || s.Checks.PR != finalPR {
 			t.Fatalf("checks %+v", s.Checks)
 		}
+		if s.Checks.Head != sha('c') || !s.Checks.Since.Equal(since) {
+			t.Fatalf("checks at %s since %s, want %s since %s", s.Checks.Head, s.Checks.Since, sha('c'), since)
+		}
 		return s.Checks.State
 	}
 	if got := state(); got != checksRunning {
 		t.Fatalf("fresh checks are %s", got)
+	}
+	again := func() {
+		storeWrite(t, d.s, func(tx *Tx) {
+			e, _ := tx.QueueEntry(d.acc.ID)
+			tx.QueueCI(e, true, d.s.now())
+		})
+	}
+	d.after(time.Minute)
+	again()
+	if got := state(); got != checksRunning {
+		t.Fatalf("checks seen again are %s", got)
+	}
+	// A wait stored without a start gets one when it is next seen.
+	editAttempt(t, d.s.Store, a.Attempt, func(at *Attempt) { at.CI.Since = time.Time{} })
+	d.after(time.Minute)
+	again()
+	since = d.s.now()
+	if got := state(); got != checksRunning {
+		t.Fatalf("checks first dated now are %s", got)
+	}
+	// After a gap nobody knows that they ran all along.
+	d.after(PassFresh + time.Minute)
+	again()
+	since = d.s.now()
+	if got := state(); got != checksRunning {
+		t.Fatalf("checks seen after a gap are %s", got)
 	}
 	d.after(PassFresh + time.Minute)
 	if got := state(); got != checksUnproven {
@@ -227,6 +258,12 @@ func TestTheFleetQueueDatesAFinalPRsChecks(t *testing.T) {
 	editAttempt(t, d.s.Store, a.Attempt, func(at *Attempt) { at.CI.Ready = 1 })
 	if got := state(); got != checksEnded {
 		t.Fatalf("answered checks are %s", got)
+	}
+	// Checks of a head the plan has left say nothing of the one it is at.
+	editItem(t, d.s.Store, d.plan.ID, func(p *Item) { p.Integration.Tip = sha('d') })
+	rows := call(t, d.s, op, Request{Op: OpFleetQueue}).FleetQueue.Sessions
+	if s := find(t, rows, d.acc.ID, func(s QueueSession) bool { return s.ID == d.acc.ID }); s.Checks != nil {
+		t.Fatalf("checks of an old head: %+v", s.Checks)
 	}
 }
 

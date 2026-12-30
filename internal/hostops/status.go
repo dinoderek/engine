@@ -27,9 +27,12 @@ const (
 
 // Status is status's reply: what this host's sessions are doing now.
 type Status struct {
-	Checkpoints bool                     `json:"checkpoints,omitempty"`
-	Quota       map[string]session.Quota `json:"quota,omitempty"`
-	APIKeys     []KeyStatus              `json:"api_keys,omitempty"`
+	Checkpoints bool `json:"checkpoints,omitempty"`
+	// TestStages is set by a host that reports the gates its sessions run
+	// (Run.Tests); an older one leaves it out.
+	TestStages bool                     `json:"test_stages,omitempty"`
+	Quota      map[string]session.Quota `json:"quota,omitempty"`
+	APIKeys    []KeyStatus              `json:"api_keys,omitempty"`
 	// Slots is how many sessions the host runs at once, and FreeSlots how
 	// many more it can start: only a live window with a run recorded under
 	// its name holds one. HeavySlots is how many of them may be heavy, and
@@ -141,6 +144,8 @@ type Run struct {
 	OOM *RunOOM `json:"oom,omitempty"`
 	// PaneKey is the public key, in hex, of a server run's pane key.
 	PaneKey string `json:"pane_key,omitempty"`
+	// Tests are the gates its runners reported, for a run with a live window.
+	Tests []session.TestStage `json:"tests,omitempty"`
 }
 
 // RunLimit is the usage limit a run with no live window stopped at.
@@ -176,7 +181,7 @@ func ReadStatus(d Deps) (Status, error) {
 	if err != nil {
 		return Status{}, err
 	}
-	s := Status{Checkpoints: true, Slots: host.Slots(), HeavySlots: host.HeavySlots(), Windows: []Window{}, Runs: []Run{}, TmuxStart: start, TmuxKnown: known}
+	s := Status{Checkpoints: true, TestStages: true, Slots: host.Slots(), HeavySlots: host.HeavySlots(), Windows: []Window{}, Runs: []Run{}, TmuxStart: start, TmuxKnown: known}
 	runs, err := session.LatestRuns(d.Home)
 	if runs == nil {
 		runs = map[string]session.Run{}
@@ -276,7 +281,9 @@ func (d Deps) listRuns(a harness.Adapters, runs map[string]session.Run, windows 
 		if r.Record.Control {
 			run.PaneKey, _ = session.PanePublicKey(r.Dir) // a run spawned before pane keys has none
 		}
-		if !alive[name] {
+		if alive[name] {
+			run.Tests = session.TestStages(r.Record.Worktree, r.Record.RunID, d.clock())
+		} else {
 			if r.Record.APIKeyName == "" {
 				run.PaneTail = d.paneTail(r.Dir)
 			}

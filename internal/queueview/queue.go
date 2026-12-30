@@ -51,7 +51,7 @@ func Blocks(q control.FleetQueue, zone *time.Location) []Block {
 	}
 	if q.Tests == control.QueueUnavailable {
 		p.start("")
-		p.line("Tests: unavailable, as nothing reports running tests reliably")
+		p.line("Local tests: unavailable, as no host reports them")
 	}
 	for _, h := range q.Hosts {
 		p.host(h)
@@ -117,6 +117,9 @@ func (p *queuePage) host(h control.QueueHost) {
 			parts = append(parts, "last read "+p.clock(h.Read))
 		}
 		parts = append(parts, capacityText(*c)...)
+	}
+	if h.Tests == control.TestsUnsupported {
+		parts = append(parts, "local tests not reported: its engine is too old")
 	}
 	p.start("")
 	p.line("\n%s", strings.Join(parts, " · "))
@@ -225,18 +228,48 @@ func (p *queuePage) session(s control.QueueSession) {
 			control.LoanRecalled: "asked to return the slot of", control.LoanYielded: "returned the slot of"}[l.State]
 		parts = append(parts, strings.TrimSpace(text+" "+l.With))
 	}
-	if c := s.Checks; c != nil {
-		text := fmt.Sprintf("checks %s on PR %d", c.State, control.PRNumber(c.PR))
-		if !c.Checked.IsZero() {
-			text += ", seen " + p.ago(c.Checked) + " ago"
-		}
-		parts = append(parts, text)
-	}
-	if t := s.Test; t != nil {
-		parts = append(parts, fmt.Sprintf("test %s for %s, seen %s ago by %s", t.Stage, lasted(p.q.At.Sub(t.Started)), p.ago(t.LastSeen), t.Source))
-	}
 	p.line("  %s  %s", called(s.QueueRef), strings.Join(parts, " · "))
+	for _, t := range s.Tests {
+		p.line("    Local test: %s", p.test(t))
+	}
+	if s.Checks != nil {
+		p.line("    GitHub checks: %s", p.checks(*s.Checks))
+	}
 	p.causes("    ", s.Causes)
+}
+
+// test is a gate a session's host reported. Its time is what was seen of it,
+// so it stands still once nobody sees it run.
+func (p *queuePage) test(t control.QueueTesting) string {
+	gate, took, seen := "gate", lasted(time.Duration(t.Elapsed)*time.Second), p.ago(t.LastSeen)+" ago"
+	if t.Stage != gate {
+		gate = t.Stage + " gate"
+	}
+	lanes := ""
+	if len(t.Lanes) > 0 {
+		lanes = " · in " + strings.Join(t.Lanes, ", ")
+	}
+	switch t.State {
+	case control.TestRunning:
+		return fmt.Sprintf("%s running for %s%s · seen %s", gate, took, lanes, seen)
+	case control.TestStale:
+		return fmt.Sprintf("%s was running for %s%s · last seen %s, as its host was last read then", gate, took, lanes, seen)
+	case control.TestLost:
+		return fmt.Sprintf("%s lost after %s%s · last seen %s, and may have ended", gate, took, lanes, seen)
+	}
+	return fmt.Sprintf("%s %s after %s · ended %s", gate, t.State, took, seen)
+}
+
+// checks are GitHub's, whose own start engine does not know.
+func (p *queuePage) checks(c control.QueueChecks) string {
+	parts := []string{fmt.Sprintf("%s on PR %d at %s", c.State, control.PRNumber(c.PR), c.Head[:min(len(c.Head), 8)])}
+	if !c.Since.IsZero() {
+		parts = append(parts, "seen running for "+lasted(c.Checked.Sub(c.Since))+", and maybe longer")
+	}
+	if !c.Checked.IsZero() {
+		parts = append(parts, "checked "+p.ago(c.Checked)+" ago")
+	}
+	return strings.Join(parts, " · ")
 }
 
 func (p *queuePage) turn(t control.QueueTurn) string {

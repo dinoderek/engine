@@ -19,6 +19,8 @@ hook.
   summary records nothing, so the last run is never sent as this one.
 - **CI records nothing:** its runners vary too much to compare. Its
   `test-ai-results-*` artifacts keep the reports.
+- **While it runs,** the host sees its lanes (`test-stages.md`), which adds
+  nothing to the record.
 - **Engine does the rest:** identity, load samples (the coordinator's
   background samples, while it coordinates), overlaps, baselines and drift.
   `devtools/` imports nothing of engine's and never builds it.

@@ -4,19 +4,30 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"slices"
 
 	"github.com/dinoderek/engine/devtools/internal/lanes"
 )
 
 // runLanes runs the lanes, the end of every test path, and then records the
 // run when it wrote its summary, whether or not a lane failed. With no lane
-// selected it runs, writes and records nothing.
-func (t Tool) runLanes(selected []lanes.Lane) int {
+// selected it runs, writes and records nothing. While it runs, an engine
+// session's host can see it at stage.
+func (t Tool) runLanes(stage string, selected []lanes.Lane) int {
 	if len(selected) == 0 {
 		fmt.Fprintln(t.Stdout, "dev: no lane to run")
 		return 0
 	}
-	_, code, summarised := lanes.Run(selected, t.Root, t.Self, t.Stdout)
+	seen := t.observe(stage, selected)
+	if seen != nil {
+		selected = slices.Clone(selected)
+		for i, l := range selected {
+			selected[i].Env = append(slices.Clone(l.Env), stageVar+"="+stageNested)
+		}
+	}
+	seen.start()
+	_, code, summarised := lanes.Run(selected, t.Root, t.Self, t.Stdout, seen.lane)
+	seen.end(code)
 	if summarised {
 		t.recordGate()
 	}

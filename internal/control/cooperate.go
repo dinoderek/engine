@@ -18,6 +18,7 @@ type CIWait struct {
 	Head     string    `json:"head"`
 	Queued   bool      `json:"queued,omitempty"`
 	Checked  time.Time `json:"checked,omitzero"`
+	Since    time.Time `json:"since,omitzero"` // the first of an unbroken row of Checked at Head
 	Borrower string    `json:"borrower,omitempty"`
 	Ready    int       `json:"ready,omitempty"`
 }
@@ -111,7 +112,7 @@ func (t *Tx) ObserveCI(id string, request int, pending bool, now time.Time) {
 		return
 	}
 	if pending && t.BoundCI(at) {
-		at.CI.Checked = now
+		at.CI.saw(now)
 	} else {
 		u := t.AppendUpdate(coordinatorActor, Request{ID: at.Item, ReplyTo: request}, KindCIReady, "Checks ended, changed or could not be confirmed. Recheck your turn, base, PR head and all required statuses before delivery.", now)
 		at.CI.Ready = u.ID
@@ -132,9 +133,9 @@ func (t *Tx) QueueCI(e QueueEntry, pending bool, now time.Time) {
 		if at.CI.Request != e.Request {
 			at.CI = CIWait{Turn: h.Asked, Request: e.Request, PR: e.PR, Head: e.Head, Queued: true}
 		}
-		at.CI.Checked = now
+		at.CI.saw(now)
 	} else if at.CI.Request == e.Request {
-		at.CI.Checked = time.Time{}
+		at.CI.Checked, at.CI.Since = time.Time{}, time.Time{}
 	}
 	t.PutAttempt(at)
 }
@@ -304,6 +305,15 @@ func (t *Tx) pendingQueueResult(owner Attempt) bool {
 // Pending reports whether a positive observation is still fresh.
 func (c CIWait) Pending(now time.Time) bool {
 	return c.Ready == 0 && !c.Checked.IsZero() && now.Sub(c.Checked) <= 3*time.Minute
+}
+
+// saw notes checks seen running at now. After a gap they count as new: they
+// may have ended and started again in it.
+func (c *CIWait) saw(now time.Time) {
+	if !c.Pending(now) || c.Since.IsZero() {
+		c.Since = now
+	}
+	c.Checked = now
 }
 
 // RecallingLoan includes an outstanding wake after the borrower has

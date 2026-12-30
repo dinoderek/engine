@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"github.com/dinoderek/engine/internal/control"
+	"github.com/dinoderek/engine/internal/hostops"
 	"github.com/dinoderek/engine/internal/reconcile"
 )
 
@@ -90,7 +91,7 @@ func (b *HostBoard) publish(uses []control.SlotUse, fleet *reconcile.Fleet, wait
 	p := control.StatusPass{Fleet: b.last, Uses: uses, Launch: map[string]control.StatusLaunch{}, Capacity: capacity, Seen: map[string]control.HostSeen{}}
 	for _, h := range fleet.Hosts {
 		if row, ok := capacity.Hosts[h.Name]; ok {
-			p.Seen[h.Name] = control.HostSeen{At: b.last.At, Capacity: row}
+			p.Seen[h.Name] = control.HostSeen{At: b.last.At, Capacity: row, Reports: h.Status.TestStages, Tests: testsOf(h.Status.Runs)}
 		} else if old, ok := b.pass.Seen[h.Name]; ok {
 			p.Seen[h.Name] = old
 		}
@@ -114,6 +115,18 @@ func (b *HostBoard) publish(uses []control.SlotUse, fleet *reconcile.Fleet, wait
 		p.HeldBack = append(p.HeldBack, control.StatusWait{ID: w.Want.ID, Version: w.Version, Reason: w.Reason})
 	}
 	b.pass = p
+}
+
+// testsOf are the gates a host reported, by the run they belong to.
+func testsOf(runs []hostops.Run) map[string][]control.QueueTesting {
+	out := map[string][]control.QueueTesting{}
+	for _, r := range runs {
+		for _, t := range r.Tests {
+			out[r.Record.RunID] = append(out[r.Record.RunID], control.QueueTesting{State: t.State, Stage: t.Stage, Lanes: t.Lanes,
+				Source: t.Source, Started: t.Started, Ended: t.Ended, LastSeen: t.LastSeen})
+		}
+	}
+	return out
 }
 
 func (b *HostBoard) StatusPass() control.StatusPass {

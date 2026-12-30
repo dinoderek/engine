@@ -74,3 +74,34 @@ func TestBlocksNameTheirGroup(t *testing.T) {
 		}
 	}
 }
+
+// A local gate's words say whether it is still seen, and its time stands still
+// once it is not. A GitHub check line never shares them.
+func TestLocalTestsAndChecksReadApart(t *testing.T) {
+	t.Parallel()
+	q := fixture(t)
+	seen := q.At.Add(-5 * time.Minute)
+	gate := control.QueueTesting{Stage: "focused", Source: "capture", Started: seen.Add(-time.Hour), LastSeen: seen, Elapsed: 3600}
+	for state, want := range map[string]string{
+		control.TestRunning: "Local test: focused gate running for 1 h · seen 5 min ago\n",
+		control.TestStale:   "Local test: focused gate was running for 1 h · last seen 5 min ago, as its host was last read then\n",
+		control.TestLost:    "Local test: focused gate lost after 1 h · last seen 5 min ago, and may have ended\n",
+		control.TestPassed:  "Local test: focused gate passed after 1 h · ended 5 min ago\n",
+		control.TestStopped: "Local test: focused gate stopped after 1 h · ended 5 min ago\n",
+	} {
+		gate.State = state
+		q.Sessions[0].Tests = []control.QueueTesting{gate}
+		if got := Text(q, time.UTC); !strings.Contains(got, want) {
+			t.Errorf("%s: no %q in\n%s", state, want, got)
+		}
+	}
+	q.Sessions[0].Tests = nil
+	q.Sessions[0].Checks = &control.QueueChecks{PR: fmt.Sprintf("https://github.com/o/one/pull/%d", pr), Head: "bbbbbbbbbb", State: "unconfirmed"}
+	q.Tests = control.QueueUnavailable
+	got := Text(q, time.UTC)
+	for _, want := range []string{fmt.Sprintf("GitHub checks: unconfirmed on PR %d at bbbbbbbb\n", pr), "Local tests: unavailable, as no host reports them\n"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("no %q in\n%s", want, got)
+		}
+	}
+}
