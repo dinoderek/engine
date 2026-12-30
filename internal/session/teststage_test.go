@@ -119,6 +119,40 @@ func TestTestStagesOrderAndBounds(t *testing.T) {
 	}
 }
 
+// A pipe in the place of any part of the path is passed over, not waited on.
+func TestTestStagesNeverWaitOnAPipe(t *testing.T) {
+	t.Parallel()
+	pipe := func(path string) {
+		if err := syscall.Mkfifo(path, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dir, link, git := t.TempDir(), t.TempDir(), t.TempDir()
+	for _, d := range []string{dir, link} {
+		if err := os.Mkdir(filepath.Join(d, ".git"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pipe(filepath.Join(dir, ".git", StageDir))
+	pipe(filepath.Join(link, "pipe"))
+	if err := os.Symlink(filepath.Join(link, "pipe"), filepath.Join(link, ".git", StageDir)); err != nil {
+		t.Fatal(err)
+	}
+	pipe(filepath.Join(git, ".git"))
+	for _, worktree := range []string{dir, link, git} {
+		done := make(chan []TestStage, 1)
+		go func() { done <- TestStages(worktree, "r1", stageNow) }()
+		select {
+		case got := <-done:
+			if got != nil {
+				t.Errorf("%+v", got)
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatal("the read waits on a pipe")
+		}
+	}
+}
+
 func TestTestStagesOfNoWorktree(t *testing.T) {
 	t.Parallel()
 	bad, _ := linkedWorktree(t, "not a gitdir")

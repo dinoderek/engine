@@ -310,7 +310,7 @@ func (c CIWait) Pending(now time.Time) bool {
 // saw notes checks seen running at now. After a gap they count as new: they
 // may have ended and started again in it.
 func (c *CIWait) saw(now time.Time) {
-	if !c.Pending(now) {
+	if !c.Pending(now) || c.Since.IsZero() {
 		c.Since = now
 	}
 	c.Checked = now

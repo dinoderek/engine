@@ -236,6 +236,14 @@ func TestTheFleetQueueDatesAFinalPRsChecks(t *testing.T) {
 	if got := state(); got != checksRunning {
 		t.Fatalf("checks seen again are %s", got)
 	}
+	// A wait stored without a start gets one when it is next seen.
+	editAttempt(t, d.s.Store, a.Attempt, func(at *Attempt) { at.CI.Since = time.Time{} })
+	d.after(time.Minute)
+	again()
+	since = d.s.now()
+	if got := state(); got != checksRunning {
+		t.Fatalf("checks first dated now are %s", got)
+	}
 	// After a gap nobody knows that they ran all along.
 	d.after(PassFresh + time.Minute)
 	again()

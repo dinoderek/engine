@@ -68,7 +68,8 @@ func TestStages(worktree, runID string, now time.Time) []TestStage {
 	if !ok || runID == "" {
 		return nil
 	}
-	d, err := os.Open(filepath.Join(dir, StageDir))
+	// Never wait for a writer, should a pipe have taken a file's place.
+	d, err := os.OpenFile(filepath.Join(dir, StageDir), os.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return nil
 	}
@@ -101,27 +102,32 @@ func TestStages(worktree, runID string, now time.Time) []TestStage {
 	return slices.Clip(out[:min(len(out), stageRows)])
 }
 
-func readStage(path, runID string, now time.Time) (TestStage, bool) {
-	// Never wait for a writer, should a pipe have taken the file's place.
+// readSmall reads a small regular file, and when it was last written.
+func readSmall(path string) ([]byte, time.Time, bool) {
 	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
-		return TestStage{}, false
+		return nil, time.Time{}, false
 	}
 	defer func() { _ = f.Close() }()
 	info, err := f.Stat()
 	if err != nil || !info.Mode().IsRegular() || info.Size() > stageSize {
-		return TestStage{}, false
+		return nil, time.Time{}, false
 	}
 	data, err := io.ReadAll(io.LimitReader(f, stageSize))
+	return data, info.ModTime().UTC(), err == nil
+}
+
+func readStage(path, runID string, now time.Time) (TestStage, bool) {
+	data, seen, ok := readSmall(path)
 	var s struct {
 		TestStage
 		Format int    `json:"format"`
 		Run    string `json:"run"`
 	}
-	if err != nil || json.Unmarshal(data, &s) != nil || s.Format != stageFormat || s.Run != runID {
+	if !ok || json.Unmarshal(data, &s) != nil || s.Format != stageFormat || s.Run != runID {
 		return TestStage{}, false
 	}
-	s.LastSeen = info.ModTime().UTC()
+	s.LastSeen = seen
 	if !s.Ended.IsZero() {
 		s.LastSeen = s.Ended
 	}
@@ -155,18 +161,12 @@ func gitDir(checkout string) (string, bool) {
 		return "", false
 	}
 	path := filepath.Join(checkout, ".git")
-	info, err := os.Lstat(path)
-	switch {
-	case err != nil:
-		return "", false
-	case info.IsDir():
+	if info, err := os.Lstat(path); err == nil && info.IsDir() {
 		return path, true
-	case !info.Mode().IsRegular() || info.Size() > stageSize:
-		return "", false
 	}
-	data, err := os.ReadFile(path)
+	data, _, read := readSmall(path)
 	dir, ok := strings.CutPrefix(strings.TrimSpace(string(data)), "gitdir: ")
-	if err != nil || !ok {
+	if !read || !ok {
 		return "", false
 	}
 	if !filepath.IsAbs(dir) {

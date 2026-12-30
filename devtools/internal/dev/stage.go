@@ -7,13 +7,11 @@ import (
 	"errors"
 	"io/fs"
 	"os"
-	"os/signal"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/dinoderek/engine/devtools/internal/lanes"
@@ -30,6 +28,7 @@ const (
 	stageLast  = "last.json"
 	stageBeat  = 10 * time.Second
 	stageWait  = 500 * time.Millisecond
+	stageOld   = time.Hour
 	stageFull  = "full"
 	stageFocus = "focused"
 	// stageNested tells the lanes' own gates that they are part of this one.
@@ -56,14 +55,13 @@ type stageFile struct {
 // disk, so a slow or broken one never holds the gate up. A nil stages, of a
 // run nobody observes, does nothing.
 type stages struct {
-	tool   Tool
-	id     string
-	inner  bool // the file is capture.sh's, which also ends it
-	order  []string
-	beat   time.Duration
-	wake   chan struct{}
-	done   chan struct{}
-	signal chan os.Signal
+	tool  Tool
+	id    string
+	inner bool // the file is capture.sh's, which also ends it
+	order []string
+	beat  time.Duration
+	wake  chan struct{}
+	done  chan struct{}
 
 	mu     sync.Mutex
 	file   stageFile
@@ -100,31 +98,12 @@ func (t Tool) env(name string) string {
 	return v
 }
 
-// start publishes until end, or until a signal that ends this process. The
-// signal is then raised again, so the process still dies of it.
+// start publishes until end. It leaves signals alone: one that ends this
+// process ends the gate as if nobody watched, and the file goes stale.
 func (s *stages) start() {
-	if s == nil {
-		return
+	if s != nil {
+		go s.publish()
 	}
-	go s.publish()
-	if s.inner {
-		return // capture.sh sees its gate end, however it does
-	}
-	s.signal = make(chan os.Signal, 1)
-	for _, sig := range []os.Signal{syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP} {
-		if !signal.Ignored(sig) { // asking for an ignored one would stop ignoring it
-			signal.Notify(s.signal, sig)
-		}
-	}
-	go func() {
-		sig, ok := <-s.signal
-		if !ok {
-			return
-		}
-		s.finish("stopped")
-		signal.Reset(sig)
-		_ = syscall.Kill(os.Getpid(), sig.(syscall.Signal))
-	}()
 }
 
 // lane notes that a lane starts or ends.
@@ -145,27 +124,15 @@ func (s *stages) changed() {
 	}
 }
 
-// end publishes how the gate ended.
+// end publishes how the gate ended, and waits for that, but never long.
 func (s *stages) end(code int) {
 	if s == nil {
 		return
 	}
-	if s.signal != nil {
-		signal.Stop(s.signal)
-		close(s.signal)
-	}
-	if code == 0 {
-		s.finish("passed")
-	} else {
-		s.finish("failed")
-	}
-}
-
-// finish waits for the last write, but never long.
-func (s *stages) finish(state string) {
 	s.mu.Lock()
-	if s.file.State == "running" {
-		s.file.State, s.file.Ended = state, time.Now().UTC().Truncate(time.Second)
+	s.file.State, s.file.Ended = "passed", time.Now().UTC().Truncate(time.Second)
+	if code != 0 {
+		s.file.State = "failed"
 	}
 	s.mu.Unlock()
 	s.changed()
@@ -199,6 +166,7 @@ func (s *stages) publish() {
 		return
 	}
 	path := filepath.Join(dir, s.id+".json")
+	sweep(dir)
 	if s.inner {
 		s.join(path)
 	}
@@ -226,6 +194,16 @@ func (s *stages) publish() {
 			case at := <-ticker.C:
 				_ = os.Chtimes(path, at, at)
 			}
+		}
+	}
+}
+
+// sweep removes what gates that were killed left long ago.
+func sweep(dir string) {
+	entries, _ := os.ReadDir(dir)
+	for _, e := range entries {
+		if info, err := e.Info(); err == nil && info.Mode().IsRegular() && time.Since(info.ModTime()) > stageOld {
+			_ = os.Remove(filepath.Join(dir, e.Name()))
 		}
 	}
 }

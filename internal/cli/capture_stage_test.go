@@ -127,6 +127,32 @@ func TestCaptureKilledStopsItsObservation(t *testing.T) {
 	w.release(t, "gate")
 }
 
+// However short a gate is, only its last word stays, and what gates killed
+// long ago left behind goes.
+func TestCaptureLeavesNoLitter(t *testing.T) {
+	t.Parallel()
+	w := newStageWorld(t)
+	dir := filepath.Join(w.root, ".git", session.StageDir)
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	killed := filepath.Join(dir, "killed.json")
+	writeFile(t, killed, "")
+	old := time.Now().Add(-2 * time.Hour)
+	if err := os.Chtimes(killed, old, old); err != nil {
+		t.Fatal(err)
+	}
+	for range 10 {
+		if out, err := w.command(t, "sh", w.helper, "true").CombinedOutput(); err != nil {
+			t.Fatalf("%v %s", err, out)
+		}
+	}
+	eventually(t, "a tidy directory", func() bool {
+		entries, err := os.ReadDir(dir)
+		return err == nil && len(entries) == 1 && entries[0].Name() == "last.json"
+	})
+}
+
 // Gates that overlap are two, and a gate inside a gate is the outer one.
 func TestCaptureTellsOverlappingFromNestedGates(t *testing.T) {
 	t.Parallel()

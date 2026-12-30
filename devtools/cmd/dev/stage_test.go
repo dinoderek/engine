@@ -25,6 +25,8 @@ type observation struct {
 type stageRig struct {
 	t         *testing.T
 	root, dir string // the worktree, and where its observations go
+	bin       string // first on PATH
+	calls     string // one entry for each call of engine
 	env       []string
 }
 
@@ -44,8 +46,8 @@ func newStageRig(t *testing.T) *stageRig {
 	run(t, main, "git", "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "--quiet", "-m", "base")
 	root := filepath.Join(t.TempDir(), "wt")
 	run(t, main, "git", "worktree", "add", "--quiet", "--detach", root)
-	bin, _ := fakeEngine(t)
-	r := &stageRig{t: t, root: root, dir: filepath.Join(main, ".git", "worktrees", "wt", "engine-gates"),
+	bin, calls := fakeEngine(t)
+	r := &stageRig{t: t, root: root, dir: filepath.Join(main, ".git", "worktrees", "wt", "engine-gates"), bin: bin, calls: calls,
 		env: append(devEnv(t.TempDir(), bin), "ENGINE_RUN_DIR=/runs/app-7-a9")}
 	t.Cleanup(func() { r.release("one", "two", "bad") }) // a killed dev leaves its lanes
 	return r
@@ -145,37 +147,76 @@ func TestAGateShowsItsLanes(t *testing.T) {
 	}
 }
 
-// An interrupted gate says so and still dies of its signal. One that ignored
-// the signal goes on ignoring it.
-func TestAnInterruptedGateStillDiesOfItsSignal(t *testing.T) {
+// A signal ends an observed gate as it ends any other: at once, with no
+// summary and no record, however slow the observation is. What is left of it
+// then goes stale.
+func TestAnInterruptedGateEndsAsIfUnobserved(t *testing.T) {
 	t.Parallel()
-	r := newStageRig(t)
-	cmd := r.start(os.Args[0], "test")
-	r.running("one", "two")
-	if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
-		t.Fatal(err)
+	for name, sig := range map[string]syscall.Signal{"INT": syscall.SIGINT, "TERM": syscall.SIGTERM, "HUP": syscall.SIGHUP} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			r := newStageRig(t)
+			r.interrupted(sig, func() { r.running("one", "two") })
+			if _, ok := r.live(); !ok {
+				t.Error("nothing is left to go stale")
+			}
+		})
+	}
+	t.Run("before a slow git answers", func(t *testing.T) {
+		t.Parallel()
+		r := newStageRig(t)
+		r.slowGit()
+		r.interrupted(syscall.SIGINT, func() {
+			r.until("lanes", func() bool { return exists(r.root, "one.on") && exists(r.root, "two.on") })
+		})
+	})
+}
+
+// interrupted sends sig to the whole process group of a gate once it is
+// ready, and checks that it dies of it and leaves no word of how it ended.
+func (r *stageRig) interrupted(sig syscall.Signal, ready func()) {
+	r.t.Helper()
+	var out strings.Builder
+	cmd := exec.Command(os.Args[0], "test")
+	cmd.Dir, cmd.Env, cmd.Stdout = r.root, r.env, &out
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	if err := cmd.Start(); err != nil {
+		r.t.Fatal(err)
+	}
+	ready()
+	if err := syscall.Kill(-cmd.Process.Pid, sig); err != nil {
+		r.t.Fatal(err)
 	}
 	_ = cmd.Wait()
-	if s, ok := cmd.ProcessState.Sys().(syscall.WaitStatus); !ok || !s.Signaled() || s.Signal() != syscall.SIGTERM {
-		t.Errorf("dev ended as %v, want killed by SIGTERM", cmd.ProcessState)
+	if s, ok := cmd.ProcessState.Sys().(syscall.WaitStatus); !ok || !s.Signaled() || s.Signal() != sig {
+		r.t.Errorf("dev ended as %v, want killed by %v", cmd.ProcessState, sig)
 	}
-	if last, _ := r.read("last.json"); last.State != "stopped" {
-		t.Errorf("ended: %+v", last)
+	if calls, _ := os.ReadDir(r.calls); out.Len() != 0 || len(calls) != 0 {
+		r.t.Errorf("an interrupted gate printed %q and recorded %d times", out.String(), len(calls))
 	}
+	if exists(r.dir, "last.json") {
+		r.t.Error("an interrupted gate says how it ended")
+	}
+}
 
-	r = newStageRig(t)
-	cmd = r.start("sh", "-c", `trap "" HUP; exec "$0" test`, os.Args[0])
-	r.running("one", "two")
-	if err := cmd.Process.Signal(syscall.SIGHUP); err != nil {
-		t.Fatal(err)
+// slowGit puts a git first on PATH that takes its time.
+func (r *stageRig) slowGit() {
+	r.t.Helper()
+	git, err := exec.LookPath("git")
+	if err != nil {
+		r.t.Fatal(err)
 	}
-	r.release("one", "two")
-	if err := cmd.Wait(); err != nil {
-		t.Errorf("a gate that ignores SIGHUP: %v", err)
+	syscall.ForkLock.RLock() // or running it can fail with "text file busy"
+	err = os.WriteFile(filepath.Join(r.bin, "git"), []byte("#!/bin/sh\nsleep 0.4\nexec '"+git+"' \"$@\"\n"), 0o755)
+	syscall.ForkLock.RUnlock()
+	if err != nil {
+		r.t.Fatal(err)
 	}
-	if last, _ := r.read("last.json"); last.State != "passed" {
-		t.Errorf("ended: %+v", last)
-	}
+}
+
+func exists(dir, name string) bool {
+	_, err := os.Stat(filepath.Join(dir, name))
+	return err == nil
 }
 
 // Inside capture.sh a gate says what it runs in the capture's observation,

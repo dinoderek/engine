@@ -26,6 +26,7 @@ begin() {
     dir=$(git rev-parse --absolute-git-dir)/engine-gates || exit 0
     [ -d "$dir" ] || mkdir "$dir" # not -p: a released worktree stays gone
     cd "$dir" || exit 0
+    find . -type f -mmin +60 -exec rm -f {} + # left by gates that were killed
     [ ! -e "$id.json" ] || return 0
     printf '{"format":1,"run":"%s","id":"%s","source":"capture","stage":"%s","started":"%s","state":"running"}\n' \
         "${ENGINE_RUN_DIR##*/}" "$id" "$stage" "$started" >"$id.new"
@@ -36,6 +37,7 @@ finish() {
     begin
     sed 's/"state":"running"/"state":"'"$1"'","ended":"'"$(date -u +%Y-%m-%dT%H:%M:%SZ)"'"/' "$id.json" >"$id.end" &&
         mv "$id.end" last.json && rm -f "$id.json"
+    rm -f "$id.new" # the watcher may have been stopped before its own rm
 }
 watch() {
     nap=

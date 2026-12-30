@@ -33,9 +33,9 @@ may write there, the worktree stays clean, and release removes it.
 - `run` is the session's run ID: a later run in the worktree never inherits a
   gate.
 - Its modification time is the freshness signal, touched every ten seconds.
-- At its end the runner adds `ended` and a `state` of `passed`, `failed` or
-  `stopped`, moves it to `last.json` and removes its own. Only the last ended
-  gate is kept.
+- At its end the runner adds `ended` and a `state` of `passed`, `failed` or, from
+  `capture.sh`, `stopped`, moves it to `last.json` and removes its own. Only the last ended
+  gate is kept. The next gate removes what killed ones left over an hour ago.
 - It never holds the command, its arguments, output or test cases.
 - `capture.sh` edits `"state":"running"` as text, so a runner that joins it
   writes compact JSON.
@@ -44,8 +44,8 @@ may write there, the worktree stays clean, and release removes it.
 
 Writing must never change a gate's exit code, output, signals or duration.
 `./dev test` writes from one goroutine and waits at most half a second for the
-last write. It catches an interrupt only to write `stopped`, then dies of the
-same signal. `capture.sh` writes from a background process that holds none of
+last write. It handles no signal: interrupted, it dies at once with no summary
+or record, and its file goes stale. `capture.sh` writes from a background process that holds none of
 the gate's output, and that ends when its shell does. Every failure is silent.
 
 ## Reading
@@ -55,7 +55,7 @@ the gate's output, and that ends when its shell does. Every failure is silent.
 that out, and shows as unsupported.
 
 - `running` whose file is older than `StageFresh` is `lost`: its runner was
-  killed, or its machine slept.
+  interrupted or killed, or its machine slept.
 - What ended or was lost over `StageKept` ago is dropped.
 - A session can write anything there: a file that is not exactly an
   observation, by size, type, names or times, is passed over.

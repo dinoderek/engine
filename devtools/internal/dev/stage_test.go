@@ -29,6 +29,18 @@ func observed(t *testing.T, git func() (string, error)) *stages {
 func TestStagesKeepTheFileFresh(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
+	killed, recent := filepath.Join(dir, stageDir, "killed.json"), filepath.Join(dir, stageDir, "recent.json")
+	if err := os.Mkdir(filepath.Dir(killed), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for path, age := range map[string]time.Duration{killed: 2 * time.Hour, recent: time.Minute} {
+		if err := os.WriteFile(path, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(path, time.Now().Add(-age), time.Now().Add(-age)); err != nil {
+			t.Fatal(err)
+		}
+	}
 	s := observed(t, func() (string, error) { return dir + "\n", nil })
 	s.start()
 	path := filepath.Join(dir, stageDir, s.id+".json")
@@ -52,6 +64,12 @@ func TestStagesKeepTheFileFresh(t *testing.T) {
 	wait(func() bool { return !touched().IsZero() })
 	first := touched()
 	wait(func() bool { return touched().After(first) })
+	if _, err := os.Stat(killed); err == nil {
+		t.Error("a gate killed long ago is still there")
+	}
+	if _, err := os.Stat(recent); err != nil {
+		t.Error(err)
+	}
 	s.lane("unit", true)
 	s.end(0)
 	if !touched().IsZero() {
