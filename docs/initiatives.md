@@ -60,9 +60,9 @@ task of its repository. What it does to an approved plan needs no approval: the
 operator gets a notice (`tellDirected`). Theirs alone: dropping that plan, a text with overrides,
 pins, keys, priorities, resuming what they stopped.
 Only the main session handles rounds. A session of one of its plans tells it, records
-findings, and manages files and measurements. Every session of the repository reads
-it (`control-server.md`, "Session access"), but only its own sees its conversations,
-round and private notices.
+findings, and manages files and measurements. Every other session of the
+repository reads it (`control-server.md`), less its round, private notices and what is
+typed in its conversations.
 
 ## When you add an operation or a list
 

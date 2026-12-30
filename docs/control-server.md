@@ -18,7 +18,7 @@ engine serve
 
 A `services` host starts through systemd alone, exiting 1 with its `journalctl --user -u` command on failure.
 
-`--foreground` runs it in place, behind an SSH tunnel or TLS proxy, with `[server] url` instead of `host`. `ENGINE_SERVER_URL` overrides both. The CLI reads its credential from `~/.config/engine/server-token` or `ENGINE_SERVER_TOKEN_FILE`; workers get the advertised URL.
+`--foreground` runs it in place, behind an SSH tunnel or TLS proxy, with `[server] url` instead of `host`. Without config.toml, the CLI uses `http://devbox:7331`; `ENGINE_SERVER_URL` overrides both. The CLI reads its credential from `~/.config/engine/server-token` or `ENGINE_SERVER_TOKEN_FILE`; workers get the advertised URL.
 
 Backup: stop the server, run `engine serve --backup <new-path>`, restart it, and copy the backup and `<new-path>.archive/` off-machine. Restore with the server stopped, the archive as `archive/` beside the database, keeping the operator credential. Backups hold credentials: keep them private.
 
@@ -68,15 +68,15 @@ Sessions' card and workflow changes require the current `--version`. Operators m
 
 `gate-observations-submit` stores a file, never a receipt or record, and operator-only `gate-observations-get` reads it (`gate-observations.md`). Other writes require request keys. A live key fails for another command; receipts expire after 7 days. Dispatch receipts outlast their attempt. Uncertain delivery retries once with the same key. Sessions also retry connection errors, timeouts and 5xx for 90 seconds using that key, named on stderr. 4xx never retries. `ENGINE_RETRY_FOR` (Go duration, `0` disables) sets the window, zero by default for operators. An edit invalidates placement before execution is reserved or launched.
 
-An older schema is first copied to `<db>.pre-v7`, owner-only (an existing copy stops it), then migrated in one transaction; newer is refused. Version 7's additions are created on open. Older version 7 servers ignore them, showing gate runs without packed rows until the upgrade's backup is restored.
+An older schema is first copied to `<db>.pre-v7`, owner-only (an existing copy stops it), then migrated in one transaction; newer is refused. Older version 7 servers ignore later additions, showing gate runs without packed rows until the upgrade's backup is restored.
 
 The operator credential is an owner-only regular file. Each session has a credential of its own ("Session access"). Ending an attempt revokes its credential except for exact replay of its ending command (including planning self-close, `selfEnding`). Credentials are hashed for lookup; a dispatch receipt keeps its token privately for recovery. A credential reaches its host over SSH stdin, into an owner-only run file the window command exports; hooks recover their connection from the worktree's server-session record. Credential files are never collected.
 
 ## Session access
 
-`accessOps` classifies every operation. Every session reads ordinary work of its repository (`reach`), initiatives and drop previews too. Another repository's is refused, left out or a bare ID. The operator inbox and notices of private conversations stay closed. A session's own item decides what it may change; privileged operations are refused.
+`accessOps` classifies every operation. Every session reads ordinary work of its repository (`reach`), initiatives and drop previews too. Another repository's is refused, left out or a bare ID. The operator inbox and private notices stay closed. A session's own item decides what it may change; privileged operations are refused.
 
-The server log (on a `services` host, its journal) gets a `session-access` JSON line (`accessLine`) for each session request that reaches another group's work or is refused access. A write is `committed` only after its commit; its retry is `replayed`, with the same `request`. A moved item appears before (`item`) and after (`now`). To find changes across groups:
+The server log (on a `services` host, its journal) gets a `session-access` JSON line (`accessLine`) for each live session's request that reaches another group's work or is refused access. A write is `committed` only after its commit; its retry is `replayed`, with the same `request`. A moved item appears before (`item`) and after (`now`). To find changes across groups:
 
 ```sh
 sed -n 's/^.*session-access //p' ~/.local/share/engine/server/serve.log |

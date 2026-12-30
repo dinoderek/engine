@@ -49,7 +49,7 @@ func TestEveryOperationButItsRightsIsRefusedToAnInitiativesSession(t *testing.T)
 			return true // its ID names a host
 		}
 		if sharedRead(name) {
-			return true // tried by role in access_reads_test.go
+			return true // tried by role in access_test.go
 		}
 		return sessionRights[name] != nil && (id != other.ID && id != plan.ID || id == plan.ID && name == "say")
 	}

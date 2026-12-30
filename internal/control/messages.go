@@ -111,7 +111,7 @@ func messageListing(tx *Tx, a Actor, r Request) Response {
 		if !reads.update(tx, u) {
 			continue
 		}
-		out.Updates = append(out.Updates, reads.shown(tx, a, u))
+		out.Updates = append(out.Updates, reads.shown(u))
 		if len(out.Updates) == 200 {
 			break
 		}

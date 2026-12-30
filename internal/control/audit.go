@@ -63,7 +63,8 @@ type accessLine struct {
 	More int `json:"more,omitempty"`
 }
 
-// accessTarget is an item as it stood before the request, or, As "now", after.
+// accessTarget is an item as it stood before the request, or, As "now" and
+// "repair", after.
 type accessTarget struct {
 	As         string `json:"as"`
 	ID         string `json:"id"`
@@ -185,21 +186,31 @@ func (t *trail) replays() {
 }
 
 // did records what the request that r is came to, in its transaction: where a
-// write put its item, and what a read answered with.
+// write put its item, the repair it reported to, and what a read answered with.
 func (t *trail) did(tx *Tx, r Request, out Response) {
 	switch {
 	case t == nil:
-	case t.write && out.Item != nil:
-		item := tx.item(out.Item.ID)
-		g := tx.placed([]Item{item})[item.ID]
-		if item.ID != "" && !slices.ContainsFunc(t.line.Targets, func(was accessTarget) bool {
-			return was.As == "item" && was.ID == item.ID && was.Plan == g.plan && was.Initiative == g.initiative
-		}) {
-			t.target("now", item, g)
+	case t.write:
+		if out.Repair != nil {
+			t.wrote(tx, "repair", out.Repair.Task)
 		}
-	case !t.write:
+		if out.Item != nil {
+			t.wrote(tx, "now", out.Item.ID)
+		}
+	default:
 		t.found(tx, out)
 		t.line.Whole = r.Op == "timeline-floor" || r.Op == "review-metrics" && (r.Filter == nil || r.Filter.Plan == "" && r.Filter.Task == "")
+	}
+}
+
+// wrote adds the item id as it now stands, unless the request named it there.
+func (t *trail) wrote(tx *Tx, as, id string) {
+	item := tx.item(id)
+	g := tx.placed([]Item{item})[item.ID]
+	if item.ID != "" && !slices.ContainsFunc(t.line.Targets, func(was accessTarget) bool {
+		return was.As == "item" && was.ID == item.ID && was.Plan == g.plan && was.Initiative == g.initiative
+	}) {
+		t.target(as, item, g)
 	}
 }
 
@@ -365,7 +376,7 @@ func (t *trail) log(err error) {
 	}
 	if err != nil {
 		// What was undone, or never answered, says nothing of where work is.
-		t.line.Targets = slices.DeleteFunc(t.line.Targets, func(t accessTarget) bool { return t.As == "now" })
+		t.line.Targets = slices.DeleteFunc(t.line.Targets, func(t accessTarget) bool { return t.As == "now" || t.As == "repair" })
 		t.line.Found, t.line.Whole = nil, false
 	}
 	if !t.line.crosses() {

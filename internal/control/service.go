@@ -170,6 +170,7 @@ func (s Service) executeIn(tx *Tx, a Actor, r Request, checked string, t *trail)
 			return Response{}, problem(409, "request key was already used for a different command")
 		}
 		t.replays()
+		t.did(tx, r, prev.Response)
 		return prev.Response, nil
 	}
 	out, err := s.apply(tx, a, r)

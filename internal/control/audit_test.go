@@ -326,6 +326,26 @@ func TestEveryKindOfAnswerIsCounted(t *testing.T) {
 	}
 }
 
+// A repair that a follow-up makes, or reports to, is another group's.
+func TestAFollowUpIsLoggedWithItsRepair(t *testing.T) {
+	t.Parallel()
+	w, l := auditedWorld(t)
+	allowRepairs(t, w.s, w.own)
+	report := func() Request { return reportRepair(itemOf(t, w.s, w.own.ID), false) }
+	first := report()
+	for _, c := range []struct {
+		r                   Request
+		result, disposition string
+	}{{first, accessCommitted, "created"}, {report(), accessCommitted, "reused"}, {first, accessReplayed, "created"}} {
+		var repair Repair
+		got := l.one(t, func() { repair = *call(t, w.s, w.executor, c.r).Repair })
+		want := accessTarget{"repair", repair.Task, repair.Plan, "", relationUngrouped}
+		if got.Result != c.result || repair.Disposition != c.disposition || !slices.Contains(got.Targets, want) {
+			t.Errorf("a %s repair: %s", repair.Disposition, Encode(got))
+		}
+	}
+}
+
 // Reading another group's work changes no record of it.
 func TestALoggedReadChangesNoRecord(t *testing.T) {
 	t.Parallel()

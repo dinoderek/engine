@@ -331,6 +331,12 @@ func TestNoSessionReadsAnothersPrivateNotices(t *testing.T) {
 		}
 		put(Update{Item: w.other.ID, Kind: kindRound, Body: "Ready" + roundDocument + secret})
 	})
+	// What the operator types in a conversation, the main one or a planning one.
+	theirs, _ := openSession(t, w.s, w.other)
+	planning := startPlanning(t, w.s, theirs, w.other, newIdea(t, w.s, w.other, "Theirs"))
+	for _, a := range []Actor{theirs, planning} {
+		call(t, w.s, a, Request{Op: "pane-input", Body: "Look at " + secret})
+	}
 	call(t, w.s, op, Request{Op: "say", Body: "On no item: " + secret, Recipient: "operator"})
 	holds := func(a Actor, r Request) int { return strings.Count(Encode(call(t, w.s, a, r)), secret) }
 	for kind, a := range w.sessions() {
@@ -350,8 +356,36 @@ func TestNoSessionReadsAnothersPrivateNotices(t *testing.T) {
 		}
 		reject(t, w.s, a, Request{Op: "inbox"}, 403)
 	}
-	if got := holds(op, Request{Op: "updates"}); got != 6 {
+	if got := holds(op, Request{Op: "updates"}); got != 8 {
 		t.Errorf("the operator reads %d private texts", got)
+	}
+	if holds(theirs, Request{Op: "updates", ID: w.other.ID}) != 5 || holds(op, Request{Op: OpInitiative, ID: w.other.ID}) == 0 {
+		t.Error("the operator's text is withheld from its own session or the operator")
+	}
+}
+
+// What engine left on a host is told of only in the group whose work it is.
+func TestANoticeOfWhatIsLeftOnAHostStaysInItsGroup(t *testing.T) {
+	t.Parallel()
+	w := newAccessWorld(t)
+	at := map[string][]Actor{
+		w.plan.Repo:  nil,
+		w.next.ID:    {w.main, w.planning, w.planner, w.executor},
+		w.sibling.ID: {w.main, w.planning, w.planner, w.executor},
+		w.strange.ID: nil,
+		w.single.ID:  nil,
+	}
+	for id, readers := range at {
+		notice := Request{ID: id, Recipient: "operator"}
+		storeWrite(t, w.s, func(tx *Tx) {
+			tx.AppendMessage(coordinatorActor, notice, "say", NoticeOf(NoticeCleanup, "Something is left.", "/home/someone/left", ""), w.s.now())
+		})
+		for kind, a := range w.sessions() {
+			got := strings.Contains(Encode(call(t, w.s, a, Request{Op: "updates", ID: id})), "/home/someone/left")
+			if want := slices.Contains(readers, a); got != want {
+				t.Errorf("the %s session reads what is left of %s: %v, want %v", kind, id, got, want)
+			}
+		}
 	}
 }
 
@@ -361,7 +395,7 @@ func TestNoSessionSeesAnothersConversations(t *testing.T) {
 	w := newAccessWorld(t)
 	theirs, _ := openSession(t, w.s, w.other)
 	for kind, a := range w.sessions() {
-		if v := show(t, w.s, a, w.other.ID); v.Kept != nil || v.Round != nil || len(v.Planning) != 0 {
+		if v := show(t, w.s, a, w.other.ID); v.Session != nil || v.Kept != nil || v.Round != nil || len(v.Planning) != 0 {
 			t.Errorf("the %s session sees another initiative's: %+v", kind, v)
 		}
 	}

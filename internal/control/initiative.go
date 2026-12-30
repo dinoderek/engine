@@ -160,8 +160,12 @@ func (s Service) initiative(tx *Tx, a Actor, r Request) (Response, error) {
 	}
 	switch r.Op {
 	case OpInitiative:
-		out := s.showInitiative(tx, item, r.RecordAfter, reachOf(tx, a))
-		if a.Role == "worker" && initiativeSession(tx, a).ID != item.ID {
+		reads := reachOf(tx, a)
+		out := s.showInitiative(tx, item, r.RecordAfter, reads)
+		if !reads.all && reads.initiative != item.ID {
+			out.Initiative.Session = nil // it quotes the conversation
+		}
+		if !reads.all && reads.session != item.ID {
 			// It may name a conversation and a directory of the operator's, and
 			// where that conversation is open.
 			out.Initiative.Kept, out.Initiative.Round, out.Initiative.Planning = nil, nil, nil
