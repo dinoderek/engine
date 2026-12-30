@@ -76,11 +76,13 @@ func openedAssist(t *testing.T, s Service) AssistView {
 	return assistOf(t, s, a.ID)
 }
 
-func refuseAssist(t *testing.T, s Service, o AssistOpening, why string, config, want bool) {
+// refuseAssist has o's host refuse it, for good if config; gone is whether the
+// host is given up.
+func refuseAssist(t *testing.T, s Service, o AssistOpening, config bool) (gone bool) {
 	t.Helper()
-	if gone, err := s.AssistRefused(o, why, config); err != nil || gone != want {
-		t.Errorf("refused: its host was given up %v, %v, want %v", gone, err, want)
-	}
+	gone, err := s.AssistRefused(o, "signed out", config)
+	ok(t, err)
+	return gone
 }
 
 func TestAnInterventionHasOneHelper(t *testing.T) {
@@ -181,7 +183,9 @@ func TestAnEndedProblemOpensNothingMore(t *testing.T) {
 		t.Error("its host was to be asked again")
 	}
 	*now = now.Add(time.Minute)
-	refuseAssist(t, s, o, "no", false, true)
+	if !refuseAssist(t, s, o, false) {
+		t.Error("its host was not given up")
+	}
 	if got := assistOf(t, s, asked.ID); got.State != AssistClosed {
 		t.Errorf("once refused: %+v", got)
 	}
@@ -202,7 +206,9 @@ func TestAHostIsAskedAgainForTheSame(t *testing.T) {
 		t.Errorf("asked %+v, then %+v", first, again)
 	}
 	// The first may still open it, so its host is not given up yet.
-	refuseAssist(t, s, again, "signed out", true, false)
+	if refuseAssist(t, s, again, true) {
+		t.Error("its host was given up")
+	}
 	if got := assistOf(t, s, a.ID); got.Host != "devbox" || !got.Pending || len(got.Skipped) != 0 || got.Waiting != "signed out" {
 		t.Errorf("refused at once: %+v", got)
 	}
@@ -210,7 +216,9 @@ func TestAHostIsAskedAgainForTheSame(t *testing.T) {
 	if again, err = s.BeginAssist(a.ID, AssistPlace{}); err != nil {
 		t.Fatal(err)
 	}
-	refuseAssist(t, s, again, "signed out", true, true)
+	if !refuseAssist(t, s, again, true) {
+		t.Error("its host was not given up")
+	}
 	if got := assistOf(t, s, a.ID); got.Host != "" || got.State != AssistWaiting || len(got.Skipped) != 1 || got.Skipped[0].Host != "devbox" {
 		t.Errorf("refused once settled: %+v", got)
 	}
