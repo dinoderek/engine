@@ -121,10 +121,11 @@ the session started belongs to another attempt. Done includes tasks on a
 plan branch, counted separately until delivery.
 
 Telegram status adds counts from a separate fleet queue read (`queue-report.md`).
-Next lists the first ten unchanged waits in placement order and counts the rest.
+Next lists the last pass's first ten waits in placement order and counts the
+rest. A task changed since drops out until another pass.
 Slots include reservations and exclude parked sessions. Harness counts cover
-live windows. The last host read keeps its timestamp during idle periods.
-Now shows the newest page of each host’s log.
+live windows. The last host read keeps its timestamp during idle periods; before
+any there is none. Now shows the newest page of each host’s log.
 
 ## Settings
 

@@ -59,7 +59,7 @@ func Blocks(q control.FleetQueue, zone *time.Location) []Block {
 	if p.hasRows("") {
 		p.start("")
 		p.line("\nNO HOST")
-		p.work("")
+		p.work("", "NO HOST")
 	}
 	p.ready()
 	p.blocked()
@@ -109,6 +109,7 @@ func (p *queuePage) host(h control.QueueHost) {
 	if h.State != control.QueueFresh {
 		parts = append(parts, h.State)
 	}
+	name := strings.Join(parts, " · ")
 	if c := h.Capacity; c == nil {
 		parts = append(parts, "slots unknown")
 	} else {
@@ -120,10 +121,10 @@ func (p *queuePage) host(h control.QueueHost) {
 	p.start("")
 	p.line("\n%s", strings.Join(parts, " · "))
 	for _, why := range h.Constraints {
-		p.start(strings.ToUpper(h.Name))
+		p.start(name)
 		p.line("  ! %s", oneLine(why))
 	}
-	p.work(h.Name)
+	p.work(h.Name, name)
 }
 
 // capacityText leaves out the parts of a host's capacity that are zero, but
@@ -175,8 +176,9 @@ func (p *queuePage) repos(host string) []string {
 	return slices.Sorted(maps.Keys(found))
 }
 
-func (p *queuePage) work(host string) {
-	name := cmp.Or(strings.ToUpper(host), "NO HOST")
+// work writes a host's rows. name is what a page that starts among them calls
+// the host.
+func (p *queuePage) work(host, name string) {
 	for _, s := range p.q.Sessions {
 		if s.Host == host {
 			p.start(name)

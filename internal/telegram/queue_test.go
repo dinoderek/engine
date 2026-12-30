@@ -1,7 +1,10 @@
 package telegram
 
 import (
+	"bytes"
+	"encoding/json"
 	"fmt"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -101,9 +104,50 @@ func TestQueuePagesKeepWorkAndReasonsTogether(t *testing.T) {
 		}
 	}
 	for i, b := range queueview.Blocks(q, time.UTC) {
-		if !strings.Contains(all, strings.TrimSpace(b.Text)) {
-			t.Errorf("split or lost block %d", i)
+		_, rest, ok := strings.Cut(all, strings.TrimSpace(b.Text))
+		if !ok {
+			t.Fatalf("block %d is split, lost or out of order", i)
 		}
+		all = rest
+	}
+}
+
+// Telegram shows the rows of the command's fixture, in the command's order.
+func TestQueueShowsWhatTheCommandShows(t *testing.T) {
+	t.Parallel()
+	raw, err := os.ReadFile("../queueview/testdata/queue.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const pr = 48 // the files call it N
+	var q control.FleetQueue
+	if err := json.Unmarshal(bytes.ReplaceAll(raw, []byte("/pull/N"), fmt.Appendf(nil, "/pull/%d", pr)), &q); err != nil {
+		t.Fatal(err)
+	}
+	want, err := os.ReadFile("../queueview/testdata/queue.golden")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := strings.ReplaceAll(plain(queueAnswer(q, time.UTC, 1).text), fmt.Sprintf("PR %d", pr), "PR N")
+	if got != strings.TrimSpace(string(want)) {
+		t.Errorf("got\n%s", got)
+	}
+}
+
+func TestAQueueThatCannotBeReadIsNotEmpty(t *testing.T) {
+	t.Parallel()
+	r := newDigestRig(t)
+	if err := r.l.Service.Store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.l.queueLine(); got != "Queue · unavailable" {
+		t.Errorf("status says %q", got)
+	}
+	if err := r.l.answerReport(t.Context(), reportAsk{kind: askQueue, page: 1}, r.now); err == nil {
+		t.Error("the failed read was not reported")
+	}
+	if sent := r.f.told(t, "sendMessage"); len(sent) != 1 || sent[0].text != "The report could not be read. Try again." {
+		t.Errorf("sent %+v", sent)
 	}
 }
 

@@ -24,7 +24,19 @@ func (l *Loop) readQueue() (control.FleetQueue, error) {
 	return *out.FleetQueue, nil
 }
 
-// queueSummary uses counts, so elapsed time alone never changes pinned content.
+// queueLine is the status's line on the queue, which a failed read leaves
+// unknown rather than empty.
+func (l *Loop) queueLine() string {
+	q, err := l.readQueue()
+	if err != nil {
+		l.log(err)
+		return "Queue · unavailable"
+	}
+	return queueSummary(q)
+}
+
+// queueSummary leaves out ages, so that of elapsed time only the coordinator's
+// view going stale changes the pinned status.
 func queueSummary(q control.FleetQueue) string {
 	count := func(list string, shown int) int { return shown + q.More[list] }
 	waiting := len(q.Turns)

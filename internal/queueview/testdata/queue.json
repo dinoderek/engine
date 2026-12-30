@@ -1,0 +1,304 @@
+{
+  "at": "2026-12-24T19:15:00Z",
+  "pass": {
+    "state": "fresh",
+    "ran": "2026-12-24T19:14:48Z",
+    "read": "2026-12-24T19:14:48Z"
+  },
+  "tests": "unavailable",
+  "harnesses": [
+    {
+      "harness": "demo",
+      "running": 3,
+      "cap": 4,
+      "held": 1
+    },
+    {
+      "harness": "other",
+      "running": 0,
+      "cap": 2
+    }
+  ],
+  "hosts": [
+    {
+      "name": "devbox",
+      "state": "unreachable",
+      "read": "2026-12-24T18:15:00Z",
+      "capacity": {
+        "slots": 3,
+        "running": 1,
+        "reserved": 0,
+        "lent": 0,
+        "free": 2,
+        "parked": 0,
+        "heavy_slots": 1,
+        "heavy_busy": 1,
+        "heavy_free": 0
+      },
+      "constraints": [
+        "unreachable: ssh: timed out"
+      ]
+    },
+    {
+      "name": "mac",
+      "state": "fresh",
+      "read": "2026-12-24T19:14:48Z",
+      "capacity": {
+        "slots": 4,
+        "running": 1,
+        "reserved": 1,
+        "lent": 1,
+        "free": 1,
+        "parked": 2,
+        "heavy_slots": 0,
+        "heavy_busy": 0,
+        "heavy_free": 0
+      },
+      "constraints": [
+        "held for an upgrade"
+      ]
+    },
+    {
+      "name": "new",
+      "state": "unread",
+      "constraints": []
+    }
+  ],
+  "sessions": [
+    {
+      "id": "p2",
+      "name": "demo-p2",
+      "title": "Task p2",
+      "plan": "p2",
+      "repo": "o/one",
+      "host": "mac",
+      "attempt": "a1",
+      "role": "planner",
+      "harness": "demo",
+      "state": "approved",
+      "started": "2026-12-24T18:15:00Z",
+      "slot": "held",
+      "observed": "working"
+    },
+    {
+      "id": "t3",
+      "name": "demo-t3",
+      "title": "Task t3",
+      "plan": "p2",
+      "repo": "o/one",
+      "host": "mac",
+      "attempt": "a2",
+      "role": "executor",
+      "harness": "demo",
+      "state": "in-review",
+      "started": "2026-12-24T17:15:00Z",
+      "slot": "parked",
+      "observed": "idle",
+      "wait": "ci",
+      "loan": {
+        "state": "lent",
+        "with": "t4"
+      },
+      "checks": {
+        "pr": "https://github.com/o/one/pull/N",
+        "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "state": "running",
+        "checked": "2026-12-24T19:14:40Z"
+      }
+    },
+    {
+      "id": "t4",
+      "name": "demo-t4",
+      "title": "Task t4",
+      "plan": "p2",
+      "repo": "o/two",
+      "host": "mac",
+      "attempt": "a3",
+      "role": "executor",
+      "harness": "demo",
+      "state": "running",
+      "started": "2026-12-24T19:05:00Z",
+      "slot": "borrowed",
+      "observed": "working",
+      "loan": {
+        "state": "borrowing",
+        "with": "t3"
+      },
+      "causes": [
+        {
+          "text": "Which way?",
+          "since": "2026-12-24T19:14:00Z",
+          "operator": true,
+          "next": "engine answer 7"
+        }
+      ],
+      "test": {
+        "stage": "full",
+        "source": "gate",
+        "started": "2026-12-24T19:10:00Z",
+        "last_seen": "2026-12-24T19:14:57Z"
+      }
+    }
+  ],
+  "turns": [
+    {
+      "id": "t3",
+      "name": "demo-t3",
+      "title": "Task t3",
+      "plan": "p2",
+      "repo": "o/one",
+      "host": "mac",
+      "attempt": "",
+      "place": 0,
+      "state": "paused",
+      "remaining_seconds": 2820,
+      "paused": "2026-12-24T19:13:00Z",
+      "why": "its clock is stopped"
+    },
+    {
+      "id": "t5",
+      "name": "demo-t5",
+      "title": "Task t5",
+      "plan": "p2",
+      "repo": "o/one",
+      "host": "mac",
+      "attempt": "",
+      "place": 1,
+      "state": "waiting",
+      "asked": "2026-12-24T18:45:00Z",
+      "why": "behind demo-t3"
+    }
+  ],
+  "merges": [
+    {
+      "id": "t6",
+      "name": "demo-t6",
+      "title": "Task t6",
+      "plan": "p2",
+      "repo": "o/one",
+      "host": "mac",
+      "pr": "https://github.com/o/one/pull/N",
+      "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "place": 1,
+      "state": "calling",
+      "since": "2026-12-24T19:14:00Z",
+      "call": {
+        "host": "mac",
+        "started": "2026-12-24T19:14:52Z"
+      }
+    },
+    {
+      "id": "t7",
+      "name": "demo-t7",
+      "title": "Task t7",
+      "plan": "p2",
+      "repo": "o/one",
+      "host": "mac",
+      "pr": "https://github.com/o/one/pull/N",
+      "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "place": 2,
+      "state": "checking",
+      "since": "2026-12-24T19:10:00Z",
+      "checked": "2026-12-24T19:14:00Z",
+      "why": "its checks had not finished",
+      "unsettled": true
+    },
+    {
+      "id": "t8",
+      "name": "demo-t8",
+      "title": "Task t8",
+      "plan": "p2",
+      "repo": "o/one",
+      "pr": "https://github.com/o/one/pull/N",
+      "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "place": 3,
+      "state": "refreshing",
+      "deadline": "2026-12-24T20:15:00Z"
+    },
+    {
+      "id": "t9",
+      "name": "demo-t9",
+      "title": "Task t9",
+      "plan": "p2",
+      "repo": "o/one",
+      "host": "mac",
+      "pr": "https://github.com/o/one/pull/N",
+      "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "place": 0,
+      "state": "detached",
+      "call": {
+        "host": "mac",
+        "started": "2026-12-24T19:14:59Z"
+      }
+    }
+  ],
+  "integrations": [
+    {
+      "id": "t10",
+      "name": "demo-t10",
+      "title": "Task t10",
+      "plan": "p2",
+      "repo": "o/two",
+      "host": "mac",
+      "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "place": 1,
+      "state": "held",
+      "why": "its plan's integration branch is missing"
+    }
+  ],
+  "ready": [
+    {
+      "id": "t11",
+      "name": "demo-t11",
+      "title": "Task t11",
+      "plan": "p2",
+      "repo": "o/one",
+      "state": "todo",
+      "assessed": true,
+      "why": "no free slot",
+      "slots": 0,
+      "hosts": [
+        {
+          "host": "devbox",
+          "compatible": false,
+          "reason": "lacks docker"
+        },
+        {
+          "host": "mac",
+          "compatible": true,
+          "reason": "no free slot"
+        }
+      ]
+    },
+    {
+      "id": "t12",
+      "name": "demo-t12",
+      "title": "Task t12",
+      "plan": "p2",
+      "repo": "o/one",
+      "state": "todo",
+      "assessed": false,
+      "why": "no placement has looked at it",
+      "slots": 0,
+      "hosts": []
+    }
+  ],
+  "blocked": [
+    {
+      "id": "t13",
+      "name": "demo-t13",
+      "title": "Task t13",
+      "plan": "p2",
+      "repo": "o/one",
+      "state": "todo",
+      "causes": [
+        {
+          "text": "waiting on demo-t12"
+        }
+      ]
+    }
+  ],
+  "more": {
+    "blocked": 3
+  }
+}

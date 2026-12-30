@@ -305,13 +305,7 @@ func (l *Loop) readStatus() (statusReport, error) {
 	if err != nil {
 		return statusReport{}, err
 	}
-	r := statusReport{StatusReport: *out.Status, queue: "Queue · unavailable"}
-	if q, err := l.readQueue(); err == nil {
-		r.queue = queueSummary(q)
-	} else {
-		l.log(err)
-	}
-	return r, nil
+	return statusReport{StatusReport: *out.Status, queue: l.queueLine()}, nil
 }
 
 func (l *Loop) readProgress(since time.Time) (control.ProgressReport, error) {
