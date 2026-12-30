@@ -25,7 +25,7 @@ const (
 // to start, go on with or open a session for, or a comment to point one to.
 func wakesSessions(r Request) bool {
 	switch r.Op {
-	case OpPlanningOpen, OpPlanningClose, OpSessionOpen, OpSessionClose, OpSessionAttach, OpSessionRestart, OpRound, OpRoundSaved, OpClose, "drop", "delete":
+	case OpPlanningOpen, OpPlanningClose, OpSessionOpen, OpSessionClose, OpSessionAttach, OpSessionRestart, OpRound, OpRoundSaved, OpClose, OpAssistStart, OpAssistClose, "drop", "delete":
 		return true
 	case "say":
 		return strings.HasPrefix(WorkID(r.ID), "n")

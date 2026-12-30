@@ -76,7 +76,8 @@ type QueuePass struct {
 type HostCapacity struct {
 	Slots   int `json:"slots"`
 	Running int `json:"running"`
-	// Reserved are held for a session about to be woken or started.
+	// Reserved are held for a session about to be woken or started, or by a
+	// helper (Assist.Charged).
 	Reserved int `json:"reserved"`
 	// Lent run work on the slot of a session that waits for its checks.
 	Lent       int `json:"lent"`

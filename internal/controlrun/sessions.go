@@ -27,8 +27,9 @@ const SessionsEvery = 30 * time.Second
 // again, for what its harness shows by then.
 const sessionSettles = 8 * time.Second
 
-// Sessions is the loop that keeps the initiatives' sessions: it runs beside
-// the coordinator, whether or not a plan runs, and shares nothing with it.
+// Sessions is the loop that keeps the initiatives' sessions and the helpers
+// (assists.go): it runs beside the coordinator, whether or not a plan runs,
+// and shares nothing with it.
 // Hosts are read side by side, so one that does not answer holds up no other.
 type Sessions struct {
 	Service control.Service
@@ -48,10 +49,13 @@ type Sessions struct {
 
 	kicked chan struct{}
 	mu     sync.Mutex
-	// busy holds the hosts being worked on, true once another pass is due.
+	// busy holds the hosts and the helpers being worked on, true once another
+	// pass is due.
 	busy   map[string]bool
 	sights map[string]control.Sight
 	hosts  sync.WaitGroup
+	// placing has the helpers take their slots in turn.
+	placing sync.Mutex
 }
 
 // NewSessions is a loop that has yet to be given what it runs on.
@@ -116,6 +120,10 @@ func (l *Sessions) log(format string, args ...any) {
 // without an attempt one, and starts the work of each host that has some. It
 // waits for no host.
 func (l *Sessions) Pass() error {
+	return errors.Join(l.passAssists(), l.passKept())
+}
+
+func (l *Sessions) passKept() error {
 	if err := l.openForRounds(); err != nil {
 		return err
 	}
@@ -140,7 +148,7 @@ func (l *Sessions) Pass() error {
 	}
 	for name := range hostsOf(work) {
 		if h, ok := cfg.Hosts[name]; ok {
-			l.start(h, local.Name)
+			l.start(h.Name, func() bool { return l.onHost(h, local.Name) })
 			continue
 		}
 		for _, w := range work {
@@ -224,21 +232,22 @@ func (l *Sessions) logged(err error) {
 	}
 }
 
-// start works on h in the background. While its last work still runs, that
-// is followed by another pass instead.
-func (l *Sessions) start(h hosts.Host, local string) {
+// start does the work on name, a host or a helper, in the background: work
+// reports whether there is more to do at once. While its last work still runs,
+// that is followed by another pass instead.
+func (l *Sessions) start(name string, work func() bool) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if _, busy := l.busy[h.Name]; busy {
-		l.busy[h.Name] = true
+	if _, busy := l.busy[name]; busy {
+		l.busy[name] = true
 		return
 	}
-	l.busy[h.Name] = false
+	l.busy[name] = false
 	l.hosts.Go(func() {
-		again := l.onHost(h, local)
+		again := work()
 		l.mu.Lock()
-		again = again || l.busy[h.Name]
-		delete(l.busy, h.Name)
+		again = again || l.busy[name]
+		delete(l.busy, name)
 		l.mu.Unlock()
 		if again {
 			l.Kick()

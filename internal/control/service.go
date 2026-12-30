@@ -240,10 +240,7 @@ func (s Service) apply(tx *Tx, a Actor, r Request) (Response, error) {
 	if r.Evidence != nil && r.Op != "integrate-request" && r.Op != "merge-request" && r.Op != "final-release" {
 		return Response{}, problem(400, "only integrate-request, merge-request and final-release take evidence")
 	}
-	if err := ruleField(r); err != nil {
-		return Response{}, err
-	}
-	if err := deliveryFields(a, r); err != nil {
+	if err := cmp.Or(ruleField(r), assistField(r), deliveryFields(a, r)); err != nil {
 		return Response{}, err
 	}
 	if err := cmp.Or(behindFields(a, r), overrideField(r), idsField(r), quoteField(a, r), hostField(a, r), observationField(r), instructionField(r), incidentField(a, r), reviewFields(r), filterField(r), floorFields(r), progressFields(r), gateFields(r), reportFields(r), upgradeField(r), quietField(r), resultField(r), balanceField(r), settingsField(r), pinFields(r), setField(r), sessionField(r), roundField(r), changeField(r), waitersField(r)); err != nil {
@@ -352,6 +349,8 @@ func (s Service) apply(tx *Tx, a Actor, r Request) (Response, error) {
 		return s.planning(tx, a, r)
 	case OpSessionOpen, OpSessionClose, OpSessionAttach, OpSessionRestart:
 		return s.session(tx, a, r)
+	case OpAssistStart, OpAssistClose, OpAssists:
+		return s.assist(tx, a, r)
 	case OpInitiativeSettings, OpInitiativeSettingsChange:
 		return s.initiativeSettings(tx, a, r)
 	case OpPlanFinish:

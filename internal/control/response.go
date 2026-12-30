@@ -87,4 +87,8 @@ type Response struct {
 	// Approval is, in a plan-detail, the plan's approval in its initiative's
 	// session.
 	Approval *SessionApproval `json:"approval,omitempty"`
+	// Assist is the helper that an assist-start opens or an assist-close
+	// ends, and Assists an assists read's.
+	Assist  *AssistView `json:"assist,omitempty"`
+	Assists *AssistList `json:"assists,omitempty"`
 }

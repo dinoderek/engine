@@ -47,6 +47,7 @@ func listReads(repo, plan string) map[string]Request {
 		OpProgress:             {Op: OpProgress},
 		OpStatus:               {Op: OpStatus},
 		OpFleetQueue:           {Op: OpFleetQueue},
+		OpAssists:              {Op: OpAssists},
 	}
 }
 
@@ -82,6 +83,7 @@ func recorded(t *testing.T, s Service, task Item, a Actor, now time.Time) {
 			}
 			tx.PutIncident(inc)
 		}
+		tx.putAssist(Assist{ID: "h" + task.ID[1:], Intervention: task.ID + "/blocked", Generation: "g" + task.ID[1:], Item: task.ID, Name: "demo-" + task.ID, Closed: now})
 		tx.putCauses(task.Plan, []Cause{{Item: task.ID, Reason: StuckBlocked, Key: "k", Text: "No host can run it."}}, now)
 		rec := gate.Record{Run: gate.Run{Run: "run-" + task.ID, Branch: "main", Started: now.Add(time.Duration(n) * time.Second), Result: "passed"},
 			Coverage: []gate.Coverage{{Lane: "unit", Scope: gate.ScopeTotal, Unit: gate.UnitStatements, Covered: 8, Total: 9}}}

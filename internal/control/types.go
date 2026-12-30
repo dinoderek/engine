@@ -433,4 +433,6 @@ type Request struct {
 	Session *SessionSource    `json:"session,omitempty"`
 	Round   *RoundRequest     `json:"round,omitempty"`
 	Change  *InitiativeChange `json:"change,omitempty"`
+	// Assist is an assist-start's or an assist-close's (assistField).
+	Assist *AssistRequest `json:"assist,omitempty"`
 }
