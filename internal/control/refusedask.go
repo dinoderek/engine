@@ -264,7 +264,8 @@ func (s Service) settleRefused(tx *Tx, all refusals, host, harness string) error
 
 // waitsToStart reports whether item still waits to start: it is open, not
 // held, and its plan coordinates; a planner's attempt is dispatching, and a
-// task's current attempt, if any, has not launched.
+// task's current attempt, if any, has not launched, or gave up a task that is
+// to do again.
 func waitsToStart(tx *Tx, id string) bool {
 	item, ok := tx.Item(id)
 	if !ok || Closed(item.State) || item.State == "failed" || item.Dropped != nil || item.Held || !Root(tx, item).Coordinating {
@@ -274,7 +275,7 @@ func waitsToStart(tx *Tx, id string) bool {
 	if item.Kind == "plan" {
 		return at.State == "dispatching"
 	}
-	return !ok || at.State == "dispatching" || at.State == "ended"
+	return !ok || at.State == "dispatching" || at.State == "ended" || item.State == "todo"
 }
 
 // asked are the items of ask that question q asked about, by number.

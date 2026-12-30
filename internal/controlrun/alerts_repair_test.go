@@ -9,6 +9,7 @@ import (
 	"github.com/dinoderek/engine/internal/control"
 	"github.com/dinoderek/engine/internal/hostops"
 	"github.com/dinoderek/engine/internal/hosts"
+	"github.com/dinoderek/engine/internal/reconcile"
 	"github.com/dinoderek/engine/internal/recovery"
 	"github.com/dinoderek/engine/internal/remote"
 	"github.com/dinoderek/engine/internal/session"
@@ -249,14 +250,10 @@ func TestARetriedTaskThatNoHostStartsIsTold(t *testing.T) {
 			c.Recovery = []RecoveryClass{DispatchRecovery()}
 			c.Config.Recovery = recovery.Effective(recovery.Settings{Mode: mode})
 			claim(t, c, task)
-			setState := func(state string) {
-				st, _ := snapshotOf(c.Service.Store)
-				execute(t, c.Service, control.Request{Op: "state", ID: task.ID, Version: st.Items[task.ID].Version, State: state})
-			}
-			setState("failed")
+			setState(t, c, task.ID, "failed")
 			h.status.Windows, h.status.SignedOut = nil, []string{"claude"}
 			passAt(t, c, now, start, time.Minute)
-			setState("todo")
+			setState(t, c, task.ID, "todo")
 			for i := range 10 {
 				passAt(t, c, now, start, time.Duration(2+i)*time.Minute)
 			}
@@ -266,6 +263,39 @@ func TestARetriedTaskThatNoHostStartsIsTold(t *testing.T) {
 			}
 			if got := onlyAlert(t, c, "cause/signed-out/devbox/claude"); len(got) != 1 || !got[0].Owed() {
 				t.Errorf("alerts %+v", got)
+			}
+		})
+	}
+}
+
+// A host that misses a read while recovery works on a session there does not
+// tell the wait: recovery still works on it.
+func TestAnUnreadHostDoesNotTellWhatRecoveryWorksOn(t *testing.T) {
+	t.Parallel()
+	for _, mode := range []recovery.Mode{recovery.Advise, recovery.Auto} {
+		t.Run(string(mode), func(t *testing.T) {
+			t.Parallel()
+			r := newSessionRig(t, mode, true)
+			r.waits()
+			r.run(t, reconcile.StallWait-time.Minute, nil)
+			r.h.hold()
+			defer r.c.state().wg.Wait()
+			defer close(r.h.gate)
+			for i := 0; len(r.incidents(t)) == 0 || r.incidents(t)[0].State != control.IncidentDiagnosing; i++ {
+				if i == 10 {
+					t.Fatalf("no diagnosis: %+v", r.incidents(t))
+				}
+				r.advance(time.Minute)
+				pass(t, r.c)
+			}
+			r.h.awaitCalls(t, 1)
+			for _, unread := range []bool{false, true, true, false} {
+				r.h.outage = unread
+				r.advance(20 * time.Second)
+				pass(t, r.c)
+				if got := alertsNow(t, r.c); len(got) != 0 {
+					t.Errorf("unread %v: %+v", unread, got)
+				}
 			}
 		})
 	}

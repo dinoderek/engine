@@ -73,6 +73,24 @@ func TestASilentHostKeepsWhatHoldsAStart(t *testing.T) {
 	}
 }
 
+// Recovery that works on a held start as its host goes unread still does: only
+// a pass that reads the host tells the start.
+func TestAnUnreadHostEndsNoHandling(t *testing.T) {
+	t.Parallel()
+	v := view(plan("planned"), task(2, "todo"))
+	stuck := withFleet(v, signedOut(fleet(2), "claude"))
+	had := Causes(stuck, nil, nil)
+	had[0].Handled = true
+	for name, c := range map[string]struct {
+		now     View
+		handled bool
+	}{"unread": {withFleet(v, unreachable(fleet(2))), true}, "read": {stuck, false}} {
+		if got := Causes(c.now, nil, had); len(got) != 1 || got[0].Handled != c.handled {
+			t.Errorf("%s: %+v, want handled %v", name, got, c.handled)
+		}
+	}
+}
+
 // What stood before its host went unread still counts while it is, not only
 // once that has lasted.
 func TestAnUnreadHostDoesNotHideAStandingCause(t *testing.T) {

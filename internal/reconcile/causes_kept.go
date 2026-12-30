@@ -27,7 +27,8 @@ func (v View) kept(found, had []control.Cause, handled []Sighting) []control.Cau
 		if !ok || slices.ContainsFunc(found, func(o control.Cause) bool { return sameCause(o, c) }) || replaced && !followed(a) || c.Ended {
 			continue
 		}
-		if replaced != c.Handled {
+		// Silence hides the cause from recovery too, which still works on it.
+		if replaced != c.Handled && (replaced || slices.ContainsFunc(overlooked, is)) {
 			c.Handled, c.Since = replaced, time.Time{} // as if found
 		}
 		if c.Attempt != "" && c.Attempt == t.Current.ID && t.observed().Unknown || v.unpushed(t, c) || slices.ContainsFunc(overlooked, is) ||
