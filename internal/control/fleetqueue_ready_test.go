@@ -39,6 +39,12 @@ func TestTheFleetQueueListsEachUnplacedTaskOnce(t *testing.T) {
 		at := onSlot(tx, "t31", "mac", "in-review", w.now)
 		at.State, at.Reason = "ended", "finished"
 		tx.PutAttempt(at)
+		todo("t32", func(i *Item) { i.PlanMove = &PlanMove{} })
+		at = onSlot(tx, "t33", "mac", "needs-human", w.now)
+		at.State, at.Reason = "ended", "finished"
+		tx.PutAttempt(at)
+		tx.PutItem(Item{ID: "p5", Kind: "plan", Repo: "r1", State: "planned", After: []string{"p3"}})
+		tx.PutItem(Item{ID: "t50", Kind: "task", Plan: "p5", Repo: "r1", State: "todo"})
 		tx.PutItem(Item{ID: "p3", Kind: "plan", Repo: "r1", State: "approved", Coordinating: true, ApprovedVersion: 1})
 		tx.PutItem(Item{ID: "p4", Kind: "plan", Repo: "r1", State: "planned", Coordinating: true, ApprovedVersion: 1, Delivery: DeliveryPlan})
 		tx.PutItem(Item{ID: "t40", Kind: "task", Plan: "p4", Repo: "r1", State: "todo", Version: 1})
@@ -71,12 +77,12 @@ func TestTheFleetQueueListsEachUnplacedTaskOnce(t *testing.T) {
 			blocked[b.ID] += c.Text + ";"
 		}
 	}
-	for id, want := range map[string]string{"t24": "held", "t25": "waiting on demo-t20", "t26": "failed", "t30": "recovery holds", "t31": "nothing starts it again", "p3": "planner has not started", "p4": "branch creation", "t40": "not created yet"} {
+	for id, want := range map[string]string{"t24": "held", "t25": "waiting on demo-t20", "t26": "failed", "t30": "recovery holds", "t31": "nothing starts one", "t32": "move to another plan", "t33": "needs human input", "p5": "waiting on demo-p3", "p3": "planner has not started", "p4": "branch creation", "t40": "not created yet"} {
 		if !strings.Contains(blocked[id], want) {
 			t.Errorf("%s is blocked by %q, want %q", id, blocked[id], want)
 		}
 	}
-	if len(blocked) != 8 {
+	if len(blocked) != 11 {
 		t.Errorf("blocked %q", blocked)
 	}
 	if s := got.Sessions[0]; s.ID != "t29" || len(s.Causes) != 1 {
@@ -135,4 +141,30 @@ func checkFleetQueueRead(t *testing.T, s Service, ops map[string]bool) {
 		t.Fatalf("the migrated store's fleet queue: %+v", q)
 	}
 	ops[OpFleetQueue] = true
+}
+
+// A task whose session died waits for a start, whatever state it died in: its
+// dependencies hold it, and its answered question does not.
+func TestTheFleetQueueReadsADeadSessionsTaskAsToStart(t *testing.T) {
+	t.Parallel()
+	w := newQueueWorld(t)
+	w.edit(func(tx *Tx) {
+		for id, state := range map[string]string{"t20": "needs-human", "t21": "running", "t22": "in-review"} {
+			at := onSlot(tx, id, "mac", state, w.now)
+			at.State, at.Reason = "ended", EndVanished
+			tx.PutAttempt(at)
+		}
+		item := tx.item("t21")
+		item.Depends = []string{"t23"}
+		tx.PutItem(item)
+		tx.PutItem(Item{ID: "t23", Kind: "task", Plan: "p2", Repo: "r1", State: "todo", Held: true})
+	})
+	got := w.read("")
+	if len(got.Ready) != 2 || got.Ready[0].ID != "t20" || got.Ready[0].State != "needs-human" || got.Ready[1].ID != "t22" {
+		t.Errorf("ready %+v", got.Ready)
+	}
+	held := find(t, got.Blocked, "t21", func(b QueueBlocked) bool { return b.ID == "t21" })
+	if len(held.Causes) != 1 || !strings.Contains(held.Causes[0].Text, "waiting on demo-t23") {
+		t.Errorf("blocked %+v", held)
+	}
 }

@@ -78,7 +78,7 @@ func (q *queueRead) take(id string) []QueueCause {
 	return out
 }
 
-// waiting lists what running plans have yet to start: the tasks placement
+// waiting lists what plans told to run have yet to start: the tasks placement
 // could start, in its order, and the rest with what holds each.
 func (q *queueRead) waiting() {
 	order := map[string]int{}
@@ -92,12 +92,15 @@ func (q *queueRead) waiting() {
 		}
 		return last
 	}
-	for _, plan := range q.tx.CoordinatedItems() {
-		if Closed(plan.State) {
+	for _, plan := range q.tx.unfinishedPlans() {
+		if !plan.Coordinating && len(plan.After) == 0 {
 			continue
 		}
 		tasks := q.tx.ItemsOfPlan(plan.ID)
 		q.block(plan, q.planHolds(plan, tasks))
+		if !plan.Coordinating {
+			continue // the plan's own row stands for its tasks until it runs
+		}
 		for _, t := range tasks {
 			q.task(plan, t, order)
 		}
@@ -142,10 +145,7 @@ func (q *queueRead) task(plan, t Item, order map[string]int) {
 	if Closed(t.State) || queued && !Vanished(q.tx, t) || at.ID != "" && at.State != "ended" {
 		return
 	}
-	why := q.taskHolds(plan, t, at.ID != "")
-	if at.ID != "" && len(why) == 0 && t.State != "todo" && !Vanished(q.tx, t) {
-		why = append(why, "its session ended, and nothing starts it again while it is "+t.State)
-	}
+	why := q.taskHolds(plan, t)
 	for _, h := range q.pass.HeldBack {
 		if len(why) == 0 && h.ID == t.ID && h.Version == t.Version {
 			why = append(why, h.Reason)
@@ -171,20 +171,37 @@ func (q *queueRead) task(plan, t Item, order map[string]int) {
 	q.out.Ready = append(q.out.Ready, row)
 }
 
-// taskHolds is what keeps placement from looking at t. started is whether it
-// had an execution: its plan's question then no longer holds it.
-func (q *queueRead) taskHolds(plan, t Item, started bool) []string {
-	row, facts := SummaryPlan{ID: plan.ID, Coordinating: true}, q.facts
-	facts.sessions, facts.placementWait = nil, nil
-	t.Name = q.ref(t, "").Name
-	addTask(q.tx, &row, t, facts)
-	switch asked := q.facts.asked[plan.ID]; {
-	case plan.Dropped != nil:
+// taskHolds is what t's records say keeps placement from looking at it, as
+// placement reads them: one whose session died is to start again, whatever
+// state it died in, unless its own question is open.
+func (q *queueRead) taskHolds(plan, t Item) []string {
+	var row SummaryPlan
+	name, asked := q.ref(t, "").Name, q.facts.asked[t.ID]
+	switch {
+	case t.Dropped != nil:
+		row.wait(name + " to be dropped once its merge or launch ends")
+	case t.PlanMove != nil:
+		row.wait("its move to another plan is pending")
+	case t.Held:
+		row.wait(name + " held")
+	case t.State == "failed":
+		row.wait(name + " failed")
+	case asked != 0:
+		row.wait(fmt.Sprintf("question #%d", asked))
+	case t.State == "todo" || Vanished(q.tx, t):
+	case t.State == "needs-human":
+		row.wait(name + " needs human input")
+	default:
+		row.wait("it has no session, and nothing starts one while it is " + t.State)
+	}
+	row.dependencies(q.tx, t.Depends)
+	if plan.Dropped != nil {
 		row.wait("its plan is to be dropped")
-	case plan.State != "planned":
+	} else if plan.State != "planned" {
 		row.wait("its plan is not checked and planned yet")
-	case asked != 0 && !started:
-		row.wait(fmt.Sprintf("its plan waits on question #%d", asked))
+	}
+	if held := NewStartHold(q.tx, t.ID); held != 0 {
+		row.wait(fmt.Sprintf("its plan waits on question #%d", held))
 	}
 	if why := branchWait(plan); why != "" {
 		row.wait(why)

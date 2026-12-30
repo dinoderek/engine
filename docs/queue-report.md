@@ -35,10 +35,12 @@ out. A harness's count leaves out unreachable hosts.
 
 ## Work
 
-- **An unplaced task appears once,** as ready or as blocked, whether or
+- **An unplaced task of a running plan appears once,** as ready or as blocked, whether or
   not it is still in a queue. What is stuck
   (`reports.md`) goes on its row, or its session's; `operator` marks what only
   the operator ends, and one `alert` spans every row the same action frees.
+  A plan that waits to run after another is one blocked row. Stopped plans'
+  unplaced work is not listed, as nothing is to start it.
 - **Ready** tasks keep placement's order and each host's reason while they are
   as the last pass saw them. A task changed since has `assessed` false, not an
   old answer. One that the pass kept from placement (`HeldBack`), such as for

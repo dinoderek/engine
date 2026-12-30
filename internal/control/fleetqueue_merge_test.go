@@ -228,6 +228,11 @@ func TestTheFleetQueueShowsIntegrationsApartFromMerges(t *testing.T) {
 			t.Errorf("%s: %q, want %q", name, got, c.want)
 		}
 	}
+	set(&open)
+	editAttempt(t, w.s.Store, "a22", func(at *Attempt) { at.State, at.Reason = "ended", EndVanished })
+	if got := states(); got[2] != "t22 refresh-waiting" {
+		t.Errorf("a refresh whose session died: %q", got)
+	}
 }
 
 // Every list is cut, with how much is left out, after it is narrowed to a host.

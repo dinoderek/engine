@@ -302,3 +302,39 @@ func TestTheFleetQueueTellsACoordinatorsReadback(t *testing.T) {
 		t.Fatalf("during the calls %+v", during)
 	}
 }
+
+// An answer to a question whose session died makes the task ready again, as
+// the pass has it.
+func TestTheFleetQueueFollowsAnAnswerToADeadSession(t *testing.T) {
+	t.Parallel()
+	c, h, _, _, task := setup(t)
+	c.Board = &HostBoard{}
+	now := fixtureTime()
+	c.Service.Now = func() time.Time { return now }
+	passes := func(n int) {
+		for range n {
+			now = now.Add(30 * time.Second)
+			pass(t, c)
+		}
+	}
+	passes(2)
+	claim(t, c, task)
+	st, _ := snapshotOf(c.Service.Store)
+	at := st.Items[task.ID].Attempt
+	out, err := c.Service.Execute(control.Actor{Name: at, Role: "worker", Attempt: at}, control.Request{Op: "ask", ID: task.ID, Body: "Which tint?", Key: control.Secret()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.status.Windows, h.status.FreeSlots = nil, 0
+	passes(3)
+	if q := readFleetQueue(t, c); len(q.Ready) != 0 || len(q.Blocked) != 1 || !q.Blocked[0].Causes[0].Operator {
+		t.Fatalf("asked: ready %+v, blocked %+v", q.Ready, q.Blocked)
+	}
+	if _, err = c.Service.Execute(control.Actor{Name: "operator", Role: "operator"}, control.Request{Op: "resolve", ReplyTo: out.Updates[0].ID, Body: "Blue", Key: control.Secret()}); err != nil {
+		t.Fatal(err)
+	}
+	passes(2)
+	if q := readFleetQueue(t, c); len(q.Ready) != 1 || q.Ready[0].ID != task.ID || !q.Ready[0].Assessed || len(q.Blocked) != 0 {
+		t.Fatalf("answered: ready %+v, blocked %+v", q.Ready, q.Blocked)
+	}
+}
