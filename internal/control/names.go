@@ -199,7 +199,6 @@ func resolveNames(tx *Tx, a Actor, r *Request) error {
 
 // Enrich only the outgoing response, after writing the receipt. Slim update
 // snapshots omit the repository and word, even on older records.
-// What another repository holds has no name to a session, only its ID.
 func nameResponse(tx *Tx, out *Response, reads reach) {
 	repos := map[string]Item{}
 	links := map[string]linkNames{}
@@ -217,17 +216,13 @@ func nameResponse(tx *Tx, out *Response, reads reach) {
 		if p := i.Progress; p != nil {
 			for i := range p.Waiting {
 				w := &p.Waiting[i]
-				w.ItemName = summaryName(tx, w.Item)
-				w.TaskName = summaryName(tx, w.Task)
+				w.ItemName = reads.nameOf(tx, w.Item)
+				w.TaskName = reads.nameOf(tx, w.Task)
 			}
 		}
 
 		for _, id := range i.After {
-			name := id
-			if reads.item(tx.item(id)) {
-				name = summaryName(tx, id)
-			}
-			i.AfterNames = append(i.AfterNames, name)
+			i.AfterNames = append(i.AfterNames, reads.nameOf(tx, id))
 		}
 	}
 	name(out.Item)

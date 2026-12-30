@@ -61,8 +61,8 @@ operator gets a notice (`tellDirected`). Theirs alone: dropping that plan, a tex
 pins, keys, priorities, resuming what they stopped.
 Only the main session handles rounds. A session of one of its plans tells it, records
 findings, and manages files and measurements. Other sessions of the
-repository read it (`control-server.md`), less its round, private notices and typed
-conversation, but for an approval's quote.
+repository read it (`control-server.md`), less rounds' records and documents, private notices
+and typed conversation, save an approval's quote.
 
 ## When you add an operation or a list
 

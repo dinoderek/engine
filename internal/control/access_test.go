@@ -274,6 +274,32 @@ func TestAListOrASumHoldsTheSessionsRepository(t *testing.T) {
 	}
 }
 
+// Nor does a wait of another repository's on a plan's delivery name that work.
+func TestAWaitOfAnotherRepositoryShowsOnlyItsID(t *testing.T) {
+	t.Parallel()
+	s := service(t)
+	repo := gatedRepo(t, s, DeliveryPlan)
+	_, elsewhere := repoPlan2(t, s)
+	plan := newPlan(t, s, repo.ID, "")
+	task := taskAfter(t, s, repo.ID, plan.ID)
+	taskAfter(t, s, repo.ID, plan.ID, task.ID)
+	plan = approve(t, s, plan)
+	call(t, s, op, Request{Op: "state", ID: plan.ID, Version: plan.Version, State: "planned"})
+	runPlan(t, s, plan.ID)
+	_, a := working(t, s, task)
+	approve(t, s, itemOf(t, s, elsewhere))
+	runPlan(t, s, elsewhere, plan.ID)
+	name := itemOf(t, s, elsewhere).Name
+	for _, r := range []Request{{Op: "get", ID: plan.ID}, {Op: "list", State: "plan"}, {Op: "plan-view", ID: plan.ID}} {
+		if got := Encode(call(t, s, a, r)); !strings.Contains(got, `"item_name":"`+elsewhere+`"`) || strings.Contains(got, name) {
+			t.Errorf("a session's %s: %s", r.Op, got)
+		}
+		if got := Encode(call(t, s, op, r)); !strings.Contains(got, `"item_name":"`+name+`"`) {
+			t.Errorf("the operator's %s: %s", r.Op, got)
+		}
+	}
+}
+
 // Metrics and exports sum up and page through the session's repository alone,
 // also when a filter names another's work.
 func TestMetricsAndExportsHoldTheSessionsRepository(t *testing.T) {

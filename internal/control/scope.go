@@ -44,6 +44,15 @@ func (r reach) item(item Item) bool {
 	return r.all || r.repo != "" && (item.Repo == r.repo || item.Kind == "repo" && item.ID == r.repo)
 }
 
+// nameOf is the name of the item id, or, to a session, the bare ID of one that
+// another repository holds.
+func (r reach) nameOf(tx *Tx, id string) string {
+	if !r.item(tx.item(id)) {
+		return id
+	}
+	return summaryName(tx, id)
+}
+
 // readable reports whether a reads the item id.
 func readable(tx *Tx, a Actor, id string) bool { return reachOf(tx, a).item(tx.item(id)) }
 
