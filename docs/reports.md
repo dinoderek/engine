@@ -132,7 +132,7 @@ is no timestamp. Now shows the newest page of each host’s log.
 
 `engine report settings` shows them and `engine report settings <setting>
 <value>` changes one. They are the operator's alone to read or
-change, and hold from the next Telegram scan. Now has a form.
+change, and hold from the next Telegram scan. The Now page has a form.
 
 | Setting | Values | Default |
 | --- | --- | --- |
