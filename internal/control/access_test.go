@@ -274,6 +274,47 @@ func TestAListOrASumHoldsTheSessionsRepository(t *testing.T) {
 	}
 }
 
+// Metrics and exports sum up and page through the session's repository alone,
+// also when a filter names another's work.
+func TestMetricsAndExportsHoldTheSessionsRepository(t *testing.T) {
+	t.Parallel()
+	w := newAccessWorld(t)
+	approve(t, w.s, w.farPlan)
+	for _, it := range []Item{w.strange, w.farTask} {
+		it, by := working(t, w.s, it)
+		call(t, w.s, by, submitted(it.ID, 1, reviewHead, fenced(VerdictApproved, "[]")))
+	}
+	of := func(a Actor, name string, f *ReviewFilter) (tasks []string) {
+		out := call(t, w.s, a, Request{Op: name, Filter: f})
+		if out.Metrics != nil {
+			return make([]string, out.Metrics.Tasks)
+		}
+		for _, r := range out.Export.Reviews {
+			tasks = append(tasks, r.Task)
+		}
+		for _, e := range out.Export.Events {
+			tasks = append(tasks, e.Task)
+		}
+		slices.Sort(tasks)
+		return slices.Compact(tasks)
+	}
+	for _, name := range []string{"review-metrics", "review-export", "timeline-export"} {
+		if got := of(op, name, nil); len(got) != 2 {
+			t.Errorf("the operator's %s holds %q", name, got)
+		}
+		for kind, a := range w.sessions() {
+			if got := of(a, name, nil); len(got) != 1 || slices.Contains(got, w.farTask.ID) {
+				t.Errorf("the %s session's %s holds %q", kind, name, got)
+			}
+			for _, f := range []ReviewFilter{{Task: w.farTask.ID}, {Plan: w.farPlan.ID}, {Repo: w.farPlan.Repo}} {
+				if len(of(op, name, &f)) != 1 || len(of(a, name, &f)) != 0 {
+					t.Errorf("the %s session's %s of %+v holds %q", kind, name, f, of(a, name, &f))
+				}
+			}
+		}
+	}
+}
+
 // A wait on another repository's work names it to a session by its ID alone.
 func TestAWaitOnAnotherRepositoryShowsOnlyItsID(t *testing.T) {
 	t.Parallel()
