@@ -349,7 +349,7 @@ func (j *journey) messages(mode string) {
 		case "One-shot app-quick":
 			j.edits(i, "Fixed docs")
 		case "+Stuck: waiting":
-			check(j.t, len(buttons(c)) == 0, "unexpected stuck buttons: %v", c)
+			check(j.t, len(choiceButtons(j.t, c)) == 0, "unexpected stuck buttons: %v", c)
 			j.edits(i, "No longer stuck")
 		case "+Keep the image?":
 			j.edits(i, "Answered: Keep")

@@ -147,6 +147,17 @@ func TestAHelperIsStartedAndClosedFromAPhone(t *testing.T) {
 	if left := p.shows(t, "The session ended: closed by the operator."); len(left) != 0 {
 		t.Errorf("a closed session keeps the buttons %v", left)
 	}
+	// The message shows the end before the record of it is kept.
+	for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(2 * time.Millisecond) {
+		var kept []control.AssistCard
+		inTx(t, l.c.Service.Store, func(tx *control.Tx) { kept = tx.AssistCards() })
+		if len(kept) == 1 && kept[0].Settled {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("messages on helpers: %+v", kept)
+		}
+	}
 	cancel()
 	running.Wait()
 	if len(l.dev.opened) != 1 || len(l.dev.closed) != 1 || l.dev.closed[0].Name != id || len(l.dev.typed) != 0 || len(l.dev.released) != 0 || l.dev.calls != 1 {
@@ -155,10 +166,5 @@ func TestAHelperIsStartedAndClosedFromAPhone(t *testing.T) {
 	st, err := snapshotOf(l.c.Service.Store)
 	if err != nil || len(st.Attempts) != 1 || st.Items["t3"].State != "running" {
 		t.Errorf("the task: %+v, %d attempts, %v", st.Items["t3"], len(st.Attempts), err)
-	}
-	var kept []control.AssistCard
-	inTx(t, l.c.Service.Store, func(tx *control.Tx) { kept = tx.AssistCards() })
-	if len(kept) != 1 || !kept[0].Settled {
-		t.Errorf("messages on helpers: %+v", kept)
 	}
 }

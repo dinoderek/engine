@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -289,6 +290,21 @@ func buttons(c botCall) []string {
 	return out
 }
 
+// helpButton is the button, under a message's own, that starts a session to help
+// with what it tells: its data names a generation and nothing else.
+var helpButton = regexp.MustCompile(`^Start remote session=a:s:g[0-9]+$`)
+
+// choiceButtons are a sent message's buttons above its helpButton, which it
+// must have.
+func choiceButtons(t *testing.T, c botCall) []string {
+	t.Helper()
+	all := buttons(c)
+	if len(all) == 0 || !helpButton.MatchString(all[len(all)-1]) {
+		t.Fatalf("no button that starts a session under %q: %q", textOf(c), all)
+	}
+	return all[:len(all)-1]
+}
+
 func (p *phone) telegramAlerts() {
 	t := p.t
 	// The question was open before pairing, so it goes. The session's
@@ -310,10 +326,10 @@ func (p *phone) telegramAlerts() {
 		check(t, strings.Contains(text, want), "the alert lacks %q: %q", want, text)
 	}
 	q := fmt.Sprintf("q:%d:", p.first)
-	check(t, strings.Join(buttons(alert), " ") == "Hold="+q+"0 Merge now="+q+"1 Close the task="+q+"2", "the alert's buttons: %v", buttons(alert))
-	check(t, strings.Join(styles(alert), ",") == ",success,", "the alert's button styles: %v", styles(alert))
+	check(t, strings.Join(choiceButtons(t, alert), " ") == "Hold="+q+"0 Merge now="+q+"1 Close the task="+q+"2", "the alert's buttons: %v", buttons(alert))
+	check(t, strings.Join(styles(alert), ",") == ",success,,", "the alert's button styles: %v", styles(alert))
 	check(t, alert.Body["disable_notification"] == false && alert.Body["chat_id"] == float64(operatorChat), "the alert is audible, to the chat: %v", alert.Body)
-	check(t, strings.HasPrefix(textOf(stuck), "⚠️ <b>Stuck: blocked</b> · "+p.plan.Name+" Phone rollout\nNo host can run it.") && len(buttons(stuck)) == 0 &&
+	check(t, strings.HasPrefix(textOf(stuck), "⚠️ <b>Stuck: blocked</b> · "+p.plan.Name+" Phone rollout\nNo host can run it.") && len(choiceButtons(t, stuck)) == 0 &&
 		stuck.Body["disable_notification"] == false, "the stuck plan's alert is audible: %v", stuck.Body)
 
 	// A restart neither resends nor skips: the server reopens its store, and
