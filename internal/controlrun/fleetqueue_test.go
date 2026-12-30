@@ -217,3 +217,88 @@ func TestTheFleetQueueBlocksATaskThatPassesHoldBack(t *testing.T) {
 		t.Fatalf("launches %d, ready %+v, blocked %+v", len(h.launches), q.Ready, q.Blocked)
 	}
 }
+
+// A session that dies with its merge queued leaves a task to start again, which
+// is listed with what the pass said of it, and a refresh that nobody works on.
+func TestTheFleetQueueListsAQueuedTaskWhoseSessionDied(t *testing.T) {
+	t.Parallel()
+	for _, phase := range []string{control.QueueRefresh, control.QueueWaiting} {
+		t.Run(phase, func(t *testing.T) {
+			t.Parallel()
+			c, h, repo, _, task := setup(t)
+			c.Board = &HostBoard{}
+			now := fixtureTime()
+			c.Service.Now = func() time.Time { return now }
+			pass(t, c)
+			pass(t, c)
+			claim(t, c, task)
+			mutate(t, c.Service.Store, func(tx *control.Tx) error {
+				it, _ := tx.Item(task.ID)
+				it.State = "in-review"
+				tx.PutItem(it)
+				tx.PutQueueEntry(control.QueueEntry{Task: task.ID, Repo: repo.ID, Seq: 1, Request: 1, Phase: phase, TurnAt: now, CheckedAt: now, Reason: "behind"})
+				return nil
+			})
+			h.status.Windows, h.status.FreeSlots = nil, 0
+			for range 3 {
+				now = now.Add(30 * time.Second)
+				pass(t, c)
+			}
+			q := readFleetQueue(t, c)
+			if len(q.Sessions) != 0 || len(q.Ready) != 1 || q.Ready[0].ID != task.ID || !q.Ready[0].Assessed || !strings.Contains(q.Ready[0].Why, "no free slot") {
+				t.Fatalf("sessions %+v, ready %+v, blocked %+v", q.Sessions, q.Ready, q.Blocked)
+			}
+			m := q.Merges[0]
+			if m.State == control.WorkRefreshing || phase == control.QueueRefresh && (m.State != control.WorkRefreshWait || m.Deadline.IsZero()) {
+				t.Fatalf("merge %+v", m)
+			}
+			board := c.Board.pass
+			board.Waits, board.HeldBack = nil, []control.StatusWait{{ID: task.ID, Version: board.Waits[0].Version, Reason: "recovery holds its next start"}}
+			c.Board.pass = board
+			if q = readFleetQueue(t, c); len(q.Ready) != 0 || len(q.Blocked) != 1 || q.Blocked[0].Causes[0].Text != "recovery holds its next start" {
+				t.Fatalf("held back: ready %+v, blocked %+v", q.Ready, q.Blocked)
+			}
+		})
+	}
+}
+
+// What a later turn of a pass said of a task replaces an earlier turn's hold.
+func TestAPlacedTaskIsNotPublishedAsHeldBack(t *testing.T) {
+	t.Parallel()
+	b, w := &HostBoard{}, func(id, why string) reconcile.Waiting {
+		return reconcile.Waiting{Want: reconcile.Want{ID: id}, Reason: why}
+	}
+	b.publish([]control.SlotUse{}, &reconcile.Fleet{}, []reconcile.Waiting{w("t1", "no free slot")}, []reconcile.Waiting{w("t1", "old window"), w("t2", "held")}, control.PassCapacity{})
+	if p := b.StatusPass(); len(p.Waits) != 1 || len(p.HeldBack) != 1 || p.HeldBack[0].ID != "t2" {
+		t.Fatalf("published %+v and %+v", p.Waits, p.HeldBack)
+	}
+}
+
+// Read from inside the host's call: the first one made on an approval follows
+// none, and the one after an answer was lost asks what became of it.
+func TestTheFleetQueueTellsACoordinatorsReadback(t *testing.T) {
+	t.Parallel()
+	b := newBehind(t)
+	b.c.Board = &HostBoard{}
+	var during []control.QueueWork
+	b.m.reply = func(hostops.MergeRequest) (hostops.Merged, error) {
+		during = append(during, readFleetQueue(t, b.c).Merges...)
+		return hostops.Merged{}, errors.New("the connection dropped")
+	}
+	b.request()
+	b.approve()
+	b.passes(1)
+	mutate(t, b.c.Service.Store, func(tx *control.Tx) error {
+		e, _ := tx.QueueEntry(b.task.ID)
+		if e.PendingApproval == 0 {
+			t.Errorf("no approval is reserved: %+v", e)
+		}
+		e.Failures, e.FailSince, e.CheckedAt = 0, time.Time{}, time.Time{}
+		tx.PutQueueEntry(e)
+		return nil
+	})
+	b.passes(1)
+	if len(during) != 2 || during[0].State != control.WorkCalling || during[0].Unsettled || during[1].State != control.WorkCalling || !during[1].Unsettled {
+		t.Fatalf("during the calls %+v", during)
+	}
+}

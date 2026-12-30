@@ -49,7 +49,7 @@ const (
 	// host has not yet said.
 	WorkChecking = "checking"
 	// WorkRefreshing is its executor bringing it up to date, outside the
-	// order, and WorkRefreshWait the same before the executor has a slot.
+	// order, and WorkRefreshWait the same while it has no executor with a slot.
 	WorkRefreshing  = "refreshing"
 	WorkRefreshWait = "refresh-waiting"
 	// WorkCalling has a host call out.
@@ -114,12 +114,21 @@ func (q *queueRead) merge(e QueueEntry, turns map[string]Finalisation) QueueWork
 		if at.State == "running" && at.DeferredRefresh == e.Request {
 			row.State, row.Deadline, row.Why = WorkRefreshWait, time.Time{}, "its session waits for a slot to refresh it"
 		}
+		row.sessionless(at)
 	case holder != nil && !holder.Kept && holder.Task != e.Task:
 		row.State, row.Why = WorkHeld, summaryName(q.tx, holder.Task)+" has the finalisation turn on "+row.Host
 	case e.Phase == QueueCheck, !e.CheckedAt.IsZero():
 		row.State, row.Why = WorkChecking, checkWait(e)
 	}
 	return row
+}
+
+// sessionless corrects a refresh that nobody works on, as at has ended. Its
+// deadline runs on.
+func (w *QueueWork) sessionless(at Attempt) {
+	if at.State == "ended" {
+		w.State, w.Why = WorkRefreshWait, "its session ended, and a new one is to refresh it"
+	}
 }
 
 // checkWait is what e, which its host has looked at or is about to, waits on.
@@ -183,7 +192,7 @@ func (q *queueRead) integrations() {
 			call = plan.Integration.Call
 		}
 		for i, e := range queued[plan.ID] {
-			row, _ := q.work(e)
+			row, at := q.work(e)
 			row.Place = i + 1
 			why := cmp.Or(q.withheld(e.Task), branchWait(plan))
 			switch {
@@ -194,6 +203,7 @@ func (q *queueRead) integrations() {
 				row.State, row.Why = WorkHeld, why
 			case e.Phase == QueueRefresh:
 				row.State, row.Why = WorkRefreshing, Summary(e.Reason)
+				row.sessionless(at)
 			}
 			q.out.Integrations = append(q.out.Integrations, row)
 		}

@@ -60,6 +60,10 @@ func TestAnUnreachableHostMayStillSuitAKeyedTask(t *testing.T) {
 	if got := f.HostReasons(w); len(got) != 1 || !got[0].Compatible || got[0].Reason != "unreachable: timed out" {
 		t.Fatalf("an unread host: %+v", got)
 	}
+	f.Hosts[0].Capabilities, w.Requires = nil, []string{"docker"}
+	if got := f.HostReasons(w); len(got) != 1 || got[0].Compatible || !strings.Contains(got[0].Reason, "docker") {
+		t.Fatalf("an unread host without a capability: %+v", got)
+	}
 }
 
 // Every task that placement leaves out for a reason its records do not show

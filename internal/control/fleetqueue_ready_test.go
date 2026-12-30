@@ -36,6 +36,9 @@ func TestTheFleetQueueListsEachUnplacedTaskOnce(t *testing.T) {
 		todo("t30", same)
 		todo("t28", func(i *Item) { i.State = StateCancelled })
 		onSlot(tx, "t29", "mac", "running", w.now)
+		at := onSlot(tx, "t31", "mac", "in-review", w.now)
+		at.State, at.Reason = "ended", "finished"
+		tx.PutAttempt(at)
 		tx.PutItem(Item{ID: "p3", Kind: "plan", Repo: "r1", State: "approved", Coordinating: true, ApprovedVersion: 1})
 		tx.PutItem(Item{ID: "p4", Kind: "plan", Repo: "r1", State: "planned", Coordinating: true, ApprovedVersion: 1, Delivery: DeliveryPlan})
 		tx.PutItem(Item{ID: "t40", Kind: "task", Plan: "p4", Repo: "r1", State: "todo", Version: 1})
@@ -68,12 +71,12 @@ func TestTheFleetQueueListsEachUnplacedTaskOnce(t *testing.T) {
 			blocked[b.ID] += c.Text + ";"
 		}
 	}
-	for id, want := range map[string]string{"t24": "held", "t25": "waiting on demo-t20", "t26": "failed", "t30": "recovery holds", "p3": "planner has not started", "p4": "branch creation", "t40": "not created yet"} {
+	for id, want := range map[string]string{"t24": "held", "t25": "waiting on demo-t20", "t26": "failed", "t30": "recovery holds", "t31": "nothing starts it again", "p3": "planner has not started", "p4": "branch creation", "t40": "not created yet"} {
 		if !strings.Contains(blocked[id], want) {
 			t.Errorf("%s is blocked by %q, want %q", id, blocked[id], want)
 		}
 	}
-	if len(blocked) != 7 {
+	if len(blocked) != 8 {
 		t.Errorf("blocked %q", blocked)
 	}
 	if s := got.Sessions[0]; s.ID != "t29" || len(s.Causes) != 1 {

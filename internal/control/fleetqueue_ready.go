@@ -134,14 +134,18 @@ func (q *queueRead) block(item Item, reasons []string) {
 	}
 }
 
-// task lists t, a task of plan, unless a session or a queue has it.
+// task lists t, a task of plan, unless a session has it, or a queue does and
+// nothing is to start it again.
 func (q *queueRead) task(plan, t Item, order map[string]int) {
 	at := q.facts.attempts[t.ID]
 	_, queued := q.facts.queue[t.ID]
-	if Closed(t.State) || queued || at.ID != "" && at.State != "ended" {
+	if Closed(t.State) || queued && !Vanished(q.tx, t) || at.ID != "" && at.State != "ended" {
 		return
 	}
 	why := q.taskHolds(plan, t, at.ID != "")
+	if at.ID != "" && len(why) == 0 && t.State != "todo" && !Vanished(q.tx, t) {
+		why = append(why, "its session ended, and nothing starts it again while it is "+t.State)
+	}
 	for _, h := range q.pass.HeldBack {
 		if len(why) == 0 && h.ID == t.ID && h.Version == t.Version {
 			why = append(why, h.Reason)

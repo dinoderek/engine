@@ -86,12 +86,14 @@ type HostCapacity struct {
 	HeavyBusy  int `json:"heavy_busy"`
 	HeavyFree  int `json:"heavy_free"`
 	// Unsplit is set when the host did not show which sessions hold its slots:
-	// Running then counts every busy one, and Lent and Parked are not known.
+	// Running then counts every slot it knew to be busy, Lent and Parked are
+	// not known, and sessions with an unreadable record are in no count.
 	Unsplit bool `json:"unsplit,omitempty"`
 }
 
 // HarnessUse is a harness's sessions on the hosts the pass could read, against
-// its cap, which spans the fleet: an unreachable host's are not counted. Held
+// its cap, which spans the fleet: those of an unreachable or Unsplit host may
+// not be counted. Held
 // is how much of the cap waits for a session to be woken.
 type HarnessUse struct {
 	Harness string `json:"harness"`
@@ -268,7 +270,7 @@ func (q *queueRead) seenHost(h HostRow) QueueHost {
 		return out
 	}
 	if h.RunsError != "" {
-		add("its session records cannot be read, so what holds its busy slots is unknown: " + h.RunsError)
+		add("its session records cannot be read, so what holds its slots is unknown, and more may be busy: " + h.RunsError)
 	}
 	if h.Unready != "" {
 		add("unready: " + h.Unready)

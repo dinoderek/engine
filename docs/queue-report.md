@@ -29,13 +29,14 @@ nothing and decides nothing.
 `capacityOf` in `internal/controlrun` splits charged slots into running,
 reserved and lent, which never overlap. Reserved is for a wake not yet sent or
 a start the pass just made. Parked sessions hold no slot and are counted
-apart. Where a host's session records cannot be read, `unsplit` is set and
-`running` counts every busy slot. A harness's count leaves out unreachable
-hosts.
+apart. Where a host's session records cannot be read, `unsplit` is set:
+`running` counts every slot known to be busy, and any count may leave sessions
+out. A harness's count leaves out unreachable hosts.
 
 ## Work
 
-- **An unplaced task appears once,** as ready or as blocked. What is stuck
+- **An unplaced task appears once,** as ready or as blocked, whether or
+  not it is still in a queue. What is stuck
   (`reports.md`) goes on its row, or its session's; `operator` marks what only
   the operator ends, and one `alert` spans every row the same action frees.
 - **Ready** tasks keep placement's order and each host's reason while they are

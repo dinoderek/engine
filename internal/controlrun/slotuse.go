@@ -108,6 +108,9 @@ func (b *HostBoard) publish(uses []control.SlotUse, fleet *reconcile.Fleet, wait
 		p.Waits = append(p.Waits, control.StatusWait{Usable: fleet.UsableSlots(w.Want), ID: w.Want.ID, Version: w.Version, Reason: w.Reason, Hosts: fleet.HostReasons(w.Want)})
 	}
 	for _, w := range held {
+		if slices.ContainsFunc(waits, func(o reconcile.Waiting) bool { return o.Want.ID == w.Want.ID }) {
+			continue // a later turn of the pass found it released
+		}
 		p.HeldBack = append(p.HeldBack, control.StatusWait{ID: w.Want.ID, Version: w.Version, Reason: w.Reason})
 	}
 	b.pass = p
