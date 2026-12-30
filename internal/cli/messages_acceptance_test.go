@@ -135,10 +135,22 @@ func headers(sends []botCall) []string {
 
 // Questions, a plan's completion and stuck work reach Telegram, each under
 // its own one-line header; every other notice kind and an agent's message
-// to the operator are commentary, a host's in its log, and send nothing.
+// to the operator are commentary, a host's in its log, and send nothing. By
+// default the completion is not sent either.
 func TestOnlyWhatNeedsTheOperatorOrEndsAPlanReachesTelegram(t *testing.T) {
 	t.Parallel()
+	for _, notify := range []string{control.NotifyActions, control.NotifyAll} {
+		t.Run(notify, func(t *testing.T) {
+			t.Parallel()
+			onlyWhatNeedsTheOperator(t, notify)
+		})
+	}
+}
+
+func onlyWhatNeedsTheOperator(t *testing.T, notify string) {
 	m := newMail(t)
+	code, _, errOut := reportCLI(t, m.s, m.s.token)("settings", "notifications", notify)
+	check(t, code == 0, "settings: %s", errOut)
 	if _, err := m.worker.Call(context.Background(), control.Request{Op: "pane-input", Body: "merge it", Key: control.Secret()}); err != nil {
 		t.Fatal(err)
 	}
@@ -167,7 +179,9 @@ func TestOnlyWhatNeedsTheOperatorOrEndsAPlanReachesTelegram(t *testing.T) {
 		"❓ <b>Review</b> · " + m.task.Name + " Docs pass",
 		"🔌 <b>devbox unreachable</b>",
 		"⚠️ <b>Stuck: blocked</b> · " + m.plan.Name + " Phone messages",
-		"✅ <b>Plan " + m.plan.Name + " complete</b> · Phone messages · 1 task",
+	}
+	if notify == control.NotifyAll {
+		want = append(want, "✅ <b>Plan "+m.plan.Name+" complete</b> · Phone messages · 1 task")
 	}
 	got := headers(m.sends())
 	check(t, slices.Equal(got, want), "the headers sent:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
@@ -249,7 +263,7 @@ func TestReportSettingsSteerThePlansMessages(t *testing.T) {
 	for _, quiet := range []string{"none", "09:00-10:00"} {
 		m := newMail(t)
 		settings := reportCLI(t, m.s, m.s.token)
-		for _, c := range [][2]string{{"plan_messages", "plan"}, {"quiet", quiet}} {
+		for _, c := range [][2]string{{"notifications", "all"}, {"plan_messages", "plan"}, {"quiet", quiet}} {
 			code, out, errOut := settings("settings", c[0], c[1])
 			check(t, code == 0 && strings.Contains(out, c[1]) && errOut == "", "settings %v: exit %d, %q, %q", c, code, out, errOut)
 		}
@@ -276,7 +290,7 @@ func TestReportSettingsSteerThePlansMessages(t *testing.T) {
 	check(t, code == 1 && out == "" && strings.Contains(errOut, "plan, task or off"), "a bad value: exit %d, %q, %q", code, out, errOut)
 	code, out, _ = reportCLI(t, m.s, m.s.token)("settings")
 	shown := strings.Fields(out)
-	for _, want := range [][2]string{{"plan_messages", "off"}, {"quiet", "none"}, {"progress_times", "09:00"}, {"status_times", "none"}, {"pinned_status", "on"}} {
+	for _, want := range [][2]string{{"notifications", "actions"}, {"plan_messages", "off"}, {"quiet", "none"}, {"progress_times", "09:00"}, {"status_times", "none"}, {"pinned_status", "on"}} {
 		at := slices.Index(shown, want[0])
 		check(t, code == 0 && at >= 0 && at+1 < len(shown) && shown[at+1] == want[1], "%v is not shown: exit %d: %s", want, code, out)
 	}

@@ -52,7 +52,7 @@ func TestASilentHostKeepsWhatHoldsAStart(t *testing.T) {
 		"the task changed":                       {had: out(waiting(nil)), now: silent(waiting(func(it *Item) { it.Version++ }))},
 		"the task held":                          {had: out(waiting(nil)), now: silent(waiting(func(it *Item) { it.Held = true }))},
 		"the task running":                       {had: out(waiting(nil)), now: silent(view(plan("planned"), with(task(2, "running"), working())))},
-		"recovery handles it":                    {had: out(waiting(nil)), now: silent(waiting(nil)), handled: held},
+		"recovery handles it":                    {had: out(waiting(nil)), now: silent(waiting(nil)), handled: held, kept: true},
 		"a planner's host unread":                {had: out(planner), now: silent(planner), kept: true},
 		"a planner's host read, and with none":   {had: out(planner), now: withFleet(planner, fleet(0))},
 		"a planner on its question":              {had: out(planner), now: silent(noPlanner)},
@@ -67,6 +67,26 @@ func TestASilentHostKeepsWhatHoldsAStart(t *testing.T) {
 		}
 		if got := Causes(c.now, c.handled, had); c.kept != slices.Contains(causeIDs(got), causeIDs(had)[0]) || !c.kept && len(got) != 0 {
 			t.Errorf("%s: causes %+v, want it kept %v", name, got, c.kept)
+		} else if c.kept && got[0].Handled != (c.handled != nil) {
+			t.Errorf("%s: handled %v", name, got[0].Handled)
+		}
+	}
+}
+
+// Recovery that works on a held start as its host goes unread still does: only
+// a pass that reads the host tells the start.
+func TestAnUnreadHostEndsNoHandling(t *testing.T) {
+	t.Parallel()
+	v := view(plan("planned"), task(2, "todo"))
+	stuck := withFleet(v, signedOut(fleet(2), "claude"))
+	had := Causes(stuck, nil, nil)
+	had[0].Handled = true
+	for name, c := range map[string]struct {
+		now     View
+		handled bool
+	}{"unread": {withFleet(v, unreachable(fleet(2))), true}, "read": {stuck, false}} {
+		if got := Causes(c.now, nil, had); len(got) != 1 || got[0].Handled != c.handled {
+			t.Errorf("%s: %+v, want handled %v", name, got, c.handled)
 		}
 	}
 }

@@ -1,6 +1,6 @@
 # Unattended mode
 
-> **Owns:** settings, deadlines, the agent decider, decision history and corrections. **Not here:** question holds and chat (`operator-inbox.md`), merge checks (`merge-queue.md`), the daily digest (`telegram.md`), the decider’s evidence and answer (`recovery-diagnosis.md`).
+> **Owns:** settings, deadlines, the agent decider, decision history and corrections. **Not here:** question holds and chat (`operator-inbox.md`), merge checks (`merge-queue.md`), when Telegram sends them (`telegram.md`), the decider’s evidence and answer (`recovery-diagnosis.md`).
 
 ## Settings
 

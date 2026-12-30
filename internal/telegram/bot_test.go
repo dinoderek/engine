@@ -72,12 +72,12 @@ func TestSendPostsHTMLWithoutPreviewsToTheChat(t *testing.T) {
 	}))
 	defer server.Close()
 	bot := Bot{Token: "123:secret", BaseURL: server.URL}
-	if err := bot.Send(context.Background(), 42, "<b>down</b>"); err != nil {
+	if err := bot.Send(context.Background(), 42, "<b>down</b>", true); err != nil {
 		t.Fatal(err)
 	}
 	previews, _ := got["link_preview_options"].(map[string]any)
 	if path != "/bot123:secret/sendMessage" || got["chat_id"] != float64(42) || got["text"] != "<b>down</b>" ||
-		got["parse_mode"] != "HTML" || previews["is_disabled"] != true || len(got) != 4 {
+		got["parse_mode"] != "HTML" || previews["is_disabled"] != true || got["disable_notification"] != true || len(got) != 5 {
 		t.Errorf("sent %s %v", path, got)
 	}
 }
@@ -97,7 +97,7 @@ func TestSendResendsRefusedHTMLAsPlainText(t *testing.T) {
 		_, _ = fmt.Fprint(w, `{"ok":true,"result":{"message_id":7}}`)
 	}))
 	defer server.Close()
-	if err := (Bot{Token: "t", BaseURL: server.URL}).Send(context.Background(), 1, "🚨 <b>down</b> &lt;x&gt; &amp; y"); err != nil {
+	if err := (Bot{Token: "t", BaseURL: server.URL}).Send(context.Background(), 1, "🚨 <b>down</b> &lt;x&gt; &amp; y", false); err != nil {
 		t.Fatal(err)
 	}
 	previews, _ := sent[len(sent)-1]["link_preview_options"].(map[string]any)
@@ -114,7 +114,7 @@ func TestSendDoesNotResendOtherRefusals(t *testing.T) {
 		_, _ = fmt.Fprint(w, `{"ok":false,"error_code":400,"description":"Bad Request: chat not found"}`)
 	}))
 	defer server.Close()
-	if err := (Bot{Token: "t", BaseURL: server.URL}).Send(context.Background(), 1, "x"); err == nil || calls != 1 {
+	if err := (Bot{Token: "t", BaseURL: server.URL}).Send(context.Background(), 1, "x", false); err == nil || calls != 1 {
 		t.Errorf("err %v after %d calls", err, calls)
 	}
 }
@@ -124,7 +124,7 @@ func TestSendWithoutAMessageIDFails(t *testing.T) {
 		_, _ = fmt.Fprint(w, `{"ok":true,"result":{}}`)
 	}))
 	defer server.Close()
-	if err := (Bot{Token: "t", BaseURL: server.URL}).Send(context.Background(), 1, "x"); err == nil {
+	if err := (Bot{Token: "t", BaseURL: server.URL}).Send(context.Background(), 1, "x", false); err == nil {
 		t.Error("a send with no message ID succeeded")
 	}
 }

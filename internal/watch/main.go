@@ -126,7 +126,16 @@ func build(env Env, chat int64) (*Watcher, error) {
 			_, err := client.Call(ctx, probe)
 			return err
 		},
-		Send:      func(ctx context.Context, text string) error { return bot.Send(ctx, chat, text) },
+		Settings: func(ctx context.Context) (control.ReportSettings, error) {
+			out, err := client.Call(ctx, control.Request{Op: control.OpReportSettings})
+			if err != nil || out.ReportSettings == nil {
+				return control.ReportSettings{}, err
+			}
+			return *out.ReportSettings, nil
+		},
+		Send: func(ctx context.Context, text string, silent bool) error {
+			return bot.Send(ctx, chat, text, silent)
+		},
 		Now:       now,
 		StatePath: filepath.Join(env.Home, StateFile),
 		Logf:      func(format string, args ...any) { fmt.Fprintf(env.Err, format+"\n", args...) },

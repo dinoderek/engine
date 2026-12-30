@@ -19,19 +19,24 @@ type followed struct {
 	starts, ends []task
 }
 
-// planMessages follows each plan Telegram has seen running, as mode says: in
-// one silent message edited on each change, with a silent message for each
-// task's start and finish, or not at all until it completes, which rings in
-// every mode. Its record is written before the first send, so a restart
-// sends what is still owed.
-func (l *Loop) planMessages(ctx context.Context, mode string) error {
+// planMessages follows each plan Telegram has seen running, as the setting
+// plan_messages says: in one silent message edited on each change, with a
+// silent message for each task's start and finish, or not at all until it
+// completes, which rings in every mode. Its record is written before the first
+// send, so a restart sends what is still owed. With routine messages off it
+// sends nothing, and keeps the record so that none is owed later.
+func (l *Loop) planMessages(ctx context.Context, s control.ReportSettings) error {
 	plans, err := l.follow(ctx)
 	if err != nil {
 		return err
 	}
 	var failures []error
 	for _, f := range plans {
-		if err := l.tellPlan(ctx, f, mode); err != nil {
+		tell := l.tellPlan
+		if !s.Routine() {
+			tell = l.passPlan
+		}
+		if err := tell(ctx, f, s.PlanMessages); err != nil {
 			failures = append(failures, err)
 			var refused *apiError
 			if !errors.As(err, &refused) || refused.Code != 400 {
@@ -140,8 +145,26 @@ func (l *Loop) tellPlan(ctx context.Context, f followed, mode string) error {
 			return err
 		}
 	}
+	return l.keepPlan(ctx, f, m)
+}
+
+// passPlan is tellPlan sending nothing: what f owes counts as told. A message
+// sent before is still edited, so it does not go on saying what is over.
+func (l *Loop) passPlan(ctx context.Context, f followed, mode string) error {
+	m := f.now
+	if text := f.text(l.Dashboard); mode == control.PlanMessagesPlan && m.Message != 0 && m.Text != text {
+		if err := l.editOrLose(ctx, m.Message, text); err != nil {
+			return err
+		}
+		m.Text = text
+	}
+	return l.keepPlan(ctx, f, m)
+}
+
+// keepPlan stores m as f's record, or forgets f once it is over.
+func (l *Loop) keepPlan(ctx context.Context, f followed, m control.PlanMessage) error {
 	switch {
-	case closed:
+	case control.Closed(f.state):
 		return l.Service.Store.Write(ctx, func(tx *control.Tx) error {
 			tx.DropPlanMessage(m.Plan)
 			return nil

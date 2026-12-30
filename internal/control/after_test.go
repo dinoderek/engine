@@ -189,7 +189,7 @@ func stoppedReason(t *testing.T, s Service, id string) string {
 	t.Helper()
 	var why string
 	err := s.Store.Read(bg, func(tx *Tx) error {
-		why = whyStuck(tx, tx.item(id))
+		why, _ = whyStuck(tx, tx.item(id))
 		return nil
 	})
 	if err != nil {

@@ -43,6 +43,8 @@ const (
 	// RefusedWaitLimit is how long hosts may refuse to start an item, leave
 	// its launch with no known outcome, or go unread while it waits on them.
 	RefusedWaitLimit = 30 * time.Minute
+	// SchedulerFailLimit is how long every coordinator pass may fail.
+	SchedulerFailLimit = 10 * time.Minute
 )
 
 // Stuck is one plan or task that is stuck for one reason. It is worked out on
@@ -67,7 +69,44 @@ type Stuck struct {
 	// Answered is whether the operator chose to wait on the question about
 	// it: they know, so it alerts without a sound.
 	Answered bool `json:"answered,omitempty"`
+	// Tried is what recovery did about it, and causes what it was joined from:
+	// both serve Alerts and stay in process.
+	Tried  string `json:"-"`
+	causes []stuckCause
+	// asked is the way to start it that Question and Answered are about, and
+	// waited is Answered on whatever entry the refusal joined.
+	asked  string
+	waited bool
 }
+
+// stuckCause is one cause of a Stuck entry.
+type stuckCause struct {
+	since      time.Time
+	text, next string
+	// shared names the one cause that this is on every item that has it, and
+	// fleet is set for one of the whole fleet.
+	shared string
+	fleet  bool
+	// on are the items that stop what the item waits on.
+	on []string
+	// ways are Cause.Ways, and start is what says so: causes about one start
+	// are one, told by the last of them.
+	ways  []string
+	start int
+	// wait is the incident of recovery that gave up on a session's wait.
+	wait string
+	// repaired is Cause.Repaired. For recovery that gave up, over is set once
+	// what it gave up on no longer stands, and retold where that tells its text.
+	repaired, over, retold bool
+}
+
+// What says that an item cannot start, from what tells least of it now:
+// recovery gave up on its start, a host has refused it, no host can take it.
+const (
+	startGivenUp = iota + 1
+	startRefused
+	startHeld
+)
 
 // Cause is a standing cause that a coordinator pass found for an item: what
 // the records alone do not show. The coordinator leaves out one that
@@ -84,12 +123,31 @@ type Cause struct {
 	// After is how long the cause must last before it counts, for one that
 	// mostly ends by itself; zero for one that only the operator ends.
 	After time.Duration `json:"after,omitempty"`
+	// Shared names a cause of the whole fleet, the same one on every item that
+	// has it, as an unreadable configuration is: they are one alert (Alerts).
+	Shared string `json:"shared,omitempty"`
+	// Ways are the ways open to the item but for a repair, each as what closes
+	// it, such as a refusal (RefusedWay) or a harness signed out on a host. The
+	// same repair ends the cause on every item with the same ways, so they are
+	// one alert.
+	Ways []string `json:"ways,omitempty"`
+	// Handled is set while recovery handles the cause: it holds the item only
+	// once recovery gave up on it.
+	Handled bool `json:"handled,omitempty"`
+	// Ended is set once the cause no longer stands, while the incident of
+	// recovery that gave up on it is still open. Repaired is set on a session's
+	// wait that outlasted the repair it waited for (followCauses).
+	Ended    bool `json:"ended,omitempty"`
+	Repaired bool `json:"repaired,omitempty"`
 	// Landed is a cause of a done task's session, which outlives the task.
 	Landed bool `json:"landed,omitempty"`
 	// Since is when the cause began; zero is when it was first recorded.
 	Since time.Time `json:"since,omitzero"`
-	Text  string    `json:"text"`
-	Next  string    `json:"next,omitempty"`
+	// Seen is when it was last found, for one that is not found again while
+	// the server is down: it has lasted until then, not until now.
+	Seen time.Time `json:"seen,omitzero"`
+	Text string    `json:"text"`
+	Next string    `json:"next,omitempty"`
 }
 
 // PushCause is the key of the cause that origin still lacks what attempt left
@@ -115,7 +173,7 @@ func (t *Tx) allCauses() []Cause {
 }
 
 // putCauses replaces scope's causes, writing only a change. A cause already
-// there keeps its start.
+// there keeps its start, which is anew once recovery no longer handles it.
 func (t *Tx) putCauses(scope string, causes []Cause, now time.Time) {
 	had := t.Causes(scope)
 	for i, c := range causes {
@@ -123,7 +181,9 @@ func (t *Tx) putCauses(scope string, causes []Cause, now time.Time) {
 			continue
 		}
 		causes[i].Since = now
-		if j := slices.IndexFunc(had, func(o Cause) bool { return o.Item == c.Item && o.Reason == c.Reason && o.Key == c.Key }); j >= 0 {
+		if j := slices.IndexFunc(had, func(o Cause) bool {
+			return o.Item == c.Item && o.Reason == c.Reason && o.Key == c.Key && o.Handled == c.Handled
+		}); j >= 0 {
 			causes[i].Since = had[j].Since
 		}
 	}
@@ -152,7 +212,7 @@ func (t *Tx) sweepCauses() {
 // SawCauses replaces plan's standing causes with those a coordinator pass
 // found. A cause found again keeps when it began.
 func (s Service) SawCauses(plan string, causes []Cause) error {
-	return s.write(func(tx *Tx) error { tx.putCauses(plan, causes, s.now()); return nil })
+	return s.write(func(tx *Tx) error { tx.putCauses(plan, followCauses(tx, plan, causes), s.now()); return nil })
 }
 
 // AddCause adds c to plan's standing causes until its next whole pass: a pass
@@ -189,7 +249,8 @@ func StuckItems(tx *Tx, now time.Time) []Stuck {
 
 // stuckItems is StuckItems for a read that already holds the open questions.
 func stuckItems(tx *Tx, now time.Time, open []Update) []Stuck {
-	r := stuckRead{tx: tx, now: now, items: map[string]Item{}, handled: map[string]bool{}, covered: map[string]int{}, found: map[string]*Stuck{}}
+	r := stuckRead{tx: tx, now: now, items: map[string]Item{}, handled: map[string]bool{}, covered: map[string]int{}, askedWay: map[string]string{}, tried: map[string]string{},
+		gaveUp: map[string]time.Time{}, ended: map[string]bool{}, refusals: loadRefusals(tx, tx.hostNames()), found: map[string]*Stuck{}}
 	r.questions(open)
 	r.incidents()
 	r.held()
@@ -212,8 +273,19 @@ type stuckRead struct {
 	handled map[string]bool
 	// covered are the open fleet questions about items that wait to start.
 	covered map[string]int
-	found   map[string]*Stuck
-	order   []string
+	// refusals are the hosts' records of the starts they refuse, and askedWay
+	// the way to start each item that its record is about.
+	refusals refusals
+	askedWay map[string]string
+	// gaveUp is when recovery gave up on the start of an item, or on its
+	// session's wait, by item and reason.
+	gaveUp map[string]time.Time
+	// ended are the causes that no longer stand, as gaveUp.
+	ended map[string]bool
+	// tried is what recovery did about each item with an open incident.
+	tried map[string]string
+	found map[string]*Stuck
+	order []string
 }
 
 func (r *stuckRead) item(id string) Item {
@@ -243,31 +315,40 @@ func (r *stuckRead) runs(id string) bool {
 // open is runs for an item that is not finished either.
 func (r *stuckRead) open(id string) bool { return r.runs(id) && !Closed(r.item(id).State) }
 
-// add records that id is stuck for reason. Causes of one item and reason are
-// one entry: it began with the oldest, and says each.
+// add is addCause for a cause that is id's alone.
 func (r *stuckRead) add(id, reason string, since time.Time, text, next string) {
+	r.addCause(id, reason, stuckCause{since: since, text: text, next: next})
+}
+
+// addCause records that id is stuck for reason, by c. Causes of one item and
+// reason are one entry: it began with the oldest, and says each.
+func (r *stuckRead) addCause(id, reason string, c stuckCause) {
 	key := id + "/" + reason
 	s, ok := r.found[key]
 	if !ok {
 		it := r.item(id)
-		s = &Stuck{ID: key, Item: id, Plan: it.Plan, Title: Summary(it.Title), Reason: reason, Since: since, Text: text, Next: next}
+		s = &Stuck{ID: key, Item: id, Plan: it.Plan, Title: Summary(it.Title), Reason: reason}
 		r.found[key], r.order = s, append(r.order, key)
-		return
 	}
-	s.join(since, text, next)
+	s.join(c)
 }
 
-// join adds a cause to s: the oldest comes first, and its command stands.
-func (s *Stuck) join(since time.Time, text, next string) {
+// join adds c to s: the oldest comes first, and its command stands.
+func (s *Stuck) join(c stuckCause) {
+	first := len(s.causes) == 0
+	s.causes = append(s.causes, c)
 	switch {
-	case strings.Contains(s.Text, text):
-	case since.Before(s.Since):
-		s.Text, s.Next = text+" "+s.Text, cmp.Or(next, s.Next)
+	case first:
+		s.Since, s.Text, s.Next = c.since, c.text, c.next
+		return
+	case strings.Contains(s.Text, c.text):
+	case c.since.Before(s.Since):
+		s.Text, s.Next = c.text+" "+s.Text, cmp.Or(c.next, s.Next)
 	default:
-		s.Text, s.Next = s.Text+" "+text, cmp.Or(s.Next, next)
+		s.Text, s.Next = s.Text+" "+c.text, cmp.Or(s.Next, c.next)
 	}
-	if since.Before(s.Since) {
-		s.Since = since
+	if c.since.Before(s.Since) {
+		s.Since = c.since
 	}
 }
 
@@ -275,7 +356,8 @@ func (s *Stuck) join(since time.Time, text, next string) {
 // one card and one alert. Where recovery gave up, what it gave up on joins
 // that entry, with its own command; a refusal joins the placement it leaves
 // with nowhere to go, which alerts silently too if the operator chose to wait
-// on the refusal. A fleet question about the item's start covers the entry.
+// on the refusal. A fleet question about the item's start covers the entry,
+// unless the entry is only that the scheduler fails.
 func (r *stuckRead) fold() {
 	for _, key := range r.order {
 		s := r.found[key]
@@ -289,17 +371,25 @@ func (r *stuckRead) fold() {
 		if into == nil || !slices.Contains([]string{StuckBlocked, StuckRefused, StuckFailed}, s.Reason) {
 			continue
 		}
-		into.join(s.Since, s.Text, s.Next)
-		into.Next = cmp.Or(s.Next, into.Next)
+		into.waited = into.waited || s.waited
+		causes := slices.Concat(into.causes, s.causes)
+		into.join(stuckCause{since: s.Since, text: s.Text, next: s.Next})
+		into.Next, into.causes = cmp.Or(s.Next, into.Next), causes
 		delete(r.found, key)
 	}
 	for id, question := range r.covered {
 		for _, reason := range []string{StuckRecovery, StuckBlocked, StuckRefused} {
-			if s := r.found[id+"/"+reason]; s != nil {
+			if s := r.found[id+"/"+reason]; s != nil && !s.onlyScheduler() {
 				s.Question = question
 			}
 		}
 	}
+}
+
+// queued reports whether s, a session's wait or quiet, is engine's to end.
+func (r *stuckRead) queued(s Stuck) bool {
+	_, queued := r.tx.QueueEntry(s.Item)
+	return queued || s.Reason == StuckWaiting && r.tx.WaitsOnEngine(r.item(s.Item))
 }
 
 // settled are the entries that stand, longest first. A session's wait or
@@ -307,6 +397,7 @@ func (r *stuckRead) fold() {
 // its merge or integration is queued, and a wait while it is engine's.
 func (r *stuckRead) settled() []Stuck {
 	r.fold()
+	r.follow()
 	explained := map[string]bool{}
 	for _, s := range r.found {
 		if s.Reason != StuckWaiting && s.Reason != StuckQuiet {
@@ -320,14 +411,12 @@ func (r *stuckRead) settled() []Stuck {
 		}
 		s := *r.found[key]
 		if s.Reason == StuckWaiting || s.Reason == StuckQuiet {
-			if _, queued := r.tx.QueueEntry(s.Item); queued || explained[s.Item] {
-				continue
-			}
-			if s.Reason == StuckWaiting && r.tx.WaitsOnEngine(r.item(s.Item)) {
+			if explained[s.Item] || r.queued(s) {
 				continue
 			}
 		}
-		s.Name = workName(r.tx, r.item(s.Item), r.item)
+		s.Name, s.Tried = workName(r.tx, r.item(s.Item), r.item), r.tried[s.Item]
+		s.asked = r.askedWay[s.Item]
 		out = append(out, s)
 	}
 	slices.SortStableFunc(out, func(a, b Stuck) int {

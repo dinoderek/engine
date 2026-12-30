@@ -2,12 +2,15 @@ package control
 
 import "time"
 
-// StuckAlert is the last alert sent for a stuck entry, by the entry's ID. It
-// is kept past its clearing for as long as it holds back the next one.
+// StuckAlert is the last alert sent for a stuck entry, by the entry's ID, or
+// for an Alert, by its. It is kept past its clearing for as long as it holds back the next one.
 type StuckAlert struct {
 	ID      string `json:"id"`
 	Message int64  `json:"message"`
 	Text    string `json:"text"`
+	// Covers are the entries told in this message, by ID, when it groups
+	// them by cause (Alerts); none is the entry of its own ID alone.
+	Covers []string `json:"covers,omitempty"`
 	// Cleared is when the entry was first seen gone, zero while it stands.
 	Cleared time.Time `json:"cleared,omitzero"`
 	// Settled is whether the message says so.

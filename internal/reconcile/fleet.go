@@ -306,6 +306,8 @@ type Placement struct {
 	// with a free slot and the harness under its cap. A wait for slots, a
 	// capability or anything else has none.
 	Refusing []Refusing
+	// Ways are, with Notify, what closes each way to start it (Fleet.ways).
+	Ways []string
 }
 
 // fits returns the hosts that could take the item with this harness if they

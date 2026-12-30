@@ -42,7 +42,7 @@ func TestReportSettingsFormInBrowser(t *testing.T) {
 	b.viewport(1280, 900, false)
 	b.navigate(d.base + "/#/now")
 	tapUntil(b, "#report-settings summary", "the form", "!document.getElementById('settings-form').hidden && document.getElementById('report-settings').open")
-	b.waitFor("the defaults", fmt.Sprintf(field+" && "+field+" && "+field, "progress_times", "09:00", "quiet", "none", "pinned_status", "on"))
+	b.waitFor("the defaults", fmt.Sprintf(field+" && "+field+" && "+field+" && "+field, "notifications", "actions", "progress_times", "09:00", "quiet", "none", "pinned_status", "on"))
 
 	again := func(fetch string) {
 		b.do("Runtime.evaluate", map[string]any{"expression": "window.served = window.served || window.fetch; window.fetch = " + fetch + "; document.dispatchEvent(new Event('visibilitychange'))"})
@@ -54,10 +54,11 @@ func TestReportSettingsFormInBrowser(t *testing.T) {
 
 	set("progress_times", "18:00, 09:00")
 	set("pinned_status", "off")
+	set("notifications", "all")
 	tap(b, "#settings-fields button")
 	said("the save", "Settings saved.")
 	b.waitFor("the times as kept", fmt.Sprintf(field, "progress_times", "09:00,18:00"))
-	if got := stored(); got.ProgressTimes != "09:00,18:00" || got.PinnedStatus != "off" || got.Quiet != "none" {
+	if got := stored(); got.ProgressTimes != "09:00,18:00" || got.PinnedStatus != "off" || got.Quiet != "none" || !got.Routine() {
 		t.Fatalf("stored %+v", got)
 	}
 
@@ -83,9 +84,10 @@ func TestReportSettingsFormInBrowser(t *testing.T) {
 	}
 	scheme(b, "")
 	set("quiet", "22:00-07:00")
+	set("notifications", "actions")
 	tap(b, "#settings-fields button")
 	said("the save on a phone", "Settings saved.")
-	if got := stored(); got.Quiet != "22:00-07:00" || got.ProgressTimes != "09:00,18:00" {
+	if got := stored(); got.Quiet != "22:00-07:00" || got.ProgressTimes != "09:00,18:00" || got.Routine() {
 		t.Fatalf("stored %+v", got)
 	}
 }

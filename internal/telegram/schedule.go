@@ -19,7 +19,8 @@ const digestTime = "09:00"
 const hostsWait = 2 * time.Minute
 
 // Reports keeps the pinned status and sends what the schedules owe at now, on
-// the server host's clock. The schedules wait out the quiet span.
+// the server host's clock. The schedules wait out the quiet span, and with
+// routine messages off they are passed over.
 func (l *Loop) Reports(ctx context.Context, now time.Time) error {
 	var settings control.ReportSettings
 	var stored control.ReportState
@@ -46,12 +47,16 @@ func (l *Loop) Reports(ctx context.Context, now time.Time) error {
 		}
 		state.Digest = digest
 	}
+	routine := settings.Routine()
+	if !routine {
+		state = passedOver(state, now)
+	}
 	if state != stored {
 		if err := l.saveReports(ctx, state); err != nil {
 			return errors.Join(pinErr, err)
 		}
 	}
-	if settings.QuietAt(now) {
+	if !routine || settings.QuietAt(now) {
 		return pinErr
 	}
 	state, statusErr := l.scheduledStatus(ctx, state, now)
@@ -103,6 +108,24 @@ func (l *Loop) once(ctx context.Context, o outgoing) (control.ReportState, error
 // judged is s once what it owed at now is dealt with.
 func judged(s control.ReportSchedule, now time.Time) control.ReportSchedule {
 	s.Owed, s.Judged = false, now
+	return s
+}
+
+// passedOver is s with each report due at now neither sent nor owed: once they
+// are sent again, the next covers the time since the last one passed over. The
+// decisions keep their cursor, so that they wait for the next progress report
+// asked for, or digest sent.
+func passedOver(s control.ReportState, now time.Time) control.ReportState {
+	if day, owed := digestOwed(s, now); owed {
+		s.Digest.Day = day
+	}
+	if s.Status.Due(now) {
+		s.Status = judged(s.Status, now)
+	}
+	if s.Progress.Due(now) {
+		s.Progress = judged(s.Progress, now)
+		s.Progress.Covered = now
+	}
 	return s
 }
 

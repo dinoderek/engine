@@ -88,6 +88,22 @@ func TestAnItemKeptFromStartingIsAskedAboutOnceAfterTenMinutes(t *testing.T) {
 	}
 }
 
+// A failed task set back to do is asked about as well, though the execution
+// that gave it up still reads as running.
+func TestARetriedTaskKeptFromStartingIsAskedAbout(t *testing.T) {
+	t.Parallel()
+	s, tasks, now := refusing(t)
+	t1 := tasks[0].ID
+	edit(t, s.Store, func(tx *Tx) {
+		tx.PutAttempt(Attempt{ID: "a90", Item: t1, State: "running"})
+		changeItem(tx, t1, func(it *Item) { it.Attempt = "a90" })
+	})
+	readTo(t, s, now, RefusedAskAfter+time.Minute, refusedOn(t1))
+	if qs := fleetQuestions(mustSnapshot(t, *s)); len(qs) != 1 {
+		t.Errorf("questions %+v", qs)
+	}
+}
+
 // A new wait starts at the read's refusal when that is earlier than the
 // read, but never more than refusedGap earlier: an older refusal was not
 // refused continuously since, as after a long outage or stop.

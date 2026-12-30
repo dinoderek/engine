@@ -13,6 +13,8 @@
 - **Nothing is cut mid-text, only folded.** A renderer shows the lead,
   recommendation and next step, and folds the detail. Only a message past
   the whole-message limit is cut, with a pointer to the full text.
+- **What interrupts needs the operator.** Any other message is routine and
+  off by default (`notifications.md`).
 - **One decision per question.** A question asks one thing, with choices
   short enough to read on a button.
 - **Authors get words, the server enforces characters.** The skills give

@@ -13,7 +13,7 @@ import (
 
 func TestReportSettingsRouteReadsAndChangesThem(t *testing.T) {
 	t.Parallel()
-	now := control.ReportSettings{PlanMessages: "plan", Quiet: "none", ProgressTimes: "09:00", StatusTimes: "none", PinnedStatus: "on"}
+	now := control.ReportSettings{Notifications: "actions", PlanMessages: "plan", Quiet: "none", ProgressTimes: "09:00", StatusTimes: "none", PinnedStatus: "on"}
 	c := &recorder{reply: func(r control.Request) (control.Response, error) {
 		switch r.ReportSettings["quiet"] {
 		case "late":

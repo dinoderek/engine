@@ -1,6 +1,7 @@
 package control
 
 import (
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -234,8 +235,8 @@ func TestEachReasonStartsAtItsLimitAndEndsWithItsCause(t *testing.T) {
 			if !slices.Contains(StuckReasons, want.Reason) || got[0].Name != "demo-"+want.Item {
 				t.Errorf("entry %+v", got[0])
 			}
-			got[0].Name, got[0].Title, got[0].Plan = "", "", ""
-			if want.Since = stuckAt; got[0] != want {
+			got[0].Name, got[0].Title, got[0].Plan, got[0].causes, got[0].asked = "", "", "", nil, ""
+			if want.Since = stuckAt; !reflect.DeepEqual(got[0], want) {
 				t.Errorf("entry\n%+v, want\n%+v", got[0], want)
 			}
 			edit(t, s.Store, c.ends)

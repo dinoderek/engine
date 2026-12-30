@@ -4,29 +4,49 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/dinoderek/engine/internal/control"
 )
 
 // kept are the causes of had, those the last pass recorded, that found, this
 // pass's own, lacks only because a host gave no answer: silence neither ends
-// a cause nor starts its time again. One that recovery handles now, or whose
-// item moved on, is not kept.
+// a cause nor starts its time again. One that recovery handles now, unless
+// followed, or whose item moved on, is not kept. Nor does a lint failure end
+// one, though it keeps the pass from looking (overlooked).
 func (v View) kept(found, had []control.Cause, handled []Sighting) []control.Cause {
-	still := v.unmarked().asRead()
+	still, overlooked := v.unmarked().asRead(), v.overlooked()
 	var out []control.Cause
 	for _, c := range had {
+		is := func(a Action) bool {
+			return a.Item == c.Item && a.Stuck == c.Reason && a.Key == c.Key && a.Attempt == c.Attempt
+		}
 		t, ok := v.recoveryItem(c.Item)
-		if !ok || slices.ContainsFunc(found, func(o control.Cause) bool { return sameCause(o, c) }) ||
-			len(Suppress([]Action{{Kind: Notice, Item: c.Item, Key: c.Key, Attempt: c.Attempt, Stuck: c.Reason}}, handled)) == 0 {
+		a := Action{Kind: Notice, Item: c.Item, Key: c.Key, Attempt: c.Attempt, Stuck: c.Reason}
+		replaced := len(Suppress([]Action{a}, handled)) == 0
+		if !ok || slices.ContainsFunc(found, func(o control.Cause) bool { return sameCause(o, c) }) || replaced && !followed(a) || c.Ended {
 			continue
 		}
-		if c.Attempt != "" && c.Attempt == t.Current.ID && t.observed().Unknown || v.unpushed(t, c) ||
+		// Silence hides the cause from recovery too, which still works on it.
+		if replaced != c.Handled && (replaced || slices.ContainsFunc(overlooked, is)) {
+			c.Handled, c.Since = replaced, time.Time{} // as if found
+		}
+		if c.Attempt != "" && c.Attempt == t.Current.ID && t.observed().Unknown || v.unpushed(t, c) || slices.ContainsFunc(overlooked, is) ||
 			v.unplaced(still, t, c) || v.plannerUnread(still, c) {
 			out = append(out, c)
 		}
 	}
 	return out
+}
+
+// overlooked is what a pass that v's lint stops would find if it did not.
+func (v View) overlooked() []Action {
+	if !v.unlinted() {
+		return nil
+	}
+	v = v.unmarked()
+	v.Lint = nil
+	return Decide(v)
 }
 
 // asRead is v as if each host that gave no answer had answered that nothing

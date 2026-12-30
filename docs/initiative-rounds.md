@@ -86,7 +86,8 @@ that is next goes on.
 
 They are the invitation, a prompt that has waited in the window while the session
 prepares, and a round not ready after `RoundLate`. Each goes to Telegram once,
-each initiative's on its own, and quiet hours apply. They are neither questions
+each initiative's on its own, and quiet hours apply. By default a late round
+is sent only when it has no session (`notifications.md`). They are neither questions
 nor notices: no count, stuck list, inbox or unattended decision holds them. A
 link that Telegram refuses as a button is sent as text. The invitation is over
 once the operator types in the session or the next round starts.

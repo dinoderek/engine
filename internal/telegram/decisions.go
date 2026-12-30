@@ -151,3 +151,52 @@ func decisionEntry(d control.Decision) []section {
 		{sep: "\n", open: "<b>To undo:</b> ", text: line(cmp.Or(d.Undo, "not stated"))},
 	}
 }
+
+// unseen are the decisions the operator was not sent, while no digest goes out:
+// a report they ask for tells them. It is empty with routine messages on.
+type unseen struct {
+	taken []control.Decision
+	last  control.DecisionDigest
+	// newest is the last decision once taken are told.
+	newest int
+}
+
+func (l *Loop) unseenDecisions(ctx context.Context, now time.Time) (unseen, error) {
+	var out unseen
+	routine := false
+	err := l.Service.Store.Read(ctx, func(tx *control.Tx) error {
+		out.last, routine = tx.ReportState().Digest, tx.ReportSettings().Routine()
+		return nil
+	})
+	if err != nil || routine {
+		return unseen{}, err
+	}
+	if out.last.Day == "" {
+		if out.last, err = l.firstDigest(now); err != nil {
+			return unseen{}, err
+		}
+	}
+	out.taken, out.newest, err = l.decisionsAfter(out.last)
+	return out, err
+}
+
+// line says in a status how many wait, or is empty.
+func (u unseen) line() []section {
+	if len(u.taken) == 0 {
+		return nil
+	}
+	return []section{{sep: "\n\n", text: plural(len(u.taken), "decision") + " taken for you: /" + askProgress + " lists what you have not seen"}}
+}
+
+// seen records that u's decisions reached the operator.
+func (l *Loop) seenDecisions(ctx context.Context, u unseen) error {
+	if len(u.taken) == 0 {
+		return nil
+	}
+	return l.Service.Store.Write(ctx, func(tx *control.Tx) error {
+		s := tx.ReportState()
+		s.Digest = control.DecisionDigest{Day: u.last.Day, Cursor: u.newest}
+		tx.SaveReportState(s)
+		return nil
+	})
+}

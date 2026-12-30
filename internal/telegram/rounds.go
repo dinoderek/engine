@@ -13,9 +13,9 @@ import (
 // roundAlerts sends one message for each call of a round on the operator: the
 // invitation to a round that is ready, a prompt that holds up its
 // preparation, and a round that is late. It edits a message when what it says
-// changes, and once the call is over. A send that failed is tried again by
-// the next pass.
-func (l *Loop) roundAlerts(ctx context.Context, now time.Time) error {
+// changes, and once the call is over. Without routine it sends only what waits
+// on the operator. A send that failed is tried again by the next pass.
+func (l *Loop) roundAlerts(ctx context.Context, now time.Time, routine bool) error {
 	var calls []control.RoundCall
 	sent, ended := map[string]control.RoundAlert{}, map[string]control.Round{}
 	err := l.Service.Store.Read(ctx, func(tx *control.Tx) error {
@@ -37,6 +37,9 @@ func (l *Loop) roundAlerts(ctx context.Context, now time.Time) error {
 	}
 	for _, c := range calls {
 		a, told := sent[c.ID]
+		if !told && !routine && !c.Actionable() {
+			continue
+		}
 		if !told {
 			a = control.RoundAlert{ID: c.ID, Initiative: c.Round.Initiative, Number: c.Round.Number, Kind: c.Kind}
 		}

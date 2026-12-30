@@ -119,6 +119,8 @@
         <fieldset id="settings-fields">
           <legend>Edit report settings</legend>
           <div class="settings-rows">
+            <label>Notifications <select name="notifications" aria-describedby="settings-notifications"><option value="actions">Only what needs me</option><option value="all">Everything</option></select></label>
+            <p class="muted" id="settings-notifications">What needs you is a question, an intervention or a major failure. Plan messages and scheduled reports are sent only with Everything.</p>
             <label>Plan messages <select name="plan_messages">
               <option value="plan">One message for each plan</option><option value="task">One for each task's start and finish</option><option value="off">Completed plans only</option>
             </select></label>

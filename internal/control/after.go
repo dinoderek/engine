@@ -70,7 +70,7 @@ func (s Service) startWaiting(tx *Tx, plan Item) bool {
 	for _, id := range plan.After {
 		after = append(after, tx.item(id))
 	}
-	pending, stuck := waitingOn(tx, plan.ID, after)
+	pending, stuck, _ := waitingOn(tx, plan.ID, after)
 	if !pending && approved(tx, plan) && plan.State != "done" {
 		body := fmt.Sprintf("started: %s done", strings.Join(plan.After, ", "))
 		plan.After, plan.AfterNotice, plan.AfterSince, plan.Coordinating = nil, "", time.Time{}, true
@@ -88,18 +88,19 @@ func (s Service) startWaiting(tx *Tx, plan Item) bool {
 }
 
 // waitingOn reports whether any of deps still holds back a consumer in plan
-// consumer, and why each that cannot finish without the operator will not.
-func waitingOn(tx *Tx, consumer string, deps []Item) (pending bool, stuck []string) {
+// consumer, why each that cannot finish without the operator will not, and
+// the item that stops it (whyStuck).
+func waitingOn(tx *Tx, consumer string, deps []Item) (pending bool, stuck, by []string) {
 	for _, dep := range deps {
 		if satisfied(tx, consumer, dep) {
 			continue
 		}
 		pending = true
-		if why := whyStuck(tx, dep); why != "" {
-			stuck = append(stuck, why)
+		if why, item := whyStuck(tx, dep); why != "" {
+			stuck, by = append(stuck, why), append(by, item)
 		}
 	}
-	return pending, stuck
+	return pending, stuck, by
 }
 
 // noted records note as what stops item's wait and since when anything has,
@@ -128,35 +129,36 @@ func (s Service) tellStuck(tx *Tx, item Item, lead, detail, next string) {
 // whyStuck says why dep, a plan or task not yet done, will not finish
 // without the operator: it was dropped, failed, was stopped, has a failed or stopped
 // task, or its plan does not run and waits on nothing. It is empty while dep can still finish.
-func whyStuck(tx *Tx, dep Item) string {
+// by is the item the operator has to act on: dep, its task or its plan.
+func whyStuck(tx *Tx, dep Item) (why, by string) {
 	if dep.State == StateCancelled {
-		return dep.ID + " was " + stands(dep)
+		return dep.ID + " was " + stands(dep), dep.ID
 	}
 	if plan := Root(tx, dep); plan.State == StateCancelled {
-		return fmt.Sprintf("%s's plan %s was %s", dep.ID, plan.ID, stands(plan))
+		return fmt.Sprintf("%s's plan %s was %s", dep.ID, plan.ID, stands(plan)), plan.ID
 	}
 	if dep.Kind == "task" && dep.State == "failed" {
-		return dep.ID + " failed"
+		return dep.ID + " failed", dep.ID
 	}
 	if dep.Kind == "task" && dep.Held {
-		return dep.ID + " is stopped"
+		return dep.ID + " is stopped", dep.ID
 	}
 	if dep.Kind == "plan" {
 		for _, task := range tx.ItemsOfPlan(dep.ID) {
 			if task.State == "failed" {
-				return dep.ID + " has a failed task"
+				return dep.ID + " has a failed task", task.ID
 			}
 			if task.Held && task.State != StateCancelled {
-				return dep.ID + " has a stopped task"
+				return dep.ID + " has a stopped task", task.ID
 			}
 		}
 	}
 	plan := Root(tx, dep)
 	if plan.Coordinating || len(plan.After) > 0 {
-		return ""
+		return "", ""
 	}
 	if dep.Kind == "task" {
-		return fmt.Sprintf("%s's plan %s is not running", dep.ID, plan.ID)
+		return fmt.Sprintf("%s's plan %s is not running", dep.ID, plan.ID), plan.ID
 	}
-	return dep.ID + " is not running"
+	return dep.ID + " is not running", dep.ID
 }

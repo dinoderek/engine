@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/dinoderek/engine/internal/control"
 )
 
 var start = time.Date(2026, 11, 22, 17, 2, 0, 0, time.UTC)
@@ -18,13 +20,19 @@ type rig struct {
 	w    *Watcher
 	up   bool
 	sent []string
+	// silent is whether each came without a sound, and notify the operator's
+	// setting, which the server gives while it answers.
+	silent []bool
+	notify string
 	// sendErr fails every send while set.
 	sendErr error
-	now     time.Time
+	// setErr fails every read of the settings while set.
+	setErr error
+	now    time.Time
 }
 
 func newRig(t *testing.T) *rig {
-	r := &rig{up: true, now: start}
+	r := &rig{up: true, now: start, notify: control.NotifyAll}
 	r.w = &Watcher{
 		Host: "devbox",
 		Probe: func(ctx context.Context) error {
@@ -36,11 +44,17 @@ func newRig(t *testing.T) *rig {
 			}
 			return errors.New("context deadline exceeded")
 		},
-		Send: func(_ context.Context, text string) error {
+		Settings: func(ctx context.Context) (control.ReportSettings, error) {
+			if _, ok := ctx.Deadline(); !ok {
+				t.Error("the settings read has no deadline")
+			}
+			return control.ReportSettings{Notifications: r.notify}, r.setErr
+		},
+		Send: func(_ context.Context, text string, silent bool) error {
 			if r.sendErr != nil {
 				return r.sendErr
 			}
-			r.sent = append(r.sent, text)
+			r.sent, r.silent = append(r.sent, text), append(r.silent, silent)
 			return nil
 		},
 		Now:       func() time.Time { return r.now },

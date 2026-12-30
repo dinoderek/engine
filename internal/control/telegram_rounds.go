@@ -28,6 +28,20 @@ type RoundCall struct {
 	Name, Title, Session string
 }
 
+// Actionable reports whether c waits on the operator: a round to decide on, a
+// prompt to answer, or a late round whose session only they open. A planning
+// session is there because it was asked for, and a late round with a session is
+// still being prepared.
+func (c RoundCall) Actionable() bool {
+	switch c.Kind {
+	case RoundInvites, RoundAsks:
+		return true
+	case RoundIsLate:
+		return c.Session == "" && !c.Round.Closed
+	}
+	return false
+}
+
 // Late reports whether r is not ready long after it was due.
 func (r Round) Late(now time.Time) bool { return r.Open() && now.Sub(r.Due) >= RoundLate }
 

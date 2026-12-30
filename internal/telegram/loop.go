@@ -138,7 +138,8 @@ func (l *Loop) read(ctx context.Context, rows []control.TelegramDelivery, now ti
 	return p, err
 }
 
-// alerted are the questions about an item whose stuck alert stands.
+// alerted are the questions about an item whose stuck alert stands, or about
+// one whose cause has an alert that does.
 func alerted(tx *control.Tx, now time.Time) map[int]bool {
 	standing, out := map[string]bool{}, map[int]bool{}
 	for _, a := range tx.StuckAlerts() {
@@ -147,16 +148,20 @@ func alerted(tx *control.Tx, now time.Time) map[int]bool {
 	if len(standing) == 0 {
 		return out
 	}
-	for _, s := range control.StuckItems(tx, now) {
-		if standing[s.ID] {
-			out[s.Question] = true
+	stuck := control.StuckItems(tx, now)
+	for _, s := range stuck {
+		out[s.Question] = out[s.Question] || standing[s.ID]
+	}
+	for _, a := range control.Alerts(stuck) {
+		for _, s := range a.Entries {
+			out[s.Question] = out[s.Question] || standing[a.ID]
 		}
 	}
 	return out
 }
 
-// Pass delivers the questions, the alerts on stuck items and on rounds, and
-// the messages on plans, all silent in the quiet span. It never holds the store across a
+// Pass delivers the questions, the alerts on stuck items and on rounds, and,
+// with every message on, those on plans, all silent in the quiet span. It never holds the store across a
 // network call.
 func (l *Loop) Pass(ctx context.Context, now time.Time) error {
 	l.mu.Lock()
@@ -169,7 +174,8 @@ func (l *Loop) Pass(ctx context.Context, now time.Time) error {
 		return err
 	}
 	l.hushed = settings.QuietAt(now)
-	return errors.Join(l.deliver(ctx, now), l.stuckAlerts(ctx, now), l.roundAlerts(ctx, now), l.planMessages(ctx, settings.PlanMessages))
+	return errors.Join(l.deliver(ctx, now), l.stuckAlerts(ctx, now, settings.Routine()),
+		l.roundAlerts(ctx, now, settings.Routine()), l.planMessages(ctx, settings))
 }
 
 // deliver stages new entries durably before sending, retries pending sends,
