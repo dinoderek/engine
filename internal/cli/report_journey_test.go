@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"html"
 	"os"
 	"path/filepath"
 	"strings"
@@ -189,6 +190,10 @@ func (j *journey) runJourney(mode string) {
 	j.reports()
 	j.reports()
 	j.messages(mode)
+	cli := strings.TrimSpace(j.mustOperator("queue"))
+	if chat := html.UnescapeString(j.command("/queue")); chat != cli {
+		j.t.Errorf("queue differs between CLI and Telegram\n%s\n%s", cli, chat)
+	}
 }
 
 func (j *journey) finish(s *opsSession, result string) {

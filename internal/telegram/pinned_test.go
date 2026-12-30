@@ -52,7 +52,7 @@ func TestTheStatusIsPinnedAndEditedOnlyWhenItChanges(t *testing.T) {
 	r, step := newPinnedRig(t)
 	r.pinned("the first pass", 0, calls{1, 0, 1, 0})
 	sent := r.f.told(t, "sendMessage")[0]
-	if !strings.HasPrefix(sent.text, "ℹ️ Status · updated 7 Nov 08:00\n1 session running") || !strings.Contains(sent.text, "mac · 1 h") || sent.keys != "https://dashboard.test/#/now" {
+	if !strings.HasPrefix(sent.text, "ℹ️ Status · updated 7 Nov 08:00\n1 session running") || !strings.Contains(sent.text, "mac · 1 h") || sent.keys != "r:q:new https://dashboard.test/#/now" {
 		t.Errorf("sent %+v", sent)
 	}
 	if pin := r.f.calls["pinChatMessage"][0]; pin["disable_notification"] != true || pin["message_id"] != 11.0 || pin["chat_id"] != 99.0 {

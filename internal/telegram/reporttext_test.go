@@ -109,7 +109,7 @@ func goldenProgress() control.ProgressReport {
 func TestTheReportsMatchTheirGoldenFiles(t *testing.T) {
 	t.Parallel()
 	for name, got := range map[string]string{
-		"status":   statusMessage(goldenStatus(), "https://dash.test", time.UTC),
+		"status":   statusMessage(statusReport{StatusReport: goldenStatus()}, "https://dash.test", time.UTC),
 		"progress": join(progressSections(goldenProgress(), "https://dash.test", time.UTC)),
 	} {
 		balanced(t, got)
@@ -221,7 +221,9 @@ func TestALongReportDropsDetailInOrder(t *testing.T) {
 		"":                  {"engine report status", "engine report progress --since 2026-11-06T09:00:00Z"},
 	} {
 		for _, d := range []dropping{
-			{"status", func(n int) string { return statusMessage(busyStatus(n), dashboard, time.UTC) },
+			{"status", func(n int) string {
+				return statusMessage(statusReport{StatusReport: busyStatus(n)}, dashboard, time.UTC)
+			},
 				[]string{"step many", "● t0", "next many", "plan many", "heavy 10/10"}, whole[0]},
 			{"progress", func(n int) string { return join(progressSections(busyProgress(n), dashboard, time.UTC)) },
 				[]string{"result many", "✓ demo-t0", "Failed demo-t1", "plan many", "a-host-of…"}, whole[1]},
@@ -239,7 +241,7 @@ func TestALongReportDropsDetailInOrder(t *testing.T) {
 
 func TestAReportWithNothingInItIsShort(t *testing.T) {
 	t.Parallel()
-	status := plain(statusMessage(control.StatusReport{At: reportTo}, "", time.UTC))
+	status := plain(statusMessage(statusReport{StatusReport: control.StatusReport{At: reportTo}}, "", time.UTC))
 	if status != "ℹ️ Status · 09:00\n0 sessions running · 0 stuck\n\nSlots in use\nThe hosts are not read yet" {
 		t.Errorf("status %q", status)
 	}
@@ -254,9 +256,9 @@ func TestAReportWithNothingInItIsShort(t *testing.T) {
 func TestAStatusWithoutAgesDoesNotAge(t *testing.T) {
 	t.Parallel()
 	r := goldenStatus()
-	content := statusText(r, "", "", false)
+	content := statusText(statusReport{StatusReport: r}, "", "", false)
 	r.At = r.At.Add(time.Hour)
-	if later := statusText(r, "", "", false); later != content {
+	if later := statusText(statusReport{StatusReport: r}, "", "", false); later != content {
 		t.Errorf("the content aged:\n%s\nto\n%s", content, later)
 	}
 }

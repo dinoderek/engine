@@ -20,21 +20,26 @@ const (
 	statusNoSlots
 )
 
+type statusReport struct {
+	control.StatusReport
+	queue string
+}
+
 // statusPage draws a status report. Without ages it leaves out what changes
 // by itself as time passes.
 type statusPage struct {
-	r     control.StatusReport
+	r     statusReport
 	stamp string
 	ages  bool
 	drop  int
 }
 
 // statusMessage is r as the operator asked for it, its time in zone.
-func statusMessage(r control.StatusReport, dashboard string, zone *time.Location) string {
+func statusMessage(r statusReport, dashboard string, zone *time.Location) string {
 	return statusText(r, dashboard, r.At.In(zone).Format("15:04"), true)
 }
 
-func statusText(r control.StatusReport, dashboard, stamp string, ages bool) string {
+func statusText(r statusReport, dashboard, stamp string, ages bool) string {
 	return join(shorten(statusNoSlots, shortened(page(dashboard, "now"), "engine report status"), func(drop int) []section {
 		p := statusPage{r: r, stamp: stamp, ages: ages, drop: drop}
 		return slices.Concat(p.head(), p.stuck(), p.waiting(), p.running(), p.next(), p.slots())
@@ -61,7 +66,11 @@ func (p statusPage) head() []section {
 	if n := len(p.r.Waiting); n > 0 {
 		waiting = fmt.Sprintf("%d waiting for you", n)
 	}
-	return []section{title, line(dotted(plural(p.r.Sessions, "session")+" running", usable, fmt.Sprintf("%d stuck", len(p.r.Stuck)), waiting))}
+	head := []section{title, line(dotted(plural(p.r.Sessions, "session")+" running", usable, fmt.Sprintf("%d stuck", len(p.r.Stuck)), waiting))}
+	if p.r.queue != "" {
+		head = append(head, line(p.r.queue))
+	}
+	return head
 }
 
 func (p statusPage) stuck() []section {

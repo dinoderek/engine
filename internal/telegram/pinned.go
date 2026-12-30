@@ -40,7 +40,7 @@ func (l *Loop) pinStatus(ctx context.Context, p control.PinnedStatus, on bool, n
 	if err != nil {
 		return err
 	}
-	if p.Message != 0 && l.awaitsHosts(r, now) {
+	if p.Message != 0 && l.awaitsHosts(r.StatusReport, now) {
 		return nil // it keeps the slots it shows
 	}
 	content, shown := statusText(r, l.Dashboard, "", false), statusText(r, l.Dashboard, "", true)
@@ -54,7 +54,7 @@ func (l *Loop) pinStatus(ctx context.Context, p control.PinnedStatus, on bool, n
 	if err := l.savePinned(ctx, p); err != nil {
 		return err
 	}
-	keys := keyboard{Rows: dashboardRow(page(l.Dashboard, "now"))}
+	keys := keyboard{Rows: append([][]button{{{Text: "Queue", Data: tapPinnedQueue}}}, dashboardRow(page(l.Dashboard, "now"))...)}
 	if p.Message != 0 {
 		_, err := l.show(ctx, p.Message, text, keys)
 		var refused *apiError

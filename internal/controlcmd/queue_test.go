@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/dinoderek/engine/internal/control"
+	"github.com/dinoderek/engine/internal/queueview"
 )
 
 // queueFixture has two hosts, one of them unreachable, two repositories, a
@@ -67,21 +68,21 @@ const queuePR = 48
 func TestQueueText(t *testing.T) {
 	t.Parallel()
 	want, err := os.ReadFile("testdata/queue.golden")
-	page := queueText(queueFixture(), time.UTC)
+	page := queueview.Text(queueFixture(), time.UTC)
 	if got := strings.ReplaceAll(page, fmt.Sprintf("PR %d", queuePR), "PR N"); err != nil || got != string(want) {
 		t.Errorf("%v\n%s", err, got)
 	}
 	q := queueFixture()
 	q.Pass.State = control.QueueStale
-	if got := queueText(q, time.UTC); !strings.Contains(got, "STALE: hosts read under 1 min ago, coordinator last ran 24 Dec 19:14:48") {
+	if got := queueview.Text(q, time.UTC); !strings.Contains(got, "STALE: hosts read under 1 min ago, coordinator last ran 24 Dec 19:14:48") {
 		t.Errorf("stale: %s", got)
 	}
 	q = queueFixture()
 	q.Hosts[1].Capacity.Unsplit = true
-	if got := queueText(q, time.UTC); !strings.Contains(got, "3/4 busy (by what is unknown)") {
+	if got := queueview.Text(q, time.UTC); !strings.Contains(got, "3/4 busy (by what is unknown)") {
 		t.Errorf("unsplit: %s", got)
 	}
-	empty := queueText(control.FleetQueue{Pass: control.QueuePass{State: control.QueueIdle}}, time.UTC)
+	empty := queueview.Text(control.FleetQueue{Pass: control.QueuePass{State: control.QueueIdle}}, time.UTC)
 	if !strings.Contains(empty, "nothing is coordinated · hosts not read since the server started") || strings.Count(empty, "None") != 2 {
 		t.Errorf("empty: %s", empty)
 	}

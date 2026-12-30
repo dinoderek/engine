@@ -2,8 +2,7 @@
 
 > **Owns:** the stuck state: its reasons and limits; the records kept for progress reports: steps, results, upgrades, outages, slot use and waits; what each means and how long it is kept; the status and progress reports and their settings. **Not here:** a task's timeline (`task-timeline.md`), the dashboard's look (`dashboard-style.md`), how outages and upgrades are handled (`session-signals.md`), placement (`hosts-and-sessions.md`), the live queue (`queue-report.md`).
 
-Nothing waits on a report record, and none changes what a pass decides. The
-server returns them as data, never as formatted text.
+Reports return data and never affect scheduling.
 
 ## Stuck
 
@@ -121,12 +120,11 @@ The operator-only `status` read serves `engine report status` (data with
 the session started belongs to another attempt. Done includes tasks on a
 plan branch, counted separately until delivery.
 
-The board publishes a snapshot at the end of dispatch. Next takes the first
-ten waits across turns in placement order and counts the rest. Changed tasks
-drop out until another pass. Slot counts include reservations and exclude
-parked sessions. The harness split counts live windows. While no work is
-coordinated the last host read keeps its timestamp. Before any read there
-is no timestamp. Now shows the newest page of each host’s log.
+Telegram status adds counts from a separate fleet queue read (`queue-report.md`).
+Next lists the first ten unchanged waits in placement order and counts the rest.
+Slots include reservations and exclude parked sessions. Harness counts cover
+live windows. The last host read keeps its timestamp during idle periods.
+Now shows the newest page of each host’s log.
 
 ## Settings
 
